@@ -66,6 +66,14 @@ theorem return_effect (s : Cpu) (live : s.ms = none)
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.readMem,
     Regs.get, Regs.set, target, Value.writeView]
 
+theorem program_fetch (base : Val) (i : Nat) (bound : i < 14) :
+    (program base).at? (base + BitVec.ofNat 64 offsets[i]!) = some instructions[i]! := by
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst i <;>
+    simp [program, offsets, instructions, Program.at?]
+
+#print axioms program_fetch
+
 #print axioms branch_effect
 #print axioms status_effect
 #print axioms return_effect
