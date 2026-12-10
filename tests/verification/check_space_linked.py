@@ -35,6 +35,11 @@ CALLERS = {
     "quic_packet_finish": 1, "quic_packet_build": 1, "quic_frames_out": 2,
 }
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
+PROFILE = {
+    "linux-x86_64": "linuxX86", "windows-x86_64": "windowsX86", "macos-x86_64": "macosX86",
+    "linux-arm64": "linuxArm", "windows-arm64": "windowsArm", "macos-arm64": "macosArm",
+    "linux-riscv64": "linuxRV",
+}
 
 
 def digest(data):
@@ -101,10 +106,37 @@ def check(objdump, artifact, target, image_path):
     return {"entry": entry, "image": image.hex(), "calls": calls}
 
 
+def lean_bytes(hexadecimal):
+    return "[" + ", ".join(f"0x{x:02x}" for x in bytes.fromhex(hexadecimal)) + "]"
+
+
+def lean_binding(placements):
+    lines = ["import Expected.QuicSpaceImages", "", "open Quic.Space.Registered", ""]
+    for target, registration in placements.items():
+        profile = f".{PROFILE[target]}"
+        entry = registration["entry"]
+        image = lean_bytes(registration["image"])
+        lines.extend([
+            f"example : linkedEntry {profile} = {entry:#x} := by decide +kernel",
+            f"example : image {profile} = {image} := by decide +kernel",
+            f"example : (incoming {profile}).map (fun s => (s.offset, s.call, s.continuation)) = [",
+        ])
+        rows = []
+        for site in registration["calls"]:
+            offset = site["offset"]
+            raw = lean_bytes(site["bytes"])
+            continuation = lean_bytes(site["continuation"])
+            rows.append(f"  ({offset:#x}, {raw}, {continuation})")
+        lines.extend([",\n".join(rows), "] := by decide +kernel", ""])
+    return "\n".join(lines)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("root", type=Path)
     ap.add_argument("objdump", type=Path)
+    ap.add_argument("--lean-binding", type=Path,
+                    help="emit statements comparing measured bytes with the registered Lean placements")
     args = ap.parse_args()
     trusted = args.root / "trusted"
     manifest = (trusted / "artifacts-47b5969" / "runners.json").read_bytes()
@@ -120,6 +152,9 @@ def main():
         isa = target.split("-", 1)[1]
         with redirect_stdout(sys.stderr):
             placements[target] = check(args.objdump, artifact, target, trusted / "space-images-47b5969" / f"{isa}.bin")
+    require(placements.keys() == PROFILE.keys(), "incomplete linked profile roster")
+    if args.lean_binding:
+        args.lean_binding.write_text(lean_binding(placements))
     print(json.dumps(placements, indent=2))
 
 
