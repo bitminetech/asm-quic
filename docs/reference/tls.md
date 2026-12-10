@@ -181,6 +181,7 @@ quic_rd16(p, available, out) -> status
 ### Reference
 
 - [Lean reference](../../lean/Reference/QuicRd16.lean) applies ETHLIB `ByteOrder.ofBE` to the two wire bytes at revision `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
+- [Development verification](../formal/quic-rd16.md) records the fetched proofs, linked caller checks and runtime exercises.
 
 ## Function `quic_rd24`
 
