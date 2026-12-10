@@ -104,6 +104,12 @@ theorem shift_high_value (s : State) (base : BitVec 64) :
         (((((s.readReg .W32 (.gpr 4)).truncate 32).zeroExtend 64 <<< 16).truncate 32).zeroExtend 64)).advancePC := by
   rfl
 
+/-- MOVZ establishes the ABI success status in X0. -/
+theorem clear_status (s : State) (base : BitVec 64) :
+    (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 0) 0 0) s =
+      (s.writeReg64 (.gpr 0) 0).advancePC := by
+  rfl
+
 /-- The leaf returns to its link register without modifying other state. -/
 theorem return_to_link (s : State) (base : BitVec 64) :
     (program base).evalInst (.ret (.gpr 30)) s = s.setPC (s.readReg64 (.gpr 30)) := by
