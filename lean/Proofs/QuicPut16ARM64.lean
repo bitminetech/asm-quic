@@ -415,4 +415,28 @@ theorem scoped_expected : ScopedExpected := by
   intro base s entry
   exact scoped_of_ready base s entry (ready_from_entry base s entry)
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- Every modeled component outside the specified register, memory, and PC changes is unchanged. -/
+theorem expectedState_eq (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    execute base s = expectedState s := by
+  have distinct : s.readReg64 .x0 ≠ s.readReg64 .x1 := by
+    simpa using entry.inputOutputDisjoint 0 0 (by decide) (by decide)
+  have sh8 (v : BitVec 32) : (v.zeroExtend 64 >>> 8).truncate 8 = (v >>> 8).truncate 8 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i
+    simp only [BitVec.truncate, BitVec.zeroExtend, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+    intro bound
+    have within : 8 + i < 64 := by omega
+    simp [bound, within]
+  simp [State.readReg64, RegFile.read] at distinct
+  rw [← prefix_complete]
+  change (program base).evalInst (.ret .lr) (prefixState base s 6) = _
+  rw [eval_return, prefix_six, prefix_five base s entry, prefix_four base s entry,
+    prefix_three base s entry, prefix_two, prefix_one base s entry]
+  simp [expectedState, State.readReg64, State.writeReg32, State.writeReg64, State.advancePC,
+    State.setPC, State.setMem, State.readReg32, RegFile.read, RegFile.write, read8_write8_other, distinct, sh8]
+  funext i
+  split <;> simp_all
+
 end Quic.Put16.ARM64
