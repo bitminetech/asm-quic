@@ -582,12 +582,12 @@ LOCAL_FUNCTION quic_rtt_sample
     bltu    a2, t1, 2f
     mv      a2, t1
 2:  sub     t1, a1, t0
-    bltu    t1, a2, 3f                      /* latest - minimum < delay */
+    bltu    t1, a2, 3f                      # latest - minimum < delay
     sub     a1, a1, a2
 3:  ld      t3, (C_RTT_SMOOTH - C_RTT_LATEST)(a4)
     sub     t4, t3, a1
     bgeu    t3, a1, 31f
-    neg     t4, t4                          /* |old smoothed - adjusted| */
+    neg     t4, t4                          # |old smoothed - adjusted|
 31: ld      t5, (C_RTT_VAR - C_RTT_LATEST)(a4)
     /* floor(((d-1)*a+b)/d) = a - (a/d) + (b/d) - ((b%d) < (a%d)). */
     srli    t0, t5, 2
