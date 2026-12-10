@@ -449,6 +449,8 @@ END_FUNCTION quic_ref_stream
  */
 .set OA_LARGEST_TIME, 0
 .set OA_SAVE, 8                         /* a record and its info, over a call */
+.set OA_RTT_LATEST, 16
+.set OA_RTT_DELAY, 24
 .set OA_FRAME, 32
 LOCAL_FUNCTION quic_on_ack
     ENTER   0, OA_FRAME
@@ -528,12 +530,18 @@ LOCAL_FUNCTION quic_on_ack
     bne     t0, t1, 7f
     ld      t0, ST_NOW(s9)
     ld      t1, (FL + OA_LARGEST_TIME)(sp)
-    sub     a0, t0, t1
-    li      a1, 0
+    sub     t0, t0, t1
+    sd      t0, (FL + OA_RTT_LATEST)(sp)
+    li      t0, 0
     li      t2, SPACE_APP
     bne     s2, t2, 61f
-    mv      a1, s5
-61: call    quic_rtt_sample
+    mv      t0, s5
+61: sd      t0, (FL + OA_RTT_DELAY)(sp)
+    mv      a0, s1
+    addi    a1, sp, (FL + OA_RTT_LATEST)
+    addi    a2, sp, (FL + OA_RTT_DELAY)
+    addi    a3, s9, ST_NOW
+    call    quic_rtt_sample
 7:  ld      t0, C_ROLE(s1)                  # a client keeps its backoff until the server is heard in Handshake
     bnez    t0, 71f
     li      t1, SPACE_INITIAL
@@ -546,55 +554,62 @@ LOCAL_FUNCTION quic_on_ack
 9:  LEAVE   0, OA_FRAME
 END_FUNCTION quic_on_ack
 
-/*
- * quic_rtt_sample(latest, ack_delay): RFC 9002 section 5.3. ack_delay is
- * capped by max_ack_delay once the handshake is confirmed.
- */
+/* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_rtt_sample
-    ENTER   0
-    mv      s2, a0
-    mv      s3, a1
-    SDX     s2, s1, C_RTT_LATEST
-    LDX     t0, s1, C_RTT_FIRST
+    ld      a1, 0(a1)
+    li      a4, C_RTT_LATEST
+    add     a4, a0, a4
+    sd      a1, 0(a4)
+    ld      t0, (C_RTT_FIRST - C_RTT_LATEST)(a4)
     li      t1, -1
     bne     t0, t1, 1f
-    ld      t0, ST_NOW(s9)
-    SDX     t0, s1, C_RTT_FIRST
-    SDX     s2, s1, C_RTT_MIN
-    SDX     s2, s1, C_RTT_SMOOTH
-    srli    t0, s2, 1
-    SDX     t0, s1, C_RTT_VAR
+    ld      t0, 0(a3)
+    sd      t0, (C_RTT_FIRST - C_RTT_LATEST)(a4)
+    sd      a1, (C_RTT_MIN - C_RTT_LATEST)(a4)
+    sd      a1, (C_RTT_SMOOTH - C_RTT_LATEST)(a4)
+    srli    t0, a1, 1
+    sd      t0, (C_RTT_VAR - C_RTT_LATEST)(a4)
     j       9f
-1:  LDX     t0, s1, C_RTT_MIN
-    bgeu    s2, t0, 11f
-    mv      t0, s2
-11: SDX     t0, s1, C_RTT_MIN
-    ld      t1, C_FLAGS(s1)
+1:  ld      t0, (C_RTT_MIN - C_RTT_LATEST)(a4)
+    bgeu    a1, t0, 11f
+    mv      t0, a1
+11: sd      t0, (C_RTT_MIN - C_RTT_LATEST)(a4)
+    ld      a2, 0(a2)
+    ld      t1, C_FLAGS(a0)
     andi    t1, t1, CF_CONFIRMED
     beqz    t1, 2f
-    LDX     t1, s1, C_P_ACK_DELAY
-    bltu    s3, t1, 2f
-    mv      s3, t1
-2:  add     t1, t0, s3                      # adjusted_rtt
-    mv      t2, s2
-    bltu    s2, t1, 3f
-    sub     t2, s2, s3
-3:  LDX     t3, s1, C_RTT_SMOOTH
-    sub     t4, t3, t2
-    bgeu    t3, t2, 31f
-    sub     t4, t2, t3                      # |smoothed - adjusted|
-31: LDX     t5, s1, C_RTT_VAR
-    slli    a0, t5, 1
-    add     a0, a0, t5
-    add     a0, a0, t4
-    srli    a0, a0, 2
-    SDX     a0, s1, C_RTT_VAR
-    slli    a0, t3, 3
-    sub     a0, a0, t3
-    add     a0, a0, t2
-    srli    a0, a0, 3
-    SDX     a0, s1, C_RTT_SMOOTH
-9:  LEAVE   0
+    LDX     t1, a0, C_P_ACK_DELAY
+    bltu    a2, t1, 2f
+    mv      a2, t1
+2:  sub     t1, a1, t0
+    bltu    t1, a2, 3f                      /* latest - minimum < delay */
+    sub     a1, a1, a2
+3:  ld      t3, (C_RTT_SMOOTH - C_RTT_LATEST)(a4)
+    sub     t4, t3, a1
+    bgeu    t3, a1, 31f
+    neg     t4, t4                          /* |old smoothed - adjusted| */
+31: ld      t5, (C_RTT_VAR - C_RTT_LATEST)(a4)
+    /* floor(((d-1)*a+b)/d) = a - (a/d) + (b/d) - ((b%d) < (a%d)). */
+    srli    t0, t5, 2
+    sub     t0, t5, t0
+    srli    t1, t4, 2
+    add     t0, t0, t1
+    andi    t5, t5, 3
+    andi    t4, t4, 3
+    sltu    t1, t4, t5
+    sub     t0, t0, t1
+    sd      t0, (C_RTT_VAR - C_RTT_LATEST)(a4)
+    srli    t0, t3, 3
+    sub     t0, t3, t0
+    srli    t1, a1, 3
+    add     t0, t0, t1
+    andi    t3, t3, 7
+    andi    a1, a1, 7
+    sltu    t1, a1, t3
+    sub     t0, t0, t1
+    sd      t0, (C_RTT_SMOOTH - C_RTT_LATEST)(a4)
+9:  li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_rtt_sample
 
 /*

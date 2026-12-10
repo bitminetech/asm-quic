@@ -528,40 +528,57 @@ quic_on_ack(space, ranges, n, ack_delay)
 
 ## Function `quic_rtt_sample`
 
-Takes an RTT sample (RFC 9002 section 5.3).
+Updates the integer RTT estimator from one sample.
 
 ### Signature
 
 ```
-quic_rtt_sample(latest, ack_delay)
+quic_rtt_sample(conn, latest, ack_delay, now) -> status
 ```
 
 ### Arguments
 
-| Name | Role | Type |
+| Name | Role | Type and accessible extent |
 |---|---|---|
-| `latest` | input | u64: microseconds |
-| `ack_delay` | input | u64: microseconds |
+| `conn` | state | One portable connection record, `C_SIZE` bytes in [state.inc](../../include/state.inc) |
+| `latest` | input | Eight-byte little-endian unsigned elapsed time in microseconds |
+| `ack_delay` | input | Eight-byte little-endian unsigned acknowledgment delay in microseconds |
+| `now` | input | Eight-byte little-endian unsigned sample timestamp in monotonic microseconds |
+
+### Returns
+
+Always returns `QUIC_OK` (0) for valid arguments.
+
+### Caller must
+
+- Supply 8-byte-aligned, non-wrapping extents. The writable connection is disjoint from every input, code, constants and the callee's stack. Read-only inputs may overlap each other.
+- Supply the raw elapsed RTT and the acknowledgment delay appropriate to the packet number space. The ACK caller supplies zero delay outside Application Data.
 
 ### Function does
 
-- Caps ack_delay by max_ack_delay once the handshake is confirmed.
+- Stores the latest raw sample. When `C_RTT_FIRST` equals `NONE`, stores `now` there, sets the minimum and smoothed RTT to the sample, and sets variance to the sample divided by two, rounded down.
+- On subsequent samples, lowers the minimum with the raw sample and caps acknowledged delay at `C_P_ACK_DELAY` once `CF_CONFIRMED` is set. Subtracts the resulting delay only when it is at most the raw sample minus the updated minimum.
+- Computes variance as `floor((3 * oldVariance + abs(oldSmoothed - adjusted)) / 4)` and smoothed RTT as `floor((7 * oldSmoothed + adjusted) / 8)`. For each mean the implementation subtracts the old high quotient, adds the new high quotient and subtracts one when the new remainder is smaller. This preserves one final rounding across the full unsigned 64-bit range.
 
-### Function never
+### Effects
 
-- Makes an OS call.
+- Reads only the argument buffers and the x86-64 return address. Writes only the connection's five RTT fields, with `C_RTT_FIRST` written on initialization.
+- Makes no calls. The sole caller, `quic_on_ack`, borrows the already allocated connection and passes two aligned local words plus the node header's `ST_NOW` word. The connection table follows the fixed node header and the local words are in the caller's existing stack frame. The estimator always completes after prior ACK bookkeeping, so the call adds no failure after those effects.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_rtt_sample`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `latest`, `ack_delay`.
+- Argument order: `conn`, `latest`, `ack_delay`, `now`.
+
+### Reference
+
+[Lean transition](../../lean/Reference/QuicRTTSample.lean), based on [RFC 9002 §§5.2–5.3](https://www.rfc-editor.org/rfc/rfc9002.html#section-5.2), [Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7), and [verified erratum 7539](https://www.rfc-editor.org/errata/eid7539).
 
 ## Function `quic_detect_loss`
 

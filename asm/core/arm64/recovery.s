@@ -430,6 +430,8 @@ END_FUNCTION quic_ref_stream
  */
 .set OA_LARGEST_TIME, 0
 .set OA_SAVE, 8                         /* a record and its info, over a call */
+.set OA_RTT_LATEST, 16
+.set OA_RTT_DELAY, 24
 .set OA_FRAME, 32
 LOCAL_FUNCTION quic_on_ack
     ENTER   0, OA_FRAME
@@ -507,10 +509,16 @@ LOCAL_FUNCTION quic_on_ack
     b.ne    7f
     ldr     x9, [x27, #ST_NOW]
     ldr     x10, [sp, #OA_LARGEST_TIME]
-    sub     x0, x9, x10
-    mov     x1, x23
+    sub     x9, x9, x10
+    mov     x10, x23
     cmp     x20, #SPACE_APP
-    csel    x1, x1, xzr, eq
+    csel    x10, x10, xzr, eq
+    str     x9, [sp, #OA_RTT_LATEST]
+    str     x10, [sp, #OA_RTT_DELAY]
+    mov     x0, x19
+    add     x1, sp, #OA_RTT_LATEST
+    add     x2, sp, #OA_RTT_DELAY
+    add     x3, x27, #ST_NOW
     bl      quic_rtt_sample
 7:  ldr     x9, [x19, #C_ROLE]              /* a client keeps its backoff until the server is heard in Handshake */
     cbnz    x9, 71f
@@ -524,54 +532,57 @@ LOCAL_FUNCTION quic_on_ack
 9:  LEAVE   0, OA_FRAME
 END_FUNCTION quic_on_ack
 
-/*
- * quic_rtt_sample(latest, ack_delay): RFC 9002 section 5.3. ack_delay is
- * capped by max_ack_delay once the handshake is confirmed.
- */
+/* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_rtt_sample
-    ENTER   0
-    mov     x20, x0
-    mov     x21, x1
-    str     x20, [x19, #C_RTT_LATEST]
-    ldr     x9, [x19, #C_RTT_FIRST]
+    UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
+    str     x1, [x0, #C_RTT_LATEST]
+    ldr     x9, [x0, #C_RTT_FIRST]
     cmn     x9, #1
     b.ne    1f
-    ldr     x9, [x27, #ST_NOW]
-    str     x9, [x19, #C_RTT_FIRST]
-    str     x20, [x19, #C_RTT_MIN]
-    str     x20, [x19, #C_RTT_SMOOTH]
-    lsr     x9, x20, #1
-    str     x9, [x19, #C_RTT_VAR]
+    ldr     x9, [x3]
+    str     x9, [x0, #C_RTT_FIRST]
+    str     x1, [x0, #C_RTT_MIN]
+    str     x1, [x0, #C_RTT_SMOOTH]
+    lsr     x9, x1, #1
+    str     x9, [x0, #C_RTT_VAR]
     b       9f
-1:  ldr     x9, [x19, #C_RTT_MIN]
-    cmp     x20, x9
-    csel    x9, x20, x9, lo
-    str     x9, [x19, #C_RTT_MIN]
-    ldr     x10, [x19, #C_FLAGS]
+1:  ldr     x9, [x0, #C_RTT_MIN]
+    cmp     x1, x9
+    csel    x9, x1, x9, lo
+    str     x9, [x0, #C_RTT_MIN]
+    ldr     x2, [x2]
+    ldr     x10, [x0, #C_FLAGS]
     tst     x10, #CF_CONFIRMED
     b.eq    2f
-    ldr     x10, [x19, #C_P_ACK_DELAY]
-    cmp     x21, x10
-    csel    x21, x21, x10, lo
-2:  add     x10, x9, x21                    /* adjusted_rtt */
-    mov     x11, x20
-    cmp     x20, x10
+    ldr     x10, [x0, #C_P_ACK_DELAY]
+    cmp     x2, x10
+    csel    x2, x2, x10, lo
+2:  sub     x10, x1, x9
+    cmp     x10, x2                         /* latest - minimum >= delay */
     b.lo    3f
-    sub     x11, x20, x21
-3:  ldr     x12, [x19, #C_RTT_SMOOTH]
-    subs    x13, x12, x11
-    cneg    x13, x13, lo                    /* |smoothed - adjusted| */
-    ldr     x14, [x19, #C_RTT_VAR]
-    add     x15, x14, x14, lsl #1
-    add     x15, x15, x13
-    lsr     x15, x15, #2
-    str     x15, [x19, #C_RTT_VAR]
-    lsl     x15, x12, #3
-    sub     x15, x15, x12
-    add     x15, x15, x11
-    lsr     x15, x15, #3
-    str     x15, [x19, #C_RTT_SMOOTH]
-9:  LEAVE   0
+    sub     x1, x1, x2
+3:  ldr     x12, [x0, #C_RTT_SMOOTH]
+    subs    x13, x12, x1
+    cneg    x13, x13, lo                    /* |old smoothed - adjusted| */
+    ldr     x14, [x0, #C_RTT_VAR]
+    /* floor(((d-1)*a+b)/d) = a - (a/d) + (b/d) - ((b%d) < (a%d)). */
+    sub     x15, x14, x14, lsr #2
+    add     x15, x15, x13, lsr #2
+    and     x14, x14, #3
+    and     x13, x13, #3
+    cmp     x13, x14
+    sbc     x15, x15, xzr
+    str     x15, [x0, #C_RTT_VAR]
+    sub     x15, x12, x12, lsr #3
+    add     x15, x15, x1, lsr #3
+    and     x12, x12, #7
+    and     x1, x1, #7
+    cmp     x1, x12
+    sbc     x15, x15, xzr
+    str     x15, [x0, #C_RTT_SMOOTH]
+9:  mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_rtt_sample
 
 /*

@@ -163,6 +163,7 @@
 .set CC_SSTHRESH, C_SSTHRESH - C_CC_BASE
 .set CC_RECOVERY, C_RECOVERY - C_CC_BASE
 .set CC_SIZE, CC_RECOVERY + 8
+/* quic_rtt_sample: docs/reference/recovery.md#function-quic_rtt_sample. */
 .set C_RTT_LATEST, C_RECOVERY + 8
 .set C_RTT_MIN, C_RTT_LATEST + 8
 .set C_RTT_SMOOTH, C_RTT_MIN + 8

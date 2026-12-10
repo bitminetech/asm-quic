@@ -475,6 +475,8 @@ END_FUNCTION quic_ref_stream
  */
 .set OA_LARGEST_TIME, 0
 .set OA_SAVE, 8                         /* a record and its info, over a call */
+.set OA_RTT_LATEST, 16
+.set OA_RTT_DELAY, 24
 .set OA_FRAME, 32
 LOCAL_FUNCTION quic_on_ack
     ENTER   0, OA_FRAME
@@ -562,13 +564,19 @@ LOCAL_FUNCTION quic_on_ack
     and     $6, %eax
     cmp     $6, %eax
     jne     7f
-    mov     ST_NOW(%r15), %rdi
-    sub     (32 + OA_LARGEST_TIME)(%rsp), %rdi
-    xor     %esi, %esi
+    mov     ST_NOW(%r15), %rax
+    sub     (32 + OA_LARGEST_TIME)(%rsp), %rax
+    mov     %rax, (32 + OA_RTT_LATEST)(%rsp)
+    xor     %eax, %eax
     cmp     $SPACE_APP, %rbp
     jne     61f
-    mov     X23(%rsp), %rsi
-61: call    quic_rtt_sample
+    mov     X23(%rsp), %rax
+61: mov     %rax, (32 + OA_RTT_DELAY)(%rsp)
+    mov     %rbx, %rdi
+    lea     (32 + OA_RTT_LATEST)(%rsp), %rsi
+    lea     (32 + OA_RTT_DELAY)(%rsp), %rdx
+    lea     ST_NOW(%r15), %rcx
+    call    quic_rtt_sample
 7:  cmpq    $0, C_ROLE(%rbx)                /* a client keeps its backoff until the server is heard in Handshake */
     jne     71f
     cmp     $SPACE_INITIAL, %rbp
@@ -581,58 +589,70 @@ LOCAL_FUNCTION quic_on_ack
 9:  LEAVE   0, OA_FRAME
 END_FUNCTION quic_on_ack
 
-/*
- * quic_rtt_sample(latest, ack_delay): RFC 9002 section 5.3. ack_delay is
- * capped by max_ack_delay once the handshake is confirmed. rbp latest, r12 ack_delay.
- */
+/* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_rtt_sample
-    ENTER   0
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    mov     %rbp, C_RTT_LATEST(%rbx)
-    cmpq    $-1, C_RTT_FIRST(%rbx)
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
+    mov     %rsi, C_RTT_LATEST(%rdi)
+    cmpq    $-1, C_RTT_FIRST(%rdi)
     jne     1f
-    mov     ST_NOW(%r15), %rax
-    mov     %rax, C_RTT_FIRST(%rbx)
-    mov     %rbp, C_RTT_MIN(%rbx)
-    mov     %rbp, C_RTT_SMOOTH(%rbx)
-    mov     %rbp, %rax
-    shr     $1, %rax
-    mov     %rax, C_RTT_VAR(%rbx)
+    mov     (%rcx), %rax
+    mov     %rax, C_RTT_FIRST(%rdi)
+    mov     %rsi, C_RTT_MIN(%rdi)
+    mov     %rsi, C_RTT_SMOOTH(%rdi)
+    shr     $1, %rsi
+    mov     %rsi, C_RTT_VAR(%rdi)
     jmp     9f
-1:  mov     C_RTT_MIN(%rbx), %rax
-    cmp     %rax, %rbp
+1:  mov     C_RTT_MIN(%rdi), %r8
+    cmp     %r8, %rsi
     jae     11f
-    mov     %rbp, %rax
-11: mov     %rax, C_RTT_MIN(%rbx)
-    testq   $CF_CONFIRMED, C_FLAGS(%rbx)
+    mov     %rsi, %r8
+11: mov     %r8, C_RTT_MIN(%rdi)
+    mov     (%rdx), %rdx
+    testq   $CF_CONFIRMED, C_FLAGS(%rdi)
     jz      2f
-    mov     C_P_ACK_DELAY(%rbx), %rcx
-    cmp     %rcx, %r12
+    mov     C_P_ACK_DELAY(%rdi), %rcx
+    cmp     %rcx, %rdx
     jb      2f
-    mov     %rcx, %r12
-2:  lea     (%rax,%r12), %rcx               /* adjusted_rtt */
-    mov     %rbp, %rdx
-    cmp     %rcx, %rbp
-    jb      3f
-    sub     %r12, %rdx
-3:  mov     C_RTT_SMOOTH(%rbx), %r8
-    mov     %r8, %r9
-    sub     %rdx, %r9
-    jae     31f
-    mov     %rdx, %r9                       /* |smoothed - adjusted| */
+    mov     %rcx, %rdx
+2:  mov     %rsi, %r9
     sub     %r8, %r9
-31: mov     C_RTT_VAR(%rbx), %r10
-    lea     (%r10,%r10,2), %rax
-    add     %r9, %rax
+    cmp     %rdx, %r9                       /* latest - minimum >= delay */
+    jb      3f
+    sub     %rdx, %rsi
+3:  mov     C_RTT_SMOOTH(%rdi), %r10
+    mov     %r10, %r11
+    sub     %rsi, %r11
+    jae     31f
+    neg     %r11                            /* |old smoothed - adjusted| */
+31: mov     C_RTT_VAR(%rdi), %rdx
+    /* floor(((d-1)*a+b)/d) = a - (a/d) + (b/d) - ((b%d) < (a%d)). */
+    mov     %rdx, %rax
     shr     $2, %rax
-    mov     %rax, C_RTT_VAR(%rbx)
-    lea     0(,%r8,8), %rax
-    sub     %r8, %rax
-    add     %rdx, %rax
+    mov     %rdx, %r8
+    sub     %rax, %r8
+    mov     %r11, %rcx
+    shr     $2, %rcx
+    add     %rcx, %r8
+    and     $3, %edx
+    and     $3, %r11d
+    cmp     %rdx, %r11
+    sbb     $0, %r8
+    mov     %r8, C_RTT_VAR(%rdi)
+    mov     %r10, %rax
     shr     $3, %rax
-    mov     %rax, C_RTT_SMOOTH(%rbx)
-9:  LEAVE   0
+    mov     %r10, %r8
+    sub     %rax, %r8
+    mov     %rsi, %rcx
+    shr     $3, %rcx
+    add     %rcx, %r8
+    and     $7, %r10d
+    and     $7, %esi
+    cmp     %r10, %rsi
+    sbb     $0, %r8
+    mov     %r8, C_RTT_SMOOTH(%rdi)
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_rtt_sample
 
 /*
