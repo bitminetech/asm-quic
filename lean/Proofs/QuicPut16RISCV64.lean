@@ -470,4 +470,24 @@ theorem retire_load8 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping
   exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00054603 _ pc (pc + 4#64) atPC
     fetched (decode_load8 s landingPads) effect next
 
+/-- Repeated fetched retirement stops on the first non-retiring instruction. -/
+def retireSteps : Nat → SailM Bool
+  | 0 => pure true
+  | n + 1 => do
+      let retired ← Quic.RISCV64.LinuxRAM.retireFetched executeSite
+      if retired then retireSteps n else pure false
+
+/-- Sequential composition only: the seven site premises must be established
+from mapped memory and fetch invariants, not assumed as an equal contract. -/
+theorem retire_seven (s0 s1 s2 s3 s4 s5 s6 s7 : Machine)
+    (h0 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s0 = .ok true s1)
+    (h1 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s1 = .ok true s2)
+    (h2 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s2 = .ok true s3)
+    (h3 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s3 = .ok true s4)
+    (h4 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s4 = .ok true s5)
+    (h5 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s5 = .ok true s6)
+    (h6 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s6 = .ok true s7) :
+    (retireSteps 7).run s0 = .ok true s7 := by
+  simp only [retireSteps, run_bind, h0, h1, h2, h3, h4, h5, h6, ↓reduceIte, run_pure]
+
 end Quic.Put16.RISCV64
