@@ -486,26 +486,35 @@ XORs a header protection mask into a header.
 ### Signature
 
 ```
-quic_mask_header(buf, pn_offset, pn_len, mask)
+quic_mask_header(state, width, mask) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `buf` | state | the header |
-| `pn_offset` | input | u64 |
-| `pn_len` | input | u64: 1 to 4 |
-| `mask` | input | 16 bytes |
+| `state` | state | Eight bytes. Byte 0 is the first packet byte; bytes 1–4 are the four-byte packet-number window; bytes 5–7 are preserved. |
+| `width` | input | Little-endian u64 giving the packet-number length in bytes, 1 through 4. |
+| `mask` | input | Eight bytes. Bytes 0–4 carry the header-protection mask. |
+
+### Returns
+
+- `QUIC_OK` on every call meeting the entry requirements.
+
+### Caller must
+
+- Supply eight readable bytes at each 8-byte-aligned argument and make all eight state bytes writable. State is disjoint from the inputs, code, constants and the callee stack.
+- Provide an already determined width between 1 and 4. The caller gathers the first byte and four bytes beginning at the packet-number offset and scatters the first byte and the window on success.
 
 ### Function does
 
-- Masks 4 bits of the first byte of a long header, 5 of a short one.
-- Masks the packet number bytes with mask bytes 1 to 4.
+- XORs the first byte with mask byte 0 restricted to four low bits for a long header and five for a short header. The first byte's high bit selects the rule.
+- XORs exactly the first `width` packet-number-window bytes with the corresponding bytes of the mask. The inactive window bytes and state bytes 5–7 retain their original values.
+- Reads three aligned eight-byte arguments and writes one aligned eight-byte state at fixed addresses. The instruction and memory-access schedule is independent of the mask, first byte, packet number and width.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains any arguments.
 
 ### Limits
 
@@ -516,7 +525,7 @@ quic_mask_header(buf, pn_offset, pn_len, mask)
 - Role: L0.
 - Symbol: `quic_mask_header`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `buf`, `pn_offset`, `pn_len`, `mask`.
+- Argument order: `state`, `width`, `mask`.
 
 ## Function `quic_seal`
 
@@ -541,7 +550,7 @@ quic_seal(keys, buf, header_len, payload_len, pn, work) -> length
 
 ### Caller must
 
-- Keep payload_len plus the packet number length at 4 or more.
+- Supply `header_len + payload_len + 16` accessible bytes, a nonempty header at least as long as the encoded packet number, and `payload_len + width ≥ 4`. With `offset = header_len - width`, those bounds place the end of the 16-byte sample at `offset + 20 ≤ header_len + payload_len + 16` and bound the four-byte gather and scatter before it.
 
 ### Function does
 
@@ -590,7 +599,9 @@ quic_unprotect(keys, buf, pn_offset, total, work) -> status
 
 ### Function does
 
-- Takes the mask from the sample 4 bytes after `pn_offset`, and removes it from the first byte and the packet number bytes.
+- Checks `total ≥ 20` and `pn_offset ≤ total - 20` before reading the packet. These checks bound both the four-byte gather and scatter and the following 16-byte sample.
+- Reads the unmasked width from the two low first-byte bits after XOR with the mask and passes it to the fixed-size masking leaf.
+- Both callers reuse the aligned nonce storage after its last use or before its first use. They stage the first byte and the whole four-byte window, including any inactive ciphertext bytes. Scattering the first byte last gives its mask priority even if the offset is zero. A valid QUIC packet has a positive packet-number offset.
 
 ### Function never
 

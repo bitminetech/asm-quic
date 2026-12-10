@@ -328,34 +328,61 @@ END_FUNCTION quic_pn_decode
 .set W_SEALED_MAX, 1520
 
 /*
- * quic_mask_header(buf, pn_offset, pn_len, mask): XORs the header protection mask
- * into the first byte (4 bits of a long header, 5 of a short one) and the packet
- * number bytes. A leaf.
+ * quic_mask_header(state, width, mask) -> QUIC_OK.
+ * All three buffers are aligned eight-byte values. State packs byte zero
+ * followed by four PN-window bytes and three preserved bytes. Width holds
+ * an integer in 1..4, and mask supplies the five header-protection bytes.
  */
 LOCAL_FUNCTION quic_mask_header
     UNWIND_END_PROLOGUE
-    lbu     t0, 0(a0)
-    lbu     t1, 0(a3)
-    andi    t2, t0, 0x80
-    li      t3, 0x1F
-    beqz    t2, 1f
-    li      t3, 0x0F
-1:  and     t1, t1, t3
-    xor     t0, t0, t1
-    sb      t0, 0(a0)
-    add     a4, a0, a1
-    li      a5, 0
-2:  bgeu    a5, a2, 3f
-    add     a6, a3, a5
-    lbu     t1, 1(a6)
-    add     a6, a4, a5
-    lbu     t0, 0(a6)
-    xor     t0, t0, t1
-    sb      t0, 0(a6)
-    addi    a5, a5, 1
-    j       2b
-3:  ret
+    ld      t0, 0(a0)
+    ld      t1, 0(a1)
+    slli    t1, t1, 3
+    li      t2, 1
+    sll     t2, t2, t1
+    addi    t2, t2, -1
+    slli    t2, t2, 8
+    srli    t3, t0, 3
+    andi    t3, t3, 16
+    xori    t3, t3, 31
+    or      t2, t2, t3
+    ld      t1, 0(a2)
+    and     t2, t2, t1
+    xor     t0, t0, t2
+    sd      t0, 0(a0)
+    li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_mask_header
+
+/*
+ * Stage the fixed-width window and length in the dead nonce slot.
+ * On return, scatter the window first so byte zero retains its own mask.
+ */
+.macro MASK_HEADER_PACKET packet, offset, width, work
+    li      t0, W_NONCE
+    add     a0, \work, t0
+    addi    a1, a0, 8
+    li      t0, W_MASK
+    add     a2, \work, t0
+    sd      \width, 0(a1)
+    lbu     t0, 0(\packet)
+    sd      t0, 0(a0)
+    add     t1, \packet, \offset
+    .irp i,0,1,2,3
+    lbu     t0, \i(t1)
+    sb      t0, (1 + \i)(a0)
+    .endr
+    call    quic_mask_header
+    li      t0, W_NONCE
+    add     t0, \work, t0
+    add     t1, \packet, \offset
+    .irp i,0,1,2,3
+    lbu     t2, (1 + \i)(t0)
+    sb      t2, \i(t1)
+    .endr
+    lbu     t2, 0(t0)
+    sb      t2, 0(\packet)
+.endm
 
 /*
  * quic_seal(keys, buf, header_len, payload_len, pn, work) -> header_len +
@@ -417,12 +444,7 @@ LOCAL_FUNCTION quic_seal
     li      t1, W_MASK
     add     a2, s6, t1
     call    quic_hp_mask
-    mv      a0, s2
-    mv      a1, s8
-    mv      a2, s7
-    li      t1, W_MASK
-    add     a3, s6, t1
-    call    quic_mask_header
+    MASK_HEADER_PACKET s2, s8, s7, s6
     add     a0, s3, s4
     addi    a0, a0, 16
     LEAVE   0
@@ -443,32 +465,24 @@ LOCAL_FUNCTION quic_unprotect
     mv      s4, a3
     mv      s6, a4
     li      a0, QUIC_INVALID_PACKET
-    addi    t0, s3, 20
+    li      t0, 20
     bltu    s4, t0, 9f
+    addi    t0, s4, -20
+    bltu    t0, s3, 9f
     addi    a0, s1, QUIC_KEYS_HP
     add     a1, s2, s3
     addi    a1, a1, 4
     li      t1, W_MASK
     add     a2, s6, t1
     call    quic_hp_mask
-    lbu     t0, 0(s2)                       # the first byte without protection
+    lbu     t0, 0(s2)
     li      t1, W_MASK
     add     t1, s6, t1
     lbu     t1, 0(t1)
-    andi    t2, t0, 0x80
-    li      t3, 0x1F
-    beqz    t2, 1f
-    li      t3, 0x0F
-1:  and     t1, t1, t3
-    xor     t0, t0, t1
+    xor     t0, t0, t1                      # unmask the two width bits
     andi    t0, t0, 3
     addi    s8, t0, 1
-    mv      a0, s2
-    mv      a1, s3
-    mv      a2, s8
-    li      t1, W_MASK
-    add     a3, s6, t1
-    call    quic_mask_header
+    MASK_HEADER_PACKET s2, s3, s8, s6
     li      a0, QUIC_OK
 9:  LEAVE   0
 END_FUNCTION quic_unprotect

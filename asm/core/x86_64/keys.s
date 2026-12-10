@@ -325,31 +325,56 @@ END_FUNCTION quic_pn_decode
 .set W_SEALED_MAX, 1520
 
 /*
- * quic_mask_header(buf, pn_offset, pn_len, mask): XORs the header protection mask
- * into the first byte (4 bits of a long header, 5 of a short one) and the packet
- * number bytes. A leaf.
+ * quic_mask_header(state, width, mask) -> QUIC_OK.
+ * All three buffers are aligned eight-byte values. State packs byte zero
+ * followed by four PN-window bytes and three preserved bytes. Width holds
+ * an integer in 1..4, and mask supplies the five header-protection bytes.
  */
 LOCAL_FUNCTION quic_mask_header
     UNWIND_END_PROLOGUE
-    movzbl  (%rdi), %eax
-    movzbl  (%rcx), %r8d
-    mov     $0x1F, %r9d
-    test    $0x80, %al
-    jz      1f
-    mov     $0x0F, %r9d
-1:  and     %r9d, %r8d
-    xor     %r8d, %eax
-    movb    %al, (%rdi)
-    lea     (%rdi,%rsi), %r10
-    xor     %r11d, %r11d
-2:  cmp     %rdx, %r11
-    jae     3f
-    movzbl  1(%rcx,%r11), %eax
-    xorb    %al, (%r10,%r11)
-    inc     %r11
-    jmp     2b
-3:  ret
+    mov     (%rdi), %r8
+    mov     (%rsi), %ecx
+    shl     $3, %ecx
+    mov     $1, %eax
+    shl     %cl, %rax
+    dec     %rax
+    shl     $8, %rax
+    mov     %r8d, %r9d
+    shr     $3, %r9d
+    and     $16, %r9d
+    xor     $31, %r9d
+    or      %r9, %rax
+    and     (%rdx), %rax
+    xor     %r8, %rax
+    mov     %rax, (%rdi)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_mask_header
+
+/*
+ * Stage the fixed-width window and length in the dead nonce slot.
+ * On return, scatter the window first so byte zero retains its own mask.
+ */
+.macro MASK_HEADER_PACKET packet, offset, width, work
+    mov     \work, %r11
+    lea     W_NONCE(%r11), %rdi
+    lea     8(%rdi), %rsi
+    lea     W_MASK(%r11), %rdx
+    mov     \width, %rax
+    mov     %rax, (%rsi)
+    movzbl  (\packet), %eax
+    mov     %rax, (%rdi)
+    mov     \offset, %r10
+    mov     (\packet,%r10), %eax
+    mov     %eax, 1(%rdi)
+    call    quic_mask_header
+    mov     \work, %r11
+    mov     \offset, %r10
+    mov     (W_NONCE + 1)(%r11), %eax
+    mov     %eax, (\packet,%r10)
+    movzbl  W_NONCE(%r11), %eax
+    mov     %al, (\packet)
+.endm
 
 /*
  * quic_seal(keys, buf, header_len, payload_len, pn, work) -> header_len +
@@ -409,12 +434,7 @@ LOCAL_FUNCTION quic_seal
     mov     X24(%rsp), %rdx
     add     $W_MASK, %rdx
     call    quic_hp_mask
-    mov     %rbp, %rdi
-    mov     X26(%rsp), %rsi
-    mov     X25(%rsp), %rdx
-    mov     X24(%rsp), %rcx
-    add     $W_MASK, %rcx
-    call    quic_mask_header
+    MASK_HEADER_PACKET %rbp, X26(%rsp), X25(%rsp), X24(%rsp)
     lea     16(%r12,%r13), %rax
     LEAVE   0
 END_FUNCTION quic_seal
@@ -434,32 +454,23 @@ LOCAL_FUNCTION quic_unprotect
     mov     %rcx, %r13
     mov     %r8, X24(%rsp)
     mov     $QUIC_INVALID_PACKET, %eax
-    lea     20(%r12), %rcx
-    cmp     %r13, %rcx
+    mov     %r13, %rcx
+    sub     $20, %rcx
+    jb      9f
+    cmp     %rcx, %r12
     ja      9f
     lea     QUIC_KEYS_HP(%rbx), %rdi
     lea     4(%rbp,%r12), %rsi
     mov     X24(%rsp), %rdx
     add     $W_MASK, %rdx
     call    quic_hp_mask
-    movzbl  (%rbp), %eax                    /* the first byte without protection */
+    movzbl  (%rbp), %eax
     mov     X24(%rsp), %rcx
-    movzbl  W_MASK(%rcx), %ecx
-    mov     $0x1F, %edx
-    test    $0x80, %al
-    jz      1f
-    mov     $0x0F, %edx
-1:  and     %edx, %ecx
-    xor     %ecx, %eax
+    xor     W_MASK(%rcx), %al               /* unmask the two width bits */
     and     $3, %eax
     inc     %eax
     mov     %rax, X26(%rsp)
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    mov     %rax, %rdx
-    mov     X24(%rsp), %rcx
-    add     $W_MASK, %rcx
-    call    quic_mask_header
+    MASK_HEADER_PACKET %rbp, %r12, X26(%rsp), X24(%rsp)
     mov     $QUIC_OK, %eax
 9:  LEAVE   0
 END_FUNCTION quic_unprotect
