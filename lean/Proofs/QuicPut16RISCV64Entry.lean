@@ -256,4 +256,61 @@ theorem entry_store1 (s : RAMMachine) (pc input output firstPhysical secondPhysi
   simpa [s3, s4, value, low, staged, afterStore1, put, Quic.RISCV64.LinuxRAM.put,
     BitVec.add_assoc] using h
 
+/-- The first five modeled effects preserve the protected platform footprint. -/
+theorem entry_frame5 (s : RAMMachine) (pc value low firstPhysical secondPhysical : Address)
+    (footprint : Nat → Prop) (firstSeparate : ¬ footprint firstPhysical.toNat)
+    (secondSeparate : ¬ footprint secondPhysical.toNat) :
+    let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+      ((value >>> 8).truncate 8)
+    let s4 := afterLoad8 s3 pc low
+    ProtectedFrame footprint s (afterStore1 s4 pc secondPhysical (low.truncate 8)) := by
+  dsimp only
+  let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+    ((value >>> 8).truncate 8)
+  let s4 := afterLoad8 s3 pc low
+  have frame3 : ProtectedFrame footprint s s3 := frame_first_three s pc value firstPhysical footprint firstSeparate
+  have frame4 : ProtectedFrame footprint s3 s4 := by
+    dsimp [s4, afterLoad8]; apply frame_three_registers <;> simp [ScratchRegister]
+  have frame5 : ProtectedFrame footprint s4 (afterStore1 s4 pc secondPhysical (low.truncate 8)) := by
+    dsimp [afterStore1]
+    apply frame_register_store_register <;> simp [ScratchRegister, secondSeparate]
+  exact frame_trans (frame_trans frame3 frame4) frame5
+
+/-- The fixed success status instruction is fetched from the initial code image. -/
+theorem entry_zero (s : RAMMachine) (pc input output firstPhysical secondPhysical target : Address)
+    (mapping : LinuxMapping) (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (entry : ScopedEntry s pc input output firstPhysical secondPhysical target mapping footprint scope) :
+    let value := (mappedBytes mapping input 4).zeroExtend 64
+    let low := (mappedBytes mapping input 1).zeroExtend 64
+    let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+      ((value >>> 8).truncate 8)
+    let s5 := afterStore1 (afterLoad8 s3 pc low) pc secondPhysical (low.truncate 8)
+    (retireFetched executeSite).run s5 = .ok true (afterZero s5 pc) := by
+  dsimp only
+  let value := (mappedBytes mapping input 4).zeroExtend 64
+  let low := (mappedBytes mapping input 1).zeroExtend 64
+  let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+    ((value >>> 8).truncate 8)
+  let s5 := afterStore1 (afterLoad8 s3 pc low) pc secondPhysical (low.truncate 8)
+  have frame : ProtectedFrame footprint s s5 :=
+    entry_frame5 s pc value low firstPhysical secondPhysical footprint entry.firstSeparate entry.secondSeparate
+  have atPC : s5.regs.get? .PC = some (pc + 18#64) := by
+    simp [s5, afterStore1, Quic.RISCV64.LinuxRAM.put]
+  have aligned : Sail.BitVec.access (pc + 18#64) 0 = 0#1 := by
+    have bits : (pc + 18#64).getLsbD 0 = pc.getLsbD 0 := by bv_decide
+    have same : Sail.BitVec.access (pc + 18#64) 0 = Sail.BitVec.access pc 0 := by
+      unfold Sail.BitVec.access; congr 1
+    exact same.trans entry.instructionAlignment
+  have sc := entry.fetchScope 18 (by simp [offsets])
+  obtain ⟨high, grant⟩ := entry.fetch5
+  have fetchBase := fetch_from_initial_frame entry.platform frame (pc + 18#64) 0x4501 high
+    (by simpa using sc.1) (by simpa using sc.2.1) (by simpa using sc.2.2)
+    grant entry.misa atPC aligned
+  have fetched : (fetch ()).run s5 = .ok (.F_RVC 0x4501) s5 := by
+    simpa [isRVC] using fetchBase
+  have h := retire_zero s5 (pc + 18#64) atPC fetched (zca_of_frame frame entry.misa)
+  simpa [s5, s3, value, low, afterZero, put, Quic.RISCV64.LinuxRAM.put,
+    BitVec.add_assoc] using h
+
 end Quic.Put16.RISCV64
