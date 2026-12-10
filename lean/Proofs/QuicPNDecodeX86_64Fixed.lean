@@ -1,4 +1,5 @@
 import Requirements.QuicPNDecodeX86_64Fixed
+import Proofs.QuicPNDecodeReference
 
 namespace Quic.PNDecode.X86_64Fixed
 open X86
@@ -67,7 +68,7 @@ theorem offsetsCoverImage :
     (ops.map Instr.len).scanl Nat.add 0 = sites ++ [byteImage.length] := by decide +kernel
 
 set_option linter.unusedSimpArgs false
-set_option maxRecDepth 4096
+set_option maxRecDepth 12000
 set_option maxHeartbeats 16000000
 
 private def RegisterFrame (s t : Cpu) (len : Nat) : Prop :=
@@ -465,12 +466,244 @@ private theorem fetchedSuffix (base : Val) (s : Cpu)
     rw [returnPreserved]
     simp [effectsB, effectsA, live, nonvolatile, ambient]
 
+private theorem fullWord (x : Val) : x &&& 18446744073709551615#64 = x := BitVec.and_allOnes
+
+private theorem lowByteCount (w : Val) :
+    Flags.shiftCount .q ((Value.trunc .b w).setWidth 8) = w.toNat % 64 := by
+  have w8 : (Value.trunc .b w).setWidth 8 = w.setWidth 8 := by
+    simp only [Value.trunc, Size.mask, BitVec.setWidth_and]
+    exact BitVec.and_allOnes
+  rw [w8]
+  simp [Flags.shiftCount, BitVec.toNat_setWidth]
+
+private theorem countMaskedByte (w : Val) :
+    Flags.shiftCount .q (w.setWidth 8 &&& 255#8) = w.toNat % 64 := by
+  simpa [Value.trunc, Size.mask, BitVec.setWidth_and] using lowByteCount w
+
+private theorem cmpBorrow (x y : Val) : Flags.subCF .q x y = decide (x < y) := by
+  simp [Flags.subCF, Value.uval, Value.trunc, Size.mask, fullWord, BitVec.lt_def]
+
+private theorem cmpZero (x y : Val) (f : Flags) : (Flags.sub .q x y f).zf = (x == y) := by
+  simp [Flags.sub, Flags.subResult, Flags.fromResult, Value.isZero, Value.trunc, Size.mask, fullWord]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq]
+  bv_omega
+
+private theorem cmpCarry (x y : Val) (f : Flags) :
+    (Flags.sub .q x y f).cf = decide (x < y) := cmpBorrow x y
+
+private theorem logicZero (width : Size) (x : Val) (af : Bool) (f : Flags) :
+    (Flags.logic width x af f).zf = Value.isZero width x := rfl
+
+private theorem byteSelection (x y : Val) :
+    ((x &&& 18446744073709551360#64) ||| y) &&& 255#64 = y &&& 255#64 := by
+  simp [BitVec.and_or_distrib_right, BitVec.and_assoc]
+
+private theorem addNegEight (x : Val) : x + 18446744073709551608#64 = x - 8 := by bv_omega
+
+private theorem leCondition (x y : Val) : (x < y ∨ x = y) ↔ x ≤ y := by bv_omega
+private theorem aboveCondition (x y : Val) : (¬x < y ∧ x ≠ y) ↔ y < x := by bv_omega
+
+private theorem oneBound (x : Val) : 1#64 ≤ x ↔ x ≠ 0 := by bv_omega
+
+private theorem subZero (x y : Val) : x - y = 0 ↔ x = y := by bv_omega
+private theorem recoverSub (x y : Val) : x - y + y = x := by bv_omega
+private theorem recoverSubComm (x y : Val) : y + (x - y) = x := by bv_omega
+
+private theorem selectLt (x y a b : Val) :
+    (if y ≤ x then a else b) = (if x < y then b else a) := by
+  by_cases h : x < y
+  · have h' : ¬y ≤ x := BitVec.not_le.mpr h
+    simp only [if_pos h, if_neg h']
+  · have h' : y ≤ x := BitVec.not_lt.mp h
+    simp only [if_neg h, if_pos h']
+
+private def setupOps : List Instr :=
+  [⟨.bin .add .q (.reg .rdx) (.imm 1), 4⟩,
+   ⟨.mov .q (.reg .rsi) (.imm 4611686018427387904), 10⟩,
+   ⟨.mov .d (.reg .r9) (.imm 1), 6⟩,
+   ⟨.shift .shl .q (.reg .r9) .cl, 3⟩,
+   ⟨.mov .q (.reg .r11) (.reg .rdx), 3⟩,
+   ⟨.shift .shr .q (.reg .r11) .cl, 3⟩,
+   ⟨.shift .shl .q (.reg .r11) .cl, 3⟩,
+   ⟨.bin .add .q (.reg .r11) (.reg .rdi), 3⟩,
+   ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩,
+   ⟨.bin .cmp .q (.reg .rdi) (.reg .r9), 3⟩,
+   ⟨.setcc .ae (.reg .rax), 3⟩,
+   ⟨.mov .d (.reg .rdi) (.reg .rax), 2⟩]
+
+private def setup (s : Cpu) : Cpu := setupOps.foldl (fun t i => step i t) s
+
+private def argumentCheckOps : List Instr :=
+  [⟨.lea .q .rax { base := some .rcx, disp := -8 }, 4⟩,
+   ⟨.bin .xor .d (.reg .rcx) (.reg .rcx), 2⟩,
+   ⟨.bin .test .q (.reg .rax) (.imm (-25)), 6⟩,
+   ⟨.setcc .ne (.reg .rcx), 3⟩,
+   ⟨.bin .cmp .q (.reg .rdx) (.reg .rsi), 3⟩,
+   ⟨.setcc .a (.reg .rax), 3⟩,
+   ⟨.bin .or .b (.reg .rcx) (.reg .rax), 2⟩]
+
+private def argumentCheck (s : Cpu) : Cpu := argumentCheckOps.foldl (fun t i => step i t) s
+
+private def adjustOps : List Instr :=
+  [⟨.mov .q (.reg .r10) (.reg .r9), 3⟩,
+   ⟨.shift .shr .q (.reg .r10) (.imm8 1), 3⟩,
+   ⟨.mov .q (.reg .rax) (.reg .r11), 3⟩,
+   ⟨.bin .sub .q (.reg .rax) (.reg .r9), 3⟩,
+   ⟨.cmov .b .q .rax (.reg .r11), 4⟩,
+   ⟨.bin .add .q (.reg .r10) (.reg .rdx), 3⟩,
+   ⟨.bin .cmp .q (.reg .r11) (.reg .r10), 3⟩,
+   ⟨.cmov .be .q .rax (.reg .r11), 4⟩,
+   ⟨.lea .q .r10 { base := some .r11, index := some .r9 }, 4⟩,
+   ⟨.bin .sub .q (.reg .rsi) (.reg .r9), 3⟩,
+   ⟨.bin .cmp .q (.reg .r11) (.reg .rsi), 3⟩,
+   ⟨.cmov .ae .q .r10 (.reg .rax), 4⟩,
+   ⟨.bin .add .q (.reg .rsi) (.reg .r9), 3⟩,
+   ⟨.shift .shr .q (.reg .r9) (.imm8 1), 3⟩,
+   ⟨.bin .add .q (.reg .r9) (.reg .r11), 3⟩,
+   ⟨.bin .cmp .q (.reg .r9) (.reg .rdx), 3⟩,
+   ⟨.cmov .be .q .rax (.reg .r10), 4⟩]
+
+private def adjust (s : Cpu) : Cpu := adjustOps.foldl (fun t i => step i t) s
+
+private def finishOps : List Instr :=
+  [⟨.bin .cmp .q (.reg .rax) (.reg .rsi), 3⟩,
+   ⟨.setcc .ae (.reg .rdx), 3⟩,
+   ⟨.bin .or .b (.reg .rdi) (.reg .rdx), 3⟩,
+   ⟨.mov .d (.reg .rdi) (.imm 0), 5⟩,
+   ⟨.mov .d (.reg .rsi) (.imm 3), 5⟩,
+   ⟨.cmov .ne .d .rdi (.reg .rsi), 3⟩,
+   ⟨.bin .test .b (.reg .rcx) (.reg .rcx), 2⟩,
+   ⟨.mov .d (.reg .rsi) (.imm 2), 5⟩,
+   ⟨.cmov .ne .d .rdi (.reg .rsi), 3⟩,
+   ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩,
+   ⟨.bin .test .d (.reg .rdi) (.reg .rdi), 2⟩,
+   ⟨.cmov .ne .q .rax (.reg .rsi), 4⟩]
+
+private def finish (s : Cpu) : Cpu := finishOps.foldl (fun t i => step i t) s
+
+private theorem setupValues (s : Cpu) (live : s.ms = none) :
+    let expected := s.regs.rdx + 1
+    let count := s.regs.rcx.toNat % 64
+    let window := 1#64 <<< count
+    let t := setup s
+    t.ms = none ∧ t.regs.rdx = expected ∧ t.regs.rsi = 4611686018427387904#64 ∧
+    t.regs.r9 = window ∧ t.regs.r11 = (expected >>> count <<< count) + s.regs.rdi ∧
+    t.regs.rdi = (if window ≤ s.regs.rdi then 1 else 0) ∧ t.regs.rcx = s.regs.rcx := by
+  by_cases zero : s.regs.rcx.toNat % 64 = 0 <;> simp [setup, setupOps, step, Cpu.stopped, live, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg,
+    Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.get, Regs.set, Op.lockIllegal,
+    wellFormed2, Operand.isMem, Flags.addResult, Flags.add, Flags.sub, Flags.subResult,
+    Flags.fromResult, Flags.logic, cmpBorrow, Cc.eval, lowByteCount, countMaskedByte, zero, Value.trunc, Value.zext,
+    Value.writeView, Size.mask, fullWord, BitVec.not_lt, oneBound] <;>
+    split <;> simp_all
+
+private theorem adjustValues (s : Cpu) (live : s.ms = none) :
+    let expected := s.regs.rdx
+    let window := s.regs.r9
+    let half := window >>> (1 : Nat)
+    let initial := s.regs.r11
+    let lower := if window ≤ initial then initial - window else initial
+    let lower := if expected + half < initial then lower else initial
+    let upper := if initial < s.regs.rsi - window then initial + window else lower
+    let t := adjust s
+    t.ms = none ∧ t.regs.rax = (if initial + half ≤ expected then upper else lower) ∧
+    t.regs.rsi = s.regs.rsi ∧ t.regs.rdi = s.regs.rdi ∧ t.regs.rcx = s.regs.rcx := by
+  simp [adjust, adjustOps, step, Cpu.stopped, live, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg,
+    Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.get, Regs.set, Op.lockIllegal,
+    wellFormed2, Operand.isMem, Flags.addResult, Flags.subResult,
+    logicZero, cmpCarry, cmpZero, Cc.eval, Flags.shiftCount, Value.trunc,
+    Value.zext, Value.writeView, Size.mask, fullWord, BitVec.not_lt, Ea.offset, Scale.toVal, Value.isZero,
+    subZero, leCondition, selectLt, recoverSub, recoverSubComm, BitVec.add_comm] <;>
+    split <;> simp_all [leCondition, selectLt]
+
+private theorem argumentValues (s : Cpu) (live : s.ms = none) :
+    let t := argumentCheck s
+    t.ms = none ∧
+    t.regs.rcx = (if (s.regs.rcx - 8) &&& ~~~24 ≠ 0 ∨ s.regs.rsi < s.regs.rdx then 1 else 0) ∧
+    t.regs.rdi = s.regs.rdi ∧ t.regs.rdx = s.regs.rdx ∧ t.regs.rsi = s.regs.rsi ∧
+    t.regs.r9 = s.regs.r9 ∧ t.regs.r11 = s.regs.r11 := by
+  simp [argumentCheck, argumentCheckOps, step, Cpu.stopped, live, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.get, Regs.set, Op.lockIllegal,
+    wellFormed2, Operand.isMem, Flags.addResult, Flags.subResult,
+    logicZero, cmpCarry, cmpZero, Cc.eval, Value.trunc, Value.zext, Value.writeView,
+    Size.mask, fullWord, Ea.offset, Value.isZero, aboveCondition, byteSelection, addNegEight, subZero]
+  split <;> split <;> simp_all [byteSelection, BitVec.and_assoc] <;> bv_omega
+
+private theorem finishValues (s : Cpu) (live : s.ms = none) (trunc arg : Prop)
+    [Decidable trunc] [Decidable arg]
+    (truncateFlag : s.regs.rdi = (if trunc then 1 else 0))
+    (argumentFlag : s.regs.rcx = (if arg then 1 else 0)) :
+    let packet : Val := if trunc ∨ s.regs.rsi ≤ s.regs.rax then 3 else 0
+    let status : Val := if arg then 2 else packet
+    let t := finish s
+    t.regs.rdi = status ∧ t.regs.rax = (if status = 0 then s.regs.rax else 0) := by
+  simp [finish, finishOps, step, Cpu.stopped, live, Cpu.readOperand, Cpu.writeOperand,
+    Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.get, Regs.set, Op.lockIllegal,
+    wellFormed2, Operand.isMem, Flags.addResult, Flags.subResult,
+    logicZero, cmpCarry, cmpZero, Cc.eval, Value.trunc, Value.zext, Value.writeView,
+    Size.mask, fullWord, Ea.offset, Value.isZero, aboveCondition, BitVec.not_lt, byteSelection, BitVec.and_assoc]
+  rw [truncateFlag, argumentFlag]
+  by_cases htrunc : trunc <;> by_cases harg : arg <;> by_cases hbound : s.regs.rsi ≤ s.regs.rax <;>
+    simp [htrunc, harg, hbound]
+private theorem selectedBody (s : Cpu) (live : s.ms = none) :
+    let t := finish (adjust (argumentCheck (setup s)))
+    (t.regs.rdi, t.regs.rax) = selectedWords s.regs.rdi s.regs.rcx s.regs.rdx := by
+  let initial := setup s
+  let validated := argumentCheck initial
+  let candidate := adjust validated
+  obtain ⟨initialLive, expected, limit, window, first, truncated, width⟩ := setupValues s live
+  obtain ⟨validatedLive, arg, trunc, exp', lim', win', first'⟩ := argumentValues initial initialLive
+  obtain ⟨candidateLive, cand, lim'', trunc'', arg''⟩ := adjustValues validated validatedLive
+  have argFlag : candidate.regs.rcx = (if (s.regs.rcx - 8) &&& ~~~24 ≠ 0 ∨
+      4611686018427387904#64 < s.regs.rdx + 1 then 1 else 0) := by
+    change (adjust validated).regs.rcx = _
+    rw [arg'', arg, expected, limit, width]
+  have truncatedFlag : candidate.regs.rdi =
+      (if 1#64 <<< (s.regs.rcx.toNat % 64) ≤ s.regs.rdi then 1 else 0) := by
+    change (adjust validated).regs.rdi = _
+    rw [trunc'', trunc, truncated]
+  have finalLimit : candidate.regs.rsi = 4611686018427387904#64 := by
+    change (adjust validated).regs.rsi = _
+    rw [lim'', lim', limit]
+  have values := finishValues candidate candidateLive _ _ truncatedFlag argFlag
+  change ((finish candidate).regs.rdi, (finish candidate).regs.rax) = _
+  rw [Prod.mk.injEq]
+  rw [finalLimit] at values
+  rw [exp', lim', win', first', expected, limit, window, first] at cand
+  rw [show candidate.regs.rax = _ from cand] at values
+  exact values
+
+private def coreOperations (i : Nat) : Nat → List Instr
+  | 0 => []
+  | n + 1 => ops[i]! :: coreOperations (i + 1) n
+
+private theorem coreRunFold (s : Cpu) (i n : Nat) :
+    coreRun s i n = (coreOperations i n).foldl (fun t op => step op t) s := by
+  induction n generalizing s i with
+  | zero => rfl
+  | succ n ih =>
+      rw [coreRun, coreOperations, List.foldl_cons]
+      exact ih _ _
+
+private theorem coreChecked :
+    coreOperations 4 48 = setupOps ++ argumentCheckOps ++ adjustOps ++ finishOps := by
+  decide +kernel
+
+private theorem bodyValues (base : Val) (s : Cpu) (live : s.ms = none) :
+    let body := coreRun (beforeBody base s) 4 48
+    (body.regs.rdi, body.regs.rax) = resultWords (reference s) := by
+  dsimp only
+  rw [coreRunFold, coreChecked]
+  simp only [List.foldl_append]
+  change (let t := finish (adjust (argumentCheck (setup (beforeBody base s))))
+    (t.regs.rdi, t.regs.rax)) = _
+  rw [selectedBody (beforeBody base s) live, selectedWords_correct]
+  rfl
+
 /-- All 55 instructions follow the same fetched path for every legal entry,
 including each of the 3 loads, fixed store and stack access on return. -/
-theorem fetchedFixedTrace (base : Val) (s : Cpu) (r w x : Val → Prop) (e : Entry base s r w x) :
-    ∃ t, Fetched base s (fixedTrace base s) t ∧
-      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.ms = none ∧
-      nonvolatile t = nonvolatile s ∧ ambient t = ambient s := by
+private theorem executeFixed (base : Val) (s : Cpu) (r w x : Val → Prop) (e : Entry base s r w x) :
+    ∃ t, Fetched base s (fixedTrace base s) t ∧ t.mem = resultMemory s ∧ NormalReturn s t := by
   let initial := beforeBody base s
   let body := coreRun initial 4 48
   have opened := fetchedPrefix base s e.image e.ip e.running
@@ -488,7 +721,7 @@ theorem fetchedFixedTrace (base : Val) (s : Cpu) (r w x : Val → Prop) (e : Ent
     change separated base byteImage.length (coreRun initial 4 48).regs.r8 8
     rw [out]
     exact e.outputCode
-  obtain ⟨t, suffix, tpc, tsp, _, _, tms, treg, tenv⟩ :=
+  obtain ⟨t, suffix, tpc, tsp, stored, status, tms, treg, tenv⟩ :=
     fetchedSuffix base body (mem ▸ e.image) pc live bodyCanReturn codeFrame stackFrame
   have outPtr : body.regs.r8 = argument s 3 := out
   have stackPtr : body.regs.rsp = s.regs.rsp := stack
@@ -504,16 +737,23 @@ theorem fetchedFixedTrace (base : Val) (s : Cpu) (r w x : Val → Prop) (e : Ent
     change (base + 0#64, none, none) :: _ = _
     simp only [BitVec.add_zero]
     rfl
-  exact ⟨t, traceEq.symm ▸ fetchedJoin opened (fetchedJoin middle suffix), tpc, tsp, tms,
-    treg.trans nonvol, tenv.trans env⟩
+  have computed := bodyValues base s e.running
+  change (body.regs.rdi, body.regs.rax) = _ at computed
+  have statusAgrees : body.regs.rdi = (reference s).status := congrArg Prod.fst computed
+  have storedAgrees := congrArg Prod.snd computed
+  have rm : t.mem = resultMemory s := by
+    rw [stored, memory, outPtr]
+    cases hr : reference s <;> simp [hr, resultWords, resultMemory] at storedAgrees ⊢ <;> rw [storedAgrees]
+  have codeStatus : t.regs.rax = (reference s).status := by
+    rw [status, statusAgrees]
+    cases reference s <;> simp [Result.status, Value.trunc, Size.mask]
+  exact ⟨t, traceEq.symm ▸ fetchedJoin opened (fetchedJoin middle suffix), rm, codeStatus,
+    tsp, tpc, tms, treg.trans nonvol, tenv.trans env⟩
 
-theorem confidentialTrace (base : Val) (s t : Cpu) (r w x : Val → Prop)
-    (es : Entry base s r w x) (et : Entry base t r w x) (h : SamePublicInputs s t) :
-    ∃ s' t' trace, Fetched base s trace s' ∧ Fetched base t trace t' ∧
-      s'.rip = s.mem.readSize .q s.regs.rsp ∧ t'.rip = t.mem.readSize .q t.regs.rsp ∧
-      s'.ms = none ∧ t'.ms = none := by
-  obtain ⟨s', sr, spc, _, sm, _, _⟩ := fetchedFixedTrace base s r w x es
-  obtain ⟨t', tr, tpc, _, tm, _, _⟩ := fetchedFixedTrace base t r w x et
+private theorem executePublicTrace : PublicTrace := by
+  intro base s t r w x es et h
+  obtain ⟨s', sr, _, sn⟩ := executeFixed base s r w x es
+  obtain ⟨t', tr, _, tn⟩ := executeFixed base t r w x et
   have traceEq : fixedTrace base s = fixedTrace base t := by
     unfold fixedTrace
     apply List.map_congr_left
@@ -531,6 +771,8 @@ theorem confidentialTrace (base : Val) (s t : Cpu) (r w x : Val → Prop)
     · subst i
       simp [h.2.1]
     split <;> simp_all [h.1 3]
-  exact ⟨s', t', fixedTrace base s, sr, traceEq.symm ▸ tr, spc, tpc, sm, tm⟩
+  exact ⟨s', t', fixedTrace base s, sr, traceEq.symm ▸ tr, sn, tn⟩
+
+theorem equal : Contract ∧ PublicTrace := ⟨executeFixed, executePublicTrace⟩
 
 end Quic.PNDecode.X86_64Fixed
