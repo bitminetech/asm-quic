@@ -59,6 +59,10 @@ loader, memory and timing relationships remain assumptions.
 
 ## Development evidence
 
+The [baseline registration](../formal/quic-vput2.md) records the seven
+target-specific baseline types and the replay against the newer runner
+manifest. The evidence below concerns the earlier scoped proofs.
+
 The static linked-leaf checker compared the helper image and relocation ranges
 in seven linked development runners built from `d30f2da`. The runner manifest
 has SHA-256 `097e75342c934f2e24dd7078a3813a623b7f804d9f0d7cc0d002662e364e05cd`.

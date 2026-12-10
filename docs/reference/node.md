@@ -1456,6 +1456,7 @@ quic_vput2(value, out) -> status
 - Supply readable and writable buffers with the extents and alignment above.
 - Keep the output buffer disjoint from the input, code and callee stack.
 - Supply a value below 16384.
+- Establish the [target ABI, loader, memory and confidentiality premises](../formal/quic-vput2.md#entry-and-runtime-premises).
 
 ### Function does
 
@@ -1483,6 +1484,10 @@ quic_vput2(value, out) -> status
 - [`Quic.Vput2.encode`](../../lean/Reference/QuicVput2.lean) adapts EthLib's [`encodeWithList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) at width 1 (two bytes).
 
 ### Proofs
+
+The [baseline registration](../formal/quic-vput2.md) records the seven
+target-qualified `equal` statements and exact development artifacts. The
+baseline uses these scoped proof dependencies.
 
 - `equal`, x86-64: scoped machine call matches the reference. Statement: [`Quic.Vput2.X86_64.EqualExpected`](../../lean/Requirements/QuicVput2X86_64Equal.lean).
 - `equal`, ARM64: scoped machine call matches the reference. Statement: [`Quic.Vput2.ARM64.EqualExpected`](../../lean/Requirements/QuicVput2ARM64Equal.lean).
