@@ -409,4 +409,33 @@ theorem runFetched_call (s : Cpu) (base : Val) (live : s.ms = none)
   have full := runFetched_ready s base ready 5 (by decide)
   simpa [executePrefix, execute, instructions] using full
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- Scoped fetched execution returns and writes the pinned reference bytes. -/
+theorem fetched_reference (s : Cpu) (base : Val) (live : s.ms = none)
+    (image : memoryImage base s.mem = bytes) (ip : s.rip = base)
+    (codeDisjoint : ∀ i j, i < bytes.length → j < 2 →
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (stackDisjoint : ∀ i j, i < 8 → j < 2 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    ∃ final, runFetched base s 5 = some final ∧
+      final.mem = (s.mem.write s.regs.rsi (s.mem.read (s.regs.rdi + 1))).write
+        (s.regs.rsi + 1) (s.mem.read s.regs.rdi) ∧
+      final.rip = s.mem.readSize .q s.regs.rsp ∧
+      final.regs.rsp = s.regs.rsp + 8 ∧ final.regs.rax = 0 ∧ final.ms = none ∧
+      (Quic.Put16.reference (UInt64.ofNat (s.mem.readSize .q s.regs.rdi).toNat)).toList =
+        [UInt8.ofNat (s.mem.read (s.regs.rdi + 1)).toNat, UInt8.ofNat (s.mem.read s.regs.rdi).toNat] := by
+  have same : (executeBody s).mem.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+    rw [(body_effect s live).1]
+    exact output_preserves_return _ _ _ _ stackDisjoint
+  have valid : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true := by rwa [same]
+  have call := whole_call s live valid
+  have returnOK := whole_call_disjoint s live stackDisjoint target
+  have body := body_effect s live
+  have mem : (execute s).mem = (executeBody s).mem := by rw [call.1, body.1]
+  exact ⟨execute s, runFetched_call s base live image ip codeDisjoint,
+    mem.trans (body_bytes s live), returnOK.1, returnOK.2.1, returnOK.2.2.1,
+    returnOK.2.2.2, reference_input s.mem s.regs.rdi⟩
+
 end Quic.Put16.X86_64
