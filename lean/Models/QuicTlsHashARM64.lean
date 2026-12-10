@@ -133,4 +133,14 @@ def RestoreReady (base : BitVec 64) (s : State) : Prop :=
   (∀ n : Nat, n < 12 → s.mem.canRead (s.sp + BitVec.ofNat 64 (8*n)) 8 = true) ∧
   RestoreImage base s.mem
 
+def OutOfWrites (s : State) (a : BitVec 64) : Prop :=
+  let q := s.readReg64 .x0 + 616
+  (a.toNat < q.toNat ∨ q.toNat + 32 ≤ a.toNat) ∧
+  (a.toNat < s.sp.toNat - 416 ∨ s.sp.toNat ≤ a.toNat)
+
+structure FrameSeparated (base : BitVec 64) (s : State) : Prop where
+  stack : ∀ n < 12, ∀ i < 8, OutOfWrites s (s.sp + BitVec.ofNat 64 (8*n) + BitVec.ofNat 64 i)
+  code : ∀ off : Nat, off = 40 ∨ off = 44 ∨ off = 48 ∨ off = 52 ∨ off = 56 ∨ off = 60 ∨ off = 64 →
+    ∀ i < 4, OutOfWrites s (base + BitVec.ofNat 64 off + BitVec.ofNat 64 i)
+
 end Quic.TlsHash.ARM64
