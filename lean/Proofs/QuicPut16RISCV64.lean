@@ -470,6 +470,23 @@ theorem retire_load8 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping
   exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00054603 _ pc (pc + 4#64) atPC
     fetched (decode_load8 s landingPads) effect next
 
+/-- Two distinct output stores preserve every other physical RAM byte. -/
+theorem two_output_stores_frame (s : Machine) (a b : BitVec 64)
+    (x y : BitVec 8) (index : Nat)
+    (ha : index ≠ a.toNat) (hb : index ≠ b.toNat) :
+    (Quic.RISCV64.LinuxRAM.patchRAM (Quic.RISCV64.LinuxRAM.patchRAM s a x) b y).mem[index]? =
+      s.mem[index]? := by
+  rw [Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ hb]
+  exact Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ ha
+
+/-- The second output store cannot change the first byte at a distinct physical address. -/
+theorem two_output_stores_first (s : Machine) (a b : BitVec 64)
+    (x y : BitVec 8) (different : a.toNat ≠ b.toNat) :
+    (Quic.RISCV64.LinuxRAM.patchRAM (Quic.RISCV64.LinuxRAM.patchRAM s a x) b y).mem[a.toNat]? =
+      some x := by
+  rw [Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ different]
+  exact Quic.RISCV64.LinuxRAM.patchRAM_at _ _ _
+
 /-- Repeated fetched retirement stops on the first non-retiring instruction. -/
 def retireSteps : Nat → SailM Bool
   | 0 => pure true
