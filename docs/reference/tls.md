@@ -128,40 +128,59 @@ quic_rd8(p, available, out) -> status
 
 ## Function `quic_rd16`
 
-Reads a 2-byte big-endian number.
+Reads a bounded 2-byte big-endian wire field.
 
 ### Signature
 
 ```
-quic_rd16(p, end) -> (next, value)
+quic_rd16(p, available, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the bytes |
-| `end` | input | the end of the data |
+| `p` | input | wire bytes |
+| `available` | input | 8-byte unsigned accessible byte count, little endian |
+| `out` | output | 8-byte unsigned integer, little endian |
+
+### Returns
+
+- `0` when the value was written.
+- `2` when the wire field is truncated.
+
+### Caller must
+
+- Supply the accessible extent of the unvalidated bytes at `p` through `available`.
+- Provide eight readable bytes at `available` and eight writable bytes at `out`.
+- Align all argument bases to 8 bytes and keep `out` disjoint from both input buffers, code, constants and the callee's stack.
 
 ### Function does
 
-- Returns p + 2 and the value, or 0 when the bytes pass `end`.
+- With at least two available bytes, read exactly the first two wire bytes and write the decoded value to `out`.
+- With fewer than two available bytes, leave `out` unchanged.
+- Treat addresses, the byte count and the return target as public. The first two wire bytes may be secret and the decoded output is the permitted disclosure.
 
 ### Function never
 
-- Makes an OS call.
+- Reads wire bytes on the truncated path.
+- Retains pointers or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 (return address included), 0 bytes on ARM64, and 0 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_rd16`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `p`, `end`.
+- Role is L0.
+- Symbol `quic_rd16` is local to its object.
+- Follow the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order is `p`, `available`, `out`.
+- Callers check the public remaining extent before copying exactly two bytes from the possibly unaligned cursor to aligned staging. They advance the cursor only on success. Each caller keeps its existing error path.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/QuicRd16.lean) applies ETHLIB `ByteOrder.ofBE` to the two wire bytes at revision `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 
 ## Function `quic_rd24`
 
