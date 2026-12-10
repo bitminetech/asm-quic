@@ -1,0 +1,13 @@
+import LeanRV64D.InstsEnd
+
+namespace Quic.Put16.RISCV64
+
+/-- Linux RV64GC object bytes, including compressed instructions; binding to
+an exact executable is a separate obligation. -/
+def bytes : List UInt8 :=
+  [0x03, 0x66, 0x05, 0x00, 0x21, 0x82, 0x23, 0x80, 0xc5, 0x00,
+   0x03, 0x46, 0x05, 0x00, 0xa3, 0x80, 0xc5, 0x00, 0x01, 0x45, 0x82, 0x80]
+
+def offsets : List Nat := [0, 4, 6, 10, 14, 18, 20]
+
+end Quic.Put16.RISCV64
