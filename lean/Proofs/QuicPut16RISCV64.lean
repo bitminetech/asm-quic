@@ -1,6 +1,7 @@
 import Models.QuicPut16RISCV64
 import LeanRV64D.Fetch
 import Proofs.RISCV64LinuxRAM
+import Proofs.RISCV64StableRAM
 noncomputable section
 namespace Quic.Put16.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
@@ -554,6 +555,39 @@ theorem shift_then_store0 (s s2 : Machine) (pc value pointer physical : BitVec 6
   · simpa [s2eq] using retire_shift8 s pc value atPC input fetchedShift compressed
   · exact retire_store0 s2 (pc + 2#64) pointer physical (value >>> 8) pc2 fetchedStore landingPads
       (read_output_pointer staged pointer output2) (read_work_register staged (value >>> 8) data2) ram
+
+/-- Every instruction of the first load/shift/store prefix preserves the
+platform's page-table and code/input footprint when the store is disjoint. -/
+theorem frame_first_three (s : Machine) (pc value physical : BitVec 64)
+    (footprint : Nat → Prop) (separate : ¬ footprint physical.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s
+      (afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc physical
+        ((value >>> 8).truncate 8)) := by
+  let s1 := afterLoad32 s pc value
+  let s2 := afterShift8 s1 pc value
+  have h1 : Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s s1 := by
+    dsimp [s1, afterLoad32]
+    apply Quic.RISCV64.LinuxRAM.frame_trans
+      (Quic.RISCV64.LinuxRAM.frame_trans
+        (Quic.RISCV64.LinuxRAM.frame_put footprint s .nextPC _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+        (Quic.RISCV64.LinuxRAM.frame_put footprint _ .x12 _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])))
+    exact Quic.RISCV64.LinuxRAM.frame_put footprint _ .PC _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+  have h2 : Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s1 s2 := by
+    dsimp [s2, afterShift8]
+    apply Quic.RISCV64.LinuxRAM.frame_trans
+      (Quic.RISCV64.LinuxRAM.frame_trans
+        (Quic.RISCV64.LinuxRAM.frame_put footprint s1 .nextPC _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+        (Quic.RISCV64.LinuxRAM.frame_put footprint _ .x12 _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])))
+    exact Quic.RISCV64.LinuxRAM.frame_put footprint _ .PC _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+  have h3 : Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s2
+      (afterStore0 s2 pc physical ((value >>> 8).truncate 8)) := by
+    dsimp [afterStore0]
+    apply Quic.RISCV64.LinuxRAM.frame_trans
+      (Quic.RISCV64.LinuxRAM.frame_trans
+        (Quic.RISCV64.LinuxRAM.frame_put footprint s2 .nextPC _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+        (Quic.RISCV64.LinuxRAM.frame_patch footprint _ physical _ separate))
+    exact Quic.RISCV64.LinuxRAM.frame_put footprint _ .PC _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+  exact Quic.RISCV64.LinuxRAM.frame_trans (Quic.RISCV64.LinuxRAM.frame_trans h1 h2) h3
 
 /-- Two distinct output stores preserve every other physical RAM byte. -/
 theorem two_output_stores_frame (s : Machine) (a b : BitVec 64)
