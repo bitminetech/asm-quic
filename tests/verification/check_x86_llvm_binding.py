@@ -11,6 +11,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 
 
@@ -27,11 +28,66 @@ def output(*args):
                           stderr=subprocess.PIPE, text=True).stdout
 
 
+def linked_placement(data, base, image):
+    """Check this fixed, static ELF's file-to-virtual mapping and relocations."""
+    if len(data) < 64 or data[:7] != b"\x7fELF\x02\x01\x01":
+        raise ValueError("expected little-endian ELF64")
+    hdr = struct.unpack_from("<16sHHIQQQIHHHHHH", data)
+    _, kind, machine, version, _, phoff, shoff, _, ehsize, phentsize, phnum, shentsize, shnum, _ = hdr
+    if (kind, machine, version, ehsize, phentsize, shentsize) != (2, 62, 1, 64, 56, 64):
+        raise ValueError("expected fixed-address x86-64 ET_EXEC with standard headers")
+    if not phnum or not shnum or phoff + phnum * phentsize > len(data) or shoff + shnum * shentsize > len(data):
+        raise ValueError("invalid or extended ELF header tables")
+    segments = [struct.unpack_from("<IIQQQQQQ", data, phoff + i * phentsize) for i in range(phnum)]
+    if any(seg[0] in (2, 3) for seg in segments):
+        raise ValueError("dynamic segment or interpreter requires an unmodeled loader")
+    loads = [seg for seg in segments if seg[0] == 1]
+    end = base + len(image)
+    mappings = [seg for seg in loads if seg[3] <= base and end <= seg[3] + seg[5]]
+    if len(mappings) != 1:
+        raise ValueError("symbol is not wholly backed by exactly one load segment")
+    _, flags, fileoff, vaddr, _, filesz, memsz, _ = mappings[0]
+    if flags & 7 != 5 or filesz > memsz or fileoff + filesz > len(data):
+        raise ValueError("symbol segment must be readable and executable, not writable")
+    start = fileoff + base - vaddr
+    if data[start:start + len(image)] != image:
+        raise ValueError("load segment does not map the frozen bytes at the symbol address")
+    # Linux x86-64 uses 4 KiB pages; no writable segment may share these pages.
+    page_start, page_end = base & ~4095, (end + 4095) & ~4095
+    for seg in loads:
+        _, flags, _, addr, _, _, memsize, _ = seg
+        if flags & 2 and (addr & ~4095) < page_end and ((addr + memsize + 4095) & ~4095) > page_start:
+            raise ValueError("a writable load segment shares a symbol page")
+    relocations = 0
+    for i in range(shnum):
+        section = struct.unpack_from("<IIQQQQIIQQ", data, shoff + i * shentsize)
+        _, stype, _, _, offset, length, _, _, _, entsize = section
+        if stype == 19:
+            raise ValueError("packed RELR relocation section is unsupported")
+        if stype not in (4, 9):
+            continue
+        record = 24 if stype == 4 else 16
+        if entsize != record or length % record or offset + length > len(data):
+            raise ValueError("invalid relocation section")
+        for pos in range(offset, offset + length, record):
+            target, info = struct.unpack_from("<QQ", data, pos)
+            rtype = info & 0xffffffff
+            if rtype == 0:
+                continue
+            if rtype != 37:  # R_X86_64_IRELATIVE: an eight-byte write
+                raise ValueError(f"unsupported relocation type {rtype}")
+            if target < end and target + 8 > base:
+                raise ValueError("relocation overlaps the proved symbol")
+            relocations += 1
+    return start, relocations
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("object", "image", "mapping", "objdump", "nm"):
         parser.add_argument(f"--{name}", required=True)
         parser.add_argument(f"--{name}-sha256", required=True)
+    parser.add_argument("--linked", action="store_true", help="also check a static ELF executable's load segment and relocations")
     args = parser.parse_args()
     for name in ("object", "image", "mapping", "objdump", "nm"):
         pinned(getattr(args, name), getattr(args, name + "_sha256"))
@@ -76,6 +132,9 @@ def main():
         offset += len(raw)
     if offset != size or bytes(all_bytes) != image:
         raise ValueError("symbol bytes differ from the frozen image")
+    if args.linked:
+        file_offset, relocations = linked_placement(Path(args.object).read_bytes(), base, image)
+        print(f"PASS static ELF: RX symbol VA 0x{base:x}, file offset 0x{file_offset:x}, {relocations} nonoverlapping IRELATIVE relocations")
     print(f"PASS {symbol}: {size} bytes, {len(decoded)} LLVM-decoded instructions")
     print("Lean constructor correspondence is a separately reviewed mapping assumption.")
 
