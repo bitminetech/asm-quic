@@ -219,4 +219,35 @@ theorem call_prefix_frames (p : CallState) (footprint : Nat → Prop)
       (frame_put footprint _ .PC _ (by simp [ScratchRegister]))
   exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10⟩
 
+/-- An initial fetch grant transports to any of the ten execution sites. -/
+theorem fetch_granules_at_site (p : CallState) (mapping : LinuxMapping)
+    (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (site : RAMMachine)
+    (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
+      call5 p, call6 p, call7 p, call8 p, call9 p])
+    (pc : Address) (half high : BitVec 16)
+    (wordScope : scope pc 4 (.InstructionFetch ()))
+    (lowScope : scope pc 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 2#64) 2 (.InstructionFetch ()))
+    (grant : FetchGranules mapping p.entry pc half high) :
+    FetchGranules mapping site pc half high := by
+  have frames := call_prefix_frames p footprint separate
+  have frame : ProtectedFrame footprint p.entry site := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact frame_refl footprint p.entry
+    · exact frames.1
+    · exact frames.2.1
+    · exact frames.2.2.1
+    · exact frames.2.2.2.1
+    · exact frames.2.2.2.2.1
+    · exact frames.2.2.2.2.2.1
+    · exact frames.2.2.2.2.2.2.1
+    · exact frames.2.2.2.2.2.2.2.1
+    · exact frames.2.2.2.2.2.2.2.2.1
+  exact fetchGranules_of_frame platform frame pc half high wordScope lowScope upperScope grant
+
 end Quic.Get24.RISCV64
