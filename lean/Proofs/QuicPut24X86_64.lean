@@ -247,4 +247,25 @@ theorem whole_call_disjoint (s : Cpu) (running : s.ms = none)
   change (step ⟨.ret, 1⟩ (executeBody s)).rip = s.mem.readSize .q s.regs.rsp
   rw [ret.1, stack, same]
 
+/-- A conditional replay through the pinned program-indexed driver. Each
+    premise names an actual fetch and the running state at that fetch. -/
+theorem replay_prefix (base : Val) (s : Cpu) (n : Nat)
+    (ready : ∀ i, i < n → (prefixState s i).stopped = false ∧
+      (program base).at? (prefixState s i).rip = some instructions[i]!) :
+    runP (program base) n s = prefixState s n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have prev := ih (fun i h => ready i (Nat.lt_succ_of_lt h))
+    have next := ready n (Nat.lt_succ_self n)
+    rw [runP_add, prev]
+    simp [runP, stepP, next.1, next.2, prefixState]
+
+theorem replay_call (base : Val) (s : Cpu)
+    (ready : ∀ i, i < 10 → (prefixState s i).stopped = false ∧
+      (program base).at? (prefixState s i).rip = some instructions[i]!) :
+    runP (program base) 10 s = execute s := by
+  rw [replay_prefix base s 10 ready]
+  rfl
+
 end Quic.Put24.X86_64

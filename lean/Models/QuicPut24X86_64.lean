@@ -1,4 +1,4 @@
-import X86.Semantics
+import X86.Program
 
 namespace Quic.Put24.X86_64
 open X86
@@ -42,5 +42,14 @@ def offsets : List Nat := [0, 3, 5, 8, 10, 12, 15, 18, 21, 23]
 
 theorem decode_bytes : offsets.map (fun off => decode (bytes.drop off)) = instructions.map some := by
   decide +kernel
+
+/-- Candidate program representation. Independent decoding and artifact
+    binding are required to justify this address-to-instruction map. -/
+def program (base : Val) : Program :=
+  ⟨(offsets.zip instructions).map fun (offset, instr) => (base + BitVec.ofNat 64 offset, instr)⟩
+
+def prefixState (s : Cpu) : Nat → Cpu
+  | 0 => s
+  | n + 1 => step instructions[n]! (prefixState s n)
 
 end Quic.Put24.X86_64
