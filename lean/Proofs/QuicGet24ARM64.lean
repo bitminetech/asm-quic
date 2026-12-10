@@ -267,4 +267,47 @@ theorem executeDecoded_effect (s : State) (base : BitVec 64)
   rw [executeDecoded_composed s base h0 h1 h2]
   exact composed_effect s base writable
 
+theorem prefix_next (base : BitVec 64) (s : State) (i : Fin words.length) :
+    (program base).evalInst (instructions[i.val]'(by exact i.isLt))
+      (executePrefix base s i.val) = executePrefix base s (i.val + 1) := by
+  have cases : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4 ∨
+      i.val = 5 ∨ i.val = 6 ∨ i.val = 7 ∨ i.val = 8 := by
+    have bound := i.isLt
+    simp only [words, List.length_cons, List.length_nil] at bound
+    omega
+  rcases cases with h | h | h | h | h | h | h | h | h <;>
+    simp [executePrefix, instructions, h]
+
+/-- One transition at a prefix, conditional on its running state and image.
+Eliminating these intermediate-state premises is a separate obligation. -/
+theorem step_prefix (base : BitVec 64) (s : State) (i : Fin words.length)
+    (loaded : HasImage base (executePrefix base s i.val).mem)
+    (running : (executePrefix base s i.val).status = .Running)
+    (pc : (executePrefix base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Step (program base) (executePrefix base s i.val) (executePrefix base s (i.val + 1)) := by
+  rw [← prefix_next base s i]
+  exact step_instruction loaded running i pc
+
+/-- Nine real fetched steps, conditional on the explicit intermediate loader,
+running, and PC facts. These premises have not yet been discharged from entry. -/
+theorem replay_conditional (base : BitVec 64) (s : State)
+    (ready : ∀ i : Fin words.length,
+      HasImage base (executePrefix base s i.val).mem ∧
+      (executePrefix base s i.val).status = .Running ∧
+      (executePrefix base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Steps (program base) s (executeDecoded base s) := by
+  have one (i : Fin words.length) := step_prefix base s i (ready i).1 (ready i).2.1 (ready i).2.2
+  have run : Steps (program base) (executePrefix base s 0) (executePrefix base s 9) := by
+    refine .step (one ⟨0, by decide⟩) ?_
+    refine .step (one ⟨1, by decide⟩) ?_
+    refine .step (one ⟨2, by decide⟩) ?_
+    refine .step (one ⟨3, by decide⟩) ?_
+    refine .step (one ⟨4, by decide⟩) ?_
+    refine .step (one ⟨5, by decide⟩) ?_
+    refine .step (one ⟨6, by decide⟩) ?_
+    refine .step (one ⟨7, by decide⟩) ?_
+    refine .step (one ⟨8, by decide⟩) ?_
+    exact .refl _
+  simpa [executePrefix, executeDecoded, instructions] using run
+
 end Quic.Get24.ARM64

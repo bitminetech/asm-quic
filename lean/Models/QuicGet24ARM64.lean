@@ -47,6 +47,9 @@ def finish (base : BitVec 64) (s : State) : State :=
 def executeDecoded (base : BitVec 64) (s : State) : State :=
   instructions.foldl (fun state instruction => (program base).evalInst instruction state) s
 
+def executePrefix (base : BitVec 64) (s : State) (n : Nat) : State :=
+  (instructions.take n).foldl (fun state instruction => (program base).evalInst instruction state) s
+
 /-- Loader condition for each instruction word. This does not assert that the
 built object contains the words; artifact binding is a separate obligation. -/
 def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
