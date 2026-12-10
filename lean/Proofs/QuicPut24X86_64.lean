@@ -131,7 +131,8 @@ theorem body_effect (s : Cpu) (running : s.ms = none) :
     final.mem = ((s.mem.write s.regs.rsi ((value >>> 16).truncate 8)).write
       (s.regs.rsi + 1) ((value >>> 8).truncate 8)).write
       (s.regs.rsi + 2) (value.truncate 8) ∧
-    final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp ∧ final.ms = none := by
+    final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp ∧ final.ms = none ∧
+    final.regs = {s.regs with rax := 0, rcx := value} := by
   let s1 := step instructions[0]! s
   let s2 := step instructions[1]! s1
   let s3 := step instructions[2]! s2
@@ -184,9 +185,10 @@ theorem whole_call (s : Cpu) (running : s.ms = none)
       (s.regs.rsi + 1) ((value >>> 8).truncate 8)).write
       (s.regs.rsi + 2) (value.truncate 8) ∧
     final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
-    final.rip = final.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
+    final.rip = final.mem.readSize .q s.regs.rsp ∧ final.ms = none ∧
+    final.regs = {s.regs with rax := 0, rcx := value, rsp := s.regs.rsp + 8} := by
   have body := body_effect s running
-  have ret := return_effect (executeBody s) body.2.2.2 (by simpa [body.2.2.1] using target)
+  have ret := return_effect (executeBody s) body.2.2.2.1 (by simpa [body.2.2.1] using target)
   simp_all [execute]
 
 
@@ -202,5 +204,16 @@ theorem whole_call_reference (s : Cpu) (value : UInt64) (running : s.ms = none)
   have effect := (whole_call s running target).1
   rw [reference_bits]
   simpa [writeBytes, input, BitVec.add_assoc] using effect
+
+
+/-- The modeled call does not change bytes outside the three-byte output. -/
+theorem whole_call_frame (s : Cpu) (address : Val) (running : s.ms = none)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true)
+    (d0 : address ≠ s.regs.rsi)
+    (d1 : address ≠ s.regs.rsi + 1)
+    (d2 : address ≠ s.regs.rsi + 2) :
+    (execute s).mem.read address = s.mem.read address := by
+  rw [(whole_call s running target).1]
+  simp_all [Mem.read_write_ne]
 
 end Quic.Put24.X86_64
