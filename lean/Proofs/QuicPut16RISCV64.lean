@@ -2,6 +2,7 @@ import Models.QuicPut16RISCV64
 import LeanRV64D.Fetch
 import Proofs.RISCV64LinuxRAM
 import Proofs.RISCV64StableRAM
+import Reference.QuicPut16
 noncomputable section
 namespace Quic.Put16.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
@@ -627,6 +628,62 @@ theorem frame_last_four (s : Machine) (pc value physical target : BitVec 64)
     exact Quic.RISCV64.LinuxRAM.frame_put footprint _ .PC _ (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
   exact Quic.RISCV64.LinuxRAM.frame_trans (Quic.RISCV64.LinuxRAM.frame_trans
     (Quic.RISCV64.LinuxRAM.frame_trans h1 h2) h3) h4
+
+/-- The two Sail load widths select the intended little-endian source bytes. -/
+theorem mapped_load32_high_byte (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
+    (((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 4).zeroExtend 64 >>> 8).truncate 8) =
+      mapping.byteAt (a + 1#64) := by
+  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
+  generalize mapping.byteAt (a + 1#64) = b
+  bv_decide
+
+theorem mapped_load8_low_byte (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
+    ((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 1).zeroExtend 64).truncate 8 =
+      mapping.byteAt a := by
+  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
+  bv_decide
+
+theorem mapped_input64_low (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
+    (Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8).truncate 8 = mapping.byteAt a := by
+  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
+  generalize mapping.byteAt a = b
+  bv_decide
+
+theorem mapped_input64_next (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
+    ((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8 >>> 8).truncate 8) =
+      mapping.byteAt (a + 1#64) := by
+  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
+  generalize mapping.byteAt (a + 1#64) = b
+  bv_decide
+
+/-- The two selected source bytes agree with the pinned EthLib reference. -/
+theorem mapped_reference (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
+    (Quic.Put16.reference (UInt64.ofNat (Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8).toNat)).toList =
+      [UInt8.ofNat (mapping.byteAt (a + 1#64)).toNat, UInt8.ofNat (mapping.byteAt a).toNat] := by
+  rw [Quic.Put16.reference_bytes]
+  simp only [List.cons.injEq, and_true]
+  constructor <;> apply UInt8.toBitVec_inj.mp <;> apply BitVec.eq_of_getLsbD_eq <;> intro i
+  all_goals simp only [UInt8.toBitVec_ofNat', BitVec.getLsbD_ofNat]
+  all_goals simp only [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8).isLt]
+  all_goals intro bound
+  · change (decide (i < 8) && ((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8).toNat / 256).testBit i) = _
+    rw [show 256 = 2 ^ 8 by decide, Nat.testBit_div_two_pow, BitVec.testBit_toNat]
+    have same := congrArg (fun b : BitVec 8 => b.getLsbD i) (mapped_input64_next mapping a)
+    simp [BitVec.getLsbD_ushiftRight, bound] at same
+    simpa [bound, Nat.add_comm, BitVec.testBit_toNat, ← BitVec.getLsbD_eq_getElem] using same
+  · change (decide (i < 8) && (Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8).toNat.testBit i) = _
+    rw [BitVec.testBit_toNat]
+    have same := congrArg (fun b : BitVec 8 => b.getLsbD i) (mapped_input64_low mapping a)
+    simp [bound] at same
+    simpa [bound, Nat.add_comm, BitVec.testBit_toNat, ← BitVec.getLsbD_eq_getElem] using same
+
+/-- The actual store operand bytes are the EthLib encoding of all 64-bit inputs. -/
+theorem store_operands_match_reference (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
+    (Quic.Put16.reference (UInt64.ofNat (Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8).toNat)).toList =
+      [UInt8.ofNat (((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 4).zeroExtend 64 >>> 8).truncate 8).toNat,
+       UInt8.ofNat (((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 1).zeroExtend 64).truncate 8).toNat] := by
+  rw [mapped_load32_high_byte, mapped_load8_low_byte]
+  exact mapped_reference mapping a
 
 /-- Two distinct output stores preserve every other physical RAM byte. -/
 theorem two_output_stores_frame (s : Machine) (a b : BitVec 64)
