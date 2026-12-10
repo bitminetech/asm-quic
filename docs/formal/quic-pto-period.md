@@ -28,9 +28,33 @@ candidate-free source archive is
 The expected-only OLean archive has SHA-256
 `455b91d71ab1026bc83d1e39d0623764c514d01dd5ad17124bec5d9749da2df9`.
 The fresh replay reported only `propext`, `Classical.choice`, and `Quot.sound`.
-The theorem's scope is word arithmetic. Fetched execution, memory footprint,
-return and register preservation, and trace and instruction bounds remain
-unproved. The assembly's baseline `equal` remains open.
+## Fetched execution for an unknown packet-number space
+
+Each core theorem proves the five-instruction rejection trace for every
+packet-number space word greater than 2. The leaf reads that word, returns
+status 2, preserves memory and the required registers, and returns to the
+caller's address. The x86-64 trace includes the return-address stack read.
+The branch reads no connection data or output bytes.
+
+| ISA | Theorem | Candidate-free source archive SHA-256 | Expected-only OLean archive SHA-256 |
+| --- | --- | --- | --- |
+| x86-64 | [`Quic.PTOPeriod.X86_64.invalid_space_equal`](../../lean/Expected/QuicPTOPeriodX86_64Invalid.lean) | `8d391e1b8835a7d30d79aedd3d9a80c574fb0d5dbd21371ed0bccabf4029436d` | `954b912b5581bdfc4b0644d7c8ccf71d3008314224e7f0195f8854befbe3b8de` |
+| ARM64 | [`Quic.PTOPeriod.ARM64.invalid_space_equal`](../../lean/Expected/QuicPTOPeriodARM64Invalid.lean) | `840ffdb3ab54d40b1c98ae7f1f6d26a5f4b8e29c12ecec4357017519586b84ee` | `a02add27358796458752d9a3f549578d6d637c03e429c2dae527e57b46ae7a7e` |
+| RISC-V | [`Quic.PTOPeriod.RISCV64.invalid_space_equal`](../../lean/Expected/QuicPTOPeriodRISCV64Invalid.lean) | `caf5d1f4d0026eb3ab5714e740c8051123e15ffbfc9e11cfb73c7070fe52ffa2` | `eaa551b76197e1d3b7345073290c6c04119eccafe4acc08ea76f3949e3bc6e27` |
+
+The sealed models' image literals matched the three independently extracted
+images. The ARM64 theorem uses the pinned decoder. The x86-64 theorem uses a
+decoder for the five encodings on the rejection path and the pinned x86-64
+execution model. The RISC-V theorem uses the pinned Sail decoder and base
+handlers, with standard compressed instruction expansions and the ordinary RAM
+and mapping premises in the model. The replays each type-checked against the
+independently sealed expected modules and reported only `propext`,
+`Classical.choice`, and `Quot.sound`.
+
+The assembly baseline `equal` remains open. The fetched proof obligations for
+valid spaces include successful writes, arithmetic-overflow rejection,
+preservation, the architectural trace and instruction bounds. Whole-caller
+execution, runtime loader state and microarchitectural timing are also open.
 
 ## Seven linked development runners
 
