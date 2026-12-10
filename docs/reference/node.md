@@ -1543,6 +1543,7 @@ quic_vget(wire, available, out) -> status
 ### Reference
 
 - [`Quic.Vget.reference`](../../lean/Reference/QuicVget.lean) adapts EthLib's [`decodeList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) to the ABI status and consumed width. The specification preserves the trailing bytes.
+- [Verification scope and development evidence](../models/quic-vget.md).
 
 ## Function `quic_put16`
 
