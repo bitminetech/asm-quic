@@ -1,4 +1,5 @@
 import Models.QuicPut24X86_64
+import Proofs.QuicPut24Reference
 
 namespace Quic.Put24.X86_64
 open X86
@@ -170,5 +171,36 @@ theorem body_effect (s : Cpu) (running : s.ms = none) :
     simp [show 8 + i < 32 by omega, show 8 + i < 64 by omega]
   simp_all [executeBody, instructions, s1, s2, s3, s4, s5, s6, s7, s8]
 
+
+
+/-- Direct evaluation of the nine-instruction body and return. -/
+def execute (s : Cpu) : Cpu := step ⟨.ret, 1⟩ (executeBody s)
+
+theorem whole_call (s : Cpu) (running : s.ms = none)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
+    let value := s.mem.readSize .q s.regs.rdi
+    let final := execute s
+    final.mem = ((s.mem.write s.regs.rsi ((value >>> 16).truncate 8)).write
+      (s.regs.rsi + 1) ((value >>> 8).truncate 8)).write
+      (s.regs.rsi + 2) (value.truncate 8) ∧
+    final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+    final.rip = final.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
+  have body := body_effect s running
+  have ret := return_effect (executeBody s) body.2.2.2 (by simpa [body.2.2.1] using target)
+  simp_all [execute]
+
+
+def writeBytes (memory : Mem) (address : Val) : List (BitVec 8) → Mem
+  | [] => memory
+  | byte :: rest => writeBytes (memory.write address byte) (address + 1) rest
+
+/-- Modeled direct execution writes the pinned EthLib reference bytes. -/
+theorem whole_call_reference (s : Cpu) (value : UInt64) (running : s.ms = none)
+    (input : s.mem.readSize .q s.regs.rdi = value.toBitVec)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
+    (execute s).mem = writeBytes s.mem s.regs.rsi ((encode value).map UInt8.toBitVec) := by
+  have effect := (whole_call s running target).1
+  rw [reference_bits]
+  simpa [writeBytes, input, BitVec.add_assoc] using effect
 
 end Quic.Put24.X86_64
