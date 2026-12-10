@@ -112,4 +112,58 @@ theorem whole_call (s : Cpu) (running : s.ms = none)
   rw [exec]
   simp_all
 
+/-- Writing `n` bytes leaves an address outside that span unchanged. -/
+theorem writeN_frame (m : Mem) (base address value : Val) (n : Nat)
+    (outside : ∀ i, i < n → address ≠ base + BitVec.ofNat 64 i) :
+    (m.writeN base value n).read address = m.read address := by
+  induction n generalizing m base value with
+  | zero => rfl
+  | succ n ih =>
+    have h0 : address ≠ base := by simpa using outside 0 (by omega)
+    have hs : ∀ i, i < n → address ≠ (base + 1) + BitVec.ofNat 64 i := by
+      intro i hi
+      have h := outside (i + 1) (by omega)
+      have he : BitVec.ofNat 64 (i + 1) = BitVec.ofNat 64 i + 1 := by
+        apply BitVec.eq_of_toNat_eq
+        simp [BitVec.toNat_add, Nat.add_mod]
+      rw [he] at h
+      have hc : base + (BitVec.ofNat 64 i + 1) = (base + 1) + BitVec.ofNat 64 i := by
+        ac_rfl
+      rwa [hc] at h
+    simp only [Mem.writeN]
+    rw [ih _ _ _ hs, Mem.read_write_ne _ _ _ _ h0]
+
+/-- The output store leaves every byte outside its two-byte region unchanged. -/
+theorem writeOutput_frame (m : Mem) (output address value : Val)
+    (outside : ∀ i, i < 2 → address ≠ output + BitVec.ofNat 64 i) :
+    (m.writeSize .w output value).read address = m.read address := by
+  exact writeN_frame m output address value 2 outside
+
+/-- A disjoint output cannot alter the return address on the stack. -/
+theorem output_preserves_return (m : Mem) (output stack value : Val)
+    (disjoint : ∀ i j, i < 8 → j < 2 →
+      stack + BitVec.ofNat 64 i ≠ output + BitVec.ofNat 64 j) :
+    (m.writeSize .w output value).readSize .q stack = m.readSize .q stack := by
+  apply Mem.readN_congr
+  intro i hi
+  exact writeOutput_frame m output _ value (fun j hj => disjoint i j hi hj)
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- Output separated from the stack preserves the original return target. -/
+theorem whole_call_disjoint (s : Cpu) (running : s.ms = none)
+    (disjoint : ∀ i j, i < 8 → j < 2 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    (execute s).rip = s.mem.readSize .q s.regs.rsp ∧
+    (execute s).regs.rsp = s.regs.rsp + 8 ∧ (execute s).regs.rax = 0 ∧ (execute s).ms = none := by
+  have same : (executeBody s).mem.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+    rw [(body_effect s running).1]
+    exact output_preserves_return _ _ _ _ disjoint
+  have valid : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true := by rwa [same]
+  have call := whole_call s running valid
+  have body := body_effect s running
+  have eq : (execute s).mem = (executeBody s).mem := by rw [call.1, body.1]
+  exact ⟨by rw [call.2.2.2.1, eq, same], call.2.2.1, call.2.1, call.2.2.2.2⟩
+
 end Quic.Put16.X86_64
