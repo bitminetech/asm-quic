@@ -66,17 +66,37 @@
 
 /* ---------------------------------------------------------------- Readers */
 
-/* quic_rd8(p, end) -> rax p + 1, or 0 past end; rdx the byte (0 past end). A leaf. */
+/* quic_rd8(p, available, out) -> status; writes a u64 or returns 2 for truncated input. */
 LOCAL_FUNCTION quic_rd8
     UNWIND_END_PROLOGUE
-    xor     %edx, %edx
+    cmpq    $1, (%rsi)
+    jb      8f
+    movzbl  (%rdi), %eax
+    mov     %rax, (%rdx)
     xor     %eax, %eax
-    cmp     %rsi, %rdi
-    jae     9f
-    movzbl  (%rdi), %edx
-    lea     1(%rdi), %rax
-9:  ret
+    ret
+8:  mov     $2, %eax
+    ret
 END_FUNCTION quic_rd8
+
+/* Bound the wire read before staging it. Return the advanced cursor and byte. */
+.macro TLS_RD8 short
+    cmp     %rsi, %rdi
+    jae     \short
+    mov     %rdi, 56(%rsp)
+    movb    (%rdi), %al
+    movb    %al, 32(%rsp)
+    movq    $(1), 40(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    quic_rd8
+    test    %rax, %rax
+    jnz     \short
+    mov     56(%rsp), %rax
+    add     $(1), %rax
+    mov     48(%rsp), %rdx
+.endm
 
 /* quic_rd16(p, end) -> rax p + 2, or 0 past end; rdx the big-endian value (0 past end). A leaf. */
 LOCAL_FUNCTION quic_rd16
@@ -1073,7 +1093,7 @@ END_FUNCTION quic_tls_start
  * X26 the selected group.
  */
 LOCAL_FUNCTION quic_on_server_hello
-    ENTER   0
+    ENTER   0, 32
     mov     %rdi, %r12
     mov     %rsi, %r13
     movq    $0, X24(%rsp)
@@ -1097,9 +1117,7 @@ LOCAL_FUNCTION quic_on_server_hello
     mov     %rax, X23(%rsp)
     lea     32(%r12), %rdi
     mov     %r13, %rsi
-    call    quic_rd8                        /* legacy_session_id_echo: we send none */
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f                        /* legacy_session_id_echo: we send none */
     test    %rdx, %rdx
     jnz     81f
     mov     %rax, %rdi
@@ -1111,9 +1129,7 @@ LOCAL_FUNCTION quic_on_server_hello
     jne     81f
     mov     %rax, %rdi
     mov     %r13, %rsi
-    call    quic_rd8
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f
     test    %rdx, %rdx
     jnz     81f
     mov     %rax, %rdi
@@ -1236,7 +1252,7 @@ LOCAL_FUNCTION quic_on_server_hello
 83: mov     $(TLS_ERR + ALERT_MISSING_EXT), %eax
     jmp     9f
 84: mov     $(TLS_ERR + ALERT_UNEXPECTED), %eax
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_server_hello
 
 /*
@@ -1332,7 +1348,7 @@ END_FUNCTION quic_on_ee
  * "libp2p"; else 0. r12 position, r13 end, X23 the protocol end.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
-    ENTER   0
+    ENTER   0, 32
     mov     %rsi, %r13
     call    quic_rd16
     test    %rax, %rax
@@ -1341,13 +1357,9 @@ LOCAL_FUNCTION quic_alpn_libp2p
     cmp     %r13, %rcx
     jne     8f
     mov     %rax, %r12
-1:  cmp     %r13, %r12
-    jae     8f
-    mov     %r12, %rdi
+1:  mov     %r12, %rdi
     mov     %r13, %rsi
-    call    quic_rd8
-    test    %rax, %rax
-    jz      8f
+    TLS_RD8 8f
     lea     (%rax,%rdx), %rcx
     cmp     %r13, %rcx
     ja      8f
@@ -1362,7 +1374,7 @@ LOCAL_FUNCTION quic_alpn_libp2p
     mov     X23(%rsp), %r12
     jmp     1b
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_alpn_libp2p
 
 /*
@@ -1399,12 +1411,10 @@ END_FUNCTION quic_sigalgs_ok
  * rbp the TLS block. r12 position, r13 end, X23 found, X24 the type.
  */
 LOCAL_FUNCTION quic_on_cr
-    ENTER   0
+    ENTER   0, 32
     mov     %rsi, %r13
     movq    $0, X23(%rsp)
-    call    quic_rd8
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f
     test    %rdx, %rdx
     jnz     81f
     mov     %rax, %rdi
@@ -1450,7 +1460,7 @@ LOCAL_FUNCTION quic_on_cr
 81: mov     $(TLS_ERR + ALERT_ILLEGAL), %eax
     jmp     9f
 82: mov     $(TLS_ERR + ALERT_HANDSHAKE), %eax
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_cr
 
 /*
@@ -1488,9 +1498,7 @@ END_FUNCTION quic_on_cr
 LOCAL_FUNCTION quic_on_cert
     ENTER   0, 32
     mov     %rsi, %r13
-    call    quic_rd8
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f
     test    %rdx, %rdx
     jnz     81f
     TLS_CERT_RD24
@@ -1765,7 +1773,7 @@ END_FUNCTION quic_client_finish
  * X24 the key share key, X25 the end of a list, X26 the key share group.
  */
 LOCAL_FUNCTION quic_on_client_hello
-    ENTER   0
+    ENTER   0, 32
     mov     %rsi, %r13
     movq    $0, X23(%rsp)
     movq    $0, X24(%rsp)
@@ -1781,9 +1789,7 @@ LOCAL_FUNCTION quic_on_client_hello
     jb      80f
     lea     32(%rax), %rdi                  /* random */
     mov     %r13, %rsi
-    call    quic_rd8                        /* legacy_session_id: must be empty in QUIC */
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f                        /* legacy_session_id: must be empty in QUIC */
     test    %rdx, %rdx
     jnz     85f
     mov     %rax, %rdi
@@ -1808,16 +1814,12 @@ LOCAL_FUNCTION quic_on_client_hello
     jmp     1b
 2:  mov     %r12, %rdi
     mov     %r13, %rsi
-    call    quic_rd8                        /* legacy_compression_methods: null only */
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f                        /* legacy_compression_methods: null only */
     cmp     $1, %rdx
     jne     81f
     mov     %rax, %rdi
     mov     %r13, %rsi
-    call    quic_rd8
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f
     test    %rdx, %rdx
     jnz     81f
     mov     %rax, %rdi
@@ -1863,9 +1865,7 @@ LOCAL_FUNCTION quic_on_client_hello
     jmp     3b
 31: mov     %rax, %rdi                      /* supported_versions */
     mov     %r12, %rsi
-    call    quic_rd8
-    test    %rax, %rax
-    jz      80f
+    TLS_RD8 80f
     lea     (%rax,%rdx), %rcx
     cmp     %r12, %rcx
     jne     80f
@@ -2018,7 +2018,7 @@ LOCAL_FUNCTION quic_on_client_hello
 85: mov     $ERR_PROTOCOL, %eax
     jmp     9f
 86: mov     $(TLS_ERR + ALERT_MISSING_EXT), %eax
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_client_hello
 
 /*

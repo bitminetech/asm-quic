@@ -70,16 +70,37 @@
 
 /* ---------------------------------------------------------------- Readers */
 
-/* quic_rd8(p, end) -> a0 p + 1, or 0 past end; a1 the byte. A leaf. */
+/* quic_rd8(p, available, out) -> status; writes a u64 or returns 2 for truncated input. */
 LOCAL_FUNCTION quic_rd8
     UNWIND_END_PROLOGUE
-    bgeu    a0, a1, 8f
-    lbu     a1, 0(a0)
-    addi    a0, a0, 1
+    ld      a3, 0(a1)
+    li      a4, 1
+    bltu    a3, a4, 8f
+    lbu     a3, 0(a0)
+    sd      a3, 0(a2)
+    li      a0, 0
     ret
-8:  li      a0, 0
+8:  li      a0, 2
     ret
 END_FUNCTION quic_rd8
+
+/* Bound the wire read before staging it. Return the advanced cursor and byte. */
+.macro TLS_RD8 short
+    bgeu    a0, a1, \short
+    sd      a0, (FL + 24)(sp)
+    lbu     t0, 0(a0)
+    sb      t0, FL(sp)
+    li      t0, 1
+    sd      t0, (FL + 8)(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
+    call    quic_rd8
+    bnez    a0, \short
+    ld      a0, (FL + 24)(sp)
+    addi    a0, a0, 1
+    ld      a1, (FL + 16)(sp)
+.endm
 
 /* quic_rd16(p, end) -> a0 p + 2, or 0 past end; a1 the big-endian value. A leaf. */
 LOCAL_FUNCTION quic_rd16
@@ -1063,7 +1084,7 @@ END_FUNCTION quic_tls_start
  * s8 the selected group.
  */
 LOCAL_FUNCTION quic_on_server_hello
-    ENTER   0
+    ENTER   0, 32
     mv      s3, a0
     mv      s4, a1
     li      s6, 0
@@ -1084,8 +1105,7 @@ LOCAL_FUNCTION quic_on_server_hello
     mv      s5, a0
     addi    a0, s3, 32
     mv      a1, s4
-    call    quic_rd8                        # legacy_session_id_echo: we send none
-    beqz    a0, 80f
+    TLS_RD8 80f                        # legacy_session_id_echo: we send none
     bnez    a1, 81f
     mv      a1, s4
     call    quic_rd16
@@ -1093,8 +1113,7 @@ LOCAL_FUNCTION quic_on_server_hello
     li      t0, 0x1301
     bne     a1, t0, 81f
     mv      a1, s4
-    call    quic_rd8
-    beqz    a0, 80f
+    TLS_RD8 80f
     bnez    a1, 81f
     mv      a1, s4
     call    quic_rd16
@@ -1194,7 +1213,7 @@ LOCAL_FUNCTION quic_on_server_hello
 83: li      a0, (TLS_ERR + ALERT_MISSING_EXT)
     j       9f
 84: li      a0, (TLS_ERR + ALERT_UNEXPECTED)
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_server_hello
 
 /*
@@ -1282,18 +1301,16 @@ END_FUNCTION quic_on_ee
  * "libp2p"; else 0.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
-    ENTER   0
+    ENTER   0, 32
     mv      s2, a1
     call    quic_rd16
     beqz    a0, 8f
     add     t0, a0, a1
     bne     t0, s2, 8f
     mv      s1, a0
-1:  bgeu    s1, s2, 8f
-    mv      a0, s1
+1:  mv      a0, s1
     mv      a1, s2
-    call    quic_rd8
-    beqz    a0, 8f
+    TLS_RD8 8f
     add     s3, a0, a1
     bltu    s2, s3, 8f
     lla     a2, 612f
@@ -1303,7 +1320,7 @@ LOCAL_FUNCTION quic_alpn_libp2p
     mv      s1, s3
     j       1b
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_alpn_libp2p
 
 /*
@@ -1337,11 +1354,10 @@ END_FUNCTION quic_sigalgs_ok
  * s2 the TLS block. s3 position, s4 end, s5 found.
  */
 LOCAL_FUNCTION quic_on_cr
-    ENTER   0
+    ENTER   0, 32
     mv      s4, a1
     li      s5, 0
-    call    quic_rd8
-    beqz    a0, 80f
+    TLS_RD8 80f
     bnez    a1, 81f
     mv      a1, s4
     call    quic_rd16
@@ -1377,7 +1393,7 @@ LOCAL_FUNCTION quic_on_cr
 81: li      a0, (TLS_ERR + ALERT_ILLEGAL)
     j       9f
 82: li      a0, (TLS_ERR + ALERT_HANDSHAKE)
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_cr
 
 /*
@@ -1412,8 +1428,7 @@ END_FUNCTION quic_on_cr
 LOCAL_FUNCTION quic_on_cert
     ENTER   0, 32
     mv      s4, a1
-    call    quic_rd8
-    beqz    a0, 80f
+    TLS_RD8 80f
     bnez    a1, 81f
     TLS_CERT_RD24
     add     t0, a0, a1
@@ -1670,7 +1685,7 @@ END_FUNCTION quic_client_finish
  * s6 the key share key, s7 its length, s8 its group.
  */
 LOCAL_FUNCTION quic_on_client_hello
-    ENTER   0
+    ENTER   0, 32
     mv      s4, a1
     li      s5, 0
     li      s6, 0
@@ -1684,8 +1699,7 @@ LOCAL_FUNCTION quic_on_client_hello
     bltu    t0, t1, 80f
     addi    a0, a0, 32                      # random
     mv      a1, s4
-    call    quic_rd8                        # legacy_session_id: must be empty in QUIC
-    beqz    a0, 80f
+    TLS_RD8 80f                        # legacy_session_id: must be empty in QUIC
     bnez    a1, 85f
     mv      a1, s4
     call    quic_rd16                       # cipher_suites
@@ -1703,13 +1717,11 @@ LOCAL_FUNCTION quic_on_client_hello
     j       1b
 2:  mv      a0, s3
     mv      a1, s4
-    call    quic_rd8                        # legacy_compression_methods: null only
-    beqz    a0, 80f
+    TLS_RD8 80f                        # legacy_compression_methods: null only
     li      t0, 1
     bne     a1, t0, 81f
     mv      a1, s4
-    call    quic_rd8
-    beqz    a0, 80f
+    TLS_RD8 80f
     bnez    a1, 81f
     mv      a1, s4
     call    quic_rd16
@@ -1745,8 +1757,7 @@ LOCAL_FUNCTION quic_on_client_hello
     beq     t1, t2, 36f
     j       3b
 31: mv      a1, s3                          # supported_versions
-    call    quic_rd8
-    beqz    a0, 80f
+    TLS_RD8 80f
     add     s7, a0, a1
     bne     s7, s3, 80f
 4:  bgeu    a0, s7, 3b
@@ -1869,7 +1880,7 @@ LOCAL_FUNCTION quic_on_client_hello
 85: li      a0, ERR_PROTOCOL
     j       9f
 86: li      a0, (TLS_ERR + ALERT_MISSING_EXT)
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_client_hello
 
 /*

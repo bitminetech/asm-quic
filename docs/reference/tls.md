@@ -62,40 +62,60 @@ The TLS 1.3 handshake and key updates.
 
 ## Function `quic_rd8`
 
-Reads one byte.
+Reads a bounded one-byte wire field.
 
 ### Signature
 
 ```
-quic_rd8(p, end) -> (next, value)
+quic_rd8(p, available, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the byte |
-| `end` | input | the end of the data |
+| `p` | input | wire bytes |
+| `available` | input | 8-byte unsigned accessible byte count, little endian |
+| `out` | output | 8-byte unsigned integer, little endian |
+
+### Returns
+
+- `0` when the value was written.
+- `2` when the wire field is truncated.
+
+### Caller must
+
+- Supply the accessible extent of the unvalidated bytes at `p` through `available`.
+- Provide eight readable bytes at `available` and eight writable bytes at `out`.
+- Align all argument bases to 8 bytes and keep `out` disjoint from both input buffers, code, constants and the callee's stack.
+- Treat argument addresses, the accessible extent and the return target as public for the local trace guarantee. Keep preparation, invocation and use of the decoded byte within the caller's disclosure policy.
 
 ### Function does
 
-- Returns p + 1 and the byte, or 0 when p is at or past `end`.
+- With a nonzero extent, read the first byte and write its unsigned value to `out`.
+- With zero extent, leave `out` unchanged.
+- The wire byte may be confidential. The decoded value is disclosed through the designated output buffer.
 
 ### Function never
 
-- Makes an OS call.
+- Reads the wire buffer on the truncated path.
+- Retains pointers or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address, 0 bytes on ARM64, and 0 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_rd8`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `p`, `end`.
+- Role is L0.
+- Symbol `quic_rd8` is local to its object.
+- Follow the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order is `p`, `available`, `out`.
+- TLS parser call sites check the original cursor against the independently established end before copying one byte to aligned frame storage. They advance the original cursor only on success and map failure to the parser's existing decode error or unsuccessful ALPN result.
+
+### Reference
+
+- The [bounds adapter](../../lean/Reference/QuicRd8.lean) defines truncation and status and uses [EthLib `ByteOrder.ofBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) for the successful result.
 
 ## Function `quic_rd16`
 
