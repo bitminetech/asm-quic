@@ -147,6 +147,39 @@ theorem short_body (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = 
   simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at hb ⊢
   simp_all [a, BitVec.add_assoc]
 
+theorem second_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (lo : 64 ≤ (s.mem.readSize .q s.regs.rdi).toNat)
+    (hi : (s.mem.readSize .q s.regs.rdi).toNat < 16384) :
+    let t := pathState s 7
+    t.rip = base + 47 ∧ t.ms = none ∧ t.mem = s.mem ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := 2} := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  let d := step instructions[3]! c
+  let e := step instructions[4]! d
+  let f := step instructions[5]! e
+  have ha := load_effect s live
+  have hb := mov_effect a (by simpa [a, instructions] using ha.2.2.2) 1 5
+  have hc := cmp_effect b (by simpa [b, instructions] using hb.2.2.2) 64 4
+  have dest1 : c.rip + BitVec.ofNat 64 2 + 33 = base + 47 := by
+    simp [c, b, a, instructions] at hc hb ha ⊢
+    rw [hc.2.1, hb.2.1, ha.2.1, entry]
+    bv_decide
+  have hd := branch_effect c (by simpa [c, instructions] using hc.2.2.2.1) 33 (base + 47) dest1 can
+  have he := mov_effect d (by simpa [d, instructions] using hd.2.2.1) 2 5
+  have hf := cmp_effect e (by simpa [e, instructions] using he.2.2.2) 16384 7
+  have dest2 : f.rip + BitVec.ofNat 64 2 + 19 = base + 47 := by
+    simp [f, e, d, c, b, a, instructions] at hf he hd hc hb ha ⊢
+    rw [hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, entry]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
+    bv_decide
+  have hg := branch_effect f (by simpa [f, instructions] using hf.2.2.2.1) 19 (base + 47) dest2 can
+  simp [pathState, path, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega, hi, instructions]
+  simp_all [a, b, c, d, e, f, instructions, BitVec.ult]
+
+#print axioms second_path
 #print axioms short_body
 #print axioms first_path
 #print axioms path_length
