@@ -1,4 +1,5 @@
 import Models.QuicGet24ARM64
+import Reference.QuicGet24
 
 namespace Quic.Get24.ARM64
 
@@ -136,5 +137,44 @@ theorem arithmetic_result (s : State) (base : BitVec 64) :
 theorem return_to_link (s : State) (base : BitVec 64) :
     (program base).evalInst (.ret (.gpr 30)) s = s.setPC (s.readReg64 (.gpr 30)) := by
   rfl
+
+set_option linter.unusedSimpArgs false in
+private theorem bytes_combine (a b c : BitVec 8) :
+    ((a.zeroExtend 32 <<< 16) ||| (b.zeroExtend 32 <<< 8) ||| c.zeroExtend 32) =
+      ((a ++ b) ++ c).zeroExtend 32 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_append,
+      BitVec.getElem_append, BitVec.append_def]
+  all_goals change _ = ((a ++ b) ++ c)[_]
+  all_goals rw [BitVec.getElem_append] <;> simp [BitVec.getElem_append]
+  all_goals change _ = (a ++ b)[_]
+  all_goals rw [BitVec.getElem_append] <;> simp
+
+private theorem append_value (a b c : BitVec 8) : ((a ++ b) ++ c).zeroExtend 64 =
+    BitVec.ofNat 64 (65536 * a.toNat + 256 * b.toNat + c.toNat) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth_of_le (by decide : 24 ≤ 64), BitVec.toNat_ofNat]
+  change ((a ++ b) ++ c).toNat = _
+  rw [BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt c.isLt,
+    BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt b.isLt]
+  simp only [Nat.shiftLeft_eq, Nat.reducePow]
+  have ha := a.isLt
+  have hb := b.isLt
+  have hc := c.isLt
+  omega
+
+/-- The three-register arithmetic agrees with ETHLIB for byte-valued inputs. -/
+theorem arithmetic_reference (s : State) (base : BitVec 64) (a b c : BitVec 8)
+    (ha : s.readReg32 (.gpr 4) = a.zeroExtend 32)
+    (hb : s.readReg32 (.gpr 2) = b.zeroExtend 32)
+    (hc : s.readReg32 (.gpr 3) = c.zeroExtend 32) :
+    (arithmetic base s).readReg64 (.gpr 4) =
+      BitVec.ofNat 64 (Quic.Get24.reference (UInt8.ofBitVec a)
+        (UInt8.ofBitVec b) (UInt8.ofBitVec c)) := by
+  rw [arithmetic_result, ha, hb, hc, bytes_combine, Quic.Get24.reference_eq]
+  simpa using append_value a b c
 
 end Quic.Get24.ARM64
