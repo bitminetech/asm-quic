@@ -313,4 +313,54 @@ theorem entry_zero (s : RAMMachine) (pc input output firstPhysical secondPhysica
   simpa [s5, s3, value, low, afterZero, put, Quic.RISCV64.LinuxRAM.put,
     BitVec.add_assoc] using h
 
+/-- The return instruction uses the initial link register and the initial
+executable grant after both disjoint stores. -/
+theorem entry_return (s : RAMMachine) (pc input output firstPhysical secondPhysical target : Address)
+    (mapping : LinuxMapping) (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (entry : ScopedEntry s pc input output firstPhysical secondPhysical target mapping footprint scope) :
+    let value := (mappedBytes mapping input 4).zeroExtend 64
+    let low := (mappedBytes mapping input 1).zeroExtend 64
+    let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+      ((value >>> 8).truncate 8)
+    let s5 := afterStore1 (afterLoad8 s3 pc low) pc secondPhysical (low.truncate 8)
+    let s6 := afterZero s5 pc
+    (retireFetched executeSite).run s6 = .ok true (afterReturn s6 pc target) := by
+  dsimp only
+  let value := (mappedBytes mapping input 4).zeroExtend 64
+  let low := (mappedBytes mapping input 1).zeroExtend 64
+  let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+    ((value >>> 8).truncate 8)
+  let s5 := afterStore1 (afterLoad8 s3 pc low) pc secondPhysical (low.truncate 8)
+  let s6 := afterZero s5 pc
+  let staged := Quic.RISCV64.LinuxRAM.put s6 .nextPC ((pc + 20#64) + 2#64)
+  have frame5 : ProtectedFrame footprint s s5 :=
+    entry_frame5 s pc value low firstPhysical secondPhysical footprint entry.firstSeparate entry.secondSeparate
+  have frame6 : ProtectedFrame footprint s5 s6 := by
+    dsimp [s6, afterZero]; apply frame_three_registers <;> simp [ScratchRegister]
+  have frame : ProtectedFrame footprint s s6 := frame_trans frame5 frame6
+  have sf : ProtectedFrame footprint s staged :=
+    frame_trans frame (frame_put footprint s6 .nextPC _ (by simp [ScratchRegister]))
+  have atPC : s6.regs.get? .PC = some (pc + 20#64) := by
+    simp [s6, afterZero, Quic.RISCV64.LinuxRAM.put]
+  have link : s6.regs.get? .x1 = some target := by
+    rw [← frame.1 .x1 (by simp [ScratchRegister])]; exact entry.link
+  have aligned : Sail.BitVec.access (pc + 20#64) 0 = 0#1 := by
+    have bits : (pc + 20#64).getLsbD 0 = pc.getLsbD 0 := by bv_decide
+    have same : Sail.BitVec.access (pc + 20#64) 0 = Sail.BitVec.access pc 0 := by
+      unfold Sail.BitVec.access; congr 1
+    exact same.trans entry.instructionAlignment
+  have sc := entry.fetchScope 20 (by simp [offsets])
+  obtain ⟨high, grant⟩ := entry.fetch6
+  have fetchBase := fetch_from_initial_frame entry.platform frame (pc + 20#64) 0x8082 high
+    (by simpa using sc.1) (by simpa using sc.2.1) (by simpa using sc.2.2)
+    grant entry.misa atPC aligned
+  have fetched : (fetch ()).run s6 = .ok (.F_RVC 0x8082) s6 := by
+    simpa [isRVC] using fetchBase
+  have h := retire_return s6 (pc + 20#64) target atPC link fetched (zca_of_frame frame entry.misa)
+    entry.targetAlignment (zca_of_frame sf entry.misa)
+    (landing_disabled_of_frame sf entry.misa entry.supervisor entry.machine entry.privilege)
+  simpa [s6, s5, s3, value, low, staged, afterReturn, put, Quic.RISCV64.LinuxRAM.put,
+    BitVec.add_assoc] using h
+
 end Quic.Put16.RISCV64
