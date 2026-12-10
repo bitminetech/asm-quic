@@ -152,8 +152,9 @@ quic_ring_free(connection, free) -> status
 
 ### Arguments and outputs
 
-- `connection`: an 8-byte-aligned readable connection value covering the
-  `C_SENT_CAP` and `C_SENT_COUNT` fields in `include/state.inc`. Both fields
+- `connection`: an 8-byte-aligned readable connection value of at least 2224
+  bytes, covering `C_SENT_CAP` at 0x898 and `C_SENT_COUNT` at 0x8a8 in
+  `include/state.inc`. Both fields
   are little-endian unsigned 64-bit values; count includes live and gone
   records. The caller establishes the connection's accessible extent.
 - `free`: a disjoint, 8-byte-aligned writable 8-byte output. The helper writes
@@ -165,6 +166,17 @@ quic_ring_free(connection, free) -> status
 This ring-capacity rule is local to this repository. RFC 9002 describes loss
 recovery but does not specify this storage representation. The independent
 local Lean reference is `lean/Reference/QuicRingFree.lean`.
+
+### Caller must
+
+Provide the declared accessible, aligned and disjoint buffers and a valid
+return address. The writable output must also be disjoint from the code and
+callee stack. The caller retains ownership and prevents concurrent changes.
+
+### Function does
+
+Reads only the two declared connection fields, writes the complete result,
+returns status 0, and preserves the connection and nonvolatile registers.
 
 ### Function never
 
