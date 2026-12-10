@@ -259,7 +259,24 @@ theorem store64_mapped (s : Machine) (address physical data : BitVec 64)
 
 open Quic.RISCV64.LinuxRAM (put)
 
-/-- Fetched unsigned byte load at site 0. -/
+/-- Each input byte uses the shared ordinary-RAM translation and read grant. -/
+theorem input_byte_mapped (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pointer status : BitVec 64) (mode : SATPMode) (imm : BitVec 12)
+    (source : (rX_bits (r 10)).run s = .ok pointer s)
+    (unmasked : (transform_effective_address
+      (.Virtaddr (pointer + sign_extend (m := 64) imm)) (.Load .Data)).run s =
+      .ok (.Virtaddr (pointer + sign_extend (m := 64) imm)) s)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translation : (translationMode .User).run s = .ok mode s)
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping s
+      (pointer + sign_extend (m := 64) imm) 1 (.Load .Data)) :
+    (vmem_read (r 10) (sign_extend (m := 64) imm) 1 (.Load .Data) false false false).run s =
+      .ok (.Ok (Quic.RISCV64.LinuxRAM.mappedBytes mapping
+        (pointer + sign_extend (m := 64) imm) 1)) s := by
+  exact Quic.RISCV64.LinuxRAM.registerWidth1Read (r 10) source unmasked status mode
+    atStatus mp user translation ram (by exact Nat.mod_one _)
+
 theorem retire_load0 (s : Machine) (pc : BitVec 64) (data : BitVec 8)
     (atPC : s.regs.get? .PC = some pc)
     (fetched : (fetch ()).run s = .ok (.F_Base 0x00054283) s)
