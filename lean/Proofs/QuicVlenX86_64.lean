@@ -179,6 +179,104 @@ theorem second_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip =
   simp [pathState, path, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega, hi, instructions]
   simp_all [a, b, c, d, e, f, instructions, BitVec.ult]
 
+theorem third_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (lo : 16384 ≤ (s.mem.readSize .q s.regs.rdi).toNat)
+    (hi : (s.mem.readSize .q s.regs.rdi).toNat < 1073741824) :
+    let t := pathState s 10
+    t.rip = base + 47 ∧ t.ms = none ∧ t.mem = s.mem ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := 4} := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  let d := step instructions[3]! c
+  let e := step instructions[4]! d
+  let f := step instructions[5]! e
+  let g := step instructions[6]! f
+  let k := step instructions[7]! g
+  let l := step instructions[8]! k
+  have ha := load_effect s live
+  have hb := mov_effect a (by simpa [a, instructions] using ha.2.2.2) 1 5
+  have hc := cmp_effect b (by simpa [b, instructions] using hb.2.2.2) 64 4
+  have dest1 : c.rip + BitVec.ofNat 64 2 + 33 = base + 47 := by
+    simp [c, b, a, instructions] at hc hb ha ⊢
+    rw [hc.2.1, hb.2.1, ha.2.1, entry]
+    bv_decide
+  have hd := branch_effect c (by simpa [c, instructions] using hc.2.2.2.1) 33 (base + 47) dest1 can
+  have he := mov_effect d (by simpa [d, instructions] using hd.2.2.1) 2 5
+  have hf := cmp_effect e (by simpa [e, instructions] using he.2.2.2) 16384 7
+  have dest2 : f.rip + BitVec.ofNat 64 2 + 19 = base + 47 := by
+    simp [f, e, d, c, b, a, instructions] at hf he hd hc hb ha ⊢
+    rw [hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, entry]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
+    bv_decide
+  have hg := branch_effect f (by simpa [f, instructions] using hf.2.2.2.1) 19 (base + 47) dest2 can
+  have hk := mov_effect g (by simpa [g, instructions] using hg.2.2.1) 4 5
+  have hl := cmp_effect k (by simpa [k, instructions] using hk.2.2.2) 1073741824 7
+  have dest3 : l.rip + BitVec.ofNat 64 2 + 5 = base + 47 := by
+    simp [l, k, g, f, e, d, c, b, a, instructions] at hl hk hg hf he hd hc hb ha ⊢
+    rw [hl.2.1, hk.2.1, hg.2.2.2.2, hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, entry]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
+      show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega]
+    bv_decide
+  have hm := branch_effect l (by simpa [l, instructions] using hl.2.2.2.1) 5 (base + 47) dest3 can
+  simp [pathState, path, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
+    show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega, hi, instructions]
+  simp_all [a, b, c, d, e, f, g, k, l, instructions, BitVec.ult]
+
+theorem fourth_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (lo : 1073741824 ≤ (s.mem.readSize .q s.regs.rdi).toNat)
+    :
+    let t := pathState s 11
+    t.rip = base + 47 ∧ t.ms = none ∧ t.mem = s.mem ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := 8} := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  let d := step instructions[3]! c
+  let e := step instructions[4]! d
+  let f := step instructions[5]! e
+  let g := step instructions[6]! f
+  let k := step instructions[7]! g
+  let l := step instructions[8]! k
+  let m := step instructions[9]! l
+  have ha := load_effect s live
+  have hb := mov_effect a (by simpa [a, instructions] using ha.2.2.2) 1 5
+  have hc := cmp_effect b (by simpa [b, instructions] using hb.2.2.2) 64 4
+  have dest1 : c.rip + BitVec.ofNat 64 2 + 33 = base + 47 := by
+    simp [c, b, a, instructions] at hc hb ha ⊢
+    rw [hc.2.1, hb.2.1, ha.2.1, entry]
+    bv_decide
+  have hd := branch_effect c (by simpa [c, instructions] using hc.2.2.2.1) 33 (base + 47) dest1 can
+  have he := mov_effect d (by simpa [d, instructions] using hd.2.2.1) 2 5
+  have hf := cmp_effect e (by simpa [e, instructions] using he.2.2.2) 16384 7
+  have dest2 : f.rip + BitVec.ofNat 64 2 + 19 = base + 47 := by
+    simp [f, e, d, c, b, a, instructions] at hf he hd hc hb ha ⊢
+    rw [hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, entry]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
+    bv_decide
+  have hg := branch_effect f (by simpa [f, instructions] using hf.2.2.2.1) 19 (base + 47) dest2 can
+  have hk := mov_effect g (by simpa [g, instructions] using hg.2.2.1) 4 5
+  have hl := cmp_effect k (by simpa [k, instructions] using hk.2.2.2) 1073741824 7
+  have dest3 : l.rip + BitVec.ofNat 64 2 + 5 = base + 47 := by
+    simp [l, k, g, f, e, d, c, b, a, instructions] at hl hk hg hf he hd hc hb ha ⊢
+    rw [hl.2.1, hk.2.1, hg.2.2.2.2, hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, entry]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
+      show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega]
+    bv_decide
+  have hm := branch_effect l (by simpa [l, instructions] using hl.2.2.2.1) 5 (base + 47) dest3 can
+  have hn := mov_effect m (by simpa [m, instructions] using hm.2.2.1) 8 5
+  simp [pathState, path, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
+    show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega,
+    show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 1073741824 by omega, instructions]
+  simp_all [a, b, c, d, e, f, g, k, l, m, instructions, BitVec.ult, BitVec.add_assoc,
+    show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
+    show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega,
+    show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 1073741824 by omega]
+
+#print axioms third_path
+#print axioms fourth_path
 #print axioms second_path
 #print axioms short_body
 #print axioms first_path
