@@ -225,4 +225,17 @@ theorem composed_effect (s : State) (base : BitVec 64)
   simpa [afterLoads, State.readReg64, State.writeReg64, State.advancePC,
     RegFile.read, RegFile.write] using result
 
+/-- Under the three read grants, executing the decoded list reaches the
+composed post-load state. No instruction fetch claim is made here. -/
+theorem executeDecoded_composed (s : State) (base : BitVec 64)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true) :
+    executeDecoded base s = finish base (arithmetic base (afterLoads s)) := by
+  have loads := three_loads s base h0 h1 h2
+  dsimp only at loads
+  simp only [executeDecoded, instructions, List.foldl_cons, List.foldl_nil]
+  rw [loads.1, loads.2.1, loads.2.2]
+  rfl
+
 end Quic.Get24.ARM64

@@ -43,6 +43,10 @@ def finish (base : BitVec 64) (s : State) : State :=
    .moveWide .W64 .MOVZ (.gpr 0) 0 0, .ret (.gpr 30)].foldl
      (fun state instruction => (program base).evalInst instruction state) s
 
+/-- Execute the explicit instruction list; this does not establish fetch. -/
+def executeDecoded (base : BitVec 64) (s : State) : State :=
+  instructions.foldl (fun state instruction => (program base).evalInst instruction state) s
+
 /-- Loader condition for each instruction word. This does not assert that the
 built object contains the words; artifact binding is a separate obligation. -/
 def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
