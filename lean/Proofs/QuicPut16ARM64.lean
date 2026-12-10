@@ -287,4 +287,25 @@ theorem entry_memory_frame (base : BitVec 64) (s : State) (entry : ScopedEntry b
   rw [result.1]
   rw [read8_write8_other _ _ _ _ outside1, read8_write8_other _ _ _ _ outside0]
 
+/-- The scoped value and frame result follows once the replay premises hold.
+Deriving those premises from entry is a separate outstanding obligation. -/
+theorem scoped_of_ready (base : BitVec 64) (s : State) (entry : ScopedEntry base s)
+    (ready : ∀ i : Fin words.length,
+      HasImage base (prefixState base s i.val).mem ∧
+      (prefixState base s i.val).status = .Running ∧
+      (prefixState base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    ∃ final, Steps (program base) 7 s final ∧
+      resultBytes final (s.readReg64 .x1) =
+        (Quic.Put16.reference (UInt64.ofNat (s.mem.read64 (s.readReg64 .x0)).toNat)).toList ∧
+      final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+      final.sp = s.sp ∧ final.status = .Running ∧
+      (∀ a, a ≠ s.readReg64 .x1 → a ≠ s.readReg64 .x1 + 1 →
+        final.mem.read8 a = s.mem.read8 a) ∧
+      (∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → final.regs.read i = s.regs.read i) := by
+  refine ⟨execute base s, ?_, entry_reference base s entry, ?_⟩
+  · simpa [prefix_complete] using replay_ready base s ready
+  · obtain ⟨_, status, pc, sp, state, regs⟩ := entry_evaluation base s entry
+    exact ⟨status, pc, sp, state.trans entry.running,
+      fun a h0 h1 => entry_memory_frame base s entry a h0 h1, regs⟩
+
 end Quic.Put16.ARM64
