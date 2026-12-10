@@ -32,6 +32,23 @@ def observations (base : BitVec 64) (s : State) : List Observation :=
    .fetch p5.pc,
    .fetch p6.pc, .returnTo (p6.readReg64 .lr)]
 
+/-- The supported instruction forms emit the same effective addresses and
+widths used by the pinned evaluator. Unsupported forms have no projection. -/
+def observeInstruction (inst : Instr) (s : State) : Option (List Observation) :=
+  let fetch := Observation.fetch s.pc
+  match inst with
+  | .ldr _ size _ _ addr => some [fetch, .read (evalAddrMode s addr).1 size.bytes]
+  | .str size _ addr => some [fetch, .write (evalAddrMode s addr).1 size.bytes]
+  | .bitfield .. => some [fetch]
+  | .moveWide .. => some [fetch]
+  | .ret reg => some [fetch, .returnTo (s.readReg64 reg)]
+  | _ => none
+
+/-- Apply the instruction projection at the actual modeled prefix states. -/
+def instructionObservations (base : BitVec 64) (s : State) : List (Option (List Observation)) :=
+  (List.range instructions.length).map fun i =>
+    observeInstruction instructions[i]! (prefixState base s i)
+
 /-- Values whose equality is required for architectural trace comparison. -/
 def PublicEquivalent (base₁ : BitVec 64) (s₁ : State)
     (base₂ : BitVec 64) (s₂ : State) : Prop :=
