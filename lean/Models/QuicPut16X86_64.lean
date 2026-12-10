@@ -30,4 +30,22 @@ def executeBody (s : Cpu) : Cpu :=
 
 def execute (s : Cpu) : Cpu := instructions.foldl (fun state instr => step instr state) s
 
+/-- Scoped byte fetch; decoder correspondence to x86 machine decoding remains trusted. -/
+def memoryImage (base : Val) (memory : Mem) : List UInt8 :=
+  (List.range bytes.length).map (fun i =>
+    UInt8.ofBitVec (memory.read (base + BitVec.ofNat 64 i)))
+
+def fetch (base : Val) (s : Cpu) : Option Instr :=
+  decode ((memoryImage base s.mem).drop ((s.rip - base).toNat))
+
+def executePrefix (n : Nat) (s : Cpu) : Cpu :=
+  (instructions.take n).foldl (fun state instruction => step instruction state) s
+
+def runFetched (base : Val) (s : Cpu) : Nat → Option Cpu
+  | 0 => some s
+  | n + 1 => do
+      let state ← runFetched base s n
+      let instruction ← fetch base state
+      pure (step instruction state)
+
 end Quic.Put16.X86_64
