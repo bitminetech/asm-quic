@@ -6,6 +6,7 @@ noncomputable section
 namespace Quic.TlsHash.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
+variable {profile : LinkProfile}
 
 private theorem mapped_word_bit (m : LinuxMapping) (p : Address) (n byte i : Nat)
     (within : byte < n) (bit : i < 8) :
@@ -37,7 +38,7 @@ theorem mapped_octet (m : LinuxMapping) (p : Address) (byte : Nat) (within : byt
   rw [BitVec.getLsbD_extractLsb', mapped_word_bit m p 8 byte i within hi]
   simp [hi]
 
-private theorem spill_byte {p : Placement} {s : RAMMachine} {base : Address} (entry : EntryConditions p base s)
+private theorem spill_byte {p : Placement} {s : RAMMachine} {base : Address} (entry : EntryConditions p profile base s)
     (n i a : Nat) (fit : n ≤ 13) (hit : i < n) (byte : a < 8) :
     (spillMemory p s n).mem[(p.physical (slotAddress s i) + BitVec.ofNat 64 a).toNat]? =
       some ((snapshot s i >>> (8 * a)).setWidth 8) := by
@@ -55,7 +56,7 @@ private theorem spill_byte {p : Placement} {s : RAMMachine} {base : Address} (en
         rw [entry.platform.contiguous i (by omega) a byte, entry.platform.contiguous n (by omega) j hj]
         exact BitVec.eq_of_toNat_eq same
 
-theorem saved_word {p : Placement} {s t : RAMMachine} {base : Address} (entry : EntryConditions p base s)
+theorem saved_word {p : Placement} {s t : RAMMachine} {base : Address} (entry : EntryConditions p profile base s)
     (i : Nat) (fit : i < 13)
     (same : ∀ j < 112, t.mem[(p.physical (frameBase s + BitVec.ofNat 64 j)).toNat]? =
       (spillMemory p s 13).mem[(p.physical (frameBase s + BitVec.ofNat 64 j)).toNat]?) :
@@ -80,7 +81,7 @@ theorem saved_word {p : Placement} {s t : RAMMachine} {base : Address} (entry : 
   simp [BitVec.getLsbD_ushiftRight, inside, bitSplit]
 
 theorem load_stack_word {p : Placement} {initial s : RAMMachine} {base : Address}
-    (e : EntryConditions p base initial) (frame : Frame initial s (allowedWrites p initial))
+    (e : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
     (i : Nat) (fit : i < 13) (off : Address) (reg : s.regs.get? .x2 = some (frameBase initial))
     (addr : frameBase initial + off = slotAddress initial i) :
     (vmem_read (.Regidx 2) off 8 (.Load .Data) false false false).run s =

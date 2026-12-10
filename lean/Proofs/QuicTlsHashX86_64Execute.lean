@@ -4,6 +4,7 @@ import Expected.QuicTlsHashX86_64
 asm-discv5 Discv5BucketX86_64Execute and Discv5BucketX86_64Memory. -/
 namespace Quic.TlsHash.X86_64
 open X86
+variable {link : LinkProfile}
 
 abbrev Address := Val
 
@@ -161,26 +162,26 @@ theorem bytes_agree (m n : Mem) (p : Val) (len : Nat)
   rw [same i (List.mem_range.mp hi)]
 
 theorem Replay.trans {base : Val} {s t out : Cpu} {m n : Nat}
-    (first : Replay base s m t) (second : Replay base t n out) : Replay base s (m+n) out := by
+    (first : Replay link base s m t) (second : Replay link base t n out) : Replay link base s (m+n) out := by
   induction first with
   | done => simpa using second
   | next live fetched tail ih =>
     rw [Nat.succ_add]
     exact .next live fetched (ih second)
 
-private theorem decoded_image : ∀ site : Fin 18,
-    let entry := instructions[site.val]!
-    decode (image.drop entry.1) = some entry.2 := by decide +kernel
+private theorem decoded_image (link : LinkProfile) : ∀ site : Fin 18,
+    let entry := (instructions link)[site.val]!
+    decode ((image link).drop entry.1) = some entry.2 := by cases link <;> decide +kernel
 
-theorem replay_at (base : Val) (s : Cpu) (site : Fin 18)
-    (live : s.ms = none) (loaded : memoryBytes s.mem base image.length = image)
-    (pc : s.rip = base + BitVec.ofNat 64 instructions[site.val]!.1) :
-    Replay base s 1 (step instructions[site.val]!.2 s) := by
+theorem replay_at (link : LinkProfile) (base : Val) (s : Cpu) (site : Fin 18)
+    (live : s.ms = none) (loaded : memoryBytes s.mem base (image link).length = image link)
+    (pc : s.rip = base + BitVec.ofNat 64 (instructions link)[site.val]!.1) :
+    Replay link base s 1 (step (instructions link)[site.val]!.2 s) := by
   apply Replay.next live _ (.done _)
   unfold fetch
   rw [loaded, pc, BitVec.add_comm base, BitVec.add_sub_cancel]
-  have bound : ∀ i : Fin 18, instructions[i.val]!.1 < 2^64 := by decide +kernel
+  have bound : ∀ i : Fin 18, (instructions link)[i.val]!.1 < 2^64 := by cases link <;> decide +kernel
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (bound site)]
-  exact decoded_image site
+  exact decoded_image link site
 
 end Quic.TlsHash.X86_64

@@ -205,7 +205,7 @@ quic_tls_append(msg, n) -> error
 - Role: L0.
 - Symbol: `quic_tls_append`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `tls`.
+- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
 - Argument order: `msg`, `n`.
 
 ## Function `quic_tls_hash`
@@ -250,7 +250,7 @@ quic_tls_hash(tls) -> status
 - Role: L0.
 - Symbol: `quic_tls_hash`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
+- Argument order: `tls`.
 
 ## Function `quic_hkdf_extract`
 

@@ -4,6 +4,7 @@ noncomputable section
 namespace Quic.TlsHash.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
+variable {profile : LinkProfile}
 
 def withOutput (p : Placement) (s : RAMMachine) (base : Address) : RAMMachine :=
   let u := pushState p s base 13
@@ -14,7 +15,7 @@ def prepared (p : Placement) (s : RAMMachine) (base : Address) : RAMMachine :=
 
 def entered (p : Placement) (s : RAMMachine) (base : Address) : RAMMachine :=
   let u := put (prepared p s base) .nextPC (base + 40)
-  put (put (put u .nextPC (target base)) .x1 (base + 40)) .PC (target base)
+  put (put (put u .nextPC (target profile base)) .x1 (base + 40)) .PC (target profile base)
 
 private theorem push_x10 (p : Placement) (s : RAMMachine) (base : Address) (n : Nat) :
     (pushState p s base n).regs.get? .x10 = s.regs.get? .x10 := by
@@ -31,23 +32,23 @@ private theorem put_read10 (s : RAMMachine) (v : Address) (h : s.regs.get? .x10 
     (rX_bits (.Regidx 10)).run s = .ok v s := by
   simpa [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg] using run_read s .x10 v h
 
-theorem output_frame {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p base s) :
+theorem output_frame {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s) :
     Frame s (withOutput p s base) (callerWrites p s) :=
   frame_put (frame_put (frame_put (prologue_frame e 13 (by decide)) .nextPC _ (by decide))
     .x11 _ (by decide)) .PC _ (by decide)
 
-theorem prepared_frame {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p base s) :
+theorem prepared_frame {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s) :
     Frame s (prepared p s base) (callerWrites p s) :=
   frame_put (frame_put (frame_put (output_frame e) .nextPC _ (by decide))
     .x10 _ (by decide)) .PC _ (by decide)
 
-theorem entered_frame {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p base s) :
-    Frame s (entered p s base) (callerWrites p s) :=
+theorem entered_frame {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s) :
+    Frame s (entered (profile := profile) p s base) (callerWrites p s) :=
   frame_put (frame_put (frame_put (frame_put (prepared_frame e) .nextPC _ (by decide))
     .nextPC _ (by decide)) .x1 _ (by decide)) .PC _ (by decide)
 
-private theorem stage_output {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p base s) :
-    Replay base (pushState p s base 13) 1 (withOutput p s base) := by
+private theorem stage_output {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s) :
+    Replay profile base (pushState p s base 13) 1 (withOutput p s base) := by
   let u := pushState p s base 13
   let a := put u .nextPC (base + 32)
   have h : a.regs.get? .x10 = some (tlsPointer s) := by
@@ -58,14 +59,14 @@ private theorem stage_output {p : Placement} {base : Address} {s : RAMMachine} (
     add_immediate _ _ _ _ (put_read10 a _ h) rfl
   have next : (put a .x11 (tlsPointer s + 616)).regs.get? .nextPC = some (base + 32) :=
     (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
-  apply retire_at e (prefix_allowed (prologue_frame e 13 (by decide))) (site_mem 14) (push_pc _ _ _ _) _ next
+  apply retire_at e (prefix_allowed (prologue_frame e 13 (by decide))) (site_mem profile 14) (push_pc _ _ _ _) _ next
   change (scalar (.ITYPE (616, .Regidx 10, .Regidx 11, .ADDI))).run
     (put u .nextPC (base + 28#64 + 4#64)) = _
   rw [BitVec.add_assoc]
   exact effect
 
-private theorem stage_input {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p base s) :
-    Replay base (withOutput p s base) 1 (prepared p s base) := by
+private theorem stage_input {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s) :
+    Replay profile base (withOutput p s base) 1 (prepared p s base) := by
   let u := withOutput p s base
   let a := put u .nextPC (base + 36)
   have h : a.regs.get? .x10 = some (tlsPointer s) := by
@@ -78,50 +79,51 @@ private theorem stage_input {p : Placement} {base : Address} {s : RAMMachine} (e
     add_immediate _ _ _ _ (put_read10 a _ h) rfl
   have next : (put a .x10 (tlsPointer s + 704)).regs.get? .nextPC = some (base + 36) :=
     (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
-  apply retire_at e (prefix_allowed (output_frame e)) (site_mem 15) (read_put _ _ _) _ next
+  apply retire_at e (prefix_allowed (output_frame e)) (site_mem profile 15) (read_put _ _ _) _ next
   change (scalar (.ITYPE (704, .Regidx 10, .Regidx 10, .ADDI))).run
     (put u .nextPC (base + 32#64 + 4#64)) = _
   rw [BitVec.add_assoc]
   exact effect
 
-private theorem jal_target (base : Address) : base + 36#64 + 0x7b5c#64 = target base := by
-  rw [BitVec.add_assoc]
-  rfl
-
-private theorem stage_jal {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p base s) :
-    Replay base (prepared p s base) 1 (entered p s base) := by
+private theorem stage_jal {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s) :
+    Replay profile base (prepared p s base) 1 (entered (profile := profile) p s base) := by
   let u := prepared p s base
   let a := put u .nextPC (base + 40)
-  let b := put (put a .nextPC (target base)) .x1 (base + 40)
+  let b := put (put a .nextPC (target profile base)) .x1 (base + 40)
   have pc : a.regs.get? .PC = some (base + 36) :=
     (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
   have fall : a.regs.get? .nextPC = some (base + 40) := read_put _ _ _
-  have targetEven : Sail.BitVec.access (target base) 0 = 0#1 := by
+  have targetEven : Sail.BitVec.access (target profile base) 0 = 0#1 := by
     have extent := e.codeExtent
     have aligned := e.baseAligned
     apply halfword_aligned_of_toNat
-    rw [show target base = base + BitVec.ofNat 64 0x7b80 from rfl, offset_nat _ _ extent]
-    omega
-  have compressed := (e.platform.profile a
+    cases profile
+    · rw [show target .priorLinux base = base + BitVec.ofNat 64 0x7b80 from by
+          unfold target; rw [BitVec.add_assoc]; rfl, offset_nat _ _ (by
+          change base.toNat + 36 + 0x7b5c < 2^64 at extent; omega)]
+      omega
+    · rw [show target .linux base = base + BitVec.ofNat 64 0x7ba0 from by
+          unfold target; rw [BitVec.add_assoc]; rfl, offset_nat _ _ (by
+          change base.toNat + 36 + 0x7b7c < 2^64 at extent; omega)]
+      omega
+  have compressed := (e.platform.cpuProfile a
     (prefix_allowed (frame_put (prepared_frame e) .nextPC _ (by decide)))).1
-  have je := jump_link (s := a) 0x7b5c (base + 36) (base + 40) pc fall
-  have targetEq : base + 36 + (0x7b5c : BitVec 21).signExtend 64 = target base := jal_target base
-  rw [targetEq] at je
-  have effect : (scalar (.JAL (0x7b5c, .Regidx 1))).run a =
-      .ok (.Retire_Success ()) b := je targetEven compressed
-  have next : b.regs.get? .nextPC = some (target base) :=
+  have effect : (scalar (.JAL (jalOffset profile, .Regidx 1))).run a =
+      .ok (.Retire_Success ()) b :=
+    jump_link (jalOffset profile) (base + 36) (base + 40) pc fall targetEven compressed
+  have next : b.regs.get? .nextPC = some (target profile base) :=
     (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
-  have stepped := retire_at e (prefix_allowed (prepared_frame e)) (site_mem 16)
-    (show u.regs.get? .PC = some (base + BitVec.ofNat 64 (siteAt 16).offset) from read_put _ _ _)
+  have stepped := retire_at e (prefix_allowed (prepared_frame e)) (site_mem profile 16)
+    (show u.regs.get? .PC = some (base + BitVec.ofNat 64 (siteAt profile 16).offset) from read_put _ _ _)
     (by
-      change (scalar (.JAL (0x7b5c, .Regidx 1))).run
+      change (scalar (.JAL (jalOffset profile, .Regidx 1))).run
         (put u .nextPC (base + 36#64 + 4#64)) = .ok (.Retire_Success ()) b
       rw [BitVec.add_assoc]
       exact effect) next
   exact stepped
 
-theorem replay_to_callee {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p base s) :
-    Replay base s 17 (entered p s base) :=
+theorem replay_to_callee {p : Placement} {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s) :
+    Replay profile base s 17 (entered (profile := profile) p s base) :=
   (((push_steps e 13 (by decide)).trans (stage_output e)).trans (stage_input e)).trans (stage_jal e)
 
 end Quic.TlsHash.RISCV64

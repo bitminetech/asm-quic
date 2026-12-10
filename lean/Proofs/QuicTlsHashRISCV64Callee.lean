@@ -4,37 +4,38 @@ noncomputable section
 namespace Quic.TlsHash.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
+variable {profile : LinkProfile}
 
 theorem entered_sp (p : Placement) (s : RAMMachine) (base : Address) :
-    (entered p s base).regs.get? .x2 = some (frameBase s) := by
+    (entered (profile := profile) p s base).regs.get? .x2 = some (frameBase s) := by
   unfold entered prepared withOutput
   iterate 10 rw [read_put_other _ _ _ _ (by decide)]
   exact push_sp _ _ _ _
 
 theorem entered_input (p : Placement) (s : RAMMachine) (base : Address) :
-    (entered p s base).regs.get? .x10 = some (tlsPointer s + 704) := by
+    (entered (profile := profile) p s base).regs.get? .x10 = some (tlsPointer s + 704) := by
   unfold entered prepared
   iterate 5 rw [read_put_other _ _ _ _ (by decide)]
   exact read_put _ _ _
 
 theorem entered_output (p : Placement) (s : RAMMachine) (base : Address) :
-    (entered p s base).regs.get? .x11 = some (tlsPointer s + 616) := by
+    (entered (profile := profile) p s base).regs.get? .x11 = some (tlsPointer s + 616) := by
   unfold entered prepared withOutput
   iterate 8 rw [read_put_other _ _ _ _ (by decide)]
   exact read_put _ _ _
 
 theorem entered_link (p : Placement) (s : RAMMachine) (base : Address) :
-    (entered p s base).regs.get? .x1 = some (base + 40) :=
+    (entered (profile := profile) p s base).regs.get? .x1 = some (base + 40) :=
   (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
 
 theorem entered_mem (p : Placement) (s : RAMMachine) (base : Address) :
-    (entered p s base).mem = (spillMemory p s 13).mem := push_mem _ _ _ _
+    (entered (profile := profile) p s base).mem = (spillMemory p s 13).mem := push_mem _ _ _ _
 
 theorem entered_writes (p : Placement) (s : RAMMachine) (base : Address) (i : Nat) :
-    calleeWrites p (entered p s base) i =
+    calleeWrites p (entered (profile := profile) p s base) i =
       (owns p (stackPointer s - 592) 480 i ∨ owns p (tlsPointer s + 616) 32 i) := by
   unfold calleeWrites stackPointer
-  have sp := entered_sp p s base
+  have sp := entered_sp (profile := profile) p s base
   unfold stackPointer at sp
   rw [sp, entered_output]
   change (owns p (frameBase s - 480) 480 i ∨ _) = _
@@ -72,22 +73,22 @@ theorem bytes_agree (p : Placement) (s t : RAMMachine) (addr : Address) (n : Nat
   rw [same _ (List.mem_range.mp hi)]
 
 private theorem transcript_byte {p : Placement} {s : RAMMachine} {base : Address}
-    (e : EntryConditions p base s) (i : Nat) (hi : i < 7464) :
-    (view p (entered p s base)).byteAt (tlsPointer s + 704 + BitVec.ofNat 64 i) =
+    (e : EntryConditions p profile base s) (i : Nat) (hi : i < 7464) :
+    (view p (entered (profile := profile) p s base)).byteAt (tlsPointer s + 704 + BitVec.ofNat 64 i) =
       (view p s).byteAt (tlsPointer s + 704 + BitVec.ofNat 64 i) :=
   view_agrees (prefix_allowed (entered_frame e)) _ (e.inputSeparate i hi)
 
 private theorem header_read {p : Placement} {s : RAMMachine} {base : Address}
-    (e : EntryConditions p base s) (off : Nat) (ho : off ≤ 16) :
-    mappedBytes (view p (entered p s base)) (tlsPointer s + 704 + BitVec.ofNat 64 off) 8 =
+    (e : EntryConditions p profile base s) (off : Nat) (ho : off ≤ 16) :
+    mappedBytes (view p (entered (profile := profile) p s base)) (tlsPointer s + 704 + BitVec.ofNat 64 off) 8 =
       mappedBytes (view p s) (tlsPointer s + 704 + BitVec.ofNat 64 off) 8 := by
   apply mapped_agrees
   intro i hi
   simpa only [BitVec.ofNat_add, BitVec.add_assoc] using transcript_byte e (off + i) (by omega)
 
 theorem entered_layout {p : Placement} {s : RAMMachine} {base : Address}
-    (e : EntryConditions p base s) : ShaEntry p (entered p s base) := by
-  let t := entered p s base
+    (e : EntryConditions p profile base s) : ShaEntry p (entered (profile := profile) p s base) := by
+  let t := entered (profile := profile) p s base
   have h0 : mappedBytes (view p t) (tlsPointer s + 704) 8 =
       mappedBytes (view p s) (tlsPointer s + 704) 8 := by
     apply mapped_agrees
@@ -127,9 +128,9 @@ theorem entered_layout {p : Placement} {s : RAMMachine} {base : Address}
   · rw [sp, baseStack]
     exact e.digestSeparate
 
-theorem digest_before_callee {p : Placement} {s : RAMMachine} {base : Address} (e : EntryConditions p base s) :
-    digest p (entered p s base) (tlsPointer s + 704) = digest p s (tlsPointer s + 704) := by
-  have count : mappedBytes (view p (entered p s base)) (tlsPointer s + 704 + 16) 8 =
+theorem digest_before_callee {p : Placement} {s : RAMMachine} {base : Address} (e : EntryConditions p profile base s) :
+    digest p (entered (profile := profile) p s base) (tlsPointer s + 704) = digest p s (tlsPointer s + 704) := by
+  have count : mappedBytes (view p (entered (profile := profile) p s base)) (tlsPointer s + 704 + 16) 8 =
       mappedBytes (view p s) (tlsPointer s + 704 + 16) 8 := header_read e 16 (by decide)
   unfold digest
   dsimp only
@@ -140,15 +141,15 @@ theorem digest_before_callee {p : Placement} {s : RAMMachine} {base : Address} (
   have bound := e.layout.2.2.2.2.2.2.2.1
   simpa only [BitVec.ofNat_add, BitVec.add_assoc] using transcript_byte e (24 + i) (by omega)
 
-theorem resumed_frame {p : Placement} {s t : RAMMachine} {base : Address} (e : EntryConditions p base s)
-    (post : ShaReturn p (entered p s base) t) : Frame s t (allowedWrites p s) := by
+theorem resumed_frame {p : Placement} {s t : RAMMachine} {base : Address} (e : EntryConditions p profile base s)
+    (post : ShaReturn p (entered (profile := profile) p s base) t) : Frame s t (allowedWrites p s) := by
   refine frame_trans (prefix_allowed (entered_frame e)) (frame_weaken post.2.2.2.2.2 ?_)
   intro i h
   rw [entered_writes] at h
   exact .inr h
 
 theorem saved_byte_after_callee {p : Placement} {s t : RAMMachine} {base : Address}
-    (e : EntryConditions p base s) (post : ShaReturn p (entered p s base) t) (i : Nat) (hi : i < 112) :
+    (e : EntryConditions p profile base s) (post : ShaReturn p (entered (profile := profile) p s base) t) (i : Nat) (hi : i < 112) :
     t.mem[(p.physical (frameBase s + BitVec.ofNat 64 i)).toNat]? =
       (spillMemory p s 13).mem[(p.physical (frameBase s + BitVec.ofNat 64 i)).toNat]? := by
   rw [← entered_mem p s base]

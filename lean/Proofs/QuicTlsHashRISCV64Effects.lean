@@ -8,6 +8,7 @@ namespace Quic.TlsHash.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Sail.ConcurrencyInterfaceV1.PreSail
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
+variable {profile : LinkProfile}
 
 theorem registerWordWrite {s : RAMMachine} {address base offset physical : Address}
     (ram : OrdinaryWordWrite s address physical) (aligned : address.toNat % 8 = 0)

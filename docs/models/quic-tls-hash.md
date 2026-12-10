@@ -61,7 +61,6 @@ Its axiom audit reported `propext`, `Classical.choice` and `Quot.sound`.
 The frozen source and olean archive SHA-256 digests are
 `8def7d0bc9644942c3937129eea4c079e66e9bab7a4896bd7ea8edf42672f32e` and
 `d324e9a776100e6f20db8c1c592f681f95d87309ca01708d518d14fe65573646`.
-The macOS and Windows target profiles remain open.
 
 The [Linux RISC-V caller theorem](../../lean/Proofs/QuicTlsHashRISCV64Equal.lean)
 uses the fetched Linux RV64GC caller from the 24ad020 development runner.
@@ -88,3 +87,35 @@ seven linked development runners shows the helper's direct call reaching the
 linked crypto symbol. This inspection is not a complete static artifact,
 relocation, loader or runtime binding check. The trusted runner manifest has
 SHA-256 `da9cb96b12a988350c355222635a704803f204d47d071cbcccb20c960b5f499a`.
+
+The [linked caller theorem](../../lean/Proofs/QuicTlsHashLinkedProfiles.lean)
+instantiates the conditional architectural result for Linux, macOS and
+Windows on ARM64 and x86-64 and for Linux on RISC-V. The seven development
+runner artifacts are pinned by the external manifest for integrated commit
+`31357f2` with SHA-256
+`87d80d08e0e52510bf3f55fbb3866b85c6d10ce05d5d03e095036a782474ded3`.
+Disassembly verified that every platform-specific caller body agrees with
+its ISA's earlier runner through the return except for the direct call
+relocation. The theorem derives each call target from its encoded
+displacement, with a uniform load slide, and uses the conditional
+implementation contract at that exact target. The independent
+[expected statement](../../lean/Expected/QuicTlsHashLinkedProfiles.lean)
+was frozen with source SHA-256
+`b71ebb12ea49a124df5305d532bd3cac0071883b8ab836c41c62698ca0741aae` and
+olean archive SHA-256
+`88a44b360ac960e791c3221511ed2d557f9a39a705860aeea93cacacb078a823`.
+
+The linked text slice from `crypto_sha256` through the byte before
+`crypto_hmac_sha256` includes the SHA-256 instructions, inline constants
+and alignment bytes. The slice is byte-identical across the three ARM64
+runners (896 bytes, SHA-256
+`8c341cfdb8ad9f28a3c84008c8993ba79f1059ac316539aee04885fcbb174744`).
+The three x86-64 runners also agree (1,200 bytes, SHA-256
+`b022387787ecadcf7a4b1bdd10decabaa2cabff7ccfa158e2b24d5f1775a3a31`).
+The Linux RISC-V slice is 1,344 bytes with SHA-256
+`fedb577802d60a6a606fff69f6c51e418af8dcd7b35f114f3712f3601bde19d8`.
+
+A fresh Lean 4.29.1 replay compiled the 50 proof modules in the linked
+theorem's dependency closure using the frozen expected and external ISA
+archives. The linked theorem's axiom audit reported `propext`,
+`Classical.choice` and `Quot.sound`.

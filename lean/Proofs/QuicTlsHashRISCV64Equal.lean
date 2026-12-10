@@ -6,6 +6,7 @@ noncomputable section
 namespace Quic.TlsHash.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
+variable {profile : LinkProfile}
 
 def deallocated (initial s : RAMMachine) (base : Address) : RAMMachine :=
   put (put (put s .nextPC (base + 68#64)) .x2 (stackPointer initial)) .PC (base + 68#64)
@@ -14,9 +15,9 @@ def finished (initial s : RAMMachine) (base : Address) : RAMMachine :=
   put (put (put s .nextPC (base + 70#64)) .nextPC (link initial)) .PC (link initial)
 
 private theorem deallocate {p : Placement} {initial s : RAMMachine} {base : Address}
-    (entry : EntryConditions p base initial) (frame : Frame initial s (allowedWrites p initial))
+    (entry : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
     (atPC : s.regs.get? .PC = some (base + 66#64)) (sp : s.regs.get? .x2 = some (frameBase initial)) :
-    Replay base s 1 (deallocated initial s base) := by
+    Replay profile base s 1 (deallocated initial s base) := by
   let next := put s .nextPC (base + 68#64)
   have read : (rX_bits (.Regidx 2)).run next = .ok (frameBase initial) next := by
     have sr : next.regs.get? .x2 = some (frameBase initial) := (read_put_other _ _ _ _ (by decide)).trans sp
@@ -28,40 +29,40 @@ private theorem deallocate {p : Placement} {initial s : RAMMachine} {base : Addr
       .ok () (put next .x2 (stackPointer initial)) := by
     erw [show (112 : BitVec 12).signExtend 64 = 112#64 from rfl, total]
     rfl
-  have effect : (scalar (siteAt 30).scalar).run
-      (put s .nextPC (base + BitVec.ofNat 64 (siteAt 30).offset + BitVec.ofNat 64 (siteAt 30).encoding.width)) =
+  have effect : (scalar (siteAt profile 30).scalar).run
+      (put s .nextPC (base + BitVec.ofNat 64 (siteAt profile 30).offset + BitVec.ofNat 64 (siteAt profile 30).encoding.width)) =
       .ok (.Retire_Success ()) (put next .x2 (stackPointer initial)) := by
     change (scalar (.ITYPE (112, .Regidx 2, .Regidx 2, .ADDI))).run (put s .nextPC (base + 66#64 + 2#64)) = _
     have fall : base + 66#64 + 2#64 = base + 68#64 := by rw [BitVec.add_assoc]; rfl
     rw [fall]
     exact add_immediate 112 (.Regidx 2) (.Regidx 2) (frameBase initial) read updated
-  exact retire_at entry frame (site_mem 30) atPC effect
+  exact retire_at entry frame (site_mem profile 30) atPC effect
     ((read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _))
 
 private theorem return_link {p : Placement} {initial s : RAMMachine} {base : Address}
-    (entry : EntryConditions p base initial) (frame : Frame initial s (allowedWrites p initial))
+    (entry : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
     (atPC : s.regs.get? .PC = some (base + 68#64)) (ra : s.regs.get? .x1 = some (link initial)) :
-    Replay base s 1 (finished initial s base) := by
+    Replay profile base s 1 (finished initial s base) := by
   let next := put s .nextPC (base + 70#64)
   have nextFrame := frame_put frame .nextPC (base + 70#64) rfl
-  obtain ⟨compressed, noLandingPad⟩ := entry.platform.profile next nextFrame
+  obtain ⟨compressed, noLandingPad⟩ := entry.platform.cpuProfile next nextFrame
   have aligned := halfword_aligned_of_toNat _ entry.returnAligned
   have native := run_link_return next (link initial) (base + 70#64)
     ((read_put_other _ _ _ _ (by decide)).trans ra) (read_put _ _ _) aligned compressed noLandingPad
-  have effect : (scalar (siteAt 31).scalar).run
-      (put s .nextPC (base + BitVec.ofNat 64 (siteAt 31).offset + BitVec.ofNat 64 (siteAt 31).encoding.width)) =
+  have effect : (scalar (siteAt profile 31).scalar).run
+      (put s .nextPC (base + BitVec.ofNat 64 (siteAt profile 31).offset + BitVec.ofNat 64 (siteAt profile 31).encoding.width)) =
       .ok (.Retire_Success ()) (put next .nextPC (link initial)) := by
     change (execute_JALR 0 (.Regidx 1) (.Regidx 0)).run (put s .nextPC (base + 68#64 + 2#64)) = _
     have fall : base + 68#64 + 2#64 = base + 70#64 := by rw [BitVec.add_assoc]; rfl
     rw [fall]
     exact native
-  exact retire_at entry frame (site_mem 31) atPC effect (read_put _ _ _)
+  exact retire_at entry frame (site_mem profile 31) atPC effect (read_put _ _ _)
 
 private theorem finish_reloaded {p : Placement} {base : Address} {s t : RAMMachine}
-    (e : EntryConditions p base s) (frame : Frame s t (allowedWrites p s))
+    (e : EntryConditions p profile base s) (frame : Frame s t (allowedWrites p s))
     (pc : t.regs.get? .PC = some (base + 66#64)) (sp : t.regs.get? .x2 = some (frameBase s))
     (saved : ∀ i < 13, savedGpr t i = savedGpr s i) :
-    ∃ out, Replay base t 2 out ∧ out.regs.get? .PC = some (link s) ∧
+    ∃ out, Replay profile base t 2 out ∧ out.regs.get? .PC = some (link s) ∧
       out.regs.get? .x2 = s.regs.get? .x2 ∧ out.regs.get? .x10 = t.regs.get? .x10 ∧
       (∀ i < 13, savedGpr out i = savedGpr s i) ∧
       out.mem = t.mem ∧ Frame s out (allowedWrites p s) := by
@@ -98,8 +99,8 @@ private theorem finish_reloaded {p : Placement} {base : Address} {s t : RAMMachi
     exact poppedSaved i hi
 
 private theorem exit_from_callee {p : Placement} {base : Address} {s t : RAMMachine}
-    (e : EntryConditions p base s) (post : ShaReturn p (entered p s base) t) :
-    ∃ out, Replay base t 15 out ∧ out.regs.get? .PC = some (link s) ∧
+    (e : EntryConditions p profile base s) (post : ShaReturn p (entered (profile := profile) p s base) t) :
+    ∃ out, Replay profile base t 15 out ∧ out.regs.get? .PC = some (link s) ∧
       out.regs.get? .x2 = s.regs.get? .x2 ∧ out.regs.get? .x10 = some 0 ∧
       (∀ i < 13, savedGpr out i = savedGpr s i) ∧
       out.mem = t.mem ∧ Frame s out (allowedWrites p s) := by
@@ -117,13 +118,13 @@ private theorem exit_from_callee {p : Placement} {base : Address} {s t : RAMMach
     saved, mem.trans (restored_mem s t base 13), oframe⟩
 
 private theorem resumed_digest {p : Placement} {base : Address} {s t out : RAMMachine}
-    (e : EntryConditions p base s) (post : ShaReturn p (entered p s base) t) (mem : out.mem = t.mem) :
+    (e : EntryConditions p profile base s) (post : ShaReturn p (entered (profile := profile) p s base) t) (mem : out.mem = t.mem) :
     dataBytes p out (tlsPointer s + 616) 32 = (digest p s (tlsPointer s + 704)).toList := by
   have info := post.2.2.2.2.1
   unfold tlsPointer at info
   rw [entered_output, entered_input] at info
   change dataBytes p t (tlsPointer s + 616) 32 =
-    (digest p (entered p s base) (tlsPointer s + 704)).toList at info
+    (digest p (entered (profile := profile) p s base) (tlsPointer s + 704)).toList at info
   rw [digest_before_callee e] at info
   have same : dataBytes p out (tlsPointer s + 616) 32 = dataBytes p t (tlsPointer s + 616) 32 := by
     apply bytes_agree
@@ -133,10 +134,10 @@ private theorem resumed_digest {p : Placement} {base : Address} {s t out : RAMMa
   exact same.trans info
 
 theorem equal : EqualExpected := by
-  intro p run base s e contract
-  obtain ⟨t, call, post⟩ := contract (entered p s base) (read_put _ _ _) (entered_layout e)
+  intro p run profile base s e contract
+  obtain ⟨t, call, post⟩ := contract (entered (profile := profile) p s base) (read_put _ _ _) (entered_layout e)
   obtain ⟨out, path, pc, sp, status, saved, mem, frame⟩ := exit_from_callee e post
-  exact ⟨entered p s base, t, out, replay_to_callee e, call, path, pc, sp, status, saved,
+  exact ⟨entered (profile := profile) p s base, t, out, replay_to_callee e, call, path, pc, sp, status, saved,
     resumed_digest e post mem, frame⟩
 
 #print axioms equal
