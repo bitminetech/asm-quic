@@ -56,7 +56,7 @@ theorem first_steps {mapping : LinuxMapping} {footprint : Nat → Prop}
       (h.platform.transport s staged input 8 (.Load .Data) stageFrame.1 stageFrame.2 h.inputScope h.read)
       h.inputAligned (by simpa [isRVC, value] using fetch1)
       (by simpa [value] using landing)
-  
+
 
 theorem later_prefixes {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
