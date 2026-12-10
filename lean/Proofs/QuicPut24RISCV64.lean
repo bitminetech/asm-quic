@@ -652,4 +652,22 @@ theorem output_memory_reference (s : Machine) (a b c : BitVec 64) (value : UInt6
   simp only [ha, hb, hc, Option.getD_some]
   exact (Quic.Put24.reference_bits value).symm
 
+/-- Retire the compressed return from its mapped code bytes without placing
+    a value constraint on the remainder of its fetch granule. -/
+theorem retire_return_from_code (s : Machine)
+    (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (pc target : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc) (link : s.regs.get? .x1 = some target)
+    (pcAligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : ReturnFetchGrant mapping s pc) (aligned : Sail.BitVec.access target 0 = 0#1)
+    (stagedCompressed : (currentlyEnabled .Ext_Zca).run
+      (put s .nextPC (pc + 2#64)) = .ok true (put s .nextPC (pc + 2#64)))
+    (stagedLandingPads : (currentlyEnabled .Ext_Zicfilp).run
+      (put s .nextPC (pc + 2#64)) = .ok false (put s .nextPC (pc + 2#64))) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target) := by
+  exact retire_return s pc target atPC link
+    (fetch_return_from_code s mapping pc atPC pcAligned compressed grant)
+    compressed aligned stagedCompressed stagedLandingPads
+
 end Quic.Put24.RISCV64
