@@ -183,6 +183,11 @@ quic_rd16(p, available, out) -> status
 - [Lean reference](../../lean/Reference/QuicRd16.lean) applies ETHLIB `ByteOrder.ofBE` to the two wire bytes at revision `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 - [Development verification](../formal/quic-rd16.md) records the fetched proofs, linked caller checks and runtime exercises.
 
+### Proofs
+
+- Proof ID `equal` has target-qualified baseline statements for Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicRd16X86Baseline.lean) and [ARM64](../../lean/Expected/QuicRd16ARM64Baseline.lean), and for Linux on [RISC-V](../../lean/Expected/QuicRd16RVBaseline.lean).
+- The [baseline registration](../formal/quic-rd16.md#registered-section-8-baseline) records all seven development runner identities, theorem names and runtime premises.
+
 ## Function `quic_rd24`
 
 Reads a bounded 3-byte big-endian wire field.
