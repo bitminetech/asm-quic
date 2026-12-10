@@ -470,6 +470,19 @@ theorem retire_load8 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping
   exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00054603 _ pc (pc + 4#64) atPC
     fetched (decode_load8 s landingPads) effect next
 
+/-- Sail operand reads agree with the corresponding general registers. -/
+theorem read_output_pointer (s : Machine) (value : BitVec 64)
+    (known : s.regs.get? .x11 = some value) :
+    (rX_bits (r 11)).run s = .ok value s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
+    Quic.RISCV64.LinuxRAM.run_read s .x11 value known]
+
+theorem read_work_register (s : Machine) (value : BitVec 64)
+    (known : s.regs.get? .x12 = some value) :
+    (rX_bits (r 12)).run s = .ok value s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
+    Quic.RISCV64.LinuxRAM.run_read s .x12 value known]
+
 /-- The initial load and shift compose with their actual pinned handlers.
 The mapping and fetch grants are explicit platform premises. -/
 theorem load32_then_shift (s s1 : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
@@ -509,6 +522,38 @@ theorem load32_then_shift (s s1 : Machine) (mapping : Quic.RISCV64.LinuxRAM.Linu
   constructor
   · simpa [s1eq] using h0
   · exact retire_shift8 s1 (pc + 4#64) _ pc1 input1 fetchedShift compressed
+
+/-- Shift into x12 and store its low byte; the store operands are derived
+from the previous register state rather than assumed as Sail read results. -/
+theorem shift_then_store0 (s s2 : Machine) (pc value pointer physical : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc)
+    (input : s.regs.get? .x12 = some value)
+    (output : s.regs.get? .x11 = some pointer)
+    (fetchedShift : (fetch ()).run s = .ok (.F_RVC 0x8221) s)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (s2eq : s2 = put (put (put s .nextPC (pc + 2#64)) .x12 (value >>> 8)) .PC (pc + 2#64))
+    (fetchedStore : (fetch ()).run s2 = .ok (.F_Base 0x00c58023) s2)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run s2 = .ok false s2)
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite
+      (put s2 .nextPC ((pc + 2#64) + 4#64))
+      (pointer + sign_extend (m := 64) (0 : BitVec 12)) physical) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s = .ok true s2 ∧
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s2 =
+      .ok true (put (Quic.RISCV64.LinuxRAM.patchRAM
+        (put s2 .nextPC ((pc + 2#64) + 4#64)) physical ((value >>> 8).truncate 8))
+        .PC ((pc + 2#64) + 4#64)) := by
+  have pc2 : s2.regs.get? .PC = some (pc + 2#64) := by
+    rw [s2eq]
+    exact Quic.RISCV64.LinuxRAM.read_put _ .PC _
+  let staged := put s2 .nextPC ((pc + 2#64) + 4#64)
+  have output2 : staged.regs.get? .x11 = some pointer := by
+    simp [staged, s2eq, put, Std.ExtDHashMap.get?_insert, output]
+  have data2 : staged.regs.get? .x12 = some (value >>> 8) := by
+    simp [staged, s2eq, put, Std.ExtDHashMap.get?_insert]
+  constructor
+  · simpa [s2eq] using retire_shift8 s pc value atPC input fetchedShift compressed
+  · exact retire_store0 s2 (pc + 2#64) pointer physical (value >>> 8) pc2 fetchedStore landingPads
+      (read_output_pointer staged pointer output2) (read_work_register staged (value >>> 8) data2) ram
 
 /-- Two distinct output stores preserve every other physical RAM byte. -/
 theorem two_output_stores_frame (s : Machine) (a b : BitVec 64)
