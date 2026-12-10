@@ -197,6 +197,19 @@ theorem preserve_image {base pointer : BitVec 64} {m : Memory}
     rw [p0, p1, p2, p3]
   exact ⟨align, execSame.trans executable, wordSame.trans word⟩
 
+/-- Both output stores preserve the code image under the caller's separation. -/
+theorem entry_preserves_image (base : BitVec 64) (s : State) (entry : ScopedEntry base s)
+    (first second : BitVec 8) :
+    HasImage base ((s.mem.write8 (s.readReg64 .x1) first).write8
+      (s.readReg64 .x1 + 1) second) := by
+  have apart0 : ∀ j, j < 28 → s.readReg64 .x1 ≠ base + BitVec.ofNat 64 j := by
+    intro j bound
+    simpa using entry.outputCodeDisjoint 0 j (by decide) bound
+  have apart1 : ∀ j, j < 28 → s.readReg64 .x1 + 1 ≠ base + BitVec.ofNat 64 j := by
+    intro j bound
+    simpa using entry.outputCodeDisjoint 1 j (by decide) bound
+  exact preserve_image (preserve_image entry.image apart0 first) apart1 second
+
 theorem prefix_complete (base : BitVec 64) (s : State) :
     prefixState base s 7 = execute base s := by
   rfl
