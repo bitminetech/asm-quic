@@ -36,7 +36,9 @@ compressed expansions and a restricted scalar dispatcher. The replayed
 an independent scalar instruction table covering all 82 bytes.
 `runAt` connects the pinned Sail fetch and decode to the next observed
 retirement when its concrete observation and scalar retirement are proved.
-The complete RISC-V execution, frame and trace guarantees remain open.
+The fetched width-selection proof covers all four paths, including the
+mapped input load and preservation of memory and the nonscratch register
+frame through the capacity-check entry. The complete RISC-V execution, frame and trace guarantees remain open.
 
 ## Independent replay
 
