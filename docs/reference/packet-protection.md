@@ -547,6 +547,7 @@ quic_mask_header(state, width, mask) -> status
 ### Caller must
 
 - Supply eight readable bytes at each 8-byte-aligned argument and make all eight state bytes writable. State is disjoint from the inputs, code, constants and the callee stack.
+- Lend the state word exclusively and keep the inputs immutable through return. The caller controls invocation timing and use of the masked state under the enclosing packet operation’s disclosure policy.
 - Provide an already determined width between 1 and 4. The caller gathers the first byte and four bytes beginning at the packet-number offset and scatters the first byte and the window on success.
 
 ### Function does
@@ -557,7 +558,8 @@ quic_mask_header(state, width, mask) -> status
 
 ### Function never
 
-- Makes an OS call or retains any arguments.
+- Calls another function, accesses an OS resource, or leaves pending work.
+- Writes outside the state word.
 
 ### Limits
 
@@ -569,6 +571,22 @@ quic_mask_header(state, width, mask) -> status
 - Symbol: `quic_mask_header`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `state`, `width`, `mask`.
+
+### Verification claims
+
+The `equal` baseline covers widths 1–4 and all staged state and mask bytes,
+including padding. All eight bytes of each input word are confidential.
+The public status and address schedule are fixed, and the eight-byte masked
+state is returned to the caller. The loaded leaf returns to the continuation
+at either registered direct call site.
+
+| ISA | Profiles | Expected statement |
+|---|---|---|
+| x86-64 | Linux, Windows, macOS | [QuicMaskHeaderX86Baseline](../../lean/Expected/QuicMaskHeaderX86Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [QuicMaskHeaderARM64Baseline](../../lean/Expected/QuicMaskHeaderARM64Baseline.lean) |
+| RV64GC | Linux | [QuicMaskHeaderRVBaseline](../../lean/Expected/QuicMaskHeaderRVBaseline.lean) |
+
+[Development evidence and entry premises](../formal/quic-mask-header.md).
 
 ## Function `quic_seal`
 

@@ -26,6 +26,54 @@ width. Hardware timing, speculation and the full packet-protection caller
 chain remain deployment obligations under
 [RFC 9001 §9.5](https://www.rfc-editor.org/rfc/rfc9001#section-9.5).
 
+## Registered Section 8 baseline
+
+The [packet protection contract](../reference/packet-protection.md#function-quic_mask_header)
+registers proof ID `equal` for seven core profiles. The
+[shared expected contract](../../lean/Expected/QuicMaskHeaderContract.lean)
+applies the Section 8 predicate to every complete admitted fetched execution.
+The [reference bridge](../../lean/Proofs/QuicMaskHeaderReference.lean)
+connects the exact EthLib extraction to the eight-byte little-endian update.
+
+| ISA | Profiles | Expected statements | Proof providers |
+|---|---|---|---|
+| x86-64 | Linux, Windows, macOS | [QuicMaskHeaderX86Baseline](../../lean/Expected/QuicMaskHeaderX86Baseline.lean) | [QuicMaskHeaderX86Baseline](../../lean/Proofs/QuicMaskHeaderX86Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [QuicMaskHeaderARM64Baseline](../../lean/Expected/QuicMaskHeaderARM64Baseline.lean) | [QuicMaskHeaderARM64Baseline](../../lean/Proofs/QuicMaskHeaderARM64Baseline.lean) |
+| RV64GC | Linux | [QuicMaskHeaderRVBaseline](../../lean/Expected/QuicMaskHeaderRVBaseline.lean) | [QuicMaskHeaderRVBaseline](../../lean/Proofs/QuicMaskHeaderRVBaseline.lean) |
+
+The leaf stores the entire reference word in place and leaves every other
+byte unchanged. The fixed extents suffice on every admitted call and the
+only status is `QUIC_OK`. The staged window is itself a reference input,
+so the output is independent of unrelated memory and prior scratch
+contents outside that word. The leaf has no allocation, release, transfer,
+callback, OS operation or queued work.
+
+## Entry and runtime premises
+
+| Runtime condition | Who establishes it |
+|---|---|
+| The caller supplies an eight-byte readable, naturally aligned extent for each argument, a writable state word, and a width in 1–4. All state and mask bytes are accepted. | The caller and memory-permission contract. |
+| The state word is disjoint from the two inputs, the leaf image, incoming call and continuation, and x86-64 return slot. Immutable input and exclusive state borrows remain valid through return, including against aliases, concurrent code and DMA. | The caller, allocator and scheduler. |
+| The call follows the private core ABI. x86-64 has clear DF, RSP modulo 16 equal to 8, canonical code and continuation, and a readable return slot. ARM64 and RV64GC have a 16-byte-aligned stack and hold the continuation in LR or ra. | The caller and core ABI. |
+| ELF loads at the linked addresses. PE and Mach-O may use a common page-aligned slide without wrap. Leaf, call and continuation bytes are intact and executable. | The loader and binding environment. The static checker verifies executable mappings and relocation separation, and Lean proves preservation of the direct call displacement under the common slide. |
+| RV64GC uses Linux user mode, the pinned ISA settings, stable translation and ordinary RAM. The platform protects physical bytes backing the inputs, text and translation structures from overlap with the writable window. | The platform and caller under the scoped Sail ordinary-RAM grants. |
+| The scoped decoders, ISA steps and access observations describe the reached hardware. | ISA model and platform owners. |
+
+The x86-64 return reads eight bytes and advances RSP by eight. ARM64 and
+RV64GC preserve the stack pointer and return through the link register.
+The aligned RV64GC entry retires a compressed return at offset 54.
+Sail reads a two-byte granule there, ending at offset 56 without fetching
+tail padding.
+
+The target, loaded image, argument addresses, stack and continuation are
+public. The relational statement compares all admitted executions with the
+same public inputs while the confidential state, entire width word and
+mask may differ. The result word is disclosed to the caller. The timing
+proposition assumes value-independent costs for reached instructions and
+ordinary RAM access under equal public histories. Variable-count shifts,
+return instructions and any relevant DIT or equivalent platform feature
+require hardware correspondence.
+
 ## Caller handoff
 
 `quic_seal` receives a nonempty header, a width at most the header length, and a
@@ -56,22 +104,34 @@ non-overlap rules are in the [callable contract](../reference/packet-protection.
 
 ## Linked development images
 
-The source is `9687bc0f09a36cf53945afbb04f01d306ab51259` with the pinned crypto
-dependency `6df4597fa0c3584d5eef4f89cbc647797316853d`. The sealed development-runner
-manifest SHA-256 is `229ad823000537fdb6ab9fb78c793131e50dc0482525945e2f8523e4c48dae21`.
-The linked-image check hashes each runner against the manifest, checks every
-reached instruction and confirms the targets of both direct calls. These are
-preferred linked addresses before any loader slide.
+The source is `99c3dd5aed0950ea16baee24416c7f1e6c0a5e85` with crypto
+dependency `6df4597fa0c3584d5eef4f89cbc647797316853d`. The sealed development
+runner manifest SHA-256 is
+`73fe0c126ece7e6596517e9b49011efb5ee123d3eeb00b0c8d128bab3a4d67e5`.
+The [linked checker](../../tests/verification/check_mask_header_baseline_linked.py)
+binds each runner against the manifest, checks every reached instruction,
+and confirms both direct calls and their first continuation instructions.
+The static check trusts LLVM disassembly and the ELF, Mach-O and PE
+format parsers. Addresses below are before any loader slide.
 
 | Target | Leaf | Seal call | Unprotect call |
 |---|---:|---:|---:|
-| Linux x86-64 | `0x238590` | `0x238713` | `0x2387ee` |
-| macOS x86-64 | `0x100009c20` | `0x100009da3` | `0x100009e7e` |
-| Windows x86-64 | `0x140013f10` | `0x140014093` | `0x14001416e` |
-| Linux ARM64 | `0x248770` | `0x2488f8` | `0x2489f8` |
-| macOS ARM64 | `0x100009450` | `0x1000095d8` | `0x1000096d8` |
-| Windows ARM64 | `0x140012340` | `0x1400124c8` | `0x1400125c8` |
-| Linux RISC-V | `0x4e710` | `0x4e884` | `0x4e992` |
+| Linux x86-64 | `0x2385d0` | `0x23877a` | `0x238880` |
+| macOS x86-64 | `0x100009c20` | `0x100009dca` | `0x100009ed0` |
+| Windows x86-64 | `0x140013f10` | `0x1400140ba` | `0x1400141c0` |
+| Linux ARM64 | `0x248770` | `0x24890c` | `0x248a2c` |
+| macOS ARM64 | `0x100009450` | `0x1000095ec` | `0x10000970c` |
+| Windows ARM64 | `0x140012340` | `0x1400124dc` | `0x1400125fc` |
+| Linux RISC-V | `0x4e710` | `0x4e8a6` | `0x4e9de` |
+
+| ISA | Incoming caller | Call encoding | Continuation encoding |
+|---|---|---|---|
+| x86-64 | `quic_seal` | `e8 51 fe ff ff` | `4c 8b 5c 24 08` |
+| x86-64 | `quic_unprotect` | `e8 4b fd ff ff` | `4c 8b 5c 24 08` |
+| ARM64 | `quic_seal` | `99 ff ff 97` | `09 a3 34 91` |
+| ARM64 | `quic_unprotect` | `51 ff ff 97` | `09 a3 34 91` |
+| RV64GC | `quic_seal` | `ef f0 bf e6` | `85 62` |
+| RV64GC | `quic_unprotect` | `ef f0 3f d3` | `85 62` |
 
 | Exact leaf image | Bytes | SHA-256 |
 |---|---:|---|
@@ -95,10 +155,68 @@ It checked the declaration providers and matched each ISA theorem and the
 combined seven-profile theorem against their Expected statements. All four
 axiom audits reported `propext`, `Classical.choice` and `Quot.sound`.
 
-The three Linux development targets each passed 262,144 independent focused
-cases covering four widths, every first byte and every mask seed. Standard
-runners passed the RFC 9001 and generated packet vectors, two further vector
-files, 12 scenarios and ABI/stack checks on Linux x86-64, Linux ARM64,
-Linux RISC-V and macOS ARM64. The host lacks a runtime for the macOS x86-64
-runner and for the two Windows runners. Official toolchains, runtime jobs,
-any accepted performance envelope and deployment verification remain open.
+## Development vectors
+
+Each runnable target passed 262,144 focused cases covering four widths, every
+first byte and every mask seed, including preservation of padding, guard
+bytes, width and mask. The standalone Lean reference passed the same number
+of cases with an independent per-byte expectation. The macOS ARM64 focused
+harness used a copy of the development object with one symbol visibility bit
+changed. The integrated runner executed as sealed.
+
+| Profile | Focused cases | Integrated vector and ABI checks |
+|---|---:|---|
+| Linux x86-64 | 262,144 | Pass |
+| Linux ARM64 | 262,144 | Pass via QEMU |
+| Linux RV64GC | 262,144 | Pass via QEMU |
+| macOS ARM64 | 262,144 | Pass |
+| macOS x86-64 | — | Runtime unavailable |
+| Windows x86-64 | — | Runtime unavailable |
+| Windows ARM64 | — | Runtime unavailable |
+
+The four integrated profiles each passed 6 RFC 9001 cases, 1,747 generated
+packet cases, 4 libp2p TLS cases, 86 certificate cases, 12 scenarios and
+8 ABI and stack checks.
+
+| Evidence | Log SHA-256 |
+|---|---|
+| Linux x86-64 focused and integrated | `21f6286d4db22f4f28809b32ea4d366ca41fd68f38ff0413605b3a6d5db313b5` |
+| Linux ARM64 focused and integrated | `b47d030da0ed94751ba3790b5d6689a05cade8fcf46c4f80a0cde7c7904bc429` |
+| Linux RV64GC focused and integrated | `01b2360112b59f0bb35a7c1429695957772f52b0bd920b90d37c7b041a8f39a4` |
+| macOS ARM64 focused | `807a223d445b73f1caa2d65b9451fdb2ae44e7f689c95f1a5b5e9881ca10156c` |
+| macOS ARM64 integrated | `fa7e6dbbf4461d4f3343e8f79b755d973175540ad7f63e2743ca56de228f64fa` |
+| Lean reference | `0ee86557402aaaa8cfba53952597ea80924b6c309de1edf2626ee1b19cc18428` |
+
+## Replay and checked status
+
+The candidate-free expected source commit is
+`e5478f1b4b0ab51fb0769c2122f2631e088e7715`. Its independent archive SHA-256 is
+`8d25d00de45cf53f98e0b3e824244e986e94e9fa71fefa44c921acb11ddb8390`.
+The archive includes the pinned EthLib `Packet.lean` and `Protection.lean`
+sources. Both mask definitions and the width alias match the pinned source
+text byte for byte. Their original file digests are recorded in the
+[Lean reference](../../lean/Reference/QuicMaskHeader.lean). The extracted
+terms have a self-contained Lean import closure.
+
+The [replay driver](../../tests/verification/check_mask_header_baseline.py)
+uses the independently sealed Expected-only archives and pinned Put24
+ISA roots.
+
+| ISA | Expected-only OLean archive SHA-256 |
+|---|---|
+| ARM64 | `83aa3ca730846d71c40dfedbf3903b17032a1552febfa77b3f896a29e4881723` |
+| x86-64 | `1a1a8639caf751acdf43bdb60d95b05ba704f4c67d228435e319c82bfcd407eb` |
+| RV64GC | `3379899d265c4587354785d1ceab963a3efca775d0afa6b7ced266070469869f` |
+
+The independently sealed replay manifest SHA-256 is
+`6480c53386776b6f7874f869bf627742fb8141976738867d9cd85892144f7695`.
+
+Lean 4.29.1 matched all seven theorem types and declaration providers to
+the independently sealed Expected statements. Each axiom audit reported
+`propext`, `Quot.sound` and `Classical.choice`. Fresh `leanchecker` replay
+passed for all three ISA proof modules. The replay log SHA-256 is
+`4096be5c76e2a3e728499d1ee7dd207861c6dee214dc645070481d91c0178c0d`.
+
+The official Section 8 checked mark remains open pending official build
+and runtime jobs, deployment loader and hardware correspondence, and
+checked composition with `quic_seal` and `quic_unprotect`.
