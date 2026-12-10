@@ -152,7 +152,7 @@ quic_shell_send(ctx, actions) -> status
 
 ### Limits
 
-- Stack of its own: 96 bytes on Linux x86-64, 128 bytes on Linux ARM64, 144 bytes on Linux RISC-V, 96 bytes on macOS x86-64, 128 bytes on macOS ARM64, 144 bytes on Windows x86-64, 128 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own: 96 bytes on Linux x86-64, 144 bytes on Linux ARM64, 160 bytes on Linux RISC-V, 96 bytes on macOS x86-64, 144 bytes on macOS ARM64, 144 bytes on Windows x86-64, 144 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
 
 ### ABI
 
