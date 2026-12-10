@@ -654,32 +654,53 @@ theorem expectedState_result (s : Machine)
     afterZero, afterReturn, Quic.RISCV64.LinuxRAM.put, Quic.RISCV64.LinuxRAM.patchRAM,
     Std.ExtDHashMap.get?_insert]
 
+set_option linter.unusedSimpArgs false in
 /-- The two Sail load widths select the intended little-endian source bytes. -/
 theorem mapped_load32_high_byte (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
     (((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 4).zeroExtend 64 >>> 8).truncate 8) =
       mapping.byteAt (a + 1#64) := by
-  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
-  generalize mapping.byteAt (a + 1#64) = b
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [Quic.RISCV64.LinuxRAM.mappedBytes, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+  by_cases h : i < 8
+  · simp only [h, decide_true, Bool.true_and, show 8 + i < 64 by omega]
+    rw [BitVec.getLsbD_append]
+    simp only [show ¬8 + i < 8 by omega, ite_false, Nat.add_sub_cancel_left]
+    rw [BitVec.getLsbD_append]
+    simp [h, BitVec.getLsbD_eq_getElem h]
+  · simp [h]
 
 theorem mapped_load8_low_byte (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
     ((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 1).zeroExtend 64).truncate 8 =
       mapping.byteAt a := by
-  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
-  bv_decide
+  simp [Quic.RISCV64.LinuxRAM.mappedBytes]
 
+set_option linter.unusedSimpArgs false in
 theorem mapped_input64_low (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
     (Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8).truncate 8 = mapping.byteAt a := by
-  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
-  generalize mapping.byteAt a = b
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [Quic.RISCV64.LinuxRAM.mappedBytes, BitVec.getLsbD_setWidth]
+  by_cases h : i < 8
+  · simp only [h, decide_true, Bool.true_and]
+    rw [BitVec.getLsbD_append]
+    simp [h, BitVec.getLsbD_eq_getElem h]
+  · simp [h]
 
+set_option linter.unusedSimpArgs false in
 theorem mapped_input64_next (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
     ((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 8 >>> 8).truncate 8) =
       mapping.byteAt (a + 1#64) := by
-  simp only [Quic.RISCV64.LinuxRAM.mappedBytes]
-  generalize mapping.byteAt (a + 1#64) = b
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [Quic.RISCV64.LinuxRAM.mappedBytes, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+  by_cases h : i < 8
+  · simp only [h, decide_true, Bool.true_and, show 8 + i < 64 by omega]
+    rw [BitVec.getLsbD_append]
+    simp only [show ¬8 + i < 8 by omega, ite_false, Nat.add_sub_cancel_left]
+    rw [BitVec.getLsbD_append]
+    simp [h, BitVec.getLsbD_eq_getElem h]
+  · simp [h]
 
 /-- The two selected source bytes agree with the pinned EthLib reference. -/
 theorem mapped_reference (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
