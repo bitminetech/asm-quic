@@ -75,10 +75,10 @@ private theorem footprint : Executions fun load s _ trace =>
 
 private theorem baseline : Baseline.Equal requirementsFor := by
   refine { equal with
-    referenceStatus := capacityStatus 
+    referenceStatus := capacityStatus
     sufficientCapacity := ?_
-    rollback := rollback 
-    commitPropagation := rollback 
+    rollback := rollback
+    commitPropagation := rollback
     memoryBounds := ⟨equal.memoryBounds, footprint ⟩
     callingConvention := ⟨direct_target_after_slide _, equal.callingConvention, ?_⟩
     terminationAndBounds := ⟨equal.terminationAndBounds, bound⟩

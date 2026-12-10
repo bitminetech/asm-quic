@@ -44,7 +44,7 @@ private theorem footprint (os : OS) : Executions os fun load s _ trace =>
   obtain ⟨u, run, _⟩ := expectedRun load.actualEntry s entry.core
   rw [run] at ran
   cases ran
-  
+
   cases h : fits (value s) (available s)
   all_goals
     have enabled : (fits (value s) (available s) = true) ↔ Enough (value s) (available s) := by simp [fits]

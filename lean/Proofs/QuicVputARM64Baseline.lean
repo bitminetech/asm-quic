@@ -44,7 +44,7 @@ private theorem footprint (os : OS) : Executions os fun load s _ trace =>
   obtain ⟨u, run, _⟩ := expectedRun load.actualEntry s entry.core
   rw [run] at ran
   cases ran
-  
+
   by_cases h : (available s).toNat < widthClass (value s)
   all_goals
     have enabled : Enough (value s) (available s) ↔ ¬ (available s).toNat < widthClass (value s) := Nat.not_lt.symm
