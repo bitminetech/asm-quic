@@ -562,4 +562,27 @@ theorem decoded_register_frame (base : BitVec 64) (s : State) (i : BitVec 5)
     State.readReg, State.readReg32, State.writeReg, State.writeReg64, State.setMem,
     State.advancePC, State.setPC, RegFile.read, RegFile.write, g0, g2, g3, g4]
 
+set_option maxHeartbeats 3000000 in
+/-- The leaf preserves all modeled ambient state, including vector registers,
+flags, stack, system state and the model's external-event trace. -/
+theorem decoded_ambient (base : BitVec 64) (s : State)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true) :
+    ambient (executeDecoded base s) = ambient s := by
+  rw [executeDecoded_composed s base h0 h1 h2]
+  have frame := arithmetic_frame (afterLoads s) base
+  have grant : (arithmetic base (afterLoads s)).mem.canWrite
+      ((arithmetic base (afterLoads s)).readReg64 (.gpr 1)) 8 = true := by
+    rw [frame.2.2.2.2.1, frame.2.1]
+    simpa [afterLoads, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write] using writable
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [output_store _ base grant, clear_status, return_to_link]
+  simp [ambient, arithmetic, afterLoads, Program.evalInst, execInstWithSvc, evalLogical,
+    State.readReg, State.readReg32, State.writeReg, State.writeReg64, State.setMem,
+    State.advancePC, State.setPC, RegFile.write]
+
 end Quic.Get24.ARM64

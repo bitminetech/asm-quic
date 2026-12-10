@@ -50,6 +50,37 @@ def executeDecoded (base : BitVec 64) (s : State) : State :=
 def executePrefix (base : BitVec 64) (s : State) (n : Nat) : State :=
   (instructions.take n).foldl (fun state instruction => (program base).evalInst instruction state) s
 
+/-- Architectural instruction address, optional data read and data write. -/
+abbrev TraceEvent := BitVec 64 × Option (BitVec 64 × Nat) × Option (BitVec 64 × Nat)
+
+def observe (s : State) (inst : Instr) : TraceEvent :=
+  (s.pc,
+    match inst with
+    | .ldr .W32 .B8 false (.gpr _) (.Offset (.gpr 0) offset) => some (s.readReg64 (.gpr 0) + offset, 1)
+    | _ => none,
+    match inst with
+    | .str .X64 (.gpr 4) (.Offset (.gpr 1) 0) => some (s.readReg64 (.gpr 1), 8)
+    | _ => none)
+
+def modeledTrace (base : BitVec 64) (s : State) : List TraceEvent :=
+  (List.range 9).map (fun i => observe (executePrefix base s i) instructions[i]!)
+
+def expectedTrace (base input output : BitVec 64) : List TraceEvent :=
+  [(base, some (input, 1), none), (base + 4, some (input + 1, 1), none),
+   (base + 8, some (input + 2, 1), none), (base + 12, none, none),
+   (base + 16, none, none), (base + 20, none, none),
+   (base + 24, none, some (output, 8)), (base + 28, none, none),
+   (base + 32, none, none)]
+
+inductive CountedSteps (prog : Program) : Nat → State → State → Prop where
+  | zero (s : State) : CountedSteps prog 0 s s
+  | next {n : Nat} {s t u : State} : Step prog s t → CountedSteps prog n t u →
+      CountedSteps prog (n + 1) s u
+
+/-- State outside integer registers, PC, memory, and execution status. -/
+def ambient (s : State) : State :=
+  { s with regs := RegFile.empty, pc := 0, mem := Memory.empty, status := .Running }
+
 /-- Loader condition for each instruction word. This does not assert that the
 built object contains the words; artifact binding is a separate obligation. -/
 def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
