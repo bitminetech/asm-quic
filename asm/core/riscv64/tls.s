@@ -817,7 +817,7 @@ END_FUNCTION quic_cid_is
  * s1 the connection; s3 position, s4 end, s5 seen bits, s6 id, s7 length, s8 the value end.
  */
 LOCAL_FUNCTION quic_tp_read
-    ENTER   0
+    ENTER   VGET_FRAME
     mv      s3, a0
     mv      s4, a1
     li      s5, 0
@@ -838,11 +838,11 @@ LOCAL_FUNCTION quic_tp_read
 1:  bgeu    s3, s4, 7f
     mv      a0, s3
     mv      a1, s4
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
     mv      s6, a1
     mv      a1, s4
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
     mv      s7, a1
     sub     t0, s4, a0
@@ -870,7 +870,7 @@ LOCAL_FUNCTION quic_tp_read
     /* An integer parameter: one varint that fills the value. */
     mv      a0, s3
     mv      a1, s8
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     bne     a0, s8, 8f
     li      t0, 0x01
     bne     s6, t0, 2f
@@ -991,7 +991,7 @@ LOCAL_FUNCTION quic_tp_read
     li      a0, 0
     j       9f
 8:  li      a0, ERR_TP
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_tp_read
 
 /* ---------------------------------------------------------------- Client */

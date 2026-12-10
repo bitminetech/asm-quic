@@ -811,7 +811,7 @@ END_FUNCTION quic_cid_is
  * x19 the connection; x21 position, x22 end, x23 seen bits, x24 id, x25 length, x26 the value end.
  */
 LOCAL_FUNCTION quic_tp_read
-    ENTER   0
+    ENTER   VGET_FRAME
     mov     x21, x0
     mov     x22, x1
     mov     x23, #0
@@ -833,11 +833,11 @@ LOCAL_FUNCTION quic_tp_read
     b.hs    7f
     mov     x0, x21
     mov     x1, x22
-    bl      quic_vget
+    QUIC_VGET_WIRE (96)
     cbz     x0, 8f
     mov     x24, x1
     mov     x1, x22
-    bl      quic_vget
+    QUIC_VGET_WIRE (96)
     cbz     x0, 8f
     mov     x25, x1
     sub     x9, x22, x0
@@ -867,7 +867,7 @@ LOCAL_FUNCTION quic_tp_read
     /* An integer parameter: one varint that fills the value. */
     mov     x0, x21
     mov     x1, x26
-    bl      quic_vget
+    QUIC_VGET_WIRE (96)
     cmp     x0, x26
     b.ne    8f
     cmp     x24, #0x01
@@ -989,7 +989,7 @@ LOCAL_FUNCTION quic_tp_read
     mov     x0, #0
     b       9f
 8:  mov     x0, #ERR_TP
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_tp_read
 
 /* ---------------------------------------------------------------- Client */

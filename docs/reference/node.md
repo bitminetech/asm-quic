@@ -1496,23 +1496,33 @@ Reads a variable-length integer (RFC 9000 section 16).
 ### Signature
 
 ```
-quic_vget(p, end) -> (next, value)
+quic_vget(wire, available, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the varint |
-| `end` | input | the end of the data |
+| `wire` | input | unvalidated wire bytes |
+| `available` | input | little-endian u64 accessible byte count for `wire` |
+| `out` | output | two little-endian u64 fields, consumed width at offset 0 and value at offset 8 |
+
+### Caller must
+
+- Provide 8-byte-aligned argument buffers and an independently established accessible extent for `wire`. The `available` buffer holds that extent. The writable 16-byte output is disjoint from both inputs, code and callee stack.
+- Keep all borrowed buffers valid until return and protect them from conflicting accesses. Provide the core calling convention and target profile, including the physical argument locations and return continuation.
+- For the public-width confidentiality boundary, establish that the accessible extent and, for a nonempty input, the two width-selector bits are public under the caller's policy. Whole-packet ciphertext length does not establish that an individual encrypted field's width is public. Keep decoded payload bits and caller copies confidential wherever the enclosing protocol requires it.
 
 ### Function does
 
-- Returns the position after it and its value, or 0 when it does not end by `end`.
+- Returns status 0 and writes the consumed width and the decoded value on success. The accepted widths are 1, 2, 4 and 8 bytes, including wider encodings of a value. The enclosing parser governs field-specific encoding rules.
+- Returns status 2 for a truncated encoding and leaves the output untouched. An empty extent is truncated without a wire read.
+- Provides an architectural confidentiality boundary for public locations, extent and selector. Status and consumed width follow this public information. Payload bits flow to the decoded value and temporary registers. The caller controls exposure of the value and temporary storage.
+- Direct parsers stage at most eight accessible bytes from the possibly unaligned cursor in their own aligned stack slots, then use the consumed width to advance the original cursor after success. Their confidentiality and declassification obligations require separate caller proofs.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies either input, retains a pointer, calls another function, allocates storage, or performs OS or external operations.
 
 ### Limits
 
@@ -1523,8 +1533,11 @@ quic_vget(p, end) -> (next, value)
 - Role: L0.
 - Symbol: `quic_vget`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `p`, `end`.
+- Argument order: `wire`, `available`, `out`; status in the ABI integer return register.
+
+### Reference
+
+- [`Quic.Vget.reference`](../../lean/Reference/QuicVget.lean) adapts EthLib's [`decodeList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) to the ABI status and consumed width. The specification preserves the trailing bytes.
 
 ## Function `quic_put16`
 

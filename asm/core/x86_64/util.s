@@ -516,38 +516,75 @@ LOCAL_FUNCTION quic_vput2
     ret
 END_FUNCTION quic_vput2
 
-/*
- * quic_vget(p, end) -> rax the position after the varint at p, or 0 when it
- * does not end by end; rdx its value. A leaf.
- */
+/* quic_vget(wire, available, out) -> status; out holds width and value. */
 LOCAL_FUNCTION quic_vget
     UNWIND_END_PROLOGUE
-    cmp     %rsi, %rdi
-    jae     8f
+    mov     (%rsi), %rax
+    test    %rax, %rax
+    jz      8f
     movzbl  (%rdi), %ecx
+    mov     %ecx, %r9d
     shr     $6, %ecx
     mov     $1, %r8d
-    shl     %cl, %r8                        /* 1, 2, 4 or 8 bytes */
-    mov     %rsi, %rax
-    sub     %rdi, %rax
+    shl     %cl, %r8
     cmp     %r8, %rax
     jb      8f
-    movzbl  (%rdi), %edx
-    and     $0x3F, %edx
-    mov     $1, %r9d
-1:  cmp     %r8, %r9
+    mov     %r8, (%rdx)
+    and     $0x3F, %r9d
+    mov     $1, %eax
+1:  cmp     %r8, %rax
     jae     2f
-    shl     $8, %rdx
-    movzbl  (%rdi,%r9), %ecx
-    or      %rcx, %rdx
-    inc     %r9
+    shl     $8, %r9
+    movzbl  (%rdi,%rax), %ecx
+    or      %rcx, %r9
+    inc     %rax
     jmp     1b
-2:  lea     (%rdi,%r8), %rax
+2:  mov     %r9, 8(%rdx)
+    xor     %eax, %eax
     ret
-8:  xor     %eax, %eax
-    xor     %edx, %edx
+8:  mov     $2, %eax
     ret
 END_FUNCTION quic_vget
+
+/*
+ * Stage min(end - cursor, 8) bytes in aligned caller slots, then adapt the
+ * decoder result to the enclosing parser's cursor and value registers.
+ * Copy length depends only on the supplied extent; decoding uses the wire tag.
+ */
+.set VGET_FRAME, 48
+.macro QUIC_VGET_WIRE off
+    cmp     %rsi, %rdi
+    jae     96f
+    mov     %rdi, (\off + 32)(%rsp)
+    mov     %rsi, (\off + 40)(%rsp)
+    mov     %rsi, %r8
+    sub     %rdi, %r8
+    mov     $(8), %ecx
+    cmp     %rcx, %r8
+    cmova   %rcx, %r8
+    mov     %r8, (\off + 8)(%rsp)
+    xor     %r9d, %r9d
+97: movb    (%rdi,%r9), %al
+    movb    %al, \off(%rsp,%r9)
+    inc     %r9
+    cmp     %r8, %r9
+    jb      97b
+    lea     \off(%rsp), %rdi
+    lea     (\off + 8)(%rsp), %rsi
+    lea     (\off + 16)(%rsp), %rdx
+    call    quic_vget
+    mov     (\off + 32)(%rsp), %rdi
+    mov     (\off + 40)(%rsp), %rsi
+    test    %rax, %rax
+    jnz     96f
+    mov     (\off + 16)(%rsp), %rax
+    add     %rdi, %rax
+    mov     (\off + 24)(%rsp), %rdx
+    jmp     98f
+96: xor     %eax, %eax
+    xor     %edx, %edx
+98:
+.endm
 
 /* quic_put16(v, out) -> status: low 16 bits in big endian. A leaf. */
 LOCAL_FUNCTION quic_put16

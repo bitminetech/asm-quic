@@ -530,36 +530,68 @@ LOCAL_FUNCTION quic_vput2
     ret
 END_FUNCTION quic_vput2
 
-/*
- * quic_vget(p, end) -> x0 the position after the varint at p, or 0 when it
- * does not end by end; x1 its value. A leaf.
- */
+/* quic_vget(wire, available, out) -> status; out holds width and value. */
 LOCAL_FUNCTION quic_vget
     UNWIND_END_PROLOGUE
-    cmp     x0, x1
-    b.hs    8f
-    ldrb    w2, [x0]
-    lsr     w3, w2, #6
+    ldr     x5, [x1]
+    cbz     x5, 8f
+    ldrb    w3, [x0]
+    lsr     x6, x3, #6
     mov     x4, #1
-    lsl     x4, x4, x3                      /* 1, 2, 4 or 8 bytes */
-    sub     x5, x1, x0
-    cmp     x4, x5
-    b.hi    8f
-    and     x6, x2, #0x3F
+    lsl     x4, x4, x6
+    cmp     x5, x4
+    b.lo    8f
+    str     x4, [x2]
+    and     x6, x3, #0x3F
     mov     x7, #1
 1:  cmp     x7, x4
     b.hs    2f
-    ldrb    w2, [x0, x7]
-    orr     x6, x2, x6, lsl #8
+    ldrb    w3, [x0, x7]
+    orr     x6, x3, x6, lsl #8
     add     x7, x7, #1
     b       1b
-2:  add     x0, x0, x4
-    mov     x1, x6
+2:  str     x6, [x2, #8]
+    mov     x0, #0
     ret
-8:  mov     x0, #0
-    mov     x1, #0
+8:  mov     x0, #2
     ret
 END_FUNCTION quic_vget
+
+/*
+ * Stage min(end - cursor, 8) bytes in aligned caller slots, then adapt the
+ * decoder result to the enclosing parser's cursor and value registers.
+ * Copy length depends only on the supplied extent; decoding uses the wire tag.
+ */
+.set VGET_FRAME, 48
+.macro QUIC_VGET_WIRE off
+    cmp     x0, x1
+    b.hs    96f
+    str     x0, [sp, #(\off + 32)]
+    sub     x3, x1, x0
+    cmp     x3, #8
+    mov     x4, #8
+    csel    x3, x3, x4, ls
+    str     x3, [sp, #(\off + 8)]
+    add     x4, sp, #\off
+    mov     x5, #0
+97: ldrb    w6, [x0, x5]
+    strb    w6, [x4, x5]
+    add     x5, x5, #1
+    cmp     x5, x3
+    b.lo    97b
+    mov     x0, x4
+    add     x1, x4, #8
+    add     x2, x4, #16
+    bl      quic_vget
+    cbnz    x0, 96f
+    ldp     x2, x1, [sp, #(\off + 16)]
+    ldr     x0, [sp, #(\off + 32)]
+    add     x0, x0, x2
+    b       98f
+96: mov     x0, #0
+    mov     x1, #0
+98:
+.endm
 
 /* quic_put16(v, out) -> status: low 16 bits in big endian. A leaf. */
 LOCAL_FUNCTION quic_put16

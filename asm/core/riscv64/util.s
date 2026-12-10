@@ -548,21 +548,18 @@ LOCAL_FUNCTION quic_vput2
     ret
 END_FUNCTION quic_vput2
 
-/*
- * quic_vget(p, end) -> a0 the position after the varint at p, or 0 when it
- * does not end by end; a1 its value. A leaf.
- */
+/* quic_vget(wire, available, out) -> status; out holds width and value. */
 LOCAL_FUNCTION quic_vget
     UNWIND_END_PROLOGUE
-    bgeu    a0, a1, 8f
-    lbu     a2, 0(a0)
-    srli    a3, a2, 6
-    li      a4, 1
-    sll     a4, a4, a3                      # 1, 2, 4 or 8 bytes
-    sub     a3, a1, a0
-    bltu    a3, a4, 8f
-    andi    a5, a2, 0x3F
+    ld      a5, 0(a1)
+    beqz    a5, 8f
+    lbu     a3, 0(a0)
+    srli    a4, a3, 6
     li      a6, 1
+    sll     a4, a6, a4
+    bltu    a5, a4, 8f
+    sd      a4, 0(a2)
+    andi    a5, a3, 0x3F
 1:  bgeu    a6, a4, 2f
     add     a7, a0, a6
     lbu     a7, 0(a7)
@@ -570,13 +567,49 @@ LOCAL_FUNCTION quic_vget
     or      a5, a5, a7
     addi    a6, a6, 1
     j       1b
-2:  add     a0, a0, a4
-    mv      a1, a5
+2:  sd      a5, 8(a2)
+    li      a0, 0
     ret
-8:  li      a0, 0
-    li      a1, 0
+8:  li      a0, 2
     ret
 END_FUNCTION quic_vget
+
+/*
+ * Stage min(end - cursor, 8) bytes in aligned caller slots, then adapt the
+ * decoder result to the enclosing parser's cursor and value registers.
+ * Copy length depends only on the supplied extent; decoding uses the wire tag.
+ */
+.set VGET_FRAME, 48
+.macro QUIC_VGET_WIRE off
+    bgeu    a0, a1, 96f
+    sd      a0, (\off + 32)(sp)
+    sub     a3, a1, a0
+    li      a4, 8
+    bleu    a3, a4, 95f
+    mv      a3, a4
+95: sd      a3, (\off + 8)(sp)
+    addi    a4, sp, \off
+    li      a5, 0
+97: add     a6, a0, a5
+    lbu     a6, 0(a6)
+    add     a7, a4, a5
+    sb      a6, 0(a7)
+    addi    a5, a5, 1
+    bltu    a5, a3, 97b
+    mv      a0, a4
+    addi    a1, a4, 8
+    addi    a2, a4, 16
+    call    quic_vget
+    bnez    a0, 96f
+    ld      a2, (\off + 16)(sp)
+    ld      a1, (\off + 24)(sp)
+    ld      a0, (\off + 32)(sp)
+    add     a0, a0, a2
+    j       98f
+96: li      a0, 0
+    li      a1, 0
+98:
+.endm
 
 /* quic_put16(v, out) -> status: low 16 bits in big endian. A leaf. */
 LOCAL_FUNCTION quic_put16

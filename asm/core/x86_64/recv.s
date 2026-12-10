@@ -81,7 +81,7 @@ END_FUNCTION quic_cid_put
 .set DG_TOKEN_LEN, 72
 .set DG_FRAME, 80
 LOCAL_FUNCTION quic_on_datagram
-    ENTER   0, DG_FRAME
+    ENTER   VGET_FRAME, DG_FRAME
     mov     %rdi, X23(%rsp)
     lea     QUIC_EV_DATA(%rdi), %rbp
     mov     QUIC_EV_COUNT(%rdi), %r13
@@ -134,7 +134,7 @@ LOCAL_FUNCTION quic_on_datagram
     jnz     2f
     mov     %r8, %rdi                       /* Initial: the token */
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32 + DG_FRAME)
     test    %rax, %rax
     jz      9f
     mov     %r12, %rcx
@@ -146,7 +146,7 @@ LOCAL_FUNCTION quic_on_datagram
     lea     (%rax,%rdx), %r8
 2:  mov     %r8, %rdi                       /* Length */
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32 + DG_FRAME)
     test    %rax, %rax
     jz      9f
     mov     %r12, %rcx
@@ -277,7 +277,7 @@ LOCAL_FUNCTION quic_on_datagram
     test    %rax, %rax
     jz      99f
     add     %r13, C_RX_BYTES(%rax)
-99: LEAVE   0, DG_FRAME
+99: LEAVE   VGET_FRAME, DG_FRAME
 END_FUNCTION quic_on_datagram
 
 /*
@@ -732,7 +732,7 @@ END_FUNCTION quic_try_open
  * rbx the connection, rbp position, r12 end, r13 space, X23 ack-eliciting, X24 type.
  */
 LOCAL_FUNCTION quic_frames
-    ENTER   0
+    ENTER   VGET_FRAME
     mov     %rdi, %rbp
     lea     (%rdi,%rsi), %r12
     mov     %rdx, %r13
@@ -743,7 +743,7 @@ LOCAL_FUNCTION quic_frames
     jae     90f
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
@@ -860,7 +860,7 @@ LOCAL_FUNCTION quic_frames
     jne     80f
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      81f
     mov     %r12, %rcx
@@ -878,7 +878,7 @@ LOCAL_FUNCTION quic_frames
     jmp     60f
 30: mov     %rbp, %rdi                      /* MAX_DATA */
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
@@ -898,7 +898,7 @@ LOCAL_FUNCTION quic_frames
     jmp     61f
 32: mov     %rbp, %rdi                      /* MAX_STREAMS (bidirectional) */
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
@@ -912,7 +912,7 @@ LOCAL_FUNCTION quic_frames
     jmp     1b
 33: mov     %rbp, %rdi                      /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED: one varint */
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
@@ -930,7 +930,7 @@ LOCAL_FUNCTION quic_frames
     jmp     60f
 36: mov     %rbp, %rdi                      /* RETIRE_CONNECTION_ID: we gave only sequence 0 */
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
@@ -983,40 +983,40 @@ LOCAL_FUNCTION quic_frames
     jmp     99f
 98: mov     %rdx, %rax
 99: mov     X23(%rsp), %rdx
-    LEAVE   0
+    LEAVE   VGET_FRAME
 END_FUNCTION quic_frames
 
 /* quic_v2(p, end) -> the position after two varints, their values at SC_FRAME, or 0. rbx end. */
 LOCAL_FUNCTION quic_v2
-    ENTER   0
+    ENTER   VGET_FRAME
     mov     %rsi, %rbx
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      9f
     mov     %rdx, SC_FRAME(%r14)
     mov     %rax, %rdi
     mov     %rbx, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      9f
     mov     %rdx, (SC_FRAME + 8)(%r14)
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v2
 
 /* quic_v3(p, end) -> the position after three varints, their values at SC_FRAME, or 0. rbx end. */
 LOCAL_FUNCTION quic_v3
-    ENTER   0
+    ENTER   VGET_FRAME
     mov     %rsi, %rbx
     call    quic_v2
     test    %rax, %rax
     jz      9f
     mov     %rax, %rdi
     mov     %rbx, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      9f
     mov     %rdx, (SC_FRAME + 16)(%r14)
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v3
 
 /*
@@ -1028,7 +1028,7 @@ END_FUNCTION quic_v3
  * X25 smallest so far, X26 n kept.
  */
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   0
+    ENTER   VGET_FRAME
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -1056,7 +1056,7 @@ LOCAL_FUNCTION quic_frame_ack
     mov     %rax, (SC_FRAME + 24)(%r14)
     mov     %rbp, %rdi                      /* the first range */
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp
@@ -1124,7 +1124,7 @@ LOCAL_FUNCTION quic_frame_ack
     jmp     9f
 8:  xor     %eax, %eax
     xor     %edx, %edx
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_frame_ack
 
 /*
@@ -1133,11 +1133,11 @@ END_FUNCTION quic_frame_ack
  * rbp position, r12 end, r13 type, X23 id, X24 offset, X25 length, X26 the frame end.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   0
+    ENTER   VGET_FRAME
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp
@@ -1147,7 +1147,7 @@ LOCAL_FUNCTION quic_frame_stream
     jz      1f
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp
@@ -1159,7 +1159,7 @@ LOCAL_FUNCTION quic_frame_stream
     jz      2f
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp
@@ -1182,7 +1182,7 @@ LOCAL_FUNCTION quic_frame_stream
     jmp     9f
 8:  xor     %eax, %eax
     xor     %edx, %edx
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_frame_stream
 
 /*
@@ -1191,10 +1191,10 @@ END_FUNCTION quic_frame_stream
  * rbp end, r12 type, r13 the code, X23 the position after.
  */
 LOCAL_FUNCTION quic_frame_close
-    ENTER   0
+    ENTER   VGET_FRAME
     mov     %rsi, %rbp
     mov     %rdx, %r12
-    call    quic_vget                       /* the error code */
+    QUIC_VGET_WIRE (32)                       /* the error code */
     test    %rax, %rax
     jz      8f
     mov     %rdx, %r13
@@ -1202,12 +1202,12 @@ LOCAL_FUNCTION quic_frame_close
     jne     1f
     mov     %rax, %rdi                      /* the frame type */
     mov     %rbp, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      8f
 1:  mov     %rax, %rdi                      /* the reason */
     mov     %rbp, %rsi
-    call    quic_vget
+    QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      8f
     mov     %rbp, %rcx
@@ -1223,7 +1223,7 @@ LOCAL_FUNCTION quic_frame_close
     mov     X23(%rsp), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_frame_close
 
 /*

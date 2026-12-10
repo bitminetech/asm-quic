@@ -82,7 +82,7 @@ END_FUNCTION quic_cid_put
 .set DG_TOKEN_LEN, 72
 .set DG_FRAME, 80
 LOCAL_FUNCTION quic_on_datagram
-    ENTER   0, DG_FRAME
+    ENTER   VGET_FRAME, DG_FRAME
     mv      s5, a0
     addi    s2, s5, QUIC_EV_DATA
     ld      s4, QUIC_EV_COUNT(s5)
@@ -137,7 +137,7 @@ LOCAL_FUNCTION quic_on_datagram
     bnez    t0, 2f
     mv      a0, t3                          # Initial: the token
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL + DG_FRAME)
     beqz    a0, 9f
     sub     t1, s3, a0
     bltu    t1, a1, 9f
@@ -146,7 +146,7 @@ LOCAL_FUNCTION quic_on_datagram
     add     t3, a0, a1
 2:  mv      a0, t3                          # Length
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL + DG_FRAME)
     beqz    a0, 9f
     sub     t1, s3, a0
     bltu    t1, a1, 9f
@@ -264,7 +264,7 @@ LOCAL_FUNCTION quic_on_datagram
     LDX     t0, s6, C_RX_BYTES
     add     t0, t0, s4
     SDX     t0, s6, C_RX_BYTES
-99: LEAVE   0, DG_FRAME
+99: LEAVE   VGET_FRAME, DG_FRAME
 END_FUNCTION quic_on_datagram
 
 /*
@@ -722,7 +722,7 @@ END_FUNCTION quic_try_open
  * s1 the connection, s2 position, s3 end, s4 space, s5 ack-eliciting, s6 type.
  */
 LOCAL_FUNCTION quic_frames
-    ENTER   0
+    ENTER   VGET_FRAME
     mv      s2, a0
     add     s3, a0, a1
     mv      s4, a2
@@ -731,7 +731,7 @@ LOCAL_FUNCTION quic_frames
 1:  bgeu    s2, s3, 90f
     mv      a0, s2
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 81f
     mv      s2, a0
     mv      s6, a1
@@ -842,7 +842,7 @@ LOCAL_FUNCTION quic_frames
     bnez    t0, 80f
     mv      a0, s2
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 81f
     sub     t1, s3, a0
     bltu    t1, a1, 81f
@@ -856,7 +856,7 @@ LOCAL_FUNCTION quic_frames
     j       60f
 30: mv      a0, s2                          # MAX_DATA
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 81f
     mv      s2, a0
     LDX     t0, s1, C_TX_MAX
@@ -874,7 +874,7 @@ LOCAL_FUNCTION quic_frames
     j       61f
 32: mv      a0, s2                          # MAX_STREAMS (bidirectional)
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 81f
     mv      s2, a0
     li      t0, 1
@@ -887,7 +887,7 @@ LOCAL_FUNCTION quic_frames
     j       1b
 33: mv      a0, s2                          # MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED: one varint
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 81f
     mv      s2, a0
     j       1b
@@ -903,7 +903,7 @@ LOCAL_FUNCTION quic_frames
     j       60f
 36: mv      a0, s2                          # RETIRE_CONNECTION_ID: we gave only sequence 0
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 81f
     mv      s2, a0
     bnez    a1, 80f
@@ -954,34 +954,34 @@ LOCAL_FUNCTION quic_frames
 97: j       99f
 98: mv      a0, a1
 99: mv      a1, s5
-    LEAVE   0
+    LEAVE   VGET_FRAME
 END_FUNCTION quic_frames
 
 /* quic_v2(p, end) -> the position after two varints, their values at SC_FRAME, or 0. */
 LOCAL_FUNCTION quic_v2
-    ENTER   0
+    ENTER   VGET_FRAME
     mv      s1, a1
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 9f
     sd      a1, SC_FRAME(s10)
     mv      a1, s1
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 9f
     sd      a1, (SC_FRAME + 8)(s10)
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v2
 
 /* quic_v3(p, end) -> the position after three varints, their values at SC_FRAME, or 0. */
 LOCAL_FUNCTION quic_v3
-    ENTER   0
+    ENTER   VGET_FRAME
     mv      s1, a1
     call    quic_v2
     beqz    a0, 9f
     mv      a1, s1
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 9f
     sd      a1, (SC_FRAME + 16)(s10)
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v3
 
 /*
@@ -992,7 +992,7 @@ END_FUNCTION quic_v3
  * s1 the connection, s2 position, s3 end, s4 space, s5 ranges, s6 count, s7 smallest so far, s8 n kept.
  */
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   0
+    ENTER   VGET_FRAME
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -1017,7 +1017,7 @@ LOCAL_FUNCTION quic_frame_ack
     sd      t0, (SC_FRAME + 24)(s10)
     mv      a0, s2                          # the first range
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
     mv      s2, a0
     ld      t0, SC_FRAME(s10)
@@ -1072,7 +1072,7 @@ LOCAL_FUNCTION quic_frame_ack
     j       9f
 8:  li      a0, 0
     li      a1, 0
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_frame_ack
 
 /*
@@ -1081,12 +1081,12 @@ END_FUNCTION quic_frame_ack
  * s2 position, s3 end, s4 type, s5 id, s6 offset, s7 the frame end.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   0
+    ENTER   VGET_FRAME
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
     mv      s2, a0
     mv      s5, a1
@@ -1094,7 +1094,7 @@ LOCAL_FUNCTION quic_frame_stream
     andi    t0, s4, 4
     beqz    t0, 1f
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
     mv      s2, a0
     mv      s6, a1
@@ -1103,7 +1103,7 @@ LOCAL_FUNCTION quic_frame_stream
     beqz    t0, 2f
     mv      a0, s2
     mv      a1, s3
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
     mv      s2, a0
     sub     t0, s3, s2
@@ -1120,7 +1120,7 @@ LOCAL_FUNCTION quic_frame_stream
     j       9f
 8:  li      a0, 0
     li      a1, 0
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_frame_stream
 
 /*
@@ -1128,19 +1128,19 @@ END_FUNCTION quic_frame_stream
  * frame, or 0: the connection drains; the application hears the code.
  */
 LOCAL_FUNCTION quic_frame_close
-    ENTER   0
+    ENTER   VGET_FRAME
     mv      s2, a1
     mv      s3, a2
-    call    quic_vget                       # the error code
+    QUIC_VGET_WIRE (FL)                       # the error code
     beqz    a0, 8f
     mv      s4, a1
     li      t0, 0x1C
     bne     s3, t0, 1f
     mv      a1, s2                          # the frame type
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
 1:  mv      a1, s2                          # the reason
-    call    quic_vget
+    QUIC_VGET_WIRE (FL)
     beqz    a0, 8f
     sub     t0, s2, a0
     bltu    t0, a1, 8f
@@ -1153,7 +1153,7 @@ LOCAL_FUNCTION quic_frame_close
     mv      a0, s5
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_frame_close
 
 /*
