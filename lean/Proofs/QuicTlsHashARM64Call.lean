@@ -106,4 +106,14 @@ theorem relocated_preconditions (base delta : BitVec 64) (s : State) (h : ReadyB
   simpa [ReadyBeforeCall, ShaEntry, staged, State.advancePC, State.setPC, State.readReg64,
     State.writeReg64, RegFile.read, RegFile.write] using h
 
+
+theorem crypto_result (base delta : BitVec 64) (s t : State)
+    (h : ShaReturn (relocatedCall base delta s) t) :
+    t.readReg64 .x0 = 0 ∧
+    ∀ i, i < 32 → UInt8.ofNat (t.mem.read8 (s.readReg64 .x0 + 616 + BitVec.ofNat 64 i)).toNat =
+      (digest s.mem (s.readReg64 .x0 + 704 + 24)
+       (s.mem.read64 (s.readReg64 .x0 + 704 + 16)).toNat).toList[i]! := by
+  rw [relocated_shape] at h
+  simpa [ShaReturn, staged, State.advancePC, State.setPC, State.readReg64,
+    State.writeReg64, RegFile.read, RegFile.write] using And.intro h.2.2.2.1 h.2.2.2.2.1
 end Quic.TlsHash.ARM64
