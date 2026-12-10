@@ -1,0 +1,16 @@
+{
+  "symbol": "quic_get24",
+  "format": "elf64-x86-64",
+  "instructions": [
+    {"offset": 0, "bytes": "0fb607", "asm": "movzx eax, byte ptr [rdi]", "model": "loadFirst: movx zero d b rax (mem rdi), len 3"},
+    {"offset": 3, "bytes": "c1e010", "asm": "shl eax, 0x10", "model": "shiftFirst: shift shl d rax (imm8 16), len 3"},
+    {"offset": 6, "bytes": "0fb64f01", "asm": "movzx ecx, byte ptr [rdi + 0x1]", "model": "loadSecond: movx zero d b rcx (mem rdi+1), len 4"},
+    {"offset": 10, "bytes": "c1e108", "asm": "shl ecx, 0x8", "model": "shiftSecond: shift shl d rcx (imm8 8), len 3"},
+    {"offset": 13, "bytes": "09c8", "asm": "or eax, ecx", "model": "combineFirst: bin or d rax rcx, len 2"},
+    {"offset": 15, "bytes": "0fb64f02", "asm": "movzx ecx, byte ptr [rdi + 0x2]", "model": "loadThird: movx zero d b rcx (mem rdi+2), len 4"},
+    {"offset": 19, "bytes": "09c8", "asm": "or eax, ecx", "model": "combineFirst: bin or d rax rcx, len 2"},
+    {"offset": 21, "bytes": "488906", "asm": "mov qword ptr [rsi], rax", "model": "storeOutput: mov q (mem rsi) rax, len 3"},
+    {"offset": 24, "bytes": "31c0", "asm": "xor eax, eax", "model": "clearStatus: bin xor d rax rax, len 2"},
+    {"offset": 26, "bytes": "c3", "asm": "ret", "model": "returnInstruction: ret, len 1"}
+  ]
+}
