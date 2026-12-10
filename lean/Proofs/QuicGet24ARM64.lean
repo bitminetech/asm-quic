@@ -492,4 +492,28 @@ theorem ready_from_entry (base : BitVec 64) (s : State)
     State.writeReg, State.writeReg64, State.setMem, State.advancePC, RegFile.read,
     RegFile.write, BitVec.add_assoc, image, stored, running, pc]
 
+/-- Actual ARM64 fetched execution and scoped reference effect from entry.
+Full ABI, memory-frame, trace and artifact obligations remain separate. -/
+theorem fetched_effect (base : BitVec 64) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true)
+    (apart : ∀ i, i < 8 → ∀ j, j < 36 →
+      s.readReg64 (.gpr 1) + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    Steps (program base) s (executeDecoded base s) ∧
+    (executeDecoded base s).mem = s.mem.write64 (s.readReg64 (.gpr 1))
+      (BitVec.ofNat 64 (Quic.Get24.reference
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0))))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 1)))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 2))))) ∧
+    (executeDecoded base s).readReg64 (.gpr 0) = 0 ∧
+    (executeDecoded base s).pc = s.readReg64 (.gpr 30) ∧
+    (executeDecoded base s).sp = s.sp ∧ (executeDecoded base s).status = .Running := by
+  have ready := ready_from_entry base s image running pc h0 h1 h2 writable apart
+  have result := executeDecoded_effect s base h0 h1 h2 writable
+  exact ⟨replay_conditional base s ready, result.1, result.2.1, result.2.2.1,
+    result.2.2.2.1, result.2.2.2.2.trans running⟩
+
 end Quic.Get24.ARM64
