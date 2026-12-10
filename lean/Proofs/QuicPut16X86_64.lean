@@ -1,4 +1,5 @@
 import Models.QuicPut16X86_64
+import Reference.QuicPut16
 
 namespace Quic.Put16.X86_64
 open X86
@@ -228,5 +229,51 @@ theorem second_output_byte (m : Mem) (a : Val) (cf : Bool) :
     show 8 + i < 32 by omega, show 8 + i < 16 by omega, show ¬8 + i < 8 by omega,
     show i < 64 by omega, show i < 32 by omega, show i < 16 by omega,
     show ¬8 + (8 + i) < 16 by omega]
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem body_bytes (s : Cpu) (running : s.ms = none) :
+    (executeBody s).mem =
+      (s.mem.write s.regs.rsi (s.mem.read (s.regs.rdi + 1))).write (s.regs.rsi + 1) (s.mem.read s.regs.rdi) := by
+  rw [(body_effect s running).1]
+  simp only [Mem.writeSize, Mem.writeN, Size.bytes]
+  rw [first_output_byte, second_output_byte]
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem read64_low (m : Mem) (a : Val) : (m.readSize .q a).truncate 8 = m.read a := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp [Mem.readSize, Size.bytes, Mem.readN, BitVec.getLsbD_setWidth,
+    BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft]
+theorem read64_next (m : Mem) (a : Val) : ((m.readSize .q a >>> 8).truncate 8) = m.read (a + 1) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp [Mem.readSize, Size.bytes, Mem.readN, BitVec.getLsbD_setWidth,
+    BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight]
+  intro bound
+  simp [bound, show i < 64 by omega, show 8 + i < 64 by omega, show ¬8 + i < 8 by omega]
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem reference_input (m : Mem) (a : Val) :
+    (Quic.Put16.reference (UInt64.ofNat (m.readSize .q a).toNat)).toList =
+      [UInt8.ofNat (m.read (a + 1)).toNat, UInt8.ofNat (m.read a).toNat] := by
+  rw [Quic.Put16.reference_bytes]
+  simp only [List.cons.injEq, and_true]
+  constructor <;> apply UInt8.toBitVec_inj.mp <;> apply BitVec.eq_of_getLsbD_eq <;> intro i
+  all_goals simp only [UInt8.toBitVec_ofNat', BitVec.getLsbD_ofNat]
+  all_goals simp only [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (m.readSize .q a).isLt]
+  all_goals intro bound
+  · change (decide (i < 8) && ((m.readSize .q a).toNat / 256).testBit i) = _
+    rw [show 256 = 2 ^ 8 by decide, Nat.testBit_div_two_pow, BitVec.testBit_toNat]
+    have same := congrArg (fun b : BitVec 8 => b.getLsbD i) (read64_next m a)
+    simp [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight, bound] at same
+    simpa [bound, Nat.add_comm, BitVec.testBit_toNat, ← BitVec.getLsbD_eq_getElem] using same
+  · change (decide (i < 8) && (m.readSize .q a).toNat.testBit i) = _
+    rw [BitVec.testBit_toNat]
+    have same := congrArg (fun b : BitVec 8 => b.getLsbD i) (read64_low m a)
+    simp [BitVec.getLsbD_setWidth, bound] at same
+    simpa [bound, Nat.add_comm, BitVec.testBit_toNat, ← BitVec.getLsbD_eq_getElem] using same
 
 end Quic.Put16.X86_64
