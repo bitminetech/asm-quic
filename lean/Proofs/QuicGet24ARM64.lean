@@ -122,6 +122,16 @@ theorem arithmetic_frame (s : State) (base : BitVec 64) :
     State.readReg32, State.readReg, State.writeReg, State.writeReg64, State.advancePC,
     RegFile.read, RegFile.write]
 
+/-- The arithmetic block forms the big-endian word in W4. -/
+theorem arithmetic_result (s : State) (base : BitVec 64) :
+    (arithmetic base s).readReg64 (.gpr 4) =
+      (((s.readReg32 (.gpr 4) <<< 16) |||
+        (s.readReg32 (.gpr 2) <<< 8) ||| s.readReg32 (.gpr 3)).zeroExtend 64) := by
+  simp [arithmetic, Program.evalInst, execInstWithSvc, evalLogical, evalBitfield,
+    shiftVal, shift32, State.readReg64, State.readReg32, State.readReg, State.writeReg,
+    State.writeReg64, State.advancePC, RegFile.read, RegFile.write,
+    show (BitfieldOp.UBFM == BitfieldOp.UBFM) = true by decide]
+
 /-- The leaf returns to its link register without modifying other state. -/
 theorem return_to_link (s : State) (base : BitVec 64) :
     (program base).evalInst (.ret (.gpr 30)) s = s.setPC (s.readReg64 (.gpr 30)) := by
