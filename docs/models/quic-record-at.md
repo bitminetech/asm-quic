@@ -1,4 +1,7 @@
-# `quic_record_at` development evidence
+# `quic_record_at` scoped model evidence
+
+The [registered Section 8 baseline](../formal/quic-record-at.md) uses the
+integrated development build. This page records the earlier scoped replay.
 
 ## Sent-record indexing
 

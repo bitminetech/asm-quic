@@ -259,16 +259,51 @@ are repository requirements modeled by
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: connection input, index input, then offset output.
 
+### Caller must
+
+- Supply a live, independently established readable 2216-byte connection
+  extent, a readable eight-byte index and a writable eight-byte output.
+  Align them to eight bytes and keep output separate from the inputs, code,
+  caller continuation and callee stack.
+- Supply valid ring metadata and establish that the aligned ring fits in the
+  accessible state allocation. A scan stays below the live record count.
+  An append uses that count after reserving a free slot.
+- Hold the inputs immutable and lend the output exclusively until return,
+  including through aliases and concurrent access. Establish the core ABI
+  return path and the [platform premises](../formal/quic-record-at.md#entry-and-runtime-premises).
+
+### Function does
+
+- Reads the four logical 64-bit little-endian input words, calculates the
+  state-relative offset and writes exactly eight little-endian output bytes.
+- Returns status zero and preserves both inputs, memory outside the output
+  and the required callee-saved state. Executes a fixed trace of 10, 12 or
+  15 instructions on x86-64, ARM64 or RV64GC respectively.
+
+### Function never
+
+- Dereferences the resulting offset or reads the record ring.
+- Calls another function or OS operation, allocates or releases a resource,
+  transfers ownership, synchronizes or leaves a pending access.
+- Branches or selects memory addresses based on ring metadata, the logical
+  index or previous output bytes.
+
 ### Proofs
 
-Developer candidates for proof ID `equal`, under the
-[calling and linked-image assumptions](../models/quic-record-at.md).
+Registered proof ID `equal` has the following development candidates. Under
+`Quic.RecordAt.X86_64`, `Quic.RecordAt.ARM64` and `Quic.RecordAt.RISCV64`,
+the target theorem names are `linux_equal`, `windows_equal` and `macos_equal`
+for the supported OS profiles. Each discharges its corresponding
+`LinuxExpected`, `WindowsExpected` or `MacosExpected` proposition.
 
-| ISA | Candidate theorem | Expected statement |
+| ISA | Profiles | Expected statements |
 |---|---|---|
-| ARM64 | `Quic.RecordAt.ARM64.equal` | [`Quic.RecordAt.ARM64.EqualExpected`](../../lean/Requirements/QuicRecordAtARM64Equal.lean) |
-| x86-64 | `Quic.RecordAt.X86_64.equal` | [`Quic.RecordAt.X86_64.EqualExpected`](../../lean/Requirements/QuicRecordAtX86_64Equal.lean) |
-| RISC-V | `Quic.RecordAt.RISCV64.equal` | [`Quic.RecordAt.RISCV64.EqualExpected`](../../lean/Requirements/QuicRecordAtRISCV64Equal.lean) |
+| x86-64 | Linux, Windows, macOS | [QuicRecordAtX86Baseline](../../lean/Expected/QuicRecordAtX86Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [QuicRecordAtARM64Baseline](../../lean/Expected/QuicRecordAtARM64Baseline.lean) |
+| RV64GC | Linux | [QuicRecordAtRVBaseline](../../lean/Expected/QuicRecordAtRVBaseline.lean) |
+
+The [development evidence](../formal/quic-record-at.md) records the integrated
+build, linked call sites, replay and remaining official checks.
 
 ## Function `quic_record_sent`
 
