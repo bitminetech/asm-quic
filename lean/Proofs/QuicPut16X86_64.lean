@@ -166,4 +166,67 @@ theorem whole_call_disjoint (s : Cpu) (running : s.ms = none)
   have eq : (execute s).mem = (executeBody s).mem := by rw [call.1, body.1]
   exact ⟨by rw [call.2.2.2.1, eq, same], call.2.2.1, call.2.1, call.2.2.2.2⟩
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem first_output_byte (m : Mem) (a : Val) (cf : Bool) :
+    let value := m.readSize .d a &&& 0xffffffff#64
+    let rotated := Value.writeView .w value (Flags.rotResult .rol .w (Value.trunc .w value) cf 8)
+    (Value.trunc .w rotated).setWidth 8 = m.read (a + 1) := by
+  have mask32 (j : Nat) : (4294967295#64).getLsbD j = decide (j < 32) := by
+    change (BitVec.ofNat 64 (2 ^ 32 - 1)).getLsbD j = _
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+    by_cases h : j < 32 <;> simp [h, show j < 32 → j < 64 by omega]
+  have mask16 (j : Nat) : (65535#64).getLsbD j = decide (j < 16) := by
+    change (BitVec.ofNat 64 (2 ^ 16 - 1)).getLsbD j = _
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+    by_cases h : j < 16 <;> simp [h, show j < 16 → j < 64 by omega]
+  have mask8 (j : Nat) : (255#8).getLsbD j = decide (j < 8) := by
+    change (BitVec.ofNat 8 (2 ^ 8 - 1)).getLsbD j = _
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+    simp
+  dsimp only
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp [Value.trunc, Value.writeView, Flags.rotResult, Size.mask, Size.bits,
+    Mem.readSize, Size.bytes, Mem.readN, BitVec.getLsbD_setWidth, BitVec.getLsbD_or,
+    BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft]
+  intro bound
+  simp [← BitVec.getLsbD_eq_getElem, mask32, mask16, mask8, bound, show 8 + i < 64 by omega,
+    show 8 + i < 32 by omega, show 8 + i < 16 by omega, show ¬8 + i < 8 by omega,
+    show i < 64 by omega]
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem second_output_byte (m : Mem) (a : Val) (cf : Bool) :
+    let value := m.readSize .d a &&& 0xffffffff#64
+    let rotated := Value.writeView .w value (Flags.rotResult .rol .w (Value.trunc .w value) cf 8)
+    ((Value.trunc .w rotated) >>> 8).setWidth 8 = m.read a := by
+  have mask32 (j : Nat) : (4294967295#64).getLsbD j = decide (j < 32) := by
+    change (BitVec.ofNat 64 (2 ^ 32 - 1)).getLsbD j = _
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+    by_cases h : j < 32 <;> simp [h, show j < 32 → j < 64 by omega]
+  have mask16 (j : Nat) : (65535#64).getLsbD j = decide (j < 16) := by
+    change (BitVec.ofNat 64 (2 ^ 16 - 1)).getLsbD j = _
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+    by_cases h : j < 16 <;> simp [h, show j < 16 → j < 64 by omega]
+  have maskHigh (j : Nat) (in64 : j < 64) : (18446744073709486080#64).getLsbD j = !decide (j < 16) := by
+    change (~~~(65535#64)).getLsbD j = _
+    rw [BitVec.getLsbD_not, mask16]
+    simp [in64]
+  have mask8 (j : Nat) : (255#8).getLsbD j = decide (j < 8) := by
+    change (BitVec.ofNat 8 (2 ^ 8 - 1)).getLsbD j = _
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+    simp
+  dsimp only
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp [Value.trunc, Value.writeView, Flags.rotResult, Size.mask, Size.bits,
+    Mem.readSize, Size.bytes, Mem.readN, BitVec.getLsbD_setWidth, BitVec.getLsbD_or,
+    BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft]
+  intro bound
+  simp [← BitVec.getLsbD_eq_getElem, mask32, mask16, mask8, maskHigh, bound, show 8 + i < 64 by omega,
+    show 8 + i < 32 by omega, show 8 + i < 16 by omega, show ¬8 + i < 8 by omega,
+    show i < 64 by omega, show i < 32 by omega, show i < 16 by omega,
+    show ¬8 + (8 + i) < 16 by omega]
+
 end Quic.Put16.X86_64
