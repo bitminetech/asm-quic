@@ -96,18 +96,16 @@ def incoming : Profile → List Site
      ⟨0x43c6, le 4 0xc3bfb0ef, le 2 0x652e⟩,
      ⟨0x43e8, le 4 0xc19fb0ef, le 2 0x652e⟩]
 
-def continuationLength : Profile → Nat
-  | .linuxX86 | .windowsX86 | .macosX86 => 5
-  | .linuxRV => 2
-  | _ => 4
-
-def callExtent (p : Profile) : Nat := p.callLength + continuationLength p
-
-def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8) : Prop :=
+def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
+    (executable : Address → Nat → Prop) (output : Address) : Prop :=
   load.linkedEntry = linkedEntry p ∧
     ∃ site ∈ incoming p, load.linkedCall = linkedEntry p + BitVec.ofNat 64 site.offset ∧
-      ∀ i (h : i < (site.call ++ site.continuation).length),
-        byte (load.actualCall + BitVec.ofNat 64 i) = (site.call ++ site.continuation)[i].toBitVec
+      let bytes := site.call ++ site.continuation
+      (Region.mk load.actualCall bytes.length).Valid ∧
+      executable load.actualCall bytes.length ∧
+      (Region.mk output 8).Disjoint ⟨load.actualCall, bytes.length⟩ ∧
+      ∀ i (h : i < bytes.length),
+        byte (load.actualCall + BitVec.ofNat 64 i) = bytes[i].toBitVec
 
 def image : Profile → List UInt8
   | .linuxX86 | .windowsX86 | .macosX86 =>

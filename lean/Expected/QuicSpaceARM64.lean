@@ -44,9 +44,7 @@ structure Entry (os : OS) (load : Load os.profile) (s : State) : Prop where
   outputCode : ∀ i j, i < 28 → j < 8 →
     load.actualEntry + BitVec.ofNat 64 i ≠ outputPtr s + BitVec.ofNat 64 j
   linked : LinkedCall os.profile load s.mem.read8
-  continuationExtent : (Region.mk load.actualCall 8).Valid
-  executableCall : s.mem.canExec load.actualCall 8 = true
-  protectedCall : (Region.mk (outputPtr s) 8).Disjoint ⟨load.actualCall, 8⟩
+    (fun address n => s.mem.canExec address n = true) (outputPtr s)
 
 def ambient (s : State) : State :=
   {s with regs := RegFile.empty, pc := 0, mem := Memory.empty}

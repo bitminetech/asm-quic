@@ -109,9 +109,8 @@ structure Entry (load : Load .linuxRV) (s : State) : Prop where
   index : validIndex (mappedBytes s.context.mapping s.context.p.input 8)
   link : s.context.p.target = load.actualCall + 4
   linked : LinkedCall .linuxRV load s.context.mapping.byteAt
-  continuationExtent : (Region.mk load.actualCall 6).Valid
-  executableCall : ∀ i, i < 6 → s.context.mapping.executable (load.actualCall + BitVec.ofNat 64 i)
-  protectedCall : (Region.mk s.context.p.output 8).Disjoint ⟨load.actualCall, 6⟩
+    (fun address n => ∀ i, i < n → s.context.mapping.executable (address + BitVec.ofNat 64 i))
+    s.context.p.output
 
 def observedReg (steps : Nat) (s : RAMMachine) (reg : Register) : Option (RegisterType reg) :=
   match (retireSteps steps).run s with

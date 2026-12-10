@@ -78,9 +78,7 @@ structure Entry (os : OS) (load : Load os.profile) (s : Cpu) where
   outputCode : ∀ i j, i < 22 → j < 8 →
     load.actualEntry + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j
   linked : LinkedCall os.profile load s.mem.read
-  continuationExtent : (Region.mk load.actualCall (callExtent os.profile)).Valid
-  executableCall : ∀ i, i < callExtent os.profile → executable (load.actualCall + BitVec.ofNat 64 i)
-  protectedCall : (Region.mk s.regs.rsi 8).Disjoint ⟨load.actualCall, callExtent os.profile⟩
+    (fun address n => ∀ i, i < n → executable (address + BitVec.ofNat 64 i)) s.regs.rsi
 
 def nonvolatile (s : Cpu) := (s.regs.rbx, s.regs.rbp, s.regs.r12, s.regs.r13, s.regs.r14, s.regs.r15)
 def ambient (s : Cpu) := (s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx, s.flags.df)
