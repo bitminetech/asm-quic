@@ -705,6 +705,65 @@ theorem load_shift_prefix (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMa
   simp only [retireSteps, run_bind, load, shift, ↓reduceIte, run_pure]
   simp [afterShift16, first, value, BitVec.add_assoc]
 
+theorem after_shift_pc (s : Machine) (pc value : BitVec 64) :
+    (afterShift16 s pc value).regs.get? .PC = some (pc + 6) := by
+  exact Quic.RISCV64.LinuxRAM.read_put _ .PC _
+
+theorem after_shift_source (s : Machine) (pc value : BitVec 64) :
+    (afterShift16 s pc value).regs.get? .x5 = some (value >>> 16) := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (afterLoad s pc value) .nextPC (pc + 6))
+    .x5 (value >>> 16)) .PC (pc + 6)).regs.get? .x5 = _
+  rw [Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x5 _ (by decide)]
+  exact Quic.RISCV64.LinuxRAM.read_put _ .x5 _
+
+theorem after_shift_destination (s : Machine) (pc value pointer : BitVec 64)
+    (known : s.regs.get? .x11 = some pointer) :
+    (afterShift16 s pc value).regs.get? .x11 = some pointer := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+      (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 2))
+        .x12 value) .PC (pc + 2)) .nextPC (pc + 6)) .x5 (value >>> 16))
+      .PC (pc + 6)).regs.get? .x11 = some pointer
+  erw [Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x11 _ (by decide),
+    Quic.RISCV64.LinuxRAM.read_put_other _ .x5 .x11 _ (by decide),
+    Quic.RISCV64.LinuxRAM.read_put_other _ .nextPC .x11 _ (by decide),
+    Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x11 _ (by decide),
+    Quic.RISCV64.LinuxRAM.read_put_other _ .x12 .x11 _ (by decide),
+    Quic.RISCV64.LinuxRAM.read_put_other _ .nextPC .x11 _ (by decide)]
+  exact known
+
+/-- The first store consumes the shift result and preserved destination
+    register; only the actual fetch and ordinary-RAM grant are assumed. -/
+theorem retire_first_store (s : Machine) (pc value pointer physical : BitVec 64)
+    (destination : s.regs.get? .x11 = some pointer)
+    (fetched : (fetch ()).run (afterShift16 s pc value) =
+      .ok (.F_Base 0x00558023) (afterShift16 s pc value))
+    (landing : (currentlyEnabled .Ext_Zicfilp).run (afterShift16 s pc value) =
+      .ok false (afterShift16 s pc value))
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite
+      (put (afterShift16 s pc value) .nextPC (pc + 10))
+      (pointer + sign_extend (m := 64) (0 : BitVec 12)) physical) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run (afterShift16 s pc value) =
+      .ok true (afterStore0 s pc value physical) := by
+  let staged := put (afterShift16 s pc value) .nextPC (pc + 10)
+  have ptr : staged.regs.get? .x11 = some pointer :=
+    (Quic.RISCV64.LinuxRAM.read_put_other _ .nextPC .x11 _ (by decide)).trans
+      (after_shift_destination s pc value pointer destination)
+  have src : staged.regs.get? .x5 = some (value >>> 16) :=
+    (Quic.RISCV64.LinuxRAM.read_put_other _ .nextPC .x5 _ (by decide)).trans
+      (after_shift_source s pc value)
+  have ptrRead : (rX_bits (r 11)).run staged = .ok pointer staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x11 pointer ptr]
+  have srcRead : (rX_bits (r 5)).run staged = .ok (value >>> 16) staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x5 _ src]
+  have result := retire_store0 (afterShift16 s pc value) (pc + 6) pointer physical
+    (value >>> 16) (after_shift_pc s pc value) fetched landing
+    (by simpa [staged, BitVec.add_assoc] using ptrRead)
+    (by simpa [staged, BitVec.add_assoc] using srcRead)
+    (by simpa [staged, BitVec.add_assoc] using ram)
+  simpa [afterStore0, BitVec.add_assoc] using result
+
 /-- Composition only: the individual site grants and register premises still
     need to be derived for reachable states before this gives an entry theorem. -/
 theorem retire_eight (s0 s1 s2 s3 s4 s5 s6 s7 s8 : Machine)
