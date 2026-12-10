@@ -114,7 +114,7 @@ def NormalReturn (c : Context) (t : RAMMachine) : Prop :=
   (∀ r : Register, r ≠ .PC → r ≠ .nextPC → r ≠ .x10 → r ≠ .x13 → r ≠ .x14 →
     r ≠ .x15 → r ≠ .x16 → r ≠ .x17 → t.regs.get? r = c.initial.regs.get? r)
 
-def expectedSteps : Nat := 55
+def expectedSteps : Nat := 62
 
 def Contract : Prop := ∀ c, Entry c →
   ∃ t, Fetched c.base c.initial (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
