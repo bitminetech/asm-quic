@@ -590,7 +590,7 @@ quic_detect_loss(space)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
