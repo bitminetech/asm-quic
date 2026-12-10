@@ -32,6 +32,8 @@ jobs:
         run: |
           docker build -t asm-quic-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" -w /src asm-quic-build platform/build-all.sh
+      - name: Check pinned EthLib source
+        run: python3 tests/runner/check_ethlib.py
       - name: Generate the vectors
         run: |
           tests/generator/run.sh "$RUNNER_TEMP/vectors"

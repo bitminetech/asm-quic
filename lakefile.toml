@@ -1,0 +1,14 @@
+name = "asm-quic"
+version = "0.1.0"
+defaultTargets = ["Reference"]
+
+[[lean_lib]]
+name = "ImportedEthLib"
+srcDir = "lean/Imports/ethlib"
+roots = ["EthLib.Base.ByteOrder"]
+
+[[lean_lib]]
+name = "Reference"
+srcDir = "lean"
+globs = ["Reference.+"]
+leanOptions.warningAsError = true

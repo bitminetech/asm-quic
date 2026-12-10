@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/ethereum/EthLib",
+  "commit": "c8ebfeda63e6603abb6e4db4531f2888bc6b49ec",
+  "sha256": {
+    "EthLib/Base/ByteOrder.lean": "79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd",
+    "LICENSE": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
+  }
+}
