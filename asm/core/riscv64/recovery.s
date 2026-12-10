@@ -578,34 +578,35 @@ LOCAL_FUNCTION quic_rtt_sample
     ld      t1, C_FLAGS(a0)
     andi    t1, t1, CF_CONFIRMED
     beqz    t1, 2f
-    LDX     t1, a0, C_P_ACK_DELAY
+    addi    a3, a0, 2047
+    ld      t1, (C_P_ACK_DELAY - 2047)(a3)
     bltu    a2, t1, 2f
     mv      a2, t1
 2:  sub     t1, a1, t0
     bltu    t1, a2, 3f                      # latest - minimum < delay
     sub     a1, a1, a2
-3:  ld      t3, (C_RTT_SMOOTH - C_RTT_LATEST)(a4)
-    sub     t4, t3, a1
-    bgeu    t3, a1, 31f
-    neg     t4, t4                          # |old smoothed - adjusted|
-31: ld      t5, (C_RTT_VAR - C_RTT_LATEST)(a4)
+3:  ld      a5, (C_RTT_SMOOTH - C_RTT_LATEST)(a4)
+    sub     a6, a5, a1
+    bgeu    a5, a1, 31f
+    neg     a6, a6                          # |old smoothed - adjusted|
+31: ld      a7, (C_RTT_VAR - C_RTT_LATEST)(a4)
     /* floor(((d-1)*a+b)/d) = a - (a/d) + (b/d) - ((b%d) < (a%d)). */
-    srli    t0, t5, 2
-    sub     t0, t5, t0
-    srli    t1, t4, 2
+    srli    t0, a7, 2
+    sub     t0, a7, t0
+    srli    t1, a6, 2
     add     t0, t0, t1
-    andi    t5, t5, 3
-    andi    t4, t4, 3
-    sltu    t1, t4, t5
+    andi    a7, a7, 3
+    andi    a6, a6, 3
+    sltu    t1, a6, a7
     sub     t0, t0, t1
     sd      t0, (C_RTT_VAR - C_RTT_LATEST)(a4)
-    srli    t0, t3, 3
-    sub     t0, t3, t0
+    srli    t0, a5, 3
+    sub     t0, a5, t0
     srli    t1, a1, 3
     add     t0, t0, t1
-    andi    t3, t3, 7
+    andi    a5, a5, 7
     andi    a1, a1, 7
-    sltu    t1, a1, t3
+    sltu    t1, a1, a5
     sub     t0, t0, t1
     sd      t0, (C_RTT_SMOOTH - C_RTT_LATEST)(a4)
 9:  li      a0, QUIC_OK
