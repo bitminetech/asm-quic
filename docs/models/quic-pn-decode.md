@@ -72,16 +72,29 @@ The replay log SHA-256 is
 The assignment depends on `propext`, `Classical.choice` and `Quot.sound`.
 [Frozen expected type](../../lean/Expected/QuicPNDecodeARM64Fixed.lean).
 
-## x86-64 and RISC-V
+## x86-64 fetched execution
 
-The fixed x86-64 trace proof covers all 55 instructions in the exact
-182-byte image. It proves the same trace for different input words with
-matching public addresses. The trace includes three input loads, one
-output store and the stack access on return. The return PC, stack
-adjustment and preserved registers agree with the ABI. Status and output
-equivalence remain open. The current trace and boundary proofs pass with
-`propext`, `Classical.choice` and `Quot.sound`.
+`Quic.PNDecode.X86_64Fixed.equal` fetches and evaluates all 55 instructions
+in the 182-byte linked image. It proves the same trace for different
+confidential input words with matching public addresses. The trace
+includes three input loads, one output store and the stack access on
+return. The returned status and written word agree with the pinned
+EthLib mapping, including zero on error. The return PC, stack adjustment
+and preservation of registers and ambient state agree with the ABI.
 [Proof source](../../lean/Proofs/QuicPNDecodeX86_64Fixed.lean).
+
+Candidate commit `d95cce0` passed a fresh Lean 4.29.1 replay assigning
+`equal` to the independently frozen expected type. The source archive
+SHA-256 is
+`5aa74f72997d885319c83f2d132d3276b1b48041f53edfa2f0f868f13a249d30`.
+The expected-only OLean archive SHA-256 is
+`9c69a0c25886437a866323a6431e8dd45b1a3482e04a61741692b6d70846493e`.
+The replay log SHA-256 is
+`4836752d0fb888c30079b4323e5b7689029d475d524a26387acc09e527ab4866`.
+The assignment depends on `propext`, `Classical.choice` and `Quot.sound`.
+[Frozen expected type](../../lean/Expected/QuicPNDecodeX86_64Fixed.lean).
+
+## RISC-V
 
 The RISC-V decoder proof checks all base and compressed instruction
 encodings and boundaries of the exact 182-byte image with pinned Sail.
