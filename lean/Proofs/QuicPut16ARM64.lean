@@ -210,6 +210,68 @@ theorem entry_preserves_image (base : BitVec 64) (s : State) (entry : ScopedEntr
     simpa using entry.outputCodeDisjoint 1 j (by decide) bound
   exact preserve_image (preserve_image entry.image apart0 first) apart1 second
 
+theorem prefix_one (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    prefixState base s 1 =
+      (s.writeReg32 .x2 (s.mem.read32 (s.readReg64 .x0))).advancePC := by
+  change (program base).evalInst (.ldr .W32 .W32 false .x2 (.Offset .x0 0)) s = _
+  exact eval_load32 base s (entry_grants base s entry).1
+
+theorem prefix_two (base : BitVec 64) (s : State) :
+    prefixState base s 2 =
+      ((prefixState base s 1).writeReg32 .x2 ((prefixState base s 1).readReg32 .x2 >>> 8)).advancePC := by
+  change (program base).evalInst (.bitfield .W32 .UBFM .x2 .x2 8 31) (prefixState base s 1) = _
+  exact eval_shift base _
+
+theorem prefix_two_writable (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    (prefixState base s 2).mem.canWrite ((prefixState base s 2).readReg64 .x1) 1 = true := by
+  rw [prefix_two, prefix_one base s entry]
+  simpa [State.readReg64, State.writeReg32, State.advancePC, State.setPC, RegFile.read, RegFile.write]
+    using (entry_grants base s entry).2.2.1
+
+theorem prefix_three (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    prefixState base s 3 =
+      ((prefixState base s 2).setMem ((prefixState base s 2).mem.write8
+        ((prefixState base s 2).readReg64 .x1)
+        (((prefixState base s 2).readReg64 .x2).truncate 8))).advancePC := by
+  change (program base).evalInst (.str .B8 .x2 (.Offset .x1 0)) (prefixState base s 2) = _
+  simpa using eval_store base (prefixState base s 2) 0 (by simpa using prefix_two_writable base s entry)
+
+theorem prefix_three_readable (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    (prefixState base s 3).mem.canRead ((prefixState base s 3).readReg64 .x0) 1 = true := by
+  have separate : s.readReg64 .x0 ≠ s.readReg64 .x1 := by
+    simpa using entry.inputOutputDisjoint 0 0 (by decide) (by decide)
+  rw [prefix_three base s entry, prefix_two, prefix_one base s entry]
+  change (s.mem.write8 (s.readReg64 .x1) _).canRead (s.readReg64 .x0) 1 = true
+  rw [canRead_write8_other _ _ _ _ separate]
+  exact (entry_grants base s entry).2.1
+
+theorem prefix_four (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    prefixState base s 4 =
+      ((prefixState base s 3).writeReg32 .x2
+        (((prefixState base s 3).mem.read8 ((prefixState base s 3).readReg64 .x0)).zeroExtend 32)).advancePC := by
+  change (program base).evalInst (.ldr .W32 .B8 false .x2 (.Offset .x0 0)) (prefixState base s 3) = _
+  exact eval_load8 base _ (prefix_three_readable base s entry)
+
+theorem prefix_four_writable (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    (prefixState base s 4).mem.canWrite ((prefixState base s 4).readReg64 .x1 + 1) 1 = true := by
+  rw [prefix_four base s entry, prefix_three base s entry, prefix_two, prefix_one base s entry]
+  change (s.mem.write8 (s.readReg64 .x1) _).canWrite (s.readReg64 .x1 + 1) 1 = true
+  rw [canWrite_write8]
+  exact (entry_grants base s entry).2.2.2
+
+theorem prefix_five (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    prefixState base s 5 =
+      ((prefixState base s 4).setMem ((prefixState base s 4).mem.write8
+        ((prefixState base s 4).readReg64 .x1 + 1)
+        (((prefixState base s 4).readReg64 .x2).truncate 8))).advancePC := by
+  change (program base).evalInst (.str .B8 .x2 (.Offset .x1 1)) (prefixState base s 4) = _
+  exact eval_store base _ 1 (prefix_four_writable base s entry)
+
+theorem prefix_six (base : BitVec 64) (s : State) :
+    prefixState base s 6 = ((prefixState base s 5).writeReg64 .x0 0).advancePC := by
+  change (program base).evalInst (.moveWide .W64 .MOVZ .x0 0 0) (prefixState base s 5) = _
+  exact eval_status base _
+
 theorem prefix_complete (base : BitVec 64) (s : State) :
     prefixState base s 7 = execute base s := by
   rfl
