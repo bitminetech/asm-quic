@@ -113,7 +113,7 @@ private theorem separateOffset (a : Word) (hi : i + m ≤ j) (hj : j + n ≤ 2^6
   simp only [BitVec.add_assoc, ← BitVec.ofNat_add]
   intro eq
   have eq' : BitVec.ofNat 64 (i + k) = BitVec.ofNat 64 (j + l) := by bv_omega
-  have hx := congrArg BitVec.toNat eq' 
+  have hx := congrArg BitVec.toNat eq'
   simp only [BitVec.toNat_ofNat] at hx
   omega
 
