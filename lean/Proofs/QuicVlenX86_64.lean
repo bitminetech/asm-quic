@@ -294,6 +294,36 @@ theorem common_prefix (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip
       · have p := fourth_path base s live entry can (by omega)
         simpa [fuel, h1, h2, h3, width_cases] using p
 
+theorem body_effect (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (bound : (s.mem.readSize .q s.regs.rdi).toNat < 2 ^ 62) :
+    let t := pathState s (fuel s - 1)
+    let v := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    t.rip = base + 52 ∧ t.ms = none ∧
+    t.mem = s.mem.writeSize .q s.regs.rsi (BitVec.ofNat 64 (width v (by simpa [v] using bound))) ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := 0} := by
+  let a := pathState s (fuel s - 3)
+  let b := step instructions[11]! a
+  have ha := common_prefix base s live entry can bound
+  have hb := store_effect a (by simpa [a] using ha.2.1)
+  have hc := status_effect b (by simpa [b, instructions] using hb.2.2.2)
+  have hp : pathState s (fuel s - 1) = step instructions[12]! b := by
+    by_cases h1 : (s.mem.readSize .q s.regs.rdi).toNat < 64
+    · simp [fuel, pathState, path, h1, a, b]
+    · by_cases h2 : (s.mem.readSize .q s.regs.rdi).toNat < 16384
+      · simp [fuel, pathState, path, h1, h2, a, b]
+      · by_cases h3 : (s.mem.readSize .q s.regs.rdi).toNat < 1073741824
+        · simp [fuel, pathState, path, h1, h2, h3, a, b]
+        · simp [fuel, pathState, path, h1, h2, h3, a, b]
+  rw [hp]
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ]
+  change (step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ b).rip = _ ∧ _
+  rw [hc.2.1, hc.2.2.2, hc.2.2.1, hc.1]
+  simp only [b] at hb ⊢
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at hb ⊢
+  simp_all [a, BitVec.add_assoc]
+
+#print axioms body_effect
 #print axioms common_prefix
 #print axioms third_path
 #print axioms fourth_path
