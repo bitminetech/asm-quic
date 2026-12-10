@@ -58,6 +58,27 @@ def afterStore0 (s : Quic.RISCV64.LinuxRAM.RAMMachine)
     (Quic.RISCV64.LinuxRAM.patchRAM (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 10#64)) physical byte)
     .PC (pc + 10#64)
 
+def afterLoad8 (s : Quic.RISCV64.LinuxRAM.RAMMachine) (pc value : BitVec 64) :=
+  Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 14#64)) .x12 value)
+    .PC (pc + 14#64)
+
+def afterStore1 (s : Quic.RISCV64.LinuxRAM.RAMMachine)
+    (pc physical : BitVec 64) (byte : BitVec 8) :=
+  Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.patchRAM (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 18#64)) physical byte)
+    .PC (pc + 18#64)
+
+def afterZero (s : Quic.RISCV64.LinuxRAM.RAMMachine) (pc : BitVec 64) :=
+  Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 20#64)) .x10 0)
+    .PC (pc + 20#64)
+
+def afterReturn (s : Quic.RISCV64.LinuxRAM.RAMMachine) (pc target : BitVec 64) :=
+  Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 22#64)) .nextPC target)
+    .PC target
+
 /-- Repeated fetched retirement stops on the first non-retiring instruction. -/
 def retireSteps : Nat → SailM Bool
   | 0 => pure true
