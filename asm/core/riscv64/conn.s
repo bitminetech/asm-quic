@@ -145,13 +145,15 @@ LOCAL_FUNCTION quic_conn_free
     LEAVE   0
 END_FUNCTION quic_conn_free
 
-/* quic_space(conn, space) -> the space record. A leaf. */
+/* quic_space(space, offset): produce the connection-relative byte offset. */
 LOCAL_FUNCTION quic_space
     UNWIND_END_PROLOGUE
+    ld      a0, 0(a0)
     li      a2, SP_SIZE
-    mul     a2, a1, a2
-    add     a0, a0, a2
-    addi    a0, a0, C_SPACES
+    mul     a2, a0, a2
+    addi    a2, a2, C_SPACES
+    sd      a2, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION quic_space
 
@@ -371,11 +373,10 @@ END_FUNCTION quic_close_timer
  * probe count starts again (RFC 9002 section 6.2.2). s1 the connection.
  */
 LOCAL_FUNCTION quic_discard_space
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mv      s2, a0
-    mv      a0, s1
     mv      a1, s2
-    call    quic_space
+    SPACE_PTR 0
     mv      s3, a0
     ld      t0, SP_FLAGS(s3)
     andi    t0, t0, SPF_DISCARDED
@@ -400,7 +401,7 @@ LOCAL_FUNCTION quic_discard_space
     SDX     zero, s1, C_PTO_COUNT
     mv      a0, s1
     call    quic_set_loss_timer
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_discard_space
 
 /*

@@ -140,11 +140,14 @@ LOCAL_FUNCTION quic_conn_free
     LEAVE   0
 END_FUNCTION quic_conn_free
 
-/* quic_space(conn, space) -> the space record. A leaf. */
+/* quic_space(space, offset): produce the connection-relative byte offset. */
 LOCAL_FUNCTION quic_space
     UNWIND_END_PROLOGUE
-    imul    $SP_SIZE, %rsi, %rax
-    lea     C_SPACES(%rdi,%rax), %rax
+    mov     (%rdi), %rax
+    imul    $SP_SIZE, %rax, %rax
+    add     $C_SPACES, %rax
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_space
 
@@ -350,11 +353,10 @@ END_FUNCTION quic_close_timer
  * rbp the space, r12 its record.
  */
 LOCAL_FUNCTION quic_discard_space
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mov     %rdi, %rbp
-    mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_space
+    SPACE_PTR 0
     mov     %rax, %r12
     testq   $SPF_DISCARDED, SP_FLAGS(%r12)
     jnz     9f
@@ -376,7 +378,7 @@ LOCAL_FUNCTION quic_discard_space
     movq    $0, C_PTO_COUNT(%rbx)
     mov     %rbx, %rdi
     call    quic_set_loss_timer
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_discard_space
 
 /*

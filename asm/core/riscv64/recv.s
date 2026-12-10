@@ -428,7 +428,7 @@ END_FUNCTION quic_on_vn
 .set RY_NONCE, 80
 .set RY_FRAME, 96
 LOCAL_FUNCTION quic_on_retry
-    ENTER   0, RY_FRAME
+    ENTER   SPACE_PTR_LOCALS, RY_FRAME
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -508,13 +508,12 @@ LOCAL_FUNCTION quic_on_retry
     call    quic_initial_install
     li      a0, SPACE_INITIAL               # the Initial packets sent are gone; the ClientHello goes again
     call    quic_drop_space_records
-    mv      a0, s1
     li      a1, SPACE_INITIAL
-    call    quic_space
+    SPACE_PTR 0, RY_FRAME
     sd      zero, SP_CTX_SENT(a0)
     SDX     zero, s1, C_PTO_COUNT
     call    quic_set_loss_timer
-9:  LEAVE   0, RY_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry
 
 /* ---------------------------------------------------------------- Packets */
@@ -528,15 +527,14 @@ END_FUNCTION quic_on_retry
  * s1 conn, s2 space, s3 packet, s4 pn offset, s5 n, s6 the space record.
  */
 LOCAL_FUNCTION quic_packet_in
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
     mv      s4, a3
     mv      s5, a4
-    mv      a0, s1
     mv      a1, s2
-    call    quic_space
+    SPACE_PTR 0
     mv      s6, a0
     ld      t0, C_STATE(s1)
     li      t1, CS_DRAINING
@@ -676,7 +674,7 @@ LOCAL_FUNCTION quic_packet_in
     sd      t0, C_FLAGS(s1)
     li      a0, SPACE_INITIAL
     call    quic_discard_space
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_packet_in
 
 /*
@@ -992,7 +990,7 @@ END_FUNCTION quic_v3
  * s1 the connection, s2 position, s3 end, s4 space, s5 ranges, s6 count, s7 smallest so far, s8 n kept.
  */
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   VGET_FRAME
+    ENTER   VGET_FRAME + SPACE_PTR_LOCALS
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -1004,9 +1002,8 @@ LOCAL_FUNCTION quic_frame_ack
     call    quic_v3                         # largest, delay, range count
     beqz    a0, 8f
     mv      s2, a0
-    mv      a0, s1                          # the largest: below the next packet number
-    mv      a1, s4
-    call    quic_space
+    mv      a1, s4                           # the largest: below the next packet number
+    SPACE_PTR VGET_FRAME
     ld      t1, SP_NEXT_PN(a0)
     ld      t0, SC_FRAME(s10)
     bgeu    t0, t1, 7f
@@ -1072,7 +1069,7 @@ LOCAL_FUNCTION quic_frame_ack
     j       9f
 8:  li      a0, 0
     li      a1, 0
-9:  LEAVE   VGET_FRAME
+9:  LEAVE   VGET_FRAME + SPACE_PTR_LOCALS
 END_FUNCTION quic_frame_ack
 
 /*
@@ -1254,14 +1251,13 @@ END_FUNCTION quic_frame_new_cid
  * s6 the block, s7 space, s8 end.
  */
 LOCAL_FUNCTION quic_on_crypto
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mv      s7, a0
     mv      s3, a1
     mv      s4, a2
     mv      s5, a3
-    mv      a0, s1
     mv      a1, s7
-    call    quic_space
+    SPACE_PTR 0
     mv      s2, a0
     ld      s6, SP_CRX(s2)
     bnez    s6, 1f
@@ -1314,7 +1310,7 @@ LOCAL_FUNCTION quic_on_crypto
 7:  li      a0, ERR_INTERNAL
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_on_crypto
 
 /* quic_crx_touches(space, start, end) -> 1 when [start, end) touches a received CRYPTO range. A leaf. */

@@ -93,7 +93,7 @@ END_FUNCTION quic_conn_output
 .set DGM_PACKETS, 0                     /* 3 packets */
 .set DGM_FRAME, 3 * PK_SIZE
 LOCAL_FUNCTION quic_datagram
-    ENTER   0, DGM_FRAME
+    ENTER   SPACE_PTR_LOCALS, DGM_FRAME
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdi, %r13
@@ -102,9 +102,8 @@ LOCAL_FUNCTION quic_datagram
     movq    $0, X23(%rsp)
 1:  cmpq    $3, X23(%rsp)
     jae     3f
-    mov     %rbx, %rdi
     mov     X23(%rsp), %rsi
-    call    quic_space
+    SPACE_PTR 0, DGM_FRAME
     mov     SP_FLAGS(%rax), %rcx
     test    $SPF_TX, %cl
     jz      2f
@@ -177,7 +176,7 @@ LOCAL_FUNCTION quic_datagram
     jmp     6b
 8:  mov     %r13, %rax
     sub     %rbp, %rax
-9:  LEAVE   0, DGM_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS, DGM_FRAME
 END_FUNCTION quic_datagram
 
 /*
@@ -187,7 +186,7 @@ END_FUNCTION quic_datagram
  * rbp the packet, r12 the space record, r13 the packet size.
  */
 LOCAL_FUNCTION quic_packet_finish
-    ENTER   0, 32
+    ENTER   SPACE_PTR_LOCALS, 32
     mov     %rdi, %rbp
     mov     PK_LEN_AT(%rbp), %rdi
     test    %rdi, %rdi
@@ -205,9 +204,8 @@ LOCAL_FUNCTION quic_packet_finish
     mov     41(%rsp), %cl
     mov     %cl, 1(%rax)
     add     $2, %rax
-1:  mov     %rbx, %rdi
-    mov     PK_SPACE(%rbp), %rsi
-    call    quic_space
+1:  mov     PK_SPACE(%rbp), %rsi
+    SPACE_PTR 0, 32
     mov     %rax, %r12
     lea     SP_TX_KEYS(%r12), %rdi
     mov     PK_START(%rbp), %rsi
@@ -239,7 +237,7 @@ LOCAL_FUNCTION quic_packet_finish
     jne     9f
     mov     $SPACE_INITIAL, %edi
     call    quic_discard_space
-9:  LEAVE   0, 32
+9:  LEAVE   SPACE_PTR_LOCALS, 32
 END_FUNCTION quic_packet_finish
 
 /* ---------------------------------------------------------------- Packets */
@@ -252,15 +250,14 @@ END_FUNCTION quic_packet_finish
  * then the end of the frames, X26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   0, 48
+    ENTER   SPACE_PTR_LOCALS, 48
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
     mov     %rcx, X23(%rsp)
     mov     %rcx, SC_PACKET(%r14)
-    mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_space
+    SPACE_PTR 0, 48
     mov     %rax, X26(%rsp)
     mov     %rax, SC_SPREC(%r14)
     mov     X23(%rsp), %rdi
@@ -350,7 +347,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0, 48
+9:  LEAVE   SPACE_PTR_LOCALS, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -424,7 +421,7 @@ END_FUNCTION quic_add_ref
  * rbp space, r12 position, r13 end.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0, 80
+    ENTER   SPACE_PTR_LOCALS, 80
     mov     %rdi, %r12
     mov     %rsi, %r13
     cmpq    $CS_CLOSING, C_STATE(%rbx)      /* closing: CONNECTION_CLOSE alone */
@@ -490,16 +487,14 @@ LOCAL_FUNCTION quic_frames_out
     lea     2(%rax), %r12
 23: cmp     $SPACE_APP, %rbp                /* every space with keys gets one; the flag goes with the last */
     je      24f
-    mov     %rbx, %rdi
     mov     $SPACE_APP, %esi
-    call    quic_space
+    SPACE_PTR 0, 80
     testq   $SPF_TX, SP_FLAGS(%rax)
     jnz     90f
     cmp     $SPACE_HANDSHAKE, %rbp
     je      24f
-    mov     %rbx, %rdi
     mov     $SPACE_HANDSHAKE, %esi
-    call    quic_space
+    SPACE_PTR 0, 80
     mov     SP_FLAGS(%rax), %rcx
     test    $SPF_TX, %cl
     jz      24f
@@ -604,7 +599,7 @@ LOCAL_FUNCTION quic_frames_out
 85: mov     SC_SPREC(%r14), %rax            /* the probe went */
     andq    $~SPF_PROBE, SP_FLAGS(%rax)
 90: mov     %r12, %rax
-    LEAVE   0, 80
+    LEAVE   SPACE_PTR_LOCALS, 80
 END_FUNCTION quic_frames_out
 
 /*

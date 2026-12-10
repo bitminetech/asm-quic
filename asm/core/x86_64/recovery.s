@@ -190,7 +190,7 @@ END_FUNCTION quic_record_at
  * rbp space, r12 pn, r13 size, X23 flags, X24 frames, X25 n, X26 the record.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   RECORD_AT_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -226,15 +226,14 @@ LOCAL_FUNCTION quic_record_sent
     add     %r13, C_IN_FLIGHT(%rbx)
 1:  testq   $SRF_ELICIT, X23(%rsp)
     jz      2f
-    mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_space
+    SPACE_PTR RECORD_AT_LOCALS
     incq    SP_ELICIT(%rax)
     mov     ST_NOW(%r15), %rcx
     mov     %rcx, SP_LAST_ELICIT(%rax)
     mov     %rax, %rdi
     call    quic_set_loss_timer
-2:  LEAVE   RECORD_AT_LOCALS
+2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_record_sent
 
 /*
@@ -244,7 +243,7 @@ END_FUNCTION quic_record_sent
  * left, X25 the ref.
  */
 LOCAL_FUNCTION quic_record_gone
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     SR_INFO(%rbp), %r13
@@ -265,11 +264,10 @@ LOCAL_FUNCTION quic_record_gone
 11: mov     %rcx, C_IN_FLIGHT(%rbx)
 1:  testq   $SRF_ELICIT, X23(%rsp)
     jz      2f
-    mov     %rbx, %rdi
     mov     %r13, %rsi
     shr     $16, %rsi
     and     $0xFF, %esi
-    call    quic_space
+    SPACE_PTR 0
     mov     SP_ELICIT(%rax), %rcx
     test    %rcx, %rcx
     jz      12f
@@ -295,7 +293,7 @@ LOCAL_FUNCTION quic_record_gone
 5:  addq    $16, X25(%rsp)
     decq    X24(%rsp)
     jmp     3b
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(): the oldest records that are no longer live leave the ring. rbp the count. */
@@ -326,7 +324,7 @@ END_FUNCTION quic_ring_tidy
  * rbp space, r12 index, r13 the info.
  */
 LOCAL_FUNCTION quic_drop_space_records
-    ENTER   RECORD_AT_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     mov     %rdi, %rbp
     xor     %r12d, %r12d
 1:  cmp     C_SENT_COUNT(%rbx), %r12
@@ -356,12 +354,11 @@ LOCAL_FUNCTION quic_drop_space_records
     xor     %edx, %edx
 2:  mov     %rdx, C_IN_FLIGHT(%rbx)
     jmp     1b
-8:  mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    quic_space
+8:  mov     %rbp, %rsi
+    SPACE_PTR RECORD_AT_LOCALS
     movq    $0, SP_ELICIT(%rax)
     call    quic_ring_tidy
-    LEAVE   RECORD_AT_LOCALS
+    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
@@ -398,15 +395,14 @@ END_FUNCTION quic_ref_acked
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. rbp the ref, r12 the space, then a flag. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
     movzbl  (%rbp), %eax
     cmp     $FR_CRYPTO, %eax
     jne     1f
-    mov     %rbx, %rdi
     mov     %r12, %rsi
-    call    quic_space
+    SPACE_PTR 0
     testq   $SPF_DISCARDED, SP_FLAGS(%rax)
     jnz     9f
     mov     8(%rbp), %rcx
@@ -460,7 +456,7 @@ LOCAL_FUNCTION quic_ref_lost
     or      %r12, S_FLAGS(%rax)
     jmp     9f
 7:  or      %rcx, C_FLAGS(%rbx)
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_ref_lost
 
 /* quic_ref_stream() -> the live stream of the ref at rbp when its generation matches, or 0. */
@@ -498,7 +494,7 @@ END_FUNCTION quic_ref_stream
 .set OA_RTT_DELAY, 24
 .set OA_FRAME, 32
 LOCAL_FUNCTION quic_on_ack
-    ENTER   RECORD_AT_LOCALS, OA_FRAME
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -506,9 +502,8 @@ LOCAL_FUNCTION quic_on_ack
     movq    $0, X25(%rsp)
     test    %r13, %r13
     jz      9f
-    mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_space
+    SPACE_PTR RECORD_AT_LOCALS, OA_FRAME
     mov     %rax, X26(%rsp)
     mov     8(%r12), %rcx                   /* the largest acknowledged */
     mov     SP_LARGEST_ACKED(%rax), %rdx
@@ -605,7 +600,7 @@ LOCAL_FUNCTION quic_on_ack
     call    quic_detect_loss
     call    quic_ring_tidy
     call    quic_set_loss_timer
-9:  LEAVE   RECORD_AT_LOCALS, OA_FRAME
+9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
 
 /* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */
@@ -682,11 +677,10 @@ END_FUNCTION quic_rtt_sample
  * X24 index, X25 the largest acknowledged, X26 the largest lost send time.
  */
 LOCAL_FUNCTION quic_detect_loss
-    ENTER   RECORD_AT_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     mov     %rdi, %rbp
-    mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_space
+    SPACE_PTR RECORD_AT_LOCALS
     mov     %rax, %r12
     movq    $NONE, SP_LOSS_TIME(%r12)
     mov     SP_LARGEST_ACKED(%r12), %rax
@@ -753,7 +747,7 @@ LOCAL_FUNCTION quic_detect_loss
     lea     X26(%rsp), %rsi
     lea     ST_NOW(%r15), %rdx
     call    quic_cc_lost
-9:  LEAVE   RECORD_AT_LOCALS
+9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
@@ -827,12 +821,11 @@ END_FUNCTION quic_cc_lost
  * rbp index, r12 the earliest time, r13 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
-    ENTER   16
+    ENTER   16 + SPACE_PTR_LOCALS
     mov     $NONE, %r12
     xor     %ebp, %ebp
-1:  mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    quic_space
+1:  mov     %rbp, %rsi
+    SPACE_PTR 16
     mov     SP_LOSS_TIME(%rax), %rcx
     cmp     %r12, %rcx
     jae     11f
@@ -845,9 +838,8 @@ LOCAL_FUNCTION quic_set_loss_timer
     cmpq    $CS_CLOSING, C_STATE(%rbx)
     jae     8f
     xor     %ebp, %ebp
-2:  mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    quic_space
+2:  mov     %rbp, %rsi
+    SPACE_PTR 16
     mov     %rax, %r13
     cmpq    $0, SP_ELICIT(%r13)
     je      3f
@@ -877,7 +869,7 @@ LOCAL_FUNCTION quic_set_loss_timer
     PTO_DEADLINE ST_NOW(%r15)
     mov     %rax, %r12
 8:  mov     %r12, C_LOSS_AT(%rbx)
-    LEAVE   16
+    LEAVE   16 + SPACE_PTR_LOCALS
 END_FUNCTION quic_set_loss_timer
 
 /*
@@ -888,13 +880,12 @@ END_FUNCTION quic_set_loss_timer
  * rbp index, r12 the earliest, r13 its space, X23 the space record.
  */
 LOCAL_FUNCTION quic_on_loss_timer
-    ENTER   16
+    ENTER   16 + SPACE_PTR_LOCALS
     mov     $NONE, %r12
     xor     %r13d, %r13d
     xor     %ebp, %ebp
-1:  mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    quic_space
+1:  mov     %rbp, %rsi
+    SPACE_PTR 16
     mov     SP_LOSS_TIME(%rax), %rcx
     cmp     %r12, %rcx
     jae     2f
@@ -912,9 +903,8 @@ LOCAL_FUNCTION quic_on_loss_timer
     jmp     9f
 3:  mov     $NONE, %r13                     /* PTO: the space whose probe is earliest */
     xor     %ebp, %ebp
-4:  mov     %rbx, %rdi
-    mov     %rbp, %rsi
-    call    quic_space
+4:  mov     %rbp, %rsi
+    SPACE_PTR 16
     mov     %rax, X23(%rsp)
     cmpq    $0, SP_ELICIT(%rax)
     je      5f
@@ -937,18 +927,16 @@ LOCAL_FUNCTION quic_on_loss_timer
     cmp     $-1, %r13
     jne     6f
     mov     $SPACE_INITIAL, %r13d           /* the anti-deadlock probe: Handshake when its keys exist */
-    mov     %rbx, %rdi
     mov     $SPACE_HANDSHAKE, %esi
-    call    quic_space
+    SPACE_PTR 16
     mov     SP_FLAGS(%rax), %rcx
     test    $SPF_TX, %cl
     jz      6f
     test    $SPF_DISCARDED, %cl
     jnz     6f
     mov     $SPACE_HANDSHAKE, %r13d
-6:  mov     %rbx, %rdi
-    mov     %r13, %rsi
-    call    quic_space
+6:  mov     %r13, %rsi
+    SPACE_PTR 16
     mov     %rax, X23(%rsp)
     orq     $SPF_PROBE, SP_FLAGS(%rax)
     cmp     $SPACE_APP, %r13
@@ -961,7 +949,7 @@ LOCAL_FUNCTION quic_on_loss_timer
     mov     %rax, SP_CTX_SENT(%rcx)
 7:  incq    C_PTO_COUNT(%rbx)
     call    quic_set_loss_timer
-9:  LEAVE   16
+9:  LEAVE   16 + SPACE_PTR_LOCALS
 END_FUNCTION quic_on_loss_timer
 
 /*
@@ -970,11 +958,10 @@ END_FUNCTION quic_on_loss_timer
  * rbp space, r12 index, r13 the result.
  */
 LOCAL_FUNCTION quic_crypto_unacked
-    ENTER   RECORD_AT_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     mov     %rdi, %rbp
-    mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_space
+    SPACE_PTR RECORD_AT_LOCALS
     mov     SP_CTX_SENT(%rax), %r13
     xor     %r12d, %r12d
 1:  cmp     C_SENT_COUNT(%rbx), %r12
@@ -1007,5 +994,5 @@ LOCAL_FUNCTION quic_crypto_unacked
     dec     %rcx
     jmp     2b
 8:  mov     %r13, %rax
-    LEAVE   RECORD_AT_LOCALS
+    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_crypto_unacked

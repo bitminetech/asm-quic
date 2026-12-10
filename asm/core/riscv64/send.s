@@ -91,7 +91,7 @@ END_FUNCTION quic_conn_output
 .set DGM_PACKETS, 0                     /* 3 packets */
 .set DGM_FRAME, 3 * PK_SIZE
 LOCAL_FUNCTION quic_datagram
-    ENTER   0, DGM_FRAME
+    ENTER   SPACE_PTR_LOCALS, DGM_FRAME
     mv      s2, a0
     mv      s3, a1
     mv      s4, a0
@@ -100,9 +100,8 @@ LOCAL_FUNCTION quic_datagram
     li      s5, 0
 1:  li      t0, 3
     bgeu    s5, t0, 3f
-    mv      a0, s1
     mv      a1, s5
-    call    quic_space
+    SPACE_PTR 0, DGM_FRAME
     ld      t0, SP_FLAGS(a0)
     andi    t1, t0, SPF_TX
     beqz    t1, 2f
@@ -181,7 +180,7 @@ LOCAL_FUNCTION quic_datagram
     addi    s5, s5, 1
     j       6b
 8:  sub     a0, s4, s2
-9:  LEAVE   0, DGM_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS, DGM_FRAME
 END_FUNCTION quic_datagram
 
 /*
@@ -191,7 +190,7 @@ END_FUNCTION quic_datagram
  * s2 the packet, s3 the space record.
  */
 LOCAL_FUNCTION quic_packet_finish
-    ENTER   0, 32
+    ENTER   SPACE_PTR_LOCALS, 32
     mv      s2, a0
     ld      t0, PK_LEN_AT(s2)
     beqz    t0, 1f
@@ -209,9 +208,8 @@ LOCAL_FUNCTION quic_packet_finish
     lbu     a2, (FL + 9)(sp)
     sb      a2, 1(a0)
     addi    a0, a0, 2
-1:  mv      a0, s1
-    ld      a1, PK_SPACE(s2)
-    call    quic_space
+1:  ld      a1, PK_SPACE(s2)
+    SPACE_PTR 0, 32
     mv      s3, a0
     addi    a0, s3, SP_TX_KEYS
     ld      a1, PK_START(s2)
@@ -251,7 +249,7 @@ LOCAL_FUNCTION quic_packet_finish
     bnez    t0, 9f
     li      a0, SPACE_INITIAL
     call    quic_discard_space
-9:  LEAVE   0, 32
+9:  LEAVE   SPACE_PTR_LOCALS, 32
 END_FUNCTION quic_packet_finish
 
 /* ---------------------------------------------------------------- Packets */
@@ -264,14 +262,13 @@ END_FUNCTION quic_packet_finish
  * s8 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   0, 48
+    ENTER   SPACE_PTR_LOCALS, 48
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
     mv      s5, a3
-    mv      a0, s1
     mv      a1, s2
-    call    quic_space
+    SPACE_PTR 0, 48
     mv      s8, a0
     mv      a0, s5
     li      a1, PK_SIZE
@@ -360,7 +357,7 @@ LOCAL_FUNCTION quic_packet_build
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0, 48
+9:  LEAVE   SPACE_PTR_LOCALS, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -436,7 +433,7 @@ END_FUNCTION quic_add_ref
  * s2 space, s3 position, s4 end, s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0, 80
+    ENTER   SPACE_PTR_LOCALS, 80
     mv      s3, a0
     mv      s4, a1
     ld      t0, C_STATE(s1)                 # closing: CONNECTION_CLOSE alone
@@ -508,17 +505,15 @@ LOCAL_FUNCTION quic_frames_out
     addi    s3, a0, 2
 23: li      t0, SPACE_APP                   # every space with keys gets one; the flag goes with the last
     beq     s2, t0, 24f
-    mv      a0, s1
     li      a1, SPACE_APP
-    call    quic_space
+    SPACE_PTR 0, 80
     ld      t0, SP_FLAGS(a0)
     andi    t0, t0, SPF_TX
     bnez    t0, 90f
     li      t0, SPACE_HANDSHAKE
     beq     s2, t0, 24f
-    mv      a0, s1
     li      a1, SPACE_HANDSHAKE
-    call    quic_space
+    SPACE_PTR 0, 80
     ld      t0, SP_FLAGS(a0)
     andi    t1, t0, SPF_TX
     beqz    t1, 24f
@@ -620,7 +615,7 @@ LOCAL_FUNCTION quic_frames_out
     andi    t0, t0, ~SPF_PROBE
     sd      t0, SP_FLAGS(s8)
 90: mv      a0, s3
-    LEAVE   0, 80
+    LEAVE   SPACE_PTR_LOCALS, 80
 END_FUNCTION quic_frames_out
 
 /*

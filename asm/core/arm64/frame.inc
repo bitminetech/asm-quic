@@ -113,3 +113,17 @@
     mov     x9, #-2
 96:
 .endm
+
+/* Map a packet number space to a pointer in the current connection.
+ * Use two new stack words after the existing locals. The space ID is in
+ * the second argument register, and valid IDs always yield status zero.
+ */
+.set SPACE_PTR_LOCALS, 16
+.macro SPACE_PTR locals, extra=0
+    str     x1, [sp, #(96 + \extra + \locals)]
+    add     x0, sp, #(96 + \extra + \locals)
+    add     x1, sp, #(104 + \extra + \locals)
+    bl      quic_space
+    ldr     x0, [sp, #(104 + \extra + \locals)]
+    add     x0, x19, x0
+.endm

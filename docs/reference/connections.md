@@ -8,7 +8,7 @@ Connection slots, IDs and closing.
 
 - [`quic_conn_new`](#function-quic_conn_new): starts a connection slot.
 - [`quic_conn_free`](#function-quic_conn_free): frees a connection.
-- [`quic_space`](#function-quic_space): gives the record of a packet number space.
+- [`quic_space`](#function-quic_space): gives the byte offset of a packet number space record.
 - [`quic_conn_find`](#function-quic_conn_find): finds a connection by our connection ID.
 - [`quic_conn_find_odcid`](#function-quic_conn_find_odcid): finds a server connection by the first ID of its client.
 - [`quic_pto_period`](#function-quic_pto_period): gives the probe timeout.
@@ -101,35 +101,52 @@ quic_conn_free(conn)
 
 ## Function `quic_space`
 
-Gives the record of a packet number space.
+Gives the connection-relative byte offset of a packet number space record.
 
 ### Signature
 
-```
-quic_space(conn, space) -> record
-```
+~~~
+quic_space(space, offset) -> status
+~~~
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `space` | input | u64 packet number space index |
+| `offset` | output | u64 connection-relative byte offset |
 
-### Function never
+### Returns
 
-- Makes an OS call.
+- 0 for all valid inputs.
+
+### Caller must
+
+- Provide separate 8-byte regions for space and offset, each aligned to 8 bytes.
+- Supply space as 0 for Initial, 1 for Handshake, or 2 for Application Data.
+- Add the offset to the base of a valid connection slot to obtain its record address.
+
+### Function does
+
+- Reads the input as little-endian and writes the little-endian offset `C_SPACES + SP_SIZE × space`.
+- Preserves the input and caller memory outside the output.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_space`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `conn`, `space`.
+- Convention: core ABI (`ARCHITECTURE.md` section 6).
+- Argument order: space, offset.
+
+### Reference
+
+- [RFC 9002 §4.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-4.1) defines separate recovery spaces and puts 0-RTT and 1-RTT in the same space. [Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.2) lists the three categories.
+- [Connection layout](../../include/state.inc) assigns indices 0 through 2, with `C_SPACES` at byte 344 and `SP_SIZE` equal to 496.
+- [Lean reference](../../lean/Reference/QuicSpace.lean) maps these categories to byte offsets. The pinned ETHLIB source, [c8ebfeda](https://github.com/bitminetech/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic), models packet number handling within a space. The category-to-record mapping is defined here.
 
 ## Function `quic_conn_find`
 

@@ -90,7 +90,7 @@ END_FUNCTION quic_conn_output
 .set DGM_PACKETS, 0                     /* 3 packets */
 .set DGM_FRAME, 3 * PK_SIZE
 LOCAL_FUNCTION quic_datagram
-    ENTER   0, DGM_FRAME
+    ENTER   SPACE_PTR_LOCALS, DGM_FRAME
     mov     x20, x0
     mov     x21, x1
     mov     x22, x0
@@ -99,9 +99,8 @@ LOCAL_FUNCTION quic_datagram
     mov     x23, #0
 1:  cmp     x23, #3
     b.hs    3f
-    mov     x0, x19
     mov     x1, x23
-    bl      quic_space
+    SPACE_PTR 0, DGM_FRAME
     ldr     x9, [x0, #SP_FLAGS]
     tst     x9, #SPF_TX
     b.eq    2f
@@ -176,7 +175,7 @@ LOCAL_FUNCTION quic_datagram
     add     x23, x23, #1
     b       6b
 8:  sub     x0, x22, x20
-9:  LEAVE   0, DGM_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS, DGM_FRAME
 END_FUNCTION quic_datagram
 
 /*
@@ -186,7 +185,7 @@ END_FUNCTION quic_datagram
  * x20 the packet, x21 the space record.
  */
 LOCAL_FUNCTION quic_packet_finish
-    ENTER   0, 32
+    ENTER   SPACE_PTR_LOCALS, 32
     mov     x20, x0
     ldr     x9, [x20, #PK_LEN_AT]
     cbz     x9, 1f
@@ -204,9 +203,8 @@ LOCAL_FUNCTION quic_packet_finish
     ldrb    w2, [sp, #9]
     strb    w2, [x0, #1]
     add     x0, x0, #2
-1:  mov     x0, x19
-    ldr     x1, [x20, #PK_SPACE]
-    bl      quic_space
+1:  ldr     x1, [x20, #PK_SPACE]
+    SPACE_PTR 0, 32
     mov     x21, x0
     add     x0, x21, #SP_TX_KEYS
     ldr     x1, [x20, #PK_START]
@@ -245,7 +243,7 @@ LOCAL_FUNCTION quic_packet_finish
     cbnz    x9, 9f
     mov     x0, #SPACE_INITIAL
     bl      quic_discard_space
-9:  LEAVE   0, 32
+9:  LEAVE   SPACE_PTR_LOCALS, 32
 END_FUNCTION quic_packet_finish
 
 /* ---------------------------------------------------------------- Packets */
@@ -258,14 +256,13 @@ END_FUNCTION quic_packet_finish
  * x26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   0, 48
+    ENTER   SPACE_PTR_LOCALS, 48
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
     mov     x23, x3
-    mov     x0, x19
     mov     x1, x20
-    bl      quic_space
+    SPACE_PTR 0, 48
     mov     x26, x0
     mov     x0, x23
     mov     x1, #PK_SIZE
@@ -346,7 +343,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0, 48
+9:  LEAVE   SPACE_PTR_LOCALS, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -422,7 +419,7 @@ END_FUNCTION quic_add_ref
  * x20 space, x21 position, x22 end, x23 the packet, x26 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0, 80
+    ENTER   SPACE_PTR_LOCALS, 80
     mov     x21, x0
     mov     x22, x1
     ldr     x9, [x19, #C_STATE]             /* closing: CONNECTION_CLOSE alone */
@@ -494,17 +491,15 @@ LOCAL_FUNCTION quic_frames_out
     mov     x21, x0
 23: cmp     x20, #SPACE_APP                 /* every space with keys gets one; the flag goes with the last */
     b.eq    24f
-    mov     x0, x19
     mov     x1, #SPACE_APP
-    bl      quic_space
+    SPACE_PTR 0, 80
     ldr     x9, [x0, #SP_FLAGS]
     tst     x9, #SPF_TX
     b.ne    90f
     cmp     x20, #SPACE_HANDSHAKE
     b.eq    24f
-    mov     x0, x19
     mov     x1, #SPACE_HANDSHAKE
-    bl      quic_space
+    SPACE_PTR 0, 80
     ldr     x9, [x0, #SP_FLAGS]
     tst     x9, #SPF_TX
     b.eq    24f
@@ -602,7 +597,7 @@ LOCAL_FUNCTION quic_frames_out
     bic     x9, x9, #SPF_PROBE
     str     x9, [x26, #SP_FLAGS]
 90: mov     x0, x21
-    LEAVE   0, 80
+    LEAVE   SPACE_PTR_LOCALS, 80
 END_FUNCTION quic_frames_out
 
 /*

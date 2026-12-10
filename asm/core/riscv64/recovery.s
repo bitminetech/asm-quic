@@ -174,7 +174,7 @@ END_FUNCTION quic_record_at
  * and the loss timer follow. The caller checked quic_ring_free.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   RECORD_AT_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -211,16 +211,15 @@ LOCAL_FUNCTION quic_record_sent
     SDX     t0, s1, C_IN_FLIGHT
 1:  andi    t0, s5, SRF_ELICIT
     beqz    t0, 2f
-    mv      a0, s1
     mv      a1, s2
-    call    quic_space
+    SPACE_PTR RECORD_AT_LOCALS
     ld      t0, SP_ELICIT(a0)
     addi    t0, t0, 1
     sd      t0, SP_ELICIT(a0)
     ld      t0, ST_NOW(s9)
     sd      t0, SP_LAST_ELICIT(a0)
     call    quic_set_loss_timer
-2:  LEAVE   RECORD_AT_LOCALS
+2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_record_sent
 
 /*
@@ -229,7 +228,7 @@ END_FUNCTION quic_record_sent
  * quic_ref_lost).
  */
 LOCAL_FUNCTION quic_record_gone
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mv      s2, a0
     mv      s3, a1
     ld      s4, SR_INFO(s2)
@@ -249,10 +248,9 @@ LOCAL_FUNCTION quic_record_gone
 11: SDX     t3, s1, C_IN_FLIGHT
 1:  andi    t0, s5, SRF_ELICIT
     beqz    t0, 2f
-    mv      a0, s1
     srli    a1, s4, 16
     andi    a1, a1, 0xFF
-    call    quic_space
+    SPACE_PTR 0
     ld      t0, SP_ELICIT(a0)
     addi    t1, t0, -1
     bnez    t0, 12f
@@ -272,7 +270,7 @@ LOCAL_FUNCTION quic_record_gone
 5:  addi    s7, s7, 16
     addi    s6, s6, -1
     j       3b
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(): the oldest records that are no longer live leave the ring. */
@@ -303,7 +301,7 @@ END_FUNCTION quic_ring_tidy
  * without being acknowledged or lost (its keys are gone).
  */
 LOCAL_FUNCTION quic_drop_space_records
-    ENTER   RECORD_AT_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     mv      s2, a0
     li      s3, 0
 1:  LDX     t0, s1, C_SENT_COUNT
@@ -332,12 +330,11 @@ LOCAL_FUNCTION quic_drop_space_records
     li      t3, 0
 2:  SDX     t3, s1, C_IN_FLIGHT
     j       1b
-8:  mv      a0, s1
-    mv      a1, s2
-    call    quic_space
+8:  mv      a1, s2
+    SPACE_PTR RECORD_AT_LOCALS
     sd      zero, SP_ELICIT(a0)
     call    quic_ring_tidy
-    LEAVE   RECORD_AT_LOCALS
+    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
@@ -371,15 +368,14 @@ END_FUNCTION quic_ref_acked
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   0
+    ENTER   SPACE_PTR_LOCALS
     mv      s2, a0
     mv      s3, a1
     lbu     t0, 0(s2)
     li      t1, FR_CRYPTO
     bne     t0, t1, 1f
-    mv      a0, s1
     mv      a1, s3
-    call    quic_space
+    SPACE_PTR 0
     ld      t0, SP_FLAGS(a0)
     andi    t0, t0, SPF_DISCARDED
     bnez    t0, 9f
@@ -436,7 +432,7 @@ LOCAL_FUNCTION quic_ref_lost
 7:  ld      t0, C_FLAGS(s1)
     or      t0, t0, t1
     sd      t0, C_FLAGS(s1)
-9:  LEAVE   0
+9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_ref_lost
 
 /* quic_ref_stream() -> the live stream of the ref at s2 when its generation matches, or 0. */
@@ -476,16 +472,15 @@ END_FUNCTION quic_ref_stream
 .set OA_RTT_DELAY, 24
 .set OA_FRAME, 32
 LOCAL_FUNCTION quic_on_ack
-    ENTER   RECORD_AT_LOCALS, OA_FRAME
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
     mv      s5, a3
     li      s7, 0
     beqz    s4, 9f
-    mv      a0, s1
     mv      a1, s2
-    call    quic_space
+    SPACE_PTR RECORD_AT_LOCALS, OA_FRAME
     mv      s8, a0
     ld      t0, 8(s3)                       # the largest acknowledged
     ld      t1, SP_LARGEST_ACKED(s8)
@@ -574,7 +569,7 @@ LOCAL_FUNCTION quic_on_ack
     call    quic_detect_loss
     call    quic_ring_tidy
     call    quic_set_loss_timer
-9:  LEAVE   RECORD_AT_LOCALS, OA_FRAME
+9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
 
 /* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */
@@ -644,11 +639,10 @@ END_FUNCTION quic_rtt_sample
  * s6 index, s7 the largest acknowledged, s8 the largest lost send time.
  */
 LOCAL_FUNCTION quic_detect_loss
-    ENTER   16
+    ENTER   16 + SPACE_PTR_LOCALS
     mv      s2, a0
-    mv      a0, s1
     mv      a1, s2
-    call    quic_space
+    SPACE_PTR 16
     mv      s3, a0
     li      t0, NONE
     sd      t0, SP_LOSS_TIME(s3)
@@ -709,7 +703,7 @@ LOCAL_FUNCTION quic_detect_loss
     addi    a1, sp, FL
     addi    a2, s9, ST_NOW
     call    quic_cc_lost
-9:  LEAVE   16
+9:  LEAVE   16 + SPACE_PTR_LOCALS
 END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
@@ -783,12 +777,11 @@ END_FUNCTION quic_cc_lost
  * s2 index, s3 the earliest time, s4 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
-    ENTER   16
+    ENTER   16 + SPACE_PTR_LOCALS
     li      s3, NONE
     li      s2, 0
-1:  mv      a0, s1
-    mv      a1, s2
-    call    quic_space
+1:  mv      a1, s2
+    SPACE_PTR 16
     ld      t0, SP_LOSS_TIME(a0)
     bgeu    t0, s3, 11f
     mv      s3, t0
@@ -801,9 +794,8 @@ LOCAL_FUNCTION quic_set_loss_timer
     li      t1, CS_CLOSING
     bgeu    t0, t1, 8f
     li      s2, 0
-2:  mv      a0, s1
-    mv      a1, s2
-    call    quic_space
+2:  mv      a1, s2
+    SPACE_PTR 16
     mv      s4, a0
     ld      t0, SP_ELICIT(s4)
     beqz    t0, 3f
@@ -836,7 +828,7 @@ LOCAL_FUNCTION quic_set_loss_timer
     PTO_DEADLINE t0
     mv      s3, t0
 8:  SDX     s3, s1, C_LOSS_AT
-    LEAVE   16
+    LEAVE   16 + SPACE_PTR_LOCALS
 END_FUNCTION quic_set_loss_timer
 
 /*
@@ -847,13 +839,12 @@ END_FUNCTION quic_set_loss_timer
  * s2 index, s3 the earliest, s4 its space, s5 the space record.
  */
 LOCAL_FUNCTION quic_on_loss_timer
-    ENTER   16
+    ENTER   16 + SPACE_PTR_LOCALS
     li      s3, NONE
     li      s4, 0
     li      s2, 0
-1:  mv      a0, s1
-    mv      a1, s2
-    call    quic_space
+1:  mv      a1, s2
+    SPACE_PTR 16
     ld      t0, SP_LOSS_TIME(a0)
     bgeu    t0, s3, 2f
     mv      s3, t0
@@ -870,9 +861,8 @@ LOCAL_FUNCTION quic_on_loss_timer
     j       9f
 3:  li      s4, NONE                        # PTO: the space whose probe is earliest
     li      s2, 0
-4:  mv      a0, s1
-    mv      a1, s2
-    call    quic_space
+4:  mv      a1, s2
+    SPACE_PTR 16
     mv      s5, a0
     ld      t0, SP_ELICIT(s5)
     beqz    t0, 5f
@@ -895,18 +885,16 @@ LOCAL_FUNCTION quic_on_loss_timer
     li      t0, -1
     bne     s4, t0, 6f
     li      s4, SPACE_INITIAL               # the anti-deadlock probe: Handshake when its keys exist
-    mv      a0, s1
     li      a1, SPACE_HANDSHAKE
-    call    quic_space
+    SPACE_PTR 16
     ld      t0, SP_FLAGS(a0)
     andi    t1, t0, SPF_TX
     beqz    t1, 6f
     andi    t1, t0, SPF_DISCARDED
     bnez    t1, 6f
     li      s4, SPACE_HANDSHAKE
-6:  mv      a0, s1
-    mv      a1, s4
-    call    quic_space
+6:  mv      a1, s4
+    SPACE_PTR 16
     mv      s5, a0
     ld      t0, SP_FLAGS(s5)
     ori     t0, t0, SPF_PROBE
@@ -923,7 +911,7 @@ LOCAL_FUNCTION quic_on_loss_timer
     addi    t0, t0, 1
     SDX     t0, s1, C_PTO_COUNT
     call    quic_set_loss_timer
-9:  LEAVE   16
+9:  LEAVE   16 + SPACE_PTR_LOCALS
 END_FUNCTION quic_on_loss_timer
 
 /*
@@ -932,11 +920,10 @@ END_FUNCTION quic_on_loss_timer
  * s2 space, s3 index, s4 the result.
  */
 LOCAL_FUNCTION quic_crypto_unacked
-    ENTER   RECORD_AT_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     mv      s2, a0
-    mv      a0, s1
     mv      a1, s2
-    call    quic_space
+    SPACE_PTR RECORD_AT_LOCALS
     ld      s4, SP_CTX_SENT(a0)
     li      s3, 0
 1:  LDX     t0, s1, C_SENT_COUNT
@@ -967,5 +954,5 @@ LOCAL_FUNCTION quic_crypto_unacked
     addi    t2, t2, -1
     j       2b
 8:  mv      a0, s4
-    LEAVE   RECORD_AT_LOCALS
+    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_crypto_unacked
