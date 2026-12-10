@@ -27,3 +27,48 @@ Sail dispatcher was experimentally found to depend on unrelated floating
 point and random axioms and therefore is not used in the proof. The proof must
 still establish that fetched bytes decode to the whitelisted sites, and its
 platform mapping, loaded image and artifact binding remain separate checks.
+
+## Development evidence checkpoint
+
+The following evidence is for the pinned development build at
+`c7c38a95fe89c74a9a39ce4f8ec481048871719f`, not an official CI result or a
+completed final `equal` registration.
+
+- **Linux RISC-V 64:** The ten-instruction entry-to-return candidate uses the
+  pinned Sail decoder, the restricted handler dispatcher above, ordinary-RAM
+  leases and the ETHLIB byte-order reference. The expected definitions and
+  image are frozen under `trusted/get24-riscv64-734d73f`; the image SHA-256 is
+  `f66c471a33b257e11fdbb5ef4464789f2df7dc4d6d3237d9c81933295f1b12c5`.
+  A fresh proof replay against the independently frozen expected olean tree
+  (tree digest `6c7570b722e05a2e5ee5a6a5b72e0633ef3adfbf0fd6f6166843be034dd9b1ff`)
+  checked `EqualExpected`, plus the projected PCs and operand addresses read
+  from reached retirement-prefix states. All three audited theorems use only
+  `propext`, `Classical.choice` and `Quot.sound`. The trace replay log SHA-256
+  is `632da024a8488db21086898b711f4907b5858d304fccc75ed3cda9eacac76310`.
+- **ARM64, Linux/macOS/Windows cores:** The nine-instruction candidate was
+  freshly replayed against `trusted/get24-arm64-17eed52/oleans`, independently
+  frozen with tree digest
+  `f19b69eb27172c7d8550f57ab70945da2118d87e0d2751339f249c0148dba415`.
+  Its equal candidate uses the same three permitted axioms; the replay log
+  SHA-256 is `e6150ade3c99c01123a1751bed71aeea7854d1734e890286a811243f0c08e3d0`.
+- **x86-64, Linux/macOS/Windows cores:** The fetched-instruction candidate was
+  independently replayed against `trusted/get24-x86-d56ba28/oleans`, tree
+  digest `f7c9017bf7941ed0da356b6c1ad67a6b582f0a98b515eaac833d278fbc7dba40`.
+  Its equal candidate uses the same permitted axioms. The separate Linux x86-64
+  linked-image and LLVM-decoder mapping check is recorded by the frozen
+  `linux-x86-development.json` manifest.
+- **All seven development targets:** The independently pinned linked-leaf
+  checker matched the helper image in Linux x86-64, ARM64 and RISC-V 64;
+  Windows x86-64 and ARM64; and macOS x86-64 and ARM64 runners. It checked
+  executable placement and relocation nonoverlap for ELF, PE and Mach-O. The
+  seven-result log SHA-256 is
+  `94f6af2bea7d6717421807035301f2a6f6a991c30cc1707e4ff199db2fc63ca0`.
+
+These are conditional development proofs and static artifact checks. The
+RISC-V observation theorems project the architectural PCs and addresses of
+successful restricted-dispatch prefixes; they do not instrument the full
+Sail dispatcher or establish hardware timing. The restricted/full dispatcher
+correspondence, independent import and tool provenance, platform RAM and
+physical non-alias contracts, runtime loader state, instruction-cache behavior,
+caller obligations and official CI remain separate review and verification
+obligations. The static linked check does not establish those obligations.
