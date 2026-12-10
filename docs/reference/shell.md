@@ -316,19 +316,24 @@ Builds a native socket address.
 ### Signature
 
 ```
-quic_shell_sockaddr(dst, addr) -> length
+quic_shell_sockaddr(addr, dst, length) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
+| `addr` | input | Well-formed [`Address`](node.md#type-address) |
 | `dst` | output | 32 bytes |
-| `addr` | input | [`Address`](node.md#type-address) |
+| `length` | output | u64 |
 
 ### Function does
 
-- Writes sockaddr_in (16 bytes) or sockaddr_in6 (28 bytes) with the port big endian; macOS sets the length byte too.
+- Writes the native IPv4 `sockaddr_in` or IPv6 `sockaddr_in6` at the start of `dst`. The UDP port and IP bytes are in network order.
+- The first two bytes are the native little-endian address family on Linux and Windows. On macOS they are the one-byte native length and one-byte native address family, in that order.
+- Zeroes IPv4 padding, IPv6 flow information and scope ID, and the bytes after the native structure through byte 31.
+- Writes 16 (IPv4) or 28 (IPv6) to `length` and returns status 0.
+- All buffers must be 8-byte aligned and disjoint with the fixed extents above. The function does not make OS calls.
 
 ### Limits
 
@@ -339,8 +344,8 @@ quic_shell_sockaddr(dst, addr) -> length
 - Role: L0.
 - Symbol: `quic_shell_sockaddr`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- It returns the length, not a status.
-- Argument order: `dst`, `addr`.
+- Argument order: `addr`, `dst`, `length`.
+- Outputs: `dst`, `length`.
 
 ## Function `quic_shell_address`
 

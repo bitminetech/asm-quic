@@ -135,32 +135,36 @@ END_FUNCTION quic_shell_no_connreset
 /* ---------------------------------------------------------------- Addresses */
 
 /*
- * quic_shell_sockaddr(dst, addr) -> the length of the native socket address
+ * quic_shell_sockaddr(addr, dst, length) -> status
  * of an Address: sockaddr_in (16 bytes) or sockaddr_in6 (28 bytes). A leaf.
  */
 LOCAL_FUNCTION quic_shell_sockaddr
     UNWIND_END_PROLOGUE
-    stp     xzr, xzr, [x0]
-    stp     xzr, xzr, [x0, #16]
-    ldr     x2, [x1, #QUIC_ADDR_PORT]
-    rev16   w2, w2
-    strh    w2, [x0, #2]
-    ldr     x3, [x1, #QUIC_ADDR_FAMILY]
+    stp     xzr, xzr, [x1]
+    stp     xzr, xzr, [x1, #16]
+    ldr     x6, [x0, #QUIC_ADDR_PORT]
+    rev16   w6, w6
+    strh    w6, [x1, #2]
+    ldr     x3, [x0, #QUIC_ADDR_FAMILY]
     cmp     x3, #6
     b.eq    1f
     mov     w4, #OS_AF_INET
-    strh    w4, [x0]
-    ldr     w4, [x1, #QUIC_ADDR_IP]
-    str     w4, [x0, #4]
-    mov     x0, #16
+    strh    w4, [x1]
+    ldr     w4, [x0, #QUIC_ADDR_IP]
+    str     w4, [x1, #4]
+    mov     x4, #16
+    str     x4, [x2]
+    mov     x0, xzr
     ret
 1:  mov     w4, #OS_AF_INET6
-    strh    w4, [x0]
-    ldr     x4, [x1, #QUIC_ADDR_IP]
-    ldr     x5, [x1, #(QUIC_ADDR_IP + 8)]
-    str     x4, [x0, #8]
-    str     x5, [x0, #16]
-    mov     x0, #28
+    strh    w4, [x1]
+    ldr     x4, [x0, #QUIC_ADDR_IP]
+    ldr     x5, [x0, #(QUIC_ADDR_IP + 8)]
+    str     x4, [x1, #8]
+    str     x5, [x1, #16]
+    mov     x4, #28
+    str     x4, [x2]
+    mov     x0, xzr
     ret
 END_FUNCTION quic_shell_sockaddr
 
@@ -295,10 +299,11 @@ FUNCTION quic_shell_bind
     add     x3, sp, #(96 + SB_OPT)
     mov     w4, #4
     CALL_GLOBAL setsockopt
-    add     x0, sp, #(96 + SB_SA)
-    mov     x1, x20
+    mov     x0, x20
+    add     x1, sp, #(96 + SB_SA)
+    add     x2, sp, #(96 + SB_LEN)
     bl      quic_shell_sockaddr
-    mov     x2, x0
+    ldr     x2, [sp, #(96 + SB_LEN)]
     mov     x0, x22
     add     x1, sp, #(96 + SB_SA)
     CALL_GLOBAL bind
@@ -340,7 +345,8 @@ END_FUNCTION quic_shell_bind
  * x19 ctx, x20 position, x21 end, x22 the action, x24 the socket.
  */
 .set SS_SA, 0
-.set SS_FRAME, 32
+.set SS_LEN, 32
+.set SS_FRAME, 48
 FUNCTION quic_shell_send
     SENTER  SS_FRAME
     mov     x19, x0
@@ -363,10 +369,11 @@ FUNCTION quic_shell_send
     mov     x10, #QUIC_SH_STRIDE
     madd    x23, x9, x10, x19
     ldr     x24, [x23, #(QUIC_SH_SOCKETS + QUIC_SH_FD)]
-    add     x0, sp, #(96 + SS_SA)
-    add     x1, x22, #QUIC_ACT_ADDR
+    add     x0, x22, #QUIC_ACT_ADDR
+    add     x1, sp, #(96 + SS_SA)
+    add     x2, sp, #(96 + SS_LEN)
     bl      quic_shell_sockaddr
-    mov     x5, x0
+    ldr     x5, [sp, #(96 + SS_LEN)]
     mov     x0, x24
     add     x1, x22, #QUIC_ACT_DATA
     ldr     x2, [x22, #QUIC_ACT_COUNT]

@@ -122,38 +122,42 @@
 /* ---------------------------------------------------------------- Addresses */
 
 /*
- * quic_shell_sockaddr(dst, addr) -> the length of the native socket address
+ * quic_shell_sockaddr(addr, dst, length) -> status
  * of an Address: sockaddr_in (16 bytes) or sockaddr_in6 (28 bytes). A leaf.
  */
 LOCAL_FUNCTION quic_shell_sockaddr
     UNWIND_END_PROLOGUE
-    sd      zero, 0(a0)
-    sd      zero, 8(a0)
-    sd      zero, 16(a0)
-    sd      zero, 24(a0)
-    ld      a2, QUIC_ADDR_PORT(a1)
-    srli    a3, a2, 8                       # the port in network order
+    sd      zero, 0(a1)
+    sd      zero, 8(a1)
+    sd      zero, 16(a1)
+    sd      zero, 24(a1)
+    ld      a6, QUIC_ADDR_PORT(a0)
+    srli    a3, a6, 8                       # the port in network order
     andi    a3, a3, 0xFF
-    andi    a4, a2, 0xFF
+    andi    a4, a6, 0xFF
     slli    a4, a4, 8
-    or      a2, a3, a4
-    sh      a2, 2(a0)
-    ld      a3, QUIC_ADDR_FAMILY(a1)
+    or      a6, a3, a4
+    sh      a6, 2(a1)
+    ld      a3, QUIC_ADDR_FAMILY(a0)
     li      a4, 6
     beq     a3, a4, 1f
     li      a4, OS_AF_INET
-    sh      a4, 0(a0)
-    lwu     a4, QUIC_ADDR_IP(a1)
-    sw      a4, 4(a0)
-    li      a0, 16
+    sh      a4, 0(a1)
+    lwu     a4, QUIC_ADDR_IP(a0)
+    sw      a4, 4(a1)
+    li      a4, 16
+    sd      a4, 0(a2)
+    li      a0, 0
     ret
 1:  li      a4, OS_AF_INET6
-    sh      a4, 0(a0)
-    ld      a4, QUIC_ADDR_IP(a1)
-    ld      a5, (QUIC_ADDR_IP + 8)(a1)
-    sd      a4, 8(a0)
-    sd      a5, 16(a0)
-    li      a0, 28
+    sh      a4, 0(a1)
+    ld      a4, QUIC_ADDR_IP(a0)
+    ld      a5, (QUIC_ADDR_IP + 8)(a0)
+    sd      a4, 8(a1)
+    sd      a5, 16(a1)
+    li      a4, 28
+    sd      a4, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION quic_shell_sockaddr
 
@@ -256,10 +260,11 @@ FUNCTION quic_shell_bind
     addi    a3, sp, (FL + SB_OPT)
     li      a4, 4
     SYSCALL SYS_SETSOCKOPT
-    addi    a0, sp, (FL + SB_SA)
-    mv      a1, s2
+    mv      a0, s2
+    addi    a1, sp, (FL + SB_SA)
+    addi    a2, sp, (FL + SB_LEN)
     call    quic_shell_sockaddr
-    mv      a2, a0
+    ld      a2, (FL + SB_LEN)(sp)
     mv      a0, s4
     addi    a1, sp, (FL + SB_SA)
     SYSCALL SYS_BIND
@@ -301,7 +306,8 @@ END_FUNCTION quic_shell_bind
  * s1 ctx, s2 position, s3 end, s4 the action, s5 the entry, s6 fd.
  */
 .set SS_SA, 0
-.set SS_FRAME, 32
+.set SS_LEN, 32
+.set SS_FRAME, 48
 FUNCTION quic_shell_send
     SENTER  SS_FRAME
     mv      s1, a0
@@ -323,10 +329,11 @@ FUNCTION quic_shell_send
     mul     s5, t0, t1
     add     s5, s5, s1
     ld      s6, (QUIC_SH_SOCKETS + QUIC_SH_FD)(s5)
-    addi    a0, sp, (FL + SS_SA)
-    addi    a1, s4, QUIC_ACT_ADDR
+    addi    a0, s4, QUIC_ACT_ADDR
+    addi    a1, sp, (FL + SS_SA)
+    addi    a2, sp, (FL + SS_LEN)
     call    quic_shell_sockaddr
-    mv      a5, a0
+    ld      a5, (FL + SS_LEN)(sp)
     mv      a0, s6
     addi    a1, s4, QUIC_ACT_DATA
     ld      a2, QUIC_ACT_COUNT(s4)

@@ -132,32 +132,34 @@ END_FUNCTION quic_shell_no_connreset
 /* ---------------------------------------------------------------- Addresses */
 
 /*
- * quic_shell_sockaddr(dst, addr) -> the length of the native socket address
+ * quic_shell_sockaddr(addr, dst, length) -> status
  * of an Address: sockaddr_in (16 bytes) or sockaddr_in6 (28 bytes). A leaf.
  */
 LOCAL_FUNCTION quic_shell_sockaddr
     UNWIND_END_PROLOGUE
     xor     %eax, %eax
-    mov     %rax, (%rdi)
-    mov     %rax, 8(%rdi)
-    mov     %rax, 16(%rdi)
-    mov     %rax, 24(%rdi)
-    mov     QUIC_ADDR_PORT(%rsi), %rdx
-    rolw    $8, %dx
-    movw    %dx, 2(%rdi)
-    cmpq    $6, QUIC_ADDR_FAMILY(%rsi)
+    mov     %rax, (%rsi)
+    mov     %rax, 8(%rsi)
+    mov     %rax, 16(%rsi)
+    mov     %rax, 24(%rsi)
+    mov     QUIC_ADDR_PORT(%rdi), %rcx
+    rolw    $8, %cx
+    movw    %cx, 2(%rsi)
+    cmpq    $6, QUIC_ADDR_FAMILY(%rdi)
     je      1f
-    movw    $OS_AF_INET, (%rdi)
-    movl    QUIC_ADDR_IP(%rsi), %eax
-    movl    %eax, 4(%rdi)
-    mov     $16, %eax
+    movw    $OS_AF_INET, (%rsi)
+    movl    QUIC_ADDR_IP(%rdi), %eax
+    movl    %eax, 4(%rsi)
+    movq    $16, (%rdx)
+    xor     %eax, %eax
     ret
-1:  movw    $OS_AF_INET6, (%rdi)
-    mov     QUIC_ADDR_IP(%rsi), %rax
-    mov     %rax, 8(%rdi)
-    mov     (QUIC_ADDR_IP + 8)(%rsi), %rax
-    mov     %rax, 16(%rdi)
-    mov     $28, %eax
+1:  movw    $OS_AF_INET6, (%rsi)
+    mov     QUIC_ADDR_IP(%rdi), %rax
+    mov     %rax, 8(%rsi)
+    mov     (QUIC_ADDR_IP + 8)(%rdi), %rax
+    mov     %rax, 16(%rsi)
+    movq    $28, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_shell_sockaddr
 
@@ -284,12 +286,13 @@ FUNCTION quic_shell_bind
     lea     SB_OPT(%rsp), %r9
     movq    $4, ARG5(%rsp)
     CALL_GLOBAL setsockopt
-    lea     SB_SA(%rsp), %rdi
-    mov     %rbp, %rsi
+    mov     %rbp, %rdi
+    lea     SB_SA(%rsp), %rsi
+    lea     SB_LEN(%rsp), %rdx
     call    quic_shell_sockaddr
     mov     %r13, %rcx
     lea     SB_SA(%rsp), %rdx
-    mov     %eax, %r8d
+    mov     SB_LEN(%rsp), %r8d
     CALL_GLOBAL bind
     test    %eax, %eax
     jnz     7f
@@ -348,10 +351,10 @@ FUNCTION quic_shell_send
     jae     1b
     imul    $QUIC_SH_STRIDE, %rax, %rax
     mov     (QUIC_SH_SOCKETS + QUIC_SH_FD)(%rbx,%rax), %r14
-    lea     SS_SA(%rsp), %rdi
-    lea     QUIC_ACT_ADDR(%r13), %rsi
+    lea     QUIC_ACT_ADDR(%r13), %rdi
+    lea     SS_SA(%rsp), %rsi
+    lea     ARG6(%rsp), %rdx
     call    quic_shell_sockaddr
-    mov     %rax, ARG6(%rsp)
     lea     SS_SA(%rsp), %rax
     mov     %rax, ARG5(%rsp)
     mov     %r14, %rcx
