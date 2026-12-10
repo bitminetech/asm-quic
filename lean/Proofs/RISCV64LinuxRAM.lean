@@ -313,4 +313,42 @@ theorem word_vmem_from_RAM {mapping : LinuxMapping} {s : RAMMachine} {address : 
     Functions.not, sys_misaligned_order_decreasing, bits_of_virtaddr, zeros,
     Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', BitVec.zeroExtend]
 
+/-- Lift an ordinary mapped read through the instruction's register address calculation. -/
+theorem registerWordRead {mapping : LinuxMapping} {s : RAMMachine}
+    {pointer off : Address} (reg : regidx)
+    (source : (rX_bits reg).run s = .ok pointer s)
+    (unmasked : (transform_effective_address (.Virtaddr (pointer + off)) (.Load .Data)).run s =
+      .ok (.Virtaddr (pointer + off)) s)
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run s = .ok mode s)
+    (ram : OrdinaryRead mapping s (pointer + off) 8 (.Load .Data))
+    (aligned : (pointer + off).toNat % 8 = 0) :
+    (vmem_read reg off 8 (.Load .Data) false false false).run s =
+      .ok (.Ok (mappedBytes mapping (pointer + off) 8)) s := by
+  have addr : (get_transformed_data_addr reg off (.Load .Data) 8).run s =
+      .ok (.Ext_DataAddr_OK (.Virtaddr (pointer + off))) s := by
+    simp only [get_transformed_data_addr, ext_data_get_addr, run_bind, run_pure, source, unmasked]
+  have value := word_vmem_from_RAM status mode atStatus mp user translateMode ram aligned
+  simp only [EStateM.run] at addr value
+  simp [vmem_read, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
+    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM,
+    MonadLiftT.monadLift, MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run,
+    bind, EStateM.bind, pure, EStateM.pure, addr, value]
+
+/-- Lift an ordinary byte store through register and offset address calculation. -/
+theorem registerByteWrite {s : RAMMachine} {pointer off physical : Address}
+    (reg : regidx) (source : (rX_bits reg).run s = .ok pointer s)
+    (ram : OrdinaryByteWrite s (pointer + off) physical) (byte : BitVec 8) :
+    (vmem_write reg off 1 byte (.Store .Data) false false false).run s =
+      .ok (.Ok true) (patchRAM s physical byte) := by
+  have unmasked := ram.unmasked
+  have writes := virtualByteWrite ram byte
+  simp only [EStateM.run] at source unmasked writes
+  simp [vmem_write, get_transformed_data_addr, ext_data_get_addr, source, unmasked, writes,
+    SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind, ExceptT.bindCont,
+    ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
+    Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
+
 end Quic.RISCV64.LinuxRAM
