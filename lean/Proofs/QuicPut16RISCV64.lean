@@ -218,4 +218,26 @@ theorem return_to_link (s : Machine) (target next : BitVec 64)
     permit_jump s target aligned compressed]
   rfl
 
+/-- The scoped dispatcher selects the pinned Sail instruction handlers. -/
+theorem dispatch_load32 : executeSite (.LOAD (0, r 10, r 12, true, 4)) =
+    execute_LOAD 0 (r 10) (r 12) true 4 := rfl
+
+theorem dispatch_load8 : executeSite (.LOAD (0, r 10, r 12, true, 1)) =
+    execute_LOAD 0 (r 10) (r 12) true 1 := rfl
+
+theorem dispatch_shift8 : executeSite (.C_SRLI (8, c 4)) =
+    execute_SHIFTIOP 8 (r 12) (r 12) .SRLI := rfl
+
+theorem dispatch_store0 : executeSite (.STORE (0, r 12, r 11, 1)) =
+    execute_STORE 0 (r 12) (r 11) 1 := rfl
+
+theorem dispatch_store1 : executeSite (.STORE (1, r 12, r 11, 1)) =
+    execute_STORE 1 (r 12) (r 11) 1 := rfl
+
+theorem dispatch_zero : executeSite (.C_LI (0, r 10)) =
+    execute_ITYPE 0 (r 0) (r 10) .ADDI := rfl
+
+theorem dispatch_return : executeSite (.C_JR (r 1)) =
+    execute_JALR 0 (r 1) (r 0) := rfl
+
 end Quic.Put16.RISCV64
