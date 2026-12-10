@@ -128,4 +128,9 @@ structure RestoreImage (base : BitVec 64) (m : Memory) : Prop where
   finalPair : (program base).fetchMem m (base + 60) = some (.ldp .W64 false (.gpr 29) .lr (.PostIndex .sp 96))
   ret : (program base).fetchMem m (base + 64) = some (.ret .lr)
 
+def RestoreReady (base : BitVec 64) (s : State) : Prop :=
+  s.spAligned = true ∧
+  (∀ n : Nat, n < 12 → s.mem.canRead (s.sp + BitVec.ofNat 64 (8*n)) 8 = true) ∧
+  RestoreImage base s.mem
+
 end Quic.TlsHash.ARM64
