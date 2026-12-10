@@ -352,34 +352,58 @@ Sets the end of closing or draining.
 ### Signature
 
 ```
-quic_close_timer(conn)
+quic_close_timer(conn, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
+| `conn` | state | 2,520-byte connection slot |
+| `now` | input | 8-byte unsigned little-endian monotonic clock snapshot in microseconds |
+
+### Caller must
+
+- Supply accessible buffers aligned to 8 bytes. The writable connection slot
+  must be disjoint from the clock word, executable code, and the callee's stack.
+- Own the slot exclusively for this call and keep the clock word stable while it
+  is borrowed. The two direct callers borrow the enclosing state's clock word.
+- Supply a valid core ABI stack and return address, and keep the direct call
+  bound to the checked `quic_pto_period` implementation.
+- Treat the clock word, timing fields, buffer addresses, and call timing as
+  public. The routine's remaining connection contents can contain secrets.
+  The caller supplies the clock snapshot and controls invocation and use of
+  the resulting timer values.
 
 ### Function does
 
-- Sets it to now + 3 PTO.
+- Clears PTO backoff before computing the Application Data PTO with
+  [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1).
+- Sets the closing or draining deadline to the clock plus three PTO durations,
+  as in [RFC 9000 §10.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-10.2).
+  An unrepresentable PTO or deadline maps to the last finite timestamp
+  (`2^64 - 2`). The Lean reference uses unbounded arithmetic before clamping.
+- Cancels the loss and ping timers with `NONE` (`2^64 - 1`) and returns
+  `QUIC_OK` (0) for every admitted input.
 
 ### Function never
 
-- Makes an OS call.
+- Reads a hidden clock, makes an OS call, retains an argument, or publishes
+  external work.
+- Writes the clock word or any connection bytes outside the PTO count and the
+  close, loss, and ping deadline words.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Total stack including the nested PTO call is at most 56 bytes on x86-64
+  (both return addresses included), and 48 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_close_timer`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `conn`.
+- Argument order: `conn`, `now`. There are no output buffers.
 
 ## Function `quic_discard_space`
 

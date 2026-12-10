@@ -275,6 +275,7 @@ LOCAL_FUNCTION quic_conn_close
 1:  movq    $CS_CLOSING, C_STATE(%rbx)
     orq     $(CF_CLOSE_FRAME | CF_GONE), C_FLAGS(%rbx)
     mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_close_timer
 9:  LEAVE   0
 END_FUNCTION quic_conn_close
@@ -299,23 +300,47 @@ LOCAL_FUNCTION quic_conn_drain
     and     $~CF_CLOSE_FRAME, %rax
     mov     %rax, C_FLAGS(%rbx)
     mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_close_timer
 9:  LEAVE   0
 END_FUNCTION quic_conn_drain
 
-/* quic_close_timer(conn): the end of closing or draining: now + 3 PTO. */
+/* Install a three-PTO deadline from an explicit clock snapshot. */
 LOCAL_FUNCTION quic_close_timer
-    ENTER   16
-    mov     %rdi, %rbx
-    mov     $SPACE_APP, %esi
-    movq    $0, C_PTO_COUNT(%rbx)
-    PTO_PERIOD %rsi
-    PTO_TRIPLE
-    PTO_DEADLINE ST_NOW(%r15)
-    mov     %rax, C_CLOSE_AT(%rbx)
-    movq    $NONE, C_LOSS_AT(%rbx)
-    movq    $NONE, C_PING_AT(%rbx)
-    LEAVE   16
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    movq    $SPACE_APP, 16(%rsp)
+    movq    $0, C_PTO_COUNT(%rdi)
+    lea     16(%rsp), %rsi
+    lea     24(%rsp), %rdx
+    call    quic_pto_period
+    test    %rax, %rax
+    jnz     1f
+    mov     24(%rsp), %rax
+    mov     8(%rsp), %rcx
+    mov     (%rcx), %r8
+    add     %rax, %r8
+    jc      1f
+    add     %rax, %r8
+    jc      1f
+    add     %rax, %r8
+    jc      1f
+    cmp     $NONE, %r8
+    jne     2f
+1:  mov     $(NONE - 1), %r8
+2:  mov     0(%rsp), %rdi
+    mov     %r8, C_CLOSE_AT(%rdi)
+    movq    $NONE, C_LOSS_AT(%rdi)
+    movq    $NONE, C_PING_AT(%rdi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_close_timer
 
 /*

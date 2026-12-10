@@ -291,6 +291,7 @@ LOCAL_FUNCTION quic_conn_close
     ORV     t0, (CF_CLOSE_FRAME | CF_GONE)
     sd      t0, C_FLAGS(s1)
     mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_close_timer
 9:  LEAVE   0
 END_FUNCTION quic_conn_close
@@ -316,26 +317,52 @@ LOCAL_FUNCTION quic_conn_drain
     BICV    t0, CF_CLOSE_FRAME
     sd      t0, C_FLAGS(s1)
     mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_close_timer
 9:  LEAVE   0
 END_FUNCTION quic_conn_drain
 
-/* quic_close_timer(conn): the end of closing or draining: now + 3 PTO. */
+/* Install a three-PTO deadline from an explicit clock snapshot. */
 LOCAL_FUNCTION quic_close_timer
-    ENTER   16
-    mv      s1, a0
-    li      a1, SPACE_APP
-    SDX     zero, s1, C_PTO_COUNT
-    PTO_PERIOD a1
-    PTO_TRIPLE
-    ld      t0, ST_NOW(s9)
-    PTO_DEADLINE t0
-    mv      a0, t0
-    SDX     a0, s1, C_CLOSE_AT
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    li      t0, SPACE_APP
+    sd      t0, 24(sp)
+    SDX     zero, a0, C_PTO_COUNT
+    addi    a1, sp, 24
+    addi    a2, sp, 32
+    call    quic_pto_period
+    bnez    a0, 1f
+    ld      t1, 32(sp)
+    ld      a1, 16(sp)
+    ld      t0, 0(a1)
+    add     t0, t0, t1
+    bltu    t0, t1, 1f
+    add     t0, t0, t1
+    bltu    t0, t1, 1f
+    add     t0, t0, t1
+    bltu    t0, t1, 1f
+    li      t1, NONE
+    bne     t0, t1, 2f
+1:  li      t0, (NONE - 1)
+2:  ld      a1, 8(sp)
+    SDX     t0, a1, C_CLOSE_AT
     li      t0, NONE
-    SDX     t0, s1, C_LOSS_AT
-    SDX     t0, s1, C_PING_AT
-    LEAVE   16
+    SDX     t0, a1, C_LOSS_AT
+    SDX     t0, a1, C_PING_AT
+    li      a0, QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_close_timer
 
 /*
