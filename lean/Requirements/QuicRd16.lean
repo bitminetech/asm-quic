@@ -30,6 +30,6 @@ def writeReference (available : Word) (readByte : Word → BitVec 8) (input : Wo
   | some value => store (BitVec.ofNat 64 value)
 
 def statusWord (available : Word) : Word :=
-  BitVec.ofNat 64 (status (reference available.toNat 0 0 0))
+  BitVec.ofNat 64 (status (reference available.toNat 0 0))
 
 end Quic.Rd16
