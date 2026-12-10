@@ -127,6 +127,25 @@ theorem fetchGranules_of_frame
     obtain ⟨read, image⟩ := grant.upper aligned full
     exact ⟨platform.transport s t (pc + 2#64) 2 _ frame.1 frame.2 upperScope read, image⟩
 
+/-- Re-establish actual Sail fetch after an arbitrary framed prefix from an
+entry-state code grant and unchanged target profile. -/
+theorem fetch_from_initial_frame
+    {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    {s t : RAMMachine} (frame : ProtectedFrame footprint s t)
+    (pc : Address) (half high : BitVec 16)
+    (wordScope : scope pc 4 (.InstructionFetch ()))
+    (lowScope : scope pc 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 2#64) 2 (.InstructionFetch ()))
+    (initial : InitialFetchGranules mapping s pc half high)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64)
+    (atPC : t.regs.get? .PC = some pc) (aligned : Sail.BitVec.access pc 0 = 0#1) :
+    (fetch ()).run t = .ok (if isRVC half then .F_RVC half else .F_Base (high ++ half)) t := by
+  exact fetch_from_mapping pc half high atPC aligned (zca_of_frame frame misa)
+    (fetchGranules_of_frame platform frame pc half high wordScope lowScope upperScope
+      (initialFetchGranules_to_fetchGranules initial))
+
 /-- Register-only changes preserve scoped ordinary read and write grants. -/
 theorem ordinaryRead_after_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
