@@ -22,6 +22,7 @@ def Entry (base : Val) (s : Cpu) : Prop :=
   s.regs.rdi.toNat % 8 = 0 ∧ s.regs.rsi.toNat % 8 = 0 ∧
   s.regs.rsp.toNat % 16 = 8 ∧
   (s.mem.readSize .q s.regs.rdi).toNat < 2 ^ 62 ∧
+  canonical (base + 47) = true ∧
   canonical (s.mem.readSize .q s.regs.rsp) = true
 
 def fuel (s : Cpu) : Nat :=
