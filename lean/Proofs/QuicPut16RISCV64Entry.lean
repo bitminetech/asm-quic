@@ -363,4 +363,37 @@ theorem entry_return (s : RAMMachine) (pc input output firstPhysical secondPhysi
   simpa [s6, s5, s3, value, low, staged, afterReturn, put, Quic.RISCV64.LinuxRAM.put,
     BitVec.add_assoc] using h
 
+/-- Complete fetched entry-to-return theorem for the scoped RV64GC target.
+It depends on the explicit stable platform contract in ScopedEntry; this is
+not the complete equal baseline or an actual-artifact binding. -/
+theorem scopedCall : ScopedExpected := by
+  intro s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  let value := (mappedBytes mapping input 4).zeroExtend 64
+  let low := (mappedBytes mapping input 1).zeroExtend 64
+  let s1 := afterLoad32 s pc value
+  let s2 := afterShift8 s1 pc value
+  let s3 := afterStore0 s2 pc firstPhysical ((value >>> 8).truncate 8)
+  let s4 := afterLoad8 s3 pc low
+  let s5 := afterStore1 s4 pc secondPhysical (low.truncate 8)
+  let s6 := afterZero s5 pc
+  let s7 := afterReturn s6 pc target
+  have h0 : (retireFetched executeSite).run s = .ok true s1 := by
+    exact entry_load32 s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  have h1 : (retireFetched executeSite).run s1 = .ok true s2 := by
+    exact entry_shift8 s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  have h2 : (retireFetched executeSite).run s2 = .ok true s3 := by
+    exact entry_store0 s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  have h3 : (retireFetched executeSite).run s3 = .ok true s4 := by
+    exact entry_load8 s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  have h4 : (retireFetched executeSite).run s4 = .ok true s5 := by
+    exact entry_store1 s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  have h5 : (retireFetched executeSite).run s5 = .ok true s6 := by
+    exact entry_zero s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  have h6 : (retireFetched executeSite).run s6 = .ok true s7 := by
+    exact entry_return s pc input output firstPhysical secondPhysical target mapping footprint scope entry
+  have whole := retire_seven s s1 s2 s3 s4 s5 s6 s7 h0 h1 h2 h3 h4 h5 h6
+  simpa [s7, s6, s5, s4, s3, s2, s1, value, low, expectedState] using whole
+
+#print axioms scopedCall
+
 end Quic.Put16.RISCV64
