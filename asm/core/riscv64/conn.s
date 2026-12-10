@@ -232,31 +232,40 @@ LOCAL_FUNCTION quic_conn_find_odcid
 9:  LEAVE   0
 END_FUNCTION quic_conn_find_odcid
 
-/*
- * quic_pto_period(conn, space) -> the probe timeout of RFC 9002 section 6.2.1:
- * smoothed_rtt + max(4 * rttvar, 1 ms), plus max_ack_delay in the Application
- * space, doubled for each PTO in a row. A leaf; a5 points into the fields
- * above offset 2047.
- */
+/* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */
 LOCAL_FUNCTION quic_pto_period
     UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
+    li      a3, SPACE_APP
+    bltu    a3, a1, 9f
     addi    a5, a0, 2047
-    ld      a2, (C_RTT_VAR - 2047)(a5)
-    slli    a2, a2, 2
-    li      a3, 1000
-    bltu    a3, a2, 1f
-    mv      a2, a3
-1:  ld      a3, (C_RTT_SMOOTH - 2047)(a5)
-    add     a2, a2, a3
+    ld      a3, (C_RTT_VAR - 2047)(a5)
+    srli    a4, a3, 62
+    bnez    a4, 9f
+    slli    a3, a3, 2
+    li      a4, 1000
+    bgeu    a3, a4, 1f
+    mv      a3, a4
+1:  ld      a4, (C_RTT_SMOOTH - 2047)(a5)
+    add     a6, a3, a4
+    bltu    a6, a3, 9f
     li      a4, SPACE_APP
     bne     a1, a4, 2f
-    ld      a3, (C_P_ACK_DELAY - 2047)(a5)
-    add     a2, a2, a3
-2:  ld      a3, (C_PTO_COUNT - 2047)(a5)
-    li      a4, 16
-    bltu    a3, a4, 3f
-    mv      a3, a4
-3:  sll     a0, a2, a3
+    ld      a4, (C_P_ACK_DELAY - 2047)(a5)
+    add     a3, a6, a4
+    bltu    a3, a6, 9f
+    mv      a6, a3
+2:  ld      a4, (C_PTO_COUNT - 2047)(a5)
+    li      a3, 16
+    bgeu    a3, a4, 3f
+    mv      a4, a3
+3:  sll     a3, a6, a4
+    srl     a4, a3, a4
+    bne     a4, a6, 9f
+    sd      a3, 0(a2)
+    li      a0, QUIC_OK
+    ret
+9:  li      a0, QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_pto_period
 
@@ -313,20 +322,20 @@ END_FUNCTION quic_conn_drain
 
 /* quic_close_timer(conn): the end of closing or draining: now + 3 PTO. */
 LOCAL_FUNCTION quic_close_timer
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     li      a1, SPACE_APP
     SDX     zero, s1, C_PTO_COUNT
-    call    quic_pto_period
-    slli    t0, a0, 1
-    add     a0, a0, t0
+    PTO_PERIOD a1
+    PTO_TRIPLE
     ld      t0, ST_NOW(s9)
-    add     a0, a0, t0
+    PTO_DEADLINE t0
+    mv      a0, t0
     SDX     a0, s1, C_CLOSE_AT
     li      t0, NONE
     SDX     t0, s1, C_LOSS_AT
     SDX     t0, s1, C_PING_AT
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_close_timer
 
 /*
@@ -390,7 +399,7 @@ END_FUNCTION quic_confirm
  * both are 0. s1 the connection.
  */
 LOCAL_FUNCTION quic_idle_reset
-    ENTER   0
+    ENTER   16
     LDX     s2, s1, C_IDLE_US
     LDX     t0, s1, C_P_IDLE
     li      t1, 1000
@@ -405,13 +414,13 @@ LOCAL_FUNCTION quic_idle_reset
     beqz    s2, 3f
     mv      a0, s1
     li      a1, SPACE_APP
-    call    quic_pto_period
-    slli    t1, a0, 1
-    add     a0, a0, t1
+    PTO_PERIOD a1
+    PTO_TRIPLE
     bgeu    s2, a0, 4f
     mv      s2, a0
 4:  ld      t0, ST_NOW(s9)
-    add     t0, t0, s2
+    mv      a0, s2
+    PTO_DEADLINE t0
 3:  SDX     t0, s1, C_IDLE_AT
     /* The keep-alive PING. */
     CFG     t0, QUIC_CFG_KEEP_ALIVE
@@ -422,5 +431,5 @@ LOCAL_FUNCTION quic_idle_reset
     ld      t1, ST_NOW(s9)
     add     t1, t1, t0
 5:  SDX     t1, s1, C_PING_AT
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_idle_reset

@@ -657,18 +657,17 @@ END_FUNCTION quic_maybe_key_update
  * phase, and the previous receive keys stay for 3 PTO. s1 the connection.
  */
 LOCAL_FUNCTION quic_phase_start
-    ENTER   0
+    ENTER   16
     ld      t0, (C_SPACES + 2 * SP_SIZE + SP_NEXT_PN)(s1)
     SDX     t0, s1, C_PHASE_FIRST
     mv      a0, s1
     li      a1, SPACE_APP
-    call    quic_pto_period
-    slli    t0, a0, 1
-    add     a0, a0, t0
+    PTO_PERIOD a1
+    PTO_TRIPLE
     ld      t0, ST_NOW(s9)
-    add     t0, t0, a0
+    PTO_DEADLINE t0
     SDX     t0, s1, C_PREV_UNTIL
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_phase_start
 
 /*

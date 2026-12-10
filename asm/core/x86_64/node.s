@@ -641,16 +641,16 @@ END_FUNCTION quic_maybe_key_update
  * phase, and the previous receive keys stay for 3 PTO. rbx the connection.
  */
 LOCAL_FUNCTION quic_phase_start
-    FRAME
+    ENTER   16
     mov     (C_SPACES + 2 * SP_SIZE + SP_NEXT_PN)(%rbx), %rax
     mov     %rax, C_PHASE_FIRST(%rbx)
     mov     %rbx, %rdi
     mov     $SPACE_APP, %esi
-    call    quic_pto_period
-    lea     (%rax,%rax,2), %rax
-    add     ST_NOW(%r15), %rax
+    PTO_PERIOD %rsi
+    PTO_TRIPLE
+    PTO_DEADLINE ST_NOW(%r15)
     mov     %rax, C_PREV_UNTIL(%rbx)
-    UNFRAME
+    LEAVE   16
 END_FUNCTION quic_phase_start
 
 /*

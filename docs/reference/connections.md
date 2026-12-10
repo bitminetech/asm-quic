@@ -215,35 +215,55 @@ Gives the probe timeout of RFC 9002 section 6.2.1.
 ### Signature
 
 ```
-quic_pto_period(conn, space) -> microseconds
+quic_pto_period(conn, space, period) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `conn` | input | version 1 connection slot, `C_SIZE` bytes |
+| `space` | input | 8-byte unsigned little-endian packet-number space |
+| `period` | output | 8-byte unsigned little-endian duration in microseconds |
+
+### Returns
+
+- `0` writes the duration.
+- `2` (`QUIC_INVALID_ARGUMENT`) leaves all argument bytes unchanged. This covers an unknown space or a duration that exceeds the unsigned 64-bit range.
+
+### Caller must
+
+- Supply disjoint, 8-byte-aligned regions with the declared extents.
+- Supply space 0 for Initial, 1 for Handshake, or 2 for Application when expecting success.
 
 ### Function does
 
-- Takes smoothed_rtt + max(4 * rttvar, 1 ms), plus max_ack_delay in the Application space.
-- Doubles it for each PTO in a row, at most 16 times.
+- Adds smoothed RTT and the greater of four times RTT variance and 1,000 microseconds.
+- Includes the peer's maximum ACK delay only for Application.
+- Doubles the sum once per consecutive PTO, up to the existing backoff limit of 16 doublings.
+- Checks representability across the full unsigned 64-bit input range. A first RTT sample can come from a difference of 64-bit timestamps, so the interface does not assume that RTT estimates fit a smaller type.
+- Reads only the space word and the necessary connection fields `C_RTT_VAR`, `C_RTT_SMOOTH`, `C_P_ACK_DELAY`, and `C_PTO_COUNT`. Timing fields and packet-number space are public for the control-flow and memory-access trace.
 
-### Function never
+### Effects
 
-- Makes an OS call.
+- Stores the period on success. No other writes, calls, external effects, scratch or resource context.
+- Timer callers cap an unrepresentable PTO-based deadline at `UINT64_MAX - 1`, the last finite deadline before the `NONE` sentinel.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_pto_period`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `conn`, `space`.
+- Pointer order: `conn`, `space`, `period`.
+
+### Reference
+
+- [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1).
+- [Lean reference](../../lean/Reference/QuicPTOPeriod.lean).
 
 ## Function `quic_conn_close`
 

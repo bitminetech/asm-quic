@@ -193,3 +193,40 @@
     li      t6, QUIC_BL_FIXED
     sd      t6, (\off + 8)(\base)
 .endm
+
+/* Call the PTO leaf with two stack words. On overflow use the largest
+ * unsigned duration, allowing the caller's deadline calculation to saturate. */
+.macro PTO_PERIOD space
+    sd      \space, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    quic_pto_period
+    bnez    a0, .Lpto_fail\@
+    ld      a0, (FL + 8)(sp)
+    j       .Lpto_done\@
+.Lpto_fail\@:
+    li      a0, -1
+.Lpto_done\@:
+.endm
+
+/* Saturating 3 * period, for callers which wait for three probes. */
+.macro PTO_TRIPLE
+    add     t1, a0, a0
+    bltu    t1, a0, .Lpto_triple_over\@
+    add     a0, a0, t1
+    bgeu    a0, t1, .Lpto_triple_done\@
+.Lpto_triple_over\@:
+    li      a0, -1
+.Lpto_triple_done\@:
+.endm
+
+/* The last finite deadline is NONE - 1. */
+.macro PTO_DEADLINE origin
+    add     t0, \origin, a0
+    bltu    t0, a0, .Lpto_deadline_over\@
+    li      t1, -1
+    bne     t0, t1, .Lpto_deadline_done\@
+.Lpto_deadline_over\@:
+    li      t0, -2
+.Lpto_deadline_done\@:
+.endm

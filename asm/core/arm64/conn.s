@@ -228,29 +228,39 @@ LOCAL_FUNCTION quic_conn_find_odcid
 9:  LEAVE   0
 END_FUNCTION quic_conn_find_odcid
 
-/*
- * quic_pto_period(conn, space) -> the probe timeout of RFC 9002 section 6.2.1:
- * smoothed_rtt + max(4 * rttvar, 1 ms), plus max_ack_delay in the Application
- * space, doubled for each PTO in a row. A leaf.
- */
+/* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */
 LOCAL_FUNCTION quic_pto_period
     UNWIND_END_PROLOGUE
-    ldr     x2, [x0, #C_RTT_VAR]
-    lsl     x2, x2, #2
-    mov     x3, #1000
-    cmp     x2, x3
-    csel    x2, x2, x3, hi
-    ldr     x3, [x0, #C_RTT_SMOOTH]
-    add     x2, x2, x3
+    ldr     x1, [x1]
+    cmp     x1, #SPACE_APP
+    b.hi    9f
+    ldr     x3, [x0, #C_RTT_VAR]
+    lsr     x4, x3, #62
+    cbnz    x4, 9f
+    lsl     x3, x3, #2
+    mov     x4, #1000
+    cmp     x3, x4
+    csel    x3, x3, x4, hs
+    ldr     x4, [x0, #C_RTT_SMOOTH]
+    adds    x3, x3, x4
+    b.cs    9f
     cmp     x1, #SPACE_APP
     b.ne    1f
-    ldr     x3, [x0, #C_P_ACK_DELAY]
-    add     x2, x2, x3
-1:  ldr     x3, [x0, #C_PTO_COUNT]
-    cmp     x3, #16
-    mov     x4, #16
-    csel    x3, x3, x4, lo
-    lsl     x0, x2, x3
+    ldr     x4, [x0, #C_P_ACK_DELAY]
+    adds    x3, x3, x4
+    b.cs    9f
+1:  ldr     x4, [x0, #C_PTO_COUNT]
+    mov     x5, #16
+    cmp     x4, x5
+    csel    x4, x4, x5, ls
+    lsl     x5, x3, x4
+    lsr     x6, x5, x4
+    cmp     x6, x3
+    b.ne    9f
+    str     x5, [x2]
+    mov     x0, #QUIC_OK
+    ret
+9:  mov     x0, #QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_pto_period
 
@@ -308,19 +318,20 @@ END_FUNCTION quic_conn_drain
 
 /* quic_close_timer(conn): the end of closing or draining: now + 3 PTO. */
 LOCAL_FUNCTION quic_close_timer
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x1, #SPACE_APP
     str     xzr, [x19, #C_PTO_COUNT]
-    bl      quic_pto_period
-    add     x0, x0, x0, lsl #1
+    PTO_PERIOD x1
+    PTO_TRIPLE
     ldr     x9, [x27, #ST_NOW]
-    add     x0, x0, x9
+    PTO_DEADLINE x9
+    mov     x0, x9
     str     x0, [x19, #C_CLOSE_AT]
     mov     x9, #NONE
     str     x9, [x19, #C_LOSS_AT]
     str     x9, [x19, #C_PING_AT]
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_close_timer
 
 /*
@@ -384,7 +395,7 @@ END_FUNCTION quic_confirm
  * both are 0. x19 the connection.
  */
 LOCAL_FUNCTION quic_idle_reset
-    ENTER   0
+    ENTER   16
     ldr     x20, [x19, #C_IDLE_US]
     ldr     x9, [x19, #C_P_IDLE]
     mov     x10, #1000
@@ -399,12 +410,13 @@ LOCAL_FUNCTION quic_idle_reset
     cbz     x20, 3f
     mov     x0, x19
     mov     x1, #SPACE_APP
-    bl      quic_pto_period
-    add     x0, x0, x0, lsl #1
+    PTO_PERIOD x1
+    PTO_TRIPLE
     cmp     x20, x0
     csel    x20, x20, x0, hs
     ldr     x9, [x27, #ST_NOW]
-    add     x9, x9, x20
+    mov     x0, x20
+    PTO_DEADLINE x9
 3:  str     x9, [x19, #C_IDLE_AT]
     /* The keep-alive PING. */
     ldr     x9, [x27, #(ST_CONFIG + QUIC_CFG_KEEP_ALIVE)]
@@ -415,5 +427,5 @@ LOCAL_FUNCTION quic_idle_reset
     ldr     x10, [x27, #ST_NOW]
     add     x10, x10, x9
 4:  str     x10, [x19, #C_PING_AT]
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_idle_reset

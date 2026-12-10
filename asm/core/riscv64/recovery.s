@@ -783,7 +783,7 @@ END_FUNCTION quic_cc_lost
  * s2 index, s3 the earliest time, s4 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
-    ENTER   0
+    ENTER   16
     li      s3, NONE
     li      s2, 0
 1:  mv      a0, s1
@@ -814,9 +814,9 @@ LOCAL_FUNCTION quic_set_loss_timer
     beqz    t0, 3f
 21: mv      a0, s1
     mv      a1, s2
-    call    quic_pto_period
+    PTO_PERIOD a1
     ld      t0, SP_LAST_ELICIT(s4)
-    add     t0, t0, a0
+    PTO_DEADLINE t0
     bgeu    t0, s3, 3f
     mv      s3, t0
 3:  addi    s2, s2, 1
@@ -831,11 +831,12 @@ LOCAL_FUNCTION quic_set_loss_timer
     bnez    t0, 8f
     mv      a0, s1
     li      a1, SPACE_INITIAL
-    call    quic_pto_period
+    PTO_PERIOD a1
     ld      t0, ST_NOW(s9)
-    add     s3, t0, a0
+    PTO_DEADLINE t0
+    mv      s3, t0
 8:  SDX     s3, s1, C_LOSS_AT
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_set_loss_timer
 
 /*
@@ -846,7 +847,7 @@ END_FUNCTION quic_set_loss_timer
  * s2 index, s3 the earliest, s4 its space, s5 the space record.
  */
 LOCAL_FUNCTION quic_on_loss_timer
-    ENTER   0
+    ENTER   16
     li      s3, NONE
     li      s4, 0
     li      s2, 0
@@ -882,9 +883,9 @@ LOCAL_FUNCTION quic_on_loss_timer
     beqz    t0, 5f
 41: mv      a0, s1
     mv      a1, s2
-    call    quic_pto_period
+    PTO_PERIOD a1
     ld      t0, SP_LAST_ELICIT(s5)
-    add     t0, t0, a0
+    PTO_DEADLINE t0
     bgeu    t0, s3, 5f
     mv      s3, t0
     mv      s4, s2
@@ -922,7 +923,7 @@ LOCAL_FUNCTION quic_on_loss_timer
     addi    t0, t0, 1
     SDX     t0, s1, C_PTO_COUNT
     call    quic_set_loss_timer
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_loss_timer
 
 /*

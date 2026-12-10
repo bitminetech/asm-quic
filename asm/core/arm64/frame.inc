@@ -76,3 +76,40 @@
     MOV64   \reg, \off
     add     \reg, x28, \reg
 .endm
+
+/* Call the PTO leaf with two stack words. On overflow use the largest
+ * unsigned duration, allowing the caller's deadline calculation to saturate. */
+.macro PTO_PERIOD space
+    str     \space, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #104
+    bl      quic_pto_period
+    cbnz    x0, .Lpto_fail\@
+    ldr     x0, [sp, #104]
+    b       .Lpto_done\@
+.Lpto_fail\@:
+    mov     x0, #-1
+.Lpto_done\@:
+.endm
+
+/* Saturating 3 * period, for callers which wait for three probes. */
+.macro PTO_TRIPLE
+    adds    x9, x0, x0
+    b.cs    .Lpto_triple_over\@
+    adds    x0, x9, x0
+    b.cc    .Lpto_triple_done\@
+.Lpto_triple_over\@:
+    mov     x0, #-1
+.Lpto_triple_done\@:
+.endm
+
+/* The last finite deadline is NONE - 1. */
+.macro PTO_DEADLINE origin
+    adds    x9, \origin, x0
+    b.cs    .Lpto_deadline_over\@
+    cmn     x9, #1
+    b.ne    .Lpto_deadline_done\@
+.Lpto_deadline_over\@:
+    mov     x9, #-2
+.Lpto_deadline_done\@:
+.endm

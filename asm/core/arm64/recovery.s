@@ -755,7 +755,7 @@ END_FUNCTION quic_cc_lost
  * x20 index, x21 the earliest time, x22 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
-    ENTER   0
+    ENTER   16
     mov     x21, #NONE
     mov     x20, #0
 1:  mov     x0, x19
@@ -786,9 +786,9 @@ LOCAL_FUNCTION quic_set_loss_timer
     b.eq    3f
 21: mov     x0, x19
     mov     x1, x20
-    bl      quic_pto_period
+    PTO_PERIOD x1
     ldr     x9, [x22, #SP_LAST_ELICIT]
-    add     x9, x9, x0
+    PTO_DEADLINE x9
     cmp     x9, x21
     csel    x21, x9, x21, lo
 3:  add     x20, x20, #1
@@ -803,11 +803,12 @@ LOCAL_FUNCTION quic_set_loss_timer
     b.ne    8f
     mov     x0, x19
     mov     x1, #SPACE_INITIAL
-    bl      quic_pto_period
+    PTO_PERIOD x1
     ldr     x9, [x27, #ST_NOW]
-    add     x21, x9, x0
+    PTO_DEADLINE x9
+    mov     x21, x9
 8:  str     x21, [x19, #C_LOSS_AT]
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_set_loss_timer
 
 /*
@@ -818,7 +819,7 @@ END_FUNCTION quic_set_loss_timer
  * x20 index, x21 the earliest, x22 its space, x23 the space record.
  */
 LOCAL_FUNCTION quic_on_loss_timer
-    ENTER   0
+    ENTER   16
     mov     x21, #NONE
     mov     x22, #0
     mov     x20, #0
@@ -855,9 +856,9 @@ LOCAL_FUNCTION quic_on_loss_timer
     b.eq    5f
 41: mov     x0, x19
     mov     x1, x20
-    bl      quic_pto_period
+    PTO_PERIOD x1
     ldr     x9, [x23, #SP_LAST_ELICIT]
-    add     x9, x9, x0
+    PTO_DEADLINE x9
     cmp     x9, x21
     b.hs    5f
     mov     x21, x9
@@ -896,7 +897,7 @@ LOCAL_FUNCTION quic_on_loss_timer
     add     x9, x9, #1
     str     x9, [x19, #C_PTO_COUNT]
     bl      quic_set_loss_timer
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_loss_timer
 
 /*

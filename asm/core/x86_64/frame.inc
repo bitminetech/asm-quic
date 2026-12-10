@@ -110,3 +110,42 @@
 .error "x86-64 scratch words overlap SC_FRAME"
 .endif
 
+
+/* Call the PTO leaf with two stack words. On overflow use the largest
+ * unsigned duration, allowing the caller's deadline calculation to saturate. */
+.macro PTO_PERIOD space
+    mov     \space, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    quic_pto_period
+    test    %rax, %rax
+    jnz     .Lpto_fail\@
+    mov     40(%rsp), %rax
+    jmp     .Lpto_done\@
+.Lpto_fail\@:
+    mov     $(-1), %rax
+.Lpto_done\@:
+.endm
+
+/* Saturating 3 * period, for callers which wait for three probes. */
+.macro PTO_TRIPLE
+    mov     %rax, %r8
+    add     %rax, %rax
+    jc      .Lpto_triple_over\@
+    add     %r8, %rax
+    jnc     .Lpto_triple_done\@
+.Lpto_triple_over\@:
+    mov     $(-1), %rax
+.Lpto_triple_done\@:
+.endm
+
+/* The last finite deadline is NONE - 1. */
+.macro PTO_DEADLINE origin
+    add     \origin, %rax
+    jc      .Lpto_deadline_over\@
+    cmp     $(-1), %rax
+    jne     .Lpto_deadline_done\@
+.Lpto_deadline_over\@:
+    mov     $(-2), %rax
+.Lpto_deadline_done\@:
+.endm

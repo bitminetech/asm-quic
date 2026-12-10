@@ -220,27 +220,40 @@ LOCAL_FUNCTION quic_conn_find_odcid
 9:  LEAVE   0
 END_FUNCTION quic_conn_find_odcid
 
-/*
- * quic_pto_period(conn, space) -> the probe timeout of RFC 9002 section 6.2.1:
- * smoothed_rtt + max(4 * rttvar, 1 ms), plus max_ack_delay in the Application
- * space, doubled for each PTO in a row. A leaf.
- */
+/* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */
 LOCAL_FUNCTION quic_pto_period
     UNWIND_END_PROLOGUE
-    mov     C_RTT_VAR(%rdi), %rax
-    shl     $2, %rax
-    cmp     $1000, %rax
-    ja      1f
-    mov     $1000, %eax
-1:  add     C_RTT_SMOOTH(%rdi), %rax
+    mov     (%rsi), %rsi
     cmp     $SPACE_APP, %rsi
-    jne     2f
+    ja      9f
+    mov     C_RTT_VAR(%rdi), %rax
+    mov     %rax, %r8
+    shr     $62, %r8
+    jnz     9f
+    shl     $2, %rax
+    mov     $1000, %r8d
+    cmp     %r8, %rax
+    cmovb   %r8, %rax
+    add     C_RTT_SMOOTH(%rdi), %rax
+    jc      9f
+    cmp     $SPACE_APP, %rsi
+    jne     1f
     add     C_P_ACK_DELAY(%rdi), %rax
-2:  mov     C_PTO_COUNT(%rdi), %rcx
-    cmp     $16, %rcx
-    jb      3f
-    mov     $16, %ecx
-3:  shl     %cl, %rax
+    jc      9f
+1:  mov     C_PTO_COUNT(%rdi), %rcx
+    mov     $16, %r8d
+    cmp     %r8, %rcx
+    cmova   %r8, %rcx
+    mov     %rax, %r8
+    shl     %cl, %rax
+    mov     %rax, %r9
+    shr     %cl, %r9
+    cmp     %r8, %r9
+    jne     9f
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
+9:  mov     $QUIC_INVALID_ARGUMENT, %eax
     ret
 END_FUNCTION quic_pto_period
 
@@ -292,17 +305,17 @@ END_FUNCTION quic_conn_drain
 
 /* quic_close_timer(conn): the end of closing or draining: now + 3 PTO. */
 LOCAL_FUNCTION quic_close_timer
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbx
     mov     $SPACE_APP, %esi
     movq    $0, C_PTO_COUNT(%rbx)
-    call    quic_pto_period
-    lea     (%rax,%rax,2), %rax
-    add     ST_NOW(%r15), %rax
+    PTO_PERIOD %rsi
+    PTO_TRIPLE
+    PTO_DEADLINE ST_NOW(%r15)
     mov     %rax, C_CLOSE_AT(%rbx)
     movq    $NONE, C_LOSS_AT(%rbx)
     movq    $NONE, C_PING_AT(%rbx)
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_close_timer
 
 /*
@@ -362,7 +375,7 @@ END_FUNCTION quic_confirm
  * both are 0. rbx the connection. rbp the timeout.
  */
 LOCAL_FUNCTION quic_idle_reset
-    ENTER   0
+    ENTER   16
     mov     C_IDLE_US(%rbx), %rbp
     mov     C_P_IDLE(%rbx), %rax
     imul    $1000, %rax, %rax
@@ -380,13 +393,13 @@ LOCAL_FUNCTION quic_idle_reset
     jz      3f
     mov     %rbx, %rdi
     mov     $SPACE_APP, %esi
-    call    quic_pto_period
-    lea     (%rax,%rax,2), %rax
+    PTO_PERIOD %rsi
+    PTO_TRIPLE
     cmp     %rax, %rbp
     jae     4f
     mov     %rax, %rbp
-4:  mov     ST_NOW(%r15), %rax
-    add     %rbp, %rax
+4:  mov     %rbp, %rax
+    PTO_DEADLINE ST_NOW(%r15)
 3:  mov     %rax, C_IDLE_AT(%rbx)
     /* The keep-alive PING. */
     CFG     %rax, QUIC_CFG_KEEP_ALIVE
@@ -397,5 +410,5 @@ LOCAL_FUNCTION quic_idle_reset
     mov     ST_NOW(%r15), %rcx
     add     %rax, %rcx
 5:  mov     %rcx, C_PING_AT(%rbx)
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_idle_reset

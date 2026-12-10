@@ -827,7 +827,7 @@ END_FUNCTION quic_cc_lost
  * rbp index, r12 the earliest time, r13 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
-    ENTER   0
+    ENTER   16
     mov     $NONE, %r12
     xor     %ebp, %ebp
 1:  mov     %rbx, %rdi
@@ -857,8 +857,8 @@ LOCAL_FUNCTION quic_set_loss_timer
     jz      3f
 21: mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_pto_period
-    add     SP_LAST_ELICIT(%r13), %rax
+    PTO_PERIOD %rsi
+    PTO_DEADLINE SP_LAST_ELICIT(%r13)
     cmp     %r12, %rax
     jae     3f
     mov     %rax, %r12
@@ -873,11 +873,11 @@ LOCAL_FUNCTION quic_set_loss_timer
     jnz     8f
     mov     %rbx, %rdi
     mov     $SPACE_INITIAL, %esi
-    call    quic_pto_period
-    add     ST_NOW(%r15), %rax
+    PTO_PERIOD %rsi
+    PTO_DEADLINE ST_NOW(%r15)
     mov     %rax, %r12
 8:  mov     %r12, C_LOSS_AT(%rbx)
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_set_loss_timer
 
 /*
@@ -888,7 +888,7 @@ END_FUNCTION quic_set_loss_timer
  * rbp index, r12 the earliest, r13 its space, X23 the space record.
  */
 LOCAL_FUNCTION quic_on_loss_timer
-    ENTER   0
+    ENTER   16
     mov     $NONE, %r12
     xor     %r13d, %r13d
     xor     %ebp, %ebp
@@ -924,9 +924,9 @@ LOCAL_FUNCTION quic_on_loss_timer
     jz      5f
 41: mov     %rbx, %rdi
     mov     %rbp, %rsi
-    call    quic_pto_period
+    PTO_PERIOD %rsi
     mov     X23(%rsp), %rcx
-    add     SP_LAST_ELICIT(%rcx), %rax
+    PTO_DEADLINE SP_LAST_ELICIT(%rcx)
     cmp     %r12, %rax
     jae     5f
     mov     %rax, %r12
@@ -961,7 +961,7 @@ LOCAL_FUNCTION quic_on_loss_timer
     mov     %rax, SP_CTX_SENT(%rcx)
 7:  incq    C_PTO_COUNT(%rbx)
     call    quic_set_loss_timer
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_loss_timer
 
 /*
