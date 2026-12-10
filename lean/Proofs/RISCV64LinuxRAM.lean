@@ -39,6 +39,28 @@ theorem run_read (m : RAMMachine) (r : Register) (v : RegisterType r)
   rw [h]
   rfl
 
+/-- The recorded RV64GC profile enables compressed instructions. -/
+theorem zca_enabled (s : RAMMachine) (misa : s.regs.get? .misa = some 0x800000000014112d#64) :
+    (currentlyEnabled .Ext_Zca).run s = .ok true s := by
+  have cEnabled : (currentlyEnabled .Ext_C).run s = .ok true s := by
+    rw [currentlyEnabled.eq_def]
+    have cBit : _get_Misa_C 0x800000000014112d#64 = 1#1 := rfl
+    simp [run_map, run_read s .misa _ misa, cBit, hartSupports,
+      LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
+  rw [currentlyEnabled.eq_def]
+  simp [run_map, cEnabled, hartSupports]
+
+/-- The Linux user-mode profile disables landing-pad checks. -/
+theorem landing_pads_disabled (s : RAMMachine)
+    (privilege : s.regs.get? .cur_privilege = some .User)
+    (userLanding : (get_xLPE .User).run s = .ok false s) :
+    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s := by
+  have csr : (currentlyEnabled .Ext_Zicsr).run s = .ok true s := by
+    rw [currentlyEnabled.eq_def]
+    simp [hartSupports]
+  rw [currentlyEnabled.eq_def]
+  simp [run_map, csr, userLanding, run_read s .cur_privilege .User privilege, hartSupports]
+
 theorem read_put (m : RAMMachine) (r : Register) (v : RegisterType r) :
     (put m r v).regs.get? r = some v := by
   simp [put]
@@ -48,6 +70,12 @@ theorem read_put_other (m : RAMMachine) (r q : Register) (v : RegisterType r) (n
   unfold put
   rw [Std.ExtDHashMap.get?_insert]
   simp [Ne.symm neq]
+
+theorem zca_after_nextPC (s : RAMMachine) (next : Address)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64) :
+    (currentlyEnabled .Ext_Zca).run (put s .nextPC next) = .ok true (put s .nextPC next) := by
+  apply zca_enabled
+  exact (read_put_other s .nextPC .misa next (by decide)).trans misa
 
 theorem run_next_pc (s : RAMMachine) (pc : Address) :
     (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
