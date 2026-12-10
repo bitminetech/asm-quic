@@ -226,7 +226,16 @@ quic_tls_hash(tls) -> status
 
 ### Caller must
 
-- Supply an 8-byte aligned, readable and writable TLS block with a valid transcript ByteList.
+- Supply an 8-byte-aligned TLS block with independently accessible extents for
+  the transcript ByteList and writable digest. The transcript has a 24-byte
+  header, space for 7,440 bytes, and a byte count from zero through 7,440.
+- Keep the transcript, digest, active stack and code mapped until return. Give
+  the invocation exclusive ownership of the digest and its stack. Concurrent
+  invocations use disjoint writable regions and do not mutate shared input.
+- Treat the transcript length, code and buffer addresses, SP, and return
+  location as public. Keep the payload, saved registers, scratch and prior
+  digest private. The TLS owner controls preparation, invocation timing and
+  disclosure of the resulting digest.
 
 ### Function does
 
@@ -234,11 +243,17 @@ quic_tls_hash(tls) -> status
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, invokes callbacks, or publishes queued work.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack usage is 96 bytes on x86-64 including the SHA call return word,
+  96 bytes on ARM64, and 112 bytes on RISC-V. The caller plus SHA callee
+  requires 600, 512, and 592 bytes, respectively. The x86-64 caller also
+  reads its incoming return word.
+- The caller retires 18 instructions on x86-64, 17 on ARM64 and 32 on
+  RISC-V. The conditional callee contract uses a bound of
+  `10000 × (transcript length + 1)` retired SHA instructions.
 
 ### Reference
 

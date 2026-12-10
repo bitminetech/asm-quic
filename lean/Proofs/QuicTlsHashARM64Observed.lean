@@ -18,4 +18,25 @@ theorem ObservedReplay.trans {p : Program} {s t u : State} {a b : List Observati
   | done => exact second
   | step one _ ih => exact .step one (ih second)
 
+theorem ObservedReplay.deterministic {p : Program} {s t u : State} {a b : List Observation}
+    (x : ObservedReplay p s a t) (y : ObservedReplay p s b u)
+    (count : a.length = b.length) : a = b ∧ t = u := by
+  induction x generalizing b u with
+  | done =>
+    cases y with
+    | done => exact ⟨rfl, rfl⟩
+    | step => simp at count
+  | step first _ ih =>
+    cases y with
+    | done => simp at count
+    | step other last =>
+      cases first with
+      | exec _ fetched obsA =>
+        cases other with
+        | exec _ got obsB =>
+          cases fetched.symm.trans got
+          have ⟨same, endState⟩ := ih last (by simpa only [List.length_cons, Nat.succ.injEq] using count)
+          rw [← obsA, ← obsB, same]
+          exact ⟨rfl, endState⟩
+
 end Quic.TlsHash.ARM64

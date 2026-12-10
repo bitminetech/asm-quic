@@ -109,7 +109,7 @@ theorem transcript_before_callee {base : Val} {s : Cpu} (e : EntryConditions lin
   rw [offset_nat _ _ (by omega)]
   omega
 
-private theorem header_read {base : Val} {s : Cpu} (e : EntryConditions link base s) (off : Nat) (ho : off ≤ 16) :
+theorem header_read {base : Val} {s : Cpu} (e : EntryConditions link base s) (off : Nat) (ho : off ≤ 16) :
     (entered link s).mem.readSize .q (s.regs.rdi + 704 + BitVec.ofNat 64 off) =
       s.mem.readSize .q (s.regs.rdi + 704 + BitVec.ofNat 64 off) := by
   apply read_word_unchanged

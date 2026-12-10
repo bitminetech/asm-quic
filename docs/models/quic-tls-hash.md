@@ -154,3 +154,24 @@ observations come from the Sail instruction fetched, decoded and
 retired at each of the 17 prefix and 15 suffix sites. A fresh
 13-module replay reported only `propext`, `Classical.choice` and
 `Quot.sound`.
+
+The [end-to-end trace theorem](../../lean/Proofs/QuicTlsHashEndToEnd.lean)
+composes the caller with a trace-labelled contract for the measured
+`crypto_sha256` implementation at the linked address. At the call, the
+proof derives code identity and the callee's input address, output
+address, stack pointer, continuation address and transcript length.
+All admitted completed executions with equal public metadata have the
+same prefix, callee and suffix architectural observations. Each
+permitted pair has a completed execution. The callee contract explicitly
+covers the SHA result, trace footprints, absence of OS calls, callbacks
+and publications, and a length-dependent retirement bound. The fresh
+56-module replay reported only `propext`, `Classical.choice` and
+`Quot.sound`. The table below lists the owners of the assumptions.
+
+| Boundary | Target profiles | Owner and conditions |
+|---|---|---|
+| Loader and code | Linux, macOS and Windows ARM64 and x86-64, and Linux RISC-V | The loader supplies the exact linked images at the recorded common slide and keeps them mapped. It keeps each instruction fetch executable and outside the caller and crypto write regions. |
+| ABI and buffer ownership | All seven profiles | The enclosing TLS caller supplies the aligned ByteList and digest extents independently of the embedded count, private stack, public return location and disjoint mutable regions. It retains those loans through return and owns invocation timing and result disclosure. |
+| Access checks | ARM64, x86-64 and Linux RISC-V | The ARM64 mapping supplies checked permissions. The x86-64 host supplies permissions for the total memory model. The RISC-V Linux boundary supplies the pinned Sail CPU and ordinary RAM translation, physical separation, permissions and stable mappings. |
+| SHA execution and effects | All seven profiles | The crypto contract owner supplies the actual fetched execution relation and complete trace for the hashed text slice at the linked target. The assumed relation establishes the SHA result, stack, memory, control-flow and effect guarantees. |
+| Timing model | Each ISA and OS profile above | The deployment owner supplies data-independent instruction latency for the used caller and crypto instructions and a timing policy that interprets equal architectural observations as equal timing under equal public environment inputs. |

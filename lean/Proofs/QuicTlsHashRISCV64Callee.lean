@@ -78,7 +78,7 @@ private theorem transcript_byte {p : Placement} {s : RAMMachine} {base : Address
       (view p s).byteAt (tlsPointer s + 704 + BitVec.ofNat 64 i) :=
   view_agrees (prefix_allowed (entered_frame e)) _ (e.inputSeparate i hi)
 
-private theorem header_read {p : Placement} {s : RAMMachine} {base : Address}
+theorem header_read {p : Placement} {s : RAMMachine} {base : Address}
     (e : EntryConditions p profile base s) (off : Nat) (ho : off ≤ 16) :
     mappedBytes (view p (entered (profile := profile) p s base)) (tlsPointer s + 704 + BitVec.ofNat 64 off) 8 =
       mappedBytes (view p s) (tlsPointer s + 704 + BitVec.ofNat 64 off) 8 := by

@@ -3,7 +3,7 @@ import Proofs.QuicTlsHashARM64Equal
 namespace Quic.TlsHash.ARM64
 open Arm64
 
-private theorem observed_entry (base delta : BitVec 64) (s : State)
+theorem observed_entry (base delta : BitVec 64) (s : State)
     (e : EntryConditions base delta s) :
     ObservedReplay (program base) s (saveTrace base s.sp ++ callTrace base delta)
       (expectedCall base delta (savePrologue base s)) := by

@@ -22,6 +22,28 @@ theorem ObservedReplay.trans {s t out : Cpu} {a b : List Observation}
   | done => exact second
   | next running fetched tail ih => exact .next running fetched (ih second)
 
+theorem ObservedReplay.replay {s t : Cpu} {trace : List Observation}
+    (x : ObservedReplay link base s trace t) : Replay link base s trace.length t := by
+  induction x with
+  | done => exact .done _
+  | next running fetched tail ih => exact .next running fetched ih
+
+theorem ObservedReplay.deterministic {s t u : Cpu} {a b : List Observation}
+    (x : ObservedReplay link base s a t) (y : ObservedReplay link base s b u)
+    (count : a.length = b.length) : a = b ∧ t = u := by
+  induction x generalizing b u with
+  | done =>
+    cases y with
+    | done => exact ⟨rfl, rfl⟩
+    | next => simp at count
+  | next _ fetched rest ih =>
+    cases y with
+    | done => simp at count
+    | next _ other last =>
+      cases fetched.symm.trans other
+      have ⟨same, endState⟩ := ih last (by simpa only [List.length_cons, Nat.succ.injEq] using count)
+      exact ⟨congrArg (List.cons _) same, endState⟩
+
 private def SameTrace (link : LinkProfile) (base : Val) (s t : Cpu) (n : Nat) (a b : Cpu) : Prop :=
   ∃ trace, ObservedReplay link base s trace a ∧ ObservedReplay link base t trace b ∧ trace.length = n
 

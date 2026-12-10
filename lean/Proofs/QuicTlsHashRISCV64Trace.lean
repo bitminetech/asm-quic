@@ -23,6 +23,54 @@ theorem Replay.deterministic {profile : LinkProfile} {base : Address} {s t u : R
       cases (EStateM.Result.ok.inj (retireA.symm.trans retireB)).2
       exact ih rest
 
+private theorem siteAt_offset_unique (profile : LinkProfile) :
+    ∀ i j : Fin 32, (siteAt profile i).offset = (siteAt profile j).offset → i = j := by
+  cases profile <;> decide +kernel
+
+private theorem unique_site {profile : LinkProfile} {a b : Site}
+    (ha : a ∈ sites profile) (hb : b ∈ sites profile) (same : a.offset = b.offset) : a = b := by
+  obtain ⟨i, hi, ai⟩ := List.mem_iff_getElem.mp ha
+  obtain ⟨j, hj, bj⟩ := List.mem_iff_getElem.mp hb
+  have ilt : i < 32 := hi
+  have jlt : j < 32 := hj
+  have ei : siteAt profile ⟨i, ilt⟩ = a := ai
+  have ej : siteAt profile ⟨j, jlt⟩ = b := bj
+  rw [← ei, ← ej] at same ⊢
+  rw [siteAt_offset_unique profile _ _ same]
+
+private theorem site_offset_bound (profile : LinkProfile) :
+    ∀ i : Fin 32, (siteAt profile i).offset < 2^64 := by
+  cases profile <;> decide +kernel
+
+private theorem member_offset_bound {profile : LinkProfile} {s : Site} (h : s ∈ sites profile) :
+    s.offset < 2^64 := by
+  obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp h
+  subst s
+  exact site_offset_bound profile ⟨i, hi⟩
+
+theorem ObservedReplay.deterministic {profile : LinkProfile} {base : Address} {s t u : RAMMachine}
+    {a b : List Observation} (x : ObservedReplay profile base s a t)
+    (y : ObservedReplay profile base s b u) (count : a.length = b.length) : a = b ∧ t = u := by
+  induction x generalizing b u with
+  | done =>
+    cases y with
+    | done => exact ⟨rfl, rfl⟩
+    | step => simp at count
+  | step sa aMem aPC _ _ aRetire aObs _ ih =>
+    cases y with
+    | done => simp at count
+    | step sb bMem bPC _ _ bRetire bObs last =>
+      have encoded := Option.some.inj (aPC.symm.trans bPC)
+      rw [BitVec.add_right_inj] at encoded
+      have offsets := congrArg BitVec.toNat encoded
+      rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat,
+        Nat.mod_eq_of_lt (member_offset_bound aMem), Nat.mod_eq_of_lt (member_offset_bound bMem)] at offsets
+      cases unique_site aMem bMem offsets
+      cases (EStateM.Result.ok.inj (aRetire.symm.trans bRetire)).2
+      have ⟨same, endState⟩ := ih last (by simpa only [List.length_cons, Nat.succ.injEq] using count)
+      rw [← aObs, ← bObs, same]
+      exact ⟨rfl, endState⟩
+
 theorem caller_trace : CallerTraceExpected := by
   intro p profile base a b ea eb same c d ra rb c' d' ca cb
   have aEntry := Replay.deterministic ra (replay_to_callee ea)
