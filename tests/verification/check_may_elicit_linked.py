@@ -22,6 +22,65 @@ CALL_OPCODE = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 CALL_SIZE = {"x86_64": 5, "arm64": 4, "riscv64": 4}
 
 
+# The adapter's pre-call instructions build the five pointer arguments.
+# One pair of caller-owned slots per frame holds needs_ref and the output.
+FRAMES = {
+    "quic_frames_out": ("frames", [1, 0]),
+    "quic_app_frames": ("app", [1, 0, 1, 1, 1]),
+    "quic_stream_out": ("app", [1, 1, 1]),
+    "quic_stream_frame": ("stream", [1]),
+}
+ADAPTERS = {
+    "x86_64": {
+        "frames": ("48c7442470{needs}0000004889df498b76204883c628498b56304883c200488d4c24704c8d442478",
+                   "488b442478"),
+        "app": ("48c7442450{needs}0000004889df498b76204883c628498b56304883c200488d4c24504c8d442458",
+                "488b442458"),
+        "stream": ("48c7842490000000{needs}0000004889df498b76204883c628498b56304883c200"
+                   "488d8c24900000004c8d842498000000", "488b842498000000"),
+    },
+    "arm64": {
+        "frames": ("{needs}0080d2e92b00f9e00313aae1a2009142030091e3430191e4630191", "e02f40f9"),
+        "app": ("{needs}0080d2e91b00f9e00313aae1a2009142030091e3c30091e4e30091", "e01f40f9"),
+        "stream": ("{needs}0080d2e93b00f9e00313aae1a2009142030091e3c30191e4e30191", "e03f40f9"),
+    },
+    "riscv64": {
+        "frames": ("{needs}4296e1268593858a0262869401b801", "2e65"),
+        "app": ("{needs}4216f1268593858a02628614113811", "2a75"),
+        "stream": ("{needs}4296f1268593858a0262869411b811", "2e75"),
+    },
+}
+NEEDS_REF_ENCODING = {"x86_64": ["00", "01"], "arm64": ["09", "29"], "riscv64": ["81", "85"]}
+
+SEALED_IMAGES = {
+    "x86_64": ("f3b1ec84cd4898b4b3711669720242df0a1ba567deeb4ae19b013cabed7aec2e",
+               "6fb1e16b0d8c20978d17fbfa17d88e132434168117f1592f0ded1ca0aa07bea9"),
+    "arm64": ("f4e49128cb6097f2c4af6f1b56f19919466d3eb2f9d20d3ecded78cbe0fd0ec0",
+              "6e5c3527ad5c302a05fb18205ecd873769f00329cc8bd4a02195b85d0ca097ee"),
+    "riscv64": ("7d301939ba349553d193f1fb28cd659cd6846a277d838c1866bd83e9de9f44d9",
+                "2c95801a2e7026894d78ddb7ef3a19dee9e0e5fd96c2a55388dea678deb67b53"),
+}
+
+def check_adapters(incoming, isa, instructions, protected):
+    by_caller = {name: [] for name in FRAMES}
+    for edge in incoming:
+        by_caller[edge["caller"]].append(edge)
+    for caller, edges in by_caller.items():
+        frame, flags = FRAMES[caller]
+        setup, load = ADAPTERS[isa][frame]
+        for edge, flag in zip(sorted(edges, key=lambda edge: int(edge["site"], 16)), flags):
+            pc = int(edge["site"], 16)
+            resume = int(edge["continuation"], 16)
+            prelude = bytes.fromhex(setup.format(needs=NEEDS_REF_ENCODING[isa][flag]))
+            output_load = bytes.fromhex(load)
+            begin = pc - len(prelude)
+            require(image_at(instructions, begin, len(prelude)) == prelude,
+                    f"wrong pointer preparation in {caller} at {pc:#x}")
+            require(instructions[resume] == output_load,
+                    f"wrong Boolean output reload in {caller} at {resume:#x}")
+            protected.extend([(begin, prelude), (resume, output_load)])
+
+
 def disassemble(objdump, artifact, isa):
     lines = subprocess.check_output([objdump, "-d", str(artifact)], text=True).splitlines()
     symbols = {}
@@ -99,6 +158,7 @@ def check(objdump, artifact, target, gate, ring):
                 "continuation_bytes": instructions[resume].hex()}
         (incoming if is_gate else ring_edges).append(edge)
     require(Counter(edge["caller"] for edge in incoming) == CALLERS, "wrong admission caller roster")
+    check_adapters(incoming, isa, instructions, protected)
     require(len(ring_edges) == 1 and ring_edges[0]["caller"] == GATE and
             ring_edges[0]["site"] == hex(call_site), "wrong ring caller roster")
     data = artifact.read_bytes()
@@ -116,7 +176,11 @@ def check(objdump, artifact, target, gate, ring):
 
 def main():
     root, objdump, manifest_path, gate_dir, ring_dir = map(Path, sys.argv[1:])
-    manifest = json.loads(manifest_path.read_bytes())
+    raw_manifest = manifest_path.read_bytes()
+    require(hashlib.sha256(raw_manifest).hexdigest() ==
+            "77dccf153c15f9fc0d15538bf32c3edbc73a387dc8edf5c30c6396f7bac2d16a",
+            "unexpected runner manifest")
+    manifest = json.loads(raw_manifest)
     require(manifest["source_commit"] == "f3862f3819d8560c271b80f29018b490581d7037",
             "unexpected assembly revision")
     require(hashlib.sha256(objdump.read_bytes()).hexdigest() == manifest["tools"]["llvm-objdump"],
@@ -129,8 +193,11 @@ def main():
         artifact = root / spec["path"]
         require(hashlib.sha256(artifact.read_bytes()).hexdigest() == spec["sha256"], "runner hash mismatch")
         isa = profile.split("-")[1]
-        report[profile] = check(str(objdump), artifact, profile, (gate_dir / f"{isa}.bin").read_bytes(),
-                                (ring_dir / f"{isa}.bin").read_bytes())
+        gate = (gate_dir / f"{isa}.bin").read_bytes()
+        ring = (ring_dir / f"{isa}.bin").read_bytes()
+        require(tuple(hashlib.sha256(image).hexdigest() for image in (gate, ring)) == SEALED_IMAGES[isa],
+                "unexpected admission or ring image")
+        report[profile] = check(str(objdump), artifact, profile, gate, ring)
     print(json.dumps(report, indent=2))
 
 
