@@ -40,7 +40,7 @@ theorem wordRegs (s : RAMMachine) (addr v : Address) : (patchWord s addr v).regs
   | nil => rfl
   | cons i tail step => exact step _
 
-private theorem frameWord {p : Placement} {c : Call} {s : RAMMachine} (e : Entry p c)
+theorem frameWord {p : Placement} {c : Call} {s : RAMMachine} (e : Entry p c)
     (h : Frame p c s) (loc value : Word) (allowed : loc ∈ writeLocations c) :
     Frame p c (patchWord s (p.physical loc) value) := by
   refine ⟨fun reg kept => ?_, ?_⟩
@@ -262,11 +262,11 @@ theorem jump_link {s : RAMMachine} (imm : BitVec 21) (pc fall : Address)
     show sign_extend (m := 64) imm = imm.signExtend 64 from rfl, jump]
   rfl
 
-private theorem stackNat (p : Placement) (c : Call) (e : Entry p c) :
+theorem stackNat (p : Placement) (c : Call) (e : Entry p c) :
     (frameBase c).toNat = c.stack.toNat - 48 :=
   BitVec.toNat_sub_of_le (x := c.stack) (y := 48#64) e.stackLow
 
-private theorem slotAlign (p : Placement) (c : Call) (e : Entry p c) (i : Nat) :
+theorem slotAlign (p : Placement) (c : Call) (e : Entry p c) (i : Nat) :
     (slot c i).toNat % 8 = 0 := by
   have align := e.stackAlign
   have h := stackNat p c e
@@ -274,17 +274,17 @@ private theorem slotAlign (p : Placement) (c : Call) (e : Entry p c) (i : Nat) :
     _ (by decide : 8 ∣ 2^64), h]
   omega
 
-private theorem connAlign (p : Placement) (c : Call) (e : Entry p c) (off : Nat) (aligned : off % 8 = 0) :
+theorem connAlign (p : Placement) (c : Call) (e : Entry p c) (off : Nat) (aligned : off % 8 = 0) :
     (c.conn + BitVec.ofNat 64 off).toNat % 8 = 0 := by
   have h := e.connExtent.1
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 8 ∣ 2^64)]
   omega
 
-private theorem stackLoc (c : Call) (i : Nat) (h : i < 5) : slot c i ∈ writeLocations c := by
+theorem stackLoc (c : Call) (i : Nat) (h : i < 5) : slot c i ∈ writeLocations c := by
   unfold writeLocations
   exact List.mem_append_left _ (List.mem_map.mpr ⟨i, List.mem_range.mpr h, rfl⟩)
 
-private theorem countLoc (c : Call) : c.conn + countOffset ∈ writeLocations c := by
+theorem countLoc (c : Call) : c.conn + countOffset ∈ writeLocations c := by
   unfold writeLocations
   exact List.mem_append_right _ (by simp)
 
