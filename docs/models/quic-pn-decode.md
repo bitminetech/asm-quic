@@ -72,8 +72,23 @@ The replay log SHA-256 is
 The assignment depends on `propext`, `Classical.choice` and `Quot.sound`.
 [Frozen expected type](../../lean/Expected/QuicPNDecodeARM64Fixed.lean).
 
+## x86-64 and RISC-V
+
+The fixed x86-64 trace proof covers all 55 instructions in the exact
+182-byte image. It proves the same trace for different input words with
+matching public addresses. The trace includes three input loads, one
+output store and the stack access on return. The return PC, stack
+adjustment and preserved registers agree with the ABI. Status and output
+equivalence remain open. The current trace and boundary proofs pass with
+`propext`, `Classical.choice` and `Quot.sound`.
+[Proof source](../../lean/Proofs/QuicPNDecodeX86_64Fixed.lean).
+
+The RISC-V decoder proof checks all base and compressed instruction
+encodings and boundaries of the exact 182-byte image with pinned Sail.
+It assumes Zca is enabled and Zicfilp is disabled. Its decoder and image
+proofs pass with the same axiom set. Full fetched execution remains open.
+[Proof source](../../lean/Proofs/QuicPNDecodeRISCV64FixedDecode.lean).
+
 The earlier ARM64 proof at `92b1288` covers the superseded `e4182e5` image
-with the three input words treated as public. The active x86-64 and RISC-V
-images have linked-disassembly schedule checks and runtime comparisons.
-Their full fetched-execution proofs and the official Section 8 gates
-remain open.
+with the three input words treated as public. The official Section 8
+gates remain open for the active implementation.
