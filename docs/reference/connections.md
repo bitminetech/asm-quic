@@ -147,6 +147,7 @@ quic_space(space, offset) -> status
 - [RFC 9002 §4.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-4.1) defines separate recovery spaces and puts 0-RTT and 1-RTT in the same space. [Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.2) lists the three categories.
 - [Connection layout](../../include/state.inc) assigns indices 0 through 2, with `C_SPACES` at byte 344 and `SP_SIZE` equal to 496.
 - [Lean reference](../../lean/Reference/QuicSpace.lean) maps these categories to byte offsets. The pinned ETHLIB source, [c8ebfeda](https://github.com/bitminetech/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic), models packet number handling within a space. The category-to-record mapping is defined here.
+- [Development verification](../formal/quic-space.md) records the seven linked profiles and entry premises.
 
 ## Function `quic_conn_find`
 
