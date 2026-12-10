@@ -147,8 +147,24 @@ Tells whether the ring of sent packets has room.
 ### Signature
 
 ```
-quic_ring_free() -> free
+quic_ring_free(connection, free) -> status
 ```
+
+### Arguments and outputs
+
+- `connection`: an 8-byte-aligned readable connection value covering the
+  `C_SENT_CAP` and `C_SENT_COUNT` fields in `include/state.inc`. Both fields
+  are little-endian unsigned 64-bit values; count includes live and gone
+  records. The caller establishes the connection's accessible extent.
+- `free`: a disjoint, 8-byte-aligned writable 8-byte output. The helper writes
+  1 exactly when `C_SENT_COUNT < C_SENT_CAP` as unsigned values, otherwise 0.
+  It reads no other connection field and does not change the connection.
+- The return status is always 0 for valid arguments. Invalid pointers or
+  insufficient accessible extents violate the entry requirements.
+
+This ring-capacity rule is local to this repository. RFC 9002 describes loss
+recovery but does not specify this storage representation. The independent
+local Lean reference is `lean/Reference/QuicRingFree.lean`.
 
 ### Function never
 
@@ -163,7 +179,7 @@ quic_ring_free() -> free
 - Role: L0.
 - Symbol: `quic_ring_free`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1.
+- Argument order: connection input, then free output.
 
 ## Function `quic_record_at`
 
