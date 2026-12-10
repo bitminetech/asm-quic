@@ -1,9 +1,16 @@
 #!/bin/sh
 # Trusted CI entry point. Invoke a reviewed copy from outside the candidate.
-# Usage: trusted-dir candidate-proof-dir runner config-name config-sha256 image@sha256:...
+# Usage: [--target put16|put24] trusted-dir candidate-proof-dir runner config-name config-sha256 image@sha256:...
 # The trusted caller pins this script, the verifier closure, the config digest,
 # and the image digest. The config must name the exact CI-produced ELF digest.
 set -eu
+target=put16
+if [ "${1-}" = --target ]; then
+    [ "$#" -ge 2 ] || { echo 'missing target' >&2; exit 2; }
+    target=$2
+    shift 2
+fi
+case "$target" in put16|put24) ;; *) echo 'unsupported target' >&2; exit 2 ;; esac
 [ "$#" -eq 6 ] || { echo 'expected trusted-dir candidate-proof-dir runner config-name config-sha256 image@sha256:...' >&2; exit 2; }
 trusted=$(cd "$1" && pwd -P)
 candidate=$(cd "$2" && pwd -P)
@@ -22,6 +29,6 @@ docker run --rm --network=none --read-only --cap-drop=ALL --security-opt=no-new-
     --mount "type=bind,src=$candidate,dst=/candidate,readonly" \
     --mount "type=bind,src=$artifact,dst=/runner,readonly" \
     "$image" python3 /trusted/verifier/tests/runner/check_put16_arm64_equal.py \
-    --config "/trusted/$config" --config-sha256 "$config_sha" \
+    --target "$target" --config "/trusted/$config" --config-sha256 "$config_sha" \
     --trusted-oleans /trusted/oleans --lean-bin /opt/lean/bin/lean \
     --candidate-dir /candidate --image /trusted/expected-image.bin --artifact /runner
