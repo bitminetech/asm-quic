@@ -674,6 +674,9 @@ in-flight packets. The transition applies the library's integer-byte policy.
 
 - [Lean ACK transition](../../lean/Reference/QuicCCAcked.lean).
 
+See [the development evidence](../models/quic-cc-acked.md) for the Lean scope,
+exact linked images and replay results.
+
 ## Function `quic_cc_lost`
 
 Applies a loss-triggered NewReno congestion event.
