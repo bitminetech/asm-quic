@@ -57,6 +57,13 @@ theorem modeled_data_addresses_from_entry (c : Context) : modeledDataAddresses c
   simp only [modeledDataAddresses, observedReg, p0, p2, ps.2.1, ps.2.2.1,
     c.entry.inputReg, dest2, dest4, dest5, Option.map_some]
 
+theorem modeled_public_trace (a b : Context) (eq : PublicEquivalent a b) :
+    modeledPCs a = modeledPCs b ∧ modeledDataAddresses a = modeledDataAddresses b := by
+  rcases eq with ⟨hpc, hi, ho⟩
+  constructor
+  · rw [modeled_pcs_from_entry a, modeled_pcs_from_entry b, hpc]
+  · rw [modeled_data_addresses_from_entry a, modeled_data_addresses_from_entry b, hi, ho]
+
 theorem execution : Execution := by
   intro c
   exact whole_call c.entry

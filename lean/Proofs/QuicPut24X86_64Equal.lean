@@ -4,6 +4,20 @@ import Proofs.QuicPut24X86_64
 namespace Quic.Put24.X86_64
 open X86
 
+/-- The public PC/address projection is the same when observed from actual
+    program-indexed states of public-equivalent entries. -/
+theorem modeled_public_trace (b₁ b₂ : Val) (s₁ s₂ : Cpu)
+    (entry₁ : ScopedEntry b₁ s₁) (entry₂ : ScopedEntry b₂ s₂)
+    (eq : PublicEquivalent b₁ b₂ s₁ s₂) :
+    modeledPCs b₁ s₁ = modeledPCs b₂ s₂ ∧
+    modeledDataAddresses b₁ s₁ = modeledDataAddresses b₂ s₂ := by
+  rcases eq with ⟨hbase, hinput, houtput, hstack⟩
+  constructor
+  · rw [modeled_pcs_from_entry b₁ s₁ entry₁.1 entry₁.2.1,
+      modeled_pcs_from_entry b₂ s₂ entry₂.1 entry₂.2.1, hbase]
+  · rw [modeled_data_addresses_from_entry b₁ s₁ entry₁.1 entry₁.2.1,
+      modeled_data_addresses_from_entry b₂ s₂ entry₂.1 entry₂.2.1, hinput, houtput, hstack]
+
 theorem entry_target (base : Val) (s : Cpu) (h : ScopedEntry base s) :
     canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true := by
   rcases h with ⟨_, running, _, _, _, _, _, _, _, _, disjoint, target⟩
