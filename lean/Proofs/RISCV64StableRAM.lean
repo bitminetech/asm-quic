@@ -28,6 +28,53 @@ theorem patch_put_commute (s : RAMMachine) (physical : Address) (byte : BitVec 8
     (r : Register) (v : RegisterType r) :
     put (patchRAM s physical byte) r v = patchRAM (put s r v) physical byte := rfl
 
+theorem frame_refl (footprint : Nat → Prop) (s : RAMMachine) : ProtectedFrame footprint s s := by
+  constructor
+  · intro _ _; rfl
+  · intro _ _; rfl
+
+theorem frame_trans {footprint : Nat → Prop} {a b c : RAMMachine}
+    (ab : ProtectedFrame footprint a b) (bc : ProtectedFrame footprint b c) :
+    ProtectedFrame footprint a c := by
+  exact ⟨controls_trans ab.1 bc.1, fun i h => (ab.2 i h).trans (bc.2 i h)⟩
+
+theorem frame_put (footprint : Nat → Prop) (s : RAMMachine)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r) :
+    ProtectedFrame footprint s (put s r v) := by
+  exact ⟨controls_put_scratch s r v scratch, by intro _ _; rfl⟩
+
+theorem frame_patch (footprint : Nat → Prop) (s : RAMMachine)
+    (physical : Address) (byte : BitVec 8) (separate : ¬ footprint physical.toNat) :
+    ProtectedFrame footprint s (patchRAM s physical byte) := by
+  refine ⟨controls_patch s physical byte, ?_⟩
+  intro i hi
+  apply Eq.symm
+  apply patchRAM_outside
+  intro equal
+  exact separate (equal ▸ hi)
+
+/-- Transport a fetch granule grant across any framed execution prefix. -/
+theorem fetchGranules_of_frame
+    {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    {s t : RAMMachine} (frame : ProtectedFrame footprint s t)
+    (pc : Address) (half high : BitVec 16)
+    (wordScope : scope pc 4 (.InstructionFetch ()))
+    (lowScope : scope pc 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 2#64) 2 (.InstructionFetch ()))
+    (grant : FetchGranules mapping s pc half high) : FetchGranules mapping t pc half high := by
+  constructor
+  · intro aligned
+    obtain ⟨read, image⟩ := grant.word aligned
+    exact ⟨platform.transport s t pc 4 _ frame.1 frame.2 wordScope read, image⟩
+  · intro aligned
+    obtain ⟨read, image⟩ := grant.low aligned
+    exact ⟨platform.transport s t pc 2 _ frame.1 frame.2 lowScope read, image⟩
+  · intro aligned full
+    obtain ⟨read, image⟩ := grant.upper aligned full
+    exact ⟨platform.transport s t (pc + 2#64) 2 _ frame.1 frame.2 upperScope read, image⟩
+
 /-- Register-only changes preserve scoped ordinary read and write grants. -/
 theorem ordinaryRead_after_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
