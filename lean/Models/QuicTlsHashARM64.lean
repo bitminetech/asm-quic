@@ -73,4 +73,22 @@ def ReadyBeforeCall (s : State) : Prop :=
   (s.sp.toNat ≤ p.toNat ∨ p.toNat + 7464 ≤ s.sp.toNat - 416) ∧
   (s.sp.toNat ≤ q.toNat ∨ q.toNat + 32 ≤ s.sp.toNat - 416)
 
+structure TlsLayout (s : State) : Prop where
+  aligned : (s.readReg64 .x0).toNat % 8 = 0
+  extent : (s.readReg64 .x0).toNat + 8168 ≤ 2^64
+  size : (s.mem.read64 (s.readReg64 .x0 + 704)).toNat = 7464
+  offset : (s.mem.read64 (s.readReg64 .x0 + 704 + 8)).toNat = 24
+  count : (s.mem.read64 (s.readReg64 .x0 + 704 + 16)).toNat ≤ 7440
+  readHeader : s.mem.canRead (s.readReg64 .x0 + 704) 24 = true
+  readBytes : s.mem.canRead (s.readReg64 .x0 + 704 + 24)
+    (s.mem.read64 (s.readReg64 .x0 + 704 + 16)).toNat = true
+  writeDigest : s.mem.canWrite (s.readReg64 .x0 + 616) 32 = true
+  running : s.status = .Running
+  stackLower : 416 ≤ s.sp.toNat
+  stackAligned : s.sp.toNat % 16 = 0
+  stackRead : s.mem.canRead (s.sp - 416) 416 = true
+  stackWrite : s.mem.canWrite (s.sp - 416) 416 = true
+  separate : s.sp.toNat ≤ (s.readReg64 .x0).toNat ∨
+    (s.readReg64 .x0).toNat + 8168 ≤ s.sp.toNat - 416
+
 end Quic.TlsHash.ARM64
