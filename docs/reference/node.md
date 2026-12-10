@@ -1490,6 +1490,7 @@ quic_vput2(value, out) -> status
 
 - `equal`, x86-64: scoped machine call matches the reference. Statement: [`Quic.Vput2.X86_64.EqualExpected`](../../lean/Requirements/QuicVput2X86_64Equal.lean).
 - `equal`, ARM64: scoped machine call matches the reference. Statement: [`Quic.Vput2.ARM64.EqualExpected`](../../lean/Requirements/QuicVput2ARM64Equal.lean).
+- `equal`, RISC-V 64: scoped machine call matches the reference. Statement: [`Quic.Vput2.RISCV64Entry.EqualExpected`](../../lean/Requirements/QuicVput2RISCV64Equal.lean).
 - The [model boundaries](../models/quic-vput2.md) record the development evidence and remaining assumptions.
 
 ## Function `quic_vget`
