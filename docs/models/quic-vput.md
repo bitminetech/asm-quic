@@ -39,10 +39,13 @@ status and encoding, physical memory frame, return state and public
 instruction and data address trace. The modeled leaf terminates within
 62 fetched instructions.
 
-The scalar dispatcher follows the generated Sail instruction-family
-selection for these sites. The proof uses the scoped dispatcher. The
-relationship to the upstream full dispatcher is an external audit
-boundary.
+The scoped dispatcher was compared with `LeanRV64D/InstsEnd.lean` at
+`sail-riscv-lean@51c635c460125ac87955d061fcd902ce03b8011f`, SHA-256
+`7439452a71529a2eccbcec9d0496d01e9fee309785d7893201a0421bc38186f6`.
+The upstream full dispatcher selects the same scalar handlers directly
+and invokes the same generated expansion functions for the compressed
+forms. The relationship to the upstream full dispatcher is an external
+audit boundary.
 
 ## Independent replay
 
