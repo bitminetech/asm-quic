@@ -1,0 +1,48 @@
+{
+  "symbol": "quic_ring_free",
+  "format": "elf64-x86-64",
+  "instructions": [
+    {
+      "offset": 0,
+      "bytes": "488b87a8080000",
+      "asm": "mov rax, qword ptr [rdi + 0x8a8]",
+      "model": "loadCount: mov q (reg rax) (mem rdi + 0x8a8)"
+    },
+    {
+      "offset": 7,
+      "bytes": "483b8798080000",
+      "asm": "cmp rax, qword ptr [rdi + 0x898]",
+      "model": "compareCapacity: bin cmp q (reg rax) (mem rdi + 0x898)"
+    },
+    {
+      "offset": 14,
+      "bytes": "0f92c0",
+      "asm": "setb al",
+      "model": "selectBelow: setcc b (reg rax)"
+    },
+    {
+      "offset": 17,
+      "bytes": "0fb6c0",
+      "asm": "movzx eax, al",
+      "model": "zeroExtend: movx zero d b rax (reg rax)"
+    },
+    {
+      "offset": 20,
+      "bytes": "488906",
+      "asm": "mov qword ptr [rsi], rax",
+      "model": "storeOutput: mov q (mem rsi) (reg rax)"
+    },
+    {
+      "offset": 23,
+      "bytes": "31c0",
+      "asm": "xor eax, eax",
+      "model": "clearStatus: bin xor d (reg rax) (reg rax)"
+    },
+    {
+      "offset": 25,
+      "bytes": "c3",
+      "asm": "ret",
+      "model": "returnInstruction: ret"
+    }
+  ]
+}

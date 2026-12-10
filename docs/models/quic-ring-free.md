@@ -1,5 +1,9 @@
 # `quic_ring_free` development evidence
 
+The [registered Section 8 baseline](../formal/quic-ring-free.md) adds
+profile-specific linked and runtime conditions to the scoped development
+evidence recorded here.
+
 ## Source
 
 The [Lean reference](../../lean/Reference/QuicRingFree.lean) implements the

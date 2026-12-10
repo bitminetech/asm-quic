@@ -10,13 +10,13 @@ private theorem value_reference (c : Context) : value c.p = referenceWord c := b
     UInt64.toNat]
   split <;> rfl
 
-private theorem exactEffect : ExactEffect := by
+theorem exactEffect : ExactEffect := by
   intro c
   change (patchWord (put (call4 c.p) .nextPC (c.p.pc + 18)) _ _).mem = _
   rw [value_reference c]
   rfl
 
-private theorem referenceGuarantee : ReferenceGuarantee := by
+theorem referenceGuarantee : ReferenceGuarantee := by
   intro c i hi
   unfold outputByte
   rw [exactEffect c]
@@ -32,7 +32,7 @@ private theorem frameGuarantee : FrameGuarantee := by
   rw [exactEffect c]
   exact patchWord_outside c.p.entry c.p.physical (referenceWord c) index outside
 
-private theorem callGuarantee : CallGuarantee := by
+theorem callGuarantee : CallGuarantee := by
   intro c
   refine ⟨?_, ?_, ?_⟩
   · simp [call7, call6, advance, put, Std.ExtDHashMap.get?_insert]
@@ -42,11 +42,11 @@ private theorem callGuarantee : CallGuarantee := by
       show List.range 8 = [0,1,2,3,4,5,6,7] by decide, Std.ExtDHashMap.get?_insert,
       Ne.symm pc, Ne.symm next, Ne.symm status, Ne.symm tmp0, Ne.symm tmp1, Ne.symm tmp2]
 
-private theorem execution : Execution := by
+theorem execution : Execution := by
   intro c
   exact (retirement_prefixes c).2.2.2.2.2.2
 
-private theorem observations : Observations := by
+theorem observations : Observations := by
   intro c
   have ps := retirement_prefixes c
   have start : (retireSteps 0).run c.p.entry = .ok true c.p.entry := rfl

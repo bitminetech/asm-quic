@@ -197,13 +197,13 @@ returns status 0, and preserves the connection and nonvolatile registers.
 
 ### Proofs
 
-Developer candidates for proof ID `equal` under the [leaf model and calling assumptions](../models/quic-ring-free.md).
-
-| ISA | Candidate theorem | Expected statement |
-|---|---|---|
-| ARM64 | `Quic.RingFree.ARM64.equal` | [`Quic.RingFree.ARM64.EqualExpected`](../../lean/Requirements/QuicRingFreeARM64Equal.lean) |
-| x86-64 | `Quic.RingFree.X86_64.equal` | [`Quic.RingFree.X86_64.EqualExpected`](../../lean/Requirements/QuicRingFreeX86_64Equal.lean) |
-| RISC-V | `Quic.RingFree.RISCV64.equal` | [`Quic.RingFree.RISCV64.EqualExpected`](../../lean/Requirements/QuicRingFreeRISCV64Equal.lean) |
+Proof ID `equal` is registered for the seven core profiles in the
+[Section 8 baseline](../formal/quic-ring-free.md#registered-section-8-baseline).
+The registration records the theorem names, linked development builds,
+runtime premises, and remaining checks. The public values are the platform
+profile, addresses and extents. The only disclosed input-dependent value is
+the Boolean result. The caller treats scratch register and flag clobbers
+as private and controls invocation timing and use of the result.
 
 ## Function `quic_record_at`
 
