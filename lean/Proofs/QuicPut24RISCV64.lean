@@ -281,4 +281,52 @@ theorem store_mapped (s : Machine) (pointer physical data : BitVec 64)
   apply store_byte s _ imm src data sourceRead
   exact Quic.RISCV64.LinuxRAM.registerByteWrite (r 11) pointerRead ram (data.truncate 8)
 
+/-- Site-family dispatch for this helper. Unsupported instructions fail closed.
+    Correspondence with the upstream generic dispatcher requires the separately
+    pinned dispatch extraction; this definition does not assert that boundary. -/
+def executeSite : instruction → SailM ExecutionResult
+  | .C_LD (imm, .Cregidx src, .Cregidx dst) =>
+      if imm = 0 ∧ src = 2 ∧ dst = 4 then execute_LOAD 0 (r 10) (r 12) false 8
+      else pure (.Illegal_Instruction ())
+  | .SHIFTIOP (amount, .Regidx src, .Regidx dst, .SRLI) =>
+      if amount = 16 ∧ src = 12 ∧ dst = 5 then execute_SHIFTIOP 16 (r 12) (r 5) .SRLI
+      else if amount = 8 ∧ src = 12 ∧ dst = 5 then execute_SHIFTIOP 8 (r 12) (r 5) .SRLI
+      else pure (.Illegal_Instruction ())
+  | .STORE (imm, .Regidx src, .Regidx dst, width) =>
+      if imm = 0 ∧ src = 5 ∧ dst = 11 ∧ width = 1 then execute_STORE 0 (r 5) (r 11) 1
+      else if imm = 1 ∧ src = 5 ∧ dst = 11 ∧ width = 1 then execute_STORE 1 (r 5) (r 11) 1
+      else if imm = 2 ∧ src = 12 ∧ dst = 11 ∧ width = 1 then execute_STORE 2 (r 12) (r 11) 1
+      else pure (.Illegal_Instruction ())
+  | .C_LI (imm, .Regidx dst) =>
+      if imm = 0 ∧ dst = 10 then execute_ITYPE 0 (r 0) (r 10) .ADDI
+      else pure (.Illegal_Instruction ())
+  | .C_JR (.Regidx src) =>
+      if src = 1 then execute_JALR 0 (r 1) (r 0)
+      else pure (.Illegal_Instruction ())
+  | _ => pure (.Illegal_Instruction ())
+
+theorem dispatch_load : executeSite (.C_LD (0, c 2, c 4)) =
+    execute_LOAD 0 (r 10) (r 12) false 8 := rfl
+
+theorem dispatch_shift16 : executeSite (.SHIFTIOP (16, r 12, r 5, .SRLI)) =
+    execute_SHIFTIOP 16 (r 12) (r 5) .SRLI := rfl
+
+theorem dispatch_shift8 : executeSite (.SHIFTIOP (8, r 12, r 5, .SRLI)) =
+    execute_SHIFTIOP 8 (r 12) (r 5) .SRLI := rfl
+
+theorem dispatch_store0 : executeSite (.STORE (0, r 5, r 11, 1)) =
+    execute_STORE 0 (r 5) (r 11) 1 := rfl
+
+theorem dispatch_store1 : executeSite (.STORE (1, r 5, r 11, 1)) =
+    execute_STORE 1 (r 5) (r 11) 1 := rfl
+
+theorem dispatch_store2 : executeSite (.STORE (2, r 12, r 11, 1)) =
+    execute_STORE 2 (r 12) (r 11) 1 := rfl
+
+theorem dispatch_zero : executeSite (.C_LI (0, r 10)) =
+    execute_ITYPE 0 (r 0) (r 10) .ADDI := rfl
+
+theorem dispatch_return : executeSite (.C_JR (r 1)) =
+    execute_JALR 0 (r 1) (r 0) := rfl
+
 end Quic.Put24.RISCV64
