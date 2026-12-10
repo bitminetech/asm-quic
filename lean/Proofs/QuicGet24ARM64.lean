@@ -641,4 +641,24 @@ theorem modeledTrace_fixed (base : BitVec 64) (s : State)
     observe (executePrefix base s 8) instructions[8]!] = _
   simp [expectedTrace, observe, instructions, pc0, pc1, pc2, pc3, pc4, pc5, pc6, pc7, pc8, a0, a1, a2, out6]
 
+theorem counted_replay_conditional (base : BitVec 64) (s : State)
+    (ready : ∀ i : Fin words.length,
+      HasImage base (executePrefix base s i.val).mem ∧
+      (executePrefix base s i.val).status = .Running ∧
+      (executePrefix base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    CountedSteps (program base) 9 s (executeDecoded base s) := by
+  have one (i : Fin words.length) := step_prefix base s i (ready i).1 (ready i).2.1 (ready i).2.2
+  have run : CountedSteps (program base) 9 (executePrefix base s 0) (executePrefix base s 9) := by
+    refine .next (one ⟨0, by decide⟩) ?_
+    refine .next (one ⟨1, by decide⟩) ?_
+    refine .next (one ⟨2, by decide⟩) ?_
+    refine .next (one ⟨3, by decide⟩) ?_
+    refine .next (one ⟨4, by decide⟩) ?_
+    refine .next (one ⟨5, by decide⟩) ?_
+    refine .next (one ⟨6, by decide⟩) ?_
+    refine .next (one ⟨7, by decide⟩) ?_
+    refine .next (one ⟨8, by decide⟩) ?_
+    exact .zero _
+  simpa [executePrefix, executeDecoded, instructions] using run
+
 end Quic.Get24.ARM64
