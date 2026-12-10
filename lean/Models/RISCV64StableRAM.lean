@@ -2,7 +2,7 @@ import Models.RISCV64LinuxRAM
 
 noncomputable section
 namespace Quic.RISCV64.LinuxRAM
-open LeanRV64D Sail.ConcurrencyInterfaceV1
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
 /-- Registers modified by these leaf helpers. Every other register, including
 translation and privilege controls, must be preserved by an admissible step. -/
@@ -17,6 +17,18 @@ def ControlsAgree (s t : RAMMachine) : Prop :=
 rely agree across two states. -/
 def ProtectedFrame (footprint : Nat → Prop) (s t : RAMMachine) : Prop :=
   ControlsAgree s t ∧ ∀ i, footprint i → s.mem[i]? = t.mem[i]?
+
+/-- Initial mapped instruction-fetch grant; this definition is available to an
+independently pinned expected statement without importing candidate proofs. -/
+structure InitialFetchGranules (mapping : LinuxMapping) (s : RAMMachine) (pc : Address)
+    (half high : BitVec 16) : Prop where
+  word : is_aligned_vaddr (.Virtaddr pc) 4 = true →
+    OrdinaryRead mapping s pc 4 (.InstructionFetch ()) ∧ mappedBytes mapping pc 4 = high ++ half
+  low : is_aligned_vaddr (.Virtaddr pc) 4 = false →
+    OrdinaryRead mapping s pc 2 (.InstructionFetch ()) ∧ mappedBytes mapping pc 2 = half
+  upper : is_aligned_vaddr (.Virtaddr pc) 4 = false → isRVC half = false →
+    OrdinaryRead mapping s (pc + 2#64) 2 (.InstructionFetch ()) ∧
+      mappedBytes mapping (pc + 2#64) 2 = high
 
 /-- Named platform boundary, not a theorem about Linux page tables. The
 footprint physical footprint covers the translation structures and all bytes
