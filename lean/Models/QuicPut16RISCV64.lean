@@ -1,6 +1,10 @@
 import LeanRV64D.InstsEnd
 
+noncomputable section
+
 namespace Quic.Put16.RISCV64
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
 /-- Linux RV64GC object bytes, including compressed instructions; binding to
 an exact executable is a separate obligation. -/
@@ -9,5 +13,31 @@ def bytes : List UInt8 :=
    0x03, 0x46, 0x05, 0x00, 0xa3, 0x80, 0xc5, 0x00, 0x01, 0x45, 0x82, 0x80]
 
 def offsets : List Nat := [0, 4, 6, 10, 14, 18, 20]
+
+/-- Site-family dispatcher; its correspondence to Sail's full dispatcher is
+an additional proof or trust obligation. Unsupported forms fail closed. -/
+def executeSite : instruction → SailM ExecutionResult
+  | .LOAD (imm, .Regidx src, .Regidx dst, u, width) =>
+      if imm = 0 ∧ src = 10 ∧ dst = 12 ∧ u ∧ width = 4 then
+        execute_LOAD 0 (.Regidx 10) (.Regidx 12) true 4
+      else if imm = 0 ∧ src = 10 ∧ dst = 12 ∧ u ∧ width = 1 then
+        execute_LOAD 0 (.Regidx 10) (.Regidx 12) true 1
+      else pure (.Illegal_Instruction ())
+  | .C_SRLI (amount, .Cregidx dst) =>
+      if amount = 8 ∧ dst = 4 then execute_SHIFTIOP 8 (.Regidx 12) (.Regidx 12) .SRLI
+      else pure (.Illegal_Instruction ())
+  | .STORE (imm, .Regidx src, .Regidx dst, width) =>
+      if imm = 0 ∧ src = 12 ∧ dst = 11 ∧ width = 1 then
+        execute_STORE 0 (.Regidx 12) (.Regidx 11) 1
+      else if imm = 1 ∧ src = 12 ∧ dst = 11 ∧ width = 1 then
+        execute_STORE 1 (.Regidx 12) (.Regidx 11) 1
+      else pure (.Illegal_Instruction ())
+  | .C_LI (imm, .Regidx dst) =>
+      if imm = 0 ∧ dst = 10 then execute_ITYPE 0 (.Regidx 0) (.Regidx 10) .ADDI
+      else pure (.Illegal_Instruction ())
+  | .C_JR (.Regidx src) =>
+      if src = 1 then execute_JALR 0 (.Regidx 1) (.Regidx 0)
+      else pure (.Illegal_Instruction ())
+  | _ => pure (.Illegal_Instruction ())
 
 end Quic.Put16.RISCV64
