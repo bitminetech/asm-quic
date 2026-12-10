@@ -1,0 +1,26 @@
+import Arm64.Trusted.ISA.Semantics
+
+namespace Quic.Get24.ARM64
+
+open Arm64
+
+/-- Expected words for the nine instructions in the callable symbol. The built
+artifact and the loaded program remain separate verification obligations. -/
+def words : List (BitVec 32) :=
+  [0x39400004, 0x39400402, 0x39400803, 0x53103c84, 0x2a022084,
+   0x2a030084, 0xf9000024, 0xd2800000, 0xd65f03c0]
+
+def instructions : List Instr :=
+  [.ldr .W32 .B8 false (.gpr 4) (.Offset (.gpr 0) 0),
+   .ldr .W32 .B8 false (.gpr 2) (.Offset (.gpr 0) 1),
+   .ldr .W32 .B8 false (.gpr 3) (.Offset (.gpr 0) 2),
+   .bitfield .W32 .UBFM (.gpr 4) (.gpr 4) 16 15,
+   .logicalShift .W32 .ORR (.gpr 4) (.gpr 4) (.gpr 2) .LSL 8,
+   .logicalShift .W32 .ORR (.gpr 4) (.gpr 4) (.gpr 3) .LSL 0,
+   .str .X64 (.gpr 4) (.Offset (.gpr 1) 0),
+   .moveWide .W64 .MOVZ (.gpr 0) 0 0,
+   .ret (.gpr 30)]
+
+def program (base : BitVec 64) : Program := Program.ofWords base words
+
+end Quic.Get24.ARM64
