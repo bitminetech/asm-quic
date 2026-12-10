@@ -188,4 +188,17 @@ theorem loads_arithmetic_reference (s : State) (base : BitVec 64) :
   all_goals simp [afterLoads, State.readReg32, State.readReg64, State.writeReg64,
     State.advancePC, RegFile.read, RegFile.write]
 
+/-- The final three decoded operations write the result, clear X0, and return. -/
+theorem finish_effect (s : State) (base : BitVec 64)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true) :
+    let t := finish base s
+    t.mem = s.mem.write64 (s.readReg64 (.gpr 1)) (s.readReg64 (.gpr 4)) ∧
+    t.readReg64 (.gpr 0) = 0 ∧ t.pc = s.readReg64 (.gpr 30) ∧
+    t.sp = s.sp ∧ t.status = s.status := by
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [output_store s base writable, clear_status, return_to_link]
+  simp [State.readReg64, State.writeReg64, State.setMem, State.advancePC,
+    State.setPC, RegFile.read, RegFile.write]
+
 end Quic.Get24.ARM64

@@ -37,6 +37,12 @@ def arithmetic (base : BitVec 64) (s : State) : State :=
    .logicalShift .W32 .ORR (.gpr 4) (.gpr 4) (.gpr 3) .LSL 0].foldl
      (fun state instruction => (program base).evalInst instruction state) s
 
+/-- Remaining store, status, and return instructions after the loads and arithmetic. -/
+def finish (base : BitVec 64) (s : State) : State :=
+  [.str .X64 (.gpr 4) (.Offset (.gpr 1) 0),
+   .moveWide .W64 .MOVZ (.gpr 0) 0 0, .ret (.gpr 30)].foldl
+     (fun state instruction => (program base).evalInst instruction state) s
+
 /-- Loader condition for each instruction word. This does not assert that the
 built object contains the words; artifact binding is a separate obligation. -/
 def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
