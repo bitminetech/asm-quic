@@ -37,7 +37,7 @@ theorem adjust {base : Val} {s t : Cpu} (e : EntryConditions link base s)
     rfl
   simpa only [run] using fetched
 
-private theorem pop_instruction (n : Nat) (fit : n < 6) :
+theorem pop_instruction (n : Nat) (fit : n < 6) :
     (instructions link)[11+n]!.2 = ⟨.pop .q (.reg (spillRegister (5-n))), if n < 4 then 2 else 1⟩ ∧
     (instructions link)[11+n]!.1 + (if n < 4 then 2 else 1) = (instructions link)[11+(n+1)]!.1 := by
   have cases : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 := by omega

@@ -16,7 +16,7 @@ theorem observed_entry (base delta : BitVec 64) (s : State)
     (by rw [saved.2.2.2.2, e.pc]) callImage
   exact begin.trans called
 
-private theorem observed_return (base delta : BitVec 64) (s t : State)
+theorem observed_return (base delta : BitVec 64) (s t : State)
     (e : EntryConditions base delta s)
     (post : ShaReturn (expectedCall base delta (savePrologue base s)) t) :
     ObservedReplay (program base) t (restoreTrace base (s.sp - 96) (s.readReg64 .lr))

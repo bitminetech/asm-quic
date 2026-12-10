@@ -6,7 +6,7 @@ import Proofs.QuicTlsHashRISCV64Trace
 
 namespace Quic.TlsHash.LinkedProfiles
 
-private theorem arm64_ready_and_public (os : OS) (slide : Address) (s : Arm64.State)
+theorem arm64_ready_and_public (os : OS) (slide : Address) (s : Arm64.State)
     (entry : Arm64Entry os slide s) :
     let base := slide + arm64Entry os
     let delta := arm64Delta os
@@ -47,7 +47,7 @@ private theorem arm64_ready_and_public (os : OS) (slide : Address) (s : Arm64.St
   rw [call.2.2.1, call.2.2.2, call.2.1, stack, mem, saved.1, saved.2.2.1, header]
   rfl
 
-private theorem x86_ready_and_public (os : OS) (slide : Address) (s : X86.Cpu)
+theorem x86_ready_and_public (os : OS) (slide : Address) (s : X86.Cpu)
     (entry : X86Entry os slide s) :
     let profile := x86Profile os
     let base := slide + x86Entry os
@@ -74,7 +74,7 @@ private theorem x86_ready_and_public (os : OS) (slide : Address) (s : X86.Cpu)
   rfl
 
 open Quic.RISCV64.LinuxRAM in
-private theorem riscv_ready_and_public (p : RISCV64.Placement) (slide : Address) (s : RAMMachine)
+theorem riscv_ready_and_public (p : RISCV64.Placement) (slide : Address) (s : RAMMachine)
     (entry : RISCVEntry p slide s) :
     let base := slide + riscvEntry
     let entered := RISCV64.entered (profile := .linux) p s base

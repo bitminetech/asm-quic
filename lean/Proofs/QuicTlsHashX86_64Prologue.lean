@@ -84,7 +84,7 @@ theorem spill_one_less (s : Cpu) (n : Nat) : spillAddress s n - 8#64 = spillAddr
     s.regs.rsp - BitVec.ofNat 64 (8 * (n + 1))
   rw [offset, BitVec.ofNat_add, BitVec.sub_sub]
 
-private theorem push_instruction (n : Nat) (fit : n < 6) :
+theorem push_instruction (n : Nat) (fit : n < 6) :
     (instructions link)[n]!.2 = ⟨.push .q (.reg (spillRegister n)), if n < 2 then 1 else 2⟩ ∧
     (instructions link)[n]!.1 + (if n < 2 then 1 else 2) = (instructions link)[n + 1]!.1 := by
   have cases : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 := by omega

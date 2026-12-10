@@ -175,3 +175,42 @@ and publications, and a length-dependent retirement bound. The fresh
 | Access checks | ARM64, x86-64 and Linux RISC-V | The ARM64 mapping supplies checked permissions. The x86-64 host supplies permissions for the total memory model. The RISC-V Linux boundary supplies the pinned Sail CPU and ordinary RAM translation, physical separation, permissions and stable mappings. |
 | SHA execution and effects | All seven profiles | The crypto contract owner supplies the actual fetched execution relation and complete trace for the hashed text slice at the linked target. The assumed relation establishes the SHA result, stack, memory, control-flow and effect guarantees. |
 | Timing model | Each ISA and OS profile above | The deployment owner supplies data-independent instruction latency for the used caller and crypto instructions and a timing policy that interprets equal architectural observations as equal timing under equal public environment inputs. |
+
+The target-qualified conditional proof ID is
+`Quic.TlsHash.LinkedProfiles.baseline_equal`. Its
+[expected statement](../../lean/Expected/QuicTlsHashBaseline.lean)
+covers the seven profiles at `31357f2`. The exact image and external
+callee contract are entry assumptions for this result. The §8 clauses
+map to the following checked guarantees and boundary obligations.
+
+| §8 clause | Conditional guarantee or boundary |
+|---|---|
+| Status, sufficient capacity, result, prior contents | Each admitted execution returns zero and emits 32 bytes matching the pinned EthLib hash of the original transcript. The checked entry and callee layouts establish the 32-byte extent. Equal original transcript bytes give equal status and result regardless of initial digest, scratch or saved-register values. |
+| Rollback, commit propagation | Every admitted return has zero status. The checked execution excludes a failed return that would roll back state or discard a committed effect. The contract covers the declared valid ByteList bounds, including empty transcripts and arbitrary payload bytes. |
+| Read and write bounds | Fetched caller replay fixes the instruction sites and physical-boundary read/write footprint. Every caller stack access fits, including the x86-64 incoming return read. The SHA access contract is applied to the exact measured image, public length and the call state. The digest and both private stacks are the write regions. |
+| Ownership, lifetime, retained work and transfer | The enclosing TLS owner keeps code, transcript, digest and stack available through return. The core caller performs only synchronous memory and register operations. The exact callee contract excludes OS events, callbacks and publications, so this invocation acquires or transfers no descriptor, retains no borrowed region, and creates no pending access or completion. Cancellation and duplicate completion handling belong to the OS-facing boundary and do not occur in this core invocation. |
+| Call and return convention | The fetched call reaches the measured crypto image with aligned and disjoint regions. The checked result preserves the modeled integer callee-saved state, SP and return continuation. RISC-V also preserves the Sail nonvolatile FP register state through its frame guarantee. ARM64 SIMD and x86-64 non-integer control state are outside this checked ABI projection and remain external ABI obligations. |
+| Concurrency and ordering | The isolated L0 caller uses no synchronization, starts no concurrent work, and has no callbacks. The TLS owner excludes interference with borrowed buffers and private stacks during concurrent invocations. Reads from immutable shared input are permitted under that owner condition. |
+| Termination and progress | The proof reaches the single in-process callee and the final return after the pinned instruction counts. The callee contract supplies termination and the length-dependent retirement bound. There is no polling, waiting or OS completion in the admitted invocation. |
+| Public and secret data, disclosure and timing | Public call metadata comprises the pointers, stack and return locations, and transcript length. Payload, saved registers, digest before invocation, and scratch are private. Architecturally observed control and access traces agree for every admitted execution pair with equal public metadata. The checked result discloses the digest and zero status to the TLS owner. Private stack and volatile machine state remain the owner's responsibility. Physical timing requires the deployment timing policy described above. |
+| Direct effects, failure paths, queued work and integration | The ARM64 trace and RISC-V effect state are preserved. The x86-64 bounded decoder emits only the checked ordinary caller opcodes. The supplied exact-callee contract excludes OS calls, callbacks and queued publications. No asynchronous effect or failure path occurs in the admitted executions, so no acknowledgement, cancellation, retry, durability or delivery protocol is needed for the invocation. |
+
+A fresh Lean 4.29.1 replay recompiled 58 proof modules against the
+independently frozen expected objects. The baseline and caller access
+theorems both reported only `propext`, `Classical.choice` and `Quot.sound`.
+
+The pinned ARM64 state represents the vector register file in `vregs`.
+The fetched caller uses scalar instructions throughout. The remaining
+end-to-end ABI obligation includes preservation of the low 64 bits of
+`v8`–`v15` through the linked SHA implementation under AAPCS64.
+The pinned x86-64 state represents `flags.df`, `mxcsr`, `xmm` and
+`mmx`, including MMX alias bookkeeping for x87 tags and TOP. A separate
+x87 control word is absent from the state. The outstanding ABI obligation
+covers DF at the call and return boundaries, preserved MXCSR control
+bits, and the x87 control word. The frozen result checks the common
+integer projection. Any additional target-specific nonvolatile state
+requires the corresponding platform ABI and SHA execution guarantee.
+
+The theorem remains conditional on the pinned SHA contract and external
+mapping, ownership and timing conditions. Official artifact validation
+and CI status are tracked separately from the development replay.
