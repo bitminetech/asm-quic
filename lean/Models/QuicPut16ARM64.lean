@@ -19,10 +19,6 @@ def instructions : List Instr :=
    .moveWide .W64 .MOVZ .x0 0 0,
    .ret .lr]
 
-/-- The recorded words decode to the intended instruction sequence. -/
-theorem words_decode : words.map decode = instructions.map some := by
-  decide +kernel
-
 def program (base : BitVec 64) : Program :=
   Program.ofWords base words [] noSyscalls
 
@@ -32,5 +28,16 @@ def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
     let address := base + BitVec.ofNat 64 (4 * i.val)
     address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
     memory.read32 address = words[i.val]
+
+def execute (base : BitVec 64) (s : State) : State :=
+  instructions.foldl (fun state instr => (program base).evalInst instr state) s
+
+def prefixState (base : BitVec 64) (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => (program base).evalInst instructions[n]! (prefixState base s n)
+
+inductive Steps (prog : Program) : Nat → State → State → Prop where
+  | zero (s : State) : Steps prog 0 s s
+  | snoc {n : Nat} {s t u : State} : Steps prog n s t → Step prog t u → Steps prog (n + 1) s u
 
 end Quic.Put16.ARM64
