@@ -50,7 +50,10 @@ def ShaReturn (s t : State) : Prop :=
   (∀ a, a.toNat < q.toNat ∨ q.toNat + 32 ≤ a.toNat →
     a.toNat < s.sp.toNat - 416 ∨ s.sp.toNat ≤ a.toNat →
     t.mem.read8 a = s.mem.read8 a) ∧
-  (∀ a, t.mem.perm a = s.mem.perm a) ∧ t.trace = s.trace
+  (∀ a, a.toNat < q.toNat ∨ q.toNat + 32 ≤ a.toNat →
+    a.toNat < s.sp.toNat - 416 ∨ s.sp.toNat ≤ a.toNat →
+    t.mem.cells a = s.mem.cells a) ∧
+  (∀ a, t.mem.perm a = s.mem.perm a) ∧ t.trace = s.trace ∧ t.symtab = s.symtab
 
 /-- Conditional execution guarantee of the linked crypto implementation. The
 caller supplies an execution relation for the selected linked symbol. -/
