@@ -1,0 +1,34 @@
+import Proofs.QuicPut16ARM64
+import Requirements.QuicPut16ARM64Trace
+
+namespace Quic.Put16.ARM64
+open Arm64
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- The observation projection contains only public addresses and a fixed
+sequence of accesses, independent of input and prior output bytes. -/
+theorem observations_exact (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    observations base s =
+      [.fetch base, .read (s.readReg64 .x0) 4,
+       .fetch (base + 4),
+       .fetch (base + 8), .write (s.readReg64 .x1) 1,
+       .fetch (base + 12), .read (s.readReg64 .x0) 1,
+       .fetch (base + 16), .write (s.readReg64 .x1 + 1) 1,
+       .fetch (base + 20), .fetch (base + 24), .returnTo (s.readReg64 .lr)] := by
+  simp only [observations, prefix_six, prefix_five base s entry, prefix_four base s entry,
+    prefix_three base s entry, prefix_two, prefix_one base s entry]
+  simp [prefixState, State.readReg64, State.writeReg32, State.writeReg64,
+    State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write,
+    entry.entryPC, BitVec.add_assoc]
+
+/-- No architectural observation depends on the secret input contents. -/
+theorem observations_public (base₁ base₂ : BitVec 64) (s₁ s₂ : State)
+    (entry₁ : ScopedEntry base₁ s₁) (entry₂ : ScopedEntry base₂ s₂)
+    (samePublic : PublicEquivalent base₁ s₁ base₂ s₂) :
+    observations base₁ s₁ = observations base₂ s₂ := by
+  rw [observations_exact base₁ s₁ entry₁, observations_exact base₂ s₂ entry₂]
+  rcases samePublic with ⟨rfl, h0, h1, hlr⟩
+  rw [h0, h1, hlr]
+
+end Quic.Put16.ARM64
