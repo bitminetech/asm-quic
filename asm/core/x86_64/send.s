@@ -187,14 +187,24 @@ END_FUNCTION quic_datagram
  * rbp the packet, r12 the space record, r13 the packet size.
  */
 LOCAL_FUNCTION quic_packet_finish
-    ENTER   0
+    ENTER   0, 32
     mov     %rdi, %rbp
     mov     PK_LEN_AT(%rbp), %rdi
     test    %rdi, %rdi
     jz      1f
     mov     PK_PAYLOAD(%rbp), %rsi
     add     $(PN_LEN + TAG_LEN), %rsi
+    mov     %rsi, 32(%rsp)
+    mov     %rdi, 48(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    quic_vput2
+    mov     48(%rsp), %rax
+    mov     40(%rsp), %cl
+    mov     %cl, 0(%rax)
+    mov     41(%rsp), %cl
+    mov     %cl, 1(%rax)
+    add     $2, %rax
 1:  mov     %rbx, %rdi
     mov     PK_SPACE(%rbp), %rsi
     call    quic_space
@@ -229,7 +239,7 @@ LOCAL_FUNCTION quic_packet_finish
     jne     9f
     mov     $SPACE_INITIAL, %edi
     call    quic_discard_space
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_packet_finish
 
 /* ---------------------------------------------------------------- Packets */
@@ -412,7 +422,7 @@ END_FUNCTION quic_add_ref
  * rbp space, r12 position, r13 end.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0
+    ENTER   0, 32
     mov     %rdi, %r12
     mov     %rsi, %r13
     cmpq    $CS_CLOSING, C_STATE(%rbx)      /* closing: CONNECTION_CLOSE alone */
@@ -525,7 +535,17 @@ LOCAL_FUNCTION quic_frames_out
     call    quic_vput
     mov     %rax, %rdi
     mov     (SC_FRAME + 8)(%r14), %rsi
+    mov     %rsi, 32(%rsp)
+    mov     %rdi, 48(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    quic_vput2
+    mov     48(%rsp), %rax
+    mov     40(%rsp), %cl
+    mov     %cl, 0(%rax)
+    mov     41(%rsp), %cl
+    mov     %cl, 1(%rax)
+    add     $2, %rax
     mov     %rax, %rdi
     mov     SC_SPREC(%r14), %rcx
     mov     SP_CTX(%rcx), %rsi
@@ -578,7 +598,7 @@ LOCAL_FUNCTION quic_frames_out
 85: mov     SC_SPREC(%r14), %rax            /* the probe went */
     andq    $~SPF_PROBE, SP_FLAGS(%rax)
 90: mov     %r12, %rax
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_frames_out
 
 /*
@@ -1020,7 +1040,7 @@ END_FUNCTION quic_stream_ref
  * X24 the frame overhead, X26 the bytes that fit.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 32
+    ENTER   0, 64
     mov     %rdi, (32 + 0)(%rsp)
     mov     %rsi, (32 + 8)(%rsp)
     mov     %rdx, (32 + 16)(%rsp)
@@ -1066,7 +1086,17 @@ LOCAL_FUNCTION quic_stream_frame
     call    quic_vput
     mov     %rax, %rdi
     mov     X26(%rsp), %rsi
+    mov     %rsi, 64(%rsp)
+    mov     %rdi, 80(%rsp)
+    lea     64(%rsp), %rdi
+    lea     72(%rsp), %rsi
     call    quic_vput2
+    mov     80(%rsp), %rax
+    mov     72(%rsp), %cl
+    mov     %cl, 0(%rax)
+    mov     73(%rsp), %cl
+    mov     %cl, 1(%rax)
+    add     $2, %rax
     mov     %rax, %r12
     mov     %rax, %rdi
     mov     (32 + 0)(%rsp), %rsi
@@ -1086,7 +1116,7 @@ LOCAL_FUNCTION quic_stream_frame
     jmp     9f
 8:  mov     $-1, %rax
 9:  mov     %r12, %rdx                      /* the position after */
-    LEAVE   0, 32
+    LEAVE   0, 64
 END_FUNCTION quic_stream_frame
 
 /*

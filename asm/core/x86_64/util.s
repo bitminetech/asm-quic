@@ -478,14 +478,16 @@ LOCAL_FUNCTION quic_vput
     ret
 END_FUNCTION quic_vput
 
-/* quic_vput2(dst, v) -> dst after the 2-byte varint of v. v is below 16384. A leaf. */
+/* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */
 LOCAL_FUNCTION quic_vput2
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-    or      $0x4000, %esi
-    rol     $8, %si
-    movw    %si, (%rax)
-    add     $2, %rax
+    mov     (%rdi), %rcx
+    mov     %ecx, %eax
+    shr     $8, %eax
+    or      $0x40, %eax
+    movb    %al, (%rsi)
+    movb    %cl, 1(%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_vput2
 

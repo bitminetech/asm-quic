@@ -191,14 +191,24 @@ END_FUNCTION quic_datagram
  * s2 the packet, s3 the space record.
  */
 LOCAL_FUNCTION quic_packet_finish
-    ENTER   0
+    ENTER   0, 32
     mv      s2, a0
     ld      t0, PK_LEN_AT(s2)
     beqz    t0, 1f
     ld      t1, PK_PAYLOAD(s2)
     addi    a1, t1, (PN_LEN + TAG_LEN)
     mv      a0, t0
+    sd      a1, (FL + 0)(sp)
+    sd      a0, (FL + 16)(sp)
+    addi    a0, sp, (FL + 0)
+    addi    a1, sp, (FL + 8)
     call    quic_vput2
+    ld      a0, (FL + 16)(sp)
+    lbu     a2, (FL + 8)(sp)
+    sb      a2, 0(a0)
+    lbu     a2, (FL + 9)(sp)
+    sb      a2, 1(a0)
+    addi    a0, a0, 2
 1:  mv      a0, s1
     ld      a1, PK_SPACE(s2)
     call    quic_space
@@ -241,7 +251,7 @@ LOCAL_FUNCTION quic_packet_finish
     bnez    t0, 9f
     li      a0, SPACE_INITIAL
     call    quic_discard_space
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_packet_finish
 
 /* ---------------------------------------------------------------- Packets */
@@ -422,7 +432,7 @@ END_FUNCTION quic_add_ref
  * s2 space, s3 position, s4 end, s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0
+    ENTER   0, 32
     mv      s3, a0
     mv      s4, a1
     ld      t0, C_STATE(s1)                 # closing: CONNECTION_CLOSE alone
@@ -539,7 +549,17 @@ LOCAL_FUNCTION quic_frames_out
     mv      a1, t0
     call    quic_vput
     ld      a1, (SC_FRAME + 8)(s10)
+    sd      a1, (FL + 0)(sp)
+    sd      a0, (FL + 16)(sp)
+    addi    a0, sp, (FL + 0)
+    addi    a1, sp, (FL + 8)
     call    quic_vput2
+    ld      a0, (FL + 16)(sp)
+    lbu     a2, (FL + 8)(sp)
+    sb      a2, 0(a0)
+    lbu     a2, (FL + 9)(sp)
+    sb      a2, 1(a0)
+    addi    a0, a0, 2
     ld      a1, SP_CTX(s8)
     add     a1, s9, a1
     ld      t0, SC_FRAME(s10)
@@ -594,7 +614,7 @@ LOCAL_FUNCTION quic_frames_out
     andi    t0, t0, ~SPF_PROBE
     sd      t0, SP_FLAGS(s8)
 90: mv      a0, s3
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_frames_out
 
 /*
@@ -1050,7 +1070,7 @@ END_FUNCTION quic_stream_ref
  * s2 the stream, s3 the position, s4 end, s5 the packet, s7 the slot.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 32
+    ENTER   0, 64
     sd      a0, (FL + 0)(sp)
     sd      a1, (FL + 8)(sp)
     sd      a2, (FL + 16)(sp)
@@ -1086,7 +1106,17 @@ LOCAL_FUNCTION quic_stream_frame
     ld      a1, (FL + 0)(sp)
     call    quic_vput
     mv      a1, s8
+    sd      a1, (FL + 32)(sp)
+    sd      a0, (FL + 48)(sp)
+    addi    a0, sp, (FL + 32)
+    addi    a1, sp, (FL + 40)
     call    quic_vput2
+    ld      a0, (FL + 48)(sp)
+    lbu     a2, (FL + 40)(sp)
+    sb      a2, 0(a0)
+    lbu     a2, (FL + 41)(sp)
+    sb      a2, 1(a0)
+    addi    a0, a0, 2
     mv      s3, a0
     ld      a1, (FL + 0)(sp)
     mv      a2, s8
@@ -1105,7 +1135,7 @@ LOCAL_FUNCTION quic_stream_frame
     j       9f
 8:  li      a0, -1
 9:  mv      a1, s3                          # the position after
-    LEAVE   0, 32
+    LEAVE   0, 64
 END_FUNCTION quic_stream_frame
 
 /*

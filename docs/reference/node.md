@@ -1436,24 +1436,40 @@ quic_vput(dst, v) -> next
 
 ## Function `quic_vput2`
 
-Writes a 2-byte varint.
+Writes a 2-byte QUIC variable-length integer.
 
 ### Signature
 
 ```
-quic_vput2(dst, v) -> next
+quic_vput2(value, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | 2 bytes |
-| `v` | input | u64, below 16384 |
+| `value` | input | aligned 8-byte little-endian unsigned integer below 16384 |
+| `out` | output | aligned 8-byte buffer |
+
+### Returns
+
+- `0`: the encoding was written.
+
+### Caller must
+
+- Supply readable and writable buffers with the extents and alignment above.
+- Keep the output buffer disjoint from the input, code and callee stack.
+- Supply a value below 16384.
+
+### Function does
+
+- Writes the two-byte RFC 9000 section 16 encoding to the first two output bytes.
+- Leaves the remaining six output bytes unchanged.
 
 ### Function never
 
 - Makes an OS call.
+- Reads the output's previous contents.
 
 ### Limits
 
@@ -1464,7 +1480,11 @@ quic_vput2(dst, v) -> next
 - Role: L0.
 - Symbol: `quic_vput2`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `v`.
+- Argument order: `value`, `out`.
+
+### Reference
+
+- [`Quic.Vput2.encode`](../../lean/Reference/QuicVput2.lean) adapts EthLib's [`encodeWithList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) at width 1 (two bytes).
 
 ## Function `quic_vget`
 
