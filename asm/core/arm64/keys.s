@@ -203,7 +203,7 @@ LOCAL_FUNCTION quic_nonce
 END_FUNCTION quic_nonce
 
 /*
- * quic_hp_mask(hp, sample, mask): the 16 bytes AES-ECB(hp, sample) at mask, for
+ * quic_hp_mask(hp, sample, mask) -> status: the 16 bytes AES-ECB(hp, sample) at mask, for
  * header protection (RFC 9001 section 5.4.3). sample may be at any address.
  */
 .set HM_IN, 0                           /* ByteList: 24 + 16 zero bytes */
@@ -212,7 +212,6 @@ END_FUNCTION quic_nonce
 .set HM_FRAME, 96
 LOCAL_FUNCTION quic_hp_mask
     ENTER   0, HM_FRAME
-    mov     x19, x0
     mov     x20, x2
     ldr     x9, [x1]
     ldr     x10, [x1, #8]
@@ -222,14 +221,14 @@ LOCAL_FUNCTION quic_hp_mask
     stp     xzr, xzr, [sp, #HM_IN + 24]
     mov     x9, #40
     str     x9, [sp, #HM_OUT]
-    mov     x0, x19
     add     x1, sp, #HM_COUNTER
     add     x2, sp, #HM_IN
     add     x3, sp, #HM_OUT
     CALL_GLOBAL crypto_aes128_ctr
+    cbnz    x0, 9f
     ldp     x9, x10, [sp, #HM_OUT + 24]
     stp     x9, x10, [x20]
-    LEAVE   0, HM_FRAME
+9:  LEAVE   0, HM_FRAME
 END_FUNCTION quic_hp_mask
 
 /*
@@ -392,23 +391,30 @@ LOCAL_FUNCTION quic_seal
     add     x3, x24, #W_AAD
     add     x4, x24, #W_OUT
     CALL_GLOBAL crypto_aes128_gcm_ae
-    add     x0, x20, x21
-    add     x1, x24, #W_OUT + 24
-    add     x2, x22, #16
-    bl      quic_copy
     ldrb    w9, [x20]
     and     x9, x9, #3
     add     x25, x9, #1
     sub     x26, x21, x25
+    add     x0, x24, #W_NONCE
+    add     x1, x24, #W_OUT + 24 + 4
+    sub     x1, x1, x25
+    mov     x2, #16
+    bl      quic_copy
     add     x0, x19, #QUIC_KEYS_HP
-    add     x1, x20, x26
-    add     x1, x1, #4
+    add     x1, x24, #W_NONCE
     add     x2, x24, #W_MASK
     bl      quic_hp_mask
+    cbnz    x0, 8f
+    add     x0, x20, x21
+    add     x1, x24, #W_OUT + 24
+    add     x2, x22, #16
+    bl      quic_copy
     MASK_HEADER_PACKET x20, x26, x25, x24
     add     x0, x21, x22
     add     x0, x0, #16
-    LEAVE   0
+    b       9f
+8:  mov     x0, #0
+9:  LEAVE   0
 END_FUNCTION quic_seal
 
 /*
@@ -430,11 +436,16 @@ LOCAL_FUNCTION quic_unprotect
     b.lo    9f
     cmp     x21, x9
     b.hi    9f
-    add     x0, x19, #QUIC_KEYS_HP
+    add     x0, x24, #W_NONCE
     add     x1, x20, x21
     add     x1, x1, #4
+    mov     x2, #16
+    bl      quic_copy
+    add     x0, x19, #QUIC_KEYS_HP
+    add     x1, x24, #W_NONCE
     add     x2, x24, #W_MASK
     bl      quic_hp_mask
+    cbnz    x0, 9f
     ldrb    w9, [x20]
     ldrb    w10, [x24, #W_MASK]
     eor     w9, w9, w10                     /* unmask the two width bits */

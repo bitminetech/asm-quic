@@ -213,7 +213,7 @@ LOCAL_FUNCTION quic_nonce
 END_FUNCTION quic_nonce
 
 /*
- * quic_hp_mask(hp, sample, mask): the 16 bytes AES-ECB(hp, sample) at mask, for
+ * quic_hp_mask(hp, sample, mask) -> status: the 16 bytes AES-ECB(hp, sample) at mask, for
  * header protection (RFC 9001 section 5.4.3). sample may be at any address.
  */
 .set HM_IN, 0                           /* ByteList: 24 + 16 zero bytes */
@@ -222,7 +222,6 @@ END_FUNCTION quic_nonce
 .set HM_FRAME, 96
 LOCAL_FUNCTION quic_hp_mask
     ENTER   0, HM_FRAME
-    mov     %rdi, %rbx
     mov     %rdx, %rbp
     mov     (%rsi), %rax
     mov     8(%rsi), %rcx
@@ -233,16 +232,17 @@ LOCAL_FUNCTION quic_hp_mask
     movq    $0, (32 + HM_IN + 24)(%rsp)
     movq    $0, (32 + HM_IN + 32)(%rsp)
     movq    $40, (32 + HM_OUT)(%rsp)
-    mov     %rbx, %rdi
     lea     (32 + HM_COUNTER)(%rsp), %rsi
     lea     (32 + HM_IN)(%rsp), %rdx
     lea     (32 + HM_OUT)(%rsp), %rcx
     CALL_GLOBAL crypto_aes128_ctr
-    mov     (32 + HM_OUT + 24)(%rsp), %rax
+    test    %rax, %rax
+    jne     9f
+    mov     (32 + HM_OUT + 24)(%rsp), %r8
     mov     (32 + HM_OUT + 32)(%rsp), %rcx
-    mov     %rax, (%rbp)
+    mov     %r8, (%rbp)
     mov     %rcx, 8(%rbp)
-    LEAVE   0, HM_FRAME
+9:  LEAVE   0, HM_FRAME
 END_FUNCTION quic_hp_mask
 
 /*
@@ -417,11 +417,6 @@ LOCAL_FUNCTION quic_seal
     lea     W_AAD(%rax), %rcx
     lea     W_OUT(%rax), %r8
     CALL_GLOBAL crypto_aes128_gcm_ae
-    mov     X24(%rsp), %rax
-    lea     (%rbp,%r12), %rdi
-    lea     (W_OUT + 24)(%rax), %rsi
-    lea     16(%r13), %rdx
-    call    quic_copy
     movzbl  (%rbp), %eax
     and     $3, %eax
     inc     %eax
@@ -429,14 +424,29 @@ LOCAL_FUNCTION quic_seal
     mov     %r12, %rcx
     sub     %rax, %rcx
     mov     %rcx, X26(%rsp)
+    mov     X24(%rsp), %rcx
+    lea     W_NONCE(%rcx), %rdi
+    lea     (W_OUT + 24 + 4)(%rcx), %rsi
+    sub     %rax, %rsi
+    mov     $16, %edx
+    call    quic_copy
     lea     QUIC_KEYS_HP(%rbx), %rdi
-    lea     4(%rbp,%rcx), %rsi
-    mov     X24(%rsp), %rdx
-    add     $W_MASK, %rdx
+    mov     X24(%rsp), %rcx
+    lea     W_NONCE(%rcx), %rsi
+    lea     W_MASK(%rcx), %rdx
     call    quic_hp_mask
+    test    %rax, %rax
+    jne     8f
+    mov     X24(%rsp), %rax
+    lea     (%rbp,%r12), %rdi
+    lea     (W_OUT + 24)(%rax), %rsi
+    lea     16(%r13), %rdx
+    call    quic_copy
     MASK_HEADER_PACKET %rbp, X26(%rsp), X25(%rsp), X24(%rsp)
     lea     16(%r12,%r13), %rax
-    LEAVE   0
+    jmp     9f
+8:  xor     %eax, %eax
+9:  LEAVE   0
 END_FUNCTION quic_seal
 
 /*
@@ -459,11 +469,18 @@ LOCAL_FUNCTION quic_unprotect
     jb      9f
     cmp     %rcx, %r12
     ja      9f
-    lea     QUIC_KEYS_HP(%rbx), %rdi
+    mov     X24(%rsp), %rcx
+    lea     W_NONCE(%rcx), %rdi
     lea     4(%rbp,%r12), %rsi
-    mov     X24(%rsp), %rdx
-    add     $W_MASK, %rdx
+    mov     $16, %edx
+    call    quic_copy
+    lea     QUIC_KEYS_HP(%rbx), %rdi
+    mov     X24(%rsp), %rcx
+    lea     W_NONCE(%rcx), %rsi
+    lea     W_MASK(%rcx), %rdx
     call    quic_hp_mask
+    test    %rax, %rax
+    jne     9f
     movzbl  (%rbp), %eax
     mov     X24(%rsp), %rcx
     xor     W_MASK(%rcx), %al               /* unmask the two width bits */

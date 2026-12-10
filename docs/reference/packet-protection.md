@@ -404,7 +404,7 @@ Computes AES-ECB(hp, sample), the header protection mask (RFC 9001 section 5.4.3
 ### Signature
 
 ```
-quic_hp_mask(hp, sample, mask)
+quic_hp_mask(hp, sample, mask) -> status
 ```
 
 ### Arguments
@@ -412,12 +412,30 @@ quic_hp_mask(hp, sample, mask)
 | Name | Role | Type |
 |---|---|---|
 | `hp` | input | 16 bytes |
-| `sample` | input | 16 bytes at any address |
+| `sample` | input | 16 bytes |
 | `mask` | output | 16 bytes |
+
+### Caller must
+
+- Provide three complete 16-byte buffers with 8-byte alignment. Keep the mask
+  disjoint from both inputs. The inputs may overlap each other.
+- Keep these buffers live and apply the core calling convention. Keep staging
+  addresses, invocation and use of the result within the disclosure policy.
+
+### Function does
+
+- Passes the sample as the initial counter and one block of zero bytes to
+  `crypto_aes128_ctr` with a 40-byte output ByteList.
+- Returns `QUIC_OK` with the complete 16-byte AES-128 block. QUIC consumers use
+  the first five bytes. The CTR sizing failure maps to `QUIC_BUFFER_TOO_SMALL`
+  and preserves the mask. The fixed 40-byte allocation suffices for the call.
+- Treats key and sample contents as secret. Buffer addresses and fixed sizes,
+  the status and the designated mask output are permitted disclosures.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains a pointer.
+- Publishes the mask after a dependency failure.
 
 ### Limits
 

@@ -221,7 +221,7 @@ LOCAL_FUNCTION quic_nonce
 END_FUNCTION quic_nonce
 
 /*
- * quic_hp_mask(hp, sample, mask): the 16 bytes AES-ECB(hp, sample) at mask, for
+ * quic_hp_mask(hp, sample, mask) -> status: the 16 bytes AES-ECB(hp, sample) at mask, for
  * header protection (RFC 9001 section 5.4.3). sample may be at any address.
  */
 .set HM_IN, 0                           /* ByteList: 24 + 16 zero bytes */
@@ -230,27 +230,27 @@ END_FUNCTION quic_nonce
 .set HM_FRAME, 96
 LOCAL_FUNCTION quic_hp_mask
     ENTER   0, HM_FRAME
-    mv      s1, a0
     mv      s2, a2
-    addi    a0, sp, (FL + HM_COUNTER)
-    li      a2, 16
-    call    quic_copy
+    ld      t0, 0(a1)
+    ld      t1, 8(a1)
+    sd      t0, (FL + HM_COUNTER)(sp)
+    sd      t1, (FL + HM_COUNTER + 8)(sp)
     li      t0, 16
     BYTELIST sp, (FL + HM_IN), 40, t0
     sd      zero, (FL + HM_IN + 24)(sp)
     sd      zero, (FL + HM_IN + 32)(sp)
     li      t0, 40
     sd      t0, (FL + HM_OUT)(sp)
-    mv      a0, s1
     addi    a1, sp, (FL + HM_COUNTER)
     addi    a2, sp, (FL + HM_IN)
     addi    a3, sp, (FL + HM_OUT)
     CALL_GLOBAL crypto_aes128_ctr
+    bnez    a0, 9f
     ld      t0, (FL + HM_OUT + 24)(sp)
     ld      t1, (FL + HM_OUT + 32)(sp)
     sd      t0, 0(s2)
     sd      t1, 8(s2)
-    LEAVE   0, HM_FRAME
+9:  LEAVE   0, HM_FRAME
 END_FUNCTION quic_hp_mask
 
 /*
@@ -429,25 +429,35 @@ LOCAL_FUNCTION quic_seal
     li      t1, W_OUT
     add     a4, s6, t1
     CALL_GLOBAL crypto_aes128_gcm_ae
+    lbu     t0, 0(s2)
+    andi    t0, t0, 3
+    addi    s7, t0, 1
+    sub     s8, s3, s7
+    li      t1, W_NONCE
+    add     a0, s6, t1
+    li      t1, (W_OUT + 24 + 4)
+    add     a1, s6, t1
+    sub     a1, a1, s7
+    li      a2, 16
+    call    quic_copy
+    addi    a0, s1, QUIC_KEYS_HP
+    li      t1, W_NONCE
+    add     a1, s6, t1
+    li      t1, W_MASK
+    add     a2, s6, t1
+    call    quic_hp_mask
+    bnez    a0, 8f
     add     a0, s2, s3
     li      t1, (W_OUT + 24)
     add     a1, s6, t1
     addi    a2, s4, 16
     call    quic_copy
-    lbu     t0, 0(s2)
-    andi    t0, t0, 3
-    addi    s7, t0, 1
-    sub     s8, s3, s7
-    addi    a0, s1, QUIC_KEYS_HP
-    add     a1, s2, s8
-    addi    a1, a1, 4
-    li      t1, W_MASK
-    add     a2, s6, t1
-    call    quic_hp_mask
     MASK_HEADER_PACKET s2, s8, s7, s6
     add     a0, s3, s4
     addi    a0, a0, 16
-    LEAVE   0
+    j       9f
+8:  li      a0, 0
+9:  LEAVE   0
 END_FUNCTION quic_seal
 
 /*
@@ -469,12 +479,19 @@ LOCAL_FUNCTION quic_unprotect
     bltu    s4, t0, 9f
     addi    t0, s4, -20
     bltu    t0, s3, 9f
-    addi    a0, s1, QUIC_KEYS_HP
+    li      t1, W_NONCE
+    add     a0, s6, t1
     add     a1, s2, s3
     addi    a1, a1, 4
+    li      a2, 16
+    call    quic_copy
+    addi    a0, s1, QUIC_KEYS_HP
+    li      t1, W_NONCE
+    add     a1, s6, t1
     li      t1, W_MASK
     add     a2, s6, t1
     call    quic_hp_mask
+    bnez    a0, 9f
     lbu     t0, 0(s2)
     li      t1, W_MASK
     add     t1, s6, t1
