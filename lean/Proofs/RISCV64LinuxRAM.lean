@@ -631,6 +631,40 @@ theorem patchRAM_outside (s : RAMMachine) (physical : Address) (byte : BitVec 8)
   unfold patchRAM
   simp [Std.ExtHashMap.getElem?_insert, Ne.symm apart]
 
+/-- A register update leaves physical RAM unchanged. -/
+theorem register_update_preserves_ram (s : RAMMachine) (reg : Register) (value : RegisterType reg) :
+    (put s reg value).mem = s.mem := rfl
+
+/-- Physical bytes outside both stores are unchanged; physical disjointness
+    must be established by the loader, not inferred from virtual addresses. -/
+theorem two_output_stores_frame (s : RAMMachine) (a b : Address)
+    (x y : BitVec 8) (index : Nat) (ha : index ≠ a.toNat) (hb : index ≠ b.toNat) :
+    (patchRAM (patchRAM s a x) b y).mem[index]? = s.mem[index]? := by
+  rw [patchRAM_outside _ _ _ _ hb]
+  exact patchRAM_outside _ _ _ _ ha
+
+theorem two_output_stores_first (s : RAMMachine) (a b : Address)
+    (x y : BitVec 8) (different : a.toNat ≠ b.toNat) :
+    (patchRAM (patchRAM s a x) b y).mem[a.toNat]? = some x := by
+  rw [patchRAM_outside _ _ _ _ different]
+  exact patchRAM_at _ _ _
+
+theorem two_output_stores_preserve_code (s : RAMMachine) (a b : Address)
+    (x y : BitVec 8) (code : Nat → Prop)
+    (disjointA : ∀ index, code index → index ≠ a.toNat)
+    (disjointB : ∀ index, code index → index ≠ b.toNat) :
+    ∀ index, code index → (patchRAM (patchRAM s a x) b y).mem[index]? = s.mem[index]? := by
+  intro index inCode
+  exact two_output_stores_frame s a b x y index (disjointA index inCode) (disjointB index inCode)
+
+/-- Three stores likewise preserve every other physical byte. -/
+theorem three_output_stores_frame (s : RAMMachine) (a b c : Address)
+    (x y z : BitVec 8) (index : Nat) (ha : index ≠ a.toNat)
+    (hb : index ≠ b.toNat) (hc : index ≠ c.toNat) :
+    (patchRAM (patchRAM (patchRAM s a x) b y) c z).mem[index]? = s.mem[index]? := by
+  rw [patchRAM_outside _ _ _ _ hc]
+  exact two_output_stores_frame s a b x y index ha hb
+
 /-- Executable mapping grants for the actual Sail fetch granules. An aligned
     compressed fetch can require two bytes beyond the instruction itself. -/
 structure FetchGranules (mapping : LinuxMapping) (s : RAMMachine) (pc : Address)
@@ -659,23 +693,6 @@ theorem fetch_from_mapping {mapping : LinuxMapping} {s : RAMMachine}
   · intro alignment full
     obtain ⟨ram, image⟩ := grant.upper alignment full
     simpa only [image] using fetch_bytes_from_RAM pc ram
-
-/-- Fetch, decode and retire with an explicitly supplied instruction executor. -/
-def retireDecoded (exec : instruction → SailM ExecutionResult)
-    (width : Nat) (instr : instruction) : SailM Bool := do
-  let pc ← get_arch_pc ()
-  set_next_pc (pc + BitVec.ofNat 64 width)
-  match ← exec instr with
-  | .Retire_Success () =>
-    tick_pc ()
-    pure true
-  | _ => pure false
-
-def retireFetched (exec : instruction → SailM ExecutionResult) : SailM Bool := do
-  match ← fetch () with
-  | .F_RVC word => retireDecoded exec 2 (← encdec_compressed_backwards word)
-  | .F_Base word => retireDecoded exec 4 (← encdec_backwards word)
-  | _ => pure false
 
 theorem retire_decoded {s after : RAMMachine} (exec : instruction → SailM ExecutionResult)
     (width : Nat) (instr : instruction) (pc next : Address) (atPC : s.regs.get? .PC = some pc)

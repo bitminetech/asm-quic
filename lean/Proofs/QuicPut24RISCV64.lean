@@ -1,4 +1,4 @@
-import LeanRV64D.InstsEnd
+import Models.QuicPut24RISCV64
 import LeanRV64D.Fetch
 import Proofs.RISCV64LinuxRAM
 import Proofs.QuicPut24Reference
@@ -7,7 +7,6 @@ noncomputable section
 namespace Quic.Put24.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
-abbrev Machine := SequentialState RegisterType trivialChoiceSource
 private abbrev r : BitVec 5 → regidx := .Regidx
 private abbrev c : BitVec 3 → cregidx := .Cregidx
 
@@ -112,9 +111,6 @@ theorem decode_return (m : Machine)
   unfold encdec_compressed_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register, compressed, ↓reduceIte]
   rfl
-
-def put (s : Machine) (r : Register) (v : RegisterType r) : Machine :=
-  { s with regs := s.regs.insert r v }
 
 private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
     (h : m.regs.get? r = some v) :
@@ -230,12 +226,6 @@ theorem return_to_link (s : Machine) (target next : BitVec 64)
     permit_jump s target aligned compressed]
   rfl
 
-/-- Candidate bytes in little-endian order. Artifact correspondence is checked separately. -/
-def imageBytes : List (BitVec 8) :=
-  [0x10, 0x61, 0x93, 0x52, 0x06, 0x01, 0x23, 0x80, 0x55, 0x00,
-   0x93, 0x52, 0x86, 0x00, 0xa3, 0x80, 0x55, 0x00, 0x23, 0x81,
-   0xc5, 0x00, 0x01, 0x45, 0x82, 0x80]
-
 theorem image_sites :
     (imageBytes.drop 0).take 2 = [0x10, 0x61] ∧
     (imageBytes.drop 2).take 4 = [0x93, 0x52, 0x06, 0x01] ∧
@@ -285,27 +275,6 @@ theorem store_mapped (s : Machine) (pointer physical data : BitVec 64)
 /-- Site-family dispatch for this helper. Unsupported instructions fail closed.
     Correspondence with the upstream generic dispatcher requires the separately
     pinned dispatch extraction; this definition does not assert that boundary. -/
-def executeSite : instruction → SailM ExecutionResult
-  | .C_LD (imm, .Cregidx src, .Cregidx dst) =>
-      if imm = 0 ∧ src = 2 ∧ dst = 4 then execute_LOAD 0 (r 10) (r 12) false 8
-      else pure (.Illegal_Instruction ())
-  | .SHIFTIOP (amount, .Regidx src, .Regidx dst, .SRLI) =>
-      if amount = 16 ∧ src = 12 ∧ dst = 5 then execute_SHIFTIOP 16 (r 12) (r 5) .SRLI
-      else if amount = 8 ∧ src = 12 ∧ dst = 5 then execute_SHIFTIOP 8 (r 12) (r 5) .SRLI
-      else pure (.Illegal_Instruction ())
-  | .STORE (imm, .Regidx src, .Regidx dst, width) =>
-      if imm = 0 ∧ src = 5 ∧ dst = 11 ∧ width = 1 then execute_STORE 0 (r 5) (r 11) 1
-      else if imm = 1 ∧ src = 5 ∧ dst = 11 ∧ width = 1 then execute_STORE 1 (r 5) (r 11) 1
-      else if imm = 2 ∧ src = 12 ∧ dst = 11 ∧ width = 1 then execute_STORE 2 (r 12) (r 11) 1
-      else pure (.Illegal_Instruction ())
-  | .C_LI (imm, .Regidx dst) =>
-      if imm = 0 ∧ dst = 10 then execute_ITYPE 0 (r 0) (r 10) .ADDI
-      else pure (.Illegal_Instruction ())
-  | .C_JR (.Regidx src) =>
-      if src = 1 then execute_JALR 0 (r 1) (r 0)
-      else pure (.Illegal_Instruction ())
-  | _ => pure (.Illegal_Instruction ())
-
 theorem dispatch_load : executeSite (.C_LD (0, c 2, c 4)) =
     execute_LOAD 0 (r 10) (r 12) false 8 := rfl
 
@@ -696,13 +665,6 @@ theorem return_register_frame (s : Machine) (pc target : BitVec 64) (reg : Regis
 
 theorem return_memory_frame (s : Machine) (pc target : BitVec 64) :
     (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target).mem = s.mem := rfl
-
-/-- Fuel-bounded fetched retirement stops on the first failed retirement. -/
-def retireSteps : Nat → SailM Bool
-  | 0 => pure true
-  | n + 1 => do
-      let retired ← Quic.RISCV64.LinuxRAM.retireFetched executeSite
-      if retired then retireSteps n else pure false
 
 /-- Composition only: the individual site grants and register premises still
     need to be derived for reachable states before this gives an entry theorem. -/

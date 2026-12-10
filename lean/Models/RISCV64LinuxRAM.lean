@@ -1,5 +1,6 @@
 -- Adapted from asm-discv5 9ae6457308711f096d360a57705fbfb555f45f87.
 -- Ordinary-RAM translation and permissions are explicit caller premises.
+import LeanRV64D.InstsEnd
 import LeanRV64D.Fetch
 import LeanRV64D.VmemUtils
 
@@ -63,5 +64,22 @@ structure OrdinaryByteWrite (s : RAMMachine) (address physical : Address) : Prop
   mstatus : ∃ bits : Address, s.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
   user : s.regs.get? .cur_privilege = some .User
   translationMode : ∃ mode, (LeanRV64D.Functions.translationMode .User).run s = .ok mode s
+
+/-- Fetch, decode and retire with an explicitly supplied instruction executor. -/
+def retireDecoded (exec : instruction → SailM ExecutionResult)
+    (width : Nat) (instr : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← exec instr with
+  | .Retire_Success () =>
+    tick_pc ()
+    pure true
+  | _ => pure false
+
+def retireFetched (exec : instruction → SailM ExecutionResult) : SailM Bool := do
+  match ← fetch () with
+  | .F_RVC word => retireDecoded exec 2 (← encdec_compressed_backwards word)
+  | .F_Base word => retireDecoded exec 4 (← encdec_backwards word)
+  | _ => pure false
 
 end Quic.RISCV64.LinuxRAM
