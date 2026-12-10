@@ -130,4 +130,66 @@ theorem frame_patchWord (footprint : Nat → Prop) (s : RAMMachine)
   intro i hi
   exact separate i (List.mem_range.mp hi)
 
+/-- Every byte of the stored word has its little-endian value. -/
+theorem patchWord_byte (s : RAMMachine) (physical value : Address) (i : Nat) (hi : i < 8) :
+    (patchWord s physical value).mem[(physical + BitVec.ofNat 64 i).toNat]? =
+      some ((value >>> (8 * i)).setWidth 8) := by
+  have sep (j k : Nat) (hj : j < 8) (hk : k < 8) (hne : j ≠ k) :
+      (physical + BitVec.ofNat 64 j).toNat ≠ (physical + BitVec.ofNat 64 k).toNat := by
+    intro eq
+    have jl : j < 2^64 := by omega
+    have kl : k < 2^64 := by omega
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt jl,
+      Nat.mod_eq_of_lt kl] at eq
+    have bound := physical.isLt
+    omega
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [patchWord, show List.range 8 = [0,1,2,3,4,5,6,7] by decide,
+    List.foldl_cons, List.foldl_nil]
+  ·
+    rw [patchRAM_outside _ _ _ _ (sep 0 7 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 0 6 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 0 5 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 0 4 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 0 3 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 0 2 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 0 1 (by decide) (by decide) (by decide))]
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 0) ((value >>> (8 * 0)).setWidth 8)
+  ·
+    rw [patchRAM_outside _ _ _ _ (sep 1 7 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 1 6 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 1 5 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 1 4 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 1 3 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 1 2 (by decide) (by decide) (by decide))]
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 1) ((value >>> (8 * 1)).setWidth 8)
+  ·
+    rw [patchRAM_outside _ _ _ _ (sep 2 7 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 2 6 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 2 5 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 2 4 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 2 3 (by decide) (by decide) (by decide))]
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 2) ((value >>> (8 * 2)).setWidth 8)
+  ·
+    rw [patchRAM_outside _ _ _ _ (sep 3 7 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 3 6 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 3 5 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 3 4 (by decide) (by decide) (by decide))]
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 3) ((value >>> (8 * 3)).setWidth 8)
+  ·
+    rw [patchRAM_outside _ _ _ _ (sep 4 7 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 4 6 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 4 5 (by decide) (by decide) (by decide))]
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 4) ((value >>> (8 * 4)).setWidth 8)
+  ·
+    rw [patchRAM_outside _ _ _ _ (sep 5 7 (by decide) (by decide) (by decide))]
+    rw [patchRAM_outside _ _ _ _ (sep 5 6 (by decide) (by decide) (by decide))]
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 5) ((value >>> (8 * 5)).setWidth 8)
+  ·
+    rw [patchRAM_outside _ _ _ _ (sep 6 7 (by decide) (by decide) (by decide))]
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 6) ((value >>> (8 * 6)).setWidth 8)
+  ·
+    exact patchRAM_at _ (physical + BitVec.ofNat 64 7) ((value >>> (8 * 7)).setWidth 8)
+
 end Quic.RISCV64.WordRAM
