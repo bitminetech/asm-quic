@@ -330,4 +330,83 @@ theorem runFetched_ready (s : Cpu) (base : Val)
     have next := ready n hn'
     simp [runFetched, previous, next, executePrefix_step s n hn']
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem status_ip (s : Cpu) (live : s.ms = none) :
+    (step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s).rip = s.rip + 2#64 := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags,
+    Cpu.setRip, Cpu.undefBit, Regs.get, Regs.set, Value.trunc,
+    Value.writeView, Flags.logic, Flags.fromResult]
+
+theorem fetch_after_store (s : Cpu) (base : Val) (live : s.ms = none)
+    (image : memoryImage base s.mem = bytes) (ip : s.rip = base)
+    (disjoint : ∀ i j, i < bytes.length → j < 2 →
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    fetch base (executePrefix 3 s) = some (instructions[3]!) ∧
+      fetch base (executePrefix 4 s) = some (instructions[4]!) := by
+  have prior := prefix_before_store s live 2 (by decide)
+  have hstore := store_effect (executePrefix 2 s) prior.2.1
+  have step3 := executePrefix_step s 2 (by decide)
+  have step4 := executePrefix_step s 3 (by decide)
+  have live3 : (executePrefix 3 s).ms = none := by
+    rw [step3]
+    simpa [instructions] using hstore.2.2.2
+  have status := status_effect (executePrefix 3 s) live3
+  have mem43 : (executePrefix 4 s).mem = (executePrefix 3 s).mem := by
+    rw [step4]
+    simpa [instructions] using status.2.1
+  have body4 : executePrefix 4 s = executeBody s := by rfl
+  have image4 : memoryImage base (executePrefix 4 s).mem = bytes := by
+    rw [body4, (body_effect s live).1, output_preserves_image _ _ _ _ disjoint, image]
+  have image3 : memoryImage base (executePrefix 3 s).mem = bytes := by rw [← mem43, image4]
+  have ip3 : (executePrefix 3 s).rip = base + 9#64 := by
+    rw [step3]
+    have h := hstore.2.1
+    simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at h ⊢
+    rw [h, prior.2.2, ip]
+    simp [offsets, BitVec.add_assoc]
+  have ip4 : (executePrefix 4 s).rip = base + 11#64 := by
+    rw [step4]
+    simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ]
+    rw [status_ip _ live3, ip3]
+    simp [BitVec.add_assoc]
+  constructor
+  · rw [fetch_at _ base 9 image3 ip3 (by decide)]
+    rfl
+  · rw [fetch_at _ base 11 image4 ip4 (by decide)]
+    rfl
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem fetch_before_store (s : Cpu) (base : Val) (live : s.ms = none)
+    (image : memoryImage base s.mem = bytes) (ip : s.rip = base)
+    (n : Nat) (hn : n < 3) :
+    fetch base (executePrefix n s) = some (instructions[n]!) := by
+  have facts := prefix_before_store s live n hn
+  have image' : memoryImage base (executePrefix n s).mem = bytes := by rw [facts.1, image]
+  have ip' : (executePrefix n s).rip = base + BitVec.ofNat 64 (offsets[n]!) := by rw [facts.2.2, ip]
+  have offsetFits : offsets[n]! < 2 ^ 64 := by
+    have cases : n = 0 ∨ n = 1 ∨ n = 2 := by omega
+    rcases cases with rfl | rfl | rfl <;> decide +kernel
+  rw [fetch_at _ base _ image' ip' offsetFits]
+  have cases : n = 0 ∨ n = 1 ∨ n = 2 := by omega
+  rcases cases with rfl | rfl | rfl <;> decide +kernel
+
+theorem runFetched_call (s : Cpu) (base : Val) (live : s.ms = none)
+    (image : memoryImage base s.mem = bytes) (ip : s.rip = base)
+    (disjoint : ∀ i j, i < bytes.length → j < 2 →
+      base + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    runFetched base s 5 = some (execute s) := by
+  have ready : ∀ n, n < 5 → fetch base (executePrefix n s) = some (instructions[n]!) := by
+    intro n hn
+    by_cases before : n < 3
+    · exact fetch_before_store s base live image ip n before
+    · have cases : n = 3 ∨ n = 4 := by omega
+      rcases cases with rfl | rfl
+      · exact (fetch_after_store s base live image ip disjoint).1
+      · exact (fetch_after_store s base live image ip disjoint).2
+  have full := runFetched_ready s base ready 5 (by decide)
+  simpa [executePrefix, execute, instructions] using full
+
 end Quic.Put16.X86_64
