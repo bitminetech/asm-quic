@@ -49,4 +49,32 @@ theorem rotate_swaps_bytes (v : Val) (cf : Bool) :
     simp [mask, h, bound, show i < 64 by omega, show ¬8 + i < 16 by omega,
       show i - 8 < 16 by omega, show i - 8 < 8 by omega]
 
+/-- The word store writes only the two output bytes. -/
+theorem store_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.mov .w (.mem {base := some .rsi}) (.reg .rcx), 3⟩ s
+    after.mem = s.mem.writeSize .w s.regs.rsi (Value.trunc .w s.regs.rcx) ∧
+    after.rip = s.rip + 3#64 ∧ after.regs = s.regs ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip,
+    Regs.get, Ea.addr, Ea.offset]
+
+/-- Clearing EAX returns success without a memory access. -/
+theorem status_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s
+    after.regs = { s.regs with rax := 0 } ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags,
+    Cpu.setRip, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask,
+    Flags.logic, Flags.fromResult]
+
+/-- Return reads the caller's stack continuation and restores the stack pointer. -/
+theorem return_effect (s : Cpu) (running : s.ms = none)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    let after := step ⟨.ret, 1⟩ s
+    after.rip = s.mem.readSize .q s.regs.rsp ∧ after.mem = s.mem ∧
+    after.regs = { s.regs with rsp := s.regs.rsp + 8 } ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.setReg, Cpu.readMem,
+    Regs.get, Regs.set, target, Value.writeView]
+
+
 end Quic.Put16.X86_64
