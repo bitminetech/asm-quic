@@ -98,23 +98,23 @@ LOCAL_FUNCTION quic_rd16
     ret
 END_FUNCTION quic_rd16
 
-/* quic_rd24(p, end) -> a0 p + 3, or 0 past end; a1 the big-endian value. A leaf. */
+/* quic_rd24(p, available, out) -> status; writes a u64 or returns 2 for truncated input. */
 LOCAL_FUNCTION quic_rd24
     UNWIND_END_PROLOGUE
-    sub     a2, a1, a0
-    bgeu    a0, a1, 8f
-    li      a6, 3
-    bltu    a2, a6, 8f
+    ld      a3, 0(a1)
+    li      a4, 3
+    bltu    a3, a4, 8f
     lbu     a3, 0(a0)
     lbu     a4, 1(a0)
     lbu     a5, 2(a0)
     slli    a3, a3, 16
     slli    a4, a4, 8
     or      a3, a3, a4
-    or      a1, a3, a5
-    addi    a0, a0, 3
+    or      a3, a3, a5
+    sd      a3, 0(a2)
+    li      a0, 0
     ret
-8:  li      a0, 0
+8:  li      a0, 2
     ret
 END_FUNCTION quic_rd24
 
@@ -1386,22 +1386,40 @@ END_FUNCTION quic_on_cr
  * CertInfo. A dialer then checks the peer ID. s1 the connection, s2 the TLS
  * block. s3 position, s4 end.
  */
+/* Check the remaining wire extent before staging exactly three bytes in aligned buffers. */
+.macro TLS_CERT_RD24
+    bgeu    a0, s4, 80f
+    sub     t0, s4, a0
+    li      t1, 3
+    bltu    t0, t1, 80f
+    addi    s3, a0, 3
+    lbu     t0, 0(a0)
+    sb      t0, (FL + 0)(sp)
+    lbu     t0, 1(a0)
+    sb      t0, (FL + 1)(sp)
+    lbu     t0, 2(a0)
+    sb      t0, (FL + 2)(sp)
+    sd      t1, (FL + 8)(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
+    call    quic_rd24
+    bnez    a0, 80f
+    mv      a0, s3
+    ld      a1, (FL + 16)(sp)
+.endm
+
 LOCAL_FUNCTION quic_on_cert
-    ENTER   0
+    ENTER   0, 32
     mv      s4, a1
     call    quic_rd8
     beqz    a0, 80f
     bnez    a1, 81f
-    mv      a1, s4
-    call    quic_rd24
-    beqz    a0, 80f
+    TLS_CERT_RD24
     add     t0, a0, a1
     bne     t0, s4, 80f
     beqz    a1, 82f                         # no certificate
-    mv      a1, s4
-    call    quic_rd24
-    beqz    a0, 80f
-    mv      s3, a0
+    TLS_CERT_RD24
     add     s5, a0, a1                      # the end of the certificate
     mv      s6, a1
     mv      a0, s5
@@ -1443,7 +1461,7 @@ LOCAL_FUNCTION quic_on_cert
 84: li      t0, QUIC_ERR_PEER_ID
     sd      t0, C_REASON(s1)
     li      a0, (TLS_ERR + ALERT_BAD_CERT)
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_cert
 
 /*

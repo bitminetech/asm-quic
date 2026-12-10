@@ -95,26 +95,23 @@ LOCAL_FUNCTION quic_rd16
 9:  ret
 END_FUNCTION quic_rd16
 
-/* quic_rd24(p, end) -> rax p + 3, or 0 past end; rdx the big-endian value (0 past end). A leaf. */
+/* quic_rd24(p, available, out) -> status; writes a u64 or returns 2 for truncated input. */
 LOCAL_FUNCTION quic_rd24
     UNWIND_END_PROLOGUE
-    xor     %edx, %edx
-    xor     %eax, %eax
-    mov     %rsi, %rcx
-    sub     %rdi, %rcx
-    cmp     %rsi, %rdi
-    jae     9f
-    cmp     $3, %rcx
-    jb      9f
-    movzbl  (%rdi), %edx
-    shl     $16, %edx
+    cmpq    $3, (%rsi)
+    jb      8f
+    movzbl  (%rdi), %eax
+    shl     $16, %eax
     movzbl  1(%rdi), %ecx
     shl     $8, %ecx
-    or      %ecx, %edx
+    or      %ecx, %eax
     movzbl  2(%rdi), %ecx
-    or      %ecx, %edx
-    lea     3(%rdi), %rax
-9:  ret
+    or      %ecx, %eax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
+8:  mov     $2, %eax
+    ret
 END_FUNCTION quic_rd24
 
 /* ---------------------------------------------------------------- Transcript and key schedule */
@@ -1462,30 +1459,47 @@ END_FUNCTION quic_on_cr
  * CertInfo. A dialer then checks the peer ID. rbx the connection, rbp the TLS
  * block. r12 the certificate, r13 end, X23 its end, X24 its length.
  */
+/* Check the remaining wire extent before staging exactly three bytes in aligned buffers. */
+.macro TLS_CERT_RD24
+    cmp     %r13, %rax
+    jae     80f
+    mov     %r13, %rcx
+    sub     %rax, %rcx
+    cmp     $(3), %rcx
+    jb      80f
+    lea     3(%rax), %r12
+    movb    0(%rax), %cl
+    movb    %cl, 32(%rsp)
+    movb    1(%rax), %cl
+    movb    %cl, 33(%rsp)
+    movb    2(%rax), %cl
+    movb    %cl, 34(%rsp)
+    movq    $(3), 40(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    quic_rd24
+    test    %rax, %rax
+    jnz     80f
+    mov     %r12, %rax
+    mov     48(%rsp), %rdx
+.endm
+
 LOCAL_FUNCTION quic_on_cert
-    ENTER   0
+    ENTER   0, 32
     mov     %rsi, %r13
     call    quic_rd8
     test    %rax, %rax
     jz      80f
     test    %rdx, %rdx
     jnz     81f
-    mov     %rax, %rdi
-    mov     %r13, %rsi
-    call    quic_rd24
-    test    %rax, %rax
-    jz      80f
+    TLS_CERT_RD24
     lea     (%rax,%rdx), %rcx
     cmp     %r13, %rcx
     jne     80f
     test    %rdx, %rdx
     jz      82f                             /* no certificate */
-    mov     %rax, %rdi
-    mov     %r13, %rsi
-    call    quic_rd24
-    test    %rax, %rax
-    jz      80f
-    mov     %rax, %r12
+    TLS_CERT_RD24
     lea     (%rax,%rdx), %rcx               /* the end of the certificate */
     mov     %rcx, X23(%rsp)
     mov     %rdx, X24(%rsp)
@@ -1530,7 +1544,7 @@ LOCAL_FUNCTION quic_on_cert
     jmp     9f
 84: movq    $QUIC_ERR_PEER_ID, C_REASON(%rbx)
     mov     $(TLS_ERR + ALERT_BAD_CERT), %eax
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_on_cert
 
 /*

@@ -136,40 +136,59 @@ quic_rd16(p, end) -> (next, value)
 
 ## Function `quic_rd24`
 
-Reads a 3-byte big-endian number.
+Reads a bounded 3-byte big-endian wire field.
 
 ### Signature
 
 ```
-quic_rd24(p, end) -> (next, value)
+quic_rd24(p, available, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the bytes |
-| `end` | input | the end of the data |
+| `p` | input | wire bytes |
+| `available` | input | 8-byte unsigned accessible byte count, little endian |
+| `out` | output | 8-byte unsigned integer, little endian |
+
+### Returns
+
+- `0` when the value was written.
+- `2` when the wire field is truncated.
+
+### Caller must
+
+- Supply the accessible extent of the unvalidated bytes at `p` through `available`.
+- Provide eight readable bytes at `available` and eight writable bytes at `out`.
+- Align all argument bases to 8 bytes and keep `out` disjoint from both input buffers, code, constants and the callee's stack.
 
 ### Function does
 
-- Returns p + 3 and the value, or 0 when the bytes pass `end`.
+- With at least three available bytes, read exactly the first three wire bytes and write the decoded value to `out`.
+- With fewer than three available bytes, leave `out` unchanged.
+- Treat addresses, the byte count and the return target as public. The first three wire bytes may be secret and the decoded output is the permitted disclosure.
 
 ### Function never
 
-- Makes an OS call.
+- Reads wire bytes on the truncated path.
+- Retains pointers or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 (return address included), 0 bytes on ARM64, and 0 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_rd24`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `p`, `end`.
+- Role is L0.
+- Symbol `quic_rd24` is local to its object.
+- Follow the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order is `p`, `available`, `out`.
+- Both `quic_on_cert` calls check the remaining wire extent before copying three bytes from the possibly unaligned cursor into an aligned input buffer. They advance the wire cursor only on success and map truncation to the existing decode alert.
+
+### Reference
+
+- The [local bounds adapter](../../lean/Reference/QuicRd24.lean) defines truncation and status. The [three-byte adapter](../../lean/Reference/QuicGet24.lean) reuses [EthLib `ByteOrder.ofBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) for successful decoding.
 
 ## Function `quic_tls_append`
 
