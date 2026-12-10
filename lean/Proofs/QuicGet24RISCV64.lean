@@ -126,4 +126,106 @@ theorem decode_return (m : Machine)
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register, compressed, ↓reduceIte]
   rfl
 
+private theorem run_read (m : Machine) (reg : Register) (value : RegisterType reg)
+    (h : m.regs.get? reg = some value) :
+    (LeanRV64D.readReg reg).run m = .ok value m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+theorem execute_load0 (s : Machine) (data : BitVec 8)
+    (read : (vmem_read (r 10) (sign_extend (m := 64) (0 : BitVec 12)) 1
+      (.Load .Data) false false false).run s = .ok (.Ok data) s) :
+    (execute_LOAD 0 (r 10) (r 5) true 1).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.put s .x5 (data.zeroExtend 64)) := by
+  have width : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, width]
+  erw [read]
+  rfl
+
+theorem execute_load1 (s : Machine) (data : BitVec 8)
+    (read : (vmem_read (r 10) (sign_extend (m := 64) (1 : BitVec 12)) 1
+      (.Load .Data) false false false).run s = .ok (.Ok data) s) :
+    (execute_LOAD 1 (r 10) (r 6) true 1).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.put s .x6 (data.zeroExtend 64)) := by
+  have width : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, width]
+  erw [read]
+  rfl
+
+theorem execute_load2 (s : Machine) (data : BitVec 8)
+    (read : (vmem_read (r 10) (sign_extend (m := 64) (2 : BitVec 12)) 1
+      (.Load .Data) false false false).run s = .ok (.Ok data) s) :
+    (execute_LOAD 2 (r 10) (r 7) true 1).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.put s .x7 (data.zeroExtend 64)) := by
+  have width : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  simp only [execute_LOAD, run_bind, width]
+  erw [read]
+  rfl
+
+theorem execute_shift16 (s : Machine) (v : BitVec 64) (known : s.regs.get? .x5 = some v) :
+    (execute_SHIFTIOP 16 (r 5) (r 5) .SLLI).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.put s .x5 (v <<< 16)) := by
+  have read : (rX_bits (r 5)).run s = .ok v s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 v known]
+  simp only [execute_SHIFTIOP, run_bind, read, run_pure]
+  rfl
+
+theorem expand_shift16 : execute_C_SLLI 16 (r 5) =
+    .ExecuteAs (.SHIFTIOP (16, r 5, r 5, .SLLI)) := rfl
+
+theorem execute_shift8 (s : Machine) (v : BitVec 64) (known : s.regs.get? .x6 = some v) :
+    (execute_SHIFTIOP 8 (r 6) (r 6) .SLLI).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.put s .x6 (v <<< 8)) := by
+  have read : (rX_bits (r 6)).run s = .ok v s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x6 v known]
+  simp only [execute_SHIFTIOP, run_bind, read, run_pure]
+  rfl
+
+theorem expand_shift8 : execute_C_SLLI 8 (r 6) =
+    .ExecuteAs (.SHIFTIOP (8, r 6, r 6, .SLLI)) := rfl
+
+theorem execute_or6 (s : Machine) (a b : BitVec 64)
+    (ha : s.regs.get? .x5 = some a) (hb : s.regs.get? .x6 = some b) :
+    (execute_RTYPE (r 6) (r 5) (r 5) .OR).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.put s .x5 (a ||| b)) := by
+  have ra : (rX_bits (r 5)).run s = .ok a s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 a ha]
+  have rb : (rX_bits (r 6)).run s = .ok b s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x6 b hb]
+  simp only [execute_RTYPE, run_bind, ra, rb, run_pure]
+  rfl
+
+theorem execute_or7 (s : Machine) (a b : BitVec 64)
+    (ha : s.regs.get? .x5 = some a) (hb : s.regs.get? .x7 = some b) :
+    (execute_RTYPE (r 7) (r 5) (r 5) .OR).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.put s .x5 (a ||| b)) := by
+  have ra : (rX_bits (r 5)).run s = .ok a s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 a ha]
+  have rb : (rX_bits (r 7)).run s = .ok b s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x7 b hb]
+  simp only [execute_RTYPE, run_bind, ra, rb, run_pure]
+  rfl
+
+theorem execute_store64 (s t : Machine) (data : BitVec 64)
+    (read : (rX_bits (r 5)).run s = .ok data s)
+    (write : (vmem_write (r 11) 0 8 data (.Store .Data) false false false).run s = .ok (.Ok true) t) :
+    (execute_STORE 0 (r 5) (r 11) 8).run s = .ok (.Retire_Success ()) t := by
+  have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb data ((Int.ofNat (8 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 8) = data := by
+    change (data.extractLsb' 0 64).setWidth 64 = data
+    rw [BitVec.setWidth_eq, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero]
+    simp
+  simp only [execute_STORE, run_bind, run_pure, width, read]
+  erw [low, write]
+  rfl
+
 end Quic.Get24.RISCV64
