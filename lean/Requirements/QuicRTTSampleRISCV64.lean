@@ -115,12 +115,12 @@ def expectedTrace (c : Context) : List TraceEvent :=
     else []) ++
     [pure 86, pure 90] ++
     (if (sample - low).toNat < capped.toNat then [] else [pure 94]) ++
-    [read 96 (conn + smoothedOffset), pure 100, pure 104] ++
-    (if prior.smoothed.toNat < adjusted.toNat then [pure 108] else []) ++
-    [read 112 (conn + varianceOffset)] ++
-    [116, 120, 124, 128, 130, 134, 138, 142].map pure ++ [write 146 (conn + varianceOffset)] ++
-    [150, 154, 158, 162, 164, 168, 170, 174].map pure ++ [write 178 (conn + smoothedOffset)]) ++
-  [pure 182, pure 184]
+    [read 96 (conn + smoothedOffset), pure 98, pure 102] ++
+    (if prior.smoothed.toNat < adjusted.toNat then [pure 106] else []) ++
+    [read 110 (conn + varianceOffset)] ++
+    [114, 118, 122, 126, 128, 132, 136, 140].map pure ++ [write 144 (conn + varianceOffset)] ++
+    [148, 152, 156, 160, 162, 164, 166, 170].map pure ++ [write 174 (conn + smoothedOffset)]) ++
+  [pure 178, pure 180]
 
 def observeAt (base : Word) (s : RAMMachine) : Option TraceEvent := do
   let pc ← s.regs.get? .PC
@@ -131,14 +131,14 @@ def observeAt (base : Word) (s : RAMMachine) : Option TraceEvent := do
   | 22 => pure (pc, some (← s.regs.get? .x13, 8), none)
   | 26 => pure (pc, none, some ((← s.regs.get? .x14) + 32, 8))
   | 30 | 54 => pure (pc, none, some ((← s.regs.get? .x14) + 8, 8))
-  | 32 | 178 => pure (pc, none, some ((← s.regs.get? .x14) + 16, 8))
-  | 38 | 146 => pure (pc, none, some ((← s.regs.get? .x14) + 24, 8))
+  | 32 | 174 => pure (pc, none, some ((← s.regs.get? .x14) + 16, 8))
+  | 38 | 144 => pure (pc, none, some ((← s.regs.get? .x14) + 24, 8))
   | 44 => pure (pc, some ((← s.regs.get? .x14) + 8, 8), none)
   | 58 => pure (pc, some (← s.regs.get? .x12, 8), none)
   | 60 => pure (pc, some ((← s.regs.get? .x10) + 72, 8), none)
-  | 76 => pure (pc, some ((← s.regs.get? .x31) + 49, 8), none)
+  | 76 => pure (pc, some ((← s.regs.get? .x13) + 49, 8), none)
   | 96 => pure (pc, some ((← s.regs.get? .x14) + 16, 8), none)
-  | 112 => pure (pc, some ((← s.regs.get? .x14) + 24, 8), none)
+  | 110 => pure (pc, some ((← s.regs.get? .x14) + 24, 8), none)
   | _ => pure (pc, none, none)
 
 inductive Fetched (base : Word) : RAMMachine → List TraceEvent → RAMMachine → Prop where
@@ -152,7 +152,7 @@ def NormalReturn (c : Context) (t : RAMMachine) : Prop :=
   t.regs.get? .PC = some c.p.target ∧ t.regs.get? .x10 = some status ∧
   ∀ reg : Register, reg ≠ .PC → reg ≠ .nextPC → reg ≠ .x10 → reg ≠ .x11 →
     reg ≠ .x12 → reg ≠ .x13 → reg ≠ .x14 → reg ≠ .x5 → reg ≠ .x6 →
-    reg ≠ .x28 → reg ≠ .x29 → reg ≠ .x30 → reg ≠ .x31 → t.regs.get? reg = c.p.entry.regs.get? reg
+    reg ≠ .x15 → reg ≠ .x16 → reg ≠ .x17 → t.regs.get? reg = c.p.entry.regs.get? reg
 
 def Contract : Prop := ∀ c : Context,
   ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
