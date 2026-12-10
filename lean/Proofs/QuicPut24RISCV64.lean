@@ -1049,6 +1049,32 @@ theorem after_return_register_frame (s : Machine) (pc value physical0 physical1 
     afterShift16, afterLoad, other, Quic.RISCV64.LinuxRAM.patchRAM,
     notPC, notNext, notX5, notX10, notX12]
 
+theorem protected_after_zero (footprint : Nat → Prop) (s : Machine)
+    (pc value physical0 physical1 physical2 : BitVec 64)
+    (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat)
+    (sep2 : ¬ footprint physical2.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s
+      (afterZero s pc value physical0 physical1 physical2) := by
+  constructor
+  · intro reg keep
+    have other (m : Machine) (r q : Register) (v : RegisterType r) (neq : q ≠ r) :
+        (put m r v).regs.get? q = m.regs.get? q :=
+      Quic.RISCV64.LinuxRAM.read_put_other m r q v neq
+    have notPC : reg ≠ .PC := by intro h; apply keep; simp [Quic.RISCV64.LinuxRAM.ScratchRegister, h]
+    have notNext : reg ≠ .nextPC := by intro h; apply keep; simp [Quic.RISCV64.LinuxRAM.ScratchRegister, h]
+    have notX5 : reg ≠ .x5 := by intro h; apply keep; simp [Quic.RISCV64.LinuxRAM.ScratchRegister, h]
+    have notX10 : reg ≠ .x10 := by intro h; apply keep; simp [Quic.RISCV64.LinuxRAM.ScratchRegister, h]
+    have notX12 : reg ≠ .x12 := by intro h; apply keep; simp [Quic.RISCV64.LinuxRAM.ScratchRegister, h]
+    simp [afterZero, afterStore2, afterStore1, afterShift8, afterStore0, afterShift16,
+      afterLoad, other, Quic.RISCV64.LinuxRAM.patchRAM, notPC, notNext, notX5, notX10, notX12]
+  · intro index member
+    change s.mem[index]? = (outputMemory s physical0 physical1 physical2 value).mem[index]?
+    symm
+    exact output_memory_frame s physical0 physical1 physical2 value index
+      (by intro h; exact sep0 (h ▸ member))
+      (by intro h; exact sep1 (h ▸ member))
+      (by intro h; exact sep2 (h ▸ member))
+
 theorem after_return_pc (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) :
     (afterReturn s pc value physical0 physical1 physical2 target).regs.get? .PC = some target :=
   Quic.RISCV64.LinuxRAM.read_put _ .PC _
