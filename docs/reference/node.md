@@ -1575,9 +1575,19 @@ quic_put24(dst, v) -> next
 | `dst` | output | 3 bytes |
 | `v` | input | u64 |
 
+### Caller must
+
+- Provide three writable bytes at `dst`.
+
+### Function does
+
+- Writes the low 24 bits of `v` to `dst` in big-endian order.
+- Returns `dst + 3`.
+
 ### Function never
 
 - Makes an OS call.
+- Writes outside the three bytes at `dst`.
 
 ### Limits
 
@@ -1587,8 +1597,13 @@ quic_put24(dst, v) -> next
 
 - Role: L0.
 - Symbol: `quic_put24`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Convention: ISA register calling convention; this legacy helper passes `v` by value and returns a pointer, so it does not satisfy the section 6 pointer-argument and status-return interface.
 - Argument order: `dst`, `v`.
+
+### Reference
+
+- [EthLib `ByteOrder.toBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean), adapted to three bytes in [`Quic.Put24.encode`](../../lean/Reference/QuicPut24.lean).
+- `Quic.Put24.encode_bytes` proves the reference expands to the low three bytes in big-endian order. It does not prove the assembly or its ABI.
 
 ## Function `quic_get24`
 
