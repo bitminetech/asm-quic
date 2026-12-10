@@ -122,11 +122,27 @@ Fresh Lean 4.29.1 replay checked both x86-64 arithmetic execution statements
 against these imports and reported only `propext`, `Classical.choice` and
 `Quot.sound`.
 
+## Fetched RISC-V variance overflow
+
+[The RISC-V variance statement](../../lean/Expected/QuicPTOPeriodRISCV64Variance.lean)
+covers every valid space whose variance multiplication by four overflows.
+`Quic.PTOPeriod.RISCV64.variance_overflow_equal` proves the nine pinned
+Sail-fetched instructions, including the actual variance read and
+compressed branch. The failure returns status 2, leaves memory intact,
+and preserves the required registers.
+
+The expected sources were sealed from `1bb9666b10fbc88f48aaa7c116ee06bf6485af3b`
+with SHA-256 `21f93b330280b66ff868f3b5878f5a0108fe50af09148a0eef0bde593ade8f08`.
+The expected-only OLean archive SHA-256 is
+`0726a231d1f71cf6f4e6778ae1cad2223c6be90ce268fad5e6b1c21eb8b765fb`.
+Fresh Lean 4.29.1 replay type-checked the theorem against these imports and
+reported only `propext`, `Classical.choice` and `Quot.sound`.
+
 The ARM64 and x86-64 results cover all packet-number spaces and arithmetic
 outcomes under the modeled entry assumptions. The assembly baseline
-`equal` and fetched execution for valid spaces on RISC-V remain open.
-Whole-caller execution, runtime loader state and microarchitectural
-timing are also open.
+`equal` and fetched execution for valid spaces where variance scaling fits
+on RISC-V remain open. Whole-caller execution, runtime loader state and
+microarchitectural timing are also open.
 
 ## Seven linked development runners
 
