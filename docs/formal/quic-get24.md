@@ -169,8 +169,15 @@ Development replay checked the exact statement and declaration provider for
 all seven targets, found only `propext`, `Classical.choice` and
 `Quot.sound`, and freshly kernel-replayed all three ISA proof closures.
 The exact linked byte and direct caller checks passed for all seven sealed
-runners. With previously checked dependencies, the independent replay logs
-have the following SHA-256 digests.
+runners. The end-to-end driver also rebuilt the proof dependencies before
+replaying in a separate clean environment. Its `replay-clean.log` contains
+seven validation records and has SHA-256
+`6b894635d8f614ea1427aa71772c4541d8867e387643f2a2278f28f6ff936c12`.
+The isolated Linux x86-64 ABI and byte-order vectors passed against the
+`7d5272a` object, with `linux-x86-runtime.log` SHA-256
+`c639397662f1552d6afc6ea340e7f59d47e8993ada0642e27b81e7eeb44e0552`.
+With previously checked dependencies, the independent replay logs have the
+following SHA-256 digests.
 
 | ISA | Replay log SHA-256 |
 |---|---|
