@@ -46,6 +46,17 @@ structure StableOrdinaryRAM (mapping : LinuxMapping)
     (∀ i, footprint i → s.mem[i]? = t.mem[i]?) →
     scope address width access → OrdinaryRead mapping s address width access →
     OrdinaryRead mapping t address width access
+  /-- The target's load-address transformation depends only on controls that
+  a protected frame preserves. -/
+  transformLoad : ∀ (s t : RAMMachine) (address : Address), ControlsAgree s t →
+    (transform_effective_address (.Virtaddr address) (.Load .Data)).run s =
+      .ok (.Virtaddr address) s →
+    (transform_effective_address (.Virtaddr address) (.Load .Data)).run t =
+      .ok (.Virtaddr address) t
+  /-- The target's user translation mode is stable across the same frame. -/
+  userMode : ∀ (s t : RAMMachine) (mode : SATPMode), ControlsAgree s t →
+    (translationMode .User).run s = .ok mode s →
+    (translationMode .User).run t = .ok mode t
   /-- Ordinary output writes retain their translation, permissions and RAM
   semantics while controls and the protected footprint remain unchanged. -/
   transportWrite : ∀ (s t : RAMMachine) (address physical : Address),
