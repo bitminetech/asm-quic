@@ -275,6 +275,26 @@ theorem fourth_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip =
     show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega,
     show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 1073741824 by omega]
 
+theorem common_prefix (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (bound : (s.mem.readSize .q s.regs.rdi).toNat < 2 ^ 62) :
+    let t := pathState s (fuel s - 3)
+    let v := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    t.rip = base + 47 ∧ t.ms = none ∧ t.mem = s.mem ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := BitVec.ofNat 64 (width v (by simpa [v] using bound))} := by
+  by_cases h1 : (s.mem.readSize .q s.regs.rdi).toNat < 64
+  · have p := first_path base s live entry can h1
+    simpa [fuel, h1, width_cases] using p
+  · by_cases h2 : (s.mem.readSize .q s.regs.rdi).toNat < 16384
+    · have p := second_path base s live entry can (by omega) h2
+      simpa [fuel, h1, h2, width_cases] using p
+    · by_cases h3 : (s.mem.readSize .q s.regs.rdi).toNat < 1073741824
+      · have p := third_path base s live entry can (by omega) h3
+        simpa [fuel, h1, h2, h3, width_cases] using p
+      · have p := fourth_path base s live entry can (by omega)
+        simpa [fuel, h1, h2, h3, width_cases] using p
+
+#print axioms common_prefix
 #print axioms third_path
 #print axioms fourth_path
 #print axioms second_path
