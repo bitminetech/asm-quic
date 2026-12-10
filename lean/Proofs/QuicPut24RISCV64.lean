@@ -1096,6 +1096,21 @@ theorem protected_after_store2 (footprint : Nat → Prop) (s : Machine) (pc : Bi
       physical2 (value.truncate 8) sep2 .PC (pc + 22)
       (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
 
+/-- Initial ordinary-write grants are transported to each store's staged
+    state by the same explicit platform contract and physical separation. -/
+theorem write_grant_at_stage
+    {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
+    {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
+    (initial stage : Machine) (address physical nextPC : BitVec 64)
+    (frame : Quic.RISCV64.LinuxRAM.ProtectedFrame footprint initial stage)
+    (grant : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite initial address physical) :
+    Quic.RISCV64.LinuxRAM.OrdinaryByteWrite (put stage .nextPC nextPC) address physical := by
+  have staged := Quic.RISCV64.LinuxRAM.frame_trans frame
+    (Quic.RISCV64.LinuxRAM.frame_put footprint stage .nextPC nextPC
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+  exact platform.transportWrite initial _ address physical staged.1 staged.2 grant
+
 theorem protected_after_zero (footprint : Nat → Prop) (s : Machine)
     (pc value physical0 physical1 physical2 : BitVec 64)
     (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat)
