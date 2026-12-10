@@ -41,6 +41,23 @@ def executeSite : instruction → SailM ExecutionResult
       else pure (.Illegal_Instruction ())
   | _ => pure (.Illegal_Instruction ())
 
+/-- Explicit first three retired states, independent of proof candidates. -/
+def afterLoad32 (s : Quic.RISCV64.LinuxRAM.RAMMachine) (pc value : BitVec 64) :=
+  Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 4#64)) .x12 value)
+    .PC (pc + 4#64)
+
+def afterShift8 (s : Quic.RISCV64.LinuxRAM.RAMMachine) (pc value : BitVec 64) :=
+  Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 6#64)) .x12 (value >>> 8))
+    .PC (pc + 6#64)
+
+def afterStore0 (s : Quic.RISCV64.LinuxRAM.RAMMachine)
+    (pc physical : BitVec 64) (byte : BitVec 8) :=
+  Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.patchRAM (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 10#64)) physical byte)
+    .PC (pc + 10#64)
+
 /-- Repeated fetched retirement stops on the first non-retiring instruction. -/
 def retireSteps : Nat → SailM Bool
   | 0 => pure true
