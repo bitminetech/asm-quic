@@ -140,11 +140,11 @@ LOCAL_FUNCTION quic_tls_append
 9:  LEAVE   0
 END_FUNCTION quic_tls_append
 
-/* quic_tls_hash(): T_HASH = SHA-256 of the transcript. s2 the TLS block. */
+/* quic_tls_hash(tls): T_HASH = SHA-256 of the transcript. */
 LOCAL_FUNCTION quic_tls_hash
     ENTER   0
-    addi    a0, s2, T_LIST
-    addi    a1, s2, T_HASH
+    addi    a1, a0, T_HASH
+    addi    a0, a0, T_LIST
     CALL_GLOBAL crypto_sha256
     LEAVE   0
 END_FUNCTION quic_tls_hash
@@ -202,6 +202,7 @@ LOCAL_FUNCTION quic_derive_secret
     mv      s4, a1
     mv      s5, a2
     mv      s6, a3
+    mv      a0, s2
     call    quic_tls_hash
     mv      a0, s3
     mv      a1, s4
@@ -238,6 +239,7 @@ LOCAL_FUNCTION quic_finished_mac
     li      a5, 32
     addi    a6, sp, (FL + FM_KEY + 24)
     call    quic_expand_label
+    mv      a0, s2
     call    quic_tls_hash
     addi    a0, sp, (FL + FM_MSG + 24)
     addi    a1, s2, T_HASH
@@ -605,6 +607,7 @@ LOCAL_FUNCTION quic_cv_message
     ENTER   0, (CV_FRAME + 32)
     mv      s3, a0
     mv      s4, a1
+    mv      a0, s2
     call    quic_tls_hash
     addi    a0, sp, (FL + CV_MSG)
     mv      a1, s4
@@ -1199,6 +1202,7 @@ END_FUNCTION quic_on_server_hello
  */
 LOCAL_FUNCTION quic_message_hash
     ENTER   0
+    mv      a0, s2
     call    quic_tls_hash
     li      t0, 254
     sb      t0, T_TRANSCRIPT(s2)
@@ -1499,6 +1503,7 @@ LOCAL_FUNCTION quic_on_cv
     mv      s3, a0
     mv      s4, a1
     mv      s5, a2
+    mv      a0, s2
     call    quic_tls_hash
     addi    a0, sp, (FL + PV_MSG)
     mv      a1, s5

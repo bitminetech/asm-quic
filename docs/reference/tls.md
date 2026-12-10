@@ -205,7 +205,7 @@ quic_tls_append(msg, n) -> error
 - Role: L0.
 - Symbol: `quic_tls_append`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
+- Argument order: `tls`.
 - Argument order: `msg`, `n`.
 
 ## Function `quic_tls_hash`
@@ -215,12 +215,22 @@ Hashes the transcript.
 ### Signature
 
 ```
-quic_tls_hash()
+quic_tls_hash(tls) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `tls` | State | TLS block |
+
+### Caller must
+
+- Supply an 8-byte aligned, readable and writable TLS block with a valid transcript ByteList.
 
 ### Function does
 
-- Puts the SHA-256 of the transcript in the TLS block.
+- Puts the SHA-256 of the transcript in the TLS block and returns the status from `crypto_sha256`.
 
 ### Function never
 
