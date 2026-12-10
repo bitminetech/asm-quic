@@ -1526,10 +1526,10 @@ quic_put16(v, out) -> status
 
 ### Caller must
 
-- Provide an accessible 8-byte input and an accessible 2-byte output, each starting at an 8-byte-aligned address.
+- Provide an initialized, readable 8-byte input and a writable, non-executable 2-byte output, each starting at an 8-byte-aligned address. Both must be live, ordinary storage that cannot be asynchronously reclaimed or discarded until return; the previous output contents may be arbitrary.
 - Keep the output disjoint from the input, code, constants, and callee stack, and keep both buffers valid through return.
 - Supply the ABI stack and return address required by the target profile.
-- Protect the buffers from concurrent conflicting access.
+- Protect the buffers from concurrent conflicting access. The current TLS callers stage the input and output in disjoint slots of their own stack frames; the shell and platform must provide committed stack storage satisfying these conditions. Caller proofs for these sites are tracked separately.
 
 ### Function does
 
