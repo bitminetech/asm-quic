@@ -121,7 +121,7 @@ theorem first_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = 
     rw [hc.2.1, hb.2.1, ha.2.1, entry]
     bv_decide
   have hd := branch_effect c (by simpa [c, instructions] using hc.2.2.2.1) 33 (base + 47) dest can
-  simp [pathState, path, h, instructions] 
+  simp [pathState, path, h, instructions]
   simp_all [a, b, c, instructions, BitVec.ult]
 
 #print axioms first_path

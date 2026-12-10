@@ -12,6 +12,10 @@ _start:
     call quic_vlen
     test %rax, %rax
     jne 2f
+    cmpq $0x12345678, before(%rip)
+    jne 2f
+    cmpq $0x12345678, after(%rip)
+    jne 2f
     mov output(%rip), %rax
     cmp 8(%r12), %rax
     jne 2f
@@ -31,4 +35,6 @@ _start:
 cases:
 .quad 0, 1, 63, 1, 64, 2, 16383, 2, 16384, 4, 1073741823, 4, 1073741824, 8, 4611686018427387903, 8
 input: .zero 8
+before: .quad 0x12345678
 output: .zero 8
+after: .quad 0x12345678

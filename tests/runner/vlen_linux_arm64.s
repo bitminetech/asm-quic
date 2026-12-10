@@ -14,6 +14,14 @@ _start:
     mov x1, x21
     bl quic_vlen
     cbnz x0, 2f
+    ldr x9, [x21, #-8]
+    movz x10, #0x5678
+    movk x10, #0x1234, lsl #16
+    cmp x9, x10
+    b.ne 2f
+    ldr x9, [x21, #8]
+    cmp x9, x10
+    b.ne 2f
     ldr x9, [x21]
     ldr x10, [x19, #8]
     cmp x9, x10
@@ -35,4 +43,6 @@ _start:
 cases:
 .quad 0, 1, 63, 1, 64, 2, 16383, 2, 16384, 4, 1073741823, 4, 1073741824, 8, 4611686018427387903, 8
 input: .zero 8
+before: .quad 0x12345678
 output: .zero 8
+after: .quad 0x12345678
