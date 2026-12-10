@@ -118,6 +118,38 @@ theorem read8_write8_other (m : Memory) (p q : BitVec 64) (b : BitVec 8) (differ
 def execute (base : BitVec 64) (s : State) : State :=
   instructions.foldl (fun state instr => (program base).evalInst instr state) s
 
+/-- Evaluation state after a prefix of the recorded instruction sequence. -/
+def prefixState (base : BitVec 64) (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => (program base).evalInst instructions[n]! (prefixState base s n)
+
+theorem prefix_complete (base : BitVec 64) (s : State) :
+    prefixState base s 7 = execute base s := by
+  rfl
+
+inductive Steps (prog : Program) : Nat → State → State → Prop where
+  | zero (s : State) : Steps prog 0 s s
+  | snoc {n : Nat} {s t u : State} : Steps prog n s t → Step prog t u → Steps prog (n + 1) s u
+
+/-- Conditional replay of the seven sites. Establishing the premises from
+entry and code/output separation is a separate proof obligation. -/
+theorem replay_ready (base : BitVec 64) (s : State)
+    (ready : ∀ i : Fin words.length,
+      HasImage base (prefixState base s i.val).mem ∧
+      (prefixState base s i.val).status = .Running ∧
+      (prefixState base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Steps (program base) 7 s (prefixState base s 7) := by
+  have prefixes (n : Nat) (bound : n ≤ 7) : Steps (program base) n s (prefixState base s n) := by
+    induction n with
+    | zero => exact .zero s
+    | succ n ih =>
+      let i : Fin words.length := ⟨n, by change n < 7; omega⟩
+      have entry := ready i
+      have step := step_instruction i entry.1 entry.2.1 entry.2.2
+      apply Steps.snoc (ih (by omega))
+      simpa [prefixState, i, getElem!_pos, show n < instructions.length by change n < 7; omega] using step
+  exact prefixes 7 (by omega)
+
 /-- The straight-line instruction evaluation writes the two low input bytes. -/
 theorem whole_call (base : BitVec 64) (s : State)
     (readable4 : s.mem.canRead (s.readReg64 .x0) 4 = true)
