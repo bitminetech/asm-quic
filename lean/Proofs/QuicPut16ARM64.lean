@@ -278,4 +278,13 @@ theorem entry_reference (base : BitVec 64) (s : State) (entry : ScopedEntry base
   rw [resultBytes, result.1, read32_second, reference_input]
   simp [Memory.read8, Memory.write8]
 
+/-- The straight-line execution preserves every other memory byte. -/
+theorem entry_memory_frame (base : BitVec 64) (s : State) (entry : ScopedEntry base s)
+    (a : BitVec 64) (outside0 : a ≠ s.readReg64 .x1)
+    (outside1 : a ≠ s.readReg64 .x1 + 1) :
+    (execute base s).mem.read8 a = s.mem.read8 a := by
+  have result := entry_evaluation base s entry
+  rw [result.1]
+  rw [read8_write8_other _ _ _ _ outside1, read8_write8_other _ _ _ _ outside0]
+
 end Quic.Put16.ARM64
