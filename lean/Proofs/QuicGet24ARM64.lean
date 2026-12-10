@@ -72,4 +72,18 @@ theorem three_loads (s : State) (base : BitVec 64)
         ((s.mem.read8 (s.readReg64 (.gpr 0) + 1)).zeroExtend 64)).advancePC base 2 3
     simpa [State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using h h2
 
+/-- The 64-bit output store writes to X1 when its full span is writable. -/
+theorem output_store (s : State) (base : BitVec 64)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true) :
+    (program base).evalInst (.str .X64 (.gpr 4) (.Offset (.gpr 1) 0)) s =
+      (s.setMem (s.mem.write64 (s.readReg64 (.gpr 1)) (s.readReg64 (.gpr 4)))).advancePC := by
+  change s.mem.canWrite (s.regs.read 1#5) 8 = true at writable
+  simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+    checkRegSPAligned, AddrMode.baseReg, MemWidth.bytes, Memory.writeSized, writable, State.readReg64]
+
+/-- The leaf returns to its link register without modifying other state. -/
+theorem return_to_link (s : State) (base : BitVec 64) :
+    (program base).evalInst (.ret (.gpr 30)) s = s.setPC (s.readReg64 (.gpr 30)) := by
+  rfl
+
 end Quic.Get24.ARM64
