@@ -24,14 +24,16 @@ The target's code mapping and the interpretation of its execution relation are
 additional assumptions. This is an assumed implementation guarantee, not a
 proof of asm-crypto or a named OS boundary.
 
-The [conditional middle-of-function theorem](../../lean/Proofs/QuicTlsHashARM64Callee.lean)
-checks the three fetched ADD/ADD/BL instructions, derives callee inputs from
-TLS layout and composes them with that assumed crypto guarantee. The branch
-model is parameterized by its checked relocation displacement. Separate
-[frame instruction lemmas](../../lean/Proofs/QuicTlsHashARM64Frame.lean) cover
-decoding and individual saves and restores. These do not yet establish the
-entry-to-return execution, complete caller frame, complete baseline obligations,
-or x86-64 and RISC-V proofs. No Section 8 verification is claimed.
+The [conditional call-and-return theorem](../../lean/Proofs/QuicTlsHashARM64CallRestore.lean)
+replays the fetched ADD/ADD/BL instructions, derives callee inputs from TLS
+layout, composes them with the assumed crypto guarantee, and replays six pair
+loads and RET. The branch model is parameterized by its checked relocation
+displacement. The theorem assumes the callee-return frame is readable and the
+restore instructions are mapped; deriving those facts from the callee frame and
+original caller obligations remains open. It returns to the saved LR without
+yet proving that the prologue saved the original LR. These fragments do not
+establish entry-to-return execution, complete caller frame, complete baseline
+obligations, or x86-64 and RISC-V proofs. No Section 8 verification is claimed.
 
 The Linux x86-64, ARM64 and RISC-V development runners at integrated QUIC
 commit `3ec5674f9a431ab471f03ac2fd9af86fccaca2f6` passed the `handshake`
