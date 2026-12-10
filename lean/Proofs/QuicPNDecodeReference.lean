@@ -227,4 +227,68 @@ theorem wordDecode_correct (truncated bits largest : BitVec 64) :
     · exact validBits_correct truncated 24 largest 2 rfl rfl rfl
     · exact validBits_correct truncated 32 largest 3 rfl rfl rfl
 
+/-- Register-level formula implemented using the immediate flags and
+conditional selections of the fixed instruction schedule. -/
+def selectedWords (truncated bits largest : BitVec 64) : BitVec 64 × BitVec 64 :=
+  let limit : BitVec 64 := 1#64 <<< (62 : Nat)
+  let expected := largest + 1
+  let shift := bits.toNat % 64
+  let window := 1#64 <<< shift
+  let half := window >>> (1 : Nat)
+  let initial := (expected >>> shift <<< shift) + truncated
+  let lower := if window ≤ initial then initial - window else initial
+  let lower := if expected + half < initial then lower else initial
+  let upper := if initial < limit - window then initial + window else lower
+  let candidate := if initial + half ≤ expected then upper else lower
+  let packetStatus : BitVec 64 := if window ≤ truncated ∨ limit ≤ candidate then 3 else 0
+  let status : BitVec 64 := if (bits - 8) &&& ~~~24 ≠ 0 ∨ limit < expected then 2 else packetStatus
+  (status, if status = 0 then candidate else 0)
+
+def resultWords (r : Result) : BitVec 64 × BitVec 64 :=
+  (r.status, match r with | .ok n => BitVec.ofNat 64 n | _ => 0)
+
+private theorem finishWords (candidate limit : BitVec 64) :
+    (let status : BitVec 64 := if limit ≤ candidate then 3 else 0
+     (status, if status = 0 then candidate else 0)) =
+      resultWords (if candidate < limit then .ok candidate.toNat else .invalidPacket) := by
+  by_cases h : candidate < limit
+  · have opposite : ¬ limit ≤ candidate := BitVec.not_le.mpr h
+    simp only [if_neg opposite, if_pos h, resultWords, Result.status, if_true]
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+  · have opposite : limit ≤ candidate := BitVec.not_lt.mp h
+    simp only [if_pos opposite, if_neg h, resultWords, Result.status]
+    rfl
+
+theorem selectedWords_correct (truncated bits largest : BitVec 64) :
+    selectedWords truncated bits largest = resultWords (decode truncated bits largest) := by
+  rw [← wordDecode_correct]
+  by_cases width : (bits - 8) &&& ~~~(24 : BitVec 64) ≠ 0
+  · have invalid : (bits - 8) &&& ~~~(24 : BitVec 64) ≠ 0 ∨ 1#64 <<< (62 : Nat) < largest + 1 := Or.inl width
+    simp only [selectedWords, wordDecode, resultWords, Result.status, if_pos width, if_pos invalid]
+    rfl
+  by_cases bound : 1#64 <<< (62 : Nat) < largest + 1
+  · simp only [selectedWords, wordDecode, resultWords, Result.status, width, bound, if_false, if_true]
+    rfl
+  have count : bits.toNat < 64 := by
+    have choices : bits = 8 ∨ bits = 16 ∨ bits = 24 ∨ bits = 32 := by
+      by_cases h : bits = 8 ∨ bits = 16 ∨ bits = 24 ∨ bits = 32
+      · exact h
+      · simp only [not_or] at h
+        exact False.elim (width ((invalidWidth _).mpr h))
+    rcases choices with rfl | rfl | rfl | rfl <;> decide
+  simp only [selectedWords, wordDecode, wordResult, width, bound, false_or, if_false,
+    Nat.mod_eq_of_lt count]
+  generalize 1#64 <<< bits.toNat = window
+  generalize ((largest + 1) >>> bits.toNat <<< bits.toNat) + truncated = candidate
+  by_cases tr : window ≤ truncated
+  · simp [tr, resultWords, Result.status]
+  simp only [tr, if_false, false_or]
+  by_cases upper1 : candidate + (window >>> (1 : Nat)) ≤ largest + 1 <;>
+    by_cases upper2 : candidate < (1#64 <<< (62 : Nat)) - window <;>
+    by_cases lower1 : (largest + 1) + (window >>> (1 : Nat)) < candidate <;>
+    by_cases lower2 : window ≤ candidate <;>
+    try simp only [upper1, upper2, lower1, lower2, if_true, if_false, and_true, and_false] <;>
+    exact finishWords _ _
+
+
 end Quic.PNDecode
