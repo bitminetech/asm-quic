@@ -1,5 +1,6 @@
 import Models.RISCV64WordRAM
 import Proofs.RISCV64LinuxRAM
+import Proofs.RISCV64StableRAM
 
 noncomputable section
 namespace Quic.RISCV64.WordRAM
@@ -107,5 +108,26 @@ theorem patchWord_outside (s : RAMMachine) (physical value : Address) (index : N
   apply loop
   intro i hi
   exact outside i (List.mem_range.mp hi)
+
+/-- An output word disjoint from the protected physical footprint preserves
+its controls and memory, so platform grants can be transported. -/
+theorem frame_patchWord (footprint : Nat → Prop) (s : RAMMachine)
+    (physical value : Address)
+    (separate : ∀ i, i < 8 → ¬ footprint (physical + BitVec.ofNat 64 i).toNat) :
+    ProtectedFrame footprint s (patchWord s physical value) := by
+  have loop (xs : List Nat) (m : RAMMachine)
+      (h : ∀ i ∈ xs, ¬ footprint (physical + BitVec.ofNat 64 i).toNat) :
+      ProtectedFrame footprint m
+        (xs.foldl (fun q i => patchRAM q (physical + BitVec.ofNat 64 i)
+          ((value >>> (8 * i)).setWidth 8)) m) := by
+    induction xs generalizing m with
+    | nil => exact frame_refl footprint m
+    | cons i rest ih =>
+      simp only [List.foldl_cons]
+      exact frame_trans (frame_patch footprint m _ _ (h i (by simp)))
+        (ih _ (by intro j hj; exact h j (by simp [hj])))
+  apply loop
+  intro i hi
+  exact separate i (List.mem_range.mp hi)
 
 end Quic.RISCV64.WordRAM
