@@ -1101,6 +1101,36 @@ theorem return_fetch_from_entry
   have fetched := Quic.RISCV64.LinuxRAM.fetch_from_mapping (pc + 24) 0x8082 high atPC aligned compressed next
   simpa [isRVC] using fetched
 
+theorem return_from_entry_grants
+    {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
+    {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
+    (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) (high : BitVec 16)
+    (hprefix : (retireSteps 7).run s = .ok true (afterZero s pc value physical0 physical1 physical2))
+    (link : s.regs.get? .x1 = some target) (targetAligned : Sail.BitVec.access target 0 = 0#1)
+    (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat)
+    (sep2 : ¬ footprint physical2.toNat)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64)
+    (supervisor : s.regs.get? .senvcfg = some 0#64) (machine : s.regs.get? .menvcfg = some 0#64)
+    (privilege : s.regs.get? .cur_privilege = some .User)
+    (aligned : Sail.BitVec.access (pc + 24) 0 = 0#1)
+    (wordScope : scope (pc + 24) 4 (.InstructionFetch ()))
+    (lowScope : scope (pc + 24) 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 24 + 2) 2 (.InstructionFetch ()))
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s (pc + 24) 0x8082 high) :
+    (retireSteps 8).run s = .ok true (afterReturn s pc value physical0 physical1 physical2 target) := by
+  have frame := protected_after_zero footprint s pc value physical0 physical1 physical2 sep0 sep1 sep2
+  have stagedFrame := Quic.RISCV64.LinuxRAM.frame_trans frame
+    (Quic.RISCV64.LinuxRAM.frame_put footprint (afterZero s pc value physical0 physical1 physical2)
+      .nextPC (pc + 26) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+  exact eight_instruction_prefix s pc value physical0 physical1 physical2 target hprefix
+    (after_zero_link s pc value physical0 physical1 physical2 target link)
+    (return_fetch_from_entry platform s pc value physical0 physical1 physical2 high sep0 sep1 sep2
+      misa aligned wordScope lowScope upperScope grant)
+    (Quic.RISCV64.LinuxRAM.zca_of_frame frame misa) targetAligned
+    (Quic.RISCV64.LinuxRAM.zca_of_frame stagedFrame misa)
+    (Quic.RISCV64.LinuxRAM.landing_disabled_of_frame stagedFrame misa supervisor machine privilege)
+
 theorem after_return_pc (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) :
     (afterReturn s pc value physical0 physical1 physical2 target).regs.get? .PC = some target :=
   Quic.RISCV64.LinuxRAM.read_put _ .PC _
