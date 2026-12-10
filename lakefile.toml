@@ -35,3 +35,15 @@ name = "Reference"
 srcDir = "lean"
 globs = ["Reference.+"]
 leanOptions.warningAsError = true
+
+[[lean_lib]]
+name = "Models"
+srcDir = "lean"
+globs = ["Models.+"]
+leanOptions.warningAsError = true
+
+[[lean_lib]]
+name = "Proofs"
+srcDir = "lean"
+globs = ["Proofs.+"]
+leanOptions.warningAsError = true
