@@ -23,6 +23,56 @@ theorem store_effect (s : Cpu) (running : s.ms = none) :
     Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip,
     Regs.get, Ea.addr, Ea.offset, Value.trunc, Size.mask, mask]
 
+theorem cmp_effect (s : Cpu) (live : s.ms = none) (v : Val) (length : Nat) :
+    let after := step ⟨.bin .cmp .q (.reg .rdx) (.imm v), length⟩ s
+    after.regs = s.regs ∧ after.rip = s.rip + BitVec.ofNat 64 length ∧
+    after.mem = s.mem ∧ after.ms = none ∧ after.flags.cf = s.regs.rdx.ult v := by
+  have mask (x : BitVec 64) : x &&& 18446744073709551615#64 = x := by bv_decide
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Regs.get,
+    Value.trunc, Size.mask, mask, Flags.sub, Flags.subCF, Flags.fromResult,
+    Value.uval, BitVec.ult]
+
+theorem mov_effect (s : Cpu) (live : s.ms = none) (v : Val) (length : Nat) :
+    let after := step ⟨.mov .d (.reg .rax) (.imm v), length⟩ s
+    after.regs = {s.regs with rax := v &&& 0xffffffff#64} ∧
+    after.rip = s.rip + BitVec.ofNat 64 length ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Regs.get,
+    Regs.set, Value.trunc, Value.writeView, Size.mask, BitVec.and_assoc]
+
+theorem branch_effect (s : Cpu) (live : s.ms = none) (delta target : Val)
+    (destination : s.rip + BitVec.ofNat 64 2 + delta = target) (valid : canonical target = true) :
+    let after := step ⟨.jcc .b delta, 2⟩ s
+    after.regs = s.regs ∧ after.mem = s.mem ∧ after.ms = none ∧
+    after.flags = s.flags ∧ after.rip = (if s.flags.cf then target else s.rip + 2) := by
+  rw [step_jcc .b delta live (fun _ => destination.symm ▸ valid), destination]
+  simp [Cc.eval, live]
+
+theorem status_effect (s : Cpu) (live : s.ms = none) :
+    let after := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s
+    after.regs = {s.regs with rax := 0} ∧ after.rip = s.rip + 2 ∧
+    after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags,
+    Cpu.setRip, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask,
+    Flags.logic, Flags.fromResult]
+
+theorem return_effect (s : Cpu) (live : s.ms = none)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    let after := step ⟨.ret, 1⟩ s
+    after.rip = s.mem.readSize .q s.regs.rsp ∧ after.mem = s.mem ∧
+    after.regs = {s.regs with rsp := s.regs.rsp + 8} ∧ after.ms = none := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.readMem,
+    Regs.get, Regs.set, target, Value.writeView]
+
+#print axioms branch_effect
+#print axioms status_effect
+#print axioms return_effect
+
+#print axioms cmp_effect
+#print axioms mov_effect
+
 #print axioms load_effect
 #print axioms store_effect
 end Quic.Vlen.X86_64
