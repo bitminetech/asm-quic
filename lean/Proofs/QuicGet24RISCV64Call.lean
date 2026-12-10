@@ -287,4 +287,68 @@ theorem word_grant_at_store (p : CallState) (footprint : Nat → Prop)
     (frame_put footprint (call7 p) .nextPC (p.pc + 28) (by simp [ScratchRegister]))
   exact platform.transport p.entry _ output p.physical frame grant
 
+/-- The explicit RV64GC user profile consumed by the Sail extension checks. -/
+structure UserProfile (s : RAMMachine) : Prop where
+  misa : s.regs.get? .misa = some 0x800000000014112d#64
+  supervisor : s.regs.get? .senvcfg = some 0#64
+  machine : s.regs.get? .menvcfg = some 0#64
+  privilege : s.regs.get? .cur_privilege = some .User
+
+theorem profile_of_frame {s t : RAMMachine} {footprint : Nat → Prop}
+    (frame : ProtectedFrame footprint s t) (profile : UserProfile s) : UserProfile t := by
+  constructor
+  · exact (frame.1 .misa (by simp [ScratchRegister])).symm.trans profile.misa
+  · exact (frame.1 .senvcfg (by simp [ScratchRegister])).symm.trans profile.supervisor
+  · exact (frame.1 .menvcfg (by simp [ScratchRegister])).symm.trans profile.machine
+  · exact (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans profile.privilege
+
+theorem extensions_of_profile (s : RAMMachine) (profile : UserProfile s) :
+    (currentlyEnabled .Ext_Zca).run s = .ok true s ∧
+    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s := by
+  exact ⟨zca_enabled s profile.misa, landing_pads_disabled s profile.privilege
+    (user_landing_disabled s profile.misa profile.supervisor profile.machine)⟩
+
+/-- Site feature checks follow from the entry profile and protected frame. -/
+theorem extensions_at_site (p : CallState) (footprint : Nat → Prop)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (profile : UserProfile p.entry) (site : RAMMachine)
+    (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
+      call5 p, call6 p, call7 p, call8 p, call9 p]) :
+    (currentlyEnabled .Ext_Zca).run site = .ok true site ∧
+    (currentlyEnabled .Ext_Zicfilp).run site = .ok false site :=
+  extensions_of_profile site (profile_of_frame (frame_at_site p footprint separate site member) profile)
+
+/-- The staged return feature checks follow from the same entry profile. -/
+theorem extensions_at_staged_site (p : CallState) (footprint : Nat → Prop)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (profile : UserProfile p.entry) (site : RAMMachine)
+    (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
+      call5 p, call6 p, call7 p, call8 p, call9 p]) (next : Address) :
+    (currentlyEnabled .Ext_Zca).run (put site .nextPC next) = .ok true (put site .nextPC next) ∧
+    (currentlyEnabled .Ext_Zicfilp).run (put site .nextPC next) = .ok false (put site .nextPC next) := by
+  apply extensions_of_profile
+  exact profile_of_frame (frame_trans (frame_at_site p footprint separate site member)
+    (frame_put footprint site .nextPC next (by simp [ScratchRegister]))) profile
+
+/-- Combine entry fetch grants, protected frames and the Sail fetch model. -/
+theorem fetched_at_site (p : CallState) (mapping : LinuxMapping)
+    (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (profile : UserProfile p.entry) (site : RAMMachine)
+    (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
+      call5 p, call6 p, call7 p, call8 p, call9 p])
+    (pc : Address) (half high : BitVec 16)
+    (atPC : site.regs.get? .PC = some pc) (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (wordScope : scope pc 4 (.InstructionFetch ()))
+    (lowScope : scope pc 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 2#64) 2 (.InstructionFetch ()))
+    (grant : FetchGranules mapping p.entry pc half high) :
+    (fetch ()).run site = .ok (if isRVC half then .F_RVC half else .F_Base (high ++ half)) site := by
+  apply fetch_from_mapping pc half high atPC aligned
+  · exact (extensions_at_site p footprint separate profile site member).1
+  · exact fetch_granules_at_site p mapping footprint scope platform separate site member pc half high
+      wordScope lowScope upperScope grant
+
 end Quic.Get24.RISCV64
