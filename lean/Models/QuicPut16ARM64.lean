@@ -26,4 +26,11 @@ theorem words_decode : words.map decode = instructions.map some := by
 def program (base : BitVec 64) : Program :=
   Program.ofWords base words [] noSyscalls
 
+/-- The loader provides the recorded instruction words with execute permission. -/
+def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
+  ∀ i : Fin words.length,
+    let address := base + BitVec.ofNat 64 (4 * i.val)
+    address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
+    memory.read32 address = words[i.val]
+
 end Quic.Put16.ARM64
