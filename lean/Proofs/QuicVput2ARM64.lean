@@ -1,4 +1,5 @@
-import Models.QuicVput2ARM64
+import Requirements.QuicVput2ARM64
+import Proofs.QuicVput2Reference
 
 namespace Quic.Vput2.ARM64
 open Arm64
@@ -75,5 +76,185 @@ theorem whole_call (base : BitVec 64) (s : State)
     store_byte _ _ .x2 1, success, doReturn]
   all_goals simp_all [State.readReg64, State.writeReg64, State.readReg32,
     State.writeReg32, State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write]
+
+theorem fetch_instruction {base : BitVec 64} {memory : Memory}
+    (loaded : HasImage base memory) (i : Fin words.length) :
+    (program base).fetchMem memory (base + BitVec.ofNat 64 (4 * i.val)) =
+      some (instructions[i.val]'(by exact i.isLt)) := by
+  obtain ⟨aligned, executable, word⟩ := loaded i
+  have decodes : decode words[i.val] = some (instructions[i.val]'(by exact i.isLt)) := by
+    have atSite := congrArg (fun list : List (Option Instr) => list[i.val]?) decode_words
+    dsimp only at atSite
+    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
+      List.getElem?_eq_getElem (show i.val < instructions.length from i.isLt)] at atSite
+    exact Option.some.inj atSite
+  unfold Program.fetchMem
+  change (if false then none else if _ then none else if !_ then none else _) = _
+  simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word, decodes]
+  rfl
+
+
+theorem stepAt {base : BitVec 64} {s : State} (i : Fin words.length)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (address : s.pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Step (program base) s ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s) := by
+  apply Step.exec running
+  rw [address]
+  exact fetch_instruction loaded i
+
+/-- A store outside the instruction image leaves it executable and unchanged. -/
+theorem preserveImage {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ j, j < 28 → pointer ≠ base + BitVec.ofNat 64 j)
+    (byte : BitVec 8) : HasImage base (m.write8 pointer byte) := by
+  intro i
+  obtain ⟨align, executable, word⟩ := loaded i
+  let address := base + BitVec.ofNat 64 (4 * i.val)
+  have distinct (j : Nat) (small : j < 4) : address + BitVec.ofNat 64 j ≠ pointer := by
+    unfold address
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    symm
+    apply apart
+    have bound : i.val < 7 := i.isLt
+    omega
+  have cell (j : Nat) (small : j < 4) :
+      (m.write8 pointer byte).cells (address + BitVec.ofNat 64 j) =
+        m.cells (address + BitVec.ofNat 64 j) := by
+    simp [Memory.write8, distinct j small]
+  have p0 : (m.write8 pointer byte).cells address = m.cells address := by simpa using cell 0 (by decide)
+  have p1 := cell 1 (by decide)
+  have p2 := cell 2 (by decide)
+  have p3 := cell 3 (by decide)
+  change address.toNat % 4 = 0 ∧ (m.write8 pointer byte).canExec address 4 = true ∧
+    (m.write8 pointer byte).read32 address = words[i.val]
+  have sameExec : (m.write8 pointer byte).canExec address 4 = m.canExec address 4 := by
+    simp only [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc]
+    simp only [show 1#64 + 1#64 = 2#64 by decide, show 1#64 + 2#64 = 3#64 by decide]
+    rw [p0, p1, p2, p3]
+  have sameWord : (m.write8 pointer byte).read32 address = m.read32 address := by
+    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
+    rw [p0, p1, p2, p3]
+  exact ⟨align, sameExec.trans executable, sameWord.trans word⟩
+
+theorem replay_ready (base : BitVec 64) (s : State)
+    (ready : ∀ i : Fin words.length,
+      HasImage base (prefixState base s i.val).mem ∧
+      (prefixState base s i.val).status = .Running ∧
+      (prefixState base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Steps (program base) 7 s (prefixState base s 7) := by
+  have prefixes (n : Nat) (bound : n ≤ 7) : Steps (program base) n s (prefixState base s n) := by
+    induction n with
+    | zero => exact .zero s
+    | succ n ih =>
+      let i : Fin words.length := ⟨n, by change n < 7; omega⟩
+      have entry := ready i
+      have step := stepAt i entry.1 entry.2.1 entry.2.2
+      apply Steps.snoc (ih (by omega))
+      simpa [prefixState, i, getElem!_pos, show n < instructions.length by change n < 7; omega] using step
+  exact prefixes 7 (by omega)
+
+theorem prefix_complete (base : BitVec 64) (s : State) :
+    prefixState base s 7 = execute base s := by rfl
+
+
+theorem prefix_one (base : BitVec 64) (s : State)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true) :
+    prefixState base s 1 = (s.writeReg64 .x2 (s.mem.read64 (s.readReg64 .x0))).advancePC := by
+  exact load_input base s readable
+
+theorem prefix_two (base : BitVec 64) (s : State) :
+    prefixState base s 2 =
+      ((prefixState base s 1).writeReg64 .x3 ((prefixState base s 1).readReg64 .x2 >>> 8)).advancePC := by
+  exact shift8 base _
+
+theorem prefix_three (base : BitVec 64) (s : State) :
+    prefixState base s 3 =
+      ((prefixState base s 2).writeReg32 .x3 ((prefixState base s 2).readReg32 .x3 ||| 64#32)).advancePC := by
+  exact selector base _
+
+theorem prefix_four (base : BitVec 64) (s : State)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true) :
+    prefixState base s 4 =
+      ((prefixState base s 3).setMem ((prefixState base s 3).mem.write8
+        ((prefixState base s 3).readReg64 .x1)
+        (((prefixState base s 3).readReg64 .x3).truncate 8))).advancePC := by
+  have writable : (prefixState base s 3).mem.canWrite ((prefixState base s 3).readReg64 .x1) 1 = true := by
+    rw [prefix_three, prefix_two, prefix_one base s readable]
+    simpa [State.readReg64, State.writeReg32, State.writeReg64, State.advancePC, State.setPC, RegFile.read, RegFile.write] using w0
+  simpa using store_byte base (prefixState base s 3) .x3 0 (by simpa using writable)
+
+theorem prefix_five (base : BitVec 64) (s : State)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true) :
+    prefixState base s 5 =
+      ((prefixState base s 4).setMem ((prefixState base s 4).mem.write8
+        ((prefixState base s 4).readReg64 .x1 + 1)
+        (((prefixState base s 4).readReg64 .x2).truncate 8))).advancePC := by
+  have writable : (prefixState base s 4).mem.canWrite ((prefixState base s 4).readReg64 .x1 + 1) 1 = true := by
+    rw [prefix_four base s readable w0, prefix_three, prefix_two, prefix_one base s readable]
+    simpa [State.readReg64, State.readReg32, State.writeReg32, State.writeReg64, State.advancePC, State.setPC,
+      State.setMem, RegFile.read, RegFile.write] using w1
+  exact store_byte base _ .x2 1 writable
+
+theorem prefix_six (base : BitVec 64) (s : State) :
+    prefixState base s 6 = ((prefixState base s 5).writeReg64 .x0 0).advancePC := by
+  exact success base _
+
+set_option maxHeartbeats 1200000 in
+set_option linter.unusedSimpArgs false in
+theorem ready_from_entry (base : BitVec 64) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (entryPC : s.pc = base)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (apart0 : ∀ j, j < 28 → s.readReg64 .x1 ≠ base + BitVec.ofNat 64 j)
+    (apart1 : ∀ j, j < 28 → s.readReg64 .x1 + 1 ≠ base + BitVec.ofNat 64 j) :
+    ∀ i : Fin words.length,
+      HasImage base (prefixState base s i.val).mem ∧
+      (prefixState base s i.val).status = .Running ∧
+      (prefixState base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val) := by
+  have image0 (a : BitVec 8) : HasImage base (s.mem.write8 (s.readReg64 .x1) a) :=
+    preserveImage image apart0 a
+  have image1 (a b : BitVec 8) : HasImage base
+      ((s.mem.write8 (s.readReg64 .x1) a).write8 (s.readReg64 .x1 + 1) b) :=
+    preserveImage (image0 a) apart1 b
+  change ∀ a, HasImage base (s.mem.write8 (s.regs.regs 1#5) a) at image0
+  change ∀ a b, HasImage base ((s.mem.write8 (s.regs.regs 1#5) a).write8 (s.regs.regs 1#5 + 1) b) at image1
+  intro i
+  have h : i.val < 7 := i.isLt
+  have cases : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨
+      i.val = 4 ∨ i.val = 5 ∨ i.val = 6 := by omega
+  rcases cases with h | h | h | h | h | h | h <;> simp only [h]
+  all_goals try simp only [prefix_six, prefix_five base s readable w0 w1,
+    prefix_four base s readable w0, prefix_three, prefix_two, prefix_one base s readable]
+  all_goals simp [prefixState, State.readReg64, State.readReg32, State.writeReg32,
+    State.writeReg64, State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write,
+    image0, image1, image, running, entryPC, BitVec.add_assoc]
+  all_goals first | apply image0 | apply image1
+
+theorem entry_grants (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    s.mem.canRead (s.readReg64 .x0) 8 = true ∧
+    s.mem.canWrite (s.readReg64 .x1) 1 = true ∧
+    s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true := by
+  have r := entry.readable
+  have w := entry.writable
+  simp [Memory.canRead, Memory.canWrite, Memory.allPerm, Memory.allNoLazyFree] at r w ⊢
+  simp_all [BitVec.add_assoc]
+
+set_option maxHeartbeats 1200000 in
+set_option linter.unusedSimpArgs false in
+theorem entry_replay (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    Steps (program base) 7 s (execute base s) := by
+  obtain ⟨readable, w0, w1⟩ := entry_grants base s entry
+  have apart0 : ∀ j, j < 28 → s.readReg64 .x1 ≠ base + BitVec.ofNat 64 j := by
+    intro j h
+    simpa using entry.outputCodeDisjoint 0 j (by decide) h
+  have apart1 : ∀ j, j < 28 → s.readReg64 .x1 + 1 ≠ base + BitVec.ofNat 64 j := by
+    intro j h
+    simpa using entry.outputCodeDisjoint 1 j (by decide) h
+  have ready := ready_from_entry base s entry.image entry.running entry.entryPC readable w0 w1 apart0 apart1
+  simpa [prefix_complete] using replay_ready base s ready
 
 end Quic.Vput2.ARM64
