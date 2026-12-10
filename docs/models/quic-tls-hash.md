@@ -44,8 +44,8 @@ closure and reported only `propext`, `Classical.choice` and `Quot.sound`.
 The expected-only source archive and olean closure are externally frozen
 with SHA-256 `45a4d31f3b50d9ba07ac87629af07e933ffd485013b7870499a9fe309ca14d33`
 and `3d451805d4a6882f7e43d56d46d06ac0603c950f550a6efc18de73de11f82ccc`,
-respectively. Section 8 trace, confidentiality, and target artifact binding,
-and the RISC-V proof, remain open.
+respectively. Section 8 trace, confidentiality, and target artifact binding
+remain open.
 
 The [Linux x86-64 caller theorem](../../lean/Proofs/QuicTlsHashX86_64Equal.lean)
 follows the exact linked 48-byte caller from the 24ad020 development runner.
@@ -62,6 +62,24 @@ The frozen source and olean archive SHA-256 digests are
 `8def7d0bc9644942c3937129eea4c079e66e9bab7a4896bd7ea8edf42672f32e` and
 `d324e9a776100e6f20db8c1c592f681f95d87309ca01708d518d14fe65573646`.
 The macOS and Windows target profiles remain open.
+
+The [Linux RISC-V caller theorem](../../lean/Proofs/QuicTlsHashRISCV64Equal.lean)
+uses the fetched Linux RV64GC caller from the 24ad020 development runner.
+The pinned Sail model fetches, decodes, and retires 17 instructions through
+the relocated JAL and 15 instructions from the callee's continuation
+through the final compressed return. The composed proof establishes the
+original transcript digest, zero status, the original SP and return
+PC, restoration of all 13 saved GPRs, and preservation of memory outside
+the owned regions. The Linux boundary supplies ordinary RAM translation
+and permissions for the caller's 112-byte frame and the callee's 480-byte
+frame, code-fetch granules, and the transcript and digest. Fresh Lean 4.29.1
+replay recompiled the nine caller proof modules and their three shared
+RAM proof dependencies against the independently frozen
+[RISC-V expected statement](../../lean/Expected/QuicTlsHashRISCV64.lean).
+The axiom audit reported `propext`, `Classical.choice` and `Quot.sound`.
+The frozen source and olean archive SHA-256 digests are
+`e76cef5850e0ff86d8cc13769a001eaf16e88f17fc9d5940ae6c9bb12229e33b` and
+`f7417338a0653155da69522305365eeff89e7d1c36d968d4f90a3bce9a7002d9`.
 
 The Linux x86-64, ARM64 and RISC-V development runners at integrated QUIC
 commit `3ec5674f9a431ab471f03ac2fd9af86fccaca2f6` passed the `handshake`
