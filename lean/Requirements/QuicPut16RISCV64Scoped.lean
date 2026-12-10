@@ -29,6 +29,10 @@ structure ScopedEntry (s : RAMMachine) (pc input output firstPhysical secondPhys
   supervisor : s.regs.get? .senvcfg = some 0#64
   machine : s.regs.get? .menvcfg = some 0#64
   privilege : s.regs.get? .cur_privilege = some .User
+  /-- The platform supplies an ordinary, untagged input address for the model's
+  effective-address transformation. -/
+  inputUnmasked : (transform_effective_address (.Virtaddr input) (.Load .Data)).run s =
+    .ok (.Virtaddr input) s
   inputRead4 : OrdinaryRead mapping s input 4 (.Load .Data)
   inputRead1 : OrdinaryRead mapping s input 1 (.Load .Data)
   outputWrite0 : OrdinaryByteWrite s output firstPhysical
