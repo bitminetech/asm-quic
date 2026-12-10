@@ -98,9 +98,20 @@ The assignment depends on `propext`, `Classical.choice` and `Quot.sound`.
 
 The RISC-V decoder proof checks all base and compressed instruction
 encodings and boundaries of the exact 182-byte image with pinned Sail.
-It assumes Zca is enabled and Zicfilp is disabled. Its decoder and image
-proofs pass with the same axiom set. Full fetched execution remains open.
-[Proof source](../../lean/Proofs/QuicPNDecodeRISCV64FixedDecode.lean).
+It assumes Zca is enabled and Zicfilp is disabled. Separately,
+`arithmeticWords_correct` proves the computed status and result word
+for the RV64 mask arithmetic against pinned EthLib for all input words.
+Both proofs use the same axiom set. The connection from all fetched Sail
+instruction effects to the arithmetic result remains open.
+[Decoder proof](../../lean/Proofs/QuicPNDecodeRISCV64FixedDecode.lean).
+[Arithmetic proof](../../lean/Proofs/QuicPNDecodeRISCV64Arithmetic.lean).
+
+The candidate-free RV64 expected contract passed Lean 4.29.1 at commit
+`01ec17c`. The source archive SHA-256 is
+`a60782942ad9774404ca0a49446d5b97ae6b54df9873f4a41b283b561e951ca7`.
+The expected-only OLean archive SHA-256 is
+`2790b8c228c8ef1538fe2061c7660b56e4342c2399ccc116aba6798ef8008d66`.
+[Expected type](../../lean/Expected/QuicPNDecodeRISCV64Fixed.lean).
 
 The earlier ARM64 proof at `92b1288` covers the superseded `e4182e5` image
 with the three input words treated as public. The official Section 8
