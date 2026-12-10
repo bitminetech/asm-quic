@@ -470,6 +470,46 @@ theorem retire_load8 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping
   exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00054603 _ pc (pc + 4#64) atPC
     fetched (decode_load8 s landingPads) effect next
 
+/-- The initial load and shift compose with their actual pinned handlers.
+The mapping and fetch grants are explicit platform premises. -/
+theorem load32_then_shift (s s1 : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc pointer status : BitVec 64) (mode : SATPMode)
+    (atPC : s.regs.get? .PC = some pc)
+    (fetched : (fetch ()).run s = .ok (.F_Base 0x00056603) s)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (source : (rX_bits (r 10)).run (put s .nextPC (pc + 4#64)) =
+      .ok pointer (put s .nextPC (pc + 4#64)))
+    (unmasked : (transform_effective_address (.Virtaddr pointer) (.Load .Data)).run
+      (put s .nextPC (pc + 4#64)) = .ok (.Virtaddr pointer) (put s .nextPC (pc + 4#64)))
+    (atStatus : (put s .nextPC (pc + 4#64)).regs.get? .mstatus = some status)
+    (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (put s .nextPC (pc + 4#64)).regs.get? .cur_privilege = some .User)
+    (translation : (translationMode .User).run (put s .nextPC (pc + 4#64)) =
+      .ok mode (put s .nextPC (pc + 4#64)))
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping (put s .nextPC (pc + 4#64)) pointer 4 (.Load .Data))
+    (aligned : pointer.toNat % 4 = 0)
+    (s1eq : s1 = put (put (put s .nextPC (pc + 4#64)) .x12
+      ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 4).zeroExtend 64)) .PC (pc + 4#64))
+    (fetchedShift : (fetch ()).run s1 = .ok (.F_RVC 0x8221) s1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s1 = .ok true s1) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s = .ok true s1 ∧
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s1 =
+      .ok true (put (put (put s1 .nextPC ((pc + 4#64) + 2#64)) .x12
+        (((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 4).zeroExtend 64) >>> 8))
+        .PC ((pc + 4#64) + 2#64)) := by
+  have h0 := retire_load32 s mapping pc pointer status mode atPC fetched landingPads source
+    unmasked atStatus mp user translation ram aligned
+  have pc1 : s1.regs.get? .PC = some (pc + 4#64) := by
+    rw [s1eq]
+    exact Quic.RISCV64.LinuxRAM.read_put _ .PC _
+  have input1 : s1.regs.get? .x12 = some ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 4).zeroExtend 64) := by
+    rw [s1eq]
+    exact (Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x12 _ (by decide)).trans
+      (Quic.RISCV64.LinuxRAM.read_put _ .x12 _)
+  constructor
+  · simpa [s1eq] using h0
+  · exact retire_shift8 s1 (pc + 4#64) _ pc1 input1 fetchedShift compressed
+
 /-- Two distinct output stores preserve every other physical RAM byte. -/
 theorem two_output_stores_frame (s : Machine) (a b : BitVec 64)
     (x y : BitVec 8) (index : Nat)
