@@ -19,8 +19,8 @@ theorem load_effect (s : Cpu) (running : s.ms = none) :
 /-- Rotating the low word uses the pinned x86 rotate operation. -/
 theorem rotate_effect (s : Cpu) (running : s.ms = none) :
     let after := step ⟨.rot .rol .w (.reg .rcx) (.imm8 8), 4⟩ s
-    after.regs.rcx = Value.writeView .w s.regs.rcx
-      (Flags.rotResult .rol .w (Value.trunc .w s.regs.rcx) s.flags.cf 8) ∧
+    after.regs = { s.regs with rcx := (Value.writeView .w s.regs.rcx
+      (Flags.rotResult .rol .w (Value.trunc .w s.regs.rcx) s.flags.cf 8)) } ∧
     after.mem = s.mem ∧ after.rip = s.rip + 4#64 ∧ after.ms = none := by
   simp [step, Cpu.stopped, Op.lockIllegal, running, Flags.rotMasked, Flags.rotReduced,
     Size.bits, Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setFlags,
@@ -76,5 +76,23 @@ theorem return_effect (s : Cpu) (running : s.ms = none)
   simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.setReg, Cpu.readMem,
     Regs.get, Regs.set, target, Value.writeView]
 
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- The four-instruction body composes the load, rotate, store and status. -/
+theorem body_effect (s : Cpu) (running : s.ms = none) :
+    let value := s.mem.readSize .d s.regs.rdi &&& 0xffffffff#64
+    let rotated := Value.writeView .w value (Flags.rotResult .rol .w (Value.trunc .w value) s.flags.cf 8)
+    let final := executeBody s
+    final.mem = s.mem.writeSize .w s.regs.rsi (Value.trunc .w rotated) ∧
+    final.regs = {s.regs with rcx := rotated, rax := 0} ∧ final.ms = none := by
+  let s1 := step instructions[0]! s
+  let s2 := step instructions[1]! s1
+  let s3 := step instructions[2]! s2
+  have h1 := load_effect s running
+  have h2 := rotate_effect s1 (by simpa [s1, instructions] using h1.2.2.2)
+  have h3 := store_effect s2 (by simpa [s2, instructions] using h2.2.2.2)
+  have h4 := status_effect s3 (by simpa [s3, instructions] using h3.2.2.2)
+  simp_all [executeBody, instructions, s1, s2, s3, Flags.rotResult]
 
 end Quic.Put16.X86_64
