@@ -119,33 +119,33 @@
     lea     40(%rsp), %rdx
     call    quic_pto_period
     test    %rax, %rax
-    jnz     .Lpto_fail\@
+    jnz     91f
     mov     40(%rsp), %rax
-    jmp     .Lpto_done\@
-.Lpto_fail\@:
+    jmp     92f
+91:
     mov     $(-1), %rax
-.Lpto_done\@:
+92:
 .endm
 
 /* Saturating 3 * period, for callers which wait for three probes. */
 .macro PTO_TRIPLE
     mov     %rax, %r8
     add     %rax, %rax
-    jc      .Lpto_triple_over\@
+    jc      93f
     add     %r8, %rax
-    jnc     .Lpto_triple_done\@
-.Lpto_triple_over\@:
+    jnc     94f
+93:
     mov     $(-1), %rax
-.Lpto_triple_done\@:
+94:
 .endm
 
 /* The last finite deadline is NONE - 1. */
 .macro PTO_DEADLINE origin
     add     \origin, %rax
-    jc      .Lpto_deadline_over\@
+    jc      95f
     cmp     $(-1), %rax
-    jne     .Lpto_deadline_done\@
-.Lpto_deadline_over\@:
+    jne     96f
+95:
     mov     $(-2), %rax
-.Lpto_deadline_done\@:
+96:
 .endm

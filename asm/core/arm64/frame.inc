@@ -84,32 +84,32 @@
     add     x1, sp, #96
     add     x2, sp, #104
     bl      quic_pto_period
-    cbnz    x0, .Lpto_fail\@
+    cbnz    x0, 91f
     ldr     x0, [sp, #104]
-    b       .Lpto_done\@
-.Lpto_fail\@:
+    b       92f
+91:
     mov     x0, #-1
-.Lpto_done\@:
+92:
 .endm
 
 /* Saturating 3 * period, for callers which wait for three probes. */
 .macro PTO_TRIPLE
     adds    x9, x0, x0
-    b.cs    .Lpto_triple_over\@
+    b.cs    93f
     adds    x0, x9, x0
-    b.cc    .Lpto_triple_done\@
-.Lpto_triple_over\@:
+    b.cc    94f
+93:
     mov     x0, #-1
-.Lpto_triple_done\@:
+94:
 .endm
 
 /* The last finite deadline is NONE - 1. */
 .macro PTO_DEADLINE origin
     adds    x9, \origin, x0
-    b.cs    .Lpto_deadline_over\@
+    b.cs    95f
     cmn     x9, #1
-    b.ne    .Lpto_deadline_done\@
-.Lpto_deadline_over\@:
+    b.ne    96f
+95:
     mov     x9, #-2
-.Lpto_deadline_done\@:
+96:
 .endm

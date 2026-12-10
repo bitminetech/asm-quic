@@ -201,32 +201,32 @@
     addi    a1, sp, FL
     addi    a2, sp, (FL + 8)
     call    quic_pto_period
-    bnez    a0, .Lpto_fail\@
+    bnez    a0, 91f
     ld      a0, (FL + 8)(sp)
-    j       .Lpto_done\@
-.Lpto_fail\@:
+    j       92f
+91:
     li      a0, -1
-.Lpto_done\@:
+92:
 .endm
 
 /* Saturating 3 * period, for callers which wait for three probes. */
 .macro PTO_TRIPLE
     add     t1, a0, a0
-    bltu    t1, a0, .Lpto_triple_over\@
+    bltu    t1, a0, 93f
     add     a0, a0, t1
-    bgeu    a0, t1, .Lpto_triple_done\@
-.Lpto_triple_over\@:
+    bgeu    a0, t1, 94f
+93:
     li      a0, -1
-.Lpto_triple_done\@:
+94:
 .endm
 
 /* The last finite deadline is NONE - 1. */
 .macro PTO_DEADLINE origin
     add     t0, \origin, a0
-    bltu    t0, a0, .Lpto_deadline_over\@
+    bltu    t0, a0, 95f
     li      t1, -1
-    bne     t0, t1, .Lpto_deadline_done\@
-.Lpto_deadline_over\@:
+    bne     t0, t1, 96f
+95:
     li      t0, -2
-.Lpto_deadline_done\@:
+96:
 .endm
