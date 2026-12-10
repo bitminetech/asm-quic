@@ -1418,6 +1418,18 @@ quic_vlen(v, bytes) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `v`, `bytes`.
 
+### Proofs
+
+The scoped developer proofs use the [pinned reference](../../lean/Reference/QuicVlen.lean).
+The loader, caller and target assumptions are recorded with the
+[developer evidence](../models/quic-vlen.md).
+
+| ISA | Proof ID and theorem | Expected statement |
+| --- | --- | --- |
+| x86-64 | [`Quic.Vlen.X86_64.equal`](../../lean/Proofs/QuicVlenX86_64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenX86_64.lean) |
+| ARM64 | [`Quic.Vlen.ARM64.equal`](../../lean/Proofs/QuicVlenARM64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenARM64.lean) |
+| RISC-V | [`Quic.Vlen.RISCV64.equal`](../../lean/Proofs/QuicVlenRISCV64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenRISCV64.lean) |
+
 ## Function `quic_vput`
 
 Writes the shortest variable-length integer of v (RFC 9000 section 16).
