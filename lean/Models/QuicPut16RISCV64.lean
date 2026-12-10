@@ -79,6 +79,14 @@ def afterReturn (s : Quic.RISCV64.LinuxRAM.RAMMachine) (pc target : BitVec 64) :
     (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 22#64)) .nextPC target)
     .PC target
 
+/-- State obtained by all seven instruction effects. -/
+def expectedState (s : Quic.RISCV64.LinuxRAM.RAMMachine)
+    (pc value32 value8 firstPhysical secondPhysical target : BitVec 64) :=
+  afterReturn (afterZero
+    (afterStore1 (afterLoad8
+      (afterStore0 (afterShift8 (afterLoad32 s pc value32) pc value32) pc firstPhysical
+        ((value32 >>> 8).truncate 8)) pc value8) pc secondPhysical (value8.truncate 8)) pc) pc target
+
 /-- Repeated fetched retirement stops on the first non-retiring instruction. -/
 def retireSteps : Nat → SailM Bool
   | 0 => pure true
