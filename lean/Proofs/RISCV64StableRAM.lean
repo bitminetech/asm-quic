@@ -1,0 +1,107 @@
+import Models.RISCV64StableRAM
+import Proofs.RISCV64LinuxRAM
+
+noncomputable section
+namespace Quic.RISCV64.LinuxRAM
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+
+theorem controls_put_scratch (s : RAMMachine) (r : Register) (v : RegisterType r)
+    (scratch : ScratchRegister r) : ControlsAgree s (put s r v) := by
+  intro q footprint
+  have different : q ≠ r := by
+    intro same
+    subst q
+    exact footprint scratch
+  exact (read_put_other s r q v different).symm
+
+theorem controls_patch (s : RAMMachine) (physical : Address) (byte : BitVec 8) :
+    ControlsAgree s (patchRAM s physical byte) := by
+  intro _ _
+  rfl
+
+theorem controls_trans {a b c : RAMMachine} (ab : ControlsAgree a b) (bc : ControlsAgree b c) :
+    ControlsAgree a c := by
+  intro r keep
+  exact (ab r keep).trans (bc r keep)
+
+theorem patch_put_commute (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (r : Register) (v : RegisterType r) :
+    put (patchRAM s physical byte) r v = patchRAM (put s r v) physical byte := rfl
+
+/-- Transport any footprint read through a scratch-register update and a
+physical output write that cannot alias the footprint RAM footprint. -/
+theorem ordinaryRead_after_store_and_register
+    {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
+    (separate : ¬ footprint physical.toNat)
+    (address : Address) (width : Nat) (access : MemoryAccessType mem_payload)
+    (inScope : scope address width access) (grant : OrdinaryRead mapping s address width access) :
+    OrdinaryRead mapping (put (patchRAM s physical byte) r v) address width access := by
+  apply platform.transport s _ address width access
+  · exact controls_trans (controls_patch s physical byte) (controls_put_scratch _ r v scratch)
+  · intro i hi
+    change s.mem[i]? = (patchRAM s physical byte).mem[i]?
+    apply Eq.symm
+    apply patchRAM_outside
+    intro equal
+    exact separate (equal ▸ hi)
+  · exact inScope
+  · exact grant
+
+/-- Preserve every granule needed by the pinned Sail fetch operation. -/
+theorem fetchGranules_after_store_and_register
+    {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
+    (separate : ¬ footprint physical.toNat)
+    (pc : Address) (half high : BitVec 16)
+    (wordScope : scope pc 4 (.InstructionFetch ()))
+    (lowScope : scope pc 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 2#64) 2 (.InstructionFetch ()))
+    (grant : FetchGranules mapping s pc half high) :
+    FetchGranules mapping (put (patchRAM s physical byte) r v) pc half high := by
+  constructor
+  · intro aligned
+    obtain ⟨read, image⟩ := grant.word aligned
+    exact ⟨ordinaryRead_after_store_and_register platform s physical byte r v scratch separate
+      pc 4 (.InstructionFetch ()) wordScope read, image⟩
+  · intro aligned
+    obtain ⟨read, image⟩ := grant.low aligned
+    exact ⟨ordinaryRead_after_store_and_register platform s physical byte r v scratch separate
+      pc 2 (.InstructionFetch ()) lowScope read, image⟩
+  · intro aligned full
+    obtain ⟨read, image⟩ := grant.upper aligned full
+    exact ⟨ordinaryRead_after_store_and_register platform s physical byte r v scratch separate
+      (pc + 2#64) 2 (.InstructionFetch ()) upperScope read, image⟩
+
+/-- Fetch succeeds in the changed state once its PC and compressed-profile
+conditions are established; instruction bytes come from the original grant. -/
+theorem fetch_after_store_and_register
+    {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
+    (separate : ¬ footprint physical.toNat)
+    (pc : Address) (half high : BitVec 16)
+    (wordScope : scope pc 4 (.InstructionFetch ()))
+    (lowScope : scope pc 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 2#64) 2 (.InstructionFetch ()))
+    (grant : FetchGranules mapping s pc half high)
+    (atPC : (put (patchRAM s physical byte) r v).regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run (put (patchRAM s physical byte) r v) =
+      .ok true (put (patchRAM s physical byte) r v)) :
+    (fetch ()).run (put (patchRAM s physical byte) r v) =
+      .ok (if isRVC half then .F_RVC half else .F_Base (high ++ half))
+        (put (patchRAM s physical byte) r v) := by
+  exact fetch_from_mapping pc half high atPC aligned compressed
+    (fetchGranules_after_store_and_register platform s physical byte r v scratch separate pc half high
+      wordScope lowScope upperScope grant)
+
+end Quic.RISCV64.LinuxRAM
