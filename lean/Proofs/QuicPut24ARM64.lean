@@ -1,5 +1,6 @@
 import Arm64.Trusted.ISA.Semantics
 import Std.Tactic.BVDecide
+import Proofs.QuicPut24Reference
 
 namespace Quic.Put24.ARM64
 open Arm64
@@ -103,5 +104,43 @@ theorem whole_call (base : BitVec 64) (s : State)
     store_byte _ _ .x3 1, store_byte _ _ .x2 2, success, doReturn]
   all_goals simp_all [State.readReg64, State.writeReg64, State.readReg32,
     State.writeReg32, State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write]
+
+
+
+/-- The loader places the eight words in executable aligned memory. -/
+def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
+  ∀ i : Fin words.length,
+    let address := base + BitVec.ofNat 64 (4 * i.val)
+    address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
+      memory.read32 address = words[i.val]
+
+theorem fetch_instruction {base : BitVec 64} {memory : Memory}
+    (loaded : HasImage base memory) (i : Fin words.length) :
+    (program base).fetchMem memory (base + BitVec.ofNat 64 (4 * i.val)) =
+      some (instructions[i.val]'(by exact i.isLt)) := by
+  obtain ⟨aligned, executable, word⟩ := loaded i
+  have decodes : decode words[i.val] = some (instructions[i.val]'(by exact i.isLt)) := by
+    have atSite := congrArg (fun list : List (Option Instr) => list[i.val]?) decode_words
+    dsimp only at atSite
+    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
+      List.getElem?_eq_getElem (show i.val < instructions.length from i.isLt)] at atSite
+    exact Option.some.inj atSite
+  unfold Program.fetchMem
+  change (if false then none else if _ then none else if !_ then none else _) = _
+  simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word, decodes]
+  rfl
+
+/-- Direct instruction execution writes the EthLib bytes when the input word
+    represents the supplied portable value. This is not yet a fetch/retire proof. -/
+theorem whole_call_reference (base : BitVec 64) (s : State) (value : UInt64)
+    (input : s.mem.read32 (s.readReg64 .x0) = value.toBitVec.truncate 32)
+    (readable : s.mem.canRead (s.readReg64 .x0) 4 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (w2 : s.mem.canWrite (s.readReg64 .x1 + 2) 1 = true) :
+    (execute base s).mem = s.mem.writeBytes (s.readReg64 .x1) ((encode value).map UInt8.toBitVec) := by
+  have effect := (whole_call base s readable w0 w1 w2).1
+  rw [reference_low32, ← input]
+  simpa [Memory.writeBytes, BitVec.add_assoc] using effect
 
 end Quic.Put24.ARM64

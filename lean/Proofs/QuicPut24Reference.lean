@@ -1,6 +1,6 @@
 import Std.Tactic.BVDecide
 import Reference.QuicPut24
-open Quic.Put24
+namespace Quic.Put24
 
 private theorem byte16 (v : BitVec 64) :
     (UInt8.ofNat (v.toNat / 256 / 256)).toBitVec = (v >>> 16).truncate 8 := by
@@ -26,3 +26,17 @@ theorem reference_bits (v : UInt64) :
   rw [byte16, byte8]
   simp only [UInt8.ofNat, List.cons.injEq, true_and]
   exact ⟨BitVec.ofNat_toNat 8 v.toBitVec, trivial⟩
+
+
+theorem reference_low32 (v : UInt64) :
+    (encode v).map UInt8.toBitVec =
+      [((v.toBitVec.truncate 32) >>> 16).truncate 8,
+       ((v.toBitVec.truncate 32) >>> 8).truncate 8,
+       (v.toBitVec.truncate 32).truncate 8] := by
+  rw [reference_bits]
+  have h16 (b : BitVec 64) : ((b.truncate 32) >>> 16).truncate 8 = (b >>> 16).truncate 8 := by bv_decide
+  have h8 (b : BitVec 64) : ((b.truncate 32) >>> 8).truncate 8 = (b >>> 8).truncate 8 := by bv_decide
+  have h0 (b : BitVec 64) : (b.truncate 32).truncate 8 = b.truncate 8 := by bv_decide
+  simp [h16, h8, h0]
+
+end Quic.Put24
