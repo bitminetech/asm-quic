@@ -166,6 +166,8 @@ quic_ring_free(connection, free) -> status
 This ring-capacity rule is local to this repository. RFC 9002 describes loss
 recovery but does not specify this storage representation. The independent
 local Lean reference is `lean/Reference/QuicRingFree.lean`.
+Development evidence and remaining proof boundaries are recorded in
+[`quic-ring-free.md`](../models/quic-ring-free.md).
 
 ### Caller must
 
