@@ -5,7 +5,9 @@ The three ISA developments use the pinned EthLib big-endian reference. Their
 claim that a particular executable, loader, or hardware satisfies every
 assumption. Independent expected sources, dependency closures, theorem replay,
 actual linked bytes, and the applicable target environment must all be checked
-before a target is marked verified.
+before a target is marked verified. The [baseline registration](../formal/quic-put24.md) records
+the target-qualified statements and fresh replay against the seven `158ad9f`
+runners. The scoped evidence below records the earlier development checks.
 
 ## x86-64
 

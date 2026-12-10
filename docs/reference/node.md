@@ -1619,7 +1619,8 @@ Outputs: dst
 ### Caller must
 
 - Provide an 8-byte aligned, readable `v` and an 8-byte aligned `dst` with three writable bytes.
-- Keep the input, output and callee stack disjoint.
+- Keep input, output and callee stack disjoint. Keep both buffers live through return and preserve exclusive output access against code aliases and pending accesses.
+- Follow the target ABI, loader, memory and confidentiality premises in the [baseline registration](../formal/quic-put24.md#entry-and-runtime-premises).
 
 ### Function does
 
@@ -1628,7 +1629,7 @@ Outputs: dst
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, invokes the OS, or retains borrowed storage.
 - Writes outside the three bytes at `dst`.
 
 ### Limits
@@ -1646,6 +1647,21 @@ Outputs: dst
 
 - [EthLib `ByteOrder.toBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean), adapted to three bytes in [`Quic.Put24.encode`](../../lean/Reference/QuicPut24.lean).
 - `Quic.Put24.encode_bytes` proves the reference expands to the low three bytes in big-endian order. It does not prove the assembly or its ABI.
+
+### Proofs
+
+| Proof ID | Target | Expected statement | Verified |
+|---|---|---|---|
+| `equal` | Linux x86-64 ELF core | [`Quic.Put24.X86_64.LinuxExpected`](../../lean/Expected/QuicPut24X86Baseline.lean) | |
+| `equal` | Windows x86-64 PE core | [`Quic.Put24.X86_64.WindowsExpected`](../../lean/Expected/QuicPut24X86Baseline.lean) | |
+| `equal` | macOS x86-64 Mach-O core | [`Quic.Put24.X86_64.MacosExpected`](../../lean/Expected/QuicPut24X86Baseline.lean) | |
+| `equal` | Linux ARM64 ELF core | [`Quic.Put24.ARM64.LinuxExpected`](../../lean/Expected/QuicPut24ARM64Baseline.lean) | |
+| `equal` | Windows ARM64 PE core | [`Quic.Put24.ARM64.WindowsExpected`](../../lean/Expected/QuicPut24ARM64Baseline.lean) | |
+| `equal` | macOS ARM64 Mach-O core | [`Quic.Put24.ARM64.MacosExpected`](../../lean/Expected/QuicPut24ARM64Baseline.lean) | |
+| `equal` | Linux RV64GC ELF core | [`Quic.Put24.RISCV64Entry.LinuxExpected`](../../lean/Expected/QuicPut24RVBaseline.lean) | |
+
+The [baseline registration](../formal/quic-put24.md) records the theorem
+names, exact runner identities, development replay and open runtime premises.
 
 ## Function `quic_get24`
 
