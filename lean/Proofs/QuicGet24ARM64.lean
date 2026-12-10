@@ -177,4 +177,15 @@ theorem arithmetic_reference (s : State) (base : BitVec 64) (a b c : BitVec 8)
   rw [arithmetic_result, ha, hb, hc, bytes_combine, Quic.Get24.reference_eq]
   simpa using append_value a b c
 
+/-- The loaded input bytes, after the arithmetic block, produce the ETHLIB value. -/
+theorem loads_arithmetic_reference (s : State) (base : BitVec 64) :
+    (arithmetic base (afterLoads s)).readReg64 (.gpr 4) =
+      BitVec.ofNat 64 (Quic.Get24.reference
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0))))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 1)))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 2)))) := by
+  apply arithmetic_reference
+  all_goals simp [afterLoads, State.readReg32, State.readReg64, State.writeReg64,
+    State.advancePC, RegFile.read, RegFile.write]
+
 end Quic.Get24.ARM64

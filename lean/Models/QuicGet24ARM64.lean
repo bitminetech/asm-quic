@@ -23,6 +23,13 @@ def instructions : List Instr :=
 
 def program (base : BitVec 64) : Program := Program.ofWords base words
 
+/-- State after the three successful input loads. -/
+def afterLoads (s : State) : State :=
+  let a := s.readReg64 (.gpr 0)
+  let s1 := (s.writeReg64 (.gpr 4) ((s.mem.read8 a).zeroExtend 64)).advancePC
+  let s2 := (s1.writeReg64 (.gpr 2) ((s.mem.read8 (a + 1)).zeroExtend 64)).advancePC
+  (s2.writeReg64 (.gpr 3) ((s.mem.read8 (a + 2)).zeroExtend 64)).advancePC
+
 /-- The three arithmetic instructions after the loads. -/
 def arithmetic (base : BitVec 64) (s : State) : State :=
   [.bitfield .W32 .UBFM (.gpr 4) (.gpr 4) 16 15,
