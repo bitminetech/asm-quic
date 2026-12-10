@@ -66,4 +66,13 @@ theorem instruction_projection_complete (base : BitVec 64) (s : State) :
     (instructionObservations base s).map Option.isSome = List.replicate 7 true := by
   simp [instructionObservations, instructions, observeInstruction, List.range_succ]
 
+/-- Prior output contents and all other unrelated bytes do not affect the
+result when the input value is the same. -/
+theorem output_depends_only_on_input (base₁ base₂ : BitVec 64) (s₁ s₂ : State)
+    (entry₁ : ScopedEntry base₁ s₁) (entry₂ : ScopedEntry base₂ s₂)
+    (sameInput : s₁.mem.read64 (s₁.readReg64 .x0) = s₂.mem.read64 (s₂.readReg64 .x0)) :
+    resultBytes (execute base₁ s₁) (s₁.readReg64 .x1) =
+      resultBytes (execute base₂ s₂) (s₂.readReg64 .x1) := by
+  rw [entry_reference base₁ s₁ entry₁, entry_reference base₂ s₂ entry₂, sameInput]
+
 end Quic.Put16.ARM64
