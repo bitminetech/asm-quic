@@ -46,4 +46,38 @@ theorem digest_before_prologue (base : BitVec 64) (s : State) (aligned : s.spAli
   change mid.mem.cells (s.readReg64 .x0 + (704#64 + (24#64 + BitVec.ofNat 64 i))) = s.mem.cells (s.readReg64 .x0 + (704#64 + (24#64 + BitVec.ofNat 64 i))) at e
   rw [← BitVec.add_assoc (704#64) (24#64) (BitVec.ofNat 64 i)] at e
   simpa [BitVec.add_assoc] using e
+
+theorem entry_to_original_digest (run : State → State → Prop) (base delta : BitVec 64)
+    (s : State) (aligned : s.spAligned = true)
+    (frameAligned : ((s.writeReg64 .sp (s.sp - 96)).spAligned) = true)
+    (grants : ∀ n : Nat, n < 12 → s.mem.canWrite (s.sp - 96 + BitVec.ofNat 64 (8*n)) 8 = true)
+    (running : s.status = .Running) (pc : s.pc = base) (saveImage : SaveImage base s.mem)
+    (codeSeparate : ∀ i < 28, ∀ j < 96, base + BitVec.ofNat 64 i ≠ s.sp - 96 + BitVec.ofNat 64 j)
+    (layout : TlsLayout (savePrologue base s))
+    (callImage : CallImage base delta (savePrologue base s).mem)
+    (frame : RestoreReady base (savePrologue base s))
+    (separate : FrameSeparated base (savePrologue base s))
+    (transcriptSeparate : ∀ i < 7464, ∀ j < 96,
+      s.readReg64 .x0 + 704 + BitVec.ofNat 64 i ≠ s.sp - 96 + BitVec.ofNat 64 j)
+    (contract : ShaContract run (base + 36 + delta)) :
+    ∃ t, Steps (program base) s (savePrologue base s) ∧
+      Steps (program base) (savePrologue base s) (relocatedCall base delta (savePrologue base s)) ∧
+      run (relocatedCall base delta (savePrologue base s)) t ∧
+      Steps (program base) t (restoreFull base t) ∧
+      (restoreFull base t).pc = s.readReg64 .lr ∧ (restoreFull base t).sp = s.sp ∧
+      (restoreFull base t).readReg64 .x0 = 0 ∧
+      ∀ i, i < 32 → UInt8.ofNat ((restoreFull base t).mem.read8
+        (s.readReg64 .x0 + 616 + BitVec.ofNat 64 i)).toNat =
+        (digest s.mem (s.readReg64 .x0 + 704 + 24)
+          (s.mem.read64 (s.readReg64 .x0 + 704 + 16)).toNat).toList[i]! := by
+  have input := digest_before_prologue base s aligned frameAligned grants layout transcriptSeparate
+  have x := (save_prologue base s aligned frameAligned grants).2.2.1
+  obtain ⟨t, prologue, call, crypto, suffix, ret, sp, status, hash⟩ :=
+    entry_to_return_conditional run base delta s aligned frameAligned grants running pc saveImage
+      codeSeparate layout callImage frame separate contract
+  refine ⟨t, prologue, call, crypto, suffix, ret, sp, status, ?_⟩
+  intro i bound
+  have h := hash i bound
+  rw [input, x] at h
+  exact h
 end Quic.TlsHash.ARM64
