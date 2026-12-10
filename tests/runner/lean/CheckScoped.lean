@@ -4,9 +4,9 @@ import Lean.Util.CollectAxioms
 
 open Lean Meta
 
-/-- This checker validates only a named scoped statement; it does not register
-or establish an `equal` claim. The runner must independently pin and isolate
-all imported expected definitions and their semantic dependencies. -/
+/-- Check a named theorem against an independently supplied expected type.
+This does not register a claim or check code binding. The runner must pin and
+isolate all expected definitions and their semantic dependencies. -/
 private def check (proofModule expectedModule theoremName expectedName : Name) : MetaM Unit := do
   let env ← getEnv
   let some proofOrigin := env.getModuleIdxFor? theoremName
@@ -29,7 +29,7 @@ private def check (proofModule expectedModule theoremName expectedName : Name) :
   let forbidden := closure.axioms.filter fun name => !allowed.contains name
   unless forbidden.isEmpty do
     throwError "forbidden axioms: {forbidden}"
-  IO.println s!"PASS scoped statement {theoremName}, axioms {closure.axioms}"
+  IO.println s!"PASS theorem statement {theoremName}, axioms {closure.axioms}"
   for dependency in env.header.moduleNames do
     IO.println s!"DEPENDENCY {dependency}"
 
