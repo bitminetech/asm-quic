@@ -332,4 +332,20 @@ theorem replay_from_entry (base : Val) (s : Cpu) (entry : s.rip = base)
   · rw [state.1]
     exact program_fetch base i bound
 
+/-- The fetched candidate execution has the direct-call memory, register,
+    status and continuation effects. Artifact binding remains separate. -/
+theorem fetched_call_effect (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
+    let value := s.mem.readSize .q s.regs.rdi
+    let final := runP (program base) 10 s
+    final.mem = ((s.mem.write s.regs.rsi ((value >>> 16).truncate 8)).write
+      (s.regs.rsi + 1) ((value >>> 8).truncate 8)).write
+      (s.regs.rsi + 2) (value.truncate 8) ∧
+    final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+    final.rip = final.mem.readSize .q s.regs.rsp ∧ final.ms = none ∧
+    final.regs = {s.regs with rax := 0, rcx := value, rsp := s.regs.rsp + 8} := by
+  rw [replay_from_entry base s entry running]
+  exact whole_call s running target
+
 end Quic.Put24.X86_64
