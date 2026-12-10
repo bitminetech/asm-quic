@@ -19,7 +19,7 @@ structure Entry (base : Word64) (s : State) : Prop where
   image : HasImage base s.mem
   pc : s.pc = base
   running : s.status = .Running
-  returnAligned : (ptr s 00).toNat % 4 = 0
+  returnAligned : (ptr s 30).toNat % 4 = 0
   stackAligned : s.sp.toNat % 16 = 0
   codeExtent : (Quic.Baseline.Region.mk base (4 * words.length)).Valid
   stateExtent : validWord (ptr s 0)
@@ -40,7 +40,7 @@ def ambient (s : State) : State :=
   { s with regs := RegFile.empty, pc := 0, mem := Memory.empty, pstate := PState.zero }
 
 def NormalReturn (s t : State) : Prop :=
-  t.pc = ptr s 00 ∧ t.sp = s.sp ∧ t.status = .Running ∧ ptr t 0 = 0 ∧
+  t.pc = ptr s 30 ∧ t.sp = s.sp ∧ t.status = .Running ∧ ptr t 0 = 0 ∧
   (∀ r : BitVec 5, (0 < r.toNat ∧ r.toNat ≤ 8) ∨ 13 ≤ r.toNat → t.regs.read r = s.regs.read r) ∧ ambient t = ambient s
 
 /-- The fixed trace includes three reads and one write. The addresses are ABI inputs. -/
@@ -62,7 +62,7 @@ def Contract : Prop := ∀ base s, Entry base s →
 def SamePublicInputs (base : Word64) (s t : State) : Prop :=
   Entry base s ∧ Entry base t ∧
   (∀ r : Fin 3, ptr s (BitVec.ofNat 5 r.val) = ptr t (BitVec.ofNat 5 r.val)) ∧
-  ptr s 00 = ptr t 30
+  ptr s 30 = ptr t 30
 
 def PublicTrace : Prop := ∀ base s t, SamePublicInputs base s t →
   ∃ s' t' trace, Fetched (program base) s trace s' ∧ Fetched (program base) t trace t' ∧
