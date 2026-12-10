@@ -126,4 +126,59 @@ def RunContract : Prop := ∀ c : Context, ∃ t,
   (∀ a : Nat, (∀ i, i < 16 → a ≠ (c.p.physical + BitVec.ofNat 64 i).toNat) →
     t.mem[a]? = c.p.entry.mem[a]?) ∧ AccessTrace c
 
+def completes : Prop := ∀ c : Context, ∃ t,
+  (retireSteps 82).run c.p.entry = .ok true t ∧
+  t.regs.get? .x10 = some 0 ∧ t.regs.get? .PC = some c.p.target ∧ ControlsAgree c.p.entry t
+
+def correctOutput : Prop := ∀ c : Context, ∃ t,
+  (retireSteps 82).run c.p.entry = .ok true t ∧
+  ∀ i : Fin 16, t.mem[(c.p.physical + BitVec.ofNat 64 i.val).toNat]? =
+    some ((outputByte (iv c) (number c) i).toBitVec)
+
+def memoryFrame : Prop := ∀ c : Context, ∃ t,
+  (retireSteps 82).run c.p.entry = .ok true t ∧
+  ∀ a : Nat, (∀ i, i < 16 → a ≠ (c.p.physical + BitVec.ofNat 64 i).toNat) →
+    t.mem[a]? = c.p.entry.mem[a]?
+
+def traceAgreement : Prop := ∀ c : Context, AccessTrace c
+
+def priorIndependent : Prop := ∀ c d : Context, iv c = iv d → number c = number d →
+  ∃ t u, (retireSteps 82).run c.p.entry = .ok true t ∧ (retireSteps 82).run d.p.entry = .ok true u ∧
+    ∀ i : Fin 16, t.mem[(c.p.physical + BitVec.ofNat 64 i.val).toNat]? =
+      u.mem[(d.p.physical + BitVec.ofNat 64 i.val).toNat]?
+
+def requirements : Quic.Baseline.Requirements where
+  image := bytes
+  referenceStatus := completes
+  sufficientCapacity := completes
+  referenceOutput := correctOutput
+  priorContentsIndependent := priorIndependent
+  rollback := memoryFrame
+  commitPropagation := memoryFrame
+  memoryBounds := traceAgreement ∧ memoryFrame
+  resourceOwnership := memoryFrame
+  lifetime := memoryFrame
+  noBorrowedPendingAccess := memoryFrame
+  cancellationSafety := memoryFrame
+  noDoubleRelease := memoryFrame
+  transferredObligations := memoryFrame
+  calleePreconditions := completes
+  callingConvention := completes
+  concurrency := memoryFrame
+  memoryOrdering := memoryFrame
+  terminationAndBounds := completes
+  progressAssumptions := completes
+  confidentialityClassification := traceAgreement
+  publicControlAndAddresses := traceAgreement
+  callerConfidentialityObligations := traceAgreement
+  timingModel := traceAgreement
+  permittedDisclosure := correctOutput ∧ memoryFrame
+  otherTimingClaims := traceAgreement
+  interactionReference := memoryFrame
+  effectPaths := traceAgreement ∧ memoryFrame
+  queuedOwnership := memoryFrame
+  integrationClaims := memoryFrame
+
+def EqualExpected : Prop := Quic.Baseline.Equal requirements
+
 end Quic.Nonce.RISCV64
