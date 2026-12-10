@@ -147,6 +147,7 @@
 .set C_STREAM_HEAD, C_PEER_DONE + 8     /* the first stream of the connection, a slot index, or NONE */
 /*
  * Recovery (RFC 9002).
+ * quic_may_elicit callable contract: docs/reference/packets.md#function-quic_may_elicit.
  * quic_cc_acked callable contract: docs/reference/recovery.md#function-quic_cc_acked.
  * quic_cc_lost callable contract: docs/reference/recovery.md#function-quic_cc_lost.
  */
