@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Development linked-leaf byte, mapping and relocation checks.
+
+All identity inputs are externally pinned. The Mach-O dyld decoding boundary is
+LLVM objdump, whose digest is also taken from that pinned manifest. This is not
+a theorem, loader-state, instruction-cache or official CI check.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess
+
+
+def require(ok, why):
+    if not ok:
+        raise ValueError(why)
+
+
+def module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    obj = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(obj)
+    return obj
+
+
+def macho(artifact, image, symbol, machine, objdump):
+    data = artifact.read_bytes()
+    def unpack(fmt, off):
+        require(0 <= off <= len(data) - struct.calcsize(fmt), 'truncated Mach-O structure')
+        return struct.unpack_from(fmt, data, off)
+    magic, cpu, _, filetype, ncmds, cmdsize, _, _ = unpack('<IIIIIIII', 0)
+    require(magic == 0xfeedfacf and cpu == machine and filetype == 2, 'unexpected Mach-O header')
+    require(32 + cmdsize <= len(data), 'invalid load command extent')
+    cursor, segments, sections, symtab, dyld = 32, [], [], None, False
+    for _ in range(ncmds):
+        cmd, size = unpack('<II', cursor)
+        require(size >= 8 and cursor + size <= 32 + cmdsize, 'invalid Mach-O load command')
+        if cmd == 0x19:
+            _, _, name, va, vs, off, fs, maxp, initp, nsects, _ = unpack('<II16sQQQQiiII', cursor)
+            require(size >= 72 + 80 * nsects and off + fs <= len(data), 'invalid segment or sections')
+            segments.append((name.rstrip(b'\0'), va, vs, off, fs, maxp, initp))
+            for j in range(nsects):
+                sect, seg, addr, length, fileoff, _, reloff, nreloc, flags, _, _, _ = unpack('<16s16sQQIIIIIIII', cursor + 72 + 80*j)
+                require(nreloc == 0, 'section relocation records are unsupported')
+                sections.append((sect.rstrip(b'\0'), seg.rstrip(b'\0'), addr, length, fileoff, flags))
+        elif cmd == 2:
+            require(symtab is None and size == 24, 'invalid Mach-O symtab command')
+            _, _, symoff, nsyms, stroff, strsize = unpack('<IIIIII', cursor)
+            require(symoff + 16*nsyms <= len(data) and stroff + strsize <= len(data), 'invalid Mach-O symbols')
+            symtab = (symoff, nsyms, stroff, strsize)
+        elif cmd in (0x22, 0x80000022):
+            require(not dyld and size == 48, 'invalid dyld info command')
+            vals = unpack('<IIIIIIIIIIII', cursor)
+            for off, length in zip(vals[2::2], vals[3::2]):
+                require(not length or (off > 0 and off + length <= len(data)), 'dyld info exceeds file')
+            dyld = True
+        elif cmd == 0x80000034:
+            raise ValueError('chained Mach-O fixups unsupported')
+        elif cmd == 0xb:
+            require(size >= 80, 'invalid dynamic symbol table command')
+            vals = unpack('<' + 'I'*20, cursor)
+            require(vals[17] == 0 and vals[19] == 0, 'dynamic symbol relocations unsupported')
+        cursor += size
+    require(cursor == 32 + cmdsize and symtab is not None and dyld, 'missing supported Mach-O metadata')
+    off, count, strings, size = symtab
+    matches, names = [], []
+    for i in range(count):
+        name, typ, section, _, addr = unpack('<IBBHQ', off + 16*i)
+        require(name < size, 'bad Mach-O string index')
+        end = data.find(b'\0', strings + name, strings + size)
+        require(end >= 0, 'unterminated Mach-O name')
+        name = data[strings+name:end]
+        if typ & 0x0e == 0x0e and section:
+            names.append((section, addr))
+            if name == symbol.encode('ascii'):
+                matches.append((section, addr))
+    require(len(matches) == 1, 'expected exactly one Mach-O symbol')
+    index, addr = matches[0]
+    require(1 <= index <= len(sections), 'invalid symbol section')
+    _, segment, base, length, fileoff, flags = sections[index - 1]
+    end = addr + len(image)
+    require(base <= addr and end <= base + length and fileoff + addr - base + len(image) <= len(data), 'symbol range outside section')
+    require(all(a >= end for sec, a in names if sec == index and a > addr), 'symbol range overlaps next symbol')
+    require(data[fileoff + addr - base:fileoff + addr - base + len(image)] == image, 'Mach-O bytes differ')
+    covered = [p for p in segments if p[0] == segment and p[1] <= addr and end <= p[1] + p[4] and p[3] + addr-p[1] == fileoff+addr-base]
+    require(len(covered) == 1 and covered[0][6] & 7 == 5 and not covered[0][5] & 2, 'Mach-O mapping is not read-execute')
+    output = subprocess.run([str(objdump), '--macho', '--rebase', '--bind', '--lazy-bind', '--weak-bind', str(artifact)], check=True, text=True, capture_output=True).stdout
+    tables, rows = 0, 0
+    for line in output.splitlines():
+        if line.endswith(' table:'):
+            tables += 1
+        elif not line.strip() or line.startswith(str(artifact) + ':') or line.lstrip().startswith('segment '):
+            continue
+        elif line.lstrip().startswith('__'):
+            fields = line.split()
+            require(len(fields) >= 4 and re.fullmatch(r'0x[0-9a-fA-F]+', fields[2]), 'unrecognized dyld relocation row')
+            loc = int(fields[2], 16)
+            require(loc + 8 <= addr or loc >= end, 'dyld relocation overlaps helper')
+            rows += 1
+        else:
+            raise ValueError('unrecognized LLVM dyld table output')
+    require(tables == 4, 'incomplete LLVM dyld table output')
+    return {'address': hex(addr), 'dyld_relocations': rows, 'symbol_size_source': 'externally pinned image length'}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    for key in ('manifest', 'manifest_sha256', 'artifact_root', 'target', 'image', 'image_sha256', 'symbol', 'objdump'):
+        ap.add_argument('--' + key.replace('_', '-'), required=True)
+    a = ap.parse_args()
+    manifest_bytes = Path(a.manifest).read_bytes()
+    require(hashlib.sha256(manifest_bytes).hexdigest() == a.manifest_sha256, 'manifest digest mismatch')
+    manifest = json.loads(manifest_bytes)
+    require(a.target in manifest['artifacts'], 'target missing from manifest')
+    info = manifest['artifacts'][a.target]
+    artifact = Path(a.artifact_root) / info['path']
+    data = artifact.read_bytes()
+    require(len(data) == info['size'] and hashlib.sha256(data).hexdigest() == info['sha256'], 'artifact identity mismatch')
+    image_path = Path(a.image)
+    image = image_path.read_bytes()
+    require(hashlib.sha256(image).hexdigest() == a.image_sha256 and len(image) > 0, 'image identity mismatch')
+    require(hashlib.sha256(Path(a.objdump).read_bytes()).hexdigest() == manifest['tools']['llvm-objdump'], 'objdump identity mismatch')
+    root = Path(__file__).resolve().parents[1] / 'runner'
+    osname, arch = a.target.split('-')
+    if osname == 'linux':
+        elf = module(root / 'check_put16_arm64_image.py', 'leaf_elf')
+        elf.check(artifact, image_path, a.image_sha256, a.symbol, len(image), 0, len(image), {'x86_64': 62, 'arm64': 183, 'riscv64': 243}[arch])
+        result = {'format': 'ELF', 'target': a.target}
+    elif osname == 'windows':
+        pe = module(root / 'check_put16_arm64_pe.py', 'leaf_pe')
+        pe.check_image(artifact, image_path, a.image_sha256, a.symbol, {'x86_64': 0x8664, 'arm64': 0xaa64}[arch])
+        result = {'format': 'PE', 'target': a.target}
+    elif osname == 'macos':
+        result = macho(artifact, image, a.symbol, {'x86_64': 0x01000007, 'arm64': 0x0100000c}[arch], Path(a.objdump))
+        result.update(format='Mach-O', target=a.target)
+    else:
+        raise ValueError('unsupported target')
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (ValueError, OSError, KeyError, struct.error, subprocess.CalledProcessError) as exc:
+        raise SystemExit('linked leaf check failed: ' + str(exc))

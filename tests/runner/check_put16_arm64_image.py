@@ -12,7 +12,7 @@ from pathlib import Path
 import struct
 
 
-def check(artifact, image_file, digest, symbol="quic_put16", image_size=28, image_offset=0, symbol_size=None):
+def check(artifact, image_file, digest, symbol="quic_put16", image_size=28, image_offset=0, symbol_size=None, machine=183):
     if not symbol.isascii() or not symbol.isidentifier() or image_size <= 0 or image_offset < 0:
         raise ValueError("invalid pinned symbol or byte range")
     if symbol_size is None:
@@ -31,8 +31,8 @@ def check(artifact, image_file, digest, symbol="quic_put16", image_size=28, imag
         return struct.unpack_from(fmt, data, offset)
 
     h = unpack("<16sHHIQQQIHHHHHH", 0)
-    if h[0][:7] != b"\x7fELF\x02\x01\x01" or h[1] != 2 or h[2] != 183:
-        raise ValueError("expected a linked ELF64 little-endian AArch64 executable")
+    if machine not in (62, 183, 243) or h[0][:7] != b"\x7fELF\x02\x01\x01" or h[1] != 2 or h[2] != machine:
+        raise ValueError("unexpected linked ELF64 little-endian executable")
     phoff, shoff, phsize, phnum, shsize, shnum = h[5], h[6], h[9], h[10], h[11], h[12]
     if phsize != 56 or shsize != 64 or not shnum:
         raise ValueError("unsupported ELF header layout")
@@ -73,11 +73,17 @@ def check(artifact, image_file, digest, symbol="quic_put16", image_size=28, imag
     if start + image_size > len(data) or data[start:start + image_size] != expected:
         raise ValueError("linked helper bytes differ from the externally pinned image")
     segments = [unpack("<IIQQQQQQ", phoff + i * phsize) for i in range(phnum)]
-    if not any(p[0] == 1 and p[1] & 1 and p[3] <= address and
-               address + length <= p[3] + p[5] and
-               p[2] + address - p[3] == symbol_start for p in segments):
-        raise ValueError("helper is not covered by an executable file-backed load segment")
+    loads = [p for p in segments if p[0] == 1]
+    matching = [p for p in loads if p[3] <= address and address + length <= p[3] + p[5]
+                and p[2] + address - p[3] == symbol_start]
+    if len(matching) != 1 or matching[0][1] & 7 != 5:
+        raise ValueError("helper is not in a unique readable executable, nonwritable load segment")
+    for p in loads:
+        if p[1] & 2 and p[3] < address + length and p[3] + p[6] > address:
+            raise ValueError("writable load segment overlaps the helper")
     for section in sections:
+        if section[1] == 19:  # SHT_RELR has a different packed format.
+            raise ValueError("unsupported packed ELF relocation table")
         if section[1] not in (4, 9):  # SHT_RELA / SHT_REL
             continue
         offset, size, entsize = section[4], section[5], section[9]
@@ -85,8 +91,14 @@ def check(artifact, image_file, digest, symbol="quic_put16", image_size=28, imag
         if entsize != minimum or size % entsize:
             raise ValueError("unsupported ELF relocation table")
         for pos in range(offset, offset + size, entsize):
-            reloc_address, = unpack("<Q", pos)
-            if address <= reloc_address < address + length:
+            reloc_address, info = unpack("<QQ", pos)
+            kind = info & 0xffffffff
+            if kind == 0:
+                continue
+            # These development executables use only pointer-sized IRELATIVE.
+            if kind != {62: 37, 183: 1032, 243: 58}[machine]:
+                raise ValueError("unsupported ELF relocation type")
+            if reloc_address < address + length and reloc_address + 8 > address:
                 raise ValueError("relocation affects the helper image")
     print(f"PASS scoped linked image: {artifact} SHA-256 {hashlib.sha256(data).hexdigest()}")
     print("Theorem, caller paths and runtime loader binding require separate checks.")

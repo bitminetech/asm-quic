@@ -22,10 +22,16 @@ def main():
     parser.add_argument('--expected-sha256', required=True)
     parser.add_argument('--symbol', default='quic_put16')
     args = parser.parse_args()
-    data = args.artifact.read_bytes()
-    image = args.expected_image.read_bytes()
-    check(len(image) > 0 and len(image) % 4 == 0, 'expected whole ARM64 instructions')
-    check(hashlib.sha256(image).hexdigest() == args.expected_sha256.lower(), 'expected image digest mismatch')
+    check_image(args.artifact, args.expected_image, args.expected_sha256, args.symbol, 0xaa64)
+
+
+def check_image(artifact, expected_image, expected_sha256, symbol, expected_machine):
+    check(expected_machine in (0xaa64, 0x8664), 'unsupported PE machine')
+    data = artifact.read_bytes()
+    image = expected_image.read_bytes()
+    check(len(image) > 0 and (expected_machine != 0xaa64 or len(image) % 4 == 0),
+          'invalid instruction image length')
+    check(hashlib.sha256(image).hexdigest() == expected_sha256.lower(), 'expected image digest mismatch')
 
     def unpack(fmt, offset):
         size = struct.calcsize(fmt)
@@ -36,7 +42,7 @@ def main():
     pe = unpack('<I', 0x3c)[0]
     check(data[pe:pe + 4] == b'PE\0\0', 'missing PE signature')
     machine, count, _, symptr, nsyms, optsize, flags = unpack('<HHIIIHH', pe + 4)
-    check(machine == 0xaa64 and count and flags & 2, 'not an ARM64 PE executable')
+    check(machine == expected_machine and count and flags & 2, 'unexpected PE executable machine')
     opt = pe + 24
     check(optsize >= 112 + 6 * 8 and unpack('<H', opt)[0] == 0x20b, 'invalid PE32+ optional header')
     check(unpack('<I', opt + 108)[0] >= 6, 'missing relocation data directory')
@@ -65,7 +71,7 @@ def main():
             name = data[string_base + offset:end]
         else:
             name = name.rstrip(b'\0')
-        if name == args.symbol.encode('ascii'):
+        if name == symbol.encode('ascii'):
             matches.append((value, section, typ, storage))
         i += 1 + aux
     check(len(matches) == 1, 'expected one matching function symbol')
@@ -104,7 +110,7 @@ def main():
                 if kind == 10:
                     check(address + 8 <= start or address >= end, 'base relocation overlaps helper')
             pos += size
-    print('PE ARM64 helper matches pinned image; RVA %#x, artifact SHA-256 %s' %
+    print('PE helper matches pinned image; RVA %#x, artifact SHA-256 %s' %
           (start, hashlib.sha256(data).hexdigest()))
 
 
