@@ -5,6 +5,12 @@ noncomputable section
 namespace Quic.RISCV64.LinuxRAM
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 
+/-- The definitions-only initial grant matches the Sail fetch adapter. -/
+theorem initialFetchGranules_to_fetchGranules {mapping : LinuxMapping} {s : RAMMachine}
+    {pc : Address} {half high : BitVec 16} (initial : InitialFetchGranules mapping s pc half high) :
+    FetchGranules mapping s pc half high :=
+  ⟨initial.word, initial.low, initial.upper⟩
+
 theorem controls_put_scratch (s : RAMMachine) (r : Register) (v : RegisterType r)
     (scratch : ScratchRegister r) : ControlsAgree s (put s r v) := by
   intro q footprint
