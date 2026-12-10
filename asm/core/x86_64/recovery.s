@@ -548,7 +548,13 @@ LOCAL_FUNCTION quic_on_ack
     jz      3b
     mov     SR_TIME(%rax), %rdi
     movzwl  %cx, %esi
+    mov     %rdi, (32 + OA_SAVE)(%rsp)
+    mov     %rsi, (32 + OA_SAVE + 8)(%rsp)
+    lea     C_CC_BASE(%rbx), %rdi
+    lea     (32 + OA_SAVE)(%rsp), %rsi
+    lea     (32 + OA_SAVE + 8)(%rsp), %rdx
     call    quic_cc_acked
+    /* ACK bookkeeping has committed. On arithmetic failure the window is preserved. */
     jmp     3b
 6:  cmpq    $0, X25(%rsp)
     je      9f
@@ -713,23 +719,44 @@ END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
 
-/* quic_cc_acked(sent_time, size): slow start, or congestion avoidance; nothing inside recovery. A leaf. */
+/* quic_cc_acked(cc, sent_time, size) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_acked
     UNWIND_END_PROLOGUE
-    cmp     C_RECOVERY(%rbx), %rdi
+    mov     (%rsi), %rax
+    cmp     CC_RECOVERY(%rdi), %rax
     jbe     9f
-    mov     C_CWND(%rbx), %rax
-    cmp     C_SSTHRESH(%rbx), %rax
-    jae     1f
-    add     %rsi, %rax
-    jmp     2f
-1:  mov     %rax, %rcx
-    imul    $MAX_DATAGRAM, %rsi, %rax
-    xor     %edx, %edx
-    div     %rcx
-    add     %rcx, %rax
-2:  mov     %rax, C_CWND(%rbx)
-9:  ret
+    mov     (%rdx), %rax
+    mov     CC_CWND(%rdi), %r8
+    cmp     CC_SSTHRESH(%rdi), %r8
+    jb      2f
+    test    %r8, %r8
+    jz      8f
+    mov     $MAX_DATAGRAM, %esi
+    mul     %rsi
+    jc      8f
+    mov     $64, %ecx
+    xor     %esi, %esi
+    /* Extract the quotient from the most significant bit down. */
+1:  sub     $1, %ecx
+    shl     $1, %rsi
+    mov     %rax, %r9
+    shr     %cl, %r9
+    cmp     %r8, %r9
+    jb      3f
+    mov     %r8, %r9
+    shl     %cl, %r9
+    sub     %r9, %rax
+    add     $1, %rsi
+3:  test    %ecx, %ecx
+    jnz     1b
+    mov     %rsi, %rax
+2:  add     %r8, %rax
+    jc      8f
+    mov     %rax, CC_CWND(%rdi)
+9:  xor     %eax, %eax
+    ret
+8:  mov     $QUIC_INVALID_ARGUMENT, %eax
+    ret
 END_FUNCTION quic_cc_acked
 
 /* quic_cc_lost(conn, sent_time, now) -> status. See docs/reference/recovery.md. */

@@ -602,40 +602,77 @@ quic_detect_loss(space)
 
 ## Function `quic_cc_acked`
 
-Grows the congestion window for an acknowledged packet: slow start or congestion avoidance (RFC 9002 section 7).
+Grows the NewReno congestion window for an acknowledged in-flight packet.
 
 ### Signature
 
 ```
-quic_cc_acked(sent_time, size)
+quic_cc_acked(cc, sent_time, size) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `sent_time` | input | u64: microseconds |
-| `size` | input | u64: bytes |
+| `cc` | state | 24-byte congestion-control view starting at `C_CC_BASE` in `include/state.inc` |
+| `sent_time` | input | 8-byte little-endian unsigned monotonic time in microseconds |
+| `size` | input | 8-byte little-endian unsigned acknowledged packet size in bytes |
+
+The state view stores the 8-byte little-endian congestion window, slow start
+threshold and recovery start time at offsets 0, 8 and 16.
+
+### Returns
+
+- `QUIC_OK` (0) when the transition succeeds or the recovery timestamp suppresses growth.
+- `QUIC_INVALID_ARGUMENT` (2) when congestion avoidance would divide by zero, its numerator exceeds an unsigned 64-bit word, or adding the growth to the window would overflow.
+
+### Caller must
+
+- Provide live, accessible argument buffers with the declared extents and at least 8-byte alignment.
+- Keep the complete 24-byte state view disjoint from both inputs, code, constants and callee stack. The read-only inputs may overlap.
+- Use the core ABI, supply a valid return address and serialize conflicting access to the borrowed buffers until return.
+- Treat all three state fields, the inputs and their addresses as public for preparation, invocation and use of the result.
 
 ### Function does
 
-- Does nothing inside recovery.
+- Compare `sent_time` and the recovery start timestamp in unsigned order. Return with the state unchanged when `sent_time` is at or before recovery start.
+- Add `size` to the window when the window is below the slow start threshold.
+- At or above the threshold, add `floor(1200 * size / window)` using the library's 1200-byte datagram size and unsigned integer division.
+- Check arithmetic before committing the new window and preserve all state bytes on failure.
+- Preserve the recovery timestamp, threshold and nonvolatile ABI state.
+
+The ACK caller supplies a packet size zero-extended from its 16-bit sent-record
+field, so the numerator always fits. A valid initialized connection has a
+positive window. If a window update fails, the caller completes its already
+committed ACK bookkeeping with the old window.
+
+[RFC 9002 §7.3.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.3.1),
+[§7.3.3](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.3.3) and
+[Appendix B.5](https://www.rfc-editor.org/rfc/rfc9002.html#name-on-packets-acknowledged)
+define the reference growth rules. The caller selects newly acknowledged
+in-flight packets. The transition applies the library's integer-byte policy.
 
 ### Function never
 
-- Makes an OS call.
+- Modify either input or access other connection fields.
+- Call another function, make an OS call or retain a borrowed pointer.
+- Use a hardware divide instruction.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- At most 64 shift-and-subtract iterations. The quotient decisions depend on public arithmetic operands.
+- Stack of its own is 8 bytes on x86-64 including its return address, and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_cc_acked`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1.
-- Argument order: `sent_time`, `size`.
+- Role is L0.
+- Symbol is `quic_cc_acked`, local to the linked core.
+- Convention is the core ABI per ARCHITECTURE.md section 6.
+- Argument order is `cc`, `sent_time`, `size`.
+
+### Reference
+
+- [Lean ACK transition](../../lean/Reference/QuicCCAcked.lean).
 
 ## Function `quic_cc_lost`
 

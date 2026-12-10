@@ -147,6 +147,7 @@
 .set C_STREAM_HEAD, C_PEER_DONE + 8     /* the first stream of the connection, a slot index, or NONE */
 /*
  * Recovery (RFC 9002).
+ * quic_cc_acked callable contract: docs/reference/recovery.md#function-quic_cc_acked.
  * quic_cc_lost callable contract: docs/reference/recovery.md#function-quic_cc_lost.
  */
 .set C_SENT, C_STREAM_HEAD + 8          /* the ring of sent packets: heap block, or 0 */
@@ -157,6 +158,11 @@
 .set C_CWND, C_IN_FLIGHT + 8
 .set C_SSTHRESH, C_CWND + 8
 .set C_RECOVERY, C_SSTHRESH + 8         /* when the last recovery started, or 0 */
+.set C_CC_BASE, C_CWND                 /* borrowed congestion-control state view */
+.set CC_CWND, C_CWND - C_CC_BASE
+.set CC_SSTHRESH, C_SSTHRESH - C_CC_BASE
+.set CC_RECOVERY, C_RECOVERY - C_CC_BASE
+.set CC_SIZE, CC_RECOVERY + 8
 .set C_RTT_LATEST, C_RECOVERY + 8
 .set C_RTT_MIN, C_RTT_LATEST + 8
 .set C_RTT_SMOOTH, C_RTT_MIN + 8

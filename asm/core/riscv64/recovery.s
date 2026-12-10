@@ -512,9 +512,14 @@ LOCAL_FUNCTION quic_on_ack
     ld      a1, SR_TIME(a0)
     li      t2, 0xFFFF
     and     a2, t0, t2
-    mv      a0, a1
-    mv      a1, a2
+    sd      a1, (FL + OA_SAVE)(sp)
+    sd      a2, (FL + OA_SAVE + 8)(sp)
+    addi    a0, s1, 2047
+    addi    a0, a0, (C_CC_BASE - 2047)
+    addi    a1, sp, (FL + OA_SAVE)
+    addi    a2, sp, (FL + OA_SAVE + 8)
     call    quic_cc_acked
+    /* ACK bookkeeping has committed. On arithmetic failure the window is preserved. */
     j       3b
 6:  beqz    s7, 9f
     andi    t0, s7, 6
@@ -669,23 +674,43 @@ END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
 
-/* quic_cc_acked(sent_time, size): slow start, or congestion avoidance; nothing inside recovery. A leaf. */
+/* quic_cc_acked(cc, sent_time, size) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_acked
     UNWIND_END_PROLOGUE
-    addi    a5, s1, 2047
-    ld      a2, (C_RECOVERY - 2047)(a5)
-    bgeu    a2, a0, 9f
-    ld      a2, (C_CWND - 2047)(a5)
-    ld      a3, (C_SSTHRESH - 2047)(a5)
-    bgeu    a2, a3, 1f
-    add     a2, a2, a1
-    j       2f
-1:  li      a4, MAX_DATAGRAM
-    mul     a4, a4, a1
-    divu    a4, a4, a2
-    add     a2, a2, a4
-2:  sd      a2, (C_CWND - 2047)(a5)
-9:  ret
+    .option push
+    .option norvc
+    ld      a1, 0(a1)
+    ld      a3, CC_RECOVERY(a0)
+    bgeu    a3, a1, 9f
+    ld      a2, 0(a2)
+    ld      a3, CC_CWND(a0)
+    ld      a4, CC_SSTHRESH(a0)
+    bltu    a3, a4, 2f
+    beqz    a3, 8f
+    li      a4, MAX_DATAGRAM
+    mulhu   a5, a2, a4
+    bnez    a5, 8f
+    mul     a2, a2, a4
+    li      a4, 64
+    li      a5, 0
+    # Extract the quotient from the most significant bit down.
+1:  addi    a4, a4, -1
+    slli    a5, a5, 1
+    srl     a6, a2, a4
+    bltu    a6, a3, 3f
+    sll     a6, a3, a4
+    sub     a2, a2, a6
+    addi    a5, a5, 1
+3:  bnez    a4, 1b
+    mv      a2, a5
+2:  add     a2, a3, a2
+    bltu    a2, a3, 8f
+    sd      a2, CC_CWND(a0)
+9:  li      a0, QUIC_OK
+    ret
+8:  li      a0, QUIC_INVALID_ARGUMENT
+    ret
+    .option pop
 END_FUNCTION quic_cc_acked
 
 /* quic_cc_lost(conn, sent_time, now) -> status. See docs/reference/recovery.md. */

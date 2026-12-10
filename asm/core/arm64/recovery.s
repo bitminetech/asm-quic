@@ -493,9 +493,12 @@ LOCAL_FUNCTION quic_on_ack
     b.eq    3b
     ldr     x1, [x0, #SR_TIME]
     and     x2, x9, #0xFFFF
-    mov     x0, x1
-    mov     x1, x2
+    stp     x1, x2, [sp, #OA_SAVE]
+    add     x0, x19, #C_CC_BASE
+    add     x1, sp, #OA_SAVE
+    add     x2, sp, #(OA_SAVE + 8)
     bl      quic_cc_acked
+    /* ACK bookkeeping has committed. On arithmetic failure the window is preserved. */
     b       3b
 6:  cbz     x25, 9f
     and     x9, x25, #6
@@ -649,24 +652,43 @@ END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
 
-/* quic_cc_acked(sent_time, size): slow start, or congestion avoidance; nothing inside recovery. A leaf. */
+/* quic_cc_acked(cc, sent_time, size) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_acked
     UNWIND_END_PROLOGUE
-    ldr     x2, [x19, #C_RECOVERY]
-    cmp     x0, x2
+    ldr     x1, [x1]
+    ldr     x3, [x0, #CC_RECOVERY]
+    cmp     x1, x3
     b.ls    9f
-    ldr     x2, [x19, #C_CWND]
-    ldr     x3, [x19, #C_SSTHRESH]
-    cmp     x2, x3
-    b.hs    1f
-    add     x2, x2, x1
-    b       2f
-1:  mov     x4, #MAX_DATAGRAM
-    mul     x4, x4, x1
-    udiv    x4, x4, x2
-    add     x2, x2, x4
-2:  str     x2, [x19, #C_CWND]
-9:  ret
+    ldr     x2, [x2]
+    ldr     x3, [x0, #CC_CWND]
+    ldr     x4, [x0, #CC_SSTHRESH]
+    cmp     x3, x4
+    b.lo    2f
+    cbz     x3, 8f
+    mov     x4, #MAX_DATAGRAM
+    umulh   x5, x2, x4
+    cbnz    x5, 8f
+    mul     x2, x2, x4
+    mov     x4, #64
+    mov     x5, #0
+    /* Extract the quotient from the most significant bit down. */
+1:  sub     x4, x4, #1
+    lsl     x5, x5, #1
+    lsr     x6, x2, x4
+    cmp     x6, x3
+    b.lo    3f
+    lsl     x6, x3, x4
+    sub     x2, x2, x6
+    add     x5, x5, #1
+3:  cbnz    x4, 1b
+    mov     x2, x5
+2:  adds    x3, x3, x2
+    b.cs    8f
+    str     x3, [x0, #CC_CWND]
+9:  mov     x0, #QUIC_OK
+    ret
+8:  mov     x0, #QUIC_INVALID_ARGUMENT
+    ret
 END_FUNCTION quic_cc_acked
 
 /* quic_cc_lost(conn, sent_time, now) -> status. See docs/reference/recovery.md. */
