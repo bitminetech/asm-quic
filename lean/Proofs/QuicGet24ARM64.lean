@@ -201,4 +201,28 @@ theorem finish_effect (s : State) (base : BitVec 64)
   simp [State.readReg64, State.writeReg64, State.setMem, State.advancePC,
     State.setPC, RegFile.read, RegFile.write]
 
+/-- Composed instruction effect, assuming the three loads have succeeded.
+This is not yet a fetched-execution or complete ABI theorem. -/
+theorem composed_effect (s : State) (base : BitVec 64)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true) :
+    let t := finish base (arithmetic base (afterLoads s))
+    t.mem = s.mem.write64 (s.readReg64 (.gpr 1))
+      (BitVec.ofNat 64 (Quic.Get24.reference
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0))))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 1)))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 2))))) ∧
+    t.readReg64 (.gpr 0) = 0 ∧ t.pc = s.readReg64 (.gpr 30) ∧
+    t.sp = s.sp ∧ t.status = s.status := by
+  have frame := arithmetic_frame (afterLoads s) base
+  have grant : (arithmetic base (afterLoads s)).mem.canWrite
+      ((arithmetic base (afterLoads s)).readReg64 (.gpr 1)) 8 = true := by
+    rw [frame.2.2.2.2.1, frame.2.1]
+    simpa [afterLoads, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write] using writable
+  have result := finish_effect (arithmetic base (afterLoads s)) base grant
+  rw [frame.2.2.2.2.1, frame.2.1, loads_arithmetic_reference,
+    frame.2.2.1, frame.2.2.2.1, frame.2.2.2.2.2] at result
+  simpa [afterLoads, State.readReg64, State.writeReg64, State.advancePC,
+    RegFile.read, RegFile.write] using result
+
 end Quic.Get24.ARM64
