@@ -17,7 +17,7 @@ def byteImage : List UInt8 :=
 
 structure LoadedEntry (os : OS) (load : Load os.profile) (s : State) : Prop where
   core : Entry load.actualEntry s
-  link : ptr s 00 = load.actualCall + 4
+  link : ptr s 30 = load.actualCall + 4
   linked : LinkedCall os.profile load s.mem.read8
   callExtentValid : (Baseline.Region.mk load.actualCall (callExtent os.profile)).Valid
   executableCall : s.mem.canExec load.actualCall (callExtent os.profile) = true
