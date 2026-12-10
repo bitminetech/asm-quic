@@ -103,11 +103,30 @@ Fresh Lean 4.29.1 replay checked `Quic.PTOPeriod.X86_64.variance_overflow_equal`
 against these imports and reported only `propext`, `Classical.choice` and
 `Quot.sound`.
 
-The ARM64 results cover all packet-number spaces and arithmetic outcomes
-under the modeled entry assumptions. The assembly baseline `equal` remains
-open. Fetched execution for the other valid-space arithmetic paths on
-x86-64 and for valid spaces on RISC-V remains open. Whole-caller execution,
-runtime loader state and microarchitectural timing are also open.
+## Fetched x86-64 execution after the variance check
+
+[The remaining x86-64 statement](../../lean/Expected/QuicPTOPeriodX86_64Remaining.lean)
+covers every valid packet-number space where variance scaling fits.
+`Quic.PTOPeriod.X86_64.remaining_equal` proves success or rejection by
+the smoothed RTT addition, Application Data ACK delay addition, or final
+backoff shift. It proves reference memory, reference status, the normal
+return, preservation of required registers, and the exact public trace
+with a 30-instruction bound. The output write on success preserves the
+return-address slot and the executable bytes.
+
+The expected sources were sealed from `4bdb4b0b3dd8b0c1362162a4deec37ae80a9bb5a`
+with SHA-256 `6af05a91da656b0638ba92890cb0e2d8d469c2f62c6a02a9b37675a93367a883`.
+The expected-only OLean archive SHA-256 is
+`f5bcdcac9b179182c40d5a305987cffc362a39044d929237e8f33365bffa0db8`.
+Fresh Lean 4.29.1 replay checked both x86-64 arithmetic execution statements
+against these imports and reported only `propext`, `Classical.choice` and
+`Quot.sound`.
+
+The ARM64 and x86-64 results cover all packet-number spaces and arithmetic
+outcomes under the modeled entry assumptions. The assembly baseline
+`equal` and fetched execution for valid spaces on RISC-V remain open.
+Whole-caller execution, runtime loader state and microarchitectural
+timing are also open.
 
 ## Seven linked development runners
 
