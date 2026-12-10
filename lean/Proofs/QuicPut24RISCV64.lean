@@ -1,6 +1,7 @@
 import Models.QuicPut24RISCV64
 import LeanRV64D.Fetch
 import Proofs.RISCV64LinuxRAM
+import Proofs.RISCV64StableRAM
 import Proofs.QuicPut24Reference
 
 noncomputable section
@@ -783,6 +784,27 @@ theorem retire_first_store (s : Machine) (pc value pointer physical : BitVec 64)
     (by simpa [staged, BitVec.add_assoc] using srcRead)
     (by simpa [staged, BitVec.add_assoc] using ram)
   simpa [afterStore0, BitVec.add_assoc] using result
+
+/-- The platform's stable mapping transports a subsequent fetch grant across
+    the actual first store and its surrounding retirement register writes. -/
+theorem first_store_preserves_fetch
+    {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
+    {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
+    (s : Machine) (pc value physical fetchPC : BitVec 64) (half high : BitVec 16)
+    (separate : ¬ footprint physical.toNat)
+    (wordScope : scope fetchPC 4 (.InstructionFetch ()))
+    (lowScope : scope fetchPC 2 (.InstructionFetch ()))
+    (upperScope : scope (fetchPC + 2#64) 2 (.InstructionFetch ()))
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping (afterShift16 s pc value) fetchPC half high) :
+    Quic.RISCV64.LinuxRAM.FetchGranules mapping (afterStore0 s pc value physical) fetchPC half high := by
+  have staged := Quic.RISCV64.LinuxRAM.fetchGranules_after_register platform
+    (afterShift16 s pc value) .nextPC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+    fetchPC half high wordScope lowScope upperScope grant
+  exact Quic.RISCV64.LinuxRAM.fetchGranules_after_store_and_register platform
+    (put (afterShift16 s pc value) .nextPC (pc + 10)) physical ((value >>> 16).truncate 8)
+    .PC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]) separate
+    fetchPC half high wordScope lowScope upperScope staged
 
 /-- Extend the established load/shift prefix by the first concrete store. -/
 theorem three_instruction_prefix (s : Machine) (pc value pointer physical : BitVec 64)
