@@ -51,10 +51,27 @@ and mapping premises in the model. The replays each type-checked against the
 independently sealed expected modules and reported only `propext`,
 `Classical.choice`, and `Quot.sound`.
 
-The assembly baseline `equal` remains open. The fetched proof obligations for
-valid spaces include successful writes, arithmetic-overflow rejection,
-preservation, the architectural trace and instruction bounds. Whole-caller
-execution, runtime loader state and microarchitectural timing are also open.
+## Fetched ARM64 success
+
+[The expected success statement](../../lean/Expected/QuicPTOPeriodARM64Success.lean)
+covers every call with a representable reference outcome, including both ACK
+delay routes. The theorem `Quic.PTOPeriod.ARM64.success_equal` proves that the
+fetched instructions read the required public values, write the reference
+period to the output word, preserve other memory and the required registers,
+and complete with status 0. The trace is fixed by the public packet-number
+space and buffer addresses, with at most 29 instructions.
+
+The expected sources were sealed from `f69c259091e9431879fc1571374669fb52a0af25`
+with SHA-256 `90dcfe4a2042904ecf58463fcc1ae36ad639531fac5f832b2bc0608b38f16f22`.
+The expected-only OLean archive SHA-256 is
+`49bf3b9533ee750d7f31bc4f3b72c92d2d2550e3a1cf709f6ff5556ad0a7772e`.
+Fresh Lean 4.29.1 replay checked the candidate against these imports and
+reported only `propext`, `Classical.choice` and `Quot.sound`.
+
+The assembly baseline `equal` remains open. The fetched proof obligations
+include arithmetic-overflow rejection on ARM64 and valid packet spaces on
+x86-64 and RISC-V. Whole-caller execution, runtime loader state and
+microarchitectural timing are also open.
 
 ## Seven linked development runners
 
