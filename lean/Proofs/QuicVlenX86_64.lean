@@ -409,6 +409,30 @@ theorem path_effect (base : Val) (s : Cpu) (entry : Entry base s) :
   simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ]
   simp_all [b]
 
+theorem short_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (h : (s.mem.readSize .q s.regs.rdi).toNat < 64)
+    (i : Nat) (hi : i < 7) :
+    (pathState s i).rip = base + BitVec.ofNat 64 offsets[(path s)[i]!]! ∧
+    (pathState s i).ms = none := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  let d := pathState s 4
+  let e := step instructions[11]! d
+  have ha := load_effect s live
+  have hb := mov_effect a (by simpa [a, instructions] using ha.2.2.2) 1 5
+  have hc := cmp_effect b (by simpa [b, instructions] using hb.2.2.2) 64 4
+  have hd := first_path base s live start can h
+  have he := store_effect d (by simpa [d] using hd.2.1)
+  have hf := short_body base s live start can h
+  simp [d, pathState, path, h, instructions] at he
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
+  rcases cases with q | q | q | q | q | q | q <;> subst i <;>
+    simp [pathState, path, h, offsets, instructions] at * <;>
+    simp_all [a, b, c, d, e, instructions, BitVec.add_assoc]
+
+#print axioms short_pc
 #print axioms path_effect
 #print axioms body_effect
 #print axioms common_prefix
