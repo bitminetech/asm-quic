@@ -34,6 +34,8 @@ jobs:
           docker run --rm -v "$PWD:/src" -w /src asm-quic-build platform/build-all.sh
       - name: Check quic_get24 on x86-64 Linux
         run: docker run --rm -v "$PWD:/src" -w /src asm-quic-build tests/runner/get24-linux-x86_64.sh build/linux-x86_64/quic.o /opt/llvm/bin
+      - name: Check quic_put16 on x86-64 Linux
+        run: docker run --rm -v "$PWD:/src" -w /src asm-quic-build tests/runner/put16-linux-x86_64.sh build/linux-x86_64/quic.o /opt/llvm/bin
       - name: Check pinned EthLib source
         run: python3 tests/runner/check_ethlib.py
       - name: Generate the vectors
