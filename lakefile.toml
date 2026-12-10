@@ -22,7 +22,7 @@ leanOptions.weak.linter.style.nameCheck = false
 [[lean_lib]]
 name = "ImportedEthLib"
 srcDir = "lean/Imports/ethlib"
-roots = ["EthLib.Base.ByteOrder"]
+roots = ["EthLib.Base.ByteOrder", "EthLib.Networking.Quic.Varint"]
 
 [[lean_lib]]
 name = "ImportedARM64"
