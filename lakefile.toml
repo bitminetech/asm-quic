@@ -47,3 +47,9 @@ name = "Proofs"
 srcDir = "lean"
 globs = ["Proofs.+"]
 leanOptions.warningAsError = true
+
+[[lean_lib]]
+name = "Requirements"
+srcDir = "lean"
+globs = ["Requirements.+"]
+leanOptions.warningAsError = true
