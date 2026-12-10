@@ -1486,6 +1486,12 @@ quic_vput2(value, out) -> status
 
 - [`Quic.Vput2.encode`](../../lean/Reference/QuicVput2.lean) adapts EthLib's [`encodeWithList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) at width 1 (two bytes).
 
+### Proofs
+
+- `equal`, x86-64: scoped machine call matches the reference. Statement: [`Quic.Vput2.X86_64.EqualExpected`](../../lean/Requirements/QuicVput2X86_64Equal.lean).
+- `equal`, ARM64: scoped machine call matches the reference. Statement: [`Quic.Vput2.ARM64.EqualExpected`](../../lean/Requirements/QuicVput2ARM64Equal.lean).
+- The [model boundaries](../models/quic-vput2.md) record the development evidence and remaining assumptions.
+
 ## Function `quic_vget`
 
 Reads a variable-length integer (RFC 9000 section 16).
