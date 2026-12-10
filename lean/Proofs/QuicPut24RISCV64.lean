@@ -329,4 +329,88 @@ theorem dispatch_zero : executeSite (.C_LI (0, r 10)) =
 theorem dispatch_return : executeSite (.C_JR (r 1)) =
     execute_JALR 0 (r 1) (r 0) := rfl
 
+/-- A fetched 16-bit shift retires through the selected Sail handler. -/
+theorem retire_shift16 (s : Machine) (pc value : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc)
+    (input : s.regs.get? .x12 = some value)
+    (fetched : (fetch ()).run s = .ok (.F_Base 0x01065293) s)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 4#64)) .x5 (value >>> 16)) .PC (pc + 4#64)) := by
+  let staged := Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 4#64)
+  have source : staged.regs.get? .x12 = some value :=
+    (Quic.RISCV64.LinuxRAM.read_put_other s .nextPC .x12 _ (by decide)).trans input
+  have effect : (executeSite (.SHIFTIOP (16, r 12, r 5, .SRLI))).run staged =
+      .ok (.Retire_Success ()) (put staged .x5 (value >>> 16)) := by
+    rw [dispatch_shift16]
+    exact shift16 staged value source
+  have next : (put staged .x5 (value >>> 16)).regs.get? .nextPC = some (pc + 4#64) :=
+    (Quic.RISCV64.LinuxRAM.read_put_other staged .x5 .nextPC _ (by decide)).trans
+      (Quic.RISCV64.LinuxRAM.read_put s .nextPC _)
+  exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x01065293 _ pc (pc + 4#64) atPC
+    fetched (decode_shift16 s landingPads) effect next
+
+/-- A fetched 8-bit shift retires through the selected Sail handler. -/
+theorem retire_shift8 (s : Machine) (pc value : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc)
+    (input : s.regs.get? .x12 = some value)
+    (fetched : (fetch ()).run s = .ok (.F_Base 0x00865293) s)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 4#64)) .x5 (value >>> 8)) .PC (pc + 4#64)) := by
+  let staged := Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 4#64)
+  have source : staged.regs.get? .x12 = some value :=
+    (Quic.RISCV64.LinuxRAM.read_put_other s .nextPC .x12 _ (by decide)).trans input
+  have effect : (executeSite (.SHIFTIOP (8, r 12, r 5, .SRLI))).run staged =
+      .ok (.Retire_Success ()) (put staged .x5 (value >>> 8)) := by
+    rw [dispatch_shift8]
+    exact shift8 staged value source
+  have next : (put staged .x5 (value >>> 8)).regs.get? .nextPC = some (pc + 4#64) :=
+    (Quic.RISCV64.LinuxRAM.read_put_other staged .x5 .nextPC _ (by decide)).trans
+      (Quic.RISCV64.LinuxRAM.read_put s .nextPC _)
+  exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00865293 _ pc (pc + 4#64) atPC
+    fetched (decode_shift8 s landingPads) effect next
+
+theorem retire_zero (s : Machine) (pc : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc)
+    (fetched : (fetch ()).run s = .ok (.F_RVC 0x4501) s)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 2#64)) .x10 0) .PC (pc + 2#64)) := by
+  let staged := Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 2#64)
+  have effect : (executeSite (.C_LI (0, r 10))).run staged =
+      .ok (.Retire_Success ()) (put staged .x10 0) := by
+    rw [dispatch_zero]
+    exact zero_status staged
+  have next : (put staged .x10 0).regs.get? .nextPC = some (pc + 2#64) :=
+    (Quic.RISCV64.LinuxRAM.read_put_other staged .x10 .nextPC _ (by decide)).trans
+      (Quic.RISCV64.LinuxRAM.read_put s .nextPC _)
+  exact Quic.RISCV64.LinuxRAM.retire_compressed executeSite 0x4501 _ pc (pc + 2#64) atPC
+    fetched (decode_zero s compressed) effect next
+
+theorem retire_return (s : Machine) (pc target : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc) (link : s.regs.get? .x1 = some target)
+    (fetched : (fetch ()).run s = .ok (.F_RVC 0x8082) s)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (stagedCompressed : (currentlyEnabled .Ext_Zca).run
+      (put s .nextPC (pc + 2#64)) = .ok true (put s .nextPC (pc + 2#64)))
+    (stagedLandingPads : (currentlyEnabled .Ext_Zicfilp).run
+      (put s .nextPC (pc + 2#64)) = .ok false (put s .nextPC (pc + 2#64))) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target) := by
+  let staged := Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 2#64)
+  have atLink : staged.regs.get? .x1 = some target :=
+    (Quic.RISCV64.LinuxRAM.read_put_other s .nextPC .x1 _ (by decide)).trans link
+  have atNext : staged.regs.get? .nextPC = some (pc + 2#64) :=
+    Quic.RISCV64.LinuxRAM.read_put s .nextPC _
+  have effect : (executeSite (.C_JR (r 1))).run staged =
+      .ok (.Retire_Success ()) (put staged .nextPC target) := by
+    rw [dispatch_return]
+    exact return_to_link staged target _ atLink atNext aligned stagedCompressed stagedLandingPads
+  have next : (put staged .nextPC target).regs.get? .nextPC = some target :=
+    Quic.RISCV64.LinuxRAM.read_put staged .nextPC target
+  exact Quic.RISCV64.LinuxRAM.retire_compressed executeSite 0x8082 _ pc target atPC
+    fetched (decode_return s compressed) effect next
+
 end Quic.Put24.RISCV64
