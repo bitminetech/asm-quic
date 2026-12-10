@@ -146,7 +146,7 @@ private theorem masked32 (v : Val) (h : v.toNat < 2^32) : v &&& 0xffffffff#64 = 
   change v.toNat &&& (2^32 - 1) = v.toNat
   rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt h]
 
-private def addr (base : Val) (n : Nat) : Val := base + BitVec.ofNat 64 n
+def addr (base : Val) (n : Nat) : Val := base + BitVec.ofNat 64 n
 
 private def redirect (s : Cpu) (base : Val) (off : Nat) : Cpu :=
   {s with rip := addr base off}
@@ -950,7 +950,7 @@ private def afterByte (base : Val) (s : Cpu) (n : Nat) : Cpu :=
 private def byteState (base : Val) (s : Cpu) (n : Nat) : Cpu :=
   redirect (testState (shiftState (afterByte base s n))) base (if n = 0 then 97 else 80)
 
-private def byteTrace (base out : Val) (n : Nat) : List Observation :=
+def byteTrace (base out : Val) (n : Nat) : List Observation :=
   [.fetch (addr base 80), .fetch (addr base 84), .write (wireAddress out n) 1,
    .fetch (addr base 88), .fetch (addr base 92), .fetch (addr base 95)]
 
@@ -1023,7 +1023,7 @@ private def loopMemory (out : Val) : Nat → Val → Mem → Mem
   | 0, _, m => m
   | n + 1, v, m => loopMemory out n (v >>> 8) (m.write (wireAddress out n) (v.setWidth 8))
 
-private def successTrace (base out sp target : Val) : Nat → List Observation
+def successTrace (base out sp target : Val) : Nat → List Observation
   | 0 => [.fetch (addr base 97), .fetch (addr base 99), .read sp 8, .returnTo target]
   | n + 1 => byteTrace base out n ++ successTrace base out sp target n
 
@@ -1129,12 +1129,12 @@ private theorem addressApart (x y : Quic.Baseline.Region) (xv : x.Valid) (yv : y
   rw [← same] at yin
   exact sep _ (inside x xv i hi) yin
 
-private theorem widths (v : Val) :
+theorem widths (v : Val) :
     widthClass v = 1 ∨ widthClass v = 2 ∨ widthClass v = 4 ∨ widthClass v = 8 := by
   unfold widthClass
   repeat' first | split | simp
 
-private def tailTrace (base : Val) (s : Cpu) (w : Nat) (enough : Bool) : List Observation :=
+def tailTrace (base : Val) (s : Cpu) (w : Nat) (enough : Bool) : List Observation :=
   [.fetch (addr base 72), .read s.regs.rsi 8, .fetch (addr base 75)] ++
   if enough then [.fetch (addr base 77), .write s.regs.rdx 8] ++
     successTrace base s.regs.rdx s.regs.rsp (s.mem.readSize .q s.regs.rsp) w
@@ -1268,7 +1268,7 @@ private def outputMem (s : Cpu) : Mem :=
   loopMemory s.regs.rdx w (tagged (value s))
     (s.mem.writeSize .q s.regs.rdx (BitVec.ofNat 64 w))
 
-private theorem expectedRun (base : Val) (s : Cpu) (e : Entry base s) :
+theorem expectedRun (base : Val) (s : Cpu) (e : Entry base s) :
     let enough := fits (value s) (available s)
     let w := widthClass (value s)
     ∃ t, final base s = some (t, prefixTrace base s w ++ tailTrace base s w enough) ∧

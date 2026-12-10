@@ -265,7 +265,7 @@ theorem shiftByte (base : BitVec 64) (s : State) :
   have eq : (BitfieldOp.UBFM == BitfieldOp.UBFM) = true := by decide
   simp [eq, Program.evalInst, execInstWithSvc, evalBitfield, State.readReg, State.writeReg, State.writeReg64]
 
-private def prelude (base : BitVec 64) (s : State) (w : Nat) : List Observation :=
+def prelude (base : BitVec 64) (s : State) (w : Nat) : List Observation :=
   let sites := if w = 1 then [1,2,3] else if w = 2 then [1,2,3,4,5,6,16] else
     if w = 4 then [1,2,3,4,5,6,7,8,9,10,14,15] else [1,2,3,4,5,6,7,8,9,10,11,12,13]
   [.fetch base, .read (s.readReg64 .x0) 8] ++
@@ -875,7 +875,7 @@ private def batchState (base out : BitVec 64) (s : State) (n : Nat) : State :=
       |>.writeReg64 .x4 (BitVec.ofNat 64 n)
       |>.setPState (compareFlags (s.readReg64 .x4) 1)) base n
 
-private def batchTrace (base out : BitVec 64) (n : Nat) : List Observation :=
+def batchTrace (base out : BitVec 64) (n : Nat) : List Observation :=
   [.fetch (base + 92), .fetch (base + 96), .write (wireAddress out n) 1,
    .fetch (base + 100), .fetch (base + 104), .fetch (base + 108)]
 
@@ -986,7 +986,7 @@ private def encodeStores (m : Memory) (out : BitVec 64) : Nat → BitVec 64 → 
   | 0, _ => m
   | n + 1, v => encodeStores (m.write8 (wireAddress out n) (v.setWidth 8)) out n (v >>> 8)
 
-private def encodeTrace (base out target : BitVec 64) : Nat → List Observation
+def encodeTrace (base out target : BitVec 64) : Nat → List Observation
   | 0 => [.fetch (base + 112), .fetch (base + 116), .returnTo target]
   | n + 1 => batchTrace base out n ++ encodeTrace base out target n
 
@@ -1113,10 +1113,10 @@ private theorem memory64_cells (m : Memory) (out v a : BitVec 64)
     atByte _ 4 (by decide), atByte _ 3 (by decide), atByte _ 2 (by decide),
     atByte _ 1 (by decide), atByte _ 0 (by decide)]
 
-private def capacityTrace (base cap : BitVec 64) : List Observation :=
+def capacityTrace (base cap : BitVec 64) : List Observation :=
   [.fetch (base + 68), .read cap 8, .fetch (base + 72), .fetch (base + 76)]
 
-private def launchTrace (base out : BitVec 64) : List Observation :=
+def launchTrace (base out : BitVec 64) : List Observation :=
   [.fetch (base + 80), .write out 8, .fetch (base + 84), .fetch (base + 88)]
 
 private theorem capacityCheck (base : BitVec 64) (s : State) (w fuel : Nat)
@@ -1208,7 +1208,7 @@ private theorem runLaunch (base : BitVec 64) (s : State) (w fuel : Nat)
     simp [a, b, launchTrace, observe, evalAddrMode, MemWidth.bytes, output, State.advancePC,
       State.setMem, State.writeReg64, pc, BitVec.add_assoc]
 
-private def postTrace (base : BitVec 64) (s : State) (w : Nat) : List Observation :=
+def postTrace (base : BitVec 64) (s : State) (w : Nat) : List Observation :=
   capacityTrace base (s.readReg64 .x1) ++
     if (available s).toNat < w then
       [.fetch (base + 120), .fetch (base + 124), .returnTo (s.readReg64 .lr)]
@@ -1357,7 +1357,7 @@ private theorem encodeStores_byte (m : Memory) (base value : BitVec 64) {n i : N
       have offset : 8 * (n - i) = 8 + 8 * (n - 1 - i) := by omega
       simp only [lowByte, UInt8.toBitVec_ofBitVec, offset, BitVec.shiftRight_add]
 
-private theorem width_range (v : BitVec 64) :
+theorem width_range (v : BitVec 64) :
     widthClass v = 1 ∨ widthClass v = 2 ∨ widthClass v = 4 ∨ widthClass v = 8 := by
   unfold widthClass
   by_cases h1 : v.toNat < 64 <;> by_cases h2 : v.toNat < 16384 <;>
@@ -1382,7 +1382,7 @@ private theorem encoded_width (m : Memory) (out v : BitVec 64) {w : Nat}
   rcases widths with rfl | rfl | rfl | rfl <;>
     simp [Memory.read8, Memory.write64, Memory.write8, ne]
 
-private theorem expectedRun (base : BitVec 64) (s : State) (entry : Entry base s) :
+theorem expectedRun (base : BitVec 64) (s : State) (entry : Entry base s) :
     let w := widthClass (value s)
     ∃ t, final base s = some (t, prelude base s w ++ postTrace base s w) ∧
       if (available s).toNat < w then Returned s t 1 s.mem

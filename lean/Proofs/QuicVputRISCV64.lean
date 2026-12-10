@@ -110,7 +110,7 @@ theorem runAt (c : EntryContext) (entry : Entry c) (s t : RAMMachine)
     exact same _ 4 go
 
 private abbrev reg : BitVec 5 → regidx := .Regidx
-private abbrev addr (c : EntryContext) (i : Nat) : Address := c.base + BitVec.ofNat 64 i
+abbrev addr (c : EntryContext) (i : Nat) : Address := c.base + BitVec.ofNat 64 i
 
 private def Ready (c : EntryContext) (s : RAMMachine) (i : Nat) : Prop :=
   ProtectedFrame c.footprint c.initial s ∧ s.regs.get? .PC = some (addr c i)
@@ -409,7 +409,7 @@ private structure Chosen (c : EntryContext) (t : RAMMachine) (w : Nat) : Prop wh
 
 private def prefixCount (w : Nat) : Nat := if w = 1 then 4 else if w = 2 then 9 else if w = 4 then 14 else 15
 
-private def classifyTrace (c : EntryContext) (w : Nat) : List Observation :=
+def classifyTrace (c : EntryContext) (w : Nat) : List Observation :=
   let sites := if w = 1 then [2, 4, 8] else if w = 2 then [2, 4, 8, 12, 14, 16, 44, 46]
     else if w = 4 then [2, 4, 8, 12, 14, 16, 20, 22, 26, 38, 40, 42, 46]
     else [2, 4, 8, 12, 14, 16, 20, 22, 26, 30, 32, 34, 36, 46]
@@ -774,7 +774,7 @@ private structure CapacityReady (c : EntryContext) (t : RAMMachine) (w : Nat) (e
   memory : t.mem = c.initial.mem
   regs : Kept c.initial t
 
-private def capacityTrace (c : EntryContext) : List Observation :=
+def capacityTrace (c : EntryContext) : List Observation :=
   [.fetch (addr c 48), .read c.capacity 8, .fetch (addr c 50)]
 
 private theorem capacityCheck (c : EntryContext) (e : Entry c) (s : RAMMachine)
@@ -841,7 +841,7 @@ private theorem capacityCheck (c : EntryContext) (e : Entry c) (s : RAMMachine)
       intro r hp hn hx hd hw ht
       simp [b, q, writeThen, read_put_other, hp, hn, ht]
 
-private def finishTrace (c : EntryContext) (ok : Bool) : List Observation :=
+def finishTrace (c : EntryContext) (ok : Bool) : List Observation :=
   let i := if ok then 74 else 78
   [.fetch (addr c i), .fetch (addr c (i + 2)), .returnTo c.target]
 
@@ -1090,7 +1090,7 @@ private theorem stageByte {c : EntryContext} (e : Entry c) {s : RAMMachine} {i :
     exact storeByteMapped a (wireAddress c.output i) (wireAddress c.physical i) v access cursor' value'
   · exact read_put _ _ _
 
-private def blockTrace (c : EntryContext) (n : Nat) : List Observation :=
+def blockTrace (c : EntryContext) (n : Nat) : List Observation :=
   [.fetch (addr c 62), .fetch (addr c 64), .write (wireAddress c.output n) 1,
    .fetch (addr c 68), .fetch (addr c 70), .fetch (addr c 72)]
 
@@ -1176,7 +1176,7 @@ private theorem encodeMemory_congr (physical : Address) (n : Nat) (v : Address)
     apply ih
     simp [patchRAM, same]
 
-private def encodeTrace (c : EntryContext) : Nat → List Observation
+def encodeTrace (c : EntryContext) : Nat → List Observation
   | 0 => finishTrace c true
   | n + 1 => blockTrace c n ++ encodeTrace c n
 
@@ -1228,7 +1228,7 @@ private theorem add15 (s : RAMMachine) (v w : Address) (readA : s.regs.get? .x15
   simp only [executeSite, execute_RTYPE, run_bind, run_pure, ra, rb]
   rfl
 
-private def launchTrace (c : EntryContext) : List Observation :=
+def launchTrace (c : EntryContext) : List Observation :=
   [.fetch (addr c 54), .write c.output 8, .fetch (addr c 56), .fetch (addr c 60)]
 
 private theorem patchWordMem (m n : RAMMachine) (physical word : Address) (same : m.mem = n.mem) :
@@ -1269,7 +1269,7 @@ private theorem launch (c : EntryContext) (e : Entry c) (s : RAMMachine) (w : Na
   · intro r hp hn hx hd hw ht
     simp [t, b, a, setPC, writeThen, storeThenWord, read_put_other, patchWordReg, hp, hn, ht]
 
-private theorem widthRange (v : Address) :
+theorem widthRange (v : Address) :
     widthClass v = 1 ∨ widthClass v = 2 ∨ widthClass v = 4 ∨ widthClass v = 8 := by
   unfold widthClass
   repeat' first | split | simp
@@ -1310,10 +1310,10 @@ private theorem long (c : EntryContext) (e : Entry c) (enough : fits (value c) (
     unfold outputState
     rw [encodeRegs, patchWordReg]
 
-private def postTrace (c : EntryContext) (w : Nat) (enough : Bool) : List Observation :=
+def postTrace (c : EntryContext) (w : Nat) (enough : Bool) : List Observation :=
   capacityTrace c ++ if enough then launchTrace c ++ encodeTrace c w else finishTrace c false
 
-private theorem expectedRun (c : EntryContext) (e : Entry c) :
+theorem expectedRun (c : EntryContext) (e : Entry c) :
     let w := widthClass (value c)
     let enough := fits (value c) (available c)
     ∃ t, final c = .ok (some (classifyTrace c w ++ postTrace c w enough)) t ∧
