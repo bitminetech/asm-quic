@@ -27,6 +27,18 @@ theorem fetch_instruction {base : BitVec 64} {memory : Memory}
   simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word, decodes]
   rfl
 
+/-- A running state with the expected image at an instruction address takes
+the real ARM small-step transition for that decoded instruction. -/
+theorem step_instruction {base : BitVec 64} {s : State}
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (i : Fin words.length)
+    (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Step (program base) s
+      ((program base).evalInst (instructions[i.val]'(by exact i.isLt)) s) := by
+  apply Step.exec running
+  rw [pc]
+  exact fetch_instruction loaded i
+
 /-- The first load reads exactly the first input byte into W4. -/
 theorem first_load (s : State) (base : BitVec 64)
     (readable : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true) :
