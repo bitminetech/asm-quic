@@ -25,6 +25,9 @@ def instructions : List Instr :=
 
 def offsets : List Nat := [0, 2, 6, 9, 11]
 
+def executeBody (s : Cpu) : Cpu :=
+  (instructions.take 4).foldl (fun state instr => step instr state) s
+
 def execute (s : Cpu) : Cpu := instructions.foldl (fun state instr => step instr state) s
 
 end Quic.Put16.X86_64
