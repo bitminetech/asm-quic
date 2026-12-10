@@ -1,5 +1,6 @@
 import LeanRV64D.InstsEnd
 import LeanRV64D.Fetch
+import Proofs.RISCV64LinuxRAM
 
 noncomputable section
 namespace Quic.Put24.RISCV64
@@ -244,5 +245,40 @@ theorem image_sites :
     (imageBytes.drop 22).take 2 = [0x01, 0x45] ∧
     (imageBytes.drop 24).take 2 = [0x82, 0x80] := by
   decide +kernel
+
+/-- Load from mapped RAM, given the platform's translation and access grants. -/
+theorem load_mapped (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pointer : BitVec 64) (status : BitVec 64) (mode : SATPMode)
+    (source : (rX_bits (r 10)).run s = .ok pointer s)
+    (unmasked : (transform_effective_address (.Virtaddr pointer) (.Load .Data)).run s =
+      .ok (.Virtaddr pointer) s)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translation : (translationMode .User).run s = .ok mode s)
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping s pointer 8 (.Load .Data))
+    (aligned : pointer.toNat % 8 = 0) :
+    (execute_LOAD 0 (r 10) (r 12) false 8).run s =
+      .ok (.Retire_Success ()) (put s .x12 (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)) := by
+  have unmasked' : (transform_effective_address (.Virtaddr (pointer + 0#64)) (.Load .Data)).run s =
+      .ok (.Virtaddr (pointer + 0#64)) s := by simpa using unmasked
+  have ram' : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping s (pointer + 0#64) 8 (.Load .Data) := by
+    simpa using ram
+  have aligned' : (pointer + 0#64).toNat % 8 = 0 := by simpa using aligned
+  have grant := Quic.RISCV64.LinuxRAM.registerWordRead (r 10) source unmasked' status mode
+    atStatus mp user translation ram' aligned'
+  simp only [BitVec.add_zero] at grant
+  exact load_word s _ grant
+
+/-- Store the low byte through Sail's ordinary mapped RAM boundary. -/
+theorem store_mapped (s : Machine) (pointer physical data : BitVec 64)
+    (imm : BitVec 12) (src : BitVec 5)
+    (pointerRead : (rX_bits (r 11)).run s = .ok pointer s)
+    (sourceRead : (rX_bits (r src)).run s = .ok data s)
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite s
+      (pointer + sign_extend (m := 64) imm) physical) :
+    (execute_STORE imm (r src) (r 11) 1).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.LinuxRAM.patchRAM s physical (data.truncate 8)) := by
+  apply store_byte s _ imm src data sourceRead
+  exact Quic.RISCV64.LinuxRAM.registerByteWrite (r 11) pointerRead ram (data.truncate 8)
 
 end Quic.Put24.RISCV64
