@@ -26,6 +26,58 @@ theorem output_memory_values (s : Machine) (a b value : BitVec 64) (ab : a ≠ b
   · rw [patchRAM_outside _ _ _ _ ab', patchRAM_at]
   · exact patchRAM_at _ _ _
 
+/-- Observations are read from actual successful retirement prefixes. -/
+def observedPC (steps : Nat) (s : Machine) : Option Address :=
+  match (retireSteps steps).run s with
+  | .ok true t => t.regs.get? .PC
+  | _ => none
+
+def modeledPCs (c : Context) : List (Option Address) :=
+  [observedPC 0 c.state, observedPC 1 c.state, observedPC 2 c.state, observedPC 3 c.state,
+   observedPC 4 c.state, observedPC 5 c.state, observedPC 6 c.state]
+
+theorem modeled_pcs_from_entry (c : Context) : modeledPCs c =
+    [some c.pc, some (c.pc + 2), some (c.pc + 6), some (c.pc + 10),
+     some (c.pc + 14), some (c.pc + 18), some (c.pc + 20)] := by
+  have p0 : (retireSteps 0).run c.state = .ok true c.state := rfl
+  have p1 := (first_steps c.entry).1
+  have p2 := (first_steps c.entry).2
+  have p3 := third_step c.entry
+  have p4 := fourth_step c.entry
+  have p5 := fifth_step c.entry
+  have p6 := sixth_step c.entry
+  simp only [modeledPCs, observedPC, p0, p1, p2, p3, p4, p5, p6, c.entry.pcReg]
+  have pcPut (s : Machine) (pc : Address) :
+      (Quic.Vput2.RISCV64.put s .PC pc).regs.get? .PC = some pc := read_put s .PC pc
+  simp only [afterLoad, afterShift8, afterOri, afterStore0, afterStore1, afterZero, pcPut]
+
+def observedReg (steps : Nat) (s : Machine) (r : Register) : Option (RegisterType r) :=
+  match (retireSteps steps).run s with
+  | .ok true t => t.regs.get? r
+  | _ => none
+
+def modeledDataAddresses (c : Context) : List (Option Address) :=
+  [observedReg 0 c.state .x10, observedReg 3 c.state .x11,
+   (observedReg 4 c.state .x11).map (· + 1)]
+
+theorem modeled_data_addresses_from_entry (c : Context) : modeledDataAddresses c =
+    [some c.input, some c.output, some (c.output + 1)] := by
+  have p0 : (retireSteps 0).run c.state = .ok true c.state := rfl
+  have p3 := third_step c.entry
+  have p4 := fourth_step c.entry
+  have dest3 := destination_after_ori c.state c.pc (value c) c.output c.entry.outputReg
+  have dest4 : (afterStore0 c.state c.pc (value c) c.physical0).regs.get? .x11 = some c.output :=
+    (register_after_store0 c.state c.pc (value c) c.physical0 .x11 (by decide) (by decide)).trans dest3
+  dsimp only [value] at dest3 dest4
+  simp only [modeledDataAddresses, observedReg, p0, p3, p4, c.entry.inputReg, dest3, dest4, Option.map_some]
+
+theorem modeled_public_trace (a b : Context) (eq : PublicEquivalent a b) :
+    modeledPCs a = modeledPCs b ∧ modeledDataAddresses a = modeledDataAddresses b := by
+  rcases eq with ⟨hpc, hi, ho⟩
+  constructor
+  · rw [modeled_pcs_from_entry a, modeled_pcs_from_entry b, hpc]
+  · rw [modeled_data_addresses_from_entry a, modeled_data_addresses_from_entry b, hi, ho]
+
 theorem execution : Execution := by
   intro c
   exact seventh_step c.entry
