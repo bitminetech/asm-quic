@@ -23,7 +23,13 @@ PE_MACHINES = {"x86_64": 0x8664, "arm64": 0xAA64}
 ELF_MACHINES = {"x86_64": 62, "arm64": 183, "riscv64": 243}
 IMAGE_SIZES = {"x86_64": 39, "arm64": 56, "riscv64": 38}
 INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+([0-9a-f ]+)\t(.+)$", re.MULTILINE)
-CALL = re.compile(r"^(callq|bl|jal)\s+0x([0-9a-f]+)\s+<quic_rd24>$")
+READERS = {
+    "quic_rd24": (IMAGE_SIZES, {"quic_on_cert": 2}),
+    "quic_rd8": ({"x86_64": 21, "arm64": 36, "riscv64": 22}, {
+        "quic_on_server_hello": 2, "quic_alpn_libp2p": 1, "quic_on_cr": 1,
+        "quic_on_cert": 1, "quic_on_client_hello": 4,
+    }),
+}
 
 
 def sha256(data):
@@ -68,7 +74,7 @@ def direct_target(isa, address, code):
             | (((word >> 21) & 0x3FF) << 1)
         )
         return address + signed(immediate, 21)
-    raise ValueError("certificate parser has an unexpected calling instruction")
+    raise ValueError("TLS parser has an unexpected calling instruction")
 
 
 def check_macho(objdump, artifact, data, entry, expected):
@@ -110,16 +116,16 @@ def check_macho(objdump, artifact, data, entry, expected):
             raise ValueError("Mach-O loader fixup overlaps the reader image")
 
 
-def check_profile(root, artifact_record, profile, images, objdump):
+def check_profile(root, artifact_record, profile, images, objdump, symbol, sizes, callers):
     os, isa = profile.split("-", 1)
     artifact = root / artifact_record["path"]
     artifact_bytes = artifact.read_bytes()
     if len(artifact_bytes) != artifact_record["size"] or sha256(artifact_bytes) != artifact_record["sha256"]:
         raise ValueError(f"artifact does not match sealed identity for {profile}")
     expected = images[isa].read_bytes()
-    if len(expected) != IMAGE_SIZES[isa]:
+    if len(expected) != sizes[isa]:
         raise ValueError(f"incorrect image size for {isa}")
-    entry, reader = run_disassembler(objdump, artifact, "quic_rd24", FORMATS[profile])
+    entry, reader = run_disassembler(objdump, artifact, symbol, FORMATS[profile])
     contents = bytearray()
     for site, raw, _ in reader:
         if len(contents) >= len(expected):
@@ -130,30 +136,44 @@ def check_profile(root, artifact_record, profile, images, objdump):
     if contents != expected:
         raise ValueError(f"linked reader differs from the frozen image for {profile}")
     if os == "linux":
-        check_elf(artifact, images[isa], sha256(expected), "quic_rd24", len(expected), machine=ELF_MACHINES[isa])
+        check_elf(artifact, images[isa], sha256(expected), symbol, len(expected), machine=ELF_MACHINES[isa])
     elif os == "windows":
-        check_pe(artifact, images[isa], sha256(expected), "quic_rd24", PE_MACHINES[isa])
+        check_pe(artifact, images[isa], sha256(expected), symbol, PE_MACHINES[isa])
     else:
         check_macho(objdump, artifact, artifact_bytes, entry, expected)
 
-    _, caller = run_disassembler(objdump, artifact, "quic_on_cert", FORMATS[profile])
-    calls = []
-    for address, raw, asm in caller:
-        if "<quic_rd24>" not in asm:
-            continue
-        match = CALL.fullmatch(asm.strip())
-        site = int(address, 16)
-        if not match or int(match.group(2), 16) != entry or direct_target(isa, site, encoded_bytes(raw, isa)) != entry:
-            raise ValueError(f"certificate parser does not call the linked leaf in {profile}")
-        calls.append(site)
-    if len(set(calls)) != 2:
-        raise ValueError(f"expected two distinct certificate-parser call sites in {profile}")
+    call_pattern = re.compile(rf"^(callq|bl|jal)\s+0x([0-9a-f]+)\s+<{symbol}>$")
+    if symbol == "quic_rd8":
+        # Also scan the executable for unregistered direct calls to this symbol.
+        all_code = subprocess.check_output([objdump, "-d", artifact], text=True)
+        all_calls = {
+            int(site, 16) for site, _, asm in INSTRUCTION.findall(all_code)
+            if call_pattern.fullmatch(asm.strip())
+        }
+    calls = set()
+    for caller, count in callers.items():
+        _, instructions = run_disassembler(objdump, artifact, caller, FORMATS[profile])
+        sites = set()
+        for address, raw, asm in instructions:
+            if f"<{symbol}>" not in asm:
+                continue
+            match = call_pattern.fullmatch(asm.strip())
+            site = int(address, 16)
+            if not match or int(match.group(2), 16) != entry or direct_target(isa, site, encoded_bytes(raw, isa)) != entry:
+                raise ValueError(f"{caller} does not call the linked leaf in {profile}")
+            sites.add(site)
+        if len(sites) != count:
+            raise ValueError(f"expected {count} distinct call sites in {caller} in {profile}")
+        calls.update(sites)
+    if symbol == "quic_rd8" and calls != all_calls:
+        raise ValueError(f"unexpected direct calls to {symbol} in {profile}")
     print(f"PASS {profile}: {artifact_record['sha256']}, entry 0x{entry:x}, "
-          f"calls 0x{calls[0]:x} and 0x{calls[1]:x}")
+          f"calls {', '.join(hex(site) for site in sorted(calls))}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--reader", choices=READERS, default="quic_rd24")
     parser.add_argument("artifact_root", type=Path)
     parser.add_argument("sealed_manifest", type=Path)
     parser.add_argument("manifest_sha256")
@@ -161,6 +181,7 @@ def main():
     for isa in IMAGE_SIZES:
         parser.add_argument(f"--{isa}", nargs=2, metavar=("IMAGE", "SHA256"), required=True)
     args = parser.parse_args()
+    sizes, callers = READERS[args.reader]
     data = args.sealed_manifest.read_bytes()
     if sha256(data) != args.manifest_sha256:
         raise ValueError("manifest digest mismatch")
@@ -176,7 +197,7 @@ def main():
         if sha256(images[isa].read_bytes()) != digest:
             raise ValueError(f"image digest mismatch for {isa}")
     for profile, record in manifest["artifacts"].items():
-        check_profile(args.artifact_root, record, profile, images, args.objdump)
+        check_profile(args.artifact_root, record, profile, images, args.objdump, args.reader, sizes, callers)
 
 
 if __name__ == "__main__":

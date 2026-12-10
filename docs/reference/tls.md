@@ -117,6 +117,15 @@ quic_rd8(p, available, out) -> status
 
 - The [bounds adapter](../../lean/Reference/QuicRd8.lean) defines truncation and status and uses [EthLib `ByteOrder.ofBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) for the successful result.
 
+### Proofs
+
+- `equal` proves fetched execution, status, exact memory effects, the core return convention and the public address trace for [x86-64](../../lean/Requirements/QuicRd8X86_64.lean), [ARM64](../../lean/Requirements/QuicRd8ARM64.lean) and [RISC-V](../../lean/Requirements/QuicRd8RISCV64.lean).
+- The [development verification record](../formal/quic-rd8.md) identifies the proof names, linked artifact scope and model premises.
+
+### Test vectors
+
+- The [focused Linux vectors](../../tests/runner/rd8_linux.c) cover every byte value, zero extent, output guard words, and all nine parser call sites at each wire alignment modulo eight. The expected values follow the one-byte base-256 definition and the TLS vector layouts.
+
 ## Function `quic_rd16`
 
 Reads a 2-byte big-endian number.
