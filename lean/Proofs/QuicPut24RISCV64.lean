@@ -686,4 +686,15 @@ theorem retire_return_profile (s : Machine)
     (Quic.RISCV64.LinuxRAM.zca_after_nextPC s _ misa)
     (Quic.RISCV64.LinuxRAM.landing_pads_after_nextPC s _ misa supervisor machine privilege)
 
+theorem return_register_frame (s : Machine) (pc target : BitVec 64) (reg : Register)
+    (notPC : reg ≠ .PC) (notNext : reg ≠ .nextPC) :
+    (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target).regs.get? reg =
+      s.regs.get? reg := by
+  erw [Quic.RISCV64.LinuxRAM.read_put_other _ _ _ _ notPC,
+    Quic.RISCV64.LinuxRAM.read_put_other _ _ _ _ notNext,
+    Quic.RISCV64.LinuxRAM.read_put_other _ _ _ _ notNext]
+
+theorem return_memory_frame (s : Machine) (pc target : BitVec 64) :
+    (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target).mem = s.mem := rfl
+
 end Quic.Put24.RISCV64
