@@ -8,8 +8,8 @@ theorem width_cases (value : UInt64) (bound : value.toNat < 2 ^ 62) :
         if value.toNat < 1073741824 then 4 else 8 := by
   unfold width EthLib.Networking.Quic.Varint.minWidth
   split <;> simp_all [EthLib.Networking.Quic.Varint.tailLength]
-  split <;> simp_all [EthLib.Networking.Quic.Varint.tailLength]
-  split <;> simp_all [EthLib.Networking.Quic.Varint.tailLength] <;> decide
+  split <;> simp_all
+  split <;> simp_all <;> decide
 
 #print axioms width_cases
 end Quic.Vlen
