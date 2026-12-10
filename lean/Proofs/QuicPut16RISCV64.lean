@@ -487,6 +487,23 @@ theorem two_output_stores_first (s : Machine) (a b : BitVec 64)
   rw [Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ different]
   exact Quic.RISCV64.LinuxRAM.patchRAM_at _ _ _
 
+/-- Register updates do not alter physical memory, including instruction bytes. -/
+theorem register_update_preserves_ram (s : Machine) (reg : Register) (value : RegisterType reg) :
+    (Quic.RISCV64.LinuxRAM.put s reg value).mem = s.mem := rfl
+
+/-- Every granted physical instruction byte remains unchanged across both stores.
+The caller/loader supplies the absence of physical aliases between writable
+output and executable storage; virtual inequality alone does not imply it. -/
+theorem two_output_stores_preserve_code (s : Machine) (a b : BitVec 64)
+    (x y : BitVec 8) (code : Nat → Prop)
+    (disjointA : ∀ index, code index → index ≠ a.toNat)
+    (disjointB : ∀ index, code index → index ≠ b.toNat) :
+    ∀ index, code index →
+      (Quic.RISCV64.LinuxRAM.patchRAM (Quic.RISCV64.LinuxRAM.patchRAM s a x) b y).mem[index]? =
+        s.mem[index]? := by
+  intro index inCode
+  exact two_output_stores_frame s a b x y index (disjointA index inCode) (disjointB index inCode)
+
 /-- Repeated fetched retirement stops on the first non-retiring instruction. -/
 def retireSteps : Nat → SailM Bool
   | 0 => pure true
