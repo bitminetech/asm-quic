@@ -172,4 +172,32 @@ theorem five_restore (base : BitVec 64) (s : State) (aligned : s.spAligned = tru
   refine ⟨x5, m5, sp5, st5, ?_⟩
   rw [pc5, pc4, pc3, pc2, pc1]
   simp [BitVec.add_assoc]
+
+theorem full_restore (base : BitVec 64) (s : State) (aligned : s.spAligned = true)
+    (grants : ∀ n : Nat, n < 12 → s.mem.canRead (s.sp + BitVec.ofNat 64 (8*n)) 8 = true) :
+    let t := restoreFull base s
+    t.readReg64 .x0 = s.readReg64 .x0 ∧ t.mem = s.mem ∧ t.sp = s.sp + 96 ∧
+    t.status = s.status ∧ t.pc = s.mem.read64 (s.sp + 8) := by
+  let r := restoreFive base s
+  have first := five_restore base s aligned grants
+  change r.readReg64 .x0 = _ ∧ r.mem = _ ∧ r.sp = _ ∧ r.status = _ ∧ r.pc = _ at first
+  obtain ⟨x, mem, sp, st, _⟩ := first
+  have align : r.spAligned = true := by simpa [State.spAligned, sp] using aligned
+  have left : r.mem.canRead r.sp 8 = true := by simpa [mem, sp] using grants 0 (by decide)
+  have right : r.mem.canRead (r.sp + 8) 8 = true := by simpa [mem, sp] using grants 1 (by decide)
+  let v := (program base).evalInst (.ldp .W64 false (.gpr 29) .lr (.PostIndex .sp 96)) r
+  have last := last_pair_keeps base r align left right
+  change v.readReg64 .x0 = _ ∧ v.mem = _ ∧ v.sp = _ ∧ v.status = _ ∧ v.pc = _ ∧ _ at last
+  obtain ⟨vx, vm, vs, vt, _, _, vl⟩ := last
+  change let out := (program base).evalInst (.ret .lr) v
+    out.readReg64 .x0 = s.readReg64 .x0 ∧ out.mem = s.mem ∧ out.sp = s.sp + 96 ∧
+      out.status = s.status ∧ out.pc = s.mem.read64 (s.sp + 8)
+  dsimp only
+  rw [return_instruction]
+  change v.readReg64 .x0 = s.readReg64 .x0 ∧ v.mem = s.mem ∧ v.sp = s.sp + 96 ∧
+    v.status = s.status ∧ v.readReg64 .lr = s.mem.read64 (s.sp + 8)
+  rw [sp] at vs
+  change v.readReg64 .lr = r.mem.read64 (r.sp + 8) at vl
+  rw [mem, sp] at vl
+  exact ⟨vx.trans x, vm.trans mem, vs, vt.trans st, vl⟩
 end Quic.TlsHash.ARM64
