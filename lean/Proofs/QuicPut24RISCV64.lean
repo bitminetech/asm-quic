@@ -554,4 +554,60 @@ theorem fetch_return_from_code (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.Li
       cases full
   exact fetch_return s mapping pc upper atPC aligned compressed granules
 
+theorem fetch_shift16 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x5293 0x0106) :
+    (fetch ()).run s = .ok (.F_Base 0x01065293) s := by
+  exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x5293 0x0106 atPC aligned compressed grant
+
+theorem fetch_shift8 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x5293 0x0086) :
+    (fetch ()).run s = .ok (.F_Base 0x00865293) s := by
+  exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x5293 0x0086 atPC aligned compressed grant
+
+theorem fetch_store0 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x8023 0x0055) :
+    (fetch ()).run s = .ok (.F_Base 0x00558023) s := by
+  exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x8023 0x0055 atPC aligned compressed grant
+
+theorem fetch_store1 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x80a3 0x0055) :
+    (fetch ()).run s = .ok (.F_Base 0x005580a3) s := by
+  exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x80a3 0x0055 atPC aligned compressed grant
+
+theorem fetch_store2 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x8123 0x00c5) :
+    (fetch ()).run s = .ok (.F_Base 0x00c58123) s := by
+  exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x8123 0x00c5 atPC aligned compressed grant
+
+theorem fetch_load (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (upper : BitVec 16) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x6110 upper) :
+    (fetch ()).run s = .ok (.F_RVC 0x6110) s := by
+  exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x6110 upper atPC aligned compressed grant
+
+theorem fetch_zero (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (upper : BitVec 16) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x4501 upper) :
+    (fetch ()).run s = .ok (.F_RVC 0x4501) s := by
+  exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x4501 upper atPC aligned compressed grant
+
 end Quic.Put24.RISCV64
