@@ -555,6 +555,423 @@ private theorem executeShort (base : Word) (s : Cpu) (e : Entry base s)
       rw [decoded.1, p.regs]
       rfl
 
+private def iterationTrace (base addr : Word) : List TraceEvent :=
+  [(relativeAddress base 43, none, none), (relativeAddress base 46, none, none),
+   (relativeAddress base 48, none, none), (relativeAddress base 52, some (addr, 1), none),
+   (relativeAddress base 56, none, none), (relativeAddress base 59, none, none),
+   (relativeAddress base 62, none, none)]
+
+private def orPayload (q : Cpu) : Cpu :=
+  let value := q.regs.r9 ||| q.regs.rcx
+  let (af, q') := q.undefBit
+  {q' with regs := {q'.regs with r9 := value}, flags := Flags.logic .q value af q.flags, rip := q.rip + 3}
+
+private theorem orStep (q : Cpu) (live : q.ms = none) :
+    step instructions[17] q = orPayload q := by
+  simp [instructions, orPayload, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit,
+    Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, allOnes]
+
+private def incCursor (q : Cpu) : Cpu :=
+  {q with
+    regs := {q.regs with rax := q.regs.rax + 1}
+    flags := {(Flags.add .q q.regs.rax 1 q.flags) with cf := q.flags.cf}, rip := q.rip + 3}
+
+private theorem incStep (q : Cpu) (live : q.ms = none) : step instructions[18] q = incCursor q := by
+  simp [instructions, incCursor, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
+    Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, allOnes, Flags.addResult, Flags.inc, Flags.add, Flags.fromResult]
+
+private def loopBody (q : Cpu) : Cpu :=
+  let c := compared q
+  let b := {c with rip := c.rip + 2#64}
+  let a := shifted b .shl .q .r9 8 4
+  let d := {a with
+      regs := {a.regs with rcx := (q.mem.read (q.regs.rdi + q.regs.rax)).zeroExtend 64}
+      rip := a.rip + 4}
+  incCursor (orPayload d)
+
+private def loopNext (q : Cpu) : Cpu := {loopBody q with rip := q.rip}
+
+private theorem loopFacts (q : Cpu) :
+    (loopNext q).regs = {q.regs with
+      rax := q.regs.rax + 1
+      rcx := (q.mem.read (q.regs.rdi + q.regs.rax)).zeroExtend 64
+      r9 := appendByte q.regs.r9 (q.mem.read (q.regs.rdi + q.regs.rax))} ∧
+    (loopNext q).mem = q.mem ∧ (loopNext q).ms = q.ms ∧ ambient (loopNext q) = ambient q := by
+  let b := {compared q with rip := (compared q).rip + 2#64}
+  let a := shifted b .shl .q .r9 8 4
+  have rg : a.regs = {q.regs with r9 := q.regs.r9 <<< (8 : Nat)} := by
+    dsimp only [a]
+    rw [readShifted]
+    simp [b, compared, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, allOnes]
+  have mm : a.mem = q.mem := shiftedMemory b .shl .q .r9 8 4
+  have rr : a.ms = q.ms := shiftedRunning b .shl .q .r9 8 4
+  have amb : ambient a = ambient q := (shiftedAmbient b .shl .q .r9 8 4).trans rfl
+  change _ ∧ a.mem = q.mem ∧ a.ms = q.ms ∧ _
+  refine ⟨?_, mm, rr, ?_⟩
+  · change (incCursor (orPayload {a with regs := {a.regs with
+      rcx := (q.mem.read (q.regs.rdi + q.regs.rax)).zeroExtend 64}, rip := a.rip + 4})).regs = _
+    simp [incCursor, orPayload, Cpu.undefBit, rg, appendByte]
+  · exact amb
+
+private theorem executeIteration (base : Word) (q : Cpu)
+    (image : memoryImage base q.mem = bytes) (live : q.ms = none)
+    (pc : q.rip = relativeAddress base 43)
+    (canon : canonical (relativeAddress base 43) = true)
+    (bound : q.regs.rax.toNat < q.regs.r8.toNat)
+    {t trace} (suffix : Fetched base (loopNext q) trace t) :
+    Fetched base q (iterationTrace base (q.regs.rdi + q.regs.rax) ++ trace) t := by
+  let c := compared q
+  let b := {c with rip := c.rip + 2#64}
+  let a := shifted b .shl .q .r9 8 4
+  let d := {a with
+      regs := {a.regs with rcx := (q.mem.read (q.regs.rdi + q.regs.rax)).zeroExtend 64}
+      rip := a.rip + 4}
+  let f := orPayload d
+  let g := incCursor f
+  have cpc : c.rip = relativeAddress base 46 := by simp [c, compared, pc, relativeAddress, BitVec.add_assoc]
+  have bpc : b.rip = relativeAddress base 48 := by simp [b, cpc, relativeAddress, BitVec.add_assoc]
+  have apc : a.rip = relativeAddress base 52 := by simp [a, shiftedRip, bpc, relativeAddress, BitVec.add_assoc]
+  have dpc : d.rip = relativeAddress base 56 := by simp [d, apc, relativeAddress, BitVec.add_assoc]
+  have fpc : f.rip = relativeAddress base 59 := by simp [f, orPayload, Cpu.undefBit, dpc, relativeAddress, BitVec.add_assoc]
+  have gpc : g.rip = relativeAddress base 62 := by simp [g, incCursor, fpc, relativeAddress, BitVec.add_assoc]
+  have no : Cc.eval .ae c.flags = false := by simp [c, compared, Cc.eval, carry, bound]
+  have am : a.mem = q.mem := shiftedMemory b .shl .q .r9 8 4
+  have al : a.ms = none := (shiftedRunning b .shl .q .r9 8 4).trans live
+  have aim : memoryImage base a.mem = bytes := am ▸ image
+  have arg : a.regs = {q.regs with r9 := q.regs.r9 <<< (8 : Nat)} := by
+    dsimp only [a]
+    rw [readShifted]
+    simp [b, c, compared, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, allOnes]
+  have ld : step instructions[16] a = d := by
+    simpa [instructions, d, Regs.get, Regs.set, arg, am] using byteLoad a (some .rax) 4 .rcx al
+  have back : step instructions[19] g = loopNext q := by
+    have valid : canonical (g.rip + 2#64 + (-21 : Word)) = true := by
+      simpa [gpc, relativeAddress, BitVec.add_assoc] using canon
+    change canonical (g.rip + 2#64 + 18446744073709551595#64) = true at valid
+    have gl : g.ms = none := al
+    have jj : step ⟨.jmp (.rel (-21)), 2⟩ g = {g with rip := g.rip + 2#64 + (-21 : Word)} := by
+      simp [step, Cpu.stopped, gl, Op.lockIllegal, Cpu.setRipChecked, Cpu.setRip, valid]
+    have target : g.rip + 2#64 + (-21 : Word) = q.rip := by
+      simp [gpc, pc, relativeAddress, BitVec.add_assoc]
+    rw [target] at jj
+    exact jj
+  simp only [iterationTrace, List.cons_append, List.nil_append]
+  refine atSite ⟨13, by decide⟩ image live pc ?_ (cmpStep q live) ?_
+  · simp [observe, instructions, pc]
+  refine atSite ⟨14, by decide⟩ image live cpc ?_ (jccNotTaken c live .ae 16 no) ?_
+  · change (c.rip, none, none) = _
+    rw [cpc]
+  have sh : step instructions[15] b = a := shiftStep b live .shl .q .r9 (.imm8 8) 4
+  refine atSite ⟨15, by decide⟩ image live bpc ?_ sh ?_
+  · change (b.rip, none, none) = _
+    rw [bpc]
+  refine atSite ⟨16, by decide⟩ aim al apc ?_ ld ?_
+  · simp [observe, instructions, apc, Ea.addr, Ea.offset, Scale.toVal, Regs.get, arg]
+  refine atSite ⟨17, by decide⟩ aim al dpc ?_ (orStep d al) ?_
+  · simp [observe, instructions, dpc]
+  refine atSite ⟨18, by decide⟩ aim al fpc ?_ (incStep f al) ?_
+  · change (f.rip, none, none) = _
+    rw [fpc]
+  refine atSite ⟨19, by decide⟩ aim al gpc ?_ back suffix
+  · change (g.rip, none, none) = _
+    rw [gpc]
+
+private theorem wordStore (s : Cpu) (live : s.ms = none) (src : GPR) (disp len : Nat) :
+    step ⟨.mov .q (.mem {base := some .rdx, disp := BitVec.ofNat 64 disp}) (.reg src), len⟩ s =
+      {s with
+        mem := s.mem.writeSize .q (relativeAddress s.regs.rdx disp) (s.regs.get src)
+        rip := s.rip + BitVec.ofNat 64 len} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.writeMem, Cpu.setRip, Ea.addr, Ea.offset,
+    Regs.get, Value.trunc, Size.mask, allOnes, relativeAddress]
+
+private def finishTrace (base out sp : Word) : List TraceEvent :=
+  [(relativeAddress base 43, none, none), (relativeAddress base 46, none, none),
+   (relativeAddress base 64, none, some (relativeAddress out 8, 8)),
+   (relativeAddress base 68, none, none), (relativeAddress base 70, some (sp, 8), none)]
+
+private def finishValue (base : Word) (q : Cpu) : Cpu :=
+  {compared q with
+    mem := q.mem.writeSize .q (relativeAddress q.regs.rdx 8) q.regs.r9
+    rip := relativeAddress base 68}
+
+private def successState (base : Word) (q : Cpu) : Cpu :=
+  let a := cleared (finishValue base q)
+  {a with regs := {a.regs with rsp := q.regs.rsp + 8}, rip := a.mem.readSize .q q.regs.rsp}
+
+private theorem executeFinish (base : Word) (q : Cpu)
+    (image : memoryImage base q.mem = bytes) (live : q.ms = none)
+    (pc : q.rip = relativeAddress base 43)
+    (canon : canonical (relativeAddress base 64) = true)
+    (bound : q.regs.r8.toNat ≤ q.regs.rax.toNat)
+    (apart : Apart base bytes.length (relativeAddress q.regs.rdx 8) 8)
+    (returnOK : canonical ((finishValue base q).mem.readSize .q q.regs.rsp) = true) :
+    Fetched base q (finishTrace base q.regs.rdx q.regs.rsp) (successState base q) := by
+  let c := compared q
+  let b := {c with rip := relativeAddress base 64}
+  let a := finishValue base q
+  let d := cleared a
+  have cpc : c.rip = relativeAddress base 46 := by simp [c, compared, pc, relativeAddress, BitVec.add_assoc]
+  have yes : Cc.eval .ae c.flags = true := by simp [c, compared, Cc.eval, carry, Nat.not_lt_of_ge bound]
+  have canonicalDest : canonical (c.rip + 2#64 + 16#64) = true := by
+    simpa [cpc, relativeAddress, BitVec.add_assoc] using canon
+  have branch : step instructions[14] c = b := by
+    simpa [b, cpc, relativeAddress, BitVec.add_assoc] using jccTaken c live .ae 16 yes canonicalDest
+  have store : step instructions[20] b = a := by
+    simpa [instructions, a, b, c, compared, finishValue, Regs.get, relativeAddress, BitVec.add_assoc]
+      using wordStore b live .r9 8 4
+  have stable : memoryImage base a.mem = bytes := stableImage base _ _ _ image apart
+  have retStep : step instructions[22] d = successState base q := ret d live returnOK
+  refine atSite ⟨13, by decide⟩ image live pc ?_ (cmpStep q live) ?_
+  · simp [observe, instructions, pc]
+  refine atSite ⟨14, by decide⟩ image live cpc ?_ branch ?_
+  · change (c.rip, none, none) = _
+    rw [cpc]
+  refine atSite ⟨20, by decide⟩ image live rfl ?_ store ?_
+  · simp [observe, instructions, b, c, compared, Ea.addr, Ea.offset, Regs.get, relativeAddress]
+  refine atSite ⟨21, by decide⟩ stable live rfl rfl (clearRax a live) ?_
+  refine atSite ⟨22, by decide⟩ stable live ?_ ?_ retStep (.done _)
+  · simp [d, cleared, Cpu.undefBit, a, finishValue, relativeAddress, BitVec.add_assoc, offsets]
+  · simp [d, cleared, Cpu.undefBit, a, finishValue, observe, instructions, relativeAddress, BitVec.add_assoc, compared]
+
+private def loopTrace (base input out sp : Word) (start : Nat) : Nat → List TraceEvent
+  | 0 => finishTrace base out sp
+  | n + 1 => iterationTrace base (relativeAddress input start) ++ loopTrace base input out sp (start + 1) n
+
+private structure LoopEntry (base : Word) (s q : Cpu) (w n : Nat) : Prop where
+  pc : q.rip = relativeAddress base 43
+  live : q.ms = none
+  ambient : ambient q = ambient s
+  regs : q.regs = {s.regs with rax := q.regs.rax, rcx := q.regs.rcx, r8 := q.regs.r8, r9 := q.regs.r9}
+  memory : q.mem = s.mem.writeSize .q (output s) (BitVec.ofNat 64 w)
+  widthReg : q.regs.r8 = BitVec.ofNat 64 w
+  cursorReg : q.regs.rax = BitVec.ofNat 64 n
+  accReg : q.regs.r9 = accumulator s.mem.read (input s) (n - 1)
+
+private theorem outputApart (base : Word) (s : Cpu) (e : Entry base s) (n : Nat) (h : n + 8 ≤ 16) :
+    Apart base bytes.length (relativeAddress (output s) n) 8 := by
+  intro i hi j hj he
+  apply e.separateCode (n + j) (by omega) i hi
+  simpa only [relativeAddress, BitVec.ofNat_add, BitVec.add_assoc] using he.symm
+
+private theorem returnApart (base : Word) (s : Cpu) (e : Entry base s) (n : Nat) (h : n + 8 ≤ 16) :
+    ∀ i j, i < 8 → j < 8 → s.regs.rsp + BitVec.ofNat 64 i ≠
+      relativeAddress (output s) n + BitVec.ofNat 64 j := by
+  intro i j hi hj he
+  apply e.separateRet (n + j) (by omega) i hi
+  simpa only [relativeAddress, BitVec.ofNat_add, BitVec.add_assoc] using he.symm
+
+private theorem executeLoop (base : Word) (s : Cpu) (e : Entry base s)
+    (w : Nat) (wmax : w ≤ 8) (fits : w ≤ (available s).toNat)
+    (n remaining : Nat) (positive : 1 ≤ n) (complete : n + remaining = w)
+    (q : Cpu) (inv : LoopEntry base s q w n) :
+    ∃ t, Fetched base q (loopTrace base (input s) (output s) s.regs.rsp n remaining) t ∧
+      t.mem = (s.mem.writeSize .q (output s) (BitVec.ofNat 64 w)).writeSize .q
+        (relativeAddress (output s) 8) (accumulator s.mem.read (input s) (w - 1)) ∧
+      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧ ambient t = ambient s ∧
+      t.regs = {s.regs with rsp := s.regs.rsp + 8, rax := 0, rcx := t.regs.rcx, r8 := t.regs.r8, r9 := t.regs.r9} := by
+  induction remaining generalizing q n with
+  | zero =>
+    have nw : n = w := by omega
+    have ri : q.regs.rdi = input s := by rw [inv.regs]; rfl
+    have ro : q.regs.rdx = output s := by rw [inv.regs]; rfl
+    have rs : q.regs.rsp = s.regs.rsp := by rw [inv.regs]
+    have im : memoryImage base q.mem = bytes := by
+      rw [inv.memory]
+      exact stableImage base (output s) _ _ e.image (by simpa [relativeAddress] using outputApart base s e 0 (by decide))
+    have apart : Apart base bytes.length (relativeAddress q.regs.rdx 8) 8 := ro ▸ outputApart base s e 8 (by decide)
+    have bound : q.regs.r8.toNat ≤ q.regs.rax.toNat := by rw [inv.widthReg, inv.cursorReg, nw]; exact Nat.le_refl _
+    have returnTarget : (finishValue base q).mem.readSize .q q.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+      change (q.mem.writeSize .q (relativeAddress q.regs.rdx 8) q.regs.r9).readSize .q q.regs.rsp = _
+      rw [ro, rs, inv.memory, output_preserves_return _ _ _ _ (returnApart base s e 8 (by decide))]
+      apply output_preserves_return
+      simpa [relativeAddress] using returnApart base s e 0 (by decide)
+    have returnOK : canonical ((finishValue base q).mem.readSize .q q.regs.rsp) = true :=
+      by rw [returnTarget]; exact e.returnAddress
+    refine ⟨successState base q, ?_, ?_, returnTarget, inv.live, ?_, ?_⟩
+    · have fetched := executeFinish base q im inv.live inv.pc (e.canonicalCode 64 (by decide)) bound apart returnOK
+      simpa only [loopTrace, ro, rs] using fetched
+    · change q.mem.writeSize .q (relativeAddress q.regs.rdx 8) q.regs.r9 = _
+      rw [inv.memory, ro, inv.accReg, nw]
+    · exact (show ambient (successState base q) = ambient q from rfl).trans inv.ambient
+    · change {q.regs with rax := 0, rsp := q.regs.rsp + 8} = _
+      rw [inv.regs]
+      rfl
+  | succ remain ih =>
+    have ri : q.regs.rdi = input s := by rw [inv.regs]; rfl
+    have im : memoryImage base q.mem = bytes := by
+      rw [inv.memory]
+      exact stableImage base (output s) _ _ e.image (by simpa [relativeAddress] using outputApart base s e 0 (by decide))
+    have bound : q.regs.rax.toNat < q.regs.r8.toNat := by
+      rw [inv.widthReg, inv.cursorReg]
+      simp [Nat.mod_eq_of_lt (by omega : n < 2^64), Nat.mod_eq_of_lt (by omega : w < 2^64)]
+      omega
+    have readSame : q.mem.read (q.regs.rdi + q.regs.rax) = s.mem.read (relativeAddress (input s) n) := by
+      rw [inv.memory, ri, inv.cursorReg]
+      apply writeOutput_frame
+      intro i hi he
+      apply e.separateInput i (by omega) n (by omega)
+      exact he.symm
+    obtain ⟨regs, mem, live, am⟩ := loopFacts q
+    have next : LoopEntry base s (loopNext q) w (n + 1) := by
+      refine ⟨inv.pc, live.trans inv.live, am.trans inv.ambient, ?_, mem.trans inv.memory, ?_, ?_, ?_⟩
+      · rw [regs, inv.regs]
+      · rw [regs]
+        exact inv.widthReg
+      · rw [regs]
+        change q.regs.rax + 1#64 = _
+        rw [inv.cursorReg, BitVec.ofNat_add]
+      · rw [regs]
+        change appendByte q.regs.r9 (q.mem.read (q.regs.rdi + q.regs.rax)) = _
+        rw [inv.accReg, readSame, show n + 1 - 1 = (n - 1) + 1 by omega,
+          accumulator_succ, show n - 1 + 1 = n by omega]
+    obtain ⟨t, tail, result⟩ := ih (n + 1) (by omega) (by omega) (loopNext q) next
+    refine ⟨t, ?_, result⟩
+    have fetched := executeIteration base q im inv.live inv.pc (e.canonicalCode 43 (by decide)) bound tail
+    simpa only [loopTrace, ri, inv.cursorReg, relativeAddress] using fetched
+
+private def maskedFirst (s : Cpu) : Cpu :=
+  let value := s.regs.r9 &&& 63#64
+  let (af, q) := s.undefBit
+  {q with regs := {q.regs with r9 := value}, flags := Flags.logic .d value af s.flags, rip := s.rip + 4}
+
+private theorem maskStep (s : Cpu) (live : s.ms = none) : step instructions[11] s = maskedFirst s := by
+  have small (w : Word) : (w &&& 63#64) &&& 0xffffffff#64 = w &&& 63#64 := by
+    rw [BitVec.and_assoc]
+    rfl
+  have value (w : Word) : w &&& 0xffffffff#64 &&& 63#64 = w &&& 63#64 := by
+    rw [BitVec.and_assoc]
+    rfl
+  simp [instructions, maskedFirst, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2,
+    Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+    Cpu.setFlags, Cpu.undefBit, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, value, small]
+
+private theorem firstMask (b : BitVec 8) : b.zeroExtend 64 &&& 63#64 = firstPayload b := by
+  apply BitVec.eq_of_toNat_eq
+  simp [firstPayload, BitVec.toNat_and, BitVec.toNat_setWidth_of_le (by decide : 8 ≤ 64)]
+
+private def setupTrace (base out : Word) : List TraceEvent :=
+  [(relativeAddress base 31, none, some (out, 8)),
+   (relativeAddress base 34, none, none), (relativeAddress base 38, none, none)]
+
+private theorem initializeLoop (base : Word) (s q : Cpu) (e : Entry base s)
+    (nonzero : available s ≠ 0#64) (fits : selectedWidth s ≤ (available s).toNat)
+    (p : PrefixResult base s q) :
+    let r := afterCapacity base q (selectedWidth s ≤ (available s).toNat)
+    ∃ u, LoopEntry base s u (selectedWidth s) 1 ∧
+      ∀ {t trace}, Fetched base u trace t → Fetched base r (setupTrace base (output s) ++ trace) t := by
+  dsimp only
+  let r := afterCapacity base q (selectedWidth s ≤ (available s).toNat)
+  let a := {r with
+    mem := r.mem.writeSize .q (output s) r.regs.r8
+    rip := relativeAddress base 34}
+  let b := maskedFirst a
+  let u := {b with regs := {b.regs with rax := 1}, rip := relativeAddress base 43}
+  have ro : r.regs.rdx = output s := by change q.regs.rdx = _; rw [p.regs]; rfl
+  have rpc : r.rip = relativeAddress base 31 := by simp [r, afterCapacity, fits]
+  have rimg : memoryImage base r.mem = bytes := p.memory ▸ e.image
+  have mem : u.mem = s.mem.writeSize .q (output s) (BitVec.ofNat 64 (selectedWidth s)) := by
+    change q.mem.writeSize .q (output s) q.regs.r8 = _
+    rw [p.memory, p.width, selectedWidth_eq s nonzero]
+  have aimg : memoryImage base a.mem = bytes := by
+    change memoryImage base u.mem = bytes
+    rw [mem]
+    exact stableImage base (output s) _ _ e.image (by simpa [relativeAddress] using outputApart base s e 0 (by decide))
+  refine ⟨u, ⟨rfl, p.live, ?_, ?_, mem, ?_, rfl, ?_⟩, ?_⟩
+  · exact (show ambient u = ambient q from rfl).trans p.ambient
+  · change {q.regs with rax := 1, r9 := q.regs.r9 &&& 63#64} = _
+    rw [p.regs]
+    rfl
+  · change q.regs.r8 = _
+    rw [p.width, selectedWidth_eq s nonzero]
+  · change q.regs.r9 &&& 63#64 = firstPayload (s.mem.read (input s))
+    rw [p.first, firstMask]
+  · intro t trace suffix
+    have st : step instructions[10] r = a := by
+      simpa [a, rpc, ro, instructions, Regs.get, relativeAddress, BitVec.add_assoc] using wordStore r p.live .r8 0 3
+    have bpc : b.rip = relativeAddress base 38 := by
+      simp [b, maskedFirst, Cpu.undefBit, a, relativeAddress, BitVec.add_assoc]
+    have mv : step instructions[12] b = u := by
+      simpa [u, bpc, instructions, Regs.set, relativeAddress, BitVec.add_assoc] using movD b p.live .rax 1 5
+    simp only [setupTrace, List.cons_append, List.nil_append]
+    refine atSite ⟨10, by decide⟩ rimg p.live rpc ?_ st ?_
+    · simp [observe, instructions, rpc, Ea.addr, Ea.offset, Regs.get]; exact ⟨rpc, ro⟩
+    refine atSite ⟨11, by decide⟩ aimg p.live rfl rfl (maskStep a p.live) ?_
+    refine atSite ⟨12, by decide⟩ aimg p.live bpc ?_ mv suffix
+    change (b.rip, none, none) = _
+    rw [bpc]
+
+private theorem loopTrace_eq (base input out sp : Word) (start count : Nat) :
+    loopTrace base input out sp start count =
+      ((List.range count).flatMap fun i => iterationTrace base (relativeAddress input (i + start))) ++
+        finishTrace base out sp := by
+  induction count generalizing start with
+  | zero => rfl
+  | succ count ih =>
+    simp only [loopTrace, ih, List.range_succ_eq_map, List.flatMap_cons, List.flatMap_map,
+      Function.comp_def, Nat.zero_add, List.append_assoc]
+    have eq (i : Nat) : i.succ + start = i + (start + 1) := by omega
+    simp [eq]
+
+private theorem executeSuccess (base : Word) (s : Cpu) (e : Entry base s)
+    (nonzero : available s ≠ 0#64) (fits : selectedWidth s ≤ (available s).toNat) :
+    ∃ t, Fetched base s (expectedTrace base s) t ∧ t.mem = referenceMemory s ∧
+      NormalReturn s t ∧ (expectedTrace base s).length ≤ expectedSteps := by
+  let w := selectedWidth s
+  have bounds : 1 ≤ w ∧ w ≤ 8 := by
+    simpa only [w, selectedWidth_eq s nonzero] using width_bounds (s.mem.read (input s))
+  obtain ⟨q, pq, pre⟩ := runPrefix base s e nonzero
+  obtain ⟨u, pu, setup⟩ := initializeLoop base s q e nonzero fits pq
+  obtain ⟨t, run, mem, retPC, live, am, regs⟩ :=
+    executeLoop base s e w bounds.2 fits 1 (w - 1) (by omega) (by omega) u pu
+  have decoded := reference_cases (available s) s.mem.read (input s) s.mem
+    (fun width value => (s.mem.writeSize .q (output s) width).writeSize .q (relativeAddress (output s) 8) value)
+  have fitPos : available s ≠ 0 ∧ width (available s) s.mem.read (input s) ≤ (available s).toNat := ⟨nonzero, fits⟩
+  dsimp only at decoded
+  simp only [if_pos fitPos] at decoded
+  have result : t.mem = referenceMemory s := mem.trans decoded.2.symm
+  have shape : expectedTrace base s =
+      prefixTrace base (input s) (availablePtr s) ++
+        (relativeAddress base 26, none, none) :: (relativeAddress base 29, none, none) ::
+        (setupTrace base (output s) ++ loopTrace base (input s) (output s) s.regs.rsp 1 (w - 1)) := by
+    simp [expectedTrace, path, nonzero, fits, prefixTrace, setupTrace, loopTrace_eq,
+      iterationTrace, finishTrace, w, relativeAddress, List.append_assoc]
+  refine ⟨t, ?_, result, ⟨retPC, live, am, ?_⟩, ?_⟩
+  · rw [shape]
+    exact pre (capacityPrefix base s q e nonzero pq (setup run))
+  · rw [decoded.1]
+    exact regs
+  · rw [shape]
+    have len (start count : Nat) : (loopTrace base (input s) (output s) s.regs.rsp start count).length =
+        7 * count + 5 := by
+      induction count generalizing start with
+      | zero => rfl
+      | succ count ih => simp [loopTrace, iterationTrace, ih]; omega
+    simp [prefixTrace, setupTrace, len, expectedSteps]
+    omega
+
+private theorem contract : Contract := by
+  intro base s e
+  by_cases hz : available s = 0#64
+  · exact executeEmpty base s e hz
+  by_cases fits : selectedWidth s ≤ (available s).toNat
+  · exact executeSuccess base s e hz fits
+  · exact executeShort base s e hz (Nat.lt_of_not_ge fits)
+
+theorem public_trace : PublicTrace := by
+  intro b₁ b₂ s₁ s₂ _ _ base wire count out sp _ length selector
+  unfold expectedTrace
+  rw [base, wire, count, out, sp, length, selector]
+
+theorem equal : EqualExpected :=
+  ⟨contract, contract, contract, contract, contract, contract, contract, contract, contract, contract,
+   contract, contract, contract, contract, contract, contract, contract, contract, contract,
+   public_trace, public_trace, public_trace, public_trace, contract, public_trace,
+   contract, contract, contract, contract⟩
+
+#print axioms equal
 #print axioms executeEmpty
 #print axioms executeShort
 #print axioms decode_image
