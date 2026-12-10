@@ -347,39 +347,69 @@ LOCAL_FUNCTION quic_packet_build
 END_FUNCTION quic_packet_build
 
 /*
- * quic_may_elicit(needs_ref) -> 1 when an ack-eliciting frame may go in the
- * packet: a free record, a free frame ref (for frames that need one: 1), and
- * room in the congestion window, or a probe due in the space.
- * x23 the packet, x26 the space record; x20 needs_ref.
+ * quic_may_elicit(connection, packet_fields, space_flags, needs_ref, allowed)
+ * stores the admission Boolean and returns QUIC_OK.
+ * The connection remains the first argument for quic_ring_free.
  */
 LOCAL_FUNCTION quic_may_elicit
-    ENTER   16
-    mov     x20, x0
-    mov     x0, x19
-    add     x1, sp, #96
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    stp     x2, x3, [sp, #32]
+    str     x4, [sp, #48]
+    add     x1, sp, #56
     bl      quic_ring_free
-    ldr     x9, [sp, #96]
-    cbz     x9, 9f
-    cbz     x20, 1f
-    ldr     x9, [x23, #PK_NREFS]
-    cmp     x9, #SR_MAX_FRAMES
-    b.hs    8f
-1:  ldr     x9, [x23, #PK_FLAGS]            /* this packet counts already */
+    ldp     x0, x1, [sp, #16]
+    ldp     x2, x3, [sp, #32]
+    ldr     x4, [sp, #48]
+    ldp     x9, x10, [x1]
+    ldr     x11, [x2]
+    ldr     x12, [x3]
+    cmp     x10, #SR_MAX_FRAMES
+    cset    x10, lo
+    cmp     x12, #0
+    cset    x12, eq
+    orr     x10, x10, x12
     tst     x9, #SRF_ELICIT
-    b.ne    7f
-    ldr     x9, [x26, #SP_FLAGS]
-    tst     x9, #SPF_PROBE
-    b.ne    7f
-    ldr     x9, [x19, #C_IN_FLIGHT]
-    add     x9, x9, #MAX_DATAGRAM
-    ldr     x10, [x19, #C_CWND]
-    cmp     x9, x10
-    b.hi    8f
-7:  mov     x0, #1
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   16
+    cset    x9, ne
+    tst     x11, #SPF_PROBE
+    cset    x11, ne
+    orr     x9, x9, x11
+    ldr     x11, [x0, #C_IN_FLIGHT]
+    ldr     x12, [x0, #C_CWND]
+    adds    x11, x11, #MAX_DATAGRAM
+    cset    x13, cc
+    cmp     x11, x12
+    cset    x11, ls
+    and     x11, x11, x13
+    orr     x9, x9, x11
+    and     x9, x9, x10
+    ldr     x10, [sp, #56]
+    and     x9, x9, x10
+    str     x9, [x4]
+    mov     x0, #QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_may_elicit
+
+/* Adapt the packet builder's context and read the Boolean for the frame gate. */
+.macro MAY_ELICIT needs_ref, slot
+    mov     x9, #\needs_ref
+    str     x9, [sp, #\slot]
+    mov     x0, x19
+    add     x1, x23, #PK_FLAGS
+    add     x2, x26, #SP_FLAGS
+    add     x3, sp, #\slot
+    add     x4, sp, #(\slot + 8)
+    bl      quic_may_elicit
+    ldr     x0, [sp, #(\slot + 8)]
+.endm
 
 /* quic_elicit(flags): mark the packet ack-eliciting and in flight. */
 LOCAL_FUNCTION quic_elicit
@@ -419,7 +449,7 @@ END_FUNCTION quic_add_ref
  * x20 space, x21 position, x22 end, x23 the packet, x26 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   SPACE_PTR_LOCALS, 80
+    ENTER   SPACE_PTR_LOCALS, 96
     mov     x21, x0
     mov     x22, x1
     ldr     x9, [x19, #C_STATE]             /* closing: CONNECTION_CLOSE alone */
@@ -492,14 +522,14 @@ LOCAL_FUNCTION quic_frames_out
 23: cmp     x20, #SPACE_APP                 /* every space with keys gets one; the flag goes with the last */
     b.eq    24f
     mov     x1, #SPACE_APP
-    SPACE_PTR 0, 80
+    SPACE_PTR 0, 96
     ldr     x9, [x0, #SP_FLAGS]
     tst     x9, #SPF_TX
     b.ne    90f
     cmp     x20, #SPACE_HANDSHAKE
     b.eq    24f
     mov     x1, #SPACE_HANDSHAKE
-    SPACE_PTR 0, 80
+    SPACE_PTR 0, 96
     ldr     x9, [x0, #SP_FLAGS]
     tst     x9, #SPF_TX
     b.eq    24f
@@ -514,8 +544,7 @@ LOCAL_FUNCTION quic_frames_out
     ldr     x10, [x26, #SP_CTX_LEN]
     cmp     x9, x10
     b.hs    4f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 80
     cbz     x0, 4f
     sub     x11, x22, x21
     subs    x11, x11, #(1 + 8 + 2)          /* type, offset, 2-byte length */
@@ -583,8 +612,7 @@ LOCAL_FUNCTION quic_frames_out
     b.eq    90f
 81: cmp     x21, x22
     b.hs    90f
-    mov     x0, #0
-    bl      quic_may_elicit
+    MAY_ELICIT 0, 80
     cbz     x0, 90f
     mov     w9, #0x01
     strb    w9, [x21], #1
@@ -597,7 +625,7 @@ LOCAL_FUNCTION quic_frames_out
     bic     x9, x9, #SPF_PROBE
     str     x9, [x26, #SP_FLAGS]
 90: mov     x0, x21
-    LEAVE   SPACE_PTR_LOCALS, 80
+    LEAVE   SPACE_PTR_LOCALS, 96
 END_FUNCTION quic_frames_out
 
 /*
@@ -713,15 +741,14 @@ END_FUNCTION quic_app_pending
  * x23 the packet, x26 the space record.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0, 48
+    ENTER   0, 64
     /* HANDSHAKE_DONE */
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_DONE_FRAME
     b.eq    1f
     cmp     x21, x22
     b.hs    1f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 48
     cbz     x0, 1f
     mov     w9, #0x1E
     strb    w9, [x21], #1
@@ -743,8 +770,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     x10, x22, x21
     cmp     x10, #9
     b.lo    2f
-    mov     x0, #0
-    bl      quic_may_elicit
+    MAY_ELICIT 0, 48
     cbz     x0, 2f
     mov     w9, #0x1B
     strb    w9, [x21], #1
@@ -762,8 +788,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     x10, x22, x21
     cmp     x10, #9
     b.lo    3f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 48
     cbz     x0, 3f
     mov     w9, #0x19
     strb    w9, [x21], #1
@@ -788,8 +813,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     x10, x22, x21
     cmp     x10, #9
     b.lo    4f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 48
     cbz     x0, 4f
     mov     w9, #0x10
     strb    w9, [x21], #1
@@ -815,8 +839,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     x10, x22, x21
     cmp     x10, #9
     b.lo    5f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 48
     cbz     x0, 5f
     mov     w9, #0x12
     strb    w9, [x21], #1
@@ -849,7 +872,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x21, x0
     b       6b
 9:  mov     x0, x21
-    LEAVE   0, 48
+    LEAVE   0, 64
 END_FUNCTION quic_app_frames
 
 /*
@@ -860,7 +883,7 @@ END_FUNCTION quic_app_frames
  * x20 the stream, x25 the stream generation and slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0, 48
+    ENTER   0, 64
     mov     x20, x0
     bl      quic_stream_index
     mov     x25, x0
@@ -871,8 +894,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     x10, x22, x21
     cmp     x10, #25
     b.lo    1f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 48
     cbz     x0, 1f
     mov     w9, #0x04
     strb    w9, [x21], #1
@@ -897,8 +919,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     x10, x22, x21
     cmp     x10, #17
     b.lo    2f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 48
     cbz     x0, 2f
     mov     w9, #0x05
     strb    w9, [x21], #1
@@ -923,8 +944,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     x10, x22, x21
     cmp     x10, #17
     b.lo    3f
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 48
     cbz     x0, 3f
     mov     w9, #0x11
     strb    w9, [x21], #1
@@ -1028,7 +1048,7 @@ LOCAL_FUNCTION quic_stream_out
     orr     x9, x9, #SF_FIN_SENT
     str     x9, [x20, #S_FLAGS]
 9:  mov     x0, x21                         /* the position after */
-    LEAVE   0, 48
+    LEAVE   0, 64
 END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at x20 (slot x25). */
@@ -1050,11 +1070,10 @@ END_FUNCTION quic_stream_ref
  * x20 the stream, x21 the position, x22 end, x23 the packet, x25 the slot.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 112
+    ENTER   0, 128
     stp     x0, x1, [sp]
     str     x2, [sp, #16]
-    mov     x0, #1
-    bl      quic_may_elicit
+    MAY_ELICIT 1, 112
     cbz     x0, 8f
     ldr     x9, [x20, #S_ID]
     str     x9, [sp, #32]
@@ -1119,7 +1138,7 @@ LOCAL_FUNCTION quic_stream_frame
     b       9f
 8:  mov     x0, #-1
 9:  mov     x1, x21                         /* the position after */
-    LEAVE   0, 112
+    LEAVE   0, 128
 END_FUNCTION quic_stream_frame
 
 /*

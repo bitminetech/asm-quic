@@ -351,37 +351,68 @@ LOCAL_FUNCTION quic_packet_build
 END_FUNCTION quic_packet_build
 
 /*
- * quic_may_elicit(needs_ref) -> 1 when an ack-eliciting frame may go in the
- * packet: a free record, a free frame ref (for frames that need one: 1), and
- * room in the congestion window, or a probe due in the space. rbp needs_ref.
+ * quic_may_elicit(connection, packet_fields, space_flags, needs_ref, allowed)
+ * stores the admission Boolean and returns QUIC_OK.
+ * The connection remains the first argument for quic_ring_free.
  */
 LOCAL_FUNCTION quic_may_elicit
-    ENTER   16
-    mov     %rdi, %rbp
-    mov     %rbx, %rdi
-    lea     32(%rsp), %rsi
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     %rcx, 24(%rsp)
+    mov     %r8, 32(%rsp)
+    lea     40(%rsp), %rsi
     call    quic_ring_free
-    cmpq    $0, 32(%rsp)
-    jz      9f
-    mov     SC_PACKET(%r14), %rcx
-    test    %rbp, %rbp
-    jz      1f
-    cmpq    $SR_MAX_FRAMES, PK_NREFS(%rcx)
-    jae     8f
-1:  testq   $SRF_ELICIT, PK_FLAGS(%rcx)     /* this packet counts already */
-    jnz     7f
-    mov     SC_SPREC(%r14), %rdx
-    testq   $SPF_PROBE, SP_FLAGS(%rdx)
-    jnz     7f
-    mov     C_IN_FLIGHT(%rbx), %rax
-    add     $MAX_DATAGRAM, %rax
-    cmp     C_CWND(%rbx), %rax
-    ja      8f
-7:  mov     $1, %eax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   16
+    mov     0(%rsp), %rdi
+    mov     8(%rsp), %rsi
+    mov     16(%rsp), %rdx
+    mov     24(%rsp), %rcx
+    mov     32(%rsp), %r8
+    cmpq    $SR_MAX_FRAMES, (PK_NREFS - PK_FLAGS)(%rsi)
+    setb    %al
+    cmpq    $0, (%rcx)
+    sete    %r9b
+    or      %r9b, %al
+    testq   $SRF_ELICIT, (%rsi)
+    setne   %r9b
+    testq   $SPF_PROBE, (%rdx)
+    setne   %r10b
+    or      %r10b, %r9b
+    mov     C_IN_FLIGHT(%rdi), %r10
+    add     $MAX_DATAGRAM, %r10
+    setae   %r11b
+    cmp     C_CWND(%rdi), %r10
+    setbe   %r10b
+    and     %r11b, %r10b
+    or      %r10b, %r9b
+    and     %r9b, %al
+    movzbl  %al, %eax
+    and     40(%rsp), %rax
+    mov     %rax, (%r8)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_may_elicit
+
+/* Adapt the packet builder's context and read the Boolean for the frame gate. */
+.macro MAY_ELICIT needs_ref, slot
+    movq    $\needs_ref, (32 + \slot)(%rsp)
+    mov     %rbx, %rdi
+    mov     SC_PACKET(%r14), %rsi
+    add     $PK_FLAGS, %rsi
+    mov     SC_SPREC(%r14), %rdx
+    add     $SP_FLAGS, %rdx
+    lea     (32 + \slot)(%rsp), %rcx
+    lea     (40 + \slot)(%rsp), %r8
+    call    quic_may_elicit
+    mov     (40 + \slot)(%rsp), %rax
+.endm
 
 /* quic_elicit(flags): mark the packet ack-eliciting and in flight. */
 LOCAL_FUNCTION quic_elicit
@@ -421,7 +452,7 @@ END_FUNCTION quic_add_ref
  * rbp space, r12 position, r13 end.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   SPACE_PTR_LOCALS, 80
+    ENTER   SPACE_PTR_LOCALS, 96
     mov     %rdi, %r12
     mov     %rsi, %r13
     cmpq    $CS_CLOSING, C_STATE(%rbx)      /* closing: CONNECTION_CLOSE alone */
@@ -488,13 +519,13 @@ LOCAL_FUNCTION quic_frames_out
 23: cmp     $SPACE_APP, %rbp                /* every space with keys gets one; the flag goes with the last */
     je      24f
     mov     $SPACE_APP, %esi
-    SPACE_PTR 0, 80
+    SPACE_PTR 0, 96
     testq   $SPF_TX, SP_FLAGS(%rax)
     jnz     90f
     cmp     $SPACE_HANDSHAKE, %rbp
     je      24f
     mov     $SPACE_HANDSHAKE, %esi
-    SPACE_PTR 0, 80
+    SPACE_PTR 0, 96
     mov     SP_FLAGS(%rax), %rcx
     test    $SPF_TX, %cl
     jz      24f
@@ -507,8 +538,7 @@ LOCAL_FUNCTION quic_frames_out
     mov     SP_CTX_SENT(%rax), %rcx
     cmp     SP_CTX_LEN(%rax), %rcx
     jae     4f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 80
     test    %rax, %rax
     jz      4f
     mov     %r13, %rdx
@@ -586,8 +616,7 @@ LOCAL_FUNCTION quic_frames_out
     jz      90f
 81: cmp     %r13, %r12
     jae     90f
-    xor     %edi, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 0, 80
     test    %rax, %rax
     jz      90f
     movb    $0x01, (%r12)
@@ -599,7 +628,7 @@ LOCAL_FUNCTION quic_frames_out
 85: mov     SC_SPREC(%r14), %rax            /* the probe went */
     andq    $~SPF_PROBE, SP_FLAGS(%rax)
 90: mov     %r12, %rax
-    LEAVE   SPACE_PTR_LOCALS, 80
+    LEAVE   SPACE_PTR_LOCALS, 96
 END_FUNCTION quic_frames_out
 
 /*
@@ -722,14 +751,13 @@ END_FUNCTION quic_app_pending
  * X23 the sequence to retire, then the next stream.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0, 48
+    ENTER   0, 64
     /* HANDSHAKE_DONE */
     testq   $CF_DONE_FRAME, C_FLAGS(%rbx)
     jz      1f
     cmp     %r13, %r12
     jae     1f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     test    %rax, %rax
     jz      1f
     movb    $0x1E, (%r12)
@@ -751,8 +779,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     %r12, %rax
     cmp     $9, %rax
     jb      2f
-    xor     %edi, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 0, 48
     test    %rax, %rax
     jz      2f
     movb    $0x1B, (%r12)
@@ -772,8 +799,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     %r12, %rax
     cmp     $9, %rax
     jb      3f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     test    %rax, %rax
     jz      3f
     movb    $0x19, (%r12)
@@ -798,8 +824,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     %r12, %rax
     cmp     $9, %rax
     jb      4f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     test    %rax, %rax
     jz      4f
     movb    $0x10, (%r12)
@@ -824,8 +849,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     %r12, %rax
     cmp     $9, %rax
     jb      5f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     test    %rax, %rax
     jz      5f
     movb    $0x12, (%r12)
@@ -859,7 +883,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rax, %r12
     jmp     6b
 9:  mov     %r12, %rax
-    LEAVE   0, 48
+    LEAVE   0, 64
 END_FUNCTION quic_app_frames
 
 /*
@@ -870,7 +894,7 @@ END_FUNCTION quic_app_frames
  * rbp the stream; SC_SLOT its slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0, 48
+    ENTER   0, 64
     mov     %rdi, %rbp
     call    quic_stream_index
     mov     %rax, SC_SLOT(%r14)
@@ -881,8 +905,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     %r12, %rax
     cmp     $25, %rax
     jb      1f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     test    %rax, %rax
     jz      1f
     movb    $0x04, (%r12)
@@ -908,8 +931,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     %r12, %rax
     cmp     $17, %rax
     jb      2f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     test    %rax, %rax
     jz      2f
     movb    $0x05, (%r12)
@@ -935,8 +957,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     %r12, %rax
     cmp     $17, %rax
     jb      3f
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     test    %rax, %rax
     jz      3f
     movb    $0x11, (%r12)
@@ -1035,7 +1056,7 @@ LOCAL_FUNCTION quic_stream_out
     je      9f
     orq     $SF_FIN_SENT, S_FLAGS(%rbp)
 9:  mov     %r12, %rax                      /* the position after */
-    LEAVE   0, 48
+    LEAVE   0, 64
 END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at rbp (slot at SC_SLOT). */
@@ -1057,12 +1078,11 @@ END_FUNCTION quic_stream_ref
  * X24 the frame overhead, X26 the bytes that fit.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 112
+    ENTER   0, 128
     mov     %rdi, (32 + 0)(%rsp)
     mov     %rsi, (32 + 8)(%rsp)
     mov     %rdx, (32 + 16)(%rsp)
-    mov     $1, %edi
-    call    quic_may_elicit
+    MAY_ELICIT 1, 112
     test    %rax, %rax
     jz      8f
     mov     S_ID(%rbp), %rax
@@ -1141,7 +1161,7 @@ LOCAL_FUNCTION quic_stream_frame
     jmp     9f
 8:  mov     $-1, %rax
 9:  mov     %r12, %rdx                      /* the position after */
-    LEAVE   0, 112
+    LEAVE   0, 128
 END_FUNCTION quic_stream_frame
 
 /*

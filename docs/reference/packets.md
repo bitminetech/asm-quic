@@ -969,40 +969,59 @@ quic_packet_build(space, dst, room, packet) -> built
 
 ## Function `quic_may_elicit`
 
-Tells whether an ack-eliciting frame may go in the packet.
+Decides whether the packet builder may add an ack-eliciting frame.
 
 ### Signature
 
 ```
-quic_may_elicit(needs_ref) -> allowed
+quic_may_elicit(connection, packet_fields, space_flags, needs_ref, allowed) -> status
 ```
 
-### Arguments
+### Arguments and output
 
-| Name | Role | Type |
+Each buffer is aligned to 8 bytes. Each field is a little-endian unsigned 64-bit word.
+
+| Name | Role | Accessible extent and layout |
 |---|---|---|
-| `needs_ref` | input | u64: 1 when the frame needs a frame ref |
+| `connection` | input | At least 2240 bytes of the current connection, covering `C_SENT_CAP` (2200), `C_SENT_COUNT` (2216), `C_IN_FLIGHT` (2224), and `C_CWND` (2232). |
+| `packet_fields` | input | 16 bytes starting at packet offset 40, with `PK_FLAGS` at relative offset 0 and `PK_NREFS` at relative offset 8. The existing ack-eliciting flag is `SRF_ELICIT` (mask 2). |
+| `space_flags` | input | 8 bytes at `SP_FLAGS` of the packet's space record. The pending probe flag is `SPF_PROBE` (mask 8). |
+| `needs_ref` | input | 8 bytes. A nonzero word means the frame requires a recovery reference. |
+| `allowed` | output | 8 bytes, written as the canonical word 0 or 1. |
+
+### Caller must
+
+- Supply valid accessible extents, the standard core stack and return address, and stable ordinary memory for the invocation. Use the current packet's connection and space.
+- Keep the output exclusively writable and separate from all inputs, the callee stack, and executable memory. The read-only space word may be within the declared connection extent.
+- Treat intermediate registers, flags and released callee stack slots as private.
 
 ### Function does
 
-- Requires a free record and, when needed, a free frame ref.
-- Requires room in the congestion window, or a probe due in the space.
+- Requires `C_SENT_COUNT < C_SENT_CAP`, including when the packet already elicits acknowledgments or a probe is due.
+- Requires `PK_NREFS < SR_MAX_FRAMES` (6) when the frame requires a reference.
+- Requires one of the following congestion conditions. The packet is already marked ack-eliciting. A probe is due in this space. The mathematical sum of bytes in flight and `MAX_DATAGRAM` (1200) fits in the congestion window. An already admitted packet receives no second congestion charge from this gate. An unsigned addition overflow cannot satisfy the window test.
+- Writes the complete Boolean and returns `QUIC_OK` (0) for every valid call. Ring exhaustion, reference exhaustion and congestion are ordinary admission outcomes. All input word patterns have defined results.
+- Discloses the Boolean at the declared output. The instruction path and memory access locations depend on public addresses and the target profile.
 
 ### Function never
 
-- Makes an OS call.
+- Changes its inputs, uses previous output contents, allocates, or makes OS calls.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack below entry SP is at most 64 bytes. Including the incoming return slot and the nested call's return slot, x86-64 uses 72 bytes. ARM64 and RV64GC use 64 bytes including their saved link registers.
+- The only nested call is [`quic_ring_free`](recovery.md#function-quic_ring_free), with the same connection pointer and a private aligned 8-byte stack result.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_may_elicit`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1; the packet being built in x23, the SC_PACKET scratch word, s5; its space record in x26, the SC_SPREC scratch word, s8.
-- Argument order: `needs_ref`.
+- Pointer order follows the signature. The standard integer return register holds status.
+
+### Reference
+
+The pinned ETHLIB QUIC source provides packet handling and no recovery congestion admission predicate. RFC 9002 defines in-flight and ack-eliciting packets, the congestion-window constraint, and the probe exception. The 1200-byte reservation, the packet bit used for repeat admission, and the two capacities specify the local packet builder. The Lean reference uses a mathematical addition for the congestion-window condition. [Pinned ETHLIB source](https://github.com/bitminetech/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic) · [RFC 9002 §2](https://www.rfc-editor.org/rfc/rfc9002.html#section-2) · [RFC 9002 §6.2.4](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.4) · [RFC 9002 §7](https://www.rfc-editor.org/rfc/rfc9002.html#section-7) · [RFC 9002 §7.5](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.5) · [Lean reference](../../lean/Reference/QuicMayElicit.lean)
 
 ## Function `quic_elicit`
 

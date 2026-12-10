@@ -361,38 +361,73 @@ LOCAL_FUNCTION quic_packet_build
 END_FUNCTION quic_packet_build
 
 /*
- * quic_may_elicit(needs_ref) -> 1 when an ack-eliciting frame may go in the
- * packet: a free record, a free frame ref (for frames that need one: 1), and
- * room in the congestion window, or a probe due in the space. s5 the packet,
- * s8 the space record.
+ * quic_may_elicit(connection, packet_fields, space_flags, needs_ref, allowed)
+ * stores the admission Boolean and returns QUIC_OK.
+ * The connection remains the first argument for quic_ring_free.
  */
 LOCAL_FUNCTION quic_may_elicit
-    ENTER   16
-    mv      s2, a0
-    mv      a0, s1
-    addi    a1, sp, FL
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 48(sp)
+    UNWIND_SAVE ra, 48
+    UNWIND_END_PROLOGUE
+    sd      a0, 0(sp)
+    sd      a1, 8(sp)
+    sd      a2, 16(sp)
+    sd      a3, 24(sp)
+    sd      a4, 32(sp)
+    addi    a1, sp, 40
     call    quic_ring_free
-    ld      t0, FL(sp)
-    beqz    t0, 9f
-    beqz    s2, 1f
-    ld      t0, PK_NREFS(s5)
-    li      t1, SR_MAX_FRAMES
-    bgeu    t0, t1, 8f
-1:  ld      t0, PK_FLAGS(s5)                # this packet counts already
-    andi    t0, t0, SRF_ELICIT
-    bnez    t0, 7f
-    ld      t0, SP_FLAGS(s8)
-    andi    t0, t0, SPF_PROBE
-    bnez    t0, 7f
-    LDX     t0, s1, C_IN_FLIGHT
-    addi    t0, t0, MAX_DATAGRAM
-    LDX     t1, s1, C_CWND
-    bltu    t1, t0, 8f
-7:  li      a0, 1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   16
+    ld      a0, 0(sp)
+    ld      a1, 8(sp)
+    ld      a2, 16(sp)
+    ld      a3, 24(sp)
+    ld      a4, 32(sp)
+    ld      t0, (PK_NREFS - PK_FLAGS)(a1)
+    sltiu   t0, t0, SR_MAX_FRAMES
+    ld      t1, 0(a3)
+    seqz    t1, t1
+    or      t0, t0, t1
+    ld      t1, 0(a1)
+    andi    t1, t1, SRF_ELICIT
+    ld      t2, 0(a2)
+    andi    t2, t2, SPF_PROBE
+    or      t1, t1, t2
+    snez    t1, t1
+    LDX     t2, a0, C_IN_FLIGHT
+    LDX     t3, a0, C_CWND
+    addi    t4, t2, MAX_DATAGRAM
+    sltu    t2, t4, t2
+    sltu    t3, t3, t4
+    or      t2, t2, t3
+    xori    t2, t2, 1
+    or      t1, t1, t2
+    and     t0, t0, t1
+    ld      t1, 40(sp)
+    and     t0, t0, t1
+    sd      t0, 0(a4)
+    li      a0, QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 48(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_may_elicit
+
+/* Adapt the packet builder's context and read the Boolean for the frame gate. */
+.macro MAY_ELICIT needs_ref, slot
+    li      t0, \needs_ref
+    sd      t0, (FL + \slot)(sp)
+    mv      a0, s1
+    addi    a1, s5, PK_FLAGS
+    addi    a2, s8, SP_FLAGS
+    addi    a3, sp, (FL + \slot)
+    addi    a4, sp, (FL + \slot + 8)
+    call    quic_may_elicit
+    ld      a0, (FL + \slot + 8)(sp)
+.endm
 
 /* quic_elicit(flags): mark the packet ack-eliciting and in flight. */
 LOCAL_FUNCTION quic_elicit
@@ -433,7 +468,7 @@ END_FUNCTION quic_add_ref
  * s2 space, s3 position, s4 end, s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   SPACE_PTR_LOCALS, 80
+    ENTER   SPACE_PTR_LOCALS, 96
     mv      s3, a0
     mv      s4, a1
     ld      t0, C_STATE(s1)                 # closing: CONNECTION_CLOSE alone
@@ -506,14 +541,14 @@ LOCAL_FUNCTION quic_frames_out
 23: li      t0, SPACE_APP                   # every space with keys gets one; the flag goes with the last
     beq     s2, t0, 24f
     li      a1, SPACE_APP
-    SPACE_PTR 0, 80
+    SPACE_PTR 0, 96
     ld      t0, SP_FLAGS(a0)
     andi    t0, t0, SPF_TX
     bnez    t0, 90f
     li      t0, SPACE_HANDSHAKE
     beq     s2, t0, 24f
     li      a1, SPACE_HANDSHAKE
-    SPACE_PTR 0, 80
+    SPACE_PTR 0, 96
     ld      t0, SP_FLAGS(a0)
     andi    t1, t0, SPF_TX
     beqz    t1, 24f
@@ -527,8 +562,7 @@ LOCAL_FUNCTION quic_frames_out
     ld      t0, SP_CTX_SENT(s8)
     ld      t1, SP_CTX_LEN(s8)
     bgeu    t0, t1, 4f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 80
     beqz    a0, 4f
     sub     t2, s4, s3
     li      t3, (1 + 8 + 2)                 # type, offset, 2-byte length
@@ -600,8 +634,7 @@ LOCAL_FUNCTION quic_frames_out
     ANDV    t0, CF_PING
     beqz    t0, 90f
 81: bgeu    s3, s4, 90f
-    li      a0, 0
-    call    quic_may_elicit
+    MAY_ELICIT 0, 80
     beqz    a0, 90f
     li      t0, 0x01
     sb      t0, 0(s3)
@@ -615,7 +648,7 @@ LOCAL_FUNCTION quic_frames_out
     andi    t0, t0, ~SPF_PROBE
     sd      t0, SP_FLAGS(s8)
 90: mv      a0, s3
-    LEAVE   SPACE_PTR_LOCALS, 80
+    LEAVE   SPACE_PTR_LOCALS, 96
 END_FUNCTION quic_frames_out
 
 /*
@@ -736,14 +769,13 @@ END_FUNCTION quic_app_pending
  * s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0, 48
+    ENTER   0, 64
     /* HANDSHAKE_DONE */
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_DONE_FRAME
     beqz    t0, 1f
     bgeu    s3, s4, 1f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     beqz    a0, 1f
     li      t0, 0x1E
     sb      t0, 0(s3)
@@ -766,8 +798,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     t1, s4, s3
     li      t2, 9
     bltu    t1, t2, 2f
-    li      a0, 0
-    call    quic_may_elicit
+    MAY_ELICIT 0, 48
     beqz    a0, 2f
     li      t0, 0x1B
     sb      t0, 0(s3)
@@ -788,8 +819,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     t1, s4, s3
     li      t2, 9
     bltu    t1, t2, 3f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     beqz    a0, 3f
     li      t0, 0x19
     sb      t0, 0(s3)
@@ -814,8 +844,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     t1, s4, s3
     li      t2, 9
     bltu    t1, t2, 4f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     beqz    a0, 4f
     li      t0, 0x10
     sb      t0, 0(s3)
@@ -841,8 +870,7 @@ LOCAL_FUNCTION quic_app_frames
     sub     t1, s4, s3
     li      t2, 9
     bltu    t1, t2, 5f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     beqz    a0, 5f
     li      t0, 0x12
     sb      t0, 0(s3)
@@ -875,7 +903,7 @@ LOCAL_FUNCTION quic_app_frames
     mv      s3, a0
     j       6b
 9:  mv      a0, s3
-    LEAVE   0, 48
+    LEAVE   0, 64
 END_FUNCTION quic_app_frames
 
 /*
@@ -886,7 +914,7 @@ END_FUNCTION quic_app_frames
  * s2 the stream, s7 the stream slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0, 48
+    ENTER   0, 64
     mv      s2, a0
     call    quic_stream_index
     mv      s7, a0
@@ -897,8 +925,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     t1, s4, s3
     li      t2, 25
     bltu    t1, t2, 1f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     beqz    a0, 1f
     li      t0, 0x04
     sb      t0, 0(s3)
@@ -923,8 +950,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     t1, s4, s3
     li      t2, 17
     bltu    t1, t2, 2f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     beqz    a0, 2f
     li      t0, 0x05
     sb      t0, 0(s3)
@@ -950,8 +976,7 @@ LOCAL_FUNCTION quic_stream_out
     sub     t1, s4, s3
     li      t2, 17
     bltu    t1, t2, 3f
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 48
     beqz    a0, 3f
     li      t0, 0x11
     sb      t0, 0(s3)
@@ -1058,7 +1083,7 @@ LOCAL_FUNCTION quic_stream_out
     ori     t0, t0, SF_FIN_SENT
     sd      t0, S_FLAGS(s2)
 9:  mv      a0, s3                          # the position after
-    LEAVE   0, 48
+    LEAVE   0, 64
 END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at s2 (slot s7). */
@@ -1079,12 +1104,11 @@ END_FUNCTION quic_stream_ref
  * s2 the stream, s3 the position, s4 end, s5 the packet, s7 the slot.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 112
+    ENTER   0, 128
     sd      a0, (FL + 0)(sp)
     sd      a1, (FL + 8)(sp)
     sd      a2, (FL + 16)(sp)
-    li      a0, 1
-    call    quic_may_elicit
+    MAY_ELICIT 1, 112
     beqz    a0, 8f
     ld      t0, S_ID(s2)
     sd      t0, (FL + 32)(sp)
@@ -1150,7 +1174,7 @@ LOCAL_FUNCTION quic_stream_frame
     j       9f
 8:  li      a0, -1
 9:  mv      a1, s3                          # the position after
-    LEAVE   0, 112
+    LEAVE   0, 128
 END_FUNCTION quic_stream_frame
 
 /*
