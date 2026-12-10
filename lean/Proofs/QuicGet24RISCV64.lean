@@ -1,4 +1,5 @@
 import Models.QuicGet24RISCV64
+import Reference.QuicGet24
 import LeanRV64D.Fetch
 import Proofs.RISCV64WordRAM
 import Proofs.RISCV64LinuxRAM
@@ -534,5 +535,38 @@ theorem retire_store64 (s : Machine) (pc address physical data : BitVec 64)
       (Quic.RISCV64.LinuxRAM.read_put s .nextPC (pc + 4#64))
   exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x0055b023 _ pc (pc + 4#64) atPC
     fetched (decode_store s landingPads) effect next
+
+private theorem combine_append (a b c : BitVec 8) :
+    ((a.zeroExtend 64 <<< 16) ||| (b.zeroExtend 64 <<< 8)) ||| c.zeroExtend 64 =
+    ((a ++ b) ++ c).zeroExtend 64 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  intro hi
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨ i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 ∨ i = 32 ∨ i = 33 ∨ i = 34 ∨ i = 35 ∨ i = 36 ∨ i = 37 ∨ i = 38 ∨ i = 39 ∨ i = 40 ∨ i = 41 ∨ i = 42 ∨ i = 43 ∨ i = 44 ∨ i = 45 ∨ i = 46 ∨ i = 47 ∨ i = 48 ∨ i = 49 ∨ i = 50 ∨ i = 51 ∨ i = 52 ∨ i = 53 ∨ i = 54 ∨ i = 55 ∨ i = 56 ∨ i = 57 ∨ i = 58 ∨ i = 59 ∨ i = 60 ∨ i = 61 ∨ i = 62 ∨ i = 63 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [BitVec.getLsbD_shiftLeft, BitVec.getLsbD_setWidth, BitVec.getLsbD_append, BitVec.getElem_append, BitVec.append_def]
+  all_goals change _ = ((a ++ b) ++ c)[_]
+  all_goals rw [BitVec.getElem_append] <;> simp [BitVec.getElem_append]
+  all_goals change _ = (a ++ b)[_]
+  all_goals rw [BitVec.getElem_append] <;> simp
+
+private theorem append_value (a b c : BitVec 8) : ((a ++ b) ++ c).zeroExtend 64 =
+    BitVec.ofNat 64 (65536 * a.toNat + 256 * b.toNat + c.toNat) := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth_of_le (by decide : 24 ≤ 64), BitVec.toNat_ofNat]
+  change ((a ++ b) ++ c).toNat = _
+  rw [BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt c.isLt,
+    BitVec.toNat_append, ← Nat.shiftLeft_add_eq_or_of_lt b.isLt]
+  simp only [Nat.shiftLeft_eq, Nat.reducePow]
+  have ha := a.isLt
+  have hb := b.isLt
+  have hc := c.isLt
+  omega
+
+/-- The instruction arithmetic computes the pinned ETHLIB value. -/
+theorem arithmetic_reference (a b c : BitVec 8) :
+    ((a.zeroExtend 64 <<< 16) ||| (b.zeroExtend 64 <<< 8)) ||| c.zeroExtend 64 =
+      BitVec.ofNat 64 (Quic.Get24.reference (UInt8.ofBitVec a) (UInt8.ofBitVec b) (UInt8.ofBitVec c)) := by
+  rw [combine_append, append_value, Quic.Get24.reference_eq]
+  rfl
 
 end Quic.Get24.RISCV64
