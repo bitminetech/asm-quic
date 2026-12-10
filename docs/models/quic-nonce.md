@@ -57,6 +57,32 @@ and expected-only olean archive SHA-256
 The reference audit checked the RFC 9001 client Initial nonce at packet
 number 2 and the adapter at packet number `0xffeeddccbbaa9988`.
 
+## x86-64 fetched execution
+
+The x86-64 proof evaluates all 14 decoded instructions from the entry
+address with the scoped decoder and pinned x86-64 instruction semantics.
+It observes three input reads, three destination writes and the return
+address read from the stack. The proof covers status, saved registers,
+stack restoration, the memory frame, prior destination independence and
+the fixed fetch and access sequence. The modeled execution performs no
+calls, resource operations or deferred work.
+
+Fresh replay at `06ca5a3d3a0c558ca0f1d640acfffaad455c8886` checked
+`Quic.Nonce.X86_64.equal` against the independently frozen expected type
+and the extracted 46-byte symbol image. The axiom whitelist is
+`propext`, `Classical.choice` and `Quot.sound`. The expected source
+archive SHA-256 is
+`1192b027421eb0da50fcdfac173eed1c81067944a5e727a5a043bd473a10411b`.
+The expected-only olean archive SHA-256 is
+`399ca78e51dd1565473a8d75f47f03306563d0034ba8d58e8198d6ee796fbca2`.
+
+For Intel processors, the applicable operand-independent timing profile
+depends on the instruction and feature state. Hardware profile selection
+and implementation of operand-independent timing for memory and any
+operation outside that profile remain deployment obligations.
+[Intel instruction table](https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/resources/data-operand-independent-timing-instructions.html).
+[Intel deployment guidance](https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html).
+
 ## Linked development profiles
 
 The seven runners were built from
