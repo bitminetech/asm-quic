@@ -1,4 +1,5 @@
 import Models.RISCV64LinuxRAM
+import Models.RISCV64StableRAM
 
 noncomputable section
 namespace Quic.RISCV64.WordRAM
@@ -27,4 +28,12 @@ structure OrdinaryWordWrite (s : RAMMachine) (address physical : Address) : Prop
   mstatus : ∃ bits : Address, s.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
   user : s.regs.get? .cur_privilege = some .User
   translationMode : ∃ mode, (LeanRV64D.Functions.translationMode .User).run s = .ok mode s
+/-- Platform transport contract for eight-byte stores. The protected physical
+footprint includes translation structures, and the platform must ensure that
+preserving it and control registers preserves the output write lease. -/
+structure StableWordRAM (footprint : Nat → Prop) : Prop where
+  transport : ∀ (s t : RAMMachine) (address physical : Address),
+    ProtectedFrame footprint s t → OrdinaryWordWrite s address physical →
+      OrdinaryWordWrite t address physical
+
 end Quic.RISCV64.WordRAM
