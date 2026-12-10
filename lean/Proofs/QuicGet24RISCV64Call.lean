@@ -1,4 +1,4 @@
-import Models.QuicGet24RISCV64Call
+import Models.QuicGet24RISCV64Entry
 import Proofs.QuicGet24RISCV64
 
 noncomputable section
@@ -288,12 +288,6 @@ theorem word_grant_at_store (p : CallState) (footprint : Nat → Prop)
   exact platform.transport p.entry _ output p.physical frame grant
 
 /-- The explicit RV64GC user profile consumed by the Sail extension checks. -/
-structure UserProfile (s : RAMMachine) : Prop where
-  misa : s.regs.get? .misa = some 0x800000000014112d#64
-  supervisor : s.regs.get? .senvcfg = some 0#64
-  machine : s.regs.get? .menvcfg = some 0#64
-  privilege : s.regs.get? .cur_privilege = some .User
-
 theorem profile_of_frame {s t : RAMMachine} {footprint : Nat → Prop}
     (frame : ProtectedFrame footprint s t) (profile : UserProfile s) : UserProfile t := by
   constructor
@@ -351,27 +345,6 @@ theorem fetched_at_site (p : CallState) (mapping : LinuxMapping)
   · exact fetch_granules_at_site p mapping footprint scope platform separate site member pc half high
       wordScope lowScope upperScope grant
 
-/-- Initial executable-granule leases for the exact helper image. The last
-high halfword is irrelevant when the final compressed fetch is unaligned. -/
-structure ImageGrants (p : CallState) (mapping : LinuxMapping)
-    (scope : Address → Nat → MemoryAccessType mem_payload → Prop) : Prop where
-  aligned : ∀ i, i ∈ ([0,4,8,12,14,16,20,24,28,30] : List Nat) →
-    Sail.BitVec.access (p.pc + BitVec.ofNat 64 i) 0 = 0#1
-  scopes : ∀ i, i ∈ ([0,4,8,12,14,16,20,24,28,30] : List Nat) →
-    scope (p.pc + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧
-    scope (p.pc + BitVec.ofNat 64 i) 2 (.InstructionFetch ()) ∧
-    scope ((p.pc + BitVec.ofNat 64 i) + 2#64) 2 (.InstructionFetch ())
-  grant0 : FetchGranules mapping p.entry (p.pc + 0#64) 0x4283 0x0005
-  grant1 : FetchGranules mapping p.entry (p.pc + 4#64) 0x4303 0x0015
-  grant2 : FetchGranules mapping p.entry (p.pc + 8#64) 0x4383 0x0025
-  grant3 : FetchGranules mapping p.entry (p.pc + 12#64) 0x02c2 0x0322
-  grant4 : FetchGranules mapping p.entry (p.pc + 14#64) 0x0322 0xe2b3
-  grant5 : FetchGranules mapping p.entry (p.pc + 16#64) 0xe2b3 0x0062
-  grant6 : FetchGranules mapping p.entry (p.pc + 20#64) 0xe2b3 0x0072
-  grant7 : FetchGranules mapping p.entry (p.pc + 24#64) 0xb023 0x0055
-  grant8 : FetchGranules mapping p.entry (p.pc + 28#64) 0x4501 0x8082
-  grant9 : FetchGranules mapping p.entry (p.pc + 30#64) 0x8082 0x0000
-
 /-- All ten instruction fetches follow from the entry image grants. -/
 theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
@@ -395,7 +368,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have aligned := image.aligned 0 (by simp)
     have pc : p.entry.regs.get? .PC = some (p.pc + 0#64) := by simpa using atEntry
     have fetched := fetched_at_site p mapping footprint scope platform separate profile p.entry
-      (by simp) (p.pc + 0#64) 0x4283 0x0005 pc aligned sc.1 sc.2.1 sc.2.2 image.grant0
+      (by simp) (p.pc + 0#64) 0x4283 0x0005 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant0.word, image.grant0.low, image.grant0.upper⟩
     simpa [isRVC] using fetched
   have f1 : (fetch ()).run (call1 p) = .ok (.F_Base 0x00154303) (call1 p) := by
     have sc := image.scopes 4 (by simp)
@@ -403,7 +376,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call1 p).regs.get? .PC = some (p.pc + 4#64) := by
       simp [call1, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call1 p)
-      (by simp) (p.pc + 4#64) 0x4303 0x0015 pc aligned sc.1 sc.2.1 sc.2.2 image.grant1
+      (by simp) (p.pc + 4#64) 0x4303 0x0015 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant1.word, image.grant1.low, image.grant1.upper⟩
     simpa [isRVC] using fetched
   have f2 : (fetch ()).run (call2 p) = .ok (.F_Base 0x00254383) (call2 p) := by
     have sc := image.scopes 8 (by simp)
@@ -411,7 +384,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call2 p).regs.get? .PC = some (p.pc + 8#64) := by
       simp [call2, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call2 p)
-      (by simp) (p.pc + 8#64) 0x4383 0x0025 pc aligned sc.1 sc.2.1 sc.2.2 image.grant2
+      (by simp) (p.pc + 8#64) 0x4383 0x0025 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant2.word, image.grant2.low, image.grant2.upper⟩
     simpa [isRVC] using fetched
   have f3 : (fetch ()).run (call3 p) = .ok (.F_RVC 0x02c2) (call3 p) := by
     have sc := image.scopes 12 (by simp)
@@ -419,7 +392,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call3 p).regs.get? .PC = some (p.pc + 12#64) := by
       simp [call3, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call3 p)
-      (by simp) (p.pc + 12#64) 0x02c2 0x0322 pc aligned sc.1 sc.2.1 sc.2.2 image.grant3
+      (by simp) (p.pc + 12#64) 0x02c2 0x0322 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant3.word, image.grant3.low, image.grant3.upper⟩
     simpa [isRVC] using fetched
   have f4 : (fetch ()).run (call4 p) = .ok (.F_RVC 0x0322) (call4 p) := by
     have sc := image.scopes 14 (by simp)
@@ -427,7 +400,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call4 p).regs.get? .PC = some (p.pc + 14#64) := by
       simp [call4, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call4 p)
-      (by simp) (p.pc + 14#64) 0x0322 0xe2b3 pc aligned sc.1 sc.2.1 sc.2.2 image.grant4
+      (by simp) (p.pc + 14#64) 0x0322 0xe2b3 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant4.word, image.grant4.low, image.grant4.upper⟩
     simpa [isRVC] using fetched
   have f5 : (fetch ()).run (call5 p) = .ok (.F_Base 0x0062e2b3) (call5 p) := by
     have sc := image.scopes 16 (by simp)
@@ -435,7 +408,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call5 p).regs.get? .PC = some (p.pc + 16#64) := by
       simp [call5, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call5 p)
-      (by simp) (p.pc + 16#64) 0xe2b3 0x0062 pc aligned sc.1 sc.2.1 sc.2.2 image.grant5
+      (by simp) (p.pc + 16#64) 0xe2b3 0x0062 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant5.word, image.grant5.low, image.grant5.upper⟩
     simpa [isRVC] using fetched
   have f6 : (fetch ()).run (call6 p) = .ok (.F_Base 0x0072e2b3) (call6 p) := by
     have sc := image.scopes 20 (by simp)
@@ -443,7 +416,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call6 p).regs.get? .PC = some (p.pc + 20#64) := by
       simp [call6, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call6 p)
-      (by simp) (p.pc + 20#64) 0xe2b3 0x0072 pc aligned sc.1 sc.2.1 sc.2.2 image.grant6
+      (by simp) (p.pc + 20#64) 0xe2b3 0x0072 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant6.word, image.grant6.low, image.grant6.upper⟩
     simpa [isRVC] using fetched
   have f7 : (fetch ()).run (call7 p) = .ok (.F_Base 0x0055b023) (call7 p) := by
     have sc := image.scopes 24 (by simp)
@@ -451,7 +424,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call7 p).regs.get? .PC = some (p.pc + 24#64) := by
       simp [call7, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call7 p)
-      (by simp) (p.pc + 24#64) 0xb023 0x0055 pc aligned sc.1 sc.2.1 sc.2.2 image.grant7
+      (by simp) (p.pc + 24#64) 0xb023 0x0055 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant7.word, image.grant7.low, image.grant7.upper⟩
     simpa [isRVC] using fetched
   have f8 : (fetch ()).run (call8 p) = .ok (.F_RVC 0x4501) (call8 p) := by
     have sc := image.scopes 28 (by simp)
@@ -459,7 +432,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call8 p).regs.get? .PC = some (p.pc + 28#64) := by
       simp [call8, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call8 p)
-      (by simp) (p.pc + 28#64) 0x4501 0x8082 pc aligned sc.1 sc.2.1 sc.2.2 image.grant8
+      (by simp) (p.pc + 28#64) 0x4501 0x8082 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant8.word, image.grant8.low, image.grant8.upper⟩
     simpa [isRVC] using fetched
   have f9 : (fetch ()).run (call9 p) = .ok (.F_RVC 0x8082) (call9 p) := by
     have sc := image.scopes 30 (by simp)
@@ -467,7 +440,7 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     have pc : (call9 p).regs.get? .PC = some (p.pc + 30#64) := by
       simp [call9, advance, put, Std.ExtDHashMap.get?_insert]
     have fetched := fetched_at_site p mapping footprint scope platform separate profile (call9 p)
-      (by simp) (p.pc + 30#64) 0x8082 0x0000 pc aligned sc.1 sc.2.1 sc.2.2 image.grant9
+      (by simp) (p.pc + 30#64) 0x8082 0x0000 pc aligned sc.1 sc.2.1 sc.2.2 ⟨image.grant9.word, image.grant9.low, image.grant9.upper⟩
     simpa [isRVC] using fetched
   exact ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
 
@@ -516,27 +489,6 @@ theorem staged_input_read (p : CallState) (mapping : LinuxMapping)
   have transform := platform.transformLoad p.entry staged _ frame.1 unmasked
   have ram := platform.transport p.entry staged _ 1 (.Load .Data) frame.1 frame.2 inScope grant
   exact input_byte_mapped staged mapping input status mode imm source transform atStatus mp user modeAt ram
-
-/-- Development entry premises before the full independent baseline is fixed. -/
-structure EntryGrants (p : CallState) (input output : Address) (mapping : LinuxMapping)
-    (footprint : Nat → Prop) (scope : Address → Nat → MemoryAccessType mem_payload → Prop) : Prop where
-  entryPC : p.entry.regs.get? .PC = some p.pc
-  inputReg : p.entry.regs.get? .x10 = some input
-  outputReg : p.entry.regs.get? .x11 = some output
-  linkReg : p.entry.regs.get? .x1 = some p.target
-  outputAligned : output.toNat % 8 = 0
-  targetAligned : Sail.BitVec.access p.target 0 = 0#1
-  profile : UserProfile p.entry
-  image : ImageGrants p mapping scope
-  word : Quic.RISCV64.WordRAM.OrdinaryWordWrite p.entry output p.physical
-  unmasked : ∀ i, i < 3 → (transform_effective_address
-    (.Virtaddr (input + sign_extend (m := 64) (BitVec.ofNat 12 i))) (.Load .Data)).run p.entry =
-      .ok (.Virtaddr (input + sign_extend (m := 64) (BitVec.ofNat 12 i))) p.entry
-  readScope : ∀ i, i < 3 → scope (input + sign_extend (m := 64) (BitVec.ofNat 12 i)) 1 (.Load .Data)
-  read : ∀ i, i < 3 → OrdinaryRead mapping p.entry (input + sign_extend (m := 64) (BitVec.ofNat 12 i)) 1 (.Load .Data)
-  byte0 : p.a = mapping.byteAt input
-  byte1 : p.b = mapping.byteAt (input + 1#64)
-  byte2 : p.c = mapping.byteAt (input + 2#64)
 
 /-- Discharge every development site grant from entry leases and platform transport. -/
 theorem site_grants_from_entry (p : CallState) (input output : Address) (mapping : LinuxMapping)
