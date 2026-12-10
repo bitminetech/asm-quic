@@ -163,4 +163,60 @@ theorem call10_output (p : CallState) (i : Nat) (hi : i < 8) :
     (put (call7 p) .nextPC (p.pc + 28)) p.physical (value p) i hi
   simpa [call10, call9, call8, advance, put, value, arithmetic_reference] using stored
 
+/-- A successful register-only instruction preserves the platform frame. -/
+theorem advance_frame (footprint : Nat → Prop) (s : RAMMachine) (pc : BitVec 64)
+    (reg : Register) (v : RegisterType reg) (scratch : ScratchRegister reg) :
+    ProtectedFrame footprint s (advance s pc reg v) := by
+  unfold advance
+  exact frame_trans (frame_trans
+    (frame_put footprint s .nextPC pc (by simp [ScratchRegister]))
+    (frame_put footprint _ reg v scratch))
+    (frame_put footprint _ .PC pc (by simp [ScratchRegister]))
+
+/-- Every prefix preserves the protected translation/code/input footprint,
+provided the entire physical output word is disjoint from that footprint. -/
+theorem call_prefix_frames (p : CallState) (footprint : Nat → Prop)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat) :
+    ProtectedFrame footprint p.entry (call1 p) ∧
+    ProtectedFrame footprint p.entry (call2 p) ∧
+    ProtectedFrame footprint p.entry (call3 p) ∧
+    ProtectedFrame footprint p.entry (call4 p) ∧
+    ProtectedFrame footprint p.entry (call5 p) ∧
+    ProtectedFrame footprint p.entry (call6 p) ∧
+    ProtectedFrame footprint p.entry (call7 p) ∧
+    ProtectedFrame footprint p.entry (call8 p) ∧
+    ProtectedFrame footprint p.entry (call9 p) ∧
+    ProtectedFrame footprint p.entry (call10 p) := by
+  have f1 : ProtectedFrame footprint p.entry (call1 p) := by
+    exact advance_frame footprint _ _ .x5 _ (by simp [ScratchRegister])
+  have f2 : ProtectedFrame footprint p.entry (call2 p) := by
+    exact frame_trans f1 (advance_frame footprint (call1 p) _ .x6 _ (by simp [ScratchRegister]))
+  have f3 : ProtectedFrame footprint p.entry (call3 p) := by
+    exact frame_trans f2 (advance_frame footprint (call2 p) _ .x7 _ (by simp [ScratchRegister]))
+  have f4 : ProtectedFrame footprint p.entry (call4 p) := by
+    exact frame_trans f3 (advance_frame footprint (call3 p) _ .x5 _ (by simp [ScratchRegister]))
+  have f5 : ProtectedFrame footprint p.entry (call5 p) := by
+    exact frame_trans f4 (advance_frame footprint (call4 p) _ .x6 _ (by simp [ScratchRegister]))
+  have f6 : ProtectedFrame footprint p.entry (call6 p) := by
+    exact frame_trans f5 (advance_frame footprint (call5 p) _ .x5 _ (by simp [ScratchRegister]))
+  have f7 : ProtectedFrame footprint p.entry (call7 p) := by
+    exact frame_trans f6 (advance_frame footprint (call6 p) _ .x5 _ (by simp [ScratchRegister]))
+  have f8 : ProtectedFrame footprint p.entry (call8 p) := by
+    apply frame_trans f7
+    unfold call8
+    exact frame_trans (frame_trans
+      (frame_put footprint (call7 p) .nextPC _ (by simp [ScratchRegister]))
+      (Quic.RISCV64.WordRAM.frame_patchWord footprint _ _ _ separate))
+      (frame_put footprint _ .PC _ (by simp [ScratchRegister]))
+  have f9 : ProtectedFrame footprint p.entry (call9 p) := by
+    exact frame_trans f8 (advance_frame footprint _ _ .x10 _ (by simp [ScratchRegister]))
+  have f10 : ProtectedFrame footprint p.entry (call10 p) := by
+    apply frame_trans f9
+    unfold call10
+    exact frame_trans (frame_trans
+      (frame_put footprint (call9 p) .nextPC _ (by simp [ScratchRegister]))
+      (frame_put footprint _ .nextPC _ (by simp [ScratchRegister])) )
+      (frame_put footprint _ .PC _ (by simp [ScratchRegister]))
+  exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10⟩
+
 end Quic.Get24.RISCV64
