@@ -14,14 +14,25 @@ theorem load_effect (s : Cpu) (running : s.ms = none) :
 
 
 
+
+/-- Copying ECX into EAX zero-extends the low word. -/
+theorem copy_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.mov .d (.reg .rax) (.reg .rcx), 2⟩ s
+    after.regs = { s.regs with rax := s.regs.rcx &&& 0xffffffff#64 } ∧
+    after.rip = s.rip + 2#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip,
+    Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, BitVec.and_assoc]
+
 /-- A 32-bit logical right shift retains the shifted low word in RAX. -/
 theorem shift16_effect (s : Cpu) (running : s.ms = none) :
     let after := step ⟨.shift .shr .d (.reg .rax) (.imm8 16), 3⟩ s
-    after.regs.rax = ((s.regs.rax.truncate 32 >>> 16).zeroExtend 64) ∧
+    after.regs = { s.regs with rax := ((s.regs.rax.truncate 32 >>> 16).zeroExtend 64) } ∧
     after.rip = s.rip + 3#64 ∧ after.mem = s.mem ∧ after.ms = none := by
   simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.readOperand, Cpu.getReg,
     Regs.get, Value.trunc, Size.mask, Flags.shiftCount, Cpu.writeOperand,
     Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.set, Value.writeView]
+  congr 1
   have mask (i : Nat) : (4294967295#64).getLsbD i = decide (i < 32) := by
     change (BitVec.ofNat 64 (2 ^ 32 - 1)).getLsbD i = _
     rw [BitVec.getLsbD_ofNat]
@@ -39,11 +50,12 @@ theorem shift16_effect (s : Cpu) (running : s.ms = none) :
 /-- A 32-bit logical right shift retains the shifted low word in RAX. -/
 theorem shift8_effect (s : Cpu) (running : s.ms = none) :
     let after := step ⟨.shift .shr .d (.reg .rax) (.imm8 8), 3⟩ s
-    after.regs.rax = ((s.regs.rax.truncate 32 >>> 8).zeroExtend 64) ∧
+    after.regs = { s.regs with rax := ((s.regs.rax.truncate 32 >>> 8).zeroExtend 64) } ∧
     after.rip = s.rip + 3#64 ∧ after.mem = s.mem ∧ after.ms = none := by
   simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.readOperand, Cpu.getReg,
     Regs.get, Value.trunc, Size.mask, Flags.shiftCount, Cpu.writeOperand,
     Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.set, Value.writeView]
+  congr 1
   have mask (i : Nat) : (4294967295#64).getLsbD i = decide (i < 32) := by
     change (BitVec.ofNat 64 (2 ^ 32 - 1)).getLsbD i = _
     rw [BitVec.getLsbD_ofNat]
@@ -72,6 +84,31 @@ theorem store_effect (s : Cpu) (running : s.ms = none) (offset : Val) (length : 
     Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip,
     Regs.get, output, Ea.addr, Ea.offset, Mem.writeSize, Mem.writeN, Value.trunc,
     Size.mask, low]
+
+
+/-- The final byte store uses the low byte of RCX. -/
+theorem store_last_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.mov .b (.mem (output 2)) (.reg .rcx), 3⟩ s
+    after.mem = s.mem.write (s.regs.rsi + 2) (s.regs.rcx.setWidth 8) ∧
+    after.rip = s.rip + 3#64 ∧ after.regs = s.regs ∧ after.ms = none := by
+  have low (v : BitVec 64) : (v &&& 255#64).setWidth 8 = v.setWidth 8 := by
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_setWidth, BitVec.toNat_and]
+    change (v.toNat &&& (2 ^ 8 - 1)) % 2 ^ 8 = _
+    rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_mod]
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.writeMem, Cpu.setRip,
+    Regs.get, output, Ea.addr, Ea.offset, Mem.writeSize, Mem.writeN, Value.trunc,
+    Size.mask, low]
+
+/-- Clearing EAX returns success without a memory access. -/
+theorem status_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s
+    after.regs = { s.regs with rax := 0 } ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags,
+    Cpu.setRip, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask,
+    Flags.logic, Flags.fromResult]
 
 /-- Return reads the caller's stack continuation and restores the stack pointer. -/
 theorem return_effect (s : Cpu) (running : s.ms = none)
