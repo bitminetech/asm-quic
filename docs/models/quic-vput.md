@@ -30,27 +30,31 @@ the frozen bytes and externally audited against LLVM disassembly.
 
 ## RISC-V
 
-The RISC-V frozen model uses Sail fetch and decoding with the generated
-compressed expansions and a restricted scalar dispatcher. The replayed
-`decode_image` and `sites_cover_image` theorems check all 33 sites against
-an independent scalar instruction table covering all 82 bytes.
-`runAt` connects the pinned Sail fetch and decode to the next observed
-retirement when its concrete observation and scalar retirement are proved.
-The fetched width-selection proof covers all four paths, including the
-mapped input load and preservation of memory and the nonscratch register
-frame through the capacity-check entry. The complete RISC-V execution, frame and trace guarantees remain open.
+`Quic.Vput.RISCV64.equal` proves the frozen requirement through Sail
+fetch and decoding, generated compressed expansions and the scoped
+dispatcher to the pinned scalar handlers. The decoded and expanded
+instructions agree with an independent table covering all 33 sites and
+82 bytes. The theorem checks the aligned word and byte stores, reference
+status and encoding, physical memory frame, return state and public
+instruction and data address trace. The modeled leaf terminates within
+62 fetched instructions.
+
+The scalar dispatcher follows the generated Sail instruction-family
+selection for these sites. The proof uses the scoped dispatcher. The
+relationship to the upstream full dispatcher is an external audit
+boundary.
 
 ## Independent replay
 
-The ARM64 and x86-64 theorems replayed with Lean 4.29.1 against
-independently compiled expected OLeans. The expected source archive SHA-256
-is `63a9a4754ead25d5c7bf7f8c2e43ca1b430b8fbe622302e3e055d5fabbc8be68`.
+All three `equal` theorems replayed with Lean 4.29.1 against independently
+compiled expected OLeans. The expected source archive SHA-256 is
+`63a9a4754ead25d5c7bf7f8c2e43ca1b430b8fbe622302e3e055d5fabbc8be68`.
 The expected-only OLean archive SHA-256 is
 `3db1f49d5514bb4935f634eeb57d371706d4e13923f00a437a6e4a307e82bf44`.
-Both applications of the frozen requirements and both axiom audits passed
-with `propext`, `Classical.choice` and `Quot.sound`. The width bridge
-uses `propext` and `Quot.sound`. The development replay used cached pinned
-ISA imports.
+Every theorem was applied to its frozen requirement. Each axiom audit
+reported only `propext`, `Classical.choice` and `Quot.sound`. The width
+bridge uses `propext` and `Quot.sound`. The development replay used cached
+pinned ISA imports.
 
 ## Linked and runtime checks
 
@@ -87,5 +91,5 @@ The wire-call staging copies the chosen width at each caller. The proof
 requires classifying that width as public at the leaf boundary. Callers
 must separately justify this classification, including when a varint lies
 inside an encrypted frame or TLS message whose aggregate ciphertext length
-does not establish the individual field width. Official isolated checking,
-dependency provenance and completion of all ISA proofs remain open.
+does not establish the individual field width. Official isolated checking and
+production dependency provenance remain open.
