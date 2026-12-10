@@ -397,12 +397,13 @@ LOCAL_FUNCTION quic_may_elicit
 9:  LEAVE   16
 END_FUNCTION quic_may_elicit
 
-/* quic_elicit(): the packet is ack-eliciting and in flight. A leaf. s5 the packet. */
+/* quic_elicit(flags): mark the packet ack-eliciting and in flight. */
 LOCAL_FUNCTION quic_elicit
     UNWIND_END_PROLOGUE
-    ld      t0, PK_FLAGS(s5)
+    ld      t0, 0(a0)
     ori     t0, t0, (SRF_ELICIT | SRF_FLIGHT)
-    sd      t0, PK_FLAGS(s5)
+    sd      t0, 0(a0)
+    li      a0, QUIC_OK
     ret
 END_FUNCTION quic_elicit
 
@@ -582,6 +583,7 @@ LOCAL_FUNCTION quic_frames_out
     slli    a4, t3, 48
     or      a4, a4, t0
     call    quic_add_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 4:  li      t0, SPACE_APP
     bne     s2, t0, 80f
@@ -609,6 +611,7 @@ LOCAL_FUNCTION quic_frames_out
     li      t0, 0x01
     sb      t0, 0(s3)
     addi    s3, s3, 1
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
     ld      t0, C_FLAGS(s1)
     BICV    t0, CF_PING
@@ -759,6 +762,7 @@ LOCAL_FUNCTION quic_app_frames
     li      a3, 0
     li      a4, 0
     call    quic_add_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 1:  /* PATH_RESPONSE */
     ld      t0, C_FLAGS(s1)
@@ -780,6 +784,7 @@ LOCAL_FUNCTION quic_app_frames
     ld      t0, C_FLAGS(s1)
     BICV    t0, CF_CHALLENGE
     sd      t0, C_FLAGS(s1)
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 2:  /* RETIRE_CONNECTION_ID */
     ld      s6, C_RETIRE_SEQ(s1)
@@ -805,6 +810,7 @@ LOCAL_FUNCTION quic_app_frames
     mv      a3, s6
     li      a4, 0
     call    quic_add_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 3:  /* MAX_DATA */
     ld      t0, C_FLAGS(s1)
@@ -831,6 +837,7 @@ LOCAL_FUNCTION quic_app_frames
     li      a3, 0
     li      a4, 0
     call    quic_add_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 4:  /* MAX_STREAMS */
     ld      t0, C_FLAGS(s1)
@@ -857,6 +864,7 @@ LOCAL_FUNCTION quic_app_frames
     li      a3, 0
     li      a4, 0
     call    quic_add_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 5:  /* The streams, in list order. */
     LDX     s6, s1, C_STREAM_HEAD
@@ -912,6 +920,7 @@ LOCAL_FUNCTION quic_stream_out
     sd      t0, S_FLAGS(s2)
     li      a0, FR_RESET
     call    quic_stream_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 1:  ld      t0, S_FLAGS(s2)                 # STOP_SENDING
     andi    t0, t0, SF_STOP_SEND
@@ -935,6 +944,7 @@ LOCAL_FUNCTION quic_stream_out
     sd      t0, S_FLAGS(s2)
     li      a0, FR_STOP
     call    quic_stream_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 2:  ld      t0, S_FLAGS(s2)                 # MAX_STREAM_DATA
     mv      t1, t0
@@ -958,6 +968,7 @@ LOCAL_FUNCTION quic_stream_out
     mv      s3, a0
     li      a0, FR_MAX_STREAM_DATA
     call    quic_stream_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
 21: ld      t0, S_FLAGS(s2)
     BICV    t0, SF_MSD
@@ -1138,6 +1149,7 @@ LOCAL_FUNCTION quic_stream_frame
     lwu     a2, S_GEN(s2)
     mv      a3, s7
     call    quic_add_ref
+    addi    a0, s5, PK_FLAGS
     call    quic_elicit
     mv      a0, s8
     j       9f

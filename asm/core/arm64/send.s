@@ -384,12 +384,13 @@ LOCAL_FUNCTION quic_may_elicit
 9:  LEAVE   16
 END_FUNCTION quic_may_elicit
 
-/* quic_elicit(): the packet is ack-eliciting and in flight. A leaf. x23 the packet. */
+/* quic_elicit(flags): mark the packet ack-eliciting and in flight. */
 LOCAL_FUNCTION quic_elicit
     UNWIND_END_PROLOGUE
-    ldr     x9, [x23, #PK_FLAGS]
+    ldr     x9, [x0]
     orr     x9, x9, #(SRF_ELICIT | SRF_FLIGHT)
-    str     x9, [x23, #PK_FLAGS]
+    str     x9, [x0]
+    mov     x0, #QUIC_OK
     ret
 END_FUNCTION quic_elicit
 
@@ -564,6 +565,7 @@ LOCAL_FUNCTION quic_frames_out
     mov     x3, #0
     orr     x4, x9, x12, lsl #48
     bl      quic_add_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 4:  cmp     x20, #SPACE_APP
     b.ne    80f
@@ -591,6 +593,7 @@ LOCAL_FUNCTION quic_frames_out
     cbz     x0, 90f
     mov     w9, #0x01
     strb    w9, [x21], #1
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
     ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_PING
@@ -736,6 +739,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x3, #0
     mov     x4, #0
     bl      quic_add_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 1:  /* PATH_RESPONSE */
     ldr     x9, [x19, #C_FLAGS]
@@ -754,6 +758,7 @@ LOCAL_FUNCTION quic_app_frames
     ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_CHALLENGE
     str     x9, [x19, #C_FLAGS]
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 2:  /* RETIRE_CONNECTION_ID */
     ldr     x24, [x19, #C_RETIRE_SEQ]
@@ -779,6 +784,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x3, x24
     mov     x4, #0
     bl      quic_add_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 3:  /* MAX_DATA */
     ldr     x9, [x19, #C_FLAGS]
@@ -805,6 +811,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x3, #0
     mov     x4, #0
     bl      quic_add_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 4:  /* MAX_STREAMS */
     ldr     x9, [x19, #C_FLAGS]
@@ -831,6 +838,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x3, #0
     mov     x4, #0
     bl      quic_add_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 5:  /* The streams, in list order. */
     ldr     x24, [x19, #C_STREAM_HEAD]
@@ -886,6 +894,7 @@ LOCAL_FUNCTION quic_stream_out
     str     x9, [x20, #S_FLAGS]
     mov     x0, #FR_RESET
     bl      quic_stream_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 1:  ldr     x9, [x20, #S_FLAGS]             /* STOP_SENDING */
     tst     x9, #SF_STOP_SEND
@@ -909,6 +918,7 @@ LOCAL_FUNCTION quic_stream_out
     str     x9, [x20, #S_FLAGS]
     mov     x0, #FR_STOP
     bl      quic_stream_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 2:  ldr     x9, [x20, #S_FLAGS]             /* MAX_STREAM_DATA */
     tst     x9, #SF_MSD
@@ -931,6 +941,7 @@ LOCAL_FUNCTION quic_stream_out
     mov     x21, x0
     mov     x0, #FR_MAX_STREAM_DATA
     bl      quic_stream_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 21: ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_MSD
@@ -1107,6 +1118,7 @@ LOCAL_FUNCTION quic_stream_frame
     ldr     w2, [x20, #S_GEN]
     mov     x3, x25
     bl      quic_add_ref
+    add     x0, x23, #PK_FLAGS
     bl      quic_elicit
     mov     x0, x26
     b       9f

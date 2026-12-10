@@ -386,11 +386,11 @@ LOCAL_FUNCTION quic_may_elicit
 9:  LEAVE   16
 END_FUNCTION quic_may_elicit
 
-/* quic_elicit(): the packet is ack-eliciting and in flight. A leaf. */
+/* quic_elicit(flags): mark the packet ack-eliciting and in flight. */
 LOCAL_FUNCTION quic_elicit
     UNWIND_END_PROLOGUE
-    mov     SC_PACKET(%r14), %rax
-    orq     $(SRF_ELICIT | SRF_FLIGHT), PK_FLAGS(%rax)
+    orq     $(SRF_ELICIT | SRF_FLIGHT), (%rdi)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_elicit
 
@@ -569,6 +569,8 @@ LOCAL_FUNCTION quic_frames_out
     xor     %edx, %edx
     xor     %ecx, %ecx
     call    quic_add_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 4:  cmp     $SPACE_APP, %rbp
     jne     80f
@@ -595,6 +597,8 @@ LOCAL_FUNCTION quic_frames_out
     jz      90f
     movb    $0x01, (%r12)
     inc     %r12
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
     andq    $~CF_PING, C_FLAGS(%rbx)
 85: mov     SC_SPREC(%r14), %rax            /* the probe went */
@@ -742,6 +746,8 @@ LOCAL_FUNCTION quic_app_frames
     xor     %ecx, %ecx
     xor     %r8d, %r8d
     call    quic_add_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 1:  /* PATH_RESPONSE */
     testq   $CF_CHALLENGE, C_FLAGS(%rbx)
@@ -759,6 +765,8 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rax, 1(%r12)
     add     $9, %r12
     andq    $~CF_CHALLENGE, C_FLAGS(%rbx)
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 2:  /* RETIRE_CONNECTION_ID */
     mov     C_RETIRE_SEQ(%rbx), %rax
@@ -785,6 +793,8 @@ LOCAL_FUNCTION quic_app_frames
     mov     X23(%rsp), %rcx
     xor     %r8d, %r8d
     call    quic_add_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 3:  /* MAX_DATA */
     testq   $CF_MAX_DATA, C_FLAGS(%rbx)
@@ -809,6 +819,8 @@ LOCAL_FUNCTION quic_app_frames
     xor     %ecx, %ecx
     xor     %r8d, %r8d
     call    quic_add_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 4:  /* MAX_STREAMS */
     testq   $CF_MAX_STREAMS, C_FLAGS(%rbx)
@@ -833,6 +845,8 @@ LOCAL_FUNCTION quic_app_frames
     xor     %ecx, %ecx
     xor     %r8d, %r8d
     call    quic_add_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 5:  /* The streams, in list order. */
     mov     C_STREAM_HEAD(%rbx), %rax
@@ -890,6 +904,8 @@ LOCAL_FUNCTION quic_stream_out
     andq    $~SF_RESET_SEND, S_FLAGS(%rbp)
     mov     $FR_RESET, %edi
     call    quic_stream_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 1:  testq   $SF_STOP_SEND, S_FLAGS(%rbp)    /* STOP_SENDING */
     jz      2f
@@ -912,6 +928,8 @@ LOCAL_FUNCTION quic_stream_out
     andq    $~SF_STOP_SEND, S_FLAGS(%rbp)
     mov     $FR_STOP, %edi
     call    quic_stream_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 2:  mov     S_FLAGS(%rbp), %rax             /* MAX_STREAM_DATA */
     test    $SF_MSD, %rax
@@ -936,6 +954,8 @@ LOCAL_FUNCTION quic_stream_out
     mov     %rax, %r12
     mov     $FR_MAX_STREAM_DATA, %edi
     call    quic_stream_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
 21: andq    $~SF_MSD, S_FLAGS(%rbp)
 3:  testq   $SF_RESET, S_FLAGS(%rbp)        /* no data after our reset */
@@ -1119,6 +1139,8 @@ LOCAL_FUNCTION quic_stream_frame
     movl    S_GEN(%rbp), %edx
     mov     SC_SLOT(%r14), %rcx
     call    quic_add_ref
+    mov     SC_PACKET(%r14), %rdi
+    add     $PK_FLAGS, %rdi
     call    quic_elicit
     mov     X26(%rsp), %rax
     jmp     9f

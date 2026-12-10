@@ -921,28 +921,59 @@ quic_may_elicit(needs_ref) -> allowed
 
 ## Function `quic_elicit`
 
-Marks the packet ack-eliciting and in flight.
+Marks a packet that carries an ack-eliciting frame as ack-eliciting and in
+flight, using the terms defined in [RFC 9002 §2](https://www.rfc-editor.org/rfc/rfc9002.html#section-2).
 
 ### Signature
 
 ```
-quic_elicit()
+quic_elicit(flags)
 ```
+
+- State `flags` is the packet's eight-byte `PK_FLAGS` word at offset 40.
+  It is an unsigned little-endian bitset, aligned to eight bytes. All initial
+  bit patterns are valid.
+- Returns `QUIC_OK` (0).
+
+### Caller must
+
+- Pass a readable and writable eight-byte flags word whose accessible extent
+  is established by the packet allocation. Keep it live and exclusively
+  borrowed during the call, disjoint from code, constants and the return slot.
+- Supply the core ABI entry stack and return path. Concurrent calls must
+  use separate flags words or serialize access.
+
+### Function does
+
+- Sets `SRF_ELICIT` (bit 1) and `SRF_FLIGHT` (bit 2), preserving every
+  other bit and all memory outside the flags word.
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, makes an OS call, retains the argument, or transfers
+  ownership.
+
+### Effects
+
+- The caller retains ownership of the updated flags word. Entry and return
+  control and accessed addresses are public. The initial flags value is
+  allowed to affect the updated flags word.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes
+  on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_elicit`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the packet being built in x23, the SC_PACKET scratch word, s5.
+- Argument order: `flags`.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/QuicElicit.lean).
 
 ## Function `quic_add_ref`
 
