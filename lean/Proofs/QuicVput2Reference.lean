@@ -16,13 +16,21 @@ theorem reference_bits (v : UInt64) (bound : v.toNat < 16384) :
   simp only [List.map_cons, List.map_nil]
   have h (b : BitVec 64) (hb : b.toNat < 16384) :
       (UInt8.ofNat (64 + b.toNat / 256)).toBitVec = ((b >>> 8).truncate 8) ||| 0x40 := by
-    have h1 : b < 16384#64 := by simpa [BitVec.lt_def] using hb
-    have h2 : ((b >>> 8).truncate 8) < 64#8 := by bv_decide
+    have h2 : ((b >>> 8).truncate 8).toNat < 64 := by
+      simp only [BitVec.toNat_setWidth, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+      omega
     rw [show (UInt8.ofNat (64 + b.toNat / 256)).toBitVec =
       64#8 + (UInt8.ofNat (b.toNat / 256)).toBitVec by
         simp [UInt8.ofNat, BitVec.ofNat_add]]
     rw [byte8]
-    bv_decide
+    apply BitVec.eq_of_toNat_eq
+    simp only [BitVec.toNat_add, BitVec.toNat_or]
+    change (64 + ((b >>> 8).truncate 8).toNat) % 256 =
+      ((b >>> 8).truncate 8).toNat ||| 64
+    have hor := Nat.two_pow_add_eq_or_of_lt (i := 6) (a := 1) h2
+    simp only [Nat.mul_one] at hor
+    rw [Nat.or_comm, ← hor]
+    omega
   change [(UInt8.ofNat (64 + v.toBitVec.toNat / 256)).toBitVec,
     (UInt8.ofNat v.toBitVec.toNat).toBitVec] = _
   rw [h v.toBitVec bound]

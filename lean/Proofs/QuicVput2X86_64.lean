@@ -159,4 +159,138 @@ theorem body_effect (s : Cpu) (running : s.ms = none) :
 
   simp_all [executeBody, instructions, s1, s2, s3, s4, s5, s6]
 
+theorem whole_call (s : Cpu) (running : s.ms = none)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
+    let value := s.mem.readSize .q s.regs.rdi
+    let final := execute s
+    final.mem = (s.mem.write s.regs.rsi (((value >>> 8).truncate 8) ||| 64#8)).write
+      (s.regs.rsi + 1) (value.truncate 8) ∧
+    final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+    final.rip = final.mem.readSize .q s.regs.rsp ∧ final.ms = none ∧
+    final.regs = {s.regs with rax := 0, rcx := value, rsp := s.regs.rsp + 8} := by
+  have body := body_effect s running
+  have ret := return_effect (executeBody s) body.2.2.2.1 (by simpa [body.2.2.1] using target)
+  simp_all [execute]
+
+theorem whole_call_reference (s : Cpu) (value : UInt64) (bound : value.toNat < 16384)
+    (running : s.ms = none) (input : s.mem.readSize .q s.regs.rdi = value.toBitVec)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
+    (execute s).mem = writeBytes s.mem s.regs.rsi ((encode value bound).map UInt8.toBitVec) := by
+  have effect := (whole_call s running target).1
+  rw [reference_bits]
+  simpa [writeBytes, input, BitVec.add_assoc] using effect
+
+theorem whole_call_frame (s : Cpu) (address : Val) (running : s.ms = none)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true)
+    (d0 : address ≠ s.regs.rsi) (d1 : address ≠ s.regs.rsi + 1) :
+    (execute s).mem.read address = s.mem.read address := by
+  rw [(whole_call s running target).1]
+  simp_all [Mem.read_write_ne]
+
+theorem body_preserves_return (s : Cpu) (running : s.ms = none)
+    (disjoint : ∀ i j, i < 8 → j < 8 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    (executeBody s).mem.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+  apply Mem.readN_congr
+  intro i hi
+  rw [(body_effect s running).1]
+  have h0 := disjoint i 0 hi (by decide)
+  have h1 := disjoint i 1 hi (by decide)
+  simp_all [Mem.read_write_ne]
+
+set_option maxHeartbeats 400000 in
+theorem whole_call_disjoint (s : Cpu) (running : s.ms = none)
+    (disjoint : ∀ i j, i < 8 → j < 8 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    (execute s).rip = s.mem.readSize .q s.regs.rsp := by
+  have same := body_preserves_return s running disjoint
+  have valid : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true := by rwa [same]
+  have body := body_effect s running
+  have live : (executeBody s).ms = none := body.2.2.2.1
+  have stack : (executeBody s).regs.rsp = s.regs.rsp := body.2.2.1
+  have ret := return_effect (executeBody s) live (by simpa only [stack] using valid)
+  change (step ⟨.ret, 1⟩ (executeBody s)).rip = s.mem.readSize .q s.regs.rsp
+  rw [ret.1, stack, same]
+
+/-- The candidate map fetches all instructions at their offsets. -/
+theorem program_fetch (base : Val) (i : Nat) (bound : i < 8) :
+    (program base).at? (base + BitVec.ofNat 64 offsets[i]!) = some instructions[i]! := by
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases cases with h | h | h | h | h | h | h | h <;>
+    subst i <;> simp [program, offsets, instructions, Program.at?]
+
+theorem status_rip (s : Cpu) (running : s.ms = none) :
+    (step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ s).rip = s.rip + 2 := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags,
+    Cpu.setRip, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask,
+    Flags.logic, Flags.fromResult]
+
+theorem straight_step (s : Cpu) (running : s.ms = none) (i : Nat) (bound : i < 7) :
+    (step instructions[i]! s).rip = s.rip + BitVec.ofNat 64 instructions[i]!.len ∧
+    (step instructions[i]! s).ms = none := by
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
+  rcases cases with h | h | h | h | h | h | h <;> subst i
+  · exact ⟨(load_effect s running).2.1, (load_effect s running).2.2.2⟩
+  · exact ⟨(copy_effect s running).2.1, (copy_effect s running).2.2.2⟩
+  · exact ⟨(shift8_effect s running).2.1, (shift8_effect s running).2.2.2⟩
+  · exact ⟨(or_effect s running).2.1, (or_effect s running).2.2.2⟩
+  · exact ⟨(store_effect s running 0 2).2.1, (store_effect s running 0 2).2.2.2⟩
+  · exact ⟨(store_last_effect s running).2.1, (store_last_effect s running).2.2.2⟩
+  · exact ⟨status_rip s running, (status_effect s running).2.2⟩
+
+theorem offset_next (i : Nat) (bound : i < 7) :
+    BitVec.ofNat 64 offsets[i]! + BitVec.ofNat 64 instructions[i]!.len =
+      BitVec.ofNat 64 offsets[i + 1]! := by
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
+  rcases cases with h | h | h | h | h | h | h <;> subst i <;> rfl
+
+theorem prefix_entry (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none) (i : Nat) (bound : i < 8) :
+    (prefixState s i).rip = base + BitVec.ofNat 64 offsets[i]! ∧
+    (prefixState s i).ms = none := by
+  induction i with
+  | zero => simpa [prefixState, offsets] using And.intro entry running
+  | succ i ih =>
+    have prev := ih (by omega)
+    have hstep := straight_step (prefixState s i) prev.2 i (by omega)
+    constructor
+    · change (step instructions[i]! (prefixState s i)).rip = _
+      rw [hstep.1, prev.1, BitVec.add_assoc, offset_next i (by omega)]
+    · exact hstep.2
+
+/-- A conditional replay through the pinned program-indexed driver. Each
+    premise names an actual fetch and the running state at that fetch. -/
+theorem replay_prefix (base : Val) (s : Cpu) (n : Nat)
+    (ready : ∀ i, i < n → (prefixState s i).stopped = false ∧
+      (program base).at? (prefixState s i).rip = some instructions[i]!) :
+    runP (program base) n s = prefixState s n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have prev := ih (fun i h => ready i (Nat.lt_succ_of_lt h))
+    have next := ready n (Nat.lt_succ_self n)
+    rw [runP_add, prev]
+    simp [runP, stepP, next.1, next.2, prefixState]
+
+theorem replay_call (base : Val) (s : Cpu)
+    (ready : ∀ i, i < 8 → (prefixState s i).stopped = false ∧
+      (program base).at? (prefixState s i).rip = some instructions[i]!) :
+    runP (program base) 8 s = execute s := by
+  rw [replay_prefix base s 8 ready]
+  rfl
+
+/-- Actual program-indexed replay from a running entry at the candidate base. -/
+theorem replay_from_entry (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none) : runP (program base) 8 s = execute s := by
+  apply replay_call
+  intro i bound
+  have state := prefix_entry base s entry running i bound
+  constructor
+  · simp [Cpu.stopped, state.2]
+  · rw [state.1]
+    exact program_fetch base i bound
+
+
 end Quic.Vput2.X86_64
