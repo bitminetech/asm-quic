@@ -1,0 +1,14 @@
+{
+  "symbol": "quic_vput2",
+  "format": "elf64-x86-64",
+  "instructions": [
+    {"offset": 0, "bytes": "488b0f", "asm": "mov rcx, qword ptr [rdi]", "model": "mov q (reg rcx) (mem rdi), len 3"},
+    {"offset": 3, "bytes": "89c8", "asm": "mov eax, ecx", "model": "mov d (reg rax) (reg rcx), len 2"},
+    {"offset": 5, "bytes": "c1e808", "asm": "shr eax, 0x8", "model": "shift shr d (reg rax) (imm8 8), len 3"},
+    {"offset": 8, "bytes": "83c840", "asm": "or eax, 0x40", "model": "bin or d (reg rax) (imm 64), len 3"},
+    {"offset": 11, "bytes": "8806", "asm": "mov byte ptr [rsi], al", "model": "mov b (mem rsi) (reg rax), len 2"},
+    {"offset": 13, "bytes": "884e01", "asm": "mov byte ptr [rsi + 0x1], cl", "model": "mov b (mem rsi + 1) (reg rcx), len 3"},
+    {"offset": 16, "bytes": "31c0", "asm": "xor eax, eax", "model": "bin xor d (reg rax) (reg rax), len 2"},
+    {"offset": 18, "bytes": "c3", "asm": "ret", "model": "ret, len 1"}
+  ]
+}
