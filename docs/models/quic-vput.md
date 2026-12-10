@@ -31,8 +31,12 @@ the frozen bytes and externally audited against LLVM disassembly.
 ## RISC-V
 
 The RISC-V frozen model uses Sail fetch and decoding with the generated
-compressed expansions and a restricted scalar dispatcher. Its full
-expected theorem remains open.
+compressed expansions and a restricted scalar dispatcher. The replayed
+`decode_image` and `sites_cover_image` theorems check all 33 sites against
+an independent scalar instruction table covering all 82 bytes.
+`runAt` connects the pinned Sail fetch and decode to the next observed
+retirement when its concrete observation and scalar retirement are proved.
+The complete RISC-V execution, frame and trace guarantees remain open.
 
 ## Independent replay
 
