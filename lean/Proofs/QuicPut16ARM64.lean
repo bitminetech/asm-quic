@@ -5,6 +5,10 @@ namespace Quic.Put16.ARM64
 
 open Arm64
 
+/-- The recorded words decode to the intended instruction sequence. -/
+theorem words_decode : words.map decode = instructions.map some := by
+  decide +kernel
+
 /-- Each loaded word fetches as the decoded instruction at that site. -/
 theorem fetch_instruction {base : BitVec 64} {memory : Memory}
     (loaded : HasImage base memory) (i : Fin words.length) :
@@ -149,21 +153,9 @@ theorem preserve_image {base pointer : BitVec 64} {m : Memory}
     rw [p0, p1, p2, p3]
   exact ⟨align, execSame.trans executable, wordSame.trans word⟩
 
-def execute (base : BitVec 64) (s : State) : State :=
-  instructions.foldl (fun state instr => (program base).evalInst instr state) s
-
-/-- Evaluation state after a prefix of the recorded instruction sequence. -/
-def prefixState (base : BitVec 64) (s : State) : Nat → State
-  | 0 => s
-  | n + 1 => (program base).evalInst instructions[n]! (prefixState base s n)
-
 theorem prefix_complete (base : BitVec 64) (s : State) :
     prefixState base s 7 = execute base s := by
   rfl
-
-inductive Steps (prog : Program) : Nat → State → State → Prop where
-  | zero (s : State) : Steps prog 0 s s
-  | snoc {n : Nat} {s t u : State} : Steps prog n s t → Step prog t u → Steps prog (n + 1) s u
 
 /-- Conditional replay of the seven sites. Establishing the premises from
 entry and code/output separation is a separate proof obligation. -/
