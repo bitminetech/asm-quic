@@ -1,5 +1,6 @@
 import Models.QuicPut16RISCV64
 import LeanRV64D.Fetch
+import Proofs.RISCV64LinuxRAM
 noncomputable section
 namespace Quic.Put16.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
@@ -98,6 +99,123 @@ theorem decode_return (m : Machine)
     (encdec_compressed_backwards 0x8082).run m = .ok (.C_JR (r 1)) m := by
   unfold encdec_compressed_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register, compressed, ↓reduceIte]
+  rfl
+
+def put (s : Machine) (r : Register) (v : RegisterType r) : Machine :=
+  { s with regs := s.regs.insert r v }
+
+private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+    (h : m.regs.get? r = some v) :
+    (LeanRV64D.readReg r).run m = .ok v m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+theorem shift8 (s : Machine) (v : BitVec 64) (known : s.regs.get? .x12 = some v) :
+    (execute_SHIFTIOP 8 (r 12) (r 12) .SRLI).run s =
+      .ok (.Retire_Success ()) (put s .x12 (v >>> 8)) := by
+  have read : (rX_bits (r 12)).run s = .ok v s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 v known]
+  simp only [execute_SHIFTIOP, run_bind, read, run_pure]
+  rfl
+
+theorem expand_shift : execute_C_SRLI 8 (c 4) =
+    .ExecuteAs (.SHIFTIOP (8, r 12, r 12, .SRLI)) := rfl
+
+theorem expand_zero : execute_C_LI 0 (r 10) =
+    .ExecuteAs (.ITYPE (0, r 0, r 10, .ADDI)) := rfl
+
+theorem expand_return : execute_C_JR (r 1) =
+    .ExecuteAs (.JALR (0, r 1, r 0)) := rfl
+
+theorem zero_status (s : Machine) :
+    (execute_ITYPE 0 (r 0) (r 10) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x10 0) := rfl
+
+theorem store_byte (s t : Machine) (imm : BitVec 12) (src : BitVec 5)
+    (data : BitVec 64)
+    (read : (rX_bits (r src)).run s = .ok data s)
+    (write : (vmem_write (r 11) (sign_extend (m := 64) imm) 1
+      (data.truncate 8) (.Store .Data) false false false).run s = .ok (.Ok true) t) :
+    (execute_STORE imm (r src) (r 11) 1).run s = .ok (.Retire_Success ()) t := by
+  have assertWidth : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb data ((Int.ofNat (1 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 1) =
+      data.truncate 8 := by
+    change (data.extractLsb' 0 8).setWidth 8 = data.setWidth 8
+    rw [BitVec.setWidth_eq, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero]
+  simp only [execute_STORE, run_bind, run_pure, assertWidth, read]
+  erw [low, write]
+  rfl
+
+theorem load32 (s : Machine) (data : BitVec 32)
+    (read : (vmem_read (r 10) 0 4 (.Load .Data) false false false).run s = .ok (.Ok data) s) :
+    (execute_LOAD 0 (r 10) (r 12) true 4).run s =
+      .ok (.Retire_Success ()) (put s .x12 (data.zeroExtend 64)) := by
+  have assertWidth : ((PreSail.assert (4 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  have imm : sign_extend (m := 64) (0 : BitVec 12) = 0#64 := rfl
+  simp only [execute_LOAD, run_bind, assertWidth, imm]
+  erw [read]
+  rfl
+
+theorem load8 (s : Machine) (data : BitVec 8)
+    (read : (vmem_read (r 10) 0 1 (.Load .Data) false false false).run s = .ok (.Ok data) s) :
+    (execute_LOAD 0 (r 10) (r 12) true 1).run s =
+      .ok (.Retire_Success ()) (put s .x12 (data.zeroExtend 64)) := by
+  have assertWidth : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  have imm : sign_extend (m := 64) (0 : BitVec 12) = 0#64 := rfl
+  simp only [execute_LOAD, run_bind, assertWidth, imm]
+  erw [read]
+  rfl
+
+private theorem permit_jump (s : Machine) (target : BitVec 64)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (jump_to target).run s = .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have lift_sail {α β : Type} (a : SailM α) :
+      (monadLift a : SailME β α) = ExceptT.lift a := rfl
+  have next (pc : BitVec 64) : (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
+  simp only [jump_to, ext_control_check_pc, aligned, PreSail.assert, SailME.run,
+    PreSail.PreSailME.run, liftM, lift_sail, beq_self_eq_true, if_true, ExceptT.run_bind,
+    ExceptT.run_pure, ExceptT.run_lift, run_map, run_bind, run_pure, next, compressed,
+    LeanRV64D.Functions.not, RETIRE_SUCCESS, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+
+theorem return_to_link (s : Machine) (target next : BitVec 64)
+    (atLink : s.regs.get? .x1 = some target) (atNext : s.regs.get? .nextPC = some next)
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (noLandingPad : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (execute_JALR 0 (r 1) (r 0)).run s =
+      .ok (.Retire_Success ()) (put s .nextPC target) := by
+  have nr : (get_next_pc ()).run s = .ok next s := run_read s .nextPC next atNext
+  have rd : (rX_bits (r 1)).run s = .ok target s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x1 target atLink]
+  have elp : (update_elp_state (r 1)).run s = .ok () s := by
+    simp [update_elp_state, noLandingPad]
+  have zeroOffset : (sign_extend (m := 64) (0 : BitVec 12)) = 0#64 := rfl
+  have mask : Sail.BitVec.update target 0 0#1 = target := by
+    have hMask : Sail.BitVec.update target 0 0#1 = target &&& ~~~1#64 := by
+      simp [Sail.BitVec.update, Sail.BitVec.updateSubrange', BitVec.and_comm]
+    rw [hMask]
+    apply BitVec.eq_of_getLsbD_eq
+    intro i hi
+    have lsb : target.getLsbD 0 = false := by
+      change BitVec.ofBool (target.getLsbD 0) = 0#1 at aligned
+      cases h : target.getLsbD 0 <;> simp_all
+    rw [BitVec.getLsbD_and, BitVec.getLsbD_not, BitVec.getLsbD_one]
+    by_cases zero : i = 0
+    · subst i
+      rw [lsb]
+      rfl
+    · simp [zero, hi]
+  simp only [execute_JALR, run_bind, run_pure, elp, nr, rd, zeroOffset, BitVec.add_zero, mask,
+    permit_jump s target aligned compressed]
   rfl
 
 end Quic.Put16.RISCV64
