@@ -100,4 +100,10 @@ theorem relocated_target (base delta : BitVec 64) (s : State) (h : s.pc = base +
   simp [staged, State.advancePC, State.setPC, State.readReg64, State.writeReg64,
     RegFile.read, RegFile.write, h, BitVec.add_assoc]
 
+theorem relocated_preconditions (base delta : BitVec 64) (s : State) (h : ReadyBeforeCall s) :
+    ShaEntry (relocatedCall base delta s) := by
+  rw [relocated_shape]
+  simpa [ReadyBeforeCall, ShaEntry, staged, State.advancePC, State.setPC, State.readReg64,
+    State.writeReg64, RegFile.read, RegFile.write] using h
+
 end Quic.TlsHash.ARM64
