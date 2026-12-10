@@ -119,4 +119,13 @@ def restoreFull (base : BitVec 64) (s : State) : State :=
   let r := (program base).evalInst (.ldp .W64 false (.gpr 29) .lr (.PostIndex .sp 96)) r
   (program base).evalInst (.ret .lr) r
 
+structure RestoreImage (base : BitVec 64) (m : Memory) : Prop where
+  fetch1 : (program base).fetchMem m (base + 40) = some (.ldp .W64 false (.gpr 27) (.gpr 28) (.Offset .sp 80))
+  fetch2 : (program base).fetchMem m (base + 44) = some (.ldp .W64 false (.gpr 25) (.gpr 26) (.Offset .sp 64))
+  fetch3 : (program base).fetchMem m (base + 48) = some (.ldp .W64 false (.gpr 23) (.gpr 24) (.Offset .sp 48))
+  fetch4 : (program base).fetchMem m (base + 52) = some (.ldp .W64 false (.gpr 21) (.gpr 22) (.Offset .sp 32))
+  fetch5 : (program base).fetchMem m (base + 56) = some (.ldp .W64 false (.gpr 19) (.gpr 20) (.Offset .sp 16))
+  finalPair : (program base).fetchMem m (base + 60) = some (.ldp .W64 false (.gpr 29) .lr (.PostIndex .sp 96))
+  ret : (program base).fetchMem m (base + 64) = some (.ret .lr)
+
 end Quic.TlsHash.ARM64
