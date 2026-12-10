@@ -81,6 +81,29 @@ theorem output_store (s : State) (base : BitVec 64)
   simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
     checkRegSPAligned, AddrMode.baseReg, MemWidth.bytes, Memory.writeSized, writable, State.readReg64]
 
+/-- The shift is the pinned model's 32-bit UBFM operation. -/
+theorem shift_high (s : State) (base : BitVec 64) :
+    (program base).evalInst (.bitfield .W32 .UBFM (.gpr 4) (.gpr 4) 16 15) s =
+      (s.writeReg .W32 (.gpr 4)
+        (evalBitfield .W32 .UBFM (s.readReg .W32 (.gpr 4))
+          (s.readReg .W32 (.gpr 4)) 16 15)).advancePC := by
+  rfl
+
+/-- Both ORR instructions use the same modeled shifted-register operation. -/
+theorem or_shifted (s : State) (base : BitVec 64) (source : BitVec 5) (amount : Nat) :
+    (program base).evalInst (.logicalShift .W32 .ORR (.gpr 4) (.gpr 4)
+        (.gpr source) .LSL amount) s =
+      (s.writeReg .W32 (.gpr 4)
+        (evalLogical .W32 .ORR (s.readReg .W32 (.gpr 4))
+          (shiftVal .W32 (s.readReg .W32 (.gpr source)) .LSL amount) s.pstate).1).advancePC := by
+  rfl
+
+theorem shift_high_value (s : State) (base : BitVec 64) :
+    (program base).evalInst (.bitfield .W32 .UBFM (.gpr 4) (.gpr 4) 16 15) s =
+      (s.writeReg .W32 (.gpr 4)
+        (((((s.readReg .W32 (.gpr 4)).truncate 32).zeroExtend 64 <<< 16).truncate 32).zeroExtend 64)).advancePC := by
+  rfl
+
 /-- The leaf returns to its link register without modifying other state. -/
 theorem return_to_link (s : State) (base : BitVec 64) :
     (program base).evalInst (.ret (.gpr 30)) s = s.setPC (s.readReg64 (.gpr 30)) := by
