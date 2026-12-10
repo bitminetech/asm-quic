@@ -23,4 +23,12 @@ def instructions : List Instr :=
 
 def program (base : BitVec 64) : Program := Program.ofWords base words
 
+/-- Loader condition for each instruction word. This does not assert that the
+built object contains the words; artifact binding is a separate obligation. -/
+def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
+  ∀ i : Fin words.length,
+    let address := base + BitVec.ofNat 64 (4 * i.val)
+    address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
+    memory.read32 address = words[i.val]
+
 end Quic.Get24.ARM64
