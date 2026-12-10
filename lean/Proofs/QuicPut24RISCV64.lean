@@ -1,6 +1,7 @@
 import LeanRV64D.InstsEnd
 import LeanRV64D.Fetch
 import Proofs.RISCV64LinuxRAM
+import Proofs.QuicPut24Reference
 
 noncomputable section
 namespace Quic.Put24.RISCV64
@@ -640,5 +641,15 @@ theorem output_memory_values (s : Machine) (a b c value : BitVec 64)
   constructor
   · rw [Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ bc', Quic.RISCV64.LinuxRAM.patchRAM_at]
   · exact Quic.RISCV64.LinuxRAM.patchRAM_at _ _ _
+
+/-- The three physical output bytes match the pinned EthLib reference. -/
+theorem output_memory_reference (s : Machine) (a b c : BitVec 64) (value : UInt64)
+    (ab : a ≠ b) (ac : a ≠ c) (bc : b ≠ c) :
+    let out := outputMemory s a b c value.toBitVec
+    [(out.mem[a.toNat]?).getD 0, (out.mem[b.toNat]?).getD 0, (out.mem[c.toNat]?).getD 0] =
+      (Quic.Put24.encode value).map UInt8.toBitVec := by
+  obtain ⟨ha, hb, hc⟩ := output_memory_values s a b c value.toBitVec ab ac bc
+  simp only [ha, hb, hc, Option.getD_some]
+  exact (Quic.Put24.reference_bits value).symm
 
 end Quic.Put24.RISCV64
