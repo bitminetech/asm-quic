@@ -1,0 +1,113 @@
+import X86.Semantics
+
+namespace Quic.PNDecode.X86_64Fixed
+open X86
+
+/-- Exact linked x86-64 leaf bytes, with the trailing alignment byte excluded. -/
+def byteImage : List UInt8 :=
+  [0x49, 0x89, 0xc8, 0x48, 0x8b, 0x3f, 0x48, 0x8b, 0x0e, 0x48, 0x8b, 0x12,
+   0x48, 0x83, 0xc2, 0x01, 0x48, 0xbe, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+   0x00, 0x40, 0x41, 0xb9, 0x01, 0x00, 0x00, 0x00, 0x49, 0xd3, 0xe1, 0x49,
+   0x89, 0xd3, 0x49, 0xd3, 0xeb, 0x49, 0xd3, 0xe3, 0x49, 0x01, 0xfb, 0x31,
+   0xc0, 0x4c, 0x39, 0xcf, 0x0f, 0x93, 0xc0, 0x89, 0xc7, 0x48, 0x8d, 0x41,
+   0xf8, 0x31, 0xc9, 0x48, 0xa9, 0xe7, 0xff, 0xff, 0xff, 0x0f, 0x95, 0xc1,
+   0x48, 0x39, 0xf2, 0x0f, 0x97, 0xc0, 0x08, 0xc1, 0x4d, 0x89, 0xca, 0x49,
+   0xd1, 0xea, 0x4c, 0x89, 0xd8, 0x4c, 0x29, 0xc8, 0x49, 0x0f, 0x42, 0xc3,
+   0x49, 0x01, 0xd2, 0x4d, 0x39, 0xd3, 0x49, 0x0f, 0x46, 0xc3, 0x4f, 0x8d,
+   0x14, 0x0b, 0x4c, 0x29, 0xce, 0x49, 0x39, 0xf3, 0x4c, 0x0f, 0x43, 0xd0,
+   0x4c, 0x01, 0xce, 0x49, 0xd1, 0xe9, 0x4d, 0x01, 0xd9, 0x49, 0x39, 0xd1,
+   0x49, 0x0f, 0x46, 0xc2, 0x48, 0x39, 0xf0, 0x0f, 0x93, 0xc2, 0x40, 0x08,
+   0xd7, 0xbf, 0x00, 0x00, 0x00, 0x00, 0xbe, 0x03, 0x00, 0x00, 0x00, 0x0f,
+   0x45, 0xfe, 0x84, 0xc9, 0xbe, 0x02, 0x00, 0x00, 0x00, 0x0f, 0x45, 0xfe,
+   0x31, 0xf6, 0x85, 0xff, 0x48, 0x0f, 0x45, 0xc6, 0x49, 0x89, 0x00, 0x89,
+   0xf8, 0xc3]
+
+def sites : List Nat :=
+  [0, 3, 6, 9, 12, 16, 26, 32, 35, 38, 41, 44, 47, 49, 52, 55, 57, 61, 63, 69, 72, 75, 78, 80, 83, 86, 89, 92, 96, 99, 102, 106, 110, 113, 116, 120, 123, 126, 129, 132, 136, 139, 142, 145, 150, 155, 158, 160, 165, 168, 170, 172, 176, 179, 181]
+
+/-- Scoped byte decoder for the instructions of the fixed linked leaf. -/
+def decodeInstruction : List UInt8 → Option Instr
+  | 0x49 :: 0x89 :: 0xc8 :: _ => some ⟨.mov .q (.reg .r8) (.reg .rcx), 3⟩
+  | 0x48 :: 0x8b :: 0x3f :: _ => some ⟨.mov .q (.reg .rdi) (.mem { base := some .rdi }), 3⟩
+  | 0x48 :: 0x8b :: 0x0e :: _ => some ⟨.mov .q (.reg .rcx) (.mem { base := some .rsi }), 3⟩
+  | 0x48 :: 0x8b :: 0x12 :: _ => some ⟨.mov .q (.reg .rdx) (.mem { base := some .rdx }), 3⟩
+  | 0x48 :: 0x83 :: 0xc2 :: 0x01 :: _ => some ⟨.bin .add .q (.reg .rdx) (.imm 1), 4⟩
+  | 0x48 :: 0xbe :: 0x00 :: 0x00 :: 0x00 :: 0x00 :: 0x00 :: 0x00 :: 0x00 :: 0x40 :: _ => some ⟨.mov .q (.reg .rsi) (.imm 4611686018427387904), 10⟩
+  | 0x41 :: 0xb9 :: 0x01 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.mov .d (.reg .r9) (.imm 1), 6⟩
+  | 0x49 :: 0xd3 :: 0xe1 :: _ => some ⟨.shift .shl .q (.reg .r9) .cl, 3⟩
+  | 0x49 :: 0x89 :: 0xd3 :: _ => some ⟨.mov .q (.reg .r11) (.reg .rdx), 3⟩
+  | 0x49 :: 0xd3 :: 0xeb :: _ => some ⟨.shift .shr .q (.reg .r11) .cl, 3⟩
+  | 0x49 :: 0xd3 :: 0xe3 :: _ => some ⟨.shift .shl .q (.reg .r11) .cl, 3⟩
+  | 0x49 :: 0x01 :: 0xfb :: _ => some ⟨.bin .add .q (.reg .r11) (.reg .rdi), 3⟩
+  | 0x31 :: 0xc0 :: _ => some ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
+  | 0x4c :: 0x39 :: 0xcf :: _ => some ⟨.bin .cmp .q (.reg .rdi) (.reg .r9), 3⟩
+  | 0x0f :: 0x93 :: 0xc0 :: _ => some ⟨.setcc .ae (.reg .rax), 3⟩
+  | 0x89 :: 0xc7 :: _ => some ⟨.mov .d (.reg .rdi) (.reg .rax), 2⟩
+  | 0x48 :: 0x8d :: 0x41 :: 0xf8 :: _ => some ⟨.lea .q .rax { base := some .rcx, disp := -8 }, 4⟩
+  | 0x31 :: 0xc9 :: _ => some ⟨.bin .xor .d (.reg .rcx) (.reg .rcx), 2⟩
+  | 0x48 :: 0xa9 :: 0xe7 :: 0xff :: 0xff :: 0xff :: _ => some ⟨.bin .test .q (.reg .rax) (.imm (-25)), 6⟩
+  | 0x0f :: 0x95 :: 0xc1 :: _ => some ⟨.setcc .ne (.reg .rcx), 3⟩
+  | 0x48 :: 0x39 :: 0xf2 :: _ => some ⟨.bin .cmp .q (.reg .rdx) (.reg .rsi), 3⟩
+  | 0x0f :: 0x97 :: 0xc0 :: _ => some ⟨.setcc .a (.reg .rax), 3⟩
+  | 0x08 :: 0xc1 :: _ => some ⟨.bin .or .b (.reg .rcx) (.reg .rax), 2⟩
+  | 0x4d :: 0x89 :: 0xca :: _ => some ⟨.mov .q (.reg .r10) (.reg .r9), 3⟩
+  | 0x49 :: 0xd1 :: 0xea :: _ => some ⟨.shift .shr .q (.reg .r10) (.imm8 1), 3⟩
+  | 0x4c :: 0x89 :: 0xd8 :: _ => some ⟨.mov .q (.reg .rax) (.reg .r11), 3⟩
+  | 0x4c :: 0x29 :: 0xc8 :: _ => some ⟨.bin .sub .q (.reg .rax) (.reg .r9), 3⟩
+  | 0x49 :: 0x0f :: 0x42 :: 0xc3 :: _ => some ⟨.cmov .b .q .rax (.reg .r11), 4⟩
+  | 0x49 :: 0x01 :: 0xd2 :: _ => some ⟨.bin .add .q (.reg .r10) (.reg .rdx), 3⟩
+  | 0x4d :: 0x39 :: 0xd3 :: _ => some ⟨.bin .cmp .q (.reg .r11) (.reg .r10), 3⟩
+  | 0x49 :: 0x0f :: 0x46 :: 0xc3 :: _ => some ⟨.cmov .be .q .rax (.reg .r11), 4⟩
+  | 0x4f :: 0x8d :: 0x14 :: 0x0b :: _ => some ⟨.lea .q .r10 { base := some .r11, index := some .r9 }, 4⟩
+  | 0x4c :: 0x29 :: 0xce :: _ => some ⟨.bin .sub .q (.reg .rsi) (.reg .r9), 3⟩
+  | 0x49 :: 0x39 :: 0xf3 :: _ => some ⟨.bin .cmp .q (.reg .r11) (.reg .rsi), 3⟩
+  | 0x4c :: 0x0f :: 0x43 :: 0xd0 :: _ => some ⟨.cmov .ae .q .r10 (.reg .rax), 4⟩
+  | 0x4c :: 0x01 :: 0xce :: _ => some ⟨.bin .add .q (.reg .rsi) (.reg .r9), 3⟩
+  | 0x49 :: 0xd1 :: 0xe9 :: _ => some ⟨.shift .shr .q (.reg .r9) (.imm8 1), 3⟩
+  | 0x4d :: 0x01 :: 0xd9 :: _ => some ⟨.bin .add .q (.reg .r9) (.reg .r11), 3⟩
+  | 0x49 :: 0x39 :: 0xd1 :: _ => some ⟨.bin .cmp .q (.reg .r9) (.reg .rdx), 3⟩
+  | 0x49 :: 0x0f :: 0x46 :: 0xc2 :: _ => some ⟨.cmov .be .q .rax (.reg .r10), 4⟩
+  | 0x48 :: 0x39 :: 0xf0 :: _ => some ⟨.bin .cmp .q (.reg .rax) (.reg .rsi), 3⟩
+  | 0x0f :: 0x93 :: 0xc2 :: _ => some ⟨.setcc .ae (.reg .rdx), 3⟩
+  | 0x40 :: 0x08 :: 0xd7 :: _ => some ⟨.bin .or .b (.reg .rdi) (.reg .rdx), 3⟩
+  | 0xbf :: 0x00 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.mov .d (.reg .rdi) (.imm 0), 5⟩
+  | 0xbe :: 0x03 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.mov .d (.reg .rsi) (.imm 3), 5⟩
+  | 0x0f :: 0x45 :: 0xfe :: _ => some ⟨.cmov .ne .d .rdi (.reg .rsi), 3⟩
+  | 0x84 :: 0xc9 :: _ => some ⟨.bin .test .b (.reg .rcx) (.reg .rcx), 2⟩
+  | 0xbe :: 0x02 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.mov .d (.reg .rsi) (.imm 2), 5⟩
+  | 0x31 :: 0xf6 :: _ => some ⟨.bin .xor .d (.reg .rsi) (.reg .rsi), 2⟩
+  | 0x85 :: 0xff :: _ => some ⟨.bin .test .d (.reg .rdi) (.reg .rdi), 2⟩
+  | 0x48 :: 0x0f :: 0x45 :: 0xc6 :: _ => some ⟨.cmov .ne .q .rax (.reg .rsi), 4⟩
+  | 0x49 :: 0x89 :: 0x00 :: _ => some ⟨.mov .q (.mem { base := some .r8 }) (.reg .rax), 3⟩
+  | 0x89 :: 0xf8 :: _ => some ⟨.mov .d (.reg .rax) (.reg .rdi), 2⟩
+  | 0xc3 :: _ => some ⟨.ret, 1⟩
+  | _ => none
+
+def memoryImage (base : Val) (memory : Mem) : List UInt8 :=
+  (List.range byteImage.length).map (fun i => UInt8.ofBitVec (memory.read (base + BitVec.ofNat 64 i)))
+
+def fetch (base : Val) (s : Cpu) : Option Instr :=
+  decodeInstruction ((memoryImage base s.mem).drop ((s.rip - base).toNat))
+
+abbrev Event := Val × Option (Val × Nat) × Option (Val × Nat)
+
+def observe (i : Instr) (s : Cpu) : Event :=
+  let next := s.rip + BitVec.ofNat 64 i.len
+  (s.rip,
+    match i.op with
+    | .mov size _ (.mem ea) => some (ea.addr s next, size.bytes)
+    | .ret => some (s.regs.rsp, 8)
+    | _ => none,
+    match i.op with
+    | .mov size (.mem ea) _ => some (ea.addr s next, size.bytes)
+    | _ => none)
+
+inductive Fetched (base : Val) : Cpu → List Event → Cpu → Prop where
+  | done (s : Cpu) : Fetched base s [] s
+  | next {s t : Cpu} {instruction : Instr} {rest : List Event}
+      (running : s.ms = none)
+      (decoded : fetch base s = some instruction)
+      (tail : Fetched base (step instruction s) rest t) :
+      Fetched base s (observe instruction s :: rest) t
+
+end Quic.PNDecode.X86_64Fixed
