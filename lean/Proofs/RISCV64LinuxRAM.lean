@@ -4,6 +4,8 @@ import Models.RISCV64LinuxRAM
 import LeanRV64D.InstsEnd
 import Init.Data.BitVec.Bitblast
 
+noncomputable section
+
 namespace Quic.RISCV64.LinuxRAM
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
@@ -350,5 +352,51 @@ theorem registerByteWrite {s : RAMMachine} {pointer off physical : Address}
     SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind, ExceptT.bindCont,
     ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
     Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
+
+/-- Fetch, decode and retire with an explicitly supplied instruction executor. -/
+def retireDecoded (exec : instruction → SailM ExecutionResult)
+    (width : Nat) (instr : instruction) : SailM Bool := do
+  let pc ← get_arch_pc ()
+  set_next_pc (pc + BitVec.ofNat 64 width)
+  match ← exec instr with
+  | .Retire_Success () =>
+    tick_pc ()
+    pure true
+  | _ => pure false
+
+def retireFetched (exec : instruction → SailM ExecutionResult) : SailM Bool := do
+  match ← fetch () with
+  | .F_RVC word => retireDecoded exec 2 (← encdec_compressed_backwards word)
+  | .F_Base word => retireDecoded exec 4 (← encdec_backwards word)
+  | _ => pure false
+
+theorem retire_decoded {s after : RAMMachine} (exec : instruction → SailM ExecutionResult)
+    (width : Nat) (instr : instruction) (pc next : Address) (atPC : s.regs.get? .PC = some pc)
+    (effect : (exec instr).run (put s .nextPC (pc + BitVec.ofNat 64 width)) =
+      .ok (.Retire_Success ()) after) (atNext : after.regs.get? .nextPC = some next) :
+    (retireDecoded exec width instr).run s = .ok true (put after .PC next) := by
+  have readPC : (get_arch_pc ()).run s = .ok pc s := run_read s .PC pc atPC
+  simp only [retireDecoded, run_bind, readPC, run_next_pc, effect,
+    run_tick after next atNext, run_pure]
+
+theorem retire_base {s after : RAMMachine} (exec : instruction → SailM ExecutionResult)
+    (word : BitVec 32) (instr : instruction) (pc next : Address) (atPC : s.regs.get? .PC = some pc)
+    (fetched : (fetch ()).run s = .ok (.F_Base word) s)
+    (decoded : (encdec_backwards word).run s = .ok instr s)
+    (effect : (exec instr).run (put s .nextPC (pc + 4#64)) =
+      .ok (.Retire_Success ()) after) (atNext : after.regs.get? .nextPC = some next) :
+    (retireFetched exec).run s = .ok true (put after .PC next) := by
+  simp only [retireFetched, run_bind, fetched, decoded]
+  exact retire_decoded exec 4 instr pc next atPC effect atNext
+
+theorem retire_compressed {s after : RAMMachine} (exec : instruction → SailM ExecutionResult)
+    (word : BitVec 16) (instr : instruction) (pc next : Address) (atPC : s.regs.get? .PC = some pc)
+    (fetched : (fetch ()).run s = .ok (.F_RVC word) s)
+    (decoded : (encdec_compressed_backwards word).run s = .ok instr s)
+    (effect : (exec instr).run (put s .nextPC (pc + 2#64)) =
+      .ok (.Retire_Success ()) after) (atNext : after.regs.get? .nextPC = some next) :
+    (retireFetched exec).run s = .ok true (put after .PC next) := by
+  simp only [retireFetched, run_bind, fetched, decoded]
+  exact retire_decoded exec 2 instr pc next atPC effect atNext
 
 end Quic.RISCV64.LinuxRAM
