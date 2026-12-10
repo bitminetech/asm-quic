@@ -249,4 +249,55 @@ theorem whole_call_frame (base : BitVec 64) (s : State) (address : BitVec 64)
   rw [(whole_call base s readable w0 w1 w2).1]
   simp_all [Memory.read8, Memory.write8]
 
+def prefixState (base : BitVec 64) (s : State) : Nat → State
+  | 0 => s
+  | n + 1 => (program base).evalInst instructions[n]! (prefixState base s n)
+
+inductive Steps (prog : Program) : Nat → State → State → Prop where
+  | zero (s : State) : Steps prog 0 s s
+  | snoc {n : Nat} {s t u : State} : Steps prog n s t → Step prog t u → Steps prog (n + 1) s u
+
+/-- Conditional fetched replay. The per-prefix image, running status and PC
+    premises still need to be derived from the caller entry conditions. -/
+theorem replay_ready (base : BitVec 64) (s : State)
+    (ready : ∀ i : Fin words.length,
+      HasImage base (prefixState base s i.val).mem ∧
+      (prefixState base s i.val).status = .Running ∧
+      (prefixState base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val)) :
+    Steps (program base) 8 s (prefixState base s 8) := by
+  have prefixes (n : Nat) (bound : n ≤ 8) : Steps (program base) n s (prefixState base s n) := by
+    induction n with
+    | zero => exact .zero s
+    | succ n ih =>
+      let i : Fin words.length := ⟨n, by change n < 8; omega⟩
+      have entry := ready i
+      have step := stepAt i entry.1 entry.2.1 entry.2.2
+      apply Steps.snoc (ih (by omega))
+      simpa [prefixState, i, getElem!_pos, show n < instructions.length by change n < 8; omega] using step
+  exact prefixes 8 (by omega)
+
+theorem prefix_complete (base : BitVec 64) (s : State) :
+    prefixState base s 8 = execute base s := by rfl
+
+/-- Fetched replay and observable effects under explicit prefix readiness. -/
+theorem fetched_call_of_ready (base : BitVec 64) (s : State)
+    (ready : ∀ i : Fin words.length,
+      HasImage base (prefixState base s i.val).mem ∧
+      (prefixState base s i.val).status = .Running ∧
+      (prefixState base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val))
+    (readable : s.mem.canRead (s.readReg64 .x0) 4 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (w2 : s.mem.canWrite (s.readReg64 .x1 + 2) 1 = true) :
+    Steps (program base) 8 s (execute base s) ∧
+    (execute base s).readReg64 .x0 = 0 ∧
+    (execute base s).pc = s.readReg64 .lr ∧
+    (execute base s).sp = s.sp ∧
+    (∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → i ≠ 3 →
+      (execute base s).regs.read i = s.regs.read i) := by
+  have replay := replay_ready base s ready
+  rw [prefix_complete] at replay
+  have result := whole_call base s readable w0 w1 w2
+  exact ⟨replay, result.2.1, result.2.2.1, result.2.2.2.1, result.2.2.2.2.2⟩
+
 end Quic.Put24.ARM64
