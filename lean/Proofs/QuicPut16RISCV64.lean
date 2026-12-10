@@ -589,13 +589,6 @@ theorem two_output_stores_preserve_code (s : Machine) (a b : BitVec 64)
   intro index inCode
   exact two_output_stores_frame s a b x y index (disjointA index inCode) (disjointB index inCode)
 
-/-- Repeated fetched retirement stops on the first non-retiring instruction. -/
-def retireSteps : Nat → SailM Bool
-  | 0 => pure true
-  | n + 1 => do
-      let retired ← Quic.RISCV64.LinuxRAM.retireFetched executeSite
-      if retired then retireSteps n else pure false
-
 /-- Sequential composition only: the seven site premises must be established
 from mapped memory and fetch invariants, not assumed as an equal contract. -/
 theorem retire_seven (s0 s1 s2 s3 s4 s5 s6 s7 : Machine)

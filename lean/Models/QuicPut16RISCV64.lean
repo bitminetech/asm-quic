@@ -1,4 +1,5 @@
 import LeanRV64D.InstsEnd
+import Models.RISCV64LinuxRAM
 
 noncomputable section
 
@@ -39,5 +40,12 @@ def executeSite : instruction → SailM ExecutionResult
       if src = 1 then execute_JALR 0 (.Regidx 1) (.Regidx 0)
       else pure (.Illegal_Instruction ())
   | _ => pure (.Illegal_Instruction ())
+
+/-- Repeated fetched retirement stops on the first non-retiring instruction. -/
+def retireSteps : Nat → SailM Bool
+  | 0 => pure true
+  | n + 1 => do
+      let retired ← Quic.RISCV64.LinuxRAM.retireFetched executeSite
+      if retired then retireSteps n else pure false
 
 end Quic.Put16.RISCV64
