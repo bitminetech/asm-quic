@@ -129,4 +129,8 @@ theorem conditional_crypto_call (run : State → State → Prop) (base delta : B
   have target := (relocated_target base delta s pc).1
   obtain ⟨t, run, post⟩ := contract _ target pre
   exact ⟨t, run, crypto_result base delta s t post⟩
+
+/-- The BL encoding observed in the Linux ARM64 3ec5674 development runner. -/
+theorem integrated_call_decode : decode 0x94002397 = some (.bl 0x8e5c) := by decide +kernel
+
 end Quic.TlsHash.ARM64
