@@ -89,4 +89,75 @@ def decodedSites : List (Nat × Encoding × instruction) :=
    (176, .long 0x0106b023, .STORE (0, r 16, r 13, 8)),
    (180, .short 0x8082, .C_JR (r 1))]
 
+private abbrev expand (x : BitVec 3) : regidx := r (x.zeroExtend 5 + 8)
+
+/-- Dispatch the decoded scalar operations to the generated Sail handlers.
+The compressed expansions implement the corresponding Sail ExecuteAs cases. -/
+def executeSite : instruction → SailM ExecutionResult
+  | .C_LD (0, .Cregidx src, .Cregidx dst) => execute_LOAD 0 (expand src) (expand dst) false 8
+  | .C_ANDI (imm, .Cregidx rd) => execute_ITYPE (imm.signExtend 12) (expand rd) (expand rd) .ANDI
+  | .C_ADDI (imm, rd) => execute_ITYPE (imm.signExtend 12) rd rd .ADDI
+  | .C_LI (imm, rd) => execute_ITYPE (imm.signExtend 12) (r 0) rd .ADDI
+  | .C_SLLI (count, rd) => execute_SHIFTIOP count rd rd .SLLI
+  | .C_ADD (dst, src) => execute_RTYPE src dst dst .ADD
+  | .C_JR src => execute_JALR 0 src (r 0)
+  | .ITYPE (imm, src, dst, .ADDI) => execute_ITYPE imm src dst .ADDI
+  | .ITYPE (imm, src, dst, .ANDI) => execute_ITYPE imm src dst .ANDI
+  | .ITYPE (imm, src, dst, .XORI) => execute_ITYPE imm src dst .XORI
+  | .ITYPE (imm, src, dst, .SLTIU) => execute_ITYPE imm src dst .SLTIU
+  | .RTYPE (rs2, rs1, dst, .ADD) => execute_RTYPE rs2 rs1 dst .ADD
+  | .RTYPE (rs2, rs1, dst, .SUB) => execute_RTYPE rs2 rs1 dst .SUB
+  | .RTYPE (rs2, rs1, dst, .SLL) => execute_RTYPE rs2 rs1 dst .SLL
+  | .RTYPE (rs2, rs1, dst, .SRL) => execute_RTYPE rs2 rs1 dst .SRL
+  | .RTYPE (rs2, rs1, dst, .SLTU) => execute_RTYPE rs2 rs1 dst .SLTU
+  | .RTYPE (rs2, rs1, dst, .OR) => execute_RTYPE rs2 rs1 dst .OR
+  | .RTYPE (rs2, rs1, dst, .AND) => execute_RTYPE rs2 rs1 dst .AND
+  | .SHIFTIOP (imm, src, dst, .SRLI) => execute_SHIFTIOP imm src dst .SRLI
+  | .STORE (imm, src, dst, 8) => execute_STORE imm src dst 8
+  | _ => pure (.Illegal_Instruction ())
+
+abbrev Access := Address × Nat
+abbrev Event := Address × Option Access × Option Access
+
+/-- Observe the address consumed by each reached memory-form instruction. -/
+def observe (pc : Address) (op : instruction) : SailM Event := do
+  match op with
+  | .C_LD (0, .Cregidx src, _) =>
+      let address ← rX_bits (expand src)
+      pure (pc, some (address, 8), none)
+  | .STORE (0, _, dst, 8) =>
+      let address ← rX_bits dst
+      pure (pc, none, some (address, 8))
+  | _ => pure (pc, none, none)
+
+/-- Pin observation to the real fetched decoder and the designated Sail handlers. -/
+def retireObserved : SailM (Option Event) := do
+  let pc ← get_arch_pc ()
+  match ← fetch () with
+  | .F_RVC word =>
+      let i ← encdec_compressed_backwards word
+      let event ← observe pc i
+      let retired ← retireDecoded executeSite 2 i
+      pure (if retired then some event else none)
+  | .F_Base word =>
+      let i ← encdec_backwards word
+      let event ← observe pc i
+      let retired ← retireDecoded executeSite 4 i
+      pure (if retired then some event else none)
+  | _ => pure none
+
+def run : Nat → SailM (Option (List Event))
+  | 0 => pure (some [])
+  | n + 1 => do
+      match ← retireObserved with
+      | none => pure none
+      | some event =>
+          let rest ← run n
+          pure (rest.map (event :: ·))
+
+def sites : List Nat := decodedSites.map (fun (offset, _, _) => offset)
+
+def halfword (offset : Nat) : BitVec 16 :=
+  bytes[offset + 1]!.toBitVec ++ bytes[offset]!.toBitVec
+
 end Quic.PNDecode.RISCV64Fixed
