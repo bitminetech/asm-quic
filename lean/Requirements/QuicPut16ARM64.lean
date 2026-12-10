@@ -23,6 +23,13 @@ structure ScopedEntry (base : BitVec 64) (s : State) : Prop where
   outputCodeDisjoint : ∀ i j, i < 2 → j < 28 →
     s.readReg64 .x1 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j
 
+/-- Exact allowed ARM64 final state; all other state components are retained. -/
+def expectedState (s : State) : State :=
+  let input := s.readReg64 .x0
+  let out := s.readReg64 .x1
+  let mem := (s.mem.write8 out ((s.mem.read32 input >>> 8).truncate 8)).write8 (out + 1) (s.mem.read8 input)
+  (((s.setMem mem).writeReg32 .x2 ((s.mem.read8 input).zeroExtend 32)).writeReg64 .x0 0).setPC (s.readReg64 .lr)
+
 def resultBytes (s : State) (p : BitVec 64) : List UInt8 :=
   [UInt8.ofNat (s.mem.read8 p).toNat, UInt8.ofNat (s.mem.read8 (p + 1)).toNat]
 
