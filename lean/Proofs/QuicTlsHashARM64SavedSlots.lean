@@ -24,4 +24,37 @@ theorem slot_read_after_other_write (m : Memory) (base : BitVec 64) (i j : Nat) 
   apply write64_outside
   intro l hl
   exact slots_disjoint base different first second k hk l hl
+def saveOrder : Nat → Reg × Reg
+  | 0 => (.gpr 29, .lr)
+  | 1 => (.gpr 19, .gpr 20)
+  | 2 => (.gpr 21, .gpr 22)
+  | 3 => (.gpr 23, .gpr 24)
+  | 4 => (.gpr 25, .gpr 26)
+  | _ => (.gpr 27, .gpr 28)
+
+def savedMemory (s : State) (base : BitVec 64) : Nat → Memory
+  | 0 => s.mem
+  | n+1 => ((savedMemory s base n).write64 (slot base (2*n)) (s.readReg64 (saveOrder n).1)).write64
+      (slot base (2*n+1)) (s.readReg64 (saveOrder n).2)
+
+theorem saved_pair (s : State) (base : BitVec 64) (n : Nat) (fit : n ≤ 6) {k : Nat} (inside : k < n) :
+    (savedMemory s base n).read64 (slot base (2*k)) = s.readReg64 (saveOrder k).1 ∧
+    (savedMemory s base n).read64 (slot base (2*k+1)) = s.readReg64 (saveOrder k).2 := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    simp only [savedMemory]
+    by_cases last : k = n
+    · subst k
+      constructor
+      · rw [slot_read_after_other_write _ _ _ _ _ (by omega) (by omega) (by omega), word_roundtrip]
+      · exact word_roundtrip _ _ _
+    · have ⟨a,b⟩ := ih (by omega) (by omega : k < n)
+      constructor
+      · rw [slot_read_after_other_write _ _ _ _ _ (by omega) (by omega) (by omega),
+          slot_read_after_other_write _ _ _ _ _ (by omega) (by omega) (by omega)]
+        exact a
+      · rw [slot_read_after_other_write _ _ _ _ _ (by omega) (by omega) (by omega),
+          slot_read_after_other_write _ _ _ _ _ (by omega) (by omega) (by omega)]
+        exact b
 end Quic.TlsHash.ARM64
