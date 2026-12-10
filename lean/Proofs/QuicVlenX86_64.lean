@@ -38,7 +38,7 @@ theorem mov_effect (s : Cpu) (live : s.ms = none) (v : Val) (length : Nat) :
     after.regs = {s.regs with rax := v &&& 0xffffffff#64} ∧
     after.rip = s.rip + BitVec.ofNat 64 length ∧ after.mem = s.mem ∧ after.ms = none := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
-    Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Regs.get,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip,
     Regs.set, Value.trunc, Value.writeView, Size.mask, BitVec.and_assoc]
 
 theorem branch_effect (s : Cpu) (live : s.ms = none) (delta target : Val)
@@ -430,7 +430,7 @@ theorem short_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = ba
   have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
   rcases cases with q | q | q | q | q | q | q <;> subst i <;>
     simp [pathState, path, h, offsets, instructions] at * <;>
-    simp_all [a, b, c, d, e, instructions, BitVec.add_assoc]
+    simp_all [a, b, instructions, BitVec.add_assoc]
 
 set_option maxHeartbeats 2000000 in
 theorem second_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = base)
@@ -472,7 +472,7 @@ theorem second_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = b
   have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 := by omega
   rcases cases with z | z | z | z | z | z | z | z | z | z <;> subst i <;>
     simp [pathState, path, h1, hi, offsets, instructions] at * <;>
-    simp_all [a, b, c, d, e, f, q, instructions, BitVec.ult, BitVec.add_assoc, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
+    simp_all [a, b, c, d, e, f, instructions, BitVec.ult, BitVec.add_assoc, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
 
 set_option maxHeartbeats 4000000 in
 theorem third_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = base)
@@ -527,10 +527,209 @@ theorem third_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = ba
   have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 := by omega
   rcases cases with z | z | z | z | z | z | z | z | z | z | z | z | z <;> subst i <;>
     simp [pathState, path, h1, h2, hi, offsets, instructions] at * <;>
-    simp_all [a, b, c, d, e, f, g, k, l, q, instructions, BitVec.ult, BitVec.add_assoc,
+    simp_all [a, b, c, d, e, f, g, k, l, instructions, BitVec.ult, BitVec.add_assoc,
       show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
       show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega]
 
+set_option maxHeartbeats 4000000 in
+set_option maxRecDepth 1024 in
+theorem fourth_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (lo : 1073741824 ≤ (s.mem.readSize .q s.regs.rdi).toNat)
+    (bound : (s.mem.readSize .q s.regs.rdi).toNat < 2 ^ 62)
+    (i : Nat) (index : i < 14) :
+    (pathState s i).rip = base + BitVec.ofNat 64 offsets[(path s)[i]!]! ∧
+    (pathState s i).ms = none := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  let d := step instructions[3]! c
+  let e := step instructions[4]! d
+  let f := step instructions[5]! e
+  let g := step instructions[6]! f
+  let k := step instructions[7]! g
+  let l := step instructions[8]! k
+  let m := step instructions[9]! l
+  have ha := load_effect s live
+  have hb := mov_effect a (by simpa [a, instructions] using ha.2.2.2) 1 5
+  have hc := cmp_effect b (by simpa [b, instructions] using hb.2.2.2) 64 4
+  have dest1 : c.rip + BitVec.ofNat 64 2 + 33 = base + 47 := by
+    simp [c, b, a, instructions] at hc hb ha ⊢
+    rw [hc.2.1, hb.2.1, ha.2.1, start]
+    bv_decide
+  have hd := branch_effect c (by simpa [c, instructions] using hc.2.2.2.1) 33 (base + 47) dest1 can
+  have he := mov_effect d (by simpa [d, instructions] using hd.2.2.1) 2 5
+  have hf := cmp_effect e (by simpa [e, instructions] using he.2.2.2) 16384 7
+  have dest2 : f.rip + BitVec.ofNat 64 2 + 19 = base + 47 := by
+    simp [f, e, d, c, b, a, instructions] at hf he hd hc hb ha ⊢
+    rw [hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, start]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
+    bv_decide
+  have hg := branch_effect f (by simpa [f, instructions] using hf.2.2.2.1) 19 (base + 47) dest2 can
+  have hk := mov_effect g (by simpa [g, instructions] using hg.2.2.1) 4 5
+  have hl := cmp_effect k (by simpa [k, instructions] using hk.2.2.2) 1073741824 7
+  have dest3 : l.rip + BitVec.ofNat 64 2 + 5 = base + 47 := by
+    simp [l, k, g, f, e, d, c, b, a, instructions] at hl hk hg hf he hd hc hb ha ⊢
+    rw [hl.2.1, hk.2.1, hg.2.2.2.2, hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, start]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
+      show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega]
+    bv_decide
+  have hm := branch_effect l (by simpa [l, instructions] using hl.2.2.2.1) 5 (base + 47) dest3 can
+  have hn := mov_effect m (by simpa [m, instructions] using hm.2.2.1) 8 5
+  have h3 : ¬ (s.mem.readSize .q s.regs.rdi).toNat < 1073741824 := by omega
+  have h1 : ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 := by omega
+  have h2 : ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 := by omega
+  by_cases last : i = 13
+  · subst i
+    have body := body_effect base s live start can bound
+    simpa [fuel, path, offsets, h1, h2, h3] using And.intro body.1 body.2.1
+  by_cases stored : i = 12
+  · subst i
+    have before := fourth_path base s live start can lo
+    have store := store_effect (pathState s 11) before.2.1
+    have instr : instructions[(path s)[11]!]! =
+        ⟨.mov .q (.mem {base := some .rsi}) (.reg .rax), 3⟩ := by
+      simp [path, h1, h2, h3, instructions]
+    change (step instructions[(path s)[11]!]! (pathState s 11)).rip = _ ∧
+      (step instructions[(path s)[11]!]! (pathState s 11)).ms = none
+    rw [instr]
+    simpa [before.1, path, h1, h2, h3, offsets, BitVec.add_assoc] using
+      And.intro store.2.1 store.2.2.2
+  by_cases writing : i = 11
+  · subst i
+    have before := fourth_path base s live start can lo
+    simpa [path, h1, h2, h3, offsets] using And.intro before.1 before.2.1
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 := by omega
+  rcases cases with z | z | z | z | z | z | z | z | z | z | z <;> subst i <;>
+    simp [pathState, path, h1, h2, h3, offsets, instructions] at * <;>
+    simp_all [a, b, c, d, e, f, g, k, l, m, instructions, BitVec.ult, BitVec.add_assoc,
+      show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega,
+      show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 16384 by omega,
+      show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 1073741824 by omega]
+
+theorem path_pc (base : Val) (s : Cpu) (entry : Entry base s) (i : Nat) (index : i < fuel s) :
+    (pathState s i).rip = base + BitVec.ofNat 64 offsets[(path s)[i]!]! ∧
+    (pathState s i).ms = none := by
+  have live : s.ms = none := entry.2.1
+  have can : canonical (base + 47) = true := entry.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have bound : (s.mem.readSize .q s.regs.rdi).toNat < 2 ^ 62 := entry.2.2.2.2.2.2.2.2.2.2.2.2.1
+  by_cases h1 : (s.mem.readSize .q s.regs.rdi).toNat < 64
+  · exact short_pc base s live entry.1 can h1 i (by simpa [fuel, h1] using index)
+  · by_cases h2 : (s.mem.readSize .q s.regs.rdi).toNat < 16384
+    · exact second_pc base s live entry.1 can (by omega) h2 i (by simpa [fuel, h1, h2] using index)
+    · by_cases h3 : (s.mem.readSize .q s.regs.rdi).toNat < 1073741824
+      · exact third_pc base s live entry.1 can (by omega) h3 i (by simpa [fuel, h1, h2, h3] using index)
+      · exact fourth_pc base s live entry.1 can (by omega) bound i (by simpa [fuel, h1, h2, h3] using index)
+
+theorem path_index_bound (s : Cpu) (i : Nat) (index : i < fuel s) : (path s)[i]! < 14 := by
+  have valid : i < (path s).length := by rwa [path_length]
+  have bounded : ∀ j ∈ path s, j < 14 := by
+    intro j member
+    by_cases h1 : (s.mem.readSize .q s.regs.rdi).toNat < 64
+    · simp [path, h1] at member
+      omega
+    · by_cases h2 : (s.mem.readSize .q s.regs.rdi).toNat < 16384
+      · simp [path, h1, h2] at member
+        omega
+      · by_cases h3 : (s.mem.readSize .q s.regs.rdi).toNat < 1073741824 <;>
+          simp [path, h1, h2, h3] at member <;> omega
+  rw [getElem!_pos (path s) i valid]
+  exact bounded _ (List.getElem_mem valid)
+
+theorem run_to_path (base : Val) (s : Cpu) (entry : Entry base s) (n : Nat) (bound : n ≤ fuel s) :
+    runP (program base) n s = pathState s n := by
+  apply replay_prefix
+  intro i lt
+  have index : i < fuel s := by omega
+  have state := path_pc base s entry i index
+  constructor
+  · simp [Cpu.stopped, state.2]
+  · rw [state.1]
+    exact program_fetch base _ (path_index_bound s i index)
+
+theorem reference : ReferenceGuarantee := by
+  intro base s entry
+  unfold final
+  rw [run_to_path base s entry (fuel s) (Nat.le_refl _)]
+  exact (path_effect base s entry).2.2.1
+
+theorem frame : FrameGuarantee := by
+  intro base s entry a outside
+  rw [reference base s entry]
+  exact writeSize_frame _ _ _ _ outside
+
+theorem call : CallGuarantee := by
+  intro base s entry
+  unfold final
+  rw [run_to_path base s entry (fuel s) (Nat.le_refl _)]
+  have effect := path_effect base s entry
+  exact ⟨effect.2.2.2, effect.1, effect.2.1⟩
+
+theorem pcs_length (p : Program) (n : Nat) (s : Cpu) : (pcs p n s).length = n := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp [pcs, ih]
+
+theorem pcs_at (p : Program) (n : Nat) (s : Cpu) (i : Nat) (index : i < n) :
+    (pcs p n s)[i]'(by rwa [pcs_length]) = (runP p i s).rip := by
+  induction n generalizing s i with
+  | zero => omega
+  | succ n ih =>
+    cases i with
+    | zero => rfl
+    | succ i =>
+      have eq := ih (stepP p s) i (by omega)
+      have run : runP p (i + 1) s = runP p i (stepP p s) := by
+        rw [show i + 1 = 1 + i by omega, runP_add]
+        rfl
+      rw [run]
+      exact eq
+
+theorem path_of_fuel (s : Cpu) : path s =
+    (if fuel s = 7 then [0,1,2,3,11,12,13]
+     else if fuel s = 10 then [0,1,2,3,4,5,6,11,12,13]
+     else if fuel s = 13 then [0,1,2,3,4,5,6,7,8,9,11,12,13]
+     else [0,1,2,3,4,5,6,7,8,9,10,11,12,13]) := by
+  by_cases h1 : (s.mem.readSize .q s.regs.rdi).toNat < 64
+  · simp [path, fuel, h1]
+  · by_cases h2 : (s.mem.readSize .q s.regs.rdi).toNat < 16384
+    · simp [path, fuel, h1, h2]
+    · by_cases h3 : (s.mem.readSize .q s.regs.rdi).toNat < 1073741824 <;>
+        simp [path, fuel, h1, h2, h3]
+
+theorem path_eq_of_fuel_eq (s t : Cpu) (same : fuel s = fuel t) : path s = path t := by
+  rw [path_of_fuel s, path_of_fuel t, same]
+
+theorem fetched_pc (base : Val) (s : Cpu) (entry : Entry base s) (i : Nat) (bound : i < fuel s) :
+    (pcs (program base) (fuel s) s)[i]'(by rwa [pcs_length]) =
+      base + BitVec.ofNat 64 offsets[(path s)[i]!]! :=
+  (pcs_at _ _ _ _ bound).trans <|
+    (congrArg Cpu.rip (run_to_path base s entry i (Nat.le_of_lt bound))).trans
+      (path_pc base s entry i bound).1
+
+set_option maxHeartbeats 2000000 in
+theorem public_trace : PublicTrace := by
+  intro b₁ b₂ s₁ s₂ entry₁ entry₂ equiv
+  rcases equiv with ⟨bases, inputs, outputs, stacks, fuels⟩
+  subst b₂
+  change (pcs (program b₁) (fuel s₁) s₁, _) = (pcs (program b₁) (fuel s₂) s₂, _)
+  apply Prod.ext
+  · apply List.ext_getElem
+    · simpa only [pcs_length] using fuels
+    · intro i h₁ h₂
+      have i₁ : i < fuel s₁ := by simpa only [pcs_length] using h₁
+      have i₂ : i < fuel s₂ := by simpa only [pcs_length] using h₂
+      exact (fetched_pc b₁ s₁ entry₁ i i₁).trans
+        ((congrArg (fun p : List Nat => b₁ + BitVec.ofNat 64 offsets[p[i]!]!)
+          (path_eq_of_fuel_eq s₁ s₂ fuels)).trans (fetched_pc b₁ s₂ entry₂ i i₂).symm)
+  · simp only [inputs, outputs, stacks]
+
+theorem equal : EqualExpected := by
+  constructor <;> first | exact reference | exact frame | exact call | exact public_trace
+
+#print axioms equal
+
+#print axioms fourth_pc
 #print axioms third_pc
 #print axioms second_pc
 #print axioms short_pc
