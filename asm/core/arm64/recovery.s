@@ -129,19 +129,40 @@ LOCAL_FUNCTION quic_ring_free
     ret
 END_FUNCTION quic_ring_free
 
-/* quic_record_at(i) -> the record i places after the oldest. A leaf. */
+/* quic_record_at(connection, index, offset): map an index below capacity
+ * to a state-relative byte offset. The head is below capacity too, so the
+ * sum wraps at most once. A leaf.
+ */
 LOCAL_FUNCTION quic_record_at
     UNWIND_END_PROLOGUE
-    ldr     x1, [x19, #C_SENT_HEAD]
-    add     x1, x1, x0
-    ldr     x2, [x19, #C_SENT_CAP]
-    udiv    x3, x1, x2
-    msub    x1, x3, x2, x1
-    ldr     x0, [x19, #C_SENT]
-    add     x0, x27, x0
-    add     x0, x0, x1, lsl #7
+    ldr     x3, [x0, #C_SENT_HEAD]
+    ldr     x4, [x1]
+    add     x3, x3, x4
+    ldr     x4, [x0, #C_SENT_CAP]
+    subs    x4, x3, x4
+    csel    x3, x4, x3, hs
+    lsl     x3, x3, #7
+    ldr     x4, [x0, #C_SENT]
+    add     x3, x4, x3
+    str     x3, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION quic_record_at
+
+/* Borrow two distinct words from the caller's locals. All calls supply a
+ * valid index, for which the status is always zero. Recover the pointer
+ * using the caller's state base.
+ */
+.set RECORD_AT_LOCALS, 16
+.macro RECORD_PTR extra=0
+    str     x0, [sp, #(96 + \extra)]
+    mov     x0, x19
+    add     x1, sp, #(96 + \extra)
+    add     x2, sp, #(104 + \extra)
+    bl      quic_record_at
+    ldr     x0, [sp, #(104 + \extra)]
+    add     x0, x27, x0
+.endm
 
 /*
  * quic_record_sent(space, pn, size, flags, frames, n): a new live record of a
@@ -149,7 +170,7 @@ END_FUNCTION quic_record_at
  * and the loss timer follow. The caller checked quic_ring_free.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   0
+    ENTER   RECORD_AT_LOCALS
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -157,7 +178,7 @@ LOCAL_FUNCTION quic_record_sent
     mov     x24, x4
     mov     x25, x5
     ldr     x0, [x19, #C_SENT_COUNT]
-    bl      quic_record_at
+    RECORD_PTR
     mov     x26, x0
     ldr     x9, [x19, #C_SENT_COUNT]
     add     x9, x9, #1
@@ -191,7 +212,7 @@ LOCAL_FUNCTION quic_record_sent
     ldr     x9, [x27, #ST_NOW]
     str     x9, [x0, #SP_LAST_ELICIT]
     bl      quic_set_loss_timer
-2:  LEAVE   0
+2:  LEAVE   RECORD_AT_LOCALS
 END_FUNCTION quic_record_sent
 
 /*
@@ -241,11 +262,11 @@ END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(): the oldest records that are no longer live leave the ring. */
 LOCAL_FUNCTION quic_ring_tidy
-    ENTER   0
+    ENTER   RECORD_AT_LOCALS
 1:  ldr     x20, [x19, #C_SENT_COUNT]
     cbz     x20, 9f
     mov     x0, #0
-    bl      quic_record_at
+    RECORD_PTR
     ldr     x9, [x0, #SR_INFO]
     tst     x9, #(SRF_LIVE << 24)
     b.ne    9f
@@ -258,7 +279,7 @@ LOCAL_FUNCTION quic_ring_tidy
     csel    x9, xzr, x9, hs
     str     x9, [x19, #C_SENT_HEAD]
     b       1b
-9:  LEAVE   0
+9:  LEAVE   RECORD_AT_LOCALS
 END_FUNCTION quic_ring_tidy
 
 /*
@@ -266,14 +287,14 @@ END_FUNCTION quic_ring_tidy
  * without being acknowledged or lost (its keys are gone).
  */
 LOCAL_FUNCTION quic_drop_space_records
-    ENTER   0
+    ENTER   RECORD_AT_LOCALS
     mov     x20, x0
     mov     x21, #0
 1:  ldr     x9, [x19, #C_SENT_COUNT]
     cmp     x21, x9
     b.hs    8f
     mov     x0, x21
-    bl      quic_record_at
+    RECORD_PTR
     add     x21, x21, #1
     ldr     x22, [x0, #SR_INFO]
     tst     x22, #(SRF_LIVE << 24)
@@ -297,7 +318,7 @@ LOCAL_FUNCTION quic_drop_space_records
     bl      quic_space
     str     xzr, [x0, #SP_ELICIT]
     bl      quic_ring_tidy
-    LEAVE   0
+    LEAVE   RECORD_AT_LOCALS
 END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
@@ -434,7 +455,7 @@ END_FUNCTION quic_ref_stream
 .set OA_RTT_DELAY, 24
 .set OA_FRAME, 32
 LOCAL_FUNCTION quic_on_ack
-    ENTER   0, OA_FRAME
+    ENTER   RECORD_AT_LOCALS, OA_FRAME
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -457,7 +478,7 @@ LOCAL_FUNCTION quic_on_ack
     cmp     x24, x9
     b.hs    6f
     mov     x0, x24
-    bl      quic_record_at
+    RECORD_PTR OA_FRAME
     add     x24, x24, #1
     ldr     x9, [x0, #SR_INFO]
     tst     x9, #(SRF_LIVE << 24)
@@ -529,7 +550,7 @@ LOCAL_FUNCTION quic_on_ack
     bl      quic_detect_loss
     bl      quic_ring_tidy
     bl      quic_set_loss_timer
-9:  LEAVE   0, OA_FRAME
+9:  LEAVE   RECORD_AT_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
 
 /* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */
@@ -622,7 +643,7 @@ LOCAL_FUNCTION quic_detect_loss
     cmp     x24, x9
     b.hs    5f
     mov     x0, x24
-    bl      quic_record_at
+    RECORD_PTR
     add     x24, x24, #1
     ldr     x9, [x0, #SR_INFO]
     tst     x9, #(SRF_LIVE << 24)
@@ -884,7 +905,7 @@ END_FUNCTION quic_on_loss_timer
  * x20 space, x21 index, x22 the result.
  */
 LOCAL_FUNCTION quic_crypto_unacked
-    ENTER   0
+    ENTER   RECORD_AT_LOCALS
     mov     x20, x0
     mov     x0, x19
     mov     x1, x20
@@ -895,7 +916,7 @@ LOCAL_FUNCTION quic_crypto_unacked
     cmp     x21, x9
     b.hs    8f
     mov     x0, x21
-    bl      quic_record_at
+    RECORD_PTR
     add     x21, x21, #1
     ldr     x9, [x0, #SR_INFO]
     tst     x9, #(SRF_LIVE << 24)
@@ -917,5 +938,5 @@ LOCAL_FUNCTION quic_crypto_unacked
     sub     x11, x11, #1
     b       2b
 8:  mov     x0, x22
-    LEAVE   0
+    LEAVE   RECORD_AT_LOCALS
 END_FUNCTION quic_crypto_unacked

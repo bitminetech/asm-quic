@@ -207,23 +207,46 @@ Developer candidates for proof ID `equal` under the [leaf model and calling assu
 
 ## Function `quic_record_at`
 
-Gives a record of the ring.
+Returns the state-relative byte offset of a slot in the sent-packet ring.
 
 ### Signature
 
 ```
-quic_record_at(i) -> record
+quic_record_at(connection, index, offset) -> status
 ```
 
-### Arguments
+### Arguments and outputs
 
 | Name | Role | Type |
 |---|---|---|
-| `i` | input | u64: places after the oldest |
+| `connection` | input | 8-byte-aligned readable connection of at least 2216 bytes |
+| `index` | input | 8-byte-aligned readable little-endian u64 |
+| `offset` | output | 8-byte-aligned writable little-endian u64 |
 
-### Function never
+The connection fields used are the state-relative ring base `C_SENT` at
+0x890, record capacity `C_SENT_CAP` at 0x898, and oldest slot
+`C_SENT_HEAD` at 0x8a0. Each is a little-endian unsigned 64-bit value.
+Capacity is positive and at most 131071, and both the head and index are strictly less than
+capacity. The index is measured from the oldest slot. A scan requires
+`index < C_SENT_COUNT <= C_SENT_CAP`. Appending uses
+`index = C_SENT_COUNT < C_SENT_CAP` after reserving room.
 
-- Makes an OS call.
+The caller establishes that the ring begins at an aligned offset and that
+the full ring fits within the accessible state allocation without overflow.
+The caller supplies disjoint output storage outside the inputs, code and
+callee stack, retains ownership, and prevents concurrent changes. Invalid
+arguments violate the entry requirements.
+
+For valid arguments, the leaf writes
+`C_SENT + 128 * ((C_SENT_HEAD + index) mod C_SENT_CAP)` and returns status
+0. It reads only the three fields and the index, preserves both inputs and
+the nonvolatile registers, and does not access the ring or make an OS call.
+The caller adds its state base to obtain the address.
+
+[Tracking sent packets in RFC 9002 Appendix A.1](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.1)
+motivates the operation. The circular indexing and 128-byte record layout
+are repository requirements modeled by
+[`QuicRecordAt.lean`](../../lean/Reference/QuicRecordAt.lean).
 
 ### Limits
 
@@ -234,8 +257,7 @@ quic_record_at(i) -> record
 - Role: L0.
 - Symbol: `quic_record_at`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `i`.
+- Argument order: connection input, index input, then offset output.
 
 ## Function `quic_record_sent`
 
