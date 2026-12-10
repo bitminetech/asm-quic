@@ -610,4 +610,35 @@ theorem fetch_zero (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
     (fetch ()).run s = .ok (.F_RVC 0x4501) s := by
   exact Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x4501 upper atPC aligned compressed grant
 
+/-- The three successful stores modify only the selected physical bytes. -/
+def outputMemory (s : Machine) (a b c : BitVec 64) (value : BitVec 64) : Machine :=
+  Quic.RISCV64.LinuxRAM.patchRAM
+    (Quic.RISCV64.LinuxRAM.patchRAM
+      (Quic.RISCV64.LinuxRAM.patchRAM s a ((value >>> 16).truncate 8))
+      b ((value >>> 8).truncate 8)) c (value.truncate 8)
+
+theorem output_memory_frame (s : Machine) (a b c value : BitVec 64) (index : Nat)
+    (apartA : index ≠ a.toNat) (apartB : index ≠ b.toNat) (apartC : index ≠ c.toNat) :
+    (outputMemory s a b c value).mem[index]? = s.mem[index]? := by
+  unfold outputMemory
+  rw [Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ apartC,
+    Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ apartB,
+    Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ apartA]
+
+theorem output_memory_values (s : Machine) (a b c value : BitVec 64)
+    (ab : a ≠ b) (ac : a ≠ c) (bc : b ≠ c) :
+    (outputMemory s a b c value).mem[a.toNat]? = some ((value >>> 16).truncate 8) ∧
+    (outputMemory s a b c value).mem[b.toNat]? = some ((value >>> 8).truncate 8) ∧
+    (outputMemory s a b c value).mem[c.toNat]? = some (value.truncate 8) := by
+  have ab' : a.toNat ≠ b.toNat := fun h => ab (BitVec.eq_of_toNat_eq h)
+  have ac' : a.toNat ≠ c.toNat := fun h => ac (BitVec.eq_of_toNat_eq h)
+  have bc' : b.toNat ≠ c.toNat := fun h => bc (BitVec.eq_of_toNat_eq h)
+  unfold outputMemory
+  constructor
+  · rw [Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ ac',
+      Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ ab', Quic.RISCV64.LinuxRAM.patchRAM_at]
+  constructor
+  · rw [Quic.RISCV64.LinuxRAM.patchRAM_outside _ _ _ _ bc', Quic.RISCV64.LinuxRAM.patchRAM_at]
+  · exact Quic.RISCV64.LinuxRAM.patchRAM_at _ _ _
+
 end Quic.Put24.RISCV64

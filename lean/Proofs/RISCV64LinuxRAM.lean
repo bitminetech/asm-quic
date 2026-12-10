@@ -353,6 +353,16 @@ theorem registerByteWrite {s : RAMMachine} {pointer off physical : Address}
     ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
     Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
 
+theorem patchRAM_at (s : RAMMachine) (physical : Address) (byte : BitVec 8) :
+    (patchRAM s physical byte).mem[physical.toNat]? = some byte := by
+  simp [patchRAM]
+
+theorem patchRAM_outside (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (index : Nat) (apart : index ≠ physical.toNat) :
+    (patchRAM s physical byte).mem[index]? = s.mem[index]? := by
+  unfold patchRAM
+  simp [Std.ExtHashMap.getElem?_insert, Ne.symm apart]
+
 /-- Executable mapping grants for the actual Sail fetch granules. An aligned
     compressed fetch can require two bytes beyond the instruction itself. -/
 structure FetchGranules (mapping : LinuxMapping) (s : RAMMachine) (pc : Address)
