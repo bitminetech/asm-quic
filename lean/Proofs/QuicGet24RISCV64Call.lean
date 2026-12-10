@@ -59,7 +59,16 @@ private theorem pure_run {α : Type} (a : α) (m : RAMMachine) :
     (pure a : SailM α).run m = .ok a m := rfl
 
 /-- Compose the ten fetched retirements under explicit intermediate site grants. -/
-theorem retire_call_scoped (p : CallState) (output : BitVec 64) (h : SiteGrants p output) :
+theorem retire_call_prefixes (p : CallState) (output : BitVec 64) (h : SiteGrants p output) :
+    (retireSteps 1).run p.entry = .ok true (call1 p) ∧
+    (retireSteps 2).run p.entry = .ok true (call2 p) ∧
+    (retireSteps 3).run p.entry = .ok true (call3 p) ∧
+    (retireSteps 4).run p.entry = .ok true (call4 p) ∧
+    (retireSteps 5).run p.entry = .ok true (call5 p) ∧
+    (retireSteps 6).run p.entry = .ok true (call6 p) ∧
+    (retireSteps 7).run p.entry = .ok true (call7 p) ∧
+    (retireSteps 8).run p.entry = .ok true (call8 p) ∧
+    (retireSteps 9).run p.entry = .ok true (call9 p) ∧
     (retireSteps 10).run p.entry = .ok true (call10 p) := by
   have h0 : (retireFetched executeSite).run p.entry = .ok true (call1 p) := by
     simpa [call1, advance] using retire_load0 p.entry p.pc p.a h.pc h.fetch0 h.landing0 h.read0
@@ -129,7 +138,13 @@ theorem retire_call_scoped (p : CallState) (output : BitVec 64) (h : SiteGrants 
     simpa [call10, BitVec.add_assoc] using retire_return (call9 p) (p.pc + 30) p.target pc link
       h.fetch9 h.compressed9 h.targetAligned (by simpa [BitVec.add_assoc] using h.stagedCompressed)
       (by simpa [BitVec.add_assoc] using h.stagedLanding)
-  simp only [retireSteps, bind_run, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, ↓reduceIte, pure_run]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals simp only [retireSteps, bind_run, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, ↓reduceIte, pure_run]
+
+/-- The full call is the tenth prefix. -/
+theorem retire_call_scoped (p : CallState) (output : BitVec 64) (h : SiteGrants p output) :
+    (retireSteps 10).run p.entry = .ok true (call10 p) :=
+  (retire_call_prefixes p output h).2.2.2.2.2.2.2.2.2
 
 /-- The completed call returns through the caller's link and reports success. -/
 theorem call10_return_status (p : CallState) :
