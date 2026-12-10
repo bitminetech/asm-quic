@@ -157,4 +157,11 @@ def saveTail (base : BitVec 64) (s : State) : State :=
 def savePrologue (base : BitVec 64) (s : State) : State :=
   saveTail base ((program base).evalInst (.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-96))) s)
 
+structure SaveTailImage (base : BitVec 64) (m : Memory) : Prop where
+  fp : (program base).fetchMem m (base + 4) = some (.addSubImm .W64 .ADD (.gpr 29) .sp 0 false)
+  save1 : (program base).fetchMem m (base + 8) = some (.stp .W64 (.gpr 19) (.gpr 20) (.Offset .sp 16))
+  save2 : (program base).fetchMem m (base + 12) = some (.stp .W64 (.gpr 21) (.gpr 22) (.Offset .sp 32))
+  save3 : (program base).fetchMem m (base + 16) = some (.stp .W64 (.gpr 23) (.gpr 24) (.Offset .sp 48))
+  save4 : (program base).fetchMem m (base + 20) = some (.stp .W64 (.gpr 25) (.gpr 26) (.Offset .sp 64))
+  save5 : (program base).fetchMem m (base + 24) = some (.stp .W64 (.gpr 27) (.gpr 28) (.Offset .sp 80))
 end Quic.TlsHash.ARM64
