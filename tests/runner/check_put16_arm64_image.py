@@ -86,7 +86,7 @@ def check(artifact, image_file, digest, symbol="quic_put16", image_size=28, imag
             raise ValueError("unsupported ELF relocation table")
         for pos in range(offset, offset + size, entsize):
             reloc_address, = unpack("<Q", pos)
-            if address + image_offset <= reloc_address < address + image_offset + image_size:
+            if address <= reloc_address < address + length:
                 raise ValueError("relocation affects the helper image")
     print(f"PASS scoped linked image: {artifact} SHA-256 {hashlib.sha256(data).hexdigest()}")
     print("Theorem, caller paths and runtime loader binding require separate checks.")
