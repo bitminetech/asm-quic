@@ -1,5 +1,9 @@
 # `quic_nonce` reference and development boundary
 
+The [target-qualified development baseline](../formal/quic-nonce.md) records
+the later seven-profile replay and linked caller evidence. The scoped checks
+below formed the fetched execution basis for that work.
+
 The [nonce reference](../../lean/Reference/QuicNonce.lean) preserves the full
 unsigned 64-bit input range of the existing internal ABI. It uses the formula
 from the pinned [EthLib nonce definition](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Protection.lean)

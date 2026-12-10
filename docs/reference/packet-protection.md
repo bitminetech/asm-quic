@@ -358,7 +358,7 @@ quic_nonce(keys, pn, dst) -> status
 ### Caller must
 
 - Provide the declared extents at addresses aligned to 8 bytes, with the output disjoint from both inputs, code and the callee's stack.
-- Keep buffers valid for the call and synchronize access to the output. Keep `PacketKeys` and the resulting nonce private. Preparation, invocation timing and use of results are the caller's responsibility.
+- Keep inputs and executable bytes stable and own exclusive output access for the call, including across aliases and concurrent accesses. Protect the caller's return context. Keep `PacketKeys`, prior output contents and the resulting nonce private. The caller controls preparation, invocation timing and use of results and clobbers.
 
 ### Returns
 
@@ -377,7 +377,9 @@ quic_nonce(keys, pn, dst) -> status
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Modeled retired instructions: 14 on x86-64, 12 on ARM64, 82 on RV64GC.
+- Stack footprint: 8 bytes on x86-64 for the saved return address and zero bytes on ARM64 and RV64GC.
+- No scratch capacity.
 
 ### ABI
 
@@ -388,14 +390,19 @@ quic_nonce(keys, pn, dst) -> status
 
 ### Proofs
 
-The [development verification record](../models/quic-nonce.md) describes
-exact linked artifact checks, entry conditions and timing assumptions.
+The [development baseline record](../formal/quic-nonce.md) identifies the
+target runtime premises and the exact linked runners. Each entry registers
+proof ID `equal` for the internal L0 core boundary.
 
-| ISA | Candidate theorem | Expected statement |
-|---|---|---|
-| x86-64 | [`Quic.Nonce.X86_64.equal`](../../lean/Proofs/QuicNonceX86_64.lean) | [`expectedType`](../../lean/Expected/QuicNonceX86_64.lean) |
-| ARM64 | [`Quic.Nonce.ARM64.equal`](../../lean/Proofs/QuicNonceARM64.lean) | [`expectedType`](../../lean/Expected/QuicNonceARM64.lean) |
-| RISC-V | [`Quic.Nonce.RISCV64.equal`](../../lean/Proofs/QuicNonceRISCV64.lean) | [`expectedType`](../../lean/Expected/QuicNonceRISCV64.lean) |
+| Target | Boundary | Candidate theorem | Expected statement |
+|---|---|---|---|
+| Linux x86-64 | ELF core | [`Quic.Nonce.X86_64.linux_equal`](../../lean/Proofs/QuicNonceX86Baseline.lean) | [`LinuxExpected`](../../lean/Expected/QuicNonceX86Baseline.lean) |
+| Windows x86-64 | PE core | [`Quic.Nonce.X86_64.windows_equal`](../../lean/Proofs/QuicNonceX86Baseline.lean) | [`WindowsExpected`](../../lean/Expected/QuicNonceX86Baseline.lean) |
+| macOS x86-64 | Mach-O core | [`Quic.Nonce.X86_64.macos_equal`](../../lean/Proofs/QuicNonceX86Baseline.lean) | [`MacosExpected`](../../lean/Expected/QuicNonceX86Baseline.lean) |
+| Linux ARM64 | ELF core | [`Quic.Nonce.ARM64.linux_equal`](../../lean/Proofs/QuicNonceARM64Baseline.lean) | [`LinuxExpected`](../../lean/Expected/QuicNonceARM64Baseline.lean) |
+| Windows ARM64 | PE core | [`Quic.Nonce.ARM64.windows_equal`](../../lean/Proofs/QuicNonceARM64Baseline.lean) | [`WindowsExpected`](../../lean/Expected/QuicNonceARM64Baseline.lean) |
+| macOS ARM64 | Mach-O core | [`Quic.Nonce.ARM64.macos_equal`](../../lean/Proofs/QuicNonceARM64Baseline.lean) | [`MacosExpected`](../../lean/Expected/QuicNonceARM64Baseline.lean) |
+| Linux RV64GC | ELF core | [`Quic.Nonce.RISCV64.linux_equal`](../../lean/Proofs/QuicNonceRVBaseline.lean) | [`LinuxExpected`](../../lean/Expected/QuicNonceRVBaseline.lean) |
 
 ## Function `quic_hp_mask`
 
