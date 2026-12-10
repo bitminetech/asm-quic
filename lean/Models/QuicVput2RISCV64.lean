@@ -46,4 +46,28 @@ def retireSteps : Nat → SailM Bool
       let retired ← Quic.RISCV64.LinuxRAM.retireFetched executeSite
       if retired then retireSteps n else pure false
 
+/-- Explicit successive retirement states of the seven-instruction helper. -/
+def afterLoad (s : Machine) (pc value : BitVec 64) : Machine :=
+  put (put (put s .nextPC (pc + 2)) .x12 value) .PC (pc + 2)
+
+def afterShift8 (s : Machine) (pc value : BitVec 64) : Machine :=
+  put (put (put (afterLoad s pc value) .nextPC (pc + 6)) .x13 (value >>> 8)) .PC (pc + 6)
+
+def afterOri (s : Machine) (pc value : BitVec 64) : Machine :=
+  put (put (put (afterShift8 s pc value) .nextPC (pc + 10)) .x13 ((value >>> 8) ||| 64#64)) .PC (pc + 10)
+
+def afterStore0 (s : Machine) (pc value physical0 : BitVec 64) : Machine :=
+  put (Quic.RISCV64.LinuxRAM.patchRAM (put (afterOri s pc value) .nextPC (pc + 14))
+    physical0 (((value >>> 8).truncate 8) ||| 64#8)) .PC (pc + 14)
+
+def afterStore1 (s : Machine) (pc value physical0 physical1 : BitVec 64) : Machine :=
+  put (Quic.RISCV64.LinuxRAM.patchRAM (put (afterStore0 s pc value physical0) .nextPC (pc + 18))
+    physical1 (value.truncate 8)) .PC (pc + 18)
+
+def afterZero (s : Machine) (pc value physical0 physical1 : BitVec 64) : Machine :=
+  put (put (put (afterStore1 s pc value physical0 physical1) .nextPC (pc + 20)) .x10 0) .PC (pc + 20)
+
+def afterReturn (s : Machine) (pc value physical0 physical1 target : BitVec 64) : Machine :=
+  put (put (put (afterZero s pc value physical0 physical1) .nextPC (pc + 22)) .nextPC target) .PC target
+
 end Quic.Vput2.RISCV64
