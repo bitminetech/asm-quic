@@ -138,11 +138,29 @@ The expected-only OLean archive SHA-256 is
 Fresh Lean 4.29.1 replay type-checked the theorem against these imports and
 reported only `propext`, `Classical.choice` and `Quot.sound`.
 
-The ARM64 and x86-64 results cover all packet-number spaces and arithmetic
-outcomes under the modeled entry assumptions. The assembly baseline
-`equal` and fetched execution for valid spaces where variance scaling fits
-on RISC-V remain open. Whole-caller execution, runtime loader state and
-microarchitectural timing are also open.
+## Fetched RISC-V execution after the variance check
+
+[The remaining RISC-V statement](../../lean/Expected/QuicPTOPeriodRISCV64Remaining.lean)
+covers every valid packet-number space whose variance scaling fits.
+`Quic.PTOPeriod.RISCV64.remaining_equal` proves the exact public trace
+through each success or rejection route, with a 30-instruction bound.
+The proof specifies the output patch and normal return, and proves
+preservation of the required registers. The ordinary RAM platform
+premises identify the physical output word and separate it from the
+physical footprint of the translation state and scoped code/input reads.
+
+The expected sources were sealed from `7615ba12bd81ee4f1b7a1e23ce654984030c8dc6`
+with SHA-256 `aced11baf472ec38a0ddf12b3bdab909a7ac6c1e57a2daeebbdb434644376796`.
+The expected-only OLean archive SHA-256 is
+`98459250c4185e44fb124e47a7369f040acfd70b692390e0c79fa4a92b1ab44a`.
+Fresh Lean 4.29.1 replay rebuilt the RAM proofs, checked both RISC-V
+arithmetic execution statements against these imports, and reported only
+`propext`, `Classical.choice` and `Quot.sound`.
+
+The ARM64, x86-64, and RISC-V results cover all packet-number spaces and
+arithmetic outcomes under the modeled entry assumptions. The combined
+assembly baseline `equal`, whole-caller execution, runtime loader state,
+and microarchitectural timing remain open.
 
 ## Seven linked development runners
 
