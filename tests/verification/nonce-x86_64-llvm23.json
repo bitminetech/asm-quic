@@ -1,0 +1,90 @@
+{
+  "symbol": "quic_nonce",
+  "format": "elf64-x86-64",
+  "instructions": [
+    {
+      "offset": 0,
+      "bytes": "488b4710",
+      "asm": "mov rax, qword ptr [rdi + 0x10]",
+      "model": "loadLowIV: mov q (reg rax) (mem rdi + 16)"
+    },
+    {
+      "offset": 4,
+      "bytes": "8b4f18",
+      "asm": "mov ecx, dword ptr [rdi + 0x18]",
+      "model": "loadHighIV: mov d (reg rcx) (mem rdi + 24)"
+    },
+    {
+      "offset": 7,
+      "bytes": "4c8b06",
+      "asm": "mov r8, qword ptr [rsi]",
+      "model": "loadNumber: mov q (reg r8) (mem rsi)"
+    },
+    {
+      "offset": 10,
+      "bytes": "490fc8",
+      "asm": "bswap r8",
+      "model": "reverseNumber: bswap q r8"
+    },
+    {
+      "offset": 13,
+      "bytes": "4d89c1",
+      "asm": "mov r9, r8",
+      "model": "copyNumber: mov q (reg r9) (reg r8)"
+    },
+    {
+      "offset": 16,
+      "bytes": "49c1e120",
+      "asm": "shl r9, 0x20",
+      "model": "shiftLeft: shift shl q (reg r9) (imm8 32)"
+    },
+    {
+      "offset": 20,
+      "bytes": "4c31c8",
+      "asm": "xor rax, r9",
+      "model": "xorLowIV: bin xor q (reg rax) (reg r9)"
+    },
+    {
+      "offset": 23,
+      "bytes": "49c1e820",
+      "asm": "shr r8, 0x20",
+      "model": "shiftRight: shift shr q (reg r8) (imm8 32)"
+    },
+    {
+      "offset": 27,
+      "bytes": "4431c1",
+      "asm": "xor ecx, r8d",
+      "model": "xorHighIV: bin xor d (reg rcx) (reg r8)"
+    },
+    {
+      "offset": 30,
+      "bytes": "488902",
+      "asm": "mov qword ptr [rdx], rax",
+      "model": "storeLow: mov q (mem rdx) (reg rax)"
+    },
+    {
+      "offset": 33,
+      "bytes": "894a08",
+      "asm": "mov dword ptr [rdx + 0x8], ecx",
+      "model": "storeHigh: mov d (mem rdx + 8) (reg rcx)"
+    },
+    {
+      "offset": 36,
+      "bytes": "c7420c00000000",
+      "asm": "mov dword ptr [rdx + 0xc], 0x0",
+      "model": "storePadding: mov d (mem rdx + 12) (imm 0)"
+    },
+    {
+      "offset": 43,
+      "bytes": "31c0",
+      "asm": "xor eax, eax",
+      "model": "clearStatus: bin xor d (reg rax) (reg rax)"
+    },
+    {
+      "offset": 45,
+      "bytes": "c3",
+      "asm": "ret",
+      "model": "returnInstruction: ret"
+    }
+  ]
+}
