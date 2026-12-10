@@ -99,4 +99,19 @@ structure CallImage (base delta : BitVec 64) (m : Memory) : Prop where
   second : (program base).fetchMem m (base + 32) = some (.addSubImm .W64 .ADD .x0 .x0 704 false)
   branch : (program base).fetchMem m (base + 36) = some (.bl delta)
 
+def savedPair (a b : Reg) : Prop :=
+  (a = .gpr 19 ∧ b = .gpr 20) ∨ (a = .gpr 21 ∧ b = .gpr 22) ∨
+  (a = .gpr 23 ∧ b = .gpr 24) ∨ (a = .gpr 25 ∧ b = .gpr 26) ∨
+  (a = .gpr 27 ∧ b = .gpr 28)
+
+def restoreOne (base : BitVec 64) (s : State) (off : BitVec 64) (a b : Reg) : State :=
+  (program base).evalInst (.ldp .W64 false a b (.Offset .sp off)) s
+
+def restoreFive (base : BitVec 64) (s : State) : State :=
+  let s1 := restoreOne base s 80 (.gpr 27) (.gpr 28)
+  let s2 := restoreOne base s1 64 (.gpr 25) (.gpr 26)
+  let s3 := restoreOne base s2 48 (.gpr 23) (.gpr 24)
+  let s4 := restoreOne base s3 32 (.gpr 21) (.gpr 22)
+  restoreOne base s4 16 (.gpr 19) (.gpr 20)
+
 end Quic.TlsHash.ARM64
