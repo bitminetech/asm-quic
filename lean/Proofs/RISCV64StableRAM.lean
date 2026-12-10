@@ -59,6 +59,25 @@ theorem frame_patch (footprint : Nat → Prop) (s : RAMMachine)
   intro equal
   exact separate (equal ▸ hi)
 
+/-- Three ordinary scratch updates form a framed instruction effect. -/
+theorem frame_three_registers (footprint : Nat → Prop) (s : RAMMachine)
+    (r1 : Register) (v1 : RegisterType r1) (h1 : ScratchRegister r1)
+    (r2 : Register) (v2 : RegisterType r2) (h2 : ScratchRegister r2)
+    (r3 : Register) (v3 : RegisterType r3) (h3 : ScratchRegister r3) :
+    ProtectedFrame footprint s (put (put (put s r1 v1) r2 v2) r3 v3) := by
+  exact frame_trans (frame_trans (frame_put footprint s r1 v1 h1)
+    (frame_put footprint _ r2 v2 h2)) (frame_put footprint _ r3 v3 h3)
+
+/-- A scratch update, non-aliasing store and further scratch update form a
+framed instruction effect. -/
+theorem frame_register_store_register (footprint : Nat → Prop) (s : RAMMachine)
+    (r1 : Register) (v1 : RegisterType r1) (h1 : ScratchRegister r1)
+    (physical : Address) (byte : BitVec 8) (separate : ¬ footprint physical.toNat)
+    (r2 : Register) (v2 : RegisterType r2) (h2 : ScratchRegister r2) :
+    ProtectedFrame footprint s (put (patchRAM (put s r1 v1) physical byte) r2 v2) := by
+  exact frame_trans (frame_trans (frame_put footprint s r1 v1 h1)
+    (frame_patch footprint _ physical byte separate)) (frame_put footprint _ r2 v2 h2)
+
 /-- The RV64GC compressed-instruction profile is unchanged by a protected frame. -/
 theorem zca_of_frame {footprint : Nat → Prop} {s t : RAMMachine}
     (frame : ProtectedFrame footprint s t)
