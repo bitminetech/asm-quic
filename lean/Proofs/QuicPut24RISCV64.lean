@@ -987,6 +987,83 @@ theorem six_instruction_prefix (s : Machine) (pc value pointer physical0 physica
   exact retireSteps_append_one 5 s _ _ hprefix
     (retire_third_store s pc value pointer physical0 physical1 physical2 destination fetched landing ram)
 
+theorem seven_instruction_prefix (s : Machine) (pc value physical0 physical1 physical2 : BitVec 64)
+    (hprefix : (retireSteps 6).run s = .ok true (afterStore2 s pc value physical0 physical1 physical2))
+    (fetched : (fetch ()).run (afterStore2 s pc value physical0 physical1 physical2) =
+      .ok (.F_RVC 0x4501) (afterStore2 s pc value physical0 physical1 physical2))
+    (compressed : (currentlyEnabled .Ext_Zca).run (afterStore2 s pc value physical0 physical1 physical2) =
+      .ok true (afterStore2 s pc value physical0 physical1 physical2)) :
+    (retireSteps 7).run s = .ok true (afterZero s pc value physical0 physical1 physical2) := by
+  have atPC : (afterStore2 s pc value physical0 physical1 physical2).regs.get? .PC = some (pc + 22) :=
+    Quic.RISCV64.LinuxRAM.read_put _ .PC _
+  have result := retire_zero (afterStore2 s pc value physical0 physical1 physical2) (pc + 22)
+    atPC fetched compressed
+  apply retireSteps_append_one 6 s _ _ hprefix
+  simpa [afterZero, BitVec.add_assoc] using result
+
+theorem eight_instruction_prefix (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64)
+    (hprefix : (retireSteps 7).run s = .ok true (afterZero s pc value physical0 physical1 physical2))
+    (link : (afterZero s pc value physical0 physical1 physical2).regs.get? .x1 = some target)
+    (fetched : (fetch ()).run (afterZero s pc value physical0 physical1 physical2) =
+      .ok (.F_RVC 0x8082) (afterZero s pc value physical0 physical1 physical2))
+    (compressed : (currentlyEnabled .Ext_Zca).run (afterZero s pc value physical0 physical1 physical2) =
+      .ok true (afterZero s pc value physical0 physical1 physical2))
+    (aligned : Sail.BitVec.access target 0 = 0#1)
+    (stagedCompressed : (currentlyEnabled .Ext_Zca).run
+      (put (afterZero s pc value physical0 physical1 physical2) .nextPC (pc + 26)) =
+      .ok true (put (afterZero s pc value physical0 physical1 physical2) .nextPC (pc + 26)))
+    (stagedLanding : (currentlyEnabled .Ext_Zicfilp).run
+      (put (afterZero s pc value physical0 physical1 physical2) .nextPC (pc + 26)) =
+      .ok false (put (afterZero s pc value physical0 physical1 physical2) .nextPC (pc + 26))) :
+    (retireSteps 8).run s = .ok true (afterReturn s pc value physical0 physical1 physical2 target) := by
+  have atPC : (afterZero s pc value physical0 physical1 physical2).regs.get? .PC = some (pc + 24) :=
+    Quic.RISCV64.LinuxRAM.read_put _ .PC _
+  have result := retire_return (afterZero s pc value physical0 physical1 physical2) (pc + 24) target
+    atPC link fetched compressed aligned
+    (by simpa [BitVec.add_assoc] using stagedCompressed)
+    (by simpa [BitVec.add_assoc] using stagedLanding)
+  apply retireSteps_append_one 7 s _ _ hprefix
+  simpa [afterReturn, BitVec.add_assoc] using result
+
+theorem after_return_memory (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) :
+    (afterReturn s pc value physical0 physical1 physical2 target).mem =
+      (outputMemory s physical0 physical1 physical2 value).mem := rfl
+
+theorem after_return_pc (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) :
+    (afterReturn s pc value physical0 physical1 physical2 target).regs.get? .PC = some target :=
+  Quic.RISCV64.LinuxRAM.read_put _ .PC _
+
+theorem after_return_status (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) :
+    (afterReturn s pc value physical0 physical1 physical2 target).regs.get? .x10 = some 0 := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (afterZero s pc value physical0 physical1 physical2)
+      .nextPC (pc + 26)) .nextPC target) .PC target).regs.get? .x10 = some 0
+  erw [Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x10 _ (by decide),
+    Quic.RISCV64.LinuxRAM.read_put_other _ .nextPC .x10 _ (by decide),
+    Quic.RISCV64.LinuxRAM.read_put_other _ .nextPC .x10 _ (by decide)]
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (afterStore2 s pc value physical0 physical1 physical2)
+      .nextPC (pc + 24)) .x10 0) .PC (pc + 24)).regs.get? .x10 = some 0
+  erw [Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x10 _ (by decide)]
+  exact Quic.RISCV64.LinuxRAM.read_put _ .x10 _
+
+theorem after_return_reference (s : Machine) (pc physical0 physical1 physical2 target : BitVec 64)
+    (value : UInt64) (ab : physical0 ≠ physical1) (ac : physical0 ≠ physical2)
+    (bc : physical1 ≠ physical2) :
+    let out := afterReturn s pc value.toBitVec physical0 physical1 physical2 target
+    [(out.mem[physical0.toNat]?).getD 0, (out.mem[physical1.toNat]?).getD 0,
+      (out.mem[physical2.toNat]?).getD 0] = (Quic.Put24.encode value).map UInt8.toBitVec := by
+  dsimp only
+  rw [after_return_memory]
+  exact output_memory_reference s physical0 physical1 physical2 value ab ac bc
+
+theorem after_return_frame (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64)
+    (index : Nat) (ha : index ≠ physical0.toNat) (hb : index ≠ physical1.toNat)
+    (hc : index ≠ physical2.toNat) :
+    (afterReturn s pc value physical0 physical1 physical2 target).mem[index]? = s.mem[index]? := by
+  rw [after_return_memory]
+  exact output_memory_frame s physical0 physical1 physical2 value index ha hb hc
+
 /-- Extend the established load/shift prefix by the first concrete store. -/
 theorem three_instruction_prefix (s : Machine) (pc value pointer physical : BitVec 64)
     (hprefix : (retireSteps 2).run s = .ok true (afterShift16 s pc value))

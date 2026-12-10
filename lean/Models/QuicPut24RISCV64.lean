@@ -68,4 +68,12 @@ def afterStore2 (s : Machine) (pc value physical0 physical1 physical2 : BitVec 6
   put (Quic.RISCV64.LinuxRAM.patchRAM (put (afterStore1 s pc value physical0 physical1) .nextPC (pc + 22))
     physical2 (value.truncate 8)) .PC (pc + 22)
 
+def afterZero (s : Machine) (pc value physical0 physical1 physical2 : BitVec 64) : Machine :=
+  put (put (put (afterStore2 s pc value physical0 physical1 physical2) .nextPC (pc + 24))
+    .x10 0) .PC (pc + 24)
+
+def afterReturn (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) : Machine :=
+  put (put (put (afterZero s pc value physical0 physical1 physical2) .nextPC (pc + 26))
+    .nextPC target) .PC target
+
 end Quic.Put24.RISCV64
