@@ -1075,6 +1075,32 @@ theorem protected_after_zero (footprint : Nat → Prop) (s : Machine)
       (by intro h; exact sep1 (h ▸ member))
       (by intro h; exact sep2 (h ▸ member))
 
+/-- The return fetch follows from the entry grant and preserved platform
+    footprint; the upper two bytes of its fetch granule remain arbitrary. -/
+theorem return_fetch_from_entry
+    {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
+    {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
+    (s : Machine) (pc value physical0 physical1 physical2 : BitVec 64) (high : BitVec 16)
+    (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat)
+    (sep2 : ¬ footprint physical2.toNat)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64)
+    (aligned : Sail.BitVec.access (pc + 24) 0 = 0#1)
+    (wordScope : scope (pc + 24) 4 (.InstructionFetch ()))
+    (lowScope : scope (pc + 24) 2 (.InstructionFetch ()))
+    (upperScope : scope (pc + 24 + 2) 2 (.InstructionFetch ()))
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s (pc + 24) 0x8082 high) :
+    (fetch ()).run (afterZero s pc value physical0 physical1 physical2) =
+      .ok (.F_RVC 0x8082) (afterZero s pc value physical0 physical1 physical2) := by
+  have frame := protected_after_zero footprint s pc value physical0 physical1 physical2 sep0 sep1 sep2
+  have next := Quic.RISCV64.LinuxRAM.fetchGranules_of_frame platform frame (pc + 24) 0x8082 high
+    wordScope lowScope upperScope grant
+  have atPC : (afterZero s pc value physical0 physical1 physical2).regs.get? .PC = some (pc + 24) :=
+    Quic.RISCV64.LinuxRAM.read_put _ .PC _
+  have compressed := Quic.RISCV64.LinuxRAM.zca_of_frame frame misa
+  have fetched := Quic.RISCV64.LinuxRAM.fetch_from_mapping (pc + 24) 0x8082 high atPC aligned compressed next
+  simpa [isRVC] using fetched
+
 theorem after_return_pc (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) :
     (afterReturn s pc value physical0 physical1 physical2 target).regs.get? .PC = some target :=
   Quic.RISCV64.LinuxRAM.read_put _ .PC _
