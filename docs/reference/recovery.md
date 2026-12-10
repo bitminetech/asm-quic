@@ -696,6 +696,11 @@ retransmission in §7.3.2 is outside this helper's state transition.
 - Convention: core ABI per ARCHITECTURE.md section 6.
 - Argument order: `conn`, `sent_time`, `now`.
 
+### Verification
+
+See [the development evidence](../models/quic-cc-lost.md) for the Lean model
+and linked runner checks.
+
 ## Function `quic_set_loss_timer`
 
 Sets the loss detection timer (RFC 9002 section 6.2).
