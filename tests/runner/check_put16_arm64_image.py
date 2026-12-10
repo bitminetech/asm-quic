@@ -12,10 +12,16 @@ from pathlib import Path
 import struct
 
 
-def check(artifact, image_file, digest):
+def check(artifact, image_file, digest, symbol="quic_put16", image_size=28, image_offset=0, symbol_size=None):
+    if not symbol.isascii() or not symbol.isidentifier() or image_size <= 0 or image_offset < 0:
+        raise ValueError("invalid pinned symbol or byte range")
+    if symbol_size is None:
+        symbol_size = image_size
+    if symbol_size <= 0 or image_offset + image_size > symbol_size:
+        raise ValueError("byte range extends beyond the pinned symbol size")
     expected = image_file.read_bytes()
-    if len(expected) != 28 or hashlib.sha256(expected).hexdigest() != digest:
-        raise ValueError("the external 28-byte image does not match the trusted digest")
+    if len(expected) != image_size or hashlib.sha256(expected).hexdigest() != digest:
+        raise ValueError("the external image does not match the pinned length and digest")
     data = artifact.read_bytes()
 
     def unpack(fmt, offset):
@@ -49,12 +55,12 @@ def check(artifact, image_file, digest):
             end = names.find(b"\0", name)
             if end < 0:
                 raise ValueError("unterminated ELF symbol name")
-            if names[name:end] == b"quic_put16":
+            if names[name:end] == symbol.encode("ascii"):
                 symbols.append((info, section_index, value, length))
     if len(symbols) != 1:
-        raise ValueError("expected exactly one quic_put16 symbol")
+        raise ValueError(f"expected exactly one {symbol} symbol")
     info, index, address, length = symbols[0]
-    if info & 15 != 2 or index >= shnum or length != len(expected):
+    if info & 15 != 2 or index >= shnum or length != symbol_size:
         raise ValueError("helper symbol has the wrong type, section, or size")
     section = sections[index]
     if section[1] != 1 or not section[2] & 4 or address < section[3]:
@@ -62,13 +68,14 @@ def check(artifact, image_file, digest):
     relative = address - section[3]
     if relative + length > section[5]:
         raise ValueError("helper extends beyond its section")
-    start = section[4] + relative
-    if start + length > len(data) or data[start:start + length] != expected:
+    symbol_start = section[4] + relative
+    start = symbol_start + image_offset
+    if start + image_size > len(data) or data[start:start + image_size] != expected:
         raise ValueError("linked helper bytes differ from the externally pinned image")
     segments = [unpack("<IIQQQQQQ", phoff + i * phsize) for i in range(phnum)]
     if not any(p[0] == 1 and p[1] & 1 and p[3] <= address and
                address + length <= p[3] + p[5] and
-               p[2] + address - p[3] == start for p in segments):
+               p[2] + address - p[3] == symbol_start for p in segments):
         raise ValueError("helper is not covered by an executable file-backed load segment")
     for section in sections:
         if section[1] not in (4, 9):  # SHT_RELA / SHT_REL
@@ -79,7 +86,7 @@ def check(artifact, image_file, digest):
             raise ValueError("unsupported ELF relocation table")
         for pos in range(offset, offset + size, entsize):
             reloc_address, = unpack("<Q", pos)
-            if address <= reloc_address < address + length:
+            if address + image_offset <= reloc_address < address + image_offset + image_size:
                 raise ValueError("relocation affects the helper image")
     print(f"PASS scoped linked image: {artifact} SHA-256 {hashlib.sha256(data).hexdigest()}")
     print("Theorem, caller paths and runtime loader binding require separate checks.")
@@ -90,10 +97,15 @@ def main():
     parser.add_argument("artifact", type=Path)
     parser.add_argument("trusted_image", type=Path)
     parser.add_argument("trusted_sha256")
+    parser.add_argument("--symbol", default="quic_put16")
+    parser.add_argument("--image-size", type=int, default=28)
+    parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--symbol-size", type=int)
     args = parser.parse_args()
     if len(args.trusted_sha256) != 64 or any(c not in "0123456789abcdef" for c in args.trusted_sha256):
         parser.error("trusted_sha256 must be a lowercase SHA-256")
-    check(args.artifact, args.trusted_image, args.trusted_sha256)
+    check(args.artifact, args.trusted_image, args.trusted_sha256, args.symbol,
+          args.image_size, args.offset, args.symbol_size)
 
 
 if __name__ == "__main__":
