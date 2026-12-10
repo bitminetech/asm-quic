@@ -9,7 +9,7 @@ FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f0
 ARG TARGETARCH
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        ca-certificates curl xz-utils zstd python3 qemu-user \
+        binutils ca-certificates curl xz-utils zstd python3 qemu-user \
         libc6-dev libgcc-14-dev \
         libc6-dev-amd64-cross libgcc-14-dev-amd64-cross \
         libc6-dev-arm64-cross libgcc-14-dev-arm64-cross \
