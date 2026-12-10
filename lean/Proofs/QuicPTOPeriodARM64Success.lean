@@ -693,7 +693,7 @@ theorem success_equal : ExpectedSuccess := by
     fetchedFinish base s u e pc' mem' live' conn' out' sum regs' amb' shiftFit (hv ▸ ref)
   refine ⟨t, ?_, memory, ret, ?_⟩
   · simpa only [successTrace, List.append_assoc] using joinTrace start (joinTrace middle finish)
-  · 
+  ·
     unfold successTrace routeTrace
     by_cases app : (inputs s).space = 2#64
     · simp [app]
