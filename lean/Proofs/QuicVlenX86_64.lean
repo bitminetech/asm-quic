@@ -432,6 +432,49 @@ theorem short_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = ba
     simp [pathState, path, h, offsets, instructions] at * <;>
     simp_all [a, b, c, d, e, instructions, BitVec.add_assoc]
 
+set_option maxHeartbeats 2000000 in
+theorem second_pc (base : Val) (s : Cpu) (live : s.ms = none) (start : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (lo : 64 ≤ (s.mem.readSize .q s.regs.rdi).toNat)
+    (hi : (s.mem.readSize .q s.regs.rdi).toNat < 16384)
+    (i : Nat) (index : i < 10) :
+    (pathState s i).rip = base + BitVec.ofNat 64 offsets[(path s)[i]!]! ∧
+    (pathState s i).ms = none := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  let d := step instructions[3]! c
+  let e := step instructions[4]! d
+  let f := step instructions[5]! e
+  have ha := load_effect s live
+  have hb := mov_effect a (by simpa [a, instructions] using ha.2.2.2) 1 5
+  have hc := cmp_effect b (by simpa [b, instructions] using hb.2.2.2) 64 4
+  have dest1 : c.rip + BitVec.ofNat 64 2 + 33 = base + 47 := by
+    simp [c, b, a, instructions] at hc hb ha ⊢
+    rw [hc.2.1, hb.2.1, ha.2.1, start]
+    bv_decide
+  have hd := branch_effect c (by simpa [c, instructions] using hc.2.2.2.1) 33 (base + 47) dest1 can
+  have he := mov_effect d (by simpa [d, instructions] using hd.2.2.1) 2 5
+  have hf := cmp_effect e (by simpa [e, instructions] using he.2.2.2) 16384 7
+  have dest2 : f.rip + BitVec.ofNat 64 2 + 19 = base + 47 := by
+    simp [f, e, d, c, b, a, instructions] at hf he hd hc hb ha ⊢
+    rw [hf.2.1, he.2.1, hd.2.2.2.2, hc.2.1, hb.2.1, ha.2.1, start]
+    simp_all [BitVec.ult, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
+    bv_decide
+  have hg := branch_effect f (by simpa [f, instructions] using hf.2.2.2.1) 19 (base + 47) dest2 can
+  have h1 : ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 := by omega
+  let q := pathState s 7
+  have hq := second_path base s live start can lo hi
+  have hr := store_effect q (by simpa [q] using hq.2.1)
+  have hs := body_effect base s live start can (by omega)
+  simp [fuel, h1, hi] at hs
+  simp [q, pathState, path, h1, hi, instructions] at hr
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 := by omega
+  rcases cases with z | z | z | z | z | z | z | z | z | z <;> subst i <;>
+    simp [pathState, path, h1, hi, offsets, instructions] at * <;>
+    simp_all [a, b, c, d, e, f, q, instructions, BitVec.ult, BitVec.add_assoc, show ¬ (s.mem.readSize .q s.regs.rdi).toNat < 64 by omega]
+
+#print axioms second_pc
 #print axioms short_pc
 #print axioms path_effect
 #print axioms body_effect
