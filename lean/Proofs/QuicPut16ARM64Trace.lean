@@ -52,4 +52,18 @@ theorem no_effect_trace (base : BitVec 64) (s : State) (entry : ScopedEntry base
     prefix_three base s entry, prefix_two, prefix_one base s entry]
   rfl
 
+set_option maxHeartbeats 800000 in
+/-- Every listed observation is derived from the decoded instruction's
+actual width and effective-address expression in the pinned evaluator. -/
+theorem instruction_projection (base : BitVec 64) (s : State) :
+    (instructionObservations base s).flatMap (fun x => x.getD []) = observations base s := by
+  simp [instructionObservations, observations, instructions, observeInstruction,
+    evalAddrMode, MemWidth.bytes, List.range_succ]
+
+set_option maxHeartbeats 800000 in
+/-- No instruction in the executed list is outside the projection's scope. -/
+theorem instruction_projection_complete (base : BitVec 64) (s : State) :
+    (instructionObservations base s).map Option.isSome = List.replicate 7 true := by
+  simp [instructionObservations, instructions, observeInstruction, List.range_succ]
+
 end Quic.Put16.ARM64
