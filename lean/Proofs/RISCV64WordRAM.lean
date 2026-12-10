@@ -90,4 +90,22 @@ theorem virtualWordWrite {s : RAMMachine} {address physical : Address}
     is_store_conditional]
 
 
+/-- The word store leaves every physical byte outside its eight-byte footprint unchanged. -/
+theorem patchWord_outside (s : RAMMachine) (physical value : Address) (index : Nat)
+    (outside : ∀ i, i < 8 → index ≠ (physical + BitVec.ofNat 64 i).toNat) :
+    (patchWord s physical value).mem[index]? = s.mem[index]? := by
+  have loop (xs : List Nat) (m : RAMMachine)
+      (h : ∀ i ∈ xs, index ≠ (physical + BitVec.ofNat 64 i).toNat) :
+      (xs.foldl (fun q i => patchRAM q (physical + BitVec.ofNat 64 i)
+        ((value >>> (8 * i)).setWidth 8)) m).mem[index]? = m.mem[index]? := by
+    induction xs generalizing m with
+    | nil => rfl
+    | cons i rest ih =>
+      simp only [List.foldl_cons]
+      rw [ih _ (by intro j hj; exact h j (by simp [hj]))]
+      exact patchRAM_outside _ _ _ _ (h i (by simp))
+  apply loop
+  intro i hi
+  exact outside i (List.mem_range.mp hi)
+
 end Quic.RISCV64.WordRAM
