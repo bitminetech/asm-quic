@@ -12,6 +12,26 @@
  * x19 the connection, x20 the TLS block, in the functions that take them.
  */
 
+/* Stage aligned, disjoint buffers for the section 6 interface. */
+.macro PUT24_TO_PACKET off=0
+    str     x1, [sp, #\off]
+    str     x0, [sp, #(\off + 16)]
+    str     x3, [sp, #(\off + 24)]
+    add     x0, sp, #\off
+    add     x1, sp, #(\off + 8)
+    bl      quic_put24
+    ldr     x0, [sp, #(\off + 16)]
+    ldr     x1, [sp, #\off]
+    ldr     x3, [sp, #(\off + 24)]
+    ldrb    w2, [sp, #(\off + 8)]
+    strb    w2, [x0]
+    ldrb    w2, [sp, #(\off + 9)]
+    strb    w2, [x0, #1]
+    ldrb    w2, [sp, #(\off + 10)]
+    strb    w2, [x0, #2]
+    add     x0, x0, #3
+.endm
+
 .set TLS_ERR, 0x100
 .set ALERT_UNEXPECTED, 10
 .set ALERT_HANDSHAKE, 40
@@ -545,25 +565,25 @@ END_FUNCTION quic_shared
  * certificate and an empty context. x27 the state.
  */
 LOCAL_FUNCTION quic_cert_message
-    ENTER   0
+    ENTER   0, 32
     mov     x19, x0
     ldr     x20, [x27, #ST_CERT_LEN]
     mov     w9, #11
     strb    w9, [x19]
     add     x0, x19, #1
     add     x1, x20, #9                     /* context, list length, entry length, extensions */
-    bl      quic_put24
+    PUT24_TO_PACKET
     strb    wzr, [x0], #1
     add     x1, x20, #5
-    bl      quic_put24
+    PUT24_TO_PACKET
     mov     x1, x20
-    bl      quic_put24
+    PUT24_TO_PACKET
     add     x1, x27, #ST_CERT
     mov     x2, x20
     bl      quic_copy
     strb    wzr, [x0], #1
     strb    wzr, [x0], #1
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_cert_message
 
 /*
@@ -576,7 +596,7 @@ END_FUNCTION quic_cert_message
 .set CV_SIG, 192
 .set CV_FRAME, 256
 LOCAL_FUNCTION quic_cv_message
-    ENTER   0, CV_FRAME
+    ENTER   0, (CV_FRAME + 32)
     mov     x21, x0
     mov     x22, x1
     bl      quic_tls_hash
@@ -606,10 +626,10 @@ LOCAL_FUNCTION quic_cv_message
     strb    w23, [x21, #7]
     add     x1, x23, #4
     add     x0, x21, #1
-    bl      quic_put24
+    PUT24_TO_PACKET CV_FRAME
     add     x0, x21, #8
     add     x0, x0, x23
-    LEAVE   0, CV_FRAME
+    LEAVE   0, (CV_FRAME + 32)
 END_FUNCTION quic_cv_message
 
 /*
@@ -1007,7 +1027,7 @@ LOCAL_FUNCTION quic_client_hello
     sub     x1, x24, x21
     sub     x1, x1, #4
     add     x0, x21, #1
-    bl      quic_put24
+    PUT24_TO_PACKET
     mov     x0, #SPACE_INITIAL
     mov     x1, x21
     sub     x2, x24, x21
@@ -1932,7 +1952,7 @@ LOCAL_FUNCTION quic_server_hello
     sub     x1, x24, x21
     sub     x1, x1, #4
     add     x0, x21, #1
-    bl      quic_put24
+    PUT24_TO_PACKET
     mov     x0, #SPACE_INITIAL
     mov     x1, x21
     sub     x2, x24, x21
@@ -1981,7 +2001,7 @@ LOCAL_FUNCTION quic_server_flight
     sub     x1, x23, x21
     sub     x1, x1, #4
     add     x0, x21, #1
-    bl      quic_put24
+    PUT24_TO_PACKET
     mov     x0, #SPACE_HANDSHAKE
     mov     x1, x21
     sub     x2, x23, x21

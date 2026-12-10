@@ -12,6 +12,24 @@
  * rbx the connection, rbp the TLS block, in the functions that take them.
  */
 
+/* Stage aligned, disjoint buffers for the section 6 interface. */
+.macro PUT24_TO_PACKET off=0
+    mov     %rsi, (32 + \off + 0)(%rsp)
+    mov     %rdi, (32 + \off + 16)(%rsp)
+    lea     (32 + \off + 0)(%rsp), %rdi
+    lea     (32 + \off + 8)(%rsp), %rsi
+    call    quic_put24
+    mov     (32 + \off + 16)(%rsp), %rdi
+    mov     (32 + \off + 0)(%rsp), %rsi
+    movb    (32 + \off + 8)(%rsp), %cl
+    movb    %cl, 0(%rdi)
+    movb    (32 + \off + 9)(%rsp), %cl
+    movb    %cl, 1(%rdi)
+    movb    (32 + \off + 10)(%rsp), %cl
+    movb    %cl, 2(%rdi)
+    lea     3(%rdi), %rax
+.endm
+
 .set TLS_ERR, 0x100
 .set ALERT_UNEXPECTED, 10
 .set ALERT_HANDSHAKE, 40
@@ -544,20 +562,20 @@ END_FUNCTION quic_shared
  * certificate and an empty context. r15 the state. rbx dst, rbp the length.
  */
 LOCAL_FUNCTION quic_cert_message
-    ENTER   0
+    ENTER   0, 32
     mov     %rdi, %rbx
     mov     ST_CERT_LEN(%r15), %rbp
     movb    $11, (%rbx)
     lea     1(%rbx), %rdi
     lea     9(%rbp), %rsi                   /* context, list length, entry length, extensions */
-    call    quic_put24
+    PUT24_TO_PACKET
     movb    $0, (%rax)
     lea     1(%rax), %rdi
     lea     5(%rbp), %rsi
-    call    quic_put24
+    PUT24_TO_PACKET
     mov     %rax, %rdi
     mov     %rbp, %rsi
-    call    quic_put24
+    PUT24_TO_PACKET
     mov     %rax, %rdi
     lea     ST_CERT(%r15), %rsi
     mov     %rbp, %rdx
@@ -565,7 +583,7 @@ LOCAL_FUNCTION quic_cert_message
     movb    $0, (%rax)
     movb    $0, 1(%rax)
     add     $2, %rax
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_cert_message
 
 /*
@@ -579,7 +597,7 @@ END_FUNCTION quic_cert_message
 .set CV_SIG, 192
 .set CV_FRAME, 256
 LOCAL_FUNCTION quic_cv_message
-    ENTER   0, CV_FRAME
+    ENTER   0, (CV_FRAME + 32)
     mov     %rdi, %r12
     mov     %rsi, %r13
     call    quic_tls_hash
@@ -607,10 +625,10 @@ LOCAL_FUNCTION quic_cv_message
     movb    %al, 7(%r12)
     lea     1(%r12), %rdi
     lea     4(%rax), %rsi
-    call    quic_put24
+    PUT24_TO_PACKET CV_FRAME
     mov     X23(%rsp), %rax
     lea     8(%r12,%rax), %rax
-    LEAVE   0, CV_FRAME
+    LEAVE   0, (CV_FRAME + 32)
 END_FUNCTION quic_cv_message
 
 /*
@@ -1025,7 +1043,7 @@ LOCAL_FUNCTION quic_client_hello
     sub     %r12, %rsi
     sub     $4, %rsi
     lea     1(%r12), %rdi
-    call    quic_put24
+    PUT24_TO_PACKET
     mov     $SPACE_INITIAL, %edi
     mov     %r12, %rsi
     mov     X24(%rsp), %rdx
@@ -2060,7 +2078,7 @@ LOCAL_FUNCTION quic_server_hello
     sub     %r12, %rsi
     sub     $4, %rsi
     lea     1(%r12), %rdi
-    call    quic_put24
+    PUT24_TO_PACKET
     mov     $SPACE_INITIAL, %edi
     mov     %r12, %rsi
     mov     X24(%rsp), %rdx
@@ -2116,7 +2134,7 @@ LOCAL_FUNCTION quic_server_flight
     sub     %r12, %rsi
     sub     $4, %rsi
     lea     1(%r12), %rdi
-    call    quic_put24
+    PUT24_TO_PACKET
     mov     $SPACE_HANDSHAKE, %edi
     mov     %r12, %rsi
     mov     X23(%rsp), %rdx

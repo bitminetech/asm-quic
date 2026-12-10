@@ -533,15 +533,16 @@ LOCAL_FUNCTION quic_put16
     ret
 END_FUNCTION quic_put16
 
-/* quic_put24(dst, v) -> dst + 3: v as 3 bytes big endian. A leaf. */
+/* quic_put24(value, out) -> status: low 24 bits in network order. */
 LOCAL_FUNCTION quic_put24
     UNWIND_END_PROLOGUE
-    lsr     w2, w1, #16
-    strb    w2, [x0]
-    lsr     w2, w1, #8
-    strb    w2, [x0, #1]
-    strb    w1, [x0, #2]
-    add     x0, x0, #3
+    ldr     w2, [x0]
+    lsr     w3, w2, #16
+    strb    w3, [x1]
+    lsr     w3, w2, #8
+    strb    w3, [x1, #1]
+    strb    w2, [x1, #2]
+    mov     x0, #0
     ret
 END_FUNCTION quic_put24
 

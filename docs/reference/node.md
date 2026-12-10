@@ -1565,24 +1565,26 @@ Writes 3 bytes big endian.
 ### Signature
 
 ```
-quic_put24(dst, v) -> next
+quic_put24(v) -> status
+Outputs: dst
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
+| `v` | input | 8-byte little-endian u64 |
 | `dst` | output | 3 bytes |
-| `v` | input | u64 |
 
 ### Caller must
 
-- Provide three writable bytes at `dst`.
+- Provide an 8-byte aligned, readable `v` and an 8-byte aligned `dst` with three writable bytes.
+- Keep the input, output and callee stack disjoint.
 
 ### Function does
 
 - Writes the low 24 bits of `v` to `dst` in big-endian order.
-- Returns `dst + 3`.
+- Returns status `0`.
 
 ### Function never
 
@@ -1597,8 +1599,8 @@ quic_put24(dst, v) -> next
 
 - Role: L0.
 - Symbol: `quic_put24`, local to its object.
-- Convention: ISA register calling convention; this legacy helper passes `v` by value and returns a pointer, so it does not satisfy the section 6 pointer-argument and status-return interface.
-- Argument order: `dst`, `v`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `v`, `dst`.
 
 ### Reference
 

@@ -573,15 +573,16 @@ LOCAL_FUNCTION quic_put16
     ret
 END_FUNCTION quic_put16
 
-/* quic_put24(dst, v) -> dst + 3: v as 3 bytes big endian. A leaf. */
+/* quic_put24(value, out) -> status: low 24 bits in network order. */
 LOCAL_FUNCTION quic_put24
     UNWIND_END_PROLOGUE
-    srli    a2, a1, 16
-    sb      a2, 0(a0)
-    srli    a2, a1, 8
-    sb      a2, 1(a0)
-    sb      a1, 2(a0)
-    addi    a0, a0, 3
+    ld      a2, 0(a0)
+    srli    t0, a2, 16
+    sb      t0, 0(a1)
+    srli    t0, a2, 8
+    sb      t0, 1(a1)
+    sb      a2, 2(a1)
+    li      a0, 0
     ret
 END_FUNCTION quic_put24
 
