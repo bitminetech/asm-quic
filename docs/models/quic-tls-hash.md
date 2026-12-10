@@ -34,7 +34,8 @@ stack frames and digest. The proof uses a displacement parameter for the call.
 Its axioms are limited to `propext`, `Classical.choice` and `Quot.sound`.
 
 The independently frozen [ARM64 expected statement](../../lean/Expected/QuicTlsHashARM64.lean)
-also asks for x19–x29 preservation, which is not yet proved. It is a scoped
+also asks for x19–x29 preservation. A separate proof establishes x29;
+x19–x28 remain open. It is a scoped
 architectural milestone, not the complete conditional Section 8 statement:
 trace/security, target artifact binding, and x86-64 and RISC-V proofs remain
 open. The expected-only source archive and olean closure are externally frozen
