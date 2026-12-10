@@ -47,22 +47,33 @@ x86-64 and under QEMU on ARM64 and RISC-V. It now checks zero on failure
 as well as status, reconstructed values, input preservation, output
 guards, and preservation of the caller’s packet, work area and result.
 
-## ARM64 fetched trace
+## ARM64 fetched execution
 
-The ARM64 trace proof fetches and evaluates all 44 instructions in the 176-byte linked image.
-For every entry satisfying the alignment, permission and buffer-separation
-premises, it proves the exact sequence of instruction addresses and exactly
-three reads and one write at the supplied addresses. The execution returns
-to the original link register with running status. Two executions with
-matching public addresses have the same trace when all three input words
-and previous output bytes differ. The theorem depends on `propext`,
-`Classical.choice` and `Quot.sound`.
+`Quic.PNDecode.ARM64Fixed.equal` fetches and evaluates all 44 instructions
+in the 176-byte linked image. For every entry meeting the alignment,
+permission and buffer-separation premises, it proves the exact instruction
+sequence and exactly three reads and one write at the supplied addresses.
+The returned status and written word agree with the pinned EthLib mapping,
+including a zero output on both failure statuses. The execution preserves
+the supplied stack pointer, the nonvolatile registers and ambient state,
+and returns to the original link register. Two executions with matching
+public addresses have the same trace when all three input words and
+previous output bytes differ.
 [Proof source](../../lean/Proofs/QuicPNDecodeARM64Fixed.lean).
 
-The frozen ARM64 expected type also requires the returned status and stored result to match the reference.
-That equivalence remains open for the fixed-schedule image. While the
-earlier ARM64 proof at `92b1288` covered those values for the linked
-`e4182e5` image, its trace treated the input words as public. The other
-ISAs' full fetched-execution proofs and the official Section 8 gates
-also remain open.
+Candidate commit `58ca17d` passed a fresh Lean 4.29.1 replay assigning
+`equal` to the independently frozen expected type. The source archive
+SHA-256 is
+`711470224f99f11af085e8cea89a468efd0acd5fad9c3622d084d90df10d9d16`.
+The expected-only OLean archive SHA-256 is
+`07810e292681e7942cc303162ac3ef24ed3b7799714a1fd9c6fa505c5002eabc`.
+The replay log SHA-256 is
+`4836752d0fb888c30079b4323e5b7689029d475d524a26387acc09e527ab4866`.
+The assignment depends on `propext`, `Classical.choice` and `Quot.sound`.
 [Frozen expected type](../../lean/Expected/QuicPNDecodeARM64Fixed.lean).
+
+The earlier ARM64 proof at `92b1288` covers the superseded `e4182e5` image
+with the three input words treated as public. The active x86-64 and RISC-V
+images have linked-disassembly schedule checks and runtime comparisons.
+Their full fetched-execution proofs and the official Section 8 gates
+remain open.
