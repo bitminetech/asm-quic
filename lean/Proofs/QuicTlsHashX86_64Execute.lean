@@ -173,15 +173,20 @@ private theorem decoded_image (link : LinkProfile) : ∀ site : Fin 18,
     let entry := (instructions link)[site.val]!
     decode ((image link).drop entry.1) = some entry.2 := by cases link <;> decide +kernel
 
-theorem replay_at (link : LinkProfile) (base : Val) (s : Cpu) (site : Fin 18)
-    (live : s.ms = none) (loaded : memoryBytes s.mem base (image link).length = image link)
+theorem fetch_at (link : LinkProfile) (base : Val) (s : Cpu) (site : Fin 18)
+    (loaded : memoryBytes s.mem base (image link).length = image link)
     (pc : s.rip = base + BitVec.ofNat 64 (instructions link)[site.val]!.1) :
-    Replay link base s 1 (step (instructions link)[site.val]!.2 s) := by
-  apply Replay.next live _ (.done _)
+    fetch link base s = some (instructions link)[site.val]!.2 := by
   unfold fetch
   rw [loaded, pc, BitVec.add_comm base, BitVec.add_sub_cancel]
   have bound : ∀ i : Fin 18, (instructions link)[i.val]!.1 < 2^64 := by cases link <;> decide +kernel
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (bound site)]
   exact decoded_image link site
+
+theorem replay_at (link : LinkProfile) (base : Val) (s : Cpu) (site : Fin 18)
+    (live : s.ms = none) (loaded : memoryBytes s.mem base (image link).length = image link)
+    (pc : s.rip = base + BitVec.ofNat 64 (instructions link)[site.val]!.1) :
+    Replay link base s 1 (step (instructions link)[site.val]!.2 s) :=
+  Replay.next live (fetch_at link base s site loaded pc) (.done _)
 
 end Quic.TlsHash.X86_64

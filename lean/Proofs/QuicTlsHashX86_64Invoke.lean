@@ -62,10 +62,12 @@ private theorem invoke (s : Cpu) (live : s.ms = none) (can : canonical (target l
   simp [entered, prepared, withOutput, withGap, afterPush, Cpu.push, Cpu.writeMem, Cpu.setReg,
     Cpu.setRip, Regs.set, Regs.get, callMemory, spillAddress, BitVec.sub_sub, target]
 
-theorem replay_to_callee {base : Val} {s : Cpu} (e : EntryConditions link base s) :
-    Replay link base s 10 (entered link s) := by
+theorem call_steps {base : Val} {s : Cpu} (e : EntryConditions link base s) :
+    Replay link base (afterPush link s 6) 1 (withGap link s) ∧
+    Replay link base (withGap link s) 1 (withOutput link s) ∧
+    Replay link base (withOutput link s) 1 (prepared link s) ∧
+    Replay link base (prepared link s) 1 (entered link s) := by
   have can : canonical (target link s.rip) = true := by rw [e.pc]; exact e.targetCanonical
-  have h0 := pushes e 6 (by decide)
   have imageAfter := afterPush_image e 6 (by decide)
   have h1 := replay_at link base (afterPush link s 6) 6 e.running imageAfter (by
     change s.rip + 10 = base + 10
@@ -87,7 +89,12 @@ theorem replay_to_callee {base : Val} {s : Cpu} (e : EntryConditions link base s
   rw [input_address s e.running] at h3
   change Replay link base (prepared link s) 1 (step (instructions link)[9]!.2 (prepared link s)) at h4
   rw [invoke s e.running can] at h4
-  exact (((h0.trans h1).trans h2).trans h3).trans h4
+  exact ⟨h1, h2, h3, h4⟩
+
+theorem replay_to_callee {base : Val} {s : Cpu} (e : EntryConditions link base s) :
+    Replay link base s 10 (entered link s) := by
+  obtain ⟨h1, h2, h3, h4⟩ := call_steps e
+  exact ((((pushes e 6 (by decide)).trans h1).trans h2).trans h3).trans h4
 
 theorem transcript_before_callee {base : Val} {s : Cpu} (e : EntryConditions link base s)
     (i : Nat) (hi : i < 7464) :

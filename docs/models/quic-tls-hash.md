@@ -119,3 +119,23 @@ A fresh Lean 4.29.1 replay compiled the 50 proof modules in the linked
 theorem's dependency closure using the frozen expected and external ISA
 archives. The linked theorem's axiom audit reported `propext`,
 `Classical.choice` and `Quot.sound`.
+
+The [loaded-callee theorem](../../lean/Proofs/QuicTlsHashCalleeImage.lean)
+derives that the call reaches an executable mapping of the measured slice
+on ARM64 and RISC-V, and reaches the measured slice in the x86-64 total
+memory model. It uses the caller frame to show that the prologue preserves
+the slice at the linked target. The contract for executing the SHA-256
+implementation remains an explicit assumption at that target.
+
+The [x86-64 caller trace theorem](../../lean/Proofs/QuicTlsHashX86_64Trace.lean)
+proves equal architectural observations for two permitted entries with
+equal public inputs, through ten fetched instructions before the callee
+and eight fetched instructions after it. The observations contain each
+instruction's PC, successor PC and stack word access. The SHA-256
+implementation's internal trace and physical timing are outside this
+statement.
+
+Both the loaded-callee and x86-64 trace theorems replayed against the
+independently frozen expected-only archives in a fresh 52-module proof
+build. Their axiom audits reported `propext`, `Classical.choice` and
+`Quot.sound`.

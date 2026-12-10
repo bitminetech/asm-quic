@@ -55,17 +55,20 @@ theorem caller_saved_register_after_crypto (base delta : BitVec 64) (s t : State
     rw [last]
     exact caller_frame_pointer_after_crypto base delta s t e.aligned e.frameAligned e.grants frame separate post
 
-theorem equal : EqualExpected := by
-  intro run base delta s e contract
+theorem outcome_from_post (run : State → State → Prop) (base delta : BitVec 64) (s : State)
+    (e : EntryConditions base delta s)
+    (resume : ∃ t, run (expectedCall base delta (savePrologue base s)) t ∧
+      ShaReturn (expectedCall base delta (savePrologue base s)) t) :
+    CallerOutcome base delta run s := by
   have layout := prologue_tls_layout base s e.aligned e.frameAligned e.grants e.transcriptSeparate e.layout
   have callImage := prologue_call_image base delta s e.aligned e.frameAligned e.grants e.codeSeparate e.callImage
   have frame := prologue_restore_ready base s e.aligned e.frameAligned e.grants e.readable e.codeSeparate e.restoreImage
   have sep := prologue_frame_separated base s e.aligned e.frameAligned e.grants e.separate
   have input := digest_before_prologue base s e.aligned e.frameAligned e.grants layout e.transcriptSeparate
   have pre := save_prologue base s e.aligned e.frameAligned e.grants
-  obtain ⟨t, a, b, c, post, d, pc, sp, zero, hash⟩ := entry_to_return_with_post run base delta s
+  obtain ⟨t, a, b, c, post, d, pc, sp, zero, hash⟩ := entry_to_return_from_post run base delta s
     e.aligned e.frameAligned e.grants e.running e.pc e.saveImage
-    (fun i hi => e.codeSeparate i (by omega)) layout callImage frame sep contract
+    (fun i hi => e.codeSeparate i (by omega)) layout callImage frame sep resume
   refine ⟨t, a, b, c, d, pc, sp, caller_status_after_crypto base delta _ _ frame sep post, zero,
     caller_saved_register_after_crypto base delta s t e frame sep post, ?_, ?_⟩
   · intro addr outside writes
@@ -77,6 +80,16 @@ theorem equal : EqualExpected := by
     have h := hash i hi
     rw [input, pre.2.2.1] at h
     exact h
+
+theorem equal : EqualExpected := by
+  intro run base delta s e contract
+  have layout := prologue_tls_layout base s e.aligned e.frameAligned e.grants e.transcriptSeparate e.layout
+  have saved := save_prologue base s e.aligned e.frameAligned e.grants
+  have midpc : (savePrologue base s).pc = base + 28 := by
+    rw [saved.2.2.2.2, e.pc]
+  exact outcome_from_post run base delta s e
+    (contract _ (relocated_target base delta _ midpc).1
+      (relocated_preconditions base delta _ (layout_satisfies _ layout)))
 
 #print axioms equal
 end Quic.TlsHash.ARM64

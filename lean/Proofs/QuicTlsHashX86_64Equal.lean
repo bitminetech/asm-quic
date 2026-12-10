@@ -9,13 +9,13 @@ def afterPop (s t : Cpu) (n : Nat) : Cpu :=
            flags := Flags.add .q t.regs.rsp 40 t.flags
            rip := s.rip + BitVec.ofNat 64 (instructions link)[11+n]!.1 }
 
-private theorem post_pc (s t : Cpu) (post : ShaReturn (entered link s) t) : t.rip = s.rip + 33 :=
+theorem post_pc (s t : Cpu) (post : ShaReturn (entered link s) t) : t.rip = s.rip + 33 :=
   post.1.trans (callee_return_slot s)
 
 private theorem post_nonvolatile (s t : Cpu) (post : ShaReturn (entered link s) t) :
     nonvolatile t = nonvolatile s := post.2.2.2.2.1
 
-private theorem adjust {base : Val} {s t : Cpu} (e : EntryConditions link base s)
+theorem adjust {base : Val} {s t : Cpu} (e : EntryConditions link base s)
     (post : ShaReturn (entered link s) t) : Replay link base t 1 (afterPop (link := link) s t 0) := by
   have live := post.2.2.1
   have pc : t.rip = base + 33 := by rw [post_pc s t post, e.pc]
@@ -61,7 +61,7 @@ private theorem same_saved (s : Cpu) (k : Nat) (fit : k < 6) :
   rcases cases with rfl | rfl | rfl | rfl | rfl | rfl <;>
     simp [spillRegister, Cpu.setReg, Regs.get, Regs.set, Value.writeView]
 
-private theorem pop_step {base : Val} {s t : Cpu} (e : EntryConditions link base s)
+theorem pop_step {base : Val} {s t : Cpu} (e : EntryConditions link base s)
     (post : ShaReturn (entered link s) t) (n : Nat) (fit : n < 6) :
     Replay link base (afterPop (link := link) s t n) 1 (afterPop (link := link) s t (n + 1)) := by
   let i : Fin 18 := ⟨11 + n, by omega⟩
@@ -105,7 +105,7 @@ private theorem pops {base : Val} {s t : Cpu} (e : EntryConditions link base s)
 def finished (s t : Cpu) : Cpu :=
   ((afterPop (link := link) s t 6).setReg .q .rsp (s.regs.rsp + 8#64)).setRip (continuation s)
 
-private theorem returned {base : Val} {s t : Cpu} (e : EntryConditions link base s)
+theorem returned {base : Val} {s t : Cpu} (e : EntryConditions link base s)
     (post : ShaReturn (entered link s) t) : Replay link base (afterPop (link := link) s t 6) 1 (finished (link := link) s t) := by
   let u := afterPop (link := link) s t 6
   have stack : u.regs.rsp = s.regs.rsp := BitVec.sub_zero _
@@ -124,12 +124,11 @@ private theorem returned {base : Val} {s t : Cpu} (e : EntryConditions link base
   change Replay link base u 1 (step (instructions link)[17]!.2 u) at fetched
   simpa only [exec] using fetched
 
-theorem equal : EqualExpected := by
-  intro run link base s e contract
-  have tc : (entered link s).rip = target link base := by
-    change target link s.rip = target link base
-    rw [e.pc]
-  obtain ⟨t, call, post⟩ := contract (entered link s) tc (entered_layout e)
+theorem outcome_from_post (run : Cpu → Cpu → Prop) {base : Val} {s : Cpu}
+    (e : EntryConditions link base s)
+    (resume : ∃ t, run (entered link s) t ∧ ShaReturn (entered link s) t) :
+    CallerOutcome link base run s := by
+  obtain ⟨t, call, post⟩ := resume
   have h := ((adjust e post).trans (pops e post 6 (by decide))).trans (returned e post)
   refine ⟨entered link s, t, finished (link := link) s t, replay_to_callee e, call, h, rfl, rfl, post.2.2.1,
     post.2.2.2.1, post_nonvolatile s t post, ?_, ?_⟩
@@ -144,6 +143,13 @@ theorem equal : EqualExpected := by
     apply call_memory_outside e
     unfold outside at *
     omega
+
+theorem equal : EqualExpected := by
+  intro run link base s e contract
+  have tc : (entered link s).rip = target link base := by
+    change target link s.rip = target link base
+    rw [e.pc]
+  exact outcome_from_post run e (contract (entered link s) tc (entered_layout e))
 
 #print axioms equal
 end Quic.TlsHash.X86_64

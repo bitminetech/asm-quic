@@ -5,17 +5,17 @@ import Proofs.QuicTlsHashRISCV64Equal
 
 namespace Quic.TlsHash.LinkedProfiles
 
-private theorem arm64_target (os : OS) (slide : BitVec 64) :
+theorem arm64_target (os : OS) (slide : BitVec 64) :
     slide + arm64Entry os + 36 + arm64Delta os = slide + arm64Callee os := by
   cases os <;> simp only [arm64Entry, arm64Delta, arm64Callee, BitVec.add_assoc] <;> rfl
 
-private theorem x86_target (os : OS) (slide : BitVec 64) :
+theorem x86_target (os : OS) (slide : BitVec 64) :
     X86_64.target (x86Profile os) (slide + x86Entry os) = slide + x86Callee os := by
   cases os <;>
     simp only [X86_64.target, x86Profile, X86_64.callDisplacement, x86Entry, x86Callee,
       BitVec.add_assoc] <;> rfl
 
-private theorem riscv_target (slide : BitVec 64) :
+theorem riscv_target (slide : BitVec 64) :
     RISCV64.target .linux (slide + riscvEntry) = slide + riscvCallee := by
   simp only [RISCV64.target, riscvEntry, riscvCallee, BitVec.add_assoc]
   rfl

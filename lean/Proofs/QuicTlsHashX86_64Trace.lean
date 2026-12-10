@@ -1,0 +1,232 @@
+import Expected.QuicTlsHashX86_64Trace
+import Proofs.QuicTlsHashX86_64Equal
+
+namespace Quic.TlsHash.X86_64
+open X86
+variable {link : LinkProfile} {base : Val}
+
+theorem Replay.deterministic {s t u : Cpu} {n : Nat}
+    (a : Replay link base s n t) (b : Replay link base s n u) : t = u := by
+  induction a generalizing u with
+  | done => cases b; rfl
+  | next running fetched tail ih =>
+    cases b with
+    | next _ other remaining =>
+      cases fetched.symm.trans other
+      exact ih remaining
+
+theorem ObservedReplay.trans {s t out : Cpu} {a b : List Observation}
+    (first : ObservedReplay link base s a t) (second : ObservedReplay link base t b out) :
+    ObservedReplay link base s (a ++ b) out := by
+  induction first with
+  | done => exact second
+  | next running fetched tail ih => exact .next running fetched (ih second)
+
+private def SameTrace (link : LinkProfile) (base : Val) (s t : Cpu) (n : Nat) (a b : Cpu) : Prop :=
+  ∃ trace, ObservedReplay link base s trace a ∧ ObservedReplay link base t trace b ∧ trace.length = n
+
+private theorem SameTrace.trans {s t a b x y : Cpu} {m n : Nat}
+    (first : SameTrace link base s t m a b) (second : SameTrace link base a b n x y) :
+    SameTrace link base s t (m + n) x y := by
+  obtain ⟨pre, pa, pb, pl⟩ := first
+  obtain ⟨post, qa, qb, ql⟩ := second
+  exact ⟨pre ++ post, pa.trans qa, pb.trans qb, by rw [List.length_append, pl, ql]⟩
+
+private theorem from_one {s t : Cpu} {i : Instr} (run : Replay link base s 1 t)
+    (fetched : fetch link base s = some i) : ObservedReplay link base s [observe i s] t := by
+  cases run with
+  | next live actual tail =>
+    cases tail
+    cases actual.symm.trans fetched
+    exact .next live actual (.done _)
+
+private theorem same_one {s t a b : Cpu} {i : Instr}
+    (ra : Replay link base s 1 a) (rb : Replay link base t 1 b)
+    (fa : fetch link base s = some i) (fb : fetch link base t = some i)
+    (pc : s.rip = t.rip) (next : a.rip = b.rip)
+    (access : (observe i s).access = (observe i t).access) : SameTrace link base s t 1 a b := by
+  have aTarget : step i s = a := by
+    cases ra with
+    | next live actual tail =>
+      cases tail
+      cases actual.symm.trans fa
+      rfl
+  have bTarget : step i t = b := by
+    cases rb with
+    | next live actual tail =>
+      cases tail
+      cases actual.symm.trans fb
+      rfl
+  have eq : observe i s = observe i t := by
+    unfold observe at *
+    congr 1
+    rw [aTarget, bTarget, next]
+  exact ⟨[observe i s], from_one ra fa, eq.symm ▸ from_one rb fb, rfl⟩
+
+private theorem access_congr (i : Instr) {s t : Cpu} (sp : s.regs.rsp = t.regs.rsp) :
+    (observe i s).access = (observe i t).access := by
+  unfold observe
+  rw [sp]
+
+private theorem paired_pushes {a b : Cpu} (ea : EntryConditions link base a)
+    (eb : EntryConditions link base b) (p : PublicEquivalent a b) (n : Nat) (fit : n ≤ 6) :
+    SameTrace link base a b n (afterPush link a n) (afterPush link b n) := by
+  induction n with
+  | zero =>
+    have ha : afterPush link a 0 = a := Replay.deterministic (pushes ea 0 (by decide)) (.done _)
+    have hb : afterPush link b 0 = b := Replay.deterministic (pushes eb 0 (by decide)) (.done _)
+    rw [ha, hb]
+    exact ⟨[], .done _, .done _, rfl⟩
+  | succ n ih =>
+    let k : Fin 18 := ⟨n, by omega⟩
+    have pc (s : Cpu) (e : EntryConditions link base s) :
+        (afterPush link s n).rip = base + BitVec.ofNat 64 (instructions link)[k.val]!.1 := by
+      change s.rip + _ = base + _
+      rw [e.pc]
+    have m (s : Cpu) (e : EntryConditions link base s) := afterPush_image e n (by omega)
+    apply (ih (by omega)).trans
+    refine same_one (push_step ea n (by omega)) (push_step eb n (by omega))
+      (fetch_at link base _ k (m a ea) (pc a ea))
+      (fetch_at link base _ k (m b eb) (pc b eb)) ((pc a ea).trans (pc b eb).symm) ?_ ?_
+    · change a.rip + _ = b.rip + _
+      rw [p.1]
+    · apply access_congr
+      change a.regs.rsp - _ = b.regs.rsp - _
+      rw [p.2.1]
+
+private theorem paired_entry {a b : Cpu} (ea : EntryConditions link base a)
+    (eb : EntryConditions link base b) (p : PublicEquivalent a b) :
+    SameTrace link base a b 10 (entered link a) (entered link b) := by
+  have aRuns := call_steps ea
+  have bRuns := call_steps eb
+  have ma := afterPush_image ea 6 (by decide)
+  have mb := afterPush_image eb 6 (by decide)
+  have first : SameTrace link base (afterPush link a 6) (afterPush link b 6) 1 (withGap link a) (withGap link b) := by
+    refine same_one aRuns.1 bRuns.1 (fetch_at link base _ 6 ma ?_) (fetch_at link base _ 6 mb ?_) ?_ ?_ ?_
+    · change a.rip + 10 = base + 10
+      rw [ea.pc]
+    · change b.rip + 10 = base + 10
+      rw [eb.pc]
+    · change a.rip + 10 = b.rip + 10
+      rw [p.1]
+    · change a.rip + 14 = b.rip + 14
+      rw [p.1]
+    · apply access_congr
+      change a.regs.rsp - 48 = b.regs.rsp - 48
+      rw [p.2.1]
+  have second : SameTrace link base (withGap link a) (withGap link b) 1 (withOutput link a) (withOutput link b) := by
+    refine same_one aRuns.2.1 bRuns.2.1 (fetch_at link base _ 7 ma ?_) (fetch_at link base _ 7 mb ?_) ?_ ?_ ?_
+    · change a.rip + 14 = base + 14
+      rw [ea.pc]
+    · change b.rip + 14 = base + 14
+      rw [eb.pc]
+    · change a.rip + 14 = b.rip + 14
+      rw [p.1]
+    · change a.rip + 21 = b.rip + 21
+      rw [p.1]
+    · apply access_congr
+      change a.regs.rsp - 88 = b.regs.rsp - 88
+      rw [p.2.1]
+  have third : SameTrace link base (withOutput link a) (withOutput link b) 1 (prepared link a) (prepared link b) := by
+    refine same_one aRuns.2.2.1 bRuns.2.2.1 (fetch_at link base _ 8 ma ?_) (fetch_at link base _ 8 mb ?_) ?_ ?_ ?_
+    · change a.rip + 21 = base + 21
+      rw [ea.pc]
+    · change b.rip + 21 = base + 21
+      rw [eb.pc]
+    · change a.rip + 21 = b.rip + 21
+      rw [p.1]
+    · change a.rip + 28 = b.rip + 28
+      rw [p.1]
+    · apply access_congr
+      change a.regs.rsp - 88 = b.regs.rsp - 88
+      rw [p.2.1]
+  have fourth : SameTrace link base (prepared link a) (prepared link b) 1 (entered link a) (entered link b) := by
+    refine same_one aRuns.2.2.2 bRuns.2.2.2 (fetch_at link base _ 9 ma ?_) (fetch_at link base _ 9 mb ?_) ?_ ?_ ?_
+    · change a.rip + 28 = base + 28
+      rw [ea.pc]
+    · change b.rip + 28 = base + 28
+      rw [eb.pc]
+    · change a.rip + 28 = b.rip + 28
+      rw [p.1]
+    · change target link a.rip = target link b.rip
+      rw [p.1]
+    · apply access_congr
+      change a.regs.rsp - 88 = b.regs.rsp - 88
+      rw [p.2.1]
+  exact ((((paired_pushes ea eb p 6 (by decide)).trans first).trans second).trans third).trans fourth
+
+private theorem paired_pops {a b c d : Cpu} (ea : EntryConditions link base a)
+    (eb : EntryConditions link base b) (p : PublicEquivalent a b)
+    (ca : ShaReturn (entered link a) c) (cb : ShaReturn (entered link b) d)
+    (n : Nat) (fit : n ≤ 6) :
+    SameTrace link base (afterPop (link := link) a c 0) (afterPop (link := link) b d 0) n
+      (afterPop (link := link) a c n) (afterPop (link := link) b d n) := by
+  induction n with
+  | zero => exact ⟨[], .done _, .done _, rfl⟩
+  | succ n ih =>
+    let k : Fin 18 := ⟨11 + n, by omega⟩
+    have pc (s t : Cpu) (e : EntryConditions link base s) :
+        (afterPop (link := link) s t n).rip = base + BitVec.ofNat 64 (instructions link)[k.val]!.1 := by
+      change s.rip + _ = base + _
+      rw [e.pc]
+    apply (ih (by omega)).trans
+    refine same_one (pop_step ea ca n (by omega)) (pop_step eb cb n (by omega))
+      (fetch_at link base _ k (post_image ea (t := c) ca) (pc a c ea))
+      (fetch_at link base _ k (post_image eb (t := d) cb) (pc b d eb)) ((pc a c ea).trans (pc b d eb).symm) ?_ ?_
+    · change a.rip + _ = b.rip + _
+      rw [p.1]
+    · apply access_congr
+      change a.regs.rsp - _ = b.regs.rsp - _
+      rw [p.2.1]
+
+private theorem paired_exit {a b c d : Cpu} (ea : EntryConditions link base a)
+    (eb : EntryConditions link base b) (p : PublicEquivalent a b)
+    (ca : ShaReturn (entered link a) c) (cb : ShaReturn (entered link b) d) :
+    SameTrace link base c d 8 (finished (link := link) a c) (finished (link := link) b d) := by
+  have caPC := post_pc a c ca
+  have cbPC := post_pc b d cb
+  have first : SameTrace link base c d 1 (afterPop (link := link) a c 0) (afterPop (link := link) b d 0) := by
+    refine same_one (adjust ea ca) (adjust eb cb)
+      (fetch_at link base _ 10 (post_image ea (t := c) ca) ?_)
+      (fetch_at link base _ 10 (post_image eb (t := d) cb) ?_) ?_ ?_ ?_
+    · change c.rip = base + 33
+      rw [caPC, ea.pc]
+    · change d.rip = base + 33
+      rw [cbPC, eb.pc]
+    · rw [caPC, cbPC, p.1]
+    · change a.rip + 37 = b.rip + 37
+      rw [p.1]
+    · apply access_congr
+      rw [ca.2.1, cb.2.1]
+      change a.regs.rsp - 96 + 8 = b.regs.rsp - 96 + 8
+      rw [p.2.1]
+  have last : SameTrace link base (afterPop (link := link) a c 6) (afterPop (link := link) b d 6) 1
+      (finished (link := link) a c) (finished (link := link) b d) := by
+    refine same_one (returned ea ca) (returned eb cb)
+      (fetch_at link base _ 17 (post_image ea (t := c) ca) ?_)
+      (fetch_at link base _ 17 (post_image eb (t := d) cb) ?_) ?_ ?_ ?_
+    · change a.rip + 47 = base + 47
+      rw [ea.pc]
+    · change b.rip + 47 = base + 47
+      rw [eb.pc]
+    · change a.rip + 47 = b.rip + 47
+      rw [p.1]
+    · exact p.2.2.2
+    · apply access_congr
+      change a.regs.rsp - 0 = b.regs.rsp - 0
+      rw [p.2.1]
+  exact (first.trans (paired_pops ea eb p ca cb 6 (by decide))).trans last
+
+theorem caller_trace : CallerTraceExpected := by
+  intro link base a b ea eb p c d ra rb c' d' ca cb
+  have aEntry := Replay.deterministic ra (replay_to_callee ea)
+  have bEntry := Replay.deterministic rb (replay_to_callee eb)
+  subst c
+  subst d
+  obtain ⟨pre, ar, br, pr⟩ := paired_entry ea eb p
+  obtain ⟨post, ar', br', pr'⟩ := paired_exit ea eb p ca cb
+  exact ⟨pre, post, finished (link := link) a c', finished (link := link) b d', ar, br, pr, ar', br', pr'⟩
+
+#print axioms caller_trace
+
+end Quic.TlsHash.X86_64

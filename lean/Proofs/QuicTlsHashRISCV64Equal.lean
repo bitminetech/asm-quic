@@ -133,12 +133,20 @@ private theorem resumed_digest {p : Placement} {base : Address} {s t out : RAMMa
     rw [mem]
   exact same.trans info
 
-theorem equal : EqualExpected := by
-  intro p run profile base s e contract
-  obtain ⟨t, call, post⟩ := contract (entered (profile := profile) p s base) (read_put _ _ _) (entered_layout e)
+theorem outcome_from_post {p : Placement} (run : RAMMachine → RAMMachine → Prop)
+    {base : Address} {s : RAMMachine} (e : EntryConditions p profile base s)
+    (resume : ∃ t, run (entered (profile := profile) p s base) t ∧
+      ShaReturn p (entered (profile := profile) p s base) t) :
+    CallerOutcome p profile base run s := by
+  obtain ⟨t, call, post⟩ := resume
   obtain ⟨out, path, pc, sp, status, saved, mem, frame⟩ := exit_from_callee e post
   exact ⟨entered (profile := profile) p s base, t, out, replay_to_callee e, call, path, pc, sp, status, saved,
     resumed_digest e post mem, frame⟩
+
+theorem equal : EqualExpected := by
+  intro p run profile base s e contract
+  exact outcome_from_post run e (contract (entered (profile := profile) p s base)
+    (read_put _ _ _) (entered_layout e))
 
 #print axioms equal
 end Quic.TlsHash.RISCV64
