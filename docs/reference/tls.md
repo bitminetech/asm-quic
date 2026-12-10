@@ -119,8 +119,8 @@ quic_rd8(p, available, out) -> status
 
 ### Proofs
 
-- `equal` proves fetched execution, status, exact memory effects, the core return convention and the public address trace for [x86-64](../../lean/Requirements/QuicRd8X86_64.lean), [ARM64](../../lean/Requirements/QuicRd8ARM64.lean) and [RISC-V](../../lean/Requirements/QuicRd8RISCV64.lean).
-- The [development verification record](../formal/quic-rd8.md) identifies the proof names, linked artifact scope and model premises.
+- Proof ID `equal` has target-qualified baseline statements for Linux, Windows and macOS on [x86-64](../../lean/Expected/QuicRd8X86Baseline.lean) and [ARM64](../../lean/Expected/QuicRd8ARM64Baseline.lean), and for Linux on [RISC-V](../../lean/Expected/QuicRd8RVBaseline.lean).
+- The [baseline registration](../formal/quic-rd8.md#registered-section-8-baseline) identifies each theorem, the seven linked development runners and the runtime premises.
 
 ### Test vectors
 
