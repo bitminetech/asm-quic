@@ -121,9 +121,6 @@ theorem return_effect (s : Cpu) (running : s.ms = none)
     Regs.get, Regs.set, target, Value.writeView]
 
 
-def executeBody (s : Cpu) : Cpu :=
-  (instructions.take 9).foldl (fun st instr => step instr st) s
-
 /-- Scoped straight-line body claim; return and fetch are separate obligations. -/
 theorem body_effect (s : Cpu) (running : s.ms = none) :
     let value := s.mem.readSize .q s.regs.rdi
@@ -174,9 +171,6 @@ theorem body_effect (s : Cpu) (running : s.ms = none) :
 
 
 
-/-- Direct evaluation of the nine-instruction body and return. -/
-def execute (s : Cpu) : Cpu := step ⟨.ret, 1⟩ (executeBody s)
-
 theorem whole_call (s : Cpu) (running : s.ms = none)
     (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
     let value := s.mem.readSize .q s.regs.rdi
@@ -191,10 +185,6 @@ theorem whole_call (s : Cpu) (running : s.ms = none)
   have ret := return_effect (executeBody s) body.2.2.2.1 (by simpa [body.2.2.1] using target)
   simp_all [execute]
 
-
-def writeBytes (memory : Mem) (address : Val) : List (BitVec 8) → Mem
-  | [] => memory
-  | byte :: rest => writeBytes (memory.write address byte) (address + 1) rest
 
 /-- Modeled direct execution writes the pinned EthLib reference bytes. -/
 theorem whole_call_reference (s : Cpu) (value : UInt64) (running : s.ms = none)

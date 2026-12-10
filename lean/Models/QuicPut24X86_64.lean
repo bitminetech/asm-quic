@@ -52,4 +52,13 @@ def prefixState (s : Cpu) : Nat → Cpu
   | 0 => s
   | n + 1 => step instructions[n]! (prefixState s n)
 
+def executeBody (s : Cpu) : Cpu :=
+  (instructions.take 9).foldl (fun st instr => step instr st) s
+
+def execute (s : Cpu) : Cpu := step ⟨.ret, 1⟩ (executeBody s)
+
+def writeBytes (memory : Mem) (address : Val) : List (BitVec 8) → Mem
+  | [] => memory
+  | byte :: rest => writeBytes (memory.write address byte) (address + 1) rest
+
 end Quic.Put24.X86_64
