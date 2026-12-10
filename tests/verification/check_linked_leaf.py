@@ -107,10 +107,65 @@ def macho(artifact, image, symbol, machine, objdump):
     return {'address': hex(addr), 'dyld_relocations': rows, 'symbol_size_source': 'externally pinned image length'}
 
 
+
+def direct_target(arch, site, raw):
+    if arch == 'x86_64':
+        code = bytes.fromhex(raw)
+        require(len(code) == 5 and code[0] == 0xe8, 'expected x86-64 direct call')
+        return site + 5 + int.from_bytes(code[1:], 'little', signed=True)
+    require(re.fullmatch(r'[0-9a-f]{8}', raw.strip()), 'expected a 32-bit link instruction')
+    word = int(raw, 16)
+    if arch == 'arm64':
+        require(word >> 26 == 0x25, 'expected ARM64 BL')
+        immediate = word & 0x3ffffff
+        sign = 1 << 25
+        return site + 4 * ((immediate ^ sign) - sign)
+    require(arch == 'riscv64' and word & 0xfff == 0xef, 'expected RISC-V JAL to ra')
+    immediate = ((word >> 31) << 20) | (((word >> 12) & 0xff) << 12)
+    immediate |= (((word >> 20) & 1) << 11) | (((word >> 21) & 0x3ff) << 1)
+    sign = 1 << 20
+    return site + ((immediate ^ sign) - sign)
+
+
+def check_caller(objdump, artifact, arch, caller, symbol):
+    instruction = re.compile(r'^\s*([0-9a-f]+):\s+([0-9a-f ]+)\t(.+)$', re.MULTILINE)
+    target_operand = re.compile(rf'(callq|bl|jal)\s+0x([0-9a-f]+)\s+<{re.escape(symbol)}>')
+    def disassemble(name=None):
+        arguments = [objdump, '-d']
+        if name is not None:
+            arguments.append(f'--disassemble-symbols={name}')
+        return subprocess.check_output([*arguments, str(artifact)], text=True)
+
+    def address(disassembly, name):
+        matches = re.findall(rf'^([0-9a-f]+) <{re.escape(name)}>:$', disassembly, re.MULTILINE)
+        require(len(matches) == 1, f'expected one linked symbol {name}')
+        return int(matches[0], 16)
+
+    candidate = address(disassemble(symbol), symbol)
+    caller_code = disassemble(caller)
+    caller_entry = address(caller_code, caller)
+    sites = []
+    for offset, raw, assembly in instruction.findall(caller_code):
+        if f'<{symbol}>' not in assembly:
+            continue
+        match = target_operand.fullmatch(assembly.strip())
+        site = int(offset, 16)
+        require(match and int(match[2], 16) == candidate and site >= caller_entry
+                and direct_target(arch, site, raw) == candidate,
+                f'{caller} does not directly call the linked {symbol} entry')
+        sites.append(site)
+    require(len(sites) == 1, f'expected exactly one direct call from {caller} to {symbol}')
+    all_sites = [int(site, 16) for site, _, assembly in instruction.findall(disassemble())
+                 if target_operand.fullmatch(assembly.strip())]
+    require(all_sites == sites, f'unexpected direct calls to {symbol}')
+    return {'entry': hex(candidate), 'caller': caller, 'call_site': hex(sites[0])}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     for key in ('manifest', 'manifest_sha256', 'artifact_root', 'target', 'image', 'image_sha256', 'symbol', 'objdump'):
         ap.add_argument('--' + key.replace('_', '-'), required=True)
+    ap.add_argument('--caller', help='require exactly one direct call from this linked symbol')
     a = ap.parse_args()
     manifest_bytes = Path(a.manifest).read_bytes()
     require(hashlib.sha256(manifest_bytes).hexdigest() == a.manifest_sha256, 'manifest digest mismatch')
@@ -139,6 +194,8 @@ def main():
         result.update(format='Mach-O', target=a.target)
     else:
         raise ValueError('unsupported target')
+    if a.caller is not None:
+        result.update(check_caller(a.objdump, artifact, arch, a.caller, a.symbol))
     print(json.dumps(result, sort_keys=True))
 
 
