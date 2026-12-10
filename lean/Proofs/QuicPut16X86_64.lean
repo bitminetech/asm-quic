@@ -26,4 +26,27 @@ theorem rotate_effect (s : Cpu) (running : s.ms = none) :
     Size.bits, Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setFlags,
     Cpu.setRip, Cpu.undefBit, Regs.get, Regs.set]
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- A word rotation by eight swaps its two low bytes. -/
+theorem rotate_swaps_bytes (v : Val) (cf : Bool) :
+    (Flags.rotResult .rol .w v cf 8).truncate 16 =
+      (v.truncate 8 ++ (v >>> 8).truncate 8) := by
+  have mask (j : Nat) : (65535#64).getLsbD j = decide (j < 16) := by
+    change (BitVec.ofNat 64 (2 ^ 16 - 1)).getLsbD j = _
+    rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+    by_cases h : j < 16 <;> simp [h, show j < 16 → j < 64 by omega]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  rw [BitVec.getLsbD_append]
+  simp only [Flags.rotResult, Value.trunc, Size.bits, Size.mask, BitVec.getLsbD_setWidth,
+    BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft,
+    BitVec.getLsbD_ofNat, Nat.testBit_two_pow_sub_one]
+  intro bound
+  by_cases h : i < 8
+  · simp [mask, h, bound, show 8 + i < 16 by omega]
+  · have lo : 8 ≤ i := by omega
+    simp [mask, h, bound, show i < 64 by omega, show ¬8 + i < 16 by omega,
+      show i - 8 < 16 by omega, show i - 8 < 8 by omega]
+
 end Quic.Put16.X86_64
