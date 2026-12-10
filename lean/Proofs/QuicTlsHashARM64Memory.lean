@@ -45,4 +45,11 @@ theorem fetch_agrees (m n : Memory) (image pc : BitVec 64)
     (program image).fetchMem n pc = (program image).fetchMem m pc := by
   simp only [Program.fetchMem, Memory.canExec, allPerm_agrees m n pc 4 _ h, read32_agrees m n pc h]
   rfl
+
+theorem read64_agrees (m n : Memory) (base : BitVec 64)
+    (h : ∀ i < 8, n.cells (base + BitVec.ofNat 64 i) = m.cells (base + BitVec.ofNat 64 i)) :
+    n.read64 base = m.read64 base := by
+  simp only [Memory.read64, Memory.read8]
+  rw [h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide),
+    h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
 end Quic.TlsHash.ARM64
