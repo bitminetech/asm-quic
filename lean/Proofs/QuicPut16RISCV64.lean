@@ -641,6 +641,19 @@ theorem expectedState_frame (s : Machine)
     (frame_first_three s pc value32 firstPhysical footprint firstSeparate)
     (frame_last_four _ pc value8 secondPhysical target footprint secondSeparate)
 
+/-- The seven-effect final state returns to the link target, reports success,
+and changes physical RAM only at the two output locations. -/
+theorem expectedState_result (s : Machine)
+    (pc value32 value8 firstPhysical secondPhysical target : BitVec 64) :
+    (expectedState s pc value32 value8 firstPhysical secondPhysical target).regs.get? .PC = some target ∧
+    (expectedState s pc value32 value8 firstPhysical secondPhysical target).regs.get? .x10 = some 0 ∧
+    (expectedState s pc value32 value8 firstPhysical secondPhysical target).mem =
+      (s.mem.insert firstPhysical.toNat ((value32 >>> 8).truncate 8)).insert
+        secondPhysical.toNat (value8.truncate 8) := by
+  simp [expectedState, afterLoad32, afterShift8, afterStore0, afterLoad8, afterStore1,
+    afterZero, afterReturn, Quic.RISCV64.LinuxRAM.put, Quic.RISCV64.LinuxRAM.patchRAM,
+    Std.ExtDHashMap.get?_insert]
+
 /-- The two Sail load widths select the intended little-endian source bytes. -/
 theorem mapped_load32_high_byte (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
     (((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 4).zeroExtend 64 >>> 8).truncate 8) =
