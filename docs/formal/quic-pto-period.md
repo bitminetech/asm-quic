@@ -68,10 +68,29 @@ The expected-only OLean archive SHA-256 is
 Fresh Lean 4.29.1 replay checked the candidate against these imports and
 reported only `propext`, `Classical.choice` and `Quot.sound`.
 
-The assembly baseline `equal` remains open. The fetched proof obligations
-include arithmetic-overflow rejection on ARM64 and valid packet spaces on
-x86-64 and RISC-V. Whole-caller execution, runtime loader state and
-microarchitectural timing are also open.
+## Fetched ARM64 overflow rejection
+
+[The expected overflow statement](../../lean/Expected/QuicPTOPeriodARM64Overflow.lean)
+covers every valid packet space for which the reference returns status 2.
+`Quic.PTOPeriod.ARM64.overflow_equal` proves the exact public trace through
+the first overflowing operation, covering the variance shift, smoothed RTT
+addition, Application Data ACK delay addition, and final backoff shift.
+Every rejection preserves all memory and the required registers, returns
+normally with status 2, and executes at most 29 instructions.
+
+The expected sources were sealed from `25504bf55c47c10285804ddf5b2eddad6a6f034c`
+with SHA-256 `91cef1fe521926d5b4a40ffe84df83a66d1d46775e8387e98208e8b4f6ccb08a`.
+The expected-only OLean archive SHA-256 is
+`934636f11dafb6704681ebd7c78b150bdb540c11d184544d78b3c45f5080dc40`.
+Fresh Lean 4.29.1 replay checked both ARM64 arithmetic execution statements
+against these imports and reported only `propext`, `Classical.choice` and
+`Quot.sound`.
+
+The ARM64 results cover all packet-number spaces and arithmetic outcomes
+under the modeled entry assumptions. The assembly baseline `equal` remains
+open, as does fetched execution for valid packet spaces on x86-64 and
+RISC-V. Whole-caller execution, runtime loader state and microarchitectural
+timing are also open.
 
 ## Seven linked development runners
 

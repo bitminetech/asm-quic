@@ -1,4 +1,4 @@
-import Expected.QuicPTOPeriodARM64Success
+import Expected.QuicPTOPeriodARM64Overflow
 import Proofs.QuicPTOPeriodReference
 
 namespace Quic.PTOPeriod.ARM64
@@ -700,5 +700,378 @@ theorem success_equal : ExpectedSuccess := by
     · simp [app]
 
 #print axioms success_equal
+
+private theorem finishFailure (base : Word) (s q : State) (e : Entry base s)
+    (pc : q.pc = addr base 29) (mem : q.mem = s.mem) (live : q.status = .Running)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (ref : result (inputs s) = (2, none)) :
+    ∃ t, Fetched (program base) q [eventAt base 29, eventAt base 30] t ∧
+      t.mem = referenceMemory s ∧ NormalReturn s t := by
+  let q30 := atPC base 30 (put q 0 2)
+  let t := q30.setPC (ptr s 30)
+  have im : HasImage base q.mem := mem ▸ e.image
+  refine ⟨t, ?_, ?_, ?_⟩
+  · apply fetchedStep base q q30 ⟨29, by decide⟩ im live pc
+    · simp [observe, inst, instructions, eventAt, pc]
+    · change (put q 0 2).advancePC = _
+      rw [pcAdvance base 29 (put q 0 2) pc]
+    apply fetchedStep base q30 t ⟨30, by decide⟩ im live rfl rfl
+    · change q30.setPC (get q30 30) = _
+      have h : get q30 30 = ptr s 30 := (preservedPut q 0 2 30 (by decide)).trans (regs 30 (by decide))
+      rw [h]
+    exact .done t
+  · simp only [referenceMemory, ref]
+    exact mem
+  · refine ⟨rfl, ?_, live, ?_, ?_, amb⟩
+    · change (ambient q).sp = (ambient s).sp
+      exact congrArg State.sp amb
+    · rw [ref]
+      rfl
+    · intro r hr
+      have h0 : r ≠ 0#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (0#5).toNat) hr
+      exact (preservedPut q 0 2 r h0).trans (regs r hr)
+
+private theorem rejectsSmooth (base : Word) (s q : State) (e : Entry base s)
+    (pc : q.pc = addr base 11) (mem : q.mem = s.mem) (live : q.status = .Running)
+    (variance : get q 3 = basePeriod (inputs s).variance) (smooth : get q 4 = (inputs s).smooth)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (smoothOverflow : (smoothSum s).toNat < (basePeriod (inputs s).variance).toNat)
+    (ref : result (inputs s) = (2, none)) :
+    ∃ t, Fetched (program base) q
+      [eventAt base 11, eventAt base 12, eventAt base 29, eventAt base 30] t ∧
+      t.mem = referenceMemory s ∧ NormalReturn s t := by
+  let w := inputs s
+  let sum := smoothSum s
+  let q12 := atPC base 12 ((put q 3 sum).setPState (AddWithCarry64 (basePeriod w.variance) w.smooth false).2)
+  let q29 := atPC base 29 q12
+  have im : HasImage base q.mem := mem ▸ e.image
+  have saved (r : BitVec 5) (hr : 7 ≤ r.toNat) : ptr q29 r = ptr s r := by
+    have h3 : r ≠ 3#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (3#5).toNat) hr
+    exact (preservedPut q 3 sum r h3).trans (regs r hr)
+  obtain ⟨t, tail, memory, ret⟩ := finishFailure base s q29 e rfl mem live saved amb ref
+  refine ⟨t, ?_, memory, ret⟩
+  apply fetchedStep base q q12 ⟨11, by decide⟩ im live pc
+  · simp [observe, inst, instructions, eventAt, pc]
+  · exact addWithFlags base q 11 _ _ pc variance smooth
+  apply fetchedStep base q12 q29 ⟨12, by decide⟩ im live rfl rfl
+  · apply branchCond base 12 29 68 q12 rfl (by decide)
+    change ConditionHolds .CS (AddWithCarry64 (basePeriod w.variance) w.smooth false).2 = true
+    rw [carryTrue]
+    exact decide_eq_true smoothOverflow
+  exact tail
+
+private theorem rejectsVariance (base : Word) (s : State) (e : Entry base s)
+    (valid : (inputs s).space.toNat ≤ 2) (varOverflow : (inputs s).variance >>> (62 : Nat) ≠ 0)
+    (ref : result (inputs s) = (2, none)) :
+    ∃ t, Fetched (program base) s
+      [(addr base 0, some (ptr s 1, 8), none), eventAt base 1, eventAt base 2,
+       (addr base 3, some (ptr s 0 + varianceOffset, 8), none), eventAt base 4, eventAt base 5,
+       eventAt base 29, eventAt base 30] t ∧ t.mem = referenceMemory s ∧ NormalReturn s t := by
+  let w := inputs s
+  let q1 := atPC base 1 (put s 1 w.space)
+  let q2 := atPC base 2 (q1.setPState (cmp w.space 2))
+  let q3 := atPC base 3 q2
+  let q4 := atPC base 4 (put q3 3 w.variance)
+  let q5 := atPC base 5 (put q4 4 (w.variance >>> (62 : Nat)))
+  let q29 := atPC base 29 q5
+  have saved (r : BitVec 5) (hr : 7 ≤ r.toNat) : ptr q29 r = ptr s r := by
+    have h1 : r ≠ 1#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (1#5).toNat) hr
+    have h3 : r ≠ 3#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (3#5).toNat) hr
+    have h4 : r ≠ 4#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (4#5).toNat) hr
+    change get (put (put (put s 1#5 w.space) 3#5 w.variance) 4#5 (w.variance >>> (62 : Nat))) r = _
+    rw [preservedPut _ _ _ _ h4, preservedPut _ _ _ _ h3, preservedPut _ _ _ _ h1]
+    rfl
+  obtain ⟨t, tail, memory, ret⟩ :=
+    finishFailure base s q29 e rfl rfl e.running saved rfl ref
+  refine ⟨t, ?_, memory, ret⟩
+  apply fetchedStep base s q1 ⟨0, by decide⟩ e.image e.running
+  · simpa [addr] using e.pc
+  · change (s.pc, some (ptr s 1 + 0, 8), none) = _
+    simp [e.pc, addr]
+  · exact readAtReg s (ptr s 1) 1 1 0 base 0 (by simpa [addr] using e.pc)
+      (show ptr s 1 + 0#64 = ptr s 1 by simp) e.readSpace
+  apply fetchedStep base q1 q2 ⟨1, by decide⟩ e.image e.running rfl rfl
+  · change (q1.setPState (cmp w.space 2)).advancePC = _
+    rw [pcAdvance base 1 _ rfl]
+  apply fetchedStep base q2 q3 ⟨2, by decide⟩ e.image e.running rfl rfl
+  · apply branchSkip base 2 108 q2 rfl
+    change ConditionHolds .HI (cmp w.space 2) = false
+    rw [condHI]
+    exact decide_eq_false (by change ¬ 2 < (inputs s).space.toNat; omega)
+  apply fetchedStep base q3 q4 ⟨3, by decide⟩ e.image e.running rfl rfl
+  · exact readAtReg q3 (ptr s 0 + varianceOffset) 3 0 2280 base 3 rfl rfl e.readVariance
+  apply fetchedStep base q4 q5 ⟨4, by decide⟩ e.image e.running rfl rfl
+  · change (put q4 4 (w.variance >>> (62 : Nat))).advancePC = _
+    rw [pcAdvance base 4 _ rfl]
+  apply fetchedStep base q5 q29 ⟨5, by decide⟩ e.image e.running rfl rfl
+  · change (if ((w.variance >>> (62 : Nat)) == 0#64) != true then
+      q5.setPC (q5.pc + 96) else q5.advancePC) = _
+    have b : (w.variance >>> (62 : Nat) == 0#64) = false :=
+      beq_eq_false_iff_ne.mpr varOverflow
+    have nz : ((w.variance >>> (62 : Nat) == 0#64) != true) = true := by
+      rw [b]
+      rfl
+    rw [if_pos nz]
+    exact branchTo base 5 29 q5 rfl 96 rfl
+  exact tail
+
+
+set_option maxHeartbeats 1000000 in
+private theorem rejectsShift (base : Word) (s q : State) (e : Entry base s)
+    (pc : q.pc = addr base 18) (mem : q.mem = s.mem) (live : q.status = .Running)
+    (conn : get q 0 = ptr s 0)
+    (sum : get q 3 = adjustedSum s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (shiftOverflow : outputPeriod s >>> backoff (inputs s).count ≠ adjustedSum s)
+    (ref : result (inputs s) = (2, none)) :
+    ∃ t, Fetched (program base) q
+      ((addr base 18, some (ptr s 0 + countOffset, 8), none) ::
+       ([19, 20, 21, 22, 23, 24, 25].map (eventAt base)) ++
+       [eventAt base 29, eventAt base 30]) t ∧
+      t.mem = referenceMemory s ∧ NormalReturn s t := by
+  let value := (inputs s).count
+  let n := backoff value
+  let total := adjustedSum s
+  let period := outputPeriod s
+  let q19 := atPC base 19 (put q 4 value)
+  let q20 := atPC base 20 (put q19 5 16)
+  let q21 := atPC base 21 (q20.setPState (cmp value 16))
+  let q22 := atPC base 22 (put q21 4 (BitVec.ofNat 64 n))
+  let q23 := atPC base 23 (put q22 5 period)
+  let q24 := atPC base 24 (put q23 6 (period >>> n))
+  let q25 := atPC base 25 (q24.setPState (cmp (period >>> n) total))
+  let q29 := atPC base 29 q25
+  have cap : n ≤ 16 := Nat.min_le_right _ _
+  have im : HasImage base q.mem := mem ▸ e.image
+  have eq3 (u : State) (r : BitVec 5) (v : Word) (h : get u 3 = total) (ne : 3#5 ≠ r) :
+      get (put u r v) 3 = total := (preservedPut u r v 3 ne).trans h
+  have t3 : get q24 3 = total := by
+    change get (put q23 6#5 (period >>> n)) 3 = total
+    apply eq3 _ _ _ _ (by decide)
+    change get (put q22 5#5 period) 3 = total
+    apply eq3 _ _ _ _ (by decide)
+    change get (put q21 4#5 (BitVec.ofNat 64 n)) 3 = total
+    apply eq3 _ _ _ _ (by decide)
+    change get (put (put q 4#5 value) 5#5 16) 3 = total
+    rw [preservedPut _ _ _ _ (by decide), preservedPut _ _ _ _ (by decide)]
+    exact sum
+  have retained (r : BitVec 5) (h4 : r ≠ 4#5) (h5 : r ≠ 5#5) (h6 : r ≠ 6#5) :
+      get q29 r = get q r := by
+    change get (put (put (put (put (put q 4#5 value) 5#5 16)
+      4#5 (BitVec.ofNat 64 n)) 5#5 period) 6#5 (period >>> n)) r = _
+    rw [preservedPut _ _ _ _ h6, preservedPut _ _ _ _ h5, preservedPut _ _ _ _ h4,
+      preservedPut _ _ _ _ h5, preservedPut _ _ _ _ h4]
+  have saved (r : BitVec 5) (hr : 7 ≤ r.toNat) : ptr q29 r = ptr s r := by
+    have h4 : r ≠ 4#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (4#5).toNat) hr
+    have h5 : r ≠ 5#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (5#5).toNat) hr
+    have h6 : r ≠ 6#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (6#5).toNat) hr
+    exact (retained r h4 h5 h6).trans (regs r hr)
+  obtain ⟨t, tail, memory, ret⟩ := finishFailure base s q29 e rfl mem live saved amb ref
+  refine ⟨t, ?_, memory, ret⟩
+  apply fetchedStep base q q19 ⟨18, by decide⟩ im live pc
+  · change (q.pc, some (get q 0 + countOffset, 8), none) = _
+    rw [conn, pc]
+  · change (program base).evalInst (.ldr .W64 .X64 false (.gpr 4) (.Offset (.gpr 0) 2296)) q = _
+    rw [readAtReg q (ptr s 0 + countOffset) 4 0 2296 base 18 pc
+      (by change get q 0 + countOffset = _; rw [conn]) (mem.symm ▸ e.readCount), mem]
+    rfl
+  apply fetchedStep base q19 q20 ⟨19, by decide⟩ im live rfl rfl
+  · change (put q19 5 16).advancePC = _
+    rw [pcAdvance base 19 _ rfl]
+  apply fetchedStep base q20 q21 ⟨20, by decide⟩ im live rfl rfl
+  · exact cmpStep base q20 20 4 5 value 16 rfl
+      (by change get (put q19 5#5 16) 4#5 = _; rw [preservedPut _ _ _ _ (by decide)]; exact putRead _ _ _ (by decide))
+      (putRead _ _ _ (by decide))
+  apply fetchedStep base q21 q22 ⟨21, by decide⟩ im live rfl rfl
+  · change (put q21 4 (if ConditionHolds .LS (cmp value 16) then get q21 4 else 16)).advancePC = _
+    rw [condLS, pcAdvance base 21 _ rfl]
+    have r4 : get q21 4 = value := by
+      change get (put q19 5#5 16) 4#5 = _
+      rw [preservedPut _ _ _ _ (by decide)]
+      exact putRead _ _ _ (by decide)
+    rw [r4]
+    change atPC base 22 (put q21 4 (if decide (value.toNat ≤ (16#64).toNat) then value else 16)) =
+      atPC base 22 (put q21 4 (BitVec.ofNat 64 n))
+    unfold n backoff maxBackoff
+    by_cases fit : value.toNat ≤ 16
+    · rw [if_pos (decide_eq_true (show value.toNat ≤ (16#64).toNat from fit)), Nat.min_eq_left fit,
+        BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    · have h := Nat.le_of_lt (Nat.lt_of_not_ge fit)
+      rw [if_neg (by simpa only [decide_eq_true_eq] using fit), Nat.min_eq_right h]
+      rfl
+  apply fetchedStep base q22 q23 ⟨22, by decide⟩ im live rfl rfl
+  · change (put q22 5 (shift64 (get q22 3) .LSL (get q22 4).toNat)).advancePC = _
+    have r3 : get q22 3 = total := by
+      change get (put q21 4#5 (BitVec.ofNat 64 n)) 3 = _
+      apply eq3 _ _ _ _ (by decide)
+      change get (put (put q 4#5 value) 5#5 16) 3 = total
+      rw [preservedPut _ _ _ _ (by decide), preservedPut _ _ _ _ (by decide)]
+      exact sum
+    have r4 : get q22 4 = BitVec.ofNat 64 n := putRead _ _ _ (by decide)
+    rw [r3, r4, leftShiftVar total n cap, pcAdvance base 22 _ rfl]
+    rfl
+  apply fetchedStep base q23 q24 ⟨23, by decide⟩ im live rfl rfl
+  · change (put q23 6 (shift64 (get q23 5) .LSR (get q23 4).toNat)).advancePC = _
+    have r5 : get q23 5 = period := putRead _ _ _ (by decide)
+    have r4 : get q23 4 = BitVec.ofNat 64 n := by
+      change get (put q22 5#5 period) 4#5 = _
+      rw [preservedPut _ _ _ _ (by decide)]
+      exact putRead _ _ _ (by decide)
+    rw [r5, r4, rightShiftVar period n cap, pcAdvance base 23 _ rfl]
+  apply fetchedStep base q24 q25 ⟨24, by decide⟩ im live rfl rfl
+  · exact cmpStep base q24 24 6 3 (period >>> n) total rfl (putRead _ _ _ (by decide)) t3
+  apply fetchedStep base q25 q29 ⟨25, by decide⟩ im live rfl rfl
+  · apply branchCond base 25 29 16 q25 rfl (by decide)
+    change ConditionHolds .NE (cmp (period >>> n) total) = true
+    rw [condNE]
+    exact decide_eq_true shiftOverflow
+  exact tail
+
+private theorem rejectsDelay (base : Word) (s q : State) (e : Entry base s)
+    (pc : q.pc = addr base 11) (mem : q.mem = s.mem) (live : q.status = .Running)
+    (conn : get q 0 = ptr s 0) (space : get q 1 = (inputs s).space)
+    (variance : get q 3 = basePeriod (inputs s).variance) (smooth : get q 4 = (inputs s).smooth)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (smoothFits : ¬ (smoothSum s).toNat < (basePeriod (inputs s).variance).toNat)
+    (delayOverflow : (adjustedSum s).toNat < (smoothSum s).toNat)
+    (app : (inputs s).space = 2) (ref : result (inputs s) = (2, none)) :
+    ∃ t, Fetched (program base) q
+      (routeTrace base s ++ [eventAt base 29, eventAt base 30]) t ∧
+      t.mem = referenceMemory s ∧ NormalReturn s t := by
+  let w := inputs s
+  let sum := smoothSum s
+  let q12 := atPC base 12 ((put q 3 sum).setPState (AddWithCarry64 (basePeriod w.variance) w.smooth false).2)
+  let q13 := atPC base 13 q12
+  let q14 := atPC base 14 (q13.setPState (cmp w.space 2))
+  have im : HasImage base q.mem := mem ▸ e.image
+  have continuation {trace : List Event} {t : State} (tail : Fetched (program base) q14 trace t) :
+      Fetched (program base) q (eventAt base 11 :: eventAt base 12 :: eventAt base 13 :: trace) t := by
+    apply fetchedStep base q q12 ⟨11, by decide⟩ im live pc
+    · simp [observe, inst, instructions, eventAt, pc]
+    · exact addWithFlags base q 11 _ _ pc variance smooth
+    apply fetchedStep base q12 q13 ⟨12, by decide⟩ im live rfl rfl
+    · apply branchSkip base 12 68 q12 rfl
+      change ConditionHolds .CS (AddWithCarry64 (basePeriod w.variance) w.smooth false).2 = false
+      rw [carryTrue]
+      exact decide_eq_false smoothFits
+    apply fetchedStep base q13 q14 ⟨13, by decide⟩ im live rfl rfl
+    · exact cmpSpaceStep base q13 13 w.space rfl
+        (by change get (put q 3 sum) 1 = w.space; rw [preservedPut _ _ _ _ (by decide)]; exact space)
+    exact tail
+  have q14get (r : BitVec 5) (h : r ≠ 3#5) : get q14 r = get q r := by
+    change get (put q 3 sum) r = _
+    exact preservedPut q 3 sum r h
+  have q14first : get q14 0 = ptr s 0 := (q14get 0 (by decide)).trans conn
+  have q14sum : get q14 3 = sum := putRead _ _ _ (by decide)
+  have q14regs (r : BitVec 5) (hr : 7 ≤ r.toNat) : ptr q14 r = ptr s r := by
+    have hn : r ≠ 3#5 := by intro h; subst r; exact (by decide : ¬ 7 ≤ (3#5).toNat) hr
+    exact (q14get r hn).trans (regs r hr)
+  let q15 := atPC base 15 q14
+  let q16 := atPC base 16 (put q15 4 w.delay)
+  let q17 := atPC base 17 ((put q16 3 (sum+w.delay)).setPState (AddWithCarry64 sum w.delay false).2)
+  let q29 := atPC base 29 q17
+  have sumEq : adjustedSum s = sum+w.delay := by
+    change sum + (if w.space = 2 then w.delay else 0) = _
+    rw [if_pos app]
+  have saved (r : BitVec 5) (hr : 7 ≤ r.toNat) : ptr q29 r = ptr s r := by
+    have h3 : r ≠ 3#5 := by intro he; subst r; exact (by decide : ¬ 7 ≤ (3#5).toNat) hr
+    have h4 : r ≠ 4#5 := by intro he; subst r; exact (by decide : ¬ 7 ≤ (4#5).toNat) hr
+    change get (put (put q15 4#5 w.delay) 3#5 (sum+w.delay)) r = _
+    rw [preservedPut _ _ _ _ h3, preservedPut _ _ _ _ h4]
+    exact q14regs r hr
+  obtain ⟨t, tail, memory, ret⟩ := finishFailure base s q29 e rfl mem live saved amb ref
+  refine ⟨t, ?_, memory, ret⟩
+  unfold routeTrace
+  have app' : (inputs s).space = 2 := app
+  rw [if_pos app']
+  apply continuation
+  apply fetchedStep base q14 q15 ⟨14, by decide⟩ im live rfl rfl
+  · apply branchSkip base 14 16 q14 rfl
+    change ConditionHolds .NE (cmp w.space 2) = false
+    rw [condNE]
+    exact decide_eq_false (fun contra => contra app)
+  apply fetchedStep base q15 q16 ⟨15, by decide⟩ im live rfl
+  · change (addr base 15, some (get q15 0 + delayOffset, 8), none) = _
+    rw [show get q15 0 = ptr s 0 from q14first]
+  · change (program base).evalInst (.ldr .W64 .X64 false (.gpr 4) (.Offset (.gpr 0) 2096)) q15 = _
+    rw [readAtReg q15 (ptr s 0 + delayOffset) 4 0 2096 base 15 rfl
+      (by change get q14 0 + delayOffset = _; rw [q14first]) (mem.symm ▸ e.readDelay),
+      show q15.mem = s.mem from mem]
+    rfl
+  apply fetchedStep base q16 q17 ⟨16, by decide⟩ im live rfl rfl
+  · exact addWithFlags base q16 16 sum w.delay rfl
+      (by change get (put q15 4 w.delay) 3 = _; rw [preservedPut _ _ _ _ (by decide)]; exact q14sum)
+      (by change get (put q15 4 w.delay) 4 = w.delay; exact putRead _ _ _ (by decide))
+  apply fetchedStep base q17 q29 ⟨17, by decide⟩ im live rfl rfl
+  · apply branchCond base 17 29 48 q17 rfl (by decide)
+    change ConditionHolds .CS (AddWithCarry64 sum w.delay false).2 = true
+    rw [carryTrue]
+    exact decide_eq_true (sumEq ▸ delayOverflow)
+  exact tail
+
+private theorem overflowLength (base : Word) (s : State) : (overflowTrace base s).length ≤ 29 := by
+  unfold overflowTrace
+  dsimp only
+  split
+  · simp
+  split
+  · simp
+  split <;> unfold routeTrace <;> split <;> simp
+
+theorem overflow_equal : ExpectedOverflow := by
+  intro base s e valid ref
+  have bound := overflowLength base s
+  by_cases varFail : (inputs s).variance >>> (62 : Nat) ≠ 0
+  · obtain ⟨t, trace, mem, ret⟩ := rejectsVariance base s e valid varFail ref
+    exact ⟨t, by simpa only [overflowTrace, if_pos varFail] using trace, mem, ret, bound⟩
+  · have varFit : (inputs s).variance >>> (62 : Nat) = 0 := Classical.not_not.mp varFail
+    obtain ⟨q, start, pc, mem, live, conn, space, out, var, smooth, regs, amb⟩ :=
+      fetchedBeforeFirstAdd base s e valid varFit
+    by_cases smoothFail : (smoothSum s).toNat < (basePeriod (inputs s).variance).toNat
+    · obtain ⟨t, tail, memory, ret⟩ := rejectsSmooth base s q e pc mem live var smooth regs amb smoothFail ref
+      refine ⟨t, ?_, memory, ret, bound⟩
+      have hs := smoothFail
+      unfold smoothSum at hs
+      simpa only [overflowTrace, if_neg varFail, if_pos hs, List.append_assoc] using joinTrace start tail
+    · by_cases delayFail : (adjustedSum s).toNat < (smoothSum s).toNat
+      · have app : (inputs s).space = 2 := by
+          apply Classical.byContradiction
+          intro notApp
+          unfold adjustedSum at delayFail
+          rw [if_neg notApp] at delayFail
+          change (smoothSum s + 0#64).toNat < (smoothSum s).toNat at delayFail
+          rw [BitVec.add_zero] at delayFail
+          omega
+        obtain ⟨t, tail, memory, ret⟩ :=
+          rejectsDelay base s q e pc mem live conn space var smooth regs amb smoothFail delayFail app ref
+        refine ⟨t, ?_, memory, ret, bound⟩
+        have hs := smoothFail
+        have hd := delayFail
+        unfold smoothSum at hs
+        unfold adjustedSum smoothSum at hd
+        simpa only [overflowTrace, if_neg varFail, if_neg hs, if_pos hd, List.append_assoc] using joinTrace start tail
+      · have shiftFail : outputPeriod s >>> backoff (inputs s).count ≠ adjustedSum s := by
+          intro shiftFit
+          have h := ref
+          rw [← checkedPeriod_eq] at h
+          change (if 2 < (inputs s).space.toNat ∨ (inputs s).variance >>> (62 : Nat) ≠ 0 then
+            (2, none) else if (smoothSum s).toNat < (basePeriod (inputs s).variance).toNat ∨
+              (adjustedSum s).toNat < (smoothSum s).toNat ∨
+              outputPeriod s >>> backoff (inputs s).count ≠ adjustedSum s then (2, none)
+            else (0, some (outputPeriod s))) = (2, none) at h
+          simp [show ¬ 2 < (inputs s).space.toNat by omega, varFit, smoothFail, delayFail, shiftFit] at h
+        obtain ⟨q', middle, pc', mem', live', conn', _, sum, regs', amb'⟩ :=
+          fetchedToBackoff base s q e pc mem live conn space out var smooth regs amb smoothFail delayFail
+        obtain ⟨t, tail, memory, ret⟩ :=
+          rejectsShift base s q' e pc' mem' live' conn' sum regs' amb' shiftFail ref
+        refine ⟨t, ?_, memory, ret, bound⟩
+        have hs := smoothFail
+        have hd := delayFail
+        unfold smoothSum at hs
+        unfold adjustedSum smoothSum at hd
+        simpa only [overflowTrace, if_neg varFail, if_neg hs, if_neg hd, List.append_assoc] using
+          joinTrace start (joinTrace middle tail)
+
+#print axioms overflow_equal
 
 end Quic.PTOPeriod.ARM64
