@@ -13,6 +13,51 @@ theorem load_effect (s : Cpu) (running : s.ms = none) :
     Regs.get, Regs.set, Ea.addr, Ea.offset, Value.writeView]
 
 
+
+/-- A 32-bit logical right shift retains the shifted low word in RAX. -/
+theorem shift16_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.shift .shr .d (.reg .rax) (.imm8 16), 3⟩ s
+    after.regs.rax = ((s.regs.rax.truncate 32 >>> 16).zeroExtend 64) ∧
+    after.rip = s.rip + 3#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.readOperand, Cpu.getReg,
+    Regs.get, Value.trunc, Size.mask, Flags.shiftCount, Cpu.writeOperand,
+    Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.set, Value.writeView]
+  have mask (i : Nat) : (4294967295#64).getLsbD i = decide (i < 32) := by
+    change (BitVec.ofNat 64 (2 ^ 32 - 1)).getLsbD i = _
+    rw [BitVec.getLsbD_ofNat]
+    change (decide (i < 64) && Nat.testBit (2 ^ 32 - 1) i) = decide (i < 32)
+    rw [Nat.testBit_two_pow_sub_one]
+    by_cases h : i < 32 <;> simp [h, show i < 32 → i < 64 by omega]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp [BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth, mask]
+  intro _
+  by_cases h : 16 + i < 32
+  · simp [h, show i < 32 by omega, show 16 + i < 64 by omega]
+  · simp [h]
+
+/-- A 32-bit logical right shift retains the shifted low word in RAX. -/
+theorem shift8_effect (s : Cpu) (running : s.ms = none) :
+    let after := step ⟨.shift .shr .d (.reg .rax) (.imm8 8), 3⟩ s
+    after.regs.rax = ((s.regs.rax.truncate 32 >>> 8).zeroExtend 64) ∧
+    after.rip = s.rip + 3#64 ∧ after.mem = s.mem ∧ after.ms = none := by
+  simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.readOperand, Cpu.getReg,
+    Regs.get, Value.trunc, Size.mask, Flags.shiftCount, Cpu.writeOperand,
+    Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit, Regs.set, Value.writeView]
+  have mask (i : Nat) : (4294967295#64).getLsbD i = decide (i < 32) := by
+    change (BitVec.ofNat 64 (2 ^ 32 - 1)).getLsbD i = _
+    rw [BitVec.getLsbD_ofNat]
+    change (decide (i < 64) && Nat.testBit (2 ^ 32 - 1) i) = decide (i < 32)
+    rw [Nat.testBit_two_pow_sub_one]
+    by_cases h : i < 32 <;> simp [h, show i < 32 → i < 64 by omega]
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp [BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth, mask]
+  intro _
+  by_cases h : 8 + i < 32
+  · simp [h, show i < 32 by omega, show 8 + i < 64 by omega]
+  · simp [h]
+
 /-- A byte store changes the selected output byte and advances the IP. -/
 theorem store_effect (s : Cpu) (running : s.ms = none) (offset : Val) (length : Nat) :
     let after := step ⟨.mov .b (.mem (output offset)) (.reg .rax), length⟩ s
