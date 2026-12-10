@@ -191,23 +191,24 @@ END_FUNCTION quic_initial_derive
 /* ---------------------------------------------------------------- Packet protection */
 
 /*
- * quic_nonce(dst, keys, pn): the 12-byte AEAD nonce, the IV XOR the packet number
+ * quic_nonce(keys, pn, dst) -> status: the 12-byte AEAD nonce, the IV XOR the packet number
  * as a big-endian number at the end (RFC 9001 section 5.3), then 4 zero bytes. A leaf.
  */
 LOCAL_FUNCTION quic_nonce
     UNWIND_END_PROLOGUE
-    mov     QUIC_KEYS_IV(%rsi), %rax
-    movl    (QUIC_KEYS_IV + 8)(%rsi), %ecx
-    mov     %rdx, %r8
+    mov     QUIC_KEYS_IV(%rdi), %rax
+    movl    (QUIC_KEYS_IV + 8)(%rdi), %ecx
+    mov     (%rsi), %r8
     bswap   %r8
     mov     %r8, %r9
     shl     $32, %r9
     xor     %r9, %rax
     shr     $32, %r8
     xor     %r8d, %ecx
-    mov     %rax, (%rdi)
-    movl    %ecx, 8(%rdi)
-    movl    $0, 12(%rdi)
+    mov     %rax, (%rdx)
+    movl    %ecx, 8(%rdx)
+    movl    $0, 12(%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_nonce
 
@@ -352,9 +353,9 @@ LOCAL_FUNCTION quic_seal
     call    quic_copy
     mov     X24(%rsp), %rax
     movq    $1544, W_OUT(%rax)
-    lea     W_NONCE(%rax), %rdi
-    mov     %rbx, %rsi
-    mov     X23(%rsp), %rdx
+    mov     %rbx, %rdi
+    lea     X23(%rsp), %rsi
+    lea     W_NONCE(%rax), %rdx
     call    quic_nonce
     mov     X24(%rsp), %rax
     lea     QUIC_KEYS_KEY(%rbx), %rdi
@@ -501,9 +502,9 @@ LOCAL_FUNCTION quic_open
     call    quic_copy
     mov     X24(%rsp), %rax
     movq    $1544, W_OUT(%rax)
-    lea     W_NONCE(%rax), %rdi
-    mov     %rbx, %rsi
-    mov     X23(%rsp), %rdx
+    mov     %rbx, %rdi
+    lea     X23(%rsp), %rsi
+    lea     W_NONCE(%rax), %rdx
     call    quic_nonce
     mov     X24(%rsp), %rax
     lea     QUIC_KEYS_KEY(%rbx), %rdi

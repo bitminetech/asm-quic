@@ -344,24 +344,36 @@ Builds the AEAD nonce of a packet: the IV XOR the packet number (RFC 9001 sectio
 ### Signature
 
 ```
-quic_nonce(dst, keys, pn)
+quic_nonce(keys, pn, dst) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | 16 bytes: the nonce, then 4 zero bytes |
-| `keys` | input | [`PacketKeys`](#type-packetkeys) |
-| `pn` | input | u64 |
+| `keys` | input | 48-byte [`PacketKeys`](#type-packetkeys) |
+| `pn` | input | 8-byte unsigned little-endian packet number |
+| `dst` | output | 16 bytes |
+
+### Caller must
+
+- Provide the declared extents at addresses aligned to 8 bytes, with the output disjoint from both inputs, code and the callee's stack.
+- Keep buffers valid for the call and synchronize access to the output. Keep `PacketKeys` and the resulting nonce private. Preparation, invocation timing and use of results are the caller's responsibility.
+
+### Returns
+
+- `QUIC_OK` (0) for every valid entry.
 
 ### Function does
 
-- XORs the packet number, big endian, into the last 8 bytes of the 12-byte IV.
+- Copies the first four IV bytes and XORs the 8-byte big-endian packet number into the last eight IV bytes. Writes four zero bytes after the 12-byte nonce.
+- Accepts every unsigned 64-bit value, preserving the prior internal contract. RFC 9000 packet numbers occupy the range below 2^62.
+- Treats the IV and resulting nonce as secret. Buffer addresses and extents, the packet number, the status and the four zero padding bytes are public. Only the caller-designated private output receives the nonce. The modeled instruction, control-flow and access-address trace is fixed by the public entry addresses and return context. The RISC-V trace includes eight reads from bytes of the output initialized within the call. This describes architectural observations under the target timing model and does not model physical side channels.
 
 ### Function never
 
-- Makes an OS call.
+- Reads the previous output or changes its inputs.
+- Calls other functions, accesses resources or makes an OS call.
 
 ### Limits
 
@@ -372,7 +384,7 @@ quic_nonce(dst, keys, pn)
 - Role: L0.
 - Symbol: `quic_nonce`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `keys`, `pn`.
+- Argument order: input pointers `keys`, `pn`, followed by output pointer `dst`.
 
 ## Function `quic_hp_mask`
 

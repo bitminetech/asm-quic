@@ -251,6 +251,7 @@
  * Functions, roles and allowed calls (ARCHITECTURE.md sections 4 and 5).
  * The L0 helpers each of them reaches, and their calls, are in docs/reference/.
  * quic_put24 (L0): v, dst; requirements: docs/reference/node.md#function-quic_put24.
+ * quic_nonce (L0): keys, pn, dst; requirements: docs/reference/packet-protection.md#function-quic_nonce.
  *
  * | Function           | Role | Arguments                                     | Requirements                        | Allowed calls |
  * |--------------------|------|-----------------------------------------------|-------------------------------------|---------------|

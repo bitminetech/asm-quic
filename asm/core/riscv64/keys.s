@@ -194,27 +194,29 @@ END_FUNCTION quic_initial_derive
 /* ---------------------------------------------------------------- Packet protection */
 
 /*
- * quic_nonce(dst, keys, pn): the 12-byte AEAD nonce, the IV XOR the packet number
+ * quic_nonce(keys, pn, dst) -> status: the 12-byte AEAD nonce, the IV XOR the packet number
  * as a big-endian number at the end (RFC 9001 section 5.3), then 4 zero bytes. A leaf.
  */
 LOCAL_FUNCTION quic_nonce
     UNWIND_END_PROLOGUE
-    ld      a3, QUIC_KEYS_IV(a1)
-    lwu     a4, (QUIC_KEYS_IV + 8)(a1)
-    sd      a3, 0(a0)
-    sw      a4, 8(a0)
-    sw      zero, 12(a0)
+    ld      a3, QUIC_KEYS_IV(a0)
+    lwu     a4, (QUIC_KEYS_IV + 8)(a0)
+    ld      t0, 0(a1)
+    sd      a3, 0(a2)
+    sw      a4, 8(a2)
+    sw      zero, 12(a2)
     li      a3, 0                           # byte i of the packet number, most significant first
     li      a4, 56
-1:  addi    a5, a0, 4
+1:  addi    a5, a2, 4
     add     a5, a5, a3
     lbu     a6, 0(a5)
-    srl     a7, a2, a4
+    srl     a7, t0, a4
     xor     a6, a6, a7
     sb      a6, 0(a5)
     addi    a3, a3, 1
     addi    a4, a4, -8
     bgez    a4, 1b
+    li      a0, QUIC_OK
     ret
 END_FUNCTION quic_nonce
 
@@ -355,10 +357,12 @@ LOCAL_FUNCTION quic_seal
     li      t1, W_OUT
     add     t1, s6, t1
     sd      t0, 0(t1)
+    mv      a0, s1
+    li      t1, W_MASK                     # mask slot is dead here
+    add     a1, s6, t1
+    sd      s5, 0(a1)
     li      t1, W_NONCE
-    add     a0, s6, t1
-    mv      a1, s1
-    mv      a2, s5
+    add     a2, s6, t1
     call    quic_nonce
     addi    a0, s1, QUIC_KEYS_KEY
     li      t1, W_NONCE
@@ -502,10 +506,12 @@ LOCAL_FUNCTION quic_open
     li      t1, W_OUT
     add     t1, s6, t1
     sd      t0, 0(t1)
+    mv      a0, s1
+    li      t1, W_MASK                     # mask slot is dead here
+    add     a1, s6, t1
+    sd      s5, 0(a1)
     li      t1, W_NONCE
-    add     a0, s6, t1
-    mv      a1, s1
-    mv      a2, s5
+    add     a2, s6, t1
     call    quic_nonce
     addi    a0, s1, QUIC_KEYS_KEY
     li      t1, W_NONCE

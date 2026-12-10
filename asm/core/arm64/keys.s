@@ -183,20 +183,22 @@ END_FUNCTION quic_initial_derive
 /* ---------------------------------------------------------------- Packet protection */
 
 /*
- * quic_nonce(dst, keys, pn): the 12-byte AEAD nonce, the IV XOR the packet number
+ * quic_nonce(keys, pn, dst) -> status: the 12-byte AEAD nonce, the IV XOR the packet number
  * as a big-endian number at the end (RFC 9001 section 5.3), then 4 zero bytes. A leaf.
  */
 LOCAL_FUNCTION quic_nonce
     UNWIND_END_PROLOGUE
-    ldr     x3, [x1, #QUIC_KEYS_IV]
-    ldr     w4, [x1, #QUIC_KEYS_IV + 8]
-    rev     x5, x2
+    ldr     x3, [x0, #QUIC_KEYS_IV]
+    ldr     w4, [x0, #QUIC_KEYS_IV + 8]
+    ldr     x5, [x1]
+    rev     x5, x5
     eor     x3, x3, x5, lsl #32
     lsr     x6, x5, #32
     eor     w4, w4, w6
-    str     x3, [x0]
-    str     w4, [x0, #8]
-    str     wzr, [x0, #12]
+    str     x3, [x2]
+    str     w4, [x2, #8]
+    str     wzr, [x2, #12]
+    mov     x0, #QUIC_OK
     ret
 END_FUNCTION quic_nonce
 
@@ -335,9 +337,10 @@ LOCAL_FUNCTION quic_seal
     bl      quic_copy
     mov     x9, #1544
     str     x9, [x24, #W_OUT]
-    add     x0, x24, #W_NONCE
-    mov     x1, x19
-    mov     x2, x23
+    mov     x0, x19
+    add     x1, x24, #W_MASK             /* mask slot is dead here */
+    str     x23, [x1]
+    add     x2, x24, #W_NONCE
     bl      quic_nonce
     add     x0, x19, #QUIC_KEYS_KEY
     add     x1, x24, #W_NONCE
@@ -470,9 +473,10 @@ LOCAL_FUNCTION quic_open
     bl      quic_copy
     mov     x9, #1544
     str     x9, [x24, #W_OUT]
-    add     x0, x24, #W_NONCE
-    mov     x1, x19
-    mov     x2, x23
+    mov     x0, x19
+    add     x1, x24, #W_MASK             /* mask slot is dead here */
+    str     x23, [x1]
+    add     x2, x24, #W_NONCE
     bl      quic_nonce
     add     x0, x19, #QUIC_KEYS_KEY
     add     x1, x24, #W_NONCE
