@@ -45,4 +45,11 @@ def retireSteps : Nat → SailM Bool
       let retired ← Quic.RISCV64.LinuxRAM.retireFetched executeSite
       if retired then retireSteps n else pure false
 
+/-- Reachable states after the load and first shift, before any store. -/
+def afterLoad (s : Machine) (pc value : BitVec 64) : Machine :=
+  put (put (put s .nextPC (pc + 2)) .x12 value) .PC (pc + 2)
+
+def afterShift16 (s : Machine) (pc value : BitVec 64) : Machine :=
+  put (put (put (afterLoad s pc value) .nextPC (pc + 6)) .x5 (value >>> 16)) .PC (pc + 6)
+
 end Quic.Put24.RISCV64

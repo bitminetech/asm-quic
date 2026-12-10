@@ -666,6 +666,45 @@ theorem return_register_frame (s : Machine) (pc target : BitVec 64) (reg : Regis
 theorem return_memory_frame (s : Machine) (pc target : BitVec 64) :
     (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target).mem = s.mem := rfl
 
+/-- First two fetched instructions; the shift register and PC follow from the load. -/
+theorem load_shift_prefix (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc pointer status : BitVec 64) (mode : SATPMode)
+    (atPC : s.regs.get? .PC = some pc)
+    (fetchLoad : (fetch ()).run s = .ok (.F_RVC 0x6110) s)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (source : (rX_bits (r 10)).run (put s .nextPC (pc + 2#64)) =
+      .ok pointer (put s .nextPC (pc + 2#64)))
+    (unmasked : (transform_effective_address (.Virtaddr pointer) (.Load .Data)).run
+      (put s .nextPC (pc + 2#64)) = .ok (.Virtaddr pointer) (put s .nextPC (pc + 2#64)))
+    (atStatus : (put s .nextPC (pc + 2#64)).regs.get? .mstatus = some status)
+    (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (put s .nextPC (pc + 2#64)).regs.get? .cur_privilege = some .User)
+    (translation : (translationMode .User).run (put s .nextPC (pc + 2#64)) =
+      .ok mode (put s .nextPC (pc + 2#64)))
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping (put s .nextPC (pc + 2#64)) pointer 8 (.Load .Data))
+    (aligned : pointer.toNat % 8 = 0)
+    (fetchShift : (fetch ()).run (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)) =
+      .ok (.F_Base 0x01065293) (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)))
+    (landing : (currentlyEnabled .Ext_Zicfilp).run
+      (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)) =
+      .ok false (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8))) :
+    (retireSteps 2).run s = .ok true
+      (afterShift16 s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)) := by
+  let value := Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8
+  let first := afterLoad s pc value
+  have load : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s = .ok true first :=
+    retire_load s mapping pc pointer status mode atPC fetchLoad compressed source unmasked
+      atStatus mp user translation ram aligned
+  have firstPC : first.regs.get? .PC = some (pc + 2) := by
+    exact Quic.RISCV64.LinuxRAM.read_put _ .PC _
+  have firstValue : first.regs.get? .x12 = some value := by
+    change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 2)) .x12 value) .PC (pc + 2)).regs.get? .x12 = some value
+    rw [Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x12 _ (by decide)]
+    exact Quic.RISCV64.LinuxRAM.read_put _ .x12 _
+  have shift := retire_shift16 first (pc + 2) value firstPC firstValue fetchShift landing
+  simp only [retireSteps, run_bind, load, shift, ↓reduceIte, run_pure]
+  simp [afterShift16, first, value, BitVec.add_assoc]
+
 /-- Composition only: the individual site grants and register premises still
     need to be derived for reachable states before this gives an entry theorem. -/
 theorem retire_eight (s0 s1 s2 s3 s4 s5 s6 s7 s8 : Machine)
