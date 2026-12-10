@@ -40,4 +40,16 @@ theorem access_grants (base : BitVec 64) (s : State) (entry : ScopedEntry base s
   exact ⟨(entry_grants base s entry).1, prefix_two_writable base s entry,
     prefix_three_readable base s entry, prefix_four_writable base s entry⟩
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- The modeled external-effect trace is unchanged. -/
+theorem no_effect_trace (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    (execute base s).trace = s.trace := by
+  rw [← prefix_complete]
+  change ((program base).evalInst (.ret .lr) (prefixState base s 6)).trace = s.trace
+  rw [eval_return]
+  simp only [prefix_six, prefix_five base s entry, prefix_four base s entry,
+    prefix_three base s entry, prefix_two, prefix_one base s entry]
+  rfl
+
 end Quic.Put16.ARM64
