@@ -359,10 +359,12 @@ END_FUNCTION quic_packet_build
  * room in the congestion window, or a probe due in the space. rbp needs_ref.
  */
 LOCAL_FUNCTION quic_may_elicit
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbp
+    mov     %rbx, %rdi
+    lea     32(%rsp), %rsi
     call    quic_ring_free
-    test    %rax, %rax
+    cmpq    $0, 32(%rsp)
     jz      9f
     mov     SC_PACKET(%r14), %rcx
     test    %rbp, %rbp
@@ -381,7 +383,7 @@ LOCAL_FUNCTION quic_may_elicit
 7:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_may_elicit
 
 /* quic_elicit(): the packet is ack-eliciting and in flight. A leaf. */

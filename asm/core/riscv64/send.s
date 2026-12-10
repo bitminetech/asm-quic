@@ -370,10 +370,13 @@ END_FUNCTION quic_packet_build
  * s8 the space record.
  */
 LOCAL_FUNCTION quic_may_elicit
-    ENTER   0
+    ENTER   16
     mv      s2, a0
+    mv      a0, s1
+    addi    a1, sp, FL
     call    quic_ring_free
-    beqz    a0, 9f
+    ld      t0, FL(sp)
+    beqz    t0, 9f
     beqz    s2, 1f
     ld      t0, PK_NREFS(s5)
     li      t1, SR_MAX_FRAMES
@@ -391,7 +394,7 @@ LOCAL_FUNCTION quic_may_elicit
 7:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_may_elicit
 
 /* quic_elicit(): the packet is ack-eliciting and in flight. A leaf. s5 the packet. */

@@ -118,13 +118,15 @@ END_FUNCTION quic_range_remove
 
 /* ---------------------------------------------------------------- The ring of sent packets */
 
-/* quic_ring_free() -> 1 when the ring has room for a record. A leaf. */
+/* quic_ring_free(connection, out): write 1 when the ring has room. A leaf. */
 LOCAL_FUNCTION quic_ring_free
     UNWIND_END_PROLOGUE
-    addi    a2, s1, 2047
-    ld      a0, (C_SENT_COUNT - 2047)(a2)
-    ld      a1, (C_SENT_CAP - 2047)(a2)
-    sltu    a0, a0, a1
+    addi    a2, a0, 2047
+    ld      a3, (C_SENT_COUNT - 2047)(a2)
+    ld      a4, (C_SENT_CAP - 2047)(a2)
+    sltu    a3, a3, a4
+    sd      a3, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION quic_ring_free
 
