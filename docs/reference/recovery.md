@@ -195,6 +195,16 @@ returns status 0, and preserves the connection and nonvolatile registers.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: connection input, then free output.
 
+### Proofs
+
+Developer candidates for proof ID `equal` under the [leaf model and calling assumptions](../models/quic-ring-free.md).
+
+| ISA | Candidate theorem | Expected statement |
+|---|---|---|
+| ARM64 | `Quic.RingFree.ARM64.equal` | [`Quic.RingFree.ARM64.EqualExpected`](../../lean/Requirements/QuicRingFreeARM64Equal.lean) |
+| x86-64 | `Quic.RingFree.X86_64.equal` | [`Quic.RingFree.X86_64.EqualExpected`](../../lean/Requirements/QuicRingFreeX86_64Equal.lean) |
+| RISC-V | `Quic.RingFree.RISCV64.equal` | [`Quic.RingFree.RISCV64.EqualExpected`](../../lean/Requirements/QuicRingFreeRISCV64Equal.lean) |
+
 ## Function `quic_record_at`
 
 Gives a record of the ring.
