@@ -56,5 +56,11 @@ theorem reached_observations_match (c : Context) :
     afterLoad8, afterStore1, afterZero, Quic.RISCV64.LinuxRAM.put, patchRAM, c.entry.atPC,
     c.entry.argInput, c.entry.argOutput, Std.ExtDHashMap.get?_insert]
 
+theorem reached_observations_public (a b : Context) (pub : PublicEquivalent a b) :
+    reachedObservations a = reachedObservations b := by
+  rw [reached_observations_match a, reached_observations_match b]
+  rcases pub with ⟨hpc, hi, ho⟩
+  simp [observations, hpc, hi, ho]
+
 #print axioms reached_observations_match
 end Quic.Put16.RISCV64

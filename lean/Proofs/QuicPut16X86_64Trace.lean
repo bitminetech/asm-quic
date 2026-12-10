@@ -81,5 +81,12 @@ theorem fetched_observations_match (base : Val) (s : Cpu) (entry : Entry base s)
     Option.map_some, List.map_cons, List.map_nil, Prod.mk.injEq, List.cons.injEq, and_true]
   exact ⟨trivial, rfl, congrArg some rsi, congrArg some rsp⟩
 
+theorem fetched_observations_public (b₁ b₂ : Val) (s₁ s₂ : Cpu)
+    (e₁ : Entry b₁ s₁) (e₂ : Entry b₂ s₂) (pub : PublicEquivalent b₁ b₂ s₁ s₂) :
+    fetchedObservations b₁ s₁ = fetchedObservations b₂ s₂ := by
+  rw [fetched_observations_match b₁ s₁ e₁, fetched_observations_match b₂ s₂ e₂]
+  rcases pub with ⟨rfl, hdi, hsi, hsp⟩
+  simp [observations, hdi, hsi, hsp]
+
 #print axioms fetched_observations_match
 end Quic.Put16.X86_64
