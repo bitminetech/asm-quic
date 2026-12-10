@@ -1,4 +1,4 @@
-import Expected.QuicCloseTimerARM64
+import Expected.QuicCloseTimerARM64Suffix
 
 namespace Quic.CloseTimer.ARM64
 
@@ -9,7 +9,7 @@ set_option linter.unusedSimpArgs false
 open Quic.PTOPeriod (apart extent connectionSize delayOffset smoothOffset varianceOffset countOffset)
 open Quic.PTOPeriod.ARM64 (ptr addr)
 
-private theorem word_roundtrip (m : Memory) (a x : Word) : (m.write64 a x).read64 a = x := by
+theorem word_roundtrip (m : Memory) (a x : Word) : (m.write64 a x).read64 a = x := by
   simp [Memory.write64, Memory.read64, Memory.write8, Memory.read8]
   simp only [BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 56 = 48 + 8),
     BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 48 = 40 + 8),
@@ -43,7 +43,7 @@ private theorem write64_allPerm (m : Memory) (p a x : Word) (f : Option Perm →
     simp only [Memory.allPerm, write64_perm]
     rw [ih]
 
-private theorem write64_canWrite (m : Memory) (p a x : Word) (n : Nat) :
+theorem write64_canWrite (m : Memory) (p a x : Word) (n : Nat) :
     (m.write64 p x).canWrite a n = m.canWrite a n :=
   write64_allPerm m p a x _ n
 
@@ -71,7 +71,7 @@ private theorem write64_noLazy (m : Memory) (p a x : Word) (n : Nat) :
     simp only [Memory.allNoLazyFree, Bool.and_eq_true]
     exact fun h => ⟨by have lazy := write64_lazy m p a x (by simpa using h.1); simp [lazy], ih _ h.2⟩
 
-private theorem write64_canRead (m : Memory) (p a x : Word) (n : Nat) :
+theorem write64_canRead (m : Memory) (p a x : Word) (n : Nat) :
     m.canRead a n = true → (m.write64 p x).canRead a n = true := by
   simp only [Memory.canRead, write64_allPerm, Bool.and_eq_true]
   exact fun h => ⟨h.1, write64_noLazy m p a x n h.2⟩
@@ -89,7 +89,7 @@ private theorem write64_outside (m : Memory) (p a x : Word)
   have h7 := outside 7 (by decide)
   simp [Memory.write64, Memory.write8, h0, h1, h2, h3, h4, h5, h6, h7]
 
-private theorem write64_readOutside (m : Memory) (p a x : Word) (h : apart a 8 p 8) :
+theorem write64_readOutside (m : Memory) (p a x : Word) (h : apart a 8 p 8) :
     (m.write64 p x).read64 a = m.read64 a := by
   have cells (i : Nat) (hi : i < 8) :
       (m.write64 p x).cells (a + BitVec.ofNat 64 i) = m.cells (a + BitVec.ofNat 64 i) :=
@@ -98,16 +98,16 @@ private theorem write64_readOutside (m : Memory) (p a x : Word) (h : apart a 8 p
     cells 2 (by decide), cells 3 (by decide), cells 4 (by decide), cells 5 (by decide),
     cells 6 (by decide), cells 7 (by decide)]
 
-private theorem subApart (h : apart a an b bn) (hi : i + m ≤ an) (hj : j + n ≤ bn) :
+theorem subApart (h : apart a an b bn) (hi : i + m ≤ an) (hj : j + n ≤ bn) :
     apart (a + BitVec.ofNat 64 i) m (b + BitVec.ofNat 64 j) n := by
   intro k hk l hl
   simp only [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact h _ (by omega) _ (by omega)
 
-private theorem apartSymm (h : apart a an b bn) : apart b bn a an :=
+theorem apartSymm (h : apart a an b bn) : apart b bn a an :=
   fun i hi j hj => (h j hj i hi).symm
 
-private theorem separateOffset (a : Word) (hi : i + m ≤ j) (hj : j + n ≤ 2^64) :
+theorem separateOffset (a : Word) (hi : i + m ≤ j) (hj : j + n ≤ 2^64) :
     apart (a + BitVec.ofNat 64 i) m (a + BitVec.ofNat 64 j) n := by
   intro k hk l hl
   simp only [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -130,7 +130,7 @@ private theorem write64_canExec (m : Memory) (p a x : Word) (n : Nat) :
     (m.write64 p x).canExec a n = m.canExec a n :=
   write64_allPerm m p a x _ n
 
-private theorem stableImage {base p x : Word} {m : Memory} {ws : List (BitVec 32)}
+theorem stableImage {base p x : Word} {m : Memory} {ws : List (BitVec 32)}
     (image : ∀ i : Fin ws.length, let a := addr base i; a.toNat % 4 = 0 ∧
       m.canExec a 4 = true ∧ m.read32 a = ws[i.val])
     (h : apart base (4 * ws.length) p 8) :
@@ -214,7 +214,7 @@ private def inst : Nat → Instr
   | 7 => .addSubImm .W64 .ADD .x2 .sp 40 false
   | _ => .bl (-0x1a0)
 
-private def writes (s : State) (n : Nat) : List (Word × Word) :=
+def writes (s : State) (n : Nat) : List (Word × Word) :=
   let f := stackBase s
   let saved := [(f, ptr s 29), (f + 8, ptr s 30)]
   let borrowed := saved ++ [(f + 16, ptr s 0), (f + 24, ptr s 1)]
@@ -222,7 +222,7 @@ private def writes (s : State) (n : Nat) : List (Word × Word) :=
   if n = 0 then [] else if n ≤ 2 then saved else if n ≤ 4 then borrowed
   else if n = 5 then application else application ++ [(ptr s 0 + countOffset, 0)]
 
-private def frameMemory (s : State) (n : Nat) : Memory :=
+def frameMemory (s : State) (n : Nat) : Memory :=
   (writes s n).foldl (fun mem (addr, v) => mem.write64 addr v) s.mem
 
 private def stateAt (base : Word) (s : State) (n : Nat) : State :=
@@ -236,13 +236,13 @@ private def stateAt (base : Word) (s : State) (n : Nat) : State :=
   if n = 9 then (t.writeReg64 .lr (continuation base)).setPC (ptoBase base)
   else t.setPC (addr base n)
 
-private theorem statePerm (w : List (Word × Word)) (m : Memory) (a : Word) (n : Nat) :
+theorem statePerm (w : List (Word × Word)) (m : Memory) (a : Word) (n : Nat) :
     (w.foldl (fun mem (addr, v) => mem.write64 addr v) m).canWrite a n = m.canWrite a n := by
   induction w generalizing m with
   | nil => rfl
   | cons head tail ih => rw [List.foldl_cons, ih, write64_canWrite]
 
-private theorem stackAligned (s : State) (h : s.sp.toNat % 16 = 0) :
+theorem stackAligned (s : State) (h : s.sp.toNat % 16 = 0) :
     (stackBase s).toNat % 16 = 0 := by
   unfold stackBase
   rw [BitVec.toNat_sub]
@@ -325,7 +325,7 @@ private theorem evalPrefix (base : Word) (s : State) (e : Entry base s) (i : Nat
     constructor <;> first | rfl | simp <;> bv_omega
 
 
-private theorem frameImage {base : Word} {ws : List (BitVec 32)} (m : Memory)
+theorem frameImage {base : Word} {ws : List (BitVec 32)} (m : Memory)
     (stores : List (Word × Word))
     (original : ∀ i : Fin ws.length, let a := addr base i; a.toNat % 4 = 0 ∧
       m.canExec a 4 = true ∧ m.read32 a = ws[i.val])
@@ -340,7 +340,7 @@ private theorem frameImage {base : Word} {ws : List (BitVec 32)} (m : Memory)
     intro w member
     exact sep w (by simp [member])
 
-private theorem frameSep {b : Word} {n : Nat} (s : State) (j : Nat)
+theorem frameSep {b : Word} {n : Nat} (s : State) (j : Nat)
     (frame : apart b n (stackBase s) 48) (conn : apart b n (ptr s 0) connectionSize) :
     ∀ store ∈ writes s j, apart b n store.1 8 := by
   have stk (i : Nat) (hi : i ≤ 40) :
@@ -425,7 +425,7 @@ private theorem prefixFetched (base : Word) (s : State) (e : Entry base s) :
     RegFile.read, stackBase, BitVec.sub_eq_add_neg, ptr, countOffset] using trace0
 
 
-private theorem frameRead (m : Memory) (stores : List (Word × Word)) (a : Word) (n : Nat)
+theorem frameRead (m : Memory) (stores : List (Word × Word)) (a : Word) (n : Nat)
     (read : m.canRead a n = true) :
     (stores.foldl (fun mem (addr, value) => mem.write64 addr value) m).canRead a n = true := by
   induction stores generalizing m with
@@ -461,8 +461,14 @@ private theorem connWord (s : State) (offset : Nat) (h : offset + 8 ≤ 2296)
   change ((frameMemory s 5).write64 (ptr s 0 + countOffset) 0).read64 _ = _
   rw [write64_readOutside _ _ _ _ diff, savedConnRead _ _ (by unfold connectionSize; omega) sep]
 
-theorem prefix_equal : PrefixExpected := by
-  intro base s e
+private theorem prefixState (base : Word) (s : State) (e : Entry base s) :
+    let t := stateAt base s 9
+    Fetched (program base) s (prefixTrace base s) t ∧
+      t.mem = prefixMemory s ∧ t.sp = stackBase s ∧
+      ptr t 0 = ptr s 0 ∧ ptr t 1 = stackBase s + 32 ∧ ptr t 2 = stackBase s + 40 ∧
+      ptr t 29 = stackBase s ∧ ptr t 30 = continuation base ∧
+      Quic.PTOPeriod.ARM64.Entry (ptoBase base) t ∧
+      Quic.PTOPeriod.ARM64.inputs t = ptoInputs s := by
   let t := stateAt base s 9
   have mem : t.mem = prefixMemory s := rfl
   have sp : t.sp = stackBase s := rfl
@@ -487,7 +493,7 @@ theorem prefix_equal : PrefixExpected := by
   have ptoImage : Quic.PTOPeriod.ARM64.HasImage (ptoBase base) t.mem :=
     frameImage s.mem (writes s 9) e.ptoImage (frameSep s 9 e.ptoStack e.ptoConn)
   have continuationAlign : (continuation base).toNat % 4 = 0 := (e.image ⟨9, by decide⟩).1
-  refine ⟨t, prefixFetched base s e, mem, sp, x0, x1, x2, x29, link, ?_, ?_⟩
+  refine ⟨prefixFetched base s e, mem, sp, x0, x1, x2, x29, link, ?_, ?_⟩
   · constructor
     · exact ptoImage
     · rfl
@@ -519,7 +525,9 @@ theorem prefix_equal : PrefixExpected := by
     have count : (prefixMemory s).read64 (ptr s 0 + countOffset) = 0 :=
       word_roundtrip (frameMemory s 5) _ _
     unfold Quic.PTOPeriod.ARM64.inputs Quic.PTOPeriod.ARM64.args Quic.PTOPeriod.readInputs ptoInputs
-    simp only [mem, x0, x1, space, count]
+    simp only [show (stateAt base s 9).mem = prefixMemory s from mem,
+      show ptr (stateAt base s 9) 0 = ptr s 0 from x0,
+      show ptr (stateAt base s 9) 1 = stackBase s + 32 from x1, space, count]
     have smooth : (prefixMemory s).read64 (ptr s 0 + smoothOffset) =
         s.mem.read64 (ptr s 0 + smoothOffset) := connWord s 2272 (by decide) e.connStack
     have variance : (prefixMemory s).read64 (ptr s 0 + varianceOffset) =
@@ -528,5 +536,24 @@ theorem prefix_equal : PrefixExpected := by
         s.mem.read64 (ptr s 0 + delayOffset) := connWord s 2096 (by decide) e.connStack
     rw [smooth, variance, delay]
 
+
+
+theorem prefix_equal : PrefixExpected :=
+  fun base s e => ⟨stateAt base s 9, prefixState base s e⟩
+
+theorem prepared (base : Word) (s : State) (e : Entry base s) :
+    ∃ t, PreparedPrefix base s t := by
+  obtain ⟨steps, memory, stack, _, _, output, _, link, call, inputs⟩ := prefixState base s e
+  refine ⟨stateAt base s 9, steps, memory, stack, output, link, call, inputs, ?_, rfl⟩
+  intro r low high
+  have disjoint : r ≠ 1#5 ∧ r ≠ 2#5 ∧ r ≠ 9#5 ∧ r ≠ 29#5 ∧ r ≠ 30#5 := by
+    refine ⟨?_, ?_, ?_, ?_, ?_⟩
+    · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
+    · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
+    · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
+    · intro eq; subst r; exact (by decide : ¬_ < 29) high
+    · intro eq; subst r; exact (by decide : ¬_ < 29) high
+  simp [stateAt, ptr, State.readReg64, State.setPC, State.setMem, State.writeReg64, RegFile.read,
+    RegFile.write, disjoint.1, disjoint.2.1, disjoint.2.2.1, disjoint.2.2.2.1, disjoint.2.2.2.2]
 
 end Quic.CloseTimer.ARM64
