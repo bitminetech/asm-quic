@@ -124,12 +124,14 @@ theorem restored_saved {p : Placement} {s start : RAMMachine} {base : Address} (
     · rw [if_neg atEnd, saved_put .nextPC _ _ (.inr (.inl rfl))]
       exact ih (by omega) (by omega)
 
-theorem restore_one {p : Placement} {s start : RAMMachine} {base : Address}
+theorem restore_observed {p : Placement} {s start : RAMMachine} {base : Address}
     (entry : EntryConditions p profile base s) (frame : Frame s start (allowedWrites p s)) (atPC : start.regs.get? .PC = some (restorePC base 0))
     (stackReg : start.regs.get? .x2 = some (frameBase s)) (spilled : ∀ i < 112, start.mem[(p.physical (frameBase s + BitVec.ofNat 64 i)).toNat]? =
       (spillMemory p s 13).mem[(p.physical (frameBase s + BitVec.ofNat 64 i)).toNat]?)
     (n : Nat) (fit : n < 13) :
-    Replay profile base (restored s start base n) 1 (restored s start base (n + 1)) := by
+    ObservedReplay profile base (restored s start base n)
+      [⟨restorePC base n, restorePC base (n+1), 2, some (.read (slotAddress s n))⟩]
+      (restored s start base (n + 1)) := by
   let si : Fin 32 := ⟨17 + n, by omega⟩
   let here := restored s start base n
   let after := put here .nextPC (restorePC base (n + 1))
@@ -166,19 +168,28 @@ theorem restore_one {p : Placement} {s start : RAMMachine} {base : Address}
     exact restored_pc atPC n
   have nextPC : (restoreValue after n (snapshot s n)).regs.get? .nextPC = some (restorePC base (n + 1)) :=
     (restore_other _ _ _ _ (.inr (.inl rfl))).trans (read_put _ _ _)
-  have step := retire_at entry (restored_frame (base := base) frame n) (site_mem profile si) pc effectExact nextPC
-  exact step
+  apply retire_with_observation entry (restored_frame (base := base) frame n)
+    (site_mem profile si) pc effectExact nextPC
+  unfold observe
+  rw [op, width, restored_pc atPC n, read_put]
+  change (⟨(some (restorePC base n)).getD 0, restorePC base (n+1), 2,
+    some (.read (stackPointer here + (BitVec.ofNat 12 (8 * n)).signExtend 64))⟩ : Observation) = _
+  unfold stackPointer
+  rw [(restored_keep s start base n .x2 (.inl rfl)).trans stackReg]
+  change (⟨restorePC base n, restorePC base (n+1), 2,
+    some (.read (frameBase s + (BitVec.ofNat 12 (8 * n)).signExtend 64))⟩ : Observation) = _
+  rw [addressAt]
 
-theorem restore_path {p : Placement} {s start : RAMMachine} {base : Address}
+theorem restores_observed {p : Placement} {s start : RAMMachine} {base : Address}
     (entry : EntryConditions p profile base s) (frame : Frame s start (allowedWrites p s))
     (atPC : start.regs.get? .PC = some (restorePC base 0))
     (stackReg : start.regs.get? .x2 = some (frameBase s))
     (spilled : ∀ i < 112, start.mem[(p.physical (frameBase s + BitVec.ofNat 64 i)).toNat]? =
       (spillMemory p s 13).mem[(p.physical (frameBase s + BitVec.ofNat 64 i)).toNat]?)
-    (n : Nat) (fit : n ≤ 13) : Replay profile base start n (restored s start base n) := by
+    (n : Nat) (fit : n ≤ 13) : ObservedReplay profile base start (stackRestoreTrace base (frameBase s) n) (restored s start base n) := by
   induction n with
   | zero => exact .done _
   | succ n ih =>
-    exact (ih (by omega)).trans (restore_one entry frame atPC stackReg spilled n (by omega))
+    exact (ih (by omega)).trans (restore_observed entry frame atPC stackReg spilled n (by omega))
 
 end Quic.TlsHash.RISCV64

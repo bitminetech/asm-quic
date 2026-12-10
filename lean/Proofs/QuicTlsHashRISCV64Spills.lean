@@ -85,8 +85,8 @@ def siteAt (profile : LinkProfile) (i : Fin 32) : Site := (sites profile)[i.val]
 
 theorem site_mem (profile : LinkProfile) (i : Fin 32) : siteAt profile i ∈ sites profile := List.getElem_mem i.isLt
 
-theorem allocate_stack {place : Placement} {s : RAMMachine} {base : Address} (entry : EntryConditions place profile base s) :
-    Replay profile base s 1 (allocation s base) := by
+theorem allocate_observed {place : Placement} {s : RAMMachine} {base : Address} (entry : EntryConditions place profile base s) :
+    ObservedReplay profile base s (stackSaveTrace base (frameBase s) 0) (allocation s base) := by
   let next := put s .nextPC (base + 2#64)
   have sr : next.regs.get? .x2 = some (stackPointer s) :=
     (read_put_other _ _ _ _ (by decide)).trans entry.stackReg
@@ -112,8 +112,10 @@ theorem allocate_stack {place : Placement} {s : RAMMachine} {base : Address} (en
       (put s .nextPC (base + 0#64 + 2#64)) = _
     rw [BitVec.add_zero]
     exact effect
-  have step := retire_at entry (frame_refl s _) (site_mem profile 0) pc execute nextPC
-  exact step
+  apply retire_with_observation entry (frame_refl s _) (site_mem profile 0) pc execute nextPC
+  change (⟨(s.regs.get? .PC).getD 0, ((allocation s base).regs.get? .PC).getD 0, 2, none⟩ : Observation) = _
+  rw [entry.pc, show (allocation s base).regs.get? .PC = some (base + 2) from read_put _ _ _]
+  rfl
 
 theorem word_regs (s : RAMMachine) (addr v : Address) : (patchWord s addr v).regs = s.regs := by
   unfold patchWord
@@ -229,9 +231,11 @@ theorem push_mem (place : Placement) (s : RAMMachine) (base : Address) (n : Nat)
       (patchWord (spillMemory place s n) _ _).mem
     exact word_mem _ _ _ _ ih
 
-theorem spill_one {p : Placement} {s : RAMMachine} {base : Address}
+theorem spill_observed {p : Placement} {s : RAMMachine} {base : Address}
     (entry : EntryConditions p profile base s) (n : Nat) (fit : n < 13) :
-    Replay profile base (pushState p s base n) 1 (pushState p s base (n + 1)) := by
+    ObservedReplay profile base (pushState p s base n)
+      [⟨slotPC base n, slotPC base (n+1), 2, some (.write (slotAddress s n))⟩]
+      (pushState p s base (n + 1)) := by
   let index : Fin 32 := ⟨n + 1, by omega⟩
   let here := pushState p s base n
   let advanced := put here .nextPC (slotPC base (n + 1))
@@ -290,14 +294,21 @@ theorem spill_one {p : Placement} {s : RAMMachine} {base : Address}
       some (slotPC base (n + 1)) := by
     rw [word_regs]
     exact read_put _ _ _
-  have fetched := retire_at entry (prefix_allowed (prologue_frame entry n (by omega))) (site_mem profile index) pc effect nextPC
-  exact fetched
+  apply retire_with_observation entry (prefix_allowed (prologue_frame entry n (by omega)))
+    (site_mem profile index) pc effect nextPC
+  unfold observe
+  rw [op, width, pc, sitePC, read_put]
+  change (⟨some (slotPC base n) |>.getD 0, slotPC base (n+1), 2,
+    some (.write (stackPointer here + (BitVec.ofNat 12 (8 * n)).signExtend 64))⟩ : Observation) = _
+  unfold stackPointer
+  rw [push_sp, show (BitVec.ofNat 12 (8 * n)).signExtend 64 = BitVec.ofNat 64 (8 * n) from imm (8 * n) (by omega)]
+  rfl
 
-theorem push_steps {p : Placement} {s : RAMMachine} {base : Address}
+theorem pushes_observed {p : Placement} {s : RAMMachine} {base : Address}
     (e : EntryConditions p profile base s) (n : Nat) (fit : n ≤ 13) :
-    Replay profile base s (1+n) (pushState p s base n) := by
+    ObservedReplay profile base s (stackSaveTrace base (frameBase s) n) (pushState p s base n) := by
   induction n with
-  | zero => exact allocate_stack e
-  | succ n ih => exact (ih (by omega)).trans (spill_one e n (by omega))
+  | zero => exact allocate_observed e
+  | succ n ih => exact (ih (by omega)).trans (spill_observed e n (by omega))
 
 end Quic.TlsHash.RISCV64

@@ -1,3 +1,4 @@
+import Expected.QuicTlsHashRISCV64Trace
 import Proofs.QuicTlsHashRISCV64Decode
 
 namespace Quic.TlsHash.RISCV64
@@ -97,14 +98,29 @@ theorem Replay.trans {base : Address} {s t u : RAMMachine} {m n : Nat}
     rw [Nat.succ_add]
     exact .step site member pc fetched decoded retired (ih b)
 
-theorem retire_at {p : Placement} {initial s updated : RAMMachine} {base : Address} {site : Site}
+theorem ObservedReplay.replay {base : Address} {s t : RAMMachine} {trace : List Observation}
+    (execution : ObservedReplay profile base s trace t) : Replay profile base s trace.length t := by
+  induction execution with
+  | done => exact .done _
+  | step site member pc fetched decoded retired _ _ ih =>
+    exact .step site member pc fetched decoded retired ih
+
+theorem ObservedReplay.trans {base : Address} {s t u : RAMMachine} {a b : List Observation}
+    (first : ObservedReplay profile base s a t) (second : ObservedReplay profile base t b u) :
+    ObservedReplay profile base s (a ++ b) u := by
+  induction first with
+  | done => exact second
+  | step site member pc fetched decoded retired effect _ ih =>
+    exact .step site member pc fetched decoded retired effect (ih second)
+
+theorem retire_observed_at {p : Placement} {initial s updated : RAMMachine} {base : Address} {site : Site}
     (e : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
     (member : site ∈ sites profile) (pc : s.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
     (effect : (scalar site.scalar).run
       (put s .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
         .ok (.Retire_Success ()) updated)
     {ip : Address} (newPC : updated.regs.get? .nextPC = some ip) :
-    Replay profile base s 1 (put updated .PC ip) := by
+    ObservedReplay profile base s [observe site s (put updated .PC ip)] (put updated .PC ip) := by
   obtain ⟨comp, pad⟩ := e.platform.cpuProfile s frame
   have fetched := actual_fetch e frame member pc
   have decoded := decoded s comp pad member
@@ -114,6 +130,27 @@ theorem retire_at {p : Placement} {initial s updated : RAMMachine} {base : Addre
       run_read s .PC _ pc
     simp only [retireDecoded, run_bind, getPC, run_next_pc, scalar_of_site member, effect,
       run_tick _ _ newPC, run_pure]
-  exact .step site member pc fetched decoded retired (.done _)
+  exact .step site member pc fetched decoded retired rfl (.done _)
+
+theorem retire_with_observation {p : Placement} {initial s updated : RAMMachine} {base : Address} {site : Site}
+    (e : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
+    (member : site ∈ sites profile) (pc : s.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+    (effect : (scalar site.scalar).run
+      (put s .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) updated)
+    {ip : Address} (newPC : updated.regs.get? .nextPC = some ip)
+    {event : Observation} (observed : observe site s (put updated .PC ip) = event) :
+    ObservedReplay profile base s [event] (put updated .PC ip) :=
+  observed ▸ retire_observed_at e frame member pc effect newPC
+
+theorem retire_at {p : Placement} {initial s updated : RAMMachine} {base : Address} {site : Site}
+    (e : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
+    (member : site ∈ sites profile) (pc : s.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
+    (effect : (scalar site.scalar).run
+      (put s .nextPC (base + BitVec.ofNat 64 site.offset + BitVec.ofNat 64 site.encoding.width)) =
+        .ok (.Retire_Success ()) updated)
+    {ip : Address} (newPC : updated.regs.get? .nextPC = some ip) :
+    Replay profile base s 1 (put updated .PC ip) :=
+  (retire_observed_at e frame member pc effect newPC).replay
 
 end Quic.TlsHash.RISCV64

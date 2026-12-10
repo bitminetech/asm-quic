@@ -17,7 +17,7 @@ def finished (initial s : RAMMachine) (base : Address) : RAMMachine :=
 private theorem deallocate {p : Placement} {initial s : RAMMachine} {base : Address}
     (entry : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
     (atPC : s.regs.get? .PC = some (base + 66#64)) (sp : s.regs.get? .x2 = some (frameBase initial)) :
-    Replay profile base s 1 (deallocated initial s base) := by
+    ObservedReplay profile base s [⟨base + 66, base + 68, 2, none⟩] (deallocated initial s base) := by
   let next := put s .nextPC (base + 68#64)
   have read : (rX_bits (.Regidx 2)).run next = .ok (frameBase initial) next := by
     have sr : next.regs.get? .x2 = some (frameBase initial) := (read_put_other _ _ _ _ (by decide)).trans sp
@@ -36,13 +36,16 @@ private theorem deallocate {p : Placement} {initial s : RAMMachine} {base : Addr
     have fall : base + 66#64 + 2#64 = base + 68#64 := by rw [BitVec.add_assoc]; rfl
     rw [fall]
     exact add_immediate 112 (.Regidx 2) (.Regidx 2) (frameBase initial) read updated
-  exact retire_at entry frame (site_mem profile 30) atPC effect
+  apply retire_with_observation entry frame (site_mem profile 30) atPC effect
     ((read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _))
+  change (⟨(s.regs.get? .PC).getD 0, ((deallocated initial s base).regs.get? .PC).getD 0, 2, none⟩ : Observation) = _
+  rw [atPC, show (deallocated initial s base).regs.get? .PC = some (base + 68) from read_put _ _ _]
+  rfl
 
 private theorem return_link {p : Placement} {initial s : RAMMachine} {base : Address}
     (entry : EntryConditions p profile base initial) (frame : Frame initial s (allowedWrites p initial))
     (atPC : s.regs.get? .PC = some (base + 68#64)) (ra : s.regs.get? .x1 = some (link initial)) :
-    Replay profile base s 1 (finished initial s base) := by
+    ObservedReplay profile base s [⟨base + 68, link initial, 2, none⟩] (finished initial s base) := by
   let next := put s .nextPC (base + 70#64)
   have nextFrame := frame_put frame .nextPC (base + 70#64) rfl
   obtain ⟨compressed, noLandingPad⟩ := entry.platform.cpuProfile next nextFrame
@@ -56,13 +59,16 @@ private theorem return_link {p : Placement} {initial s : RAMMachine} {base : Add
     have fall : base + 68#64 + 2#64 = base + 70#64 := by rw [BitVec.add_assoc]; rfl
     rw [fall]
     exact native
-  exact retire_at entry frame (site_mem profile 31) atPC effect (read_put _ _ _)
+  apply retire_with_observation entry frame (site_mem profile 31) atPC effect (read_put _ _ _)
+  change (⟨(s.regs.get? .PC).getD 0, ((finished initial s base).regs.get? .PC).getD 0, 2, none⟩ : Observation) = _
+  rw [atPC, show (finished initial s base).regs.get? .PC = some (link initial) from read_put _ _ _]
+  rfl
 
 private theorem finish_reloaded {p : Placement} {base : Address} {s t : RAMMachine}
     (e : EntryConditions p profile base s) (frame : Frame s t (allowedWrites p s))
     (pc : t.regs.get? .PC = some (base + 66#64)) (sp : t.regs.get? .x2 = some (frameBase s))
     (saved : ∀ i < 13, savedGpr t i = savedGpr s i) :
-    ∃ out, Replay profile base t 2 out ∧ out.regs.get? .PC = some (link s) ∧
+    ∃ out, ObservedReplay profile base t (returnTrace base (link s)) out ∧ out.regs.get? .PC = some (link s) ∧
       out.regs.get? .x2 = s.regs.get? .x2 ∧ out.regs.get? .x10 = t.regs.get? .x10 ∧
       (∀ i < 13, savedGpr out i = savedGpr s i) ∧
       out.mem = t.mem ∧ Frame s out (allowedWrites p s) := by
@@ -98,16 +104,17 @@ private theorem finish_reloaded {p : Placement} {base : Address} {s t : RAMMachi
       saved_put .nextPC _ _ (.inr (.inl rfl))]
     exact poppedSaved i hi
 
-private theorem exit_from_callee {p : Placement} {base : Address} {s t : RAMMachine}
+theorem observed_from_callee {p : Placement} {base : Address} {s t : RAMMachine}
     (e : EntryConditions p profile base s) (post : ShaReturn p (entered (profile := profile) p s base) t) :
-    ∃ out, Replay profile base t 15 out ∧ out.regs.get? .PC = some (link s) ∧
+    ∃ out, ObservedReplay profile base t
+      (stackRestoreTrace base (frameBase s) 13 ++ returnTrace base (link s)) out ∧ out.regs.get? .PC = some (link s) ∧
       out.regs.get? .x2 = s.regs.get? .x2 ∧ out.regs.get? .x10 = some 0 ∧
       (∀ i < 13, savedGpr out i = savedGpr s i) ∧
       out.mem = t.mem ∧ Frame s out (allowedWrites p s) := by
   have frame := resumed_frame e post
   have pc : t.regs.get? .PC = some (restorePC base 0) := post.1.trans (entered_link _ _ _)
   have sp : t.regs.get? .x2 = some (frameBase s) := post.2.1.trans (entered_sp _ _ _)
-  have native := restore_path e frame pc sp (saved_byte_after_callee e post) 13 (by decide)
+  have native := restores_observed e frame pc sp (saved_byte_after_callee e post) 13 (by decide)
   have regs := restored_saved (start := t) e 13
   have advancePC : (restored s t base 13).regs.get? .PC = some (base + 66#64) := restored_pc pc 13
   have advanceSP := (restored_keep s t base 13 .x2 (.inl rfl)).trans sp
@@ -139,8 +146,8 @@ theorem outcome_from_post {p : Placement} (run : RAMMachine → RAMMachine → P
       ShaReturn p (entered (profile := profile) p s base) t) :
     CallerOutcome p profile base run s := by
   obtain ⟨t, call, post⟩ := resume
-  obtain ⟨out, path, pc, sp, status, saved, mem, frame⟩ := exit_from_callee e post
-  exact ⟨entered (profile := profile) p s base, t, out, replay_to_callee e, call, path, pc, sp, status, saved,
+  obtain ⟨out, path, pc, sp, status, saved, mem, frame⟩ := observed_from_callee e post
+  exact ⟨entered (profile := profile) p s base, t, out, replay_to_callee e, call, path.replay, pc, sp, status, saved,
     resumed_digest e post mem, frame⟩
 
 theorem equal : EqualExpected := by

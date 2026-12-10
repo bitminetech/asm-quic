@@ -146,3 +146,11 @@ public-equivalent permitted entries. The projection records the actual
 addresses of the six pair stores and six pair loads. The final successor
 PC is the original public return address. An independent 34-module
 replay reported only `propext`, `Classical.choice` and `Quot.sound`.
+
+The [RISC-V caller trace theorem](../../lean/Proofs/QuicTlsHashRISCV64Trace.lean)
+matches the architectural PC, successor PC, instruction width and stack
+word accesses across public-equivalent permitted entries. The
+observations come from the Sail instruction fetched, decoded and
+retired at each of the 17 prefix and 15 suffix sites. A fresh
+13-module replay reported only `propext`, `Classical.choice` and
+`Quot.sound`.
