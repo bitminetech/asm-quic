@@ -138,7 +138,7 @@ private theorem replayCore (base : Word64) (s : State) (i n : Nat) (ub : i + n �
       rw [finish]
       congr 2 <;> omega
 
-private theorem stableCell (m : Memory) (p a value : Word64)
+theorem stableCell (m : Memory) (p a value : Word64)
     (apart : ∀ i, i < 8 → a ≠ p + BitVec.ofNat 64 i) :
     (m.write64 p value).cells a = m.cells a := by
   have h0 := apart 0 (by decide)

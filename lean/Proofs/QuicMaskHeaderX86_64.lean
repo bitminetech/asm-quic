@@ -135,7 +135,7 @@ private theorem fetchedCore (base : Val) (s : Cpu) (i n : Nat) (ub : i + n ≤ 1
       rw [finish]
       congr 1 <;> omega
 
-private theorem writeN_frame (m : Mem) (base address value : Val) (n : Nat)
+theorem writeN_frame (m : Mem) (base address value : Val) (n : Nat)
     (outside : ∀ i, i < n → address ≠ base + BitVec.ofNat 64 i) :
     (m.writeN base value n).read address = m.read address := by
   induction n generalizing m base value with
@@ -156,7 +156,7 @@ private theorem writeN_frame (m : Mem) (base address value : Val) (n : Nat)
     rw [ih _ _ _ hs, Mem.read_write_ne _ _ _ _ h0]
 
 /-- The output store leaves every byte outside its eight-byte region unchanged. -/
-private theorem writeOutput_frame (m : Mem) (output address value : Val)
+theorem writeOutput_frame (m : Mem) (output address value : Val)
     (outside : ∀ i, i < 8 → address ≠ output + BitVec.ofNat 64 i) :
     (m.writeSize .q output value).read address = m.read address := by
   exact writeN_frame m output address value 8 outside
