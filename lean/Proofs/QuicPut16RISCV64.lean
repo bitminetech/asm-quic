@@ -629,6 +629,18 @@ theorem frame_last_four (s : Machine) (pc value physical target : BitVec 64)
   exact Quic.RISCV64.LinuxRAM.frame_trans (Quic.RISCV64.LinuxRAM.frame_trans
     (Quic.RISCV64.LinuxRAM.frame_trans h1 h2) h3) h4
 
+/-- The complete modeled register and store transformation preserves the
+platform frame when neither physical output byte aliases its footprint. -/
+theorem expectedState_frame (s : Machine)
+    (pc value32 value8 firstPhysical secondPhysical target : BitVec 64)
+    (footprint : Nat → Prop) (firstSeparate : ¬ footprint firstPhysical.toNat)
+    (secondSeparate : ¬ footprint secondPhysical.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s
+      (expectedState s pc value32 value8 firstPhysical secondPhysical target) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans
+    (frame_first_three s pc value32 firstPhysical footprint firstSeparate)
+    (frame_last_four _ pc value8 secondPhysical target footprint secondSeparate)
+
 /-- The two Sail load widths select the intended little-endian source bytes. -/
 theorem mapped_load32_high_byte (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (a : BitVec 64) :
     (((Quic.RISCV64.LinuxRAM.mappedBytes mapping a 4).zeroExtend 64 >>> 8).truncate 8) =
