@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Rebuild the candidate-free expected modules and kernel-replay one ISA.
+# Usage: replay_may_elicit.sh FV_ROOT LEAN_BIN_DIRECTORY ISA
+set -euo pipefail
+root=$(cd "$1" && pwd)
+lean_bin=$(cd "$2" && pwd)
+isa=$3
+candidate=$(cd "$(dirname "$0")/../.." && pwd)
+ring_seal="$root/trusted/ring-free-baseline-expected-f653f48"
+seal="$root/trusted/may-elicit-linked-expected-fe41de4"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+case "$isa" in
+  arm64)
+    shared=arm64-f237434
+    profile=ARM64
+    ring_digest=a78dd0d12f7d8013338dc863852b730e8d2e0b99dbd290a5f7e770bc9ebc7656 ;;
+  x86_64)
+    shared=x86-3a1ce9d
+    profile=X86_64
+    ring_digest=09213db91c31dacdac1f184c51deb140779f1f7a712f01bccdf2576abd415e44 ;;
+  riscv64)
+    shared=riscv64-4d891dd
+    profile=RISCV64
+    ring_digest=b3851743dd1603b9f8058021142ffb5f2b59851a6b0c4987544a02d0c800a9c6 ;;
+  *) printf 'unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
+esac
+export PATH="$lean_bin:$PATH"
+export LEAN_PATH="$work/oleans"
+mkdir -p "$work/source" "$LEAN_PATH"/{Expected,Reference,Proofs}
+printf '%s  %s\n' "$ring_digest" "$ring_seal/$isa-expected-oleans.tar.gz" |
+  sha256sum -c -
+printf '%s  %s\n' b2c66017c03545a161aef6e7fa520f050428b67549e84ce48b2fcc719d9f33e2 "$seal/source.tar" |
+  sha256sum -c -
+tar -xf "$seal/source.tar" -C "$work/source"
+tar -xf "$ring_seal/$isa-expected-oleans.tar.gz" -C "$LEAN_PATH"
+cp -a --update=none "$root/trusted/put24-$shared/oleans/." "$LEAN_PATH/"
+cd "$work/source/lean"
+for module in Reference/QuicMayElicit Expected/QuicMayElicit Expected/QuicMayElicitLinked; do
+  lean -o "$LEAN_PATH/$module.olean" "$module.lean"
+done
+(
+  cd "$LEAN_PATH/Expected"
+  sha256sum -c <<'PINS'
+0491204b8bed2056396f15013f58ef1330ae9594a73e19322a102115a5b03bea  QuicMayElicit.olean
+e880ecc306cd3491ba1cb9d82fa42a2e6576ea10f37d4d74132c0fa16b24aabe  QuicMayElicitLinked.olean
+PINS
+)
+# Ring-free proof dependencies are replayed with the candidate. The independently
+# sealed ring-free model and expected modules above remain the imported interface.
+cp -a --update=none "$root/quic_ring_free_baseline/dev-$isa/Proofs/." "$LEAN_PATH/Proofs/"
+cd "$candidate/lean"
+for module in QuicMayElicit QuicMayElicitLinked "QuicMayElicit$profile"; do
+  lean -o "$LEAN_PATH/Proofs/$module.olean" "Proofs/$module.lean"
+done
+leanchecker --fresh "Proofs.QuicMayElicit$profile"
+printf 'PASS fresh admission composition replay on %s\n' "$isa"

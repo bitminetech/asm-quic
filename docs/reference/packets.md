@@ -1023,6 +1023,12 @@ Each buffer is aligned to 8 bytes. Each field is a little-endian unsigned 64-bit
 
 The pinned ETHLIB QUIC source provides packet handling and no recovery congestion admission predicate. RFC 9002 defines in-flight and ack-eliciting packets, the congestion-window constraint, and the probe exception. The 1200-byte reservation, the packet bit used for repeat admission, and the two capacities specify the local packet builder. The Lean reference uses a mathematical addition for the congestion-window condition. [Pinned ETHLIB source](https://github.com/bitminetech/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic) · [RFC 9002 §2](https://www.rfc-editor.org/rfc/rfc9002.html#section-2) · [RFC 9002 §6.2.4](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.4) · [RFC 9002 §7](https://www.rfc-editor.org/rfc/rfc9002.html#section-7) · [RFC 9002 §7.5](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.5) · [Lean reference](../../lean/Reference/QuicMayElicit.lean)
 
+### Development verification
+
+The [development evidence](../formal/quic-may-elicit.md) records the checked
+arithmetic, fetched ring-call composition, linked bindings and runtime vectors,
+and the remaining requirements for a full baseline.
+
 ## Function `quic_elicit`
 
 Marks a packet that carries an ack-eliciting frame as ack-eliciting and in

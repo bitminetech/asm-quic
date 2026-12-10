@@ -1,0 +1,107 @@
+# QUIC admission development evidence
+
+[`quic_may_elicit`](../reference/packets.md#function-quic_may_elicit)
+requires a free sent-packet record, a free frame reference when the frame needs
+one, and congestion admission. An existing ack-eliciting packet and a pending
+probe bypass only the congestion test. A new packet ordinarily requires space
+for a full 1200-byte datagram. The ABI borrows four aligned input buffers and
+writes an eight-byte Boolean with success status. The <code>SP_FLAGS</code>
+word may be contained within the connection input. The output and callee stack
+require exclusive writable storage and must be disjoint from every input and
+executable image.
+
+## Checked scope
+
+The [reference](../../lean/Reference/QuicMayElicit.lean) compares the
+mathematical sum of the bytes in flight and 1200 to the unsigned congestion
+window. The [dataflow proof](../../lean/Proofs/QuicMayElicit.lean) proves the
+gate expression for every assignment of its words. x86-64 and ARM64 combine
+the absence of addition carry with unsigned bounds on the wrapped sum.
+RV64GC derives the absence of carry from an unsigned comparison of the
+wrapped sum with the first operand and combines it with the window test.
+The proof also establishes the equivalence of RV64GC's combined flags test
+and the two separate flag comparisons used on ARM64 and x86-64.
+
+The [linked composition statement](../../lean/Expected/QuicMayElicitLinked.lean)
+starts at an admitted entry to the real fetched `quic_ring_free`. It relates
+the nested call's stack and private result slot to the gate's entry stack
+pointer, pins the linked call and destination, and applies the established
+[ring-free theorem](quic-ring-free.md) to the current runner's binding. Under
+the existing leaf entry and loader premises, the proved composition has a
+seven-instruction fetched ring execution, normal return to the continuation,
+and the exact ring output write. It supplies the entire resulting word to the
+gate expression and proves that expression equals the reference decision.
+The dataflow theorem takes the non-ring words from its input record.
+
+| ISA | Profiles | Proof module |
+|---|---|---|
+| ARM64 | Linux, Windows, macOS | [QuicMayElicitARM64](../../lean/Proofs/QuicMayElicitARM64.lean) |
+| x86-64 | Linux, Windows, macOS | [QuicMayElicitX86_64](../../lean/Proofs/QuicMayElicitX86_64.lean) |
+| RV64GC | Linux | [QuicMayElicitRISCV64](../../lean/Proofs/QuicMayElicitRISCV64.lean) |
+
+The outer gate prefix, suffix and its callers still need fetched-execution
+proofs that establish these entry and memory premises, source the decision
+words from the correct buffers, preserve the ABI and prove the complete
+trace. The linked checks cover the assembly bytes and direct transfers.
+They rely on the loader supplying the checked image with its permitted
+common slide. Runtime evidence covers the listed development runners.
+The `equal` status remains open.
+
+## Linked development runners
+
+Assembly revision `f3862f3819d8560c271b80f29018b490581d7037` is bound to
+seven development runners. The sealed manifest SHA-256 is
+`77dccf153c15f9fc0d15538bf32c3edbc73a387dc8edf5c30c6396f7bac2d16a`.
+The [linked checker](../../tests/verification/check_may_elicit_linked.py)
+checks each image, the ring callee body, the RV64GC final fetch padding,
+the nested direct call and continuation, and all eleven incoming direct
+calls with their buffer preparation and Boolean reload. Checked regions
+are file-backed and free of overlapping relocation writes. The linked
+report SHA-256 is
+`53d9442cc598613edeff17aa1320b9491318c969605f29d386367bdf8f3c51ac`.
+
+| Profile | Gate entry | Ring entry | Nested call | Continuation |
+|---|---|---|---|---|
+| Linux x86-64 | `0x2435f0` | `0x23f0f0` | `0x243611` | `0x243616` |
+| Linux ARM64 | `0x253340` | `0x24ee10` | `0x253358` | `0x25335c` |
+| Linux RV64GC | `0x577d0` | `0x53c90` | `0x577e0` | `0x577e4` |
+| Windows x86-64 | `0x14001efb0` | `0x14001aab0` | `0x14001efd1` | `0x14001efd6` |
+| Windows ARM64 | `0x14001cf50` | `0x140018a20` | `0x14001cf68` | `0x14001cf6c` |
+| macOS x86-64 | `0x100014cc0` | `0x1000107c0` | `0x100014ce1` | `0x100014ce6` |
+| macOS ARM64 | `0x100014060` | `0x10000fb30` | `0x100014078` | `0x10001407c` |
+
+The gate's sole conditional disclosure is its output Boolean. Assembly
+review and static binding show straight-line control through the gate and
+the ring helper, with ordinary loads and stores at fixed offsets from the
+declared addresses and stack. Machine scratch registers, flags and
+released stack words can contain private data. Callers own the timing of
+invocation and use of the result. Modeled duration requires the
+[platform timing assumptions](../../lean/Expected/QuicPut24Contract.lean)
+and full traced gate execution.
+
+## Boundary vectors and replays
+
+The [standalone gate vectors](../../tests/runner/may_elicit_linux.c)
+passed all 16 cases on Linux x86-64, ARM64 and RV64GC. Linux x86-64 ran
+natively. ARM64 and RV64GC ran under QEMU. These cases exercise a zero
+capacity and full ring, mandatory and optional references, both congestion
+bypasses, high-bit unsigned comparisons, and addition at and above the
+maximum word. They check status, output canaries and unchanged input
+buffers. The four integrated vector bundles, twelve scenarios, ABI checks
+and stack checks passed on each Linux target and on native macOS ARM64.
+
+The independent Expected source archives come from `4656eac` for the
+dataflow and `fe41de4` for the linked statement. Their SHA-256 values are
+`81e685c9ce02f525a00e62d9f414de292a6a45ddda769c5f0e9311188c4abcb2`
+and `b2c66017c03545a161aef6e7fa520f050428b67549e84ce48b2fcc719d9f33e2`.
+The [driver](../../tests/verification/replay_may_elicit.sh) uses the
+candidate-free linked source archive and the independently sealed ring-free
+Expected archives. Lean 4.29.1 produced identical Expected hashes on each
+of the three ISA roots. All seven composition theorems and the arithmetic
+theorems replayed with `leanchecker --fresh`. Their axiom audits reported
+`propext`, `Classical.choice` and `Quot.sound`.
+
+| Expected module | SHA-256 |
+|---|---|
+| `QuicMayElicit.olean` | `0491204b8bed2056396f15013f58ef1330ae9594a73e19322a102115a5b03bea` |
+| `QuicMayElicitLinked.olean` | `e880ecc306cd3491ba1cb9d82fa42a2e6576ea10f37d4d74132c0fa16b24aabe` |
