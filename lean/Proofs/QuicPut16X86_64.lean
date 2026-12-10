@@ -297,4 +297,37 @@ theorem output_preserves_image (m : Mem) (base output value : Val)
   rw [writeOutput_frame m output _ value (fun j hj => disjoint i j bound hj)]
 
 
+set_option maxHeartbeats 2000000 in
+set_option linter.unusedSimpArgs false in
+theorem prefix_before_store (s : Cpu) (live : s.ms = none) (n : Nat) (hn : n < 3) :
+    (executePrefix n s).mem = s.mem ∧ (executePrefix n s).ms = none ∧
+      (executePrefix n s).rip = s.rip + BitVec.ofNat 64 (offsets[n]!) := by
+  have cases : n = 0 ∨ n = 1 ∨ n = 2 := by omega
+  rcases cases with rfl | rfl | rfl <;>
+    simp [executePrefix, instructions, offsets, step, Cpu.stopped, live, Op.lockIllegal,
+      wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.readMem, Cpu.writeOperand,
+      Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit, Ea.addr, Ea.offset,
+      Regs.get, Regs.set, Value.trunc, Value.writeView, Flags.rotMasked, Flags.rotReduced,
+      Size.bits, BitVec.add_assoc]
+
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem executePrefix_step (s : Cpu) (n : Nat) (hn : n < 5) :
+    executePrefix (n + 1) s = step (instructions[n]!) (executePrefix n s) := by
+  have cases : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl <;>
+    simp only [executePrefix, instructions, List.take, List.foldl, List.getElem!_cons_zero,
+      List.getElem!_cons_succ]
+
+theorem runFetched_ready (s : Cpu) (base : Val)
+    (ready : ∀ n, n < 5 → fetch base (executePrefix n s) = some (instructions[n]!))
+    (n : Nat) (hn : n ≤ 5) : runFetched base s n = some (executePrefix n s) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have hn' : n < 5 := by omega
+    have previous := ih (by omega)
+    have next := ready n hn'
+    simp [runFetched, previous, next, executePrefix_step s n hn']
+
 end Quic.Put16.X86_64
