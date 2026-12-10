@@ -516,4 +516,22 @@ theorem fetched_effect (base : BitVec 64) (s : State)
   exact ⟨replay_conditional base s ready, result.1, result.2.1, result.2.2.1,
     result.2.2.2.1, result.2.2.2.2.trans running⟩
 
+private theorem read8_write8_ne (m : Memory) (pointer address : BitVec 64) (value : BitVec 8)
+    (outside : address ≠ pointer) : (m.write8 pointer value).read8 address = m.read8 address := by
+  simp [Memory.read8, Memory.write8, outside]
+
+/-- Writing a 64-bit output does not alter any byte outside its eight-byte span. -/
+theorem write64_frame (m : Memory) (pointer address value : BitVec 64)
+    (outside : ∀ i, i < 8 → address ≠ pointer + BitVec.ofNat 64 i) :
+    (m.write64 pointer value).read8 address = m.read8 address := by
+  simp only [Memory.write64, BitVec.add_zero]
+  rw [read8_write8_ne _ _ _ _ (by simpa using outside 7 (by decide)),
+    read8_write8_ne _ _ _ _ (by simpa using outside 6 (by decide)),
+    read8_write8_ne _ _ _ _ (by simpa using outside 5 (by decide)),
+    read8_write8_ne _ _ _ _ (by simpa using outside 4 (by decide)),
+    read8_write8_ne _ _ _ _ (by simpa using outside 3 (by decide)),
+    read8_write8_ne _ _ _ _ (by simpa using outside 2 (by decide)),
+    read8_write8_ne _ _ _ _ (by simpa using outside 1 (by decide)),
+    read8_write8_ne _ _ _ _ (by simpa using outside 0 (by decide))]
+
 end Quic.Get24.ARM64
