@@ -246,8 +246,8 @@ quic_rd24(p, available, out) -> status
 
 ### Proofs
 
-- `equal` proves fetched execution, the status and exact memory effect, the core return convention and the public address trace for [x86-64](../../lean/Requirements/QuicRd24X86_64.lean), [ARM64](../../lean/Requirements/QuicRd24ARM64.lean) and [RISC-V](../../lean/Requirements/QuicRd24RISCV64.lean).
-- The [development verification record](../formal/quic-rd24.md) gives the theorem names, linked artifact scope and model premises.
+- `equal` applies the [section 8 baseline](../../lean/Expected/QuicRd24Contract.lean) at the L0 core boundary. The registered expected statements cover [Linux, Windows and macOS x86-64](../../lean/Expected/QuicRd24X86Baseline.lean), [Linux, Windows and macOS ARM64](../../lean/Expected/QuicRd24ARM64Baseline.lean) and [Linux RV64GC](../../lean/Expected/QuicRd24RVBaseline.lean).
+- The [baseline registration](../formal/quic-rd24.md#registered-section-8-baseline) records the seven theorem names, linked development builds and runtime premises.
 
 ### Test vectors
 
