@@ -483,6 +483,7 @@ quic_pn_decode(truncated, bits, largest, result) -> status
 ### Caller must
 
 - Pass pointers to four accessible, naturally aligned, little-endian u64 buffers. The result buffer is disjoint from the three inputs, code and the callee stack.
+- Keep the inputs immutable and lend the result buffer exclusively through return. Handle status and result according to the enclosing operation's disclosure policy.
 
 ### Function does
 
@@ -491,7 +492,8 @@ quic_pn_decode(truncated, bits, largest, result) -> status
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, accesses an OS resource, or leaves pending work.
+- Writes outside the result word.
 
 ### Limits
 
@@ -503,6 +505,22 @@ quic_pn_decode(truncated, bits, largest, result) -> status
 - Symbol: `quic_pn_decode`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `truncated`, `bits`, `largest`, `result`.
+
+### Verification claims
+
+The `equal` baseline covers every 64-bit input, the fixed instruction and
+data-access schedule, and return to the registered linked continuation.
+The input values and previous result bytes are confidential. The return
+status and defined result word are disclosures to the caller, which
+controls invocation timing and how it uses those disclosures.
+
+| ISA | Profiles | Expected statement |
+|---|---|---|
+| x86-64 | Linux, Windows, macOS | [QuicPNDecodeX86Baseline](../../lean/Expected/QuicPNDecodeX86Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [QuicPNDecodeARM64Baseline](../../lean/Expected/QuicPNDecodeARM64Baseline.lean) |
+| RV64GC | Linux | [QuicPNDecodeRVBaseline](../../lean/Expected/QuicPNDecodeRVBaseline.lean) |
+
+[Development evidence and entry premises](../formal/quic-pn-decode.md).
 
 ## Function `quic_mask_header`
 

@@ -138,5 +138,5 @@ receive path remain open. The Linux rollback harness exercises the caller
 failure branch while the formal proofs apply to the decoder leaf.
 
 The earlier ARM64 proof at `92b1288` covers the superseded `e4182e5` image
-with the three input words treated as public. The official Section 8
-gates remain open for the active implementation.
+with the three input words treated as public. The [registered baseline evidence](../formal/quic-pn-decode.md) records
+all seven current development profiles and the remaining Section 8 gates.
