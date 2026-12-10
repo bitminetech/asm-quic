@@ -29,5 +29,11 @@ structure StableOrdinaryRAM (mapping : LinuxMapping)
     (∀ i, footprint i → s.mem[i]? = t.mem[i]?) →
     scope address width access → OrdinaryRead mapping s address width access →
     OrdinaryRead mapping t address width access
+  /-- Ordinary output writes retain their translation, permissions and RAM
+  semantics while controls and the protected footprint remain unchanged. -/
+  transportWrite : ∀ (s t : RAMMachine) (address physical : Address),
+    ControlsAgree s t →
+    (∀ i, footprint i → s.mem[i]? = t.mem[i]?) →
+    OrdinaryByteWrite s address physical → OrdinaryByteWrite t address physical
 
 end Quic.RISCV64.LinuxRAM
