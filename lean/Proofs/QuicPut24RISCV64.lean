@@ -666,6 +666,26 @@ theorem return_register_frame (s : Machine) (pc target : BitVec 64) (reg : Regis
 theorem return_memory_frame (s : Machine) (pc target : BitVec 64) :
     (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target).mem = s.mem := rfl
 
+theorem retireSteps_append_one (n : Nat) (s t u : Machine)
+    (hprefix : (retireSteps n).run s = .ok true t)
+    (last : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run t = .ok true u) :
+    (retireSteps (n + 1)).run s = .ok true u := by
+  induction n generalizing s with
+  | zero =>
+    simp only [retireSteps, run_pure] at hprefix
+    cases hprefix
+    simp only [retireSteps, run_bind, last, ↓reduceIte, run_pure]
+  | succ n ih =>
+    simp only [retireSteps, run_bind] at hprefix ⊢
+    cases h : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s with
+    | error e state => simp [h] at hprefix
+    | ok retired state =>
+      cases retired with
+      | false => simp [h] at hprefix
+      | true =>
+        simp only [h, ↓reduceIte] at hprefix ⊢
+        exact ih state hprefix
+
 /-- First two fetched instructions; the shift register and PC follow from the load. -/
 theorem load_shift_prefix (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
     (pc pointer status : BitVec 64) (mode : SATPMode)
@@ -763,6 +783,21 @@ theorem retire_first_store (s : Machine) (pc value pointer physical : BitVec 64)
     (by simpa [staged, BitVec.add_assoc] using srcRead)
     (by simpa [staged, BitVec.add_assoc] using ram)
   simpa [afterStore0, BitVec.add_assoc] using result
+
+/-- Extend the established load/shift prefix by the first concrete store. -/
+theorem three_instruction_prefix (s : Machine) (pc value pointer physical : BitVec 64)
+    (hprefix : (retireSteps 2).run s = .ok true (afterShift16 s pc value))
+    (destination : s.regs.get? .x11 = some pointer)
+    (fetched : (fetch ()).run (afterShift16 s pc value) =
+      .ok (.F_Base 0x00558023) (afterShift16 s pc value))
+    (landing : (currentlyEnabled .Ext_Zicfilp).run (afterShift16 s pc value) =
+      .ok false (afterShift16 s pc value))
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite
+      (put (afterShift16 s pc value) .nextPC (pc + 10))
+      (pointer + sign_extend (m := 64) (0 : BitVec 12)) physical) :
+    (retireSteps 3).run s = .ok true (afterStore0 s pc value physical) := by
+  exact retireSteps_append_one 2 s _ _ hprefix
+    (retire_first_store s pc value pointer physical destination fetched landing ram)
 
 /-- Composition only: the individual site grants and register premises still
     need to be derived for reachable states before this gives an entry theorem. -/
