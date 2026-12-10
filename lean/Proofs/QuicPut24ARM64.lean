@@ -1,28 +1,12 @@
-import Arm64.Trusted.ISA.Semantics
+import Requirements.QuicPut24ARM64Contract
 import Std.Tactic.BVDecide
 import Proofs.QuicPut24Reference
 
 namespace Quic.Put24.ARM64
 open Arm64
 
-def words : List (BitVec 32) :=
-  [0xb9400002, 0x53107c43, 0x39000023, 0x53087c43,
-   0x39000423, 0x39000822, 0xd2800000, 0xd65f03c0]
-
-def instructions : List Instr :=
-  [.ldr .W32 .W32 false .x2 (.Offset .x0 0),
-   .bitfield .W32 .UBFM .x3 .x2 16 31,
-   .str .B8 .x3 (.Offset .x1 0),
-   .bitfield .W32 .UBFM .x3 .x2 8 31,
-   .str .B8 .x3 (.Offset .x1 1),
-   .str .B8 .x2 (.Offset .x1 2),
-   .moveWide .W64 .MOVZ .x0 0 0,
-   .ret .lr]
-
 theorem decode_words : words.map decode = instructions.map some := by
   decide +kernel
-
-def program (base : BitVec 64) : Program := Program.ofWords base words [] noSyscalls
 
 theorem shift16 (base : BitVec 64) (s : State) :
     (program base).evalInst (.bitfield .W32 .UBFM .x3 .x2 16 31) s =
@@ -97,9 +81,6 @@ theorem success (base : BitVec 64) (s : State) :
 theorem doReturn (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := by rfl
 
-def execute (base : BitVec 64) (s : State) : State :=
-  instructions.foldl (fun state instr => (program base).evalInst instr state) s
-
 /-- Every architectural step uses the stated addresses and success value. -/
 theorem whole_call (base : BitVec 64) (s : State)
     (readable : s.mem.canRead (s.readReg64 .x0) 4 = true)
@@ -126,13 +107,6 @@ theorem whole_call (base : BitVec 64) (s : State)
     State.writeReg32, State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write]
 
 
-
-/-- The loader places the eight words in executable aligned memory. -/
-def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
-  ∀ i : Fin words.length,
-    let address := base + BitVec.ofNat 64 (4 * i.val)
-    address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
-      memory.read32 address = words[i.val]
 
 theorem fetch_instruction {base : BitVec 64} {memory : Memory}
     (loaded : HasImage base memory) (i : Fin words.length) :
@@ -248,14 +222,6 @@ theorem whole_call_frame (base : BitVec 64) (s : State) (address : BitVec 64)
     (execute base s).mem.read8 address = s.mem.read8 address := by
   rw [(whole_call base s readable w0 w1 w2).1]
   simp_all [Memory.read8, Memory.write8]
-
-def prefixState (base : BitVec 64) (s : State) : Nat → State
-  | 0 => s
-  | n + 1 => (program base).evalInst instructions[n]! (prefixState base s n)
-
-inductive Steps (prog : Program) : Nat → State → State → Prop where
-  | zero (s : State) : Steps prog 0 s s
-  | snoc {n : Nat} {s t u : State} : Steps prog n s t → Step prog t u → Steps prog (n + 1) s u
 
 /-- Conditional fetched replay. The per-prefix image, running status and PC
     premises still need to be derived from the caller entry conditions. -/
