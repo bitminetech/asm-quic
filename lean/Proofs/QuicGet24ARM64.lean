@@ -429,4 +429,67 @@ theorem prefix_five (base : BitVec 64) (s : State) :
   rw [or_shifted] at h
   exact h.symm
 
+theorem prefix_seven (base : BitVec 64) (s : State)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true) :
+    executePrefix base s 7 =
+      ((executePrefix base s 6).setMem ((executePrefix base s 6).mem.write64
+        ((executePrefix base s 6).readReg64 (.gpr 1))
+        ((executePrefix base s 6).readReg64 (.gpr 4)))).advancePC := by
+  have grant : (executePrefix base s 6).mem.canWrite
+      ((executePrefix base s 6).readReg64 (.gpr 1)) 8 = true := by
+    rw [prefix_six base s h0 h1 h2]
+    have frame := arithmetic_frame (afterLoads s) base
+    rw [frame.2.2.2.2.1, frame.2.1]
+    simpa [afterLoads, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write] using writable
+  have h := prefix_next base s ⟨6, by decide⟩
+  change (program base).evalInst (.str .X64 (.gpr 4) (.Offset (.gpr 1) 0))
+    (executePrefix base s 6) = executePrefix base s 7 at h
+  rw [output_store _ base grant] at h
+  exact h.symm
+
+theorem prefix_eight (base : BitVec 64) (s : State) :
+    executePrefix base s 8 = ((executePrefix base s 7).writeReg64 (.gpr 0) 0).advancePC := by
+  have h := prefix_next base s ⟨7, by decide⟩
+  change (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 0) 0 0)
+    (executePrefix base s 7) = executePrefix base s 8 at h
+  rw [clear_status] at h
+  exact h.symm
+
+set_option maxHeartbeats 3000000 in
+/-- Entry conditions establish the machine and image facts needed at each
+fetched instruction, including after the separated output store. -/
+theorem ready_from_entry (base : BitVec 64) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true)
+    (apart : ∀ i, i < 8 → ∀ j, j < 36 →
+      s.readReg64 (.gpr 1) + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    ∀ i : Fin words.length,
+      HasImage base (executePrefix base s i.val).mem ∧
+      (executePrefix base s i.val).status = .Running ∧
+      (executePrefix base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val) := by
+  have stored (v : BitVec 64) : HasImage base (s.mem.write64 (s.readReg64 (.gpr 1)) v) :=
+    preserveImage64 image apart v
+  change ∀ v, HasImage base (s.mem.write64 (s.regs.regs 1#5) v) at stored
+  intro i
+  have cases : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4 ∨
+      i.val = 5 ∨ i.val = 6 ∨ i.val = 7 ∨ i.val = 8 := by
+    have bound := i.isLt
+    simp only [words, List.length_cons, List.length_nil] at bound
+    omega
+  rcases cases with z | z | z | z | z | z | z | z | z <;> rw [z]
+  all_goals try simp only [prefix_eight, prefix_seven base s h0 h1 h2 writable,
+    prefix_six base s h0 h1 h2, prefix_five, prefix_four,
+    prefix_three base s h0 h1 h2, prefix_two base s h0 h1, prefix_one base s h0]
+  all_goals simp [executePrefix, afterLoads, arithmetic, instructions, Program.evalInst,
+    execInstWithSvc, evalLogical, State.readReg64, State.readReg32, State.readReg,
+    State.writeReg, State.writeReg64, State.setMem, State.advancePC, RegFile.read,
+    RegFile.write, BitVec.add_assoc, image, stored, running, pc]
+
 end Quic.Get24.ARM64
