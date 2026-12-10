@@ -95,4 +95,21 @@ theorem body_effect (s : Cpu) (running : s.ms = none) :
   have h4 := status_effect s3 (by simpa [s3, instructions] using h3.2.2.2)
   simp_all [executeBody, instructions, s1, s2, s3, Flags.rotResult]
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+/-- The modeled body and return compose when the resulting return target is canonical. -/
+theorem whole_call (s : Cpu) (running : s.ms = none)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
+    let value := s.mem.readSize .d s.regs.rdi &&& 0xffffffff#64
+    let rotated := Value.writeView .w value (Flags.rotResult .rol .w (Value.trunc .w value) s.flags.cf 8)
+    let final := execute s
+    final.mem = s.mem.writeSize .w s.regs.rsi (Value.trunc .w rotated) ∧
+    final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp + 8 ∧
+    final.rip = final.mem.readSize .q s.regs.rsp ∧ final.ms = none := by
+  have body := body_effect s running
+  have ret := return_effect (executeBody s) body.2.2 (by simpa [body.2.1] using target)
+  have exec : execute s = step ⟨.ret, 1⟩ (executeBody s) := by rfl
+  rw [exec]
+  simp_all
+
 end Quic.Put16.X86_64
