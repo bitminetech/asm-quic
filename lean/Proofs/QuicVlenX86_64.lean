@@ -72,6 +72,41 @@ theorem program_fetch (base : Val) (i : Nat) (bound : i < 14) :
   rcases cases with h | h | h | h | h | h | h | h | h | h | h | h | h | h <;> subst i <;>
     simp [program, offsets, instructions, Program.at?]
 
+/-- Retired instruction indices for the four possible reference widths. -/
+def path (s : Cpu) : List Nat :=
+  let v := (s.mem.readSize .q s.regs.rdi).toNat
+  if v < 64 then [0,1,2,3,11,12,13]
+  else if v < 16384 then [0,1,2,3,4,5,6,11,12,13]
+  else if v < 1073741824 then [0,1,2,3,4,5,6,7,8,9,11,12,13]
+  else [0,1,2,3,4,5,6,7,8,9,10,11,12,13]
+
+def pathState (s : Cpu) : Nat → Cpu
+  | 0 => s
+  | n + 1 => step instructions[(path s)[n]!]! (pathState s n)
+
+theorem path_length (s : Cpu) : (path s).length = fuel s := by
+  simp only [path, fuel]
+  split <;> simp_all
+  split <;> simp_all
+  split <;> simp_all
+
+/-- If each selected instruction is reached, the driver executes exactly that
+    path. Establishing these premises from Entry is a separate obligation. -/
+theorem replay_prefix (base : Val) (s : Cpu) (n : Nat)
+    (ready : ∀ i, i < n → (pathState s i).stopped = false ∧
+      (program base).at? (pathState s i).rip = some instructions[(path s)[i]!]!) :
+    runP (program base) n s = pathState s n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have prev := ih (fun i h => ready i (Nat.lt_succ_of_lt h))
+    have next := ready n (Nat.lt_succ_self n)
+    rw [runP_add, prev]
+    simp [runP, stepP, next.1, next.2, pathState]
+
+#print axioms path_length
+#print axioms replay_prefix
+
 #print axioms program_fetch
 
 #print axioms branch_effect
