@@ -1,4 +1,5 @@
 import Models.QuicVput2RISCV64
+import Requirements.QuicVput2RISCV64Entry
 import Proofs.QuicVput2RISCV64Decode
 import LeanRV64D.Fetch
 import Proofs.RISCV64LinuxRAM
@@ -367,5 +368,363 @@ theorem retire_load (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
   exact Quic.RISCV64.LinuxRAM.retire_compressed executeSite 0x6110 _ pc (pc + 2#64) atPC
     fetched (decode_load s compressed) effect next
 
+
+theorem protected_after_load (footprint : Nat → Prop) (s : Machine) (pc : BitVec 64) (value : BitVec 64)  :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterLoad s pc value) := by
+  exact Quic.RISCV64.LinuxRAM.frame_three_registers footprint (s)
+      .nextPC (pc + 2) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .x12 (value) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .PC (pc + 2) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+
+theorem protected_after_shift8 (footprint : Nat → Prop) (s : Machine) (pc value : BitVec 64) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterShift8 s pc value) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_load footprint s pc value)
+    (Quic.RISCV64.LinuxRAM.frame_three_registers footprint (afterLoad s pc value)
+      .nextPC (pc + 6) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .x13 (value >>> 8) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .PC (pc + 6) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_ori (footprint : Nat → Prop) (s : Machine) (pc value : BitVec 64) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterOri s pc value) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_shift8 footprint s pc value)
+    (Quic.RISCV64.LinuxRAM.frame_three_registers footprint (afterShift8 s pc value)
+      .nextPC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .x13 ((value >>> 8) ||| 64#64) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .PC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_store0 (footprint : Nat → Prop) (s : Machine) (pc value physical : BitVec 64)
+    (sep : ¬ footprint physical.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterStore0 s pc value physical) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_ori footprint s pc value)
+    (Quic.RISCV64.LinuxRAM.frame_register_store_register footprint (afterOri s pc value)
+      .nextPC (pc + 14) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      physical (((value >>> 8).truncate 8) ||| 64#8) sep .PC (pc + 14)
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_store1 (footprint : Nat → Prop) (s : Machine) (pc value physical0 physical1 : BitVec 64)
+    (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterStore1 s pc value physical0 physical1) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_store0 footprint s pc value physical0 sep0)
+    (Quic.RISCV64.LinuxRAM.frame_register_store_register footprint (afterStore0 s pc value physical0)
+      .nextPC (pc + 18) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      physical1 (value.truncate 8) sep1 .PC (pc + 18)
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_zero (footprint : Nat → Prop) (s : Machine) (pc value physical0 physical1 : BitVec 64)
+    (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterZero s pc value physical0 physical1) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_store1 footprint s pc value physical0 physical1 sep0 sep1)
+    (Quic.RISCV64.LinuxRAM.frame_three_registers footprint (afterStore1 s pc value physical0 physical1)
+      .nextPC (pc + 20) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .x10 0 (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .PC (pc + 20) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem write_grant_at_stage
+    {mapping : Quic.RISCV64.LinuxRAM.LinuxMapping} {footprint : Nat → Prop}
+    {scope : BitVec 64 → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : Quic.RISCV64.LinuxRAM.StableOrdinaryRAM mapping footprint scope)
+    (initial stage : Machine) (address physical nextPC : BitVec 64)
+    (frame : Quic.RISCV64.LinuxRAM.ProtectedFrame footprint initial stage)
+    (grant : Quic.RISCV64.LinuxRAM.OrdinaryByteWrite initial address physical) :
+    Quic.RISCV64.LinuxRAM.OrdinaryByteWrite (put stage .nextPC nextPC) address physical := by
+  have staged := Quic.RISCV64.LinuxRAM.frame_trans frame
+    (Quic.RISCV64.LinuxRAM.frame_put footprint stage .nextPC nextPC
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+  exact platform.transportWrite initial _ address physical staged.1 staged.2 grant
+
+
+theorem retireSteps_append_one (n : Nat) (s t u : Machine)
+    (hprefix : (retireSteps n).run s = .ok true t)
+    (last : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run t = .ok true u) :
+    (retireSteps (n + 1)).run s = .ok true u := by
+  induction n generalizing s with
+  | zero =>
+    simp only [retireSteps, run_pure] at hprefix
+    cases hprefix
+    simp only [retireSteps, run_bind, last, ↓reduceIte, run_pure]
+  | succ n ih =>
+    simp only [retireSteps, run_bind] at hprefix ⊢
+    cases h : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s with
+    | error e state => simp [h] at hprefix
+    | ok retired state =>
+      cases retired with
+      | false => simp [h] at hprefix
+      | true =>
+        simp only [h, ↓reduceIte] at hprefix ⊢
+        exact ih state hprefix
+
+/-- First two fetched instructions; the shift register and PC follow from the load. -/
+theorem load_shift_prefix (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc pointer status : BitVec 64) (mode : SATPMode)
+    (atPC : s.regs.get? .PC = some pc)
+    (fetchLoad : (fetch ()).run s = .ok (.F_RVC 0x6110) s)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (source : (rX_bits (r 10)).run (put s .nextPC (pc + 2#64)) =
+      .ok pointer (put s .nextPC (pc + 2#64)))
+    (unmasked : (transform_effective_address (.Virtaddr pointer) (.Load .Data)).run
+      (put s .nextPC (pc + 2#64)) = .ok (.Virtaddr pointer) (put s .nextPC (pc + 2#64)))
+    (atStatus : (put s .nextPC (pc + 2#64)).regs.get? .mstatus = some status)
+    (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (put s .nextPC (pc + 2#64)).regs.get? .cur_privilege = some .User)
+    (translation : (translationMode .User).run (put s .nextPC (pc + 2#64)) =
+      .ok mode (put s .nextPC (pc + 2#64)))
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping (put s .nextPC (pc + 2#64)) pointer 8 (.Load .Data))
+    (aligned : pointer.toNat % 8 = 0)
+    (fetchShift : (fetch ()).run (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)) =
+      .ok (.F_Base 0x00865693) (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)))
+    (landing : (currentlyEnabled .Ext_Zicfilp).run
+      (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)) =
+      .ok false (afterLoad s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8))) :
+    (retireSteps 2).run s = .ok true
+      (afterShift8 s pc (Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8)) := by
+  let value := Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 8
+  let first := afterLoad s pc value
+  have load : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s = .ok true first :=
+    retire_load s mapping pc pointer status mode atPC fetchLoad compressed source unmasked
+      atStatus mp user translation ram aligned
+  have firstPC : first.regs.get? .PC = some (pc + 2) := by
+    exact Quic.RISCV64.LinuxRAM.read_put _ .PC _
+  have firstValue : first.regs.get? .x12 = some value := by
+    change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 2)) .x12 value) .PC (pc + 2)).regs.get? .x12 = some value
+    rw [Quic.RISCV64.LinuxRAM.read_put_other _ .PC .x12 _ (by decide)]
+    exact Quic.RISCV64.LinuxRAM.read_put _ .x12 _
+  have shift := retire_shift8 first (pc + 2) value firstPC firstValue fetchShift landing
+  simp only [retireSteps, run_bind, load, shift, ↓reduceIte, run_pure]
+  simp [afterShift8, first, value, BitVec.add_assoc]
+
+
+open Quic.Vput2.RISCV64Entry Quic.RISCV64.LinuxRAM
+
+private theorem runInput (s : Machine) (input : Address) (known : s.regs.get? .x10 = some input) :
+    (rX_bits (.Regidx 10)).run s = .ok input s := by
+  simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 input known]
+
+theorem first_steps {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    {s : Machine} {pc input output physical0 physical1 target : Address}
+    {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
+    (h : Entry mapping footprint scope s pc input output physical0 physical1 target
+      firstHigh lastHigh status mode) :
+    (retireSteps 1).run s = .ok true (afterLoad s pc (mappedBytes mapping input 8)) ∧
+    (retireSteps 2).run s = .ok true (afterShift8 s pc (mappedBytes mapping input 8)) := by
+  let value := mappedBytes mapping input 8
+  let staged := Quic.Vput2.RISCV64.put s .nextPC (pc + 2)
+  have stageFrame : ProtectedFrame footprint s staged :=
+    frame_put footprint s .nextPC (pc + 2) (by simp [ScratchRegister])
+  have stageInput : staged.regs.get? .x10 = some input :=
+    (read_put_other s .nextPC .x10 _ (by decide)).trans h.inputReg
+  have stageStatus : staged.regs.get? .mstatus = some status :=
+    (read_put_other s .nextPC .mstatus _ (by decide)).trans h.statusReg
+  have stageUser : staged.regs.get? .cur_privilege = some .User :=
+    (read_put_other s .nextPC .cur_privilege _ (by decide)).trans h.privilege
+  have fetch0 := fetch_from_initial_frame h.platform (frame_refl footprint s) pc 0x6110 firstHigh
+    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch0 h.misa h.pcReg h.aligned0
+  have frame1 := protected_after_load footprint s pc value
+  have pc1 : (afterLoad s pc value).regs.get? .PC = some (pc + 2) := read_put _ .PC _
+  have fetch1 := fetch_from_initial_frame h.platform frame1 (pc + 2) 0x5693 0x0086
+    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch2 h.misa pc1 h.aligned2
+  have landing := landing_disabled_of_frame frame1 h.misa h.supervisor h.machine h.privilege
+  constructor
+  · have result := retire_load s mapping pc input status mode h.pcReg
+      (by simpa [isRVC] using fetch0) (zca_enabled s h.misa)
+      (runInput staged input stageInput)
+      (h.platform.transformLoad s staged input stageFrame.1 h.unmasked)
+      stageStatus h.mp stageUser
+      (h.platform.userMode s staged mode stageFrame.1 h.modeGrant)
+      (h.platform.transport s staged input 8 (.Load .Data) stageFrame.1 stageFrame.2 h.inputScope h.read)
+      h.inputAligned
+    simp only [retireSteps, Quic.RISCV64.LinuxRAM.run_bind, result, ↓reduceIte, Quic.RISCV64.LinuxRAM.run_pure]
+    rfl
+  ·
+    apply load_shift_prefix s mapping pc input status mode h.pcReg
+      (by simpa [isRVC] using fetch0) (zca_enabled s h.misa)
+      (runInput staged input stageInput)
+      (h.platform.transformLoad s staged input stageFrame.1 h.unmasked)
+      stageStatus h.mp stageUser
+      (h.platform.userMode s staged mode stageFrame.1 h.modeGrant)
+      (h.platform.transport s staged input 8 (.Load .Data) stageFrame.1 stageFrame.2 h.inputScope h.read)
+      h.inputAligned (by simpa [isRVC, value] using fetch1)
+      (by simpa [value] using landing)
+
+
+
+theorem shift_value (s : Machine) (pc value : BitVec 64) :
+    (afterShift8 s pc value).regs.get? .x13 = some (value >>> 8) := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (afterLoad s pc value) .nextPC (pc + 6)) .x13 (value >>> 8)) .PC (pc + 6)).regs.get? .x13 = _
+  rw [read_put_other _ .PC .x13 _ (by decide)]
+  exact read_put _ .x13 _
+
+theorem ori_value (s : Machine) (pc value : BitVec 64) :
+    (afterOri s pc value).regs.get? .x13 = some ((value >>> 8) ||| 64#64) := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (afterShift8 s pc value) .nextPC (pc + 10)) .x13 ((value >>> 8) ||| 64#64)) .PC (pc + 10)).regs.get? .x13 = _
+  rw [read_put_other _ .PC .x13 _ (by decide)]
+  exact read_put _ .x13 _
+
+theorem destination_after_ori (s : Machine) (pc value pointer : BitVec 64)
+    (known : s.regs.get? .x11 = some pointer) :
+    (afterOri s pc value).regs.get? .x11 = some pointer := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+      (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s .nextPC (pc + 2))
+      .x12 value) .PC (pc + 2)) .nextPC (pc + 6)) .x13 (value >>> 8)) .PC (pc + 6))
+      .nextPC (pc + 10)) .x13 ((value >>> 8) ||| 64#64)) .PC (pc + 10)).regs.get? .x11 = _
+  simp only [read_put_other _ .PC .x11 _ (by decide),
+    read_put_other _ .x13 .x11 _ (by decide), read_put_other _ .x12 .x11 _ (by decide),
+    read_put_other _ .nextPC .x11 _ (by decide), known]
+
+theorem third_step {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    {s : Machine} {pc input output physical0 physical1 target : Address}
+    {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
+    (h : Entry mapping footprint scope s pc input output physical0 physical1 target
+      firstHigh lastHigh status mode) :
+    (retireSteps 3).run s = .ok true (afterOri s pc (mappedBytes mapping input 8)) := by
+  let value := mappedBytes mapping input 8
+  let stage := afterShift8 s pc value
+  have frame := protected_after_shift8 footprint s pc value
+  have atPC : stage.regs.get? .PC = some (pc + 6) := read_put _ .PC _
+  have fetched := fetch_from_initial_frame h.platform frame (pc + 6) 0xe693 0x0406
+    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch6 h.misa atPC h.aligned6
+  have landing := landing_disabled_of_frame frame h.misa h.supervisor h.machine h.privilege
+  have step := retire_ori stage (pc + 6) (value >>> 8) atPC (shift_value s pc value)
+    (by simpa [isRVC, stage] using fetched) landing
+  have result := retireSteps_append_one 2 s stage _ (first_steps h).2 step
+  simpa [stage, afterOri, value, BitVec.add_assoc] using result
+
+theorem fourth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    {s : Machine} {pc input output physical0 physical1 target : Address}
+    {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
+    (h : Entry mapping footprint scope s pc input output physical0 physical1 target
+      firstHigh lastHigh status mode) :
+    (retireSteps 4).run s = .ok true (afterStore0 s pc (mappedBytes mapping input 8) physical0) := by
+  let value := mappedBytes mapping input 8
+  let stage := afterOri s pc value
+  let staged := put stage .nextPC (pc + 14)
+  have frame := protected_after_ori footprint s pc value
+  have atPC : stage.regs.get? .PC = some (pc + 10) := read_put _ .PC _
+  have fetched := fetch_from_initial_frame h.platform frame (pc + 10) 0x8023 0x00d5
+    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch10 h.misa atPC h.aligned10
+  have landing := landing_disabled_of_frame frame h.misa h.supervisor h.machine h.privilege
+  have ptr : staged.regs.get? .x11 = some output :=
+    (read_put_other stage .nextPC .x11 _ (by decide)).trans (destination_after_ori s pc value output h.outputReg)
+  have src : staged.regs.get? .x13 = some ((value >>> 8) ||| 64#64) :=
+    (read_put_other stage .nextPC .x13 _ (by decide)).trans (ori_value s pc value)
+  have ptrRead : (rX_bits (r 11)).run staged = .ok output staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x11 output ptr]
+  have srcRead : (rX_bits (r 13)).run staged = .ok ((value >>> 8) ||| 64#64) staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x13 _ src]
+  have grant := write_grant_at_stage h.platform s stage _ physical0 (pc + 14) frame h.write0
+  have step := retire_store0 stage (pc + 10) output physical0 ((value >>> 8) ||| 64#64) atPC
+    (by simpa [isRVC, stage] using fetched) landing
+    (by simpa [staged, BitVec.add_assoc] using ptrRead)
+    (by simpa [staged, BitVec.add_assoc] using srcRead)
+    (by simpa [staged, BitVec.add_assoc] using grant)
+  have result := retireSteps_append_one 3 s stage _ (third_step h) step
+  simpa [stage, afterStore0, value, BitVec.add_assoc] using result
+
+theorem register_after_ori (s : Machine) (pc value : BitVec 64) (reg : Register)
+    (dpc : reg ≠ .PC) (dnext : reg ≠ .nextPC) (d13 : reg ≠ .x13) :
+    (afterOri s pc value).regs.get? reg = (afterLoad s pc value).regs.get? reg := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+    (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put
+      (afterLoad s pc value) .nextPC (pc + 6)) .x13 (value >>> 8)) .PC (pc + 6))
+      .nextPC (pc + 10)) .x13 ((value >>> 8) ||| 64#64)) .PC (pc + 10)).regs.get? reg = _
+  simp only [read_put_other _ .PC reg _ dpc, read_put_other _ .x13 reg _ d13,
+    read_put_other _ .nextPC reg _ dnext]
+
+theorem loaded_value (s : Machine) (pc value : BitVec 64) :
+    (afterLoad s pc value).regs.get? .x12 = some value := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.put s
+    .nextPC (pc + 2)) .x12 value) .PC (pc + 2)).regs.get? .x12 = _
+  rw [read_put_other _ .PC .x12 _ (by decide)]
+  exact read_put _ .x12 _
+
+theorem register_after_store0 (s : Machine) (pc value physical : BitVec 64) (reg : Register)
+    (dpc : reg ≠ .PC) (dnext : reg ≠ .nextPC) :
+    (afterStore0 s pc value physical).regs.get? reg = (afterOri s pc value).regs.get? reg := by
+  change (Quic.RISCV64.LinuxRAM.put (Quic.RISCV64.LinuxRAM.patchRAM
+    (Quic.RISCV64.LinuxRAM.put (afterOri s pc value) .nextPC (pc + 14)) physical
+    (((value >>> 8).truncate 8) ||| 64#8)) .PC (pc + 14)).regs.get? reg = _
+  rw [read_put_other _ .PC reg _ dpc]
+  exact read_put_other _ .nextPC reg _ dnext
+
+theorem fifth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    {s : Machine} {pc input output physical0 physical1 target : Address}
+    {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
+    (h : Entry mapping footprint scope s pc input output physical0 physical1 target
+      firstHigh lastHigh status mode) :
+    (retireSteps 5).run s = .ok true (afterStore1 s pc (mappedBytes mapping input 8) physical0 physical1) := by
+  let value := mappedBytes mapping input 8
+  let stage := afterStore0 s pc value physical0
+  let staged := put stage .nextPC (pc + 18)
+  have frame := protected_after_store0 footprint s pc value physical0 h.sep0
+  have atPC : stage.regs.get? .PC = some (pc + 14) := read_put _ .PC _
+  have fetched := fetch_from_initial_frame h.platform frame (pc + 14) 0x80a3 0x00c5
+    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch14 h.misa atPC h.aligned14
+  have landing := landing_disabled_of_frame frame h.misa h.supervisor h.machine h.privilege
+  have stagePtr : stage.regs.get? .x11 = some output :=
+    (register_after_store0 s pc value physical0 .x11 (by decide) (by decide)).trans
+      (destination_after_ori s pc value output h.outputReg)
+  have stageSrc : stage.regs.get? .x12 = some value :=
+    (register_after_store0 s pc value physical0 .x12 (by decide) (by decide)).trans
+      ((register_after_ori s pc value .x12 (by decide) (by decide) (by decide)).trans (loaded_value s pc value))
+  have ptr : staged.regs.get? .x11 = some output := (read_put_other stage .nextPC .x11 _ (by decide)).trans stagePtr
+  have src : staged.regs.get? .x12 = some value := (read_put_other stage .nextPC .x12 _ (by decide)).trans stageSrc
+  have ptrRead : (rX_bits (r 11)).run staged = .ok output staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x11 output ptr]
+  have srcRead : (rX_bits (r 12)).run staged = .ok value staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x12 _ src]
+  have grant := write_grant_at_stage h.platform s stage _ physical1 (pc + 18) frame h.write1
+  have step := retire_store1 stage (pc + 14) output physical1 value atPC
+    (by simpa [isRVC, stage] using fetched) landing
+    (by simpa [staged, BitVec.add_assoc] using ptrRead)
+    (by simpa [staged, BitVec.add_assoc] using srcRead)
+    (by simpa [staged, BitVec.add_assoc] using grant)
+  have result := retireSteps_append_one 4 s stage _ (fourth_step h) step
+  simpa [stage, afterStore1, value, BitVec.add_assoc] using result
+
+theorem sixth_step {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    {s : Machine} {pc input output physical0 physical1 target : Address}
+    {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
+    (h : Entry mapping footprint scope s pc input output physical0 physical1 target
+      firstHigh lastHigh status mode) :
+    (retireSteps 6).run s = .ok true (afterZero s pc (mappedBytes mapping input 8) physical0 physical1) := by
+  let value := mappedBytes mapping input 8
+  let stage := afterStore1 s pc value physical0 physical1
+  have frame := protected_after_store1 footprint s pc value physical0 physical1 h.sep0 h.sep1
+  have atPC : stage.regs.get? .PC = some (pc + 18) := read_put _ .PC _
+  have fetched := fetch_from_initial_frame h.platform frame (pc + 18) 0x4501 0x8082
+    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch18 h.misa atPC h.aligned18
+  have step := retire_zero stage (pc + 18) atPC (by simpa [isRVC, stage] using fetched)
+    (zca_of_frame frame h.misa)
+  have result := retireSteps_append_one 5 s stage _ (fifth_step h) step
+  simpa [stage, afterZero, value, BitVec.add_assoc] using result
+
+theorem seventh_step {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    {s : Machine} {pc input output physical0 physical1 target : Address}
+    {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
+    (h : Entry mapping footprint scope s pc input output physical0 physical1 target
+      firstHigh lastHigh status mode) :
+    (retireSteps 7).run s = .ok true (afterReturn s pc (mappedBytes mapping input 8) physical0 physical1 target) := by
+  let value := mappedBytes mapping input 8
+  let stage := afterZero s pc value physical0 physical1
+  have frame := protected_after_zero footprint s pc value physical0 physical1 h.sep0 h.sep1
+  have atPC : stage.regs.get? .PC = some (pc + 20) := read_put _ .PC _
+  have fetched := fetch_from_initial_frame h.platform frame (pc + 20) 0x8082 lastHigh
+    (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch20 h.misa atPC h.aligned20
+  have link : stage.regs.get? .x1 = some target := by
+    rw [← frame.1 .x1 (by simp [ScratchRegister])]
+    exact h.link
+  have stagedFrame := frame_trans frame (frame_put footprint stage .nextPC (pc + 22) (by simp [ScratchRegister]))
+  have step := retire_return stage (pc + 20) target atPC link
+    (by simpa [isRVC, stage] using fetched) (zca_of_frame frame h.misa) h.targetAligned
+    (by simpa [BitVec.add_assoc] using zca_of_frame stagedFrame h.misa)
+    (by simpa [BitVec.add_assoc] using landing_disabled_of_frame stagedFrame h.misa h.supervisor h.machine h.privilege)
+  have result := retireSteps_append_one 6 s stage _ (sixth_step h) step
+  simpa [stage, afterReturn, value, BitVec.add_assoc] using result
 
 end Quic.Vput2.RISCV64
