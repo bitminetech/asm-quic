@@ -124,6 +124,30 @@ theorem first_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = 
   simp [pathState, path, h, instructions]
   simp_all [a, b, c, instructions, BitVec.ult]
 
+theorem short_body (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (h : (s.mem.readSize .q s.regs.rdi).toNat < 64) :
+    let t := pathState s 6
+    t.rip = base + 52 ∧ t.ms = none ∧
+    t.mem = s.mem.writeSize .q s.regs.rsi 1 ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := 0} := by
+  let a := pathState s 4
+  let b := step instructions[11]! a
+  have ha := first_path base s live entry can h
+  have hb := store_effect a (by simpa [a] using ha.2.1)
+  have hc := status_effect b (by simpa [b, instructions] using hb.2.2.2)
+  have hp : pathState s 6 = step instructions[12]! b := by
+    simp only [pathState, path, if_pos h, List.getElem!_cons_zero, List.getElem!_cons_succ]
+    simp [a, b, pathState, path, h]
+  rw [hp]
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ]
+  change (step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ b).rip = _ ∧ _
+  rw [hc.2.1, hc.2.2.2, hc.2.2.1, hc.1]
+  simp only [b] at hb ⊢
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at hb ⊢
+  simp_all [a, BitVec.add_assoc]
+
+#print axioms short_body
 #print axioms first_path
 #print axioms path_length
 #print axioms replay_prefix
