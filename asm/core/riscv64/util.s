@@ -527,9 +527,9 @@ END_FUNCTION quic_vput
     addi    a1, sp, (\off + 8)
     addi    a2, sp, (\off + 16)
     call    quic_vput
-    beqz    a0, .Lquic_vput_ok\@
+    beqz    a0, 97f
     ebreak
-.Lquic_vput_ok\@:
+97:
     ld      a0, (\off + 32)(sp)
     addi    a1, sp, (\off + 24)
     ld      a2, (\off + 16)(sp)

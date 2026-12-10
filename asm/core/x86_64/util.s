@@ -494,9 +494,9 @@ END_FUNCTION quic_vput
     lea     (\off + 16)(%rsp), %rdx
     call    quic_vput
     test    %eax, %eax
-    jz      .Lquic_vput_ok\@
+    jz      97f
     ud2
-.Lquic_vput_ok\@:
+97:
     mov     (\off + 32)(%rsp), %rdi
     lea     (\off + 24)(%rsp), %rsi
     mov     (\off + 16)(%rsp), %rdx

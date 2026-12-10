@@ -504,18 +504,18 @@ END_FUNCTION quic_vput
     add     x1, sp, #(\off + 8)
     add     x2, sp, #(\off + 16)
     bl      quic_vput
-    cbz     x0, .Lquic_vput_ok\@
+    cbz     x0, 97f
     brk     #0
-.Lquic_vput_ok\@:
+97:
     ldr     x0, [sp, #(\off + 32)]
     add     x1, sp, #(\off + 24)
     ldr     x2, [sp, #(\off + 16)]
     add     x3, x0, x2
-.Lquic_vput_copy\@:
+98:
     ldrb    w4, [x1], #1
     strb    w4, [x0], #1
     cmp     x0, x3
-    b.ne    .Lquic_vput_copy\@
+    b.ne    98b
 .endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */
