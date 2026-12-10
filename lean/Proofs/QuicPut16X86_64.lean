@@ -276,4 +276,25 @@ theorem reference_input (m : Mem) (a : Val) :
     simp [BitVec.getLsbD_setWidth, bound] at same
     simpa [bound, Nat.add_comm, BitVec.testBit_toNat, ← BitVec.getLsbD_eq_getElem] using same
 
+theorem fetch_at (s : Cpu) (base : Val) (offset : Nat)
+    (image : memoryImage base s.mem = bytes)
+    (ip : s.rip = base + BitVec.ofNat 64 offset)
+    (offsetFits : offset < 2 ^ 64) :
+    fetch base s = decode (bytes.drop offset) := by
+  unfold fetch
+  rw [image, ip, BitVec.add_comm base (BitVec.ofNat 64 offset), BitVec.add_sub_cancel]
+  simp [BitVec.toNat_ofNat, Nat.mod_eq_of_lt offsetFits]
+
+/-- A disjoint output store leaves the instruction image unchanged. -/
+theorem output_preserves_image (m : Mem) (base output value : Val)
+    (disjoint : ∀ i j, i < bytes.length → j < 2 →
+      base + BitVec.ofNat 64 i ≠ output + BitVec.ofNat 64 j) :
+    memoryImage base (m.writeSize .w output value) = memoryImage base m := by
+  simp only [memoryImage]
+  apply List.map_congr_left
+  intro i hi
+  have bound : i < bytes.length := List.mem_range.mp hi
+  rw [writeOutput_frame m output _ value (fun j hj => disjoint i j bound hj)]
+
+
 end Quic.Put16.X86_64
