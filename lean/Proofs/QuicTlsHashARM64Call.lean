@@ -73,4 +73,31 @@ theorem branch_target (base : BitVec 64) (s : State) (h : s.pc = base + 28) :
   rw [call_shape]
   simp [staged, State.advancePC, State.setPC, State.readReg64, State.writeReg64,
     RegFile.read, RegFile.write, h, BitVec.add_assoc]
+
+def relocatedCall (base delta : BitVec 64) (s : State) : State :=
+ let p := program base
+ let a := p.evalInst (.addSubImm .W64 .ADD .x1 .x0 616 false) s
+ let b := p.evalInst (.addSubImm .W64 .ADD .x0 .x0 704 false) a
+ p.evalInst (.bl delta) b
+
+theorem relocated_shape (base delta : BitVec 64) (s : State) :
+    relocatedCall base delta s = ((staged s).writeReg64 .lr ((staged s).pc + 4)).setPC
+      ((staged s).pc + delta) := by
+  unfold relocatedCall
+  dsimp only
+  rw [call_first, call_second]
+  have keep : ((s.writeReg64 .x1 (s.readReg64 .x0 + 616)).advancePC).readReg64 .x0 = s.readReg64 .x0 := by
+    simp [State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  rw [keep]
+  rfl
+
+theorem relocated_target (base delta : BitVec 64) (s : State) (h : s.pc = base + 28) :
+    (relocatedCall base delta s).pc = base + 36 + delta ∧
+    (relocatedCall base delta s).readReg64 .lr = base + 40 ∧
+    (relocatedCall base delta s).readReg64 .x0 = s.readReg64 .x0 + 704 ∧
+    (relocatedCall base delta s).readReg64 .x1 = s.readReg64 .x0 + 616 := by
+  rw [relocated_shape]
+  simp [staged, State.advancePC, State.setPC, State.readReg64, State.writeReg64,
+    RegFile.read, RegFile.write, h, BitVec.add_assoc]
+
 end Quic.TlsHash.ARM64
