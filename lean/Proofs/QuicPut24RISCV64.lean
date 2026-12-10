@@ -670,4 +670,20 @@ theorem retire_return_from_code (s : Machine)
     (fetch_return_from_code s mapping pc atPC pcAligned compressed grant)
     compressed aligned stagedCompressed stagedLandingPads
 
+theorem retire_return_profile (s : Machine)
+    (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping) (pc target : BitVec 64)
+    (atPC : s.regs.get? .PC = some pc) (link : s.regs.get? .x1 = some target)
+    (pcAligned : Sail.BitVec.access pc 0 = 0#1)
+    (grant : ReturnFetchGrant mapping s pc) (aligned : Sail.BitVec.access target 0 = 0#1)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64)
+    (supervisor : s.regs.get? .senvcfg = some 0#64)
+    (machine : s.regs.get? .menvcfg = some 0#64)
+    (privilege : s.regs.get? .cur_privilege = some .User) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target) := by
+  exact retire_return_from_code s mapping pc target atPC link pcAligned
+    (Quic.RISCV64.LinuxRAM.zca_enabled s misa) grant aligned
+    (Quic.RISCV64.LinuxRAM.zca_after_nextPC s _ misa)
+    (Quic.RISCV64.LinuxRAM.landing_pads_after_nextPC s _ misa supervisor machine privilege)
+
 end Quic.Put24.RISCV64
