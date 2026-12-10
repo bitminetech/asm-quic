@@ -1,0 +1,57 @@
+import Models.QuicGet24ARM64
+
+namespace Quic.Get24.ARM64
+
+open Arm64
+
+/-- The pinned ARM model decodes each expected word as the intended instruction. -/
+theorem decode_image : words.map decode = instructions.map some := by
+  decide +kernel
+
+/-- The first load reads exactly the first input byte into W4. -/
+theorem first_load (s : State) (base : BitVec 64)
+    (readable : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true) :
+    (program base).evalInst (.ldr .W32 .B8 false (.gpr 4) (.Offset (.gpr 0) 0)) s =
+      (s.writeReg64 (.gpr 4) ((s.mem.read8 (s.readReg64 (.gpr 0))).zeroExtend 64)).advancePC := by
+  change s.mem.canRead (s.regs.read 0#5) 1 = true at readable
+  simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+    checkRegSPAligned, AddrMode.baseReg, MemWidth.bytes, Memory.readSized, readable,
+    State.readReg64, State.writeReg, State.writeReg64, State.advancePC]
+
+/-- A byte load at a fixed offset, for any destination general register. -/
+theorem byte_load (s : State) (base offset : BitVec 64) (destination : BitVec 5)
+    (readable : s.mem.canRead (s.readReg64 (.gpr 0) + offset) 1 = true) :
+    (program base).evalInst
+      (.ldr .W32 .B8 false (.gpr destination) (.Offset (.gpr 0) offset)) s =
+      (s.writeReg64 (.gpr destination)
+        ((s.mem.read8 (s.readReg64 (.gpr 0) + offset)).zeroExtend 64)).advancePC := by
+  change s.mem.canRead (s.regs.read 0#5 + offset) 1 = true at readable
+  simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+    checkRegSPAligned, AddrMode.baseReg, MemWidth.bytes, Memory.readSized, readable,
+    State.readReg64, State.writeReg, State.writeReg64, State.advancePC]
+
+/-- The three consecutive byte loads preserve the pointer and read original memory. -/
+theorem three_loads (s : State) (base : BitVec 64)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true) :
+    let a := s.readReg64 (.gpr 0)
+    let s1 := (s.writeReg64 (.gpr 4) ((s.mem.read8 a).zeroExtend 64)).advancePC
+    let s2 := (s1.writeReg64 (.gpr 2) ((s.mem.read8 (a + 1)).zeroExtend 64)).advancePC
+    let s3 := (s2.writeReg64 (.gpr 3) ((s.mem.read8 (a + 2)).zeroExtend 64)).advancePC
+    (program base).evalInst (.ldr .W32 .B8 false (.gpr 4) (.Offset (.gpr 0) 0)) s = s1 ∧
+    (program base).evalInst (.ldr .W32 .B8 false (.gpr 2) (.Offset (.gpr 0) 1)) s1 = s2 ∧
+    (program base).evalInst (.ldr .W32 .B8 false (.gpr 3) (.Offset (.gpr 0) 2)) s2 = s3 := by
+  dsimp only
+  constructor
+  · exact first_load s base h0
+  constructor
+  · have h := byte_load (s.writeReg64 (.gpr 4)
+        ((s.mem.read8 (s.readReg64 (.gpr 0))).zeroExtend 64)).advancePC base 1 2
+    simpa [State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using h h1
+  · have h := byte_load (((s.writeReg64 (.gpr 4)
+        ((s.mem.read8 (s.readReg64 (.gpr 0))).zeroExtend 64)).advancePC).writeReg64 (.gpr 2)
+        ((s.mem.read8 (s.readReg64 (.gpr 0) + 1)).zeroExtend 64)).advancePC base 2 3
+    simpa [State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using h h2
+
+end Quic.Get24.ARM64
