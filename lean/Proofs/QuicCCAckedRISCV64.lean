@@ -176,9 +176,6 @@ private theorem patchRegs (s : RAMMachine) (ptr value : Address) :
     (patchWord s ptr value).regs = s.regs := by
   simp [patchWord, patchRAM, show List.range 8 = [0,1,2,3,4,5,6,7] by decide]
 
-private theorem putMem (s : RAMMachine) (reg : Register) (value : RegisterType reg) :
-    (put s reg value).mem = s.mem := rfl
-
 private theorem patchMemCongr {s t : RAMMachine} (ptr value : Address) (same : s.mem = t.mem) :
     (patchWord s ptr value).mem = (patchWord t ptr value).mem := by
   simp [patchWord, patchRAM, show List.range 8 = [0,1,2,3,4,5,6,7] by decide, same]

@@ -74,18 +74,6 @@ private theorem stableAll {m n : Memory} (a : Word) (width : Nat)
     simp only [Memory.allPerm, Memory.allNoLazyFree, Memory.perm, Memory.isLazyFree, head, perm, lazy,
       and_self, implies_true]
 
-private theorem wordStable (m : Memory) (p a value : Word) (apart : Apart a 8 p 8) :
-    (m.write64 p value).canRead a 8 = m.canRead a 8 ∧
-    (m.write64 p value).canWrite a 8 = m.canWrite a 8 ∧
-    (m.write64 p value).read64 a = m.read64 a := by
-  have cells (i : Nat) (hi : i < 8) := stableCell m p (a + BitVec.ofNat 64 i) value
-    (fun j hj => apart i hi j hj)
-  have ⟨perm, lazy⟩ := stableAll a 8 cells
-  simp only [Memory.canRead, Memory.canWrite, perm, lazy]
-  simp only [true_and, Memory.read64, Memory.read8, cells 0 (by decide), cells 1 (by decide),
-    cells 2 (by decide), cells 3 (by decide), cells 4 (by decide), cells 5 (by decide),
-    cells 6 (by decide), cells 7 (by decide)]
-
 private theorem stableImage (base p : Word) (m : Memory) (value : Word) (loaded : HasImage base m)
     (apart : Apart base (4 * words.length) p 8) : HasImage base (m.write64 p value) := by
   intro i
@@ -288,12 +276,6 @@ private theorem regPutOther (b : Word) (n : Nat) (s : State) (d r : BitVec 5) (v
     (h : r ≠ d) : reg (put b n s d v) r = reg s r := by
   by_cases hd : d = 31#5 <;>
     simp [put, State.setPC, State.writeReg64, State.readReg64, RegFile.read, RegFile.write, h, hd]
-
-private theorem cmpFlagsCC (a b : Word) (h : ¬ a.toNat < b.toNat) :
-    (compareFlags a b).c = true := by rw [compareCarry]; simp [Nat.le_of_not_gt h]
-
-private theorem cmpFlagsLO (a b : Word) (h : a.toNat < b.toNat) :
-    (compareFlags a b).c = false := by rw [compareCarry]; simp [Nat.not_le_of_gt h]
 
 private theorem shiftOne (v : Word) :
     evalBitfield .W64 .UBFM v v 63 62 = v <<< (1 : Nat) := rfl
@@ -640,9 +622,6 @@ private theorem bootFrame (base : Word) (s : State) : RegFrame s (booted base s)
   (putFrame base 4 s 1 (sent s) (by decide)).trans
     ((putFrame base 8 _ 3 (before s).recovery (by decide)).trans
       ((flagsFrame base 12 _ _).trans (jumpFrame base _ _)))
-
-private theorem readPointersBoot (base : Word) (s : State) :
-    cc (booted base s) = cc s ∧ sizePtr (booted base s) = sizePtr s := ⟨rfl, rfl⟩
 
 private def returning (base : Word) (off : Nat) (s : State) (code : Word) : State :=
   (put base (off + 4) s 0 code).setPC (reg s 30)

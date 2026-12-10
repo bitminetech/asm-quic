@@ -492,20 +492,6 @@ private theorem testedZF (s : Cpu) (sz : Size) (r : GPR) :
     (tested s sz r).flags.zf = (Value.trunc sz (readReg s r) == 0) :=
   zeroFlags _ _ _ _
 
-private theorem testedDF (s : Cpu) (sz : Size) (r : GPR) :
-    (tested s sz r).flags.df = s.flags.df := by
-  simp [tested, putFlags, Flags.logic, Flags.fromResult, Cpu.undefBit, Oracle.draw]
-
-set_option maxHeartbeats 1000000 in
-private theorem clearAt (base : Word) (off n : Nat) (s : Cpu) (r : GPR)
-    (live : s.ms = none) (pc : s.rip = relativeAddress base off) :
-    step ⟨.bin .xor .d (.reg r) (.reg r), n⟩ s =
-      let (af, t) := s.undefBit
-      put base (off + n) (putFlags t (Flags.logic .d 0 af s.flags)) r 0 := by
-  rw [clearReg s r n live]
-  exact advanceAt base off n _ pc
-
-
 private theorem shiftedRegs (s : Cpu) (kind : ShiftKind) (r : GPR) (n : Nat) :
     (shifted s kind r n).regs =
       s.regs.set r (if kind = .shl then readReg s r <<< n else readReg s r >>> n) := by
