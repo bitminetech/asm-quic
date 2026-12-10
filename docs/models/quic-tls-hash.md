@@ -33,15 +33,19 @@ transcript digest and unchanged memory cells outside the caller and callee
 stack frames and digest. The proof uses a displacement parameter for the call.
 Its axioms are limited to `propext`, `Classical.choice` and `Quot.sound`.
 
-The independently frozen [ARM64 expected statement](../../lean/Expected/QuicTlsHashARM64.lean)
-also asks for x19–x29 preservation. A separate proof establishes x29;
-x19–x28 remain open. It is a scoped
-architectural milestone, not the complete conditional Section 8 statement:
-trace/security, target artifact binding, and x86-64 and RISC-V proofs remain
-open. The expected-only source archive and olean closure are externally frozen
+The [ARM64 caller theorem](../../lean/Proofs/QuicTlsHashARM64Equal.lean)
+also establishes x19–x29 preservation. It connects the six pair stores to
+indexed saved words, proves that the assumed SHA-256 callee preserves the
+saved slots, and identifies the register values loaded by the fetched
+epilogue. The theorem checks against the independently frozen
+[ARM64 expected statement](../../lean/Expected/QuicTlsHashARM64.lean).
+A fresh Lean 4.29.1 replay compiled all 32 proof modules in its dependency
+closure and reported only `propext`, `Classical.choice` and `Quot.sound`.
+The expected-only source archive and olean closure are externally frozen
 with SHA-256 `45a4d31f3b50d9ba07ac87629af07e933ffd485013b7870499a9fe309ca14d33`
 and `3d451805d4a6882f7e43d56d46d06ac0603c950f550a6efc18de73de11f82ccc`,
-respectively. No Section 8 verification is claimed.
+respectively. Section 8 trace, confidentiality, and target artifact binding,
+and the x86-64 and RISC-V proofs, remain open.
 
 The Linux x86-64, ARM64 and RISC-V development runners at integrated QUIC
 commit `3ec5674f9a431ab471f03ac2fd9af86fccaca2f6` passed the `handshake`
