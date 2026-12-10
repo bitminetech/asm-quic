@@ -1,8 +1,10 @@
 import Models.QuicGet24RISCV64
 import LeanRV64D.Fetch
+import Proofs.RISCV64WordRAM
 noncomputable section
 namespace Quic.Get24.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Sail.ConcurrencyInterfaceV1.PreSail
 abbrev Machine := SequentialState RegisterType trivialChoiceSource
 private abbrev r : BitVec 5 → regidx := .Regidx
 private theorem run_bind {α β : Type} (a : SailM α) (k : α → SailM β) (m : Machine) :
@@ -227,5 +229,30 @@ theorem execute_store64 (s t : Machine) (data : BitVec 64)
   simp only [execute_STORE, run_bind, run_pure, width, read]
   erw [low, write]
   rfl
+
+/-- Eight-byte ordinary-RAM store through Sail's translation/write path.
+The pinned sibling adapter supplies the explicit platform write lease. -/
+theorem store64_mapped (s : Machine) (address physical data : BitVec 64)
+    (ram : Quic.RISCV64.WordRAM.OrdinaryWordWrite s address physical)
+    (aligned : address.toNat % 8 = 0)
+    (pointer : s.regs.get? .x11 = some address)
+    (source : s.regs.get? .x5 = some data) :
+    (execute_STORE 0 (r 5) (r 11) 8).run s =
+      .ok (.Retire_Success ()) (Quic.RISCV64.WordRAM.patchWord s physical data) := by
+  have rp : (rX_bits (r 11)).run s = .ok address s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x11 address pointer]
+  have rd : (rX_bits (r 5)).run s = .ok data s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 data source]
+  have unm := ram.unmasked
+  have writes := Quic.RISCV64.WordRAM.virtualWordWrite ram aligned data
+  have access : (vmem_write (r 11) 0 8 data (.Store .Data) false false false).run s =
+      .ok (.Ok true) (Quic.RISCV64.WordRAM.patchWord s physical data) := by
+    change (rX_bits (.Regidx 11#5)).run s = .ok address s at rp
+    simp only [EStateM.run] at rp unm writes
+    simp [vmem_write, get_transformed_data_addr, ext_data_get_addr, rp, unm, writes,
+      SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind, ExceptT.bindCont,
+      ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
+      Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
+  exact execute_store64 s _ data rd access
 
 end Quic.Get24.RISCV64
