@@ -13,6 +13,11 @@ def ScratchRegister (r : Register) : Prop :=
 def ControlsAgree (s t : RAMMachine) : Prop :=
   ∀ r, ¬ ScratchRegister r → s.regs.get? r = t.regs.get? r
 
+/-- Translation controls and the physical storage on which scoped accesses
+rely agree across two states. -/
+def ProtectedFrame (footprint : Nat → Prop) (s t : RAMMachine) : Prop :=
+  ControlsAgree s t ∧ ∀ i, footprint i → s.mem[i]? = t.mem[i]?
+
 /-- Named platform boundary, not a theorem about Linux page tables. The
 footprint physical footprint covers the translation structures and all bytes
 backing the scoped code/input reads. The platform establishes it, absence of
