@@ -1,9 +1,21 @@
 import Models.QuicPut16ARM64
+import Requirements.QuicPut16ARM64
 import Std.Tactic.BVDecide
 
 namespace Quic.Put16.ARM64
 
 open Arm64
+
+/-- The full caller grants imply the individual instruction grants. -/
+theorem entry_grants (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    s.mem.canRead (s.readReg64 .x0) 4 = true ∧
+    s.mem.canRead (s.readReg64 .x0) 1 = true ∧
+    s.mem.canWrite (s.readReg64 .x1) 1 = true ∧
+    s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true := by
+  have r := entry.readable
+  have w := entry.writable
+  simp [Memory.canRead, Memory.canWrite, Memory.allPerm, Memory.allNoLazyFree] at r w ⊢
+  simp_all
 
 /-- The recorded words decode to the intended instruction sequence. -/
 theorem words_decode : words.map decode = instructions.map some := by
@@ -204,5 +216,20 @@ theorem whole_call (base : BitVec 64) (s : State)
   all_goals simp_all [State.readReg64, State.writeReg64, State.readReg32,
     State.writeReg32, State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write,
     read8_write8_other, canRead_write8_other]
+
+/-- The scoped caller grants imply the straight-line evaluation result. -/
+theorem entry_evaluation (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    let v := s.mem.read32 (s.readReg64 .x0)
+    let out := s.readReg64 .x1
+    let final := execute base s
+    final.mem = (s.mem.write8 out ((v >>> 8).truncate 8)).write8 (out + 1)
+      (s.mem.read8 (s.readReg64 .x0)) ∧
+    final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+    final.sp = s.sp ∧ final.status = s.status ∧
+    (∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → final.regs.read i = s.regs.read i) := by
+  obtain ⟨r4, r1, w0, w1⟩ := entry_grants base s entry
+  have separate : s.readReg64 .x0 ≠ s.readReg64 .x1 := by
+    simpa using entry.inputOutputDisjoint 0 0 (by decide) (by decide)
+  exact whole_call base s r4 r1 w0 w1 separate
 
 end Quic.Put16.ARM64
