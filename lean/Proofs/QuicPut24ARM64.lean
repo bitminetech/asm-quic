@@ -29,14 +29,30 @@ theorem shift16 (base : BitVec 64) (s : State) :
       (s.writeReg32 .x3 (s.readReg32 .x2 >>> 16)).advancePC := by
   have eq : (BitfieldOp.UBFM == BitfieldOp.UBFM) = true := by decide
   simp [eq, Program.evalInst, execInstWithSvc, evalBitfield, State.readReg, State.writeReg, State.writeReg32]
-  congr 2 <;> bv_decide
+  congr 2
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+  intro bound
+  by_cases small : i < 32
+  · simp [bound, small]
+  · have beyond : 32 ≤ 16 + i := by omega
+    simp [small, BitVec.getLsbD_of_ge (s.readReg32 .x2) (16 + i) beyond]
 
 theorem shift8 (base : BitVec 64) (s : State) :
     (program base).evalInst (.bitfield .W32 .UBFM .x3 .x2 8 31) s =
       (s.writeReg32 .x3 (s.readReg32 .x2 >>> 8)).advancePC := by
   have eq : (BitfieldOp.UBFM == BitfieldOp.UBFM) = true := by decide
   simp [eq, Program.evalInst, execInstWithSvc, evalBitfield, State.readReg, State.writeReg, State.writeReg32]
-  congr 2 <;> bv_decide
+  congr 2
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+  intro bound
+  by_cases small : i < 32
+  · simp [bound, small]
+  · have beyond : 32 ≤ 8 + i := by omega
+    simp [small, BitVec.getLsbD_of_ge (s.readReg32 .x2) (8 + i) beyond]
 
 
 theorem load_input (base : BitVec 64) (s : State)
@@ -97,8 +113,12 @@ theorem whole_call (base : BitVec 64) (s : State)
     final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
     final.sp = s.sp ∧ final.status = s.status ∧
     (∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → i ≠ 3 → final.regs.read i = s.regs.read i) := by
-  have sh16 (v : BitVec 32) : (v.zeroExtend 64 >>> 16).truncate 8 = (v >>> 16).truncate 8 := by bv_decide
-  have sh8 (v : BitVec 32) : (v.zeroExtend 64 >>> 8).truncate 8 = (v >>> 8).truncate 8 := by bv_decide
+  have sh16 (v : BitVec 32) : (v.zeroExtend 64 >>> 16).truncate 8 = (v >>> 16).truncate 8 := by
+    ext i hi
+    simp [BitVec.getElem_setWidth] <;> omega
+  have sh8 (v : BitVec 32) : (v.zeroExtend 64 >>> 8).truncate 8 = (v >>> 8).truncate 8 := by
+    ext i hi
+    simp [BitVec.getElem_setWidth] <;> omega
   simp only [execute, instructions, List.foldl_cons, List.foldl_nil]
   rw [load_input _ _ readable, shift16, store_byte _ _ .x3 0, shift8,
     store_byte _ _ .x3 1, store_byte _ _ .x2 2, success, doReturn]
@@ -147,8 +167,20 @@ theorem whole_call_reference (base : BitVec 64) (s : State) (value : UInt64)
 
 theorem read64_low32 (memory : Memory) (address : BitVec 64) :
     (memory.read64 address).truncate 32 = memory.read32 address := by
-  simp only [Memory.read64, Memory.read32]
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [Memory.read64, Memory.read32, BitVec.truncate, BitVec.getLsbD_setWidth,
+    BitVec.getLsbD_append]
+  intro h
+  simp only [h, decide_true, Bool.true_and]
+  by_cases h1 : i < 8
+  · simp [h1]
+  · by_cases h2 : i - 8 < 8
+    · simp [h1, h2]
+    · by_cases h3 : i - 8 - 8 < 8
+      · simp [h1, h2, h3]
+      · have h4 : i - 8 - 8 - 8 < 8 := by omega
+        simp [h1, h2, h3, h4]
 
 /-- An eight-byte little-endian input establishes the low-word premise. -/
 theorem whole_call_reference_u64 (base : BitVec 64) (s : State) (value : UInt64)

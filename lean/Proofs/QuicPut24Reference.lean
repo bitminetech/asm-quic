@@ -34,9 +34,15 @@ theorem reference_low32 (v : UInt64) :
        ((v.toBitVec.truncate 32) >>> 8).truncate 8,
        (v.toBitVec.truncate 32).truncate 8] := by
   rw [reference_bits]
-  have h16 (b : BitVec 64) : ((b.truncate 32) >>> 16).truncate 8 = (b >>> 16).truncate 8 := by bv_decide
-  have h8 (b : BitVec 64) : ((b.truncate 32) >>> 8).truncate 8 = (b >>> 8).truncate 8 := by bv_decide
-  have h0 (b : BitVec 64) : (b.truncate 32).truncate 8 = b.truncate 8 := by bv_decide
+  have h16 (b : BitVec 64) : ((b.truncate 32) >>> 16).truncate 8 = (b >>> 16).truncate 8 := by
+    ext i hi
+    simp [BitVec.getElem_setWidth] <;> omega
+  have h8 (b : BitVec 64) : ((b.truncate 32) >>> 8).truncate 8 = (b >>> 8).truncate 8 := by
+    ext i hi
+    simp [BitVec.getElem_setWidth] <;> omega
+  have h0 (b : BitVec 64) : (b.truncate 32).truncate 8 = b.truncate 8 := by
+    ext i hi
+    simp [BitVec.getElem_setWidth] <;> omega
   simp [h16, h8, h0]
 
 end Quic.Put24
