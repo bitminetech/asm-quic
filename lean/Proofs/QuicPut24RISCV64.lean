@@ -1049,6 +1049,53 @@ theorem after_return_register_frame (s : Machine) (pc value physical0 physical1 
     afterShift16, afterLoad, other, Quic.RISCV64.LinuxRAM.patchRAM,
     notPC, notNext, notX5, notX10, notX12]
 
+theorem protected_after_load (footprint : Nat → Prop) (s : Machine) (pc : BitVec 64) (value : BitVec 64)  :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterLoad s pc value) := by
+  exact Quic.RISCV64.LinuxRAM.frame_three_registers footprint (s)
+      .nextPC (pc + 2) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .x12 (value) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .PC (pc + 2) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+
+theorem protected_after_shift16 (footprint : Nat → Prop) (s : Machine) (pc : BitVec 64) (value : BitVec 64)  :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterShift16 s pc value) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_load footprint s pc value)
+    (Quic.RISCV64.LinuxRAM.frame_three_registers footprint (afterLoad s pc value)
+      .nextPC (pc + 6) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .x5 (value >>> 16) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .PC (pc + 6) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_store0 (footprint : Nat → Prop) (s : Machine) (pc : BitVec 64) (value : BitVec 64) (physical : BitVec 64) (sep : ¬ footprint physical.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterStore0 s pc value physical) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_shift16 footprint s pc value)
+    (Quic.RISCV64.LinuxRAM.frame_register_store_register footprint (afterShift16 s pc value)
+      .nextPC (pc + 10) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      physical ((value >>> 16).truncate 8) sep .PC (pc + 10)
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_shift8 (footprint : Nat → Prop) (s : Machine) (pc : BitVec 64) (value : BitVec 64) (physical : BitVec 64) (sep : ¬ footprint physical.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterShift8 s pc value physical) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_store0 footprint s pc value physical sep)
+    (Quic.RISCV64.LinuxRAM.frame_three_registers footprint (afterStore0 s pc value physical)
+      .nextPC (pc + 14) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .x5 (value >>> 8) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      .PC (pc + 14) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_store1 (footprint : Nat → Prop) (s : Machine) (pc : BitVec 64) (value : BitVec 64) (physical0 : BitVec 64) (physical1 : BitVec 64) (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterStore1 s pc value physical0 physical1) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_shift8 footprint s pc value physical0 sep0)
+    (Quic.RISCV64.LinuxRAM.frame_register_store_register footprint (afterShift8 s pc value physical0)
+      .nextPC (pc + 18) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      physical1 ((value >>> 8).truncate 8) sep1 .PC (pc + 18)
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
+theorem protected_after_store2 (footprint : Nat → Prop) (s : Machine) (pc : BitVec 64) (value : BitVec 64) (physical0 : BitVec 64) (physical1 : BitVec 64) (physical2 : BitVec 64) (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat) (sep2 : ¬ footprint physical2.toNat) :
+    Quic.RISCV64.LinuxRAM.ProtectedFrame footprint s (afterStore2 s pc value physical0 physical1 physical2) := by
+  exact Quic.RISCV64.LinuxRAM.frame_trans (protected_after_store1 footprint s pc value physical0 physical1 sep0 sep1)
+    (Quic.RISCV64.LinuxRAM.frame_register_store_register footprint (afterStore1 s pc value physical0 physical1)
+      .nextPC (pc + 22) (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister])
+      physical2 (value.truncate 8) sep2 .PC (pc + 22)
+      (by simp [Quic.RISCV64.LinuxRAM.ScratchRegister]))
+
 theorem protected_after_zero (footprint : Nat → Prop) (s : Machine)
     (pc value physical0 physical1 physical2 : BitVec 64)
     (sep0 : ¬ footprint physical0.toNat) (sep1 : ¬ footprint physical1.toNat)
