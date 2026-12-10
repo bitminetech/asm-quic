@@ -975,6 +975,18 @@ quic_elicit(flags)
 
 - [Lean reference](../../lean/Reference/QuicElicit.lean).
 
+### Proofs
+
+- The x86-64 `equal` claim proves that three fetched instructions mark the declared flags word
+  and return `QUIC_OK` under the [expected statement](../../lean/Requirements/QuicElicitX86_64Equal.lean).
+- The ARM64 `equal` claim proves that five fetched instructions implement the same
+  [contract](../../lean/Requirements/QuicElicitARM64Equal.lean).
+- The RISC-V `equal` claim covers five fetched instructions under the scoped Linux RAM
+  [contract](../../lean/Requirements/QuicElicitRISCV64Equal.lean).
+
+See [development evidence](../models/quic-elicit.md) for the target
+assumptions and the status of validation.
+
 ## Function `quic_add_ref`
 
 Adds a frame ref to the packet.
