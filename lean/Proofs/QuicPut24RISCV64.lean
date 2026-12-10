@@ -154,4 +154,34 @@ theorem zero_status (s : Machine) :
     (execute_ITYPE 0 (r 0) (r 10) .ADDI).run s =
       .ok (.Retire_Success ()) (put s .x10 0) := rfl
 
+theorem store_byte (s t : Machine) (imm : BitVec 12) (src : BitVec 5)
+    (data : BitVec 64)
+    (read : (rX_bits (r src)).run s = .ok data s)
+    (write : (vmem_write (r 11) (sign_extend (m := 64) imm) 1
+      (data.truncate 8) (.Store .Data) false false false).run s = .ok (.Ok true) t) :
+    (execute_STORE imm (r src) (r 11) 1).run s = .ok (.Retire_Success ()) t := by
+  have assertWidth : ((PreSail.assert (1 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:320.28-320.29") : SailM Unit).run s = .ok () s := rfl
+  have low : (Sail.BitVec.extractLsb data ((Int.ofNat (1 : Nat)) * 8 - 1).toNat 0).setWidth (8 * 1) =
+      data.truncate 8 := by
+    change (data.extractLsb' 0 8).setWidth 8 = data.setWidth 8
+    rw [BitVec.setWidth_eq, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero]
+  simp only [execute_STORE, run_bind, run_pure, assertWidth, read]
+  erw [low, write]
+  rfl
+
+theorem load_word (s : Machine) (data : BitVec 64)
+    (read : (vmem_read (r 10) 0 8 (.Load .Data) false false false).run s =
+      .ok (.Ok data) s) :
+    (execute_LOAD 0 (r 10) (r 12) false 8).run s =
+      .ok (.Retire_Success ()) (put s .x12 data) := by
+  have assertWidth : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
+      "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run s = .ok () s := rfl
+  have imm : sign_extend (m := 64) (0 : BitVec 12) = 0#64 := rfl
+  simp only [execute_LOAD, run_bind, assertWidth, imm]
+  erw [read]
+  simp only [run_bind]
+  erw [show extend_value false data = data from BitVec.signExtend_eq data]
+  rfl
+
 end Quic.Put24.RISCV64
