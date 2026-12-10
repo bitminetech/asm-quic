@@ -12,33 +12,42 @@ theorem eval_shift (base : BitVec 64) (s : State) :
   have eq : (BitfieldOp.UBFM == BitfieldOp.UBFM) = true := by decide
   simp [eq, Program.evalInst, execInstWithSvc, evalBitfield, State.readReg,
     State.writeReg, State.writeReg32]
-  congr 2 <;> bv_decide
+  congr 2
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+  intro bound
+  by_cases small : i < 32
+  · simp [bound, small]
+  · have beyond : 32 ≤ 8 + i := by omega
+    simp [small, BitVec.getLsbD_of_ge (s.readReg32 .x2) (8 + i) beyond]
 
 /-- The first instruction reads the low four bytes of the input. -/
 theorem eval_load32 (base : BitVec 64) (s : State)
     (readable : s.mem.canRead (s.readReg64 .x0) 4 = true) :
     (program base).evalInst (.ldr .W32 .W32 false .x2 (.Offset .x0 0)) s =
-      (s.writeReg .W32 .x2 (s.mem.readSized .W32 false (s.readReg64 .x0))).advancePC := by
+      (s.writeReg32 .x2 (s.mem.read32 (s.readReg64 .x0))).advancePC := by
   simp [Program.evalInst, execInstWithSvc, execLdr, checkAddrSPAligned,
-    AddrMode.baseReg, checkRegSPAligned, evalAddrMode, readable]
+    AddrMode.baseReg, checkRegSPAligned, evalAddrMode, Memory.readSized,
+    State.writeReg, State.writeReg32, readable]
 
 /-- The second load reads the least significant byte of the input. -/
 theorem eval_load8 (base : BitVec 64) (s : State)
     (readable : s.mem.canRead (s.readReg64 .x0) 1 = true) :
     (program base).evalInst (.ldr .W32 .B8 false .x2 (.Offset .x0 0)) s =
-      (s.writeReg .W32 .x2 (s.mem.readSized .B8 false (s.readReg64 .x0))).advancePC := by
+      (s.writeReg32 .x2 ((s.mem.read8 (s.readReg64 .x0)).zeroExtend 32)).advancePC := by
   simp [Program.evalInst, execInstWithSvc, execLdr, checkAddrSPAligned,
-    AddrMode.baseReg, checkRegSPAligned, evalAddrMode, readable]
+    AddrMode.baseReg, checkRegSPAligned, evalAddrMode, Memory.readSized,
+    State.writeReg, State.writeReg32, readable]
 
 /-- Each modeled store writes a single byte at the selected output offset. -/
 theorem eval_store (base : BitVec 64) (s : State) (offset : BitVec 64)
     (writable : s.mem.canWrite (s.readReg64 .x1 + offset) 1 = true) :
     (program base).evalInst (.str .B8 .x2 (.Offset .x1 offset)) s =
-      (s.setMem (s.mem.writeSized .B8 (s.readReg64 .x1 + offset)
-        (s.readReg64 .x2))).advancePC := by
-  change (if !(s.mem.canWrite (s.readReg64 .x1 + offset) 1) then _ else _) = _
-  rw [writable]
-  rfl
+      (s.setMem (s.mem.write8 (s.readReg64 .x1 + offset)
+        ((s.readReg64 .x2).truncate 8))).advancePC := by
+  simp [Program.evalInst, execInstWithSvc, execStr, checkAddrSPAligned,
+    checkRegSPAligned, AddrMode.baseReg, evalAddrMode, Memory.writeSized, writable]
 
 /-- The modeled status-setting instruction clears the return register. -/
 theorem eval_status (base : BitVec 64) (s : State) :
@@ -50,5 +59,66 @@ theorem eval_status (base : BitVec 64) (s : State) :
 theorem eval_return (base : BitVec 64) (s : State) :
     (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := by
   rfl
+
+private theorem perm_write8 (m : Memory) (p q : BitVec 64) (b : BitVec 8) :
+    (m.write8 p b).perm q = m.perm q := by
+  by_cases eq : q = p
+  · subst q
+    simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+    cases m.cells p with
+    | none => rfl
+    | some cell =>
+      obtain ⟨permission, byte⟩ := cell
+      cases permission <;> rfl
+  · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
+
+theorem canRead_write8_other (m : Memory) (p q : BitVec 64) (b : BitVec 8)
+    (different : q ≠ p) : (m.write8 p b).canRead q 1 = m.canRead q 1 := by
+  simp [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree, Memory.isLazyFree,
+    Memory.write8, Memory.perm, different]
+
+@[simp] theorem canWrite_write8 (m : Memory) (p q : BitVec 64) (b : BitVec 8) (n : Nat) :
+    (m.write8 p b).canWrite q n = m.canWrite q n := by
+  induction n generalizing q with
+  | zero => rfl
+  | succ n ih =>
+    unfold Memory.canWrite at ih ⊢
+    simp only [Memory.allPerm, perm_write8, ih]
+
+theorem read8_write8_other (m : Memory) (p q : BitVec 64) (b : BitVec 8) (different : q ≠ p) :
+    (m.write8 p b).read8 q = m.read8 q := by
+  simp [Memory.read8, Memory.write8, different]
+
+def execute (base : BitVec 64) (s : State) : State :=
+  instructions.foldl (fun state instr => (program base).evalInst instr state) s
+
+/-- The straight-line instruction evaluation writes the two low input bytes. -/
+theorem whole_call (base : BitVec 64) (s : State)
+    (readable4 : s.mem.canRead (s.readReg64 .x0) 4 = true)
+    (readable1 : s.mem.canRead (s.readReg64 .x0) 1 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (separate : s.readReg64 .x0 ≠ s.readReg64 .x1) :
+    let v := s.mem.read32 (s.readReg64 .x0)
+    let out := s.readReg64 .x1
+    let final := execute base s
+    final.mem = (s.mem.write8 out ((v >>> 8).truncate 8)).write8 (out + 1)
+      (s.mem.read8 (s.readReg64 .x0)) ∧
+    final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+    final.sp = s.sp ∧ final.status = s.status ∧
+    (∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → final.regs.read i = s.regs.read i) := by
+  have sh8 (v : BitVec 32) : (v.zeroExtend 64 >>> 8).truncate 8 = (v >>> 8).truncate 8 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i
+    simp only [BitVec.truncate, BitVec.zeroExtend, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight]
+    intro bound
+    have within : 8 + i < 64 := by omega
+    simp [bound, within]
+  simp only [execute, instructions, List.foldl_cons, List.foldl_nil]
+  rw [eval_load32 _ _ readable4, eval_shift, eval_store _ _ 0, eval_load8,
+    eval_store _ _ 1, eval_status, eval_return]
+  all_goals simp_all [State.readReg64, State.writeReg64, State.readReg32,
+    State.writeReg32, State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write,
+    read8_write8_other, canRead_write8_other]
 
 end Quic.Put16.ARM64
