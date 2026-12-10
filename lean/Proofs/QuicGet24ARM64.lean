@@ -362,4 +362,71 @@ theorem preserveImage64 {base pointer : BitVec 64} {m : Memory}
   refine preserveImage ?_ (by simpa using apart 0 (by decide)) _
   exact loaded
 
+theorem prefix_one (base : BitVec 64) (s : State)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true) :
+    executePrefix base s 1 =
+      (s.writeReg64 (.gpr 4) ((s.mem.read8 (s.readReg64 (.gpr 0))).zeroExtend 64)).advancePC := by
+  simpa [executePrefix, instructions] using first_load s base h0
+
+theorem prefix_two (base : BitVec 64) (s : State)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true) :
+    executePrefix base s 2 =
+      ((executePrefix base s 1).writeReg64 (.gpr 2)
+        ((s.mem.read8 (s.readReg64 (.gpr 0) + 1)).zeroExtend 64)).advancePC := by
+  have h := byte_load (executePrefix base s 1) base 1 2
+  rw [prefix_one base s h0] at h ⊢
+  have r : ((s.writeReg64 (.gpr 4) ((s.mem.read8 (s.readReg64 (.gpr 0))).zeroExtend 64)).advancePC).mem.canRead
+      (((s.writeReg64 (.gpr 4) ((s.mem.read8 (s.readReg64 (.gpr 0))).zeroExtend 64)).advancePC).readReg64 (.gpr 0) + 1) 1 = true := by
+    simpa [State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using h1
+  have n := prefix_next base s ⟨1, by decide⟩
+  simp only [instructions] at n
+  rw [prefix_one base s h0] at n
+  simpa [State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using (n.symm.trans (h r))
+
+theorem prefix_six (base : BitVec 64) (s : State)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true) :
+    executePrefix base s 6 = arithmetic base (afterLoads s) := by
+  have loads := three_loads s base h0 h1 h2
+  dsimp only at loads
+  simp only [executePrefix, instructions, List.take, List.foldl_cons, List.foldl_nil]
+  rw [loads.1, loads.2.1, loads.2.2]
+  rfl
+
+theorem prefix_three (base : BitVec 64) (s : State)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true) :
+    executePrefix base s 3 = afterLoads s := by
+  have loads := three_loads s base h0 h1 h2
+  dsimp only at loads
+  simp only [executePrefix, instructions, List.take, List.foldl_cons, List.foldl_nil]
+  rw [loads.1, loads.2.1, loads.2.2]
+  rfl
+
+theorem prefix_four (base : BitVec 64) (s : State) :
+    executePrefix base s 4 =
+      ((executePrefix base s 3).writeReg .W32 (.gpr 4)
+        (evalBitfield .W32 .UBFM ((executePrefix base s 3).readReg .W32 (.gpr 4))
+          ((executePrefix base s 3).readReg .W32 (.gpr 4)) 16 15)).advancePC := by
+  have h := prefix_next base s ⟨3, by decide⟩
+  change (program base).evalInst (.bitfield .W32 .UBFM (.gpr 4) (.gpr 4) 16 15)
+    (executePrefix base s 3) = executePrefix base s 4 at h
+  rw [shift_high] at h
+  exact h.symm
+
+theorem prefix_five (base : BitVec 64) (s : State) :
+    executePrefix base s 5 =
+      ((executePrefix base s 4).writeReg .W32 (.gpr 4)
+        (evalLogical .W32 .ORR ((executePrefix base s 4).readReg .W32 (.gpr 4))
+          (shiftVal .W32 ((executePrefix base s 4).readReg .W32 (.gpr 2)) .LSL 8)
+          (executePrefix base s 4).pstate).1).advancePC := by
+  have h := prefix_next base s ⟨4, by decide⟩
+  change (program base).evalInst (.logicalShift .W32 .ORR (.gpr 4) (.gpr 4)
+    (.gpr 2) .LSL 8) (executePrefix base s 4) = executePrefix base s 5 at h
+  rw [or_shifted] at h
+  exact h.symm
+
 end Quic.Get24.ARM64
