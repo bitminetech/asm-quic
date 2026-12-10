@@ -128,7 +128,7 @@ theorem traceCoverage : TraceCoverage := by
   intro base s e
   exact ⟨modeledTrace_fixed base s e, by simp [modeledTrace]⟩
 
-theorem equal_candidate : EqualExpected := by
+theorem equal : EqualExpected := by
   exact ⟨statusGuarantee, statusGuarantee, referenceGuarantee, priorIndependent,
     exactEffect, exactEffect, accessAndFrame, exactEffect, exactEffect, exactEffect,
     exactEffect, exactEffect, exactEffect, exactEffect, callGuarantee,
