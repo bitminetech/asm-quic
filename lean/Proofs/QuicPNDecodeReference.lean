@@ -1,4 +1,4 @@
-import Std.Tactic.BVDecide
+import Init.Omega
 import Reference.QuicPNDecode
 
 namespace Quic.PNDecode
@@ -26,33 +26,58 @@ def wordDecode (truncated bits largest : BitVec 64) : Result :=
 
 theorem invalidWidth (bits : BitVec 64) :
     (bits - 8) &&& ~~~(24 : BitVec 64) ≠ 0 ↔
-      bits ≠ 8 ∧ bits ≠ 16 ∧ bits ≠ 24 ∧ bits ≠ 32 := by bv_decide
+      bits ≠ 8 ∧ bits ≠ 16 ∧ bits ≠ 24 ∧ bits ≠ 32 := by
+  constructor
+  · intro h
+    refine ⟨fun e => h ?_, fun e => h ?_, fun e => h ?_, fun e => h ?_⟩ <;> subst bits <;> decide
+  · intro ⟨h8, h16, h24, h32⟩ mask
+    let d := bits - 8
+    have small : d = d &&& 24 := by
+      calc
+        d = d &&& (24 ||| ~~~(24 : BitVec 64)) := by
+          rw [BitVec.or_not_self, BitVec.and_allOnes]
+        _ = d &&& 24 := by
+          rw [BitVec.and_or_distrib_left, show d &&& ~~~24 = 0 from mask]
+          exact BitVec.or_zero
+    have bound : d.toNat < 25 := by
+      calc
+        d.toNat = (d &&& 24).toNat := congrArg BitVec.toNat small
+        _ = d.toNat &&& 24 := by rw [BitVec.toNat_and]; rfl
+        _ < 25 := Nat.lt_succ_of_le Nat.and_le_right
+    have finite : ∀ n : Fin 25, (BitVec.ofNat 64 n.val &&& ~~~24 = 0) →
+        BitVec.ofNat 64 n.val + 8 = 8 ∨ BitVec.ofNat 64 n.val + 8 = 16 ∨
+        BitVec.ofNat 64 n.val + 8 = 24 ∨ BitVec.ofNat 64 n.val + 8 = 32 := by decide +kernel
+    have dd : BitVec.ofNat 64 d.toNat = d := (BitVec.ofNat_toNat 64 d).trans (BitVec.setWidth_eq _)
+    have dbits : d + 8 = bits := BitVec.sub_add_cancel bits 8
+    have alternatives := finite ⟨d.toNat, bound⟩ (by change BitVec.ofNat 64 d.toNat &&& ~~~24 = 0; simpa only [dd] using mask)
+    change BitVec.ofNat 64 d.toNat + 8 = 8 ∨ BitVec.ofNat 64 d.toNat + 8 = 16 ∨
+      BitVec.ofNat 64 d.toNat + 8 = 24 ∨ BitVec.ofNat 64 d.toNat + 8 = 32 at alternatives
+    rw [dd, dbits] at alternatives
+    rcases alternatives with h | h | h | h
+    · exact h8 h
+    · exact h16 h
+    · exact h24 h
+    · exact h32 h
 
 private theorem expectedMachine (x : BitVec 64) :
     expectedAfter x =
       (if 1#64 <<< (62 : Nat) < x + 1 then none else some (x + 1).toNat) := by
-  have hlimit : (x + 1 < 4611686018427387905#64) ↔
-      x = -1 ∨ x < 4611686018427387904#64 := by bv_decide
-  rw [BitVec.lt_def, BitVec.lt_def] at hlimit
-  change ((x + 1).toNat < 4611686018427387905 ↔
-      x = -1 ∨ x.toNat < 4611686018427387904) at hlimit
-  simp only [expectedAfter, BitVec.lt_def]
-  change (if x = -1 then some 0 else if x.toNat < 4611686018427387904 then
-      some (x.toNat + 1) else none) =
-    if 4611686018427387904 < (x + 1).toNat then none else some (x + 1).toNat
-  by_cases a : x = -1
+  have hx := x.isLt
+  by_cases h : x = -1
   · subst x
     decide
-  · by_cases b : x.toNat < 4611686018427387904
-    · have hn : (x + 1).toNat = x.toNat + 1 := by
-        rw [BitVec.toNat_add, Nat.mod_eq_of_lt (by change x.toNat + 1 < 2 ^ 64; omega)]
-        rfl
-      simp only [a, b, hn, if_false, if_true]
-      rw [if_neg (by omega)]
-    · have hn : 4611686018427387904 < (x + 1).toNat := by
-        have := mt hlimit.mp (not_or.mpr ⟨a, b⟩)
-        omega
-      rw [if_neg a, if_neg b, if_pos hn]
+  · have nx : x.toNat ≠ 18446744073709551615 := by
+      intro hn
+      exact h (BitVec.eq_of_toNat_eq hn)
+    have noWrap : (x + 1).toNat = x.toNat + 1 := by
+      rw [BitVec.toNat_add, Nat.mod_eq_of_lt (by change x.toNat + 1 < 2 ^ 64; omega)]
+      rfl
+    simp only [expectedAfter, h, if_false, BitVec.lt_def, noWrap]
+    change (if x.toNat < 2 ^ 62 then some (x.toNat + 1) else none) =
+      if 2 ^ 62 < x.toNat + 1 then none else some (x.toNat + 1)
+    by_cases hb : x.toNat < 2 ^ 62
+    · rw [if_pos hb, if_neg (by omega)]
+    · rw [if_neg hb, if_pos (by omega)]
 
 private theorem wordResult_correct (truncated expected : BitVec 64)
     (width : Pinned.PacketNumberLength) (bits : BitVec 64)
