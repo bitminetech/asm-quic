@@ -104,6 +104,27 @@ theorem replay_prefix (base : Val) (s : Cpu) (n : Nat)
     rw [runP_add, prev]
     simp [runP, stepP, next.1, next.2, pathState]
 
+theorem first_path (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (h : (s.mem.readSize .q s.regs.rdi).toNat < 64) :
+    let t := pathState s 4
+    t.rip = base + 47 ∧ t.ms = none ∧ t.mem = s.mem ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := 1} := by
+  let a := step instructions[0]! s
+  let b := step instructions[1]! a
+  let c := step instructions[2]! b
+  have ha := load_effect s live
+  have hb := mov_effect a (by simpa [a, instructions] using ha.2.2.2) 1 5
+  have hc := cmp_effect b (by simpa [b, instructions] using hb.2.2.2) 64 4
+  have dest : c.rip + BitVec.ofNat 64 2 + 33 = base + 47 := by
+    simp [c, b, a, instructions] at hc hb ha ⊢
+    rw [hc.2.1, hb.2.1, ha.2.1, entry]
+    bv_decide
+  have hd := branch_effect c (by simpa [c, instructions] using hc.2.2.2.1) 33 (base + 47) dest can
+  simp [pathState, path, h, instructions] 
+  simp_all [a, b, c, instructions, BitVec.ult]
+
+#print axioms first_path
 #print axioms path_length
 #print axioms replay_prefix
 
