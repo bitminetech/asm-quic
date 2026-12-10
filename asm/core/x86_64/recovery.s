@@ -2,7 +2,7 @@
  * Loss detection and congestion control of RFC 9002: the ring of sent
  * packets, acknowledgements and RTT samples, the packet and time thresholds,
  * the probe timeout, and NewReno. Also the packet numbers received, for ACK
- * frames. rbx the connection in every function here.
+ * frames. rbx the implicit connection for helpers that use it.
  */
 
 .set K_PACKET_THRESHOLD, 3
@@ -702,9 +702,11 @@ LOCAL_FUNCTION quic_detect_loss
     xor     %esi, %esi
     call    quic_record_gone
     jmp     1b
-5:  mov     X26(%rsp), %rdi
-    test    %rdi, %rdi
-    jz      9f
+5:  cmpq    $0, X26(%rsp)
+    je      9f
+    mov     %rbx, %rdi
+    lea     X26(%rsp), %rsi
+    lea     ST_NOW(%r15), %rdx
     call    quic_cc_lost
 9:  LEAVE   0
 END_FUNCTION quic_detect_loss
@@ -730,25 +732,23 @@ LOCAL_FUNCTION quic_cc_acked
 9:  ret
 END_FUNCTION quic_cc_acked
 
-/*
- * quic_cc_lost(sent_time): a congestion event when the lost packet was sent
- * after the last recovery began: ssthresh and the window halve, to at least
- * the minimum window. A leaf.
- */
+/* quic_cc_lost(conn, sent_time, now) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_lost
     UNWIND_END_PROLOGUE
-    cmp     C_RECOVERY(%rbx), %rdi
+    mov     (%rsi), %rax
+    cmp     C_RECOVERY(%rdi), %rax
     jbe     9f
-    mov     ST_NOW(%r15), %rax
-    mov     %rax, C_RECOVERY(%rbx)
-    mov     C_CWND(%rbx), %rax
+    mov     (%rdx), %rax
+    mov     %rax, C_RECOVERY(%rdi)
+    mov     C_CWND(%rdi), %rax
     shr     $1, %rax
+    mov     %rax, C_SSTHRESH(%rdi)
     cmp     $MINIMUM_WINDOW, %rax
-    ja      1f
+    jae     1f
     mov     $MINIMUM_WINDOW, %eax
-1:  mov     %rax, C_SSTHRESH(%rbx)
-    mov     %rax, C_CWND(%rbx)
-9:  ret
+1:  mov     %rax, C_CWND(%rdi)
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_cc_lost
 
 /* ---------------------------------------------------------------- The loss detection timer */

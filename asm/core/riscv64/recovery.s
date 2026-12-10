@@ -2,7 +2,7 @@
  * Loss detection and congestion control of RFC 9002: the ring of sent
  * packets, acknowledgements and RTT samples, the packet and time thresholds,
  * the probe timeout, and NewReno. Also the packet numbers received, for ACK
- * frames. s1 the connection in every function here.
+ * frames. s1 the implicit connection for helpers that use it.
  */
 
 .set K_PACKET_THRESHOLD, 3
@@ -599,7 +599,7 @@ END_FUNCTION quic_rtt_sample
  * s6 index, s7 the largest acknowledged, s8 the largest lost send time.
  */
 LOCAL_FUNCTION quic_detect_loss
-    ENTER   0
+    ENTER   16
     mv      s2, a0
     mv      a0, s1
     mv      a1, s2
@@ -659,9 +659,12 @@ LOCAL_FUNCTION quic_detect_loss
     call    quic_record_gone
     j       1b
 5:  beqz    s8, 9f
-    mv      a0, s8
+    sd      s8, FL(sp)
+    mv      a0, s1
+    addi    a1, sp, FL
+    addi    a2, s9, ST_NOW
     call    quic_cc_lost
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
@@ -685,26 +688,24 @@ LOCAL_FUNCTION quic_cc_acked
 9:  ret
 END_FUNCTION quic_cc_acked
 
-/*
- * quic_cc_lost(sent_time): a congestion event when the lost packet was sent
- * after the last recovery began: ssthresh and the window halve, to at least
- * the minimum window. A leaf.
- */
+/* quic_cc_lost(conn, sent_time, now) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_lost
     UNWIND_END_PROLOGUE
-    addi    a5, s1, 2047
-    ld      a2, (C_RECOVERY - 2047)(a5)
-    bgeu    a2, a0, 9f
-    ld      a2, ST_NOW(s9)
+    addi    a5, a0, 2047
+    ld      a1, 0(a1)
+    ld      a3, (C_RECOVERY - 2047)(a5)
+    bgeu    a3, a1, 9f
+    ld      a2, 0(a2)
     sd      a2, (C_RECOVERY - 2047)(a5)
-    ld      a2, (C_CWND - 2047)(a5)
-    srli    a2, a2, 1
-    li      a3, MINIMUM_WINDOW
-    bltu    a3, a2, 1f
-    mv      a2, a3
-1:  sd      a2, (C_SSTHRESH - 2047)(a5)
-    sd      a2, (C_CWND - 2047)(a5)
-9:  ret
+    ld      a3, (C_CWND - 2047)(a5)
+    srli    a3, a3, 1
+    sd      a3, (C_SSTHRESH - 2047)(a5)
+    li      a4, MINIMUM_WINDOW
+    bgeu    a3, a4, 1f
+    mv      a3, a4
+1:  sd      a3, (C_CWND - 2047)(a5)
+9:  li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_cc_lost
 
 /* ---------------------------------------------------------------- The loss detection timer */

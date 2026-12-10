@@ -145,7 +145,10 @@
 .set C_PEER_MAX, C_PEER_OPEN + 8        /* the MAX_STREAMS we gave */
 .set C_PEER_DONE, C_PEER_MAX + 8        /* peer streams that are over */
 .set C_STREAM_HEAD, C_PEER_DONE + 8     /* the first stream of the connection, a slot index, or NONE */
-/* Recovery (RFC 9002). */
+/*
+ * Recovery (RFC 9002).
+ * quic_cc_lost callable contract: docs/reference/recovery.md#function-quic_cc_lost.
+ */
 .set C_SENT, C_STREAM_HEAD + 8          /* the ring of sent packets: heap block, or 0 */
 .set C_SENT_CAP, C_SENT + 8             /* records */
 .set C_SENT_HEAD, C_SENT_CAP + 8        /* the oldest record */

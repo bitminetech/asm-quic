@@ -639,28 +639,51 @@ quic_cc_acked(sent_time, size)
 
 ## Function `quic_cc_lost`
 
-Reacts to a lost packet.
+Applies a loss-triggered NewReno congestion event.
 
 ### Signature
 
 ```
-quic_cc_lost(sent_time)
+quic_cc_lost(conn, sent_time, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `sent_time` | input | u64: microseconds |
+| `conn` | state | Connection record with the `C_SIZE` layout in `include/state.inc` |
+| `sent_time` | input | 8-byte little-endian unsigned monotonic time in microseconds |
+| `now` | input | 8-byte little-endian unsigned monotonic time in microseconds |
+
+### Returns
+
+- `QUIC_OK` (0) for every valid call, including the no-op path.
+
+### Caller must
+
+- Provide valid buffers with the declared extents and at least 8-byte alignment. The complete connection record is disjoint from the input buffers, code, constants and callee stack. The input buffers may overlap each other.
+- Use the core ABI and supply a valid return address. Keep the borrowed buffers live and protect them against conflicting access until return.
 
 ### Function does
 
-- Starts a congestion event when the packet was sent after the last recovery began.
-- Halves ssthresh and the window, to at least 2 datagrams.
+- Reads `sent_time` and `C_RECOVERY` (0x8c8). If `sent_time <= C_RECOVERY` in unsigned order, returns without modifying the connection or reading `now`.
+- Otherwise reads `now` and `C_CWND` (0x8b8). Stores `now` to `C_RECOVERY` and stores the old window divided by 2, rounded down in unsigned integer bytes, to `C_SSTHRESH` (0x8c0). Stores the larger of that threshold and 2400 bytes to `C_CWND`.
+- Applies the two-datagram minimum using the library's 1200-byte datagram size.
+- Preserves all other connection bytes and the ABI's nonvolatile state.
+
+[RFC 9002 §7.3.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.3.2)
+requires halving the window to obtain the slow start threshold on entry to
+recovery. [Appendix B.6](https://www.rfc-editor.org/rfc/rfc9002.html#name-on-new-congestion-event)
+applies the minimum to the new congestion window. The earlier implementation
+applied the floor to both fields. For example, a new congestion event with the
+old window already at 2400 now stores threshold 1200 and window 2400. Repeated
+loss across recovery epochs can reach this case. The optional immediate
+retransmission in §7.3.2 is outside this helper's state transition.
 
 ### Function never
 
-- Makes an OS call.
+- Writes either input or accesses any other connection fields.
+- Calls another function, makes an OS call or retains a borrowed pointer.
 
 ### Limits
 
@@ -669,10 +692,9 @@ quic_cc_lost(sent_time)
 ### ABI
 
 - Role: L0.
-- Symbol: `quic_cc_lost`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `sent_time`.
+- Symbol: `quic_cc_lost`, local to the linked core.
+- Convention: core ABI per ARCHITECTURE.md section 6.
+- Argument order: `conn`, `sent_time`, `now`.
 
 ## Function `quic_set_loss_timer`
 

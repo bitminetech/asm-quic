@@ -2,7 +2,7 @@
  * Loss detection and congestion control of RFC 9002: the ring of sent
  * packets, acknowledgements and RTT samples, the packet and time thresholds,
  * the probe timeout, and NewReno. Also the packet numbers received, for ACK
- * frames. x19 the connection in every function here.
+ * frames. x19 the implicit connection for helpers that use it.
  */
 
 .set K_PACKET_THRESHOLD, 3
@@ -578,7 +578,7 @@ END_FUNCTION quic_rtt_sample
  * x24 index, x25 the largest acknowledged, x26 the largest lost send time.
  */
 LOCAL_FUNCTION quic_detect_loss
-    ENTER   0
+    ENTER   16
     mov     x20, x0
     mov     x0, x19
     mov     x1, x20
@@ -639,9 +639,12 @@ LOCAL_FUNCTION quic_detect_loss
     bl      quic_record_gone
     b       1b
 5:  cbz     x26, 9f
-    mov     x0, x26
+    str     x26, [sp, #96]
+    mov     x0, x19
+    add     x1, sp, #96
+    add     x2, x27, #ST_NOW
     bl      quic_cc_lost
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
@@ -666,26 +669,25 @@ LOCAL_FUNCTION quic_cc_acked
 9:  ret
 END_FUNCTION quic_cc_acked
 
-/*
- * quic_cc_lost(sent_time): a congestion event when the lost packet was sent
- * after the last recovery began: ssthresh and the window halve, to at least
- * the minimum window. A leaf.
- */
+/* quic_cc_lost(conn, sent_time, now) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_lost
     UNWIND_END_PROLOGUE
-    ldr     x2, [x19, #C_RECOVERY]
-    cmp     x0, x2
+    ldr     x3, [x1]
+    ldr     x4, [x0, #C_RECOVERY]
+    cmp     x3, x4
     b.ls    9f
-    ldr     x2, [x27, #ST_NOW]
-    str     x2, [x19, #C_RECOVERY]
-    ldr     x2, [x19, #C_CWND]
-    lsr     x2, x2, #1
+    ldr     x3, [x2]
+    str     x3, [x0, #C_RECOVERY]
+    ldr     x3, [x0, #C_CWND]
+    lsr     x3, x3, #1
+    str     x3, [x0, #C_SSTHRESH]
+    mov     x4, #MINIMUM_WINDOW
+    cmp     x3, x4
+    b.hs    1f
     mov     x3, #MINIMUM_WINDOW
-    cmp     x2, x3
-    csel    x2, x2, x3, hi
-    str     x2, [x19, #C_SSTHRESH]
-    str     x2, [x19, #C_CWND]
-9:  ret
+1:  str     x3, [x0, #C_CWND]
+9:  mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_cc_lost
 
 /* ---------------------------------------------------------------- The loss detection timer */
