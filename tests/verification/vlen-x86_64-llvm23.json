@@ -1,0 +1,90 @@
+{
+  "symbol": "quic_vlen",
+  "format": "elf64-x86-64",
+  "instructions": [
+    {
+      "offset": 0,
+      "bytes": "488b17",
+      "asm": "mov rdx, qword ptr [rdi]",
+      "model": "mov q (reg rdx) (mem rdi)"
+    },
+    {
+      "offset": 3,
+      "bytes": "b801000000",
+      "asm": "mov eax, 0x1",
+      "model": "mov d (reg rax) (imm 1)"
+    },
+    {
+      "offset": 8,
+      "bytes": "4883fa40",
+      "asm": "cmp rdx, 0x40",
+      "model": "bin cmp q (reg rdx) (imm 64)"
+    },
+    {
+      "offset": 12,
+      "bytes": "7221",
+      "asm": "jb 0x237f8f <quic_vlen+0x2f>",
+      "model": "jcc b 33"
+    },
+    {
+      "offset": 14,
+      "bytes": "b802000000",
+      "asm": "mov eax, 0x2",
+      "model": "mov d (reg rax) (imm 2)"
+    },
+    {
+      "offset": 19,
+      "bytes": "4881fa00400000",
+      "asm": "cmp rdx, 0x4000",
+      "model": "bin cmp q (reg rdx) (imm 16384)"
+    },
+    {
+      "offset": 26,
+      "bytes": "7213",
+      "asm": "jb 0x237f8f <quic_vlen+0x2f>",
+      "model": "jcc b 19"
+    },
+    {
+      "offset": 28,
+      "bytes": "b804000000",
+      "asm": "mov eax, 0x4",
+      "model": "mov d (reg rax) (imm 4)"
+    },
+    {
+      "offset": 33,
+      "bytes": "4881fa00000040",
+      "asm": "cmp rdx, 0x40000000",
+      "model": "bin cmp q (reg rdx) (imm 1073741824)"
+    },
+    {
+      "offset": 40,
+      "bytes": "7205",
+      "asm": "jb 0x237f8f <quic_vlen+0x2f>",
+      "model": "jcc b 5"
+    },
+    {
+      "offset": 42,
+      "bytes": "b808000000",
+      "asm": "mov eax, 0x8",
+      "model": "mov d (reg rax) (imm 8)"
+    },
+    {
+      "offset": 47,
+      "bytes": "488906",
+      "asm": "mov qword ptr [rsi], rax",
+      "model": "mov q (mem rsi) (reg rax)"
+    },
+    {
+      "offset": 50,
+      "bytes": "31c0",
+      "asm": "xor eax, eax",
+      "model": "bin xor d (reg rax) (reg rax)"
+    },
+    {
+      "offset": 52,
+      "bytes": "c3",
+      "asm": "ret",
+      "model": "ret"
+    }
+  ]
+}
