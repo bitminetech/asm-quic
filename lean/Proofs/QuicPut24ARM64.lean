@@ -394,4 +394,70 @@ theorem fetched_call (base : BitVec 64) (s : State) (value : UInt64)
   intro address d0 d1 d2
   exact whole_call_frame base s address readable w0 w1 w2 d0 d1 d2
 
+theorem entry_grants (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    s.mem.canRead (s.readReg64 .x0) 4 = true ∧
+    s.mem.canWrite (s.readReg64 .x1) 1 = true ∧
+    s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true ∧
+    s.mem.canWrite (s.readReg64 .x1 + 2) 1 = true := by
+  have r := entry.readable
+  have w := entry.writable
+  simp [Memory.canRead, Memory.canWrite, Memory.allPerm, Memory.allNoLazyFree] at r w ⊢
+  simp_all [BitVec.add_assoc]
+
+set_option maxHeartbeats 1200000 in
+set_option linter.unusedSimpArgs false in
+theorem entry_replay (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    Steps (program base) 8 s (execute base s) := by
+  obtain ⟨readable, w0, w1, w2⟩ := entry_grants base s entry
+  have apart0 : ∀ j, j < 32 → s.readReg64 .x1 ≠ base + BitVec.ofNat 64 j := by
+    intro j h
+    simpa using entry.outputCodeDisjoint 0 j (by decide) h
+  have apart1 : ∀ j, j < 32 → s.readReg64 .x1 + 1 ≠ base + BitVec.ofNat 64 j := by
+    intro j h
+    simpa using entry.outputCodeDisjoint 1 j (by decide) h
+  have apart2 : ∀ j, j < 32 → s.readReg64 .x1 + 2 ≠ base + BitVec.ofNat 64 j := by
+    intro j h
+    simpa using entry.outputCodeDisjoint 2 j (by decide) h
+  have ready := ready_from_entry base s entry.image entry.running entry.entryPC readable w0 w1 w2 apart0 apart1 apart2
+  simpa [prefix_complete] using replay_ready base s ready
+
+set_option maxHeartbeats 1200000 in
+set_option linter.unusedSimpArgs false in
+theorem expectedState_eq (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    execute base s = expectedState s := by
+  obtain ⟨readable, w0, w1, w2⟩ := entry_grants base s entry
+  rw [← prefix_complete]
+  change (program base).evalInst (.ret .lr) (prefixState base s 7) = _
+  rw [doReturn, prefix_seven, prefix_six base s readable w0 w1 w2,
+    prefix_five base s readable w0 w1, prefix_four, prefix_three base s readable w0,
+    prefix_two, prefix_one base s readable]
+  have sh16 (v : BitVec 32) : (v.zeroExtend 64 >>> 16).truncate 8 = (v >>> 16).truncate 8 := by
+    ext i hi
+    simp [BitVec.getElem_setWidth] <;> omega
+  have sh8 (v : BitVec 32) : (v.zeroExtend 64 >>> 8).truncate 8 = (v >>> 8).truncate 8 := by
+    ext i hi
+    simp [BitVec.getElem_setWidth] <;> omega
+  simp [expectedState, State.readReg64, State.writeReg32, State.writeReg64,
+    State.advancePC, State.setPC, State.setMem, State.readReg32, RegFile.read, RegFile.write, sh16, sh8]
+  funext i
+  split <;> simp_all
+
+theorem entry_reference (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    resultBytes (execute base s) (s.readReg64 .x1) =
+      encode (UInt64.ofNat (s.mem.read64 (s.readReg64 .x0)).toNat) := by
+  obtain ⟨readable, w0, w1, w2⟩ := entry_grants base s entry
+  let value := UInt64.ofNat (s.mem.read64 (s.readReg64 .x0)).toNat
+  have input : s.mem.read64 (s.readReg64 .x0) = value.toBitVec := by
+    apply BitVec.eq_of_toNat_eq
+    simp [value]
+  have memory := whole_call_reference_u64 base s value input readable w0 w1 w2
+  have bits := reference_bits value
+  apply (List.map_inj_right (fun _ _ h => UInt8.toBitVec_inj.mp h)).mp
+  rw [resultBytes, memory, bits]
+  simp [Memory.writeBytes, Memory.write8, Memory.read8, BitVec.add_assoc,
+    UInt8.toBitVec_ofNat', ← BitVec.ofNat_toNat 8 (value.toBitVec >>> 16),
+    ← BitVec.ofNat_toNat 8 (value.toBitVec >>> 8), ← BitVec.ofNat_toNat 8 value.toBitVec,
+    BitVec.toNat_ushiftRight]
+  repeat' first | constructor | (apply BitVec.eq_of_toNat_eq <;> simp)
+
 end Quic.Put24.ARM64
