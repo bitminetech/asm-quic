@@ -7,6 +7,9 @@ prior output bytes. The reference computes
 `1 + tailLength (minWidth v)` using the unchanged definitions from ETHLIB
 `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 
+See the [registered development baseline](../formal/quic-vlen.md) for the
+latest seven-profile binding. This page records the earlier scoped checks.
+
 ## Scoped Lean checks
 
 Each `equal` passed developer replay with Lean 4.29.1 in a fresh directory
@@ -86,8 +89,8 @@ integration.
 
 ## Section 8 items pending
 
-The registration records the scoped developer theorems. Official CI replay,
-axiom and dependency validation, and release-artifact binding are pending.
+Official CI replay, axiom and dependency validation, and release-artifact
+binding are pending.
 The static checker relies on its ELF/PE readers and pinned LLVM tooling for
 Mach-O. The runtime loader must establish image identity, permissions and
 relocation correspondence. Checked callers and native adapters must establish

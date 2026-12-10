@@ -1397,6 +1397,8 @@ quic_vlen(v, bytes) -> status
 - Supply readable and writable buffers with the extents and alignment above.
 - Keep the output buffer disjoint from the input, code and callee stack.
 - Supply a value below 2^62.
+- Keep the input and return state stable and the output exclusive until return.
+- Account for disclosure of the selected width through the control path and output.
 
 ### Function does
 
@@ -1405,7 +1407,7 @@ quic_vlen(v, bytes) -> status
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, allocates, transfers ownership or starts pending work.
 
 ### Limits
 
@@ -1420,15 +1422,19 @@ quic_vlen(v, bytes) -> status
 
 ### Proofs
 
-The scoped developer proofs use the [pinned reference](../../lean/Reference/QuicVlen.lean).
-The loader, caller and target assumptions are recorded with the
-[developer evidence](../models/quic-vlen.md).
+The proof ID is `equal` at the L0 core boundary on each of the seven
+development profiles. The [baseline record](../formal/quic-vlen.md) lists
+the linked runner identities, premises and development evidence.
 
-| ISA | Proof ID and theorem | Expected statement |
-| --- | --- | --- |
-| x86-64 | [`Quic.Vlen.X86_64.equal`](../../lean/Proofs/QuicVlenX86_64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenX86_64.lean) |
-| ARM64 | [`Quic.Vlen.ARM64.equal`](../../lean/Proofs/QuicVlenARM64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenARM64.lean) |
-| RISC-V | [`Quic.Vlen.RISCV64.equal`](../../lean/Proofs/QuicVlenRISCV64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenRISCV64.lean) |
+| Target | Theorem | Expected statement |
+|---|---|---|
+| Linux x86-64 | [`Quic.Vlen.X86_64.linux_equal`](../../lean/Proofs/QuicVlenX86Baseline.lean) | [`LinuxExpected`](../../lean/Expected/QuicVlenX86Baseline.lean) |
+| Windows x86-64 | [`Quic.Vlen.X86_64.windows_equal`](../../lean/Proofs/QuicVlenX86Baseline.lean) | [`WindowsExpected`](../../lean/Expected/QuicVlenX86Baseline.lean) |
+| macOS x86-64 | [`Quic.Vlen.X86_64.macos_equal`](../../lean/Proofs/QuicVlenX86Baseline.lean) | [`MacosExpected`](../../lean/Expected/QuicVlenX86Baseline.lean) |
+| Linux ARM64 | [`Quic.Vlen.ARM64.linux_equal`](../../lean/Proofs/QuicVlenARM64Baseline.lean) | [`LinuxExpected`](../../lean/Expected/QuicVlenARM64Baseline.lean) |
+| Windows ARM64 | [`Quic.Vlen.ARM64.windows_equal`](../../lean/Proofs/QuicVlenARM64Baseline.lean) | [`WindowsExpected`](../../lean/Expected/QuicVlenARM64Baseline.lean) |
+| macOS ARM64 | [`Quic.Vlen.ARM64.macos_equal`](../../lean/Proofs/QuicVlenARM64Baseline.lean) | [`MacosExpected`](../../lean/Expected/QuicVlenARM64Baseline.lean) |
+| Linux RV64GC | [`Quic.Vlen.RISCV64.linux_equal`](../../lean/Proofs/QuicVlenRVBaseline.lean) | [`LinuxExpected`](../../lean/Expected/QuicVlenRVBaseline.lean) |
 
 ## Function `quic_vput2`
 
