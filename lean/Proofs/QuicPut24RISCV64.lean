@@ -697,4 +697,25 @@ theorem return_register_frame (s : Machine) (pc target : BitVec 64) (reg : Regis
 theorem return_memory_frame (s : Machine) (pc target : BitVec 64) :
     (put (put (put s .nextPC (pc + 2#64)) .nextPC target) .PC target).mem = s.mem := rfl
 
+/-- Fuel-bounded fetched retirement stops on the first failed retirement. -/
+def retireSteps : Nat → SailM Bool
+  | 0 => pure true
+  | n + 1 => do
+      let retired ← Quic.RISCV64.LinuxRAM.retireFetched executeSite
+      if retired then retireSteps n else pure false
+
+/-- Composition only: the individual site grants and register premises still
+    need to be derived for reachable states before this gives an entry theorem. -/
+theorem retire_eight (s0 s1 s2 s3 s4 s5 s6 s7 s8 : Machine)
+    (h0 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s0 = .ok true s1)
+    (h1 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s1 = .ok true s2)
+    (h2 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s2 = .ok true s3)
+    (h3 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s3 = .ok true s4)
+    (h4 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s4 = .ok true s5)
+    (h5 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s5 = .ok true s6)
+    (h6 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s6 = .ok true s7)
+    (h7 : (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s7 = .ok true s8) :
+    (retireSteps 8).run s0 = .ok true s8 := by
+  simp only [retireSteps, run_bind, h0, h1, h2, h3, h4, h5, h6, h7, ↓reduceIte, run_pure]
+
 end Quic.Put24.RISCV64
