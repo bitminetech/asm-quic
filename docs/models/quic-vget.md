@@ -1,5 +1,8 @@
 # `quic_vget` verification scope
 
+The [registered development baseline](../formal/quic-vget.md) binds the
+scoped proofs below to seven exact linked builds.
+
 The leaf takes aligned wire, count and output pointers. A separately supplied
 u64 count bounds every wire access. Empty input and incomplete widths return
 status 2 without writing the output. Success writes the consumed width and

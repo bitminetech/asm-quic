@@ -1537,7 +1537,9 @@ quic_vget(wire, available, out) -> status
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The leaf uses 8 bytes on x86-64 including the return slot, and 0 bytes on ARM64 and RISC-V.
+- The bound is 67 modeled instructions on x86-64, 58 on ARM64 and 62 on RISC-V.
+- A nonempty extent at least as large as the selected width suffices. The output extent is fixed at 16 bytes.
 
 ### ABI
 
@@ -1550,6 +1552,25 @@ quic_vget(wire, available, out) -> status
 
 - [`Quic.Vget.reference`](../../lean/Reference/QuicVget.lean) adapts EthLib's [`decodeList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) to the ABI status and consumed width. The specification preserves the trailing bytes.
 - [Verification scope and development evidence](../models/quic-vget.md).
+
+### Proofs
+
+- `equal` establishes reference decoding, the capacity result and byte-for-byte rollback, the modeled memory and ABI frame, and the public architectural observations under the entry premises.
+- The [development baseline](../formal/quic-vget.md) records the exact linked builds, statement checks, replays and remaining deployment obligations.
+
+| ISA | Profiles | Expected statement |
+|---|---|---|
+| x86-64 | Linux, Windows, macOS | [QuicVgetX86_64Baseline](../../lean/Expected/QuicVgetX86_64Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [QuicVgetARM64Baseline](../../lean/Expected/QuicVgetARM64Baseline.lean) |
+| RV64GC | Linux | [QuicVgetRISCV64Baseline](../../lean/Expected/QuicVgetRISCV64Baseline.lean) |
+
+### Results
+
+| ISA | Linux | Windows | macOS | `equal` |
+|---|---|---|---|---|
+| x86-64 | | | | |
+| ARM64 | | | | |
+| RISC-V | | | | |
 
 ## Function `quic_put16`
 
