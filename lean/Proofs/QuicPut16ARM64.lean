@@ -6,6 +6,38 @@ namespace Quic.Put16.ARM64
 
 open Arm64
 
+/-- Shifting the loaded word by one byte selects the second input byte. -/
+theorem read32_second (m : Memory) (p : BitVec 64) :
+    ((m.read32 p >>> 8).truncate 8) = m.read8 (p + 1) := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i
+  simp only [Memory.read32, BitVec.truncate, BitVec.getLsbD_setWidth,
+    BitVec.getLsbD_ushiftRight, BitVec.getLsbD_append, BitVec.add_zero]
+  intro bound
+  simp [bound]
+
+theorem reference_input (m : Memory) (p : BitVec 64) :
+    (Quic.Put16.reference (UInt64.ofNat (m.read64 p).toNat)).toList =
+      [UInt8.ofNat (m.read8 (p + 1)).toNat, UInt8.ofNat (m.read8 p).toNat] := by
+  rw [Quic.Put16.reference_bytes]
+  simp only [List.cons.injEq, and_true]
+  constructor <;> apply UInt8.toBitVec_inj.mp <;> apply BitVec.eq_of_getLsbD_eq <;> intro i
+  all_goals simp only [UInt8.toBitVec_ofNat', BitVec.getLsbD_ofNat]
+  all_goals simp only [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (m.read64 p).isLt]
+  all_goals intro bound
+  · change (decide (i < 8) && ((m.read64 p).toNat / 256).testBit i) = _
+    rw [show 256 = 2 ^ 8 by decide, Nat.testBit_div_two_pow, BitVec.testBit_toNat]
+    simp only [Memory.read64, BitVec.add_zero, BitVec.testBit_toNat]
+    rw [BitVec.getLsbD_append]
+    simp only [show ¬ i + 8 < 8 by omega, Nat.add_sub_cancel]
+    rw [BitVec.getLsbD_append]
+    simp [bound]
+  · change (decide (i < 8) && (m.read64 p).toNat.testBit i) = _
+    rw [BitVec.testBit_toNat]
+    simp only [Memory.read64, BitVec.add_zero, BitVec.testBit_toNat]
+    rw [BitVec.getLsbD_append]
+    simp [bound]
+
 /-- The full caller grants imply the individual instruction grants. -/
 theorem entry_grants (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
     s.mem.canRead (s.readReg64 .x0) 4 = true ∧
@@ -231,5 +263,19 @@ theorem entry_evaluation (base : BitVec 64) (s : State) (entry : ScopedEntry bas
   have separate : s.readReg64 .x0 ≠ s.readReg64 .x1 := by
     simpa using entry.inputOutputDisjoint 0 0 (by decide) (by decide)
   exact whole_call base s r4 r1 w0 w1 separate
+
+/-- The straight-line execution writes the EthLib reference bytes. -/
+theorem entry_reference (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    resultBytes (execute base s) (s.readReg64 .x1) =
+      (Quic.Put16.reference (UInt64.ofNat (s.mem.read64 (s.readReg64 .x0)).toNat)).toList := by
+  have result := entry_evaluation base s entry
+  have distinct : s.readReg64 .x1 ≠ s.readReg64 .x1 + 1 := by
+    intro equal
+    have impossible := congrArg (fun x : BitVec 64 => x - s.readReg64 .x1) equal
+    dsimp only at impossible
+    rw [BitVec.add_comm (s.readReg64 .x1) 1, BitVec.add_sub_cancel] at impossible
+    simp at impossible
+  rw [resultBytes, result.1, read32_second, reference_input]
+  simp [Memory.read8, Memory.write8]
 
 end Quic.Put16.ARM64
