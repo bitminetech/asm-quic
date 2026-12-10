@@ -15,6 +15,9 @@ These imported Lean models describe x86-64 and RISC-V instruction semantics.
 
 ## `quic_put16` development checkpoint
 
+The scoped checkpoint below precedes the [seven-profile `quic_put16`
+baseline registration](../formal/quic-put16.md).
+
 The AArch64 entry and model assumptions are documented in [arm64.md](arm64.md).
 The kernel-checked candidates `Quic.Put16.ARM64.equal`,
 `Quic.Put16.X86_64.equal`, and `Quic.Put16.RISCV64.equal` are scoped to their

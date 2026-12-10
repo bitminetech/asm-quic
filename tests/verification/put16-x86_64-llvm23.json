@@ -1,0 +1,11 @@
+{
+  "symbol": "quic_put16",
+  "format": "elf64-x86-64",
+  "instructions": [
+    {"offset": 0, "bytes": "8b0f", "asm": "mov ecx, dword ptr [rdi]", "model": "mov d (reg rcx) (mem rdi), len 2"},
+    {"offset": 2, "bytes": "66c1c108", "asm": "rol cx, 0x8", "model": "rot rol w (reg rcx) (imm8 8), len 4"},
+    {"offset": 6, "bytes": "66890e", "asm": "mov word ptr [rsi], cx", "model": "mov w (mem rsi) (reg rcx), len 3"},
+    {"offset": 9, "bytes": "31c0", "asm": "xor eax, eax", "model": "bin xor d (reg rax) (reg rax), len 2"},
+    {"offset": 11, "bytes": "c3", "asm": "ret", "model": "ret, len 1"}
+  ]
+}

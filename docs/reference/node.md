@@ -1594,6 +1594,10 @@ quic_put16(v, out) -> status
 
 - [`Quic.Put16.reference`](../../lean/Reference/QuicPut16.lean): the low two bytes of `v`, using [EthLib `ByteOrder.toBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean). This is a value reference; it does not establish the callable interface or assembly correctness.
 
+### Proof claims
+
+- [`equal` registration for all seven OS/ISA core profiles](../formal/quic-put16.md#quic_put16-baseline-registration), with the target-qualified expected statements, linked development checks and open deployment and CI obligations.
+
 ## Function `quic_put24`
 
 Writes 3 bytes big endian.

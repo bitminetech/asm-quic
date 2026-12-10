@@ -21,6 +21,9 @@ The model does not record architectural memory or instruction-fetch events. The 
 
 ## `quic_put16` ARM64 equal target profile
 
+The scoped checkpoint below precedes the [seven-profile `quic_put16`
+baseline registration](../formal/quic-put16.md).
+
 `lean/Requirements/QuicPut16ARM64Equal.lean` instantiates the shared baseline with the concrete machine propositions for this leaf. The expected theorem is `Quic.Put16.ARM64.EqualExpected`; this definition is a candidate for independent review and freezing, not a checked claim. The modeled code has seven instructions, uses no stack, makes no calls, always returns zero, and its only data accesses are a four-byte and a one-byte input read and two one-byte output writes. The complete machine-state equation, reference output, access permissions, memory frame, fixed control/address projection and seven-step bound are separate propositions in the target requirements.
 
 The section-8 clauses about failure rollback and capacity are witnessed by the proved unconditional zero status. Clauses about pending operations, ownership transfers, cancellation, queued actions, external calls, synchronization and effect propagation are inapplicable to this pure leaf; their machine witness is the exact final state and unchanged modeled external-effect trace. No external resource, event or action is passed to this helper. Caller lifetime and race freedom remain environment obligations: the caller supplies live, non-reclaimable ordinary buffers and excludes concurrent conflicting access for the entire call. These obligations are not proved by the helper, and the TLS callers and platform stack setup have their own verification obligations. The projected address trace and memory frame establish the leaf's permitted accesses under that isolation assumption; they do not establish arbitrary concurrent interference behavior.
