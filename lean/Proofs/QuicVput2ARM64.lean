@@ -257,4 +257,41 @@ theorem entry_replay (base : BitVec 64) (s : State) (entry : ScopedEntry base s)
   have ready := ready_from_entry base s entry.image entry.running entry.entryPC readable w0 w1 apart0 apart1
   simpa [prefix_complete] using replay_ready base s ready
 
+set_option maxHeartbeats 1200000 in
+set_option linter.unusedSimpArgs false in
+theorem expectedState_eq (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    execute base s = expectedState s := by
+  obtain ⟨readable, w0, w1⟩ := entry_grants base s entry
+  rw [← prefix_complete]
+  change (program base).evalInst (.ret .lr) (prefixState base s 6) = _
+  rw [doReturn, prefix_six, prefix_five base s readable w0 w1,
+    prefix_four base s readable w0, prefix_three, prefix_two, prefix_one base s readable]
+  simp [expectedState, State.readReg64, State.writeReg32, State.writeReg64,
+    State.advancePC, State.setPC, State.setMem, State.readReg32, RegFile.read, RegFile.write]
+  funext i
+  split <;> simp_all
+
+theorem whole_call_frame (base : BitVec 64) (s : State) (address : BitVec 64)
+    (readable : s.mem.canRead (s.readReg64 .x0) 8 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (d0 : address ≠ s.readReg64 .x1) (d1 : address ≠ s.readReg64 .x1 + 1) :
+    (execute base s).mem.read8 address = s.mem.read8 address := by
+  rw [(whole_call base s readable w0 w1).1]
+  simp_all [Memory.read8, Memory.write8]
+
+theorem entry_reference (base : BitVec 64) (s : State) (value : UInt64)
+    (bound : value.toNat < 16384) (entry : ScopedEntry base s)
+    (input : s.mem.read64 (s.readReg64 .x0) = value.toBitVec) :
+    resultBytes (execute base s) (s.readReg64 .x1) = encode value bound := by
+  obtain ⟨readable, w0, w1⟩ := entry_grants base s entry
+  have memory := (whole_call base s readable w0 w1).1
+  have bits := reference_bits value bound
+  apply (List.map_inj_right (fun _ _ h => UInt8.toBitVec_inj.mp h)).mp
+  rw [resultBytes, memory, bits]
+  simp [Memory.write8, Memory.read8, input,
+    UInt8.toBitVec_ofNat', ← BitVec.ofNat_toNat 8 (value.toBitVec >>> 8),
+    ← BitVec.ofNat_toNat 8 value.toBitVec, BitVec.toNat_ushiftRight]
+  repeat' first | constructor | (apply BitVec.eq_of_toNat_eq <;> simp)
+
 end Quic.Vput2.ARM64
