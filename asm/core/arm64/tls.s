@@ -689,18 +689,20 @@ END_FUNCTION quic_fin_message
 
 /* quic_tp_int(dst, id, v) -> dst after one integer transport parameter. A leaf calling quic_vput through a frame. */
 LOCAL_FUNCTION quic_tp_int
-    ENTER   0
+    ENTER   0, 16
     mov     x19, x2
     bl      quic_vput
     mov     x20, x0
-    mov     x0, x19
+    str     x19, [sp]
+    mov     x0, sp
+    add     x1, sp, #8
     bl      quic_vlen
-    mov     x1, x0
+    ldr     x1, [sp, #8]
     mov     x0, x20
     bl      quic_vput
     mov     x1, x19
     bl      quic_vput
-    LEAVE   0
+    LEAVE   0, 16
 END_FUNCTION quic_tp_int
 
 /*

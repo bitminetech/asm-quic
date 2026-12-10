@@ -1050,12 +1050,17 @@ LOCAL_FUNCTION quic_stream_frame
     mov     x0, #1
     bl      quic_may_elicit
     cbz     x0, 8f
-    ldr     x0, [x20, #S_ID]
+    ldr     x9, [x20, #S_ID]
+    str     x9, [sp, #32]
+    add     x0, sp, #32
+    add     x1, sp, #24
     bl      quic_vlen
-    mov     x24, x0
-    ldr     x0, [sp]
+    ldr     x24, [sp, #24]
+    mov     x0, sp
+    add     x1, sp, #24
     bl      quic_vlen
-    add     x24, x24, x0
+    ldr     x9, [sp, #24]
+    add     x24, x24, x9
     add     x24, x24, #3                    /* type and a 2-byte length */
     sub     x9, x22, x21
     cmp     x9, x24

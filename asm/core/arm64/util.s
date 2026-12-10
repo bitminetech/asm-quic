@@ -433,24 +433,27 @@ END_FUNCTION quic_alloc_slot
 
 /* ---------------------------------------------------------------- Variable-length integers */
 
-/* quic_vlen(v) -> the bytes of the varint of v: 1, 2, 4 or 8. v is below 2^62. A leaf. */
+/* quic_vlen(v, bytes): read a u64 below 2^62, write its shortest varint width, return status 0. */
 LOCAL_FUNCTION quic_vlen
     UNWIND_END_PROLOGUE
-    cmp     x0, #64
+    ldr     x2, [x0]
+    cmp     x2, #64
     b.lo    1f
-    mov     x1, #16384
-    cmp     x0, x1
+    mov     x3, #16384
+    cmp     x2, x3
     b.lo    2f
-    mov     x1, #(1 << 30)
-    cmp     x0, x1
+    mov     x3, #(1 << 30)
+    cmp     x2, x3
     b.lo    4f
-    mov     x0, #8
-    ret
-1:  mov     x0, #1
-    ret
-2:  mov     x0, #2
-    ret
-4:  mov     x0, #4
+    mov     x2, #8
+    b       9f
+1:  mov     x2, #1
+    b       9f
+2:  mov     x2, #2
+    b       9f
+4:  mov     x2, #4
+9:  str     x2, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION quic_vlen
 

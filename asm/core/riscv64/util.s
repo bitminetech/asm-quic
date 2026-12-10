@@ -457,22 +457,25 @@ END_FUNCTION quic_stream_index
 
 /* ---------------------------------------------------------------- Variable-length integers */
 
-/* quic_vlen(v) -> the bytes of the varint of v: 1, 2, 4 or 8. v is below 2^62. A leaf. */
+/* quic_vlen(v, bytes): read a u64 below 2^62, write its shortest varint width, return status 0. */
 LOCAL_FUNCTION quic_vlen
     UNWIND_END_PROLOGUE
-    li      a1, 64
-    bltu    a0, a1, 1f
-    li      a1, 16384
-    bltu    a0, a1, 2f
-    li      a1, (1 << 30)
-    bltu    a0, a1, 4f
-    li      a0, 8
-    ret
-1:  li      a0, 1
-    ret
-2:  li      a0, 2
-    ret
-4:  li      a0, 4
+    ld      t0, 0(a0)
+    li      t1, 64
+    bltu    t0, t1, 1f
+    li      t1, 16384
+    bltu    t0, t1, 2f
+    li      t1, (1 << 30)
+    bltu    t0, t1, 4f
+    li      t0, 8
+    j       9f
+1:  li      t0, 1
+    j       9f
+2:  li      t0, 2
+    j       9f
+4:  li      t0, 4
+9:  sd      t0, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION quic_vlen
 

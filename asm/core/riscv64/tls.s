@@ -693,18 +693,20 @@ END_FUNCTION quic_fin_message
 
 /* quic_tp_int(dst, id, v) -> dst after one integer transport parameter. */
 LOCAL_FUNCTION quic_tp_int
-    ENTER   0
+    ENTER   0, 16
     mv      s1, a2
     call    quic_vput
     mv      s2, a0
-    mv      a0, s1
+    sd      s1, (FL + 0)(sp)
+    addi    a0, sp, (FL + 0)
+    addi    a1, sp, (FL + 8)
     call    quic_vlen
-    mv      a1, a0
+    ld      a1, (FL + 8)(sp)
     mv      a0, s2
     call    quic_vput
     mv      a1, s1
     call    quic_vput
-    LEAVE   0
+    LEAVE   0, 16
 END_FUNCTION quic_tp_int
 
 /*

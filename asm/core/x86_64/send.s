@@ -1050,11 +1050,17 @@ LOCAL_FUNCTION quic_stream_frame
     call    quic_may_elicit
     test    %rax, %rax
     jz      8f
-    mov     S_ID(%rbp), %rdi
+    mov     S_ID(%rbp), %rax
+    mov     %rax, (32 + 32)(%rsp)
+    lea     (32 + 32)(%rsp), %rdi
+    lea     (32 + 24)(%rsp), %rsi
     call    quic_vlen
+    mov     (32 + 24)(%rsp), %rax
     mov     %rax, X24(%rsp)
-    mov     (32 + 0)(%rsp), %rdi
+    lea     (32 + 0)(%rsp), %rdi
+    lea     (32 + 24)(%rsp), %rsi
     call    quic_vlen
+    mov     (32 + 24)(%rsp), %rax
     add     X24(%rsp), %rax
     add     $3, %rax                        /* type and a 2-byte length */
     mov     %rax, X24(%rsp)

@@ -1378,14 +1378,30 @@ Gives the bytes of the shortest variable-length integer of v: 1, 2, 4 or 8 (RFC 
 ### Signature
 
 ```
-quic_vlen(v) -> bytes
+quic_vlen(v, bytes) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `v` | input | u64, below 2^62 |
+| `v` | input | aligned 8-byte little-endian unsigned integer below 2^62 |
+| `bytes` | output | aligned 8-byte buffer |
+
+### Returns
+
+- `0`: the width was written.
+
+### Caller must
+
+- Supply readable and writable buffers with the extents and alignment above.
+- Keep the output buffer disjoint from the input, code and callee stack.
+- Supply a value below 2^62.
+
+### Function does
+
+- Writes the shortest encoding width as an 8-byte little-endian unsigned integer.
+- Leaves all memory outside the output buffer unchanged.
 
 ### Function never
 
@@ -1400,7 +1416,7 @@ quic_vlen(v) -> bytes
 - Role: L0.
 - Symbol: `quic_vlen`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `v`.
+- Argument order: `v`, `bytes`.
 
 ## Function `quic_vput`
 

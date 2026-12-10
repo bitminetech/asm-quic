@@ -270,3 +270,5 @@
  * | quic_shell_clock   | L2   | tick                                          | docs/reference/shell.md             | quic_shell_now (Windows), OS calls |
  * | quic_shell_close   | L2   | ctx                                           | docs/reference/shell.md             | OS calls |
  */
+
+/* quic_vlen(v, bytes): L0; see docs/reference/node.md#function-quic_vlen. */

@@ -431,20 +431,23 @@ END_FUNCTION quic_stream_index
 
 /* ---------------------------------------------------------------- Variable-length integers */
 
-/* quic_vlen(v) -> the bytes of the varint of v: 1, 2, 4 or 8. v is below 2^62. A leaf. */
+/* quic_vlen(v, bytes): read a u64 below 2^62, write its shortest varint width, return status 0. */
 LOCAL_FUNCTION quic_vlen
     UNWIND_END_PROLOGUE
+    mov     (%rdi), %rdx
     mov     $1, %eax
-    cmp     $64, %rdi
+    cmp     $64, %rdx
     jb      9f
     mov     $2, %eax
-    cmp     $16384, %rdi
+    cmp     $16384, %rdx
     jb      9f
     mov     $4, %eax
-    cmp     $(1 << 30), %rdi
+    cmp     $(1 << 30), %rdx
     jb      9f
     mov     $8, %eax
-9:  ret
+9:  mov     %rax, (%rsi)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_vlen
 
 /* quic_vput(dst, v) -> dst after the varint of v, in its shortest form, big endian. v is below 2^62. A leaf. */

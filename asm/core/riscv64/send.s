@@ -1080,12 +1080,17 @@ LOCAL_FUNCTION quic_stream_frame
     li      a0, 1
     call    quic_may_elicit
     beqz    a0, 8f
-    ld      a0, S_ID(s2)
+    ld      t0, S_ID(s2)
+    sd      t0, (FL + 32)(sp)
+    addi    a0, sp, (FL + 32)
+    addi    a1, sp, (FL + 24)
     call    quic_vlen
-    mv      s6, a0
-    ld      a0, (FL + 0)(sp)
+    ld      s6, (FL + 24)(sp)
+    addi    a0, sp, (FL + 0)
+    addi    a1, sp, (FL + 24)
     call    quic_vlen
-    add     s6, s6, a0
+    ld      t0, (FL + 24)(sp)
+    add     s6, s6, t0
     addi    s6, s6, 3                       # type and a 2-byte length
     sub     t0, s4, s3
     bgeu    s6, t0, 8f
