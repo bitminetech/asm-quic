@@ -58,4 +58,50 @@ theorem success (base : BitVec 64) (s : State) :
       (s.writeReg64 .x0 0).advancePC := by
   rfl
 
+
+@[simp] theorem canWrite_write8 (m : Memory) (p q : BitVec 64) (b : BitVec 8) (n : Nat) :
+    (m.write8 p b).canWrite q n = m.canWrite q n := by
+  have perm (a : BitVec 64) : (m.write8 p b).perm a = m.perm a := by
+    by_cases eq : a = p
+    · subst a
+      simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+      cases m.cells p with
+      | none => rfl
+      | some cell =>
+        obtain ⟨permission, byte⟩ := cell
+        cases permission <;> rfl
+    · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
+  induction n generalizing q with
+  | zero => rfl
+  | succ n ih =>
+    unfold Memory.canWrite at ih ⊢
+    simp only [Memory.allPerm, perm, ih]
+
+theorem doReturn (base : BitVec 64) (s : State) :
+    (program base).evalInst (.ret .lr) s = s.setPC (s.readReg64 .lr) := by rfl
+
+def execute (base : BitVec 64) (s : State) : State :=
+  instructions.foldl (fun state instr => (program base).evalInst instr state) s
+
+/-- Every architectural step uses the stated addresses and success value. -/
+theorem whole_call (base : BitVec 64) (s : State)
+    (readable : s.mem.canRead (s.readReg64 .x0) 4 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (w2 : s.mem.canWrite (s.readReg64 .x1 + 2) 1 = true) :
+    let v := s.mem.read32 (s.readReg64 .x0)
+    let out := s.readReg64 .x1
+    let final := execute base s
+    final.mem = ((s.mem.write8 out ((v >>> 16).truncate 8)).write8 (out + 1) ((v >>> 8).truncate 8)).write8 (out + 2) (v.truncate 8) ∧
+    final.readReg64 .x0 = 0 ∧ final.pc = s.readReg64 .lr ∧
+    final.sp = s.sp ∧ final.status = s.status ∧
+    (∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → i ≠ 3 → final.regs.read i = s.regs.read i) := by
+  have sh16 (v : BitVec 32) : (v.zeroExtend 64 >>> 16).truncate 8 = (v >>> 16).truncate 8 := by bv_decide
+  have sh8 (v : BitVec 32) : (v.zeroExtend 64 >>> 8).truncate 8 = (v >>> 8).truncate 8 := by bv_decide
+  simp only [execute, instructions, List.foldl_cons, List.foldl_nil]
+  rw [load_input _ _ readable, shift16, store_byte _ _ .x3 0, shift8,
+    store_byte _ _ .x3 1, store_byte _ _ .x2 2, success, doReturn]
+  all_goals simp_all [State.readReg64, State.writeReg64, State.readReg32,
+    State.writeReg32, State.advancePC, State.setPC, State.setMem, RegFile.read, RegFile.write]
+
 end Quic.Put24.ARM64
