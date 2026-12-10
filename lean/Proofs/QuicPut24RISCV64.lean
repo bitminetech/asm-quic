@@ -1029,6 +1029,26 @@ theorem after_return_memory (s : Machine) (pc value physical0 physical1 physical
     (afterReturn s pc value physical0 physical1 physical2 target).mem =
       (outputMemory s physical0 physical1 physical2 value).mem := rfl
 
+theorem after_zero_link (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64)
+    (link : s.regs.get? .x1 = some target) :
+    (afterZero s pc value physical0 physical1 physical2).regs.get? .x1 = some target := by
+  have other (m : Machine) (r q : Register) (v : RegisterType r) (neq : q ≠ r) :
+      (put m r v).regs.get? q = m.regs.get? q :=
+    Quic.RISCV64.LinuxRAM.read_put_other m r q v neq
+  simpa [afterZero, afterStore2, afterStore1, afterShift8, afterStore0,
+    afterShift16, afterLoad, other, Quic.RISCV64.LinuxRAM.patchRAM] using link
+
+theorem after_return_register_frame (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64)
+    (reg : Register) (notPC : reg ≠ .PC) (notNext : reg ≠ .nextPC)
+    (notX5 : reg ≠ .x5) (notX10 : reg ≠ .x10) (notX12 : reg ≠ .x12) :
+    (afterReturn s pc value physical0 physical1 physical2 target).regs.get? reg = s.regs.get? reg := by
+  have other (m : Machine) (r q : Register) (v : RegisterType r) (neq : q ≠ r) :
+      (put m r v).regs.get? q = m.regs.get? q :=
+    Quic.RISCV64.LinuxRAM.read_put_other m r q v neq
+  simp [afterReturn, afterZero, afterStore2, afterStore1, afterShift8, afterStore0,
+    afterShift16, afterLoad, other, Quic.RISCV64.LinuxRAM.patchRAM,
+    notPC, notNext, notX5, notX10, notX12]
+
 theorem after_return_pc (s : Machine) (pc value physical0 physical1 physical2 target : BitVec 64) :
     (afterReturn s pc value physical0 physical1 physical2 target).regs.get? .PC = some target :=
   Quic.RISCV64.LinuxRAM.read_put _ .PC _
