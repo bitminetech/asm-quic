@@ -24,16 +24,23 @@ The target's code mapping and the interpretation of its execution relation are
 additional assumptions. This is an assumed implementation guarantee, not a
 proof of asm-crypto or a named OS boundary.
 
-The [conditional call-and-return theorem](../../lean/Proofs/QuicTlsHashARM64CallRestore.lean)
-replays the fetched ADD/ADD/BL instructions, derives callee inputs from TLS
-layout, composes them with the assumed crypto guarantee, and replays six pair
-loads and RET. The branch model is parameterized by its checked relocation
-displacement. The theorem assumes the callee-return frame is readable and the
-restore instructions are mapped; deriving those facts from the callee frame and
-original caller obligations remains open. It returns to the saved LR without
-yet proving that the prologue saved the original LR. These fragments do not
-establish entry-to-return execution, complete caller frame, complete baseline
-obligations, or x86-64 and RISC-V proofs. No Section 8 verification is claimed.
+The [ARM64 scoped entry theorem](../../lean/Proofs/QuicTlsHashARM64EntryScoped.lean)
+replays the actual prologue, relocated ADD/ADD/BL call and six pair loads plus
+RET. It derives the crypto preconditions and continuation readiness from the
+entry layout, composes the assumed callee transition, and establishes the
+original return address and stack pointer, Running status, zero result,
+transcript digest and unchanged memory cells outside the caller and callee
+stack frames and digest. The proof uses a displacement parameter for the call.
+Its axioms are limited to `propext`, `Classical.choice` and `Quot.sound`.
+
+The independently frozen [ARM64 expected statement](../../lean/Expected/QuicTlsHashARM64.lean)
+also asks for x19–x29 preservation, which is not yet proved. It is a scoped
+architectural milestone, not the complete conditional Section 8 statement:
+trace/security, target artifact binding, and x86-64 and RISC-V proofs remain
+open. The expected-only source archive and olean closure are externally frozen
+with SHA-256 `45a4d31f3b50d9ba07ac87629af07e933ffd485013b7870499a9fe309ca14d33`
+and `3d451805d4a6882f7e43d56d46d06ac0603c950f550a6efc18de73de11f82ccc`,
+respectively. No Section 8 verification is claimed.
 
 The Linux x86-64, ARM64 and RISC-V development runners at integrated QUIC
 commit `3ec5674f9a431ab471f03ac2fd9af86fccaca2f6` passed the `handshake`
