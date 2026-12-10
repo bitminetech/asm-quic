@@ -351,4 +351,124 @@ theorem fetched_at_site (p : CallState) (mapping : LinuxMapping)
   · exact fetch_granules_at_site p mapping footprint scope platform separate site member pc half high
       wordScope lowScope upperScope grant
 
+/-- Initial executable-granule leases for the exact helper image. The last
+high halfword is irrelevant when the final compressed fetch is unaligned. -/
+structure ImageGrants (p : CallState) (mapping : LinuxMapping)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop) : Prop where
+  aligned : ∀ i, i ∈ ([0,4,8,12,14,16,20,24,28,30] : List Nat) →
+    Sail.BitVec.access (p.pc + BitVec.ofNat 64 i) 0 = 0#1
+  scopes : ∀ i, i ∈ ([0,4,8,12,14,16,20,24,28,30] : List Nat) →
+    scope (p.pc + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧
+    scope (p.pc + BitVec.ofNat 64 i) 2 (.InstructionFetch ()) ∧
+    scope ((p.pc + BitVec.ofNat 64 i) + 2#64) 2 (.InstructionFetch ())
+  grant0 : FetchGranules mapping p.entry (p.pc + 0#64) 0x4283 0x0005
+  grant1 : FetchGranules mapping p.entry (p.pc + 4#64) 0x4303 0x0015
+  grant2 : FetchGranules mapping p.entry (p.pc + 8#64) 0x4383 0x0025
+  grant3 : FetchGranules mapping p.entry (p.pc + 12#64) 0x02c2 0x0322
+  grant4 : FetchGranules mapping p.entry (p.pc + 14#64) 0x0322 0xe2b3
+  grant5 : FetchGranules mapping p.entry (p.pc + 16#64) 0xe2b3 0x0062
+  grant6 : FetchGranules mapping p.entry (p.pc + 20#64) 0xe2b3 0x0072
+  grant7 : FetchGranules mapping p.entry (p.pc + 24#64) 0xb023 0x0055
+  grant8 : FetchGranules mapping p.entry (p.pc + 28#64) 0x4501 0x8082
+  grant9 : FetchGranules mapping p.entry (p.pc + 30#64) 0x8082 0x0000
+
+/-- All ten instruction fetches follow from the entry image grants. -/
+theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
+    (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (profile : UserProfile p.entry) (atEntry : p.entry.regs.get? .PC = some p.pc)
+    (image : ImageGrants p mapping scope) :
+    (fetch ()).run p.entry = .ok (.F_Base 0x00054283) p.entry ∧
+    (fetch ()).run (call1 p) = .ok (.F_Base 0x00154303) (call1 p) ∧
+    (fetch ()).run (call2 p) = .ok (.F_Base 0x00254383) (call2 p) ∧
+    (fetch ()).run (call3 p) = .ok (.F_RVC 0x02c2) (call3 p) ∧
+    (fetch ()).run (call4 p) = .ok (.F_RVC 0x0322) (call4 p) ∧
+    (fetch ()).run (call5 p) = .ok (.F_Base 0x0062e2b3) (call5 p) ∧
+    (fetch ()).run (call6 p) = .ok (.F_Base 0x0072e2b3) (call6 p) ∧
+    (fetch ()).run (call7 p) = .ok (.F_Base 0x0055b023) (call7 p) ∧
+    (fetch ()).run (call8 p) = .ok (.F_RVC 0x4501) (call8 p) ∧
+    (fetch ()).run (call9 p) = .ok (.F_RVC 0x8082) (call9 p) := by
+  have f0 : (fetch ()).run p.entry = .ok (.F_Base 0x00054283) p.entry := by
+    have sc := image.scopes 0 (by simp)
+    have aligned := image.aligned 0 (by simp)
+    have pc : p.entry.regs.get? .PC = some (p.pc + 0#64) := by simpa using atEntry
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile p.entry
+      (by simp) (p.pc + 0#64) 0x4283 0x0005 pc aligned sc.1 sc.2.1 sc.2.2 image.grant0
+    simpa [isRVC] using fetched
+  have f1 : (fetch ()).run (call1 p) = .ok (.F_Base 0x00154303) (call1 p) := by
+    have sc := image.scopes 4 (by simp)
+    have aligned := image.aligned 4 (by simp)
+    have pc : (call1 p).regs.get? .PC = some (p.pc + 4#64) := by
+      simp [call1, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call1 p)
+      (by simp) (p.pc + 4#64) 0x4303 0x0015 pc aligned sc.1 sc.2.1 sc.2.2 image.grant1
+    simpa [isRVC] using fetched
+  have f2 : (fetch ()).run (call2 p) = .ok (.F_Base 0x00254383) (call2 p) := by
+    have sc := image.scopes 8 (by simp)
+    have aligned := image.aligned 8 (by simp)
+    have pc : (call2 p).regs.get? .PC = some (p.pc + 8#64) := by
+      simp [call2, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call2 p)
+      (by simp) (p.pc + 8#64) 0x4383 0x0025 pc aligned sc.1 sc.2.1 sc.2.2 image.grant2
+    simpa [isRVC] using fetched
+  have f3 : (fetch ()).run (call3 p) = .ok (.F_RVC 0x02c2) (call3 p) := by
+    have sc := image.scopes 12 (by simp)
+    have aligned := image.aligned 12 (by simp)
+    have pc : (call3 p).regs.get? .PC = some (p.pc + 12#64) := by
+      simp [call3, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call3 p)
+      (by simp) (p.pc + 12#64) 0x02c2 0x0322 pc aligned sc.1 sc.2.1 sc.2.2 image.grant3
+    simpa [isRVC] using fetched
+  have f4 : (fetch ()).run (call4 p) = .ok (.F_RVC 0x0322) (call4 p) := by
+    have sc := image.scopes 14 (by simp)
+    have aligned := image.aligned 14 (by simp)
+    have pc : (call4 p).regs.get? .PC = some (p.pc + 14#64) := by
+      simp [call4, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call4 p)
+      (by simp) (p.pc + 14#64) 0x0322 0xe2b3 pc aligned sc.1 sc.2.1 sc.2.2 image.grant4
+    simpa [isRVC] using fetched
+  have f5 : (fetch ()).run (call5 p) = .ok (.F_Base 0x0062e2b3) (call5 p) := by
+    have sc := image.scopes 16 (by simp)
+    have aligned := image.aligned 16 (by simp)
+    have pc : (call5 p).regs.get? .PC = some (p.pc + 16#64) := by
+      simp [call5, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call5 p)
+      (by simp) (p.pc + 16#64) 0xe2b3 0x0062 pc aligned sc.1 sc.2.1 sc.2.2 image.grant5
+    simpa [isRVC] using fetched
+  have f6 : (fetch ()).run (call6 p) = .ok (.F_Base 0x0072e2b3) (call6 p) := by
+    have sc := image.scopes 20 (by simp)
+    have aligned := image.aligned 20 (by simp)
+    have pc : (call6 p).regs.get? .PC = some (p.pc + 20#64) := by
+      simp [call6, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call6 p)
+      (by simp) (p.pc + 20#64) 0xe2b3 0x0072 pc aligned sc.1 sc.2.1 sc.2.2 image.grant6
+    simpa [isRVC] using fetched
+  have f7 : (fetch ()).run (call7 p) = .ok (.F_Base 0x0055b023) (call7 p) := by
+    have sc := image.scopes 24 (by simp)
+    have aligned := image.aligned 24 (by simp)
+    have pc : (call7 p).regs.get? .PC = some (p.pc + 24#64) := by
+      simp [call7, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call7 p)
+      (by simp) (p.pc + 24#64) 0xb023 0x0055 pc aligned sc.1 sc.2.1 sc.2.2 image.grant7
+    simpa [isRVC] using fetched
+  have f8 : (fetch ()).run (call8 p) = .ok (.F_RVC 0x4501) (call8 p) := by
+    have sc := image.scopes 28 (by simp)
+    have aligned := image.aligned 28 (by simp)
+    have pc : (call8 p).regs.get? .PC = some (p.pc + 28#64) := by
+      simp [call8, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call8 p)
+      (by simp) (p.pc + 28#64) 0x4501 0x8082 pc aligned sc.1 sc.2.1 sc.2.2 image.grant8
+    simpa [isRVC] using fetched
+  have f9 : (fetch ()).run (call9 p) = .ok (.F_RVC 0x8082) (call9 p) := by
+    have sc := image.scopes 30 (by simp)
+    have aligned := image.aligned 30 (by simp)
+    have pc : (call9 p).regs.get? .PC = some (p.pc + 30#64) := by
+      simp [call9, advance, put, Std.ExtDHashMap.get?_insert]
+    have fetched := fetched_at_site p mapping footprint scope platform separate profile (call9 p)
+      (by simp) (p.pc + 30#64) 0x8082 0x0000 pc aligned sc.1 sc.2.1 sc.2.2 image.grant9
+    simpa [isRVC] using fetched
+  exact ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
+
 end Quic.Get24.RISCV64
