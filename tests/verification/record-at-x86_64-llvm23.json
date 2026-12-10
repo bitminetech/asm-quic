@@ -1,0 +1,66 @@
+{
+  "symbol": "quic_record_at",
+  "format": "elf64-x86-64",
+  "instructions": [
+    {
+      "offset": 0,
+      "bytes": "488b87a0080000",
+      "asm": "mov rax, qword ptr [rdi + 0x8a0]",
+      "model": "loadHead: mov q (reg rax) (mem rdi + 0x8a0)"
+    },
+    {
+      "offset": 7,
+      "bytes": "480306",
+      "asm": "add rax, qword ptr [rsi]",
+      "model": "addIndex: bin add q (reg rax) (mem rsi)"
+    },
+    {
+      "offset": 10,
+      "bytes": "4889c1",
+      "asm": "mov rcx, rax",
+      "model": "copySum: mov q (reg rcx) (reg rax)"
+    },
+    {
+      "offset": 13,
+      "bytes": "482b8f98080000",
+      "asm": "sub rcx, qword ptr [rdi + 0x898]",
+      "model": "subtractCapacity: bin sub q (reg rcx) (mem rdi + 0x898)"
+    },
+    {
+      "offset": 20,
+      "bytes": "480f43c1",
+      "asm": "cmovae rax, rcx",
+      "model": "selectWrapped: cmov ae q rax (reg rcx)"
+    },
+    {
+      "offset": 24,
+      "bytes": "48c1e007",
+      "asm": "shl rax, 0x7",
+      "model": "scaleSlot: shift shl q (reg rax) (imm8 7)"
+    },
+    {
+      "offset": 28,
+      "bytes": "48038790080000",
+      "asm": "add rax, qword ptr [rdi + 0x890]",
+      "model": "addBase: bin add q (reg rax) (mem rdi + 0x890)"
+    },
+    {
+      "offset": 35,
+      "bytes": "488902",
+      "asm": "mov qword ptr [rdx], rax",
+      "model": "storeOutput: mov q (mem rdx) (reg rax)"
+    },
+    {
+      "offset": 38,
+      "bytes": "31c0",
+      "asm": "xor eax, eax",
+      "model": "clearStatus: bin xor d (reg rax) (reg rax)"
+    },
+    {
+      "offset": 40,
+      "bytes": "c3",
+      "asm": "ret",
+      "model": "returnInstruction: ret"
+    }
+  ]
+}
