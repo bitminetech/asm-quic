@@ -94,24 +94,48 @@ The replay log SHA-256 is
 The assignment depends on `propext`, `Classical.choice` and `Quot.sound`.
 [Frozen expected type](../../lean/Expected/QuicPNDecodeX86_64Fixed.lean).
 
-## RISC-V
+## RISC-V fetched execution
 
-The RISC-V decoder proof checks all base and compressed instruction
-encodings and boundaries of the exact 182-byte image with pinned Sail.
-It assumes Zca is enabled and Zicfilp is disabled. Separately,
-`arithmeticWords_correct` proves the computed status and result word
-for the RV64 mask arithmetic against pinned EthLib for all input words.
-Both proofs use the same axiom set. The connection from all fetched Sail
-instruction effects to the arithmetic result remains open.
-[Decoder proof](../../lean/Proofs/QuicPNDecodeRISCV64FixedDecode.lean).
-[Arithmetic proof](../../lean/Proofs/QuicPNDecodeRISCV64Arithmetic.lean).
+`Quic.PNDecode.RISCV64Fixed.equal` proves that the actual Sail fetch,
+decode and execution of all 51 instructions in the 182-byte linked image
+return the pinned EthLib status and result word. It verifies the reached
+compressed-instruction expansions against Sail's generated handlers.
+The proof transports ordinary RAM and translation grants across the
+leaf’s register and memory writes. It proves that execution preserves
+the stack pointer, nonvolatile registers and memory outside the eight-byte
+output word. It returns through the original link register. With matching
+public addresses, different input words have the same instruction and
+memory-access trace.
+[Proof source](../../lean/Proofs/QuicPNDecodeRISCV64ALU.lean).
 
-The candidate-free RV64 expected contract passed Lean 4.29.1 at commit
-`01ec17c`. The source archive SHA-256 is
+Candidate commit `7faedf6` passed a fresh Lean 4.29.1 replay assigning
+`equal` to the independently frozen expected type. The source archive
+SHA-256 is
 `a60782942ad9774404ca0a49446d5b97ae6b54df9873f4a41b283b561e951ca7`.
 The expected-only OLean archive SHA-256 is
 `2790b8c228c8ef1538fe2061c7660b56e4342c2399ccc116aba6798ef8008d66`.
-[Expected type](../../lean/Expected/QuicPNDecodeRISCV64Fixed.lean).
+The replay log SHA-256 is
+`4836752d0fb888c30079b4323e5b7689029d475d524a26387acc09e527ab4866`.
+The assignment depends on `propext`, `Classical.choice` and `Quot.sound`.
+[Frozen expected type](../../lean/Expected/QuicPNDecodeRISCV64Fixed.lean).
+
+## Linked development runner checks
+
+The seven manifest-bound runners contain the sealed decoder images in
+executable, file-backed code. Each linked `quic_open` has one direct
+call to its decoder. The check identified the call boundary in
+disassembly, mapped both the call and decoder back to the executable
+file, and independently decoded the call displacement from the raw
+bytes. ELF relocations, Mach-O dyld bind and rebase entries, and PE base
+relocations and import-address tables leave those bytes intact. The linked
+check log SHA-256 is
+`9ad527b561bec6a6dbae2a3294bef7cfa27bca486920335c53f6cfb0e2b61646`.
+
+The linked checks establish static target identity for these development
+runners. Runtime loader behavior, the caller's proof obligations at the
+call site, and the confidentiality and timing of the entire authenticated
+receive path remain open. The Linux rollback harness exercises the caller
+failure branch while the formal proofs apply to the decoder leaf.
 
 The earlier ARM64 proof at `92b1288` covers the superseded `e4182e5` image
 with the three input words treated as public. The official Section 8
