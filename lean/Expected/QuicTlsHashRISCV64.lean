@@ -8,12 +8,12 @@ open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 /-- The ordinary Linux RAM boundary transports read, write, and execution
 grants while architectural controls and memory outside the owned regions
 remain unchanged. The scope includes the final aligned fetch granule. -/
-structure Boundary (p : Placement) (s : RAMMachine) (base : Address) : Prop where
-  profile : ∀ t, Frame s t (allowedWrites p s) →
+structure Boundary (p : Placement) (s : RAMMachine) (profile : LinkProfile) (base : Address) : Prop where
+  cpuProfile : ∀ t, Frame s t (allowedWrites p s) →
     (currentlyEnabled .Ext_Zca).run t = .ok true t ∧
     (currentlyEnabled .Ext_Zicfilp).run t = .ok false t
   fetchRAM : ∀ t, Frame s t (allowedWrites p s) →
-    ∀ i width, (width = 2 ∨ width = 4) → i + width ≤ image.length →
+    ∀ i width, (width = 2 ∨ width = 4) → i + width ≤ (image profile).length →
       OrdinaryRead (view p t) t (base + BitVec.ofNat 64 i) width (.InstructionFetch ())
   stackWrite : ∀ t, Frame s t (allowedWrites p s) → ∀ i < 13,
     OrdinaryWordWrite t (slotAddress s i) (p.physical (slotAddress s i))
@@ -31,12 +31,12 @@ structure Boundary (p : Placement) (s : RAMMachine) (base : Address) : Prop wher
     p.physical (slotAddress s i + BitVec.ofNat 64 j) ≠
       p.physical (slotAddress s k + BitVec.ofNat 64 l)
 
-structure EntryConditions (p : Placement) (base : Address) (s : RAMMachine) : Prop where
+structure EntryConditions (p : Placement) (profile : LinkProfile) (base : Address) (s : RAMMachine) : Prop where
   pc : s.regs.get? .PC = some base
   baseAligned : base.toNat % 4 = 0
-  codeExtent : base.toNat + 0x7b80 < 2^64
-  codeLoaded : ∀ i < image.length, (view p s).byteAt (base + BitVec.ofNat 64 i) = image[i]!.toBitVec
-  codeSeparate : ∀ i < image.length,
+  codeExtent : base.toNat + 36 + (jalOffset profile).toNat < 2^64
+  codeLoaded : ∀ i < (image profile).length, (view p s).byteAt (base + BitVec.ofNat 64 i) = (image profile)[i]!.toBitVec
+  codeSeparate : ∀ i < (image profile).length,
     ¬ allowedWrites p s (p.physical (base + BitVec.ofNat 64 i)).toNat
   stackReg : s.regs.get? .x2 = some (stackPointer s)
   stackAligned : (stackPointer s).toNat % 16 = 0
@@ -54,18 +54,18 @@ structure EntryConditions (p : Placement) (base : Address) (s : RAMMachine) : Pr
   calleeStack : ∀ i < 480,
     p.readable (stackPointer s - 592 + BitVec.ofNat 64 i) ∧
     p.writable (stackPointer s - 592 + BitVec.ofNat 64 i)
-  platform : Boundary p s base
+  platform : Boundary p s profile base
 
-def CallerOutcome (p : Placement) (base : Address) (run : RAMMachine → RAMMachine → Prop)
+def CallerOutcome (p : Placement) (profile : LinkProfile) (base : Address) (run : RAMMachine → RAMMachine → Prop)
     (s : RAMMachine) : Prop :=
-  ∃ entered resumed out, Replay base s 17 entered ∧ run entered resumed ∧ Replay base resumed 15 out ∧
+  ∃ entered resumed out, Replay profile base s 17 entered ∧ run entered resumed ∧ Replay profile base resumed 15 out ∧
     out.regs.get? .PC = some (link s) ∧ out.regs.get? .x2 = s.regs.get? .x2 ∧
     out.regs.get? .x10 = some 0 ∧ (∀ i < 13, savedGpr out i = savedGpr s i) ∧
     dataBytes p out (tlsPointer s + 616) 32 = (digest p s (tlsPointer s + 704)).toList ∧
     Frame s out (allowedWrites p s)
 
 def EqualExpected : Prop :=
-  ∀ (p : Placement) (run : RAMMachine → RAMMachine → Prop) (base : Address) (s : RAMMachine),
-    EntryConditions p base s → ShaContract p run base → CallerOutcome p base run s
+  ∀ (p : Placement) (run : RAMMachine → RAMMachine → Prop) (profile : LinkProfile) (base : Address) (s : RAMMachine),
+    EntryConditions p profile base s → ShaContract p run profile base → CallerOutcome p profile base run s
 
 end Quic.TlsHash.RISCV64

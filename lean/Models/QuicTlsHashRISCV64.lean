@@ -32,11 +32,28 @@ structure Site where
   instr : instruction
   scalar : instruction
 
-def image : List UInt8 :=
+/-- The linked JAL encodings of the two Linux development checkpoints. -/
+inductive LinkProfile where
+  | priorLinux
+  | linux
+
+def jalOffset : LinkProfile → BitVec 21
+  | .priorLinux => 0x7b5c
+  | .linux => 0x7b7c
+
+def jalWord : LinkProfile → BitVec 32
+  | .priorLinux => 0x35d070ef
+  | .linux => 0x37d070ef
+
+def jalBytes : LinkProfile → List UInt8
+  | .priorLinux => [0xef, 0x70, 0xd0, 0x35]
+  | .linux => [0xef, 0x70, 0xd0, 0x37]
+
+def image (profile : LinkProfile) : List UInt8 :=
   [0x59, 0x71, 0x06, 0xe0, 0x22, 0xe4, 0x26, 0xe8, 0x4a, 0xec, 0x4e, 0xf0,
    0x52, 0xf4, 0x56, 0xf8, 0x5a, 0xfc, 0xde, 0xe0, 0xe2, 0xe4, 0xe6, 0xe8,
-   0xea, 0xec, 0xee, 0xf0, 0x93, 0x05, 0x85, 0x26, 0x13, 0x05, 0x05, 0x2c,
-   0xef, 0x70, 0xd0, 0x35, 0x82, 0x60, 0x22, 0x64, 0xc2, 0x64, 0x62, 0x69,
+   0xea, 0xec, 0xee, 0xf0, 0x93, 0x05, 0x85, 0x26, 0x13, 0x05, 0x05, 0x2c] ++ jalBytes profile ++
+  [0x82, 0x60, 0x22, 0x64, 0xc2, 0x64, 0x62, 0x69,
    0x82, 0x79, 0x22, 0x7a, 0xc2, 0x7a, 0x62, 0x7b, 0x86, 0x6b, 0x26, 0x6c,
    0xc6, 0x6c, 0x66, 0x6d, 0x86, 0x7d, 0x65, 0x61, 0x82, 0x80,
    0x13, 0, 0, 0, 0x13, 0, 0, 0, 1, 0]
@@ -49,7 +66,7 @@ def storeSite (pc : Nat) (word : BitVec 16) (slot : BitVec 6) (register : regidx
 def loadSite (pc : Nat) (word : BitVec 16) (slot : BitVec 6) (register : regidx) : Site :=
   ⟨pc, .compressed word, .C_LDSP (slot, register), .LOAD ((slot.zeroExtend 12) <<< 3, r 2, register, false, 8)⟩
 
-def sites : List Site :=
+def sites (profile : LinkProfile) : List Site :=
   [⟨0, .compressed 0x7159, .C_ADDI16SP (-7), .ITYPE (-112, r 2, r 2, .ADDI)⟩,
    storeSite 2 0xe006 0 (r 1), storeSite 4 0xe422 1 (r 8), storeSite 6 0xe826 2 (r 9),
    storeSite 8 0xec4a 3 (r 18), storeSite 10 0xf04e 4 (r 19), storeSite 12 0xf452 5 (r 20),
@@ -58,7 +75,7 @@ def sites : List Site :=
    storeSite 26 0xf0ee 12 (r 27),
    ⟨28, .base 0x26850593, .ITYPE (616, r 10, r 11, .ADDI), .ITYPE (616, r 10, r 11, .ADDI)⟩,
    ⟨32, .base 0x2c050513, .ITYPE (704, r 10, r 10, .ADDI), .ITYPE (704, r 10, r 10, .ADDI)⟩,
-   ⟨36, .base 0x35d070ef, .JAL (0x7b5c, r 1), .JAL (0x7b5c, r 1)⟩,
+   ⟨36, .base (jalWord profile), .JAL (jalOffset profile, r 1), .JAL (jalOffset profile, r 1)⟩,
    loadSite 40 0x6082 0 (r 1), loadSite 42 0x6422 1 (r 8), loadSite 44 0x64c2 2 (r 9),
    loadSite 46 0x6962 3 (r 18), loadSite 48 0x7982 4 (r 19), loadSite 50 0x7a22 5 (r 20),
    loadSite 52 0x7ac2 6 (r 21), loadSite 54 0x7b62 7 (r 22), loadSite 56 0x6b86 8 (r 23),
@@ -89,16 +106,16 @@ def execute (instr : instruction) : SailM ExecutionResult :=
 
 /-- Direct composition of pinned Sail fetch, decode, and retirement at the
 recorded caller sites. -/
-inductive Replay (base : Address) : RAMMachine → Nat → RAMMachine → Prop where
-  | done (s) : Replay base s 0 s
-  | step {s t u : RAMMachine} {n : Nat} (site : Site) (member : site ∈ sites)
+inductive Replay (profile : LinkProfile) (base : Address) : RAMMachine → Nat → RAMMachine → Prop where
+  | done (s) : Replay profile base s 0 s
+  | step {s t u : RAMMachine} {n : Nat} (site : Site) (member : site ∈ sites profile)
       (pc : s.regs.get? .PC = some (base + BitVec.ofNat 64 site.offset))
       (fetched : (fetch ()).run s = .ok site.encoding.fetchResult s)
       (decoded : site.encoding.decode.run s = .ok site.instr s)
       (retired : (retireDecoded execute site.encoding.width site.instr).run s = .ok true t)
-      (tail : Replay base t n u) : Replay base s (n+1) u
+      (tail : Replay profile base t n u) : Replay profile base s (n+1) u
 
-def target (base : Address) : Address := base + 0x7b80
+def target (profile : LinkProfile) (base : Address) : Address := base + 36 + (jalOffset profile).signExtend 64
 
 structure Placement where
   physical : Address → Address
@@ -193,7 +210,7 @@ def ShaReturn (p : Placement) (s t : RAMMachine) : Prop :=
 
 /-- Assumption for the linked SHA-256 callee at shaCommit. Its frame uses
 480 bytes beneath the aligned stack pointer passed in x2. -/
-def ShaContract (p : Placement) (run : RAMMachine → RAMMachine → Prop) (base : Address) : Prop :=
-  ∀ s, s.regs.get? .PC = some (target base) → ShaEntry p s → ∃ t, run s t ∧ ShaReturn p s t
+def ShaContract (p : Placement) (run : RAMMachine → RAMMachine → Prop) (profile : LinkProfile) (base : Address) : Prop :=
+  ∀ s, s.regs.get? .PC = some (target profile base) → ShaEntry p s → ∃ t, run s t ∧ ShaReturn p s t
 
 end Quic.TlsHash.RISCV64
