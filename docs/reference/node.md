@@ -1623,6 +1623,14 @@ quic_get24(p) -> value
 |---|---|---|
 | `p` | input | 3 bytes |
 
+### Caller must
+
+- Provide three readable bytes at `p`.
+
+### Function does
+
+- Interpret the bytes at `p` in big-endian order and return the resulting value.
+
 ### Function never
 
 - Makes an OS call.
@@ -1637,6 +1645,10 @@ quic_get24(p) -> value
 - Symbol: `quic_get24`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `p`.
+
+### Reference
+
+- [EthLib `ByteOrder.ofBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) defines the byte interpretation; the [local adapter](../../lean/Reference/QuicGet24.lean) selects three bytes and proves their positional value and range. This does not prove the assembly implementation.
 
 ## Type `Config`
 
