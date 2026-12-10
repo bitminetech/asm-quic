@@ -50,6 +50,17 @@ theorem zca_enabled (s : RAMMachine) (misa : s.regs.get? .misa = some 0x80000000
   rw [currentlyEnabled.eq_def]
   simp [run_map, cEnabled, hartSupports]
 
+/-- A zero environment configuration disables user landing-pad enforcement. -/
+theorem user_landing_disabled (s : RAMMachine)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64)
+    (supervisor : s.regs.get? .senvcfg = some 0#64)
+    (machine : s.regs.get? .menvcfg = some 0#64) :
+    (get_xLPE .User).run s = .ok false s := by
+  have sBit : _get_Misa_S 0x800000000014112d#64 = 1#1 := rfl
+  simp [get_xLPE, currentlyEnabled, hartSupports, read_senvcfg, run_map, sBit,
+    run_read s .misa _ misa, run_read s .senvcfg _ supervisor, run_read s .menvcfg _ machine]
+  decide +kernel
+
 /-- The Linux user-mode profile disables landing-pad checks. -/
 theorem landing_pads_disabled (s : RAMMachine)
     (privilege : s.regs.get? .cur_privilege = some .User)
@@ -76,6 +87,23 @@ theorem zca_after_nextPC (s : RAMMachine) (next : Address)
     (currentlyEnabled .Ext_Zca).run (put s .nextPC next) = .ok true (put s .nextPC next) := by
   apply zca_enabled
   exact (read_put_other s .nextPC .misa next (by decide)).trans misa
+
+theorem landing_pads_after_nextPC (s : RAMMachine) (next : Address)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64)
+    (supervisor : s.regs.get? .senvcfg = some 0#64)
+    (machine : s.regs.get? .menvcfg = some 0#64)
+    (privilege : s.regs.get? .cur_privilege = some .User) :
+    (currentlyEnabled .Ext_Zicfilp).run (put s .nextPC next) = .ok false (put s .nextPC next) := by
+  let t := put s .nextPC next
+  have mi : t.regs.get? .misa = some 0x800000000014112d#64 :=
+    (read_put_other s .nextPC .misa next (by decide)).trans misa
+  have su : t.regs.get? .senvcfg = some 0#64 :=
+    (read_put_other s .nextPC .senvcfg next (by decide)).trans supervisor
+  have ma : t.regs.get? .menvcfg = some 0#64 :=
+    (read_put_other s .nextPC .menvcfg next (by decide)).trans machine
+  have pr : t.regs.get? .cur_privilege = some .User :=
+    (read_put_other s .nextPC .cur_privilege next (by decide)).trans privilege
+  exact landing_pads_disabled t pr (user_landing_disabled t mi su ma)
 
 theorem run_next_pc (s : RAMMachine) (pc : Address) :
     (set_next_pc pc).run s = .ok () (put s .nextPC pc) := rfl
