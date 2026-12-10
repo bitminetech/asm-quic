@@ -91,4 +91,9 @@ structure TlsLayout (s : State) : Prop where
   separate : s.sp.toNat ≤ (s.readReg64 .x0).toNat ∨
     (s.readReg64 .x0).toNat + 8168 ≤ s.sp.toNat - 416
 
+structure CallImage (base delta : BitVec 64) (m : Memory) : Prop where
+  first : (program base).fetchMem m (base + 28) = some (.addSubImm .W64 .ADD .x1 .x0 616 false)
+  second : (program base).fetchMem m (base + 32) = some (.addSubImm .W64 .ADD .x0 .x0 704 false)
+  branch : (program base).fetchMem m (base + 36) = some (.bl delta)
+
 end Quic.TlsHash.ARM64
