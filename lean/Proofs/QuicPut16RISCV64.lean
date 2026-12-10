@@ -407,4 +407,67 @@ theorem retire_store1 (s : Machine) (pc pointer physical data : BitVec 64)
   exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00c580a3 _ pc (pc + 4#64) atPC
     fetched (decode_store1 s landingPads) effect next
 
+theorem retire_load32 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc pointer status : BitVec 64) (mode : SATPMode)
+    (atPC : s.regs.get? .PC = some pc)
+    (fetched : (fetch ()).run s = .ok (.F_Base 0x00056603) s)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (source : (rX_bits (r 10)).run (put s .nextPC (pc + 4#64)) =
+      .ok pointer (put s .nextPC (pc + 4#64)))
+    (unmasked : (transform_effective_address (.Virtaddr pointer) (.Load .Data)).run
+      (put s .nextPC (pc + 4#64)) = .ok (.Virtaddr pointer) (put s .nextPC (pc + 4#64)))
+    (atStatus : (put s .nextPC (pc + 4#64)).regs.get? .mstatus = some status)
+    (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (put s .nextPC (pc + 4#64)).regs.get? .cur_privilege = some .User)
+    (translation : (translationMode .User).run (put s .nextPC (pc + 4#64)) =
+      .ok mode (put s .nextPC (pc + 4#64)))
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping (put s .nextPC (pc + 4#64)) pointer 4 (.Load .Data))
+    (aligned : pointer.toNat % 4 = 0) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 4#64)) .x12
+        ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 4).zeroExtend 64)) .PC (pc + 4#64)) := by
+  let staged := put s .nextPC (pc + 4#64)
+  have effect : (executeSite (.LOAD (0, r 10, r 12, true, 4))).run staged =
+      .ok (.Retire_Success ()) (put staged .x12 ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 4).zeroExtend 64)) := by
+    rw [dispatch_load32]
+    exact load32_mapped staged mapping pointer status mode source unmasked atStatus mp user translation ram aligned
+  have next : (put staged .x12 ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 4).zeroExtend 64)).regs.get? .nextPC =
+      some (pc + 4#64) :=
+    (Quic.RISCV64.LinuxRAM.read_put_other staged .x12 .nextPC _ (by decide)).trans
+      (Quic.RISCV64.LinuxRAM.read_put s .nextPC _)
+  exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00056603 _ pc (pc + 4#64) atPC
+    fetched (decode_load32 s landingPads) effect next
+
+
+theorem retire_load8 (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc pointer status : BitVec 64) (mode : SATPMode)
+    (atPC : s.regs.get? .PC = some pc)
+    (fetched : (fetch ()).run s = .ok (.F_Base 0x00054603) s)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s)
+    (source : (rX_bits (r 10)).run (put s .nextPC (pc + 4#64)) =
+      .ok pointer (put s .nextPC (pc + 4#64)))
+    (unmasked : (transform_effective_address (.Virtaddr pointer) (.Load .Data)).run
+      (put s .nextPC (pc + 4#64)) = .ok (.Virtaddr pointer) (put s .nextPC (pc + 4#64)))
+    (atStatus : (put s .nextPC (pc + 4#64)).regs.get? .mstatus = some status)
+    (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : (put s .nextPC (pc + 4#64)).regs.get? .cur_privilege = some .User)
+    (translation : (translationMode .User).run (put s .nextPC (pc + 4#64)) =
+      .ok mode (put s .nextPC (pc + 4#64)))
+    (ram : Quic.RISCV64.LinuxRAM.OrdinaryRead mapping (put s .nextPC (pc + 4#64)) pointer 1 (.Load .Data))
+    (aligned : pointer.toNat % 1 = 0) :
+    (Quic.RISCV64.LinuxRAM.retireFetched executeSite).run s =
+      .ok true (put (put (put s .nextPC (pc + 4#64)) .x12
+        ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 1).zeroExtend 64)) .PC (pc + 4#64)) := by
+  let staged := put s .nextPC (pc + 4#64)
+  have effect : (executeSite (.LOAD (0, r 10, r 12, true, 1))).run staged =
+      .ok (.Retire_Success ()) (put staged .x12 ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 1).zeroExtend 64)) := by
+    rw [dispatch_load8]
+    exact load8_mapped staged mapping pointer status mode source unmasked atStatus mp user translation ram aligned
+  have next : (put staged .x12 ((Quic.RISCV64.LinuxRAM.mappedBytes mapping pointer 1).zeroExtend 64)).regs.get? .nextPC =
+      some (pc + 4#64) :=
+    (Quic.RISCV64.LinuxRAM.read_put_other staged .x12 .nextPC _ (by decide)).trans
+      (Quic.RISCV64.LinuxRAM.read_put s .nextPC _)
+  exact Quic.RISCV64.LinuxRAM.retire_base executeSite 0x00054603 _ pc (pc + 4#64) atPC
+    fetched (decode_load8 s landingPads) effect next
+
 end Quic.Put16.RISCV64
