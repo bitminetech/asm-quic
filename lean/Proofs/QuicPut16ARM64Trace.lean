@@ -31,4 +31,13 @@ theorem observations_public (base₁ base₂ : BitVec 64) (s₁ s₂ : State)
   rcases samePublic with ⟨rfl, h0, h1, hlr⟩
   rw [h0, h1, hlr]
 
+/-- The individual accesses are permitted at the states where they occur. -/
+theorem access_grants (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    (prefixState base s 0).mem.canRead ((prefixState base s 0).readReg64 .x0) 4 = true ∧
+    (prefixState base s 2).mem.canWrite ((prefixState base s 2).readReg64 .x1) 1 = true ∧
+    (prefixState base s 3).mem.canRead ((prefixState base s 3).readReg64 .x0) 1 = true ∧
+    (prefixState base s 4).mem.canWrite ((prefixState base s 4).readReg64 .x1 + 1) 1 = true := by
+  exact ⟨(entry_grants base s entry).1, prefix_two_writable base s entry,
+    prefix_three_readable base s entry, prefix_four_writable base s entry⟩
+
 end Quic.Put16.ARM64
