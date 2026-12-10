@@ -143,4 +143,18 @@ structure FrameSeparated (base : BitVec 64) (s : State) : Prop where
   code : ∀ off : Nat, off = 40 ∨ off = 44 ∨ off = 48 ∨ off = 52 ∨ off = 56 ∨ off = 60 ∨ off = 64 →
     ∀ i < 4, OutOfWrites s (base + BitVec.ofNat 64 off + BitVec.ofNat 64 i)
 
+def saveOther (base : BitVec 64) (s : State) (off : BitVec 64) (a b : Reg) : State :=
+  (program base).evalInst (.stp .W64 a b (.Offset .sp off)) s
+
+def saveTail (base : BitVec 64) (s : State) : State :=
+  let v := (program base).evalInst (.addSubImm .W64 .ADD (.gpr 29) .sp 0 false) s
+  let v := saveOther base v 16 (.gpr 19) (.gpr 20)
+  let v := saveOther base v 32 (.gpr 21) (.gpr 22)
+  let v := saveOther base v 48 (.gpr 23) (.gpr 24)
+  let v := saveOther base v 64 (.gpr 25) (.gpr 26)
+  saveOther base v 80 (.gpr 27) (.gpr 28)
+
+def savePrologue (base : BitVec 64) (s : State) : State :=
+  saveTail base ((program base).evalInst (.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-96))) s)
+
 end Quic.TlsHash.ARM64
