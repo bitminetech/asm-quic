@@ -51,6 +51,27 @@ theorem ordinaryRead_after_store_and_register
   · exact inScope
   · exact grant
 
+/-- A prior non-aliasing store and scratch update also preserve the next
+ordinary output write grant under the same named platform contract. -/
+theorem ordinaryWrite_after_store_and_register
+    {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (s : RAMMachine) (physical : Address) (byte : BitVec 8)
+    (r : Register) (v : RegisterType r) (scratch : ScratchRegister r)
+    (separate : ¬ footprint physical.toNat)
+    (address nextPhysical : Address) (grant : OrdinaryByteWrite s address nextPhysical) :
+    OrdinaryByteWrite (put (patchRAM s physical byte) r v) address nextPhysical := by
+  apply platform.transportWrite s _ address nextPhysical
+  · exact controls_trans (controls_patch s physical byte) (controls_put_scratch _ r v scratch)
+  · intro i hi
+    change s.mem[i]? = (patchRAM s physical byte).mem[i]?
+    apply Eq.symm
+    apply patchRAM_outside
+    intro equal
+    exact separate (equal ▸ hi)
+  · exact grant
+
 /-- Preserve every granule needed by the pinned Sail fetch operation. -/
 theorem fetchGranules_after_store_and_register
     {mapping : LinuxMapping} {footprint : Nat → Prop}
