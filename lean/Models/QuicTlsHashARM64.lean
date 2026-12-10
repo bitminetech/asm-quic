@@ -164,4 +164,8 @@ structure SaveTailImage (base : BitVec 64) (m : Memory) : Prop where
   save3 : (program base).fetchMem m (base + 16) = some (.stp .W64 (.gpr 23) (.gpr 24) (.Offset .sp 48))
   save4 : (program base).fetchMem m (base + 20) = some (.stp .W64 (.gpr 25) (.gpr 26) (.Offset .sp 64))
   save5 : (program base).fetchMem m (base + 24) = some (.stp .W64 (.gpr 27) (.gpr 28) (.Offset .sp 80))
+structure SaveImage (base : BitVec 64) (m : Memory) : Prop where
+  first : (program base).fetchMem m base = some (.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-96)))
+  tail : SaveTailImage base m
+
 end Quic.TlsHash.ARM64
