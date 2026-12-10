@@ -155,7 +155,29 @@ Development evidence uses sealed expected source commit
 `c3edd784186c66bb9aeb2b0c11cac0256ae9f5d1` and the independently frozen
 `trusted/get24-baseline-expected-c3edd78/source.tar` SHA-256
 `20deb2e642e0c54f109909b2b5045f61e689d639cad44fa7c28eda543d51f0f6`.
-The exact closure and artifact evidence are recorded by `replay.json` under
-that same seal. The official CI run, deployment timing qualification and
-runtime loader assurance are open. The reference verification tick cells
+The frozen replay manifest in the same directory is `replay-f38e9f0.json`
+with SHA-256 `f38e9f08efdedac708df15372a15bc4a4a9c97eebc415aa13b1373534564ac96`.
+It pins the merged olean trees, checker sources and linked caller coordinates.
+
+| ISA | Prior sealed tree | SHA-256 of the expected-only olean archive |
+|---|---|---|
+| ARM64 | `get24-arm64-17eed52/oleans` | `de63ef2a71320bfade9f0f867382973ee0914e77724e453f43e5993248d6dd67` |
+| x86-64 | `get24-x86-d56ba28/oleans` | `5bcb4fe00ac58f8ee0af2f40e0e75cf348d8a495526a72f598d743c6959d55a0` |
+| RV64 | `get24-riscv64-734d73f/oleans` | `e5fc66e2e82c6e4a43df46fa6f22ffb91bc0a3639935ee6ad8710b8534614863` |
+
+Development replay checked the exact statement and declaration provider for
+all seven targets, found only `propext`, `Classical.choice` and
+`Quot.sound`, and freshly kernel-replayed all three ISA proof closures.
+The exact linked byte and direct caller checks passed for all seven sealed
+runners. With previously checked dependencies, the independent replay logs
+have the following SHA-256 digests.
+
+| ISA | Replay log SHA-256 |
+|---|---|
+| ARM64 | `a1ff4c7483670e6f59f05d6abe39c82d0cb4142007cb7c512cdcdb5b9ee3438e` |
+| x86-64 | `54a6655f8747be734af2052f28b0b70e053d40c084a03d79706f9fc1fb2f91b1` |
+| RV64 | `0d90f7a8080d0670aae6d7bb2f80c54937845801d5a2bdc022dba1efb2795e36` |
+
+The official CI run, deployment timing qualification and runtime loader
+assurance are open. The reference verification tick cells
 remain empty.
