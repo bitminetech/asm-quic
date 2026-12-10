@@ -32,6 +32,22 @@
 .set GROUP_X25519, 0x001D
 .set GROUP_P256, 0x0017
 
+/* Stage the fixed-size values in aligned, disjoint buffers. */
+.macro TLS_PUT16
+    str     x1, [sp]
+    str     x0, [sp, #16]
+    mov     x0, sp
+    add     x1, sp, #8
+    bl      quic_put16
+    ldr     x0, [sp, #16]
+    ldr     x1, [sp]
+    ldrb    w2, [sp, #8]
+    strb    w2, [x0]
+    ldrb    w2, [sp, #9]
+    strb    w2, [x0, #1]
+    add     x0, x0, #2
+.endm
+
 /* ---------------------------------------------------------------- Readers */
 
 /* quic_rd8(p, end) -> x0 p + 1, or 0 past end; x1 the byte. A leaf. */
@@ -919,7 +935,7 @@ END_FUNCTION quic_tp_read
  * x21 the message, x22 the extensions.
  */
 LOCAL_FUNCTION quic_client_hello
-    ENTER   0
+    ENTER   0, 32
     SCR     x21, SC_TLS
     mov     w9, #1
     strb    w9, [x21]
@@ -945,7 +961,7 @@ LOCAL_FUNCTION quic_client_hello
     bl      quic_copy
     mov     x23, x0                         /* key_share: type, length, shares length, group, key length, key */
     mov     x1, #0x0033
-    bl      quic_put16
+    TLS_PUT16
     add     x24, x0, #8                     /* the key */
     ldr     x0, [x20, #T_GROUP]
     mov     x1, x24
@@ -954,40 +970,40 @@ LOCAL_FUNCTION quic_client_hello
     mov     x24, x0
     add     x0, x23, #2
     add     x1, x9, #6
-    bl      quic_put16
+    TLS_PUT16
     add     x1, x9, #4
-    bl      quic_put16
+    TLS_PUT16
     ldr     x1, [x20, #T_GROUP]
-    bl      quic_put16
+    TLS_PUT16
     mov     x1, x9
-    bl      quic_put16
+    TLS_PUT16
     mov     x0, x24
     ldr     x9, [x20, #T_COOKIE_LEN]
     cbz     x9, 2f
     mov     x1, #0x002C                     /* cookie */
-    bl      quic_put16
+    TLS_PUT16
     ldr     x1, [x20, #T_COOKIE_LEN]
     add     x1, x1, #2
-    bl      quic_put16
+    TLS_PUT16
     ldr     x1, [x20, #T_COOKIE_LEN]
-    bl      quic_put16
+    TLS_PUT16
     add     x1, x20, #T_COOKIE
     ldr     x2, [x20, #T_COOKIE_LEN]
     bl      quic_copy
 2:  mov     x23, x0                         /* quic_transport_parameters */
     mov     x1, #0x0039
-    bl      quic_put16
+    TLS_PUT16
     add     x0, x0, #2
     bl      quic_tp_write
     sub     x1, x0, x23
     sub     x1, x1, #4
     mov     x24, x0
     add     x0, x23, #2
-    bl      quic_put16
+    TLS_PUT16
     sub     x1, x24, x22
     sub     x1, x1, #2
     mov     x0, x22
-    bl      quic_put16
+    TLS_PUT16
     sub     x1, x24, x21
     sub     x1, x1, #4
     add     x0, x21, #1
@@ -996,7 +1012,7 @@ LOCAL_FUNCTION quic_client_hello
     mov     x1, x21
     sub     x2, x24, x21
     bl      quic_crypto_out
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_client_hello
 
 /*
@@ -1854,7 +1870,7 @@ END_FUNCTION quic_on_client_hello
  * stream. x19 the connection, x20 the TLS block. x21 the message, x22 the extensions.
  */
 LOCAL_FUNCTION quic_server_hello
-    ENTER   0
+    ENTER   0, 32
     mov     x23, x0
     SCR     x21, SC_TLS
     mov     w9, #2
@@ -1873,23 +1889,23 @@ LOCAL_FUNCTION quic_server_hello
 2:  add     x0, x21, #38
     strb    wzr, [x0], #1                   /* legacy_session_id_echo: empty */
     mov     x1, #0x1301
-    bl      quic_put16
+    TLS_PUT16
     strb    wzr, [x0], #1
     mov     x22, x0
     add     x0, x0, #2
     mov     x1, #0x002B
-    bl      quic_put16
+    TLS_PUT16
     mov     x1, #2
-    bl      quic_put16
+    TLS_PUT16
     mov     x1, #0x0304
-    bl      quic_put16
+    TLS_PUT16
     mov     x1, #0x0033
-    bl      quic_put16
+    TLS_PUT16
     cbz     x23, 3f
     mov     x1, #2
-    bl      quic_put16
+    TLS_PUT16
     ldr     x1, [x20, #T_GROUP]
-    bl      quic_put16
+    TLS_PUT16
     b       4f
 3:  mov     x24, x0
     add     x0, x0, #6
@@ -1902,17 +1918,17 @@ LOCAL_FUNCTION quic_server_hello
     mov     x26, x0
     mov     x0, x24
     add     x1, x25, #4
-    bl      quic_put16
+    TLS_PUT16
     ldr     x1, [x20, #T_GROUP]
-    bl      quic_put16
+    TLS_PUT16
     mov     x1, x25
-    bl      quic_put16
+    TLS_PUT16
     mov     x0, x26
 4:  mov     x24, x0
     sub     x1, x24, x22
     sub     x1, x1, #2
     mov     x0, x22
-    bl      quic_put16
+    TLS_PUT16
     sub     x1, x24, x21
     sub     x1, x1, #4
     add     x0, x21, #1
@@ -1921,7 +1937,7 @@ LOCAL_FUNCTION quic_server_hello
     mov     x1, x21
     sub     x2, x24, x21
     bl      quic_crypto_out
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_server_hello
 
 /*
@@ -1931,7 +1947,7 @@ END_FUNCTION quic_server_hello
  * 1-RTT keys. x19 the connection, x20 the TLS block. x21 the message.
  */
 LOCAL_FUNCTION quic_server_flight
-    ENTER   0
+    ENTER   0, 32
     mov     x0, #0                          /* ServerHello draws our key share first */
     bl      quic_server_hello
     cbnz    x0, 9f
@@ -1950,18 +1966,18 @@ LOCAL_FUNCTION quic_server_flight
     bl      quic_copy
     mov     x22, x0
     mov     x1, #0x0039
-    bl      quic_put16
+    TLS_PUT16
     add     x0, x0, #2
     bl      quic_tp_write
     mov     x23, x0
     sub     x1, x23, x22
     sub     x1, x1, #4
     add     x0, x22, #2
-    bl      quic_put16
+    TLS_PUT16
     sub     x1, x23, x21
     sub     x1, x1, #6
     add     x0, x21, #4
-    bl      quic_put16
+    TLS_PUT16
     sub     x1, x23, x21
     sub     x1, x1, #4
     add     x0, x21, #1
@@ -2004,7 +2020,7 @@ LOCAL_FUNCTION quic_server_flight
     mov     x9, #TS_WAIT_CCERT
     str     x9, [x20, #T_STAGE]
     mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_server_flight
 
 /* ---------------------------------------------------------------- Messages in */

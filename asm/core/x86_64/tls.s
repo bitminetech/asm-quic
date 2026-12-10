@@ -32,6 +32,20 @@
 .set GROUP_X25519, 0x001D
 .set GROUP_P256, 0x0017
 
+/* Stage the fixed-size values in aligned, disjoint buffers. */
+.macro TLS_PUT16
+    mov     %rsi, 32(%rsp)
+    mov     %rdi, 48(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
+    call    quic_put16
+    mov     48(%rsp), %rdi
+    mov     32(%rsp), %rsi
+    movw    40(%rsp), %cx
+    movw    %cx, (%rdi)
+    lea     2(%rdi), %rax
+.endm
+
 /* ---------------------------------------------------------------- Readers */
 
 /* quic_rd8(p, end) -> rax p + 1, or 0 past end; rdx the byte (0 past end). A leaf. */
@@ -923,7 +937,7 @@ END_FUNCTION quic_tp_read
  * r12 the message, r13 the extensions, X23 a part start, X24 a position, X25 the key length.
  */
 LOCAL_FUNCTION quic_client_hello
-    ENTER   0
+    ENTER   0, 32
     SCR     %r12, SC_TLS
     movb    $1, (%r12)
     movb    $3, 4(%r12)
@@ -949,7 +963,7 @@ LOCAL_FUNCTION quic_client_hello
     mov     %rax, X23(%rsp)                 /* key_share: type, length, shares length, group, key length, key */
     mov     %rax, %rdi
     mov     $0x0033, %esi
-    call    quic_put16
+    TLS_PUT16
     lea     8(%rax), %rsi                   /* the key */
     mov     %rsi, X24(%rsp)
     mov     T_GROUP(%rbp), %rdi
@@ -961,30 +975,30 @@ LOCAL_FUNCTION quic_client_hello
     mov     X23(%rsp), %rdi
     add     $2, %rdi
     lea     6(%rcx), %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     X25(%rsp), %rsi
     add     $4, %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     T_GROUP(%rbp), %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     X25(%rsp), %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     X24(%rsp), %rax
     cmpq    $0, T_COOKIE_LEN(%rbp)
     je      2f
     mov     %rax, %rdi
     mov     $0x002C, %esi                   /* cookie */
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     T_COOKIE_LEN(%rbp), %rsi
     add     $2, %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     T_COOKIE_LEN(%rbp), %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     lea     T_COOKIE(%rbp), %rsi
     mov     T_COOKIE_LEN(%rbp), %rdx
@@ -992,7 +1006,7 @@ LOCAL_FUNCTION quic_client_hello
 2:  mov     %rax, X23(%rsp)                 /* quic_transport_parameters */
     mov     %rax, %rdi
     mov     $0x0039, %esi
-    call    quic_put16
+    TLS_PUT16
     lea     2(%rax), %rdi
     call    quic_tp_write
     mov     %rax, X24(%rsp)
@@ -1001,12 +1015,12 @@ LOCAL_FUNCTION quic_client_hello
     sub     $4, %rsi
     mov     X23(%rsp), %rdi
     add     $2, %rdi
-    call    quic_put16
+    TLS_PUT16
     mov     X24(%rsp), %rsi
     sub     %r13, %rsi
     sub     $2, %rsi
     mov     %r13, %rdi
-    call    quic_put16
+    TLS_PUT16
     mov     X24(%rsp), %rsi
     sub     %r12, %rsi
     sub     $4, %rsi
@@ -1017,7 +1031,7 @@ LOCAL_FUNCTION quic_client_hello
     mov     X24(%rsp), %rdx
     sub     %r12, %rdx
     call    quic_crypto_out
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_client_hello
 
 /*
@@ -1975,7 +1989,7 @@ END_FUNCTION quic_on_client_hello
  * extensions, X23 hrr, X24 a position, X25 the key length, X26 after the key.
  */
 LOCAL_FUNCTION quic_server_hello
-    ENTER   0
+    ENTER   0, 32
     mov     %rdi, X23(%rsp)
     SCR     %r12, SC_TLS
     movb    $2, (%r12)
@@ -1993,29 +2007,29 @@ LOCAL_FUNCTION quic_server_hello
 2:  movb    $0, 38(%r12)                    /* legacy_session_id_echo: empty */
     lea     39(%r12), %rdi
     mov     $0x1301, %esi
-    call    quic_put16
+    TLS_PUT16
     movb    $0, (%rax)
     lea     1(%rax), %r13
     lea     3(%rax), %rdi
     mov     $0x002B, %esi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     $2, %esi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     $0x0304, %esi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     $0x0033, %esi
-    call    quic_put16
+    TLS_PUT16
     cmpq    $0, X23(%rsp)
     je      3f
     mov     %rax, %rdi
     mov     $2, %esi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     T_GROUP(%rbp), %rsi
-    call    quic_put16
+    TLS_PUT16
     jmp     4f
 3:  mov     %rax, X24(%rsp)
     lea     6(%rax), %rsi
@@ -2028,20 +2042,20 @@ LOCAL_FUNCTION quic_server_hello
     mov     %rax, X25(%rsp)
     mov     X24(%rsp), %rdi
     lea     4(%rax), %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     T_GROUP(%rbp), %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     %rax, %rdi
     mov     X25(%rsp), %rsi
-    call    quic_put16
+    TLS_PUT16
     mov     X26(%rsp), %rax
 4:  mov     %rax, X24(%rsp)
     mov     %rax, %rsi
     sub     %r13, %rsi
     sub     $2, %rsi
     mov     %r13, %rdi
-    call    quic_put16
+    TLS_PUT16
     mov     X24(%rsp), %rsi
     sub     %r12, %rsi
     sub     $4, %rsi
@@ -2052,7 +2066,7 @@ LOCAL_FUNCTION quic_server_hello
     mov     X24(%rsp), %rdx
     sub     %r12, %rdx
     call    quic_crypto_out
-    LEAVE   0
+    LEAVE   0, 32
 END_FUNCTION quic_server_hello
 
 /*
@@ -2063,7 +2077,7 @@ END_FUNCTION quic_server_hello
  * r13 the extensions, X23 the end.
  */
 LOCAL_FUNCTION quic_server_flight
-    ENTER   0
+    ENTER   0, 32
     xor     %edi, %edi                      /* ServerHello draws our key share first */
     call    quic_server_hello
     test    %rax, %rax
@@ -2084,7 +2098,7 @@ LOCAL_FUNCTION quic_server_flight
     mov     %rax, %r13
     mov     %rax, %rdi
     mov     $0x0039, %esi
-    call    quic_put16
+    TLS_PUT16
     lea     2(%rax), %rdi
     call    quic_tp_write
     mov     %rax, X23(%rsp)
@@ -2092,12 +2106,12 @@ LOCAL_FUNCTION quic_server_flight
     sub     %r13, %rsi
     sub     $4, %rsi
     lea     2(%r13), %rdi
-    call    quic_put16
+    TLS_PUT16
     mov     X23(%rsp), %rsi
     sub     %r12, %rsi
     sub     $6, %rsi
     lea     4(%r12), %rdi
-    call    quic_put16
+    TLS_PUT16
     mov     X23(%rsp), %rsi
     sub     %r12, %rsi
     sub     $4, %rsi
@@ -2149,7 +2163,7 @@ LOCAL_FUNCTION quic_server_flight
     call    quic_app_keys
     movq    $TS_WAIT_CCERT, T_STAGE(%rbp)
     xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   0, 32
 END_FUNCTION quic_server_flight
 
 /* ---------------------------------------------------------------- Messages in */

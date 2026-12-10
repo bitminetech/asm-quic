@@ -522,13 +522,13 @@ LOCAL_FUNCTION quic_vget
     ret
 END_FUNCTION quic_vget
 
-/* quic_put16(dst, v) -> dst + 2: v as 2 bytes big endian. A leaf. */
+/* quic_put16(v, out) -> status: low 16 bits in big endian. A leaf. */
 LOCAL_FUNCTION quic_put16
     UNWIND_END_PROLOGUE
-    mov     %esi, %ecx
+    mov     (%rdi), %ecx
     rol     $8, %cx
-    movw    %cx, (%rdi)
-    lea     2(%rdi), %rax
+    movw    %cx, (%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_put16
 

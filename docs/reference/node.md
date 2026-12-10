@@ -1510,19 +1510,38 @@ Writes 2 bytes big endian.
 ### Signature
 
 ```
-quic_put16(dst, v) -> next
+quic_put16(v, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | 2 bytes |
-| `v` | input | u64 |
+| `v` | input | 8-byte unsigned little-endian integer |
+| `out` | output | fixed-size 2-byte big-endian encoding |
+
+### Returns
+
+- `QUIC_OK`: the output was written.
+
+### Caller must
+
+- Provide an accessible 8-byte input and an accessible 2-byte output, each starting at an 8-byte-aligned address.
+- Keep the output disjoint from the input, code, constants, and callee stack, and keep both buffers valid through return.
+- Supply the ABI stack and return address required by the target profile.
+- Protect the buffers from concurrent conflicting access.
+
+### Function does
+
+- Writes the low 16 bits of `v` as two bytes, most significant first.
+- Returns `QUIC_OK` and preserves the registers required by the core ABI.
+- Treats the input as potentially secret and permits disclosure of the two output bytes.
 
 ### Function never
 
 - Makes an OS call.
+- Reads the previous output contents or accesses memory outside its arguments and return stack.
+- Branches or selects memory addresses based on the input value.
 
 ### Limits
 
@@ -1533,7 +1552,11 @@ quic_put16(dst, v) -> next
 - Role: L0.
 - Symbol: `quic_put16`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `v`.
+- Argument order: `v`, `out`.
+
+### Reference
+
+- [`Quic.Put16.reference`](../../lean/Reference/QuicPut16.lean): the low two bytes of `v`, using [EthLib `ByteOrder.toBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean). This is a value reference; it does not establish the callable interface or assembly correctness.
 
 ## Function `quic_put24`
 
@@ -2372,9 +2395,9 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_put24`
 
