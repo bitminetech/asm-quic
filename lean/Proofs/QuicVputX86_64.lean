@@ -723,8 +723,145 @@ theorem selected (base : Val) (s : Cpu) (entry : Entry base s) :
   · simpa [widthClass, h1, h2, h4] using width4 base s entry h1 h2 h4
   · simpa [widthClass, h1, h2, h4] using width8 base s entry h1 h2 h4
 
+private theorem cmpAvailable (s : Cpu) (live : s.ms = none) :
+    step ⟨.bin .cmp .q (.reg .rcx) (.mem {base := some .rsi}), 3⟩ s =
+      {s with flags := Flags.sub .q s.regs.rcx (available s) s.flags, rip := s.rip + 3} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.readMem, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Ea.addr, Ea.offset,
+    Regs.get, Value.trunc, Size.mask, low64, available]
+
+private theorem above (a b : Val) (f : Flags) :
+    Cc.eval .a (Flags.sub .q a b f) = decide (b.toNat < a.toNat) := by
+  have zero : (Flags.sub .q a b f).zf = decide (a.toNat = b.toNat) := by
+    simp [Flags.sub, Flags.fromResult, Flags.subResult, Value.isZero, Value.uval, Value.trunc, Size.mask, low64]
+    by_cases h : a = b
+    · simp [h]
+    · have nz : a - b ≠ 0#64 := by
+        intro eq
+        apply h
+        bv_omega
+      have ne : a.toNat ≠ b.toNat := fun eq => h (BitVec.eq_of_toNat_eq eq)
+      simp [nz, ne]
+  simp only [Cc.eval, carry, zero]
+  by_cases less : a.toNat < b.toNat <;> by_cases equal : a.toNat = b.toNat <;>
+    simp [less, equal] <;> omega
+
+private theorem returnStep (s : Cpu) (live : s.ms = none)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    step ⟨.ret, 1⟩ s =
+      {s with regs := {s.regs with rsp := s.regs.rsp + 8}, rip := s.mem.readSize .q s.regs.rsp} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.readMem,
+    Regs.get, Regs.set, target, Value.writeView]
+
+private theorem smallWidth (v : Val) : widthClass v < 2^64 := by
+  unfold widthClass
+  split <;> try decide
+  split <;> try decide
+  split <;> decide
+
+/-- The fetched capacity test and its public branch observation. -/
+theorem capacity (base : Val) (s q : Cpu) (e : Entry base s)
+    (picked : Selected base s q (widthClass (value s))) (n : Nat) :
+    let enough := fits (value s) (available s)
+    let check := { q with
+      flags := Flags.sub .q q.regs.rcx (available s) q.flags
+      rip := addr base (if enough then 77 else 100)}
+    run base (n + 2) q =
+      (run base n check).map (fun (t, trace) =>
+        (t, [.fetch (addr base 72), .read s.regs.rsi 8, .fetch (addr base 75)] ++ trace)) := by
+  have rsi : q.regs.rsi = s.regs.rsi := by simpa only using congrArg (fun regs : Regs => regs.rsi) picked.frame
+  have sameCap : available q = available s := by simp [available, picked.memory, rsi]
+  let c := {q with flags := Flags.sub .q q.regs.rcx (available s) q.flags, rip := addr base 75}
+  have at0 := runAt base q ⟨17, by decide⟩ (n + 1)
+    (show memoryImage base q.mem = bytes by rw [picked.memory, e.image]) picked.live picked.pc
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at at0
+  have first : step instructions[17]! q = c := by
+    simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ]
+    rw [cmpAvailable q picked.live, sameCap, picked.pc]
+    simp [c, addr, BitVec.add_assoc]
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at first
+  have at1 := runAt base c ⟨18, by decide⟩ n
+    (show memoryImage base c.mem = bytes by simp [c, picked.memory, e.image])
+    (show c.ms = none from picked.live) (by rfl)
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at at1
+  have test : Cc.eval .a c.flags = !fits (value s) (available s) := by
+    simp only [c, above, picked.width, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (smallWidth (value s)), fits]
+    by_cases h : widthClass (value s) ≤ (available s).toNat <;> simp [h, Nat.not_lt_of_ge, Nat.lt_of_not_ge]
+  rw [at0, first, at1]
+  let v := fits (value s) (available s)
+  change Cc.eval .a c.flags = !v at test
+  change _ = (run base n {q with
+    flags := Flags.sub .q q.regs.rcx (available s) q.flags
+    rip := addr base (if v then 77 else 100)}).map _
+  cases h : v
+  · have target : canonical (c.rip + 2#64 + 23#64) = true := by
+      simpa [c, addr, BitVec.add_assoc] using canonicalSite base s e 100 (by decide)
+    rw [taken c picked.live .a 23 (by simpa [h] using test) target]
+    have pc : c.rip + 2#64 + (23 : Val) = addr base 100 := by simp [c, addr, BitVec.add_assoc]
+    simp only [h, Bool.false_eq_true, if_false, pc]
+    change (Option.map _ (Option.map _ (run base n {c with rip := addr base 100}))) =
+      Option.map _ (run base n {c with rip := addr base 100})
+    cases run base n {c with rip := addr base 100} <;>
+      simp [c, addr, observe, Ea.addr, Ea.offset, Regs.get, picked.pc, rsi]
+  · rw [notTaken c picked.live .a 23 (by simpa [h] using test)]
+    have pc : c.rip + (2 : Val) = addr base 77 := by simp [c, addr, BitVec.add_assoc]
+    simp only [h, if_true, pc]
+    change (Option.map _ (Option.map _ (run base n {c with rip := addr base 77}))) =
+      Option.map _ (run base n {c with rip := addr base 77})
+    cases run base n {c with rip := addr base 77} <;>
+      simp [c, addr, observe, Ea.addr, Ea.offset, Regs.get, picked.pc, rsi]
+
+/-- Insufficient capacity returns status 1 with no memory writes. -/
+theorem short (base : Val) (s : Cpu) (e : Entry base s)
+    (small : fits (value s) (available s) = false) :
+    ∃ t, final base s = some (t, prefixTrace base s (widthClass (value s)) ++
+      [.fetch (addr base 72), .read s.regs.rsi 8, .fetch (addr base 75),
+       .fetch (addr base 100), .fetch (addr base 105), .read s.regs.rsp 8,
+       .returnTo (s.mem.readSize .q s.regs.rsp)]) ∧
+      t.regs.rax = 1 ∧ t.mem = s.mem ∧ t.rip = s.mem.readSize .q s.regs.rsp ∧
+      t.ms = none ∧ t.regs = {s.regs with
+        rax := t.regs.rax, rcx := t.regs.rcx, r8 := t.regs.r8, rsp := s.regs.rsp + 8} := by
+  obtain ⟨q, picked, classify⟩ := selected base s e
+  have sp : q.regs.rsp = s.regs.rsp := by
+    simpa only using congrArg (fun regs : Regs => regs.rsp) picked.frame
+  let a := {q with flags := Flags.sub .q q.regs.rcx (available s) q.flags, rip := addr base 100}
+  let b := {a with regs := {a.regs with rax := 1}, rip := addr base 105}
+  let t := {b with
+    regs := {b.regs with rsp := s.regs.rsp + 8}
+    rip := s.mem.readSize .q s.regs.rsp}
+  refine ⟨t, ?_, rfl, picked.memory, rfl, picked.live, ?_⟩
+  · have branch := capacity base s q e picked 2
+    simp only [small, Bool.false_eq_true, if_false] at branch
+    change run base 4 q = (run base 2 a).map _ at branch
+    have mov := runAt base a ⟨27, by decide⟩ 1
+      (show memoryImage base a.mem = bytes by simp [a, picked.memory, e.image])
+      picked.live (by rfl)
+    simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at mov
+    have movStep : step ⟨.mov .d (.reg .rax) (.imm 1), 5⟩ a = b := by
+      rw [movD a picked.live]
+      simp [a, b, Regs.set, addr, BitVec.add_assoc]
+    have ret := runAt base b ⟨28, by decide⟩ 0
+      (show memoryImage base b.mem = bytes by simp [a, b, picked.memory, e.image])
+      picked.live (by rfl)
+    simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at ret
+    have can : canonical (b.mem.readSize .q b.regs.rsp) = true := by
+      simpa [a, b, sp, picked.memory] using e.canonicalReturn
+    have retStep : step ⟨.ret, 1⟩ b = t := by
+      rw [returnStep b picked.live can]
+      simp [t, b, a, sp, picked.memory]
+    simp only [final, fuel, small, Bool.false_eq_true, if_false, Nat.add_comm _ 4]
+    rw [classify 4, branch, mov, movStep, ret, retStep]
+    simp [run, observe, a, b, sp, picked.memory]
+  · have frame := picked.frame
+    cases hq : q.regs
+    rw [hq] at frame
+    simp [t, b, a, hq, frame]
+
 #print axioms decode_image
 #print axioms sites_cover_image
 #print axioms selected
+#print axioms capacity
+#print axioms short
 
 end Quic.Vput.X86_64

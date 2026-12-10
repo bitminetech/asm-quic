@@ -32,15 +32,18 @@ ISA imports.
 The x86-64 candidate proves exact decoder coverage of the 106-byte image
 and all four fetched width-classification paths. At the capacity check,
 the state contains the shortest width and tagged input, and the observation
-prefix depends on the public width and address. The x86-64 capacity, store
-loop and return proofs remain open. The RISC-V frozen model uses Sail fetch
+prefix depends on the public width and address. The fetched capacity test
+establishes the public branch and its observation. The insufficient-capacity
+path returns status 1, preserves memory and establishes its return and
+register state. The success write loop and return proof remain open. The RISC-V frozen model uses Sail fetch
 and decoding with the generated compressed expansions and a restricted
 scalar dispatcher. Its full expected theorem remains open.
 
 ## Linked and runtime checks
 
 The linked-leaf checker passed all seven development profiles from `fd795d2`.
-The externally frozen runner manifest SHA-256 is
+The bytes exported from all three sealed model OLeans match the frozen
+linked images below. The externally frozen runner manifest SHA-256 is
 `f6ea0be5b7b06c72907f49feff7d9493c776b7fa0ec11ad82f36a71becf99e6e`.
 
 | ISA | Leaf bytes | Frozen image SHA-256 |
