@@ -157,10 +157,42 @@ Fresh Lean 4.29.1 replay rebuilt the RAM proofs, checked both RISC-V
 arithmetic execution statements against these imports, and reported only
 `propext`, `Classical.choice` and `Quot.sound`.
 
-The ARM64, x86-64, and RISC-V results cover all packet-number spaces and
-arithmetic outcomes under the modeled entry assumptions. The combined
-assembly baseline `equal`, whole-caller execution, runtime loader state,
-and microarchitectural timing remain open.
+## Whole-leaf and linked-call equality
+
+The [ARM64](../../lean/Expected/QuicPTOPeriodARM64Equal.lean),
+[x86-64](../../lean/Expected/QuicPTOPeriodX86_64Equal.lean), and
+[RISC-V](../../lean/Expected/QuicPTOPeriodRISCV64Equal.lean) `equal`
+theorems each use one fetched execution relation and cover every packet-number
+space and arithmetic outcome under their entry assumptions. They prove
+reference status and output, exact return to the caller, ABI preservation,
+the permitted memory update, and the bounded architectural trace.
+The public-trace theorems fix the input words and public addresses and
+show that other entry-state contents cannot change the architectural
+trace. The access theorems bound its data accesses to the space word,
+the four permitted connection words, the output word on success, and the
+x86-64 return slot.
+
+The seven profile theorems use the
+[linked invocation model](../../lean/Expected/QuicPTOPeriodLinked.lean).
+It pins each leaf entry, direct call address, and continuation to the
+artifact coordinates below. The exact leaf bytes, call decoding, and
+relocation check come from the linked checker. The Lean invocation theorem
+uses a loader premise preserving that binding and models the leaf from
+entry through return.
+
+The candidate-free sources were independently sealed from
+`91774a0806354b037efde9211f10d663681ead3f` with SHA-256
+`26ec7105439e50d4cd676e1361324bfe02c4406bfb4f4901080c452615f2d7d0`.
+The independently sealed Expected OLean archive has SHA-256
+`9419e380652dfa5eedd82246acd762f286484dc83a97d943ef52e11b777c3181`.
+
+A fresh Lean 4.29.1 replay at trust level 0 rebuilt the proof modules
+against those imports and type-checked the three leaf theorems and all
+seven profile theorems. The 17 audited declarations depend only on
+`propext`, `Classical.choice`, and `Quot.sound`.
+
+Section 8 baseline registration, whole-caller execution, runtime loader
+verification, and microarchitectural timing remain open.
 
 ## Seven linked development runners
 
