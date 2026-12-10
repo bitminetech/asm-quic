@@ -268,6 +268,23 @@ theorem straight_step (s : Cpu) (running : s.ms = none) (i : Nat) (bound : i < 9
   · exact ⟨(store_last_effect s running).2.1, (store_last_effect s running).2.2.2⟩
   · exact ⟨status_rip s running, (status_effect s running).2.2⟩
 
+theorem straight_address_registers (s : Cpu) (running : s.ms = none) (i : Nat) (bound : i < 9) :
+    (step instructions[i]! s).regs.rdi = s.regs.rdi ∧
+    (step instructions[i]! s).regs.rsi = s.regs.rsi ∧
+    (step instructions[i]! s).regs.rsp = s.regs.rsp := by
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨
+      i = 5 ∨ i = 6 ∨ i = 7 ∨ i = 8 := by omega
+  rcases cases with h | h | h | h | h | h | h | h | h <;> subst i
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (load_effect s running).1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (copy_effect s running).1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (shift16_effect s running).1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (store_effect s running 0 2).2.2.1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (copy_effect s running).1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (shift8_effect s running).1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (store_effect s running 1 3).2.2.1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (store_last_effect s running).2.2.1
+  · simpa [instructions] using congrArg (fun r => (r.rdi, r.rsi, r.rsp)) (status_effect s running).1
+
 theorem offset_next (i : Nat) (bound : i < 9) :
     BitVec.ofNat 64 offsets[i]! + BitVec.ofNat 64 instructions[i]!.len =
       BitVec.ofNat 64 offsets[i + 1]! := by
@@ -289,6 +306,19 @@ theorem prefix_entry (base : Val) (s : Cpu) (entry : s.rip = base)
     · change (step instructions[i]! (prefixState s i)).rip = _
       rw [hstep.1, prev.1, BitVec.add_assoc, offset_next i (by omega)]
     · exact hstep.2
+
+theorem prefix_address_registers (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none) (i : Nat) (bound : i < 10) :
+    (prefixState s i).regs.rdi = s.regs.rdi ∧
+    (prefixState s i).regs.rsi = s.regs.rsi ∧
+    (prefixState s i).regs.rsp = s.regs.rsp := by
+  induction i with
+  | zero => exact ⟨rfl, rfl, rfl⟩
+  | succ i ih =>
+    have prev := ih (by omega)
+    have live := (prefix_entry base s entry running i (by omega)).2
+    have stepRegs := straight_address_registers (prefixState s i) live i (by omega)
+    exact ⟨stepRegs.1.trans prev.1, stepRegs.2.1.trans prev.2.1, stepRegs.2.2.trans prev.2.2⟩
 
 /-- A conditional replay through the pinned program-indexed driver. Each
     premise names an actual fetch and the running state at that fetch. -/
@@ -321,6 +351,66 @@ theorem replay_from_entry (base : Val) (s : Cpu) (entry : s.rip = base)
   · simp [Cpu.stopped, state.2]
   · rw [state.1]
     exact program_fetch base i bound
+
+/-- The PC observed before each actual program-indexed step. -/
+def modeledPCs (base : Val) (s : Cpu) : List Val :=
+  (List.range 10).map fun i => (runP (program base) i s).rip
+
+theorem run_to_prefix (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none) (i : Nat) (bound : i < 10) :
+    runP (program base) i s = prefixState s i := by
+  apply replay_prefix
+  intro j hj
+  have state := prefix_entry base s entry running j (by omega)
+  constructor
+  · simp [Cpu.stopped, state.2]
+  · rw [state.1]
+    exact program_fetch base j (by omega)
+
+/-- Effective addresses read from the actual pre-instruction states. -/
+def modeledDataAddresses (base : Val) (s : Cpu) : List Val :=
+  [(runP (program base) 0 s).regs.rdi,
+   (runP (program base) 3 s).regs.rsi,
+   (runP (program base) 6 s).regs.rsi + 1,
+   (runP (program base) 7 s).regs.rsi + 2,
+   (runP (program base) 9 s).regs.rsp]
+
+theorem modeled_data_addresses_from_entry (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none) :
+    modeledDataAddresses base s = [s.regs.rdi, s.regs.rsi, s.regs.rsi + 1,
+      s.regs.rsi + 2, s.regs.rsp] := by
+  simp only [modeledDataAddresses,
+    run_to_prefix base s entry running 0 (by decide),
+    run_to_prefix base s entry running 3 (by decide),
+    run_to_prefix base s entry running 6 (by decide),
+    run_to_prefix base s entry running 7 (by decide),
+    run_to_prefix base s entry running 9 (by decide)]
+  rw [(prefix_address_registers base s entry running 0 (by decide)).1,
+    (prefix_address_registers base s entry running 3 (by decide)).2.1,
+    (prefix_address_registers base s entry running 6 (by decide)).2.1,
+    (prefix_address_registers base s entry running 7 (by decide)).2.1,
+    (prefix_address_registers base s entry running 9 (by decide)).2.2]
+
+theorem modeled_pcs_from_entry (base : Val) (s : Cpu) (entry : s.rip = base)
+    (running : s.ms = none) :
+    modeledPCs base s = offsets.map (fun off => base + BitVec.ofNat 64 off) := by
+  have expected : offsets.map (fun off => base + BitVec.ofNat 64 off) =
+      (List.range 10).map (fun i => base + BitVec.ofNat 64 offsets[i]!) := by rfl
+  rw [expected]
+  apply List.map_congr_left
+  intro i member
+  have bound : i < 10 := List.mem_range.mp member
+  have ready : ∀ j, j < i → (prefixState s j).stopped = false ∧
+      (program base).at? (prefixState s j).rip = some instructions[j]! := by
+    intro j hj
+    have state := prefix_entry base s entry running j (by omega)
+    constructor
+    · simp [Cpu.stopped, state.2]
+    · rw [state.1]
+      exact program_fetch base j (by omega)
+  change (runP (program base) i s).rip = _
+  rw [replay_prefix base s i ready]
+  exact (prefix_entry base s entry running i bound).1
 
 /-- The fetched candidate execution has the direct-call memory, register,
     status and continuation effects. Artifact binding remains separate. -/
