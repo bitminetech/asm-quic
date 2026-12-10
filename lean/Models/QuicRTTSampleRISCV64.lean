@@ -42,8 +42,8 @@ def executeSite : instruction → SailM ExecutionResult
   | .BTYPE (imm, r1, r2, op) => execute_BTYPE imm r1 r2 op
   | .C_LD (imm, .Cregidx rs, .Cregidx rd) =>
       execute_LOAD (imm.zeroExtend 12 <<< 3) (expanded rs) (expanded rd) false 8
-  | .C_SD (imm, .Cregidx rd, .Cregidx rs) =>
-      execute_STORE (imm.zeroExtend 12 <<< 3) (expanded rs) (expanded rd) 8
+  | .C_SD (imm, .Cregidx rs, .Cregidx rd) =>
+      execute_STORE (imm.zeroExtend 12 <<< 3) (expanded rd) (expanded rs) 8
   | .C_LUI (imm, rd) => execute_UTYPE (imm.signExtend 20) rd .LUI
   | .C_MV (rd, rs) => execute_RTYPE rs (r 0) rd .ADD
   | .C_ADD (rd, rs) => execute_RTYPE rs rd rd .ADD
