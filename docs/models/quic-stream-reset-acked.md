@@ -1,5 +1,9 @@
 # `quic_stream_reset_acked` development evidence
 
+The [registered Section 8 baseline](../formal/quic-stream-reset-acked.md)
+adds profile-specific linked and runtime conditions to the scoped development
+proofs recorded here.
+
 RFC 9000 §3.1 makes the sending half terminal when a packet carrying its
 RESET_STREAM is acknowledged. RFC 9002 §6 supplies the packet recovery
 rules. The pinned ETHLIB revision `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`
@@ -53,9 +57,9 @@ reachable integer instructions, with a checked expansion for the two
 compressed instructions. The theorem assumes stable Linux user mappings
 and ordinary RAM for a load and store to the same physical word, disjoint
 from the protected physical footprint even under aliasing. The footprint
-covers code and translation structures. The Sail fetch granule at the
-final compressed return includes two following bytes, which must be
-fetchable and may have arbitrary values. The full Sail dispatcher is
+covers code and translation structures. At an entry address congruent to 2 modulo 4, the final compressed return
+can fetch two following bytes. The registered word-aligned entry
+keeps every fetch inside the 16-byte leaf. The full Sail dispatcher is
 outside the restricted leaf harness.
 
 ## Replayed claims

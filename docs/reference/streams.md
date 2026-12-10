@@ -582,12 +582,16 @@ quic_stream_reset_acked(flags)
 
 ### Proofs
 
-- [x86-64 expected statement](../../lean/Requirements/QuicStreamResetAckedX86_64Equal.lean) for three fetched instructions.
-- [ARM64 expected statement](../../lean/Requirements/QuicStreamResetAckedARM64Equal.lean) for five fetched instructions.
-- [RISC-V expected statement](../../lean/Requirements/QuicStreamResetAckedRISCV64Equal.lean) for five fetched instructions under the scoped Linux RAM contract.
+The registered Section 8 `equal` statements cover the core leaf on each target.
 
-See the [development evidence](../models/quic-stream-reset-acked.md) for
-the replayed theorems, linked images and target assumptions.
+| ISA | Target profiles | Expected statement |
+|---|---|---|
+| x86-64 | Linux, Windows, macOS | [Quic.StreamResetAcked.X86_64](../../lean/Expected/QuicStreamResetAckedX86Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [Quic.StreamResetAcked.ARM64](../../lean/Expected/QuicStreamResetAckedARM64Baseline.lean) |
+| RV64GC | Linux | [Quic.StreamResetAcked.RISCV64](../../lean/Expected/QuicStreamResetAckedRVBaseline.lean) |
+
+The [development verification record](../formal/quic-stream-reset-acked.md)
+identifies the theorem providers, linked runners, entry premises and validation status.
 
 ## Function `quic_ranges_add`
 
