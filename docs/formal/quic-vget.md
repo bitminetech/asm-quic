@@ -118,8 +118,9 @@ The replay configuration is
 
 The Expected archives are named `<isa>-expected.tar.gz` and stored beside
 the replay configuration. Combine each archive, including its ETHLIB companion files,
-with the specified ISA OLeans under `<expected-root>/<isa>`. In an
-externally isolated offline worker with read-only reviewed tools and
+with the specified ISA OLeans under `<expected-root>/<isa>`. Keep the
+archive-provided ETHLIB at the root of each tree and omit the `X86/EthLib`
+symlink from the shared x86-64 cache. In an externally isolated offline worker with read-only reviewed tools and
 pins, run the reviewed replay driver. [Replay driver](../../tests/verification/check_vget_baseline.py)
 
 ```sh
@@ -138,7 +139,7 @@ boundary include Lean and compiled ISA imports, the assembler and linkers,
 the Python file and relocation readers, LLVM 23.1.5 disassembly and Mach-O
 loader metadata interpretation. The replay log SHA-256 is
 `d61f2da20598b877f13e8c95606b4eff3450072de7d7366612609f9c221568c7`.
-The path under the development root is `quic_vget_baseline/replay-proposed.log`.
+The path under the development root is `quic_vget_baseline/replay-edb6440.log`.
 
 ## Runtime vectors
 
