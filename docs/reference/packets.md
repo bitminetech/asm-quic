@@ -16,6 +16,7 @@ Packets and frames, sent and received.
 - [`quic_packet_in`](#function-quic_packet_in): handles one packet.
 - [`quic_try_open`](#function-quic_try_open): tries to open the packet being read.
 - [`quic_frames`](#function-quic_frames): handles the frames of a packet.
+- [`quic_vput`](#function-quic_vput): writes a shortest-form varint.
 - [`quic_v2`](#function-quic_v2): reads two varints.
 - [`quic_v3`](#function-quic_v3): reads three varints.
 - [`quic_frame_ack`](#function-quic_frame_ack): handles an ACK frame.
@@ -43,7 +44,7 @@ Packets and frames, sent and received.
 ## Spec
 
 - Document: [RFC 9000](https://www.rfc-editor.org/rfc/rfc9000).
-- Section: 6 (version negotiation), 12 (packets and frames), 13 (packetization), 14 (datagram size), 17 (packet formats), 19 (frame types).
+- Section: 6 (version negotiation), 12 (packets and frames), 13 (packetization), 14 (datagram size), 16 (variable-length integers), 17 (packet formats), 19 (frame types).
 
 ## Function `quic_initial_install`
 
@@ -429,6 +430,74 @@ quic_frames(p, n, space) -> (result, eliciting)
 - Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
 - It returns two values: x0, rax or a0, then x1, rdx or a1.
 - Argument order: `p`, `n`, `space`.
+
+## Function `quic_vput`
+
+Writes the shortest QUIC variable-length integer.
+
+### Signature
+
+```
+quic_vput(value, available, out) -> status
+```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `value` | input | aligned 8-byte little-endian unsigned integer below 2^62 |
+| `available` | input | aligned 8-byte little-endian unsigned wire-capacity limit |
+| `out` | output | aligned 16-byte result |
+
+### Returns
+
+- `0` when the encoding fits.
+- `QUIC_BUFFER_TOO_SMALL` (`1`) when `available` is below the encoding width.
+
+### Caller must
+
+- Supply both readable inputs and the writable output with the full stated extents and 8-byte alignment.
+- Keep the output disjoint from both inputs, code, constants and the callee stack.
+- Supply a value below 2^62.
+- Treat the capacity, addresses and encoding width as public. Protect confidential payload bits and stage, invoke and use the result according to that policy.
+
+### Function does
+
+- Writes the selected width as a little-endian u64 at output offset 0 on success.
+- Writes exactly 1, 2, 4 or 8 RFC 9000 wire bytes starting at output offset 8 on success.
+- Preserves the unused suffix of the result on success.
+- Preserves the entire output when returning `QUIC_BUFFER_TOO_SMALL`.
+- Selects branches and data-access addresses using the public width and capacity. The width reveals the corresponding RFC 9000 value range.
+
+### Function never
+
+- Reads pre-call output bytes.
+- Retains a pointer or makes an OS call.
+
+### Limits
+
+- Stack of its own is 8 bytes on x86-64 including the return slot, and 0 bytes on ARM64 and RISC-V.
+- The output extent is fixed. An available capacity of at least 8 covers every valid value.
+- The legacy packet and TLS builders stage a capacity of 8 in an aligned stack slot, check status, and copy precisely the returned prefix to their reserved wire space. Their destination can be byte-aligned. An unexpected staging status is an internal contract violation.
+
+### ABI
+
+- Role: L0.
+- Symbol: `quic_vput`, local to its object.
+- Convention: the core ABI for each ISA.
+- Argument order: `value`, `available`, `out`.
+
+### Reference
+
+- [`Quic.Vput.result`](../../lean/Reference/QuicVput.lean) applies the capacity check to the shortest encoding from pinned [EthLib `encodeList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean).
+
+### Results
+
+| ISA | Linux | Windows | macOS | `equal` |
+|---|---|---|---|---|
+| x86-64 | | | | |
+| ARM64 | | | | |
+| RISC-V | | | | |
 
 ## Function `quic_v2`
 

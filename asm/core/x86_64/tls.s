@@ -727,9 +727,9 @@ END_FUNCTION quic_fin_message
 
 /* quic_tp_int(dst, id, v) -> dst after one integer transport parameter. r12 v, r13 the position. */
 LOCAL_FUNCTION quic_tp_int
-    ENTER   0, 16
+    ENTER   0, 64
     mov     %rdx, %r12
-    call    quic_vput
+    QUIC_VPUT_WIRE 48
     mov     %rax, %r13
     mov     %r12, (32 + 0)(%rsp)
     lea     (32 + 0)(%rsp), %rdi
@@ -737,11 +737,11 @@ LOCAL_FUNCTION quic_tp_int
     call    quic_vlen
     mov     %r13, %rdi
     mov     (32 + 8)(%rsp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 48
     mov     %rax, %rdi
     mov     %r12, %rsi
-    call    quic_vput
-    LEAVE   0, 16
+    QUIC_VPUT_WIRE 48
+    LEAVE   0, 64
 END_FUNCTION quic_tp_int
 
 /*

@@ -479,48 +479,62 @@ LOCAL_FUNCTION quic_vlen
     ret
 END_FUNCTION quic_vlen
 
-/* quic_vput(dst, v) -> dst after the varint of v, in its shortest form, big endian. v is below 2^62. A leaf. */
+/* quic_vput(value, available, out) -> status; out holds the width and wire bytes. */
 LOCAL_FUNCTION quic_vput
     UNWIND_END_PROLOGUE
-    li      a2, 64
-    bltu    a1, a2, 1f
-    li      a2, 16384
-    bltu    a1, a2, 2f
-    li      a2, (1 << 30)
-    bltu    a1, a2, 4f
-    li      a2, 3
-    slli    a2, a2, 62
-    or      a1, a1, a2
-    li      a3, 56
-3:  srl     a4, a1, a3
-    sb      a4, 0(a0)
-    addi    a0, a0, 1
-    addi    a3, a3, -8
-    bgez    a3, 3b
+    ld      a3, 0(a0)
+    li      a4, 1
+    li      a5, 64
+    bltu    a3, a5, 1f
+    li      a4, 2
+    li      a5, 16384
+    bltu    a3, a5, 5f
+    li      a4, 4
+    li      a5, (1 << 30)
+    bltu    a3, a5, 4f
+    li      a4, 8
+    li      a5, 3
+    slli    a5, a5, 62
+    j       2f
+4:  li      a5, 1
+    slli    a5, a5, 31
+    j       2f
+5:  li      a5, 0x4000
+2:  or      a3, a3, a5
+1:  ld      a5, 0(a1)
+    bltu    a5, a4, 8f
+    sd      a4, 0(a2)
+    addi    a5, a2, 8
+    add     a5, a5, a4
+3:  addi    a5, a5, -1
+    sb      a3, 0(a5)
+    srli    a3, a3, 8
+    addi    a4, a4, -1
+    bnez    a4, 3b
+    li      a0, 0
     ret
-1:  sb      a1, 0(a0)
-    addi    a0, a0, 1
-    ret
-2:  li      a2, 0x4000
-    or      a1, a1, a2
-    srli    a3, a1, 8
-    sb      a3, 0(a0)
-    sb      a1, 1(a0)
-    addi    a0, a0, 2
-    ret
-4:  li      a2, 1
-    slli    a2, a2, 31
-    or      a1, a1, a2
-    srli    a3, a1, 24
-    sb      a3, 0(a0)
-    srli    a3, a1, 16
-    sb      a3, 1(a0)
-    srli    a3, a1, 8
-    sb      a3, 2(a0)
-    sb      a1, 3(a0)
-    addi    a0, a0, 4
+8:  li      a0, QUIC_BUFFER_TOO_SMALL
     ret
 END_FUNCTION quic_vput
+
+/* Pass aligned, disjoint slots to the encoder. The caller reserves the wire extent. */
+.macro QUIC_VPUT_WIRE off
+    sd      a1, (\off + 0)(sp)
+    li      a2, 8
+    sd      a2, (\off + 8)(sp)
+    sd      a0, (\off + 32)(sp)
+    addi    a0, sp, (\off + 0)
+    addi    a1, sp, (\off + 8)
+    addi    a2, sp, (\off + 16)
+    call    quic_vput
+    beqz    a0, .Lquic_vput_ok\@
+    ebreak
+.Lquic_vput_ok\@:
+    ld      a0, (\off + 32)(sp)
+    addi    a1, sp, (\off + 24)
+    ld      a2, (\off + 16)(sp)
+    call    quic_copy
+.endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */
 LOCAL_FUNCTION quic_vput2

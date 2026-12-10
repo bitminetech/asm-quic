@@ -457,32 +457,66 @@ LOCAL_FUNCTION quic_vlen
     ret
 END_FUNCTION quic_vlen
 
-/* quic_vput(dst, v) -> dst after the varint of v, in its shortest form. v is below 2^62. A leaf. */
+/* quic_vput(value, available, out) -> status; out holds the width and wire bytes. */
 LOCAL_FUNCTION quic_vput
     UNWIND_END_PROLOGUE
-    cmp     x1, #64
+    ldr     x3, [x0]
+    mov     x4, #1
+    cmp     x3, #64
     b.lo    1f
-    mov     x2, #16384
-    cmp     x1, x2
+    mov     x4, #2
+    cmp     x3, #16384
     b.lo    2f
-    mov     x2, #(1 << 30)
-    cmp     x1, x2
+    mov     x4, #4
+    mov     x5, #(1 << 30)
+    cmp     x3, x5
     b.lo    4f
-    orr     x1, x1, #0xC000000000000000
-    rev     x1, x1
-    str     x1, [x0], #8
+    mov     x4, #8
+    orr     x3, x3, #0xC000000000000000
+    b       1f
+4:  orr     x3, x3, #0x80000000
+    b       1f
+2:  orr     x3, x3, #0x4000
+1:  ldr     x5, [x1]
+    cmp     x5, x4
+    b.lo    8f
+    str     x4, [x2]
+    add     x5, x2, #8
+    add     x5, x5, x4
+3:  sub     x5, x5, #1
+    strb    w3, [x5]
+    lsr     x3, x3, #8
+    subs    x4, x4, #1
+    b.ne    3b
+    mov     x0, #0
     ret
-1:  strb    w1, [x0], #1
-    ret
-2:  orr     w1, w1, #0x4000
-    rev16   w1, w1
-    strh    w1, [x0], #2
-    ret
-4:  orr     w1, w1, #0x80000000
-    rev     w1, w1
-    str     w1, [x0], #4
+8:  mov     x0, #QUIC_BUFFER_TOO_SMALL
     ret
 END_FUNCTION quic_vput
+
+/* Pass aligned, disjoint slots to the encoder. The caller reserves the wire extent. */
+.macro QUIC_VPUT_WIRE off
+    str     x1, [sp, #(\off + 0)]
+    mov     x2, #8
+    str     x2, [sp, #(\off + 8)]
+    str     x0, [sp, #(\off + 32)]
+    add     x0, sp, #(\off + 0)
+    add     x1, sp, #(\off + 8)
+    add     x2, sp, #(\off + 16)
+    bl      quic_vput
+    cbz     x0, .Lquic_vput_ok\@
+    brk     #0
+.Lquic_vput_ok\@:
+    ldr     x0, [sp, #(\off + 32)]
+    add     x1, sp, #(\off + 24)
+    ldr     x2, [sp, #(\off + 16)]
+    add     x3, x0, x2
+.Lquic_vput_copy\@:
+    ldrb    w4, [x1], #1
+    strb    w4, [x0], #1
+    cmp     x0, x3
+    b.ne    .Lquic_vput_copy\@
+.endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */
 LOCAL_FUNCTION quic_vput2

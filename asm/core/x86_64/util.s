@@ -450,36 +450,58 @@ LOCAL_FUNCTION quic_vlen
     ret
 END_FUNCTION quic_vlen
 
-/* quic_vput(dst, v) -> dst after the varint of v, in its shortest form, big endian. v is below 2^62. A leaf. */
+/* quic_vput(value, available, out) -> status; out holds the width and wire bytes. */
 LOCAL_FUNCTION quic_vput
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-    cmp     $64, %rsi
+    mov     (%rdi), %rax
+    mov     $1, %ecx
+    cmp     $64, %rax
     jb      1f
-    cmp     $16384, %rsi
+    mov     $2, %ecx
+    cmp     $16384, %rax
     jb      2f
-    cmp     $(1 << 30), %rsi
+    mov     $4, %ecx
+    cmp     $(1 << 30), %rax
     jb      4f
-    movabs  $0xC000000000000000, %rcx
-    or      %rcx, %rsi
-    bswap   %rsi
-    mov     %rsi, (%rax)
-    add     $8, %rax
+    mov     $8, %ecx
+    movabs  $0xC000000000000000, %r8
+    or      %r8, %rax
+    jmp     1f
+4:  or      $0x80000000, %eax
+    jmp     1f
+2:  or      $0x4000, %eax
+1:  cmp     (%rsi), %rcx
+    ja      8f
+    mov     %rcx, (%rdx)
+3:  sub     $1, %rcx
+    movb    %al, 8(%rdx,%rcx)
+    shr     $8, %rax
+    test    %rcx, %rcx
+    jne     3b
+    xor     %eax, %eax
     ret
-1:  movb    %sil, (%rax)
-    inc     %rax
-    ret
-2:  or      $0x4000, %esi
-    rol     $8, %si
-    movw    %si, (%rax)
-    add     $2, %rax
-    ret
-4:  or      $0x80000000, %esi
-    bswap   %esi
-    movl    %esi, (%rax)
-    add     $4, %rax
+8:  mov     $QUIC_BUFFER_TOO_SMALL, %eax
     ret
 END_FUNCTION quic_vput
+
+/* Pass aligned, disjoint slots to the encoder. The caller reserves the wire extent. */
+.macro QUIC_VPUT_WIRE off
+    mov     %rsi, (\off + 0)(%rsp)
+    movq    $8, (\off + 8)(%rsp)
+    mov     %rdi, (\off + 32)(%rsp)
+    lea     (\off + 0)(%rsp), %rdi
+    lea     (\off + 8)(%rsp), %rsi
+    lea     (\off + 16)(%rsp), %rdx
+    call    quic_vput
+    test    %eax, %eax
+    jz      .Lquic_vput_ok\@
+    ud2
+.Lquic_vput_ok\@:
+    mov     (\off + 32)(%rsp), %rdi
+    lea     (\off + 24)(%rsp), %rsi
+    mov     (\off + 16)(%rsp), %rdx
+    call    quic_copy
+.endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */
 LOCAL_FUNCTION quic_vput2

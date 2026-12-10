@@ -264,7 +264,7 @@ END_FUNCTION quic_packet_finish
  * s8 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   0
+    ENTER   0, 48
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -314,7 +314,7 @@ LOCAL_FUNCTION quic_packet_build
     li      a1, 0
 12: mv      a0, s6
     mv      s7, a1
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     mv      s6, a0
     beqz    s7, 1f
     ld      a1, C_TOKEN(s1)
@@ -360,7 +360,7 @@ LOCAL_FUNCTION quic_packet_build
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   0, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -436,7 +436,7 @@ END_FUNCTION quic_add_ref
  * s2 space, s3 position, s4 end, s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0, 32
+    ENTER   0, 80
     mv      s3, a0
     mv      s4, a1
     ld      t0, C_STATE(s1)                 # closing: CONNECTION_CLOSE alone
@@ -486,7 +486,7 @@ LOCAL_FUNCTION quic_frames_out
     sb      t0, 0(s3)
     addi    a0, s3, 1
     ld      a1, C_ERROR(s1)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 32)
     sb      zero, 0(a0)
     addi    s3, a0, 1
     j       23f
@@ -502,7 +502,7 @@ LOCAL_FUNCTION quic_frames_out
     sb      t0, 0(s3)
     addi    a0, s3, 1
     ld      a1, C_ERROR(s1)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 32)
     sb      zero, 0(a0)
     sb      zero, 1(a0)
     addi    s3, a0, 2
@@ -551,7 +551,7 @@ LOCAL_FUNCTION quic_frames_out
     sd      t3, (SC_FRAME + 8)(s10)
     mv      a0, s3
     mv      a1, t0
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 32)
     ld      a1, (SC_FRAME + 8)(s10)
     sd      a1, (FL + 0)(sp)
     sd      a0, (FL + 16)(sp)
@@ -620,7 +620,7 @@ LOCAL_FUNCTION quic_frames_out
     andi    t0, t0, ~SPF_PROBE
     sd      t0, SP_FLAGS(s8)
 90: mv      a0, s3
-    LEAVE   0, 32
+    LEAVE   0, 80
 END_FUNCTION quic_frames_out
 
 /*
@@ -630,7 +630,7 @@ END_FUNCTION quic_frames_out
  * s2 space, s3 p, s4 end, s5 the ranges, s6 index, s7 count kept, s8 the space record.
  */
 LOCAL_FUNCTION quic_ack_frame
-    ENTER   0
+    ENTER   0, 48
     mv      s3, a0
     mv      s4, a1
     sub     t0, s4, s3
@@ -649,7 +649,7 @@ LOCAL_FUNCTION quic_ack_frame
     addi    s3, s3, 1
     mv      a0, s3
     ld      a1, 8(s5)                       # the largest
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     li      a1, 0
     li      t0, SPACE_APP
     bne     s2, t0, 1f
@@ -662,13 +662,13 @@ LOCAL_FUNCTION quic_ack_frame
     li      t0, 0x3FFFFFFF
     bgeu    t0, a1, 1f
     mv      a1, t0
-1:  call    quic_vput
+1:  QUIC_VPUT_WIRE (FL + 0)
     addi    a1, s7, -1
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     ld      t0, 0(s5)
     ld      t1, 8(s5)
     sub     a1, t1, t0                      # the first range
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     li      s6, 1
 2:  bgeu    s6, s7, 3f
     slli    t0, s6, 4
@@ -680,16 +680,16 @@ LOCAL_FUNCTION quic_ack_frame
     addi    a1, a1, -2                      # gap
     sd      t1, SC_FRAME(s10)
     sd      t2, (SC_FRAME + 8)(s10)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     ld      t1, SC_FRAME(s10)
     ld      t2, (SC_FRAME + 8)(s10)
     sub     a1, t2, t1
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     addi    s6, s6, 1
     j       2b
 3:  j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   0, 48
 END_FUNCTION quic_ack_frame
 
 /*
@@ -741,7 +741,7 @@ END_FUNCTION quic_app_pending
  * s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0
+    ENTER   0, 48
     /* HANDSHAKE_DONE */
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_DONE_FRAME
@@ -800,7 +800,7 @@ LOCAL_FUNCTION quic_app_frames
     sb      t0, 0(s3)
     addi    a0, s3, 1
     mv      a1, s6
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     mv      s3, a0
     li      t0, NONE
     sd      t0, C_RETIRE_SEQ(s1)
@@ -826,7 +826,7 @@ LOCAL_FUNCTION quic_app_frames
     sb      t0, 0(s3)
     addi    a0, s3, 1
     LDX     a1, s1, C_RX_MAX
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     mv      s3, a0
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_MAX_DATA
@@ -853,7 +853,7 @@ LOCAL_FUNCTION quic_app_frames
     sb      t0, 0(s3)
     addi    a0, s3, 1
     LDX     a1, s1, C_PEER_MAX
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     mv      s3, a0
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_MAX_STREAMS
@@ -880,7 +880,7 @@ LOCAL_FUNCTION quic_app_frames
     mv      s3, a0
     j       6b
 9:  mv      a0, s3
-    LEAVE   0
+    LEAVE   0, 48
 END_FUNCTION quic_app_frames
 
 /*
@@ -891,7 +891,7 @@ END_FUNCTION quic_app_frames
  * s2 the stream, s7 the stream slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0
+    ENTER   0, 48
     mv      s2, a0
     call    quic_stream_index
     mv      s7, a0
@@ -909,11 +909,11 @@ LOCAL_FUNCTION quic_stream_out
     sb      t0, 0(s3)
     addi    a0, s3, 1
     ld      a1, S_ID(s2)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     ld      a1, S_APP_CODE(s2)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     ld      a1, S_SENT(s2)                  # the final size: the bytes sent
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     mv      s3, a0
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, ~SF_RESET_SEND
@@ -935,9 +935,9 @@ LOCAL_FUNCTION quic_stream_out
     sb      t0, 0(s3)
     addi    a0, s3, 1
     ld      a1, S_ID(s2)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     ld      a1, S_APP_CODE(s2)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     mv      s3, a0
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, ~SF_STOP_SEND
@@ -962,9 +962,9 @@ LOCAL_FUNCTION quic_stream_out
     sb      t0, 0(s3)
     addi    a0, s3, 1
     ld      a1, S_ID(s2)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     ld      a1, S_RX_MAX(s2)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 0)
     mv      s3, a0
     li      a0, FR_MAX_STREAM_DATA
     call    quic_stream_ref
@@ -1063,7 +1063,7 @@ LOCAL_FUNCTION quic_stream_out
     ori     t0, t0, SF_FIN_SENT
     sd      t0, S_FLAGS(s2)
 9:  mv      a0, s3                          # the position after
-    LEAVE   0
+    LEAVE   0, 48
 END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at s2 (slot s7). */
@@ -1084,7 +1084,7 @@ END_FUNCTION quic_stream_ref
  * s2 the stream, s3 the position, s4 end, s5 the packet, s7 the slot.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 64
+    ENTER   0, 112
     sd      a0, (FL + 0)(sp)
     sd      a1, (FL + 8)(sp)
     sd      a2, (FL + 16)(sp)
@@ -1121,9 +1121,9 @@ LOCAL_FUNCTION quic_stream_frame
     sb      t0, 0(s3)
     addi    a0, s3, 1
     ld      a1, S_ID(s2)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 64)
     ld      a1, (FL + 0)(sp)
-    call    quic_vput
+    QUIC_VPUT_WIRE (FL + 64)
     mv      a1, s8
     sd      a1, (FL + 32)(sp)
     sd      a0, (FL + 48)(sp)
@@ -1155,7 +1155,7 @@ LOCAL_FUNCTION quic_stream_frame
     j       9f
 8:  li      a0, -1
 9:  mv      a1, s3                          # the position after
-    LEAVE   0, 64
+    LEAVE   0, 112
 END_FUNCTION quic_stream_frame
 
 /*

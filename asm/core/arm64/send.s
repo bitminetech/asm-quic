@@ -258,7 +258,7 @@ END_FUNCTION quic_packet_finish
  * x26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   0
+    ENTER   0, 48
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -306,7 +306,7 @@ LOCAL_FUNCTION quic_packet_build
     csel    x1, x1, xzr, eq
     mov     x0, x24
     mov     x25, x1
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x24, x0
     cbz     x25, 1f
     ldr     x1, [x19, #C_TOKEN]
@@ -346,7 +346,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   0, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -422,7 +422,7 @@ END_FUNCTION quic_add_ref
  * x20 space, x21 position, x22 end, x23 the packet, x26 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0, 32
+    ENTER   0, 80
     mov     x21, x0
     mov     x22, x1
     ldr     x9, [x19, #C_STATE]             /* closing: CONNECTION_CLOSE alone */
@@ -473,7 +473,7 @@ LOCAL_FUNCTION quic_frames_out
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x19, #C_ERROR]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 32
     strb    wzr, [x0], #1
     mov     x21, x0
     b       23f
@@ -488,7 +488,7 @@ LOCAL_FUNCTION quic_frames_out
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x19, #C_ERROR]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 32
     strb    wzr, [x0], #1
     strb    wzr, [x0], #1
     mov     x21, x0
@@ -535,7 +535,7 @@ LOCAL_FUNCTION quic_frames_out
     stp     x9, x12, [x28, #SC_FRAME]
     mov     x0, x21
     mov     x1, x9
-    bl      quic_vput
+    QUIC_VPUT_WIRE 32
     ldp     x9, x12, [x28, #SC_FRAME]
     mov     x1, x12
     str     x1, [sp, #0]
@@ -602,7 +602,7 @@ LOCAL_FUNCTION quic_frames_out
     bic     x9, x9, #SPF_PROBE
     str     x9, [x26, #SP_FLAGS]
 90: mov     x0, x21
-    LEAVE   0, 32
+    LEAVE   0, 80
 END_FUNCTION quic_frames_out
 
 /*
@@ -612,7 +612,7 @@ END_FUNCTION quic_frames_out
  * x20 space, x21 p, x22 end, x23 the ranges, x24 index, x25 count kept, x26 the space record.
  */
 LOCAL_FUNCTION quic_ack_frame
-    ENTER   0
+    ENTER   0, 48
     mov     x21, x0
     mov     x22, x1
     sub     x9, x22, x21
@@ -630,7 +630,7 @@ LOCAL_FUNCTION quic_ack_frame
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x23, #8]                   /* the largest */
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x1, #0
     cmp     x20, #SPACE_APP
     b.ne    1f
@@ -642,12 +642,12 @@ LOCAL_FUNCTION quic_ack_frame
     MOV64   x9, 0x3FFFFFFF
     cmp     x1, x9
     csel    x1, x1, x9, ls
-1:  bl      quic_vput
+1:  QUIC_VPUT_WIRE 0
     sub     x1, x25, #1
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     ldp     x9, x10, [x23]
     sub     x1, x10, x9                     /* the first range */
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x24, #1
 2:  cmp     x24, x25
     b.hs    3f
@@ -657,15 +657,15 @@ LOCAL_FUNCTION quic_ack_frame
     sub     x1, x12, x11
     sub     x1, x1, #2                      /* gap */
     stp     x10, x11, [x28, #SC_FRAME]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     ldp     x10, x11, [x28, #SC_FRAME]
     sub     x1, x11, x10
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     add     x24, x24, #1
     b       2b
 3:  b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   0, 48
 END_FUNCTION quic_ack_frame
 
 /*
@@ -718,7 +718,7 @@ END_FUNCTION quic_app_pending
  * x23 the packet, x26 the space record.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0
+    ENTER   0, 48
     /* HANDSHAKE_DONE */
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_DONE_FRAME
@@ -774,7 +774,7 @@ LOCAL_FUNCTION quic_app_frames
     strb    w9, [x21], #1
     mov     x0, x21
     mov     x1, x24
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x21, x0
     mov     x9, #NONE
     str     x9, [x19, #C_RETIRE_SEQ]
@@ -800,7 +800,7 @@ LOCAL_FUNCTION quic_app_frames
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x19, #C_RX_MAX]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x21, x0
     ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_MAX_DATA
@@ -827,7 +827,7 @@ LOCAL_FUNCTION quic_app_frames
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x19, #C_PEER_MAX]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x21, x0
     ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_MAX_STREAMS
@@ -854,7 +854,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x21, x0
     b       6b
 9:  mov     x0, x21
-    LEAVE   0
+    LEAVE   0, 48
 END_FUNCTION quic_app_frames
 
 /*
@@ -865,7 +865,7 @@ END_FUNCTION quic_app_frames
  * x20 the stream, x25 the stream generation and slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0
+    ENTER   0, 48
     mov     x20, x0
     bl      quic_stream_index
     mov     x25, x0
@@ -883,11 +883,11 @@ LOCAL_FUNCTION quic_stream_out
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x20, #S_ID]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     ldr     x1, [x20, #S_APP_CODE]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     ldr     x1, [x20, #S_SENT]              /* the final size: the bytes sent */
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x21, x0
     ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_RESET_SEND
@@ -909,9 +909,9 @@ LOCAL_FUNCTION quic_stream_out
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x20, #S_ID]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     ldr     x1, [x20, #S_APP_CODE]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x21, x0
     ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_STOP_SEND
@@ -935,9 +935,9 @@ LOCAL_FUNCTION quic_stream_out
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x20, #S_ID]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     ldr     x1, [x20, #S_RX_MAX]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 0
     mov     x21, x0
     mov     x0, #FR_MAX_STREAM_DATA
     bl      quic_stream_ref
@@ -1033,7 +1033,7 @@ LOCAL_FUNCTION quic_stream_out
     orr     x9, x9, #SF_FIN_SENT
     str     x9, [x20, #S_FLAGS]
 9:  mov     x0, x21                         /* the position after */
-    LEAVE   0
+    LEAVE   0, 48
 END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at x20 (slot x25). */
@@ -1055,7 +1055,7 @@ END_FUNCTION quic_stream_ref
  * x20 the stream, x21 the position, x22 end, x23 the packet, x25 the slot.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 64
+    ENTER   0, 112
     stp     x0, x1, [sp]
     str     x2, [sp, #16]
     mov     x0, #1
@@ -1091,9 +1091,9 @@ LOCAL_FUNCTION quic_stream_frame
     strb    w9, [x21], #1
     mov     x0, x21
     ldr     x1, [x20, #S_ID]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 64
     ldr     x1, [sp]
-    bl      quic_vput
+    QUIC_VPUT_WIRE 64
     mov     x1, x26
     str     x1, [sp, #32]
     str     x0, [sp, #48]
@@ -1124,7 +1124,7 @@ LOCAL_FUNCTION quic_stream_frame
     b       9f
 8:  mov     x0, #-1
 9:  mov     x1, x21                         /* the position after */
-    LEAVE   0, 64
+    LEAVE   0, 112
 END_FUNCTION quic_stream_frame
 
 /*

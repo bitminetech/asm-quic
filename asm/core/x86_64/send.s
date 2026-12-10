@@ -252,7 +252,7 @@ END_FUNCTION quic_packet_finish
  * then the end of the frames, X26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   0
+    ENTER   0, 48
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -300,7 +300,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     C_TOKEN_LEN(%rbx), %rsi
 12: mov     %rsi, X25(%rsp)
     mov     %rax, %rdi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, X24(%rsp)
     cmpq    $0, X25(%rsp)
     je      1f
@@ -350,7 +350,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   0, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -424,7 +424,7 @@ END_FUNCTION quic_add_ref
  * rbp space, r12 position, r13 end.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   0, 32
+    ENTER   0, 80
     mov     %rdi, %r12
     mov     %rsi, %r13
     cmpq    $CS_CLOSING, C_STATE(%rbx)      /* closing: CONNECTION_CLOSE alone */
@@ -471,7 +471,7 @@ LOCAL_FUNCTION quic_frames_out
     movb    $0x1D, (%r12)                   /* the application's close */
     lea     1(%r12), %rdi
     mov     C_ERROR(%rbx), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 64
     movb    $0, (%rax)
     lea     1(%rax), %r12
     jmp     23f
@@ -484,7 +484,7 @@ LOCAL_FUNCTION quic_frames_out
 21: movb    $0x1C, (%r12)
     lea     1(%r12), %rdi
     mov     C_ERROR(%rbx), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 64
     movb    $0, (%rax)
     movb    $0, 1(%rax)
     lea     2(%rax), %r12
@@ -534,7 +534,7 @@ LOCAL_FUNCTION quic_frames_out
     mov     %r8, (SC_FRAME + 8)(%r14)
     mov     %r12, %rdi
     mov     %rcx, %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 64
     mov     %rax, %rdi
     mov     (SC_FRAME + 8)(%r14), %rsi
     mov     %rsi, 32(%rsp)
@@ -604,7 +604,7 @@ LOCAL_FUNCTION quic_frames_out
 85: mov     SC_SPREC(%r14), %rax            /* the probe went */
     andq    $~SPF_PROBE, SP_FLAGS(%rax)
 90: mov     %r12, %rax
-    LEAVE   0, 32
+    LEAVE   0, 80
 END_FUNCTION quic_frames_out
 
 /*
@@ -614,7 +614,7 @@ END_FUNCTION quic_frames_out
  * rbp space, r12 p, r13 end, X23 the ranges, X24 index, X25 count kept, X26 the position.
  */
 LOCAL_FUNCTION quic_ack_frame
-    ENTER   0
+    ENTER   0, 48
     mov     %rdi, %r12
     mov     %rsi, %r13
     mov     %r13, %rax
@@ -635,7 +635,7 @@ LOCAL_FUNCTION quic_ack_frame
     movb    $0x02, (%r12)
     lea     1(%r12), %rdi
     mov     8(%rdx), %rsi                   /* the largest */
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     xor     %esi, %esi
     cmp     $SPACE_APP, %rbp
     jne     1f
@@ -649,16 +649,16 @@ LOCAL_FUNCTION quic_ack_frame
     jbe     1f
     mov     $0x3FFFFFFF, %esi
 1:  mov     %rax, %rdi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %rdi
     mov     X25(%rsp), %rsi
     dec     %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     X23(%rsp), %rcx
     mov     8(%rcx), %rsi
     sub     (%rcx), %rsi                    /* the first range */
     mov     %rax, %rdi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     movq    $1, X24(%rsp)
 2:  mov     X24(%rsp), %rcx
     cmp     X25(%rsp), %rcx
@@ -670,18 +670,18 @@ LOCAL_FUNCTION quic_ack_frame
     sub     8(%rcx), %rsi
     sub     $2, %rsi                        /* gap */
     mov     X26(%rsp), %rdi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     X24(%rsp), %rcx
     shl     $4, %rcx
     add     X23(%rsp), %rcx
     mov     8(%rcx), %rsi
     sub     (%rcx), %rsi
     mov     %rax, %rdi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     incq    X24(%rsp)
     jmp     2b
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   0, 48
 END_FUNCTION quic_ack_frame
 
 /*
@@ -727,7 +727,7 @@ END_FUNCTION quic_app_pending
  * X23 the sequence to retire, then the next stream.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0
+    ENTER   0, 48
     /* HANDSHAKE_DONE */
     testq   $CF_DONE_FRAME, C_FLAGS(%rbx)
     jz      1f
@@ -784,7 +784,7 @@ LOCAL_FUNCTION quic_app_frames
     movb    $0x19, (%r12)
     lea     1(%r12), %rdi
     mov     X23(%rsp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     movq    $NONE, C_RETIRE_SEQ(%rbx)
     mov     $FR_RETIRE, %edi
@@ -810,7 +810,7 @@ LOCAL_FUNCTION quic_app_frames
     movb    $0x10, (%r12)
     lea     1(%r12), %rdi
     mov     C_RX_MAX(%rbx), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~CF_MAX_DATA, C_FLAGS(%rbx)
     mov     $FR_MAX_DATA, %edi
@@ -836,7 +836,7 @@ LOCAL_FUNCTION quic_app_frames
     movb    $0x12, (%r12)
     lea     1(%r12), %rdi
     mov     C_PEER_MAX(%rbx), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~CF_MAX_STREAMS, C_FLAGS(%rbx)
     mov     $FR_MAX_STREAMS, %edi
@@ -864,7 +864,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rax, %r12
     jmp     6b
 9:  mov     %r12, %rax
-    LEAVE   0
+    LEAVE   0, 48
 END_FUNCTION quic_app_frames
 
 /*
@@ -875,7 +875,7 @@ END_FUNCTION quic_app_frames
  * rbp the stream; SC_SLOT its slot.
  */
 LOCAL_FUNCTION quic_stream_out
-    ENTER   0
+    ENTER   0, 48
     mov     %rdi, %rbp
     call    quic_stream_index
     mov     %rax, SC_SLOT(%r14)
@@ -893,13 +893,13 @@ LOCAL_FUNCTION quic_stream_out
     movb    $0x04, (%r12)
     lea     1(%r12), %rdi
     mov     S_ID(%rbp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %rdi
     mov     S_APP_CODE(%rbp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %rdi
     mov     S_SENT(%rbp), %rsi              /* the final size: the bytes sent */
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~SF_RESET_SEND, S_FLAGS(%rbp)
     mov     $FR_RESET, %edi
@@ -920,10 +920,10 @@ LOCAL_FUNCTION quic_stream_out
     movb    $0x05, (%r12)
     lea     1(%r12), %rdi
     mov     S_ID(%rbp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %rdi
     mov     S_APP_CODE(%rbp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~SF_STOP_SEND, S_FLAGS(%rbp)
     mov     $FR_STOP, %edi
@@ -947,10 +947,10 @@ LOCAL_FUNCTION quic_stream_out
     movb    $0x11, (%r12)
     lea     1(%r12), %rdi
     mov     S_ID(%rbp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %rdi
     mov     S_RX_MAX(%rbp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     mov     $FR_MAX_STREAM_DATA, %edi
     call    quic_stream_ref
@@ -1040,7 +1040,7 @@ LOCAL_FUNCTION quic_stream_out
     je      9f
     orq     $SF_FIN_SENT, S_FLAGS(%rbp)
 9:  mov     %r12, %rax                      /* the position after */
-    LEAVE   0
+    LEAVE   0, 48
 END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at rbp (slot at SC_SLOT). */
@@ -1062,7 +1062,7 @@ END_FUNCTION quic_stream_ref
  * X24 the frame overhead, X26 the bytes that fit.
  */
 LOCAL_FUNCTION quic_stream_frame
-    ENTER   0, 64
+    ENTER   0, 112
     mov     %rdi, (32 + 0)(%rsp)
     mov     %rsi, (32 + 8)(%rsp)
     mov     %rdx, (32 + 16)(%rsp)
@@ -1108,10 +1108,10 @@ LOCAL_FUNCTION quic_stream_frame
     movb    %al, (%r12)
     lea     1(%r12), %rdi
     mov     S_ID(%rbp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 96
     mov     %rax, %rdi
     mov     (32 + 0)(%rsp), %rsi
-    call    quic_vput
+    QUIC_VPUT_WIRE 96
     mov     %rax, %rdi
     mov     X26(%rsp), %rsi
     mov     %rsi, 64(%rsp)
@@ -1146,7 +1146,7 @@ LOCAL_FUNCTION quic_stream_frame
     jmp     9f
 8:  mov     $-1, %rax
 9:  mov     %r12, %rdx                      /* the position after */
-    LEAVE   0, 64
+    LEAVE   0, 112
 END_FUNCTION quic_stream_frame
 
 /*

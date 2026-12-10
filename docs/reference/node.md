@@ -42,7 +42,7 @@ The node: config, state, step, events.
 - [`quic_stream_index`](#function-quic_stream_index): gives the slot index of a stream.
 - [`quic_alloc_slot`](#function-quic_alloc_slot): takes a free slot.
 - [`quic_vlen`](#function-quic_vlen): gives the length of a varint.
-- [`quic_vput`](#function-quic_vput): writes a varint.
+- [`quic_vput`](packets.md#function-quic_vput): writes a varint.
 - [`quic_vput2`](#function-quic_vput2): writes a 2-byte varint.
 - [`quic_vget`](#function-quic_vget): reads a varint.
 - [`quic_put16`](#function-quic_put16): writes 2 bytes big endian.
@@ -1430,38 +1430,6 @@ The loader, caller and target assumptions are recorded with the
 | ARM64 | [`Quic.Vlen.ARM64.equal`](../../lean/Proofs/QuicVlenARM64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenARM64.lean) |
 | RISC-V | [`Quic.Vlen.RISCV64.equal`](../../lean/Proofs/QuicVlenRISCV64.lean) | [`EqualExpected`](../../lean/Requirements/QuicVlenRISCV64.lean) |
 
-## Function `quic_vput`
-
-Writes the shortest variable-length integer of v (RFC 9000 section 16).
-
-### Signature
-
-```
-quic_vput(dst, v) -> next
-```
-
-### Arguments
-
-| Name | Role | Type |
-|---|---|---|
-| `dst` | output | 1 to 8 bytes |
-| `v` | input | u64, below 2^62 |
-
-### Function never
-
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
-
-### ABI
-
-- Role: L0.
-- Symbol: `quic_vput`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `v`.
-
 ## Function `quic_vput2`
 
 Writes a 2-byte QUIC variable-length integer.
@@ -2450,14 +2418,6 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 | RISC-V | ✅ |  |  |  |
 
 ### `quic_vlen`
-
-| ISA | Linux | Windows | macOS | `equal` |
-|---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
-
-### `quic_vput`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
