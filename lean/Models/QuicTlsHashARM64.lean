@@ -1,0 +1,50 @@
+import Arm64.Trusted.ISA.Semantics
+import EthLib.Cryptography.Hash.Sha256
+
+/-! Definitions for the Linux AArch64 runner at QUIC commit 4bb018a. -/
+namespace Quic.TlsHash.ARM64
+open Arm64
+
+def words : List (BitVec 32) :=
+  [0xa9ba7bfd, 0x910003fd, 0xa90153f3, 0xa9025bf5, 0xa90363f7,
+   0xa9046bf9, 0xa90573fb, 0x9109a001, 0x910b0000, 0x94002373,
+   0xa94573fb, 0xa9446bf9, 0xa94363f7, 0xa9425bf5, 0xa94153f3,
+   0xa8c67bfd, 0xd65f03c0]
+
+def program (base : BitVec 64) : Program := Program.ofWords base words [] noSyscalls
+
+def bytes (m : Memory) (base : BitVec 64) (n : Nat) : ByteArray :=
+  ((List.range n).map fun i => UInt8.ofNat (m.read8 (base + BitVec.ofNat 64 i)).toNat).toByteArray
+
+def digest (m : Memory) (message : BitVec 64) (n : Nat) : Vector UInt8 32 :=
+  EthLib.Cryptography.Hash.Sha256.hash32 (bytes m message n)
+
+/-- Callee preconditions for the transcript ByteList and disjoint digest. -/
+def ShaEntry (s : State) : Prop :=
+  let p := s.readReg64 .x0
+  let q := s.readReg64 .x1
+  let count := (s.mem.read64 (p + 16)).toNat
+  p.toNat % 8 = 0 ∧ q.toNat % 8 = 0 ∧
+  (s.mem.read64 p).toNat = 7464 ∧ (s.mem.read64 (p + 8)).toNat = 24 ∧
+  count ≤ 7440 ∧ p.toNat + 7464 ≤ 2^64 ∧ q.toNat + 32 ≤ 2^64 ∧
+  (q.toNat + 32 ≤ p.toNat ∨ p.toNat + 7464 ≤ q.toNat) ∧
+  s.mem.canRead p 24 = true ∧ s.mem.canRead (p + 24) count = true ∧
+  s.mem.canWrite q 32 = true ∧ s.status = .Running
+
+/-- Assumed result of `crypto_sha256` from asm-crypto at
+6df4597fa0c3584d5eef4f89cbc647797316853d, linked into the selected runner.
+The caller also provides the 416-byte callee stack, mapped code and ABI. -/
+def ShaReturn (s t : State) : Prop :=
+  let p := s.readReg64 .x0
+  let q := s.readReg64 .x1
+  let expected := (digest s.mem (p + 24) (s.mem.read64 (p + 16)).toNat).toList
+  t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.status = .Running ∧
+  t.readReg64 .x0 = 0 ∧
+  (∀ i, i < 32 → UInt8.ofNat (t.mem.read8 (q + BitVec.ofNat 64 i)).toNat = expected[i]!) ∧
+  (∀ r : Fin 11, t.readReg64 (.gpr (BitVec.ofNat 5 (19 + r.val))) =
+    s.readReg64 (.gpr (BitVec.ofNat 5 (19 + r.val)))) ∧
+  (∀ a, a.toNat < q.toNat ∨ q.toNat + 32 ≤ a.toNat →
+    a.toNat < s.sp.toNat - 416 ∨ s.sp.toNat ≤ a.toNat →
+    t.mem.read8 a = s.mem.read8 a)
+
+end Quic.TlsHash.ARM64
