@@ -1,11 +1,12 @@
 import Requirements.QuicPNDecodeARM64Fixed
+import Proofs.QuicPNDecodeReference
 
 namespace Quic.PNDecode.ARM64Fixed
 
 open Arm64
 
-set_option maxRecDepth 4096
-set_option maxHeartbeats 8000000
+set_option maxRecDepth 16384
+set_option maxHeartbeats 25000000
 
 private def instruction (i : Fin words.length) : Instr :=
   (Arm64.decode words[i.val]).getD (.ret (.gpr 30))
@@ -52,14 +53,17 @@ theorem instructionSchedule (i : Fin words.length) : scheduleAt i = true := by
 
 private def CoreFrame (s t : State) : Prop :=
   t.mem = s.mem ∧ t.status = s.status ∧ t.pc = s.pc + 4 ∧ ptr t 3 = ptr s 3 ∧
-  ptr t 30 = ptr s 30
+  ptr t 30 = ptr s 30 ∧ (∀ r : BitVec 5, 13 ≤ r.toNat → t.regs.read r = s.regs.read r) ∧
+  ambient t = ambient s
 
 set_option linter.unusedSimpArgs false
 
 local macro "solve_core_frame" : tactic => `(tactic|
-  simp [CoreFrame, observe, Program.evalInst, execInstWithSvc, State.advancePC,
+  (simp [CoreFrame, observe, Program.evalInst, execInstWithSvc, State.advancePC,
     State.writeReg, State.writeReg64, State.readReg64, RegFile.read, RegFile.write, ptr,
-    State.setPState, evalLogical, evalAddSub])
+    State.setPState, evalLogical, evalAddSub, ambient]
+   <;> intro r hr
+   <;> (first | (intro h; bv_omega) | (split <;> (first | rfl | bv_omega)))))
 
 private theorem coreFrame (base : Word64) (s : State) (i : Fin words.length)
     (lower : 3 ≤ i.val) (upper : i.val < 42) :
@@ -193,33 +197,45 @@ private def coreTrace (base : Word64) (i : Nat) : Nat → List Event
   | 0 => []
   | n + 1 => (addr base (4 * i), none, none) :: coreTrace base (i + 1) n
 
+private def coreInstructions (i : Nat) : (n : Nat) → i + n ≤ 42 → List Instr
+  | 0, _ => []
+  | n + 1, bound =>
+    instruction ⟨i, by change i < 44; omega⟩ :: coreInstructions (i + 1) n (by omega)
+
+private def runCore (base : Word64) (s : State) (i n : Nat) (bound : i + n ≤ 42) : State :=
+  (coreInstructions i n bound).foldl (fun t op => (program base).evalInst op t) s
+
 private theorem replayCore (base : Word64) (n : Nat) (i : Nat) (s : State)
     (lb : 3 ≤ i) (ub : i + n ≤ 42) (image : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = addr base (4 * i)) :
     ∃ t, Fetched (program base) s (coreTrace base i n) t ∧
       t.mem = s.mem ∧ t.status = .Running ∧ t.pc = addr base (4 * (i + n)) ∧
-      ptr t 3 = ptr s 3 ∧ ptr t 30 = ptr s 30 := by
+      ptr t 3 = ptr s 3 ∧ ptr t 30 = ptr s 30 ∧
+      (∀ r : BitVec 5, 13 ≤ r.toNat → t.regs.read r = s.regs.read r) ∧
+      ambient t = ambient s ∧ t = runCore base s i n ub := by
   induction n generalizing i s with
-  | zero => exact ⟨s, .done s, rfl, running, by simpa using pc, rfl, rfl⟩
+  | zero => exact ⟨s, .done s, rfl, running, by simpa using pc, rfl, rfl, fun _ _ => rfl, rfl, rfl⟩
   | succ n ih =>
     let index : Fin words.length := ⟨i, by change i < 44; omega⟩
     let next := (program base).evalInst (instruction index) s
-    obtain ⟨⟨mem, active, npc, output, link⟩, observed⟩ :=
+    obtain ⟨⟨mem, active, npc, output, link, regs, amb⟩, observed⟩ :=
       coreFrame base s index lb (by change i < 42; omega)
     have nextPC : next.pc = addr base (4 * (i + 1)) := by
       change next.pc = _
       rw [npc, pc]
       simp [addr, Nat.mul_add, BitVec.ofNat_add, BitVec.add_assoc]
-    obtain ⟨t, run, memory, status, finish, out, lr⟩ :=
+    obtain ⟨t, run, memory, status, finish, out, lr, regs', amb', calculated⟩ :=
       ih (i + 1) next (by omega) (by omega) (mem ▸ image) (active.trans running) nextPC
     have fetch : (program base).fetchMem s.mem s.pc = some (instruction index) := by
       rw [pc]
       exact fetchInstruction image index
-    refine ⟨t, ?_, memory.trans mem, status, ?_, out.trans output, lr.trans link⟩
+    refine ⟨t, ?_, memory.trans mem, status, ?_, out.trans output, lr.trans link,
+      fun r preserved => (regs' r preserved).trans (regs r preserved), amb'.trans amb, ?_⟩
     · have executed := Fetched.next running fetch run
       simpa only [coreTrace, observed, pc] using executed
     · rw [finish]
       congr 2 <;> omega
+    · exact calculated
 
 private theorem stableCell (m : Memory) (p a value : Word64)
     (apart : ∀ i, i < 8 → a ≠ p + BitVec.ofNat 64 i) :
@@ -313,7 +329,8 @@ private theorem replayEnd (base : Word64) (s : State) (image : HasImage base s.m
     (allowed : s.mem.canWrite (ptr s 3) 8 = true)
     (apart : separate base (4 * words.length) (ptr s 3) 8) :
     ∃ t, Fetched (program base) s [(addr base 168, none, some (ptr s 3, 8)),
-      (addr base 172, none, none)] t ∧ t.pc = ptr s 30 ∧ t.status = .Running := by
+      (addr base 172, none, none)] t ∧ t.pc = ptr s 30 ∧ t.status = .Running ∧
+      t.mem = s.mem.write64 (ptr s 3) (ptr s 7) ∧ t.regs = s.regs ∧ ambient t = ambient s := by
   let stored := (s.setMem (s.mem.write64 (ptr s 3) (ptr s 7))).advancePC
   let returned := stored.setPC (ptr s 30)
   have execute : (program base).evalInst (.str .X64 (.gpr 7) (.Offset (.gpr 3) 0)) s = stored := by
@@ -338,16 +355,237 @@ private theorem replayEnd (base : Word64) (s : State) (image : HasImage base s.m
     simpa only [secondObs] using
       (Fetched.next (show stored.status = .Running from run) returnedFetch
         (Fetched.done ((program base).evalInst (.ret (.gpr 30)) stored)))
-  refine ⟨returned, ?_, rfl, run⟩
+  refine ⟨returned, ?_, rfl, run, rfl, rfl, rfl⟩
   rw [← firstObs]
   rw [← execute] at last
   exact Fetched.next run fetch last
 
+private theorem subResult (x y : Word64) :
+    (AddWithCarry64 x (~~~y) true).1 = x - y := by
+  simp [AddWithCarry64, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
+  calc
+    1#64 + (~~~y + x) = (1#64 + ~~~y) + x := (BitVec.add_assoc _ _ _).symm
+    _ = x + (1#64 + ~~~y) := BitVec.add_comm _ _
+    _ = x + (~~~y + 1#64) := congrArg (fun w => x + w) (BitVec.add_comm _ _)
+
+
+private def compareFlags (a b : Word64) : PState := (AddWithCarry64 a (~~~b) true).2
+
+private theorem compareCarry (a b : Word64) : (compareFlags a b).c = decide (b.toNat ≤ a.toNat) := by
+  have maxA := a.isLt
+  have maxB := b.isLt
+  let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change sum.msb = _
+  rw [BitVec.msb_eq_decide, sumNat]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  omega
+
+private theorem compareZero (a b : Word64) : (compareFlags a b).z = decide (a.toNat = b.toNat) := by
+  let sum : BitVec 65 := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    have maxA := a.isLt
+    have maxB := b.isLt
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change (sum.setWidth 64 == 0#64) = _
+  have resultNat : (sum.setWidth 64).toNat = (2^64 - b.toNat + a.toNat) % 2^64 := by
+    rw [BitVec.toNat_setWidth, sumNat]
+  by_cases h : a.toNat = b.toNat
+  · have he : sum.setWidth 64 = 0#64 := by
+      apply BitVec.eq_of_toNat_eq
+      have bounded := b.isLt
+      rw [resultNat]
+      change _ = 0
+      omega
+    simp [he, h]
+  · have he : sum.setWidth 64 ≠ 0#64 := by
+      intro hzero
+      have result := congrArg BitVec.toNat hzero
+      rw [resultNat] at result
+      change _ = 0 at result
+      have maxA := a.isLt
+      have maxB := b.isLt
+      omega
+    simp [he, h]
+
+
+private theorem addResult (x y : Word64) :
+    (AddWithCarry64 x y false).1 = x + y := by
+  simp [AddWithCarry64, BitVec.setWidth_add, BitVec.add_comm]
+
+
+private theorem shiftOne (old x : Word64) : evalBitfield .W64 .UBFM old x 1 63 = x >>> (1 : Nat) := by
+  have eq : (BitfieldOp.UBFM == BitfieldOp.UBFM) = true := by decide
+  simp [evalBitfield, eq]
+
+private theorem cc (a b : Word64) : (AddWithCarry64 a (~~~b) true).2.c = decide (b ≤ a) := by
+  rw [← show compareFlags a b = (AddWithCarry64 a (~~~b) true).2 from rfl, compareCarry]
+  apply Bool.eq_iff_iff.mpr
+  simp [BitVec.le_def]
+
+private theorem cz (a b : Word64) : (AddWithCarry64 a (~~~b) true).2.z = (a == b) := by
+  rw [← show compareFlags a b = (AddWithCarry64 a (~~~b) true).2 from rfl, compareZero]
+  apply Bool.eq_iff_iff.mpr
+  simp [BitVec.toNat_inj]
+
+private theorem subWidth (w : Word64) :
+    (AddWithCarry64 w 18446744073709551607#64 true).1 = w - 8 := subResult w 8
+
+private theorem cLimit (x : Word64) :
+    (AddWithCarry64 x 13835058055282163711#64 true).2.c = decide (4611686018427387904#64 ≤ x) := cc x 4611686018427387904
+
+private theorem zLimit (x : Word64) :
+    (AddWithCarry64 x 13835058055282163711#64 true).2.z = (x == 4611686018427387904#64) := cz x 4611686018427387904
+
+private theorem zZero (x : Word64) :
+    (AddWithCarry64 x 18446744073709551615#64 true).2.z = (x == 0#64) := cz x 0
+
+private theorem hiCondition (x y : Word64) : (y ≤ x ∧ x ≠ y) ↔ y < x := by bv_omega
+private theorem lsCondition (x y : Word64) : (x < y ∨ x = y) ↔ x ≤ y := by bv_omega
+private theorem impliesDisjunction (p q : Prop) : (p → q) ↔ ¬p ∨ q := by
+  classical
+  by_cases h : p <;> simp [h]
+
+private theorem lsConditionNot (x y : Word64) : (¬ y ≤ x ∨ x = y) ↔ x ≤ y := by bv_omega
+private theorem hiConditionNot (x y : Word64) : (¬ x < y ∧ x ≠ y) ↔ y < x := by bv_omega
+private theorem selectLt (x y a b : Word64) :
+    (if y ≤ x then a else b) = (if x < y then b else a) := by
+  by_cases h : x < y
+  · have h' : ¬y ≤ x := BitVec.not_le.mpr h
+    simp only [if_pos h, if_neg h']
+  · have h' : y ≤ x := BitVec.not_lt.mp h
+    simp only [if_neg h, if_pos h']
+
+private def setupOps : List Instr :=
+  [(.addSubImm .W64 .SUB (.gpr 4) (.gpr 1) 0x008#12 false),
+   (.logicalImm .W64 .ANDS .xzr (.gpr 4) 0xffffffffffffffe7#64),
+   (.condSelect .W64 .CSINC (.gpr 10) .xzr .xzr .EQ),
+   (.addSubImm .W64 .ADD (.gpr 2) (.gpr 2) 0x001#12 false),
+   (.moveWide .W64 .MOVZ (.gpr 9) 0x4000#16 48),
+   (.addSubShift .W64 .SUBS .xzr (.gpr 2) (.gpr 9) .LSL 0),
+   (.condSelect .W64 .CSINC (.gpr 11) .xzr .xzr .LS),
+   (.logicalShift .W64 .ORR (.gpr 10) (.gpr 10) (.gpr 11) .LSL 0),
+   (.moveWide .W64 .MOVZ (.gpr 4) 0x0001#16 0),
+   (.dataProc2 .W64 .LSLV (.gpr 4) (.gpr 4) (.gpr 1)),
+   (.addSubShift .W64 .SUBS .xzr (.gpr 0) (.gpr 4) .LSL 0),
+   (.condSelect .W64 .CSINC (.gpr 11) .xzr .xzr .CC),
+   (.bitfield .W64 .UBFM (.gpr 5) (.gpr 4) 1 63),
+   (.dataProc2 .W64 .LSRV (.gpr 7) (.gpr 2) (.gpr 1)),
+   (.dataProc2 .W64 .LSLV (.gpr 7) (.gpr 7) (.gpr 1)),
+   (.addSubShift .W64 .ADD (.gpr 7) (.gpr 7) (.gpr 0) .LSL 0)]
+
+private def setup (base : Word64) (s : State) : State :=
+  setupOps.foldl (fun t i => (program base).evalInst i t) s
+
+private def adjustOps : List Instr :=
+  [(.addSubShift .W64 .SUBS (.gpr 6) (.gpr 7) (.gpr 4) .LSL 0),
+   (.condSelect .W64 .CSEL (.gpr 6) (.gpr 6) (.gpr 7) .CS),
+   (.addSubShift .W64 .ADD (.gpr 8) (.gpr 2) (.gpr 5) .LSL 0),
+   (.addSubShift .W64 .SUBS .xzr (.gpr 7) (.gpr 8) .LSL 0),
+   (.condSelect .W64 .CSEL (.gpr 6) (.gpr 6) (.gpr 7) .HI),
+   (.addSubShift .W64 .ADD (.gpr 12) (.gpr 7) (.gpr 4) .LSL 0),
+   (.addSubShift .W64 .SUB (.gpr 8) (.gpr 9) (.gpr 4) .LSL 0),
+   (.addSubShift .W64 .SUBS .xzr (.gpr 7) (.gpr 8) .LSL 0),
+   (.condSelect .W64 .CSEL (.gpr 12) (.gpr 12) (.gpr 6) .CC),
+   (.addSubShift .W64 .ADD (.gpr 8) (.gpr 7) (.gpr 5) .LSL 0),
+   (.addSubShift .W64 .SUBS .xzr (.gpr 8) (.gpr 2) .LSL 0),
+   (.condSelect .W64 .CSEL (.gpr 7) (.gpr 12) (.gpr 6) .LS)]
+
+private def adjust (base : Word64) (s : State) : State :=
+  adjustOps.foldl (fun t i => (program base).evalInst i t) s
+
+private def finalizeOps : List Instr :=
+  [(.addSubShift .W64 .SUBS .xzr (.gpr 7) (.gpr 9) .LSL 0),
+   (.condSelect .W64 .CSINC (.gpr 12) .xzr .xzr .CC),
+   (.logicalShift .W64 .ORR (.gpr 11) (.gpr 11) (.gpr 12) .LSL 0),
+   (.moveWide .W64 .MOVZ (.gpr 8) 0x0003#16 0),
+   (.addSubImm .W64 .SUBS .xzr (.gpr 11) 0x000#12 false),
+   (.condSelect .W64 .CSEL (.gpr 0) (.gpr 8) .xzr .NE),
+   (.moveWide .W64 .MOVZ (.gpr 8) 0x0002#16 0),
+   (.addSubImm .W64 .SUBS .xzr (.gpr 10) 0x000#12 false),
+   (.condSelect .W64 .CSEL (.gpr 0) (.gpr 8) (.gpr 0) .NE),
+   (.addSubImm .W64 .SUBS .xzr (.gpr 0) 0x000#12 false),
+   (.condSelect .W64 .CSEL (.gpr 7) (.gpr 7) .xzr .EQ)]
+
+private def finalize (base : Word64) (s : State) : State :=
+  finalizeOps.foldl (fun t i => (program base).evalInst i t) s
+
+private theorem bodyOpsExact :
+    setupOps ++ adjustOps ++ finalizeOps = coreInstructions 3 39 (by decide) := by decide +kernel
+
+private def body (base : Word64) (s : State) : State := finalize base (adjust base (setup base s))
+
+private theorem setupValues (base : Word64) (s : State) :
+    let width := ptr s 1
+    let expected := ptr s 2 + 1
+    let shift := width.toNat % 64
+    let window : Word64 := 1#64 <<< shift
+    let initial := (expected >>> shift <<< shift) + ptr s 0
+    let t := setup base s
+    ptr t 2 = expected ∧ ptr t 4 = window ∧ ptr t 5 = window >>> (1 : Nat) ∧
+    ptr t 7 = initial ∧ ptr t 9 = 1#64 <<< (62 : Nat) ∧
+    ptr t 10 = (if (width - 8) &&& ~~~24 ≠ 0 ∨ 1#64 <<< (62 : Nat) < expected then 1 else 0) ∧
+    ptr t 11 = (if window ≤ ptr s 0 then 1 else 0) := by
+  simp [setup, setupOps, ptr, Program.evalInst, execInstWithSvc, State.advancePC,
+    State.writeReg, State.readReg, State.readReg64, State.writeReg64, RegFile.read, RegFile.write,
+    evalLogical, evalAddSub, State.setPState, shiftVal, shift64, execDataProc2, execBitfield,
+    shiftOne, addResult, subResult, subWidth, cc, cz, cLimit, zLimit, zZero, ConditionHolds,
+    hiCondition, lsCondition, lsConditionNot, hiConditionNot, selectLt, BitVec.not_le]
+  split <;> split <;> rename_i h k <;> simp_all
+
+private theorem adjustValues (base : Word64) (s : State) :
+    let initial := ptr s 7
+    let lower := if ptr s 4 ≤ initial then initial - ptr s 4 else initial
+    let lower := if ptr s 2 + ptr s 5 < initial then lower else initial
+    let upper := if initial < ptr s 9 - ptr s 4 then initial + ptr s 4 else lower
+    let t := adjust base s
+    ptr t 7 = (if initial + ptr s 5 ≤ ptr s 2 then upper else lower) ∧
+    ptr t 9 = ptr s 9 ∧ ptr t 10 = ptr s 10 ∧ ptr t 11 = ptr s 11 := by
+  simp [adjust, adjustOps, ptr, Program.evalInst, execInstWithSvc, State.advancePC,
+    State.writeReg, State.readReg, State.readReg64, State.writeReg64, RegFile.read, RegFile.write,
+    evalLogical, evalAddSub, State.setPState, shiftVal, shift64, execDataProc2, execBitfield,
+    shiftOne, addResult, subResult, subWidth, cc, cz, cLimit, zLimit, zZero, ConditionHolds,
+    hiCondition, lsCondition, lsConditionNot, hiConditionNot, selectLt, BitVec.not_le]
+
+private theorem finishValues (base : Word64) (s : State) (tr arg : Prop)
+    [Decidable tr] [Decidable arg]
+    (packetFlag : ptr s 11 = (if tr then 1 else 0))
+    (argFlag : ptr s 10 = (if arg then 1 else 0)) :
+    let packet := if tr ∨ ptr s 9 ≤ ptr s 7 then 3 else 0
+    let status := if arg then 2 else packet
+    (ptr (finalize base s) 0, ptr (finalize base s) 7) =
+      (status, if status = 0 then ptr s 7 else 0) := by
+  simp [finalize, finalizeOps, ptr, Program.evalInst, execInstWithSvc, State.advancePC,
+    State.writeReg, State.readReg, State.readReg64, State.writeReg64, RegFile.read, RegFile.write,
+    evalLogical, evalAddSub, State.setPState, shiftVal, shift64, execDataProc2, execBitfield,
+    shiftOne, addResult, subResult, subWidth, cc, cz, cLimit, zLimit, zZero, ConditionHolds,
+    hiCondition, lsCondition, lsConditionNot, hiConditionNot, selectLt, BitVec.not_le]
+  have trWord : s.regs.regs 11#5 = (if tr then 1 else 0) := packetFlag
+  have argWord : s.regs.regs 10#5 = (if arg then 1 else 0) := argFlag
+  rw [trWord, argWord]
+  by_cases p : tr <;> by_cases a : arg <;> simp [p, a, ← BitVec.not_le]
+
+private theorem symbolic (base : Word64) (s : State) :
+    (ptr (body base s) 0, ptr (body base s) 7) = selectedWords (ptr s 0) (ptr s 1) (ptr s 2) := by
+  obtain ⟨expected, win, half, initial, lim, badArg, badTrunc⟩ := setupValues base s
+  obtain ⟨candidate, lim', badArg', badTrunc'⟩ := adjustValues base (setup base s)
+  rw [lim] at lim'
+  rw [badArg] at badArg'
+  rw [badTrunc] at badTrunc'
+  rw [expected, win, half, initial, lim] at candidate
+  unfold body
+  rw [finishValues _ _ _ _ badTrunc' badArg', lim', candidate]
+  rfl
+
 /-- Execution has the exact architectural trace for every valid entry. The
 loaded three words may be arbitrary. -/
-theorem fetchedFixedTrace (base : Word64) (s : State) (e : Entry base s) :
-    ∃ t, Fetched (program base) s (fixedTrace base s) t ∧ t.pc = ptr s 30 ∧
-      t.status = .Running := by
+private theorem executeFixed (base : Word64) (s : State) (e : Entry base s) :
+    ∃ t, Fetched (program base) s (fixedTrace base s) t ∧ t.mem = outputMemory s ∧
+      NormalReturn s t := by
   let a := load s 0
   let b := load a 1
   let c := load b 2
@@ -361,7 +599,7 @@ theorem fetchedFixedTrace (base : Word64) (s : State) (e : Entry base s) :
     (by simpa [addr] using e.pc) e.truncReadable
   have h1 := replayLoad base a 1 (by decide) e.image e.running apc e.bitsReadable
   have h2 := replayLoad base b 2 (by decide) e.image e.running bpc e.largestReadable
-  obtain ⟨v, core, mem, run, pc, out, lr⟩ := replayCore base 39 3 c (by decide) (by decide)
+  obtain ⟨v, core, mem, run, pc, out, lr, regs, amb, calculated⟩ := replayCore base 39 3 c (by decide) (by decide)
     e.image e.running cpc
   have writable : v.mem.canWrite (ptr v 3) 8 = true := by
     rw [mem, out]
@@ -369,17 +607,42 @@ theorem fetchedFixedTrace (base : Word64) (s : State) (e : Entry base s) :
   have apart : separate base (4 * words.length) (ptr v 3) 8 := by
     rw [out]
     exact e.outputCode
-  obtain ⟨t, tail, retPC, retRun⟩ := replayEnd base v (mem ▸ e.image) run pc writable apart
+  obtain ⟨t, tail, retPC, retRun, tmem, tregs, tamb⟩ := replayEnd base v (mem ▸ e.image) run pc writable apart
   rw [out] at tail
-  refine ⟨t, ?_, retPC.trans lr, retRun⟩
-  exact fetchedJoin h0 (fetchedJoin h1 (fetchedJoin h2 (fetchedJoin core tail)))
+  have computed : (ptr v 0, ptr v 7) = resultWords (reference s) := by
+    rw [calculated]
+    unfold runCore
+    rw [← bodyOpsExact]
+    simp only [List.foldl_append]
+    change (ptr (body base c) 0, ptr (body base c) 7) = _
+    rw [symbolic, selectedWords_correct]
+    rfl
+  have ok : ptr v 0 = (reference s).status := congrArg Prod.fst computed
+  have value := congrArg Prod.snd computed
+  have tpc : t.pc = ptr s 30 := retPC.trans lr
+  have unchanged : ambient t = ambient s := tamb.trans amb
+  have nonvol (r : BitVec 5) (preserved : 13 ≤ r.toNat) :
+      t.regs.read r = s.regs.read r := by
+    rw [tregs, regs r preserved]
+    have n0 : r ≠ 0#5 := by bv_omega
+    have n1 : r ≠ 1#5 := by bv_omega
+    have n2 : r ≠ 2#5 := by bv_omega
+    simp [c, b, a, load, State.advancePC, State.writeReg64, RegFile.write, RegFile.read, if_neg n0, if_neg n1, if_neg n2]
+  have outmem : t.mem = outputMemory s := by
+    rw [tmem, mem, out]
+    change s.mem.write64 (ptr s 3) (ptr v 7) = _
+    unfold outputMemory
+    cases h : reference s <;> simp [h, resultWords] at value ⊢ <;> rw [value]
+  have sp : (ambient t).sp = (ambient s).sp := congrArg State.sp unchanged
+  refine ⟨t, ?_, outmem, tpc, sp, retRun, ?_, nonvol, unchanged⟩
+  · exact fetchedJoin h0 (fetchedJoin h1 (fetchedJoin h2 (fetchedJoin core tail)))
+  · simpa [ptr, State.readReg64, tregs] using ok
 
-theorem confidentialTrace (base : Word64) (s t : State) (inputs : SamePublicInputs base s t) :
-    ∃ s' t' trace, Fetched (program base) s trace s' ∧ Fetched (program base) t trace t' ∧
-      s'.pc = ptr s 30 ∧ t'.pc = ptr t 30 ∧ s'.status = .Running ∧ t'.status = .Running := by
+private theorem completePublicTrace : PublicTrace := by
+  intro base s t inputs
   obtain ⟨es, et, pointers, _⟩ := inputs
-  obtain ⟨s', left, leftPC, leftRun⟩ := fetchedFixedTrace base s es
-  obtain ⟨t', right, rightPC, rightRun⟩ := fetchedFixedTrace base t et
+  obtain ⟨s', left, _, leftRun⟩ := executeFixed base s es
+  obtain ⟨t', right, _, rightRun⟩ := executeFixed base t et
   have shared : fixedTrace base s = fixedTrace base t := by
     unfold fixedTrace
     apply List.map_congr_left
@@ -394,6 +657,9 @@ theorem confidentialTrace (base : Word64) (s t : State) (inputs : SamePublicInpu
         exact congrArg (fun a => some (a, 8)) p
       · rfl
     rw [reads]
-  exact ⟨s', t', fixedTrace base s, left, shared.symm ▸ right, leftPC, rightPC, leftRun, rightRun⟩
+  exact ⟨s', t', fixedTrace base s, left, shared.symm ▸ right, leftRun, rightRun⟩
+
+
+theorem equal : Contract ∧ PublicTrace := ⟨executeFixed, completePublicTrace⟩
 
 end Quic.PNDecode.ARM64Fixed
