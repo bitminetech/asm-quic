@@ -45,7 +45,23 @@ The expected-only source archive and olean closure are externally frozen
 with SHA-256 `45a4d31f3b50d9ba07ac87629af07e933ffd485013b7870499a9fe309ca14d33`
 and `3d451805d4a6882f7e43d56d46d06ac0603c950f550a6efc18de73de11f82ccc`,
 respectively. Section 8 trace, confidentiality, and target artifact binding,
-and the x86-64 and RISC-V proofs, remain open.
+and the RISC-V proof, remain open.
+
+The [Linux x86-64 caller theorem](../../lean/Proofs/QuicTlsHashX86_64Equal.lean)
+follows the exact linked 48-byte caller from the 24ad020 development runner.
+It composes ten fetched instructions, the assumed linked SHA-256 callee
+transition, and eight fetched instructions. It establishes the original
+transcript digest, zero status, the preserved registers, the return address
+and stack pointer, and a bytewise memory frame. The x86-64 memory model is
+total. The entry environment supplies ownership and access to the mapped
+regions, including the callee's 504-byte stack frame. Fresh Lean 4.29.1
+replay compiled the five proof modules against the independently frozen
+[x86-64 expected statement](../../lean/Expected/QuicTlsHashX86_64.lean).
+Its axiom audit reported `propext`, `Classical.choice` and `Quot.sound`.
+The frozen source and olean archive SHA-256 digests are
+`8def7d0bc9644942c3937129eea4c079e66e9bab7a4896bd7ea8edf42672f32e` and
+`d324e9a776100e6f20db8c1c592f681f95d87309ca01708d518d14fe65573646`.
+The macOS and Windows target profiles remain open.
 
 The Linux x86-64, ARM64 and RISC-V development runners at integrated QUIC
 commit `3ec5674f9a431ab471f03ac2fd9af86fccaca2f6` passed the `handshake`
