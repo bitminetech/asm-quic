@@ -238,4 +238,21 @@ theorem executeDecoded_composed (s : State) (base : BitVec 64)
   rw [loads.1, loads.2.1, loads.2.2]
   rfl
 
+/-- Scoped decoded-list result; fetch, full ABI and frame remain separate. -/
+theorem executeDecoded_effect (s : State) (base : BitVec 64)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true) :
+    let t := executeDecoded base s
+    t.mem = s.mem.write64 (s.readReg64 (.gpr 1))
+      (BitVec.ofNat 64 (Quic.Get24.reference
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0))))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 1)))
+        (UInt8.ofBitVec (s.mem.read8 (s.readReg64 (.gpr 0) + 2))))) ∧
+    t.readReg64 (.gpr 0) = 0 ∧ t.pc = s.readReg64 (.gpr 30) ∧
+    t.sp = s.sp ∧ t.status = s.status := by
+  rw [executeDecoded_composed s base h0 h1 h2]
+  exact composed_effect s base writable
+
 end Quic.Get24.ARM64
