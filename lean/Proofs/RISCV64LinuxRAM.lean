@@ -2,6 +2,7 @@
 -- Ordinary-RAM translation and permissions are explicit caller premises.
 import Models.RISCV64LinuxRAM
 import LeanRV64D.InstsEnd
+import Init.Data.BitVec.Bitblast
 
 namespace Quic.RISCV64.LinuxRAM
 
@@ -201,5 +202,115 @@ theorem mappedBytes_four (mapping : LinuxMapping) (a : Address) :
     (mapping.byteAt (a + 3#64) ++ mapping.byteAt (a + 2#64)) ++
       (mapping.byteAt (a + 1#64) ++ mapping.byteAt a)
   exact BitVec.append_assoc'.symm
+
+theorem virtualByteWrite {s : RAMMachine} {address physical : Address}
+    (ram : OrdinaryByteWrite s address physical) (byte : BitVec 8) :
+    (vmem_write_addr (.Virtaddr address) 1 byte (.Store .Data) false false false).run s =
+      .ok (.Ok true) (patchRAM s physical byte) := by
+  obtain ⟨status, storedStatus, userPrivilege⟩ := ram.mstatus
+  obtain ⟨mode, selected⟩ := ram.translationMode
+  have ms := run_read s .mstatus status storedStatus
+  have pl := run_read s .cur_privilege .User ram.user
+  have priv : (effectivePrivilege (.Store .Data) status .User).run s = .ok .User s := by
+    simp [effectivePrivilege, userPrivilege]
+  have align : is_aligned_vaddr (.Virtaddr address) 1 = true := by
+    simp [is_aligned_vaddr]
+  have storeAddress := ram.trans
+  have permit := ram.permit
+  have page := ram.page
+  have data := ram.data byte
+  have low : Sail.BitVec.extractLsb byte 7 0 = byte := by
+    change byte.extractLsb' 0 8 = byte
+    apply BitVec.eq_of_toNat_eq
+    simp
+  simp only [EStateM.run] at ms pl priv selected storeAddress permit page data
+  simp [vmem_write_addr, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk,
+    ExceptT.bind, ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM,
+    MonadLiftT.monadLift, MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run,
+    bind, EStateM.bind, pure, EStateM.pure, align, Functions.not, bits_of_virtaddr, page, ms, pl, priv,
+    selected, sys_misaligned_order_decreasing, storeAddress, permit, data, low, PreSail.assert,
+    is_store_conditional]
+
+theorem read_word_aligned (address : Address) (aligned : address.toNat % 8 = 0) :
+    is_aligned_vaddr (.Virtaddr address) 8 = true := by
+  change (Int.tmod (Int.ofNat address.toNat) 8 == 0) = true
+  have remainder : (Int.ofNat address.toNat).tmod 8 = Int.ofNat (address.toNat % 8) :=
+    (Int.tmod_eq_emod_of_nonneg (a := Int.ofNat address.toNat) (b := 8)
+      (Int.natCast_nonneg _)).trans (Int.ofNat_mod_ofNat _ _)
+  rw [remainder, aligned]
+  rfl
+
+set_option cbv.warning false in
+theorem read_word_single_page (s : RAMMachine) (address : Address) (aligned : address.toNat % 8 = 0) :
+    (split_on_page_boundary address 8).run s = .ok (8, 0) s := by
+  have low : address &&& 7#64 = 0#64 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and]
+    change address.toNat &&& (2^3 - 1) = 0
+    rwa [Nat.and_two_pow_sub_one_eq_mod]
+  have index : Sail.BitVec.subInt (Sail.BitVec.addInt address (↑(8 : Nat) : Int)) 1 = address + 7#64 := by
+    change address + 8#64 - 1#64 = address + 7#64
+    rw [BitVec.sub_eq_add_neg, BitVec.add_assoc]
+    rfl
+  have same : address &&& 0xfffffffffffff000#64 = (address + 7#64) &&& 0xfffffffffffff000#64 := by
+    rw [BitVec.add_eq_or_of_and_eq_zero _ _ low, BitVec.and_or_distrib_right]
+    change address &&& 0xfffffffffffff000#64 =
+      address &&& 0xfffffffffffff000#64 ||| 0#64
+    rw [BitVec.or_zero]
+  have adjacent : (address &&& 0xfffffffffffff000#64 ==
+      (address + 7#64) &&& 0xfffffffffffff000#64) = true := by
+    rw [← same]
+    simp
+  unfold split_on_page_boundary
+  dsimp only
+  split
+  · rfl
+  · rename_i different
+    apply False.elim
+    apply different
+    have result : (address &&& 0xfffffffffffff000#64 ==
+      (Sail.BitVec.subInt (Sail.BitVec.addInt address (↑(8 : Nat) : Int)) 1) &&& 0xfffffffffffff000#64) = true := by
+      rw [index]
+      exact adjacent
+    conv =>
+      lhs
+      arg 1
+      arg 2
+      cbv
+    conv =>
+      lhs
+      arg 2
+      arg 2
+      cbv
+    exact result
+
+set_option maxHeartbeats 4500000 in
+set_option maxRecDepth 20000 in
+theorem word_vmem_from_RAM {mapping : LinuxMapping} {s : RAMMachine} {address : Address}
+    (status : BitVec 64) (mode : SATPMode)
+    (atStatus : s.regs.get? .mstatus = some status) (mp : _get_Mstatus_MPRV status = 0#1)
+    (user : s.regs.get? .cur_privilege = some .User)
+    (translateMode : (translationMode .User).run s = .ok mode s)
+    (ram : OrdinaryRead mapping s address 8 (.Load .Data))
+    (aligned : address.toNat % 8 = 0) :
+    (vmem_read_addr (.Virtaddr address) 8 (.Load .Data) false false false).run s =
+      .ok (.Ok (mappedBytes mapping address 8)) s := by
+  obtain ⟨physical, addr, read⟩ := ram.mapped
+  have permission : (translate_and_read_value (.Virtaddr address) 8 (.Load .Data) false false false).run s =
+      .ok (.Ok (.Physaddr physical, mappedBytes mapping address 8)) s := by
+    simp [translate_and_read_value, addr, read]
+  have effective : (effectivePrivilege (.Load .Data) status .User).run s = .ok .User s := by
+    simp [effectivePrivilege, mp]
+  have stepPage := read_word_single_page s address aligned
+  have align := read_word_aligned address aligned
+  have hStatus := run_read s .mstatus status atStatus
+  have hUser := run_read s .cur_privilege .User user
+  simp only [EStateM.run] at permission effective stepPage hStatus hUser translateMode
+  simp [vmem_read_addr, SailME.run, PreSailME.run, ExceptT.run, ExceptT.mk, ExceptT.bind,
+    ExceptT.bindCont, ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift,
+    MonadLift.monadLift, Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind,
+    pure, EStateM.pure, align, stepPage, hStatus, hUser, effective, translateMode, permission,
+    Functions.not, sys_misaligned_order_decreasing, bits_of_virtaddr, zeros,
+    Sail.BitVec.updateSubrange, Sail.BitVec.updateSubrange', BitVec.zeroExtend]
 
 end Quic.RISCV64.LinuxRAM
