@@ -216,4 +216,35 @@ theorem whole_call_frame (s : Cpu) (address : Val) (running : s.ms = none)
   rw [(whole_call s running target).1]
   simp_all [Mem.read_write_ne]
 
+
+/-- An output disjoint from the return slot cannot alter the continuation. -/
+theorem body_preserves_return (s : Cpu) (running : s.ms = none)
+    (disjoint : ∀ i j, i < 8 → j < 3 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    (executeBody s).mem.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+  apply Mem.readN_congr
+  intro i hi
+  rw [(body_effect s running).1]
+  have h0 := disjoint i 0 hi (by decide)
+  have h1 := disjoint i 1 hi (by decide)
+  have h2 := disjoint i 2 hi (by decide)
+  simp_all [Mem.read_write_ne]
+
+set_option maxHeartbeats 400000 in
+/-- With a disjoint return slot, execution returns to the original continuation. -/
+theorem whole_call_disjoint (s : Cpu) (running : s.ms = none)
+    (disjoint : ∀ i j, i < 8 → j < 3 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j)
+    (target : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    (execute s).rip = s.mem.readSize .q s.regs.rsp := by
+  have same := body_preserves_return s running disjoint
+  have valid : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true := by
+    rwa [same]
+  have body := body_effect s running
+  have live : (executeBody s).ms = none := body.2.2.2.1
+  have stack : (executeBody s).regs.rsp = s.regs.rsp := body.2.2.1
+  have ret := return_effect (executeBody s) live (by simpa only [stack] using valid)
+  change (step ⟨.ret, 1⟩ (executeBody s)).rip = s.mem.readSize .q s.regs.rsp
+  rw [ret.1, stack, same]
+
 end Quic.Put24.X86_64
