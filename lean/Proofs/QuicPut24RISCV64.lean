@@ -111,4 +111,47 @@ theorem decode_return (m : Machine)
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register, compressed, ↓reduceIte]
   rfl
 
+def put (s : Machine) (r : Register) (v : RegisterType r) : Machine :=
+  { s with regs := s.regs.insert r v }
+
+private theorem run_read (m : Machine) (r : Register) (v : RegisterType r)
+    (h : m.regs.get? r = some v) :
+    (LeanRV64D.readReg r).run m = .ok v m := by
+  unfold LeanRV64D.readReg PreSail.readReg
+  rw [run_bind]
+  have hg : (get : SailM Machine).run m = .ok m m := rfl
+  rw [hg]
+  simp only
+  rw [h]
+  rfl
+
+theorem shift16 (s : Machine) (v : BitVec 64) (known : s.regs.get? .x12 = some v) :
+    (execute_SHIFTIOP 16 (r 12) (r 5) .SRLI).run s =
+      .ok (.Retire_Success ()) (put s .x5 (v >>> 16)) := by
+  have read : (rX_bits (r 12)).run s = .ok v s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 v known]
+  simp only [execute_SHIFTIOP, run_bind, read, run_pure]
+  rfl
+
+theorem shift8 (s : Machine) (v : BitVec 64) (known : s.regs.get? .x12 = some v) :
+    (execute_SHIFTIOP 8 (r 12) (r 5) .SRLI).run s =
+      .ok (.Retire_Success ()) (put s .x5 (v >>> 8)) := by
+  have read : (rX_bits (r 12)).run s = .ok v s := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 v known]
+  simp only [execute_SHIFTIOP, run_bind, read, run_pure]
+  rfl
+
+theorem expand_load : execute_C_LD 0 (c 2) (c 4) =
+    .ExecuteAs (.LOAD (0, r 10, r 12, false, 8)) := rfl
+
+theorem expand_zero : execute_C_LI 0 (r 10) =
+    .ExecuteAs (.ITYPE (0, r 0, r 10, .ADDI)) := rfl
+
+theorem expand_return : execute_C_JR (r 1) =
+    .ExecuteAs (.JALR (0, r 1, r 0)) := rfl
+
+theorem zero_status (s : Machine) :
+    (execute_ITYPE 0 (r 0) (r 10) .ADDI).run s =
+      .ok (.Retire_Success ()) (put s .x10 0) := rfl
+
 end Quic.Put24.RISCV64
