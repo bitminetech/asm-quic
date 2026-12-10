@@ -133,4 +133,7 @@ theorem conditional_crypto_call (run : State → State → Prop) (base delta : B
 /-- The BL encoding observed in the Linux ARM64 3ec5674 development runner. -/
 theorem integrated_call_decode : decode 0x94002397 = some (.bl 0x8e5c) := by decide +kernel
 
+
+/-- The BL encoding observed in the Windows ARM64 3ec5674 development runner. -/
+theorem windows_call_decode : decode 0x97ffd4d7 = some (.bl (-0xaca4 : BitVec 64)) := by decide +kernel
 end Quic.TlsHash.ARM64
