@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE))
 from check_get24_baseline import (  # noqa: E402
     RUNNER, TARGETS, digest_file, digest_tree, kernel_tool, link_expected, require,
 )
-from check_vput_baseline_linked import check  # noqa: E402
+from check_vget_baseline_linked import check  # noqa: E402
 
 
 MODELS = {
@@ -35,7 +35,7 @@ MODELS = {
     ], "Quic.Vget.RISCV64.sites"),
 }
 CHECKERS = (
-    "verification/check_vput_baseline.py", "verification/check_vput_baseline_linked.py",
+    "verification/check_vget_baseline.py", "verification/check_vget_baseline_linked.py",
     "verification/check_get24_baseline.py", "verification/check_linked_leaf.py",
     "verification/check_put16_linked.py", "verification/check_vput2_linked.py",
     "verification/vget-expected-sources.txt",
