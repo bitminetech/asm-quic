@@ -459,6 +459,7 @@ quic_vput(value, available, out) -> status
 - Supply both readable inputs and the writable output with the full stated extents and 8-byte alignment.
 - Keep the output disjoint from both inputs, code, constants and the callee stack.
 - Supply a value below 2^62.
+- Establish the [target ABI, loader and memory premises](../formal/quic-vput.md#entry-and-runtime-premises).
 - Treat the capacity, addresses and encoding width as public. Protect confidential payload bits and stage, invoke and use the result according to that policy.
 
 ### Function does
@@ -477,6 +478,7 @@ quic_vput(value, available, out) -> status
 ### Limits
 
 - Stack of its own is 8 bytes on x86-64 including the return slot, and 0 bytes on ARM64 and RISC-V.
+- At most 59 modeled instructions on x86-64 and 62 on ARM64 and RISC-V.
 - The output extent is fixed. An available capacity of at least 8 covers every valid value.
 - The legacy packet and TLS builders stage a capacity of 8 in an aligned stack slot, check status, and copy precisely the returned prefix to their reserved wire space. Their destination can be byte-aligned. An unexpected staging status is an internal contract violation.
 
@@ -490,6 +492,20 @@ quic_vput(value, available, out) -> status
 ### Reference
 
 - [`Quic.Vput.result`](../../lean/Reference/QuicVput.lean) applies the capacity check to the shortest encoding from pinned [EthLib `encodeList`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean).
+
+### Proofs
+
+- `equal` establishes the shortest reference encoding, sufficient-capacity
+  result, rollback, modeled memory and calling bounds, and public trace
+  and timing properties under the registered entry premises.
+- The [development baseline](../formal/quic-vput.md) records the seven
+  replayed claims for the exact linked runners.
+
+| ISA | Profiles | Expected statement |
+|---|---|---|
+| x86-64 | Linux, Windows, macOS | [QuicVputX86_64Baseline](../../lean/Expected/QuicVputX86_64Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [QuicVputARM64Baseline](../../lean/Expected/QuicVputARM64Baseline.lean) |
+| RV64GC | Linux | [QuicVputRISCV64Baseline](../../lean/Expected/QuicVputRISCV64Baseline.lean) |
 
 ### Results
 
