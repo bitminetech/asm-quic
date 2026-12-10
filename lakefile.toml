@@ -8,6 +8,12 @@ srcDir = "lean/Imports/ethlib"
 roots = ["EthLib.Base.ByteOrder"]
 
 [[lean_lib]]
+name = "ImportedARM64"
+srcDir = "lean/Imports/arm64/arm64-semantics"
+roots = ["Arm64"]
+globs = ["Arm64.Trusted.ISA.*", "Arm64.Trusted.Syscalls.*", "Arm64.Trusted.Syscalls"]
+
+[[lean_lib]]
 name = "Reference"
 srcDir = "lean"
 globs = ["Reference.+"]
