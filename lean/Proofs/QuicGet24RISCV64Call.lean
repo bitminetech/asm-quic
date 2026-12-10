@@ -471,4 +471,50 @@ theorem fetched_exact_image (p : CallState) (mapping : LinuxMapping)
     simpa [isRVC] using fetched
   exact ⟨f0, f1, f2, f3, f4, f5, f6, f7, f8, f9⟩
 
+/-- An input byte read at any of the first three staged load sites follows
+from the entry read lease and shared stable-addressing platform contract. -/
+theorem staged_input_read (p : CallState) (mapping : LinuxMapping)
+    (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (profile : UserProfile p.entry) (input output : Address)
+    (argInput : p.entry.regs.get? .x10 = some input)
+    (write : Quic.RISCV64.WordRAM.OrdinaryWordWrite p.entry output p.physical)
+    (site : RAMMachine) (member : site ∈ [p.entry, call1 p, call2 p])
+    (next : Address) (imm : BitVec 12)
+    (unmasked : (transform_effective_address
+      (.Virtaddr (input + sign_extend (m := 64) imm)) (.Load .Data)).run p.entry =
+      .ok (.Virtaddr (input + sign_extend (m := 64) imm)) p.entry)
+    (inScope : scope (input + sign_extend (m := 64) imm) 1 (.Load .Data))
+    (grant : OrdinaryRead mapping p.entry (input + sign_extend (m := 64) imm) 1 (.Load .Data)) :
+    (vmem_read (.Regidx 10) (sign_extend (m := 64) imm) 1 (.Load .Data) false false false).run
+      (put site .nextPC next) =
+      .ok (.Ok (mappedBytes mapping (input + sign_extend (m := 64) imm) 1))
+        (put site .nextPC next) := by
+  let staged := put site .nextPC next
+  have siteMember : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
+      call5 p, call6 p, call7 p, call8 p, call9 p] := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member ⊢
+    rcases member with rfl | rfl | rfl <;> simp
+  have frame := frame_trans (frame_at_site p footprint separate site siteMember)
+    (frame_put footprint site .nextPC next (by simp [ScratchRegister]))
+  have sourceReg : staged.regs.get? .x10 = some input := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl <;>
+      simpa [staged, call2, call1, advance, put, Std.ExtDHashMap.get?_insert] using argInput
+  have source : (rX_bits (.Regidx 10)).run staged = .ok input staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
+      run_read staged .x10 input sourceReg]
+  obtain ⟨status, statusEntry, mp⟩ := write.mstatus
+  obtain ⟨mode, modeEntry⟩ := write.translationMode
+  have atStatus : staged.regs.get? .mstatus = some status :=
+    (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans statusEntry
+  have user : staged.regs.get? .cur_privilege = some .User :=
+    (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans profile.privilege
+  have modeAt := platform.userMode p.entry staged mode frame.1 modeEntry
+  have transform := platform.transformLoad p.entry staged _ frame.1 unmasked
+  have ram := platform.transport p.entry staged _ 1 (.Load .Data) frame.1 frame.2 inScope grant
+  exact input_byte_mapped staged mapping input status mode imm source transform atStatus mp user modeAt ram
+
 end Quic.Get24.RISCV64
