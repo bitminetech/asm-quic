@@ -114,4 +114,9 @@ def restoreFive (base : BitVec 64) (s : State) : State :=
   let s4 := restoreOne base s3 32 (.gpr 21) (.gpr 22)
   restoreOne base s4 16 (.gpr 19) (.gpr 20)
 
+def restoreFull (base : BitVec 64) (s : State) : State :=
+  let r := restoreFive base s
+  let r := (program base).evalInst (.ldp .W64 false (.gpr 29) .lr (.PostIndex .sp 96)) r
+  (program base).evalInst (.ret .lr) r
+
 end Quic.TlsHash.ARM64
