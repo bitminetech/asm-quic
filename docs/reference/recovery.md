@@ -226,8 +226,8 @@ quic_record_at(connection, index, offset) -> status
 The connection fields used are the state-relative ring base `C_SENT` at
 0x890, record capacity `C_SENT_CAP` at 0x898, and oldest slot
 `C_SENT_HEAD` at 0x8a0. Each is a little-endian unsigned 64-bit value.
-Capacity is positive and at most 131071, and both the head and index are strictly less than
-capacity. The index is measured from the oldest slot. A scan requires
+Capacity is positive and at most 131071. The head and index are both
+strictly below capacity. The index is measured from the oldest slot. A scan requires
 `index < C_SENT_COUNT <= C_SENT_CAP`. Appending uses
 `index = C_SENT_COUNT < C_SENT_CAP` after reserving room.
 
@@ -258,6 +258,17 @@ are repository requirements modeled by
 - Symbol: `quic_record_at`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: connection input, index input, then offset output.
+
+### Proofs
+
+Developer candidates for proof ID `equal`, under the
+[calling and linked-image assumptions](../models/quic-record-at.md).
+
+| ISA | Candidate theorem | Expected statement |
+|---|---|---|
+| ARM64 | `Quic.RecordAt.ARM64.equal` | [`Quic.RecordAt.ARM64.EqualExpected`](../../lean/Requirements/QuicRecordAtARM64Equal.lean) |
+| x86-64 | `Quic.RecordAt.X86_64.equal` | [`Quic.RecordAt.X86_64.EqualExpected`](../../lean/Requirements/QuicRecordAtX86_64Equal.lean) |
+| RISC-V | `Quic.RecordAt.RISCV64.equal` | [`Quic.RecordAt.RISCV64.EqualExpected`](../../lean/Requirements/QuicRecordAtRISCV64Equal.lean) |
 
 ## Function `quic_record_sent`
 
