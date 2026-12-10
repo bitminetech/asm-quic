@@ -244,6 +244,10 @@ quic_pto_period(conn, space, period) -> status
 - Checks representability across the full unsigned 64-bit input range. A first RTT sample can come from a difference of 64-bit timestamps, so the interface does not assume that RTT estimates fit a smaller type.
 - Reads only the space word and the necessary connection fields `C_RTT_VAR`, `C_RTT_SMOOTH`, `C_P_ACK_DELAY`, and `C_PTO_COUNT`. Timing fields and packet-number space are public for the control-flow and memory-access trace.
 
+### Function never
+
+- Calls another function or obtains external resources.
+
 ### Effects
 
 - Stores the period on success. No other writes, calls, external effects, scratch or resource context.

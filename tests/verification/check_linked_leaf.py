@@ -127,7 +127,7 @@ def direct_target(arch, site, raw):
     return site + ((immediate ^ sign) - sign)
 
 
-def check_caller(objdump, artifact, arch, caller, symbol):
+def check_callers(objdump, artifact, arch, callers, symbol):
     instruction = re.compile(r'^\s*([0-9a-f]+):\s+([0-9a-f ]+)\t(.+)$', re.MULTILINE)
     target_operand = re.compile(rf'(callq|bl|jal)\s+0x([0-9a-f]+)\s+<{re.escape(symbol)}>')
     def disassemble(name=None):
@@ -142,30 +142,43 @@ def check_caller(objdump, artifact, arch, caller, symbol):
         return int(matches[0], 16)
 
     candidate = address(disassemble(symbol), symbol)
-    caller_code = disassemble(caller)
-    caller_entry = address(caller_code, caller)
-    sites = []
-    for offset, raw, assembly in instruction.findall(caller_code):
-        if f'<{symbol}>' not in assembly:
-            continue
-        match = target_operand.fullmatch(assembly.strip())
-        site = int(offset, 16)
-        require(match and int(match[2], 16) == candidate and site >= caller_entry
-                and direct_target(arch, site, raw) == candidate,
-                f'{caller} does not directly call the linked {symbol} entry')
-        sites.append(site)
-    require(len(sites) == 1, f'expected exactly one direct call from {caller} to {symbol}')
+    calls = {}
+    for caller, count in callers.items():
+        caller_code = disassemble(caller)
+        caller_entry = address(caller_code, caller)
+        sites = []
+        for offset, raw, assembly in instruction.findall(caller_code):
+            if f'<{symbol}>' not in assembly:
+                continue
+            match = target_operand.fullmatch(assembly.strip())
+            site = int(offset, 16)
+            require(match and int(match[2], 16) == candidate and site >= caller_entry
+                    and direct_target(arch, site, raw) == candidate,
+                    f'{caller} does not directly call the linked {symbol} entry')
+            sites.append(site)
+        require(len(sites) == count, f'expected {count} direct calls from {caller} to {symbol}')
+        calls[caller] = sites
     all_sites = [int(site, 16) for site, _, assembly in instruction.findall(disassemble())
                  if target_operand.fullmatch(assembly.strip())]
-    require(all_sites == sites, f'unexpected direct calls to {symbol}')
-    return {'entry': hex(candidate), 'caller': caller, 'call_site': hex(sites[0])}
+    expected = sorted(site for sites in calls.values() for site in sites)
+    require(sorted(all_sites) == expected and len(set(expected)) == len(expected),
+            f'unexpected direct calls to {symbol}')
+    return hex(candidate), {name: [hex(site) for site in sites] for name, sites in calls.items()}
+
+
+def check_caller(objdump, artifact, arch, caller, symbol):
+    entry, calls = check_callers(objdump, artifact, arch, {caller: 1}, symbol)
+    return {'entry': entry, 'caller': caller, 'call_site': calls[caller][0]}
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     for key in ('manifest', 'manifest_sha256', 'artifact_root', 'target', 'image', 'image_sha256', 'symbol', 'objdump'):
         ap.add_argument('--' + key.replace('_', '-'), required=True)
-    ap.add_argument('--caller', help='require exactly one direct call from this linked symbol')
+    caller_group = ap.add_mutually_exclusive_group()
+    caller_group.add_argument('--caller', help='require exactly one direct call from this linked symbol')
+    caller_group.add_argument('--call-count', action='append', nargs=2, metavar=('CALLER', 'COUNT'),
+                              help='verify the listed callers and their exact direct call counts')
     a = ap.parse_args()
     manifest_bytes = Path(a.manifest).read_bytes()
     require(hashlib.sha256(manifest_bytes).hexdigest() == a.manifest_sha256, 'manifest digest mismatch')
@@ -196,6 +209,12 @@ def main():
         raise ValueError('unsupported target')
     if a.caller is not None:
         result.update(check_caller(a.objdump, artifact, arch, a.caller, a.symbol))
+    if a.call_count is not None:
+        callers = {name: int(count) for name, count in a.call_count}
+        require(len(callers) == len(a.call_count) and all(n > 0 for n in callers.values()),
+                'expected distinct caller names with positive counts')
+        entry, calls = check_callers(a.objdump, artifact, arch, callers, a.symbol)
+        result.update(entry=entry, call_sites=calls)
     print(json.dumps(result, sort_keys=True))
 
 
