@@ -259,40 +259,59 @@ END_FUNCTION quic_hp_mask
  */
 LOCAL_FUNCTION quic_pn_decode
     UNWIND_END_PROLOGUE
+    ld      a0, 0(a0)
     ld      a1, 0(a1)
+    ld      a2, 0(a2)
     addi    a4, a1, -8
     andi    a4, a4, ~24
-    bnez    a4, 4f
-    ld      a2, 0(a2)
+    snez    t1, a4
     addi    a2, a2, 1                       # expected
     li      t0, 1
     slli    t0, t0, 62
-    bltu    t0, a2, 4f
+    sltu    a4, t0, a2
+    or      t1, t1, a4                      # invalid argument
     li      a4, 1
     sll     a4, a4, a1                      # window
-    ld      a0, 0(a0)
-    bgeu    a0, a4, 3f
+    sltu    t2, a0, a4                      # truncated number in range
     srli    a5, a4, 1                       # half window
     srl     a6, a2, a1
     sll     a6, a6, a1
-    add     a6, a6, a0                      # candidate
+    add     a6, a6, a0                      # initial candidate
+
+    # Compute the two adjustments from the initial candidate.
     add     a7, a6, a5
-    bltu    a2, a7, 1f
+    sltu    t3, a2, a7
+    xori    t3, t3, 1
     sub     a7, t0, a4
-    bgeu    a6, a7, 1f
-    add     a6, a6, a4
-    j       2f
-1:  add     a7, a2, a5
-    bgeu    a7, a6, 2f
-    bltu    a6, a4, 2f
-    sub     a6, a6, a4
-2:  bgeu    a6, t0, 3f
+    sltu    t4, a6, a7
+    and     t3, t3, t4                      # upper adjustment selected
+    add     a7, a2, a5
+    sltu    t4, a7, a6
+    sltu    t5, a6, a4
+    or      t5, t5, t3
+    xori    t5, t5, 1
+    and     t4, t4, t5                      # lower selected unless upper applies
+    neg     t3, t3
+    neg     t4, t4
+    and     t3, a4, t3
+    and     t4, a4, t4
+    add     a6, a6, t3
+    sub     a6, a6, t4
+
+    sltu    a7, a6, t0
+    and     a7, a7, t2                      # packet checks passed
+    xori    a7, a7, 1
+    neg     a7, a7
+    andi    a7, a7, QUIC_INVALID_PACKET
+    neg     t1, t1
+    not     a0, t1
+    and     a7, a7, a0
+    andi    a0, t1, QUIC_INVALID_ARGUMENT
+    or      a0, a0, a7
+    seqz    a7, a0
+    neg     a7, a7
+    and     a6, a6, a7
     sd      a6, 0(a3)
-    li      a0, QUIC_OK
-    ret
-3:  li      a0, QUIC_INVALID_PACKET
-    ret
-4:  li      a0, QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_pn_decode
 

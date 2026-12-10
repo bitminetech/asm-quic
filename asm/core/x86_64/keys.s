@@ -252,49 +252,63 @@ END_FUNCTION quic_hp_mask
 LOCAL_FUNCTION quic_pn_decode
     UNWIND_END_PROLOGUE
     mov     %rcx, %r8
+    mov     (%rdi), %rdi
     mov     (%rsi), %rcx
-    lea     -8(%rcx), %rax
-    test    $~24, %rax
-    jnz     4f
     mov     (%rdx), %rdx
     add     $1, %rdx                       /* expected */
     movabs  $(1 << 62), %rsi
-    cmp     %rsi, %rdx
-    ja      4f
     mov     $1, %r9d
     shl     %cl, %r9                       /* window */
-    mov     (%rdi), %rdi
-    cmp     %r9, %rdi
-    jae     3f
-    mov     %r9, %r10
-    shr     $1, %r10                       /* half window */
     mov     %rdx, %r11
     shr     %cl, %r11
     shl     %cl, %r11
-    add     %rdi, %r11                     /* candidate */
-    lea     (%r11,%r10), %rax
-    cmp     %rdx, %rax
-    ja      1f
-    mov     %rsi, %rax
+    add     %rdi, %r11                     /* initial candidate */
+    xor     %eax, %eax
+    cmp     %r9, %rdi
+    setae   %al
+    mov     %eax, %edi                     /* truncated number too large */
+
+    lea     -8(%rcx), %rax
+    xor     %ecx, %ecx
+    test    $~24, %rax
+    setne   %cl
+    cmp     %rsi, %rdx
+    seta    %al
+    or      %al, %cl                       /* invalid argument */
+
+    /* Select the lower-window adjustment, then give the upper one priority. */
+    mov     %r9, %r10
+    shr     $1, %r10                       /* half window */
+    mov     %r11, %rax
     sub     %r9, %rax
-    cmp     %rax, %r11
-    jae     1f
-    add     %r9, %r11
-    jmp     2f
-1:  lea     (%rdx,%r10), %rax
-    cmp     %rax, %r11
-    jbe     2f
-    cmp     %r9, %r11
-    jb      2f
-    sub     %r9, %r11
-2:  cmp     %rsi, %r11
-    jae     3f
-    mov     %r11, (%r8)
-    mov     $QUIC_OK, %eax
-    ret
-3:  mov     $QUIC_INVALID_PACKET, %eax
-    ret
-4:  mov     $QUIC_INVALID_ARGUMENT, %eax
+    cmovb   %r11, %rax
+    add     %rdx, %r10
+    cmp     %r10, %r11
+    cmovbe  %r11, %rax
+    lea     (%r11,%r9), %r10
+    sub     %r9, %rsi
+    cmp     %rsi, %r11
+    cmovae  %rax, %r10
+    add     %r9, %rsi                      /* restore packet number limit */
+    shr     $1, %r9
+    add     %r11, %r9
+    cmp     %rdx, %r9
+    cmovbe  %r10, %rax
+
+    cmp     %rsi, %rax
+    setae   %dl
+    or      %dl, %dil
+    mov     $0, %edi
+    mov     $QUIC_INVALID_PACKET, %esi
+    cmovne  %esi, %edi
+    test    %cl, %cl
+    mov     $QUIC_INVALID_ARGUMENT, %esi
+    cmovne  %esi, %edi
+    xor     %esi, %esi
+    test    %edi, %edi
+    cmovne  %rsi, %rax
+    mov     %rax, (%r8)
+    mov     %edi, %eax
     ret
 END_FUNCTION quic_pn_decode
 

@@ -462,7 +462,7 @@ quic_pn_decode(truncated, bits, largest, result) -> status
 ### Function does
 
 - Uses zero as the expected next number when `largest` is NONE and `largest + 1` otherwise. For the four valid bit widths, the EthLib width is respectively 0, 1, 2 or 3.
-- Writes the output only on success. The three inputs, including the packet number candidate derived from them, are public packet metadata for this helper.
+- Reads all three inputs and writes one output at fixed addresses in a fixed order. It writes zero on either error status. The instruction and memory-access schedule is independent of the three input values.
 
 ### Function never
 

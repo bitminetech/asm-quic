@@ -238,46 +238,52 @@ END_FUNCTION quic_hp_mask
  */
 LOCAL_FUNCTION quic_pn_decode
     UNWIND_END_PROLOGUE
+    ldr     x0, [x0]
     ldr     x1, [x1]
+    ldr     x2, [x2]
     sub     x4, x1, #8
     tst     x4, #~24
-    b.ne    4f
-    ldr     x2, [x2]
+    cset    x10, ne
     add     x2, x2, #1                      /* expected */
     mov     x9, #(1 << 62)
     cmp     x2, x9
-    b.hi    4f
+    cset    x11, hi
+    orr     x10, x10, x11                   /* invalid argument */
     mov     x4, #1
     lsl     x4, x4, x1                      /* window */
-    ldr     x0, [x0]
     cmp     x0, x4
-    b.hs    3f
+    cset    x11, hs                         /* truncated number too large */
     lsr     x5, x4, #1                      /* half window */
     lsr     x7, x2, x1
     lsl     x7, x7, x1
-    add     x7, x7, x0                      /* candidate */
-    add     x8, x7, x5
-    cmp     x8, x2
-    b.hi    1f
+    add     x7, x7, x0                      /* initial candidate */
+
+    /* Select the lower-window adjustment, then give the upper one priority. */
+    subs    x6, x7, x4
+    csel    x6, x6, x7, hs
+    add     x8, x2, x5
+    cmp     x7, x8
+    csel    x6, x6, x7, hi
+    add     x12, x7, x4
     sub     x8, x9, x4
     cmp     x7, x8
-    b.hs    1f
-    add     x7, x7, x4
-    b       2f
-1:  add     x8, x2, x5
-    cmp     x7, x8
-    b.ls    2f
-    cmp     x7, x4
-    b.lo    2f
-    sub     x7, x7, x4
-2:  cmp     x7, x9
-    b.hs    3f
+    csel    x12, x12, x6, lo
+    add     x8, x7, x5
+    cmp     x8, x2
+    csel    x7, x12, x6, ls
+
+    cmp     x7, x9
+    cset    x12, hs
+    orr     x11, x11, x12
+    mov     x8, #QUIC_INVALID_PACKET
+    cmp     x11, #0
+    csel    x0, x8, xzr, ne
+    mov     x8, #QUIC_INVALID_ARGUMENT
+    cmp     x10, #0
+    csel    x0, x8, x0, ne
+    cmp     x0, #0
+    csel    x7, x7, xzr, eq
     str     x7, [x3]
-    mov     x0, #QUIC_OK
-    ret
-3:  mov     x0, #QUIC_INVALID_PACKET
-    ret
-4:  mov     x0, #QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_pn_decode
 
