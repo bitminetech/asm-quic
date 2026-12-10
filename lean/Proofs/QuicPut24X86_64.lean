@@ -348,4 +348,22 @@ theorem fetched_call_effect (base : Val) (s : Cpu) (entry : s.rip = base)
   rw [replay_from_entry base s entry running]
   exact whole_call s running target
 
+theorem fetched_call_reference (base : Val) (s : Cpu) (value : UInt64)
+    (entry : s.rip = base) (running : s.ms = none)
+    (input : s.mem.readSize .q s.regs.rdi = value.toBitVec)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true) :
+    (runP (program base) 10 s).mem =
+      writeBytes s.mem s.regs.rsi ((encode value).map UInt8.toBitVec) := by
+  rw [replay_from_entry base s entry running]
+  exact whole_call_reference s value running input target
+
+theorem fetched_call_frame (base : Val) (s : Cpu) (address : Val)
+    (entry : s.rip = base) (running : s.ms = none)
+    (target : canonical ((executeBody s).mem.readSize .q s.regs.rsp) = true)
+    (d0 : address ≠ s.regs.rsi) (d1 : address ≠ s.regs.rsi + 1)
+    (d2 : address ≠ s.regs.rsi + 2) :
+    (runP (program base) 10 s).mem.read address = s.mem.read address := by
+  rw [replay_from_entry base s entry running]
+  exact whole_call_frame s address running target d0 d1 d2
+
 end Quic.Put24.X86_64
