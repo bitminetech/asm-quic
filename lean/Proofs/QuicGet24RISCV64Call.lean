@@ -131,4 +131,36 @@ theorem retire_call_scoped (p : CallState) (output : BitVec 64) (h : SiteGrants 
       (by simpa [BitVec.add_assoc] using h.stagedLanding)
   simp only [retireSteps, bind_run, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, ↓reduceIte, pure_run]
 
+/-- The completed call returns through the caller's link and reports success. -/
+theorem call10_return_status (p : CallState) :
+    (call10 p).regs.get? .PC = some p.target ∧ (call10 p).regs.get? .x10 = some 0 := by
+  simp [call10, call9, advance, put, Std.ExtDHashMap.get?_insert]
+
+/-- Scratch registers and the program counter are the only register changes. -/
+theorem call10_register_frame (p : CallState) (reg : Register)
+    (pc : reg ≠ .PC) (next : reg ≠ .nextPC) (x5 : reg ≠ .x5)
+    (x6 : reg ≠ .x6) (x7 : reg ≠ .x7) (x10 : reg ≠ .x10) :
+    (call10 p).regs.get? reg = p.entry.regs.get? reg := by
+  simp [call10, call9, call8, call7, call6, call5, call4, call3, call2, call1, advance,
+    Quic.RISCV64.WordRAM.patchWord, patchRAM, put,
+    show List.range 8 = [0,1,2,3,4,5,6,7] by decide, Std.ExtDHashMap.get?_insert,
+    Ne.symm pc, Ne.symm next, Ne.symm x5, Ne.symm x6, Ne.symm x7, Ne.symm x10]
+
+/-- The word store changes no physical byte outside the output footprint. -/
+theorem call10_memory_frame (p : CallState) (index : Nat)
+    (outside : ∀ i, i < 8 → index ≠ (p.physical + BitVec.ofNat 64 i).toNat) :
+    (call10 p).mem[index]? = p.entry.mem[index]? := by
+  have frame := Quic.RISCV64.WordRAM.patchWord_outside
+    (put (call7 p) .nextPC (p.pc + 28)) p.physical (value p) index outside
+  simpa [call10, call9, call8, call7, call6, call5, call4, call3, call2, call1, advance, put] using frame
+
+/-- Each physical output byte is the corresponding byte of the ETHLIB value. -/
+theorem call10_output (p : CallState) (i : Nat) (hi : i < 8) :
+    (call10 p).mem[(p.physical + BitVec.ofNat 64 i).toNat]? =
+      some ((BitVec.ofNat 64 (Quic.Get24.reference (UInt8.ofBitVec p.a)
+        (UInt8.ofBitVec p.b) (UInt8.ofBitVec p.c)) >>> (8 * i)).setWidth 8) := by
+  have stored := Quic.RISCV64.WordRAM.patchWord_byte
+    (put (call7 p) .nextPC (p.pc + 28)) p.physical (value p) i hi
+  simpa [call10, call9, call8, advance, put, value, arithmetic_reference] using stored
+
 end Quic.Get24.RISCV64
