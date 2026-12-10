@@ -333,11 +333,11 @@ END_FUNCTION quic_pn_decode
 LOCAL_FUNCTION quic_mask_header
     UNWIND_END_PROLOGUE
     mov     (%rdi), %r8
-    mov     (%rsi), %ecx
+    mov     (%rsi), %rcx
     shl     $3, %ecx
     mov     $1, %eax
     shl     %cl, %rax
-    dec     %rax
+    sub     $1, %rax
     shl     $8, %rax
     mov     %r8d, %r9d
     shr     $3, %r9d
