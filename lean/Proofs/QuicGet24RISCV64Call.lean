@@ -219,6 +219,29 @@ theorem call_prefix_frames (p : CallState) (footprint : Nat → Prop)
       (frame_put footprint _ .PC _ (by simp [ScratchRegister]))
   exact ⟨f1, f2, f3, f4, f5, f6, f7, f8, f9, f10⟩
 
+/-- Every instruction site has the protected entry frame. -/
+theorem frame_at_site (p : CallState) (footprint : Nat → Prop)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (site : RAMMachine)
+    (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
+      call5 p, call6 p, call7 p, call8 p, call9 p]) :
+    ProtectedFrame footprint p.entry site := by
+  have frames := call_prefix_frames p footprint separate
+  have frame : ProtectedFrame footprint p.entry site := by
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · exact frame_refl footprint p.entry
+    · exact frames.1
+    · exact frames.2.1
+    · exact frames.2.2.1
+    · exact frames.2.2.2.1
+    · exact frames.2.2.2.2.1
+    · exact frames.2.2.2.2.2.1
+    · exact frames.2.2.2.2.2.2.1
+    · exact frames.2.2.2.2.2.2.2.1
+    · exact frames.2.2.2.2.2.2.2.2.1
+  exact frame
+
 /-- An initial fetch grant transports to any of the ten execution sites. -/
 theorem fetch_granules_at_site (p : CallState) (mapping : LinuxMapping)
     (footprint : Nat → Prop)
@@ -234,20 +257,34 @@ theorem fetch_granules_at_site (p : CallState) (mapping : LinuxMapping)
     (upperScope : scope (pc + 2#64) 2 (.InstructionFetch ()))
     (grant : FetchGranules mapping p.entry pc half high) :
     FetchGranules mapping site pc half high := by
-  have frames := call_prefix_frames p footprint separate
-  have frame : ProtectedFrame footprint p.entry site := by
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-    · exact frame_refl footprint p.entry
-    · exact frames.1
-    · exact frames.2.1
-    · exact frames.2.2.1
-    · exact frames.2.2.2.1
-    · exact frames.2.2.2.2.1
-    · exact frames.2.2.2.2.2.1
-    · exact frames.2.2.2.2.2.2.1
-    · exact frames.2.2.2.2.2.2.2.1
-    · exact frames.2.2.2.2.2.2.2.2.1
+  have frame := frame_at_site p footprint separate site member
   exact fetchGranules_of_frame platform frame pc half high wordScope lowScope upperScope grant
+
+/-- A staged input read lease is derived from an entry lease. -/
+theorem input_grant_at_site (p : CallState) (mapping : LinuxMapping)
+    (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (site : RAMMachine)
+    (member : site ∈ [p.entry, call1 p, call2 p, call3 p, call4 p,
+      call5 p, call6 p, call7 p, call8 p, call9 p])
+    (next address : Address) (inScope : scope address 1 (.Load .Data))
+    (grant : OrdinaryRead mapping p.entry address 1 (.Load .Data)) :
+    OrdinaryRead mapping (put site .nextPC next) address 1 (.Load .Data) := by
+  have frame := frame_trans (frame_at_site p footprint separate site member)
+    (frame_put footprint site .nextPC next (by simp [ScratchRegister]))
+  exact platform.transport p.entry _ address 1 _ frame.1 frame.2 inScope grant
+
+/-- The staged eight-byte output store lease is derived from the entry lease. -/
+theorem word_grant_at_store (p : CallState) (footprint : Nat → Prop)
+    (platform : Quic.RISCV64.WordRAM.StableWordRAM footprint)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (output : Address) (grant : Quic.RISCV64.WordRAM.OrdinaryWordWrite p.entry output p.physical) :
+    Quic.RISCV64.WordRAM.OrdinaryWordWrite (put (call7 p) .nextPC (p.pc + 28)) output p.physical := by
+  have frames := call_prefix_frames p footprint separate
+  have frame := frame_trans frames.2.2.2.2.2.2.1
+    (frame_put footprint (call7 p) .nextPC (p.pc + 28) (by simp [ScratchRegister]))
+  exact platform.transport p.entry _ output p.physical frame grant
 
 end Quic.Get24.RISCV64
