@@ -144,4 +144,58 @@ theorem entry_store0 (s : RAMMachine) (pc input output firstPhysical secondPhysi
   simpa [s1, s2, value, staged, afterStore0, put, Quic.RISCV64.LinuxRAM.put,
     BitVec.add_assoc] using h
 
+/-- The second input read remains available after the first physically
+separated output store. -/
+theorem entry_load8 (s : RAMMachine) (pc input output firstPhysical secondPhysical target : Address)
+    (mapping : LinuxMapping) (footprint : Nat → Prop)
+    (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (entry : ScopedEntry s pc input output firstPhysical secondPhysical target mapping footprint scope) :
+    let value := (mappedBytes mapping input 4).zeroExtend 64
+    let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+      ((value >>> 8).truncate 8)
+    (retireFetched executeSite).run s3 = .ok true
+      (afterLoad8 s3 pc ((mappedBytes mapping input 1).zeroExtend 64)) := by
+  dsimp only
+  let value := (mappedBytes mapping input 4).zeroExtend 64
+  let s3 := afterStore0 (afterShift8 (afterLoad32 s pc value) pc value) pc firstPhysical
+    ((value >>> 8).truncate 8)
+  let staged := Quic.RISCV64.LinuxRAM.put s3 .nextPC ((pc + 10#64) + 4#64)
+  have frame : ProtectedFrame footprint s s3 := frame_first_three s pc value firstPhysical footprint entry.firstSeparate
+  have sf : ProtectedFrame footprint s staged :=
+    frame_trans frame (frame_put footprint s3 .nextPC _ (by simp [ScratchRegister]))
+  have atPC : s3.regs.get? .PC = some (pc + 10#64) := by
+    simp [s3, afterStore0, Quic.RISCV64.LinuxRAM.put]
+  have sourceReg : staged.regs.get? .x10 = some input := by
+    simp [staged, s3, afterStore0, afterShift8, afterLoad32, Quic.RISCV64.LinuxRAM.put,
+      Quic.RISCV64.LinuxRAM.patchRAM, Std.ExtDHashMap.get?_insert, entry.argInput]
+  have source : (rX_bits (.Regidx 10)).run staged = .ok input staged := by
+    simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
+      Quic.RISCV64.LinuxRAM.run_read staged .x10 input sourceReg]
+  have aligned : Sail.BitVec.access (pc + 10#64) 0 = 0#1 := by
+    have bits : (pc + 10#64).getLsbD 0 = pc.getLsbD 0 := by bv_decide
+    have same : Sail.BitVec.access (pc + 10#64) 0 = Sail.BitVec.access pc 0 := by
+      unfold Sail.BitVec.access; congr 1
+    exact same.trans entry.instructionAlignment
+  have sc := entry.fetchScope 10 (by simp [offsets])
+  have fetchBase := fetch_from_initial_frame entry.platform frame (pc + 10#64) 0x4603 0x0005
+    (by simpa using sc.1) (by simpa using sc.2.1) (by simpa using sc.2.2)
+    entry.fetch3 entry.misa atPC aligned
+  have fetched : (fetch ()).run s3 = .ok (.F_Base 0x00054603) s3 := by
+    simpa [isRVC] using fetchBase
+  obtain ⟨status, statusReg, mp⟩ := entry.outputWrite0.mstatus
+  have atStatus : staged.regs.get? .mstatus = some status := by
+    rw [← sf.1 .mstatus (by simp [ScratchRegister])]; exact statusReg
+  have user : staged.regs.get? .cur_privilege = some .User := by
+    rw [← sf.1 .cur_privilege (by simp [ScratchRegister])]; exact entry.privilege
+  obtain ⟨mode, originalMode⟩ := entry.outputWrite0.translationMode
+  have trans := entry.platform.userMode s staged mode sf.1 originalMode
+  have unmasked := entry.platform.transformLoad s staged input sf.1 entry.inputUnmasked
+  have ram := entry.platform.transport s staged input 1 (.Load .Data) sf.1 sf.2 entry.inputScope1 entry.inputRead1
+  have landing := landing_disabled_of_frame frame entry.misa entry.supervisor entry.machine entry.privilege
+  have readAligned : input.toNat % 1 = 0 := Nat.mod_one _
+  have h := retire_load8 s3 mapping (pc + 10#64) input status mode atPC fetched landing
+    source unmasked atStatus mp user trans ram readAligned
+  simpa [s3, value, staged, afterLoad8, put, Quic.RISCV64.LinuxRAM.put,
+    BitVec.add_assoc] using h
+
 end Quic.Put16.RISCV64
