@@ -1,12 +1,13 @@
 import Proofs.QuicTlsHashARM64SaveReplay
 namespace Quic.TlsHash.ARM64
 open Arm64
-theorem save_prologue_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = true)
+set_option maxRecDepth 4000
+theorem save_prologue_observed (base : BitVec 64) (s : State) (aligned : s.spAligned = true)
     (frameAligned : ((s.writeReg64 .sp (s.sp - 96)).spAligned) = true)
     (grants : ∀ n : Nat, n < 12 → s.mem.canWrite (s.sp - 96 + BitVec.ofNat 64 (8*n)) 8 = true)
     (running : s.status = .Running) (pc : s.pc = base) (image : SaveImage base s.mem)
     (separate : ∀ i < 28, ∀ j < 96, base + BitVec.ofNat 64 i ≠ s.sp - 96 + BitVec.ofNat 64 j) :
-    Steps (program base) s (savePrologue base s) := by
+    ObservedReplay (program base) s (saveTrace base s.sp) (savePrologue base s) := by
   have left : s.mem.canWrite (s.sp - 96) 8 = true := by simpa using grants 0 (by decide)
   have right : s.mem.canWrite (s.sp - 96 + 8) 8 = true := by simpa using grants 1 (by decide)
   let first := (program base).evalInst (.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-96))) s
@@ -47,11 +48,25 @@ theorem save_prologue_steps (base : BitVec 64) (s : State) (aligned : s.spAligne
     intro i hi j hj
     have h := separate (4 + i) (by omega) j hj
     simpa [sp, BitVec.ofNat_add, BitVec.add_assoc] using h
-  have beginStep : Step (program base) s first := by
-    apply Step.exec running
+  have beginStep : ObservedStep (program base) s
+      (observe (.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-96))) s first) first := by
+    apply ObservedStep.exec running ?_ rfl
     rw [pc]
     exact image.first
-  have rest := save_tail_steps base first falign fg (by rw [st]; exact running)
+  have rest := save_tail_observed base first falign fg (by rw [st]; exact running)
     (by rw [next, pc]) tailImage apart
-  exact Steps.step beginStep rest
+  have firstObs : observe (.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-96))) s first =
+      ⟨base, base + 4, some (.write (s.sp - 96))⟩ := by
+    change (⟨s.pc, first.pc, some (.write (s.sp + (-96#64)))⟩ : Observation) = _
+    rw [next, pc, BitVec.sub_eq_add_neg]
+    rfl
+  rw [sp] at rest
+  exact .step (firstObs ▸ beginStep) rest
+theorem save_prologue_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = true)
+    (frameAligned : ((s.writeReg64 .sp (s.sp - 96)).spAligned) = true)
+    (grants : ∀ n : Nat, n < 12 → s.mem.canWrite (s.sp - 96 + BitVec.ofNat 64 (8*n)) 8 = true)
+    (running : s.status = .Running) (pc : s.pc = base) (image : SaveImage base s.mem)
+    (separate : ∀ i < 28, ∀ j < 96, base + BitVec.ofNat 64 i ≠ s.sp - 96 + BitVec.ofNat 64 j) :
+    Steps (program base) s (savePrologue base s) :=
+  observed_steps (save_prologue_observed base s aligned frameAligned grants running pc image separate)
 end Quic.TlsHash.ARM64

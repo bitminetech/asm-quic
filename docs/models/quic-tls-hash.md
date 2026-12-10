@@ -139,3 +139,10 @@ Both the loaded-callee and x86-64 trace theorems replayed against the
 independently frozen expected-only archives in a fresh 52-module proof
 build. Their axiom audits reported `propext`, `Classical.choice` and
 `Quot.sound`.
+
+The [ARM64 caller trace theorem](../../lean/Proofs/QuicTlsHashARM64Trace.lean)
+matches all ten prefix and seven suffix PCs and successor PCs across
+public-equivalent permitted entries. The projection records the actual
+addresses of the six pair stores and six pair loads. The final successor
+PC is the original public return address. An independent 34-module
+replay reported only `propext`, `Classical.choice` and `Quot.sound`.

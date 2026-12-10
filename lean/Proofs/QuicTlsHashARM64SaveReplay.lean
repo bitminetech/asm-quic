@@ -1,12 +1,13 @@
+import Proofs.QuicTlsHashARM64Observed
 import Proofs.QuicTlsHashARM64SaveOutside
 import Proofs.QuicTlsHashARM64Memory
 namespace Quic.TlsHash.ARM64
 open Arm64
-theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = true)
+theorem save_tail_observed (base : BitVec 64) (s : State) (aligned : s.spAligned = true)
     (grants : ∀ n : Nat, n < 12 → s.mem.canWrite (s.sp + BitVec.ofNat 64 (8*n)) 8 = true)
     (running : s.status = .Running) (pc : s.pc = base + 4) (image : SaveTailImage base s.mem)
     (separate : ∀ i < 24, ∀ j < 96, base + 4 + BitVec.ofNat 64 i ≠ s.sp + BitVec.ofNat 64 j) :
-    Steps (program base) s (saveTail base s) := by
+    ObservedReplay (program base) s (saveTailTrace base s.sp) (saveTail base s) := by
   let s0 := (program base).evalInst (.addSubImm .W64 .ADD (.gpr 29) .sp 0 false) s
   have h0 := set_frame_pointer base s
   change s0.mem = s.mem ∧ s0.sp = s.sp ∧ s0.status = s.status ∧ s0.pc = s.pc + 4 ∧ s0.readReg64 .x0 = s.readReg64 .x0 at h0
@@ -106,13 +107,13 @@ theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = 
       · intro k hk; simpa [sp4, BitVec.ofNat_add, BitVec.add_assoc] using outside (80 + k) (by omega)
       · intro k hk; simpa [sp4, BitVec.ofNat_add, BitVec.add_assoc] using outside (88 + k) (by omega)
     exact step.trans (c4 q outside)
-  have e0 : Step (program base) s s0 := by
-    apply Step.exec running
+  have e0 : ObservedStep (program base) s (observe (.addSubImm .W64 .ADD (.gpr 29) .sp 0 false) s s0) s0 := by
+    apply ObservedStep.exec running ?_ rfl
     rw [pc]
     exact image.fp
   have p0 : s0.pc = base + 8 := by rw [pc0, pc]; simp [BitVec.add_assoc]
-  have e1 : Step (program base) s0 s1 := by
-    apply Step.exec (by rw [st0]; exact running)
+  have e1 : ObservedStep (program base) s0 (observe (.stp .W64 (.gpr 19) (.gpr 20) (.Offset .sp 16)) s0 s1) s1 := by
+    apply ObservedStep.exec (by rw [st0]; exact running) ?_ rfl
     rw [p0]
     have eq := fetch_agrees s.mem s0.mem base (base + 8) (by
       intro k hk
@@ -121,8 +122,8 @@ theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = 
     rw [eq]
     exact image.save1
   have p1 : s1.pc = base + 12 := by rw [pc1, pc0, pc]; simp [BitVec.add_assoc]
-  have e2 : Step (program base) s1 s2 := by
-    apply Step.exec (by rw [st1]; exact running)
+  have e2 : ObservedStep (program base) s1 (observe (.stp .W64 (.gpr 21) (.gpr 22) (.Offset .sp 32)) s1 s2) s2 := by
+    apply ObservedStep.exec (by rw [st1]; exact running) ?_ rfl
     rw [p1]
     have eq := fetch_agrees s.mem s1.mem base (base + 12) (by
       intro k hk
@@ -137,8 +138,8 @@ theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = 
     rw [eq]
     exact image.save2
   have p2 : s2.pc = base + 16 := by rw [pc2, pc1, pc0, pc]; simp [BitVec.add_assoc]
-  have e3 : Step (program base) s2 s3 := by
-    apply Step.exec (by rw [st2]; exact running)
+  have e3 : ObservedStep (program base) s2 (observe (.stp .W64 (.gpr 23) (.gpr 24) (.Offset .sp 48)) s2 s3) s3 := by
+    apply ObservedStep.exec (by rw [st2]; exact running) ?_ rfl
     rw [p2]
     have eq := fetch_agrees s.mem s2.mem base (base + 16) (by
       intro k hk
@@ -153,8 +154,8 @@ theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = 
     rw [eq]
     exact image.save3
   have p3 : s3.pc = base + 20 := by rw [pc3, pc2, pc1, pc0, pc]; simp [BitVec.add_assoc]
-  have e4 : Step (program base) s3 s4 := by
-    apply Step.exec (by rw [st3]; exact running)
+  have e4 : ObservedStep (program base) s3 (observe (.stp .W64 (.gpr 25) (.gpr 26) (.Offset .sp 64)) s3 s4) s4 := by
+    apply ObservedStep.exec (by rw [st3]; exact running) ?_ rfl
     rw [p3]
     have eq := fetch_agrees s.mem s3.mem base (base + 20) (by
       intro k hk
@@ -169,8 +170,8 @@ theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = 
     rw [eq]
     exact image.save4
   have p4 : s4.pc = base + 24 := by rw [pc4, pc3, pc2, pc1, pc0, pc]; simp [BitVec.add_assoc]
-  have e5 : Step (program base) s4 s5 := by
-    apply Step.exec (by rw [st4]; exact running)
+  have e5 : ObservedStep (program base) s4 (observe (.stp .W64 (.gpr 27) (.gpr 28) (.Offset .sp 80)) s4 s5) s5 := by
+    apply ObservedStep.exec (by rw [st4]; exact running) ?_ rfl
     rw [p4]
     have eq := fetch_agrees s.mem s4.mem base (base + 24) (by
       intro k hk
@@ -184,5 +185,31 @@ theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = 
       simpa [BitVec.add_assoc] using apart)
     rw [eq]
     exact image.save5
-  exact Steps.step e0 (Steps.step e1 (Steps.step e2 (Steps.step e3 (Steps.step e4 (Steps.step e5 (Steps.refl _))))))
+  have pc5 : s5.pc = s4.pc + 4 := h5.2.2.2.1
+  have p5 : s5.pc = base + 28 := by rw [pc5, p4]; simp [BitVec.add_assoc]
+  have e0Obs : observe (.addSubImm .W64 .ADD (.gpr 29) .sp 0 false) s s0 = ⟨base + 4, base + 8, none⟩ := by
+    change (⟨s.pc, s0.pc, none⟩ : Observation) = _
+    rw [pc, p0]
+  have e1Obs : observe (.stp .W64 (.gpr 19) (.gpr 20) (.Offset .sp 16)) s0 s1 = ⟨base + 8, base + 12, some (.write (s.sp + 16))⟩ := by
+    change (⟨s0.pc, s1.pc, some (.write (s0.sp + 16))⟩ : Observation) = _
+    rw [p0, p1, sp0]
+  have e2Obs : observe (.stp .W64 (.gpr 21) (.gpr 22) (.Offset .sp 32)) s1 s2 = ⟨base + 12, base + 16, some (.write (s.sp + 32))⟩ := by
+    change (⟨s1.pc, s2.pc, some (.write (s1.sp + 32))⟩ : Observation) = _
+    rw [p1, p2, sp1]
+  have e3Obs : observe (.stp .W64 (.gpr 23) (.gpr 24) (.Offset .sp 48)) s2 s3 = ⟨base + 16, base + 20, some (.write (s.sp + 48))⟩ := by
+    change (⟨s2.pc, s3.pc, some (.write (s2.sp + 48))⟩ : Observation) = _
+    rw [p2, p3, sp2]
+  have e4Obs : observe (.stp .W64 (.gpr 25) (.gpr 26) (.Offset .sp 64)) s3 s4 = ⟨base + 20, base + 24, some (.write (s.sp + 64))⟩ := by
+    change (⟨s3.pc, s4.pc, some (.write (s3.sp + 64))⟩ : Observation) = _
+    rw [p3, p4, sp3]
+  have e5Obs : observe (.stp .W64 (.gpr 27) (.gpr 28) (.Offset .sp 80)) s4 s5 = ⟨base + 24, base + 28, some (.write (s.sp + 80))⟩ := by
+    change (⟨s4.pc, s5.pc, some (.write (s4.sp + 80))⟩ : Observation) = _
+    rw [p4, p5, sp4]
+  exact ObservedReplay.step (e0Obs ▸ e0) (ObservedReplay.step (e1Obs ▸ e1) (ObservedReplay.step (e2Obs ▸ e2) (ObservedReplay.step (e3Obs ▸ e3) (ObservedReplay.step (e4Obs ▸ e4) (ObservedReplay.step (e5Obs ▸ e5) (ObservedReplay.done _))))))
+theorem save_tail_steps (base : BitVec 64) (s : State) (aligned : s.spAligned = true)
+    (grants : ∀ n : Nat, n < 12 → s.mem.canWrite (s.sp + BitVec.ofNat 64 (8*n)) 8 = true)
+    (running : s.status = .Running) (pc : s.pc = base + 4) (image : SaveTailImage base s.mem)
+    (separate : ∀ i < 24, ∀ j < 96, base + 4 + BitVec.ofNat 64 i ≠ s.sp + BitVec.ofNat 64 j) :
+    Steps (program base) s (saveTail base s) :=
+  observed_steps (save_tail_observed base s aligned grants running pc image separate)
 end Quic.TlsHash.ARM64
