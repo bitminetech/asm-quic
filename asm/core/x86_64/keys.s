@@ -246,41 +246,55 @@ LOCAL_FUNCTION quic_hp_mask
 END_FUNCTION quic_hp_mask
 
 /*
- * quic_pn_decode(truncated, bits, largest) -> the packet number closest to
- * largest + 1 that ends in the truncated bits (RFC 9000 appendix A.3).
- * largest is NONE before the first packet of a space. A leaf.
+ * quic_pn_decode(truncated, bits, largest, result) -> status.
+ * Three aligned u64 inputs and an aligned u64 output. NONE maps to expected 0.
  */
 LOCAL_FUNCTION quic_pn_decode
     UNWIND_END_PROLOGUE
-    lea     1(%rdx), %r8                    /* expected */
-    mov     %rsi, %rcx
+    mov     %rcx, %r8
+    mov     (%rsi), %rcx
+    lea     -8(%rcx), %rax
+    test    $~24, %rax
+    jnz     4f
+    mov     (%rdx), %rdx
+    add     $1, %rdx                       /* expected */
+    movabs  $(1 << 62), %rsi
+    cmp     %rsi, %rdx
+    ja      4f
     mov     $1, %r9d
-    shl     %cl, %r9                        /* window */
+    shl     %cl, %r9                       /* window */
+    mov     (%rdi), %rdi
+    cmp     %r9, %rdi
+    jae     3f
     mov     %r9, %r10
-    shr     $1, %r10                        /* half window */
-    lea     -1(%r9), %r11
-    not     %r11
-    and     %r8, %r11
-    or      %rdi, %r11                      /* candidate */
-    mov     %r8, %rax
-    sub     %r10, %rax
-    cmp     %rax, %r11
-    jg      1f
-    movabs  $(1 << 62), %rax
+    shr     $1, %r10                       /* half window */
+    mov     %rdx, %r11
+    shr     %cl, %r11
+    shl     %cl, %r11
+    add     %rdi, %r11                     /* candidate */
+    lea     (%r11,%r10), %rax
+    cmp     %rdx, %rax
+    ja      1f
+    mov     %rsi, %rax
     sub     %r9, %rax
     cmp     %rax, %r11
-    jge     1f
-    lea     (%r11,%r9), %rax
-    ret
-1:  lea     (%r8,%r10), %rax
+    jae     1f
+    add     %r9, %r11
+    jmp     2f
+1:  lea     (%rdx,%r10), %rax
     cmp     %rax, %r11
-    jle     2f
+    jbe     2f
     cmp     %r9, %r11
-    jl      2f
-    mov     %r11, %rax
-    sub     %r9, %rax
+    jb      2f
+    sub     %r9, %r11
+2:  cmp     %rsi, %r11
+    jae     3f
+    mov     %r11, (%r8)
+    mov     $QUIC_OK, %eax
     ret
-2:  mov     %r11, %rax
+3:  mov     $QUIC_INVALID_PACKET, %eax
+    ret
+4:  mov     $QUIC_INVALID_ARGUMENT, %eax
     ret
 END_FUNCTION quic_pn_decode
 
@@ -448,8 +462,9 @@ END_FUNCTION quic_unprotect
  * rbx keys, rbp buf, r12 pn offset then header length, r13 total then sealed
  * length, X23 largest then pn, X24 work, X25 result, X26 pn length.
  */
+.set OP_PN_FRAME, 32
 LOCAL_FUNCTION quic_open
-    ENTER   0
+    ENTER   0, OP_PN_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -476,8 +491,16 @@ LOCAL_FUNCTION quic_open
     jnz     2b
     mov     X26(%rsp), %rsi
     shl     $3, %rsi
-    mov     X23(%rsp), %rdx
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
+    lea     X23(%rsp), %rdx
+    lea     48(%rsp), %rcx
     call    quic_pn_decode
+    test    %rax, %rax
+    jnz     9f
+    mov     48(%rsp), %rax
     mov     %rax, X23(%rsp)
     add     X26(%rsp), %r12                 /* the header length */
     sub     %r12, %r13                      /* the sealed length */
@@ -529,7 +552,7 @@ LOCAL_FUNCTION quic_open
     mov     %r12, 8(%rax)
     mov     %r13, 16(%rax)
     mov     $QUIC_OK, %eax
-9:  LEAVE   0
+9:  LEAVE   0, OP_PN_FRAME
 END_FUNCTION quic_open
 
 /* ---------------------------------------------------------------- Entry points for vectors */

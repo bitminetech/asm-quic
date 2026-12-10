@@ -254,34 +254,45 @@ LOCAL_FUNCTION quic_hp_mask
 END_FUNCTION quic_hp_mask
 
 /*
- * quic_pn_decode(truncated, bits, largest) -> the packet number closest to
- * largest + 1 that ends in the truncated bits (RFC 9000 appendix A.3).
- * largest is NONE before the first packet of a space. A leaf.
+ * quic_pn_decode(truncated, bits, largest, result) -> status.
+ * Three aligned u64 inputs and an aligned u64 output. NONE maps to expected 0.
  */
 LOCAL_FUNCTION quic_pn_decode
     UNWIND_END_PROLOGUE
-    addi    a3, a2, 1                       # expected
-    li      a4, 1
-    sll     a4, a4, a1                      # window
-    srli    a5, a4, 1                       # half window
-    addi    a6, a4, -1
-    not     a6, a6
-    and     a6, a3, a6
-    or      a6, a6, a0                      # candidate
-    sub     a7, a3, a5
-    blt     a7, a6, 1f
+    ld      a1, 0(a1)
+    addi    a4, a1, -8
+    andi    a4, a4, ~24
+    bnez    a4, 4f
+    ld      a2, 0(a2)
+    addi    a2, a2, 1                       # expected
     li      t0, 1
     slli    t0, t0, 62
-    sub     t0, t0, a4
-    bge     a6, t0, 1f
-    add     a0, a6, a4
+    bltu    t0, a2, 4f
+    li      a4, 1
+    sll     a4, a4, a1                      # window
+    ld      a0, 0(a0)
+    bgeu    a0, a4, 3f
+    srli    a5, a4, 1                       # half window
+    srl     a6, a2, a1
+    sll     a6, a6, a1
+    add     a6, a6, a0                      # candidate
+    add     a7, a6, a5
+    bltu    a2, a7, 1f
+    sub     a7, t0, a4
+    bgeu    a6, a7, 1f
+    add     a6, a6, a4
+    j       2f
+1:  add     a7, a2, a5
+    bgeu    a7, a6, 2f
+    bltu    a6, a4, 2f
+    sub     a6, a6, a4
+2:  bgeu    a6, t0, 3f
+    sd      a6, 0(a3)
+    li      a0, QUIC_OK
     ret
-1:  add     a7, a3, a5
-    bge     a7, a6, 2f
-    blt     a6, a4, 2f
-    sub     a0, a6, a4
+3:  li      a0, QUIC_INVALID_PACKET
     ret
-2:  mv      a0, a6
+4:  li      a0, QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_pn_decode
 
@@ -455,8 +466,9 @@ END_FUNCTION quic_unprotect
  * s1 keys, s2 buf, s3 pn offset then header length, s4 total then sealed length,
  * s5 largest then pn, s6 work, s7 result, s8 pn length.
  */
+.set OP_PN_FRAME, 32
 LOCAL_FUNCTION quic_open
-    ENTER   0
+    ENTER   0, OP_PN_FRAME
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
@@ -480,9 +492,16 @@ LOCAL_FUNCTION quic_open
     addi    t1, t1, -1
     bnez    t1, 2b
     slli    a1, s8, 3
-    mv      a2, s5
+    sd      a0, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    sd      s5, (FL + 16)(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
+    addi    a3, sp, (FL + 24)
     call    quic_pn_decode
-    mv      s5, a0
+    bnez    a0, 9f
+    ld      s5, (FL + 24)(sp)
     add     s3, s3, s8                      # the header length
     sub     s4, s4, s3                      # the sealed length
     li      a0, QUIC_INVALID_PACKET
@@ -534,7 +553,7 @@ LOCAL_FUNCTION quic_open
     sd      s3, 8(s7)
     sd      s4, 16(s7)
     li      a0, QUIC_OK
-9:  LEAVE   0
+9:  LEAVE   0, OP_PN_FRAME
 END_FUNCTION quic_open
 
 /* ---------------------------------------------------------------- Entry points for vectors */

@@ -432,12 +432,12 @@ quic_hp_mask(hp, sample, mask)
 
 ## Function `quic_pn_decode`
 
-Decodes the packet number closest to largest + 1 that ends in the truncated bits (RFC 9000 appendix A.3).
+Reconstructs the packet number from its truncated value using RFC 9000 Appendix A.3 and the pinned EthLib packet decoder.
 
 ### Signature
 
 ```
-quic_pn_decode(truncated, bits, largest) -> pn
+quic_pn_decode(truncated, bits, largest, result) -> status
 ```
 
 ### Arguments
@@ -445,8 +445,24 @@ quic_pn_decode(truncated, bits, largest) -> pn
 | Name | Role | Type |
 |---|---|---|
 | `truncated` | input | u64 |
-| `bits` | input | u64: 8, 16, 24 or 32 |
-| `largest` | input | u64: the largest received, or NONE |
+| `bits` | input | u64 |
+| `largest` | input | u64 |
+| `result` | output | u64 |
+
+### Returns
+
+- `QUIC_OK` when `result` contains the reconstructed packet number.
+- `QUIC_INVALID_ARGUMENT` when `bits` is outside {8, 16, 24, 32} or `largest` is neither NONE (all bits set) nor below 2^62.
+- `QUIC_INVALID_PACKET` when `truncated` is at least 2^`bits` or reconstruction would give a packet number at or above 2^62.
+
+### Caller must
+
+- Pass pointers to four accessible, naturally aligned, little-endian u64 buffers. The result buffer is disjoint from the three inputs, code and the callee stack.
+
+### Function does
+
+- Uses zero as the expected next number when `largest` is NONE and `largest + 1` otherwise. For the four valid bit widths, the EthLib width is respectively 0, 1, 2 or 3.
+- Writes the output only on success. The three inputs, including the packet number candidate derived from them, are public packet metadata for this helper.
 
 ### Function never
 
@@ -461,8 +477,7 @@ quic_pn_decode(truncated, bits, largest) -> pn
 - Role: L0.
 - Symbol: `quic_pn_decode`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- It returns the packet number, not a status.
-- Argument order: `truncated`, `bits`, `largest`.
+- Argument order: `truncated`, `bits`, `largest`, `result`.
 
 ## Function `quic_mask_header`
 
@@ -617,7 +632,8 @@ quic_open(keys, buf, pn_offset, total, largest, work, result) -> status
 ### Returns
 
 - `QUIC_OK`: The packet opened.
-- `QUIC_INVALID_PACKET`: The packet is too short for the sample or the tag, or its header or sealed payload is too long for the work area.
+- `QUIC_INVALID_PACKET`: The packet is too short for the sample or the tag, its header or sealed payload is too long for the work area, or its packet number cannot be reconstructed.
+- `QUIC_INVALID_ARGUMENT`: `largest` is neither NONE nor below 2^62.
 - `QUIC_DECRYPT_FAILED`: The tag does not match.
 
 ### Caller must
@@ -626,6 +642,7 @@ quic_open(keys, buf, pn_offset, total, largest, work, result) -> status
 
 ### Function does
 
+- Returns a packet-number decode failure before modifying the packet, result or work buffer.
 - Decrypts into `work`, and copies the frames into `buf` only on `QUIC_OK`, so a failure leaves `buf` unchanged.
 
 ### Function never
@@ -634,7 +651,7 @@ quic_open(keys, buf, pn_offset, total, largest, work, result) -> status
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
