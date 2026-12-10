@@ -17,27 +17,34 @@ addresses and modeled data access addresses and sizes. The trace depends on
 the public entry shape, shortest width and supplied capacity. The leaf
 terminates within 62 fetched instructions in the modeled entry conditions.
 
-The theorem was replayed with Lean 4.29.1 against independently compiled
-expected OLeans. The expected source archive SHA-256 is
-`63a9a4754ead25d5c7bf7f8c2e43ca1b430b8fbe622302e3e055d5fabbc8be68`.
+## x86-64
+
+`Quic.Vput.X86_64.equal` proves the frozen requirement against x86lean's
+scalar instruction semantics and the scoped decoder. A kernel-checked
+table covers the 106-byte image. The proof relates the success and error
+paths to the reference, proves the exact write footprint and return state,
+and establishes the public trace of instruction and data addresses. The
+leaf terminates within 59 fetched instructions in the modeled entry
+conditions. The scoped byte-to-instruction mapping is checked against
+the frozen bytes and externally audited against LLVM disassembly.
+
+## RISC-V
+
+The RISC-V frozen model uses Sail fetch and decoding with the generated
+compressed expansions and a restricted scalar dispatcher. Its full
+expected theorem remains open.
+
+## Independent replay
+
+The ARM64 and x86-64 theorems replayed with Lean 4.29.1 against
+independently compiled expected OLeans. The expected source archive SHA-256
+is `63a9a4754ead25d5c7bf7f8c2e43ca1b430b8fbe622302e3e055d5fabbc8be68`.
 The expected-only OLean archive SHA-256 is
 `3db1f49d5514bb4935f634eeb57d371706d4e13923f00a437a6e4a307e82bf44`.
-The application of the frozen requirement and the theorem's axiom audit
-passed with `propext`, `Classical.choice` and `Quot.sound`. The width bridge
+Both applications of the frozen requirements and both axiom audits passed
+with `propext`, `Classical.choice` and `Quot.sound`. The width bridge
 uses `propext` and `Quot.sound`. The development replay used cached pinned
 ISA imports.
-
-## x86-64 and RISC-V
-
-The x86-64 candidate proves exact decoder coverage of the 106-byte image
-and all four fetched width-classification paths. At the capacity check,
-the state contains the shortest width and tagged input, and the observation
-prefix depends on the public width and address. The fetched capacity test
-establishes the public branch and its observation. The insufficient-capacity
-path returns status 1, preserves memory and establishes its return and
-register state. The success write loop and return proof remain open. The RISC-V frozen model uses Sail fetch
-and decoding with the generated compressed expansions and a restricted
-scalar dispatcher. Its full expected theorem remains open.
 
 ## Linked and runtime checks
 
