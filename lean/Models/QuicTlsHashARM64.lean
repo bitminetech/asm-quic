@@ -29,7 +29,11 @@ def ShaEntry (s : State) : Prop :=
   count ≤ 7440 ∧ p.toNat + 7464 ≤ 2^64 ∧ q.toNat + 32 ≤ 2^64 ∧
   (q.toNat + 32 ≤ p.toNat ∨ p.toNat + 7464 ≤ q.toNat) ∧
   s.mem.canRead p 24 = true ∧ s.mem.canRead (p + 24) count = true ∧
-  s.mem.canWrite q 32 = true ∧ s.status = .Running
+  s.mem.canWrite q 32 = true ∧ s.status = .Running ∧
+  416 ≤ s.sp.toNat ∧ s.sp.toNat % 16 = 0 ∧
+  s.mem.canRead (s.sp - 416) 416 = true ∧ s.mem.canWrite (s.sp - 416) 416 = true ∧
+  (s.sp.toNat ≤ p.toNat ∨ p.toNat + 7464 ≤ s.sp.toNat - 416) ∧
+  (s.sp.toNat ≤ q.toNat ∨ q.toNat + 32 ≤ s.sp.toNat - 416)
 
 /-- Assumed result of `crypto_sha256` from asm-crypto at
 6df4597fa0c3584d5eef4f89cbc647797316853d, linked into the selected runner.
@@ -45,7 +49,13 @@ def ShaReturn (s t : State) : Prop :=
     s.readReg64 (.gpr (BitVec.ofNat 5 (19 + r.val)))) ∧
   (∀ a, a.toNat < q.toNat ∨ q.toNat + 32 ≤ a.toNat →
     a.toNat < s.sp.toNat - 416 ∨ s.sp.toNat ≤ a.toNat →
-    t.mem.read8 a = s.mem.read8 a)
+    t.mem.read8 a = s.mem.read8 a) ∧
+  (∀ a, t.mem.perm a = s.mem.perm a) ∧ t.trace = s.trace
+
+/-- Conditional execution guarantee of the linked crypto implementation. The
+caller supplies an execution relation for the selected linked symbol. -/
+def ShaContract (run : State → State → Prop) (target : BitVec 64) : Prop :=
+  ∀ s, s.pc = target → ShaEntry s → ∃ t, run s t ∧ ShaReturn s t
 
 /-- Layout and access obligations before the call-site address arithmetic. -/
 def ReadyBeforeCall (s : State) : Prop :=
@@ -57,6 +67,10 @@ def ReadyBeforeCall (s : State) : Prop :=
   count ≤ 7440 ∧ p.toNat + 7464 ≤ 2^64 ∧ q.toNat + 32 ≤ 2^64 ∧
   (q.toNat + 32 ≤ p.toNat ∨ p.toNat + 7464 ≤ q.toNat) ∧
   s.mem.canRead p 24 = true ∧ s.mem.canRead (p + 24) count = true ∧
-  s.mem.canWrite q 32 = true ∧ s.status = .Running
+  s.mem.canWrite q 32 = true ∧ s.status = .Running ∧
+  416 ≤ s.sp.toNat ∧ s.sp.toNat % 16 = 0 ∧
+  s.mem.canRead (s.sp - 416) 416 = true ∧ s.mem.canWrite (s.sp - 416) 416 = true ∧
+  (s.sp.toNat ≤ p.toNat ∨ p.toNat + 7464 ≤ s.sp.toNat - 416) ∧
+  (s.sp.toNat ≤ q.toNat ∨ q.toNat + 32 ≤ s.sp.toNat - 416)
 
 end Quic.TlsHash.ARM64
