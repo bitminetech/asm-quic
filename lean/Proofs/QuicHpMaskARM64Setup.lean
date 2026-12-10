@@ -1,5 +1,5 @@
 import Expected.QuicHpMaskARM64Setup
-import Std.Tactic.BVDecide
+import Proofs.QuicHpMaskARM64Arithmetic
 
 namespace Quic.HpMask.ARM64
 open Arm64
@@ -58,11 +58,7 @@ private theorem add_with_carry_clear (a b : BitVec 64) : (AddWithCarry64 a b fal
 
 private theorem add_with_carry_sub (a b : BitVec 64) : (AddWithCarry64 a (~~~b) true).1 = a - b := by
   simp [AddWithCarry64, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
-  bv_decide
-
-private theorem subAligned (sp off : BitVec 64) (a : sp &&& 15#64 = 0#64)
-    (b : off &&& 15#64 = 0#64) : (sp - off) &&& 15#64 = 0#64 := by
-  bv_decide
+  ac_rfl
 
 theorem setup_decode (profile : Profile) :
     ((words profile).take 27).map Arm64.decode = setupInstructions.map some := by
@@ -104,8 +100,8 @@ private theorem frame_effect (s : State) (ready : SetupReady s) :
       afterFrame s := by
   obtain ⟨aligned, lower, loadLo, loadHi, grants⟩ := ready
   have rootAligned : s.sp &&& 15#64 = 0#64 := by simpa [State.spAligned] using aligned
-  have saveAligned := subAligned s.sp 96#64 rootAligned (by decide)
-  have scratchAligned := subAligned s.sp 192#64 rootAligned (by decide)
+  have saveAligned := aligned_sub s.sp 96#64 rootAligned (by decide)
+  have scratchAligned := aligned_sub s.sp 192#64 rootAligned (by decide)
   have sub96 (a : BitVec 64) : (AddWithCarry64 a 18446744073709551519#64 true).1 = a - 96#64 :=
     add_with_carry_sub a 96#64
   change s.mem.canRead (s.regs.regs 1#5) 8 = true at loadLo
@@ -170,7 +166,7 @@ private theorem frame_effect (s : State) (ready : SetupReady s) :
       simp [BitVec.sub_eq_add_neg, BitVec.add_assoc]
     rw [eq]
     exact grants 23 (by decide)
-  have pre (a : BitVec 64) : a + 18446744073709551520#64 = a - 96#64 := by bv_decide
+  have pre (a : BitVec 64) : a + 18446744073709551520#64 = a - 96#64 := by simp [BitVec.sub_eq_add_neg]
   simp [BitVec.add_zero] at g12
   have one :
       execInstWithSvc noSyscalls (.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-96))) s =
@@ -245,7 +241,7 @@ theorem setup_effect : SetupExpected := by
   have frame := frame_effect s ready
   obtain ⟨aligned, _, loadLo, loadHi, grants⟩ := ready
   have rootAligned : s.sp &&& 15#64 = 0#64 := by simpa [State.spAligned] using aligned
-  have scratchAligned := subAligned s.sp 192#64 rootAligned (by decide)
+  have scratchAligned := aligned_sub s.sp 192#64 rootAligned (by decide)
   change s.mem.canRead (s.regs.regs 1#5) 8 = true at loadLo
   change s.mem.canRead (s.regs.regs 1#5 + 8#64) 8 = true at loadHi
   have split :

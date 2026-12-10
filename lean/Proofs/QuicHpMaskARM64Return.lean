@@ -1,5 +1,5 @@
 import Expected.QuicHpMaskARM64Return
-import Std.Tactic.BVDecide
+import Proofs.QuicHpMaskARM64Arithmetic
 
 namespace Quic.HpMask.ARM64
 open Arm64
@@ -18,9 +18,8 @@ theorem restore_effect : RestoreExpected := by
   intro s ready
   obtain ⟨aligned, extent, read⟩ := ready
   simp only [State.spAligned] at aligned
-  have addAligned : (s.sp + 96#64) &&& 15#64 = 0#64 := by
-    generalize s.sp = sp at aligned ⊢
-    bv_decide
+  have addAligned : (s.sp + 96#64) &&& 15#64 = 0#64 :=
+    aligned_add s.sp 96#64 (by simpa using aligned) (by decide)
   have r0 : s.mem.canRead (s.sp + 96#64) 8 = true := by
     simpa [BitVec.add_assoc] using read 0 (by decide)
   have r1 : s.mem.canRead (s.sp + 104#64) 8 = true := by

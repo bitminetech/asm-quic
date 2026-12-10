@@ -1,7 +1,6 @@
 import Expected.QuicHpMaskARM64SetupReplay
 import Proofs.QuicHpMaskARM64Setup
 
-import Std.Tactic.BVDecide
 
 namespace Quic.HpMask.ARM64
 open Arm64
@@ -120,8 +119,7 @@ private theorem prefix_pc (s : State) (ready : SetupReady s) (endRunning : (stag
   have equal : (stagedPrefix s i).pc + BitVec.ofNat 64 (4 * (27 - i)) =
       (s.pc + BitVec.ofNat 64 (4 * i)) + BitVec.ofNat 64 (4 * (27 - i)) := by
     rw [path, BitVec.add_assoc, ← BitVec.ofNat_add, sum]
-  have cancel (a b c : Address) (eq : a + c = b + c) : a = b := by bv_decide
-  exact cancel _ _ _ equal
+  exact (BitVec.add_left_inj _).mp equal
 
 private theorem noSvc (profile : Profile) (base : Address) (instr : Instr)
     (inside : instr ∈ setupInstructions) (s : State) :
