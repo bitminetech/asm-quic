@@ -240,6 +240,11 @@ quic_tls_hash(tls) -> status
 
 - Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
 
+### Reference
+
+- The transcript digest uses [EthLib `Sha256.hash32`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Hash/Sha256.lean).
+- Conditional proof development and remaining obligations: [quic-tls-hash model](../models/quic-tls-hash.md).
+
 ### ABI
 
 - Role: L0.
