@@ -269,6 +269,10 @@ quic_pto_period(conn, space, period) -> status
 - [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1).
 - [Lean reference](../../lean/Reference/QuicPTOPeriod.lean).
 
+### Proofs
+
+- [Scoped arithmetic equality and linked checks](../formal/quic-pto-period.md).
+
 ## Function `quic_conn_close`
 
 Closes a connection: CONNECTION_CLOSE goes out (RFC 9000 section 10.2), then it stays closing for 3 PTO.
