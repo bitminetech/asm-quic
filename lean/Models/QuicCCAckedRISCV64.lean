@@ -21,6 +21,25 @@ def bytes : List UInt8 :=
 
 def offsets : List Nat := (List.range 30).map (4 * ·)
 
+/-- The exact image uses these integer constructors. Dispatch each to its
+generated Sail handler and reject every other constructor. -/
+def executeSite : instruction → SailM ExecutionResult
+  | .ITYPE (imm, rs, rd, .ADDI) => execute_ITYPE imm rs rd .ADDI
+  | .LOAD (imm, rs, rd, false, 8) => execute_LOAD imm rs rd false 8
+  | .STORE (imm, rs, rd, 8) => execute_STORE imm rs rd 8
+  | .BTYPE (imm, rs1, rs2, .BGEU) => execute_BTYPE imm rs1 rs2 .BGEU
+  | .BTYPE (imm, rs1, rs2, .BLTU) => execute_BTYPE imm rs1 rs2 .BLTU
+  | .BTYPE (imm, rs1, rs2, .BEQ) => execute_BTYPE imm rs1 rs2 .BEQ
+  | .BTYPE (imm, rs1, rs2, .BNE) => execute_BTYPE imm rs1 rs2 .BNE
+  | .RTYPE (rs2, rs1, rd, .ADD) => execute_RTYPE rs2 rs1 rd .ADD
+  | .RTYPE (rs2, rs1, rd, .SUB) => execute_RTYPE rs2 rs1 rd .SUB
+  | .RTYPE (rs2, rs1, rd, .SLL) => execute_RTYPE rs2 rs1 rd .SLL
+  | .RTYPE (rs2, rs1, rd, .SRL) => execute_RTYPE rs2 rs1 rd .SRL
+  | .SHIFTIOP (imm, rs, rd, .SLLI) => execute_SHIFTIOP imm rs rd .SLLI
+  | .MUL (rs2, rs1, rd, op) => execute_MUL rs2 rs1 rd op
+  | .JALR (imm, rs, rd) => execute_JALR imm rs rd
+  | _ => pure (.Illegal_Instruction ())
+
 def halfword (offset : Nat) : BitVec 16 := bytes[offset + 1]!.toBitVec ++ bytes[offset]!.toBitVec
 
 def highHalf (mapping : LinuxMapping) (base : Address) (offset : Nat) : BitVec 16 :=

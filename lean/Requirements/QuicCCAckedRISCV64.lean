@@ -117,7 +117,7 @@ inductive Fetched (base : Word) : RAMMachine → List TraceEvent → RAMMachine 
   | done (s : RAMMachine) : Fetched base s [] s
   | next {s t u : RAMMachine} {head : TraceEvent} {trace : List TraceEvent}
       (observation : observeAt base s = some head)
-      (step : (retireFetched LeanRV64D.Functions.execute).run s = .ok true t)
+      (step : (retireFetched executeSite).run s = .ok true t)
       (tail : Fetched base t trace u) : Fetched base s (head :: trace) u
 
 def NormalReturn (c : Context) (t : RAMMachine) : Prop :=
