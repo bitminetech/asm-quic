@@ -1,5 +1,9 @@
 # `quic_elicit` development evidence
 
+The [registered Section 8 baseline](../formal/quic-elicit.md) uses these
+scoped models and records the exact integrated runner and entry premises
+for each of the seven profiles.
+
 The [Lean reference](../../lean/Reference/QuicElicit.lean) uses the packet
 flags representation in the [function requirements](../reference/packets.md#function-quic_elicit)
 and the ack-eliciting and in-flight definitions in [RFC 9002 §2](https://www.rfc-editor.org/rfc/rfc9002.html#section-2).

@@ -1025,8 +1025,10 @@ quic_elicit(flags)
 ### Effects
 
 - The caller retains ownership of the updated flags word. Entry and return
-  control and accessed addresses are public. The initial flags value is
-  allowed to affect the updated flags word.
+  control, stack and flags addresses, access widths and extents are public.
+  The initial flags value and unrelated packet bytes are private. Status and
+  the updated flags word are the permitted disclosures. The caller controls
+  preparation, invocation timing and use of the returned word.
 
 ### Limits
 
@@ -1046,15 +1048,16 @@ quic_elicit(flags)
 
 ### Proofs
 
-- The x86-64 `equal` claim proves that three fetched instructions mark the declared flags word
-  and return `QUIC_OK` under the [expected statement](../../lean/Requirements/QuicElicitX86_64Equal.lean).
-- The ARM64 `equal` claim proves that five fetched instructions implement the same
-  [contract](../../lean/Requirements/QuicElicitARM64Equal.lean).
-- The RISC-V `equal` claim covers five fetched instructions under the scoped Linux RAM
-  [contract](../../lean/Requirements/QuicElicitRISCV64Equal.lean).
+The registered Section 8 `equal` statements cover the core leaf on each target.
 
-See [development evidence](../models/quic-elicit.md) for the target
-assumptions and the status of validation.
+| ISA | Target profiles | Expected statement |
+|---|---|---|
+| x86-64 | Linux, Windows, macOS | [Quic.Elicit.X86_64](../../lean/Expected/QuicElicitX86Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | [Quic.Elicit.ARM64](../../lean/Expected/QuicElicitARM64Baseline.lean) |
+| RV64GC | Linux | [Quic.Elicit.RISCV64](../../lean/Expected/QuicElicitRVBaseline.lean) |
+
+The [development verification record](../formal/quic-elicit.md) identifies
+the theorem providers, linked runners, entry premises and validation status.
 
 ## Function `quic_add_ref`
 
