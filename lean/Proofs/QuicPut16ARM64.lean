@@ -383,4 +383,36 @@ theorem scoped_of_ready (base : BitVec 64) (s : State) (entry : ScopedEntry base
     exact ⟨status, pc, sp, state.trans entry.running,
       fun a h0 h1 => entry_memory_frame base s entry a h0 h1, regs⟩
 
+set_option maxHeartbeats 800000 in
+set_option linter.unusedSimpArgs false in
+theorem ready_from_entry (base : BitVec 64) (s : State) (entry : ScopedEntry base s) :
+    ∀ i : Fin words.length,
+      HasImage base (prefixState base s i.val).mem ∧
+      (prefixState base s i.val).status = .Running ∧
+      (prefixState base s i.val).pc = base + BitVec.ofNat 64 (4 * i.val) := by
+  have apart0 : ∀ j, j < 28 → s.readReg64 .x1 ≠ base + BitVec.ofNat 64 j := by
+    intro j bound
+    simpa using entry.outputCodeDisjoint 0 j (by decide) bound
+  have image0 (b : BitVec 8) : HasImage base (s.mem.write8 (s.readReg64 .x1) b) :=
+    preserve_image entry.image apart0 b
+  have image1 (a b : BitVec 8) : HasImage base ((s.mem.write8 (s.readReg64 .x1) a).write8 (s.readReg64 .x1 + 1) b) :=
+    entry_preserves_image base s entry a b
+  change ∀ b, HasImage base (s.mem.write8 (s.regs.regs 1#5) b) at image0
+  change ∀ a b, HasImage base ((s.mem.write8 (s.regs.regs 1#5) a).write8 (s.regs.regs 1#5 + 1) b) at image1
+  intro i
+  have h : i.val < 7 := i.isLt
+  have cases : i.val = 0 ∨ i.val = 1 ∨ i.val = 2 ∨ i.val = 3 ∨ i.val = 4 ∨ i.val = 5 ∨ i.val = 6 := by omega
+  rcases cases with h | h | h | h | h | h | h <;> simp only [h]
+  all_goals try simp only [prefix_six, prefix_five base s entry, prefix_four base s entry,
+    prefix_three base s entry, prefix_two, prefix_one base s entry]
+  all_goals simp [prefixState, State.readReg64, State.writeReg32, State.writeReg64, State.advancePC, State.setPC,
+    State.setMem, RegFile.read, RegFile.write, image0, image1, entry.image, entry.running, entry.entryPC,
+    BitVec.add_assoc]
+  all_goals first | apply image0 | apply image1
+
+/-- Scoped execution follows from the entry conditions, without replay assumptions. -/
+theorem scoped_expected : ScopedExpected := by
+  intro base s entry
+  exact scoped_of_ready base s entry (ready_from_entry base s entry)
+
 end Quic.Put16.ARM64
