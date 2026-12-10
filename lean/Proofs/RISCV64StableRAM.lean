@@ -53,6 +53,33 @@ theorem frame_patch (footprint : Nat → Prop) (s : RAMMachine)
   intro equal
   exact separate (equal ▸ hi)
 
+/-- The RV64GC compressed-instruction profile is unchanged by a protected frame. -/
+theorem zca_of_frame {footprint : Nat → Prop} {s t : RAMMachine}
+    (frame : ProtectedFrame footprint s t)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64) :
+    (currentlyEnabled .Ext_Zca).run t = .ok true t := by
+  apply zca_enabled
+  rw [← frame.1 .misa (by simp [ScratchRegister])]
+  exact misa
+
+/-- Privilege and landing-pad controls likewise persist across framed states. -/
+theorem landing_disabled_of_frame {footprint : Nat → Prop} {s t : RAMMachine}
+    (frame : ProtectedFrame footprint s t)
+    (misa : s.regs.get? .misa = some 0x800000000014112d#64)
+    (supervisor : s.regs.get? .senvcfg = some 0#64)
+    (machine : s.regs.get? .menvcfg = some 0#64)
+    (privilege : s.regs.get? .cur_privilege = some .User) :
+    (currentlyEnabled .Ext_Zicfilp).run t = .ok false t := by
+  have mi : t.regs.get? .misa = some 0x800000000014112d#64 := by
+    rw [← frame.1 .misa (by simp [ScratchRegister])]; exact misa
+  have su : t.regs.get? .senvcfg = some 0#64 := by
+    rw [← frame.1 .senvcfg (by simp [ScratchRegister])]; exact supervisor
+  have ma : t.regs.get? .menvcfg = some 0#64 := by
+    rw [← frame.1 .menvcfg (by simp [ScratchRegister])]; exact machine
+  have pr : t.regs.get? .cur_privilege = some .User := by
+    rw [← frame.1 .cur_privilege (by simp [ScratchRegister])]; exact privilege
+  exact landing_pads_disabled t pr (user_landing_disabled t mi su ma)
+
 /-- Transport a fetch granule grant across any framed execution prefix. -/
 theorem fetchGranules_of_frame
     {mapping : LinuxMapping} {footprint : Nat → Prop}
