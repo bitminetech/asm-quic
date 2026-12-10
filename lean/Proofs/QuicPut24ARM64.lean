@@ -143,4 +143,35 @@ theorem whole_call_reference (base : BitVec 64) (s : State) (value : UInt64)
   rw [reference_low32, ← input]
   simpa [Memory.writeBytes, BitVec.add_assoc] using effect
 
+
+
+theorem read64_low32 (memory : Memory) (address : BitVec 64) :
+    (memory.read64 address).truncate 32 = memory.read32 address := by
+  simp only [Memory.read64, Memory.read32]
+  bv_decide
+
+/-- An eight-byte little-endian input establishes the low-word premise. -/
+theorem whole_call_reference_u64 (base : BitVec 64) (s : State) (value : UInt64)
+    (input : s.mem.read64 (s.readReg64 .x0) = value.toBitVec)
+    (readable : s.mem.canRead (s.readReg64 .x0) 4 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (w2 : s.mem.canWrite (s.readReg64 .x1 + 2) 1 = true) :
+    (execute base s).mem = s.mem.writeBytes (s.readReg64 .x1) ((encode value).map UInt8.toBitVec) := by
+  apply whole_call_reference base s value _ readable w0 w1 w2
+  rw [← input, read64_low32]
+
+/-- Every byte outside the declared output is unchanged by the modeled call. -/
+theorem whole_call_frame (base : BitVec 64) (s : State) (address : BitVec 64)
+    (readable : s.mem.canRead (s.readReg64 .x0) 4 = true)
+    (w0 : s.mem.canWrite (s.readReg64 .x1) 1 = true)
+    (w1 : s.mem.canWrite (s.readReg64 .x1 + 1) 1 = true)
+    (w2 : s.mem.canWrite (s.readReg64 .x1 + 2) 1 = true)
+    (d0 : address ≠ s.readReg64 .x1)
+    (d1 : address ≠ s.readReg64 .x1 + 1)
+    (d2 : address ≠ s.readReg64 .x1 + 2) :
+    (execute base s).mem.read8 address = s.mem.read8 address := by
+  rw [(whole_call base s readable w0 w1 w2).1]
+  simp_all [Memory.read8, Memory.write8]
+
 end Quic.Put24.ARM64
