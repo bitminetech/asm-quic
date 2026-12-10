@@ -110,6 +110,18 @@ theorem clear_status (s : State) (base : BitVec 64) :
       (s.writeReg64 (.gpr 0) 0).advancePC := by
   rfl
 
+/-- Arithmetic leaves the input/output pointers, link register, stack and
+memory untouched. -/
+theorem arithmetic_frame (s : State) (base : BitVec 64) :
+    let t := arithmetic base s
+    t.readReg64 (.gpr 0) = s.readReg64 (.gpr 0) ∧
+    t.readReg64 (.gpr 1) = s.readReg64 (.gpr 1) ∧
+    t.readReg64 (.gpr 30) = s.readReg64 (.gpr 30) ∧
+    t.sp = s.sp ∧ t.mem = s.mem ∧ t.status = s.status := by
+  simp [arithmetic, Program.evalInst, execInstWithSvc, evalLogical, State.readReg64,
+    State.readReg32, State.readReg, State.writeReg, State.writeReg64, State.advancePC,
+    RegFile.read, RegFile.write]
+
 /-- The leaf returns to its link register without modifying other state. -/
 theorem return_to_link (s : State) (base : BitVec 64) :
     (program base).evalInst (.ret (.gpr 30)) s = s.setPC (s.readReg64 (.gpr 30)) := by

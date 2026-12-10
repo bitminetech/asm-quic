@@ -23,6 +23,13 @@ def instructions : List Instr :=
 
 def program (base : BitVec 64) : Program := Program.ofWords base words
 
+/-- The three arithmetic instructions after the loads. -/
+def arithmetic (base : BitVec 64) (s : State) : State :=
+  [.bitfield .W32 .UBFM (.gpr 4) (.gpr 4) 16 15,
+   .logicalShift .W32 .ORR (.gpr 4) (.gpr 4) (.gpr 2) .LSL 8,
+   .logicalShift .W32 .ORR (.gpr 4) (.gpr 4) (.gpr 3) .LSL 0].foldl
+     (fun state instruction => (program base).evalInst instruction state) s
+
 /-- Loader condition for each instruction word. This does not assert that the
 built object contains the words; artifact binding is a separate obligation. -/
 def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
