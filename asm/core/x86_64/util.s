@@ -547,7 +547,7 @@ LOCAL_FUNCTION quic_put24
     ret
 END_FUNCTION quic_put24
 
-/* quic_get24(p) -> the 3 bytes big endian at p. A leaf. */
+/* quic_get24(p, out) -> status; writes the big-endian value as a u64. */
 LOCAL_FUNCTION quic_get24
     UNWIND_END_PROLOGUE
     movzbl  (%rdi), %eax
@@ -557,5 +557,7 @@ LOCAL_FUNCTION quic_get24
     or      %ecx, %eax
     movzbl  2(%rdi), %ecx
     or      %ecx, %eax
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_get24

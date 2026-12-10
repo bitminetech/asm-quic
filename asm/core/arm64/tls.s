@@ -2254,7 +2254,7 @@ END_FUNCTION quic_handshake_complete
  * x21 the space, x22 the block, x23 the contiguous end.
  */
 LOCAL_FUNCTION quic_tls_feed
-    ENTER   0
+    ENTER   0, 16
     mov     x21, #SP_SIZE
     madd    x21, x0, x21, x19
     add     x21, x21, #C_SPACES
@@ -2273,8 +2273,16 @@ LOCAL_FUNCTION quic_tls_feed
     b.lo    8f
     add     x0, x22, x24
     add     x0, x0, #1
+    ldrb    w9, [x0]
+    ldrb    w10, [x0, #1]
+    ldrb    w11, [x0, #2]
+    strb    w9, [sp]
+    strb    w10, [sp, #1]
+    strb    w11, [sp, #2]
+    mov     x0, sp
+    add     x1, sp, #8
     bl      quic_get24
-    mov     x26, x0                         /* the body length */
+    ldr     x26, [sp, #8]                   /* the body length */
     add     x9, x24, #4
     add     x9, x9, x26                     /* the message end */
     cmp     x9, #CRYPTO_ROOM
@@ -2298,7 +2306,7 @@ LOCAL_FUNCTION quic_tls_feed
 7:  mov     x0, #ERR_CRYPTO_BUFFER
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   0, 16
 END_FUNCTION quic_tls_feed
 
 /*

@@ -1614,7 +1614,7 @@ Reads 3 bytes big endian.
 ### Signature
 
 ```
-quic_get24(p) -> value
+quic_get24(p, out) -> status
 ```
 
 ### Arguments
@@ -1622,14 +1622,20 @@ quic_get24(p) -> value
 | Name | Role | Type |
 |---|---|---|
 | `p` | input | 3 bytes |
+| `out` | output | 8-byte unsigned integer, little endian |
+
+### Returns
+
+- `0`: The value was written.
 
 ### Caller must
 
-- Provide three readable bytes at `p`.
+- Provide three readable bytes at `p` and eight writable bytes at `out`.
+- Align both buffers to 8 bytes and keep `out` disjoint from `p`, code and the callee's stack.
 
 ### Function does
 
-- Interpret the bytes at `p` in big-endian order and return the resulting value.
+- Interpret the bytes at `p` in big-endian order and write the resulting value to `out`.
 
 ### Function never
 
@@ -1644,7 +1650,7 @@ quic_get24(p) -> value
 - Role: L0.
 - Symbol: `quic_get24`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`.
+- Argument order: `p`, `out`.
 
 ### Reference
 
@@ -2440,6 +2446,6 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |

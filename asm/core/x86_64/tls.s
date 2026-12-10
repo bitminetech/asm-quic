@@ -2414,7 +2414,7 @@ END_FUNCTION quic_handshake_complete
  * X25 the space index, X26 the body length.
  */
 LOCAL_FUNCTION quic_tls_feed
-    ENTER   0
+    ENTER   0, 16
     imul    $SP_SIZE, %rdi, %r12
     lea     C_SPACES(%rbx,%r12), %r12
     mov     %rdi, X25(%rsp)
@@ -2434,7 +2434,16 @@ LOCAL_FUNCTION quic_tls_feed
     cmp     $4, %rax
     jb      8f
     lea     1(%r13,%rcx), %rdi
+    movzbl  0(%rdi), %eax
+    mov     %al, 32(%rsp)
+    movzbl  1(%rdi), %eax
+    mov     %al, 33(%rsp)
+    movzbl  2(%rdi), %eax
+    mov     %al, 34(%rsp)
+    lea     32(%rsp), %rdi
+    lea     40(%rsp), %rsi
     call    quic_get24
+    mov     40(%rsp), %rax
     mov     %rax, X26(%rsp)                 /* the body length */
     mov     X24(%rsp), %rcx
     lea     4(%rcx,%rax), %rcx              /* the message end */
@@ -2462,7 +2471,7 @@ LOCAL_FUNCTION quic_tls_feed
 7:  mov     $ERR_CRYPTO_BUFFER, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   0, 16
 END_FUNCTION quic_tls_feed
 
 /*
