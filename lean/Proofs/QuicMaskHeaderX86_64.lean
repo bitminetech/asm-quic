@@ -239,9 +239,13 @@ private theorem fetchedSuffix (base : Val) (s : Cpu)
     simp [effectsB, effectsA, live, nonvolatile, ambient, Flags.logic, Flags.fromResult]
 
 private theorem lowFirstMask (word : BitVec 64) :
-    (((word &&& (4294967295#64)) >>> (3 : Nat) &&& (16#64)) ^^^ 31) &&& 4294967295 =
+    (((word &&& (4294967295#64)) >>> (3 : Nat) &&& (4294967295#64 &&& (16#64 &&& 4294967295#64))) ^^^ 31) &&& 4294967295 =
       (((word >>> (3 : Nat)) &&& 16) ^^^ 31) := by
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  repeat'
+    rw [Nat.forall_lt_succ_right]
+    constructor
+  all_goals simp +decide [BitVec.getLsbD_ofNat, BitVec.getLsbD_ushiftRight]
 
 private theorem coreResult (s : Cpu) (live : s.ms = none)
     (width : ValidWidth (readArgument s 1)) :
@@ -256,8 +260,12 @@ private theorem coreResult (s : Cpu) (live : s.ms = none)
       Size.mask, fullWord, Flags.shiftCount, Flags.subResult, h] <;>
     generalize s.mem.readSize .q s.regs.rdi = word at * <;>
     generalize s.mem.readSize .q s.regs.rdx = mask at * <;>
-    simp only [BitVec.and_assoc, BitVec.and_self, lowFirstMask, BitVec.xor_comm (a := word)] <;>
-    rw [BitVec.and_comm _ mask]
+    simp only [BitVec.and_assoc, BitVec.and_self, lowFirstMask] <;>
+    rw [BitVec.xor_comm _ word, BitVec.and_comm _ mask] <;>
+    first
+    | rw [lowFirstMask word]
+    | exact congrArg (fun middle => word ^^^ (mask &&& (_ ||| middle))) (lowFirstMask word)
+    | (congr 3 <;> exact lowFirstMask word)
 
 private theorem executeFixed : Contract := by
   intro base s r w x e
