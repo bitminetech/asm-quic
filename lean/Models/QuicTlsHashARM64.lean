@@ -47,4 +47,16 @@ def ShaReturn (s t : State) : Prop :=
     a.toNat < s.sp.toNat - 416 ∨ s.sp.toNat ≤ a.toNat →
     t.mem.read8 a = s.mem.read8 a)
 
+/-- Layout and access obligations before the call-site address arithmetic. -/
+def ReadyBeforeCall (s : State) : Prop :=
+  let p := s.readReg64 .x0 + 704
+  let q := s.readReg64 .x0 + 616
+  let count := (s.mem.read64 (p + 16)).toNat
+  p.toNat % 8 = 0 ∧ q.toNat % 8 = 0 ∧
+  (s.mem.read64 p).toNat = 7464 ∧ (s.mem.read64 (p + 8)).toNat = 24 ∧
+  count ≤ 7440 ∧ p.toNat + 7464 ≤ 2^64 ∧ q.toNat + 32 ≤ 2^64 ∧
+  (q.toNat + 32 ≤ p.toNat ∨ p.toNat + 7464 ≤ q.toNat) ∧
+  s.mem.canRead p 24 = true ∧ s.mem.canRead (p + 24) count = true ∧
+  s.mem.canWrite q 32 = true ∧ s.status = .Running
+
 end Quic.TlsHash.ARM64
