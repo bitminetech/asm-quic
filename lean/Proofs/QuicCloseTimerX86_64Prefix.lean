@@ -135,16 +135,16 @@ private theorem append {base : Word} {s u t : Cpu} {a b : List Event}
   | done => exact last
   | next live fetch _ ih => exact .next live fetch (ih last)
 
-private theorem subApart (h : apart a an b bn) (hi : i + m ≤ an) (hj : j + n ≤ bn) :
+theorem subApart (h : apart a an b bn) (hi : i + m ≤ an) (hj : j + n ≤ bn) :
     apart (a + BitVec.ofNat 64 i) m (b + BitVec.ofNat 64 j) n := by
   intro k hk l hl
   simp only [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact h _ (by omega) _ (by omega)
 
-private theorem apartSymm (h : apart a an b bn) : apart b bn a an :=
+theorem apartSymm (h : apart a an b bn) : apart b bn a an :=
   fun i hi j hj => (h j hj i hi).symm
 
-private theorem separateOffset (a : Word) (hi : i + m ≤ j) (hj : j + n ≤ 2^64) :
+theorem separateOffset (a : Word) (hi : i + m ≤ j) (hj : j + n ≤ 2^64) :
     apart (a + BitVec.ofNat 64 i) m (a + BitVec.ofNat 64 j) n := by
   intro k hk l hl
   simp only [BitVec.add_assoc, ← BitVec.ofNat_add]
@@ -154,13 +154,13 @@ private theorem separateOffset (a : Word) (hi : i + m ≤ j) (hj : j + n ≤ 2^6
   simp only [BitVec.toNat_ofNat] at hx
   omega
 
-private theorem stableWord (m : Mem) (query p value : Word) (h : apart query 8 p 8) :
+theorem stableWord (m : Mem) (query p value : Word) (h : apart query 8 p 8) :
     (m.writeSize .q p value).readSize .q query = m.readSize .q query := by
   apply read_word_unchanged
   intro i hi
   exact writeN_outside _ _ _ _ _ (h i hi)
 
-private theorem foldRead (stores : List (Word × Word)) (base : Word) (width : Nat)
+theorem foldRead (stores : List (Word × Word)) (base : Word) (width : Nat)
     (m : Mem) (sep : ∀ p ∈ stores, apart base width p.1 8) :
     ∀ i, i < width →
       ((stores.foldl (fun mem (a, v) => mem.writeSize .q a v) m).read (address base i)) =
@@ -172,7 +172,7 @@ private theorem foldRead (stores : List (Word × Word)) (base : Word) (width : N
     exact (ih _ (fun p hp => sep p (by simp [hp]))).trans
       (writeN_outside _ _ _ _ _ (sep h (by simp) i hi))
 
-private theorem storesApart (base : Word) (s : Cpu) (x : Word) (n : Nat)
+theorem storesApart (base : Word) (s : Cpu) (x : Word) (n : Nat)
     (frame : apart x n (stackBase s) 56) (conn : apart x n s.regs.rdi connectionSize) :
     ∀ p ∈ prefixStores base s, apart x n p.1 8 := by
   have localWord (off : Nat) (h : off ≤ 48) : apart x n (stackBase s + BitVec.ofNat 64 off) 8 := by
@@ -231,7 +231,7 @@ private theorem sumAddr (base : Word) (i n : Nat) :
   unfold address
   rw [BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem storeStep (s : Cpu) (src : Operand) (value : Word) (reg : GPR) (disp : Int) (n : Nat)
+theorem storeStep (s : Cpu) (src : Operand) (value : Word) (reg : GPR) (disp : Int) (n : Nat)
     (alive : s.ms = none) (h : src = .imm value ∨ ∃ g, src = .reg g ∧ value = s.regs.get g) :
     step ⟨.mov .q (.mem {base := some reg, disp}) src, n⟩ s =
       {s with mem := s.mem.writeSize .q (s.regs.get reg + (↑disp : Word)) value, rip := s.rip + BitVec.ofNat 64 n} := by
