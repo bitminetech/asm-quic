@@ -517,4 +517,94 @@ theorem staged_input_read (p : CallState) (mapping : LinuxMapping)
   have ram := platform.transport p.entry staged _ 1 (.Load .Data) frame.1 frame.2 inScope grant
   exact input_byte_mapped staged mapping input status mode imm source transform atStatus mp user modeAt ram
 
+/-- Development entry premises before the full independent baseline is fixed. -/
+structure EntryGrants (p : CallState) (input output : Address) (mapping : LinuxMapping)
+    (footprint : Nat → Prop) (scope : Address → Nat → MemoryAccessType mem_payload → Prop) : Prop where
+  entryPC : p.entry.regs.get? .PC = some p.pc
+  inputReg : p.entry.regs.get? .x10 = some input
+  outputReg : p.entry.regs.get? .x11 = some output
+  linkReg : p.entry.regs.get? .x1 = some p.target
+  outputAligned : output.toNat % 8 = 0
+  targetAligned : Sail.BitVec.access p.target 0 = 0#1
+  profile : UserProfile p.entry
+  image : ImageGrants p mapping scope
+  word : Quic.RISCV64.WordRAM.OrdinaryWordWrite p.entry output p.physical
+  unmasked : ∀ i, i < 3 → (transform_effective_address
+    (.Virtaddr (input + sign_extend (m := 64) (BitVec.ofNat 12 i))) (.Load .Data)).run p.entry =
+      .ok (.Virtaddr (input + sign_extend (m := 64) (BitVec.ofNat 12 i))) p.entry
+  readScope : ∀ i, i < 3 → scope (input + sign_extend (m := 64) (BitVec.ofNat 12 i)) 1 (.Load .Data)
+  read : ∀ i, i < 3 → OrdinaryRead mapping p.entry (input + sign_extend (m := 64) (BitVec.ofNat 12 i)) 1 (.Load .Data)
+  byte0 : p.a = mapping.byteAt input
+  byte1 : p.b = mapping.byteAt (input + 1#64)
+  byte2 : p.c = mapping.byteAt (input + 2#64)
+
+/-- Discharge every development site grant from entry leases and platform transport. -/
+theorem site_grants_from_entry (p : CallState) (input output : Address) (mapping : LinuxMapping)
+    (footprint : Nat → Prop) (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM footprint)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (e : EntryGrants p input output mapping footprint scope) : SiteGrants p output := by
+  have fs := fetched_exact_image p mapping footprint scope platform separate e.profile e.entryPC e.image
+  have read0 : (vmem_read (.Regidx 10) (sign_extend (m := 64) (0 : BitVec 12)) 1
+      (.Load .Data) false false false).run (put p.entry .nextPC (p.pc + 4)) =
+      .ok (.Ok p.a) (put p.entry .nextPC (p.pc + 4)) := by
+    have zero : sign_extend (m := 64) (0 : BitVec 12) = 0#64 := rfl
+    have h := staged_input_read p mapping footprint scope platform separate e.profile input output
+      e.inputReg e.word p.entry (by simp) (p.pc + 4) (0 : BitVec 12)
+      (e.unmasked 0 (by decide)) (e.readScope 0 (by decide))
+      (e.read 0 (by decide))
+    rw [zero] at h
+    simpa [mappedBytes, e.byte0] using h
+  have read1 : (vmem_read (.Regidx 10) (sign_extend (m := 64) (1 : BitVec 12)) 1
+      (.Load .Data) false false false).run (put (call1 p) .nextPC (p.pc + 8)) =
+      .ok (.Ok p.b) (put (call1 p) .nextPC (p.pc + 8)) := by
+    have h := staged_input_read p mapping footprint scope platform separate e.profile input output
+      e.inputReg e.word (call1 p) (by simp) (p.pc + 8) (1 : BitVec 12)
+      (by simpa using e.unmasked 1 (by decide)) (by simpa using e.readScope 1 (by decide))
+      (by simpa using e.read 1 (by decide))
+    simpa [mappedBytes, e.byte1] using h
+  have read2 : (vmem_read (.Regidx 10) (sign_extend (m := 64) (2 : BitVec 12)) 1
+      (.Load .Data) false false false).run (put (call2 p) .nextPC (p.pc + 12)) =
+      .ok (.Ok p.c) (put (call2 p) .nextPC (p.pc + 12)) := by
+    have h := staged_input_read p mapping footprint scope platform separate e.profile input output
+      e.inputReg e.word (call2 p) (by simp) (p.pc + 12) (2 : BitVec 12)
+      (by simpa using e.unmasked 2 (by decide)) (by simpa using e.readScope 2 (by decide))
+      (by simpa using e.read 2 (by decide))
+    simpa [mappedBytes, e.byte2] using h
+  refine {
+    pc := e.entryPC, fetch0 := fs.1, fetch1 := fs.2.1, fetch2 := fs.2.2.1,
+    fetch3 := fs.2.2.2.1, fetch4 := fs.2.2.2.2.1, fetch5 := fs.2.2.2.2.2.1,
+    fetch6 := fs.2.2.2.2.2.2.1, fetch7 := fs.2.2.2.2.2.2.2.1,
+    fetch8 := fs.2.2.2.2.2.2.2.2.1, fetch9 := fs.2.2.2.2.2.2.2.2.2,
+    landing0 := ?_, landing1 := ?_, landing2 := ?_, landing5 := ?_, landing6 := ?_, landing7 := ?_,
+    compressed3 := ?_, compressed4 := ?_, compressed8 := ?_, compressed9 := ?_,
+    stagedCompressed := ?_, stagedLanding := ?_,
+    read0 := read0, read1 := read1, read2 := read2, outputReg := e.outputReg,
+    aligned := e.outputAligned, ram := word_grant_at_store p footprint wordPlatform separate output e.word,
+    link := e.linkReg, targetAligned := e.targetAligned }
+  · exact (extensions_at_site p footprint separate e.profile p.entry (by simp)).2
+  · exact (extensions_at_site p footprint separate e.profile (call1 p) (by simp)).2
+  · exact (extensions_at_site p footprint separate e.profile (call2 p) (by simp)).2
+  · exact (extensions_at_site p footprint separate e.profile (call5 p) (by simp)).2
+  · exact (extensions_at_site p footprint separate e.profile (call6 p) (by simp)).2
+  · exact (extensions_at_site p footprint separate e.profile (call7 p) (by simp)).2
+  · exact (extensions_at_site p footprint separate e.profile (call3 p) (by simp)).1
+  · exact (extensions_at_site p footprint separate e.profile (call4 p) (by simp)).1
+  · exact (extensions_at_site p footprint separate e.profile (call8 p) (by simp)).1
+  · exact (extensions_at_site p footprint separate e.profile (call9 p) (by simp)).1
+  · exact (extensions_at_staged_site p footprint separate e.profile (call9 p) (by simp) (p.pc + 32)).1
+  · exact (extensions_at_staged_site p footprint separate e.profile (call9 p) (by simp) (p.pc + 32)).2
+
+/-- Entry-to-return execution under the explicit development entry contract. -/
+theorem retire_call_from_entry (p : CallState) (input output : Address) (mapping : LinuxMapping)
+    (footprint : Nat → Prop) (scope : Address → Nat → MemoryAccessType mem_payload → Prop)
+    (platform : StableOrdinaryRAM mapping footprint scope)
+    (wordPlatform : Quic.RISCV64.WordRAM.StableWordRAM footprint)
+    (separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat)
+    (entry : EntryGrants p input output mapping footprint scope) :
+    (retireSteps 10).run p.entry = .ok true (call10 p) :=
+  retire_call_scoped p output (site_grants_from_entry p input output mapping footprint scope
+    platform wordPlatform separate entry)
+
 end Quic.Get24.RISCV64
