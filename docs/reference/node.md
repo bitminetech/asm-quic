@@ -1654,7 +1654,9 @@ quic_get24(p, out) -> status
 ### Caller must
 
 - Provide three readable bytes at `p` and eight writable bytes at `out`.
-- Align both buffers to 8 bytes and keep `out` disjoint from `p`, code and the callee's stack.
+- Align both buffers to 8 bytes and keep `out` disjoint from `p`, code and the callee's stack, including through physical aliases.
+- Keep the input stable and hold exclusive access to the output through return. Supply the platform's core calling convention and a valid continuation.
+- Apply the caller's confidentiality policy to preparation, invocation timing and use of the decoded value.
 
 ### Function does
 
@@ -1662,7 +1664,7 @@ quic_get24(p, out) -> status
 
 ### Function never
 
-- Makes an OS call.
+- Makes calls, allocates, releases resources or leaves an access pending after return.
 
 ### Limits
 
@@ -1677,7 +1679,11 @@ quic_get24(p, out) -> status
 
 ### Reference
 
-- [EthLib `ByteOrder.ofBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) defines the byte interpretation; the [local adapter](../../lean/Reference/QuicGet24.lean) selects three bytes and proves their positional value and range. This does not prove the assembly implementation.
+- [EthLib `ByteOrder.ofBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) defines the byte interpretation; the [local adapter](../../lean/Reference/QuicGet24.lean) selects three bytes and proves their positional value and range.
+
+### Proof claims
+
+- [`equal` baseline and expected Lean statements for the seven core profiles](../formal/quic-get24.md).
 
 ## Type `Config`
 
