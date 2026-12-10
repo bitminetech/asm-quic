@@ -323,6 +323,93 @@ theorem body_effect (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip =
   simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ] at hb ⊢
   simp_all [a, BitVec.add_assoc]
 
+theorem writeN_frame (m : Mem) (p v a : Val) (n : Nat)
+    (outside : ∀ i < n, a ≠ p + BitVec.ofNat 64 i) :
+    (m.writeN p v n).read a = m.read a := by
+  induction n generalizing m p v with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Mem.writeN]
+    rw [ih]
+    · apply Mem.read_write_ne
+      simpa using outside 0 (by omega)
+    · intro i hi
+      have h := outside (i + 1) (by omega)
+      have eq : p + BitVec.ofNat 64 (i + 1) = p + 1 + BitVec.ofNat 64 i := by
+        simp only [BitVec.ofNat_add]; bv_decide
+      rwa [eq] at h
+
+theorem writeSize_frame (m : Mem) (p v a : Val)
+    (outside : ∀ i < 8, a ≠ p + BitVec.ofNat 64 i) :
+    (m.writeSize .q p v).read a = m.read a := by
+  exact writeN_frame m p v a 8 outside
+
+theorem body_preserves_return (base : Val) (s : Cpu) (live : s.ms = none) (entry : s.rip = base)
+    (can : canonical (base + 47) = true)
+    (bound : (s.mem.readSize .q s.regs.rdi).toNat < 2 ^ 62)
+    (disjoint : ∀ i j, i < 8 → j < 8 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j) :
+    (pathState s (fuel s - 1)).mem.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := by
+  have body := body_effect base s live entry can bound
+  rw [body.2.2.1]
+  apply Mem.readN_congr
+  intro i hi
+  apply writeSize_frame
+  intro j hj
+  exact disjoint i j hi hj
+
+theorem contains_offset (r : Quic.Baseline.Region) (valid : r.Valid) (i : Nat) (hi : i < r.size) :
+    r.Contains (r.base + BitVec.ofNat 64 i) := by
+  have small : i < 2 ^ 64 := by unfold Quic.Baseline.Region.Valid at valid; omega
+  have nowrap : r.base.toNat + i < 2 ^ 64 := by unfold Quic.Baseline.Region.Valid at valid; omega
+  simp only [Quic.Baseline.Region.Contains, BitVec.toNat_add, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt nowrap]
+  omega
+
+theorem return_output_disjoint (base : Val) (s : Cpu) (h : Entry base s) :
+    ∀ i j, i < 8 → j < 8 →
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rsi + BitVec.ofNat 64 j := by
+  intro i j hi hj eq
+  have rv : (returnRegion s).Valid := h.2.2.2.2.1
+  have ov : (outputRegion s).Valid := h.2.2.2.1
+  have disjoint : (returnRegion s).Disjoint (outputRegion s) := h.2.2.2.2.2.2.2.2.1
+  have inret := contains_offset (returnRegion s) rv i hi
+  have inout := contains_offset (outputRegion s) ov j hj
+  have bad := disjoint _ inret
+  apply bad
+  simpa [returnRegion, outputRegion, eq] using inout
+
+theorem path_effect (base : Val) (s : Cpu) (entry : Entry base s) :
+    let t := pathState s (fuel s)
+    let v := UInt64.ofBitVec (s.mem.readSize .q s.regs.rdi)
+    let bound : v.toNat < 2 ^ 62 := by simpa [v] using entry.2.2.2.2.2.2.2.2.2.2.2.2.1
+    t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+    t.mem = s.mem.writeSize .q s.regs.rsi (BitVec.ofNat 64 (width v bound)) ∧
+    t.regs = {s.regs with rdx := s.mem.readSize .q s.regs.rdi, rax := 0, rsp := s.regs.rsp + 8} := by
+  have live : s.ms = none := entry.2.1
+  have start : s.rip = base := entry.1
+  have can : canonical (base + 47) = true := entry.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have bound : (s.mem.readSize .q s.regs.rdi).toNat < 2 ^ 62 := entry.2.2.2.2.2.2.2.2.2.2.2.2.1
+  have target : canonical (s.mem.readSize .q s.regs.rsp) = true := entry.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  let b := pathState s (fuel s - 1)
+  have body := body_effect base s live start can bound
+  have preserved := body_preserves_return base s live start can bound (return_output_disjoint base s entry)
+  have canret : canonical (b.mem.readSize .q b.regs.rsp) = true := by
+    simpa [b, body.2.2.2, preserved] using target
+  have ret := return_effect b (by simpa [b] using body.2.1) canret
+  have hp : pathState s (fuel s) = step instructions[13]! b := by
+    by_cases h1 : (s.mem.readSize .q s.regs.rdi).toNat < 64
+    · simp [fuel, pathState, path, h1, b]
+    · by_cases h2 : (s.mem.readSize .q s.regs.rdi).toNat < 16384
+      · simp [fuel, pathState, path, h1, h2, b]
+      · by_cases h3 : (s.mem.readSize .q s.regs.rdi).toNat < 1073741824
+        · simp [fuel, pathState, path, h1, h2, h3, b]
+        · simp [fuel, pathState, path, h1, h2, h3, b]
+  rw [hp]
+  simp only [instructions, List.getElem!_cons_zero, List.getElem!_cons_succ]
+  simp_all [b]
+
+#print axioms path_effect
 #print axioms body_effect
 #print axioms common_prefix
 #print axioms third_path
