@@ -386,6 +386,9 @@ quic_nonce(keys, pn, dst) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: input pointers `keys`, `pn`, followed by output pointer `dst`.
 
+The [development verification record](../models/quic-nonce.md) records the
+fetched proofs, exact linked artifact checks and applicable timing assumptions.
+
 ## Function `quic_hp_mask`
 
 Computes AES-ECB(hp, sample), the header protection mask (RFC 9001 section 5.4.3).
