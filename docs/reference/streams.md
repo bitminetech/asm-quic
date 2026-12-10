@@ -580,6 +580,15 @@ quic_stream_reset_acked(flags)
 - [Authoritative requirements and layout](../../include/state.inc).
 - [Lean reference](../../lean/Reference/QuicStreamResetAcked.lean).
 
+### Proofs
+
+- [x86-64 expected statement](../../lean/Requirements/QuicStreamResetAckedX86_64Equal.lean) for three fetched instructions.
+- [ARM64 expected statement](../../lean/Requirements/QuicStreamResetAckedARM64Equal.lean) for five fetched instructions.
+- [RISC-V expected statement](../../lean/Requirements/QuicStreamResetAckedRISCV64Equal.lean) for five fetched instructions under the scoped Linux RAM contract.
+
+See the [development evidence](../models/quic-stream-reset-acked.md) for
+the replayed theorems, linked images and target assumptions.
+
 ## Function `quic_ranges_add`
 
 Adds a range to a stream range list.
