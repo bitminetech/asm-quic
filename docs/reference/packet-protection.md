@@ -386,8 +386,16 @@ quic_nonce(keys, pn, dst) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: input pointers `keys`, `pn`, followed by output pointer `dst`.
 
-The [development verification record](../models/quic-nonce.md) records the
-fetched proofs, exact linked artifact checks and applicable timing assumptions.
+### Proofs
+
+The [development verification record](../models/quic-nonce.md) describes
+exact linked artifact checks, entry conditions and timing assumptions.
+
+| ISA | Candidate theorem | Expected statement |
+|---|---|---|
+| x86-64 | [`Quic.Nonce.X86_64.equal`](../../lean/Proofs/QuicNonceX86_64.lean) | [`expectedType`](../../lean/Expected/QuicNonceX86_64.lean) |
+| ARM64 | [`Quic.Nonce.ARM64.equal`](../../lean/Proofs/QuicNonceARM64.lean) | [`expectedType`](../../lean/Expected/QuicNonceARM64.lean) |
+| RISC-V | [`Quic.Nonce.RISCV64.equal`](../../lean/Proofs/QuicNonceRISCV64.lean) | [`expectedType`](../../lean/Expected/QuicNonceRISCV64.lean) |
 
 ## Function `quic_hp_mask`
 

@@ -83,6 +83,45 @@ operation outside that profile remain deployment obligations.
 [Intel instruction table](https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/resources/data-operand-independent-timing-instructions.html).
 [Intel deployment guidance](https://www.intel.com/content/www/us/en/developer/articles/technical/software-security-guidance/best-practices/data-operand-independent-timing-isa-guidance.html).
 
+## RISC-V fetched execution
+
+The RISC-V proof uses the pinned Sail fetch and decoder and the pinned
+instruction effects. Compressed instructions use their corresponding
+base instruction semantics. The 58-byte linked image has 19 instruction
+sites. The verified path retires 82 instructions, with eight iterations
+controlled by the public byte index and shift count. Three input reads
+and three initial destination writes precede the loop. Each iteration reads
+one initialized destination byte, combines it with the corresponding
+packet-number byte, then writes it back to the same address. The proof
+derives the individual fetch addresses and all load and store addresses from
+the executed states. The final return follows the caller's link register.
+
+The ordinary RAM model assumes stable translation and access permissions,
+and excludes memory-mapped I/O and translation effects that alter the
+protected memory or controls. Output ownership and synchronization are
+caller preconditions. The executed path contains no call, fence, OS
+operation or transfer of resource obligations. It needs no pending-work,
+cancellation or shared-memory ordering proof beyond those entry conditions.
+The proof preserves the covered controls and nonvolatile registers, writes
+the required complete output, and leaves every physical byte outside the
+output unchanged.
+
+RISC-V Zkt covers the specified integer and compressed arithmetic
+instructions. Loads, stores and conditional branches are outside that
+guarantee. Here the branch operands and addresses are public. A deployment
+must establish the feature state and that secret data values in loads and
+stores cannot change its timing observations.
+[RISC-V Zkt](https://docs.riscv.org/reference/isa/v20240411/unpriv/scalar-crypto.html#crypto_scalar_zkt).
+
+Fresh replay at `583462693b7fe993f9f6bc9975736b4abc5890e2` checked
+`Quic.Nonce.RISCV64.equal` against the independently frozen expected type
+and the independently extracted 58-byte symbol image. Axioms are limited
+to `propext`, `Classical.choice` and `Quot.sound`.
+The independently frozen expected source archive SHA-256 is
+`3c8e118d9218ec7662a653d1c7dfa1811508768b13066e846e8c03581f2c7395`.
+The expected-only olean archive SHA-256 is
+`eae647481da4a26d50c0258d03dac6c599b6bc8b96c373b4eefaaa31adee6cf2`.
+
 ## Linked development profiles
 
 The seven runners were built from
