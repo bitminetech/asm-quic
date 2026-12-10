@@ -513,4 +513,45 @@ theorem retire_load (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
   exact Quic.RISCV64.LinuxRAM.retire_compressed executeSite 0x6110 _ pc (pc + 2#64) atPC
     fetched (decode_load s compressed) effect next
 
+/-- The return fetch requires an ordinary executable granule, but imposes
+    no condition on its two bytes following the compressed return. -/
+theorem fetch_return (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (upper : BitVec 16) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x8082 upper) :
+    (fetch ()).run s = .ok (.F_RVC 0x8082) s := by
+  have result := Quic.RISCV64.LinuxRAM.fetch_from_mapping pc 0x8082 upper atPC aligned compressed grant
+  exact result
+
+/-- Return fetch grants cover the actual granule while constraining only the
+    two bytes of the return instruction. The enclosing loader supplies these grants. -/
+structure ReturnFetchGrant (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (s : Machine) (pc : BitVec 64) : Prop where
+  instructionBytes : Quic.RISCV64.LinuxRAM.mappedBytes mapping pc 2 = 0x8082
+  word : is_aligned_vaddr (.Virtaddr pc) 4 = true →
+    Quic.RISCV64.LinuxRAM.OrdinaryRead mapping s pc 4 (.InstructionFetch ())
+  low : is_aligned_vaddr (.Virtaddr pc) 4 = false →
+    Quic.RISCV64.LinuxRAM.OrdinaryRead mapping s pc 2 (.InstructionFetch ())
+
+theorem fetch_return_from_code (s : Machine) (mapping : Quic.RISCV64.LinuxRAM.LinuxMapping)
+    (pc : BitVec 64) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : ReturnFetchGrant mapping s pc) :
+    (fetch ()).run s = .ok (.F_RVC 0x8082) s := by
+  let upper := Quic.RISCV64.LinuxRAM.mappedBytes mapping (pc + 2#64) 2
+  have granules : Quic.RISCV64.LinuxRAM.FetchGranules mapping s pc 0x8082 upper := by
+    refine ⟨?_, ?_, ?_⟩
+    · intro h
+      refine ⟨grant.word h, ?_⟩
+      rw [Quic.RISCV64.LinuxRAM.mappedBytes_four, grant.instructionBytes]
+    · intro h
+      exact ⟨grant.low h, grant.instructionBytes⟩
+    · intro _ full
+      have short : isRVC (0x8082 : BitVec 16) = true := by decide +kernel
+      rw [short] at full
+      cases full
+  exact fetch_return s mapping pc upper atPC aligned compressed granules
+
 end Quic.Put24.RISCV64

@@ -353,6 +353,35 @@ theorem registerByteWrite {s : RAMMachine} {pointer off physical : Address}
     ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
     Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
 
+/-- Executable mapping grants for the actual Sail fetch granules. An aligned
+    compressed fetch can require two bytes beyond the instruction itself. -/
+structure FetchGranules (mapping : LinuxMapping) (s : RAMMachine) (pc : Address)
+    (half high : BitVec 16) : Prop where
+  word : is_aligned_vaddr (.Virtaddr pc) 4 = true →
+    OrdinaryRead mapping s pc 4 (.InstructionFetch ()) ∧ mappedBytes mapping pc 4 = high ++ half
+  low : is_aligned_vaddr (.Virtaddr pc) 4 = false →
+    OrdinaryRead mapping s pc 2 (.InstructionFetch ()) ∧ mappedBytes mapping pc 2 = half
+  upper : is_aligned_vaddr (.Virtaddr pc) 4 = false → isRVC half = false →
+    OrdinaryRead mapping s (pc + 2#64) 2 (.InstructionFetch ()) ∧
+      mappedBytes mapping (pc + 2#64) 2 = high
+
+theorem fetch_from_mapping {mapping : LinuxMapping} {s : RAMMachine}
+    (pc : Address) (half high : BitVec 16) (atPC : s.regs.get? .PC = some pc)
+    (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (grant : FetchGranules mapping s pc half high) :
+    (fetch ()).run s = .ok (if isRVC half then .F_RVC half else .F_Base (high ++ half)) s := by
+  apply fetch_from_granules s pc half high atPC aligned compressed
+  · intro alignment
+    obtain ⟨ram, image⟩ := grant.word alignment
+    simpa only [image] using fetch_bytes_from_RAM pc ram
+  · intro alignment
+    obtain ⟨ram, image⟩ := grant.low alignment
+    simpa only [image] using fetch_bytes_from_RAM pc ram
+  · intro alignment full
+    obtain ⟨ram, image⟩ := grant.upper alignment full
+    simpa only [image] using fetch_bytes_from_RAM pc ram
+
 /-- Fetch, decode and retire with an explicitly supplied instruction executor. -/
 def retireDecoded (exec : instruction → SailM ExecutionResult)
     (width : Nat) (instr : instruction) : SailM Bool := do
