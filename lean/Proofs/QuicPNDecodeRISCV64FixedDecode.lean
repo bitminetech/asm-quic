@@ -21,7 +21,7 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 60000000
 set_option linter.unusedSimpArgs false
 
-private theorem decodeSite0 (m : RAMMachine)
+theorem decodeSite0 (m : RAMMachine)
     (enabled : (currentlyEnabled .Ext_Zca).run m = .ok true m) :
     (encdec_compressed_backwards 0x6108).run m = .ok (.C_LD (0, c 2, c 2)) m := by
   unfold encdec_compressed_backwards
@@ -29,7 +29,7 @@ private theorem decodeSite0 (m : RAMMachine)
     pauseEnabled, enabled, ↓reduceIte]
   rfl
 
-private theorem decodeSite2 (m : RAMMachine)
+theorem decodeSite2 (m : RAMMachine)
     (enabled : (currentlyEnabled .Ext_Zca).run m = .ok true m) :
     (encdec_compressed_backwards 0x618c).run m = .ok (.C_LD (0, c 3, c 3)) m := by
   unfold encdec_compressed_backwards
@@ -37,7 +37,7 @@ private theorem decodeSite2 (m : RAMMachine)
     pauseEnabled, enabled, ↓reduceIte]
   rfl
 
-private theorem decodeSite4 (m : RAMMachine)
+theorem decodeSite4 (m : RAMMachine)
     (enabled : (currentlyEnabled .Ext_Zca).run m = .ok true m) :
     (encdec_compressed_backwards 0x6210).run m = .ok (.C_LD (0, c 4, c 4)) m := by
   unfold encdec_compressed_backwards
@@ -421,7 +421,7 @@ private theorem decodeSite176 (m : RAMMachine)
     pauseEnabled, enabled, ↓reduceIte]
   rfl
 
-private theorem decodeSite180 (m : RAMMachine)
+theorem decodeSite180 (m : RAMMachine)
     (enabled : (currentlyEnabled .Ext_Zca).run m = .ok true m) :
     (encdec_compressed_backwards 0x8082).run m = .ok (.C_JR (r 1)) m := by
   unfold encdec_compressed_backwards
@@ -441,6 +441,16 @@ theorem decoded_image (m : RAMMachine)
   simp only [decodedSites, List.map_cons, List.map_nil, decodeEncoding,
     decodeSite0 m short, decodeSite2 m short, decodeSite4 m short, decodeSite6 m long, decodeSite10 m short, decodeSite12 m long, decodeSite16 m short, decodeSite18 m short, decodeSite20 m short, decodeSite22 m long, decodeSite26 m long, decodeSite30 m short, decodeSite32 m long, decodeSite36 m long, decodeSite40 m long, decodeSite44 m long, decodeSite48 m long, decodeSite52 m short, decodeSite54 m long, decodeSite58 m long, decodeSite62 m long, decodeSite66 m long, decodeSite70 m long, decodeSite74 m long, decodeSite78 m long, decodeSite82 m long, decodeSite86 m long, decodeSite90 m long, decodeSite94 m long, decodeSite98 m long, decodeSite102 m long, decodeSite106 m long, decodeSite110 m long, decodeSite114 m long, decodeSite118 m short, decodeSite120 m long, decodeSite124 m long, decodeSite128 m long, decodeSite132 m long, decodeSite136 m long, decodeSite140 m long, decodeSite144 m long, decodeSite148 m long, decodeSite152 m long, decodeSite156 m long, decodeSite160 m long, decodeSite164 m long, decodeSite168 m long, decodeSite172 m long, decodeSite176 m long, decodeSite180 m short]
 
+theorem decodedAt (m : RAMMachine) (offset : Nat) (code : Encoding) (ast : instruction)
+    (known : (offset, code, ast) ∈ decodedSites)
+    (short : (currentlyEnabled .Ext_Zca).run m = .ok true m)
+    (long : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m) :
+    (decodeEncoding code).run m = .ok ast m := by
+  obtain ⟨i, hi, eq⟩ := List.mem_iff_getElem.mp known
+  have atIndex := congrArg (fun xs => xs[i]?) (decoded_image m short long)
+  have site : decodedSites[i]? = some (offset, code, ast) := by simp [hi, eq]
+  simpa only [List.getElem?_map, site, Option.map_some, Option.some.injEq] using atIndex
+
 theorem exactImage : decodedSites.flatMap (fun (_, code, _) => code.bytes) = bytes := by
   decide +kernel
 
@@ -448,5 +458,32 @@ theorem offsetsCoverImage :
     (decodedSites.map (fun (_, code, _) => code.bytes.length)).scanl Nat.add 0 =
       decodedSites.map (fun (offset, _, _) => offset) ++ [bytes.length] := by
   decide +kernel
+
+private def compressedExpansion : instruction → Option ExecutionResult
+  | .C_LD (imm, src, dst) => some (execute_C_LD imm src dst)
+  | .C_ANDI (imm, dst) => some (execute_C_ANDI imm dst)
+  | .C_ADDI (imm, dst) => some (execute_C_ADDI imm dst)
+  | .C_LI (imm, dst) => some (execute_C_LI imm dst)
+  | .C_SLLI (imm, dst) => some (execute_C_SLLI imm dst)
+  | .C_ADD (dst, src) => some (execute_C_ADD dst src)
+  | .C_JR src => some (execute_C_JR src)
+  | _ => none
+
+private def dispatchExpansion : ExecutionResult → SailM ExecutionResult
+  | .ExecuteAs (.LOAD (imm, src, dst, zero, width)) => execute_LOAD imm src dst zero width
+  | .ExecuteAs (.ITYPE (imm, src, dst, op)) => execute_ITYPE imm src dst op
+  | .ExecuteAs (.RTYPE (rs2, rs1, dst, op)) => execute_RTYPE rs2 rs1 dst op
+  | .ExecuteAs (.SHIFTIOP (imm, src, dst, op)) => execute_SHIFTIOP imm src dst op
+  | .ExecuteAs (.JALR (imm, src, dst)) => execute_JALR imm src dst
+  | other => pure other
+
+/-- Verify the leaf's dispatch for each reached compressed instruction
+against that instruction's pinned Sail ExecuteAs handler. -/
+theorem compressedHandlers :
+    decodedSites.map (fun (_, _, op) => (compressedExpansion op).map dispatchExpansion) =
+      decodedSites.map (fun (_, code, op) => match code with
+        | .short _ => some (executeSite op)
+        | .long _ => none) := by
+  rfl
 
 end Quic.PNDecode.RISCV64Fixed
