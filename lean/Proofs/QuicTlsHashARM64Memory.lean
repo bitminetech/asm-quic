@@ -52,4 +52,14 @@ theorem read64_agrees (m n : Memory) (base : BitVec 64)
   simp only [Memory.read64, Memory.read8]
   rw [h 0 (by decide), h 1 (by decide), h 2 (by decide), h 3 (by decide),
     h 4 (by decide), h 5 (by decide), h 6 (by decide), h 7 (by decide)]
+
+theorem bytes_agree (m n : Memory) (base : BitVec 64) (count : Nat)
+    (h : ∀ i < count, n.cells (base + BitVec.ofNat 64 i) = m.cells (base + BitVec.ofNat 64 i)) :
+    bytes n base count = bytes m base count := by
+  unfold bytes
+  congr 1
+  apply List.map_congr_left
+  intro i hi
+  have bound : i < count := by simpa using hi
+  simp [Memory.read8, h i bound]
 end Quic.TlsHash.ARM64
