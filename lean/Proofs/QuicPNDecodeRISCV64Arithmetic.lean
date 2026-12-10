@@ -23,7 +23,7 @@ def arithmeticWords (truncated bits largest : BitVec 64) : BitVec 64 × BitVec 6
   let candidate := initial + (window &&& (0 - plus)) - (window &&& (0 - minus))
   let invalidPacket := (flag (candidate < limit) &&& validTruncated) ^^^ 1
   let argumentMask := 0 - invalidArgument
-  let status := (argumentMask &&& 2) ||| ((argumentMask ^^^ (-1)) &&& ((0 - invalidPacket) &&& 3))
+  let status := (argumentMask &&& 2) ||| (((0 - invalidPacket) &&& 3) &&& (argumentMask ^^^ (-1)))
   (status, candidate &&& (0 - flag (status < 1)))
 
 private theorem count_eq (bits : BitVec 64) : (bits.setWidth 6).toNat = bits.toNat % 64 := by
