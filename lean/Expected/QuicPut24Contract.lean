@@ -71,7 +71,8 @@ def fetches (p : Profile) (base : Address) : List Event :=
     | .linuxArm | .windowsArm | .macosArm =>
       [(0,4),(4,4),(8,4),(12,4),(16,4),(20,4),(24,4),(28,4)]
     | .linuxRV =>
-      [(0,4),(2,4),(6,4),(10,4),(14,4),(18,4),(22,4),(24,4)]
+      [(0,4),(2,2),(4,2),(6,2),(8,2),(10,2),(12,2),(14,2),(16,2),
+       (18,2),(20,2),(22,2),(24,4)]
   sites.map (fun (offset, width) => ⟨.fetch, base + BitVec.ofNat 64 offset, width⟩)
 
 def dataAccesses (p : Profile) (k : Public) : List Event :=
