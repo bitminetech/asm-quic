@@ -534,4 +534,32 @@ theorem write64_frame (m : Memory) (pointer address value : BitVec 64)
     read8_write8_ne _ _ _ _ (by simpa using outside 1 (by decide)),
     read8_write8_ne _ _ _ _ (by simpa using outside 0 (by decide))]
 
+set_option maxHeartbeats 3000000 in
+/-- All integer registers other than the four caller-clobbered registers used
+by this leaf retain their initial values. -/
+theorem decoded_register_frame (base : BitVec 64) (s : State) (i : BitVec 5)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true)
+    (i0 : i ≠ 0) (i2 : i ≠ 2) (i3 : i ≠ 3) (i4 : i ≠ 4) :
+    (executeDecoded base s).regs.read i = s.regs.read i := by
+  rw [executeDecoded_composed s base h0 h1 h2]
+  have frame := arithmetic_frame (afterLoads s) base
+  have grant : (arithmetic base (afterLoads s)).mem.canWrite
+      ((arithmetic base (afterLoads s)).readReg64 (.gpr 1)) 8 = true := by
+    rw [frame.2.2.2.2.1, frame.2.1]
+    simpa [afterLoads, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write] using writable
+  unfold finish
+  simp only [List.foldl_cons, List.foldl_nil]
+  rw [output_store _ base grant, clear_status, return_to_link]
+  have g0 : i ≠ (0#5) := i0
+  have g2 : i ≠ (2#5) := i2
+  have g3 : i ≠ (3#5) := i3
+  have g4 : i ≠ (4#5) := i4
+  simp [arithmetic, afterLoads, Program.evalInst, execInstWithSvc, evalLogical,
+    State.readReg, State.readReg32, State.writeReg, State.writeReg64, State.setMem,
+    State.advancePC, State.setPC, RegFile.read, RegFile.write, g0, g2, g3, g4]
+
 end Quic.Get24.ARM64
