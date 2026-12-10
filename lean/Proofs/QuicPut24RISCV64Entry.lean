@@ -10,12 +10,13 @@ private theorem runInput (s : Machine) (input : Address) (known : s.regs.get? .x
     (rX_bits (.Regidx 10)).run s = .ok input s := by
   simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 input known]
 
-theorem first_two {mapping : LinuxMapping} {footprint : Nat → Prop}
+theorem first_steps {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
     {s : Machine} {pc input output physical0 physical1 physical2 target : Address}
     {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
     (h : Entry mapping footprint scope s pc input output physical0 physical1 physical2 target
       firstHigh lastHigh status mode) :
+    (retireSteps 1).run s = .ok true (afterLoad s pc (mappedBytes mapping input 8)) ∧
     (retireSteps 2).run s = .ok true (afterShift16 s pc (mappedBytes mapping input 8)) := by
   let value := mappedBytes mapping input 8
   let staged := Quic.Put24.RISCV64.put s .nextPC (pc + 2)
@@ -34,24 +35,41 @@ theorem first_two {mapping : LinuxMapping} {footprint : Nat → Prop}
   have fetch1 := fetch_from_initial_frame h.platform frame1 (pc + 2) 0x5293 0x0106
     (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) h.fetch2 h.misa pc1 h.aligned2
   have landing := landing_disabled_of_frame frame1 h.misa h.supervisor h.machine h.privilege
-  apply load_shift_prefix s mapping pc input status mode h.pcReg
-    (by simpa [isRVC] using fetch0) (zca_enabled s h.misa)
-    (runInput staged input stageInput)
-    (h.platform.transformLoad s staged input stageFrame.1 h.unmasked)
-    stageStatus h.mp stageUser
-    (h.platform.userMode s staged mode stageFrame.1 h.modeGrant)
-    (h.platform.transport s staged input 8 (.Load .Data) stageFrame.1 stageFrame.2 h.inputScope h.read)
-    h.inputAligned (by simpa [isRVC, value] using fetch1)
-    (by simpa [value] using landing)
+  constructor
+  · have result := retire_load s mapping pc input status mode h.pcReg
+      (by simpa [isRVC] using fetch0) (zca_enabled s h.misa)
+      (runInput staged input stageInput)
+      (h.platform.transformLoad s staged input stageFrame.1 h.unmasked)
+      stageStatus h.mp stageUser
+      (h.platform.userMode s staged mode stageFrame.1 h.modeGrant)
+      (h.platform.transport s staged input 8 (.Load .Data) stageFrame.1 stageFrame.2 h.inputScope h.read)
+      h.inputAligned
+    simp only [retireSteps, Quic.RISCV64.LinuxRAM.run_bind, result, ↓reduceIte, Quic.RISCV64.LinuxRAM.run_pure]
+    rfl
+  ·
+    apply load_shift_prefix s mapping pc input status mode h.pcReg
+      (by simpa [isRVC] using fetch0) (zca_enabled s h.misa)
+      (runInput staged input stageInput)
+      (h.platform.transformLoad s staged input stageFrame.1 h.unmasked)
+      stageStatus h.mp stageUser
+      (h.platform.userMode s staged mode stageFrame.1 h.modeGrant)
+      (h.platform.transport s staged input 8 (.Load .Data) stageFrame.1 stageFrame.2 h.inputScope h.read)
+      h.inputAligned (by simpa [isRVC, value] using fetch1)
+      (by simpa [value] using landing)
+  
 
-theorem whole_call {mapping : LinuxMapping} {footprint : Nat → Prop}
+theorem later_prefixes {mapping : LinuxMapping} {footprint : Nat → Prop}
     {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
     {s : Machine} {pc input output physical0 physical1 physical2 target : Address}
     {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
     (h : Entry mapping footprint scope s pc input output physical0 physical1 physical2 target
       firstHigh lastHigh status mode) :
-    (retireSteps 8).run s = .ok true
-      (afterReturn s pc (mappedBytes mapping input 8) physical0 physical1 physical2 target) := by
+    (retireSteps 3).run s = .ok true (afterStore0 s pc (mappedBytes mapping input 8) physical0) ∧
+    (retireSteps 4).run s = .ok true (afterShift8 s pc (mappedBytes mapping input 8) physical0) ∧
+    (retireSteps 5).run s = .ok true (afterStore1 s pc (mappedBytes mapping input 8) physical0 physical1) ∧
+    (retireSteps 6).run s = .ok true (afterStore2 s pc (mappedBytes mapping input 8) physical0 physical1 physical2) ∧
+    (retireSteps 7).run s = .ok true (afterZero s pc (mappedBytes mapping input 8) physical0 physical1 physical2) ∧
+    (retireSteps 8).run s = .ok true (afterReturn s pc (mappedBytes mapping input 8) physical0 physical1 physical2 target) := by
   let value := mappedBytes mapping input 8
   let s2 := afterShift16 s pc value
   let s3 := afterStore0 s pc value physical0
@@ -81,7 +99,7 @@ theorem whole_call {mapping : LinuxMapping} {footprint : Nat → Prop}
   have w0 := write_grant_at_stage h.platform s s2 _ physical0 (pc + 10) frame2 h.write0
   have w1 := write_grant_at_stage h.platform s s4 _ physical1 (pc + 18) frame4 h.write1
   have w2 := write_grant_at_stage h.platform s s5 _ physical2 (pc + 22) frame5 h.write2
-  have p3 := three_instruction_prefix s pc value output physical0 (first_two h) h.outputReg
+  have p3 := three_instruction_prefix s pc value output physical0 (first_steps h).2 h.outputReg
     (by simpa [isRVC, s2] using f6)
     (landing_disabled_of_frame frame2 h.misa h.supervisor h.machine h.privilege) w0
   have p4 := four_instruction_prefix s pc value physical0 p3
@@ -95,8 +113,20 @@ theorem whole_call {mapping : LinuxMapping} {footprint : Nat → Prop}
     (landing_disabled_of_frame frame5 h.misa h.supervisor h.machine h.privilege) w2
   have p7 := seven_instruction_prefix s pc value physical0 physical1 physical2 p6
     (by simpa [isRVC, s6] using f22) (zca_of_frame frame6 h.misa)
-  exact return_from_entry_grants h.platform s pc value physical0 physical1 physical2 target lastHigh p7
+  have p8 := return_from_entry_grants h.platform s pc value physical0 physical1 physical2 target lastHigh p7
     h.link h.targetAligned h.sep0 h.sep1 h.sep2 h.misa h.supervisor h.machine h.privilege h.aligned24
     (h.codeScope _ _) (h.codeScope _ _) (h.codeScope _ _) (initialFetchGranules_to_fetchGranules h.fetch24)
+
+  exact ⟨p3, p4, p5, p6, p7, p8⟩
+
+theorem whole_call {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {scope : Address → Nat → MemoryAccessType mem_payload → Prop}
+    {s : Machine} {pc input output physical0 physical1 physical2 target : Address}
+    {firstHigh lastHigh : BitVec 16} {status : BitVec 64} {mode : SATPMode}
+    (h : Entry mapping footprint scope s pc input output physical0 physical1 physical2 target
+      firstHigh lastHigh status mode) :
+    (retireSteps 8).run s = .ok true
+      (afterReturn s pc (mappedBytes mapping input 8) physical0 physical1 physical2 target) :=
+  (later_prefixes h).2.2.2.2.2
 
 end Quic.Put24.RISCV64Entry
