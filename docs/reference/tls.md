@@ -190,6 +190,15 @@ quic_rd24(p, available, out) -> status
 
 - The [local bounds adapter](../../lean/Reference/QuicRd24.lean) defines truncation and status. The [three-byte adapter](../../lean/Reference/QuicGet24.lean) reuses [EthLib `ByteOrder.ofBE` at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean) for successful decoding.
 
+### Proofs
+
+- `equal` proves fetched execution, the status and exact memory effect, the core return convention and the public address trace for [x86-64](../../lean/Requirements/QuicRd24X86_64.lean), [ARM64](../../lean/Requirements/QuicRd24ARM64.lean) and [RISC-V](../../lean/Requirements/QuicRd24RISCV64.lean).
+- The [development verification record](../formal/quic-rd24.md) gives the theorem names, linked artifact scope and model premises.
+
+### Test vectors
+
+- The [focused Linux vectors](../../tests/runner/rd24_linux.c) cover the byte-order and extent rules, both certificate-parser call sites, and every alignment of the wire cursor modulo 8. Expected results come from the positional base-256 definition and the TLS Certificate message layout.
+
 ## Function `quic_tls_append`
 
 Adds a handshake message to the transcript.
