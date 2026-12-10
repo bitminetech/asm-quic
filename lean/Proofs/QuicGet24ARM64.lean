@@ -585,4 +585,60 @@ theorem decoded_ambient (base : BitVec 64) (s : State)
     State.readReg, State.readReg32, State.writeReg, State.writeReg64, State.setMem,
     State.advancePC, State.setPC, RegFile.write]
 
+set_option maxHeartbeats 3000000 in
+/-- The architectural observations consist of fixed instruction addresses,
+three one-byte reads and one eight-byte write. -/
+theorem modeledTrace_fixed (base : BitVec 64) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (h0 : s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true)
+    (h1 : s.mem.canRead (s.readReg64 (.gpr 0) + 1) 1 = true)
+    (h2 : s.mem.canRead (s.readReg64 (.gpr 0) + 2) 1 = true)
+    (writable : s.mem.canWrite (s.readReg64 (.gpr 1)) 8 = true)
+    (apart : ∀ i, i < 8 → ∀ j, j < 36 →
+      s.readReg64 (.gpr 1) + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    modeledTrace base s = expectedTrace base (s.readReg64 (.gpr 0)) (s.readReg64 (.gpr 1)) := by
+  have ready := ready_from_entry base s image running pc h0 h1 h2 writable apart
+  have pc0 : (executePrefix base s 0).pc = base + 0 := by
+    simpa using (ready ⟨0, by decide⟩).2.2
+  have pc1 : (executePrefix base s 1).pc = base + 4 := by
+    simpa using (ready ⟨1, by decide⟩).2.2
+  have pc2 : (executePrefix base s 2).pc = base + 8 := by
+    simpa using (ready ⟨2, by decide⟩).2.2
+  have pc3 : (executePrefix base s 3).pc = base + 12 := by
+    simpa using (ready ⟨3, by decide⟩).2.2
+  have pc4 : (executePrefix base s 4).pc = base + 16 := by
+    simpa using (ready ⟨4, by decide⟩).2.2
+  have pc5 : (executePrefix base s 5).pc = base + 20 := by
+    simpa using (ready ⟨5, by decide⟩).2.2
+  have pc6 : (executePrefix base s 6).pc = base + 24 := by
+    simpa using (ready ⟨6, by decide⟩).2.2
+  have pc7 : (executePrefix base s 7).pc = base + 28 := by
+    simpa using (ready ⟨7, by decide⟩).2.2
+  have pc8 : (executePrefix base s 8).pc = base + 32 := by
+    simpa using (ready ⟨8, by decide⟩).2.2
+  have a1 : (executePrefix base s 1).readReg64 (.gpr 0) = s.readReg64 (.gpr 0) := by
+    rw [prefix_one base s h0]
+    simp [State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have a2 : (executePrefix base s 2).readReg64 (.gpr 0) = s.readReg64 (.gpr 0) := by
+    rw [prefix_two base s h0 h1, prefix_one base s h0]
+    simp [State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have out6 : (executePrefix base s 6).readReg64 (.gpr 1) = s.readReg64 (.gpr 1) := by
+    rw [prefix_six base s h0 h1 h2, (arithmetic_frame (afterLoads s) base).2.1]
+    simp [afterLoads, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have a0 : (executePrefix base s 0).readReg64 (.gpr 0) = s.readReg64 (.gpr 0) := rfl
+  change (executePrefix base s 0).readReg64 (.gpr 0#5) = s.readReg64 (.gpr 0#5) at a0
+  change (executePrefix base s 1).readReg64 (.gpr 0#5) = s.readReg64 (.gpr 0#5) at a1
+  change (executePrefix base s 2).readReg64 (.gpr 0#5) = s.readReg64 (.gpr 0#5) at a2
+  change (executePrefix base s 6).readReg64 (.gpr 1#5) = s.readReg64 (.gpr 1#5) at out6
+  change [observe (executePrefix base s 0) instructions[0]!,
+    observe (executePrefix base s 1) instructions[1]!,
+    observe (executePrefix base s 2) instructions[2]!,
+    observe (executePrefix base s 3) instructions[3]!,
+    observe (executePrefix base s 4) instructions[4]!,
+    observe (executePrefix base s 5) instructions[5]!,
+    observe (executePrefix base s 6) instructions[6]!,
+    observe (executePrefix base s 7) instructions[7]!,
+    observe (executePrefix base s 8) instructions[8]!] = _
+  simp [expectedTrace, observe, instructions, pc0, pc1, pc2, pc3, pc4, pc5, pc6, pc7, pc8, a0, a1, a2, out6]
+
 end Quic.Get24.ARM64
