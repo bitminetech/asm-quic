@@ -282,6 +282,13 @@
 .set S_NEXT, 24                         /* the next stream of the connection, or NONE */
 .set S_ID, 32                           /* the stream ID, or NONE while it waits for MAX_STREAMS */
 .set S_TAG, 40
+/* quic_stream_reset_acked (L0): pass the aligned LE u64 S_FLAGS word as
+ * the sole state pointer using the core ABI, for a live stream whose sent
+ * RESET_STREAM was acknowledged. Borrow exactly 8 readable/writable bytes
+ * exclusively, disjoint from code, constants and stack. All bit patterns
+ * are supported. Set SF_FIN_ACKED, preserving all other bits and memory.
+ * Return QUIC_OK; no failure, calls, OS operations or ownership transfer.
+ * Own stack use: x86-64 return slot (8 bytes); ARM64/RISC-V zero bytes. */
 .set S_FLAGS, 48                        /* SF_* */
 .set S_RESET_CODE, 56                   /* the code of a reset the peer sent */
 .set S_APP_CODE, 64                     /* the code of a reset the application asked for */
@@ -313,7 +320,7 @@
 .set SF_TELL_RESET, 8                   /* STREAM_RESET is due */
 .set SF_FIN_WANT, 16                    /* the application closed its side */
 .set SF_FIN_SENT, 32                    /* our FIN went out */
-.set SF_FIN_ACKED, 64                   /* our FIN and all our data are acknowledged */
+.set SF_FIN_ACKED, 64                   /* send side complete: FIN and data, or RESET_STREAM, acknowledged */
 .set SF_FIN_LOST, 128                   /* our FIN must go out again */
 .set SF_RX_DONE, 256                    /* the peer's side is over: FIN delivered, or reset */
 .set SF_RESET_SEND, 512                 /* RESET_STREAM is to be sent */

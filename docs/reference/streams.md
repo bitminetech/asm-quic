@@ -522,39 +522,63 @@ quic_stream_lost(stream, offset, len, fin)
 
 ## Function `quic_stream_reset_acked`
 
-Ends our side of a reset stream.
+Marks the sending half of the stream terminal when a packet carrying its
+RESET_STREAM is acknowledged. [RFC 9000 §3.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-3.1),
+[RFC 9002 §6](https://www.rfc-editor.org/rfc/rfc9002.html#section-6).
 
 ### Signature
 
 ```
-quic_stream_reset_acked(stream)
+quic_stream_reset_acked(flags)
 ```
 
-### Arguments
+- State `flags` is the stream slot's eight-byte `S_FLAGS` word at offset 48.
+  It is an unsigned little-endian bitset, aligned to eight bytes. All initial
+  bit patterns are valid.
+- Returns `QUIC_OK` (0).
 
-| Name | Role | Type |
-|---|---|---|
-| `stream` | input | a stream slot |
+### Caller must
+
+- Pass a readable and writable eight-byte flags word whose accessible extent
+  is established by the stream slot allocation. Keep it live and exclusively
+  borrowed during the call, disjoint from code, constants and the return slot.
+- Dispatch only after recovery acknowledges a packet carrying the stream’s
+  RESET_STREAM and resolves its frame reference to the live stream slot.
+- Supply the core ABI entry stack and return path. Concurrent calls must
+  use separate flags words or serialize access.
 
 ### Function does
 
-- Our RESET_STREAM is acknowledged, so our side is over.
+- Sets `SF_FIN_ACKED` (bit 6), preserving every other bit and all memory
+  outside the flags word. Repeated acknowledgements leave the bit set.
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, makes an OS call, retains the argument, or transfers
+  ownership.
+
+### Effects
+
+- The caller retains ownership of the updated flags word. Entry and return
+  control and accessed addresses are public. The initial flags value is
+  allowed to affect the updated flags word.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes
+  on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `quic_stream_reset_acked`, local to its object.
+- Symbol: `quic_stream_reset_acked`, internal to the library.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `stream`.
+- Argument order: `flags`.
+
+### Reference
+
+- [Authoritative requirements and layout](../../include/state.inc).
+- [Lean reference](../../lean/Reference/QuicStreamResetAcked.lean).
 
 ## Function `quic_ranges_add`
 

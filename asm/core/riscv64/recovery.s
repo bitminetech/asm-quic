@@ -341,6 +341,7 @@ LOCAL_FUNCTION quic_ref_acked
     j       9f
 2:  call    quic_ref_stream
     beqz    a0, 9f
+    addi    a0, a0, S_FLAGS
     call    quic_stream_reset_acked
 9:  LEAVE   0
 END_FUNCTION quic_ref_acked

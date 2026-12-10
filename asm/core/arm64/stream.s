@@ -439,13 +439,14 @@ LOCAL_FUNCTION quic_stream_lost
 9:  LEAVE   0
 END_FUNCTION quic_stream_lost
 
-/* quic_stream_reset_acked(stream): our RESET_STREAM is acknowledged: our side is over. */
+/* quic_stream_reset_acked(flags): mark the sending half terminal after a RESET_STREAM ACK. */
 LOCAL_FUNCTION quic_stream_reset_acked
-    ENTER   0
-    ldr     x9, [x0, #S_FLAGS]
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x0]
     orr     x9, x9, #SF_FIN_ACKED
-    str     x9, [x0, #S_FLAGS]
-    LEAVE   0
+    str     x9, [x0]
+    mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_stream_reset_acked
 
 /*

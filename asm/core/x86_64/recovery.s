@@ -372,7 +372,7 @@ LOCAL_FUNCTION quic_ref_acked
 2:  call    quic_ref_stream
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rdi
+    lea     S_FLAGS(%rax), %rdi
     call    quic_stream_reset_acked
 9:  LEAVE   0
 END_FUNCTION quic_ref_acked

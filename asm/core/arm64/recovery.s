@@ -323,6 +323,7 @@ LOCAL_FUNCTION quic_ref_acked
     b       9f
 2:  bl      quic_ref_stream
     cbz     x0, 9f
+    add     x0, x0, #S_FLAGS
     bl      quic_stream_reset_acked
 9:  LEAVE   0
 END_FUNCTION quic_ref_acked
