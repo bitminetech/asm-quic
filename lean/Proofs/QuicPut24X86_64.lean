@@ -119,4 +119,56 @@ theorem return_effect (s : Cpu) (running : s.ms = none)
   simp [step, Cpu.stopped, Op.lockIllegal, running, Cpu.setReg, Cpu.readMem,
     Regs.get, Regs.set, target, Value.writeView]
 
+
+def executeBody (s : Cpu) : Cpu :=
+  (instructions.take 9).foldl (fun st instr => step instr st) s
+
+/-- Scoped straight-line body claim; return and fetch are separate obligations. -/
+theorem body_effect (s : Cpu) (running : s.ms = none) :
+    let value := s.mem.readSize .q s.regs.rdi
+    let final := executeBody s
+    final.mem = ((s.mem.write s.regs.rsi ((value >>> 16).truncate 8)).write
+      (s.regs.rsi + 1) ((value >>> 8).truncate 8)).write
+      (s.regs.rsi + 2) (value.truncate 8) ∧
+    final.regs.rax = 0 ∧ final.regs.rsp = s.regs.rsp ∧ final.ms = none := by
+  let s1 := step instructions[0]! s
+  let s2 := step instructions[1]! s1
+  let s3 := step instructions[2]! s2
+  let s4 := step instructions[3]! s3
+  let s5 := step instructions[4]! s4
+  let s6 := step instructions[5]! s5
+  let s7 := step instructions[6]! s6
+  let s8 := step instructions[7]! s7
+  have h1 := load_effect s running
+  have h2 := copy_effect s1 (by simpa [s1, instructions] using h1.2.2.2)
+  have h3 := shift16_effect s2 (by simpa [s2, instructions] using h2.2.2.2)
+  have h4 := store_effect s3 (by simpa [s3, instructions] using h3.2.2.2) 0 2
+  have h5 := copy_effect s4 (by simpa [s4, instructions] using h4.2.2.2)
+  have h6 := shift8_effect s5 (by simpa [s5, instructions] using h5.2.2.2)
+  have h7 := store_effect s6 (by simpa [s6, instructions] using h6.2.2.2) 1 3
+  have h8 := store_last_effect s7 (by simpa [s7, instructions] using h7.2.2.2)
+  have h9 := status_effect s8 (by simpa [s8, instructions] using h8.2.2.2)
+  have mask (i : Nat) : (4294967295#64).getLsbD i = decide (i < 32) := by
+    change (BitVec.ofNat 64 (2 ^ 32 - 1)).getLsbD i = _
+    rw [BitVec.getLsbD_ofNat]
+    change (decide (i < 64) && Nat.testBit (2 ^ 32 - 1) i) = decide (i < 32)
+    rw [Nat.testBit_two_pow_sub_one]
+    by_cases h : i < 32 <;> simp [h, show i < 32 → i < 64 by omega]
+  have clip16 (v : BitVec 64) :
+      (((v.truncate 32).zeroExtend 64 &&& 0xffffffff#64) >>> 16).truncate 8 = (v >>> 16).truncate 8 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i
+    simp [BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth, mask]
+    intro hi
+    simp [show 16 + i < 32 by omega, show 16 + i < 64 by omega]
+  have clip8 (v : BitVec 64) :
+      (((v.truncate 32).zeroExtend 64 &&& 0xffffffff#64) >>> 8).truncate 8 = (v >>> 8).truncate 8 := by
+    apply BitVec.eq_of_getLsbD_eq
+    intro i
+    simp [BitVec.getLsbD_and, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_setWidth, mask]
+    intro hi
+    simp [show 8 + i < 32 by omega, show 8 + i < 64 by omega]
+  simp_all [executeBody, instructions, s1, s2, s3, s4, s5, s6, s7, s8]
+
+
 end Quic.Put24.X86_64
