@@ -1090,10 +1090,8 @@ END_FUNCTION quic_v3
 
 /*
  * quic_frame_ack(p, end, space, type) -> a0 the position after the ACK frame
- * or 0; a1 0 or the error. Its ranges go to the area SC_OUT (at most 64; the
- * rest are not read for loss) and to quic_on_ack. An ACK of a packet number
- * never sent is a PROTOCOL_VIOLATION.
- * s1 the connection, s2 position, s3 end, s4 space, s5 ranges, s6 count, s7 smallest so far, s8 n kept.
+ * or 0; a1 0 or the error. See docs/reference/packets.md#function-quic_frame_ack.
+ * s1 the connection, s2 position, s3 end, s4 space, s5 ranges, s6 count, s7 smallest so far, s8 ranges written.
  */
 LOCAL_FUNCTION quic_frame_ack
     ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
@@ -1102,7 +1100,7 @@ LOCAL_FUNCTION quic_frame_ack
     mv      s4, a2
     sd      a3, (SC_FRAME + 32)(s10)
     sd      zero, (SC_FRAME + 40)(s10)
-    SCR     s5, SC_OUT
+    SCR     s5, SC_ACK_RANGES
     mv      a0, s2
     mv      a1, s3
     call    quic_v3                         # largest, delay, range count
@@ -1116,8 +1114,11 @@ LOCAL_FUNCTION quic_frame_ack
     ld      s6, (SC_FRAME + 16)(s10)
     ld      t0, (SC_FRAME + 8)(s10)         # the delay, in microseconds
     LDX     t1, s1, C_P_ACK_EXP
-    sll     t0, t0, t1
-    sd      t0, (SC_FRAME + 24)(s10)
+    sll     t2, t0, t1
+    srl     t3, t2, t1
+    beq     t0, t3, 5f
+    li      t2, -1                         # saturate if the shift discarded bits
+5:  sd      t2, (SC_FRAME + 24)(s10)
     mv      a0, s2                          # the first range
     mv      a1, s3
     QUIC_VGET_WIRE (FL)
@@ -1142,14 +1143,14 @@ LOCAL_FUNCTION quic_frame_ack
     sub     t3, s7, t2                      # the largest of this range
     bltu    t3, t1, 6f
     sub     s7, t3, t1
-    li      t4, 64
-    bgeu    s8, t4, 2f
+    li      t4, SC_ACK_CAP
+    bgeu    s8, t4, 6f
     slli    t4, s8, 4
     add     t4, s5, t4
     sd      s7, 0(t4)
     sd      t3, 8(t4)
     addi    s8, s8, 1
-2:  addi    s6, s6, -1
+    addi    s6, s6, -1
     j       1b
 3:  ld      t0, (SC_FRAME + 32)(s10)
     li      t1, 0x03

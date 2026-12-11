@@ -259,7 +259,7 @@
 .set QOA_CONN, 0                      /* state-relative offset of a live connection */
 .set QOA_SPACE, 8                     /* packet number space */
 .set QOA_COUNT, 16                    /* number of inclusive range pairs */
-.set QOA_DELAY, 24                    /* decoded ACK delay in microseconds */
+.set QOA_DELAY, 24                    /* decoded ACK delay in microseconds, saturated */
 .set QOA_SIZE, 32
 
 /* quic_record_gone(state, request): docs/reference/recovery.md#function-quic_record_gone. */
@@ -412,7 +412,16 @@
 .set SC_CERT, SC_PKT_WORK + 3400        /* the work area of quic_cert_check */
 .set SC_TLS, SC_CERT + 2624             /* TLS messages being built: 4096 bytes */
 .set SC_OUT, SC_TLS + 4096              /* the datagram being built: 1776 bytes */
+/* ACK ranges borrow the tail after packet opening and before the next frame.
+ * quic_on_ack consumes them synchronously without using this scratch area.
+ * quic_frame_ack contract: docs/reference/packets.md#function-quic_frame_ack. */
+.set SC_ACK_RANGES, SC_PKT_WORK
+.set SC_ACK_CAP, (QUIC_SCRATCH_SIZE - SC_ACK_RANGES) / 16
 .set SC_NEED, SC_OUT + 1776
+
+.if (SC_ACK_RANGES & 15) || (SC_ACK_CAP < 753)
+.error "ACK ranges must be aligned and fit the largest plaintext packet"
+.endif
 
 .if T_SIZE + HB_HEADER > 8192
 .error "the TLS block is above 8192 bytes"

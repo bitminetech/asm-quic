@@ -645,23 +645,48 @@ quic_frame_ack(p, end, space, type) -> (next, error)
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the frame after its type |
-| `end` | input | the end of the packet |
+| `p` | input | frame cursor immediately after the type in the authenticated packet plaintext |
+| `end` | input | one past the accessible packet plaintext, with at most 1,504 bytes from `p` |
 | `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
 | `type` | input | u64: 0x02 or 0x03 |
 
+### Requirements
+
+- The state contains a live connection with a negotiated ACK delay exponent
+  in 0–20. Sent packet numbers within each space start at zero and have no
+  gaps below its next packet number.
+- The caller provides exclusive aligned scratch for the current receive
+  operation. The plaintext resides below offset 2,000. The packet-opening
+  work at offset 2,000 is dead before parsing starts, and no packet-opening,
+  certificate, TLS-construction or send work can use the scratch tail during
+  this call. The borrowed range data expires on return from `quic_on_ack`.
+
 ### Function does
 
-- Hands at most 64 ranges to `quic_on_ack`.
-- Returns PROTOCOL_VIOLATION for an ACK of a packet number never sent.
+- Decodes the ACK fields per RFC 9000 §19.3. Hands all validated inclusive
+  ranges to `quic_on_ack` in descending packet-number order, using the
+  current packet number space. Each additional range is separated by at
+  least one unacknowledged packet number.
+- Consumes the ECN counters in ACK_ECN in the non-ECN transport profile.
+- Scales the ACK delay by two to the negotiated exponent in microseconds,
+  saturating at the largest unsigned 64-bit value.
+- Returns the next cursor and zero on success. Returns a zero cursor and
+  zero error for a truncated field. Returns FRAME_ENCODING_ERROR after the
+  offending field or field pair for range underflow, or PROTOCOL_VIOLATION
+  after the header when its largest packet number is at or above the next
+  packet number to send. Recovery is called only on success.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, borrows the packet plaintext as writable range storage,
+  or calls recovery with a partial range list.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Scratch offsets 2,000 through 14,335 hold up to 771 pairs of two 8-byte
+  words. Each additional pair costs at least two plaintext bytes, so every
+  possible ACK in a packet can be stored. The parser checks the index before
+  each additional write.
 
 ### ABI
 

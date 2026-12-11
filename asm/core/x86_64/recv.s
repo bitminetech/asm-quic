@@ -1111,11 +1111,9 @@ END_FUNCTION quic_v3
 
 /*
  * quic_frame_ack(p, end, space, type) -> rax the position after the ACK frame
- * or 0; rdx 0 or the error. Its ranges go to the area SC_OUT (at most 64; the
- * rest are not read for loss) and to quic_on_ack. An ACK of a packet number
- * never sent is a PROTOCOL_VIOLATION.
+ * or 0; rdx 0 or the error. See docs/reference/packets.md#function-quic_frame_ack.
  * rbx the connection, rbp position, r12 end, r13 space, X23 ranges, X24 count,
- * X25 smallest so far, X26 n kept.
+ * X25 smallest so far, X26 ranges written.
  */
 LOCAL_FUNCTION quic_frame_ack
     ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
@@ -1124,7 +1122,7 @@ LOCAL_FUNCTION quic_frame_ack
     mov     %rdx, %r13
     mov     %rcx, (SC_FRAME + 32)(%r14)
     movq    $0, (SC_FRAME + 40)(%r14)
-    lea     SC_OUT(%r14), %rax
+    lea     SC_ACK_RANGES(%r14), %rax
     mov     %rax, X23(%rsp)
     mov     %rbp, %rdi
     mov     %r12, %rsi
@@ -1141,7 +1139,13 @@ LOCAL_FUNCTION quic_frame_ack
     mov     %rax, X24(%rsp)
     mov     (SC_FRAME + 8)(%r14), %rax      /* the delay, in microseconds */
     mov     C_P_ACK_EXP(%rbx), %rcx
+    mov     %rax, %r8
     shl     %cl, %rax
+    mov     %rax, %r9
+    shr     %cl, %r9
+    cmp     %r8, %r9
+    mov     $-1, %r9
+    cmovne  %r9, %rax                       /* saturate if the shift discarded bits */
     mov     %rax, (SC_FRAME + 24)(%r14)
     mov     %rbp, %rdi                      /* the first range */
     mov     %r12, %rsi
@@ -1180,14 +1184,14 @@ LOCAL_FUNCTION quic_frame_ack
     sub     %rdx, %r9
     mov     %r9, X25(%rsp)
     mov     X26(%rsp), %rax
-    cmp     $64, %rax
-    jae     2f
+    cmp     $SC_ACK_CAP, %rax
+    jae     6f
     shl     $4, %rax
     add     X23(%rsp), %rax
     mov     %r9, (%rax)
     mov     %r8, 8(%rax)
     incq    X26(%rsp)
-2:  decq    X24(%rsp)
+    decq    X24(%rsp)
     jmp     1b
 3:  cmpq    $0x03, (SC_FRAME + 32)(%r14)
     jne     4f

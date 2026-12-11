@@ -1072,10 +1072,8 @@ END_FUNCTION quic_v3
 
 /*
  * quic_frame_ack(p, end, space, type) -> x0 the position after the ACK frame
- * or 0; x1 0 or the error. Its ranges go to the area SC_OUT (at most 64; the
- * rest are not read for loss) and to quic_on_ack. An ACK of a packet number
- * never sent is a PROTOCOL_VIOLATION.
- * x19 the connection, x20 position, x21 end, x22 space, x23 ranges, x24 count, x25 smallest so far, x26 n kept.
+ * or 0; x1 0 or the error. See docs/reference/packets.md#function-quic_frame_ack.
+ * x19 the connection, x20 position, x21 end, x22 space, x23 ranges, x24 count, x25 smallest so far, x26 ranges written.
  */
 LOCAL_FUNCTION quic_frame_ack
     ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
@@ -1083,13 +1081,13 @@ LOCAL_FUNCTION quic_frame_ack
     mov     x21, x1
     mov     x22, x2
     stp     x3, xzr, [x28, #(SC_FRAME + 32)]
-    SCR     x23, SC_OUT
+    SCR     x23, SC_ACK_RANGES
     mov     x0, x20
     mov     x1, x21
     bl      quic_v3                         /* largest, delay, range count */
     cbz     x0, 8f
     mov     x20, x0
-    ldr     x9, [x28, #SC_FRAME]            /* the largest: below the next packet number */
+    /* The largest must be below the next packet number. */
     mov     x1, x22
     SPACE_PTR V2_CALL_FRAME
     ldr     x10, [x0, #SP_NEXT_PN]
@@ -1099,7 +1097,10 @@ LOCAL_FUNCTION quic_frame_ack
     ldr     x24, [x28, #(SC_FRAME + 16)]
     ldr     x9, [x28, #(SC_FRAME + 8)]      /* the delay, in microseconds */
     ldr     x10, [x19, #C_P_ACK_EXP]
-    lsl     x9, x9, x10
+    lsl     x11, x9, x10
+    lsr     x12, x11, x10
+    cmp     x12, x9
+    csinv   x9, x11, xzr, eq                /* saturate if the shift discarded bits */
     str     x9, [x28, #(SC_FRAME + 24)]
     mov     x0, x20                         /* the first range */
     mov     x1, x21
@@ -1126,12 +1127,12 @@ LOCAL_FUNCTION quic_frame_ack
     cmp     x10, x12
     b.hi    6f
     sub     x25, x12, x10
-    cmp     x26, #64
-    b.hs    2f
+    cmp     x26, #SC_ACK_CAP
+    b.hs    6f
     add     x13, x23, x26, lsl #4
     stp     x25, x12, [x13]
     add     x26, x26, #1
-2:  sub     x24, x24, #1
+    sub     x24, x24, #1
     b       1b
 3:  ldr     x9, [x28, #(SC_FRAME + 32)]
     cmp     x9, #0x03
