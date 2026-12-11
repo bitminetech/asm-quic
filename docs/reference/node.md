@@ -758,6 +758,11 @@ quic_equal(a, b, count, equal) -> status
 - Argument order: pointers to `a`, `b`, `count`, and `equal`.
 - The comparison bit in `equal` is the only byte-content-dependent outcome.
 
+### Verification
+
+The linked development proofs cover Linux x86-64, ARM64 and RV64GC,
+and Windows and macOS x86-64 and ARM64. [Equality proof evidence](../formal/quic-equal.md)
+
 ## Function `quic_heap_alloc`
 
 Allocates a heap block of at least n bytes after its header: a buddy allocator over the heap of the state.
