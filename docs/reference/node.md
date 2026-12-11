@@ -1465,6 +1465,8 @@ the return address and zero stack bytes on ARM64 and RISC-V.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `table_offset`, `slot_offset`, `index`.
 
+[Linked development proof and runtime premises](../formal/quic-stream-index.md).
+
 ## Function `quic_alloc_slot`
 
 Takes a free slot.
