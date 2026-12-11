@@ -1,0 +1,1 @@
+lean/Expected/QuicRingTidyRegistered.lean
