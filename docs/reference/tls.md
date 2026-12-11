@@ -1878,6 +1878,10 @@ quic_phase_start(conn, now) -> status
 - [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1) defines PTO and its backoff.
 - EthLib at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` has no imported function for this recovery timer.
 
+### Proofs
+
+- [`equal`](../formal/quic-phase-start.md) gives the seven linked development baselines.
+
 ## Test vectors
 
 - Scenarios
