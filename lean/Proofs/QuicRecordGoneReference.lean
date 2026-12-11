@@ -1,5 +1,5 @@
 import Requirements.QuicRecordGone
-import Std.Tactic.BVDecide
+import Init.Data.BitVec.Bitblast
 
 namespace Quic.RecordGone
 
@@ -63,9 +63,35 @@ theorem clear_word (word : BitVec 64) (live : flag word.toNat 0 = true) :
     rw [Nat.and_two_pow_sub_one_eq_mod]
     exact liveNat
   have enough : 2^24 ≤ word.toNat := by omega
-  have mask : word &&& 0xfffffffffeffffff#64 = word - 0x1000000 := by
-    clear live liveNat enough
-    bv_decide
+  have mask : word &&& 0xfffffffffeffffff#64 = word - 0x1000000#64 := by
+    have at24 : word.getLsbD 24 = true := by
+      have h := congrArg (fun x : BitVec 64 => x.getLsbD 0) liveBit
+      simpa using h
+    let bit := 0x1000000#64
+    have single (i : Nat) (hi : i < 64) : bit.getLsbD i = decide (24 = i) := by
+      change (BitVec.ofNat 64 (2^24)).getLsbD i = _
+      rw [BitVec.getLsbD_ofNat, Nat.testBit_two_pow]
+      simp [hi]
+    have only : word &&& bit = bit := by
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      simp only [BitVec.getLsbD_and, single i hi]
+      by_cases h : i = 24
+      · simp [h, at24]
+      · simp [Ne.symm h]
+    have disjoint : (word &&& ~~~bit) &&& bit = 0 := by
+      rw [BitVec.and_assoc, BitVec.and_comm (~~~bit), BitVec.and_not_self]
+      exact BitVec.and_zero
+    have joined : (word &&& ~~~bit) + bit = word := by
+      rw [BitVec.add_eq_or_of_and_eq_zero _ _ disjoint]
+      calc
+        _ = (word &&& ~~~bit) ||| (word &&& bit) :=
+          congrArg (fun x => (word &&& ~~~bit) ||| x) only.symm
+        _ = word := by rw [← BitVec.and_or_distrib_left, BitVec.not_or_self, BitVec.and_allOnes]
+    have complement : ~~~bit = 0xfffffffffeffffff#64 := by decide +kernel
+    rw [← complement]
+    change word &&& ~~~bit = word - bit
+    rw [← BitVec.add_sub_cancel (word &&& ~~~bit) bit, joined]
   rw [mask]
   apply BitVec.eq_of_toNat_eq
   have le : (0x1000000#64) ≤ word := by
