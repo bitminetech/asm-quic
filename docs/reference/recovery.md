@@ -741,44 +741,51 @@ quic_ref_stream() -> stream
 
 ## Function `quic_on_ack`
 
-Handles an ACK frame (RFC 9002 sections 5, 6 and 7).
+Handles an ACK frame under RFC 9002 sections 5, 6 and 7.
 
 ### Signature
 
 ```
-quic_on_ack(space, ranges, n, ack_delay)
+quic_on_ack(state, request, ranges) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
-| `ranges` | input | `n` pairs: smallest, largest; largest first |
-| `n` | input | u64 |
-| `ack_delay` | input | u64: microseconds |
+| `state` | input/output | node state owning the connection and recovery allocations |
+| `request` | input | pointer to an 8-byte aligned, read-only 32-byte request |
+| `ranges` | input | pointer to `count` aligned range pairs, largest first |
+
+The request contains four little-endian u64 words.
+
+| Offset | Field | Meaning |
+|---|---|---|
+| 0 | connection offset | byte offset from `state` to the initialized live connection |
+| 8 | space | 0 Initial, 1 Handshake, 2 Application |
+| 16 | count | number of accepted range pairs |
+| 24 | delay | decoded ACK delay in microseconds |
+
+Each range contains two little-endian u64 words for the inclusive smallest
+and largest packet numbers. The request and range array are separate
+borrowed regions and disjoint from writable state and the callee frame.
 
 ### Function does
 
 - Retires the records the ranges cover as acknowledged.
-- Takes an RTT sample when the largest is new and an ack-eliciting packet is among them.
-- Runs loss detection, then sets the timer.
-
-### Function never
-
-- Makes an OS call.
+- Takes an RTT sample when the largest is newly acknowledged and an ACK-eliciting packet is among the newly acknowledged records.
+- Detects loss before congestion-window growth, then updates the timer as needed.
+- Returns `QUIC_OK`.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Own stack usage is 176 bytes on x86-64 including the return address, 176 bytes on ARM64 and 192 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_on_ack`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `space`, `ranges`, `n`, `ack_delay`.
+- Role is L0. The symbol is local to its object.
+- Uses the core ABI for the target ISA (ARCHITECTURE.md section 6).
+- Argument order is `state`, `request`, `ranges`.
 
 ## Function `quic_rtt_sample`
 
@@ -1357,17 +1364,17 @@ quic_crypto_unacked(space) -> offset
 
 ### `quic_on_ack`
 
-`quic_on_ack(space, ranges, count, ack_delay) -> QUIC_OK` processes one
-accepted ACK in a single packet number space. It uses the internal connection
-and state registers and borrows a read-only array of pairs of little-endian
-64-bit inclusive packet numbers. The count and delay are words. A zero count
-is a successful no-op.
+`quic_on_ack(state, request, ranges) -> QUIC_OK` processes one accepted ACK
+in a single packet number space. It resolves the live connection from the
+state-relative offset in the request and borrows a separate read-only array
+of inclusive packet-number pairs. A zero count is a successful no-op.
 
 Caller must
 
-- Provide an active connection, a valid space and independently accessible,
-  aligned ranges covering the accepted frame in descending order. Validate
-  the ranges against sent packet numbers and decode the delay in microseconds.
+- Provide the aligned request with a live connection offset and a valid space,
+  plus independently accessible aligned ranges covering the accepted frame in
+  descending order. Validate the ranges against sent packet numbers and decode
+  the delay in microseconds.
 - Own the writable connection, ring, history and callee state for the call.
   Supply the chronological packet history independently of the sent ring,
   including ACK-only packets and retired records. The active ring contains
@@ -1405,6 +1412,17 @@ Function never
   The parser reads the wire counters of ACK_ECN for frame traversal.
 
 [Lean reference](../../lean/Reference/QuicOnAck.lean)
+
+The handler uses the `quic_space` and `quic_record_at` layout lookups,
+`quic_record_gone` for retirement and frame accounting, `quic_rtt_sample`
+for the estimator, `quic_detect_loss` for threshold and persistent loss,
+`quic_cc_acked` for window growth, `quic_ring_tidy` for prefix retirement,
+and `quic_set_loss_timer` for scheduling. Frame accounting may change
+connection and stream bookkeeping and must preserve the sent-ring indices
+and the pending batch bits until the growth pass consumes them. The range
+array, clock, and recovery metadata used for branches and addresses are
+public. Callers serialize recovery state and keep the live state and its
+owned extents exclusively borrowed through completion.
 
 The current parser retains only the first 64 ranges and shifts the wire
 ACK delay in a word. The complete-frame contract requires a parser that
