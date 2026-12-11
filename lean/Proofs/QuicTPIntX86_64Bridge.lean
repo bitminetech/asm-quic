@@ -17,7 +17,7 @@ private theorem fetchAt (base : Val) (s : Cpu) (off : Nat) (i : Instr)
   rw [pc,image,diff,BitVec.toNat_ofNat,Nat.mod_eq_of_lt small]
   exact found
 
-private theorem next (base : Val) (s t u : Cpu) (i : Instr) (off : Nat) (tail : List Val)
+theorem fetched_next (base : Val) (s t u : Cpu) (i : Instr) (off : Nat) (tail : List Val)
     (live : s.ms = none) (pc : s.rip = address base off) (image : memoryImage base s.mem = bytes)
     (small : off < 2^64) (found : decode (bytes.drop off) = some (.instruction i))
     (effect : step i s = t) (run : Fetched base t tail u) :
@@ -25,7 +25,7 @@ private theorem next (base : Val) (s t u : Cpu) (i : Instr) (off : Nat) (tail : 
   have chain := Fetched.next live (fetchAt base s off i pc image small found) (effect.symm ▸ run)
   rwa [pc] at chain
 
-private theorem move (s : Cpu) (g h : GPR) (live : s.ms = none) :
+theorem moveRegQ (s : Cpu) (g h : GPR) (live : s.ms = none) :
     step ⟨.mov .q (.reg g) (.reg h), 3⟩ s =
       (s.setReg .q g (s.regs.get h)).setRip (s.rip+3#64) := by
   have mask (x : Val) : x &&& Size.mask .q = x := BitVec.and_allOnes
@@ -43,7 +43,7 @@ private theorem first (base : Val) (s : Cpu) (pc : s.rip = address base 39)
   let a := {s with regs := {s.regs with rsi := s.regs.r13}, rip := address base 42}
   let t := {s with rip := address base (writerSetupOffset 0), regs := bridgeRegs 0 s}
   have ex0 : step ⟨.mov .q (.reg .rsi) (.reg .r13), 3⟩ s = a := by
-    rw [move s .rsi .r13 live]
+    rw [moveRegQ s .rsi .r13 live]
     have pc' : s.rip+3#64 = address base 42 := pc ▸ advance base 39 3
     rw [pc']
     rfl
@@ -52,8 +52,8 @@ private theorem first (base : Val) (s : Cpu) (pc : s.rip = address base 39)
     have pc' : a.rip+5#64 = address base 47 := advance base 42 5
     simp [step, Cpu.stopped, live, on, Ea.offset, Regs.get, Regs.set, Cpu.setReg, Cpu.setRip, Value.writeView,
       pc', a, t, bridgeRegs, writerSetupOffset]
-  exact next base s a t _ 39 _ live pc image (by decide) (by decide +kernel) ex0
-    (next base a t t _ 42 _ live rfl image (by decide) (by decide +kernel) ex1 (.done t))
+  exact fetched_next base s a t _ 39 _ live pc image (by decide) (by decide +kernel) ex0
+    (fetched_next base a t t _ 42 _ live rfl image (by decide) (by decide +kernel) ex1 (.done t))
 
 private theorem afterCopy (base : Val) (stage : Fin 3) (s : Cpu)
     (other : stage = 1 ∨ stage = 2)
@@ -66,12 +66,12 @@ private theorem afterCopy (base : Val) (stage : Fin 3) (s : Cpu)
   let b := {a with rip := address base (off+6)}
   let t := {s with rip := address base (writerSetupOffset stage), regs := bridgeRegs stage s}
   have ex0 : step ⟨.mov .q (.reg .rax) (.reg .rdi), 3⟩ s = a := by
-    rw [move s .rax .rdi live]
+    rw [moveRegQ s .rax .rdi live]
     have pc' : s.rip+3#64 = address base (off+3) := pc ▸ advance base off 3
     rw [pc']
     rfl
   have ex1 : step ⟨.mov .q (.reg .rdi) (.reg .rax), 3⟩ a = b := by
-    rw [move a .rdi .rax live]
+    rw [moveRegQ a .rdi .rax live]
     have pc' : a.rip+3#64 = address base (off+6) := advance base (off+3) 3
     rw [pc']
     rfl
@@ -83,18 +83,18 @@ private theorem afterCopy (base : Val) (stage : Fin 3) (s : Cpu)
         simp [step, Cpu.stopped, live, on, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand,
           Cpu.writeOperand, Cpu.readMem, Ea.addr, Ea.offset, Regs.get, Regs.set,
           Cpu.setReg, Cpu.setRip, Value.writeView, pc', b, a, t, bridgeRegs, writerSetupOffset]
-      exact next base b t t _ 118 _ live rfl image (by decide) (by decide +kernel) ex2 (.done t)
+      exact fetched_next base b t t _ 118 _ live rfl image (by decide) (by decide +kernel) ex2 (.done t)
     · have ex2 : step ⟨.mov .q (.reg .rsi) (.reg .r12), 3⟩ b = t := by
-        rw [move b .rsi .r12 live]
+        rw [moveRegQ b .rsi .r12 live]
         have pc' : b.rip+3#64 = address base 197 := advance base 194 3
         rw [pc']
         rfl
-      exact next base b t t _ 194 _ live rfl image (by decide) (by decide +kernel) ex2 (.done t)
+      exact fetched_next base b t t _ 194 _ live rfl image (by decide) (by decide +kernel) ex2 (.done t)
   rcases other with rfl | rfl
-  · exact next base s a t _ 112 _ live pc image (by decide) (by decide +kernel) ex0
-      (next base a b t _ 115 _ live rfl image (by decide) (by decide +kernel) ex1 tail)
-  · exact next base s a t _ 188 _ live pc image (by decide) (by decide +kernel) ex0
-      (next base a b t _ 191 _ live rfl image (by decide) (by decide +kernel) ex1 tail)
+  · exact fetched_next base s a t _ 112 _ live pc image (by decide) (by decide +kernel) ex0
+      (fetched_next base a b t _ 115 _ live rfl image (by decide) (by decide +kernel) ex1 tail)
+  · exact fetched_next base s a t _ 188 _ live pc image (by decide) (by decide +kernel) ex0
+      (fetched_next base a b t _ 191 _ live rfl image (by decide) (by decide +kernel) ex1 tail)
 
 theorem bridge_equal : BridgeExpected := by
   intro base stage s pc live image
