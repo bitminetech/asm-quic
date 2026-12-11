@@ -34,23 +34,26 @@ The linked receipt `quic_set_loss_timer/linked.json` has SHA-256
 The generated comparison `quic_set_loss_timer/MeasuredBinding.lean` has
 SHA-256 `154d1f33bb7c6dec34da247a6790f19ff9ee2dad7eaf30b18ae4e4ce7fb4a30b`.
 
-## Fetched ARM64 segments
+## Fetched ARM64 execution
 
-The [expected ARM64 segments](../../lean/Expected/QuicSetLossTimerARM64.lean)
-use the pinned ARM64 model to fetch bytes through actual program counters,
-including the timer's BL target and the space leaf's return. Checked
-segments cover the timer prologue, the first complete `quic_space` call
-and return, the repeated space lookup sequence in both scans, and the
-loss-minimum update with its next-iteration decision. The checked
-PTO segments compose the fetched leaf at both linked BL targets. The
-checked epilogue records the final connection word store, status, saved
-register and stack restoration, and return. These segments
-record instruction addresses and the observed width and address of each
-memory access.
+The ARM64 [execution theorem](../../lean/Proofs/QuicSetLossTimerARM64Execution.lean)
+composes the fetched timer with the linked `quic_space` and
+`quic_pto_period` leaves through the caller return. It checks both
+three-space scans, the closing and handshake gates, overflow saturation,
+the optional anti-deadlock probe, and the deadline store. The timer writes
+the reference deadline, returns status zero, restores its six saved
+registers and the stack pointer, and retires at most 346 instructions
+including the callees. The fetch relation records each retired instruction
+address and each observed memory access address and width.
 
-The Section 8 `equal` registration is pending. It requires the complete
-timer paths, the full ABI and byte-frame result, and the independent
-statement and kernel gate for all seven target profiles.
+The [byte-frame theorem](../../lean/Proofs/QuicSetLossTimerARM64Bytes.lean)
+checks the stored timer's readback, all bytes outside the timer's own
+frame and deadline word, and the eight bytes of the leased clock word.
+
+The Section 8 `equal` registration is pending. Remaining work includes
+the full ABI and trace guarantees and replay against the final linked
+release profiles. The x86-64 and RV64GC image proofs cover the static
+instruction boundaries.
 
 ## x86-64 and RV64GC instruction images
 
