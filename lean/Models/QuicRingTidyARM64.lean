@@ -8,7 +8,7 @@ abbrev Word := BitVec 64
 
 def words : List (BitVec 32) :=
   [0xf9400002, 0xf9400403, 0xf9400804, 0xb4000164, 0xd379e065, 0x8b050025,
-   0xf94008a5, 0xf26800bf, 0x540000c1, 0xd1000484, 0x91000463, 0xeb02007f,
+   0xf94008a5, 0xf26800a5, 0x540000c1, 0xd1000484, 0x91000463, 0xeb02007f,
    0x9a8303e3, 0x17fffff6, 0xf9000403, 0xf9000804, 0xd2800000, 0xd65f03c0]
 
 def instructions : List Instr :=
@@ -19,7 +19,7 @@ def instructions : List Instr :=
    .bitfield .W64 .UBFM (.gpr 5) (.gpr 3) 57 56,
    .addSubShift .W64 .ADD (.gpr 5) (.gpr 1) (.gpr 5) .LSL 0,
    .ldr .W64 .X64 false (.gpr 5) (.Offset (.gpr 5) 16),
-   .logicalImm .W64 .ANDS .xzr (.gpr 5) 0x1000000,
+   .logicalImm .W64 .ANDS (.gpr 5) (.gpr 5) 0x1000000,
    .bCond .NE 24,
    .addSubImm .W64 .SUB (.gpr 4) (.gpr 4) 1 false,
    .addSubImm .W64 .ADD (.gpr 3) (.gpr 3) 1 false,

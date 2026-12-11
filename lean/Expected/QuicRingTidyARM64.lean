@@ -44,7 +44,7 @@ def liveFlags (v : Word) (old : PState) : PState :=
 def probe (base : Word) (s : State) : State :=
   if reg s 4 = 0 then s.setPC (atSite base 14)
   else
-    let t := (s.writeReg64 (.gpr 5) (recordInfo s)).setPState (liveFlags (recordInfo s) s.pstate)
+    let t := (s.writeReg64 (.gpr 5) (recordInfo s &&& 0x1000000)).setPState (liveFlags (recordInfo s) s.pstate)
     t.setPC (atSite base (if live s then 14 else 9))
 
 def probeTrace (base : Word) (s : State) : List TraceEvent :=

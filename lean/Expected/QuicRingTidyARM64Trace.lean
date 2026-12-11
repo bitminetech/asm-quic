@@ -37,6 +37,25 @@ def TraceLoopExpected : Prop :=
       events = scanTrace base (slotInfoAddress s) (slotLive s) (reg s 2).toNat
         (reg s 3).toNat (reg s 4).toNat
 
+def PublicScratch (entryCount before after : Word) : Prop :=
+  if entryCount = 0 then after = before else after = 0 ∨ after = 0x1000000
+
+def TraceScratchLoopExpected : Prop :=
+  ∀ (base : Word) (s : State), s.pc = atSite base 3 → s.status = .Running →
+    HasImage base s.mem →
+    (reg s 2).toNat ≤ maximumCapacity →
+    (reg s 3).toNat < (reg s 2).toNat →
+    (∀ i, i < (reg s 2).toNat → s.mem.canRead (slotInfoAddress s i) 8 = true) →
+    let result := scan (slotLive s) (reg s 2).toNat (reg s 3).toNat (reg s 4).toNat
+    ∃ events t, Fetched (program base) events s t ∧ t.pc = atSite base 14 ∧
+      ScanFrame s t ∧ (reg t 3).toNat = result.1 ∧ (reg t 4).toNat = result.2.1 ∧
+      events.length ≤ 11 * (reg s 4).toNat + 6 ∧
+      events.filterMap (·.2.1) = result.2.2.map (fun i => (slotInfoAddress s i, 8)) ∧
+      events.filterMap (·.2.2) = [] ∧
+      events = scanTrace base (slotInfoAddress s) (slotLive s) (reg s 2).toNat
+        (reg s 3).toNat (reg s 4).toNat ∧
+      PublicScratch (reg s 4) (reg s 5) (reg t 5)
+
 def TraceExecutionResult (base : Word) (s : State) : Prop :=
     ∃ events t, Fetched (program base) events s t ∧
       t.pc = reg s 30 ∧ t.status = .Running ∧ reg t 0 = 0 ∧
@@ -50,6 +69,19 @@ def TraceExecutionResult (base : Word) (s : State) : Prop :=
 
 def TraceExecutionExpected : Prop :=
   ∀ (base : Word) (s : State), ExecutionEntry base s → TraceExecutionResult base s
+
+def TraceScratchExpected : Prop :=
+  ∀ (base : Word) (s : State), ExecutionEntry base s →
+    ∃ events t, Fetched (program base) events s t ∧
+      t.pc = reg s 30 ∧ t.status = .Running ∧ reg t 0 = 0 ∧
+      t.mem = referenceMemory s ∧ t.sp = s.sp ∧
+      (∀ r : BitVec 5, 6 ≤ r.toNat → reg t r = reg s r) ∧
+      t.vregs = s.vregs ∧ t.trace = s.trace ∧
+      events.length ≤ 11 * (word s 16).toNat + 13 ∧
+      events.filterMap (·.2.1) = readTrace s ∧
+      events.filterMap (·.2.2) = [(metadata s + 8, 8), (metadata s + 16, 8)] ∧
+      events = publicTrace base s ∧
+      PublicScratch (word s 16) (reg s 5) (reg t 5)
 
 def PublicEqual (s t : State) : Prop :=
   metadata s = metadata t ∧ records s = records t ∧ reg s 30 = reg t 30 ∧

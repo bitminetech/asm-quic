@@ -1,0 +1,3 @@
+lean/Models/QuicRingTidyARM64.lean
+lean/Expected/QuicRingTidyARM64.lean
+lean/Expected/QuicRingTidyARM64Trace.lean
