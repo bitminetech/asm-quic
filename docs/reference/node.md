@@ -1421,6 +1421,12 @@ The focused vectors cover every supported stream index from 0 through 1,048,575 
 
 The seven linked artifacts are recorded in `integration/quic-stream-handle-linked-620a609.json` in the verification workspace, with SHA-256 `3900e8bcce78392c88b4d86c07a0554ef7cc7d641be48af74b2c0ddf14252405`. `lean/Expected/QuicStreamHandleImages.lean` records the exact wrapper image and the five incoming argument, call and rejoin windows for each profile. The proofs in `lean/Proofs/QuicStreamHandleReference.lean` check the linked call destinations, byte equality with the existing checked `quic_handle` body, and the arithmetic connection to the independent reference.
 
+### Verification
+
+The Linux, Windows and macOS x86-64 declarations in `lean/Proofs/QuicStreamHandleX86Call.lean` prove `Baseline.Equal` against the three corresponding types in `lean/Expected/QuicStreamHandleX86Call.lean`. The replay fetches every wrapper instruction and the linked `quic_handle` body, and proves the nested ABI preconditions from the wrapper's argument setup. The checked execution retires 25 instructions, restores the incoming continuation and preserves every byte outside the private frame and the output word.
+
+The x86-64 expected source was sealed from `19dcb0a995c1e7585e11aebab29c7cd135891342` in `trusted/stream-handle-x86-equal-19dcb0a/source.tar` (SHA-256 `e821001768681539deb6927b190f8afc4db7b344263c3f105d7f5f3213f232d1`). On the verification VM, all three theorem types matched the sealed expected types. Lean 4.29.1 reported only `propext`, `Classical.choice` and `Quot.sound`, and `leanchecker --fresh Proofs.QuicStreamHandleX86Call` passed. The logs are `stream-handle-agent/audit-x86/identity-axioms.log` and `stream-handle-agent/audit-x86/fresh.log`.
+
 ## Function `quic_conn_index`
 
 Gives the slot index of a connection.
@@ -2716,7 +2722,7 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
+| x86-64 | ✅ | ✅ | ✅ | Linux, Windows, macOS |
 | ARM64 | ✅ | ✅ | ✅ |  |
 | RISC-V | ✅ |  |  |  |
 
