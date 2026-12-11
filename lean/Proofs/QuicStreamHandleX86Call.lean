@@ -475,4 +475,220 @@ theorem complete (os : OS) : CompleteExpected os := by
     rw [fmem, lastMem, writeOutput_frame _ _ _ _ outputOut]
     exact savedOutside s outer.actualEntry a privateOut
 
+private theorem calleeCondition (os : OS) : CalleeCondition os := by
+  intro outer inner s e
+  obtain ⟨first, hhead, live, stack, pc, mem, base, table, stride, slot, out, _, amb⟩ :=
+    setup outer.actualEntry s e.toSetupEntry
+  have ready := nestedReady e live stack pc mem base table stride slot out amb
+  exact ⟨first, hhead, ready.pc, ready.running, ready.code, ready.link, base, table, stride, slot, out,
+    congrArg Quic.Handle.Registered.Input.stride (inputAt e mem base table stride slot).1⟩
+
+private theorem frameStack {os : OS} {outer inner : Load os.profile} {s : Cpu}
+    (e : Entry os outer inner s) (k n : Nat) (bound : k+n ≤ 40) :
+    ∀ i < n, e.readable (addNat (addNat (protectedStack s) k) i) := by
+  intro i hi
+  rw [addNatAssoc]
+  exact e.stackReadable (k+i) (by omega)
+
+private theorem frameWritable {os : OS} {outer inner : Load os.profile} {s : Cpu}
+    (e : Entry os outer inner s) (k n : Nat) (bound : k+n ≤ 32) :
+    ∀ i < n, e.writable (addNat (addNat (protectedStack s) k) i) := by
+  intro i hi
+  rw [addNatAssoc]
+  exact e.stackWritable (k+i) (by omega)
+
+private theorem mappedHead {os : OS} {outer inner : Load os.profile} {s : Cpu}
+    (e : Entry os outer inner s) : MappedEvents e (setupTrace outer.actualEntry s) := by
+  intro event member
+  simp only [setupTrace, List.mem_cons, List.mem_nil_iff, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    refine ⟨?_, by simp, ?_⟩
+  all_goals first
+    | simpa only [addNat, show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero] using e.wrapperExecutable 0 (by decide)
+    | exact e.wrapperExecutable 4 (by decide)
+    | exact e.wrapperExecutable 7 (by decide)
+    | exact e.wrapperExecutable 11 (by decide)
+    | exact e.wrapperExecutable 20 (by decide)
+    | exact e.wrapperExecutable 23 (by decide)
+    | exact e.wrapperExecutable 30 (by decide)
+    | exact e.wrapperExecutable 35 (by decide)
+    | exact e.wrapperExecutable 38 (by decide)
+    | simp only [Option.some.injEq, Prod.mk.injEq, and_imp]; intro a n ha hn; subst a; subst n
+    | simp
+  · rw [slot_pos]
+    exact frameWritable e 8 8 (by decide)
+  · rw [stride_pos]
+    exact frameWritable e 16 8 (by decide)
+  · exact fun i hi => e.stackWritable i (by omega)
+
+private def middleTrace (os : OS) (outer inner : Load os.profile) (s : Cpu) :=
+  Quic.Handle.Registered.trace os.profile
+    ⟨inner.actualEntry, s.regs.rdi + 928, frame s + 8, frame s, s.regs.rsi,
+      s.regs.rdx, protectedStack s, outer.actualEntry + 43, true⟩
+
+private theorem mappedBody {os : OS} {outer inner : Load os.profile} {s : Cpu}
+    (e : Entry os outer inner s) : MappedEvents e (middleTrace os outer inner s) := by
+  intro event member
+  have bytes : middleTrace os outer inner s =
+      [(addNat inner.actualEntry 0, some (frame s,8), none), (addNat inner.actualEntry 3, none, none),
+       (addNat inner.actualEntry 6, some (s.regs.rdi + 928,8), none), (addNat inner.actualEntry 9, none, none),
+       (addNat inner.actualEntry 12, some (s.regs.rsi,4), none), (addNat inner.actualEntry 15, some (frame s + 8,8), none),
+       (addNat inner.actualEntry 22, none, none), (addNat inner.actualEntry 33, none, none),
+       (addNat inner.actualEntry 40, none, none), (addNat inner.actualEntry 44, none, none),
+       (addNat inner.actualEntry 48, none, none), (addNat inner.actualEntry 51, none, some (s.regs.rdx,8)),
+       (addNat inner.actualEntry 54, none, none), (addNat inner.actualEntry 56, some (protectedStack s,8), none)] := by
+    cases os <;> rfl
+  rw [bytes] at member
+  simp only [List.mem_cons, List.mem_nil_iff, or_false] at member
+  rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    refine ⟨e.nestedExecutable _ (by decide), ?_, ?_⟩ <;>
+    first
+    | simp only [Option.some.injEq, Prod.mk.injEq, and_imp]; intro a n ha hn; subst a; subst n
+    | simp
+  · rw [slot_pos]
+    exact frameStack e 8 8 (by decide)
+  · exact e.tableReadable
+  · exact e.streamReadable
+  · rw [stride_pos]
+    exact frameStack e 16 8 (by decide)
+  · exact e.outputWritable
+  · exact fun i hi => e.stackReadable i (by omega)
+
+private def tailTrace {os : OS} (outer : Load os.profile) (s : Cpu) : List Quic.Handle.Registered.TraceEvent :=
+  [(outer.actualEntry + 43, none, none), (outer.actualEntry + 47, some (s.regs.rsp,8), none)]
+
+private theorem mappedTail {os : OS} {outer inner : Load os.profile} {s : Cpu}
+    (e : Entry os outer inner s) : MappedEvents e (tailTrace outer s) := by
+  intro event member
+  simp only [tailTrace, List.mem_cons, List.mem_nil_iff, or_false] at member
+  rcases member with rfl | rfl
+  · exact ⟨e.wrapperExecutable 43 (by decide), by simp, by simp⟩
+  · refine ⟨e.wrapperExecutable 47 (by decide), ?_, by simp⟩
+    simp only [Option.some.injEq, Prod.mk.injEq, and_imp]
+    intro a n ha hn
+    subst a
+    subst n
+    rw [return_pos]
+    exact frameStack e 32 8 (by decide)
+
+private theorem mapped {os : OS} {outer inner : Load os.profile} {s : Cpu}
+    (e : Entry os outer inner s) : MappedEvents e (CallTrace os outer inner s) := by
+  intro event member
+  change event ∈ setupTrace outer.actualEntry s ++ middleTrace os outer inner s ++ tailTrace outer s at member
+  simp only [List.mem_append] at member
+  rcases member with (member | member) | member
+  · exact mappedHead e event member
+  · exact mappedBody e event member
+  · exact mappedTail e event member
+
+private theorem frameWritten (s : Cpu) (k n : Nat) (bound : k+n ≤ 32) :
+    ∀ i < n, ∃ j < 32, addNat (addNat (protectedStack s) k) i = addNat (protectedStack s) j := by
+  intro i hi
+  exact ⟨k+i, by omega, addNatAssoc _ _ _⟩
+
+private theorem writes {os : OS} (outer inner : Load os.profile) (s : Cpu) :
+    WrittenWithin s (CallTrace os outer inner s) := by
+  intro event member a n write i hi
+  have writes : (CallTrace os outer inner s).filterMap (fun event => event.2.2) =
+      [(frame s,8), (frame s+8,8), (protectedStack s,8), (s.regs.rdx,8)] := by
+    cases os <;> rfl
+  have found : (a,n) ∈ (CallTrace os outer inner s).filterMap (fun event => event.2.2) :=
+    List.mem_filterMap.mpr ⟨event, member, write⟩
+  rw [writes] at found
+  simp only [List.mem_cons, List.mem_nil_iff, or_false, Prod.mk.injEq] at found
+  rcases found with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+  · left; rw [slot_pos]; exact frameWritten s 8 8 (by decide) i hi
+  · left; rw [stride_pos]; exact frameWritten s 16 8 (by decide) i hi
+  · exact Or.inl ⟨i, by omega, rfl⟩
+  · exact Or.inr ⟨i, hi, rfl⟩
+
+private theorem samePublic (os : OS) : SamePublic os := by
+  intro outer inner s other publicEq
+  simp only [PublicInputs, Prod.mk.injEq, true_and] at publicEq
+  obtain ⟨base, stream, output, stack⟩ := publicEq
+  simp only [CallTrace, setupTrace, frame, protectedStack, base, stream, output, stack]
+
+private theorem loading (os : OS) : Loaded os := by
+  intro outer inner s e
+  have slidePreserved (load : Load os.profile) :
+      load.actualCall + load.displacement = load.actualEntry := by
+    rw [load.callIdentity, load.entryIdentity]
+    calc
+      load.linkedCall + load.slide + load.displacement =
+          load.linkedCall + load.displacement + load.slide := by bv_omega
+      _ = _ := by rw [load.linkedTarget]
+  have target : outer.actualEntry + BitVec.ofNat 64 (Linked.calleeCall os.profile) +
+      Linked.branchDelta os.profile (Linked.nestedBytes os.profile) = inner.actualEntry := by
+    rw [outer.entryIdentity, inner.entryIdentity, e.caller.1, e.nestedEntry, e.nestedSlide]
+    have link := (nested_link os.profile).2
+    bv_omega
+  exact ⟨slidePreserved outer, slidePreserved inner, target⟩
+
+theorem equal (os : OS) : Equal (Requirements os) := by
+  have proved := complete os
+  have all : All os (Correct os) := fun outer inner s es t e h => (proved outer inner s e).2 es t h
+  have length : ∀ (outer inner : Load os.profile) s, (CallTrace os outer inner s).length = 25 := by
+    intro outer inner s
+    cases os <;> rfl
+  have exec : Execution os :=
+    ⟨fun outer inner s e => (proved outer inner s e).1,
+      fun outer inner s es t e h => (congrArg List.length (all outer inner s es t e h).1).trans (length outer inner s)⟩
+  have inter : Interaction os := by
+    intro outer inner s es t e h
+    have tr := (all outer inner s es t e h).1
+    exact ⟨tr ▸ writes outer inner s, tr⟩
+  have callee := calleeCondition os
+  have linked := loading os
+  have same := samePublic os
+  have timing : Timing os := by
+    intro cost outer inner s other h
+    rw [same outer inner s other h]
+  refine {
+    referenceStatus := ?_
+    sufficientCapacity := ?_
+    referenceOutput := ?_
+    priorContentsIndependent := ?_
+    rollback := ?_
+    commitPropagation := ?_
+    memoryBounds := ?_
+    resourceOwnership := inter
+    lifetime := ⟨exec, inter⟩
+    noBorrowedPendingAccess := inter
+    cancellationSafety := inter
+    noDoubleRelease := inter
+    transferredObligations := inter
+    calleePreconditions := callee
+    callingConvention := ⟨linked, ?_⟩
+    concurrency := inter
+    memoryOrdering := inter
+    terminationAndBounds := exec
+    progressAssumptions := ⟨exec, callee⟩
+    confidentialityClassification := same
+    publicControlAndAddresses := ⟨?_, same⟩
+    callerConfidentialityObligations := same
+    timingModel := timing
+    permittedDisclosure := ?_
+    otherTimingClaims := timing
+    interactionReference := inter
+    effectPaths := inter
+    queuedOwnership := inter
+    integrationClaims := ⟨linked, callee⟩ }
+  all_goals intro outer inner s es t e h
+  all_goals obtain ⟨tr, live, status, pc, stack, mem, nv, amb, output, frame⟩ := all outer inner s es t e h
+  · exact status
+  · rw [status]; decide
+  · exact output
+  · intro input inEq
+    simpa only [expectedResult, inEq] using output
+  · exact fun fail => False.elim (fail status)
+  · exact ⟨status, output, frame⟩
+  · exact ⟨tr ▸ mapped e, frame⟩
+  · exact ⟨live, pc, stack, nv, amb⟩
+  · exact tr
+  · exact ⟨status, output, frame⟩
+
+theorem linux_equal : LinuxExpected := equal .linux
+theorem windows_equal : WindowsExpected := equal .windows
+theorem macos_equal : MacosExpected := equal .macos
+
 end Quic.StreamHandle.X86_64
