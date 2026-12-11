@@ -43,21 +43,18 @@ LOCAL_FUNCTION quic_initial_install
     LEAVE   COPY_LOCALS, II_FRAME
 END_FUNCTION quic_initial_install
 
-/* quic_cid_put(cid, p, n): the ConnectionId cid = the n bytes at p (n at most 20). */
+/* quic_cid_put(p, n, cid) -> status: n points to a u64 at most 20. */
 LOCAL_FUNCTION quic_cid_put
-    ENTER   COPY_LOCALS
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    lea     QUIC_CID_ID(%rbx), %rdi
-    mov     $24, %esi
-    ZERO_BYTES 0
-    mov     %r12, QUIC_CID_LENGTH(%rbx)
-    lea     QUIC_CID_ID(%rbx), %rdi
-    mov     %rbp, %rsi
-    mov     %r12, %rdx
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    mov     (%rsi), %rcx
+    mov     %rcx, QUIC_CID_LENGTH(%rdx)
+    mov     $0, %eax
+    mov     %rax, QUIC_CID_ID(%rdx)
+    mov     %rax, (QUIC_CID_ID + 8)(%rdx)
+    mov     %rax, (QUIC_CID_ID + 16)(%rdx)
+    mov     %rdi, %rsi
+    lea     QUIC_CID_ID(%rdx), %rdi
+    rep movsb
+    ret
 END_FUNCTION quic_cid_put
 
 /* ---------------------------------------------------------------- Datagrams */
@@ -212,13 +209,13 @@ LOCAL_FUNCTION quic_on_datagram
     jnz     32f
     cmpq    $2, (32 + DG_TYPE)(%rsp)
     ja      32f
-    lea     C_RCID(%rbx), %rdi
-    mov     (32 + DG_SCID)(%rsp), %rsi
-    mov     (32 + DG_SCID_LEN)(%rsp), %rdx
+    lea     C_RCID(%rbx), %rdx
+    mov     (32 + DG_SCID)(%rsp), %rdi
+    lea     (32 + DG_SCID_LEN)(%rsp), %rsi
     call    quic_cid_put
-    lea     C_ISCID(%rbx), %rdi
-    mov     (32 + DG_SCID)(%rsp), %rsi
-    mov     (32 + DG_SCID_LEN)(%rsp), %rdx
+    lea     C_ISCID(%rbx), %rdx
+    mov     (32 + DG_SCID)(%rsp), %rdi
+    lea     (32 + DG_SCID_LEN)(%rsp), %rsi
     call    quic_cid_put
 32: mov     $SPACE_INITIAL, %esi
     cmpq    $2, (32 + DG_TYPE)(%rsp)
@@ -353,17 +350,17 @@ LOCAL_FUNCTION quic_accept
     lea     QUIC_EV_ADDR(%r12), %rsi
     mov     $QUIC_ADDR_SIZE, %edx
     COPY_BYTES 0
-    lea     C_ODCID(%rbx), %rdi
-    mov     DG_DCID(%rbp), %rsi
-    mov     DG_DCID_LEN(%rbp), %rdx
+    lea     C_ODCID(%rbx), %rdx
+    mov     DG_DCID(%rbp), %rdi
+    lea     DG_DCID_LEN(%rbp), %rsi
     call    quic_cid_put
-    lea     C_RCID(%rbx), %rdi
-    mov     DG_SCID(%rbp), %rsi
-    mov     DG_SCID_LEN(%rbp), %rdx
+    lea     C_RCID(%rbx), %rdx
+    mov     DG_SCID(%rbp), %rdi
+    lea     DG_SCID_LEN(%rbp), %rsi
     call    quic_cid_put
-    lea     C_ISCID(%rbx), %rdi
-    mov     DG_SCID(%rbp), %rsi
-    mov     DG_SCID_LEN(%rbp), %rdx
+    lea     C_ISCID(%rbx), %rdx
+    mov     DG_SCID(%rbp), %rdi
+    lea     DG_SCID_LEN(%rbp), %rsi
     call    quic_cid_put
     lea     C_ODCID(%rbx), %rdi
     call    quic_initial_install
@@ -529,13 +526,13 @@ LOCAL_FUNCTION quic_on_retry
     jz      9f
     /* Valid: the new connection ID, the token, new Initial keys. */
     orq     $CF_RETRIED, C_FLAGS(%rbx)
-    lea     C_RSCID(%rbx), %rdi
-    mov     %r13, %rsi
-    mov     X23(%rsp), %rdx
+    lea     C_RSCID(%rbx), %rdx
+    mov     %r13, %rdi
+    lea     X23(%rsp), %rsi
     call    quic_cid_put
-    lea     C_RCID(%rbx), %rdi
-    mov     %r13, %rsi
-    mov     X23(%rsp), %rdx
+    lea     C_RCID(%rbx), %rdx
+    mov     %r13, %rdi
+    lea     X23(%rsp), %rsi
     call    quic_cid_put
     mov     %r13, %rax                      /* the token */
     add     X23(%rsp), %rax
@@ -1426,9 +1423,9 @@ LOCAL_FUNCTION quic_frame_new_cid
     cmp     %rax, %rcx
     jae     3f
     mov     %rcx, C_RETIRE_SEQ(%rbx)        /* the spare is retired: replace it */
-2:  lea     C_NCID(%rbx), %rdi
-    mov     X23(%rsp), %rsi
-    mov     X24(%rsp), %rdx
+2:  lea     C_NCID(%rbx), %rdx
+    mov     X23(%rsp), %rdi
+    lea     X24(%rsp), %rsi
     call    quic_cid_put
     mov     %r12, C_NCID_SEQ(%rbx)
     lea     C_NCID_TOKEN(%rbx), %rdi

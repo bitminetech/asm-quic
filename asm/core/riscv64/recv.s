@@ -44,21 +44,23 @@ LOCAL_FUNCTION quic_initial_install
     LEAVE   COPY_LOCALS, II_FRAME
 END_FUNCTION quic_initial_install
 
-/* quic_cid_put(cid, p, n): the ConnectionId cid = the n bytes at p (n at most 20). */
+/* quic_cid_put(p, n, cid) -> status: n points to a u64 at most 20. */
 LOCAL_FUNCTION quic_cid_put
-    ENTER   COPY_LOCALS
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    addi    a0, s1, QUIC_CID_ID
-    li      a1, 24
-    ZERO_BYTES 0
-    sd      s3, QUIC_CID_LENGTH(s1)
-    addi    a0, s1, QUIC_CID_ID
-    mv      a1, s2
-    mv      a2, s3
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    ld      a3, 0(a1)
+    sd      a3, QUIC_CID_LENGTH(a2)
+    sd      zero, QUIC_CID_ID(a2)
+    sd      zero, (QUIC_CID_ID + 8)(a2)
+    sd      zero, (QUIC_CID_ID + 16)(a2)
+    addi    a2, a2, QUIC_CID_ID
+1:  beqz    a3, 2f
+    lbu     a5, 0(a0)
+    sb      a5, 0(a2)
+    addi    a0, a0, 1
+    addi    a2, a2, 1
+    addi    a3, a3, -1
+    j       1b
+2:  li      a0, 0
+    ret
 END_FUNCTION quic_cid_put
 
 /* ---------------------------------------------------------------- Datagrams */
@@ -213,13 +215,13 @@ LOCAL_FUNCTION quic_on_datagram
     ld      t0, (FL + DG_TYPE)(sp)
     li      t1, 2
     bltu    t1, t0, 32f
-    addi    a0, s1, C_RCID
-    ld      a1, (FL + DG_SCID)(sp)
-    ld      a2, (FL + DG_SCID_LEN)(sp)
+    addi    a2, s1, C_RCID
+    ld      a0, (FL + DG_SCID)(sp)
+    addi    a1, sp, (FL + DG_SCID_LEN)
     call    quic_cid_put
-    addi    a0, s1, C_ISCID
-    ld      a1, (FL + DG_SCID)(sp)
-    ld      a2, (FL + DG_SCID_LEN)(sp)
+    addi    a2, s1, C_ISCID
+    ld      a0, (FL + DG_SCID)(sp)
+    addi    a1, sp, (FL + DG_SCID_LEN)
     call    quic_cid_put
 32: ld      t0, (FL + DG_TYPE)(sp)
     li      a1, SPACE_INITIAL
@@ -353,17 +355,17 @@ LOCAL_FUNCTION quic_accept
     addi    a1, s5, QUIC_EV_ADDR
     li      a2, QUIC_ADDR_SIZE
     COPY_BYTES 0
-    addi    a0, s1, C_ODCID
-    ld      a1, DG_DCID(s2)
-    ld      a2, DG_DCID_LEN(s2)
+    addi    a2, s1, C_ODCID
+    ld      a0, DG_DCID(s2)
+    addi    a1, s2, DG_DCID_LEN
     call    quic_cid_put
-    addi    a0, s1, C_RCID
-    ld      a1, DG_SCID(s2)
-    ld      a2, DG_SCID_LEN(s2)
+    addi    a2, s1, C_RCID
+    ld      a0, DG_SCID(s2)
+    addi    a1, s2, DG_SCID_LEN
     call    quic_cid_put
-    addi    a0, s1, C_ISCID
-    ld      a1, DG_SCID(s2)
-    ld      a2, DG_SCID_LEN(s2)
+    addi    a2, s1, C_ISCID
+    ld      a0, DG_SCID(s2)
+    addi    a1, s2, DG_SCID_LEN
     call    quic_cid_put
     addi    a0, s1, C_ODCID
     call    quic_initial_install
@@ -543,13 +545,14 @@ LOCAL_FUNCTION quic_on_retry
     ld      t0, C_FLAGS(s1)
     ORV     t0, CF_RETRIED
     sd      t0, C_FLAGS(s1)
-    addi    a0, s1, C_RSCID
-    mv      a1, s4
-    mv      a2, s5
+    sd      s5, (FL + RY_EQUAL)(sp)
+    addi    a2, s1, C_RSCID
+    mv      a0, s4
+    addi    a1, sp, (FL + RY_EQUAL)
     call    quic_cid_put
-    addi    a0, s1, C_RCID
-    mv      a1, s4
-    mv      a2, s5
+    addi    a2, s1, C_RCID
+    mv      a0, s4
+    addi    a1, sp, (FL + RY_EQUAL)
     call    quic_cid_put
     add     s6, s4, s5                      # the token
     add     s7, s2, s3
@@ -1354,9 +1357,10 @@ LOCAL_FUNCTION quic_frame_new_cid
     beq     t1, t2, 2f
     bgeu    t1, t0, 3f
     sd      t1, C_RETIRE_SEQ(s1)            # the spare is retired: replace it
-2:  addi    a0, s1, C_NCID
-    mv      a1, s5
-    mv      a2, s6
+2:  sd      s6, (FL + V2_CALL_FRAME)(sp)
+    addi    a2, s1, C_NCID
+    mv      a0, s5
+    addi    a1, sp, (FL + V2_CALL_FRAME)
     call    quic_cid_put
     sd      s3, C_NCID_SEQ(s1)
     addi    a0, s1, C_NCID_TOKEN
