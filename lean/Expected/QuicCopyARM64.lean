@@ -85,4 +85,30 @@ def ReturnExpected : Prop :=
     Executes base [(site base 7, none, none), (site base 12, none, none), (site base 13, none, none)] s
       ((s.writeReg64 .x0 0).setPC (s.readReg64 .lr))
 
+def LoopReady (base : Address) (s : State) : Prop :=
+  s.status = .Running ∧ HasImage base s.mem ∧
+    (∀ i width, i + width ≤ (getCount s).toNat →
+      s.mem.canRead (address (getSrc s) i) width = true ∧
+      s.mem.canWrite (address (getDst s) i) width = true) ∧
+    (∀ i, i < (getCount s).toNat → ∀ j, j < words.length * 4 →
+      address (getDst s) i ≠ address base j)
+
+def LoopExitExpected : Prop :=
+  ∀ base s eight, LoopReady base s → s.pc = site base (chunkHead eight) →
+    ∃ events out, Executes base events s out ∧
+      events.length ≤ 5 * (getCount s).toNat + (if eight then 5 else 3) ∧
+      out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0
+
+def TerminationExpected : Prop :=
+  ∀ base s, s.pc = base → s.status = .Running → HasImage base s.mem →
+    s.mem.canRead (getCount s) 8 = true →
+    let count := s.mem.read64 (getCount s)
+    (∀ i width, i + width ≤ count.toNat →
+      s.mem.canRead (address (getSrc s) i) width = true ∧
+      s.mem.canWrite (address (getDst s) i) width = true) →
+    (∀ i, i < count.toNat → ∀ j, j < words.length * 4 →
+      address (getDst s) i ≠ address base j) →
+    ∃ events out, Executes base events s out ∧ events.length ≤ 5 * count.toNat + 6 ∧
+      out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0
+
 end Quic.Copy.ARM64
