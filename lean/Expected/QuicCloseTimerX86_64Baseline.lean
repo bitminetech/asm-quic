@@ -4,7 +4,7 @@ import Expected.QuicCloseTimerX86_64Suffix
 namespace Quic.CloseTimer.X86_64
 
 open X86
-open Quic.PTOPeriodUncapped.Linked (Profile)
+open Quic.PTOPeriod.Linked (Profile)
 open Registered (Load LoadedCall)
 open Quic.PTOPeriodUncapped.X86_64 (address)
 

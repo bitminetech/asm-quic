@@ -95,7 +95,7 @@ def WholeExpected (base : Word) : Prop :=
       (prefixTrace base entry ++ Quic.PTOPeriodUncapped.X86_64.fullTrace (ptoBase base) initial ++
         suffixTrace base entry).length ≤ 59
 
-def LinkedExpected (p : Quic.PTOPeriodUncapped.Linked.Profile) : Prop :=
+def LinkedExpected (p : Quic.PTOPeriod.Linked.Profile) : Prop :=
   ∀ slide : Word,
     let loaded := Linked.sites p
     let base := loaded.timer + slide

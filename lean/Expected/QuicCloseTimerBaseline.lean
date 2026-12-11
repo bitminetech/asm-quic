@@ -4,7 +4,7 @@ import Reference.QuicCloseTimer
 
 namespace Quic.CloseTimer.Registered
 
-open Quic.PTOPeriodUncapped.Linked (Profile pageSize fixed callLength)
+open Quic.PTOPeriod.Linked (Profile pageSize fixed callLength)
 open Quic.PTOPeriodUncapped (PublicWords smoothOffset varianceOffset delayOffset countOffset)
 
 structure Site where

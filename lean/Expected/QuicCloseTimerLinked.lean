@@ -1,9 +1,9 @@
-import Expected.QuicPTOPeriodUncappedLinked
+import Expected.QuicPTOPeriodLinked
 
 namespace Quic.CloseTimer.Linked
 
 open Quic.PTOPeriodUncapped
-open Quic.PTOPeriodUncapped.Linked (Profile)
+open Quic.PTOPeriod.Linked (Profile)
 
 structure Sites where
   timer : Word

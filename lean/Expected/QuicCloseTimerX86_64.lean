@@ -1,4 +1,5 @@
 import Expected.QuicCloseTimerLinked
+import Expected.QuicPTOPeriodX86_64Equal
 import Expected.QuicPTOPeriodUncappedX86_64Equal
 import Expected.QuicCloseTimerArithmetic
 
