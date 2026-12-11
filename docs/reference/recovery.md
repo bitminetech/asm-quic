@@ -125,10 +125,24 @@ quic_range_insert(space, index, pn) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `space`, `index`, `pn`.
 
+### Caller obligations in `quic_recv_pn`
+
+- On the insertion-before-current path, pass the scan index while it is smaller than the active count.
+- On the append path, pass the active count as the index. Both paths enter one common call site.
+- Store the index and packet number in separate aligned words in the receiver frame. The offsets from the receiver's stack pointer are 16 and 24 on x86-64, 96 and 104 on ARM64, and 112 and 120 on RISC-V.
+- Maintain the space borrow and require a count at most 12. The selected index is then accepted, including the full-array discard, so the receiver can return its own unseen value of 0.
+- The enclosing caller's range updates and delivery ordering remain subject to its own verification.
+
 ### Reference
 
 - The received-packet bookkeeping context is specified by [RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2).
 - The fixed-array behavior is specified by the [Lean reference](../../lean/Reference/QuicRangeInsert.lean) and [byte result](../../lean/Expected/QuicRangeInsertContract.lean).
+
+### Development verification
+
+- The checked representations cover the independent byte reference, the reference frame, and the arithmetic condition for success at the shared caller site.
+- The decoder and linked checks cover the exact leaf instructions, both incoming setup paths in the caller suffix, and their shared continuation for the seven development executables. The deployer supplies the runtime load map and executable-byte integrity.
+- The end-to-end `equal` claim requires the remaining fetched call execution, ABI and byte-refinement obligations. [Development evidence](../formal/quic-range-insert.md)
 
 ## Function `quic_range_remove`
 
