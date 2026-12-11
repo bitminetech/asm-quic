@@ -3,11 +3,12 @@ import Models.QuicV2ARM64
 namespace Quic.V2.ARM64
 open Arm64
 
-/-- One architectural read observation per paired load, including its whole span. -/
+/-- Paired accesses record their whole span and ordinary accesses record their width. -/
 def observeReturn (s : State) (instruction : Instr) : Quic.Vget.TraceEvent :=
   match instruction with
   | .ldp .W64 _ _ _ mode => (s.pc, some ((evalAddrMode s mode).1, 16), none)
-  | _ => (s.pc, none, none)
+  | .stp .W64 _ _ mode => (s.pc, none, some ((evalAddrMode s mode).1, 16))
+  | _ => Quic.Vget.ARM64.observeStep s instruction
 
 inductive FetchedReturn (p : Program) : State → List Quic.Vget.TraceEvent → State → Prop where
   | done (s : State) : FetchedReturn p s [] s
