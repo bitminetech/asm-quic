@@ -23,7 +23,7 @@ private theorem samePerm8 (m : Memory) (p a : Word) (b : BitVec 8) :
       cases permission <;> rfl
   · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
 
-private theorem samePerm64 (m : Memory) (p a x : Word) :
+theorem samePerm64 (m : Memory) (p a x : Word) :
     (m.write64 p x).perm a = m.perm a := by
   simp only [Memory.write64, samePerm8]
 
@@ -208,14 +208,14 @@ private theorem fetchedStep {base : Word} {s : State} (e : Prefix base s)
     · exact image ⟨7, by decide⟩ ⟨5, by decide⟩
     · exact image ⟨7, by decide⟩ ⟨6, by decide⟩
 
-private theorem sameCanExec (m : Memory) (p a x : Word) (n : Nat) :
+theorem sameCanExec (m : Memory) (p a x : Word) (n : Nat) :
     (m.write64 p x).canExec a n = m.canExec a n := by
   unfold Memory.canExec
   induction n generalizing a with
   | zero => rfl
   | succ n ih => simp only [Memory.allPerm, samePerm64, ih]
 
-private theorem sameRead32 (m : Memory) (p a x : Word)
+theorem sameRead32 (m : Memory) (p a x : Word)
     (apart : ∀ i j, i < 4 → j < 8 → a + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
     (m.write64 p x).read32 a = m.read32 a := by
   have each (i : Nat) (hi : i < 4) :
