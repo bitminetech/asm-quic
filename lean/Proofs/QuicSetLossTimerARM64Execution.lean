@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerARM64Execution
+import Expected.QuicSetLossTimerARM64CommitOrder
 import Proofs.QuicSetLossTimerARM64LossScan
 import Proofs.QuicSetLossTimerARM64LossGate
 import Proofs.QuicSetLossTimerARM64AntiFinish
@@ -364,7 +364,7 @@ private theorem probePart (base : Word) (s u : State) (e : TimerExecutionEntry b
   rw [List.length_append]
   omega
 
-theorem timer_execution_equal : TimerExecutionExpected := by
+theorem timer_commit_order_equal : CommitOrderExpected := by
   intro base s entry
   let r := recovery s.mem.read64 (ptr s 0) (ptr s 1)
   let minimum := earlier (r.space .application).lossTime
@@ -403,7 +403,7 @@ theorem timer_execution_equal : TimerExecutionExpected := by
       (ready : u.pc = addr base 88) (alive : u.status = .Running) (stack : u.sp = frame s)
       (conn : ptr u 19 = ptr s 0) (candidate : ptr u 21 = choose r)
       (scratch : ProbeScratch (frame s) (applyStackWords s (lossWrites s)) u.mem) :
-      ∃ fullTrace m t, LinkedFetched base s fullTrace t ∧ fullTrace.length ≤ 346 ∧
+      ∃ before m t, LinkedFetched base s (before ++ commitTail base s) t ∧ before.length ≤ 340 ∧
         ProbeScratch (frame s) (applyStackWords s (lossWrites s)) m ∧
         t.mem = m.write64 (ptr s 0 + lossTimerOffset) (choose r) ∧
         t.pc = ptr s 30 ∧ t.sp = s.sp ∧ t.status = .Running ∧ ptr t 0 = (reference r).1 ∧
@@ -411,14 +411,13 @@ theorem timer_execution_equal : TimerExecutionExpected := by
         ptr t 22 = ptr s 22 ∧ ptr t 29 = ptr s 29 ∧ ptr t 30 = ptr s 30 := by
     obtain ⟨t, finish, mem, ret, sp, running, status, x19, x20, x21, x22, x29, x30⟩ :=
       finalPart base s u entry scratch ready alive stack conn
-    have done : LinkedFetched base u (finishTrace base u) t := by
-      simpa only [List.append_nil] using LinkedFetched.timer finish (.done t)
-    have n : (finishTrace base u).length = 6 := rfl
+    have done : LinkedFetched base u (commitTail base s) t := by
+      have sameTail : finishTrace base u = commitTail base s := by
+        simp only [finishTrace, commitTail, timerWordAddress, stack, conn]
+      simpa only [List.append_nil, sameTail] using LinkedFetched.timer finish (.done t)
     rw [candidate] at mem
-    refine ⟨trace ++ finishTrace base u, u.mem, t, ran.append done, ?_, scratch,
+    exact ⟨trace, u.mem, t, ran.append done, bound, scratch,
       mem, ret, sp, running, status, x19, x20, x21, x22, x29, x30⟩
-    rw [List.length_append, n]
-    omega
   by_cases scan : minimum = unset ∧ r.state.toNat < 3
   · have pc : b.pc = addr base 27 := by simpa only [scan, if_true] using pcMin
     have index : ptr b 20 = 0 := by
@@ -447,6 +446,14 @@ theorem timer_execution_equal : TimerExecutionExpected := by
       rw [if_pos stop]
       exact bMin
     exact full prefixTrace prefixRun (by omega) pc bAlive bSP bConn wanted bScratch
+
+
+theorem timer_execution_equal : TimerExecutionExpected := by
+  intro base s entry
+  obtain ⟨before, m, t, fetched, length, results⟩ := timer_commit_order_equal base s entry
+  refine ⟨before ++ commitTail base s, m, t, fetched, ?_, results⟩
+  simp only [List.length_append, show (commitTail base s).length = 6 from rfl]
+  omega
 
 
 end Quic.SetLossTimer.ARM64
