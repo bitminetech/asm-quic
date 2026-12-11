@@ -316,8 +316,37 @@ private theorem connectionPath (os : OS) (load : Load os.profile) (s : State)
     change i ≠ 8#5 at not8
     simp [t, State.setMem, State.setPState, State.advancePC, State.setPC, State.readReg, State.readReg64, State.writeReg64, State.writeReg, RegFile.read, RegFile.write, BitVec.add_assoc, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, not0, not5, not6, not7, not8, Ne.symm not0, Ne.symm not5, Ne.symm not6, Ne.symm not7, Ne.symm not8]
 
-private theorem streamPath (os : OS) (load : Load os.profile) (s : State)
-    (e : Entry os load s) (path : ((input s).stride == 352) = true) :
+structure ReplayEntry (os : OS) (load : Load os.profile) (s : State) : Prop where
+  running : s.status = .Running
+  code : HasImage load.actualEntry s.mem
+  pc : s.pc = load.actualEntry
+  layout : StateLayout (input s) (statePtr s) (tablePtr s) (outputPtr s)
+  link : s.readReg64 (.gpr 30) = load.actualCall + 4
+  tableAligned : (tablePtr s).toNat % 8 = 0
+  strideAligned : (stridePtr s).toNat % 8 = 0
+  slotAligned : (slotPtr s).toNat % 8 = 0
+  generationAligned : (generationPtr s).toNat % 8 = 0
+  outputAligned : (outputPtr s).toNat % 8 = 0
+  stackAligned : s.sp.toNat % 16 = 0
+  tableExtent : (Region.mk (tablePtr s) 8).Valid
+  strideExtent : (Region.mk (stridePtr s) 8).Valid
+  slotExtent : (Region.mk (slotPtr s) 8).Valid
+  generationExtent : (Region.mk (generationPtr s) 4).Valid
+  outputExtent : (Region.mk (outputPtr s) 8).Valid
+  codeExtent : (Region.mk load.actualEntry 80).Valid
+  tableReadable : s.mem.canRead (tablePtr s) 8 = true
+  strideReadable : s.mem.canRead (stridePtr s) 8 = true
+  slotReadable : s.mem.canRead (slotPtr s) 8 = true
+  generationReadable : s.mem.canRead (generationPtr s) 4 = true
+  outputWritable : s.mem.canWrite (outputPtr s) 8 = true
+  outputTable : (Region.mk (outputPtr s) 8).Disjoint ⟨tablePtr s, 8⟩
+  outputStride : (Region.mk (outputPtr s) 8).Disjoint ⟨stridePtr s, 8⟩
+  outputSlot : (Region.mk (outputPtr s) 8).Disjoint ⟨slotPtr s, 8⟩
+  outputCode : ∀ i j, i < 80 → j < 8 →
+    load.actualEntry + BitVec.ofNat 64 i ≠ outputPtr s + BitVec.ofNat 64 j
+
+theorem replayStream (os : OS) (load : Load os.profile) (s : State)
+    (e : ReplayEntry os load s) (path : ((input s).stride == 352) = true) :
     ∃ t, (registered os).fetched load s (trace os.profile ((registered os).publicKey load s)) t ∧
       (registered os).Output s t ∧ (registered os).returned load s t ∧
       (registered os).status t = some 0 := by
@@ -496,7 +525,13 @@ private theorem replay (os : OS) (load : Load os.profile) (s : State) (e : Entry
       (registered os).Output s t ∧ (registered os).returned load s t ∧ (registered os).status t = some 0 := by
   cases h : ((input s).stride == 352)
   · exact connectionPath os load s e h
-  · exact streamPath os load s e h
+  · exact replayStream os load s ⟨e.running, e.code, e.pc, e.layout,
+      e.link, e.tableAligned, e.strideAligned, e.slotAligned,
+      e.generationAligned, e.outputAligned, e.stackAligned, e.tableExtent,
+      e.strideExtent, e.slotExtent, e.generationExtent, e.outputExtent,
+      e.codeExtent, e.tableReadable, e.strideReadable, e.slotReadable,
+      e.generationReadable, e.outputWritable, e.outputTable, e.outputStride,
+      e.outputSlot, e.outputCode⟩ h
 
 private theorem baseline (os : OS) : Equal (registered os).Requirements := by
   apply equal_from_fetched

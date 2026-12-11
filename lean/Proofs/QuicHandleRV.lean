@@ -878,7 +878,14 @@ private theorem connectionPath (load : Load .linuxRV) (s : State) (e : Entry loa
   · change q18.regs.get? .x10 = some 0
     simp [q18, mid18, pre18, q17, mid17, put, Std.ExtDHashMap.get?_insert]
 
-private theorem streamPath (load : Load .linuxRV) (s : State) (e : Entry load s)
+structure ReplayEntry (load : Load .linuxRV) (s : State) : Prop where
+  initial : s.machine = s.context.p.entry
+  atEntry : s.context.p.pc = load.actualEntry
+  entryAligned : s.context.p.pc.toNat % 4 = 0
+  layout : StateLayout (input s.context) s.context.p.statePtr s.context.p.tablePtr s.context.p.output
+  link : s.context.p.target = load.actualCall + 4
+
+theorem replayStream (load : Load .linuxRV) (s : State) (e : ReplayEntry load s)
     (path : (input s.context).stride = 352) :
     ∃ t, registered.fetched load s (trace .linuxRV (registered.publicKey load s)) t ∧
       registered.Output s t ∧ registered.returned load s t ∧ registered.status t = some 0 := by
@@ -1348,7 +1355,8 @@ private theorem replay (load : Load .linuxRV) (s : State) (e : Entry load s) :
     ∃ t, registered.fetched load s (trace .linuxRV (registered.publicKey load s)) t ∧
       registered.Output s t ∧ registered.returned load s t ∧ registered.status t = some 0 := by
   by_cases stream : (input s.context).stride = 352
-  · exact streamPath load s e stream
+  · exact replayStream load s ⟨e.initial, e.atEntry, e.entryAligned, e.layout,
+      e.link⟩ stream
   · exact connectionPath load s e stream
 
 theorem linux_equal : LinuxExpected := by
