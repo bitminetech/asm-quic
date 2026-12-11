@@ -17,7 +17,7 @@ private def loopInst : List Instr :=
 theorem copy_decodes :
     ((words.drop 27).take 5).map decode = loopInst.map some := by decide +kernel
 
-private theorem storeStable (base : Word) (s : State) (e : CopyEntry base s)
+theorem storeStable (base : Word) (s : State) (e : CopyEntry base s)
     (value : BitVec 8) (i : Fin words.length) :
     let a := base + BitVec.ofNat 64 (4 * i.val)
     (s.mem.write8 (copyWrite s) value).canExec a 4 = s.mem.canExec a 4 ∧
