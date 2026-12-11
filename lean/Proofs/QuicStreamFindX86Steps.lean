@@ -96,10 +96,11 @@ structure LoopContext where
   stack : Val
   memory : Mem
   saved : List Val
+  ambient : Val × Val × Xmms × BitVec 32 × Mmxs × Bool
 
 def loopContext (s : Cpu) : LoopContext :=
   ⟨s.regs.rdi, s.regs.r8, s.regs.rdx, s.regs.rcx, s.regs.rsp, s.mem,
-    [s.regs.rbx, s.regs.rbp, s.regs.r12, s.regs.r13, s.regs.r14, s.regs.r15]⟩
+    saved s, ambient s⟩
 
 theorem slot_address (s : Cpu) (live : s.ms = none) (small : s.regs.rax.toNat < 1048576) :
     let t := executeAt 29 (executeAt 26 (executeAt 19 s))
@@ -114,8 +115,8 @@ theorem slot_address (s : Cpu) (live : s.ms = none) (small : s.regs.rax.toNat < 
   simp [strideState, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Cpu.setFlags,
     Ea.addr, Ea.offset, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask,
-    BitVec.and_allOnes, mask64, Scale.toVal, Flags.addResult, Cpu.undefBit,
-    BitVec.add_assoc, offset_eq, loopContext]
+    BitVec.and_allOnes, mask64, Scale.toVal, Flags.addResult, Flags.add, Flags.fromResult, Flags.mulFlags, Cpu.undefBit,
+    BitVec.add_assoc, offset_eq, loopContext, saved, ambient]
   exact offset_eq s.regs.r8 s.regs.rax
 
 theorem id_check (s : Cpu) (live : s.ms = none)

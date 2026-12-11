@@ -100,4 +100,19 @@ theorem expectedReads_fit {storage : Table} {n : Nat} {slots : List Slot}
       exact ⟨Or.inr (Or.inr (Or.inr (by simp [Fits,eight]))), stackExtent eight⟩
     · cases stack
 
+theorem path_in_text (p : Profile) (id : Word) (slots : List Slot) :
+    ∀ offset ∈ pathPCs p id slots, offset < (fetchImage p).length := by
+  intro offset member
+  simp only [pathPCs, List.mem_append, List.mem_flatMap] at member
+  have each {xs : List Nat} (all : xs.all (fun off => decide (off < (fetchImage p).length)) = true)
+      (present : offset ∈ xs) : offset < (fetchImage p).length :=
+    of_decide_eq_true (List.all_eq_true.mp all offset present)
+  rcases member with ((entry | ⟨v, _, body⟩) | sentinel) | exit
+  · exact each (by cases p <;> decide) entry
+  · exact each (by cases p <;> cases v.hit <;> decide) body
+  · split at sentinel
+    · exact each (by cases p <;> decide) sentinel
+    · cases sentinel
+  · exact each (by cases p <;> decide) exit
+
 end Quic.StreamFind

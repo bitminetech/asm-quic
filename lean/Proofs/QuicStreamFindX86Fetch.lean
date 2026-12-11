@@ -24,10 +24,6 @@ theorem Fetched.deterministic {entry : Val} {s a b : Cpu} {xs ys : List Event}
       obtain ⟨rfl, rfl⟩ := ih rest (Nat.succ.inj len)
       exact ⟨rfl, rfl⟩
 
-/-- Completion stops on the first arrival at the supplied continuation. -/
-def Complete (entry resume : Val) (s : Cpu) (events : List Event) (t : Cpu) : Prop :=
-  Fetched entry s events t ∧ t.rip = resume ∧ ∀ event ∈ events, event.1 ≠ resume
-
 theorem Complete.deterministic {entry resume : Val} {s x y : Cpu} {xs ys : List Event}
     (left : Complete entry resume s xs x) (right : Complete entry resume s ys y) :
     xs = ys ∧ x = y := by

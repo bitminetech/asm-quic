@@ -231,7 +231,7 @@ theorem runLeaf_correct (entry : Val) (count : Nat) (slots : List Slot) (s : Cpu
       s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rcx + BitVec.ofNat 64 j) :
     ∃ t, runLeaf entry count s = some t ∧ t.ms = none ∧ t.regs.rax = 0 ∧
       t.rip = s.mem.readSize .q s.regs.rsp ∧ t.regs.rsp = s.regs.rsp + 8 ∧
-      (loopContext t).saved = (loopContext s).saved ∧
+      (loopContext t).saved = (loopContext s).saved ∧ ambient t = ambient s ∧
       t.mem = s.mem.writeSize .q s.regs.rcx (result (entryContext s).table (entryContext s).query slots) ∧
       (imageInMemory entry s.mem = image .linuxX86 →
         (∀ i j, i < 51 → j < 8 → entry + BitVec.ofNat 64 i ≠ s.regs.rcx + BitVec.ofNat 64 j) →
@@ -269,7 +269,7 @@ theorem runLeaf_correct (entry : Val) (count : Nat) (slots : List Slot) (s : Cpu
     rw [restored]
     exact returnAddress
   have finishedEq : finished = _ := return_to cleared clearLive returnTarget
-  refine ⟨finished, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨finished, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold runLeaf
     change (findLoop entry count prologue).map _ = _
     rw [walk]
@@ -283,6 +283,9 @@ theorem runLeaf_correct (entry : Val) (count : Nat) (slots : List Slot) (s : Cpu
   · rw [finishedEq, clearEq, storedEq]
     change (loopContext resolved).saved = (entryContext s).saved
     exact congrArg LoopContext.saved resolvedCtx
+  · rw [finishedEq, clearEq, storedEq]
+    change (loopContext resolved).ambient = (entryContext s).ambient
+    exact congrArg LoopContext.ambient resolvedCtx
   · rw [finishedEq, clearEq, storedEq]
     change resolved.mem.writeSize .q resolved.regs.rcx resolved.regs.rax = _
     rw [mem, output, word]
