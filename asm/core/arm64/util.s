@@ -345,38 +345,72 @@ LOCAL_FUNCTION quic_stream
 END_FUNCTION quic_stream
 
 /*
- * quic_handle(table field, stride, slot) -> the handle of a slot: its index,
- * and its generation in the high 32 bits. A leaf.
+ * quic_handle(state, table, stride, slot, handle) -> status.
+ * The table and slot are state-relative u64 offsets. Both pinned slot
+ * strides admit exact reciprocal scaling over their valid index ranges.
  */
+.if C_SIZE != 2520
+.error "quic_handle connection reciprocal requires a 2520-byte stride"
+.endif
+.if S_SIZE != 352
+.error "quic_handle stream reciprocal requires a 352-byte stride"
+.endif
 LOCAL_FUNCTION quic_handle
     UNWIND_END_PROLOGUE
-    ldr     x3, [x27, x0]
-    add     x3, x27, x3
-    sub     x3, x2, x3
-    udiv    x3, x3, x1
-    ldr     w4, [x2]
-    orr     x0, x3, x4, lsl #32
+    ldr     x5, [x3]
+    ldr     x6, [x1]
+    sub     x6, x5, x6
+    add     x5, x0, x5
+    ldr     w5, [x5]
+    ldr     x7, [x2]
+    cmp     x7, #S_SIZE
+    b.eq    1f
+    movz    x8, #0xa01b
+    movk    x8, #1, lsl #16
+    b       2f
+1:  movz    x8, #0xa2e9
+    movk    x8, #11, lsl #16
+2:  mul     x6, x6, x8
+    lsr     x6, x6, #28
+    lsl     x5, x5, #32
+    orr     x6, x6, x5
+    str     x6, [x4]
+    mov     x0, #0
     ret
 END_FUNCTION quic_handle
 
 /* quic_conn_handle(conn) -> its handle. */
 LOCAL_FUNCTION quic_conn_handle
-    ENTER   0
-    mov     x2, x0
-    mov     x0, #ST_CONN_OFF
-    mov     x1, #C_SIZE
+    ENTER   32
+    sub     x9, x0, x27
+    str     x9, [sp, #96]
+    mov     x9, #C_SIZE
+    str     x9, [sp, #104]
+    mov     x0, x27
+    add     x1, x27, #ST_CONN_OFF
+    add     x2, sp, #104
+    add     x3, sp, #96
+    add     x4, sp, #112
     bl      quic_handle
-    LEAVE   0
+    ldr     x0, [sp, #112]
+    LEAVE   32
 END_FUNCTION quic_conn_handle
 
 /* quic_stream_handle(stream) -> its handle. */
 LOCAL_FUNCTION quic_stream_handle
-    ENTER   0
-    mov     x2, x0
-    mov     x0, #ST_STREAM_OFF
-    mov     x1, #S_SIZE
+    ENTER   32
+    sub     x9, x0, x27
+    str     x9, [sp, #96]
+    mov     x9, #S_SIZE
+    str     x9, [sp, #104]
+    mov     x0, x27
+    add     x1, x27, #ST_STREAM_OFF
+    add     x2, sp, #104
+    add     x3, sp, #96
+    add     x4, sp, #112
     bl      quic_handle
-    LEAVE   0
+    ldr     x0, [sp, #112]
+    LEAVE   32
 END_FUNCTION quic_stream_handle
 
 /* Map a connection slot offset to its index in the connection table.

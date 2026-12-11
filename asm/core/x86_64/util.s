@@ -336,21 +336,33 @@ LOCAL_FUNCTION quic_stream
 END_FUNCTION quic_stream
 
 /*
- * quic_handle(table field, stride, slot) -> the handle of a slot: its index,
- * and its generation in the high 32 bits. A leaf.
+ * quic_handle(state, table, stride, slot, handle) -> status.
+ * The table and slot are state-relative u64 offsets. Both pinned slot
+ * strides admit exact reciprocal scaling over their valid index ranges.
  */
+.if C_SIZE != 2520
+.error "quic_handle connection reciprocal requires a 2520-byte stride"
+.endif
+.if S_SIZE != 352
+.error "quic_handle stream reciprocal requires a 352-byte stride"
+.endif
 LOCAL_FUNCTION quic_handle
     UNWIND_END_PROLOGUE
-    mov     %rdx, %rcx
-    mov     (%r15,%rdi), %r8
-    add     %r15, %r8
-    mov     %rcx, %rax
-    sub     %r8, %rax
-    xor     %edx, %edx
-    div     %rsi
-    movl    (%rcx), %edx
-    shl     $32, %rdx
-    or      %rdx, %rax
+    mov     (%rcx), %rax
+    mov     %rax, %r9
+    sub     (%rsi), %rax
+    add     %rdi, %r9
+    movl    (%r9), %r9d
+    cmpq    $S_SIZE, (%rdx)
+    je      1f
+    imul    $106523, %rax, %rax
+    jmp     2f
+1:  imul    $762601, %rax, %rax
+2:  shr     $28, %rax
+    shl     $32, %r9
+    or      %r9, %rax
+    mov     %rax, (%r8)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_handle
 
@@ -387,22 +399,34 @@ END_FUNCTION quic_alloc_slot
 
 /* quic_conn_handle(conn) -> its handle. */
 LOCAL_FUNCTION quic_conn_handle
-    FRAME
-    mov     %rdi, %rdx
-    mov     $ST_CONN_OFF, %edi
-    mov     $C_SIZE, %esi
+    ENTER   32
+    sub     %r15, %rdi
+    mov     %rdi, 32(%rsp)
+    movq    $C_SIZE, 40(%rsp)
+    mov     %r15, %rdi
+    lea     ST_CONN_OFF(%r15), %rsi
+    lea     40(%rsp), %rdx
+    lea     32(%rsp), %rcx
+    lea     48(%rsp), %r8
     call    quic_handle
-    UNFRAME
+    mov     48(%rsp), %rax
+    LEAVE   32
 END_FUNCTION quic_conn_handle
 
 /* quic_stream_handle(stream) -> its handle. */
 LOCAL_FUNCTION quic_stream_handle
-    FRAME
-    mov     %rdi, %rdx
-    mov     $ST_STREAM_OFF, %edi
-    mov     $S_SIZE, %esi
+    ENTER   32
+    sub     %r15, %rdi
+    mov     %rdi, 32(%rsp)
+    movq    $S_SIZE, 40(%rsp)
+    mov     %r15, %rdi
+    lea     ST_STREAM_OFF(%r15), %rsi
+    lea     40(%rsp), %rdx
+    lea     32(%rsp), %rcx
+    lea     48(%rsp), %r8
     call    quic_handle
-    UNFRAME
+    mov     48(%rsp), %rax
+    LEAVE   32
 END_FUNCTION quic_stream_handle
 
 /* Map a connection slot offset to its index in the connection table.

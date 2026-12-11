@@ -1263,24 +1263,43 @@ quic_stream(handle) -> stream
 
 ## Function `quic_handle`
 
-Gives the handle of a slot.
+Packs a connection or stream slot index with its generation.
 
 ### Signature
 
 ```
-quic_handle(table, stride, slot) -> handle
+quic_handle(state, table, stride, slot, handle) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `table` | input | u64: the state field of the table offset |
-| `stride` | input | u64: bytes of a slot |
-| `slot` | input | a slot |
+| `state` | input | Portable QUIC state buffer |
+| `table` | input | u64 state-relative table offset |
+| `stride` | input | u64 bytes per slot |
+| `slot` | input | u64 state-relative slot offset |
+| `handle` | output | u64 packed handle |
+
+### Returns
+
+- `0` when the handle is written.
+
+### Caller must
+
+- Supply well-formed state and a slot within its connection or stream table.
+- Supply the stride of the selected table, 2520 bytes for connections or 352 bytes for streams.
+- Supply live, eight-byte-aligned input and output buffers of the declared sizes.
+- Keep the output disjoint from the inputs, state, code and callee stack.
+
+### Function does
+
+- Computes the slot's zero-based index within the selected table.
+- Writes the index in the low 32 bits and the full slot generation in the high 32 bits.
 
 ### Function never
 
+- Modifies its inputs.
 - Makes an OS call.
 
 ### Limits
@@ -1292,8 +1311,11 @@ quic_handle(table, stride, slot) -> handle
 - Role: L0.
 - Symbol: `quic_handle`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `table`, `stride`, `slot`.
+- Argument order: `state`, `table`, `stride`, `slot`, `handle`.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/QuicHandle.lean) based on the pinned connection and stream layouts in this document and `include/state.inc`.
 
 ## Function `quic_conn_handle`
 
@@ -1317,7 +1339,7 @@ quic_conn_handle(conn) -> handle
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 16 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -1349,7 +1371,7 @@ quic_stream_handle(stream) -> handle
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 16 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
