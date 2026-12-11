@@ -98,4 +98,32 @@ theorem copy_memory (base : Word) (s : State)
   simp [copyMemory, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.advancePC,
     State.setMem]
 
+private theorem write64_frame (m : Memory) (p a x : Word)
+    (outside : ∀ i < 8, a ≠ p + BitVec.ofNat 64 i) :
+    (m.write64 p x).cells a = m.cells a := by
+  have h0 : a ≠ p := by simpa using outside 0 (by decide)
+  have h1 := outside 1 (by decide)
+  have h2 := outside 2 (by decide)
+  have h3 := outside 3 (by decide)
+  have h4 := outside 4 (by decide)
+  have h5 := outside 5 (by decide)
+  have h6 := outside 6 (by decide)
+  have h7 := outside 7 (by decide)
+  simp [Memory.write64, Memory.write8, h0, h1, h2, h3, h4, h5, h6, h7]
+
+/-- The three checked stores leave every cell outside the destination entry
+unchanged, including unread source records during in-place compaction. -/
+theorem copy_frame (m : Memory) (src dst addr : Word)
+    (outside : ∀ i < 24, addr ≠ dst + BitVec.ofNat 64 i) :
+    (copyMemory m src dst).cells addr = m.cells addr := by
+  have outsidePart (k : Nat) (fit : k + 8 ≤ 24) :
+      ∀ i < 8, addr ≠ dst + BitVec.ofNat 64 k + BitVec.ofNat 64 i := by
+    intro i hi
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact outside (k + i) (by omega)
+  unfold copyMemory
+  exact (write64_frame _ _ _ _ (outsidePart 16 (by decide))).trans
+    ((write64_frame _ _ _ _ (outsidePart 8 (by decide))).trans
+    (write64_frame _ _ _ _ (fun i hi => outside i (by omega))))
+
 end Quic.HistoryReserve.ARM64

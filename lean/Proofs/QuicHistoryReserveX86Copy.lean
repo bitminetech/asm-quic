@@ -67,4 +67,37 @@ theorem copy_memory (s : Cpu) (running : s.ms = none) :
     store _ .r8 16 4 (by exact running)]
   simp [copyMemory, Cpu.setReg, Cpu.setRip, Regs.get, Regs.set, Value.writeView]
 
+private theorem writeN_frame (m : Mem) (base address value : Val) (n : Nat)
+    (outside : ∀ i, i < n → address ≠ base + BitVec.ofNat 64 i) :
+    (m.writeN base value n).read address = m.read address := by
+  induction n generalizing m base value with
+  | zero => rfl
+  | succ n ih =>
+    have h0 : address ≠ base := by simpa using outside 0 (by omega)
+    have hs : ∀ i, i < n → address ≠ (base + 1) + BitVec.ofNat 64 i := by
+      intro i hi
+      have h := outside (i + 1) (by omega)
+      have eq : BitVec.ofNat 64 (i + 1) = BitVec.ofNat 64 i + 1 := by
+        apply BitVec.eq_of_toNat_eq
+        simp [BitVec.toNat_add, Nat.add_mod]
+      rw [eq] at h
+      have assoc : base + (BitVec.ofNat 64 i + 1) = base + 1 + BitVec.ofNat 64 i := by ac_rfl
+      rwa [assoc] at h
+    simp only [Mem.writeN]
+    rw [ih _ _ _ hs, Mem.read_write_ne _ _ _ _ h0]
+
+theorem copy_frame (m : Mem) (src dst addr : Val)
+    (outside : ∀ i < 24, addr ≠ dst + BitVec.ofNat 64 i) :
+    (copyMemory m src dst).read addr = m.read addr := by
+  have outsidePart (k : Nat) (fit : k + 8 ≤ 24) :
+      ∀ i < 8, addr ≠ dst + BitVec.ofNat 64 k + BitVec.ofNat 64 i := by
+    intro i hi
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact outside (k + i) (by omega)
+  unfold copyMemory
+  change (((m.writeN dst _ 8).writeN (dst + 8) _ 8).writeN (dst + 16) _ 8).read addr = _
+  exact (writeN_frame _ _ _ _ 8 (outsidePart 16 (by decide))).trans
+    ((writeN_frame _ _ _ _ 8 (outsidePart 8 (by decide))).trans
+    (writeN_frame _ _ _ _ 8 (fun i hi => outside i (by omega))))
+
 end Quic.HistoryReserve.X86_64
