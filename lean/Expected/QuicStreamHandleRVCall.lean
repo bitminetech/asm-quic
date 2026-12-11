@@ -191,4 +191,109 @@ def CompleteExpected : Prop :=
     (∃ t, Invocation inner c call.first (CallTrace inner c) t) ∧
     ∀ es t, Invocation inner c call.first es t → Correct outer inner c e es t
 
+
+def All (p : ∀ (outer inner : Load .linuxRV) (c : Call),
+    Entry outer inner c → List TraceEvent → RAMMachine → Prop) : Prop :=
+  ∀ outer inner c (e : Entry outer inner c) (call : CalleeInterface outer inner c e) es t,
+    Invocation inner c call.first es t → p outer inner c e es t
+
+def Output (c : Call) (p : LinuxMapping) (t : RAMMachine) : Prop :=
+  ∀ i < 8, t.mem[(c.physical c.output + BitVec.ofNat 64 i).toNat]? =
+    some (((outputWord c p) >>> (8 * i)).setWidth 8)
+
+def Effects (c : Call) (t : RAMMachine) : Prop :=
+  ∀ a, (∀ i < 8, a ≠ (c.physical c.output + BitVec.ofNat 64 i).toNat) →
+    (∀ off ∈ [0, 8, 24], ∀ i < 8, a ≠ (c.physical (frame c + BitVec.ofNat 64 off) + BitVec.ofNat 64 i).toNat) →
+    t.mem[a]? = c.initial.mem[a]?
+
+def Abi (outer : Load .linuxRV) (c : Call) (t : RAMMachine) : Prop :=
+  t.regs.get? .PC = some (outer.actualCall + 4) ∧
+  t.regs.get? .x1 = some c.continuation ∧ t.regs.get? .x2 = some c.stack ∧
+  (∀ r : Register, r ≠ .PC → r ≠ .nextPC → r ≠ .x5 → r ≠ .x6 → r ≠ .x7 →
+    r ≠ .x10 → r ≠ .x11 → r ≠ .x12 → r ≠ .x13 → r ≠ .x14 → r ≠ .x15 →
+    t.regs.get? r = c.initial.regs.get? r)
+
+def WrittenWithin (c : Call) (es : List TraceEvent) : Prop :=
+  ∀ a n, (a,n) ∈ es.filterMap (fun event => event.2.2) →
+    n = 8 ∧ (a = c.output ∨ a = frame c ∨ a = frame c + 8 ∨ a = frame c + 24)
+
+def ReadWithin (c : Call) (es : List TraceEvent) : Prop :=
+  ∀ a n, (a,n) ∈ es.filterMap (fun event => event.2.1) →
+    (n = 8 ∧ (a = frame c ∨ a = table c ∨ a = frame c + 8 ∨ a = frame c + 24)) ∨
+    (n = 4 ∧ a = c.stream)
+
+def Interaction : Prop := All fun _ inner c _ es t =>
+  WrittenWithin c es ∧ es = CallTrace inner c ∧ Effects c t
+
+def PublicInputs (c : Call) := (c.base, c.state, c.stream, c.output, c.stack)
+
+def SamePublic : Prop :=
+  ∀ inner c other, PublicInputs c = PublicInputs other → CallTrace inner c = CallTrace inner other
+
+def Timing : Prop :=
+  ∀ (cost : TraceEvent → Nat) inner c other,
+    PublicInputs c = PublicInputs other →
+      ((CallTrace inner c).map cost).sum = ((CallTrace inner other).map cost).sum
+
+def CalleeCondition : Prop :=
+  ∀ outer inner c (e : Entry outer inner c), ∃ call : CalleeInterface outer inner c e,
+    (Quic.Handle.RISCV64.retireSteps 11).run c.initial = .ok true call.first.machine ∧
+    call.first.machine = call.first.context.p.entry ∧
+    call.first.context.p.pc = inner.actualEntry ∧
+    call.first.context.p.pc.toNat % 4 = 0 ∧
+    StateLayout (Quic.Handle.RISCV64.input call.first.context) call.first.context.p.statePtr
+      call.first.context.p.tablePtr call.first.context.p.output ∧
+    call.first.context.p.target = inner.actualCall + 4 ∧
+    (Quic.Handle.RISCV64.input call.first.context).stride = 352
+
+def Loaded : Prop :=
+  ∀ outer inner c, Entry outer inner c →
+    outer.actualCall + outer.displacement = outer.actualEntry ∧
+    inner.actualCall + inner.displacement = inner.actualEntry ∧
+    outer.actualEntry + BitVec.ofNat 64 (Linked.calleeCall .linuxRV) +
+      Linked.branchDelta .linuxRV (Linked.nestedBytes .linuxRV) = inner.actualEntry
+
+def Execution : Prop :=
+  (∀ outer inner c (e : Entry outer inner c), ∃ (call : CalleeInterface outer inner c e) (t : RAMMachine),
+    Invocation inner c call.first (CallTrace inner c) t) ∧
+  All (fun _ _ _ _ es _ => es.length = 31)
+
+def Requirements : Quic.Baseline.Requirements where
+  image := Linked.image .linuxRV
+  referenceStatus := All fun _ _ c e _ t =>
+    let i := outerInput c e.mapping
+    t.regs.get? .x10 = some (Quic.StreamHandle.run i.table i.slot i.generation).1
+  sufficientCapacity := All fun _ _ _ _ _ t => t.regs.get? .x10 ≠ some 1
+  referenceOutput := All fun _ _ c e _ t => Output c e.mapping t
+  priorContentsIndependent := All fun _ _ c e _ t => ∀ input, outerInput c e.mapping = input →
+    ∀ i < 8, t.mem[(c.physical c.output + BitVec.ofNat 64 i).toNat]? =
+      some (((Quic.StreamHandle.result input.table input.slot input.generation) >>> (8 * i)).setWidth 8)
+  rollback := All fun _ _ c _ _ t => t.regs.get? .x10 ≠ some 0 → t.mem = c.initial.mem
+  commitPropagation := All fun _ _ c e _ t => t.regs.get? .x10 = some 0 ∧ Output c e.mapping t ∧ Effects c t
+  memoryBounds := All fun _ _ c _ es t => ReadWithin c es ∧ WrittenWithin c es ∧ Effects c t
+  resourceOwnership := Interaction
+  lifetime := Execution ∧ Interaction
+  noBorrowedPendingAccess := Interaction
+  cancellationSafety := Interaction
+  noDoubleRelease := Interaction
+  transferredObligations := Interaction
+  calleePreconditions := CalleeCondition
+  callingConvention := Loaded ∧ All (fun outer _ c _ _ t => Abi outer c t)
+  concurrency := Interaction
+  memoryOrdering := Interaction
+  terminationAndBounds := Execution
+  progressAssumptions := Execution ∧ CalleeCondition
+  confidentialityClassification := SamePublic
+  publicControlAndAddresses := (All fun _ inner c _ es _ => es = CallTrace inner c) ∧ SamePublic
+  callerConfidentialityObligations := SamePublic
+  timingModel := Timing
+  permittedDisclosure := All fun _ _ c e _ t => t.regs.get? .x10 = some 0 ∧ Output c e.mapping t ∧ Effects c t
+  otherTimingClaims := Timing
+  interactionReference := Interaction
+  effectPaths := Interaction
+  queuedOwnership := Interaction
+  integrationClaims := Loaded ∧ CalleeCondition
+
+def LinuxExpected : Prop := Equal Requirements
+
 end Quic.StreamHandle.RISCV64
