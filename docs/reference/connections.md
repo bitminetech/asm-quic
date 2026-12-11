@@ -412,7 +412,8 @@ quic_conn_drain(conn, now, error) -> status
 - Supply 8-byte-aligned accessible buffers with the connection slot, the
   input words, the callee stack, and executable code disjoint.
 - Own the connection slot for the duration of the call and keep the input
-  words stable. Supply a core ABI stack and return address.
+  words stable. Supply a core ABI stack and return address. On Linux RISC-V,
+  use ordinary RAM with stable virtual memory mappings and permissions.
 - Treat the argument addresses, connection lifecycle state, timing words,
   clock snapshot, and call timing as public. The error and unrelated connection
   contents do not determine control flow or memory access addresses.
@@ -449,6 +450,12 @@ quic_conn_drain(conn, now, error) -> status
 ### Reference
 
 - [Drain transition reference](../../lean/Reference/QuicConnDrain.lean).
+
+### Proofs
+
+- The [development baseline record](../formal/quic-conn-drain.md#development-baseline)
+  registers `equal` for the seven linked runners. The preconditions and
+  guarantees are expressed in the [linked requirements](../../lean/Expected/QuicConnDrainBaseline.lean).
 
 ## Function `quic_close_timer`
 
@@ -687,9 +694,9 @@ quic_idle_reset()
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `quic_close_timer`
 
