@@ -108,15 +108,15 @@ theorem fetchedByteExecution (mapping : LinuxMapping) (base : Address) (s : RAMM
     (write : OutputRAM mapping base s output physical)
     (view : OutputProjection mapping s output physical) :
     let args : Registered.Inputs := ⟨ranges, query, output⟩
-    let sites := [0,2,4,6,8] ++
-      path (scan (Registered.interval mapping.byteAt query)
-        (Registered.received mapping.byteAt ranges)).1 ++ [34,36,38]
-    ∃ t, Steps base sites s t ∧
+    let events := headTrace base ranges query ++
+      scanTrace base (ranges+8) (scan (Registered.interval mapping.byteAt query)
+        (Registered.received mapping.byteAt ranges)).1 ++ tailTrace base output
+    ∃ t, Traced base s events t ∧
       view.bytes t = Registered.resultBytes mapping.byteAt args ∧
       t.regs.get? .PC = some target ∧ Arg.a0.has t 0 ∧
       (∀ r, r ≠ .PC → r ≠ .nextPC → (∀ a : Arg, r ≠ a.reg) →
         t.regs.get? r = s.regs.get? r) ∧
-      sites.length ≤ 8 * ((word mapping ranges).toNat + 1) + 8 := by
+      events.length ≤ 8 * ((word mapping ranges).toNat + 1) + 8 := by
   have ⟨queryLayout, receivedLayout⟩ := layout mapping ranges query
   obtain ⟨t, steps, frame, targetPC, status, bound⟩ :=
     fetchedExecution mapping base s runtime ranges query output physical target input pc link

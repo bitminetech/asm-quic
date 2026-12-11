@@ -1,4 +1,5 @@
 import Proofs.QuicCrxTouchesRISCV64Simulation
+import Expected.QuicCrxTouchesRISCV64Equal
 
 noncomputable section
 namespace Quic.CrxTouches.RISCV64
@@ -6,6 +7,8 @@ namespace Quic.CrxTouches.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.Reference.CrxTouches (Interval result)
+open Registered (Chain Obs)
+open Quic.Put24.Contract (Event)
 
 def pairAt (mapping : LinuxMapping) (a : Address) : Interval :=
   ⟨word mapping a, word mapping (a + 8)⟩
@@ -21,18 +24,60 @@ def path : List Quic.CrxTouches.Inspection → List Nat
   | .touch :: more => [10,12,16,20,22,24,28,32] ++ path more
   | .exhausted :: more => 10 :: path more
 
-inductive Steps (base : Address) : List Nat → RAMMachine → RAMMachine → Prop where
-  | nil (s : RAMMachine) : Steps base [] s s
-  | next {site : Nat} {sites : List Nat} {s t u : RAMMachine} :
-      s.regs.get? .PC = some (sitePC base site) →
-      retire.run s = .ok true t → Steps base sites t u → Steps base (site :: sites) s u
+def event (base : Address) (site : Nat) (data : List Event := []) : Obs :=
+  let pc := sitePC base site
+  ⟨⟨.fetch, pc, if pc.toNat % 4 = 0 then 4 else (expandedAt site).get!.1⟩, data, []⟩
 
-theorem appendSteps {base : Address} {s t u : RAMMachine} {head tail : List Nat}
-    (first : Steps base head s t) (rest : Steps base tail t u) :
-    Steps base (head ++ tail) s u := by
+abbrev Traced (base : Address) := Chain (transition base)
+
+theorem traceStep {mapping : LinuxMapping} {base : Address} {initial s t u : RAMMachine}
+    {site : Nat} {data : List Event} {tail : List Obs}
+    (runtime : Runtime mapping base initial) (stable : SameEnvironment initial s)
+    (pc : At base site s) (step : retire.run s = .ok true t) (remaining : Traced base t tail u)
+    (here : site ∈ sites := by decide)
+    (observed : observe s (sitePC base site) site (expandedAt site).get!.1 = event base site data := by rfl) :
+    Traced base s (event base site data :: tail) u := by
+  have ready := runtime.fetched s site stable pc here
+  have fetch := fetch_decode mapping s _ site here ready.pc ready.aligned ready.compressed ready.landing ready.fetch
+  have existsInstruction : expandedAt site = some (expandedAt site).get! := by
+    simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at here
+    rcases here with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  rw [existsInstruction] at fetch
+  exact .next ⟨site, here, _, _, pc, fetch, observed.symm, step⟩ remaining
+
+theorem appendSteps {base : Address} {s t u : RAMMachine} {head tail : List Obs}
+    (first : Traced base s head t) (rest : Traced base t tail u) :
+    Traced base s (head ++ tail) u := by
   induction first with
   | nil => exact rest
-  | next pc retired _ ih => exact .next pc retired (ih rest)
+  | next observed _ ih => exact .next observed (ih rest)
+
+def headTrace (base received query : Address) : List Obs :=
+  [event base 0 [⟨.read, received, 8⟩], event base 2 [⟨.read, query, 8⟩],
+   event base 4 [⟨.read, query+8, 8⟩], event base 6, event base 8]
+
+def iterationTrace (base cursor : Address) : List Obs :=
+  [event base 10, event base 12 [⟨.read, cursor, 8⟩], event base 16 [⟨.read, cursor+8, 8⟩],
+   event base 20, event base 22]
+
+def tailTrace (base output : Address) : List Obs :=
+  [event base 34 [⟨.write, output, 8⟩], event base 36, event base 38]
+
+private theorem A0 {s : RAMMachine} {v : Address} (h : Arg.a0.has s v) :
+    (s.regs.get? .x10).getD 0 = v := by
+  change s.regs.get? .x10 = some v at h
+  rw [h]; rfl
+
+private theorem A1 {s : RAMMachine} {v : Address} (h : Arg.a1.has s v) :
+    (s.regs.get? .x11).getD 0 = v := by
+  change s.regs.get? .x11 = some v at h
+  rw [h]; rfl
+
+private theorem A2 {s : RAMMachine} {v : Address} (h : Arg.a2.has s v) :
+    (s.regs.get? .x12).getD 0 = v := by
+  change s.regs.get? .x12 = some v at h
+  rw [h]; rfl
 
 structure Loop (base : Address) (s : RAMMachine) (cursor : Address) (query : Interval)
     (remain output : Address) : Prop where
@@ -68,13 +113,13 @@ theorem empty (mapping : LinuxMapping) (base : Address) (initial s : RAMMachine)
     (runtime : Runtime mapping base initial) (stable : SameEnvironment initial s)
     (cursor output : Address) (query : Interval) (state : Loop base s cursor query 0 output) :
     let t := putPC s (sitePC base 34)
-    Steps base [10] s t ∧ SameEnvironment initial t ∧ At base 34 t ∧
+    Traced base s [event base 10] t ∧ SameEnvironment initial t ∧ At base 34 t ∧
       Arg.a1.has t 0 ∧ Arg.a2.has t output := by
   dsimp only
   have step := branchEQRegister (runtime.fetched s 10 stable state.pc (by decide)) 0 state.count
     (stageCompressed runtime s 10 2 stable)
   rw [if_pos rfl] at step
-  exact ⟨.next state.pc step (.nil _), stable.trans (putPC_preserves _ _), putPC_pc _ _,
+  exact ⟨traceStep runtime stable state.pc step (.nil _), stable.trans (putPC_preserves _ _), putPC_pc _ _,
     putPC_retains _ _ _ _ state.result, putPC_retains _ _ _ _ state.dst⟩
 
 def loadedPair (mapping : LinuxMapping) (base : Address) (s : RAMMachine) (cursor remain : Address) :
@@ -105,7 +150,7 @@ theorem loadIteration (mapping : LinuxMapping) (base : Address) (initial s : RAM
     (state : Loop base s cursor query remain output) (nonempty : remain ≠ 0)
     (permit : ReadPair mapping initial cursor) :
     let t := loadedPair mapping base s cursor remain
-    Steps base [10,12,16,20,22] s t ∧ SameEnvironment initial t ∧
+    Traced base s (iterationTrace base cursor) t ∧ SameEnvironment initial t ∧
       LoadedPair mapping base t cursor query remain output := by
   let a := putPC s (sitePC base 12)
   let b := setAndAdvance a base 12 4 .a6 (word mapping cursor)
@@ -153,7 +198,12 @@ theorem loadIteration (mapping : LinuxMapping) (base : Address) (initial s : RAM
       setAndAdvance_other c base 20 2 _ _ hc <|
         setAndAdvance_other b base 16 4 _ _ hb <|
           setAndAdvance_other a base 12 4 _ _ ha <| putPC_retains _ _ _ _ h
-  refine ⟨.next state.pc branch (.next atA read1' (.next atB read2 (.next atC advance (.next atD dec (.nil _))))),
+  refine ⟨traceStep runtime stable state.pc branch
+    (traceStep runtime stableA atA read1'
+      (traceStep runtime stableB atB read2
+        (traceStep runtime stableC atC advance (traceStep runtime stableD atD dec (.nil _)))
+        (observed := by simp [observe, event]; exact A0 ptrB))
+      (observed := by simp [observe, event]; exact A0 ptrA)),
     stableT, atAdvance _ _ _ _ _ _, ?_, ?_, ?_, setAndAdvance_new _ _ _ _ _ _, ?_, ?_, ?_, ?_⟩
   · exact setAndAdvance_other d base 22 2 _ _ (by decide) (setAndAdvance_new _ _ _ _ _ _)
   · exact retained .a1 _ (by decide) (by decide) (by decide) (by decide) state.result
@@ -172,7 +222,7 @@ theorem firstDecision (mapping : LinuxMapping) (base : Address) (initial s : RAM
     (state : LoadedPair mapping base s cursor query remain output) :
     let next := if query.stop < (pairAt mapping cursor).start then 10 else 28
     let t := putPC s (sitePC base next)
-    Steps base [24] s t ∧ SameEnvironment initial t ∧ At base next t ∧
+    Traced base s [event base 24] t ∧ SameEnvironment initial t ∧ At base next t ∧
       Arg.a0.has t (cursor+16) ∧ Arg.a1.has t 0 ∧ Arg.a2.has t output ∧
       Arg.a3.has t (remain-1) ∧ Arg.a4.has t query.start ∧ Arg.a5.has t query.stop ∧
       Arg.a7.has t (pairAt mapping cursor).stop := by
@@ -188,7 +238,7 @@ theorem firstDecision (mapping : LinuxMapping) (base : Address) (initial s : RAM
       = sitePC base (if query.stop < (pairAt mapping cursor).start then 10 else 28) := by
     split <;> first | rw [if_pos ‹_›] | rw [if_neg ‹_›]
   rw [dest] at step
-  exact ⟨.next state.pc step (.nil _), stable.trans (putPC_preserves _ _), putPC_pc _ _,
+  exact ⟨traceStep runtime stable state.pc step (.nil _), stable.trans (putPC_preserves _ _), putPC_pc _ _,
     putPC_retains _ _ _ _ state.ptr, putPC_retains _ _ _ _ state.result,
     putPC_retains _ _ _ _ state.dst, putPC_retains _ _ _ _ state.count,
     putPC_retains _ _ _ _ state.lo, putPC_retains _ _ _ _ state.hi,
@@ -202,7 +252,7 @@ theorem secondDecision (mapping : LinuxMapping) (base : Address) (initial s : RA
     (lo : Arg.a4.has s query.start) (hi : Arg.a5.has s query.stop) (last : Arg.a7.has s pairStop) :
     let next := if pairStop < query.start then 10 else 32
     let t := putPC s (sitePC base next)
-    Steps base [28] s t ∧ SameEnvironment initial t ∧ At base next t ∧
+    Traced base s [event base 28] t ∧ SameEnvironment initial t ∧ At base next t ∧
       Arg.a0.has t cursor ∧ Arg.a1.has t 0 ∧ Arg.a2.has t output ∧
       Arg.a3.has t remain ∧ Arg.a4.has t query.start ∧ Arg.a5.has t query.stop := by
   dsimp only
@@ -217,7 +267,7 @@ theorem secondDecision (mapping : LinuxMapping) (base : Address) (initial s : RA
       = sitePC base (if pairStop < query.start then 10 else 32) := by
     split <;> first | rw [if_pos ‹_›] | rw [if_neg ‹_›]
   rw [dest] at step
-  exact ⟨.next pc step (.nil _), stable.trans (putPC_preserves _ _), putPC_pc _ _,
+  exact ⟨traceStep runtime stable pc step (.nil _), stable.trans (putPC_preserves _ _), putPC_pc _ _,
     putPC_retains _ _ _ _ ptr, putPC_retains _ _ _ _ zero, putPC_retains _ _ _ _ dst,
     putPC_retains _ _ _ _ ctr, putPC_retains _ _ _ _ lo, putPC_retains _ _ _ _ hi⟩
 
@@ -225,22 +275,38 @@ theorem hit (mapping : LinuxMapping) (base : Address) (initial s : RAMMachine)
     (runtime : Runtime mapping base initial) (stable : SameEnvironment initial s)
     (output : Address) (pc : At base 32 s) (dst : Arg.a2.has s output) :
     let t := setAndAdvance s base 32 2 .a1 1
-    Steps base [32] s t ∧ SameEnvironment initial t ∧ At base 34 t ∧
+    Traced base s [event base 32] t ∧ SameEnvironment initial t ∧ At base 34 t ∧
       Arg.a1.has t 1 ∧ Arg.a2.has t output := by
   dsimp only
   have step := addiZero (runtime.fetched s 32 stable pc (by decide)) (by decide) 1 .a1 rfl
-  exact ⟨.next pc step (.nil _), stable.trans (setAndAdvance_preserves _ _ _ _ _ _),
+  exact ⟨traceStep runtime stable pc step (.nil _), stable.trans (setAndAdvance_preserves _ _ _ _ _ _),
     atAdvance _ _ _ _ _ _, setAndAdvance_new _ _ _ _ _ _,
     setAndAdvance_other _ _ _ _ _ _ (by decide) dst⟩
 
 set_option maxHeartbeats 4000000 in
+def scanTrace (base cursor : Address) : List Quic.CrxTouches.Inspection → List Obs
+  | [] => []
+  | .afterQuery :: more =>
+    (iterationTrace base cursor ++ [event base 24]) ++ scanTrace base (cursor+16) more
+  | .beforeQuery :: more =>
+    (iterationTrace base cursor ++ [event base 24,event base 28]) ++ scanTrace base (cursor+16) more
+  | .touch :: more =>
+    (iterationTrace base cursor ++ [event base 24,event base 28,event base 32]) ++ scanTrace base (cursor+16) more
+  | .exhausted :: more => event base 10 :: scanTrace base cursor more
+
+theorem traceLength (base cursor : Address) (es : List Quic.CrxTouches.Inspection) :
+    (scanTrace base cursor es).length = (path es).length := by
+  induction es generalizing cursor with
+  | nil => rfl
+  | cons i is ih => cases i <;> simp [scanTrace, path, iterationTrace, ih]
+
 theorem scanExecution (mapping : LinuxMapping) (base : Address) (initial : RAMMachine)
     (runtime : Runtime mapping base initial) (n : Nat) (limit : n ≤ 4) (s : RAMMachine)
     (cursor output : Address) (query : Interval) (stable : SameEnvironment initial s)
     (entry : Loop base s cursor query (BitVec.ofNat 64 n) output)
     (permit : ReadWindow mapping initial cursor n) :
     let observed := scan query (pairsFrom mapping cursor n)
-    ∃ t, Steps base (path observed.1) s t ∧ SameEnvironment initial t ∧ At base 34 t ∧
+    ∃ t, Traced base s (scanTrace base cursor observed.1) t ∧ SameEnvironment initial t ∧ At base 34 t ∧
       Arg.a1.has t observed.2 ∧ Arg.a2.has t output := by
   induction n generalizing s cursor with
   | zero =>
@@ -279,7 +345,7 @@ theorem scanExecution (mapping : LinuxMapping) (base : Address) (initial : RAMMa
         obtain ⟨jump2,same2,pc2,ptr2,zero2,dst2,ctr2,lo2,hi2⟩ := second
         obtain ⟨t,tail,sameT,pcT,v,dstT⟩ :=
           ih (by omega) _ _ same2 ⟨pc2,ptr2,zero2,dst2,ctr2,lo2,hi2⟩ permit.2
-        exact ⟨t, appendSteps (appendSteps (appendSteps head.1 jump) jump2) tail, sameT, pcT, v, dstT⟩
+        exact ⟨t, appendSteps (appendSteps head.1 (appendSteps jump jump2)) tail, sameT, pcT, v, dstT⟩
       · rw [if_neg before] at second ⊢
         obtain ⟨jump2,same2,pc2,_,_,dst2,_⟩ := second
         have done := hit mapping base initial _ runtime same2 output pc2 dst2
@@ -301,7 +367,7 @@ theorem prologueExecution (mapping : LinuxMapping) (base : Address) (initial s :
     (readCount : ∀ stage, SameEnvironment initial stage → LoadRAM mapping stage ranges)
     (readQuery : ReadPair mapping initial query) :
     let t := prologue mapping base s ranges query
-    Steps base [0,2,4,6,8] s t ∧ SameEnvironment initial t ∧
+    Traced base s (headTrace base ranges query) t ∧ SameEnvironment initial t ∧
       Loop base t (ranges+8) (pairAt mapping query) (word mapping ranges) output := by
   let a := setAndAdvance s base 0 2 .a3 (word mapping ranges)
   let b := setAndAdvance a base 2 2 .a4 (word mapping query)
@@ -343,7 +409,13 @@ theorem prologueExecution (mapping : LinuxMapping) (base : Address) (initial s :
     addiRegister (runtime.fetched c 6 stableC pcC (by decide)) (by decide) 8 .a0 .a0 rfl ranges rangesC
   have step5 : retire.run d = .ok true t :=
     addiZero (runtime.fetched d 8 stableD pcD (by decide)) (by decide) 0 .a1 rfl
-  refine ⟨.next atPC step1 (.next pcA step2 (.next pcB step3 (.next pcC step4 (.next pcD step5 (.nil _))))),
+  refine ⟨traceStep runtime stable atPC step1
+    (traceStep runtime stableA pcA step2
+      (traceStep runtime stableB pcB step3
+        (traceStep runtime stableC pcC step4 (traceStep runtime stableD pcD step5 (.nil _)))
+        (observed := by simp [observe, event]; exact A1 queryB))
+      (observed := by simp [observe, event]; exact A1 queryA))
+    (observed := by simp [observe, event]; exact A0 inputs.rangesReg),
     stableT, atAdvance _ _ _ _ _ _, ?_, setAndAdvance_new _ _ _ _ _ _, ?_, ?_, ?_, ?_⟩
   · exact setAndAdvance_other d base 8 2 _ _ (by decide) (setAndAdvance_new _ _ _ _ _ _)
   · exact setAndAdvance_other d base 8 2 _ _ (by decide) <|
@@ -398,7 +470,7 @@ theorem finish (mapping : LinuxMapping) (base : Address) (initial s : RAMMachine
     (pc : At base 34 s) (src : Arg.a1.has s value) (dst : Arg.a2.has s output)
     (link : initial.regs.get? .x1 = some target)
     (retAligned : Sail.BitVec.access target 0 = 0#1) :
-    ∃ t, Steps base [34,36,38] s t ∧
+    ∃ t, Traced base s (tailTrace base output) t ∧
       SameEnvironment (patchWord initial physical value) t ∧
       t.regs.get? .PC = some target ∧ Arg.a0.has t 0 := by
   let patched := patchWord initial physical value
@@ -430,7 +502,10 @@ theorem finish (mapping : LinuxMapping) (base : Address) (initial s : RAMMachine
     returnStep ((out.runtime value).fetched b 38 stableB pcB (by decide)) target linkStage retAligned
       ((out.runtime value).compressed _ stableStage) (out.landing value _ stableStage)
   have stableT := stableStage.trans (putPC_preserves (sequential b base 38 2) target)
-  exact ⟨t, .next pc step1 (.next pcA step2 (.next pcB step3 (.nil _))), stableT,
+  exact ⟨t, traceStep runtime stable pc step1
+      (traceStep (out.runtime value) stableA pcA step2
+        (traceStep (out.runtime value) stableB pcB step3 (.nil _)))
+      (observed := by simp [observe, event]; exact A2 dst), stableT,
     read_put _ _ _, putPC_retains _ _ _ _ (Arg.afterNext _ _ _ _ (setAndAdvance_new _ _ _ _ _ _))⟩
 
 theorem pairsFrom_length (mapping : LinuxMapping) (p : Address) (n : Nat) :
@@ -456,11 +531,12 @@ theorem fetchedExecution (mapping : LinuxMapping) (base : Address) (s : RAMMachi
     (write : OutputRAM mapping base s output physical) :
     let pairs := pairsFrom mapping (ranges+8) (word mapping ranges).toNat
     let value := result (pairAt mapping query) pairs
-    let sites := [0,2,4,6,8] ++ path (scan (pairAt mapping query) pairs).1 ++ [34,36,38]
-    ∃ t, Steps base sites s t ∧
+    let events := headTrace base ranges query ++
+      scanTrace base (ranges+8) (scan (pairAt mapping query) pairs).1 ++ tailTrace base output
+    ∃ t, Traced base s events t ∧
       SameEnvironment (patchWord s physical value) t ∧
       t.regs.get? .PC = some target ∧ Arg.a0.has t 0 ∧
-      sites.length ≤ 8 * ((word mapping ranges).toNat + 1) + 8 := by
+      events.length ≤ 8 * ((word mapping ranges).toNat + 1) + 8 := by
   dsimp only
   obtain ⟨head, stable, entry⟩ := prologueExecution mapping base s s runtime (sameRefl s)
     ranges query output input pc readCount readQuery
@@ -478,7 +554,7 @@ theorem fetchedExecution (mapping : LinuxMapping) (base : Address) (s : RAMMachi
   have pathLength := path_bound ins
   have inspect := scan_bound (pairAt mapping query) (pairsFrom mapping (ranges+8) (word mapping ranges).toNat)
   rw [pairsFrom_length] at inspect
-  simp only [List.length_append, List.length_cons, List.length_nil]
+  simp only [headTrace, tailTrace, List.length_append, List.length_cons, List.length_nil, traceLength]
   change ins.length ≤ _ at inspect
   change 5 + (path ins).length + 3 ≤ _
   omega
