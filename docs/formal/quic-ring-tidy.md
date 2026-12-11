@@ -21,6 +21,7 @@ specifies sent-packet tracking.
 | Actual instruction fetch, state transitions, termination, word effects, caller stack and register preservation, continuation and ordered data accesses | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyARM64.lean) | Linux, macOS and Windows ARM64 |
 | Actual x86 interpreter steps from the linked entry to return, word effects, core ABI, ordered data accesses and a bounded scan | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyX86.lean) | Linux, macOS and Windows x86-64 |
 | Pinned Sail fetch and decode at all 19 instruction boundaries under ordinary-RAM fetch grants | [FetchExpected and DecodeExpected](../../lean/Expected/QuicRingTidyRV.lean) | Linux RV64GC |
+| Three fetched metadata loads with register and PC effects | [PrefixExecutionExpected](../../lean/Expected/QuicRingTidyRVPrefix.lean) | Linux RV64GC, entry through offset 6 |
 
 The ARM64 proof covers a fetched execution ending at the caller's intact
 continuation. The return status is zero. It preserves SP, x6–x30, modeled
@@ -42,7 +43,7 @@ metadata and slot info words, writable and code-separated head/count words,
 and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
-includes the RV64GC execution proof and correspondence on ARM64 and x86-64 from
+includes the RV64GC scan and return execution proof and correspondence on ARM64 and x86-64 from
 the portable layout to modeled memory, the tighter x86-64 instruction bound, quantified architectural trace
 noninterference, platform timing premises, caller composition and official CI.
 The `equal` column remains open on all profiles.
@@ -111,3 +112,14 @@ extraction. The fetch theorem requires both the appropriate mapped fetch
 grant and the compressed extension. The decode theorem additionally requires
 Zicfilp disabled. The replay log has SHA-256
 `d2be0ef56ab409149f6a680a98f1b7cec2f1f2d00735fc78137f9f3f6c4031bf`.
+
+
+The RV64GC prefix addition is `f1ed44094b5e18475359a78963ce7405dffcef54`.
+Its independently sealed archive has SHA-256
+`1645679b7611a92fc1913e697495cd75318839914eb3af604b9f811eadbfa7c4`.
+The replay now checks the actual retirement of the first three instructions
+from the linked entry. It uses the pinned Sail compressed load expansion
+and the ordinary-RAM word read theorem. Under the mapped fetch and load
+grants, it loads capacity, head and count into x12, x13 and x14, respectively,
+and advances the PC six bytes. The combined replay log has SHA-256
+`edb29f23def5de1c9ada6ffe9aa891b54814b03cb54b3bc759d9b087dcabf52f`.

@@ -22,7 +22,7 @@ private theorem pause_enabled (s : RAMMachine) :
 
 theorem offsets_match : OffsetsExpected := by unfold OffsetsExpected; decide +kernel
 
-private theorem decode0 (s : RAMMachine)
+theorem decode0 (s : RAMMachine)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
     (encdec_compressed_backwards 0x6110).run s = .ok (.C_LD (0, cr 2, cr 4)) s := by
   unfold encdec_compressed_backwards
@@ -30,7 +30,7 @@ private theorem decode0 (s : RAMMachine)
     [↓run_bind, ↓run_pure, ↓run_map, decode_register, pause_enabled, compressed, ↓reduceIte]
   rfl
 
-private theorem decode1 (s : RAMMachine)
+theorem decode1 (s : RAMMachine)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
     (encdec_compressed_backwards 0x6514).run s = .ok (.C_LD (1, cr 2, cr 5)) s := by
   unfold encdec_compressed_backwards
@@ -38,7 +38,7 @@ private theorem decode1 (s : RAMMachine)
     [↓run_bind, ↓run_pure, ↓run_map, decode_register, pause_enabled, compressed, ↓reduceIte]
   rfl
 
-private theorem decode2 (s : RAMMachine)
+theorem decode2 (s : RAMMachine)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
     (encdec_compressed_backwards 0x6918).run s = .ok (.C_LD (2, cr 2, cr 6)) s := by
   unfold encdec_compressed_backwards
