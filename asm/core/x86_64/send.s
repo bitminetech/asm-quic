@@ -1171,9 +1171,10 @@ LOCAL_FUNCTION quic_stream_out
     mov     %rax, S_LOST(%rbp)
     cmp     (S_LOST + 8)(%rbp), %rax
     jb      4b
-    mov     %rbp, %rdi
-    lea     S_NLOST(%rbp), %rsi
-    xor     %edx, %edx
+    lea     S_NLOST(%rbp), %rdi
+    movq    $0, 32(%rsp)
+    movq    $S_LOST_CAP, 40(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_ranges_remove
     jmp     4b
 5:  testq   $SF_FIN_LOST, S_FLAGS(%rbp)     /* a FIN to send again */

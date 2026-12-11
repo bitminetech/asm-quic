@@ -1164,9 +1164,10 @@ LOCAL_FUNCTION quic_stream_out
     str     x10, [x20, #S_LOST]
     cmp     x10, x11
     b.lo    4b
-    mov     x0, x20
-    add     x1, x20, #S_NLOST
-    mov     x2, #0
+    add     x0, x20, #S_NLOST
+    mov     x1, #S_LOST_CAP
+    stp     xzr, x1, [sp]
+    mov     x1, sp
     bl      quic_ranges_remove
     b       4b
 5:  ldr     x9, [x20, #S_FLAGS]             /* a FIN to send again */

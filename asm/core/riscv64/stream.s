@@ -376,7 +376,7 @@ END_FUNCTION quic_stream_acked
  * acknowledged gets SF_FIN_ACKED. s2 the stream.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   0
+    ENTER   16
 1:  ld      t0, S_NACKS(s2)
     andi    t1, t0, 0xFF
     beqz    t1, 3f
@@ -387,9 +387,11 @@ LOCAL_FUNCTION quic_stream_advance
     bgeu    t4, t3, 11f
     mv      t4, t3
 11: sd      t4, S_ACKED(s2)
-    mv      a0, s2                          # the first range goes
-    addi    a1, s2, S_NACKS
-    li      a2, 0
+    addi    a0, s2, S_NACKS                # the first range goes
+    li      a1, S_ACKS_CAP
+    sd      zero, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    addi    a1, sp, FL
     call    quic_ranges_remove
     j       1b
 3:  ld      s3, S_ACKED(s2)                 # free the chunks below
@@ -414,7 +416,7 @@ LOCAL_FUNCTION quic_stream_advance
     ld      t0, S_FLAGS(s2)
     ori     t0, t0, SF_FIN_ACKED
     sd      t0, S_FLAGS(s2)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_stream_advance
 
 /*
@@ -467,7 +469,7 @@ END_FUNCTION quic_stream_reset_acked
  * s1 list, s2 count word, s3 start, s4 end, s5 the pairs, s6 count, s7 max, s8 index.
  */
 LOCAL_FUNCTION quic_ranges_add
-    ENTER   0
+    ENTER   16
     mv      s1, a3
     mv      s3, a1
     mv      s4, a2
@@ -500,8 +502,9 @@ LOCAL_FUNCTION quic_ranges_add
     mv      t2, t6
 21: sd      t2, 8(t0)
     mv      a0, s1
-    mv      a1, s1
-    mv      a2, t3
+    sd      t3, FL(sp)
+    sd      s7, (FL + 8)(sp)
+    addi    a1, sp, FL
     call    quic_ranges_remove
     ld      s2, 0(s1)
     andi    s6, s2, 0xFF
@@ -541,30 +544,34 @@ LOCAL_FUNCTION quic_ranges_add
     mv      t2, s4
 62: sd      t1, 0(t0)
     sd      t2, 8(t0)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_ranges_add
 
-/*
- * quic_ranges_remove(stream, list, index): the range at index of the list goes.
- * A leaf of a0-a7 only: quic_ranges_add keeps a range in t0.
- */
+/* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity.
+ * Keep t0 live for quic_ranges_add. */
 LOCAL_FUNCTION quic_ranges_remove
     UNWIND_END_PROLOGUE
-    ld      a3, 0(a1)
-    andi    a4, a3, 0xFF
-    addi    a5, a1, 8
+    lbu     a4, 0(a0)
+    ld      a2, 0(a1)
+    ld      a3, 8(a1)
+    bltu    a3, a4, 3f
+    bgeu    a2, a4, 3f
+    addi    a5, a0, 8
 1:  addi    a6, a2, 1
     bgeu    a6, a4, 2f
     slli    a7, a6, 4
     add     a7, a5, a7
-    ld      a0, 0(a7)
-    sd      a0, -16(a7)
-    ld      a0, 8(a7)
-    sd      a0, -8(a7)
+    ld      a3, 0(a7)
+    sd      a3, -16(a7)
+    ld      a3, 8(a7)
+    sd      a3, -8(a7)
     mv      a2, a6
     j       1b
-2:  addi    a3, a3, -1
-    sd      a3, 0(a1)
+2:  addi    a4, a4, -1
+    sb      a4, 0(a0)
+    li      a0, 0
+    ret
+3:  li      a0, QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_ranges_remove
 

@@ -641,16 +641,33 @@ Removes a range from a stream range list.
 ### Signature
 
 ```
-quic_ranges_remove(stream, list, index)
+quic_ranges_remove(list, selection) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
-| `list` | state | a range list |
-| `index` | input | u64 |
+| `list` | state | Stream range list with an eight-byte header followed by 16-byte entries |
+| `selection` | input | Two little-endian u64 words holding the index and capacity |
+
+### Returns
+
+- `QUIC_OK` when the active entry at the given index has been removed.
+- `QUIC_INVALID_ARGUMENT` when the count exceeds capacity or the index is outside the active entries.
+
+### Caller must
+
+- Supply the lost range list with capacity four, or the acknowledged range list with capacity six.
+- Supply both buffers at eight-byte-aligned addresses and borrow the list exclusively for the call.
+- Keep the full list and selection extents disjoint from each other, the code, constants and the callee stack.
+
+### Function does
+
+- Reads the count from the low byte of the list header.
+- Shifts the following active entries left by one and decrements the count on success.
+- Preserves the seven metadata bytes, the vacated slot, and all bytes outside the changed count and shift destinations.
+- Leaves the entire list unchanged on failure.
 
 ### Function never
 
@@ -658,14 +675,18 @@ quic_ranges_remove(stream, list, index)
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is eight bytes on x86-64 including the return address, and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_ranges_remove`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `stream`, `list`, `index`.
+- Role is L0.
+- Symbol is `quic_ranges_remove`, local to the core.
+- Convention is the core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order is the list pointer followed by the selection pointer.
+
+### Reference
+
+- [Stream range deletion](../../lean/Reference/QuicRangesRemove.lean).
 
 ## Function `quic_peer_stream`
 

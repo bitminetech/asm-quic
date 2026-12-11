@@ -381,7 +381,7 @@ END_FUNCTION quic_stream_acked
  * acknowledged gets SF_FIN_ACKED. x20 the stream.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   0
+    ENTER   16
 1:  ldr     x9, [x20, #S_NACKS]
     and     x10, x9, #0xFF
     cbz     x10, 3f
@@ -392,9 +392,10 @@ LOCAL_FUNCTION quic_stream_advance
     cmp     x12, x13
     csel    x13, x12, x13, hi
     str     x13, [x20, #S_ACKED]
-    mov     x0, x20                         /* the first range goes */
-    add     x1, x20, #S_NACKS
-    mov     x2, #0
+    add     x0, x20, #S_NACKS               /* the first range goes */
+    mov     x1, #S_ACKS_CAP
+    stp     xzr, x1, [sp, #96]
+    add     x1, sp, #96
     bl      quic_ranges_remove
     b       1b
 3:  ldr     x21, [x20, #S_ACKED]            /* free the chunks below */
@@ -421,7 +422,7 @@ LOCAL_FUNCTION quic_stream_advance
     ldr     x9, [x20, #S_FLAGS]
     orr     x9, x9, #SF_FIN_ACKED
     str     x9, [x20, #S_FLAGS]
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_stream_advance
 
 /*
@@ -474,7 +475,7 @@ END_FUNCTION quic_stream_reset_acked
  * x20 list count word, x21 start, x22 end, x23 the pairs, x24 count, x25 max, x26 index.
  */
 LOCAL_FUNCTION quic_ranges_add
-    ENTER   0
+    ENTER   16
     mov     x19, x3
     mov     x21, x1
     mov     x22, x2
@@ -507,8 +508,8 @@ LOCAL_FUNCTION quic_ranges_add
     csel    x11, x15, x11, hi
     str     x11, [x9, #8]
     mov     x0, x19
-    mov     x1, x19
-    mov     x2, x12
+    stp     x12, x25, [sp, #96]
+    add     x1, sp, #96
     bl      quic_ranges_remove
     ldr     x20, [x19]
     and     x24, x20, #0xFF
@@ -543,25 +544,33 @@ LOCAL_FUNCTION quic_ranges_add
     cmp     x22, x11
     csel    x11, x22, x11, hi
     stp     x10, x11, [x9]
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_ranges_add
 
-/* quic_ranges_remove(stream, list, index): the range at index of the list goes. A leaf. */
+/* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity.
+ * Keep x9 and x11 live for quic_ranges_add. */
 LOCAL_FUNCTION quic_ranges_remove
     UNWIND_END_PROLOGUE
-    ldr     x3, [x1]
-    and     x4, x3, #0xFF
-    add     x5, x1, #8
+    ldrb    w4, [x0]
+    ldp     x2, x3, [x1]
+    cmp     x4, x3
+    b.hi    3f
+    cmp     x2, x4
+    b.hs    3f
+    add     x5, x0, #8
 1:  add     x6, x2, #1
     cmp     x6, x4
     b.hs    2f
     add     x7, x5, x6, lsl #4
-    ldp     x0, x8, [x7]                    /* x9 and above stay: quic_ranges_add keeps a range there */
-    stp     x0, x8, [x7, #-16]
+    ldp     x3, x8, [x7]
+    stp     x3, x8, [x7, #-16]
     mov     x2, x6
     b       1b
-2:  sub     x3, x3, #1
-    str     x3, [x1]
+2:  sub     x4, x4, #1
+    strb    w4, [x0]
+    mov     x0, #0
+    ret
+3:  mov     x0, #QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_ranges_remove
 

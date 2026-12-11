@@ -376,8 +376,10 @@
 .set S_LOST, 136                        /* 4 pairs: start, end */
 .set S_NACKS, 200                       /* acknowledged ranges past S_ACKED */
 .set S_ACKS, 208                        /* 6 pairs: start, end */
+.set S_LOST_CAP, (S_NACKS - S_LOST) / 16
 /* Receiving. */
 .set S_RX_HEAD, 304                     /* the first buffered segment, or 0 */
+.set S_ACKS_CAP, (S_RX_HEAD - S_ACKS) / 16
 .set S_RX_DONE, 312                     /* bytes delivered to the application */
 .set S_RX_SEEN, 320                     /* the largest offset received */
 .set S_RX_FINAL, 328                    /* the final size, or NONE */

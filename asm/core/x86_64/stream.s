@@ -389,7 +389,7 @@ END_FUNCTION quic_stream_acked
  * acknowledged gets SF_FIN_ACKED. rbp the stream. r12 S_ACKED.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   0
+    ENTER   16
 1:  mov     S_NACKS(%rbp), %rax
     test    $0xFF, %al
     jz      3f
@@ -402,9 +402,10 @@ LOCAL_FUNCTION quic_stream_advance
     jae     11f
     mov     %rdx, %r8
 11: mov     %r8, S_ACKED(%rbp)
-    mov     %rbp, %rdi                      /* the first range goes */
-    lea     S_NACKS(%rbp), %rsi
-    xor     %edx, %edx
+    lea     S_NACKS(%rbp), %rdi             /* the first range goes */
+    movq    $0, 32(%rsp)
+    movq    $S_ACKS_CAP, 40(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_ranges_remove
     jmp     1b
 3:  mov     S_ACKED(%rbp), %r12             /* free the chunks below */
@@ -429,7 +430,7 @@ LOCAL_FUNCTION quic_stream_advance
     cmp     S_WRITTEN(%rbp), %r12
     jb      9f
     orq     $SF_FIN_ACKED, S_FLAGS(%rbp)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_stream_advance
 
 /*
@@ -483,7 +484,7 @@ END_FUNCTION quic_stream_reset_acked
  * X25 max, X26 index.
  */
 LOCAL_FUNCTION quic_ranges_add
-    ENTER   0
+    ENTER   16
     mov     %rcx, %rbx
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -534,8 +535,10 @@ LOCAL_FUNCTION quic_ranges_add
     mov     %r11, %rdx
 21: mov     %rdx, 8(%rax)
     mov     %rbx, %rdi
-    mov     %rbx, %rsi
-    mov     %r8, %rdx
+    mov     %r8, 32(%rsp)
+    mov     X25(%rsp), %rax
+    mov     %rax, 40(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_ranges_remove
     mov     (%rbx), %rbp
     movzbl  %bpl, %eax
@@ -587,17 +590,21 @@ LOCAL_FUNCTION quic_ranges_add
     mov     %r13, %rdx
 62: mov     %rcx, (%rax)
     mov     %rdx, 8(%rax)
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_ranges_add
 
-/* quic_ranges_remove(stream, list, index): the range at index of the list goes. A leaf. */
+/* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity. */
 LOCAL_FUNCTION quic_ranges_remove
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %rcx
-    movzbl  %cl, %r8d
-    lea     8(%rsi), %r9
+    movzbl  (%rdi), %ecx
+    mov     (%rsi), %rdx
+    cmp     8(%rsi), %rcx
+    ja      3f
+    cmp     %rcx, %rdx
+    jae     3f
+    lea     8(%rdi), %r9
 1:  lea     1(%rdx), %r10
-    cmp     %r8, %r10
+    cmp     %rcx, %r10
     jae     2f
     mov     %r10, %r11
     shl     $4, %r11
@@ -608,8 +615,11 @@ LOCAL_FUNCTION quic_ranges_remove
     mov     %rax, -8(%r11)
     mov     %r10, %rdx
     jmp     1b
-2:  dec     %rcx
-    mov     %rcx, (%rsi)
+2:  dec     %ecx
+    mov     %cl, (%rdi)
+    xor     %eax, %eax
+    ret
+3:  mov     $QUIC_INVALID_ARGUMENT, %eax
     ret
 END_FUNCTION quic_ranges_remove
 

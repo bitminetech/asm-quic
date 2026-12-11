@@ -1206,9 +1206,11 @@ LOCAL_FUNCTION quic_stream_out
     add     t1, t1, a0
     sd      t1, S_LOST(s2)
     bltu    t1, t2, 4b
-    mv      a0, s2
-    addi    a1, s2, S_NLOST
-    li      a2, 0
+    addi    a0, s2, S_NLOST
+    li      a1, S_LOST_CAP
+    sd      zero, FL(sp)
+    sd      a1, (FL + 8)(sp)
+    addi    a1, sp, FL
     call    quic_ranges_remove
     j       4b
 5:  ld      t0, S_FLAGS(s2)                 # a FIN to send again
