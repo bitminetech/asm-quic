@@ -84,36 +84,55 @@ quic_initial_install(dcid)
 
 ## Function `quic_cid_put`
 
-Stores a connection ID.
+Stores a connection ID in its fixed-size internal record.
 
 ### Signature
 
 ```
-quic_cid_put(cid, p, n)
+quic_cid_put(p, n, cid) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `cid` | output | [`ConnectionId`](packet-protection.md#type-connectionid) |
-| `p` | input | `n` bytes |
-| `n` | input | u64, at most 20 |
+| `p` | input | Pointer to the connection ID bytes in wire order. |
+| `n` | input | Pointer to an eight-byte-aligned little-endian u64 length from 0 through 20. |
+| `cid` | output | Pointer to an eight-byte-aligned 32-byte [`ConnectionId`](packet-protection.md#type-connectionid) record. |
+
+### Returns
+
+- Status zero for every call satisfying the caller requirements.
+
+### Caller must
+
+- Validate the length before calling and keep the count word and the first `*n` source bytes readable and stable through return. The byte source has no alignment requirement. A zero length requires no readable source bytes.
+- Grant an exclusive write loan for the full destination record, disjoint from the source extent, count word, executable code, and ABI stack and return storage. Use valid, nonwrapping ordinary RAM extents and prevent interfering accesses until the loan returns.
+- Supply the target core ABI entry state and its valid return continuation. For RV64GC, the memory mappings must also satisfy the ordinary RAM and physical separation conditions in the proof record.
+
+### Function does
+
+- Stores the length at offsets 0 through 7, copies the source bytes in wire order starting at offset 8, and fills the rest of the 32-byte record with zeroes.
+- Returns to the caller with the destination loan complete and the core ABI's preserved state intact. The caller controls publication of the resulting record.
 
 ### Function never
 
-- Makes an OS call.
+- Reads beyond the count word or the source extent, apart from the x86-64 return-word read and the target's instruction fetches.
+- Writes outside the destination record, retains a borrowed address, or makes an OS call.
+- Uses connection ID byte values to select instruction or data addresses or access widths. The architectural trace depends on public entry data, including length and addresses. The output intentionally discloses the length and source bytes to the destination owner.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Uses no stack frame. The x86-64 return consumes the existing eight-byte return word. ARM64 and RV64GC return through their link registers.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_cid_put`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `cid`, `p`, `n`.
+- Role L0, with the symbol `quic_cid_put` local to its object.
+- Uses the core ABI for each ISA. Pass `p`, `n`, and `cid` in RDI, RSI, and RDX on x86-64, X0, X1, and X2 on ARM64, or A0, A1, and A2 on RV64GC. Status returns in RAX, X0, or A0, respectively.
+
+### Proofs
+
+- `equal` covers the linked routine from ABI entry through return, including the ETHLIB reference output, the destination write footprint, and the public architectural trace. [Expected statements](../../lean/Expected/QuicCidPutLinked.lean) · [Development proof record](../formal/quic-cid-put.md)
 
 ## Function `quic_on_datagram`
 
