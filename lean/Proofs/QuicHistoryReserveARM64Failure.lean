@@ -1,4 +1,4 @@
-import Proofs.QuicHistoryReserveARM64Fetch
+import Proofs.QuicHistoryReserveARM64Scan
 
 namespace Quic.HistoryReserve.ARM64
 
@@ -65,21 +65,18 @@ theorem alloc_failure_gate (base : W) (s : State)
   rw [fetch_instruction image i]
   exact exactWord
 
-/-- From the linked failure label, the complete return path only reloads the
-frame. The portable state and the rest of memory are preserved at this edge. -/
-theorem failure_return (base : W) (s : State)
+/-- The common fetched epilogue reloads the frame and returns to its saved
+continuation, preserving memory and the preselected result code. -/
+theorem fetched_return (base : W) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 368)
     (aligned : s.spAligned = true)
     (readFrame : ∀ i : Nat, i < 12 →
       s.mem.canRead (s.sp + BitVec.ofNat 64 (8 * i)) 8 = true) :
-    let after := failureInstructions.foldl (fun state inst => (program base).evalInst inst state) s
-    after.mem = s.mem ∧ after.readReg64 (.gpr 0) = 1 ∧
+    ∃ after, ScanSteps (program base) s after ∧ after.mem = s.mem ∧
+      after.readReg64 (.gpr 0) = s.readReg64 (.gpr 0) ∧
       after.pc = s.mem.read64 (s.sp + 8) ∧ after.sp = s.sp + 96 ∧
       after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
-  simp only [failureInstructions, pairs, List.map_cons, List.map_nil, List.cons_append,
-    List.nil_append, List.foldl_cons, List.foldl_nil]
-  have mov : (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 0) 1 0) s =
-      (s.writeReg64 (.gpr 0) 1).advancePC := by rfl
-  let p0 := (s.writeReg64 (.gpr 0) 1).advancePC
+  let p0 := s
   let p1 := ((p0.writeReg64 (.gpr 27) (s.mem.read64 (s.sp + 80#64))).writeReg64
     (.gpr 28) (s.mem.read64 (s.sp + 88#64))).advancePC
   let p2 := ((p1.writeReg64 (.gpr 25) (s.mem.read64 (s.sp + 64#64))).writeReg64
@@ -92,7 +89,6 @@ theorem failure_return (base : W) (s : State)
     (.gpr 20) (s.mem.read64 (s.sp + 24#64))).advancePC
   let p6 := (((p5.writeReg64 .sp (s.sp + 96)).writeReg64 (.gpr 29) (s.mem.read64 s.sp)).writeReg64
     .lr (s.mem.read64 (s.sp + 8))).advancePC
-  change (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 0) 1 0) s = p0 at mov
   have effect1 : (program base).evalInst (loadPair (.gpr 27, .gpr 28, 80)) p0 = p1 := by
     have word0 : p0.mem.canRead (p0.sp + 80) 8 = true := readFrame 10 (by decide)
     have word1 : p0.mem.canRead (p0.sp + 80 + 8) 8 = true := by
@@ -156,14 +152,132 @@ theorem failure_return (base : W) (s : State)
   have ret : (program base).evalInst (.ret .lr) p6 = p6.setPC (s.mem.read64 (s.sp + 8)) := by
     change p6.setPC (p6.readReg64 .lr) = _
     simp [p6, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
-  simp only [mov, effect1, effect2, effect3, effect4, effect5, last, ret]
   have statePtr : (p6.setPC (s.mem.read64 (s.sp + 8))).readReg64 (.gpr 27) =
       s.mem.read64 (s.sp + 80) := by
     simp [p6, p5, p4, p3, p2, p1, p0, State.readReg64, State.writeReg64, State.advancePC,
       State.setPC, RegFile.read, RegFile.write]
-  have status : (p6.setPC (s.mem.read64 (s.sp + 8))).readReg64 (.gpr 0) = 1 := by
+  have status : (p6.setPC (s.mem.read64 (s.sp + 8))).readReg64 (.gpr 0) = s.readReg64 (.gpr 0) := by
     simp [p6, p5, p4, p3, p2, p1, p0, State.readReg64, State.writeReg64, State.advancePC,
       State.setPC, RegFile.read, RegFile.write]
-  exact ⟨rfl, status, rfl, rfl, statePtr⟩
+  have fetched (state : State) (i : Fin words.length)
+      (memory : state.mem = s.mem) (run : state.status = .Running)
+      (atPC : state.pc = base + BitVec.ofNat 64 (4 * i.val)) (inst : Instr)
+      (decoded : decode words[i.val] = some inst) :
+      Step (program base) state ((program base).evalInst inst state) := by
+    apply Step.exec run
+    rw [atPC, memory, fetch_instruction image i, decoded]
+  have q1 : p1.pc = base + 372 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have q2 : p2.pc = base + 376 := by
+    change p1.pc + 4 = _
+    rw [q1, BitVec.add_assoc]
+    rfl
+  have q3 : p3.pc = base + 380 := by
+    change p2.pc + 4 = _
+    rw [q2, BitVec.add_assoc]
+    rfl
+  have q4 : p4.pc = base + 384 := by
+    change p3.pc + 4 = _
+    rw [q3, BitVec.add_assoc]
+    rfl
+  have q5 : p5.pc = base + 388 := by
+    change p4.pc + 4 = _
+    rw [q4, BitVec.add_assoc]
+    rfl
+  have q6 : p6.pc = base + 392 := by
+    change p5.pc + 4 = _
+    rw [q5, BitVec.add_assoc]
+    rfl
+  have a := fetched s ⟨92, by decide +kernel⟩ rfl running pc _ (by decide +kernel :
+    decode words[92]! = some (loadPair (.gpr 27, .gpr 28, 80)))
+  have b := fetched p1 ⟨93, by decide +kernel⟩ rfl running q1 _ (by decide +kernel :
+    decode words[93]! = some (loadPair (.gpr 25, .gpr 26, 64)))
+  have c := fetched p2 ⟨94, by decide +kernel⟩ rfl running q2 _ (by decide +kernel :
+    decode words[94]! = some (loadPair (.gpr 23, .gpr 24, 48)))
+  have d := fetched p3 ⟨95, by decide +kernel⟩ rfl running q3 _ (by decide +kernel :
+    decode words[95]! = some (loadPair (.gpr 21, .gpr 22, 32)))
+  have e := fetched p4 ⟨96, by decide +kernel⟩ rfl running q4 _ (by decide +kernel :
+    decode words[96]! = some (loadPair (.gpr 19, .gpr 20, 16)))
+  have f := fetched p5 ⟨97, by decide +kernel⟩ rfl running q5 lastPair (by decide +kernel)
+  have g := fetched p6 ⟨98, by decide +kernel⟩ rfl running q6 (.ret .lr) (by decide +kernel)
+  rw [effect1] at a
+  rw [effect2] at b
+  rw [effect3] at c
+  rw [effect4] at d
+  rw [effect5] at e
+  rw [last] at f
+  rw [ret] at g
+  exact ⟨p6.setPC (s.mem.read64 (s.sp + 8)),
+    .next a (.next b (.next c (.next d (.next e (.next f (.next g (.done _))))))),
+    rfl, status, rfl, rfl, statePtr⟩
+
+/-- From the linked failure label, setting the result and reloading the
+stack are both fetched from the exact image. -/
+theorem failure_return (base : W) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 364)
+    (aligned : s.spAligned = true)
+    (readFrame : ∀ i : Nat, i < 12 →
+      s.mem.canRead (s.sp + BitVec.ofNat 64 (8 * i)) 8 = true) :
+    ∃ after, ScanSteps (program base) s after ∧ after.mem = s.mem ∧
+      after.readReg64 (.gpr 0) = 1 ∧ after.pc = s.mem.read64 (s.sp + 8) ∧
+      after.sp = s.sp + 96 ∧ after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
+  let setStatus : Instr := .moveWide .W64 .MOVZ (.gpr 0) 1 0
+  let mid := (s.writeReg64 (.gpr 0) 1).advancePC
+  have edge : Step (program base) s mid := by
+    change Step (program base) s ((program base).evalInst setStatus s)
+    apply Step.exec running
+    rw [pc]
+    let i : Fin words.length := ⟨91, by decide +kernel⟩
+    change (program base).fetchMem s.mem (base + BitVec.ofNat 64 (4 * i.val)) = some setStatus
+    rw [fetch_instruction image i]
+    decide +kernel
+  have nextPC : mid.pc = base + 368 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  obtain ⟨out, steps, memory, result, returnTo, sp, x27⟩ :=
+    fetched_return base mid image running nextPC aligned readFrame
+  exact ⟨out, .next edge steps, memory, result, returnTo, sp, x27⟩
+
+/-- The linked success label selects zero and branches to the common
+epilogue. The branch bypasses the failure result instruction. -/
+theorem success_return (base : W) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 356)
+    (aligned : s.spAligned = true)
+    (readFrame : ∀ i : Nat, i < 12 →
+      s.mem.canRead (s.sp + BitVec.ofNat 64 (8 * i)) 8 = true) :
+    ∃ after, ScanSteps (program base) s after ∧ after.mem = s.mem ∧
+      after.readReg64 (.gpr 0) = 0 ∧ after.pc = s.mem.read64 (s.sp + 8) ∧
+      after.sp = s.sp + 96 ∧ after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
+  let setStatus : Instr := .moveWide .W64 .MOVZ (.gpr 0) 0 0
+  let wrote := (s.writeReg64 (.gpr 0) 0).advancePC
+  let mid := wrote.setPC (base + 368)
+  have edge : Step (program base) s wrote := by
+    change Step (program base) s ((program base).evalInst setStatus s)
+    apply Step.exec running
+    rw [pc]
+    let i : Fin words.length := ⟨89, by decide +kernel⟩
+    change (program base).fetchMem s.mem (base + BitVec.ofNat 64 (4 * i.val)) = some setStatus
+    rw [fetch_instruction image i]
+    decide +kernel
+  have nextPC : wrote.pc = base + 360 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have go : Step (program base) wrote ((program base).evalInst (.b 8) wrote) := by
+    have run : wrote.status = .Running := running
+    apply Step.exec run
+    rw [nextPC]
+    let i : Fin words.length := ⟨90, by decide +kernel⟩
+    change (program base).fetchMem s.mem (base + BitVec.ofNat 64 (4 * i.val)) = some (.b 8)
+    rw [fetch_instruction image i]
+    decide +kernel
+  change Step (program base) wrote (wrote.setPC (wrote.pc + 8)) at go
+  rw [nextPC, BitVec.add_assoc] at go
+  obtain ⟨out, steps, memory, result, returnTo, sp, x27⟩ :=
+    fetched_return base mid image running rfl aligned readFrame
+  exact ⟨out, .next edge (.next go steps), memory, result, returnTo, sp, x27⟩
 
 end Quic.HistoryReserve.ARM64
