@@ -1083,21 +1083,35 @@ Finds the slot of a handle.
 ### Signature
 
 ```
-quic_slot(table, count, stride, handle) -> slot
+quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `table` | input | u64: the state field of the table offset |
-| `count` | input | u64: the state field of the slot count |
-| `stride` | input | u64: bytes of a slot |
-| `handle` | input | u64: a [`Handle`](#type-handle) |
+| `table_offset` | input | Aligned little-endian u64 state-relative table offset |
+| `count` | input | Aligned little-endian u64 slot count |
+| `stride` | input | Aligned little-endian u64 slot size in bytes |
+| `handle` | input | Aligned little-endian u64 [handle](#type-handle) |
+| `state` | input | Read-only, 8-byte-aligned node state |
+| `slot_offset` | output | Aligned little-endian u64 state-relative slot offset, or zero |
+
+### Returns
+
+- Status `0` for every valid call, including when the handle has no live slot.
+
+### Caller must
+
+- Supply the table offset and count from the same well-formed connection or stream table in the state and the corresponding slot stride.
+- Supply an independently established readable state extent containing the complete table. The table starts at a positive offset.
+- Lend readable input buffers and an exclusive eight-byte output buffer disjoint from the inputs, code and the callee's stack.
 
 ### Function does
 
-- Returns the slot when the index is below the count, the generation matches and the slot is in use, else 0.
+- Uses the low 32 bits of the handle as the unsigned slot index. Reads a candidate's generation only when the index is below the count, then reads its in-use word only when the generation matches the high 32 bits of the handle.
+- Writes the state-relative byte offset of the candidate if its in-use word is nonzero. Writes zero for an out-of-range index, a generation mismatch or an unused slot.
+- Preserves state and memory outside the output word.
 
 ### Function never
 
@@ -1105,15 +1119,21 @@ quic_slot(table, count, stride, handle) -> slot
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address, and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_slot`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `table`, `count`, `stride`, `handle`.
+- Role L0. Local symbol `quic_slot`.
+- Uses the core ABI in Section 6 of ARCHITECTURE.md. Receives pointers in signature order and returns status in the integer return register.
+- `quic_conn` and `quic_stream` preserve their existing lookup results by adding the state base to a nonzero output offset.
+
+### Reference
+
+- [Lean handle lookup](../../lean/Reference/QuicSlot.lean), based on the function requirements and the internal state table layouts.
+
+### Proofs
+
+- [Linked development checks and scoped Lean evidence](../formal/quic-slot.md).
 
 ## Function `quic_conn`
 

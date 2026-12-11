@@ -1,0 +1,63 @@
+# `quic_slot` linked development checks
+
+The [Lean reference](../../lean/Reference/QuicSlot.lean) follows the pinned
+asm-quic `0a93349` [handle requirements](../reference/node.md#function-quic_slot),
+[internal state layout](../../include/state.inc) and `quic_layout`. The
+connection and stream tables are internal to asm-quic. [ETHLIB at
+`c8ebfeda`](https://github.com/ethereum/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic)
+covers the wire, packet, protection and TLS operations.
+
+The leaf receives four aligned u64 input words, an explicit read-only state
+buffer and an exclusive aligned u64 output word. It returns status zero.
+An eligible index is below the table count. Each such index identifies a full
+aligned slot inside the caller's independently established state extent.
+The generation comes from the first four bytes of the slot. A matching
+generation permits the read of the four-byte in-use word. The leaf writes the
+relative offset for a live match and zero in the other cases.
+
+## Linked evidence
+
+The [binding checker](../../tests/verification/check_slot_linked.py) verifies
+the leaf and both complete caller spans against the Lean registration for all
+seven development runners. It checks each artifact digest, native format,
+ISA, instruction boundaries, incoming edge roster, and executable mappings
+and relocations covering the leaf and wrappers. `quic_conn` and `quic_stream`
+supply the table metadata and convert the returned offset into their existing
+pointer result. The [caller proof](../../lean/Proofs/QuicSlotCall.lean) checks
+the setup operands, branch displacement and conditional continuation.
+Given the output word, the continuation loads it, leaves zero as zero and
+adds the state base to a nonzero offset.
+
+The assembly revision is `b1163d0f0a660cfd858aed7ba4b3ec0ce0f91981`.
+The artifact manifest SHA-256 is
+`679fc48b795537be1dad601ea6686f88a447edfd84f14b683cf53c77b9b39504`.
+The binding report SHA-256 is
+`20467d79c5431d6cae6e96df758e8d0a72faeb411cd9fe5b535ce71e19fc1535`.
+Integrated runner and loop tests passed on Linux x86-64, Linux ARM64,
+Linux RV64GC and macOS ARM64. The Linux ARM64 and RV64GC runs used QEMU user
+mode.
+
+## Scoped Lean evidence
+
+| Scope | Statement | Proof |
+|---|---|---|
+| All profiles | [In-bounds candidate arithmetic](../../lean/Expected/QuicSlotArithmetic.lean), [caller roster and continuation](../../lean/Expected/QuicSlotCall.lean) | [Addressing](../../lean/Proofs/QuicSlotArithmetic.lean), [callers](../../lean/Proofs/QuicSlotCall.lean) |
+| x86-64 | [Decoded instruction boundaries and initial bounds branch](../../lean/Expected/QuicSlotX86.lean) | [Proof](../../lean/Proofs/QuicSlotX86.lean) |
+| ARM64 | [Instruction decoding and initial bounds branch](../../lean/Expected/QuicSlotARM64.lean), [candidate arithmetic, generation, occupancy and return stages](../../lean/Expected/QuicSlotARM64Stages.lean) | [Decoding and bounds](../../lean/Proofs/QuicSlotARM64.lean), [stages](../../lean/Proofs/QuicSlotARM64Stages.lean) |
+| RV64GC | [Instruction decoding under the pinned Sail feature model](../../lean/Expected/QuicSlotRV.lean) | [Proof](../../lean/Proofs/QuicSlotRV.lean) |
+
+The independently built Expected and Reference archive uses revision
+`fbff4bb` and SHA-256
+`7f507cc48eb01e50140555e503184012fa45ac26d395f571fdc0e9e1d02c6cfb`.
+Lean 4.29.1 recompiled the candidate proofs from revision `a604115` and
+checked their exact types against those expected statements. The axiom audit
+reported only `propext`, `Quot.sound` and `Classical.choice`.
+
+| Fresh kernel replay | Log SHA-256 |
+|---|---|
+| x86-64 | `41190fb7e491963d84e7e0bebe6ba92e2ecef3099c8c580c408216206ff98168` |
+| ARM64 | `918ae1ec4e54185f2e55dcec06958a08267094a350cf66c7526a416a9f6816fa` |
+| RV64GC | `091cc9616d98080d82a0592eadb55a1cf08c30f77a997696088c011dc926c1ec` |
+
+A full fetched-execution theorem and baseline `equal` are pending on each
+ISA. The documentation table leaves `equal` open.
