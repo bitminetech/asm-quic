@@ -599,7 +599,7 @@ LOCAL_FUNCTION quic_on_ack
     add     x2, sp, #OA_RTT_DELAY
     add     x3, x27, #ST_NOW
     bl      quic_rtt_sample
-7:  tbz     x25, #0, 78f
+7:  tbz     x25, #0, 81f
     sub     x9, x19, x27
     stp     x9, x20, [sp, #OA_SAVE]
     mov     x0, x27

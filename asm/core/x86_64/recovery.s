@@ -646,7 +646,7 @@ LOCAL_FUNCTION quic_on_ack
     lea     ST_NOW(%r15), %rcx
     call    quic_rtt_sample
 7:  testq   $1, X25(%rsp)
-    jz      78f
+    jz      81f
     mov     %rbx, %rax
     sub     %r15, %rax
     mov     %rax, (32 + OA_SAVE)(%rsp)

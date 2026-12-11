@@ -1309,9 +1309,10 @@ Function does
   every growth call and then retire the processed ring prefix.
 - Reset PTO backoff after new acknowledgements if the endpoint is a server,
   the client has received a Handshake ACK, or the handshake is confirmed.
-  The first accepted Handshake ACK can reset and retime for an unconfirmed
-  client even when the packet has left the ring. The Handshake largest-ACK
-  word retains this evidence, including packet number zero.
+  The first accepted Handshake ACK also retimes for an unconfirmed client
+  when the packet has left the ring, preserving the backoff in that case.
+  The Handshake largest-ACK word retains this evidence, including packet
+  number zero.
 
 Function never
 

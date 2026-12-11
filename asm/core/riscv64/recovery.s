@@ -614,7 +614,7 @@ LOCAL_FUNCTION quic_on_ack
     addi    a3, s9, ST_NOW
     call    quic_rtt_sample
 7:  andi    t0, s7, 1
-    beqz    t0, 78f
+    beqz    t0, 81f
     sub     t0, s1, s9
     sd      t0, (FL + OA_SAVE)(sp)
     sd      s2, (FL + OA_SAVE + 8)(sp)

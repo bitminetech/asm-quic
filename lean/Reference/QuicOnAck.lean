@@ -137,7 +137,7 @@ def reference (previous : State) (now : Nat) (ack : Ack) : Result :=
     let newly := state.sent.filter fun p => ack.covers p.packet.space p.packet.number
     if newly.isEmpty then
       if !previous.peerCompletedAddressValidation && state.peerCompletedAddressValidation then
-        state.finish []
+        ⟨state, [.retime]⟩
       else ⟨state, []⟩
     else
       let state := newly.foldl State.remove state
