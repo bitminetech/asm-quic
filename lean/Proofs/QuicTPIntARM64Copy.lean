@@ -400,4 +400,27 @@ theorem copy_loop_equal : CopyLoopExpected := by
       · intro i h0 h1 h4
         exact (regs i h0 h1 h4).trans (preserved i h0 h1 h4)
 
+theorem copy_body_equal : CopyBodyExpected := by
+  intro base stage s count e
+  obtain ⟨q, setup, pc, live, memory, stack, dst, src, width, last, unchanged⟩ :=
+    copy_setup_equal base stage s e.setup
+  have ready : CopyLoopEntry base stage q count := by
+    refine ⟨by rw [memory]; exact e.setup.image, pc, live, e.nonempty, e.bounded, ?_, ?_, ?_, ?_, ?_⟩
+    · rw [last, dst, e.countRead]; rfl
+    · rw [memory, src]; exact e.readable
+    · rw [memory, dst]; exact e.writable
+    · rw [dst]; exact e.codeSeparate
+    · rw [src, dst]; exact e.inputSeparate
+  obtain ⟨t, walk, exit, running, sp, bytes, endPtr, _, preserved⟩ :=
+    copy_loop_equal base stage q count ready
+  rw [src, dst] at walk
+  refine ⟨t, appendWalk setup walk, exit, running, sp.trans stack, ?_, ?_, ?_⟩
+  · rw [bytes, src, dst, memory]
+  · rw [endPtr, dst]
+  · intro i bound
+    have h0 : i ≠ 0 := by intro eq; subst i; contradiction
+    have h1 : i ≠ 1 := by intro eq; subst i; contradiction
+    have h4 : i ≠ 4 := by intro eq; subst i; contradiction
+    exact (preserved i h0 h1 h4).trans (unchanged i (by omega))
+
 end Quic.TPInt.ARM64
