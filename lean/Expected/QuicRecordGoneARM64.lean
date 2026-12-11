@@ -67,4 +67,27 @@ def instructions : List Instr :=
 
 def DecodeExpected : Prop := words.map decode = instructions.map some
 
+def program (base : BitVec 64) : Program := Program.ofWords base words
+
+def HasImage (base : BitVec 64) (memory : Memory) : Prop :=
+  ∀ i : Fin words.length,
+    let address := base + BitVec.ofNat 64 (4 * i.val)
+    address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
+      memory.read32 address = words[i.val]
+
+/-- The linked clear/store block begins after loading the record word to x22. -/
+def ClearExpected : Prop :=
+  ∀ (base : BitVec 64) (s : State), HasImage base s.mem → s.status = .Running →
+    s.pc = base + 52 →
+    let r := s.readReg64 (.gpr 20) + 16
+    let packedInfo := s.readReg64 (.gpr 22)
+    s.mem.read64 r = packedInfo → s.mem.canWrite r 8 = true →
+    ∃ (first second : Instr) (middle last : State),
+      (program base).fetchMem s.mem s.pc = some first ∧
+      (program base).evalInst first s = middle ∧ middle.status = .Running ∧
+      (program base).fetchMem middle.mem middle.pc = some second ∧
+      (program base).evalInst second middle = last ∧ last.status = .Running ∧
+      last.pc = base + 60 ∧
+      last.mem = s.mem.write64 r (packedInfo &&& 0xfffffffffeffffff)
+
 end Quic.RecordGone.ARM64
