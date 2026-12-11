@@ -381,17 +381,6 @@ private theorem connAligned (e : Entry p c) (i : Nat) (h : i % 8 = 0) :
   simp only [relativeAddress, BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-private theorem memStable (p : Placement) (c : EntryCall) (s : RAMMachine)
-    (f : FrontFrame p c s) (loc : BitVec 64)
-    (sep : ∀ i < 8, ∀ b ∈ writeLocations c, ¬ owns p b 8 (p.physical (relativeAddress loc i)).toNat) :
-    mappedBytes (view p s) loc 8 = mappedBytes (view p c.timer.initial) loc 8 := by
-  apply Quic.CloseTimer.RISCV64.mappedCongr
-  intro i hi
-  let index := (p.physical (relativeAddress loc i)).toNat
-  have outside : ∀ b ∈ writeLocations c, ¬ owns p b 8 index := sep i hi
-  simp only [view]
-  exact congrArg (·.getD 0) (f.2 index outside)
-
 private theorem branchedFrame (f : FrontFrame p c s) (dest : BitVec 64) :
     FrontFrame p c (put (put s .nextPC dest) .PC dest) :=
   framePut (r := .PC) (framePut (r := .nextPC) f dest (by simp [clobbered])) dest (by simp [clobbered])
@@ -631,17 +620,25 @@ private theorem readOther (e : Entry p c) (s : RAMMachine) (a b v : BitVec 64)
     mappedBytes (view p (patchWord s (p.physical b) v)) a 8 = mappedBytes (view p s) a 8 := by
   apply Quic.CloseTimer.RISCV64.mappedCongr
   intro i hi
-  apply congrArg (·.getD 0)
-  apply patchWord_outside
-  intro j hj eq
-  exact e.readSeparate a read b written different i hi
-    ⟨j, hj, (congrArg BitVec.toNat (e.contiguous b written j hj)).trans eq.symm⟩
+  have same := patchWord_outside s (p.physical b) v (p.physical (relativeAddress a i)).toNat (by
+    intro j hj eq
+    exact e.readSeparate a read b written different i hi
+      ⟨j, hj, (congrArg BitVec.toNat (e.contiguous b written j hj)).trans eq.symm⟩)
+  exact congrArg (·.getD 0) same
 
 private def tailTrace (c : EntryCall) : List Event :=
   [plain c.base 28, (relativeAddress c.base 32, none, some (c.timer.conn + stateOffset, 8)),
    (relativeAddress c.base 36, some (c.timer.conn + flagsOffset, 8), none),
    plain c.base 40, plain c.base 44, (relativeAddress c.base 48, none, some (c.timer.conn + flagsOffset, 8)),
    plain c.base 52]
+
+private theorem commitStores (p : Placement) (c : EntryCall) :
+    patchWord (patchWord (maybeError p c c.timer.initial) (p.physical (c.timer.conn + stateOffset)) 4)
+      (p.physical (c.timer.conn + flagsOffset)) ((flags p c ||| 4) &&& ~~~512) = prefixMemory p c := by
+  unfold prefixMemory prefixStores maybeError errorWrite errorWord
+  by_cases closing : lifecycle p c = 3
+  · simp only [if_pos closing, List.nil_append, List.foldl_cons, List.foldl_nil]
+  · simp only [if_neg closing, List.cons_append, List.nil_append, List.foldl_cons, List.foldl_nil]
 
 private theorem drainTail (e : Entry p c) (f : FrontFrame p c s)
     (mem : s.mem = (maybeError p c c.timer.initial).mem) (conn : s.regs.get? .x10 = some c.timer.conn)
@@ -738,9 +735,7 @@ private theorem drainTail (e : Entry p c) (f : FrontFrame p c s)
       (p.physical stateLoc) 4 mem
     have flagMem := Quic.CloseTimer.RISCV64.wordMem (stage c q48 48)
       (patchWord (maybeError p c c.timer.initial) (p.physical stateLoc) 4) (p.physical flagLoc) finalFlags stateMem
-    refine flagMem.trans ?_
-    unfold prefixMemory prefixStores maybeError
-    split <;> rfl
+    exact flagMem.trans (congrArg (·.mem) (commitStores p c))
 
 theorem prefix_equal : PrefixExpected := by
   intro p c e
