@@ -906,7 +906,7 @@ transmit keys and a nondecreasing `ST_NOW`.
 ### Limits
 
 - Datagram bytes produced: up to 1200.
-- Stack of its own: 608 bytes on x86-64 (return address included), 608 bytes on ARM64, 624 bytes on RISC-V.
+- Stack of its own: 624 bytes on x86-64 (return address included), 624 bytes on ARM64, 640 bytes on RISC-V.
 
 ### ABI
 
@@ -919,6 +919,12 @@ transmit keys and a nondecreasing `ST_NOW`.
 
 - [RFC 9000 §12.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-12.2) defines packet coalescing and [RFC 9000 §14.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1) defines Initial datagram padding.
 - [RFC 9002 §7.6.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.6.2) and [Appendix B.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-B.8) use packets across number spaces in send order, including acknowledgments of packets between the eligible lost endpoints.
+
+### Verification
+
+- [The linked sender fixtures](../../tests/verification/quic_datagram_vectors.c) cover coalesced ACK-only packets with padding, history exhaustion before any build and after a prepared prefix, and flight-ring exhaustion during coalescing.
+- [The Lean reference proof](../../lean/Proofs/QuicDatagramReference.lean) checks history count, entry extent, ACKED initialization and prepared flight capacity.
+- [The fetched ARM64 proof](../../lean/Proofs/QuicDatagramARM64Publication.lean) covers the four publication instructions from prepared packet metadata and writable history. The [linked-image check](../../tests/verification/check_datagram_publication_image.py) binds those words on each ARM64 profile. The proof starts after the finalizer and leaves packet preparation, protection and earlier address calculations outside its scope.
 
 ## Function `quic_packet_finish`
 
