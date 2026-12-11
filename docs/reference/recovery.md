@@ -915,7 +915,7 @@ in-flight packets. The transition applies the library's integer-byte policy.
 
 ### Proofs
 
-- `equal`: The prior three-argument implementation has a [historical baseline](../models/quic-cc-acked.md#registered-section-8-development-baseline). The four-argument contract requires a new exact linked proof.
+- `equal`: The [four-argument development registration](../models/quic-cc-acked-rfc.md#registered-section-8-development-baseline) records the seven linked core profiles, their expected statements, and the linked and replay checks.
 
 ## Function `quic_cc_lost`
 
