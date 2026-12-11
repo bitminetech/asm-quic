@@ -29,12 +29,12 @@ theorem first_truncated (base : Word) (s : State) (e : FirstLeafEntry base s)
   rw [cases.1, if_neg short] at status
   rw [cases.2, if_neg short] at mem
   have reject : RejectEntry base t := by
-    refine ⟨resume, running, status, ?_, ?_, ?_⟩
+    refine ⟨running, ?_, ?_, ?_⟩
     · simpa only [State.spAligned, stack] using aligned
     · simpa only [mem] using e.image
     · simpa only [mem, stack] using saves
   obtain ⟨u, finish, pc, running', restoredMem, restoredSP, rejection, saved⟩ :=
-    reject_fetched base t reject
+    reject_fetched base t reject resume status
   refine ⟨q, t, u, steps, ?_, ?_, running', restoredMem.trans mem, ?_, rejection, ?_⟩
   · simpa only [stack] using finish
   · simpa only [mem, stack] using pc

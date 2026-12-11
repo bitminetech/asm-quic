@@ -84,7 +84,26 @@ and caller continuation from the frame under its stated premises.
 [First leaf](../../lean/Proofs/QuicV2ARM64FirstLeaf.lean)
 [Truncated first field](../../lean/Proofs/QuicV2ARM64FirstTruncated.lean)
 
-A full machine-code `equal` claim remains open. Its scope includes the
-entry prologue, the second-field staging and decode, both publication
-paths, the complete ABI frame and an architectural public trace proof.
-The proof marks remain empty.
+The staging loop proof checks all five fetched instructions per iteration
+and composes them for one to eight bytes. It identifies the exact source
+and destination spans and records each access. The second-call proof
+checks the four instructions through the second nested branch. The
+second-leaf proof applies the checked decoder to the staged input and
+returns to body byte 144 with the private result and status.
+[Staging loop](../../lean/Proofs/QuicV2ARM64CopyLoop.lean)
+[Second leaf](../../lean/Proofs/QuicV2ARM64SecondLeaf.lean)
+
+From body byte 144 after a successful decode, the publication proof
+checks both value stores and the consumed-byte store through entry to the
+epilogue at byte 200. The epilogue proof checks all seven restore and
+return instructions. The second-field rejection proof follows the
+failure branch from byte 144 through that epilogue and returns status 2
+with unchanged memory relative to the second-leaf return state.
+[Publication](../../lean/Proofs/QuicV2ARM64Publish.lean)
+[Epilogue and second-field rejection](../../lean/Proofs/QuicV2ARM64Reject.lean)
+
+A full machine-code `equal` claim remains open. ARM64 still needs an
+entry-prologue proof and composition across the remaining transitions
+from function entry, including the full frame, rollback and public
+trace claims. Machine-code execution proofs on x86-64 and RISC-V remain
+open. The proof marks remain empty.
