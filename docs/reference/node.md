@@ -1334,6 +1334,10 @@ quic_conn_index(table_offset, slot_offset, index) -> status
 
 - [Lean connection index](../../lean/Reference/QuicConnIndex.lean).
 
+### Proofs
+
+- [Linked development `equal` evidence](../formal/quic-conn-index.md) for all seven profiles.
+
 ## Function `quic_conn_at`
 
 Finds the state-relative byte offset of a connection slot.
