@@ -41,4 +41,18 @@ noncomputable def decode : Encoding → SailM instruction
   | .full word => encdec_backwards word
   | .compressed half => encdec_compressed_backwards half
 
+def executeSite : instruction → SailM ExecutionResult
+  | .LOAD (offset, src, dst, false, 8) => execute_LOAD offset src dst false 8
+  | .C_LD (0, .Cregidx 4, .Cregidx 4) => execute_LOAD 0 (r 12) (r 12) false 8
+  | .ITYPE (imm, src, dst, .ADDI) => execute_ITYPE imm src dst .ADDI
+  | .C_LI (imm, dst) => execute_ITYPE (imm.signExtend 12) (r 0) dst .ADDI
+  | .BTYPE (imm, src, first, .BEQ) => execute_BTYPE imm src first .BEQ
+  | .MUL (src, first, dst, operation) => execute_MUL src first dst operation
+  | .C_ADD (dst, src) => execute_RTYPE src dst dst .ADD
+  | .RTYPE (src, first, dst, .ADD) => execute_RTYPE src first dst .ADD
+  | .C_J imm => execute_JAL (sign_extend (imm +++ 0#1)) (r 0)
+  | .STORE (offset, src, dst, 8) => execute_STORE offset src dst 8
+  | .C_JR src => execute_JALR 0 src (r 0)
+  | _ => pure (.Illegal_Instruction ())
+
 end Quic.StreamFind.RISCV64
