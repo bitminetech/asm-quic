@@ -1,0 +1,761 @@
+import Expected.QuicConnDrainRISCV64
+import Proofs.QuicCloseTimerRISCV64Suffix
+
+noncomputable section
+
+set_option maxRecDepth 100000
+set_option maxHeartbeats 8000000
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+
+namespace Quic.ConnDrain.RISCV64
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Sail.ConcurrencyInterfaceV1.PreSail
+open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
+open Quic.PTOPeriodUncapped (Event apart extent connectionSize)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
+open Quic.CloseTimer.RISCV64 (Placement delta advance wordRegs)
+
+private theorem codeEven (e : Entry p c) (off : Nat)
+    (even : off % 2 = 0) : Sail.BitVec.access (relativeAddress c.base off) 0 = 0#1 := by
+  have h := e.codeAlign
+  apply halfword_aligned_of_toNat
+  simp only [relativeAddress, BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+private theorem frameInit (p : Placement) (c : EntryCall) : FrontFrame p c c.timer.initial :=
+  ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+
+private theorem framePut {s : RAMMachine} (f : FrontFrame p c s)
+    {r : Register} (v : RegisterType r) (clobber : clobbered r) : FrontFrame p c (put s r v) := by
+  refine ⟨?_, f.2⟩
+  intro reg kept
+  have ne : reg ≠ r := fun h => kept (h.symm ▸ clobber)
+  exact (read_put_other _ _ _ _ ne).trans (f.1 reg kept)
+
+private theorem runAt (e : Entry p c) (s after : RAMMachine) (frame : FrontFrame p c s)
+    (off : Nat) (inside : off ∈ offsets) (inst : instruction) (dest : BitVec 64)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base off))
+    (decoded : (encdec_backwards (halfword (off + 2) ++ halfword off)).run s = .ok inst s)
+    (effect : (Quic.ConnDrain.RISCV64.execute inst).run (put s .nextPC (relativeAddress c.base (off + 4))) =
+      .ok (.Retire_Success ()) after)
+    (next : after.regs.get? .nextPC = some dest) :
+    (retireFetched Quic.ConnDrain.RISCV64.execute).run s = .ok true (put after .PC dest) := by
+  have facts : ∀ i ∈ offsets, i < bytes.length ∧ i % 2 = 0 ∧ isRVC (halfword i) = false := by decide
+  obtain ⟨_, even, kind⟩ := facts off inside
+  have fetch := fetch_from_mapping _ _ _ pc (codeEven e off even)
+    (e.platform.cpu s frame).1
+    (initialFetchGranules_to_fetchGranules (e.platform.fetch s frame off inside))
+  simp only [kind, Bool.false_eq_true, if_false] at fetch
+  have semantics := retire_base (after := after) Quic.ConnDrain.RISCV64.execute _ inst _ dest pc fetch decoded
+  rw [show relativeAddress c.base off + 4#64 = relativeAddress c.base (off + 4) from advance _ _ _] at semantics
+  exact semantics effect next
+
+private theorem join {base : BitVec 64} {s q t : RAMMachine} {a b : List Event}
+    (head : Fetched base s a q) (tail : Fetched base q b t) : Fetched base s (a ++ b) t := by
+  induction head with
+  | done => exact tail
+  | next evt step rest ih => exact .next evt step (ih tail)
+
+open Quic.CloseTimer.RISCV64 (decodeRegister pauseEnabled)
+
+private def r (n : BitVec 5) : regidx := .Regidx n
+
+private theorem decode0 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (0 + 2) ++ halfword 0)).run s = .ok (.LOAD (8, r 10, r 5, false, 8)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode4 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (4 + 2) ++ halfword 4)).run s = .ok (.ITYPE (4, r 0, r 6, .ADDI)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode8 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (8 + 2) ++ halfword 8)).run s = .ok (.BTYPE (48, r 6, r 5, .BGEU)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode12 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (12 + 2) ++ halfword 12)).run s = .ok (.ITYPE (3, r 0, r 6, .ADDI)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode16 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (16 + 2) ++ halfword 16)).run s = .ok (.BTYPE (12, r 6, r 5, .BEQ)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode20 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (20 + 2) ++ halfword 20)).run s = .ok (.LOAD (0, r 12, r 5, false, 8)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode24 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (24 + 2) ++ halfword 24)).run s = .ok (.STORE (80, r 5, r 10, 8)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode28 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (28 + 2) ++ halfword 28)).run s = .ok (.ITYPE (4, r 0, r 5, .ADDI)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode32 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (32 + 2) ++ halfword 32)).run s = .ok (.STORE (8, r 5, r 10, 8)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode36 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (36 + 2) ++ halfword 36)).run s = .ok (.LOAD (72, r 10, r 5, false, 8)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode40 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (40 + 2) ++ halfword 40)).run s = .ok (.ITYPE (4, r 5, r 5, .ORI)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode44 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (44 + 2) ++ halfword 44)).run s = .ok (.ITYPE (3583, r 5, r 5, .ANDI)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode48 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (48 + 2) ++ halfword 48)).run s = .ok (.STORE (72, r 5, r 10, 8)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode52 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (52 + 2) ++ halfword 52)).run s = .ok (.JAL (60, r 0)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode56 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (56 + 2) ++ halfword 56)).run s = .ok (.ITYPE (0, r 0, r 10, .ADDI)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+private theorem decode60 (s : RAMMachine)
+    (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards (halfword (60 + 2) ++ halfword 60)).run s = .ok (.JALR (0, r 1, r 0)) s := by
+  unfold encdec_backwards
+  simp (config := {decide := true}) only
+    [↓run_bind, ↓run_pure, ↓run_map, decodeRegister, pauseEnabled, feature, ↓reduceIte]
+  rfl
+
+open Quic.CloseTimer.RISCV64 (owns view executeLoad add_immediate run_store_word executeBranch branchCond)
+
+private def stage (c : EntryCall) (s : RAMMachine) (i : Nat) : RAMMachine :=
+  put s .nextPC (relativeAddress c.base (i + 4))
+
+private def stepped (c : EntryCall) (s : RAMMachine) (i : Nat)
+    (modify : RAMMachine → RAMMachine) : RAMMachine :=
+  put (modify (stage c s i)) .PC (relativeAddress c.base (i + 4))
+
+private theorem staged (f : FrontFrame p c s) (i : Nat) : FrontFrame p c (stage c s i) :=
+  framePut f _ (by simp [clobbered])
+
+private theorem frameWrite (e : Entry p c) (f : FrontFrame p c s)
+    (a v : BitVec 64) (h : a ∈ writeLocations c) : FrontFrame p c (patchWord s (p.physical a) v) := by
+  refine ⟨fun reg kept => ?_, ?_⟩
+  · exact (congrArg (·.get? reg) (wordRegs s _ _)).trans (f.1 reg kept)
+  · intro i outside
+    refine (patchWord_outside s _ v i ?_).trans (f.2 i outside)
+    intro j hj eq
+    exact outside a h
+      ⟨j, hj, (congrArg BitVec.toNat (e.contiguous a h j hj)).trans eq.symm⟩
+
+private theorem wordRead (e : Entry p c) (f : FrontFrame p c s) (rs : regidx)
+    (pointer loc : BitVec 64) (imm : BitVec 12)
+    (which : loc ∈ readLocations c) (aligned : loc.toNat % 8 = 0)
+    (locEq : pointer + sign_extend (m := 64) imm = loc)
+    (source : (rX_bits rs).run s = .ok pointer s) :
+    (vmem_read rs (sign_extend (m := 64) imm) 8 (.Load .Data) false false false).run s =
+      .ok (.Ok (mappedBytes (view p s) loc 8)) s := by
+  have lease := e.platform.store s f (c.timer.conn + stateOffset) (by simp [writeLocations])
+  obtain ⟨status, atStatus, mprv⟩ := lease.mstatus
+  obtain ⟨mode, modeEq⟩ := e.platform.userMode s f
+  obtain ⟨ram, unm⟩ := e.platform.read s f loc which
+  rw [← locEq] at ram unm aligned ⊢
+  exact registerWordRead rs source unm status mode atStatus mprv lease.user modeEq ram aligned
+
+private theorem readAt (e : Entry p c) (f : FrontFrame p c s) (i : Nat) (inside : i ∈ offsets)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base i))
+    (rs rd : regidx) (imm : BitVec 12) (loc pointer v : BitVec 64)
+    (locEq : pointer + sign_extend (m := 64) imm = loc)
+    (which : loc ∈ readLocations c) (aligned : loc.toNat % 8 = 0)
+    (value : mappedBytes (view p s) loc 8 = v)
+    (source : (rX_bits rs).run (stage c s i) = .ok pointer (stage c s i))
+    (write : (wX_bits rd v).run (stage c s i) = .ok () (put (stage c s i) .x5 v))
+    (decoded : (encdec_backwards (halfword (i + 2) ++ halfword i)).run s =
+      .ok (.LOAD (imm, rs, rd, false, 8)) s)
+    (obs : observe c.base s = some evt) :
+    Fetched c.base s [evt] (stepped c s i (fun q => put q .x5 v)) := by
+  let st := stage c s i
+  have read := wordRead e (staged f i) rs pointer loc imm which aligned locEq source
+  rw [(Quic.CloseTimer.RISCV64.mappedMemEq p st s loc rfl).trans value] at read
+  have effect := executeLoad st _ rs rd imm v read write
+  have next : (put st .x5 v).regs.get? .nextPC = some (relativeAddress c.base (i + 4)) :=
+    (read_put_other _ .x5 .nextPC _ (by decide)).trans (read_put _ _ _)
+  exact .next obs (runAt e s _ f i inside _ _ pc decoded effect next) (.done _)
+
+private theorem writeAt (e : Entry p c) (f : FrontFrame p c s) (i : Nat) (inside : i ∈ offsets)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base i))
+    (rs rd : regidx) (imm : BitVec 12) (loc pointer v : BitVec 64)
+    (locEq : pointer + sign_extend (m := 64) imm = loc)
+    (which : loc ∈ writeLocations c) (aligned : loc.toNat % 8 = 0)
+    (source : (rX_bits rs).run (stage c s i) = .ok pointer (stage c s i))
+    (data : (rX_bits rd).run (stage c s i) = .ok v (stage c s i))
+    (decoded : (encdec_backwards (halfword (i + 2) ++ halfword i)).run s =
+      .ok (.STORE (imm, rd, rs, 8)) s)
+    (obs : observe c.base s = some evt) :
+    Fetched c.base s [evt] (stepped c s i (fun q => patchWord q (p.physical loc) v)) := by
+  let st := stage c s i
+  have ram := e.platform.store st (staged f i) loc which
+  have effect := run_store_word rd imm ram aligned rs source locEq data
+  have next : (patchWord st (p.physical loc) v).regs.get? .nextPC =
+      some (relativeAddress c.base (i + 4)) :=
+    (congrArg (·.get? .nextPC) (wordRegs st _ _)).trans (read_put _ _ _)
+  exact .next obs (runAt e s _ f i inside _ _ pc decoded effect next) (.done _)
+
+private theorem regAt (e : Entry p c) (f : FrontFrame p c s) (i : Nat) (inside : i ∈ offsets)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base i))
+    (reg : Register) (v : RegisterType reg) (notNext : Register.nextPC ≠ reg)
+    (inst : instruction)
+    (decoded : (encdec_backwards (halfword (i + 2) ++ halfword i)).run s = .ok inst s)
+    (effect : (Quic.ConnDrain.RISCV64.execute inst).run (stage c s i) =
+      .ok (.Retire_Success ()) (put (stage c s i) reg v))
+    (obs : observe c.base s = some evt) :
+    Fetched c.base s [evt] (stepped c s i (fun q => put q reg v)) := by
+  have next : (put (stage c s i) reg v).regs.get? .nextPC =
+      some (relativeAddress c.base (i + 4)) :=
+    (read_put_other _ reg .nextPC _ notNext).trans (read_put _ _ _)
+  exact .next obs (runAt e s _ f i inside _ _ pc decoded effect next) (.done _)
+
+private theorem observeAt (c : EntryCall) (s : RAMMachine) (i : Nat) (bound : i < 2^64)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base i)) :
+    observe c.base s =
+      match i with
+      | 0 => (s.regs.get? .x10).bind fun conn => some (relativeAddress c.base i, some (conn + stateOffset, 8), none)
+      | 20 => (s.regs.get? .x12).bind fun error => some (relativeAddress c.base i, some (error, 8), none)
+      | 24 => (s.regs.get? .x10).bind fun conn => some (relativeAddress c.base i, none, some (conn + errorOffset, 8))
+      | 32 => (s.regs.get? .x10).bind fun conn => some (relativeAddress c.base i, none, some (conn + stateOffset, 8))
+      | 36 => (s.regs.get? .x10).bind fun conn => some (relativeAddress c.base i, some (conn + flagsOffset, 8), none)
+      | 48 => (s.regs.get? .x10).bind fun conn => some (relativeAddress c.base i, none, some (conn + flagsOffset, 8))
+      | _ => some (plain c.base i) := by
+  unfold observe
+  simp only [pc, bind, Option.bind_some, delta c.base i bound]
+  split <;> (try rfl) <;> simp_all [plain]
+
+private theorem afterReg (f : FrontFrame p c s) (i : Nat) (r : Register)
+    (v : RegisterType r) (changeReg : clobbered r) :
+    FrontFrame p c (stepped c s i (fun q => put q r v)) :=
+  framePut (framePut (staged f i) v changeReg) _ (by simp [clobbered])
+
+private theorem afterWrite (e : Entry p c) (f : FrontFrame p c s) (i : Nat)
+    (a v : BitVec 64) (which : a ∈ writeLocations c) :
+    FrontFrame p c (stepped c s i (fun q => patchWord q (p.physical a) v)) :=
+  framePut (frameWrite e (staged f i) a v which) _ (by simp [clobbered])
+
+private theorem regUnchanged (reg : Register) (h : reg ≠ .PC) (h' : reg ≠ .nextPC)
+    (s : RAMMachine) (c : EntryCall) (i : Nat) (q : RAMMachine → RAMMachine)
+    (keep : ∀ m, (q m).regs.get? reg = m.regs.get? reg) :
+    (stepped c s i q).regs.get? reg = s.regs.get? reg :=
+  (read_put_other _ .PC reg _ h).trans ((keep _).trans (read_put_other _ .nextPC reg _ h'))
+
+private theorem putPut (s : RAMMachine) (r : Register) (a b : RegisterType r) :
+    put (put s r a) r b = put s r b := by
+  have h : (s.regs.insert r a).insert r b = s.regs.insert r b := by
+    apply Std.ExtDHashMap.ext_get?
+    intro k
+    by_cases eq : k = r
+    · subst k
+      simp
+    · simp [Std.ExtDHashMap.get?_insert, Ne.symm eq]
+  unfold put
+  simp only [h]
+
+private theorem branching (e : Entry p c) (f : FrontFrame p c s) (i target : Nat)
+    (inside : i ∈ offsets) (even : target % 2 = 0)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base i))
+    (imm : BitVec 13) (off : relativeAddress c.base i + sign_extend (m := 64) imm = relativeAddress c.base target)
+    (op : bop) (which : op = .BGEU ∨ op = .BLTU ∨ op = .BEQ ∨ op = .BNE)
+    (lhs rhs : BitVec 64) (rs rs' : regidx)
+    (x : (rX_bits rs).run (stage c s i) = .ok lhs (stage c s i))
+    (y : (rX_bits rs').run (stage c s i) = .ok rhs (stage c s i))
+    (decoded : (encdec_backwards (halfword (i + 2) ++ halfword i)).run s =
+      .ok (.BTYPE (imm, rs', rs, op)) s)
+    (obs : observe c.base s = some evt) :
+    let dest := relativeAddress c.base (if branchCond lhs rhs op then target else i + 4)
+    Fetched c.base s [evt] (put (put s .nextPC dest) .PC dest) := by
+  let st := stage c s i
+  have atPC : st.regs.get? .PC = some (relativeAddress c.base i) :=
+    (read_put_other _ .nextPC .PC _ (by decide)).trans pc
+  have zca := (e.platform.cpu st (staged f i)).1
+  have align : Sail.BitVec.access (relativeAddress c.base i + sign_extend (m := 64) imm) 0 = 0#1 :=
+    by rw [off]; exact codeEven e target even
+  have effect := executeBranch st (relativeAddress c.base i) imm rs rs' lhs rhs atPC x y align zca op which
+  rw [off] at effect
+  by_cases taken : branchCond lhs rhs op = true
+  · simp only [taken, if_true] at effect ⊢
+    have next := read_put st .nextPC (relativeAddress c.base target)
+    have step := runAt e s _ f i inside _ _ pc decoded effect next
+    have override : put st .nextPC (relativeAddress c.base target) =
+        put s .nextPC (relativeAddress c.base target) := by
+      exact putPut _ _ _ _
+    rw [override] at step
+    exact .next obs step (.done _)
+  · simp only [taken, if_false] at effect ⊢
+    exact .next obs (runAt e s _ f i inside _ _ pc decoded effect (read_put _ _ _)) (.done _)
+
+private theorem read5 (s : RAMMachine) (v : BitVec 64) (h : s.regs.get? .x5 = some v) :
+    (rX_bits (r 5)).run s = .ok v s := by
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x5 v h]
+
+private theorem read6 (s : RAMMachine) (v : BitVec 64) (h : s.regs.get? .x6 = some v) :
+    (rX_bits (r 6)).run s = .ok v s := by
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x6 v h]
+
+private theorem read10 (s : RAMMachine) (v : BitVec 64) (h : s.regs.get? .x10 = some v) :
+    (rX_bits (r 10)).run s = .ok v s := by
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 v h]
+
+private theorem read12 (s : RAMMachine) (v : BitVec 64) (h : s.regs.get? .x12 = some v) :
+    (rX_bits (r 12)).run s = .ok v s := by
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x12 v h]
+
+private theorem atStage {reg : Register} {v : RegisterType reg} (h : s.regs.get? reg = some v) (diff : reg ≠ .nextPC) :
+    (stage c s i).regs.get? reg = some v :=
+  (read_put_other _ .nextPC reg _ diff).trans h
+
+private theorem connAligned (e : Entry p c) (i : Nat) (h : i % 8 = 0) :
+    (relativeAddress c.timer.conn i).toNat % 8 = 0 := by
+  have aligned := e.connAlign
+  simp only [relativeAddress, BitVec.toNat_add, BitVec.toNat_ofNat]
+  omega
+
+private theorem memStable (p : Placement) (c : EntryCall) (s : RAMMachine)
+    (f : FrontFrame p c s) (loc : BitVec 64)
+    (sep : ∀ i < 8, ∀ b ∈ writeLocations c, ¬ owns p b 8 (p.physical (relativeAddress loc i)).toNat) :
+    mappedBytes (view p s) loc 8 = mappedBytes (view p c.timer.initial) loc 8 := by
+  apply Quic.CloseTimer.RISCV64.mappedCongr
+  intro i hi
+  let index := (p.physical (relativeAddress loc i)).toNat
+  have outside : ∀ b ∈ writeLocations c, ¬ owns p b 8 index := sep i hi
+  simp only [view]
+  exact congrArg (·.getD 0) (f.2 index outside)
+
+private theorem branchedFrame (f : FrontFrame p c s) (dest : BitVec 64) :
+    FrontFrame p c (put (put s .nextPC dest) .PC dest) :=
+  framePut (r := .PC) (framePut (r := .nextPC) f dest (by simp [clobbered])) dest (by simp [clobbered])
+
+private theorem returned (e : Entry p c) (f : FrontFrame p c s)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base 60)) :
+    Fetched c.base s [plain c.base 60] (put (put s .nextPC c.timer.returnPC) .PC c.timer.returnPC) := by
+  let st := stage c s 60
+  obtain ⟨zca, noLanding⟩ := e.platform.cpu st (staged f 60)
+  have link : st.regs.get? .x1 = some c.timer.returnPC :=
+    atStage ((f.1 .x1 (by simp [clobbered])).trans e.link) (by decide)
+  have effect := run_link_return st c.timer.returnPC (relativeAddress c.base 64) link
+    (read_put _ _ _) e.returnAlign zca noLanding
+  have step := runAt e s _ f 60 (by decide) _ c.timer.returnPC pc
+    (decode60 _ (e.platform.cpu s f).2) effect (read_put _ _ _)
+  rw [show put st .nextPC c.timer.returnPC = put s .nextPC c.timer.returnPC from putPut _ _ _ _] at step
+  exact .next (observeAt _ _ 60 (by decide) pc) step (.done _)
+
+private theorem tailJump (e : Entry p c) (f : FrontFrame p c s)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base 52)) :
+    Fetched c.base s [plain c.base 52] (put (put s .nextPC c.timer.base) .PC c.timer.base) := by
+  let st := stage c s 52
+  have fromPC : st.regs.get? .PC = some (relativeAddress c.base 52) := atStage pc (by decide)
+  have sum : relativeAddress c.base 52 + sign_extend (m := 64) (60 : BitVec 21) = relativeAddress c.base 112 :=
+    advance _ _ _
+  have baseEq : relativeAddress c.base 112 = c.timer.base := by
+    unfold relativeAddress EntryCall.base timerDistance
+    bv_omega
+  have target := sum.trans baseEq
+  have aligned : Sail.BitVec.access c.timer.base 0 = 0#1 := by
+    rw [← baseEq]
+    exact codeEven e 112 (by decide)
+  have jump := permit_jump st c.timer.base aligned (e.platform.cpu st (staged f 52)).1
+  have next : (get_next_pc ()).run st = .ok (relativeAddress c.base 56) st :=
+    run_read st .nextPC _ (read_put _ _ _)
+  have effect : (execute_JAL (60 : BitVec 21) (r 0)).run st = .ok (.Retire_Success ()) (put st .nextPC c.timer.base) := by
+    have notWritten (q : RAMMachine) : (wX_bits (r 0) (relativeAddress c.base 56)).run q = .ok () q := rfl
+    simp only [execute_JAL, run_bind, run_pure, next, run_read st .PC _ fromPC, target, jump, notWritten]
+  have step := runAt e s _ f 52 (by decide) _ c.timer.base pc
+    (decode52 _ (e.platform.cpu s f).2) effect (read_put _ _ _)
+  rw [show put st .nextPC c.timer.base = put s .nextPC c.timer.base from putPut _ _ _ _] at step
+  exact .next (observeAt _ _ 52 (by decide) pc) step (.done _)
+
+private theorem addZero (e : Entry p c) (f : FrontFrame p c s) (i : Nat) (inside : i ∈ offsets)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base i))
+    (dst : regidx) (imm : BitVec 12) (reg : Register) (val : RegisterType reg) (hne : Register.nextPC ≠ reg)
+    (dec : (encdec_backwards (halfword (i + 2) ++ halfword i)).run s =
+      .ok (.ITYPE (imm, r 0, dst, .ADDI)) s)
+    (effect : (wX_bits dst (0 + imm.signExtend 64)).run (stage c s i) =
+      .ok () (put (stage c s i) reg val))
+    (obs : observe c.base s = some evt) :
+    Fetched c.base s [evt] (stepped c s i (fun q => put q reg val)) :=
+  regAt e f i inside pc reg val hne _ dec (add_immediate imm (r 0) dst 0 rfl effect) obs
+
+private theorem regLogic (e : Entry p c) (f : FrontFrame p c s)
+    (i : Nat) (inside : i ∈ offsets)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base i))
+    (op : iop) (supported : op = .ORI ∨ op = .ANDI) (imm : BitVec 12) (value : BitVec 64)
+    (h : s.regs.get? .x5 = some value)
+    (dec : (encdec_backwards (halfword (i + 2) ++ halfword i)).run s =
+      .ok (.ITYPE (imm, r 5, r 5, op)) s)
+    (obs : observe c.base s = some evt) :
+    let out := match op with
+      | .ORI => value ||| imm.signExtend 64
+      | _ => value &&& imm.signExtend 64
+    Fetched c.base s [evt] (stepped c s i (fun q => put q .x5 out)) := by
+  have rd := read5 (stage c s i) value (atStage h (by decide))
+  rcases supported with rfl | rfl
+  all_goals
+    apply regAt e f i inside pc .x5 _ (by decide) _ dec _ obs
+    simp only [execute, execute_ITYPE, run_bind, run_pure, rd]
+    rfl
+
+private def moved (c : EntryCall) (s : RAMMachine) (i : Nat) : RAMMachine :=
+  put (put s .nextPC (relativeAddress c.base i)) .PC (relativeAddress c.base i)
+
+private theorem atMoved {reg : Register} {v : RegisterType reg} (h : s.regs.get? reg = some v)
+    (pc : reg ≠ .PC) (next : reg ≠ .nextPC) :
+    (moved c s i).regs.get? reg = some v :=
+  (read_put_other _ .PC reg _ pc).trans ((read_put_other _ .nextPC reg _ next).trans h)
+
+private theorem firstTests (e : Entry p c) :
+    ∃ t, Fetched c.base c.timer.initial
+      [(relativeAddress c.base 0, some (c.timer.conn + stateOffset, 8), none),
+       plain c.base 4, plain c.base 8] t ∧
+      FrontFrame p c t ∧ t.mem = c.timer.initial.mem ∧
+      t.regs.get? .x10 = some c.timer.conn ∧ t.regs.get? .x5 = some (lifecycle p c) ∧
+      t.regs.get? .PC = some (relativeAddress c.base (if 4 ≤ (lifecycle p c).toNat then 56 else 12)) := by
+  let s := c.timer.initial
+  let n := lifecycle p c
+  have fs := frameInit p c
+  have initialPC : s.regs.get? .PC = some (relativeAddress c.base 0) := by
+    simpa [relativeAddress] using e.pc
+  let q4 := stepped c s 0 (fun q => put q .x5 n)
+  have p04 : Fetched c.base s [(relativeAddress c.base 0, some (c.timer.conn + stateOffset, 8), none)] q4 := by
+    apply readAt e fs 0 (by decide) initialPC (r 10) (r 5) 8 (c.timer.conn + stateOffset) c.timer.conn n
+      rfl (by simp [readLocations]) (connAligned e 8 (by decide)) rfl
+      (read10 _ _ (atStage e.conn (by decide))) rfl (decode0 _ (e.platform.cpu s fs).2)
+    rw [observeAt c s 0 (by decide) initialPC, e.conn]
+    rfl
+  have fq4 : FrontFrame p c q4 := afterReg fs 0 .x5 n (by simp [clobbered])
+  have pc4 : q4.regs.get? .PC = some (relativeAddress c.base 4) := read_put _ _ _
+  have q4v : q4.regs.get? .x5 = some n :=
+    (read_put_other _ .PC .x5 _ (by decide)).trans (read_put _ _ _)
+  let q8 := stepped c q4 4 (fun q => put q .x6 4)
+  have p48 : Fetched c.base q4 [plain c.base 4] q8 :=
+    addZero e fq4 4 (by decide) pc4 (r 6) 4 .x6 4 (by decide)
+      (decode4 _ (e.platform.cpu q4 fq4).2) rfl (observeAt _ _ 4 (by decide) pc4)
+  have fq8 : FrontFrame p c q8 := afterReg fq4 4 .x6 4 (by simp [clobbered])
+  have pc8 : q8.regs.get? .PC = some (relativeAddress c.base 8) := read_put _ _ _
+  have q8v : q8.regs.get? .x5 = some n :=
+    (regUnchanged .x5 (by decide) (by decide) q4 c 4 _ (fun _ => read_put_other _ _ _ _ (by decide))).trans q4v
+  have q8d : q8.regs.get? .x6 = some 4 :=
+    (read_put_other _ .PC .x6 _ (by decide)).trans (read_put _ _ _)
+  have q8c : q8.regs.get? .x10 = some c.timer.conn :=
+    (regUnchanged .x10 (by decide) (by decide) q4 c 4 _ (fun _ => read_put_other _ _ _ _ (by decide))).trans
+      ((regUnchanged .x10 (by decide) (by decide) s c 0 _ (fun _ => read_put_other _ _ _ _ (by decide))).trans e.conn)
+  let i := if 4 ≤ n.toNat then 56 else 12
+  let t := moved c q8 i
+  have branch := branching e fq8 8 56 (by decide) (by decide) pc8 48
+    (show relativeAddress c.base 8 + sign_extend (m := 64) (48 : BitVec 13) = relativeAddress c.base 56 from advance _ _ _)
+    .BGEU (by simp) n 4 (r 5) (r 6) (read5 _ _ (atStage q8v (by decide)))
+    (read6 _ _ (atStage q8d (by decide))) (decode8 _ (e.platform.cpu q8 fq8).2)
+    (observeAt _ _ 8 (by decide) pc8)
+  have q8t : Fetched c.base q8 [plain c.base 8] t := by
+    simpa [t, moved, i, branchCond] using branch
+  exact ⟨t, join p04 (join p48 q8t), branchedFrame fq8 _, rfl,
+    atMoved q8c (by decide) (by decide), atMoved q8v (by decide) (by decide), read_put _ _ _⟩
+
+private theorem noChange (e : Entry p c) (f : FrontFrame p c s)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base 56)) :
+    ∃ t, Fetched c.base s [plain c.base 56, plain c.base 60] t ∧ FrontFrame p c t ∧
+      t.regs.get? .PC = some c.timer.returnPC ∧ t.regs.get? .x10 = some 0 ∧ t.mem = s.mem := by
+  let q := stepped c s 56 (fun q => put q .x10 0)
+  have qr : q.regs.get? .PC = some (relativeAddress c.base 60) := read_put _ _ _
+  have fq : FrontFrame p c q := afterReg f 56 .x10 0 (by simp [clobbered])
+  have pq : Fetched c.base s [plain c.base 56] q :=
+    addZero e f 56 (by decide) pc (r 10) 0 .x10 0 (by decide)
+      (decode56 _ (e.platform.cpu s f).2) rfl (observeAt _ _ 56 (by decide) pc)
+  have qf := returned e fq qr
+  have zero : q.regs.get? .x10 = some 0 :=
+    (read_put_other _ .PC .x10 _ (by decide)).trans (read_put _ _ _)
+  exact ⟨_, join pq qf, branchedFrame fq _, read_put _ _ _,
+    (read_put_other _ .PC .x10 _ (by decide)).trans
+      ((read_put_other _ .nextPC .x10 _ (by decide)).trans zero), rfl⟩
+
+private def errorWord (p : Placement) (c : EntryCall) : BitVec 64 :=
+  mappedBytes (view p c.timer.initial) c.error 8
+
+private def errorWrite (p : Placement) (c : EntryCall) (s : RAMMachine) : RAMMachine :=
+  patchWord s (p.physical (c.timer.conn + errorOffset)) (errorWord p c)
+
+private def maybeError (p : Placement) (c : EntryCall) (s : RAMMachine) : RAMMachine :=
+  if lifecycle p c = 3 then s else errorWrite p c s
+
+private def errorTrace (p : Placement) (c : EntryCall) : List Event :=
+  if lifecycle p c = 3 then [] else
+    [(relativeAddress c.base 20, some (c.error, 8), none),
+     (relativeAddress c.base 24, none, some (c.timer.conn + errorOffset, 8))]
+
+private theorem connAfterStore (c : EntryCall) (s : RAMMachine) (i : Nat) (a v : BitVec 64)
+    (h : s.regs.get? .x10 = some c.timer.conn) :
+    (stepped c s i (fun q => patchWord q a v)).regs.get? .x10 = some c.timer.conn :=
+  (regUnchanged .x10 (by decide) (by decide) s c i _ (fun q => congrArg (·.get? .x10) (wordRegs q a v))).trans h
+
+private theorem keep10 (c : EntryCall) (s : RAMMachine) (i : Nat) (reg : Register) (v : RegisterType reg)
+    (ne : Register.x10 ≠ reg) (h : s.regs.get? .x10 = some c.timer.conn) :
+    (stepped c s i (fun q => put q reg v)).regs.get? .x10 = some c.timer.conn :=
+  (regUnchanged .x10 (by decide) (by decide) s c i _ (fun q => read_put_other q reg .x10 v ne)).trans h
+
+private theorem recordError (e : Entry p c) (f : FrontFrame p c s) (orig : s.mem = c.timer.initial.mem)
+    (n : s.regs.get? .x5 = some (lifecycle p c)) (conn : s.regs.get? .x10 = some c.timer.conn)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base 12)) :
+    ∃ t, Fetched c.base s ([plain c.base 12, plain c.base 16] ++ errorTrace p c) t ∧
+      FrontFrame p c t ∧ t.mem = (maybeError p c c.timer.initial).mem ∧
+      t.regs.get? .x10 = some c.timer.conn ∧ t.regs.get? .PC = some (relativeAddress c.base 28) := by
+  let q16 := stepped c s 12 (fun q => put q .x6 3)
+  have p1216 : Fetched c.base s [plain c.base 12] q16 :=
+    addZero e f 12 (by decide) pc (r 6) 3 .x6 3 (by decide)
+      (decode12 _ (e.platform.cpu s f).2) rfl (observeAt _ _ 12 (by decide) pc)
+  have fq16 : FrontFrame p c q16 := afterReg f 12 .x6 3 (by simp [clobbered])
+  have pc16 : q16.regs.get? .PC = some (relativeAddress c.base 16) := read_put _ _ _
+  have q16v : q16.regs.get? .x5 = some (lifecycle p c) :=
+    (regUnchanged .x5 (by decide) (by decide) s c 12 _ (fun _ => read_put_other _ _ _ _ (by decide))).trans n
+  have q16d : q16.regs.get? .x6 = some 3 :=
+    (read_put_other _ .PC .x6 _ (by decide)).trans (read_put _ _ _)
+  have q16c : q16.regs.get? .x10 = some c.timer.conn := keep10 c s 12 .x6 3 (by decide) conn
+  have branch := branching e fq16 16 28 (by decide) (by decide) pc16 12
+    (show relativeAddress c.base 16 + sign_extend (m := 64) (12 : BitVec 13) = relativeAddress c.base 28 from advance _ _ _)
+    .BEQ (by simp) (lifecycle p c) 3 (r 5) (r 6)
+    (read5 _ _ (atStage q16v (by decide))) (read6 _ _ (atStage q16d (by decide)))
+    (decode16 _ (e.platform.cpu q16 fq16).2) (observeAt _ _ 16 (by decide) pc16)
+  by_cases old : lifecycle p c = 3#64
+  · have p1628 : Fetched c.base q16 [plain c.base 16] (moved c q16 28) := by
+      simpa [moved, branchCond, old] using branch
+    refine ⟨_, ?_, branchedFrame fq16 _, ?_, atMoved q16c (by decide) (by decide), read_put _ _ _⟩
+    · simpa [errorTrace, old] using join p1216 p1628
+    · simpa [maybeError, old] using orig
+  · let q20 := moved c q16 20
+    have p1620 : Fetched c.base q16 [plain c.base 16] q20 := by
+      simpa [q20, moved, branchCond, old, beq_eq_false_iff_ne] using branch
+    have fq20 : FrontFrame p c q20 := branchedFrame fq16 _
+    have pc20 : q20.regs.get? .PC = some (relativeAddress c.base 20) := read_put _ _ _
+    have q20e : q20.regs.get? .x12 = some c.error := (fq20.1 .x12 (by simp [clobbered])).trans e.error
+    have q20c : q20.regs.get? .x10 = some c.timer.conn := atMoved q16c (by decide) (by decide)
+    let q24 := stepped c q20 20 (fun q => put q .x5 (errorWord p c))
+    have p2024 : Fetched c.base q20 [(relativeAddress c.base 20, some (c.error, 8), none)] q24 := by
+      apply readAt e fq20 20 (by decide) pc20 (r 12) (r 5) 0 c.error c.error (errorWord p c)
+        (BitVec.add_zero _) (by simp [readLocations]) e.errorAlign
+        (Quic.CloseTimer.RISCV64.mappedMemEq p q20 c.timer.initial _ orig)
+        (read12 _ _ (atStage q20e (by decide))) rfl (decode20 _ (e.platform.cpu q20 fq20).2)
+      rw [observeAt c q20 20 (by decide) pc20, q20e]
+      rfl
+    have fq24 : FrontFrame p c q24 := afterReg fq20 20 .x5 (errorWord p c) (by simp [clobbered])
+    have pc24 : q24.regs.get? .PC = some (relativeAddress c.base 24) := read_put _ _ _
+    have q24d : q24.regs.get? .x5 = some (errorWord p c) :=
+      (read_put_other _ .PC .x5 _ (by decide)).trans (read_put _ _ _)
+    have q24c : q24.regs.get? .x10 = some c.timer.conn :=
+      keep10 c q20 20 .x5 (errorWord p c) (by decide) q20c
+    let q28 := stepped c q24 24 (errorWrite p c)
+    have p2428 : Fetched c.base q24 [(relativeAddress c.base 24, none, some (c.timer.conn + errorOffset, 8))] q28 := by
+      apply writeAt e fq24 24 (by decide) pc24 (r 10) (r 5) 80 (c.timer.conn + errorOffset) c.timer.conn
+        (errorWord p c) rfl (by simp [writeLocations]) (connAligned e 80 (by decide))
+        (read10 _ _ (atStage q24c (by decide))) (read5 _ _ (atStage q24d (by decide)))
+        (decode24 _ (e.platform.cpu q24 fq24).2)
+      rw [observeAt c q24 24 (by decide) pc24, q24c]
+      rfl
+    refine ⟨q28, ?_, afterWrite e fq24 24 _ _ (by simp [writeLocations]), ?_,
+      connAfterStore c q24 24 _ _ q24c, read_put _ _ _⟩
+    · simpa [errorTrace, old] using join p1216 (join p1620 (join p2024 p2428))
+    · have result := Quic.CloseTimer.RISCV64.wordMem (stage c q24 24) c.timer.initial
+        (p.physical (c.timer.conn + errorOffset)) (errorWord p c) orig
+      simpa [maybeError, old, errorWrite] using result
+
+private theorem readOther (e : Entry p c) (s : RAMMachine) (a b v : BitVec 64)
+    (read : a ∈ readLocations c) (written : b ∈ writeLocations c) (different : a ≠ b) :
+    mappedBytes (view p (patchWord s (p.physical b) v)) a 8 = mappedBytes (view p s) a 8 := by
+  apply Quic.CloseTimer.RISCV64.mappedCongr
+  intro i hi
+  apply congrArg (·.getD 0)
+  apply patchWord_outside
+  intro j hj eq
+  exact e.readSeparate a read b written different i hi
+    ⟨j, hj, (congrArg BitVec.toNat (e.contiguous b written j hj)).trans eq.symm⟩
+
+private def tailTrace (c : EntryCall) : List Event :=
+  [plain c.base 28, (relativeAddress c.base 32, none, some (c.timer.conn + stateOffset, 8)),
+   (relativeAddress c.base 36, some (c.timer.conn + flagsOffset, 8), none),
+   plain c.base 40, plain c.base 44, (relativeAddress c.base 48, none, some (c.timer.conn + flagsOffset, 8)),
+   plain c.base 52]
+
+private theorem drainTail (e : Entry p c) (f : FrontFrame p c s)
+    (mem : s.mem = (maybeError p c c.timer.initial).mem) (conn : s.regs.get? .x10 = some c.timer.conn)
+    (pc : s.regs.get? .PC = some (relativeAddress c.base 28)) :
+    ∃ t, Fetched c.base s (tailTrace c) t ∧ FrontFrame p c t ∧
+      t.regs.get? .PC = some c.timer.base ∧ t.regs.get? .x10 = some c.timer.conn ∧
+      t.mem = (prefixMemory p c).mem := by
+  let q32 := stepped c s 28 (fun q => put q .x5 4)
+  have p2832 : Fetched c.base s [plain c.base 28] q32 :=
+    addZero e f 28 (by decide) pc (r 5) 4 .x5 4 (by decide)
+      (decode28 _ (e.platform.cpu s f).2) rfl (observeAt _ _ 28 (by decide) pc)
+  have fq32 : FrontFrame p c q32 := afterReg f 28 .x5 4 (by simp [clobbered])
+  have pc32 : q32.regs.get? .PC = some (relativeAddress c.base 32) := read_put _ _ _
+  have q32d : q32.regs.get? .x5 = some 4 :=
+    (read_put_other _ .PC .x5 _ (by decide)).trans (read_put _ _ _)
+  have q32c : q32.regs.get? .x10 = some c.timer.conn := keep10 c s 28 .x5 4 (by decide) conn
+  let stateLoc := c.timer.conn + stateOffset
+  let flagLoc := c.timer.conn + flagsOffset
+  let errorLoc := c.timer.conn + errorOffset
+  have aState : stateLoc ∈ writeLocations c := by simp [stateLoc, writeLocations]
+  have aFlag : flagLoc ∈ writeLocations c := by simp [flagLoc, writeLocations]
+  have aError : errorLoc ∈ writeLocations c := by simp [errorLoc, writeLocations]
+  have rFlag : flagLoc ∈ readLocations c := by simp [flagLoc, readLocations]
+  let q36 := stepped c q32 32 (fun q => patchWord q (p.physical stateLoc) 4)
+  have p3236 : Fetched c.base q32 [(relativeAddress c.base 32, none, some (stateLoc, 8))] q36 := by
+    apply writeAt e fq32 32 (by decide) pc32 (r 10) (r 5) 8 stateLoc c.timer.conn 4
+      rfl aState (connAligned e 8 (by decide))
+      (read10 _ _ (atStage q32c (by decide))) (read5 _ _ (atStage q32d (by decide)))
+      (decode32 _ (e.platform.cpu q32 fq32).2)
+    rw [observeAt c q32 32 (by decide) pc32, q32c]
+    rfl
+  have fq36 : FrontFrame p c q36 := afterWrite e fq32 32 _ _ aState
+  have pc36 : q36.regs.get? .PC = some (relativeAddress c.base 36) := read_put _ _ _
+  have q36c : q36.regs.get? .x10 = some c.timer.conn := connAfterStore c q32 32 _ _ q32c
+  have flagsBefore : mappedBytes (view p q36) flagLoc 8 = flags p c := by
+    change mappedBytes (view p (patchWord (stage c q32 32) (p.physical stateLoc) 4)) flagLoc 8 = _
+    rw [readOther e _ flagLoc stateLoc 4 rFlag aState (by unfold flagLoc stateLoc flagsOffset stateOffset; bv_omega)]
+    have before := Quic.CloseTimer.RISCV64.mappedMemEq p (stage c q32 32) (maybeError p c c.timer.initial) flagLoc mem
+    rw [before]
+    unfold maybeError
+    split
+    · rfl
+    · exact readOther e _ flagLoc errorLoc _ rFlag aError
+        (by unfold flagLoc errorLoc flagsOffset errorOffset; bv_omega)
+  let q40 := stepped c q36 36 (fun q => put q .x5 (flags p c))
+  have p3640 : Fetched c.base q36 [(relativeAddress c.base 36, some (flagLoc, 8), none)] q40 := by
+    apply readAt e fq36 36 (by decide) pc36 (r 10) (r 5) 72 flagLoc c.timer.conn (flags p c)
+      rfl rFlag (connAligned e 72 (by decide)) flagsBefore
+      (read10 _ _ (atStage q36c (by decide))) rfl (decode36 _ (e.platform.cpu q36 fq36).2)
+    rw [observeAt c q36 36 (by decide) pc36, q36c]
+    rfl
+  have fq40 : FrontFrame p c q40 := afterReg fq36 36 .x5 (flags p c) (by simp [clobbered])
+  have pc40 : q40.regs.get? .PC = some (relativeAddress c.base 40) := read_put _ _ _
+  have q40d : q40.regs.get? .x5 = some (flags p c) :=
+    (read_put_other _ .PC .x5 _ (by decide)).trans (read_put _ _ _)
+  have q40c : q40.regs.get? .x10 = some c.timer.conn := keep10 c q36 36 .x5 _ (by decide) q36c
+  let on := flags p c ||| 4
+  let q44 := stepped c q40 40 (fun q => put q .x5 on)
+  have p4044 : Fetched c.base q40 [plain c.base 40] q44 :=
+    regLogic e fq40 40 (by decide) pc40 .ORI (by simp) 4 (flags p c) q40d
+      (decode40 _ (e.platform.cpu q40 fq40).2) (observeAt _ _ 40 (by decide) pc40)
+  have fq44 : FrontFrame p c q44 := afterReg fq40 40 .x5 on (by simp [clobbered])
+  have pc44 : q44.regs.get? .PC = some (relativeAddress c.base 44) := read_put _ _ _
+  have q44d : q44.regs.get? .x5 = some on :=
+    (read_put_other _ .PC .x5 _ (by decide)).trans (read_put _ _ _)
+  have q44c : q44.regs.get? .x10 = some c.timer.conn := keep10 c q40 40 .x5 _ (by decide) q40c
+  let finalFlags := on &&& ~~~512
+  let q48 := stepped c q44 44 (fun q => put q .x5 finalFlags)
+  have p4448 : Fetched c.base q44 [plain c.base 44] q48 :=
+    regLogic e fq44 44 (by decide) pc44 .ANDI (by simp) 3583 on q44d
+      (decode44 _ (e.platform.cpu q44 fq44).2) (observeAt _ _ 44 (by decide) pc44)
+  have fq48 : FrontFrame p c q48 := afterReg fq44 44 .x5 finalFlags (by simp [clobbered])
+  have pc48 : q48.regs.get? .PC = some (relativeAddress c.base 48) := read_put _ _ _
+  have q48d : q48.regs.get? .x5 = some finalFlags :=
+    (read_put_other _ .PC .x5 _ (by decide)).trans (read_put _ _ _)
+  have q48c : q48.regs.get? .x10 = some c.timer.conn := keep10 c q44 44 .x5 _ (by decide) q44c
+  let q52 := stepped c q48 48 (fun q => patchWord q (p.physical flagLoc) finalFlags)
+  have p4852 : Fetched c.base q48 [(relativeAddress c.base 48, none, some (flagLoc, 8))] q52 := by
+    apply writeAt e fq48 48 (by decide) pc48 (r 10) (r 5) 72 flagLoc c.timer.conn finalFlags
+      rfl aFlag (connAligned e 72 (by decide))
+      (read10 _ _ (atStage q48c (by decide))) (read5 _ _ (atStage q48d (by decide)))
+      (decode48 _ (e.platform.cpu q48 fq48).2)
+    rw [observeAt c q48 48 (by decide) pc48, q48c]
+    rfl
+  have fq52 : FrontFrame p c q52 := afterWrite e fq48 48 _ _ aFlag
+  have pc52 : q52.regs.get? .PC = some (relativeAddress c.base 52) := read_put _ _ _
+  have q52c : q52.regs.get? .x10 = some c.timer.conn := connAfterStore c q48 48 _ _ q48c
+  have post := tailJump e fq52 pc52
+  refine ⟨_, join p2832 (join p3236 (join p3640 (join p4044 (join p4448 (join p4852 post))))),
+    branchedFrame fq52 _, read_put _ _ _, ?_, ?_⟩
+  · exact (read_put_other _ .PC .x10 _ (by decide)).trans
+      ((read_put_other _ .nextPC .x10 _ (by decide)).trans q52c)
+  · have stateMem := Quic.CloseTimer.RISCV64.wordMem (stage c q32 32) (maybeError p c c.timer.initial)
+      (p.physical stateLoc) 4 mem
+    have flagMem := Quic.CloseTimer.RISCV64.wordMem (stage c q48 48)
+      (patchWord (maybeError p c c.timer.initial) (p.physical stateLoc) 4) (p.physical flagLoc) finalFlags stateMem
+    refine flagMem.trans ?_
+    unfold prefixMemory prefixStores maybeError
+    split <;> rfl
+
+theorem prefix_equal : PrefixExpected := by
+  intro p c e
+  obtain ⟨s, front, frame, mem, conn, n, pc⟩ := firstTests e
+  by_cases old : 4 ≤ (lifecycle p c).toNat
+  · rw [if_pos old] at pc
+    obtain ⟨t, tail, ff, ret, status, same⟩ := noChange e frame pc
+    refine ⟨t, ?_, ff, ?_⟩
+    · simpa [frontTrace, old] using join front tail
+    · simp [old, ret, status, same.trans mem]
+  · rw [if_neg old] at pc
+    obtain ⟨m, between, frameM, memM, connM, pcM⟩ := recordError e frame mem n conn pc
+    obtain ⟨t, back, frameT, tail, finalConn, memT⟩ := drainTail e frameM memM connM pcM
+    refine ⟨t, ?_, frameT, ?_⟩
+    · simpa [frontTrace, old, tailTrace, errorTrace, List.append_assoc] using join front (join between back)
+    · simp [old, tail, finalConn, memT]
+
+end Quic.ConnDrain.RISCV64
