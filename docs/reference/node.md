@@ -1369,30 +1369,57 @@ Gives the handle of a stream.
 ### Signature
 
 ```
-quic_stream_handle(stream) -> handle
+quic_stream_handle(state, stream, handle) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
+| `state` | input | base of an initialized state, including the eight-byte stream table offset at byte 928 |
+| `stream` | input | aligned address of a valid 352-byte slot from that state's stream table |
+| `handle` | output | separately owned, eight-byte aligned, writable word |
 
-### Function never
+### Requirements
 
-- Makes an OS call.
+- The state and slot obey the initialized layout from `include/state.inc`. The state region and the slot address do not wrap. The stream table offset and the slot's first four bytes are readable and stable for the call. The output is disjoint from the state, instruction spans and live stack.
+- The call returns status 0 and writes the slot index to bits 0–31 and the slot's full unsigned generation to bits 32–63 in little-endian order. All other caller-owned memory and the state are preserved. The result's ownership stays with the caller.
+- The caller supplies the fixed accessible output extent. This interface has no detectable capacity shortage or additional error status.
+- Read, write, fetch and retirement observations depend on public addresses and the admitted stream call profile. The stream stride is a public constant. Only the returned handle discloses the generation.
+- The wrapper calls the linked local `quic_handle` with the projected table address, fixed stream stride word, computed state-relative slot offset word and the caller's output. The linked callee completes the handle store and returns status 0. There are no OS operations, queued effects, or external commit points.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The maximum private stack use is 32 bytes below the input stack pointer on all three ISAs. x86-64 also reads its incoming eight-byte continuation. ARM64 uses a frame record. RISC-V saves the incoming return address in the private frame.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_stream_handle`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `stream`.
+- Convention: core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `state`, `stream`, `handle`. Return status uses the integer return register.
+
+### Calls
+
+The five sites in `quic_stream_tell` call after reserving and allocating their actions. Each passes the state base and current valid stream slot maintained by its enclosing stream loop. Each supplies the action's aligned `QUIC_ACT_STREAM` word as output. The action storage is separate from the state and active stack. The data site uses the reserved variable-size record and the other sites use their fixed-size records, each of which contains the entire handle word.
+
+| Action | Where the result is used |
+|---|---|
+| `STREAM_OPENED` | Publishes the new stream together with the connection handle and stream tag. |
+| `STREAM_DATA` | Identifies the stream for the copied data and count. |
+| `STREAM_FIN` | Identifies the stream before the receive flags mark FIN as reported. |
+| `STREAM_RESET` | Identifies the stream for the reset code before the reset flags advance. |
+| `STREAM_ACKED` | Identifies the stream for the acknowledged delta before advancing the reported count. |
+
+### Reference
+
+`Quic.StreamHandle.run` in `lean/Reference/QuicStreamHandle.lean` derives the expected result from the repository's internal stream slot layout and handle requirements. The reference source is frozen at `1545ef588bf47a6b628c7254e9279a63bc4f60cd`.
+
+### Vectors and linked artifacts
+
+The focused vectors cover every supported stream index from 0 through 1,048,575 with generations 0, 1, 65,535, 2³¹ and 2³²−1. The machine fixture checks zero status, the output word, the adjacent canaries and representative state and slot words. The Linux x86-64 runner, Linux ARM64 runner, Linux RISC-V runner and macOS ARM64 runner each passed all 5,242,880 focused cases. The Lean fixture in `tests/verification/QuicStreamHandleVectors.lean` checked the same inputs and expected status and value.
+
+The seven linked artifacts are recorded in `integration/quic-stream-handle-linked-620a609.json` in the verification workspace, with SHA-256 `3900e8bcce78392c88b4d86c07a0554ef7cc7d641be48af74b2c0ddf14252405`. `lean/Expected/QuicStreamHandleImages.lean` records the exact wrapper image and the five incoming argument, call and rejoin windows for each profile. The proofs in `lean/Proofs/QuicStreamHandleReference.lean` check the linked call destinations, byte equality with the existing checked `quic_handle` body, and the arithmetic connection to the independent reference.
 
 ## Function `quic_conn_index`
 
