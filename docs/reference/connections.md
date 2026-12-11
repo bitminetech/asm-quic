@@ -396,31 +396,59 @@ Drains a connection the peer closed or reset: it sends nothing for 3 PTO (RFC 90
 ### Signature
 
 ```
-quic_conn_drain(conn, error)
+quic_conn_drain(conn, now, error) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
-| `error` | input | u64: the QUIC error code of the peer |
+| `conn` | state | 2,520-byte connection slot |
+| `now` | input | 8-byte unsigned little-endian monotonic clock snapshot in microseconds |
+| `error` | input | 8-byte unsigned little-endian peer QUIC error code |
+
+### Caller must
+
+- Supply 8-byte-aligned accessible buffers with the connection slot, the
+  input words, the callee stack, and executable code disjoint.
+- Own the connection slot for the duration of the call and keep the input
+  words stable. Supply a core ABI stack and return address.
+- Treat the argument addresses, connection lifecycle state, timing words,
+  clock snapshot, and call timing as public. The error and unrelated connection
+  contents do not determine control flow or memory access addresses.
+
+### Function does
+
+- Leaves the connection unchanged if the state is draining or greater.
+- Preserves the stored error when the state is closing. In an earlier state,
+  records the supplied peer error.
+- Enters draining, sets `CF_GONE`, clears `CF_CLOSE_FRAME`, and passes the
+  connection and snapshot to the checked `quic_close_timer`. That routine
+  resets PTO backoff, sets the three-PTO close deadline with saturation, and
+  cancels the loss and ping timers.
+- Returns `QUIC_OK` (0).
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, retains an argument, or publishes external work.
+- Changes any connection word other than the state, flags, error, and the four
+  timer words updated by `quic_close_timer`.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack including the timer and nested PTO is at most 56 bytes on x86-64
+  (including the return addresses) and 48 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_conn_drain`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `conn`, `error`.
+- Argument order: `conn`, `now`, `error`. There are no output buffers.
+
+### Reference
+
+- [Drain transition reference](../../lean/Reference/QuicConnDrain.lean).
 
 ## Function `quic_close_timer`
 
