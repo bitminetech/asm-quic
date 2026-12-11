@@ -65,8 +65,14 @@ LOCAL_FUNCTION quic_conn_new
     imul    $1000, %rax, %rax
     mov     %rax, C_IDLE_US(%rbx)
     /* Our connection ID. */
-    mov     %rbx, %rdi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    lea     ST_CONN_OFF(%r15), %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_conn_index
+    mov     40(%rsp), %rax
     movw    %ax, C_LCID(%rbx)
     movl    C_GEN(%rbx), %eax
     movw    %ax, (C_LCID + 2)(%rbx)

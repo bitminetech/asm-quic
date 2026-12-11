@@ -71,8 +71,13 @@ LOCAL_FUNCTION quic_conn_new
     mul     t0, t0, t1
     SDX     t0, s1, C_IDLE_US
     /* Our connection ID. */
-    mv      a0, s1
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    addi    a0, s9, ST_CONN_OFF
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_conn_index
+    ld      a0, (FL + 8)(sp)
     sh      a0, C_LCID(s1)
     lwu     t0, C_GEN(s1)
     sh      t0, (C_LCID + 2)(s1)

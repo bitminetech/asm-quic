@@ -17,7 +17,7 @@
  * rbp id, r12 local, r13 the stream.
  */
 LOCAL_FUNCTION quic_stream_new
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     $ST_STREAM_OFF, %edi
@@ -27,8 +27,14 @@ LOCAL_FUNCTION quic_stream_new
     test    %rax, %rax
     jz      9f
     mov     %rax, %r13
-    mov     %rbx, %rdi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    lea     ST_CONN_OFF(%r15), %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_conn_index
+    mov     40(%rsp), %rax
     mov     %rax, S_CONN(%r13)
     movl    C_GEN(%rbx), %eax
     mov     %rax, S_CONN_GEN(%r13)
@@ -52,7 +58,7 @@ LOCAL_FUNCTION quic_stream_new
     call    quic_stream_index
     mov     %rax, C_STREAM_HEAD(%rbx)
     mov     %r13, %rax
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_stream_new
 
 /*

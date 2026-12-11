@@ -391,15 +391,22 @@ LOCAL_FUNCTION quic_stream_handle
     UNFRAME
 END_FUNCTION quic_stream_handle
 
-/* quic_conn_index(conn) -> the slot index of a connection. A leaf. */
+/* Map a connection slot offset to its index in the connection table.
+ * All three operands are pointers to u64 words. On valid slots the delta
+ * is 2520 * index, where index < 65536. Since 2520 * 106523 = 2^28 + 2504,
+ * multiplying by 106523 and shifting right by 28 recovers the index.
+ */
+.if C_SIZE != 2520
+.error "quic_conn_index reciprocal requires a 2520-byte stride"
+.endif
 LOCAL_FUNCTION quic_conn_index
     UNWIND_END_PROLOGUE
-    mov     %rdi, %rax
-    sub     ST_CONN_OFF(%r15), %rax
-    sub     %r15, %rax
-    xor     %edx, %edx
-    mov     $C_SIZE, %ecx
-    div     %rcx
+    mov     (%rsi), %rax
+    sub     (%rdi), %rax
+    imul    $106523, %rax, %rax
+    shr     $28, %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_conn_index
 

@@ -16,7 +16,7 @@
  * NONE), linked first in its list; 0 when no slot is free. s1 the connection.
  */
 LOCAL_FUNCTION quic_stream_new
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     mv      s2, a0
     mv      s3, a1
     li      a0, ST_STREAM_OFF
@@ -25,8 +25,13 @@ LOCAL_FUNCTION quic_stream_new
     call    quic_alloc_slot
     beqz    a0, 9f
     mv      s4, a0
-    mv      a0, s1
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    addi    a0, s9, ST_CONN_OFF
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_conn_index
+    ld      a0, (FL + 8)(sp)
     sd      a0, S_CONN(s4)
     lwu     t0, C_GEN(s1)
     sd      t0, S_CONN_GEN(s4)
@@ -49,7 +54,7 @@ LOCAL_FUNCTION quic_stream_new
     call    quic_stream_index
     SDX     a0, s1, C_STREAM_HEAD
     mv      a0, s4
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_stream_new
 
 /*

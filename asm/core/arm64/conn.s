@@ -71,8 +71,13 @@ LOCAL_FUNCTION quic_conn_new
     mul     x9, x9, x10
     str     x9, [x19, #C_IDLE_US]
     /* Our connection ID. */
-    mov     x0, x19
+    sub     x9, x19, x27
+    str     x9, [sp, #96]
+    add     x0, x27, #ST_CONN_OFF
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      quic_conn_index
+    ldr     x0, [sp, #104]
     strh    w0, [x19, #C_LCID]
     ldr     w9, [x19, #C_GEN]
     strh    w9, [x19, #(C_LCID + 2)]
