@@ -74,12 +74,12 @@ static void due_ack(unsigned id)
     put(sp + SP_RANGES + 8, 3);
 }
 
-static int recorded(unsigned index, unsigned id)
+static int recorded(unsigned index, unsigned id, Word provenance)
 {
     const Word off = entry(index);
     return get(off + QPH_PN) == 7 + id &&
            get(off + QPH_TIME) == NOW &&
-           get(off + QPH_INFO) == id;
+           get(off + QPH_INFO) == (id | provenance);
 }
 
 static Word build(Word room)
@@ -117,7 +117,7 @@ int run(void)
         get(DESC + QPH_COUNT) != 3 || get(CONN + C_SENT_COUNT) != 0)
         return 1;
     for (unsigned id = INITIAL; id <= APP; ++id)
-        if (!recorded(id, id) || get(space(id) + SP_NEXT_PN) != 8 + id)
+        if (!recorded(id, id, QPH_NONELICITING) || get(space(id) + SP_NEXT_PN) != 8 + id)
             return 2;
 
     /* With only two history slots and no available heap, return the
@@ -126,8 +126,8 @@ int run(void)
     for (unsigned id = INITIAL; id <= APP; ++id)
         due_ack(id);
     if (build(DATAGRAM) || !read_word(outcome, QDG_LEN) ||
-        get(DESC + QPH_COUNT) != 2 || !recorded(0, INITIAL) ||
-        !recorded(1, HANDSHAKE) || get(CONN + C_SENT_COUNT) != 0 ||
+        get(DESC + QPH_COUNT) != 2 || !recorded(0, INITIAL, QPH_NONELICITING) ||
+        !recorded(1, HANDSHAKE, QPH_NONELICITING) || get(CONN + C_SENT_COUNT) != 0 ||
         get(space(APP) + SP_NEXT_PN) != 9 ||
         get(space(APP) + SP_ACK_COUNT) != 1 ||
         !(get(space(APP) + SP_FLAGS) & SPF_ACK_NOW))
@@ -149,7 +149,7 @@ int run(void)
     put(space(HANDSHAKE) + SP_FLAGS, SPF_TX | SPF_PROBE);
     put(space(APP) + SP_FLAGS, SPF_TX | SPF_PROBE);
     if (build(DATAGRAM) || get(DESC + QPH_COUNT) != 1 ||
-        !recorded(0, HANDSHAKE) || get(CONN + C_SENT_COUNT) != RING_CAP ||
+        !recorded(0, HANDSHAKE, 0) || get(CONN + C_SENT_COUNT) != RING_CAP ||
         get(space(APP) + SP_NEXT_PN) != 9 ||
         !(get(space(APP) + SP_FLAGS) & SPF_PROBE))
         return 6;
@@ -157,7 +157,7 @@ int run(void)
     /* The fresh call may still send a pure ACK with a full flight ring. */
     due_ack(APP);
     if (build(DATAGRAM) || get(DESC + QPH_COUNT) != 2 ||
-        !recorded(1, APP) || get(CONN + C_SENT_COUNT) != RING_CAP)
+        !recorded(1, APP, QPH_NONELICITING) || get(CONN + C_SENT_COUNT) != RING_CAP)
         return 7;
     return 0;
 }
