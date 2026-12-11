@@ -273,7 +273,7 @@ private theorem loopTrace_length (base space : Word) (cursor fuel : Nat) :
     change 10 + 10 * fuel = _
     omega
 
-private theorem trace_length (base : Word) (s : State) :
+theorem trace_length (base : Word) (s : State) :
     (callTrace base s).length = callSteps s ∧ callSteps s ≤ 124 := by
   unfold callTrace callSteps entryTrace
   by_cases big : 12 < (count s).toNat

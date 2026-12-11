@@ -473,7 +473,7 @@ private theorem loopTrace_length (c : RunContext) (i fuel : Nat) : (loopTrace c 
     change 10+10*fuel = _
     omega
 
-private theorem callTrace_length (c : RunContext) : (callTrace c).length = callSteps c := by
+theorem callTrace_length (c : RunContext) : (callTrace c).length = callSteps c := by
   let n := (count c).toNat
   let i := (index c).toNat
   by_cases large : 12 < n
@@ -540,7 +540,7 @@ theorem call_traced : CallTraceExpected := by
   subst t
   exact ⟨u, trace, returned, mem⟩
 
-private theorem callTrace_public (c d : RunContext) (base : c.base = d.base) (space : c.space = d.space)
+theorem callTrace_public (c d : RunContext) (base : c.base = d.base) (space : c.space = d.space)
     (indexPtr : c.indexPtr = d.indexPtr) (nr : count c = count d) (idx : index c = index d) :
     callTrace c = callTrace d := by
   have evt (off : Nat) (data : Option Access) : event c off data = event d off data := by
