@@ -283,4 +283,121 @@ theorem copy_iteration_equal : CopyIterationExpected := by
     simp [t, d, c, b, ptr, State.setPState, State.setMem, State.setPC, State.writeReg64,
       State.readReg64, RegFile.read, RegFile.write, h0, h1, h4]
 
+private theorem appendWalk {base : Word} {s t u : State} {left right : List Observation}
+    (walk : Fetched base s left t) (rest : Fetched base t right u) :
+    Fetched base s (left ++ right) u := by
+  induction walk with
+  | done => exact rest
+  | next live fetch _ induction => exact .next live fetch (induction rest)
+
+private theorem copyAtZero (a : Word) : copyAt a 0 = a := BitVec.add_zero a
+
+private theorem copyAtNext (a : Word) (i : Nat) :
+    copyAt (a + 1) i = copyAt a (i + 1) := by
+  simp only [copyAt, BitVec.ofNat_add, BitVec.add_assoc, Nat.add_comm i]
+  rfl
+
+private theorem writeByteElsewhere {m : Memory} {a b : Word} {v : BitVec 8} (ne : a ≠ b) :
+    (m.write8 b v).cells a = m.cells a := by simp [Memory.write8, ne]
+
+private theorem sameReadByte {m n : Memory} {a : Word} (same : m.cells a = n.cells a) :
+    m.read8 a = n.read8 a := by simp [Memory.read8, same]
+
+private theorem sameReadableByte {m n : Memory} {a : Word} (same : m.cells a = n.cells a) :
+    m.canRead a 1 = n.canRead a 1 := by
+  simp [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree, Memory.perm, Memory.isLazyFree, same]
+
+private theorem sameWritableByte {m n : Memory} {a : Word} (same : m.cells a = n.cells a) :
+    m.canWrite a 1 = n.canWrite a 1 := by
+  simp [Memory.canWrite, Memory.allPerm, Memory.perm, same]
+
+private theorem copyBytesReads {m n : Memory} {src dst : Word} (count : Nat) (initial : Memory)
+    (same : ∀ i, i < count → m.read8 (copyAt src i) = n.read8 (copyAt src i)) :
+    copyBytes m src dst count initial = copyBytes n src dst count initial := by
+  induction count generalizing src dst initial with
+  | zero => rfl
+  | succ count ih =>
+    have first := same 0 (by omega)
+    rw [copyAtZero] at first
+    simp only [copyBytes, first]
+    exact ih _ (by intro i hi; rw [copyAtNext]; exact same _ (by omega))
+
+theorem copy_loop_equal : CopyLoopExpected := by
+  intro base stage s count
+  induction count generalizing s with
+  | zero => exact fun e => False.elim (Nat.not_lt_zero 0 e.nonempty)
+  | succ n ih =>
+    intro e
+    have head : CopyIterationEntry base stage s := by
+      refine ⟨e.image, e.pc, e.live, ?_, ?_, ?_⟩
+      · simpa only [copyAtZero] using e.readable 0 (by omega)
+      · simpa only [copyAtZero] using e.writable 0 (by omega)
+      · intro j hj
+        simpa only [copyAtZero] using e.codeSeparate j hj 0 (by omega)
+    obtain ⟨q, walk, pc, live, sp, memory, dest, src, preserved⟩ := copy_iteration_equal base stage s head
+    have endReg : ptr q 3 = ptr s 3 := preserved 3 (by decide) (by decide) (by decide)
+    by_cases done : n = 0
+    · subst n
+      have exit : ptr s 0 + 1 = ptr s 3 := e.last.symm
+      rw [if_pos exit] at pc
+      exact ⟨q, walk, pc, live, sp, memory, dest, src, preserved⟩
+    · have again : ptr s 0 + 1 ≠ ptr s 3 := by
+        rw [e.last, copyAt]
+        intro eq
+        have one : (1#64) = BitVec.ofNat 64 (n + 1) := by bv_omega
+        have sizes := congrArg BitVec.toNat one
+        simp only [BitVec.toNat_ofNat] at sizes
+        have size : n + 1 < 2^64 := by have := e.bounded; omega
+        have normalized := Nat.mod_eq_of_lt size
+        rw [normalized] at sizes
+        change 1 = n + 1 at sizes
+        omega
+      rw [if_neg again] at pc
+      have inputCells (i : Nat) (hi : i < n) :
+          q.mem.cells (copyAt (ptr q 1) i) = s.mem.cells (copyAt (ptr q 1) i) := by
+        rw [memory]
+        apply writeByteElsewhere
+        rw [src, copyAtNext, ← copyAtZero (ptr s 0)]
+        exact e.inputSeparate (i + 1) (by omega) 0 (by omega)
+      have next : CopyLoopEntry base stage q n := by
+        refine ⟨?_, pc, live, by omega, by have := e.bounded; omega, ?_, ?_, ?_, ?_, ?_⟩
+        · rw [memory]
+          exact copyImage _ e.image head.codeSeparate
+        · rw [endReg, dest, copyAtNext]
+          exact e.last
+        · intro i hi
+          rw [sameReadableByte (inputCells i hi), src, copyAtNext]
+          exact e.readable (i + 1) (by omega)
+        · intro i hi
+          have distinct : copyAt (ptr q 0) i ≠ ptr s 0 := by
+            rw [dest, copyAtNext, copyAt]
+            intro eq
+            have zero : BitVec.ofNat 64 (i + 1) = 0#64 := by bv_omega
+            have lengths := congrArg BitVec.toNat zero
+            rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := e.bounded; omega)] at lengths
+            change i + 1 = 0 at lengths
+            omega
+          have cell : q.mem.cells (copyAt (ptr q 0) i) = s.mem.cells (copyAt (ptr q 0) i) := by
+            rw [memory]
+            exact writeByteElsewhere distinct
+          rw [sameWritableByte cell, dest, copyAtNext]
+          exact e.writable (i + 1) (by omega)
+        · intro j hj i hi
+          rw [dest, copyAtNext]
+          exact e.codeSeparate j hj (i + 1) (by omega)
+        · intro i hi j hj
+          rw [dest, src, copyAtNext, copyAtNext]
+          exact e.inputSeparate (i + 1) (by omega) (j + 1) (by omega)
+      obtain ⟨t, rest, exit, trun, tsp, bytes, td, ts, regs⟩ := ih q next
+      refine ⟨t, ?_, exit, trun, tsp.trans sp, ?_, ?_, ?_, ?_⟩
+      · rw [src, dest] at rest
+        exact appendWalk walk rest
+      · have sources := copyBytesReads (dst := ptr q 0) n q.mem (fun i hi => sameReadByte (inputCells i hi))
+        rw [bytes, sources, src, dest, memory]
+        rfl
+      · rw [td, dest, copyAtNext]
+      · rw [ts, src, copyAtNext]
+      · intro i h0 h1 h4
+        exact (regs i h0 h1 h4).trans (preserved i h0 h1 h4)
+
 end Quic.TPInt.ARM64
