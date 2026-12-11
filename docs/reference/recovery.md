@@ -930,9 +930,9 @@ quic_detect_loss(state, request) -> status
 
 The connection offset names a full connection record in the state. The ring
 contains at most its capacity in occupied records. Each live record has a valid
-space and at most six frame references. The live ring records every pending
-packet, including ACK-only packets, in nondecreasing send-time order. State-relative
-spans lie within the state allocation and all address arithmetic respects its extent.
+space and at most six frame references. Live records are in nondecreasing
+send-time order. State-relative spans lie within the state allocation and all
+address arithmetic respects its extent.
 
 A nonempty ring ends with a `QPH_SIZE` trailer at
 `C_SENT + SR_SIZE * C_SENT_CAP`. The trailer names the state-relative history
@@ -973,6 +973,17 @@ read-only during loss detection.
 - Symbol: `quic_detect_loss`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order is `state`, then `request`.
+
+### Proofs
+
+- Checked development artifacts at `319d5211` cover the fetched ARM64
+  nonempty scan and return in `12fe8844`, with named retirement and ownership
+  premises. The ARM64 proof uses the linked `quic_space`, `quic_record_at`,
+  `quic_cc_lost` and persistent-congestion transitions.
+- For the portable retirement ABI in `8cf85f8`, scoped checks cover the x86-64
+  retirement call and selected threshold and deadline instructions on x86-64
+  and RISC-V. Whole-function equality still requires the linked retirement
+  semantics and remaining per-ISA composition.
 
 ## Function `quic_cc_acked`
 
