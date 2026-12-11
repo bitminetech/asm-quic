@@ -323,6 +323,14 @@ quic_der_digits(p, n, number) -> status
 
 - The [Lean reference](../../lean/Reference/QuicDerDigits.lean) encodes the value from [ETHLIB decimal](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean#L131-L137).
 
+### Proof claims
+
+- `equal` for Linux, Windows and macOS on ARM64. [Expected statements](../../lean/Expected/QuicDerDigitsARM64Baseline.lean)
+- `equal` for Linux, Windows and macOS on x86-64. [Expected statements](../../lean/Expected/QuicDerDigitsX86_64Baseline.lean)
+- `equal` for Linux on RV64GC. [Expected statement](../../lean/Expected/QuicDerDigitsRISCV64Baseline.lean)
+
+[Linked build and proof evidence](../formal/quic-der-digits.md)
+
 ## Function `quic_der_time`
 
 Reads a UTCTime or a GeneralizedTime as a Unix time in seconds (RFC 5280 section 4.1.2.5).
