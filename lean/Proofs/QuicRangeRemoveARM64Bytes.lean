@@ -1,0 +1,186 @@
+import Expected.QuicRangeRemoveARM64Bytes
+import Proofs.QuicRangeRemoveReference
+import Std.Tactic.BVDecide
+
+namespace Quic.RangeRemove.ARM64
+open Arm64
+
+private theorem read8_write8_same (m : Memory) (p : Word) (v : BitVec 8) :
+    (m.write8 p v).read8 p = v := by
+  simp [Memory.read8, Memory.write8]
+
+private theorem read8_write8_other (m : Memory) (p q : Word) (v : BitVec 8) (out : q ≠ p) :
+    (m.write8 p v).read8 q = m.read8 q := by
+  simp [Memory.read8, Memory.write8, out]
+
+private theorem read8_write64_other (m : Memory) (p q v : Word)
+    (outside : ∀ k : Nat, k < 8 → q ≠ p + BitVec.ofNat 64 k) :
+    (m.write64 p v).read8 q = m.read8 q := by
+  unfold Memory.write64
+  rw [read8_write8_other _ _ _ _ (outside 7 (by decide)),
+    read8_write8_other _ _ _ _ (outside 6 (by decide)),
+    read8_write8_other _ _ _ _ (outside 5 (by decide)),
+    read8_write8_other _ _ _ _ (outside 4 (by decide)),
+    read8_write8_other _ _ _ _ (outside 3 (by decide)),
+    read8_write8_other _ _ _ _ (outside 2 (by decide)),
+    read8_write8_other _ _ _ _ (outside 1 (by decide)),
+    read8_write8_other _ _ _ _ (outside 0 (by decide))]
+
+private theorem read8_write64_same (m : Memory) (p v : Word) (k : Nat) (lt : k < 8) :
+    (m.write64 p v).read8 (p + BitVec.ofNat 64 k) = v.extractLsb' (8*k) 8 := by
+  have different (i j : Word) (h : i ≠ j) : p + i ≠ p + j := by
+    intro eq
+    apply h
+    bv_omega
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+  rcases cases with h | h | h | h | h | h | h | h <;> subst k <;>
+    simp [Memory.write64, read8_write8_same, read8_write8_other, different]
+
+private theorem extract_read64 (m : Memory) (p : Word) (k : Nat) (lt : k < 8) :
+    (m.read64 p).extractLsb' (8*k) 8 = m.read8 (p + BitVec.ofNat 64 k) := by
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+  rcases cases with h | h | h | h | h | h | h | h <;> subst k <;>
+    simp only [Memory.read64, BitVec.add_zero]
+  all_goals
+    generalize m.read8 p = b0
+    generalize m.read8 (p + 1#64) = b1
+    generalize m.read8 (p + 2#64) = b2
+    generalize m.read8 (p + 3#64) = b3
+    generalize m.read8 (p + 4#64) = b4
+    generalize m.read8 (p + 5#64) = b5
+    generalize m.read8 (p + 6#64) = b6
+    generalize m.read8 (p + 7#64) = b7
+    bv_decide
+
+private theorem write64_bytes (m : Memory) (p : Nat) (v : Word) (fits : p+8 ≤ 2^64) :
+    bytes (m.write64 (BitVec.ofNat 64 p) v) =
+      fun q => if p ≤ q ∧ q < p+8 then UInt8.ofBitVec (v.extractLsb' (8*(q-p)) 8) else bytes m q := by
+  funext q
+  by_cases written : p ≤ q ∧ q < p+8
+  · have byteIdx : q - p < 8 := by omega
+    have addr : BitVec.ofNat 64 q = BitVec.ofNat 64 p + BitVec.ofNat 64 (q-p) := by
+      rw [← BitVec.ofNat_add, show p+(q-p) = q by omega]
+    rw [if_pos written]
+    unfold bytes
+    rw [if_pos (by omega), addr, read8_write64_same _ _ _ _ byteIdx]
+  · rw [if_neg written]
+    unfold bytes
+    by_cases representable : q < 2^64
+    · rw [if_pos representable, if_pos representable, read8_write64_other]
+      intro k hk eq
+      rw [← BitVec.ofNat_add] at eq
+      have natEq := congrArg BitVec.toNat eq
+      simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt representable, Nat.mod_eq_of_lt (show p+k < 2^64 by omega)] at natEq
+      exact written ⟨by omega, by omega⟩
+    · rw [if_neg representable, if_neg representable]
+
+private theorem read64_byte_view (m : Memory) (p k : Nat)
+    (kByte : k < 8) (fits : p+k < 2^64) :
+    UInt8.ofBitVec ((m.read64 (BitVec.ofNat 64 p)).extractLsb' (8*k) 8) = bytes m (p+k) := by
+  rw [extract_read64 _ _ _ kByte]
+  simp [bytes, fits, BitVec.ofNat_add]
+
+private theorem rangeAddr_nat (space : Word) (j : Nat) :
+    rangeAddr space j = BitVec.ofNat 64 (slotAddress space.toNat j) := by
+  unfold rangeAddr slotAddress
+  rw [BitVec.ofNat_add, BitVec.ofNat_add, BitVec.ofNat_toNat]
+  rfl
+
+private theorem copyRange_bytes (m : Memory) (space : Word) (cursor : Nat)
+    (fits : space.toNat + spaceSize ≤ 2^64) (bound : cursor + 1 < 12) :
+    bytes (copyRange m space cursor) = copySlot (bytes m) space.toNat cursor := by
+  let p := slotAddress space.toNat cursor
+  let source := p + 16
+  have fit : p+32 ≤ 2^64 := by
+    unfold p slotAddress
+    unfold spaceSize at fits
+    omega
+  have sourceAddr : slotAddress space.toNat (cursor+1) = source := by
+    simp [source, p, slotAddress]
+    omega
+  unfold copyRange
+  rw [rangeAddr_nat, rangeAddr_nat, sourceAddr]
+  change bytes ((m.write64 (BitVec.ofNat 64 p) (m.read64 (BitVec.ofNat 64 source))).write64
+    (BitVec.ofNat 64 p + 8) (m.read64 (BitVec.ofNat 64 source + 8))) = _
+  have secondDst : BitVec.ofNat 64 p + 8 = BitVec.ofNat 64 (p+8) := by exact (BitVec.ofNat_add _ _).symm
+  have secondSrc : BitVec.ofNat 64 source + 8 = BitVec.ofNat 64 (source+8) := by exact (BitVec.ofNat_add _ _).symm
+  rw [secondDst, secondSrc, write64_bytes _ _ _ (by omega), write64_bytes _ _ _ (by omega)]
+  funext q
+  change (if p+8 ≤ q ∧ q < p+8+8 then
+      UInt8.ofBitVec ((m.read64 (BitVec.ofNat 64 (source+8))).extractLsb' (8*(q-(p+8))) 8)
+    else if p ≤ q ∧ q < p+8 then
+      UInt8.ofBitVec ((m.read64 (BitVec.ofNat 64 source)).extractLsb' (8*(q-p)) 8)
+    else bytes m q) = _
+  change _ = if p ≤ q ∧ q < slotAddress space.toNat (cursor+1) then bytes m (q+16) else bytes m q
+  rw [sourceAddr]
+  by_cases hi : p+8 ≤ q ∧ q < p+8+8
+  · rw [if_pos hi, if_pos (show p ≤ q ∧ q < source by unfold source; omega),
+      read64_byte_view _ _ _ (by omega) (by unfold source; omega)]
+    congr 1
+    unfold source
+    omega
+  · rw [if_neg hi]
+    by_cases lo : p ≤ q ∧ q < p+8
+    · rw [if_pos lo, if_pos (show p ≤ q ∧ q < source by unfold source; omega),
+        read64_byte_view _ _ _ (by omega) (by unfold source; omega)]
+      congr 1
+      unfold source
+      omega
+    · rw [if_neg lo, if_neg (show ¬ (p ≤ q ∧ q < source) by unfold source; omega)]
+
+private theorem copyRanges_bytes (m : Memory) (space : Word) (cursor fuel : Nat)
+    (fits : space.toNat + spaceSize ≤ 2^64) (bound : cursor + fuel < 12) :
+    bytes (copyRanges space cursor m fuel) = copySlots space.toNat cursor (bytes m) fuel := by
+  induction fuel generalizing cursor m with
+  | zero => rfl
+  | succ fuel ih =>
+    rw [copyRanges, copySlots, ih _ _ (by omega), copyRange_bytes _ _ _ fits (by omega)]
+
+private theorem littleByte (v : Word) (k : Nat) :
+    UInt8.ofBitVec (v.extractLsb' (8*k) 8) = UInt8.ofNat (v.toNat / 256^k) := by
+  change UInt8.ofBitVec _ = UInt8.ofBitVec (BitVec.ofNat 8 _)
+  congr 1
+  apply BitVec.eq_of_toNat_eq
+  simp [BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow, Nat.pow_mul]
+
+theorem byte_bridge : BytesExpected := by
+  intro s fits
+  let n := (count s).toNat
+  let i := (index s).toNat
+  let space := s.readReg64 (.gpr 0)
+  by_cases ok : n ≤ 12 ∧ i < n
+  · have arithmetic : (count s - 1).toNat = n - 1 := by
+      simp only [BitVec.toNat_sub]
+      change (2^64 - 1 + n) % 2^64 = n - 1
+      omega
+    have countAddress : space + 72 = BitVec.ofNat 64 (space.toNat + countOffset) := by
+      rw [BitVec.ofNat_add, BitVec.ofNat_toNat]
+      rfl
+    have countFits : space.toNat + countOffset + 8 ≤ 2^64 := by
+      unfold countOffset
+      change space.toNat + 496 ≤ 2^64 at fits
+      omega
+    have valid : n ≤ capacity ∧ i < n := ok
+    have active : i + (n - 1 - i) < 12 := by omega
+    let moved := copyRanges space i s.mem (n - 1 - i)
+    have viewMoved : bytes moved = copySlots space.toNat i (bytes s.mem) (n - 1 - i) :=
+      copyRanges_bytes s.mem space i (n - 1 - i) fits active
+    change bytes (if n ≤ 12 ∧ i < n then moved.write64 (space+72) (count s-1) else s.mem) = _
+    rw [if_pos ok, countAddress, write64_bytes _ _ _ countFits]
+    funext address
+    have reference := (loop_refines_reference (bytes s.mem) space.toNat n i).2 address
+    rw [← reference]
+    unfold remove
+    rw [if_pos valid]
+    change (if space.toNat + countOffset ≤ address ∧ address < space.toNat + countOffset+8 then
+        UInt8.ofBitVec ((count s-1).extractLsb' (8*(address-(space.toNat+countOffset))) 8)
+      else bytes moved address) =
+      storeCount (copySlots space.toNat i (bytes s.mem) (n - 1 - i)) space.toNat (n-1) address
+    simp only [storeCount, littleByte, arithmetic, viewMoved]
+  · have bad : ¬ (n ≤ capacity ∧ i < n) := ok
+    funext address
+    change bytes (if n ≤ 12 ∧ i < n then _ else s.mem) address = memoryAfter (bytes s.mem) space.toNat n i address
+    rw [if_neg ok]
+    simp [memoryAfter, Quic.RangeRemove.status, bad]
+
+end Quic.RangeRemove.ARM64
