@@ -13,11 +13,16 @@ args = parser.parse_args()
 manifest = json.loads(args.linked_image_manifest.read_text())
 root = Path(__file__).resolve().parents[2]
 model = (root / "lean/Models/QuicDatagramARM64Publication.lean").read_text()
-words = re.search(r"def words : List \(BitVec 32\) := \[([^\]]+)\]", model)[1]
-expected = b"".join(struct.pack("<I", int(word, 16)) for word in words.split(","))
+def encoded(name):
+    declaration = rf"def {name} : List \(BitVec 32\) := \[([^\]]+)\]"
+    words = re.search(declaration, model)[1]
+    return b"".join(struct.pack("<I", int(word, 16)) for word in words.split(","))
+
+
+expected = encoded("classificationWords") + encoded("words")
 start = 0x240
 for profile in ("linux-arm64", "macos-arm64", "windows-arm64"):
     image = bytes.fromhex(manifest[profile]["image"])
     if image[start:start + len(expected)] != expected:
-        raise SystemExit(f"{profile} quic_datagram publication image differs from the Lean model")
-    print(f"{profile} publication bytes match")
+        raise SystemExit(f"{profile} quic_datagram classification and publication bytes differ from the Lean model")
+    print(f"{profile} classification and publication bytes match")

@@ -40,7 +40,8 @@ theorem encode_space_preserves_ack_clear (now : Nat) (packet : Packet) :
 theorem history_info_classifies (packet : Packet) :
     PackedHistoryInfo packet (historyInfo packet) := by
   obtain ⟨_, space, eliciting⟩ := packet
-  cases space <;> cases eliciting <;> decide +kernel
+  cases space <;> cases eliciting <;>
+    simp [PackedHistoryInfo, historyInfo, Quic.Space.PacketNumberSpace.index]
 
 #print axioms history_info_classifies
 #print axioms publish_count_and_capacity

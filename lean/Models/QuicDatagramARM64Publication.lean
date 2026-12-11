@@ -4,18 +4,27 @@ namespace Quic.Datagram.ARM64
 
 open Arm64
 
-/-- Four publication words at quic_datagram + 0x240 in the Linux ARM64
-linked sender image for 8beeae4fb3cd5508393a11bf3af78d795f8fd95e.
+/-- Four publication words at quic_datagram + 0x250 in the Linux ARM64
+linked sender image for ddf0f2b4.
 The words also match the three assembled ARM64 object profiles. -/
 def words : List (BitVec 32) := [0xa900354c, 0xf900094e, 0x9100056b, 0xf900092b]
 
+def classificationWords : List (BitVec 32) := [0xf940174f, 0x927f01ef, 0xd27f01ef, 0xaa0f09ce]
+
 def program (base : Word) : Program := Program.ofWords base words
 
-def HasImage (base : Word) (memory : Memory) : Prop :=
+def Image (words : List (BitVec 32)) (base : Word) (memory : Memory) : Prop :=
   ∀ i : Fin words.length,
     let address := base + BitVec.ofNat 64 (4 * i.val)
     address.toNat % 4 = 0 ∧ memory.canExec address 4 = true ∧
       memory.read32 address = words[i.val]
+
+def HasImage := Image words
+
+def flagsLoad : Instr := .ldr .W64 .X64 false (.gpr 15) (.Offset (.gpr 26) 40)
+def elicitMask : Instr := .logicalImm .W64 .AND (.gpr 15) (.gpr 15) 2
+def elicitInvert : Instr := .logicalImm .W64 .EOR (.gpr 15) (.gpr 15) 2
+def infoCombine : Instr := .logicalShift .W64 .ORR (.gpr 14) (.gpr 14) (.gpr 15) .LSL 2
 
 def pairStore : Instr := .stp .W64 (.gpr 12) (.gpr 13) (.Offset (.gpr 10) 0)
 def infoStore : Instr := .str .X64 (.gpr 14) (.Offset (.gpr 10) 16)
@@ -27,11 +36,11 @@ theorem decode_words :
     decode words[2]! = some countAdd ∧ decode words[3]! = some countStore := by
   decide +kernel
 
-theorem fetched_step (base : Word) (state : State) (i : Fin words.length)
+theorem fetched_step (words : List (BitVec 32)) (base : Word) (state : State) (i : Fin words.length)
     (pc : state.pc = base + BitVec.ofNat 64 (4 * i.val))
-    (image : HasImage base state.mem) (running : state.status = .Running)
+    (image : Image words base state.mem) (running : state.status = .Running)
     (instr : Instr) (decoded : decode words[i.val] = some instr) :
-    Step (program base) state ((program base).evalInst instr state) := by
+    Step (Program.ofWords base words) state ((Program.ofWords base words).evalInst instr state) := by
   apply Step.exec running
   rw [pc]
   obtain ⟨aligned, executable, word⟩ := image i
