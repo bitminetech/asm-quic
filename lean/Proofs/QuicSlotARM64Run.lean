@@ -397,4 +397,26 @@ theorem run : RunExpected := by
         s6, s5, s4, s3, s2, s1, State.setPC, State.setMem, State.setPState, State.writeReg64,
         RegFile.read, RegFile.write, inside, same, empty, h0, h3, h6, h7, h8]
 
+private theorem fetched_unique {base : Word} {s a b : State} {left right : List Observation}
+    (ha : Fetched (program base) s left a) (hb : Fetched (program base) s right b)
+    (len : left.length = right.length) : a = b ∧ left = right := by
+  induction ha generalizing right b with
+  | done => cases hb <;> simp_all
+  | next _ instruction _ ih =>
+    cases hb with
+    | done => simp at len
+    | next _ other remaining =>
+      cases Option.some.inj (instruction.symm.trans other)
+      obtain ⟨rfl, rfl⟩ := ih remaining (Nat.succ.inj len)
+      exact ⟨rfl, rfl⟩
+
+theorem complete : CompleteExpected := by
+  intro base s admitted
+  obtain ⟨expected, result, fetched, rfl, effects⟩ := run base s admitted
+  have len : (expectedTrace base s).length = (executionPath s).length := List.length_map _
+  refine ⟨⟨result, len, fetched⟩, ?_⟩
+  intro trace t actual
+  obtain ⟨rfl, rfl⟩ := fetched_unique fetched actual.2 (len.trans actual.1.symm)
+  exact ⟨rfl, effects⟩
+
 end Quic.Slot.ARM64
