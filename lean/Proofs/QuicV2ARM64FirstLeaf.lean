@@ -5,14 +5,14 @@ open Arm64
 
 private abbrev leaf := Quic.Vget.ARM64.program
 
-private theorem reuseLeaf {base target : Word} {s t : State} {trace : List Quic.Vget.TraceEvent}
+theorem reuseLeaf {base target : Word} {s t : State} {trace : List Quic.Vget.TraceEvent}
     (walk : Quic.Vget.ARM64.Fetched (leaf target) s trace t) :
     Quic.Vget.ARM64.Fetched (program base) s trace t := by
   induction walk with
   | done u => exact .done u
   | next running fetched _ ih => exact .next running fetched ih
 
-private theorem join {p : Program} {s q t : State} {a b : List Quic.Vget.TraceEvent}
+theorem join {p : Program} {s q t : State} {a b : List Quic.Vget.TraceEvent}
     (pre : Quic.Vget.ARM64.Fetched p s a q) (post : Quic.Vget.ARM64.Fetched p q b t) :
     Quic.Vget.ARM64.Fetched p s (a ++ b) t := by
   induction pre with
