@@ -282,53 +282,70 @@ LOCAL_FUNCTION quic_wake_at
 END_FUNCTION quic_wake_at
 
 /*
- * quic_slot(table field, count field, stride, handle) -> the slot of a live
- * handle, or 0: the index is below the count, the generation matches and
- * the slot is in use (a nonzero u32 at offset 4). A leaf.
+ * Look up the handle in a read-only state table. The four scalar inputs
+ * and the slot-offset result are pointers to u64 words. The result is
+ * the state-relative slot offset when live and generation-matched, or 0.
  */
 LOCAL_FUNCTION quic_slot
     UNWIND_END_PROLOGUE
-    add     a4, s9, a1
-    ld      a4, 0(a4)
-    slli    a5, a3, 32
-    srli    a5, a5, 32
-    bgeu    a5, a4, 8f
-    add     a4, s9, a0
-    ld      a4, 0(a4)
-    add     a4, s9, a4
-    mul     a5, a5, a2
-    add     a4, a4, a5
-    lwu     a6, 0(a4)
-    srli    a7, a3, 32
-    bne     a6, a7, 8f
-    lwu     a6, 4(a4)
-    beqz    a6, 8f
-    mv      a0, a4
-    ret
-8:  li      a0, 0
+    ld      a3, 0(a3)
+    ld      a6, 0(a1)
+    slli    a7, a3, 32
+    srli    a7, a7, 32
+    bgeu    a7, a6, 8f
+    ld      a6, 0(a2)
+    mul     a7, a7, a6
+    ld      a6, 0(a0)
+    add     a7, a7, a6
+    add     a6, a4, a7
+    lwu     t0, 0(a6)
+    srli    a3, a3, 32
+    bne     t0, a3, 8f
+    lwu     t0, 4(a6)
+    bnez    t0, 9f
+8:  li      a7, 0
+9:  sd      a7, 0(a5)
+    li      a0, 0
     ret
 END_FUNCTION quic_slot
 
+/* Adapt the local handle lookup callers to the explicit buffer ABI. */
+.macro SLOT_LOOKUP table, count, stride
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    li      a6, \stride
+    sd      a0, 0(sp)
+    sd      a6, 8(sp)
+    addi    a0, s9, \table
+    addi    a1, s9, \count
+    addi    a2, sp, 8
+    mv      a3, sp
+    mv      a4, s9
+    addi    a5, sp, 16
+    call    quic_slot
+    ld      a0, 16(sp)
+    beqz    a0, 1f
+    add     a0, s9, a0
+1:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
+.endm
+
 /* quic_conn(handle) -> the connection slot, or 0. */
 LOCAL_FUNCTION quic_conn
-    FRAME
-    mv      a3, a0
-    li      a0, ST_CONN_OFF
-    li      a1, ST_CONN_COUNT
-    li      a2, C_SIZE
-    call    quic_slot
-    UNFRAME
+    SLOT_LOOKUP ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
 END_FUNCTION quic_conn
 
 /* quic_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION quic_stream
-    FRAME
-    mv      a3, a0
-    li      a0, ST_STREAM_OFF
-    li      a1, ST_STREAM_COUNT
-    li      a2, S_SIZE
-    call    quic_slot
-    UNFRAME
+    SLOT_LOOKUP ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
 END_FUNCTION quic_stream
 
 /*

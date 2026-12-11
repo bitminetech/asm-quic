@@ -280,50 +280,67 @@ END_FUNCTION quic_wake_at
 /* ---------------------------------------------------------------- Slots and handles */
 
 /*
- * quic_slot(table field, count field, stride, handle) -> the slot of a live
- * handle, or 0: the index is below the count, the generation matches and
- * the slot is in use. A leaf.
+ * Look up the handle in a read-only state table. The four scalar inputs
+ * and the slot-offset result are pointers to u64 words. The result is
+ * the state-relative slot offset when live and generation-matched, or 0.
  */
 LOCAL_FUNCTION quic_slot
     UNWIND_END_PROLOGUE
-    ldr     x4, [x27, x1]
-    mov     w5, w3
-    cmp     x5, x4
+    ldr     x3, [x3]
+    ldr     x6, [x1]
+    mov     w7, w3
+    cmp     x7, x6
     b.hs    8f
-    ldr     x4, [x27, x0]
-    add     x4, x27, x4
-    madd    x4, x5, x2, x4
-    ldr     w6, [x4]
-    cmp     x6, x3, lsr #32
+    ldr     x6, [x2]
+    mul     x7, x7, x6
+    ldr     x6, [x0]
+    add     x7, x7, x6
+    add     x6, x4, x7
+    ldr     w8, [x6]
+    cmp     x8, x3, lsr #32
     b.ne    8f
-    ldr     w6, [x4, #4]
-    cbz     w6, 8f
-    mov     x0, x4
-    ret
-8:  mov     x0, #0
+    ldr     w8, [x6, #4]
+    cbnz    w8, 9f
+8:  mov     x7, #0
+9:  str     x7, [x5]
+    mov     x0, #0
     ret
 END_FUNCTION quic_slot
 
+/* Adapt the local handle lookup callers to the explicit buffer ABI. */
+.macro SLOT_LOOKUP table, count, stride
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    mov     x6, #\stride
+    stp     x0, x6, [sp, #16]
+    add     x0, x27, #\table
+    add     x1, x27, #\count
+    add     x2, sp, #24
+    add     x3, sp, #16
+    mov     x4, x27
+    add     x5, sp, #32
+    bl      quic_slot
+    ldr     x0, [sp, #32]
+    cbz     x0, 1f
+    add     x0, x27, x0
+1:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
+.endm
+
 /* quic_conn(handle) -> the connection slot, or 0. */
 LOCAL_FUNCTION quic_conn
-    ENTER   0
-    mov     x3, x0
-    mov     x0, #ST_CONN_OFF
-    mov     x1, #ST_CONN_COUNT
-    mov     x2, #C_SIZE
-    bl      quic_slot
-    LEAVE   0
+    SLOT_LOOKUP ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
 END_FUNCTION quic_conn
 
 /* quic_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION quic_stream
-    ENTER   0
-    mov     x3, x0
-    mov     x0, #ST_STREAM_OFF
-    mov     x1, #ST_STREAM_COUNT
-    mov     x2, #S_SIZE
-    bl      quic_slot
-    LEAVE   0
+    SLOT_LOOKUP ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
 END_FUNCTION quic_stream
 
 /*

@@ -275,50 +275,63 @@ END_FUNCTION quic_wake_at
 /* ---------------------------------------------------------------- Slots and handles */
 
 /*
- * quic_slot(table field, count field, stride, handle) -> the slot of a live
- * handle, or 0: the index is below the count, the generation matches and
- * the slot is in use (a nonzero u32 at offset 4). A leaf.
+ * Look up the handle in a read-only state table. The four scalar inputs
+ * and the slot-offset result are pointers to u64 words. The result is
+ * the state-relative slot offset when live and generation-matched, or 0.
  */
 LOCAL_FUNCTION quic_slot
     UNWIND_END_PROLOGUE
-    mov     %ecx, %r9d
-    cmp     (%r15,%rsi), %r9
+    mov     (%rcx), %rcx
+    mov     %ecx, %eax
+    cmp     (%rsi), %rax
     jae     8f
-    mov     (%r15,%rdi), %rax
-    add     %r15, %rax
-    imul    %rdx, %r9
-    add     %r9, %rax
-    movl    (%rax), %r8d
+    imul    (%rdx), %rax
+    add     (%rdi), %rax
+    lea     (%r8,%rax), %r10
     shr     $32, %rcx
-    cmp     %rcx, %r8
+    cmp     %ecx, (%r10)
     jne     8f
-    cmpl    $0, 4(%rax)
-    je      8f
-    ret
+    cmpl    $0, 4(%r10)
+    jne     9f
 8:  xor     %eax, %eax
+9:  mov     %rax, (%r9)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_slot
 
+/* Adapt the local handle lookup callers to the explicit buffer ABI. */
+.macro SLOT_LOOKUP table, count, stride
+    sub     $(24), %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, (%rsp)
+    movq    $\stride, 8(%rsp)
+    lea     \table(%r15), %rdi
+    lea     \count(%r15), %rsi
+    lea     8(%rsp), %rdx
+    mov     %rsp, %rcx
+    mov     %r15, %r8
+    lea     16(%rsp), %r9
+    call    quic_slot
+    mov     16(%rsp), %rax
+    test    %rax, %rax
+    jz      1f
+    add     %r15, %rax
+1:  UNWIND_BEGIN_EPILOGUE
+    add     $(24), %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
+.endm
+
 /* quic_conn(handle) -> the connection slot, or 0. */
 LOCAL_FUNCTION quic_conn
-    FRAME
-    mov     %rdi, %rcx
-    mov     $ST_CONN_OFF, %edi
-    mov     $ST_CONN_COUNT, %esi
-    mov     $C_SIZE, %edx
-    call    quic_slot
-    UNFRAME
+    SLOT_LOOKUP ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
 END_FUNCTION quic_conn
 
 /* quic_stream(handle) -> the stream slot, or 0. */
 LOCAL_FUNCTION quic_stream
-    FRAME
-    mov     %rdi, %rcx
-    mov     $ST_STREAM_OFF, %edi
-    mov     $ST_STREAM_COUNT, %esi
-    mov     $S_SIZE, %edx
-    call    quic_slot
-    UNFRAME
+    SLOT_LOOKUP ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
 END_FUNCTION quic_stream
 
 /*
