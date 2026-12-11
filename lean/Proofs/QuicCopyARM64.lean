@@ -430,7 +430,8 @@ private theorem loopWith (base : Address) (invariant final : State → Prop)
     ∀ s eight, LoopReady base s → s.pc = site base (chunkHead eight) → invariant s →
       ∃ events out, Executes base events s out ∧
         events.length ≤ 5 * (getCount s).toNat + (if eight then 5 else 3) ∧
-        out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0 ∧ final out := by
+        out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0 ∧ final out ∧
+        events = loopTrace base (getDst s) (getSrc s) (getCount s).toNat eight := by
   intro s eight ready pc good
   let measure (s : State) (eight : Bool) := 2 * (getCount s).toNat + if eight then 1 else 0
   generalize hmeasure : measure s eight = m
@@ -450,20 +451,23 @@ private theorem loopWith (base : Address) (invariant final : State → Prop)
         dsimp only [measure]
         rw [count', hn]
         omega
-      obtain ⟨rest, out, exec, bound, live, ret, status, keeps⟩ :=
+      obtain ⟨rest, out, exec, bound, live, ret, status, keeps, trace⟩ :=
         ih _ smallerMeasure next eight (chunkReady base s eight ready enough) nextPC (step s eight good enough) rfl
-      refine ⟨_, out, followedBy (takeChunk base s eight ready pc enough) exec, ?_, live, ?_, status, keeps⟩
+      refine ⟨_, out, followedBy (takeChunk base s eight ready pc enough) exec, ?_, live, ?_, status, keeps, ?_⟩
       · rw [List.length_append]
         cases eight <;> simp [chunkWidth, coreTrace, count', hn] at fits bound ⊢ <;> omega
       · exact ret.trans (chunkLink base s eight)
+      · rw [loopTrace, if_pos enough, trace, chunkReads, chunkWrites, count]
     · cases eight
       · have zero : getCount s = 0 := by
           apply BitVec.eq_of_toNat_eq
           simp [chunkWidth, n] at fits
           change (getCount s).toNat = 0
           omega
-        exact ⟨_, _, returnFromTail base s pc ready.1 ready.2.1 zero,
-          by simp, ready.1, rfl, rfl, finish s good zero⟩
+        refine ⟨_, _, returnFromTail base s pc ready.1 ready.2.1 zero,
+          by simp, ready.1, rfl, rfl, finish s good zero, ?_⟩
+        rw [loopTrace, if_neg (show ¬ chunkWidth false ≤ (getCount s).toNat from fits)]
+        rfl
       · have small : (getCount s).toNat < 8 := by simp [chunkWidth] at fits; omega
         let next := (s.setPState (comparison s)).setPC (site base 7)
         have nextReady : LoopReady base next := ready
@@ -472,16 +476,18 @@ private theorem loopWith (base : Address) (invariant final : State → Prop)
         have smallerMeasure : measure next false < m := by
           rw [← hmeasure]
           simp [measure, nextCount, hn]
-        obtain ⟨rest, out, exec, bound, live, ret, status, keeps⟩ :=
+        obtain ⟨rest, out, exec, bound, live, ret, status, keeps, trace⟩ :=
           ih _ smallerMeasure next false nextReady pc' (tail s good) rfl
         refine ⟨_, out, followedBy (tailEntry base s pc ready.1 ready.2.1 small) exec,
-          ?_, live, ret, status, keeps⟩
-        simp [nextCount] at bound ⊢
-        omega
+          ?_, live, ret, status, keeps, ?_⟩
+        · simp [nextCount] at bound ⊢
+          omega
+        · rw [loopTrace, if_neg (show ¬ chunkWidth true ≤ (getCount s).toNat from fits), trace]
+          rfl
 
 theorem loopExit : LoopExitExpected := by
   intro base s eight ready pc
-  obtain ⟨events, out, exec, bound, live, ret, status, _⟩ :=
+  obtain ⟨events, out, exec, bound, live, ret, status, _, _⟩ :=
     loopWith base (fun _ => True) (fun _ => True) (by simp) (by simp) (by simp) s eight ready pc trivial
   exact ⟨events, out, exec, bound, live, ret, status⟩
 
@@ -561,7 +567,7 @@ theorem chunkBytes : ChunkBytesExpected := by
       simp [BitVec.add_zero] at p0
       simp [chunkMemory, Memory.write64, readDifferent, p0, p1, p2, p3, p4, p5, p6, p7]
 
-theorem call : CallExpected := by
+theorem traceCall : TraceCallExpected := by
   intro base s pc live img readCount count perms separate dstBound srcBound disjoint
   let next := (s.writeReg64 .x2 count).setPC (site base 1)
   have countEq : getCount next = count := by
@@ -613,12 +619,23 @@ theorem call : CallExpected := by
     have eq : done = count.toNat := by simpa [zero] using remaining
     subst done
     exact bytes
-  obtain ⟨events, out, execute, bound, running, ret, status, bytes⟩ :=
+  obtain ⟨events, out, execute, bound, running, ret, status, bytes, trace⟩ :=
     loopWith base inv final step tail finish next true ready rfl start
-  refine ⟨_, out, followedBy (entry base s pc live img readCount) execute, ?_,
+  have observed : events = loopTrace base (getDst s) (getSrc s) count.toNat true := by
+    rw [trace, countEq, dstEq, srcEq]
+  rw [observed] at execute
+  refine ⟨out, followedBy (entry base s pc live img readCount) execute, ?_,
     running, ret.trans linkEq, status, bytes⟩
+  unfold expectedTrace
+  rw [← observed]
   simp [countEq] at bound
   simp
   omega
+
+theorem call : CallExpected := by
+  intro base s pc live img readCount count perms separate dstBound srcBound disjoint
+  obtain ⟨out, execute, bound, running, ret, status, bytes⟩ :=
+    traceCall base s pc live img readCount perms separate dstBound srcBound disjoint
+  exact ⟨_, out, execute, bound, running, ret, status, bytes⟩
 
 end Quic.Copy.ARM64
