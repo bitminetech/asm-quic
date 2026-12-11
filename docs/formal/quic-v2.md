@@ -70,8 +70,13 @@ development root. Windows and macOS x86-64 runtime execution remains open.
 
 ## ARM64 fetched execution
 
-The [partial model](../../lean/Models/QuicV2ARM64.lean) starts after the
-caller frame prologue has saved its registers. The first-call proof
+The fetched prologue proof checks all seven instructions from the linked
+entry through byte 28. It records the six saved register pairs, the new
+frame pointer and the exact private frame writes.
+[Prologue](../../lean/Proofs/QuicV2ARM64Prologue.lean)
+
+The [first-call model](../../lean/Models/QuicV2ARM64.lean) begins after
+the prologue has saved its registers. The first-call proof
 covers bytes 28 through 51, including the actual branch target and return
 continuation. The first-leaf proof applies the checked decoder proof to
 the first nested call, with explicit leaf image, alignment, extent,
@@ -116,8 +121,8 @@ Three fresh kernel replay roots each passed for
 `68c3164`, using the pinned ARM64 semantics and Lean 4.29.1.
 [ARM64 expected source roster](../../tests/verification/v2-arm64-scoped-expected-sources.txt)
 
-A full machine-code `equal` claim remains open. ARM64 still needs an
-entry-prologue proof and composition across the remaining transitions
+A full machine-code `equal` claim remains open. ARM64 still needs
+composition across the remaining transitions
 from function entry, including the full frame, rollback and public
 trace claims. Machine-code execution proofs on x86-64 and RISC-V remain
 open. The proof marks remain empty.
