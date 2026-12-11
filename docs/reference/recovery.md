@@ -142,7 +142,7 @@ quic_range_insert(space, index, pn) -> status
 
 - The checked representations cover the independent byte reference, the reference frame, and the arithmetic condition for success at the shared caller site.
 - The decoder and linked checks cover the exact leaf instructions, both incoming setup paths in the caller suffix, and their shared continuation for the seven development executables. The deployer supplies the runtime load map and executable-byte integrity.
-- The end-to-end `equal` claim requires the remaining fetched call execution, ABI and byte-refinement obligations. [Development evidence](../formal/quic-range-insert.md)
+- The linked ARM64 `equal` theorems cover Linux, Windows and macOS. The x86-64 and RISC-V proofs still require fetched whole-call execution, ABI and byte refinement. [Development evidence](../formal/quic-range-insert.md)
 
 ## Function `quic_range_remove`
 

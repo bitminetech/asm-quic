@@ -53,6 +53,16 @@ actual Sail fetch and expansion when the stable RAM mapping supplies the
 required granules.
 [Extended replay](../../tests/verification/replay_range_insert_extended.sh)
 
+## ARM64 linked equality
+
+The Linux, Windows and macOS `equal` theorems connect the complete
+fetched leaf to the independent byte reference. They check the core ABI
+return, whole-memory frame and public dependence of the architectural
+trace, with at most 122 retired instructions. The development replay
+checks the frozen statements, permitted axioms and fresh kernels, and
+compares the loaded leaf, caller suffix and continuation with each
+independently built ARM64 executable. [ARM64 proof](../../lean/Proofs/QuicRangeInsertARM64Baseline.lean) [ARM64 replay](../../tests/verification/replay_range_insert_arm64_equal.sh)
+
 ## Runtime
 
 Focused independent boundary vectors passed on Linux ARM64 and RISC-V in
@@ -64,8 +74,8 @@ ARM64. [Focused vectors](../../tests/runner/range_insert.c)
 
 ## Remaining claims
 
-The whole-call proof for each ISA still needs to connect fetched control
-flow, stores and return state to the byte reference and architectural trace.
+The x86-64 and RISC-V development proofs still require whole-call
+refinement, including ABI and architectural trace.
 The verified caller arithmetic assumes that the receiver maintains the
 bounded active count and scan invariant. The proofs do not yet discharge
 entry, lease, ABI and commit obligations for the enclosing receiver.
