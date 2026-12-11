@@ -1,0 +1,2 @@
+lean/Expected/QuicRingTidyARM64Trace.lean
+lean/Expected/QuicRingTidyX86Trace.lean
