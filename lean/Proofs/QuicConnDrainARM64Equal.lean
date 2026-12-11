@@ -90,7 +90,7 @@ private theorem timerEntry {base s t} (e : Entry base s) (saved : Saved s t)
   · intro i; rw [mem, stack]; exact frameRead _ _ _ _ (old.readStack i)
   · intro i; rw [mem, stack]; exact (statePerm _ _ _ _).trans (old.writeStack i)
 
-private theorem stableTiming {base s t} (e : Entry base s)
+theorem stableTiming {base s t} (e : Entry base s)
     (conn : ptr t 0 = ptr s 0) (clock : ptr t 1 = ptr s 1) (mem : t.mem = prefixMemory s) :
     Quic.CloseTimer.ARM64.ptoInputs t = Quic.CloseTimer.ARM64.ptoInputs s ∧
       Quic.CloseTimer.ARM64.snapshot t = Quic.CloseTimer.ARM64.snapshot s := by
@@ -136,12 +136,26 @@ private theorem composeMemory {base s t} (e : Entry base s) (saved : Saved s t)
     | have no : s.mem.read64 (ptr s 0#5 + stateOffset) ≠ 3#64 := c
       simp [no, Quic.CloseTimer.ARM64.ptoInputs]
 
+private theorem fetched_unique {program : Program} {s a b trace otherTrace}
+    (first : Quic.CloseTimer.ARM64.Fetched program s trace a)
+    (second : Quic.CloseTimer.ARM64.Fetched program s otherTrace b)
+    (sameLength : trace.length = otherTrace.length) : a = b := by
+  induction first generalizing b otherTrace with
+  | done => cases second <;> simp_all
+  | @next start mid instr tr alive fetch rest ih =>
+    cases second with
+    | done => simp at sameLength
+    | @next _ _ instr' _ _ fetched tail =>
+      have same : instr = instr' := Option.some.inj (fetch.symm.trans fetched)
+      subst instr'
+      exact ih tail (by simpa using sameLength)
+
 theorem equal (base : Word) : WholeExpected base := by
   intro s ent
   obtain ⟨middle, front, saved, handoff⟩ := prefix_equal base s ent
   by_cases old : 4 ≤ (lifecycle s).toNat
   · rw [if_pos old] at handoff
-    refine ⟨middle, middle, [], front, by simp [old], saved, handoff.1, handoff.2.1, ?_, ?_⟩
+    refine ⟨middle, middle, [], front, saved, by simp [old], saved, handoff.1, handoff.2.1, ?_, ?_⟩
     · simpa [expectedMemory, old] using handoff.2.2
     · simp [frontTrace, old]
   · rw [if_neg old] at handoff
@@ -150,9 +164,13 @@ theorem equal (base : Word) : WholeExpected base := by
     obtain ⟨initial, resumed, final, prep, leaf, suffix, ret, sp, live, status, fp, lr, regs, amb, memory, steps⟩ :=
       Quic.CloseTimer.ARM64.equal (timerBase base) middle entry
     let trace := Quic.CloseTimer.ARM64.scheduleTrace (timerBase base) middle initial
-    refine ⟨middle, final, trace, front, ?_, ?_, ret.trans saved.2.2.2.1, status, ?_, ?_⟩
+    refine ⟨middle, final, trace, front, saved, ?_, ?_, ret.trans saved.2.2.2.1, status, ?_, ?_⟩
     · rw [if_neg old]
-      exact ⟨entry, conn, clock, initial, resumed, prep, leaf, suffix, rfl⟩
+      obtain ⟨ready, args, proven⟩ := Quic.CloseTimer.ARM64.prepared_ready _ middle entry
+      have unique := fetched_unique prep.history proven.history rfl
+      have leafArgs : Quic.CloseTimer.ARM64.LeafArgs middle initial :=
+        ⟨prep.inputs, unique ▸ args.1, unique ▸ args.2, prep.output⟩
+      exact ⟨entry, conn, clock, mem, initial, resumed, leafArgs, prep, leaf, suffix, rfl⟩
     · exact ⟨sp.trans saved.1, live, fp.trans saved.2.2.1, lr.trans saved.2.2.2.1,
         fun r lo hi => (regs r lo hi).trans (saved.2.2.2.2.1 r lo hi), amb.trans saved.2.2.2.2.2⟩
     · exact memory.trans (composeMemory ent saved old conn clock mem)

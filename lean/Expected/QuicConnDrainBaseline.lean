@@ -24,11 +24,11 @@ structure Public where
 
 def candidateReads (p : Profile) (a : Public) : List (Word × Nat) :=
   [(a.timer.conn + stateOffset, 8), (a.timer.conn + flagsOffset, 8), (a.error, 8)] ++
-    timerReadsAt a.timer ++ stackReadsAt p a.timer
+    (timerReadsAt a.timer ++ stackReadsAt p a.timer)
 
 def candidateWrites (p : Profile) (a : Public) : List (Word × Nat) :=
   [(a.timer.conn + stateOffset, 8), (a.timer.conn + flagsOffset, 8), (a.timer.conn + errorOffset, 8)] ++
-    timerWritesAt a.timer ++ stackWritesAt p a.timer
+    (timerWritesAt a.timer ++ stackWritesAt p a.timer)
 
 def BoundedAccess (p : Profile) (a : Public) (event : Event) : Prop :=
   (∀ r ∈ event.2.1, r ∈ candidateReads p a) ∧
