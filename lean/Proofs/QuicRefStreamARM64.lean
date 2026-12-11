@@ -1,7 +1,6 @@
 import Expected.QuicRefStreamARM64
 import Proofs.QuicRefStreamContract
 import Proofs.QuicRd8ARM64
-import Std.Tactic.BVDecide
 
 namespace Quic.RefStream.ARM64
 
@@ -50,23 +49,46 @@ private theorem addNoCarry (a b : Address) : (AddWithCarry64 a b false).1 = a + 
 
 private theorem cmpUnsigned (a b : Address) :
     ConditionHolds .CS (AddWithCarry64 a (~~~b) true).2 = decide (b.toNat ≤ a.toNat) := by
-  change (AddWithCarry64 a (~~~b) true).2.c = _
-  have bv (x y : Address) :
-      (AddWithCarry64 x (~~~y) true).2.c = !(x.ult y) := by
-    unfold AddWithCarry64
-    bv_decide
-  rw [bv]
-  unfold BitVec.ult
-  by_cases h : b.toNat ≤ a.toNat
-  · simp [h, show ¬ a.toNat < b.toNat by omega]
-  · simp [h, show a.toNat < b.toNat by omega]
+  let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    have maxA := a.isLt
+    have maxB := b.isLt
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change sum.msb = _
+  rw [BitVec.msb_eq_decide, sumNat]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  omega
 
 private theorem cmpEq (a b : BitVec 16) :
     ConditionHolds .EQ (AddWithCarry32 (a.setWidth 32) (~~~(b.setWidth 32)) true).2 =
       decide (a = b) := by
-  change (AddWithCarry32 (a.setWidth 32) (~~~(b.setWidth 32)) true).2.z = _
-  unfold AddWithCarry32
-  bv_decide
+  let sum := 1#33 + ((~~~(b.setWidth 32)).setWidth 33 + (a.setWidth 32).setWidth 33)
+  have maxA := a.isLt
+  have maxB := b.isLt
+  have sumNat : sum.toNat = 2^32 - b.toNat + a.toNat := by
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change (sum.setWidth 32 == 0#32) = _
+  have resultNat : (sum.setWidth 32).toNat = (2^32 - b.toNat + a.toNat) % 2^32 := by
+    rw [BitVec.toNat_setWidth, sumNat]
+  by_cases h : a = b
+  · have he : sum.setWidth 32 = 0#32 := by
+      apply BitVec.eq_of_toNat_eq
+      rw [resultNat]
+      change _ = 0
+      simp [h]
+      omega
+    simp [he, h]
+  · have natNe : a.toNat ≠ b.toNat := fun eq => h (BitVec.eq_of_toNat_eq eq)
+    have he : sum.setWidth 32 ≠ 0#32 := by
+      intro hzero
+      have zero := congrArg BitVec.toNat hzero
+      rw [resultNat] at zero
+      change _ = 0 at zero
+      omega
+    simp [he, h]
 
 private theorem indexWiden (v : BitVec 32) : (v.setWidth 64).toNat = v.toNat := by
   rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt]
