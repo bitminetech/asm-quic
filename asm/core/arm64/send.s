@@ -565,25 +565,36 @@ LOCAL_FUNCTION quic_elicit
     ret
 END_FUNCTION quic_elicit
 
-/*
- * quic_add_ref(kind, flags, slot_gen, value, offset_len): a frame ref of the
- * packet: kind u8, flags u8, generation u16, slot or value u32, offset and
- * length u64. A leaf. x23 the packet.
- */
+/* Append a prepared frame reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_add_ref
     UNWIND_END_PROLOGUE
-    ldr     x5, [x23, #PK_NREFS]
-    add     x6, x23, #PK_REFS
-    add     x6, x6, x5, lsl #4
-    strb    w0, [x6]
-    strb    w1, [x6, #1]
-    strh    w2, [x6, #2]
-    str     w3, [x6, #4]
-    str     x4, [x6, #8]
-    add     x5, x5, #1
-    str     x5, [x23, #PK_NREFS]
+    ldr     x2, [x0, #PK_NREFS]
+    add     x3, x0, #PK_REFS
+    add     x3, x3, x2, lsl #4
+    ldr     x4, [x1]
+    ldr     x5, [x1, #8]
+    str     x4, [x3]
+    str     x5, [x3, #8]
+    add     x2, x2, #1
+    str     x2, [x0, #PK_NREFS]
+    mov     x0, #0
     ret
 END_FUNCTION quic_add_ref
+
+.macro REF_ARGS
+    mov     x0, x23
+    add     x1, x28, #SC_FRAME
+.endm
+
+.macro ADD_SIMPLE_REF kind, value=
+    mov     x9, #\kind
+    stp     x9, xzr, [x28, #SC_FRAME]
+    .ifnb \value
+    str     \value, [x28, #(SC_FRAME + 4)]
+    .endif
+    REF_ARGS
+    bl      quic_add_ref
+.endm
 
 /*
  * quic_frames_out(p, end) -> the position after the frames of the packet:
@@ -735,10 +746,9 @@ LOCAL_FUNCTION quic_frames_out
     add     x10, x9, x12
     str     x10, [x26, #SP_CTX_SENT]
     mov     x0, #FR_CRYPTO
-    mov     x1, #0
-    mov     x2, #0
-    mov     x3, #0
     orr     x4, x9, x12, lsl #48
+    stp     x0, x4, [x28, #SC_FRAME]
+    REF_ARGS
     bl      quic_add_ref
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
@@ -943,12 +953,7 @@ LOCAL_FUNCTION quic_app_frames
     ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_DONE_FRAME
     str     x9, [x19, #C_FLAGS]
-    mov     x0, #FR_DONE
-    mov     x1, #0
-    mov     x2, #0
-    mov     x3, #0
-    mov     x4, #0
-    bl      quic_add_ref
+    ADD_SIMPLE_REF FR_DONE
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 1:  /* PATH_RESPONSE */
@@ -986,12 +991,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x21, x0
     mov     x9, #NONE
     str     x9, [x19, #C_RETIRE_SEQ]
-    mov     x0, #FR_RETIRE
-    mov     x1, #0
-    mov     x2, #0
-    mov     x3, x24
-    mov     x4, #0
-    bl      quic_add_ref
+    ADD_SIMPLE_REF FR_RETIRE, w24
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 3:  /* MAX_DATA */
@@ -1012,12 +1012,7 @@ LOCAL_FUNCTION quic_app_frames
     ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_MAX_DATA
     str     x9, [x19, #C_FLAGS]
-    mov     x0, #FR_MAX_DATA
-    mov     x1, #0
-    mov     x2, #0
-    mov     x3, #0
-    mov     x4, #0
-    bl      quic_add_ref
+    ADD_SIMPLE_REF FR_MAX_DATA
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 4:  /* MAX_STREAMS */
@@ -1038,12 +1033,7 @@ LOCAL_FUNCTION quic_app_frames
     ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_MAX_STREAMS
     str     x9, [x19, #C_FLAGS]
-    mov     x0, #FR_MAX_STREAMS
-    mov     x1, #0
-    mov     x2, #0
-    mov     x3, #0
-    mov     x4, #0
-    bl      quic_add_ref
+    ADD_SIMPLE_REF FR_MAX_STREAMS
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 5:  /* The streams, in list order. */
@@ -1246,14 +1236,15 @@ END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at x20 (slot x25). */
 LOCAL_FUNCTION quic_stream_ref
-    ENTER   0
-    mov     x21, x0
+    UNWIND_END_PROLOGUE
+    uxtb    w0, w0
+    str     w0, [x28, #SC_FRAME]
     ldr     w2, [x20, #S_GEN]
-    mov     x1, #0
-    mov     x3, x25
-    mov     x4, #0
-    bl      quic_add_ref
-    LEAVE   0
+    strh    w2, [x28, #(SC_FRAME + 2)]
+    str     w25, [x28, #(SC_FRAME + 4)]
+    str     xzr, [x28, #(SC_FRAME + 8)]
+    REF_ARGS
+    b       quic_add_ref
 END_FUNCTION quic_stream_ref
 
 /*
@@ -1320,10 +1311,15 @@ LOCAL_FUNCTION quic_stream_frame
     add     x21, x21, x26
     ldr     x9, [sp]
     orr     x4, x9, x26, lsl #48
-    mov     x0, #FR_STREAM
+    mov     w0, #FR_STREAM
+    strb    w0, [x28, #SC_FRAME]
     ldr     x1, [sp, #8]
+    strb    w1, [x28, #(SC_FRAME + 1)]
     ldr     w2, [x20, #S_GEN]
-    mov     x3, x25
+    strh    w2, [x28, #(SC_FRAME + 2)]
+    str     w25, [x28, #(SC_FRAME + 4)]
+    str     x4, [x28, #(SC_FRAME + 8)]
+    REF_ARGS
     bl      quic_add_ref
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit

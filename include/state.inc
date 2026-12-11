@@ -412,6 +412,10 @@
 .set R_LEN, 16
 .set R_DATA, 24
 
+/* quic_add_ref borrows a 160-byte packet and a 16-byte frame reference.
+ * Contract: docs/reference/packets.md#function-quic_add_ref.
+ */
+
 /* ---------------------------------------------------------------- Scratch of a step */
 
 .set SC_SIZE, 0

@@ -587,26 +587,38 @@ LOCAL_FUNCTION quic_elicit
     ret
 END_FUNCTION quic_elicit
 
-/*
- * quic_add_ref(kind, flags, slot_gen, value, offset_len): a frame ref of the
- * packet: kind u8, flags u8, generation u16, slot or value u32, offset and
- * length u64. A leaf. s5 the packet.
- */
+/* Append a prepared frame reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_add_ref
     UNWIND_END_PROLOGUE
-    ld      a5, PK_NREFS(s5)
-    slli    a6, a5, 4
-    add     a6, a6, s5
-    addi    a6, a6, PK_REFS
-    sb      a0, 0(a6)
-    sb      a1, 1(a6)
-    sh      a2, 2(a6)
-    sw      a3, 4(a6)
-    sd      a4, 8(a6)
-    addi    a5, a5, 1
-    sd      a5, PK_NREFS(s5)
+    ld      a2, PK_NREFS(a0)
+    slli    a3, a2, 4
+    add     a3, a3, a0
+    addi    a3, a3, PK_REFS
+    ld      a4, 0(a1)
+    ld      a5, 8(a1)
+    sd      a4, 0(a3)
+    sd      a5, 8(a3)
+    addi    a2, a2, 1
+    sd      a2, PK_NREFS(a0)
+    li      a0, 0
     ret
 END_FUNCTION quic_add_ref
+
+.macro REF_ARGS
+    mv      a0, s5
+    addi    a1, s10, SC_FRAME
+.endm
+
+.macro ADD_SIMPLE_REF kind, value=
+    li      t0, \kind
+    sd      t0, SC_FRAME(s10)
+    .ifnb \value
+    sw      \value, (SC_FRAME + 4)(s10)
+    .endif
+    sd      zero, (SC_FRAME + 8)(s10)
+    REF_ARGS
+    call    quic_add_ref
+.endm
 
 /*
  * quic_frames_out(p, end) -> the position after the frames of the packet:
@@ -761,12 +773,12 @@ LOCAL_FUNCTION quic_frames_out
     ld      t3, (SC_FRAME + 8)(s10)
     add     t1, t0, t3
     sd      t1, SP_CTX_SENT(s8)
-    li      a0, FR_CRYPTO
-    li      a1, 0
-    li      a2, 0
-    li      a3, 0
+    li      t1, FR_CRYPTO
     slli    a4, t3, 48
     or      a4, a4, t0
+    sd      t1, SC_FRAME(s10)
+    sd      a4, (SC_FRAME + 8)(s10)
+    REF_ARGS
     call    quic_add_ref
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
@@ -978,12 +990,7 @@ LOCAL_FUNCTION quic_app_frames
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_DONE_FRAME
     sd      t0, C_FLAGS(s1)
-    li      a0, FR_DONE
-    li      a1, 0
-    li      a2, 0
-    li      a3, 0
-    li      a4, 0
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_DONE
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
 1:  /* PATH_RESPONSE */
@@ -1024,12 +1031,7 @@ LOCAL_FUNCTION quic_app_frames
     mv      s3, a0
     li      t0, NONE
     sd      t0, C_RETIRE_SEQ(s1)
-    li      a0, FR_RETIRE
-    li      a1, 0
-    li      a2, 0
-    mv      a3, s6
-    li      a4, 0
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_RETIRE, s6
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
 3:  /* MAX_DATA */
@@ -1050,12 +1052,7 @@ LOCAL_FUNCTION quic_app_frames
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_MAX_DATA
     sd      t0, C_FLAGS(s1)
-    li      a0, FR_MAX_DATA
-    li      a1, 0
-    li      a2, 0
-    li      a3, 0
-    li      a4, 0
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_MAX_DATA
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
 4:  /* MAX_STREAMS */
@@ -1076,12 +1073,7 @@ LOCAL_FUNCTION quic_app_frames
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_MAX_STREAMS
     sd      t0, C_FLAGS(s1)
-    li      a0, FR_MAX_STREAMS
-    li      a1, 0
-    li      a2, 0
-    li      a3, 0
-    li      a4, 0
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_MAX_STREAMS
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
 5:  /* The streams, in list order. */
@@ -1288,13 +1280,15 @@ END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at s2 (slot s7). */
 LOCAL_FUNCTION quic_stream_ref
-    ENTER   0
+    UNWIND_END_PROLOGUE
+    andi    a0, a0, 255
+    sw      a0, SC_FRAME(s10)
     lwu     a2, S_GEN(s2)
-    li      a1, 0
-    mv      a3, s7
-    li      a4, 0
-    call    quic_add_ref
-    LEAVE   0
+    sh      a2, (SC_FRAME + 2)(s10)
+    sw      s7, (SC_FRAME + 4)(s10)
+    sd      zero, (SC_FRAME + 8)(s10)
+    REF_ARGS
+    tail    quic_add_ref
 END_FUNCTION quic_stream_ref
 
 /*
@@ -1364,9 +1358,14 @@ LOCAL_FUNCTION quic_stream_frame
     slli    a4, s8, 48
     or      a4, a4, t0
     li      a0, FR_STREAM
+    sb      a0, SC_FRAME(s10)
     ld      a1, (FL + 8)(sp)
+    sb      a1, (SC_FRAME + 1)(s10)
     lwu     a2, S_GEN(s2)
-    mv      a3, s7
+    sh      a2, (SC_FRAME + 2)(s10)
+    sw      s7, (SC_FRAME + 4)(s10)
+    sd      a4, (SC_FRAME + 8)(s10)
+    REF_ARGS
     call    quic_add_ref
     addi    a0, s5, PK_FLAGS
     call    quic_elicit

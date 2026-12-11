@@ -1236,39 +1236,54 @@ the theorem providers, linked runners, entry premises and validation status.
 
 ## Function `quic_add_ref`
 
-Adds a frame ref to the packet.
+Adds a frame reference to a packet under construction.
 
 ### Signature
 
 ```
-quic_add_ref(kind, flags, slot_gen, value, offset_len)
+quic_add_ref(packet, ref) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `kind` | input | u64: a byte |
-| `flags` | input | u64: a byte |
-| `slot_gen` | input | u64: the generation, 16 bits |
-| `value` | input | u64: the slot or a value, 32 bits |
-| `offset_len` | input | u64 |
+| `packet` | state | 160-byte packet construction record, aligned to 8 bytes |
+| `ref` | input | 16-byte frame reference, aligned to 8 bytes |
+
+### Caller must
+
+- Supply an exclusively writable packet with its established used count at offset 48 and six 16-byte frame-reference slots starting at offset 64. The count is an unsigned little-endian 64-bit integer smaller than six. The packet and reference extents must fit in ordinary memory without address wrap.
+- Keep the packet, reference, code, constants and return stack storage disjoint. Keep the immutable reference readable and the packet exclusively borrowed through return, including against re-entry or concurrent access.
+- Prepare bytes 0, 1, 2–3 and 4–7 with the low 8 bits of kind, low 8 bits of flags, low 16 bits of slot generation and low 32 bits of slot or value, respectively. Bytes 8–15 hold the full offset-and-length word. All fields are little-endian.
+- In the packet builder, use the successful reference-capacity gate before each append. This gate reads the same count from the packet; the intervening frame encoding does not append another reference. The reference temporary occupies the first 16 bytes of `SC_FRAME` only after its previous contents have had their last use.
+
+### Function does
+
+- Copies the reference into slot `count` and then increments the used count by one.
+- Returns `QUIC_OK` (zero). The updated packet is the only result other than status.
+- Reads the two reference words and the public count. The packet, reference and return addresses are public. The written record may disclose the supplied reference bytes to the packet owner.
 
 ### Function never
 
-- Makes an OS call.
+- Reads any existing reference slot or modifies bytes outside the selected slot and used count.
+- Makes an OS call, calls another function or retains a pointer.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- One 16-byte append per call. A full packet is outside the entry contract.
+- Own stack, including return address, is 8 bytes on x86-64 and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_add_ref`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the packet being built in x23, the SC_PACKET scratch word, s5.
-- Argument order: `kind`, `flags`, `slot_gen`, `value`, `offset_len`.
+- Argument order: `packet`, `ref`, each passed by pointer.
+
+### Lean reference
+
+The [local Lean reference](../../lean/Reference/QuicAddRef.lean) uses the packet layout and record field widths at asm-quic commit `32bb65744bf20f135a0dfeaef89d4cd7278254d6`. ETHLIB QUIC at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` has no corresponding packet-construction record.
 
 ## Function `quic_frames_out`
 

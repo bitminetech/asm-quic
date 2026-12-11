@@ -559,27 +559,37 @@ LOCAL_FUNCTION quic_elicit
     ret
 END_FUNCTION quic_elicit
 
-/*
- * quic_add_ref(kind, flags, slot_gen, value, offset_len): a frame ref of the
- * packet: kind u8, flags u8, generation u16, slot or value u32, offset and
- * length u64. A leaf.
- */
+/* Append a prepared frame reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_add_ref
     UNWIND_END_PROLOGUE
-    mov     SC_PACKET(%r14), %r9
-    mov     PK_NREFS(%r9), %r10
-    mov     %r10, %r11
-    shl     $4, %r11
-    lea     PK_REFS(%r9,%r11), %r11
-    movb    %dil, (%r11)
-    movb    %sil, 1(%r11)
-    movw    %dx, 2(%r11)
-    movl    %ecx, 4(%r11)
-    mov     %r8, 8(%r11)
-    inc     %r10
-    mov     %r10, PK_NREFS(%r9)
+    mov     PK_NREFS(%rdi), %rcx
+    mov     %rcx, %rdx
+    shl     $4, %rdx
+    lea     PK_REFS(%rdi,%rdx), %rdx
+    mov     0(%rsi), %r8
+    mov     8(%rsi), %r9
+    mov     %r8, 0(%rdx)
+    mov     %r9, 8(%rdx)
+    add     $1, %rcx
+    mov     %rcx, PK_NREFS(%rdi)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_add_ref
+
+.macro REF_ARGS
+    mov     SC_PACKET(%r14), %rdi
+    lea     SC_FRAME(%r14), %rsi
+.endm
+
+.macro ADD_SIMPLE_REF kind, value=
+    movq    $\kind, SC_FRAME(%r14)
+    .ifnb \value
+    movl    \value, (SC_FRAME + 4)(%r14)
+    .endif
+    movq    $0, (SC_FRAME + 8)(%r14)
+    REF_ARGS
+    call    quic_add_ref
+.endm
 
 /*
  * quic_frames_out(p, end) -> the position after the frames of the packet:
@@ -733,11 +743,9 @@ LOCAL_FUNCTION quic_frames_out
     mov     %r8, SP_CTX_SENT(%rax)
     shl     $48, %rdx
     or      %rcx, %rdx
-    mov     %rdx, %r8
-    mov     $FR_CRYPTO, %edi
-    xor     %esi, %esi
-    xor     %edx, %edx
-    xor     %ecx, %ecx
+    movq    $FR_CRYPTO, SC_FRAME(%r14)
+    mov     %rdx, (SC_FRAME + 8)(%r14)
+    REF_ARGS
     call    quic_add_ref
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
@@ -946,12 +954,7 @@ LOCAL_FUNCTION quic_app_frames
     movb    $0x1E, (%r12)
     inc     %r12
     andq    $~CF_DONE_FRAME, C_FLAGS(%rbx)
-    mov     $FR_DONE, %edi
-    xor     %esi, %esi
-    xor     %edx, %edx
-    xor     %ecx, %ecx
-    xor     %r8d, %r8d
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_DONE
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
@@ -991,12 +994,8 @@ LOCAL_FUNCTION quic_app_frames
     QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     movq    $NONE, C_RETIRE_SEQ(%rbx)
-    mov     $FR_RETIRE, %edi
-    xor     %esi, %esi
-    xor     %edx, %edx
     mov     X23(%rsp), %rcx
-    xor     %r8d, %r8d
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_RETIRE, %ecx
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
@@ -1016,12 +1015,7 @@ LOCAL_FUNCTION quic_app_frames
     QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~CF_MAX_DATA, C_FLAGS(%rbx)
-    mov     $FR_MAX_DATA, %edi
-    xor     %esi, %esi
-    xor     %edx, %edx
-    xor     %ecx, %ecx
-    xor     %r8d, %r8d
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_MAX_DATA
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
@@ -1041,12 +1035,7 @@ LOCAL_FUNCTION quic_app_frames
     QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~CF_MAX_STREAMS, C_FLAGS(%rbx)
-    mov     $FR_MAX_STREAMS, %edi
-    xor     %esi, %esi
-    xor     %edx, %edx
-    xor     %ecx, %ecx
-    xor     %r8d, %r8d
-    call    quic_add_ref
+    ADD_SIMPLE_REF FR_MAX_STREAMS
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
@@ -1251,13 +1240,16 @@ END_FUNCTION quic_stream_out
 
 /* quic_stream_ref(kind): a frame ref of the stream at rbp (slot at SC_SLOT). */
 LOCAL_FUNCTION quic_stream_ref
-    ENTER   0
+    UNWIND_END_PROLOGUE
+    movzbl  %dil, %edi
+    mov     %edi, SC_FRAME(%r14)
     movl    S_GEN(%rbp), %edx
-    xor     %esi, %esi
+    movw    %dx, (SC_FRAME + 2)(%r14)
     mov     SC_SLOT(%r14), %rcx
-    xor     %r8d, %r8d
-    call    quic_add_ref
-    LEAVE   0
+    movl    %ecx, (SC_FRAME + 4)(%r14)
+    movq    $0, (SC_FRAME + 8)(%r14)
+    REF_ARGS
+    jmp     quic_add_ref
 END_FUNCTION quic_stream_ref
 
 /*
@@ -1339,10 +1331,15 @@ LOCAL_FUNCTION quic_stream_frame
     mov     X26(%rsp), %r8
     shl     $48, %r8
     or      (32 + 0)(%rsp), %r8
-    mov     $FR_STREAM, %edi
+    movb    $FR_STREAM, SC_FRAME(%r14)
     mov     (32 + 8)(%rsp), %rsi
+    movb    %sil, (SC_FRAME + 1)(%r14)
     movl    S_GEN(%rbp), %edx
+    movw    %dx, (SC_FRAME + 2)(%r14)
     mov     SC_SLOT(%r14), %rcx
+    movl    %ecx, (SC_FRAME + 4)(%r14)
+    mov     %r8, (SC_FRAME + 8)(%r14)
+    REF_ARGS
     call    quic_add_ref
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
