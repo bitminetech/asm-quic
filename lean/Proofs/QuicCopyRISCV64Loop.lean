@@ -215,12 +215,32 @@ private theorem leaveWordPhase {map : LinuxMapping} {phy : Address → Address} 
     simpa only [cmp, decide_true, branchResult, if_true, shift, enterTail, setPCs] using move
   exact .step effect (.done _)
 
+private theorem preservedSetPCs (s : RAMMachine) (pc : Address) :
+    RegistersPreserved s (setPCs s pc) := by
+  intro reg separate
+  apply otherViaSetPCs
+  · exact fun h => separate (.inl h)
+  · exact fun h => separate (.inr (.inl h))
+
+private theorem preservedAdvance (s : RAMMachine) (pc : Address) (written : Register)
+    (value : RegisterType written) (scratch : CopyScratch written) :
+    RegistersPreserved s (advanceRegister s pc written value) := by
+  intro reg separate
+  apply otherViaAdvance
+  · exact fun h => separate (.inl h)
+  · exact fun h => separate (.inr (.inl h))
+  · exact fun h => separate (h.symm ▸ scratch)
+
+private theorem preservedTrans {s t u : RAMMachine}
+    (a : RegistersPreserved s t) (b : RegistersPreserved t u) : RegistersPreserved s u :=
+  fun reg separated => (b reg separated).trans (a reg separated)
+
 private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address} {start : LoopInput}
     {phase : Bool} {target : Address} {p : LoopInput}
     (grants : LoopGrants map phy start phase target)
     (reach : Reachable map phy start phase p false) (stop : ¬ needsTransfer p false)
     (targetEven : Sail.BitVec.access target 0 = 0#1) :
-    ∃ out, Replay p.state 3 out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ out.mem = p.state.mem := by
+    ∃ out, Replay p.state 3 out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ out.mem = p.state.mem ∧ RegistersPreserved p.state out := by
   obtain ⟨live, count, even, statusLive, leaveLive, atLink⟩ := grants.finishBytes p reach stop
   have zero : p.remaining = 0 := Classical.byContradiction stop
   let status := setPCs p.state (p.entry + 46#64)
@@ -239,10 +259,13 @@ private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address}
     simpa only [pc46, leave, advanceRegister] using result
   have returned := resumeLink map leave _ target leaveLive.atPC atLink leaveLive.aligned targetEven
     leaveLive.misa leaveLive.supervisor leaveLive.machine leaveLive.user leaveLive.image
-  refine ⟨setPCs leave target, .step branchExit (.step success (.step returned (.done _))), ?_, ?_, rfl⟩
+  refine ⟨setPCs leave target, .step branchExit (.step success (.step returned (.done _))), ?_, ?_, rfl, ?_⟩
   · exact read_put _ _ _
   · rw [otherViaSetPCs _ _ _ (by decide) (by decide)]
     exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
+  · apply preservedTrans (preservedSetPCs _ _)
+    apply preservedTrans (preservedAdvance _ _ .x10 0 (by simp [CopyScratch]))
+    exact preservedSetPCs _ _
 
 private theorem loopReachesTerminal (map : LinuxMapping) (physicalAt : Address → Address)
     (start : LoopInput) (eight : Bool) (target : Address)
@@ -251,13 +274,13 @@ private theorem loopReachesTerminal (map : LinuxMapping) (physicalAt : Address �
     ∃ n out terminal, Replay start.state n out ∧ n ≤ 7 * start.remaining.toNat + (if eight then 4 else 3) ∧
       out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
       Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
-      out.mem = terminal.state.mem := by
+      out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out := by
   let measure (p : LoopInput) (phase : Bool) := 2 * p.remaining.toNat + if phase then 1 else 0
   have terminate : ∀ p phase, Reachable map physicalAt start eight p phase →
       ∃ n out terminal, Replay p.state n out ∧ n ≤ 7 * p.remaining.toNat + (if phase then 4 else 3) ∧
         out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
         Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
-        out.mem = terminal.state.mem := by
+        out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out := by
     intro p phase reach
     generalize eq : measure p phase = k
     induction k using Nat.strongRecOn generalizing p phase with
@@ -276,20 +299,20 @@ private theorem loopReachesTerminal (map : LinuxMapping) (physicalAt : Address �
           cases phase
           · exact byteIteration p map (grants.byte p reach take)
           · exact wordIteration p map (grants.word p reach take)
-        obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory⟩ :=
+        obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory, registers⟩ :=
           ih _ smaller next phase (.transfer reach take) rfl
-        refine ⟨7 + n, out, terminal, head.thenDo rest, ?_, ret, status, reachTerminal, zero, memory⟩
+        refine ⟨7 + n, out, terminal, head.thenDo rest, ?_, ret, status, reachTerminal, zero, memory, registers⟩
         rw [remain] at bound
         cases phase <;> simp at fits bound ⊢ <;> omega
       · cases phase
-        · obtain ⟨out, replay, ret, status, memory⟩ := finishBytePhase grants reach take targetEven
-          exact ⟨3, out, p, replay, by simp, ret, status, reach, Classical.byContradiction take, memory⟩
+        · obtain ⟨out, replay, ret, status, memory, registers⟩ := finishBytePhase grants reach take targetEven
+          exact ⟨3, out, p, replay, by simp, ret, status, reach, Classical.byContradiction take, memory, registers⟩
         · let next := enterTail p
           have smaller : measure next false < k := by
             rw [← eq]
             simp [measure, next, enterTail]
-          obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory⟩ := ih _ smaller next false (.enterBytes reach take) rfl
-          refine ⟨1 + n, out, terminal, (leaveWordPhase grants reach take).thenDo rest, ?_, ret, status, reachTerminal, zero, memory⟩
+          obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory, registers⟩ := ih _ smaller next false (.enterBytes reach take) rfl
+          refine ⟨1 + n, out, terminal, (leaveWordPhase grants reach take).thenDo rest, ?_, ret, status, reachTerminal, zero, memory, registers⟩
           simp [next, enterTail] at bound
           simp
           omega
@@ -520,19 +543,64 @@ private theorem reachedPrefix {p : EntryInput} {map : LinuxMapping} {physicalAt 
     exact ⟨_, extendsPrefix placement path take previous⟩
   | enterBytes _ _ ih => exact ih
 
-theorem callCopies : FunctionalExpected := by
+private theorem iterationRegisters (map : LinuxMapping) (physicalAt : Address → Address)
+    (q : LoopInput) (phase : Bool) :
+    RegistersPreserved q.state (nextInput map physicalAt q phase).state := by
+  intro reg excluded
+  have pc : reg ≠ .PC := fun h => excluded (.inl h)
+  have next : reg ≠ .nextPC := fun h => excluded (.inr (.inl h))
+  have a0 : reg ≠ .x10 := fun h => excluded (by simp [CopyScratch, h])
+  have a1 : reg ≠ .x11 := fun h => excluded (by simp [CopyScratch, h])
+  have a2 : reg ≠ .x12 := fun h => excluded (by simp [CopyScratch, h])
+  have a5 : reg ≠ .x15 := fun h => excluded (by simp [CopyScratch, h])
+  cases phase <;>
+    simp [nextInput, LoopInput.loopState, LoopInput.jumpState, LoopInput.countState,
+      LoopInput.srcState, LoopInput.dstState, LoopInput.storeState, LoopInput.loadState,
+      otherViaSetPCs, otherViaAdvance, patchedWordRegs, patchRAM, read_put_other,
+      pc, next, a0, a1, a2, a5]
+
+private theorem entryRegisters (p : EntryInput) (map : LinuxMapping) (physicalAt : Address → Address) :
+    RegistersPreserved p.state (p.start map physicalAt).state := by
+  have load := preservedAdvance p.state (p.entry + 2#64) .x12 (p.remaining map) (by simp [CopyScratch])
+  have combine := preservedAdvance (p.loaded map) (p.entry + 6#64) .x13 (p.dst ||| p.src) (by simp [CopyScratch])
+  have mask := preservedAdvance (p.maskState map) (p.entry + 8#64) .x13 ((p.dst ||| p.src) &&& 7)
+    (by simp [CopyScratch])
+  have prepared : RegistersPreserved p.state (p.guardState map) :=
+    preservedTrans load (preservedTrans combine mask)
+  simp only [EntryInput.start, EntryInput.initialized]
+  split
+  · apply preservedTrans prepared
+    apply preservedTrans (preservedSetPCs _ _)
+    exact preservedAdvance _ _ .x14 8 (by simp [CopyScratch])
+  · exact preservedTrans prepared (preservedSetPCs _ _)
+
+private theorem reachableRegisters {p : EntryInput} {map : LinuxMapping}
+    {physicalAt : Address → Address} {q : LoopInput} {phase : Bool}
+    (reach : Reachable map physicalAt (p.start map physicalAt) p.eight q phase) :
+    RegistersPreserved p.state q.state := by
+  induction reach with
+  | initial => exact entryRegisters p map physicalAt
+  | transfer _ _ ih => exact preservedTrans ih (iterationRegisters _ _ _ _)
+  | enterBytes _ _ ih => exact preservedTrans ih (preservedSetPCs _ _)
+
+theorem callFramed : FramedExpected := by
   intro p map physicalAt target ready even grants placement
   have first := entryStartsLoop p map physicalAt ready
-  obtain ⟨n, out, terminal, rest, bounds, ret, success, reach, zero, memory⟩ :=
+  obtain ⟨n, out, terminal, rest, bounds, ret, success, reach, zero, memory, registers⟩ :=
     loopReachesTerminal map physicalAt (p.start map physicalAt) p.eight target even grants
   obtain ⟨done, total, _, _, _, contents, frame⟩ := reachedPrefix placement reach
   have completed : done = (p.remaining map).toNat := by simpa [zero] using total
   subst done
-  refine ⟨_, out, first.thenDo rest, ?_, ret, success, ?_⟩
+  refine ⟨_, out, first.thenDo rest, ?_, ret, success, ?_, preservedTrans (reachableRegisters reach) registers⟩
   · change n ≤ 7 * (p.remaining map).toNat + (if p.eight then 4 else 3) at bounds
     by_cases h : p.eight = true <;> simp [h] at bounds ⊢ <;> omega
   · unfold Snapshot
     rw [memory]
     exact ⟨contents, frame⟩
+
+theorem callCopies : FunctionalExpected := by
+  intro p map physicalAt target ready even grants placement
+  obtain ⟨n, out, exec, bound, ret, status, snapshot, _⟩ := callFramed p map physicalAt target ready even grants placement
+  exact ⟨n, out, exec, bound, ret, status, snapshot⟩
 
 end Quic.Copy.RISCV64
