@@ -73,7 +73,7 @@ def stackWrites (p : Profile) (a : Public) : List (Word × Nat) :=
   let f := a.stack - 48
   match p with
   | .linuxX86 | .macosX86 | .windowsX86 => [(f, 8), (f+8, 8), (f+16, 8), (f+24, 8), (f+32, 8)]
-  | .linuxArm | .macosArm | .windowsArm => [(f, 16), (f+16, 8), (f+24, 8), (f+32, 8), (f+40, 8)]
+  | .linuxArm | .macosArm | .windowsArm => [(f, 16), (f+16, 16), (f+16, 8), (f+24, 8), (f+32, 8), (f+40, 8)]
   | .linuxRV => [(f, 8), (f+8, 8), (f+16, 8), (f+24, 8), (f+32, 8)]
 
 def stackReads (p : Profile) (a : Public) : List (Word × Nat) :=
