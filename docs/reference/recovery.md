@@ -779,14 +779,25 @@ deadline in mathematical microseconds and separately encodes the machine timer.
 ### Signature
 
 ```
-quic_detect_loss(space)
+quic_detect_loss(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `state` | state | Entire portable node-state allocation, including its aligned connection table, stream table and sent-packet ring. The extent is the size in the node-state header. |
+| `request` | input | 16 aligned bytes outside the state and callee frame. Two little-endian u64 fields give a state-relative offset of a live connection and a packet number space (0 Initial, 1 Handshake, 2 Application). |
+
+The connection offset names a full connection record in the state. The ring
+contains at most its capacity in occupied records. Each live record has a valid
+space and at most six frame references. State-relative spans lie within the
+state allocation and all address arithmetic respects its extent.
+
+### Returns
+
+- `QUIC_OK` (0) after processing the selected space.
+- `QUIC_INVALID_ARGUMENT` (2) for a space greater than 2. The state is unchanged.
 
 ### Function does
 
@@ -801,15 +812,14 @@ quic_detect_loss(space)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_detect_loss`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `space`.
+- Argument order is `state`, then `request`.
 
 ## Function `quic_cc_acked`
 

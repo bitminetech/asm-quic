@@ -254,6 +254,11 @@
 
 /* ---------------------------------------------------------------- Sent packets */
 
+/* quic_detect_loss(state, request): docs/reference/recovery.md#function-quic_detect_loss. */
+.set QDL_CONN, 0                      /* state-relative offset of a live connection */
+.set QDL_SPACE, 8                     /* packet number space */
+.set QDL_SIZE, 16
+
 /* A record of the sent packet ring, SR_SIZE bytes. */
 .set SR_PN, 0                           /* the packet number */
 .set SR_TIME, 8                         /* when it was sent */

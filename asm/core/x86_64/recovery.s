@@ -618,7 +618,12 @@ LOCAL_FUNCTION quic_on_ack
     cmp     $SPACE_INITIAL, %rbp
     je      72f
 71: movq    $0, C_PTO_COUNT(%rbx)
-72: mov     %rbp, %rdi
+72: mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, (32 + OA_SAVE)(%rsp)
+    mov     %rbp, (40 + OA_SAVE)(%rsp)
+    mov     %r15, %rdi
+    lea     (32 + OA_SAVE)(%rsp), %rsi
     call    quic_detect_loss
     RING_TIDY
     mov     %rbx, %rdi
@@ -693,14 +698,19 @@ LOCAL_FUNCTION quic_rtt_sample
     ret
 END_FUNCTION quic_rtt_sample
 
-/* quic_detect_loss(space): RFC 9002 Appendix A.10.
+/* quic_detect_loss(state, request) -> status: RFC 9002 Appendix A.10.
  * An age cutoff of NONE means no send time is old enough. An overflowing
  * delay cannot be reached within the clock domain. Pending deadlines at or
  * above NONE do not participate in the minimum schedulable deadline.
  */
 LOCAL_FUNCTION quic_detect_loss
     ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    mov     %rdi, %rbp
+    mov     %rdi, %r15
+    mov     QDL_CONN(%rsi), %rbx
+    add     %r15, %rbx
+    mov     QDL_SPACE(%rsi), %rbp
+    cmp     $SPACE_APP, %rbp
+    ja      8f
     mov     %rbp, %rsi
     SPACE_PTR RECORD_AT_LOCALS
     mov     %rax, %r12
@@ -777,7 +787,10 @@ LOCAL_FUNCTION quic_detect_loss
     lea     X26(%rsp), %rsi
     lea     ST_NOW(%r15), %rdx
     call    quic_cc_lost
-9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+9:  xor     %eax, %eax
+    jmp     7f
+8:  mov     $QUIC_INVALID_ARGUMENT, %eax
+7:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
@@ -980,7 +993,12 @@ LOCAL_FUNCTION quic_on_loss_timer
     jb      1b
     cmp     $-1, %r12
     je      3f
-    mov     %r13, %rdi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r13, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    quic_detect_loss
     RING_TIDY
     mov     %rbx, %rdi
