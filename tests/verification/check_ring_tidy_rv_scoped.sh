@@ -1,6 +1,7 @@
 #!/bin/sh
 # Arguments are Lean bin, RV64GC ISA oleans, the sealed shared and RV64GC
 # fetch, prefix, suffix and full archives, ByteOrder.lean, and the linked body.
+# The final argument is the sealed byte correspondence expected source tar.
 set -eu
 lean_bin=$1
 isa=$2
@@ -11,6 +12,7 @@ suffix=$6
 full=$7
 byteorder=$8
 image=$9
+byte_expected=${10}
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -25,6 +27,7 @@ check_sha "$suffix" 1c99359a880ea4683f5c781dcf38d2085e548a62f429017873f2c2e2839d
 check_sha "$full" 6ab4802e776a5841d9fd159043452458dcf9b5ce7d2dbcc0d3ca94df48d4d3a2
 check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
 check_sha "$image" 1fa93899270d59d705eaa5de3f74b5389e35170f419f97230f74091f4004d83f
+check_sha "$byte_expected" 50bfd3556afbed47a5b803507f2fc9a2ee5974c0087dd7326fb14a884a9c733d
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
@@ -33,6 +36,7 @@ tar -xf "$expected"
 tar -xf "$prefix"
 tar -xf "$suffix"
 tar -xf "$full"
+tar -xf "$byte_expected"
 mkdir -p oleans/Expected oleans/Models oleans/Proofs oleans/Reference oleans/EthLib/Base lean/EthLib/Base
 cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 ln -s "$isa/Models/RISCV64LinuxRAM.olean" oleans/Models/RISCV64LinuxRAM.olean
@@ -80,8 +84,15 @@ for name in QuicRingTidyRVScan QuicRingTidyRVFull; do
     compile "Proofs/$name"
 done
 
+compile Expected/QuicRingTidyByteBridge
+compile Expected/QuicRingTidyRVBytes
+for name in QuicRingTidyByteBridge QuicRingTidyRVBytes; do
+    cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
+    compile "Proofs/$name"
+done
+
 cat > Audit.lean <<'LEAN'
-import Proofs.QuicRingTidyRVFull
+import Proofs.QuicRingTidyRVBytes
 open Quic.RingTidy.RISCV64
 example : OffsetsExpected := offsets_match
 example : DecodeExpected := decode_image
@@ -91,6 +102,8 @@ example : SuffixExecutionExpected := suffix_execution
 example : ScanExecutionExpected := scan_execution
 example : FullExecutionExpected := full_execution
 example : LinkedFullExecutionExpected := linked_full_execution
+example : ByteCorrespondenceExpected := byte_correspondence
+#print axioms byte_correspondence
 #print axioms offsets_match
 #print axioms decode_image
 #print axioms fetch_image
@@ -109,7 +122,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) + output.count("does not depend on any axioms") == 8, output
+assert len(audits) + output.count("does not depend on any axioms") == 9, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(filter(None, map(str.strip, audit.split(","))))
@@ -127,3 +140,8 @@ leanchecker Proofs.QuicRingTidyRVScan
 echo "Fresh kernel passed Proofs.QuicRingTidyRVScan"
 leanchecker Proofs.QuicRingTidyRVFull
 echo "Fresh kernel passed Proofs.QuicRingTidyRVFull"
+
+leanchecker Proofs.QuicRingTidyByteBridge
+echo "Fresh kernel passed Proofs.QuicRingTidyByteBridge"
+leanchecker Proofs.QuicRingTidyRVBytes
+echo "Fresh kernel passed Proofs.QuicRingTidyRVBytes"

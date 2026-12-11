@@ -2,6 +2,7 @@
 # Replay the registered scoped statements on the sealed ARM64 kernel.
 # Arguments are the Lean bin directory, ARM64 ISA oleans, sealed expected source tar,
 # ARM/x86 trace expected tar, and pinned ETHLIB ByteOrder.lean.
+# The final argument is the sealed byte correspondence expected source tar.
 set -eu
 
 lean_bin=$1
@@ -9,6 +10,7 @@ isa=$2
 expected=$3
 trace=$4
 byteorder=$5
+byte_expected=${6}
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -19,11 +21,13 @@ check_sha() {
 check_sha "$expected" 2c32c7ed8e34b3addbbda5d03c31282269c94af6513beee5356a84f5f4c1fdc9
 check_sha "$trace" 838ce63aebbfcb390929732f8f96ebc3c49b824d687b03e8d3906d5f70fa689b
 check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
+check_sha "$byte_expected" 50bfd3556afbed47a5b803507f2fc9a2ee5974c0087dd7326fb14a884a9c733d
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
 tar -xf "$expected"
 tar -xf "$trace"
+tar -xf "$byte_expected"
 mkdir -p lean/EthLib/Base oleans/Reference oleans/Expected oleans/Models oleans/Proofs oleans/EthLib/Base
 cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 export PATH="$lean_bin:$PATH"
@@ -49,8 +53,15 @@ for name in QuicRingTidyReference QuicRingTidyLinked QuicRingTidyARM64; do
     compile "Proofs/$name"
 done
 
+compile Expected/QuicRingTidyByteBridge
+compile Expected/QuicRingTidyARM64Bytes
+for name in QuicRingTidyByteBridge QuicRingTidyARM64Bytes; do
+    cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
+    compile "Proofs/$name"
+done
+
 cat > Audit.lean <<'LEAN'
-import Proofs.QuicRingTidyARM64
+import Proofs.QuicRingTidyARM64Bytes
 open Quic.RingTidy
 
 example : ScanExpected := scan_matches_reference
@@ -62,6 +73,8 @@ example : ARM64.LinkedExecutionExpected .macosArm := ARM64.macos_execution
 example : ARM64.LinkedExecutionExpected .windowsArm := ARM64.windows_execution
 example : ARM64.TraceExecutionExpected := ARM64.trace_execution
 example : ARM64.TraceNoninterferenceExpected := ARM64.trace_noninterference
+example : ARM64.ByteCorrespondenceExpected := ARM64.byte_correspondence
+#print axioms ARM64.byte_correspondence
 #print axioms ARM64.trace_execution
 #print axioms ARM64.trace_noninterference
 #print axioms scan_matches_reference
@@ -80,7 +93,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) == 9, output
+assert len(audits) == 10, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(map(str.strip, audit.split(",")))
@@ -90,3 +103,8 @@ for name in QuicRingTidyReference QuicRingTidyLinked QuicRingTidyARM64; do
     leanchecker "Proofs.$name"
     echo "Fresh kernel passed Proofs.$name"
 done
+
+leanchecker Proofs.QuicRingTidyByteBridge
+echo "Fresh kernel passed Proofs.QuicRingTidyByteBridge"
+leanchecker Proofs.QuicRingTidyARM64Bytes
+echo "Fresh kernel passed Proofs.QuicRingTidyARM64Bytes"

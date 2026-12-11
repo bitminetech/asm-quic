@@ -169,3 +169,18 @@ match. The ARM64 replay log has SHA-256
 `a172a5648459788be3b8e31c36876cb249b416b455a2c4d29e683bca9ccc9be5`.
 The x86-64 replay log has SHA-256
 `2aaa1979595adb92ad7a0ea8e16b10e033bbdb0a45da2781ceb06720b63ce277`.
+
+The portable byte projection addition is
+`db4b3f09c250f6123421a4210733526bc77d6814`. Its independently sealed
+archive has SHA-256
+`50bfd3556afbed47a5b803507f2fc9a2ee5974c0087dd7326fb14a884a9c733d`.
+For each interpreter, the proof connects the two actual stores and the
+projected input memory to the portable little-endian memory result. The
+ARM64 and x86-64 theorems cover all representable byte addresses. The
+RV64GC theorem covers all mapped virtual bytes under the explicit
+translation and nonaliasing grants. The ARM64, x86-64 and RV64GC replay
+logs have SHA-256
+`8a69ae41e9b10c9a7fca6a4e099334e1d1638195d8581321a7522fb39180edc2`,
+`d1877386d28325a8efbb52a68c4f56e008172eec5e17b3fc0d7b837b5cf9574d`,
+and `7d4172c5dcf606f02b72b3d9519e45a330589167779f12003c18784ea8a70bdf`,
+respectively.
