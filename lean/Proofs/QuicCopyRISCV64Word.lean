@@ -116,4 +116,51 @@ theorem resumeLink : ReturnExpected := by
   intro r
   by_cases h : Register.nextPC = r <;> simp [h, Std.ExtDHashMap.get?_insert]
 
+theorem setSuccess : SuccessExpected := by
+  intro mapping s pc atPC aligned compressed pads image next
+  have decoded := fetch_decode mapping s pc 46 (by decide) atPC aligned compressed pads image
+  unfold fetchedStep
+  rw [run_bind, decoded]
+  apply finishStep s _ pc 2 _ atPC
+  · rfl
+  · exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
+
+theorem advance : AdvanceExpected := by
+  intro mapping s pc value addend offset reg isGPR site atPC regValue aligned compressed pads image next
+  let staged := put s .nextPC next
+  have member : offset ∈ sites := by cases site <;> decide
+  have decoded := fetch_decode mapping s pc offset member atPC aligned compressed pads image
+  unfold fetchedStep
+  rw [run_bind, decoded]
+  cases site
+  all_goals
+    first
+    | have read : staged.regs.get? .x10 = some value :=
+        (read_put_other _ _ _ _ (by decide)).trans regValue
+      have rx : (rX_bits (.Regidx 10)).run staged = .ok value staged := by
+        simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x10 value read]
+      apply finishStep s _ pc 2 _ atPC
+      · change (execute_ITYPE _ (.Regidx 10) (.Regidx 10) .ADDI).run staged = _
+        simp only [execute_ITYPE, run_bind, run_pure, rx]
+        rfl
+      · exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
+    | have read : staged.regs.get? .x11 = some value :=
+        (read_put_other _ _ _ _ (by decide)).trans regValue
+      have rx : (rX_bits (.Regidx 11)).run staged = .ok value staged := by
+        simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x11 value read]
+      apply finishStep s _ pc 2 _ atPC
+      · change (execute_ITYPE _ (.Regidx 11) (.Regidx 11) .ADDI).run staged = _
+        simp only [execute_ITYPE, run_bind, run_pure, rx]
+        rfl
+      · exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
+    | have read : staged.regs.get? .x12 = some value :=
+        (read_put_other _ _ _ _ (by decide)).trans regValue
+      have rx : (rX_bits (.Regidx 12)).run staged = .ok value staged := by
+        simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x12 value read]
+      apply finishStep s _ pc 2 _ atPC
+      · change (execute_ITYPE _ (.Regidx 12) (.Regidx 12) .ADDI).run staged = _
+        simp only [execute_ITYPE, run_bind, run_pure, rx]
+        rfl
+      · exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
+
 end Quic.Copy.RISCV64
