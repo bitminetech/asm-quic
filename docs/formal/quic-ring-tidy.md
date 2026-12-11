@@ -36,7 +36,7 @@ The x86-64 proof uses the restricted byte decoder for the actual linked
 instruction boundaries and the pinned interpreter constructors. It checks
 word effects, status zero, preservation of the six core nonvolatile integer
 registers and consumption of the caller's eight-byte return slot. The
-scoped x86-64 execution bound is `14 * entry count + 15`.
+scoped x86-64 execution bound is `13 * entry count + 15`.
 
 The ARM64 entry premises require loaded executable bytes, aligned SP, readable
 metadata and slot info words, writable and code-separated head/count words,
@@ -44,7 +44,7 @@ and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
 includes the RV64GC scan and return execution proof and correspondence on ARM64 and x86-64 from
-the portable layout to modeled memory, the tighter x86-64 instruction bound, quantified architectural trace
+the portable layout to modeled memory, quantified architectural trace
 noninterference, platform timing premises, caller composition and official CI.
 The `equal` column remains open on all profiles.
 
@@ -98,6 +98,15 @@ compares the exact three expected linked-execution statements, runs their
 axiom audits and fresh kernel replay, and checks the Lean byte image against
 the independent linked extraction. The replay log has SHA-256
 `d922b7f75ece8b58c45a55e6fdbdb1f7c39c6e24a972a7e823b9f639b2c764e5`.
+
+
+The strengthened x86-64 bound uses the candidate-free overlay at
+`52cfc11e827d3aca4efc68b00cb150c0330936e4`, independently sealed with SHA-256
+`9867b2a1bf23fa5189ba912dc55ab6feac3792e42d7230cab2e6393e4a385e6c`.
+The loop proof accounts for the first wrap and excludes a second wrap when
+the entry count is within capacity. The strengthened replay checked all
+three linked profiles and their original statements, with log SHA-256
+`b714decf66085026f463fda88b5451999e9e34c0d741f83e4d1b852a62c265cf`.
 
 
 The RV64GC candidate-free addition is

@@ -1,4 +1,4 @@
-import Expected.QuicRingTidyX86
+import Expected.QuicRingTidyX86Bound
 import Proofs.QuicRingTidyReference
 import Proofs.QuicRingTidyLinked
 
@@ -395,21 +395,21 @@ private theorem decreaseNat (n : Val) (nonzero : n ≠ 0) :
     Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
 
 set_option maxHeartbeats 2200000 in
-theorem scan_fetched : LoopExpected := by
+theorem scan_fetched : TightLoopExpected := by
   intro base s
   generalize countEq : s.regs.rdx.toNat = count
   induction count generalizing s with
   | zero =>
-    intro pc runs loaded loopPC exitPC headInside
+    intro pc runs loaded loopPC exitPC headInside countInside
     have empty : s.regs.rdx = 0 := BitVec.eq_of_toNat_eq countEq
     obtain ⟨t, guard, ip, regs, mem, active⟩ := guard_count base s pc runs loaded exitPC
     rw [if_pos empty] at ip
-    refine ⟨_, t, guard, ip, active, mem, ?_, ?_, ?_, by change 2 ≤ 8; decide, rfl, rfl⟩
+    refine ⟨_, t, guard, ip, active, mem, ?_, ?_, ?_, by change 2 ≤ _; omega, rfl, rfl⟩
     · simp only [scanFrame, regs]
     · simp only [regs, scan]
     · simpa only [regs, scan] using countEq
   | succ n ih =>
-    intro pc runs loaded loopPC exitPC headInside
+    intro pc runs loaded loopPC exitPC headInside countInside
     have nonempty : s.regs.rdx ≠ 0 := by
       intro e
       rw [e] at countEq
@@ -467,11 +467,36 @@ theorem scan_fetched : LoopExpected := by
       have cLive : slotLive c = slotLive s := by
         funext i
         simp only [slotLive, cAddress, cRam]
+      have cCountInside : c.regs.rdx.toNat ≤ c.regs.r8.toNat := by
+        rw [cCapacity, cCount]
+        omega
       obtain ⟨es, t, loop, ip, active, mem, frame, head, count, bound, reads, writes⟩ :=
-        ih c cCount cPC cRuns (cRam ▸ loaded) loopPC exitPC cInside
-      have retireLen : (retireTrace base b).length ≤ 6 := by
+        ih c cCount cPC cRuns (cRam ▸ loaded) loopPC exitPC cInside (cCount ▸ cCountInside)
+      have headInc : (s.regs.rcx + 1#64).toNat = s.regs.rcx.toNat + 1 := by
+        have fits := s.regs.r8.isLt
+        simp only [BitVec.toNat_add, BitVec.toNat_ofNat]
+        exact Nat.mod_eq_of_lt (by omega)
+      have retiresWithin : (retireTrace base b).length + wrapAllowance c ≤ 5 + wrapAllowance s := by
         unfold retireTrace
-        split <;> simp
+        rw [bRegs, aRegs]
+        by_cases wraps : s.regs.rcx + 1#64 = s.regs.r8
+        · have endOfRing := congrArg BitVec.toNat wraps
+          rw [headInc] at endOfRing
+          have cZero : c.regs.rcx.toNat = 0 := by simp [cHead, advanceHead, endOfRing]
+          have noSecondWrap : ¬ c.regs.r8.toNat ≤ c.regs.rcx.toNat + c.regs.rdx.toNat := by
+            rw [cCapacity, cZero, cCount]
+            omega
+          have firstWrap : s.regs.r8.toNat ≤ s.regs.rcx.toNat + s.regs.rdx.toNat := by omega
+          simp [wraps, wrapAllowance, noSecondWrap, firstWrap]
+        · have belowEnd : s.regs.rcx.toNat + 1 ≠ s.regs.r8.toNat :=
+            fun same => wraps (BitVec.eq_of_toNat_eq (headInc.trans same))
+          have cNext : c.regs.rcx.toNat = s.regs.rcx.toNat + 1 := by
+            simp [cHead, advanceHead, belowEnd]
+          have sameAllowance : wrapAllowance c = wrapAllowance s := by
+            unfold wrapAllowance
+            rw [cNext, cCapacity, cCount, show s.regs.rcx.toNat + 1 + n =
+              s.regs.rcx.toNat + s.regs.rdx.toNat by omega]
+          simp [wraps, sameAllowance]
       have retireEvents :
           (retireTrace base b).filterMap (·.2.2.1) = [] ∧
           (retireTrace base b).filterMap (·.2.2.2) = [] := by
@@ -493,7 +518,7 @@ theorem scan_fetched : LoopExpected := by
         rfl
 
 set_option maxHeartbeats 1500000 in
-theorem execution : ExecutionExpected := by
+theorem tight_execution : TightExecutionExpected := by
   intro base s h
   let a := enter s
   have entryPath := enter_reads base s h.entry h.running h.image
@@ -501,7 +526,7 @@ theorem execution : ExecutionExpected := by
   have aAddress (i : Nat) : slotAddress a i = slotAddress s i := rfl
   have aLive : slotLive a = slotLive s := rfl
   obtain ⟨es, b, loop, bPC, bRuns, bMem, bFrame, bHead, bCount, bBound, bRead, bWrite⟩ :=
-    scan_fetched base a aPC h.running h.image h.loopPC h.exitPC h.headInside
+    scan_fetched base a aPC h.running h.image h.loopPC h.exitPC h.headInside h.countInside
   have bDI : b.regs.rdi = s.regs.rdi := by
     change (scanFrame b).rdi = (scanFrame a).rdi
     exact congrArg Regs.rdi bFrame
@@ -547,7 +572,8 @@ theorem execution : ExecutionExpected := by
     rw [exitRegs]
     exact bFrameABI
   · simp only [pre, finishTrace, List.length_append, List.length_cons, List.length_nil]
-    change es.length ≤ 14 * (initialCount s).toNat + 8 at bBound
+    have allowance : wrapAllowance a ≤ 1 := by unfold wrapAllowance; split <;> decide
+    change es.length ≤ 13 * (initialCount s).toNat + 7 + wrapAllowance a at bBound
     omega
   · rw [List.filterMap_append, List.filterMap_append, bRead]
     change List.filterMap (·.2.2.1) pre ++
@@ -560,6 +586,20 @@ theorem execution : ExecutionExpected := by
     simp only [pre, finishTrace, bDI, List.filterMap_cons_none, List.filterMap_cons_some,
       List.filterMap_nil, List.nil_append]
     rfl
+
+theorem execution : ExecutionExpected := by
+  intro base s entry
+  obtain ⟨es, t, fetched, ip, status, running, memory, sp, frame, bound, reads, writes⟩ :=
+    tight_execution base s entry
+  exact ⟨es, t, fetched, ip, status, running, memory, sp, frame, by omega, reads, writes⟩
+
+private theorem tightLinkedExecution (p : Quic.Put24.Contract.Profile) : TightLinkedExecutionExpected p := by
+  intro load site s linked entry _
+  exact ⟨Linked.loaded_target p load site s.mem.read linked, tight_execution load.actualEntry s entry⟩
+
+theorem linux_tight_execution : TightLinkedExecutionExpected .linuxX86 := tightLinkedExecution .linuxX86
+theorem macos_tight_execution : TightLinkedExecutionExpected .macosX86 := tightLinkedExecution .macosX86
+theorem windows_tight_execution : TightLinkedExecutionExpected .windowsX86 := tightLinkedExecution .windowsX86
 
 private theorem linkedExecution (p : Quic.Put24.Contract.Profile) : LinkedExecutionExpected p := by
   intro load site s linked entry _
