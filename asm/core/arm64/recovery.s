@@ -848,8 +848,10 @@ END_FUNCTION quic_cc_lost
 /*
  * quic_set_loss_timer(conn, now): C_LOSS_AT: the earliest loss time of a space, else
  * the probe timeout of the earliest space with ack-eliciting packets in
- * flight (the Application space only after the handshake is confirmed); a
- * client still in its handshake keeps a probe armed (RFC 9002 section 6.2.2.1).
+ * flight (the Application space only after the handshake is confirmed).
+ * A server unable to send under anti-amplification suppresses PTO. A
+ * client without a Handshake ACK or confirmation retains anti-deadlock PTO
+ * when there is no ack-eliciting flight (RFC 9002 Appendix A.8).
  * x20 index, x21 the earliest time, x22 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
@@ -884,7 +886,22 @@ LOCAL_FUNCTION quic_set_loss_timer
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_CLOSING
     b.hs    8f
-    mov     x20, #0
+    ldr     x9, [x19, #C_ROLE]
+    cbz     x9, 12f
+    ldr     x9, [x19, #C_FLAGS]
+    tbnz    x9, #5, 12f                    /* CF_VALIDATED */
+    /* PTO requires the credit for a datagram accepted by quic_conn_output. */
+    ldr     x9, [x19, #C_RX_BYTES]
+    mov     x10, #3
+    mul     x11, x9, x10
+    umulh   x12, x9, x10
+    ldr     x10, [x19, #C_TX_BYTES]
+    adds    x10, x10, #MAX_DATAGRAM
+    cset    x13, cs
+    cmp     x11, x10
+    sbcs    xzr, x12, x13
+    b.lo    8f
+12: mov     x20, #0
 2:  mov     x1, x20
     str     x1, [sp, #48]
     add     x0, sp, #48
@@ -920,10 +937,15 @@ LOCAL_FUNCTION quic_set_loss_timer
     b.lo    2b
     cmn     x21, #1
     b.ne    8f
+    ldr     x9, [x22, #SP_ELICIT]           /* unconfirmed Application flight cannot trigger a probe */
+    cbnz    x9, 8f
     ldr     x9, [x19, #C_ROLE]              /* the anti-deadlock probe of a client */
     cbnz    x9, 8f
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_CONFIRMED
+    b.ne    8f
+    ldr     x9, [x19, #(C_SPACES + SP_SIZE * SPACE_HANDSHAKE + SP_LARGEST_ACKED)]
+    cmn     x9, #1
     b.ne    8f
     mov     x0, x19
     mov     x1, #SPACE_INITIAL

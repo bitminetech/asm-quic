@@ -871,8 +871,10 @@ END_FUNCTION quic_cc_lost
 /*
  * quic_set_loss_timer(conn, now): C_LOSS_AT: the earliest loss time of a space, else
  * the probe timeout of the earliest space with ack-eliciting packets in
- * flight (the Application space only after the handshake is confirmed); a
- * client still in its handshake keeps a probe armed (RFC 9002 section 6.2.2.1).
+ * flight (the Application space only after the handshake is confirmed).
+ * A server unable to send under anti-amplification suppresses PTO. A
+ * client without a Handshake ACK or confirmation retains anti-deadlock PTO
+ * when there is no ack-eliciting flight (RFC 9002 Appendix A.8).
  * s2 index, s3 the earliest time, s4 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
@@ -911,7 +913,23 @@ LOCAL_FUNCTION quic_set_loss_timer
     ld      t0, C_STATE(s1)
     li      t1, CS_CLOSING
     bgeu    t0, t1, 8f
-    li      s2, 0
+    ld      t0, C_ROLE(s1)
+    beqz    t0, 12f
+    ld      t0, C_FLAGS(s1)
+    andi    t0, t0, CF_VALIDATED
+    bnez    t0, 12f
+    # Compare double-width 3*rx with tx + the sender's datagram size.
+    LDX     t0, s1, C_RX_BYTES
+    li      t1, 3
+    mul     t2, t0, t1
+    mulhu   t3, t0, t1
+    LDX     t0, s1, C_TX_BYTES
+    addi    t1, t0, MAX_DATAGRAM
+    sltu    t4, t1, t0
+    bltu    t3, t4, 8f
+    bne     t3, t4, 12f
+    bltu    t2, t1, 8f
+12: li      s2, 0
 2:  mv      a1, s2
     sd      a1, 48(sp)
     addi    a0, sp, 48
@@ -947,11 +965,16 @@ LOCAL_FUNCTION quic_set_loss_timer
     bltu    s2, t0, 2b
     li      t0, -1
     bne     s3, t0, 8f
+    ld      t0, SP_ELICIT(s4)               # unconfirmed Application flight cannot trigger a probe
+    bnez    t0, 8f
     ld      t0, C_ROLE(s1)                  # the anti-deadlock probe of a client
     bnez    t0, 8f
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_CONFIRMED
     bnez    t0, 8f
+    ld      t0, (C_SPACES + SP_SIZE * SPACE_HANDSHAKE + SP_LARGEST_ACKED)(s1)
+    li      t1, NONE
+    bne     t0, t1, 8f
     mv      a0, s1
     li      a1, SPACE_INITIAL
     sd      a1, 48(sp)

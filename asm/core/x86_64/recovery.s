@@ -924,8 +924,10 @@ END_FUNCTION quic_cc_lost
 /*
  * quic_set_loss_timer(conn, now): C_LOSS_AT: the earliest loss time of a space, else
  * the probe timeout of the earliest space with ack-eliciting packets in
- * flight (the Application space only after the handshake is confirmed); a
- * client still in its handshake keeps a probe armed (RFC 9002 section 6.2.2.1).
+ * flight (the Application space only after the handshake is confirmed).
+ * A server unable to send under anti-amplification suppresses PTO. A
+ * client without a Handshake ACK or confirmation retains anti-deadlock PTO
+ * when there is no ack-eliciting flight (RFC 9002 Appendix A.8).
  * rbp index, r12 the earliest time, r13 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
@@ -962,7 +964,22 @@ LOCAL_FUNCTION quic_set_loss_timer
     jne     8f
     cmpq    $CS_CLOSING, C_STATE(%rbx)
     jae     8f
-    xor     %ebp, %ebp
+    cmpq    $0, C_ROLE(%rbx)
+    je      12f
+    testq   $CF_VALIDATED, C_FLAGS(%rbx)
+    jnz     12f
+    /* Compare unsigned 128-bit 3*rx with tx + the sender's datagram size. */
+    mov     C_RX_BYTES(%rbx), %rax
+    mov     $3, %ecx
+    mul     %rcx
+    mov     C_TX_BYTES(%rbx), %rcx
+    xor     %r10d, %r10d
+    add     $MAX_DATAGRAM, %rcx
+    adc     $0, %r10
+    cmp     %rcx, %rax
+    sbb     %r10, %rdx
+    jb      8f
+12: xor     %ebp, %ebp
 2:  mov     %rbp, %rsi
     mov     %rsi, 0(%rsp)
     lea     0(%rsp), %rdi
@@ -998,10 +1015,14 @@ LOCAL_FUNCTION quic_set_loss_timer
     jb      2b
     cmp     $-1, %r12
     jne     8f
+    cmpq    $0, SP_ELICIT(%r13)             /* unconfirmed Application flight cannot trigger a probe */
+    jne     8f
     cmpq    $0, C_ROLE(%rbx)                /* the anti-deadlock probe of a client */
     jne     8f
     testq   $CF_CONFIRMED, C_FLAGS(%rbx)
     jnz     8f
+    cmpq    $NONE, (C_SPACES + SP_SIZE * SPACE_HANDSHAKE + SP_LARGEST_ACKED)(%rbx)
+    jne     8f
     mov     %rbx, %rdi
     mov     $SPACE_INITIAL, %esi
     mov     %rsi, 0(%rsp)
