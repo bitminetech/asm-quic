@@ -7,7 +7,7 @@ open Arm64
 set_option maxHeartbeats 4000000
 set_option linter.unusedSimpArgs false
 
-private theorem compareZero (a b : Word) :
+theorem compareZero (a b : Word) :
     (AddWithCarry64 a (~~~b) true).2.z = (a == b) := by
   have left := a.isLt
   have right := b.isLt
@@ -21,20 +21,20 @@ private theorem compareZero (a b : Word) :
   rw [upper, lower] at *
   omega
 
-private theorem addValue (a b : Word) :
+theorem addValue (a b : Word) :
     (AddWithCarry64 a b false).1 = a + b := by
   apply BitVec.eq_of_toNat_eq
   simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
     Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
 
-private theorem indexProduct (handle stride table : Word) :
+theorem indexProduct (handle stride table : Word) :
     (handle.setWidth 32).setWidth 64 * stride + table = candidate table stride handle := by
   apply BitVec.eq_of_toNat_eq
   simp [candidate, slotOffset, index, BitVec.toNat_add, BitVec.toNat_mul,
     BitVec.toNat_setWidth, Nat.mod_mod_of_dvd _ (by decide : 2 ^ 32 ∣ 2 ^ 64),
     Nat.add_comm, Nat.mod_add_mod, Nat.add_mod_mod]
 
-private theorem highWidth (handle : Word) :
+theorem highWidth (handle : Word) :
     (generation handle).setWidth 64 = handle >>> 32 := by
   apply BitVec.eq_of_toNat_eq
   simp [generation, BitVec.toNat_setWidth, BitVec.toNat_ushiftRight]
@@ -45,10 +45,10 @@ private theorem highWidth (handle : Word) :
     omega
   rw [Nat.mod_eq_of_lt bound, Nat.mod_eq_of_lt (Nat.lt_trans bound (by decide))]
 
-private theorem extends_eq (a b : BitVec 32) : a.setWidth 64 = b.setWidth 64 ↔ a = b := by
+theorem extends_eq (a b : BitVec 32) : a.setWidth 64 = b.setWidth 64 ↔ a = b := by
   simp only [← BitVec.toNat_inj, BitVec.toNat_setWidth_of_le (by decide : 32 ≤ 64)]
 
-private theorem extends_zero (a : BitVec 32) : a.setWidth 64 = 0#64 ↔ a = 0#32 := by
+theorem extends_zero (a : BitVec 32) : a.setWidth 64 = 0#64 ↔ a = 0#32 := by
   simp only [← BitVec.toNat_inj, BitVec.toNat_setWidth_of_le (by decide : 32 ≤ 64)]
   rfl
 

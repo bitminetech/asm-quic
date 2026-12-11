@@ -10,7 +10,7 @@ set_option linter.unusedSimpArgs false
 
 theorem code_decodes : DecodeExpected := by unfold DecodeExpected; exact ⟨by decide +kernel, by decide +kernel⟩
 
-private theorem compareCarry (a b : Word) :
+theorem compareCarry (a b : Word) :
     (AddWithCarry64 a (~~~b) true).2.c = !(a.ult b) := by
   have left := a.isLt
   have right := b.isLt
