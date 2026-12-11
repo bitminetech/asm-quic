@@ -359,6 +359,10 @@ quic_check_addr(addr, valid) -> 0
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `addr`, `valid`.
 
+### Proof claim
+
+The target-qualified `equal` theorems are registered for Linux, Windows and macOS on x86-64 and ARM64, and for Linux on RISC-V. [Expected statements and linked evidence](../models/quic-check-addr.md#linked-evidence).
+
 ## Function `quic_check_event`
 
 Checks one event.
