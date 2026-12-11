@@ -1427,6 +1427,8 @@ The Linux, Windows and macOS x86-64 declarations in `lean/Proofs/QuicStreamHandl
 
 The x86-64 expected source was sealed from `19dcb0a995c1e7585e11aebab29c7cd135891342` in `trusted/stream-handle-x86-equal-19dcb0a/source.tar` (SHA-256 `e821001768681539deb6927b190f8afc4db7b344263c3f105d7f5f3213f232d1`). On the verification VM, all three theorem types matched the sealed expected types. Lean 4.29.1 reported only `propext`, `Classical.choice` and `Quot.sound`, and `leanchecker --fresh Proofs.QuicStreamHandleX86Call` passed. The logs are `stream-handle-agent/audit-x86/identity-axioms.log` and `stream-handle-agent/audit-x86/fresh.log`.
 
+The three ARM64 declarations in `lean/Proofs/QuicStreamHandleARM64Call.lean` compose the fetched wrapper, the same checked callee and the fetched epilogue in 30 instructions. They prove the callee's entry obligations, trace footprint, memory frame, result, continuation, and preserved general-purpose registers and ambient state. The candidate-free expected closure from `c11ba810e0a5c48c33d2ac9ba70bdadec1ceed3c` is `trusted/stream-handle-arm-equal-c11ba81/source.tar` with SHA-256 `b71e6f247006aeecd2a0d09e8479f52b7ba31f5ec999478e43d07a72203e65da`. Lean 4.29.1 matched all three theorem types, found only `propext`, `Classical.choice` and `Quot.sound`, and passed `leanchecker --fresh Proofs.QuicStreamHandleARM64Call`. The logs are `stream-handle-agent/audit-arm64/identity-axioms.log` and `stream-handle-agent/audit-arm64/fresh.log`.
+
 ## Function `quic_conn_index`
 
 Gives the slot index of a connection.
@@ -2723,7 +2725,7 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ | Linux, Windows, macOS |
-| ARM64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ | Linux, Windows, macOS |
 | RISC-V | ✅ |  |  |  |
 
 ### `quic_conn_index`
