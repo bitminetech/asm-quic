@@ -62,7 +62,13 @@ zero, restore SP, FP and LR, and transfer control to the saved return
 address. It proves preservation of the saved frame and executable image
 under the [output separation requirements](../../lean/Expected/QuicMayElicitARM64Exit.lean).
 
-The ARM64 middle instructions, the x86-64 suffix, the RV64GC prefix and
+The [x86-64 epilogue proof](../../lean/Proofs/QuicMayElicitX86Epilogue.lean)
+checks the last five fetched instructions under its
+[entry requirements](../../lean/Expected/QuicMayElicitX86Exit.lean). It
+establishes the full output store, zero status, stack restoration, and
+return to the saved continuation while preserving the return slot and code.
+
+The ARM64 and x86-64 middle instructions, the RV64GC prefix and
 suffix, and the enclosing callers
 still need fetched-execution proofs. Full composition must establish the
 ring entry premises from the gate's ABI entry, source the decision words
@@ -147,3 +153,9 @@ source at `2a41358`. Its source archive SHA-256 is
 `20ae99644dc86ca6f7c44d2b13f63e5af451b2388108f72eca3495da7112f976`, and
 `QuicMayElicitARM64Exit.olean` has SHA-256
 `76e9c979b249bf5b90b4587093c9f77bbd3eab3d3caed004e7024416a3c06453`.
+
+The x86-64 epilogue passed fresh replay from the independently sealed
+source at `5819a7d`. Its source archive SHA-256 is
+`dc775b6f37fa96097bb7e497f8c7fc39e192891262ec7ab6ee8e3ee4f34fe99d`, and
+`QuicMayElicitX86Exit.olean` has SHA-256
+`2cf33794095458f8948c12f7088a27e3871cb87477a600e255a78fb92daf209b`.

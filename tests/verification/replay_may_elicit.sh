@@ -97,4 +97,16 @@ if [[ "$isa" = x86_64 ]]; then
   lean -o "$LEAN_PATH/Proofs/QuicMayElicitX86Prefix.olean" Proofs/QuicMayElicitX86Prefix.lean
   leanchecker --fresh Proofs.QuicMayElicitX86Prefix
   printf 'PASS fresh x86-64 fetched admission prefix replay\n'
+  x86_exit_seal="$root/trusted/may-elicit-x86-exit-expected-5819a7d/source.tar"
+  printf '%s  %s\n' dc775b6f37fa96097bb7e497f8c7fc39e192891262ec7ab6ee8e3ee4f34fe99d "$x86_exit_seal" |
+    sha256sum -c -
+  tar -xf "$x86_exit_seal" -C "$work/source"
+  cd "$work/source/lean"
+  lean -o "$LEAN_PATH/Expected/QuicMayElicitX86Exit.olean" Expected/QuicMayElicitX86Exit.lean
+  printf '%s  %s\n' 2cf33794095458f8948c12f7088a27e3871cb87477a600e255a78fb92daf209b \
+    "$LEAN_PATH/Expected/QuicMayElicitX86Exit.olean" | sha256sum -c -
+  cd "$candidate/lean"
+  lean -s 65536 -o "$LEAN_PATH/Proofs/QuicMayElicitX86Epilogue.olean" Proofs/QuicMayElicitX86Epilogue.lean
+  leanchecker --fresh Proofs.QuicMayElicitX86Epilogue
+  printf 'PASS fresh x86-64 fetched admission epilogue replay\n'
 fi
