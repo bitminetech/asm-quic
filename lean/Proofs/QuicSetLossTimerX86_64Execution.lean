@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerX86_64Execution
+import Expected.QuicSetLossTimerX86_64CommitOrder
 import Proofs.QuicSetLossTimerX86_64Dispatch
 import Proofs.QuicSetLossTimerX86_64EntryScan
 import Proofs.QuicSetLossTimerX86_64Finish
@@ -323,7 +323,18 @@ private theorem spill_reads (s : Cpu) :
       ((peel s.mem _ 64 56 (by decide) (by decide)).trans
         (congrArg (s.mem.readSize .q) spill64.symm)))))
 
-theorem execution_equal : ExecutionExpected := by
+theorem execution_with_order :
+  ∀ base s r w x, ExecutionEntry base s r w x →
+    ∃ trace t, AllFetched base s trace t ∧ trace.length ≤ 351 ∧
+      t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧
+      t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rax = 0 ∧
+      t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp ∧
+      t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
+      ambient t = ambient s ∧
+      t.mem.readSize .q (s.regs.rdi + lossTimerOffset) = choose (originalRecovery s) ∧
+      (∀ a, apart a 1 (timerStack s) 64 → apart a 1 (s.regs.rdi + lossTimerOffset) 8 →
+        t.mem.read a = s.mem.read a) ∧
+      (∃ before, trace = before ++ terminalTrace base s ∧ before.length ≤ 343) := by
   intro base s r w x e
   obtain ⟨entryTrace, u, entryRun, _, entryBound, uPC, uLive, uSP, uConn, _, uLoss, entryFrame,
     entrySaved, uAmbient⟩ := entry_scan_with_frame base s e.scan
@@ -392,7 +403,7 @@ theorem execution_equal : ExecutionExpected := by
   obtain ⟨finishTrace, t, finishRun, obs, mem, pc, alive, regs, survived⟩ :=
     finish_with_ambient base v vLive vPC vImage codeApart frameApart (by rw [readReturn]; exact e.returnTarget)
   refine ⟨_, t, ((AllFetched.ofLinked entryRun).append middleRun).append (.ofTimer finishRun), ?_,
-    pc.trans readReturn, alive, ?_, ?_, ?_, ?_, ?_, ?_, survived.trans vAmbient, ?_, ?_⟩
+    pc.trans readReturn, alive, ?_, ?_, ?_, ?_, ?_, ?_, survived.trans vAmbient, ?_, ?_, ?_⟩
   · simp only [List.length_append]
     have last : finishTrace.length = 8 := by rw [obs]; rfl
     omega
@@ -418,5 +429,30 @@ theorem execution_equal : ExecutionExpected := by
     have rest : v.mem.read a = s.mem.read a := by
       simpa only [address, BitVec.add_zero] using restored
     exact same.trans rest
+
+  · have stack32 : v.regs.rsp + 24 = s.regs.rsp - 32 := savedArea
+    have stack24 : v.regs.rsp + 32 = s.regs.rsp - 24 := by rw [vSP]; bv_omega
+    have stack16 : v.regs.rsp + 40 = s.regs.rsp - 16 := by rw [vSP]; bv_omega
+    have stack8 : v.regs.rsp + 48 = s.regs.rsp - 8 := by rw [vSP]; bv_omega
+    have stack0 : v.regs.rsp + 56 = s.regs.rsp := by rw [vSP]; bv_omega
+    have suffix : finishTrace = terminalTrace base s := by
+      rw [obs, vConn, stack32, stack24, stack16, stack8, stack0]
+      rfl
+    refine ⟨entryTrace ++ middleTrace, ?_, ?_⟩
+    · rw [suffix]
+    · simp only [List.length_append]
+      omega
+
+theorem execution_equal : ExecutionExpected := by
+  intro base s r w x entry
+  obtain ⟨trace, t, fetched, timing, pc, live, sp, status, conn, bp, r12, r13, ambient, deadline, frame, _⟩ :=
+    execution_with_order base s r w x entry
+  exact ⟨trace, t, fetched, timing, pc, live, sp, status, conn, bp, r12, r13, ambient, deadline, frame⟩
+
+theorem commit_order_equal : CommitOrderExpected := by
+  intro base s r w x entry
+  obtain ⟨trace, t, fetched, _, pc, live, sp, status, _, _, _, _, _, deadline, _, before, ordered, timing⟩ :=
+    execution_with_order base s r w x entry
+  exact ⟨before, t, ordered ▸ fetched, timing, pc, live, sp, status, deadline⟩
 
 end Quic.SetLossTimer.X86_64
