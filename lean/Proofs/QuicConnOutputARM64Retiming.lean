@@ -13,14 +13,14 @@ private theorem fetch (base : Word) (words : List (BitVec 32)) (s : State) (word
 
 /-- Linux, Windows, and macOS link this call with the same three words. -/
 theorem retiming_call :
-    RetimingExpected 0xaa1303e0 0x91034361 0x97ffeffc (-16400) := by
+    RetimingExpected 0xaa1303e0 0x91034361 0x97ffef91 (-16828) := by
   intro base s running initial loaded p
   let i0 : Instr := .logicalShift .W64 .ORR .x0 .xzr (.gpr 19) .LSL 0
   let i1 : Instr := .addSubImm .W64 .ADD .x1 (.gpr 27) 208 false
-  let i2 : Instr := .bl (-16400)
+  let i2 : Instr := .bl (-16828)
   let a := (s.writeReg64 .x0 (reg s 19)).setPC (base + 4)
   let b := (a.writeReg64 .x1 (reg s 27 + 208)).setPC (base + 8)
-  let t := (b.writeReg64 .lr (base + 12)).setPC (base + 8 + (-16400))
+  let t := (b.writeReg64 .lr (base + 12)).setPC (base + 8 + (-16828))
   have ha : p.evalInst i0 s = a := by
     change (s.writeReg64 .x0 (0 ||| shift64 (reg s 19) .LSL 0)).advancePC = _
     simp [shift64, a, State.advancePC, State.setPC, State.writeReg64, initial]
@@ -34,9 +34,9 @@ theorem retiming_call :
       State.readReg64, RegFile.read, RegFile.write]
     bv_omega
   have ht : p.evalInst i2 b = t := by
-    change (b.writeReg64 .lr (b.pc + 4)).setPC (b.pc + (-16400)) = _
+    change (b.writeReg64 .lr (b.pc + 4)).setPC (b.pc + (-16828)) = _
     have link : base + 8 + 4 = base + 12 := by bv_omega
-    change (b.writeReg64 .lr (base + 8 + 4)).setPC (base + 8 + (-16400)) = t
+    change (b.writeReg64 .lr (base + 8 + 4)).setPC (base + 8 + (-16828)) = t
     rw [link]
   have f0 := loaded ⟨0, by decide⟩
   have f1 := loaded ⟨1, by decide⟩

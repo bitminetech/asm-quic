@@ -920,18 +920,18 @@ quic_conn_output(state, connection_offset, scratch) -> status
   The loop checks credit again after a committed SEND, even when the action
   list has run out of room. Recovery keeps any time-threshold loss deadline
   and suppresses PTO while the server is blocked (RFC 9002 Appendix A.8).
-- Records an underused window when a build succeeds with no datagram, the
-  connection is active with Application send keys, and action space, history,
-  the flight ring and at least one maximum-size datagram of congestion window
-  admit a send. This includes application exhaustion and stream or connection
-  flow-control exhaustion (RFC 9002 section 7.8).
-- Clears the underuse observation when an ordinarily admitted and committed
-  datagram fills the window. When an external limit interrupts sending,
-  preserves the prior observation. A positive residual window smaller than
-  `MAX_DATAGRAM` cannot distinguish application or flow-control exhaustion
-  from the packet builder's full-datagram admission gate. Resolving that case
-  requires the frame builder to distinguish exhausted work from a sendable
-  frame blocked only by the congestion gate.
+- Assesses the congestion window after a successful empty build when
+  the connection is active, Application transmit keys are usable, and
+  action room, the flight ring, history, and amplification credit permit
+  another send. A positive residual window counts as underused when no
+  application frame is eligible under flow control and no usable transmit
+  space has CRYPTO or a PTO probe pending (RFC 9002 section 7.8).
+- Clears the underuse observation when the window is full or when ready
+  work is held by the ordinary full-datagram congestion admission gate.
+  A committed SEND admitted through that gate also clears the observation
+  if it fills the window. External stops, build failures, and empty builds
+  with ready work and ordinary congestion admission preserve the prior
+  assessment.
 
 ### Function never
 
