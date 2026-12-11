@@ -655,7 +655,12 @@ quic_copy(dst, src, count) -> status
 - Argument order: `dst`, `src`, `count`.
 - Callers compute the next destination cursor locally. They copy unaligned slices and compact owned buffers inline.
 
-### Scoped verification
+### Proof claim
+
+The `equal` development baseline covers Linux x86-64, ARM64 and RV64GC,
+macOS x86-64 and ARM64, and Windows x86-64 and ARM64. The expected
+statements and development build identities are listed with the replay
+instructions. [Copy proof evidence](../formal/quic-copy.md)
 
 The Lean reference snapshots the source span and uses `EthLib.Base.packBytes`
 and `EthLib.Base.readBytes` from ETHLIB commit
