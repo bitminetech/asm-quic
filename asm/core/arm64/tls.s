@@ -212,10 +212,10 @@ LOCAL_FUNCTION quic_hkdf_extract
     BYTELIST sp, HX_IKM, 56, x10
     add     x0, sp, #(HX_SALT + 24)
     mov     x1, #32
-    bl      quic_zero
+    ZERO_BYTES 0, HX_FRAME
     add     x0, sp, #(HX_IKM + 24)
     mov     x1, #32
-    bl      quic_zero
+    ZERO_BYTES 0, HX_FRAME
     cbz     x19, 1f
     add     x0, sp, #(HX_SALT + 24)
     mov     x1, x19

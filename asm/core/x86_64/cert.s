@@ -271,7 +271,7 @@ LOCAL_FUNCTION quic_der_int_get
 2:  mov     %rcx, %r13
     mov     %rbx, %rdi
     mov     $32, %esi
-    call    quic_zero
+    ZERO_BYTES 0, 0, 1
     mov     $32, %edi
     sub     %r13, %rdi
     add     %rbx, %rdi
@@ -999,7 +999,7 @@ LOCAL_FUNCTION quic_cert_check
     ja      8f
     mov     %r13, %rdi
     mov     $X_SIZE, %esi
-    call    quic_zero
+    ZERO_BYTES 0
     /* Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue } */
     mov     %rbx, %rdi
     mov     %rbp, %rsi
@@ -1189,7 +1189,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     X24(%rsp), %rdi
     add     $8, %rdi
     mov     $(QUIC_CI_FIXED - 8), %esi
-    call    quic_zero
+    ZERO_BYTES 0
     mov     X24(%rsp), %rbx
     mov     X_KIND(%r13), %rax
     mov     %rax, QUIC_CI_KIND(%rbx)

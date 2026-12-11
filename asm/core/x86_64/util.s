@@ -222,7 +222,7 @@ END_FUNCTION quic_reseed
  * 0 when the action list has no room. size is a multiple of 8.
  */
 LOCAL_FUNCTION quic_action
-    ENTER   0
+    ENTER   ZERO_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     SC_ACTIONS(%r14), %r12
@@ -237,13 +237,13 @@ LOCAL_FUNCTION quic_action
     mov     %rax, QUIC_BL_COUNT(%r12)
     mov     %r13, %rdi
     mov     %rbp, %rsi
-    call    quic_zero
+    ZERO_BYTES 0
     mov     %rbp, QUIC_ACT_SIZE(%r13)
     mov     %rbx, QUIC_ACT_KIND(%r13)
     mov     %r13, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_action
 
 /* quic_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
@@ -344,7 +344,7 @@ END_FUNCTION quic_handle
  * set to 1; 0 when every slot is in use.
  */
 LOCAL_FUNCTION quic_alloc_slot
-    ENTER   0
+    ENTER   ZERO_LOCALS
     mov     (%r15,%rdi), %rbx
     add     %r15, %rbx
     mov     (%r15,%rsi), %rbp
@@ -359,14 +359,14 @@ LOCAL_FUNCTION quic_alloc_slot
 2:  movl    (%rbx), %r13d
     lea     8(%rbx), %rdi
     lea     -8(%r12), %rsi
-    call    quic_zero
+    ZERO_BYTES 0
     inc     %r13d
     movl    %r13d, (%rbx)
     movl    $1, 4(%rbx)
     mov     %rbx, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_alloc_slot
 
 /* quic_conn_handle(conn) -> its handle. */

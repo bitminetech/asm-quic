@@ -159,7 +159,7 @@ LOCAL_FUNCTION quic_datagram
     add     PK_HEADER(%rax), %rdi
     add     PK_PAYLOAD(%rax), %rdi
     mov     %rcx, %rsi
-    call    quic_zero                       /* PADDING frames */
+    ZERO_BYTES 0, DGM_FRAME, 1                       /* PADDING frames */
     mov     SC_FRAME(%r14), %rcx
     mov     (SC_FRAME + 8)(%r14), %rax
     add     %rcx, PK_PAYLOAD(%rax)
@@ -262,7 +262,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     %rax, SC_SPREC(%r14)
     mov     X23(%rsp), %rdi
     mov     $PK_SIZE, %esi
-    call    quic_zero
+    ZERO_BYTES SPACE_PTR_LOCALS, 48
     mov     X23(%rsp), %rax
     mov     %r12, PK_START(%rax)
     mov     %rbp, PK_SPACE(%rax)

@@ -156,7 +156,7 @@ LOCAL_FUNCTION quic_datagram
     add     x0, x0, x14
     mov     x1, x10
     stp     x10, x11, [x28, #(SC_FRAME + 0)]
-    bl      quic_zero                       /* PADDING frames */
+    ZERO_BYTES 0, DGM_FRAME, 1                       /* PADDING frames */
     ldp     x10, x11, [x28, #(SC_FRAME + 0)]
     ldr     x14, [x11, #PK_PAYLOAD]
     add     x14, x14, x10
@@ -266,7 +266,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     x26, x0
     mov     x0, x23
     mov     x1, #PK_SIZE
-    bl      quic_zero
+    ZERO_BYTES SPACE_PTR_LOCALS, 48
     str     x21, [x23, #PK_START]
     str     x20, [x23, #PK_SPACE]
     ldr     x9, [x26, #SP_NEXT_PN]

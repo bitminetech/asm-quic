@@ -259,7 +259,7 @@ LOCAL_FUNCTION quic_der_int_get
 2:  mov     x22, x11
     mov     x0, x19
     mov     x1, #32
-    bl      quic_zero
+    ZERO_BYTES 0, 0, 1
     mov     x9, #32
     sub     x9, x9, x22
     add     x0, x19, x9
@@ -963,7 +963,7 @@ LOCAL_FUNCTION quic_cert_check
     b.hi    8f
     mov     x0, x24
     mov     x1, #X_SIZE
-    bl      quic_zero
+    ZERO_BYTES 0
     /* Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue } */
     mov     x0, x19
     mov     x1, x20
@@ -1132,7 +1132,7 @@ LOCAL_FUNCTION quic_cert_check
     /* CertInfo */
     add     x0, x22, #8
     mov     x1, #(QUIC_CI_FIXED - 8)
-    bl      quic_zero
+    ZERO_BYTES 0
     ldr     x9, [x24, #X_KIND]
     str     x9, [x22, #QUIC_CI_KIND]
     add     x0, x22, #QUIC_CI_KEY

@@ -677,19 +677,27 @@ Zeroes bytes.
 ### Signature
 
 ```
-quic_zero(dst, n) -> next
+quic_zero(dst, count) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | `n` bytes |
-| `n` | input | u64 |
+| `dst` | output | Exactly `*count` bytes |
+| `count` | input | little-endian u64 byte count |
+
+### Entry
+
+The caller provides eight-byte-aligned pointers and an independently accessible
+writable extent covering the requested destination span. The destination span
+does not wrap and is disjoint from the count word, executable code, constants
+and the callee’s stack. The count word must be readable, including for zero bytes.
 
 ### Function does
 
-- Returns dst + n.
+- Reads the count word and writes zero to exactly that many destination bytes.
+- Returns status `0`.
 
 ### Function never
 
@@ -704,7 +712,7 @@ quic_zero(dst, n) -> next
 - Role: L0.
 - Symbol: `quic_zero`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `n`.
+- Argument order: `dst`, `count`.
 
 ## Function `quic_equal`
 

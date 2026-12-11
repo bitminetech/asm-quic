@@ -291,3 +291,26 @@
     j       9372b
 9373:
 .endm
+
+/* Use one stack word at the given local offset for the by-pointer count.
+ * A potentially unaligned slice is cleared directly by the caller. */
+.set ZERO_LOCALS, 16
+.macro ZERO_BYTES locals, extra=0, check_alignment=0
+    .if \check_alignment
+    andi    a2, a0, 7
+    bnez    a2, 9381f
+    .endif
+    sd      a1, (FL + \extra + \locals)(sp)
+    addi    a1, sp, (FL + \extra + \locals)
+    call    quic_zero
+    .if \check_alignment
+    j       9382f
+9381:
+    beqz    a1, 9382f
+    sb      zero, 0(a0)
+    addi    a0, a0, 1
+    addi    a1, a1, -1
+    j       9381b
+9382:
+    .endif
+.endm

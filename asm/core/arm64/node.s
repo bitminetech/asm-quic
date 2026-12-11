@@ -145,7 +145,7 @@ FUNCTION quic_init
 1:  ldr     x24, [x20, #ST_SIZE]            /* the state: zero, then its fields */
     add     x0, x20, #8
     sub     x1, x23, #8
-    bl      quic_zero
+    ZERO_BYTES 0, IN_FRAME
     str     x24, [x20, #ST_SIZE]
     mov     x9, #QUIC_VERSION
     str     x9, [x20, #ST_VERSION]

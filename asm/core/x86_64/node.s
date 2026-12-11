@@ -133,7 +133,7 @@ FUNCTION quic_init
     lea     8(%rbp), %rdi
     mov     X23(%rsp), %rsi
     sub     $8, %rsi
-    call    quic_zero
+    ZERO_BYTES 0, IN_FRAME
     mov     X24(%rsp), %rax
     mov     %rax, ST_SIZE(%rbp)
     movq    $QUIC_VERSION, ST_VERSION(%rbp)

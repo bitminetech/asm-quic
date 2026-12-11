@@ -16,7 +16,7 @@
  * packets and the TLS block. rbx the connection, rbp the role, then the TLS block.
  */
 LOCAL_FUNCTION quic_conn_new
-    ENTER   0
+    ENTER   ZERO_LOCALS
     mov     %rdi, %rbp
     mov     $ST_CONN_OFF, %edi
     mov     $ST_CONN_COUNT, %esi
@@ -93,7 +93,7 @@ LOCAL_FUNCTION quic_conn_new
     lea     (%r15,%rax), %rbp
     mov     %rbp, %rdi
     mov     $T_LIST, %esi
-    call    quic_zero
+    ZERO_BYTES 0
     movq    $(QUIC_BL_FIXED + TRANSCRIPT_ROOM), (T_LIST + QUIC_BL_SIZE)(%rbp)
     movq    $QUIC_BL_FIXED, (T_LIST + QUIC_BL_OFFSET)(%rbp)
     movq    $0, (T_LIST + QUIC_BL_COUNT)(%rbp)
@@ -102,7 +102,7 @@ LOCAL_FUNCTION quic_conn_new
 8:  mov     %rbx, %rdi
     call    quic_conn_free
     xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_conn_new
 
 /* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */

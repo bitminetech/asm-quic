@@ -51,7 +51,7 @@ LOCAL_FUNCTION quic_cid_put
     mov     %rdx, %r12
     lea     QUIC_CID_ID(%rbx), %rdi
     mov     $24, %esi
-    call    quic_zero
+    ZERO_BYTES 0
     mov     %r12, QUIC_CID_LENGTH(%rbx)
     lea     QUIC_CID_ID(%rbx), %rdi
     mov     %rbp, %rsi

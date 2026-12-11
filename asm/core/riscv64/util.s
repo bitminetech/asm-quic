@@ -232,7 +232,7 @@ END_FUNCTION quic_reseed
  * 0 when the action list has no room. size is a multiple of 8.
  */
 LOCAL_FUNCTION quic_action
-    ENTER   0
+    ENTER   ZERO_LOCALS
     mv      s1, a0
     mv      s2, a1
     ld      s3, SC_ACTIONS(s10)
@@ -248,11 +248,11 @@ LOCAL_FUNCTION quic_action
     sd      t0, QUIC_BL_COUNT(s3)
     mv      a0, s4
     mv      a1, s2
-    call    quic_zero
+    ZERO_BYTES 0
     sd      s2, QUIC_ACT_SIZE(s4)
     sd      s1, QUIC_ACT_KIND(s4)
     mv      a0, s4
-9:  LEAVE   0
+9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_action
 
 /* quic_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
@@ -354,7 +354,7 @@ END_FUNCTION quic_handle
  * set to 1; 0 when every slot is in use.
  */
 LOCAL_FUNCTION quic_alloc_slot
-    ENTER   0
+    ENTER   ZERO_LOCALS
     add     t0, s9, a0
     ld      s1, 0(t0)
     add     s1, s9, s1
@@ -370,7 +370,7 @@ LOCAL_FUNCTION quic_alloc_slot
 2:  lwu     s4, 0(s1)
     addi    a0, s1, 8
     addi    a1, s3, -8
-    call    quic_zero
+    ZERO_BYTES 0
     addiw   s4, s4, 1
     sw      s4, 0(s1)
     li      t0, 1
@@ -378,7 +378,7 @@ LOCAL_FUNCTION quic_alloc_slot
     mv      a0, s1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_alloc_slot
 
 

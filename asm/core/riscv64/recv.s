@@ -52,7 +52,7 @@ LOCAL_FUNCTION quic_cid_put
     mv      s3, a2
     addi    a0, s1, QUIC_CID_ID
     li      a1, 24
-    call    quic_zero
+    ZERO_BYTES 0
     sd      s3, QUIC_CID_LENGTH(s1)
     addi    a0, s1, QUIC_CID_ID
     mv      a1, s2

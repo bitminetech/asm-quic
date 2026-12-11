@@ -27,9 +27,10 @@ LOCAL_FUNCTION quic_copy
     ret
 END_FUNCTION quic_copy
 
-/* quic_zero(dst, n) -> dst + n. */
+/* quic_zero(dst, count) -> status. Count points to a u64. */
 LOCAL_FUNCTION quic_zero
     UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
 1:  cmp     x1, #8
     b.lo    2f
     str     xzr, [x0], #8
@@ -39,7 +40,8 @@ LOCAL_FUNCTION quic_zero
     strb    wzr, [x0], #1
     sub     x1, x1, #1
     b       2b
-3:  ret
+3:  mov     x0, #0
+    ret
 END_FUNCTION quic_zero
 
 /* quic_equal(a, b, n) -> 1 when the n bytes at a and b are equal, else 0. Reads all n bytes. */

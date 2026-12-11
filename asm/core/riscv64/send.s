@@ -160,7 +160,7 @@ LOCAL_FUNCTION quic_datagram
     mv      a1, t1
     sd      t1, SC_FRAME(s10)
     sd      t2, (SC_FRAME + 8)(s10)
-    call    quic_zero                       # PADDING frames
+    ZERO_BYTES 0, DGM_FRAME, 1                       # PADDING frames
     ld      t1, SC_FRAME(s10)
     ld      t2, (SC_FRAME + 8)(s10)
     ld      t5, PK_PAYLOAD(t2)
@@ -272,7 +272,7 @@ LOCAL_FUNCTION quic_packet_build
     mv      s8, a0
     mv      a0, s5
     li      a1, PK_SIZE
-    call    quic_zero
+    ZERO_BYTES SPACE_PTR_LOCALS, 48
     sd      s3, PK_START(s5)
     sd      s2, PK_SPACE(s5)
     ld      t0, SP_NEXT_PN(s8)

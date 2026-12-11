@@ -208,10 +208,10 @@ LOCAL_FUNCTION quic_hkdf_extract
     BYTELIST %rsp, (32 + HX_IKM), 56, %rax
     lea     (32 + HX_SALT + 24)(%rsp), %rdi
     mov     $32, %esi
-    call    quic_zero
+    ZERO_BYTES 0, HX_FRAME
     lea     (32 + HX_IKM + 24)(%rsp), %rdi
     mov     $32, %esi
-    call    quic_zero
+    ZERO_BYTES 0, HX_FRAME
     test    %rbx, %rbx
     jz      1f
     lea     (32 + HX_SALT + 24)(%rsp), %rdi

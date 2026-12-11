@@ -193,3 +193,24 @@
     rep movsb
     mov     %rdi, %rax
 .endm
+
+/* Use one stack word at the given local offset for the by-pointer count.
+ * A potentially unaligned slice is cleared directly by the caller. */
+.set ZERO_LOCALS, 16
+.macro ZERO_BYTES locals, extra=0, check_alignment=0
+    .if \check_alignment
+    test    $(7), %dil
+    jnz     9381f
+    .endif
+    mov     %rsi, (32 + \extra + \locals)(%rsp)
+    lea     (32 + \extra + \locals)(%rsp), %rsi
+    call    quic_zero
+    .if \check_alignment
+    jmp     9382f
+9381:
+    mov     %rsi, %rcx
+    xor     %eax, %eax
+    rep stosb
+9382:
+    .endif
+.endm

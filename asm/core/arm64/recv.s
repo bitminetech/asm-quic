@@ -50,7 +50,7 @@ LOCAL_FUNCTION quic_cid_put
     mov     x21, x2
     add     x0, x19, #QUIC_CID_ID
     mov     x1, #24
-    bl      quic_zero
+    ZERO_BYTES 0
     str     x21, [x19, #QUIC_CID_LENGTH]
     add     x0, x19, #QUIC_CID_ID
     mov     x1, x20

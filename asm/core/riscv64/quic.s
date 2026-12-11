@@ -30,11 +30,10 @@ LOCAL_FUNCTION quic_copy
     ret
 END_FUNCTION quic_copy
 
-/* quic_zero(dst, n) -> dst + n. */
+/* quic_zero(dst, count) -> status. Count points to a u64. */
 LOCAL_FUNCTION quic_zero
     UNWIND_END_PROLOGUE
-    andi    a2, a0, 7
-    bnez    a2, 2f
+    ld      a1, 0(a1)
     li      a3, 8
 1:  bltu    a1, a3, 2f
     sd      zero, 0(a0)
@@ -46,7 +45,8 @@ LOCAL_FUNCTION quic_zero
     addi    a0, a0, 1
     addi    a1, a1, -1
     j       2b
-3:  ret
+3:  li      a0, 0
+    ret
 END_FUNCTION quic_zero
 
 /* quic_equal(a, b, n) -> 1 when the n bytes at a and b are equal, else 0. */

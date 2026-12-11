@@ -135,7 +135,7 @@ FUNCTION quic_init
 1:  ld      s6, ST_SIZE(s2)                 # the state: zero, then its fields
     addi    a0, s2, 8
     addi    a1, s5, -8
-    call    quic_zero
+    ZERO_BYTES 0, IN_FRAME
     sd      s6, ST_SIZE(s2)
     li      t0, QUIC_VERSION
     sd      t0, ST_VERSION(s2)

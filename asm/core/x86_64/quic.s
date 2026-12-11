@@ -31,13 +31,12 @@ LOCAL_FUNCTION quic_copy
     ret
 END_FUNCTION quic_copy
 
-/* quic_zero(dst, n) -> dst + n. */
+/* quic_zero(dst, count) -> status. Count points to a u64. */
 LOCAL_FUNCTION quic_zero
     UNWIND_END_PROLOGUE
-    mov     %rsi, %rcx
-    xor     %eax, %eax
+    mov     (%rsi), %rcx
+    mov     $0, %eax
     rep stosb
-    mov     %rdi, %rax
     ret
 END_FUNCTION quic_zero
 

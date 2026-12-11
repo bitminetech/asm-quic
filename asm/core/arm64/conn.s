@@ -16,7 +16,7 @@
  * packets and the TLS block. x19 the connection.
  */
 LOCAL_FUNCTION quic_conn_new
-    ENTER   0
+    ENTER   ZERO_LOCALS
     mov     x20, x0
     mov     x0, #ST_CONN_OFF
     mov     x1, #ST_CONN_COUNT
@@ -97,7 +97,7 @@ LOCAL_FUNCTION quic_conn_new
     add     x20, x27, x0
     mov     x0, x20
     mov     x1, #T_LIST
-    bl      quic_zero
+    ZERO_BYTES 0
     MOV64   x9, (QUIC_BL_FIXED + TRANSCRIPT_ROOM)
     str     x9, [x20, #(T_LIST + QUIC_BL_SIZE)]
     mov     x9, #QUIC_BL_FIXED
@@ -108,7 +108,7 @@ LOCAL_FUNCTION quic_conn_new
 8:  mov     x0, x19
     bl      quic_conn_free
     mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_conn_new
 
 /* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */
