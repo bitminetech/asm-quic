@@ -87,5 +87,14 @@ statement and axiom audit used split Expected and candidate source trees.
 | x86-64 fetched run and integration | `2d97b5a` | `c4bcacf` | `3739e8367de178407f25318ef3196113396cca02058185cfe1aeb1538070586b` |
 | RV64GC mapped fetch, decode and retirement | `2d97b5a` | `c4bcacf` | `79a1e352b5ecac9b0410033e860bde7b9fad896ce52359803328e62fa82e1311` |
 
+Separate `leanchecker --fresh` replays used copies of the candidate
+objects with the isolated Expected objects and pinned dependencies.
+
+| Candidate module | Log SHA-256 |
+|---|---|
+| `Proofs.QuicSlotARM64Integration` | `4d95ba10bd0bd2c69e20521436df93e79c880293f288ec75f8e6cea42517222d` |
+| `Proofs.QuicSlotX86Integration` | `734946670362ad2e3362b3f460a94e2a9173f16ee676c6babb959843138b11fc` |
+| `Proofs.QuicSlotRVFetch` | `fe7abbc76d395628dc899a5f98b7adec697600973f9f0db73f6b80b5da3e6b3b` |
+
 The RV64GC full fetched execution and the seven profile-specific
 baseline `equal` proofs are open.
