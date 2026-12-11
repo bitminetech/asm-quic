@@ -8,11 +8,11 @@ append succeeds without writing state.
 ## Checked reference and artifacts
 
 The local [reference](../../lean/Reference/QuicRangeInsert.lean) implements
-bounded absolute ranges for the received packet bookkeeping in RFC 9002
-Appendix A.2. The ETHLIB source at
+bounded absolute ranges for the received packet bookkeeping in RFC 9000
+Section 13.2. The ETHLIB source at
 `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` covers wire ACK ranges, whose
 fields are gap and length. The singleton insertion, tail eviction and
-portable array layout follow the local requirements. [RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2)
+portable array layout follow the local requirements. [RFC 9000 Section 13.2](https://www.rfc-editor.org/rfc/rfc9000#section-13.2)
 
 The [reference proof](../../lean/Proofs/QuicRangeInsertReference.lean)
 establishes agreement between the reverse-copy loop and the independent byte

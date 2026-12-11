@@ -5,7 +5,7 @@ def capacity : Nat := 12
 def status (count index : Nat) : UInt64 :=
   if count ≤ capacity ∧ index < count then 0 else 2
 
-/-- RFC 9002 Appendix A.2 tracks the ranges of packet numbers to acknowledge.
+/-- RFC 9000 Section 13.2 describes acknowledgment and retention of packet ranges.
     Delete the selected range with stable ordering. Slots vacated by deletion
     remain initialized and keep their previous contents. -/
 def nextCount (count index : Nat) : Nat :=

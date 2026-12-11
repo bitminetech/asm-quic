@@ -8,14 +8,14 @@ private. The index and active count are public.
 
 ## Reference
 
-The local reference follows the received-packet bookkeeping in RFC 9002
-Appendix A.2 and the repository's fixed array layout. The pinned ETHLIB
+The local reference follows the received-packet bookkeeping in RFC 9000
+Section 13.2 and the repository's fixed array layout. The pinned ETHLIB
 `EthLib.Networking.Quic.Frame.AckRange` at
 `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` stores the wire gap and
 length. This helper works on absolute inclusive endpoint pairs and mutates the
 receive space. Its local reference specifies stable removal and preserves the
 vacated slot, pre-existing unused slots, and the rest of the state.
-[RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2)
+[RFC 9000 Section 13.2](https://www.rfc-editor.org/rfc/rfc9000#section-13.2)
 
 `Quic.RangeRemove.loop_refines_reference` proves the abstract byte loop implements
 the byte-level reference for every count, index, and prior memory. Companion
