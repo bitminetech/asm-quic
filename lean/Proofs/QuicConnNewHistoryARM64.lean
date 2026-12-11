@@ -11,10 +11,10 @@ theorem descriptor_decode : DecodeExpected := by
   unfold DecodeExpected
   decide +kernel
 
-private theorem addClear (a b : Address) : (AddWithCarry64 a b false).1 = a + b := by
+theorem addClear (a b : Address) : (AddWithCarry64 a b false).1 = a + b := by
   simp [AddWithCarry64, BitVec.setWidth_add, BitVec.add_comm]
 
-private theorem permSplit (m : Memory) (f : Option Perm → Bool) (addr : Address)
+theorem permSplit (m : Memory) (f : Option Perm → Bool) (addr : Address)
     (first last : Nat) :
     m.allPerm f addr (first + last) =
       (m.allPerm f addr first && m.allPerm f (addr + BitVec.ofNat 64 first) last) := by
