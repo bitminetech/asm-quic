@@ -380,4 +380,58 @@ theorem ring_skip (base : Word) (s : State)
   · simp [d, c, address, boundary, candidate, State.readReg64, State.writeReg64, State.advancePC,
       State.setPC, RegFile.read, RegFile.write]
 
+/-- The eligible-record time check loads the send timestamp and selects the
+history cutoff only when that timestamp is strictly after the first RTT. -/
+theorem ring_time_gate (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 148) (readable : s.mem.canRead (s.readReg64 (.gpr 12) + 8) 8 = true) :
+    let time := s.mem.read64 (s.readReg64 (.gpr 12) + 8)
+    ∃ out, ScanSteps (program base) s out ∧ out.mem = s.mem ∧ out.status = .Running ∧
+      out.readReg64 (.gpr 14) = time ∧
+      out.pc = (if s.readReg64 (.gpr 11) < time then base + 188 else base + 160) := by
+  dsimp only
+  let time := s.mem.read64 (s.readReg64 (.gpr 12) + 8)
+  let rtt := s.readReg64 (.gpr 11)
+  let read := (s.writeReg64 (.gpr 14) time).advancePC
+  let cmp := (read.setPState (flags time rtt)).advancePC
+  let destination := if rtt < time then base + 188 else base + 160
+  let load : Instr := .ldr .W64 .X64 false (.gpr 14) (.Offset (.gpr 12) 8)
+  let check : Instr := .addSubShift .W64 .SUBS .xzr (.gpr 14) (.gpr 11) .LSL 0
+  have pcRead : read.pc = base + 152 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pcCmp : cmp.pc = base + 156 := by
+    change read.pc + 4 = _
+    rw [pcRead, BitVec.add_assoc]
+    rfl
+  have readStep := fetched image running ⟨37, by decide +kernel⟩ pc load (by decide +kernel)
+  have cmpStep := fetched (state := read) image running ⟨38, by decide +kernel⟩ pcRead check (by decide +kernel)
+  have jumpStep := fetched (state := cmp) image running ⟨39, by decide +kernel⟩ pcCmp (.bCond .HI 32) (by decide +kernel)
+  have readEffect : (program base).evalInst load s = read := by
+    change s.mem.canRead (s.regs.read 12#5 + 8#64) 8 = true at readable
+    simp [load, read, time, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.readReg64, State.writeReg, readable]
+  have cmpEffect : (program base).evalInst check read = cmp := by
+    change (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr 14) (.gpr 11) .LSL 0) read = cmp
+    rw [compare]
+    simp [read, cmp, rtt, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have jumpEffect : (program base).evalInst (.bCond .HI 32) cmp = cmp.setPC destination := by
+    change (if ConditionHolds .HI (flags time rtt) then cmp.setPC (cmp.pc + 32) else cmp.advancePC) = _
+    rw [unsignedHigher]
+    by_cases newer : rtt < time
+    · simp only [newer, decide_true, if_true, destination, pcCmp, BitVec.add_assoc]
+      rfl
+    · simp only [newer, decide_false, Bool.false_eq_true, if_false, destination]
+      change cmp.setPC (cmp.pc + 4) = _
+      rw [pcCmp, BitVec.add_assoc]
+      rfl
+  rw [readEffect] at readStep
+  rw [cmpEffect] at cmpStep
+  rw [jumpEffect] at jumpStep
+  refine ⟨cmp.setPC destination, .next readStep (.next cmpStep (.next jumpStep (.done _))),
+    rfl, running, ?_, rfl⟩
+  simp [cmp, read, time, State.readReg64, State.writeReg64, State.advancePC, State.setPC,
+    State.setPState, RegFile.read, RegFile.write]
+
 end Quic.HistoryReserve.ARM64
