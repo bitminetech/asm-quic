@@ -148,4 +148,62 @@ def LoopTerminationExpected : Prop :=
     ∃ n out, Replay start.state n out ∧ n ≤ 7 * start.remaining.toNat + (if eight then 4 else 3) ∧
       out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0
 
+structure EntryInput where
+  entry : Address
+  dst : Address
+  src : Address
+  countPointer : Address
+  state : RAMMachine
+
+namespace EntryInput
+
+def remaining (p : EntryInput) (map : LinuxMapping) := mappedBytes map p.countPointer 8
+
+def loaded (p : EntryInput) (map : LinuxMapping) :=
+  advanceRegister p.state (p.entry + 2#64) .x12 (p.remaining map)
+
+def maskState (p : EntryInput) (map : LinuxMapping) :=
+  advanceRegister (p.loaded map) (p.entry + 6#64) .x13 (p.dst ||| p.src)
+
+def guardState (p : EntryInput) (map : LinuxMapping) :=
+  advanceRegister (p.maskState map) (p.entry + 8#64) .x13 ((p.dst ||| p.src) &&& 7)
+
+def eight (p : EntryInput) : Bool := ((p.dst ||| p.src) &&& 7) == 0
+
+def widthState (p : EntryInput) (map : LinuxMapping) :=
+  setPCs (p.guardState map) (p.entry + 10#64)
+
+def initialized (p : EntryInput) (map : LinuxMapping) :=
+  if p.eight then advanceRegister (p.widthState map) (p.entry + 12#64) .x14 8
+  else setPCs (p.guardState map) (p.entry + 28#64)
+
+def start (p : EntryInput) (map : LinuxMapping) (physicalAt : Address → Address) : LoopInput :=
+  ⟨p.entry, p.dst, p.src, physicalAt p.dst, p.remaining map, p.initialized map⟩
+
+end EntryInput
+
+structure EntryReady (p : EntryInput) (map : LinuxMapping) : Prop where
+  dst : p.state.regs.get? .x10 = some p.dst
+  src : p.state.regs.get? .x11 = some p.src
+  countPtr : p.state.regs.get? .x12 = some p.countPointer
+  alignedCount : p.countPointer.toNat % 8 = 0
+  countGrant : ReadGrant map (put p.state .nextPC (p.entry + 2#64)) p.countPointer 8
+  entryLive : Live map p.state p.entry 0
+  combineLive : Live map (p.loaded map) (p.entry + 2#64) 2
+  maskLive : Live map (p.maskState map) (p.entry + 6#64) 6
+  guardLive : Live map (p.guardState map) (p.entry + 8#64) 8
+  byteEven : Sail.BitVec.access (p.entry + 28#64) 0 = 0#1
+  wordLive : p.eight = true → Live map (p.widthState map) (p.entry + 10#64) 10
+
+def EntryExpected : Prop :=
+  ∀ p map physicalAt, EntryReady p map →
+    Replay p.state (if p.eight then 5 else 4) (p.start map physicalAt).state
+
+def CallTerminationExpected : Prop :=
+  ∀ p map physicalAt target, EntryReady p map →
+    Sail.BitVec.access target 0 = 0#1 →
+    LoopGrants map physicalAt (p.start map physicalAt) p.eight target →
+    ∃ n out, Replay p.state n out ∧ n ≤ 7 * (p.remaining map).toNat + 9 ∧
+      out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0
+
 end Quic.Copy.RISCV64
