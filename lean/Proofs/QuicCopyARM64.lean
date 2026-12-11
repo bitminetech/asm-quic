@@ -567,7 +567,23 @@ theorem chunkBytes : ChunkBytesExpected := by
       simp [BitVec.add_zero] at p0
       simp [chunkMemory, Memory.write64, readDifferent, p0, p1, p2, p3, p4, p5, p6, p7]
 
-theorem traceCall : TraceCallExpected := by
+private theorem frameTrans {s t u : State} (first : Frame s t) (second : Frame t u) : Frame s u := by
+  constructor
+  · intro i h0 h1 h2 h3
+    exact (second.1 i h0 h1 h2 h3).trans (first.1 i h0 h1 h2 h3)
+  · have h := congrArg (fun r : State => { r with regs := s.regs, pc := s.pc, pstate := s.pstate, mem := s.mem }) second.2
+    exact h.trans first.2
+
+private theorem frameChunk (base : Address) (s : State) (eight : Bool) :
+    Frame s (chunkAfter base s eight) := by
+  have registers (i : BitVec 5) (h0 : i ≠ 0#5) (h1 : i ≠ 1#5) (h2 : i ≠ 2#5) (h3 : i ≠ 3#5) :
+      (chunkAfter base s eight).regs.read i = s.regs.read i := by
+    cases eight <;> simp [chunkAfter, State.setPC, State.setPState, State.setMem,
+      State.writeReg64, RegFile.read, RegFile.write, h0, h1, h2, h3]
+  refine ⟨registers, ?_⟩
+  cases eight <;> rfl
+
+theorem framedCall : FrameCallExpected := by
   intro base s pc live img readCount count perms separate dstBound srcBound disjoint
   let next := (s.writeReg64 .x2 count).setPC (site base 1)
   have countEq : getCount next = count := by
@@ -586,16 +602,19 @@ theorem traceCall : TraceCallExpected := by
   let inv (t : State) :=
     ∃ done, done + (getCount t).toNat = count.toNat ∧
       getDst t = address (getDst s) done ∧ getSrc t = address (getSrc s) done ∧
-      Copied s.mem.read8 t.mem.read8 (getDst s) (getSrc s) done
-  let final (t : State) := Copied s.mem.read8 t.mem.read8 (getDst s) (getSrc s) count.toNat
+      Copied s.mem.read8 t.mem.read8 (getDst s) (getSrc s) done ∧ Frame s t
+  let final (t : State) := Copied s.mem.read8 t.mem.read8 (getDst s) (getSrc s) count.toNat ∧ Frame s t
   have start : inv next := by
-    exact ⟨0, by simpa using congrArg BitVec.toNat countEq, by simpa [address] using dstEq,
-      by simpa [address] using srcEq, copied_zero _ _ _⟩
+    refine ⟨0, by simpa using congrArg BitVec.toNat countEq, by simpa [address] using dstEq,
+      by simpa [address] using srcEq, copied_zero _ _ _, ?_⟩
+    refine ⟨?_, rfl⟩
+    intro i _ _ h2 _
+    simp [next, State.setPC, State.writeReg64, RegFile.read, RegFile.write, h2]
   have step (t : State) (eight : Bool) (h : inv t) (fits : chunkWidth eight ≤ (getCount t).toNat) :
       inv (chunkAfter base t eight) := by
-    obtain ⟨done, todo, dst, src, bytes⟩ := h
+    obtain ⟨done, todo, dst, src, bytes, frame⟩ := h
     let n := chunkWidth eight
-    refine ⟨done + n, ?_, ?_, ?_, ?_⟩
+    refine ⟨done + n, ?_, ?_, ?_, ?_, frameTrans frame (frameChunk base t eight)⟩
     · rw [chunkRemaining _ _ _ fits]
       dsimp [n]
       omega
@@ -615,10 +634,12 @@ theorem traceCall : TraceCallExpected := by
       inv ((t.setPState (comparison t)).setPC (site base 7)) := h
   have finish (t : State) (h : inv t) (zero : getCount t = 0) :
       final ((t.writeReg64 .x0 0).setPC (t.readReg64 .lr)) := by
-    obtain ⟨done, remaining, _, _, bytes⟩ := h
+    obtain ⟨done, remaining, _, _, bytes, frame⟩ := h
     have eq : done = count.toNat := by simpa [zero] using remaining
     subst done
-    exact bytes
+    refine ⟨bytes, frameTrans frame ⟨?_, rfl⟩⟩
+    intro i h0 _ _ _
+    simp [State.setPC, State.writeReg64, RegFile.read, RegFile.write, h0]
   obtain ⟨events, out, execute, bound, running, ret, status, bytes, trace⟩ :=
     loopWith base inv final step tail finish next true ready rfl start
   have observed : events = loopTrace base (getDst s) (getSrc s) count.toNat true := by
@@ -631,6 +652,12 @@ theorem traceCall : TraceCallExpected := by
   simp [countEq] at bound
   simp
   omega
+
+theorem traceCall : TraceCallExpected := by
+  intro base s pc live img readCount count perms separate dstBound srcBound disjoint
+  obtain ⟨out, execute, bound, running, ret, status, bytes, _⟩ :=
+    framedCall base s pc live img readCount perms separate dstBound srcBound disjoint
+  exact ⟨out, execute, bound, running, ret, status, bytes⟩
 
 theorem call : CallExpected := by
   intro base s pc live img readCount count perms separate dstBound srcBound disjoint
