@@ -536,4 +536,71 @@ theorem fetched_compaction (base : Word) (n : Nat) (s : State)
     rw [backMem, backSrc, backDst] at memory
     exact ⟨out, .next guard (steps_append body (steps_append back tail)), exit, memory, exhausted⟩
 
+/-- The two fetched publish instructions set offset, capacity and count in
+the descriptor after compaction has completed. They touch those 24 bytes only. -/
+theorem fetched_publish (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 332)
+    (first : s.mem.canWrite (s.readReg64 (.gpr 21)) 8 = true)
+    (second : s.mem.canWrite (s.readReg64 (.gpr 21) + 8) 8 = true)
+    (third : s.mem.canWrite (s.readReg64 (.gpr 21) + 16) 8 = true)
+    (disjoint : ∀ i < 24, ∀ j < 4 * words.length,
+      s.readReg64 (.gpr 21) + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    let p := s.readReg64 (.gpr 21)
+    let published := ((s.mem.write64 p (s.readReg64 (.gpr 26))).write64
+      (p + 8) (s.readReg64 (.gpr 23))).write64 (p + 16) (s.readReg64 (.gpr 24))
+    ∃ out, ScanSteps (program base) s out ∧ out.status = .Running ∧ out.pc = base + 340 ∧
+      out.mem = published ∧ HasImage base out.mem ∧
+      (∀ addr, (∀ i < 24, addr ≠ p + BitVec.ofNat 64 i) → out.mem.cells addr = s.mem.cells addr) := by
+  dsimp only
+  let p := s.readReg64 (.gpr 21)
+  let mem := (s.mem.write64 p (s.readReg64 (.gpr 26))).write64 (p + 8) (s.readReg64 (.gpr 23))
+  let published := mem.write64 (p + 16) (s.readReg64 (.gpr 24))
+  let middle := (s.setMem mem).advancePC
+  let out := (middle.setMem published).advancePC
+  let pair : Instr := .stp .W64 (.gpr 26) (.gpr 23) (.Offset (.gpr 21) 0)
+  let count : Instr := .str .X64 (.gpr 24) (.Offset (.gpr 21) 16)
+  have middlePC : middle.pc = base + 336 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have outPC : out.pc = base + 340 := by
+    change middle.pc + 4 = _
+    rw [middlePC, BitVec.add_assoc]
+    rfl
+  have outsidePart (addr : Word) (outside : ∀ i < 24, addr ≠ p + BitVec.ofNat 64 i)
+      (k : Nat) (fit : k + 8 ≤ 24) :
+      ∀ i < 8, addr ≠ p + BitVec.ofNat 64 k + BitVec.ofNat 64 i := by
+    intro i hi
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact outside (k + i) (by omega)
+  have middleFrame (addr : Word) (outside : ∀ i < 24, addr ≠ p + BitVec.ofNat 64 i) :
+      mem.cells addr = s.mem.cells addr :=
+    (write64_frame _ _ _ _ (outsidePart addr outside 8 (by decide))).trans
+      (write64_frame _ _ _ _ (fun i hi => outside i (by omega)))
+  have outFrame (addr : Word) (outside : ∀ i < 24, addr ≠ p + BitVec.ofNat 64 i) :
+      published.cells addr = s.mem.cells addr :=
+    (write64_frame _ _ _ _ (outsidePart addr outside 16 (by decide))).trans (middleFrame addr outside)
+  have midImage : HasImage base middle.mem :=
+    image_frame _ _ _ image (fun j hj => middleFrame _ fun i hi => (disjoint i hi j hj).symm)
+  have outImage : HasImage base out.mem :=
+    image_frame _ _ _ image (fun j hj => outFrame _ fun i hi => (disjoint i hi j hj).symm)
+  have pairEffect : (program base).evalInst pair s = middle := by
+    change s.mem.canWrite (s.regs.read 21#5) 8 = true at first
+    change s.mem.canWrite (s.regs.read 21#5 + 8#64) 8 = true at second
+    simp [pair, middle, mem, p, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, MemWidth.bytes, State.readReg64,
+      first, second]
+  have countEffect : (program base).evalInst count middle = out := by
+    have permit : mem.canWrite (s.regs.read 21#5 + 16#64) 8 = true := by
+      change mem.canWrite (s.readReg64 (.gpr 21) + 16) 8 = true
+      simpa only [mem, Memory.canWrite, write64_allPerm] using third
+    simp [count, out, published, middle, p, Program.evalInst, execInstWithSvc, evalAddrMode,
+      checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, State.readReg64,
+      State.setMem, State.advancePC, permit]
+  have a := transferStep base s ⟨83, by decide +kernel⟩ image running pc pair (by decide +kernel)
+  have b := transferStep base middle ⟨84, by decide +kernel⟩ midImage running middlePC count (by decide +kernel)
+  rw [pairEffect] at a
+  rw [countEffect] at b
+  exact ⟨out, .next a (.next b (.done _)), running, outPC, rfl, outImage, outFrame⟩
+
 end Quic.HistoryReserve.ARM64
