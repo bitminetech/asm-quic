@@ -60,13 +60,17 @@ private theorem handshakeMasked (word : Val) :
       simpa [handshakeBit] using clear
     · simp [h]
 
-theorem anti_gate_equal : AntiGateExpected := by
-  intro base s live pc img commit
-  let state := s.mem.readSize .q (s.regs.rbx + 16)
+theorem anti_gate_with_direction
+    (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = base + 243)
+    (img : memoryImage base s.mem = image) (commit : canonical (base + 337) = true) :
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧ trace.length ≤ 6 ∧
+      t.rip = base + (if antiEligible s then 266 else 337) ∧ t.ms = none ∧
+      t.regs = s.regs ∧ t.mem = s.mem ∧ t.flags.df = s.flags.df := by
+  let role := s.mem.readSize .q (s.regs.rbx + 16)
   let flags := s.mem.readSize .q (s.regs.rbx + flagsOffset)
   let a : Cpu := {s with rip := base + 247, flags := Flags.sub .q s.regs.r12 (-1) s.flags}
   let b : Cpu := {a with rip := base + 249}
-  let c : Cpu := {b with rip := base + 254, flags := Flags.sub .q state 0 b.flags}
+  let c : Cpu := {b with rip := base + 254, flags := Flags.sub .q role 0 b.flags}
   let d : Cpu := {c with rip := base + 256}
   let e : Cpu := {d with
     rip := base + 264
@@ -88,13 +92,13 @@ theorem anti_gate_equal : AntiGateExpected := by
   have hc : step i2 b = c := by
     simp [i2, a, b, c, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
       Cpu.readOperand, Cpu.readMem, Cpu.setFlags, Cpu.setRip, Regs.get, Value.trunc, Size.mask,
-      ones, Ea.addr, Ea.offset, BitVec.add_assoc, state]
+      ones, Ea.addr, Ea.offset, BitVec.add_assoc, role]
   have he : step i4 d = e := by
     simp [i4, a, b, c, d, e, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
       Cpu.readOperand, Cpu.readMem, Cpu.setFlags, Cpu.setRip, Regs.get, Value.trunc, Size.mask,
       ones, Ea.addr, Ea.offset, BitVec.add_assoc, flags, flagsOffset, Cpu.undefBit]
   have unset : a.flags.zf = (s.regs.r12 == 0xffffffffffffffff#64) := zeroFlag _ _ _
-  have initial : c.flags.zf = (state == 0#64) := zeroFlag _ _ _
+  have client : c.flags.zf = (role == 0#64) := zeroFlag _ _ _
   have noConfirm : e.flags.zf = !handshakeBit flags := by
     change (Flags.logic .q (flags &&& 8) _ _).zf = _
     simp only [Flags.logic, Flags.fromResult, Value.isZero, Value.trunc, Size.mask]
@@ -129,9 +133,9 @@ theorem anti_gate_equal : AntiGateExpected := by
         (by change base + 247#64 + 2#64 = _; rw [BitVec.add_assoc]; rfl)
     have second {t : Cpu} {trace : List Event} (tail : Fetched base c trace t) :=
       first (one a b t i1 live f1 hb (one b c t i2 live f2 hc tail))
-    by_cases hState : state = 0#64
+    by_cases hRole : role = 0#64
     · have hd : step i3 c = d :=
-        pass c 81 (base + 256) live (by simp [Cc.eval, initial, hState])
+        pass c 81 (base + 256) live (by simp [Cc.eval, client, hRole])
           (by change base + 254#64 + 2#64 = _; rw [BitVec.add_assoc]; rfl)
       have third {t : Cpu} {trace : List Event} (tail : Fetched base e trace t) :=
         second (one c d t i3 live f3 hd (one d e t i4 live f4 he tail))
@@ -141,24 +145,24 @@ theorem anti_gate_equal : AntiGateExpected := by
         have hs : step i5 e = stop e :=
           bail e 71 live (by simp [Cc.eval, noConfirm, confirmed])
             (by change base + 264#64 + 2#64 + 71#64 = _; simp only [BitVec.add_assoc]; rfl)
-        refine ⟨_, stop e, third (one e _ _ i5 live f5 hs (.done _)), ?_, rfl, live, rfl, rfl⟩
+        refine ⟨_, stop e, third (one e _ _ i5 live f5 hs (.done _)), ?_, rfl, live, rfl, rfl, rfl⟩
         change 6 ≤ 6
         decide
       · have unconfirmed := Bool.eq_false_iff.mpr confirmed
-        have yes : antiEligible s := ⟨hMin, hState, unconfirmed⟩
+        have yes : antiEligible s := ⟨hMin, hRole, unconfirmed⟩
         rw [if_pos yes]
         have hs : step i5 e = enter :=
           pass e 71 (base + 266) live (by simp [Cc.eval, noConfirm, unconfirmed])
             (by change base + 264#64 + 2#64 = _; rw [BitVec.add_assoc]; rfl)
-        refine ⟨_, enter, third (one e _ _ i5 live f5 hs (.done _)), ?_, rfl, live, rfl, rfl⟩
+        refine ⟨_, enter, third (one e _ _ i5 live f5 hs (.done _)), ?_, rfl, live, rfl, rfl, rfl⟩
         change 6 ≤ 6
         decide
-    · have no : ¬antiEligible s := fun h => hState h.2.1
+    · have no : ¬antiEligible s := fun h => hRole h.2.1
       rw [if_neg no]
       have hs : step i3 c = stop c :=
-        bail c 81 live (by simp [Cc.eval, initial, hState])
+        bail c 81 live (by simp [Cc.eval, client, hRole])
           (by change base + 254#64 + 2#64 + 81#64 = _; simp only [BitVec.add_assoc]; rfl)
-      refine ⟨_, stop c, second (one c _ _ i3 live f3 hs (.done _)), ?_, rfl, live, rfl, rfl⟩
+      refine ⟨_, stop c, second (one c _ _ i3 live f3 hs (.done _)), ?_, rfl, live, rfl, rfl, rfl⟩
       change 4 ≤ 6
       decide
   · have no : ¬antiEligible s := fun h => hMin h.1
@@ -166,8 +170,14 @@ theorem anti_gate_equal : AntiGateExpected := by
     have hs : step i1 a = stop a :=
       bail a 88 live (by simp [Cc.eval, unset, hMin])
         (by change base + 247#64 + 2#64 + 88#64 = _; simp only [BitVec.add_assoc]; rfl)
-    refine ⟨_, stop a, first (one a _ _ i1 live f1 hs (.done _)), ?_, rfl, live, rfl, rfl⟩
+    refine ⟨_, stop a, first (one a _ _ i1 live f1 hs (.done _)), ?_, rfl, live, rfl, rfl, rfl⟩
     change 2 ≤ 6
     decide
+
+theorem anti_gate_equal : AntiGateExpected := by
+  intro base s live pc img commit
+  obtain ⟨trace, t, run, timing, ip, alive, regs, mem, _⟩ :=
+    anti_gate_with_direction base s live pc img commit
+  exact ⟨trace, t, run, timing, ip, alive, regs, mem⟩
 
 end Quic.SetLossTimer.X86_64
