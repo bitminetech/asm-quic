@@ -77,9 +77,37 @@ and the independent manifest, leaf images, and LLVM decoder.
 The ARM64 claims require a loaded executable image and modeled stable
 memory permissions. The caller must supply aligned, valid and disjoint
 buffers with a nonwrapping state extent. An explicit observed-trace
-noninterference theorem, x86-64 and RISC-V instruction-level proofs, and
-the full architecture-standard baseline checks remain open. The
-`equal` cells stay empty.
+noninterference theorem, the RISC-V execution proof, and the full
+architecture-standard baseline checks remain open. The `equal` cells stay empty.
+
+## x86-64 fetched-call proof
+
+- `Quic.RangeRemove.X86_64.entry` proves the fetched count and index checks
+  and return status 2 with byte-for-byte rollback on both rejection paths.
+- `Quic.RangeRemove.X86_64.iteration` proves one twelve-instruction
+  range copy and the loop back edge. The high endpoint load observes the
+  memory after the low endpoint store.
+- `Quic.RangeRemove.X86_64.exit` proves the seven-instruction success path.
+  The returned instruction pointer comes from the untouched stack word.
+- `Quic.RangeRemove.X86_64.call` composes those paths and proves the
+  reference status, RAM update, return and stack adjustment, ABIs' shared
+  saved registers, and a bound of 146 retired instructions.
+- `Quic.RangeRemove.X86_64.byte_bridge` proves agreement with the
+  independent byte reference under the same nonwrapping extent as ARM64.
+  It also proves the prior low endpoint store leaves the high endpoint
+  source word untouched.
+- The exported 77-byte model image matched the independently extracted
+  x86-64 leaf used in the three x86-64 linked checks.
+- Three fresh Lean 4.29.1 builds passed statement, declaration provider,
+  permitted axioms and `leanchecker` checks for the reference and
+  all five x86-64 theorems. Each axiom closure was `propext`,
+  `Quot.sound` and `Classical.choice`. The independent closure has
+  SHA-256 `38972965219f7a43ff6e21778b15f8556e5b48e645e1aa4ba3816c41a342b33c`.
+  [Scoped replay](../../tests/verification/replay_range_remove_x86.sh)
+
+The x86-64 fetch proof assumes a loaded image and canonical loop, exit,
+rejection and return addresses. The state writes need to stay disjoint
+from executable bytes and the saved stack return address.
 
 ## Runtime
 
