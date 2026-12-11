@@ -99,6 +99,40 @@ theorem Retired.append {base : Address} {s t u : RAMMachine} {xs ys : List Nat}
   | nil => exact suffixRun
   | cons pc step _ ih => exact .cons pc step (ih suffixRun)
 
+/-- A complete call stops on its first arrival at the supplied continuation. -/
+def Complete (base resume : Address) (s : RAMMachine) (path : List Nat) (t : RAMMachine) : Prop :=
+  Retired base s path t ∧ t.regs.get? .PC = some resume ∧
+  ∀ offset ∈ path, offset < 52 ∧ base + BitVec.ofNat 64 offset ≠ resume
+
+theorem Complete.deterministic {base resume : Address} {s x y : RAMMachine} {xs ys : List Nat}
+    (left : Complete base resume s xs x) (right : Complete base resume s ys y) :
+    xs = ys ∧ x = y := by
+  obtain ⟨leftRun, leftPC, leftOpen⟩ := left
+  induction leftRun generalizing ys y with
+  | nil initial =>
+    obtain ⟨rightRun, _, rightOpen⟩ := right
+    cases rightRun with
+    | nil => exact ⟨rfl, rfl⟩
+    | @cons _ _ _ offset tail pc _ _ =>
+      exact ((rightOpen offset (by simp)).2 (Option.some.inj (pc.symm.trans leftPC))).elim
+  | @cons initial middle final offset tail pc step remaining ih =>
+    obtain ⟨rightRun, rightPC, rightOpen⟩ := right
+    cases rightRun with
+    | nil => exact ((leftOpen offset (by simp)).2 (Option.some.inj (pc.symm.trans rightPC))).elim
+    | @cons _ other _ offset' tail' pc' step' remaining' =>
+      have stateEq := (EStateM.Result.ok.inj (step.symm.trans step')).2
+      subst other
+      obtain ⟨traceEq, finalEq⟩ := ih ⟨remaining', rightPC, fun i hi => rightOpen i (List.mem_cons_of_mem _ hi)⟩
+        leftPC (fun i hi => leftOpen i (List.mem_cons_of_mem _ hi))
+      have owners := Option.some.inj (pc.symm.trans pc')
+      have modulo : offset % 2 ^ 64 = offset' % 2 ^ 64 := by
+        have normalized : BitVec.ofNat 64 offset = BitVec.ofNat 64 offset' := by bv_omega
+        simpa using congrArg BitVec.toNat normalized
+      have bound : offset < 2 ^ 64 := Nat.lt_trans (leftOpen offset (by simp)).1 (by decide)
+      have bound' : offset' < 2 ^ 64 := Nat.lt_trans (rightOpen offset' (by simp)).1 (by decide)
+      rw [Nat.mod_eq_of_lt bound, Nat.mod_eq_of_lt bound'] at modulo
+      exact ⟨by rw [modulo, traceEq], finalEq⟩
+
 private def staged (e : Environment) (s : RAMMachine) (offset width : Nat) : RAMMachine :=
   put s .nextPC (e.pc offset + BitVec.ofNat 64 width)
 

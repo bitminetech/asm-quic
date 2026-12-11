@@ -1,13 +1,8 @@
-import Reference.QuicStreamFind
+import Expected.QuicStreamFindTrace
 import Init.Omega
 import Init.Data.List.Erase
 
 namespace Quic.StreamFind
-
-structure Visit where
-  index : Word
-  hit : Bool
-  deriving DecidableEq
 
 /-- A table walk with a proof-only ranking budget. The assembly follows the
     sentinel with no counter. On a legitimate chain the budget cannot truncate
@@ -20,13 +15,6 @@ def walk (table : Table) (id : Word) : Nat → Word → List Visit × Option Wor
       else
         let (seen, found) := walk table id fuel (table.next cursor)
         (⟨cursor, false⟩ :: seen, found)
-
-/-- The observed earlier through the first hit, or the whole list on a miss. -/
-def visits (id : Word) : List Slot → List Visit
-  | [] => []
-  | slot :: tail =>
-      if slot.id = id then [⟨slot.index, true⟩]
-      else ⟨slot.index, false⟩ :: visits id tail
 
 theorem walk_eq (table : Table) (id : Word) (count : Nat) (slots : List Slot)
     (links : Links table count slots) (fuel : Nat) (enough : slots.length ≤ fuel) :

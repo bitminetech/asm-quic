@@ -24,6 +24,31 @@ theorem Fetched.deterministic {entry : Val} {s a b : Cpu} {xs ys : List Event}
       obtain ⟨rfl, rfl⟩ := ih rest (Nat.succ.inj len)
       exact ⟨rfl, rfl⟩
 
+/-- Completion stops on the first arrival at the supplied continuation. -/
+def Complete (entry resume : Val) (s : Cpu) (events : List Event) (t : Cpu) : Prop :=
+  Fetched entry s events t ∧ t.rip = resume ∧ ∀ event ∈ events, event.1 ≠ resume
+
+theorem Complete.deterministic {entry resume : Val} {s x y : Cpu} {xs ys : List Event}
+    (left : Complete entry resume s xs x) (right : Complete entry resume s ys y) :
+    xs = ys ∧ x = y := by
+  obtain ⟨leftRun, leftPC, leftOpen⟩ := left
+  induction leftRun generalizing ys y with
+  | done initial =>
+    obtain ⟨rightRun, _, rightOpen⟩ := right
+    cases rightRun with
+    | done => exact ⟨rfl, rfl⟩
+    | step _ _ _ => exact (rightOpen _ List.mem_cons_self leftPC).elim
+  | step _ code rest ih =>
+    obtain ⟨rightRun, rightPC, rightOpen⟩ := right
+    cases rightRun with
+    | done => exact (leftOpen _ List.mem_cons_self rightPC).elim
+    | step _ other rightRest =>
+      cases Option.some.inj (code.symm.trans other)
+      obtain ⟨tail, result⟩ := ih ⟨rightRest, rightPC,
+        fun event member => rightOpen event (List.mem_cons_of_mem _ member)⟩
+        leftPC (fun event member => leftOpen event (List.mem_cons_of_mem _ member))
+      exact ⟨congrArg _ tail, result⟩
+
 def loadedAt (entry : Val) (s : Cpu) (offset : Nat) : Prop :=
   imageInMemory entry s.mem = image .linuxX86 ∧
   s.rip = entry + BitVec.ofNat 64 offset ∧ s.ms = none

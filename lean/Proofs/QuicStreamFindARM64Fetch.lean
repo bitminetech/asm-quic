@@ -26,6 +26,31 @@ def Executed (entry : Word) (s : State) (offsets : List Nat) (t : State)
     events.map Prod.fst = offsets.map (fun n => entry + BitVec.ofNat 64 n) ∧
     reads events = readWords ∧ writes events = writtenWords
 
+/-- Completion stops on the first arrival at the supplied continuation. -/
+def Complete (entry resume : Word) (s : State) (events : List Quic.Rd8.TraceEvent) (t : State) : Prop :=
+  Fetched (program entry) s events t ∧ t.pc = resume ∧ ∀ event ∈ events, event.1 ≠ resume
+
+theorem Complete.deterministic {entry resume : Word} {s x y : State} {xs ys : List Quic.Rd8.TraceEvent}
+    (left : Complete entry resume s xs x) (right : Complete entry resume s ys y) :
+    xs = ys ∧ x = y := by
+  obtain ⟨leftRun, leftPC, leftOpen⟩ := left
+  induction leftRun generalizing ys y with
+  | done initial =>
+    obtain ⟨rightRun, _, rightOpen⟩ := right
+    cases rightRun with
+    | done => exact ⟨rfl, rfl⟩
+    | next _ _ _ => exact (rightOpen _ List.mem_cons_self leftPC).elim
+  | next _ code rest ih =>
+    obtain ⟨rightRun, rightPC, rightOpen⟩ := right
+    cases rightRun with
+    | done => exact (leftOpen _ List.mem_cons_self rightPC).elim
+    | next _ other rightRest =>
+      cases Option.some.inj (code.symm.trans other)
+      obtain ⟨tail, result⟩ := ih ⟨rightRest, rightPC,
+        fun event member => rightOpen event (List.mem_cons_of_mem _ member)⟩
+        leftPC (fun event member => leftOpen event (List.mem_cons_of_mem _ member))
+      exact ⟨congrArg _ tail, result⟩
+
 theorem one {entry : Word} {s : State} (i : Fin 16)
     (loaded : HasImage entry s.mem) (live : s.status = .Running)
     (pc : s.pc = entry + BitVec.ofNat 64 (4 * i.val)) :
