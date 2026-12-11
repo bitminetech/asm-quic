@@ -1821,33 +1821,62 @@ quic_maybe_key_update()
 
 ## Function `quic_phase_start`
 
-Starts a key phase.
+Records the first local packet number and previous receive-key deadline after a key update.
 
 ### Signature
 
 ```
-quic_phase_start()
+quic_phase_start(conn, now) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `conn` | state | Address of a `Conn` record. |
+| `now` | input | Address of a 64-bit monotonic timestamp in microseconds. |
+
+### Returns
+
+- `QUIC_OK` (0) after publishing both connection fields.
+
+### Caller must
+
+- Provide aligned, live, nonoverlapping connection and timestamp extents for the duration of the call.
+- Provide readable connection inputs and exclusive write access to the two updated fields.
+- Keep the clock snapshot and connection inputs stable for the call.
+- Provide an aligned private stack disjoint from callable code, connection and timestamp.
+- Call after the new traffic keys have been installed.
 
 ### Function does
 
-- Records our first packet number of the new phase.
-- Keeps the previous receive keys for 3 PTO.
+- Copies the Application Data space's next packet number to the first packet number of the local phase.
+- Sets the previous receive-key deadline to the snapshot plus three current Application Data PTO periods using the existing backoff count.
+- Clamps the deadline to `2^64 - 2`, including when the checked PTO helper reports an unrepresentable duration.
 
-### Function never
+### Effects
 
-- Makes an OS call.
+- The only writes outside private stack storage are the first packet number and previous receive-key deadline.
+- The control and data-access trace depends on public addresses, timestamp and PTO inputs.
+- The implementation calls the checked `quic_pto_period` once and makes no OS calls.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack, including the deepest return-address slot where applicable, is at most 56 bytes on x86-64 and 48 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_phase_start`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Role is L0.
+- Symbol is `quic_phase_start`, local to its object.
+- Uses the core ABI for each ISA.
+- Argument order is `conn`, then `now`.
+
+### Reference
+
+- [Local reference](../../lean/Reference/QuicPhaseStart.lean) for the internal layout and timer policy.
+- [RFC 9001 §6.5](https://www.rfc-editor.org/rfc/rfc9001.html#section-6.5) covers previous receive-key retention.
+- [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1) defines PTO and its backoff.
+- EthLib at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` has no imported function for this recovery timer.
 
 ## Test vectors
 
