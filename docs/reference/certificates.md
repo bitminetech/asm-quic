@@ -219,7 +219,7 @@ Compares two byte strings.
 ### Signature
 
 ```
-quic_bytes_is(p, n, q, m) -> equal
+quic_bytes_is(p, n, q, m, equal) -> status
 ```
 
 ### Arguments
@@ -227,13 +227,26 @@ quic_bytes_is(p, n, q, m) -> equal
 | Name | Role | Type |
 |---|---|---|
 | `p` | input | `n` bytes |
-| `n` | input | u64 |
+| `n` | input | little-endian u64 |
 | `q` | input | `m` bytes |
-| `m` | input | u64 |
+| `m` | input | little-endian u64 |
+| `equal` | output | little-endian u64 |
+
+### Returns
+
+- Status 0 for every permitted call.
+
+### Caller must
+
+- Supply readable length words and independently establish the readable extents of both spans. The spans may overlap and their bases may be unaligned.
+- Align the two length words and the exclusive writable result word to eight bytes. Keep the result separate from the inputs, code, return continuation and callee stack.
+- Treat the lengths, argument addresses, code location, stack and return continuation as public. Prepare and invoke the call in accordance with the caller's disclosure policy for the compared bytes.
 
 ### Function does
 
-- Returns 1 when n equals m and the bytes are equal, else 0.
+- Writes 1 when both lengths and each pair of bytes are equal. Writes 0 otherwise.
+- Reads both spans in full when their lengths match and reads no span bytes when their lengths differ. Two empty spans compare equal.
+- Discloses the equality result. The retired instruction and data access trace depends on public inputs.
 
 ### Function never
 
@@ -241,14 +254,18 @@ quic_bytes_is(p, n, q, m) -> equal
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack, including the return address on x86-64, is eight bytes on x86-64 and zero bytes on ARM64 and RV64GC.
+- Equal lengths retire at most `10*n + 21` instructions on x86-64, `7*n + 20` on ARM64 and `9*n + 18` on RV64GC. Unequal lengths retire at most seven instructions.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_bytes_is`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`, `n`, `q`, `m`.
+- Role is L0. The symbol `quic_bytes_is` is local to the core object.
+- Uses the core ABI for each ISA and passes arguments in the order shown.
+- Equal lengths tail-call [`quic_equal`](node.md#function-quic_equal) with the same return continuation.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicBytesIs.lean) compares lengths and uses the fixed-count equality reference with ETHLIB `Base.Bytes` from revision `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 
 ## Function `quic_der_digits`
 

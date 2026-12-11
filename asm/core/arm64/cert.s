@@ -71,23 +71,34 @@ LOCAL_FUNCTION quic_der_take
 9:  LEAVE   0
 END_FUNCTION quic_der_take
 
-/* quic_bytes_is(p, n, q, m) -> 1 when the n bytes at p are the m bytes at q. A leaf. */
+/* quic_bytes_is(p, n, q, m, equal) -> status.
+ * The length and result words are aligned. Equal lengths use quic_equal's
+ * full-span comparison with the original return address. */
 LOCAL_FUNCTION quic_bytes_is
     UNWIND_END_PROLOGUE
-    cmp     x1, x3
-    b.ne    8f
-1:  cbz     x1, 2f
-    ldrb    w4, [x0], #1
-    ldrb    w5, [x2], #1
-    cmp     w4, w5
-    b.ne    8f
-    sub     x1, x1, #1
-    b       1b
-2:  mov     x0, #1
-    ret
-8:  mov     x0, #0
+    ldr     x5, [x1]
+    ldr     x6, [x3]
+    cmp     x5, x6
+    b.ne    1f
+    mov     x5, x1
+    mov     x1, x2
+    mov     x2, x5
+    mov     x3, x4
+    b       quic_equal
+1:  str     xzr, [x4]
+    mov     x0, #0
     ret
 END_FUNCTION quic_bytes_is
+
+/* Pass the two length words and the result word in private caller storage. */
+.macro BYTES_IS slot
+    stp     x1, x3, [sp, #\slot]
+    add     x1, sp, #\slot
+    add     x3, sp, #(\slot + 8)
+    add     x4, sp, #(\slot + 16)
+    bl      quic_bytes_is
+    ldr     x0, [sp, #(\slot + 16)]
+.endm
 
 /*
  * quic_der_digits(p, n) -> the number of the n ASCII digits at p, or -1 when
@@ -445,7 +456,7 @@ END_FUNCTION quic_low_s
  * Ed25519, else 0. x24 the context.
  */
 LOCAL_FUNCTION quic_cert_alg
-    ENTER   0
+    ENTER   32
     mov     x20, x1
     add     x2, x24, #X_TLV2
     mov     x3, #0x06
@@ -457,20 +468,20 @@ LOCAL_FUNCTION quic_cert_alg
     sub     x1, x20, x0
     adr     x2, 410f
     mov     x3, #8
-    bl      quic_bytes_is
+    BYTES_IS (96)
     mov     x19, #QUIC_CERT_P256
     cbnz    x0, 7f
     ldr     x0, [x24, #X_TLV2 + 8]
     sub     x1, x20, x0
     adr     x2, 411f
     mov     x3, #3
-    bl      quic_bytes_is
+    BYTES_IS (96)
     mov     x19, #QUIC_CERT_ED25519
     cbnz    x0, 7f
 8:  mov     x0, #0
     b       9f
 7:  mov     x0, x19
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_alg
 
 /*
@@ -480,7 +491,7 @@ END_FUNCTION quic_cert_alg
  * x24 the context; x19 the end, x20 the end of the AlgorithmIdentifier.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   0
+    ENTER   32
     mov     x19, x1
     add     x2, x24, #X_TLV
     mov     x3, #0x30
@@ -501,14 +512,14 @@ LOCAL_FUNCTION quic_cert_spki
     sub     x1, x1, x0
     adr     x2, 412f
     mov     x3, #7
-    bl      quic_bytes_is
+    BYTES_IS (96)
     cbnz    x0, 1f
     ldr     x0, [x24, #X_TLV + 8]
     ldr     x1, [x24, #X_TLV + 16]
     sub     x1, x1, x0
     adr     x2, 411f
     mov     x3, #3
-    bl      quic_bytes_is
+    BYTES_IS (96)
     cbz     x0, 8f
     cmp     x22, x20                        /* Ed25519: no parameters */
     b.ne    8f
@@ -526,7 +537,7 @@ LOCAL_FUNCTION quic_cert_spki
     sub     x1, x20, x0
     adr     x2, 413f
     mov     x3, #8
-    bl      quic_bytes_is
+    BYTES_IS (96)
     cbz     x0, 8f
     mov     x23, #QUIC_CERT_P256
     mov     x25, #66
@@ -555,7 +566,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_spki
 
 /*
@@ -566,7 +577,7 @@ END_FUNCTION quic_cert_spki
  * x22 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   0
+    ENTER   32
     mov     x9, x1
     add     x2, x24, #X_TLV
     mov     x3, #0x30
@@ -622,7 +633,7 @@ LOCAL_FUNCTION quic_cert_exts
     sub     x1, x1, x0
     adr     x2, 414f
     mov     x3, #10
-    bl      quic_bytes_is
+    BYTES_IS (96)
     cbz     x0, 3f
     ldr     x9, [x24, #X_EXT]
     cbnz    x9, 8f                          /* two libp2p extensions */
@@ -642,7 +653,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_exts
 
 /*

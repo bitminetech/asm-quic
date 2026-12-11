@@ -70,23 +70,37 @@ LOCAL_FUNCTION quic_der_take
 9:  LEAVE   0
 END_FUNCTION quic_der_take
 
-/* quic_bytes_is(p, n, q, m) -> 1 when the n bytes at p are the m bytes at q. A leaf. */
+/* quic_bytes_is(p, n, q, m, equal) -> status.
+ * The length and result words are aligned. Equal lengths use quic_equal's
+ * full-span comparison with the original return address. */
 LOCAL_FUNCTION quic_bytes_is
     UNWIND_END_PROLOGUE
-    bne     a1, a3, 8f
-1:  beqz    a1, 2f
-    lbu     a4, 0(a0)
-    lbu     a5, 0(a2)
-    bne     a4, a5, 8f
-    addi    a0, a0, 1
-    addi    a2, a2, 1
-    addi    a1, a1, -1
-    j       1b
-2:  li      a0, 1
+    .option push
+    .option norvc
+    ld      t0, 0(a1)
+    ld      t1, 0(a3)
+    bne     t0, t1, 1f
+    mv      t0, a1
+    mv      a1, a2
+    mv      a2, t0
+    mv      a3, a4
+    j       quic_equal
+1:  sd      zero, 0(a4)
+    li      a0, 0
     ret
-8:  li      a0, 0
-    ret
+    .option pop
 END_FUNCTION quic_bytes_is
+
+/* Pass the two length words and the result word in private caller storage. */
+.macro BYTES_IS slot
+    sd      a1, \slot(sp)
+    sd      a3, (\slot + 8)(sp)
+    addi    a1, sp, \slot
+    addi    a3, sp, (\slot + 8)
+    addi    a4, sp, (\slot + 16)
+    call    quic_bytes_is
+    ld      a0, (\slot + 16)(sp)
+.endm
 
 /*
  * quic_der_digits(p, n) -> the number of the n ASCII digits at p, or -1 when
@@ -435,7 +449,7 @@ END_FUNCTION quic_low_s
  * Ed25519, else 0. s6 the context.
  */
 LOCAL_FUNCTION quic_cert_alg
-    ENTER   0
+    ENTER   32
     mv      s2, a1
     addi    a2, s6, X_TLV2
     li      a3, 0x06
@@ -446,20 +460,20 @@ LOCAL_FUNCTION quic_cert_alg
     sub     a1, s2, a0
     lla     a2, 410f
     li      a3, 8
-    call    quic_bytes_is
+    BYTES_IS (FL)
     li      s1, QUIC_CERT_P256
     bnez    a0, 7f
     ld      a0, (X_TLV2 + 8)(s6)
     sub     a1, s2, a0
     lla     a2, 411f
     li      a3, 3
-    call    quic_bytes_is
+    BYTES_IS (FL)
     li      s1, QUIC_CERT_ED25519
     bnez    a0, 7f
 8:  li      a0, 0
     j       9f
 7:  mv      a0, s1
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_alg
 
 /*
@@ -469,7 +483,7 @@ END_FUNCTION quic_cert_alg
  * s6 the context; s1 the end, s2 the end of the AlgorithmIdentifier.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   0
+    ENTER   32
     mv      s1, a1
     addi    a2, s6, X_TLV
     li      a3, 0x30
@@ -490,14 +504,14 @@ LOCAL_FUNCTION quic_cert_spki
     sub     a1, a1, a0
     lla     a2, 412f
     li      a3, 7
-    call    quic_bytes_is
+    BYTES_IS (FL)
     bnez    a0, 1f
     ld      a0, (X_TLV + 8)(s6)
     ld      a1, (X_TLV + 16)(s6)
     sub     a1, a1, a0
     lla     a2, 411f
     li      a3, 3
-    call    quic_bytes_is
+    BYTES_IS (FL)
     beqz    a0, 8f
     bne     s4, s2, 8f                      # Ed25519: no parameters
     li      s5, QUIC_CERT_ED25519
@@ -513,7 +527,7 @@ LOCAL_FUNCTION quic_cert_spki
     sub     a1, s2, a0
     lla     a2, 413f
     li      a3, 8
-    call    quic_bytes_is
+    BYTES_IS (FL)
     beqz    a0, 8f
     li      s5, QUIC_CERT_P256
     li      s7, 66
@@ -540,7 +554,7 @@ LOCAL_FUNCTION quic_cert_spki
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_spki
 
 /*
@@ -580,7 +594,7 @@ END_FUNCTION quic_ext_understood
  * Extension, s4 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   0
+    ENTER   32
     addi    a2, s6, X_TLV
     li      a3, 0x30
     call    quic_der_take
@@ -633,7 +647,7 @@ LOCAL_FUNCTION quic_cert_exts
     sub     a1, a1, a0
     lla     a2, 414f
     li      a3, 10
-    call    quic_bytes_is
+    BYTES_IS (FL)
     beqz    a0, 3f
     ld      t0, X_EXT(s6)
     bnez    t0, 8f                          # two libp2p extensions
@@ -653,7 +667,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_exts
 
 /*

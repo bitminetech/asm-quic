@@ -76,25 +76,35 @@ LOCAL_FUNCTION quic_der_take
 9:  LEAVE   0
 END_FUNCTION quic_der_take
 
-/* quic_bytes_is(p, n, q, m) -> 1 when the n bytes at p are the m bytes at q. A leaf. */
+/* quic_bytes_is(p, n, q, m, equal) -> status.
+ * The length and result words are aligned. Equal lengths use quic_equal's
+ * full-span comparison with the original return address. */
 LOCAL_FUNCTION quic_bytes_is
     UNWIND_END_PROLOGUE
-    cmp     %rcx, %rsi
-    jne     8f
-1:  test    %rsi, %rsi
-    jz      2f
-    movzbl  (%rdi), %eax
-    cmpb    (%rdx), %al
-    jne     8f
-    inc     %rdi
-    inc     %rdx
-    dec     %rsi
-    jmp     1b
-2:  mov     $1, %eax
-    ret
-8:  xor     %eax, %eax
+    mov     (%rsi), %rax
+    cmp     (%rcx), %rax
+    jne     1f
+    mov     %rsi, %rax
+    mov     %rdx, %rsi
+    mov     %rax, %rdx
+    mov     %r8, %rcx
+    xor     %eax, %eax
+    jmp     quic_equal
+1:  xor     %eax, %eax
+    mov     %rax, (%r8)
     ret
 END_FUNCTION quic_bytes_is
+
+/* Pass the two length words and the result word in private caller storage. */
+.macro BYTES_IS slot
+    mov     %rsi, \slot(%rsp)
+    mov     %rcx, (\slot + 8)(%rsp)
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 8)(%rsp), %rcx
+    lea     (\slot + 16)(%rsp), %r8
+    call    quic_bytes_is
+    mov     (\slot + 16)(%rsp), %rax
+.endm
 
 /*
  * quic_der_digits(p, n) -> the number of the n ASCII digits at p, or -1 when
@@ -459,7 +469,7 @@ END_FUNCTION quic_low_s
  * Ed25519, else 0. r13 the context; rbx the result, rbp the end.
  */
 LOCAL_FUNCTION quic_cert_alg
-    ENTER   0
+    ENTER   32
     mov     %rsi, %rbp
     lea     X_TLV2(%r13), %rdx
     mov     $0x06, %ecx
@@ -473,7 +483,7 @@ LOCAL_FUNCTION quic_cert_alg
     sub     %rdi, %rsi
     lea     410f(%rip), %rdx
     mov     $8, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32)
     mov     $QUIC_CERT_P256, %ebx
     test    %rax, %rax
     jnz     7f
@@ -482,14 +492,14 @@ LOCAL_FUNCTION quic_cert_alg
     sub     %rdi, %rsi
     lea     411f(%rip), %rdx
     mov     $3, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32)
     mov     $QUIC_CERT_ED25519, %ebx
     test    %rax, %rax
     jnz     7f
 8:  xor     %eax, %eax
     jmp     9f
 7:  mov     %rbx, %rax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_alg
 
 /*
@@ -500,7 +510,7 @@ END_FUNCTION quic_cert_alg
  * X23 after it, X24 after the OID, X25 the kind, X26 the BIT STRING length.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   0
+    ENTER   32
     mov     %rsi, %rbx
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
@@ -522,7 +532,7 @@ LOCAL_FUNCTION quic_cert_spki
     sub     %rdi, %rsi
     lea     412f(%rip), %rdx
     mov     $7, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32)
     test    %rax, %rax
     jnz     1f
     mov     (X_TLV + 8)(%r13), %rdi
@@ -530,7 +540,7 @@ LOCAL_FUNCTION quic_cert_spki
     sub     %rdi, %rsi
     lea     411f(%rip), %rdx
     mov     $3, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32)
     test    %rax, %rax
     jz      8f
     cmp     %rbp, X24(%rsp)                 /* Ed25519: no parameters */
@@ -550,7 +560,7 @@ LOCAL_FUNCTION quic_cert_spki
     sub     %rdi, %rsi
     lea     413f(%rip), %rdx
     mov     $8, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32)
     test    %rax, %rax
     jz      8f
     movq    $QUIC_CERT_P256, X25(%rsp)
@@ -580,7 +590,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_spki
 
 /*
@@ -619,7 +629,7 @@ END_FUNCTION quic_ext_understood
  * one Extension, X24 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   0
+    ENTER   32
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
     call    quic_der_take
@@ -681,7 +691,7 @@ LOCAL_FUNCTION quic_cert_exts
     sub     %rdi, %rsi
     lea     414f(%rip), %rdx
     mov     $10, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32)
     test    %rax, %rax
     jz      3f
     cmpq    $0, X_EXT(%r13)
@@ -704,7 +714,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_cert_exts
 
 /*

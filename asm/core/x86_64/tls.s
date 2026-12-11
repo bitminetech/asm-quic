@@ -836,11 +836,11 @@ END_FUNCTION quic_tp_write
 
 /* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */
 LOCAL_FUNCTION quic_cid_is
-    ENTER   0
+    ENTER   32
     mov     QUIC_CID_LENGTH(%rdx), %rcx
     add     $QUIC_CID_ID, %rdx
-    call    quic_bytes_is
-    LEAVE   0
+    BYTES_IS (32)
+    LEAVE   32
 END_FUNCTION quic_cid_is
 
 /*
@@ -1157,7 +1157,7 @@ END_FUNCTION quic_tls_start
  * X26 the selected group.
  */
 LOCAL_FUNCTION quic_on_server_hello
-    ENTER   COPY_LOCALS, 48
+    ENTER   COPY_LOCALS + 32, 48
     mov     %rdi, %r12
     mov     %rsi, %r13
     movq    $0, X24(%rsp)
@@ -1175,7 +1175,7 @@ LOCAL_FUNCTION quic_on_server_hello
     mov     $32, %esi
     lea     602f(%rip), %rdx
     mov     $32, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32 + 48 + COPY_LOCALS)
     mov     %rax, X23(%rsp)
     lea     32(%r12), %rdi
     mov     %r13, %rsi
@@ -1300,7 +1300,7 @@ LOCAL_FUNCTION quic_on_server_hello
 83: mov     $(TLS_ERR + ALERT_MISSING_EXT), %eax
     jmp     9f
 84: mov     $(TLS_ERR + ALERT_UNEXPECTED), %eax
-9:  LEAVE   COPY_LOCALS, 48
+9:  LEAVE   COPY_LOCALS + 32, 48
 END_FUNCTION quic_on_server_hello
 
 /*
@@ -1390,7 +1390,7 @@ END_FUNCTION quic_on_ee
  * "libp2p"; else 0. r12 position, r13 end, X23 the protocol end.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
-    ENTER   0, 48
+    ENTER   32, 48
     mov     %rsi, %r13
     TLS_RD16 8f
     lea     (%rax,%rdx), %rcx
@@ -1408,13 +1408,13 @@ LOCAL_FUNCTION quic_alpn_libp2p
     mov     %rdx, %rsi
     lea     612f(%rip), %rdx
     mov     $6, %ecx
-    call    quic_bytes_is
+    BYTES_IS (32 + 48)
     test    %rax, %rax
     jnz     9f
     mov     X23(%rsp), %r12
     jmp     1b
 8:  xor     %eax, %eax
-9:  LEAVE   0, 48
+9:  LEAVE   32, 48
 END_FUNCTION quic_alpn_libp2p
 
 /*
@@ -1592,7 +1592,7 @@ END_FUNCTION quic_on_cert
 .set PI_ID, 152                         /* 48 bytes */
 .set PI_FRAME, 208
 LOCAL_FUNCTION quic_peer_id_ok
-    ENTER   COPY_LOCALS, PI_FRAME
+    ENTER   COPY_LOCALS + 32, PI_FRAME
     mov     (T_PEER + QUIC_CI_HOST_LEN)(%rbp), %r12
     cmp     $42, %r12
     ja      1f
@@ -1619,8 +1619,8 @@ LOCAL_FUNCTION quic_peer_id_ok
     mov     %r13, %rsi
     lea     T_PID(%rbp), %rdx
     mov     T_PID_LEN(%rbp), %rcx
-    call    quic_bytes_is
-    LEAVE   COPY_LOCALS, PI_FRAME
+    BYTES_IS (32 + PI_FRAME + COPY_LOCALS)
+    LEAVE   COPY_LOCALS + 32, PI_FRAME
 END_FUNCTION quic_peer_id_ok
 
 /*

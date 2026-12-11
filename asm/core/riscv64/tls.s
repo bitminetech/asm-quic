@@ -839,11 +839,11 @@ END_FUNCTION quic_tp_write
 
 /* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */
 LOCAL_FUNCTION quic_cid_is
-    ENTER   0
+    ENTER   32
     ld      a3, QUIC_CID_LENGTH(a2)
     addi    a2, a2, QUIC_CID_ID
-    call    quic_bytes_is
-    LEAVE   0
+    BYTES_IS (FL)
+    LEAVE   32
 END_FUNCTION quic_cid_is
 
 /*
@@ -1142,7 +1142,7 @@ END_FUNCTION quic_tls_start
  * s8 the selected group.
  */
 LOCAL_FUNCTION quic_on_server_hello
-    ENTER   COPY_LOCALS, 32
+    ENTER   COPY_LOCALS + 32, 32
     mv      s3, a0
     mv      s4, a1
     li      s6, 0
@@ -1158,7 +1158,7 @@ LOCAL_FUNCTION quic_on_server_hello
     lla     a2, 602f
     li      a1, 32
     li      a3, 32
-    call    quic_bytes_is
+    BYTES_IS (FL + 32 + COPY_LOCALS)
     mv      s5, a0
     addi    a0, s3, 32
     mv      a1, s4
@@ -1263,7 +1263,7 @@ LOCAL_FUNCTION quic_on_server_hello
 83: li      a0, (TLS_ERR + ALERT_MISSING_EXT)
     j       9f
 84: li      a0, (TLS_ERR + ALERT_UNEXPECTED)
-9:  LEAVE   COPY_LOCALS, 32
+9:  LEAVE   COPY_LOCALS + 32, 32
 END_FUNCTION quic_on_server_hello
 
 /*
@@ -1348,7 +1348,7 @@ END_FUNCTION quic_on_ee
  * "libp2p"; else 0.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
-    ENTER   0, 32
+    ENTER   32, 32
     mv      s2, a1
     TLS_RD16 8f
     add     t0, a0, a1
@@ -1361,12 +1361,12 @@ LOCAL_FUNCTION quic_alpn_libp2p
     bltu    s2, s3, 8f
     lla     a2, 612f
     li      a3, 6
-    call    quic_bytes_is
+    BYTES_IS (FL + 32)
     bnez    a0, 9f
     mv      s1, s3
     j       1b
 8:  li      a0, 0
-9:  LEAVE   0, 32
+9:  LEAVE   32, 32
 END_FUNCTION quic_alpn_libp2p
 
 /*
@@ -1528,7 +1528,7 @@ END_FUNCTION quic_on_cert
 .set PI_ID, 152                         /* 48 bytes */
 .set PI_FRAME, 208
 LOCAL_FUNCTION quic_peer_id_ok
-    ENTER   COPY_LOCALS, PI_FRAME
+    ENTER   COPY_LOCALS + 32, PI_FRAME
     ld      s3, (T_PEER + QUIC_CI_HOST_LEN)(s2)
     li      t0, 42
     bltu    t0, s3, 1f
@@ -1557,8 +1557,8 @@ LOCAL_FUNCTION quic_peer_id_ok
     mv      a1, s4
     addi    a2, s2, T_PID
     ld      a3, T_PID_LEN(s2)
-    call    quic_bytes_is
-    LEAVE   COPY_LOCALS, PI_FRAME
+    BYTES_IS (FL + PI_FRAME + COPY_LOCALS)
+    LEAVE   COPY_LOCALS + 32, PI_FRAME
 END_FUNCTION quic_peer_id_ok
 
 /*
