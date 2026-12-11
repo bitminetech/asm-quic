@@ -9,6 +9,7 @@ open Quic.RISCV64.LinuxRAM
 def scalar : instruction → SailM ExecutionResult
   | .LOAD (imm, src, dst, unsigned, width) => execute_LOAD imm src dst unsigned width
   | .STORE (imm, src, dst, width) => execute_STORE imm src dst width
+  | .ITYPE (imm, src, dst, op) => execute_ITYPE imm src dst op
   | .JAL (offset, dst) => execute_JAL offset dst
   | .JALR (offset, src, dst) => execute_JALR offset src dst
   | _ => pure (.Illegal_Instruction ())
@@ -83,5 +84,37 @@ def ReturnExpected : Prop :=
     s.regs.get? .cur_privilege = some .User →
     InitialFetchGranules mapping s pc (halfword 48) (halfword 50) →
     fetchedStep.run s = .ok true (put (put s .nextPC target) .PC target)
+
+inductive AdvanceSite : Nat → Register → Address → Prop
+  | dstWord : AdvanceSite 20 .x10 8
+  | srcWord : AdvanceSite 22 .x11 8
+  | countWord : AdvanceSite 24 .x12 (-8)
+  | dstByte : AdvanceSite 38 .x10 1
+  | srcByte : AdvanceSite 40 .x11 1
+  | countByte : AdvanceSite 42 .x12 (-1)
+
+def AdvanceExpected : Prop :=
+  ∀ (mapping : LinuxMapping) (s : RAMMachine) (pc value addend : Address)
+    (offset : Nat) (reg : Register) (isGPR : RegisterType reg = Address),
+    AdvanceSite offset reg addend →
+    s.regs.get? .PC = some pc →
+    s.regs.get? reg = some (isGPR.symm ▸ value) →
+    Sail.BitVec.access pc 0 = 0#1 →
+    (currentlyEnabled .Ext_Zca).run s = .ok true s →
+    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s →
+    InitialFetchGranules mapping s pc (halfword offset) (halfword (offset + 2)) →
+    let next := pc + 2#64
+    fetchedStep.run s =
+      .ok true (put (put (put s .nextPC next) reg (isGPR.symm ▸ (value + addend))) .PC next)
+
+def SuccessExpected : Prop :=
+  ∀ (mapping : LinuxMapping) (s : RAMMachine) (pc : Address),
+    s.regs.get? .PC = some pc →
+    Sail.BitVec.access pc 0 = 0#1 →
+    (currentlyEnabled .Ext_Zca).run s = .ok true s →
+    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s →
+    InitialFetchGranules mapping s pc (halfword 46) (halfword 48) →
+    let next := pc + 2#64
+    fetchedStep.run s = .ok true (put (put (put s .nextPC next) .x10 0) .PC next)
 
 end Quic.Copy.RISCV64
