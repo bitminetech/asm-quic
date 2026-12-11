@@ -580,7 +580,18 @@ LOCAL_FUNCTION quic_on_ack
     jb      21b
     cmp     8(%r9), %rdx
     ja      21b
-    orq     $QPH_ACKED, QPH_INFO(%rax)
+    /* Only fresh, positively non-eliciting history may supply a sample. */
+    mov     QPH_INFO(%rax), %ecx
+    and     $(QPH_ACKED | QPH_NONELICITING), %ecx
+    cmp     $QPH_NONELICITING, %ecx
+    jne     26f
+    orq     $1, X25(%rsp)
+    cmp     8(%r12), %rdx
+    jne     26f
+    orq     $4, X25(%rsp)
+    mov     QPH_TIME(%rax), %rcx
+    mov     %rcx, (32 + OA_LARGEST_TIME)(%rsp)
+26: orq     $QPH_ACKED, QPH_INFO(%rax)
 27: add     $QPH_ENTRY_SIZE, %rax
     dec     %rdi
     jmp     20b

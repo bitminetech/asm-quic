@@ -552,7 +552,17 @@ LOCAL_FUNCTION quic_on_ack
     bltu    t3, t6, 21b
     ld      t6, 8(t5)
     bltu    t6, t3, 21b
-    ori     t2, t2, QPH_ACKED
+    # Only fresh, positively non-eliciting history may supply a sample.
+    andi    t4, t2, (QPH_ACKED | QPH_NONELICITING)
+    li      t5, QPH_NONELICITING
+    bne     t4, t5, 26f
+    ori     s7, s7, 1
+    ld      t4, 8(s3)
+    bne     t3, t4, 26f
+    ori     s7, s7, 4
+    ld      t4, QPH_TIME(t0)
+    sd      t4, (FL + OA_LARGEST_TIME)(sp)
+26: ori     t2, t2, QPH_ACKED
     sd      t2, QPH_INFO(t0)
 27: addi    t0, t0, QPH_ENTRY_SIZE
     addi    t1, t1, -1

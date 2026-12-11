@@ -536,7 +536,18 @@ LOCAL_FUNCTION quic_on_ack
     b.lo    21b
     cmp     x12, x16
     b.hi    21b
-    orr     x11, x11, #QPH_ACKED
+    /* Only fresh, positively non-eliciting history may supply a sample. */
+    and     x13, x11, #(QPH_ACKED | QPH_NONELICITING)
+    cmp     x13, #QPH_NONELICITING
+    b.ne    26f
+    orr     x25, x25, #1
+    ldr     x13, [x21, #8]
+    cmp     x12, x13
+    b.ne    26f
+    orr     x25, x25, #4
+    ldr     x13, [x9, #QPH_TIME]
+    str     x13, [sp, #OA_LARGEST_TIME]
+26: orr     x11, x11, #QPH_ACKED
     str     x11, [x9, #QPH_INFO]
 27: add     x9, x9, #QPH_ENTRY_SIZE
     sub     x10, x10, #1
