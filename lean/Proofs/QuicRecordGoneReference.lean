@@ -1,4 +1,5 @@
 import Requirements.QuicRecordGone
+import Std.Tactic.BVDecide
 
 namespace Quic.RecordGone
 
@@ -49,5 +50,43 @@ theorem account_preserves (state : Bytes) (req : Request) (i : Nat)
   · split
     · rw [putWord_preserves _ _ _ _ flight, putWord_preserves _ _ _ _ (by omega)]
     · rw [putWord_preserves _ _ _ _ (by omega)]
+
+/-- The mask used by all three ISAs implements the reference's live-bit
+subtraction on a live record. -/
+theorem clear_word (word : BitVec 64) (live : flag word.toNat 0 = true) :
+    word &&& 0xfffffffffeffffff#64 = BitVec.ofNat 64 (word.toNat - 2^24) := by
+  have liveNat : word.toNat / 2^24 % 2 = 1 := by simpa [flag] using live
+  have liveBit : word >>> 24 &&& 1 = 1 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and, BitVec.toNat_ushiftRight, Nat.shiftRight_eq_div_pow]
+    change (word.toNat / 2^24) &&& (2^1 - 1) = 1
+    rw [Nat.and_two_pow_sub_one_eq_mod]
+    exact liveNat
+  have enough : 2^24 ≤ word.toNat := by omega
+  have mask : word &&& 0xfffffffffeffffff#64 = word - 0x1000000 := by
+    clear live liveNat enough
+    bv_decide
+  rw [mask]
+  apply BitVec.eq_of_toNat_eq
+  have le : (0x1000000#64) ≤ word := by
+    rw [BitVec.le_def]
+    exact enough
+  change (word - 0x1000000#64).toNat = _
+  rw [BitVec.toNat_sub_of_le le, BitVec.toNat_ofNat]
+  rw [show 16777216 % 2^64 = 2^24 from rfl, BitVec.toNat_ofNat]
+  have bound := word.isLt
+  symm
+  apply Nat.mod_eq_of_lt
+  omega
+
+/-- Unsigned subtract-with-underflow selection implements natural subtraction. -/
+theorem saturating_sub (a b : BitVec 64) :
+    (if b ≤ a then a - b else 0).toNat = a.toNat - b.toNat := by
+  by_cases h : b ≤ a
+  · rw [if_pos h, BitVec.toNat_sub_of_le h]
+  · simp only [if_neg h]
+    rw [BitVec.le_def] at h
+    change 0 = a.toNat - b.toNat
+    omega
 
 end Quic.RecordGone
