@@ -845,14 +845,32 @@ Sends the datagrams of a connection.
 ### Signature
 
 ```
-quic_conn_output()
+quic_conn_output(state, connection_offset, scratch) -> status
 ```
 
 ### Function does
 
-- Builds datagrams while the action room, the amplification limit and something to send allow.
-- Adds one SEND action for each.
-- A server sends at most 3 times the bytes it received until the address is validated.
+- Builds datagrams while the action room, the amplification limit and sendable
+  frames allow. It appends one SEND action per datagram and then charges its
+  bytes to `C_TX_BYTES`.
+- For a server awaiting address validation, requires unsigned widened
+  `3 * C_RX_BYTES >= C_TX_BYTES + MAX_DATAGRAM` before admitting a build.
+  On insufficient credit, it calls the loss timer with the current step time.
+  The loop checks credit again after a committed SEND, even when the action
+  list has run out of room. Recovery keeps any time-threshold loss deadline
+  and suppresses PTO while the server is blocked (RFC 9002 Appendix A.8).
+- Records an underused window when a build succeeds with no datagram, the
+  connection is active with Application send keys, and action space, history,
+  the flight ring and at least one maximum-size datagram of congestion window
+  admit a send. This includes application exhaustion and stream or connection
+  flow-control exhaustion (RFC 9002 section 7.8).
+- Clears the underuse observation when an ordinarily admitted and committed
+  datagram fills the window. When an external limit interrupts sending,
+  preserves the prior observation. A positive residual window smaller than
+  `MAX_DATAGRAM` cannot distinguish application or flow-control exhaustion
+  from the packet builder's full-datagram admission gate. Resolving that case
+  requires the frame builder to distinguish exhausted work from a sendable
+  frame blocked only by the congestion gate.
 
 ### Function never
 
@@ -861,13 +879,19 @@ quic_conn_output()
 ### Limits
 
 - Stack of its own: 1344 bytes on x86-64 (return address included), 1344 bytes on ARM64, 1360 bytes on RISC-V.
+- The credit comparison covers all unsigned 64-bit stored counter values.
+  Interpreting the counters as lifetime byte totals requires that accumulated
+  receive bytes and the committed transmit-byte addition fit in those fields.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_conn_output`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Argument order: writable step state, borrowed aligned 8-byte connection
+  offset, writable step scratch. The offset identifies a live connection in
+  the state. Scratch carries the step's action-list context.
+- Returns `QUIC_OK` after sending or when the current step cannot send further.
 
 ## Function `quic_datagram`
 
