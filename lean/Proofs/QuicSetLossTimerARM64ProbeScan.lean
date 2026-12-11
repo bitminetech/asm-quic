@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerARM64ProbeScan
+import Expected.QuicSetLossTimerARM64ProbeScanSchedule
 import Proofs.QuicSetLossTimerARM64ProbeIteration
 import Proofs.QuicSetLossTimerArithmetic
 
@@ -104,7 +104,9 @@ private theorem probeOne (base : Word) (s u : State) (space : Space) (entry : Pr
     (scratch : ProbeScratch s.sp s.mem u.mem) (conn : ptr u 19 = ptr s 19)
     (stack : u.sp = s.sp) (counter : ptr u 20 = space.id) (pc : u.pc = addr base 27)
     (alive : u.status = .Running) :
-    ∃ trace t, LinkedFetched base u trace t ∧ trace.length ≤ 71 ∧
+    let trace := publicProbeSpace base s.sp (ptr s 19) (s.mem.read64 (ptr s 19 + flagsOffset))
+      (recovery s.mem.read64 (ptr s 19) 0) space
+    ∃ t, LinkedFetched base u trace t ∧ trace.length ≤ 71 ∧
       t.pc = addr base (if space.id.toNat < 2 then 27 else 63) ∧ t.status = .Running ∧
       t.sp = s.sp ∧ ptr t 19 = ptr s 19 ∧ ptr t 20 = space.id + 1 ∧
       ptr t 21 = earlier (probeState s space) (ptr u 21) ∧ ProbeScratch s.sp s.mem t.mem := by
@@ -180,10 +182,22 @@ private theorem probeOne (base : Word) (s u : State) (space : Space) (entry : Pr
       rw [if_neg (by omega)]
     · rw [if_neg skip, if_pos (eligibility.mpr skip), origin, inputs, deadline_period]
       rfl
-  obtain ⟨trace, t, ran, bound, dest, live, tsp, tconn, tcount, min, mem⟩ :=
-    probe_iteration_equal base u e
+  obtain ⟨t, ran, bound, dest, live, tsp, tconn, tcount, min, mem⟩ :=
+    probe_iteration_schedule_equal base u e
+  have same : publicProbeIteration base u = publicProbeSpace base s.sp (ptr s 19)
+      (s.mem.read64 (ptr s 19 + flagsOffset)) r space := by
+    unfold publicProbeIteration publicProbeSpace
+    dsimp only
+    rw [inputs, origin, readAt, stack, conn, counter, field flagsOffset (by decide), packetRead _ (Or.inl rfl)]
+    have flight : s.mem.read64 (Quic.SetLossTimer.spaceBase (ptr s 19) space + spaceFlightOffset) =
+        (r.space space).inFlight := rfl
+    rw [flight]
+    by_cases skip : (r.space space).inFlight = 0 ∨ (space = .application ∧ r.confirmed = false)
+    · rw [if_pos skip, if_neg (fun h => (eligibility.mp h) skip)]
+    · rw [if_neg skip, if_pos (eligibility.mpr skip)]
+  rw [same] at ran bound
   rw [counter] at dest tcount
-  exact ⟨trace, t, ran, bound, dest, live, tsp.trans stack, tconn.trans conn, tcount,
+  exact ⟨t, ran, bound, dest, live, tsp.trans stack, tconn.trans conn, tcount,
     min.trans folded, mem ▸ scratchStep s u stack scratch⟩
 
 private theorem earlierUnset (x : Word) : earlier x unset = x := by
@@ -196,18 +210,23 @@ private theorem earlierUnset (x : Word) : earlier x unset = x := by
     apply BitVec.eq_of_toNat_eq
     omega
 
-theorem probe_scan_equal : ProbeScanExpected := by
+theorem probe_scan_schedule_equal : ProbeScanScheduleExpected := by
   intro base s entry
-  obtain ⟨trace0, a, ran0, len0, pc0, status0, sp0, conn0, count0, min0, mem0⟩ :=
+  obtain ⟨a, ran0, len0, pc0, status0, sp0, conn0, count0, min0, mem0⟩ :=
     probeOne base s s .initial entry (.same s.mem) rfl rfl entry.counter entry.pc entry.running
-  obtain ⟨trace1, b, ran1, len1, pc1, status1, sp1, conn1, count1, min1, mem1⟩ :=
+  obtain ⟨b, ran1, len1, pc1, status1, sp1, conn1, count1, min1, mem1⟩ :=
     probeOne base s a .handshake entry mem0 conn0 sp0 count0 pc0 status0
-  obtain ⟨trace2, t, ran2, len2, pc2, status2, sp2, conn2, count2, min2, mem2⟩ :=
+  obtain ⟨t, ran2, len2, pc2, status2, sp2, conn2, count2, min2, mem2⟩ :=
     probeOne base s b .application entry mem1 conn1 sp1 count1 pc1 status1
-  refine ⟨trace0 ++ trace1 ++ trace2, t, (ran0.append ran1).append ran2, ?_, pc2, status2,
+  refine ⟨t, (ran0.append ran1).append ran2, ?_, pc2, status2,
     sp2, conn2, count2, ?_, mem2⟩
-  · simp only [List.length_append]
+  · simp only [publicProbeScan, List.length_append]
     omega
   · rw [min2, min1, min0, entry.candidate, earlierUnset]
+
+theorem probe_scan_equal : ProbeScanExpected := by
+  intro base s entry
+  obtain ⟨t, run, rest⟩ := probe_scan_schedule_equal base s entry
+  exact ⟨_, t, run, rest⟩
 
 end Quic.SetLossTimer.ARM64
