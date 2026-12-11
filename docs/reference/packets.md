@@ -884,14 +884,14 @@ quic_datagram(state, request, scratch, outcome) -> status
 | Name | Role | Type |
 |---|---|---|
 | `state` | state | well-formed node state, including the connection, flight ring, history descriptor and heap |
-| `request` | input | two u64 words, the state-relative offset of the live connection and accessible byte capacity of the datagram part |
+| `request` | input | two u64 words, the state-relative offset of the live connection and logical datagram capacity |
 | `scratch` | scratch | `QUIC_SCRATCH_SIZE` bytes with the initialized size header |
-| `outcome` | output | u64 datagram byte count followed by the datagram byte part |
+| `outcome` | output | fixed 1208-byte record with a u64 datagram byte count and a 1200-byte wire buffer |
 
 All argument buffers start at an 8-byte boundary, are pairwise disjoint,
-and remain borrowed for the call. The caller independently provides the
-outcome header and its declared byte capacity. The state supplies valid
-transmit keys and a nondecreasing `ST_NOW`.
+and remain borrowed for the call. The result exposes the byte count and
+that many bytes from the wire buffer. The state supplies valid transmit keys
+and a nondecreasing `ST_NOW`.
 
 ### Function does
 
@@ -901,7 +901,7 @@ transmit keys and a nondecreasing `ST_NOW`.
 - Counts prepared ack-eliciting packets against the available flight-ring records before building another packet.
 - After each packet is protected and its ordinary send effects are committed, appends its packet number, `ST_NOW`, and space with ACKED clear. The history includes ACK-only, padded, and CONNECTION_CLOSE packets. The existing flight-ring admission applies to ack-eliciting packets.
 - Returns zero with the datagram byte count, which is zero if no packets were prepared. If history cannot grow after a prefix has been prepared, finalizes and returns that prefix. Later packet numbers and pending frames are left available for a subsequent invocation.
-- Returns `QUIC_BUFFER_TOO_SMALL` if the datagram part is below 1200 bytes or the first history reservation fails. In either case the portable state is unchanged.
+- Returns `QUIC_BUFFER_TOO_SMALL` if the logical datagram capacity is below 1200 bytes or the first history reservation fails. In either case the portable state is unchanged.
 
 ### Limits
 
@@ -925,6 +925,7 @@ transmit keys and a nondecreasing `ST_NOW`.
 - [The linked sender fixtures](../../tests/verification/quic_datagram_vectors.c) cover coalesced ACK-only packets with padding, history exhaustion before any build and after a prepared prefix, and flight-ring exhaustion during coalescing.
 - [The Lean reference proof](../../lean/Proofs/QuicDatagramReference.lean) checks history count, entry extent, ACKED initialization and prepared flight capacity.
 - [The fetched ARM64 proof](../../lean/Proofs/QuicDatagramARM64Publication.lean) covers the four publication instructions from prepared packet metadata and writable history. The [linked-image check](../../tests/verification/check_datagram_publication_image.py) binds those words on each ARM64 profile. The proof starts after the finalizer and leaves packet preparation, protection and earlier address calculations outside its scope.
+- Whole-function equivalence requires executable contracts for space lookup, history reservation and its allocator, packet build and frame selection, finalization and its crypto, flight and key-discard calls, and padding zeroing. It also requires composition through the coalescing loop, rollback path, and call boundary. The history allocation lives with the connection and its cleanup belongs to the connection destructor.
 
 ## Function `quic_packet_finish`
 
