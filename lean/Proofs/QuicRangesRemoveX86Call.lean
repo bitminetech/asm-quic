@@ -57,7 +57,8 @@ private structure LoopHead (base : Val) (initial : Cpu) (cursor : Nat) (s : Cpu)
 
 private theorem copyStep {base : Val} {initial s : Cpu} {cursor : Nat}
     (state : LoopHead base initial cursor s) (premises : CallEntry base initial)
-    (small : (count initial).toNat ≤ 12) (before : cursor + 1 < (count initial).toNat) :
+    (small : (count initial).toNat ≤ 12) (enough : (count initial).toNat ≤ (capacity initial).toNat)
+    (before : cursor + 1 < (count initial).toNat) :
     ∃ t, Traced base (iterationTrace base (rangeAddr initial.regs.rdi (cursor+1))) s t ∧ LoopHead base initial (cursor+1) t ∧
       t.mem = copyRange s.mem initial.regs.rdi cursor ∧
       (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
@@ -66,8 +67,8 @@ private theorem copyStep {base : Val} {initial s : Cpu} {cursor : Nat}
   have src := source_eq bound state.indexReg state.baseReg
   have dst := word_sub16 space cursor
   have dstHi := word_sub8 space cursor
-  obtain ⟨loCode, loStack⟩ := premises.endpoints cursor bound 0 (.inl rfl)
-  obtain ⟨hiCode, hiStack⟩ := premises.endpoints cursor bound 8 (.inr rfl)
+  obtain ⟨loCode, loStack⟩ := premises.endpoints cursor (by omega) 0 (.inl rfl)
+  obtain ⟨hiCode, hiStack⟩ := premises.endpoints cursor (by omega) 8 (.inr rfl)
   have more : (s.regs.rdx+1).toNat < s.regs.rcx.toNat := by
     rw [state.countReg, cursor_inc bound state.indexReg]
     exact before
@@ -115,7 +116,8 @@ private theorem copyStep {base : Val} {initial s : Cpu} {cursor : Nat}
 
 private theorem allCopies {base : Val} {initial : Cpu} (fuel cursor : Nat) (s : Cpu)
     (state : LoopHead base initial cursor s) (premises : CallEntry base initial)
-    (bound : (count initial).toNat ≤ 12) (last : cursor + fuel < (count initial).toNat) :
+    (bound : (count initial).toNat ≤ 12) (enough : (count initial).toNat ≤ (capacity initial).toNat)
+    (last : cursor + fuel < (count initial).toNat) :
     ∃ t, Traced base (loopTrace base initial.regs.rdi cursor fuel) s t ∧
       LoopHead base initial (cursor + fuel) t ∧
       t.mem = copyRanges initial.regs.rdi cursor s.mem fuel ∧
@@ -123,7 +125,7 @@ private theorem allCopies {base : Val} {initial : Cpu} (fuel cursor : Nat) (s : 
   induction fuel generalizing cursor s with
   | zero => exact ⟨s, .nil s, state, rfl, fun _ _ => rfl⟩
   | succ fuel ih =>
-    obtain ⟨stepState, one, st, mem, reg⟩ := copyStep state premises bound (by omega)
+    obtain ⟨stepState, one, st, mem, reg⟩ := copyStep state premises bound enough (by omega)
     obtain ⟨t, steps, st', mem', reg'⟩ := ih (cursor+1) stepState st (by omega)
     refine ⟨t, appendTrace one steps, ?_, ?_, fun r h => (reg' r h).trans (reg r h)⟩
     · simpa only [show cursor + (fuel+1) = cursor+1+fuel by omega] using st'
@@ -153,7 +155,7 @@ theorem call_traced : CallTraceExpected := by
     have last : i + fuel < n.toNat := by dsimp [fuel]; omega
     have sourceLast : i + fuel < 12 := by omega
     obtain ⟨done, loopSteps, loopState', loopMem, loopRegs⟩ :=
-      allCopies fuel i head loopState initial small last
+      allCopies fuel i head loopState initial small valid.1 last
     have exitTaken : done.regs.rcx.toNat ≤ (done.regs.rdx+1).toNat := by
       rw [loopState'.countReg, cursor_inc sourceLast loopState'.indexReg]
       dsimp [fuel] at *
