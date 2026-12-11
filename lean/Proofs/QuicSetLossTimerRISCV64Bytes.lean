@@ -51,35 +51,39 @@ private theorem periodOutputWord (p : PeriodComputationEntry base sp conn index 
       read_put_other, read_put]
   exact Option.some.inj (output.symm.trans fixed)
 
-private theorem lossFrame (write : StackWrites sp lease)
+abbrev ScratchWrites (sp : Word) (lease : Nat → Prop) : Prop :=
+  ∀ (s : RAMMachine) (address physical : Word), address ∈ [sp + 48, sp + 56] →
+    OrdinaryWordWrite s address physical → WordIn lease physical
+
+private theorem lossFrame (write : ScratchWrites sp lease)
     {p : LossIterationEntry base sp conn index previous candidate s}
     (run : LossIterationFetched base sp conn index previous candidate s t p) :
     MemoryFrame lease s t := by
-  have input := write.ordinary _ _ _ (by simp) p.scratchRAM
+  have input := write _ _ _ (by simp) p.scratchRAM
   have exactAddr := lookupOutputWord base sp s false index p.scratch p.load p.leaf p.leafAt p.leafEntry
-  have output := write.ordinary _ _ _ (by rw [exactAddr]; simp) p.leaf.context.output
+  have output := write _ _ _ (by rw [exactAddr]; simp) p.leaf.context.output
   obtain ⟨_, _, _, _, _, _, _, _, _, mem⟩ := run
   exact (scratchFrame s p.scratch p.leaf.context.p.physical index input output).trans (memoryFrameEq mem)
 
-private theorem periodFrame (write : StackWrites sp lease)
+private theorem periodFrame (write : ScratchWrites sp lease)
     {p : PeriodComputationEntry base sp conn index space clock s fallback r kind}
     (run : PeriodComputationFetched base sp conn index space clock s t fallback r kind p) :
     MemoryFrame lease s t := by
-  have input := write.ordinary _ _ _ (by simp) p.write
-  have output := write.ordinary _ _ _ (by rw [periodOutputWord p]; simp) p.output.writable
+  have input := write _ _ _ (by simp) p.write
+  have output := write _ _ _ (by rw [periodOutputWord p]; simp) p.output.writable
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, mem⟩ := run
   split at mem
   · exact ((wordFrame s p.physical kind.id input).trans
       (wordFrame _ p.output.physical _ output)).trans (memoryFrameEq mem)
   · exact (wordFrame s p.physical kind.id input).trans (memoryFrameEq mem)
 
-private theorem probeFrame (write : StackWrites sp lease)
+private theorem probeFrame (write : ScratchWrites sp lease)
     {p : ProbeIterationEntry base sp conn clock previous s r kind}
     (run : ProbeIterationFetched base sp conn clock previous s t r kind p) :
     MemoryFrame lease s t := by
-  have input := write.ordinary _ _ _ (by simp) p.scratchRAM
+  have input := write _ _ _ (by simp) p.scratchRAM
   have exactAddr := lookupOutputWord base sp s true kind.id p.scratch p.load p.leaf p.leafAt p.leafEntry
-  have output := write.ordinary _ _ _ (by rw [exactAddr]; simp) p.leaf.context.output
+  have output := write _ _ _ (by rw [exactAddr]; simp) p.leaf.context.output
   obtain ⟨_, _, gated, _, _, _, _, memory, branches, _⟩ := run
   have frame := (scratchFrame s p.scratch p.leaf.context.p.physical kind.id input output).trans
     (memoryFrameEq memory)
@@ -87,7 +91,7 @@ private theorem probeFrame (write : StackWrites sp lease)
   · exact frame.trans (memoryFrameEq mem)
   · exact (frame.trans (periodFrame write computation)).trans (memoryFrameEq mem)
 
-private theorem antiFrame (write : StackWrites sp lease)
+private theorem antiFrame (write : ScratchWrites sp lease)
     (run : AntiDispatchFetched base sp conn clock previous s t r) :
     MemoryFrame lease s t := by
   obtain ⟨gated, _, memory, branches, _⟩ := run
@@ -95,7 +99,7 @@ private theorem antiFrame (write : StackWrites sp lease)
   · exact memoryFrameEq memory
   · exact ((memoryFrameEq memory).trans (periodFrame write computation)).trans (memoryFrameEq mem)
 
-private theorem dispatchFrame (write : StackWrites sp lease)
+theorem dispatchFrame (write : ScratchWrites sp lease)
     {entry : DispatchAccess base sp conn clock r s}
     (run : DispatchFetched base sp conn clock r s t entry) :
     MemoryFrame lease s t := by
@@ -109,7 +113,7 @@ private theorem dispatchFrame (write : StackWrites sp lease)
     have probes := ((probeFrame write d).trans (probeFrame write e)).trans (probeFrame write f)
     exact (tested.trans probes).trans (antiFrame write anti)
 
-private theorem fetchedDeterministic (a : Fetched base s events t) (b : Fetched base s events u) :
+theorem fetchedDeterministic (a : Fetched base s events t) (b : Fetched base s events u) :
     t = u := by
   induction a generalizing u with
   | done => cases b; rfl
@@ -157,7 +161,12 @@ theorem timer_byte_frame_equal : TimerByteFrameExpected := by
   intro base stack conn clock r s lease pc sp con time admission write
   obtain ⟨entered, ready, t, access, exit, entry, body, tail, _, _, _, _, _, _, _, _, finalMem⟩ :=
     timer_execution_equal base stack conn clock r s pc sp con time admission
-  have readyFrame := (entryFrame admission.prologue write pc sp con time entry).trans (dispatchFrame write body)
+  have scratch : ScratchWrites (stack - 64) lease := by
+    intro state address physical member ordinary
+    apply write.ordinary state address physical _ ordinary
+    simp at member
+    rcases member with rfl | rfl <;> simp
+  have readyFrame := (entryFrame admission.prologue write pc sp con time entry).trans (dispatchFrame scratch body)
   refine ⟨entered, ready, t, access, exit, entry, body, tail, readyFrame, ?_, ?_⟩
   · intro i outside
     rw [finalMem, patchWord_outside _ _ _ _ (fun j bound eq => outside (.inr ⟨j, bound, eq⟩))]
