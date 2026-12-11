@@ -427,7 +427,7 @@ END_FUNCTION quic_send_vn
  * QUIC_ERR_VERSION (RFC 9000 section 6.2). x19 the connection.
  */
 LOCAL_FUNCTION quic_on_vn
-    ENTER   0
+    ENTER   16
     mov     x20, x0
     mov     x21, x1
     ldr     x9, [x19, #C_ROLE]
@@ -449,10 +449,12 @@ LOCAL_FUNCTION quic_on_vn
 2:  mov     x9, #QUIC_ERR_VERSION
     str     x9, [x19, #C_REASON]
     mov     x0, x19
-    mov     x1, #0
+    str     xzr, [sp, #96]
+    add     x1, x27, #ST_NOW
+    add     x2, sp, #96
     bl      quic_conn_drain
     str     xzr, [x19, #C_CLOSE_AT]         /* nothing to wait for */
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_vn
 
 /*
@@ -636,7 +638,9 @@ LOCAL_FUNCTION quic_packet_in
     mov     x9, #QUIC_ERR_RESET
     str     x9, [x19, #C_REASON]
     mov     x0, x19
-    mov     x1, #0
+    str     xzr, [sp, #0]
+    add     x1, x27, #ST_NOW
+    add     x2, sp, #0
     bl      quic_conn_drain
     b       9f
 5:  /* Opened: the reserved bits, duplicates, then the frames. */
@@ -1261,7 +1265,9 @@ LOCAL_FUNCTION quic_frame_close
     mov     x9, #QUIC_ERR_PEER
     str     x9, [x19, #C_REASON]
     mov     x0, x19
-    mov     x1, x22
+    str     x22, [sp, #96]
+    add     x1, x27, #ST_NOW
+    add     x2, sp, #96
     bl      quic_conn_drain
     mov     x0, x23
     b       9f

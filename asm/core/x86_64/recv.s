@@ -431,7 +431,7 @@ END_FUNCTION quic_send_vn
  * QUIC_ERR_VERSION (RFC 9000 section 6.2). rbx the connection. rbp p, r12 end.
  */
 LOCAL_FUNCTION quic_on_vn
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbp
     mov     %rsi, %r12
     cmpq    $0, C_ROLE(%rbx)
@@ -451,10 +451,12 @@ LOCAL_FUNCTION quic_on_vn
     jmp     1b
 2:  movq    $QUIC_ERR_VERSION, C_REASON(%rbx)
     mov     %rbx, %rdi
-    xor     %esi, %esi
+    movq    $0, 32(%rsp)
+    lea     ST_NOW(%r15), %rsi
+    lea     32(%rsp), %rdx
     call    quic_conn_drain
     movq    $0, C_CLOSE_AT(%rbx)            /* nothing to wait for */
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_vn
 
 /*
@@ -648,7 +650,9 @@ LOCAL_FUNCTION quic_packet_in
     jz      9f
     movq    $QUIC_ERR_RESET, C_REASON(%rbx)
     mov     %rbx, %rdi
-    xor     %esi, %esi
+    movq    $0, 32(%rsp)
+    lea     ST_NOW(%r15), %rsi
+    lea     32(%rsp), %rdx
     call    quic_conn_drain
     jmp     9f
 5:  /* Opened: the reserved bits, duplicates, then the frames. */
@@ -1351,7 +1355,9 @@ LOCAL_FUNCTION quic_frame_close
     mov     %rax, X23(%rsp)
     movq    $QUIC_ERR_PEER, C_REASON(%rbx)
     mov     %rbx, %rdi
-    mov     %r13, %rsi
+    mov     %r13, 32(%rsp)
+    lea     ST_NOW(%r15), %rsi
+    lea     32(%rsp), %rdx
     call    quic_conn_drain
     mov     X23(%rsp), %rax
     jmp     9f

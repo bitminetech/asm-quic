@@ -332,29 +332,31 @@ LOCAL_FUNCTION quic_conn_close
 END_FUNCTION quic_conn_close
 
 /*
- * quic_conn_drain(conn, error): the peer closed, or a stateless reset came: the
+ * quic_conn_drain(conn, now, error) -> status: the peer closed, or a stateless reset came: the
  * connection drains for three probe timeouts and sends nothing (RFC 9000
  * section 10.2.2).
  */
 LOCAL_FUNCTION quic_conn_drain
-    ENTER   0
-    mv      s1, a0
-    ld      t0, C_STATE(s1)
+    .option push
+    .option norvc
+    UNWIND_END_PROLOGUE
+    ld      t0, C_STATE(a0)
     li      t1, CS_DRAINING
     bgeu    t0, t1, 9f
     li      t1, CS_CLOSING
     beq     t0, t1, 1f
-    sd      a1, C_ERROR(s1)
+    ld      t0, 0(a2)
+    sd      t0, C_ERROR(a0)
 1:  li      t0, CS_DRAINING
-    sd      t0, C_STATE(s1)
-    ld      t0, C_FLAGS(s1)
+    sd      t0, C_STATE(a0)
+    ld      t0, C_FLAGS(a0)
     ORV     t0, CF_GONE
     BICV    t0, CF_CLOSE_FRAME
-    sd      t0, C_FLAGS(s1)
-    mv      a0, s1
-    addi    a1, s9, ST_NOW
-    call    quic_close_timer
-9:  LEAVE   0
+    sd      t0, C_FLAGS(a0)
+    j       quic_close_timer
+9:  li      a0, QUIC_OK
+    ret
+    .option pop
 END_FUNCTION quic_conn_drain
 
 /* Install a three-PTO deadline from an explicit clock snapshot. */
