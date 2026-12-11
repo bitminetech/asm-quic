@@ -61,7 +61,7 @@ theorem mappedRead : MappedReadExpected := by
       live.image (by simpa only [BitVec.add_zero] using read) rfl
       ((read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _))
 
-private theorem patchedWordRegs (s : RAMMachine) (physical word : Address) :
+theorem patchedWordRegs (s : RAMMachine) (physical word : Address) :
     (patchWord s physical word).regs = s.regs := by
   unfold patchWord
   generalize List.range 8 = indices
