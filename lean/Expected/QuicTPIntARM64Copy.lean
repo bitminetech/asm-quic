@@ -99,4 +99,25 @@ def CopyLoopExpected : Prop :=
       ptr t 0 = copyAt (ptr s 0) count ∧ ptr t 1 = copyAt (ptr s 1) count ∧
       (∀ i : BitVec 5, i ≠ 0 → i ≠ 1 → i ≠ 4 → ptr t i = ptr s i)
 
+structure CopyBodyEntry (base : Word) (stage : Fin 3) (s : State) (count : Nat) : Prop where
+  setup : CopySetupEntry base stage s
+  countRead : copyWidth s = BitVec.ofNat 64 count
+  nonempty : 0 < count
+  bounded : count ≤ 8
+  readable : ∀ i, i < count → s.mem.canRead (copyAt (copySource s) i) 1 = true
+  writable : ∀ i, i < count → s.mem.canWrite (copyAt (copyDestination s) i) 1 = true
+  codeSeparate : ∀ j, j < 400 → ∀ i, i < count →
+    base + BitVec.ofNat 64 j ≠ copyAt (copyDestination s) i
+  inputSeparate : ∀ i, i < count → ∀ j, j < count →
+    copyAt (copySource s) i ≠ copyAt (copyDestination s) j
+
+def CopyBodyExpected : Prop :=
+  ∀ base stage s count, CopyBodyEntry base stage s count →
+    ∃ t, Fetched base s (copySetupTrace base stage s ++
+        copyEvents base stage (copySource s) (copyDestination s) count) t ∧
+      t.pc = addr base (copyHead stage + 4) ∧ t.status = .Running ∧ t.sp = s.sp ∧
+      t.mem = copyBytes s.mem (copySource s) (copyDestination s) count s.mem ∧
+      ptr t 0 = copyAt (copyDestination s) count ∧
+      (∀ i : BitVec 5, 5 ≤ i.toNat → ptr t i = ptr s i)
+
 end Quic.TPInt.ARM64
