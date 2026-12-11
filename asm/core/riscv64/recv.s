@@ -895,18 +895,22 @@ LOCAL_FUNCTION quic_frames
     sd      t0, QFA_CONN(a1)
     sd      s4, QFA_SPACE(a1)
     sd      s6, QFA_TYPE(a1)
-    sub     t0, s2, s10
+    addi    a2, s10, SC_PKT_BUF
+    sub     t0, s2, a2
     sd      t0, QFA_FIRST(a1)
-    sub     t0, s3, s10
+    sub     t0, s3, a2
     sd      t0, QFA_END(a1)
     mv      a0, s9
-    mv      a2, s10
-    addi    a3, a1, QFA_SIZE
+    SCR     a3, SC_ACK_WORK
+    li      t0, SC_ACK_WORK_SIZE
+    sd      t0, 0(a3)
+    addi    a4, a1, QFA_SIZE
     call    quic_frame_ack
     ld      a1, (QFA_CALL + QFA_SIZE + QFA_ERROR)(sp)
     bnez    a1, 98f
     ld      s2, (QFA_CALL + QFA_SIZE + QFA_NEXT)(sp)
     add     s2, s2, s10
+    addi    s2, s2, SC_PKT_BUF
     j       1b
 21: mv      a0, s2                          # RESET_STREAM
     mv      a1, s3
@@ -1103,14 +1107,15 @@ LOCAL_FUNCTION quic_v3
 9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_v3
 
-/* quic_frame_ack(state, request, scratch, result) -> status.
+/* quic_frame_ack(state, request, packet, scratch, result) -> status.
  * See docs/reference/packets.md#function-quic_frame_ack.
  */
 .set QFA_OUT_SLOT, FL + V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
+.set QFA_PACKET_SLOT, QFA_OUT_SLOT + 8
 LOCAL_FUNCTION quic_frame_ack
     ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
     mv      s9, a0
-    mv      s10, a2
+    mv      s10, a3
     ld      s1, QFA_CONN(a1)
     add     s1, s1, s9
     ld      s4, QFA_SPACE(a1)
@@ -1118,10 +1123,11 @@ LOCAL_FUNCTION quic_frame_ack
     sd      t0, (SC_FRAME + 32)(s10)
     sd      zero, (SC_FRAME + 40)(s10)
     ld      s2, QFA_FIRST(a1)
-    add     s2, s2, s10
+    add     s2, s2, a2
     ld      s3, QFA_END(a1)
-    add     s3, s3, s10
-    sd      a3, QFA_OUT_SLOT(sp)
+    add     s3, s3, a2
+    sd      a4, QFA_OUT_SLOT(sp)
+    sd      a2, QFA_PACKET_SLOT(sp)
     SCR     s5, SC_ACK_RANGES
     mv      a0, s2
     mv      a1, s3
@@ -1197,7 +1203,8 @@ LOCAL_FUNCTION quic_frame_ack
 6:  li      a1, ERR_FRAME_ENCODING
     j       5f
 7:  li      a1, ERR_PROTOCOL
-5:  sub     t0, s2, s10
+5:  ld      t1, QFA_PACKET_SLOT(sp)
+    sub     t0, s2, t1
     j       9f
 8:  li      t0, 0
     li      a1, ERR_FRAME_ENCODING

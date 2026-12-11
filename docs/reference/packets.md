@@ -638,7 +638,7 @@ Handles an ACK frame.
 ### Signature
 
 ```
-quic_frame_ack(state, request, scratch, result) -> status
+quic_frame_ack(state, request, packet, scratch, result) -> status
 ```
 
 ### Arguments
@@ -647,16 +647,17 @@ quic_frame_ack(state, request, scratch, result) -> status
 |---|---|---|
 | `state` | state | portable QUIC state containing a live connection |
 | `request` | input | aligned 40-byte ACK parser request |
-| `scratch` | scratch | aligned 14,336-byte scratch for the active receive operation |
+| `packet` | input | 8-byte-aligned opened packet buffer, independently accessible through the requested end |
+| `scratch` | scratch | 16-byte-aligned 12,336-byte scratch with its extent in the first u64 |
 | `result` | output | aligned 16-byte ACK parser outcome |
 
 The request contains five u64 fields in order. The fields are the
 state-relative connection offset, packet number space (0 Initial, 1
-Handshake, 2 Application), frame type (0x02 or 0x03), scratch-relative cursor
-immediately after the type, and scratch-relative packet end. The cursor and
+Handshake, 2 Application), frame type (0x02 or 0x03), packet-relative cursor
+immediately after the type, and packet-relative packet end. The cursor and
 end delimit at most 1,504 accessible bytes of authenticated plaintext.
 
-The result consists of two u64 fields, the scratch-relative next cursor and
+The result consists of two u64 fields, the packet-relative next cursor and
 the transport error. The status is zero for all outcomes under the declared
 requirements.
 
@@ -665,11 +666,13 @@ requirements.
 - The state contains a live connection with a negotiated ACK delay exponent
   in 0–20. Sent packet numbers within each space start at zero and have no
   gaps below its next packet number.
-- The caller provides exclusive aligned scratch for the current receive
-  operation. The plaintext resides below offset 2,000. The packet-opening
-  work at offset 2,000 is dead before parsing starts, and no packet-opening,
-  certificate, TLS-construction or send work can use the scratch tail during
-  this call. The borrowed range data expires on return from `quic_on_ack`.
+- The caller supplies disjoint state, request, packet, scratch, and result
+  buffers. The frame offsets lie in the independently accessible input
+  extent. The frame cursor may be unaligned within the aligned packet.
+- The receive caller passes the packet at receive-workspace offset 224 and
+  the separate parser scratch at offset 2,000. Packet opening has finished,
+  and no other code can borrow the parser scratch during the call. The
+  borrowed range data expires on return from `quic_on_ack`.
 
 ### Function does
 
@@ -693,7 +696,7 @@ requirements.
 
 ### Limits
 
-- Scratch offsets 2,000 through 14,335 hold up to 771 pairs of two 8-byte
+- Scratch offsets 128 through 12,335 hold up to 763 pairs of two 8-byte
   words. Each additional pair costs at least two plaintext bytes, so every
   possible ACK in a packet can be stored. The parser checks the index before
   each additional write.
@@ -703,7 +706,7 @@ requirements.
 - Role: L0.
 - Symbol: `quic_frame_ack`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `state`, `request`, `scratch`, `result`.
+- Argument order: `state`, `request`, `packet`, `scratch`, `result`.
 - Result convention: u64 status in the core ABI integer return register.
 
 ## Function `quic_frame_stream`

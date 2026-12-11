@@ -898,21 +898,23 @@ LOCAL_FUNCTION quic_frames
     mov     %r13, QFA_SPACE(%rsi)
     mov     X24(%rsp), %rax
     mov     %rax, QFA_TYPE(%rsi)
+    lea     SC_PKT_BUF(%r14), %rdx
     mov     %rbp, %rax
-    sub     %r14, %rax
+    sub     %rdx, %rax
     mov     %rax, QFA_FIRST(%rsi)
     mov     %r12, %rax
-    sub     %r14, %rax
+    sub     %rdx, %rax
     mov     %rax, QFA_END(%rsi)
     mov     %r15, %rdi
-    mov     %r14, %rdx
-    lea     QFA_SIZE(%rsi), %rcx
+    lea     SC_ACK_WORK(%r14), %rcx
+    movq    $SC_ACK_WORK_SIZE, (%rcx)
+    lea     QFA_SIZE(%rsi), %r8
     call    quic_frame_ack
     mov     (QFA_CALL + QFA_SIZE + QFA_ERROR)(%rsp), %rdx
     test    %rdx, %rdx
     jnz     98f
     mov     (QFA_CALL + QFA_SIZE + QFA_NEXT)(%rsp), %rbp
-    add     %r14, %rbp
+    lea     SC_PKT_BUF(%r14,%rbp), %rbp
     jmp     1b
 21: mov     %rbp, %rdi                      /* RESET_STREAM */
     mov     %r12, %rsi
@@ -1129,14 +1131,15 @@ LOCAL_FUNCTION quic_v3
 9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_v3
 
-/* quic_frame_ack(state, request, scratch, result) -> status.
+/* quic_frame_ack(state, request, packet, scratch, result) -> status.
  * See docs/reference/packets.md#function-quic_frame_ack.
  */
 .set QFA_OUT_SLOT, 32 + V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
+.set QFA_PACKET_SLOT, QFA_OUT_SLOT + 8
 LOCAL_FUNCTION quic_frame_ack
     ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
     mov     %rdi, %r15
-    mov     %rdx, %r14
+    mov     %rcx, %r14
     mov     QFA_CONN(%rsi), %rbx
     add     %r15, %rbx
     mov     QFA_SPACE(%rsi), %r13
@@ -1144,10 +1147,11 @@ LOCAL_FUNCTION quic_frame_ack
     mov     %rax, (SC_FRAME + 32)(%r14)
     movq    $0, (SC_FRAME + 40)(%r14)
     mov     QFA_FIRST(%rsi), %rbp
-    add     %r14, %rbp
+    add     %rdx, %rbp
     mov     QFA_END(%rsi), %r12
-    add     %r14, %r12
-    mov     %rcx, QFA_OUT_SLOT(%rsp)
+    add     %rdx, %r12
+    mov     %r8, QFA_OUT_SLOT(%rsp)
+    mov     %rdx, QFA_PACKET_SLOT(%rsp)
     lea     SC_ACK_RANGES(%r14), %rax
     mov     %rax, X23(%rsp)
     mov     %rbp, %rdi
@@ -1245,7 +1249,7 @@ LOCAL_FUNCTION quic_frame_ack
     jmp     5f
 7:  mov     $ERR_PROTOCOL, %edx
 5:  mov     %rbp, %rax
-    sub     %r14, %rax
+    sub     QFA_PACKET_SLOT(%rsp), %rax
     jmp     9f
 8:  xor     %eax, %eax
     mov     $ERR_FRAME_ENCODING, %edx

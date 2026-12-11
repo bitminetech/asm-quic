@@ -259,10 +259,10 @@
 .set QFA_CONN, 0                     /* state-relative offset of a live connection */
 .set QFA_SPACE, 8                    /* packet number space */
 .set QFA_TYPE, 16                    /* decoded frame type: ACK or ACK_ECN */
-.set QFA_FIRST, 24                   /* scratch-relative frame cursor */
-.set QFA_END, 32                     /* scratch-relative packet end */
+.set QFA_FIRST, 24                   /* packet-relative frame cursor */
+.set QFA_END, 32                     /* packet-relative plaintext end */
 .set QFA_SIZE, 40
-.set QFA_NEXT, 0                     /* scratch-relative next cursor, zero if truncated */
+.set QFA_NEXT, 0                     /* packet-relative next cursor, zero if truncated */
 .set QFA_ERROR, 8                    /* wire outcome, zero on success */
 .set QFA_RESULT_SIZE, 16
 
@@ -423,14 +423,15 @@
 .set SC_CERT, SC_PKT_WORK + 3400        /* the work area of quic_cert_check */
 .set SC_TLS, SC_CERT + 2624             /* TLS messages being built: 4096 bytes */
 .set SC_OUT, SC_TLS + 4096              /* the datagram being built: 1776 bytes */
-/* ACK ranges borrow the tail after packet opening and before the next frame.
- * quic_on_ack consumes them synchronously without using this scratch area.
- * quic_frame_ack contract: docs/reference/packets.md#function-quic_frame_ack. */
-.set SC_ACK_RANGES, SC_PKT_WORK
-.set SC_ACK_CAP, (QUIC_SCRATCH_SIZE - SC_ACK_RANGES) / 16
+/* The packet input ends before this exclusive workspace. The header and
+ * frame temporaries precede the range array borrowed by quic_on_ack. */
+.set SC_ACK_WORK, SC_PKT_WORK
+.set SC_ACK_WORK_SIZE, QUIC_SCRATCH_SIZE - SC_ACK_WORK
+.set SC_ACK_RANGES, 128
+.set SC_ACK_CAP, (SC_ACK_WORK_SIZE - SC_ACK_RANGES) / 16
 .set SC_NEED, SC_OUT + 1776
 
-.if (SC_ACK_RANGES & 15) || (SC_ACK_CAP < 753)
+.if ((SC_ACK_WORK | SC_ACK_RANGES) & 15) || (SC_ACK_RANGES < SC_FRAME + 48) || (SC_ACK_CAP < 753)
 .error "ACK ranges must be aligned and fit the largest plaintext packet"
 .endif
 

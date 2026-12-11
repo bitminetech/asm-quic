@@ -880,17 +880,21 @@ LOCAL_FUNCTION quic_frames
 20: add     x1, sp, #QFA_CALL               /* ACK */
     sub     x9, x19, x27
     stp     x9, x22, [x1, #QFA_CONN]
-    sub     x9, x20, x28
-    sub     x10, x21, x28
+    add     x2, x28, #SC_PKT_BUF
+    sub     x9, x20, x2
+    sub     x10, x21, x2
     stp     x24, x9, [x1, #QFA_TYPE]
     str     x10, [x1, #QFA_END]
     mov     x0, x27
-    mov     x2, x28
-    add     x3, x1, #QFA_SIZE
+    add     x3, x28, #SC_ACK_WORK
+    mov     x9, #SC_ACK_WORK_SIZE
+    str     x9, [x3]
+    add     x4, x1, #QFA_SIZE
     bl      quic_frame_ack
     ldp     x9, x1, [sp, #(QFA_CALL + QFA_SIZE)]
     cbnz    x1, 98f
-    add     x20, x28, x9
+    add     x20, x28, #SC_PKT_BUF
+    add     x20, x20, x9
     b       1b
 21: mov     x0, x20                         /* RESET_STREAM */
     mov     x1, x21
@@ -1082,22 +1086,23 @@ LOCAL_FUNCTION quic_v3
 9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_v3
 
-/* quic_frame_ack(state, request, scratch, result) -> status.
+/* quic_frame_ack(state, request, packet, scratch, result) -> status.
  * See docs/reference/packets.md#function-quic_frame_ack.
  */
 .set QFA_OUT_SLOT, 96 + V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
+.set QFA_PACKET_SLOT, QFA_OUT_SLOT + 8
 LOCAL_FUNCTION quic_frame_ack
     ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
     mov     x27, x0
-    mov     x28, x2
+    mov     x28, x3
     ldp     x9, x22, [x1, #QFA_CONN]
     add     x19, x27, x9
     ldp     x9, x10, [x1, #QFA_TYPE]
     stp     x9, xzr, [x28, #(SC_FRAME + 32)]
     ldr     x11, [x1, #QFA_END]
-    add     x20, x28, x10
-    add     x21, x28, x11
-    str     x3, [sp, #QFA_OUT_SLOT]
+    add     x20, x2, x10
+    add     x21, x2, x11
+    stp     x4, x2, [sp, #QFA_OUT_SLOT]
     SCR     x23, SC_ACK_RANGES
     mov     x0, x20
     mov     x1, x21
@@ -1172,7 +1177,8 @@ LOCAL_FUNCTION quic_frame_ack
 6:  mov     x1, #ERR_FRAME_ENCODING
     b       5f
 7:  mov     x1, #ERR_PROTOCOL
-5:  sub     x9, x20, x28
+5:  ldr     x10, [sp, #QFA_PACKET_SLOT]
+    sub     x9, x20, x10
     b       9f
 8:  mov     x9, #0
     mov     x1, #ERR_FRAME_ENCODING
