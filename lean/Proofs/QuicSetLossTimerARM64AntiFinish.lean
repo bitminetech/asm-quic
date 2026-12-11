@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerARM64AntiFinish
+import Expected.QuicSetLossTimerARM64AntiSchedule
 import Proofs.QuicSetLossTimerARM64AntiGate
 import Proofs.QuicSetLossTimerARM64ProbeScan
 
@@ -39,7 +39,11 @@ private theorem continuationBound (base : Word) (s : State) (origin period : Wor
   simp only [List.length_append, b]
   omega
 
-theorem anti_finish_equal : AntiFinishExpected := by
+theorem anti_gate_public (base : Word) (s : State) :
+    antiGateTrace base s = publicAntiGate base (ptr s 19) (ptr s 21)
+      (s.mem.read64 (serverAddress s)) (s.mem.read64 (probeFlagsAddress s)) := rfl
+
+theorem anti_finish_schedule_equal : AntiFinishScheduleExpected := by
   intro base s entry
   obtain ⟨u, gate, gatePC, gateStatus, gateMem, gateSP, gateRegs, args⟩ :=
     anti_gate_equal base s entry.timerImage entry.running entry.pc
@@ -88,8 +92,9 @@ theorem anti_finish_equal : AntiFinishExpected := by
       · rw [gateMem, clock]; exact entry.clockReadable
       · rw [clock, gateSP]; exact slot entry.clockStack 48 (by decide)
       · rw [clock, gateSP]; exact slot entry.clockStack 56 (by decide)
-    obtain ⟨start, ret, due, before, _, leaf, after, duePC, alive, stack, mem,
-      result, preserved, ptoLength⟩ := probe_call_equal .antiDeadlock base u probe
+    obtain ⟨start, ret, due, before, payload, leaf, after, duePC, alive, stack, mem,
+      result, preserved, ptoLength, startConn, startInput, startOutput, retSP, retStatus, retTarget⟩ :=
+      probe_access_equal .antiDeadlock base u probe
     have codeAfter : HasImage base due.mem := by
       rw [mem]
       unfold periodCallMemory
@@ -131,20 +136,52 @@ theorem anti_finish_equal : AntiFinishExpected := by
         have out : u.sp + 56 = s.sp + 56 := congrArg (fun p : Word => p+56) gateSP
         rw [out]
         exact .result index value
-    refine ⟨antiGateTrace base s ++ tail, t, ran.append tailRun, ?_, rfl, alive, stack.trans gateSP,
+    let r := recovery s.mem.read64 (ptr s 19) (savedClockAddress s)
+    let words : Quic.PTOPeriod.PublicWords := ⟨0, r.smooth, r.variance, r.delay, r.backoff⟩
+    have inputs : periodInputs u = words := by
+      unfold periodInputs
+      rw [spaceArg, connArg, gateMem]
+      rfl
+    have same : antiGateTrace base s ++ tail = antiFinishTrace base s := by
+      have events : Quic.PTOPeriod.ARM64.fullTrace (ptoBase base) start =
+          publicFullTrace (ptoBase base) (ptr s 19) (s.sp + 48) (s.sp + 56) words := by
+        rw [public_period_trace, startConn, connArg, startInput, startOutput, gateSP, payload, inputs]
+      have retEvents : periodReturnTrace .antiDeadlock base ret =
+          publicPeriodReturn .antiDeadlock base s.sp (Quic.PTOPeriod.result words).1 := by
+        simp only [periodReturnTrace, publicPeriodReturn, retSP, gateSP, retStatus, inputs]
+      have originEvents : originTrace .antiDeadlock base ret =
+          publicOrigin .antiDeadlock base s.sp (savedClockAddress s) := by
+        simp only [originTrace, publicOrigin, retSP, gateSP, retTarget, clock]
+      rw [anti_gate_public]
+      simp only [antiFinishTrace, publicAntiFinish, show
+        ptr s 21 = unset ∧ s.mem.read64 (serverAddress s) = 0#64 ∧
+          s.mem.read64 (probeFlagsAddress s) &&& 8#64 = 0#64 from eligible, if_true, tail,
+        continuation, events, retEvents, originEvents, publicProbeCompute, origin, clock, gateMem,
+        probePeriod, inputs, periodCallTrace, publicPeriodCall, gateSP, List.append_assoc]
+      rfl
+    refine ⟨t, same ▸ ran.append tailRun, ?_, rfl, alive, stack.trans gateSP,
       (preserved 19 (by decide) (by decide)).trans uConn, ?_, intact⟩
-    · rw [List.length_append]
+    · rw [← same, List.length_append]
       omega
     · change ptr due 9 = antiCandidate s
       rw [result, clock, gateMem, antiCandidate, if_pos eligible, deadline_period]
       unfold probePeriod Quic.PTOPeriod.result periodInputs
       rw [spaceArg, connArg, gateMem]
       rfl
-  · refine ⟨antiGateTrace base s, u, ran, by omega, ?_, gateStatus, gateSP, uConn, ?_, ?_⟩
+  · have same : antiGateTrace base s = antiFinishTrace base s := by
+      rw [anti_gate_public]
+      simp only [antiFinishTrace, publicAntiFinish, if_neg (show ¬(_ ∧ _ ∧ _) from eligible), List.append_nil]
+    refine ⟨u, same ▸ ran, same ▸ (show (antiGateTrace base s).length ≤ 53 by omega),
+      ?_, gateStatus, gateSP, uConn, ?_, ?_⟩
     · simpa only [eligible, if_false] using gatePC
     · rw [antiCandidate, if_neg eligible]
       exact gateRegs 21 (by decide) (by decide) (by decide)
     · rw [gateMem]
       exact .same _
+
+theorem anti_finish_equal : AntiFinishExpected := by
+  intro base s entry
+  obtain ⟨t, run, rest⟩ := anti_finish_schedule_equal base s entry
+  exact ⟨_, t, run, rest⟩
 
 end Quic.SetLossTimer.ARM64
