@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerLinked
+import Expected.QuicSetLossTimerARM64Artifact
 import Expected.QuicSpaceARM64
 import Expected.QuicPTOPeriodARM64Equal
 import Requirements.QuicSetLossTimer
@@ -11,16 +11,16 @@ open Quic.PTOPeriod.ARM64 (addr ptr)
 
 /-- Interpret the exact linked timer words in target byte order. -/
 def words : List (BitVec 32) :=
-  let bytes := Linked.image .linuxArm
+  let bytes := Artifact.image
   (List.range (bytes.length / 4)).map fun i =>
     bytes[4 * i + 3]!.toBitVec ++ bytes[4 * i + 2]!.toBitVec ++
     bytes[4 * i + 1]!.toBitVec ++ bytes[4 * i]!.toBitVec
 
 def program (base : Word) : Program := Program.ofWords base words
 
-def spaceBase (base : Word) : Word := base + Linked.calleeOffset .linuxArm .space
+def spaceBase (base : Word) : Word := base + Artifact.spaceOffset
 
-def ptoBase (base : Word) : Word := base + Linked.calleeOffset .linuxArm .pto
+def ptoBase (base : Word) : Word := base + Artifact.periodOffset
 
 def frame (state : State) : Word := state.sp - 80
 

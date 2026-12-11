@@ -16,14 +16,14 @@ set_option maxHeartbeats 5000000
 set_option linter.unusedSimpArgs false
 
 private def displacement (path : ProbeCall) : Word := match path with
-  | .inFlight => -0x11dc
-  | .antiDeadlock => -0x124c
+  | .inFlight => -0x11cc
+  | .antiDeadlock => -0x123c
 
 private theorem invoke (path : ProbeCall) (base : Word) :
     addr base (path.first + 3) + displacement path = ptoBase base ∧
     addr base (path.first + 3) + 4 = addr base path.resume := by
   cases path <;> simp [ProbeCall.first, ProbeCall.resume, addr, displacement, ptoBase,
-    Linked.calleeOffset, BitVec.add_assoc]
+    Artifact.periodOffset, BitVec.add_assoc]
 
 private theorem addrAfter (base : Word) (n : Nat) :
     addr base n + 4 = addr base (n + 1) := by

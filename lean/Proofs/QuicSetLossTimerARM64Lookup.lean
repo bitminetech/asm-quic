@@ -13,13 +13,13 @@ set_option maxHeartbeats 5000000
 set_option linter.unusedSimpArgs false
 
 private def branch (scan : Scan) : Word := match scan with
-  | .loss => -0x12d0
-  | .probe => -0x131c
+  | .loss => -0x12f0
+  | .probe => -0x133c
 
 private theorem invoke (scan : Scan) (base : Word) :
     addr base (scan.start + 4) + branch scan = spaceBase base ∧
     addr base (scan.start + 4) + 4 = addr base scan.resume := by
-  cases scan <;> simp [Scan.start, Scan.resume, addr, branch, spaceBase, Linked.calleeOffset, BitVec.add_assoc]
+  cases scan <;> simp [Scan.start, Scan.resume, addr, branch, spaceBase, Artifact.spaceOffset, BitVec.add_assoc]
 
 private theorem savesIndex (base : Word) (s : State) (alignment : s.spAligned = true)
     (permission : s.mem.canWrite (s.sp + 48) 8 = true) :

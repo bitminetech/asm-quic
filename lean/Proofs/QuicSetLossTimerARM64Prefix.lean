@@ -25,7 +25,7 @@ private def instr : Nat → Instr
   | 9 => .str .X64 .x1 (.Offset .sp 48)
   | 10 => .addSubImm .W64 .ADD .x0 .sp 48 false
   | 11 => .addSubImm .W64 .ADD .x1 .sp 56 false
-  | _ => .bl (-0x12d0)
+  | _ => .bl (-0x12f0)
 
 private theorem instrDecode (i : Nat) (h : i < 13) :
     decode words[i]! = some (instr i) := by
@@ -247,8 +247,8 @@ private theorem evalAt (base : Word) (s : State) (e : PrefixEntry base s) (i : N
     simp [atState, addr, State.writeReg64, State.writeReg, State.advancePC, State.setPC,
       State.setMem, memoryAt, storesAt, written, BitVec.add_assoc]
   · change (((atState base s 12).writeReg64 .lr ((atState base s 12).pc + 4)).setPC
-      ((atState base s 12).pc + (-0x12d0))) = _
-    simp [atState, addr, spaceBase, Linked.calleeOffset, memoryAt, storesAt, written,
+      ((atState base s 12).pc + (-0x12f0))) = _
+    simp [atState, addr, spaceBase, Artifact.spaceOffset, memoryAt, storesAt, written,
       State.writeReg64, State.writeReg, State.setPC, RegFile.write, BitVec.add_assoc]
 
 
