@@ -389,8 +389,20 @@ END_FUNCTION quic_drop_space_records
 /* ---------------------------------------------------------------- Frame refs */
 
 /* quic_ref_acked(ref, space): a frame of an acknowledged packet. rbp the ref. */
+/* Lend the relative frame ref and result words from this caller's frame. */
+.macro LOOKUP_REF_STREAM locals
+    mov     %rbp, %rax
+    sub     %r15, %rax
+    mov     %rax, (32 + \locals)(%rsp)
+    mov     %r15, %rdi
+    lea     (32 + \locals)(%rsp), %rsi
+    lea     (40 + \locals)(%rsp), %rdx
+    call    quic_ref_stream
+    mov     (40 + \locals)(%rsp), %rax
+.endm
+
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbp
     movzbl  (%rbp), %eax
     cmp     $FR_STREAM, %eax
@@ -398,9 +410,10 @@ LOCAL_FUNCTION quic_ref_acked
     cmp     $FR_RESET, %eax
     je      2f
     jmp     9f
-1:  call    quic_ref_stream
+1:  LOOKUP_REF_STREAM 0
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     mov     %rax, %rdi
     mov     8(%rbp), %rsi
     shl     $16, %rsi
@@ -410,17 +423,18 @@ LOCAL_FUNCTION quic_ref_acked
     and     $1, %ecx
     call    quic_stream_acked
     jmp     9f
-2:  call    quic_ref_stream
+2:  LOOKUP_REF_STREAM 0
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     lea     S_FLAGS(%rax), %rdi
     call    quic_stream_reset_acked
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_ref_acked
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. rbp the ref, r12 the space, then a flag. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   (SPACE_PTR_LOCALS + 16)
     mov     %rdi, %rbp
     mov     %rsi, %r12
     movzbl  (%rbp), %eax
@@ -439,9 +453,10 @@ LOCAL_FUNCTION quic_ref_lost
     jmp     9f
 1:  cmp     $FR_STREAM, %eax
     jne     2f
-    call    quic_ref_stream
+    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     mov     %rax, %rdi
     mov     8(%rbp), %rsi
     shl     $16, %rsi
@@ -475,31 +490,35 @@ LOCAL_FUNCTION quic_ref_lost
     cmp     $FR_STOP, %eax
     jne     9f
 4:  mov     %rcx, %r12
-    call    quic_ref_stream
+    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     test    %rax, %rax
     jz      9f
+    add     %r15, %rax
     or      %r12, S_FLAGS(%rax)
     jmp     9f
 7:  or      %rcx, C_FLAGS(%rbx)
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  LEAVE   (SPACE_PTR_LOCALS + 16)
 END_FUNCTION quic_ref_lost
 
-/* quic_ref_stream() -> the live stream of the ref at rbp when its generation matches, or 0. */
+/* The frame ref and stream result are state-relative. See recovery.md. */
 LOCAL_FUNCTION quic_ref_stream
-    ENTER   STREAM_PTR_LOCALS
-    movl    4(%rbp), %edi
-    cmp     ST_STREAM_COUNT(%r15), %rdi
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     4(%rcx), %r8d
+    cmp     ST_STREAM_COUNT(%rdi), %r8
     jae     8f
-    STREAM_PTR
-    cmpl    $0, S_USED(%rax)
+    imul    $S_SIZE, %r8, %r9
+    add     ST_STREAM_OFF(%rdi), %r9
+    lea     (%rdi,%r9), %r8
+    cmpl    $(0), S_USED(%r8)
     je      8f
-    movzwl  S_GEN(%rax), %ecx
-    movzwl  2(%rbp), %edx
-    cmp     %edx, %ecx
-    jne     8f
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   STREAM_PTR_LOCALS
+    movzwl  S_GEN(%r8), %eax
+    cmpw    2(%rcx), %ax
+    je      9f
+8:  xor     %r9d, %r9d
+9:  mov     %r9, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_ref_stream
 
 /* ---------------------------------------------------------------- Acknowledgements */

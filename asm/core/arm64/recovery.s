@@ -353,8 +353,19 @@ END_FUNCTION quic_drop_space_records
 /* ---------------------------------------------------------------- Frame refs */
 
 /* quic_ref_acked(ref, space): a frame of an acknowledged packet. */
+/* Lend the relative frame ref and result words from this caller's frame. */
+.macro LOOKUP_REF_STREAM locals
+    sub     x9, x20, x27
+    str     x9, [sp, #(96 + \locals)]
+    mov     x0, x27
+    add     x1, sp, #(96 + \locals)
+    add     x2, sp, #(104 + \locals)
+    bl      quic_ref_stream
+    ldr     x0, [sp, #(104 + \locals)]
+.endm
+
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   0
+    ENTER   16
     mov     x20, x0
     ldrb    w9, [x20]
     cmp     w9, #FR_STREAM
@@ -362,8 +373,9 @@ LOCAL_FUNCTION quic_ref_acked
     cmp     w9, #FR_RESET
     b.eq    2f
     b       9f
-1:  bl      quic_ref_stream
+1:  LOOKUP_REF_STREAM 0
     cbz     x0, 9f
+    add     x0, x27, x0
     ldr     x1, [x20, #8]
     and     x1, x1, #0xFFFFFFFFFFFF
     ldrh    w2, [x20, #14]
@@ -371,16 +383,17 @@ LOCAL_FUNCTION quic_ref_acked
     and     w3, w3, #1
     bl      quic_stream_acked
     b       9f
-2:  bl      quic_ref_stream
+2:  LOOKUP_REF_STREAM 0
     cbz     x0, 9f
+    add     x0, x27, x0
     add     x0, x0, #S_FLAGS
     bl      quic_stream_reset_acked
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_ref_acked
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   (SPACE_PTR_LOCALS + 16)
     mov     x20, x0
     mov     x21, x1
     ldrb    w9, [x20]
@@ -400,8 +413,9 @@ LOCAL_FUNCTION quic_ref_lost
     b       9f
 1:  cmp     w9, #FR_STREAM
     b.ne    2f
-    bl      quic_ref_stream
+    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     cbz     x0, 9f
+    add     x0, x27, x0
     ldr     x1, [x20, #8]
     and     x1, x1, #0xFFFFFFFFFFFF
     ldrh    w2, [x20, #14]
@@ -433,8 +447,9 @@ LOCAL_FUNCTION quic_ref_lost
     cmp     w9, #FR_STOP
     b.ne    9f
 4:  mov     x21, x11
-    bl      quic_ref_stream
+    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     cbz     x0, 9f
+    add     x0, x27, x0
     ldr     x9, [x0, #S_FLAGS]
     orr     x9, x9, x21
     str     x9, [x0, #S_FLAGS]
@@ -442,28 +457,35 @@ LOCAL_FUNCTION quic_ref_lost
 7:  ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, x10
     str     x9, [x19, #C_FLAGS]
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  LEAVE   (SPACE_PTR_LOCALS + 16)
 END_FUNCTION quic_ref_lost
 
-/* quic_ref_stream() -> the live stream of the ref at x20 when its generation matches, or 0. */
+/* The frame ref and stream result are state-relative. See recovery.md. */
+.if S_SIZE != 352
+.error "quic_ref_stream scaling must match the slot stride"
+.endif
 LOCAL_FUNCTION quic_ref_stream
-    ENTER   STREAM_PTR_LOCALS
-    ldr     w9, [x20, #4]
-    ldr     x10, [x27, #ST_STREAM_COUNT]
-    cmp     x9, x10
+    ldr     x1, [x1]
+    add     x1, x0, x1
+    ldr     w3, [x1, #4]
+    ldr     x4, [x0, #ST_STREAM_COUNT]
+    cmp     x3, x4
     b.hs    8f
-    mov     x0, x9
-    STREAM_PTR
-    ldr     w9, [x0, #S_USED]
-    cbz     w9, 8f
-    ldr     w9, [x0, #S_GEN]
-    ldrh    w10, [x20, #2]
-    and     w9, w9, #0xFFFF
-    cmp     w9, w10
-    b.ne    8f
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   STREAM_PTR_LOCALS
+    ldr     x4, [x0, #ST_STREAM_OFF]
+    add     x5, x3, x3, lsl #2
+    add     x5, x3, x5, lsl #1
+    add     x4, x4, x5, lsl #5
+    add     x5, x0, x4
+    ldr     w6, [x5, #S_USED]
+    cbz     w6, 8f
+    ldrh    w6, [x5, #S_GEN]
+    ldrh    w7, [x1, #2]
+    cmp     w6, w7
+    b.eq    9f
+8:  mov     x4, #0
+9:  str     x4, [x2]
+    mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_ref_stream
 
 /* ---------------------------------------------------------------- Acknowledgements */

@@ -323,6 +323,7 @@
 .set SR_PN, 0                           /* the packet number */
 .set SR_TIME, 8                         /* when it was sent */
 .set SR_INFO, 16                        /* bits 0-15 size, 16-23 space, 24-31 flags, 32-39 frames */
+/* Frame-ref lookup requirements: docs/reference/recovery.md#function-quic_ref_stream. */
 .set SR_FRAMES, 24                      /* SR_MAX_FRAMES refs of 16 bytes */
 .set SR_MAX_FRAMES, 6
 .set SR_SIZE, 128

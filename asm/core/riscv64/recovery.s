@@ -365,8 +365,19 @@ END_FUNCTION quic_drop_space_records
 /* ---------------------------------------------------------------- Frame refs */
 
 /* quic_ref_acked(ref, space): a frame of an acknowledged packet. */
+/* Lend the relative frame ref and result words from this caller's frame. */
+.macro LOOKUP_REF_STREAM locals
+    sub     t0, s2, s9
+    sd      t0, (FL + \locals)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL + \locals)
+    addi    a2, sp, (FL + \locals + 8)
+    call    quic_ref_stream
+    ld      a0, (FL + \locals + 8)(sp)
+.endm
+
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   0
+    ENTER   16
     mv      s2, a0
     lbu     t0, 0(s2)
     li      t1, FR_STREAM
@@ -374,8 +385,9 @@ LOCAL_FUNCTION quic_ref_acked
     li      t1, FR_RESET
     beq     t0, t1, 2f
     j       9f
-1:  call    quic_ref_stream
+1:  LOOKUP_REF_STREAM 0
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      a1, 8(s2)
     slli    a1, a1, 16
     srli    a1, a1, 16
@@ -384,16 +396,17 @@ LOCAL_FUNCTION quic_ref_acked
     andi    a3, a3, 1
     call    quic_stream_acked
     j       9f
-2:  call    quic_ref_stream
+2:  LOOKUP_REF_STREAM 0
     beqz    a0, 9f
+    add     a0, s9, a0
     addi    a0, a0, S_FLAGS
     call    quic_stream_reset_acked
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_ref_acked
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   (SPACE_PTR_LOCALS + 16)
     mv      s2, a0
     mv      s3, a1
     lbu     t0, 0(s2)
@@ -414,8 +427,9 @@ LOCAL_FUNCTION quic_ref_lost
     j       9f
 1:  li      t1, FR_STREAM
     bne     t0, t1, 2f
-    call    quic_ref_stream
+    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      a1, 8(s2)
     slli    a1, a1, 16
     srli    a1, a1, 16
@@ -448,8 +462,9 @@ LOCAL_FUNCTION quic_ref_lost
     li      t3, FR_STOP
     bne     t0, t3, 9f
 4:  mv      s3, t2
-    call    quic_ref_stream
+    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      t0, S_FLAGS(a0)
     or      t0, t0, s3
     sd      t0, S_FLAGS(a0)
@@ -457,27 +472,30 @@ LOCAL_FUNCTION quic_ref_lost
 7:  ld      t0, C_FLAGS(s1)
     or      t0, t0, t1
     sd      t0, C_FLAGS(s1)
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  LEAVE   (SPACE_PTR_LOCALS + 16)
 END_FUNCTION quic_ref_lost
 
-/* quic_ref_stream() -> the live stream of the ref at s2 when its generation matches, or 0. */
+/* The frame ref and stream result are state-relative. See recovery.md. */
 LOCAL_FUNCTION quic_ref_stream
-    ENTER   STREAM_PTR_LOCALS
-    lwu     t0, 4(s2)
-    ld      t1, ST_STREAM_COUNT(s9)
+    ld      a1, 0(a1)
+    add     a1, a0, a1
+    lwu     t0, 4(a1)
+    ld      t1, ST_STREAM_COUNT(a0)
     bgeu    t0, t1, 8f
-    mv      a0, t0
-    STREAM_PTR
-    lwu     t0, S_USED(a0)
+    ld      t1, ST_STREAM_OFF(a0)
+    li      t2, S_SIZE
+    mul     t2, t0, t2
+    add     t1, t1, t2
+    add     t2, a0, t1
+    lwu     t0, S_USED(t2)
     beqz    t0, 8f
-    lwu     t0, S_GEN(a0)
-    lhu     t1, 2(s2)
-    li      t2, 0xFFFF
-    and     t0, t0, t2
-    bne     t0, t1, 8f
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   STREAM_PTR_LOCALS
+    lhu     t0, S_GEN(t2)
+    lhu     t2, 2(a1)
+    beq     t0, t2, 9f
+8:  li      t1, 0
+9:  sd      t1, 0(a2)
+    li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_ref_stream
 
 /* ---------------------------------------------------------------- Acknowledgements */
