@@ -1275,6 +1275,59 @@ quic_crypto_unacked(space) -> offset
 
 ### `quic_on_ack`
 
+`quic_on_ack(space, ranges, count, ack_delay) -> QUIC_OK` processes one
+accepted ACK in a single packet number space. It uses the internal connection
+and state registers and borrows a read-only array of pairs of little-endian
+64-bit inclusive packet numbers. The count and delay are words. A zero count
+is a successful no-op.
+
+Caller must
+
+- Provide an active connection, a valid space and independently accessible,
+  aligned ranges covering the accepted frame in descending order. Validate
+  the ranges against sent packet numbers and decode the delay in microseconds.
+- Own the writable connection, ring, history and callee state for the call.
+  Supply the chronological packet history independently of the sent ring,
+  including ACK-only packets and retired records. The active ring contains
+  all outstanding packets, including ACK-only and padding-only packets.
+- Supply a finite receive clock and send times no later than that clock. Set
+  `CF_CWND_UNDERUSED` from the sender's congestion-window assessment before
+  processing the ACK. Action capacity, amplification limits, ring exhaustion
+  and pacing do not provide this evidence.
+
+Function does
+
+- Advance the largest acknowledged number and update the space-qualified
+  history for every accepted range, including late acknowledgements after
+  ring retirement. Detach newly acknowledged records and account for their
+  frame references and flight counters.
+- Sample RTT from the frame's largest packet when it is newly acknowledged
+  and at least one newly acknowledged packet was ACK-eliciting. Initial and
+  Handshake ignore ACK delay. A backwards or sentinel clock skips the sample.
+- Detect and account loss using the updated RTT and history before publishing
+  congestion-window growth. Pass the same pre-ACK underuse assessment to
+  every growth call and then retire the processed ring prefix.
+- Reset PTO backoff after new acknowledgements if the endpoint is a server,
+  the client has received a Handshake ACK, or the handshake is confirmed.
+  The first accepted Handshake ACK can reset and retime for an unconfirmed
+  client even when the packet has left the ring. The Handshake largest-ACK
+  word retains this evidence, including packet number zero.
+
+Function never
+
+- Reads or writes beyond its borrowed ranges and recovery state, publishes
+  an action, invokes the OS, or retains the range pointer.
+- Mutates the sender's underuse assessment. The transport profile sends no
+  ECN markings and has no ECN validation or congestion accounting state.
+  The parser reads the wire counters of ACK_ECN for frame traversal.
+
+[Lean reference](../../lean/Reference/QuicOnAck.lean)
+
+The current parser retains only the first 64 ranges and shifts the wire
+ACK delay in a word. The complete-frame contract requires a parser that
+supplies every range and handles delay narrowing explicitly. The entry
+contract also depends on send-side history, ring and underuse production.
+
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |

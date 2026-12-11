@@ -504,17 +504,17 @@ END_FUNCTION quic_ref_stream
 /*
  * quic_on_ack(space, ranges, n, ack_delay): an ACK frame of the space: n
  * ranges (smallest, largest), largest first; ack_delay in microseconds. The
- * records it covers leave as acknowledged; an RTT sample comes from the
- * largest when it is new and an ack-eliciting packet is among them; then loss
- * detection and the timer (RFC 9002 sections 5, 6 and 7).
- * rbp space, r12 ranges, r13 n, X23 ack_delay, X24 index, X25 newly acked
- * flags (bit 0 any, bit 1 ack-eliciting, bit 2 the largest), X26 the space record.
+ * records and persistent history it covers are marked before loss detection.
+ * A newly acknowledged largest packet supplies the RTT sample when any newly
+ * acknowledged packet elicited an ACK. Detected losses precede ACK growth.
+ * The Handshake largest-ACK field is sticky peer-validation evidence.
  */
 .set OA_LARGEST_TIME, 0
 .set OA_SAVE, 8                         /* a record and its info, over a call */
 .set OA_RTT_LATEST, 16
 .set OA_RTT_DELAY, 24
-.set OA_FRAME, 32
+.set OA_UNDERUSED, 32
+.set OA_FRAME, 48
 LOCAL_FUNCTION quic_on_ack
     ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
     mov     %rdi, %rbp
@@ -524,17 +524,60 @@ LOCAL_FUNCTION quic_on_ack
     movq    $0, X25(%rsp)
     test    %r13, %r13
     jz      9f
+    mov     C_FLAGS(%rbx), %rax
+    and     $CF_CWND_UNDERUSED, %eax
+    mov     %rax, (32 + OA_UNDERUSED)(%rsp)
     mov     %rbp, %rsi
     SPACE_PTR RECORD_AT_LOCALS, OA_FRAME
     mov     %rax, X26(%rsp)
     mov     8(%r12), %rcx                   /* the largest acknowledged */
     mov     SP_LARGEST_ACKED(%rax), %rdx
     cmp     $-1, %rdx
-    je      1f
-    cmp     %rdx, %rcx
+    jne     10f
+    cmp     $SPACE_HANDSHAKE, %rbp
+    jne     1f
+    cmpq    $0, C_ROLE(%rbx)
+    jne     1f
+    testq   $CF_CONFIRMED, C_FLAGS(%rbx)
+    jnz     1f
+    orq     $8, X25(%rsp)                 /* first evidence of peer validation */
+    jmp     1f
+10: cmp     %rdx, %rcx
     jbe     2f
 1:  mov     %rcx, SP_LARGEST_ACKED(%rax)
-2:  movq    $0, X24(%rsp)
+2:  mov     C_SENT(%rbx), %r9
+    test    %r9, %r9
+    jz      28f
+    mov     C_SENT_CAP(%rbx), %rax
+    shl     $7, %rax
+    add     %r9, %rax
+    add     %r15, %rax
+    mov     QPH_COUNT(%rax), %rdi
+    mov     QPH_OFFSET(%rax), %rax
+    add     %r15, %rax
+20: test    %rdi, %rdi
+    jz      28f
+    mov     QPH_INFO(%rax), %rcx
+    and     $QPH_SPACE_MASK, %ecx
+    cmp     %rbp, %rcx
+    jne     27f
+    mov     QPH_PN(%rax), %rdx
+    xor     %r8d, %r8d
+21: cmp     %r13, %r8
+    jae     27f
+    mov     %r8, %r9
+    shl     $4, %r9
+    add     %r12, %r9
+    inc     %r8
+    cmp     (%r9), %rdx
+    jb      21b
+    cmp     8(%r9), %rdx
+    ja      21b
+    orq     $QPH_ACKED, QPH_INFO(%rax)
+27: add     $QPH_ENTRY_SIZE, %rax
+    dec     %rdi
+    jmp     20b
+28: movq    $0, X24(%rsp)
 3:  mov     X24(%rsp), %rdi
     cmp     C_SENT_COUNT(%rbx), %rdi
     jae     6f
@@ -573,29 +616,12 @@ LOCAL_FUNCTION quic_on_ack
     orq     $4, X25(%rsp)
     mov     SR_TIME(%rax), %r9
     mov     %r9, (32 + OA_LARGEST_TIME)(%rsp)
-51: mov     %rax, (32 + OA_SAVE)(%rsp)
-    mov     %rcx, (32 + OA_SAVE + 8)(%rsp)
-    mov     %rax, %rdi
+51: test    $(SRF_FLIGHT << 24), %rcx
+    jz      52f
+    orq     $(SRF_ACK_BATCH << 24), SR_INFO(%rax)
+52: mov     %rax, %rdi
     mov     $1, %esi
     call    quic_record_gone
-    mov     (32 + OA_SAVE)(%rsp), %rax
-    mov     (32 + OA_SAVE + 8)(%rsp), %rcx
-    mov     %rcx, %r9
-    shr     $24, %r9
-    test    $SRF_FLIGHT, %r9b
-    jz      3b
-    mov     SR_TIME(%rax), %rdi
-    movzwl  %cx, %esi
-    mov     %rdi, (32 + OA_SAVE)(%rsp)
-    mov     %rsi, (32 + OA_SAVE + 8)(%rsp)
-    lea     C_CC_BASE(%rbx), %rdi
-    lea     (32 + OA_SAVE)(%rsp), %rsi
-    lea     (32 + OA_SAVE + 8)(%rsp), %rdx
-    /* Use the idle RTT delay slot until the pre-ACK producer is wired. */
-    movq    $0, (32 + OA_RTT_DELAY)(%rsp)
-    lea     (32 + OA_RTT_DELAY)(%rsp), %rcx
-    call    quic_cc_acked
-    /* ACK bookkeeping has committed. On arithmetic failure the window is preserved. */
     jmp     3b
 6:  cmpq    $0, X25(%rsp)
     je      9f
@@ -604,7 +630,10 @@ LOCAL_FUNCTION quic_on_ack
     cmp     $6, %eax
     jne     7f
     mov     ST_NOW(%r15), %rax
+    cmp     $NONE, %rax
+    je      7f
     sub     (32 + OA_LARGEST_TIME)(%rsp), %rax
+    jb      7f
     mov     %rax, (32 + OA_RTT_LATEST)(%rsp)
     xor     %eax, %eax
     cmp     $SPACE_APP, %rbp
@@ -616,23 +645,50 @@ LOCAL_FUNCTION quic_on_ack
     lea     (32 + OA_RTT_DELAY)(%rsp), %rdx
     lea     ST_NOW(%r15), %rcx
     call    quic_rtt_sample
-7:  cmpq    $0, C_ROLE(%rbx)                /* a client keeps its backoff until the server is heard in Handshake */
-    jne     71f
-    cmp     $SPACE_INITIAL, %rbp
-    je      72f
-71: movq    $0, C_PTO_COUNT(%rbx)
-72: mov     %rbx, %rax
+7:  testq   $1, X25(%rsp)
+    jz      78f
+    mov     %rbx, %rax
     sub     %r15, %rax
     mov     %rax, (32 + OA_SAVE)(%rsp)
     mov     %rbp, (40 + OA_SAVE)(%rsp)
     mov     %r15, %rdi
     lea     (32 + OA_SAVE)(%rsp), %rsi
     call    quic_detect_loss
-    RING_TIDY
-    mov     %rbx, %rdi
+    movq    $0, X24(%rsp)
+73: mov     X24(%rsp), %rdi
+    cmp     C_SENT_COUNT(%rbx), %rdi
+    jae     77f
+    RECORD_PTR OA_FRAME
+    incq    X24(%rsp)
+    mov     SR_INFO(%rax), %rcx
+    test    $(SRF_ACK_BATCH << 24), %rcx
+    jz      73b
+    andq    $~(SRF_ACK_BATCH << 24), SR_INFO(%rax)
+    mov     SR_TIME(%rax), %rdi
+    movzwl  %cx, %esi
+    mov     %rdi, (32 + OA_SAVE)(%rsp)
+    mov     %rsi, (40 + OA_SAVE)(%rsp)
+    lea     C_CC_BASE(%rbx), %rdi
+    lea     (32 + OA_SAVE)(%rsp), %rsi
+    lea     (40 + OA_SAVE)(%rsp), %rdx
+    lea     (32 + OA_UNDERUSED)(%rsp), %rcx
+    call    quic_cc_acked
+    jmp     73b
+77: RING_TIDY
+78: cmpq    $0, C_ROLE(%rbx)
+    jne     80f
+    testq   $CF_CONFIRMED, C_FLAGS(%rbx)
+    jnz     80f
+    mov     $SPACE_HANDSHAKE, %esi
+    SPACE_PTR RECORD_AT_LOCALS, OA_FRAME
+    cmpq    $NONE, SP_LARGEST_ACKED(%rax)
+    je      81f
+80: movq    $0, C_PTO_COUNT(%rbx)
+81: mov     %rbx, %rdi
     lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
-9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
+9:  xor     %eax, %eax
+    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
 
 /* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */

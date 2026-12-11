@@ -213,6 +213,7 @@
 .set CF_CHALLENGE, 16384                /* a PATH_RESPONSE is to be sent */
 .set CF_ELICIT_SENT, 32768              /* an ack-eliciting packet went out since the last packet arrived */
 .set CF_RESET_TOKEN, 65536              /* C_RCID_TOKEN holds a token */
+.set CF_CWND_UNDERUSED, 262144         /* sender observed unused congestion window */
 .set CF_KEY_UPDATE, 131072              /* our key update waits for the acknowledgement of the current phase */
 
 /* ---------------------------------------------------------------- The TLS block */
@@ -289,6 +290,7 @@
 .set SRF_LIVE, 1                        /* not yet acknowledged or lost */
 .set SRF_ELICIT, 2                      /* ack-eliciting */
 .set SRF_FLIGHT, 4                      /* counts in bytes in flight */
+.set SRF_ACK_BATCH, 8                   /* transient: retired by the current ACK, growth pending */
 
 /* A frame ref: u8 kind, u8 flags, u16 the generation of the stream, u32 a slot or value, then a u64 offset (low 48 bits) and length (high 16 bits). */
 .set FR_CRYPTO, 1

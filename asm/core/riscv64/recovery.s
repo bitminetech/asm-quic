@@ -481,17 +481,17 @@ END_FUNCTION quic_ref_stream
 /*
  * quic_on_ack(space, ranges, n, ack_delay): an ACK frame of the space: n
  * ranges (smallest, largest), largest first; ack_delay in microseconds. The
- * records it covers leave as acknowledged; an RTT sample comes from the
- * largest when it is new and an ack-eliciting packet is among them; then loss
- * detection and the timer (RFC 9002 sections 5, 6 and 7).
- * s2 space, s3 ranges, s4 n, s5 ack_delay, s6 index, s7 newly acked
- * flags (bit 0 any, bit 1 ack-eliciting, bit 2 the largest), s8 the space record.
+ * records and persistent history it covers are marked before loss detection.
+ * A newly acknowledged largest packet supplies the RTT sample when any newly
+ * acknowledged packet elicited an ACK. Detected losses precede ACK growth.
+ * The Handshake largest-ACK field is sticky peer-validation evidence.
  */
 .set OA_LARGEST_TIME, 0
 .set OA_SAVE, 8                         /* a record and its info, over a call */
 .set OA_RTT_LATEST, 16
 .set OA_RTT_DELAY, 24
-.set OA_FRAME, 32
+.set OA_UNDERUSED, 32
+.set OA_FRAME, 48
 LOCAL_FUNCTION quic_on_ack
     ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
     mv      s2, a0
@@ -500,16 +500,57 @@ LOCAL_FUNCTION quic_on_ack
     mv      s5, a3
     li      s7, 0
     beqz    s4, 9f
+    ld      t0, C_FLAGS(s1)
+    li      t1, CF_CWND_UNDERUSED
+    and     t0, t0, t1
+    sd      t0, (FL + OA_UNDERUSED)(sp)
     mv      a1, s2
     SPACE_PTR RECORD_AT_LOCALS, OA_FRAME
     mv      s8, a0
     ld      t0, 8(s3)                       # the largest acknowledged
     ld      t1, SP_LARGEST_ACKED(s8)
     li      t2, -1
-    beq     t1, t2, 1f
-    bgeu    t1, t0, 2f
+    bne     t1, t2, 10f
+    li      t2, SPACE_HANDSHAKE
+    bne     s2, t2, 1f
+    ld      t2, C_ROLE(s1)
+    bnez    t2, 1f
+    ld      t2, C_FLAGS(s1)
+    andi    t2, t2, CF_CONFIRMED
+    bnez    t2, 1f
+    ori     s7, s7, 8
+    j       1f
+10: bgeu    t1, t0, 2f
 1:  sd      t0, SP_LARGEST_ACKED(s8)
-2:  li      s6, 0
+2:  LDX     t0, s1, C_SENT
+    beqz    t0, 28f
+    LDX     t1, s1, C_SENT_CAP
+    slli    t1, t1, 7
+    add     t0, t0, t1
+    add     t0, s9, t0
+    ld      t1, QPH_COUNT(t0)
+    ld      t0, QPH_OFFSET(t0)
+    add     t0, s9, t0
+20: beqz    t1, 28f
+    ld      t2, QPH_INFO(t0)
+    andi    t3, t2, QPH_SPACE_MASK
+    bne     t3, s2, 27f
+    ld      t3, QPH_PN(t0)
+    li      t4, 0
+21: bgeu    t4, s4, 27f
+    slli    t5, t4, 4
+    add     t5, s3, t5
+    ld      t6, 0(t5)
+    addi    t4, t4, 1
+    bltu    t3, t6, 21b
+    ld      t6, 8(t5)
+    bltu    t6, t3, 21b
+    ori     t2, t2, QPH_ACKED
+    sd      t2, QPH_INFO(t0)
+27: addi    t0, t0, QPH_ENTRY_SIZE
+    addi    t1, t1, -1
+    j       20b
+28: li      s6, 0
 3:  LDX     t0, s1, C_SENT_COUNT
     bgeu    s6, t0, 6f
     mv      a0, s6
@@ -542,36 +583,24 @@ LOCAL_FUNCTION quic_on_ack
     ori     s7, s7, 4
     ld      t4, SR_TIME(a0)
     sd      t4, (FL + OA_LARGEST_TIME)(sp)
-51: sd      a0, (FL + OA_SAVE)(sp)
-    sd      t0, (FL + OA_SAVE + 8)(sp)
-    li      a1, 1
+51: li      t1, (SRF_FLIGHT << 24)
+    and     t1, t0, t1
+    beqz    t1, 52f
+    li      t1, (SRF_ACK_BATCH << 24)
+    or      t0, t0, t1
+    sd      t0, SR_INFO(a0)
+52: li      a1, 1
     call    quic_record_gone
-    ld      a0, (FL + OA_SAVE)(sp)
-    ld      t0, (FL + OA_SAVE + 8)(sp)
-    srli    t3, t0, 24
-    andi    t3, t3, SRF_FLIGHT
-    beqz    t3, 3b
-    ld      a1, SR_TIME(a0)
-    li      t2, 0xFFFF
-    and     a2, t0, t2
-    sd      a1, (FL + OA_SAVE)(sp)
-    sd      a2, (FL + OA_SAVE + 8)(sp)
-    addi    a0, s1, 2047
-    addi    a0, a0, (C_CC_BASE - 2047)
-    addi    a1, sp, (FL + OA_SAVE)
-    addi    a2, sp, (FL + OA_SAVE + 8)
-    /* Use the idle RTT delay slot until the pre-ACK producer is wired. */
-    sd      zero, (FL + OA_RTT_DELAY)(sp)
-    addi    a3, sp, (FL + OA_RTT_DELAY)
-    call    quic_cc_acked
-    /* ACK bookkeeping has committed. On arithmetic failure the window is preserved. */
     j       3b
 6:  beqz    s7, 9f
     andi    t0, s7, 6
     li      t1, 6
     bne     t0, t1, 7f
     ld      t0, ST_NOW(s9)
+    li      t1, NONE
+    beq     t0, t1, 7f
     ld      t1, (FL + OA_LARGEST_TIME)(sp)
+    bltu    t0, t1, 7f
     sub     t0, t0, t1
     sd      t0, (FL + OA_RTT_LATEST)(sp)
     li      t0, 0
@@ -584,22 +613,56 @@ LOCAL_FUNCTION quic_on_ack
     addi    a2, sp, (FL + OA_RTT_DELAY)
     addi    a3, s9, ST_NOW
     call    quic_rtt_sample
-7:  ld      t0, C_ROLE(s1)                  # a client keeps its backoff until the server is heard in Handshake
-    bnez    t0, 71f
-    li      t1, SPACE_INITIAL
-    beq     s2, t1, 72f
-71: SDX     zero, s1, C_PTO_COUNT
-72: sub     t0, s1, s9
+7:  andi    t0, s7, 1
+    beqz    t0, 78f
+    sub     t0, s1, s9
     sd      t0, (FL + OA_SAVE)(sp)
     sd      s2, (FL + OA_SAVE + 8)(sp)
     mv      a0, s9
     addi    a1, sp, (FL + OA_SAVE)
     call    quic_detect_loss
-    RING_TIDY
-    mv      a0, s1
+    li      s6, 0
+73: LDX     t0, s1, C_SENT_COUNT
+    bgeu    s6, t0, 77f
+    mv      a0, s6
+    RECORD_PTR OA_FRAME
+    addi    s6, s6, 1
+    ld      t0, SR_INFO(a0)
+    li      t1, (SRF_ACK_BATCH << 24)
+    and     t2, t0, t1
+    beqz    t2, 73b
+    not     t1, t1
+    and     t1, t0, t1
+    sd      t1, SR_INFO(a0)
+    ld      a1, SR_TIME(a0)
+    li      t2, 0xFFFF
+    and     a2, t0, t2
+    sd      a1, (FL + OA_SAVE)(sp)
+    sd      a2, (FL + OA_SAVE + 8)(sp)
+    addi    a0, s1, 2047
+    addi    a0, a0, (C_CC_BASE - 2047)
+    addi    a1, sp, (FL + OA_SAVE)
+    addi    a2, sp, (FL + OA_SAVE + 8)
+    addi    a3, sp, (FL + OA_UNDERUSED)
+    call    quic_cc_acked
+    j       73b
+77: RING_TIDY
+78: ld      t0, C_ROLE(s1)
+    bnez    t0, 80f
+    ld      t0, C_FLAGS(s1)
+    andi    t0, t0, CF_CONFIRMED
+    bnez    t0, 80f
+    li      a1, SPACE_HANDSHAKE
+    SPACE_PTR RECORD_AT_LOCALS, OA_FRAME
+    ld      t0, SP_LARGEST_ACKED(a0)
+    li      t1, NONE
+    beq     t0, t1, 81f
+80: SDX     zero, s1, C_PTO_COUNT
+81: mv      a0, s1
     addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
-9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
+9:  li      a0, QUIC_OK
+    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
 
 /* quic_rtt_sample(conn, latest, ack_delay, now) -> status. See docs/reference/recovery.md. */
