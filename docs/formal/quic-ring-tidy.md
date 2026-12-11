@@ -20,6 +20,7 @@ specifies sent-packet tracking.
 | Encoded direct branch targets and displacement preservation by the admitted load map | [TargetsExpected and LoadedTargetExpected](../../lean/Expected/QuicRingTidyLinked.lean) | All seven linked profiles |
 | Actual instruction fetch, state transitions, termination, word effects, caller stack and register preservation, continuation and ordered data accesses | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyARM64.lean) | Linux, macOS and Windows ARM64 |
 | Actual x86 interpreter steps from the linked entry to return, word effects, core ABI, ordered data accesses and a bounded scan | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyX86.lean) | Linux, macOS and Windows x86-64 |
+| Pinned Sail fetch and decode at all 19 instruction boundaries under ordinary-RAM fetch grants | [FetchExpected and DecodeExpected](../../lean/Expected/QuicRingTidyRV.lean) | Linux RV64GC |
 
 The ARM64 proof covers a fetched execution ending at the caller's intact
 continuation. The return status is zero. It preserves SP, x6–x30, modeled
@@ -96,3 +97,17 @@ compares the exact three expected linked-execution statements, runs their
 axiom audits and fresh kernel replay, and checks the Lean byte image against
 the independent linked extraction. The replay log has SHA-256
 `d922b7f75ece8b58c45a55e6fdbdb1f7c39c6e24a972a7e823b9f639b2c764e5`.
+
+
+The RV64GC candidate-free addition is
+`19a2ed7020bfffaefe5ed0b1fc1f264c87ee0f7a` and its independently sealed
+archive has SHA-256
+`7a6dc6572c16b6f5a1dd2a869fec25d5823c6c011a846d7e14aacb1cfaf44a96`.
+The [RV64GC replay driver](../../tests/verification/check_ring_tidy_rv_scoped.sh)
+checks the sealed site offsets, pinned Sail decoding and ordinary-RAM fetch
+theorem types, audits their axioms, and rechecks the proof in a fresh kernel.
+The emitted 42-byte Lean image matches the independent linked symbol
+extraction. The fetch theorem requires both the appropriate mapped fetch
+grant and the compressed extension. The decode theorem additionally requires
+Zicfilp disabled. The replay log has SHA-256
+`d2be0ef56ab409149f6a680a98f1b7cec2f1f2d00735fc78137f9f3f6c4031bf`.
