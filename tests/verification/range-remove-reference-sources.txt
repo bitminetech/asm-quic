@@ -1,0 +1,2 @@
+lean/Reference/QuicRangeRemove.lean
+lean/Expected/QuicRangeRemoveContract.lean
