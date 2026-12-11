@@ -50,19 +50,39 @@ The [byte-frame theorem](../../lean/Proofs/QuicSetLossTimerARM64Bytes.lean)
 checks the stored timer's readback, all bytes outside the timer's own
 frame and deadline word, and the eight bytes of the leased clock word.
 
-The Section 8 `equal` registration is pending. Remaining work includes
-the full ABI and trace guarantees and replay against the final linked
-release profiles. The x86-64 and RV64GC image proofs cover the static
-instruction boundaries.
+## Fetched x86-64 and RV64GC execution
 
-## x86-64 and RV64GC instruction images
+The Linux x86-64 [execution theorem](../../lean/Proofs/QuicSetLossTimerX86_64Execution.lean)
+composes all caller paths with both fetched callee models. It checks the
+reference deadline and status, the saved registers and stack pointer, and
+the byte frame. The [observation theorem](../../lean/Proofs/QuicSetLossTimerX86_64Observation.lean)
+bounds the run by 351 retired instructions, accounts for the widths of
+observed data accesses, and orders the deadline write before the stack
+and register restores and return.
+
+The Linux RV64GC [execution theorem](../../lean/Proofs/QuicSetLossTimerRISCV64Execution.lean)
+connects fetched entry and return to both three-iteration scans and both
+registered callees. The [trace theorem](../../lean/Proofs/QuicSetLossTimerRISCV64Trace.lean)
+records the retired PCs and data accesses in order, including callee
+observations, with a bound of 360 instructions. The
+[physical byte-frame theorem](../../lean/Proofs/QuicSetLossTimerRISCV64Bytes.lean)
+checks the little-endian output bytes and preserves bytes outside the stack
+and output leases. The [ABI theorem](../../lean/Proofs/QuicSetLossTimerRISCV64ABI.lean)
+derives restoration of the saved registers from their entry values and
+the physical stack layout, using word separation and the platform's
+physical-to-mapped byte readback.
 
 The x86-64 [image proof](../../lean/Proofs/QuicSetLossTimerX86_64Image.lean)
-checks that the pinned instruction decoder covers each recorded instruction
-boundary with the measured byte length. The RV64GC
-[image proof](../../lean/Proofs/QuicSetLossTimerRISCV64Image.lean) checks
-each instruction's compressed or base width against the linked boundaries.
-Both ISA models define fetched traces with addresses and memory-access widths.
+checks that the pinned instruction decoder covers each recorded
+instruction boundary with the measured byte length. The RV64GC
+[image proof](../../lean/Proofs/QuicSetLossTimerRISCV64Image.lean)
+checks each instruction's compressed or base width against the linked
+boundaries.
+
+The fetched theorems use the original Linux development images. All seven
+development profiles have linked placement checks. Section 8 registration
+is pending for the final linked profiles and the complete ABI and lease
+obligations.
 
 ## Runtime checks
 
