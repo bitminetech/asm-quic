@@ -292,37 +292,45 @@ private theorem pair_frame (m : Memory) (src dst addr : Word)
   exact (write64_frame _ _ _ _ right).trans
     (write64_frame _ _ _ _ (fun i hi => outside i (by omega)))
 
+private theorem image_frame (base : Word) (m after : Memory) (image : HasImage base m)
+    (frame : ∀ j < 4 * words.length,
+      after.cells (base + BitVec.ofNat 64 j) = m.cells (base + BitVec.ofNat 64 j)) :
+    HasImage base after := by
+  intro i
+  obtain ⟨aligned, executable, encoded⟩ := image i
+  let address := base + BitVec.ofNat 64 (4 * i.val)
+  have cell (j : Nat) (inside : j < 4) :
+      after.cells (address + BitVec.ofNat 64 j) =
+        m.cells (address + BitVec.ofNat 64 j) := by
+    unfold address
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact frame _ (by have bound := i.isLt; omega)
+  have p0 : after.cells address = m.cells address := by
+    simpa using cell 0 (by decide)
+  have p1 := cell 1 (by decide)
+  have p2 := cell 2 (by decide)
+  have p3 := cell 3 (by decide)
+  change address.toNat % 4 = 0 ∧ after.canExec address 4 = true ∧
+    after.read32 address = words[i.val]
+  have exec : after.canExec address 4 = m.canExec address 4 := by
+    simp only [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc]
+    simp only [show 1#64 + 1#64 = 2#64 by decide, show 1#64 + 2#64 = 3#64 by decide]
+    rw [p0, p1, p2, p3]
+  have same : after.read32 address = m.read32 address := by
+    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
+    rw [p0, p1, p2, p3]
+  exact ⟨aligned, exec.trans executable, same.trans encoded⟩
+
 theorem pair_preserves_image (base : Word) (m : Memory) (src dst : Word)
     (image : HasImage base m)
     (disjoint : ∀ i < 16, ∀ j < 4 * words.length,
       dst + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
     HasImage base (pairMemory m src dst) := by
-  intro i
-  obtain ⟨aligned, executable, encoded⟩ := image i
-  let address := base + BitVec.ofNat 64 (4 * i.val)
-  have cell (j : Nat) (inside : j < 4) :
-      (pairMemory m src dst).cells (address + BitVec.ofNat 64 j) =
-        m.cells (address + BitVec.ofNat 64 j) := by
-    apply pair_frame
-    intro offset within
-    unfold address
-    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
-    exact (disjoint offset within _ (by have bound := i.isLt; omega)).symm
-  have p0 : (pairMemory m src dst).cells address = m.cells address := by
-    simpa using cell 0 (by decide)
-  have p1 := cell 1 (by decide)
-  have p2 := cell 2 (by decide)
-  have p3 := cell 3 (by decide)
-  change address.toNat % 4 = 0 ∧ (pairMemory m src dst).canExec address 4 = true ∧
-    (pairMemory m src dst).read32 address = words[i.val]
-  have exec : (pairMemory m src dst).canExec address 4 = m.canExec address 4 := by
-    simp only [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc]
-    simp only [show 1#64 + 1#64 = 2#64 by decide, show 1#64 + 2#64 = 3#64 by decide]
-    rw [p0, p1, p2, p3]
-  have same : (pairMemory m src dst).read32 address = m.read32 address := by
-    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
-    rw [p0, p1, p2, p3]
-  exact ⟨aligned, exec.trans executable, same.trans encoded⟩
+  apply image_frame base m _ image
+  intro j hj
+  apply pair_frame
+  intro i hi
+  exact (disjoint i hi j hj).symm
 
 /-- The three checked stores leave every cell outside the destination entry
 unchanged, including unread source records during in-place compaction. -/
@@ -339,6 +347,70 @@ theorem copy_frame (m : Memory) (src dst addr : Word)
     ((write64_frame _ _ _ _ (outsidePart 8 (by decide))).trans
     (write64_frame _ _ _ _ (fun i hi => outside i (by omega))))
 
+theorem copy_preserves_image (base : Word) (m : Memory) (src dst : Word)
+    (image : HasImage base m)
+    (disjoint : ∀ i < 24, ∀ j < 4 * words.length,
+      dst + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    HasImage base (copyMemory m src dst) := by
+  apply image_frame base m _ image
+  intro j hj
+  apply copy_frame
+  intro i hi
+  exact (disjoint i hi j hj).symm
+
+private theorem write8_perm (m : Memory) (p a : Word) (b : BitVec 8) :
+    (m.write8 p b).perm a = m.perm a := by
+  by_cases eq : a = p
+  · subst a
+    simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+    cases m.cells p with
+    | none => rfl
+    | some cell =>
+      obtain ⟨permission, byte⟩ := cell
+      cases permission <;> rfl
+  · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
+
+private theorem write64_perm (m : Memory) (p a x : Word) :
+    (m.write64 p x).perm a = m.perm a := by
+  simp only [Memory.write64, write8_perm]
+
+private theorem write64_allPerm (m : Memory) (p a x : Word) (f : Option Perm → Bool) (n : Nat) :
+    (m.write64 p x).allPerm f a n = m.allPerm f a n := by
+  induction n generalizing a with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Memory.allPerm, write64_perm]
+    rw [ih]
+
+private theorem write8_lazy (m : Memory) (p a : Word) (x : BitVec 8) :
+    m.isLazyFree a = false → (m.write8 p x).isLazyFree a = false := by
+  intro h
+  by_cases eq : a = p
+  · subst a
+    simp only [Memory.isLazyFree, Memory.write8, if_true]
+    cases m.rawPerm p <;> rfl
+  · simpa only [Memory.isLazyFree, Memory.write8, eq, if_false] using h
+
+private theorem write64_lazy (m : Memory) (p a x : Word) :
+    m.isLazyFree a = false → (m.write64 p x).isLazyFree a = false := by
+  intro h
+  unfold Memory.write64
+  repeat' apply write8_lazy
+  exact h
+
+private theorem write64_noLazy (m : Memory) (p a x : Word) (n : Nat) :
+    m.allNoLazyFree a n = true → (m.write64 p x).allNoLazyFree a n = true := by
+  induction n generalizing a with
+  | zero => simp [Memory.allNoLazyFree]
+  | succ n ih =>
+    simp only [Memory.allNoLazyFree, Bool.and_eq_true]
+    exact fun h => ⟨by have lazy := write64_lazy m p a x (by simpa using h.1); simp [lazy], ih _ h.2⟩
+
+private theorem write64_canRead (m : Memory) (p a x : Word) (n : Nat) :
+    m.canRead a n = true → (m.write64 p x).canRead a n = true := by
+  simp only [Memory.canRead, write64_allPerm, Bool.and_eq_true]
+  exact fun h => ⟨h.1, write64_noLazy m p a x n h.2⟩
+
 /-- Each iteration has readable source words, writable destination words,
 and preserves the executable image across its two store instructions. -/
 def CopyRegion (base : Word) : Nat → Memory → Word → Word → Prop
@@ -351,6 +423,53 @@ def CopyRegion (base : Word) : Nat → Memory → Word → Word → Prop
       (pairMemory memory src dst).canWrite (dst + 16) 8 = true ∧
       HasImage base (pairMemory memory src dst) ∧
       CopyRegion base n (copyMemory memory src dst) (src + 24) (dst + 24)
+
+/-- Initial word permissions and destination separation from the image
+suffice for every iteration, even when source and destination overlap. -/
+def CopyFootprint (base : Word) (memory : Memory) : Nat → Word → Word → Prop
+  | 0, _, _ => True
+  | n + 1, src, dst =>
+      memory.canRead src 8 = true ∧ memory.canRead (src + 8) 8 = true ∧
+      memory.canRead (src + 16) 8 = true ∧ memory.canWrite dst 8 = true ∧
+      memory.canWrite (dst + 8) 8 = true ∧ memory.canWrite (dst + 16) 8 = true ∧
+      (∀ i < 24, ∀ j < 4 * words.length,
+        dst + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) ∧
+      CopyFootprint base memory n (src + 24) (dst + 24)
+
+private theorem footprint_lift (base : Word) (m after : Memory)
+    (r : ∀ a, m.canRead a 8 = true → after.canRead a 8 = true)
+    (w : ∀ a, after.canWrite a 8 = m.canWrite a 8)
+    (n : Nat) (src dst : Word) :
+    CopyFootprint base m n src dst → CopyFootprint base after n src dst := by
+  induction n generalizing src dst with
+  | zero => exact fun already => already
+  | succ n ih =>
+    intro footprint
+    obtain ⟨r0, r8, r16, w0, w8, w16, apart, rest⟩ := footprint
+    exact ⟨r _ r0, r _ r8, r _ r16, (w _).trans w0, (w _).trans w8,
+      (w _).trans w16, apart, ih _ _ rest⟩
+
+theorem region_from_footprint (base : Word) (n : Nat) (m : Memory) (src dst : Word)
+    (image : HasImage base m) (footprint : CopyFootprint base m n src dst) :
+    CopyRegion base n m src dst := by
+  induction n generalizing m src dst with
+  | zero => exact image
+  | succ n ih =>
+    obtain ⟨r0, r8, r16, w0, w8, w16, disjoint, remaining⟩ := footprint
+    have pairW : ∀ a, (pairMemory m src dst).canWrite a 8 = m.canWrite a 8 := by
+      intro a
+      simp only [pairMemory, Memory.canWrite, write64_allPerm]
+    have copyR : ∀ a, m.canRead a 8 = true → (copyMemory m src dst).canRead a 8 = true := by
+      intro a readable
+      unfold copyMemory
+      exact write64_canRead _ _ _ _ _ (write64_canRead _ _ _ _ _ (write64_canRead _ _ _ _ _ readable))
+    have copyW : ∀ a, (copyMemory m src dst).canWrite a 8 = m.canWrite a 8 := by
+      intro a
+      simp only [copyMemory, Memory.canWrite, write64_allPerm]
+    have rest := footprint_lift base m _ copyR copyW n (src + 24) (dst + 24) remaining
+    exact ⟨image, r0, r8, r16, w0, w8, (pairW (dst + 16)).trans w16,
+      pair_preserves_image base m src dst image (fun i hi => disjoint i (by omega)),
+      ih _ _ _ (copy_preserves_image base m src dst image disjoint) rest⟩
 
 def copyRecords : Nat → Memory → Word → Word → Memory
   | 0, memory, _, _ => memory
