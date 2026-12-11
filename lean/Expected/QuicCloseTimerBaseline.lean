@@ -4,8 +4,8 @@ import Reference.QuicCloseTimer
 
 namespace Quic.CloseTimer.Registered
 
-open Quic.PTOPeriod.Linked (Profile pageSize fixed callLength)
-open Quic.PTOPeriod (PublicWords smoothOffset varianceOffset delayOffset countOffset)
+open Quic.PTOPeriodUncapped.Linked (Profile pageSize fixed callLength)
+open Quic.PTOPeriodUncapped (PublicWords smoothOffset varianceOffset delayOffset countOffset)
 
 structure Site where
   distance : Nat
@@ -51,7 +51,7 @@ def steps : Profile → Nat
 
 abbrev Event := Word × List (Word × Nat) × List (Word × Nat)
 
-def embed (e : Quic.PTOPeriod.Event) : Event := (e.1, e.2.1.toList, e.2.2.toList)
+def embed (e : Quic.PTOPeriodUncapped.Event) : Event := (e.1, e.2.1.toList, e.2.2.toList)
 
 structure Public where
   base : Word

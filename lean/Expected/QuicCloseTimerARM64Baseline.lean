@@ -4,9 +4,9 @@ import Expected.QuicCloseTimerARM64Suffix
 namespace Quic.CloseTimer.ARM64
 
 open Arm64
-open Quic.PTOPeriod.Linked (Profile)
+open Quic.PTOPeriodUncapped.Linked (Profile)
 open Registered (Load LoadedCall)
-open Quic.PTOPeriod.ARM64 (ptr)
+open Quic.PTOPeriodUncapped.ARM64 (ptr)
 
 def publicView (s : State) : Registered.Public :=
   ⟨s.pc, ptr s 0, ptr s 1, s.sp, ptr s 30, snapshot s, ptoInputs s⟩
@@ -16,33 +16,33 @@ def EntryAt {p} (l : Load p) (s : State) : Prop :=
     LoadedCall l (fun a => s.mem.read8 a)
 
 def LeafArgs (s initial : State) : Prop :=
-  Quic.PTOPeriod.ARM64.inputs initial = ptoInputs s ∧
+  Quic.PTOPeriodUncapped.ARM64.inputs initial = ptoInputs s ∧
     ptr initial 0 = ptr s 0 ∧ ptr initial 1 = stackBase s + 32 ∧ ptr initial 2 = stackBase s + 40
 
 def scheduleTrace (base : Word) (s initial : State) : List Registered.Event :=
-  prefixTrace base s ++ (Quic.PTOPeriod.ARM64.fullTrace (ptoBase base) initial).map embed ++ suffixTrace base s
+  prefixTrace base s ++ (Quic.PTOPeriodUncapped.ARM64.fullTrace (ptoBase base) initial).map embed ++ suffixTrace base s
 
 def schedule (s : State) (trace : List Registered.Event) : Prop :=
   ∃ initial, LeafArgs s initial ∧ trace = scheduleTrace s.pc s initial
 
 def fetched (s : State) (trace : List Registered.Event) (t : State) : Prop :=
   ∃ initial resumed, Fetched (program s.pc) s (prefixTrace s.pc s) initial ∧
-    Quic.PTOPeriod.ARM64.Fetched (Quic.PTOPeriod.ARM64.program (ptoBase s.pc)) initial
-      (Quic.PTOPeriod.ARM64.fullTrace (ptoBase s.pc) initial) resumed ∧
+    Quic.PTOPeriodUncapped.ARM64.Fetched (Quic.PTOPeriodUncapped.ARM64.program (ptoBase s.pc)) initial
+      (Quic.PTOPeriodUncapped.ARM64.fullTrace (ptoBase s.pc) initial) resumed ∧
     Fetched (program s.pc) resumed (suffixTrace s.pc s) t ∧ trace = scheduleTrace s.pc s initial
 
 def Abi (s t : State) : Prop :=
   t.pc = ptr s 30 ∧ t.sp = s.sp ∧ t.status = .Running ∧
     ptr t 0 = 0 ∧ ptr t 29 = ptr s 29 ∧ ptr t 30 = ptr s 30 ∧
     (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧
-    Quic.PTOPeriod.ARM64.ambient t = Quic.PTOPeriod.ARM64.ambient s
+    Quic.PTOPeriodUncapped.ARM64.ambient t = Quic.PTOPeriodUncapped.ARM64.ambient s
 
 def Calls {p} (l : Load p) (s : State) (trace : List Registered.Event) (t : State) : Prop :=
   ptoBase l.base = l.pto ∧ continuation l.base = l.continuation ∧
   ∃ initial resumed, LeafArgs s initial ∧ PreparedPrefix l.base s initial ∧ ptr initial 30 = l.continuation ∧
     resumed.pc = l.continuation ∧
-    Quic.PTOPeriod.ARM64.Fetched (Quic.PTOPeriod.ARM64.program l.pto) initial
-      (Quic.PTOPeriod.ARM64.fullTrace l.pto initial) resumed ∧
+    Quic.PTOPeriodUncapped.ARM64.Fetched (Quic.PTOPeriodUncapped.ARM64.program l.pto) initial
+      (Quic.PTOPeriodUncapped.ARM64.fullTrace l.pto initial) resumed ∧
     Fetched (program l.base) resumed (suffixTrace l.base s) t ∧ trace = scheduleTrace l.base s initial
 
 def imageBytes : List UInt8 :=
@@ -64,7 +64,7 @@ def model (p : Profile) : Registered.Target p where
   abi := Abi
   calls := Calls
   noExternalEffect := fun s t => t.status = .Running ∧
-    Quic.PTOPeriod.ARM64.ambient t = Quic.PTOPeriod.ARM64.ambient s
+    Quic.PTOPeriodUncapped.ARM64.ambient t = Quic.PTOPeriodUncapped.ARM64.ambient s
 
 def LinuxBaseline : Prop := Quic.Baseline.Equal (Registered.requirements .linuxArm (model .linuxArm))
 def MacosBaseline : Prop := Quic.Baseline.Equal (Registered.requirements .macosArm (model .macosArm))

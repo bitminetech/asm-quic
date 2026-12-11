@@ -14,7 +14,7 @@ def checkedDeadline (now : Word) (pto : Option Word) : Word :=
 
 def ArithmeticExpected : Prop :=
   ∀ now smooth variance maxDelay : Word,
-    checkedDeadline now (PTOPeriod.period 2 smooth variance maxDelay 0).2 =
+    checkedDeadline now (PTOPeriodUncapped.period 2 smooth variance maxDelay 0).2 =
       deadline now smooth variance maxDelay
 
 end Quic.CloseTimer

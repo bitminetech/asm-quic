@@ -1,11 +1,11 @@
 import Expected.QuicCloseTimerLinked
-import Expected.QuicPTOPeriodX86_64Equal
+import Expected.QuicPTOPeriodUncappedX86_64Equal
 import Expected.QuicCloseTimerArithmetic
 
 namespace Quic.CloseTimer.X86_64
 open X86
-open Quic.PTOPeriod (apart extent connectionSize delayOffset smoothOffset varianceOffset countOffset Event)
-open Quic.PTOPeriod.X86_64 (address)
+open Quic.PTOPeriodUncapped (apart extent connectionSize delayOffset smoothOffset varianceOffset countOffset Event)
+open Quic.PTOPeriodUncapped.X86_64 (address)
 
 def byteImage : List UInt8 :=
   [0x48, 0x83, 0xec, 0x28, 0x48, 0x89, 0x3c, 0x24, 0x48, 0x89, 0x74, 0x24, 0x08,
@@ -60,7 +60,7 @@ def fetch (base : Word) (s : Cpu) : Option Instr :=
 def observe (i : Instr) (s : Cpu) : Event :=
   match i.op with
   | .call _ => (s.rip, none, some (s.regs.rsp - 8, 8))
-  | _ => Quic.PTOPeriod.X86_64.observe i s
+  | _ => Quic.PTOPeriodUncapped.X86_64.observe i s
 
 inductive Fetched (base : Word) : Cpu → List Event → Cpu → Prop where
   | done (s : Cpu) : Fetched base s [] s
@@ -80,7 +80,7 @@ def pingOffset : Word := 0x928
 
 structure Entry (base : Word) (s : Cpu) (readable writable executable : Word → Prop) : Prop where
   image : memoryImage base s.mem = byteImage
-  ptoImage : Quic.PTOPeriod.X86_64.memoryImage (ptoBase base) s.mem = Quic.PTOPeriod.X86_64.byteImage
+  ptoImage : Quic.PTOPeriodUncapped.X86_64.memoryImage (ptoBase base) s.mem = Quic.PTOPeriodUncapped.X86_64.byteImage
   live : s.ms = none
   ip : s.rip = base
   stackLow : 48 ≤ s.regs.rsp.toNat
@@ -99,9 +99,9 @@ structure Entry (base : Word) (s : Cpu) (readable writable executable : Word →
     canonical (s.regs.rdi + off) = true ∧ ∀ i, i < 8 → readable (address (s.regs.rdi + off) i)
   connWritable : ∀ off ∈ [countOffset, closeOffset, lossOffset, pingOffset],
     canonical (s.regs.rdi + off) = true ∧ ∀ i, i < 8 → writable (address (s.regs.rdi + off) i)
-  ptoExtent : (ptoBase base).toNat + Quic.PTOPeriod.X86_64.byteImage.length ≤ 2^64
-  ptoExecutable : ∀ i, i < Quic.PTOPeriod.X86_64.byteImage.length → executable (address (ptoBase base) i)
-  ptoCanonical : ∀ i, i < Quic.PTOPeriod.X86_64.byteImage.length → canonical (address (ptoBase base) i) = true
+  ptoExtent : (ptoBase base).toNat + Quic.PTOPeriodUncapped.X86_64.byteImage.length ≤ 2^64
+  ptoExecutable : ∀ i, i < Quic.PTOPeriodUncapped.X86_64.byteImage.length → executable (address (ptoBase base) i)
+  ptoCanonical : ∀ i, i < Quic.PTOPeriodUncapped.X86_64.byteImage.length → canonical (address (ptoBase base) i) = true
   codeExtent : base.toNat + byteImage.length ≤ 2^64
   codeExecutable : ∀ i, i < byteImage.length → executable (address base i)
   codeCanonical : ∀ i, i < byteImage.length → canonical (address base i) = true
@@ -110,8 +110,8 @@ structure Entry (base : Word) (s : Cpu) (readable writable executable : Word →
   clockStack : apart s.regs.rsi 8 (stackBase s) 56
   codeConn : apart base byteImage.length s.regs.rdi connectionSize
   codeStack : apart base byteImage.length (stackBase s) 56
-  ptoConn : apart (ptoBase base) Quic.PTOPeriod.X86_64.byteImage.length s.regs.rdi connectionSize
-  ptoStack : apart (ptoBase base) Quic.PTOPeriod.X86_64.byteImage.length (stackBase s) 56
+  ptoConn : apart (ptoBase base) Quic.PTOPeriodUncapped.X86_64.byteImage.length s.regs.rdi connectionSize
+  ptoStack : apart (ptoBase base) Quic.PTOPeriodUncapped.X86_64.byteImage.length (stackBase s) 56
 
 def prefixStores (base : Word) (s : Cpu) : List (Word × Word) :=
   let f := stackBase s
@@ -121,7 +121,7 @@ def prefixStores (base : Word) (s : Cpu) : List (Word × Word) :=
 def preparedMemory (base : Word) (s : Cpu) : Mem :=
   (prefixStores base s).foldl (fun m (a,v) => m.writeSize .q a v) s.mem
 
-def ptoInputs (s : Cpu) : Quic.PTOPeriod.PublicWords :=
+def ptoInputs (s : Cpu) : Quic.PTOPeriodUncapped.PublicWords :=
   ⟨2, s.mem.readSize .q (s.regs.rdi + smoothOffset),
     s.mem.readSize .q (s.regs.rdi + varianceOffset),
     s.mem.readSize .q (s.regs.rdi + delayOffset), 0⟩
@@ -138,11 +138,11 @@ def PrefixExpected : Prop :=
   ∀ base s r w x, Entry base s r w x →
     ∃ t, Fetched base s (prefixTrace base s) t ∧ t.mem = preparedMemory base s ∧
       t.regs.rdi = s.regs.rdi ∧ t.regs.rdx = stackBase s + 32 ∧ t.regs.rsp = stackBase s ∧
-      Quic.PTOPeriod.X86_64.Entry (ptoBase base) t r w x ∧
-      Quic.PTOPeriod.X86_64.PeriodIO t r ∧
-      Quic.PTOPeriod.X86_64.inputs t = ptoInputs s ∧
+      Quic.PTOPeriodUncapped.X86_64.Entry (ptoBase base) t r w x ∧
+      Quic.PTOPeriodUncapped.X86_64.PeriodIO t r ∧
+      Quic.PTOPeriodUncapped.X86_64.inputs t = ptoInputs s ∧
       t.mem.readSize .q t.regs.rsp = continuation base ∧
-      Quic.PTOPeriod.X86_64.nonvolatile t = Quic.PTOPeriod.X86_64.nonvolatile s ∧
-      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s
+      Quic.PTOPeriodUncapped.X86_64.nonvolatile t = Quic.PTOPeriodUncapped.X86_64.nonvolatile s ∧
+      Quic.PTOPeriodUncapped.X86_64.ambient t = Quic.PTOPeriodUncapped.X86_64.ambient s
 
 end Quic.CloseTimer.X86_64

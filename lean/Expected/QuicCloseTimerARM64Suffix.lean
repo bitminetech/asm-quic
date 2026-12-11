@@ -4,9 +4,9 @@ import Expected.QuicCloseTimerArithmetic
 namespace Quic.CloseTimer.ARM64
 
 open Arm64
-open Quic.PTOPeriod.ARM64 (addr ptr)
+open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
 
-def postPeriod (entry : State) : Option Word := (Quic.PTOPeriod.result (ptoInputs entry)).2
+def postPeriod (entry : State) : Option Word := (Quic.PTOPeriodUncapped.result (ptoInputs entry)).2
 
 def snapshot (entry : State) : Word := entry.mem.read64 (ptr entry 1)
 
@@ -59,13 +59,13 @@ def SuffixExpected : Prop :=
     ret.pc = continuation base →
     ret.sp = stackBase entry →
     ret.status = .Running →
-    ptr ret 0 = (Quic.PTOPeriod.result (ptoInputs entry)).1 →
+    ptr ret 0 = (Quic.PTOPeriodUncapped.result (ptoInputs entry)).1 →
     ret.mem = throughCallMemory entry →
     ∃ final, Fetched (program base) ret (suffixTrace base entry) final ∧
       final.pc = ptr entry 30 ∧ final.sp = entry.sp ∧ final.status = .Running ∧
       ptr final 0 = 0 ∧ ptr final 29 = ptr entry 29 ∧ ptr final 30 = ptr entry 30 ∧
       (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr final r = ptr ret r) ∧
-      (Quic.PTOPeriod.ARM64.ambient final).writeReg64 .sp ret.sp = Quic.PTOPeriod.ARM64.ambient ret ∧
+      (Quic.PTOPeriodUncapped.ARM64.ambient final).writeReg64 .sp ret.sp = Quic.PTOPeriodUncapped.ARM64.ambient ret ∧
       final.mem = finalMemory entry ∧ (suffixTrace base entry).length ≤ 21
 
 
@@ -83,10 +83,10 @@ structure PreparedPrefix (base : Word) (entry initial : State) : Prop where
   stack : initial.sp = stackBase entry
   output : ptr initial 2 = stackBase entry + 40
   link : ptr initial 30 = continuation base
-  callEntry : Quic.PTOPeriod.ARM64.Entry (ptoBase base) initial
-  inputs : Quic.PTOPeriod.ARM64.inputs initial = ptoInputs entry
+  callEntry : Quic.PTOPeriodUncapped.ARM64.Entry (ptoBase base) initial
+  inputs : Quic.PTOPeriodUncapped.ARM64.inputs initial = ptoInputs entry
   registers : ∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr initial r = ptr entry r
-  ambient : (Quic.PTOPeriod.ARM64.ambient initial).writeReg64 .sp entry.sp = Quic.PTOPeriod.ARM64.ambient entry
+  ambient : (Quic.PTOPeriodUncapped.ARM64.ambient initial).writeReg64 .sp entry.sp = Quic.PTOPeriodUncapped.ARM64.ambient entry
 
 /-- Execution from the timer's first fetch to its caller's continuation. The
 middle segment uses the leaf's checked fetch relation at the actual BL target. -/
@@ -94,18 +94,18 @@ def WholeExpected (base : Word) : Prop :=
   ∀ entry, Entry base entry →
     ∃ initial resumed final,
       PreparedPrefix base entry initial ∧
-      Quic.PTOPeriod.ARM64.Fetched (Quic.PTOPeriod.ARM64.program (ptoBase base))
-        initial (Quic.PTOPeriod.ARM64.fullTrace (ptoBase base) initial) resumed ∧
+      Quic.PTOPeriodUncapped.ARM64.Fetched (Quic.PTOPeriodUncapped.ARM64.program (ptoBase base))
+        initial (Quic.PTOPeriodUncapped.ARM64.fullTrace (ptoBase base) initial) resumed ∧
       Fetched (program base) resumed (suffixTrace base entry) final ∧
       final.pc = ptr entry 30 ∧ final.sp = entry.sp ∧ final.status = .Running ∧
       ptr final 0 = 0 ∧ ptr final 29 = ptr entry 29 ∧ ptr final 30 = ptr entry 30 ∧
       (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr final r = ptr entry r) ∧
-      Quic.PTOPeriod.ARM64.ambient final = Quic.PTOPeriod.ARM64.ambient entry ∧
+      Quic.PTOPeriodUncapped.ARM64.ambient final = Quic.PTOPeriodUncapped.ARM64.ambient entry ∧
       final.mem = expectedMemory entry ∧
-      (prefixTrace base entry ++ (Quic.PTOPeriod.ARM64.fullTrace (ptoBase base) initial).map embed ++
+      (prefixTrace base entry ++ (Quic.PTOPeriodUncapped.ARM64.fullTrace (ptoBase base) initial).map embed ++
         suffixTrace base entry).length ≤ 59
 
-def LinkedExpected (p : Quic.PTOPeriod.Linked.Profile) : Prop :=
+def LinkedExpected (p : Quic.PTOPeriodUncapped.Linked.Profile) : Prop :=
   ∀ slide : Word,
     let loaded := Linked.sites p
     let base := loaded.timer + slide

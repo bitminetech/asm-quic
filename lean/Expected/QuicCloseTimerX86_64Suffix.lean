@@ -2,10 +2,10 @@ import Expected.QuicCloseTimerX86_64Call
 
 namespace Quic.CloseTimer.X86_64
 open X86
-open Quic.PTOPeriod (Event)
-open Quic.PTOPeriod.X86_64 (address)
+open Quic.PTOPeriodUncapped (Event)
+open Quic.PTOPeriodUncapped.X86_64 (address)
 
-def postPeriod (entry : Cpu) : Option Word := (Quic.PTOPeriod.result (ptoInputs entry)).2
+def postPeriod (entry : Cpu) : Option Word := (Quic.PTOPeriodUncapped.result (ptoInputs entry)).2
 
 def snapshot (entry : Cpu) : Word := entry.mem.readSize .q entry.regs.rsi
 
@@ -62,13 +62,13 @@ def SuffixExpected : Prop :=
     ret.rip = continuation base →
     ret.regs.rsp = stackBase entry + 8 →
     ret.ms = none →
-    ret.regs.rax = (Quic.PTOPeriod.result (ptoInputs entry)).1 →
+    ret.regs.rax = (Quic.PTOPeriodUncapped.result (ptoInputs entry)).1 →
     ret.mem = throughCallMemory base entry →
     ∃ final, Fetched base ret (suffixTrace base entry) final ∧
       final.rip = entry.mem.readSize .q entry.regs.rsp ∧ final.regs.rsp = entry.regs.rsp + 8 ∧
       final.ms = none ∧ final.regs.rax = 0 ∧
-      Quic.PTOPeriod.X86_64.nonvolatile final = Quic.PTOPeriod.X86_64.nonvolatile ret ∧
-      Quic.PTOPeriod.X86_64.ambient final = Quic.PTOPeriod.X86_64.ambient ret ∧
+      Quic.PTOPeriodUncapped.X86_64.nonvolatile final = Quic.PTOPeriodUncapped.X86_64.nonvolatile ret ∧
+      Quic.PTOPeriodUncapped.X86_64.ambient final = Quic.PTOPeriodUncapped.X86_64.ambient ret ∧
       final.mem = finalMemory base entry ∧ (suffixTrace base entry).length ≤ 21
 
 def expectedMemory (base : Word) (entry : Cpu) : Mem :=
@@ -84,18 +84,18 @@ def WholeExpected (base : Word) : Prop :=
   ∀ entry r w x, Entry base entry r w x →
     ∃ initial resumed final,
       Fetched base entry (prefixTrace base entry) initial ∧
-      Quic.PTOPeriod.X86_64.FetchedFull (ptoBase base) initial
-        (Quic.PTOPeriod.X86_64.fullTrace (ptoBase base) initial) resumed ∧
+      Quic.PTOPeriodUncapped.X86_64.FetchedFull (ptoBase base) initial
+        (Quic.PTOPeriodUncapped.X86_64.fullTrace (ptoBase base) initial) resumed ∧
       Fetched base resumed (suffixTrace base entry) final ∧
       final.rip = entry.mem.readSize .q entry.regs.rsp ∧ final.regs.rsp = entry.regs.rsp + 8 ∧
       final.ms = none ∧ final.regs.rax = 0 ∧
-      Quic.PTOPeriod.X86_64.nonvolatile final = Quic.PTOPeriod.X86_64.nonvolatile entry ∧
-      Quic.PTOPeriod.X86_64.ambient final = Quic.PTOPeriod.X86_64.ambient entry ∧
+      Quic.PTOPeriodUncapped.X86_64.nonvolatile final = Quic.PTOPeriodUncapped.X86_64.nonvolatile entry ∧
+      Quic.PTOPeriodUncapped.X86_64.ambient final = Quic.PTOPeriodUncapped.X86_64.ambient entry ∧
       final.mem = expectedMemory base entry ∧
-      (prefixTrace base entry ++ Quic.PTOPeriod.X86_64.fullTrace (ptoBase base) initial ++
+      (prefixTrace base entry ++ Quic.PTOPeriodUncapped.X86_64.fullTrace (ptoBase base) initial ++
         suffixTrace base entry).length ≤ 59
 
-def LinkedExpected (p : Quic.PTOPeriod.Linked.Profile) : Prop :=
+def LinkedExpected (p : Quic.PTOPeriodUncapped.Linked.Profile) : Prop :=
   ∀ slide : Word,
     let loaded := Linked.sites p
     let base := loaded.timer + slide

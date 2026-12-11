@@ -1,5 +1,5 @@
 import Expected.QuicCloseTimerLinked
-import Expected.QuicPTOPeriodRISCV64Equal
+import Expected.QuicPTOPeriodUncappedRISCV64Equal
 import Expected.QuicCloseTimerArithmetic
 
 noncomputable section
@@ -7,8 +7,8 @@ noncomputable section
 namespace Quic.CloseTimer.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
-open Quic.PTOPeriod (Event apart extent connectionSize smoothOffset varianceOffset delayOffset countOffset)
-open Quic.PTOPeriod.RISCV64 (relativeAddress)
+open Quic.PTOPeriodUncapped (Event apart extent connectionSize smoothOffset varianceOffset delayOffset countOffset)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
 def bytes : List UInt8 :=
   [0x79, 0x71, 0x06, 0xe0, 0x2a, 0xe4, 0x2e, 0xe8, 0x89, 0x42, 0x16, 0xec,
@@ -46,7 +46,7 @@ where
   executeScalar : instruction → SailM ExecutionResult
     | .STORE (imm, data, addr, 8) => execute_STORE imm data addr 8
     | .JAL (imm, dst) => execute_JAL imm dst
-    | x => Quic.PTOPeriod.RISCV64.executeFull x
+    | x => Quic.PTOPeriodUncapped.RISCV64.executeFull x
 
 structure Placement where
   physical : Address → Address
@@ -133,11 +133,11 @@ structure Entry (p : Placement) (c : Call) : Prop where
   connStack : apart c.conn connectionSize (frameBase c) 48
   connClock : apart c.conn connectionSize c.clock 8
   clockStack : apart c.clock 8 (frameBase c) 48
-  ptoConn : apart (ptoBase c) Quic.PTOPeriod.RISCV64.bytes.length c.conn connectionSize
-  ptoStack : apart (ptoBase c) Quic.PTOPeriod.RISCV64.bytes.length (frameBase c) 48
+  ptoConn : apart (ptoBase c) Quic.PTOPeriodUncapped.RISCV64.bytes.length c.conn connectionSize
+  ptoStack : apart (ptoBase c) Quic.PTOPeriodUncapped.RISCV64.bytes.length (frameBase c) 48
   platform : Boundary p c
 
-def ptoInputs (p : Placement) (c : Call) : Quic.PTOPeriod.PublicWords :=
+def ptoInputs (p : Placement) (c : Call) : Quic.PTOPeriodUncapped.PublicWords :=
   let map := view p c.initial
   ⟨2, mappedBytes map (c.conn + smoothOffset) 8, mappedBytes map (c.conn + varianceOffset) 8,
     mappedBytes map (c.conn + delayOffset) 8, 0⟩

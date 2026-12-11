@@ -5,8 +5,8 @@ noncomputable section
 namespace Quic.CloseTimer.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
-open Quic.PTOPeriod (Event)
-open Quic.PTOPeriod.RISCV64 (relativeAddress)
+open Quic.PTOPeriodUncapped (Event)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
 def snapshot (p : Placement) (c : Call) : Word := mappedBytes (view p c.initial) c.clock 8
 
@@ -64,7 +64,7 @@ def suffixTrace (p : Placement) (c : Call) : List Event :=
 
 def SuffixExpected : Prop :=
   ∀ p c s, Entry p c → Frame p c s → s.regs.get? .PC = some (continuation c) →
-    s.regs.get? .x2 = some (frameBase c) → s.regs.get? .x10 = some (Quic.PTOPeriod.result (ptoInputs p c)).1 →
+    s.regs.get? .x2 = some (frameBase c) → s.regs.get? .x10 = some (Quic.PTOPeriodUncapped.result (ptoInputs p c)).1 →
     s.mem = (throughCallMemory p c).mem →
     ∃ t, Fetched c.base s (suffixTrace p c) t ∧ Frame p c t ∧
       t.regs.get? .PC = some c.returnPC ∧ t.regs.get? .x1 = some c.returnPC ∧
@@ -75,12 +75,12 @@ def WholeExpected (base : Word) : Prop :=
   ∀ p c, c.base = base → Entry p c → LeafRAM p c →
     ∃ (ctx : PTOContext) (resumed final : RAMMachine),
       Fetched c.base c.initial (prefixTrace c) ctx.p.entry ∧
-      Quic.PTOPeriod.RISCV64.FetchedFull (ptoBase c) ctx.p.entry (Quic.PTOPeriod.RISCV64.fullTrace ctx) resumed ∧
+      Quic.PTOPeriodUncapped.RISCV64.FetchedFull (ptoBase c) ctx.p.entry (Quic.PTOPeriodUncapped.RISCV64.fullTrace ctx) resumed ∧
       Fetched c.base resumed (suffixTrace p c) final ∧ Frame p c final ∧
       final.regs.get? .PC = some c.returnPC ∧ final.regs.get? .x1 = some c.returnPC ∧
       final.regs.get? .x2 = some c.stack ∧ final.regs.get? .x10 = some 0 ∧
       final.mem = (expectedMemory p c).mem ∧
-      (prefixTrace c ++ Quic.PTOPeriod.RISCV64.fullTrace ctx ++ suffixTrace p c).length ≤ 66
+      (prefixTrace c ++ Quic.PTOPeriodUncapped.RISCV64.fullTrace ctx ++ suffixTrace p c).length ≤ 66
 
 def LinuxExpected : Prop :=
   ∀ slide : Word,

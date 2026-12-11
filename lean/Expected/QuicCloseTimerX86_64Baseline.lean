@@ -4,9 +4,9 @@ import Expected.QuicCloseTimerX86_64Suffix
 namespace Quic.CloseTimer.X86_64
 
 open X86
-open Quic.PTOPeriod.Linked (Profile)
+open Quic.PTOPeriodUncapped.Linked (Profile)
 open Registered (Load LoadedCall)
-open Quic.PTOPeriod.X86_64 (address)
+open Quic.PTOPeriodUncapped.X86_64 (address)
 
 structure BaselineState where
   machine : Cpu
@@ -24,12 +24,12 @@ def EntryAt {p} (l : Load p) (s : BaselineState) : Prop :=
     LoadedCall l s.machine.mem.read
 
 def LeafArgs (s initial : Cpu) : Prop :=
-  Quic.PTOPeriod.X86_64.inputs initial = ptoInputs s ∧
+  Quic.PTOPeriodUncapped.X86_64.inputs initial = ptoInputs s ∧
     initial.regs.rdi = s.regs.rdi ∧ initial.regs.rsi = stackBase s + 24 ∧
     initial.regs.rdx = stackBase s + 32 ∧ initial.regs.rsp = stackBase s
 
 def scheduleTrace (base : Word) (s initial : Cpu) : List Registered.Event :=
-  (prefixTrace base s ++ Quic.PTOPeriod.X86_64.fullTrace (ptoBase base) initial ++
+  (prefixTrace base s ++ Quic.PTOPeriodUncapped.X86_64.fullTrace (ptoBase base) initial ++
     suffixTrace base s).map Registered.embed
 
 def schedule (s : BaselineState) (trace : List Registered.Event) : Prop :=
@@ -38,25 +38,25 @@ def schedule (s : BaselineState) (trace : List Registered.Event) : Prop :=
 def fetched (s : BaselineState) (trace : List Registered.Event) (t : BaselineState) : Prop :=
   let base := s.machine.rip
   ∃ initial resumed, Fetched base s.machine (prefixTrace base s.machine) initial ∧
-    Quic.PTOPeriod.X86_64.FetchedFull (ptoBase base) initial
-      (Quic.PTOPeriod.X86_64.fullTrace (ptoBase base) initial) resumed ∧
+    Quic.PTOPeriodUncapped.X86_64.FetchedFull (ptoBase base) initial
+      (Quic.PTOPeriodUncapped.X86_64.fullTrace (ptoBase base) initial) resumed ∧
     Fetched base resumed (suffixTrace base s.machine) t.machine ∧ trace = scheduleTrace base s.machine initial
 
 def Abi (s t : BaselineState) : Prop :=
   t.machine.rip = (publicView s).returnPC ∧ t.machine.regs.rsp = s.machine.regs.rsp + 8 ∧
     t.machine.regs.rax = 0 ∧ t.machine.ms = none ∧
-    Quic.PTOPeriod.X86_64.nonvolatile t.machine = Quic.PTOPeriod.X86_64.nonvolatile s.machine ∧
-    Quic.PTOPeriod.X86_64.ambient t.machine = Quic.PTOPeriod.X86_64.ambient s.machine
+    Quic.PTOPeriodUncapped.X86_64.nonvolatile t.machine = Quic.PTOPeriodUncapped.X86_64.nonvolatile s.machine ∧
+    Quic.PTOPeriodUncapped.X86_64.ambient t.machine = Quic.PTOPeriodUncapped.X86_64.ambient s.machine
 
 def Calls {p} (l : Load p) (s : BaselineState) (trace : List Registered.Event) (t : BaselineState) : Prop :=
   ptoBase l.base = l.pto ∧ continuation l.base = l.continuation ∧
   ∃ initial resumed, LeafArgs s.machine initial ∧
     Fetched l.base s.machine (prefixTrace l.base s.machine) initial ∧
-    Quic.PTOPeriod.X86_64.Entry l.pto initial s.readable s.writable s.executable ∧
-    Quic.PTOPeriod.X86_64.PeriodIO initial s.readable ∧
+    Quic.PTOPeriodUncapped.X86_64.Entry l.pto initial s.readable s.writable s.executable ∧
+    Quic.PTOPeriodUncapped.X86_64.PeriodIO initial s.readable ∧
     initial.mem.readSize .q initial.regs.rsp = l.continuation ∧ resumed.rip = l.continuation ∧
-    Quic.PTOPeriod.X86_64.FetchedFull l.pto initial
-      (Quic.PTOPeriod.X86_64.fullTrace l.pto initial) resumed ∧
+    Quic.PTOPeriodUncapped.X86_64.FetchedFull l.pto initial
+      (Quic.PTOPeriodUncapped.X86_64.fullTrace l.pto initial) resumed ∧
     Fetched l.base resumed (suffixTrace l.base s.machine) t.machine ∧ trace = scheduleTrace l.base s.machine initial
 
 def model (p : Profile) : Registered.Target p where
@@ -74,7 +74,7 @@ def model (p : Profile) : Registered.Target p where
   abi := Abi
   calls := Calls
   noExternalEffect := fun s t => t.machine.ms = none ∧
-    Quic.PTOPeriod.X86_64.ambient t.machine = Quic.PTOPeriod.X86_64.ambient s.machine
+    Quic.PTOPeriodUncapped.X86_64.ambient t.machine = Quic.PTOPeriodUncapped.X86_64.ambient s.machine
 
 def LinuxBaseline : Prop := Quic.Baseline.Equal (Registered.requirements .linuxX86 (model .linuxX86))
 def MacosBaseline : Prop := Quic.Baseline.Equal (Registered.requirements .macosX86 (model .macosX86))
