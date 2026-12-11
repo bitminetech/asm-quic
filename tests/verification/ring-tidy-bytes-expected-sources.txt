@@ -1,0 +1,4 @@
+lean/Expected/QuicRingTidyByteBridge.lean
+lean/Expected/QuicRingTidyARM64Bytes.lean
+lean/Expected/QuicRingTidyX86Bytes.lean
+lean/Expected/QuicRingTidyRVBytes.lean
