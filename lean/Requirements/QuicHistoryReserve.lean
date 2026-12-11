@@ -27,6 +27,12 @@ def AllocationResult (stateBytes heapBytes required : Nat) (heap : Extent)
   required + 16 ≤ result.bytes ∧
   ∀ block ∈ occupied, result.Disjoint block
 
+/-- A live ack-eliciting packet can enable an RTT sample when newly
+acknowledged in the same ACK as a largest packet sent at or after it. -/
+def RTTHistory (ring : List Endpoint) (history : List Entry) : Prop :=
+  ∀ packet ∈ ring, Eligible packet →
+    ∀ entry ∈ history, packet.time ≤ entry.time → entry ∈ mandatorySuffix ring history
+
 def AckBarrier (low up : Nat) (history : List Entry) : Prop :=
   ∃ p ∈ history, p.acknowledged = true ∧ low < p.time ∧ p.time < up
 

@@ -388,8 +388,11 @@ build, linked call sites, replay and remaining official checks.
 
 ## Function `quic_history_reserve`
 
-RFC 9002 §7.6 needs acknowledgement history from every packet number space to
-check the interval strictly between two lost, ack-eliciting packets.
+RFC 9002 §5.1 and Appendix A.7 use the send time of the largest newly
+acknowledged packet for an RTT sample if the ACK also newly acknowledges
+an ACK-eliciting packet. The largest packet can be ACK-only. RFC 9002
+§7.6.2 also needs acknowledgement history from every packet number space
+to check the interval strictly between two lost ACK-eliciting packets.
 
 ### Signature
 
@@ -412,11 +415,11 @@ quic_history_reserve(state, request) -> status
   divided by `QPH_ENTRY_SIZE`. A nonzero offset owns a separate allocated block.
   A zero offset requires zero capacity and count.
 - Provide history ordered by nondecreasing send time. Use the same monotonic
-  clock for history, later sends and the first RTT sample.
+  clock for history and later sends.
 - Serialize reservation, acknowledgement, loss processing and appends within the
   enclosing state operation. Publish sends only after successful reservation.
-- Treat the request count, ring liveness, ack-eliciting flags, send times, RTT
-  eligibility, history geometry and allocator metadata as public. Packet numbers,
+- Treat the request count, ring liveness, ack-eliciting flags, send times,
+  history geometry and allocator metadata as public. Packet numbers,
   packet spaces and ACK bits may be kept private from the function's architectural
   control-flow and address observations.
 
@@ -424,11 +427,12 @@ quic_history_reserve(state, request) -> status
 
 - `QUIC_OK` provides at least the requested spare capacity. A zero request or sufficient
   existing capacity leaves state unchanged.
-- When room is insufficient, find the first live, ack-eliciting sent record with
-  time strictly after `C_RTT_FIRST`. Reclaim the history prefix at or before that
-  record's time, or the entire history if there is no eligible record. If the first
-  RTT sample is unset, any future eligible endpoint must be sent after that
-  sample and therefore cannot strictly precede a current history entry.
+- When room is insufficient, find the oldest live ACK-eliciting sent
+  record. Reclaim the history prefix strictly before that record's send time,
+  or the entire history when the ring has no live ACK-eliciting record.
+  Retain all entries at the cutoff time, in any packet number space.
+  Apply the same rule when the first RTT sample is unset or later than the
+  record's send time.
 - Compact retained entries in order, preserving every field including the ACK bit.
   If the retained suffix and requested slots need a larger block, allocate the
   smallest fitting buddy order before copying. Set capacity to the number of whole
@@ -441,7 +445,8 @@ quic_history_reserve(state, request) -> status
 ### Function never
 
 - Makes OS calls or queues external effects.
-- Reclaims a packet whose send time can be strictly inside a later loss span.
+- Reclaims a packet whose timestamp can supply an RTT sample enabled by a
+  currently live ACK-eliciting packet, or can be strictly inside a later loss span.
 - Changes any byte of the portable state on a nonzero return.
 
 ### Limits and ABI

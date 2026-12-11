@@ -17,7 +17,6 @@ structure Input where
   historyBlock : Option Extent
   freeBlocks : List (Nat × Extent)
   requestSlots : Nat
-  firstRTT : Option Nat
   ring : List Endpoint
   history : History
   readByte : Nat → UInt8
@@ -44,11 +43,11 @@ def Admitted (input : Input) : Prop :=
 
 def requestedExtent (input : Input) : Nat :=
   16 + 24 * (input.requestSlots +
-    (mandatorySuffix input.firstRTT input.ring input.history.entries).length)
+    (mandatorySuffix input.ring input.history.entries).length)
 
 def needsReplacement (input : Input) : Prop :=
   input.history.capacity < input.requestSlots +
-    (mandatorySuffix input.firstRTT input.ring input.history.entries).length
+    (mandatorySuffix input.ring input.history.entries).length
 
 /-- The smallest fitting allocation order can split any sufficiently large
 free block. The current history block is held until after publication. -/
@@ -58,7 +57,7 @@ def AvailableOrder (input : Input) (order : Nat) : Prop :=
   ∃ block ∈ input.freeBlocks, order ≤ block.1
 
 def reference (input : Input) (order : Option Nat) : Option History :=
-  reserve input.history input.firstRTT input.ring input.requestSlots order
+  reserve input.history input.ring input.requestSlots order
 
 def AllocationChoice (input : Input) (order : Option Nat) : Prop :=
   match order with

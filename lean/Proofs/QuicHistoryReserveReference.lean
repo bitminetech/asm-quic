@@ -2,41 +2,36 @@ import Requirements.QuicHistoryReserve
 
 namespace Quic.HistoryReserve
 
-theorem eligible_iff {first : Nat} {packet : Endpoint} :
-    Eligible (some first) packet ↔
-      packet.live = true ∧ packet.ackEliciting = true ∧ first < packet.time := by
-  simp [Eligible]
+theorem retained_iff {ring : List Endpoint} {history : List Entry} {entry : Entry} :
+    entry ∈ mandatorySuffix ring history ↔ entry ∈ history ∧ Keep ring entry := by
+  simp [mandatorySuffix, Keep, Eligible, List.any_eq_true, and_assoc]
 
-theorem retained_iff {first : Option Nat} {ring : List Endpoint}
-    {history : List Entry} {entry : Entry} :
-    entry ∈ mandatorySuffix first ring history ↔ entry ∈ history ∧ Keep first ring entry := by
-  cases first <;> simp [mandatorySuffix, Keep, Eligible, List.any_eq_true, and_assoc]
+theorem preserves_rtt_history (ring : List Endpoint) (history : List Entry) :
+    RTTHistory ring history := by
+  intro packet mem eligible entry original time
+  exact retained_iff.mpr ⟨original, packet, mem, eligible, time⟩
 
-def qualified (first : Option Nat) (p : Endpoint) : Bool :=
-  match first with
-  | none => false
-  | some sample => p.live && p.ackEliciting && decide (sample < p.time)
+def qualified (p : Endpoint) : Bool := p.live && p.ackEliciting
 
-theorem qualified_iff {first : Option Nat} {p : Endpoint} :
-    qualified first p = true ↔ Eligible first p := by
-  cases first <;> simp [qualified, Eligible, and_assoc]
+theorem qualified_iff {p : Endpoint} : qualified p = true ↔ Eligible p := by
+  simp [qualified, Eligible]
 
 /-- Linear traversal returns the first qualifying send time. -/
-def firstQualified (first : Option Nat) : List Endpoint → Option Nat
+def firstQualified : List Endpoint → Option Nat
   | [] => none
-  | p :: tail => if qualified first p then some p.time else firstQualified first tail
+  | p :: tail => if qualified p then some p.time else firstQualified tail
 
-theorem first_qualified_cutoff {first : Option Nat} {ring : List Endpoint}
+theorem first_qualified_cutoff {ring : List Endpoint}
     (ordered : ring.Pairwise fun a b => a.time ≤ b.time) (entry : Entry) :
-    (∃ cutoff ∈ firstQualified first ring, cutoff < entry.time) ↔ Keep first ring entry := by
+    (∃ cutoff ∈ firstQualified ring, cutoff ≤ entry.time) ↔ Keep ring entry := by
   induction ring with
   | nil => simp [firstQualified, Keep]
   | cons p tail ih =>
     obtain ⟨earlier, tailOrdered⟩ := List.pairwise_cons.mp ordered
-    by_cases q : qualified first p
+    by_cases q : qualified p
     · have yes := qualified_iff.mp q
       simp only [firstQualified, q, if_true, Option.mem_some_iff]
-      change (∃ cutoff, p.time = cutoff ∧ cutoff < entry.time) ↔ _
+      change (∃ cutoff, p.time = cutoff ∧ cutoff ≤ entry.time) ↔ _
       constructor
       · rintro ⟨cutoff, rfl, h⟩
         exact ⟨p, List.mem_cons_self, yes, h⟩
@@ -44,8 +39,8 @@ theorem first_qualified_cutoff {first : Option Nat} {ring : List Endpoint}
         refine ⟨p.time, rfl, ?_⟩
         rcases List.mem_cons.mp mem with same | later
         · simpa [same] using inside
-        · exact Nat.lt_of_le_of_lt (earlier _ later) inside
-    · have no : ¬ Eligible first p := fun h => q (qualified_iff.mpr h)
+        · exact Nat.le_trans (earlier _ later) inside
+    · have no : ¬ Eligible p := fun h => q (qualified_iff.mpr h)
       simp only [firstQualified, q, Bool.false_eq_true, if_false]
       rw [ih tailOrdered]
       constructor
@@ -58,39 +53,39 @@ theorem first_qualified_cutoff {first : Option Nat} {ring : List Endpoint}
 
 private theorem sorted_filter_suffix (cutoff : Nat) (history : List Entry)
     (sorted : history.Pairwise fun a b => a.time ≤ b.time) :
-    history.filter (fun e => decide (cutoff < e.time)) =
-      history.dropWhile (fun e => decide (e.time ≤ cutoff)) := by
+    history.filter (fun e => decide (cutoff ≤ e.time)) =
+      history.dropWhile (fun e => decide (e.time < cutoff)) := by
   induction history with
   | nil => rfl
   | cons entry tail ih =>
     obtain ⟨earlier, sortedTail⟩ := List.pairwise_cons.mp sorted
-    by_cases keep : cutoff < entry.time
-    · have toKeep : ∀ e ∈ tail, (decide (cutoff < e.time)) = true := by
+    by_cases keep : cutoff ≤ entry.time
+    · have toKeep : ∀ e ∈ tail, (decide (cutoff ≤ e.time)) = true := by
         intro e mem
-        exact decide_eq_true (Nat.lt_of_lt_of_le keep (earlier e mem))
-      have dropFalse : ¬ entry.time ≤ cutoff := by omega
+        exact decide_eq_true (Nat.le_trans keep (earlier e mem))
+      have dropFalse : ¬ entry.time < cutoff := by omega
       simp [keep, dropFalse, List.filter_eq_self.mpr toKeep]
-    · have dropTrue : entry.time ≤ cutoff := by omega
+    · have dropTrue : entry.time < cutoff := by omega
       simp [keep, dropTrue, ih sortedTail]
 
-theorem scans_retain_mandatory_suffix {first : Option Nat} {ring : List Endpoint}
+theorem scans_retain_mandatory_suffix {ring : List Endpoint}
     {history : List Entry} (ringOrdered : ring.Pairwise fun a b => a.time ≤ b.time)
     (historyOrdered : history.Pairwise fun a b => a.time ≤ b.time) :
-    (match firstQualified first ring with
+    (match firstQualified ring with
       | none => []
-      | some cutoff => history.dropWhile (fun e => decide (e.time ≤ cutoff))) =
-      mandatorySuffix first ring history := by
-  have cutoffFor (e : Entry) := first_qualified_cutoff (first := first) ringOrdered e
-  cases cutoff : firstQualified first ring with
+      | some cutoff => history.dropWhile (fun e => decide (e.time < cutoff))) =
+      mandatorySuffix ring history := by
+  have cutoffFor (e : Entry) := first_qualified_cutoff ringOrdered e
+  cases cutoff : firstQualified ring with
   | none =>
-    match h : mandatorySuffix first ring history with
+    match h : mandatorySuffix ring history with
     | [] => rfl
     | entry :: tail =>
-      have key : entry ∈ mandatorySuffix first ring history := by simp [h]
+      have key : entry ∈ mandatorySuffix ring history := by simp [h]
       have inside := (cutoffFor entry).mpr (retained_iff.mp key).2
       simp [cutoff] at inside
   | some time =>
-    change history.dropWhile (fun e => decide (e.time ≤ time)) = _
+    change history.dropWhile (fun e => decide (e.time < time)) = _
 
     rw [← sorted_filter_suffix time history historyOrdered]
     unfold mandatorySuffix
@@ -99,7 +94,7 @@ theorem scans_retain_mandatory_suffix {first : Option Nat} {ring : List Endpoint
     apply Bool.eq_iff_iff.mpr
     simp only [decide_eq_true_eq]
     have eq := cutoffFor e
-    have iff : time < e.time ↔ Keep first ring e := by
+    have iff : time ≤ e.time ↔ Keep ring e := by
       constructor
       · exact fun lt => eq.mp ⟨time, by simp [cutoff], lt⟩
       · intro keep
@@ -107,18 +102,18 @@ theorem scans_retain_mandatory_suffix {first : Option Nat} {ring : List Endpoint
         simp [cutoff] at mem
         simpa [mem] using lt
     rw [iff]
-    cases first <;> simp [Keep, Eligible, List.any_eq_true, and_assoc]
+    simp [Keep, Eligible, List.any_eq_true, and_assoc]
 
-theorem preserves_ack_barrier (first : Option Nat) (ring : List Endpoint)
+theorem preserves_ack_barrier (ring : List Endpoint)
     (history : List Entry) (low : Endpoint) (high : Nat)
-    (mem : low ∈ ring) (eligible : Eligible first low) :
-    AckBarrier low.time high (mandatorySuffix first ring history) ↔
+    (mem : low ∈ ring) (eligible : Eligible low) :
+    AckBarrier low.time high (mandatorySuffix ring history) ↔
     AckBarrier low.time high history := by
   constructor
   · rintro ⟨entry, retained, acked, inside, before⟩
     exact ⟨entry, (retained_iff.mp retained).1, acked, inside, before⟩
   · rintro ⟨entry, original, acked, inside, before⟩
-    exact ⟨entry, retained_iff.mpr ⟨original, low, mem, eligible, inside⟩, acked, inside, before⟩
+    exact ⟨entry, retained_iff.mpr ⟨original, low, mem, eligible, Nat.le_of_lt inside⟩, acked, inside, before⟩
 
 theorem no_old_barrier_for_new_endpoint (now low high : Nat) (history : List Entry)
     (later : now ≤ low) (old : ∀ p ∈ history, p.time ≤ now) :
@@ -127,9 +122,8 @@ theorem no_old_barrier_for_new_endpoint (now low high : Nat) (history : List Ent
   have := old entry mem
   omega
 
-theorem successful_capacity {history out : History} {first : Option Nat}
-    {ring : List Endpoint} {slots : Nat} {order : Option Nat}
-    (ok : reserve history first ring slots order = some out) :
+theorem successful_capacity {history out : History} {ring : List Endpoint} {slots : Nat} {order : Option Nat}
+    (ok : reserve history ring slots order = some out) :
     out.entries.length + slots ≤ out.capacity := by
   unfold reserve at ok
   split at ok
