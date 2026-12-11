@@ -35,7 +35,14 @@ private theorem nextAddr (base : Val) (anti : Bool) (a b : Nat) :
     clampAt base anti a + BitVec.ofNat 64 b = clampAt base anti (a + b) := by
   simp only [clampAt, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_assoc]
 
-theorem deadline_equal : DeadlineExpected := by
+theorem deadline_with_ambient :
+  ∀ (base : Val) (anti : Bool) (s : Cpu),
+    s.ms = none → s.rip = base + BitVec.ofNat 64 (addOffset anti) → memoryImage base s.mem = image →
+    canonical (clampAt base anti 8) = true → canonical (clampAt base anti 15) = true →
+    let origin := s.mem.readSize .q (originAddress anti s)
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧ trace.length ≤ 5 ∧
+      t.rip = clampAt base anti 15 ∧ t.ms = none ∧
+      t.regs = {s.regs with rax := deadline origin s.regs.rax.toNat} ∧ t.mem = s.mem ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base anti s live pc img clampCap endCap
   let period := s.regs.rax
   let origin := s.mem.readSize .q (originAddress anti s)
@@ -126,17 +133,22 @@ theorem deadline_equal : DeadlineExpected := by
   by_cases overflow : carry
   · have run := one s a (fresh ac) iadd live f0 ha <| one a ac (fresh ac) ijb live f1 (hac overflow) <|
       one ac (fresh ac) (fresh ac) iclamp live f4 (hclamp live rfl rfl) (.done _)
-    refine ⟨_, _, run, (by change 3 ≤ 5; decide), rfl, live, ?_, rfl⟩
+    refine ⟨_, _, run, (by change 3 ≤ 5; decide), rfl, live, ?_, rfl, rfl⟩
     rw [show deadline origin period.toNat = latest from ref.trans (if_pos (Or.inl overflow))]
   · by_cases hit : sum = unset
     · have run := one s a (fresh cc) iadd live f0 ha <| one a b (fresh cc) ijb live f1 (hb overflow) <|
         one b c (fresh cc) icmp live f2 hc <| one c cc (fresh cc) ijne live f3 (hcc hit) <|
         one cc (fresh cc) (fresh cc) iclamp live f5 (hclamp live rfl rfl) (.done _)
-      refine ⟨_, _, run, (by change 5 ≤ 5; decide), rfl, live, ?_, rfl⟩
+      refine ⟨_, _, run, (by change 5 ≤ 5; decide), rfl, live, ?_, rfl, rfl⟩
       rw [show deadline origin period.toNat = latest from ref.trans (if_pos (Or.inr hit))]
     · have run := one s a valid iadd live f0 ha <| one a b valid ijb live f1 (hb overflow) <|
         one b c valid icmp live f2 hc <| one c valid valid ijne live f3 (hvalid hit) (.done _)
-      refine ⟨_, _, run, (by change 4 ≤ 5; decide), rfl, live, ?_, rfl⟩
+      refine ⟨_, _, run, (by change 4 ≤ 5; decide), rfl, live, ?_, rfl, rfl⟩
       rw [show deadline origin period.toNat = sum from ref.trans (if_neg (fun h => h.elim overflow hit))]
+
+theorem deadline_equal : DeadlineExpected := by
+  intro base anti s live pc img clampTarget doneTarget
+  obtain ⟨trace, t, run, timing, pc, alive, regs, mem, _⟩ := deadline_with_ambient base anti s live pc img clampTarget doneTarget
+  exact ⟨trace, t, run, timing, pc, alive, regs, mem⟩
 
 end Quic.SetLossTimer.X86_64

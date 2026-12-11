@@ -1,4 +1,5 @@
 import Expected.QuicSetLossTimerX86_64LossIteration
+import Expected.QuicSetLossTimerX86_64LookupMemory
 import Proofs.QuicSetLossTimerX86_64LossRead
 import Proofs.QuicSetLossTimerX86_64Space
 
@@ -11,24 +12,29 @@ open Quic.CloseTimer.X86_64 (foldRead subApart read_write_word)
 
 set_option maxRecDepth 4096
 
-theorem afterLookup_frame (base : Val) (s : Cpu) (region : Val) (width : Nat)
+theorem lookupMemory_frame (base : Val) (probe : Bool) (s : Cpu) (region : Val) (width : Nat)
     (frame : apart region width (s.regs.rsp - 8) 24) :
-    ∀ i, i < width → (afterLookup base s).read (address region i) = s.mem.read (address region i) := by
+    ∀ i, i < width → (lookupMemory base probe s).read (address region i) = s.mem.read (address region i) := by
   let stack := s.regs.rsp - 8
   have indexAt : stack + BitVec.ofNat 64 8 = s.regs.rsp := by unfold stack; bv_omega
   have outputAt : stack + BitVec.ofNat 64 16 = s.regs.rsp + 8#64 := by unfold stack; bv_omega
   have slot (j : Nat) (hj : j + 8 ≤ 24) : apart region width (stack + BitVec.ofNat 64 j) 8 := by
     simpa only [BitVec.add_zero] using subApart frame (i := 0) (j := j)
       (m := width) (n := 8) (by omega) hj
-  apply foldRead (lookupStores base s) region width s.mem
+  apply foldRead (lookupWrites base probe s) region width s.mem
   intro p hp
-  simp [lookupStores] at hp
+  simp [lookupWrites] at hp
   rcases hp with rfl | rfl | rfl
   · rw [← indexAt]
     exact slot 8 (by decide)
   · simpa only [BitVec.add_zero] using slot 0 (by decide)
   · rw [← outputAt]
     exact slot 16 (by decide)
+
+theorem afterLookup_frame (base : Val) (s : Cpu) (region : Val) (width : Nat)
+    (frame : apart region width (s.regs.rsp - 8) 24) :
+    ∀ i, i < width → (afterLookup base s).read (address region i) = s.mem.read (address region i) :=
+  lookupMemory_frame base false s region width frame
 
 theorem loss_iteration_equal : LossIterationExpected := by
   intro base s e

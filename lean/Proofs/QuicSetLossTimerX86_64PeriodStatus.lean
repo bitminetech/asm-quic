@@ -11,7 +11,14 @@ private theorem nextAddr (base : Val) (anti : Bool) (a b : Nat) :
     statusAt base anti a + BitVec.ofNat 64 b = statusAt base anti (a + b) := by
   simp only [statusAt, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_assoc]
 
-theorem period_status_equal : PeriodStatusExpected := by
+theorem period_status_with_ambient :
+  ∀ (base : Val) (anti : Bool) (s : Cpu),
+    s.ms = none → s.rip = periodContinuation base anti → memoryImage base s.mem = image →
+    canonical (statusAt base anti 12) = true → canonical (statusAt base anti 19) = true →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧
+      trace.length = (if s.regs.rax = 0#64 then 4 else 3) ∧
+      t.rip = statusAt base anti 19 ∧ t.ms = none ∧
+      t.regs = {s.regs with rax := returnedPeriod s} ∧ t.mem = s.mem ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base anti s live pc img failCanonical resumeCanonical
   have loc : s.rip = statusAt base anti 0 := by rw [pc]; cases anti <;> rfl
   let a : Cpu := {s with
@@ -86,9 +93,14 @@ theorem period_status_equal : PeriodStatusExpected := by
   by_cases status : s.regs.rax = 0#64
   · have run := one s a itest live f0 ha <| one a ok ijne live f1 (hok status) <|
       one ok load iload live f2 hload <| one load t ijump live f3 (hjump status) (.done t)
-    exact ⟨_, t, run, by simp [status], rfl, live, rfl, rfl⟩
+    exact ⟨_, t, run, by simp [status], rfl, live, rfl, rfl, rfl⟩
   · have run := one s a itest live f0 ha <| one a fail ijne live f1 (hfail status) <|
       one fail t ioverflow live f4 (hover status) (.done t)
-    exact ⟨_, t, run, by simp [status], rfl, live, rfl, rfl⟩
+    exact ⟨_, t, run, by simp [status], rfl, live, rfl, rfl, rfl⟩
+
+theorem period_status_equal : PeriodStatusExpected := by
+  intro base anti s live pc img faultTarget resumeTarget
+  obtain ⟨trace, t, run, timing, pc, alive, regs, mem, _⟩ := period_status_with_ambient base anti s live pc img faultTarget resumeTarget
+  exact ⟨trace, t, run, timing, pc, alive, regs, mem⟩
 
 end Quic.SetLossTimer.X86_64

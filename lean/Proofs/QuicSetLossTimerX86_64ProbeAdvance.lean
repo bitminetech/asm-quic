@@ -26,7 +26,15 @@ private theorem jumpSkipped (s : Cpu) (cc : Cc) (disp : Val) (len : Nat) (live :
     step ⟨.jcc cc disp, len⟩ s = {s with rip := s.rip + BitVec.ofNat 64 len} := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, test, Cpu.setRip]
 
-theorem probe_advance_equal : ProbeAdvanceExpected := by
+theorem probe_advance_with_ambient :
+  ∀ (base : Val) (pick : Bool) (s : Cpu),
+    s.ms = none → s.rip = base + (if pick then 222 else 230) → memoryImage base s.mem = image →
+    canonical (base + 230) = true → canonical (base + 101) = true →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧ trace.length ≤ 6 ∧
+      t.rip = base + (if (s.regs.rbp + 1 : Val).toNat < 3 then 101 else 243) ∧ t.ms = none ∧
+      t.regs = {s.regs with
+        rbp := s.regs.rbp + 1
+        r12 := if pick then earlier s.regs.rax s.regs.r12 else s.regs.r12} ∧ t.mem = s.mem ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base pick s live pc img cap230 cap101
   let improved := s.regs.rax.toNat < s.regs.r12.toNat
   let index := s.regs.rbp + 1
@@ -112,22 +120,29 @@ theorem probe_advance_equal : ProbeAdvanceExpected := by
       (exec : step i u = v) {ev : List Event} (rest : Fetched base v ev t) :
       Fetched base u (observe i u :: ev) t :=
     Fetched.next alive fetches (exec.symm ▸ rest)
+  have ambient : Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
+    cases pick <;> rfl
   have suffix := one c d iinc live fd hd <| one d e ilim live fe he <|
     one e t ijb live ff ht (.done t)
   by_cases chosen : pick = true
   · by_cases better : improved
     · have full := one s a icmp live (fa chosen) (ha chosen) <| one a b ijae live fb (hb better) <|
         one b c imov live fc (hc chosen better) suffix
-      exact ⟨_, t, full, by change 6 ≤ 6; decide, rfl, live, rfl, rfl⟩
+      exact ⟨_, t, full, by change 6 ≤ 6; decide, rfl, live, rfl, rfl, ambient⟩
     · have full := one s a icmp live (fa chosen) (ha chosen) <| one a c ijae live fb (hac chosen better) suffix
-      exact ⟨_, t, full, by change 5 ≤ 6; decide, rfl, live, rfl, rfl⟩
+      exact ⟨_, t, full, by change 5 ≤ 6; decide, rfl, live, rfl, rfl, ambient⟩
   · have fromSkip : c = s := by
       have loc : s.rip = base + 230 := by rw [pc]; simp [chosen]
-      simp only [c, chosen, if_false]
+      simp only [c, chosen]
       rw [← loc]
       cases s
       rfl
     have full : Fetched base s _ t := fromSkip ▸ suffix
-    exact ⟨_, t, full, by change 3 ≤ 6; decide, rfl, live, rfl, rfl⟩
+    exact ⟨_, t, full, by change 3 ≤ 6; decide, rfl, live, rfl, rfl, ambient⟩
+
+theorem probe_advance_equal : ProbeAdvanceExpected := by
+  intro base pick s live pc img cap230 cap101
+  obtain ⟨trace, t, run, timing, pc, alive, regs, mem, _⟩ := probe_advance_with_ambient base pick s live pc img cap230 cap101
+  exact ⟨trace, t, run, timing, pc, alive, regs, mem⟩
 
 end Quic.SetLossTimer.X86_64

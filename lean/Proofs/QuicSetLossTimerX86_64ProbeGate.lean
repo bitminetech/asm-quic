@@ -60,7 +60,13 @@ private theorem handshakeMasked (word : Val) :
       simpa [handshakeBit] using clear
     · simp [h]
 
-theorem probe_gate_equal : ProbeGateExpected := by
+theorem probe_gate_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = lookupAt base true 21 → memoryImage base s.mem = image →
+    canonical (base + 160) = true → canonical (base + 230) = true →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧ trace.length ≤ 9 ∧
+      t.rip = base + (if eligible s then 160 else 230) ∧ t.ms = none ∧
+      t.regs = {s.regs with rax := spaceAddress s, r13 := spaceAddress s} ∧ t.mem = s.mem ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc img enterProbe skipProbe
   have pc122 : s.rip = base + 122 := pc
   let selected := spaceAddress s
@@ -190,7 +196,7 @@ theorem probe_gate_equal : ProbeGateExpected := by
     have run := first (one d t t i4 live f4 (testFlight noFlight) (.done t))
     have blocked : ¬eligible s := fun e => e.1 noFlight
     have loc : t.rip = base + (if eligible s then 160 else 230) := by rw [if_neg blocked]; rfl
-    refine ⟨_, t, run, ?_, loc, live, rfl, rfl⟩
+    refine ⟨_, t, run, ?_, loc, live, rfl, rfl, rfl⟩
     change 5 ≤ 9
     decide
   · have through {t : Cpu} {trace : List Event} (tail : Fetched base g trace t) :=
@@ -205,7 +211,7 @@ theorem probe_gate_equal : ProbeGateExpected := by
         have loc : t.rip = base + (if eligible s then 160 else 230) := by
           rw [if_pos allowed]
           rfl
-        refine ⟨_, t, run, ?_, loc, live, rfl, rfl⟩
+        refine ⟨_, t, run, ?_, loc, live, rfl, rfl, rfl⟩
         change 9 ≤ 9
         decide
       · have blocked : ¬eligible s := fun e => e.2.elim (fun h => h application) checked
@@ -215,7 +221,7 @@ theorem probe_gate_equal : ProbeGateExpected := by
         have loc : t.rip = base + (if eligible s then 160 else 230) := by
           rw [if_neg blocked]
           rfl
-        refine ⟨_, t, run, ?_, loc, live, rfl, rfl⟩
+        refine ⟨_, t, run, ?_, loc, live, rfl, rfl, rfl⟩
         change 9 ≤ 9
         decide
     · have allowed : eligible s := ⟨noFlight, Or.inl application⟩
@@ -224,8 +230,13 @@ theorem probe_gate_equal : ProbeGateExpected := by
       have loc : t.rip = base + (if eligible s then 160 else 230) := by
         rw [if_pos allowed]
         rfl
-      refine ⟨_, t, run, ?_, loc, live, rfl, rfl⟩
+      refine ⟨_, t, run, ?_, loc, live, rfl, rfl, rfl⟩
       change 7 ≤ 9
       decide
+
+theorem probe_gate_equal : ProbeGateExpected := by
+  intro base s live pc img enterProbe skipProbe
+  obtain ⟨trace, t, run, timing, pc, alive, regs, mem, _⟩ := probe_gate_with_ambient base s live pc img enterProbe skipProbe
+  exact ⟨trace, t, run, timing, pc, alive, regs, mem⟩
 
 end Quic.SetLossTimer.X86_64

@@ -30,7 +30,19 @@ private theorem callTarget (base : Val) (probe : Bool) :
   cases probe <;>
     simp only [lookupAt, lookupStart, displacement, spaceBase, BitVec.add_assoc] <;> rfl
 
-theorem lookup_call_equal : LookupCallExpected := by
+theorem lookup_call_with_ambient :
+  ∀ (base : Val) (probe : Bool) (s : Cpu),
+    s.ms = none → s.rip = lookupAt base probe 0 → memoryImage base s.mem = image →
+    apart base image.length (s.regs.rsp - 8) 16 →
+    canonical (spaceBase base) = true →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧
+      trace = [(lookupAt base probe 0, none, none), (lookupAt base probe 3, none, some (s.regs.rsp, 8)),
+        (lookupAt base probe 7, none, none), (lookupAt base probe 11, none, none),
+        (lookupAt base probe 16, none, some (s.regs.rsp - 8, 8))] ∧
+      t.rip = spaceBase base ∧ t.ms = none ∧ t.regs = {s.regs with
+        rsp := s.regs.rsp - 8, rdi := s.regs.rsp, rsi := s.regs.rsp + 8} ∧
+      t.mem = (s.mem.writeSize .q s.regs.rsp s.regs.rbp).writeSize .q
+        (s.regs.rsp - 8) (lookupAt base probe 21) ∧ memoryImage base t.mem = image ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base probe s live pc img distinct target
   have zero : s.regs.rsp - 8 + BitVec.ofNat 64 8 = s.regs.rsp := by bv_omega
   have indexApart : apart base image.length s.regs.rsp 8 := by
@@ -98,8 +110,13 @@ theorem lookup_call_equal : LookupCallExpected := by
     Fetched.next alive fetches (exec.symm ▸ rest)
   have run := one s a i0 live f0 ha <| one a b i1 live f1 hb <| one b c i2 live f2 hc <|
     one c d i3 live f3 hd <| one d t i4 live f4 ht (.done t)
-  refine ⟨_, t, run, ?_, rfl, live, rfl, rfl, hn⟩
+  refine ⟨_, t, run, ?_, rfl, live, rfl, rfl, hn, rfl⟩
   simp [observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get,
     i0, i1, i2, i3, i4, a, b, c, d, pc]
+
+theorem lookup_call_equal : LookupCallExpected := by
+  intro base probe s live pc img distinct target
+  obtain ⟨trace, t, run, observed, pc, alive, regs, mem, loaded, _⟩ := lookup_call_with_ambient base probe s live pc img distinct target
+  exact ⟨trace, t, run, observed, pc, alive, regs, mem, loaded⟩
 
 end Quic.SetLossTimer.X86_64

@@ -15,7 +15,12 @@ private theorem fetchOffset (base : Val) (s : Cpu) (off : Nat) (i : Instr)
   have cancels : base + BitVec.ofNat 64 off - base = BitVec.ofNat 64 off := by bv_omega
   rwa [cancels, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
 
-theorem clock_load_equal : ClockLoadExpected := by
+theorem clock_load_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = statusAt base true 19 → memoryImage base s.mem = image →
+    ∃ t, Fetched base s [(base + 311, some (s.regs.rsp + 16, 8), none)] t ∧
+      t.rip = base + 316 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with rcx := s.mem.readSize .q (s.regs.rsp + 16)} ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc img
   have loc : s.rip = base + 311 := pc
   let t : Cpu := {s with rip := base + 316, regs := {s.regs with rcx := s.mem.readSize .q (s.regs.rsp + 16)}}
@@ -28,7 +33,12 @@ theorem clock_load_equal : ClockLoadExpected := by
   have ran : Fetched base s [observe instruction s] t := .next live read (stepEq.symm ▸ .done t)
   have event : observe instruction s = (base + 311, some (s.regs.rsp + 16, 8), none) := by
     simp [instruction, observe, Quic.PTOPeriod.X86_64.observe, loc, Ea.addr, Ea.offset, Regs.get]
-  exact ⟨t, event ▸ ran, rfl, live, rfl, rfl⟩
+  exact ⟨t, event ▸ ran, rfl, live, rfl, rfl, rfl⟩
+
+theorem clock_load_equal : ClockLoadExpected := by
+  intro base s live pc img
+  obtain ⟨t, run, pc, alive, mem, regs, _⟩ := clock_load_with_ambient base s live pc img
+  exact ⟨t, run, pc, alive, mem, regs⟩
 
 theorem anti_commit_equal : AntiCommitExpected := by
   intro base s live pc img

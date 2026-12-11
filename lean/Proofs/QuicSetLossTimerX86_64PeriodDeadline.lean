@@ -52,24 +52,37 @@ private theorem clock_scratch (s : Cpu) : apart (savedClockAddress s) 8 (periodF
   intro i hi j hj eq
   exact separateOffset (periodFrame s) (i := 0) (j := 24) (m := 24) (n := 8)
     (by decide) (by decide) j hj i hi (by simpa only [BitVec.add_zero] using eq.symm)
-theorem period_deadline_equal : PeriodDeadlineExpected := by
+theorem period_deadline_with_ambient :
+  ∀ base anti s r w x, PeriodEntry base anti s r w x →
+    canonical (statusAt base anti 12) = true → canonical (statusAt base anti 19) = true →
+    canonical (clampAt base anti 8) = true → canonical (clampAt base anti 15) = true →
+    apart (periodOriginAddress anti s) 8 (periodFrame s) 24 →
+    ∃ trace t, AllFetched base s trace t ∧ trace.length ≤ 46 ∧
+      t.rip = clampAt base anti 15 ∧ t.ms = none ∧
+      t.regs.rsp = s.regs.rsp ∧
+      t.regs.rax = deadline (s.mem.readSize .q (periodOriginAddress anti s))
+        ((Quic.PTOPeriod.result (periodWords s anti)).2.getD unset).toNat ∧
+      Quic.PTOPeriod.X86_64.nonvolatile t = Quic.PTOPeriod.X86_64.nonvolatile s ∧
+      t.mem = periodResultMemory base anti s ∧ memoryImage base t.mem = image ∧
+      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base anti s r w x admit statusTarget ready addTarget doneTarget originFrame
-  obtain ⟨prefixTrace, u, prefixRun, prefixBound, atReady, uLive, uSP, uPeriod, uKept, uMem, uImg⟩ :=
-    period_result_equal base anti s r w x admit statusTarget ready
+  obtain ⟨prefixTrace, u, prefixRun, prefixBound, atReady, uLive, uSP, uPeriod, uKept, uMem, uImg, uAmbient⟩ :=
+    period_result_with_ambient base anti s r w x admit statusTarget ready
   have prepare : ∃ trace v, Fetched base u trace v ∧ trace.length ≤ 1 ∧
       v.rip = base + BitVec.ofNat 64 (addOffset anti) ∧ v.ms = none ∧
       v.regs.rsp = s.regs.rsp ∧ v.regs.rax = u.regs.rax ∧ nonvolatile v = nonvolatile s ∧
-      originAddress anti v = periodOriginAddress anti s ∧ v.mem = u.mem := by
+      originAddress anti v = periodOriginAddress anti s ∧ v.mem = u.mem ∧
+      Quic.PTOPeriod.X86_64.ambient v = Quic.PTOPeriod.X86_64.ambient u := by
     cases anti
     · have r13 : u.regs.r13 = s.regs.r13 := congrArg (·.2.2.2.1) uKept
       have origin : originAddress false u = periodOriginAddress false s := by
         simp only [originAddress, periodOriginAddress, Bool.false_eq_true, if_false, r13]
-      exact ⟨[], u, .done u, by decide, atReady, uLive, uSP, rfl, uKept, origin, rfl⟩
-    · obtain ⟨v, run, pc, alive, mem, regs⟩ := clock_load_equal base u uLive atReady uImg
+      exact ⟨[], u, .done u, by decide, atReady, uLive, uSP, rfl, uKept, origin, rfl, rfl⟩
+    · obtain ⟨v, run, pc, alive, mem, regs, ambient⟩ := clock_load_with_ambient base u uLive atReady uImg
       have clock : u.mem.readSize .q (u.regs.rsp + 16) = s.mem.readSize .q (savedClockAddress s) := by
         rw [uSP, uMem]
         exact period_result_stableWord base true s (savedClockAddress s) (clock_scratch s)
-      refine ⟨_, v, run, Nat.le_refl 1, pc, alive, ?_, ?_, ?_, ?_, mem⟩
+      refine ⟨_, v, run, Nat.le_refl 1, pc, alive, ?_, ?_, ?_, ?_, mem, ambient⟩
       · rw [regs]
         exact uSP
       · rw [regs]
@@ -77,12 +90,12 @@ theorem period_deadline_equal : PeriodDeadlineExpected := by
         rw [regs]
         exact uKept
       · simpa [originAddress, periodOriginAddress, regs] using clock
-  obtain ⟨readyTrace, v, readyRun, readyBound, vPC, vLive, vSP, vPeriod, vKept, vOrigin, vMem⟩ := prepare
+  obtain ⟨readyTrace, v, readyRun, readyBound, vPC, vLive, vSP, vPeriod, vKept, vOrigin, vMem, vAmbient⟩ := prepare
   have vImg : memoryImage base v.mem = image := vMem ▸ uImg
-  obtain ⟨tailTrace, t, tailRun, tailBound, tPC, tLive, tRegs, tMem⟩ :=
-    deadline_equal base anti v vLive vPC vImg addTarget doneTarget
+  obtain ⟨tailTrace, t, tailRun, tailBound, tPC, tLive, tRegs, tMem, tAmbient⟩ :=
+    deadline_with_ambient base anti v vLive vPC vImg addTarget doneTarget
   refine ⟨_, t, (prefixRun.append (.ofTimer readyRun)).append (.ofTimer tailRun),
-    ?_, tPC, tLive, ?_, ?_, ?_, tMem.trans (vMem.trans uMem), tMem ▸ vImg⟩
+    ?_, tPC, tLive, ?_, ?_, ?_, tMem.trans (vMem.trans uMem), tMem ▸ vImg, tAmbient.trans (vAmbient.trans uAmbient)⟩
   · simp only [List.length_append]
     omega
   · rw [tRegs]
@@ -92,5 +105,11 @@ theorem period_deadline_equal : PeriodDeadlineExpected := by
   · unfold nonvolatile at *
     rw [tRegs]
     exact vKept
+
+theorem period_deadline_equal : PeriodDeadlineExpected := by
+  intro base anti s r w x admit statusTarget ready addTarget doneTarget originFrame
+  obtain ⟨trace, t, run, timing, pc, live, sp, value, kept, mem, loaded, _⟩ :=
+    period_deadline_with_ambient base anti s r w x admit statusTarget ready addTarget doneTarget originFrame
+  exact ⟨trace, t, run, timing, pc, live, sp, value, kept, mem, loaded⟩
 
 end Quic.SetLossTimer.X86_64

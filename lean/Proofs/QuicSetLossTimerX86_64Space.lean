@@ -158,7 +158,18 @@ open Quic.PTOPeriod (apart)
 open Quic.CloseTimer.X86_64 (foldRead subApart separateOffset stableWord read_write_word)
 open Quic.Space.X86_64 (nonvolatile)
 
-theorem lookup_return_equal : LookupReturnExpected := by
+theorem lookup_return_with_ambient :
+  ∀ base probe s, LookupEntry base probe s →
+    ∃ timerTrace leafTrace u t,
+      Fetched base s timerTrace u ∧
+      Quic.Space.X86_64.Fetched (spaceBase base) u leafTrace t ∧
+      timerTrace.length + leafTrace.length = 11 ∧
+      t.rip = lookupAt base probe 21 ∧ t.regs.rsp = s.regs.rsp ∧
+      t.ms = none ∧ t.regs.rax = 0 ∧ nonvolatile t = nonvolatile s ∧
+      t.mem = ((s.mem.writeSize .q s.regs.rsp s.regs.rbp).writeSize .q
+        (s.regs.rsp - 8) (lookupAt base probe 21)).writeSize .q
+        (s.regs.rsp + 8) (Quic.Space.Registered.result s.regs.rbp) ∧
+      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base probe s e
   let stack := s.regs.rsp - 8
   let cap := lookupAt base probe 21
@@ -188,8 +199,8 @@ theorem lookup_return_equal : LookupReturnExpected := by
   have stackOutput : apart stack 8 (s.regs.rsp + 8) 8 := by
     simpa only [BitVec.add_zero, outputAt] using
       separateOffset stack (i := 0) (j := 16) (m := 8) (n := 8) (by decide) (by decide)
-  obtain ⟨timerTrace, u, run, timerObs, uLoc, uLive, uRegs, uMem, _⟩ :=
-    lookup_call_equal base probe s e.live e.pc e.timerImage timer16 e.target
+  obtain ⟨timerTrace, u, run, timerObs, uLoc, uLive, uRegs, uMem, _, uAmbient⟩ :=
+    lookup_call_with_ambient base probe s e.live e.pc e.timerImage timer16 e.target
   have leafImage : Quic.Space.X86_64.memoryImage (spaceBase base) u.mem =
       Quic.Space.Registered.image .linuxX86 := by
     rw [← e.leafImage]
@@ -224,9 +235,9 @@ theorem lookup_return_equal : LookupReturnExpected := by
     · intro i j hi hj
       rw [uRegs]
       exact leafOutput i hi j hj
-  obtain ⟨leafTrace, t, leafRun, leafObs, tMem, tLoc, tRsp, tLive, tStatus, tRegs, _⟩ :=
+  obtain ⟨leafTrace, t, leafRun, leafObs, tMem, tLoc, tRsp, tLive, tStatus, tRegs, tAmbient⟩ :=
     SpaceLeaf.equal _ u leafEntry
-  refine ⟨timerTrace, leafTrace, u, t, run, leafRun, ?_, ?_, ?_, tLive, tStatus, ?_, ?_⟩
+  refine ⟨timerTrace, leafTrace, u, t, run, leafRun, ?_, ?_, ?_, tLive, tStatus, ?_, ?_, ?_⟩
   · rw [timerObs, leafObs]
     rfl
   · rw [tLoc, leafReturnWord]
@@ -236,5 +247,12 @@ theorem lookup_return_equal : LookupReturnExpected := by
     unfold nonvolatile
     rw [uRegs]
   · rw [tMem, leafIndexWord, uMem, uRegs]
+  · exact tAmbient.trans uAmbient
+
+theorem lookup_return_equal : LookupReturnExpected := by
+  intro base probe s entry
+  obtain ⟨timerTrace, leafTrace, called, t, timerRun, leafRun, timing, pc, sp, live, status, kept, mem, _⟩ :=
+    lookup_return_with_ambient base probe s entry
+  exact ⟨timerTrace, leafTrace, called, t, timerRun, leafRun, timing, pc, sp, live, status, kept, mem⟩
 
 end Quic.SetLossTimer.X86_64

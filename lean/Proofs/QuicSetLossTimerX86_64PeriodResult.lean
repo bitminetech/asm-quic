@@ -51,10 +51,19 @@ theorem period_result_image (base : Val) (anti : Bool) (s : Cpu)
   | some v => exact success v
   | none => exact fallback
 
-theorem period_result_equal : PeriodResultExpected := by
+theorem period_result_with_ambient :
+  ∀ base anti s r w x, PeriodEntry base anti s r w x →
+    canonical (statusAt base anti 12) = true → canonical (statusAt base anti 19) = true →
+    ∃ trace t, AllFetched base s trace t ∧ trace.length ≤ 40 ∧
+      t.rip = statusAt base anti 19 ∧ t.ms = none ∧
+      t.regs.rsp = s.regs.rsp ∧
+      t.regs.rax = (Quic.PTOPeriod.result (periodWords s anti)).2.getD unset ∧
+      Quic.PTOPeriod.X86_64.nonvolatile t = Quic.PTOPeriod.X86_64.nonvolatile s ∧
+      t.mem = periodResultMemory base anti s ∧ memoryImage base t.mem = image ∧
+      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base anti s r w x admit statusTarget periodReady
   obtain ⟨callTrace, leafTrace, u, v, callRun, periodRun, nCall, nPeriod, returnPC, returnSP,
-    returnLive, code, kept, _, mem⟩ := period_return_equal base anti s r w x admit
+    returnLive, code, kept, ambient, mem⟩ := period_return_equal base anti s r w x admit
   have resultMem : v.mem = periodResultMemory base anti s := mem
   have img : memoryImage base v.mem = image := by
     rw [resultMem]
@@ -78,9 +87,9 @@ theorem period_result_equal : PeriodResultExpected := by
       exact read_write_word _ _ _
     · change (if 2#64 = 0#64 then (preparePeriod base anti s).readSize .q (s.regs.rsp + 8) else unset) = unset
       rw [if_neg (by decide : 2#64 ≠ 0#64)]
-  obtain ⟨readyTrace, t, readyRun, bound, readyPC, readyLive, readyRegs, readyMem⟩ :=
-    period_status_equal base anti v returnLive returnPC img statusTarget periodReady
-  refine ⟨callTrace ++ leafTrace ++ readyTrace, t, ?_, ?_, readyPC, readyLive, ?_, ?_, ?_, ?_, ?_⟩
+  obtain ⟨readyTrace, t, readyRun, bound, readyPC, readyLive, readyRegs, readyMem, readyAmbient⟩ :=
+    period_status_with_ambient base anti v returnLive returnPC img statusTarget periodReady
+  refine ⟨callTrace ++ leafTrace ++ readyTrace, t, ?_, ?_, readyPC, readyLive, ?_, ?_, ?_, ?_, ?_, readyAmbient.trans ambient⟩
   · rw [List.append_assoc]
     have tail : AllFetched base v readyTrace t := by
       simpa using AllFetched.timer readyRun (AllFetched.done t)
@@ -98,5 +107,11 @@ theorem period_result_equal : PeriodResultExpected := by
   · exact readyMem.trans resultMem
   · rw [readyMem]
     exact img
+
+theorem period_result_equal : PeriodResultExpected := by
+  intro base anti s r w x admit statusTarget ready
+  obtain ⟨trace, t, run, timing, pc, live, sp, value, kept, mem, loaded, _⟩ :=
+    period_result_with_ambient base anti s r w x admit statusTarget ready
+  exact ⟨trace, t, run, timing, pc, live, sp, value, kept, mem, loaded⟩
 
 end Quic.SetLossTimer.X86_64
