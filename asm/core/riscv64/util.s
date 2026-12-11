@@ -469,14 +469,24 @@ LOCAL_FUNCTION quic_stream_at
     ret
 END_FUNCTION quic_stream_at
 
-/* quic_stream_index(stream) -> the slot index of a stream. A leaf. */
+/* Map a stream slot offset to its index in the stream table.
+ * All three operands are pointers to u64 words. For a valid slot the delta
+ * is 352 * index, with index < 2^20. Since 352 * 762601 = 2^28 + 96,
+ * multiplying by 762601 and shifting right by 28 recovers the index.
+ */
+.if S_SIZE != 352
+.error "quic_stream_index reciprocal requires a 352-byte stride"
+.endif
 LOCAL_FUNCTION quic_stream_index
     UNWIND_END_PROLOGUE
-    ld      a1, ST_STREAM_OFF(s9)
-    add     a1, s9, a1
-    sub     a0, a0, a1
-    li      a1, S_SIZE
-    divu    a0, a0, a1
+    ld      a3, 0(a1)
+    ld      a4, 0(a0)
+    sub     a3, a3, a4
+    li      a5, 762601
+    mul     a3, a3, a5
+    srli    a3, a3, 28
+    sd      a3, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION quic_stream_index
 

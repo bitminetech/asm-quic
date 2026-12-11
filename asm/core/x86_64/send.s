@@ -896,7 +896,14 @@ END_FUNCTION quic_app_frames
 LOCAL_FUNCTION quic_stream_out
     ENTER   0, 64
     mov     %rdi, %rbp
+    mov     %rbp, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    lea     ST_STREAM_OFF(%r15), %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_stream_index
+    mov     40(%rsp), %rax
     mov     %rax, SC_SLOT(%r14)
     /* RESET_STREAM: id, our code, the final size (the bytes written) */
     testq   $SF_RESET_SEND, S_FLAGS(%rbp)

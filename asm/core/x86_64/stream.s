@@ -54,8 +54,14 @@ LOCAL_FUNCTION quic_stream_new
 2:  mov     %rax, S_TX_MAX(%r13)
     mov     C_STREAM_HEAD(%rbx), %rax
     mov     %rax, S_NEXT(%r13)
-    mov     %r13, %rdi
+    mov     %r13, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    lea     ST_STREAM_OFF(%r15), %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_stream_index
+    mov     40(%rsp), %rax
     mov     %rax, C_STREAM_HEAD(%rbx)
     mov     %r13, %rax
 9:  LEAVE   CONN_PTR_LOCALS
@@ -86,9 +92,15 @@ LOCAL_FUNCTION quic_stream_free
     mov     %rax, S_RX_HEAD(%rbp)
     call    quic_heap_free
     jmp     2b
-3:  mov     %rbp, %rdi                      /* unlink */
+3:  /* Unlink using the stream table index. */
+    mov     %rbp, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    lea     ST_STREAM_OFF(%r15), %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_stream_index
-    mov     %rax, %r13
+    mov     40(%rsp), %r13
     mov     C_STREAM_HEAD(%r12), %rax
     cmp     %r13, %rax
     jne     4f

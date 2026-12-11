@@ -50,8 +50,13 @@ LOCAL_FUNCTION quic_stream_new
 2:  sd      t0, S_TX_MAX(s4)
     LDX     t0, s1, C_STREAM_HEAD
     sd      t0, S_NEXT(s4)
-    mv      a0, s4
+    sub     t0, s4, s9
+    sd      t0, FL(sp)
+    addi    a0, s9, ST_STREAM_OFF
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_stream_index
+    ld      a0, (FL + 8)(sp)
     SDX     a0, s1, C_STREAM_HEAD
     mv      a0, s4
 9:  LEAVE   CONN_PTR_LOCALS
@@ -82,9 +87,14 @@ LOCAL_FUNCTION quic_stream_free
     sd      t0, S_RX_HEAD(s2)
     call    quic_heap_free
     j       2b
-3:  mv      a0, s2                          # unlink
+3:  /* Unlink using the stream table index. */
+    sub     t0, s2, s9
+    sd      t0, FL(sp)
+    addi    a0, s9, ST_STREAM_OFF
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_stream_index
-    mv      s4, a0
+    ld      s4, (FL + 8)(sp)
     LDX     t0, s3, C_STREAM_HEAD
     bne     t0, s4, 4f
     ld      t1, S_NEXT(s2)

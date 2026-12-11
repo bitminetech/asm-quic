@@ -885,8 +885,13 @@ END_FUNCTION quic_app_frames
 LOCAL_FUNCTION quic_stream_out
     ENTER   0, 64
     mov     x20, x0
+    sub     x9, x20, x27
+    str     x9, [sp]
+    add     x0, x27, #ST_STREAM_OFF
+    add     x1, sp, #0
+    add     x2, sp, #8
     bl      quic_stream_index
-    mov     x25, x0
+    ldr     x25, [sp, #8]
     /* RESET_STREAM: id, our code, the final size (the bytes written) */
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RESET_SEND
