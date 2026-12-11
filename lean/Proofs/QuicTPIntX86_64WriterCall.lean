@@ -15,7 +15,7 @@ private theorem addNat (base : Val) (i j : Nat) :
     address (address base i) j = address base (i+j) := by
   simp [address, BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem readApart (m : Mem) (sp : Val) (idx other : Nat) (val : Val)
+theorem readApart (m : Mem) (sp : Val) (idx other : Nat) (val : Val)
     (sep : idx+8 ≤ other ∨ other+8 ≤ idx) (high : idx+8 ≤ 112 ∧ other+8 ≤ 112) :
     (m.writeSize .q (address sp other) val).readSize .q (address sp idx) =
       m.readSize .q (address sp idx) := by
