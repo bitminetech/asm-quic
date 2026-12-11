@@ -82,16 +82,20 @@ def PrefixExpected : Prop :=
 
 def timerScratch (s : State) : List (Word × Word) :=
   let f := Quic.CloseTimer.ARM64.stackBase s
-  let w := Quic.CloseTimer.ARM64.ptoInputs s
-  [(f, ptr s 29), (f + 8, ptr s 30), (f + 16, ptr s 0), (f + 24, ptr s 1), (f + 32, 2)] ++
-    ((Quic.PTOPeriodUncapped.result w).2.toList.map fun period => (f + 40, period))
+  [(f, ptr s 29), (f + 8, ptr s 30), (f + 16, ptr s 0), (f + 24, ptr s 1), (f + 32, 2)]
+
+def scratchResult (s : State) : List (Word × Word) :=
+  ((Quic.PTOPeriodUncapped.result (Quic.CloseTimer.ARM64.ptoInputs s)).2.toList.map fun period =>
+    (Quic.CloseTimer.ARM64.stackBase s + 40, period))
 
 def expectedMemory (s : State) : Memory :=
   let stores := (outcome s.mem.read64 (ptr s 0) (ptr s 2) (ptr s 1)).2
   if 4 ≤ (lifecycle s).toNat then s.mem
   else
     let beforeTimer := if lifecycle s = 3 then 2 else 3
-    applyStores s.mem (stores.take beforeTimer ++ timerScratch s ++ stores.drop beforeTimer)
+    let timer := stores.drop beforeTimer
+    applyStores s.mem
+      (stores.take beforeTimer ++ timerScratch s ++ timer.take 1 ++ scratchResult s ++ timer.drop 1)
 
 end Quic.ConnDrain.ARM64
 
