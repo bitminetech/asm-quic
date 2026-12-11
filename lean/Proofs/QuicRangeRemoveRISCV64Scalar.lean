@@ -42,12 +42,16 @@ private theorem branchGE (s : RAMMachine) (pc : Address) (imm : BitVec 13) (lhsR
   by_cases h : rhs.toNat ≤ lhs.toNat <;>
     simp [zopz0zKzJ_u, Sail.BitVec.toNatInt, h, run_pure, run_bind, run_read s .PC pc atPC, jump, RETIRE_SUCCESS]
 
-private theorem align_delta (pc d : Address) (a : Sail.BitVec.access pc 0 = 0#1)
+theorem align_lowbit (x : Address) :
+    Sail.BitVec.access x 0 = 0#1 ↔ x.toNat % 2 = 0 := by
+  change BitVec.ofBool (x.getLsbD 0) = 0#1 ↔ _
+  simp [BitVec.getLsbD, Nat.testBit_zero]
+  by_cases h : x.toNat % 2 = 1 <;> simp [h] <;> omega
+
+theorem align_delta (pc d : Address) (a : Sail.BitVec.access pc 0 = 0#1)
     (b : Sail.BitVec.access d 0 = 0#1) : Sail.BitVec.access (pc+d) 0 = 0#1 := by
-  change BitVec.ofBool (pc.getLsbD 0) = 0#1 at a
-  change BitVec.ofBool (d.getLsbD 0) = 0#1 at b
-  change BitVec.ofBool ((pc+d).getLsbD 0) = 0#1
-  bv_decide
+  rw [align_lowbit] at a b ⊢
+  rw [BitVec.toNat_add, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^64), Nat.add_mod, a, b]
 
 set_option linter.unusedSimpArgs false in
 theorem scalar : ScalarExpected := by

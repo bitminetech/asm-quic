@@ -15,15 +15,9 @@ theorem addr_add (c : RunContext) (off width : Nat) :
 
 theorem addr_aligned (c : RunContext) (plat : Platform c) (off : Nat) (even : off % 2 = 0) :
     Sail.BitVec.access (c.addr off) 0 = 0#1 := by
-  have base := plat.baseAligned
-  change BitVec.ofBool (c.base.getLsbD 0) = 0#1 at base
-  have lowB : c.base.getLsbD 0 = false := by
-    cases e : c.base.getLsbD 0 <;> simp_all
-  have lowO : (BitVec.ofNat 64 off).getLsbD 0 = false := by
-    simp [BitVec.getLsbD, Nat.testBit_zero, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^64), even]
-  change BitVec.ofBool ((c.base + BitVec.ofNat 64 off).getLsbD 0) = 0#1
-  generalize BitVec.ofNat 64 off = delta at lowO ⊢
-  bv_decide
+  apply align_delta c.base _ plat.baseAligned
+  rw [align_lowbit]
+  simpa only [BitVec.toNat_ofNat, Nat.mod_mod_of_dvd _ (by decide : 2 ∣ 2^64)] using even
 
 theorem wordAligned (c : RunContext) (plat : Platform c) (a : Address) (h : SpaceWord c.space a) :
     a.toNat % 8 = 0 := by
