@@ -148,10 +148,10 @@ theorem cutoff_read (base : Word) (s : State)
       State.writeReg, State.advancePC, readable]
   rwa [readEffect] at readEdge
 
-private theorem addCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
+theorem addCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
   simp [AddWithCarry64, BitVec.setWidth_add, BitVec.add_comm]
 
-private theorem subtractOne (a : Word) : (AddWithCarry64 a (~~~(1#64)) true).1 = a - 1 :=
+theorem subtractOne (a : Word) : (AddWithCarry64 a (~~~(1#64)) true).1 = a - 1 :=
   subCarry a 1
 
 /-- An entry at or before the cutoff advances the source by one entry,

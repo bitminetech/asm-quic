@@ -119,7 +119,11 @@ theorem fetched_copy (base : Word) (s : State) (pc : s.pc = base + 300)
       (s.readReg64 (.gpr 9) + 16) 8 = true)
     (stableImage : HasImage base (pairMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)))) :
     ∃ after, ScanSteps (program base) s after ∧
-      after.mem = copyMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)) := by
+      after.mem = copyMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)) ∧
+      after.status = .Running ∧ after.pc = base + 316 ∧
+      after.readReg64 (.gpr 25) = s.readReg64 (.gpr 25) ∧
+      after.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) ∧
+      after.readReg64 (.gpr 10) = s.readReg64 (.gpr 10) := by
   let src := s.readReg64 (.gpr 25)
   let dst := s.readReg64 (.gpr 9)
   let pair := ((s.writeReg64 (.gpr 11) (s.mem.read64 src)).writeReg64
@@ -158,10 +162,111 @@ theorem fetched_copy (base : Word) (s : State) (pc : s.pc = base + 300)
   rw [pairEffect] at p0
   rw [readEffect] at p1
   rw [writeEffect] at p2
-  refine ⟨after, .next p0 (.next p1 (.next p2 (.next p3 (.done _)))), ?_⟩
-  have bytes := copy_memory base s readFirst readSecond readInfo writeFirst writeSecond writeInfo
-  simp only [List.foldl_cons, List.foldl_nil, pairEffect, readEffect, writeEffect] at bytes
-  exact bytes
+  have effect : after = (wrote.setMem (wrote.mem.write64 (dst + 16)
+      (s.mem.read64 (src + 16)))).advancePC := by
+    have sameDst : wrote.readReg64 (.gpr 9) = dst := by
+      simp [wrote, read, pair, dst, State.setMem, State.readReg64, State.writeReg64, State.advancePC,
+        RegFile.read, RegFile.write]
+    have sameInfo : wrote.readReg64 (.gpr 13) = s.mem.read64 (src + 16) := by
+      simp [wrote, read, State.setMem, State.readReg64, State.writeReg64, State.advancePC,
+        RegFile.read, RegFile.write]
+    have permission : wrote.mem.canWrite (wrote.readReg64 (.gpr 9) + 16) 8 = true := by
+      rw [sameDst]
+      exact writeInfo
+    change (program base).evalInst copyWriteInfo wrote = _
+    rw [infoStore base wrote permission, sameDst, sameInfo]
+  refine ⟨after, .next p0 (.next p1 (.next p2 (.next p3 (.done _)))), ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · have bytes := copy_memory base s readFirst readSecond readInfo writeFirst writeSecond writeInfo
+    simp only [List.foldl_cons, List.foldl_nil, pairEffect, readEffect, writeEffect] at bytes
+    exact bytes
+  · rw [effect]
+    exact running
+  · rw [effect]
+    change wrote.pc + 4 = _
+    rw [pc3, BitVec.add_assoc]
+    rfl
+  · rw [effect]
+    simp [wrote, read, pair, State.setMem, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write]
+  · rw [effect]
+    simp [wrote, read, pair, State.setMem, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write]
+  · rw [effect]
+    simp [wrote, read, pair, State.setMem, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write]
+
+/-- A zero count exits compaction before any source access. A positive count
+enters the fetched copy with its registers and memory intact. -/
+theorem fetched_copy_guard (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 296) :
+    Step (program base) s
+      (s.setPC (if s.readReg64 (.gpr 10) = 0 then base + 332 else base + 300)) := by
+  let guard : Instr := .cbz .W64 false (.gpr 10) 36
+  have edge := transferStep base s ⟨74, by decide +kernel⟩ image running pc guard (by decide +kernel)
+  have effect : (program base).evalInst guard s =
+      s.setPC (if s.readReg64 (.gpr 10) = 0 then base + 332 else base + 300) := by
+    change (if s.readReg64 (.gpr 10) == 0 then s.setPC (s.pc + 36) else s.advancePC) = _
+    by_cases empty : s.readReg64 (.gpr 10) = 0
+    · simp only [empty, beq_self_eq_true, if_true, pc, BitVec.add_assoc]
+      rfl
+    · simp only [beq_iff_eq, empty, if_false]
+      change s.setPC (s.pc + 4) = _
+      rw [pc, BitVec.add_assoc]
+      rfl
+  rwa [effect] at edge
+
+/-- The fetched backedge advances both cursors by one record and reduces the
+remaining count. It leaves memory unchanged. -/
+theorem fetched_copy_advance (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 316) :
+    ∃ out, ScanSteps (program base) s out ∧ out.mem = s.mem ∧
+      out.status = .Running ∧ out.pc = base + 296 ∧
+      out.readReg64 (.gpr 25) = s.readReg64 (.gpr 25) + 24 ∧
+      out.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) + 24 ∧
+      out.readReg64 (.gpr 10) = s.readReg64 (.gpr 10) - 1 := by
+  let src := (s.writeReg64 (.gpr 25) (s.readReg64 (.gpr 25) + 24)).advancePC
+  let dst := (src.writeReg64 (.gpr 9) (s.readReg64 (.gpr 9) + 24)).advancePC
+  let count := (dst.writeReg64 (.gpr 10) (s.readReg64 (.gpr 10) - 1)).advancePC
+  let addSrc : Instr := .addSubImm .W64 .ADD (.gpr 25) (.gpr 25) 24 false
+  let addDst : Instr := .addSubImm .W64 .ADD (.gpr 9) (.gpr 9) 24 false
+  let subCount : Instr := .addSubImm .W64 .SUB (.gpr 10) (.gpr 10) 1 false
+  have pcSrc : src.pc = base + 320 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pcDst : dst.pc = base + 324 := by
+    change src.pc + 4 = _
+    rw [pcSrc, BitVec.add_assoc]
+    rfl
+  have pcCount : count.pc = base + 328 := by
+    change dst.pc + 4 = _
+    rw [pcDst, BitVec.add_assoc]
+    rfl
+  have a := transferStep base s ⟨79, by decide +kernel⟩ image running pc addSrc (by decide +kernel)
+  have b := transferStep base src ⟨80, by decide +kernel⟩ image running pcSrc addDst (by decide +kernel)
+  have c := transferStep base dst ⟨81, by decide +kernel⟩ image running pcDst subCount (by decide +kernel)
+  have d := transferStep base count ⟨82, by decide +kernel⟩ image running pcCount (.b (-32)) (by decide +kernel)
+  have aEffect : (program base).evalInst addSrc s = src := by
+    simp [addSrc, src, Program.evalInst, execInstWithSvc, evalAddSub, State.readReg,
+      State.writeReg, addCarry]
+  have bEffect : (program base).evalInst addDst src = dst := by
+    simp [addDst, src, dst, Program.evalInst, execInstWithSvc, evalAddSub, State.readReg,
+      State.writeReg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, addCarry]
+  have cEffect : (program base).evalInst subCount dst = count := by
+    change (dst.writeReg64 (.gpr 10)
+      (AddWithCarry64 (dst.readReg64 (.gpr 10)) (~~~(1#64)) true).1).advancePC = _
+    rw [subtractOne]
+    simp [src, dst, count, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write]
+  rw [aEffect] at a
+  rw [bEffect] at b
+  rw [cEffect] at c
+  change Step (program base) count (count.setPC (count.pc + (-32))) at d
+  rw [pcCount, BitVec.add_assoc] at d
+  refine ⟨count.setPC (base + 296), .next a (.next b (.next c (.next d (.done _)))),
+    rfl, running, rfl, ?_, ?_, ?_⟩ <;>
+    simp [count, dst, src, State.setPC, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write]
 
 private theorem write64_frame (m : Memory) (p a x : Word)
     (outside : ∀ i < 8, a ≠ p + BitVec.ofNat 64 i) :
