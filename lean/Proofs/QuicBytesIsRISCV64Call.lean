@@ -1,4 +1,4 @@
-import Expected.QuicBytesIsRISCV64Call
+import Expected.QuicBytesIsRISCV64Baseline
 import Proofs.QuicBytesIsRISCV64
 import Proofs.QuicEqualRISCV64Call
 import Proofs.RISCV64StableRAM
@@ -267,8 +267,16 @@ private theorem auxTrans {s t u : RAMMachine} (first : Equal.RISCV64.sameAux s t
   ⟨first.1.trans second.1, first.2.1.trans second.2.1,
    first.2.2.1.trans second.2.2.1, first.2.2.2.trans second.2.2.2⟩
 
-theorem linuxCall : LinuxExpected := by
-  intro load k mapping physicalAt footprint s entry
+theorem checkedTransfer (load : Load .linuxRV) (k : Public) (mapping : LinuxMapping)
+    (physicalAt : Address → Address) (footprint : Nat → Prop) (s : RAMMachine)
+    (entry : Entry load k mapping physicalAt footprint s) :
+    ∃ t, Invocation k.tailEntry s (publicTrace k mapping) t ∧
+      t.regs.get? .PC = some k.resume ∧ t.regs.get? .x10 = some 0 ∧
+      ControlsAgree s t ∧ Equal.RISCV64.sameAux s t ∧
+      t.mem = (patchWord s (physicalAt k.output) (reference mapping.byteAt k.p k.q
+        (mappedBytes mapping k.n 8).toNat (mappedBytes mapping k.m 8).toNat).2).mem ∧
+      (publicTrace k mapping).length ≤ 9 * (mappedBytes mapping k.n 8).toNat + 18 ∧
+      transfer k mapping physicalAt footprint s (publicTrace k mapping) t := by
   let n := mappedBytes mapping k.n 8
   let m := mappedBytes mapping k.m 8
   let atOff := address k.entry
@@ -366,7 +374,7 @@ theorem linuxCall : LinuxExpected := by
       Equal.RISCV64.fetchedCall _ _ _ _ _ ready
     have auxMid : Equal.RISCV64.sameAux s mid := ⟨rfl, rfl, rfl, rfl⟩
     have sameNat : n.toNat = m.toNat := congrArg BitVec.toNat same
-    refine ⟨t, ?_, ret, status, controls_trans frameMid.1 (controlFromTail frame), auxTrans auxMid aux, ?_, ?_⟩
+    refine ⟨t, ?_, ret, status, controls_trans frameMid.1 (controlFromTail frame), auxTrans auxMid aux, ?_, ?_, ?_⟩
     · change mappedBytes mapping k.n 8 = mappedBytes mapping k.m 8 at same
       simpa only [publicTrace, if_pos same, ← List.append_assoc] using Invocation.tail own (atSet _ _) run
     · rw [reference, if_pos sameNat]
@@ -375,6 +383,9 @@ theorem linuxCall : LinuxExpected := by
       simp only [publicTrace, if_pos same, List.length_append, List.length_cons, List.length_nil, List.length_map]
       change (Equal.RISCV64.traceAt (k.equalKey mapping)).length = 9 * (mappedBytes mapping k.n 8).toNat + 10 at bound
       omega
+    · refine ⟨fun no => (no same).elim, fun _ => ⟨_, _, mid, own, ready, run, ?_⟩⟩
+      change mappedBytes mapping k.n 8 = mappedBytes mapping k.m 8 at same
+      simp only [publicTrace, if_pos same, List.append_assoc]
   · let c := Equal.RISCV64.setPCs b (atOff 32)
     let staged := stage c (atOff 32)
     let changed := patchWord staged (physicalAt k.output) 0
@@ -423,11 +434,18 @@ theorem linuxCall : LinuxExpected := by
       have before : Equal.RISCV64.sameAux s staged := ⟨rfl, rfl, rfl, rfl⟩
       have after : Equal.RISCV64.sameAux changed t := ⟨rfl, rfl, rfl, rfl⟩
       exact auxTrans before (auxTrans (patchAux staged _ _) after)
-    refine ⟨t, Invocation.direct own, atSet _ _, ?_, frameT.1, effects, ?_, ?_⟩
+    refine ⟨t, Invocation.direct own, atSet _ _, ?_, frameT.1, effects, ?_, ?_, ?_⟩
     · exact (readSet e _ .x10 (by decide) (by decide)).trans (written d _ .x10 0 (by decide))
     · rw [reference, if_neg diffNat]
       exact patchMemEq staged s _ _ rfl
     · change mappedBytes mapping k.n 8 ≠ mappedBytes mapping k.m 8 at same
       simp [publicTrace, if_neg same]
+    · exact ⟨fun _ => own, fun eq => (same eq).elim⟩
+
+theorem linuxCall : LinuxExpected := by
+  intro load k mapping physicalAt footprint s entry
+  obtain ⟨t, run, pc, status, frame, aux, mem, length, _⟩ :=
+    checkedTransfer load k mapping physicalAt footprint s entry
+  exact ⟨t, run, pc, status, frame, aux, mem, length⟩
 
 end Quic.BytesIs.RISCV64
