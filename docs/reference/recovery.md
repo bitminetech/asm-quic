@@ -1203,7 +1203,7 @@ quic_persistent_congestion(conn, span) -> status
 
 ## Function `quic_set_loss_timer`
 
-Sets the loss detection timer (RFC 9002 section 6.2).
+Sets the loss detection timer. [RFC 9002 §6.2 and Appendix A.8](https://datatracker.ietf.org/doc/html/rfc9002#appendix-A.8)
 
 ### Signature
 
@@ -1226,12 +1226,19 @@ quic_set_loss_timer(conn, now) -> status
 
 - Return `QUIC_OK` and store the earliest armed packet-space loss time in
   the connection's loss timer.
+- When no loss time is armed, cancel the timer for an unvalidated server
+  whose amplification credit cannot accommodate one admitted datagram.
+  Compare `3 × received_bytes` against `transmitted_bytes + 1200` without
+  wrapping either side.
 - If no space has a loss time and the connection is earlier than closing,
   select the earliest probe deadline of a space with ack-eliciting packets in
   flight. The Application space participates only once the handshake is
   confirmed.
-- If no such probe qualifies, a client whose handshake is unconfirmed arms a
-  probe from the supplied timestamp using the Initial PTO duration.
+- With no ack-eliciting packets in flight, arm an anti-deadlock probe for a
+  client only before handshake confirmation and before its first accepted
+  Handshake ACK. Compute the deadline from the supplied timestamp using the
+  Initial/Handshake PTO duration. The expiry handler selects Handshake when
+  usable Handshake keys exist.
 - Leave the timer unset when no loss or probe deadline qualifies.
 - Represent an unset time by the greatest unsigned 64-bit word and saturate
   armed deadlines at the preceding timestamp.
@@ -1243,14 +1250,22 @@ quic_set_loss_timer(conn, now) -> status
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on
-  ARM64, 112 bytes on RISC-V.
+- Stack of its own: 64 bytes on x86-64 including the return address, 80 bytes
+  on ARM64, and 64 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_set_loss_timer`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
+
+### Proofs
+
+- The [RFC 9002 reference](../../lean/Reference/QuicSetLossTimerRFC9002.lean)
+  defines the uncapped duration and scheduler. The
+  [arithmetic proof](../../lean/Proofs/QuicSetLossTimerAmplification.lean)
+  shows that comparing the widened words implements the credit test.
+  Whole-function equality for the corrected timer is pending.
 
 ## Function `quic_on_loss_timer`
 
