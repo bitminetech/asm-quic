@@ -560,6 +560,9 @@ LOCAL_FUNCTION quic_on_ack
     addi    a0, a0, (C_CC_BASE - 2047)
     addi    a1, sp, (FL + OA_SAVE)
     addi    a2, sp, (FL + OA_SAVE + 8)
+    /* Use the idle RTT delay slot until the pre-ACK producer is wired. */
+    sd      zero, (FL + OA_RTT_DELAY)(sp)
+    addi    a3, sp, (FL + OA_RTT_DELAY)
     call    quic_cc_acked
     /* ACK bookkeeping has committed. On arithmetic failure the window is preserved. */
     j       3b
@@ -807,12 +810,16 @@ END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
 
-/* quic_cc_acked(cc, sent_time, size) -> status. See docs/reference/recovery.md. */
+/* quic_cc_acked(cc, sent_time, size, window_underused) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_acked
     UNWIND_END_PROLOGUE
     .option push
     .option norvc
-    ld      a1, 0(a1)
+    ld      a3, 0(a3)
+    beqz    a3, 7f
+    li      a0, QUIC_OK
+    ret
+7:  ld      a1, 0(a1)
     ld      a3, CC_RECOVERY(a0)
     bgeu    a3, a1, 9f
     ld      a2, 0(a2)

@@ -591,6 +591,9 @@ LOCAL_FUNCTION quic_on_ack
     lea     C_CC_BASE(%rbx), %rdi
     lea     (32 + OA_SAVE)(%rsp), %rsi
     lea     (32 + OA_SAVE + 8)(%rsp), %rdx
+    /* Use the idle RTT delay slot until the pre-ACK producer is wired. */
+    movq    $0, (32 + OA_RTT_DELAY)(%rsp)
+    lea     (32 + OA_RTT_DELAY)(%rsp), %rcx
     call    quic_cc_acked
     /* ACK bookkeeping has committed. On arithmetic failure the window is preserved. */
     jmp     3b
@@ -860,10 +863,15 @@ END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */
 
-/* quic_cc_acked(cc, sent_time, size) -> status. See docs/reference/recovery.md. */
+/* quic_cc_acked(cc, sent_time, size, window_underused) -> status. See docs/reference/recovery.md. */
 LOCAL_FUNCTION quic_cc_acked
     UNWIND_END_PROLOGUE
-    mov     (%rsi), %rax
+    mov     (%rcx), %rax
+    test    %rax, %rax
+    jz      7f
+    xor     %eax, %eax
+    ret
+7:  mov     (%rsi), %rax
     cmp     CC_RECOVERY(%rdi), %rax
     jbe     9f
     mov     (%rdx), %rax
