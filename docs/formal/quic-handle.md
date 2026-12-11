@@ -62,3 +62,8 @@ Linux ARM64, Linux RV64GC and native macOS ARM64. Inputs include the
 largest valid index for either table and generations spanning zero
 through `UINT32_MAX`. Output sentinels and the full runner and shell
 suites passed on the same four targets.
+
+The independent statement checks matched all seven candidate theorems.
+Their transitive axioms are `propext`, `Quot.sound` and
+`Classical.choice`. Lean 4.29.1 replayed the three proof modules in
+fresh kernels.
