@@ -1,5 +1,6 @@
 import Expected.QuicTPIntX86_64Capacity
 import Proofs.QuicTPIntX86_64Bridge
+import Expected.QuicTPIntX86_64PublicationTrace
 
 namespace Quic.TPInt.X86_64
 
@@ -20,7 +21,16 @@ private theorem carry (a b : Val) (f : Flags) :
     rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt x.isLt]
   simp [Flags.sub, Flags.subCF, Flags.fromResult, Value.uval, Size.mask, masked]
 
-theorem capacity_equal : CapacityExpected := by
+private theorem capacity_runs :
+  ∀ (base : Val) (s : Cpu),
+    s.rip = address base 262 →
+    s.ms = none →
+    memoryImage base s.mem = bytes →
+    canonical (address base 303) = true →
+    ∃ t, Fetched base s (capacityPCs base) t ∧ AddressFetched base s (capacityEvents base) t ∧
+      t.rip = address base (if s.regs.r14.toNat < (stagedLength s).toNat then 303 else 286) ∧
+      t.ms = none ∧ t.mem = s.mem ∧ t.flags.df = s.flags.df ∧
+      t.regs = {s.regs with rax := 1, rdx := stagedLength s, rsi := s.regs.rsp+32} := by
   intro base s pc live image canon
   let start := s.regs.rsp+32
   let len := stagedLength s
@@ -72,13 +82,24 @@ theorem capacity_equal : CapacityExpected := by
     · simp [step, Cpu.stopped, on, Cc.eval, cf, room, branch, Cpu.setRipChecked, Cpu.setRip, canon, t, live]
     · simp [step, Cpu.stopped, on, Cc.eval, cf, room, fall, Cpu.setRip, t, live]
   have run :=
-    fetched_next base s a t _ 262 _ live pc image (by decide) (by decide +kernel) ex0 <|
-    fetched_next base a b t _ 265 _ live rfl image (by decide) (by decide +kernel) ex1 <|
-    fetched_next base b c t _ 270 _ live rfl image (by decide) (by decide +kernel) ex2 <|
-    fetched_next base c d t _ 273 _ live rfl image (by decide) (by decide +kernel) ex3 <|
-    fetched_next base d e t _ 276 _ live rfl image (by decide) (by decide +kernel) ex4 <|
-    fetched_next base e f t _ 281 _ live rfl image (by decide) (by decide +kernel) ex5 <|
-    fetched_next base f t t _ 284 _ live rfl image (by decide) (by decide +kernel) ex6 (.done t)
-  exact ⟨t,run,rfl,live,rfl,rfl,rfl⟩
+    observed_next base s a t _ 262 live pc image (by decide) (by decide +kernel) ex0 <|
+    observed_next base a b t _ 265 live rfl image (by decide) (by decide +kernel) ex1 <|
+    observed_next base b c t _ 270 live rfl image (by decide) (by decide +kernel) ex2 <|
+    observed_next base c d t _ 273 live rfl image (by decide) (by decide +kernel) ex3 <|
+    observed_next base d e t _ 276 live rfl image (by decide) (by decide +kernel) ex4 <|
+    observed_next base e f t _ 281 live rfl image (by decide) (by decide +kernel) ex5 <|
+    observed_next base f t t _ 284 live rfl image (by decide) (by decide +kernel) ex6 ⟨.done t,.done t⟩
+  refine ⟨t,run.1,?_,rfl,live,rfl,rfl,rfl⟩
+  simpa [observeWrapper,capacityEvents,capacityPCs,pc,a,b,c,d,e,f] using run.2
+
+theorem capacity_equal : CapacityExpected := by
+  intro base s pc live image canon
+  obtain ⟨t,run,_,facts⟩ := capacity_runs base s pc live image canon
+  exact ⟨t,run,facts⟩
+
+theorem capacity_trace_equal : CapacityTraceExpected := by
+  intro base s pc live image canon
+  obtain ⟨t,run,events,_⟩ := capacity_runs base s pc live image canon
+  exact ⟨t,run,events⟩
 
 end Quic.TPInt.X86_64
