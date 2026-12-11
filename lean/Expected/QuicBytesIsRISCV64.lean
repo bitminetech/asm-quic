@@ -6,7 +6,7 @@ namespace Quic.BytesIs.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
-open Quic.Equal (Address address)
+open Quic.Equal (address)
 
 abbrev reg (n : BitVec 5) : regidx := .Regidx n
 
