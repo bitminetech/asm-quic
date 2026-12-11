@@ -1,0 +1,3 @@
+lean/Models/QuicRingTidyRVScan.lean
+lean/Expected/QuicRingTidyRVScan.lean
+lean/Expected/QuicRingTidyRVFull.lean
