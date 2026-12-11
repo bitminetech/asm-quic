@@ -1,0 +1,268 @@
+import Proofs.QuicHistoryReserveARM64Fetch
+import Std.Tactic.BVDecide
+
+namespace Quic.HistoryReserve.ARM64
+
+open Arm64
+abbrev Word := BitVec 64
+
+private def flags (a b : Word) : PState :=
+  (AddWithCarry64 a (~~~b) true).2
+
+private theorem unsignedHigher (a b : Word) :
+    ConditionHolds .HI (flags a b) = decide (b < a) := by
+  simp only [flags, ConditionHolds, AddWithCarry64, if_true]
+  bv_decide
+
+private theorem compare (base : Word) (s : State) (a b : BitVec 5) :
+    (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr a) (.gpr b) .LSL 0) s =
+      (s.setPState (flags (s.readReg64 (.gpr a)) (s.readReg64 (.gpr b)))).advancePC := by
+  simp [Program.evalInst, execInstWithSvc, evalAddSub, shiftVal, shift64, State.readReg,
+    State.writeReg, flags, State.writeReg64]
+
+private theorem fetched {base : Word} {state : State} (image : HasImage base state.mem)
+    (running : state.status = .Running) (i : Fin words.length)
+    (pc : state.pc = base + BitVec.ofNat 64 (4 * i.val)) (instruction : Instr)
+    (checked : decode words[i.val] = some instruction) :
+    Step (program base) state ((program base).evalInst instruction state) := by
+  apply Step.exec running
+  rw [pc, fetch_instruction image i, checked]
+
+/-- The cutoff gate leaves memory untouched and jumps to the growth decision
+exactly when the current history entry lies strictly after the oldest endpoint. -/
+theorem cutoff_decision (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 196) :
+    let cmp := (s.setPState (flags (s.readReg64 (.gpr 9)) (s.readReg64 (.gpr 14)))).advancePC
+    let after :=
+      if s.readReg64 (.gpr 14) < s.readReg64 (.gpr 9) then cmp.setPC (base + 216)
+      else cmp.setPC (base + 204)
+    Step (program base) s cmp ∧ Step (program base) cmp after ∧ after.mem = s.mem := by
+  dsimp only
+  let cmp := (s.setPState (flags (s.readReg64 (.gpr 9)) (s.readReg64 (.gpr 14)))).advancePC
+  have compareStep := fetched image running ⟨49, by decide +kernel⟩ pc
+    (.addSubShift .W64 .SUBS .xzr (.gpr 9) (.gpr 14) .LSL 0) (by decide +kernel)
+  rw [compare] at compareStep
+  refine ⟨compareStep, ?_, ?_⟩
+  · have afterCmp : cmp.pc = base + 200 := by
+      change s.pc + 4 = _
+      rw [pc, BitVec.add_assoc]
+      rfl
+    have branchStep := fetched (state := cmp) image running ⟨50, by decide +kernel⟩ afterCmp
+      (.bCond .HI 16) (by decide +kernel)
+    have effect :
+        (program base).evalInst (.bCond .HI 16) cmp =
+          if s.readReg64 (.gpr 14) < s.readReg64 (.gpr 9) then cmp.setPC (base + 216)
+          else cmp.setPC (base + 204) := by
+      change (if ConditionHolds .HI (flags (s.readReg64 (.gpr 9)) (s.readReg64 (.gpr 14))) then
+        cmp.setPC (cmp.pc + 16) else cmp.advancePC) = _
+      rw [unsignedHigher]
+      by_cases high : s.readReg64 (.gpr 14) < s.readReg64 (.gpr 9)
+      · simp only [high, decide_true, if_true, afterCmp, BitVec.add_assoc]
+        rfl
+      · simp only [high, decide_false, Bool.false_eq_true, if_false]
+        change cmp.setPC (cmp.pc + 4) = _
+        rw [afterCmp, BitVec.add_assoc]
+        rfl
+    rwa [effect] at branchStep
+  · split <;> rfl
+
+/-- The first instruction of the history scan tests its remaining count
+before any source load. -/
+theorem cutoff_empty (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 188) (empty : s.readReg64 (.gpr 24) = 0) :
+    Step (program base) s (s.setPC (base + 216)) := by
+  have edge := fetched image running ⟨47, by decide +kernel⟩ pc
+    (.cbz .W64 false (.gpr 24) 28) (by decide +kernel)
+  have effect : (program base).evalInst (.cbz .W64 false (.gpr 24) 28) s =
+      s.setPC (base + 216) := by
+    change (if s.readReg64 (.gpr 24) == 0 then s.setPC (s.pc + 28) else s.advancePC) = _
+    simp only [empty, beq_self_eq_true, if_true, pc, BitVec.add_assoc]
+    rfl
+  rwa [effect] at edge
+
+/-- A nonempty scan loads only the time word of the oldest entry still under
+consideration. The number, space and ACK bit are not read by this gate. -/
+theorem cutoff_read (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 188) (notEmpty : s.readReg64 (.gpr 24) ≠ 0)
+    (readable : s.mem.canRead (s.readReg64 (.gpr 25) + 8) 8 = true) :
+    Step (program base) s s.advancePC ∧
+    Step (program base) s.advancePC
+      ((s.advancePC.writeReg64 (.gpr 9)
+        (s.mem.read64 (s.readReg64 (.gpr 25) + 8))).advancePC) := by
+  have edge := fetched image running ⟨47, by decide +kernel⟩ pc
+    (.cbz .W64 false (.gpr 24) 28) (by decide +kernel)
+  have effect : (program base).evalInst (.cbz .W64 false (.gpr 24) 28) s =
+      s.advancePC := by
+    change (if s.readReg64 (.gpr 24) == 0 then s.setPC (s.pc + 28) else s.advancePC) = _
+    simp only [beq_iff_eq, notEmpty, if_false]
+  rw [effect] at edge
+  refine ⟨edge, ?_⟩
+  have pc2 : s.advancePC.pc = base + 192 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  let load : Instr := .ldr .W64 .X64 false (.gpr 9) (.Offset (.gpr 25) 8)
+  have readEdge := fetched (state := s.advancePC) image running ⟨48, by decide +kernel⟩ pc2
+    load (by decide +kernel)
+  have readEffect : (program base).evalInst load s.advancePC =
+      ((s.advancePC.writeReg64 (.gpr 9)
+        (s.mem.read64 (s.readReg64 (.gpr 25) + 8))).advancePC) := by
+    change s.mem.canRead (s.regs.read 25#5 + 8#64) 8 = true at readable
+    simp [load, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.readReg64,
+      State.writeReg, State.advancePC, readable]
+  rwa [readEffect] at readEdge
+
+private theorem addCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
+  simp [AddWithCarry64, BitVec.setWidth_add, BitVec.add_comm]
+
+private theorem subtractOne (a : Word) : (AddWithCarry64 a (~~~(1#64)) true).1 = a - 1 := by
+  simp only [AddWithCarry64, if_true, BitVec.sub_eq_add_neg]
+  bv_decide
+
+/-- An entry at or before the cutoff advances the source by one entry,
+reduces the count, and returns to the zero-count test without a state store. -/
+theorem cutoff_skip (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 204) :
+    let advanced := (s.writeReg64 (.gpr 25) (s.readReg64 (.gpr 25) + 24)).advancePC
+    let decremented := (advanced.writeReg64 (.gpr 24) (s.readReg64 (.gpr 24) - 1)).advancePC
+    Step (program base) s advanced ∧
+      Step (program base) advanced decremented ∧
+      Step (program base) decremented (decremented.setPC (base + 188)) := by
+  dsimp only
+  let advanced := (s.writeReg64 (.gpr 25) (s.readReg64 (.gpr 25) + 24)).advancePC
+  let decremented := (advanced.writeReg64 (.gpr 24) (s.readReg64 (.gpr 24) - 1)).advancePC
+  let add : Instr := .addSubImm .W64 .ADD (.gpr 25) (.gpr 25) 24 false
+  let sub : Instr := .addSubImm .W64 .SUB (.gpr 24) (.gpr 24) 1 false
+  have addEffect : (program base).evalInst add s = advanced := by
+    simp [add, advanced, Program.evalInst, execInstWithSvc, evalAddSub, State.readReg,
+      State.writeReg, addCarry]
+  have subEffect : (program base).evalInst sub advanced = decremented := by
+    have kept : advanced.readReg64 (.gpr 24) = s.readReg64 (.gpr 24) := by
+      simp [advanced, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+    change (advanced.writeReg64 (.gpr 24)
+      (AddWithCarry64 (advanced.readReg64 (.gpr 24)) (~~~(1#64)) true).1).advancePC = _
+    rw [subtractOne, kept]
+  have addStep := fetched image running ⟨51, by decide +kernel⟩ pc add (by decide +kernel)
+  rw [addEffect] at addStep
+  refine ⟨addStep, ?_, ?_⟩
+  · have afterAdd : advanced.pc = base + 208 := by
+      change s.pc + 4 = _
+      rw [pc, BitVec.add_assoc]
+      rfl
+    have subStep := fetched (state := advanced) image running ⟨52, by decide +kernel⟩ afterAdd sub
+      (by decide +kernel)
+    rwa [subEffect] at subStep
+  · have afterSub : decremented.pc = base + 212 := by
+      change s.pc + 4 + 4 = _
+      rw [pc, BitVec.add_assoc, BitVec.add_assoc]
+      rfl
+    have jumpStep := fetched (state := decremented) image running ⟨53, by decide +kernel⟩ afterSub
+      (.b (-24)) (by decide +kernel)
+    change Step (program base) decremented (decremented.setPC (decremented.pc + (-24))) at jumpStep
+    rw [afterSub, BitVec.add_assoc] at jumpStep
+    exact jumpStep
+
+inductive ScanSteps (p : Program) : State → State → Prop where
+  | done (s : State) : ScanSteps p s s
+  | next {s t u : State} : Step p s t → ScanSteps p t u → ScanSteps p s u
+
+def timeWords (memory : Memory) (source : Word) : List Word → Prop
+  | [] => True
+  | time :: remaining => memory.canRead (source + 8) 8 = true ∧
+    memory.read64 (source + 8) = time ∧ timeWords memory (source + 24) remaining
+
+/-- The actual fetched scan skips exactly the initial entries at or before the
+cutoff. The source and count at completion describe the same suffix. -/
+theorem fetched_history_scan (base : Word) (s : State) (rows : List Word) (cutoff : Word)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 188)
+    (cutoffAt : s.readReg64 (.gpr 14) = cutoff)
+    (countAt : s.readReg64 (.gpr 24) = BitVec.ofNat 64 rows.length)
+    (bounded : rows.length < 2 ^ 64)
+    (input : timeWords s.mem (s.readReg64 (.gpr 25)) rows) :
+    let suffix := rows.dropWhile (fun t => decide (t ≤ cutoff))
+    ∃ out, ScanSteps (program base) s out ∧ out.pc = base + 216 ∧ out.mem = s.mem ∧
+      out.readReg64 (.gpr 24) = BitVec.ofNat 64 suffix.length ∧
+      out.readReg64 (.gpr 25) =
+        s.readReg64 (.gpr 25) + BitVec.ofNat 64 (24 * (rows.length - suffix.length)) := by
+  induction rows generalizing s with
+  | nil =>
+    have empty : s.readReg64 (.gpr 24) = 0 := countAt
+    refine ⟨s.setPC (base + 216), .next (cutoff_empty base s image running pc empty) (.done _),
+      rfl, rfl, countAt, ?_⟩
+    exact (BitVec.add_zero _).symm
+  | cons time tail ih =>
+    obtain ⟨readable, timeAt, tailInput⟩ := input
+    have nonempty : s.readReg64 (.gpr 24) ≠ 0 := by
+      intro bad
+      have natBad := congrArg BitVec.toNat (countAt.symm.trans bad)
+      simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bounded] at natBad
+      simp at natBad
+    let loaded := ((s.advancePC.writeReg64 (.gpr 9)
+        (s.mem.read64 (s.readReg64 (.gpr 25) + 8))).advancePC)
+    have loadSteps := cutoff_read base s image running pc nonempty readable
+    have loadPC : loaded.pc = base + 196 := by
+      change s.pc + 4 + 4 = _
+      rw [pc, BitVec.add_assoc, BitVec.add_assoc]
+      rfl
+    have loadedTime : loaded.readReg64 (.gpr 9) = time := by
+      simpa [loaded, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+        using timeAt
+    have loadedCutoff : loaded.readReg64 (.gpr 14) = cutoff := by
+      simpa [loaded, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+        using cutoffAt
+    have branch := cutoff_decision base loaded image running loadPC
+    dsimp only at branch
+    rw [loadedTime, loadedCutoff] at branch
+    let cmp := (loaded.setPState (flags time cutoff)).advancePC
+    by_cases later : cutoff < time
+    · have stop : ¬ time ≤ cutoff := BitVec.not_le.mpr later
+      rw [if_pos later] at branch
+      refine ⟨cmp.setPC (base + 216),
+        .next loadSteps.1 (.next loadSteps.2 (.next branch.1 (.next branch.2.1 (.done _)))),
+        rfl, rfl, ?_, ?_⟩
+      · simpa [stop, cmp, loaded, State.readReg64, State.writeReg64, State.advancePC, State.setPC,
+          State.setPState, RegFile.read, RegFile.write] using countAt
+      · simp [stop, cmp, loaded, State.readReg64, State.writeReg64, State.advancePC, State.setPC,
+          State.setPState, RegFile.read, RegFile.write]
+    · have drop : time ≤ cutoff := BitVec.not_lt.mp later
+      rw [if_neg later] at branch
+      let atSkip := cmp.setPC (base + 204)
+      let advanced := (atSkip.writeReg64 (.gpr 25) (atSkip.readReg64 (.gpr 25) + 24)).advancePC
+      let decremented := (advanced.writeReg64 (.gpr 24) (atSkip.readReg64 (.gpr 24) - 1)).advancePC
+      let next := decremented.setPC (base + 188)
+      have skip := cutoff_skip base atSkip image running rfl
+      have nextCutoff : next.readReg64 (.gpr 14) = cutoff := by
+        simpa [next, decremented, advanced, atSkip, cmp, loaded, State.readReg64, State.writeReg64,
+          State.advancePC, State.setPC, State.setPState, RegFile.read, RegFile.write] using cutoffAt
+      have nextCount : next.readReg64 (.gpr 24) = BitVec.ofNat 64 tail.length := by
+        change atSkip.readReg64 (.gpr 24) - 1 = _
+        have same : atSkip.readReg64 (.gpr 24) = s.readReg64 (.gpr 24) := by
+          simp [atSkip, cmp, loaded, State.readReg64, State.writeReg64, State.advancePC, State.setPC,
+            State.setPState, RegFile.read, RegFile.write]
+        rw [same, countAt, List.length_cons, BitVec.ofNat_add]
+        exact BitVec.add_sub_cancel _ 1#64
+      have nextSource : next.readReg64 (.gpr 25) = s.readReg64 (.gpr 25) + 24 := by
+        simp [next, decremented, advanced, atSkip, cmp, loaded, State.readReg64, State.writeReg64,
+          State.advancePC, State.setPC, State.setPState, RegFile.read, RegFile.write]
+      have nextInput : timeWords next.mem (next.readReg64 (.gpr 25)) tail := by
+        rw [nextSource]
+        exact tailInput
+      obtain ⟨out, steps, outPC, outMemory, outCount, outSource⟩ :=
+        ih next image running rfl nextCutoff nextCount (by simp at bounded; omega) nextInput
+      refine ⟨out, .next loadSteps.1 (.next loadSteps.2 (.next branch.1 (.next branch.2.1
+        (.next skip.1 (.next skip.2.1 (.next skip.2.2 steps)))))), outPC, outMemory, ?_, ?_⟩
+      · simpa [drop] using outCount
+      · rw [nextSource] at outSource
+        simp only [List.dropWhile_cons, drop, decide_true, if_true, List.length_cons]
+        have lengthBound : (tail.dropWhile (fun t => decide (t ≤ cutoff))).length ≤ tail.length :=
+          (List.dropWhile_sublist _).length_le
+        have delta : 24 * (tail.length + 1 - (tail.dropWhile (fun t => decide (t ≤ cutoff))).length) =
+            24 + 24 * (tail.length - (tail.dropWhile (fun t => decide (t ≤ cutoff))).length) := by omega
+        rw [delta, BitVec.ofNat_add, ← BitVec.add_assoc]
+        exact outSource
+
+end Quic.HistoryReserve.ARM64
