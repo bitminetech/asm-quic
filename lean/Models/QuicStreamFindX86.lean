@@ -73,4 +73,11 @@ def Executed (entry : Val) (s : Cpu) (offsets : List Nat) (t : Cpu)
     events.map Prod.fst = offsets.map (fun n => entry + BitVec.ofNat 64 n) ∧
     reads events = readWords ∧ writes events = writtenWords
 
+/-- Completion stops on the first arrival at the supplied continuation. -/
+def Complete (entry resume : Val) (s : Cpu) (events : List Event) (t : Cpu) : Prop :=
+  Fetched entry s events t ∧ t.rip = resume ∧ ∀ event ∈ events, event.1 ≠ resume
+
+def saved (s : Cpu) := [s.regs.rbx, s.regs.rbp, s.regs.r12, s.regs.r13, s.regs.r14, s.regs.r15]
+def ambient (s : Cpu) := (s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx, s.flags.df)
+
 end Quic.StreamFind.X86_64
