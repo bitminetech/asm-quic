@@ -655,6 +655,16 @@ quic_copy(dst, src, count) -> status
 - Argument order: `dst`, `src`, `count`.
 - Callers compute the next destination cursor locally. They copy unaligned slices and compact owned buffers inline.
 
+### Scoped verification
+
+The Lean reference snapshots the source span and uses `EthLib.Base.packBytes`
+and `EthLib.Base.readBytes` from ETHLIB commit
+`c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. For Lean 4.29.1 replay, the
+ETHLIB compatibility patch substitutes the theorem names `dif_pos` and
+`dif_neg` for `dite_eq_left` and `dite_eq_right` in the proof of
+`xorByteArray_size`. The byte reference definitions are identical to the
+pinned source.
+
 ## Function `quic_zero`
 
 Zeroes bytes.
