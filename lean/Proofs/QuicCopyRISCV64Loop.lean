@@ -1,6 +1,7 @@
 import Expected.QuicCopyRISCV64Loop
 import Proofs.QuicCopyRISCV64RAM
 import Init.Data.BitVec.Bitblast
+import Std.Tactic.BVDecide
 
 noncomputable section
 set_option maxRecDepth 4096
@@ -219,7 +220,7 @@ private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address}
     (grants : LoopGrants map phy start phase target)
     (reach : Reachable map phy start phase p false) (stop : ¬ needsTransfer p false)
     (targetEven : Sail.BitVec.access target 0 = 0#1) :
-    ∃ out, Replay p.state 3 out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 := by
+    ∃ out, Replay p.state 3 out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ out.mem = p.state.mem := by
   obtain ⟨live, count, even, statusLive, leaveLive, atLink⟩ := grants.finishBytes p reach stop
   have zero : p.remaining = 0 := Classical.byContradiction stop
   let status := setPCs p.state (p.entry + 46#64)
@@ -238,17 +239,25 @@ private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address}
     simpa only [pc46, leave, advanceRegister] using result
   have returned := resumeLink map leave _ target leaveLive.atPC atLink leaveLive.aligned targetEven
     leaveLive.misa leaveLive.supervisor leaveLive.machine leaveLive.user leaveLive.image
-  refine ⟨setPCs leave target, .step branchExit (.step success (.step returned (.done _))), ?_, ?_⟩
+  refine ⟨setPCs leave target, .step branchExit (.step success (.step returned (.done _))), ?_, ?_, rfl⟩
   · exact read_put _ _ _
   · rw [otherViaSetPCs _ _ _ (by decide) (by decide)]
     exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
 
-theorem loopTerminates : LoopTerminationExpected := by
-  intro map physicalAt start eight target targetEven grants
+private theorem loopReachesTerminal (map : LinuxMapping) (physicalAt : Address → Address)
+    (start : LoopInput) (eight : Bool) (target : Address)
+    (targetEven : Sail.BitVec.access target 0 = 0#1)
+    (grants : LoopGrants map physicalAt start eight target) :
+    ∃ n out terminal, Replay start.state n out ∧ n ≤ 7 * start.remaining.toNat + (if eight then 4 else 3) ∧
+      out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
+      Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
+      out.mem = terminal.state.mem := by
   let measure (p : LoopInput) (phase : Bool) := 2 * p.remaining.toNat + if phase then 1 else 0
   have terminate : ∀ p phase, Reachable map physicalAt start eight p phase →
-      ∃ n out, Replay p.state n out ∧ n ≤ 7 * p.remaining.toNat + (if phase then 4 else 3) ∧
-        out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 := by
+      ∃ n out terminal, Replay p.state n out ∧ n ≤ 7 * p.remaining.toNat + (if phase then 4 else 3) ∧
+        out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
+        Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
+        out.mem = terminal.state.mem := by
     intro p phase reach
     generalize eq : measure p phase = k
     induction k using Nat.strongRecOn generalizing p phase with
@@ -267,24 +276,30 @@ theorem loopTerminates : LoopTerminationExpected := by
           cases phase
           · exact byteIteration p map (grants.byte p reach take)
           · exact wordIteration p map (grants.word p reach take)
-        obtain ⟨n, out, rest, bound, ret, status⟩ :=
+        obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory⟩ :=
           ih _ smaller next phase (.transfer reach take) rfl
-        refine ⟨7 + n, out, head.thenDo rest, ?_, ret, status⟩
+        refine ⟨7 + n, out, terminal, head.thenDo rest, ?_, ret, status, reachTerminal, zero, memory⟩
         rw [remain] at bound
         cases phase <;> simp at fits bound ⊢ <;> omega
       · cases phase
-        · obtain ⟨out, replay, ret, status⟩ := finishBytePhase grants reach take targetEven
-          exact ⟨3, out, replay, by simp, ret, status⟩
+        · obtain ⟨out, replay, ret, status, memory⟩ := finishBytePhase grants reach take targetEven
+          exact ⟨3, out, p, replay, by simp, ret, status, reach, Classical.byContradiction take, memory⟩
         · let next := enterTail p
           have smaller : measure next false < k := by
             rw [← eq]
             simp [measure, next, enterTail]
-          obtain ⟨n, out, rest, bound, ret, status⟩ := ih _ smaller next false (.enterBytes reach take) rfl
-          refine ⟨1 + n, out, (leaveWordPhase grants reach take).thenDo rest, ?_, ret, status⟩
+          obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory⟩ := ih _ smaller next false (.enterBytes reach take) rfl
+          refine ⟨1 + n, out, terminal, (leaveWordPhase grants reach take).thenDo rest, ?_, ret, status, reachTerminal, zero, memory⟩
           simp [next, enterTail] at bound
           simp
           omega
   exact terminate start eight .initial
+
+theorem loopTerminates : LoopTerminationExpected := by
+  intro map physicalAt start eight target targetEven grants
+  obtain ⟨n, out, _, execute, bound, ret, status, _⟩ :=
+    loopReachesTerminal map physicalAt start eight target targetEven grants
+  exact ⟨n, out, execute, bound, ret, status⟩
 
 theorem entryStartsLoop : EntryExpected := by
   intro p map physicalAt ready
@@ -346,5 +361,178 @@ theorem callTerminates : CallTerminationExpected := by
   refine ⟨_, out, first.thenDo rest, ?_, ret, success⟩
   change n ≤ 7 * (p.remaining map).toNat + (if p.eight then 4 else 3) at bounds
   by_cases h : p.eight = true <;> simp [h] at bounds ⊢ <;> omega
+
+private theorem mappedWordByte (map : LinuxMapping) (src : Address) (i : Nat) (small : i < 8) :
+    ((mappedBytes map src 8 >>> (8 * i)).setWidth 8) = map.byteAt (src + BitVec.ofNat 64 i) := by
+  have choices : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [mappedBytes, BitVec.add_assoc]
+  all_goals
+    generalize map.byteAt src = b0
+    generalize map.byteAt (src + 1#64) = b1
+    generalize map.byteAt (src + 2#64) = b2
+    generalize map.byteAt (src + 3#64) = b3
+    generalize map.byteAt (src + 4#64) = b4
+    generalize map.byteAt (src + 5#64) = b5
+    generalize map.byteAt (src + 6#64) = b6
+    generalize map.byteAt (src + 7#64) = b7
+    bv_decide
+
+private def Prefix (p : EntryInput) (map : LinuxMapping) (physicalAt : Address → Address)
+    (q : LoopInput) (done : Nat) : Prop :=
+  done + q.remaining.toNat = (p.remaining map).toNat ∧
+  q.src = p.src + BitVec.ofNat 64 done ∧
+  q.dst = p.dst + BitVec.ofNat 64 done ∧
+  q.physical = physicalAt q.dst ∧
+  (∀ i, i < done → q.state.mem[(destinationAt p.dst physicalAt i).toNat]? =
+    some (map.byteAt (p.src + BitVec.ofNat 64 i))) ∧
+  (∀ index : Nat, (∀ i, i < done → index ≠ (destinationAt p.dst physicalAt i).toNat) →
+    q.state.mem[index]? = p.state.mem[index]?)
+
+private theorem byteNextMemory (map : LinuxMapping) (physicalAt : Address → Address) (q : LoopInput) :
+    (nextInput map physicalAt q false).state.mem =
+      (patchRAM q.state q.physical ((q.transferred map false).truncate 8)).mem := rfl
+
+private theorem wordNextMemory (map : LinuxMapping) (physicalAt : Address → Address) (q : LoopInput) :
+    (nextInput map physicalAt q true).state.mem =
+      (patchWord q.state q.physical (q.transferred map true)).mem := rfl
+
+private theorem transferBytes {p : EntryInput} {map : LinuxMapping} {physicalAt : Address → Address}
+    {q : LoopInput} {phase : Bool} {done : Nat}
+    (placement : DestinationPlacement p map physicalAt)
+    (reach : Reachable map physicalAt (p.start map physicalAt) p.eight q phase)
+    (take : needsTransfer q phase) (src : q.src = p.src + BitVec.ofNat 64 done)
+    (dst : q.dst = p.dst + BitVec.ofNat 64 done) (physical : q.physical = physicalAt q.dst) :
+    let step := if phase then 8 else 1
+    let next := nextInput map physicalAt q phase
+    (∀ j, j < step → next.state.mem[(destinationAt p.dst physicalAt (done + j)).toNat]? =
+      some (map.byteAt (p.src + BitVec.ofNat 64 (done + j)))) ∧
+    (∀ index : Nat,
+      (∀ j, j < step → index ≠ (destinationAt p.dst physicalAt (done + j)).toNat) →
+      next.state.mem[index]? = q.state.mem[index]?) := by
+  have addr (j : Nat) : destinationAt p.dst physicalAt (done + j) =
+      physicalAt (q.dst + BitVec.ofNat 64 j) := by
+    rw [dst, pcIncrement]
+    rfl
+  have atSource (j : Nat) : q.src + BitVec.ofNat 64 j = p.src + BitVec.ofNat 64 (done + j) := by
+    rw [src, pcIncrement]
+  cases phase
+  · dsimp only [Bool.false_eq_true, if_false]
+    rw [byteNextMemory]
+    have atDst : destinationAt p.dst physicalAt (done + 0) = q.physical := by
+      simpa [physical] using addr 0
+    constructor
+    · intro j h
+      have : j = 0 := by simpa using h
+      subst j
+      rw [atDst]
+      have value : ((q.transferred map false).truncate 8) = map.byteAt (p.src + BitVec.ofNat 64 (done + 0)) := by
+        rw [← atSource]
+        simp only [LoopInput.transferred, if_false, Bool.false_eq_true, mappedBytes, BitVec.add_zero]
+        generalize map.byteAt q.src = k
+        bv_decide
+      rw [value]
+      exact patchRAM_at _ _ _
+    · intro index outside
+      have separate := outside 0 (by decide)
+      rw [atDst] at separate
+      exact patchRAM_outside _ _ _ _ separate
+  · dsimp only [if_true]
+    rw [wordNextMemory]
+    have atDst (j : Nat) (h : j < 8) :
+        destinationAt p.dst physicalAt (done + j) = q.physical + BitVec.ofNat 64 j :=
+      (addr j).trans (placement.words q reach take j h)
+    constructor
+    · intro j h
+      rw [atDst j h]
+      rw [patchWord_byte _ _ _ _ h]
+      exact congrArg some ((mappedWordByte map q.src j h).trans (congrArg map.byteAt (atSource j)))
+    · intro index outside
+      apply patchWord_outside
+      intro j hj
+      rw [← atDst j hj]
+      exact outside j hj
+
+private theorem extendsPrefix {p : EntryInput} {map : LinuxMapping} {physicalAt : Address → Address}
+    {q : LoopInput} {phase : Bool} {done : Nat}
+    (placement : DestinationPlacement p map physicalAt)
+    (reach : Reachable map physicalAt (p.start map physicalAt) p.eight q phase)
+    (take : needsTransfer q phase) (previous : Prefix p map physicalAt q done) :
+    Prefix p map physicalAt (nextInput map physicalAt q phase) (done + if phase then 8 else 1) := by
+  obtain ⟨total, src, dst, physical, contents, frame⟩ := previous
+  let width := if phase then 8 else 1
+  have enough : width ≤ q.remaining.toNat := enoughCount q phase take
+  obtain ⟨patch, outside⟩ := transferBytes placement reach take src dst physical
+  have bounds : done + width ≤ (p.remaining map).toNat := by omega
+  refine ⟨?_, ?_, ?_, rfl, ?_, ?_⟩
+  · rw [nextRemaining _ _ _ _ take]
+    dsimp only [width] at enough ⊢
+    omega
+  · cases phase
+    · change q.src + 1#64 = p.src + BitVec.ofNat 64 (done + 1)
+      rw [src, pcIncrement]
+    · change q.src + 8#64 = p.src + BitVec.ofNat 64 (done + 8)
+      rw [src, pcIncrement]
+  · cases phase
+    · change q.dst + 1#64 = p.dst + BitVec.ofNat 64 (done + 1)
+      rw [dst, pcIncrement]
+    · change q.dst + 8#64 = p.dst + BitVec.ofNat 64 (done + 8)
+      rw [dst, pcIncrement]
+  · intro i hi
+    by_cases copied : i < done
+    · rw [outside, contents _ copied]
+      intro j hj same
+      have ne := placement.distinct i (done + j) (by omega) (by omega) (by omega)
+      exact ne (BitVec.eq_of_toNat_eq same)
+    · let j := i - done
+      have idx : done + j = i := by dsimp [j]; omega
+      have valid : j < width := by dsimp [j]; omega
+      rw [← idx]
+      exact patch j valid
+  · intro index excluded
+    rw [outside, frame]
+    · intro i hi
+      exact excluded i (by omega)
+    · intro j hj
+      exact excluded (done + j) (by omega)
+
+private theorem reachedPrefix {p : EntryInput} {map : LinuxMapping} {physicalAt : Address → Address}
+    {q : LoopInput} {phase : Bool}
+    (placement : DestinationPlacement p map physicalAt)
+    (reachable : Reachable map physicalAt (p.start map physicalAt) p.eight q phase) :
+    ∃ done, Prefix p map physicalAt q done := by
+  induction reachable with
+  | initial =>
+    have memory : (p.initialized map).mem = p.state.mem := by
+      unfold EntryInput.initialized
+      split <;> rfl
+    refine ⟨0, ?_, ?_, ?_, rfl, ?_, ?_⟩
+    · simp [EntryInput.start]
+    · simp [EntryInput.start]
+    · simp [EntryInput.start]
+    · intro i h
+      omega
+    · intro i _
+      change (p.initialized map).mem[i]? = _
+      rw [memory]
+  | transfer path take ih =>
+    obtain ⟨done, previous⟩ := ih
+    exact ⟨_, extendsPrefix placement path take previous⟩
+  | enterBytes _ _ ih => exact ih
+
+theorem callCopies : FunctionalExpected := by
+  intro p map physicalAt target ready even grants placement
+  have first := entryStartsLoop p map physicalAt ready
+  obtain ⟨n, out, terminal, rest, bounds, ret, success, reach, zero, memory⟩ :=
+    loopReachesTerminal map physicalAt (p.start map physicalAt) p.eight target even grants
+  obtain ⟨done, total, _, _, _, contents, frame⟩ := reachedPrefix placement reach
+  have completed : done = (p.remaining map).toNat := by simpa [zero] using total
+  subst done
+  refine ⟨_, out, first.thenDo rest, ?_, ret, success, ?_⟩
+  · change n ≤ 7 * (p.remaining map).toNat + (if p.eight then 4 else 3) at bounds
+    by_cases h : p.eight = true <;> simp [h] at bounds ⊢ <;> omega
+  · unfold Snapshot
+    rw [memory]
+    exact ⟨contents, frame⟩
 
 end Quic.Copy.RISCV64
