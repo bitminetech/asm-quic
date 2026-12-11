@@ -86,9 +86,20 @@ def retireSteps : Nat → SailM Bool
       let retired ← retireFetched executeSite
       if retired then retireSteps n else pure false
 
+/-- Read the Sail program counter before every architectural retirement. -/
+def retirePath (base : Word) : List Nat → SailM Bool
+  | [] => pure true
+  | off :: rest => do
+      let pc ← get_arch_pc ()
+      if pc = sitePC base off then
+        let retired ← retireFetched executeSite
+        if retired then retirePath base rest else pure false
+      else pure false
+
 def RunExpected : Prop := ∀ mapping initial a footprint scope,
   Context mapping initial a footprint scope →
   ∃ t, (retireSteps (executionPath mapping a).length).run initial = .ok true t ∧
+    (retirePath a.base (executionPath mapping a)).run initial = .ok true t ∧
     t.mem = (patchWord initial a.physical (desired mapping a)).mem ∧
     t.regs.get? .x10 = some 0 ∧ t.regs.get? .PC = some a.target ∧
     ∀ reg : Register, reg ≠ .PC → reg ≠ .nextPC → reg ≠ .x5 → reg ≠ .x10 →
