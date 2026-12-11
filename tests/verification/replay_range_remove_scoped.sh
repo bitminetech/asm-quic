@@ -8,9 +8,9 @@ lean_bin=$(cd -- "$2" && pwd)
 export PATH="$lean_bin:/usr/bin:/bin"
 fresh=$(mktemp -d "${TMPDIR:-/tmp}/range-remove-scoped.XXXXXXXX")
 printf 'Replay directory %s\n' "$fresh"
-closure="$trusted/range-remove-arm64-bytes-3a91d17/source.tar"
+closure="$trusted/range-remove-arm64-trace-f961ac5/source.tar"
 printf '%s  %s\n' \
-  84699d146e108817bf2a947fc3c3f77ae7553e90f763f3a62ce33c559ef890ae "$closure" \
+  f90291ee58bd905e5945898f9db45a79892b4ad7185619ffd121ea6c63f61b2d "$closure" \
   97bdd0a14424b26b42afe569ea485eb11b0d6e5a91685d5aaf38d935cfa35c3c "$trusted/range-remove-images-702a758/arm64.bin" | sha256sum -c
 tar -xf "$closure" -C "$fresh"
 mkdir -p "$fresh"/oleans/{Reference,Expected,Models,Proofs}
@@ -20,7 +20,7 @@ export LEAN_PATH="$fresh/oleans:$trusted/put24-arm64-f237434/oleans"
 cd "$fresh/lean"
 for mod in Reference/QuicRangeRemove Expected/QuicRangeRemoveContract \
     Models/QuicRangeRemoveARM64 Expected/QuicRangeRemoveARM64Iteration Expected/QuicRangeRemoveARM64Exit \
-    Expected/QuicRangeRemoveARM64Entry Expected/QuicRangeRemoveARM64Call Expected/QuicRangeRemoveARM64Bytes \
+    Expected/QuicRangeRemoveARM64Entry Expected/QuicRangeRemoveARM64Call Expected/QuicRangeRemoveARM64Bytes Expected/QuicRangeRemoveARM64Trace \
     Proofs/QuicRangeRemoveReference Proofs/QuicRangeRemoveARM64Steps Proofs/QuicRangeRemoveARM64Iteration Proofs/QuicRangeRemoveARM64Exit \
     Proofs/QuicRangeRemoveARM64Entry Proofs/QuicRangeRemoveARM64Call Proofs/QuicRangeRemoveARM64Bytes; do
   "$lean_bin/lean" --trust=0 -s 262144 -o "$fresh/oleans/$mod.olean" "$mod.lean"
@@ -42,6 +42,16 @@ audit Proofs.QuicRangeRemoveARM64Call Expected.QuicRangeRemoveARM64Call \
   Quic.RangeRemove.ARM64.call Quic.RangeRemove.ARM64.CallExpected
 audit Proofs.QuicRangeRemoveARM64Bytes Expected.QuicRangeRemoveARM64Bytes \
   Quic.RangeRemove.ARM64.byte_bridge Quic.RangeRemove.ARM64.BytesExpected
+audit Proofs.QuicRangeRemoveARM64Call Expected.QuicRangeRemoveARM64Trace \
+  Quic.RangeRemove.ARM64.observed_trace Quic.RangeRemove.ARM64.ObservedTraceExpected
+audit Proofs.QuicRangeRemoveARM64Call Expected.QuicRangeRemoveARM64Trace \
+  Quic.RangeRemove.ARM64.call_traced Quic.RangeRemove.ARM64.CallTraceExpected
+audit Proofs.QuicRangeRemoveARM64Exit Expected.QuicRangeRemoveARM64Trace \
+  Quic.RangeRemove.ARM64.exit_traced Quic.RangeRemove.ARM64.ExitTraceExpected
+audit Proofs.QuicRangeRemoveARM64Entry Expected.QuicRangeRemoveARM64Trace \
+  Quic.RangeRemove.ARM64.entry_traced Quic.RangeRemove.ARM64.EntryTraceExpected
+audit Proofs.QuicRangeRemoveARM64Iteration Expected.QuicRangeRemoveARM64Trace \
+  Quic.RangeRemove.ARM64.iteration_traced Quic.RangeRemove.ARM64.IterationTraceExpected
 cat > Image.lean <<'LEAN'
 import Models.QuicRangeRemoveARM64
 #eval IO.FS.writeBinFile "arm64.bin"

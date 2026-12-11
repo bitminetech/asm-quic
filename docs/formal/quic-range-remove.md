@@ -66,18 +66,19 @@ and the independent manifest, leaf images, and LLVM decoder.
   the nonwrapping 496-byte extent assumption.
 - The ARM64 model's exported bytes matched the independent 92-byte ARM64
   leaf image used in the three ARM64 linked checks.
-- The reference and all five ARM64 theorems passed exact statement,
+- The observed-trace theorem proves equal retired instruction addresses
+  and virtual load and store addresses when public inputs agree.
+- The reference and all ten ARM64 theorems passed exact statement,
   declaration-provider, allowed-axiom, and `leanchecker` checks in three
   fresh scoped builds with Lean 4.29.1. Each axiom closure was
   `propext`, `Quot.sound`, and `Classical.choice`. The independent source
   closure has SHA-256
-  `84699d146e108817bf2a947fc3c3f77ae7553e90f763f3a62ce33c559ef890ae`.
+  `f90291ee58bd905e5945898f9db45a79892b4ad7185619ffd121ea6c63f61b2d`.
   [Scoped replay](../../tests/verification/replay_range_remove_scoped.sh)
 
 The ARM64 claims require a loaded executable image and modeled stable
 memory permissions. The caller must supply aligned, valid and disjoint
-buffers with a nonwrapping state extent. An explicit observed-trace
-noninterference theorem for ARM64 and the full architecture-standard
+buffers with a nonwrapping state extent. The full architecture-standard
 baseline checks remain open. The `equal` cells stay empty.
 
 ## x86-64 fetched-call proof
