@@ -54,8 +54,42 @@ other outcome, and return to the measured continuation. The detector owns
 the proof that its summary includes the relevant acknowledged packets in all
 packet-number spaces.
 
-The full section 8 development baseline also requires exact architectural
-observations and allowed-access partitions, disclosure and timing proofs
-under a stated public input contract, and classification of resources and
-effects. The scoped execution and linked theorems above establish functional
-results and ABI behavior. The complete section 8 baseline remains pending.
+## Section 8 development baseline
+
+The canonical trace contains the exact instruction sites and data addresses
+for each path. The admitted caller treats the addresses and reached branch
+decisions as public. Those decisions are the variance bound, the variance
+floor, the four checked additions, and the final span comparison. The latest
+RTT and prior contents of the output fields do not affect the trace. For a
+fixed platform history, retire charge, and event-cost function, equal public
+observations imply equal modeled duration. [Trace contract](../../lean/Expected/QuicPersistentCongestionTrace.lean)
+
+The admitted buffers cover the connection and the borrowed read-only span.
+The x86-64 envelope includes the return-slot read. The memory proof
+partitions the code, span, stack, and writable field accesses, and preserves
+every byte outside the three output words. On RV64GC the frame is stated
+over backing physical bytes and uses the ordinary-RAM mapping and
+protected-footprint premises. The caller holds the exclusive write lease
+until return. The leaf makes no outgoing calls or OS operations and retains
+no borrowed state. [Section 8 conditions](../../lean/Expected/QuicPersistentCongestionBaseline.lean)
+
+The [baseline proof](../../lean/Proofs/QuicPersistentCongestionBaseline.lean)
+registers the seven `equal` statements for development runners from
+`12fe8844b41f70c02a5a9f4f9b4ff2cdab105f3c`. The registration assumes a
+valid loaded entry and the exact 8-byte summary. The detector's derivation
+of the summary remains its own proof obligation.
+
+The guarded replay checked the statement provider, exact expected type, and
+axiom closure for each profile under Lean 4.29.1. Fresh kernel replay passed
+with the same seven runner images and independently sealed expected sources.
+The proof candidate is `a1d8aea5e715bf79504672b997fe1cbb19e9733c`. The
+candidate archive SHA-256 is
+`e5d43e8efa464a41b2e1893812101c3a63c3c438c6aa4185e51a8e8e9d7bc2af`.
+The replay log SHA-256 is
+`e046d94a824674e7d282a8ecdbe2fb9c01e335bf66e305cfe1946a59b2a48758`.
+
+| Target architecture | Linux | Windows | macOS |
+| --- | --- | --- | --- |
+| x86-64 | `linux_x86_equal` | `windows_x86_equal` | `macos_x86_equal` |
+| ARM64 | `linux_arm_equal` | `windows_arm_equal` | `macos_arm_equal` |
+| RV64GC | `linux_rv_equal` | — | — |
