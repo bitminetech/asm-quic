@@ -109,6 +109,26 @@ The x86-64 fetch proof assumes a loaded image and canonical loop, exit,
 rejection and return addresses. The state writes need to stay disjoint
 from executable bytes and the saved stack return address.
 
+## RISC-V fetched decode
+
+The four scoped RISC-V theorems prove that all 22 linked instructions
+partition the 64-byte image, that the pinned Sail fetch reads stay within
+the leaf at the word-aligned linked entry, and that actual mapped
+instruction fetch followed by Sail decoding yields the expected instruction
+and width at every site. The two compressed instructions at offsets 60
+and 62 use at most the final four bytes and final two bytes respectively.
+The exported model bytes match the independent RISC-V linked image.
+
+The independent source closure has SHA-256
+`b74cceacb82534b212848e08853fb5f10d36c554e84c818956ae682a36c9e293`.
+The fetch and decode theorems use `propext`, `Quot.sound` and
+`Classical.choice`. The partition theorem has no axioms and the fetch
+extent theorem uses `propext` and `Quot.sound`.
+Three fresh builds passed exact statement and provider audits and kernel replay.
+The instruction execution, physical RAM update and explicit
+trace noninterference proofs remain open.
+[Scoped replay](../../tests/verification/replay_range_remove_rv64.sh)
+
 ## Runtime
 
 The focused cases compare the whole state and the input word against an
