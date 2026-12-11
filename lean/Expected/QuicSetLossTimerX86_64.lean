@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerLinked
+import Expected.QuicSetLossTimerX86_64Artifact
 import Expected.QuicPTOPeriodX86_64Equal
 import Expected.QuicSpaceX86
 
@@ -22,7 +22,7 @@ def decode : List UInt8 → Option Instr
   | 0x48 :: 0x89 :: 0x34 :: 0x24 :: _ => some ⟨.mov .q (.mem {base := some .rsp}) (.reg .rsi), 4⟩
   | 0x48 :: 0x8d :: 0x3c :: 0x24 :: _ => some ⟨.lea .q .rdi {base := some .rsp}, 4⟩
   | 0x48 :: 0x8d :: 0x74 :: 0x24 :: 0x08 :: _ => some ⟨.lea .q .rsi {base := some .rsp, disp := 8}, 5⟩
-  | 0xe8 :: 0xd0 :: 0xed :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4656)), 5⟩
+  | 0xe8 :: 0x70 :: 0xed :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4752)), 5⟩
   | 0x48 :: 0x8b :: 0x44 :: 0x24 :: 0x08 :: _ => some ⟨.mov .q (.reg .rax) (.mem {base := some .rsp, disp := 8}), 5⟩
   | 0x48 :: 0x8d :: 0x04 :: 0x03 :: _ => some ⟨.lea .q .rax {base := some .rbx, index := some .rax}, 4⟩
   | 0x48 :: 0x8b :: 0x48 :: 0x38 :: _ => some ⟨.mov .q (.reg .rcx) (.mem {base := some .rax, disp := 56}), 4⟩
@@ -36,7 +36,7 @@ def decode : List UInt8 → Option Instr
   | 0x0f :: 0x85 :: 0xf9 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.jcc .ne 249, 6⟩
   | 0x48 :: 0x83 :: 0x7b :: 0x08 :: 0x03 :: _ => some ⟨.bin .cmp .q (.mem {base := some .rbx, disp := 8}) (.imm 3), 5⟩
   | 0x0f :: 0x83 :: 0xee :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.jcc .ae 238, 6⟩
-  | 0xe8 :: 0x86 :: 0xed :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4730)), 5⟩
+  | 0xe8 :: 0x26 :: 0xed :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4826)), 5⟩
   | 0x49 :: 0x89 :: 0xc5 :: _ => some ⟨.mov .q (.reg .r13) (.reg .rax), 3⟩
   | 0x49 :: 0x83 :: 0xbd :: 0xe8 :: 0x01 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.bin .cmp .q (.mem {base := some .r13, disp := 488}) (.imm 0), 8⟩
   | 0x74 :: 0x56 :: _ => some ⟨.jcc .e 86, 2⟩
@@ -47,7 +47,7 @@ def decode : List UInt8 → Option Instr
   | 0x48 :: 0x89 :: 0xdf :: _ => some ⟨.mov .q (.reg .rdi) (.reg .rbx), 3⟩
   | 0x48 :: 0x8d :: 0x34 :: 0x24 :: _ => some ⟨.lea .q .rsi {base := some .rsp}, 4⟩
   | 0x48 :: 0x8d :: 0x54 :: 0x24 :: 0x08 :: _ => some ⟨.lea .q .rdx {base := some .rsp, disp := 8}, 5⟩
-  | 0xe8 :: 0x78 :: 0xee :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4488)), 5⟩
+  | 0xe8 :: 0x68 :: 0xee :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4504)), 5⟩
   | 0x48 :: 0x85 :: 0xc0 :: _ => some ⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩
   | 0x75 :: 0x07 :: _ => some ⟨.jcc .ne 7, 2⟩
   | 0xeb :: 0x07 :: _ => some ⟨.jmp (.rel 7), 2⟩
@@ -64,7 +64,7 @@ def decode : List UInt8 → Option Instr
   | 0x75 :: 0x51 :: _ => some ⟨.jcc .ne 81, 2⟩
   | 0x75 :: 0x47 :: _ => some ⟨.jcc .ne 71, 2⟩
   | 0xbe :: 0x00 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.mov .d (.reg .rsi) (.imm 0), 5⟩
-  | 0xe8 :: 0x0c :: 0xee :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4596)), 5⟩
+  | 0xe8 :: 0xfc :: 0xed :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-4612)), 5⟩
   | 0x48 :: 0x8b :: 0x4c :: 0x24 :: 0x10 :: _ => some ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp, disp := 16}), 5⟩
   | 0x48 :: 0x03 :: 0x01 :: _ => some ⟨.bin .add .q (.reg .rax) (.mem {base := some .rcx}), 3⟩
   | 0x4c :: 0x89 :: 0xa3 :: 0x00 :: 0x09 :: 0x00 :: 0x00 :: _ => some ⟨.mov .q (.mem {base := some .rbx, disp := 2304}) (.reg .r12), 7⟩
@@ -77,7 +77,7 @@ def decode : List UInt8 → Option Instr
   | 0xc3 :: _ => some ⟨.ret, 1⟩
   | _ => none
 
-def image : List UInt8 := Linked.image .linuxX86
+def image : List UInt8 := Artifact.image
 
 def memoryImage (base : Val) (mem : Mem) : List UInt8 :=
   (List.range image.length).map (fun i => UInt8.ofBitVec (mem.read (base + BitVec.ofNat 64 i)))

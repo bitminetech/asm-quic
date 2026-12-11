@@ -23,7 +23,7 @@ private theorem nextAddr (base : Val) (probe : Bool) (a b : Nat) :
     lookupAt base probe a + BitVec.ofNat 64 b = lookupAt base probe (a + b) := by
   simp only [lookupAt, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_assoc]
 
-private def displacement (probe : Bool) : Val := if probe then -4730 else -4656
+private def displacement (probe : Bool) : Val := if probe then -4826 else -4752
 
 private theorem callTarget (base : Val) (probe : Bool) :
     lookupAt base probe 21 + displacement probe = spaceBase base := by

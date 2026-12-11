@@ -11,7 +11,7 @@ def periodStore (anti : Bool) : Nat := if anti then 8 else 6
 def periodAt (base : Val) (anti : Bool) (offset : Nat) : Val :=
   base + BitVec.ofNat 64 (periodStart anti + offset)
 
-def ptoBase (base : Val) : Val := base + Linked.calleeOffset .linuxX86 .pto
+def ptoBase (base : Val) : Val := base + Artifact.periodOffset
 
 def periodContinuation (base : Val) (anti : Bool) : Val :=
   periodAt base anti (periodStore anti + 18)

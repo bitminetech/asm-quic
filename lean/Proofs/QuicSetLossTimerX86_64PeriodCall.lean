@@ -23,7 +23,7 @@ private theorem nextAddr (base : Val) (anti : Bool) (a b : Nat) :
     periodAt base anti a + BitVec.ofNat 64 b = periodAt base anti (a + b) := by
   simp only [periodAt, BitVec.add_assoc, ← BitVec.ofNat_add, Nat.add_assoc]
 
-private def displacement (anti : Bool) : Val := if anti then -4596 else -4488
+private def displacement (anti : Bool) : Val := if anti then -4612 else -4504
 
 private theorem callTarget (base : Val) (anti : Bool) :
     periodContinuation base anti + displacement anti = ptoBase base := by

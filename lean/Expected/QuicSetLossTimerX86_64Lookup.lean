@@ -8,7 +8,7 @@ open Quic.PTOPeriod (Event apart)
 def lookupStart (probe : Bool) : Nat := if probe then 101 else 27
 def lookupAt (base : Val) (probe : Bool) (offset : Nat) : Val :=
   base + BitVec.ofNat 64 (lookupStart probe + offset)
-def spaceBase (base : Val) : Val := base + Linked.calleeOffset .linuxX86 .space
+def spaceBase (base : Val) : Val := base + Artifact.spaceOffset
 
 /-- Both loop call sites use the same stack slots and the same linked callee. -/
 def LookupCallExpected : Prop :=
