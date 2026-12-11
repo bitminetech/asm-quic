@@ -36,7 +36,7 @@ def disassemble(objdump, artifact, isa, image, entry, callee):
         if not (decoded := INSTRUCTION.fullmatch(line)):
             continue
         site, raw, asm = int(decoded[1], 16), decoded[2].strip(), decoded[3].strip()
-        raw = bytes.fromhex(raw) if isa == "x86_64" else encoded_bytes(raw, isa)
+        raw = bytes.fromhex(raw) if " " in raw else encoded_bytes(raw, isa)
         instructions[site] = raw
         mnemonic, _, operands = asm.partition("\t")
         target = TARGET_ADDRESS.search(operands) if BRANCHES[isa].fullmatch(mnemonic) else None
