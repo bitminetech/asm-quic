@@ -389,6 +389,13 @@ quic_conn_close(conn, now, error, reason) -> status
   saturated three-PTO close deadline, and cancels the loss and ping timers.
 - Returns `QUIC_OK` (0).
 
+### Function never
+
+- Calls the operating system, acquires or releases a resource, or borrows
+  a caller buffer after returning.
+- Overwrites a previously recorded nonzero reason or modifies the
+  connection on an already-closing return.
+
 ### Limits
 
 - Stack including the timer and nested PTO is at most 56 bytes on x86-64
@@ -404,6 +411,8 @@ quic_conn_close(conn, now, error, reason) -> status
 ### Reference
 
 - [Local close transition reference](../../lean/Reference/QuicConnClose.lean).
+- [Development baseline `equal`](../formal/quic-conn-close.md#development-baseline)
+  records the expected statements and linked runner identities for the seven profiles.
 
 ## Function `quic_conn_drain`
 
@@ -702,9 +711,9 @@ quic_idle_reset()
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `quic_conn_drain`
 
