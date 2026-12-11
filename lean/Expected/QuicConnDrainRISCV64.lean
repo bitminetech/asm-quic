@@ -111,11 +111,17 @@ def observe (base : Word) (s : RAMMachine) : Option Event := do
   | 48 => return (pc, none, some ((← s.regs.get? .x10) + flagsOffset, 8))
   | _ => return (pc, none, none)
 
+def execute : instruction → SailM ExecutionResult
+  | .ITYPE (imm, rs, rd, .ORI) => execute_ITYPE imm rs rd .ORI
+  | .ITYPE (imm, rs, rd, .ANDI) => execute_ITYPE imm rs rd .ANDI
+  | .JALR (imm, rs, rd) => execute_JALR imm rs rd
+  | inst => Quic.CloseTimer.RISCV64.execute inst
+
 inductive Fetched (base : Word) : RAMMachine → List Event → RAMMachine → Prop where
   | done (s : RAMMachine) : Fetched base s [] s
   | next {s t u : RAMMachine} {head : Event} {trace : List Event}
       (observation : observe base s = some head)
-      (step : (retireFetched Quic.CloseTimer.RISCV64.execute).run s = .ok true t)
+      (step : (retireFetched Quic.ConnDrain.RISCV64.execute).run s = .ok true t)
       (tail : Fetched base t trace u) : Fetched base s (head :: trace) u
 
 def plain (base : Word) (off : Nat) : Event := (relativeAddress base off, none, none)
