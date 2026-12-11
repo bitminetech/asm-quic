@@ -26,4 +26,31 @@ theorem writer_memory_equal : WriterMemoryExpected := by
   exact ⟨initial, ret, _, setup, leaf, resultMemory, status, pc.trans link, sp.trans stack,
     running.trans entry.running⟩
 
+private theorem fetchedDeterministic {base : Word} {s t u : State} {leftObs rightObs : List Observation}
+    (left : Fetched base s leftObs t) (right : Fetched base s rightObs u)
+    (length : leftObs.length = rightObs.length) : t = u := by
+  induction left generalizing u rightObs with
+  | done =>
+    cases right with
+    | done => rfl
+    | next => simp at length
+  | next live lookup walk ih =>
+    cases right with
+    | done => simp at length
+    | next _ lookup' walk' =>
+      have same := Option.some.inj (lookup.symm.trans lookup')
+      subst same
+      exact ih walk' (by simpa using length)
+
+theorem writer_memory_reference_equal : WriterMemoryReferenceExpected := by
+  intro base stage s e
+  obtain ⟨a, ret, trace, ran, leaf, mem, _⟩ := writer_memory_equal base stage s e
+  obtain ⟨a', ret', trace', ran', leaf', status, pc, sp, live, width, wireBytes, regs⟩ :=
+    through_writer_equal base stage s e
+  have same := fetchedDeterministic ran ran' rfl
+  subst a'
+  have result := Option.some.inj (leaf.symm.trans leaf')
+  cases result
+  exact ⟨a, ret, trace, ran, leaf, mem, status, pc, sp, live, width, wireBytes, regs⟩
+
 end Quic.TPInt.ARM64
