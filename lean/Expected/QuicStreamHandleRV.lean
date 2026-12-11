@@ -180,4 +180,27 @@ def FinishExpected : Prop :=
     ∀ r, r ≠ .PC → r ≠ .nextPC → r ≠ .x1 → r ≠ .x2 →
       (finishStage c nested 3).regs.get? r = nested.regs.get? r
 
+def setupTrace (c : Call) : List Quic.Handle.Registered.TraceEvent :=
+  (List.range 11).map fun i =>
+    (site c i, none,
+      if i = 1 then some (frame c + 24, 8) else if i = 3 then some (frame c, 8)
+      else if i = 5 then some (frame c + 8, 8) else none)
+
+def finishTrace (c : Call) : List Quic.Handle.Registered.TraceEvent :=
+  [(site c 11, some (frame c + 24,8), none), (site c 12, none, none), (site c 13, none, none)]
+
+def observedSetup (c : Call) : List Quic.Handle.Registered.TraceEvent :=
+  (List.range 11).map fun i =>
+    let sp := Quic.Handle.RISCV64.observedReg i c.initial .x2
+    ((Quic.Handle.RISCV64.observedReg i c.initial .PC).getD 0, none,
+      if i = 1 then sp.map (fun a => (a + 24,8)) else
+      if i = 3 then sp.map (fun a => (a,8)) else
+      if i = 5 then sp.map (fun a => (a + 8,8)) else none)
+
+def observedFinish (_c : Call) (last : RAMMachine) : List Quic.Handle.Registered.TraceEvent :=
+  (List.range 3).map fun i =>
+    let sp := Quic.Handle.RISCV64.observedReg i last .x2
+    ((Quic.Handle.RISCV64.observedReg i last .PC).getD 0,
+      if i = 0 then sp.map (fun a => (a + 24,8)) else none, none)
+
 end Quic.StreamHandle.RISCV64

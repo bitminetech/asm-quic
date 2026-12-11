@@ -496,4 +496,38 @@ theorem finish : FinishExpected := by
       simp [finishStage, finishEffect, finishDestination, put, Std.ExtDHashMap.get?_insert,
         Ne.symm pc, Ne.symm nx, Ne.symm ra, Ne.symm sp]
 
+theorem setup_observed {c : Call} {m : LinuxMapping} (e : SetupEntry c m) :
+    observedSetup c = setupTrace c := by
+  unfold observedSetup setupTrace
+  apply List.map_congr_left
+  intro i h
+  have hi := List.mem_range.mp h
+  have run := chain e i 0 (by omega)
+  rw [Nat.zero_add] at run
+  change (Quic.Handle.RISCV64.retireSteps i).run c.initial = .ok true (stage c i) at run
+  simp only [Quic.Handle.RISCV64.observedReg, run, initialPC e i hi, Option.getD_some]
+  by_cases h1 : i = 1
+  · subst i
+    simp [stage, effect, put, Std.ExtDHashMap.get?_insert]
+  by_cases h3 : i = 3
+  · subst i
+    simp [stage, effect, put, Std.ExtDHashMap.get?_insert, wordRegs]
+  by_cases h5 : i = 5
+  · subst i
+    simp [stage, effect, put, Std.ExtDHashMap.get?_insert, wordRegs]
+  simp [h1, h3, h5]
+
+theorem finish_observed {c : Call} {nested : RAMMachine} {m : LinuxMapping}
+    (e : FinishEntry c nested m) : observedFinish c nested = finishTrace c := by
+  unfold observedFinish finishTrace
+  have run0 := finishChain e 0 0 (by decide)
+  have run1 := finishChain e 1 0 (by decide)
+  have run2 := finishChain e 2 0 (by decide)
+  change (Quic.Handle.RISCV64.retireSteps 0).run nested = .ok true nested at run0
+  change (Quic.Handle.RISCV64.retireSteps 1).run nested = .ok true (finishStage c nested 1) at run1
+  change (Quic.Handle.RISCV64.retireSteps 2).run nested = .ok true (finishStage c nested 2) at run2
+  have rng : List.range 3 = [0,1,2] := by decide
+  simp [rng, Quic.Handle.RISCV64.observedReg, run0, run1, run2, e.stack, e.pc,
+    finishStage, finishDestination, put, Std.ExtDHashMap.get?_insert]
+
 end Quic.StreamHandle.RISCV64
