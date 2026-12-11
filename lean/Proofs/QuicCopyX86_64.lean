@@ -253,4 +253,22 @@ theorem call : CallExpected := by
       conditions.rip] using first
   · simpa [returnedRegisters, loopRegisters] using regsOut
 
+theorem determinate : DeterminateExpected := by
+  intro entry s t u a b left
+  induction left generalizing u b with
+  | stop =>
+    intro right same
+    cases right with
+    | stop => exact ⟨rfl, rfl⟩
+    | next => cases same
+  | next live loaded rest ih =>
+    intro right same
+    cases right with
+    | stop => cases same
+    | next _ loaded' rest' =>
+      rw [loaded] at loaded'
+      cases loaded'
+      obtain ⟨trace, result⟩ := ih _ _ rest' (by simpa using same)
+      exact ⟨congrArg _ trace, result⟩
+
 end Quic.Copy.X86_64
