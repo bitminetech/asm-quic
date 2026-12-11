@@ -52,4 +52,8 @@ def CallExpected : Prop :=
     ambient out = ambient s ∧
     Copied s.mem.read out.mem.read s.regs.rdi s.regs.rsi condition.count
 
+def DeterminateExpected : Prop :=
+  ∀ entry s t u a b, Executes entry a s t → Executes entry b s u →
+    a.length = b.length → a = b ∧ t = u
+
 end Quic.Copy.X86_64
