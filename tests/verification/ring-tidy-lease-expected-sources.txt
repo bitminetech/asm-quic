@@ -1,0 +1,4 @@
+lean/Expected/QuicRingTidyLease.lean
+lean/Expected/QuicRingTidyARM64Lease.lean
+lean/Expected/QuicRingTidyX86Lease.lean
+lean/Expected/QuicRingTidyRVLease.lean
