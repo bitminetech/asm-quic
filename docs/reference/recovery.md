@@ -61,7 +61,7 @@ quic_recv_pn(space, pn) -> seen
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -115,15 +115,33 @@ Removes a received range.
 ### Signature
 
 ```
-quic_range_remove(space, index)
+quic_range_remove(space, index) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | the space record |
-| `index` | input | u64 |
+| `space` | state | Fixed-size packet number space record, with the little-endian u64 range count at offset 72 and 12 contiguous 16-byte range slots starting at offset 80. Each slot holds the smallest and largest packet number as little-endian u64 words. |
+| `index` | input | Little-endian u64 zero-based index. |
+
+### Returns
+
+- `0` after removal.
+- `QUIC_INVALID_ARGUMENT` (2) if the count exceeds 12 or the index is at least the count.
+
+### Caller must
+
+- Provide disjoint, 8-byte-aligned buffers of the declared sizes, with exclusive writable access to the space record and no address wraparound. The writable region is disjoint from code, constants, and the callee's stack.
+- For an in-bounds count, provide initialized active endpoints in descending range order. Each active interval has its smaller endpoint first.
+- Treat the count and index as public. Range endpoints may be private.
+
+### Function does
+
+- Copies each active slot after the index one position toward the head, preserving range order and endpoint bytes.
+- Decrements the count. The vacated slot, previously unused slots, and all bytes outside the count and shifted destinations retain their previous contents.
+- Leaves the entire state unchanged on rejection.
+- Takes branches and selects memory addresses using public values only.
 
 ### Function never
 
@@ -131,6 +149,7 @@ quic_range_remove(space, index)
 
 ### Limits
 
+- At most 11 range copies.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
@@ -139,6 +158,11 @@ quic_range_remove(space, index)
 - Symbol: `quic_range_remove`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `space`, `index`.
+
+### Reference
+
+- [Lean range deletion](../../lean/Reference/QuicRangeRemove.lean)
+- [RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2)
 
 ## Function `quic_ring_free`
 

@@ -16,7 +16,7 @@
  * the smallest range goes when they are full). s3 the space, s4 pn.
  */
 LOCAL_FUNCTION quic_recv_pn
-    ENTER   0
+    ENTER   16
     mv      s3, a0
     mv      s4, a1
     addi    s5, s3, SP_RANGES
@@ -40,7 +40,8 @@ LOCAL_FUNCTION quic_recv_pn
     bne     t6, s4, 80f
     sd      t5, 0(t0)
     mv      a0, s3
-    mv      a1, t4
+    sd      t4, FL(sp)
+    addi    a1, sp, FL
     call    quic_range_remove
     j       80f
 3:  addi    s7, s7, 1
@@ -61,7 +62,7 @@ LOCAL_FUNCTION quic_recv_pn
 80: li      a0, 0
     j       9f
 90: li      a0, 1
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_recv_pn
 
 /* quic_range_insert(space, index, pn): a range [pn, pn] at index; the last range goes when full. */
@@ -96,10 +97,14 @@ LOCAL_FUNCTION quic_range_insert
 9:  LEAVE   0
 END_FUNCTION quic_range_insert
 
-/* quic_range_remove(space, index): the range at index goes. A leaf. */
+/* quic_range_remove(space, index) -> status: remove the range at *index. */
 LOCAL_FUNCTION quic_range_remove
     UNWIND_END_PROLOGUE
     ld      a2, SP_NRANGES(a0)
+    ld      a1, 0(a1)
+    li      a3, SP_MAX_RANGES
+    bltu    a3, a2, 3f
+    bgeu    a1, a2, 3f
     addi    a3, a0, SP_RANGES
 1:  addi    a4, a1, 1
     bgeu    a4, a2, 2f
@@ -113,6 +118,9 @@ LOCAL_FUNCTION quic_range_remove
     j       1b
 2:  addi    a2, a2, -1
     sd      a2, SP_NRANGES(a0)
+    li      a0, 0
+    ret
+3:  li      a0, QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_range_remove
 

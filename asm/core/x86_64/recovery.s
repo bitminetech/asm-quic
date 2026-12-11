@@ -51,7 +51,8 @@ LOCAL_FUNCTION quic_recv_pn
     jne     80f
     mov     %r9, (%r8)
     mov     %r12, %rdi
-    mov     %rdx, %rsi
+    mov     %rdx, X26(%rsp)
+    lea     X26(%rsp), %rsi
     call    quic_range_remove
     jmp     80f
 3:  incq    X25(%rsp)
@@ -114,10 +115,15 @@ LOCAL_FUNCTION quic_range_insert
 9:  LEAVE   0
 END_FUNCTION quic_range_insert
 
-/* quic_range_remove(space, index): the range at index goes. A leaf. */
+/* quic_range_remove(space, index) -> status: remove the range at *index. */
 LOCAL_FUNCTION quic_range_remove
     UNWIND_END_PROLOGUE
     mov     SP_NRANGES(%rdi), %rdx
+    mov     (%rsi), %rsi
+    cmp     $SP_MAX_RANGES, %rdx
+    ja      3f
+    cmp     %rdx, %rsi
+    jae     3f
     lea     SP_RANGES(%rdi), %rcx
 1:  lea     1(%rsi), %r8
     cmp     %rdx, %r8
@@ -133,6 +139,9 @@ LOCAL_FUNCTION quic_range_remove
     jmp     1b
 2:  dec     %rdx
     mov     %rdx, SP_NRANGES(%rdi)
+    xor     %eax, %eax
+    ret
+3:  mov     $QUIC_INVALID_ARGUMENT, %eax
     ret
 END_FUNCTION quic_range_remove
 

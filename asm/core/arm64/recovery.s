@@ -16,7 +16,7 @@
  * the smallest range goes when they are full). x21 the space, x22 pn.
  */
 LOCAL_FUNCTION quic_recv_pn
-    ENTER   0
+    ENTER   16
     mov     x21, x0
     mov     x22, x1
     add     x23, x21, #SP_RANGES
@@ -43,7 +43,8 @@ LOCAL_FUNCTION quic_recv_pn
     b.ne    80f
     str     x14, [x9]
     mov     x0, x21
-    mov     x1, x13
+    str     x13, [sp, #96]
+    add     x1, sp, #96
     bl      quic_range_remove
     b       80f
 3:  add     x25, x25, #1
@@ -65,7 +66,7 @@ LOCAL_FUNCTION quic_recv_pn
 80: mov     x0, #0
     b       9f
 90: mov     x0, #1
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_recv_pn
 
 /* quic_range_insert(space, index, pn): a range [pn, pn] at index; the last range goes when full. */
@@ -97,21 +98,31 @@ LOCAL_FUNCTION quic_range_insert
 9:  LEAVE   0
 END_FUNCTION quic_range_insert
 
-/* quic_range_remove(space, index): the range at index goes. A leaf. */
+/* quic_range_remove(space, index) -> status: remove the range at *index. */
 LOCAL_FUNCTION quic_range_remove
     UNWIND_END_PROLOGUE
     ldr     x2, [x0, #SP_NRANGES]
+    ldr     x1, [x1]
+    cmp     x2, #SP_MAX_RANGES
+    b.hi    3f
+    cmp     x1, x2
+    b.hs    3f
     add     x3, x0, #SP_RANGES
 1:  add     x4, x1, #1
     cmp     x4, x2
     b.hs    2f
     add     x5, x3, x4, lsl #4
-    ldp     x6, x7, [x5]
-    stp     x6, x7, [x5, #-16]
+    ldr     x6, [x5]
+    ldr     x7, [x5, #8]
+    stur    x6, [x5, #-16]
+    stur    x7, [x5, #-8]
     mov     x1, x4
     b       1b
 2:  sub     x2, x2, #1
     str     x2, [x0, #SP_NRANGES]
+    mov     x0, #0
+    ret
+3:  mov     x0, #QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_range_remove
 
