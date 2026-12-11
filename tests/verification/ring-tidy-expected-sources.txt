@@ -1,0 +1,9 @@
+docs/reference/recovery.md
+lean/Reference/QuicRingTidy.lean
+lean/Expected/QuicRingTidyContract.lean
+lean/Expected/QuicRingTidyLinked.lean
+lean/Models/QuicRingTidyARM64.lean
+lean/Expected/QuicRingTidyARM64.lean
+lean/Expected/QuicPut24Contract.lean
+lean/Proofs/Baseline.lean
+tests/verification/check_ring_tidy_linked.py

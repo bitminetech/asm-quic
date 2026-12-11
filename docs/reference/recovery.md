@@ -419,32 +419,47 @@ quic_record_gone(record, acked)
 
 ## Function `quic_ring_tidy`
 
-Drops retired records from the ring.
+Drops the oldest contiguous prefix of retired sent-packet records.
 
 ### Signature
 
 ```
-quic_ring_tidy()
+quic_ring_tidy(metadata, records) -> status
 ```
+
+### Arguments
+
+| Name | Role | Layout |
+|---|---|---|
+| `metadata` | State | Three consecutive little-endian u64 words beginning at `C_SENT_CAP`. They hold capacity, head and occupied count. |
+| `records` | Input | Physical sent-record slots in 128-byte units. Bit 24 of the u64 at byte 16 in each slot is the live flag. |
+
+### Caller must
+
+- Supply an 8-byte-aligned readable metadata extent of at least 24 bytes and an independent 8-byte-aligned readable extent of at least `128 * capacity` bytes for the ring. Both extents must fit in the machine address space. The three direct callers obtain the ring base from the validated state-relative sent-ring allocation.
+- Establish that capacity is in 1–131071, head is below capacity and occupied count is at most capacity. Count zero is valid. Other record bits are arbitrary for this helper.
+- Give the helper an exclusive writable borrow of the two metadata result words. Keep the records, capacity and code stable and keep the write footprint separate from the record extent, code and return control, including through concurrent calls, callbacks and mapped aliases.
+- Treat the metadata and live bits as public to the architectural control-flow and address observation model. Keep the other record bits and caller data private. The caller controls invocation timing and use of the result.
 
 ### Function does
 
-- Drops the oldest records that are no longer live.
+- Inspect the current head while the remaining count is positive and stop at the first live slot or zero count. Advance the head with wrap at capacity for each retired slot. Store the final head and count and return status zero.
+- Keep the remaining logical slots in their original order and preserve the record allocation and all bytes outside the two result words.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, invokes a callee, allocates, transfers ownership, releases an allocation or leaves pending access after return.
+- Writes record bytes or makes an observation based on private record bits.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack use is 8 bytes on x86-64 for the caller's return slot and zero bytes on ARM64 and RV64GC.
+- At most `13 * count + 15` retired instructions on entry count `count` across the three instruction streams.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_ring_tidy`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Role L0 with local symbol `quic_ring_tidy`. Core argument registers are rdi/rsi, x0/x1 and a0/a1, respectively. Status uses rax, x0 or a0.
+- See the [development evidence](../formal/quic-ring-tidy.md) for the scoped Lean statements and linked builds.
 
 ## Function `quic_drop_space_records`
 
