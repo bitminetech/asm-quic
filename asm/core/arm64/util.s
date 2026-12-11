@@ -264,14 +264,16 @@ LOCAL_FUNCTION quic_room
     ret
 END_FUNCTION quic_room
 
-/* quic_wake_at(time): the next step is due by time at the latest. NONE does nothing. A leaf. */
+/* quic_wake_at(time, wake) -> status: keep the earlier deadline. A leaf. */
 LOCAL_FUNCTION quic_wake_at
     UNWIND_END_PROLOGUE
-    ldr     x1, [x28, #SC_WAKE]
-    cmp     x0, x1
+    ldr     x9, [x0]
+    ldr     x10, [x1]
+    cmp     x9, x10
     b.hs    1f
-    str     x0, [x28, #SC_WAKE]
-1:  ret
+    str     x9, [x1]
+1:  mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_wake_at
 
 /* ---------------------------------------------------------------- Slots and handles */

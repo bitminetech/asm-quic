@@ -389,7 +389,8 @@ FUNCTION quic_step
     mov     X23(%rsp), %rax
     cmp     X24(%rsp), %rax
     jae     5f                              /* events left: the next step is due now */
-    mov     ST_NOW(%r15), %rdi
+    lea     ST_NOW(%r15), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
 5:  movq    $0, SC_RESERVE(%r14)
     mov     $QUIC_ACTION_WAKEUP, %edi
@@ -758,26 +759,36 @@ LOCAL_FUNCTION quic_conn_deadline
     FRAME
     cmpq    $CS_DONE, C_STATE(%rbx)
     jne     1f
-    mov     ST_NOW(%r15), %rdi              /* over, waiting to be heard */
+    lea     ST_NOW(%r15), %rdi              /* over, waiting to be heard */
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
     jmp     9f
-1:  mov     C_LOSS_AT(%rbx), %rdi
+1:  lea     C_LOSS_AT(%rbx), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
-    mov     C_IDLE_AT(%rbx), %rdi
+    lea     C_IDLE_AT(%rbx), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
-    mov     C_CLOSE_AT(%rbx), %rdi
+    lea     C_CLOSE_AT(%rbx), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
-    mov     C_PING_AT(%rbx), %rdi
+    lea     C_PING_AT(%rbx), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
-    mov     C_PREV_UNTIL(%rbx), %rdi
+    lea     C_PREV_UNTIL(%rbx), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
-    mov     (C_SPACES + 2 * SP_SIZE + SP_ACK_AT)(%rbx), %rdi
+    lea     (C_SPACES + 2 * SP_SIZE + SP_ACK_AT)(%rbx), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
     testq   $CF_COMPLETE, C_FLAGS(%rbx)
     jnz     9f
     CFG     %rdi, QUIC_CFG_HANDSHAKE
     imul    $1000, %rdi, %rdi
     add     C_START(%rbx), %rdi
+    mov     %rdi, 0(%rsp)
+    lea     0(%rsp), %rdi
+    lea     SC_WAKE(%r14), %rsi
     call    quic_wake_at
 9:  UNFRAME
 END_FUNCTION quic_conn_deadline

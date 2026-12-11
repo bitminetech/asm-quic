@@ -259,13 +259,15 @@ LOCAL_FUNCTION quic_room
     ret
 END_FUNCTION quic_room
 
-/* quic_wake_at(time): the next step is due by time at the latest. A leaf. */
+/* quic_wake_at(time, wake) -> status: keep the earlier deadline. A leaf. */
 LOCAL_FUNCTION quic_wake_at
     UNWIND_END_PROLOGUE
-    cmp     SC_WAKE(%r14), %rdi
+    mov     (%rdi), %rdx
+    cmp     (%rsi), %rdx
     jae     1f
-    mov     %rdi, SC_WAKE(%r14)
-1:  ret
+    mov     %rdx, (%rsi)
+1:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_wake_at
 
 /* ---------------------------------------------------------------- Slots and handles */

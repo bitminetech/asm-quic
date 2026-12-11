@@ -392,7 +392,8 @@ FUNCTION quic_step
 4:  sd      s7, QUIC_RESULT_HANDLED(s4)
     call    quic_connections
     bgeu    s5, s6, 5f                      # events left: the next step is due now
-    ld      a0, ST_NOW(s9)
+    addi    a0, s9, ST_NOW
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
 5:  sd      zero, SC_RESERVE(s10)
     li      a0, QUIC_ACTION_WAKEUP
@@ -776,24 +777,31 @@ END_FUNCTION quic_conn_tell
  * handshake deadline, and the end of the previous keys. s1 the connection.
  */
 LOCAL_FUNCTION quic_conn_deadline
-    ENTER   0
+    ENTER   16
     ld      t0, C_STATE(s1)
     li      t1, CS_DONE
     bne     t0, t1, 1f
-    ld      a0, ST_NOW(s9)                  # over, waiting to be heard
+    addi    a0, s9, ST_NOW                  # over, waiting to be heard
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
     j       9f
-1:  LDX     a0, s1, C_LOSS_AT
+1:  ADDX    a0, s1, C_LOSS_AT
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
-    LDX     a0, s1, C_IDLE_AT
+    ADDX    a0, s1, C_IDLE_AT
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
-    LDX     a0, s1, C_CLOSE_AT
+    ADDX    a0, s1, C_CLOSE_AT
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
-    LDX     a0, s1, C_PING_AT
+    ADDX    a0, s1, C_PING_AT
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
-    LDX     a0, s1, C_PREV_UNTIL
+    ADDX    a0, s1, C_PREV_UNTIL
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
-    ld      a0, (C_SPACES + 2 * SP_SIZE + SP_ACK_AT)(s1)
+    ADDX    a0, s1, (C_SPACES + 2 * SP_SIZE + SP_ACK_AT)
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_COMPLETE
@@ -803,6 +811,9 @@ LOCAL_FUNCTION quic_conn_deadline
     mul     t1, t1, t2
     LDX     t2, s1, C_START
     add     a0, t1, t2
+    sd      a0, FL(sp)
+    addi    a0, sp, FL
+    addi    a1, s10, SC_WAKE
     call    quic_wake_at
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_conn_deadline

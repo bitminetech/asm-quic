@@ -966,34 +966,53 @@ Brings the wakeup forward.
 ### Signature
 
 ```
-quic_wake_at(time)
+quic_wake_at(time, wake) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `time` | input | u64: monotonic microseconds, or NONE |
+| `time` | input | Pointer to an initialized little-endian u64 deadline |
+| `wake` | state | Pointer to an initialized writable little-endian u64 deadline |
+
+### Returns
+
+- `QUIC_OK` (0) for every valid call.
+
+### Caller must
+
+- Provide two accessible 8-byte regions at 8-byte-aligned addresses.
+- Keep the regions disjoint from each other, the code, constants and the callee's stack and return slot.
+- Keep the words stable against concurrent access during the call.
+- Represent each deadline as unsigned monotonic microseconds or `NONE` (all bits set).
 
 ### Function does
 
-- Keeps the earlier of the wakeup and `time`.
+- Reads each deadline word once.
+- Stores `time` to `wake` exactly when `time` is strictly earlier in unsigned order. An absent requested deadline leaves the current wake unchanged.
+- Preserves all memory outside the wake word.
 
-### Function never
+### Effects
 
-- Makes an OS call.
+- Borrows both pointers until return.
+- The branch and the conditional store depend on the public deadline words. The argument addresses and return linkage are public.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 with the return address included and 0 bytes on ARM64 and RISC-V.
+- Performs no OS calls.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_wake_at`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `time`.
+- Role is L0.
+- Symbol is `quic_wake_at`, local to its object.
+- Uses the core ABI in ARCHITECTURE.md section 6.
+- Argument order is `time`, `wake`.
+
+### Reference
+
+- Appendix A.8 selects the earliest loss time across packet number spaces and uses a strict earlier-time test when computing the PTO time. This node uses the same earliest-time operation to combine the resulting recovery deadline with its other eligible timers. The pinned EthLib QUIC modules cover wire encoding, packets, keys, protection and TLS. [RFC 9002 Appendix A.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.8) · [Pinned EthLib QUIC modules](https://github.com/ethereum/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic) · [Local Lean reference](../../lean/Reference/QuicWakeAt.lean)
 
 ## Function `quic_slot`
 

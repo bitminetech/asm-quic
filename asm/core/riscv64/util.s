@@ -270,13 +270,15 @@ LOCAL_FUNCTION quic_room
 1:  ret
 END_FUNCTION quic_room
 
-/* quic_wake_at(time): the next step is due by time at the latest. A leaf. */
+/* quic_wake_at(time, wake) -> status: keep the earlier deadline. A leaf. */
 LOCAL_FUNCTION quic_wake_at
     UNWIND_END_PROLOGUE
-    ld      a1, SC_WAKE(s10)
-    bgeu    a0, a1, 1f
-    sd      a0, SC_WAKE(s10)
-1:  ret
+    ld      a2, 0(a0)
+    ld      a3, 0(a1)
+    bgeu    a2, a3, 1f
+    sd      a2, 0(a1)
+1:  li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_wake_at
 
 /*

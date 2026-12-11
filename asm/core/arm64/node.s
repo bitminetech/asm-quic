@@ -408,7 +408,8 @@ FUNCTION quic_step
     bl      quic_connections
     cmp     x23, x24                        /* events left: the next step is due now */
     b.hs    5f
-    ldr     x0, [x27, #ST_NOW]
+    add     x0, x27, #ST_NOW
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
 5:  str     xzr, [x28, #SC_RESERVE]
     mov     x0, #QUIC_ACTION_WAKEUP
@@ -802,24 +803,31 @@ END_FUNCTION quic_conn_tell
  * handshake deadline, and the end of the previous keys. x19 the connection.
  */
 LOCAL_FUNCTION quic_conn_deadline
-    ENTER   0
+    ENTER   16
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_DONE
     b.ne    1f
-    ldr     x0, [x27, #ST_NOW]              /* over, waiting to be heard */
+    add     x0, x27, #ST_NOW                /* over, waiting to be heard */
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
     b       9f
-1:  ldr     x0, [x19, #C_LOSS_AT]
+1:  add     x0, x19, #C_LOSS_AT
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
-    ldr     x0, [x19, #C_IDLE_AT]
+    add     x0, x19, #C_IDLE_AT
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
-    ldr     x0, [x19, #C_CLOSE_AT]
+    add     x0, x19, #C_CLOSE_AT
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
-    ldr     x0, [x19, #C_PING_AT]
+    add     x0, x19, #C_PING_AT
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
-    ldr     x0, [x19, #C_PREV_UNTIL]
+    add     x0, x19, #C_PREV_UNTIL
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
-    ldr     x0, [x19, #(C_SPACES + 2 * SP_SIZE + SP_ACK_AT)]
+    add     x0, x19, #(C_SPACES + 2 * SP_SIZE + SP_ACK_AT)
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_COMPLETE
@@ -829,6 +837,9 @@ LOCAL_FUNCTION quic_conn_deadline
     mul     x10, x10, x11
     ldr     x11, [x19, #C_START]
     add     x0, x10, x11
+    str     x0, [sp, #96]
+    add     x0, sp, #96
+    add     x1, x28, #SC_WAKE
     bl      quic_wake_at
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_conn_deadline
