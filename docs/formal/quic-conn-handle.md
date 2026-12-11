@@ -48,8 +48,32 @@ starts at the helper entry under the specified caller conditions.
 - Candidate-free statement archive at `f3f227a77e1aada76e8de166d327127303e3e98a`,
   SHA-256 `0ee9e0c2ed47ed58ee04b6f36aab24d00dc7f117b49a08f37dc9406ff2951374`.
 
-The focused runner exercised all 65,535 legal connection indices and five
-generations per index, including zero and `UINT32_MAX`. All 327,675
-cases and the full runner suites passed on Linux x86-64, Linux ARM64,
-Linux RV64GC and native macOS ARM64. The focused C fixture SHA-256 is
+The [focused runner](../../tests/verification/quic_conn_handle_vectors.c)
+exercised all 65,535 legal connection indices and five generations per
+index, including zero and `UINT32_MAX`. All 327,675 cases and the full
+runner suites passed on Linux x86-64, Linux ARM64, Linux RV64GC and native
+macOS ARM64. The Linux test harness exposed the local symbol in a
+temporary copy of the core object and checked that its text bytes matched
+the original object. The C fixture SHA-256 is
 `225de3f343366990e653204710f801069332b18fe6eb990147650d46b10f9a59`.
+
+## Independent replay
+
+Lean 4.29.1 rebuilt the frozen expected statements before loading the
+candidate proofs at `b87fec31413207d8a5cb33cb0739828454d4b14d`. The
+statement checker verified the declaration providers and compared each
+of the seven theorem types with its independent expected type by
+definitional equality. Each transitive axiom audit returned
+`propext`, `Quot.sound` and `Classical.choice`. Fresh kernel replay
+passed for all three architecture modules.
+
+The replay artifacts are under `quic_conn_handle/` on the development
+server.
+
+| Artifact | SHA-256 |
+|---|---|
+| `candidate-b87fec3.tar` | `b91fe598fd9662c9d107150522b3e5030856094260b7101e3c404210a191958b` |
+| `replay-b87fec3.sh` | `e36d1d5ae4411a4811d6b01a36e8e46f79579c430ab0ebad0331611e70bad449` |
+| `replay-b87fec3-ARM64.log` | `af18c2e760e8f92e84f2ba4def1a823f9625a681e6ae25976dcd4d25597d974e` |
+| `replay-b87fec3-X86.log` | `cd04bb92ff404d06e871a8607e824c1f4cad53dd7b48d181fa4a33f5a96d8c0b` |
+| `replay-b87fec3-RV.log` | `de8e7c505b80bc3740893fa6a3a931aba0c59e4da683008d31e95a024d1d0950` |
