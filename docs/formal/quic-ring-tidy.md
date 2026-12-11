@@ -18,7 +18,8 @@ specifies sent-packet tracking.
 | The logical scan agrees with prefix retirement, remains within the ring and reads at most the entry count | [ScanExpected](../../lean/Expected/QuicRingTidyContract.lean) | Target-independent |
 | Exact little-endian byte updates and record/state preservation in the pure memory contract | [ByteEffectsExpected](../../lean/Expected/QuicRingTidyContract.lean) | Pinned ETHLIB ByteOrder, target-independent |
 | Encoded direct branch targets and displacement preservation by the admitted load map | [TargetsExpected and LoadedTargetExpected](../../lean/Expected/QuicRingTidyLinked.lean) | All seven linked profiles |
-| Actual instruction fetch, state transitions, termination, word effects, receiver stack and register preservation, continuation and ordered data accesses | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyARM64.lean) | Linux, macOS and Windows ARM64 |
+| Actual instruction fetch, state transitions, termination, word effects, caller stack and register preservation, continuation and ordered data accesses | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyARM64.lean) | Linux, macOS and Windows ARM64 |
+| Actual x86 interpreter steps from the linked entry to return, word effects, core ABI, ordered data accesses and a bounded scan | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyX86.lean) | Linux, macOS and Windows x86-64 |
 
 The ARM64 proof covers a fetched execution ending at the caller's intact
 continuation. The return status is zero. It preserves SP, x6–x30, modeled
@@ -29,13 +30,19 @@ The pure byte proof independently uses ETHLIB's pinned
 `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` encoding to establish preservation
 outside the write footprint.
 
+The x86-64 proof uses the restricted byte decoder for the actual linked
+instruction boundaries and the pinned interpreter constructors. It checks
+word effects, status zero, preservation of the six core nonvolatile integer
+registers and consumption of the caller's eight-byte return slot. The
+scoped x86-64 execution bound is `14 * entry count + 15`.
+
 The ARM64 entry premises require loaded executable bytes, aligned SP, readable
 metadata and slot info words, writable and code-separated head/count words,
 and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
-includes ISA-level proofs for x86-64 and RV64GC, ARM64 correspondence from
-the portable layout to modeled memory, quantified architectural trace
+includes the RV64GC execution proof and correspondence on ARM64 and x86-64 from
+the portable layout to modeled memory, the tighter x86-64 instruction bound, quantified architectural trace
 noninterference, platform timing premises, caller composition and official CI.
 The `equal` column remains open on all profiles.
 
@@ -79,3 +86,13 @@ on Lean 4.29.1. All seven scoped theorem type checks passed and their axiom
 audits found only `propext`, `Classical.choice` and `Quot.sound`. Fresh
 kernel replay passed for all three proof provider modules. The replay log
 has SHA-256 `ac952a06d5ee202e769ebd0c8126f32b98c4fe744e50bfb6acf4ac77a1841d32`.
+
+The x86-64 candidate-free addition is
+`42bd5fa541927c8124b97596f6c0b4931e27c162` and its independently sealed
+archive has SHA-256
+`6ee77a024c70cf154f74bce0824f4acd6a5329b5c2c1172cda2b3d2bff6571f2`.
+The [x86 replay driver](../../tests/verification/check_ring_tidy_x86_scoped.sh)
+compares the exact three expected linked-execution statements, runs their
+axiom audits and fresh kernel replay, and checks the Lean byte image against
+the independent linked extraction. The replay log has SHA-256
+`d922b7f75ece8b58c45a55e6fdbdb1f7c39c6e24a972a7e823b9f639b2c764e5`.

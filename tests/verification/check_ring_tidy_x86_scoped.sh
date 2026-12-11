@@ -1,0 +1,79 @@
+#!/bin/sh
+# Arguments are Lean bin, x86 ISA oleans, shared expected tar, x86 expected tar,
+# pinned ByteOrder.lean, and the independently extracted linked x86 image.
+set -eu
+lean_bin=$1
+isa=$2
+shared=$3
+expected=$4
+byteorder=$5
+image=$6
+root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+
+check_sha() {
+    actual=$(sha256sum "$1")
+    test "${actual%% *}" = "$2"
+}
+
+check_sha "$shared" 2c32c7ed8e34b3addbbda5d03c31282269c94af6513beee5356a84f5f4c1fdc9
+check_sha "$expected" 6ee77a024c70cf154f74bce0824f4acd6a5329b5c2c1172cda2b3d2bff6571f2
+check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
+check_sha "$image" a251c4cf05d0e9cac934fd88c179b91f360acdd1e1ccbb3efb1285fe5f69fbff
+scratch=$(mktemp -d)
+trap 'rm -rf "$scratch"' EXIT HUP INT TERM
+cd "$scratch"
+tar -xf "$shared"
+tar -xf "$expected"
+mkdir -p lean/EthLib/Base oleans/Reference oleans/Expected oleans/Models oleans/Proofs oleans/EthLib/Base
+cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
+export PATH="$lean_bin:$PATH"
+export LEAN_PATH="$scratch/oleans:$isa"
+lean --version
+cd lean
+
+compile() {
+    lean -o "$scratch/oleans/$1.olean" "$1.lean"
+}
+
+compile EthLib/Base/ByteOrder
+compile Proofs/Baseline
+compile Expected/QuicPut24Contract
+compile Reference/QuicRingTidy
+compile Expected/QuicRingTidyContract
+compile Expected/QuicRingTidyLinked
+compile Models/QuicRingTidyX86_64
+compile Expected/QuicRingTidyX86
+for name in QuicRingTidyReference QuicRingTidyLinked QuicRingTidyX86; do
+    cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
+    compile "Proofs/$name"
+done
+
+cat > Audit.lean <<'LEAN'
+import Proofs.QuicRingTidyX86
+open Quic.RingTidy.X86_64
+example : LinkedExecutionExpected .linuxX86 := linux_execution
+example : LinkedExecutionExpected .macosX86 := macos_execution
+example : LinkedExecutionExpected .windowsX86 := windows_execution
+#print axioms linux_execution
+#print axioms macos_execution
+#print axioms windows_execution
+def main : IO Unit := IO.FS.writeBinFile "image.bin" ⟨byteImage.toArray⟩
+LEAN
+lean --run Audit.lean > axioms.log
+cat axioms.log
+python3 - <<'PY'
+import re
+from pathlib import Path
+
+output = Path("axioms.log").read_text()
+audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
+assert len(audits) == 3, output
+allowed = {"propext", "Classical.choice", "Quot.sound"}
+for audit in audits:
+    axioms = set(map(str.strip, audit.split(",")))
+    assert axioms <= allowed, axioms - allowed
+PY
+cmp "$image" image.bin
+echo "Lean x86-64 byte image matches independent extraction"
+leanchecker Proofs.QuicRingTidyX86
+echo "Fresh kernel passed Proofs.QuicRingTidyX86"
