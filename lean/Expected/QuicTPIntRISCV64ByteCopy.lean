@@ -93,4 +93,24 @@ def ByteStepExpected : Prop :=
     (∀ r : Register, r ≠ .PC → r ≠ .nextPC → r ≠ .x10 → r ≠ .x11 → r ≠ .x12 →
       r ≠ .x15 → t.regs.get? r = s.regs.get? r)
 
+def byteExit (s : RAMMachine) (base : Address) (stage : Fin 4) : RAMMachine :=
+  let target := bytePC base stage 7
+  put (put (byteBefore s base stage 0) .nextPC target) .PC target
+
+structure ByteExitEntry (s : RAMMachine) (base : Address) (stage : Fin 4) : Prop where
+  pc : s.regs.get? .PC = some (bytePC base stage 0)
+  count : s.regs.get? .x12 = some 0
+  even : Sail.BitVec.access (bytePC base stage 0) 0 = 0#1
+  targetEven : Sail.BitVec.access (bytePC base stage 7) 0 = 0#1
+  zca : (currentlyEnabled .Ext_Zca).run s = .ok true s
+  landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s
+  jumpZca : let q := byteBefore s base stage 0
+    (currentlyEnabled .Ext_Zca).run q = .ok true q
+  fetch : ∃ mapping, InitialFetchGranules mapping s (bytePC base stage 0)
+    (halfword (byteOffset stage 0)) (halfword (byteOffset stage 0+2))
+
+def ByteExitExpected : Prop :=
+  ∀ s base stage, ByteExitEntry s base stage →
+    (retireFetched executeByteCopy).run s = .ok true (byteExit s base stage)
+
 end Quic.TPInt.RISCV64
