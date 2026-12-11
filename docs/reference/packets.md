@@ -34,7 +34,7 @@ Packets and frames, sent and received.
 - [`quic_add_ref`](#function-quic_add_ref): adds a frame ref to the packet.
 - [`quic_frames_out`](#function-quic_frames_out): writes the frames of a packet.
 - [`quic_ack_frame`](#function-quic_ack_frame): writes an ACK frame.
-- [`quic_app_pending`](#function-quic_app_pending): tells whether the Application space has frames to send other than ACK.
+- [`quic_app_pending`](#function-quic_app_pending): queries Application frame eligibility.
 - [`quic_app_frames`](#function-quic_app_frames): writes the Application frames other than ACK, CRYPTO and PING.
 - [`quic_stream_out`](#function-quic_stream_out): writes the frames of one stream.
 - [`quic_stream_ref`](#function-quic_stream_ref): adds a frame ref of the stream.
@@ -1341,32 +1341,52 @@ quic_ack_frame(p, end) -> next
 
 ## Function `quic_app_pending`
 
-Tells whether the Application space has frames to send other than ACK.
+Queries Application frame eligibility for the delayed ACK heuristic or for
+congestion window underuse under RFC 9002 §7.8.
 
 ### Signature
 
 ```
-quic_app_pending() -> pending
+quic_app_pending(state, connection_offset, mode, pending) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | input | Well-formed QUIC state with a valid, finite linked list of owned streams for the connection. |
+| `connection_offset` | input | Aligned little-endian u64 offset of a live connection from the start of `state`. |
+| `mode` | input | Aligned little-endian u64 selector. Zero uses the delayed ACK heuristic. A nonzero value checks sendability. |
+| `pending` | output | Disjoint, exclusively writable, aligned little-endian u64 Boolean. |
 
 ### Function does
 
-- Lets an ACK not yet due go with them.
-
-### Function never
-
-- Makes an OS call.
+- In delayed ACK mode, reports queued connection frames or pending work on a
+  stream with an assigned ID using the existing optimistic piggyback test.
+- In sendability mode, checks active state and installed, undiscarded
+  Application TX keys. Reports ready connection and stream controls, lost
+  stream bytes, new stream bytes within both flow-control limits, and eligible
+  FINs. The caller must independently establish active state and usable
+  Application TX keys before using zero as evidence of application or
+  flow-control underuse. The sender accounts for CRYPTO, PTO and the separate
+  packet admission checks.
+- Writes 0 or 1 and returns `QUIC_OK`. All inputs are read-only.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Leaf call. The x86-64 stack footprint is the 8-byte return slot. ARM64 and
+  RISC-V use zero stack bytes.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_app_pending`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Role L0. Symbol `quic_app_pending`, local to its object.
+- Core ABI for each ISA under ARCHITECTURE.md section 6. The four pointers are
+  passed in signature order. The status uses the integer return register.
+
+### Reference
+
+- [Frame eligibility, caller obligations, and layout requirements](../models/quic-app-pending.md).
+- [Lean reference](../../lean/Reference/QuicAppPending.lean).
 
 ## Function `quic_app_frames`
 
