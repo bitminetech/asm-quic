@@ -114,35 +114,55 @@ quic_stream_free(stream)
 
 ## Function `quic_stream_find`
 
-Finds a stream of the connection by ID.
+Finds the first stream with the supplied ID in the connection's stream list.
 
 ### Signature
 
 ```
-quic_stream_find(id) -> stream
+quic_stream_find(state, head, id, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | u64 |
+| `state` | input | Well-formed QUIC state at its base address |
+| `head` | input | Aligned little-endian u64 projection of the connection's `C_STREAM_HEAD` |
+| `id` | input | Aligned little-endian u64 query |
+| `offset` | output | Aligned little-endian u64 state-relative byte offset or `NONE` (all ones) |
+
+### Caller must
+
+- Supply a state extent independently of its header. The stream table starts at the `ST_STREAM_OFF` word's value and holds `ST_STREAM_COUNT` slots of 352 bytes each, up to 1,048,576 slots. The table extent must fit before the heap within the accessible state. The entire state range must fit without address wrap.
+- Pass the `C_STREAM_HEAD` word of a live connection in that state. Each reachable index must name a live stream of that connection and generation, and its `S_NEXT` must name the next such stream or be `NONE`. No index may repeat.
+- Supply eight accessible bytes for each word argument. Keep the output disjoint from state, input words, code and the callee stack. Keep the inputs stable until return and grant exclusive access to the output for the call.
+- Treat the query, visited indices, compared IDs, table offset, buffer addresses and load coordinates as public. Keep other state bytes out of the invocation's disclosure and scheduling policy.
+
+### Function does
+
+- Return status zero and write the offset of the first matching slot, computed as `ST_STREAM_OFF + 352 * index`. Write `NONE` on a miss. An `S_ID` of `NONE` compares as a normal u64, including when the query is `NONE`.
+- Read the table offset, head and query once each. Read each visited `S_ID`, and read the slot's `S_NEXT` only on mismatch. Write the output once.
+- Traverse a list suffix that decreases by one slot on each mismatch. With `n` live list entries, the modeled instruction bound is `9*n + 10`.
 
 ### Function never
 
-- Makes an OS call.
+- Modifies state or reads output bytes.
+- Calls another function or the OS, allocates storage or retains a buffer after return.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack use is 8 bytes on x86-64 for the return address, and 0 bytes on ARM64 and RISC-V.
+- Fixed output capacity is 8 bytes. No scratch buffer is used.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream_find`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `id`.
+- Role is L0. The symbol `quic_stream_find` is local to its object.
+- Section 6 core ABI. Pointer registers are `rdi, rsi, rdx, rcx` on x86-64, `x0–x3` on ARM64 and `a0–a3` on RISC-V. Status returns in `rax`, `x0` or `a0`.
+- Both call sites in `quic_peer_stream` borrow the projected head and pass separate stack words for query and output. The caller converts a match offset to a transient pointer and maps the sentinel to a null pointer.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/QuicStreamFind.lean) uses head-to-tail slot order from the requirements and the layout in `include/state.inc` at asm-quic `35110e52b78ecfe089486bb20cb53c03b159aa6b`. Connection-owned stream list layout and lookup are local requirements.
 
 ## Function `quic_assign_ids`
 
