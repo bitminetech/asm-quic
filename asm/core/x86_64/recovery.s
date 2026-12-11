@@ -240,7 +240,8 @@ LOCAL_FUNCTION quic_record_sent
     incq    SP_ELICIT(%rax)
     mov     ST_NOW(%r15), %rcx
     mov     %rcx, SP_LAST_ELICIT(%rax)
-    mov     %rax, %rdi
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
 2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
 END_FUNCTION quic_record_sent
@@ -619,6 +620,8 @@ LOCAL_FUNCTION quic_on_ack
 72: mov     %rbp, %rdi
     call    quic_detect_loss
     RING_TIDY
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
 9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
@@ -834,18 +837,35 @@ END_FUNCTION quic_cc_lost
 /* ---------------------------------------------------------------- The loss detection timer */
 
 /*
- * quic_set_loss_timer(): C_LOSS_AT: the earliest loss time of a space, else
+ * quic_set_loss_timer(conn, now): C_LOSS_AT: the earliest loss time of a space, else
  * the probe timeout of the earliest space with ack-eliciting packets in
  * flight (the Application space only after the handshake is confirmed); a
  * client still in its handshake keeps a probe armed (RFC 9002 section 6.2.2.1).
  * rbp index, r12 the earliest time, r13 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
-    ENTER   16 + SPACE_PTR_LOCALS
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    push    %r13
+    UNWIND_PUSH %r13
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, 16(%rsp)
     mov     $NONE, %r12
     xor     %ebp, %ebp
 1:  mov     %rbp, %rsi
-    SPACE_PTR 16
+    mov     %rsi, 0(%rsp)
+    lea     0(%rsp), %rdi
+    lea     8(%rsp), %rsi
+    call    quic_space
+    mov     8(%rsp), %rax
+    lea     (%rbx,%rax), %rax
     mov     SP_LOSS_TIME(%rax), %rcx
     cmp     %r12, %rcx
     jae     11f
@@ -859,7 +879,12 @@ LOCAL_FUNCTION quic_set_loss_timer
     jae     8f
     xor     %ebp, %ebp
 2:  mov     %rbp, %rsi
-    SPACE_PTR 16
+    mov     %rsi, 0(%rsp)
+    lea     0(%rsp), %rdi
+    lea     8(%rsp), %rsi
+    call    quic_space
+    mov     8(%rsp), %rax
+    lea     (%rbx,%rax), %rax
     mov     %rax, %r13
     cmpq    $0, SP_ELICIT(%r13)
     je      3f
@@ -869,7 +894,16 @@ LOCAL_FUNCTION quic_set_loss_timer
     jz      3f
 21: mov     %rbx, %rdi
     mov     %rbp, %rsi
-    PTO_PERIOD %rsi
+    mov     %rsi, 0(%rsp)
+    lea     0(%rsp), %rsi
+    lea     8(%rsp), %rdx
+    call    quic_pto_period
+    test    %rax, %rax
+    jnz     91f
+    mov     8(%rsp), %rax
+    jmp     92f
+91: mov     $NONE, %rax
+92:
     PTO_DEADLINE SP_LAST_ELICIT(%r13)
     cmp     %r12, %rax
     jae     3f
@@ -885,11 +919,34 @@ LOCAL_FUNCTION quic_set_loss_timer
     jnz     8f
     mov     %rbx, %rdi
     mov     $SPACE_INITIAL, %esi
-    PTO_PERIOD %rsi
-    PTO_DEADLINE ST_NOW(%r15)
+    mov     %rsi, 0(%rsp)
+    lea     0(%rsp), %rsi
+    lea     8(%rsp), %rdx
+    call    quic_pto_period
+    test    %rax, %rax
+    jnz     91f
+    mov     8(%rsp), %rax
+    jmp     92f
+91: mov     $NONE, %rax
+92:
+    mov     16(%rsp), %rcx
+    PTO_DEADLINE (%rcx)
     mov     %rax, %r12
 8:  mov     %r12, C_LOSS_AT(%rbx)
-    LEAVE   16 + SPACE_PTR_LOCALS
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    pop     %r13
+    UNWIND_POP %r13
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_set_loss_timer
 
 /*
@@ -919,6 +976,8 @@ LOCAL_FUNCTION quic_on_loss_timer
     mov     %r13, %rdi
     call    quic_detect_loss
     RING_TIDY
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
     jmp     9f
 3:  mov     $NONE, %r13                     /* PTO: the space whose probe is earliest */
@@ -968,6 +1027,8 @@ LOCAL_FUNCTION quic_on_loss_timer
     jae     7f
     mov     %rax, SP_CTX_SENT(%rcx)
 7:  incq    C_PTO_COUNT(%rbx)
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
 9:  LEAVE   16 + SPACE_PTR_LOCALS
 END_FUNCTION quic_on_loss_timer

@@ -226,6 +226,8 @@ LOCAL_FUNCTION quic_record_sent
     sd      t0, SP_ELICIT(a0)
     ld      t0, ST_NOW(s9)
     sd      t0, SP_LAST_ELICIT(a0)
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
 2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
 END_FUNCTION quic_record_sent
@@ -584,6 +586,8 @@ LOCAL_FUNCTION quic_on_ack
 72: mv      a0, s2
     call    quic_detect_loss
     RING_TIDY
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
 9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
@@ -786,18 +790,37 @@ END_FUNCTION quic_cc_lost
 /* ---------------------------------------------------------------- The loss detection timer */
 
 /*
- * quic_set_loss_timer(): C_LOSS_AT: the earliest loss time of a space, else
+ * quic_set_loss_timer(conn, now): C_LOSS_AT: the earliest loss time of a space, else
  * the probe timeout of the earliest space with ack-eliciting packets in
  * flight (the Application space only after the handshake is confirmed); a
  * client still in its handshake keeps a probe armed (RFC 9002 section 6.2.2.1).
  * s2 index, s3 the earliest time, s4 the space record.
  */
 LOCAL_FUNCTION quic_set_loss_timer
-    ENTER   16 + SPACE_PTR_LOCALS
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s2, 8(sp)
+    UNWIND_SAVE s2, 8
+    sd      s3, 16(sp)
+    UNWIND_SAVE s3, 16
+    sd      s4, 24(sp)
+    UNWIND_SAVE s4, 24
+    sd      s1, 32(sp)
+    UNWIND_SAVE s1, 32
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    sd      a1, 40(sp)
     li      s3, NONE
     li      s2, 0
 1:  mv      a1, s2
-    SPACE_PTR 16
+    sd      a1, 48(sp)
+    addi    a0, sp, 48
+    addi    a1, sp, 56
+    call    quic_space
+    ld      a0, 56(sp)
+    add     a0, s1, a0
     ld      t0, SP_LOSS_TIME(a0)
     bgeu    t0, s3, 11f
     mv      s3, t0
@@ -811,7 +834,12 @@ LOCAL_FUNCTION quic_set_loss_timer
     bgeu    t0, t1, 8f
     li      s2, 0
 2:  mv      a1, s2
-    SPACE_PTR 16
+    sd      a1, 48(sp)
+    addi    a0, sp, 48
+    addi    a1, sp, 56
+    call    quic_space
+    ld      a0, 56(sp)
+    add     a0, s1, a0
     mv      s4, a0
     ld      t0, SP_ELICIT(s4)
     beqz    t0, 3f
@@ -822,7 +850,15 @@ LOCAL_FUNCTION quic_set_loss_timer
     beqz    t0, 3f
 21: mv      a0, s1
     mv      a1, s2
-    PTO_PERIOD a1
+    sd      a1, 48(sp)
+    addi    a1, sp, 48
+    addi    a2, sp, 56
+    call    quic_pto_period
+    bnez    a0, 91f
+    ld      a0, 56(sp)
+    j       92f
+91: li      a0, NONE
+92:
     ld      t0, SP_LAST_ELICIT(s4)
     PTO_DEADLINE t0
     bgeu    t0, s3, 3f
@@ -839,12 +875,36 @@ LOCAL_FUNCTION quic_set_loss_timer
     bnez    t0, 8f
     mv      a0, s1
     li      a1, SPACE_INITIAL
-    PTO_PERIOD a1
-    ld      t0, ST_NOW(s9)
+    sd      a1, 48(sp)
+    addi    a1, sp, 48
+    addi    a2, sp, 56
+    call    quic_pto_period
+    bnez    a0, 91f
+    ld      a0, 56(sp)
+    j       92f
+91: li      a0, NONE
+92:
+    ld      t0, 40(sp)
+    ld      t0, 0(t0)
     PTO_DEADLINE t0
     mv      s3, t0
 8:  SDX     s3, s1, C_LOSS_AT
-    LEAVE   16 + SPACE_PTR_LOCALS
+    li      a0, QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    ld      s2, 8(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 16(sp)
+    UNWIND_RESTORE s3
+    ld      s4, 24(sp)
+    UNWIND_RESTORE s4
+    ld      s1, 32(sp)
+    UNWIND_RESTORE s1
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_set_loss_timer
 
 /*
@@ -873,6 +933,8 @@ LOCAL_FUNCTION quic_on_loss_timer
     mv      a0, s4
     call    quic_detect_loss
     RING_TIDY
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
     j       9f
 3:  li      s4, NONE                        # PTO: the space whose probe is earliest
@@ -926,6 +988,8 @@ LOCAL_FUNCTION quic_on_loss_timer
 7:  LDX     t0, s1, C_PTO_COUNT
     addi    t0, t0, 1
     SDX     t0, s1, C_PTO_COUNT
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
 9:  LEAVE   16 + SPACE_PTR_LOCALS
 END_FUNCTION quic_on_loss_timer

@@ -394,6 +394,7 @@ LOCAL_FUNCTION quic_discard_space
     str     x9, [x21, #SP_LAST_ELICIT]
     str     xzr, [x19, #C_PTO_COUNT]
     mov     x0, x19
+    add     x1, x27, #ST_NOW
     bl      quic_set_loss_timer
 9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_discard_space

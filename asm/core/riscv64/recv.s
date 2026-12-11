@@ -512,6 +512,8 @@ LOCAL_FUNCTION quic_on_retry
     SPACE_PTR 0, RY_FRAME
     sd      zero, SP_CTX_SENT(a0)
     SDX     zero, s1, C_PTO_COUNT
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry

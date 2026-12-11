@@ -500,6 +500,8 @@ LOCAL_FUNCTION quic_on_retry
     SPACE_PTR 0, RY_FRAME
     str     xzr, [x0, #SP_CTX_SENT]
     str     xzr, [x19, #C_PTO_COUNT]
+    mov     x0, x19
+    add     x1, x27, #ST_NOW
     bl      quic_set_loss_timer
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry

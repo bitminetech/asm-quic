@@ -515,6 +515,8 @@ LOCAL_FUNCTION quic_on_retry
     SPACE_PTR 0, RY_FRAME
     movq    $0, SP_CTX_SENT(%rax)
     movq    $0, C_PTO_COUNT(%rbx)
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry

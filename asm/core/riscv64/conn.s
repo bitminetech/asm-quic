@@ -400,6 +400,7 @@ LOCAL_FUNCTION quic_discard_space
     sd      t0, SP_LAST_ELICIT(s3)
     SDX     zero, s1, C_PTO_COUNT
     mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
 9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_discard_space

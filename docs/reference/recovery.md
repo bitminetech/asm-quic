@@ -922,29 +922,49 @@ Sets the loss detection timer (RFC 9002 section 6.2).
 ### Signature
 
 ```
-quic_set_loss_timer()
+quic_set_loss_timer(conn, now) -> status
 ```
+
+### Caller must
+
+- Pass an aligned, accessible connection record and a separate aligned,
+  readable 8-byte little-endian monotonic timestamp in microseconds.
+- Hold exclusive write permission for the connection's loss timer and keep its
+  recovery fields and the timestamp stable and readable through return.
+- Provide an ABI-aligned private stack, disjoint from both buffers and code.
+- Treat recovery fields and the invocation context as public. Keep secrets out
+  of those fields and keep preparation, invocation timing and result handling
+  independent of secrets.
 
 ### Function does
 
-- Takes the earliest loss time of a space.
-- Else the probe timeout of the earliest space with ack-eliciting packets in flight; the Application space only once the handshake is confirmed.
-- A client still in its handshake keeps a probe armed (RFC 9002 section 6.2.2.1).
+- Return `QUIC_OK` and store the earliest armed packet-space loss time in
+  the connection's loss timer.
+- If no space has a loss time and the connection is earlier than closing,
+  select the earliest probe deadline of a space with ack-eliciting packets in
+  flight. The Application space participates only once the handshake is
+  confirmed.
+- If no such probe qualifies, a client whose handshake is unconfirmed arms a
+  probe from the supplied timestamp using the Initial PTO duration.
+- Leave the timer unset when no loss or probe deadline qualifies.
+- Represent an unset time by the greatest unsigned 64-bit word and saturate
+  armed deadlines at the preceding timestamp.
 
 ### Function never
 
-- Makes an OS call.
+- Writes any byte of the connection outside the loss timer.
+- Writes the timestamp, retains either buffer, or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on
+  ARM64, 112 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_set_loss_timer`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
 
 ## Function `quic_on_loss_timer`
 

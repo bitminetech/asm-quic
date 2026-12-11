@@ -377,6 +377,7 @@ LOCAL_FUNCTION quic_discard_space
     movq    $NONE, SP_LAST_ELICIT(%r12)
     movq    $0, C_PTO_COUNT(%rbx)
     mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_set_loss_timer
 9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_discard_space
