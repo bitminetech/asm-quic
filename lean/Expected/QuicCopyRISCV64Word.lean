@@ -45,4 +45,30 @@ def WordStoreExpected : Prop :=
     stored.regs.get? .nextPC = some (pc + 2#64) →
     fetchedStep.run s = .ok true (put stored .PC (pc + 2#64))
 
+def ByteStoreExpected : Prop :=
+  ∀ (mapping : LinuxMapping) (s : RAMMachine) (pc : Address) (word : Address) (stored : RAMMachine),
+    s.regs.get? .PC = some pc →
+    Sail.BitVec.access pc 0 = 0#1 →
+    (currentlyEnabled .Ext_Zca).run s = .ok true s →
+    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s →
+    InitialFetchGranules mapping s pc (halfword 34) (halfword 36) →
+    let staged := put s .nextPC (pc + 4#64)
+    (rX_bits (.Regidx 15)).run staged = .ok word staged →
+    (vmem_write (.Regidx 10) 0 1 (word.truncate 8) (.Store .Data) false false false).run staged = .ok (.Ok true) stored →
+    stored.regs.get? .nextPC = some (pc + 4#64) →
+    fetchedStep.run s = .ok true (put stored .PC (pc + 4#64))
+
+def ByteLoadExpected : Prop :=
+  ∀ (mapping : LinuxMapping) (s : RAMMachine) (pc : Address) (byte : BitVec 8) (loaded : RAMMachine),
+    s.regs.get? .PC = some pc →
+    Sail.BitVec.access pc 0 = 0#1 →
+    (currentlyEnabled .Ext_Zca).run s = .ok true s →
+    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s →
+    InitialFetchGranules mapping s pc (halfword 30) (halfword 32) →
+    let staged := put s .nextPC (pc + 4#64)
+    (vmem_read (.Regidx 11) 0 1 (.Load .Data) false false false).run staged = .ok (.Ok byte) staged →
+    (wX_bits (.Regidx 15) (byte.zeroExtend 64)).run staged = .ok () loaded →
+    loaded.regs.get? .nextPC = some (pc + 4#64) →
+    fetchedStep.run s = .ok true (put loaded .PC (pc + 4#64))
+
 end Quic.Copy.RISCV64
