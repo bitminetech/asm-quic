@@ -94,3 +94,31 @@ def expectedMemory (s : State) : Memory :=
     applyStores s.mem (stores.take beforeTimer ++ timerScratch s ++ stores.drop beforeTimer)
 
 end Quic.ConnDrain.ARM64
+
+namespace Quic.ConnDrain.ARM64
+
+open Arm64
+open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
+
+def TimerHistory (base : Word) (s : State) (trace : List Quic.CloseTimer.ARM64.Event) (t : State) : Prop :=
+  ∃ initial resumed,
+    Quic.CloseTimer.ARM64.PreparedPrefix base s initial ∧
+    Quic.PTOPeriodUncapped.ARM64.Fetched
+      (Quic.PTOPeriodUncapped.ARM64.program (Quic.CloseTimer.ARM64.ptoBase base)) initial
+      (Quic.PTOPeriodUncapped.ARM64.fullTrace (Quic.CloseTimer.ARM64.ptoBase base) initial) resumed ∧
+    Quic.CloseTimer.ARM64.Fetched (Quic.CloseTimer.ARM64.program base) resumed
+      (Quic.CloseTimer.ARM64.suffixTrace base s) t ∧
+    trace = Quic.CloseTimer.ARM64.scheduleTrace base s initial
+
+def WholeExpected (base : Word) : Prop :=
+  ∀ s, Entry base s →
+    ∃ middle t trace,
+      Quic.CloseTimer.ARM64.Fetched (program base) s (frontTrace base s) middle ∧
+      (if 4 ≤ (lifecycle s).toNat then t = middle ∧ trace = []
+       else Quic.CloseTimer.ARM64.Entry (timerBase base) middle ∧
+         ptr middle 0 = ptr s 0 ∧ ptr middle 1 = ptr s 1 ∧
+         TimerHistory (timerBase base) middle trace t) ∧
+      Saved s t ∧ t.pc = ptr s 30 ∧ ptr t 0 = 0 ∧ t.mem = expectedMemory s ∧
+      (frontTrace base s ++ trace).length ≤ 73
+
+end Quic.ConnDrain.ARM64
