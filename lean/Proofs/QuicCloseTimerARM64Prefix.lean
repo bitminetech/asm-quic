@@ -6,8 +6,8 @@ open Arm64
 set_option maxRecDepth 5000
 set_option maxHeartbeats 5000000
 set_option linter.unusedSimpArgs false
-open Quic.PTOPeriod (apart extent connectionSize delayOffset smoothOffset varianceOffset countOffset)
-open Quic.PTOPeriod.ARM64 (ptr addr)
+open Quic.PTOPeriodUncapped (apart extent connectionSize delayOffset smoothOffset varianceOffset countOffset)
+open Quic.PTOPeriodUncapped.ARM64 (ptr addr)
 
 theorem word_roundtrip (m : Memory) (a x : Word) : (m.write64 a x).read64 a = x := by
   simp [Memory.write64, Memory.read64, Memory.write8, Memory.read8]
@@ -420,7 +420,7 @@ private theorem prefixFetched (base : Word) (s : State) (e : Entry base s) :
   have trace2 := step 2 (by decide) trace3
   have trace1 := step 1 (by decide) trace2
   have trace0 := step 0 (by decide) trace1
-  simpa [prefixTrace, observe, Quic.PTOPeriod.ARM64.observe, inst, stateAt, addr, e.pc,
+  simpa [prefixTrace, observe, Quic.PTOPeriodUncapped.ARM64.observe, inst, stateAt, addr, e.pc,
     State.setPC, State.setMem, State.writeReg64, State.readReg64, RegFile.write,
     RegFile.read, stackBase, BitVec.sub_eq_add_neg, ptr, countOffset] using trace0
 
@@ -467,8 +467,8 @@ private theorem prefixState (base : Word) (s : State) (e : Entry base s) :
       t.mem = prefixMemory s ∧ t.sp = stackBase s ∧
       ptr t 0 = ptr s 0 ∧ ptr t 1 = stackBase s + 32 ∧ ptr t 2 = stackBase s + 40 ∧
       ptr t 29 = stackBase s ∧ ptr t 30 = continuation base ∧
-      Quic.PTOPeriod.ARM64.Entry (ptoBase base) t ∧
-      Quic.PTOPeriod.ARM64.inputs t = ptoInputs s := by
+      Quic.PTOPeriodUncapped.ARM64.Entry (ptoBase base) t ∧
+      Quic.PTOPeriodUncapped.ARM64.inputs t = ptoInputs s := by
   let t := stateAt base s 9
   have mem : t.mem = prefixMemory s := rfl
   have sp : t.sp = stackBase s := rfl
@@ -490,7 +490,7 @@ private theorem prefixState (base : Word) (s : State) (e : Entry base s) :
     have b := s.sp.isLt
     rcases hn with rfl | rfl <;> unfold extent <;> rw [BitVec.toNat_add] <;>
       simp only [BitVec.toNat_ofNat] <;> omega
-  have ptoImage : Quic.PTOPeriod.ARM64.HasImage (ptoBase base) t.mem :=
+  have ptoImage : Quic.PTOPeriodUncapped.ARM64.HasImage (ptoBase base) t.mem :=
     frameImage s.mem (writes s 9) e.ptoImage (frameSep s 9 e.ptoStack e.ptoConn)
   have continuationAlign : (continuation base).toNat % 4 = 0 := (e.image ⟨9, by decide⟩).1
   refine ⟨prefixFetched base s e, mem, sp, x0, x1, x2, x29, link, ?_, ?_⟩
@@ -506,7 +506,7 @@ private theorem prefixState (base : Word) (s : State) (e : Entry base s) :
     · simpa only [x0, x1, BitVec.add_zero] using subApart e.connStack (i := 0) (j := 32) (m := connectionSize) (n := 8) (by omega) (by decide)
     · simpa only [x0, x2, BitVec.add_zero] using subApart e.connStack (i := 0) (j := 40) (m := connectionSize) (n := 8) (by omega) (by decide)
     · exact separateOffset (stackBase s) (i := 32) (j := 40) (m := 8) (n := 8) (by decide) (by decide)
-    · simpa only [x2, BitVec.add_zero] using subApart e.ptoStack (i := 0) (j := 40) (m := 4 * Quic.PTOPeriod.ARM64.words.length) (n := 8) (by omega) (by decide)
+    · simpa only [x2, BitVec.add_zero] using subApart e.ptoStack (i := 0) (j := 40) (m := 4 * Quic.PTOPeriodUncapped.ARM64.words.length) (n := 8) (by omega) (by decide)
     · exact frameRead s.mem (writes s 9) _ _ (e.readStack ⟨4, by decide⟩)
     · exact frameRead s.mem (writes s 9) _ _ e.readVariance
     · exact frameRead s.mem (writes s 9) _ _ e.readSmooth
@@ -524,7 +524,7 @@ private theorem prefixState (base : Word) (s : State) (e : Entry base s) :
       exact word_roundtrip _ _ _
     have count : (prefixMemory s).read64 (ptr s 0 + countOffset) = 0 :=
       word_roundtrip (frameMemory s 5) _ _
-    unfold Quic.PTOPeriod.ARM64.inputs Quic.PTOPeriod.ARM64.args Quic.PTOPeriod.readInputs ptoInputs
+    unfold Quic.PTOPeriodUncapped.ARM64.inputs Quic.PTOPeriodUncapped.ARM64.args Quic.PTOPeriodUncapped.readInputs ptoInputs
     simp only [show (stateAt base s 9).mem = prefixMemory s from mem,
       show ptr (stateAt base s 9) 0 = ptr s 0 from x0,
       show ptr (stateAt base s 9) 1 = stackBase s + 32 from x1, space, count]

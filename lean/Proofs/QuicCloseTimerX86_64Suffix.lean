@@ -4,8 +4,8 @@ import Proofs.QuicCloseTimerX86_64Prefix
 /-! Instruction effect lemmas adapted from the checked x86-64 PTO proof. -/
 namespace Quic.CloseTimer.X86_64
 open X86
-open Quic.PTOPeriod (Event apart)
-open Quic.PTOPeriod.X86_64 (address)
+open Quic.PTOPeriodUncapped (Event apart)
+open Quic.PTOPeriodUncapped.X86_64 (address)
 
 set_option maxRecDepth 4096
 set_option maxHeartbeats 200000
@@ -111,8 +111,8 @@ private theorem clampStep (s : Cpu) (live : s.ms = none) :
     Value.writeView, allOnes]
 
 private def mathFrame (s : Cpu) :=
-  (s.mem, s.ms, s.regs.rsp, s.regs.rax, Quic.PTOPeriod.X86_64.nonvolatile s,
-    Quic.PTOPeriod.X86_64.ambient s)
+  (s.mem, s.ms, s.regs.rsp, s.regs.rax, Quic.PTOPeriodUncapped.X86_64.nonvolatile s,
+    Quic.PTOPeriodUncapped.X86_64.ambient s)
 
 private theorem addAndBranch (base : Word) (s : Cpu) (i : Nat)
     (route : i = 66 ∨ i = 71 ∨ i = 76) (pc : s.rip = address base i)
@@ -133,7 +133,7 @@ private theorem addAndBranch (base : Word) (s : Cpu) (i : Nat)
   have add := fetched base i s u ⟨.bin .add .q (.reg .r8) (.reg .rax), 3⟩
     (plain base i) image alive pc
     (by rcases route with rfl | rfl | rfl <;> decide +kernel)
-    hbound (by simp [observe, Quic.PTOPeriod.X86_64.observe, plain, pc])
+    hbound (by simp [observe, Quic.PTOPeriodUncapped.X86_64.observe, plain, pc])
     (by rw [addReg _ alive, pc, sumAddr])
   have carryTest : Cc.eval .b u.flags = decide ((a+b).toNat < b.toNat) := by
     change (Flags.add .q a b s.flags).cf = _
@@ -174,7 +174,7 @@ private theorem capDeadline (base : Word) (s : Cpu) (pc : s.rip = address base 8
   let t := move s .r8 (-2) (address base 94)
   refine ⟨t, fetched base 87 s t ⟨.mov .q (.reg .r8) (.imm (-2)), 7⟩
     (plain base 87) image alive pc (by decide) (by decide) ?_ ?_, rfl, rfl, rfl⟩
-  · simp [observe, Quic.PTOPeriod.X86_64.observe, plain, pc]
+  · simp [observe, Quic.PTOPeriodUncapped.X86_64.observe, plain, pc]
   · rw [clampStep _ alive, pc, sumAddr]
 
 private theorem finishDeadline (base : Word) (s : Cpu) (pc : s.rip = address base 81)
@@ -186,7 +186,7 @@ private theorem finishDeadline (base : Word) (s : Cpu) (pc : s.rip = address bas
   let u := compare s s.regs.r8 (-1) (address base 85)
   have test := fetched base 81 s u ⟨.bin .cmp .q (.reg .r8) (.imm (-1)), 4⟩
     (plain base 81) image alive pc (by decide) (by decide)
-    (by simp [observe, Quic.PTOPeriod.X86_64.observe, plain, pc])
+    (by simp [observe, Quic.PTOPeriodUncapped.X86_64.observe, plain, pc])
     (by rw [cmpFinite _ alive, pc, sumAddr])
   have cond : Cc.eval .ne u.flags = !(s.regs.r8 == (-1 : Word)) :=
     congrArg Bool.not (zero s.regs.r8 (-1) s.flags)
@@ -216,8 +216,8 @@ private theorem finishDeadline (base : Word) (s : Cpu) (pc : s.rip = address bas
 
 private theorem mathFacts {s t : Cpu} (h : mathFrame s = mathFrame t) :
     s.mem = t.mem ∧ s.ms = t.ms ∧ s.regs.rsp = t.regs.rsp ∧ s.regs.rax = t.regs.rax ∧
-      Quic.PTOPeriod.X86_64.nonvolatile s = Quic.PTOPeriod.X86_64.nonvolatile t ∧
-      Quic.PTOPeriod.X86_64.ambient s = Quic.PTOPeriod.X86_64.ambient t :=
+      Quic.PTOPeriodUncapped.X86_64.nonvolatile s = Quic.PTOPeriodUncapped.X86_64.nonvolatile t ∧
+      Quic.PTOPeriodUncapped.X86_64.ambient s = Quic.PTOPeriodUncapped.X86_64.ambient t :=
   ⟨congrArg Prod.fst h, congrArg (·.2.1) h, congrArg (·.2.2.1) h, congrArg (·.2.2.2.1) h,
     congrArg (·.2.2.2.2.1) h, congrArg (·.2.2.2.2.2) h⟩
 
@@ -293,7 +293,7 @@ private theorem resumedImage (base : Word) (s : Cpu) (r w x : Word → Prop) (e 
     simpa only [BitVec.add_zero] using subApart e.codeStack (i := 0) (j := 32)
       (m := byteImage.length) (n := 8) (by omega) (by decide)
   unfold throughCallMemory
-  cases (Quic.PTOPeriod.result (ptoInputs s)).2 with
+  cases (Quic.PTOPeriodUncapped.result (ptoInputs s)).2 with
   | none => exact img
   | some p => exact imageAfterStore base (preparedMemory base s) _ p img sep
 
@@ -307,7 +307,7 @@ private theorem resumedClock (base : Word) (s : Cpu) (r w x : Word → Prop) (e 
     simpa only [BitVec.add_zero] using subApart e.clockStack (i := 0) (j := 32)
       (m := 8) (n := 8) (by decide) (by decide)
   unfold throughCallMemory
-  cases (Quic.PTOPeriod.result (ptoInputs s)).2 with
+  cases (Quic.PTOPeriodUncapped.result (ptoInputs s)).2 with
   | none => exact img
   | some p => exact (stableWord (preparedMemory base s) _ _ p sep).trans img
 
@@ -317,7 +317,7 @@ private theorem resumedStack (base : Word) (s : Cpu) (r w x : Word → Prop) (e 
       if n = 8 then s.regs.rdi else s.regs.rsi := by
   let f := stackBase s
   let a := f + BitVec.ofNat 64 n
-  let conn := s.regs.rdi + Quic.PTOPeriod.countOffset
+  let conn := s.regs.rdi + Quic.PTOPeriodUncapped.countOffset
   let saveConn := s.mem.writeSize .q (f + 8) s.regs.rdi
   let saveClock := saveConn.writeSize .q (f + 16) s.regs.rsi
   let saveSpace := saveClock.writeSize .q (f + 24) 2
@@ -340,7 +340,7 @@ private theorem resumedStack (base : Word) (s : Cpu) (r w x : Word → Prop) (e 
           (read_write_word s.mem (f + 8) s.regs.rdi)
     · exact read_write_word saveConn (f + 16) s.regs.rsi
   unfold throughCallMemory
-  cases (Quic.PTOPeriod.result (ptoInputs s)).2 with
+  cases (Quic.PTOPeriodUncapped.result (ptoInputs s)).2 with
   | none => exact prepared.trans value
   | some p => exact (stableWord (preparedMemory base s) a (f + 32) p outSep).trans (prepared.trans value)
 
@@ -348,16 +348,16 @@ private theorem resumedPeriod (base : Word) (s : Cpu) (p : Word) (h : postPeriod
     (throughCallMemory base s).readSize .q (stackBase s + 32) = p := by
   rw [show throughCallMemory base s = (preparedMemory base s).writeSize .q (stackBase s + 32) p from by
     unfold throughCallMemory
-    rw [show (Quic.PTOPeriod.result (ptoInputs s)).2 = some p from h]]
+    rw [show (Quic.PTOPeriodUncapped.result (ptoInputs s)).2 = some p from h]]
   exact read_write_word (preparedMemory base s) (stackBase s + 32) p
 
 private def ioFrame (s : Cpu) :=
-  (s.mem, s.ms, s.regs.rsp, Quic.PTOPeriod.X86_64.nonvolatile s, Quic.PTOPeriod.X86_64.ambient s)
+  (s.mem, s.ms, s.regs.rsp, Quic.PTOPeriodUncapped.X86_64.nonvolatile s, Quic.PTOPeriodUncapped.X86_64.ambient s)
 
 private theorem ioFacts {s t : Cpu} (h : ioFrame s = ioFrame t) :
     s.mem = t.mem ∧ s.ms = t.ms ∧ s.regs.rsp = t.regs.rsp ∧
-      Quic.PTOPeriod.X86_64.nonvolatile s = Quic.PTOPeriod.X86_64.nonvolatile t ∧
-      Quic.PTOPeriod.X86_64.ambient s = Quic.PTOPeriod.X86_64.ambient t :=
+      Quic.PTOPeriodUncapped.X86_64.nonvolatile s = Quic.PTOPeriodUncapped.X86_64.nonvolatile t ∧
+      Quic.PTOPeriodUncapped.X86_64.ambient s = Quic.PTOPeriodUncapped.X86_64.ambient t :=
   ⟨congrArg Prod.fst h, congrArg (·.2.1) h, congrArg (·.2.2.1) h,
     congrArg (·.2.2.2.1) h, congrArg (·.2.2.2.2) h⟩
 
@@ -380,7 +380,7 @@ private theorem statusBranch (base : Word) (s : Cpu)
   let u := {t with rip := address base (if s.regs.rax = 0 then 53 else 87)}
   have step1 := fetched base 48 s t ⟨.bin .test .q (.reg .rax) (.reg .rax), 3⟩
     (plain base 48) image alive pc (by decide) (by decide)
-    (by simp [observe, Quic.PTOPeriod.X86_64.observe, plain, pc])
+    (by simp [observe, Quic.PTOPeriodUncapped.X86_64.observe, plain, pc])
     (by rw [testStatus s alive, pc, sumAddr])
   have cond : Cc.eval .ne t.flags = !(s.regs.rax == 0) := by
     simp [t, Cpu.setRip, Cpu.setFlags, Cc.eval, Flags.logic, Flags.fromResult,
@@ -450,7 +450,7 @@ private theorem readClock (base : Word) (entry s : Cpu) (r w x : Word → Prop) 
   exact ⟨t, append h1 (append h2 h3), rfl, rfl, rfl, rfl⟩
 
 private theorem ptoStatus (s : Cpu) :
-    (Quic.PTOPeriod.result (ptoInputs s)).1 = if (postPeriod s).isSome then 0 else 2 := by
+    (Quic.PTOPeriodUncapped.result (ptoInputs s)).1 = if (postPeriod s).isSome then 0 else 2 := by
   have general (ok : Prop) [Decidable ok] (p : Word) :
       (if ok then (0#64, some p) else (2#64, none)).1 =
         if (if ok then (0#64, some p) else (2#64, none)).2.isSome then 0 else 2 := by
@@ -460,7 +460,7 @@ private theorem ptoStatus (s : Cpu) :
 private theorem runDeadline (base : Word) (entry s : Cpu) (r w x : Word → Prop)
     (e : Entry base entry r w x) (pc : s.rip = continuation base) (alive : s.ms = none)
     (sp : s.regs.rsp = stackBase entry + 8) (mem : s.mem = throughCallMemory base entry)
-    (status : s.regs.rax = (Quic.PTOPeriod.result (ptoInputs entry)).1) :
+    (status : s.regs.rax = (Quic.PTOPeriodUncapped.result (ptoInputs entry)).1) :
     ∃ t, Fetched base s ([plain base 48, plain base 51] ++
       (match postPeriod entry with | none => [] | some _ => readClockTrace base entry) ++
       deadlineTrace base (snapshot entry) (postPeriod entry)) t ∧
@@ -499,7 +499,7 @@ private theorem callerReturn (base : Word) (s : Cpu) (r w x : Word → Prop) (e 
   have sep (n : Nat) (h : n + 8 ≤ 48) : apart s.regs.rsp 8 (f + BitVec.ofNat 64 n) 8 := by
     rw [stackAddr]
     exact apartSymm (separateOffset f (i := n) (j := 48) h (by decide))
-  have connSep (n : Nat) (h : n + 8 ≤ Quic.PTOPeriod.connectionSize) :
+  have connSep (n : Nat) (h : n + 8 ≤ Quic.PTOPeriodUncapped.connectionSize) :
       apart s.regs.rsp 8 (s.regs.rdi + BitVec.ofNat 64 n) 8 := by
     rw [stackAddr]
     exact subApart (apartSymm e.connStack) (i := 48) (j := n) (m := 8) (n := 8) (by decide) h
@@ -515,7 +515,7 @@ private theorem callerReturn (base : Word) (s : Cpu) (r w x : Word → Prop) (e 
   have prep : (preparedMemory base s).readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp :=
     read_word_unchanged s.regs.rsp (foldRead (prefixStores base s) s.regs.rsp 8 s.mem stores)
   unfold throughCallMemory
-  cases (Quic.PTOPeriod.result (ptoInputs s)).2 with
+  cases (Quic.PTOPeriodUncapped.result (ptoInputs s)).2 with
   | none => exact prep
   | some p => exact (stableWord (preparedMemory base s) _ _ p (sep 32 (by decide))).trans prep
 
@@ -562,8 +562,8 @@ private theorem finishTimer (base : Word) (entry s : Cpu) (r w x : Word → Prop
     ∃ final, Fetched base s (storesTrace base entry) final ∧
       final.rip = entry.mem.readSize .q entry.regs.rsp ∧ final.regs.rsp = entry.regs.rsp + 8 ∧
       final.ms = none ∧ final.regs.rax = 0 ∧
-      Quic.PTOPeriod.X86_64.nonvolatile final = Quic.PTOPeriod.X86_64.nonvolatile s ∧
-      Quic.PTOPeriod.X86_64.ambient final = Quic.PTOPeriod.X86_64.ambient s ∧
+      Quic.PTOPeriodUncapped.X86_64.nonvolatile final = Quic.PTOPeriodUncapped.X86_64.nonvolatile s ∧
+      Quic.PTOPeriodUncapped.X86_64.ambient final = Quic.PTOPeriodUncapped.X86_64.ambient s ∧
       final.mem = finalMemory base entry := by
   let f := stackBase entry
   let conn := entry.regs.rdi
@@ -576,7 +576,7 @@ private theorem finishTimer (base : Word) (entry s : Cpu) (r w x : Word → Prop
   let final := {h with regs := {h.regs with rsp := entry.regs.rsp + 8}, rip := entry.mem.readSize .q entry.regs.rsp}
   have image : memoryImage base s.mem = byteImage :=
     (congrArg (memoryImage base) mem).trans (resumedImage base entry r w x e)
-  have imageSep (off : Nat) (bound : off + 8 ≤ Quic.PTOPeriod.connectionSize) :
+  have imageSep (off : Nat) (bound : off + 8 ≤ Quic.PTOPeriodUncapped.connectionSize) :
       apart base byteImage.length (conn + BitVec.ofNat 64 off) 8 := by
     simpa only [BitVec.add_zero] using subApart e.codeConn (i := 0) (j := off) (m := byteImage.length)
       (n := 8) (by omega) bound
@@ -591,7 +591,7 @@ private theorem finishTimer (base : Word) (entry s : Cpu) (r w x : Word → Prop
     rw [sp]
     unfold stackBase
     bv_omega
-  have returnSep (off : Nat) (bound : off + 8 ≤ Quic.PTOPeriod.connectionSize) :
+  have returnSep (off : Nat) (bound : off + 8 ≤ Quic.PTOPeriodUncapped.connectionSize) :
       apart entry.regs.rsp 8 (conn + BitVec.ofNat 64 off) 8 := by
     have retSlot : entry.regs.rsp = f + 48 := by unfold f stackBase; bv_omega
     rw [retSlot]

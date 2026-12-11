@@ -23,7 +23,7 @@ from check_get24_baseline import RUNNER, TARGETS, digest_file, digest_tree, kern
 
 MODELS = {
     "x86_64": ("X86_64", "byteImage", "byteImage", (
-        "QuicPTOPeriodX86_64Invalid", "QuicPTOPeriodX86_64Full", "QuicPTOPeriodX86_64Equal",
+        "QuicPTOPeriodUncappedX86_64Invalid", "QuicPTOPeriodUncappedX86_64Full", "QuicPTOPeriodUncappedX86_64Equal",
         "QuicCloseTimerX86_64Prefix", "QuicCloseTimerX86_64Call", "QuicCloseTimerX86_64Suffix",
         "QuicCloseTimerX86_64Equal",
     ), """((List.range Quic.CloseTimer.X86_64.byteImage.length).foldl
@@ -34,12 +34,13 @@ MODELS = {
           | none => (next, offsets)
         else (next, offsets)) (0, [])).2"""),
     "arm64": ("ARM64", "imageBytes", "imageBytes", (
-        "QuicPTOPeriodARM64Invalid", "QuicPTOPeriodARM64Success", "QuicPTOPeriodARM64Equal",
-        "QuicCloseTimerARM64Prefix", "QuicCloseTimerARM64Suffix", "QuicCloseTimerARM64Equal",
+        "QuicPTOPeriodUncappedARM64Invalid", "QuicPTOPeriodUncappedARM64Success", "QuicPTOPeriodUncappedARM64Equal",
+        "QuicCloseTimerARM64Prefix", "QuicCloseTimerARM64Call", "QuicCloseTimerARM64Suffix",
+        "QuicCloseTimerARM64Equal",
     ), "(List.range Quic.CloseTimer.ARM64.words.length).map (· * 4)"),
     "riscv64": ("RISCV64", "bytes", "bytes", (
-        "RISCV64LinuxRAM", "RISCV64StableRAM", "RISCV64WordRAM", "QuicPTOPeriodRISCV64Invalid",
-        "QuicPTOPeriodRISCV64Variance", "QuicPTOPeriodRISCV64Remaining", "QuicPTOPeriodRISCV64Equal",
+        "RISCV64LinuxRAM", "RISCV64StableRAM", "RISCV64WordRAM", "QuicPTOPeriodUncappedRISCV64Invalid",
+        "QuicPTOPeriodUncappedRISCV64Variance", "QuicPTOPeriodUncappedRISCV64Remaining", "QuicPTOPeriodUncappedRISCV64Equal",
         "QuicCloseTimerRISCV64Prefix", "QuicCloseTimerRISCV64Call", "QuicCloseTimerRISCV64SuffixSteps",
         "QuicCloseTimerRISCV64Suffix", "QuicCloseTimerRISCV64Equal",
     ), "Quic.CloseTimer.RISCV64.offsets"),
@@ -57,7 +58,7 @@ CHECKERS = (
     ROSTER, "runner/check_put16_arm64_image.py", "runner/check_put16_arm64_pe.py",
     "runner/check_rd24_linked.py", "runner/check_scoped_snapshot.py", "runner/lean/CheckScoped.lean",
 )
-RUNNER_SOURCE = "91d291590efc135e56ef9a0c67edd1b15a5487a8"
+RUNNER_SOURCE = "81f00468a488228a213a9a9c9402c399d1350b00"
 
 
 def configure_work(args, scratch, model):
@@ -68,7 +69,7 @@ def configure_work(args, scratch, model):
 def extract(args, scratch, model):
     suffix, image, pto_image, _, retire = MODELS[model]
     root = f"Quic.CloseTimer.{suffix}"
-    leaf = f"Quic.PTOPeriod.{suffix}"
+    leaf = f"Quic.PTOPeriodUncapped.{suffix}"
     pto_bytes = (f"{leaf}.{pto_image}" if model != "arm64" else
                  f"({leaf}.words.flatMap fun word => [0, 8, 16, 24].map fun n => UInt8.ofNat ((word >>> n).toNat))")
     src = scratch / "Registration.lean"
@@ -128,7 +129,8 @@ def compile_and_replay(args, scratch, model, records):
     expected_module = f"Expected.{baseline}"
     proof_module = f"Proofs.{baseline}"
     modules = (
-        "QuicPTOPeriodLinked", "QuicPTOPeriodReference", "QuicCloseTimerArithmetic",
+        "QuicPTOPeriodUncappedLinked", "QuicPTOPeriodUncappedReference", "QuicCloseTimerArithmetic",
+        "QuicCloseTimerLinked",
         "QuicCloseTimerBaseline", *prerequisites, baseline,
     )
     lean = args.lean_bin

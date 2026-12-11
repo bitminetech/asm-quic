@@ -4,8 +4,8 @@ noncomputable section
 namespace Quic.CloseTimer.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
-open Quic.PTOPeriod (Event countOffset)
-open Quic.PTOPeriod.RISCV64 (relativeAddress)
+open Quic.PTOPeriodUncapped (Event countOffset)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
 set_option maxRecDepth 100000
 set_option maxHeartbeats 8000000
@@ -200,7 +200,7 @@ private theorem arithmeticPath (p : Placement) (c : Call) (s : RAMMachine) (e : 
         if_neg third] using out), mem.trans (dMem.trans (bMem.trans aMem)), sp.trans (dSp.trans (bSp.trans aSp))⟩
 
 private theorem ptoStatus (p : Placement) (c : Call) :
-    (Quic.PTOPeriod.result (ptoInputs p c)).1 = if (postPeriod p c).isSome then 0 else 2 := by
+    (Quic.PTOPeriodUncapped.result (ptoInputs p c)).1 = if (postPeriod p c).isSome then 0 else 2 := by
   have general (ok : Prop) [Decidable ok] (period : Word) :
       (if ok then (0#64, some period) else (2#64, none)).1 =
         if (if ok then (0#64, some period) else (2#64, none)).2.isSome then 0 else 2 := by
@@ -210,14 +210,14 @@ private theorem ptoStatus (p : Placement) (c : Call) :
 private theorem runDeadline (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p c)
     (frame : Frame p c s) (pc : s.regs.get? .PC = some (continuation c))
     (sp : s.regs.get? .x2 = some (frameBase c)) (mem : s.mem = (throughCallMemory p c).mem)
-    (status : s.regs.get? .x10 = some (Quic.PTOPeriod.result (ptoInputs p c)).1) :
+    (status : s.regs.get? .x10 = some (Quic.PTOPeriodUncapped.result (ptoInputs p c)).1) :
     ∃ t, Fetched c.base s ([plain c 28] ++
       (match postPeriod p c with | none => [] | some _ => loadsTrace c) ++
       deadlineTrace c (snapshot p c) (postPeriod p c)) t ∧ Frame p c t ∧
       t.regs.get? .PC = some (relativeAddress c.base 64) ∧
       t.regs.get? .x5 = some (checkedDeadline (snapshot p c) (postPeriod p c)) ∧
       t.mem = (throughCallMemory p c).mem ∧ t.regs.get? .x2 = some (frameBase c) := by
-  let st := (Quic.PTOPeriod.result (ptoInputs p c)).1
+  let st := (Quic.PTOPeriodUncapped.result (ptoInputs p c)).1
   let t := branchState c s 28 2 62 (st != 0)
   have route : Fetched c.base s [plain c 28] t := branchStatus p c s e frame pc st status
   have fr : Frame p c t := branchFrame frame

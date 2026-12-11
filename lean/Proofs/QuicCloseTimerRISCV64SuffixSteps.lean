@@ -8,8 +8,8 @@ namespace Quic.CloseTimer.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Sail.ConcurrencyInterfaceV1.PreSail
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
-open Quic.PTOPeriod (Event countOffset)
-open Quic.PTOPeriod.RISCV64 (relativeAddress)
+open Quic.PTOPeriodUncapped (Event countOffset)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
 set_option maxRecDepth 100000
 set_option maxHeartbeats 8000000

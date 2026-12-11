@@ -3,8 +3,8 @@ import Expected.QuicCloseTimerX86_64
 /-! Memory and call effects adapted from the checked TLS wrapper lemmas. -/
 namespace Quic.CloseTimer.X86_64
 open X86
-open Quic.PTOPeriod (apart extent connectionSize delayOffset smoothOffset varianceOffset countOffset Event)
-open Quic.PTOPeriod.X86_64 (address)
+open Quic.PTOPeriodUncapped (apart extent connectionSize delayOffset smoothOffset varianceOffset countOffset Event)
+open Quic.PTOPeriodUncapped.X86_64 (address)
 
 set_option maxRecDepth 4096
 set_option maxHeartbeats 3000000
@@ -189,14 +189,14 @@ theorem storesApart (base : Word) (s : Cpu) (x : Word) (n : Nat)
   · exact fun i hi j hj => frame i hi j (by omega)
 
 private theorem ptoSame (base : Word) (s : Cpu) (r w x : Word → Prop) (e : Entry base s r w x) :
-    Quic.PTOPeriod.X86_64.memoryImage (ptoBase base) (preparedMemory base s) =
-      Quic.PTOPeriod.X86_64.byteImage := by
+    Quic.PTOPeriodUncapped.X86_64.memoryImage (ptoBase base) (preparedMemory base s) =
+      Quic.PTOPeriodUncapped.X86_64.byteImage := by
   rw [← e.ptoImage]
-  unfold Quic.PTOPeriod.X86_64.memoryImage
+  unfold Quic.PTOPeriodUncapped.X86_64.memoryImage
   apply List.map_congr_left
   intro i hi
   unfold preparedMemory
-  exact congrArg UInt8.ofBitVec (foldRead (prefixStores base s) (ptoBase base) Quic.PTOPeriod.X86_64.byteImage.length s.mem
+  exact congrArg UInt8.ofBitVec (foldRead (prefixStores base s) (ptoBase base) Quic.PTOPeriodUncapped.X86_64.byteImage.length s.mem
     (storesApart base s _ _ e.ptoStack e.ptoConn) i (List.mem_range.mp hi))
 
 private theorem timerSame (base : Word) (s : Cpu) (r w x : Word → Prop) (e : Entry base s r w x)
@@ -268,25 +268,25 @@ private theorem prefixExec (base : Word) (s : Cpu) (r w x : Word → Prop) (entr
   have a1 := fetched base 4 (atPrefix base s 1) (atPrefix base s 2)
     ⟨.mov .q (.mem {base := some .rsp}) (.reg .rdi), 4⟩ (address base 4, none, some (stackBase s + 8, 8))
     (timerSame base s r w x entry 0) entry.live rfl (by decide) (by decide)
-    (by simpa [observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix] using congrArg (fun a : Word => (address base 4, (none : Option (Word × Nat)), some (a, (8 : Nat)))) (frame 0)) (by
+    (by simpa [observe, Quic.PTOPeriodUncapped.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix] using congrArg (fun a : Word => (address base 4, (none : Option (Word × Nat)), some (a, (8 : Nat)))) (frame 0)) (by
       refine (storeStep (atPrefix base s 1) _ _ .rsp 0 4 entry.live (Or.inr ⟨.rdi, rfl, rfl⟩)).trans ?_
       change {(atPrefix base s 1) with mem := (spill base s 0).writeSize .q (s.regs.rsp - 40 + BitVec.ofNat 64 0) (s.regs.rdi), rip := address base 4 + 4#64} = _; rw [frame 0, sumAddr]; rfl)
   have a2 := fetched base 8 (atPrefix base s 2) (atPrefix base s 3)
     ⟨.mov .q (.mem {base := some .rsp, disp := 8}) (.reg .rsi), 5⟩ (address base 8, none, some (stackBase s + 16, 8))
     (timerSame base s r w x entry 1) entry.live rfl (by decide) (by decide)
-    (by simpa [observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix] using congrArg (fun a : Word => (address base 8, (none : Option (Word × Nat)), some (a, (8 : Nat)))) (frame 8)) (by
+    (by simpa [observe, Quic.PTOPeriodUncapped.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix] using congrArg (fun a : Word => (address base 8, (none : Option (Word × Nat)), some (a, (8 : Nat)))) (frame 8)) (by
       refine (storeStep (atPrefix base s 2) _ _ .rsp 8 5 entry.live (Or.inr ⟨.rsi, rfl, rfl⟩)).trans ?_
       change {(atPrefix base s 2) with mem := (spill base s 1).writeSize .q (s.regs.rsp - 40 + BitVec.ofNat 64 8) (s.regs.rsi), rip := address base 8 + 5#64} = _; rw [frame 8, sumAddr]; rfl)
   have a3 := fetched base 13 (atPrefix base s 3) (atPrefix base s 4)
     ⟨.mov .q (.mem {base := some .rsp, disp := 16}) (.imm 2), 9⟩ (address base 13, none, some (stackBase s + 24, 8))
     (timerSame base s r w x entry 2) entry.live rfl (by decide) (by decide)
-    (by simpa [observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix] using congrArg (fun a : Word => (address base 13, (none : Option (Word × Nat)), some (a, (8 : Nat)))) (frame 16)) (by
+    (by simpa [observe, Quic.PTOPeriodUncapped.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix] using congrArg (fun a : Word => (address base 13, (none : Option (Word × Nat)), some (a, (8 : Nat)))) (frame 16)) (by
       refine (storeStep (atPrefix base s 3) _ _ .rsp 16 9 entry.live (Or.inl rfl)).trans ?_
       change {(atPrefix base s 3) with mem := (spill base s 2).writeSize .q (s.regs.rsp - 40 + BitVec.ofNat 64 16) (2), rip := address base 13 + 9#64} = _; rw [frame 16, sumAddr]; rfl)
   have a4 := fetched base 22 (atPrefix base s 4) (atPrefix base s 5)
     ⟨.mov .q (.mem {base := some .rdi, disp := 2296}) (.imm 0), 11⟩ (address base 22, none, some (s.regs.rdi + countOffset, 8))
     (timerSame base s r w x entry 3) entry.live rfl (by decide) (by decide)
-    (by simp [observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix, countOffset]) (by
+    (by simp [observe, Quic.PTOPeriodUncapped.X86_64.observe, Ea.addr, Ea.offset, Regs.get, atPrefix, countOffset]) (by
       refine (storeStep (atPrefix base s 4) _ _ .rdi 2296 11 entry.live (Or.inl rfl)).trans ?_
       change {(atPrefix base s 4) with mem := (spill base s 3).writeSize .q (s.regs.rdi + countOffset) 0, rip := address base 22 + 11#64} = _; rw [sumAddr]; rfl)
   have a5 := fetched base 33 (atPrefix base s 5) (atPrefix base s 6)
@@ -369,11 +369,11 @@ theorem prefix_ready :
       ∃ t, Fetched base s (prefixTrace base s) t ∧ t.mem = preparedMemory base s ∧
         t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = stackBase s + 24 ∧
         t.regs.rdx = stackBase s + 32 ∧ t.regs.rsp = stackBase s ∧
-        Quic.PTOPeriod.X86_64.Entry (ptoBase base) t r w x ∧
-        Quic.PTOPeriod.X86_64.PeriodIO t r ∧ Quic.PTOPeriod.X86_64.inputs t = ptoInputs s ∧
+        Quic.PTOPeriodUncapped.X86_64.Entry (ptoBase base) t r w x ∧
+        Quic.PTOPeriodUncapped.X86_64.PeriodIO t r ∧ Quic.PTOPeriodUncapped.X86_64.inputs t = ptoInputs s ∧
         t.mem.readSize .q t.regs.rsp = continuation base ∧
-        Quic.PTOPeriod.X86_64.nonvolatile t = Quic.PTOPeriod.X86_64.nonvolatile s ∧
-        Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
+        Quic.PTOPeriodUncapped.X86_64.nonvolatile t = Quic.PTOPeriodUncapped.X86_64.nonvolatile s ∧
+        Quic.PTOPeriodUncapped.X86_64.ambient t = Quic.PTOPeriodUncapped.X86_64.ambient s := by
   intro base s r w x e
   let t := atPrefix base s 8
   let f := stackBase s
@@ -404,11 +404,11 @@ theorem prefix_ready :
       apart s.regs.rdi connectionSize (f + BitVec.ofNat 64 n) 8 := by
     simpa only [BitVec.add_zero] using subApart e.connStack (i := 0) (j := n)
       (m := connectionSize) (n := 8) (by omega) bound
-  have codeOut : apart (ptoBase base) Quic.PTOPeriod.X86_64.byteImage.length (f + 32) 8 := by
+  have codeOut : apart (ptoBase base) Quic.PTOPeriodUncapped.X86_64.byteImage.length (f + 32) 8 := by
     simpa only [BitVec.add_zero] using subApart e.ptoStack (i := 0) (j := 32)
-      (m := Quic.PTOPeriod.X86_64.byteImage.length) (n := 8) (by omega) (by decide)
+      (m := Quic.PTOPeriodUncapped.X86_64.byteImage.length) (n := 8) (by omega) (by decide)
   have returnValue : t.mem.readSize .q t.regs.rsp = continuation base := preparedReturn base s
-  have leaf : Quic.PTOPeriod.X86_64.Entry (ptoBase base) t r w x := {
+  have leaf : Quic.PTOPeriodUncapped.X86_64.Entry (ptoBase base) t r w x := {
     image := ptoSame base s r w x e
     live := e.live
     ip := rfl
@@ -433,7 +433,7 @@ theorem prefix_ready :
       simpa only [BitVec.add_zero] using separateOffset f (i := 0) (j := 32)
         (m := 8) (n := 8) (by decide) (by decide)
     codeOutput := codeOut }
-  have io : Quic.PTOPeriod.X86_64.PeriodIO t r :=
+  have io : Quic.PTOPeriodUncapped.X86_64.PeriodIO t r :=
     ⟨e.connReadable, e.stackCanonical 32 (by decide)⟩
   have inputSpace := preparedSpace base s r w x e
   have inputSmooth := preparedConn base s r w x e 0x8e0 (by decide)
@@ -442,9 +442,9 @@ theorem prefix_ready :
   have inputCount := preparedCount base s r w x e
   have pack (a b c d e f g h i j : Word)
       (ha : a = f) (hb : b = g) (hc : c = h) (hd : d = i) (he : e = j) :
-      Quic.PTOPeriod.PublicWords.mk a b c d e = Quic.PTOPeriod.PublicWords.mk f g h i j := by
+      Quic.PTOPeriodUncapped.PublicWords.mk a b c d e = Quic.PTOPeriodUncapped.PublicWords.mk f g h i j := by
     rw [ha, hb, hc, hd, he]
-  have inputs : Quic.PTOPeriod.X86_64.inputs t = ptoInputs s :=
+  have inputs : Quic.PTOPeriodUncapped.X86_64.inputs t = ptoInputs s :=
     pack _ _ _ _ _ _ _ _ _ _ inputSpace inputSmooth inputVariance inputDelay inputCount
   exact ⟨t, prefixExec base s r w x e, rfl, rfl, rfl, rfl, rfl, leaf, io, inputs, returnValue, rfl, rfl⟩
 

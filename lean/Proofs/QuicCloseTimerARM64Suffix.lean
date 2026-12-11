@@ -4,8 +4,8 @@ import Proofs.QuicCloseTimerARM64Prefix
 namespace Quic.CloseTimer.ARM64
 
 open Arm64
-open Quic.PTOPeriod (apart)
-open Quic.PTOPeriod.ARM64 (addr ptr)
+open Quic.PTOPeriodUncapped (apart)
+open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
 
 set_option maxRecDepth 5000
 set_option maxHeartbeats 3000000
@@ -88,7 +88,7 @@ private theorem addsBranch (base : Word) (i : Nat) (route : i = 13 ∨ i = 15 �
     apply fetch1 base i (by change i < 30; omega) _ _
       (.addSubShift .W64 .ADDS (.gpr 9) (.gpr 9) (.gpr 10) .LSL 0) _ pc alive image
     · rcases route with rfl | rfl | rfl <;> decide +kernel
-    · simp [observe, Quic.PTOPeriod.ARM64.observe, plain, pc]
+    · simp [observe, Quic.PTOPeriodUncapped.ARM64.observe, plain, pc]
     · rw [evalAdds, pcAdvance _ _ _ (show (setSum s a b).pc = _ from pc)]
   let d : Word := BitVec.ofNat 64 (4 * (20 - i))
   have bStep : Fetched (program base) t [plain base (i+1)] ((setSum s a b).setPC (addr base target)) := by
@@ -133,7 +133,7 @@ private theorem clamp (base : Word) (s : State) (pc : s.pc = addr base 21)
   refine ⟨t, ?_, rfl, rfl, ?_⟩
   · apply fetch1 base 21 (by decide) _ _ (.moveWide .W64 .MOVN (.gpr 9) 1 0) _ pc alive image
     · decide +kernel
-    · simp [observe, Quic.PTOPeriod.ARM64.observe, plain, pc]
+    · simp [observe, Quic.PTOPeriodUncapped.ARM64.observe, plain, pc]
     · change (s.writeReg64 (.gpr 9) (-2)).advancePC = _
       rw [pcAdvance base 21 _ (show (s.writeReg64 (.gpr 9) (-2)).pc = _ from pc)]
   · simp [mathFrame, t, State.setPC, State.writeReg64, RegFile.write]
@@ -151,7 +151,7 @@ private theorem sentinel (base : Word) (s : State) (pc : s.pc = addr base 19)
   have compare : Fetched (program base) s [plain base 19] u := by
     apply fetch1 base 19 (by decide) _ _ (.addSubImm .W64 .ADDS .xzr (.gpr 9) 1 false) _ pc alive image
     · decide +kernel
-    · simp [observe, Quic.PTOPeriod.ARM64.observe, plain, pc]
+    · simp [observe, Quic.PTOPeriodUncapped.ARM64.observe, plain, pc]
     · change (s.setPState flags).advancePC = _
       rw [pcAdvance base 19 _ (show (s.setPState flags).pc = _ from pc)]
   have uFrame : mathFrame s = mathFrame u := rfl
@@ -262,14 +262,14 @@ private theorem checkedFrom13 (base : Word) (a p : Word) :
         simp [h, h', h'']
 
 private theorem framePin (entry : State) (offset : Nat) (h : offset = 0 ∨ offset = 8 ∨ offset = 16 ∨ offset = 24)
-    (separated : apart (ptr entry 0) Quic.PTOPeriod.connectionSize (stackBase entry) 48) :
+    (separated : apart (ptr entry 0) Quic.PTOPeriodUncapped.connectionSize (stackBase entry) 48) :
     (throughCallMemory entry).read64 (stackBase entry + BitVec.ofNat 64 offset) =
       if offset = 0 then ptr entry 29 else if offset = 8 then ptr entry 30
       else if offset = 16 then ptr entry 0 else ptr entry 1 := by
   have bounded : offset + 8 ≤ 32 := by omega
   have ptoSep : apart (stackBase entry + BitVec.ofNat 64 offset) 8 (stackBase entry + 40) 8 :=
     separateOffset _ (i := offset) (j := 40) (m := 8) (n := 8) (by omega) (by decide)
-  have countSep : apart (stackBase entry + BitVec.ofNat 64 offset) 8 (ptr entry 0 + Quic.PTOPeriod.countOffset) 8 :=
+  have countSep : apart (stackBase entry + BitVec.ofNat 64 offset) 8 (ptr entry 0 + Quic.PTOPeriodUncapped.countOffset) 8 :=
     subApart (apartSymm separated) (i := offset) (j := 2296) (m := 8) (n := 8) (by omega) (by decide)
   have appSep : apart (stackBase entry + BitVec.ofNat 64 offset) 8 (stackBase entry + 32) 8 :=
     separateOffset _ bounded (by decide : 32 + 8 ≤ 2^64)
@@ -366,7 +366,7 @@ private theorem loadStack (base : Word) (i : Nat) (s : State) (dst : BitVec 5) (
     Fetched (program base) s [(addr base i, [(s.sp + off, 8)], [])] next := by
   dsimp only
   apply fetch1 base i hi _ _ (.ldr .W64 .X64 false (.gpr dst) (.Offset .sp off)) _ pc alive image decodeOk
-  · simp [observe, Quic.PTOPeriod.ARM64.observe, pc]
+  · simp [observe, Quic.PTOPeriodUncapped.ARM64.observe, pc]
   · have exec :
         (program base).evalInst (.ldr .W64 .X64 false (.gpr dst) (.Offset .sp off)) s =
           (s.writeReg64 (.gpr dst) (s.mem.read64 (s.sp + off))).advancePC := by
@@ -377,16 +377,16 @@ private theorem loadStack (base : Word) (i : Nat) (s : State) (dst : BitVec 5) (
       rfl
     rw [exec, pcAdvance base i _ (show (s.writeReg64 (.gpr dst) _).pc = _ from pc)]
 
-private def ambient (s : State) : State := Quic.PTOPeriod.ARM64.ambient s
+private def ambient (s : State) : State := Quic.PTOPeriodUncapped.ARM64.ambient s
 
 private theorem mathAmbient (h : mathFrame s = mathFrame t) : ambient s = ambient t := by
   have eq := congrArg ambient h
   exact eq
 
 private theorem postResult (s : State) :
-    (Quic.PTOPeriod.result (ptoInputs s) = (2, none)) ∨
-      ∃ p, Quic.PTOPeriod.result (ptoInputs s) = (0, some p) := by
-  unfold Quic.PTOPeriod.result Quic.PTOPeriod.period
+    (Quic.PTOPeriodUncapped.result (ptoInputs s) = (2, none)) ∨
+      ∃ p, Quic.PTOPeriodUncapped.result (ptoInputs s) = (0, some p) := by
+  unfold Quic.PTOPeriodUncapped.result Quic.PTOPeriodUncapped.period
   simp only [ptoInputs]
   split
   · exact Or.inr ⟨_, rfl⟩
@@ -398,7 +398,7 @@ private theorem coreBranch (base : Word) (i : Nat) (s : State) (pc : s.pc = cont
     Fetched (program base) s [plain base 9] (s.setPC (addr base i)) := by
   apply fetch1 base 9 (by decide) _ _ (.cbz .W64 true (.gpr 0) 48) _ pc alive image
   · decide +kernel
-  · simp [observe, Quic.PTOPeriod.ARM64.observe, plain, pc, continuation]
+  · simp [observe, Quic.PTOPeriodUncapped.ARM64.observe, plain, pc, continuation]
   · by_cases zero : ptr s 0 = 0
     · rw [dest, if_pos zero]
       have x0 : s.readReg64 (.gpr 0#5) = 0#64 := zero
@@ -420,7 +420,7 @@ private def startTrace (base : Word) (entry : State) : List Event :=
 
 private theorem calculate (base : Word) (entry s : State) (e : Entry base entry)
     (pc : s.pc = continuation base) (sp : s.sp = stackBase entry)
-    (alive : s.status = .Running) (status : ptr s 0 = (Quic.PTOPeriod.result (ptoInputs entry)).1)
+    (alive : s.status = .Running) (status : ptr s 0 = (Quic.PTOPeriodUncapped.result (ptoInputs entry)).1)
     (mem : s.mem = throughCallMemory entry) :
     ∃ t, Fetched (program base) s (startTrace base entry) t ∧
       t.pc = addr base 22 ∧ t.mem = s.mem ∧ t.status = .Running ∧ t.sp = s.sp ∧
@@ -459,7 +459,7 @@ private theorem calculate (base : Word) (entry s : State) (e : Entry base entry)
     have periodWord : u.mem.read64 (u.sp + 40) = p := by
       rw [show u.mem = s.mem from rfl, show u.sp = s.sp from rfl, mem, sp]
       unfold throughCallMemory
-      rw [show (Quic.PTOPeriod.result (ptoInputs entry)).2 = some p from result]
+      rw [show (Quic.PTOPeriodUncapped.result (ptoInputs entry)).2 = some p from result]
       exact word_roundtrip _ _ _
     let v := (u.writeReg64 (.gpr 10) p).setPC (addr base 11)
     have fetchedPTO : Fetched (program base) u [(addr base 10, [(s.sp + 40, 8)], [])] v := by
@@ -527,7 +527,7 @@ private theorem storeReg (base : Word) (i : Nat) (s : State) (src : BitVec 5) (o
     Fetched (program base) s [(addr base i, [], [(ptr s 1 + off, 8)])] next := by
   dsimp only
   apply fetch1 base i hi _ _ (.str .X64 (.gpr src) (.Offset .x1 off)) _ pc alive image decodeOk
-  · simp [observe, Quic.PTOPeriod.ARM64.observe, pc]
+  · simp [observe, Quic.PTOPeriodUncapped.ARM64.observe, pc]
   · have exec :
         (program base).evalInst (.str .X64 (.gpr src) (.Offset .x1 off)) s =
           (s.setMem (s.mem.write64 (ptr s 1 + off) (ptr s src))).advancePC := by
@@ -576,7 +576,7 @@ private theorem finish (base : Word) (entry s : State) (e : Entry base entry)
     have step := storeReg base 23 u 9 closeOffset rfl alive code writeClose (by decide) (by decide +kernel)
     rw [show ptr u 9 = dt from deadline] at step
     exact step
-  have stable (off : Nat) (h : off + 8 ≤ Quic.PTOPeriod.connectionSize) :
+  have stable (off : Nat) (h : off + 8 ≤ Quic.PTOPeriodUncapped.connectionSize) :
       apart base (4 * words.length) (conn + BitVec.ofNat 64 off) 8 := by
     simpa only [BitVec.add_zero] using subApart e.codeConn (i := 0) (j := off)
       (m := 4 * words.length) (n := 8) (by omega) h
@@ -618,7 +618,7 @@ private theorem finish (base : Word) (entry s : State) (e : Entry base entry)
     exact continueRead entry _ (e.readStack i)
   have savedValue (j : Nat) (hj : j = 0 ∨ j = 8) :
       mp.read64 (f + BitVec.ofNat 64 j) = if j = 0 then ptr entry 29 else ptr entry 30 := by
-    have sep (off : Nat) (bound : off + 8 ≤ Quic.PTOPeriod.connectionSize) :
+    have sep (off : Nat) (bound : off + 8 ≤ Quic.PTOPeriodUncapped.connectionSize) :
         apart (f + BitVec.ofNat 64 j) 8 (conn + BitVec.ofNat 64 off) 8 :=
       subApart (apartSymm e.connStack) (i := j) (j := off) (m := 8) (n := 8) (by omega) bound
     exact (write64_readOutside ml _ _ _ (sep 2344 (by decide))).trans

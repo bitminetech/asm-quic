@@ -2,10 +2,10 @@ import Expected.QuicCloseTimerBaseline
 
 namespace Quic.CloseTimer.Registered
 
-open Quic.PTOPeriod (Arguments permittedAccess)
+open Quic.PTOPeriodUncapped (Arguments permittedAccess)
 
 theorem pto_access {p : Quic.PTOPeriod.Linked.Profile} {a : Public}
-    (args : Arguments) (e : Quic.PTOPeriod.Event) (ok : permittedAccess args e)
+    (args : Arguments) (e : Quic.PTOPeriodUncapped.Event) (ok : permittedAccess args e)
     (conn : args.conn = a.conn) (space : (args.space, 8) ∈ stackReads p a)
     (out : (args.out, 8) ∈ stackWrites p a) : BoundedAccess p a (embed e) := by
   constructor

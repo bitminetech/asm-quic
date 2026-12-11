@@ -4,7 +4,7 @@ import Proofs.QuicCloseTimerArithmetic
 namespace Quic.CloseTimer.RISCV64
 open LeanRV64D
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
-open Quic.PTOPeriod.RISCV64 (relativeAddress)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
 theorem equal (base : Word) : WholeExpected base := by
   intro p c _ e ram

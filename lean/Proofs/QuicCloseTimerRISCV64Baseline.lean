@@ -6,7 +6,7 @@ noncomputable section
 namespace Quic.CloseTimer.RISCV64
 open LeanRV64D
 open Quic.RISCV64.LinuxRAM
-open Quic.PTOPeriod.RISCV64 (relativeAddress)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
 private theorem publicSchedule : Registered.sameTrace model := by
   intro s t a b same sa sb
@@ -21,7 +21,7 @@ private theorem publicSchedule : Registered.sameTrace model := by
   have words : ptoInputs s.placement s.call = ptoInputs t.placement t.call :=
     congrArg Registered.Public.values same
   have slots (n : Nat) : slot s.call n = slot t.call n := by simp only [slot, frameBase, stack]
-  have leaf := Quic.PTOPeriod.RISCV64.public_trace i j (iv.trans (words.trans jv.symm))
+  have leaf := Quic.PTOPeriodUncapped.RISCV64.public_trace i j (iv.trans (words.trans jv.symm))
     (ib.trans ((show ptoBase s.call = ptoBase t.call by simp only [ptoBase, base]).trans jb.symm))
     (ic.trans (conn.trans jc.symm)) (ia.trans ((slots 3).trans ja.symm)) (io.trans ((slots 4).trans jo.symm))
   have deadline (now : Word) (v : Option Word) : deadlineTrace s.call now v = deadlineTrace t.call now v := by
@@ -56,7 +56,7 @@ private theorem bounded :
       simp [Registered.BoundedAccess, Registered.embed, model, publicView, Registered.timerWrites,
         Registered.timerReads, Registered.stackWrites, Registered.stackReads, slot, frameBase,
         relativeAddress, BitVec.add_zero]
-  · exact Registered.pto_access _ v (Quic.PTOPeriod.RISCV64.trace_access ctx v leaf) conn
+  · exact Registered.pto_access _ v (Quic.PTOPeriodUncapped.RISCV64.trace_access ctx v leaf) conn
       (by simp [space, model, publicView, Registered.stackReads, Registered.stackWrites, slot,
         frameBase, relativeAddress])
       (by simp [out, model, publicView, Registered.stackWrites, slot, frameBase, relativeAddress])

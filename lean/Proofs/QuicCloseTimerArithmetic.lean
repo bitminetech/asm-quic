@@ -49,8 +49,14 @@ private theorem checkedClamp (now p : Word) :
   · rw [Nat.min_eq_left (by unfold lastFinite; omega)]
     simp only [checkedDeadline, bind, Option.bind_some, Option.bind_none, checkedAdd_spec, if_neg first]
 
+/-- Resetting the PTO counter makes the historical and uncapped periods coincide. -/
+theorem period_zero (space smooth variance maxDelay : Word) :
+    PTOPeriodUncapped.period space smooth variance maxDelay 0 =
+      PTOPeriod.period space smooth variance maxDelay 0 := rfl
+
 theorem arithmetic_equal : ArithmeticExpected := by
   intro now smooth variance maxDelay
+  rw [period_zero]
   unfold deadline PTOPeriod.period
   dsimp only
   split

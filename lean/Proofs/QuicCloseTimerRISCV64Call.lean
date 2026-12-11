@@ -1,14 +1,14 @@
 import Expected.QuicCloseTimerRISCV64Call
 import Proofs.QuicCloseTimerRISCV64Prefix
-import Proofs.QuicPTOPeriodRISCV64Equal
+import Proofs.QuicPTOPeriodUncappedRISCV64Equal
 
 /-! The mapped-word bit lemma follows the checked RISC-V TLS wrapper. -/
 noncomputable section
 namespace Quic.CloseTimer.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
-open Quic.PTOPeriod (Event apart extent connectionSize countOffset smoothOffset varianceOffset delayOffset)
-open Quic.PTOPeriod.RISCV64 (relativeAddress)
+open Quic.PTOPeriodUncapped (Event apart extent connectionSize countOffset smoothOffset varianceOffset delayOffset)
+open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
 set_option maxRecDepth 50000
 set_option maxHeartbeats 1000000
@@ -146,9 +146,9 @@ private theorem ptoNat (p : Placement) (c : Call) (e : Entry p c) :
   BitVec.toNat_sub_of_le (x := c.base) (y := 336#64) e.ptoLow
 
 private theorem leafAligned (p : Placement) (c : Call) (e : Entry p c)
-    (i : Nat) (hi : i ∈ Quic.PTOPeriod.RISCV64.allOffsets) :
+    (i : Nat) (hi : i ∈ Quic.PTOPeriodUncapped.RISCV64.allOffsets) :
     Sail.BitVec.access (relativeAddress (ptoBase c) i) 0 = 0#1 := by
-  have checked : ∀ j ∈ Quic.PTOPeriod.RISCV64.allOffsets, j < 100 ∧ j % 2 = 0 := by decide
+  have checked : ∀ j ∈ Quic.PTOPeriodUncapped.RISCV64.allOffsets, j < 100 ∧ j % 2 = 0 := by decide
   obtain ⟨bound, even⟩ := checked i hi
   have fits := e.ptoLow
   have algn := e.codeAlign
@@ -238,13 +238,13 @@ private def leafContext (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p
     separateSpace := connSlotApart p c e 3 (by decide)
     separateOutput := connSlotApart p c e 4 (by decide)
     codeAligned := fun i hi => leafAligned p c e i (by
-      simp only [Quic.PTOPeriod.RISCV64.offsets, List.mem_cons, List.not_mem_nil, or_false] at hi
+      simp only [Quic.PTOPeriodUncapped.RISCV64.offsets, List.mem_cons, List.not_mem_nil, or_false] at hi
       rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide)
     codeScope := fun i hi => ram.fetchScope i (by
-      simp only [Quic.PTOPeriod.RISCV64.offsets, List.mem_cons, List.not_mem_nil, or_false] at hi
+      simp only [Quic.PTOPeriodUncapped.RISCV64.offsets, List.mem_cons, List.not_mem_nil, or_false] at hi
       rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide)
     code := fun i hi => ram.fetch s pre.frame i (by
-      simp only [Quic.PTOPeriod.RISCV64.offsets, List.mem_cons, List.not_mem_nil, or_false] at hi
+      simp only [Quic.PTOPeriodUncapped.RISCV64.offsets, List.mem_cons, List.not_mem_nil, or_false] at hi
       rcases hi with rfl | rfl | rfl | rfl | rfl <;> decide)
     readScope := ram.packetSpace
     readable := spaceGrant.1
@@ -258,20 +258,20 @@ private def leafContext (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p
 
 private def leafOutput (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p c)
     (ram : LeafRAM p c) (pre : Prepared p c s) :
-    Quic.PTOPeriod.RISCV64.OutputRAM (leafContext p c s e ram pre) where
+    Quic.PTOPeriodUncapped.RISCV64.OutputRAM (leafContext p c s e ram pre) where
   physical := p.physical (slot c 4)
   platform := ram.stableWrite
   writable := e.platform.store s pre.frame (slot c 4) (stackLoc c 4 (by decide))
   separated := ram.protect
   separateSpace := stackSlotsApart c
   separateCode := by
-    change apart (ptoBase c) Quic.PTOPeriod.RISCV64.bytes.length (slot c 4) 8
+    change apart (ptoBase c) Quic.PTOPeriodUncapped.RISCV64.bytes.length (slot c 4) 8
     simpa only [relativeAddress, BitVec.add_zero] using subApart e.ptoStack (i := 0) (j := 32)
-      (m := Quic.PTOPeriod.RISCV64.bytes.length) (n := 8) (by omega) (by decide)
+      (m := Quic.PTOPeriodUncapped.RISCV64.bytes.length) (n := 8) (by omega) (by decide)
 
 private theorem leafInputs (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p c)
     (ram : LeafRAM p c) (pre : Prepared p c s) :
-    Quic.PTOPeriod.RISCV64.inputs (leafContext p c s e ram pre).toContext = ptoInputs p c := by
+    Quic.PTOPeriodUncapped.RISCV64.inputs (leafContext p c s e ram pre).toContext = ptoInputs p c := by
   have space := (mappedMemEq p s (prefixMemory p c) (slot c 3) pre.mem).trans (preparedSpace p c e)
   have smooth := mappedInput p c e s pre.frame (c.conn + smoothOffset) (by simp [keptInputs])
   have variance := mappedInput p c e s pre.frame (c.conn + varianceOffset) (by simp [keptInputs])
@@ -279,7 +279,7 @@ private theorem leafInputs (p : Placement) (c : Call) (s : RAMMachine) (e : Entr
   have count := (mappedMemEq p s (prefixMemory p c) (c.conn + countOffset) pre.mem).trans (preparedCount p c e)
   have pack (a b c d e f g h i j : Word)
       (ha : a = f) (hb : b = g) (hc : c = h) (hd : d = i) (he : e = j) :
-      Quic.PTOPeriod.PublicWords.mk a b c d e = Quic.PTOPeriod.PublicWords.mk f g h i j := by
+      Quic.PTOPeriodUncapped.PublicWords.mk a b c d e = Quic.PTOPeriodUncapped.PublicWords.mk f g h i j := by
     rw [ha, hb, hc, hd, he]
   exact pack _ _ _ _ _ _ _ _ _ _ space smooth variance delay count
 
@@ -287,46 +287,46 @@ theorem through_call_ready :
   ∀ p c, Entry p c → LeafRAM p c →
     ∃ (ctx : PTOContext) (resumed : RAMMachine) (trace : List Event),
       Fetched c.base c.initial (prefixTrace c) ctx.p.entry ∧
-      Quic.PTOPeriod.RISCV64.FetchedFull (ptoBase c) ctx.p.entry
-        (Quic.PTOPeriod.RISCV64.fullTrace ctx) resumed ∧
+      Quic.PTOPeriodUncapped.RISCV64.FetchedFull (ptoBase c) ctx.p.entry
+        (Quic.PTOPeriodUncapped.RISCV64.fullTrace ctx) resumed ∧
       ctx.p.base = ptoBase c ∧ ctx.p.target = continuation c ∧
-      Quic.PTOPeriod.RISCV64.inputs ctx.toContext = ptoInputs p c ∧
-      trace = prefixTrace c ++ Quic.PTOPeriod.RISCV64.fullTrace ctx ∧ trace.length ≤ 41 ∧
+      Quic.PTOPeriodUncapped.RISCV64.inputs ctx.toContext = ptoInputs p c ∧
+      trace = prefixTrace c ++ Quic.PTOPeriodUncapped.RISCV64.fullTrace ctx ∧ trace.length ≤ 41 ∧
       resumed.regs.get? .PC = some (continuation c) ∧ resumed.regs.get? .x2 = some (frameBase c) ∧
-      resumed.regs.get? .x10 = some (Quic.PTOPeriod.result (ptoInputs p c)).1 ∧
+      resumed.regs.get? .x10 = some (Quic.PTOPeriodUncapped.result (ptoInputs p c)).1 ∧
       resumed.mem = (throughCallMemory p c).mem ∧ Frame p c resumed ∧
       ctx.p.conn = c.conn ∧ ctx.p.spacePtr = slot c 3 ∧ ctx.p.outPtr = slot c 4 ∧
-      Nonempty (Quic.PTOPeriod.RISCV64.OutputRAM ctx) := by
+      Nonempty (Quic.PTOPeriodUncapped.RISCV64.OutputRAM ctx) := by
   intro p c e ram
   obtain ⟨s, front, mem, frame, pc, ra, sp, conn, space, out⟩ := prefix_equal p c e
   let pre : Prepared p c s := ⟨mem, frame, pc, ra, sp, conn, space, out⟩
   let leaf := leafContext p c s e ram pre
   let destination := leafOutput p c s e ram pre
-  obtain ⟨resumed, retired, reference, normal, count⟩ := Quic.PTOPeriod.RISCV64.equal leaf destination
+  obtain ⟨resumed, retired, reference, normal, count⟩ := Quic.PTOPeriodUncapped.RISCV64.equal leaf destination
   obtain ⟨next, status, keep⟩ := normal
   have words := leafInputs p c s e ram pre
   have returnedMem : resumed.mem = (throughCallMemory p c).mem := by
     refine reference.trans ?_
-    unfold Quic.PTOPeriod.RISCV64.storeReference throughCallMemory postPeriod
+    unfold Quic.PTOPeriodUncapped.RISCV64.storeReference throughCallMemory postPeriod
     rw [words]
-    cases (Quic.PTOPeriod.result (ptoInputs p c)).2 with
+    cases (Quic.PTOPeriodUncapped.result (ptoInputs p c)).2 with
     | none => exact mem
     | some period => exact wordMem s (prefixMemory p c) (p.physical (slot c 4)) period mem
   have resumeFrame : Frame p c resumed := by
     refine ⟨?_, ?_⟩
     · intro reg holds
-      have subset : Quic.PTOPeriod.RISCV64.Preserved reg := by
+      have subset : Quic.PTOPeriodUncapped.RISCV64.Preserved reg := by
         unfold maintained at holds
         exact ⟨holds.1, holds.2.1, holds.2.2.2.2.2.2.1, holds.2.2.2.2.2.2.2.1,
           holds.2.2.2.2.2.2.2.2.2.1, holds.2.2.2.2.2.2.2.2.2.2.1,
           holds.2.2.2.2.2.2.2.2.2.2.2.1, holds.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
       exact (keep reg subset).trans (frame.1 reg holds)
     · intro i outside
-      have effects : Quic.PTOPeriod.RISCV64.storeReference leaf destination =
+      have effects : Quic.PTOPeriodUncapped.RISCV64.storeReference leaf destination =
           (match postPeriod p c with | some period => patchWord s (p.physical (slot c 4)) period | none => s).mem := by
-        unfold Quic.PTOPeriod.RISCV64.storeReference postPeriod
+        unfold Quic.PTOPeriodUncapped.RISCV64.storeReference postPeriod
         rw [words]
-        cases (Quic.PTOPeriod.result (ptoInputs p c)).2 <;> rfl
+        cases (Quic.PTOPeriodUncapped.result (ptoInputs p c)).2 <;> rfl
       rw [reference, effects]
       cases postPeriod p c with
       | none => exact frame.2 i outside
@@ -334,11 +334,11 @@ theorem through_call_ready :
         exact (frameWord e frame (slot c 4) period (stackLoc c 4 (by decide))).2 i outside
   refine ⟨leaf, resumed, _, front, retired, rfl, rfl, words, rfl, ?_, next, ?_, ?_, returnedMem, resumeFrame, rfl, rfl, rfl, ⟨destination⟩⟩
   · rw [List.length_append]
-    change 11 + (Quic.PTOPeriod.RISCV64.fullTrace leaf).length ≤ 41
+    change 11 + (Quic.PTOPeriodUncapped.RISCV64.fullTrace leaf).length ≤ 41
     omega
-  · exact (keep .x2 (by unfold Quic.PTOPeriod.RISCV64.Preserved; decide)).trans sp
-  · have inputEq : Quic.PTOPeriod.RISCV64.inputs leaf.toContext = ptoInputs p c := words
-    exact status.trans (congrArg (fun input => some (Quic.PTOPeriod.result input).1) inputEq)
+  · exact (keep .x2 (by unfold Quic.PTOPeriodUncapped.RISCV64.Preserved; decide)).trans sp
+  · have inputEq : Quic.PTOPeriodUncapped.RISCV64.inputs leaf.toContext = ptoInputs p c := words
+    exact status.trans (congrArg (fun input => some (Quic.PTOPeriodUncapped.result input).1) inputEq)
 
 theorem through_call_equal : ThroughCallExpected := by
   intro p c e ram

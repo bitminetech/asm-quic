@@ -1,46 +1,46 @@
 import Proofs.QuicCloseTimerARM64Suffix
 import Proofs.QuicCloseTimerArithmetic
-import Proofs.QuicPTOPeriodARM64Equal
+import Proofs.QuicPTOPeriodUncappedARM64Equal
 
 namespace Quic.CloseTimer.ARM64
 
 open Arm64
-open Quic.PTOPeriod.ARM64 (addr ptr)
+open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
 
 theorem equal (base : Word) : WholeExpected base := by
   intro s e
   obtain ⟨initial, prep⟩ := prepared base s e
   obtain ⟨resumed, history, memory, normal, steps⟩ :=
-    Quic.PTOPeriod.ARM64.equal (ptoBase base) initial prep.callEntry
+    Quic.PTOPeriodUncapped.ARM64.equal (ptoBase base) initial prep.callEntry
   have atContinuation := normal.1.trans prep.link
   have sp := normal.2.1.trans prep.stack
-  have status : ptr resumed 0 = (Quic.PTOPeriod.result (ptoInputs s)).1 := by
+  have status : ptr resumed 0 = (Quic.PTOPeriodUncapped.result (ptoInputs s)).1 := by
     rw [normal.2.2.2.1, prep.inputs]
   have resumedMemory : resumed.mem = throughCallMemory s := by
     rw [memory]
-    unfold Quic.PTOPeriod.ARM64.referenceMemory throughCallMemory
+    unfold Quic.PTOPeriodUncapped.ARM64.referenceMemory throughCallMemory
     rw [prep.inputs, prep.memory, prep.output]
-    cases (Quic.PTOPeriod.result (ptoInputs s)).2 <;> rfl
+    cases (Quic.PTOPeriodUncapped.result (ptoInputs s)).2 <;> rfl
   obtain ⟨final, suffix, pc, stack, alive, ok, fp, lr, regs, ambient, mem, tailSteps⟩ :=
     suffix_equal base s resumed e atContinuation sp normal.2.2.1 status resumedMemory
   refine ⟨initial, resumed, final, prep, history, suffix, pc, stack, alive, ok, fp, lr, ?_, ?_, ?_, ?_⟩
   · intro r low high
     exact (regs r low high).trans ((normal.2.2.2.2.1 r (by omega)).trans (prep.registers r low high))
-  · have projection : (Quic.PTOPeriod.ARM64.ambient final).writeReg64 .sp s.sp =
-        (Quic.PTOPeriod.ARM64.ambient resumed).writeReg64 .sp s.sp := by
+  · have projection : (Quic.PTOPeriodUncapped.ARM64.ambient final).writeReg64 .sp s.sp =
+        (Quic.PTOPeriodUncapped.ARM64.ambient resumed).writeReg64 .sp s.sp := by
       have eq := congrArg (fun st : State => st.writeReg64 .sp s.sp) ambient
       exact eq
-    have useStack : (Quic.PTOPeriod.ARM64.ambient final).writeReg64 .sp s.sp =
-        Quic.PTOPeriod.ARM64.ambient final := by
-      simp [Quic.PTOPeriod.ARM64.ambient, State.writeReg64, stack]
+    have useStack : (Quic.PTOPeriodUncapped.ARM64.ambient final).writeReg64 .sp s.sp =
+        Quic.PTOPeriodUncapped.ARM64.ambient final := by
+      simp [Quic.PTOPeriodUncapped.ARM64.ambient, State.writeReg64, stack]
     rw [← useStack, projection, normal.2.2.2.2.2, prep.ambient]
   · rw [mem]
     unfold finalMemory expectedMemory postPeriod reference
     have arith := arithmetic_equal (snapshot s) (ptoInputs s).smooth (ptoInputs s).variance (ptoInputs s).delay
     change checkedDeadline (snapshot s)
-      (Quic.PTOPeriod.period 2 (ptoInputs s).smooth (ptoInputs s).variance (ptoInputs s).delay 0).2 =
+      (Quic.PTOPeriodUncapped.period 2 (ptoInputs s).smooth (ptoInputs s).variance (ptoInputs s).delay 0).2 =
       deadline (snapshot s) (ptoInputs s).smooth (ptoInputs s).variance (ptoInputs s).delay at arith
-    have deadlineEq : checkedDeadline (snapshot s) (Quic.PTOPeriod.result (ptoInputs s)).2 =
+    have deadlineEq : checkedDeadline (snapshot s) (Quic.PTOPeriodUncapped.result (ptoInputs s)).2 =
         deadline (snapshot s) (ptoInputs s).smooth (ptoInputs s).variance (ptoInputs s).delay := arith
     rw [deadlineEq]
   · simp only [List.length_append, List.length_map, prefixTrace, List.length_cons, List.length_nil]

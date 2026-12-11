@@ -4,7 +4,7 @@ import Proofs.QuicCloseTimerArithmetic
 
 namespace Quic.CloseTimer.X86_64
 open X86
-open Quic.PTOPeriod.X86_64 (address)
+open Quic.PTOPeriodUncapped.X86_64 (address)
 
 theorem equal (base : Word) : WholeExpected base := by
   intro s r w x e

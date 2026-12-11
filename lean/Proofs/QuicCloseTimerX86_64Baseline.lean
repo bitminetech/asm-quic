@@ -5,7 +5,7 @@ import Proofs.QuicCloseTimerX86_64Prefix
 
 namespace Quic.CloseTimer.X86_64
 open X86
-open Quic.PTOPeriod.X86_64 (address)
+open Quic.PTOPeriodUncapped.X86_64 (address)
 
 private theorem publicSchedule (p : Quic.PTOPeriod.Linked.Profile) : Registered.sameTrace (model p) := by
   intro s t a b same sa sb
@@ -19,7 +19,7 @@ private theorem publicSchedule (p : Quic.PTOPeriod.Linked.Profile) : Registered.
   have now : snapshot s.machine = snapshot t.machine := congrArg Registered.Public.now same
   have words : ptoInputs s.machine = ptoInputs t.machine := congrArg Registered.Public.values same
   have frame : stackBase s.machine = stackBase t.machine := congrArg (· - 48) stack
-  have leaf := Quic.PTOPeriod.X86_64.public_trace (ptoBase t.machine.rip) i j
+  have leaf := Quic.PTOPeriodUncapped.X86_64.public_trace (ptoBase t.machine.rip) i j
     (iv.trans (words.trans jv.symm)) (ic.trans (conn.trans jc.symm))
     (ia.trans ((congrArg (· + 24) frame).trans ja.symm))
     (io.trans ((congrArg (· + 32) frame).trans jo.symm))
@@ -55,11 +55,11 @@ private theorem bounded (p : Quic.PTOPeriod.Linked.Profile)
        rcases front with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
          simp [Registered.BoundedAccess, Registered.embed, model, publicView, Registered.timerWrites,
            Registered.timerReads, Registered.stackWrites, Registered.stackReads, stackBase]
-     · rcases Quic.PTOPeriod.X86_64.trace_access _ initial v leaf with allowed | ret
+     · rcases Quic.PTOPeriodUncapped.X86_64.trace_access _ initial v leaf with allowed | ret
        · exact Registered.pto_access _ v allowed conn
-           (by simp [Quic.PTOPeriod.X86_64.arguments, space, model, publicView, Registered.stackReads,
+           (by simp [Quic.PTOPeriodUncapped.X86_64.arguments, space, model, publicView, Registered.stackReads,
              Registered.stackWrites, stackBase])
-           (by simp [Quic.PTOPeriod.X86_64.arguments, out, model, publicView, Registered.stackWrites, stackBase])
+           (by simp [Quic.PTOPeriodUncapped.X86_64.arguments, out, model, publicView, Registered.stackWrites, stackBase])
        · have read := congrArg Prod.fst ret
          have write := congrArg Prod.snd ret
          simp [Registered.BoundedAccess, Registered.embed, model, publicView, Registered.timerReads,
@@ -102,15 +102,15 @@ private theorem baselineFor (p : Quic.PTOPeriod.Linked.Profile)
     obtain ⟨i, front, initMem, conn, space, out, sp, ready, io, inputs, link, saved, amb⟩ :=
       prefix_ready b s.machine s.readable s.writable s.executable e
     obtain ⟨mid, leaf, leafMem, ⟨leafStatus, leafSP, leafPC, leafLive, leafSaved, leafAmbient⟩, leafBound⟩ :=
-      Quic.PTOPeriod.X86_64.equal (ptoBase b) i s.readable s.writable s.executable ready io
+      Quic.PTOPeriodUncapped.X86_64.equal (ptoBase b) i s.readable s.writable s.executable ready io
     have middle : mid.mem = throughCallMemory b s.machine := by
       rw [leafMem]
-      unfold Quic.PTOPeriod.X86_64.referenceMemory throughCallMemory
+      unfold Quic.PTOPeriodUncapped.X86_64.referenceMemory throughCallMemory
       rw [inputs, out, initMem]
-      cases (Quic.PTOPeriod.result (ptoInputs s.machine)).2 <;> rfl
+      cases (Quic.PTOPeriodUncapped.result (ptoInputs s.machine)).2 <;> rfl
     obtain ⟨final, tail, pc, stack, live, ok, regs, ambient, mem, tailBound⟩ :=
       suffix_equal b s.machine mid s.readable s.writable s.executable e (leafPC.trans link)
-        (leafSP.trans (congrArg (· + 8) sp)) leafLive (leafStatus.trans (congrArg (fun v => (Quic.PTOPeriod.result v).1) inputs)) middle
+        (leafSP.trans (congrArg (· + 8) sp)) leafLive (leafStatus.trans (congrArg (fun v => (Quic.PTOPeriodUncapped.result v).1) inputs)) middle
     have args : LeafArgs s.machine i := ⟨inputs, conn, space, out, sp⟩
     let trace := scheduleTrace b s.machine i
     have base : s.machine.rip = b := e.ip
