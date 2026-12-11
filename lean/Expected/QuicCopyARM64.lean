@@ -158,4 +158,24 @@ def TraceCallExpected : Prop :=
       out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0 ∧
       Copied s.mem.read8 out.mem.read8 (getDst s) (getSrc s) count.toNat
 
+def Frame (s t : State) : Prop :=
+  (∀ i : BitVec 5, i ≠ 0#5 → i ≠ 1#5 → i ≠ 2#5 → i ≠ 3#5 → t.regs.read i = s.regs.read i) ∧
+  { t with regs := s.regs, pc := s.pc, pstate := s.pstate, mem := s.mem } = s
+
+def FrameCallExpected : Prop :=
+  ∀ base s, s.pc = base → s.status = .Running → HasImage base s.mem →
+    s.mem.canRead (getCount s) 8 = true →
+    let count := s.mem.read64 (getCount s)
+    (∀ i width, i + width ≤ count.toNat →
+      s.mem.canRead (address (getSrc s) i) width = true ∧
+      s.mem.canWrite (address (getDst s) i) width = true) →
+    (∀ i, i < count.toNat → ∀ j, j < words.length * 4 →
+      address (getDst s) i ≠ address base j) →
+    (getDst s).toNat + count.toNat ≤ 2^64 → (getSrc s).toNat + count.toNat ≤ 2^64 →
+    Separated (getDst s) (getSrc s) count.toNat →
+    let events := expectedTrace base (getDst s) (getSrc s) (getCount s) count.toNat
+    ∃ out, Executes base events s out ∧ events.length ≤ 5 * count.toNat + 6 ∧
+      out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0 ∧
+      Copied s.mem.read8 out.mem.read8 (getDst s) (getSrc s) count.toNat ∧ Frame s out
+
 end Quic.Copy.ARM64
