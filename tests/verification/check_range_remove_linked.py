@@ -28,6 +28,15 @@ INTERNAL_BRANCHES = {
     "arm64": [(12, 84), (20, 84), (36, 68), (64, 28)],
     "riscv64": [(6, 60), (10, 60), (22, 52), (50, 18)],
 }
+# The sealed model's external-action projection treats these decoded forms as
+# ordinary retirement. Control transfers other than return stay in the leaf.
+ORDINARY = {
+    "x86_64": {"movq", "cmpq", "ja", "jae", "leaq", "shlq", "addq", "jmp", "decq", "xorl", "retq", "movl"},
+    "arm64": {"ldr", "cmp", "b.hi", "b.hs", "add", "stur", "mov", "b", "sub", "str", "ret"},
+    "riscv64": {"ld", "li", "bltu", "bgeu", "addi", "slli", "add", "sd", "mv", "j", "ret"},
+}
+LEAF_BRANCH = {"x86_64": {"ja", "jae", "jmp"}, "arm64": {"b", "b.hi", "b.hs"},
+               "riscv64": {"bltu", "bgeu", "j"}}
 CALLERS = ["quic_recv_pn"]
 CALL_LENGTH = {"x86_64": 5, "arm64": 4, "riscv64": 4}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
@@ -65,6 +74,10 @@ def disassemble(objdump, artifact, isa, image):
                         f"unexpected direct edge into range removal at {site:#x}")
                 edges.append((caller, site, raw))
         if entry <= site < entry + size:
+            require(mnemonic in ORDINARY[isa], f"unexpected instruction form in range removal at {site:#x}")
+            if mnemonic in LEAF_BRANCH[isa]:
+                require(target and entry <= int(target[1], 16) < entry + size,
+                        f"branch leaves range removal at {site:#x}")
             require(site == entry + len(reached), "gap in decoded range removal image")
             retired.append(site - entry)
             reached.extend(raw)
