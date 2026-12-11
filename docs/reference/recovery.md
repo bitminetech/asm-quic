@@ -73,33 +73,50 @@ quic_recv_pn(space, pn) -> seen
 
 ## Function `quic_range_insert`
 
-Inserts a range of one packet number.
+Inserts a singleton range in a packet number space.
 
 ### Signature
 
 ```
-quic_range_insert(space, index, pn)
+quic_range_insert(space, index, pn) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | the space record |
-| `index` | input | u64 |
-| `pn` | input | u64 |
+| `space` | state | 496-byte portable space record |
+| `index` | input | pointer to an unsigned little-endian 8-byte index |
+| `pn` | input | pointer to an unsigned little-endian 8-byte packet number |
+
+### Returns
+
+- `QUIC_OK` (0) when the index is at most the count and the count is at most 12.
+- `QUIC_INVALID_ARGUMENT` (2) when the count exceeds 12 or the index exceeds the count.
+
+### Caller must
+
+- Supply readable input words and a readable, writable space record. Align their bases to 8 bytes and keep their extents nonwrapping.
+- Borrow the space exclusively through return and keep it disjoint from the inputs, callee stack, and code.
+- Initialize both input words, the count, and the active endpoint pairs.
+- For a valid ACK representation, select the position where the singleton fits in descending packet-number order, disjoint and nonadjacent to its neighbors. The enclosing receiver handles duplicates and merges.
+- Treat the count, index, addresses, and return state as public. Protect packet numbers and private endpoints in preparation and result use.
 
 ### Function does
 
-- Inserts [pn, pn] at index; the last range goes when the ranges are full.
+- Insert the inclusive range `[pn, pn]` at the selected position and preserve the order of retained ranges.
+- Retain the first 12 ranges when insertion would exceed capacity. Appending to a full array succeeds with every byte unchanged.
+- Preserve unrelated bytes, including unused slots outside the result and both input words.
+- Preserve the whole state on rejection.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains any argument.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Copies at most 11 range pairs.
+- Uses 8 stack bytes on x86-64 for the return word and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
@@ -107,6 +124,11 @@ quic_range_insert(space, index, pn)
 - Symbol: `quic_range_insert`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `space`, `index`, `pn`.
+
+### Reference
+
+- The received-packet bookkeeping context is specified by [RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2).
+- The fixed-array behavior is specified by the [Lean reference](../../lean/Reference/QuicRangeInsert.lean) and [byte result](../../lean/Expected/QuicRangeInsertContract.lean).
 
 ## Function `quic_range_remove`
 
