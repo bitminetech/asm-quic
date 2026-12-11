@@ -45,8 +45,8 @@ def chunkMemory (s : State) (eight : Bool) : Memory :=
 def chunkAfter (entry : Address) (s : State) (eight : Bool) : State :=
   let n := chunkWidth eight
   let status := if eight then s.setPState (comparison s) else s
-  let x := (status.writeReg64 .x3 (chunkValue s eight)).setMem (chunkMemory s eight)
-  let x := (x.writeReg64 .x0 (address (getDst s) n)).writeReg64 .x1 (address (getSrc s) n)
+  let from := status.writeReg64 .x1 (address (getSrc s) n)
+  let x := ((from.writeReg64 .x3 (chunkValue s eight)).setMem (chunkMemory s eight)).writeReg64 .x0 (address (getDst s) n)
   (x.writeReg64 .x2 (getCount s - BitVec.ofNat 64 n)).setPC (site entry (chunkHead eight))
 
 def ChunkExpected : Prop :=
@@ -54,7 +54,7 @@ def ChunkExpected : Prop :=
     s.status = .Running → chunkWidth eight ≤ (getCount s).toNat →
     s.mem.canRead (getSrc s) (chunkWidth eight) = true →
     s.mem.canWrite (getDst s) (chunkWidth eight) = true →
-    (∀ i, i < chunkWidth eight → ∀ j, j < words.length * 4,
+    (∀ i, i < chunkWidth eight → ∀ j, j < words.length * 4 →
       address (getDst s) i ≠ address entry j) →
     Executes entry (coreTrace entry (getDst s) (getSrc s) 0 (chunkWidth eight)) s (chunkAfter entry s eight)
 
