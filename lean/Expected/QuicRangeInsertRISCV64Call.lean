@@ -5,9 +5,10 @@ namespace Quic.RangeInsert.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 
-def copyLoop (c : RunContext) (s : RAMMachine) (cursor : Nat) : Nat → RAMMachine
-  | 0 => s
-  | fuel+1 => copyLoop c (copyState c s cursor) (cursor-1) fuel
+def copyLoop (c : RunContext) (s : RAMMachine) (cursor fuel : Nat) : RAMMachine :=
+  Nat.rec (motive := fun _ => RAMMachine → Nat → RAMMachine)
+    (fun state _ => state) (fun _ rest state k => rest (copyState c state k) (k - 1))
+    fuel s cursor
 
 def callRAM (c : RunContext) : RAMMachine :=
   let n := (count c).toNat
