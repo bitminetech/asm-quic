@@ -30,7 +30,25 @@ private theorem callTarget (base : Val) (anti : Bool) :
   cases anti <;>
     simp only [periodAt, periodStart, periodContinuation, periodStore, displacement, ptoBase, BitVec.add_assoc] <;> rfl
 
-theorem period_call_equal : PeriodCallExpected := by
+theorem period_call_with_ambient :
+    ∀ (base : Val) (anti : Bool) (s : Cpu),
+      s.ms = none → s.rip = periodAt base anti 0 → memoryImage base s.mem = image →
+      apart base image.length (s.regs.rsp - 8) 16 →
+      canonical (ptoBase base) = true →
+      ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧
+        trace = [(periodAt base anti 0, none, none), (periodAt base anti 3, none, none),
+          (periodAt base anti (periodStore anti), none, some (s.regs.rsp, 8)),
+          (periodAt base anti (periodStore anti + 4), none, none),
+          (periodAt base anti (periodStore anti + 8), none, none),
+          (periodAt base anti (periodStore anti + 13), none, some (s.regs.rsp - 8, 8))] ∧
+        t.rip = ptoBase base ∧ t.ms = none ∧ t.regs = {s.regs with
+          rsp := s.regs.rsp - 8
+          rdi := s.regs.rbx
+          rsi := s.regs.rsp
+          rdx := s.regs.rsp + 8} ∧
+        t.mem = (s.mem.writeSize .q s.regs.rsp (callIndex anti s)).writeSize .q
+          (s.regs.rsp - 8) (periodContinuation base anti) ∧ memoryImage base t.mem = image ∧
+        Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base anti s live pc img distinct target
   have zero : s.regs.rsp - 8 + BitVec.ofNat 64 8 = s.regs.rsp := by bv_omega
   have indexApart : apart base image.length s.regs.rsp 8 := by
@@ -108,9 +126,15 @@ theorem period_call_equal : PeriodCallExpected := by
     Fetched.next alive fetches (exec.symm ▸ rest)
   have run := one s a i0 live f0 ha <| one a b i1 live f1 hb <| one b c i2 live f2 hc <|
     one c d i3 live f3 hd <| one d e i4 live f4 he <| one e t i5 live f5 ht (.done t)
-  refine ⟨_, t, run, ?_, rfl, live, rfl, rfl, hn⟩
+  refine ⟨_, t, run, ?_, rfl, live, rfl, rfl, hn, rfl⟩
   cases anti <;>
     simp [observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get,
       i0, i1, i2, i3, i4, i5, a, b, c, d, e, k, pc]
+
+theorem period_call_equal : PeriodCallExpected := by
+  intro base anti s live pc img distinct target
+  obtain ⟨trace, t, run, observe, ip, alive, regs, mem, code, _⟩ :=
+    period_call_with_ambient base anti s live pc img distinct target
+  exact ⟨trace, t, run, observe, ip, alive, regs, mem, code⟩
 
 end Quic.SetLossTimer.X86_64
