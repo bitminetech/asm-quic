@@ -23,6 +23,32 @@ theorem addInRegion (r : Region) (offset width : Nat) (valid : r.Valid)
   simp only [Fits, linear]
   omega
 
+theorem addressInRegion (r : Region) (offset : Nat) (h : offset < r.size) (valid : r.Valid) :
+    r.Contains (r.base + BitVec.ofNat 64 offset) := by
+  have fit := addInRegion r offset 1 valid (by omega) (by decide)
+  change r.base.toNat ≤ (r.base + BitVec.ofNat 64 offset).toNat ∧
+    (r.base + BitVec.ofNat 64 offset).toNat + 1 ≤ r.base.toNat + r.size at fit
+  exact ⟨fit.1, by change _ < r.base.toNat + r.size; omega⟩
+
+theorem addressIndexEq (base : Address) {i j : Nat} (hi : i < 2^64) (hj : j < 2^64)
+    (eq : base + BitVec.ofNat 64 i = base + BitVec.ofNat 64 j) : i = j := by
+  have same : BitVec.ofNat 64 i = BitVec.ofNat 64 j := by bv_omega
+  have h := congrArg BitVec.toNat same
+  rwa [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] at h
+
+theorem withinLoan {p : Profile} (k : Public) (loan : Loans p k)
+    (offset width : Nat) (fit : offset + width ≤ 72) (pos : 0 < width) :
+    safe p k ⟨.read, k.received + BitVec.ofNat 64 offset, width⟩ :=
+  ⟨pos, Or.inl (addInRegion k.receivedLoan offset width loan.received fit pos)⟩
+
+theorem withinQuery {p : Profile} (k : Public) (loan : Loans p k)
+    (offset width : Nat) (fit : offset + width ≤ 16) (pos : 0 < width) :
+    safe p k ⟨.read, k.query + BitVec.ofNat 64 offset, width⟩ :=
+  ⟨pos, Or.inr (Or.inl (addInRegion k.queryLoan offset width loan.query fit pos))⟩
+
+theorem writeOutput (p : Profile) (k : Public) : safe p k ⟨.write, k.output, 8⟩ := by
+  simp [safe, Fits, Public.outputLoan]
+
 theorem outputContains (k : Public) (valid : k.outputLoan.Valid) (addr : Address) :
     k.outputLoan.Contains addr ↔ (addr-k.output).toNat < 8 := by
   have within : k.output.toNat + 8 ≤ 2 ^ 64 := valid

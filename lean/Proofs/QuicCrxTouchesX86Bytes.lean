@@ -152,13 +152,14 @@ theorem fetchedByteExecution (base : Val) (s : Cpu)
     (stack : ∀ i, i < 8 → ∀ j, j < 8 →
       s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rdx + BitVec.ofNat 64 j) :
     let args : Registered.Inputs := ⟨s.regs.rdi, s.regs.rsi, s.regs.rdx⟩
-    let sites := [0,3,6,10,14] ++ path (scan (params s) (activePairs s)).1 ++ [42,45,47]
-    ∃ t, Steps base sites s t ∧ t.ms = none ∧ t.rip = retAddr s ∧
+    let events := headTrace base s.regs.rdi s.regs.rsi ++
+      scanTrace base (s.regs.rdi+8) (scan (params s) (activePairs s)).1 ++ tailTrace base s.regs.rdx s.regs.rsp
+    ∃ t, Traced base s events t ∧ t.ms = none ∧ t.rip = retAddr s ∧
       t.mem.read = Registered.resultBytes s.mem.read args ∧
       t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rbx = s.regs.rbx ∧
       t.regs.rbp = s.regs.rbp ∧ t.regs.r12 = s.regs.r12 ∧ t.regs.r13 = s.regs.r13 ∧
       t.regs.r14 = s.regs.r14 ∧ t.regs.r15 = s.regs.r15 ∧
-      sites.length ≤ 9 * (countAtEntry s + 1) + 8 := by
+      events.length ≤ 9 * (countAtEntry s + 1) + 8 := by
   obtain ⟨t, steps, status, pc, memory, rax, rsp, rbx, rbp, r12, r13, r14, r15, bound⟩ :=
     fetchedExecution base s atPC live loaded limit canonLoop canonExit canonReturn
       (fun v => imageFrame base s.regs.rdx v s.mem loaded code) (fun v => stackFrame s v stack)
