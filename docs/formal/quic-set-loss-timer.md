@@ -52,7 +52,16 @@ The Section 8 `equal` registration is pending. It requires the complete
 timer paths, the full ABI and byte-frame result, and the independent
 statement and kernel gate for all seven target profiles.
 
-## Linux runtime checks
+## x86-64 and RV64GC instruction images
+
+The x86-64 [image proof](../../lean/Proofs/QuicSetLossTimerX86_64Image.lean)
+checks that the pinned instruction decoder covers each recorded instruction
+boundary with the measured byte length. The RV64GC
+[image proof](../../lean/Proofs/QuicSetLossTimerRISCV64Image.lean) checks
+each instruction's compressed or base width against the linked boundaries.
+Both ISA models define fetched traces with addresses and memory-access widths.
+
+## Runtime checks
 
 The exact runners and shell loops passed on Linux x86-64 natively and
 Linux ARM64 and RV64GC under QEMU. The runner and shell loop also passed
