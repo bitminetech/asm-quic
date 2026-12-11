@@ -709,6 +709,10 @@ requirements.
 - Argument order: `state`, `request`, `packet`, `scratch`, `result`.
 - Result convention: u64 status in the core ABI integer return register.
 
+### Verification
+
+[Scoped proof and linked development evidence](../formal/quic-frame-ack.md)
+
 ## Function `quic_frame_stream`
 
 Handles a STREAM frame.
