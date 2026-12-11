@@ -660,7 +660,7 @@ END_FUNCTION quic_phase_start
  * rbp the action, then the next stream.
  */
 LOCAL_FUNCTION quic_conn_tell
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS
     mov     C_FLAGS(%rbx), %rax
     test    $CF_TELL, %rax
     jz      2f
@@ -706,7 +706,7 @@ LOCAL_FUNCTION quic_conn_tell
 3:  cmp     $-1, %rbp
     je      4f
     mov     %rbp, %rdi
-    call    quic_stream_at
+    STREAM_PTR COPY_LOCALS
     mov     S_NEXT(%rax), %rbp
     mov     %rax, %rdi
     call    quic_stream_tell
@@ -747,7 +747,7 @@ LOCAL_FUNCTION quic_conn_tell
     mov     C_ERROR(%rbx), %rax
     mov     %rax, QUIC_ACT_ERROR(%rbp)
 7:  andq    $~CF_GONE, C_FLAGS(%rbx)
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS
 END_FUNCTION quic_conn_tell
 
 /*

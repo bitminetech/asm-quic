@@ -696,7 +696,7 @@ END_FUNCTION quic_ack_frame
  * than ACK, so an ACK not yet due may go with them.
  */
 LOCAL_FUNCTION quic_app_pending
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     ldr     x9, [x19, #C_FLAGS]
     mov     x10, #(CF_DONE_FRAME | CF_MAX_DATA | CF_MAX_STREAMS | CF_PING | CF_CHALLENGE)
     tst     x9, x10
@@ -708,7 +708,7 @@ LOCAL_FUNCTION quic_app_pending
 1:  cmn     x20, #1
     b.eq    8f
     mov     x0, x20
-    bl      quic_stream_at
+    STREAM_PTR
     ldr     x20, [x0, #S_NEXT]
     ldr     x9, [x0, #S_ID]
     cmn     x9, #1
@@ -732,7 +732,7 @@ LOCAL_FUNCTION quic_app_pending
 7:  mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_app_pending
 
 /*
@@ -741,7 +741,7 @@ END_FUNCTION quic_app_pending
  * x23 the packet, x26 the space record.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0, 64
+    ENTER   STREAM_PTR_LOCALS, 64
     /* HANDSHAKE_DONE */
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_DONE_FRAME
@@ -863,7 +863,7 @@ LOCAL_FUNCTION quic_app_frames
 6:  cmn     x24, #1
     b.eq    9f
     mov     x0, x24
-    bl      quic_stream_at
+    STREAM_PTR 0, 64
     ldr     x24, [x0, #S_NEXT]
     ldr     x9, [x0, #S_ID]
     cmn     x9, #1
@@ -872,7 +872,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     x21, x0
     b       6b
 9:  mov     x0, x21
-    LEAVE   0, 64
+    LEAVE   STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
 /*

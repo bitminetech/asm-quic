@@ -435,14 +435,18 @@ LOCAL_FUNCTION quic_conn_at
     ret
 END_FUNCTION quic_conn_at
 
-/* quic_stream_at(index) -> the stream slot of an index. A leaf. */
+/* quic_stream_at(table_offset, index, slot_offset): map a valid table
+ * index to the state-relative byte offset of its slot. All words are u64.
+ */
 LOCAL_FUNCTION quic_stream_at
     UNWIND_END_PROLOGUE
-    ld      a1, ST_STREAM_OFF(s9)
-    add     a1, s9, a1
-    li      a2, S_SIZE
-    mul     a0, a0, a2
-    add     a0, a0, a1
+    ld      a3, 0(a1)
+    ld      a4, 0(a0)
+    li      a5, S_SIZE
+    mul     a3, a3, a5
+    add     a3, a3, a4
+    sd      a3, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION quic_stream_at
 

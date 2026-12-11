@@ -702,7 +702,7 @@ END_FUNCTION quic_phase_start
  * DIAL_FAILED, while the action room allows. x19 the connection.
  */
 LOCAL_FUNCTION quic_conn_tell
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_TELL
     b.eq    2f
@@ -751,7 +751,7 @@ LOCAL_FUNCTION quic_conn_tell
 3:  cmn     x20, #1
     b.eq    4f
     mov     x0, x20
-    bl      quic_stream_at
+    STREAM_PTR COPY_LOCALS
     ldr     x20, [x0, #S_NEXT]
     bl      quic_stream_tell
     b       3b
@@ -794,7 +794,7 @@ LOCAL_FUNCTION quic_conn_tell
 7:  ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_GONE
     str     x9, [x19, #C_FLAGS]
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS
 END_FUNCTION quic_conn_tell
 
 /*

@@ -58,7 +58,7 @@ END_FUNCTION quic_stream_new
  * its connection, and the slot is free.
  */
 LOCAL_FUNCTION quic_stream_free
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mov     x20, x0
     ldr     x0, [x20, #S_CONN]
     bl      quic_conn_at
@@ -89,32 +89,32 @@ LOCAL_FUNCTION quic_stream_free
 4:  cmn     x9, #1
     b.eq    6f
     mov     x0, x9
-    bl      quic_stream_at
+    STREAM_PTR
     ldr     x9, [x0, #S_NEXT]
     cmp     x9, x22
     b.ne    4b
     ldr     x10, [x20, #S_NEXT]
     str     x10, [x0, #S_NEXT]
 6:  str     wzr, [x20, #S_USED]
-    LEAVE   0
+    LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_free
 
 /* quic_stream_find(id) -> the stream of the connection with the ID, or 0. x19 the connection. */
 LOCAL_FUNCTION quic_stream_find
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mov     x20, x0
     ldr     x21, [x19, #C_STREAM_HEAD]
 1:  cmn     x21, #1
     b.eq    8f
     mov     x0, x21
-    bl      quic_stream_at
+    STREAM_PTR
     ldr     x9, [x0, #S_ID]
     cmp     x9, x20
     b.eq    9f
     ldr     x21, [x0, #S_NEXT]
     b       1b
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_find
 
 /*
@@ -122,13 +122,13 @@ END_FUNCTION quic_stream_find
  * MAX_STREAMS allows: 4n for a client, 4n + 1 for a server. x19 the connection.
  */
 LOCAL_FUNCTION quic_assign_ids
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
 0:  ldr     x20, [x19, #C_STREAM_HEAD]
     mov     x21, #NONE                      /* the oldest waiting stream is last in the list */
 1:  cmn     x20, #1
     b.eq    2f
     mov     x0, x20
-    bl      quic_stream_at
+    STREAM_PTR
     ldr     x9, [x0, #S_ID]
     cmn     x9, #1
     csel    x21, x20, x21, eq
@@ -141,7 +141,7 @@ LOCAL_FUNCTION quic_assign_ids
     cmp     x9, x10
     b.hs    9f
     mov     x0, x21
-    bl      quic_stream_at
+    STREAM_PTR
     ldr     x9, [x19, #C_LOCAL_OPEN]
     ldr     x10, [x19, #C_ROLE]
     orr     x11, x10, x9, lsl #2
@@ -149,7 +149,7 @@ LOCAL_FUNCTION quic_assign_ids
     add     x9, x9, #1
     str     x9, [x19, #C_LOCAL_OPEN]
     b       0b
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_assign_ids
 
 /* ---------------------------------------------------------------- Events of the application */

@@ -458,12 +458,12 @@ END_FUNCTION quic_ref_lost
 
 /* quic_ref_stream() -> the live stream of the ref at s2 when its generation matches, or 0. */
 LOCAL_FUNCTION quic_ref_stream
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     lwu     t0, 4(s2)
     ld      t1, ST_STREAM_COUNT(s9)
     bgeu    t0, t1, 8f
     mv      a0, t0
-    call    quic_stream_at
+    STREAM_PTR
     lwu     t0, S_USED(a0)
     beqz    t0, 8f
     lwu     t0, S_GEN(a0)
@@ -473,7 +473,7 @@ LOCAL_FUNCTION quic_ref_stream
     bne     t0, t1, 8f
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_ref_stream
 
 /* ---------------------------------------------------------------- Acknowledgements */

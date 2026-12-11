@@ -57,7 +57,7 @@ END_FUNCTION quic_stream_new
  * its connection, and the slot is free.
  */
 LOCAL_FUNCTION quic_stream_free
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mv      s2, a0
     ld      a0, S_CONN(s2)
     call    quic_conn_at
@@ -87,30 +87,30 @@ LOCAL_FUNCTION quic_stream_free
 4:  li      t1, -1
     beq     t0, t1, 6f
     mv      a0, t0
-    call    quic_stream_at
+    STREAM_PTR
     ld      t0, S_NEXT(a0)
     bne     t0, s4, 4b
     ld      t1, S_NEXT(s2)
     sd      t1, S_NEXT(a0)
 6:  sw      zero, S_USED(s2)
-    LEAVE   0
+    LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_free
 
 /* quic_stream_find(id) -> the stream of the connection with the ID, or 0. s1 the connection. */
 LOCAL_FUNCTION quic_stream_find
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mv      s2, a0
     LDX     s3, s1, C_STREAM_HEAD
 1:  li      t0, -1
     beq     s3, t0, 8f
     mv      a0, s3
-    call    quic_stream_at
+    STREAM_PTR
     ld      t0, S_ID(a0)
     beq     t0, s2, 9f
     ld      s3, S_NEXT(a0)
     j       1b
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_find
 
 /*
@@ -118,13 +118,13 @@ END_FUNCTION quic_stream_find
  * MAX_STREAMS allows: 4n for a client, 4n + 1 for a server. s1 the connection.
  */
 LOCAL_FUNCTION quic_assign_ids
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
 10: LDX     s2, s1, C_STREAM_HEAD
     li      s3, NONE                        # the oldest waiting stream is last in the list
 1:  li      t0, -1
     beq     s2, t0, 2f
     mv      a0, s2
-    call    quic_stream_at
+    STREAM_PTR
     ld      t0, S_ID(a0)
     li      t1, -1
     bne     t0, t1, 11f
@@ -137,7 +137,7 @@ LOCAL_FUNCTION quic_assign_ids
     LDX     t1, s1, C_P_STREAMS
     bgeu    t0, t1, 9f
     mv      a0, s3
-    call    quic_stream_at
+    STREAM_PTR
     LDX     t0, s1, C_LOCAL_OPEN
     ld      t1, C_ROLE(s1)
     slli    t2, t0, 2
@@ -146,7 +146,7 @@ LOCAL_FUNCTION quic_assign_ids
     addi    t0, t0, 1
     SDX     t0, s1, C_LOCAL_OPEN
     j       10b
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_assign_ids
 
 /* ---------------------------------------------------------------- Events of the application */

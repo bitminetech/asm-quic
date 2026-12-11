@@ -444,13 +444,13 @@ END_FUNCTION quic_ref_lost
 
 /* quic_ref_stream() -> the live stream of the ref at x20 when its generation matches, or 0. */
 LOCAL_FUNCTION quic_ref_stream
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     ldr     w9, [x20, #4]
     ldr     x10, [x27, #ST_STREAM_COUNT]
     cmp     x9, x10
     b.hs    8f
     mov     x0, x9
-    bl      quic_stream_at
+    STREAM_PTR
     ldr     w9, [x0, #S_USED]
     cbz     w9, 8f
     ldr     w9, [x0, #S_GEN]
@@ -460,7 +460,7 @@ LOCAL_FUNCTION quic_ref_stream
     b.ne    8f
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_ref_stream
 
 /* ---------------------------------------------------------------- Acknowledgements */

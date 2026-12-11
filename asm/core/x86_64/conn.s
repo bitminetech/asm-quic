@@ -107,7 +107,7 @@ END_FUNCTION quic_conn_new
 
 /* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */
 LOCAL_FUNCTION quic_conn_free
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mov     %rdi, %rbx
     mov     C_TLS(%rbx), %rdi
     call    quic_heap_free
@@ -129,7 +129,7 @@ LOCAL_FUNCTION quic_conn_free
 2:  mov     C_STREAM_HEAD(%rbx), %rdi       /* every stream of the connection */
     cmp     $-1, %rdi
     je      3f
-    call    quic_stream_at
+    STREAM_PTR
     mov     %rax, %rdi
     call    quic_stream_free
     jmp     2b
@@ -137,7 +137,7 @@ LOCAL_FUNCTION quic_conn_free
     movq    $0, C_SENT(%rbx)
     movq    $0, C_TOKEN(%rbx)
     movl    $0, C_USED(%rbx)
-    LEAVE   0
+    LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_conn_free
 
 /* quic_space(space, offset): produce the connection-relative byte offset. */

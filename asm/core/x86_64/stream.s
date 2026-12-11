@@ -60,7 +60,7 @@ END_FUNCTION quic_stream_new
  * its connection, and the slot is free. rbp stream, r12 its connection, r13 its index.
  */
 LOCAL_FUNCTION quic_stream_free
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mov     %rdi, %rbp
     mov     S_CONN(%rbp), %rdi
     call    quic_conn_at
@@ -91,7 +91,7 @@ LOCAL_FUNCTION quic_stream_free
 4:  cmp     $-1, %rax
     je      6f
     mov     %rax, %rdi
-    call    quic_stream_at
+    STREAM_PTR
     mov     S_NEXT(%rax), %rcx
     cmp     %r13, %rcx
     je      5f
@@ -100,24 +100,24 @@ LOCAL_FUNCTION quic_stream_free
 5:  mov     S_NEXT(%rbp), %rcx
     mov     %rcx, S_NEXT(%rax)
 6:  movl    $0, S_USED(%rbp)
-    LEAVE   0
+    LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_free
 
 /* quic_stream_find(id) -> the stream of the connection with the ID, or 0. rbx the connection. */
 LOCAL_FUNCTION quic_stream_find
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mov     %rdi, %rbp
     mov     C_STREAM_HEAD(%rbx), %r12
 1:  cmp     $-1, %r12
     je      8f
     mov     %r12, %rdi
-    call    quic_stream_at
+    STREAM_PTR
     cmp     %rbp, S_ID(%rax)
     je      9f
     mov     S_NEXT(%rax), %r12
     jmp     1b
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_find
 
 /*
@@ -126,13 +126,13 @@ END_FUNCTION quic_stream_find
  * rbp index, r12 the oldest waiting stream.
  */
 LOCAL_FUNCTION quic_assign_ids
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
 10: mov     C_STREAM_HEAD(%rbx), %rbp
     mov     $NONE, %r12                     /* the oldest waiting stream is last in the list */
 1:  cmp     $-1, %rbp
     je      2f
     mov     %rbp, %rdi
-    call    quic_stream_at
+    STREAM_PTR
     cmpq    $-1, S_ID(%rax)
     jne     11f
     mov     %rbp, %r12
@@ -144,7 +144,7 @@ LOCAL_FUNCTION quic_assign_ids
     cmp     C_P_STREAMS(%rbx), %rax
     jae     9f
     mov     %r12, %rdi
-    call    quic_stream_at
+    STREAM_PTR
     mov     C_LOCAL_OPEN(%rbx), %rcx
     lea     0(,%rcx,4), %rdx
     or      C_ROLE(%rbx), %rdx
@@ -152,7 +152,7 @@ LOCAL_FUNCTION quic_assign_ids
     inc     %rcx
     mov     %rcx, C_LOCAL_OPEN(%rbx)
     jmp     10b
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_assign_ids
 
 /* ---------------------------------------------------------------- Events of the application */

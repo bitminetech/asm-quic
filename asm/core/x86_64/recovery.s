@@ -483,11 +483,11 @@ END_FUNCTION quic_ref_lost
 
 /* quic_ref_stream() -> the live stream of the ref at rbp when its generation matches, or 0. */
 LOCAL_FUNCTION quic_ref_stream
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     movl    4(%rbp), %edi
     cmp     ST_STREAM_COUNT(%r15), %rdi
     jae     8f
-    call    quic_stream_at
+    STREAM_PTR
     cmpl    $0, S_USED(%rax)
     je      8f
     movzwl  S_GEN(%rax), %ecx
@@ -496,7 +496,7 @@ LOCAL_FUNCTION quic_ref_stream
     jne     8f
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_ref_stream
 
 /* ---------------------------------------------------------------- Acknowledgements */

@@ -725,7 +725,7 @@ END_FUNCTION quic_ack_frame
  * than ACK, so an ACK not yet due may go with them.
  */
 LOCAL_FUNCTION quic_app_pending
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     ld      t0, C_FLAGS(s1)
     li      t1, (CF_DONE_FRAME | CF_MAX_DATA | CF_MAX_STREAMS | CF_PING | CF_CHALLENGE)
     and     t1, t0, t1
@@ -737,7 +737,7 @@ LOCAL_FUNCTION quic_app_pending
 1:  li      t0, -1
     beq     s2, t0, 8f
     mv      a0, s2
-    call    quic_stream_at
+    STREAM_PTR
     ld      s2, S_NEXT(a0)
     ld      t0, S_ID(a0)
     li      t1, -1
@@ -760,7 +760,7 @@ LOCAL_FUNCTION quic_app_pending
 7:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_app_pending
 
 /*
@@ -769,7 +769,7 @@ END_FUNCTION quic_app_pending
  * s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   COPY_LOCALS, 64
+    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS, 64
     /* HANDSHAKE_DONE */
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_DONE_FRAME
@@ -894,7 +894,7 @@ LOCAL_FUNCTION quic_app_frames
 6:  li      t0, -1
     beq     s6, t0, 9f
     mv      a0, s6
-    call    quic_stream_at
+    STREAM_PTR COPY_LOCALS, 64
     ld      s6, S_NEXT(a0)
     ld      t0, S_ID(a0)
     li      t1, -1
@@ -903,7 +903,7 @@ LOCAL_FUNCTION quic_app_frames
     mv      s3, a0
     j       6b
 9:  mv      a0, s3
-    LEAVE   COPY_LOCALS, 64
+    LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
 /*

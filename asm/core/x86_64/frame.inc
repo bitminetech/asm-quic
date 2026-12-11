@@ -164,6 +164,21 @@
     lea     (%rbx,%rax), %rax
 .endm
 
+/* Borrow separate index and output words after the existing locals.
+ * Valid indices always yield status zero. Materialize the pointer here,
+ * using the caller's state base and the returned portable offset.
+ */
+.set STREAM_PTR_LOCALS, 16
+.macro STREAM_PTR locals=0, extra=0
+    mov     %rdi, (32 + \extra + \locals)(%rsp)
+    lea     ST_STREAM_OFF(%r15), %rdi
+    lea     (32 + \extra + \locals)(%rsp), %rsi
+    lea     (40 + \extra + \locals)(%rsp), %rdx
+    call    quic_stream_at
+    mov     (40 + \extra + \locals)(%rsp), %rax
+    lea     (%r15,%rax), %rax
+.endm
+
 /* Reserve COPY_LOCALS after the caller's existing locals. The first word is
  * the length input. The second is the caller's next destination cursor.
  * Fixed-alignment argument bases are required at the function boundary.

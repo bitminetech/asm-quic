@@ -245,6 +245,21 @@
     add     a0, s1, a0
 .endm
 
+/* Borrow separate index and output words after the existing locals.
+ * Valid indices always yield status zero. Materialize the pointer here,
+ * using the caller's state base and the returned portable offset.
+ */
+.set STREAM_PTR_LOCALS, 16
+.macro STREAM_PTR locals=0, extra=0
+    sd      a0, (FL + \extra + \locals)(sp)
+    addi    a0, s9, ST_STREAM_OFF
+    addi    a1, sp, (FL + \extra + \locals)
+    addi    a2, sp, (FL + \extra + \locals + 8)
+    call    quic_stream_at
+    ld      a0, (FL + \extra + \locals + 8)(sp)
+    add     a0, s9, a0
+.endm
+
 /* Reserve COPY_LOCALS after the caller's existing locals. The first word is
  * the length input. The second is the caller's next destination cursor.
  * Fixed-alignment argument bases are required at the function boundary.

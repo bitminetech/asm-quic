@@ -713,7 +713,7 @@ END_FUNCTION quic_ack_frame
  * than ACK, so an ACK not yet due may go with them. rbp the stream index.
  */
 LOCAL_FUNCTION quic_app_pending
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     testq   $(CF_DONE_FRAME | CF_MAX_DATA | CF_MAX_STREAMS | CF_PING | CF_CHALLENGE), C_FLAGS(%rbx)
     jnz     7f
     cmpq    $-1, C_RETIRE_SEQ(%rbx)
@@ -722,7 +722,7 @@ LOCAL_FUNCTION quic_app_pending
 1:  cmp     $-1, %rbp
     je      8f
     mov     %rbp, %rdi
-    call    quic_stream_at
+    STREAM_PTR
     mov     S_NEXT(%rax), %rbp
     cmpq    $-1, S_ID(%rax)
     je      1b
@@ -742,7 +742,7 @@ LOCAL_FUNCTION quic_app_pending
 7:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_app_pending
 
 /*
@@ -751,7 +751,7 @@ END_FUNCTION quic_app_pending
  * X23 the sequence to retire, then the next stream.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0, 64
+    ENTER   STREAM_PTR_LOCALS, 64
     /* HANDSHAKE_DONE */
     testq   $CF_DONE_FRAME, C_FLAGS(%rbx)
     jz      1f
@@ -873,7 +873,7 @@ LOCAL_FUNCTION quic_app_frames
 6:  mov     X23(%rsp), %rdi
     cmp     $-1, %rdi
     je      9f
-    call    quic_stream_at
+    STREAM_PTR 0, 64
     mov     S_NEXT(%rax), %rcx
     mov     %rcx, X23(%rsp)
     cmpq    $-1, S_ID(%rax)
@@ -883,7 +883,7 @@ LOCAL_FUNCTION quic_app_frames
     mov     %rax, %r12
     jmp     6b
 9:  mov     %r12, %rax
-    LEAVE   0, 64
+    LEAVE   STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
 /*

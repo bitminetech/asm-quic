@@ -113,7 +113,7 @@ END_FUNCTION quic_conn_new
 
 /* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */
 LOCAL_FUNCTION quic_conn_free
-    ENTER   0
+    ENTER   STREAM_PTR_LOCALS
     mov     x19, x0
     ldr     x0, [x19, #C_TLS]
     bl      quic_heap_free
@@ -135,14 +135,14 @@ LOCAL_FUNCTION quic_conn_free
 2:  ldr     x0, [x19, #C_STREAM_HEAD]       /* every stream of the connection */
     cmn     x0, #1
     b.eq    3f
-    bl      quic_stream_at
+    STREAM_PTR
     bl      quic_stream_free
     b       2b
 3:  str     xzr, [x19, #C_TLS]
     str     xzr, [x19, #C_SENT]
     str     xzr, [x19, #C_TOKEN]
     str     wzr, [x19, #C_USED]
-    LEAVE   0
+    LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_conn_free
 
 /* quic_space(space, offset): produce the connection-relative byte offset. */

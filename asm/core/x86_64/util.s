@@ -410,12 +410,21 @@ LOCAL_FUNCTION quic_conn_at
     ret
 END_FUNCTION quic_conn_at
 
-/* quic_stream_at(index) -> the stream slot of an index. A leaf. */
+/* quic_stream_at(table_offset, index, slot_offset): map a valid table
+ * index to the state-relative byte offset of its slot. All words are u64.
+ */
+.if S_SIZE != 352
+.error "quic_stream_at scaling must match the slot stride"
+.endif
 LOCAL_FUNCTION quic_stream_at
     UNWIND_END_PROLOGUE
-    imul    $S_SIZE, %rdi, %rax
-    add     ST_STREAM_OFF(%r15), %rax
-    add     %r15, %rax
+    mov     (%rsi), %rax
+    lea     (%rax,%rax,4), %rcx
+    lea     (%rax,%rcx,2), %rax
+    shl     $5, %rax
+    add     (%rdi), %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_stream_at
 
