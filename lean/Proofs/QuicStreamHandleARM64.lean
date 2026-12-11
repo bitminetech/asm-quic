@@ -369,7 +369,7 @@ private theorem one {base : Address} {s u : State} {trace : List Quic.Handle.Reg
 theorem setup : SetupExpected := by
   intro base s e
   have finalLive : (stateAt base s 11).status = .Running := (stateStatus 11).trans e.running
-  refine ⟨stateAt base s 11, ?_, finalLive, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨stateAt base s 11, ?_, finalLive, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   · have t10 := one e ⟨10, by decide⟩ (.done (stateAt base s 11))
     have t9 := one e ⟨9, by decide⟩ t10
     have t8 := one e ⟨8, by decide⟩ t9
@@ -436,7 +436,7 @@ theorem finish : FinishExpected := by
     change (s.pc, some (s.sp, 16), none) = _
     rw [e.pc]
   rw [observed] at all
-  refine ⟨final, all, e.running, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  refine ⟨final, all, e.running, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   intro i fp lr
   change i ≠ 29#5 at fp
   change i ≠ 30#5 at lr
