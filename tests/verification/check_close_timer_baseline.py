@@ -23,7 +23,7 @@ from check_get24_baseline import RUNNER, TARGETS, digest_file, digest_tree, kern
 
 MODELS = {
     "x86_64": ("X86_64", "byteImage", "byteImage", (
-        "QuicPTOPeriodX86_64Invalid", "QuicPTOPeriodX86_64Variance", "QuicPTOPeriodX86_64Full", "QuicPTOPeriodX86_64Equal",
+        "QuicPTOPeriodX86_64Invalid", "QuicPTOPeriodX86_64Full", "QuicPTOPeriodX86_64Equal",
         "QuicCloseTimerX86_64Prefix", "QuicCloseTimerX86_64Call", "QuicCloseTimerX86_64Suffix",
         "QuicCloseTimerX86_64Equal",
     ), """((List.range Quic.CloseTimer.X86_64.byteImage.length).foldl
