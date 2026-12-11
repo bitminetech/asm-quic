@@ -206,4 +206,31 @@ def CallTerminationExpected : Prop :=
     ∃ n out, Replay p.state n out ∧ n ≤ 7 * (p.remaining map).toNat + 9 ∧
       out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0
 
+def destinationAt (base : Address) (physicalAt : Address → Address) (i : Nat) : Address :=
+  physicalAt (base + BitVec.ofNat 64 i)
+
+structure DestinationPlacement (p : EntryInput) (map : LinuxMapping)
+    (physicalAt : Address → Address) : Prop where
+  distinct : ∀ i j, i < (p.remaining map).toNat → j < (p.remaining map).toNat →
+    i ≠ j → destinationAt p.dst physicalAt i ≠ destinationAt p.dst physicalAt j
+  words : ∀ q, Reachable map physicalAt (p.start map physicalAt) p.eight q true →
+    needsTransfer q true →
+    ∀ j, j < 8 → physicalAt (q.dst + BitVec.ofNat 64 j) = q.physical + BitVec.ofNat 64 j
+
+def Snapshot (p : EntryInput) (map : LinuxMapping) (physicalAt : Address → Address)
+    (out : RAMMachine) : Prop :=
+  (∀ i, i < (p.remaining map).toNat →
+    out.mem[(destinationAt p.dst physicalAt i).toNat]? =
+      some (map.byteAt (p.src + BitVec.ofNat 64 i))) ∧
+  (∀ index : Nat, (∀ i, i < (p.remaining map).toNat → index ≠ (destinationAt p.dst physicalAt i).toNat) →
+    out.mem[index]? = p.state.mem[index]?)
+
+def FunctionalExpected : Prop :=
+  ∀ p map physicalAt target, EntryReady p map →
+    Sail.BitVec.access target 0 = 0#1 →
+    LoopGrants map physicalAt (p.start map physicalAt) p.eight target →
+    DestinationPlacement p map physicalAt →
+    ∃ n out, Replay p.state n out ∧ n ≤ 7 * (p.remaining map).toNat + 9 ∧
+      out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ Snapshot p map physicalAt out
+
 end Quic.Copy.RISCV64
