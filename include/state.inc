@@ -151,6 +151,7 @@
  * quic_may_elicit callable contract: docs/reference/packets.md#function-quic_may_elicit.
  * quic_cc_acked callable contract: docs/reference/recovery.md#function-quic_cc_acked.
  * quic_cc_lost callable contract: docs/reference/recovery.md#function-quic_cc_lost.
+ * quic_persistent_congestion: docs/reference/recovery.md#function-quic_persistent_congestion.
  */
 .set C_SENT, C_STREAM_HEAD + 8          /* the ring of sent packets: heap block, or 0 */
 .set C_SENT_CAP, C_SENT + 8             /* records */

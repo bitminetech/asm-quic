@@ -951,6 +951,75 @@ Proof ID `equal` is registered for the seven linked core development runners.
 See the [profile table and Expected statements](../models/quic-cc-lost.md#registered-section-8-development-baseline)
 for build identity, premises and replay evidence.
 
+## Function `quic_persistent_congestion`
+
+Applies the persistent-congestion transition from RFC 9002 §§5.2, 7.6 and
+Appendix B.8 to a loss batch with a caller-computed span.
+
+### Signature
+
+```
+quic_persistent_congestion(conn, span) -> status
+```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `conn` | state | Connection record with the `C_SIZE` layout in `include/state.inc` |
+| `span` | input | 8-byte little-endian unsigned duration in microseconds |
+
+### Returns
+
+- `QUIC_OK` (0) for every valid call.
+
+### Caller must
+
+- Provide valid, 8-byte-aligned buffers of the declared extents. The connection
+  buffer is disjoint from the input, executable code and callee stack. Keep both
+  buffers live and protected against conflicting access until return.
+- Use the core ABI and supply a valid return address.
+- Provide the largest send-time difference between two newly lost ack-eliciting
+  packets whose send times are both strictly after the first RTT sample, with
+  no acknowledged packet sent strictly between them. Consider packets in all
+  packet number spaces, including acknowledged ACK-only packets. Pass zero if
+  there is no positive qualifying difference or no RTT sample. This summary
+  uses the RTT sample time at the loss-batch boundary.
+
+### Function does
+
+- Computes `3 * (C_RTT_SMOOTH + max(4 * C_RTT_VAR, 1000) + C_P_ACK_DELAY)`
+  in integer microseconds for the comparison, including values outside the
+  64-bit range.
+- If the caller's span strictly exceeds this duration, sets `C_CWND` to 2400,
+  clears `C_RECOVERY`, and replaces `C_RTT_MIN` with `C_RTT_LATEST`. Otherwise
+  leaves the record unchanged. Preserves every other connection byte.
+- Preserves the ABI's nonvolatile state.
+
+### Function never
+
+- Writes the input or accesses connection fields besides those named above.
+- Calls another function, makes an OS call or retains a borrowed pointer.
+
+### Limits
+
+- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on
+  ARM64 and RISC-V. No allocations.
+
+### ABI
+
+- Role: L0.
+- Symbol: `quic_persistent_congestion`, local to the linked core.
+- Convention: core ABI per ARCHITECTURE.md section 6.
+- Argument order: `conn`, `span`.
+
+### Reference
+
+[Lean reference](../../lean/Reference/QuicPersistentCongestion.lean) for
+[RFC 9002 §7.6](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.6),
+[Appendix B.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-B.8), and
+[§5.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-5.2).
+
 ## Function `quic_set_loss_timer`
 
 Sets the loss detection timer (RFC 9002 section 6.2).
