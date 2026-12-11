@@ -117,42 +117,62 @@ quic_cid_put(cid, p, n)
 
 ## Function `quic_on_datagram`
 
-Handles each packet of a received datagram in turn (RFC 9000 section 12.2).
+Processes a received UDP datagram and rearms recovery when the credited server can resume sending. [RFC 9000 §12.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-12.2) · [RFC 9002 Appendix A.6](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.6) · [RFC 9002 Appendix A.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.8)
 
 ### Signature
 
 ```
-quic_on_datagram(event)
+quic_on_datagram(state, event, scratch, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`DatagramEvent`](node.md#type-datagramevent) |
+| `state` | state | Initialized node state through `ST_SIZE` bytes. |
+| `event` | input | [`DatagramEvent`](node.md#type-datagramevent) through `QUIC_EV_SIZE` bytes. |
+| `scratch` | scratch | Step scratch with the total allocation size at offset 0. |
+| `actions` | output | The active step action byte list, with the prepared header and existing append count. |
+
+### Returns
+
+- `QUIC_OK` for completed handling, including packet drops.
+- `QUIC_BUFFER_TOO_SMALL` when the scratch size is below 14336. This exits before any state, scratch or action write.
+
+### Caller must
+
+- Supply four disjoint eight-byte-aligned buffers with established extents. The event has passed the step's event validation, including the 64-byte fixed header, the payload fitting within the event, and a payload count at most 65535.
+- Use the serialized event phase of `quic_step`. The state contains valid initialized connection slots, stream and heap parts, and the step timestamp `ST_NOW`.
+- Supply initialized action list append metadata and the step's wakeup reserve. Event dispatch requires at least 256 action bytes beyond that reserve before calling the receiver.
+- Keep the selected connection's existing cumulative `C_RX_BYTES` plus the event payload count within unsigned 64 bits. `C_RX_BYTES` and `C_TX_BYTES` are unsigned 64-bit byte counts, and both amplified credit expressions are evaluated at widened precision.
 
 ### Function does
 
-- Takes long headers until a short one, which takes the rest.
-- Finds the connection by our connection ID, or by the first ID of the client.
-- Accepts a new connection for the first Initial of a client, sends Version Negotiation for another version, and drops the rest.
-- Counts the bytes received for the amplification limit.
+- Processes long-header packets in order. A short header consumes the rest of the datagram. Connection identification, Initial acceptance, unsupported versions, Retry, and packet drops use the existing receiver rules.
+- Credits the entire datagram once to the first attributable connection. Datagrams without a match contribute no credit.
+- Captures the credited connection's server amplification status before processing packets. If an unvalidated server had `3 * received < sent + 1200` and remains below `CS_CLOSING`, it rearms through `quic_set_loss_timer(conn, &state.ST_NOW)` after crediting the datagram when the address became validated or `3 * received >= sent + 1200`.
+- Uses the setter's earliest loss deadline before PTO. After event dispatch, the normal timer sweep checks the resulting deadline at the same `ST_NOW`, after the closing, handshake and idle gates. That sweep owns expiry, so an overdue deadline is handled once in the receiving step.
 
-### Function never
+### Effects and limits
 
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+- Receives into the caller's existing state and queues provisional actions in the existing action list. It makes no OS call and retains no borrowed address after the step.
+- Stack of its own: 240 bytes on x86-64 (including the return address), 240 bytes on ARM64, and 256 bytes on RISC-V. The enclosing step uses the runner's 16384-byte stack limit.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_datagram`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `event`.
+- Argument order: `state`, `event`, `scratch`, `actions`.
+
+### Reference and proofs
+
+- The local RFC reference covers credit attribution and the blocked-to-usable transition. Existing wire varint parsing uses the repository's adapter for the pinned ETHLIB QUIC varint. [Lean reference](../../lean/Reference/QuicOnDatagram.lean) · [ETHLIB at c8ebfeda](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean)
+- The checked reference and arithmetic lemmas cover the transition and widening. The checked ARM64 fetched-call lemma establishes the argument registers and target at the setter boundary. Full receiver equality requires verified semantics for the reachable packet processing and recovery callees. [Candidate-independent specification](../../lean/Expected/QuicOnDatagram.lean) · [Arithmetic proofs](../../lean/Proofs/QuicOnDatagram.lean) · [ARM64 timer call proof](../../lean/Proofs/QuicOnDatagramARM64Retiming.lean)
+
+### Test vectors
+
+- The `amplification_resume` runner scenario drives `quic_step` with a real Initial flight and tests exact and widened credit, insufficient credit, an already eligible connection, a client, an unmatched destination, a prior loss time, one overdue probe, and protected Handshake validation. [Runner fixture](../../tests/runner/runner.c)
 
 ## Function `quic_accept`
 
