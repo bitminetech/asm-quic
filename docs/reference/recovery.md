@@ -11,6 +11,7 @@ Acks, timers, loss and NewReno.
 - [`quic_range_remove`](#function-quic_range_remove): removes a received range.
 - [`quic_ring_free`](#function-quic_ring_free): tells whether the ring of sent packets has room.
 - [`quic_record_at`](#function-quic_record_at): gives a record of the ring.
+- [`quic_history_reserve`](#function-quic_history_reserve): reserves outgoing packet history.
 - [`quic_record_sent`](#function-quic_record_sent): records a sent packet.
 - [`quic_record_gone`](#function-quic_record_gone): retires a sent packet record.
 - [`quic_ring_tidy`](#function-quic_ring_tidy): drops retired records from the ring.
@@ -384,6 +385,62 @@ for the supported OS profiles. Each discharges its corresponding
 
 The [development evidence](../formal/quic-record-at.md) records the integrated
 build, linked call sites, replay and remaining official checks.
+
+## Function `quic_history_reserve`
+
+RFC 9002 §7.6 needs acknowledgement history from every packet number space to
+check the interval strictly between two lost, ack-eliciting packets.
+
+### Signature
+
+```
+quic_history_reserve(state, request) -> status
+```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | state | Initialized portable node state, of its full configured size and alignment |
+| `request` | input | Disjoint, 8-byte-aligned `QHR_SIZE` bytes containing two little-endian u64 values in order: a state-relative offset of a live connection, then the number of additional entries required |
+
+The connection owns an allocated sent ring and its initialized `QPH_SIZE` trailer.
+The ring has at most `C_SENT_CAP` records in chronological order from `C_SENT_HEAD`.
+A nonzero history offset owns a separate allocated block, with count at most
+capacity and capacity at most the available bytes divided by `QPH_ENTRY_SIZE`.
+A zero offset requires zero capacity and count. History is ordered by nondecreasing
+send time, and later sends and the first RTT sample use the same monotonic clock.
+
+### Effects and status
+
+- `QUIC_OK` provides at least the requested spare capacity. A zero request or sufficient
+  existing capacity leaves state unchanged.
+- When room is insufficient, find the first live, ack-eliciting sent record with
+  time strictly after `C_RTT_FIRST`. Reclaim the history prefix at or before that
+  record's time, or the entire history if there is no eligible record. If the first
+  RTT sample is unset, any future eligible endpoint must be sent after that
+  sample and therefore cannot strictly precede a current history entry.
+- Compact retained entries in order, preserving every field including the ACK bit.
+  If the retained suffix and requested slots need a larger block, allocate the
+  smallest fitting buddy order before copying. Set capacity to the number of whole
+  entries the block can hold. Publish the new descriptor and release the old block.
+  The sender owns the subsequent append and count increment.
+- `QUIC_BUFFER_TOO_SMALL` leaves portable state byte-for-byte unchanged when there is
+  insufficient free heap capacity for the replacement while the old block is held.
+  A request larger than the entire heap size in bytes also returns this status.
+
+### Limits and ABI
+
+- Heap size is a power of two between 2^16 and 2^40 bytes under `quic_layout`.
+  The early slot bound, together with the old buffer's physical capacity bound,
+  keeps the entry count, byte multiplication and allocator header addition in u64.
+- The pressure path scans at most the live ring extent and the occupied history,
+  copies at most the retained history, and needs at most one new heap allocation.
+  Its own stack is 96 bytes on x86-64 (including the return address), 96 bytes on
+  ARM64, and 112 bytes on RISC-V. It takes no scratch argument.
+- Local core function. Argument order is `state`, `request`. Allowed calls are
+  `quic_heap_alloc` and `quic_heap_free`, which use the supplied state as their heap
+  base. The function has no external effects.
 
 ## Function `quic_record_sent`
 

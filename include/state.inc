@@ -279,6 +279,11 @@
 .set QPH_SPACE_MASK, 3
 .set QPH_ACKED, 4
 
+/* quic_history_reserve(state, request): docs/reference/recovery.md#function-quic_history_reserve. */
+.set QHR_CONN, 0                       /* state-relative offset of a live connection */
+.set QHR_SLOTS, 8                      /* number of additional entries required */
+.set QHR_SIZE, 16
+
 /* A record of the sent packet ring, SR_SIZE bytes. */
 .set SR_PN, 0                           /* the packet number */
 .set SR_TIME, 8                         /* when it was sent */
