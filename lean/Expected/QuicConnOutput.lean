@@ -29,21 +29,28 @@ structure Opportunity where
 def Opportunity.ordinary (o : Opportunity) : Bool :=
   decide (o.inFlight + maxDatagram ≤ o.window)
 
-/-- Only a successful empty build establishes that independently admitted
-application work is exhausted. A committed send can establish a full window. -/
-inductive Observation where
-  | unavailable
-  | empty
-  | committed (inFlight : Nat)
+/-- The builder has no payload and has reserved its initial history slot. -/
+structure EmptyBuild where
+  app : Bool
+  crypto : Bool
+  probe : Bool
 
-def nextUnderused (prior : Bool) (credit : Credit) (o : Opportunity) :
-    Observation → Bool
-  | .unavailable => prior
-  | .empty =>
-      prior || (!credit.blocked && o.actionRoom && o.keysAndActive &&
-        o.ringRoom && o.ordinary)
-  | .committed inFlight =>
-      prior && !(o.ordinary && decide (o.window ≤ inFlight))
+def EmptyBuild.ready (e : EmptyBuild) : Bool :=
+  e.app || e.crypto || e.probe
+
+/-- A known empty build can establish whether the remaining window is used. -/
+def expectedEmptyUnderused (prior : Bool) (credit : Credit) (o : Opportunity)
+    (e : EmptyBuild) : Bool :=
+  if !credit.blocked && o.actionRoom && o.keysAndActive && o.ringRoom then
+    if o.window ≤ o.inFlight then false
+    else if !e.ready then true
+    else if o.window < o.inFlight + maxDatagram then false
+    else prior
+  else prior
+
+def expectedCommittedUnderused (prior : Bool) (o : Opportunity)
+    (inFlight : Nat) : Bool :=
+  prior && !(o.ordinary && decide (o.window ≤ inFlight))
 
 /-- An existing time-threshold loss deadline remains the earliest timer
 choice here. A blocked server has no probe deadline. -/
@@ -70,15 +77,13 @@ def OrdinaryCreditExpected : Prop :=
     (flight ≤ window ∧ maxDatagram ≤ window - flight) ↔
       flight + maxDatagram ≤ window
 
-def EmptyObservationExpected : Prop :=
-  ∀ prior c o, nextUnderused prior c o .empty = true ↔
-    prior = true ∨
-      (c.blocked = false ∧ o.actionRoom = true ∧ o.keysAndActive = true ∧
-        o.ringRoom = true ∧ o.inFlight + maxDatagram ≤ o.window)
+def EmptyObservationExpected (candidate : Bool → Credit → Opportunity → EmptyBuild → Bool) :
+    Prop :=
+  ∀ prior c o e, candidate prior c o e = expectedEmptyUnderused prior c o e
 
 def SuccessfulFillExpected : Prop :=
-  ∀ prior c o inFlight,
-    nextUnderused prior c o (.committed inFlight) = false ↔
+  ∀ prior o inFlight,
+    expectedCommittedUnderused prior o inFlight = false ↔
       prior = false ∨
         (o.inFlight + maxDatagram ≤ o.window ∧ o.window ≤ inFlight)
 
