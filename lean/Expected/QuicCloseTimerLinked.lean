@@ -2,7 +2,7 @@ import Expected.QuicPTOPeriodLinked
 
 namespace Quic.CloseTimer.Linked
 
-open Quic.PTOPeriodUncapped
+open Quic.PTOPeriod (Word)
 open Quic.PTOPeriod.Linked (Profile)
 
 structure Sites where
