@@ -100,4 +100,52 @@ structure ByteLoopReady (p : LoopInput) (map : LinuxMapping) : Prop where
 def ByteIterationExpected : Prop :=
   ∀ p map, ByteLoopReady p map → Replay p.state 7 (p.loopState map false)
 
+def needsTransfer (p : LoopInput) (eight : Bool) : Prop :=
+  if eight then 8 ≤ p.remaining.toNat else p.remaining ≠ 0
+
+instance (p : LoopInput) (eight : Bool) : Decidable (needsTransfer p eight) := by
+  unfold needsTransfer
+  split <;> infer_instance
+
+def nextInput (map : LinuxMapping) (physicalAt : Address → Address) (p : LoopInput)
+    (eight : Bool) : LoopInput :=
+  let step : Address := if eight then 8 else 1
+  { entry := p.entry, src := p.src + step, dst := p.dst + step
+    physical := physicalAt (p.dst + step), remaining := p.remaining - step, state := p.loopState map eight }
+
+def enterTail (p : LoopInput) : LoopInput := {p with state := setPCs p.state (p.entry + 28#64)}
+
+inductive Reachable (map : LinuxMapping) (physicalAt : Address → Address) (start : LoopInput)
+    (eight : Bool) : LoopInput → Bool → Prop where
+  | initial : Reachable map physicalAt start eight start eight
+  | transfer {p : LoopInput} {phase : Bool} :
+      Reachable map physicalAt start eight p phase → needsTransfer p phase →
+      Reachable map physicalAt start eight (nextInput map physicalAt p phase) phase
+  | enterBytes {p : LoopInput} :
+      Reachable map physicalAt start eight p true → ¬ needsTransfer p true →
+      Reachable map physicalAt start eight (enterTail p) false
+
+/-- Per-state code and ordinary RAM access grants supplied by the platform over
+the pure register/memory states reachable in the two copy phases. -/
+structure LoopGrants (map : LinuxMapping) (physicalAt : Address → Address) (start : LoopInput)
+    (eight : Bool) (target : Address) : Prop where
+  word : ∀ p, Reachable map physicalAt start eight p true → needsTransfer p true → WordLoopReady p map
+  byte : ∀ p, Reachable map physicalAt start eight p false → needsTransfer p false → ByteLoopReady p map
+  leaveWords : ∀ p, Reachable map physicalAt start eight p true → ¬ needsTransfer p true →
+    Live map p.state (p.entry + 12#64) 12 ∧ p.state.regs.get? .x12 = some p.remaining ∧
+    p.state.regs.get? .x14 = some 8 ∧ Sail.BitVec.access (p.entry + 28#64) 0 = 0#1
+  finishBytes : ∀ p, Reachable map physicalAt start eight p false → ¬ needsTransfer p false →
+    let status := setPCs p.state (p.entry + 46#64)
+    let leave := advanceRegister status (p.entry + 48#64) .x10 0
+    Live map p.state (p.entry + 28#64) 28 ∧ p.state.regs.get? .x12 = some p.remaining ∧
+    Sail.BitVec.access (p.entry + 46#64) 0 = 0#1 ∧ Live map status (p.entry + 46#64) 46 ∧
+    Live map leave (p.entry + 48#64) 48 ∧ leave.regs.get? .x1 = some target
+
+def LoopTerminationExpected : Prop :=
+  ∀ map physicalAt (start : LoopInput) eight target,
+    Sail.BitVec.access target 0 = 0#1 →
+    LoopGrants map physicalAt start eight target →
+    ∃ n out, Replay start.state n out ∧ n ≤ 7 * start.remaining.toNat + (if eight then 4 else 3) ∧
+      out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0
+
 end Quic.Copy.RISCV64
