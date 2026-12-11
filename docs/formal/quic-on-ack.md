@@ -55,7 +55,9 @@ History contributes no additional frame retirement or flight accounting.
 The [retained history projection](../../lean/Proofs/QuicOnAckRTTProvenance.lean)
 checks positive provenance, freshness, coverage and the largest packet
 number. Its abstract sent collection includes history-only rows with no
-matching live ring key. An implementation-to-full-reference comparison
+matching live ring key. Removing a history-only packet from the
+abstract collection corresponds to setting its ACKED bit in memory.
+An implementation-to-full-reference comparison
 requires unique keys per space, agreement on timing and classification for
 duplicated history and ring records, and retention of every history-only
 record the comparison needs. Reserve preserves rows at or after the oldest
