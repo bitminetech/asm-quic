@@ -27,4 +27,35 @@ def SecondCallExpected : Prop :=
       (∀ r : BitVec 5, r ≠ 0 → r ≠ 1 → r ≠ 2 → r ≠ 30 →
         q.readReg64 (.gpr r) = s.readReg64 (.gpr r))
 
+def stagedCount (s : State) : Word := s.mem.read64 (stagedPointer s + 8)
+
+structure SecondLeafEntry (base : Word) (s : State) : Prop extends SecondCallEntry base s where
+  leafImage : Quic.Vget.ARM64.HasImage (base - 41616) s.mem
+  leafCode : (Quic.Baseline.Region.mk (base - 41616) Quic.Vget.ARM64.imageBytes.length).Valid
+  stackAligned : s.sp.toNat % 16 = 0
+  linkAligned : (base + 144).toNat % 4 = 0
+  wire : Quic.Vget.AlignedExtent (stagedPointer s) (stagedCount s).toNat
+  count : Quic.Vget.AlignedExtent (stagedPointer s + 8) 8
+  scratch : Quic.Vget.AlignedExtent (stagedPointer s + 16) 16
+  separateCode : Quic.Vget.Apart (stagedPointer s + 16) 16 (base - 41616) Quic.Vget.ARM64.imageBytes.length
+  separateWire : Quic.Vget.Apart (stagedPointer s + 16) 16 (stagedPointer s) (stagedCount s).toNat
+  separateCount : Quic.Vget.Apart (stagedPointer s + 16) 16 (stagedPointer s + 8) 8
+  readCount : s.mem.canRead (stagedPointer s + 8) 8 = true
+  wireReadable : ∀ i, i < min (stagedCount s).toNat 8 →
+    s.mem.canRead (Quic.Vget.relativeAddress (stagedPointer s) i) 1 = true
+  writeWidth : s.mem.canWrite (stagedPointer s + 16) 8 = true
+  writeValue : s.mem.canWrite (Quic.Vget.relativeAddress (stagedPointer s + 16) 8) 8 = true
+
+def SecondLeafExpected : Prop :=
+  ∀ (base : Word) (s : State), SecondLeafEntry base s →
+    ∃ q t, Quic.Vget.ARM64.Fetched (program base) s
+      (secondCallTrace base ++ Quic.Vget.ARM64.expectedTrace (base - 41616) q) t ∧
+      t.pc = base + 144 ∧ t.status = .Running ∧ t.sp = s.sp ∧
+      t.readReg64 (.gpr 0) = Quic.Vget.statusWord (stagedCount s) s.mem.read8 (stagedPointer s) ∧
+      t.mem = Quic.Vget.writeReference (stagedCount s) s.mem.read8 (stagedPointer s)
+        s.mem (fun width value =>
+          (s.mem.write64 (stagedPointer s + 16) width).write64
+            (Quic.Vget.relativeAddress (stagedPointer s + 16) 8) value) ∧
+      (∀ r : BitVec 5, 8 ≤ r.toNat → r ≠ 30 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r))
+
 end Quic.V2.ARM64
