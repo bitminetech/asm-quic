@@ -1,0 +1,83 @@
+import Expected.QuicCopyRISCV64RAM
+
+noncomputable section
+namespace Quic.Copy.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
+
+def setPCs (s : RAMMachine) (pc : Address) : RAMMachine := put (put s .nextPC pc) .PC pc
+
+def advanceRegister (s : RAMMachine) (pc : Address) (reg : Register)
+    (value : RegisterType reg) : RAMMachine := put (put (put s .nextPC pc) reg value) .PC pc
+
+inductive Replay : RAMMachine → Nat → RAMMachine → Prop where
+  | done (s : RAMMachine) : Replay s 0 s
+  | step {s t u : RAMMachine} {n : Nat} :
+      fetchedStep.run s = .ok true t → Replay t n u → Replay s (n + 1) u
+
+structure LoopInput where
+  entry : Address
+  dst : Address
+  src : Address
+  physical : Address
+  remaining : Address
+  state : RAMMachine
+
+namespace LoopInput
+
+def loadState (p : LoopInput) (eight : Bool) :=
+  setPCs p.state (p.entry + if eight then 16 else 30)
+
+def transferred (p : LoopInput) (map : LinuxMapping) (eight : Bool) : Address :=
+  if eight then mappedBytes map p.src 8 else (mappedBytes map p.src 1).zeroExtend 64
+
+def storeState (p : LoopInput) (map : LinuxMapping) (eight : Bool) :=
+  advanceRegister (p.loadState eight) (p.entry + if eight then 18 else 34) .x15 (p.transferred map eight)
+
+def dstState (p : LoopInput) (map : LinuxMapping) (eight : Bool) :=
+  let stage := put (p.storeState map eight) .nextPC (p.entry + if eight then 20 else 38)
+  let out := if eight then patchWord stage p.physical (p.transferred map eight)
+    else patchRAM stage p.physical ((p.transferred map eight).truncate 8)
+  put out .PC (p.entry + if eight then 20 else 38)
+
+def srcState (p : LoopInput) (map : LinuxMapping) (eight : Bool) :=
+  advanceRegister (p.dstState map eight) (p.entry + if eight then 22 else 40) .x10
+    (p.dst + if eight then 8 else 1)
+
+def countState (p : LoopInput) (map : LinuxMapping) (eight : Bool) :=
+  advanceRegister (p.srcState map eight) (p.entry + if eight then 24 else 42) .x11
+    (p.src + if eight then 8 else 1)
+
+def jumpState (p : LoopInput) (map : LinuxMapping) (eight : Bool) :=
+  advanceRegister (p.countState map eight) (p.entry + if eight then 26 else 44) .x12
+    (p.remaining + if eight then -8 else -1)
+
+def loopState (p : LoopInput) (map : LinuxMapping) (eight : Bool) :=
+  setPCs (p.jumpState map eight) (p.entry + if eight then 12 else 28)
+
+end LoopInput
+
+structure WordLoopReady (p : LoopInput) (map : LinuxMapping) : Prop where
+  count : p.state.regs.get? .x12 = some p.remaining
+  width : p.state.regs.get? .x14 = some 8
+  enough : 8 ≤ p.remaining.toNat
+  src : p.state.regs.get? .x11 = some p.src
+  dst : p.state.regs.get? .x10 = some p.dst
+  srcAligned : p.src.toNat % 8 = 0
+  dstAligned : p.dst.toNat % 8 = 0
+  exitEven : Sail.BitVec.access ((p.entry + 12#64) + 16#64) 0 = 0#1
+  loopEven : Sail.BitVec.access (p.entry + 12#64) 0 = 0#1
+  guardLive : Live map p.state (p.entry + 12#64) 12
+  loadLive : Live map (p.loadState true) (p.entry + 16#64) 16
+  storeLive : Live map (p.storeState map true) (p.entry + 18#64) 18
+  dstLive : Live map (p.dstState map true) (p.entry + 20#64) 20
+  srcLive : Live map (p.srcState map true) (p.entry + 22#64) 22
+  countLive : Live map (p.countState map true) (p.entry + 24#64) 24
+  jumpLive : Live map (p.jumpState map true) (p.entry + 26#64) 26
+  readable : ReadGrant map (put (p.loadState true) .nextPC (p.entry + 18#64)) p.src 8
+  writable : OrdinaryWordWrite (put (p.storeState map true) .nextPC (p.entry + 20#64)) p.dst p.physical
+
+def WordIterationExpected : Prop :=
+  ∀ p map, WordLoopReady p map → Replay p.state 7 (p.loopState map true)
+
+end Quic.Copy.RISCV64
