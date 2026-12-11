@@ -314,7 +314,7 @@ Checks an address.
 ### Signature
 
 ```
-quic_check_addr(addr) -> valid
+quic_check_addr(addr, valid) -> 0
 ```
 
 ### Arguments
@@ -323,12 +323,29 @@ quic_check_addr(addr) -> valid
 |---|---|---|
 | `addr` | input | [`Address`](#type-address) |
 
+### Outputs
+
+| Name | Role | Type |
+|---|---|---|
+| `valid` | output | u64 |
+
+### Caller must
+
+- Supply a readable, 8-byte aligned 32-byte Address and a writable, 8-byte aligned 8-byte output.
+- Keep the output disjoint from the Address, code and stack.
+
 ### Function does
 
-- Returns 1 for family 4 or 6 and a port below 65536.
+- Stores 1 for family 4 or 6 and an unsigned port below 65536. Stores 0 for every other pair.
+- Returns status 0.
+
+### Behaviour source
+
+- The pinned asm-quic [Address layout](#type-address) and metadata check define the predicate. The pinned ETHLIB QUIC modules do not define this host-side Address format. [Local Lean reference](../../lean/Reference/QuicCheckAddr.lean).
 
 ### Function never
 
+- Reads the IP bytes or the old output value.
 - Makes an OS call.
 
 ### Limits
@@ -340,7 +357,7 @@ quic_check_addr(addr) -> valid
 - Role: L0.
 - Symbol: `quic_check_addr`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `addr`.
+- Argument order: `addr`, `valid`.
 
 ## Function `quic_check_event`
 
