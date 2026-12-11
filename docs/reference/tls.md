@@ -280,7 +280,7 @@ quic_tls_append(msg, n) -> error
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -373,7 +373,7 @@ quic_hkdf_extract(salt, ikm, out)
 
 ### Limits
 
-- Stack of its own: 368 bytes on x86-64 (return address included), 368 bytes on ARM64, 384 bytes on RISC-V.
+- Stack of its own: 384 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
 
 ### ABI
 
@@ -445,7 +445,7 @@ quic_finished_mac(secret, out)
 
 ### Limits
 
-- Stack of its own: 368 bytes on x86-64 (return address included), 368 bytes on ARM64, 384 bytes on RISC-V.
+- Stack of its own: 384 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
 
 ### ABI
 
@@ -606,7 +606,7 @@ quic_key_update()
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -644,7 +644,7 @@ quic_crypto_out(space, msg, n) -> error
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -682,7 +682,7 @@ quic_key_share(group, dst) -> next
 
 ### Limits
 
-- Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
+- Stack of its own: 224 bytes on x86-64 (return address included), 224 bytes on ARM64, 240 bytes on RISC-V.
 
 ### ABI
 
@@ -720,7 +720,7 @@ quic_shared(key, n) -> error
 
 ### Limits
 
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
 
 ### ABI
 
@@ -756,7 +756,7 @@ quic_cert_message(dst) -> next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -828,7 +828,7 @@ quic_cv_put(list, server, hash)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -935,7 +935,7 @@ quic_tp_write(dst) -> next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -1008,7 +1008,7 @@ quic_tp_read(p, end) -> error
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 96 bytes on ARM64, 176 bytes on RISC-V.
 
 ### ABI
 
@@ -1043,7 +1043,7 @@ quic_client_hello() -> error
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1110,7 +1110,7 @@ quic_on_server_hello(p, end) -> error
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1136,7 +1136,7 @@ quic_message_hash()
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -1320,7 +1320,7 @@ quic_on_cert(p, end) -> error
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1351,7 +1351,7 @@ quic_peer_id_ok() -> equal
 
 ### Limits
 
-- Stack of its own: 304 bytes on x86-64 (return address included), 304 bytes on ARM64, 320 bytes on RISC-V.
+- Stack of its own: 320 bytes on x86-64 (return address included), 320 bytes on ARM64, 336 bytes on RISC-V.
 
 ### ABI
 
@@ -1388,7 +1388,7 @@ quic_on_cv(p, end, server) -> error
 
 ### Limits
 
-- Stack of its own: 432 bytes on x86-64 (return address included), 432 bytes on ARM64, 448 bytes on RISC-V.
+- Stack of its own: 496 bytes on x86-64 (return address included), 480 bytes on ARM64, 496 bytes on RISC-V.
 
 ### ABI
 
@@ -1533,7 +1533,7 @@ quic_server_hello(hrr) -> error
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1565,7 +1565,7 @@ quic_server_flight() -> error
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

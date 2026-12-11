@@ -76,7 +76,7 @@ quic_initial_keys(dcid, keys) -> status
 
 ### Limits
 
-- Stack: 2000 bytes on x86-64 (return address included), 1968 bytes on ARM64, 2128 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 2032 bytes on x86-64 (return address included), 2000 bytes on ARM64, 2160 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -123,7 +123,7 @@ quic_packet_seal(keys, packet, scratch, sealed) -> status
 
 ### Limits
 
-- Stack: 1816 bytes on x86-64 (return address included), 1808 bytes on ARM64, 1920 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 1848 bytes on x86-64 (return address included), 1840 bytes on ARM64, 1952 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -172,7 +172,7 @@ quic_packet_open(keys, request, scratch, opened) -> status
 
 ### Limits
 
-- Stack: 1816 bytes on x86-64 (return address included), 1808 bytes on ARM64, 1920 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 1848 bytes on x86-64 (return address included), 1840 bytes on ARM64, 1952 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -218,7 +218,7 @@ quic_retry_tag(odcid, retry, scratch, tag) -> status
 
 ### Limits
 
-- Stack: 1720 bytes on x86-64 (return address included), 1712 bytes on ARM64, 1792 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 1736 bytes on x86-64 (return address included), 1728 bytes on ARM64, 1808 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -259,7 +259,7 @@ quic_expand_label(secret, label, label_len, context, context_len, length, out)
 
 ### Limits
 
-- Stack of its own: 560 bytes on x86-64 (return address included), 560 bytes on ARM64, 576 bytes on RISC-V.
+- Stack of its own: 576 bytes on x86-64 (return address included), 576 bytes on ARM64, 592 bytes on RISC-V.
 
 ### ABI
 
@@ -328,7 +328,7 @@ quic_initial_derive(keys, dcid)
 
 ### Limits
 
-- Stack of its own: 384 bytes on x86-64 (return address included), 384 bytes on ARM64, 400 bytes on RISC-V.
+- Stack of its own: 400 bytes on x86-64 (return address included), 400 bytes on ARM64, 416 bytes on RISC-V.
 
 ### ABI
 
@@ -623,7 +623,7 @@ quic_seal(keys, buf, header_len, payload_len, pn, work) -> length
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -670,7 +670,7 @@ quic_unprotect(keys, buf, pn_offset, total, work) -> status
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -723,7 +723,7 @@ quic_open(keys, buf, pn_offset, total, largest, work, result) -> status
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

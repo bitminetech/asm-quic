@@ -202,7 +202,7 @@ quic_init(config, state) -> status
 
 ### Limits
 
-- Stack: 3672 bytes on x86-64 (return address included), 3712 bytes on ARM64, 3824 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 3704 bytes on x86-64 (return address included), 3744 bytes on ARM64, 3856 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -261,7 +261,7 @@ quic_step(state, tick, events, scratch, actions, result) -> status
 
 ### Limits
 
-- Stack: 3208 bytes on x86-64 (return address included), 3328 bytes on ARM64, 3568 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 3464 bytes on x86-64 (return address included), 3584 bytes on ARM64, 3840 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -438,7 +438,7 @@ quic_on_dial(event)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -570,7 +570,7 @@ quic_conn_tell()
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -610,29 +610,38 @@ quic_conn_deadline()
 
 ## Function `quic_copy`
 
-Copies bytes.
+Copies the declared span of source bytes to a separate destination.
 
 ### Signature
 
 ```
-quic_copy(dst, src, n) -> next
+quic_copy(dst, src, count) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | `n` bytes, below `src` or apart from it |
-| `src` | input | `n` bytes |
-| `n` | input | u64 |
+| `dst` | output | Writable byte span of exactly `n` bytes |
+| `src` | input | Readable byte span of exactly `n` bytes |
+| `count` | input | Aligned 8-byte little-endian unsigned length `n` |
+
+### Caller must
+
+- Pass an eight-byte-aligned pointer to each buffer and establish its accessible extent independently of the length stored in `count`.
+- Keep the destination disjoint from the source, count, code, constants, and the callee's stack. Keep the source and count readable until return.
+- Treat the length and pointers as public and the source bytes as data disclosed only through the destination.
+- On x86-64, clear the direction flag before entering the function.
 
 ### Function does
 
-- Returns dst + n.
+- Writes the source bytes in order to the destination and returns status `0`.
+- For an empty span, reads the count and returns without accessing source or destination bytes.
 
 ### Function never
 
 - Makes an OS call.
+- Reads the destination or writes outside it.
 
 ### Limits
 
@@ -643,7 +652,8 @@ quic_copy(dst, src, n) -> next
 - Role: L0.
 - Symbol: `quic_copy`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `src`, `n`.
+- Argument order: `dst`, `src`, `count`.
+- Callers compute the next destination cursor locally. They copy unaligned slices and compact owned buffers inline.
 
 ## Function `quic_zero`
 
@@ -847,7 +857,7 @@ quic_random(dst, n)
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
 
 ### ABI
 

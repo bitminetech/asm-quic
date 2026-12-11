@@ -79,7 +79,7 @@ quic_cert_verify(cert, now, scratch, info) -> status
 
 ### Limits
 
-- Stack: 2128 bytes on x86-64 (return address included), 2208 bytes on ARM64, 2336 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 2160 bytes on x86-64 (return address included), 2240 bytes on ARM64, 2368 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -128,7 +128,7 @@ quic_cert_check(cert, len, now, info, work) -> status
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -353,7 +353,7 @@ quic_der_int_get(dst, p, end) -> next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -426,7 +426,7 @@ quic_der_int_put(dst, src) -> next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -709,7 +709,7 @@ quic_cert_selfsig() -> valid
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -742,7 +742,7 @@ quic_host_verify() -> valid
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -780,7 +780,7 @@ quic_der_wrap(dst, tag, src, n) -> next
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -813,7 +813,7 @@ quic_cert_build()
 
 ### Limits
 
-- Stack of its own: 1504 bytes on x86-64 (return address included), 1504 bytes on ARM64, 1520 bytes on RISC-V.
+- Stack of its own: 1520 bytes on x86-64 (return address included), 1520 bytes on ARM64, 1536 bytes on RISC-V.
 
 ### ABI
 
