@@ -76,6 +76,7 @@
 .set SP_CRX, SP_CTX_SENT + 8            /* CRYPTO receive: heap block, or 0 */
 .set SP_CRX_BASE, SP_CRX + 8            /* the stream offset of the first byte of the block */
 .set SP_CRX_DONE, SP_CRX_BASE + 8       /* bytes of the block TLS has taken */
+/* quic_crx_touches callable contract: docs/reference/packets.md#function-quic_crx_touches. */
 .set SP_CRX_NR, SP_CRX_DONE + 8         /* received ranges in the block, at most 4 */
 .set SP_CRX_RANGES, SP_CRX_NR + 8       /* 4 pairs: start, end (block offsets) */
 .set SP_ELICIT, SP_CRX_RANGES + 64      /* ack-eliciting packets of the space in flight */

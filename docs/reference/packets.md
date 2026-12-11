@@ -868,25 +868,39 @@ quic_on_crypto(space, offset, data, len) -> error
 
 ## Function `quic_crx_touches`
 
-Tells whether a range touches received CRYPTO data.
+Tells whether a query range overlaps or is exactly adjacent to received CRYPTO data.
 
 ### Signature
 
 ```
-quic_crx_touches(space, start, end) -> touches
+quic_crx_touches(received, query, touches) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | the space record |
-| `start` | input | u64 |
-| `end` | input | u64 |
+| `received` | input | 72 bytes at `SP_CRX_NR`, an unsigned u64 count followed by four pairs of u64 block offsets |
+| `query` | input | 16 bytes, u64 start followed by u64 end |
+| `touches` | output | u64, either 0 or 1 |
+
+All integer fields are little-endian. Only the first `count` received pairs are active.
+
+### Caller must
+
+- Supply the fixed extents above with 8-byte aligned bases, and a count from 0 to 4 inclusive.
+- Lend readable inputs and a writable output for the duration of the call. The output is disjoint from the inputs, code and return stack slot. Concurrent work must respect these loans.
+- Treat the query endpoints, count and active received endpoints as public reassembly metadata when preparing the call, choosing when to invoke it and using the result. The unused pairs and previous output bytes may contain arbitrary data.
+
+### Function does
+
+- Writes 1 if some active pair satisfies `pair.start ≤ query.end` and `query.start ≤ pair.end` under unsigned comparison. Otherwise it writes 0. Equality at either endpoint counts as a touch.
+- Returns status 0 for every permitted call and preserves every byte outside the output.
+- Examines at most four pairs. The caller owns all buffers and may reuse them after return.
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function, retains a pointer, allocates, queues an action or makes an OS call.
 
 ### Limits
 
@@ -897,7 +911,11 @@ quic_crx_touches(space, start, end) -> touches
 - Role: L0.
 - Symbol: `quic_crx_touches`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `space`, `start`, `end`.
+- Argument order: `received`, `query`, `touches`.
+
+### Reference
+
+[CRYPTO reassembly requirements](#function-quic_crx_touches) and the packet-number-space layout in `include/state.inc` define this internal query. Its [Lean reference](../../lean/Reference/QuicCrxTouches.lean) applies the inclusive endpoint comparisons to the active received pairs.
 
 ## Function `quic_conn_output`
 
