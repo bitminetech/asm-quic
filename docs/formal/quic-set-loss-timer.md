@@ -13,7 +13,7 @@ with saturation in the reference.
 
 ## Linked development runners
 
-The development source commit is
+The initial development source commit is
 `1ecb6973c863197fb937b420b7ba2d233106cc46`. The independently built seven-target
 runner manifest has SHA-256
 `c65cd9701927803794ef64e861f5cb1dcfa8be11c2116236a1224c592eaea5d0`.
@@ -34,6 +34,15 @@ The linked receipt `quic_set_loss_timer/linked.json` has SHA-256
 The generated comparison `quic_set_loss_timer/MeasuredBinding.lean` has
 SHA-256 `154d1f33bb7c6dec34da247a6790f19ff9ee2dad7eaf30b18ae4e4ce7fb4a30b`.
 
+The final development source commit is `b1163d0`. Its seven-target manifest
+has SHA-256 `679fc48b795537be1dad601ea6686f88a447edfd84f14b683cf53c77b9b39504`.
+The independent linked placement receipt has SHA-256
+`dc8f6ab0b8b1e3dc7ddf5f696d6656346f8d52361482fdb80dfa38482767654d`.
+The final timer models incorporate the measured displacement changes
+and use the same callee bodies. The [final call encoding proof](../../lean/Proofs/QuicSetLossTimerRelinked.lean)
+checks the six incoming and four nested calls and their continuation
+addresses on all seven profiles.
+
 ## Fetched ARM64 execution
 
 The ARM64 [execution theorem](../../lean/Proofs/QuicSetLossTimerARM64Execution.lean)
@@ -44,7 +53,10 @@ the optional anti-deadlock probe, and the deadline store. The timer writes
 the reference deadline, returns status zero, restores its six saved
 registers and the stack pointer, and retires at most 346 instructions
 including the callees. The fetch relation records each retired instruction
-address and each observed memory access address and width.
+address and each observed memory access address and width. The
+[ordered commit statement](../../lean/Expected/QuicSetLossTimerARM64CommitOrder.lean)
+fixes the terminal six events, beginning with the timer write and ending
+with the caller return.
 
 The [byte-frame theorem](../../lean/Proofs/QuicSetLossTimerARM64Bytes.lean)
 checks the stored timer's readback, all bytes outside the timer's own
@@ -79,10 +91,10 @@ instruction boundary with the measured byte length. The RV64GC
 checks each instruction's compressed or base width against the linked
 boundaries.
 
-The fetched theorems use the original Linux development images. All seven
-development profiles have linked placement checks. Section 8 registration
-is pending for the final linked profiles and the complete ABI and lease
-obligations.
+The fetched theorems use the final development images. The three x86-64
+profiles share one instruction image and relative callee placement, as
+do the three ARM64 profiles. Section 8 registration is pending for the
+complete ABI, lease and observation obligations.
 
 ## Runtime checks
 
