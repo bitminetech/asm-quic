@@ -8,9 +8,9 @@ lean_bin=$(cd -- "$2" && pwd)
 export PATH="$lean_bin:/usr/bin:/bin"
 fresh=$(mktemp -d "${TMPDIR:-/tmp}/range-remove-scoped.XXXXXXXX")
 printf 'Replay directory %s\n' "$fresh"
-closure="$trusted/range-remove-x86-bytes-6cca9f0/source.tar"
+closure="$trusted/range-remove-x86-trace-e0ee9f7/source.tar"
 printf '%s  %s\n' \
-  38972965219f7a43ff6e21778b15f8556e5b48e645e1aa4ba3816c41a342b33c "$closure" \
+  21a25675e35836a54e35415288ca0055feb7a6755fdd85894b3b373dd1f72f8b "$closure" \
   11099a41543f8e9af11ab77325227ea1dba7a3bfa419a0f83018c8032b5c20d7 "$trusted/range-remove-images-702a758/x86_64.bin" | sha256sum -c
 tar -xf "$closure" -C "$fresh"
 mkdir -p "$fresh"/oleans/{Reference,Expected,Models,Proofs}
@@ -20,7 +20,7 @@ export LEAN_PATH="$fresh/oleans:$trusted/put24-x86-3a1ce9d/oleans"
 cd "$fresh/lean"
 for mod in Reference/QuicRangeRemove Expected/QuicRangeRemoveContract \
     Models/QuicRangeRemoveX86_64 Expected/QuicRangeRemoveX86Iteration Expected/QuicRangeRemoveX86Exit \
-    Expected/QuicRangeRemoveX86Entry Expected/QuicRangeRemoveX86Call Expected/QuicRangeRemoveX86Bytes \
+    Expected/QuicRangeRemoveX86Entry Expected/QuicRangeRemoveX86Call Expected/QuicRangeRemoveX86Bytes Expected/QuicRangeRemoveX86Trace \
     Proofs/QuicRangeRemoveReference Proofs/QuicRangeRemoveX86Iteration Proofs/QuicRangeRemoveX86Exit \
     Proofs/QuicRangeRemoveX86Entry Proofs/QuicRangeRemoveX86Call Proofs/QuicRangeRemoveX86Bytes; do
   "$lean_bin/lean" --trust=0 -s 262144 -o "$fresh/oleans/$mod.olean" "$mod.lean"
@@ -42,6 +42,16 @@ audit Proofs.QuicRangeRemoveX86Call Expected.QuicRangeRemoveX86Call \
   Quic.RangeRemove.X86_64.call Quic.RangeRemove.X86_64.CallExpected
 audit Proofs.QuicRangeRemoveX86Bytes Expected.QuicRangeRemoveX86Bytes \
   Quic.RangeRemove.X86_64.byte_bridge Quic.RangeRemove.X86_64.BytesExpected
+audit Proofs.QuicRangeRemoveX86Call Expected.QuicRangeRemoveX86Trace \
+  Quic.RangeRemove.X86_64.observed_trace Quic.RangeRemove.X86_64.ObservedTraceExpected
+audit Proofs.QuicRangeRemoveX86Call Expected.QuicRangeRemoveX86Trace \
+  Quic.RangeRemove.X86_64.call_traced Quic.RangeRemove.X86_64.CallTraceExpected
+audit Proofs.QuicRangeRemoveX86Exit Expected.QuicRangeRemoveX86Trace \
+  Quic.RangeRemove.X86_64.exit_traced Quic.RangeRemove.X86_64.ExitTraceExpected
+audit Proofs.QuicRangeRemoveX86Entry Expected.QuicRangeRemoveX86Trace \
+  Quic.RangeRemove.X86_64.entry_traced Quic.RangeRemove.X86_64.EntryTraceExpected
+audit Proofs.QuicRangeRemoveX86Iteration Expected.QuicRangeRemoveX86Trace \
+  Quic.RangeRemove.X86_64.iteration_traced Quic.RangeRemove.X86_64.IterationTraceExpected
 cat > Image.lean <<'LEAN'
 import Models.QuicRangeRemoveX86_64
 #eval IO.FS.writeBinFile "x86_64.bin" ⟨Quic.RangeRemove.X86_64.image.toArray⟩

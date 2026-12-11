@@ -99,11 +99,14 @@ baseline checks remain open. The `equal` cells stay empty.
   source word untouched.
 - The exported 77-byte model image matched the independently extracted
   x86-64 leaf used in the three x86-64 linked checks.
+- The observed-trace theorem proves equal retired instruction addresses
+  and virtual load and store addresses when public inputs agree. It
+  includes the return instruction’s read of the saved stack word.
 - Three fresh Lean 4.29.1 builds passed statement, declaration provider,
   permitted axioms and `leanchecker` checks for the reference and
-  all five x86-64 theorems. Each axiom closure was `propext`,
+  all ten x86-64 theorems. Each axiom closure was `propext`,
   `Quot.sound` and `Classical.choice`. The independent closure has
-  SHA-256 `38972965219f7a43ff6e21778b15f8556e5b48e645e1aa4ba3816c41a342b33c`.
+  SHA-256 `21a25675e35836a54e35415288ca0055feb7a6755fdd85894b3b373dd1f72f8b`.
   [Scoped replay](../../tests/verification/replay_range_remove_x86.sh)
 
 The x86-64 fetch proof assumes a loaded image and canonical loop, exit,
