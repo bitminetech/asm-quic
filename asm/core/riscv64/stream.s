@@ -114,6 +114,7 @@ END_FUNCTION quic_stream_free
 
 /* quic_stream_find(state, head, id, offset): see docs/reference/streams.md. */
 LOCAL_FUNCTION quic_stream_find
+    UNWIND_END_PROLOGUE
     ld      t0, ST_STREAM_OFF(a0)
     ld      t1, 0(a1)
     ld      a2, 0(a2)
