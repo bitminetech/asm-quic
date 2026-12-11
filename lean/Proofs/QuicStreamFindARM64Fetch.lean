@@ -8,27 +8,11 @@ open Quic.Rd8.ARM64 (Fetched observe stableCell stableAll)
 set_option maxRecDepth 4096
 set_option maxHeartbeats 3000000
 
-def HasImage (base : Word) (m : Memory) : Prop :=
-  ∀ i : Fin 16,
-    let address := base + BitVec.ofNat 64 (4 * i.val)
-    address.toNat % 4 = 0 ∧ m.canExec address 4 = true ∧
-      m.read32 address = words[i.val]'(show i.val < words.length from i.isLt)
-
-def reads (events : List Quic.Rd8.TraceEvent) : List (Word × Nat) :=
-  events.flatMap fun e => e.2.1.toList
-
-def writes (events : List Quic.Rd8.TraceEvent) : List (Word × Nat) :=
-  events.flatMap fun e => e.2.2.toList
-
 def Executed (entry : Word) (s : State) (offsets : List Nat) (t : State)
     (readWords writtenWords : List (Word × Nat)) : Prop :=
   ∃ events, Fetched (program entry) s events t ∧
     events.map Prod.fst = offsets.map (fun n => entry + BitVec.ofNat 64 n) ∧
     reads events = readWords ∧ writes events = writtenWords
-
-/-- Completion stops on the first arrival at the supplied continuation. -/
-def Complete (entry resume : Word) (s : State) (events : List Quic.Rd8.TraceEvent) (t : State) : Prop :=
-  Fetched (program entry) s events t ∧ t.pc = resume ∧ ∀ event ∈ events, event.1 ≠ resume
 
 theorem Complete.deterministic {entry resume : Word} {s x y : State} {xs ys : List Quic.Rd8.TraceEvent}
     (left : Complete entry resume s xs x) (right : Complete entry resume s ys y) :

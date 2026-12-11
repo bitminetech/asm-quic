@@ -28,10 +28,12 @@ structure LoopContext where
   link : Word
   memory : Memory
   stack : Word
+  saved : List Word
+  ambient : State
 
 def loopContext (s : State) : LoopContext :=
   ⟨s.readReg64 (.gpr 0), s.readReg64 (.gpr 4), s.readReg64 (.gpr 2), s.readReg64 (.gpr 3),
-    s.readReg64 (.gpr 30), s.mem, s.sp⟩
+    s.readReg64 (.gpr 30), s.mem, s.sp, saved s, ambient s⟩
 
 def slot (base : Word) (s : State) : State :=
   executeAt base 7 (executeAt base 6 s)
@@ -63,7 +65,7 @@ theorem slot_address (base : Word) (s : State) (stride : s.readReg64 (.gpr 6) = 
       RegFile.read, RegFile.write]
   unfold slot
   rw [madd, address]
-  simp [scaled, loopContext, State.readReg64, State.writeReg64, State.advancePC, State.setPC,
+  simp [scaled, loopContext, saved, ambient, State.readReg64, State.writeReg64, State.advancePC, State.setPC,
     RegFile.read, RegFile.write, BitVec.add_assoc, offset, table, indexed]
 
 theorem sentinel_check (base : Word) (s : State) :
@@ -192,7 +194,7 @@ theorem initial_words (base : Word) (s : State)
   have four : executeAt base 3 q = (q.writeReg64 (.gpr 6) 352).advancePC := rfl
   unfold loadInputs
   rw [one, two, three, four]
-  simp [loopContext, m, h, q, table, index, query, State.readReg64, State.writeReg64,
+  simp [loopContext, saved, ambient, m, h, q, table, index, query, State.readReg64, State.writeReg64,
     RegFile.read, RegFile.write, State.advancePC, State.setPC, BitVec.add_assoc]
 
 def returnResult (base : Word) (s : State) : State :=
@@ -202,7 +204,7 @@ theorem output_return (base : Word) (s : State)
     (allowed : s.mem.canWrite (s.readReg64 (.gpr 3)) 8 = true) :
     let t := returnResult base s
     t.readReg64 (.gpr 0) = 0 ∧ t.status = s.status ∧ t.sp = s.sp ∧
-      t.pc = s.readReg64 (.gpr 30) ∧
+      t.pc = s.readReg64 (.gpr 30) ∧ saved t = saved s ∧ ambient t = ambient s ∧
       t.mem = s.mem.write64 (s.readReg64 (.gpr 3)) (s.readReg64 (.gpr 5)) := by
   have writable : s.mem.canWrite (s.readReg64 (.gpr 3) + 0) 8 = true := by simpa using allowed
   have store : executeAt base 13 s =
@@ -210,6 +212,6 @@ theorem output_return (base : Word) (s : State)
     simpa using Quic.Rd8.ARM64.wordStore base s 5 3 0 writable
   unfold returnResult
   rw [store]
-  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Quic.StreamFind.ARM64

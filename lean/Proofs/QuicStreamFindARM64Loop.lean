@@ -221,6 +221,7 @@ theorem runLeaf_correct (entry : Word) (count : Nat) (slots : List Slot) (s : St
       s.mem.canRead ((entryContext s).address i + 24) 8 = true) :
     ∃ t, runLeaf entry count s = some t ∧ t.status = .Running ∧
       t.readReg64 (.gpr 0) = 0 ∧ t.pc = s.readReg64 (.gpr 30) ∧ t.sp = s.sp ∧
+      saved t = saved s ∧ ambient t = ambient s ∧
       t.mem = s.mem.write64 (s.readReg64 (.gpr 3)) (result (entryContext s).table (entryContext s).id slots) ∧
       (HasImage entry s.mem →
         (∀ i j, i < 64 → j < 8 → entry + BitVec.ofNat 64 i ≠ s.readReg64 (.gpr 3) + BitVec.ofNat 64 j) →
@@ -240,9 +241,10 @@ theorem runLeaf_correct (entry : Word) (count : Nat) (slots : List Slot) (s : St
   have writable : resolved.mem.canWrite (resolved.readReg64 (.gpr 3)) 8 = true := by
     rw [mem, output]
     exact outputOK
-  obtain ⟨status, running, sp, continuation, stored⟩ := output_return entry resolved writable
+  obtain ⟨status, running, sp, continuation, savedRegs, machineFrame, stored⟩ := output_return entry resolved writable
   refine ⟨returnResult entry resolved, ?_, running.trans resolvedLive, status,
-    continuation.trans link, sp.trans stack, ?_, ?_⟩
+    continuation.trans link, sp.trans stack, savedRegs.trans (congrArg LoopContext.saved resolvedCtx),
+    machineFrame.trans (congrArg LoopContext.ambient resolvedCtx), ?_, ?_⟩
   · unfold runLeaf
     rw [walk]
     rfl
