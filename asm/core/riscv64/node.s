@@ -225,6 +225,8 @@ END_FUNCTION quic_init
 /* quic_check_addr(addr, valid) -> 0. Family 4 and 6 differ only at bit 1. */
 LOCAL_FUNCTION quic_check_addr
     UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
     ld      a2, QUIC_ADDR_FAMILY(a0)
     andi    a2, a2, -3
     xori    a2, a2, 4
@@ -235,6 +237,7 @@ LOCAL_FUNCTION quic_check_addr
     sd      a2, 0(a1)
     li      a0, 0
     ret
+    .option pop
 END_FUNCTION quic_check_addr
 
 /*
