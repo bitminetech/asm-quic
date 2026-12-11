@@ -1,4 +1,5 @@
-import Expected.QuicStreamAtContract
+import Expected.QuicStreamAtImages
+import Reference.QuicStreamAt
 
 namespace Quic.StreamAt.Registered
 open Quic.Baseline Quic.Put24.Contract

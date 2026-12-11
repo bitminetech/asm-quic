@@ -1,4 +1,4 @@
-import Expected.QuicStreamAtImages
+import Expected.QuicStreamAtCall
 import Reference.QuicStreamAt
 
 namespace Quic.StreamAt.Registered
@@ -104,7 +104,7 @@ def Machine.Execution (m : Machine p) : Prop :=
 def Machine.Trace (m : Machine p) : Prop :=
   ∀ load s events t, m.admitted load s → m.fetched load s events t → events = trace p (m.publicKey load s)
 
-def Machine.Requirements (m : Machine p) : Requirements := requirements
+def Machine.LeafRequirements (m : Machine p) : Requirements := requirements
   { image := image p
     loading := LoadPreserved p
     status := m.All fun _ _ t => m.status t = some 0
@@ -124,5 +124,8 @@ def Machine.Requirements (m : Machine p) : Requirements := requirements
       timed timing env p (m.publicKey load s) = timed timing env p (m.publicKey load other)
     interaction := m.All fun load s _ =>
       ∀ e ∈ dataAccesses (trace p (m.publicKey load s)), e.kind = .read ∨ e.kind = .write }
+
+def Machine.Requirements (m : Machine p) : Requirements :=
+  { m.LeafRequirements with integrationClaims := RosterExpected ∧ ContinueExpected }
 
 end Quic.StreamAt.Registered
