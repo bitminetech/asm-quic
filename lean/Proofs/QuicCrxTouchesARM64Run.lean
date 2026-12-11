@@ -1,8 +1,11 @@
 import Proofs.QuicCrxTouchesARM64Blocks
+import Expected.QuicCrxTouchesARM64Equal
 import Proofs.QuicCrxTouchesScan
 
 namespace Quic.CrxTouches.ARM64
 open Arm64
+open Registered (Chain Obs)
+open Quic.Put24.Contract (Event)
 open Quic.Reference.CrxTouches (Interval result)
 
 def execute (base : Word) : List Nat → State → State
@@ -14,12 +17,33 @@ theorem stepRun {base : Word} {s : State} (i : Fin words.length)
     Step (program base) s (run base i.val s) := by
   simpa only [run, getElem!_pos instructions i.val i.isLt] using stepAt image live i atPC
 
-theorem appendSteps {base : Word} {s t u : State} {prefixSites tailSites : List Nat}
-    (first : Steps base prefixSites s t) (next : Steps base tailSites t u) :
-    Steps base (prefixSites ++ tailSites) s u := by
+def event (base : Word) (site : Nat) (data : List Event := []) : Obs :=
+  ⟨⟨.fetch, atSite base site, 4⟩, data, []⟩
+
+abbrev Traced (base : Word) := Chain (transition base)
+
+theorem traceStep {base : Word} {s t u : State} {i : Nat} {data : List Event} {tail : List Obs}
+    (pc : s.pc = atSite base i) (live : s.status = .Running) (step : Step (program base) s t)
+    (remaining : Traced base t tail u) (valid : i < words.length := by decide)
+    (observed : observe s i = event base i data := by unfold observe event; congr 2 <;> first | assumption | simpa [atSite]) :
+    Traced base s (event base i data :: tail) u :=
+  .next ⟨⟨i,valid⟩, pc, observed.symm, live, step⟩ remaining
+
+theorem appendSteps {base : Word} {s t u : State} {prefixEvents tailEvents : List Obs}
+    (first : Traced base s prefixEvents t) (next : Traced base t tailEvents u) :
+    Traced base s (prefixEvents ++ tailEvents) u := by
   induction first with
   | nil => exact next
-  | next atPC step _ ih => exact .next atPC step (ih next)
+  | next step _ ih => exact .next step (ih next)
+
+def headTrace (base ranges query : Word) : List Obs :=
+  [event base 0 [⟨.read, ranges, 8⟩], event base 1 [⟨.read, query, 16⟩], event base 2]
+
+def iterationTrace (base cursor : Word) : List Obs :=
+  [event base 3, event base 4 [⟨.read, cursor, 16⟩], event base 5, event base 6]
+
+def tailTrace (base output : Word) : List Obs :=
+  [event base 11 [⟨.write, output, 8⟩], event base 12, event base 13]
 
 def Stable (s t : State) : Prop :=
   t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp ∧
@@ -44,7 +68,7 @@ theorem prologueRun (base : Word) (s : State)
     (allowedStart : s.mem.canRead (reg s 1) 8 = true)
     (allowedEnd : s.mem.canRead (reg s 1 + 8) 8 = true) :
     let t := prologue s
-    Steps base [0,1,2] s t ∧ Stable s t ∧ t.pc = atSite base 3 ∧
+    Traced base s (headTrace base (reg s 0) (reg s 1)) t ∧ Stable s t ∧ t.pc = atSite base 3 ∧
     reg t 0 = reg s 0 + 8 ∧ reg t 1 = 0 ∧ reg t 3 = s.mem.read64 (reg s 0) ∧
     reg t 4 = s.mem.read64 (reg s 1) ∧ reg t 5 = s.mem.read64 (reg s 1 + 8) := by
   let a := (putReg (putReg s 0 (reg s 0 + 8)) 3 (s.mem.read64 (reg s 0))).advancePC
@@ -69,8 +93,8 @@ theorem prologueRun (base : Word) (s : State)
     simpa [a, b, putReg, reg, State.advancePC, State.setPC, State.readReg64, State.writeReg64,
       RegFile.read, RegFile.write] using h
   have third : Step (program base) b (prologue s) := stepRun ⟨2,by decide⟩ image live pcB
-  refine ⟨.next (by simpa [atSite] using atPC) first
-    (.next pcA second (.next pcB third (.nil _))), ?_, ?_⟩
+  refine ⟨traceStep (i := 0) (by simpa [atSite] using atPC) live first
+    (traceStep pcA live second (traceStep pcB live third (.nil _))), ?_, ?_⟩
   · refine ⟨rfl,rfl,rfl,rfl,?_⟩
     intro r hr
     have h0 : r ≠ 0#5 := by intro h; simp [h] at hr
@@ -108,7 +132,7 @@ theorem nonemptyPrefix (base : Word) (s : State)
     (allowedStart : s.mem.canRead (reg s 0) 8 = true)
     (allowedEnd : s.mem.canRead (reg s 0 + 8) 8 = true) :
     let t := advanced s
-    Steps base [3,4,5,6] s t ∧ Stable s t ∧ t.pc = atSite base 7 ∧
+    Traced base s (iterationTrace base (reg s 0)) t ∧ Stable s t ∧ t.pc = atSite base 7 ∧
     reg t 0 = reg s 0 + 16 ∧ reg t 1 = reg s 1 ∧ reg t 3 = reg s 3 - 1 ∧
     queryIn t = queryIn s ∧ reg t 7 = (pairAt s.mem (reg s 0)).stop := by
   let a := s.advancePC
@@ -139,7 +163,7 @@ theorem nonemptyPrefix (base : Word) (s : State)
     rw [compareFirst] at h
     simpa [a, b, c, advanced, pairAt, putReg, reg, State.advancePC, State.setPC, State.readReg64,
       State.writeReg64, State.setPState, RegFile.read, RegFile.write, BitVec.add_assoc] using h
-  refine ⟨.next loop first (.next pcA second (.next pcB third (.next pcC fourth (.nil _)))), ?_, ?_⟩
+  refine ⟨traceStep loop live first (traceStep pcA live second (traceStep pcB live third (traceStep pcC live fourth (.nil _)))), ?_, ?_⟩
   · refine ⟨rfl,rfl,rfl,rfl,?_⟩
     intro r hr
     simp [advanced, pairAt, putReg, reg, State.setPC, State.setPState, State.readReg64, State.writeReg64,
@@ -164,12 +188,12 @@ theorem comparedAfter (base : Word) (s : State)
     (nonempty : reg s 3 ≠ 0)
     (allowedStart : s.mem.canRead (reg s 0) 8 = true)
     (allowedEnd : s.mem.canRead (reg s 0 + 8) 8 = true) :
-    Steps base [3,4,5,6,7] s (afterTest s) := by
+    Traced base s (iterationTrace base (reg s 0) ++ [event base 7]) (afterTest s) := by
   obtain ⟨head, _, atPC, _⟩ :=
     nonemptyPrefix base s loop live image nonempty allowedStart allowedEnd
   have branch := stepRun ⟨7,by decide⟩ (s := advanced s) image live atPC
   rw [branchAfter base (advanced s) (queryIn s).stop (pairAt s.mem (reg s 0)).start rfl] at branch
-  exact appendSteps head (.next atPC (show Step (program base) (advanced s) (afterTest s) from
+  exact appendSteps head (traceStep atPC live (show Step (program base) (advanced s) (afterTest s) from
     branch) (.nil _))
 
 theorem comparedBefore (base : Word) (s : State)
@@ -178,7 +202,7 @@ theorem comparedBefore (base : Word) (s : State)
     (allowedStart : s.mem.canRead (reg s 0) 8 = true)
     (allowedEnd : s.mem.canRead (reg s 0 + 8) 8 = true)
     (left : ¬ (queryIn s).stop < (pairAt s.mem (reg s 0)).start) :
-    Steps base [3,4,5,6,7,8,9] s (beforeTest s) := by
+    Traced base s (iterationTrace base (reg s 0) ++ [event base 7,event base 8,event base 9]) (beforeTest s) := by
   have ha := comparedAfter base s loop live image nonempty allowedStart allowedEnd
   let a := (advanced s).advancePC
   have aDef : afterTest s = a := if_neg left
@@ -195,7 +219,7 @@ theorem comparedBefore (base : Word) (s : State)
       State.readReg64, State.writeReg64, RegFile.read, RegFile.write] using cm
   have br := stepRun ⟨9,by decide⟩ (s := b) image live pcB
   rw [branchBefore base b (queryIn s).start (pairAt s.mem (reg s 0)).stop rfl] at br
-  exact appendSteps ha (.next pcA cm' (.next pcB (by simpa [beforeTest, aDef, b] using br) (.nil _)))
+  simpa only [List.append_assoc] using appendSteps ha (traceStep pcA live cm' (traceStep pcB live (by simpa [beforeTest, aDef, b] using br) (.nil _)))
 
 def LoopNext (base : Word) (s t : State) : Prop :=
   Stable s t ∧ t.pc = atSite base 3 ∧ reg t 0 = reg s 0 + 16 ∧
@@ -228,7 +252,7 @@ theorem matched (base : Word) (s : State)
     (allowedEnd : s.mem.canRead (reg s 0 + 8) 8 = true)
     (left : ¬ (queryIn s).stop < (pairAt s.mem (reg s 0)).start)
     (right : ¬ (pairAt s.mem (reg s 0)).stop < (queryIn s).start) :
-    ∃ t, Steps base [3,4,5,6,7,8,9,10] s t ∧ Stable s t ∧
+    ∃ t, Traced base s (iterationTrace base (reg s 0) ++ [event base 7,event base 8,event base 9,event base 10]) t ∧ Stable s t ∧
       t.pc = atSite base 11 ∧ reg t 1 = 1 := by
   have hs := (nonemptyPrefix base s loop live image nonempty allowedStart allowedEnd).2.1
   have steps := comparedBefore base s loop live image nonempty allowedStart allowedEnd left
@@ -248,7 +272,10 @@ theorem matched (base : Word) (s : State)
     have h := stepRun ⟨10,by decide⟩ (s := beforeTest s)
       (by rw [bDef]; exact image) (by rw [bDef]; exact live) atBranch
     exact h
-  refine ⟨t, appendSteps steps (.next atBranch marked (.nil _)), ?_, ?_, ?_⟩
+  have endStep := traceStep (data := []) (tail := []) atBranch
+    (by rw [bDef]; exact live) marked (.nil _)
+  refine ⟨t, ?_, ?_, ?_, ?_⟩
+  · simpa only [List.append_assoc] using appendSteps steps endStep
   · unfold Stable
     dsimp only [t]
     rw [bDef]
@@ -267,18 +294,18 @@ theorem matched (base : Word) (s : State)
 theorem exhausted (base : Word) (s : State)
     (loop : s.pc = atSite base 3) (live : s.status = .Running) (image : HasImage base s.mem)
     (empty : reg s 3 = 0) :
-    ∃ t, Steps base [3] s t ∧ Stable s t ∧ t.pc = atSite base 11 ∧ reg t 1 = reg s 1 := by
+    ∃ t, Traced base s [event base 3] t ∧ Stable s t ∧ t.pc = atSite base 11 ∧ reg t 1 = reg s 1 := by
   let t := s.setPC (s.pc + 32)
   have branch := stepRun ⟨3,by decide⟩ image live loop
   rw [branchEmpty, if_pos empty] at branch
-  exact ⟨t, .next loop branch (.nil _), stableRefl s,
+  exact ⟨t, traceStep loop live branch (.nil _), stableRefl s,
     by simp [t, State.setPC, loop, atSite, BitVec.add_assoc], rfl⟩
 
 theorem finish (base : Word) (s : State)
     (atPC : s.pc = atSite base 11) (live : s.status = .Running) (image : HasImage base s.mem)
     (allow : s.mem.canWrite (reg s 2) 8 = true)
     (afterStore : HasImage base (s.mem.write64 (reg s 2) (reg s 1))) :
-    ∃ t, Steps base [11,12,13] s t ∧ t.status = .Running ∧ t.pc = reg s 30 ∧
+    ∃ t, Traced base s (tailTrace base (reg s 2)) t ∧ t.status = .Running ∧ t.pc = reg s 30 ∧
       t.mem = s.mem.write64 (reg s 2) (reg s 1) ∧ t.sp = s.sp ∧ reg t 0 = 0 ∧
       (∀ r, 8 ≤ r.toNat → reg t r = reg s r) := by
   let a := (s.setMem (s.mem.write64 (reg s 2) (reg s 1))).advancePC
@@ -292,7 +319,7 @@ theorem finish (base : Word) (s : State)
   rw [storeResult base s allow] at store
   have zero : Step (program base) a b := stepRun ⟨12,by decide⟩ afterStore live pcA
   have done : Step (program base) b t := stepRun ⟨13,by decide⟩ afterStore live pcB
-  refine ⟨t, .next atPC store (.next pcA zero (.next pcB done (.nil _))), live,
+  refine ⟨t, traceStep atPC live store (traceStep pcA live zero (traceStep pcB live done (.nil _))), live,
     rfl, rfl, rfl, rfl, ?_⟩
   intro r hr
   simp [t, a, b, putReg, reg, State.advancePC, State.setPC, State.setMem,
@@ -314,6 +341,24 @@ def path : List Quic.CrxTouches.Inspection → List Nat
   | .touch :: more => [3,4,5,6,7,8,9,10] ++ path more
   | .exhausted :: more => 3 :: path more
 
+def scanTrace (base cursor : Word) : List Quic.CrxTouches.Inspection → List Obs
+  | [] => []
+  | .afterQuery :: more =>
+    (iterationTrace base cursor ++ [event base 7]) ++ scanTrace base (cursor + 16) more
+  | .beforeQuery :: more =>
+    (iterationTrace base cursor ++ [event base 7,event base 8,event base 9]) ++
+      scanTrace base (cursor + 16) more
+  | .touch :: more =>
+    (iterationTrace base cursor ++ [event base 7,event base 8,event base 9,event base 10]) ++
+      scanTrace base (cursor + 16) more
+  | .exhausted :: more => event base 3 :: scanTrace base cursor more
+
+theorem traceLength (base cursor : Word) (es : List Quic.CrxTouches.Inspection) :
+    (scanTrace base cursor es).length = (path es).length := by
+  induction es generalizing cursor with
+  | nil => rfl
+  | cons i is ih => cases i <;> simp [scanTrace, path, iterationTrace, ih]
+
 private theorem readPairsTail (m : Memory) (pointer : Word) (count : Nat)
     (h : readPairs m pointer (count + 1)) : readPairs m (pointer + 16) count := by
   intro i hi
@@ -329,7 +374,7 @@ theorem scanExecution (base : Word) (s : State) (count : Nat) (limit : count ≤
     (n : reg s 3 = BitVec.ofNat 64 count) (zero : reg s 1 = 0)
     (readable : readPairs s.mem (reg s 0) count) :
     let observed := scan (queryIn s) (pairsFrom s.mem (reg s 0) count)
-    ∃ t, Steps base (path observed.1) s t ∧ Stable s t ∧
+    ∃ t, Traced base s (scanTrace base (reg s 0) observed.1) t ∧ Stable s t ∧
       t.pc = atSite base 11 ∧ reg t 1 = observed.2 := by
   induction count generalizing s with
   | zero =>
@@ -350,9 +395,9 @@ theorem scanExecution (base : Word) (s : State) (count : Nat) (limit : count ≤
     simp only [pairsFrom, scan]
     have head := nonemptyPrefix base s loop live image nonempty low high
     have stepNext
-        (t : State) (sites : List Nat) (step : Steps base sites s t)
+        (t : State) (events : List Obs) (step : Traced base s events t)
         (valid : LoopNext base s t) :
-        ∃ u, Steps base (sites ++ path (scan q (pairsFrom s.mem (reg s 0 + 16) count)).1) s u ∧
+        ∃ u, Traced base s (events ++ scanTrace base (reg s 0+16) (scan q (pairsFrom s.mem (reg s 0 + 16) count)).1) u ∧
           Stable s u ∧ u.pc = atSite base 11 ∧
           reg u 1 = (scan q (pairsFrom s.mem (reg s 0 + 16) count)).2 := by
       obtain ⟨stable, pc, cursor, value, ctr, query⟩ := valid
@@ -401,11 +446,12 @@ theorem fetchedExecution (base : Word) (s : State)
     (readable : readPairs s.mem (reg s 0 + 8) (countAtEntry s))
     (writeable : s.mem.canWrite (reg s 2) 8 = true)
     (separate : ∀ value, HasImage base (s.mem.write64 (reg s 2) value)) :
-    let sites := [0,1,2] ++ path (scan (params s) (activePairs s)).1 ++ [11,12,13]
-    ∃ t, Steps base sites s t ∧ t.status = .Running ∧ t.pc = reg s 30 ∧
+    let events := headTrace base (reg s 0) (reg s 1) ++
+      scanTrace base (reg s 0+8) (scan (params s) (activePairs s)).1 ++ tailTrace base (reg s 2)
+    ∃ t, Traced base s events t ∧ t.status = .Running ∧ t.pc = reg s 30 ∧
       t.mem = s.mem.write64 (reg s 2) (result (params s) (activePairs s)) ∧
       t.sp = s.sp ∧ reg t 0 = 0 ∧ (∀ r, 8 ≤ r.toNat → reg t r = reg s r) ∧
-      sites.length ≤ 8 * (countAtEntry s + 1) + 6 := by
+      events.length ≤ 8 * (countAtEntry s + 1) + 6 := by
   obtain ⟨head, stableHead, pc, ptr, zero, ctr, qlo, qhi⟩ :=
     prologueRun base s atPC live image allowCount allowStart allowEnd
   let a := prologue s
@@ -424,13 +470,14 @@ theorem fetchedExecution (base : Word) (s : State)
     finish base b pcB (stable.2.1.trans live) (by rwa [stable.1])
       (by rwa [stable.1, stable.2.2.2.1]) (by rw [stable.1, stable.2.2.2.1]; exact separate _)
   have link : reg b 30 = reg s 30 := stable.2.2.2.2 30 (by decide)
+  rw [stable.2.2.2.1] at tail
   refine ⟨t, appendSteps (appendSteps head loop) tail, running, ret.trans link,
     ?_, sp.trans stable.2.2.1, status, fun r hr => (regs r hr).trans (stable.2.2.2.2 r hr), ?_⟩
   · rwa [stable.1, stable.2.2.2.1, value'] at memory
   · have paths := path_bound (scan (params s) (activePairs s)).1
     have results := scan_bound (params s) (activePairs s)
     rw [show (activePairs s).length = countAtEntry s from pairsFrom_length _ _ _] at results
-    simp only [List.length_append, List.length_cons, List.length_nil]
+    simp only [headTrace, tailTrace, List.length_append, List.length_cons, List.length_nil, traceLength]
     omega
 
 end Quic.CrxTouches.ARM64

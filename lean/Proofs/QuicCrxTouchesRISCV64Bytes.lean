@@ -65,23 +65,6 @@ theorem layout (mapping : LinuxMapping) (ranges query : Address) :
       erw [offsetAdd ranges 8 (16 * i)]
       simp [pairAt, Registered.interval, wordRead]
 
-/-- Coherent projection of the virtual loans onto distinct ordinary RAM.
-    Unmapped addresses have the same default byte before and after execution. -/
-structure OutputProjection (mapping : LinuxMapping) (initial : RAMMachine)
-    (output physical : Address) where
-  translate : Address → Option Address
-  initialView : ∀ a, mapping.byteAt a =
-    ((translate a).bind fun p => initial.mem[p.toNat]?).getD 0
-  outputView : ∀ i, i < 8 →
-    translate (output + BitVec.ofNat 64 i) = some (physical + BitVec.ofNat 64 i)
-  noAlias : ∀ a p, translate a = some p → ∀ i, i < 8 →
-    p = physical + BitVec.ofNat 64 i → a = output + BitVec.ofNat 64 i
-
-def OutputProjection.bytes {mapping : LinuxMapping} {initial : RAMMachine}
-    {output physical : Address} (view : OutputProjection mapping initial output physical)
-    (s : RAMMachine) : Registered.Bytes :=
-  fun a => ((view.translate a).bind fun p => s.mem[p.toNat]?).getD 0
-
 private theorem writeProjection (mapping : LinuxMapping) (initial : RAMMachine)
     (output physical value : Address) (view : OutputProjection mapping initial output physical) :
     view.bytes (patchWord initial physical value) =

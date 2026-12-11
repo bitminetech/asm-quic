@@ -1,3 +1,4 @@
+import Models.QuicCrxTouchesRISCV64Boundary
 import Proofs.QuicCrxTouchesRISCV64Decode
 import Proofs.RISCV64LinuxRAM
 import Models.RISCV64StableRAM
@@ -7,23 +8,6 @@ namespace Quic.CrxTouches.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
-
-def fetchDecode : SailM (Option (Nat × instruction)) := do
-  match ← fetch () with
-  | .F_RVC word => return some (2, expand (← encdec_compressed_backwards word))
-  | .F_Base word => return some (4, expand (← encdec_backwards word))
-  | _ => return none
-
-def executeExpanded : instruction → SailM ExecutionResult
-  | .LOAD (imm, src, dst, signed, size) => execute_LOAD imm src dst signed size
-  | .STORE (imm, src, dst, size) => execute_STORE imm src dst size
-  | .ITYPE (imm, src, dst, .ADDI) => execute_ITYPE imm src dst .ADDI
-  | .BTYPE (off, rhs, lhs, .BLTU) => execute_BTYPE off rhs lhs .BLTU
-  | .BTYPE (off, rhs, lhs, .BEQ) => execute_BTYPE off rhs lhs .BEQ
-  | .JALR (off, src, dst) => execute_JALR off src dst
-  | _ => pure (.Illegal_Instruction ())
-
-def retire : SailM Bool := retireFetched (fun instr => executeExpanded (expand instr))
 
 theorem fetch_decode (mapping : LinuxMapping) (m : RAMMachine) (pc : Address) (offset : Nat)
     (inside : offset ∈ sites) (atPC : m.regs.get? .PC = some pc)

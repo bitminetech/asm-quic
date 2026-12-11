@@ -7,8 +7,6 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.Reference.CrxTouches (Interval result)
 
-def word (mapping : LinuxMapping) (a : Address) : Address := mappedBytes mapping a 8
-
 def pairAt (mapping : LinuxMapping) (a : Address) : Interval :=
   ⟨word mapping a, word mapping (a + 8)⟩
 
@@ -35,23 +33,6 @@ theorem appendSteps {base : Address} {s t u : RAMMachine} {head tail : List Nat}
   induction first with
   | nil => exact rest
   | next pc retired _ ih => exact .next pc retired (ih rest)
-
-def At (base : Address) (site : Nat) (s : RAMMachine) : Prop :=
-  s.regs.get? .PC = some (sitePC base site)
-
-/-- Stable normal-RAM fetch and instruction-profile transport. Projection of
-    the live linked pages into the Sail machine is a platform premise. -/
-structure Runtime (mapping : LinuxMapping) (base : Address) (initial : RAMMachine) where
-  fetched : ∀ s site, SameEnvironment initial s → At base site s → site ∈ sites →
-    Ready mapping base s site
-  compressed : ∀ s, SameEnvironment initial s → (currentlyEnabled .Ext_Zca).run s = .ok true s
-
-def ReadPair (mapping : LinuxMapping) (initial : RAMMachine) (a : Address) : Prop :=
-  ∀ s, SameEnvironment initial s → LoadRAM mapping s a ∧ LoadRAM mapping s (a + 8)
-
-def ReadWindow (mapping : LinuxMapping) (initial : RAMMachine) (a : Address) : Nat → Prop
-  | 0 => True
-  | n+1 => ReadPair mapping initial a ∧ ReadWindow mapping initial (a+16) n
 
 structure Loop (base : Address) (s : RAMMachine) (cursor : Address) (query : Interval)
     (remain output : Address) : Prop where
@@ -306,11 +287,6 @@ theorem scanExecution (mapping : LinuxMapping) (base : Address) (initial : RAMMa
         have allSteps := appendSteps preceding done.1
         exact ⟨_, allSteps, done.2⟩
 
-structure Inputs (s : RAMMachine) (ranges query output : Address) : Prop where
-  rangesReg : Arg.a0.has s ranges
-  queryReg : Arg.a1.has s query
-  outputReg : Arg.a2.has s output
-
 def prologue (mapping : LinuxMapping) (base : Address) (s : RAMMachine) (ranges query : Address) : RAMMachine :=
   let a := setAndAdvance s base 0 2 .a3 (word mapping ranges)
   let b := setAndAdvance a base 2 2 .a4 (word mapping query)
@@ -415,14 +391,6 @@ private theorem wordPatchMem (s t : RAMMachine) (p value : Address) (same : t.me
       apply ih
       simp only [patchRAM, same]
   exact loop _ _ _ same
-
-structure OutputRAM (mapping : LinuxMapping) (base : Address) (initial : RAMMachine)
-    (output physical : Address) where
-  writable : ∀ s, SameEnvironment initial s → OrdinaryWordWrite s output physical
-  aligned : output.toNat % 8 = 0
-  runtime : ∀ value, Runtime mapping base (patchWord initial physical value)
-  landing : ∀ value s, SameEnvironment (patchWord initial physical value) s →
-    (currentlyEnabled .Ext_Zicfilp).run s = .ok false s
 
 theorem finish (mapping : LinuxMapping) (base : Address) (initial s : RAMMachine)
     (runtime : Runtime mapping base initial) (stable : SameEnvironment initial s)

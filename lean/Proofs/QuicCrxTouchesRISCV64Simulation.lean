@@ -14,10 +14,6 @@ def setAndAdvance (s : RAMMachine) (base : Address) (site width : Nat)
     (d : Arg) (value : Address) : RAMMachine :=
   put (d.put (sequential s base site width) value) .PC (sitePC base site + BitVec.ofNat 64 width)
 
-def SameEnvironment (s t : RAMMachine) : Prop :=
-  t.mem = s.mem ∧ ∀ reg, reg ≠ .PC → reg ≠ .nextPC → (∀ arg : Arg, reg ≠ arg.reg) →
-    t.regs.get? reg = s.regs.get? reg
-
 theorem sameRefl (s : RAMMachine) : SameEnvironment s s :=
   ⟨rfl, fun _ _ _ _ => rfl⟩
 
@@ -79,15 +75,6 @@ theorem addiZero {mapping : LinuxMapping} {base : Address} {s : RAMMachine} {sit
   rw [← zero]
   refine addiStep ready here imm _ _ image 0 _ rfl (Arg.write _ _ _) ?_
   exact dst.unchanged _ _ .nextPC _ (by cases dst <;> decide) (stageNext _ _ _ _)
-
-structure LoadRAM (mapping : LinuxMapping) (s : RAMMachine) (a : Address) : Prop where
-  unmasked : (transform_effective_address (.Virtaddr a) (.Load .Data)).run s =
-    .ok (.Virtaddr a) s
-  flags : ∃ status mode, s.regs.get? .mstatus = some status ∧
-    _get_Mstatus_MPRV status = 0#1 ∧ s.regs.get? .cur_privilege = some .User ∧
-    (translationMode .User).run s = .ok mode s
-  ram : OrdinaryRead mapping s a 8 (.Load .Data)
-  aligned : a.toNat % 8 = 0
 
 theorem loadRegister {mapping : LinuxMapping} {base : Address} {s : RAMMachine} {site width : Nat}
     (ready : Ready mapping base s site) (here : site ∈ sites) (imm : BitVec 12)

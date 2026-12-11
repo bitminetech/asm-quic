@@ -8,18 +8,6 @@ open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 
 abbrev r : BitVec 5 → regidx := .Regidx
 
-def sitePC (base : Address) (site : Nat) : Address := base + BitVec.ofNat 64 site
-
-def sequential (s : RAMMachine) (base : Address) (site width : Nat) : RAMMachine :=
-  put s .nextPC (sitePC base site + BitVec.ofNat 64 width)
-
-structure Ready (mapping : LinuxMapping) (base : Address) (m : RAMMachine) (site : Nat) : Prop where
-  pc : m.regs.get? .PC = some (sitePC base site)
-  aligned : Sail.BitVec.access (sitePC base site) 0 = 0#1
-  compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m
-  landing : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m
-  fetch : InitialFetchGranules mapping m (sitePC base site) (halfword site) (halfword (site + 2))
-
 theorem retireSite {mapping : LinuxMapping} {base : Address} {s t : RAMMachine}
     {site width : Nat} {ins : instruction} {next : Address}
     (here : site ∈ sites) (entry : Ready mapping base s site)

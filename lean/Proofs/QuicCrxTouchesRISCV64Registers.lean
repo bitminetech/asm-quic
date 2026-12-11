@@ -6,26 +6,6 @@ namespace Quic.CrxTouches.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 
-inductive Arg where
-  | a0 | a1 | a2 | a3 | a4 | a5 | a6 | a7
-  deriving DecidableEq
-
-def Arg.index : Arg → BitVec 5
-  | .a0 => 10 | .a1 => 11 | .a2 => 12 | .a3 => 13
-  | .a4 => 14 | .a5 => 15 | .a6 => 16 | .a7 => 17
-
-def Arg.reg : Arg → Register
-  | .a0 => .x10 | .a1 => .x11 | .a2 => .x12 | .a3 => .x13
-  | .a4 => .x14 | .a5 => .x15 | .a6 => .x16 | .a7 => .x17
-
-theorem Arg.width (arg : Arg) : RegisterType arg.reg = Address := by cases arg <;> rfl
-
-def Arg.has (m : RAMMachine) (arg : Arg) (v : Address) : Prop :=
-  m.regs.get? arg.reg = some (cast arg.width.symm v)
-
-def Arg.put (m : RAMMachine) (arg : Arg) (v : Address) : RAMMachine :=
-  Quic.RISCV64.LinuxRAM.put m arg.reg (cast arg.width.symm v)
-
 theorem Arg.read (m : RAMMachine) (arg : Arg) (v : Address) (h : arg.has m v) :
     (rX_bits (r arg.index)).run m = .ok v m := by
   have reg := run_read m arg.reg (cast arg.width.symm v) h

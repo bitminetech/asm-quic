@@ -157,11 +157,12 @@ theorem fetchedByteExecution (base : Word) (s : State)
     (readable : readPairs s.mem (reg s 0 + 8) (countAtEntry s))
     (writeable : s.mem.canWrite (reg s 2) 8 = true) :
     let args : Registered.Inputs := ⟨reg s 0, reg s 1, reg s 2⟩
-    let sites := [0,1,2] ++ path (scan (params s) (activePairs s)).1 ++ [11,12,13]
-    ∃ t, Steps base sites s t ∧ t.status = .Running ∧ t.pc = reg s 30 ∧
+    let events := headTrace base (reg s 0) (reg s 1) ++
+      scanTrace base (reg s 0 + 8) (scan (params s) (activePairs s)).1 ++ tailTrace base (reg s 2)
+    ∃ t, Traced base s events t ∧ t.status = .Running ∧ t.pc = reg s 30 ∧
       t.mem.read8 = Registered.resultBytes s.mem.read8 args ∧
       t.sp = s.sp ∧ reg t 0 = 0 ∧ (∀ r, 8 ≤ r.toNat → reg t r = reg s r) ∧
-      sites.length ≤ 8 * (countAtEntry s + 1) + 6 := by
+      events.length ≤ 8 * (countAtEntry s + 1) + 6 := by
   obtain ⟨t,steps,live',pc,memory,sp,status,regs,bound⟩ := fetchedExecution base s atPC live image
     allowCount allowStart allowEnd limit readable writeable
     (fun value => storePreservesImage base (reg s 2) value s.mem image writeable)
