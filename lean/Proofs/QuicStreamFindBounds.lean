@@ -1,5 +1,6 @@
 import Expected.QuicStreamFindImages
 import Proofs.QuicStreamFindReference
+import Proofs.QuicPut24Contract
 
 namespace Quic.StreamFind
 
@@ -9,6 +10,12 @@ open Quic.Put24.Contract (Profile Event Fits)
 def slotReads (base table : Word) (visit : Visit) : List Event :=
   let slot := base + StreamAt.result table visit.index
   ⟨.read, slot + 32, 8⟩ :: if visit.hit then [] else [⟨.read, slot + 24, 8⟩]
+
+def scanWords (state table id : Word) : List Slot → List (Word × Nat)
+  | [] => []
+  | slot :: tail =>
+    let base := state + StreamAt.result table slot.index
+    (base + 32,8) :: if slot.id = id then [] else (base + 24,8) :: scanWords state table id tail
 
 def perSlotPCs (profile : Profile) (hit : Bool) : List Nat :=
   let (common, next) := match profile with
@@ -87,5 +94,70 @@ theorem slot_reads_fit (base table : Word) (visit : Visit)
   · cases h : visit.hit <;> simp [h] at tail
     subst e
     exact field_fits layout 24 (by decide)
+
+theorem scanWords_fit {storage : Table} {n : Nat} {slots : List Slot}
+    (linked : Links storage n slots) (base table id : Word) (size : Nat)
+    (layout : ∀ index : Word, index.toNat < n → ∃ layout : StreamAt.Layout table index,
+      layout.stateBase = base ∧ layout.stateSize = size) :
+    ∀ e ∈ scanWords base table id slots, Fits ⟨base,size⟩ ⟨.read,e.1,e.2⟩ := by
+  intro e member
+  induction linked with
+  | empty => cases member
+  | @cons slot tail bound sentinel agrees advances rest ih =>
+    have address := layout slot.index bound
+    obtain ⟨l, rfl, rfl⟩ := address
+    by_cases hit : slot.id = id
+    · simp only [scanWords, hit, if_true, List.mem_singleton] at member
+      subst e
+      exact field_fits l 32 (by decide)
+    · simp only [scanWords, hit, if_false, List.mem_cons] at member
+      rcases member with rfl | rfl | later
+      · exact field_fits l 32 (by decide)
+      · exact field_fits l 24 (by decide)
+      · exact ih later
+
+structure BufferAddresses where
+  state : Word
+  head : Word
+  query : Word
+  output : Word
+  stack : Word
+
+def expectedReads (k : BufferAddresses) (profile : Profile)
+    (table id : Word) (slots : List Slot) : List (Word × Nat) :=
+  [(k.state + 928,8),(k.head,8),(k.query,8)] ++ scanWords k.state table id slots ++
+    if profile.stack = 8 then [(k.stack,8)] else []
+
+theorem expectedReads_fit {storage : Table} {n : Nat} {slots : List Slot}
+    (linked : Links storage n slots) (k : BufferAddresses) (p : Profile) (table id : Word)
+    (stateSize : Nat)
+    (layout : ∀ index : Word, index.toNat < n → ∃ layout : StreamAt.Layout table index,
+      layout.stateBase = k.state ∧ layout.stateSize = stateSize)
+    (stateExtent : (Region.mk k.state stateSize).Valid) (metadata : 936 ≤ stateSize)
+    (headExtent : (Region.mk k.head 8).Valid) (queryExtent : (Region.mk k.query 8).Valid)
+    (stackExtent : p.stack = 8 → (Region.mk k.stack 8).Valid) :
+    ∀ r ∈ expectedReads k p table id slots, let event : Event := ⟨.read,r.1,r.2⟩
+      (Fits ⟨k.state,stateSize⟩ event ∨ Fits ⟨k.head,8⟩ event ∨
+        Fits ⟨k.query,8⟩ event ∨ Fits ⟨k.stack,p.stack⟩ event) ∧
+      r.1.toNat + r.2 ≤ 2 ^ 64 := by
+  intro r member
+  simp only [expectedReads, List.mem_append, List.mem_cons, List.mem_nil_iff, or_false] at member
+  rcases member with ((rfl | rfl | rfl) | scan) | stack
+  · have state := Quic.Put24.Contract.offset_fits _ _ 928 8 (kind := .read) stateExtent metadata (by decide)
+    refine ⟨Or.inl state, ?_⟩
+    simp only [Fits, Region.Valid] at state stateExtent
+    exact Nat.le_trans state.2 stateExtent
+  · exact ⟨Or.inr (Or.inl (by simp [Fits])), headExtent⟩
+  · exact ⟨Or.inr (Or.inr (Or.inl (by simp [Fits]))), queryExtent⟩
+  · have state := scanWords_fit linked k.state table id stateSize layout r scan
+    refine ⟨Or.inl state, ?_⟩
+    simp only [Fits, Region.Valid] at state stateExtent
+    exact Nat.le_trans state.2 stateExtent
+  · split at stack
+    · rename_i eight
+      simp only [List.mem_singleton] at stack
+      subst r
+      exact ⟨Or.inr (Or.inr (Or.inr (by simp [Fits,eight]))), stackExtent eight⟩
+    · cases stack
 
 end Quic.StreamFind

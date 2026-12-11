@@ -4,17 +4,6 @@ namespace Quic.StreamFind.X86_64
 
 open X86
 
-abbrev Event := Val × Option (Val × Nat) × Option (Val × Nat)
-
-/-- The execution can stop between blocks while composing a complete call.
-    Every taken step checks bytes at the physical instruction address. -/
-inductive Fetched (entry : Val) : Cpu → List Event → Cpu → Prop where
-  | done (s : Cpu) : Fetched entry s [] s
-  | step {s t : Cpu} {i : Instr} {tail : List Event}
-      (live : s.ms = none) (loaded : fetch entry s = some i)
-      (rest : Fetched entry (X86.step i s) tail t) :
-      Fetched entry s (observe s i :: tail) t
-
 theorem Fetched.join {entry : Val} {s middle t : Cpu} {xs ys : List Event}
     (before : Fetched entry s xs middle) (after : Fetched entry middle ys t) :
     Fetched entry s (xs ++ ys) t := by
@@ -58,22 +47,22 @@ theorem stableImage (entry output value : Val) (m : Mem)
     (Quic.Rd8.X86_64.writeOutput_frame m output _ value (fun j hj =>
       apart i j (List.mem_range.mp membership) hj))
 
-def Executed (entry : Val) (s : Cpu) (offsets : List Nat) (t : Cpu) : Prop :=
-  ∃ events, Fetched entry s events t ∧
-    events.map Prod.fst = offsets.map (fun n => entry + BitVec.ofNat 64 n)
-
 theorem Executed.one (entry : Val) (s : Cpu) (offset : Nat)
     (entryAt : loadedAt entry s offset) (valid : offset ∈ x86InstructionOffsets) :
-    Executed entry s [offset] (executeAt offset s) :=
-  ⟨[observe s (instructionAt offset)], Quic.StreamFind.X86_64.one entryAt valid, by simpa [observe] using entryAt.2.1⟩
+    Executed entry s [offset] (executeAt offset s)
+      (observe s (instructionAt offset)).2.1.toList (observe s (instructionAt offset)).2.2.toList :=
+  ⟨[observe s (instructionAt offset)], Quic.StreamFind.X86_64.one entryAt valid,
+    by simpa [observe] using entryAt.2.1, by simp [reads], by simp [writes]⟩
 
-theorem Executed.join {entry : Val} {s m t : Cpu} {xs ys : List Nat}
-    (a : Executed entry s xs m) (b : Executed entry m ys t) :
-    Executed entry s (xs ++ ys) t := by
-  obtain ⟨left, before, leftPCs⟩ := a
-  obtain ⟨right, after, rightPCs⟩ := b
-  refine ⟨left ++ right, before.join after, ?_⟩
-  simp [leftPCs, rightPCs]
+theorem Executed.join {entry : Val} {s m t : Cpu} {xs ys : List Nat} {lr rr lw rw : List (Val × Nat)}
+    (a : Executed entry s xs m lr lw) (b : Executed entry m ys t rr rw) :
+    Executed entry s (xs ++ ys) t (lr ++ rr) (lw ++ rw) := by
+  obtain ⟨left, before, leftPCs, leftReads, leftWrites⟩ := a
+  obtain ⟨right, after, rightPCs, rightReads, rightWrites⟩ := b
+  refine ⟨left ++ right, before.join after, ?_, ?_, ?_⟩
+  · simp [leftPCs, rightPCs]
+  · simp [reads, ← leftReads, ← rightReads]
+  · simp [writes, ← leftWrites, ← rightWrites]
 
 set_option linter.unusedSimpArgs false
 
@@ -86,7 +75,7 @@ private theorem immCompare (s : Cpu) (loaded : s.ms = none) :
     Size.mask, Quic.Rd8.X86_64.allOnes]
 
 theorem sentinel_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 13) :
-    Executed entry s [13,17] (executeAt 17 (executeAt 13 s)) := by
+    Executed entry s [13,17] (executeAt 17 (executeAt 13 s)) [] [] := by
   have branch : loadedAt entry (executeAt 13 s) 17 := by
     rw [immCompare s start.2.2]
     refine ⟨start.1, ?_, start.2.2⟩
@@ -105,15 +94,18 @@ private theorem compareMemory (s : Cpu) (live : s.ms = none) :
     Ea.offset, Regs.get, Value.trunc, Size.mask, Quic.Rd8.X86_64.allOnes]
 
 theorem compare_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 33) :
-    Executed entry s [33,37] (executeAt 37 (executeAt 33 s)) := by
+    Executed entry s [33,37] (executeAt 37 (executeAt 33 s)) [(s.regs.r9 + 32, 8)] [] := by
   have branch : loadedAt entry (executeAt 33 s) 37 := by
     rw [compareMemory s start.2.2]
     refine ⟨start.1, ?_, start.2.2⟩
     change s.rip + 4#64 = entry + 37#64
     rw [show s.rip = entry + 33#64 from start.2.1, BitVec.add_assoc]
     rfl
-  exact (Executed.one entry s 33 start (by decide)).join
+  have run := (Executed.one entry s 33 start (by decide)).join
     (Executed.one entry (executeAt 33 s) 37 branch (by decide))
+  change Executed entry s [33,37] (executeAt 37 (executeAt 33 s))
+    [(Ea.addr {base := some .r9, disp := 32} s (s.rip + 4),8)] [] at run
+  simpa [Ea.addr, Ea.offset, Regs.get] using run
 
 private theorem loadNext (s : Cpu) (live : s.ms = none) :
     executeAt 39 s =
@@ -124,15 +116,18 @@ private theorem loadNext (s : Cpu) (live : s.ms = none) :
     Regs.set, Value.trunc, Value.writeView, Size.mask, Quic.Rd8.X86_64.allOnes]
 
 theorem next_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 39) :
-    Executed entry s [39,43] (executeAt 43 (executeAt 39 s)) := by
+    Executed entry s [39,43] (executeAt 43 (executeAt 39 s)) [(s.regs.r9 + 24, 8)] [] := by
   have branch : loadedAt entry (executeAt 39 s) 43 := by
     rw [loadNext s start.2.2]
     refine ⟨start.1, ?_, start.2.2⟩
     change s.rip + 4#64 = entry + 43#64
     rw [show s.rip = entry + 39#64 from start.2.1, BitVec.add_assoc]
     rfl
-  exact (Executed.one entry s 39 start (by decide)).join
+  have run := (Executed.one entry s 39 start (by decide)).join
     (Executed.one entry (executeAt 39 s) 43 branch (by decide))
+  change Executed entry s [39,43] (executeAt 43 (executeAt 39 s))
+    [(Ea.addr {base := some .r9, disp := 24} s (s.rip + 4),8)] [] at run
+  simpa [Ea.addr, Ea.offset, Regs.get] using run
 
 private theorem addTable (s : Cpu) (live : s.ms = none) :
     executeAt 26 s =
@@ -145,7 +140,7 @@ private theorem addTable (s : Cpu) (live : s.ms = none) :
 
 theorem address_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 19)
     (range : s.regs.rax.toNat < 1048576) :
-    Executed entry s [19,26,29] (executeAt 29 (executeAt 26 (executeAt 19 s))) := by
+    Executed entry s [19,26,29] (executeAt 29 (executeAt 26 (executeAt 19 s))) [] [] := by
   let scaled := executeAt 19 s
   have scaledEq : scaled = strideState s := stride_effect s start.2.2 range
   have term : loadedAt entry scaled 26 := by
@@ -165,7 +160,8 @@ theorem address_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 19)
       (Executed.one entry (executeAt 26 scaled) 29 address (by decide)))
 
 theorem entry_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 0) :
-    Executed entry s [0,7,10] (executeAt 10 (executeAt 7 (executeAt 0 s))) := by
+    Executed entry s [0,7,10] (executeAt 10 (executeAt 7 (executeAt 0 s)))
+      [(s.regs.rdi + 928,8),(s.regs.rsi,8),(s.regs.rdx,8)] [] := by
   have first : executeAt 0 s =
       {s with regs := {s.regs with r8 := s.mem.readSize .q (s.regs.rdi + 928)}, rip := s.rip + 7} := by
     change X86.step ⟨.mov .q (.reg .r8) (.mem {base := some .rdi, disp := 928}), 7⟩ s = _
@@ -194,14 +190,23 @@ theorem entry_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 0) :
     change pre.rip + 3#64 = entry + 10#64
     rw [show pre.rip = entry + 7#64 from head.2.1, BitVec.add_assoc]
     rfl
-  exact (Executed.one entry s 0 start (by decide)).join
+  have run := (Executed.one entry s 0 start (by decide)).join
     ((Executed.one entry pre 7 head (by decide)).join
       (Executed.one entry (executeAt 7 pre) 10 query (by decide)))
+  change Executed entry s [0,7,10] (executeAt 10 (executeAt 7 pre))
+    [(Ea.addr {base := some .rdi, disp := 928} s (s.rip + 7), 8),
+     (Ea.addr {base := some .rsi} pre (pre.rip + 3), 8),
+     (Ea.addr {base := some .rdx} (executeAt 7 pre) ((executeAt 7 pre).rip + 3), 8)] [] at run
+  have headReg : pre.regs.rsi = s.regs.rsi := by change (executeAt 0 s).regs.rsi = _; rw [first]
+  have preID : pre.regs.rdx = s.regs.rdx := by change (executeAt 0 s).regs.rdx = _; rw [first]
+  have queryReg : (executeAt 7 pre).regs.rdx = s.regs.rdx := by rw [second]; exact preID
+  simpa [Ea.addr, Ea.offset, Regs.get, headReg, queryReg] using run
 
 theorem return_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 45)
     (separate : ∀ i j, i < 51 → j < 8 →
       entry + BitVec.ofNat 64 i ≠ s.regs.rcx + BitVec.ofNat 64 j) :
-    Executed entry s [45,48,50] (executeAt 50 (executeAt 48 (executeAt 45 s))) := by
+    Executed entry s [45,48,50] (executeAt 50 (executeAt 48 (executeAt 45 s)))
+      [(s.regs.rsp,8)] [(s.regs.rcx,8)] := by
   let stored := executeAt 45 s
   have storedEq : stored = _ := write_offset s start.2.2
   have cleared : loadedAt entry stored 48 := by
@@ -216,8 +221,14 @@ theorem return_exec (entry : Val) (s : Cpu) (start : loadedAt entry s 45)
     change stored.rip + 2#64 = entry + 50#64
     rw [show stored.rip = entry + 48#64 from cleared.2.1, BitVec.add_assoc]
     rfl
-  exact (Executed.one entry s 45 start (by decide)).join
+  have run := (Executed.one entry s 45 start (by decide)).join
     ((Executed.one entry stored 48 cleared (by decide)).join
       (Executed.one entry (executeAt 48 stored) 50 resumed (by decide)))
+  change Executed entry s [45,48,50] (executeAt 50 (executeAt 48 stored))
+    [((executeAt 48 stored).regs.rsp,8)] [(Ea.addr {base := some .rcx} s (s.rip + 3),8)] at run
+  have stack : (executeAt 48 stored).regs.rsp = s.regs.rsp := by
+    rw [clear_status stored cleared.2.2, storedEq]
+    rfl
+  simpa [Ea.addr, Ea.offset, Regs.get, stack] using run
 
 end Quic.StreamFind.X86_64

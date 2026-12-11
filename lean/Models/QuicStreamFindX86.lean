@@ -50,4 +50,27 @@ def observe (s : Cpu) (i : Instr) :
     | .mov size (.mem ea) _ => some (ea.addr s next, size.bytes)
     | _ => none)
 
+abbrev Event := Val × Option (Val × Nat) × Option (Val × Nat)
+
+/-- The execution can stop between blocks while composing a complete call.
+    Every taken step checks bytes at the physical instruction address. -/
+inductive Fetched (entry : Val) : Cpu → List Event → Cpu → Prop where
+  | done (s : Cpu) : Fetched entry s [] s
+  | step {s t : Cpu} {i : Instr} {tail : List Event}
+      (live : s.ms = none) (loaded : fetch entry s = some i)
+      (rest : Fetched entry (X86.step i s) tail t) :
+      Fetched entry s (observe s i :: tail) t
+
+def reads (events : List Event) : List (Val × Nat) :=
+  events.flatMap fun e => e.2.1.toList
+
+def writes (events : List Event) : List (Val × Nat) :=
+  events.flatMap fun e => e.2.2.toList
+
+def Executed (entry : Val) (s : Cpu) (offsets : List Nat) (t : Cpu)
+    (readWords writtenWords : List (Val × Nat)) : Prop :=
+  ∃ events, Fetched entry s events t ∧
+    events.map Prod.fst = offsets.map (fun n => entry + BitVec.ofNat 64 n) ∧
+    reads events = readWords ∧ writes events = writtenWords
+
 end Quic.StreamFind.X86_64

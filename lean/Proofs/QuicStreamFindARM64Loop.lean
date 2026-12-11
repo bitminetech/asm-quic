@@ -1,4 +1,5 @@
-import Proofs.QuicStreamFindARM64Steps
+import Proofs.QuicStreamFindARM64Fetch
+import Proofs.QuicStreamFindBounds
 
 namespace Quic.StreamFind.ARM64
 
@@ -27,6 +28,35 @@ def findLoop (entry : Word) : Nat → State → Option State
       if compared.pc = entry + 52#64 then some compared
       else findLoop entry fuel (executeAt entry 12 (executeAt entry 11 compared))
 
+def loopPCs (query : Word) : List Slot → List Nat
+  | [] => [16,20]
+  | slot :: tail =>
+    [16,20,24,28,32,36,40] ++ if slot.id = query then [] else [44,48] ++ loopPCs query tail
+
+def loopReads (ctx : LoopContext) (slots : List Slot) : List (Word × Nat) :=
+  scanWords ctx.state ctx.table ctx.id slots
+
+theorem loopPCs_reference (id : Word) (slots : List Slot) :
+    loopPCs id slots = (visits id slots).flatMap (fun v => perSlotPCs .linuxArm v.hit) ++
+      (if (first id slots).isNone then sentinelPCs .linuxArm else []) := by
+  induction slots with
+  | nil => rfl
+  | cons slot tail ih =>
+    by_cases hit : slot.id = id <;> simp [loopPCs, visits, first, hit, perSlotPCs] at * <;> assumption
+
+theorem fetched_retirement_bound (entry : Word) (s t : State)
+    (slots : List Slot) (readWords writtenWords : List (Word × Nat))
+    (trace : Executed entry s ([0,4,8,12] ++
+      loopPCs (s.mem.read64 (s.readReg64 (.gpr 2))) slots ++ [52,56,60]) t readWords writtenWords) :
+    ∃ events, Quic.Rd8.ARM64.Fetched (program entry) s events t ∧
+      events.length ≤ 9 * slots.length + 10 := by
+  obtain ⟨events, run, PCs, _, _⟩ := trace
+  refine ⟨events, run, ?_⟩
+  have lengths := congrArg List.length PCs
+  simp only [List.length_map] at lengths
+  rw [lengths, loopPCs_reference, ← List.append_assoc]
+  exact path_bound .linuxArm _ slots
+
 theorem findLoop_correct (entry : Word) (count : Nat)
     (ctx : LoopContext) (slots : List Slot) (links : Links ctx.readTable count slots)
     (readable : ∀ i : Word, i.toNat < count →
@@ -38,7 +68,8 @@ theorem findLoop_correct (entry : Word) (count : Nat)
     (stride : s.readReg64 (.gpr 6) = 352) :
     ∃ t, findLoop entry fuel s = some t ∧ t.pc = entry + 52#64 ∧
       t.status = .Running ∧ loopContext t = ctx ∧
-      t.readReg64 (.gpr 5) = result ctx.table ctx.id slots := by
+      t.readReg64 (.gpr 5) = result ctx.table ctx.id slots ∧
+      (HasImage entry s.mem → Executed entry s (loopPCs ctx.id slots) t (loopReads ctx slots) []) := by
   induction links generalizing s fuel with
   | empty =>
     let checked := executeAt entry 5 (executeAt entry 4 s)
@@ -47,8 +78,10 @@ theorem findLoop_correct (entry : Word) (count : Nat)
       have sent : s.readReg64 (.gpr 5) = noneWord := cursor
       rw [checkedPC, if_pos sent, pc, BitVec.add_assoc]
       rfl
-    refine ⟨checked, ?_, done, checkedLive.trans live, checkedContext.trans context, checkedCursor.trans cursor⟩
-    cases fuel <;> simp only [findLoop, show (executeAt entry 5 (executeAt entry 4 s)).pc = _ from done, if_true] <;> rfl
+    refine ⟨checked, ?_, done, checkedLive.trans live, checkedContext.trans context, checkedCursor.trans cursor, ?_⟩
+    · cases fuel <;> simp only [findLoop, show (executeAt entry 5 (executeAt entry 4 s)).pc = _ from done, if_true] <;> rfl
+    · intro imageAt
+      exact sentinel_exec entry s ⟨imageAt, live, pc⟩
   | @cons headSlot tail bound nonsentinel idAt nextAt linked ih =>
     cases fuel with
     | zero => simp at enough
@@ -97,11 +130,32 @@ theorem findLoop_correct (entry : Word) (count : Nat)
           some compared else findLoop entry fuel (executeAt entry 12 (executeAt entry 11 compared)) := by
         rw [findLoop]
         exact if_neg notDone
+      have runPrefix (imageAt : HasImage entry s.mem) :
+          Executed entry s [16,20,24,28,32,36,40] compared
+            [(ctx.address headSlot.index + 32,8)] [] := by
+        have executedCheck := sentinel_exec entry s ⟨imageAt, live, pc⟩
+        have checkedImage : HasImage entry checked.mem := by
+          change HasImage entry (loopContext checked).memory
+          rw [checkedCtx, ← congrArg LoopContext.memory context]
+          exact imageAt
+        have executedSlot := address_exec entry checked ⟨checkedImage, checkedLive.trans live, checkedAt⟩
+        have sliceImage : HasImage entry addressed.mem := by
+          rw [memory, ← congrArg LoopContext.memory context]
+          exact imageAt
+        have slotPC : addressed.pc = entry + 32#64 := by
+          rw [addressPC, checkedAt, BitVec.add_assoc]
+          rfl
+        have executedId := compare_exec entry addressed
+          ⟨sliceImage, addressLive.trans (checkedLive.trans live), slotPC⟩ allowedID
+        rw [slotAddr] at executedId
+        exact join executedCheck (join executedSlot executedId)
       by_cases hit : headSlot.id = ctx.id
       · have done := cmpAt.trans (if_pos hit)
-        refine ⟨compared, ?_, done, cmpLive, cmpCtx, ?_⟩
+        refine ⟨compared, ?_, done, cmpLive, cmpCtx, ?_, ?_⟩
         · rw [unfoldLoop, if_pos done]
         · simpa [result, first, hit] using atOffset
+        · intro imageAt
+          simpa [loopPCs, loopReads, scanWords, LoopContext.address, hit] using runPrefix imageAt
       · have notDone := cmpAt.trans (if_neg hit)
         have branch : compared.pc ≠ entry + 52#64 := by rw [notDone]; bv_omega
         have nextReadable : compared.mem.canRead (compared.readReg64 (.gpr 7) + 24) 8 = true := by
@@ -128,12 +182,21 @@ theorem findLoop_correct (entry : Word) (count : Nat)
         have nextStride : next.readReg64 (.gpr 6) = 352 := by
           rw [nextEq]
           exact comparedStride.trans (addressStride.trans (checkedStride.trans stride))
-        obtain ⟨out, run, outPC, outLive, outContext, outWord⟩ :=
+        obtain ⟨out, run, outPC, outLive, outContext, outWord, trace⟩ :=
           ih fuel enoughTail next nextContext nextLive nextPC nextIndex nextStride
-        refine ⟨out, ?_, outPC, outLive, outContext, ?_⟩
+        refine ⟨out, ?_, outPC, outLive, outContext, ?_, ?_⟩
         · rw [unfoldLoop, if_neg branch]
           exact run
         · simpa [result, first, hit] using outWord
+        · intro imageAt
+          have cmpImage : HasImage entry compared.mem := by
+            rw [cmpMem, ← congrArg LoopContext.memory context]
+            exact imageAt
+          have nextImage : HasImage entry next.mem := by rw [nextEq]; exact cmpImage
+          have followed := next_exec entry compared ⟨cmpImage, cmpLive, notDone⟩ nextReadable
+          rw [cmpAddress] at followed
+          simpa only [loopPCs, loopReads, scanWords, LoopContext.address, if_neg hit, List.cons_append, List.nil_append] using
+            join (runPrefix imageAt) (join followed (trace nextImage))
 
 def entryContext (s : State) : LoopContext :=
   {loopContext s with
@@ -158,11 +221,16 @@ theorem runLeaf_correct (entry : Word) (count : Nat) (slots : List Slot) (s : St
       s.mem.canRead ((entryContext s).address i + 24) 8 = true) :
     ∃ t, runLeaf entry count s = some t ∧ t.status = .Running ∧
       t.readReg64 (.gpr 0) = 0 ∧ t.pc = s.readReg64 (.gpr 30) ∧ t.sp = s.sp ∧
-      t.mem = s.mem.write64 (s.readReg64 (.gpr 3)) (result (entryContext s).table (entryContext s).id slots) := by
+      t.mem = s.mem.write64 (s.readReg64 (.gpr 3)) (result (entryContext s).table (entryContext s).id slots) ∧
+      (HasImage entry s.mem →
+        (∀ i j, i < 64 → j < 8 → entry + BitVec.ofNat 64 i ≠ s.readReg64 (.gpr 3) + BitVec.ofNat 64 j) →
+        Executed entry s ([0,4,8,12] ++ loopPCs (entryContext s).id slots ++ [52,56,60]) t
+          ([(s.readReg64 (.gpr 0) + 928,8),(s.readReg64 (.gpr 1),8),(s.readReg64 (.gpr 2),8)] ++
+            loopReads (entryContext s) slots) [(s.readReg64 (.gpr 3),8)]) := by
   let ready := loadInputs entry s
   obtain ⟨ctx, state, atLoop, cursor, stride⟩ := initial_words entry s tableOK headOK idOK
   rw [pc] at atLoop
-  obtain ⟨resolved, walk, _, resolvedLive, resolvedCtx, offset⟩ :=
+  obtain ⟨resolved, walk, resolvedPC, resolvedLive, resolvedCtx, offset, trace⟩ :=
     findLoop_correct entry count (entryContext s) slots valid.linked readable count (length_bound_of_acyclic valid.linked valid.acyclic)
       ready ctx (state.trans live) atLoop (cursor.trans headWord) stride
   have mem : resolved.mem = s.mem := congrArg LoopContext.memory resolvedCtx
@@ -174,10 +242,23 @@ theorem runLeaf_correct (entry : Word) (count : Nat) (slots : List Slot) (s : St
     exact outputOK
   obtain ⟨status, running, sp, continuation, stored⟩ := output_return entry resolved writable
   refine ⟨returnResult entry resolved, ?_, running.trans resolvedLive, status,
-    continuation.trans link, sp.trans stack, ?_⟩
+    continuation.trans link, sp.trans stack, ?_, ?_⟩
   · unfold runLeaf
     rw [walk]
     rfl
   · rw [stored, mem, output, offset]
+  · intro imageAt separate
+    have loaded : readyAt entry s 0 := ⟨imageAt, live, by simpa using pc⟩
+    have executedPrologue := entry_exec entry s loaded tableOK headOK idOK
+    have readyImage : HasImage entry ready.mem := by
+      change HasImage entry (loopContext ready).memory
+      rw [ctx]
+      exact imageAt
+    have resolvedImage : HasImage entry resolved.mem := by rw [mem]; exact imageAt
+    have apart : ∀ i j, i < 64 → j < 8 →
+        entry + BitVec.ofNat 64 i ≠ resolved.readReg64 (.gpr 3) + BitVec.ofNat 64 j := by rw [output]; exact separate
+    have returned := return_exec entry resolved ⟨resolvedImage, resolvedLive, resolvedPC⟩ writable apart
+    rw [output] at returned
+    simpa using join (join executedPrologue (trace readyImage)) returned
 
 end Quic.StreamFind.ARM64
