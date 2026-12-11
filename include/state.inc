@@ -255,6 +255,17 @@
 
 /* ---------------------------------------------------------------- Sent packets */
 
+/* quic_frame_ack: docs/reference/packets.md#function-quic_frame_ack. */
+.set QFA_CONN, 0                     /* state-relative offset of a live connection */
+.set QFA_SPACE, 8                    /* packet number space */
+.set QFA_TYPE, 16                    /* decoded frame type: ACK or ACK_ECN */
+.set QFA_FIRST, 24                   /* scratch-relative frame cursor */
+.set QFA_END, 32                     /* scratch-relative packet end */
+.set QFA_SIZE, 40
+.set QFA_NEXT, 0                     /* scratch-relative next cursor, zero if truncated */
+.set QFA_ERROR, 8                    /* wire outcome, zero on success */
+.set QFA_RESULT_SIZE, 16
+
 /* quic_on_ack(state, request, ranges): docs/reference/recovery.md#function-quic_on_ack. */
 .set QOA_CONN, 0                      /* state-relative offset of a live connection */
 .set QOA_SPACE, 8                     /* packet number space */

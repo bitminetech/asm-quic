@@ -809,8 +809,11 @@ END_FUNCTION quic_try_open
  * PING, ACK, CRYPTO and CONNECTION_CLOSE only (section 12.4).
  * s1 the connection, s2 position, s3 end, s4 space, s5 ack-eliciting, s6 type.
  */
+.set QFA_CALL, FL + V2_CALL_FRAME + COPY_LOCALS
+.set QFA_CALL_FRAME, ((QFA_SIZE + QFA_RESULT_SIZE + 15) & -16)
+
 LOCAL_FUNCTION quic_frames
-    ENTER   V2_CALL_FRAME + COPY_LOCALS
+    ENTER   V2_CALL_FRAME + COPY_LOCALS + QFA_CALL_FRAME
     mv      s2, a0
     add     s3, a0, a1
     mv      s4, a2
@@ -887,12 +890,24 @@ LOCAL_FUNCTION quic_frames
     li      t0, 0x1E
     beq     s6, t0, 39f
     j       81f
-20: mv      a0, s2                          # ACK
-    mv      a1, s3
-    mv      a2, s4
-    mv      a3, s6
+20: addi    a1, sp, QFA_CALL                # ACK
+    sub     t0, s1, s9
+    sd      t0, QFA_CONN(a1)
+    sd      s4, QFA_SPACE(a1)
+    sd      s6, QFA_TYPE(a1)
+    sub     t0, s2, s10
+    sd      t0, QFA_FIRST(a1)
+    sub     t0, s3, s10
+    sd      t0, QFA_END(a1)
+    mv      a0, s9
+    mv      a2, s10
+    addi    a3, a1, QFA_SIZE
     call    quic_frame_ack
-    j       60f
+    ld      a1, (QFA_CALL + QFA_SIZE + QFA_ERROR)(sp)
+    bnez    a1, 98f
+    ld      s2, (QFA_CALL + QFA_SIZE + QFA_NEXT)(sp)
+    add     s2, s2, s10
+    j       1b
 21: mv      a0, s2                          # RESET_STREAM
     mv      a1, s3
     call    quic_v3
@@ -1042,7 +1057,7 @@ LOCAL_FUNCTION quic_frames
 97: j       99f
 98: mv      a0, a1
 99: mv      a1, s5
-    LEAVE   V2_CALL_FRAME + COPY_LOCALS
+    LEAVE   V2_CALL_FRAME + COPY_LOCALS + QFA_CALL_FRAME
 END_FUNCTION quic_frames
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
@@ -1088,18 +1103,25 @@ LOCAL_FUNCTION quic_v3
 9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_v3
 
-/*
- * quic_frame_ack(p, end, space, type) -> a0 the position after the ACK frame
- * or 0; a1 0 or the error. See docs/reference/packets.md#function-quic_frame_ack.
- * s1 the connection, s2 position, s3 end, s4 space, s5 ranges, s6 count, s7 smallest so far, s8 ranges written.
+/* quic_frame_ack(state, request, scratch, result) -> status.
+ * See docs/reference/packets.md#function-quic_frame_ack.
  */
+.set QFA_OUT_SLOT, FL + V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
-    mv      s2, a0
-    mv      s3, a1
-    mv      s4, a2
-    sd      a3, (SC_FRAME + 32)(s10)
+    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
+    mv      s9, a0
+    mv      s10, a2
+    ld      s1, QFA_CONN(a1)
+    add     s1, s1, s9
+    ld      s4, QFA_SPACE(a1)
+    ld      t0, QFA_TYPE(a1)
+    sd      t0, (SC_FRAME + 32)(s10)
     sd      zero, (SC_FRAME + 40)(s10)
+    ld      s2, QFA_FIRST(a1)
+    add     s2, s2, s10
+    ld      s3, QFA_END(a1)
+    add     s3, s3, s10
+    sd      a3, QFA_OUT_SLOT(sp)
     SCR     s5, SC_ACK_RANGES
     mv      a0, s2
     mv      a1, s3
@@ -1116,9 +1138,9 @@ LOCAL_FUNCTION quic_frame_ack
     LDX     t1, s1, C_P_ACK_EXP
     sll     t2, t0, t1
     srl     t3, t2, t1
-    beq     t0, t3, 5f
+    beq     t0, t3, 10f
     li      t2, -1                         # saturate if the shift discarded bits
-5:  sd      t2, (SC_FRAME + 24)(s10)
+10: sd      t2, (SC_FRAME + 24)(s10)
     mv      a0, s2                          # the first range
     mv      a1, s3
     QUIC_VGET_WIRE (FL)
@@ -1170,18 +1192,20 @@ LOCAL_FUNCTION quic_frame_ack
     mv      a0, s9
     mv      a2, s5
     call    quic_on_ack
-    mv      a0, s2
     li      a1, 0
+    j       5f
+6:  li      a1, ERR_FRAME_ENCODING
+    j       5f
+7:  li      a1, ERR_PROTOCOL
+5:  sub     t0, s2, s10
     j       9f
-6:  mv      a0, s2
+8:  li      t0, 0
     li      a1, ERR_FRAME_ENCODING
-    j       9f
-7:  mv      a0, s2
-    li      a1, ERR_PROTOCOL
-    j       9f
-8:  li      a0, 0
-    li      a1, 0
-9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
+9:  ld      t1, QFA_OUT_SLOT(sp)
+    sd      t0, QFA_NEXT(t1)
+    sd      a1, QFA_ERROR(t1)
+    li      a0, QUIC_OK
+    LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
 END_FUNCTION quic_frame_ack
 
 /*

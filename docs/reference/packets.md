@@ -638,17 +638,27 @@ Handles an ACK frame.
 ### Signature
 
 ```
-quic_frame_ack(p, end, space, type) -> (next, error)
+quic_frame_ack(state, request, scratch, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | frame cursor immediately after the type in the authenticated packet plaintext |
-| `end` | input | one past the accessible packet plaintext, with at most 1,504 bytes from `p` |
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
-| `type` | input | u64: 0x02 or 0x03 |
+| `state` | state | portable QUIC state containing a live connection |
+| `request` | input | aligned 40-byte ACK parser request |
+| `scratch` | scratch | aligned 14,336-byte scratch for the active receive operation |
+| `result` | output | aligned 16-byte ACK parser outcome |
+
+The request contains five u64 fields in order. The fields are the
+state-relative connection offset, packet number space (0 Initial, 1
+Handshake, 2 Application), frame type (0x02 or 0x03), scratch-relative cursor
+immediately after the type, and scratch-relative packet end. The cursor and
+end delimit at most 1,504 accessible bytes of authenticated plaintext.
+
+The result consists of two u64 fields, the scratch-relative next cursor and
+the transport error. The status is zero for all outcomes under the declared
+requirements.
 
 ### Requirements
 
@@ -671,7 +681,7 @@ quic_frame_ack(p, end, space, type) -> (next, error)
 - Scales the ACK delay by two to the negotiated exponent in microseconds,
   saturating at the largest unsigned 64-bit value.
 - Returns the next cursor and zero on success. Returns a zero cursor and
-  zero error for a truncated field. Returns FRAME_ENCODING_ERROR after the
+  FRAME_ENCODING_ERROR for a truncated field. Returns FRAME_ENCODING_ERROR after the
   offending field or field pair for range underflow, or PROTOCOL_VIOLATION
   after the header when its largest packet number is at or above the next
   packet number to send. Recovery is called only on success.
@@ -693,9 +703,8 @@ quic_frame_ack(p, end, space, type) -> (next, error)
 - Role: L0.
 - Symbol: `quic_frame_ack`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `p`, `end`, `space`, `type`.
+- Argument order: `state`, `request`, `scratch`, `result`.
+- Result convention: u64 status in the core ABI integer return register.
 
 ## Function `quic_frame_stream`
 

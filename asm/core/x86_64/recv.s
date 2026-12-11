@@ -806,8 +806,11 @@ END_FUNCTION quic_try_open
  * PING, ACK, CRYPTO and CONNECTION_CLOSE only (section 12.4).
  * rbx the connection, rbp position, r12 end, r13 space, X23 ack-eliciting, X24 type.
  */
+.set QFA_CALL, 32 + V2_CALL_FRAME
+.set QFA_CALL_FRAME, ((QFA_SIZE + QFA_RESULT_SIZE + 15) & -16)
+
 LOCAL_FUNCTION quic_frames
-    ENTER   V2_CALL_FRAME
+    ENTER   V2_CALL_FRAME + QFA_CALL_FRAME
     mov     %rdi, %rbp
     lea     (%rdi,%rsi), %r12
     mov     %rdx, %r13
@@ -888,12 +891,29 @@ LOCAL_FUNCTION quic_frames
     cmp     $0x1E, %rdx
     je      39f
     jmp     81f
-20: mov     %rbp, %rdi                      /* ACK */
-    mov     %r12, %rsi
-    mov     %r13, %rdx
-    mov     X24(%rsp), %rcx
+20: lea     QFA_CALL(%rsp), %rsi            /* ACK */
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, QFA_CONN(%rsi)
+    mov     %r13, QFA_SPACE(%rsi)
+    mov     X24(%rsp), %rax
+    mov     %rax, QFA_TYPE(%rsi)
+    mov     %rbp, %rax
+    sub     %r14, %rax
+    mov     %rax, QFA_FIRST(%rsi)
+    mov     %r12, %rax
+    sub     %r14, %rax
+    mov     %rax, QFA_END(%rsi)
+    mov     %r15, %rdi
+    mov     %r14, %rdx
+    lea     QFA_SIZE(%rsi), %rcx
     call    quic_frame_ack
-    jmp     60f
+    mov     (QFA_CALL + QFA_SIZE + QFA_ERROR)(%rsp), %rdx
+    test    %rdx, %rdx
+    jnz     98f
+    mov     (QFA_CALL + QFA_SIZE + QFA_NEXT)(%rsp), %rbp
+    add     %r14, %rbp
+    jmp     1b
 21: mov     %rbp, %rdi                      /* RESET_STREAM */
     mov     %r12, %rsi
     call    quic_v3
@@ -1058,7 +1078,7 @@ LOCAL_FUNCTION quic_frames
     jmp     99f
 98: mov     %rdx, %rax
 99: mov     X23(%rsp), %rdx
-    LEAVE   V2_CALL_FRAME
+    LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME
 END_FUNCTION quic_frames
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
@@ -1109,19 +1129,25 @@ LOCAL_FUNCTION quic_v3
 9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_v3
 
-/*
- * quic_frame_ack(p, end, space, type) -> rax the position after the ACK frame
- * or 0; rdx 0 or the error. See docs/reference/packets.md#function-quic_frame_ack.
- * rbx the connection, rbp position, r12 end, r13 space, X23 ranges, X24 count,
- * X25 smallest so far, X26 ranges written.
+/* quic_frame_ack(state, request, scratch, result) -> status.
+ * See docs/reference/packets.md#function-quic_frame_ack.
  */
+.set QFA_OUT_SLOT, 32 + V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    mov     %rdx, %r13
-    mov     %rcx, (SC_FRAME + 32)(%r14)
+    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
+    mov     %rdi, %r15
+    mov     %rdx, %r14
+    mov     QFA_CONN(%rsi), %rbx
+    add     %r15, %rbx
+    mov     QFA_SPACE(%rsi), %r13
+    mov     QFA_TYPE(%rsi), %rax
+    mov     %rax, (SC_FRAME + 32)(%r14)
     movq    $0, (SC_FRAME + 40)(%r14)
+    mov     QFA_FIRST(%rsi), %rbp
+    add     %r14, %rbp
+    mov     QFA_END(%rsi), %r12
+    add     %r14, %r12
+    mov     %rcx, QFA_OUT_SLOT(%rsp)
     lea     SC_ACK_RANGES(%r14), %rax
     mov     %rax, X23(%rsp)
     mov     %rbp, %rdi
@@ -1213,18 +1239,21 @@ LOCAL_FUNCTION quic_frame_ack
     mov     %r15, %rdi
     mov     X23(%rsp), %rdx
     call    quic_on_ack
-    mov     %rbp, %rax
     xor     %edx, %edx
-    jmp     9f
-6:  mov     %rbp, %rax
-    mov     $ERR_FRAME_ENCODING, %edx
-    jmp     9f
-7:  mov     %rbp, %rax
-    mov     $ERR_PROTOCOL, %edx
+    jmp     5f
+6:  mov     $ERR_FRAME_ENCODING, %edx
+    jmp     5f
+7:  mov     $ERR_PROTOCOL, %edx
+5:  mov     %rbp, %rax
+    sub     %r14, %rax
     jmp     9f
 8:  xor     %eax, %eax
-    xor     %edx, %edx
-9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
+    mov     $ERR_FRAME_ENCODING, %edx
+9:  mov     QFA_OUT_SLOT(%rsp), %rcx
+    mov     %rax, QFA_NEXT(%rcx)
+    mov     %rdx, QFA_ERROR(%rcx)
+    xor     %eax, %eax
+    LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
 END_FUNCTION quic_frame_ack
 
 /*

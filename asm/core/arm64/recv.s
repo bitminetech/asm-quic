@@ -794,8 +794,11 @@ END_FUNCTION quic_try_open
  * PING, ACK, CRYPTO and CONNECTION_CLOSE only (section 12.4).
  * x19 the connection, x20 position, x21 end, x22 space, x23 ack-eliciting, x24 type.
  */
+.set QFA_CALL, 96 + V2_CALL_FRAME
+.set QFA_CALL_FRAME, ((QFA_SIZE + QFA_RESULT_SIZE + 15) & -16)
+
 LOCAL_FUNCTION quic_frames
-    ENTER   V2_CALL_FRAME
+    ENTER   V2_CALL_FRAME + QFA_CALL_FRAME
     mov     x20, x0
     add     x21, x0, x1
     mov     x22, x2
@@ -874,12 +877,21 @@ LOCAL_FUNCTION quic_frames
     cmp     x24, #0x1E
     b.eq    39f
     b       81f
-20: mov     x0, x20                         /* ACK */
-    mov     x1, x21
-    mov     x2, x22
-    mov     x3, x24
+20: add     x1, sp, #QFA_CALL               /* ACK */
+    sub     x9, x19, x27
+    stp     x9, x22, [x1, #QFA_CONN]
+    sub     x9, x20, x28
+    sub     x10, x21, x28
+    stp     x24, x9, [x1, #QFA_TYPE]
+    str     x10, [x1, #QFA_END]
+    mov     x0, x27
+    mov     x2, x28
+    add     x3, x1, #QFA_SIZE
     bl      quic_frame_ack
-    b       60f
+    ldp     x9, x1, [sp, #(QFA_CALL + QFA_SIZE)]
+    cbnz    x1, 98f
+    add     x20, x28, x9
+    b       1b
 21: mov     x0, x20                         /* RESET_STREAM */
     mov     x1, x21
     bl      quic_v3
@@ -1028,7 +1040,7 @@ LOCAL_FUNCTION quic_frames
 97: b       99f
 98: mov     x0, x1
 99: mov     x1, x23
-    LEAVE   V2_CALL_FRAME
+    LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME
 END_FUNCTION quic_frames
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
@@ -1070,17 +1082,22 @@ LOCAL_FUNCTION quic_v3
 9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_v3
 
-/*
- * quic_frame_ack(p, end, space, type) -> x0 the position after the ACK frame
- * or 0; x1 0 or the error. See docs/reference/packets.md#function-quic_frame_ack.
- * x19 the connection, x20 position, x21 end, x22 space, x23 ranges, x24 count, x25 smallest so far, x26 ranges written.
+/* quic_frame_ack(state, request, scratch, result) -> status.
+ * See docs/reference/packets.md#function-quic_frame_ack.
  */
+.set QFA_OUT_SLOT, 96 + V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
-    mov     x20, x0
-    mov     x21, x1
-    mov     x22, x2
-    stp     x3, xzr, [x28, #(SC_FRAME + 32)]
+    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
+    mov     x27, x0
+    mov     x28, x2
+    ldp     x9, x22, [x1, #QFA_CONN]
+    add     x19, x27, x9
+    ldp     x9, x10, [x1, #QFA_TYPE]
+    stp     x9, xzr, [x28, #(SC_FRAME + 32)]
+    ldr     x11, [x1, #QFA_END]
+    add     x20, x28, x10
+    add     x21, x28, x11
+    str     x3, [sp, #QFA_OUT_SLOT]
     SCR     x23, SC_ACK_RANGES
     mov     x0, x20
     mov     x1, x21
@@ -1150,18 +1167,19 @@ LOCAL_FUNCTION quic_frame_ack
     mov     x0, x27
     mov     x2, x23
     bl      quic_on_ack
-    mov     x0, x20
     mov     x1, #0
+    b       5f
+6:  mov     x1, #ERR_FRAME_ENCODING
+    b       5f
+7:  mov     x1, #ERR_PROTOCOL
+5:  sub     x9, x20, x28
     b       9f
-6:  mov     x0, x20
+8:  mov     x9, #0
     mov     x1, #ERR_FRAME_ENCODING
-    b       9f
-7:  mov     x0, x20
-    mov     x1, #ERR_PROTOCOL
-    b       9f
-8:  mov     x0, #0
-    mov     x1, #0
-9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
+9:  ldr     x10, [sp, #QFA_OUT_SLOT]
+    stp     x9, x1, [x10, #QFA_NEXT]
+    mov     x0, #QUIC_OK
+    LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE + 16
 END_FUNCTION quic_frame_ack
 
 /*
