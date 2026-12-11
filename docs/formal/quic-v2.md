@@ -102,6 +102,20 @@ with unchanged memory relative to the second-leaf return state.
 [Publication](../../lean/Proofs/QuicV2ARM64Publish.lean)
 [Epilogue and second-field rejection](../../lean/Proofs/QuicV2ARM64Reject.lean)
 
+The candidate-free ARM64 archive
+`trusted/v2-arm64-scoped-expected-8750f85/source.tar` has SHA-256
+`f127cf7e372c6049d35b562c4283a54a67c7bf733d60e05024d440d3192ec6ad`.
+The compact OLean archive under
+`quic_v2/arm64-scoped-8750f85/scoped-expected.tar.gz` has SHA-256
+`2ddbe154039b939a42543f6607bf11a58957992f1699a5b101c945caa5ec2a01`.
+Ten scoped theorem types and declaration providers matched this seal.
+Their only axioms are `propext`, `Classical.choice` and `Quot.sound`.
+Three fresh kernel replay roots each passed for
+`QuicV2ARM64FirstTruncated`, `QuicV2ARM64CopyLoop`,
+`QuicV2ARM64SecondLeaf` and `QuicV2ARM64Publish` at candidate
+`68c3164`, using the pinned ARM64 semantics and Lean 4.29.1.
+[ARM64 expected source roster](../../tests/verification/v2-arm64-scoped-expected-sources.txt)
+
 A full machine-code `equal` claim remains open. ARM64 still needs an
 entry-prologue proof and composition across the remaining transitions
 from function entry, including the full frame, rollback and public
