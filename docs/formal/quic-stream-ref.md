@@ -54,10 +54,11 @@ admissible counts, every kind byte, four additional kind values,
 five generation values, five slot values and two prior packet patterns.
 The C fixture also checks input and packet guards. The aligned fixture
 (SHA-256 `dd16163e1171a23faf961fbe548e759465f928b280235558ecc6d348ceb42f93`)
-passed on Linux x86-64, ARM64 and RV64GC. The initial fixture
-(`0856fe2e03391f2b1a7fcca8169947203534b7079257007d18aa0bbaf4e0b3cf`)
-also passed on native macOS ARM64. The runner and loop suites passed on
-those four profiles.
+passed on Linux x86-64, ARM64, RV64GC and native macOS ARM64. The Linux
+logs are in `quic-stream-ref-agent/focused-aligned-8278d27/`. The native
+macOS log has SHA-256
+`286eb91b8a752c10637ae45ab4b08127c7391e9b0441c816d74b33ebaed2cdcf`.
+The runner and loop suites passed on the same four profiles.
 
 ## Independent replay
 
