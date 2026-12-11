@@ -236,14 +236,17 @@ LOCAL_FUNCTION quic_record_sent
 END_FUNCTION quic_record_sent
 
 /*
- * quic_record_gone(record, acked): a live record leaves: bytes in flight, the
- * ack-eliciting count and its frame refs follow (quic_ref_acked or
- * quic_ref_lost).
+ * quic_record_gone(state, request): retire a live sent-ring record, update
+ * flight accounting and process its frame references in order.
  */
 LOCAL_FUNCTION quic_record_gone
     ENTER   SPACE_PTR_LOCALS
-    mv      s2, a0
-    mv      s3, a1
+    mv      s9, a0
+    ld      s1, QRG_CONN(a1)
+    ld      s2, QRG_RECORD(a1)
+    ld      s3, QRG_ACKED(a1)
+    add     s1, s9, s1
+    add     s2, s9, s2
     ld      s4, SR_INFO(s2)
     mv      t0, s4
     BICV    t0, (SRF_LIVE << 24)
@@ -283,7 +286,8 @@ LOCAL_FUNCTION quic_record_gone
 5:  addi    s7, s7, 16
     addi    s6, s6, -1
     j       3b
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  li      a0, QUIC_OK
+    LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(metadata, records) -> status. Scan the retired prefix. */
@@ -592,7 +596,14 @@ LOCAL_FUNCTION quic_on_ack
     li      t1, (SRF_ACK_BATCH << 24)
     or      t0, t0, t1
     sd      t0, SR_INFO(a0)
-52: li      a1, 1
+52: sub     t0, s1, s9
+    sub     a0, a0, s9
+    sd      t0, (FL + OA_FRAME + QRG_CONN)(sp)
+    sd      a0, (FL + OA_FRAME + QRG_RECORD)(sp)
+    li      t1, 1
+    sd      t1, (FL + OA_FRAME + QRG_ACKED)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL + OA_FRAME)
     call    quic_record_gone
     j       3b
 6:  beqz    s7, 9f
@@ -854,7 +865,13 @@ LOCAL_FUNCTION quic_detect_loss
     ld      t1, DL_SPAN(sp)
     bgeu    t1, t2, 3f
     sd      t2, DL_SPAN(sp)
-3:  li      a1, 0
+3:  sub     t0, s1, s9
+    sub     a0, a0, s9
+    sd      t0, (FL + QRG_CONN)(sp)
+    sd      a0, (FL + QRG_RECORD)(sp)
+    sd      zero, (FL + QRG_ACKED)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL)
     call    quic_record_gone
     j       1b
 5:  beqz    s8, 6f

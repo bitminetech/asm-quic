@@ -515,41 +515,65 @@ quic_record_sent(space, pn, size, flags, frames, n)
 
 ## Function `quic_record_gone`
 
-Retires a sent packet record.
+Retires a live sent-packet record after acknowledgment or loss. Flight
+accounting follows RFC 9002 Appendices B.5 and B.8. The sent-ring and
+frame-reference layouts and saturating accounting are defined by asm-quic.
 
 ### Signature
 
 ```
-quic_record_gone(record, acked)
+quic_record_gone(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `record` | input | a sent packet record |
-| `acked` | input | u64: 1 acknowledged, 0 lost |
+| `state` | state | aligned live node state, accessible through its established `ST_SIZE` bytes |
+| `request` | input | aligned 24-byte `QRG_*` value, disjoint from state and the callee stack |
+
+The request consists of three little-endian u64 words. `QRG_CONN` is the
+state-relative offset of a live connection slot. `QRG_RECORD` is the
+state-relative offset of a live record in that connection's occupied sent
+ring, from the start of a 128-byte slot. `QRG_ACKED` is 1 for acknowledgment
+or 0 for loss. Both offsets name already validated state subregions. The
+record's packet number space is 0 through 2 and its frame count is 0 through
+`SR_MAX_FRAMES` (6). The frame references and reachable connection, stream,
+and heap data obey the live node invariants and the frame-handler entry
+requirements. A stale stream reference is permitted.
 
 ### Function does
 
-- Updates the bytes in flight and the ack-eliciting count.
-- Hands each frame ref to `quic_ref_acked` or `quic_ref_lost`.
-
-### Function never
-
-- Makes an OS call.
+- Clears `SRF_LIVE` in the record's `SR_INFO` word, preserving every other
+  bit, including a pending `SRF_ACK_BATCH`. Preserves packet number, send
+  time, frame refs, and sent-ring head, count and order.
+- If `SRF_FLIGHT` is set, subtracts the recorded size from `C_IN_FLIGHT`,
+  saturating at zero. If `SRF_ELICIT` is set, subtracts one from
+  `SP_ELICIT` of the recorded space, saturating at zero.
+- Processes the frame refs once each in increasing record order, after
+  retirement and both counter updates. An acknowledgment uses
+  `quic_ref_acked` and loss uses `quic_ref_lost`, with the record's space.
+  Their state changes are visible to the next frame handler.
+- Returns `QUIC_OK` for every permitted call. It has no external effects.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Its own stack use, including the return address, is 112 bytes on x86-64,
+  112 bytes on ARM64 and 128 bytes on RISC-V. It calls `quic_space` at most
+  once directly and processes at most six frame references. The
+  acknowledgment handlers may traverse and free queued stream chunks.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_record_gone`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `record`, `acked`.
+- Argument order: `state`, `request`.
+- Called by `quic_on_ack` and `quic_detect_loss`. Both use a dead
+  record/space lookup area in their own stack frame for the request. The
+  frame handlers still use the connection and node state registers, which
+  `quic_record_gone` initializes from its explicit arguments and preserves
+  on return.
 
 ## Function `quic_ring_tidy`
 

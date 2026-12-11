@@ -262,6 +262,12 @@
 .set QOA_DELAY, 24                    /* decoded ACK delay in microseconds */
 .set QOA_SIZE, 32
 
+/* quic_record_gone(state, request): docs/reference/recovery.md#function-quic_record_gone. */
+.set QRG_CONN, 0                       /* state-relative offset of a live connection */
+.set QRG_RECORD, 8                     /* state-relative offset of its live sent-ring record */
+.set QRG_ACKED, 16                     /* 1 for acknowledgment, 0 for loss */
+.set QRG_SIZE, 24
+
 /* quic_detect_loss(state, request): docs/reference/recovery.md#function-quic_detect_loss. */
 .set QDL_CONN, 0                      /* state-relative offset of a live connection */
 .set QDL_SPACE, 8                     /* packet number space */

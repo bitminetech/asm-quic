@@ -248,15 +248,17 @@ LOCAL_FUNCTION quic_record_sent
 END_FUNCTION quic_record_sent
 
 /*
- * quic_record_gone(record, acked): a live record leaves: bytes in flight, the
- * ack-eliciting count and its frame refs follow (quic_ref_acked or
- * quic_ref_lost). rbp record, r12 acked, r13 its info, X23 flags, X24 refs
- * left, X25 the ref.
+ * quic_record_gone(state, request): retire a live sent-ring record, update
+ * flight accounting and process its frame references in order.
  */
 LOCAL_FUNCTION quic_record_gone
     ENTER   SPACE_PTR_LOCALS
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
+    mov     %rdi, %r15
+    mov     QRG_CONN(%rsi), %rbx
+    mov     QRG_RECORD(%rsi), %rbp
+    mov     QRG_ACKED(%rsi), %r12
+    add     %r15, %rbx
+    add     %r15, %rbp
     mov     SR_INFO(%rbp), %r13
     mov     %r13, %rax
     and     $~(SRF_LIVE << 24), %rax
@@ -304,7 +306,8 @@ LOCAL_FUNCTION quic_record_gone
 5:  addq    $16, X25(%rsp)
     decq    X24(%rsp)
     jmp     3b
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  mov     $QUIC_OK, %eax
+    LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(metadata, records) -> status. Scan the retired prefix. */
@@ -623,8 +626,14 @@ LOCAL_FUNCTION quic_on_ack
 51: test    $(SRF_FLIGHT << 24), %rcx
     jz      52f
     orq     $(SRF_ACK_BATCH << 24), SR_INFO(%rax)
-52: mov     %rax, %rdi
-    mov     $1, %esi
+52: mov     %rbx, %rcx
+    sub     %r15, %rcx
+    sub     %r15, %rax
+    mov     %rcx, (32 + OA_FRAME + QRG_CONN)(%rsp)
+    mov     %rax, (32 + OA_FRAME + QRG_RECORD)(%rsp)
+    movq    $1, (32 + OA_FRAME + QRG_ACKED)(%rsp)
+    mov     %r15, %rdi
+    lea     (32 + OA_FRAME)(%rsp), %rsi
     call    quic_record_gone
     jmp     3b
 6:  cmpq    $0, X25(%rsp)
@@ -900,8 +909,14 @@ LOCAL_FUNCTION quic_detect_loss
     cmp     DL_SPAN(%rsp), %r8
     jbe     3f
     mov     %r8, DL_SPAN(%rsp)
-3:  mov     %rax, %rdi
-    xor     %esi, %esi
+3:  mov     %rbx, %rcx
+    sub     %r15, %rcx
+    sub     %r15, %rax
+    mov     %rcx, (32 + QRG_CONN)(%rsp)
+    mov     %rax, (32 + QRG_RECORD)(%rsp)
+    movq    $0, (32 + QRG_ACKED)(%rsp)
+    mov     %r15, %rdi
+    lea     (32)(%rsp), %rsi
     call    quic_record_gone
     jmp     1b
 5:  cmpq    $0, X26(%rsp)
