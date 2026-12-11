@@ -853,7 +853,10 @@ borrowed regions and disjoint from writable state and the callee frame.
 ### Function does
 
 - Retires the records the ranges cover as acknowledged.
-- Takes an RTT sample when the largest is newly acknowledged and an ACK-eliciting packet is among the newly acknowledged records.
+- Takes an RTT sample when the largest is newly acknowledged and an
+  ACK-eliciting packet is among the newly acknowledged live records. The
+  send time of a fresh, known non-eliciting largest packet may come from
+  retained history.
 - Detects loss before congestion-window growth, then updates the timer as needed.
 - Returns `QUIC_OK`.
 
@@ -1483,8 +1486,12 @@ Caller must
   the delay in microseconds.
 - Own the writable connection, ring, history and callee state for the call.
   Supply the chronological packet history independently of the sent ring,
-  including ACK-only packets and retired records. The active ring contains
-  all outstanding packets, including ACK-only and padding-only packets.
+  including ACK-only packets and retired records. History may represent
+  an ACK-only packet without an active ring record. Matching history and
+  ring entries use the same packet number, space, and send time.
+- Publish `QPH_NONELICITING` only for a finalized non-eliciting packet.
+  Preserve rows required for RTT sampling at or after the oldest live
+  ACK-eliciting send time, including ties and the period before first RTT.
 - Supply a finite receive clock and send times no later than that clock. Set
   `CF_CWND_UNDERUSED` from the sender's congestion-window assessment before
   processing the ACK. Action capacity, amplification limits, ring exhaustion
@@ -1496,9 +1503,12 @@ Function does
   history for every accepted range, including late acknowledgements after
   ring retirement. Detach newly acknowledged records and account for their
   frame references and flight counters.
-- Sample RTT from the frame's largest packet when it is newly acknowledged
-  and at least one newly acknowledged packet was ACK-eliciting. Initial and
-  Handshake ignore ACK delay. A backwards or sentinel clock skips the sample.
+- Count an unacknowledged, positively non-eliciting covered history row
+  as newly acknowledged. History contributes no frame retirement or flight
+  accounting. Read the send time of the frame's largest such packet before
+  setting `QPH_ACKED`. Eligibility also requires an ACK-eliciting packet
+  newly acknowledged in the live ring. Initial and Handshake ignore ACK
+  delay. A backwards or sentinel clock skips the sample.
 - Detect and account loss using the updated RTT and history before publishing
   congestion-window growth. Pass the same pre-ACK underuse assessment to
   every growth call and then retire the processed ring prefix.
@@ -1529,6 +1539,9 @@ and the pending batch bits until the growth pass consumes them. The range
 array, clock, and recovery metadata used for branches and addresses are
 public. Callers serialize recovery state and keep the live state and its
 owned extents exclusively borrowed through completion.
+
+The [verification receipt](../formal/quic-on-ack.md) describes the projection
+from retained history and the revised linked-image checks.
 
 The [ACK parser](packets.md#function-quic_frame_ack) supplies every range
 from the validated frame and saturates unrepresentable ACK delays at

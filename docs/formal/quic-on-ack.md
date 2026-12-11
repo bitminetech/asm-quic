@@ -44,10 +44,40 @@ ACK delay shift. The portable parser at `d473fdc` forwards all decoded
 ranges and saturates the delay. Its new call edge has separate
 verification obligations.
 
-RFC 9002 §5.1 also has an open production case when the largest newly
-acknowledged packet was ACK-only and a different newly acknowledged
-packet elicited an ACK. The reference uses the largest packet's send
-time. QPH currently records that timestamp, but reserve can evict its
-record before the first RTT sample or at a send-time tie. Closing the
-production case requires coordinated reserve and ACK ownership and a
-fresh proof bound to the resulting bytes.
+## RTT provenance update
+
+At `aa70b05`, an accepted range can newly acknowledge a retained
+non-eliciting history row whose ACKED bit is clear. The frame's largest
+matching row can supply the send time. A newly acknowledged live
+ACK-eliciting ring record still supplies the separate eliciting evidence.
+History contributes no additional frame retirement or flight accounting.
+
+The [retained history projection](../../lean/Proofs/QuicOnAckRTTProvenance.lean)
+checks positive provenance, freshness, coverage and the largest packet
+number. Its abstract sent collection includes history-only rows with no
+matching live ring key. An implementation-to-full-reference comparison
+requires unique keys per space, agreement on timing and classification for
+duplicated history and ring records, and retention of every history-only
+record the comparison needs. Reserve preserves rows at or after the oldest
+live ACK-eliciting send time, including ties and the period before first
+RTT. ACK-only rows outside that retained window are outside the projection
+when evicted.
+
+The [linked checks for the revised image](../../lean/Proofs/QuicOnAckProvenanceLinks.lean)
+check branch and call bytes for all seven `aa70b05` profiles. The
+[ARM64 fetched covered-row proof](../../lean/Proofs/QuicOnAckARM64Provenance.lean)
+starts after space and range matching and checks the provenance gate,
+batch flags, optional exact timestamp store, and following ACKED store.
+It leaves the eliciting flag unchanged. The rebased RTT guard separately
+checks that eliciting evidence and a finite, forward clock are required
+before using the stored timestamp. Whole-function equality and
+execution of the new x86-64 and RV64 history instructions remain open.
+The earlier fetched caller/body proofs above use the earlier image.
+
+The [focused vectors](../../tests/verification/quic_on_ack_rtt_provenance.c)
+passed against byte-identical core text on Linux x86-64, ARM64 and RV64,
+and on native macOS ARM64. They exercise the first sample, a send-time tie,
+prior ACKED history, wrong space, retired eliciting and missing provenance,
+a covered smaller row, and ACK-only batches with and without a prior ACK.
+Remote replay receipts are under `quic_on_ack_rfc/linux-focused-aa70b05`
+and `quic_on_ack_rfc/macos-arm64-focused-aa70b05`.
