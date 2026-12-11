@@ -434,4 +434,80 @@ theorem ring_time_gate (base : Word) (s : State)
   simp [cmp, read, time, State.readReg64, State.writeReg64, State.advancePC, State.setPC,
     State.setPState, RegFile.read, RegFile.write]
 
+/-- The fetched mask gate proceeds to the timestamp check exactly when both
+the LIVE and ELICIT flags are set in the packed metadata word. -/
+theorem ring_flag_gate (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 128)
+    (readable : s.mem.canRead (s.readReg64 (.gpr 12) + 16) 8 = true) :
+    let info := s.mem.read64 (s.readReg64 (.gpr 12) + 16)
+    ∃ out, ScanSteps (program base) s out ∧ out.mem = s.mem ∧ out.status = .Running ∧
+      out.pc = (if ((info >>> (24 : Nat)) &&& 3) = 3 then base + 148 else base + 160) := by
+  dsimp only
+  let info := s.mem.read64 (s.readReg64 (.gpr 12) + 16)
+  let shifted := info >>> (24 : Nat)
+  let matched := shifted &&& 3
+  let read := (s.writeReg64 (.gpr 14) info).advancePC
+  let shift := (read.writeReg64 (.gpr 14) shifted).advancePC
+  let mask := (shift.writeReg64 (.gpr 14) matched).advancePC
+  let cmp := (mask.setPState (flags matched 3)).advancePC
+  let destination := if matched = 3 then base + 148 else base + 160
+  let load : Instr := .ldr .W64 .X64 false (.gpr 14) (.Offset (.gpr 12) 16)
+  let lsr : Instr := .bitfield .W64 .UBFM (.gpr 14) (.gpr 14) 24 63
+  let keep : Instr := .logicalImm .W64 .AND (.gpr 14) (.gpr 14) 3
+  let check : Instr := .addSubImm .W64 .SUBS .xzr (.gpr 14) 3 false
+  have pcRead : read.pc = base + 132 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pcShift : shift.pc = base + 136 := by
+    change read.pc + 4 = _
+    rw [pcRead, BitVec.add_assoc]
+    rfl
+  have pcMask : mask.pc = base + 140 := by
+    change shift.pc + 4 = _
+    rw [pcShift, BitVec.add_assoc]
+    rfl
+  have pcCmp : cmp.pc = base + 144 := by
+    change mask.pc + 4 = _
+    rw [pcMask, BitVec.add_assoc]
+    rfl
+  have r := fetched image running ⟨32, by decide +kernel⟩ pc load (by decide +kernel)
+  have a := fetched (state := read) image running ⟨33, by decide +kernel⟩ pcRead lsr (by decide +kernel)
+  have b := fetched (state := shift) image running ⟨34, by decide +kernel⟩ pcShift keep (by decide +kernel)
+  have c := fetched (state := mask) image running ⟨35, by decide +kernel⟩ pcMask check (by decide +kernel)
+  have d := fetched (state := cmp) image running ⟨36, by decide +kernel⟩ pcCmp (.bCond .NE 16) (by decide +kernel)
+  have rEffect : (program base).evalInst load s = read := by
+    change s.mem.canRead (s.regs.read 12#5 + 16#64) 8 = true at readable
+    simp [load, read, info, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.readReg64, State.writeReg, readable]
+  have aEffect : (program base).evalInst lsr read = shift := by
+    simp [lsr, shift, read, shifted, Program.evalInst, execInstWithSvc, evalBitfield, show (BitfieldOp.UBFM == BitfieldOp.UBFM) = true by decide,
+      State.readReg,
+      State.readReg64, State.writeReg, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have bEffect : (program base).evalInst keep shift = mask := by
+    simp [keep, mask, shift, matched, Program.evalInst, execInstWithSvc, evalLogical, State.readReg,
+      State.readReg64, State.writeReg, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have cEffect : (program base).evalInst check mask = cmp := by
+    have value : mask.readReg64 (.gpr 14) = matched := by
+      simp [mask, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+    change (mask.setPState (flags (mask.readReg64 (.gpr 14)) 3)).advancePC = _
+    rw [value]
+  have dEffect : (program base).evalInst (.bCond .NE 16) cmp = cmp.setPC destination := by
+    change (if !(flags matched 3).z then cmp.setPC (cmp.pc + 16) else cmp.advancePC) = _
+    rw [zeroFlag]
+    by_cases ok : matched = 3
+    · simp only [ok, decide_true, Bool.not_true, Bool.false_eq_true, if_false, destination, if_true]
+      change cmp.setPC (cmp.pc + 4) = _
+      rw [pcCmp, BitVec.add_assoc]
+      rfl
+    · simp only [ok, decide_false, Bool.not_false, if_true, destination, if_false, pcCmp, BitVec.add_assoc]
+      rfl
+  rw [rEffect] at r
+  rw [aEffect] at a
+  rw [bEffect] at b
+  rw [cEffect] at c
+  rw [dEffect] at d
+  exact ⟨cmp.setPC destination, .next r (.next a (.next b (.next c (.next d (.done _))))),
+    rfl, running, rfl⟩
+
 end Quic.HistoryReserve.ARM64
