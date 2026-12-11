@@ -253,6 +253,7 @@
  * quic_put24 (L0): v, dst; requirements: docs/reference/node.md#function-quic_put24.
  * quic_nonce (L0): keys, pn, dst; requirements: docs/reference/packet-protection.md#function-quic_nonce.
  * quic_der_digits (L0): p, n, number; requirements: docs/reference/certificates.md#function-quic_der_digits.
+ * quic_cid_is (L0): p, n, cid, equal; requirements: docs/reference/tls.md#function-quic_cid_is; calls quic_equal.
  * quic_bytes_is (L0): p, n, q, m, equal; requirements: docs/reference/certificates.md#function-quic_bytes_is; calls quic_equal.
  *
  * | Function           | Role | Arguments                                     | Requirements                        | Allowed calls |

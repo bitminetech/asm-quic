@@ -249,9 +249,12 @@ LOCAL_FUNCTION quic_conn_find_odcid
     cmp     x9, x21
     b.ne    1b
     mov     x0, x19
-    mov     x1, x20
+    str     x20, [sp, #(96 + CONN_PTR_LOCALS)]
+    add     x1, sp, #(96 + CONN_PTR_LOCALS)
     add     x2, x24, #C_ODCID
+    add     x3, sp, #(104 + CONN_PTR_LOCALS)
     bl      quic_cid_is
+    ldr     x0, [sp, #(104 + CONN_PTR_LOCALS)]
     cbz     x0, 1b
     add     x0, x24, #C_ADDR
     mov     x1, x22

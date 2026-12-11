@@ -831,13 +831,23 @@ LOCAL_FUNCTION quic_tp_write
 9:  LEAVE   COPY_LOCALS, 64
 END_FUNCTION quic_tp_write
 
-/* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */
+/* quic_cid_is(p, n, cid, equal) -> status.
+ * Pass valid equal lengths to quic_equal. Other lengths produce a mismatch. */
 LOCAL_FUNCTION quic_cid_is
-    ENTER   32
-    ldr     x3, [x2, #QUIC_CID_LENGTH]
-    add     x2, x2, #QUIC_CID_ID
-    BYTES_IS (96)
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    ldr     x5, [x1]
+    ldr     x6, [x2, #QUIC_CID_LENGTH]
+    cmp     x5, x6
+    b.ne    1f
+    cmp     x5, #QUIC_CID_MAX
+    b.hi    1f
+    mov     x5, x1
+    add     x1, x2, #QUIC_CID_ID
+    mov     x2, x5
+    b       quic_equal
+1:  str     xzr, [x3]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_cid_is
 
 /*
@@ -847,7 +857,7 @@ END_FUNCTION quic_cid_is
  * x19 the connection; x21 position, x22 end, x23 seen bits, x24 id, x25 length, x26 the value end.
  */
 LOCAL_FUNCTION quic_tp_read
-    ENTER   VGET_FRAME
+    ENTER   VGET_FRAME + 16
     mov     x21, x0
     mov     x22, x1
     mov     x23, #0
@@ -967,9 +977,12 @@ LOCAL_FUNCTION quic_tp_read
 10: ldr     x9, [x19, #C_ROLE]              /* original_destination_connection_id: from a server */
     cbnz    x9, 8f
     mov     x0, x21
-    mov     x1, x25
+    str     x25, [sp, #(96 + VGET_FRAME)]
+    add     x1, sp, #(96 + VGET_FRAME)
     add     x2, x19, #C_ODCID
+    add     x3, sp, #(104 + VGET_FRAME)
     bl      quic_cid_is
+    ldr     x0, [sp, #(104 + VGET_FRAME)]
     cbz     x0, 8f
     b       6f
 12: ldr     x9, [x19, #C_ROLE]              /* stateless_reset_token: from a server */
@@ -989,9 +1002,12 @@ LOCAL_FUNCTION quic_tp_read
     cbnz    x9, 8f
     b       6f
 15: mov     x0, x21                         /* initial_source_connection_id */
-    mov     x1, x25
+    str     x25, [sp, #(96 + VGET_FRAME)]
+    add     x1, sp, #(96 + VGET_FRAME)
     add     x2, x19, #C_ISCID
+    add     x3, sp, #(104 + VGET_FRAME)
     bl      quic_cid_is
+    ldr     x0, [sp, #(104 + VGET_FRAME)]
     cbz     x0, 8f
     b       6f
 16: ldr     x9, [x19, #C_ROLE]              /* retry_source_connection_id: from a server after a Retry */
@@ -1000,9 +1016,12 @@ LOCAL_FUNCTION quic_tp_read
     tst     x9, #CF_RETRIED
     b.eq    8f
     mov     x0, x21
-    mov     x1, x25
+    str     x25, [sp, #(96 + VGET_FRAME)]
+    add     x1, sp, #(96 + VGET_FRAME)
     add     x2, x19, #C_RSCID
+    add     x3, sp, #(104 + VGET_FRAME)
     bl      quic_cid_is
+    ldr     x0, [sp, #(104 + VGET_FRAME)]
     cbz     x0, 8f
 6:  mov     x21, x26
     b       1b
@@ -1025,7 +1044,7 @@ LOCAL_FUNCTION quic_tp_read
     mov     x0, #0
     b       9f
 8:  mov     x0, #ERR_TP
-9:  LEAVE   VGET_FRAME
+9:  LEAVE   VGET_FRAME + 16
 END_FUNCTION quic_tp_read
 
 /* ---------------------------------------------------------------- Client */

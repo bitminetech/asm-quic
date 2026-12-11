@@ -241,10 +241,12 @@ LOCAL_FUNCTION quic_conn_find_odcid
     cmp     %r12, C_SOCKET(%rax)
     jne     1b
     mov     %rbx, %rdi
-    mov     %rbp, %rsi
+    mov     %rbp, (32 + CONN_PTR_LOCALS)(%rsp)
+    lea     (32 + CONN_PTR_LOCALS)(%rsp), %rsi
     lea     C_ODCID(%rax), %rdx
+    lea     (40 + CONN_PTR_LOCALS)(%rsp), %rcx
     call    quic_cid_is
-    test    %rax, %rax
+    cmpq    $0, (40 + CONN_PTR_LOCALS)(%rsp)
     jz      1b
     mov     X24(%rsp), %rdi
     add     $C_ADDR, %rdi

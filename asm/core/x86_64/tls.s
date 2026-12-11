@@ -834,13 +834,22 @@ LOCAL_FUNCTION quic_tp_write
 9:  LEAVE   COPY_LOCALS, 64
 END_FUNCTION quic_tp_write
 
-/* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */
+/* quic_cid_is(p, n, cid, equal) -> status.
+ * Pass valid equal lengths to quic_equal. Other lengths produce a mismatch. */
 LOCAL_FUNCTION quic_cid_is
-    ENTER   32
-    mov     QUIC_CID_LENGTH(%rdx), %rcx
-    add     $QUIC_CID_ID, %rdx
-    BYTES_IS (32)
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    cmp     QUIC_CID_LENGTH(%rdx), %rax
+    jne     1f
+    cmp     $QUIC_CID_MAX, %rax
+    ja      1f
+    mov     %rsi, %rax
+    lea     QUIC_CID_ID(%rdx), %rsi
+    mov     %rax, %rdx
+    jmp     quic_equal
+1:  xor     %eax, %eax
+    mov     %rax, (%rcx)
+    ret
 END_FUNCTION quic_cid_is
 
 /*
@@ -969,10 +978,11 @@ LOCAL_FUNCTION quic_tp_read
 10: cmpq    $0, C_ROLE(%rbx)                /* original_destination_connection_id: from a server */
     jne     8f
     mov     %r12, %rdi
-    mov     X25(%rsp), %rsi
+    lea     X25(%rsp), %rsi
     lea     C_ODCID(%rbx), %rdx
+    lea     (32 + VGET_FRAME)(%rsp), %rcx
     call    quic_cid_is
-    test    %rax, %rax
+    cmpq    $0, (32 + VGET_FRAME)(%rsp)
     jz      8f
     jmp     6f
 12: cmpq    $0, C_ROLE(%rbx)                /* stateless_reset_token: from a server */
@@ -992,10 +1002,11 @@ LOCAL_FUNCTION quic_tp_read
     jne     8f
     jmp     6f
 15: mov     %r12, %rdi                      /* initial_source_connection_id */
-    mov     X25(%rsp), %rsi
+    lea     X25(%rsp), %rsi
     lea     C_ISCID(%rbx), %rdx
+    lea     (32 + VGET_FRAME)(%rsp), %rcx
     call    quic_cid_is
-    test    %rax, %rax
+    cmpq    $0, (32 + VGET_FRAME)(%rsp)
     jz      8f
     jmp     6f
 16: cmpq    $0, C_ROLE(%rbx)                /* retry_source_connection_id: from a server after a Retry */
@@ -1003,10 +1014,11 @@ LOCAL_FUNCTION quic_tp_read
     testq   $CF_RETRIED, C_FLAGS(%rbx)
     jz      8f
     mov     %r12, %rdi
-    mov     X25(%rsp), %rsi
+    lea     X25(%rsp), %rsi
     lea     C_RSCID(%rbx), %rdx
+    lea     (32 + VGET_FRAME)(%rsp), %rcx
     call    quic_cid_is
-    test    %rax, %rax
+    cmpq    $0, (32 + VGET_FRAME)(%rsp)
     jz      8f
 6:  mov     X26(%rsp), %r12
     jmp     1b

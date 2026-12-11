@@ -254,9 +254,12 @@ LOCAL_FUNCTION quic_conn_find_odcid
     ld      t0, C_SOCKET(s6)
     bne     t0, s3, 1b
     mv      a0, s1
-    mv      a1, s2
+    sd      s2, (FL + CONN_PTR_LOCALS)(sp)
+    addi    a1, sp, (FL + CONN_PTR_LOCALS)
     addi    a2, s6, C_ODCID
+    addi    a3, sp, (FL + CONN_PTR_LOCALS + 8)
     call    quic_cid_is
+    ld      a0, (FL + CONN_PTR_LOCALS + 8)(sp)
     beqz    a0, 1b
     addi    a0, s6, C_ADDR
     mv      a1, s4

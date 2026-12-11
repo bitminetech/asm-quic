@@ -837,13 +837,25 @@ LOCAL_FUNCTION quic_tp_write
 9:  LEAVE   COPY_LOCALS, 64
 END_FUNCTION quic_tp_write
 
-/* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */
+/* quic_cid_is(p, n, cid, equal) -> status.
+ * Pass valid equal lengths to quic_equal. Other lengths produce a mismatch. */
 LOCAL_FUNCTION quic_cid_is
-    ENTER   32
-    ld      a3, QUIC_CID_LENGTH(a2)
-    addi    a2, a2, QUIC_CID_ID
-    BYTES_IS (FL)
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      t0, 0(a1)
+    ld      t1, QUIC_CID_LENGTH(a2)
+    bne     t0, t1, 1f
+    li      t1, QUIC_CID_MAX
+    bgtu    t0, t1, 1f
+    mv      t0, a1
+    addi    a1, a2, QUIC_CID_ID
+    mv      a2, t0
+    j       quic_equal
+1:  sd      zero, 0(a3)
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION quic_cid_is
 
 /*
@@ -966,9 +978,12 @@ LOCAL_FUNCTION quic_tp_read
 10: ld      t0, C_ROLE(s1)                  # original_destination_connection_id: from a server
     bnez    t0, 8f
     mv      a0, s3
-    mv      a1, s7
+    sd      s7, (FL + VGET_FRAME)(sp)
+    addi    a1, sp, (FL + VGET_FRAME)
     addi    a2, s1, C_ODCID
+    addi    a3, sp, (FL + VGET_FRAME + 8)
     call    quic_cid_is
+    ld      a0, (FL + VGET_FRAME + 8)(sp)
     beqz    a0, 8f
     j       6f
 12: ld      t0, C_ROLE(s1)                  # stateless_reset_token: from a server
@@ -989,9 +1004,12 @@ LOCAL_FUNCTION quic_tp_read
     bnez    t0, 8f
     j       6f
 15: mv      a0, s3                          # initial_source_connection_id
-    mv      a1, s7
+    sd      s7, (FL + VGET_FRAME)(sp)
+    addi    a1, sp, (FL + VGET_FRAME)
     addi    a2, s1, C_ISCID
+    addi    a3, sp, (FL + VGET_FRAME + 8)
     call    quic_cid_is
+    ld      a0, (FL + VGET_FRAME + 8)(sp)
     beqz    a0, 8f
     j       6f
 16: ld      t0, C_ROLE(s1)                  # retry_source_connection_id: from a server after a Retry
@@ -1000,9 +1018,12 @@ LOCAL_FUNCTION quic_tp_read
     ANDV    t0, CF_RETRIED
     beqz    t0, 8f
     mv      a0, s3
-    mv      a1, s7
+    sd      s7, (FL + VGET_FRAME)(sp)
+    addi    a1, sp, (FL + VGET_FRAME)
     addi    a2, s1, C_RSCID
+    addi    a3, sp, (FL + VGET_FRAME + 8)
     call    quic_cid_is
+    ld      a0, (FL + VGET_FRAME + 8)(sp)
     beqz    a0, 8f
 6:  mv      s3, s8
     j       1b
