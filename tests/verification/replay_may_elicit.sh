@@ -56,3 +56,18 @@ for module in QuicMayElicit QuicMayElicitLinked "QuicMayElicit$profile"; do
 done
 leanchecker --fresh "Proofs.QuicMayElicit$profile"
 printf 'PASS fresh admission composition replay on %s\n' "$isa"
+
+if [[ "$isa" = arm64 ]]; then
+  arm_seal="$root/trusted/may-elicit-arm64-frame-expected-c935379/source.tar"
+  printf '%s  %s\n' e451cf28b540d2d1016d43875f1631e9066ecd934522bcaef7a453c1de5f68be "$arm_seal" |
+    sha256sum -c -
+  tar -xf "$arm_seal" -C "$work/source"
+  cd "$work/source/lean"
+  lean -o "$LEAN_PATH/Expected/QuicMayElicitARM64Frame.olean" Expected/QuicMayElicitARM64Frame.lean
+  printf '%s  %s\n' df8126e2145ef7b07c0ec31749193fb01583abbcba1a42f1790588892fd76798 \
+    "$LEAN_PATH/Expected/QuicMayElicitARM64Frame.olean" | sha256sum -c -
+  cd "$candidate/lean"
+  lean -s 65536 -o "$LEAN_PATH/Proofs/QuicMayElicitARM64Prefix.olean" Proofs/QuicMayElicitARM64Prefix.lean
+  leanchecker --fresh Proofs.QuicMayElicitARM64Prefix
+  printf 'PASS fresh ARM64 fetched admission prefix replay\n'
+fi

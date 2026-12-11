@@ -39,10 +39,19 @@ The dataflow theorem takes the non-ring words from its input record.
 | x86-64 | Linux, Windows, macOS | [QuicMayElicitX86_64](../../lean/Proofs/QuicMayElicitX86_64.lean) |
 | RV64GC | Linux | [QuicMayElicitRISCV64](../../lean/Proofs/QuicMayElicitRISCV64.lean) |
 
-The outer gate prefix, suffix and its callers still need fetched-execution
-proofs that establish these entry and memory premises, source the decision
-words from the correct buffers, preserve the ABI and prove the complete
-trace. The linked checks cover the assembly bytes and direct transfers.
+The [ARM64 prefix proof](../../lean/Proofs/QuicMayElicitARM64Prefix.lean)
+establishes actual execution of the first seven fetched instructions under
+the [entry requirements](../../lean/Expected/QuicMayElicitARM64Frame.lean).
+These instructions spill the frame record and all five argument pointers,
+derive the nested output pointer, preserve the original connection pointer,
+and call the ring helper with the checked continuation in the link register.
+This proof also establishes preservation of the prefix instruction bytes
+across the stack writes, under the static frame and code separation premise.
+
+The gate suffix, the x86-64 and RV64GC prefixes, and the enclosing callers
+still need fetched-execution proofs. Full composition must establish the
+ring entry premises from the gate's ABI entry, source the decision words
+from the declared buffers, preserve the ABI and prove the complete trace. The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.
 The `equal` status remains open.
@@ -105,3 +114,9 @@ theorems replayed with `leanchecker --fresh`. Their axiom audits reported
 |---|---|
 | `QuicMayElicit.olean` | `0491204b8bed2056396f15013f58ef1330ae9594a73e19322a102115a5b03bea` |
 | `QuicMayElicitLinked.olean` | `e880ecc306cd3491ba1cb9d82fa42a2e6576ea10f37d4d74132c0fa16b24aabe` |
+
+The ARM64 prefix separately passed fresh replay from the independently
+sealed source at `c935379`. Its source archive SHA-256 is
+`e451cf28b540d2d1016d43875f1631e9066ecd934522bcaef7a453c1de5f68be`, and
+`QuicMayElicitARM64Frame.olean` has SHA-256
+`df8126e2145ef7b07c0ec31749193fb01583abbcba1a42f1790588892fd76798`.
