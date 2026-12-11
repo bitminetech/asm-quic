@@ -1,15 +1,8 @@
-import Expected.QuicRangeRemoveX86Call
+import Expected.QuicRangeRemoveX86Trace
 import Proofs.QuicRangeRemoveX86Entry
 
 namespace Quic.RangeRemove.X86_64
 open X86
-
-private theorem appendSteps {p : Val} {a b c : Cpu} {n m : Nat}
-    (h : CountedSteps p n a b) (later : CountedSteps p m b c) :
-    CountedSteps p (m+n) a c := by
-  induction h with
-  | zero => exact later
-  | next f loaded _ ih => exact .next f loaded (ih later)
 
 private theorem source_eq {s : Cpu} {space : Val} {cursor : Nat}
     (small : cursor < 12) (cursorReg : (s.regs.rsi).toNat = cursor)
@@ -65,7 +58,7 @@ private structure LoopHead (base : Val) (initial : Cpu) (cursor : Nat) (s : Cpu)
 private theorem copyStep {base : Val} {initial s : Cpu} {cursor : Nat}
     (state : LoopHead base initial cursor s) (premises : CallEntry base initial)
     (small : (count initial).toNat ≤ 12) (before : cursor + 1 < (count initial).toNat) :
-    ∃ t, CountedSteps base 12 s t ∧ LoopHead base initial (cursor+1) t ∧
+    ∃ t, Traced base (iterationTrace base (rangeAddr initial.regs.rdi (cursor+1))) s t ∧ LoopHead base initial (cursor+1) t ∧
       t.mem = copyRange s.mem initial.regs.rdi cursor ∧
       (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   let space := initial.regs.rdi
@@ -85,7 +78,8 @@ private theorem copyStep {base : Val} {initial s : Cpu} {cursor : Nat}
     rw [src, dstHi]
     exact hiCode
   obtain ⟨t, steps, pc, live, mem, incr, regs⟩ :=
-    iteration base s state.image state.live state.pc premises.loopCanonical more lowApart highApart
+    iteration_traced base s state.image state.live state.pc premises.loopCanonical more lowApart highApart
+  rw [src] at steps
   have image' : HasImage base t.mem := by
     rw [mem]
     simp only [shiftRAM]
@@ -122,24 +116,23 @@ private theorem copyStep {base : Val} {initial s : Cpu} {cursor : Nat}
 private theorem allCopies {base : Val} {initial : Cpu} (fuel cursor : Nat) (s : Cpu)
     (state : LoopHead base initial cursor s) (premises : CallEntry base initial)
     (bound : (count initial).toNat ≤ 12) (last : cursor + fuel < (count initial).toNat) :
-    ∃ t, CountedSteps base (12 * fuel) s t ∧
+    ∃ t, Traced base (loopTrace base initial.regs.rdi cursor fuel) s t ∧
       LoopHead base initial (cursor + fuel) t ∧
       t.mem = copyRanges initial.regs.rdi cursor s.mem fuel ∧
       (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   induction fuel generalizing cursor s with
-  | zero => exact ⟨s, .zero s, state, rfl, fun _ _ => rfl⟩
+  | zero => exact ⟨s, .nil s, state, rfl, fun _ _ => rfl⟩
   | succ fuel ih =>
     obtain ⟨stepState, one, st, mem, reg⟩ := copyStep state premises bound (by omega)
     obtain ⟨t, steps, st', mem', reg'⟩ := ih (cursor+1) stepState st (by omega)
-    have countEq : 12 * (fuel+1) = 12 * fuel + 12 := by omega
-    refine ⟨t, countEq ▸ appendSteps one steps, ?_, ?_, fun r h => (reg' r h).trans (reg r h)⟩
+    refine ⟨t, appendTrace one steps, ?_, ?_, fun r h => (reg' r h).trans (reg r h)⟩
     · simpa only [show cursor + (fuel+1) = cursor+1+fuel by omega] using st'
     · rw [copyRanges, ← mem]
       exact mem'
-theorem call : CallExpected := by
+theorem call_traced : CallTraceExpected := by
   intro base s initial
   obtain ⟨head, entrySteps, entryMem, entryLive, entryRegs, okay, denied⟩ :=
-    entry base s initial.image initial.live initial.pc initial.rejectCanonical initial.returnCanonical
+    entry_traced base s initial.image initial.live initial.pc initial.rejectCanonical initial.returnCanonical
   let i := (index s).toNat
   let n := count s
   have ambient (r : GPR) (h : preserved r) : head.regs.get r = s.regs.get r := by
@@ -171,23 +164,13 @@ theorem call : CallExpected := by
     have target : canonical (returnAddress done) = true :=
       loopState'.returnWord.symm ▸ initial.returnCanonical
     obtain ⟨result, epilogue, ret, live, status, stack, mem, regs⟩ :=
-      exit base done loopState'.image loopState'.live loopState'.pc initial.exitCanonical target
+      exit_traced base done loopState'.image loopState'.live loopState'.pc initial.exitCanonical target
         exitTaken exitApart exitStack
-    have length : callSteps s = 14 + 12 * fuel := by
-      change (if 12 < n.toNat then 6 else if n.toNat ≤ i then 8 else _) = _
-      rw [if_neg (Nat.not_lt_of_ge small), if_neg (Nat.not_le_of_gt publicIndex)]
-    have runEntry : CountedSteps base 7 s head := by
-      change (if 12 < n.toNat then _ else if n.toNat ≤ i then _ else _) at entrySteps
-      rw [if_neg (Nat.not_lt_of_ge small), if_neg (Nat.not_le_of_gt publicIndex)] at entrySteps
-      exact entrySteps
-    have joined := appendSteps runEntry (appendSteps loopSteps epilogue)
-    have full : CountedSteps base (callSteps s) s result := by
-      rw [length, show 14 + 12 * fuel = 7 + 12 * fuel + 7 by omega]
-      exact joined
-    refine ⟨result, full, ?_, ret.trans loopState'.returnWord, ?_, live, ?_, ?_, ?_⟩
-    · rw [length]
-      dsimp [fuel]
-      omega
+    have full : Traced base (callTrace base s) s result := by
+      simp only [callTrace, if_pos (show (count s).toNat ≤ 12 ∧ (index s).toNat < (count s).toNat from valid), List.append_assoc]
+      rw [loopState'.spaceReg, loopState'.stack] at epilogue
+      exact appendTrace entrySteps (appendTrace loopSteps epilogue)
+    refine ⟨result, full, ret.trans loopState'.returnWord, ?_, live, ?_, ?_, ?_⟩
     · rw [stack, loopState'.stack]
     · rw [status]
       have permitted : (count s).toNat ≤ capacity ∧ (index s).toNat < (count s).toNat := valid
@@ -200,25 +183,50 @@ theorem call : CallExpected := by
         apply regs <;> exact preserved_ne h (by simp [preserved])
       exact same.trans ((loopRegs r h).trans (ambient r h))
   · obtain ⟨pc, stack, err⟩ := denied valid
-    have run : CountedSteps base (callSteps s) s head := by
-      change CountedSteps base (if 12 < n.toNat then 6 else if n.toNat ≤ i then 8 else 14+12*(n.toNat-1-i)) s head
-      change (if 12 < n.toNat then _ else if n.toNat ≤ i then _ else _) at entrySteps
-      change ¬(n.toNat ≤ 12 ∧ i < n.toNat) at valid
-      by_cases high : 12 < n.toNat
-      · rw [if_pos high] at ⊢ entrySteps
-        exact entrySteps
-      · have past : n.toNat ≤ i := by
-          by_cases past : n.toNat ≤ i
-          · exact past
-          · exact False.elim (valid ⟨by omega, by omega⟩)
-        rw [if_neg high, if_pos past] at ⊢ entrySteps
-        exact entrySteps
-    refine ⟨head, run, ?_, pc, stack, entryLive, ?_, ?_, ambient⟩
-    · change (if 12 < n.toNat then 6 else if n.toNat ≤ i then 8 else 14 + 12*(n.toNat-1-i)) ≤ _
-      split <;> (try split) <;> omega
+    have run : Traced base (callTrace base s) s head := by
+      simp only [callTrace, if_neg (show ¬ ((count s).toNat ≤ 12 ∧ (index s).toNat < (count s).toNat) from valid)]
+      exact entrySteps
+    refine ⟨head, run, pc, stack, entryLive, ?_, ?_, ambient⟩
     · rw [err]
       have impossible : ¬ ((count s).toNat ≤ capacity ∧ (index s).toNat < (count s).toNat) := valid
       simp [Quic.RangeRemove.status, impossible]
     · exact entryMem.trans (if_neg valid).symm
+
+private theorem loopTrace_length (base space : Val) (cursor fuel : Nat) :
+    (loopTrace base space cursor fuel).length = 12 * fuel := by
+  induction fuel generalizing cursor with
+  | zero => rfl
+  | succ fuel ih =>
+    change (iterationTrace base _ ++ loopTrace base space (cursor+1) fuel).length = _
+    rw [List.length_append, ih]
+    change 12 + 12 * fuel = _
+    omega
+
+private theorem trace_length (base : Val) (s : Cpu) :
+    (callTrace base s).length = callSteps s ∧ callSteps s ≤ 146 := by
+  unfold callTrace callSteps entryTrace
+  by_cases big : 12 < (count s).toNat
+  · have denied : ¬ ((count s).toNat ≤ 12 ∧ (index s).toNat < (count s).toNat) := by omega
+    simp [big, denied, preloadTrace, rejectTrace]
+  · by_cases past : (count s).toNat ≤ (index s).toNat
+    · have denied : ¬ ((count s).toNat ≤ 12 ∧ (index s).toNat < (count s).toNat) := by omega
+      simp [big, past, denied, preloadTrace, safeTrace, rejectTrace]
+    · have allowed : (count s).toNat ≤ 12 ∧ (index s).toNat < (count s).toNat := by omega
+      simp [big, past, allowed, preloadTrace, safeTrace, loopTrace_length, exitTrace]
+      omega
+
+theorem call : CallExpected := by
+  intro base s initial
+  obtain ⟨t, trace, rest⟩ := call_traced base s initial
+  obtain ⟨length, bound⟩ := trace_length base s
+  exact ⟨t, length ▸ traced_steps trace, bound, rest⟩
+
+theorem observed_trace : ObservedTraceExpected := by
+  intro base s t si ti space indexPtr stack counts indices returnWord
+  obtain ⟨u, runS, returnS, _⟩ := call_traced base s si
+  obtain ⟨v, runT, returnT, _⟩ := call_traced base t ti
+  have same : callTrace base s = callTrace base t := by
+    simp only [callTrace, entryTrace, preloadTrace, space, indexPtr, stack, counts, indices]
+  exact ⟨callTrace base s, u, v, runS, same.symm ▸ runT, returnS.trans (returnWord.trans returnT.symm)⟩
 
 end Quic.RangeRemove.X86_64

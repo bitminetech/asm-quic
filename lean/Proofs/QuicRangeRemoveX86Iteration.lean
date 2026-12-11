@@ -1,3 +1,4 @@
+import Expected.QuicRangeRemoveX86Trace
 import Expected.QuicRangeRemoveX86Iteration
 
 namespace Quic.RangeRemove.X86_64
@@ -41,12 +42,23 @@ private theorem fetchAt (base : Val) (s : Cpu) (off : Nat) (i : Instr)
   rw [sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound]
   exact decoded
 
-theorem nextAt {base : Val} {s t u : Cpu} {n : Nat} (off : Nat) (i : Instr)
+theorem nextTraceAt {base : Val} {s t u : Cpu} {es : List Event} {e : Event} (off : Nat) (i : Instr)
     (img : HasImage base s.mem) (live : s.ms = none) (pc : s.rip = addr base off) (bound : off < 2^64)
-    (decoded : decode (image.drop off) = some i)
-    (exec : step i s = t) (tail : CountedSteps base n t u) :
-    CountedSteps base (n+1) s u := by
-  exact .next live (fetchAt base s off i img pc bound decoded) (exec.symm ▸ tail)
+    (decoded : decode (image.drop off) = some i) (seen : observe base s off = e)
+    (exec : step i s = t) (tail : Traced base es t u) : Traced base (e::es) s u :=
+  .next pc seen live (fetchAt base s off i img pc bound decoded) (exec.symm ▸ tail)
+
+theorem traced_steps {base : Val} {es : List Event} {s t : Cpu}
+    (trace : Traced base es s t) : CountedSteps base es.length s t := by
+  induction trace with
+  | nil => exact .zero _
+  | next _ _ live loaded _ ih => exact .next live loaded ih
+
+theorem appendTrace {base : Val} {es fs : List Event} {s t u : Cpu}
+    (first : Traced base es s t) (rest : Traced base fs t u) : Traced base (es++fs) s u := by
+  induction first with
+  | nil => exact rest
+  | next pc seen live loaded _ ih => exact .next pc seen live loaded (ih rest)
 
 def move (s : Cpu) (r : GPR) (v pc : Val) : Cpu :=
   {s with regs := s.regs.set r v, rip := pc}
@@ -128,7 +140,7 @@ private theorem aluShl (s : Cpu) (live : s.ms = none) :
 
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem iteration : IterationExpected := by
+theorem iteration_traced : IterationTraceExpected := by
   intro base s image live pc canon more apartLo apartHi
   let i := s.regs.rsi + 1
   let a := rangeSource s
@@ -154,60 +166,60 @@ theorem iteration : IterationExpected := by
     simpa [p5, p4, shifted, Cpu.undefBit, move, flagsAt, p3, p2, p1] using live
   have p5pc : p5.rip = addr base 38 := addr_add base 34 4
   refine ⟨t, ?_, rfl, p5live, rfl, rfl, ?_⟩
-  · refine nextAt 22 ⟨.lea .q .r8 {base := some .rsi, disp := 1}, 4⟩ image live pc (by decide)
-      (by decide +kernel) (t := p1) ?_ ?_
+  · refine nextTraceAt 22 ⟨.lea .q .r8 {base := some .rsi, disp := 1}, 4⟩ image live pc (by decide)
+      (by decide +kernel) (t := p1) rfl ?_ ?_
     · erw [lea s .r8 .rsi 1 4 live, pc]
       exact congrArg (move s .r8 i) (addr_add base 22 4)
-    refine nextAt 26 ⟨.bin .cmp .q (.reg .r8) (.reg .rdx), 3⟩ image live rfl (by decide)
-      (by decide +kernel) (t := p2) ?_ ?_
+    refine nextTraceAt 26 ⟨.bin .cmp .q (.reg .r8) (.reg .rdx), 3⟩ image live rfl (by decide)
+      (by decide +kernel) (t := p2) rfl ?_ ?_
     · rw [cmp p1 .r8 .rdx 3 live]
       exact congrArg (flagsAt p1 (Flags.sub .q i s.regs.rdx s.flags)) (addr_add base 26 3)
-    refine nextAt 29 ⟨.jcc .ae 30, 2⟩ image live rfl (by decide)
-      (by decide +kernel) (t := p3) ?_ ?_
+    refine nextTraceAt 29 ⟨.jcc .ae 30, 2⟩ image live rfl (by decide)
+      (by decide +kernel) (t := p3) rfl ?_ ?_
     · have cf : p2.flags.cf = true := by
         change (Flags.sub .q i s.regs.rdx s.flags).cf = true
         rw [carry]
         exact decide_eq_true more
       simp [step, Cpu.stopped, show p2.ms = none from live, Op.lockIllegal, Cc.eval, cf, Cpu.setRip, p3]
       exact addr_add base 29 2
-    refine nextAt 31 ⟨.mov .q (.reg .r9) (.reg .r8), 3⟩ image live rfl (by decide)
-      (by decide +kernel) (t := p4) ?_ ?_
+    refine nextTraceAt 31 ⟨.mov .q (.reg .r9) (.reg .r8), 3⟩ image live rfl (by decide)
+      (by decide +kernel) (t := p4) rfl ?_ ?_
     · rw [mov p3 .r9 .r8 3 live]
       exact congrArg (move p3 .r9 i) (addr_add base 31 3)
-    refine nextAt 34 ⟨.shift .shl .q (.reg .r9) (.imm8 4), 4⟩ image live rfl (by decide)
-      (by decide +kernel) (t := p5) (aluShl p4 live) ?_
-    refine nextAt 38 ⟨.bin .add .q (.reg .r9) (.reg .rcx), 3⟩ image p5live p5pc (by decide)
-      (by decide +kernel) (t := p6) ?_ ?_
+    refine nextTraceAt 34 ⟨.shift .shl .q (.reg .r9) (.imm8 4), 4⟩ image live rfl (by decide)
+      (by decide +kernel) (t := p5) rfl (aluShl p4 live) ?_
+    refine nextTraceAt 38 ⟨.bin .add .q (.reg .r9) (.reg .rcx), 3⟩ image p5live p5pc (by decide)
+      (by decide +kernel) (t := p6) rfl ?_ ?_
     · erw [aluAdd p5 p5live, p5pc, show addr base 38 + 3 = addr base 41 from addr_add base 38 3]
       change move (flagsAt p5 (Flags.add .q p5.regs.r9 p5.regs.rcx p5.flags) (addr base 41)) .r9
         ((i <<< (4 : Nat)) + s.regs.rcx) (addr base 41) = _
       rw [BitVec.add_comm]
       rfl
-    refine nextAt 41 ⟨.mov .q (.reg .rax) (.mem {base := some .r9}), 3⟩ image p5live rfl (by decide)
-      (by decide +kernel) (t := p7) ?_ ?_
+    refine nextTraceAt 41 ⟨.mov .q (.reg .rax) (.mem {base := some .r9}), 3⟩ image p5live rfl (by decide)
+      (by decide +kernel) (t := p7) rfl ?_ ?_
     · erw [load p6 .rax .r9 0 3 p5live]
       change move p6 .rax (s.mem.readSize .q (a + 0#64)) (addr base 41 + 3#64) = _
       rw [BitVec.add_zero, show addr base 41 + 3#64 = addr base 44 from addr_add base 41 3]
-    refine nextAt 44 ⟨.mov .q (.mem {base := some .r9, disp := -16}) (.reg .rax), 4⟩ image p5live rfl
-      (by decide) (by decide +kernel) (t := p8) ?_ ?_
+    refine nextTraceAt 44 ⟨.mov .q (.mem {base := some .r9, disp := -16}) (.reg .rax), 4⟩ image p5live rfl
+      (by decide) (by decide +kernel) (t := p8) rfl ?_ ?_
     · erw [store p7 .rax .r9 (-16) 4 p5live]
       change memAt p7 (s.mem.writeSize .q (a + -16) first) (addr base 44 + 4#64) = _
       rw [← BitVec.sub_eq_add_neg, show addr base 44 + 4#64 = addr base 48 from addr_add base 44 4]
-    refine nextAt 48 ⟨.mov .q (.reg .rax) (.mem {base := some .r9, disp := 8}), 4⟩ image1 p5live rfl
-      (by decide) (by decide +kernel) (t := p9) ?_ ?_
+    refine nextTraceAt 48 ⟨.mov .q (.reg .rax) (.mem {base := some .r9, disp := 8}), 4⟩ image1 p5live rfl
+      (by decide) (by decide +kernel) (t := p9) rfl ?_ ?_
     · erw [load p8 .rax .r9 8 4 p5live]
       exact congrArg (move p8 .rax second) (addr_add base 48 4)
-    refine nextAt 52 ⟨.mov .q (.mem {base := some .r9, disp := -8}) (.reg .rax), 4⟩ image1 p5live rfl
-      (by decide) (by decide +kernel) (t := p10) ?_ ?_
+    refine nextTraceAt 52 ⟨.mov .q (.mem {base := some .r9, disp := -8}) (.reg .rax), 4⟩ image1 p5live rfl
+      (by decide) (by decide +kernel) (t := p10) rfl ?_ ?_
     · erw [store p9 .rax .r9 (-8) 4 p5live]
       change memAt p9 (m1.writeSize .q (a + -8) second) (addr base 52 + 4#64) = _
       rw [← BitVec.sub_eq_add_neg, show addr base 52 + 4#64 = addr base 56 from addr_add base 52 4]
-    refine nextAt 56 ⟨.mov .q (.reg .rsi) (.reg .r8), 3⟩ image2 p5live rfl (by decide)
-      (by decide +kernel) (t := p11) ?_ ?_
+    refine nextTraceAt 56 ⟨.mov .q (.reg .rsi) (.reg .r8), 3⟩ image2 p5live rfl (by decide)
+      (by decide +kernel) (t := p11) rfl ?_ ?_
     · rw [mov p10 .rsi .r8 3 p5live]
       exact congrArg (move p10 .rsi i) (addr_add base 56 3)
-    refine nextAt 59 ⟨.jmp (.rel (-39)), 2⟩ image2 p5live rfl (by decide)
-      (by decide +kernel) (t := t) ?_ (.zero _)
+    refine nextTraceAt 59 ⟨.jmp (.rel (-39)), 2⟩ image2 p5live rfl (by decide)
+      (by decide +kernel) (t := t) rfl ?_ (.nil _)
     have target : p11.rip + 2#64 + -39#64 = addr base 22 := by
       change addr base 59 + 2#64 + -39#64 = _
       unfold addr
@@ -216,5 +228,10 @@ theorem iteration : IterationExpected := by
     simp [step, Cpu.stopped, show p11.ms = none from p5live, Op.lockIllegal, Cpu.setRipChecked, target, t, canon]
   · intro r h0 h1 h2 h3
     cases r <;> first | contradiction | rfl
+
+theorem iteration : IterationExpected := by
+  intro base s image live pc canon more apartLo apartHi
+  obtain ⟨t, trace, rest⟩ := iteration_traced base s image live pc canon more apartLo apartHi
+  exact ⟨t, traced_steps trace, rest⟩
 
 end Quic.RangeRemove.X86_64

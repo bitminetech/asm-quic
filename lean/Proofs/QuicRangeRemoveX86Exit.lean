@@ -1,3 +1,4 @@
+import Expected.QuicRangeRemoveX86Trace
 import Expected.QuicRangeRemoveX86Exit
 import Proofs.QuicRangeRemoveX86Iteration
 
@@ -36,7 +37,7 @@ theorem retStore (s : Cpu) (p v : Val) (apart : StackApart s p) :
   exact apart _ hi
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem exit : ExitExpected := by
+theorem exit_traced : ExitTraceExpected := by
   intro base s image live pc canon dest done apart stackApart
   let i := s.regs.rsi+1
   let value := s.regs.rdx-1
@@ -53,16 +54,16 @@ theorem exit : ExitExpected := by
   have p6Live : p6.ms = none := by
     simpa [p6, clear, Cpu.undefBit, p5, p4, p3, p2, p1, move, flagsAt, memAt] using live
   refine ⟨t, ?_, rfl, p6Live, rfl, rfl, rfl, ?_⟩
-  · refine nextAt 22 ⟨.lea .q .r8 {base := some .rsi, disp := 1}, 4⟩ image live pc (by decide)
-      (by decide +kernel) (t := p1) ?_ ?_
+  · refine nextTraceAt 22 ⟨.lea .q .r8 {base := some .rsi, disp := 1}, 4⟩ image live pc (by decide)
+      (by decide +kernel) (t := p1) rfl ?_ ?_
     · erw [lea s .r8 .rsi 1 4 live, pc]
       exact congrArg (move s .r8 i) (addr_add base 22 4)
-    refine nextAt 26 ⟨.bin .cmp .q (.reg .r8) (.reg .rdx), 3⟩ image live rfl (by decide)
-      (by decide +kernel) (t := p2) ?_ ?_
+    refine nextTraceAt 26 ⟨.bin .cmp .q (.reg .r8) (.reg .rdx), 3⟩ image live rfl (by decide)
+      (by decide +kernel) (t := p2) rfl ?_ ?_
     · rw [cmp p1 .r8 .rdx 3 live]
       exact congrArg (flagsAt p1 (Flags.sub .q i s.regs.rdx s.flags)) (addr_add base 26 3)
-    refine nextAt 29 ⟨.jcc .ae 30, 2⟩ image live rfl (by decide)
-      (by decide +kernel) (t := p3) ?_ ?_
+    refine nextTraceAt 29 ⟨.jcc .ae 30, 2⟩ image live rfl (by decide)
+      (by decide +kernel) (t := p3) rfl ?_ ?_
     · have cf : p2.flags.cf = false := by
         change (Flags.sub .q i s.regs.rdx s.flags).cf = false
         rw [carry]
@@ -73,23 +74,28 @@ theorem exit : ExitExpected := by
         bv_omega
       simp [step, Cpu.stopped, show p2.ms = none from live, Op.lockIllegal, Cc.eval, cf,
         Cpu.setRipChecked, target, canon, p3]
-    refine nextAt 61 ⟨.un .dec .q (.reg .rdx), 3⟩ image live rfl (by decide)
-      (by decide +kernel) (t := p4) ?_ ?_
+    refine nextTraceAt 61 ⟨.un .dec .q (.reg .rdx), 3⟩ image live rfl (by decide)
+      (by decide +kernel) (t := p4) rfl ?_ ?_
     · rw [decrement p3 live]
       change move (flagsAt p3 (Flags.dec .q s.regs.rdx p3.flags) (addr base 61+3)) .rdx value (addr base 61+3) = _
       rw [show addr base 61+3 = addr base 64 from addr_add base 61 3]
-    refine nextAt 64 ⟨.mov .q (.mem {base := some .rdi, disp := 72}) (.reg .rdx), 4⟩ image live rfl
-      (by decide) (by decide +kernel) (t := p5) ?_ ?_
+    refine nextTraceAt 64 ⟨.mov .q (.mem {base := some .rdi, disp := 72}) (.reg .rdx), 4⟩ image live rfl
+      (by decide) (by decide +kernel) (t := p5) rfl ?_ ?_
     · erw [store p4 .rdx .rdi 72 4 live]
       exact congrArg (memAt p4 m) (addr_add base 64 4)
-    refine nextAt 68 ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ image' live rfl (by decide)
-      (by decide +kernel) (t := p6) (clearStatus p5 live) ?_
-    refine nextAt 70 ⟨.ret, 1⟩ image' p6Live (addr_add base 68 2) (by decide)
-      (by decide +kernel) (t := t) ?_ (.zero _)
+    refine nextTraceAt 68 ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ image' live rfl (by decide)
+      (by decide +kernel) (t := p6) rfl (clearStatus p5 live) ?_
+    refine nextTraceAt 70 ⟨.ret, 1⟩ image' p6Live (addr_add base 68 2) (by decide)
+      (by decide +kernel) (t := t) rfl ?_ (.nil _)
     have agree : p6.mem.readSize .q p6.regs.rsp = returnAddress s := retStore s p value stackApart
     rw [ret p6 p6Live (by rw [agree]; exact dest), agree]
     rfl
   · intro r h0 h1 h2 h3
     cases r <;> first | contradiction | rfl
+
+theorem exit : ExitExpected := by
+  intro base s image live pc canon dest done apart stackApart
+  obtain ⟨t, trace, rest⟩ := exit_traced base s image live pc canon dest done apart stackApart
+  exact ⟨t, traced_steps trace, rest⟩
 
 end Quic.RangeRemove.X86_64
