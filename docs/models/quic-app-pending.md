@@ -1,0 +1,52 @@
+# quic_app_pending
+
+RFC 9002 §7.8 limits congestion window growth when the sender has unused
+congestion window because of application or flow control limits. The sender can
+query Application frame work independently of current congestion admission.
+
+## ABI
+
+- Role L0. Core ABI in asm-standard at
+  `0db3e07f58a9ba89c5b6a46925b179de265ee7e8`, §6.
+- Inputs in order: `state` is the read-only portable QUIC state.
+  `connection_offset` points to the aligned little-endian 8-byte offset of
+  a live connection in that state. `mode` points to an aligned little-endian
+  8-byte selector. Zero selects the existing delayed ACK piggyback heuristic.
+  Any nonzero value selects the sendability check.
+- Output: `pending` points to an exclusively writable, disjoint, aligned
+  little-endian 8-byte word. The value is 0 or 1.
+- Status is `QUIC_OK`. The call preserves the inputs and all other state.
+  The state must be well formed and include an in-bounds, acyclic stream list
+  owned by the connection with valid slot indices. Callers synchronize access
+  to the borrowed state and output.
+- A leaf with no calls or OS operations. x86-64 consumes the incoming return
+  slot. ARM64 and RISC-V use no stack.
+
+## Requirements
+
+The sendability check requires an active connection with Application TX keys
+installed and the Application space not discarded. In that state it reports
+whether the connection has a queued HANDSHAKE_DONE, PATH_RESPONSE,
+RETIRE_CONNECTION_ID, MAX_DATA, MAX_STREAMS or keepalive PING, or any eligible
+stream can send a frame. A stream needs an assigned ID. RESET_STREAM and
+STOP_SENDING count independently of data. MAX_STREAM_DATA counts only while
+the receive side is open. A reset send side has no data or FIN work.
+Otherwise, nonempty lost ranges are eligible independently of current flow
+credit. New bytes require both connection and stream credit. An unsent or
+lost FIN is eligible at the written offset after all new bytes have been sent,
+even with zero byte credit.
+
+The caller must independently establish active state and usable Application
+TX keys before using an empty result as evidence of application or flow
+control underuse. This query excludes PTO-only probes, CRYPTO, ACK, packet
+space, anti-amplification, history or action capacity, and congestion credit.
+The sender must independently account for CRYPTO and PTO work.
+
+The delayed ACK heuristic retains the original connection flags and retire
+check, and the original optimistic stream check for assigned IDs. This mode
+has no state, TX key or flow-credit gate. Its existing caller already performs
+packet-space checks.
+
+The source of the frame and layout requirements is asm-quic at `29b0409c`,
+in `include/state.inc` and the send functions. The external requirement is
+[RFC 9002 §7.8](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.8).
