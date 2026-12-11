@@ -15,17 +15,22 @@ def program (base : Word) (jump : BitVec 32) : Program := Program.ofWords base (
 
 def site (base : Word) (index : Nat) : Word := base + BitVec.ofNat 64 (4 * index)
 
+def HasImage (base : Word) (jump : BitVec 32) (m : Memory) : Prop :=
+  ∀ index : Fin 12,
+    let pc := site base index.val
+    pc.toNat % 4 = 0 ∧ m.canExec pc 4 = true ∧
+      m.read32 pc = (words jump)[index.val]'(by simpa [words] using index.isLt)
+
 structure Entry (base : Word) (jump : BitVec 32) (delta : Word) (s : State) : Prop where
   pc : s.pc = base
   running : s.status = .Running
-  image : ∀ index : Fin 12,
-    let pc := site base index.val
-    pc.toNat % 4 = 0 ∧ s.mem.canExec pc 4 = true ∧
-      s.mem.read32 pc = (words jump)[index.val]'(by simpa [words] using index.isLt)
+  image : HasImage base jump s.mem
   jumpDecode : decode jump = some (.b delta)
   firstRead : s.mem.canRead (s.readReg64 .x1) 8 = true
   secondRead : s.mem.canRead (s.readReg64 .x3) 8 = true
   outputWrite : s.mem.canWrite (s.readReg64 .x4) 8 = true
+  outputApart : ∀ i, i < 8 → ∀ j, j < 48 →
+    s.readReg64 .x4 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j
 
 inductive Executes (base : Word) (jump : BitVec 32) :
     List Event → State → State → Prop where
