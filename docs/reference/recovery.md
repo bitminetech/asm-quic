@@ -842,7 +842,7 @@ Grows the NewReno congestion window for an acknowledged in-flight packet.
 ### Signature
 
 ```
-quic_cc_acked(cc, sent_time, size) -> status
+quic_cc_acked(cc, sent_time, size, window_underused) -> status
 ```
 
 ### Arguments
@@ -852,24 +852,27 @@ quic_cc_acked(cc, sent_time, size) -> status
 | `cc` | state | 24-byte congestion-control view starting at `C_CC_BASE` in `include/state.inc` |
 | `sent_time` | input | 8-byte little-endian unsigned monotonic time in microseconds |
 | `size` | input | 8-byte little-endian unsigned acknowledged packet size in bytes |
+| `window_underused` | input | 8-byte little-endian unsigned flag. Zero permits the usual recovery and growth logic. One and all other nonzero values suppress growth. |
 
 The state view stores the 8-byte little-endian congestion window, slow start
 threshold and recovery start time at offsets 0, 8 and 16.
 
 ### Returns
 
-- `QUIC_OK` (0) when the transition succeeds or the recovery timestamp suppresses growth.
+- `QUIC_OK` (0) when the transition succeeds or the window flag or recovery timestamp suppresses growth.
 - `QUIC_INVALID_ARGUMENT` (2) when congestion avoidance would divide by zero, its numerator exceeds an unsigned 64-bit word, or adding the growth to the window would overflow.
 
 ### Caller must
 
 - Provide live, accessible argument buffers with the declared extents and at least 8-byte alignment.
-- Keep the complete 24-byte state view disjoint from both inputs, code, constants and callee stack. The read-only inputs may overlap.
+- Keep the complete 24-byte state view disjoint from all three inputs, code, constants and callee stack. The read-only inputs may overlap.
+- Use one pre-ACK assessment for the entire ACK batch. Set the flag when the window had spare capacity because sendable application data was unavailable or flow control blocked sending. This requires separate send-capacity evidence. Pacing, anti-amplification limits, action capacity and the 1200-byte datagram admission rule do not supply that evidence.
 - Use the core ABI, supply a valid return address and serialize conflicting access to the borrowed buffers until return.
 - Treat all three state fields, the inputs and their addresses as public for preparation, invocation and use of the result.
 
 ### Function does
 
+- Return success without changing the state when `window_underused` is nonzero. This applies in both slow start and congestion avoidance.
 - Compare `sent_time` and the recovery start timestamp in unsigned order. Return with the state unchanged when `sent_time` is at or before recovery start.
 - Add `size` to the window when the window is below the slow start threshold.
 - At or above the threshold, add `floor(1200 * size / window)` using the library's 1200-byte datagram size and unsigned integer division.
@@ -882,14 +885,15 @@ positive window. If a window update fails, the caller completes its already
 committed ACK bookkeeping with the old window.
 
 [RFC 9002 §7.3.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.3.1),
-[§7.3.3](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.3.3) and
+[§7.3.3](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.3.3),
+[§7.8](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.8) and
 [Appendix B.5](https://www.rfc-editor.org/rfc/rfc9002.html#name-on-packets-acknowledged)
 define the reference growth rules. The caller selects newly acknowledged
 in-flight packets. The transition applies the library's integer-byte policy.
 
 ### Function never
 
-- Modify either input or access other connection fields.
+- Modify any input or access other connection fields.
 - Call another function, make an OS call or retain a borrowed pointer.
 - Use a hardware divide instruction.
 
@@ -903,17 +907,15 @@ in-flight packets. The transition applies the library's integer-byte policy.
 - Role is L0.
 - Symbol is `quic_cc_acked`, local to the linked core.
 - Convention is the core ABI per ARCHITECTURE.md section 6.
-- Argument order is `cc`, `sent_time`, `size`.
+- Argument order is `cc`, `sent_time`, `size`, `window_underused`.
 
 ### Reference
 
-- [Lean ACK transition](../../lean/Reference/QuicCCAcked.lean).
+- [Lean ACK transition](../../lean/Reference/QuicCCAckedRFC.lean).
 
 ### Proofs
 
-- `equal`: The registered development baseline covers the seven linked
-  core profiles under the recorded entry and runtime premises. See the
-  [target-qualified expected statements and checks](../models/quic-cc-acked.md#registered-section-8-development-baseline).
+- `equal`: The prior three-argument implementation has a [historical baseline](../models/quic-cc-acked.md#registered-section-8-development-baseline). The four-argument contract requires a new exact linked proof.
 
 ## Function `quic_cc_lost`
 
