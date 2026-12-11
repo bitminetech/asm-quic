@@ -1,4 +1,4 @@
-import Expected.QuicPersistentCongestionX86_64
+import Expected.QuicPersistentCongestionBaseline
 import Proofs.QuicPersistentCongestionArithmetic
 
 namespace Quic.PersistentCongestion.X86_64
@@ -203,16 +203,20 @@ private theorem flags_logic_df (b : Word) (af : Bool) (f : Flags) :
     (Flags.logic .d b af f).df = f.df := by
   simp [Flags.logic, Flags.fromResult]
 
-private def Remaining (base : Word) (initial current : Cpu) (budget : Nat) : Prop :=
-  ∃ t trace, Fetched base current trace t ∧ t.mem = referenceMemory initial ∧
-    NormalReturn initial t ∧ trace.length ≤ budget
+private def Remaining (base : Word) (initial current : Cpu) (budget : Nat)
+    (path : List Nat) : Prop :=
+  ∃ t, Fetched base current (path.map (eventAt .x86 (addresses base initial))) t ∧
+    t.mem = referenceMemory initial ∧ NormalReturn initial t ∧ path.length ≤ budget
 
-private theorem step_at {base : Word} {initial current : Cpu} {budget : Nat}
+private theorem step_at {base : Word} {initial current : Cpu} {budget : Nat} {path : List Nat}
     (off : Nat) (instr : Instr) (decoded : decode (bytes.drop off) = some instr)
     (loaded : memoryImage base current.mem = bytes) (running : current.ms = none)
     (pc : current.rip = relativeAddress base off)
-    (tail : Remaining base initial (step instr current) budget) :
-    Remaining base initial current (budget + 1) := by
+    (tail : Remaining base initial (step instr current) budget path)
+    (observed : (observe current instr).2 = (eventAt .x86 (addresses base initial) off).2 := by
+      first | rfl | simp [observe, eventAt, readOffset, writeOffset, addresses, conn,
+        spanPtr, relativeAddress, Ea.addr, Ea.offset, BitVec.add_zero] <;> rfl) :
+    Remaining base initial current (budget + 1) (off :: path) := by
   have offBound : off < 2^64 := by
     by_cases h : off < bytes.length
     · change off < 108 at h
@@ -228,8 +232,12 @@ private theorem step_at {base : Word} {initial current : Cpu} {budget : Nat}
       rw [BitVec.add_comm, BitVec.add_sub_cancel]
     rw [cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt offBound]
     exact decoded
-  obtain ⟨t, trace, later, memory, returned, bounded⟩ := tail
-  exact ⟨t, _, Fetched.next running fetched later, memory, returned, Nat.succ_le_succ bounded⟩
+  obtain ⟨t, later, memory, returned, bounded⟩ := tail
+  have event : observe current instr = eventAt .x86 (addresses base initial) off := Prod.ext pc observed
+  refine ⟨t, ?_, memory, returned, Nat.succ_le_succ bounded⟩
+  change Fetched _ _ (eventAt .x86 (addresses base initial) off :: _) _
+  rw [← event]
+  exact Fetched.next running fetched later
 
 private def stage (s : Cpu) (base : Word) (site : Nat) (rax rdx : Word)
     (flags : Flags) (memory : Mem) (oracle : Oracle) : Cpu :=
@@ -272,24 +280,24 @@ private theorem finish {base : Word} {s : Cpu} {a d : Word} {flags : Flags} {m :
     {o : Oracle} (e : Entry base s) (memory : m = referenceMemory s)
     (retSlot : m.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp)
     (image : memoryImage base m = bytes) (df : flags.df = s.flags.df) (budget : Nat) :
-    Remaining base s (stage s base 105 a d flags m o) (budget + 2) := by
+    Remaining base s (stage s base 105 a d flags m o) (budget + 2) [105,107] := by
   refine step_at 105 ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ (by decide +kernel) image e.running
     rfl ?_
   rw [clear_status (stage s base 105 a d flags m o) e.running]
   let afterXor := stage s base 107 0 d (Flags.logic .d 0 o.draw.1 flags) m o.draw.2
   change Remaining base s (move ((stage s base 105 a d flags m o).undefBit.2.setFlags
-    (Flags.logic .d 0 o.draw.1 flags)) .rax 0 (relativeAddress base 105 + 2#64)) (budget + 1)
+    (Flags.logic .d 0 o.draw.1 flags)) .rax 0 (relativeAddress base 105 + 2#64)) (budget + 1) _
   have next : relativeAddress base 105 + 2#64 = relativeAddress base 107 := by
     simp [relativeAddress, BitVec.add_assoc]
   rw [next]
-  change Remaining base s afterXor (budget+1)
+  change Remaining base s afterXor (budget+1) _
   refine step_at 107 ⟨.ret, 1⟩ (by decide +kernel) image e.running rfl ?_
   have target : canonical (afterXor.mem.readSize .q afterXor.regs.rsp) = true := by
     change canonical (m.readSize .q s.regs.rsp) = true
     rw [retSlot]
     exact e.returnAddress
   rw [ret afterXor e.running target]
-  refine ⟨_, [], Fetched.done _, memory, ?_, Nat.zero_le _⟩
+  refine ⟨_, Fetched.done _, memory, ?_, Nat.zero_le _⟩
   refine ⟨retSlot, e.running, rfl, ?_⟩
   simp [afterXor, stage, flags_logic_df, df]
 
@@ -346,8 +354,8 @@ private theorem stage_skip {s : Cpu} {base : Word} {site : Nat}
   rw [show relativeAddress base site + 2#64 = relativeAddress base (site+2) from addr_add base site 2]
   rfl
 
-set_option maxHeartbeats 5000000 in
-theorem executes : ExecutionExpected := by
+set_option maxHeartbeats 16000000 in
+theorem observes : ObservedExecution := by
   intro base s e
   let variance := (before s).variance
   let smooth := (before s).smoothedRTT
@@ -375,29 +383,40 @@ theorem executes : ExecutionExpected := by
   have jumpTarget : canonical (relativeAddress base 105) = true := e.canonicalCode 105 (by decide)
   have unchanged (rejects : decide ((before s).duration < span.toNat) = false) :
       s.mem = referenceMemory s := by simp [referenceMemory, span, decide_eq_false_iff_not.mp rejects]
+  suffices replay : Remaining base s s 25 (sites .x86 (controls (before s) span)) by
+    simpa only [Remaining, observations, trace, List.length_map] using replay
+  let pathControl := controls (before s) span
+  change Remaining base s s 25 (sites .x86 pathControl)
+  simp only [sites]
   refine step_at 0 ⟨.mov .q (.reg .rax) (.mem {base := some .rdi, disp := ((0x8e8 : Int) : Word)}), 7⟩ (by decide +kernel) e.image e.running (by simpa [relativeAddress] using e.rip) ?_
-  rw [loadWord s .rax .rdi 0x8e8 7 e.running, e.rip]
-  change Remaining base s (move s .rax variance (base + 7#64)) 24
-  change Remaining base s (stage s base 7 variance s.regs.rdx s.flags s.mem s.oracle) 24
+  conv =>
+    arg 3
+    rw [loadWord s .rax .rdi 0x8e8 7 e.running, e.rip]
+  change Remaining base s (move s .rax variance (base + 7#64)) 24 _
+  change Remaining base s (stage s base 7 variance s.regs.rdx s.flags s.mem s.oracle) 24 _
   refine step_at 7 ⟨.mov .q (.reg .rdx) (.reg .rax), 3⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [moveReg (stage s base 7 variance s.regs.rdx s.flags s.mem s.oracle) .rdx .rax e.running]
   change Remaining base s (move (stage s base 7 variance s.regs.rdx s.flags s.mem s.oracle) .rdx
-    variance (relativeAddress base 7 + BitVec.ofNat 64 3)) 23
+    variance (relativeAddress base 7 + BitVec.ofNat 64 3)) 23 _
   rw [normalize_rdx]
   refine step_at 10 ⟨.shift .shr .q (.reg .rdx) (.imm8 62), 4⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [shr_guard _ _ _ _ _ _ _ _ e.running]
-  change Remaining base s (stage s base 14 variance (variance >>> 62) f1 s.mem o1) 22
+  change Remaining base s (stage s base 14 variance (variance >>> 62) f1 s.mem o1) 22 _
   refine step_at 14 ⟨.jcc .ne ((89 : Int) : Word), 2⟩ (by decide +kernel) e.image e.running rfl ?_
   have zf1 : f1.zf = ((variance >>> 62) == 0) := shift_zero _ _ _ _ _
-  by_cases varianceFits : variance >>> 62 = 0#64
+  by_cases varianceFits : (before s).variance >>> 62 = 0
   case neg =>
-    have taken : Cc.eval .ne f1 = true := by simp [Cc.eval, zf1, varianceFits]
+    have noFit : pathControl.fitVariance = false := decide_eq_false varianceFits
+    simp only [noFit, Bool.false_eq_true, if_false, List.nil_append]
+    have taken : Cc.eval .ne f1 = true := by simp [Cc.eval, zf1, show variance >>> 62 ≠ 0#64 from varianceFits]
     rw [stage_jump (site := 14) (dest := 105) .ne 89 e.running taken (by decide) jumpTarget]
     apply finish e (unchanged ?_) rfl e.image df1 19
     have h := arithmetic span (before s)
     have missing : ¬ (before s).variance >>> 62 = 0 := varianceFits
     simpa only [exceedsChecked, if_neg missing] using h.symm
-  have skip : Cc.eval .ne f1 = false := by simp [Cc.eval, zf1, varianceFits]
+  have fit : pathControl.fitVariance = true := decide_eq_true varianceFits
+  simp only [fit, if_true, List.cons_append, List.nil_append]
+  have skip : Cc.eval .ne f1 = false := by simp [Cc.eval, zf1, show variance >>> 62 = 0#64 from varianceFits]
   rw [stage_skip (site := 14) .ne 89 e.running skip]
   have checked : (if carry jitter smooth then false else if carry firstSum delay then false else
       if carry pto pto then false else if carry twice pto then false
@@ -406,44 +425,56 @@ theorem executes : ExecutionExpected := by
     simpa only [exceedsChecked, if_pos fits] using arithmetic span (before s)
   refine step_at 16 ⟨.shift .shl .q (.reg .rax) (.imm8 2), 4⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [shl_scale _ _ _ _ _ _ _ _ e.running]
-  rw [varianceFits]
-  change Remaining base s (stage s base 20 scaled 0 f2 s.mem o2) 20
+  rw [show variance >>> 62 = 0#64 from varianceFits]
+  change Remaining base s (stage s base 20 scaled 0 f2 s.mem o2) 20 _
   refine step_at 20 ⟨.bin .cmp .q (.reg .rax) (.imm ((1000 : Int) : Word)), 6⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [cmp_imm (stage s base 20 scaled 0 f2 s.mem o2) .rax 1000 e.running]
   have next : relativeAddress base 20 + 6#64 = relativeAddress base 26 := addr_add base 20 6
   change Remaining base s (compare (stage s base 20 scaled 0 f2 s.mem o2) scaled 1000
-    (relativeAddress base 20 + 6#64)) 19
+    (relativeAddress base 20 + 6#64)) 19 _
   rw [next]
-  change Remaining base s (stage s base 26 scaled 0 floorFlags s.mem o2) 19
+  change Remaining base s (stage s base 26 scaled 0 floorFlags s.mem o2) 19 _
   refine step_at 26 ⟨.jcc .ae ((5 : Int) : Word), 2⟩ (by decide +kernel) e.image e.running rfl ?_
   have floorCarry : floorFlags.cf = decide (scaled.toNat < 1000) := compare_carry _ _ _
-  have afterFloor : Remaining base s (stage s base 33 jitter 0 floorFlags s.mem o2) 17 →
-      Remaining base s (step ⟨.jcc .ae ((5 : Int) : Word), 2⟩ (stage s base 26 scaled 0 floorFlags s.mem o2)) 18 := by
+  have afterFloor (path : List Nat) :
+      Remaining base s (stage s base 33 jitter 0 floorFlags s.mem o2) 17 path →
+      Remaining base s (step ⟨.jcc .ae ((5 : Int) : Word), 2⟩ (stage s base 26 scaled 0 floorFlags s.mem o2)) 18
+        ((if pathControl.aboveVarianceFloor then [] else [28]) ++ path) := by
     intro rest
     by_cases large : 1000 ≤ scaled.toNat
     · have condition : Cc.eval .ae floorFlags = true := by
         simp [Cc.eval, floorCarry, Nat.not_lt_of_ge large]
       rw [stage_jump (site := 26) (dest := 33) .ae 5 e.running condition (by decide) (e.canonicalCode 33 (by decide))]
-      obtain ⟨t, trace, fetched, memory, returned, bounded⟩ := rest
+      obtain ⟨t, fetched, memory, returned, bounded⟩ := rest
       simp only [jitter, if_pos large] at fetched
-      exact ⟨t, trace, fetched, memory, returned, by omega⟩
+      have above : pathControl.aboveVarianceFloor = true := decide_eq_true large
+      rw [if_pos above]
+      exact ⟨t, fetched, memory, returned, Nat.le_trans bounded (by decide)⟩
     · have condition : Cc.eval .ae floorFlags = false := by simp [Cc.eval, floorCarry, Nat.lt_of_not_ge large]
       rw [stage_skip (site := 26) .ae 5 e.running condition]
+      have above : pathControl.aboveVarianceFloor = false := decide_eq_false large
+      simp only [above, Bool.false_eq_true, if_false]
       refine step_at 28 ⟨.mov .d (.reg .rax) (.imm ((1000 : Int) : Word)), 5⟩ (by decide +kernel) e.image e.running rfl ?_
       rw [moveImm32 (stage s base 28 scaled 0 floorFlags s.mem o2) .rax 1000 5 e.running]
       change Remaining base s (move (stage s base 28 scaled 0 floorFlags s.mem o2) .rax 1000
-        (relativeAddress base 28 + BitVec.ofNat 64 5)) 17
+        (relativeAddress base 28 + BitVec.ofNat 64 5)) 17 _
       rw [normalize_rax]
       simpa only [jitter, if_neg large] using rest
+  change Remaining base s _ 18 ((((if pathControl.aboveVarianceFloor then [] else [28]) ++ [33,40]) ++ _) ++ [105,107])
+  simp only [List.append_assoc]
   apply afterFloor
   refine step_at 33 ⟨.bin .add .q (.reg .rax) (.mem {base := some .rdi, disp := ((0x8e0 : Int) : Word)}), 7⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [addMem (stage s base 33 jitter 0 floorFlags s.mem o2) .rdi .rax 0x8e0 e.running]
   change Remaining base s (move (stage s base 33 jitter 0 f3 s.mem o2) .rax
-    (jitter + smooth) (relativeAddress base 33 + BitVec.ofNat 64 7)) 16
+    (jitter + smooth) (relativeAddress base 33 + BitVec.ofNat 64 7)) 16 _
   rw [normalize_rax]
   refine step_at 40 ⟨.jcc .b ((63 : Int) : Word), 2⟩ (by decide +kernel) e.image e.running rfl ?_
   by_cases over1 : carry jitter smooth
-  · have c : Cc.eval .b (Flags.add .q jitter smooth floorFlags) = true := by
+  · have noAdd : pathControl.firstAddFits = false := by
+      change (!decide (unsignedOverflow jitter smooth)) = false
+      simp only [decide_eq_true (show unsignedOverflow jitter smooth from over1), Bool.not_true]
+    simp only [noAdd, Bool.false_eq_true, if_false, List.nil_append]
+    have c : Cc.eval .b (Flags.add .q jitter smooth floorFlags) = true := by
       simp only [Cc.eval, add_carry, decide_eq_true over1]
     rw [stage_jump (site := 40) (dest := 105) .b 63 e.running c (by decide) jumpTarget]
     apply finish e (unchanged ?_) rfl e.image (by simp only [f5, f4, f3, floorFlags, flags_add_df, flags_compare_df, df2]) 13
@@ -452,14 +483,22 @@ theorem executes : ExecutionExpected := by
     simp only [Cc.eval, add_carry, decide_eq_false over1]
   rw [stage_skip (site := 40) .b 63 e.running c1]
   rw [if_neg over1] at checked
+  have addFits1 : pathControl.firstAddFits = true := by
+    change (!decide (unsignedOverflow jitter smooth)) = true
+    simp only [decide_eq_false (show ¬ unsignedOverflow jitter smooth from over1), Bool.not_false]
+  simp only [addFits1, if_true, List.cons_append, List.nil_append]
   refine step_at 42 ⟨.bin .add .q (.reg .rax) (.mem {base := some .rdi, disp := ((0x830 : Int) : Word)}), 7⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [addMem (stage s base 42 firstSum 0 f3 s.mem o2) .rdi .rax 0x830 e.running]
   change Remaining base s (move (stage s base 42 firstSum 0 f4 s.mem o2) .rax
-    (firstSum + delay) (relativeAddress base 42 + BitVec.ofNat 64 7)) 14
+    (firstSum + delay) (relativeAddress base 42 + BitVec.ofNat 64 7)) 14 _
   rw [normalize_rax]
   refine step_at 49 ⟨.jcc .b ((54 : Int) : Word), 2⟩ (by decide +kernel) e.image e.running rfl ?_
   by_cases over2 : carry firstSum delay
-  · have c : Cc.eval .b (Flags.add .q firstSum delay f3) = true := by
+  · have noAdd : pathControl.secondAddFits = false := by
+      change (!decide (unsignedOverflow firstSum delay)) = false
+      simp only [decide_eq_true (show unsignedOverflow firstSum delay from over2), Bool.not_true]
+    simp only [noAdd, Bool.false_eq_true, if_false, List.nil_append]
+    have c : Cc.eval .b (Flags.add .q firstSum delay f3) = true := by
       simp only [Cc.eval, add_carry, decide_eq_true over2]
     rw [stage_jump (site := 49) (dest := 105) .b 54 e.running c (by decide) jumpTarget]
     apply finish e (unchanged ?_) rfl e.image (by simp only [f5, f4, f3, floorFlags, flags_add_df, flags_compare_df, df2]) 11
@@ -468,19 +507,27 @@ theorem executes : ExecutionExpected := by
     simp only [Cc.eval, add_carry, decide_eq_false over2]
   rw [stage_skip (site := 49) .b 54 e.running c2]
   rw [if_neg over2] at checked
+  have addFits2 : pathControl.secondAddFits = true := by
+    change (!decide (unsignedOverflow firstSum delay)) = true
+    simp only [decide_eq_false (show ¬ unsignedOverflow firstSum delay from over2), Bool.not_false]
+  simp only [addFits2, if_true, List.cons_append, List.nil_append]
   refine step_at 51 ⟨.mov .q (.reg .rdx) (.reg .rax), 3⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [moveReg (stage s base 51 pto 0 f4 s.mem o2) .rdx .rax e.running]
   change Remaining base s (move (stage s base 51 pto 0 f4 s.mem o2) .rdx
-    pto (relativeAddress base 51 + BitVec.ofNat 64 3)) 12
+    pto (relativeAddress base 51 + BitVec.ofNat 64 3)) 12 _
   rw [normalize_rdx]
   refine step_at 54 ⟨.bin .add .q (.reg .rax) (.reg .rax), 3⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [add_regs (stage s base 54 pto pto f4 s.mem o2) .rax .rax e.running]
   change Remaining base s (move (stage s base 54 pto pto f5 s.mem o2) .rax
-    (pto + pto) (relativeAddress base 54 + BitVec.ofNat 64 3)) 11
+    (pto + pto) (relativeAddress base 54 + BitVec.ofNat 64 3)) 11 _
   rw [normalize_rax]
   refine step_at 57 ⟨.jcc .b ((46 : Int) : Word), 2⟩ (by decide +kernel) e.image e.running rfl ?_
   by_cases over3 : carry pto pto
-  · have c : Cc.eval .b (Flags.add .q pto pto f4) = true := by
+  · have noAdd : pathControl.doubleFits = false := by
+      change (!decide (unsignedOverflow pto pto)) = false
+      simp only [decide_eq_true (show unsignedOverflow pto pto from over3), Bool.not_true]
+    simp only [noAdd, Bool.false_eq_true, if_false, List.nil_append]
+    have c : Cc.eval .b (Flags.add .q pto pto f4) = true := by
       simp only [Cc.eval, add_carry, decide_eq_true over3]
     rw [stage_jump (site := 57) (dest := 105) .b 46 e.running c (by decide) jumpTarget]
     apply finish e (unchanged ?_) rfl e.image (by simp only [f5, f4, f3, floorFlags, flags_add_df, flags_compare_df, df2]) 8
@@ -489,14 +536,22 @@ theorem executes : ExecutionExpected := by
     simp only [Cc.eval, add_carry, decide_eq_false over3]
   rw [stage_skip (site := 57) .b 46 e.running c3]
   rw [if_neg over3] at checked
+  have addFits3 : pathControl.doubleFits = true := by
+    change (!decide (unsignedOverflow pto pto)) = true
+    simp only [decide_eq_false (show ¬ unsignedOverflow pto pto from over3), Bool.not_false]
+  simp only [addFits3, if_true, List.cons_append, List.nil_append]
   refine step_at 59 ⟨.bin .add .q (.reg .rax) (.reg .rdx), 3⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [add_regs (stage s base 59 twice pto f5 s.mem o2) .rax .rdx e.running]
   change Remaining base s (move (stage s base 59 twice pto f6 s.mem o2) .rax
-    (twice + pto) (relativeAddress base 59 + BitVec.ofNat 64 3)) 9
+    (twice + pto) (relativeAddress base 59 + BitVec.ofNat 64 3)) 9 _
   rw [normalize_rax]
   refine step_at 62 ⟨.jcc .b ((41 : Int) : Word), 2⟩ (by decide +kernel) e.image e.running rfl ?_
   by_cases over4 : carry twice pto
-  · have c : Cc.eval .b (Flags.add .q twice pto f5) = true := by
+  · have noAdd : pathControl.tripleFits = false := by
+      change (!decide (unsignedOverflow twice pto)) = false
+      simp only [decide_eq_true (show unsignedOverflow twice pto from over4), Bool.not_true]
+    simp only [noAdd, Bool.false_eq_true, if_false, List.nil_append]
+    have c : Cc.eval .b (Flags.add .q twice pto f5) = true := by
       simp only [Cc.eval, add_carry, decide_eq_true over4]
     rw [stage_jump (site := 62) (dest := 105) .b 41 e.running c (by decide) jumpTarget]
     apply finish e (unchanged ?_) rfl e.image (by simp only [f5, f4, f3, floorFlags, flags_add_df, flags_compare_df, df2]) 6
@@ -505,27 +560,35 @@ theorem executes : ExecutionExpected := by
     simp only [Cc.eval, add_carry, decide_eq_false over4]
   rw [stage_skip (site := 62) .b 41 e.running c4]
   rw [if_neg over4] at checked
+  have addFits4 : pathControl.tripleFits = true := by
+    change (!decide (unsignedOverflow twice pto)) = true
+    simp only [decide_eq_false (show ¬ unsignedOverflow twice pto from over4), Bool.not_false]
+  simp only [addFits4, if_true, List.cons_append, List.nil_append]
   refine step_at 64 ⟨.bin .cmp .q (.reg .rax) (.mem {base := some .rsi}), 3⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [cmp_span (stage s base 64 elapsed pto f6 s.mem o2) e.running]
   have nextCmp : relativeAddress base 64 + 3#64 = relativeAddress base 67 := addr_add base 64 3
   change Remaining base s (compare (stage s base 64 elapsed pto f6 s.mem o2) elapsed span
-    (relativeAddress base 64 + 3#64)) 7
+    (relativeAddress base 64 + 3#64)) 7 _
   rw [nextCmp]
-  change Remaining base s (stage s base 67 elapsed pto f7 s.mem o2) 7
+  change Remaining base s (stage s base 67 elapsed pto f7 s.mem o2) 7 _
   refine step_at 67 ⟨.jcc .ae ((36 : Int) : Word), 2⟩ (by decide +kernel) e.image e.running rfl ?_
   have comparison : f7.cf = decide (elapsed.toNat < span.toNat) := compare_carry _ _ _
   by_cases greater : elapsed.toNat < span.toNat
   case neg =>
+    have short : pathControl.aboveDuration = false := decide_eq_false greater
+    simp only [short, Bool.false_eq_true, if_false, List.nil_append]
     have reject : Cc.eval .ae f7 = true := by simp [Cc.eval, comparison, greater]
     rw [stage_jump (site := 67) (dest := 105) .ae 36 e.running reject (by decide) jumpTarget]
     apply finish e (unchanged ?_) rfl e.image (by simp only [f7, f6, f5, f4, f3, floorFlags, flags_add_df, flags_compare_df, df2]) 4
     simpa only [decide_eq_false greater] using checked.symm
   have accept : Cc.eval .ae f7 = false := by simp [Cc.eval, comparison, greater]
   rw [stage_skip (site := 67) .ae 36 e.running accept]
+  have longer : pathControl.aboveDuration = true := decide_eq_true greater
+  simp only [longer, if_true, List.cons_append]
   refine step_at 69 ⟨.mov .q (.reg .rax) (.mem {base := some .rdi, disp := ((0x8d0 : Int) : Word)}), 7⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [loadWord (stage s base 69 elapsed pto f7 s.mem o2) .rax .rdi 0x8d0 7 e.running]
   change Remaining base s (move (stage s base 69 elapsed pto f7 s.mem o2) .rax
-    latest (relativeAddress base 69 + BitVec.ofNat 64 7)) 5
+    latest (relativeAddress base 69 + BitVec.ofNat 64 7)) 5 _
   rw [normalize_rax]
   refine step_at 76 ⟨.mov .q (.mem {base := some .rdi, disp := ((0x8b8 : Int) : Word)}) (.imm ((2400 : Int) : Word)), 11⟩ (by decide +kernel) e.image e.running rfl ?_
   rw [store_const (stage s base 76 latest pto f7 s.mem o2) 0x8b8 2400 e.running]
@@ -536,9 +599,9 @@ theorem executes : ExecutionExpected := by
     output_preserves_return s.mem (conn s + 0x8b8) s.regs.rsp 2400 (return_apart_field e 0x8b8 (by decide))
   have ret1 : m1.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := frame1.trans rfl
   have next1 : relativeAddress base 76 + 11#64 = relativeAddress base 87 := addr_add base 76 11
-  change Remaining base s ({ (stage s base 76 latest pto f7 s.mem o2) with mem := m1, rip := relativeAddress base 76 + 11#64 }) 4
+  change Remaining base s ({ (stage s base 76 latest pto f7 s.mem o2) with mem := m1, rip := relativeAddress base 76 + 11#64 }) 4 _
   rw [next1]
-  change Remaining base s (stage s base 87 latest pto f7 m1 o2) 4
+  change Remaining base s (stage s base 87 latest pto f7 m1 o2) 4 _
   refine step_at 87 ⟨.mov .q (.mem {base := some .rdi, disp := ((0x8c8 : Int) : Word)}) (.imm ((0 : Int) : Word)), 11⟩ (by decide +kernel) image1 e.running rfl ?_
   rw [store_const (stage s base 87 latest pto f7 m1 o2) 0x8c8 0 e.running]
   let m2 := m1.writeSize .q (conn s + 0x8c8) 0
@@ -548,9 +611,9 @@ theorem executes : ExecutionExpected := by
     output_preserves_return m1 (conn s + 0x8c8) s.regs.rsp 0 (return_apart_field e 0x8c8 (by decide))
   have ret2 : m2.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := frame2.trans ret1
   have next2 : relativeAddress base 87 + 11#64 = relativeAddress base 98 := addr_add base 87 11
-  change Remaining base s ({ (stage s base 87 latest pto f7 m1 o2) with mem := m2, rip := relativeAddress base 87 + 11#64 }) 3
+  change Remaining base s ({ (stage s base 87 latest pto f7 m1 o2) with mem := m2, rip := relativeAddress base 87 + 11#64 }) 3 _
   rw [next2]
-  change Remaining base s (stage s base 98 latest pto f7 m2 o2) 3
+  change Remaining base s (stage s base 98 latest pto f7 m2 o2) 3 _
   refine step_at 98 ⟨.mov .q (.mem {base := some .rdi, disp := ((0x8d8 : Int) : Word)}) (.reg .rax), 7⟩ (by decide +kernel) image2 e.running rfl ?_
   rw [store_rax (stage s base 98 latest pto f7 m2 o2) 0x8d8 e.running]
   let m3 := m2.writeSize .q (conn s + 0x8d8) latest
@@ -560,13 +623,27 @@ theorem executes : ExecutionExpected := by
     output_preserves_return m2 (conn s + 0x8d8) s.regs.rsp latest (return_apart_field e 0x8d8 (by decide))
   have ret3 : m3.readSize .q s.regs.rsp = s.mem.readSize .q s.regs.rsp := frame3.trans ret2
   have next3 : relativeAddress base 98 + 7#64 = relativeAddress base 105 := addr_add base 98 7
-  change Remaining base s ({ (stage s base 98 latest pto f7 m2 o2) with mem := m3, rip := relativeAddress base 98 + 7#64 }) 2
+  change Remaining base s ({ (stage s base 98 latest pto f7 m2 o2) with mem := m3, rip := relativeAddress base 98 + 7#64 }) 2 _
   rw [next3]
-  change Remaining base s (stage s base 105 latest pto f7 m3 o2) 2
+  change Remaining base s (stage s base 105 latest pto f7 m3 o2) 2 _
   apply finish e ?_ ret3 image3 (by simp only [f7, f6, f5, f4, f3, floorFlags, flags_add_df, flags_compare_df, df2]) 0
   have longer : (before s).duration < (s.mem.readSize .q (spanPtr s)).toNat := by
     rw [decide_eq_true greater] at checked
     exact decide_eq_true_eq.mp checked.symm
   simp [m3, m2, m1, latest, referenceMemory, longer]
+
+theorem executes : ExecutionExpected := by
+  intro base s entry
+  obtain ⟨t, run, memory, abi, bound⟩ := observes base s entry
+  exact ⟨t, observations base s, run, memory, abi, bound⟩
+
+theorem byte_frame : Baseline.X86Frame := by
+  intro base s t _ memory addr unaffected
+  rw [memory, referenceMemory]
+  split
+  · rw [writeOutput_frame _ _ _ _ (fun i hi equal => unaffected.2.2 ⟨i,hi,equal⟩),
+      writeOutput_frame _ _ _ _ (fun i hi equal => unaffected.2.1 ⟨i,hi,equal⟩),
+      writeOutput_frame _ _ _ _ (fun i hi equal => unaffected.1 ⟨i,hi,equal⟩)]
+  · rfl
 
 end Quic.PersistentCongestion.X86_64
