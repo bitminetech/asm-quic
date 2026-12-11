@@ -186,4 +186,68 @@ private theorem wordChunk (base : Address) (s : State)
 
 theorem wordIteration : WordChunkExpected := wordChunk
 
+private theorem byteChunk (base : Address) (s : State)
+    (pc : s.pc = site base 7) (img : HasImage base s.mem) (live : s.status = .Running)
+    (enough : 1 ≤ (getCount s).toNat)
+    (read : s.mem.canRead (getSrc s) 1 = true) (write : s.mem.canWrite (getDst s) 1 = true)
+    (apart : ∀ i, i < 1 → ∀ j, j < 56 → address (getDst s) i ≠ address base j) :
+    Executes base (coreTrace base (getDst s) (getSrc s) 0 1) s (chunkAfter base s false) := by
+  let b := s.setPC (site base 8)
+  let c := ((b.writeReg64 .x1 (address (getSrc s) 1)).writeReg64 .x3 (chunkValue s false)).setPC (site base 9)
+  let d := ((c.setMem (chunkMemory s false)).writeReg64 .x0 (address (getDst s) 1)).setPC (site base 10)
+  let e := (d.writeReg64 .x2 (getCount s - 1)).setPC (site base 11)
+  have nonzero : getCount s ≠ 0 := by
+    intro h
+    simp [h] at enough
+  change s.readReg64 .x2 ≠ 0 at nonzero
+  have skip : (program base).evalInst instructions[7] s = b := by
+    simp [instructions, Program.evalInst, execInstWithSvc, nonzero,
+      State.readReg, State.advancePC, State.setPC, pc, pcAdvance, b]
+    intro h
+    exact (nonzero h).elim
+  have readReg : s.mem.canRead (s.regs.read 1#5) 1 = true := read
+  have writeReg : s.mem.canWrite (s.regs.regs 0#5) 1 = true := write
+  have load : (program base).evalInst instructions[8] b = c := by
+    simp [instructions, Program.evalInst, execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg,
+      evalAddrMode, Memory.readSized, getSrc, readReg, address, chunkValue,
+      b, c, State.readReg64, State.writeReg64, State.writeReg, State.setPState, State.advancePC, State.setPC, pcAdvance]
+  have store : (program base).evalInst instructions[9] c = d := by
+    simp [instructions, Program.evalInst, execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg,
+      evalAddrMode, Memory.writeSized, getDst, writeReg, address, chunkMemory, chunkValue,
+      b, c, d, State.setPState, State.advancePC, State.setPC, State.setMem, pcAdvance,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have subOne (x : Word) : (AddWithCarry64 x 18446744073709551614#64 true).1 = x - 1#64 := subCarry x 1
+  have decrease : (program base).evalInst instructions[10] d = e := by
+    simp [instructions, Program.evalInst, execInstWithSvc, getCount, subOne, evalAddSub, State.readReg,
+      b, c, d, e, State.setPState, State.advancePC, State.setPC, State.setMem, pcAdvance,
+      State.readReg64, State.writeReg, State.writeReg64, RegFile.read, RegFile.write]
+  have jump : site base 11 + (-16#64) = site base 7 := by
+    change base + 44#64 + (-16#64) = base + 28#64
+    bv_omega
+  have back : (program base).evalInst instructions[11] e = chunkAfter base s false := by
+    change e.setPC (site base 11 + (-16#64)) = _
+    rw [jump]
+    rfl
+  have imgAfter : HasImage base d.mem := by
+    apply preserveImage img
+    simpa [address] using apart 0 (by decide)
+  change Executes base
+    [(site base 7, none, none), (site base 8, some (address (getSrc s) 0, 1), none),
+     (site base 9, none, some (address (getDst s) 0, 1)), (site base 10, none, none), (site base 11, none, none)]
+    s (chunkAfter base s false)
+  apply stepAt base s b _ ⟨7, by decide⟩ img live pc skip _ _ (by simp [observation, instructions, pc])
+  apply stepAt base b c _ ⟨8, by decide⟩ img live rfl load _ _ (by simp [observation, instructions, evalAddrMode, b, State.setPC, State.readReg64, getSrc, address])
+  apply stepAt base c d _ ⟨9, by decide⟩ img live rfl store _ _ ?_
+  · apply stepAt base d e _ ⟨10, by decide⟩ imgAfter live rfl decrease _ _ rfl
+    apply stepAt base e _ _ ⟨11, by decide⟩ imgAfter live rfl back _ _ rfl
+    exact .stop _
+  · simp [observation, instructions, evalAddrMode, b, c, getDst, address,
+      State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+
+theorem iteration : ChunkExpected := by
+  intro base s eight
+  cases eight
+  · exact byteChunk base s
+  · exact wordChunk base s
+
 end Quic.Copy.ARM64
