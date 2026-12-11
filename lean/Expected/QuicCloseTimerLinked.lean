@@ -23,7 +23,7 @@ def sites : Profile → Sites
 /-- Size of the direct call instruction and displacement from its start.
 The linked checker independently decodes the captured instruction bytes. -/
 def callEncoding : Profile → Word × Word
-  | .linuxX86 | .macosX86 | .windowsX86 => (5, -0x16b)
+  | .linuxX86 | .macosX86 | .windowsX86 => (5, -0x15b)
   | .linuxArm | .macosArm | .windowsArm => (4, -0x1a0)
   | .linuxRV => (4, -0x168)
 
