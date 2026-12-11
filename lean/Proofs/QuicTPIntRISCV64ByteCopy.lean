@@ -202,4 +202,52 @@ theorem copy_byte_equal : ByteStepExpected := by
     simp only [byteState,byteBefore,byteFinish,patchRAM,read_put_other _ _ _ _ pc,read_put_other _ _ _ _ next,
       read_put_other _ _ _ _ a,read_put_other _ _ _ _ b,read_put_other _ _ _ _ c,read_put_other _ _ _ _ d]
 
+private theorem byteEnd (base : Address) (stage : Fin 4) :
+    bytePC base stage 0 + sign_extend (m := 64) (18 : BitVec 13) = bytePC base stage 7 := by
+  unfold bytePC linkedAddress
+  rw [BitVec.add_assoc]
+  apply congrArg (fun d : Address => base+d)
+  exact (show ∀ j : Fin 4, BitVec.ofNat 64 (byteOffset j 0) +
+    sign_extend (m := 64) (18 : BitVec 13) = BitVec.ofNat 64 (byteOffset j 7) from by decide +kernel) stage
+
+theorem copy_byte_exit_equal : ByteExitExpected := by
+  intro s base stage e
+  let q := byteBefore s base stage 0
+  let target := bytePC base stage 7
+  let end' := put q .nextPC target
+  have readCount : (rX_bits (.Regidx 12)).run q = .ok 0 q := by
+    have h := (read_put_other s .nextPC .x12 (bytePC base stage 1) (by decide)).trans e.count
+    simpa [rX_bits,rX,Sail.BitVec.toNatInt,regval_from_reg] using run_read q .x12 0 h
+  have readPC : (readReg .PC).run q = .ok (bytePC base stage 0) q :=
+    run_read q .PC _ ((read_put_other _ _ _ _ (by decide : Register.PC ≠ .nextPC)).trans e.pc)
+  have moved : (jump_to target).run q = .ok (.Retire_Success ()) end' :=
+    permit_jump q target e.targetEven e.jumpZca
+  have branch : (executeByteCopy (byteDecoded 0)).run q = .ok (.Retire_Success ()) end' := by
+    change (execute_BTYPE 18 (.Regidx 0) (.Regidx 12) .BEQ).run q = _
+    simp only [execute_BTYPE,run_bind]
+    erw [readCount]
+    change (do
+      let p ← readReg .PC
+      jump_to (p+sign_extend (m := 64) (18 : BitVec 13))).run q = _
+    rw [run_bind,readPC]
+    change (jump_to (bytePC base stage 0 + sign_extend (m := 64) (18 : BitVec 13))).run q = _
+    rw [byteEnd]
+    exact moved
+  obtain ⟨mapping,image⟩ := e.fetch
+  have grant : InitialFetchGranules mapping s (bytePC base stage 0)
+      (halfword (byteSite stage 0).offset) (halfword ((byteSite stage 0).offset+2)) := by
+    rw [siteOffset]
+    exact image
+  have exec : (executeByteCopy (byteSite stage 0).decoded).run
+      (put s .nextPC (bytePC base stage 0 + if isRVC (halfword (byteSite stage 0).offset) then 2 else 4)) =
+      .ok (.Retire_Success ()) end' := by
+    have next : bytePC base stage 0 +
+        (if isRVC (halfword (byteSite stage 0).offset) then 2 else 4) = bytePC base stage 1 :=
+      nextAt base stage 0
+    rw [byteDecodes,next]
+    exact branch
+  have retired := retire_mapped executeByteCopy mapping s end' _ target _ (List.getElem_mem (byteIndexBound stage 0))
+    e.pc e.even e.zca e.landing grant exec (read_put q .nextPC target)
+  exact retired
+
 end Quic.TPInt.RISCV64
