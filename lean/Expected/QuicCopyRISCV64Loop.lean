@@ -15,6 +15,34 @@ inductive Replay : RAMMachine → Nat → RAMMachine → Prop where
   | step {s t u : RAMMachine} {n : Nat} :
       fetchedStep.run s = .ok true t → Replay t n u → Replay s (n + 1) u
 
+structure Event where
+  pc : Address
+  read : Option (Address × Nat) := none
+  write : Option (Address × Nat) := none
+
+def observe (pc : Address) (inst : instruction) (s : RAMMachine) : Option Event :=
+  match inst with
+  | .LOAD (offset, .Regidx r, _, _, width) =>
+      let register := if r = 11 then some Register.x11 else if r = 12 then some Register.x12 else none
+      match register with
+      | some .x11 => (s.regs.get? .x11).map fun a => ⟨pc, some (a + sign_extend (m := 64) offset, width), none⟩
+      | some .x12 => (s.regs.get? .x12).map fun a => ⟨pc, some (a + sign_extend (m := 64) offset, width), none⟩
+      | _ => none
+  | .STORE (offset, _, .Regidx r, width) =>
+      if r = 10 then (s.regs.get? .x10).map fun a => ⟨pc, none, some (a + sign_extend (m := 64) offset, width)⟩
+      else none
+  | _ => some ⟨pc, none, none⟩
+
+inductive ObservedReplay : RAMMachine → List Event → RAMMachine → Prop where
+  | done (s : RAMMachine) : ObservedReplay s [] s
+  | step {s t u : RAMMachine} {tail : List Event} {event : Event}
+      {pc : Address} {width : Nat} {inst : instruction} :
+      s.regs.get? .PC = some pc →
+      fetchDecode.run s = .ok (some (width, inst)) s →
+      observe pc inst s = some event →
+      fetchedStep.run s = .ok true t →
+      ObservedReplay t tail u → ObservedReplay s (event :: tail) u
+
 structure LoopInput where
   entry : Address
   dst : Address
@@ -99,6 +127,22 @@ structure ByteLoopReady (p : LoopInput) (map : LinuxMapping) : Prop where
 
 def ByteIterationExpected : Prop :=
   ∀ p map, ByteLoopReady p map → Replay p.state 7 (p.loopState map false)
+
+def iterationEvents (entry src dst : Address) (eight : Bool) : List Event :=
+  if eight then
+    [⟨entry + 12, none, none⟩, ⟨entry + 16, some (src, 8), none⟩,
+      ⟨entry + 18, none, some (dst, 8)⟩, ⟨entry + 20, none, none⟩,
+      ⟨entry + 22, none, none⟩, ⟨entry + 24, none, none⟩, ⟨entry + 26, none, none⟩]
+  else
+    [⟨entry + 28, none, none⟩, ⟨entry + 30, some (src, 1), none⟩,
+      ⟨entry + 34, none, some (dst, 1)⟩, ⟨entry + 38, none, none⟩,
+      ⟨entry + 40, none, none⟩, ⟨entry + 42, none, none⟩, ⟨entry + 44, none, none⟩]
+
+def ObservedIterationExpected : Prop :=
+  (∀ p map, WordLoopReady p map →
+    ObservedReplay p.state (iterationEvents p.entry p.src p.dst true) (p.loopState map true)) ∧
+  (∀ p map, ByteLoopReady p map →
+    ObservedReplay p.state (iterationEvents p.entry p.src p.dst false) (p.loopState map false))
 
 def needsTransfer (p : LoopInput) (eight : Bool) : Prop :=
   if eight then 8 ≤ p.remaining.toNat else p.remaining ≠ 0
