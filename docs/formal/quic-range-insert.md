@@ -53,15 +53,35 @@ actual Sail fetch and expansion when the stable RAM mapping supplies the
 required granules.
 [Extended replay](../../tests/verification/replay_range_insert_extended.sh)
 
-## ARM64 linked equality
+## Linked development equality
 
-The Linux, Windows and macOS `equal` theorems connect the complete
-fetched leaf to the independent byte reference. They check the core ABI
-return, whole-memory frame and public dependence of the architectural
-trace, with at most 122 retired instructions. The development replay
-checks the frozen statements, permitted axioms and fresh kernels, and
-compares the loaded leaf, caller suffix and continuation with each
-independently built ARM64 executable. [ARM64 proof](../../lean/Proofs/QuicRangeInsertARM64Baseline.lean) [ARM64 replay](../../tests/verification/replay_range_insert_arm64_equal.sh)
+The seven `equal` theorems cover execution from the loaded L0 entry to the
+shared continuation in `quic_recv_pn`. They check the return status and ABI,
+refinement to the independent byte result, rollback, whole-memory frame,
+and the public dependence of the architectural trace.
+
+| ISA | Profiles | Theorem namespace | Frozen statements | Retirement bound | Replay |
+| --- | --- | --- | --- | --- | --- |
+| ARM64 | Linux, Windows, macOS | `Quic.RangeInsert.ARM64` | [Expected](../../lean/Expected/QuicRangeInsertARM64Baseline.lean) | 122 | [ARM64 replay](../../tests/verification/replay_range_insert_arm64_equal.sh) |
+| x86-64 | Linux, Windows, macOS | `Quic.RangeInsert.X86_64` | [Expected](../../lean/Expected/QuicRangeInsertX86Baseline.lean) | 144 | [x86-64 replay](../../tests/verification/replay_range_insert_x86_equal.sh) |
+| RV64GC | Linux | `Quic.RangeInsert.RISCV64` | [Expected](../../lean/Expected/QuicRangeInsertRISCV64Baseline.lean) | 120 | [RISC-V replay](../../tests/verification/replay_range_insert_riscv_equal.sh) |
+
+The theorem suffix is `linux_equal`, `windows_equal`, or `macos_equal`
+for the corresponding profile. Each replay checks the independently frozen
+statement and permitted axioms, runs `leanchecker --fresh`, and compares
+the modeled leaf, caller suffix and return continuation against the
+independently linked executable.
+
+The final RISC-V statement is `Quic.RangeInsert.RISCV64.LinuxExpected`,
+frozen at `db3518e44c98b495e4c7e3610bf6232e62c1616a`. Its seal has SHA-256
+`1816a1b7586d379dc98b724abcd42afc5255b6076f9525609c6a77dd52e0ac32`.
+The replay matches the 88-byte ELF leaf, the 16-byte caller setup, the
+4-byte JAL and the 4-byte continuation at `0x5511c`. The development log
+`quic_range_insert/riscv-equal-replay.log` has SHA-256
+`98e372b85ee57d81d0e144ca6a03288002827bc1d4dc690dd5fe5df4985f7517`.
+[RISC-V proof](../../lean/Proofs/QuicRangeInsertRISCV64Baseline.lean)
+
+Development evidence is recorded here. Official CI results remain unchecked.
 
 ## Runtime
 
@@ -72,11 +92,16 @@ two caller preparation paths, and a byte-identical append to a full array.
 Integrated runners passed on those three Linux targets and native macOS
 ARM64. [Focused vectors](../../tests/runner/range_insert.c)
 
-## Remaining claims
+## Remaining caller and deployment obligations
 
-The x86-64 and RISC-V development proofs still require whole-call
-refinement, including ABI and architectural trace.
-The verified caller arithmetic assumes that the receiver maintains the
-bounded active count and scan invariant. The proofs do not yet discharge
-entry, lease, ABI and commit obligations for the enclosing receiver.
-Runtime delivery, mapping and hardware timing remain environment premises.
+The enclosing receiver must establish the bounded active count and scan
+invariant at both incoming paths. Its proof must establish the aligned
+input-word leases, the exclusive space borrow, core ABI entry, and the
+receiver's own state updates, commit and delivery ordering. The linked
+checks bind the shared static caller suffix and continuation.
+
+Deployment must establish the actual loader mapping and executable-byte
+integrity. Linux RISC-V also assumes stable mapped RAM and a contiguous
+physical state extent. The timing claim uses the architectural event trace
+with public event costs. Runtime delivery and hardware timing remain
+environment premises.
