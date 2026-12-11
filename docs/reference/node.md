@@ -994,32 +994,61 @@ quic_action(kind, size) -> action
 
 ## Function `quic_room`
 
-Gives the action bytes left.
+Gives the queued action bytes available beyond the step's reserve.
 
 ### Signature
 
 ```
-quic_room() -> bytes
+quic_room(actions, reserve, result) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `actions` | Input | ByteList header, readable 24 bytes |
+| `reserve` | Input | Little-endian u64, readable 8 bytes |
+| `result` | Output | Little-endian u64, writable 8 bytes |
+
+### Returns
+
+- `QUIC_OK` for every admitted call.
+
+### Caller must
+
+- Provide aligned buffers with non-wrapping extents and a valid core ABI return.
+- Provide a ByteList with offset 24 and count at most its size minus 24.
+- Keep inputs readable and immutable for the call and borrow the result exclusively.
+- Keep the result disjoint from both input extents, code, constants and the callee stack.
 
 ### Function does
 
-- Leaves out the reserve the step keeps for its WAKEUP.
+- Writes the greater of zero and size minus header, count and reserve.
+- Preserves both inputs and every byte outside the result.
 
 ### Function never
 
-- Makes an OS call.
+- Makes a call, publishes actions or retains a borrowed buffer.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64, including the return address, and 0 bytes on ARM64 and RISC-V.
+- Retires at most 12 instructions.
+- The architectural address trace depends only on argument and code addresses, and the x86-64 return stack address. Timing assumes ordinary RAM and fixed costs for retired instructions and accesses on each target.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_room`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
+- Role is L0.
+- Symbol is `quic_room`.
+- Uses the core ABI in the argument order above.
+
+### Reference
+
+- [Local action ByteList and wakeup reserve requirements](../../lean/Reference/QuicRoom.lean).
+
+### Test vectors
+
+- [Boundary cases derived from the local list layout and reserve](../../tests/lean/QuicRoomVectors.lean).
 
 ## Function `quic_wake_at`
 
