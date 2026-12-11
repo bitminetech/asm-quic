@@ -43,7 +43,7 @@ def HistoryProjectionExpected : Prop :=
     row ∈ rows ∧ row.acknowledged = false ∧ row.knownNonEliciting = true ∧
     ack.covers row.space row.number = true ∧ row.number = largest ∧
     (retireRow ack row).acknowledged = true) ∧
-  (∀ ring rows ack, ((retainedSent ring rows).filter
+  (∀ ring rows (ack : Ack), ((retainedSent ring rows).filter
     (fun p => ack.covers p.packet.space p.packet.number)).any (·.packet.ackEliciting) =
     (ring.filter (fun p => ack.covers p.packet.space p.packet.number)).any (·.packet.ackEliciting)) ∧
   (∀ ring rows ack largest row, historyCandidate ack largest rows = some row →
