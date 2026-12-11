@@ -23,7 +23,11 @@ def StagedCall (base : Word) (stage : Fin 3) (s t : State) (wire : List UInt8) :
     Fetched base s (writerTrace base stage s) initial ∧
     Quic.Vput.ARM64.final (writerBase base) initial = some (ret, trace) ∧
     Fetched base ret (copySetupTrace base stage ret ++
-      copyEvents base stage (s.sp + 56) (ptr s 0) wire.length) t
+      copyEvents base stage (s.sp + 56) (ptr s 0) wire.length) t ∧
+    Quic.Vput.ARM64.Entry (writerBase base) initial ∧
+    ptr initial 0 = s.sp + 32 ∧ ptr initial 1 = s.sp + 40 ∧ ptr initial 2 = s.sp + 48 ∧
+    ptr initial 30 = writerResume base stage ∧ Quic.Vput.ARM64.available initial = 8 ∧
+    Quic.Vput.widthClass (Quic.Vput.ARM64.value initial) = wire.length ∧ ret.sp = s.sp
 
 def StagingCallExpected : Prop :=
   ∀ (base : Word) (stage : Fin 3) (s : State) (cursor : Nat)
@@ -56,6 +60,9 @@ def StagingExpected : Prop :=
       ptr t 21 = ptr s 21 ∧ ptr t 22 = ptr s 22 ∧ ptr t 1 = s.sp ∧
       ptr t 0 - ptr t 1 = BitVec.ofNat 64 wire.length ∧
       (∀ i (h : i < wire.length), t.mem.read8 (copyAt s.sp i) = wire[i].toBitVec) ∧
-      (∀ a, ¬ InSpan a s.sp 24 → ¬ InSpan a (s.sp + 32) 40 → t.mem.cells a = s.mem.cells a)
+      (∀ a, ¬ InSpan a s.sp 24 → ¬ InSpan a (s.sp + 32) 40 → t.mem.cells a = s.mem.cells a) ∧
+      a.sp = s.sp ∧ c.sp = s.sp ∧ e.sp = s.sp ∧ b.sp = s.sp ∧
+      ptr a 0 = s.sp ∧ ptr c 0 = copyAt s.sp wireID.length ∧
+      ptr e 0 = copyAt s.sp (wireID.length + wireLength.length)
 
 end Quic.TPInt.ARM64

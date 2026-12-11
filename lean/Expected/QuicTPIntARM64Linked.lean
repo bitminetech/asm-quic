@@ -1,4 +1,4 @@
-import Expected.QuicTPIntARM64Call
+import Expected.QuicTPIntARM64Trace
 import Expected.QuicTPIntLinked
 
 namespace Quic.TPInt.ARM64
@@ -21,6 +21,6 @@ def ARM64LinkedExpected : Prop :=
     linked.nested.map Linked.Edge.dest = [widthBase base, writerBase base, writerBase base, writerBase base] ∧
     linked.incoming.length = 6 ∧ linked.incoming.map Linked.Edge.dest = List.replicate 6 base ∧
     (∀ edge ∈ linked.incoming ++ linked.nested, Linked.edgeMatches profile edge) ∧
-    CallAtExpected base
+    CallAtExpected base ∧ TraceAtExpected base
 
 end Quic.TPInt.ARM64

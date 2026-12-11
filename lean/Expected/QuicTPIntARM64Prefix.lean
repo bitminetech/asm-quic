@@ -72,6 +72,9 @@ def ThroughWidthExpected : Prop :=
         (BitVec.ofNat 64 (Quic.Vlen.width (UInt64.ofBitVec (s.mem.read64 (ptr s 1))) entry.valueBound)) ∧
       ptr ret 0 = 0 ∧ ret.pc = addr base 15 ∧ ret.sp = stackBase s ∧ ret.status = .Running ∧
       ptr ret 19 = s.mem.read64 (ptr s 1) ∧ ptr ret 20 = s.mem.read64 (ptr s 0) ∧
-      ptr ret 21 = s.mem.read64 (ptr s 2) ∧ ptr ret 22 = ptr s 3
+      ptr ret 21 = s.mem.read64 (ptr s 2) ∧ ptr ret 22 = ptr s 3 ∧
+      Quic.Vlen.ARM64.Entry (widthBase base) initial ∧
+      ptr initial 0 = ptr s 1 ∧ ptr initial 1 = stackBase s + 24 ∧
+      ptr initial 30 = addr base 15 ∧ initial.mem.read64 (ptr initial 0) = s.mem.read64 (ptr s 1)
 
 end Quic.TPInt.ARM64

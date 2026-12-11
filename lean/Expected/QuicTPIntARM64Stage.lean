@@ -31,6 +31,10 @@ def StageExpected : Prop :=
       t.pc = addr base (copyHead stage + 4) ∧ t.status = .Running ∧ t.sp = s.sp ∧
       t.mem = stageWireMemory (ptr s 0) (writerResultMemory s) wire ∧
       ptr t 0 = copyAt (ptr s 0) wire.length ∧
-      (∀ i : BitVec 5, 19 ≤ i.toNat → i.toNat < 30 → ptr t i = ptr s i)
+      (∀ i : BitVec 5, 19 ≤ i.toNat → i.toNat < 30 → ptr t i = ptr s i) ∧
+      Quic.Vput.ARM64.Entry (writerBase base) initial ∧
+      ptr initial 0 = s.sp + 32 ∧ ptr initial 1 = s.sp + 40 ∧ ptr initial 2 = s.sp + 48 ∧
+      ptr initial 30 = writerResume base stage ∧ Quic.Vput.ARM64.available initial = 8 ∧
+      Quic.Vput.widthClass (Quic.Vput.ARM64.value initial) = wire.length ∧ ret.sp = s.sp
 
 end Quic.TPInt.ARM64

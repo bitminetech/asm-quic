@@ -542,7 +542,7 @@ theorem through_width_equal : ThroughWidthExpected := by
     (keeps 19 (by decide) (by decide) (by decide)).trans v,
     (keeps 20 (by decide) (by decide) (by decide)).trans identifier,
     (keeps 21 (by decide) (by decide) (by decide)).trans capacity,
-    (keeps 22 (by decide) (by decide) (by decide)).trans result⟩
+    (keeps 22 (by decide) (by decide) (by decide)).trans result, pre, input, output, link, inputValue⟩
   change ret.mem = initial.mem.write64 (ptr initial 1)
     (BitVec.ofNat 64 (Quic.Vlen.width
       (UInt64.ofBitVec (initial.mem.read64 (ptr initial 0))) pre.valueBound)) at leafMemory

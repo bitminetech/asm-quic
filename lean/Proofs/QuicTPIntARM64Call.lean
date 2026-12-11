@@ -134,7 +134,7 @@ private theorem validCongr {α : Type} (f : (x : Word) → x.toNat < 2^62 → α
 
 theorem call_equal : CallExpected := by
   intro base s e
-  obtain ⟨v, u, widthTrace, prefixExec, widthCall, um, _, upc, usp, ulive, u19, u20, u21, u22⟩ :=
+  obtain ⟨v, u, widthTrace, prefixExec, widthCall, um, _, upc, usp, ulive, u19, u20, u21, u22, vpre, v0, v1, v30, vinput⟩ :=
     through_width_equal base s e.toPrefixEntry
   let id := UInt64.ofBitVec (s.mem.read64 (ptr s 0))
   let value := UInt64.ofBitVec (s.mem.read64 (ptr s 1))
@@ -169,7 +169,7 @@ theorem call_equal : CallExpected := by
       have := s.sp.isLt
       omega
   obtain ⟨h, a, b, c, d, f, g, bridge0, call0, bridge1, call1, bridge2, call2, bridge3,
-    hpc, hlive, hsp, hf, h21, h22, h1, hlen, hbytes, hframe⟩ :=
+    hpc, hlive, hsp, hf, h21, h22, h1, hlen, hbytes, hframe, asp, csp, fsp, bsp, acur, ccur, fcur⟩ :=
       staging_equal base u ud uv uf upc ulive uw
   have ei : Quic.Vput.encode (UInt64.ofBitVec (ptr u 20)) ud = wi :=
     validCongr (fun x h => Quic.Vput.encode (UInt64.ofBitVec x) h) u20 ud e.idBound
@@ -261,8 +261,11 @@ theorem call_equal : CallExpected := by
     change h.mem.read64 (copyAt (stackBase s) (80+8*j)) = _
     rw [keep _ (by omega) (by omega), um, prologueSave _ _ _ jb, reg]
   rw [hc, hs, ho] at outcome
-  refine ⟨v,u,a,b,c,d,f,g,h,t,widthTrace,finishTrace,prefixExec,widthCall,bridge0,call0,bridge1,call1,
-    bridge2,call2,bridge3,finish,back,tlive,spback,regsback,?_,?_⟩
+  refine ⟨v,u,a,b,c,d,f,g,h,t,widthTrace,finishTrace, ?_⟩
+  refine ⟨prefixExec,widthCall,bridge0,call0,bridge1,call1,
+    bridge2,call2,bridge3,finish,back,tlive,spback,regsback,?_,?_,vpre,v0,v1,v30,vinput,
+    asp.trans usp,csp.trans usp,fsp.trans usp,bsp.trans usp,acur.trans usp,
+    by simpa only [usp, ei] using ccur,by simpa only [usp, ei, el] using fcur,hs,ho⟩
   · have outside (p : Word) (hp : ¬ InSpan p (stackBase s) 176) : h.mem.cells p = s.mem.cells p := by
       rw [hfOutside p hp, um]
       exact prologueOutside _ _ _ hp

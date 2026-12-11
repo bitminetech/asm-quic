@@ -93,7 +93,7 @@ theorem staging_call_equal : StagingCallExpected := by
         (i := 0) (j := cursor) (m := 400) (n := 8) (by decide) (by omega)
     · rw [dst]
       exact apartSymm (separateOffset (i := cursor) (j := 56) (m := 8) (n := 8) s.sp (by omega) (by decide))
-  obtain ⟨a, r, t, tr, started, called, copied, exit, running, sp, memory, endPtr, kept⟩ :=
+  obtain ⟨a, r, t, tr, started, called, copied, exit, running, sp, memory, endPtr, kept, pre, ix0, ix1, ix2, lr, avail, width, rsp⟩ :=
     stage_equal base stage s stageEntry
   obtain ⟨write, read, unchanged⟩ := stage_frame_equal s wire
   have mem : t.mem = stageMem s wire := memory
@@ -113,7 +113,7 @@ theorem staging_call_equal : StagingCallExpected := by
       outsideImage Quic.Vput.ARM64.words (writerBase base) (same f.writerStack) f.writerImage,
       f.wrapperStack, f.writerStack, fun i n h => read _ _ (f.read i n h),
       fun i n h => (write _ _).trans (f.write i n h), f.aligned, f.extent, f.writerExtent⟩
-  refine ⟨t, ⟨a, r, tr, started, called, copied⟩, exit, running, sp, ?_, frame, mem, kept⟩
+  refine ⟨t, ⟨a, r, tr, started, called, copied, pre, ix0, ix1, ix2, lr, avail, width, rsp⟩, exit, running, sp, ?_, frame, mem, kept⟩
   rw [endPtr, dst, atPlus]
 
 private theorem encodeCongr {x y : Word} (h : x = y) (bx : x.toNat < 2^62) (by' : y.toNat < 2^62) :
@@ -260,7 +260,7 @@ theorem staging_equal : StagingExpected := by
   change ptr t 1 = f.sp at tx1
   refine ⟨t, a, b, c, d, e, f, bridge0, call0, bridge1, call1, bridge2, call2, bridge3,
     tpc, tl, tsp.trans sf, tf, nonvolatile 21 (by decide) (by decide),
-    nonvolatile 22 (by decide) (by decide), tx1.trans sf, ?_, ?_, ?_⟩
+    nonvolatile 22 (by decide) (by decide), tx1.trans sf, ?_, ?_, ?_, asp, sc, se, bsp.trans asp, ?_, ?_, ?_⟩
   · change ptr t 0 = ptr f 0 at tx0
     rw [tx0, tx1, fx0, fsp]
     change copyAt e.sp (w0.length + w1.length + w2.length) - e.sp = BitVec.ofNat 64 wire.length
@@ -308,5 +308,8 @@ theorem staging_equal : StagingExpected := by
     rw [tm, savedOutside w2 _ fm ecursor (by omega) addr (by rwa [se]) (by rwa [se]), em,
       savedOutside w1 _ dm ccursor (by omega) addr (by rwa [sc]) (by rwa [sc]), cm,
       savedOutside w0 0 bm dst0 (by omega) addr (by rwa [asp]) (by rwa [asp]), am]
+  · simpa [copyAt, asp] using dst0
+  · simpa only [sc] using ccursor
+  · simpa only [se] using ecursor
 
 end Quic.TPInt.ARM64

@@ -211,7 +211,12 @@ theorem stage_equal : StageExpected := by
   obtain ⟨t, copied, exit, running, stack, stores, cursor, preserved⟩ :=
     copy_body_equal base stage ret wire.length entered
   rw [src, dst] at copied
-  refine ⟨initial, ret, t, trace, setup, call, copied, exit, running, stack.trans sp, ?_, ?_, ?_⟩
+  obtain ⟨initial', exec', pre, _, _, x0, x1, x2, lr, vin, capacity, _⟩ :=
+    writer_equal base stage s e.call
+  have same := fetchedDeterministic setup exec' rfl
+  subst initial'
+  refine ⟨initial, ret, t, trace, setup, call, copied, exit, running, stack.trans sp, ?_, ?_, ?_,
+    pre, x0, x1, x2, lr, capacity, by rw [vin, size], sp⟩
   · rw [stores, src, dst]
     rw [copyWire wire bytes, memory]
   · rw [cursor, dst]

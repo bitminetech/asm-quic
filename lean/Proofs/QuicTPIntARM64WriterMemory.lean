@@ -26,7 +26,7 @@ theorem writer_memory_equal : WriterMemoryExpected := by
   exact ⟨initial, ret, _, setup, leaf, resultMemory, status, pc.trans link, sp.trans stack,
     running.trans entry.running⟩
 
-private theorem fetchedDeterministic {base : Word} {s t u : State} {leftObs rightObs : List Observation}
+theorem fetchedDeterministic {base : Word} {s t u : State} {leftObs rightObs : List Observation}
     (left : Fetched base s leftObs t) (right : Fetched base s rightObs u)
     (length : leftObs.length = rightObs.length) : t = u := by
   induction left generalizing u rightObs with
