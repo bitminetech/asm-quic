@@ -303,7 +303,7 @@ def loopEvents (entry src dst : Address) (count : Nat) (eight : Bool) : List Eve
     [⟨entry + 28, none, none⟩, ⟨entry + 46, none, none⟩, ⟨entry + 48, none, none⟩]
 termination_by 2 * count + if eight then 1 else 0
 decreasing_by
-  · cases eight <;> simp_all <;> omega
+  · cases eight <;> simp [width] at * <;> omega
   · simp_all
 
 def entryEvents (p : EntryInput) : List Event :=
