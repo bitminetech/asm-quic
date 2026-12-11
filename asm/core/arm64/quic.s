@@ -44,21 +44,40 @@ LOCAL_FUNCTION quic_zero
     ret
 END_FUNCTION quic_zero
 
-/* quic_equal(a, b, n) -> 1 when the n bytes at a and b are equal, else 0. Reads all n bytes. */
+/* quic_equal(a, b, count, equal) -> status. Count and equal point to
+ * aligned u64 words. Read both byte spans in full and write a 0 or 1. */
 LOCAL_FUNCTION quic_equal
     UNWIND_END_PROLOGUE
+    ldr     x2, [x2]
     mov     x4, #0
 1:  cbz     x2, 2f
-    ldrb    w3, [x0], #1
-    ldrb    w5, [x1], #1
-    eor     w3, w3, w5
-    orr     x4, x4, x3
+    ldrb    w5, [x0], #1
+    ldrb    w6, [x1], #1
+    eor     w5, w5, w6
+    orr     x4, x4, x5
     sub     x2, x2, #1
     b       1b
 2:  cmp     x4, #0
-    cset    x0, eq
+    cset    x4, eq
+    str     x4, [x3]
+    mov     x4, #0
+    mov     x5, #0
+    mov     x6, #0
+    subs    x0, x2, #0
     ret
 END_FUNCTION quic_equal
+
+/* Compare two byte spans with a fixed count. Use two consecutive private
+ * caller frame words for the count and result. Return the result to the caller
+ * in the first integer return register. The callee always completes. */
+.macro EQUAL_BYTES count, slot=0
+    mov     x2, #\count
+    str     x2, [sp, #\slot]
+    add     x2, sp, #\slot
+    add     x3, sp, #(\slot + 8)
+    bl      quic_equal
+    ldr     x0, [sp, #(\slot + 8)]
+.endm
 
 .include "util.s"
 .include "keys.s"

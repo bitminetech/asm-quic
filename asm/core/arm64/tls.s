@@ -1672,7 +1672,8 @@ END_FUNCTION quic_on_cv
  * x20 the TLS block.
  */
 .set PF_MAC, 0
-.set PF_FRAME, 32
+.set PF_EQUAL, 32
+.set PF_FRAME, 48
 LOCAL_FUNCTION quic_on_fin
     ENTER   0, PF_FRAME
     mov     x21, x0
@@ -1684,8 +1685,7 @@ LOCAL_FUNCTION quic_on_fin
     bl      quic_finished_mac
     mov     x0, x21
     add     x1, sp, #PF_MAC
-    mov     x2, #32
-    bl      quic_equal
+    EQUAL_BYTES 32, PF_EQUAL
     cbz     x0, 82f
     mov     x0, #0
     b       9f

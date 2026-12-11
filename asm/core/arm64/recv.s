@@ -413,7 +413,8 @@ END_FUNCTION quic_on_vn
 .set RY_PLAIN, 16                       /* ByteList: empty */
 .set RY_SEALED, 40                      /* ByteList: 24 + 16 */
 .set RY_NONCE, 80
-.set RY_FRAME, 96
+.set RY_EQUAL, 96
+.set RY_FRAME, 112
 LOCAL_FUNCTION quic_on_retry
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
     mov     x20, x0
@@ -464,8 +465,7 @@ LOCAL_FUNCTION quic_on_retry
     CALL_GLOBAL crypto_aes128_gcm_ae
     add     x0, sp, #(RY_SEALED + 24)
     add     x1, x20, x25
-    mov     x2, #16
-    bl      quic_equal
+    EQUAL_BYTES 16, RY_EQUAL
     cbz     x0, 9f
     /* Valid: the new connection ID, the token, new Initial keys. */
     ldr     x9, [x19, #C_FLAGS]
@@ -517,14 +517,14 @@ END_FUNCTION quic_on_retry
  * x19 conn, x20 space, x21 packet, x22 pn offset, x23 n, x24 the space record.
  */
 LOCAL_FUNCTION quic_packet_in
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   SPACE_PTR_LOCALS, 16
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
     mov     x23, x4
     mov     x1, x20
-    SPACE_PTR 0
+    SPACE_PTR 0, 16
     mov     x24, x0
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_DRAINING
@@ -577,8 +577,7 @@ LOCAL_FUNCTION quic_packet_in
     add     x0, x21, x23
     sub     x0, x0, #16
     add     x1, x19, #C_RCID_TOKEN
-    mov     x2, #16
-    bl      quic_equal
+    EQUAL_BYTES 16
     cbz     x0, 9f
     mov     x9, #QUIC_ERR_RESET
     str     x9, [x19, #C_REASON]
@@ -666,7 +665,7 @@ LOCAL_FUNCTION quic_packet_in
     str     x9, [x19, #C_FLAGS]
     mov     x0, #SPACE_INITIAL
     bl      quic_discard_space
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  LEAVE   SPACE_PTR_LOCALS, 16
 END_FUNCTION quic_packet_in
 
 /*

@@ -721,32 +721,33 @@ and Windows and macOS x86-64 and ARM64. [Zeroing proof evidence](../formal/quic-
 
 ## Function `quic_equal`
 
-Compares bytes in constant time.
+Compares two byte spans in constant time.
 
 ### Signature
 
 ```
-quic_equal(a, b, n) -> equal
+quic_equal(a, b, count, equal) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `a` | input | `n` bytes |
-| `b` | input | `n` bytes |
-| `n` | input | u64 |
+| `a` | input | byte span of `count` bytes |
+| `b` | input | byte span of `count` bytes |
+| `count` | input | u64 |
+| `equal` | output | u64 |
 
 ### Function does
 
-- Reads all n bytes, and returns 1 when they are equal, else 0.
-
-### Function never
-
-- Makes an OS call.
+- Reads both spans in full, writes the little-endian word 1 if they are equal or 0 otherwise, and returns status 0.
+- For a zero count, writes 1 without accessing either byte span.
+- Erases the comparison temporaries in registers and condition flags before return.
 
 ### Limits
 
+- The caller supplies the accessible extents of both byte spans. Their addresses and the count are public. Byte span addresses may be unaligned and the read-only inputs may overlap.
+- The count and result words are eight-byte aligned. The result word is disjoint from all inputs, code, constants, and the callee's stack. Only the result word is writable.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 
 ### ABI
@@ -754,7 +755,8 @@ quic_equal(a, b, n) -> equal
 - Role: L0.
 - Symbol: `quic_equal`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `a`, `b`, `n`.
+- Argument order: pointers to `a`, `b`, `count`, and `equal`.
+- The comparison bit in `equal` is the only byte-content-dependent outcome.
 
 ## Function `quic_heap_alloc`
 

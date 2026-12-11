@@ -1649,7 +1649,8 @@ END_FUNCTION quic_on_cv
  * s2 the TLS block.
  */
 .set PF_MAC, 0
-.set PF_FRAME, 32
+.set PF_EQUAL, 32
+.set PF_FRAME, 48
 LOCAL_FUNCTION quic_on_fin
     ENTER   0, PF_FRAME
     mv      s3, a0
@@ -1661,8 +1662,7 @@ LOCAL_FUNCTION quic_on_fin
     call    quic_finished_mac
     mv      a0, s3
     addi    a1, sp, (FL + PF_MAC)
-    li      a2, 32
-    call    quic_equal
+    EQUAL_BYTES 32, PF_EQUAL
     beqz    a0, 82f
     li      a0, 0
     j       9f

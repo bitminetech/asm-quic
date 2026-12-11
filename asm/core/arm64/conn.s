@@ -192,7 +192,7 @@ END_FUNCTION quic_conn_find
  * x19 dcid, x20 n, x21 socket, x22 addr, x23 index, x24 the connection.
  */
 LOCAL_FUNCTION quic_conn_find_odcid
-    ENTER   CONN_PTR_LOCALS
+    ENTER   CONN_PTR_LOCALS + 16
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -222,13 +222,12 @@ LOCAL_FUNCTION quic_conn_find_odcid
     cbz     x0, 1b
     add     x0, x24, #C_ADDR
     mov     x1, x22
-    mov     x2, #QUIC_ADDR_SIZE
-    bl      quic_equal
+    EQUAL_BYTES QUIC_ADDR_SIZE, (96 + CONN_PTR_LOCALS)
     cbz     x0, 1b
     mov     x0, x24
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   CONN_PTR_LOCALS
+9:  LEAVE   CONN_PTR_LOCALS + 16
 END_FUNCTION quic_conn_find_odcid
 
 /* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */
