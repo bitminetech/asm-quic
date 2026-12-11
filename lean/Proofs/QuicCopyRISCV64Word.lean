@@ -163,7 +163,7 @@ theorem advance : AdvanceExpected := by
         rfl
       · exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
 
-private theorem sourceDecoded {mapping : LinuxMapping} {s : RAMMachine} {pc : Address}
+theorem sourceDecoded {mapping : LinuxMapping} {s : RAMMachine} {pc : Address}
     {offset : Nat} (live : Live mapping s pc offset) (member : offset ∈ sites) :
     fetchDecode.run s = .ok (expandedAt offset) s :=
   fetch_decode mapping s pc offset member live.atPC live.aligned

@@ -30,8 +30,24 @@ private theorem dstWordRegs (p : LoopInput) (map : LinuxMapping) (reg : Register
   simp [LoopInput.dstState, LoopInput.storeState, patchedWordRegs, read_put_other, notPC, notNextPC,
     otherViaAdvance, otherViaSetPCs, LoopInput.loadState, diff]
 
-theorem wordIteration : WordIterationExpected := by
-  intro p map ready
+private theorem observedAt {map : LinuxMapping} {s t u : RAMMachine}
+    {pc : Address} {offset : Nat} {tail : List Event} {event : Event}
+    (live : Live map s pc offset) (member : offset ∈ sites)
+    (width : Nat) (inst : instruction) (decode : expandedAt offset = some (width, inst))
+    (obs : observe pc inst s = some event) (exec : fetchedStep.run s = .ok true t)
+    (rest : ObservedReplay t tail u) : ObservedReplay s (event :: tail) u := by
+  have fetched : fetchDecode.run s = .ok (some (width, inst)) s := by
+    simpa only [decode] using sourceDecoded live member
+  exact ObservedReplay.step live.atPC fetched obs exec rest
+
+private theorem ObservedReplay.erase {s t : RAMMachine} {events : List Event}
+    (trace : ObservedReplay s events t) : Replay s events.length t := by
+  induction trace with
+  | done => exact .done _
+  | step _ _ _ run _ ih => exact .step run ih
+
+private theorem wordObserved (p : LoopInput) (map : LinuxMapping) (ready : WordLoopReady p map) :
+    ObservedReplay p.state (iterationEvents p.entry p.src p.dst true) (p.loopState map true) := by
   have pc12 : p.entry + 12#64 + 4#64 = p.entry + 16#64 := pcIncrement p.entry 12 4
   have pc16 : p.entry + 16#64 + 2#64 = p.entry + 18#64 := pcIncrement p.entry 16 2
   have pc18 : p.entry + 18#64 + 2#64 = p.entry + 20#64 := pcIncrement p.entry 18 2
@@ -99,7 +115,25 @@ theorem wordIteration : WordIterationExpected := by
       (.inl ⟨rfl, rfl⟩) ready.jumpLive even
     rw [pc26] at result
     exact result
-  exact .step guard (.step load (.step store (.step moveDst (.step moveSrc (.step decrease (.step back (.done _)))))))
+  have source : (p.loadState true).regs.get? .x11 = some p.src :=
+    (otherViaSetPCs _ _ _ (by decide) (by decide)).trans ready.src
+  have destination : (p.storeState map true).regs.get? .x10 = some p.dst :=
+    (otherViaAdvance _ _ _ _ _ (by decide) (by decide) (by decide)).trans
+      ((otherViaSetPCs _ _ _ (by decide) (by decide)).trans ready.dst)
+  apply observedAt ready.guardLive (by decide) _ _ rfl rfl guard
+  apply observedAt ready.loadLive (by decide) _ _ rfl ?_ load
+  · apply observedAt ready.storeLive (by decide) _ _ rfl ?_ store
+    · apply observedAt ready.dstLive (by decide) _ _ rfl rfl moveDst
+      apply observedAt ready.srcLive (by decide) _ _ rfl rfl moveSrc
+      apply observedAt ready.countLive (by decide) _ _ rfl rfl decrease
+      apply observedAt ready.jumpLive (by decide) _ _ rfl rfl back
+      exact .done _
+    · simp [observe, destination, show sign_extend (m := 64) (0#12) = 0#64 by rfl]
+  · simp [observe, source, show sign_extend (m := 64) (0#12) = 0#64 by rfl]
+
+theorem wordIteration : WordIterationExpected := by
+  intro p map ready
+  exact (wordObserved p map ready).erase
 
 private theorem dstByteRegs (p : LoopInput) (map : LinuxMapping) (reg : Register)
     (notPC : reg ≠ .PC) (notNextPC : reg ≠ .nextPC) (diff : reg ≠ .x15) :
@@ -107,8 +141,8 @@ private theorem dstByteRegs (p : LoopInput) (map : LinuxMapping) (reg : Register
   simp [LoopInput.dstState, LoopInput.storeState, patchRAM, read_put_other, notPC, notNextPC,
     otherViaAdvance, otherViaSetPCs, LoopInput.loadState, diff]
 
-theorem byteIteration : ByteIterationExpected := by
-  intro p map ready
+private theorem byteObserved (p : LoopInput) (map : LinuxMapping) (ready : ByteLoopReady p map) :
+    ObservedReplay p.state (iterationEvents p.entry p.src p.dst false) (p.loopState map false) := by
   have pc28 : p.entry + 28#64 + 2#64 = p.entry + 30#64 := pcIncrement p.entry 28 2
   have pc30 : p.entry + 30#64 + 4#64 = p.entry + 34#64 := pcIncrement p.entry 30 4
   have pc34 : p.entry + 34#64 + 4#64 = p.entry + 38#64 := pcIncrement p.entry 34 4
@@ -174,12 +208,38 @@ theorem byteIteration : ByteIterationExpected := by
       (.inr ⟨rfl, rfl⟩) ready.jumpLive even
     rw [pc44] at result
     exact result
-  exact .step guard (.step load (.step store (.step moveDst (.step moveSrc (.step decrease (.step back (.done _)))))))
+  have source : (p.loadState false).regs.get? .x11 = some p.src :=
+    (otherViaSetPCs _ _ _ (by decide) (by decide)).trans ready.src
+  have destination : (p.storeState map false).regs.get? .x10 = some p.dst :=
+    (otherViaAdvance _ _ _ _ _ (by decide) (by decide) (by decide)).trans
+      ((otherViaSetPCs _ _ _ (by decide) (by decide)).trans ready.dst)
+  apply observedAt ready.guardLive (by decide) _ _ rfl rfl guard
+  apply observedAt ready.loadLive (by decide) _ _ rfl ?_ load
+  · apply observedAt ready.storeLive (by decide) _ _ rfl ?_ store
+    · apply observedAt ready.dstLive (by decide) _ _ rfl rfl moveDst
+      apply observedAt ready.srcLive (by decide) _ _ rfl rfl moveSrc
+      apply observedAt ready.countLive (by decide) _ _ rfl rfl decrease
+      apply observedAt ready.jumpLive (by decide) _ _ rfl rfl back
+      exact .done _
+    · simp [observe, destination, show sign_extend (m := 64) (0#12) = 0#64 by rfl]
+  · simp [observe, source, show sign_extend (m := 64) (0#12) = 0#64 by rfl]
+
+theorem byteIteration : ByteIterationExpected := by
+  intro p map ready
+  exact (byteObserved p map ready).erase
+
+theorem observedIteration : ObservedIterationExpected := ⟨wordObserved, byteObserved⟩
 
 private theorem Replay.thenDo (first : Replay s n t) (rest : Replay t m u) : Replay s (n + m) u := by
   induction first with
   | done => simpa using rest
   | step instruction _ ih => simpa only [Nat.add_right_comm] using Replay.step instruction (ih rest)
+
+private theorem ObservedReplay.thenDo {s t u : RAMMachine} {first rest : List Event}
+    (a : ObservedReplay s first t) (b : ObservedReplay t rest u) : ObservedReplay s (first ++ rest) u := by
+  induction a with
+  | done => exact b
+  | step pc fetch obs retire _ ih => exact .step pc fetch obs retire (ih b)
 
 private theorem enoughCount (p : LoopInput) (phase : Bool) (h : needsTransfer p phase) :
     (if phase then 8 else 1) ≤ p.remaining.toNat := by
@@ -203,7 +263,7 @@ private theorem leaveWordPhase {map : LinuxMapping} {phy : Address → Address} 
     {phase : Bool} {target : Address} {p : LoopInput}
     (grants : LoopGrants map phy start phase target)
     (reach : Reachable map phy start phase p true) (stop : ¬ needsTransfer p true) :
-    Replay p.state 1 (enterTail p).state := by
+    ObservedReplay p.state [⟨p.entry + 12, none, none⟩] (enterTail p).state := by
   obtain ⟨live, count, width, even⟩ := grants.leaveWords p reach stop
   have aligned : Sail.BitVec.access (p.entry + 12#64 + 16#64) 0 = 0#1 := by
     rw [pcIncrement p.entry 12 16]
@@ -213,7 +273,7 @@ private theorem leaveWordPhase {map : LinuxMapping} {phy : Address → Address} 
   have shift : p.entry + 12#64 + (16 : Address) = p.entry + 28#64 := pcIncrement p.entry 12 16
   have effect : fetchedStep.run p.state = .ok true (enterTail p).state := by
     simpa only [cmp, decide_true, branchResult, if_true, shift, enterTail, setPCs] using move
-  exact .step effect (.done _)
+  exact observedAt live (by decide) _ _ rfl rfl effect (.done _)
 
 private theorem preservedSetPCs (s : RAMMachine) (pc : Address) :
     RegistersPreserved s (setPCs s pc) := by
@@ -240,7 +300,7 @@ private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address}
     (grants : LoopGrants map phy start phase target)
     (reach : Reachable map phy start phase p false) (stop : ¬ needsTransfer p false)
     (targetEven : Sail.BitVec.access target 0 = 0#1) :
-    ∃ out, Replay p.state 3 out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ out.mem = p.state.mem ∧ RegistersPreserved p.state out := by
+    ∃ out, ObservedReplay p.state [⟨p.entry + 28, none, none⟩, ⟨p.entry + 46, none, none⟩, ⟨p.entry + 48, none, none⟩] out ∧ out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ out.mem = p.state.mem ∧ RegistersPreserved p.state out := by
   obtain ⟨live, count, even, statusLive, leaveLive, atLink⟩ := grants.finishBytes p reach stop
   have zero : p.remaining = 0 := Classical.byContradiction stop
   let status := setPCs p.state (p.entry + 46#64)
@@ -259,7 +319,10 @@ private theorem finishBytePhase {map : LinuxMapping} {phy : Address → Address}
     simpa only [pc46, leave, advanceRegister] using result
   have returned := resumeLink map leave _ target leaveLive.atPC atLink leaveLive.aligned targetEven
     leaveLive.misa leaveLive.supervisor leaveLive.machine leaveLive.user leaveLive.image
-  refine ⟨setPCs leave target, .step branchExit (.step success (.step returned (.done _))), ?_, ?_, rfl, ?_⟩
+  refine ⟨setPCs leave target, ?_, ?_, ?_, rfl, ?_⟩
+  · apply observedAt live (by decide) _ _ rfl rfl branchExit
+    apply observedAt statusLive (by decide) _ _ rfl rfl success
+    exact observedAt leaveLive (by decide) _ _ rfl rfl returned (.done _)
   · exact read_put _ _ _
   · rw [otherViaSetPCs _ _ _ (by decide) (by decide)]
     exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
@@ -271,13 +334,15 @@ private theorem loopReachesTerminal (map : LinuxMapping) (physicalAt : Address �
     (start : LoopInput) (eight : Bool) (target : Address)
     (targetEven : Sail.BitVec.access target 0 = 0#1)
     (grants : LoopGrants map physicalAt start eight target) :
-    ∃ n out terminal, Replay start.state n out ∧ n ≤ 7 * start.remaining.toNat + (if eight then 4 else 3) ∧
+    let events := loopEvents start.entry start.src start.dst start.remaining.toNat eight
+    ∃ out terminal, ObservedReplay start.state events out ∧ events.length ≤ 7 * start.remaining.toNat + (if eight then 4 else 3) ∧
       out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
       Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
       out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out := by
   let measure (p : LoopInput) (phase : Bool) := 2 * p.remaining.toNat + if phase then 1 else 0
   have terminate : ∀ p phase, Reachable map physicalAt start eight p phase →
-      ∃ n out terminal, Replay p.state n out ∧ n ≤ 7 * p.remaining.toNat + (if phase then 4 else 3) ∧
+      let events := loopEvents p.entry p.src p.dst p.remaining.toNat phase
+      ∃ out terminal, ObservedReplay p.state events out ∧ events.length ≤ 7 * p.remaining.toNat + (if phase then 4 else 3) ∧
         out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
         Reachable map physicalAt start eight terminal false ∧ terminal.remaining = 0 ∧
         out.mem = terminal.state.mem ∧ RegistersPreserved terminal.state out := by
@@ -295,37 +360,61 @@ private theorem loopReachesTerminal (map : LinuxMapping) (physicalAt : Address �
           dsimp only [measure]
           rw [remain]
           cases phase <;> simp at fits ⊢ <;> omega
-        have head : Replay p.state 7 next.state := by
+        have head : ObservedReplay p.state (iterationEvents p.entry p.src p.dst phase) next.state := by
           cases phase
-          · exact byteIteration p map (grants.byte p reach take)
-          · exact wordIteration p map (grants.word p reach take)
-        obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory, registers⟩ :=
+          · exact byteObserved p map (grants.byte p reach take)
+          · exact wordObserved p map (grants.word p reach take)
+        obtain ⟨out, terminal, rest, bound, ret, status, reachTerminal, zero, memory, registers⟩ :=
           ih _ smaller next phase (.transfer reach take) rfl
-        refine ⟨7 + n, out, terminal, head.thenDo rest, ?_, ret, status, reachTerminal, zero, memory, registers⟩
-        rw [remain] at bound
-        cases phase <;> simp at fits bound ⊢ <;> omega
+        have events : loopEvents p.entry p.src p.dst p.remaining.toNat phase =
+            iterationEvents p.entry p.src p.dst phase ++
+              loopEvents next.entry next.src next.dst next.remaining.toNat phase := by
+          rw [loopEvents, if_pos fits, remain]
+          cases phase <;> rfl
+        refine ⟨out, terminal, ?_, ?_, ret, status, reachTerminal, zero, memory, registers⟩
+        · rw [events]
+          exact head.thenDo rest
+        · rw [events, List.length_append]
+          cases phase <;> simp [iterationEvents] at fits remain bound ⊢ <;> omega
       · cases phase
         · obtain ⟨out, replay, ret, status, memory, registers⟩ := finishBytePhase grants reach take targetEven
-          exact ⟨3, out, p, replay, by simp, ret, status, reach, Classical.byContradiction take, memory, registers⟩
+          have stop : ¬ 1 ≤ p.remaining.toNat := by
+            have zero : p.remaining = 0 := Classical.byContradiction take
+            simp [zero]
+          have events : loopEvents p.entry p.src p.dst p.remaining.toNat false =
+              [⟨p.entry + 28, none, none⟩, ⟨p.entry + 46, none, none⟩, ⟨p.entry + 48, none, none⟩] := by
+            rw [loopEvents]
+            simp [stop]
+          refine ⟨out, p, ?_, ?_, ret, status, reach, Classical.byContradiction take, memory, registers⟩
+          · rw [events]; exact replay
+          · simp [events]
         · let next := enterTail p
           have smaller : measure next false < k := by
             rw [← eq]
             simp [measure, next, enterTail]
-          obtain ⟨n, out, terminal, rest, bound, ret, status, reachTerminal, zero, memory, registers⟩ := ih _ smaller next false (.enterBytes reach take) rfl
-          refine ⟨1 + n, out, terminal, (leaveWordPhase grants reach take).thenDo rest, ?_, ret, status, reachTerminal, zero, memory, registers⟩
-          simp [next, enterTail] at bound
-          simp
-          omega
+          obtain ⟨out, terminal, rest, bound, ret, status, reachTerminal, zero, memory, registers⟩ := ih _ smaller next false (.enterBytes reach take) rfl
+          have events : loopEvents p.entry p.src p.dst p.remaining.toNat true =
+              [⟨p.entry + 12, none, none⟩] ++ loopEvents next.entry next.src next.dst next.remaining.toNat false := by
+            rw [loopEvents]
+            simp [next, enterTail, show ¬ 8 ≤ p.remaining.toNat from take]
+          refine ⟨out, terminal, ?_, ?_, ret, status, reachTerminal, zero, memory, registers⟩
+          · rw [events]
+            exact (leaveWordPhase grants reach take).thenDo rest
+          · rw [events, List.length_append]
+            change (loopEvents next.entry next.src next.dst next.remaining.toNat false).length ≤ 7 * p.remaining.toNat + 3 at bound
+            simp
+            omega
   exact terminate start eight .initial
 
 theorem loopTerminates : LoopTerminationExpected := by
   intro map physicalAt start eight target targetEven grants
-  obtain ⟨n, out, _, execute, bound, ret, status, _⟩ :=
+  obtain ⟨out, _, execute, bound, ret, status, _⟩ :=
     loopReachesTerminal map physicalAt start eight target targetEven grants
-  exact ⟨n, out, execute, bound, ret, status⟩
+  exact ⟨_, out, execute.erase, bound, ret, status⟩
 
-theorem entryStartsLoop : EntryExpected := by
-  intro p map physicalAt ready
+private theorem entryObserved (p : EntryInput) (map : LinuxMapping) (physicalAt : Address → Address)
+    (ready : EntryReady p map) :
+    ObservedReplay p.state (entryEvents p) (p.start map physicalAt).state := by
   have pc2 : p.entry + 2#64 + 4#64 = p.entry + 6#64 := pcIncrement p.entry 2 4
   have pc6 : p.entry + 6#64 + 2#64 = p.entry + 8#64 := pcIncrement p.entry 6 2
   have pc8fall : p.entry + 8#64 + 2#64 = p.entry + 10#64 := pcIncrement p.entry 8 2
@@ -367,14 +456,30 @@ theorem entryStartsLoop : EntryExpected := by
           exact eq
         simpa using nonzero
       simpa only [aligned, zero, branchResult, if_true, if_false, pc8jump, EntryInput.initialized, setPCs] using result
+  unfold entryEvents
   by_cases aligned : p.eight = true
   · rw [if_pos aligned] at guard ⊢
     have init : fetchedStep.run (p.widthState map) = .ok true (p.start map physicalAt).state := by
       have result := setup.2.2 map _ _ (ready.wordLive aligned)
       simpa only [pc10, EntryInput.start, EntryInput.initialized, aligned, if_true, advanceRegister] using result
-    exact .step load (.step combine (.step mask (.step guard (.step init (.done _)))))
+    apply observedAt ready.entryLive (by decide) _ _ rfl ?_ load
+    · apply observedAt ready.combineLive (by decide) _ _ rfl rfl combine
+      apply observedAt ready.maskLive (by decide) _ _ rfl rfl mask
+      apply observedAt ready.guardLive (by decide) _ _ rfl rfl guard
+      exact observedAt (ready.wordLive aligned) (by decide) _ _ rfl rfl init (.done _)
+    · simp [observe, ready.countPtr, show sign_extend (m := 64) (0#12) = 0#64 by rfl]
   · rw [if_neg aligned] at guard ⊢
-    exact .step load (.step combine (.step mask (.step guard (.done _))))
+    apply observedAt ready.entryLive (by decide) _ _ rfl ?_ load
+    · apply observedAt ready.combineLive (by decide) _ _ rfl rfl combine
+      apply observedAt ready.maskLive (by decide) _ _ rfl rfl mask
+      exact observedAt ready.guardLive (by decide) _ _ rfl rfl guard (.done _)
+    · simp [observe, ready.countPtr, show sign_extend (m := 64) (0#12) = 0#64 by rfl]
+
+theorem entryStartsLoop : EntryExpected := by
+  intro p map physicalAt ready
+  have replay := (entryObserved p map physicalAt ready).erase
+  by_cases aligned : p.eight = true <;> simpa [entryEvents, aligned] using replay
+
 
 theorem callTerminates : CallTerminationExpected := by
   intro p map physicalAt target ready even grants
@@ -583,20 +688,27 @@ private theorem reachableRegisters {p : EntryInput} {map : LinuxMapping}
   | transfer _ _ ih => exact preservedTrans ih (iterationRegisters _ _ _ _)
   | enterBytes _ _ ih => exact preservedTrans ih (preservedSetPCs _ _)
 
-theorem callFramed : FramedExpected := by
+theorem callObserved : ObservedCallExpected := by
   intro p map physicalAt target ready even grants placement
-  have first := entryStartsLoop p map physicalAt ready
-  obtain ⟨n, out, terminal, rest, bounds, ret, success, reach, zero, memory, registers⟩ :=
+  have first := entryObserved p map physicalAt ready
+  obtain ⟨out, terminal, observed, bounds, ret, success, reach, zero, memory, registers⟩ :=
     loopReachesTerminal map physicalAt (p.start map physicalAt) p.eight target even grants
   obtain ⟨done, total, _, _, _, contents, frame⟩ := reachedPrefix placement reach
   have completed : done = (p.remaining map).toNat := by simpa [zero] using total
   subst done
-  refine ⟨_, out, first.thenDo rest, ?_, ret, success, ?_, preservedTrans (reachableRegisters reach) registers⟩
-  · change n ≤ 7 * (p.remaining map).toNat + (if p.eight then 4 else 3) at bounds
-    by_cases h : p.eight = true <;> simp [h] at bounds ⊢ <;> omega
+  refine ⟨out, first.thenDo observed, ?_, ret, success, ?_, preservedTrans (reachableRegisters reach) registers⟩
+  · unfold callEvents
+    rw [List.length_append]
+    change (loopEvents p.entry p.src p.dst (p.remaining map).toNat p.eight).length ≤ 7 * (p.remaining map).toNat + (if p.eight then 4 else 3) at bounds
+    by_cases h : p.eight = true <;> simp [entryEvents, h] at bounds ⊢ <;> omega
   · unfold Snapshot
     rw [memory]
     exact ⟨contents, frame⟩
+
+theorem callFramed : FramedExpected := by
+  intro p map physicalAt target ready even grants placement
+  obtain ⟨out, exec, bound, ret, status, snapshot, frame⟩ := callObserved p map physicalAt target ready even grants placement
+  exact ⟨_, out, exec.erase, bound, ret, status, snapshot, frame⟩
 
 theorem callCopies : FunctionalExpected := by
   intro p map physicalAt target ready even grants placement
