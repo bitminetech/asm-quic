@@ -312,7 +312,7 @@ quic_der_digits(p, n, number) -> status
 ### Limits
 
 - Stack, including the return address on x86-64, is eight bytes on x86-64 and zero bytes on ARM64 and RV64GC.
-- Retires at most `10*n + 7` instructions on x86-64, `9*n + 6` on ARM64 and `9*n + 8` on RV64GC.
+- Retires at most `11*n + 7` instructions on x86-64, `9*n + 6` on ARM64 and `9*n + 8` on RV64GC.
 
 ### ABI
 
