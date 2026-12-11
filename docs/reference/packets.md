@@ -860,7 +860,7 @@ quic_conn_output()
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 1344 bytes on x86-64 (return address included), 1344 bytes on ARM64, 1360 bytes on RISC-V.
 
 ### ABI
 
@@ -871,43 +871,54 @@ quic_conn_output()
 
 ## Function `quic_datagram`
 
-Builds a datagram.
+Builds and protects one datagram and records each packet in send order.
 
 ### Signature
 
 ```
-quic_datagram(buf, max) -> bytes
+quic_datagram(state, request, scratch, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `buf` | output | `max` bytes |
-| `max` | input | u64 |
+| `state` | state | well-formed node state, including the connection, flight ring, history descriptor and heap |
+| `request` | input | two u64 words, the state-relative offset of the live connection and accessible byte capacity of the datagram part |
+| `scratch` | scratch | `QUIC_SCRATCH_SIZE` bytes with the initialized size header |
+| `outcome` | output | u64 datagram byte count followed by the datagram byte part |
+
+All argument buffers start at an 8-byte boundary, are pairwise disjoint,
+and remain borrowed for the call. The caller independently provides the
+outcome header and its declared byte capacity. The state supplies valid
+transmit keys and a nondecreasing `ST_NOW`.
 
 ### Function does
 
-- Builds a packet for each space that has something to send, Initial first.
-- Pads to 1200 bytes a datagram with an Initial packet of a client, or an ack-eliciting one of a server (RFC 9000 section 14.1).
-- Protects and records each packet.
-- Returns the bytes, or 0 when there is nothing to send.
-
-### Function never
-
-- Makes an OS call.
+- Builds at most one packet from each transmit-enabled, undiscarded space, in Initial, Handshake, Application order.
+- Pads to 1200 bytes a datagram with a client Initial packet or a server Initial packet that elicits an ACK.
+- Reserves chronological history before attempting a build that could consume a packet number or pending frame. The QPH descriptor owns the reservation across calls, including storage obtained during a call with an empty outcome.
+- Counts prepared ack-eliciting packets against the available flight-ring records before building another packet.
+- After each packet is protected and its ordinary send effects are committed, appends its packet number, `ST_NOW`, and space with ACKED clear. The history includes ACK-only, padded, and CONNECTION_CLOSE packets. The existing flight-ring admission applies to ack-eliciting packets.
+- Returns zero with the datagram byte count, which is zero if no packets were prepared. If history cannot grow after a prefix has been prepared, finalizes and returns that prefix. Later packet numbers and pending frames are left available for a subsequent invocation.
+- Returns `QUIC_BUFFER_TOO_SMALL` if the datagram part is below 1200 bytes or the first history reservation fails. In either case the portable state is unchanged.
 
 ### Limits
 
-- Stack of its own: 576 bytes on x86-64 (return address included), 576 bytes on ARM64, 592 bytes on RISC-V.
+- Datagram bytes produced: up to 1200.
+- Stack of its own: 608 bytes on x86-64 (return address included), 608 bytes on ARM64, 624 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_datagram`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `buf`, `max`.
+- Argument order: `state`, `request`, `scratch`, `outcome`.
+
+### Sources
+
+- [RFC 9000 §12.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-12.2) defines packet coalescing and [RFC 9000 §14.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1) defines Initial datagram padding.
+- [RFC 9002 §7.6.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.6.2) and [Appendix B.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-B.8) use packets across number spaces in send order, including acknowledgments of packets between the eligible lost endpoints.
 
 ## Function `quic_packet_finish`
 

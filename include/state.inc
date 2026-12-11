@@ -297,6 +297,16 @@
 .set QHR_SLOTS, 8                      /* number of additional entries required */
 .set QHR_SIZE, 16
 
+/* quic_datagram(state, request, scratch, outcome), docs/reference/packets.md.
+ * The request supplies the live connection offset and accessible byte room.
+ * The outcome is a length followed by caller-owned datagram bytes.
+ */
+.set QDG_CONN, 0
+.set QDG_MAX, 8
+.set QDG_REQUEST_SIZE, 16
+.set QDG_LEN, 0
+.set QDG_DATA, 8
+
 /* A record of the sent packet ring, SR_SIZE bytes. */
 .set SR_PN, 0                           /* the packet number */
 .set SR_TIME, 8                         /* when it was sent */

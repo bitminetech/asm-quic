@@ -25,13 +25,15 @@
 
 /* ---------------------------------------------------------------- Datagrams */
 
+.set QDG_CALL_FRAME, (QDG_REQUEST_SIZE + QDG_DATA + MAX_DATAGRAM + 15) & ~15
+
 /*
  * quic_conn_output(): datagrams of the connection while the action room, the
  * amplification limit and something to send allow; each one SEND action.
  * rbp the most bytes, r12 the bytes, r13 the action.
  */
 LOCAL_FUNCTION quic_conn_output
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS, QDG_CALL_FRAME
 1:  cmpq    $CS_DRAINING, C_STATE(%rbx)
     jae     9f
     call    quic_room
@@ -53,12 +55,20 @@ LOCAL_FUNCTION quic_conn_output
     mov     %rax, %rbp
 11: cmp     $MAX_DATAGRAM, %rbp             /* Initial datagrams need 1200 bytes */
     jb      9f
-2:  lea     SC_OUT(%r14), %rdi
-    mov     %rbp, %rsi
+2:  mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, (32 + QDG_CONN)(%rsp)
+    mov     %rbp, (32 + QDG_MAX)(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    mov     %r14, %rdx
+    lea     (32 + QDG_REQUEST_SIZE)(%rsp), %rcx
     call    quic_datagram
     test    %rax, %rax
+    jnz     9f
+    mov     (32 + QDG_REQUEST_SIZE + QDG_LEN)(%rsp), %r12
+    test    %r12, %r12
     jz      9f
-    mov     %rax, %r12
     lea     (QUIC_ACT_DATA + 7)(%r12), %rsi
     and     $-8, %rsi
     mov     $QUIC_ACTION_SEND, %edi
@@ -71,32 +81,41 @@ LOCAL_FUNCTION quic_conn_output
     lea     QUIC_ACT_ADDR(%r13), %rdi
     lea     C_ADDR(%rbx), %rsi
     mov     $QUIC_ADDR_SIZE, %edx
-    COPY_BYTES 0
+    COPY_BYTES 0, QDG_CALL_FRAME
     mov     %r12, QUIC_ACT_COUNT(%r13)
     lea     QUIC_ACT_DATA(%r13), %rdi
-    lea     SC_OUT(%r14), %rsi
+    lea     (32 + QDG_REQUEST_SIZE + QDG_DATA)(%rsp), %rsi
     mov     %r12, %rdx
-    COPY_BYTES 0
+    COPY_BYTES 0, QDG_CALL_FRAME
     add     %r12, C_TX_BYTES(%rbx)
     jmp     1b
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS, QDG_CALL_FRAME
 END_FUNCTION quic_conn_output
 
 /*
- * quic_datagram(buf, max) -> the bytes of a datagram built at buf, at most
- * max, or 0 when there is nothing to send: a packet for each space that has
- * something, Initial first; padding to 1200 bytes when it holds an Initial
- * packet of a client, or an ack-eliciting one of a server (RFC 9000 section
- * 14.1); then each packet is protected and recorded.
- * rbp buf, r12 max, r13 position, X23 space, X24 packets, X25 pad.
+ * quic_datagram(state, request, scratch, outcome): build a datagram from at
+ * most one packet per space, Initial first. Reserve history before building
+ * frames and append every protected packet, including non-eliciting packets.
+ * A shortage after a successful build returns the prepared datagram prefix.
  */
-.set DGM_PACKETS, 0                     /* 3 packets */
-.set DGM_FRAME, 3 * PK_SIZE
+.set DGM_PACKETS, 0
+.set DGM_HISTORY_REQUEST, 3 * PK_SIZE
+.set DGM_OUTCOME, DGM_HISTORY_REQUEST + QHR_SIZE
+.set DGM_FRAME, DGM_OUTCOME + 16
 LOCAL_FUNCTION quic_datagram
     ENTER   SPACE_PTR_LOCALS, DGM_FRAME
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    mov     %rdi, %r13
+    cmpq    $MAX_DATAGRAM, QDG_MAX(%rsi)
+    jb      10f
+    mov     %rdi, %r15
+    mov     QDG_CONN(%rsi), %rbx
+    mov     %rbx, (32 + DGM_HISTORY_REQUEST + QHR_CONN)(%rsp)
+    add     %r15, %rbx
+    mov     %rdx, %r14
+    mov     %rcx, (32 + DGM_OUTCOME)(%rsp)
+    lea     QDG_DATA(%rcx), %rbp
+    mov     $MAX_DATAGRAM, %r12d
+    mov     %rbp, %r13
+    movq    $0, X26(%rsp)
     movq    $0, X24(%rsp)
     movq    $0, X25(%rsp)
     movq    $0, X23(%rsp)
@@ -115,6 +134,27 @@ LOCAL_FUNCTION quic_datagram
     add     %r12, %rdx                      /* room left */
     cmp     $96, %rdx
     jb      3f
+    /* A packet builder sees only the committed occupancy of the flight ring. */
+    cmpq    $0, X26(%rsp)
+    je      12f
+    mov     C_SENT_CAP(%rbx), %rax
+    sub     C_SENT_COUNT(%rbx), %rax
+    cmp     %rax, X26(%rsp)
+    jae     3f
+12: mov     X24(%rsp), %rax
+    inc     %rax
+    mov     %rax, (32 + DGM_HISTORY_REQUEST + QHR_SLOTS)(%rsp)
+    mov     %r15, %rdi
+    lea     (32 + DGM_HISTORY_REQUEST)(%rsp), %rsi
+    call    quic_history_reserve
+    test    %rax, %rax
+    jz      13f
+    cmpq    $0, X24(%rsp)
+    je      9f
+    jmp     3f
+13: mov     %rbp, %rdx
+    sub     %r13, %rdx
+    add     %r12, %rdx
     imul    $PK_SIZE, X24(%rsp), %rcx
     lea     (32 + DGM_PACKETS)(%rsp,%rcx), %rcx
     mov     X23(%rsp), %rdi
@@ -129,6 +169,10 @@ LOCAL_FUNCTION quic_datagram
     add     $TAG_LEN, %rax
     add     %rax, %r13
     incq    X24(%rsp)
+    xor     %eax, %eax
+    testq   $SRF_ELICIT, PK_FLAGS(%rcx)
+    setne   %al
+    add     %rax, X26(%rsp)
     cmpq    $SPACE_INITIAL, X23(%rsp)
     jne     2f
     cmpq    $0, C_ROLE(%rbx)
@@ -138,9 +182,8 @@ LOCAL_FUNCTION quic_datagram
 11: movq    $1, X25(%rsp)
 2:  incq    X23(%rsp)
     jmp     1b
-3:  xor     %eax, %eax
-    cmpq    $0, X24(%rsp)
-    je      9f
+3:  cmpq    $0, X24(%rsp)
+    je      8f
     cmpq    $0, X25(%rsp)                   /* padding: into the last packet */
     je      5f
     mov     %r13, %rax
@@ -171,11 +214,33 @@ LOCAL_FUNCTION quic_datagram
     jae     8f
     imul    $PK_SIZE, %rax, %rax
     lea     (32 + DGM_PACKETS)(%rsp,%rax), %rdi
+    mov     %rdi, X26(%rsp)
     call    quic_packet_finish
+    mov     C_SENT_CAP(%rbx), %rax
+    shl     $7, %rax
+    add     C_SENT(%rbx), %rax
+    add     %r15, %rax                     /* history descriptor */
+    mov     QPH_OFFSET(%rax), %rdx
+    imul    $QPH_ENTRY_SIZE, QPH_COUNT(%rax), %rcx
+    add     %r15, %rdx
+    add     %rcx, %rdx
+    mov     X26(%rsp), %rdi
+    mov     PK_PN(%rdi), %rcx
+    mov     %rcx, QPH_PN(%rdx)
+    mov     ST_NOW(%r15), %rcx
+    mov     %rcx, QPH_TIME(%rdx)
+    mov     PK_SPACE(%rdi), %rcx
+    mov     %rcx, QPH_INFO(%rdx)           /* space only, ACKED clear */
+    incq    QPH_COUNT(%rax)
     incq    X23(%rsp)
     jmp     6b
 8:  mov     %r13, %rax
     sub     %rbp, %rax
+    mov     (32 + DGM_OUTCOME)(%rsp), %rcx
+    mov     %rax, QDG_LEN(%rcx)
+    xor     %eax, %eax
+    jmp     9f
+10: mov     $QUIC_BUFFER_TOO_SMALL, %eax
 9:  LEAVE   SPACE_PTR_LOCALS, DGM_FRAME
 END_FUNCTION quic_datagram
 
