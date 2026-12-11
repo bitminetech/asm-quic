@@ -76,7 +76,7 @@ private theorem encodeImage (m : Memory) (base out v : Word) (n : Nat)
     exact ih _ _ (copyImage _ image (fun j hj => sep j hj n (by omega)))
       (fun j hj i hi => sep j hj i (by omega))
 
-private theorem encodeCells (m : Memory) (out v a : Word) (n : Nat)
+theorem encodeCells (m : Memory) (out v a : Word) (n : Nat)
     (sep : ∀ i, i < n → a ≠ Quic.Vput.wireAddress out i) :
     (writerEncodeStores m out n v).cells a = m.cells a := by
   induction n generalizing m v with
@@ -86,16 +86,16 @@ private theorem encodeCells (m : Memory) (out v a : Word) (n : Nat)
     rw [ih _ _ (fun i hi => sep i (by omega))]
     simp [Memory.write8, sep n (by omega)]
 
-private theorem widthRange (s : State) : Quic.Vput.widthClass (ptr s 1) ≤ 8 := by
+theorem widthRange (s : State) : Quic.Vput.widthClass (ptr s 1) ≤ 8 := by
   rcases Quic.Vput.ARM64.width_range (ptr s 1) with h|h|h|h <;> omega
 
-private theorem offsetWire (s : State) (i : Nat) :
+theorem offsetWire (s : State) (i : Nat) :
     Quic.Vput.wireAddress (s.sp + 48) i = copyAt (s.sp + 56) i := by
   unfold copyAt Quic.Vput.wireAddress
   rw [BitVec.ofNat_add]
   bv_omega
 
-private theorem resultReadable (s : State) (a : Word) (n : Nat)
+theorem resultReadable (s : State) (a : Word) (n : Nat)
     (ready : s.mem.canRead a n = true) : (writerResultMemory s).canRead a n = true := by
   unfold writerResultMemory
   apply encodeReadable
@@ -103,7 +103,7 @@ private theorem resultReadable (s : State) (a : Word) (n : Nat)
   repeat' apply write64_canRead
   exact ready
 
-private theorem resultWritable (s : State) (a : Word) (n : Nat) :
+theorem resultWritable (s : State) (a : Word) (n : Nat) :
     (writerResultMemory s).canWrite a n = s.mem.canWrite a n := by
   unfold writerResultMemory
   rw [encodeWritable]
