@@ -41,7 +41,10 @@ use the pinned ARM64 model to fetch bytes through actual program counters,
 including the timer's BL target and the space leaf's return. Checked
 segments cover the timer prologue, the first complete `quic_space` call
 and return, the repeated space lookup sequence in both scans, and the
-loss-minimum update with its next-iteration decision. These segments
+loss-minimum update with its next-iteration decision. The checked
+PTO segments compose the fetched leaf at both linked BL targets. The
+checked epilogue records the final connection word store, status, saved
+register and stack restoration, and return. These segments
 record instruction addresses and the observed width and address of each
 memory access.
 
