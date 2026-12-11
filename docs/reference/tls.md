@@ -969,6 +969,13 @@ quic_tp_write(dst) -> next
 |---|---|---|
 | `dst` | output | the parameters |
 
+### Caller must
+
+- Supply a wire region with 66 bytes for a client or 88 bytes for a server. The client and server TLS extension builders use the 4096-byte TLS scratch region.
+- Pass the validated node configuration and serialized connection state. Validation in `quic_node_init` bounds the idle field below 2^40 and the data and stream fields below 2^60.
+- Supply an original destination connection ID of at most 20 bytes for a server.
+- Treat the configured values as public transport parameters. The TLS builder may expose them in its transport parameter extension.
+
 ### Function does
 
 - Writes max_idle_timeout, max_udp_payload_size 1452, the flow control limits and initial_max_streams_bidi.
@@ -981,7 +988,7 @@ quic_tp_write(dst) -> next
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
