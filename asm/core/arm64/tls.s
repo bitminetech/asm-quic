@@ -730,23 +730,57 @@ END_FUNCTION quic_fin_message
 
 /* ---------------------------------------------------------------- Transport parameters */
 
-/* quic_tp_int(dst, id, v) -> dst after one integer transport parameter. A leaf calling quic_vput through a frame. */
+/* quic_tp_int(id, value, available, out) -> status.
+ * Stage the wire bytes before validating capacity and publishing the result.
+ * The writable result is an aligned u64 length followed by 24 wire bytes.
+ */
 LOCAL_FUNCTION quic_tp_int
-    ENTER   0, 64
-    mov     x19, x2
-    QUIC_VPUT_WIRE 16
-    mov     x20, x0
-    str     x19, [sp]
+    ENTER   0, 80
+    ldr     x20, [x0]
+    ldr     x19, [x1]
+    ldr     x21, [x2]
+    mov     x22, x3
+    mov     x0, x1
+    add     x1, sp, #24
+    bl      quic_vlen
+    mov     x1, x20
+    mov     x0, sp
+    QUIC_VPUT_WIRE 32
+    ldr     x1, [sp, #24]
+    QUIC_VPUT_WIRE 32
+    mov     x1, x19
+    QUIC_VPUT_WIRE 32
+    mov     x1, sp
+    sub     x2, x0, x1
+    mov     x0, #1
+    cmp     x21, x2
+    b.lo    1f
+    str     x2, [x22]
+    add     x0, x22, #8
+    MOVE_BYTES_FORWARD
+    mov     x0, #0
+1:  LEAVE   0, 80
+END_FUNCTION quic_tp_int
+
+/* Adapt the TLS builder's byte cursor to the aligned transport-parameter ABI.
+ * The builder reserves 17 bytes for each integer parameter.
+ */
+.macro TP_INT_WIRE
+    str     x0, [sp, #24]
+    stp     x1, x2, [sp]
     mov     x0, sp
     add     x1, sp, #8
-    bl      quic_vlen
-    ldr     x1, [sp, #8]
-    mov     x0, x20
-    QUIC_VPUT_WIRE 16
-    mov     x1, x19
-    QUIC_VPUT_WIRE 16
-    LEAVE   0, 64
-END_FUNCTION quic_tp_int
+    add     x2, sp, #16
+    add     x3, sp, #32
+    bl      quic_tp_int
+    cbz     x0, 96f
+    brk     #0
+96:
+    ldr     x0, [sp, #24]
+    add     x1, sp, #40
+    ldr     x2, [sp, #32]
+    MOVE_BYTES_FORWARD
+.endm
 
 /*
  * quic_tp_write(dst) -> dst after our transport parameters (RFC 9000 section
@@ -756,25 +790,27 @@ END_FUNCTION quic_tp_int
  * x19 the connection.
  */
 LOCAL_FUNCTION quic_tp_write
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS, 64
+    mov     x9, #17
+    str     x9, [sp, #16]
     mov     x1, #0x01
     ldr     x2, [x27, #(ST_CONFIG + QUIC_CFG_IDLE)]
-    bl      quic_tp_int
+    TP_INT_WIRE
     mov     x1, #0x03
     mov     x2, #1452
-    bl      quic_tp_int
+    TP_INT_WIRE
     mov     x1, #0x04
     ldr     x2, [x27, #(ST_CONFIG + QUIC_CFG_MAX_DATA)]
-    bl      quic_tp_int
+    TP_INT_WIRE
     mov     x1, #0x05
     ldr     x2, [x27, #(ST_CONFIG + QUIC_CFG_STREAM_DATA)]
-    bl      quic_tp_int
+    TP_INT_WIRE
     mov     x1, #0x06
     ldr     x2, [x27, #(ST_CONFIG + QUIC_CFG_STREAM_DATA)]
-    bl      quic_tp_int
+    TP_INT_WIRE
     mov     x1, #0x08
     ldr     x2, [x27, #(ST_CONFIG + QUIC_CFG_MAX_STREAMS)]
-    bl      quic_tp_int
+    TP_INT_WIRE
     mov     w9, #0x0C                       /* disable_active_migration, empty */
     strb    w9, [x0], #1
     strb    wzr, [x0], #1
@@ -784,15 +820,15 @@ LOCAL_FUNCTION quic_tp_write
     strb    w9, [x0], #1
     add     x1, x19, #C_LCID
     mov     x2, #8
-    COPY_BYTES 0
+    COPY_BYTES 0, 64
     ldr     x9, [x19, #C_ROLE]
     cbz     x9, 9f
     strb    wzr, [x0], #1                   /* original_destination_connection_id */
     ldr     x2, [x19, #(C_ODCID + QUIC_CID_LENGTH)]
     strb    w2, [x0], #1
     add     x1, x19, #(C_ODCID + QUIC_CID_ID)
-    COPY_BYTES 0
-9:  LEAVE   COPY_LOCALS
+    COPY_BYTES 0, 64
+9:  LEAVE   COPY_LOCALS, 64
 END_FUNCTION quic_tp_write
 
 /* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */

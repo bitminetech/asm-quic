@@ -734,23 +734,57 @@ END_FUNCTION quic_fin_message
 
 /* ---------------------------------------------------------------- Transport parameters */
 
-/* quic_tp_int(dst, id, v) -> dst after one integer transport parameter. */
+/* quic_tp_int(id, value, available, out) -> status.
+ * Stage the wire bytes before validating capacity and publishing the result.
+ * The writable result is an aligned u64 length followed by 24 wire bytes.
+ */
 LOCAL_FUNCTION quic_tp_int
-    ENTER   0, 64
-    mv      s1, a2
-    QUIC_VPUT_WIRE (FL + 16)
-    mv      s2, a0
-    sd      s1, (FL + 0)(sp)
-    addi    a0, sp, (FL + 0)
-    addi    a1, sp, (FL + 8)
+    ENTER   0, 80
+    ld      s2, 0(a0)
+    ld      s1, 0(a1)
+    ld      s3, 0(a2)
+    mv      s4, a3
+    mv      a0, a1
+    addi    a1, sp, (FL + 24)
     call    quic_vlen
-    ld      a1, (FL + 8)(sp)
-    mv      a0, s2
-    QUIC_VPUT_WIRE (FL + 16)
+    mv      a1, s2
+    addi    a0, sp, FL
+    QUIC_VPUT_WIRE (FL + 32)
+    ld      a1, (FL + 24)(sp)
+    QUIC_VPUT_WIRE (FL + 32)
     mv      a1, s1
-    QUIC_VPUT_WIRE (FL + 16)
-    LEAVE   0, 64
+    QUIC_VPUT_WIRE (FL + 32)
+    addi    a1, sp, FL
+    sub     a2, a0, a1
+    li      a0, 1
+    bltu    s3, a2, 1f
+    sd      a2, 0(s4)
+    addi    a0, s4, 8
+    MOVE_BYTES_FORWARD
+    li      a0, 0
+1:  LEAVE   0, 80
 END_FUNCTION quic_tp_int
+
+/* Adapt the TLS builder's byte cursor to the aligned transport-parameter ABI.
+ * The builder reserves 17 bytes for each integer parameter.
+ */
+.macro TP_INT_WIRE
+    sd      a0, (FL + 24)(sp)
+    sd      a1, FL(sp)
+    sd      a2, (FL + 8)(sp)
+    addi    a0, sp, FL
+    addi    a1, sp, (FL + 8)
+    addi    a2, sp, (FL + 16)
+    addi    a3, sp, (FL + 32)
+    call    quic_tp_int
+    beqz    a0, 96f
+    ebreak
+96:
+    ld      a0, (FL + 24)(sp)
+    addi    a1, sp, (FL + 40)
+    ld      a2, (FL + 32)(sp)
+    MOVE_BYTES_FORWARD
+.endm
 
 /*
  * quic_tp_write(dst) -> dst after our transport parameters (RFC 9000 section
@@ -760,25 +794,27 @@ END_FUNCTION quic_tp_int
  * s1 the connection.
  */
 LOCAL_FUNCTION quic_tp_write
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS, 64
+    li      t0, 17
+    sd      t0, (FL + 16)(sp)
     li      a1, 0x01
     CFG     a2, QUIC_CFG_IDLE
-    call    quic_tp_int
+    TP_INT_WIRE
     li      a1, 0x03
     li      a2, 1452
-    call    quic_tp_int
+    TP_INT_WIRE
     li      a1, 0x04
     CFG     a2, QUIC_CFG_MAX_DATA
-    call    quic_tp_int
+    TP_INT_WIRE
     li      a1, 0x05
     CFG     a2, QUIC_CFG_STREAM_DATA
-    call    quic_tp_int
+    TP_INT_WIRE
     li      a1, 0x06
     CFG     a2, QUIC_CFG_STREAM_DATA
-    call    quic_tp_int
+    TP_INT_WIRE
     li      a1, 0x08
     CFG     a2, QUIC_CFG_MAX_STREAMS
-    call    quic_tp_int
+    TP_INT_WIRE
     li      t0, 0x0C                        # disable_active_migration, empty
     sb      t0, 0(a0)
     sb      zero, 1(a0)
@@ -789,7 +825,7 @@ LOCAL_FUNCTION quic_tp_write
     addi    a0, a0, 4
     addi    a1, s1, C_LCID
     li      a2, 8
-    COPY_BYTES 0
+    COPY_BYTES 0, 64
     ld      t0, C_ROLE(s1)
     beqz    t0, 9f
     sb      zero, 0(a0)                     # original_destination_connection_id
@@ -797,8 +833,8 @@ LOCAL_FUNCTION quic_tp_write
     sb      a2, 1(a0)
     addi    a0, a0, 2
     addi    a1, s1, (C_ODCID + QUIC_CID_ID)
-    COPY_BYTES 0
-9:  LEAVE   COPY_LOCALS
+    COPY_BYTES 0, 64
+9:  LEAVE   COPY_LOCALS, 64
 END_FUNCTION quic_tp_write
 
 /* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */
