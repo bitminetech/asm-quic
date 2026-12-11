@@ -881,31 +881,77 @@ Writes one integer transport parameter.
 ### Signature
 
 ```
-quic_tp_int(dst, id, v) -> next
+quic_tp_int(id, value, available, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | the parameter |
-| `id` | input | u64 |
-| `v` | input | u64, below 2^62 |
+| `id` | input | aligned little-endian u64 |
+| `value` | input | aligned little-endian u64 |
+| `available` | input | aligned little-endian u64 wire-capacity limit |
+| `out` | output | aligned 32-byte `IntegerTransportParameter` |
+
+### Returns
+
+- `0` when the encoded parameter fits the wire-capacity limit.
+- `QUIC_BUFFER_TOO_SMALL` (`1`) when the encoded parameter exceeds the wire-capacity limit.
+
+### Caller must
+
+- Supply the full accessible extent of each argument with 8-byte alignment and without address wraparound.
+- Keep the complete output range disjoint from the inputs, code, constants and callee stack.
+- Supply an ID and value below 2^62.
+- Treat the numeric address and capacity arguments, both varint widths and the return continuation as public. The widths disclose the RFC 9000 §16 ranges. The output discloses the encoded ID and value to its authorized reader.
+- Apply that disclosure policy when preparing the inputs, invoking the function and consuming the output. Transmit only the reported wire prefix.
+- Establish the core stack and return-address ABI and the profile's immutable executable mapping. Supply DF clear on x86-64, stack alignment at entry and valid stack headroom on every profile.
+
+### Function does
+
+- Writes the minimum-width encoded ID, the minimum-width encoded value width, and the minimum-width encoded value consecutively. RFC 9000 §16 and §18 define the wire format.
+- Writes the number of wire bytes as a little-endian u64. It preserves bytes after the wire prefix.
+- Preserves the entire output on `QUIC_BUFFER_TOO_SMALL`.
+- Uses public widths, capacity and addresses to select branches, calls, copy lengths and memory access addresses. This describes architectural observations under a public instruction-cost model.
 
 ### Function never
 
-- Makes an OS call.
+- Reads any pre-call output byte.
+- Updates portable state, retains borrowed pointers or makes OS calls.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- A wire-capacity limit of 17 bytes suffices. The result record always occupies 32 accessible bytes.
+- Stack use including nested calls is 168 bytes on x86-64 including the incoming return slot, 176 bytes on ARM64 and 192 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_tp_int`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `id`, `v`.
+- Role is L0.
+- Symbol is `quic_tp_int`, local to its object.
+- Convention is the core ABI for each ISA.
+- Argument order is `id`, `value`, `available`, `out`.
+
+### Reference
+
+- [`Quic.TPInt.result`](../../lean/Reference/QuicTPInt.lean) composes the shortest encodings from pinned [ETHLIB Varint](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) and applies the logical capacity check.
+- The [direct-edge statement](../../lean/Expected/QuicTPIntLinked.lean) records six incoming calls and four nested calls for each development profile.
+
+### Test vectors
+
+- The [vector generator](../../tests/generator/tp_int.py) derives expected bytes from RFC 9000 §16 and §18, crossing the ID and value boundaries at 64, 16384, 2^30 and 2^62.
+- The [Linux scoped runner](../../tests/runner/tp-int-linux.sh) exercises 20 capacities for each of 144 ID and value pairs, checking status, both guard words, preservation of input scalars and the untouched output suffix.
+
+## Type `IntegerTransportParameter`
+
+| Offset | Field | Type | Meaning |
+|---|---|---|---|
+| 0 | length | u64 | Number of initialized wire bytes |
+| 8 | wire | 24 bytes | First `length` bytes hold the encoded parameter |
+
+### Rules
+
+- The record has 8-byte alignment and occupies 32 bytes.
+- A successful result has a length between 3 and 17. Only the first `length` wire bytes belong to the encoded parameter.
 
 ## Function `quic_tp_write`
 
