@@ -55,7 +55,11 @@ LOCAL_FUNCTION quic_conn_output
     cmp     x9, x10
     sbcs    xzr, x11, x12
     b.lo    8f
-2:  bl      quic_room
+2:  ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
+    bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #(QUIC_ACT_DATA + MAX_DATAGRAM + 8)
     b.lo    9f
     /* Save ordinary congestion admission before the packet builder updates flight. */

@@ -255,19 +255,24 @@ LOCAL_FUNCTION quic_action
 9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_action
 
-/* quic_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
+/* quic_room(actions, reserve, result) -> status. A leaf. */
 LOCAL_FUNCTION quic_room
     UNWIND_END_PROLOGUE
-    ld      a1, SC_ACTIONS(s10)
-    ld      a2, QUIC_BL_SIZE(a1)
-    addi    a2, a2, -QUIC_BL_FIXED
-    ld      a3, QUIC_BL_COUNT(a1)
-    sub     a2, a2, a3
-    ld      a3, SC_RESERVE(s10)
+    .option push
+    .option norvc
+    ld      a3, QUIC_BL_SIZE(a0)
+    addi    a3, a3, -QUIC_BL_FIXED
+    ld      a4, QUIC_BL_COUNT(a0)
+    sub     a3, a3, a4
+    ld      a4, 0(a1)
+    sltu    a5, a3, a4
+    sub     a3, a3, a4
+    addi    a5, a5, -1
+    and     a3, a3, a5
+    sd      a3, 0(a2)
     li      a0, 0
-    bltu    a2, a3, 1f
-    sub     a0, a2, a3
-1:  ret
+    ret
+    .option pop
 END_FUNCTION quic_room
 
 /* quic_wake_at(time, wake) -> status: keep the earlier deadline. A leaf. */

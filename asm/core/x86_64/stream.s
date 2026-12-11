@@ -984,7 +984,11 @@ LOCAL_FUNCTION quic_stream_tell
     jne     11f
     testq   $SF_LOCAL, S_FLAGS(%rbp)
     jz      1f
-11: call    quic_room
+11: mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
+    call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $QUIC_ACT_OPENED_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_OPENED, %edi
@@ -1009,7 +1013,11 @@ LOCAL_FUNCTION quic_stream_tell
     mov     R_OFFSET(%r13), %rax
     cmp     S_RX_DONE(%rbp), %rax
     jne     4f
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
     call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $(QUIC_ACT_S_DATA + 8), %rax
     jbe     8f
     sub     $(QUIC_ACT_S_DATA + 8), %rax
@@ -1057,7 +1065,11 @@ LOCAL_FUNCTION quic_stream_tell
     mov     S_RX_FINAL(%rbp), %rcx
     cmp     S_RX_DONE(%rbp), %rcx
     jne     5f
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
     call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $QUIC_ACT_FIN_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_FIN, %edi
@@ -1070,7 +1082,11 @@ LOCAL_FUNCTION quic_stream_tell
     orq     $(SF_TOLD_FIN | SF_RX_DONE), S_FLAGS(%rbp)
 5:  testq   $SF_TELL_RESET, S_FLAGS(%rbp)   /* RESET */
     jz      6f
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
     call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $QUIC_ACT_RESET_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_RESET, %edi
@@ -1089,7 +1105,11 @@ LOCAL_FUNCTION quic_stream_tell
 6:  mov     S_ACKED(%rbp), %rax             /* bytes the peer acknowledged */
     cmp     S_ACK_TOLD(%rbp), %rax
     je      61f
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
     call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $QUIC_ACT_ACKED_SIZE, %rax
     jb      8f
     mov     $QUIC_ACTION_STREAM_ACKED, %edi

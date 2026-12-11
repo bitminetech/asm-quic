@@ -417,6 +417,7 @@
 .set SC_ACTIONS, 8                      /* the action list */
 .set SC_RESERVE, 16                     /* action bytes kept back */
 .set SC_WAKE, 24                        /* the earliest deadline */
+.set SC_ROOM, 56                        /* result of quic_room */
 .set SC_FRAME, 64                       /* frame fields and saved values: 128 bytes */
 .set SC_PKT_RESULT, 192                 /* the result of quic_open: 32 bytes */
 .set SC_PKT_BUF, 224                    /* the packet being read: W_HEADER_MAX + W_SEALED_MAX bytes */

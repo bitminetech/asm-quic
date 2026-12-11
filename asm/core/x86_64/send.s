@@ -55,7 +55,11 @@ LOCAL_FUNCTION quic_conn_output
     cmp     %rcx, %rax
     sbb     %r10, %rdx
     jb      8f
-2:  call    quic_room
+2:  mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
+    call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $(QUIC_ACT_DATA + MAX_DATAGRAM + 8), %rax
     jb      9f
     /* Save ordinary congestion admission before the packet builder updates flight. */

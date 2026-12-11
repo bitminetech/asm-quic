@@ -380,7 +380,11 @@ FUNCTION quic_step
     ld      t0, QUIC_BL_OFFSET(s2)
     add     s5, s2, t0
 3:  bgeu    s5, s6, 4f
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
     call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, EVENT_ROOM
     bltu    a0, t0, 4f
     mv      a0, s5
@@ -698,7 +702,11 @@ LOCAL_FUNCTION quic_conn_tell
     ld      t1, C_STATE(s1)
     li      t2, CS_ACTIVE
     bne     t1, t2, 2f
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
     call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, QUIC_ACT_CONNECTED_SIZE
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_CONNECTED
@@ -752,7 +760,11 @@ LOCAL_FUNCTION quic_conn_tell
     bnez    t1, 5f
     ld      t1, C_ROLE(s1)
     bnez    t1, 7f                          # a peer's connection that never came up: nothing to tell
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
     call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, QUIC_ACT_CLOSED_SIZE
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_DIAL_FAILED
@@ -762,7 +774,11 @@ LOCAL_FUNCTION quic_conn_tell
     ld      t0, C_TAG(s1)
     sd      t0, QUIC_ACT_TAG(s2)
     j       6f
-5:  call    quic_room
+5:  ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
+    call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, QUIC_ACT_CLOSED_SIZE
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_CLOSED

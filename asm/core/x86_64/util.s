@@ -248,16 +248,17 @@ LOCAL_FUNCTION quic_action
 9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_action
 
-/* quic_room() -> the action bytes left, beyond the reserve of the step. A leaf. */
+/* quic_room(actions, reserve, result) -> status. A leaf. */
 LOCAL_FUNCTION quic_room
     UNWIND_END_PROLOGUE
-    mov     SC_ACTIONS(%r14), %rcx
-    mov     QUIC_BL_SIZE(%rcx), %rax
+    mov     QUIC_BL_SIZE(%rdi), %rax
     sub     $QUIC_BL_FIXED, %rax
-    sub     QUIC_BL_COUNT(%rcx), %rax
-    xor     %edx, %edx
-    sub     SC_RESERVE(%r14), %rax
-    cmovb   %rdx, %rax
+    sub     QUIC_BL_COUNT(%rdi), %rax
+    xor     %ecx, %ecx
+    sub     (%rsi), %rax
+    cmovb   %rcx, %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_room
 

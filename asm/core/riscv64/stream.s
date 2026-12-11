@@ -891,7 +891,11 @@ LOCAL_FUNCTION quic_stream_tell
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_LOCAL
     beqz    t0, 1f
-11: call    quic_room
+11: ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
+    call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, QUIC_ACT_OPENED_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_OPENED
@@ -918,7 +922,11 @@ LOCAL_FUNCTION quic_stream_tell
     ld      t0, R_OFFSET(s4)
     ld      t1, S_RX_DONE(s2)
     bne     t0, t1, 4f
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
     call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, (QUIC_ACT_S_DATA + 8)
     bgeu    t0, a0, 8f
     sub     s5, a0, t0
@@ -968,7 +976,11 @@ LOCAL_FUNCTION quic_stream_tell
     ld      t1, S_RX_FINAL(s2)
     ld      t2, S_RX_DONE(s2)
     bne     t1, t2, 5f
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
     call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, QUIC_ACT_FIN_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_FIN
@@ -984,7 +996,11 @@ LOCAL_FUNCTION quic_stream_tell
 5:  ld      t0, S_FLAGS(s2)                 # RESET
     andi    t0, t0, SF_TELL_RESET
     beqz    t0, 6f
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
     call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, QUIC_ACT_RESET_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_RESET
@@ -1003,7 +1019,11 @@ LOCAL_FUNCTION quic_stream_tell
 6:  ld      t0, S_ACKED(s2)                 # bytes the peer acknowledged
     ld      t1, S_ACK_TOLD(s2)
     beq     t0, t1, 61f
+    ld      a0, SC_ACTIONS(s10)
+    addi    a1, s10, SC_RESERVE
+    addi    a2, s10, SC_ROOM
     call    quic_room
+    ld      a0, SC_ROOM(s10)
     li      t0, QUIC_ACT_ACKED_SIZE
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_ACKED

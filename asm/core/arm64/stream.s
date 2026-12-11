@@ -906,7 +906,11 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_LOCAL
     b.eq    1f
-11: bl      quic_room
+11: ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
+    bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #QUIC_ACT_OPENED_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_OPENED
@@ -934,7 +938,11 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x10, [x20, #S_RX_DONE]
     cmp     x9, x10
     b.ne    4f
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
     bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     subs    x23, x0, #(QUIC_ACT_S_DATA + 8)
     b.ls    8f
     ldr     x24, [x22, #R_LEN]
@@ -984,7 +992,11 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x11, [x20, #S_RX_DONE]
     cmp     x10, x11
     b.ne    5f
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
     bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #QUIC_ACT_FIN_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_FIN
@@ -1001,7 +1013,11 @@ LOCAL_FUNCTION quic_stream_tell
 5:  ldr     x9, [x20, #S_FLAGS]             /* RESET */
     tst     x9, #SF_TELL_RESET
     b.eq    6f
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
     bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #QUIC_ACT_RESET_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_RESET
@@ -1021,7 +1037,11 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x10, [x20, #S_ACK_TOLD]
     cmp     x9, x10
     b.eq    61f
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
     bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #QUIC_ACT_ACKED_SIZE
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_ACKED

@@ -395,7 +395,11 @@ FUNCTION quic_step
     add     x23, x20, x9
 3:  cmp     x23, x24
     b.hs    4f
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
     bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #EVENT_ROOM
     b.lo    4f
     mov     x0, x23
@@ -724,7 +728,11 @@ LOCAL_FUNCTION quic_conn_tell
     ldr     x10, [x19, #C_STATE]
     cmp     x10, #CS_ACTIVE
     b.ne    2f
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
     bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #QUIC_ACT_CONNECTED_SIZE
     b.lo    9f
     mov     x0, #QUIC_ACTION_CONNECTED
@@ -778,7 +786,11 @@ LOCAL_FUNCTION quic_conn_tell
     b.ne    5f
     ldr     x10, [x19, #C_ROLE]
     cbnz    x10, 7f                         /* a peer's connection that never came up: nothing to tell */
+    ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
     bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #QUIC_ACT_CLOSED_SIZE
     b.lo    9f
     mov     x0, #QUIC_ACTION_DIAL_FAILED
@@ -788,7 +800,11 @@ LOCAL_FUNCTION quic_conn_tell
     ldr     x9, [x19, #C_TAG]
     str     x9, [x20, #QUIC_ACT_TAG]
     b       6f
-5:  bl      quic_room
+5:  ldr     x0, [x28, #SC_ACTIONS]
+    add     x1, x28, #SC_RESERVE
+    add     x2, x28, #SC_ROOM
+    bl      quic_room
+    ldr     x0, [x28, #SC_ROOM]
     cmp     x0, #QUIC_ACT_CLOSED_SIZE
     b.lo    9f
     mov     x0, #QUIC_ACTION_CLOSED

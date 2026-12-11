@@ -373,7 +373,11 @@ FUNCTION quic_step
 3:  mov     X23(%rsp), %rax
     cmp     X24(%rsp), %rax
     jae     4f
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
     call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $EVENT_ROOM, %rax
     jb      4f
     mov     X23(%rsp), %rdi
@@ -680,7 +684,11 @@ LOCAL_FUNCTION quic_conn_tell
     jnz     2f
     cmpq    $CS_ACTIVE, C_STATE(%rbx)
     jne     2f
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
     call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $QUIC_ACT_CONNECTED_SIZE, %rax
     jb      9f
     mov     $QUIC_ACTION_CONNECTED, %edi
@@ -732,7 +740,11 @@ LOCAL_FUNCTION quic_conn_tell
     jnz     5f
     cmpq    $0, C_ROLE(%rbx)
     jne     7f                              /* a peer's connection that never came up: nothing to tell */
+    mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
     call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $QUIC_ACT_CLOSED_SIZE, %rax
     jb      9f
     mov     $QUIC_ACTION_DIAL_FAILED, %edi
@@ -742,7 +754,11 @@ LOCAL_FUNCTION quic_conn_tell
     mov     C_TAG(%rbx), %rax
     mov     %rax, QUIC_ACT_TAG(%rbp)
     jmp     6f
-5:  call    quic_room
+5:  mov     SC_ACTIONS(%r14), %rdi
+    lea     SC_RESERVE(%r14), %rsi
+    lea     SC_ROOM(%r14), %rdx
+    call    quic_room
+    mov     SC_ROOM(%r14), %rax
     cmp     $QUIC_ACT_CLOSED_SIZE, %rax
     jb      9f
     mov     $QUIC_ACTION_CLOSED, %edi
