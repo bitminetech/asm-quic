@@ -711,17 +711,17 @@ quic_idle_reset()
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `quic_conn_drain`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | ✅ |
-| ARM64 | ✅ | ✅ | ✅ | ✅ |
-| RISC-V | ✅ |  |  | ✅ |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
+| RISC-V | ✅ |  |  |  |
 
 ### `quic_close_timer`
 
