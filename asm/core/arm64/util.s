@@ -163,7 +163,7 @@ END_FUNCTION quic_heap_room
  * 32 bytes, the counter one higher each time.
  */
 LOCAL_FUNCTION quic_random
-    ENTER   0, 96
+    ENTER   COPY_LOCALS, 96
     mov     x20, x0
     mov     x21, x1
 1:  cbz     x21, 9f
@@ -190,10 +190,10 @@ LOCAL_FUNCTION quic_random
     sub     x21, x21, x2
     mov     x0, x20
     add     x1, sp, #64
-    bl      quic_copy
+    COPY_BYTES 0, 96
     mov     x20, x0
     b       1b
-9:  LEAVE   0, 96
+9:  LEAVE   COPY_LOCALS, 96
 END_FUNCTION quic_random
 
 /* quic_reseed(entropy): the DRBG key becomes SHA-256(key || the 32 entropy bytes). */

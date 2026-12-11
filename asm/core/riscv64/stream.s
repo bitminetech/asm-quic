@@ -192,7 +192,7 @@ END_FUNCTION quic_on_open_stream
  * reset ignores it.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s5, a0
     ld      a0, QUIC_EV_STREAM(s5)
     call    quic_stream
@@ -219,7 +219,7 @@ LOCAL_FUNCTION quic_on_stream_write
     addi    a0, s4, Q_DATA
     addi    a1, s5, QUIC_EV_WRITE_DATA
     mv      a2, s6
-    call    quic_copy
+    COPY_BYTES 0
     ld      t0, S_Q_TAIL(s2)
     beqz    t0, 1f
     add     t0, s9, t0
@@ -236,7 +236,7 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  mv      a0, s2
     li      a1, 0
     call    quic_stream_reset_local
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_on_stream_write
 
 /* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
@@ -704,7 +704,7 @@ END_FUNCTION quic_on_stream_frame
  * s7 the segment there, s8 the end of the new segment.
  */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -745,7 +745,7 @@ LOCAL_FUNCTION quic_segment_add
     addi    a0, t0, R_DATA
     mv      a1, s4
     mv      a2, t1
-    call    quic_copy
+    COPY_BYTES 0
     sub     t1, s8, s3
     add     s4, s4, t1
     mv      s3, s8
@@ -753,7 +753,7 @@ LOCAL_FUNCTION quic_segment_add
 7:  li      a0, ERR_INTERNAL
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_segment_add
 
 /*
@@ -864,7 +864,7 @@ END_FUNCTION quic_on_max_stream_data
  * s1 the connection. s2 stream, s3 the next segment.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s2, a0
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_TELL_OPEN
@@ -921,7 +921,7 @@ LOCAL_FUNCTION quic_stream_tell
     addi    a0, s7, QUIC_ACT_S_DATA
     addi    a1, s4, R_DATA
     mv      a2, s6
-    call    quic_copy
+    COPY_BYTES 0
     ld      t0, S_RX_DONE(s2)
     add     t0, t0, s6
     sd      t0, S_RX_DONE(s2)
@@ -943,7 +943,7 @@ LOCAL_FUNCTION quic_stream_tell
     addi    a0, s4, R_DATA
     add     a1, a0, s6
     mv      a2, t1
-    call    quic_copy
+    MOVE_BYTES_FORWARD
     j       8f
 4:  ld      t0, S_FLAGS(s2)                 # FIN
     mv      t1, t0
@@ -1031,7 +1031,7 @@ LOCAL_FUNCTION quic_stream_tell
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_stream_tell
 
 /*

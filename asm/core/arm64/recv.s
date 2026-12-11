@@ -17,7 +17,7 @@
 .set II_KEYS, 0                         /* InitialKeys, 96 bytes */
 .set II_FRAME, 96
 LOCAL_FUNCTION quic_initial_install
-    ENTER   0, II_FRAME
+    ENTER   COPY_LOCALS, II_FRAME
     mov     x1, x0
     add     x0, sp, #II_KEYS
     bl      quic_initial_derive
@@ -29,22 +29,22 @@ LOCAL_FUNCTION quic_initial_install
     csel    x1, x22, x21, eq                /* receive: the peer's keys */
     add     x0, x20, #SP_RX_KEYS
     mov     x2, #QUIC_KEYS_SIZE
-    bl      quic_copy
+    COPY_BYTES 0, II_FRAME
     ldr     x9, [x19, #C_ROLE]
     cmp     x9, #0
     csel    x1, x21, x22, eq
     add     x0, x20, #SP_TX_KEYS
     mov     x2, #QUIC_KEYS_SIZE
-    bl      quic_copy
+    COPY_BYTES 0, II_FRAME
     ldr     x9, [x20, #SP_FLAGS]
     orr     x9, x9, #(SPF_RX | SPF_TX)
     str     x9, [x20, #SP_FLAGS]
-    LEAVE   0, II_FRAME
+    LEAVE   COPY_LOCALS, II_FRAME
 END_FUNCTION quic_initial_install
 
 /* quic_cid_put(cid, p, n): the ConnectionId cid = the n bytes at p (n at most 20). */
 LOCAL_FUNCTION quic_cid_put
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -55,8 +55,8 @@ LOCAL_FUNCTION quic_cid_put
     add     x0, x19, #QUIC_CID_ID
     mov     x1, x20
     mov     x2, x21
-    bl      quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_cid_put
 
 /* ---------------------------------------------------------------- Datagrams */
@@ -271,7 +271,7 @@ END_FUNCTION quic_on_datagram
  * header: the DG_* fields. x23 the event.
  */
 LOCAL_FUNCTION quic_accept
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x20, x0
     ldr     x9, [x27, #(ST_CONFIG + QUIC_CFG_FLAGS)]
     tst     x9, #QUIC_CFG_ACCEPT
@@ -291,7 +291,7 @@ LOCAL_FUNCTION quic_accept
     add     x0, x19, #C_ADDR
     add     x1, x23, #QUIC_EV_ADDR
     mov     x2, #QUIC_ADDR_SIZE
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x19, #C_ODCID
     ldr     x1, [x20, #DG_DCID]
     ldr     x2, [x20, #DG_DCID_LEN]
@@ -314,7 +314,7 @@ LOCAL_FUNCTION quic_accept
     mov     x0, x19
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_accept
 
 /*
@@ -323,7 +323,7 @@ END_FUNCTION quic_accept
  * version 1 the only one listed. header: the DG_* fields. x23 the event.
  */
 LOCAL_FUNCTION quic_send_vn
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x20, x0
     ldr     x9, [x20, #DG_DCID_LEN]
     ldr     x10, [x20, #DG_SCID_LEN]
@@ -340,7 +340,7 @@ LOCAL_FUNCTION quic_send_vn
     add     x0, x22, #QUIC_ACT_ADDR
     add     x1, x23, #QUIC_EV_ADDR
     mov     x2, #QUIC_ADDR_SIZE
-    bl      quic_copy
+    COPY_BYTES 0
     str     x21, [x22, #QUIC_ACT_COUNT]
     add     x24, x22, #QUIC_ACT_DATA
     mov     x0, x24
@@ -354,17 +354,17 @@ LOCAL_FUNCTION quic_send_vn
     strb    w2, [x24, #5]
     add     x0, x24, #6
     ldr     x1, [x20, #DG_SCID]
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x2, [x20, #DG_DCID_LEN]
     strb    w2, [x0], #1
     ldr     x1, [x20, #DG_DCID]
-    bl      quic_copy
+    COPY_BYTES 0
     strb    wzr, [x0]
     strb    wzr, [x0, #1]
     strb    wzr, [x0, #2]
     mov     w9, #1
     strb    w9, [x0, #3]
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_send_vn
 
 /*
@@ -415,7 +415,7 @@ END_FUNCTION quic_on_vn
 .set RY_NONCE, 80
 .set RY_FRAME, 96
 LOCAL_FUNCTION quic_on_retry
-    ENTER   SPACE_PTR_LOCALS, RY_FRAME
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -443,10 +443,10 @@ LOCAL_FUNCTION quic_on_retry
     strb    w2, [x24, #QUIC_BL_FIXED]
     add     x0, x24, #(QUIC_BL_FIXED + 1)
     add     x1, x19, #(C_ODCID + QUIC_CID_ID)
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, RY_FRAME
     mov     x1, x20
     mov     x2, x25
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, RY_FRAME
     mov     x10, #0
     BYTELIST sp, RY_PLAIN, 24, x10
     mov     x9, #40
@@ -491,7 +491,7 @@ LOCAL_FUNCTION quic_on_retry
     add     x0, x27, x0
     mov     x1, x24
     mov     x2, x25
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, RY_FRAME
     add     x0, x19, #C_RCID
     bl      quic_initial_install
     mov     x0, #SPACE_INITIAL              /* the Initial packets sent are gone; the ClientHello goes again */
@@ -501,7 +501,7 @@ LOCAL_FUNCTION quic_on_retry
     str     xzr, [x0, #SP_CTX_SENT]
     str     xzr, [x19, #C_PTO_COUNT]
     bl      quic_set_loss_timer
-9:  LEAVE   SPACE_PTR_LOCALS, RY_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry
 
 /* ---------------------------------------------------------------- Packets */
@@ -676,12 +676,12 @@ END_FUNCTION quic_packet_in
  * x24 the space record.
  */
 LOCAL_FUNCTION quic_try_open
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x25, x0
     add     x0, x28, #SC_PKT_BUF
     mov     x1, x21
     mov     x2, x23
-    bl      quic_copy
+    COPY_BYTES 0
     mov     x0, x25
     add     x1, x28, #SC_PKT_BUF
     mov     x2, x22
@@ -697,7 +697,7 @@ LOCAL_FUNCTION quic_try_open
     add     x5, x28, #SC_PKT_WORK
     add     x6, x28, #SC_PKT_RESULT
     bl      quic_open
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_try_open
 
 /* ---------------------------------------------------------------- Frames */
@@ -1194,7 +1194,7 @@ END_FUNCTION quic_frame_close
  * x20 end, x21 seq, x22 retire_prior_to, x23 the ID, x24 its length, x25 the token.
  */
 LOCAL_FUNCTION quic_frame_new_cid
-    ENTER   V2_CALL_FRAME
+    ENTER   V2_CALL_FRAME + COPY_LOCALS
     mov     x20, x1
     QUIC_V2_WIRE
     cbz     x0, 8f
@@ -1260,7 +1260,7 @@ LOCAL_FUNCTION quic_frame_new_cid
     add     x0, x19, #C_RCID
     add     x1, x19, #C_NCID
     mov     x2, #(QUIC_CID_SIZE + 8 + 16)
-    bl      quic_copy
+    COPY_BYTES V2_CALL_FRAME
     mov     x9, #NONE
     str     x9, [x19, #C_NCID_SEQ]
     ldr     x9, [x19, #C_FLAGS]
@@ -1280,7 +1280,7 @@ LOCAL_FUNCTION quic_frame_new_cid
     b       9f
 8:  mov     x0, #0
     mov     x1, #0
-9:  LEAVE   V2_CALL_FRAME
+9:  LEAVE   V2_CALL_FRAME + COPY_LOCALS
 END_FUNCTION quic_frame_new_cid
 
 /*
@@ -1291,7 +1291,7 @@ END_FUNCTION quic_frame_new_cid
  * x24 the block, x25 space.
  */
 LOCAL_FUNCTION quic_on_crypto
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS
     mov     x25, x0
     mov     x21, x1
     mov     x22, x2
@@ -1337,7 +1337,7 @@ LOCAL_FUNCTION quic_on_crypto
     add     x0, x0, x21
     mov     x1, x22
     mov     x2, x23
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS
     mov     x0, x20
     mov     x1, x21
     mov     x2, x26
@@ -1352,7 +1352,7 @@ LOCAL_FUNCTION quic_on_crypto
 7:  mov     x0, #ERR_INTERNAL
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS
 END_FUNCTION quic_on_crypto
 
 /* quic_crx_touches(space, start, end) -> 1 when [start, end) touches a received CRYPTO range. A leaf. */

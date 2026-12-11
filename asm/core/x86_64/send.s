@@ -31,7 +31,7 @@
  * rbp the most bytes, r12 the bytes, r13 the action.
  */
 LOCAL_FUNCTION quic_conn_output
-    ENTER   0
+    ENTER   COPY_LOCALS
 1:  cmpq    $CS_DRAINING, C_STATE(%rbx)
     jae     9f
     call    quic_room
@@ -71,15 +71,15 @@ LOCAL_FUNCTION quic_conn_output
     lea     QUIC_ACT_ADDR(%r13), %rdi
     lea     C_ADDR(%rbx), %rsi
     mov     $QUIC_ADDR_SIZE, %edx
-    call    quic_copy
+    COPY_BYTES 0
     mov     %r12, QUIC_ACT_COUNT(%r13)
     lea     QUIC_ACT_DATA(%r13), %rdi
     lea     SC_OUT(%r14), %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     add     %r12, C_TX_BYTES(%rbx)
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_conn_output
 
 /*
@@ -250,7 +250,7 @@ END_FUNCTION quic_packet_finish
  * then the end of the frames, X26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   SPACE_PTR_LOCALS, 48
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 48
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -283,7 +283,7 @@ LOCAL_FUNCTION quic_packet_build
     movb    %dl, 5(%rdi)
     add     $6, %rdi
     lea     (C_RCID + QUIC_CID_ID)(%rbx), %rsi
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     movb    $8, (%rax)
     mov     C_LCID(%rbx), %rcx
     mov     %rcx, 1(%rax)
@@ -305,7 +305,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     C_TOKEN(%rbx), %rsi
     add     %r15, %rsi
     mov     X25(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mov     %rax, X24(%rsp)
 1:  mov     X24(%rsp), %rax                 /* Length: written when the payload is known */
     mov     X23(%rsp), %rcx
@@ -320,7 +320,7 @@ LOCAL_FUNCTION quic_packet_build
     inc     %rdi
     mov     (C_RCID + QUIC_CID_LENGTH)(%rbx), %rdx
     lea     (C_RCID + QUIC_CID_ID)(%rbx), %rsi
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mov     %rax, X24(%rsp)
 3:  mov     X23(%rsp), %rcx
     mov     PK_PN(%rcx), %rax
@@ -347,7 +347,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   SPACE_PTR_LOCALS, 48
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -452,7 +452,7 @@ END_FUNCTION quic_add_ref
  * rbp space, r12 position, r13 end.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   SPACE_PTR_LOCALS, 96
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 96
     mov     %rdi, %r12
     mov     %rsi, %r13
     cmpq    $CS_CLOSING, C_STATE(%rbx)      /* closing: CONNECTION_CLOSE alone */
@@ -579,7 +579,7 @@ LOCAL_FUNCTION quic_frames_out
     add     %r15, %rsi
     add     SC_FRAME(%r14), %rsi
     mov     (SC_FRAME + 8)(%r14), %rdx
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 96
     mov     %rax, %r12
     mov     SC_FRAME(%r14), %rcx
     mov     (SC_FRAME + 8)(%r14), %rdx
@@ -628,7 +628,7 @@ LOCAL_FUNCTION quic_frames_out
 85: mov     SC_SPREC(%r14), %rax            /* the probe went */
     andq    $~SPF_PROBE, SP_FLAGS(%rax)
 90: mov     %r12, %rax
-    LEAVE   SPACE_PTR_LOCALS, 96
+    LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 96
 END_FUNCTION quic_frames_out
 
 /*
@@ -1170,7 +1170,7 @@ END_FUNCTION quic_stream_frame
  * r12 dst, r13 offset, X23 n, X24 the chunk, X25 its start, X26 the bytes.
  */
 LOCAL_FUNCTION quic_stream_read
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %r12
     mov     %rsi, %r13
     mov     %rdx, X23(%rsp)
@@ -1203,11 +1203,11 @@ LOCAL_FUNCTION quic_stream_read
     lea     Q_DATA(%rax,%rsi), %rsi
     mov     %r12, %rdi
     mov     %rcx, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     X26(%rsp), %rcx
     add     %rcx, %r12
     add     %rcx, %r13
     sub     %rcx, X23(%rsp)
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_stream_read

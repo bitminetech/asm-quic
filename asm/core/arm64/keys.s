@@ -20,7 +20,7 @@
 .set EL_OKM, 376                        /* ByteList: 24 + 64 */
 .set EL_FRAME, 464
 LOCAL_FUNCTION quic_expand_label
-    ENTER   0, EL_FRAME
+    ENTER   COPY_LOCALS, EL_FRAME
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -45,11 +45,11 @@ LOCAL_FUNCTION quic_expand_label
     add     x0, x26, #9
     mov     x1, x20
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0, EL_FRAME
     strb    w23, [x0], #1
     mov     x1, x22
     mov     x2, x23
-    bl      quic_copy
+    COPY_BYTES 0, EL_FRAME
     sub     x9, x0, x26
     BYTELIST sp, EL_INFO, 104, x9
     str     x24, [sp, #EL_LENGTH]
@@ -66,8 +66,8 @@ LOCAL_FUNCTION quic_expand_label
     mov     x0, x25
     add     x1, sp, #EL_OKM + 24
     mov     x2, x24
-    bl      quic_copy
-    LEAVE   0, EL_FRAME
+    COPY_BYTES 0, EL_FRAME
+    LEAVE   COPY_LOCALS, EL_FRAME
 END_FUNCTION quic_expand_label
 
 /*
@@ -133,7 +133,7 @@ END_FUNCTION quic_initial_keys
 
 /* quic_initial_derive(keys, dcid): the Initial keys of a checked ConnectionId. */
 LOCAL_FUNCTION quic_initial_derive
-    ENTER   0, IK_FRAME
+    ENTER   COPY_LOCALS, IK_FRAME
     mov     x20, x0
     mov     x19, x1
     ldr     x21, [x19, #QUIC_CID_LENGTH]
@@ -142,12 +142,12 @@ LOCAL_FUNCTION quic_initial_derive
     add     x0, sp, #IK_SALT + 24
     adr     x1, 501f
     mov     x2, #20
-    bl      quic_copy
+    COPY_BYTES 0, IK_FRAME
     BYTELIST sp, IK_IKM, 48, x21
     add     x0, sp, #IK_IKM + 24
     add     x1, x19, #QUIC_CID_ID
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0, IK_FRAME
     mov     x9, #128
     str     x9, [sp, #IK_SCRATCH]
     add     x0, sp, #IK_SALT
@@ -177,7 +177,7 @@ LOCAL_FUNCTION quic_initial_derive
     add     x0, sp, #IK_SECRET
     add     x1, x20, #QUIC_INITIAL_SERVER
     bl      quic_derive_keys
-    LEAVE   0, IK_FRAME
+    LEAVE   COPY_LOCALS, IK_FRAME
 END_FUNCTION quic_initial_derive
 
 /* ---------------------------------------------------------------- Packet protection */
@@ -361,7 +361,7 @@ END_FUNCTION quic_mask_header
  * x19 keys, x20 buf, x21 header_len, x22 payload_len, x23 pn, x24 work, x25 pn length, x26 pn offset.
  */
 LOCAL_FUNCTION quic_seal
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -372,12 +372,12 @@ LOCAL_FUNCTION quic_seal
     add     x0, x24, #W_AAD + 24
     mov     x1, x20
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0
     BYTELIST x24, W_IN, 1544, x22
     add     x0, x24, #W_IN + 24
     add     x1, x20, x21
     mov     x2, x22
-    bl      quic_copy
+    COPY_BYTES 0
     mov     x9, #1544
     str     x9, [x24, #W_OUT]
     mov     x0, x19
@@ -399,7 +399,7 @@ LOCAL_FUNCTION quic_seal
     add     x1, x24, #W_OUT + 24 + 4
     sub     x1, x1, x25
     mov     x2, #16
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x19, #QUIC_KEYS_HP
     add     x1, x24, #W_NONCE
     add     x2, x24, #W_MASK
@@ -408,13 +408,13 @@ LOCAL_FUNCTION quic_seal
     add     x0, x20, x21
     add     x1, x24, #W_OUT + 24
     add     x2, x22, #16
-    bl      quic_copy
+    COPY_BYTES 0
     MASK_HEADER_PACKET x20, x26, x25, x24
     add     x0, x21, x22
     add     x0, x0, #16
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_seal
 
 /*
@@ -425,7 +425,7 @@ END_FUNCTION quic_seal
  * x19 keys, x20 buf, x21 pn offset, x22 total, x24 work, x26 pn length.
  */
 LOCAL_FUNCTION quic_unprotect
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -440,7 +440,7 @@ LOCAL_FUNCTION quic_unprotect
     add     x1, x20, x21
     add     x1, x1, #4
     mov     x2, #16
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x19, #QUIC_KEYS_HP
     add     x1, x24, #W_NONCE
     add     x2, x24, #W_MASK
@@ -453,7 +453,7 @@ LOCAL_FUNCTION quic_unprotect
     add     x26, x9, #1
     MASK_HEADER_PACKET x20, x21, x26, x24
     mov     x0, #QUIC_OK
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_unprotect
 
 /*
@@ -470,7 +470,7 @@ END_FUNCTION quic_unprotect
  */
 .set OP_PN_FRAME, 32
 LOCAL_FUNCTION quic_open
-    ENTER   0, OP_PN_FRAME
+    ENTER   COPY_LOCALS, OP_PN_FRAME
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -515,12 +515,12 @@ LOCAL_FUNCTION quic_open
     add     x0, x24, #W_AAD + 24
     mov     x1, x20
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0, OP_PN_FRAME
     BYTELIST x24, W_IN, 1544, x22
     add     x0, x24, #W_IN + 24
     add     x1, x20, x21
     mov     x2, x22
-    bl      quic_copy
+    COPY_BYTES 0, OP_PN_FRAME
     mov     x9, #1544
     str     x9, [x24, #W_OUT]
     mov     x0, x19
@@ -541,12 +541,12 @@ LOCAL_FUNCTION quic_open
     add     x0, x20, x21
     add     x1, x24, #W_OUT + 24
     mov     x2, x22
-    bl      quic_copy
+    COPY_BYTES 0, OP_PN_FRAME
     str     x23, [x25]
     str     x21, [x25, #8]
     str     x22, [x25, #16]
     mov     x0, #QUIC_OK
-9:  LEAVE   0, OP_PN_FRAME
+9:  LEAVE   COPY_LOCALS, OP_PN_FRAME
 END_FUNCTION quic_open
 
 /* ---------------------------------------------------------------- Entry points for vectors */
@@ -565,7 +565,7 @@ END_FUNCTION quic_open
 
 /* quic_packet_seal(keys, packet, scratch, sealed) -> status. */
 FUNCTION quic_packet_seal
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -618,11 +618,11 @@ FUNCTION quic_packet_seal
     add     x0, x21, #PS_BUF
     mov     x1, x25
     mov     x2, x23
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x1, [x20, #QUIC_PP_PAYLOAD_OFF]
     add     x1, x20, x1
     mov     x2, x24
-    bl      quic_copy
+    COPY_BYTES 0
     mov     x0, x19
     add     x1, x21, #PS_BUF
     mov     x2, x23
@@ -637,14 +637,14 @@ FUNCTION quic_packet_seal
     add     x0, x22, #QUIC_BL_FIXED
     add     x1, x21, #PS_BUF
     mov     x2, x26
-    bl      quic_copy
+    COPY_BYTES 0
     mov     x0, #QUIC_OK
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_packet_seal
 
 /* quic_packet_open(keys, request, scratch, opened) -> status. */
 FUNCTION quic_packet_open
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -677,7 +677,7 @@ FUNCTION quic_packet_open
     add     x0, x21, #PS_BUF
     mov     x1, x24
     mov     x2, x23
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x2, [x20, #QUIC_OR_PN_OFFSET]
     mov     x0, #QUIC_INVALID_PACKET
     cmp     x2, x23
@@ -713,14 +713,14 @@ FUNCTION quic_packet_open
     add     x0, x22, #QUIC_OP_FIXED
     add     x1, x21, #PS_BUF
     mov     x2, x23
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x22, x25
     add     x1, x21, #PS_BUF
     add     x1, x1, x23
     mov     x2, x24
-    bl      quic_copy
+    COPY_BYTES 0
     mov     x0, #QUIC_OK
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_packet_open
 
 /*
@@ -733,7 +733,7 @@ END_FUNCTION quic_packet_open
 .set RT_NONCE, 64
 .set RT_FRAME, 80
 FUNCTION quic_retry_tag
-    ENTER   0, RT_FRAME
+    ENTER   COPY_LOCALS, RT_FRAME
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -759,11 +759,11 @@ FUNCTION quic_retry_tag
     add     x0, x21, #(8 + QUIC_BL_FIXED + 1)
     add     x1, x19, #QUIC_CID_ID
     mov     x2, x23
-    bl      quic_copy
+    COPY_BYTES 0, RT_FRAME
     ldr     x1, [x20, #QUIC_BL_OFFSET]
     add     x1, x20, x1
     mov     x2, x24
-    bl      quic_copy
+    COPY_BYTES 0, RT_FRAME
     mov     x10, #0
     BYTELIST sp, RT_PLAIN, 24, x10
     mov     x9, #40
@@ -783,7 +783,7 @@ FUNCTION quic_retry_tag
     str     x9, [x22]
     str     x10, [x22, #8]
     mov     x0, #QUIC_OK
-9:  LEAVE   0, RT_FRAME
+9:  LEAVE   COPY_LOCALS, RT_FRAME
 END_FUNCTION quic_retry_tag
 
 /* ---------------------------------------------------------------- Constants of RFC 9001 */

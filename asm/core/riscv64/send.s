@@ -28,7 +28,7 @@
  * amplification limit and something to send allow; each one SEND action.
  */
 LOCAL_FUNCTION quic_conn_output
-    ENTER   0
+    ENTER   COPY_LOCALS
 1:  ld      t0, C_STATE(s1)
     li      t1, CS_DRAINING
     bgeu    t0, t1, 9f
@@ -67,17 +67,17 @@ LOCAL_FUNCTION quic_conn_output
     addi    a0, s4, QUIC_ACT_ADDR
     addi    a1, s1, C_ADDR
     li      a2, QUIC_ADDR_SIZE
-    call    quic_copy
+    COPY_BYTES 0
     sd      s3, QUIC_ACT_COUNT(s4)
     addi    a0, s4, QUIC_ACT_DATA
     SCR     a1, SC_OUT
     mv      a2, s3
-    call    quic_copy
+    COPY_BYTES 0
     LDX     t0, s1, C_TX_BYTES
     add     t0, t0, s3
     SDX     t0, s1, C_TX_BYTES
     j       1b
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_conn_output
 
 /*
@@ -262,7 +262,7 @@ END_FUNCTION quic_packet_finish
  * s8 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   SPACE_PTR_LOCALS, 48
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 48
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -295,13 +295,13 @@ LOCAL_FUNCTION quic_packet_build
     sb      a2, 5(s6)
     addi    a0, s6, 6
     addi    a1, s1, (C_RCID + QUIC_CID_ID)
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     li      t0, 8
     sb      t0, 0(a0)
     addi    a0, a0, 1
     addi    a1, s1, C_LCID
     li      a2, 8
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mv      s6, a0
     li      t0, SPACE_INITIAL
     bne     s2, t0, 1f
@@ -317,7 +317,7 @@ LOCAL_FUNCTION quic_packet_build
     ld      a1, C_TOKEN(s1)
     add     a1, s9, a1
     mv      a2, s7
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mv      s6, a0
 1:  sd      s6, PK_LEN_AT(s5)               # Length: written when the payload is known
     addi    s6, s6, 2
@@ -329,7 +329,7 @@ LOCAL_FUNCTION quic_packet_build
     ld      a2, (C_RCID + QUIC_CID_LENGTH)(s1)
     addi    a0, s6, 1
     addi    a1, s1, (C_RCID + QUIC_CID_ID)
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mv      s6, a0
 3:  ld      t0, PK_PN(s5)
     srli    t1, t0, 24
@@ -357,7 +357,7 @@ LOCAL_FUNCTION quic_packet_build
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   SPACE_PTR_LOCALS, 48
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -468,7 +468,7 @@ END_FUNCTION quic_add_ref
  * s2 space, s3 position, s4 end, s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   SPACE_PTR_LOCALS, 96
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 96
     mv      s3, a0
     mv      s4, a1
     ld      t0, C_STATE(s1)                 # closing: CONNECTION_CLOSE alone
@@ -599,7 +599,7 @@ LOCAL_FUNCTION quic_frames_out
     ld      t3, (SC_FRAME + 8)(s10)
     add     a1, a1, t0
     mv      a2, t3
-    call    quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 96
     mv      s3, a0
     ld      t0, SC_FRAME(s10)
     ld      t3, (SC_FRAME + 8)(s10)
@@ -648,7 +648,7 @@ LOCAL_FUNCTION quic_frames_out
     andi    t0, t0, ~SPF_PROBE
     sd      t0, SP_FLAGS(s8)
 90: mv      a0, s3
-    LEAVE   SPACE_PTR_LOCALS, 96
+    LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 96
 END_FUNCTION quic_frames_out
 
 /*
@@ -769,7 +769,7 @@ END_FUNCTION quic_app_pending
  * s5 the packet, s8 the space record.
  */
 LOCAL_FUNCTION quic_app_frames
-    ENTER   0, 64
+    ENTER   COPY_LOCALS, 64
     /* HANDSHAKE_DONE */
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_DONE_FRAME
@@ -805,7 +805,7 @@ LOCAL_FUNCTION quic_app_frames
     addi    a0, s3, 1
     ADDX    a1, s1, C_CHALLENGE
     li      a2, 8
-    call    quic_copy
+    COPY_BYTES 0, 64
     mv      s3, a0
     ld      t0, C_FLAGS(s1)
     BICV    t0, CF_CHALLENGE
@@ -903,7 +903,7 @@ LOCAL_FUNCTION quic_app_frames
     mv      s3, a0
     j       6b
 9:  mv      a0, s3
-    LEAVE   0, 64
+    LEAVE   COPY_LOCALS, 64
 END_FUNCTION quic_app_frames
 
 /*
@@ -1183,7 +1183,7 @@ END_FUNCTION quic_stream_frame
  * s3 dst, s4 offset, s5 n, s6 the chunk, s7 its start.
  */
 LOCAL_FUNCTION quic_stream_read
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s3, a0
     mv      s4, a1
     mv      s5, a2
@@ -1207,10 +1207,10 @@ LOCAL_FUNCTION quic_stream_read
     mv      a0, s3
     mv      a2, t4
     mv      s8, t4
-    call    quic_copy
+    COPY_BYTES 0
     add     s3, s3, s8
     add     s4, s4, s8
     sub     s5, s5, s8
     j       1b
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_stream_read

@@ -21,12 +21,13 @@
 
 /* ---------------------------------------------------------------- Byte helpers */
 
-/* quic_copy(dst, src, n) -> dst + n. dst is below src, or the regions do not overlap. */
+/* quic_copy(dst, src, count) -> status. count points to an aligned u64.
+ * The caller establishes that the source and destination spans are disjoint. */
 LOCAL_FUNCTION quic_copy
     UNWIND_END_PROLOGUE
-    mov     %rdx, %rcx
+    mov     (%rdx), %rcx
     rep movsb
-    mov     %rdi, %rax
+    mov     $0, %eax
     ret
 END_FUNCTION quic_copy
 

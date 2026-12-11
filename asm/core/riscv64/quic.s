@@ -20,31 +20,14 @@
 
 /* ---------------------------------------------------------------- Byte helpers */
 
-/*
- * quic_copy(dst, src, n) -> dst + n. dst is below src, or the regions do not
- * overlap. 8 bytes at a time when dst and src are both 8-byte aligned.
- */
+/* quic_copy(dst, src, count) -> status. count points to an aligned u64.
+ * The caller establishes that the source and destination spans are disjoint. */
 LOCAL_FUNCTION quic_copy
     UNWIND_END_PROLOGUE
-    or      a3, a0, a1
-    andi    a3, a3, 7
-    bnez    a3, 2f
-    li      a4, 8
-1:  bltu    a2, a4, 2f
-    ld      a5, 0(a1)
-    sd      a5, 0(a0)
-    addi    a0, a0, 8
-    addi    a1, a1, 8
-    addi    a2, a2, -8
-    j       1b
-2:  beqz    a2, 3f
-    lbu     a5, 0(a1)
-    sb      a5, 0(a0)
-    addi    a0, a0, 1
-    addi    a1, a1, 1
-    addi    a2, a2, -1
-    j       2b
-3:  ret
+    ld      a2, 0(a2)
+    MOVE_BYTES_FORWARD
+    li      a0, 0
+    ret
 END_FUNCTION quic_copy
 
 /* quic_zero(dst, n) -> dst + n. */

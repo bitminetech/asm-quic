@@ -127,3 +127,33 @@
     ldr     x0, [sp, #(104 + \extra + \locals)]
     add     x0, x19, x0
 .endm
+
+/* Reserve COPY_LOCALS after the caller's existing locals. The first word is
+ * the length input. The second is the caller's next destination cursor. */
+.set COPY_LOCALS, 16
+.macro COPY_BYTES locals, extra=0
+    str     x2, [sp, #(96 + \extra + \locals)]
+    add     x2, x0, x2
+    str     x2, [sp, #(104 + \extra + \locals)]
+    add     x2, sp, #(96 + \extra + \locals)
+    bl      quic_copy
+    ldr     x0, [sp, #(104 + \extra + \locals)]
+.endm
+
+/* Copy forward. Within one buffer, the destination must precede the source. */
+.macro MOVE_BYTES_FORWARD
+9371:
+    cmp     x2, #8
+    b.lo    9372f
+    ldr     x3, [x1], #8
+    str     x3, [x0], #8
+    sub     x2, x2, #8
+    b       9371b
+9372:
+    cbz     x2, 9373f
+    ldrb    w3, [x1], #1
+    strb    w3, [x0], #1
+    sub     x2, x2, #1
+    b       9372b
+9373:
+.endm

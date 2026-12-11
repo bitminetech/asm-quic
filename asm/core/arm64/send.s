@@ -28,7 +28,7 @@
  * amplification limit and something to send allow; each one SEND action.
  */
 LOCAL_FUNCTION quic_conn_output
-    ENTER   0
+    ENTER   COPY_LOCALS
 1:  ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_DRAINING
     b.hs    9f
@@ -66,17 +66,17 @@ LOCAL_FUNCTION quic_conn_output
     add     x0, x22, #QUIC_ACT_ADDR
     add     x1, x19, #C_ADDR
     mov     x2, #QUIC_ADDR_SIZE
-    bl      quic_copy
+    COPY_BYTES 0
     str     x21, [x22, #QUIC_ACT_COUNT]
     add     x0, x22, #QUIC_ACT_DATA
     SCR     x1, SC_OUT
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x9, [x19, #C_TX_BYTES]
     add     x9, x9, x21
     str     x9, [x19, #C_TX_BYTES]
     b       1b
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_conn_output
 
 /*
@@ -256,7 +256,7 @@ END_FUNCTION quic_packet_finish
  * x26 the space record.
  */
 LOCAL_FUNCTION quic_packet_build
-    ENTER   SPACE_PTR_LOCALS, 48
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 48
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -289,7 +289,7 @@ LOCAL_FUNCTION quic_packet_build
     strb    w2, [x24], #1
     mov     x0, x24
     add     x1, x19, #(C_RCID + QUIC_CID_ID)
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mov     w9, #8
     strb    w9, [x0], #1
     ldr     x9, [x19, #C_LCID]
@@ -309,7 +309,7 @@ LOCAL_FUNCTION quic_packet_build
     ldr     x1, [x19, #C_TOKEN]
     add     x1, x27, x1
     mov     x2, x25
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mov     x24, x0
 1:  str     x24, [x23, #PK_LEN_AT]          /* Length: written when the payload is known */
     add     x24, x24, #2
@@ -321,7 +321,7 @@ LOCAL_FUNCTION quic_packet_build
     ldr     x2, [x19, #(C_RCID + QUIC_CID_LENGTH)]
     mov     x0, x24
     add     x1, x19, #(C_RCID + QUIC_CID_ID)
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 48
     mov     x24, x0
 3:  ldr     x9, [x23, #PK_PN]
     rev     w9, w9
@@ -343,7 +343,7 @@ LOCAL_FUNCTION quic_packet_build
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   SPACE_PTR_LOCALS, 48
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 48
 END_FUNCTION quic_packet_build
 
 /*
@@ -449,7 +449,7 @@ END_FUNCTION quic_add_ref
  * x20 space, x21 position, x22 end, x23 the packet, x26 the space record.
  */
 LOCAL_FUNCTION quic_frames_out
-    ENTER   SPACE_PTR_LOCALS, 96
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, 96
     mov     x21, x0
     mov     x22, x1
     ldr     x9, [x19, #C_STATE]             /* closing: CONNECTION_CLOSE alone */
@@ -578,7 +578,7 @@ LOCAL_FUNCTION quic_frames_out
     ldp     x9, x12, [x28, #SC_FRAME]
     add     x1, x1, x9
     mov     x2, x12
-    bl      quic_copy
+    COPY_BYTES SPACE_PTR_LOCALS, 96
     mov     x21, x0
     ldp     x9, x12, [x28, #SC_FRAME]
     add     x10, x9, x12
@@ -625,7 +625,7 @@ LOCAL_FUNCTION quic_frames_out
     bic     x9, x9, #SPF_PROBE
     str     x9, [x26, #SP_FLAGS]
 90: mov     x0, x21
-    LEAVE   SPACE_PTR_LOCALS, 96
+    LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, 96
 END_FUNCTION quic_frames_out
 
 /*
@@ -1147,7 +1147,7 @@ END_FUNCTION quic_stream_frame
  * x21 dst, x22 offset, x23 n, x24 the chunk, x25 its start.
  */
 LOCAL_FUNCTION quic_stream_read
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x21, x0
     mov     x22, x1
     mov     x23, x2
@@ -1172,10 +1172,10 @@ LOCAL_FUNCTION quic_stream_read
     mov     x0, x21
     mov     x2, x13
     mov     x26, x13
-    bl      quic_copy
+    COPY_BYTES 0
     add     x21, x21, x26
     add     x22, x22, x26
     sub     x23, x23, x26
     b       1b
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_stream_read

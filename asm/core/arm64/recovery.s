@@ -181,7 +181,7 @@ END_FUNCTION quic_record_at
  * and the loss timer follow. The caller checked quic_ring_free.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -206,7 +206,7 @@ LOCAL_FUNCTION quic_record_sent
     add     x0, x26, #SR_FRAMES
     mov     x1, x24
     lsl     x2, x25, #4
-    bl      quic_copy
+    COPY_BYTES RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     tst     x23, #SRF_FLIGHT
     b.eq    1f
     ldr     x9, [x19, #C_IN_FLIGHT]
@@ -222,7 +222,7 @@ LOCAL_FUNCTION quic_record_sent
     ldr     x9, [x27, #ST_NOW]
     str     x9, [x0, #SP_LAST_ELICIT]
     bl      quic_set_loss_timer
-2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
 END_FUNCTION quic_record_sent
 
 /*

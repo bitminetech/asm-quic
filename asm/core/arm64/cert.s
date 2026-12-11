@@ -232,7 +232,7 @@ END_FUNCTION quic_der_time
  * INTEGER of at most 32 bytes of value.
  */
 LOCAL_FUNCTION quic_der_int_get
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     sub     x9, x2, x1
     cmp     x9, #2
@@ -265,11 +265,11 @@ LOCAL_FUNCTION quic_der_int_get
     add     x0, x19, x9
     mov     x1, x20
     mov     x2, x22
-    bl      quic_copy
+    COPY_BYTES 0
     mov     x0, x21
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_int_get
 
 /*
@@ -309,7 +309,7 @@ END_FUNCTION quic_der_sig_get
 
 /* quic_der_int_put(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
 LOCAL_FUNCTION quic_der_int_put
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     mov     x20, x1
     mov     x21, #32
@@ -331,8 +331,8 @@ LOCAL_FUNCTION quic_der_int_put
     strb    wzr, [x0], #1
 3:  mov     x1, x20
     mov     x2, x21
-    bl      quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
@@ -726,7 +726,7 @@ END_FUNCTION quic_pb_key
  * Ed25519 over tbsCertificate. x23 the work area, x24 the context.
  */
 LOCAL_FUNCTION quic_cert_selfsig
-    ENTER   0
+    ENTER   COPY_LOCALS
     ldr     x1, [x24, #X_TBS]
     ldr     x2, [x24, #X_TBS_END]
     sub     x19, x2, x1
@@ -734,7 +734,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     BYTELIST x23, CW_TBS, (QUIC_BL_FIXED + QUIC_CERT_MAX), x19
     add     x0, x23, #(CW_TBS + QUIC_BL_FIXED)
     mov     x2, x19
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x9, [x24, #X_KIND]
     cmp     x9, #QUIC_CERT_ED25519
     b.ne    1f
@@ -744,11 +744,11 @@ LOCAL_FUNCTION quic_cert_selfsig
     add     x0, x23, #CW_SIG
     ldr     x1, [x24, #X_SIG]
     mov     x2, #64
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x23, #CW_KEY
     ldr     x1, [x24, #X_KEYP]
     mov     x2, #32
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x23, #CW_KEY
     add     x1, x23, #CW_TBS
     add     x2, x23, #CW_SIG
@@ -766,7 +766,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     add     x0, x23, #CW_KEY
     ldr     x1, [x24, #X_KEYP]
     mov     x2, #65
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x23, #CW_KEY
     add     x1, x23, #CW_HASH
     add     x2, x23, #CW_SIG
@@ -776,7 +776,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     ldr     x0, [x23, #CW_VALID]
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_cert_selfsig
 
 /*
@@ -788,7 +788,7 @@ END_FUNCTION quic_cert_selfsig
  * x24 the context. x19 the SignedKey end, x20 the message length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   0
+    ENTER   COPY_LOCALS
     ldr     x0, [x24, #X_EXT]
     ldr     x1, [x24, #X_EXT_END]
     add     x2, x24, #X_TLV
@@ -837,10 +837,10 @@ LOCAL_FUNCTION quic_host_verify
     add     x0, x23, #(CW_MSG + QUIC_BL_FIXED)
     adr     x1, 415f
     mov     x2, #21
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x1, [x24, #X_SPKI]
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x9, [x24, #X_HOST_TYPE]
     cmp     x9, #QUIC_KEY_ED25519
     b.ne    1f
@@ -853,11 +853,11 @@ LOCAL_FUNCTION quic_host_verify
     add     x0, x23, #CW_SIG
     ldr     x1, [x24, #X_HSIG]
     mov     x2, #64
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x23, #CW_KEY
     ldr     x1, [x24, #X_HOST_DATA]
     mov     x2, #32
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x23, #CW_KEY
     add     x1, x23, #CW_MSG
     add     x2, x23, #CW_SIG
@@ -883,7 +883,7 @@ LOCAL_FUNCTION quic_host_verify
     add     x0, x23, #CW_KEY
     ldr     x1, [x24, #X_HOST_DATA]
     mov     x2, #33
-    bl      quic_copy
+    COPY_BYTES 0
     add     x0, x23, #CW_KEY
     add     x1, x23, #CW_HASH
     add     x2, x23, #CW_SIG
@@ -918,7 +918,7 @@ LOCAL_FUNCTION quic_host_verify
     add     x0, x23, #CW_KEY
     ldr     x1, [x24, #X_KEYP]
     mov     x2, #65
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x9, [x24, #X_SAVE_KIND]
     ldr     x10, [x24, #X_SAVE_KEYP]
     str     x9, [x24, #X_KIND]
@@ -938,7 +938,7 @@ LOCAL_FUNCTION quic_host_verify
     ldr     x0, [x23, #CW_VALID]
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_host_verify
 
 /*
@@ -952,7 +952,7 @@ END_FUNCTION quic_host_verify
  * x19 the certificate, x20 its end, x21 now, x22 info, x23 work, x24 the context.
  */
 LOCAL_FUNCTION quic_cert_check
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x0
     add     x20, x0, x1
     mov     x21, x2
@@ -1141,16 +1141,16 @@ LOCAL_FUNCTION quic_cert_check
     cmp     x9, #QUIC_CERT_P256
     mov     x3, #32
     csel    x2, x2, x3, eq
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x2, [x24, #X_PROTO_LEN]
     str     x2, [x22, #QUIC_CI_HOST_LEN]
     add     x0, x22, #QUIC_CI_HOST
     ldr     x1, [x24, #X_PROTO]
-    bl      quic_copy
+    COPY_BYTES 0
     mov     x0, #QUIC_OK
     b       9f
 8:  mov     x0, #QUIC_INVALID_CERT
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_cert_check
 
 /*
@@ -1190,7 +1190,7 @@ END_FUNCTION quic_cert_verify
  * overlap dst.
  */
 LOCAL_FUNCTION quic_der_wrap
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x19, x2
     mov     x20, x3
     strb    w1, [x0], #1
@@ -1208,8 +1208,8 @@ LOCAL_FUNCTION quic_der_wrap
 1:  strb    w20, [x0], #1
     mov     x1, x19
     mov     x2, x20
-    bl      quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_wrap
 
 /*
@@ -1231,7 +1231,7 @@ END_FUNCTION quic_der_wrap
 .set CB_PUB, 1336                       /* 72 bytes */
 .set CB_FRAME, 1408
 LOCAL_FUNCTION quic_cert_build
-    ENTER   0, CB_FRAME
+    ENTER   COPY_LOCALS, CB_FRAME
     add     x19, sp, #CB_A
     add     x20, sp, #CB_B
     ldr     x22, [x27, #(ST_CONFIG + QUIC_CFG_KEY_TYPE)]
@@ -1244,13 +1244,13 @@ LOCAL_FUNCTION quic_cert_build
     add     x0, sp, #(CB_MSG + QUIC_BL_FIXED)
     adr     x1, 415f
     mov     x2, #21
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     adr     x1, 417f
     mov     x2, #26
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     add     x1, sp, #CB_PUB
     mov     x2, #65
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     cmp     x22, #QUIC_KEY_ED25519
     b.ne    1f
     add     x0, x27, #(ST_CONFIG + QUIC_CFG_KEY)
@@ -1260,7 +1260,7 @@ LOCAL_FUNCTION quic_cert_build
     add     x0, sp, #CB_DER
     add     x1, sp, #CB_SIG
     mov     x2, #64
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     x21, #64
     b       2f
 1:  add     x0, sp, #CB_MSG
@@ -1320,7 +1320,7 @@ LOCAL_FUNCTION quic_cert_build
     mov     x0, x19
     adr     x1, 416f
     mov     x2, #5
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     w9, #0x02
     strb    w9, [x0], #1
     mov     w9, #8
@@ -1335,16 +1335,16 @@ LOCAL_FUNCTION quic_cert_build
     add     x0, x23, #8
     adr     x1, 418f
     mov     x2, #(12 + 34 + 34 + 34)
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     adr     x1, 417f
     mov     x2, #26
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     add     x1, sp, #CB_PUB
     mov     x2, #65
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     x1, x20
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     sub     x3, x0, x19
     mov     x0, x20
     mov     x1, #0x30
@@ -1375,10 +1375,10 @@ LOCAL_FUNCTION quic_cert_build
     mov     x0, x19
     mov     x1, x20
     mov     x2, x21
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     adr     x1, 418f
     mov     x2, #12
-    bl      quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     x1, #0x03
     add     x2, sp, #CB_DER
     mov     x3, x22
@@ -1391,7 +1391,7 @@ LOCAL_FUNCTION quic_cert_build
     add     x9, x27, #ST_CERT
     sub     x9, x0, x9
     str     x9, [x27, #ST_CERT_LEN]
-    LEAVE   0, CB_FRAME
+    LEAVE   COPY_LOCALS, CB_FRAME
 END_FUNCTION quic_cert_build
 
 /* ---------------------------------------------------------------- Constants of the certificate */

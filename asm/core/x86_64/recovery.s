@@ -199,7 +199,7 @@ END_FUNCTION quic_record_at
  * rbp space, r12 pn, r13 size, X23 flags, X24 frames, X25 n, X26 the record.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -229,7 +229,7 @@ LOCAL_FUNCTION quic_record_sent
     mov     X24(%rsp), %rsi
     mov     X25(%rsp), %rdx
     shl     $4, %rdx
-    call    quic_copy
+    COPY_BYTES RECORD_AT_LOCALS + SPACE_PTR_LOCALS
     testq   $SRF_FLIGHT, X23(%rsp)
     jz      1f
     add     %r13, C_IN_FLIGHT(%rbx)
@@ -242,7 +242,7 @@ LOCAL_FUNCTION quic_record_sent
     mov     %rcx, SP_LAST_ELICIT(%rax)
     mov     %rax, %rdi
     call    quic_set_loss_timer
-2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
 END_FUNCTION quic_record_sent
 
 /*

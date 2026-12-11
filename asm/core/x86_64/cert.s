@@ -243,7 +243,7 @@ END_FUNCTION quic_der_time
  * INTEGER of at most 32 bytes of value. rbx dst, rbp the value, r12 the end, r13 its length.
  */
 LOCAL_FUNCTION quic_der_int_get
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     %rdx, %rax
     sub     %rsi, %rax
@@ -277,11 +277,11 @@ LOCAL_FUNCTION quic_der_int_get
     add     %rbx, %rdi
     mov     %rbp, %rsi
     mov     %r13, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     %r12, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_int_get
 
 /*
@@ -321,7 +321,7 @@ END_FUNCTION quic_der_sig_get
 
 /* quic_der_int_put(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
 LOCAL_FUNCTION quic_der_int_put
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     $32, %r12d
@@ -344,8 +344,8 @@ LOCAL_FUNCTION quic_der_int_put
     inc     %rdi
 3:  mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
@@ -767,14 +767,14 @@ END_FUNCTION quic_pb_key
  * Ed25519 over tbsCertificate. r12 the work area, r13 the context; rbx the length.
  */
 LOCAL_FUNCTION quic_cert_selfsig
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     X_TBS(%r13), %rsi
     mov     X_TBS_END(%r13), %rbx
     sub     %rsi, %rbx
     BYTELIST %r12, CW_TBS, (QUIC_BL_FIXED + QUIC_CERT_MAX), %rbx
     lea     (CW_TBS + QUIC_BL_FIXED)(%r12), %rdi
     mov     %rbx, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     cmpq    $QUIC_CERT_ED25519, X_KIND(%r13)
     jne     1f
     cmpq    $64, X_SIG_LEN(%r13)
@@ -782,11 +782,11 @@ LOCAL_FUNCTION quic_cert_selfsig
     lea     CW_SIG(%r12), %rdi
     mov     X_SIG(%r13), %rsi
     mov     $64, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     CW_KEY(%r12), %rdi
     mov     X_KEYP(%r13), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     CW_KEY(%r12), %rdi
     lea     CW_TBS(%r12), %rsi
     lea     CW_SIG(%r12), %rdx
@@ -805,7 +805,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     lea     CW_KEY(%r12), %rdi
     mov     X_KEYP(%r13), %rsi
     mov     $65, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     CW_KEY(%r12), %rdi
     lea     CW_HASH(%r12), %rsi
     lea     CW_SIG(%r12), %rdx
@@ -816,7 +816,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     mov     CW_VALID(%r12), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_cert_selfsig
 
 /*
@@ -828,7 +828,7 @@ END_FUNCTION quic_cert_selfsig
  * r13 the context. rbx the SignedKey end, rbp the message length, X23 the SPKI length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     X_EXT(%r13), %rdi
     mov     X_EXT_END(%r13), %rsi
     lea     X_TLV(%r13), %rdx
@@ -879,11 +879,11 @@ LOCAL_FUNCTION quic_host_verify
     lea     (CW_MSG + QUIC_BL_FIXED)(%r12), %rdi
     lea     415f(%rip), %rsi
     mov     $21, %edx
-    call    quic_copy
+    COPY_BYTES 0
     mov     %rax, %rdi
     mov     X_SPKI(%r13), %rsi
     mov     X23(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0
     cmpq    $QUIC_KEY_ED25519, X_HOST_TYPE(%r13)
     jne     1f
     cmpq    $32, X_HOST_LEN(%r13)
@@ -893,11 +893,11 @@ LOCAL_FUNCTION quic_host_verify
     lea     CW_SIG(%r12), %rdi
     mov     X_HSIG(%r13), %rsi
     mov     $64, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     CW_KEY(%r12), %rdi
     mov     X_HOST_DATA(%r13), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     CW_KEY(%r12), %rdi
     lea     CW_MSG(%r12), %rsi
     lea     CW_SIG(%r12), %rdx
@@ -922,7 +922,7 @@ LOCAL_FUNCTION quic_host_verify
     lea     CW_KEY(%r12), %rdi
     mov     X_HOST_DATA(%r13), %rsi
     mov     $33, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     CW_KEY(%r12), %rdi
     lea     CW_HASH(%r12), %rsi
     lea     CW_SIG(%r12), %rdx
@@ -956,7 +956,7 @@ LOCAL_FUNCTION quic_host_verify
     lea     CW_KEY(%r12), %rdi
     mov     X_KEYP(%r13), %rsi
     mov     $65, %edx
-    call    quic_copy
+    COPY_BYTES 0
     mov     X_SAVE_KIND(%r13), %rax
     mov     X_SAVE_KEYP(%r13), %rcx
     mov     %rax, X_KIND(%r13)
@@ -977,7 +977,7 @@ LOCAL_FUNCTION quic_host_verify
     mov     CW_VALID(%r12), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_host_verify
 
 /*
@@ -988,7 +988,7 @@ END_FUNCTION quic_host_verify
  * context, X25 the position, X26 the tbsCertificate end.
  */
 LOCAL_FUNCTION quic_cert_check
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     lea     (%rdi,%rsi), %rbp
     mov     %rdx, X23(%rsp)
@@ -1199,16 +1199,16 @@ LOCAL_FUNCTION quic_cert_check
     cmp     $QUIC_CERT_P256, %rax
     jne     4f
     mov     $65, %edx
-4:  call    quic_copy
+4:  COPY_BYTES 0
     mov     X_PROTO_LEN(%r13), %rdx
     mov     %rdx, QUIC_CI_HOST_LEN(%rbx)
     lea     QUIC_CI_HOST(%rbx), %rdi
     mov     X_PROTO(%r13), %rsi
-    call    quic_copy
+    COPY_BYTES 0
     mov     $QUIC_OK, %eax
     jmp     9f
 8:  mov     $QUIC_INVALID_CERT, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_cert_check
 
 /*
@@ -1245,7 +1245,7 @@ END_FUNCTION quic_cert_verify
  * overlap dst. rbx src, rbp n.
  */
 LOCAL_FUNCTION quic_der_wrap
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdx, %rbx
     mov     %rcx, %rbp
     movb    %sil, (%rdi)
@@ -1266,8 +1266,8 @@ LOCAL_FUNCTION quic_der_wrap
     inc     %rdi
     mov     %rbx, %rsi
     mov     %rbp, %rdx
-    call    quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_wrap
 
 /*
@@ -1289,7 +1289,7 @@ END_FUNCTION quic_der_wrap
 .set CB_PUB, 1336                       /* 72 bytes */
 .set CB_FRAME, 1408
 LOCAL_FUNCTION quic_cert_build
-    ENTER   0, CB_FRAME
+    ENTER   COPY_LOCALS, CB_FRAME
     lea     (32 + CB_A)(%rsp), %rbx
     lea     (32 + CB_B)(%rsp), %rbp
     mov     (ST_CONFIG + QUIC_CFG_KEY_TYPE)(%r15), %r13
@@ -1303,15 +1303,15 @@ LOCAL_FUNCTION quic_cert_build
     lea     (32 + CB_MSG + QUIC_BL_FIXED)(%rsp), %rdi
     lea     415f(%rip), %rsi
     mov     $21, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     lea     417f(%rip), %rsi
     mov     $26, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     lea     (32 + CB_PUB)(%rsp), %rsi
     mov     $65, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     cmp     $QUIC_KEY_ED25519, %r13
     jne     1f
     lea     (ST_CONFIG + QUIC_CFG_KEY)(%r15), %rdi
@@ -1321,7 +1321,7 @@ LOCAL_FUNCTION quic_cert_build
     lea     (32 + CB_DER)(%rsp), %rdi
     lea     (32 + CB_SIG)(%rsp), %rsi
     mov     $64, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     $64, %r12d
     jmp     2f
 1:  lea     (32 + CB_MSG)(%rsp), %rdi
@@ -1389,7 +1389,7 @@ LOCAL_FUNCTION quic_cert_build
     mov     %rbx, %rdi
     lea     416f(%rip), %rsi
     mov     $5, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     movb    $0x02, (%rax)
     movb    $8, 1(%rax)
     lea     2(%rax), %rdi
@@ -1404,19 +1404,19 @@ LOCAL_FUNCTION quic_cert_build
     lea     8(%rax), %rdi
     lea     418f(%rip), %rsi
     mov     $(12 + 34 + 34 + 34), %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     lea     417f(%rip), %rsi
     mov     $26, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     lea     (32 + CB_PUB)(%rsp), %rsi
     mov     $65, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rcx
     sub     %rbx, %rcx
     mov     %rbp, %rdi
@@ -1445,11 +1445,11 @@ LOCAL_FUNCTION quic_cert_build
     mov     %rbx, %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     lea     418f(%rip), %rsi
     mov     $12, %edx
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     mov     $0x03, %esi
     lea     (32 + CB_DER)(%rsp), %rdx
@@ -1464,7 +1464,7 @@ LOCAL_FUNCTION quic_cert_build
     lea     ST_CERT(%r15), %rcx
     sub     %rcx, %rax
     mov     %rax, ST_CERT_LEN(%r15)
-    LEAVE   0, CB_FRAME
+    LEAVE   COPY_LOCALS, CB_FRAME
 END_FUNCTION quic_cert_build
 
 /* ---------------------------------------------------------------- Constants of the certificate */

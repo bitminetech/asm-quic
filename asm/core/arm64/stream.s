@@ -195,7 +195,7 @@ END_FUNCTION quic_on_open_stream
  * reset ignores it.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x23, x0
     ldr     x0, [x23, #QUIC_EV_STREAM]
     bl      quic_stream
@@ -224,7 +224,7 @@ LOCAL_FUNCTION quic_on_stream_write
     add     x0, x22, #Q_DATA
     add     x1, x23, #QUIC_EV_WRITE_DATA
     mov     x2, x24
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x9, [x20, #S_Q_TAIL]
     cbz     x9, 1f
     add     x9, x27, x9
@@ -241,7 +241,7 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  mov     x0, x20
     mov     x1, #0
     bl      quic_stream_reset_local
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_on_stream_write
 
 /* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
@@ -715,7 +715,7 @@ END_FUNCTION quic_on_stream_frame
  * x25 the segment there.
  */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -758,7 +758,7 @@ LOCAL_FUNCTION quic_segment_add
     add     x0, x9, #R_DATA
     mov     x1, x22
     mov     x2, x10
-    bl      quic_copy
+    COPY_BYTES 0
     sub     x10, x26, x21
     add     x22, x22, x10
     mov     x21, x26
@@ -766,7 +766,7 @@ LOCAL_FUNCTION quic_segment_add
 7:  mov     x0, #ERR_INTERNAL
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_segment_add
 
 /*
@@ -879,7 +879,7 @@ END_FUNCTION quic_on_max_stream_data
  * x19 the connection. x20 stream, x21 the next segment.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     x20, x0
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_TELL_OPEN
@@ -936,7 +936,7 @@ LOCAL_FUNCTION quic_stream_tell
     add     x0, x25, #QUIC_ACT_S_DATA
     add     x1, x22, #R_DATA
     mov     x2, x24
-    bl      quic_copy
+    COPY_BYTES 0
     ldr     x9, [x20, #S_RX_DONE]
     add     x9, x9, x24
     str     x9, [x20, #S_RX_DONE]
@@ -959,7 +959,7 @@ LOCAL_FUNCTION quic_stream_tell
     add     x0, x22, #R_DATA
     add     x1, x0, x24
     mov     x2, x10
-    bl      quic_copy
+    MOVE_BYTES_FORWARD
     b       8f
 4:  ldr     x9, [x20, #S_FLAGS]             /* FIN */
     tst     x9, #(SF_TOLD_FIN | SF_TOLD_RESET)
@@ -1050,7 +1050,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_stream_tell
 
 /*

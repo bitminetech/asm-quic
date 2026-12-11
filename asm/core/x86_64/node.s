@@ -104,7 +104,7 @@ END_FUNCTION quic_state_size
 .set IN_PUB, 0                          /* 72 bytes */
 .set IN_FRAME, 80
 FUNCTION quic_init
-    ENTER   0, IN_FRAME
+    ENTER   COPY_LOCALS, IN_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rsi, %r15
@@ -140,7 +140,7 @@ FUNCTION quic_init
     lea     ST_CONFIG(%rbp), %rdi
     mov     %rbx, %rsi
     mov     $QUIC_CFG_SIZE, %edx
-    call    quic_copy
+    COPY_BYTES 0, IN_FRAME
     movq    $ST_FIXED, ST_CONN_OFF(%rbp)
     mov     QUIC_CFG_CONNS(%rbx), %rax
     mov     %rax, ST_CONN_COUNT(%rbp)
@@ -167,7 +167,7 @@ FUNCTION quic_init
     lea     ST_DRBG_KEY(%rbp), %rdi
     lea     QUIC_CFG_SEED(%rbx), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, IN_FRAME
     /* The host public key and its protobuf: 0x08 type 0x12 length key. */
     lea     QUIC_CFG_KEY(%rbx), %rdi
     lea     ST_HOST_PUB(%rbp), %rsi
@@ -186,7 +186,7 @@ FUNCTION quic_init
     movb    %dl, (ST_HOST_PROTO + 3)(%rbp)
     lea     (ST_HOST_PROTO + 4)(%rbp), %rdi
     lea     ST_HOST_PUB(%rbp), %rsi
-    call    quic_copy
+    COPY_BYTES 0, IN_FRAME
     mov     X24(%rsp), %rax
     add     $4, %rax
     mov     %rax, ST_HOST_PROTO_LEN(%rbp)
@@ -201,7 +201,7 @@ FUNCTION quic_init
     jnz     5b
     call    quic_cert_build
     mov     $QUIC_OK, %eax
-9:  LEAVE   0, IN_FRAME
+9:  LEAVE   COPY_LOCALS, IN_FRAME
 END_FUNCTION quic_init
 
 /* ---------------------------------------------------------------- Event checks */
@@ -447,7 +447,7 @@ END_FUNCTION quic_event
  * no slot or heap is free. rbx the connection, rbp the TLS block, X23 the event.
  */
 LOCAL_FUNCTION quic_on_dial
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, X23(%rsp)
     xor     %edi, %edi
     call    quic_conn_new
@@ -462,7 +462,7 @@ LOCAL_FUNCTION quic_on_dial
     lea     C_ADDR(%rbx), %rdi
     lea     QUIC_EV_DIAL_ADDR(%rcx), %rsi
     mov     $QUIC_ADDR_SIZE, %edx
-    call    quic_copy
+    COPY_BYTES 0
     movq    $8, (C_ODCID + QUIC_CID_LENGTH)(%rbx)
     lea     (C_ODCID + QUIC_CID_ID)(%rbx), %rdi
     mov     $8, %esi
@@ -470,7 +470,7 @@ LOCAL_FUNCTION quic_on_dial
     lea     C_RCID(%rbx), %rdi
     lea     C_ODCID(%rbx), %rsi
     mov     $QUIC_CID_SIZE, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     C_ODCID(%rbx), %rdi
     call    quic_initial_install
     mov     C_TLS(%rbx), %rbp
@@ -480,7 +480,7 @@ LOCAL_FUNCTION quic_on_dial
     mov     %rdx, T_PID_LEN(%rbp)
     lea     T_PID(%rbp), %rdi
     add     $QUIC_EV_PEER, %rsi
-    call    quic_copy
+    COPY_BYTES 0
     call    quic_tls_start
     test    %rax, %rax
     jz      1f
@@ -499,7 +499,7 @@ LOCAL_FUNCTION quic_on_dial
     mov     QUIC_EV_TAG(%rcx), %rdx
     mov     %rdx, QUIC_ACT_TAG(%rax)
     movq    $QUIC_ERR_LIMIT, QUIC_ACT_REASON(%rax)
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. rbx the connection, rbp the event. */
@@ -660,7 +660,7 @@ END_FUNCTION quic_phase_start
  * rbp the action, then the next stream.
  */
 LOCAL_FUNCTION quic_conn_tell
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     C_FLAGS(%rbx), %rax
     test    $CF_TELL, %rax
     jz      2f
@@ -688,12 +688,12 @@ LOCAL_FUNCTION quic_conn_tell
     lea     QUIC_ACT_C_ADDR(%rbp), %rdi
     lea     C_ADDR(%rbx), %rsi
     mov     $QUIC_ADDR_SIZE, %edx
-    call    quic_copy
+    COPY_BYTES 0
     mov     C_PEER_KEY_LEN(%rbx), %rdx
     mov     %rdx, QUIC_ACT_KEY_LEN(%rbp)
     lea     QUIC_ACT_KEY(%rbp), %rdi
     lea     C_PEER_KEY(%rbx), %rsi
-    call    quic_copy
+    COPY_BYTES 0
     mov     C_FLAGS(%rbx), %rax
     or      $CF_KNOWN, %rax
     and     $~CF_TELL, %rax
@@ -747,7 +747,7 @@ LOCAL_FUNCTION quic_conn_tell
     mov     C_ERROR(%rbx), %rax
     mov     %rax, QUIC_ACT_ERROR(%rbp)
 7:  andq    $~CF_GONE, C_FLAGS(%rbx)
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_conn_tell
 
 /*

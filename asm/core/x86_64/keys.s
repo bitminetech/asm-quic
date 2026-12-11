@@ -21,7 +21,7 @@
 .set EL_OKM, 376                        /* ByteList: 24 + 64 */
 .set EL_FRAME, 464
 LOCAL_FUNCTION quic_expand_label
-    ENTER   0, EL_FRAME
+    ENTER   COPY_LOCALS, EL_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -53,13 +53,13 @@ LOCAL_FUNCTION quic_expand_label
     lea     9(%rax), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0, EL_FRAME
     mov     X23(%rsp), %rcx
     movb    %cl, (%rax)
     lea     1(%rax), %rdi
     mov     %r13, %rsi
     mov     X23(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0, EL_FRAME
     sub     X26(%rsp), %rax
     BYTELIST %rsp, (32 + EL_INFO), 104, %rax
     mov     X24(%rsp), %rax
@@ -75,8 +75,8 @@ LOCAL_FUNCTION quic_expand_label
     mov     X25(%rsp), %rdi
     lea     (32 + EL_OKM + 24)(%rsp), %rsi
     mov     X24(%rsp), %rdx
-    call    quic_copy
-    LEAVE   0, EL_FRAME
+    COPY_BYTES 0, EL_FRAME
+    LEAVE   COPY_LOCALS, EL_FRAME
 END_FUNCTION quic_expand_label
 
 /*
@@ -142,7 +142,7 @@ END_FUNCTION quic_initial_keys
 
 /* quic_initial_derive(keys, dcid): the Initial keys of a checked ConnectionId. */
 LOCAL_FUNCTION quic_initial_derive
-    ENTER   0, IK_FRAME
+    ENTER   COPY_LOCALS, IK_FRAME
     mov     %rdi, %rbp
     mov     %rsi, %rbx
     mov     QUIC_CID_LENGTH(%rbx), %r12
@@ -151,12 +151,12 @@ LOCAL_FUNCTION quic_initial_derive
     lea     (32 + IK_SALT + 24)(%rsp), %rdi
     lea     501f(%rip), %rsi
     mov     $20, %edx
-    call    quic_copy
+    COPY_BYTES 0, IK_FRAME
     BYTELIST %rsp, (32 + IK_IKM), 48, %r12
     lea     (32 + IK_IKM + 24)(%rsp), %rdi
     lea     QUIC_CID_ID(%rbx), %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0, IK_FRAME
     movq    $128, (32 + IK_SCRATCH)(%rsp)
     lea     (32 + IK_SALT)(%rsp), %rdi
     lea     (32 + IK_IKM)(%rsp), %rsi
@@ -185,7 +185,7 @@ LOCAL_FUNCTION quic_initial_derive
     lea     (32 + IK_SECRET)(%rsp), %rdi
     lea     QUIC_INITIAL_SERVER(%rbp), %rsi
     call    quic_derive_keys
-    LEAVE   0, IK_FRAME
+    LEAVE   COPY_LOCALS, IK_FRAME
 END_FUNCTION quic_initial_derive
 
 /* ---------------------------------------------------------------- Packet protection */
@@ -386,7 +386,7 @@ END_FUNCTION quic_mask_header
  * X25 pn length, X26 pn offset.
  */
 LOCAL_FUNCTION quic_seal
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -397,13 +397,13 @@ LOCAL_FUNCTION quic_seal
     lea     (W_AAD + 24)(%r9), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     X24(%rsp), %rax
     BYTELIST %rax, W_IN, 1544, %r13
     lea     (W_IN + 24)(%rax), %rdi
     lea     (%rbp,%r12), %rsi
     mov     %r13, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     X24(%rsp), %rax
     movq    $1544, W_OUT(%rax)
     mov     %rbx, %rdi
@@ -429,7 +429,7 @@ LOCAL_FUNCTION quic_seal
     lea     (W_OUT + 24 + 4)(%rcx), %rsi
     sub     %rax, %rsi
     mov     $16, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     QUIC_KEYS_HP(%rbx), %rdi
     mov     X24(%rsp), %rcx
     lea     W_NONCE(%rcx), %rsi
@@ -441,12 +441,12 @@ LOCAL_FUNCTION quic_seal
     lea     (%rbp,%r12), %rdi
     lea     (W_OUT + 24)(%rax), %rsi
     lea     16(%r13), %rdx
-    call    quic_copy
+    COPY_BYTES 0
     MASK_HEADER_PACKET %rbp, X26(%rsp), X25(%rsp), X24(%rsp)
     lea     16(%r12,%r13), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_seal
 
 /*
@@ -457,7 +457,7 @@ END_FUNCTION quic_seal
  * rbx keys, rbp buf, r12 pn offset, r13 total, X24 work, X26 pn length.
  */
 LOCAL_FUNCTION quic_unprotect
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -473,7 +473,7 @@ LOCAL_FUNCTION quic_unprotect
     lea     W_NONCE(%rcx), %rdi
     lea     4(%rbp,%r12), %rsi
     mov     $16, %edx
-    call    quic_copy
+    COPY_BYTES 0
     lea     QUIC_KEYS_HP(%rbx), %rdi
     mov     X24(%rsp), %rcx
     lea     W_NONCE(%rcx), %rsi
@@ -489,7 +489,7 @@ LOCAL_FUNCTION quic_unprotect
     mov     %rax, X26(%rsp)
     MASK_HEADER_PACKET %rbp, %r12, X26(%rsp), X24(%rsp)
     mov     $QUIC_OK, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_unprotect
 
 /*
@@ -506,7 +506,7 @@ END_FUNCTION quic_unprotect
  */
 .set OP_PN_FRAME, 32
 LOCAL_FUNCTION quic_open
-    ENTER   0, OP_PN_FRAME
+    ENTER   COPY_LOCALS, OP_PN_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -558,13 +558,13 @@ LOCAL_FUNCTION quic_open
     lea     (W_AAD + 24)(%rax), %rdi
     mov     %rbp, %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0, OP_PN_FRAME
     mov     X24(%rsp), %rax
     BYTELIST %rax, W_IN, 1544, %r13
     lea     (W_IN + 24)(%rax), %rdi
     lea     (%rbp,%r12), %rsi
     mov     %r13, %rdx
-    call    quic_copy
+    COPY_BYTES 0, OP_PN_FRAME
     mov     X24(%rsp), %rax
     movq    $1544, W_OUT(%rax)
     mov     %rbx, %rdi
@@ -587,14 +587,14 @@ LOCAL_FUNCTION quic_open
     mov     X24(%rsp), %rsi
     add     $(W_OUT + 24), %rsi
     mov     %r13, %rdx
-    call    quic_copy
+    COPY_BYTES 0, OP_PN_FRAME
     mov     X25(%rsp), %rax
     mov     X23(%rsp), %rcx
     mov     %rcx, (%rax)
     mov     %r12, 8(%rax)
     mov     %r13, 16(%rax)
     mov     $QUIC_OK, %eax
-9:  LEAVE   0, OP_PN_FRAME
+9:  LEAVE   COPY_LOCALS, OP_PN_FRAME
 END_FUNCTION quic_open
 
 /* ---------------------------------------------------------------- Entry points for vectors */
@@ -613,7 +613,7 @@ END_FUNCTION quic_open
 
 /* quic_packet_seal(keys, packet, scratch, sealed) -> status. X23 header bytes, X24 payload bytes, X26 the size. */
 FUNCTION quic_packet_seal
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -667,12 +667,12 @@ FUNCTION quic_packet_seal
     lea     PS_BUF(%r12), %rdi
     mov     %r11, %rsi
     mov     %r9, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     QUIC_PP_PAYLOAD_OFF(%rbp), %rsi
     add     %rbp, %rsi
     mov     %rax, %rdi
     mov     X24(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     %rbx, %rdi
     lea     PS_BUF(%r12), %rsi
     mov     X23(%rsp), %rdx
@@ -686,14 +686,14 @@ FUNCTION quic_packet_seal
     lea     QUIC_BL_FIXED(%r13), %rdi
     lea     PS_BUF(%r12), %rsi
     mov     X26(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     $QUIC_OK, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_packet_seal
 
 /* quic_packet_open(keys, request, scratch, opened) -> status. X23 header bytes, X24 payload bytes, X25 payload offset. */
 FUNCTION quic_packet_open
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -724,7 +724,7 @@ FUNCTION quic_packet_open
     mov     %r9, X23(%rsp)
     lea     PS_BUF(%r12), %rdi
     mov     %r9, %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     QUIC_OR_PN_OFFSET(%rbp), %rdx
     mov     X23(%rsp), %rcx
     mov     $QUIC_INVALID_PACKET, %eax
@@ -763,15 +763,15 @@ FUNCTION quic_packet_open
     lea     QUIC_OP_FIXED(%r13), %rdi
     lea     PS_BUF(%r12), %rsi
     mov     X23(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     X25(%rsp), %rdi
     add     %r13, %rdi
     lea     PS_BUF(%r12), %rsi
     add     X23(%rsp), %rsi
     mov     X24(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     $QUIC_OK, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_packet_open
 
 /*
@@ -785,7 +785,7 @@ END_FUNCTION quic_packet_open
 .set RT_NONCE, 64
 .set RT_FRAME, 80
 FUNCTION quic_retry_tag
-    ENTER   0, RT_FRAME
+    ENTER   COPY_LOCALS, RT_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -813,12 +813,12 @@ FUNCTION quic_retry_tag
     lea     (8 + QUIC_BL_FIXED + 1)(%r12), %rdi
     lea     QUIC_CID_ID(%rbx), %rsi
     mov     %r8, %rdx
-    call    quic_copy
+    COPY_BYTES 0, RT_FRAME
     mov     QUIC_BL_OFFSET(%rbp), %rsi
     add     %rbp, %rsi
     mov     %rax, %rdi
     mov     X24(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0, RT_FRAME
     xor     %eax, %eax
     BYTELIST %rsp, (32 + RT_PLAIN), 24, %rax
     movq    $40, (32 + RT_SEALED)(%rsp)
@@ -838,7 +838,7 @@ FUNCTION quic_retry_tag
     mov     %rax, (%r13)
     mov     %rcx, 8(%r13)
     mov     $QUIC_OK, %eax
-9:  LEAVE   0, RT_FRAME
+9:  LEAVE   COPY_LOCALS, RT_FRAME
 END_FUNCTION quic_retry_tag
 
 /* ---------------------------------------------------------------- Constants of RFC 9001 */

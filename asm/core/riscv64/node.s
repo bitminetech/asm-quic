@@ -109,7 +109,7 @@ END_FUNCTION quic_state_size
 .set IN_PUB, 0                          /* 72 bytes */
 .set IN_FRAME, 80
 FUNCTION quic_init
-    ENTER   0, IN_FRAME
+    ENTER   COPY_LOCALS, IN_FRAME
     mv      s1, a0
     mv      s2, a1
     mv      s9, a1
@@ -142,7 +142,7 @@ FUNCTION quic_init
     addi    a0, s2, ST_CONFIG
     mv      a1, s1
     li      a2, QUIC_CFG_SIZE
-    call    quic_copy
+    COPY_BYTES 0, IN_FRAME
     li      t0, ST_FIXED
     sd      t0, ST_CONN_OFF(s2)
     ld      t0, QUIC_CFG_CONNS(s1)
@@ -180,7 +180,7 @@ FUNCTION quic_init
     addi    a0, s2, ST_DRBG_KEY
     addi    a1, s1, QUIC_CFG_SEED
     li      a2, 32
-    call    quic_copy
+    COPY_BYTES 0, IN_FRAME
     /* The host public key and its protobuf: 0x08 type 0x12 length key. */
     ld      t0, QUIC_CFG_KEY_TYPE(s1)
     li      t1, QUIC_KEY_ED25519
@@ -204,7 +204,7 @@ FUNCTION quic_init
     addi    a0, s2, (ST_HOST_PROTO + 4)
     addi    a1, s2, ST_HOST_PUB
     mv      a2, s6
-    call    quic_copy
+    COPY_BYTES 0, IN_FRAME
     addi    t0, s6, 4
     sd      t0, ST_HOST_PROTO_LEN(s2)
     /* The certificate key: drawn until it is from 1 to n - 1. */
@@ -217,7 +217,7 @@ FUNCTION quic_init
     bnez    a0, 5b
     call    quic_cert_build
     li      a0, QUIC_OK
-9:  LEAVE   0, IN_FRAME
+9:  LEAVE   COPY_LOCALS, IN_FRAME
 END_FUNCTION quic_init
 
 /* ---------------------------------------------------------------- Event checks */
@@ -450,7 +450,7 @@ END_FUNCTION quic_event
  * no slot or heap is free.
  */
 LOCAL_FUNCTION quic_on_dial
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s5, a0
     li      a0, 0
     call    quic_conn_new
@@ -463,7 +463,7 @@ LOCAL_FUNCTION quic_on_dial
     addi    a0, s1, C_ADDR
     addi    a1, s5, QUIC_EV_DIAL_ADDR
     li      a2, QUIC_ADDR_SIZE
-    call    quic_copy
+    COPY_BYTES 0
     li      t0, 8
     sd      t0, (C_ODCID + QUIC_CID_LENGTH)(s1)
     addi    a0, s1, (C_ODCID + QUIC_CID_ID)
@@ -472,7 +472,7 @@ LOCAL_FUNCTION quic_on_dial
     addi    a0, s1, C_RCID
     addi    a1, s1, C_ODCID
     li      a2, QUIC_CID_SIZE
-    call    quic_copy
+    COPY_BYTES 0
     addi    a0, s1, C_ODCID
     call    quic_initial_install
     LDX     s2, s1, C_TLS
@@ -481,7 +481,7 @@ LOCAL_FUNCTION quic_on_dial
     sd      a2, T_PID_LEN(s2)
     addi    a0, s2, T_PID
     addi    a1, s5, QUIC_EV_PEER
-    call    quic_copy
+    COPY_BYTES 0
     call    quic_tls_start
     beqz    a0, 1f
     mv      a1, a0
@@ -498,7 +498,7 @@ LOCAL_FUNCTION quic_on_dial
     sd      t0, QUIC_ACT_TAG(a0)
     li      t0, QUIC_ERR_LIMIT
     sd      t0, QUIC_ACT_REASON(a0)
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. */
@@ -676,7 +676,7 @@ END_FUNCTION quic_phase_start
  * DIAL_FAILED, while the action room allows. s1 the connection.
  */
 LOCAL_FUNCTION quic_conn_tell
-    ENTER   0
+    ENTER   COPY_LOCALS
     ld      t0, C_FLAGS(s1)
     andi    t1, t0, CF_TELL
     beqz    t1, 2f
@@ -705,12 +705,12 @@ LOCAL_FUNCTION quic_conn_tell
     addi    a0, s2, QUIC_ACT_C_ADDR
     addi    a1, s1, C_ADDR
     li      a2, QUIC_ADDR_SIZE
-    call    quic_copy
+    COPY_BYTES 0
     LDX     a2, s1, C_PEER_KEY_LEN
     sd      a2, QUIC_ACT_KEY_LEN(s2)
     addi    a0, s2, QUIC_ACT_KEY
     ADDX    a1, s1, C_PEER_KEY
-    call    quic_copy
+    COPY_BYTES 0
     ld      t0, C_FLAGS(s1)
     ori     t0, t0, CF_KNOWN
     andi    t0, t0, ~CF_TELL
@@ -768,7 +768,7 @@ LOCAL_FUNCTION quic_conn_tell
 7:  ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_GONE
     sd      t0, C_FLAGS(s1)
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_conn_tell
 
 /*

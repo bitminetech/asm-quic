@@ -236,7 +236,7 @@ END_FUNCTION quic_der_time
  * INTEGER of at most 32 bytes of value.
  */
 LOCAL_FUNCTION quic_der_int_get
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s1, a0
     sub     t0, a2, a1
     li      t1, 2
@@ -269,11 +269,11 @@ LOCAL_FUNCTION quic_der_int_get
     add     a0, s1, t0
     mv      a1, s2
     mv      a2, s4
-    call    quic_copy
+    COPY_BYTES 0
     mv      a0, s3
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_int_get
 
 /*
@@ -311,7 +311,7 @@ END_FUNCTION quic_der_sig_get
 
 /* quic_der_int_put(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
 LOCAL_FUNCTION quic_der_int_put
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s1, a0
     mv      s2, a1
     li      s3, 32
@@ -334,8 +334,8 @@ LOCAL_FUNCTION quic_der_int_put
     addi    a0, a0, 1
 3:  mv      a1, s2
     mv      a2, s3
-    call    quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
@@ -711,14 +711,14 @@ END_FUNCTION quic_pb_key
  * Ed25519 over tbsCertificate. s5 the work area, s6 the context.
  */
 LOCAL_FUNCTION quic_cert_selfsig
-    ENTER   0
+    ENTER   COPY_LOCALS
     ld      a1, X_TBS(s6)
     ld      a2, X_TBS_END(s6)
     sub     s1, a2, a1
     BYTELIST s5, CW_TBS, (QUIC_BL_FIXED + QUIC_CERT_MAX), s1
     addi    a0, s5, (CW_TBS + QUIC_BL_FIXED)
     mv      a2, s1
-    call    quic_copy
+    COPY_BYTES 0
     ld      t0, X_KIND(s6)
     li      t1, QUIC_CERT_ED25519
     bne     t0, t1, 1f
@@ -729,12 +729,12 @@ LOCAL_FUNCTION quic_cert_selfsig
     add     a0, s5, t2
     ld      a1, X_SIG(s6)
     li      a2, 64
-    call    quic_copy
+    COPY_BYTES 0
     li      t2, CW_KEY
     add     a0, s5, t2
     ld      a1, X_KEYP(s6)
     li      a2, 32
-    call    quic_copy
+    COPY_BYTES 0
     li      t2, CW_KEY
     add     a0, s5, t2
     mv      a1, s5                          # CW_TBS is 0
@@ -758,7 +758,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     add     a0, s5, t2
     ld      a1, X_KEYP(s6)
     li      a2, 65
-    call    quic_copy
+    COPY_BYTES 0
     li      t2, CW_KEY
     add     a0, s5, t2
     li      t2, CW_HASH
@@ -774,7 +774,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     ld      a0, 0(t2)
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_cert_selfsig
 
 /*
@@ -786,7 +786,7 @@ END_FUNCTION quic_cert_selfsig
  * s6 the context. s1 the SignedKey end, s2 the message length, s3 the SPKI length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   0
+    ENTER   COPY_LOCALS
     ld      a0, X_EXT(s6)
     ld      a1, X_EXT_END(s6)
     addi    a2, s6, X_TLV
@@ -836,10 +836,10 @@ LOCAL_FUNCTION quic_host_verify
     add     a0, s5, t2
     lla     a1, 415f
     li      a2, 21
-    call    quic_copy
+    COPY_BYTES 0
     ld      a1, X_SPKI(s6)
     mv      a2, s3
-    call    quic_copy
+    COPY_BYTES 0
     ld      t0, X_HOST_TYPE(s6)
     li      t1, QUIC_KEY_ED25519
     bne     t0, t1, 1f
@@ -853,12 +853,12 @@ LOCAL_FUNCTION quic_host_verify
     add     a0, s5, t2
     ld      a1, X_HSIG(s6)
     li      a2, 64
-    call    quic_copy
+    COPY_BYTES 0
     li      t2, CW_KEY
     add     a0, s5, t2
     ld      a1, X_HOST_DATA(s6)
     li      a2, 32
-    call    quic_copy
+    COPY_BYTES 0
     li      t2, CW_KEY
     add     a0, s5, t2
     li      t2, CW_MSG
@@ -893,7 +893,7 @@ LOCAL_FUNCTION quic_host_verify
     add     a0, s5, t2
     ld      a1, X_HOST_DATA(s6)
     li      a2, 33
-    call    quic_copy
+    COPY_BYTES 0
     li      t2, CW_KEY
     add     a0, s5, t2
     li      t2, CW_HASH
@@ -932,7 +932,7 @@ LOCAL_FUNCTION quic_host_verify
     add     a0, s5, t2
     ld      a1, X_KEYP(s6)
     li      a2, 65
-    call    quic_copy
+    COPY_BYTES 0
     ld      t0, X_SAVE_KIND(s6)
     ld      t1, X_SAVE_KEYP(s6)
     sd      t0, X_KIND(s6)
@@ -958,7 +958,7 @@ LOCAL_FUNCTION quic_host_verify
     ld      a0, 0(t2)
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_host_verify
 
 /*
@@ -969,7 +969,7 @@ END_FUNCTION quic_host_verify
  * s7 the position, s8 the tbsCertificate end.
  */
 LOCAL_FUNCTION quic_cert_check
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s1, a0
     add     s2, a0, a1
     mv      s3, a2
@@ -1151,16 +1151,16 @@ LOCAL_FUNCTION quic_cert_check
     li      t1, QUIC_CERT_P256
     bne     t0, t1, 4f
     li      a2, 65
-4:  call    quic_copy
+4:  COPY_BYTES 0
     ld      a2, X_PROTO_LEN(s6)
     sd      a2, QUIC_CI_HOST_LEN(s4)
     addi    a0, s4, QUIC_CI_HOST
     ld      a1, X_PROTO(s6)
-    call    quic_copy
+    COPY_BYTES 0
     li      a0, QUIC_OK
     j       9f
 8:  li      a0, QUIC_INVALID_CERT
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_cert_check
 
 /*
@@ -1199,7 +1199,7 @@ END_FUNCTION quic_cert_verify
  * overlap dst.
  */
 LOCAL_FUNCTION quic_der_wrap
-    ENTER   0
+    ENTER   COPY_LOCALS
     mv      s1, a2
     mv      s2, a3
     sb      a1, 0(a0)
@@ -1221,8 +1221,8 @@ LOCAL_FUNCTION quic_der_wrap
     addi    a0, a0, 1
     mv      a1, s1
     mv      a2, s2
-    call    quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_der_wrap
 
 /*
@@ -1244,7 +1244,7 @@ END_FUNCTION quic_der_wrap
 .set CB_PUB, 1336                       /* 72 bytes */
 .set CB_FRAME, 1408
 LOCAL_FUNCTION quic_cert_build
-    ENTER   0, CB_FRAME
+    ENTER   COPY_LOCALS, CB_FRAME
     addi    s1, sp, (FL + CB_A)
     addi    s2, sp, (FL + CB_B)
     ld      s4, (ST_CONFIG + QUIC_CFG_KEY_TYPE)(s9)
@@ -1259,13 +1259,13 @@ LOCAL_FUNCTION quic_cert_build
     addi    a0, sp, (FL + CB_MSG + QUIC_BL_FIXED)
     lla     a1, 415f
     li      a2, 21
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     lla     a1, 417f
     li      a2, 26
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     addi    a1, sp, (FL + CB_PUB)
     li      a2, 65
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     li      t0, QUIC_KEY_ED25519
     bne     s4, t0, 1f
     addi    a0, s9, (ST_CONFIG + QUIC_CFG_KEY)
@@ -1275,7 +1275,7 @@ LOCAL_FUNCTION quic_cert_build
     addi    a0, sp, (FL + CB_DER)
     addi    a1, sp, (FL + CB_SIG)
     li      a2, 64
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     li      s3, 64
     j       2f
 1:  addi    a0, sp, (FL + CB_MSG)
@@ -1336,7 +1336,7 @@ LOCAL_FUNCTION quic_cert_build
     mv      a0, s1
     lla     a1, 416f
     li      a2, 5
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     li      t0, 0x02
     sb      t0, 0(a0)
     li      t0, 8
@@ -1352,16 +1352,16 @@ LOCAL_FUNCTION quic_cert_build
     addi    a0, s5, 8
     lla     a1, 418f
     li      a2, (12 + 34 + 34 + 34)
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     lla     a1, 417f
     li      a2, 26
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     addi    a1, sp, (FL + CB_PUB)
     li      a2, 65
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     mv      a1, s2
     mv      a2, s3
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     sub     a3, a0, s1
     mv      a0, s2
     li      a1, 0x30
@@ -1392,10 +1392,10 @@ LOCAL_FUNCTION quic_cert_build
     mv      a0, s1
     mv      a1, s2
     mv      a2, s3
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     lla     a1, 418f
     li      a2, 12
-    call    quic_copy
+    COPY_BYTES 0, CB_FRAME
     li      a1, 0x03
     addi    a2, sp, (FL + CB_DER)
     mv      a3, s4
@@ -1410,7 +1410,7 @@ LOCAL_FUNCTION quic_cert_build
     add     t0, s9, t0
     sub     t0, a0, t0
     sd      t0, ST_CERT_LEN(s9)
-    LEAVE   0, CB_FRAME
+    LEAVE   COPY_LOCALS, CB_FRAME
 END_FUNCTION quic_cert_build
 
 /* ---------------------------------------------------------------- Constants of the certificate */

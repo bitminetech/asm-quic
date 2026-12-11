@@ -204,7 +204,7 @@ END_FUNCTION quic_on_open_stream
  * X23 the event, X24 the count.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, X23(%rsp)
     mov     QUIC_EV_STREAM(%rdi), %rdi
     call    quic_stream
@@ -237,7 +237,7 @@ LOCAL_FUNCTION quic_on_stream_write
     mov     X23(%rsp), %rsi
     add     $QUIC_EV_WRITE_DATA, %rsi
     mov     X24(%rsp), %rdx
-    call    quic_copy
+    COPY_BYTES 0
     mov     S_Q_TAIL(%rbp), %rax
     test    %rax, %rax
     jz      1f
@@ -253,7 +253,7 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  mov     %rbp, %rdi
     xor     %esi, %esi
     call    quic_stream_reset_local
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_on_stream_write
 
 /* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
@@ -769,7 +769,7 @@ END_FUNCTION quic_on_stream_frame
  * X25 the segment there, X26 the end of the new segment.
  */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -829,7 +829,7 @@ LOCAL_FUNCTION quic_segment_add
     mov     %r8, X24(%rsp)
     lea     R_DATA(%rcx), %rdi
     mov     %r13, %rsi
-    call    quic_copy
+    COPY_BYTES 0
     mov     X26(%rsp), %rcx
     sub     %r12, %rcx
     add     %rcx, %r13
@@ -838,7 +838,7 @@ LOCAL_FUNCTION quic_segment_add
 7:  mov     $ERR_INTERNAL, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_segment_add
 
 /*
@@ -957,7 +957,7 @@ END_FUNCTION quic_on_max_stream_data
  * r13 the segment, X24 the bytes, X25 the action.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbp
     testq   $SF_TELL_OPEN, S_FLAGS(%rbp)
     jz      1f
@@ -1012,7 +1012,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     %rdx, QUIC_ACT_S_COUNT(%rcx)
     lea     QUIC_ACT_S_DATA(%rcx), %rdi
     lea     R_DATA(%r13), %rsi
-    call    quic_copy
+    COPY_BYTES 0
     mov     X24(%rsp), %rax
     add     %rax, S_RX_DONE(%rbp)
     add     %rax, C_RX_DONE(%rbx)
@@ -1030,7 +1030,7 @@ LOCAL_FUNCTION quic_stream_tell
     lea     R_DATA(%r13), %rdi
     lea     (%rdi,%rax), %rsi
     mov     %rcx, %rdx
-    call    quic_copy
+    MOVE_BYTES_FORWARD
     jmp     8f
 4:  mov     S_FLAGS(%rbp), %rax             /* FIN */
     test    $(SF_TOLD_FIN | SF_TOLD_RESET), %rax
@@ -1111,7 +1111,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_stream_tell
 
 /*

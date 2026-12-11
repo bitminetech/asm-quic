@@ -159,7 +159,7 @@ END_FUNCTION quic_heap_free
  * Extra: sp + FL the ByteList (64 bytes), sp + FL + 64 the block.
  */
 LOCAL_FUNCTION quic_random
-    ENTER   0, 96
+    ENTER   COPY_LOCALS, 96
     mv      s2, a0
     mv      s3, a1
 1:  beqz    s3, 9f
@@ -190,10 +190,10 @@ LOCAL_FUNCTION quic_random
 2:  sub     s3, s3, a2
     mv      a0, s2
     addi    a1, sp, (FL + 64)
-    call    quic_copy
+    COPY_BYTES 0, 96
     mv      s2, a0
     j       1b
-9:  LEAVE   0, 96
+9:  LEAVE   COPY_LOCALS, 96
 END_FUNCTION quic_random
 
 /* quic_reseed(entropy): the DRBG key becomes SHA-256(key || the 32 entropy bytes). */
@@ -535,7 +535,11 @@ END_FUNCTION quic_vput
     ld      a0, (\off + 32)(sp)
     addi    a1, sp, (\off + 24)
     ld      a2, (\off + 16)(sp)
+    add     a2, a0, a2
+    sd      a2, (\off + 32)(sp)
+    addi    a2, sp, (\off + 16)
     call    quic_copy
+    ld      a0, (\off + 32)(sp)
 .endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */

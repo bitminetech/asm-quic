@@ -163,3 +163,23 @@
     mov     (40 + \extra + \locals)(%rsp), %rax
     lea     (%rbx,%rax), %rax
 .endm
+
+/* Reserve COPY_LOCALS after the caller's existing locals. The first word is
+ * the length input. The second is the caller's next destination cursor. */
+.set COPY_LOCALS, 16
+.macro COPY_BYTES locals, extra=0
+    mov     %rdx, (32 + \extra + \locals)(%rsp)
+    lea     (%rdi, %rdx), %rcx
+    mov     %rcx, (40 + \extra + \locals)(%rsp)
+    lea     (32 + \extra + \locals)(%rsp), %rdx
+    call    quic_copy
+    mov     (32 + \extra + \locals)(%rsp), %rdx
+    mov     (40 + \extra + \locals)(%rsp), %rax
+.endm
+
+/* Copy forward. Within one buffer, the destination must precede the source. */
+.macro MOVE_BYTES_FORWARD
+    mov     %rdx, %rcx
+    rep movsb
+    mov     %rdi, %rax
+.endm

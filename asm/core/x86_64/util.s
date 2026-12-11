@@ -152,7 +152,7 @@ END_FUNCTION quic_heap_room
  * Extra: 32(%rsp) the ByteList (64 bytes), 96(%rsp) the block.
  */
 LOCAL_FUNCTION quic_random
-    ENTER   0, 96
+    ENTER   COPY_LOCALS, 96
     mov     %rdi, %rbp
     mov     %rsi, %r12
 1:  test    %r12, %r12
@@ -181,10 +181,10 @@ LOCAL_FUNCTION quic_random
     sub     %rdx, %r12
     mov     %rbp, %rdi
     lea     96(%rsp), %rsi
-    call    quic_copy
+    COPY_BYTES 0, 96
     mov     %rax, %rbp
     jmp     1b
-9:  LEAVE   0, 96
+9:  LEAVE   COPY_LOCALS, 96
 END_FUNCTION quic_random
 
 /* quic_reseed(entropy): the DRBG key becomes SHA-256(key || the 32 entropy bytes). */
@@ -502,7 +502,12 @@ END_FUNCTION quic_vput
     mov     (\off + 32)(%rsp), %rdi
     lea     (\off + 24)(%rsp), %rsi
     mov     (\off + 16)(%rsp), %rdx
+    lea     (%rdi, %rdx), %rcx
+    mov     %rcx, (\off + 32)(%rsp)
+    lea     (\off + 16)(%rsp), %rdx
     call    quic_copy
+    mov     (\off + 16)(%rsp), %rdx
+    mov     (\off + 32)(%rsp), %rax
 .endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */

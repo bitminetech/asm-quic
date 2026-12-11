@@ -163,7 +163,7 @@ END_FUNCTION quic_rd24
 
 /* quic_tls_append(msg, n) -> 0, or an error when the transcript has no room. rbp the TLS block. */
 LOCAL_FUNCTION quic_tls_append
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     T_LEN(%rbp), %rax
     lea     (%rax,%rsi), %rcx
@@ -173,11 +173,11 @@ LOCAL_FUNCTION quic_tls_append
     lea     T_TRANSCRIPT(%rbp,%rax), %rdi
     mov     %rsi, %rdx
     mov     %rbx, %rsi
-    call    quic_copy
+    COPY_BYTES 0
     xor     %eax, %eax
     jmp     9f
 8:  mov     $(TLS_ERR + ALERT_INTERNAL), %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_tls_append
 
 /* quic_tls_hash(tls): T_HASH = SHA-256 of the transcript. */
@@ -199,7 +199,7 @@ END_FUNCTION quic_tls_hash
 .set HX_SCRATCH, 112                    /* HmacScratch: 160 bytes */
 .set HX_FRAME, 272
 LOCAL_FUNCTION quic_hkdf_extract
-    ENTER   0, HX_FRAME
+    ENTER   COPY_LOCALS, HX_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -217,20 +217,20 @@ LOCAL_FUNCTION quic_hkdf_extract
     lea     (32 + HX_SALT + 24)(%rsp), %rdi
     mov     %rbx, %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, HX_FRAME
 1:  test    %rbp, %rbp
     jz      2f
     lea     (32 + HX_IKM + 24)(%rsp), %rdi
     mov     %rbp, %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, HX_FRAME
 2:  movq    $160, (32 + HX_SCRATCH)(%rsp)
     lea     (32 + HX_SALT)(%rsp), %rdi
     lea     (32 + HX_IKM)(%rsp), %rsi
     lea     (32 + HX_SCRATCH)(%rsp), %rdx
     mov     %r12, %rcx
     CALL_GLOBAL crypto_hkdf_extract
-    LEAVE   0, HX_FRAME
+    LEAVE   COPY_LOCALS, HX_FRAME
 END_FUNCTION quic_hkdf_extract
 
 /*
@@ -266,7 +266,7 @@ END_FUNCTION quic_derive_secret
 .set FM_SCRATCH, 112                    /* HmacScratch: 160 bytes */
 .set FM_FRAME, 272
 LOCAL_FUNCTION quic_finished_mac
-    ENTER   0, FM_FRAME
+    ENTER   COPY_LOCALS, FM_FRAME
     mov     %rdi, %r12
     mov     %rsi, %r13
     mov     $32, %eax
@@ -285,14 +285,14 @@ LOCAL_FUNCTION quic_finished_mac
     lea     (32 + FM_MSG + 24)(%rsp), %rdi
     lea     T_HASH(%rbp), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, FM_FRAME
     movq    $160, (32 + FM_SCRATCH)(%rsp)
     lea     (32 + FM_KEY)(%rsp), %rdi
     lea     (32 + FM_MSG)(%rsp), %rsi
     lea     (32 + FM_SCRATCH)(%rsp), %rdx
     mov     %r13, %rcx
     CALL_GLOBAL crypto_hmac_sha256
-    LEAVE   0, FM_FRAME
+    LEAVE   COPY_LOCALS, FM_FRAME
 END_FUNCTION quic_finished_mac
 
 /*
@@ -426,16 +426,16 @@ END_FUNCTION quic_next_rx_keys
 .set KU_SECRET, 0
 .set KU_FRAME, 32
 LOCAL_FUNCTION quic_key_update
-    ENTER   0, KU_FRAME
+    ENTER   COPY_LOCALS, KU_FRAME
     lea     (C_SPACES + 2 * SP_SIZE)(%rbx), %r12
     lea     C_PREV_RX(%rbx), %rdi
     lea     SP_RX_KEYS(%r12), %rsi
     mov     $QUIC_KEYS_SIZE, %edx
-    call    quic_copy
+    COPY_BYTES 0, KU_FRAME
     lea     SP_RX_KEYS(%r12), %rdi
     lea     C_NEXT_RX(%rbx), %rsi
     mov     $QUIC_KEYS_SIZE, %edx
-    call    quic_copy
+    COPY_BYTES 0, KU_FRAME
     xor     %r13d, %r13d                    /* each secret steps: client 0, server 1 */
 1:  mov     %r13, %rax
     shl     $5, %rax
@@ -452,7 +452,7 @@ LOCAL_FUNCTION quic_key_update
     mov     X23(%rsp), %rdi
     lea     (32 + KU_SECRET)(%rsp), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, KU_FRAME
     inc     %r13
     cmp     $2, %r13
     jb      1b
@@ -476,7 +476,7 @@ LOCAL_FUNCTION quic_key_update
     xorq    $1, C_KEY_PHASE(%rbx)
     movq    $0, C_PHASE_SENT(%rbx)
     movq    $NONE, C_PHASE_PN(%rbx)
-    LEAVE   0, KU_FRAME
+    LEAVE   COPY_LOCALS, KU_FRAME
 END_FUNCTION quic_key_update
 
 /* ---------------------------------------------------------------- Output */
@@ -487,7 +487,7 @@ END_FUNCTION quic_key_update
  * rbx the connection, rbp the TLS block. r12 the space, r13 msg, X23 n.
  */
 LOCAL_FUNCTION quic_crypto_out
-    ENTER   0
+    ENTER   COPY_LOCALS
     imul    $SP_SIZE, %rdi, %r12
     lea     C_SPACES(%rbx,%r12), %r12
     mov     %rsi, %r13
@@ -511,13 +511,13 @@ LOCAL_FUNCTION quic_crypto_out
     lea     (%r15,%rax), %rdi
     add     %rcx, %rdi
     mov     %r13, %rsi
-    call    quic_copy
+    COPY_BYTES 0
     mov     %r13, %rdi
     mov     X23(%rsp), %rsi
     call    quic_tls_append
     jmp     9f
 8:  mov     $(TLS_ERR + ALERT_INTERNAL), %eax
-9:  LEAVE   0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_crypto_out
 
 /*
@@ -529,7 +529,7 @@ END_FUNCTION quic_crypto_out
 .set KS_PUB, 32                         /* 72 bytes */
 .set KS_FRAME, 112
 LOCAL_FUNCTION quic_key_share
-    ENTER   0, KS_FRAME
+    ENTER   COPY_LOCALS, KS_FRAME
     mov     %rdi, %r12
     mov     %rsi, %r13
 1:  lea     T_X25519(%rbp), %rdi
@@ -540,7 +540,7 @@ LOCAL_FUNCTION quic_key_share
     lea     (32 + KS_BASE)(%rsp), %rdi
     lea     613f(%rip), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, KS_FRAME
     lea     T_X25519(%rbp), %rdi
     lea     (32 + KS_BASE)(%rsp), %rsi
     lea     (32 + KS_PUB)(%rsp), %rdx
@@ -556,8 +556,8 @@ LOCAL_FUNCTION quic_key_share
 3:  mov     %r13, %rdi
     lea     (32 + KS_PUB)(%rsp), %rsi
     mov     X23(%rsp), %rdx
-    call    quic_copy
-    LEAVE   0, KS_FRAME
+    COPY_BYTES 0, KS_FRAME
+    LEAVE   COPY_LOCALS, KS_FRAME
 END_FUNCTION quic_key_share
 
 /*
@@ -568,7 +568,7 @@ END_FUNCTION quic_key_share
 .set SH_KEY, 0                          /* 72 bytes */
 .set SH_FRAME, 80
 LOCAL_FUNCTION quic_shared
-    ENTER   0, SH_FRAME
+    ENTER   COPY_LOCALS, SH_FRAME
     mov     %rdi, %r12
     mov     %rsi, %r13
     mov     $65, %eax
@@ -580,7 +580,7 @@ LOCAL_FUNCTION quic_shared
     lea     (32 + SH_KEY)(%rsp), %rdi
     mov     %r12, %rsi
     mov     %r13, %rdx
-    call    quic_copy
+    COPY_BYTES 0, SH_FRAME
     cmpq    $GROUP_X25519, T_GROUP(%rbp)
     jne     2f
     lea     T_X25519(%rbp), %rdi
@@ -598,7 +598,7 @@ LOCAL_FUNCTION quic_shared
     jnz     8f
     jmp     9f
 8:  mov     $(TLS_ERR + ALERT_ILLEGAL), %eax
-9:  LEAVE   0, SH_FRAME
+9:  LEAVE   COPY_LOCALS, SH_FRAME
 END_FUNCTION quic_shared
 
 /*
@@ -606,7 +606,7 @@ END_FUNCTION quic_shared
  * certificate and an empty context. r15 the state. rbx dst, rbp the length.
  */
 LOCAL_FUNCTION quic_cert_message
-    ENTER   0, 32
+    ENTER   COPY_LOCALS, 32
     mov     %rdi, %rbx
     mov     ST_CERT_LEN(%r15), %rbp
     movb    $11, (%rbx)
@@ -623,11 +623,11 @@ LOCAL_FUNCTION quic_cert_message
     mov     %rax, %rdi
     lea     ST_CERT(%r15), %rsi
     mov     %rbp, %rdx
-    call    quic_copy
+    COPY_BYTES 0, 32
     movb    $0, (%rax)
     movb    $0, 1(%rax)
     add     $2, %rax
-    LEAVE   0, 32
+    LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_cert_message
 
 /*
@@ -681,7 +681,7 @@ END_FUNCTION quic_cv_message
  * CertificateVerify signs (RFC 8446 section 4.4.3). rbx list, rbp server, r12 hash.
  */
 LOCAL_FUNCTION quic_cv_put
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -699,13 +699,13 @@ LOCAL_FUNCTION quic_cv_put
     jnz     2f
     lea     611f(%rip), %rsi
 2:  mov     $33, %edx
-    call    quic_copy
+    COPY_BYTES 0
     movb    $0, (%rax)
     lea     1(%rax), %rdi
     mov     %r12, %rsi
     mov     $32, %edx
-    call    quic_copy
-    LEAVE   0
+    COPY_BYTES 0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_cv_put
 
 /* quic_fin_message(dst, secret) -> dst after a Finished message with the MAC of the secret. rbp the TLS block. */
@@ -752,7 +752,7 @@ END_FUNCTION quic_tp_int
  * rbx the connection.
  */
 LOCAL_FUNCTION quic_tp_write
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     $0x01, %esi
     CFG     %rdx, QUIC_CFG_IDLE
     call    quic_tp_int
@@ -783,7 +783,7 @@ LOCAL_FUNCTION quic_tp_write
     lea     4(%rax), %rdi
     lea     C_LCID(%rbx), %rsi
     mov     $8, %edx
-    call    quic_copy
+    COPY_BYTES 0
     cmpq    $0, C_ROLE(%rbx)
     je      9f
     movb    $0, (%rax)                      /* original_destination_connection_id */
@@ -791,8 +791,8 @@ LOCAL_FUNCTION quic_tp_write
     movb    %dl, 1(%rax)
     lea     2(%rax), %rdi
     lea     (C_ODCID + QUIC_CID_ID)(%rbx), %rsi
-    call    quic_copy
-9:  LEAVE   0
+    COPY_BYTES 0
+9:  LEAVE   COPY_LOCALS
 END_FUNCTION quic_tp_write
 
 /* quic_cid_is(p, n, cid) -> 1 when the n bytes at p are the ConnectionId cid. */
@@ -811,7 +811,7 @@ END_FUNCTION quic_cid_is
  * rbx the connection; r12 position, r13 end, X23 seen bits, X24 id, X25 length, X26 the value end.
  */
 LOCAL_FUNCTION quic_tp_read
-    ENTER   VGET_FRAME
+    ENTER   VGET_FRAME + COPY_LOCALS
     mov     %rdi, %r12
     mov     %rsi, %r13
     movq    $0, X23(%rsp)
@@ -943,7 +943,7 @@ LOCAL_FUNCTION quic_tp_read
     lea     C_RCID_TOKEN(%rbx), %rdi
     mov     %r12, %rsi
     mov     $16, %edx
-    call    quic_copy
+    COPY_BYTES VGET_FRAME
     orq     $CF_RESET_TOKEN, C_FLAGS(%rbx)
     jmp     6f
 13: cmpq    $0, X25(%rsp)                   /* disable_active_migration */
@@ -988,7 +988,7 @@ LOCAL_FUNCTION quic_tp_read
 72: xor     %eax, %eax
     jmp     9f
 8:  mov     $ERR_TP, %eax
-9:  LEAVE   VGET_FRAME
+9:  LEAVE   VGET_FRAME + COPY_LOCALS
 END_FUNCTION quic_tp_read
 
 /* ---------------------------------------------------------------- Client */
@@ -1002,7 +1002,7 @@ END_FUNCTION quic_tp_read
  * r12 the message, r13 the extensions, X23 a part start, X24 a position, X25 the key length.
  */
 LOCAL_FUNCTION quic_client_hello
-    ENTER   0, 32
+    ENTER   COPY_LOCALS, 32
     SCR     %r12, SC_TLS
     movb    $1, (%r12)
     movb    $3, 4(%r12)
@@ -1015,16 +1015,16 @@ LOCAL_FUNCTION quic_client_hello
 1:  lea     6(%r12), %rdi
     lea     T_RANDOM(%rbp), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, 32
     mov     %rax, %rdi
     lea     614f(%rip), %rsi                /* session ID, cipher suites, compression */
     mov     $7, %edx
-    call    quic_copy
+    COPY_BYTES 0, 32
     mov     %rax, %r13                      /* the extensions length, then the extensions */
     lea     2(%rax), %rdi
     lea     615f(%rip), %rsi                /* supported_versions, supported_groups, signature_algorithms, ALPN */
     mov     $(7 + 10 + 10 + 13), %edx
-    call    quic_copy
+    COPY_BYTES 0, 32
     mov     %rax, X23(%rsp)                 /* key_share: type, length, shares length, group, key length, key */
     mov     %rax, %rdi
     mov     $0x0033, %esi
@@ -1067,7 +1067,7 @@ LOCAL_FUNCTION quic_client_hello
     mov     %rax, %rdi
     lea     T_COOKIE(%rbp), %rsi
     mov     T_COOKIE_LEN(%rbp), %rdx
-    call    quic_copy
+    COPY_BYTES 0, 32
 2:  mov     %rax, X23(%rsp)                 /* quic_transport_parameters */
     mov     %rax, %rdi
     mov     $0x0039, %esi
@@ -1096,7 +1096,7 @@ LOCAL_FUNCTION quic_client_hello
     mov     X24(%rsp), %rdx
     sub     %r12, %rdx
     call    quic_crypto_out
-    LEAVE   0, 32
+    LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_client_hello
 
 /*
@@ -1118,7 +1118,7 @@ END_FUNCTION quic_tls_start
  * X26 the selected group.
  */
 LOCAL_FUNCTION quic_on_server_hello
-    ENTER   0, 48
+    ENTER   COPY_LOCALS, 48
     mov     %rdi, %r12
     mov     %rsi, %r13
     movq    $0, X24(%rsp)
@@ -1221,7 +1221,7 @@ LOCAL_FUNCTION quic_on_server_hello
     mov     %rdx, T_COOKIE_LEN(%rbp)
     lea     T_COOKIE(%rbp), %rdi
     mov     %rax, %rsi
-    call    quic_copy
+    COPY_BYTES 0, 48
     jmp     1b
 5:  cmpq    $0, T_HASH(%rbp)
     je      82f
@@ -1261,7 +1261,7 @@ LOCAL_FUNCTION quic_on_server_hello
 83: mov     $(TLS_ERR + ALERT_MISSING_EXT), %eax
     jmp     9f
 84: mov     $(TLS_ERR + ALERT_UNEXPECTED), %eax
-9:  LEAVE   0, 48
+9:  LEAVE   COPY_LOCALS, 48
 END_FUNCTION quic_on_server_hello
 
 /*
@@ -1270,7 +1270,7 @@ END_FUNCTION quic_on_server_hello
  * 4.4.1). rbp the TLS block.
  */
 LOCAL_FUNCTION quic_message_hash
-    ENTER   0
+    ENTER   COPY_LOCALS
     mov     %rbp, %rdi
     call    quic_tls_hash
     movb    $254, T_TRANSCRIPT(%rbp)
@@ -1280,9 +1280,9 @@ LOCAL_FUNCTION quic_message_hash
     lea     (T_TRANSCRIPT + 4)(%rbp), %rdi
     lea     T_HASH(%rbp), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0
     movq    $36, T_LEN(%rbp)
-    LEAVE   0
+    LEAVE   COPY_LOCALS
 END_FUNCTION quic_message_hash
 
 /*
@@ -1487,7 +1487,7 @@ END_FUNCTION quic_on_cr
 .endm
 
 LOCAL_FUNCTION quic_on_cert
-    ENTER   0, 48
+    ENTER   COPY_LOCALS, 48
     mov     %rsi, %r13
     TLS_RD8 80f
     test    %rdx, %rdx
@@ -1521,7 +1521,7 @@ LOCAL_FUNCTION quic_on_cert
     mov     %rdx, C_PEER_KEY_LEN(%rbx)
     lea     C_PEER_KEY(%rbx), %rdi
     lea     (T_PEER + QUIC_CI_HOST)(%rbp), %rsi
-    call    quic_copy
+    COPY_BYTES 0, 48
     cmpq    $0, C_ROLE(%rbx)
     jne     7f
     cmpq    $0, T_PID_LEN(%rbp)
@@ -1541,7 +1541,7 @@ LOCAL_FUNCTION quic_on_cert
     jmp     9f
 84: movq    $QUIC_ERR_PEER_ID, C_REASON(%rbx)
     mov     $(TLS_ERR + ALERT_BAD_CERT), %eax
-9:  LEAVE   0, 48
+9:  LEAVE   COPY_LOCALS, 48
 END_FUNCTION quic_on_cert
 
 /*
@@ -1553,7 +1553,7 @@ END_FUNCTION quic_on_cert
 .set PI_ID, 152                         /* 48 bytes */
 .set PI_FRAME, 208
 LOCAL_FUNCTION quic_peer_id_ok
-    ENTER   0, PI_FRAME
+    ENTER   COPY_LOCALS, PI_FRAME
     mov     (T_PEER + QUIC_CI_HOST_LEN)(%rbp), %r12
     cmp     $42, %r12
     ja      1f
@@ -1562,14 +1562,14 @@ LOCAL_FUNCTION quic_peer_id_ok
     lea     (32 + PI_ID + 2)(%rsp), %rdi
     lea     (T_PEER + QUIC_CI_HOST)(%rbp), %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0, PI_FRAME
     lea     2(%r12), %r13
     jmp     2f
 1:  BYTELIST %rsp, (32 + PI_LIST), 152, %r12
     lea     (32 + PI_LIST + 24)(%rsp), %rdi
     lea     (T_PEER + QUIC_CI_HOST)(%rbp), %rsi
     mov     %r12, %rdx
-    call    quic_copy
+    COPY_BYTES 0, PI_FRAME
     movb    $0x12, (32 + PI_ID)(%rsp)
     movb    $0x20, (32 + PI_ID + 1)(%rsp)
     lea     (32 + PI_LIST)(%rsp), %rdi
@@ -1581,7 +1581,7 @@ LOCAL_FUNCTION quic_peer_id_ok
     lea     T_PID(%rbp), %rdx
     mov     T_PID_LEN(%rbp), %rcx
     call    quic_bytes_is
-    LEAVE   0, PI_FRAME
+    LEAVE   COPY_LOCALS, PI_FRAME
 END_FUNCTION quic_peer_id_ok
 
 /*
@@ -1598,7 +1598,7 @@ END_FUNCTION quic_peer_id_ok
 .set PV_VALID, 328
 .set PV_FRAME, 336
 LOCAL_FUNCTION quic_on_cv
-    ENTER   0, (PV_FRAME + 48)
+    ENTER   COPY_LOCALS, (PV_FRAME + 48)
     mov     %rdi, %r12
     mov     %rsi, %r13
     mov     %rdx, X23(%rsp)
@@ -1623,7 +1623,7 @@ LOCAL_FUNCTION quic_on_cv
     lea     (32 + PV_KEY)(%rsp), %rdi
     lea     (T_PEER + QUIC_CI_KEY)(%rbp), %rsi
     mov     $72, %edx
-    call    quic_copy
+    COPY_BYTES 0, (PV_FRAME + 48)
     cmpq    $QUIC_CERT_ED25519, (T_PEER + QUIC_CI_KIND)(%rbp)
     jne     1f
     cmpq    $0x0807, X24(%rsp)
@@ -1633,7 +1633,7 @@ LOCAL_FUNCTION quic_on_cv
     lea     (32 + PV_SIG)(%rsp), %rdi
     mov     %r12, %rsi
     mov     $64, %edx
-    call    quic_copy
+    COPY_BYTES 0, (PV_FRAME + 48)
     lea     (32 + PV_KEY)(%rsp), %rdi
     lea     (32 + PV_MSG)(%rsp), %rsi
     lea     (32 + PV_SIG)(%rsp), %rdx
@@ -1667,7 +1667,7 @@ LOCAL_FUNCTION quic_on_cv
 81: mov     $(TLS_ERR + ALERT_ILLEGAL), %eax
     jmp     9f
 82: mov     $(TLS_ERR + ALERT_DECRYPT), %eax
-9:  LEAVE   0, (PV_FRAME + 48)
+9:  LEAVE   COPY_LOCALS, (PV_FRAME + 48)
 END_FUNCTION quic_on_cv
 
 /*
@@ -1989,7 +1989,7 @@ END_FUNCTION quic_on_client_hello
  * extensions, X23 hrr, X24 a position, X25 the key length, X26 after the key.
  */
 LOCAL_FUNCTION quic_server_hello
-    ENTER   0, 32
+    ENTER   COPY_LOCALS, 32
     mov     %rdi, X23(%rsp)
     SCR     %r12, SC_TLS
     movb    $2, (%r12)
@@ -2000,7 +2000,7 @@ LOCAL_FUNCTION quic_server_hello
     je      1f
     lea     602f(%rip), %rsi
     mov     $32, %edx
-    call    quic_copy
+    COPY_BYTES 0, 32
     jmp     2f
 1:  mov     $32, %esi
     call    quic_random
@@ -2066,7 +2066,7 @@ LOCAL_FUNCTION quic_server_hello
     mov     X24(%rsp), %rdx
     sub     %r12, %rdx
     call    quic_crypto_out
-    LEAVE   0, 32
+    LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_server_hello
 
 /*
@@ -2077,7 +2077,7 @@ END_FUNCTION quic_server_hello
  * r13 the extensions, X23 the end.
  */
 LOCAL_FUNCTION quic_server_flight
-    ENTER   0, 32
+    ENTER   COPY_LOCALS, 32
     xor     %edi, %edi                      /* ServerHello draws our key share first */
     call    quic_server_hello
     test    %rax, %rax
@@ -2094,7 +2094,7 @@ LOCAL_FUNCTION quic_server_flight
     lea     6(%r12), %rdi
     lea     616f(%rip), %rsi
     mov     $13, %edx
-    call    quic_copy
+    COPY_BYTES 0, 32
     mov     %rax, %r13
     mov     %rax, %rdi
     mov     $0x0039, %esi
@@ -2163,7 +2163,7 @@ LOCAL_FUNCTION quic_server_flight
     call    quic_app_keys
     movq    $TS_WAIT_CCERT, T_STAGE(%rbp)
     xor     %eax, %eax
-9:  LEAVE   0, 32
+9:  LEAVE   COPY_LOCALS, 32
 END_FUNCTION quic_server_flight
 
 /* ---------------------------------------------------------------- Messages in */
@@ -2476,7 +2476,7 @@ LOCAL_FUNCTION quic_crx_compact
     mov     %r13, %rdi
     lea     (%r13,%rax), %rsi
     sub     %rax, %rdx
-    call    quic_copy
+    MOVE_BYTES_FORWARD
     lea     SP_CRX_RANGES(%r12), %r8        /* shift the ranges */
     xor     %r9d, %r9d
     mov     X23(%rsp), %r10
@@ -2506,7 +2506,7 @@ LOCAL_FUNCTION quic_crx_compact
     lea     16(%rdi), %rsi
     mov     %rcx, %rdx
     shl     $4, %rdx
-    call    quic_copy
+    MOVE_BYTES_FORWARD
 9:  LEAVE   0
 END_FUNCTION quic_crx_compact
 
