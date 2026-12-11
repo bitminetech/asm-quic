@@ -31,25 +31,55 @@ Starts a connection slot.
 ### Signature
 
 ```
-quic_conn_new(role) -> conn
+quic_conn_new(state, role, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `role` | input | u64: 0 client, 1 server |
+| `state` | State | Initialized QUIC state, with validated configuration and well-formed slot table and buddy heap. |
+| `role` | Input | Aligned little-endian u64, 0 for client and 1 for server. |
+| `offset` | Output | Aligned little-endian u64, a byte offset from the state base. |
+
+The buffers are disjoint. The caller supplies eight accessible bytes for each
+of `role` and `offset` and the full initialized extent for `state`.
 
 ### Function does
 
-- Sets the fields to their start values.
-- Draws our connection ID: the slot index, 16 bits of the generation, 4 random bytes.
-- Allocates the ring of sent packets and the TLS block.
-- Returns 0 when no slot or heap is free.
+- Acquires a slot and sets its fields to their initial values.
+- Draws our connection ID from the slot index, 16 bits of the generation, and
+  four bytes from the state-backed generator.
+- Allocates the sent ring, initializes its packet-history descriptor to three
+  zero words, then allocates and initializes the TLS block.
+- Returns `QUIC_OK` and writes a nonzero slot offset on creation.
+- Returns `QUIC_OK` and writes zero for the connection-limit outcome when a
+  slot or heap allocation is unavailable. If a slot was acquired, releases
+  that slot and its temporary ownership before publishing this outcome. The
+  generation, generator counter, and bytes in free storage can change.
+- Makes no OS call. The legacy cleanup path releases state-owned memory.
 
-### Function never
+### Sent ring and history
 
-- Makes an OS call.
+The configured request holds 16 to 65536 records of 128 bytes each. A
+successful allocation therefore uses a power-of-two buddy block of at least
+4096 bytes. For block size `B`, the 16-byte allocator header leaves
+`B - 16` bytes of payload. Since `B` is a multiple of 128, the stored
+capacity is `floor((B - 16) / 128) = B / 128 - 1`. The trailer starts
+immediately after those records, at `B - 128` from the start of the block,
+and the remaining 112 bytes accommodate its 24 bytes. This layout preserves
+the existing ring capacity and separates the descriptor from the allocator
+header and every record. Initialization also covers reused blocks and happens
+before a TLS allocation can fail.
+
+### Dependencies
+
+Slot acquisition uses `quic_alloc_slot`. Heap reservation uses
+`quic_heap_alloc` and the ring capacity uses `quic_heap_room`. The connection
+ID uses `quic_conn_index` and `quic_random`, with `crypto_sha256` reached
+through `quic_random`. TLS initialization uses `quic_zero`. Cleanup on the
+connection-limit outcome uses `quic_conn_free`, which reaches the legacy
+`quic_heap_free` implementation.
 
 ### Limits
 
@@ -60,8 +90,8 @@ quic_conn_new(role) -> conn
 - Role: L0.
 - Symbol: `quic_conn_new`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `role`.
+- Argument order: `state`, `role`, `offset`. All three arguments are pointers.
+- Returns status `QUIC_OK` in the ABI integer return register.
 
 ## Function `quic_conn_free`
 
