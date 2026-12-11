@@ -36,7 +36,7 @@ structure CallEntry (base : Val) (s : Cpu) : Prop where
   endpoints : EndpointApart base s
 
 def callMemory (s : Cpu) : Mem :=
-  if accepted s ∧ (index s).toNat < 12 then
+  if ((count s).toNat ≤ 12 ∧ (index s).toNat ≤ (count s).toNat) ∧ (index s).toNat < 12 then
     let cursor := (insertionCursor s).toNat
     let index := (index s).toNat
     let space := s.regs.rdi
@@ -52,7 +52,7 @@ def loopTrace (base space : Val) (cursor : Nat) : Nat → List Event
     iterationTrace base (rangeAddr space cursor - 80) ++ loopTrace base space (cursor - 1) fuel
 
 def callTrace (base : Val) (s : Cpu) : List Event :=
-  if accepted s ∧ (index s).toNat < 12 then
+  if ((count s).toNat ≤ 12 ∧ (index s).toNat ≤ (count s).toNat) ∧ (index s).toNat < 12 then
     let cursor := (insertionCursor s).toNat
     let index := (index s).toNat
     let space := s.regs.rdi
