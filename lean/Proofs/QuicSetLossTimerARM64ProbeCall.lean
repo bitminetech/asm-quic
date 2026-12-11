@@ -66,10 +66,10 @@ private theorem resultWord (s ret : State) (stack : ret.sp = s.sp)
     rw [h]
     exact word_roundtrip _ _ _
 
-theorem probe_call_equal : ProbeCallExpected := by
+theorem probe_access_equal : ProbeAccessExpected := by
   intro path base s entry
-  obtain ⟨start, ret, call, payload, leaf, pc, running, stack, mem, status, kept, bound⟩ :=
-    period_call_equal path base s entry.toPeriodCallEntry
+  obtain ⟨start, ret, call, payload, leaf, pc, running, stack, mem, status, kept, bound, conn, idx, dest⟩ :=
+    period_access_equal path base s entry.toPeriodCallEntry
   have image : HasImage base ret.mem := by
     rw [mem]
     unfold periodCallMemory
@@ -117,10 +117,16 @@ theorem probe_call_equal : ProbeCallExpected := by
     probe_deadline_equal path base ret image running pc aligned resultRead clockRead readOrigin
   rw [loadedOrigin, period] at after result
   refine ⟨start, ret, t, call, payload, leaf, after, endPC, endRunning,
-    endSP.trans stack, endMem.trans mem, result, ?_, bound⟩
+    endSP.trans stack, endMem.trans mem, result, ?_, bound, conn, idx, dest, stack, status, originSame⟩
   intro reg high lr
   have notZero : reg ≠ 0#5 := by intro h; subst reg; contradiction
   have notNine : reg ≠ 9#5 := by intro h; subst reg; contradiction
   exact (maintained reg notZero notNine).trans (kept reg (by omega) lr)
+
+theorem probe_call_equal : ProbeCallExpected := by
+  intro path base s entry
+  obtain ⟨start, ret, t, call, input, leaf, cont, pc, alive, sp, mem, due, keep, bound, _⟩ :=
+    probe_access_equal path base s entry
+  exact ⟨start, ret, t, call, input, leaf, cont, pc, alive, sp, mem, due, keep, bound⟩
 
 end Quic.SetLossTimer.ARM64

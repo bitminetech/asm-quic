@@ -3,6 +3,8 @@ import Proofs.QuicSetLossTimerARM64LossStep
 import Proofs.QuicPTOPeriodARM64Equal
 import Proofs.QuicCloseTimerARM64Prefix
 
+import Expected.QuicSetLossTimerARM64ProbeAccess
+
 namespace Quic.SetLossTimer.ARM64
 
 open Arm64
@@ -65,7 +67,7 @@ private theorem storeIndex (base : Word) (s : State) (alignment : s.spAligned = 
   rw [permission]
   rfl
 
-theorem period_call_equal : PeriodCallExpected := by
+theorem period_access_equal : PeriodAccessExpected := by
   intro path base s entry
   let n := path.first
   let m := s.mem.write64 (s.sp + 48) (ptr s 1)
@@ -114,7 +116,7 @@ theorem period_call_equal : PeriodCallExpected := by
     exact entry.outputWritable
   obtain ⟨ret, called, memory, normal, bound⟩ := Quic.PTOPeriod.ARM64.equal (ptoBase base) start callee
   obtain ⟨pc, stack, running, result, kept, _⟩ := normal
-  refine ⟨start, ret, ?_, payload, called, pc, running, stack, ?_, payload ▸ result, ?_, bound⟩
+  refine ⟨start, ret, ?_, payload, called, pc, running, stack, ?_, payload ▸ result, ?_, bound, rfl, rfl, rfl⟩
   · change Fetched (program base) s
       [(addr base n, [], [(s.sp + 48, 8)]), (addr base (n + 1), [], []),
        (addr base (n + 2), [], []), (addr base (n + 3), [], [])] start
@@ -148,5 +150,11 @@ theorem period_call_equal : PeriodCallExpected := by
     rw [kept i hi]
     simp [start, c, b, a, ptr, State.setPC, State.setMem, State.writeReg64, State.writeReg,
       State.readReg64, RegFile.read, RegFile.write, ne1, ne2, lr]
+
+theorem period_call_equal : PeriodCallExpected := by
+  intro path base s entry
+  obtain ⟨start, ret, call, input, leaf, pc, ready, sp, mem, status, keep, bound, _⟩ :=
+    period_access_equal path base s entry
+  exact ⟨start, ret, call, input, leaf, pc, ready, sp, mem, status, keep, bound⟩
 
 end Quic.SetLossTimer.ARM64
