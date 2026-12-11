@@ -1,6 +1,7 @@
 """Check the range-insertion symbol, direct edges, and static RX mappings for seven sealed runners."""
 
 import argparse
+from contextlib import redirect_stdout
 import hashlib
 import json
 from pathlib import Path
@@ -43,6 +44,19 @@ ORDINARY = {
 CALLERS = ["quic_recv_pn"]
 CALL_LENGTH = {"x86_64": 5, "arm64": 4, "riscv64": 4}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
+
+# Both insertion paths prepare the arguments in this shared caller suffix.
+CALLER_SETUP = {
+    "x86_64": "488b742410eb05488b74240848897424104c896c24184c89e7488d742410488d542418",
+    "arm64": "ed0319aa02000014ed0318aaed3300f9f63700f9e00315aae1830191e2a30191",
+    "riscv64": "de8e11a0da8ef6f8d2fc4e858c18b018",
+}
+CONTINUATION = {
+    "x86_64": "31c0eb05",
+    "arm64": "000080d202000014",
+    "riscv64": "014511a0",
+}
+
 
 
 def disassemble(objdump, artifact, isa, image):
@@ -121,19 +135,32 @@ def check(objdump, artifact, target, image, digest):
     # aligned fetch at 84 or a halfword fetch at 86 stays inside the symbol.
     protected = [(entry, image)]
     calls = []
+
+    def decoded_span(start, size):
+        raw, pc = bytearray(), start
+        while len(raw) < size:
+            require(pc in instructions, f"no decoded caller instruction at {pc:#x}")
+            raw.extend(instructions[pc])
+            pc += len(instructions[pc])
+        require(len(raw) == size, "caller span ends inside an instruction")
+        return bytes(raw)
+
     for caller, pc, raw in edges:
         continuation = pc + len(raw)
-        require(continuation in instructions, f"no decoded continuation at {continuation:#x}")
-        resumed = instructions[continuation]
+        setup = bytes.fromhex(CALLER_SETUP[isa])
+        resumed = bytes.fromhex(CONTINUATION[isa])
+        setup_start = pc - len(setup)
         require(len(raw) == CALL_LENGTH[isa], "unexpected call encoding width")
-        require(continuation + len(resumed) <= entry or pc >= entry + size,
-                "call or continuation overlaps the range-insertion image")
-        protected.extend([(pc, raw), (continuation, resumed)])
+        require(continuation + len(resumed) <= entry or setup_start >= entry + size,
+                "caller span overlaps the range-insertion image")
+        require(decoded_span(setup_start, len(setup)) == setup, "caller setup differs")
+        require(decoded_span(continuation, len(resumed)) == resumed, "caller continuation differs")
+        protected.extend([(setup_start, setup + raw + resumed)])
         calls.append({"caller": caller, "site": hex(pc), "bytes": raw.hex(),
                       "displacement": entry - pc,
                       "encoded_displacement": entry - (continuation if isa == "x86_64" else pc),
-                      "continuation": hex(continuation),
-                      "continuation_bytes": resumed.hex()})
+                      "setup": hex(setup_start), "setup_bytes": setup.hex(),
+                      "continuation": hex(continuation), "continuation_bytes": resumed.hex()})
     check_ranges(data, regions, relocations, protected, page)
     return {"entry": hex(entry), "format": label, "page_size": page,
             "image_sha256": digest, "calls": calls, "retire_sites": RETIRE[isa],
@@ -168,7 +195,8 @@ def main():
         require(digest(artifact) == metadata["sha256"] and artifact.stat().st_size == metadata["size"],
                 f"unexpected runner identity for {target}")
         require(digest(image) == image_seals[isa], f"unexpected image digest for {isa}")
-        results[target] = check(args.objdump, artifact, target, image.read_bytes(), image_seals[isa])
+        with redirect_stdout(sys.stderr):
+            results[target] = check(args.objdump, artifact, target, image.read_bytes(), image_seals[isa])
     print(json.dumps(results, indent=2))
 
 
