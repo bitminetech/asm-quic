@@ -55,7 +55,15 @@ It preserves the connection pointer, places the nested output pointer in
 the second argument register, and checks the complete frame writes,
 including the continuation pushed by the direct call.
 
-The gate suffix, the RV64GC prefix, and the enclosing callers
+The [ARM64 epilogue proof](../../lean/Proofs/QuicMayElicitARM64Epilogue.lean)
+establishes that the final six fetched instructions combine the ring word
+with the accumulated admission word, write the full result, return status
+zero, restore SP, FP and LR, and transfer control to the saved return
+address. It proves preservation of the saved frame and executable image
+under the [output separation requirements](../../lean/Expected/QuicMayElicitARM64Exit.lean).
+
+The ARM64 middle instructions, the x86-64 suffix, the RV64GC prefix and
+suffix, and the enclosing callers
 still need fetched-execution proofs. Full composition must establish the
 ring entry premises from the gate's ABI entry, source the decision words
 from the declared buffers, preserve the ABI and prove the complete trace. The linked checks cover the assembly bytes and direct transfers.
@@ -133,3 +141,9 @@ sealed source at `7284f0b`. Its source archive SHA-256 is
 `b75442a39f42f08c24732a722c5f8507d00154bd1cf31035837035fc85852c24`, and
 `QuicMayElicitX86Frame.olean` has SHA-256
 `63ee02c2ba1798e7540173f01f463bef892b4b74d646cf63c388b3a175f8a480`.
+
+The ARM64 epilogue passed fresh replay from the independently sealed
+source at `2a41358`. Its source archive SHA-256 is
+`20ae99644dc86ca6f7c44d2b13f63e5af451b2388108f72eca3495da7112f976`, and
+`QuicMayElicitARM64Exit.olean` has SHA-256
+`76e9c979b249bf5b90b4587093c9f77bbd3eab3d3caed004e7024416a3c06453`.

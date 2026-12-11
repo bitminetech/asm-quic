@@ -70,6 +70,18 @@ if [[ "$isa" = arm64 ]]; then
   lean -s 65536 -o "$LEAN_PATH/Proofs/QuicMayElicitARM64Prefix.olean" Proofs/QuicMayElicitARM64Prefix.lean
   leanchecker --fresh Proofs.QuicMayElicitARM64Prefix
   printf 'PASS fresh ARM64 fetched admission prefix replay\n'
+  arm_exit_seal="$root/trusted/may-elicit-arm64-exit-expected-2a41358/source.tar"
+  printf '%s  %s\n' 20ae99644dc86ca6f7c44d2b13f63e5af451b2388108f72eca3495da7112f976 "$arm_exit_seal" |
+    sha256sum -c -
+  tar -xf "$arm_exit_seal" -C "$work/source"
+  cd "$work/source/lean"
+  lean -o "$LEAN_PATH/Expected/QuicMayElicitARM64Exit.olean" Expected/QuicMayElicitARM64Exit.lean
+  printf '%s  %s\n' 76e9c979b249bf5b90b4587093c9f77bbd3eab3d3caed004e7024416a3c06453 \
+    "$LEAN_PATH/Expected/QuicMayElicitARM64Exit.olean" | sha256sum -c -
+  cd "$candidate/lean"
+  lean -s 65536 -o "$LEAN_PATH/Proofs/QuicMayElicitARM64Epilogue.olean" Proofs/QuicMayElicitARM64Epilogue.lean
+  leanchecker --fresh Proofs.QuicMayElicitARM64Epilogue
+  printf 'PASS fresh ARM64 fetched admission epilogue replay\n'
 fi
 
 if [[ "$isa" = x86_64 ]]; then
