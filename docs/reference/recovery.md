@@ -823,8 +823,9 @@ retransmission in §7.3.2 is outside this helper's state transition.
 
 ### Verification
 
-See [the development evidence](../models/quic-cc-lost.md) for the Lean model
-and linked runner checks.
+Proof ID `equal` is registered for the seven linked core development runners.
+See the [profile table and Expected statements](../models/quic-cc-lost.md#registered-section-8-development-baseline)
+for build identity, premises and replay evidence.
 
 ## Function `quic_set_loss_timer`
 
