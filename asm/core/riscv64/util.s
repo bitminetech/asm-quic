@@ -366,24 +366,27 @@ END_FUNCTION quic_stream
 .endif
 LOCAL_FUNCTION quic_handle
     UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
     ld      t0, 0(a3)
     ld      t1, 0(a1)
     sub     t1, t0, t1
     add     t0, a0, t0
     lwu     t0, 0(t0)
     ld      t2, 0(a2)
-    li      t3, S_SIZE
-    beq     t2, t3, 1f
-    li      t3, 106523
+    li      a5, S_SIZE
+    beq     t2, a5, 1f
+    li      a5, 106523
     j       2f
-1:  li      t3, 762601
-2:  mul     t1, t1, t3
+1:  li      a5, 762601
+2:  mul     t1, t1, a5
     srli    t1, t1, 28
     slli    t0, t0, 32
     or      t1, t1, t0
     sd      t1, 0(a4)
     li      a0, 0
     ret
+    .option pop
 END_FUNCTION quic_handle
 
 /*
