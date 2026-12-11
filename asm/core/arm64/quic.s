@@ -89,3 +89,4 @@ END_FUNCTION quic_equal
 .include "recv.s"
 .include "send.s"
 .include "node.s"
+.include "history.s"
