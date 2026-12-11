@@ -13,7 +13,7 @@ def ReferenceExpected : Prop :=
 /-- The production comparison may return false when an intermediate exceeds a
 machine word. The test is against the full natural-number duration. -/
 def ArithmeticExpected (exceeds : Word → Word → Word → Word → Bool) : Prop :=
-  ∀ span state, exceeds span state.smoothedRTT state.variance state.maxAckDelay =
+  ∀ (span : Word) (state : RecoveryState), exceeds span state.smoothedRTT state.variance state.maxAckDelay =
     decide (state.duration < span.toNat)
 
 end Quic.PersistentCongestion

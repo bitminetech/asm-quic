@@ -32,7 +32,7 @@ def noSample : Word := 18446744073709551615
 def minimumWindow : Word := 2400
 
 /-- RFC 9002 §7.6.1, with no PTO backoff or packet-number-space adjustment. -/
-def duration (state : RecoveryState) : Nat :=
+def RecoveryState.duration (state : RecoveryState) : Nat :=
   3 * (state.smoothedRTT.toNat + max (4 * state.variance.toNat) 1000 + state.maxAckDelay.toNat)
 
 def eligible (first : Word) (packet : Packet) : Bool :=
@@ -50,7 +50,7 @@ def maximumSpan (first : Word) (history : List Packet) : Nat :=
     if interval first history a b then some (b.sent.toNat - a.sent.toNat) else none).foldr max 0
 
 /-- RFC 9002 §7.6.2 as a predicate over the history, independent of the summary. -/
-def establishes (state : RecoveryState) (history : List Packet) : Prop :=
+def RecoveryState.establishes (state : RecoveryState) (history : List Packet) : Prop :=
   ∃ a ∈ history, ∃ b ∈ history,
     a.lostInBatch = true ∧ b.lostInBatch = true ∧
     a.eliciting = true ∧ b.eliciting = true ∧
@@ -59,7 +59,7 @@ def establishes (state : RecoveryState) (history : List Packet) : Prop :=
     ∀ seen ∈ history, seen.acknowledged = true →
       ¬(a.sent.toNat < seen.sent.toNat ∧ seen.sent.toNat < b.sent.toNat)
 
-def collapse (state : RecoveryState) : RecoveryState :=
+def RecoveryState.collapse (state : RecoveryState) : RecoveryState :=
   { state with window := minimumWindow, recoveryStart := 0, minimumRTT := state.latestRTT }
 
 /-- Appendix B.8 and §5.2. All other state fields keep their original values. -/
