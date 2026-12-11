@@ -64,7 +64,7 @@ structure Context where
   port : p.port = mappedBytes mapping (p.input + 8#64) 8
   output : OrdinaryWordWrite p.entry p.output p.physical
 
-open Quic.Put32.Contract Quic.CheckAddr.Registered
+open Quic.Put24.Contract Quic.CheckAddr.Registered
 
 structure State where
   context : Context
