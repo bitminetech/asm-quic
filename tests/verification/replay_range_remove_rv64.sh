@@ -66,3 +66,6 @@ LEAN
 "$lean_bin/lean" --trust=0 Image.lean
 cmp riscv64.bin "$trusted/range-remove-images-702a758/riscv64.bin"
 printf 'PASS RISC-V Lean image matches frozen linked leaf bytes\n'
+
+source "$repo/tests/verification/range_remove_registration.sh"
+range_remove_registration riscv64 RISCV64 RISCV64

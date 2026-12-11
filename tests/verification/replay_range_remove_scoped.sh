@@ -60,3 +60,6 @@ LEAN
 "$lean_bin/lean" --trust=0 Image.lean
 cmp arm64.bin "$trusted/range-remove-images-702a758/arm64.bin"
 printf 'PASS ARM64 Lean image matches frozen linked leaf bytes\n'
+
+source "$repo/tests/verification/range_remove_registration.sh"
+range_remove_registration arm64 ARM64 ARM64

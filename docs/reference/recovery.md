@@ -136,7 +136,23 @@ quic_range_remove(space, index) -> status
 - For an in-bounds count, provide initialized active endpoints in descending range order. Each active interval has its smaller endpoint first.
 - Treat the count and index as public. Range endpoints may be private.
 
-### Function does
+#### Proofs
+
+The registered development proof ID is `equal`. The theorem suffix is
+`linux_equal`, `windows_equal` or `macos_equal` for the corresponding
+target. The claims cover the L0 entry through return to the continuation
+in `quic_recv_pn`.
+
+| ISA | Target profiles | Theorem namespace | Expected statements |
+|---|---|---|---|
+| x86-64 | Linux, Windows, macOS | `Quic.RangeRemove.X86_64` | [x86-64](../../lean/Expected/QuicRangeRemoveX86Baseline.lean) |
+| ARM64 | Linux, Windows, macOS | `Quic.RangeRemove.ARM64` | [ARM64](../../lean/Expected/QuicRangeRemoveARM64Baseline.lean) |
+| RV64GC | Linux | `Quic.RangeRemove.RISCV64` | [RISC-V](../../lean/Expected/QuicRangeRemoveRISCV64Baseline.lean) |
+
+The development evidence records the build identity, linked call and return
+addresses, and assumptions. [Development evidence](../formal/quic-range-remove.md)
+
+## Function does
 
 - Copies each active slot after the index one position toward the head, preserving range order and endpoint bytes.
 - Decrements the count. The vacated slot, previously unused slots, and all bytes outside the count and shifted destinations retain their previous contents.

@@ -48,6 +48,47 @@ The linked report SHA-256 is
 Replay with [check_range_remove_linked.py](../../tests/verification/check_range_remove_linked.py)
 and the independent manifest, leaf images, and LLVM decoder.
 
+## Registered development baselines
+
+The seven [expected statements](../reference/recovery.md#function-quic_range_remove) apply
+the shared `Baseline.Equal` record to the exact loaded range-removal
+boundary. They use deterministic fetched executions, the independent
+byte reference and the public trace projection. The registered data
+footprint covers every reported eight-byte read and store, including
+the x86-64 return-word read. The byte-frame theorem covers the entire
+modeled RAM on success and rejection. The linked entry, exact call
+encoding and continuation bytes are extracted from the independently
+compiled Lean definitions and checked against the seven runner files.
+
+The independently sealed baseline addendum has SHA-256
+`9e7e33b13145c6c746e8f44525967c6623fa9ca6fb5a25b11cbfb763cf136279`
+and layers over the three sealed ISA source closures. The driver builds
+each ISA in a fresh directory, audits the registered theorem type, origin
+and axioms, runs `leanchecker --fresh`, and compares the extracted images
+and placements. It writes seven development registration records and
+compact proof-only OLean proposals. [Development replay](../../tests/verification/replay_range_remove_all.sh)
+
+```sh
+bash tests/verification/replay_range_remove_all.sh \
+  "$trusted_root" "$lean_bin" "$artifact_root" "$llvm_objdump"
+```
+
+## Entry and runtime premises
+
+| Assumption | Owner |
+|---|---|
+| The 496-byte state and 8-byte index input are aligned, initialized as declared, physically disjoint and nonwrapping. The state remains writable and exclusive, outside instruction and return storage, while the input remains readable through return. | The trusted caller and platform supply the borrow, lifetime, memory permissions and physical separation. |
+| Code, call and continuation bytes match the linked runner. The ELF load has zero slide. PE and Mach-O loads use the common profile-aligned slide with no address wraparound. | The loader and platform supply stable instruction views and mapped continuation storage. |
+| The x86-64 entry uses RDI and RSI, with an eight-byte saved continuation and RSP equal to 8 modulo 16. Its modeled branch and return targets are canonical. | The core caller and platform supply the return stack and any active return protections. |
+| The ARM64 entry uses X0 and X1, an aligned SP, and X30 holding the continuation. RV64GC uses A0 and A1, an aligned SP and RA holding the continuation. RV64GC uses stable ordinary RAM with protected translation, fetch grants and a contiguous physical state extent. | The core caller and platform supply these mappings and return state. |
+| Invocations retire without interfering accesses, reclamation, unwinding, signals or async cancellation. Borrowed buffers have ordinary RAM semantics and no pending external accesses. | The caller and environment supply synchronization for publication, concurrency, and memory reuse. The leaf issues no synchronization or external action. |
+| The timing cost is a fixed retirement charge plus a cost that depends only on the architectural event. Counts, indices, addresses and return state used for the trace are public. | The deployer establishes hardware correspondence for the reached instructions and timing-cost model. The caller keeps private endpoints and scratch register copies within the trusted boundary and controls preparation and result use. |
+
+The developer replays cover the leaf entry through return. They establish
+the original call site and the continuation in each runner. Whole-caller
+precondition and commit-propagation proofs, live-loader and machine timing
+attestations, and official pinned CI remain deployment obligations.
+
 ## ARM64 fetched-call proof
 
 - `Quic.RangeRemove.ARM64.entry` proves fetched validation for every
@@ -78,8 +119,7 @@ and the independent manifest, leaf images, and LLVM decoder.
 
 The ARM64 claims require a loaded executable image and modeled stable
 memory permissions. The caller must supply aligned, valid and disjoint
-buffers with a nonwrapping state extent. The full architecture-standard
-baseline checks remain open. The `equal` cells stay empty.
+buffers with a nonwrapping state extent.
 
 ## x86-64 fetched-call proof
 
