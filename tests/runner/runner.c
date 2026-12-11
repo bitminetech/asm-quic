@@ -928,6 +928,136 @@ static void run_garbage(void) {
     check(both_connected(), "a dial after the garbage works");
 }
 
+/* RFC 9002 A.6 and A.8, using the actual quic_step event and timer path. */
+static void run_amplification_resume(void) {
+    enum {
+        ST_FIXED = 1480, LCID = 96, ROLE = 16, FLAGS = 72, VALIDATED = 32,
+        INITIAL = 344, HANDSHAKE = 344 + 496, LOSS_TIME = 56, LAST_SENT = 64,
+        ELICIT = 488, SMOOTH = 2272, VARIANCE = 2280, PTO_COUNT = 2296,
+        LOSS_AT = 2304, RX_BYTES = 2352, TX_BYTES = 2360, RESERVE = 1200,
+        SHORT_LEN = 29
+    };
+    enum { EARNED, NOT_ENOUGH, OVERDUE, UNMATCHED, CLIENT, ALREADY_USABLE,
+           LOSS_FIRST, WIDENED, VALIDATION, CASES };
+    for (int kind = 0; kind < CASES; kind++) {
+        reset_world();
+        nnodes = 2;
+        node_new(0, QUIC_KEY_ED25519, 1);
+        node_new(1, QUIC_KEY_ED25519, 2);
+        ev_dial(&nodes[0], 1, 1, nodes[1].pid, nodes[1].pid_len);
+        node_step(0);
+        if (!nnet) {
+            check(0, "client Initial emitted");
+            continue;
+        }
+        packet initial = net[0];
+        nnet = 0;
+        now_us = initial.at;
+        uint8_t *e = ev_add(&nodes[1], QUIC_EVENT_DATAGRAM, 64 + initial.n);
+        wr64(e + 16, 1);
+        memcpy(e + 24, &initial.from, 32);
+        wr64(e + 56, initial.n);
+        memcpy(e + 64, initial.data, initial.n);
+        node_step(1);
+
+        uint8_t *c = nodes[1].state + ST_FIXED;
+        check(rd64(c + ROLE) == 1 && !(rd64(c + FLAGS) & VALIDATED),
+              "unvalidated server after the first flight");
+        uint64_t variance = 4 * rd64(c + VARIANCE);
+        uint64_t period = rd64(c + SMOOTH) + (variance > 1000 ? variance : 1000);
+        uint64_t initial_pto = rd64(c + INITIAL + ELICIT) ?
+            rd64(c + INITIAL + LAST_SENT) + period : UINT64_MAX;
+        uint64_t handshake_pto = rd64(c + HANDSHAKE + ELICIT) ?
+            rd64(c + HANDSHAKE + LAST_SENT) + period : UINT64_MAX;
+        uint64_t pto = initial_pto < handshake_pto ? initial_pto : handshake_pto;
+        check(pto != UINT64_MAX && pto > now_us, "server first flight has outstanding PTO");
+
+        if (kind == VALIDATION) {
+            /* Deliver the server's protected first flight. The client responds with Handshake. */
+            if (!nnet) {
+                check(0, "server first flight emitted");
+                continue;
+            }
+            size_t first_flight = nnet;
+            for (size_t j = 0; j < first_flight; j++) {
+                packet *p = &net[j];
+                now_us = p->at;
+                e = ev_add(&nodes[0], QUIC_EVENT_DATAGRAM, 64 + p->n);
+                wr64(e + 16, 1);
+                memcpy(e + 24, &p->from, 32);
+                wr64(e + 56, p->n);
+                memcpy(e + 64, p->data, p->n);
+            }
+            nnet = 0;
+            node_step(0);
+            if (!nnet) {
+                check(0, "client Handshake emitted");
+                continue;
+            }
+            uint64_t total = 0;
+            for (size_t j = 0; j < nnet; j++) {
+                packet *p = &net[j];
+                now_us = p->at;
+                e = ev_add(&nodes[1], QUIC_EVENT_DATAGRAM, 64 + p->n);
+                wr64(e + 16, 1);
+                memcpy(e + 24, &p->from, 32);
+                wr64(e + 56, p->n);
+                memcpy(e + 64, p->data, p->n);
+                total += p->n;
+            }
+            uint64_t rx = rd64(c + RX_BYTES);
+            wr64(c + TX_BYTES, 3 * (rx + total));
+            wr64(c + LOSS_AT, UINT64_MAX);
+            node_step(1);
+            check((rd64(c + FLAGS) & VALIDATED) != 0, "protected Handshake validates despite insufficient credit");
+            check(rd64(c + RX_BYTES) == rx + total, "Handshake datagram credit");
+            continue;
+        }
+
+        uint64_t rx = rd64(c + RX_BYTES);
+        uint64_t sent = 3 * (rx + SHORT_LEN) - RESERVE;
+        if (kind == NOT_ENOUGH) sent++;
+        if (kind == ALREADY_USABLE) sent = 3 * rx - RESERVE;
+        if (kind == WIDENED) {
+            /* RHS crosses 2^64, and the final receive crosses the exact credit threshold. */
+            sent = UINT64_MAX - 201;
+            rx = (UINT64_MAX / 3 + 333) - SHORT_LEN;
+            wr64(c + RX_BYTES, rx);
+        }
+        if (kind == CLIENT) wr64(c + ROLE, 0);
+        uint64_t expected = UINT64_MAX;
+        if (kind == LOSS_FIRST) {
+            expected = now_us + 500;
+            wr64(c + HANDSHAKE + LOSS_TIME, expected);
+        } else if (kind == EARNED || kind == WIDENED) {
+            expected = pto;
+        }
+        wr64(c + TX_BYTES, sent);
+        wr64(c + LOSS_AT, UINT64_MAX);
+        wr64(c + PTO_COUNT, 0);
+        e = ev_add(&nodes[1], QUIC_EVENT_DATAGRAM, 64 + SHORT_LEN);
+        wr64(e + 16, 1);
+        memcpy(e + 24, &nodes[0].addr, 32);
+        wr64(e + 56, SHORT_LEN);
+        e[64] = 0x40;
+        memcpy(e + 65, c + LCID, 8);
+        if (kind == UNMATCHED) e[72] ^= 1;
+        if (kind == OVERDUE) now_us = pto + 2 * period;
+        node_step(1);
+        check(rd64(c + RX_BYTES) == rx + (kind == UNMATCHED ? 0 : SHORT_LEN),
+              "only an attributable datagram increases received bytes");
+        if (kind == OVERDUE) {
+            check(rd64(c + PTO_COUNT) == 1, "overdue probe handled once in the receiving step");
+        } else {
+            if (rd64(c + LOSS_AT) != expected)
+                fprintf(stderr, "amplification case %d: loss deadline %llu, expected %llu\n",
+                        kind, (unsigned long long)rd64(c + LOSS_AT), (unsigned long long)expected);
+            check(rd64(c + LOSS_AT) == expected, "receiver timer transition");
+            check(rd64(c + PTO_COUNT) == 0, "no premature probe");
+        }
+    }
+}
+
 /* Malformed inputs give their status and change nothing. */
 static void run_errors(void) {
     reset_world();
@@ -1049,6 +1179,7 @@ static const scenario_entry SCENARIOS[] = {
     {"reset", run_reset, 0x9169e100f7a15498ULL},
     {"idle", run_idle, 0x6ea0ce32cdc1aef1ULL},
     {"garbage", run_garbage, 0xc1b107ae09169c51ULL},
+    {"amplification_resume", run_amplification_resume, 0},
     {"errors", run_errors, 0xcbf29ce484222325ULL},
     {"limits", run_limits, 0x4c8e189cb0961f1eULL},
 };
