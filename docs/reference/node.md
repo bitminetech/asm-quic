@@ -1324,19 +1324,27 @@ quic_handle(state, table, stride, slot, handle) -> status
 
 ## Function `quic_conn_handle`
 
-Gives the handle of a connection.
+Writes the handle of a connection to an eight-byte output word.
 
 ### Signature
 
 ```
-quic_conn_handle(conn) -> handle
+quic_conn_handle(state, conn, handle) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
+| `state` | input | pointer to the read-only QUIC state |
+| `conn` | input | pointer to a connection slot in that state |
+| `handle` | output | pointer to a little-endian u64 |
+
+The state and slot must satisfy the connection-table layout produced by
+`quic_layout`. The caller supplies a writable, eight-byte aligned output
+outside the state. The low 32 bits of the output hold the connection index.
+The high 32 bits hold the unsigned generation from the first four bytes of
+the slot. The function returns status 0 for every admitted call.
 
 ### Function never
 
@@ -1344,15 +1352,15 @@ quic_conn_handle(conn) -> handle
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: eight bytes for the x86-64 return address, zero bytes on ARM64 and RISC-V.
+- Retired instructions: 11 on x86-64 and 13 on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_conn_handle`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `conn`.
+- Argument order: `state`, `conn`, `handle`.
 
 ## Function `quic_stream_handle`
 
