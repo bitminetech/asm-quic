@@ -9,6 +9,8 @@ open Quic.RISCV64.LinuxRAM
 def scalar : instruction → SailM ExecutionResult
   | .LOAD (imm, src, dst, unsigned, width) => execute_LOAD imm src dst unsigned width
   | .STORE (imm, src, dst, width) => execute_STORE imm src dst width
+  | .JAL (offset, dst) => execute_JAL offset dst
+  | .JALR (offset, src, dst) => execute_JALR offset src dst
   | _ => pure (.Illegal_Instruction ())
 
 def fetchedStep : SailM Bool := do
@@ -70,5 +72,16 @@ def ByteLoadExpected : Prop :=
     (wX_bits (.Regidx 15) (byte.zeroExtend 64)).run staged = .ok () loaded →
     loaded.regs.get? .nextPC = some (pc + 4#64) →
     fetchedStep.run s = .ok true (put loaded .PC (pc + 4#64))
+
+def ReturnExpected : Prop :=
+  ∀ (mapping : LinuxMapping) (s : RAMMachine) (pc target : Address),
+    s.regs.get? .PC = some pc →
+    s.regs.get? .x1 = some target →
+    Sail.BitVec.access pc 0 = 0#1 → Sail.BitVec.access target 0 = 0#1 →
+    s.regs.get? .misa = some 0x800000000014112d#64 →
+    s.regs.get? .senvcfg = some 0#64 → s.regs.get? .menvcfg = some 0#64 →
+    s.regs.get? .cur_privilege = some .User →
+    InitialFetchGranules mapping s pc (halfword 48) (halfword 50) →
+    fetchedStep.run s = .ok true (put (put s .nextPC target) .PC target)
 
 end Quic.Copy.RISCV64
