@@ -699,26 +699,48 @@ LOCAL_FUNCTION quic_maybe_key_update
     cmp     x9, x10
     b.lo    9f
     bl      quic_key_update
+    mov     x0, x19
+    add     x1, x27, #ST_NOW
     bl      quic_phase_start
 9:  LEAVE   0
 END_FUNCTION quic_maybe_key_update
 
-/*
- * quic_phase_start(): after a key update: our first packet number of the new
- * phase, and the previous receive keys stay for 3 PTO. x19 the connection.
- */
+/* Publish the first local packet number and the previous receive-key deadline. */
 LOCAL_FUNCTION quic_phase_start
-    ENTER   16
-    ldr     x9, [x19, #(C_SPACES + 2 * SP_SIZE + SP_NEXT_PN)]
-    str     x9, [x19, #C_PHASE_FIRST]
-    mov     x0, x19
-    mov     x1, #SPACE_APP
-    PTO_PERIOD x1
-    PTO_TRIPLE
-    ldr     x9, [x27, #ST_NOW]
-    PTO_DEADLINE x9
-    str     x9, [x19, #C_PREV_UNTIL]
-    LEAVE   16
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    mov     x9, #SPACE_APP
+    str     x9, [sp, #32]
+    ldr     x10, [x0, #(C_SPACES + SPACE_APP * SP_SIZE + SP_NEXT_PN)]
+    str     x10, [x0, #C_PHASE_FIRST]
+    add     x1, sp, #32
+    add     x2, sp, #40
+    bl      quic_pto_period
+    cbnz    x0, 1f
+    ldr     x10, [sp, #40]
+    ldr     x1, [sp, #24]
+    ldr     x9, [x1]
+    adds    x9, x9, x10
+    b.cs    1f
+    adds    x9, x9, x10
+    b.cs    1f
+    adds    x9, x9, x10
+    b.cs    1f
+    cmn     x9, #1
+    b.ne    2f
+1:  mov     x9, #(NONE - 1)
+2:  ldr     x1, [sp, #16]
+    str     x9, [x1, #C_PREV_UNTIL]
+    mov     x0, #QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_phase_start
 
 /*

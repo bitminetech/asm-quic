@@ -620,6 +620,8 @@ LOCAL_FUNCTION quic_packet_in
     cmp     %rcx, %rax
     jbe     2f
 1:  call    quic_key_update                 /* the peer moved to the next key phase */
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_phase_start
     mov     SC_PKT_RESULT(%r14), %rax
     mov     %rax, C_PHASE_PN(%rbx)

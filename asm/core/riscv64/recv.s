@@ -630,6 +630,8 @@ LOCAL_FUNCTION quic_packet_in
     beq     t1, t2, 1f
     bgeu    t1, t0, 2f
 1:  call    quic_key_update                 # the peer moved to the next key phase
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_phase_start
     ld      t0, SC_PKT_RESULT(s10)
     SDX     t0, s1, C_PHASE_PN

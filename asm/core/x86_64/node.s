@@ -658,25 +658,47 @@ LOCAL_FUNCTION quic_maybe_key_update
     cmp     C_PHASE_FIRST(%rbx), %rax
     jb      9f
     call    quic_key_update
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
     call    quic_phase_start
 9:  UNFRAME
 END_FUNCTION quic_maybe_key_update
 
-/*
- * quic_phase_start(): after a key update: our first packet number of the new
- * phase, and the previous receive keys stay for 3 PTO. rbx the connection.
- */
+/* Publish the first local packet number and the previous receive-key deadline. */
 LOCAL_FUNCTION quic_phase_start
-    ENTER   16
-    mov     (C_SPACES + 2 * SP_SIZE + SP_NEXT_PN)(%rbx), %rax
-    mov     %rax, C_PHASE_FIRST(%rbx)
-    mov     %rbx, %rdi
-    mov     $SPACE_APP, %esi
-    PTO_PERIOD %rsi
-    PTO_TRIPLE
-    PTO_DEADLINE ST_NOW(%r15)
-    mov     %rax, C_PREV_UNTIL(%rbx)
-    LEAVE   16
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    movq    $SPACE_APP, 16(%rsp)
+    mov     (C_SPACES + SPACE_APP * SP_SIZE + SP_NEXT_PN)(%rdi), %rax
+    mov     %rax, C_PHASE_FIRST(%rdi)
+    lea     16(%rsp), %rsi
+    lea     24(%rsp), %rdx
+    call    quic_pto_period
+    test    %rax, %rax
+    jnz     1f
+    mov     24(%rsp), %rax
+    mov     8(%rsp), %rcx
+    mov     (%rcx), %r8
+    add     %rax, %r8
+    jc      1f
+    add     %rax, %r8
+    jc      1f
+    add     %rax, %r8
+    jc      1f
+    cmp     $NONE, %r8
+    jne     2f
+1:  mov     $(NONE - 1), %r8
+2:  mov     0(%rsp), %rdi
+    mov     %r8, C_PREV_UNTIL(%rdi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_phase_start
 
 /*

@@ -678,26 +678,51 @@ LOCAL_FUNCTION quic_maybe_key_update
     LDX     t1, s1, C_PHASE_FIRST
     bltu    t0, t1, 9f
     call    quic_key_update
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
     call    quic_phase_start
 9:  LEAVE   0
 END_FUNCTION quic_maybe_key_update
 
-/*
- * quic_phase_start(): after a key update: our first packet number of the new
- * phase, and the previous receive keys stay for 3 PTO. s1 the connection.
- */
+/* Publish the first local packet number and the previous receive-key deadline. */
 LOCAL_FUNCTION quic_phase_start
-    ENTER   16
-    ld      t0, (C_SPACES + 2 * SP_SIZE + SP_NEXT_PN)(s1)
-    SDX     t0, s1, C_PHASE_FIRST
-    mv      a0, s1
-    li      a1, SPACE_APP
-    PTO_PERIOD a1
-    PTO_TRIPLE
-    ld      t0, ST_NOW(s9)
-    PTO_DEADLINE t0
-    SDX     t0, s1, C_PREV_UNTIL
-    LEAVE   16
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    li      t0, SPACE_APP
+    sd      t0, 24(sp)
+    ld      t0, (C_SPACES + SPACE_APP * SP_SIZE + SP_NEXT_PN)(a0)
+    sd      t0, C_PHASE_FIRST(a0)
+    addi    a1, sp, 24
+    addi    a2, sp, 32
+    call    quic_pto_period
+    bnez    a0, 1f
+    ld      t1, 32(sp)
+    ld      a1, 16(sp)
+    ld      t0, 0(a1)
+    add     t0, t0, t1
+    bltu    t0, t1, 1f
+    add     t0, t0, t1
+    bltu    t0, t1, 1f
+    add     t0, t0, t1
+    bltu    t0, t1, 1f
+    li      t1, NONE
+    bne     t0, t1, 2f
+1:  li      t0, (NONE - 1)
+2:  ld      a1, 8(sp)
+    sd      t0, C_PREV_UNTIL(a1)
+    li      a0, QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_phase_start
 
 /*

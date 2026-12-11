@@ -613,6 +613,8 @@ LOCAL_FUNCTION quic_packet_in
     cmp     x9, x10
     b.ls    2f
 1:  bl      quic_key_update                 /* the peer moved to the next key phase */
+    mov     x0, x19
+    add     x1, x27, #ST_NOW
     bl      quic_phase_start
     ldr     x9, [x28, #SC_PKT_RESULT]
     str     x9, [x19, #C_PHASE_PN]
