@@ -297,4 +297,87 @@ theorem fetched_history_scan (base : Word) (s : State) (rows : List Word) (cutof
         rw [delta, BitVec.ofNat_add, ← BitVec.add_assoc]
         exact outSource
 
+/-- After an ineligible ring record, the linked loop advances to the next
+record and wraps from the trailer address to the ring's first slot. -/
+theorem ring_skip (base : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 160) :
+    ∃ out, ScanSteps (program base) s out ∧ out.mem = s.mem ∧ out.pc = base + 124 ∧
+      out.readReg64 (.gpr 13) = s.readReg64 (.gpr 13) - 1 ∧
+      out.readReg64 (.gpr 12) =
+        if s.readReg64 (.gpr 12) + 128 = s.readReg64 (.gpr 21)
+        then s.readReg64 (.gpr 9) else s.readReg64 (.gpr 12) + 128 := by
+  let candidate := s.readReg64 (.gpr 12) + 128
+  let boundary := s.readReg64 (.gpr 21)
+  let address := if candidate = boundary then s.readReg64 (.gpr 9) else candidate
+  let add : Instr := .addSubImm .W64 .ADD (.gpr 12) (.gpr 12) 128 false
+  let check : Instr := .addSubShift .W64 .SUBS .xzr (.gpr 12) (.gpr 21) .LSL 0
+  let wrap : Instr := .condSelect .W64 .CSEL (.gpr 12) (.gpr 9) (.gpr 12) .EQ
+  let dec : Instr := .addSubImm .W64 .SUB (.gpr 13) (.gpr 13) 1 false
+  let a := (s.writeReg64 (.gpr 12) candidate).advancePC
+  let b := (a.setPState (flags candidate boundary)).advancePC
+  let c := (b.writeReg64 (.gpr 12) address).advancePC
+  let d := (c.writeReg64 (.gpr 13) (s.readReg64 (.gpr 13) - 1)).advancePC
+  have effectAdd : (program base).evalInst add s = a := by
+    simp [add, a, candidate, Program.evalInst, execInstWithSvc, evalAddSub,
+      State.readReg, State.writeReg, addCarry]
+  have effectCmp : (program base).evalInst check a = b := by
+    rw [compare]
+    simp [a, b, boundary, State.readReg64, State.writeReg64, State.advancePC,
+      RegFile.read, RegFile.write]
+  have effectWrap : (program base).evalInst wrap b = c := by
+    have pstate : b.pstate = flags candidate boundary := rfl
+    have head : b.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) := by
+      simp [a, b, State.readReg64, State.writeReg64, State.advancePC, State.setPState,
+        RegFile.read, RegFile.write]
+    have next : b.readReg64 (.gpr 12) = candidate := by
+      simp [a, b, State.readReg64, State.writeReg64, State.advancePC, State.setPState,
+        RegFile.read, RegFile.write]
+    change (b.writeReg64 (.gpr 12) (if ConditionHolds .EQ b.pstate then
+      b.readReg64 (.gpr 9) else b.readReg64 (.gpr 12))).advancePC = _
+    rw [pstate, head, next]
+    change (b.writeReg64 (.gpr 12) (if (flags candidate boundary).z then
+      s.readReg64 (.gpr 9) else candidate)).advancePC = _
+    rw [zeroFlag]
+    by_cases h : candidate = boundary <;> simp [c, address, h]
+  have count : c.readReg64 (.gpr 13) = s.readReg64 (.gpr 13) := by
+    simp [a, b, c, State.readReg64, State.writeReg64, State.advancePC, State.setPState,
+      RegFile.read, RegFile.write]
+  have effectDec : (program base).evalInst dec c = d := by
+    change (c.writeReg64 (.gpr 13)
+      (AddWithCarry64 (c.readReg64 (.gpr 13)) (~~~(1#64)) true).1).advancePC = _
+    rw [subtractOne, count]
+  have aPC : a.pc = base + 164 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have bPC : b.pc = base + 168 := by
+    change a.pc + 4 = _
+    rw [aPC, BitVec.add_assoc]
+    rfl
+  have cPC : c.pc = base + 172 := by
+    change b.pc + 4 = _
+    rw [bPC, BitVec.add_assoc]
+    rfl
+  have dPC : d.pc = base + 176 := by
+    change c.pc + 4 = _
+    rw [cPC, BitVec.add_assoc]
+    rfl
+  have step1 := fetched image running ⟨40, by decide +kernel⟩ pc add (by decide +kernel)
+  have step2 := fetched (state := a) image running ⟨41, by decide +kernel⟩ aPC check (by decide +kernel)
+  have step3 := fetched (state := b) image running ⟨42, by decide +kernel⟩ bPC wrap (by decide +kernel)
+  have step4 := fetched (state := c) image running ⟨43, by decide +kernel⟩ cPC dec (by decide +kernel)
+  have step5 := fetched (state := d) image running ⟨44, by decide +kernel⟩ dPC (.b (-52)) (by decide +kernel)
+  rw [effectAdd] at step1
+  rw [effectCmp] at step2
+  rw [effectWrap] at step3
+  rw [effectDec] at step4
+  change Step (program base) d (d.setPC (d.pc + (-52))) at step5
+  rw [dPC, BitVec.add_assoc] at step5
+  refine ⟨d.setPC (base + 124), .next step1 (.next step2 (.next step3 (.next step4 (.next step5 (.done _))))),
+    rfl, rfl, ?_, ?_⟩
+  · simp [d, State.readReg64, State.writeReg64, State.advancePC, State.setPC, RegFile.read, RegFile.write]
+  · simp [d, c, address, boundary, candidate, State.readReg64, State.writeReg64, State.advancePC,
+      State.setPC, RegFile.read, RegFile.write]
+
 end Quic.HistoryReserve.ARM64
