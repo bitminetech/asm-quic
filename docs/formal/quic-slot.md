@@ -59,5 +59,26 @@ reported only `propext`, `Quot.sound` and `Classical.choice`.
 | ARM64 | `918ae1ec4e54185f2e55dcec06958a08267094a350cf66c7526a416a9f6816fa` |
 | RV64GC | `091cc9616d98080d82a0592eadb55a1cf08c30f77a997696088c011dc926c1ec` |
 
-A full fetched-execution theorem and baseline `equal` are pending on each
-ISA. The documentation table leaves `equal` open.
+The [ARM64 fetched execution](../../lean/Proofs/QuicSlotARM64Run.lean) starts
+from the measured loaded image and uses the pinned decoder and semantics on
+each of the four reachable paths. The complete-run theorem establishes
+existence and uniqueness for the expected retirement count. It checks exact
+retired PCs and effective addresses and widths, status zero, return PC, SP
+and preserved GPRs. The [integration proof](../../lean/Proofs/QuicSlotARM64Integration.lean)
+checks the byte frame, projected state reads and the measured caller
+continuations against the executed result.
+
+The [x86-64 fetched execution](../../lean/Proofs/QuicSlotX86Run.lean) also
+covers all four paths. It checks the retired PCs, access addresses and widths,
+reference output, status zero and preserved registers. The proof includes
+unchanged code bytes and the return address on the stack.
+These additions have the following fresh Lean 4.29.1 replay logs. The exact
+statement and axiom audit used split Expected and candidate source trees.
+
+| Scope | Expected revision | Candidate revision | Log SHA-256 |
+|---|---|---|---|
+| ARM64 fetched run and integration | `59cdfa9` | `a6f977b` | `b8efe87ada9338f074eaaa0ec33a72f8d1a78205817b3af2fc27ce693bb7a977` |
+| x86-64 fetched run | `df4e50d` | `1eb8b65` | `13128b2cb8bb3f65f1f9e153ee86adedb9bc0a578c19f27b39e8efa92b6dc3d5` |
+
+The RV64GC full fetched execution and the seven profile-specific
+baseline `equal` proofs are open.
