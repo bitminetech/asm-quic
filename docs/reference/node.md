@@ -1292,30 +1292,47 @@ Gives the slot index of a connection.
 ### Signature
 
 ```
-quic_conn_index(conn) -> index
+quic_conn_index(table_offset, slot_offset, index) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
+| `table_offset` | input | Aligned little-endian u64 |
+| `slot_offset` | input | Aligned little-endian u64 |
+| `index` | output | Aligned little-endian u64 |
 
-### Function never
+### Returns
 
-- Makes an OS call.
+- `0` for each valid call.
+
+### Caller must
+
+- Supply the connection table offset and the state-relative offset of the beginning of an existing slot in a well-formed state.
+- Keep every complete connection slot within the state extent. The connection slot count is positive and below 65536.
+- Lend readable input words and an exclusive output word disjoint from the state, inputs, executable code and callee stack until return.
+
+### Function does
+
+- Writes the slot offset minus the table offset divided by 2520, using the entire difference as the numerator.
+- Preserves memory outside the output word.
+- Returns after a fixed instruction sequence.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Uses 8 stack bytes on x86-64 including the return address, and 0 on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_conn_index`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `conn`.
+- Role L0.
+- Local symbol `quic_conn_index`.
+- Uses the core ABI in Section 6 of ARCHITECTURE.md.
+- Receives `table_offset`, `slot_offset`, and `index` as pointers in that order.
+
+### Reference
+
+- [Lean connection index](../../lean/Reference/QuicConnIndex.lean).
 
 ## Function `quic_conn_at`
 
