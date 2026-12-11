@@ -1424,10 +1424,8 @@ LOCAL_FUNCTION quic_on_crypto
     cmp     x26, #CRYPTO_ROOM
     b.hi    6f
     cbz     x23, 8f
-    ldr     x9, [x20, #SP_CRX_NR]           /* a fifth separate range does not fit */
-    and     x9, x9, #0xFF
-    cmp     x9, #4
-    b.lo    3f
+    ldrb    w9, [x20, #SP_CRX_NR]           /* count is 0..4; a fifth separate range does not fit */
+    tbz     w9, #2, 3f
     /* Borrow SPACE_PTR's dead locals and the first COPY_BYTES word. */
     add     x0, x20, #SP_CRX_NR
     stp     x21, x26, [sp, #96]
