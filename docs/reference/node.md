@@ -1339,6 +1339,14 @@ quic_conn_at(table_offset, index, slot_offset) -> status
 - Receives `table_offset`, `index` and `slot_offset` as pointers in that order.
 - The caller adds the resulting offset to its preserved state base before accessing the slot.
 
+### Reference
+
+- [Lean connection-slot offset](../../lean/Reference/QuicConnAt.lean).
+
+### Proofs
+
+- [Linked development `equal` evidence](../formal/quic-conn-at.md) for all seven profiles.
+
 ## Function `quic_stream_at`
 
 Finds the state-relative byte offset of an existing stream slot.
