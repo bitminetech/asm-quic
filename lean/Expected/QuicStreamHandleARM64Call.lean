@@ -72,6 +72,7 @@ def Correct (os : OS) (outer inner : Load os.profile) (s : State) (events : List
   t.mem = (savedMemory s).write64 (argument s 2) (expectedResult s) ∧
   (∀ i : BitVec 5, i ≠ 0 → i ≠ 1 → i ≠ 2 → i ≠ 3 → i ≠ 4 → i ≠ 5 →
     i ≠ 6 → i ≠ 7 → i ≠ 8 → i ≠ 9 → t.regs.read i = s.regs.read i) ∧
+  Quic.Handle.ARM64.ambient t = Quic.Handle.ARM64.ambient s ∧
   (∀ i < 8, t.mem.read8 (atOffset (argument s 2) i) =
     ((expectedResult s) >>> (8 * i)).setWidth 8) ∧
   (∀ a, (∀ i < 32, a ≠ atOffset (frame s) i) → (∀ i < 8, a ≠ atOffset (argument s 2) i) →
@@ -81,5 +82,118 @@ def CompleteExpected (os : OS) : Prop :=
   ∀ outer inner s, Entry os outer inner s →
     (∃ t, Invocation os outer inner s (CallTrace os outer inner s) t) ∧
     ∀ es t, Invocation os outer inner s es t → Correct os outer inner s es t
+
+def All (os : OS) (p : ∀ (_outer _inner : Load os.profile), State → List Quic.Handle.Registered.TraceEvent → State → Prop) :
+    Prop :=
+  ∀ outer inner s es t, Entry os outer inner s → Invocation os outer inner s es t → p outer inner s es t
+
+def Effects (s t : State) : Prop :=
+  ∀ a, (∀ i < 32, a ≠ atOffset (frame s) i) →
+    (∀ i < 8, a ≠ atOffset (argument s 2) i) → t.mem.read8 a = s.mem.read8 a
+
+def Output (s t : State) : Prop :=
+  ∀ i < 8, t.mem.read8 (atOffset (argument s 2) i) =
+    ((expectedResult s) >>> (8 * i)).setWidth 8
+
+def PreservedRegisters (s t : State) : Prop :=
+  ∀ i : BitVec 5, i ≠ 0 → i ≠ 1 → i ≠ 2 → i ≠ 3 → i ≠ 4 → i ≠ 5 →
+    i ≠ 6 → i ≠ 7 → i ≠ 8 → i ≠ 9 → t.regs.read i = s.regs.read i
+
+def Abi {os : OS} (outer : Load os.profile) (s t : State) : Prop :=
+  t.status = .Running ∧ t.pc = outer.actualCall + 4 ∧ t.sp = s.sp ∧
+    PreservedRegisters s t ∧ Quic.Handle.ARM64.ambient t = Quic.Handle.ARM64.ambient s
+
+def Permitted (permit : Address → Nat → Bool) (a : Address) (n : Nat) : Prop :=
+  if n = 16 then permit a 8 = true ∧ permit (a + 8#64) 8 = true else permit a n = true
+
+def MappedEvents (s : State) (events : List Quic.Handle.Registered.TraceEvent) : Prop :=
+  ∀ event ∈ events,
+    s.mem.canExec event.1 4 = true ∧
+    (∀ a n, event.2.1 = some (a, n) → Permitted s.mem.canRead a n) ∧
+    (∀ a n, event.2.2 = some (a, n) → Permitted s.mem.canWrite a n)
+
+def WrittenWithin (s : State) (events : List Quic.Handle.Registered.TraceEvent) : Prop :=
+  ∀ event ∈ events, ∀ a n, event.2.2 = some (a,n) →
+    ∀ i < n, (∃ j < 32, atOffset a i = atOffset (frame s) j) ∨
+      (∃ j < 8, atOffset a i = atOffset (argument s 2) j)
+
+def Interaction (os : OS) : Prop :=
+  ∀ outer inner s es t, Entry os outer inner s → Invocation os outer inner s es t →
+    WrittenWithin s es ∧ es = CallTrace os outer inner s
+
+def PublicInputs {os : OS} (outer inner : Load os.profile) (s : State) :=
+  (outer.actualEntry, outer.actualCall, inner.actualEntry, argument s 0, argument s 1, argument s 2, s.sp)
+
+def SamePublic (os : OS) : Prop :=
+  ∀ (outer inner : Load os.profile) s other,
+    PublicInputs outer inner s = PublicInputs outer inner other →
+    CallTrace os outer inner s = CallTrace os outer inner other
+
+def Timing (os : OS) : Prop :=
+  ∀ (cost : Quic.Handle.Registered.TraceEvent → Nat) (outer inner : Load os.profile) s other,
+    PublicInputs outer inner s = PublicInputs outer inner other →
+    ((CallTrace os outer inner s).map cost).sum = ((CallTrace os outer inner other).map cost).sum
+
+def CalleeCondition (os : OS) : Prop :=
+  ∀ outer inner s, Entry os outer inner s → ∃ first,
+    Fetched (program outer.actualEntry) s (setupTrace outer.actualEntry s) first ∧
+    first.pc = inner.actualEntry ∧ first.status = .Running ∧
+    Quic.Handle.ARM64.HasImage inner.actualEntry first.mem ∧
+    argument first 30 = inner.actualCall + 4 ∧
+    argument first 0 = argument s 0 ∧ argument first 1 = argument s 0 + 928 ∧
+    argument first 2 = frame s + 24#64 ∧ argument first 3 = frame s + 16#64 ∧
+    argument first 4 = argument s 2 ∧ (Quic.Handle.ARM64.input first).stride = 352
+
+def Loaded (os : OS) : Prop :=
+  ∀ outer inner s, Entry os outer inner s →
+    outer.actualCall + outer.displacement = outer.actualEntry ∧
+    inner.actualCall + inner.displacement = inner.actualEntry ∧
+    outer.actualEntry + BitVec.ofNat 64 (Linked.calleeCall os.profile) +
+      Linked.branchDelta os.profile (Linked.nestedBytes os.profile) = inner.actualEntry
+
+def Execution (os : OS) : Prop :=
+  (∀ outer inner s, Entry os outer inner s →
+    ∃ t, Invocation os outer inner s (CallTrace os outer inner s) t) ∧
+  All os (fun _ _ _ es _ => es.length = 30)
+
+def Requirements (os : OS) : Quic.Baseline.Requirements where
+  image := Linked.image os.profile
+  referenceStatus := All os fun _ _ s _ t =>
+    argument t 0 = (Quic.StreamHandle.run (outerInput s).table (outerInput s).slot (outerInput s).generation).1
+  sufficientCapacity := All os fun _ _ _ _ t => argument t 0 ≠ 1
+  referenceOutput := All os fun _ _ s _ t => Output s t
+  priorContentsIndependent := All os fun _ _ s _ t => ∀ input, outerInput s = input →
+    ∀ i < 8, t.mem.read8 (atOffset (argument s 2) i) =
+      ((Quic.StreamHandle.result input.table input.slot input.generation >>> (8 * i))).setWidth 8
+  rollback := All os fun _ _ s _ t => argument t 0 ≠ 0 → t.mem = s.mem
+  commitPropagation := All os fun _ _ s _ t => argument t 0 = 0 ∧ Output s t ∧ Effects s t
+  memoryBounds := ∀ outer inner s es t, Entry os outer inner s →
+    Invocation os outer inner s es t → MappedEvents s es ∧ Effects s t
+  resourceOwnership := Interaction os
+  lifetime := Execution os ∧ Interaction os
+  noBorrowedPendingAccess := Interaction os
+  cancellationSafety := Interaction os
+  noDoubleRelease := Interaction os
+  transferredObligations := Interaction os
+  calleePreconditions := CalleeCondition os
+  callingConvention := Loaded os ∧ All os (fun outer _ s _ t => Abi outer s t)
+  concurrency := Interaction os
+  memoryOrdering := Interaction os
+  terminationAndBounds := Execution os
+  progressAssumptions := Execution os ∧ CalleeCondition os
+  confidentialityClassification := SamePublic os
+  publicControlAndAddresses := (All os fun outer inner s es _ => es = CallTrace os outer inner s) ∧ SamePublic os
+  callerConfidentialityObligations := SamePublic os
+  timingModel := Timing os
+  permittedDisclosure := All os fun _ _ s _ t => argument t 0 = 0 ∧ Output s t ∧ Effects s t
+  otherTimingClaims := Timing os
+  interactionReference := Interaction os
+  effectPaths := Interaction os
+  queuedOwnership := Interaction os
+  integrationClaims := Loaded os ∧ CalleeCondition os
+
+def LinuxExpected : Prop := Equal (Requirements .linux)
+def WindowsExpected : Prop := Equal (Requirements .windows)
+def MacosExpected : Prop := Equal (Requirements .macos)
 
 end Quic.StreamHandle.ARM64

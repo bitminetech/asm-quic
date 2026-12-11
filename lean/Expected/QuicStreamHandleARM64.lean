@@ -67,6 +67,7 @@ def SetupExpected : Prop :=
     argument t 0 = argument s 0 ∧ argument t 1 = argument s 0 + 928 ∧
     argument t 2 = frame s + 24 ∧ argument t 3 = frame s + 16 ∧
     argument t 4 = argument s 2 ∧ argument t 29 = frame s ∧ argument t 30 = base + 44 ∧
+    Quic.Handle.ARM64.ambient t = {Quic.Handle.ARM64.ambient s with sp := frame s} ∧
     ∀ i : BitVec 5, i ≠ 1 → i ≠ 2 → i ≠ 3 → i ≠ 4 → i ≠ 9 → i ≠ 29 → i ≠ 30 →
       t.regs.read i = s.regs.read i
 
@@ -87,6 +88,7 @@ def FinishExpected : Prop :=
     t.status = .Running ∧ t.sp = s.sp + 32 ∧ t.pc = s.mem.read64 (s.sp + 8) ∧
     t.mem = s.mem ∧ argument t 29 = s.mem.read64 s.sp ∧
     argument t 30 = s.mem.read64 (s.sp + 8) ∧
+    Quic.Handle.ARM64.ambient t = {Quic.Handle.ARM64.ambient s with sp := s.sp + 32} ∧
     ∀ i : BitVec 5, i ≠ 29 → i ≠ 30 → t.regs.read i = s.regs.read i
 
 end Quic.StreamHandle.ARM64
