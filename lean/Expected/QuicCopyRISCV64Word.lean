@@ -9,6 +9,8 @@ open Quic.RISCV64.LinuxRAM
 def scalar : instruction → SailM ExecutionResult
   | .LOAD (imm, src, dst, unsigned, width) => execute_LOAD imm src dst unsigned width
   | .STORE (imm, src, dst, width) => execute_STORE imm src dst width
+  | .RTYPE (rhs, lhs, dst, op) => execute_RTYPE rhs lhs dst op
+  | .BTYPE (offset, rhs, lhs, op) => execute_BTYPE offset rhs lhs op
   | .ITYPE (imm, src, dst, op) => execute_ITYPE imm src dst op
   | .JAL (offset, dst) => execute_JAL offset dst
   | .JALR (offset, src, dst) => execute_JALR offset src dst
@@ -116,5 +118,54 @@ def SuccessExpected : Prop :=
     InitialFetchGranules mapping s pc (halfword 46) (halfword 48) →
     let next := pc + 2#64
     fetchedStep.run s = .ok true (put (put (put s .nextPC next) .x10 0) .PC next)
+
+structure Live (mapping : LinuxMapping) (s : RAMMachine) (pc : Address) (offset : Nat) : Prop where
+  atPC : s.regs.get? .PC = some pc
+  aligned : Sail.BitVec.access pc 0 = 0#1
+  misa : s.regs.get? .misa = some 0x800000000014112d#64
+  supervisor : s.regs.get? .senvcfg = some 0#64
+  machine : s.regs.get? .menvcfg = some 0#64
+  user : s.regs.get? .cur_privilege = some .User
+  image : InitialFetchGranules mapping s pc (halfword offset) (halfword (offset + 2))
+
+def JumpExpected : Prop :=
+  ∀ (mapping : LinuxMapping) (s : RAMMachine) (pc : Address) (offset : Nat) (delta : Address),
+    (offset = 26 ∧ delta = -14 ∨ offset = 44 ∧ delta = -16) →
+    Live mapping s pc offset →
+    Sail.BitVec.access (pc + delta) 0 = 0#1 →
+    fetchedStep.run s = .ok true (put (put s .nextPC (pc + delta)) .PC (pc + delta))
+
+def SetupExpected : Prop :=
+  (∀ (mapping : LinuxMapping) (s : RAMMachine) (pc a b : Address),
+    Live mapping s pc 2 → s.regs.get? .x10 = some a → s.regs.get? .x11 = some b →
+    fetchedStep.run s =
+      .ok true (put (put (put s .nextPC (pc + 4#64)) .x13 (a ||| b)) .PC (pc + 4#64))) ∧
+  (∀ (mapping : LinuxMapping) (s : RAMMachine) (pc a : Address),
+    Live mapping s pc 6 → s.regs.get? .x13 = some a →
+    fetchedStep.run s =
+      .ok true (put (put (put s .nextPC (pc + 2#64)) .x13 (a &&& 7)) .PC (pc + 2#64))) ∧
+  (∀ (mapping : LinuxMapping) (s : RAMMachine) (pc : Address),
+    Live mapping s pc 10 →
+    fetchedStep.run s =
+      .ok true (put (put (put s .nextPC (pc + 2#64)) .x14 8) .PC (pc + 2#64)))
+
+def branchResult (s : RAMMachine) (pc : Address) (width : Nat) (offset : Address) (taken : Bool) :
+    RAMMachine :=
+  let next := if taken then pc + offset else pc + BitVec.ofNat 64 width
+  put (put s .nextPC next) .PC next
+
+def BranchExpected : Prop :=
+  (∀ (mapping : LinuxMapping) (s : RAMMachine) (pc alignment : Address),
+    Live mapping s pc 8 → s.regs.get? .x13 = some alignment →
+    Sail.BitVec.access (pc + 20#64) 0 = 0#1 →
+    fetchedStep.run s = .ok true (branchResult s pc 2 20 (alignment != 0))) ∧
+  (∀ (mapping : LinuxMapping) (s : RAMMachine) (pc count width : Address),
+    Live mapping s pc 12 → s.regs.get? .x12 = some count → s.regs.get? .x14 = some width →
+    Sail.BitVec.access (pc + 16#64) 0 = 0#1 →
+    fetchedStep.run s = .ok true (branchResult s pc 4 16 (decide (count.toNat < width.toNat)))) ∧
+  (∀ (mapping : LinuxMapping) (s : RAMMachine) (pc count : Address),
+    Live mapping s pc 28 → s.regs.get? .x12 = some count →
+    Sail.BitVec.access (pc + 18#64) 0 = 0#1 →
+    fetchedStep.run s = .ok true (branchResult s pc 2 18 (count == 0)))
 
 end Quic.Copy.RISCV64
