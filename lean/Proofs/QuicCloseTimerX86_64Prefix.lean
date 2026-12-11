@@ -251,7 +251,7 @@ private theorem prefixExec (base : Word) (s : Cpu) (r w x : Word → Prop) (entr
     Fetched base s (prefixTrace base s) (atPrefix base s 8) := by
   have startPc : s.rip = address base 0 := by simpa [address] using entry.ip
   have target : canonical (ptoBase base) = true := by simpa [address] using entry.ptoCanonical 0 (by decide)
-  have jump : address base 43 + 5#64 + (-0x170 : Word) = ptoBase base := by
+  have jump : address base 43 + 5#64 + (-0x160 : Word) = ptoBase base := by
     unfold address ptoBase
     bv_omega
   have frame (d : Nat) : s.regs.rsp - 40 + BitVec.ofNat 64 d =
@@ -302,14 +302,14 @@ private theorem prefixExec (base : Word) (s : Cpu) (r w x : Word → Prop) (entr
       refine (leaStep (atPrefix base s 6) .rdx 24 entry.live).trans ?_
       change (((atPrefix base s 6).setReg .q .rdx (s.regs.rsp - 40 + BitVec.ofNat 64 24)).setRip (address base 38 + 5#64)) = _; rw [frame 24, sumAddr]; rfl)
   have a7 := fetched base 43 (atPrefix base s 7) (atPrefix base s 8)
-    ⟨.call (.rel (-0x170)), 5⟩ (address base 43, none, some (stackBase s, 8))
+    ⟨.call (.rel (-0x160)), 5⟩ (address base 43, none, some (stackBase s, 8))
     (timerSame base s r w x entry 4) entry.live rfl (by decide) (by decide)
     (by change (address base 43, none, some (s.regs.rsp - 40 - 8, 8)) = _; rw [subFrame]) (by
-      have c : canonical ((atPrefix base s 7).rip + 5#64 + (-0x170 : Word)) = true := by
-        change canonical (address base 43 + 5#64 + (-0x170 : Word)) = true
+      have c : canonical ((atPrefix base s 7).rip + 5#64 + (-0x160 : Word)) = true := by
+        change canonical (address base 43 + 5#64 + (-0x160 : Word)) = true
         rwa [jump]
-      rw [call_effect (atPrefix base s 7) (-0x170) entry.live c]
-      change {(atPrefix base s 7) with regs := ((atPrefix base s 7).regs.set .rsp (s.regs.rsp - 40 - 8)), mem := (spill base s 4).writeSize .q (s.regs.rsp - 40 - 8) (address base 43 + 5#64), rip := address base 43 + 5#64 + (-0x170 : Word)} = _
+      rw [call_effect (atPrefix base s 7) (-0x160) entry.live c]
+      change {(atPrefix base s 7) with regs := ((atPrefix base s 7).regs.set .rsp (s.regs.rsp - 40 - 8)), mem := (spill base s 4).writeSize .q (s.regs.rsp - 40 - 8) (address base 43 + 5#64), rip := address base 43 + 5#64 + (-0x160 : Word)} = _
       rw [subFrame, jump, continuationPc]
       rfl)
   exact append a0 (append a1 (append a2 (append a3 (append a4 (append a5 (append a6 a7))))))
