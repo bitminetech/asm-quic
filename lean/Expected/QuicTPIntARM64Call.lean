@@ -18,8 +18,8 @@ structure CallEntry (base : Word) (s : State) : Prop extends PrefixEntry base s 
   outputAlignment : (ptr s 3).toNat % 8 = 0
   idBound : (s.mem.read64 (ptr s 0)).toNat < 2^62
 
-def CallExpected : Prop :=
-  ∀ (base : Word) (s : State) (e : CallEntry base s),
+def CallAtExpected (base : Word) : Prop :=
+  ∀ (s : State) (e : CallEntry base s),
     let id := UInt64.ofBitVec (s.mem.read64 (ptr s 0))
     let value := UInt64.ofBitVec (s.mem.read64 (ptr s 1))
     let available := UInt64.ofBitVec (s.mem.read64 (ptr s 2))
@@ -50,5 +50,7 @@ def CallExpected : Prop :=
           t.mem.cells p = s.mem.cells p)) ∧
       Quic.TPInt.result ⟨id.toNat, e.idBound⟩ ⟨value.toNat, e.valueBound⟩ available =
         (if available.toNat < wire.length then .error 1 else .ok wire)
+
+def CallExpected : Prop := ∀ base, CallAtExpected base
 
 end Quic.TPInt.ARM64
