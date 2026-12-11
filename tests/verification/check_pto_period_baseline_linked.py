@@ -16,13 +16,13 @@ sys.path.insert(0, str(RUNNER))
 from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 
 SYMBOL = "quic_pto_period"
-SIZES = {"x86_64": 115, "arm64": 124, "riscv64": 100}
+SIZES = {"x86_64": 108, "arm64": 124, "riscv64": 100}
 CALLERS = {
     "quic_close_timer": 1, "quic_idle_reset": 1, "quic_phase_start": 1,
     "quic_set_loss_timer": 2, "quic_on_loss_timer": 1,
 }
 LEAF_MNEMONICS = {
-    "x86_64": set("movq movl cmpq ja jne jb shrq shlq cmovbq cmovaq addq xorl retq".split()),
+    "x86_64": set("movq movl cmpq ja jae jne jb shrq shlq cmovbq addq xorl retq".split()),
     "arm64": set("ldr str cmp b.hi b.ne b.hs cbnz lsr lsl mov csel adds ret".split()),
     "riscv64": set("ld li bltu addi srli bnez mv slli lui add bgeu bne sd sll srl ret".split()),
 }

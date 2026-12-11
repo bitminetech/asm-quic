@@ -27,21 +27,21 @@ from check_pto_period_baseline_linked import check  # noqa: E402
 
 MODELS = {
     "arm64": ("ARM64", "imageBytes", [
-        "QuicPTOPeriodARM64Invalid", "QuicPTOPeriodARM64Success", "QuicPTOPeriodARM64Equal",
-    ], "(List.range Quic.PTOPeriod.ARM64.words.length).map (· * 4)"),
+        "QuicPTOPeriodUncappedARM64Invalid", "QuicPTOPeriodUncappedARM64Success", "QuicPTOPeriodUncappedARM64Equal",
+    ], "(List.range Quic.PTOPeriodUncapped.ARM64.words.length).map (· * 4)"),
     "x86_64": ("X86_64", "byteImage", [
-        "QuicPTOPeriodX86_64Invalid", "QuicPTOPeriodX86_64Full", "QuicPTOPeriodX86_64Equal",
-    ], """((List.range Quic.PTOPeriod.X86_64.byteImage.length).foldl
+        "QuicPTOPeriodUncappedX86_64Invalid", "QuicPTOPeriodUncappedX86_64Full", "QuicPTOPeriodUncappedX86_64Equal",
+    ], """((List.range Quic.PTOPeriodUncapped.X86_64.byteImage.length).foldl
       (fun (next, offsets) i =>
         if next = i then
-          match Quic.PTOPeriod.X86_64.decodeFull (Quic.PTOPeriod.X86_64.byteImage.drop i) with
+          match Quic.PTOPeriodUncapped.X86_64.decodeFull (Quic.PTOPeriodUncapped.X86_64.byteImage.drop i) with
           | some instruction => (i + instruction.len, offsets ++ [i])
           | none => (next, offsets)
         else (next, offsets)) (0, [])).2"""),
     "riscv64": ("RISCV64", "bytes", [
-        "RISCV64LinuxRAM", "RISCV64StableRAM", "RISCV64WordRAM", "QuicPTOPeriodRISCV64Invalid",
-        "QuicPTOPeriodRISCV64Variance", "QuicPTOPeriodRISCV64Remaining", "QuicPTOPeriodRISCV64Equal",
-    ], "Quic.PTOPeriod.RISCV64.allOffsets"),
+        "RISCV64LinuxRAM", "RISCV64StableRAM", "RISCV64WordRAM", "QuicPTOPeriodUncappedRISCV64Invalid",
+        "QuicPTOPeriodUncappedRISCV64Variance", "QuicPTOPeriodUncappedRISCV64Remaining", "QuicPTOPeriodUncappedRISCV64Equal",
+    ], "Quic.PTOPeriodUncapped.RISCV64.allOffsets"),
 }
 CHECKERS = (
     "verification/check_pto_period_baseline.py", "verification/check_pto_period_baseline_linked.py",
@@ -66,10 +66,10 @@ def extract_registration(lean, temp, expected_module, prefix, image_name, model,
         if target.endswith(f"-{model}"):
             roster += (
                 f'#eval IO.FS.writeFile "{target}.txt" (reprStr '
-                f'((Quic.PTOPeriod.Registered.entry .{profile}).toNat, '
-                f'(Quic.PTOPeriod.Registered.incoming .{profile}).map (fun s => '
+                f'((Quic.PTOPeriodUncapped.Registered.entry .{profile}).toNat, '
+                f'(Quic.PTOPeriodUncapped.Registered.incoming .{profile}).map (fun s => '
                 f'(s.offset, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), '
-                f'({sites}), (Quic.PTOPeriod.Registered.fetchTail .{profile}).map UInt8.toNat))\n'
+                f'({sites}), (Quic.PTOPeriodUncapped.Registered.fetchTail .{profile}).map UInt8.toNat))\n'
             )
     extract.write_text(f'import {expected_module}\n'
                        f'#eval IO.FS.writeBinFile "model.bin" ⟨({prefix}.{image_name}).toArray⟩\n'
@@ -117,13 +117,13 @@ def replay(args, seal, runners, model):
     suffix, image_name, prerequisites, sites = MODELS[model]
     trusted = (args.trusted / model).resolve(strict=True)
     require(digest_tree(trusted) == seal["oleans"][model], f"trusted olean closure differs for {model}")
-    baseline = f"QuicPTOPeriod{suffix}Baseline"
+    baseline = f"QuicPTOPeriodUncapped{suffix}Baseline"
     expected_module = f"Expected.{baseline}"
     proof_module = f"Proofs.{baseline}"
-    prefix = f"Quic.PTOPeriod.{suffix}"
+    prefix = f"Quic.PTOPeriodUncapped.{suffix}"
     lean = args.lean_bin
     candidate = [f"Proofs/{name}" for name in (
-        "QuicPTOPeriodLinked", "QuicPTOPeriodReference", "QuicPTOPeriodBaseline",
+        "QuicPTOPeriodUncappedLinked", "QuicPTOPeriodUncappedReference", "QuicPTOPeriodUncappedBaseline",
         *prerequisites, baseline,
     )]
     with tempfile.TemporaryDirectory(prefix=f"quic-pto-period-{model}-") as scratch:
@@ -173,7 +173,7 @@ def main():
     seal = json.loads(args.seal.read_bytes())
     require(digest_file(args.runners) == seal["runners_sha256"], "external runner manifest digest mismatch")
     runners = json.loads(args.runners.read_bytes())
-    require(runners["source_commit"] == "47b596923ef6bf136e0a09ae2b6845a770a0a670",
+    require(runners["source_commit"] == "a3a2ce1e5357dd892f072f7cb5f49ba41f030b33",
             "unexpected integrated runner source")
     require(set(runners["artifacts"]) == TARGETS, "expected exactly the seven registered target profiles")
     require(runners["build_class"] == "development", "unexpected runner build class")

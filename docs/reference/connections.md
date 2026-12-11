@@ -305,7 +305,8 @@ quic_pto_period(conn, space, period) -> status
 
 - Adds smoothed RTT and the greater of four times RTT variance and 1,000 microseconds.
 - Includes the peer's maximum ACK delay only for Application.
-- Doubles the sum once per consecutive PTO, up to the existing backoff limit of 16 doublings.
+- Multiplies the sum by two raised to the full consecutive PTO count. Counts of 64 or greater always exceed the duration range because the base period is at least 1,000 microseconds.
+- Connections can disable idle timeout or negotiate a timeout longer than 131 seconds.
 - Checks representability across the full unsigned 64-bit input range. A first RTT sample can come from a difference of 64-bit timestamps, so the interface does not assume that RTT estimates fit a smaller type.
 - Reads only the space word and the necessary connection fields `C_RTT_VAR`, `C_RTT_SMOOTH`, `C_P_ACK_DELAY`, and `C_PTO_COUNT`. Timing fields and packet-number space are public for the control-flow and memory-access trace.
 
@@ -335,7 +336,7 @@ quic_pto_period(conn, space, period) -> status
 ### Reference
 
 - [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1).
-- [Lean reference](../../lean/Reference/QuicPTOPeriod.lean).
+- [Lean reference](../../lean/Reference/QuicPTOPeriodUncapped.lean).
 
 ### Proofs
 
@@ -343,9 +344,9 @@ The registered proof ID is `equal`. The profiles use the library core ABI inside
 
 | ISA | OS and boundary | Expected Lean statements |
 | --- | --- | --- |
-| ARM64 | Linux ELF, macOS Mach-O, Windows PE | [`LinuxBaseline`, `MacosBaseline`, `WindowsBaseline`](../../lean/Expected/QuicPTOPeriodARM64Baseline.lean) |
-| x86-64 | Linux ELF, macOS Mach-O, Windows PE | [`LinuxBaseline`, `MacosBaseline`, `WindowsBaseline`](../../lean/Expected/QuicPTOPeriodX86_64Baseline.lean) |
-| RISC-V RV64GC | Linux ELF | [`LinuxBaseline`](../../lean/Expected/QuicPTOPeriodRISCV64Baseline.lean) |
+| ARM64 | Linux ELF, macOS Mach-O, Windows PE | [`LinuxBaseline`, `MacosBaseline`, `WindowsBaseline`](../../lean/Expected/QuicPTOPeriodUncappedARM64Baseline.lean) |
+| x86-64 | Linux ELF, macOS Mach-O, Windows PE | [`LinuxBaseline`, `MacosBaseline`, `WindowsBaseline`](../../lean/Expected/QuicPTOPeriodUncappedX86_64Baseline.lean) |
+| RISC-V RV64GC | Linux ELF | [`LinuxBaseline`](../../lean/Expected/QuicPTOPeriodUncappedRISCV64Baseline.lean) |
 
 The target-qualified theorem names and build evidence appear in the [development baseline record](../formal/quic-pto-period.md#registered-development-baseline).
 
