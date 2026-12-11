@@ -58,4 +58,27 @@ def encodeLossTime (deadline : Option Nat) : Nat :=
 def latestInFlightLoss (lost : List Packet) : Nat :=
   lost.foldl (fun acc p => if p.inFlight then max acc p.timeSent else acc) 0
 
+structure HistoryEntry where
+  space : Nat
+  number : Nat
+  timeSent : Nat
+  acknowledged : Bool
+  deriving DecidableEq, Repr
+
+/-- An acknowledgement at an endpoint's send time leaves the open interval clear. -/
+def hasInteriorAck (history : List HistoryEntry) (low high : Nat) : Bool :=
+  history.any fun p => p.acknowledged && decide (low < p.timeSent ∧ p.timeSent < high)
+
+/-- RFC 9002 §7.6.2 and Appendix B.8. Check every pair of newly lost endpoints. -/
+def persistentCongestionSpan (firstRTT : Option Nat) (history : List HistoryEntry)
+    (lost : List Packet) : Nat :=
+  match firstRTT with
+  | none => 0
+  | some first =>
+    let endpoints := lost.filter fun p => p.ackEliciting && decide (first < p.timeSent)
+    endpoints.foldl (fun batchMax high =>
+      endpoints.foldl (fun pairMax low =>
+        if hasInteriorAck history low.timeSent high.timeSent then pairMax
+        else max pairMax (high.timeSent - low.timeSent)) batchMax) 0
+
 end Quic.DetectLoss

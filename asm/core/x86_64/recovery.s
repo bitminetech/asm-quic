@@ -698,13 +698,23 @@ LOCAL_FUNCTION quic_rtt_sample
     ret
 END_FUNCTION quic_rtt_sample
 
+/* Persistent-congestion sweep state, above the record and space lookup words. */
+.set DL_HIST, 64
+.set DL_REMAIN, 72
+.set DL_EARLIEST, 80
+.set DL_LAST, 88
+.set DL_SPAN, 96
+.set DL_PC_LOCALS, 48
 /* quic_detect_loss(state, request) -> status: RFC 9002 Appendix A.10.
  * An age cutoff of NONE means no send time is old enough. An overflowing
  * delay cannot be reached within the clock domain. Pending deadlines at or
  * above NONE do not participate in the minimum schedulable deadline.
+ * Sweep ACK history strictly before each newly lost endpoint. A new ACK
+ * splits possible spans, but the preceding endpoint remains usable if its
+ * timestamp equals the ACK timestamp.
  */
 LOCAL_FUNCTION quic_detect_loss
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + DL_PC_LOCALS
     mov     %rdi, %r15
     mov     QDL_CONN(%rsi), %rbx
     add     %r15, %rbx
@@ -740,6 +750,21 @@ LOCAL_FUNCTION quic_detect_loss
 13: mov     %rax, X23(%rsp)
     movq    $0, X26(%rsp)
     movq    $0, X24(%rsp)
+    movq    $0, DL_EARLIEST(%rsp)
+    movq    $0, DL_LAST(%rsp)
+    movq    $0, DL_SPAN(%rsp)
+    movq    $0, DL_REMAIN(%rsp)
+    cmpq    $0, C_SENT_COUNT(%rbx)
+    je      5f
+    mov     C_SENT_CAP(%rbx), %rax
+    shl     $7, %rax
+    add     C_SENT(%rbx), %rax
+    add     %r15, %rax
+    mov     QPH_COUNT(%rax), %rcx
+    mov     %rcx, DL_REMAIN(%rsp)
+    mov     QPH_OFFSET(%rax), %rax
+    add     %r15, %rax
+    mov     %rax, DL_HIST(%rsp)
 1:  mov     X24(%rsp), %rdi
     cmp     C_SENT_COUNT(%rbx), %rdi
     jae     5f
@@ -773,24 +798,64 @@ LOCAL_FUNCTION quic_detect_loss
     jmp     1b
 2:  shr     $24, %rcx                       /* lost */
     test    $SRF_FLIGHT, %cl
-    jz      3f
+    jz      21f
     cmp     X26(%rsp), %r8
-    jbe     3f
+    jbe     21f
     mov     %r8, X26(%rsp)
+21: test    $SRF_ELICIT, %cl
+    jz      3f
+    cmp     C_RTT_FIRST(%rbx), %r8
+    jbe     3f
+    mov     DL_HIST(%rsp), %r9
+    mov     DL_REMAIN(%rsp), %r10
+    xor     %edx, %edx                     /* no crossed ACK barrier */
+22: test    %r10, %r10
+    jz      24f
+    mov     QPH_TIME(%r9), %r11
+    cmp     %r8, %r11
+    jae     24f
+    testb   $QPH_ACKED, QPH_INFO(%r9)
+    jz      23f
+    mov     %r11, %rdx
+23: add     $QPH_ENTRY_SIZE, %r9
+    dec     %r10
+    jmp     22b
+24: mov     %r9, DL_HIST(%rsp)
+    mov     %r10, DL_REMAIN(%rsp)
+    mov     DL_EARLIEST(%rsp), %r9
+    test    %r9, %r9
+    jz      25f
+    test    %rdx, %rdx
+    jz      26f
+    mov     DL_LAST(%rsp), %r9
+    cmp     %rdx, %r9
+    je      26f
+25: mov     %r8, %r9
+26: mov     %r9, DL_EARLIEST(%rsp)
+    mov     %r8, DL_LAST(%rsp)
+    sub     %r9, %r8
+    cmp     DL_SPAN(%rsp), %r8
+    jbe     3f
+    mov     %r8, DL_SPAN(%rsp)
 3:  mov     %rax, %rdi
     xor     %esi, %esi
     call    quic_record_gone
     jmp     1b
 5:  cmpq    $0, X26(%rsp)
-    je      9f
+    je      6f
     mov     %rbx, %rdi
     lea     X26(%rsp), %rsi
     lea     ST_NOW(%r15), %rdx
     call    quic_cc_lost
+6:  cmpq    $0, DL_SPAN(%rsp)
+    je      9f
+    mov     %rbx, %rdi
+    lea     DL_SPAN(%rsp), %rsi
+    call    quic_persistent_congestion
 9:  xor     %eax, %eax
     jmp     7f
 8:  mov     $QUIC_INVALID_ARGUMENT, %eax
-7:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+7:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + DL_PC_LOCALS
 END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */

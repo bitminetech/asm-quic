@@ -658,13 +658,23 @@ LOCAL_FUNCTION quic_rtt_sample
     ret
 END_FUNCTION quic_rtt_sample
 
+/* Persistent-congestion sweep state, above the record and space lookup words. */
+.set DL_HIST, FL + 32
+.set DL_REMAIN, FL + 40
+.set DL_EARLIEST, FL + 48
+.set DL_LAST, FL + 56
+.set DL_SPAN, FL + 64
+.set DL_PC_LOCALS, 48
 /* quic_detect_loss(state, request) -> status: RFC 9002 Appendix A.10.
  * An age cutoff of NONE means no send time is old enough. An overflowing
  * delay cannot be reached within the clock domain. Pending deadlines at or
  * above NONE do not participate in the minimum schedulable deadline.
+ * Sweep ACK history strictly before each newly lost endpoint. A new ACK
+ * splits possible spans, but the preceding endpoint remains usable if its
+ * timestamp equals the ACK timestamp.
  */
 LOCAL_FUNCTION quic_detect_loss
-    ENTER   16 + SPACE_PTR_LOCALS
+    ENTER   16 + SPACE_PTR_LOCALS + DL_PC_LOCALS
     mv      s9, a0
     ld      s1, QDL_CONN(a1)
     add     s1, s9, s1
@@ -697,6 +707,21 @@ LOCAL_FUNCTION quic_detect_loss
 15: li      s5, NONE
 13: li      s8, 0
     li      s6, 0
+    sd      zero, DL_EARLIEST(sp)
+    sd      zero, DL_LAST(sp)
+    sd      zero, DL_SPAN(sp)
+    LDX     t0, s1, C_SENT_COUNT
+    beqz    t0, 5f
+    LDX     t0, s1, C_SENT_CAP
+    LDX     t1, s1, C_SENT
+    slli    t0, t0, 7
+    add     t0, t0, t1
+    add     t0, t0, s9
+    ld      t1, QPH_COUNT(t0)
+    ld      t0, QPH_OFFSET(t0)
+    add     t0, t0, s9
+    sd      t0, DL_HIST(sp)
+    sd      t1, DL_REMAIN(sp)
 1:  LDX     t0, s1, C_SENT_COUNT
     bgeu    s6, t0, 5f
     mv      a0, s6
@@ -725,23 +750,59 @@ LOCAL_FUNCTION quic_detect_loss
     sd      t3, SP_LOSS_TIME(s3)
     j       1b
 2:  srli    t3, t0, 24                      # lost
-    andi    t3, t3, SRF_FLIGHT
-    beqz    t3, 3f
-    bgeu    s8, t2, 3f
+    andi    t4, t3, SRF_FLIGHT
+    beqz    t4, 21f
+    bgeu    s8, t2, 21f
     mv      s8, t2
+21: andi    t4, t3, SRF_ELICIT
+    beqz    t4, 3f
+    LDX     t0, s1, C_RTT_FIRST
+    bgeu    t0, t2, 3f
+    ld      t0, DL_HIST(sp)
+    ld      t1, DL_REMAIN(sp)
+    li      t3, 0                          # no crossed ACK barrier
+22: beqz    t1, 24f
+    ld      t4, QPH_TIME(t0)
+    bgeu    t4, t2, 24f
+    ld      t5, QPH_INFO(t0)
+    andi    t5, t5, QPH_ACKED
+    beqz    t5, 23f
+    mv      t3, t4
+23: addi    t0, t0, QPH_ENTRY_SIZE
+    addi    t1, t1, -1
+    j       22b
+24: sd      t0, DL_HIST(sp)
+    sd      t1, DL_REMAIN(sp)
+    ld      t0, DL_EARLIEST(sp)
+    beqz    t0, 25f
+    beqz    t3, 26f
+    ld      t0, DL_LAST(sp)
+    beq     t3, t0, 26f
+25: mv      t0, t2
+26: sd      t0, DL_EARLIEST(sp)
+    sd      t2, DL_LAST(sp)
+    sub     t2, t2, t0
+    ld      t1, DL_SPAN(sp)
+    bgeu    t1, t2, 3f
+    sd      t2, DL_SPAN(sp)
 3:  li      a1, 0
     call    quic_record_gone
     j       1b
-5:  beqz    s8, 9f
+5:  beqz    s8, 6f
     sd      s8, FL(sp)
     mv      a0, s1
     addi    a1, sp, FL
     addi    a2, s9, ST_NOW
     call    quic_cc_lost
+6:  ld      t0, DL_SPAN(sp)
+    beqz    t0, 9f
+    mv      a0, s1
+    addi    a1, sp, DL_SPAN
+    call    quic_persistent_congestion
 9:  li      a0, QUIC_OK
     j       7f
 8:  li      a0, QUIC_INVALID_ARGUMENT
-7:  LEAVE   16 + SPACE_PTR_LOCALS
+7:  LEAVE   16 + SPACE_PTR_LOCALS + DL_PC_LOCALS
 END_FUNCTION quic_detect_loss
 
 /* ---------------------------------------------------------------- Congestion control (NewReno) */

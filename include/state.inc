@@ -259,6 +259,25 @@
 .set QDL_SPACE, 8                     /* packet number space */
 .set QDL_SIZE, 16
 
+/*
+ * A 24-byte packet-history trailer follows the whole sent-ring slots, at
+ * C_SENT + SR_SIZE*C_SENT_CAP. A nonempty history names a separate state
+ * heap buffer of QPH_CAP entries in nondecreasing send-time order.
+ * The allocator's 16-byte block header leaves 112 bytes beyond whole
+ * 128-byte records for a ring block of order at least 7.
+ */
+.set QPH_OFFSET, 0                     /* state-relative history buffer offset */
+.set QPH_CAP, 8                        /* history capacity in entries */
+.set QPH_COUNT, 16                     /* occupied history entries */
+.set QPH_SIZE, 24
+
+.set QPH_PN, 0
+.set QPH_TIME, 8
+.set QPH_INFO, 16
+.set QPH_ENTRY_SIZE, 24
+.set QPH_SPACE_MASK, 3
+.set QPH_ACKED, 4
+
 /* A record of the sent packet ring, SR_SIZE bytes. */
 .set SR_PN, 0                           /* the packet number */
 .set SR_TIME, 8                         /* when it was sent */

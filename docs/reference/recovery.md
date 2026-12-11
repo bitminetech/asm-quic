@@ -791,8 +791,20 @@ quic_detect_loss(state, request) -> status
 
 The connection offset names a full connection record in the state. The ring
 contains at most its capacity in occupied records. Each live record has a valid
-space and at most six frame references. State-relative spans lie within the
-state allocation and all address arithmetic respects its extent.
+space and at most six frame references. The live ring records every pending
+packet, including ACK-only packets, in nondecreasing send-time order. State-relative
+spans lie within the state allocation and all address arithmetic respects its extent.
+
+A nonempty ring ends with a `QPH_SIZE` trailer at
+`C_SENT + SR_SIZE * C_SENT_CAP`. The trailer names the state-relative history
+buffer and stores its capacity and count. The count is at most capacity. Each
+`QPH_ENTRY_SIZE` entry contains its packet number, send time, space and
+acknowledgement bit. Entries are sorted by nondecreasing send time. The
+buffer contains every previously acknowledged packet that could fall strictly
+between two eligible newly lost endpoints, including late acknowledgements,
+ACK-only packets and packets in other spaces. The producer may retire an
+entry once no eligible live endpoint sent earlier than it remains. History is
+read-only during loss detection.
 
 ### Returns
 
@@ -805,6 +817,7 @@ state allocation and all address arithmetic respects its extent.
 - Declares a considered record lost when the packet number gap is at least 3, or when the packet's age reaches the loss delay. The loss delay is the greater of 1,000 microseconds and `floor(9 × max(latest_rtt, smoothed_rtt) / 8)`. When the send time is in the future, only the packet number threshold can declare loss.
 - Sets the loss time to the minimum of send time plus loss delay over considered records remaining live. The timer domain ends at `UINT64_MAX - 1`. An empty set or a minimum outside that domain encodes as `NONE` (`UINT64_MAX`). Time comparisons use the mathematical age, independently of deadline encoding.
 - Applies departure accounting and frame loss for each lost record. Applies the congestion event using the latest nonzero send time among the lost in-flight records.
+- Computes the greatest interval between two newly lost ack-eliciting packets sent strictly after the first RTT sample, subject to no acknowledged packet from any space having a send time strictly inside the interval. An acknowledged packet at an endpoint's send time permits that endpoint. Passes a positive interval to `quic_persistent_congestion` after the congestion event.
 
 ### Function never
 
@@ -812,7 +825,8 @@ state allocation and all address arithmetic respects its extent.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own is 176 bytes on x86-64 including the return address, 176 bytes on ARM64, and 192 bytes on RISC-V.
+- Scans at most the entry ring count and advances through at most the entry history count. Each lost record has at most six frame callbacks.
 
 ### ABI
 
