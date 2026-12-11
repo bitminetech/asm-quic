@@ -191,10 +191,9 @@ against those imports and type-checked the three leaf theorems and all
 seven profile theorems. The 17 audited declarations depend only on
 `propext`, `Classical.choice`, and `Quot.sound`.
 
-Section 8 baseline registration, whole-caller execution, runtime loader
-verification, and microarchitectural timing remain open.
+The Section 8 registration below reuses these core proofs at the newer linked placements.
 
-## Seven linked development runners
+## Earlier linked development runners
 
 The runners were sealed from source `8f19aa203b1d8e37b680c42f8eeb3cbe7133fc8a`
 with dependency `6df4597fa0c3584d5eef4f89cbc647797316853d`. The runner manifest
@@ -228,3 +227,149 @@ checked bytes and binding. Linux x86-64 passed the full runner natively.
 Linux ARM64 and RISC-V passed the full runner under QEMU. Each Linux profile
 also passed [16 boundary cases and 4,096 deterministic random cases](../../tests/runner/pto_period_linux.c)
 against its build's core object. macOS and Windows were checked statically.
+
+## Registered development baseline
+
+The proof ID is `equal` for the [function contract](../reference/connections.md#function-quic_pto_period).
+The exact build is development source `47b596923ef6bf136e0a09ae2b6845a770a0a670`
+with dependency `6df4597fa0c3584d5eef4f89cbc647797316853d`. Its seven-runner manifest
+has SHA-256 `5666039649970fc9264d1d66b3b736940f4b3e7a62e7ad4c46490fe38a2e7150`.
+The [common Expected declaration](../../lean/Expected/QuicPTOPeriodBaseline.lean)
+instantiates `Quic.Baseline.Equal`.
+
+| Profile | Entry | Theorem in the indicated namespace | Expected |
+| --- | ---: | --- | --- |
+| Linux x86-64 ELF | `0x23eb90` | `Quic.PTOPeriod.X86_64.linux_baseline_equal` | [`LinuxBaseline`](../../lean/Expected/QuicPTOPeriodX86_64Baseline.lean) |
+| macOS x86-64 Mach-O | `0x100010220` | `Quic.PTOPeriod.X86_64.macos_baseline_equal` | [`MacosBaseline`](../../lean/Expected/QuicPTOPeriodX86_64Baseline.lean) |
+| Windows x86-64 PE | `0x14001a510` | `Quic.PTOPeriod.X86_64.windows_baseline_equal` | [`WindowsBaseline`](../../lean/Expected/QuicPTOPeriodX86_64Baseline.lean) |
+| Linux ARM64 ELF | `0x24e820` | `Quic.PTOPeriod.ARM64.linux_baseline_equal` | [`LinuxBaseline`](../../lean/Expected/QuicPTOPeriodARM64Baseline.lean) |
+| macOS ARM64 Mach-O | `0x10000f540` | `Quic.PTOPeriod.ARM64.macos_baseline_equal` | [`MacosBaseline`](../../lean/Expected/QuicPTOPeriodARM64Baseline.lean) |
+| Windows ARM64 PE | `0x140018430` | `Quic.PTOPeriod.ARM64.windows_baseline_equal` | [`WindowsBaseline`](../../lean/Expected/QuicPTOPeriodARM64Baseline.lean) |
+| Linux RV64GC ELF | `0x537a0` | `Quic.PTOPeriod.RISCV64.linux_baseline_equal` | [`LinuxBaseline`](../../lean/Expected/QuicPTOPeriodRISCV64Baseline.lean) |
+
+### Entry and runtime premises
+
+Each proof starts at the linked core leaf entry and returns to the instruction
+following one of the six checked incoming calls. The checked sites belong to
+`quic_close_timer`, `quic_idle_reset`, `quic_set_loss_timer` (two),
+`quic_on_loss_timer`, and `quic_phase_start`. The continuation is one full
+instruction, including all encoded bytes. The caller supplies the continuation
+in the x86-64 return slot or the target link register. Return restores the
+required registers and resumes at that address. Whole-caller argument
+construction and subsequent handling of the result belong to the caller's
+proof obligations.
+
+The loader and platform establish the immutable, executable code and call
+ranges. The Linux ELF runs use the fixed file virtual addresses. Mach-O and PE
+use a common page-aligned slide, with 16 KiB alignment for macOS ARM64 and
+4 KiB for the other moving profiles. The caller establishes the core ABI,
+independent aligned accessible extents (2,520 connection bytes and two
+8-byte words), and separate writable output, read-only input, code and return
+slot. The Windows leaves use the library's internal core convention.
+On Linux RISC-V, the ordinary RAM entry premises also bind the physical map,
+translation footprint, accessible instruction granules and stable bytes
+after the symbol. The protected span includes the bytes `13 00` at offset
+100 for the terminal granule premise. The checker distinguishes these probe
+bytes from the 100-byte symbol and its retired instruction stream.
+
+For overlapping invocations the caller and external scheduler preserve
+immutable borrowed input and code and exclusive output ownership, including
+any physical aliases. The ordinary-RAM models permit synchronous reads and the
+single output write. The decoded leaf uses no allocations, calls, callbacks,
+synchronization instructions, OS operations or queued work. The runtime must
+keep mappings and permissions stable through return. The linked checker uses
+LLVM's decoded instruction classes and the file-format mapping and relocation
+parsers as trusted tools. The platform must preserve the checked binding when
+it loads the image.
+
+### Results and observations
+
+The Lean execution witnesses give the reference status and exact memory
+result for all accepted unsigned inputs. Success writes the eight-byte
+little-endian duration. Status 2 preserves every byte, including the previous
+output, for an unknown space or an overflow. The 8-byte output extent meets the
+capacity requirement. The trace bounds are 29 retired instructions on ARM64
+and 30 on x86-64 and RISC-V. Only x86-64 uses the 8-byte return slot. There is
+no scratch, allocated capacity or retained work.
+
+Branches and data access addresses depend on public connection timing words,
+space, buffer addresses and the linked invocation coordinates. The five
+public input words are smooth RTT, variance, ACK delay, PTO count and space.
+The exact trace and reference result are independent of the previous output
+and of unrelated entry-state contents. Status and the output word are the
+declared disclosures. The external caller enforces this classification and
+uses public data for call preparation, invocation timing and result handling.
+The timing model charges a fixed retire cost and a cost per architectural
+event in a fixed public environment. The proof equates these costs for
+equal public observations. Hardware operand timing, cache effects, and
+deployment-wide timing require separate evidence.
+
+### Development replay
+
+The candidate-free source archive was independently sealed from
+`a0a7836961e30cbc9f8943431b9c88b50e5629fc`, using the
+[29-file source roster](../../tests/verification/pto-period-expected-sources.txt).
+Its SHA-256 is `0d912fb8c09523251de8dcae9b4f85920094bc6ba807c94fa52d9118dc8ae546`.
+The compact archives reuse the independently sealed core semantic OLeans
+above. The existing semantic source files were compared byte for byte
+across the two seals before elaborating the new Expected declarations. The replay
+manifest `replay-133c47e.json` has SHA-256
+`133c47e9c2d05dd4225fc76ebd4fe2e2318d8d471eb2a720938d687dd100f004`.
+
+| Expected-only archive | SHA-256 |
+| --- | --- |
+| `arm64-expected-v2.tar.gz` | `b7e5bcb805e0684cca42b084d3036a803894facd31d75caa523f3f27d0a2e9d0` |
+| `x86_64-expected-v2.tar.gz` | `d44f20fb58f2cbe113687d7b85f0dd88ba1099a2a3587edd6eb95bafc936f7ab` |
+| `riscv64-expected-v2.tar.gz` | `0f742bbf7532fa1be844d096a288676490c053852ba1de57fea439846581e610` |
+
+To replay with independently mounted inputs, make one directory per ISA in
+`$expected` and unpack the corresponding compact archive into each. Supply the
+pinned `Arm64` tree from `put24-arm64-f237434`, `X86` tree from
+`put24-x86-3a1ce9d` (omit the optional `X86/EthLib` link), and `LeanRV64D`,
+`Sail`, and `Sail.olean` from `put24-riscv64-4d891dd`.
+
+```sh
+python3 -B -I tests/verification/check_pto_period_baseline.py \
+  --seal "$sealed/replay-133c47e.json" \
+  --seal-sha256 133c47e9c2d05dd4225fc76ebd4fe2e2318d8d471eb2a720938d687dd100f004 \
+  --expected-source "$sealed/source.tar" --trusted "$expected" --candidate . \
+  --runners "$trusted/artifacts-47b5969/runners.json" --artifact-root "$artifacts" \
+  --lean-bin "$lean_bin/lean" --objdump "$llvm_bin/llvm-objdump"
+```
+
+The checker binds Lean images and named program points to the seven artifact
+digests. It checks each symbol and its executable mapping, each incoming call
+and continuation, all direct branches in the leaf, and the absence of
+relocations on the protected ranges. LLVM 23.1.5 and its assembly and
+disassembly correspondence, the pinned ISA models and their instruction
+semantics, artifact parsing, the hardware, and the operating-system premises
+are in the trust boundary. The replay independently checks theorem and
+Expected providers, definitional type equality, and transitive axioms with
+Lean 4.29.1. All seven provider, type and axiom checks passed. Each theorem
+depends only on `propext`, `Quot.sound`, and `Classical.choice`. All three
+fresh `leanchecker` replays passed. The sealed replay log
+`quic_pto_period_baseline/sealed-final.pAarpN/replay.log` has SHA-256
+`6c94dd066ca211aa920e7c2e7a1f8bc8872e780d445332155640d7b5654c2e09`.
+This record covers the named development runner builds.
+Official CI and deployment binding remain outside this record.
+
+### Runtime vectors
+
+The exact integrated runners passed 1,843 vectors and 12 protocol scenarios
+on native Linux x86-64 and macOS ARM64, and on Linux ARM64 and RV64GC under
+QEMU user mode. The [focused PTO vectors](../../tests/runner/pto_period_linux.c)
+passed 16 boundary and 4,096 deterministic random cases on the same four
+profiles. On Linux the test uses each build's core object via
+[`pto-period-linux.sh`](../../tests/runner/pto-period-linux.sh). The macOS
+ARM64 test links the exact 124-byte symbol image into the same C harness
+and invokes its `run` function from a native main. The x86-64 Mach-O and
+both Windows profiles have static artifact checks. Their runtime checks
+remain open because x86-64 macOS execution support and Windows hosts were
+unavailable.
+
+| Runtime log | SHA-256 |
+| --- | --- |
+| Linux x86-64 | `d8ad5e4bfcc2c00dc6414800d279813d6fcefd001855ef4aef60a2f5ac990ff9` |
+| Linux ARM64 | `dc34787b444bf621dde84304627bda530def8f4f3421115073aa1682207e25cb` |
+| Linux RV64GC | `e2c8007d1989e22a31f3fd1270edf537f2f74d3efe8f21c6d812272a5f7a49da` |
+| macOS ARM64 | `25944100af529b4b6a8f010240bdf19fec0c85710f85bbeaa22e6a6926dabbd7` |

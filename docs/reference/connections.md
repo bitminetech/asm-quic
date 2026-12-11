@@ -251,7 +251,9 @@ quic_pto_period(conn, space, period) -> status
 
 ### Caller must
 
-- Supply disjoint, 8-byte-aligned regions with the declared extents.
+- Supply independently accessible, disjoint, 8-byte-aligned regions with the declared extents. Keep the connection and space words stable and grant exclusive access to the output for the call.
+- Establish the core ABI, including the return address, stack alignment and platform memory permissions. Keep the code and selected continuation mapped and executable for the call.
+- Use the public timing inputs and addresses under the documented disclosure policy when preparing, scheduling and consuming calls.
 - Supply space 0 for Initial, 1 for Handshake, or 2 for Application when expecting success.
 
 ### Function does
@@ -264,7 +266,8 @@ quic_pto_period(conn, space, period) -> status
 
 ### Function never
 
-- Calls another function or obtains external resources.
+- Make a nested call, allocate or release a resource, start asynchronous work, or publish an action.
+- Write to a borrowed input, the return slot, or code. Rejections leave all memory unchanged.
 
 ### Effects
 
@@ -273,7 +276,9 @@ quic_pto_period(conn, space, period) -> status
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
+- With the declared buffer extents, ARM64 retires at most 29 modeled instructions. x86-64 and RISC-V retire at most 30.
+- The x86-64 return slot occupies 8 bytes. ARM64 and RISC-V use a link register. The leaf reserves no extra stack space.
+- The output capacity is 8 bytes and there is no scratch or retained work.
 
 ### ABI
 
@@ -289,7 +294,15 @@ quic_pto_period(conn, space, period) -> status
 
 ### Proofs
 
-- [Scoped arithmetic equality and linked checks](../formal/quic-pto-period.md).
+The registered proof ID is `equal`. The profiles use the library core ABI inside the indicated development runner format.
+
+| ISA | OS and boundary | Expected Lean statements |
+| --- | --- | --- |
+| ARM64 | Linux ELF, macOS Mach-O, Windows PE | [`LinuxBaseline`, `MacosBaseline`, `WindowsBaseline`](../../lean/Expected/QuicPTOPeriodARM64Baseline.lean) |
+| x86-64 | Linux ELF, macOS Mach-O, Windows PE | [`LinuxBaseline`, `MacosBaseline`, `WindowsBaseline`](../../lean/Expected/QuicPTOPeriodX86_64Baseline.lean) |
+| RISC-V RV64GC | Linux ELF | [`LinuxBaseline`](../../lean/Expected/QuicPTOPeriodRISCV64Baseline.lean) |
+
+The target-qualified theorem names and build evidence appear in the [development baseline record](../formal/quic-pto-period.md#registered-development-baseline).
 
 ## Function `quic_conn_close`
 
