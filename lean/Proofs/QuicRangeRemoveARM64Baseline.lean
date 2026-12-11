@@ -188,7 +188,7 @@ private theorem loopTrace_data (base : BitVec 64) (key : Public) (cursor fuel : 
 
 private theorem exitTrace_data (base : BitVec 64) (key : Public)
     (fits : (Quic.Baseline.Region.mk key.state spaceSize).Valid)
-    
+
     (e : Event) (member : e ∈ exitTrace base key.state) : permitted key false (data e) := by
   have writeCount : permitted key false (some (.write (key.state+72))) := word_counter fits
   simp only [exitTrace, List.mem_cons, List.not_mem_nil, or_false] at member
