@@ -25,6 +25,12 @@ CALLERS = {"quic_discard_space": 1, "quic_on_retry": 1, "quic_record_sent": 1,
            "quic_on_ack": 1, "quic_on_loss_timer": 2}
 NESTED = {"quic_space": 2, "quic_pto_period": 2}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
+# Each caller passes its connection and the address of the node's ST_NOW word.
+ARGUMENT_SETUP = {
+    "x86_64": (bytes.fromhex("4889df"), bytes.fromhex("498db7d0000000")),
+    "arm64": (bytes.fromhex("e00313aa"), bytes.fromhex("61430391")),
+    "riscv64": (bytes.fromhex("2685"), bytes.fromhex("93850c0d")),
+}
 
 
 def disassemble(objdump, artifact, isa, image, entry, callees):
@@ -118,7 +124,18 @@ def check(objdump, artifact, target, image, pto_image, space_image):
         return {"symbol": name, "site": pc, "offset": pc - entry, "bytes": encoding.hex(),
                 "continuation": continuation, "continuation_bytes": next_code.hex()}
 
-    calls = [site_info(edge) for edge in edges]
+    calls = []
+    for edge in edges:
+        call = site_info(edge)
+        move, address = ARGUMENT_SETUP[isa]
+        address_pc = call["site"] - len(address)
+        move_pc = address_pc - len(move)
+        require(instructions.get(move_pc) == move and instructions.get(address_pc) == address,
+                f"unexpected timer arguments at {call['site']:#x}")
+        protected.extend([(move_pc, move), (address_pc, address)])
+        call["arguments_site"] = move_pc
+        call["arguments_bytes"] = (move + address).hex()
+        calls.append(call)
     inner = [site_info(edge) for edge in nested]
     pto_sites = {int(s["site"], 16) for s in pto["calls"] if s["caller"] == SYMBOL}
     space_sites = {space["entry"] + s["offset"] for s in space["calls"] if s["caller"] == SYMBOL}
