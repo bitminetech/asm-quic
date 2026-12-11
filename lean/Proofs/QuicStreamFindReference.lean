@@ -1,5 +1,6 @@
 import Reference.QuicStreamFind
 import Init.Omega
+import Init.Data.List.Erase
 
 namespace Quic.StreamFind
 
@@ -93,6 +94,40 @@ theorem linked_indices {table : Table} {count : Nat} {slots : List Slot}
     rcases List.mem_cons.mp member with rfl | member
     · exact bound
     · exact ih member
+
+private theorem length_le_of_nodup_subset (xs ys : List Word) (distinct : xs.Nodup)
+    (subset : ∀ x ∈ xs, x ∈ ys) : xs.length ≤ ys.length := by
+  induction xs generalizing ys with
+  | nil => simp
+  | cons x xs ih =>
+    have ⟨headFresh, tailDistinct⟩ := List.nodup_cons.mp distinct
+    have member : x ∈ ys := subset x List.mem_cons_self
+    have tailSubset : ∀ y ∈ xs, y ∈ ys.erase x := by
+      intro y inside
+      have different : y ≠ x := by
+        intro equal
+        subst y
+        exact headFresh inside
+      exact (List.mem_erase_of_ne different).mpr (subset y (List.mem_cons_of_mem _ inside))
+    have reduced := ih (ys.erase x) tailDistinct tailSubset
+    rw [List.length_erase_of_mem member] at reduced
+    have nonempty : 0 < ys.length := List.length_pos_of_mem member
+    simp only [List.length_cons]
+    omega
+
+/-- Distinct live indices in the bounded stream table give a uniform
+    bound on traversal, independently of the locations of intermediate slots. -/
+theorem length_bound_of_acyclic {table : Table} {count : Nat} {slots : List Slot}
+    (linked : Links table count slots) (acyclic : (slots.map Slot.index).Nodup) :
+    slots.length ≤ count := by
+  let indices := (List.range count).map (BitVec.ofNat 64)
+  have includes : ∀ x ∈ slots.map Slot.index, x ∈ indices := by
+    intro x inside
+    obtain ⟨slot, member, equal⟩ := List.mem_map.mp inside
+    subst x
+    exact List.mem_map.mpr ⟨slot.index.toNat,
+      List.mem_range.mpr (linked_indices linked member), by simp⟩
+  simpa [indices] using length_le_of_nodup_subset (slots.map Slot.index) indices acyclic includes
 
 theorem visits_indices {id : Word} {slots : List Slot} {visit : Visit}
     (member : visit ∈ visits id slots) : ∃ slot ∈ slots, visit.index = slot.index := by

@@ -163,7 +163,7 @@ theorem runLeaf_correct (entry : Word) (count : Nat) (slots : List Slot) (s : St
   obtain ⟨ctx, state, atLoop, cursor, stride⟩ := initial_words entry s tableOK headOK idOK
   rw [pc] at atLoop
   obtain ⟨resolved, walk, _, resolvedLive, resolvedCtx, offset⟩ :=
-    findLoop_correct entry count (entryContext s) slots valid.linked readable count valid.lengthBound
+    findLoop_correct entry count (entryContext s) slots valid.linked readable count (length_bound_of_acyclic valid.linked valid.acyclic)
       ready ctx (state.trans live) atLoop (cursor.trans headWord) stride
   have mem : resolved.mem = s.mem := congrArg LoopContext.memory resolvedCtx
   have link : resolved.readReg64 (.gpr 30) = s.readReg64 (.gpr 30) := congrArg LoopContext.link resolvedCtx

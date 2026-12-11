@@ -68,7 +68,7 @@ private theorem imulIndex (index : Val) (small : index.toNat < 1048576) :
   rfl
 
 
-private def strideState (s : Cpu) : Cpu :=
+def strideState (s : Cpu) : Cpu :=
   let (sf, s₁) := s.undefBit
   let (zf, s₂) := s₁.undefBit
   let (af, s₃) := s₂.undefBit
@@ -78,7 +78,7 @@ private def strideState (s : Cpu) : Cpu :=
     flags := Flags.mulFlags (Value.imulOverflow .q s.regs.rax 352) sf zf af pf s.flags
     rip := s.rip + 7}
 
-private theorem stride_effect (s : Cpu) (live : s.ms = none) (small : s.regs.rax.toNat < 1048576) :
+theorem stride_effect (s : Cpu) (live : s.ms = none) (small : s.regs.rax.toNat < 1048576) :
     executeAt 19 s = strideState s := by
   change step ⟨.imulr .q .rax (.reg .rax) (some 352), 7⟩ s = _
   have encodable : (Size.q != Size.b) = true := by decide
