@@ -909,9 +909,10 @@ LOCAL_FUNCTION quic_stream_tell
     li      a1, QUIC_ACT_OPENED_SIZE
     call    quic_action
     mv      s3, a0
-    mv      a0, s2
+    mv      a0, s9
+    mv      a1, s2
+    addi    a2, s3, QUIC_ACT_STREAM
     call    quic_stream_handle
-    sd      a0, QUIC_ACT_STREAM(s3)
     mv      a0, s9
     mv      a1, s1
     addi    a2, s3, QUIC_ACT_S_CONN
@@ -946,9 +947,10 @@ LOCAL_FUNCTION quic_stream_tell
     li      a0, QUIC_ACTION_STREAM_DATA
     call    quic_action
     mv      s7, a0
-    mv      a0, s2
+    mv      a0, s9
+    mv      a1, s2
+    addi    a2, s7, QUIC_ACT_STREAM
     call    quic_stream_handle
-    sd      a0, QUIC_ACT_STREAM(s7)
     sd      s6, QUIC_ACT_S_COUNT(s7)
     addi    a0, s7, QUIC_ACT_S_DATA
     addi    a1, s4, R_DATA
@@ -995,9 +997,10 @@ LOCAL_FUNCTION quic_stream_tell
     li      a1, QUIC_ACT_FIN_SIZE
     call    quic_action
     mv      s3, a0
-    mv      a0, s2
+    mv      a0, s9
+    mv      a1, s2
+    addi    a2, s3, QUIC_ACT_STREAM
     call    quic_stream_handle
-    sd      a0, QUIC_ACT_STREAM(s3)
     ld      t0, S_FLAGS(s2)
     ORV     t0, (SF_TOLD_FIN | SF_RX_DONE)
     sd      t0, S_FLAGS(s2)
@@ -1015,9 +1018,10 @@ LOCAL_FUNCTION quic_stream_tell
     li      a1, QUIC_ACT_RESET_SIZE
     call    quic_action
     mv      s3, a0
-    mv      a0, s2
+    mv      a0, s9
+    mv      a1, s2
+    addi    a2, s3, QUIC_ACT_STREAM
     call    quic_stream_handle
-    sd      a0, QUIC_ACT_STREAM(s3)
     ld      t0, S_RESET_CODE(s2)
     sd      t0, QUIC_ACT_S_CODE(s3)
     ld      t0, S_FLAGS(s2)
@@ -1038,9 +1042,10 @@ LOCAL_FUNCTION quic_stream_tell
     li      a1, QUIC_ACT_ACKED_SIZE
     call    quic_action
     mv      s3, a0
-    mv      a0, s2
+    mv      a0, s9
+    mv      a1, s2
+    addi    a2, s3, QUIC_ACT_STREAM
     call    quic_stream_handle
-    sd      a0, QUIC_ACT_STREAM(s3)
     ld      t0, S_ACKED(s2)
     ld      t1, S_ACK_TOLD(s2)
     sub     t1, t0, t1

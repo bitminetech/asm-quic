@@ -926,9 +926,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x1, #QUIC_ACT_OPENED_SIZE
     bl      quic_action
     mov     x21, x0
-    mov     x0, x20
+    mov     x0, x27
+    mov     x1, x20
+    add     x2, x21, #QUIC_ACT_STREAM
     bl      quic_stream_handle
-    str     x0, [x21, #QUIC_ACT_STREAM]
     mov     x0, x27
     mov     x1, x19
     add     x2, x21, #QUIC_ACT_S_CONN
@@ -963,9 +964,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x0, #QUIC_ACTION_STREAM_DATA
     bl      quic_action
     mov     x25, x0
-    mov     x0, x20
+    mov     x0, x27
+    mov     x1, x20
+    add     x2, x25, #QUIC_ACT_STREAM
     bl      quic_stream_handle
-    str     x0, [x25, #QUIC_ACT_STREAM]
     str     x24, [x25, #QUIC_ACT_S_COUNT]
     add     x0, x25, #QUIC_ACT_S_DATA
     add     x1, x22, #R_DATA
@@ -1013,9 +1015,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x1, #QUIC_ACT_FIN_SIZE
     bl      quic_action
     mov     x21, x0
-    mov     x0, x20
+    mov     x0, x27
+    mov     x1, x20
+    add     x2, x21, #QUIC_ACT_STREAM
     bl      quic_stream_handle
-    str     x0, [x21, #QUIC_ACT_STREAM]
     ldr     x9, [x20, #S_FLAGS]
     mov     x10, #(SF_TOLD_FIN | SF_RX_DONE)
     orr     x9, x9, x10
@@ -1034,9 +1037,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x1, #QUIC_ACT_RESET_SIZE
     bl      quic_action
     mov     x21, x0
-    mov     x0, x20
+    mov     x0, x27
+    mov     x1, x20
+    add     x2, x21, #QUIC_ACT_STREAM
     bl      quic_stream_handle
-    str     x0, [x21, #QUIC_ACT_STREAM]
     ldr     x9, [x20, #S_RESET_CODE]
     str     x9, [x21, #QUIC_ACT_S_CODE]
     ldr     x9, [x20, #S_FLAGS]
@@ -1058,9 +1062,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x1, #QUIC_ACT_ACKED_SIZE
     bl      quic_action
     mov     x21, x0
-    mov     x0, x20
+    mov     x0, x27
+    mov     x1, x20
+    add     x2, x21, #QUIC_ACT_STREAM
     bl      quic_stream_handle
-    str     x0, [x21, #QUIC_ACT_STREAM]
     ldr     x9, [x20, #S_ACKED]
     ldr     x10, [x20, #S_ACK_TOLD]
     sub     x10, x9, x10

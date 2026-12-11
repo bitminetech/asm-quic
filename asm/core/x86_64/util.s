@@ -417,21 +417,27 @@ END_FUNCTION quic_conn_handle
 /* Preserve the relative location of the verified following leaf. */
     .space  48
 
-/* quic_stream_handle(stream) -> its handle. */
+/* quic_stream_handle(state, stream, handle) -> status. */
 LOCAL_FUNCTION quic_stream_handle
-    ENTER   32
-    sub     %r15, %rdi
-    mov     %rdi, 32(%rsp)
-    movq    $S_SIZE, 40(%rsp)
-    mov     %r15, %rdi
-    lea     ST_STREAM_OFF(%r15), %rsi
-    lea     40(%rsp), %rdx
-    lea     32(%rsp), %rcx
-    lea     48(%rsp), %r8
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    sub     %rdi, %rsi
+    mov     %rsi, 0(%rsp)
+    movq    $S_SIZE, 8(%rsp)
+    mov     %rdx, %r8
+    lea     ST_STREAM_OFF(%rdi), %rsi
+    lea     8(%rsp), %rdx
+    mov     %rsp, %rcx
     call    quic_handle
-    mov     48(%rsp), %rax
-    LEAVE   32
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_handle
+/* Preserve the linked distance from quic_bytes_is to quic_equal. */
+    .space  33
 
 /* Map a connection slot offset to its index in the connection table.
  * All three operands are pointers to u64 words. On valid slots the delta

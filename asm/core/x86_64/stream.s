@@ -1005,9 +1005,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $QUIC_ACT_OPENED_SIZE, %esi
     call    quic_action
     mov     %rax, %r12
-    mov     %rbp, %rdi
+    mov     %r15, %rdi
+    mov     %rbp, %rsi
+    lea     QUIC_ACT_STREAM(%r12), %rdx
     call    quic_stream_handle
-    mov     %rax, QUIC_ACT_STREAM(%r12)
     mov     %r15, %rdi
     mov     %rbx, %rsi
     lea     QUIC_ACT_S_CONN(%r12), %rdx
@@ -1042,10 +1043,12 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $QUIC_ACTION_STREAM_DATA, %edi
     call    quic_action
     mov     %rax, X25(%rsp)
-    mov     %rbp, %rdi
+    mov     X25(%rsp), %rcx
+    mov     %r15, %rdi
+    mov     %rbp, %rsi
+    lea     QUIC_ACT_STREAM(%rcx), %rdx
     call    quic_stream_handle
     mov     X25(%rsp), %rcx
-    mov     %rax, QUIC_ACT_STREAM(%rcx)
     mov     X24(%rsp), %rdx
     mov     %rdx, QUIC_ACT_S_COUNT(%rcx)
     lea     QUIC_ACT_S_DATA(%rcx), %rdi
@@ -1087,9 +1090,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $QUIC_ACT_FIN_SIZE, %esi
     call    quic_action
     mov     %rax, %r12
-    mov     %rbp, %rdi
+    mov     %r15, %rdi
+    mov     %rbp, %rsi
+    lea     QUIC_ACT_STREAM(%r12), %rdx
     call    quic_stream_handle
-    mov     %rax, QUIC_ACT_STREAM(%r12)
     orq     $(SF_TOLD_FIN | SF_RX_DONE), S_FLAGS(%rbp)
 5:  testq   $SF_TELL_RESET, S_FLAGS(%rbp)   /* RESET */
     jz      6f
@@ -1104,9 +1108,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $QUIC_ACT_RESET_SIZE, %esi
     call    quic_action
     mov     %rax, %r12
-    mov     %rbp, %rdi
+    mov     %r15, %rdi
+    mov     %rbp, %rsi
+    lea     QUIC_ACT_STREAM(%r12), %rdx
     call    quic_stream_handle
-    mov     %rax, QUIC_ACT_STREAM(%r12)
     mov     S_RESET_CODE(%rbp), %rax
     mov     %rax, QUIC_ACT_S_CODE(%r12)
     mov     S_FLAGS(%rbp), %rax
@@ -1127,9 +1132,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $QUIC_ACT_ACKED_SIZE, %esi
     call    quic_action
     mov     %rax, %r12
-    mov     %rbp, %rdi
+    mov     %r15, %rdi
+    mov     %rbp, %rsi
+    lea     QUIC_ACT_STREAM(%r12), %rdx
     call    quic_stream_handle
-    mov     %rax, QUIC_ACT_STREAM(%r12)
     mov     S_ACKED(%rbp), %rax
     mov     %rax, %rcx
     sub     S_ACK_TOLD(%rbp), %rcx
