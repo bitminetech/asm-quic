@@ -379,21 +379,24 @@ LOCAL_FUNCTION quic_handle
     ret
 END_FUNCTION quic_handle
 
-/* quic_conn_handle(conn) -> its handle. */
+/* Write the connection handle from the state and slot pointers. The
+ * 2520-byte connection stride uses the reciprocal checked in quic_handle.
+ */
 LOCAL_FUNCTION quic_conn_handle
-    ENTER   32
-    sub     x9, x0, x27
-    str     x9, [sp, #96]
-    mov     x9, #C_SIZE
-    str     x9, [sp, #104]
-    mov     x0, x27
-    add     x1, x27, #ST_CONN_OFF
-    add     x2, sp, #104
-    add     x3, sp, #96
-    add     x4, sp, #112
-    bl      quic_handle
-    ldr     x0, [sp, #112]
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    ldr     x6, [x0, #ST_CONN_OFF]
+    sub     x7, x1, x0
+    sub     x6, x7, x6
+    ldr     w5, [x1]
+    movz    x8, #0xa01b
+    movk    x8, #1, lsl #16
+    mul     x6, x6, x8
+    lsr     x6, x6, #28
+    lsl     x5, x5, #32
+    orr     x6, x6, x5
+    str     x6, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_conn_handle
 
 /* quic_stream_handle(stream) -> its handle. */

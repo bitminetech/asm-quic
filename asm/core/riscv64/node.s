@@ -750,9 +750,10 @@ LOCAL_FUNCTION quic_conn_tell
     li      a1, QUIC_ACT_CONNECTED_SIZE
     call    quic_action
     mv      s2, a0
-    mv      a0, s1
+    mv      a0, s9
+    mv      a1, s1
+    addi    a2, s2, QUIC_ACT_CONN
     call    quic_conn_handle
-    sd      a0, QUIC_ACT_CONN(s2)
     ld      t0, C_TAG(s1)
     sd      t0, QUIC_ACT_TAG(s2)
     ld      t0, C_ROLE(s1)
@@ -822,9 +823,10 @@ LOCAL_FUNCTION quic_conn_tell
     li      a1, QUIC_ACT_CLOSED_SIZE
     call    quic_action
     mv      s2, a0
-    mv      a0, s1
+    mv      a0, s9
+    mv      a1, s1
+    addi    a2, s2, QUIC_ACT_CONN
     call    quic_conn_handle
-    sd      a0, QUIC_ACT_CONN(s2)
     ld      t0, C_TAG(s1)
     sd      t0, QUIC_ACT_TAG(s2)
 6:  ld      t0, C_REASON(s1)

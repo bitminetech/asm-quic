@@ -397,20 +397,22 @@ LOCAL_FUNCTION quic_alloc_slot
 9:  LEAVE   ZERO_LOCALS
 END_FUNCTION quic_alloc_slot
 
-/* quic_conn_handle(conn) -> its handle. */
+/* Write the connection handle from the state and slot pointers. The
+ * 2520-byte connection stride uses the reciprocal checked in quic_handle.
+ */
 LOCAL_FUNCTION quic_conn_handle
-    ENTER   32
-    sub     %r15, %rdi
-    mov     %rdi, 32(%rsp)
-    movq    $C_SIZE, 40(%rsp)
-    mov     %r15, %rdi
-    lea     ST_CONN_OFF(%r15), %rsi
-    lea     40(%rsp), %rdx
-    lea     32(%rsp), %rcx
-    lea     48(%rsp), %r8
-    call    quic_handle
-    mov     48(%rsp), %rax
-    LEAVE   32
+    UNWIND_END_PROLOGUE
+    mov     %rsi, %rax
+    sub     %rdi, %rax
+    sub     ST_CONN_OFF(%rdi), %rax
+    movl    (%rsi), %r9d
+    imul    $106523, %rax, %rax
+    shr     $28, %rax
+    shl     $32, %r9
+    or      %r9, %rax
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_conn_handle
 
 /* quic_stream_handle(stream) -> its handle. */

@@ -905,9 +905,10 @@ LOCAL_FUNCTION quic_stream_tell
     mv      a0, s2
     call    quic_stream_handle
     sd      a0, QUIC_ACT_STREAM(s3)
-    mv      a0, s1
+    mv      a0, s9
+    mv      a1, s1
+    addi    a2, s3, QUIC_ACT_S_CONN
     call    quic_conn_handle
-    sd      a0, QUIC_ACT_S_CONN(s3)
     ld      t0, S_TAG(s2)
     sd      t0, QUIC_ACT_S_TAG(s3)
     ld      t0, S_FLAGS(s2)

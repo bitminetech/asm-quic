@@ -920,9 +920,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x0, x20
     bl      quic_stream_handle
     str     x0, [x21, #QUIC_ACT_STREAM]
-    mov     x0, x19
+    mov     x0, x27
+    mov     x1, x19
+    add     x2, x21, #QUIC_ACT_S_CONN
     bl      quic_conn_handle
-    str     x0, [x21, #QUIC_ACT_S_CONN]
     ldr     x9, [x20, #S_TAG]
     str     x9, [x21, #QUIC_ACT_S_TAG]
     ldr     x9, [x20, #S_FLAGS]

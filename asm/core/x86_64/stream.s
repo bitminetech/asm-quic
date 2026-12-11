@@ -998,9 +998,10 @@ LOCAL_FUNCTION quic_stream_tell
     mov     %rbp, %rdi
     call    quic_stream_handle
     mov     %rax, QUIC_ACT_STREAM(%r12)
-    mov     %rbx, %rdi
+    mov     %r15, %rdi
+    mov     %rbx, %rsi
+    lea     QUIC_ACT_S_CONN(%r12), %rdx
     call    quic_conn_handle
-    mov     %rax, QUIC_ACT_S_CONN(%r12)
     mov     S_TAG(%rbp), %rax
     mov     %rax, QUIC_ACT_S_TAG(%r12)
     andq    $~SF_TELL_OPEN, S_FLAGS(%rbp)

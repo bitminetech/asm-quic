@@ -726,9 +726,10 @@ LOCAL_FUNCTION quic_conn_tell
     mov     $QUIC_ACT_CONNECTED_SIZE, %esi
     call    quic_action
     mov     %rax, %rbp
-    mov     %rbx, %rdi
+    mov     %r15, %rdi
+    mov     %rbx, %rsi
+    lea     QUIC_ACT_CONN(%rbp), %rdx
     call    quic_conn_handle
-    mov     %rax, QUIC_ACT_CONN(%rbp)
     mov     C_TAG(%rbx), %rax
     mov     %rax, QUIC_ACT_TAG(%rbp)
     mov     C_ROLE(%rbx), %rax
@@ -796,9 +797,10 @@ LOCAL_FUNCTION quic_conn_tell
     mov     $QUIC_ACT_CLOSED_SIZE, %esi
     call    quic_action
     mov     %rax, %rbp
-    mov     %rbx, %rdi
+    mov     %r15, %rdi
+    mov     %rbx, %rsi
+    lea     QUIC_ACT_CONN(%rbp), %rdx
     call    quic_conn_handle
-    mov     %rax, QUIC_ACT_CONN(%rbp)
     mov     C_TAG(%rbx), %rax
     mov     %rax, QUIC_ACT_TAG(%rbp)
 6:  mov     C_REASON(%rbx), %rax

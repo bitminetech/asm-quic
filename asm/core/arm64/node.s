@@ -768,9 +768,10 @@ LOCAL_FUNCTION quic_conn_tell
     mov     x1, #QUIC_ACT_CONNECTED_SIZE
     bl      quic_action
     mov     x20, x0
-    mov     x0, x19
+    mov     x0, x27
+    mov     x1, x19
+    add     x2, x20, #QUIC_ACT_CONN
     bl      quic_conn_handle
-    str     x0, [x20, #QUIC_ACT_CONN]
     ldr     x9, [x19, #C_TAG]
     str     x9, [x20, #QUIC_ACT_TAG]
     ldr     x9, [x19, #C_ROLE]
@@ -840,9 +841,10 @@ LOCAL_FUNCTION quic_conn_tell
     mov     x1, #QUIC_ACT_CLOSED_SIZE
     bl      quic_action
     mov     x20, x0
-    mov     x0, x19
+    mov     x0, x27
+    mov     x1, x19
+    add     x2, x20, #QUIC_ACT_CONN
     bl      quic_conn_handle
-    str     x0, [x20, #QUIC_ACT_CONN]
     ldr     x9, [x19, #C_TAG]
     str     x9, [x20, #QUIC_ACT_TAG]
 6:  ldr     x9, [x19, #C_REASON]
