@@ -1,7 +1,7 @@
 /*
  * quic_history_reserve(state, request): reserve new chronological entries.
- * On pressure, retain only the suffix after the oldest eligible live
- * endpoint, then compact or allocate before publishing any state change.
+ * On pressure, retain entries from the oldest live ACK-eliciting send
+ * time onward, including ties, then compact or allocate before publishing.
  */
 LOCAL_FUNCTION quic_history_reserve
     ENTER   0
@@ -24,14 +24,11 @@ LOCAL_FUNCTION quic_history_reserve
     bleu    s1, t2, 9f
 
     /* Scan the chronological ring, wrapping at the descriptor. */
-    LDX     t2, s2, C_RTT_FIRST
     LDX     t3, s2, C_SENT_HEAD
     LDX     t4, s2, C_SENT_COUNT
     slli    t3, t3, 7
     add     t3, t0, t3
     add     s7, s9, s4                     # first retained history entry
-    li      t5, NONE
-    beq     t2, t5, 2f
 1:  beqz    t4, 2f
     ld      t5, SR_INFO(t3)
     srli    t5, t5, 24
@@ -39,7 +36,7 @@ LOCAL_FUNCTION quic_history_reserve
     li      t6, (SRF_LIVE | SRF_ELICIT)
     bne     t5, t6, 11f
     ld      t5, SR_TIME(t3)
-    bgtu    t5, t2, 3f
+    j       3f
 11: addi    t3, t3, SR_SIZE
     bne     t3, s3, 12f
     mv      t3, t0
@@ -50,7 +47,7 @@ LOCAL_FUNCTION quic_history_reserve
     j       4f
 3:  beqz    s6, 4f
     ld      t0, QPH_TIME(s7)
-    bgtu    t0, t5, 4f
+    bgeu    t0, t5, 4f
     addi    s7, s7, QPH_ENTRY_SIZE
     addi    s6, s6, -1
     j       3b

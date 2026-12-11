@@ -94,8 +94,8 @@ int run(void)
     put(CONN + C_SENT_CAP, RING_CAP);
     put(CONN + C_SENT_HEAD, 6);
     put(CONN + C_SENT_COUNT, 4);
-    put(CONN + C_RTT_FIRST, 20);
-    record(0, 19, SRF_LIVE | SRF_ELICIT);
+    put(CONN + C_RTT_FIRST, ~0ULL);
+    record(0, 19, SRF_LIVE);
     record(1, 25, SRF_ELICIT);
     record(2, 30, SRF_LIVE | SRF_ELICIT);
     record(3, 50, SRF_LIVE | SRF_ELICIT);
@@ -116,28 +116,32 @@ int run(void)
         return 3;
     if (reserve(~0ULL) != QUIC_BUFFER_TOO_SMALL || !preserved())
         return 4;
+    /* First RTT is unset. Keep both entries at the oldest live send time. */
     if (reserve(3) || get(DESC + QPH_OFFSET) != original ||
-        get(DESC + QPH_COUNT) != 4 || get(DESC + QPH_CAP) != 10)
+        get(DESC + QPH_COUNT) != 6 || get(DESC + QPH_CAP) != 10)
         return 5;
-    for (Word i = 0; i < 4; ++i)
-        if (!retained(i, i + 6, times[i + 6]))
+    for (Word i = 0; i < 6; ++i)
+        if (!retained(i, i + 4, times[i + 4]))
             return 6;
     snapshot();
-    if (reserve(6) || !preserved())
+    if (reserve(4) || !preserved())
         return 7;
 
+    /* The first RTT timestamp may be newer than the oldest live send. */
+    put(CONN + C_RTT_FIRST, 50);
     if (reserve(8) || get(DESC + QPH_OFFSET) == original ||
-        get(DESC + QPH_COUNT) != 4 || get(DESC + QPH_CAP) != 20 ||
+        get(DESC + QPH_COUNT) != 6 || get(DESC + QPH_CAP) != 20 ||
         get(ST_HEAP_USED) != (1 << RING_ORDER) + 512)
         return 8;
-    for (Word i = 0; i < 4; ++i)
-        if (!retained(i, i + 6, times[i + 6]))
+    for (Word i = 0; i < 6; ++i)
+        if (!retained(i, i + 4, times[i + 4]))
             return 9;
 
-    put(CONN + C_RTT_FIRST, ~0ULL);
+    record(2, 30, SRF_ELICIT);
+    record(3, 50, SRF_LIVE);
     if (reserve(17) || get(DESC + QPH_COUNT) || get(DESC + QPH_CAP) != 20)
         return 10;
-    put(CONN + C_RTT_FIRST, 50);
+    put(CONN + C_SENT_COUNT, 0);
     history(65, 0);
     put(DESC + QPH_COUNT, 1);
     if (reserve(20) || get(DESC + QPH_COUNT) || get(DESC + QPH_CAP) != 20)

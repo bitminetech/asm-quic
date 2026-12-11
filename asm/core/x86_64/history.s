@@ -1,7 +1,7 @@
 /*
  * quic_history_reserve(state, request): reserve new chronological entries.
- * On pressure, retain only the suffix after the oldest eligible live
- * endpoint, then compact or allocate before publishing any state change.
+ * On pressure, retain entries from the oldest live ACK-eliciting send
+ * time onward, including ties, then compact or allocate before publishing.
  */
 LOCAL_FUNCTION quic_history_reserve
     ENTER   0
@@ -29,15 +29,12 @@ LOCAL_FUNCTION quic_history_reserve
     jbe     9f
 
     /* Scan the chronological ring, wrapping at the descriptor. */
-    mov     C_RTT_FIRST(%rbp), %r9
     mov     C_SENT_HEAD(%rbp), %r10
     mov     C_SENT_COUNT(%rbp), %r11
     shl     $7, %r10
     add     %r8, %r10
     lea     (%r15,%r13), %rax
     mov     %rax, X25(%rsp)                /* first retained history entry */
-    cmp     $NONE, %r9
-    je      2f
 1:  test    %r11, %r11
     jz      2f
     mov     SR_INFO(%r10), %rax
@@ -46,8 +43,7 @@ LOCAL_FUNCTION quic_history_reserve
     cmp     $(SRF_LIVE | SRF_ELICIT), %eax
     jne     11f
     mov     SR_TIME(%r10), %rdx
-    cmp     %r9, %rdx
-    ja      3f
+    jmp     3f
 11: add     $SR_SIZE, %r10
     cmp     %r12, %r10
     cmove   %r8, %r10
@@ -60,7 +56,7 @@ LOCAL_FUNCTION quic_history_reserve
     je      4f
     mov     X25(%rsp), %rax
     cmp     %rdx, QPH_TIME(%rax)
-    ja      4f
+    jae     4f
     addq    $QPH_ENTRY_SIZE, X25(%rsp)
     decq    X24(%rsp)
     jmp     3b
