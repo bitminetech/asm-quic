@@ -4,7 +4,7 @@ import Proofs.QuicRangeInsertARM64Decode
 namespace Quic.RangeInsert.ARM64
 open Arm64
 
-private def compareFlags (a b : Word) : PState := (AddWithCarry64 a (~~~b) true).2
+def compareFlags (a b : Word) : PState := (AddWithCarry64 a (~~~b) true).2
 
 theorem compareCarry (a b : Word) : (compareFlags a b).c = decide (b.toNat ≤ a.toNat) := by
   have maxA := a.isLt
@@ -85,7 +85,7 @@ theorem preserveImage64 {base pointer : BitVec 64} {m : Memory}
   exact loaded
 
 
-private theorem zeroFlag (a b : Word) : (compareFlags a b).z = decide (a = b) := by
+theorem zeroFlag (a b : Word) : (compareFlags a b).z = decide (a = b) := by
   change ((AddWithCarry64 a (~~~b) true).1 == 0#64) = _
   rw [subCarry]
   apply Bool.eq_iff_iff.mpr
@@ -150,7 +150,7 @@ private theorem loadUnscaled (base : Word) (s : State) (dst : BitVec 5) (off : W
   simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
     checkRegSPAligned, AddrMode.baseReg, Memory.readSized, allowed, State.writeReg, w]
 
-private theorem storeScaled (base : Word) (s : State) (src : BitVec 5) (off : Word)
+theorem storeScaled (base : Word) (s : State) (src : BitVec 5) (off : Word)
     (allowed : s.mem.canWrite (w s 6 + off) 8 = true) :
     (program base).evalInst (.str .X64 (.gpr src) (.Offset (.gpr 6) off)) s =
       (s.setMem (s.mem.write64 (w s 6 + off) (w s src))).advancePC := by
