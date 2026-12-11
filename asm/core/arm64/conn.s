@@ -86,7 +86,11 @@ LOCAL_FUNCTION quic_conn_new
     bl      quic_heap_alloc
     cbz     x0, 8f
     str     x0, [x19, #C_SENT]
+    add     x0, x27, x0
+    sub     x0, x0, #(HB_HEADER - HB_ORDER)
+    add     x1, x19, #C_SENT_CAP
     bl      quic_heap_room
+    ldr     x0, [x19, #C_SENT_CAP]
     lsr     x0, x0, #7                      /* SR_SIZE is 128 */
     str     x0, [x19, #C_SENT_CAP]
     /* The TLS block. */

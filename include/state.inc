@@ -38,6 +38,7 @@
 .set ST_FIXED, ST_HEAP_FREE + 512
 
 /* Heap blocks: a 16-byte header, then the bytes. Orders from HEAP_MIN_ORDER (64 bytes). */
+/* quic_heap_room(order, room): docs/reference/node.md#function-quic_heap_room */
 .set HB_ORDER, 0                        /* u32 */
 .set HB_FREE, 4                         /* u32: 1 when free */
 .set HB_NEXT, 8                         /* free list: next free block, or NONE */

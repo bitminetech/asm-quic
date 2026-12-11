@@ -145,14 +145,15 @@ LOCAL_FUNCTION quic_heap_free
 9:  ret
 END_FUNCTION quic_heap_free
 
-/* quic_heap_room(offset) -> the bytes a block of quic_heap_alloc holds after its header. A leaf. */
+/* quic_heap_room(order, room) -> status. Order is u32, room is u64. */
 LOCAL_FUNCTION quic_heap_room
     UNWIND_END_PROLOGUE
-    add     x1, x27, x0
-    ldr     w2, [x1, #-HB_HEADER + HB_ORDER]
-    mov     x0, #1
-    lsl     x0, x0, x2
-    sub     x0, x0, #HB_HEADER
+    ldr     w2, [x0]
+    mov     x3, #1
+    lsl     x3, x3, x2
+    sub     x3, x3, #HB_HEADER
+    str     x3, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION quic_heap_room
 

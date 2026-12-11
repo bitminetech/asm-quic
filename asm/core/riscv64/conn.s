@@ -86,7 +86,11 @@ LOCAL_FUNCTION quic_conn_new
     call    quic_heap_alloc
     beqz    a0, 8f
     SDX     a0, s1, C_SENT
+    add     a0, s9, a0
+    addi    a0, a0, (HB_ORDER - HB_HEADER)
+    ADDX    a1, s1, C_SENT_CAP
     call    quic_heap_room
+    LDX     a0, s1, C_SENT_CAP
     srli    a0, a0, 7                       # SR_SIZE is 128
     SDX     a0, s1, C_SENT_CAP
     /* The TLS block. */

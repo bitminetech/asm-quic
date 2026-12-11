@@ -839,35 +839,52 @@ quic_heap_free(offset)
 
 ## Function `quic_heap_room`
 
-Gives the bytes a heap block holds.
+Gives the usable byte count of a heap block.
 
 ### Signature
 
 ```
-quic_heap_room(offset) -> bytes
+quic_heap_room(order, room) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `offset` | input | u64: a block of `quic_heap_alloc` |
+| `order` | input | Four-byte little-endian `u32` at `HB_ORDER` |
+| `room` | output | Eight-byte little-endian `u64` |
+
+### Returns
+
+- `0` on completion.
+
+### Caller must
+
+- Supply a four-byte-aligned readable order field from an allocated block. Its public order is in `6..40`.
+- Supply an eight-byte-aligned writable result disjoint from the order field and executable code.
+- Meet the core ABI return and stack requirements.
+
+### Function does
+
+- Writes `2^order - HB_HEADER` to `room`.
+- Reads exactly the four order bytes and commits exactly the eight result bytes.
+- Preserves the input, all bytes outside the output, and the core ABI nonvolatile state.
 
 ### Function never
 
-- Makes an OS call.
+- Makes a call, performs an OS action, or accesses other heap metadata.
+- Uses secret data in its control flow, addresses, or result.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 (including the return address) and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_heap_room`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `offset`.
+- Argument order: `order`, `room`.
 
 ## Function `quic_random`
 

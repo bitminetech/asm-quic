@@ -80,8 +80,10 @@ LOCAL_FUNCTION quic_conn_new
     test    %rax, %rax
     jz      8f
     mov     %rax, C_SENT(%rbx)
-    mov     %rax, %rdi
+    lea     (HB_ORDER - HB_HEADER)(%r15,%rax), %rdi
+    lea     C_SENT_CAP(%rbx), %rsi
     call    quic_heap_room
+    mov     C_SENT_CAP(%rbx), %rax
     shr     $7, %rax                        /* SR_SIZE is 128 */
     mov     %rax, C_SENT_CAP(%rbx)
     /* The TLS block. */
