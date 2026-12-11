@@ -186,4 +186,73 @@ theorem fetched_copy (base : Val) (s : Cpu) (running : s.ms = none)
     (.next atD p4 (.next atE p5 (.done out)))))), atOut, ?_⟩
   exact copy_memory s running
 
+private def testCount : Instr := ⟨.bin .test .q (.reg .rcx) (.reg .rcx), 3⟩
+private def jumpEmpty : Instr := ⟨.jcc .e 35, 2⟩
+
+def decodeCopyGuard : List UInt8 → Option Instr
+  | 0x48 :: 0x85 :: 0xc9 :: _ => some testCount
+  | 0x74 :: 0x23 :: _ => some jumpEmpty
+  | _ => none
+
+/-- The exact x86-64 count guard exits before any history load when RCX is
+zero. The undefined AF output has no effect on the choice. -/
+theorem fetched_copy_guard (base : Val) (s : Cpu) (running : s.ms = none)
+    (pc : s.rip = base + 343) (image : memoryImage base s.mem = Linked.x86Bytes)
+    (validJump : canonical (base + 383) = true) :
+    let tested := step testCount s
+    let out := step jumpEmpty tested
+    decodeCopyGuard ((memoryImage base s.mem).drop 343) = some testCount ∧
+      tested.rip = base + 346 ∧
+      decodeCopyGuard ((memoryImage base tested.mem).drop 346) = some jumpEmpty ∧
+      out.mem = s.mem ∧ out.regs = s.regs ∧ out.ms = none ∧
+      out.rip = (if s.regs.rcx = 0 then base + 383 else base + 348) := by
+  dsimp only
+  let staged := s.undefBit
+  let tested := (staged.2.setFlags (Flags.logic .q s.regs.rcx staged.1 s.flags)).setRip (s.rip + 3)
+  have full (v : Val) : v &&& 18446744073709551615#64 = v := BitVec.and_allOnes
+  have effect : step testCount s = tested := by
+    simp [testCount, tested, staged, step, Cpu.stopped, running, Op.lockIllegal,
+      Cpu.readOperand, Cpu.getReg, wellFormed2, Operand.isMem, Regs.get, Value.trunc,
+      Size.mask, full, BitVec.and_self]
+  rw [effect]
+  have atTested : tested.rip = base + 346 := by
+    change s.rip + 3 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have next : tested.rip + 2#64 = base + 348#64 := by
+    rw [atTested, BitVec.add_assoc]
+    rfl
+  have target : base + 348#64 + 35#64 = base + 383#64 := by
+    rw [BitVec.add_assoc]
+    rfl
+  have live : tested.ms = none := by
+    simp [tested, staged, Cpu.undefBit, Cpu.setFlags, Cpu.setRip, running]
+  have flags : Cc.e.eval tested.flags = decide (s.regs.rcx = 0#64) := by
+    simp [tested, Cpu.setFlags, Cpu.setRip, Flags.logic, Flags.fromResult,
+      Cc.eval, Value.isZero, Value.trunc, Size.mask, full]
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq, decide_eq_true_eq]
+  have jump : step jumpEmpty tested =
+      tested.setRip (if s.regs.rcx = 0 then base + 383 else base + 348) := by
+    change (if tested.stopped then tested else
+      if Cc.e.eval tested.flags then tested.setRipChecked (tested.rip + 2#64 + 35#64)
+      else tested.setRip (tested.rip + 2#64)) = _
+    have valid : canonical (base + 383#64) = true := validJump
+    change _ = tested.setRip (if s.regs.rcx = 0#64 then base + 383 else base + 348)
+    simp only [Cpu.stopped, live, Option.isSome_none, Bool.false_eq_true, if_false, flags,
+      decide_eq_true_eq, next]
+    by_cases zero : s.regs.rcx = 0#64
+    · simp only [zero, if_true, target, Cpu.setRipChecked, valid]
+      rfl
+    · simp only [zero, if_false]
+      rfl
+  rw [jump]
+  have mem : tested.mem = s.mem := by simp [tested, staged, Cpu.undefBit, Cpu.setFlags, Cpu.setRip]
+  have regs : tested.regs = s.regs := by simp [tested, staged, Cpu.undefBit, Cpu.setFlags, Cpu.setRip]
+  refine ⟨?_, atTested, ?_, mem, regs, live, rfl⟩
+  · rw [image]
+    decide +kernel
+  · rw [mem, image]
+    decide +kernel
+
 end Quic.HistoryReserve.X86_64
