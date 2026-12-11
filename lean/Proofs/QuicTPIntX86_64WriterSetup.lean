@@ -1,5 +1,6 @@
 import Expected.QuicTPIntX86_64WriterSetup
 import Proofs.QuicTPIntX86_64Prefix
+import Expected.QuicTPIntX86_64StageAddresses
 
 namespace Quic.TPInt.X86_64
 
@@ -41,7 +42,20 @@ private theorem stageCases {p : Fin 3 → Prop} (h₀ : p 0) (h₁ : p 1) (h₂ 
   · exact h₁
   · exact h₂
 
-theorem writer_setup_equal : WriterSetupExpected := by
+private theorem writer_setup_runs :
+  ∀ (base : Val) (stage : Fin 3) (s : Cpu),
+    s.rip = address base (writerSetupOffset stage) →
+    s.ms = none →
+    memoryImage base s.mem = bytes →
+    apart base 318 (s.regs.rsp - 8) 112 →
+    canonical (writerBase base) = true →
+    ∃ t, Fetched base s (writerSetupPCs base stage) t ∧
+      AddressFetched base s (writerSetupEvents base stage s.regs.rsp) t ∧
+      t = { s with
+        regs := {s.regs with rdi := s.regs.rsp + 64, rsi := s.regs.rsp + 72, rdx := s.regs.rsp + 80, rsp := s.regs.rsp - 8}
+        rip := writerBase base
+        mem := writerSetupMem s.mem s.regs.rsp s.regs.rsi s.regs.rdi
+          (address base (writerSetupOffset stage + 39)) } := by
   intro base stage s pc live image apartCode target
   let off := writerSetupOffset stage
   let sp := s.regs.rsp
@@ -127,31 +141,44 @@ theorem writer_setup_equal : WriterSetupExpected := by
     change (if canonical (f.rip + 5#64 + relative stage) = true then _ else _) = _
     rw [jump', target, if_pos rfl, resume']
     rfl
-  have next (x y : Cpu) (i : Instr) (n : Nat) (trace : List Val)
+  have next (x y : Cpu) (i : Instr) (n : Nat) {trace : List Val} {events : List Observation}
       (bounded : n ≤ 34) (on : x.ms = none) (site : x.rip = address base (off+n)) (body : memoryImage base x.mem = bytes)
       (decoded : ∀ k : Fin 3, decode (bytes.drop (writerSetupOffset k+n)) = some (.instruction
         (if n = 34 then ⟨.call (.rel (relative k)), 5⟩ else i)))
       (effect : step (if n = 34 then ⟨.call (.rel (relative stage)), 5⟩ else i) x = y)
-      (tail : Fetched base y trace t) : Fetched base x (address base (off+n) :: trace) t := by
-    rw [← site]
-    apply Fetched.next on _ (effect.symm ▸ tail)
-    unfold fetch
-    have diff : address base (off+n) - base = BitVec.ofNat 64 (off+n) := by unfold address; bv_omega
-    have small : off+n < 2^64 := by
-      unfold off writerSetupOffset
-      have := stage.isLt
-      split <;> omega
-    rw [body, site, diff, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
-    exact decoded stage
-  refine ⟨t, ?_, rfl⟩
-  exact
-    next s a ⟨.mov .q (.mem {base := some .rsp, disp := 64}) (.reg .rsi), 5⟩ 0 _ (by decide) live pc image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex0 <|
-    next a b ⟨.mov .q (.mem {base := some .rsp, disp := 72}) (.imm 8), 9⟩ 5 _ (by decide) live rfl m1Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex1 <|
-    next b c ⟨.mov .q (.mem {base := some .rsp, disp := 96}) (.reg .rdi), 5⟩ 14 _ (by decide) live rfl m2Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex2 <|
-    next c d ⟨.lea .q .rdi {base := some .rsp, disp := 64}, 5⟩ 19 _ (by decide) live rfl m3Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex3 <|
-    next d e ⟨.lea .q .rsi {base := some .rsp, disp := 72}, 5⟩ 24 _ (by decide) live rfl m3Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex4 <|
-    next e f ⟨.lea .q .rdx {base := some .rsp, disp := 80}, 5⟩ 29 _ (by decide) live rfl m3Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex5 <|
-    next f t ⟨.call (.rel (relative stage)), 5⟩ 34 _ (by decide) live rfl m3Image
-      (by intro j; rcases stageValues j with rfl | rfl | rfl <;> simp only [if_true] <;> decide +kernel) ex6 (.done t)
+      (tail : Fetched base y trace t ×' AddressFetched base y events t) :
+      Fetched base x (address base (off+n) :: trace) t ×'
+        AddressFetched base x (observeWrapper x (if n = 34 then ⟨.call (.rel (relative stage)), 5⟩ else i) ++ events) t := by
+    have found : fetch base x = some (.instruction (if n = 34 then ⟨.call (.rel (relative stage)), 5⟩ else i)) := by
+      unfold fetch
+      have diff : address base (off+n) - base = BitVec.ofNat 64 (off+n) := by unfold address; bv_omega
+      have small : off+n < 2^64 := by
+        unfold off writerSetupOffset
+        have := stage.isLt
+        split <;> omega
+      rw [body, site, diff, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+      exact decoded stage
+    exact ⟨site ▸ .next on found (effect.symm ▸ tail.1),.next on found (effect.symm ▸ tail.2)⟩
+  have walk :=
+    next s a ⟨.mov .q (.mem {base := some .rsp, disp := 64}) (.reg .rsi), 5⟩ 0 (by decide) live pc image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex0 <|
+    next a b ⟨.mov .q (.mem {base := some .rsp, disp := 72}) (.imm 8), 9⟩ 5 (by decide) live rfl m1Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex1 <|
+    next b c ⟨.mov .q (.mem {base := some .rsp, disp := 96}) (.reg .rdi), 5⟩ 14 (by decide) live rfl m2Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex2 <|
+    next c d ⟨.lea .q .rdi {base := some .rsp, disp := 64}, 5⟩ 19 (by decide) live rfl m3Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex3 <|
+    next d e ⟨.lea .q .rsi {base := some .rsp, disp := 72}, 5⟩ 24 (by decide) live rfl m3Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex4 <|
+    next e f ⟨.lea .q .rdx {base := some .rsp, disp := 80}, 5⟩ 29 (by decide) live rfl m3Image (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex5 <|
+    next f t ⟨.call (.rel (relative stage)), 5⟩ 34 (by decide) live rfl m3Image
+      (by intro j; rcases stageValues j with rfl | rfl | rfl <;> simp only [if_true] <;> decide +kernel) ex6 ⟨.done t,.done t⟩
+  refine ⟨t,walk.1,?_,rfl⟩
+  simpa [pc,writerSetupEvents,observeWrapper,Ea.addr,Ea.offset,Regs.get,a,b,c,d,e,f,sp,off] using walk.2
+
+theorem writer_setup_equal : WriterSetupExpected := by
+  intro base stage s pc live image h1 h2
+  obtain ⟨t,fetched,_,facts⟩ := writer_setup_runs base stage s pc live image h1 h2
+  exact ⟨t,fetched,facts⟩
+
+theorem writer_setup_trace_equal : WriterSetupTraceExpected := by
+  intro base stage s pc live image h1 h2
+  obtain ⟨t,fetched,observed,_⟩ := writer_setup_runs base stage s pc live image h1 h2
+  exact ⟨t,fetched,observed⟩
 
 end Quic.TPInt.X86_64

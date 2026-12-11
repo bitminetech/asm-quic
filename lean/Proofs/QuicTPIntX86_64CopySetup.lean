@@ -1,4 +1,5 @@
 import Expected.QuicTPIntX86_64CopySetup
+import Expected.QuicTPIntX86_64StageAddresses
 
 namespace Quic.TPInt.X86_64
 
@@ -24,7 +25,22 @@ private theorem load (s : Cpu) (g : GPR) (offset : Val) (live : s.ms = none) :
   simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
     Cpu.readMem, Cpu.setRip, Ea.addr, Ea.offset, Regs.get]
 
-theorem copy_setup_equal : CopySetupExpected := by
+private theorem copy_setup_runs :
+  ∀ (base : Val) (stage : Fin 3) (s : Cpu),
+    s.rip = address base (writerSetupOffset stage+39) →
+    s.ms = none →
+    memoryImage base s.mem = bytes →
+    s.regs.rax = 0 →
+    canonical (address base (writerSetupOffset stage+45)) = true →
+    ∃ t, Fetched base s (copySetupPCs base stage) t ∧
+      AddressFetched base s (copySetupEvents base stage s.regs.rsp) t ∧
+      t.rip = address base (writerSetupOffset stage+63) ∧ t.ms = none ∧
+      t.flags.df = s.flags.df ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rdi := s.mem.readSize .q (s.regs.rsp+96)
+        rsi := s.regs.rsp+88
+        rdx := s.mem.readSize .q (s.regs.rsp+80)
+        rcx := s.mem.readSize .q (s.regs.rsp+80) } := by
   intro base stage s pc live image success canon
   let off := writerSetupOffset stage
   let a := (s.undefBit.2.setFlags (Flags.logic .d 0 s.undefBit.1 s.flags)).setRip (address base (off+41))
@@ -70,33 +86,46 @@ theorem copy_setup_equal : CopySetupExpected := by
     have read : e.getReg .q .rdx = s.mem.readSize .q (s.regs.rsp+80) := BitVec.and_allOnes
     simp [step, Cpu.stopped, eLive, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
       Cpu.setReg, Cpu.setRip, Value.writeView, Regs.set, Op.lockIllegal, read, pc', t]
-  have next (u v : Cpu) (i : Instr) (n : Nat) (trace : List Val) (small : n ≤ 60)
+  have next (u v : Cpu) (i : Instr) (n : Nat) {trace : List Val} {events : List Observation} (small : n ≤ 60)
       (on : u.ms = none) (site : u.rip = address base (off+n)) (body : memoryImage base u.mem = bytes)
       (decoded : ∀ j : Fin 3, decode (bytes.drop (writerSetupOffset j+n)) = some (.instruction i))
-      (effect : step i u = v) (tail : Fetched base v trace t) : Fetched base u (address base (off+n) :: trace) t := by
-    rw [← site]
-    refine .next on ?_ (effect.symm ▸ tail)
-    unfold fetch
-    have diff : address base (off+n) - base = BitVec.ofNat 64 (off+n) := by unfold address; bv_omega
-    have bound : off+n < 2^64 := by
-      unfold off writerSetupOffset
-      have := stage.isLt
-      split <;> omega
-    rw [body, site, diff, BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound]
-    exact decoded stage
-  refine ⟨t, ?_, rfl, live, rfl, rfl, rfl⟩
-  exact
-    next s a ⟨.bin .test .d (.reg .rax) (.reg .rax), 2⟩ 39 _ (by decide) live pc image
+      (effect : step i u = v) (tail : Fetched base v trace t ×' AddressFetched base v events t) :
+      Fetched base u (address base (off+n) :: trace) t ×'
+        AddressFetched base u (observeWrapper u i ++ events) t := by
+    have found : fetch base u = some (.instruction i) := by
+      unfold fetch
+      have diff : address base (off+n) - base = BitVec.ofNat 64 (off+n) := by unfold address; bv_omega
+      have bound : off+n < 2^64 := by
+        unfold off writerSetupOffset
+        have := stage.isLt
+        split <;> omega
+      rw [body, site, diff, BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound]
+      exact decoded stage
+    exact ⟨site ▸ .next on found (effect.symm ▸ tail.1),.next on found (effect.symm ▸ tail.2)⟩
+  have walk :=
+    next s a ⟨.bin .test .d (.reg .rax) (.reg .rax), 2⟩ 39 (by decide) live pc image
       (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex0 <|
-    next a b ⟨.jcc .e 2, 2⟩ 41 _ (by decide) live rfl image
+    next a b ⟨.jcc .e 2, 2⟩ 41 (by decide) live rfl image
       (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex1 <|
-    next b c ⟨.mov .q (.reg .rdi) (.mem {base := some .rsp, disp := 96}), 5⟩ 45 _ (by decide) live rfl image
+    next b c ⟨.mov .q (.reg .rdi) (.mem {base := some .rsp, disp := 96}), 5⟩ 45 (by decide) live rfl image
       (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex2 <|
-    next c d ⟨.lea .q .rsi {base := some .rsp, disp := 88}, 5⟩ 50 _ (by decide) live rfl image
+    next c d ⟨.lea .q .rsi {base := some .rsp, disp := 88}, 5⟩ 50 (by decide) live rfl image
       (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex3 <|
-    next d e ⟨.mov .q (.reg .rdx) (.mem {base := some .rsp, disp := 80}), 5⟩ 55 _ (by decide) live rfl image
+    next d e ⟨.mov .q (.reg .rdx) (.mem {base := some .rsp, disp := 80}), 5⟩ 55 (by decide) live rfl image
       (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex4 <|
-    next e t ⟨.mov .q (.reg .rcx) (.reg .rdx), 3⟩ 60 _ (by decide) live rfl image
-      (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex5 (.done t)
+    next e t ⟨.mov .q (.reg .rcx) (.reg .rdx), 3⟩ 60 (by decide) live rfl image
+      (by intro j; rcases stageValues j with rfl | rfl | rfl <;> decide +kernel) ex5 ⟨.done t,.done t⟩
+  refine ⟨t,walk.1,?_,rfl,live,rfl,rfl,rfl⟩
+  simpa [pc,copySetupEvents,observeWrapper,Ea.addr,Ea.offset,Regs.get,a,b,c,d,e,Cpu.setRip,Cpu.setFlags,off] using walk.2
+
+theorem copy_setup_equal : CopySetupExpected := by
+  intro base stage s pc live image h1 h2
+  obtain ⟨t,fetched,_,facts⟩ := copy_setup_runs base stage s pc live image h1 h2
+  exact ⟨t,fetched,facts⟩
+
+theorem copy_setup_trace_equal : CopySetupTraceExpected := by
+  intro base stage s pc live image h1 h2
+  obtain ⟨t,fetched,observed,_⟩ := copy_setup_runs base stage s pc live image h1 h2
+  exact ⟨t,fetched,observed⟩
 
 end Quic.TPInt.X86_64
