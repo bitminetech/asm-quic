@@ -1527,35 +1527,53 @@ quic_stream_out(stream) -> next
 
 ## Function `quic_stream_ref`
 
-Adds a frame ref of the stream.
+Adds a stream control frame reference to a packet under construction.
 
 ### Signature
 
 ```
-quic_stream_ref(kind)
+quic_stream_ref(kind, generation, slot, packet) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `kind` | input | u64 |
+| `kind` | input | 8-byte little-endian unsigned integer |
+| `generation` | input | 4-byte little-endian stream generation at `S_GEN` |
+| `slot` | input | 8-byte little-endian unsigned stream-slot index |
+| `packet` | state | 160-byte packet construction record |
 
-### Function never
+### Caller must
 
-- Makes an OS call.
+- Supply valid argument extents at 8-byte-aligned addresses. Hold the packet exclusively through return, disjoint from the inputs, code, constants and return stack storage.
+- Establish a reference count from zero through five in the packet word at offset 48. In `quic_stream_out`, a successful reference-capacity gate certifies this count before the frame is encoded. Frame encoding through this call does not append another reference.
+- Supply the stream generation and slot for the frame being encoded. The production kinds are RESET_STREAM (7), STOP_SENDING (8) and MAX_STREAM_DATA (4). All input bit patterns are supported by the packing operation.
+
+### Function does
+
+- Writes the reference into slot `count`, at byte offset `64 + 16 × count`. Within the reference, byte 0 receives the low eight bits of the kind. Byte 1 is zero, bytes 2–3 receive the low 16 bits of the generation, bytes 4–7 receive the low 32 bits of the slot index, and bytes 8–15 are zero.
+- Increments the reference count and returns `QUIC_OK` (zero). All other packet bytes and memory are preserved.
+- Uses only public argument addresses and the public count for control flow and memory access. The appended reference discloses the packed fields to the packet owner.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Appends one reference. A full packet is outside the trusted packet-construction entry contract.
+- A leaf on all profiles. Its stack extent is the 8-byte return slot on x86-64 and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream_ref`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the stream in x20, rbp, s2; the stream slot in x25, the SC_SLOT scratch word, s7; the packet being built in x23, the SC_PACKET scratch word, s5.
-- Argument order: `kind`.
+- Role L0. Symbol `quic_stream_ref`, local to its object.
+- Uses the core ABI for each ISA (ARCHITECTURE.md section 6). All four arguments pass by pointer.
+
+### Lean reference
+
+The [Lean reference](../../lean/Reference/QuicStreamRef.lean) composes the pinned asm-quic stream generation layout with the packet reference encoding and append operation. ETHLIB QUIC at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` provides QUIC frame semantics. This packet-construction record is internal to asm-quic.
+
+### Lean equality
+
+The [linked development proof](../formal/quic-stream-ref.md) covers
+Linux, macOS and Windows on x86-64 and ARM64, plus Linux on RV64GC.
 
 ## Function `quic_stream_frame`
 

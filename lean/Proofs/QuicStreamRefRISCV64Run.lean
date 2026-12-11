@@ -497,4 +497,3 @@ theorem returned_pc (c : Call) : (returned c).regs.get? .PC = some c.target :=
   read_put _ _ _
 
 end Quic.StreamRef.RISCV64
-

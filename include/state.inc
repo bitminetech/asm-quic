@@ -420,6 +420,11 @@
  * Contract: docs/reference/packets.md#function-quic_add_ref.
  */
 
+/* quic_stream_ref borrows aligned kind (8 bytes), generation (4 bytes),
+ * slot (8 bytes) and an exclusively writable packet (160 bytes).
+ * Contract: docs/reference/packets.md#function-quic_stream_ref.
+ */
+
 /* ---------------------------------------------------------------- Scratch of a step */
 
 .set SC_SIZE, 0
