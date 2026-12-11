@@ -792,32 +792,63 @@ quic_ref_lost(ref, space)
 
 ## Function `quic_ref_stream`
 
-Finds the stream of a frame ref.
+Looks up the live stream named by a frame ref.
 
 ### Signature
 
 ```
-quic_ref_stream() -> stream
+quic_ref_stream(state, ref_offset, stream_offset) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | input | Read-only well-formed QUIC state |
+| `ref_offset` | input | Aligned u64 offset of the 16-byte frame ref in state |
+| `stream_offset` | output | Aligned u64 stream slot offset relative to state, or zero |
+
+### Caller must
+
+- Supply the complete readable state extent. The state, frame ref and table
+  obey the state layout and alignment in `include/state.inc`. The frame ref
+  fits within the state and its index may be out of range.
+- Lend a writable eight-byte output disjoint from the state, input word, code
+  and callee stack.
 
 ### Function does
 
-- Returns the live stream of the ref when its generation matches, or 0.
+- Returns status `QUIC_OK` and writes zero when the unsigned frame-ref index
+  is outside the stream table, the selected slot is unused, or the low 16
+  bits of its generation differ from the ref generation.
+- Otherwise writes the selected slot's offset, calculated using the stream
+  table's state-relative placement and its 352-byte stride.
+- Leaves the state and ref input unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains any argument pointer.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address included), zero on
+  ARM64 and RISC-V.
+- The lookup control flow and addresses may depend on public state layout,
+  ref offset, stream index, slot usage and the generations being compared.
+  Other state and frame-ref fields are private. The lookup discloses the
+  result and zero status.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_ref_stream`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the ref in x20, rbp, s2.
+- Argument order: `state`, `ref_offset`, `stream_offset`.
+
+### Reference
+
+- [Lean lookup](../../lean/Reference/QuicRefStream.lean) derived from this
+  requirement and the asm-quic layout at `eb1d1a9e`.
 
 ## Function `quic_on_ack`
 
