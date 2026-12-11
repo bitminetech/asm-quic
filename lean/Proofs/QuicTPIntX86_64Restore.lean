@@ -1,5 +1,6 @@
 import Expected.QuicTPIntX86_64Restore
 import Proofs.QuicTPIntX86_64Bridge
+import Expected.QuicTPIntX86_64RestoreTrace
 
 namespace Quic.TPInt.X86_64
 
@@ -21,7 +22,13 @@ private theorem popReg (s : Cpu) (g : GPR) (n : Nat) (live : s.ms = none) :
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.popValue, Cpu.getReg, Cpu.writeOperand, Cpu.readMem,
     Cpu.setRip, Regs.get, sz]
 
-theorem restore_equal : RestoreExpected := by
+private theorem restore_runs :
+  ∀ (base : Val) (s : Cpu) (continuation : Val),
+    s.rip = address base 303 → s.ms = none → memoryImage base s.mem = bytes →
+    s.mem.readSize .q (s.regs.rsp+152) = continuation → canonical continuation = true →
+    ∃ t, Fetched base s (restorePCs base) t ∧ AddressFetched base s (restoreEvents base s.regs.rsp continuation) t ∧
+      t.rip = continuation ∧ t.ms = none ∧
+      t.mem = s.mem ∧ t.regs = restoredRegisters s ∧ t.flags.df = s.flags.df := by
   intro base s continuation pc live image link canon
   let r := restoredRegisters s
   let a := {s with
@@ -96,14 +103,27 @@ theorem restore_equal : RestoreExpected := by
     simp [step, Cpu.stopped, gLive, Op.lockIllegal, Cpu.setReg, Cpu.readMem, Regs.get,
       Regs.set, Value.writeView, addr, mem, canon, t]
     rfl
-  exact ⟨t, (fetched_next base s a t _ 303 _ live pc image (by decide) (by decide +kernel) ex0 <|
-    fetched_next base a b t _ 307 _ live rfl image (by decide) (by decide +kernel) ex1 <|
-    fetched_next base b c t _ 309 _ live rfl image (by decide) (by decide +kernel) ex2 <|
-    fetched_next base c d t _ 311 _ live rfl image (by decide) (by decide +kernel) ex3 <|
-    fetched_next base d e t _ 313 _ live rfl image (by decide) (by decide +kernel) ex4 <|
-    fetched_next base e f t _ 315 _ live rfl image (by decide) (by decide +kernel) ex5 <|
-    fetched_next base f g t _ 316 _ live rfl image (by decide) (by decide +kernel) ex6 <|
-    fetched_next base g t t _ 317 _ live rfl image (by decide) (by decide +kernel) ex7 (.done t)),
-    rfl,live,rfl,rfl,rfl⟩
+  have walk := observed_next base s a t _ 303 live pc image (by decide) (by decide +kernel) ex0 <|
+    observed_next base a b t _ 307 live rfl image (by decide) (by decide +kernel) ex1 <|
+    observed_next base b c t _ 309 live rfl image (by decide) (by decide +kernel) ex2 <|
+    observed_next base c d t _ 311 live rfl image (by decide) (by decide +kernel) ex3 <|
+    observed_next base d e t _ 313 live rfl image (by decide) (by decide +kernel) ex4 <|
+    observed_next base e f t _ 315 live rfl image (by decide) (by decide +kernel) ex5 <|
+    observed_next base f g t _ 316 live rfl image (by decide) (by decide +kernel) ex6 <|
+    observed_next base g t t _ 317 live rfl image (by decide) (by decide +kernel) ex7 ⟨.done t,.done t⟩
+
+  refine ⟨t,walk.1,?_,rfl,live,rfl,rfl,rfl⟩
+  rw [← link]
+  simpa [observeWrapper,restoreEvents,pc,a,b,c,d,e,f,g] using walk.2
+
+theorem restore_equal : RestoreExpected := by
+  intro base s continuation pc live image link canon
+  obtain ⟨t,run,_,facts⟩ := restore_runs base s continuation pc live image link canon
+  exact ⟨t,run,facts⟩
+
+theorem restore_trace_equal : RestoreTraceExpected := by
+  intro base s continuation pc live image link canon
+  obtain ⟨t,run,events,_⟩ := restore_runs base s continuation pc live image link canon
+  exact ⟨t,run,events⟩
 
 end Quic.TPInt.X86_64
