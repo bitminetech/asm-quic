@@ -1,5 +1,6 @@
 import Expected.QuicTPIntX86_64Prefix
 import Proofs.QuicTPIntX86_64Fetch
+import Expected.QuicTPIntX86_64PrefixTrace
 
 namespace Quic.TPInt.X86_64
 
@@ -132,8 +133,16 @@ theorem savedRead (s : Cpu) (a : Val) (outside : apart a 8 (stackBase s) 160) :
   intro i hi
   exact foldOutside _ _ _ (fun p hp => savesInside s p hp a 8 outside i hi)
 
-theorem prefix_equal : PrefixExpected := by
-  intro base s e
+private theorem prefix_runs (base : Val) (s : Cpu) (e : PrefixEntry base s) :
+    ∃ t, Fetched base s (prefixPCs base) t ∧ AddressFetched base s (prefixEvents base s) t ∧
+      t.rip = widthBase base ∧ t.ms = none ∧
+      t.mem = (writeWords s.mem (saves s)).writeSize .q (stackBase s) (address base 39) ∧
+      t.regs.rsp = stackBase s ∧ t.regs.rdi = s.regs.rsi ∧
+      t.regs.rsi = stackBase s + 64 ∧
+      t.regs.r12 = s.mem.readSize .q s.regs.rsi ∧
+      t.regs.r13 = s.mem.readSize .q s.regs.rdi ∧
+      t.regs.r14 = s.mem.readSize .q s.regs.rdx ∧
+      t.regs.r15 = s.regs.rcx ∧ t.flags.df = s.flags.df := by
   let frame := writeWords s.mem (saves s)
   let flags := Flags.sub .q (s.regs.rsp - 48) 104 s.flags
   let st1 : Cpu := {s with regs := {s.regs with rsp := s.regs.rsp - 8}, mem := writeWords s.mem ((saves s).take 1), rip := address base 1}
@@ -237,28 +246,43 @@ theorem prefix_equal : PrefixExpected := by
     simp only [t, st13, st12, st11, st10, st9, st8, st7, jump, jumpReturn, Cpu.push,
       Cpu.setReg, Cpu.setRip, Cpu.writeMem, Regs.get, Value.writeView, Regs.set, BitVec.sub_sub,
       Bool.false_eq_true, if_false, returnPC, allocated, stackBase]
-  have next (a b : Cpu) (i : Instr) (off : Nat) (trace : List Val)
+  have next (a b : Cpu) (i : Instr) (off : Nat) {trace : List Val} {events : List Observation}
       (live : a.ms = none) (pc : a.rip = address base off) (image : memoryImage base a.mem = bytes)
       (small : off < 2^64) (decoded : decode (bytes.drop off) = some (.instruction i))
-      (effect : step i a = b) (tail : Fetched base b trace t) : Fetched base a (address base off :: trace) t := by
-    rw [← pc]
-    exact .next live (fetchSite base a off i pc image small decoded) (effect.symm ▸ tail)
+      (effect : step i a = b)
+      (tail : Fetched base b trace t ×' AddressFetched base b events t) :
+      Fetched base a (address base off :: trace) t ×' AddressFetched base a (observeWrapper a i ++ events) t := by
+    have found := fetchSite base a off i pc image small decoded
+    exact ⟨pc ▸ .next live found (effect.symm ▸ tail.1), .next live found (effect.symm ▸ tail.2)⟩
   have walk :=
-    next s st1 _ 0 _ e.live startPC e.image (by decide) (by decide +kernel) ex0 <|
-    next st1 st2 _ 1 _ e.live rfl (savedImage base s 1 e) (by decide) (by decide +kernel) ex1 <|
-    next st2 st3 _ 2 _ e.live rfl (savedImage base s 2 e) (by decide) (by decide +kernel) ex2 <|
-    next st3 st4 _ 4 _ e.live rfl (savedImage base s 3 e) (by decide) (by decide +kernel) ex3 <|
-    next st4 st5 _ 6 _ e.live rfl (savedImage base s 4 e) (by decide) (by decide +kernel) ex4 <|
-    next st5 st6 _ 8 _ e.live rfl (savedImage base s 5 e) (by decide) (by decide +kernel) ex5 <|
-    next st6 st7 _ 10 _ e.live rfl (savedImage base s 6 e) (by decide) (by decide +kernel) ex6 <|
-    next st7 st8 _ 14 _ e.live rfl outside (by decide) (by decide +kernel) ex7 <|
-    next st8 st9 _ 17 _ e.live rfl outside (by decide) (by decide +kernel) ex8 <|
-    next st9 st10 _ 20 _ e.live rfl outside (by decide) (by decide +kernel) ex9 <|
-    next st10 st11 _ 23 _ e.live rfl outside (by decide) (by decide +kernel) ex10 <|
-    next st11 st12 _ 26 _ e.live rfl outside (by decide) (by decide +kernel) ex11 <|
-    next st12 st13 _ 29 _ e.live rfl outside (by decide) (by decide +kernel) ex12 <|
-    next st13 t _ 34 _ e.live rfl outside (by decide) (by decide +kernel) ex13 (.done t)
+    next s st1 _ 0 e.live startPC e.image (by decide) (by decide +kernel) ex0 <|
+    next st1 st2 _ 1 e.live rfl (savedImage base s 1 e) (by decide) (by decide +kernel) ex1 <|
+    next st2 st3 _ 2 e.live rfl (savedImage base s 2 e) (by decide) (by decide +kernel) ex2 <|
+    next st3 st4 _ 4 e.live rfl (savedImage base s 3 e) (by decide) (by decide +kernel) ex3 <|
+    next st4 st5 _ 6 e.live rfl (savedImage base s 4 e) (by decide) (by decide +kernel) ex4 <|
+    next st5 st6 _ 8 e.live rfl (savedImage base s 5 e) (by decide) (by decide +kernel) ex5 <|
+    next st6 st7 _ 10 e.live rfl (savedImage base s 6 e) (by decide) (by decide +kernel) ex6 <|
+    next st7 st8 _ 14 e.live rfl outside (by decide) (by decide +kernel) ex7 <|
+    next st8 st9 _ 17 e.live rfl outside (by decide) (by decide +kernel) ex8 <|
+    next st9 st10 _ 20 e.live rfl outside (by decide) (by decide +kernel) ex9 <|
+    next st10 st11 _ 23 e.live rfl outside (by decide) (by decide +kernel) ex10 <|
+    next st11 st12 _ 26 e.live rfl outside (by decide) (by decide +kernel) ex11 <|
+    next st12 st13 _ 29 e.live rfl outside (by decide) (by decide +kernel) ex12 <|
+    next st13 t _ 34 e.live rfl outside (by decide) (by decide +kernel) ex13 ⟨.done t,.done t⟩
 
-  exact ⟨t, walk, rfl, e.live, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨t,walk.1,?_,rfl,e.live,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+  have events := walk.2
+  simpa [startPC,prefixEvents,observeWrapper,Ea.addr,Ea.offset,Regs.get,st1,st2,st3,st4,st5,st6,st7,
+    st8,st9,st10,st11,st12,st13,BitVec.sub_sub,stackBase] using events
+
+theorem prefix_equal : PrefixExpected := by
+  intro base s e
+  obtain ⟨t,fetched,_,facts⟩ := prefix_runs base s e
+  exact ⟨t,fetched,facts⟩
+
+theorem prefix_trace_equal : PrefixTraceExpected := by
+  intro base s e
+  obtain ⟨t,fetched,observed,_⟩ := prefix_runs base s e
+  exact ⟨t,fetched,observed⟩
 
 end Quic.TPInt.X86_64
