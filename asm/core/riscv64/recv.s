@@ -665,9 +665,14 @@ LOCAL_FUNCTION quic_packet_in
     li      t1, 0x0C
 51: and     t0, t0, t1
     beqz    t0, 6f
+    li      a0, ERR_PROTOCOL
+    sd      a0, FL(sp)
+    li      t0, QUIC_ERR_PROTOCOL
+    sd      t0, (FL + 8)(sp)
     mv      a0, s1
-    li      a1, ERR_PROTOCOL
-    li      a2, QUIC_ERR_PROTOCOL
+    addi    a1, s9, ST_NOW
+    addi    a2, sp, FL
+    addi    a3, sp, (FL + 8)
     call    quic_conn_close
     j       9f
 6:  ld      t0, C_STATE(s1)
@@ -702,9 +707,13 @@ LOCAL_FUNCTION quic_packet_in
     beqz    a0, 72f
     li      t0, -1
     beq     a0, t0, 9f                      # CONNECTION_CLOSE: draining
-    mv      a1, a0
+    sd      a0, FL(sp)
+    li      t0, QUIC_ERR_PROTOCOL
+    sd      t0, (FL + 8)(sp)
     mv      a0, s1
-    li      a2, QUIC_ERR_PROTOCOL
+    addi    a1, s9, ST_NOW
+    addi    a2, sp, FL
+    addi    a3, sp, (FL + 8)
     call    quic_conn_close
     j       9f
 72: andi    t0, a1, 1                       # ack-eliciting: an ACK is due

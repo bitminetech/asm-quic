@@ -475,7 +475,7 @@ END_FUNCTION quic_event
  * no slot or heap is free.
  */
 LOCAL_FUNCTION quic_on_dial
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + 16
     mov     x23, x0
     mov     x9, #0
     str     x9, [sp, #96]
@@ -514,9 +514,12 @@ LOCAL_FUNCTION quic_on_dial
     COPY_BYTES 0
     bl      quic_tls_start
     cbz     x0, 1f
-    mov     x1, x0
+    mov     x9, #QUIC_ERR_PROTOCOL
+    stp     x0, x9, [sp, #(96 + COPY_LOCALS)]
     mov     x0, x19
-    mov     x2, #QUIC_ERR_PROTOCOL
+    add     x1, x27, #ST_NOW
+    add     x2, sp, #(96 + COPY_LOCALS)
+    add     x3, sp, #(104 + COPY_LOCALS)
     bl      quic_conn_close
 1:  bl      quic_idle_reset
     b       9f
@@ -528,12 +531,12 @@ LOCAL_FUNCTION quic_on_dial
     str     x9, [x0, #QUIC_ACT_TAG]
     mov     x9, #QUIC_ERR_LIMIT
     str     x9, [x0, #QUIC_ACT_REASON]
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + 16
 END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. */
 LOCAL_FUNCTION quic_on_close
-    ENTER   0
+    ENTER   16
     mov     x20, x0
     ldr     x0, [x20, #QUIC_EV_CONN]
     bl      quic_conn
@@ -545,11 +548,14 @@ LOCAL_FUNCTION quic_on_close
     ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, #CF_APP_CLOSE
     str     x9, [x19, #C_FLAGS]
+    mov     x9, #QUIC_ERR_LOCAL
+    str     x9, [sp, #96]
     mov     x0, x19
-    ldr     x1, [x20, #QUIC_EV_CODE]
-    mov     x2, #QUIC_ERR_LOCAL
+    add     x1, x27, #ST_NOW
+    add     x2, x20, #QUIC_EV_CODE
+    add     x3, sp, #96
     bl      quic_conn_close
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_close
 
 /* ---------------------------------------------------------------- Connections each step */

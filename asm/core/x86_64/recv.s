@@ -663,9 +663,12 @@ LOCAL_FUNCTION quic_packet_in
     mov     $0x0C, %ecx
 51: test    %ecx, %eax
     jz      6f
+    movq    $ERR_PROTOCOL, 32(%rsp)
+    movq    $QUIC_ERR_PROTOCOL, 40(%rsp)
     mov     %rbx, %rdi
-    mov     $ERR_PROTOCOL, %esi
-    mov     $QUIC_ERR_PROTOCOL, %edx
+    lea     ST_NOW(%r15), %rsi
+    lea     32(%rsp), %rdx
+    lea     40(%rsp), %rcx
     call    quic_conn_close
     jmp     9f
 6:  cmpq    $CS_CLOSING, C_STATE(%rbx)
@@ -700,9 +703,12 @@ LOCAL_FUNCTION quic_packet_in
     jz      72f
     cmp     $-1, %rax
     je      9f                              /* CONNECTION_CLOSE: draining */
-    mov     %rax, %rsi
+    mov     %rax, 32(%rsp)
+    movq    $QUIC_ERR_PROTOCOL, 40(%rsp)
     mov     %rbx, %rdi
-    mov     $QUIC_ERR_PROTOCOL, %edx
+    lea     ST_NOW(%r15), %rsi
+    lea     32(%rsp), %rdx
+    lea     40(%rsp), %rcx
     call    quic_conn_close
     jmp     9f
 72: test    $1, %dl                         /* ack-eliciting: an ACK is due */

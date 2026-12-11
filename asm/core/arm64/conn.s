@@ -300,32 +300,33 @@ LOCAL_FUNCTION quic_pto_period
 END_FUNCTION quic_pto_period
 
 /*
- * quic_conn_close(conn, error, reason): we close: CONNECTION_CLOSE with the
- * error code goes out (RFC 9000 section 10.2), then the connection stays in
- * the closing state for three probe timeouts. reason is the QUIC_ERR_* the
- * application hears. A connection already closing or draining stays as it is.
+ * quic_conn_close(conn, now, error, reason) -> status: queue a local
+ * CONNECTION_CLOSE and stay closing for three probe timeouts.
  */
 LOCAL_FUNCTION quic_conn_close
-    ENTER   0
-    mov     x19, x0
-    ldr     x9, [x19, #C_STATE]
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x0, #C_STATE]
     cmp     x9, #CS_CLOSING
     b.hs    9f
-    str     x1, [x19, #C_ERROR]
-    ldr     x9, [x19, #C_REASON]
-    cbnz    x9, 1f                          /* a reason set before, such as PEER_ID, stays */
-    str     x2, [x19, #C_REASON]
+    ldr     x9, [x2]
+    str     x9, [x0, #C_ERROR]
+    ldr     x9, [x0, #C_REASON]
+    cbnz    x9, 1f
+    ldr     x9, [x3]
+    str     x9, [x0, #C_REASON]
 1:  mov     x9, #CS_CLOSING
-    str     x9, [x19, #C_STATE]
-    ldr     x9, [x19, #C_FLAGS]
-    mov     x10, #(CF_CLOSE_FRAME | CF_GONE)
-    orr     x9, x9, x10
-    str     x9, [x19, #C_FLAGS]
-    mov     x0, x19
-    add     x1, x27, #ST_NOW
-    bl      quic_close_timer
-9:  LEAVE   0
+    str     x9, [x0, #C_STATE]
+    ldr     x9, [x0, #C_FLAGS]
+    orr     x9, x9, #CF_CLOSE_FRAME
+    orr     x9, x9, #CF_GONE
+    str     x9, [x0, #C_FLAGS]
+    b       quic_close_timer
+9:  mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_conn_close
+
+/* Preserve the verified drain and close-timer layout. */
+.space 52
 
 /*
  * quic_conn_drain(conn, now, error) -> status: the peer closed, or a stateless reset came: the

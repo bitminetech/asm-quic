@@ -352,42 +352,58 @@ The target-qualified theorem names and build evidence appear in the [development
 
 ## Function `quic_conn_close`
 
-Closes a connection: CONNECTION_CLOSE goes out (RFC 9000 section 10.2), then it stays closing for 3 PTO.
+Queues CONNECTION_CLOSE and enters the closing period (RFC 9000 section 10.2.1).
 
 ### Signature
 
 ```
-quic_conn_close(conn, error, reason)
+quic_conn_close(conn, now, error, reason) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
-| `error` | input | u64: the QUIC error code |
-| `reason` | input | u64: the `QUIC_ERR_*` the application hears |
+| `conn` | state | 2,520-byte connection slot |
+| `now` | input | 8-byte unsigned little-endian monotonic clock snapshot in microseconds |
+| `error` | input | 8-byte unsigned little-endian local QUIC error code |
+| `reason` | input | 8-byte unsigned little-endian `QUIC_ERR_*` reported to the application |
+
+### Caller must
+
+- Supply 8-byte-aligned accessible buffers with the connection slot, the
+  input words, the callee stack, and executable code disjoint.
+- Own the connection slot for the duration of the call and keep the input
+  words stable. Supply a core ABI stack and return address. On Linux RISC-V,
+  use ordinary RAM with stable virtual memory mappings and permissions.
+- Treat the argument addresses, connection lifecycle state, whether the
+  stored reason is zero, timing words, clock snapshot, and call timing as public.
 
 ### Function does
 
-- Keeps a reason set before.
-- Leaves a connection already closing or draining as it is.
-
-### Function never
-
-- Makes an OS call.
+- Leaves the connection unchanged if the state is closing or greater.
+- Records the supplied error and records the supplied reason if the existing
+  reason is zero.
+- Enters closing, sets `CF_CLOSE_FRAME` and `CF_GONE`, and passes the connection
+  and snapshot to `quic_close_timer`. That routine resets PTO backoff, sets the
+  saturated three-PTO close deadline, and cancels the loss and ping timers.
+- Returns `QUIC_OK` (0).
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack including the timer and nested PTO is at most 56 bytes on x86-64
+  (including return addresses) and 48 bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_conn_close`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `conn`, `error`, `reason`.
+- Argument order: `conn`, `now`, `error`, `reason`. There are no output buffers.
+
+### Reference
+
+- [Local close transition reference](../../lean/Reference/QuicConnClose.lean).
 
 ## Function `quic_conn_drain`
 

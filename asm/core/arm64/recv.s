@@ -651,9 +651,13 @@ LOCAL_FUNCTION quic_packet_in
     csel    w10, w10, w11, ne
     tst     w9, w10
     b.eq    6f
+    mov     x0, #ERR_PROTOCOL
+    mov     x9, #QUIC_ERR_PROTOCOL
+    stp     x0, x9, [sp]
     mov     x0, x19
-    mov     x1, #ERR_PROTOCOL
-    mov     x2, #QUIC_ERR_PROTOCOL
+    add     x1, x27, #ST_NOW
+    mov     x2, sp
+    add     x3, sp, #8
     bl      quic_conn_close
     b       9f
 6:  ldr     x9, [x19, #C_STATE]
@@ -689,9 +693,12 @@ LOCAL_FUNCTION quic_packet_in
     cbz     x0, 72f
     cmn     x0, #1
     b.eq    9f                              /* CONNECTION_CLOSE: draining */
-    mov     x1, x0
+    mov     x9, #QUIC_ERR_PROTOCOL
+    stp     x0, x9, [sp]
     mov     x0, x19
-    mov     x2, #QUIC_ERR_PROTOCOL
+    add     x1, x27, #ST_NOW
+    mov     x2, sp
+    add     x3, sp, #8
     bl      quic_conn_close
     b       9f
 72: tbz     x1, #0, 74f                     /* ack-eliciting: an ACK is due */

@@ -459,7 +459,7 @@ END_FUNCTION quic_event
  * no slot or heap is free. rbx the connection, rbp the TLS block, X23 the event.
  */
 LOCAL_FUNCTION quic_on_dial
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + 16
     mov     %rdi, X23(%rsp)
     movq    $0, 32(%rsp)
     mov     %r15, %rdi
@@ -500,9 +500,12 @@ LOCAL_FUNCTION quic_on_dial
     call    quic_tls_start
     test    %rax, %rax
     jz      1f
-    mov     %rax, %rsi
+    mov     %rax, (32 + COPY_LOCALS)(%rsp)
+    movq    $QUIC_ERR_PROTOCOL, (40 + COPY_LOCALS)(%rsp)
     mov     %rbx, %rdi
-    mov     $QUIC_ERR_PROTOCOL, %edx
+    lea     ST_NOW(%r15), %rsi
+    lea     (32 + COPY_LOCALS)(%rsp), %rdx
+    lea     (40 + COPY_LOCALS)(%rsp), %rcx
     call    quic_conn_close
 1:  call    quic_idle_reset
     jmp     9f
@@ -515,12 +518,12 @@ LOCAL_FUNCTION quic_on_dial
     mov     QUIC_EV_TAG(%rcx), %rdx
     mov     %rdx, QUIC_ACT_TAG(%rax)
     movq    $QUIC_ERR_LIMIT, QUIC_ACT_REASON(%rax)
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + 16
 END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. rbx the connection, rbp the event. */
 LOCAL_FUNCTION quic_on_close
-    ENTER   0
+    ENTER   16
     mov     %rdi, %rbp
     mov     QUIC_EV_CONN(%rbp), %rdi
     call    quic_conn
@@ -530,11 +533,13 @@ LOCAL_FUNCTION quic_on_close
     cmpq    $CS_CLOSING, C_STATE(%rbx)
     jae     9f
     orq     $CF_APP_CLOSE, C_FLAGS(%rbx)
+    movq    $QUIC_ERR_LOCAL, 32(%rsp)
     mov     %rbx, %rdi
-    mov     QUIC_EV_CODE(%rbp), %rsi
-    mov     $QUIC_ERR_LOCAL, %edx
+    lea     ST_NOW(%r15), %rsi
+    lea     QUIC_EV_CODE(%rbp), %rdx
+    lea     32(%rsp), %rcx
     call    quic_conn_close
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_close
 
 /* ---------------------------------------------------------------- Connections each step */
