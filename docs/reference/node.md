@@ -714,6 +714,11 @@ and the callee’s stack. The count word must be readable, including for zero by
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `dst`, `count`.
 
+### Verification
+
+The linked `equal` development proofs cover Linux x86-64, ARM64 and RV64GC,
+and Windows and macOS x86-64 and ARM64. [Zeroing proof evidence](../formal/quic-zero.md)
+
 ## Function `quic_equal`
 
 Compares bytes in constant time.
@@ -953,7 +958,7 @@ quic_action(kind, size) -> action
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -1413,7 +1418,7 @@ quic_alloc_slot(table, count, stride) -> slot
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
