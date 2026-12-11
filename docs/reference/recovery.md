@@ -404,14 +404,23 @@ quic_history_reserve(state, request) -> status
 | `state` | state | Initialized portable node state, of its full configured size and alignment |
 | `request` | input | Disjoint, 8-byte-aligned `QHR_SIZE` bytes containing two little-endian u64 values in order: a state-relative offset of a live connection, then the number of additional entries required |
 
-The connection owns an allocated sent ring and its initialized `QPH_SIZE` trailer.
-The ring has at most `C_SENT_CAP` records in chronological order from `C_SENT_HEAD`.
-A nonzero history offset owns a separate allocated block, with count at most
-capacity and capacity at most the available bytes divided by `QPH_ENTRY_SIZE`.
-A zero offset requires zero capacity and count. History is ordered by nondecreasing
-send time, and later sends and the first RTT sample use the same monotonic clock.
+### Caller must
 
-### Effects and status
+- Provide an allocated sent ring and its initialized `QPH_SIZE` trailer. The ring
+  has at most `C_SENT_CAP` records in chronological order from `C_SENT_HEAD`.
+- Maintain count at most capacity and capacity at most the available bytes
+  divided by `QPH_ENTRY_SIZE`. A nonzero offset owns a separate allocated block.
+  A zero offset requires zero capacity and count.
+- Provide history ordered by nondecreasing send time. Use the same monotonic
+  clock for history, later sends and the first RTT sample.
+- Serialize reservation, acknowledgement, loss processing and appends within the
+  enclosing state operation. Publish sends only after successful reservation.
+- Treat the request count, ring liveness, ack-eliciting flags, send times, RTT
+  eligibility, history geometry and allocator metadata as public. Packet numbers,
+  packet spaces and ACK bits may be kept private from the function's architectural
+  control-flow and address observations.
+
+### Function does
 
 - `QUIC_OK` provides at least the requested spare capacity. A zero request or sufficient
   existing capacity leaves state unchanged.
@@ -429,6 +438,12 @@ send time, and later sends and the first RTT sample use the same monotonic clock
   insufficient free heap capacity for the replacement while the old block is held.
   A request larger than the entire heap size in bytes also returns this status.
 
+### Function never
+
+- Makes OS calls or queues external effects.
+- Reclaims a packet whose send time can be strictly inside a later loss span.
+- Changes any byte of the portable state on a nonzero return.
+
 ### Limits and ABI
 
 - Heap size is a power of two between 2^16 and 2^40 bytes under `quic_layout`.
@@ -440,7 +455,17 @@ send time, and later sends and the first RTT sample use the same monotonic clock
   ARM64, and 112 bytes on RISC-V. It takes no scratch argument.
 - Local core function. Argument order is `state`, `request`. Allowed calls are
   `quic_heap_alloc` and `quic_heap_free`, which use the supplied state as their heap
-  base. The function has no external effects.
+  base.
+
+### Development verification
+
+- The portable result and rollback requirements are in
+  [QuicHistoryReserveContract.lean](../../lean/Expected/QuicHistoryReserveContract.lean).
+- The linked function-entry images cover ARM64 and x86-64 on Linux, Windows and macOS
+  and RV64GC on Linux. The boundary has no incoming production caller at this build.
+  [QuicHistoryReserveImages.lean](../../lean/Models/QuicHistoryReserveImages.lean)
+- The seven-profile Section 8 `equal` proof remains open, including the linked
+  `quic_heap_alloc` and `quic_heap_free` contracts.
 
 ## Function `quic_record_sent`
 
