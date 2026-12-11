@@ -115,3 +115,145 @@ artifact checks, runtime loader and executable mapping evidence, and the
 caller-path and integration checks. The development contract fields share
 the scoped leaf theorem. Any additional platform, concurrency and timing
 claims need evidence at the corresponding boundary.
+
+## Registered Section 8 development baseline
+
+The registration applies the [shared baseline](../../lean/Proofs/Baseline.lean)
+from section 8 of the pinned architecture standard at
+`0db3e07f58a9ba89c5b6a46925b179de265ee7e8` to the seven runners built
+from `f3862f3819d8560c271b80f29018b490581d7037`. The runner manifest
+SHA-256 is `77dccf153c15f9fc0d15538bf32c3edbc73a387dc8edf5c30c6396f7bac2d16a`.
+The local recovery requirements and RFC 9002 define the reference
+transition. ETHLIB at `c8ebfeda` has no equivalent recovery operation.
+
+| ISA, OS and boundary | Linked entry | Theorem | Expected |
+| --- | ---: | --- | --- |
+| x86-64 Linux ELF/core | `0x23fb10` | `Quic.CCAcked.X86_64.linux_equal` | [LinuxExpected](../../lean/Expected/QuicCCAckedX86_64Baseline.lean) |
+| x86-64 macOS Mach-O/core | `0x1000111e0` | `Quic.CCAcked.X86_64.macos_equal` | [MacosExpected](../../lean/Expected/QuicCCAckedX86_64Baseline.lean) |
+| x86-64 Windows PE/core | `0x14001b4d0` | `Quic.CCAcked.X86_64.windows_equal` | [WindowsExpected](../../lean/Expected/QuicCCAckedX86_64Baseline.lean) |
+| ARM64 Linux ELF/core | `0x24f820` | `Quic.CCAcked.ARM64.linux_equal` | [LinuxExpected](../../lean/Expected/QuicCCAckedARM64Baseline.lean) |
+| ARM64 macOS Mach-O/core | `0x100010540` | `Quic.CCAcked.ARM64.macos_equal` | [MacosExpected](../../lean/Expected/QuicCCAckedARM64Baseline.lean) |
+| ARM64 Windows PE/core | `0x140019430` | `Quic.CCAcked.ARM64.windows_equal` | [WindowsExpected](../../lean/Expected/QuicCCAckedARM64Baseline.lean) |
+| RV64GC Linux ELF/core | `0x545d0` | `Quic.CCAcked.RISCV64.linux_equal` | [LinuxExpected](../../lean/Expected/QuicCCAckedRISCV64Baseline.lean) |
+
+### Entry and runtime premises
+
+Each runner has one direct incoming call in `quic_on_ack`. The
+[linked registration](../../lean/Expected/QuicCCAckedContract.lean)
+records the call and the complete first continuation instruction, an
+unconditional branch to the caller's ACK loop. The registered entry ties
+this continuation to the x86-64 return slot or the link register. The
+proof establishes return to that address under the entry premises. All
+profiles use the core ABI.
+
+| ISA | Call address relative to entry | Call bytes | First continuation bytes |
+| --- | ---: | --- | --- |
+| x86-64 | −780 | `e8 07 03 00 00` | `e9 f5 fe ff ff` |
+| ARM64 | −708 | `b1 00 00 94` | `ca ff ff 17` |
+| RV64GC | −628 | `ef 00 40 27` | `91 b7` |
+
+The caller supplies the aligned and accessible 24-byte state view and
+two eight-byte read-only inputs, an ABI-aligned stack and a valid return
+state. The state is exclusive and separated from the inputs, leaf code,
+call and continuation, and the x86-64 return slot. The inputs may alias.
+The caller and scheduler keep the grants valid through return and
+exclude conflicting accesses, including physical aliases. The RISC-V
+premises require stable user mappings, ordinary RAM and physical
+separation from the protected translation and read footprint.
+
+The loader supplies immutable executable bytes at a common slide. The
+Linux slide is zero and the moving profiles use 16 KiB alignment on
+macOS ARM64 and 4 KiB elsewhere. Both RISC-V returns are four-byte
+instructions at offsets 108 and 116. Their fetch granules fit within the
+120-byte image. Linker alignment NOPs begin at offset 120 and lie outside
+the modeled fetch and symbol extents.
+
+### Results and observations
+
+The leaf reproduces the reference status and entire reference memory and
+preserves the ABI frame. Recovery suppression and arithmetic failure
+leave memory unchanged. A successful update writes only the window.
+The leaf needs no separate output, scratch, allocations or external
+work. It makes no calls, sends no actions and publishes no pending
+accesses. The x86-64 return reads its eight-byte stack slot. ARM64 and
+RISC-V use no stack.
+
+The public agreement covers code and buffer addresses, the x86-64 return
+slot address, the congestion-control snapshot, sent timestamp and
+acknowledged size. The quotient's 64 conditional subtract decisions
+can depend on those public operands. The replay checks equality of
+retired instruction and data-address traces when the public inputs agree.
+The timing statement fixes the public environment, per-instruction
+charge and cost of each observed event. The caller must preserve the
+classification when preparing the inputs, invoking the leaf and
+handling the designated window and status disclosures.
+
+### Development replay
+
+The independently sealed [17-file source roster](../../tests/verification/cc-acked-expected-sources.txt)
+at `fbac2c4b81f531c2304961458b9fa5633c5aee6c` has archive SHA-256
+`62d027d6cc42c82520ce6a4ee6dcdb95c2706105902744ebe5cb1bc9cafdc9a0`.
+The compact Expected OLeans were compiled independently of the candidate
+with the pinned ISA dependencies.
+
+| Compact Expected archive | SHA-256 |
+| --- | --- |
+| `arm64-expected.tar.gz` | `0415cb0c87b239f12c35c88ed569b3440d24dea4f4c725c008c4f006346a936c` |
+| `x86_64-expected.tar.gz` | `ac92ee773453e324cc1ddc9997f98d4e8260c9f964556efa59109d832302bdd2` |
+| `riscv64-expected.tar.gz` | `58c2b945d209bc05de13d4e1825021e79f8ace868589bcc2aaea9f3db4c0c21e` |
+
+The [linked checker](../../tests/verification/check_cc_acked_baseline_linked.py)
+checks the whole leaf image, decoded instruction sites and internal
+branches, every direct incoming edge and the complete first continuation.
+It requires unique RX backing and excludes relocations over the checked
+text. The placement manifest SHA-256 is
+`e1435c9634a73f5aba27bd023ebd3f7346cb455e8c70fe61cb717afe137820c8`.
+The trust inventory includes LLVM 23.1.5, the file-format mapping and
+relocation parsers, pinned ISA semantics and fetch models, and Lean 4.29.1.
+The RISC-V theorem uses the restricted Sail dispatcher described above.
+
+The replay seal `replay-cbd2e67.json` has SHA-256
+`cbd2e6777f324ad69599a34130867ec8d167d8015c4de80cc32eaba8bc449b1b`.
+Unpack each compact archive into its ISA directory in `$expected`. Supply
+the pinned `Arm64` tree from `put24-arm64-f237434`, the `X86` tree from
+`put24-x86-3a1ce9d` without the optional `X86/EthLib` symlink and
+`LeanRV64D`, `Sail` and `Sail.olean` from `put24-riscv64-4d891dd`.
+
+```sh
+python3 -B -I tests/verification/check_cc_acked_baseline.py \
+  --seal "$sealed/replay-cbd2e67.json" \
+  --seal-sha256 cbd2e6777f324ad69599a34130867ec8d167d8015c4de80cc32eaba8bc449b1b \
+  --expected-source "$sealed/source.tar" --trusted "$expected" --candidate . \
+  --runners "$trusted/artifacts-f3862f3/runners.json" --artifact-root "$artifacts" \
+  --lean-bin "$lean_bin/lean" --objdump "$llvm_bin/llvm-objdump"
+```
+
+All seven registrations passed theorem and Expected provider checks and
+definitional type equality. Their transitive axioms are `propext`,
+`Quot.sound` and `Classical.choice`. Each ISA passed fresh
+`leanchecker` replay of its proof module and imports. The sealed replay log
+`quic_cc_acked_baseline/replay-cbd2e67.log` has SHA-256
+`bbbc8bffec5de2f3c87d96c3c73ca1c16108ed298c83da2e13eab15cb3862eb1`.
+
+### Runtime vectors
+
+The exact integrated development runners passed 1,843 vectors and 12
+scenarios on Linux x86-64 and macOS ARM64 natively and on Linux ARM64 and
+RV64GC under QEMU. The independent ACK harness passed 18 boundary cases,
+each with distinct and aliased inputs, and 30,000 deterministic random
+vectors on each of those profiles. Linux focused execution used the
+runner build's `quic.o`. The macOS focused harness called the same
+checked 132 ARM64 bytes from a native text section.
+
+| Profile | Runtime log SHA-256 |
+| --- | --- |
+| Linux x86-64 | `c1729fc82230b7753660d5181c6438c465c26e67c54a862545bbf93ed52ad157` |
+| Linux ARM64 | `14099ccf1f1398a992539fdafd0cbbb53158ee1d8b20108100dd0a6772468c00` |
+| Linux RV64GC | `26b3cfc89132720b4a1a3b7b8a516cafdd217336c81532b94eae38f8e426b788` |
+| macOS ARM64 | `35d9eae300313ee9252339f2238c0450a74c972503ef3f5790b75c67842884b0` |
+
+Windows and macOS x86-64 have static development binding evidence.
+Open work includes runtime loader and executable mapping evidence,
+proof that the caller establishes the entry conditions and propagates
+commits through the enclosing ACK path, hardware timing and other
+physical side channels, and official CI.
