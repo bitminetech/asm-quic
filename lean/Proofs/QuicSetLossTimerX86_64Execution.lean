@@ -334,7 +334,9 @@ theorem execution_with_order :
       t.mem.readSize .q (s.regs.rdi + lossTimerOffset) = choose (originalRecovery s) ∧
       (∀ a, apart a 1 (timerStack s) 64 → apart a 1 (s.regs.rdi + lossTimerOffset) 8 →
         t.mem.read a = s.mem.read a) ∧
-      (∃ before, trace = before ++ terminalTrace base s ∧ before.length ≤ 343) := by
+      (∃ before, trace = before ++ terminalTrace base s ∧ before.length ≤ 343) ∧
+      (∃ m : Mem, t.mem = m.writeSize .q (s.regs.rdi + lossTimerOffset) (choose (originalRecovery s)) ∧
+        ∀ a, apart a 1 (timerStack s) 64 → m.read a = s.mem.read a) := by
   intro base s r w x e
   obtain ⟨entryTrace, u, entryRun, _, entryBound, uPC, uLive, uSP, uConn, _, uLoss, entryFrame,
     entrySaved, uAmbient⟩ := entry_scan_with_frame base s e.scan
@@ -403,7 +405,7 @@ theorem execution_with_order :
   obtain ⟨finishTrace, t, finishRun, obs, mem, pc, alive, regs, survived⟩ :=
     finish_with_ambient base v vLive vPC vImage codeApart frameApart (by rw [readReturn]; exact e.returnTarget)
   refine ⟨_, t, ((AllFetched.ofLinked entryRun).append middleRun).append (.ofTimer finishRun), ?_,
-    pc.trans readReturn, alive, ?_, ?_, ?_, ?_, ?_, ?_, survived.trans vAmbient, ?_, ?_, ?_⟩
+    pc.trans readReturn, alive, ?_, ?_, ?_, ?_, ?_, ?_, survived.trans vAmbient, ?_, ?_, ?_, ?_⟩
   · simp only [List.length_append]
     have last : finishTrace.length = 8 := by rw [obs]; rfl
     omega
@@ -443,6 +445,10 @@ theorem execution_with_order :
     · simp only [List.length_append]
       omega
 
+  · refine ⟨v.mem, by rw [mem, vConn, vCandidate]; rfl, ?_⟩
+    intro a apartFrame
+    simpa only [address, BitVec.add_zero] using outside a 1 apartFrame 0 (by decide)
+
 theorem execution_equal : ExecutionExpected := by
   intro base s r w x entry
   obtain ⟨trace, t, fetched, timing, pc, live, sp, status, conn, bp, r12, r13, ambient, deadline, frame, _⟩ :=
@@ -451,7 +457,7 @@ theorem execution_equal : ExecutionExpected := by
 
 theorem commit_order_equal : CommitOrderExpected := by
   intro base s r w x entry
-  obtain ⟨trace, t, fetched, _, pc, live, sp, status, _, _, _, _, _, deadline, _, before, ordered, timing⟩ :=
+  obtain ⟨trace, t, fetched, _, pc, live, sp, status, _, _, _, _, _, deadline, _, ⟨before, ordered, timing⟩, _⟩ :=
     execution_with_order base s r w x entry
   exact ⟨before, t, ordered ▸ fetched, timing, pc, live, sp, status, deadline⟩
 

@@ -200,7 +200,7 @@ theorem observation_equal : ObservationExpected := by
 theorem observed_execution_equal : ObservedExecutionExpected := by
   intro base s r w x entry
   obtain ⟨trace, t, run, _, pc, live, sp, status, conn, bp, r12, r13, ambient, deadline, frame,
-    before, suffix, timing⟩ := execution_with_order base s r w x entry
+    ⟨before, suffix, timing⟩, _⟩ := execution_with_order base s r w x entry
   obtain ⟨extra, width⟩ := observation_equal base s trace t run
   exact ⟨before, t, suffix ▸ run, timing, pc, live, sp, status, conn, bp, r12, r13, extra, ambient,
     deadline, frame, suffix ▸ width⟩
