@@ -20,8 +20,8 @@
 
 /* ---------------------------------------------------------------- Byte helpers */
 
-/* quic_copy(dst, src, count) -> status. count points to an aligned u64.
- * The caller establishes that the source and destination spans are disjoint. */
+/* quic_copy(dst, src, count) -> status. All three pointers are eight-byte aligned.
+ * count points to a u64. The source and destination spans are disjoint. */
 LOCAL_FUNCTION quic_copy
     UNWIND_END_PROLOGUE
     ld      a2, 0(a2)

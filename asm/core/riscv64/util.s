@@ -535,11 +535,7 @@ END_FUNCTION quic_vput
     ld      a0, (\off + 32)(sp)
     addi    a1, sp, (\off + 24)
     ld      a2, (\off + 16)(sp)
-    add     a2, a0, a2
-    sd      a2, (\off + 32)(sp)
-    addi    a2, sp, (\off + 16)
-    call    quic_copy
-    ld      a0, (\off + 32)(sp)
+    MOVE_BYTES_FORWARD
 .endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */

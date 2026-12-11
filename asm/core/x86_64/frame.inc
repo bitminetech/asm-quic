@@ -165,9 +165,15 @@
 .endm
 
 /* Reserve COPY_LOCALS after the caller's existing locals. The first word is
- * the length input. The second is the caller's next destination cursor. */
+ * the length input. The second is the caller's next destination cursor.
+ * Fixed-alignment argument bases are required at the function boundary.
+ * Move unaligned slices directly in the caller. */
 .set COPY_LOCALS, 16
 .macro COPY_BYTES locals, extra=0
+    mov     %rdi, %rcx
+    or      %rsi, %rcx
+    test    $(7), %cl
+    jnz     9374f
     mov     %rdx, (32 + \extra + \locals)(%rsp)
     lea     (%rdi, %rdx), %rcx
     mov     %rcx, (40 + \extra + \locals)(%rsp)
@@ -175,6 +181,10 @@
     call    quic_copy
     mov     (32 + \extra + \locals)(%rsp), %rdx
     mov     (40 + \extra + \locals)(%rsp), %rax
+    jmp     9375f
+9374:
+    MOVE_BYTES_FORWARD
+9375:
 .endm
 
 /* Copy forward. Within one buffer, the destination must precede the source. */

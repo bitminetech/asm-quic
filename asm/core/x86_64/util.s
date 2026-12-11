@@ -502,12 +502,7 @@ END_FUNCTION quic_vput
     mov     (\off + 32)(%rsp), %rdi
     lea     (\off + 24)(%rsp), %rsi
     mov     (\off + 16)(%rsp), %rdx
-    lea     (%rdi, %rdx), %rcx
-    mov     %rcx, (\off + 32)(%rsp)
-    lea     (\off + 16)(%rsp), %rdx
-    call    quic_copy
-    mov     (\off + 16)(%rsp), %rdx
-    mov     (\off + 32)(%rsp), %rax
+    MOVE_BYTES_FORWARD
 .endm
 
 /* quic_vput2(value, out) -> status: value below 16384, two-byte varint. */

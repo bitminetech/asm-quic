@@ -246,15 +246,25 @@
 .endm
 
 /* Reserve COPY_LOCALS after the caller's existing locals. The first word is
- * the length input. The second is the caller's next destination cursor. */
+ * the length input. The second is the caller's next destination cursor.
+ * Fixed-alignment argument bases are required at the function boundary.
+ * Move unaligned slices directly in the caller. */
 .set COPY_LOCALS, 16
 .macro COPY_BYTES locals, extra=0
     sd      a2, (FL + \extra + \locals)(sp)
     add     a2, a0, a2
     sd      a2, (FL + \extra + \locals + 8)(sp)
+    or      a2, a0, a1
+    andi    a2, a2, 7
+    bnez    a2, 9374f
     addi    a2, sp, (FL + \extra + \locals)
     call    quic_copy
     ld      a0, (FL + \extra + \locals + 8)(sp)
+    j       9375f
+9374:
+    ld      a2, (FL + \extra + \locals)(sp)
+    MOVE_BYTES_FORWARD
+9375:
 .endm
 
 /* Copy forward. Within one buffer, the destination must precede the source. */
