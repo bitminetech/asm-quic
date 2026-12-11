@@ -223,4 +223,3 @@ theorem fixed_trace (base : Word) (s : State) (a : Access s) (pc : s.pc = base) 
 
 
 end Quic.AddRef.ARM64
-
