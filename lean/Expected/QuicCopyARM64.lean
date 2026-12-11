@@ -1,0 +1,61 @@
+import Models.QuicCopyARM64
+import Expected.QuicCopyContract
+
+namespace Quic.Copy.ARM64
+open Arm64
+
+def DecodeExpected : Prop := words.map decode = instructions.map some
+
+def FetchExpected : Prop :=
+  ∀ base mem, HasImage base mem → ∀ i : Fin words.length,
+    (program base).fetchMem mem (site base i.val) = some (instructions[i.val]'(by exact i.isLt))
+
+def coreTrace (entry dst src : Address) (i width : Nat) : List Event :=
+  let first := if width = 8 then 1 else 7
+  let load := if width = 8 then 3 else 8
+  (List.range (load - first)).map (fun j => (site entry (first + j), none, none)) ++
+  [(site entry load, some (address src i, width), none),
+   (site entry (load + 1), none, some (address dst i, width)),
+   (site entry (load + 2), none, none), (site entry (load + 3), none, none)]
+
+def expectedTrace (entry dst src countPointer : Address) (n : Nat) : List Event :=
+  [(entry, some (countPointer, 8), none)] ++
+  ((List.range (n / 8)).flatMap fun i => coreTrace entry dst src (8 * i) 8) ++
+  [(site entry 1, none, none), (site entry 2, none, none)] ++
+  ((List.range (n % 8)).flatMap fun i => coreTrace entry dst src (n / 8 * 8 + i) 1) ++
+  [(site entry 7, none, none), (site entry 12, none, none), (site entry 13, none, none)]
+
+
+def getDst (s : State) := s.readReg64 .x0
+def getSrc (s : State) := s.readReg64 .x1
+def getCount (s : State) := s.readReg64 .x2
+
+def comparison (s : State) : PState := (AddWithCarry64 (getCount s) (~~~8#64) true).2
+
+def chunkWidth (eight : Bool) : Nat := if eight then 8 else 1
+def chunkHead (eight : Bool) : Nat := if eight then 1 else 7
+
+def chunkValue (s : State) (eight : Bool) : Address :=
+  if eight then s.mem.read64 (getSrc s) else (s.mem.read8 (getSrc s)).zeroExtend 64
+
+def chunkMemory (s : State) (eight : Bool) : Memory :=
+  if eight then s.mem.write64 (getDst s) (chunkValue s eight)
+  else s.mem.write8 (getDst s) ((chunkValue s eight).truncate 8)
+
+def chunkAfter (entry : Address) (s : State) (eight : Bool) : State :=
+  let n := chunkWidth eight
+  let status := if eight then s.setPState (comparison s) else s
+  let x := (status.writeReg64 .x3 (chunkValue s eight)).setMem (chunkMemory s eight)
+  let x := (x.writeReg64 .x0 (address (getDst s) n)).writeReg64 .x1 (address (getSrc s) n)
+  (x.writeReg64 .x2 (getCount s - BitVec.ofNat 64 n)).setPC (site entry (chunkHead eight))
+
+def ChunkExpected : Prop :=
+  ∀ entry s eight, s.pc = site entry (chunkHead eight) → HasImage entry s.mem →
+    s.status = .Running → chunkWidth eight ≤ (getCount s).toNat →
+    s.mem.canRead (getSrc s) (chunkWidth eight) = true →
+    s.mem.canWrite (getDst s) (chunkWidth eight) = true →
+    (∀ i, i < chunkWidth eight → ∀ j, j < words.length * 4,
+      address (getDst s) i ≠ address entry j) →
+    Executes entry (coreTrace entry (getDst s) (getSrc s) 0 (chunkWidth eight)) s (chunkAfter entry s eight)
+
+end Quic.Copy.ARM64
