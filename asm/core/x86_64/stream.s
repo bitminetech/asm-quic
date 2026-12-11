@@ -122,21 +122,23 @@ LOCAL_FUNCTION quic_stream_free
     LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_free
 
-/* quic_stream_find(id) -> the stream of the connection with the ID, or 0. rbx the connection. */
+/* quic_stream_find(state, head, id, offset): see docs/reference/streams.md. */
 LOCAL_FUNCTION quic_stream_find
-    ENTER   STREAM_PTR_LOCALS
-    mov     %rdi, %rbp
-    mov     C_STREAM_HEAD(%rbx), %r12
-1:  cmp     $-1, %r12
-    je      8f
-    mov     %r12, %rdi
-    STREAM_PTR
-    cmp     %rbp, S_ID(%rax)
-    je      9f
-    mov     S_NEXT(%rax), %r12
+    mov     ST_STREAM_OFF(%rdi), %r8
+    mov     (%rsi), %rax
+    mov     (%rdx), %rdx
+1:  cmp     $NONE, %rax
+    je      2f
+    imul    $S_SIZE, %rax, %rax
+    add     %r8, %rax
+    lea     (%rdi,%rax), %r9
+    cmp     %rdx, S_ID(%r9)
+    je      2f
+    mov     S_NEXT(%r9), %rax
     jmp     1b
-8:  xor     %eax, %eax
-9:  LEAVE   STREAM_PTR_LOCALS
+2:  mov     %rax, (%rcx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_stream_find
 
 /*
@@ -640,9 +642,18 @@ LOCAL_FUNCTION quic_peer_stream
     jz      1f
     mov     $ERR_STREAM_LIMIT, %r13d
     jmp     8f
-1:  call    quic_stream_find
-    test    %rax, %rax
-    jnz     9f
+1:  mov     %r15, %rdi
+    lea     C_STREAM_HEAD(%rbx), %rsi
+    mov     %rbp, X23(%rsp)
+    lea     X23(%rsp), %rdx
+    lea     X24(%rsp), %rcx
+    call    quic_stream_find
+    mov     X24(%rsp), %rax
+    cmp     $NONE, %rax
+    je      7f
+    add     %r15, %rax
+    jmp     9f
+7:
     mov     %rbp, %rax                      /* who opened it */
     and     $1, %eax
     cmp     C_ROLE(%rbx), %rax
@@ -680,8 +691,16 @@ LOCAL_FUNCTION quic_peer_stream
     jmp     4b
 5:  mov     $ERR_INTERNAL, %r13d            /* no slot */
     jmp     8f
-6:  mov     %rbp, %rdi
+6:  mov     %r15, %rdi
+    lea     C_STREAM_HEAD(%rbx), %rsi
+    mov     %rbp, X23(%rsp)
+    lea     X23(%rsp), %rdx
+    lea     X24(%rsp), %rcx
     call    quic_stream_find
+    mov     X24(%rsp), %rax
+    cmp     $NONE, %rax
+    je      8f
+    add     %r15, %rax
     jmp     9f
 8:  xor     %eax, %eax
 9:  mov     %r13, %rdx

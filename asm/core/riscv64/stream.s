@@ -112,21 +112,24 @@ LOCAL_FUNCTION quic_stream_free
     LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_free
 
-/* quic_stream_find(id) -> the stream of the connection with the ID, or 0. s1 the connection. */
+/* quic_stream_find(state, head, id, offset): see docs/reference/streams.md. */
 LOCAL_FUNCTION quic_stream_find
-    ENTER   STREAM_PTR_LOCALS
-    mv      s2, a0
-    LDX     s3, s1, C_STREAM_HEAD
-1:  li      t0, -1
-    beq     s3, t0, 8f
-    mv      a0, s3
-    STREAM_PTR
-    ld      t0, S_ID(a0)
-    beq     t0, s2, 9f
-    ld      s3, S_NEXT(a0)
+    ld      t0, ST_STREAM_OFF(a0)
+    ld      t1, 0(a1)
+    ld      a2, 0(a2)
+    li      t2, S_SIZE
+    li      t3, NONE
+1:  beq     t1, t3, 2f
+    mul     t1, t1, t2
+    add     t1, t1, t0
+    add     t4, a0, t1
+    ld      t5, S_ID(t4)
+    beq     t5, a2, 2f
+    ld      t1, S_NEXT(t4)
     j       1b
-8:  li      a0, 0
-9:  LEAVE   STREAM_PTR_LOCALS
+2:  sd      t1, 0(a3)
+    li      a0, 0
+    ret
 END_FUNCTION quic_stream_find
 
 /*
@@ -585,15 +588,26 @@ END_FUNCTION quic_ranges_remove
  * s2 id, s3 the stream number, s4 the error.
  */
 LOCAL_FUNCTION quic_peer_stream
-    ENTER   0
+    ENTER   16
     mv      s2, a0
     li      s4, 0
     andi    t0, s2, 2                       # unidirectional: we allow none
     beqz    t0, 1f
     li      s4, ERR_STREAM_LIMIT
     j       8f
-1:  call    quic_stream_find
-    bnez    a0, 9f
+1:  mv      a0, s9
+    li      a1, C_STREAM_HEAD
+    add     a1, s1, a1
+    sd      s2, FL(sp)
+    addi    a2, sp, FL
+    addi    a3, sp, FL + 8
+    call    quic_stream_find
+    ld      a0, (FL + 8)(sp)
+    li      t0, NONE
+    beq     a0, t0, 7f
+    add     a0, s9, a0
+    j       9f
+7:
     andi    t0, s2, 1                       # who opened it
     ld      t1, C_ROLE(s1)
     bne     t0, t1, 2f
@@ -621,12 +635,21 @@ LOCAL_FUNCTION quic_peer_stream
     j       4b
 5:  li      s4, ERR_INTERNAL                # no slot
     j       8f
-6:  mv      a0, s2
+6:  mv      a0, s9
+    li      a1, C_STREAM_HEAD
+    add     a1, s1, a1
+    sd      s2, FL(sp)
+    addi    a2, sp, FL
+    addi    a3, sp, FL + 8
     call    quic_stream_find
+    ld      a0, (FL + 8)(sp)
+    li      t0, NONE
+    beq     a0, t0, 8f
+    add     a0, s9, a0
     j       9f
 8:  li      a0, 0
 9:  mv      a1, s4
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_peer_stream
 
 /*

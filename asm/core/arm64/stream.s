@@ -115,22 +115,24 @@ LOCAL_FUNCTION quic_stream_free
     LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_stream_free
 
-/* quic_stream_find(id) -> the stream of the connection with the ID, or 0. x19 the connection. */
+/* quic_stream_find(state, head, id, offset): see docs/reference/streams.md. */
 LOCAL_FUNCTION quic_stream_find
-    ENTER   STREAM_PTR_LOCALS
-    mov     x20, x0
-    ldr     x21, [x19, #C_STREAM_HEAD]
-1:  cmn     x21, #1
-    b.eq    8f
-    mov     x0, x21
-    STREAM_PTR
-    ldr     x9, [x0, #S_ID]
-    cmp     x9, x20
-    b.eq    9f
-    ldr     x21, [x0, #S_NEXT]
+    ldr     x4, [x0, #ST_STREAM_OFF]
+    ldr     x5, [x1]
+    ldr     x2, [x2]
+    mov     x6, #S_SIZE
+1:  cmn     x5, #1
+    b.eq    2f
+    madd    x5, x5, x6, x4
+    add     x7, x0, x5
+    ldr     x8, [x7, #S_ID]
+    cmp     x8, x2
+    b.eq    2f
+    ldr     x5, [x7, #S_NEXT]
     b       1b
-8:  mov     x0, #0
-9:  LEAVE   STREAM_PTR_LOCALS
+2:  str     x5, [x3]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_stream_find
 
 /*
@@ -584,15 +586,25 @@ END_FUNCTION quic_ranges_remove
  * x20 id, x21 the stream number, x22 the error.
  */
 LOCAL_FUNCTION quic_peer_stream
-    ENTER   0
+    ENTER   16
     mov     x20, x0
     mov     x22, #0
     tst     x20, #2                         /* unidirectional: we allow none */
     b.eq    1f
     mov     x22, #ERR_STREAM_LIMIT
     b       8f
-1:  bl      quic_stream_find
-    cbnz    x0, 9f
+1:  mov     x0, x27
+    add     x1, x19, #C_STREAM_HEAD
+    str     x20, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
+    bl      quic_stream_find
+    ldr     x0, [sp, #104]
+    cmn     x0, #1
+    b.eq    7f
+    add     x0, x27, x0
+    b       9f
+7:
     and     x9, x20, #1                     /* who opened it */
     ldr     x10, [x19, #C_ROLE]
     cmp     x9, x10
@@ -625,12 +637,20 @@ LOCAL_FUNCTION quic_peer_stream
     b       4b
 5:  mov     x22, #ERR_INTERNAL              /* no slot */
     b       8f
-6:  mov     x0, x20
+6:  mov     x0, x27
+    add     x1, x19, #C_STREAM_HEAD
+    str     x20, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      quic_stream_find
+    ldr     x0, [sp, #104]
+    cmn     x0, #1
+    b.eq    8f
+    add     x0, x27, x0
     b       9f
 8:  mov     x0, #0
 9:  mov     x1, x22
-    LEAVE   0
+    LEAVE   16
 END_FUNCTION quic_peer_stream
 
 /*
