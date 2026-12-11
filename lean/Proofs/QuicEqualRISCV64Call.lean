@@ -32,7 +32,7 @@ private theorem pcEven (base : Address) (i : Nat) (aligned : base.toNat % 4 = 0)
     omega
   exact halfword_aligned_of_toNat _ parity
 
-private theorem fetchWidthFit (base : Address) (off width : Nat)
+theorem fetchWidthFit (base : Address) (off width : Nat)
     (aligned : base.toNat % 4 = 0) (size : off + width ≤ 44) (small : off + 4 ≤ 44 ∨ off % 4 ≠ 0) :
     off + fetchWidth (address base off) width ≤ 44 := by
   unfold fetchWidth
@@ -224,6 +224,7 @@ private structure LoopAt (k : Public) (f : Nat → Prop) (initial s : RAMMachine
   acc : s.regs.get? .x14 = some acc
   frame : ProtectedFrame f initial s
   registers : sameRegisters initial s
+  aux : sameAux initial s
   memory : s.mem = initial.mem
 
 private theorem oneIteration {k map phy f init s i count acc}
@@ -324,7 +325,7 @@ private theorem oneIteration {k map phy f init s i count acc}
     apply observedAt l22 (by decide) _ _ rfl rfl e22
     apply observedAt l24 (by decide) _ _ rfl rfl e24
     exact observedAt l26 (by decide) _ _ rfl rfl e26 (.stop _)
-  · refine ⟨read_put _ _ _, ?_, ?_, ?_, ?_, frame_trans f26 (framePC _ _ _), ?_, ready.memory⟩
+  · refine ⟨read_put _ _ _, ?_, ?_, ?_, ?_, frame_trans f26 (framePC _ _ _), ?_, ready.aux, ready.memory⟩
     · simp [t4, t26, t24, t22, a, registerPC, registerAdvance, reduceCtorEq, writtenReg, pcInc]
     · simp [t4, t26, t24, b, registerPC, registerAdvance, reduceCtorEq, writtenReg, pcInc]
     · simp [t4, t26, registerPC, reduceCtorEq, writtenReg]
@@ -358,6 +359,20 @@ private theorem memoryStore (s t : RAMMachine) (physical value : Address) (same 
     change s.mem.insert _ _ = t.mem.insert _ _
     rw [same]
 
+private theorem auxTrans {s t u : RAMMachine} (a : sameAux s t) (b : sameAux t u) :
+    sameAux s u := ⟨a.1.trans b.1, a.2.1.trans b.2.1, a.2.2.1.trans b.2.2.1, a.2.2.2.trans b.2.2.2⟩
+
+private theorem auxPatch (s : RAMMachine) (physical value : Address) :
+    sameAux s (patchWord s physical value) := by
+  unfold patchWord
+  generalize List.range 8 = xs
+  induction xs generalizing s with
+  | nil => exact ⟨rfl, rfl, rfl, rfl⟩
+  | cons i tail ih =>
+    simp only [List.foldl_cons]
+    exact auxTrans (t := patchRAM s (physical + BitVec.ofNat 64 i) ((value >>> (8 * i)).setWidth 8))
+      ⟨rfl, rfl, rfl, rfl⟩ (ih _)
+
 private structure Outcome (k : Public) (phy : Address → Address) (s t : RAMMachine)
     (b result : Address) : Prop where
   returned : t.regs.get? .PC = some k.resume
@@ -369,6 +384,7 @@ private structure Outcome (k : Public) (phy : Address → Address) (s t : RAMMac
   first : t.regs.get? .x15 = some 0
   second : t.regs.get? .x16 = some 0
   registers : sameRegisters s t
+  aux : sameAux s t
   memory : t.mem = (patchWord s (phy k.output) result).mem
 
 private theorem finish {k map phy f init s i acc}
@@ -463,7 +479,8 @@ private theorem finish {k map phy f init s i acc}
     apply observedAt l40 (by decide) _ _ rfl rfl e40
     exact observedAt l42 (by decide) _ _ rfl rfl e42 (.stop _)
   · refine ⟨read_put _ _ _, (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _), ?_,
-      ?_, ?_, ?_, ?_, ?_, regFrame, memoryStore _ _ _ _ ready.memory⟩
+      ?_, ?_, ?_, ?_, ?_, regFrame, auxTrans ready.aux (auxPatch (put t32 .nextPC (address k.entry 34)) phys result),
+      memoryStore _ _ _ _ ready.memory⟩
     · simp [out, t42, t40, t38, t36, registerPC, registerAdvance, reduceCtorEq, writtenReg]
     · have afterStore : t34.regs.get? .x11 = s.regs.get? .x11 := by
         simp [t34, t32, t28, patchedWordRegs, read_put_other, registerPC, registerAdvance, reduceCtorEq]
@@ -529,7 +546,7 @@ theorem fetchedCall : CallExpected := by
   let t := advanceReg a (address k.entry 4) .x14 0
   obtain ⟨startRun, frame, registers⟩ := initialRun h
   have ready : LoopAt k f s t 0 count 0 := by
-    refine ⟨read_put _ _ _, ?_, ?_, ?_, writtenReg _ _ _ _ (by decide), frame, registers, rfl⟩
+    refine ⟨read_put _ _ _, ?_, ?_, ?_, writtenReg _ _ _ _ (by decide), frame, registers, ⟨rfl, rfl, rfl, rfl⟩, rfl⟩
     · simpa [a, t, registerAdvance, reduceCtorEq, address] using h.a
     · simpa [a, t, registerAdvance, reduceCtorEq, address] using h.b
     · simp [a, t, registerAdvance, reduceCtorEq, writtenReg]
@@ -541,7 +558,7 @@ theorem fetchedCall : CallExpected := by
     simpa [address, reference, spanEquality] using result.memory
   refine ⟨out, appendRun startRun rest, ?_, result.returned, result.nextPC, result.status,
     by simpa using result.src, result.count, result.acc, result.first, result.second,
-    result.registers, memory⟩
+    result.registers, result.aux, memory⟩
   simp [traceAt, entryTrace, loopLength]
 
 end Quic.Equal.RISCV64
