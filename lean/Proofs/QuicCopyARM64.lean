@@ -1,4 +1,5 @@
 import Expected.QuicCopyARM64
+import Std.Tactic.BVDecide
 
 namespace Quic.Copy.ARM64
 open Arm64
@@ -488,5 +489,60 @@ theorem termination : TerminationExpected := by
   simp [countEq] at bound
   simp
   omega
+
+private theorem readDifferent (m : Memory) (p q : Address) (b : BitVec 8) (h : q ≠ p) :
+    (m.write8 p b).read8 q = m.read8 q := by
+  simp [Memory.read8, Memory.write8, h]
+
+private theorem readSame (m : Memory) (p : Address) (b : BitVec 8) :
+    (m.write8 p b).read8 p = b := by
+  simp [Memory.read8, Memory.write8]
+
+private theorem differentOffset (p : Address) (a b : BitVec 64) (h : a ≠ b) :
+    p + a ≠ p + b := by
+  intro eq
+  apply h
+  bv_omega
+
+theorem chunkBytes : ChunkBytesExpected := by
+  intro s eight
+  cases eight
+  · constructor
+    · intro j hj
+      have : j = 0 := by simp [chunkWidth] at hj; omega
+      subst j
+      simp [address, chunkMemory, chunkValue, readSame]
+    · intro p apart
+      have h : p ≠ getDst s := by simpa [address] using apart 0 (by decide)
+      simp [chunkMemory, readDifferent, h]
+  · constructor
+    · intro j hj
+      have bound : j < 8 := hj
+      have choices : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 := by omega
+      rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp [chunkMemory, chunkValue, Memory.write64, Memory.read64, address, readSame,
+          readDifferent, differentOffset, BitVec.ofNat_eq_ofNat]
+      all_goals
+        generalize s.mem.read8 (getSrc s) = b0
+        generalize s.mem.read8 (getSrc s + 1#64) = b1
+        generalize s.mem.read8 (getSrc s + 2#64) = b2
+        generalize s.mem.read8 (getSrc s + 3#64) = b3
+        generalize s.mem.read8 (getSrc s + 4#64) = b4
+        generalize s.mem.read8 (getSrc s + 5#64) = b5
+        generalize s.mem.read8 (getSrc s + 6#64) = b6
+        generalize s.mem.read8 (getSrc s + 7#64) = b7
+        bv_decide
+    · intro p apart
+      have disjoint (i : Fin 8) : p ≠ getDst s + BitVec.ofNat 64 i.val := apart i.val i.isLt
+      have p0 : p ≠ getDst s + 0#64 := disjoint 0
+      have p1 : p ≠ getDst s + 1#64 := disjoint 1
+      have p2 : p ≠ getDst s + 2#64 := disjoint 2
+      have p3 : p ≠ getDst s + 3#64 := disjoint 3
+      have p4 : p ≠ getDst s + 4#64 := disjoint 4
+      have p5 : p ≠ getDst s + 5#64 := disjoint 5
+      have p6 : p ≠ getDst s + 6#64 := disjoint 6
+      have p7 : p ≠ getDst s + 7#64 := disjoint 7
+      simp [BitVec.add_zero] at p0
+      simp [chunkMemory, Memory.write64, readDifferent, p0, p1, p2, p3, p4, p5, p6, p7]
 
 end Quic.Copy.ARM64
