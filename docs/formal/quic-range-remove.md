@@ -77,8 +77,8 @@ and the independent manifest, leaf images, and LLVM decoder.
 The ARM64 claims require a loaded executable image and modeled stable
 memory permissions. The caller must supply aligned, valid and disjoint
 buffers with a nonwrapping state extent. An explicit observed-trace
-noninterference theorem, the RISC-V execution proof, and the full
-architecture-standard baseline checks remain open. The `equal` cells stay empty.
+noninterference theorem for ARM64 and the full architecture-standard
+baseline checks remain open. The `equal` cells stay empty.
 
 ## x86-64 fetched-call proof
 
@@ -109,24 +109,28 @@ The x86-64 fetch proof assumes a loaded image and canonical loop, exit,
 rejection and return addresses. The state writes need to stay disjoint
 from executable bytes and the saved stack return address.
 
-## RISC-V fetched decode
+## RISC-V fetched-call proof
 
-The four scoped RISC-V theorems prove that all 22 linked instructions
-partition the 64-byte image, that the pinned Sail fetch reads stay within
-the leaf at the word-aligned linked entry, and that actual mapped
-instruction fetch followed by Sail decoding yields the expected instruction
-and width at every site. The two compressed instructions at offsets 60
-and 62 use at most the final four bytes and final two bytes respectively.
-The exported model bytes match the independent RISC-V linked image.
+The 22 linked instructions partition the 64-byte image. Actual mapped
+Sail fetch and decode agree at every site. The compressed instructions
+at offsets 60 and 62 use the final four and final two bytes respectively.
 
-The independent source closure has SHA-256
-`b74cceacb82534b212848e08853fb5f10d36c554e84c818956ae682a36c9e293`.
-The fetch and decode theorems use `propext`, `Quot.sound` and
-`Classical.choice`. The partition theorem has no axioms and the fetch
-extent theorem uses `propext` and `Quot.sound`.
-Three fresh builds passed exact statement and provider audits and kernel replay.
-The instruction execution, physical RAM update and explicit
-trace noninterference proofs remain open.
+The call proof composes the fetched loads, stores and branches. It
+establishes return through x1, preserved ABI state, status 0 or 2,
+rejected-call rollback and a bound of 122 retired instructions. The
+byte bridge proves agreement with the independent byte reference for
+every physical RAM byte under the nonwrapping 496-byte extent
+assumption. The observed-trace theorem gives identical retired PCs and
+virtual data addresses for calls with the same public inputs, even
+when their private endpoints differ.
+
+Three fresh Lean 4.29.1 builds passed the declaration-provider,
+statement, allowed-axiom, linked image and kernel replay checks. The
+independently sealed source closure has SHA-256
+`caf8cd12bcf13129d11610247509b51cfaa38aee6b2fefad2532be95957f198f`.
+The partition theorem has no axioms. The fetch extent theorem uses
+`propext` and `Quot.sound`. The remaining audited theorems also use
+`Classical.choice`.
 [Scoped replay](../../tests/verification/replay_range_remove_rv64.sh)
 
 ## Runtime
