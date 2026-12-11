@@ -658,7 +658,7 @@ quic_ranges_remove(list, selection) -> status
 
 ### Caller must
 
-- Supply the lost range list with capacity four, or the acknowledged range list with capacity six.
+- Supply a lost or CRYPTO receive range list with capacity four, or an acknowledged range list with capacity six.
 - Supply both buffers at eight-byte-aligned addresses and borrow the list exclusively for the call.
 - Keep the full list and selection extents disjoint from each other, the code, constants and the callee stack.
 
