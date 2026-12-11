@@ -111,4 +111,11 @@ def TerminationExpected : Prop :=
     ∃ events out, Executes base events s out ∧ events.length ≤ 5 * count.toNat + 6 ∧
       out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0
 
+def ChunkBytesExpected : Prop :=
+  ∀ s eight,
+    (∀ j, j < chunkWidth eight →
+      (chunkMemory s eight).read8 (address (getDst s) j) = s.mem.read8 (address (getSrc s) j)) ∧
+    (∀ p, (∀ j, j < chunkWidth eight → p ≠ address (getDst s) j) →
+      (chunkMemory s eight).read8 p = s.mem.read8 p)
+
 end Quic.Copy.ARM64
