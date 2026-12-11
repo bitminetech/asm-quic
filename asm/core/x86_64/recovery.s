@@ -693,12 +693,10 @@ LOCAL_FUNCTION quic_rtt_sample
     ret
 END_FUNCTION quic_rtt_sample
 
-/*
- * quic_detect_loss(space): the live records of the space below the largest
- * acknowledged are lost when 3 later packets are acknowledged or they were
- * sent 9/8 RTT ago; the others set the loss time (RFC 9002 section 6.1).
- * rbp space, r12 the space record, r13 loss delay, X23 lost send time,
- * X24 index, X25 the largest acknowledged, X26 the largest lost send time.
+/* quic_detect_loss(space): RFC 9002 Appendix A.10.
+ * An age cutoff of NONE means no send time is old enough. An overflowing
+ * delay cannot be reached within the clock domain. Pending deadlines at or
+ * above NONE do not participate in the minimum schedulable deadline.
  */
 LOCAL_FUNCTION quic_detect_loss
     ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
@@ -716,15 +714,19 @@ LOCAL_FUNCTION quic_detect_loss
     cmp     %rcx, %rax
     ja      11f
     mov     %rcx, %rax
-11: lea     (%rax,%rax,8), %r13
+11: mov     %rax, %r13
     shr     $3, %r13
-    cmp     $K_GRANULARITY, %r13
+    add     %rax, %r13
+    jnc     10f
+    mov     $NONE, %r13
+    jmp     15f
+10: cmp     $K_GRANULARITY, %r13
     ja      12f
     mov     $K_GRANULARITY, %r13d
 12: mov     ST_NOW(%r15), %rax
     sub     %r13, %rax
     jae     13f
-    xor     %eax, %eax
+15: mov     $NONE, %rax
 13: mov     %rax, X23(%rsp)
     movq    $0, X26(%rsp)
     movq    $0, X24(%rsp)
@@ -745,12 +747,16 @@ LOCAL_FUNCTION quic_detect_loss
     cmp     X25(%rsp), %rdx
     ja      1b
     mov     SR_TIME(%rax), %r8
+    mov     X25(%rsp), %r9
+    sub     %rdx, %r9
+    cmp     $K_PACKET_THRESHOLD, %r9
+    jae     2f
+    cmpq    $NONE, X23(%rsp)
+    je      14f
     cmp     X23(%rsp), %r8
     jbe     2f
-    lea     K_PACKET_THRESHOLD(%rdx), %r9
-    cmp     %r9, X25(%rsp)
-    jae     2f
-    add     %r13, %r8                       /* not yet: the loss time */
+14: add     %r13, %r8
+    jc      1b
     cmp     SP_LOSS_TIME(%r12), %r8
     jae     1b
     mov     %r8, SP_LOSS_TIME(%r12)

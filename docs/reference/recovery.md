@@ -771,7 +771,10 @@ fields and status.
 
 ## Function `quic_detect_loss`
 
-Detects lost packets of a space (RFC 9002 section 6.1).
+Detects lost packets in one packet number space according to
+[RFC 9002 §6.1 and Appendix A.10](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.10).
+The [Lean reference](../../lean/Reference/QuicDetectLoss.lean) computes the pending
+deadline in mathematical microseconds and separately encodes the machine timer.
 
 ### Signature
 
@@ -787,8 +790,10 @@ quic_detect_loss(space)
 
 ### Function does
 
-- Declares lost a record below the largest acknowledged when 3 later packets are acknowledged, or when it was sent 9/8 RTT ago.
-- Sets the loss time from the others.
+- Resets the selected space's loss time. If the space has a largest acknowledged packet number, considers live records in that space with packet numbers less than or equal to it.
+- Declares a considered record lost when the packet number gap is at least 3, or when the packet's age reaches the loss delay. The loss delay is the greater of 1,000 microseconds and `floor(9 × max(latest_rtt, smoothed_rtt) / 8)`. When the send time is in the future, only the packet number threshold can declare loss.
+- Sets the loss time to the minimum of send time plus loss delay over considered records remaining live. The timer domain ends at `UINT64_MAX - 1`. An empty set or a minimum outside that domain encodes as `NONE` (`UINT64_MAX`). Time comparisons use the mathematical age, independently of deadline encoding.
+- Applies departure accounting and frame loss for each lost record. Applies the congestion event using the latest nonzero send time among the lost in-flight records.
 
 ### Function never
 

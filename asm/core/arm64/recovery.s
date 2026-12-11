@@ -632,12 +632,10 @@ LOCAL_FUNCTION quic_rtt_sample
     ret
 END_FUNCTION quic_rtt_sample
 
-/*
- * quic_detect_loss(space): the live records of the space below the largest
- * acknowledged are lost when 3 later packets are acknowledged or they were
- * sent 9/8 RTT ago; the others set the loss time (RFC 9002 section 6.1).
- * x20 space, x21 the space record, x22 loss delay, x23 lost send time,
- * x24 index, x25 the largest acknowledged, x26 the largest lost send time.
+/* quic_detect_loss(space): RFC 9002 Appendix A.10.
+ * An age cutoff of NONE means no send time is old enough. An overflowing
+ * delay cannot be reached within the clock domain. Pending deadlines at or
+ * above NONE do not participate in the minimum schedulable deadline.
  */
 LOCAL_FUNCTION quic_detect_loss
     ENTER   16 + SPACE_PTR_LOCALS
@@ -654,15 +652,18 @@ LOCAL_FUNCTION quic_detect_loss
     ldr     x10, [x19, #C_RTT_SMOOTH]
     cmp     x9, x10
     csel    x9, x9, x10, hi
-    add     x22, x9, x9, lsl #3
-    lsr     x22, x22, #3
-    mov     x9, #K_GRANULARITY
+    adds    x22, x9, x9, lsr #3
+    b.lo    10f
+    mov     x22, #NONE
+    b       15f
+10: mov     x9, #K_GRANULARITY
     cmp     x22, x9
     csel    x22, x22, x9, hi
     ldr     x9, [x27, #ST_NOW]
     subs    x23, x9, x22
-    csel    x23, xzr, x23, lo
-    mov     x26, #0
+    b.hs    13f
+15: mov     x23, #NONE
+13: mov     x26, #0
     mov     x24, #0
 1:  ldr     x9, [x19, #C_SENT_COUNT]
     cmp     x24, x9
@@ -680,12 +681,15 @@ LOCAL_FUNCTION quic_detect_loss
     cmp     x10, x25
     b.hi    1b
     ldr     x11, [x0, #SR_TIME]
+    sub     x12, x25, x10
+    cmp     x12, #K_PACKET_THRESHOLD
+    b.hs    2f
+    cmn     x23, #1
+    b.eq    14f
     cmp     x11, x23
     b.ls    2f
-    add     x12, x10, #K_PACKET_THRESHOLD
-    cmp     x25, x12
-    b.hs    2f
-    add     x11, x11, x22                   /* not yet: the loss time */
+14: adds    x11, x11, x22
+    b.hs    1b
     ldr     x12, [x21, #SP_LOSS_TIME]
     cmp     x11, x12
     csel    x12, x11, x12, lo

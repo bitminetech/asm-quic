@@ -654,12 +654,10 @@ LOCAL_FUNCTION quic_rtt_sample
     ret
 END_FUNCTION quic_rtt_sample
 
-/*
- * quic_detect_loss(space): the live records of the space below the largest
- * acknowledged are lost when 3 later packets are acknowledged or they were
- * sent 9/8 RTT ago; the others set the loss time (RFC 9002 section 6.1).
- * s2 space, s3 the space record, s4 loss delay, s5 lost send time,
- * s6 index, s7 the largest acknowledged, s8 the largest lost send time.
+/* quic_detect_loss(space): RFC 9002 Appendix A.10.
+ * An age cutoff of NONE means no send time is old enough. An overflowing
+ * delay cannot be reached within the clock domain. Pending deadlines at or
+ * above NONE do not participate in the minimum schedulable deadline.
  */
 LOCAL_FUNCTION quic_detect_loss
     ENTER   16 + SPACE_PTR_LOCALS
@@ -676,16 +674,18 @@ LOCAL_FUNCTION quic_detect_loss
     LDX     t1, s1, C_RTT_SMOOTH
     bltu    t1, t0, 11f
     mv      t0, t1
-11: slli    s4, t0, 3
+11: srli    s4, t0, 3
     add     s4, s4, t0
-    srli    s4, s4, 3
-    li      t0, K_GRANULARITY
+    bgeu    s4, t0, 10f
+    li      s4, NONE
+    j       15f
+10: li      t0, K_GRANULARITY
     bltu    t0, s4, 12f
     mv      s4, t0
 12: ld      t0, ST_NOW(s9)
     sub     s5, t0, s4
     bgeu    t0, s4, 13f
-    li      s5, 0
+15: li      s5, NONE
 13: li      s8, 0
     li      s6, 0
 1:  LDX     t0, s1, C_SENT_COUNT
@@ -703,14 +703,17 @@ LOCAL_FUNCTION quic_detect_loss
     ld      t1, SR_PN(a0)
     bltu    s7, t1, 1b
     ld      t2, SR_TIME(a0)
+    sub     t3, s7, t1
+    li      t4, K_PACKET_THRESHOLD
+    bgeu    t3, t4, 2f
+    li      t4, NONE
+    beq     s5, t4, 14f
     bgeu    s5, t2, 2f
-    addi    t3, t1, K_PACKET_THRESHOLD
-    bgeu    s7, t3, 2f
-    add     t2, t2, s4                      # not yet: the loss time
-    ld      t3, SP_LOSS_TIME(s3)
-    bgeu    t2, t3, 14f
-    mv      t3, t2
-14: sd      t3, SP_LOSS_TIME(s3)
+14: add     t3, t2, s4
+    bltu    t3, t2, 1b
+    ld      t4, SP_LOSS_TIME(s3)
+    bgeu    t3, t4, 1b
+    sd      t3, SP_LOSS_TIME(s3)
     j       1b
 2:  srli    t3, t0, 24                      # lost
     andi    t3, t3, SRF_FLIGHT
