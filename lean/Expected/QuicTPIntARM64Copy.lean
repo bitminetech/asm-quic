@@ -62,4 +62,41 @@ def CopyIterationExpected : Prop :=
       ptr t 0 = ptr s 0 + 1 ∧ ptr t 1 = ptr s 1 + 1 ∧
       (∀ i : BitVec 5, i ≠ 0 → i ≠ 1 → i ≠ 4 → ptr t i = ptr s i)
 
+def copyAt (a : Word) (i : Nat) : Word := a + BitVec.ofNat 64 i
+
+structure CopyLoopEntry (base : Word) (stage : Fin 3) (s : State) (count : Nat) : Prop where
+  image : HasImage base s.mem
+  pc : s.pc = addr base (copyHead stage)
+  live : s.status = .Running
+  nonempty : 0 < count
+  bounded : count ≤ 8
+  last : ptr s 3 = copyAt (ptr s 0) count
+  readable : ∀ i, i < count → s.mem.canRead (copyAt (ptr s 1) i) 1 = true
+  writable : ∀ i, i < count → s.mem.canWrite (copyAt (ptr s 0) i) 1 = true
+  codeSeparate : ∀ j, j < 400 → ∀ i, i < count →
+    base + BitVec.ofNat 64 j ≠ copyAt (ptr s 0) i
+  inputSeparate : ∀ i, i < count → ∀ j, j < count →
+    copyAt (ptr s 1) i ≠ copyAt (ptr s 0) j
+
+def copyEvents (base : Word) (stage : Fin 3) (src dst : Word) : Nat → List Observation
+  | 0 => []
+  | n + 1 =>
+    let head := copyHead stage
+    [⟨addr base head, [(src, 1)], []⟩, ⟨addr base (head + 1), [], [(dst, 1)]⟩,
+     ⟨addr base (head + 2), [], []⟩, ⟨addr base (head + 3), [], []⟩] ++
+      copyEvents base stage (src + 1) (dst + 1) n
+
+def copyBytes (input : Memory) (src dst : Word) : Nat → Memory → Memory
+  | 0, mem => mem
+  | n + 1, mem =>
+    copyBytes input (src + 1) (dst + 1) n (mem.write8 dst (input.read8 src))
+
+def CopyLoopExpected : Prop :=
+  ∀ base stage s count, CopyLoopEntry base stage s count →
+    ∃ t, Fetched base s (copyEvents base stage (ptr s 1) (ptr s 0) count) t ∧
+      t.pc = addr base (copyHead stage + 4) ∧ t.status = .Running ∧ t.sp = s.sp ∧
+      t.mem = copyBytes s.mem (ptr s 1) (ptr s 0) count s.mem ∧
+      ptr t 0 = copyAt (ptr s 0) count ∧ ptr t 1 = copyAt (ptr s 1) count ∧
+      (∀ i : BitVec 5, i ≠ 0 → i ≠ 1 → i ≠ 4 → ptr t i = ptr s i)
+
 end Quic.TPInt.ARM64
