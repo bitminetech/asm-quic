@@ -88,7 +88,7 @@ private theorem probeScanScheduled {p : ProbeScanAccess base sp conn clock r s}
   obtain ⟨c, rc, sc⟩ := probeScheduled third
   exact ⟨_, .append (.append ra rb) rc, a, b, c, sa, sb, sc, rfl⟩
 
-private theorem dispatchScheduled {p : DispatchAccess base sp conn clock r s}
+theorem dispatchScheduled {p : DispatchAccess base sp conn clock r s}
     (run : DispatchFetched base sp conn clock r s t p) :
     ∃ trace, LinkedFetched base s trace t ∧ DispatchSchedule base sp conn clock r trace := by
   obtain ⟨scanned, gated, losses, gate, _, branches, _⟩ := run
