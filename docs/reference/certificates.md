@@ -267,6 +267,11 @@ quic_bytes_is(p, n, q, m, equal) -> status
 
 - The [Lean reference](../../lean/Reference/QuicBytesIs.lean) compares lengths and uses the fixed-count equality reference with ETHLIB `Base.Bytes` from revision `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 
+### Proof claims
+
+- `equal` uses the [registered expected statements](../formal/quic-bytes-is.md)
+  for the seven linked development profiles.
+
 ## Function `quic_der_digits`
 
 Reads ASCII digits.
