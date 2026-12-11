@@ -9,7 +9,7 @@ set_option maxHeartbeats 6000000
 set_option maxRecDepth 12000
 set_option linter.unusedSimpArgs false
 
-private theorem writeOutside (m : Mem) (base addr value : Val) (n : Nat)
+theorem writeOutside (m : Mem) (base addr value : Val) (n : Nat)
     (outside : ∀ i < n, addr ≠ address base i) :
     (m.writeN base value n).read addr = m.read addr := by
   induction n generalizing m base value with
@@ -25,7 +25,7 @@ private theorem writeOutside (m : Mem) (base addr value : Val) (n : Nat)
     rw [← BitVec.ofNat_add]
     exact outside _ (by omega)
 
-private theorem foldOutside (m : Mem) (xs : List (Val × Val)) (a : Val)
+theorem foldOutside (m : Mem) (xs : List (Val × Val)) (a : Val)
     (outside : ∀ p ∈ xs, ∀ j < 8, a ≠ address p.1 j) :
     (writeWords m xs).read a = m.read a := by
   induction xs generalizing m with
@@ -96,7 +96,7 @@ private theorem fetchSite (base : Val) (s : Cpu) (off : Nat) (i : Instr)
   have diff : address base off - base = BitVec.ofNat 64 off := by unfold address; bv_omega
   rwa [diff, BitVec.toNat_ofNat, Nat.mod_eq_of_lt h]
 
-private theorem savesInside (s : Cpu) (p : Val × Val) (hp : p ∈ saves s) (a : Val)
+theorem savesInside (s : Cpu) (p : Val × Val) (hp : p ∈ saves s) (a : Val)
     (n : Nat) (outside : apart a n (stackBase s) 160) :
     ∀ i < n, ∀ j < 8, address a i ≠ address p.1 j := by
   have mk (g : GPR) (off : Nat) (ok : off+8 ≤ 160) (eq : p = (address (stackBase s) off, s.regs.get g)) :
@@ -126,7 +126,7 @@ private theorem savedImage (base : Val) (s : Cpu) (n : Nat) (entry : PrefixEntry
   exact foldOutside _ _ _ (fun p hp => savesInside s p (List.mem_of_mem_take hp) base _ entry.codeStack
     i (List.mem_range.mp hi))
 
-private theorem savedRead (s : Cpu) (a : Val) (outside : apart a 8 (stackBase s) 160) :
+theorem savedRead (s : Cpu) (a : Val) (outside : apart a 8 (stackBase s) 160) :
     (writeWords s.mem (saves s)).readSize .q a = s.mem.readSize .q a := by
   apply Mem.readN_congr
   intro i hi
