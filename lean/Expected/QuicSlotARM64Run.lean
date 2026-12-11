@@ -59,12 +59,24 @@ def expectedObservation (base : Word) (s : State) (i : Nat) : Observation :=
     | _ => none,
     if i = 16 then some (s.readReg64 (.gpr 5), 8) else none)
 
+def expectedTrace (base : Word) (s : State) : List Observation :=
+  (executionPath s).map (expectedObservation base s)
+
+def Complete (base : Word) (s : State) (trace : List Observation) (t : State) : Prop :=
+  trace.length = (executionPath s).length ∧ Fetched (program base) s trace t
+
+def ReturnEffects (s t : State) : Prop :=
+  t.mem = s.mem.write64 (s.readReg64 (.gpr 5)) (desired s) ∧
+  t.readReg64 (.gpr 0) = 0 ∧ t.pc = s.readReg64 (.gpr 30) ∧
+  t.sp = s.sp ∧ t.status = .Running ∧
+  ∀ i : BitVec 5, i ≠ 0 → i ≠ 3 → i ≠ 6 → i ≠ 7 → i ≠ 8 → t.regs.read i = s.regs.read i
+
+def CompleteExpected : Prop := ∀ base s, Entry base s →
+  (∃ t, Complete base s (expectedTrace base s) t) ∧
+  ∀ trace t, Complete base s trace t → trace = expectedTrace base s ∧ ReturnEffects s t
+
 def RunExpected : Prop := ∀ base s, Entry base s →
   ∃ trace t, Fetched (program base) s trace t ∧
-    trace = (executionPath s).map (expectedObservation base s) ∧
-    t.mem = s.mem.write64 (s.readReg64 (.gpr 5)) (desired s) ∧
-    t.readReg64 (.gpr 0) = 0 ∧ t.pc = s.readReg64 (.gpr 30) ∧
-    t.sp = s.sp ∧ t.status = .Running ∧
-    ∀ i : BitVec 5, i ≠ 0 → i ≠ 3 → i ≠ 6 → i ≠ 7 → i ≠ 8 → t.regs.read i = s.regs.read i
+    trace = expectedTrace base s ∧ ReturnEffects s t
 
 end Quic.Slot.ARM64
