@@ -575,6 +575,32 @@ requirements. A stale stream reference is permitted.
   `quic_record_gone` initializes from its explicit arguments and preserves
   on return.
 
+### Verification
+
+The byte reference uses the little-endian conversion from ETHLIB
+`c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` and models the frame handlers as
+ordered transitions on the current node state. Five reference vectors cover
+ordinary and saturating flight accounting, preservation of `SRF_ACK_BATCH`,
+non-flight packets, six references in record order, and retirement before
+frame processing. [Reference](../../lean/Reference/QuicRecordGone.lean)
+[Vectors](../../tests/verification/QuicRecordGoneVectors.lean)
+
+The checked reference theorems cover frame count, order, record extent,
+preservation outside the three local accounting words, the live-bit mask,
+and saturating subtraction. The linked call-coordinate proof checks both
+incoming calls and all three nested call targets, including loader slides,
+against all seven runners from assembly revision `8cf85f8`. The ARM64
+model decodes every word of the common Linux, macOS, and Windows image and
+checks the fetched live-bit clear and store from the point where the record
+word is in x22. [Reference proofs](../../lean/Proofs/QuicRecordGoneReference.lean)
+[Linked calls](../../lean/Proofs/QuicRecordGoneLinked.lean)
+[ARM64 decode and store](../../lean/Proofs/QuicRecordGoneARM64.lean)
+
+Whole-call equality remains open. It requires whole-body execution and ABI
+proofs on all three ISAs, composition with the exact linked `quic_space`
+image, and checked linked contracts for `quic_ref_acked` and
+`quic_ref_lost` including the stream and heap operations they invoke.
+
 ## Function `quic_ring_tidy`
 
 Drops the oldest contiguous prefix of retired sent-packet records.
