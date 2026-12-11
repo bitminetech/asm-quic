@@ -104,13 +104,17 @@ def EqualScratch (r : Register) : Prop :=
 def sameRegisters (s t : RAMMachine) : Prop :=
   ∀ r, ¬ EqualScratch r → s.regs.get? r = t.regs.get? r
 
+def sameAux (s t : RAMMachine) : Prop :=
+  s.choiceState = t.choiceState ∧ s.tags = t.tags ∧
+    s.cycleCount = t.cycleCount ∧ s.sailOutput = t.sailOutput
+
 def CallExpected : Prop :=
   ∀ k mapping physicalAt footprint s, Entry k mapping physicalAt footprint s →
     ∃ out, Executes s (traceAt k) out ∧ (traceAt k).length = 9*k.count + 10 ∧
       out.regs.get? .PC = some k.resume ∧ out.regs.get? .nextPC = some k.resume ∧
       out.regs.get? .x10 = some 0 ∧ out.regs.get? .x11 = some (address k.b k.count) ∧
       out.regs.get? .x12 = some 0 ∧ out.regs.get? .x14 = some 0 ∧
-      out.regs.get? .x15 = some 0 ∧ out.regs.get? .x16 = some 0 ∧ sameRegisters s out ∧
+      out.regs.get? .x15 = some 0 ∧ out.regs.get? .x16 = some 0 ∧ sameRegisters s out ∧ sameAux s out ∧
       out.mem = (patchWord s (physicalAt k.output) (reference mapping.byteAt k.a k.b k.count).2).mem
 
 end Quic.Equal.RISCV64
