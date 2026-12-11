@@ -572,7 +572,14 @@ LOCAL_FUNCTION quic_frames_out
     ldr     x11, [x27, #ST_NOW]
     cmp     x11, x10
     b.hs    1f
-    bl      quic_app_pending                /* not due: only with other frames */
+    sub     x9, x19, x27
+    stp     x9, xzr, [sp, #0]              /* connection offset and delayed ACK mode */
+    mov     x0, x27
+    add     x1, sp, #0
+    add     x2, sp, #8
+    add     x3, sp, #16
+    bl      quic_app_pending
+    ldr     x0, [sp, #16]
     cbz     x0, 2f
 1:  mov     x0, x21
     mov     x1, x22
@@ -795,47 +802,84 @@ LOCAL_FUNCTION quic_ack_frame
 END_FUNCTION quic_ack_frame
 
 /*
- * quic_app_pending() -> 1 when the Application space has frames to send other
- * than ACK, so an ACK not yet due may go with them.
+ * quic_app_pending(state, connection_offset, mode, pending) -> QUIC_OK.
+ * Mode zero preserves the delayed ACK heuristic. Other modes report
+ * Application frame work eligible independent of packet admission.
  */
 LOCAL_FUNCTION quic_app_pending
-    ENTER   STREAM_PTR_LOCALS
-    ldr     x9, [x19, #C_FLAGS]
+    UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
+    add     x1, x0, x1                      /* connection */
+    ldr     x2, [x2]                         /* mode */
+    cbz     x2, 0f
+    ldr     x9, [x1, #C_STATE]
+    cmp     x9, #CS_ACTIVE
+    b.ne    8f
+    ldr     x9, [x1, #(C_SPACES + SPACE_APP * SP_SIZE + SP_FLAGS)]
+    and     x9, x9, #(SPF_TX | SPF_DISCARDED)
+    cmp     x9, #SPF_TX
+    b.ne    8f
+0:  ldr     x9, [x1, #C_FLAGS]
     mov     x10, #(CF_DONE_FRAME | CF_MAX_DATA | CF_MAX_STREAMS | CF_PING | CF_CHALLENGE)
     tst     x9, x10
     b.ne    7f
-    ldr     x9, [x19, #C_RETIRE_SEQ]
+    ldr     x9, [x1, #C_RETIRE_SEQ]
     cmn     x9, #1
     b.ne    7f
-    ldr     x20, [x19, #C_STREAM_HEAD]
-1:  cmn     x20, #1
+    ldr     x9, [x0, #ST_STREAM_OFF]
+    add     x0, x0, x9                     /* stream table */
+    ldr     x9, [x1, #C_STREAM_HEAD]
+    mov     x4, #S_SIZE
+1:  cmn     x9, #1
     b.eq    8f
-    mov     x0, x20
-    STREAM_PTR
-    ldr     x20, [x0, #S_NEXT]
-    ldr     x9, [x0, #S_ID]
-    cmn     x9, #1
+    madd    x10, x9, x4, x0                /* stream record */
+    ldr     x9, [x10, #S_NEXT]
+    ldr     x11, [x10, #S_ID]
+    cmn     x11, #1
     b.eq    1b
-    ldr     x9, [x0, #S_FLAGS]
-    mov     x10, #(SF_RESET_SEND | SF_STOP_SEND | SF_MSD | SF_FIN_LOST)
-    tst     x9, x10
+    ldr     x11, [x10, #S_FLAGS]
+    tst     x11, #(SF_RESET_SEND | SF_STOP_SEND)
     b.ne    7f
-    ldr     x10, [x0, #S_NLOST]
-    tst     x10, #0xFF
-    b.ne    7f
-    ldr     x10, [x0, #S_SENT]
-    ldr     x11, [x0, #S_WRITTEN]
-    cmp     x10, x11
+    cbz     x2, 4f
+    tbz     x11, #12, 2f                   /* SF_MSD */
+    tbz     x11, #8, 7f                    /* SF_RX_DONE */
+2:  tbnz    x11, #11, 1b                   /* SF_RESET */
+    ldrb    w12, [x10, #S_NLOST]
+    cbnz    w12, 7f
+    ldr     x12, [x10, #S_SENT]
+    ldr     x13, [x10, #S_WRITTEN]
+    cmp     x12, x13
+    b.eq    3f
+    b.hi    1b
+    ldr     x13, [x10, #S_TX_MAX]
+    cmp     x12, x13
+    b.hs    1b
+    ldr     x12, [x1, #C_TX_SENT]
+    ldr     x13, [x1, #C_TX_MAX]
+    cmp     x12, x13
     b.lo    7f
-    tst     x9, #SF_FIN_WANT
-    b.eq    1b
-    tst     x9, #SF_FIN_SENT
-    b.eq    7f
     b       1b
-7:  mov     x0, #1
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   STREAM_PTR_LOCALS
+3:  tbnz    x11, #7, 7f                    /* SF_FIN_LOST */
+    b       5f
+4:  mov     x12, #(SF_MSD | SF_FIN_LOST)
+    tst     x11, x12
+    b.ne    7f
+    ldrb    w12, [x10, #S_NLOST]
+    cbnz    w12, 7f
+    ldr     x12, [x10, #S_SENT]
+    ldr     x13, [x10, #S_WRITTEN]
+    cmp     x12, x13
+    b.lo    7f
+5:  and     x11, x11, #(SF_FIN_WANT | SF_FIN_SENT)
+    cmp     x11, #SF_FIN_WANT
+    b.ne    1b
+7:  mov     x9, #1
+    str     x9, [x3]
+    mov     x0, #QUIC_OK
+    ret
+8:  str     xzr, [x3]
+    mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_app_pending
 
 /*

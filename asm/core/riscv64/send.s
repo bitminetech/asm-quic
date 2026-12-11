@@ -593,7 +593,15 @@ LOCAL_FUNCTION quic_frames_out
     ld      t1, SP_ACK_AT(s8)
     ld      t2, ST_NOW(s9)
     bgeu    t2, t1, 1f
-    call    quic_app_pending                # not due: only with other frames
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    sd      zero, (FL + 8)(sp)              # delayed ACK heuristic
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    addi    a3, sp, (FL + 16)
+    call    quic_app_pending
+    ld      a0, (FL + 16)(sp)
     beqz    a0, 2f
 1:  mv      a0, s3
     mv      a1, s4
@@ -827,46 +835,85 @@ LOCAL_FUNCTION quic_ack_frame
 END_FUNCTION quic_ack_frame
 
 /*
- * quic_app_pending() -> 1 when the Application space has frames to send other
- * than ACK, so an ACK not yet due may go with them.
+ * quic_app_pending(state, connection_offset, mode, pending) -> QUIC_OK.
+ * Mode zero preserves the delayed ACK heuristic. Other modes report
+ * Application frame work eligible independent of packet admission.
  */
 LOCAL_FUNCTION quic_app_pending
-    ENTER   STREAM_PTR_LOCALS
-    ld      t0, C_FLAGS(s1)
+    UNWIND_END_PROLOGUE
+    ld      a1, 0(a1)
+    add     a1, a0, a1                      # connection
+    ld      a2, 0(a2)                       # mode
+    beqz    a2, 0f
+    ld      t0, C_STATE(a1)
+    li      t1, CS_ACTIVE
+    bne     t0, t1, 8f
+    ld      t0, (C_SPACES + SPACE_APP * SP_SIZE + SP_FLAGS)(a1)
+    andi    t0, t0, (SPF_TX | SPF_DISCARDED)
+    li      t1, SPF_TX
+    bne     t0, t1, 8f
+0:  ld      t0, C_FLAGS(a1)
     li      t1, (CF_DONE_FRAME | CF_MAX_DATA | CF_MAX_STREAMS | CF_PING | CF_CHALLENGE)
-    and     t1, t0, t1
-    bnez    t1, 7f
-    ld      t0, C_RETIRE_SEQ(s1)
-    li      t1, -1
-    bne     t0, t1, 7f
-    LDX     s2, s1, C_STREAM_HEAD
-1:  li      t0, -1
-    beq     s2, t0, 8f
-    mv      a0, s2
-    STREAM_PTR
-    ld      s2, S_NEXT(a0)
-    ld      t0, S_ID(a0)
-    li      t1, -1
-    beq     t0, t1, 1b
-    ld      t0, S_FLAGS(a0)
-    li      t1, (SF_RESET_SEND | SF_STOP_SEND | SF_MSD | SF_FIN_LOST)
-    and     t1, t0, t1
-    bnez    t1, 7f
-    ld      t1, S_NLOST(a0)
-    andi    t1, t1, 0xFF
-    bnez    t1, 7f
-    ld      t1, S_SENT(a0)
-    ld      t2, S_WRITTEN(a0)
-    bltu    t1, t2, 7f
-    andi    t1, t0, SF_FIN_WANT
-    beqz    t1, 1b
-    andi    t1, t0, SF_FIN_SENT
-    beqz    t1, 7f
+    and     t0, t0, t1
+    bnez    t0, 7f
+    ld      t0, C_RETIRE_SEQ(a1)
+    li      a4, NONE
+    bne     t0, a4, 7f
+    ld      t0, ST_STREAM_OFF(a0)
+    add     a0, a0, t0                      # stream table
+    LDX     t0, a1, C_STREAM_HEAD
+    li      a5, S_SIZE
+1:  beq     t0, a4, 8f
+    mul     t1, t0, a5
+    add     t1, a0, t1                      # stream record
+    ld      t0, S_NEXT(t1)
+    ld      t2, S_ID(t1)
+    beq     t2, a4, 1b
+    ld      t2, S_FLAGS(t1)
+    andi    t3, t2, (SF_RESET_SEND | SF_STOP_SEND)
+    bnez    t3, 7f
+    beqz    a2, 4f
+    li      t3, SF_MSD
+    and     t3, t2, t3
+    beqz    t3, 2f
+    andi    t3, t2, SF_RX_DONE
+    beqz    t3, 7f
+2:  srli    t3, t2, 11                      # SF_RESET
+    andi    t3, t3, 1
+    bnez    t3, 1b
+    lbu     t3, S_NLOST(t1)
+    bnez    t3, 7f
+    ld      t3, S_SENT(t1)
+    ld      t4, S_WRITTEN(t1)
+    beq     t3, t4, 3f
+    bltu    t4, t3, 1b
+    ld      t4, S_TX_MAX(t1)
+    bgeu    t3, t4, 1b
+    LDX     t3, a1, C_TX_SENT
+    LDX     t4, a1, C_TX_MAX
+    bltu    t3, t4, 7f
     j       1b
-7:  li      a0, 1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   STREAM_PTR_LOCALS
+3:  andi    t3, t2, SF_FIN_LOST
+    bnez    t3, 7f
+    j       5f
+4:  li      t3, (SF_MSD | SF_FIN_LOST)
+    and     t3, t2, t3
+    bnez    t3, 7f
+    lbu     t3, S_NLOST(t1)
+    bnez    t3, 7f
+    ld      t3, S_SENT(t1)
+    ld      t4, S_WRITTEN(t1)
+    bltu    t3, t4, 7f
+5:  andi    t2, t2, (SF_FIN_WANT | SF_FIN_SENT)
+    li      t3, SF_FIN_WANT
+    bne     t2, t3, 1b
+7:  li      t0, 1
+    sd      t0, 0(a3)
+    li      a0, QUIC_OK
+    ret
+8:  sd      zero, 0(a3)
+    li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_app_pending
 
 /*
