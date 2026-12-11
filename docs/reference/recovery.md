@@ -122,7 +122,7 @@ quic_range_remove(space, index) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | state | Fixed-size packet number space record, with the little-endian u64 range count at offset 72 and 12 contiguous 16-byte range slots starting at offset 80. Each slot holds the smallest and largest packet number as little-endian u64 words. |
+| `space` | state | 496-byte packet number space record, with the little-endian u64 range count at offset 72 and 12 contiguous 16-byte range slots starting at offset 80. Each slot holds the smallest and largest packet number as little-endian u64 words. |
 | `index` | input | Little-endian u64 zero-based index. |
 
 ### Returns
@@ -163,6 +163,10 @@ quic_range_remove(space, index) -> status
 
 - [Lean range deletion](../../lean/Reference/QuicRangeRemove.lean)
 - [RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2)
+
+### Proof evidence
+
+- [Development range-removal checks and scoped proofs](../formal/quic-range-remove.md)
 
 ## Function `quic_ring_free`
 

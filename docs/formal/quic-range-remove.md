@@ -1,0 +1,86 @@
+# Range removal development evidence
+
+The [range-removal contract](../reference/recovery.md#function-quic_range_remove)
+defines an explicit 8-byte index input, an exclusive portable state borrow,
+status 0 on success, and status 2 with byte-for-byte rollback on rejection.
+The caller passes a distinct word from its frame. Packet numbers can be
+private. The index and active count are public.
+
+## Reference
+
+The local reference follows the received-packet bookkeeping in RFC 9002
+Appendix A.2 and the repository's fixed array layout. The pinned ETHLIB
+`EthLib.Networking.Quic.Frame.AckRange` at
+`c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` stores the wire gap and
+length. This helper works on absolute inclusive endpoint pairs and mutates the
+receive space. Its local reference specifies stable removal and preserves the
+vacated slot, pre-existing unused slots, and the rest of the state.
+[RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2)
+
+`Quic.RangeRemove.loop_refines_reference` proves the abstract byte loop implements
+the byte-level reference for every count, index, and prior memory. Companion
+lemmas establish the active source bounds and ordering, safe copy intervals,
+and the 11-copy bound.
+
+## Linked artifacts
+
+The exact assembly revision is `702a7588275cc085b0b5afc82cecc13836cf6c98`.
+The independent development-runner manifest has SHA-256
+`7b3f8aef52ef75169cc26c2ec7725d724daecab3d266fff0f18ef7b36bda9658`.
+The linked check compared the three sealed leaf images against all seven
+runners, checked the decoded instruction offsets and internal branches, and
+validated the direct call from `quic_recv_pn` and its continuation. The
+protected bytes have a unique non-writable executable mapping and no
+overlapping relocation in those files.
+
+| Runner | Entry | Call site |
+| --- | --- | --- |
+| Linux ARM64 | `0x24edd0` | `0x24ecbc` |
+| Linux RISC-V | `0x53c70` | `0x53b80` |
+| Linux x86-64 | `0x23f0c0` | `0x23efe3` |
+| macOS ARM64 | `0x10000faf0` | `0x10000f9dc` |
+| macOS x86-64 | `0x100010790` | `0x1000106b3` |
+| Windows ARM64 | `0x1400189e0` | `0x1400188cc` |
+| Windows x86-64 | `0x14001aa80` | `0x14001a9a3` |
+
+The linked report SHA-256 is
+`54e55ed2bcafc6e5c0d18a4fe2af8f004c674e0f0c2e97080e0231cc4cd2e369`.
+Replay with [check_range_remove_linked.py](../../tests/verification/check_range_remove_linked.py)
+and the independent manifest, leaf images, and LLVM decoder.
+
+## Scoped kernel proofs
+
+- `Quic.RangeRemove.ARM64.iteration` proves ten fetched ARM64 steps from
+  an admissible loop head. It establishes the updated cursor, exact two
+  endpoint-word loads and destination stores, the back edge, and register and
+  stack preservation.
+- `Quic.RangeRemove.ARM64.exit` proves seven fetched ARM64 steps from a
+  loop head at the exit condition. It establishes the exact count store,
+  status 0, the link-register return, and the preserved stack and registers.
+- The ARM64 model's exported bytes matched the independent 92-byte ARM64 leaf
+  image used in the three ARM64 linked checks.
+- The three proofs above, including the abstract reference, passed exact
+  statement, declaration-provider, allowed-axiom, and `leanchecker` checks
+  in three fresh scoped builds with Lean 4.29.1. Each axiom closure was
+  `propext`, `Quot.sound`, and `Classical.choice`.
+  [Scoped replay](../../tests/verification/replay_range_remove_scoped.sh)
+
+The scoped ARM64 claims require a loaded executable image with the modeled
+read/write permissions and disjoint stores. End-to-end ARM64 entry, rejection
+and loop composition, a trace noninterference theorem, and the x86-64 and
+RISC-V instruction-level proofs remain open. The static checks and scoped
+proofs are development evidence. The `equal` cells stay empty.
+
+## Runtime
+
+The focused cases compare the whole state and the input word against an
+independent C expectation for every count and index in 0 through 12, plus
+oversized count and maximum-value count/index cases. They use both
+zero-filled and nonzero trailers and exercise the caller's range-join case.
+[Focused vectors](../../tests/runner/range_remove.c)
+
+The focused tests, integrated vectors and scenarios, and the two-round shell
+loop passed on Linux x86-64, Linux ARM64 and RISC-V via QEMU, and native macOS
+ARM64. The focused native object was linked after globalizing the two local
+test entry symbols. Windows and macOS x86-64 were checked at the linked
+artifact boundary.
