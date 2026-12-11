@@ -281,28 +281,36 @@ LOCAL_FUNCTION quic_record_gone
 9:  LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_record_gone
 
-/* quic_ring_tidy(): the oldest records that are no longer live leave the ring. */
+/* quic_ring_tidy(metadata, records) -> status. Scan the retired prefix. */
 LOCAL_FUNCTION quic_ring_tidy
-    ENTER   RECORD_AT_LOCALS
-1:  LDX     s2, s1, C_SENT_COUNT
-    beqz    s2, 9f
-    li      a0, 0
-    RECORD_PTR
-    ld      t0, SR_INFO(a0)
-    li      t1, (SRF_LIVE << 24)
-    and     t0, t0, t1
-    bnez    t0, 9f
-    addi    s2, s2, -1
-    SDX     s2, s1, C_SENT_COUNT
-    LDX     t0, s1, C_SENT_HEAD
-    addi    t0, t0, 1
-    LDX     t1, s1, C_SENT_CAP
-    bltu    t0, t1, 2f
-    li      t0, 0
-2:  SDX     t0, s1, C_SENT_HEAD
+    UNWIND_END_PROLOGUE
+    ld      a2, 0(a0)                        # capacity
+    ld      a3, 8(a0)                        # head
+    ld      a4, 16(a0)                       # remaining count
+1:  beqz    a4, 3f
+    slli    a5, a3, 7
+    add     a5, a1, a5
+    ld      a5, SR_INFO(a5)
+    srli    a5, a5, 24
+    andi    a5, a5, SRF_LIVE
+    bnez    a5, 3f
+    addi    a4, a4, -1
+    addi    a3, a3, 1
+    bne     a3, a2, 1b
+    li      a3, 0
     j       1b
-9:  LEAVE   RECORD_AT_LOCALS
+3:  sd      a3, 8(a0)
+    sd      a4, 16(a0)
+    li      a0, 0
+    ret
 END_FUNCTION quic_ring_tidy
+
+.macro RING_TIDY
+    LDX     a1, s1, C_SENT
+    addi    a0, t6, (C_SENT_CAP - 2047)
+    add     a1, s9, a1
+    call    quic_ring_tidy
+.endm
 
 /*
  * quic_drop_space_records(space): every live record of the space leaves
@@ -341,7 +349,7 @@ LOCAL_FUNCTION quic_drop_space_records
 8:  mv      a1, s2
     SPACE_PTR RECORD_AT_LOCALS
     sd      zero, SP_ELICIT(a0)
-    call    quic_ring_tidy
+    RING_TIDY
     LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_drop_space_records
 
@@ -575,7 +583,7 @@ LOCAL_FUNCTION quic_on_ack
 71: SDX     zero, s1, C_PTO_COUNT
 72: mv      a0, s2
     call    quic_detect_loss
-    call    quic_ring_tidy
+    RING_TIDY
     call    quic_set_loss_timer
 9:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
 END_FUNCTION quic_on_ack
@@ -864,7 +872,7 @@ LOCAL_FUNCTION quic_on_loss_timer
     beq     s3, t0, 3f
     mv      a0, s4
     call    quic_detect_loss
-    call    quic_ring_tidy
+    RING_TIDY
     call    quic_set_loss_timer
     j       9f
 3:  li      s4, NONE                        # PTO: the space whose probe is earliest
