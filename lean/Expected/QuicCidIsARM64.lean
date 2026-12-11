@@ -60,7 +60,7 @@ def takeTailTrace (base : Word) : List Event :=
   [6, 7, 8, 9].map fun i => (site base i, none, none)
 
 def returnTrace (base : Word) (s : State) : List Event :=
-  [(site base 10, none, some (s.readReg64 .x2, 8)),
+  [(site base 10, none, some (s.readReg64 .x3, 8)),
    (site base 11, none, none), (site base 12, none, none)]
 
 def PrefixExpected : Prop :=
