@@ -456,6 +456,8 @@ LOCAL_FUNCTION quic_conn_handle
     ret
     .option pop
 END_FUNCTION quic_conn_handle
+/* Preserve the relative location of the verified following leaf. */
+    .space  32
 
 /* quic_stream_handle(stream) -> its handle. */
 LOCAL_FUNCTION quic_stream_handle

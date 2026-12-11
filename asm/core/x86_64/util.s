@@ -414,6 +414,8 @@ LOCAL_FUNCTION quic_conn_handle
     xor     %eax, %eax
     ret
 END_FUNCTION quic_conn_handle
+/* Preserve the relative location of the verified following leaf. */
+    .space  48
 
 /* quic_stream_handle(stream) -> its handle. */
 LOCAL_FUNCTION quic_stream_handle
