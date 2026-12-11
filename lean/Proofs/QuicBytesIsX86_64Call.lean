@@ -1,0 +1,72 @@
+import Expected.QuicBytesIsX86_64Call
+import Proofs.QuicBytesIsX86_64
+import Proofs.QuicEqualX86_64
+
+namespace Quic.BytesIs.X86_64
+
+open X86 Quic.Put24.Contract
+open Quic.Equal (Address address)
+set_option maxHeartbeats 2000000
+
+private theorem tailAddress (os : OS) (load : Load os.profile)
+    (identity : load.linkedEntry = os.linkedEntries.1) :
+    tailPC load.actualEntry = destination load := by
+  rw [load.entryIdentity, identity]
+  have constant : os.linkedEntries.1 - 7104 = os.linkedEntries.2 := by
+    cases os <;> decide +kernel
+  unfold tailPC destination
+  rw [← constant]
+  bv_omega
+
+private theorem composedFrame (s mid t : Cpu) (first : ambient mid = ambient s)
+    (last : Equal.X86_64.ambient t = Equal.X86_64.ambient mid) :
+    ambient t = ambient s := by
+  have mask := congrArg (fun cpu : Cpu => {cpu with regs := {cpu.regs with rcx := 0}}) last
+  exact mask.trans first
+
+private theorem checkedCall (os : OS) : CallExpected os := by
+  intro load s admitted
+  have prefixes := checkedPrefix load.actualEntry s admitted.toEntry
+  by_cases lengths : count s = extent s
+  · rw [if_pos lengths] at prefixes
+    obtain ⟨mid, firstRun, pc, live, sameMem, a, b, n, out, sp, frame⟩ := prefixes
+    have target : mid.rip = destination load := pc.trans (tailAddress os load admitted.linked)
+    have ready : Equal.X86_64.Entry (destination load) mid :=
+      ⟨target, live, by simpa [sameMem] using admitted.tailImage, admitted.loopTarget,
+        admitted.exitTarget, by simpa [sameMem, sp] using admitted.ret,
+        by simpa [out] using admitted.tailApart, by simpa [out, sp] using admitted.stackApart⟩
+    obtain ⟨t, secondRun, secondBound, ret, running, status, _, _, _, _, _, resultSP, _, _,
+      frameAfter, _, _, written⟩ := Equal.X86_64.fetchedCall (destination load) mid ready
+    have sameTrace : Equal.X86_64.traceAt (destination load) mid =
+        [Equal.X86_64.atOffset (destination load) 0 (some (s.regs.rsi, 8)),
+          Equal.X86_64.atOffset (destination load) 3] ++
+        Equal.X86_64.loopTrace (destination load) s.regs.rdi s.regs.rdx s.regs.r8 s.regs.rsp (count s).toNat := by
+      simp [Equal.X86_64.traceAt, Equal.X86_64.entryTrace, sameMem, a, b, n, out, sp, count]
+    have equalNat : (count s).toNat = (extent s).toNat := congrArg BitVec.toNat lengths
+    refine ⟨t, ?_, ?_, running, status, ?_, ?_, composedFrame s mid t frame frameAfter, ?_⟩
+    · unfold publicTrace
+      rw [if_pos lengths, ← sameTrace, ← List.append_assoc]
+      exact .tail firstRun target secondRun
+    · simpa [sameMem, sp, admitted.continuation] using ret
+    · simpa [sp] using resultSP
+    · rw [reference, if_pos equalNat]
+      simpa [sameMem, a, b, n, out, count] using written
+    · unfold publicTrace
+      rw [if_pos lengths, ← sameTrace, List.length_append, List.length_append]
+      rw [sameMem, n] at secondBound
+      change (Equal.X86_64.traceAt (destination load) mid).length = 10 * (count s).toNat + 12 at secondBound
+      simp [prefixTrace, takeTailTrace, secondBound]
+      omega
+  · rw [if_neg lengths] at prefixes
+    obtain ⟨t, run, ret, live, zero, sp, written, frame⟩ := prefixes
+    have nats : (count s).toNat ≠ (extent s).toNat := fun h => lengths (BitVec.eq_of_toNat_eq h)
+    refine ⟨t, ?_, ret.trans admitted.continuation, live, zero, sp, ?_, frame, ?_⟩
+    · simpa [publicTrace, lengths] using Invocation.direct (callee := destination load) run
+    · simpa [reference, nats] using written
+    · simp [publicTrace, lengths, prefixTrace, returnTrace]
+
+theorem linuxCall : LinuxExpected := checkedCall .linux
+theorem windowsCall : WindowsExpected := checkedCall .windows
+theorem macosCall : MacosExpected := checkedCall .macos
+
+end Quic.BytesIs.X86_64
