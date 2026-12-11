@@ -126,7 +126,9 @@ theorem fetched_copy (base : Val) (s : Cpu) (running : s.ms = none)
     (disjoint : ∀ i < 24, ∀ j < Linked.x86Bytes.length,
       s.regs.rdi + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
     ∃ out, CopySteps base copyOffsets s out ∧ out.rip = base + 370 ∧
-      out.mem = copyMemory s.mem s.regs.rsi s.regs.rdi := by
+      out.mem = copyMemory s.mem s.regs.rsi s.regs.rdi ∧ out.ms = none ∧
+      out.regs.rsi = s.regs.rsi ∧ out.regs.rdi = s.regs.rdi ∧
+      out.regs.rcx = s.regs.rcx ∧ memoryImage base out.mem = Linked.x86Bytes := by
   let a := step (readWord .rax 0 3) s
   let b := step (readWord .rdx 8 4) a
   let c := step (readWord .r8 16 4) b
@@ -182,9 +184,24 @@ theorem fetched_copy (base : Val) (s : Cpu) (running : s.ms = none)
   have p3 := decoded 359 c (writeWord .rax 0 3) imageC (by decide +kernel)
   have p4 := decoded 362 d (writeWord .rdx 8 4) imageD (by decide +kernel)
   have p5 := decoded 366 e (writeWord .r8 16 4) imageE (by decide +kernel)
+  have copied : out.mem = copyMemory s.mem s.regs.rsi s.regs.rdi := copy_memory s running
   refine ⟨out, .next pc p0 (.next atA p1 (.next atB p2 (.next atC p3
-    (.next atD p4 (.next atE p5 (.done out)))))), atOut, ?_⟩
-  exact copy_memory s running
+    (.next atD p4 (.next atE p5 (.done out)))))), atOut, copied, ?_, ?_, ?_, ?_, ?_⟩
+  · rw [eu, ee, ed, ec, eb, ea]
+    exact running
+  · rw [eu, ee, ed, ec, eb, ea]
+    rfl
+  · rw [eu, ee, ed, ec, eb, ea]
+    rfl
+  · rw [eu, ee, ed, ec, eb, ea]
+    rfl
+  · rw [copied, ← image]
+    unfold memoryImage
+    apply List.map_congr_left
+    intro j inside
+    have bound : j < Linked.x86Bytes.length := List.mem_range.mp inside
+    apply congrArg UInt8.ofBitVec
+    exact copy_frame _ _ _ _ (fun i hi => (disjoint i hi j bound).symm)
 
 private def testCount : Instr := ⟨.bin .test .q (.reg .rcx) (.reg .rcx), 3⟩
 private def jumpEmpty : Instr := ⟨.jcc .e 35, 2⟩
@@ -254,5 +271,22 @@ theorem fetched_copy_guard (base : Val) (s : Cpu) (running : s.ms = none)
     decide +kernel
   · rw [mem, image]
     decide +kernel
+
+private def advanceSource : Instr := ⟨.bin .add .q (.reg .rsi) (.imm 24), 4⟩
+private def advanceDestination : Instr := ⟨.bin .add .q (.reg .rdi) (.imm 24), 4⟩
+private def decrementCount : Instr := ⟨.un .dec .q (.reg .rcx), 3⟩
+private def jumpBack : Instr := ⟨.jmp (.rel (-40)), 2⟩
+
+def decodeCopyAdvance : List UInt8 → Option Instr
+  | 0x48 :: 0x83 :: 0xc6 :: 0x18 :: _ => some advanceSource
+  | 0x48 :: 0x83 :: 0xc7 :: 0x18 :: _ => some advanceDestination
+  | 0x48 :: 0xff :: 0xc9 :: _ => some decrementCount
+  | 0xeb :: 0xd8 :: _ => some jumpBack
+  | _ => none
+
+theorem copy_advance_instructions :
+    [370, 374, 378, 381].map (fun i => decodeCopyAdvance (Linked.x86Bytes.drop i)) =
+      [advanceSource, advanceDestination, decrementCount, jumpBack].map some := by
+  decide +kernel
 
 end Quic.HistoryReserve.X86_64
