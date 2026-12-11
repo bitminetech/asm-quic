@@ -20,6 +20,12 @@ committed flight ring currently has space. -/
 def BuildAdmission (cap committed : Nat) (packet : Packet) : Prop :=
   packet.ackEliciting = true → committed < cap
 
+def PackedHistoryInfo (packet : Packet) (info : Nat) : Prop :=
+  info % 4 = packet.space.index ∧
+  info / 4 % 2 = 0 ∧
+  (info / 8 % 2 = 1 ↔ packet.ackEliciting = false) ∧
+  info < 16
+
 def entryOffset (historyOffset occupied : Nat) : Nat :=
   historyOffset + 24 * occupied
 

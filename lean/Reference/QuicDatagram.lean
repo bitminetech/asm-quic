@@ -13,6 +13,12 @@ structure Packet where
   space : PacketNumberSpace
   ackEliciting : Bool
 
+/-- The packed history word contains the packet space and affirmative
+non-eliciting provenance for the RTT sample in RFC 9002 §5.1. The ACK
+state starts clear. -/
+def historyInfo (packet : Packet) : Nat :=
+  packet.space.index + (if packet.ackEliciting then 0 else 8)
+
 /-- RFC 9002 §7.6.2 and Appendix B.8 consume acknowledgements of packets
 between the loss endpoints, regardless of the packet's frame types. -/
 def historyEntry (now : Nat) (packet : Packet) : Entry :=
