@@ -67,4 +67,22 @@ def WordChunkExpected : Prop :=
       address (getDst s) i ≠ address entry j) →
     Executes entry (coreTrace entry (getDst s) (getSrc s) 0 (chunkWidth true)) s (chunkAfter entry s true)
 
+def EntryExpected : Prop :=
+  ∀ base s, s.pc = base → s.status = .Running → HasImage base s.mem →
+    s.mem.canRead (getCount s) 8 = true →
+    Executes base [(base, some (getCount s, 8), none)] s
+      ((s.writeReg64 .x2 (s.mem.read64 (getCount s))).setPC (site base 1))
+
+def TailEntryExpected : Prop :=
+  ∀ base s, s.pc = site base 1 → s.status = .Running → HasImage base s.mem →
+    (getCount s).toNat < 8 →
+    Executes base [(site base 1, none, none), (site base 2, none, none)] s
+      ((s.setPState (comparison s)).setPC (site base 7))
+
+def ReturnExpected : Prop :=
+  ∀ base s, s.pc = site base 7 → s.status = .Running → HasImage base s.mem →
+    getCount s = 0 →
+    Executes base [(site base 7, none, none), (site base 12, none, none), (site base 13, none, none)] s
+      ((s.writeReg64 .x0 0).setPC (s.readReg64 .lr))
+
 end Quic.Copy.ARM64
