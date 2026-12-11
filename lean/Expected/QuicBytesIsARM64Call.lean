@@ -40,19 +40,19 @@ structure Admitted (os : OS) (load : Load os.profile) (s : State) : Prop extends
 inductive Invocation (base callee : Word) : List Event → State → State → Prop where
   | direct {before after trace} (run : Executes base jumpWord trace before after) :
       Invocation base callee trace before after
-  | tail {before middle after prefix suffix}
-      (run : Executes base jumpWord prefix before middle)
+  | tail {before middle after headTrace suffix}
+      (run : Executes base jumpWord headTrace before middle)
       (transfer : middle.pc = callee)
       (compared : Equal.ARM64.Executes callee suffix middle after) :
-      Invocation base callee (prefix ++ suffix) before after
+      Invocation base callee (headTrace ++ suffix) before after
 
 def publicTrace (base callee : Word) (s : State) : List Event :=
   prefixTrace base s ++
     if count s = extent s then
-      takeTailTrace base ++ [(callee, some (s.readReg64 .x1, 8), none),
+      takeTailTrace base ++ ([(callee, some (s.readReg64 .x1, 8), none),
         (Equal.ARM64.site callee 1, none, none)] ++
         Equal.ARM64.loopTrace callee (s.readReg64 .x0) (s.readReg64 .x2)
-          (s.readReg64 .x4) (count s).toNat
+          (s.readReg64 .x4) (count s).toNat)
     else returnTrace base s
 
 def CallExpected (os : OS) : Prop :=
