@@ -13,6 +13,8 @@ args = parser.parse_args()
 manifest = json.loads(args.linked_image_manifest.read_text())
 root = Path(__file__).resolve().parents[2]
 model = (root / "lean/Models/QuicDatagramARM64Publication.lean").read_text()
+
+
 def encoded(name):
     declaration = rf"def {name} : List \(BitVec 32\) := \[([^\]]+)\]"
     words = re.search(declaration, model)[1]

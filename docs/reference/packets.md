@@ -973,6 +973,8 @@ quic_datagram(state, request, scratch, outcome) -> status
 | `scratch` | scratch | `QUIC_SCRATCH_SIZE` bytes with the initialized size header |
 | `outcome` | output | fixed 1208-byte record with a u64 datagram byte count and a 1200-byte wire buffer |
 
+### Caller must
+
 All argument buffers start at an 8-byte boundary, are pairwise disjoint,
 and remain borrowed for the call. The result exposes the byte count and
 that many bytes from the wire buffer. The state supplies valid transmit keys
@@ -984,9 +986,14 @@ and a nondecreasing `ST_NOW`.
 - Pads to 1200 bytes a datagram with a client Initial packet or a server Initial packet that elicits an ACK.
 - Reserves chronological history before attempting a build that could consume a packet number or pending frame. The QPH descriptor owns the reservation across calls, including storage obtained during a call with an empty outcome.
 - Counts prepared ack-eliciting packets against the available flight-ring records before building another packet.
-- After each packet is protected and its ordinary send effects are committed, appends its packet number, `ST_NOW`, and space with ACKED clear. The history includes ACK-only, padded, and CONNECTION_CLOSE packets. The existing flight-ring admission applies to ack-eliciting packets.
+- After each packet is protected and its ordinary send effects are committed, appends its packet number, `ST_NOW`, and space with ACKED clear. It sets `QPH_NONELICITING` (bit 3) exactly when the finalized packet lacks `SRF_ELICIT`. A clear provenance bit by itself leaves the classification unknown to the RTT fallback for entries written by older senders. The history includes ACK-only, padded, and CONNECTION_CLOSE packets. The existing flight-ring admission applies to ack-eliciting packets.
 - Returns zero with the datagram byte count, which is zero if no packets were prepared. If history cannot grow after a prefix has been prepared, finalizes and returns that prefix. Later packet numbers and pending frames are left available for a subsequent invocation.
 - Returns `QUIC_BUFFER_TOO_SMALL` if the logical datagram capacity is below 1200 bytes or the first history reservation fails. In either case the portable state is unchanged.
+
+### Function never
+
+- Issues OS calls, queues an action, or retains the borrowed request, scratch, or outcome.
+- Exposes scratch contents or unused wire room. Packet metadata and final length are public send information. Keys and plaintext remain subject to the protection requirements and caller ownership rules.
 
 ### Limits
 
@@ -1005,12 +1012,14 @@ and a nondecreasing `ST_NOW`.
 - [RFC 9000 §12.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-12.2) defines packet coalescing and [RFC 9000 §14.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-14.1) defines Initial datagram padding.
 - [RFC 9002 §7.6.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.6.2) and [Appendix B.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-B.8) use packets across number spaces in send order, including acknowledgments of packets between the eligible lost endpoints.
 
+- [RFC 9002 §5.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-5.1) and [Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7) specify sampling from the largest newly acknowledged packet when any newly acknowledged packet elicits an ACK. The repository defines the history layout and provenance bits in [state.inc](../../include/state.inc).
+
 ### Verification
 
-- [The linked sender fixtures](../../tests/verification/quic_datagram_vectors.c) cover coalesced ACK-only packets with padding, history exhaustion before any build and after a prepared prefix, and flight-ring exhaustion during coalescing.
-- [The Lean reference proof](../../lean/Proofs/QuicDatagramReference.lean) checks history count, entry extent, ACKED initialization and prepared flight capacity.
-- [The fetched ARM64 proof](../../lean/Proofs/QuicDatagramARM64Publication.lean) covers the four publication instructions from prepared packet metadata and writable history. The [linked-image check](../../tests/verification/check_datagram_publication_image.py) binds those words on each ARM64 profile. The proof starts after the finalizer and leaves packet preparation, protection and earlier address calculations outside its scope.
-- Whole-function equivalence requires executable contracts for space lookup, history reservation and its allocator, packet build and frame selection, finalization and its crypto, flight and key-discard calls, and padding zeroing. It also requires composition through the coalescing loop, rollback path, and call boundary. The history allocation lives with the connection and its cleanup belongs to the connection destructor.
+- The linked sender fixtures check real ACK-only packets (including a padded packet) and a real eliciting probe, history exhaustion, and flight-ring exhaustion. They passed on Linux x86-64, Linux ARM64, Linux RISC-V, and native macOS ARM64 against assembly revision `ddf0f2b4b883be8a9e80049c5b6233ad9038ebcc`. Linux ARM64 and RISC-V used QEMU. [Fixtures](../../tests/verification/quic_datagram_vectors.c)
+- The reference proof covers history count, entry extent, packed provenance and ACKED initialization, and prepared flight capacity. The fetched `Quic.Datagram.ARM64.classify_steps` proof covers four instructions from prepared public space and readable finalized flags. The fetched `Quic.Datagram.ARM64.publish_steps` proof covers four instructions from prepared metadata and writable history, including publication of the updated count after the entry. The predicates state the modeled instruction counts, memory permissions and stable executable mappings at their cutpoints. Classification preserves memory and performs no call. Publication has the specified writable-memory effects and performs no call. [Reference proof](../../lean/Proofs/QuicDatagramReference.lean) · [Expected ARM64 predicates](../../lean/Expected/QuicDatagramARM64Publication.lean) · [Fetched ARM64 proofs](../../lean/Proofs/QuicDatagramARM64Publication.lean)
+- Lean 4.29.1 checked both ARM64 theorems with dependencies limited to `propext`, `Classical.choice`, and `Quot.sound`. The independent specification was frozen at `76baec24`, before generation of the seven-profile assembly artifacts for `ddf0f2b4`. The linked-image receipt `datagram-linked-ddf0f2b.json` (SHA-256 `8f97c8032ac4caa54a3d05d479e7ee03ea2a34f7aa7d894f5331bafbcbfec145`) binds the eight instructions at offsets `0x240` through `0x25c` for Linux, macOS, and Windows ARM64. The checker trusts the artifact extraction and loader mapping. [Image checker](../../tests/verification/check_datagram_publication_image.py)
+- Whole-function verification remains open under ARCHITECTURE.md §8. The two cutpoints assume prepared addresses and do not establish their validity from caller input or the ABI. Open composition includes `quic_space`, `quic_history_reserve` and its allocator, `quic_packet_build` and frame selection, the padding zeroing leaf, and `quic_packet_finish` and its crypto, flight and key-discard calls. Whole-call status, rollback, caller commit and ownership, ABI and cumulative bounds, concurrency, confidentiality, and caller effects remain open. History storage belongs to the connection and its cleanup belongs to the connection destructor. The x86-64 and RISC-V classification instructions have fixture coverage on Linux.
 
 ## Function `quic_packet_finish`
 
