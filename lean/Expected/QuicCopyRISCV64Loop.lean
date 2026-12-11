@@ -80,4 +80,24 @@ structure WordLoopReady (p : LoopInput) (map : LinuxMapping) : Prop where
 def WordIterationExpected : Prop :=
   ∀ p map, WordLoopReady p map → Replay p.state 7 (p.loopState map true)
 
+structure ByteLoopReady (p : LoopInput) (map : LinuxMapping) : Prop where
+  count : p.state.regs.get? .x12 = some p.remaining
+  enough : p.remaining ≠ 0
+  src : p.state.regs.get? .x11 = some p.src
+  dst : p.state.regs.get? .x10 = some p.dst
+  exitEven : Sail.BitVec.access ((p.entry + 28#64) + 18#64) 0 = 0#1
+  loopEven : Sail.BitVec.access (p.entry + 28#64) 0 = 0#1
+  guardLive : Live map p.state (p.entry + 28#64) 28
+  loadLive : Live map (p.loadState false) (p.entry + 30#64) 30
+  storeLive : Live map (p.storeState map false) (p.entry + 34#64) 34
+  dstLive : Live map (p.dstState map false) (p.entry + 38#64) 38
+  srcLive : Live map (p.srcState map false) (p.entry + 40#64) 40
+  countLive : Live map (p.countState map false) (p.entry + 42#64) 42
+  jumpLive : Live map (p.jumpState map false) (p.entry + 44#64) 44
+  readable : ReadGrant map (put (p.loadState false) .nextPC (p.entry + 34#64)) p.src 1
+  writable : OrdinaryByteWrite (put (p.storeState map false) .nextPC (p.entry + 38#64)) p.dst p.physical
+
+def ByteIterationExpected : Prop :=
+  ∀ p map, ByteLoopReady p map → Replay p.state 7 (p.loopState map false)
+
 end Quic.Copy.RISCV64
