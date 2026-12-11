@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Development replay of the reference and ARM64 loop iteration only.
+# Development replay of the reference and ARM64 fetched call.
 # The operator supplies the independent artifact and semantic seals.
 set -euo pipefail
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -8,22 +8,21 @@ lean_bin=$(cd -- "$2" && pwd)
 export PATH="$lean_bin:/usr/bin:/bin"
 fresh=$(mktemp -d "${TMPDIR:-/tmp}/range-remove-scoped.XXXXXXXX")
 printf 'Replay directory %s\n' "$fresh"
+closure="$trusted/range-remove-arm64-bytes-3a91d17/source.tar"
 printf '%s  %s\n' \
-  8bfb895e67db3a98054e264a6eb543ad4115df71d66170e4a2f244b947e99eb4 "$trusted/range-remove-reference-b755cda/source.tar" \
-  70221336d4f7e7ac57350b517afcea28a3eb5140627f0f1530a0b7b424c77156 "$trusted/range-remove-arm64-iteration-fd1642c/source.tar" \
-  5743ae8989cefff230b29ab9d59e22a90ef7f177d8188a57fcbd24fb088198ee "$trusted/range-remove-arm64-exit-52e64be/source.tar" \
+  84699d146e108817bf2a947fc3c3f77ae7553e90f763f3a62ce33c559ef890ae "$closure" \
   97bdd0a14424b26b42afe569ea485eb11b0d6e5a91685d5aaf38d935cfa35c3c "$trusted/range-remove-images-702a758/arm64.bin" | sha256sum -c
-for seal in range-remove-reference-b755cda range-remove-arm64-iteration-fd1642c range-remove-arm64-exit-52e64be; do
-  tar -xf "$trusted/$seal/source.tar" -C "$fresh"
-done
+tar -xf "$closure" -C "$fresh"
 mkdir -p "$fresh"/oleans/{Reference,Expected,Models,Proofs}
 mkdir -p "$fresh/lean/Proofs"
-cp "$repo"/lean/Proofs/QuicRangeRemove{Reference,ARM64Steps,ARM64Iteration,ARM64Exit}.lean "$fresh/lean/Proofs/"
+cp "$repo"/lean/Proofs/QuicRangeRemove{Reference,ARM64Steps,ARM64Iteration,ARM64Exit,ARM64Entry,ARM64Call,ARM64Bytes}.lean "$fresh/lean/Proofs/"
 export LEAN_PATH="$fresh/oleans:$trusted/put24-arm64-f237434/oleans"
 cd "$fresh/lean"
 for mod in Reference/QuicRangeRemove Expected/QuicRangeRemoveContract \
     Models/QuicRangeRemoveARM64 Expected/QuicRangeRemoveARM64Iteration Expected/QuicRangeRemoveARM64Exit \
-    Proofs/QuicRangeRemoveReference Proofs/QuicRangeRemoveARM64Steps Proofs/QuicRangeRemoveARM64Iteration Proofs/QuicRangeRemoveARM64Exit; do
+    Expected/QuicRangeRemoveARM64Entry Expected/QuicRangeRemoveARM64Call Expected/QuicRangeRemoveARM64Bytes \
+    Proofs/QuicRangeRemoveReference Proofs/QuicRangeRemoveARM64Steps Proofs/QuicRangeRemoveARM64Iteration Proofs/QuicRangeRemoveARM64Exit \
+    Proofs/QuicRangeRemoveARM64Entry Proofs/QuicRangeRemoveARM64Call Proofs/QuicRangeRemoveARM64Bytes; do
   "$lean_bin/lean" --trust=0 -s 262144 -o "$fresh/oleans/$mod.olean" "$mod.lean"
 done
 checker="$repo/tests/runner/lean/CheckScoped.lean"
@@ -37,6 +36,12 @@ audit Proofs.QuicRangeRemoveARM64Iteration Expected.QuicRangeRemoveARM64Iteratio
   Quic.RangeRemove.ARM64.iteration Quic.RangeRemove.ARM64.IterationExpected
 audit Proofs.QuicRangeRemoveARM64Exit Expected.QuicRangeRemoveARM64Exit \
   Quic.RangeRemove.ARM64.exit Quic.RangeRemove.ARM64.ExitExpected
+audit Proofs.QuicRangeRemoveARM64Entry Expected.QuicRangeRemoveARM64Entry \
+  Quic.RangeRemove.ARM64.entry Quic.RangeRemove.ARM64.EntryExpected
+audit Proofs.QuicRangeRemoveARM64Call Expected.QuicRangeRemoveARM64Call \
+  Quic.RangeRemove.ARM64.call Quic.RangeRemove.ARM64.CallExpected
+audit Proofs.QuicRangeRemoveARM64Bytes Expected.QuicRangeRemoveARM64Bytes \
+  Quic.RangeRemove.ARM64.byte_bridge Quic.RangeRemove.ARM64.BytesExpected
 cat > Image.lean <<'LEAN'
 import Models.QuicRangeRemoveARM64
 #eval IO.FS.writeBinFile "arm64.bin"

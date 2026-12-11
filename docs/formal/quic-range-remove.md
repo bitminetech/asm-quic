@@ -48,28 +48,38 @@ The linked report SHA-256 is
 Replay with [check_range_remove_linked.py](../../tests/verification/check_range_remove_linked.py)
 and the independent manifest, leaf images, and LLVM decoder.
 
-## Scoped kernel proofs
+## ARM64 fetched-call proof
 
-- `Quic.RangeRemove.ARM64.iteration` proves ten fetched ARM64 steps from
-  an admissible loop head. It establishes the updated cursor, exact two
-  endpoint-word loads and destination stores, the back edge, and register and
-  stack preservation.
-- `Quic.RangeRemove.ARM64.exit` proves seven fetched ARM64 steps from a
-  loop head at the exit condition. It establishes the exact count store,
-  status 0, the link-register return, and the preserved stack and registers.
-- The ARM64 model's exported bytes matched the independent 92-byte ARM64 leaf
-  image used in the three ARM64 linked checks.
-- The three proofs above, including the abstract reference, passed exact
-  statement, declaration-provider, allowed-axiom, and `leanchecker` checks
-  in three fresh scoped builds with Lean 4.29.1. Each axiom closure was
-  `propext`, `Quot.sound`, and `Classical.choice`.
+- `Quic.RangeRemove.ARM64.entry` proves fetched validation for every
+  unsigned count and index. It reaches the loop head for valid inputs and
+  returns status 2 with the entire memory unchanged on both rejection paths.
+- `Quic.RangeRemove.ARM64.iteration` proves ten fetched steps for a range
+  copy, from the public next-index test through the back edge. It proves
+  both endpoint loads and both destination stores.
+- `Quic.RangeRemove.ARM64.exit` proves seven fetched steps at the public
+  loop exit. It establishes the exact count store and status 0.
+- `Quic.RangeRemove.ARM64.call` composes the entry, loop, and exit. It proves
+  the reference status, word-level memory result, link-register return,
+  stack and registers X8–X30, and a bound of 124 retired instructions.
+- `Quic.RangeRemove.ARM64.byte_bridge` connects the word-level memory
+  result to the independent byte reference for every byte address under
+  the nonwrapping 496-byte extent assumption.
+- The ARM64 model's exported bytes matched the independent 92-byte ARM64
+  leaf image used in the three ARM64 linked checks.
+- The reference and all five ARM64 theorems passed exact statement,
+  declaration-provider, allowed-axiom, and `leanchecker` checks in three
+  fresh scoped builds with Lean 4.29.1. Each axiom closure was
+  `propext`, `Quot.sound`, and `Classical.choice`. The independent source
+  closure has SHA-256
+  `84699d146e108817bf2a947fc3c3f77ae7553e90f763f3a62ce33c559ef890ae`.
   [Scoped replay](../../tests/verification/replay_range_remove_scoped.sh)
 
-The scoped ARM64 claims require a loaded executable image with the modeled
-read/write permissions and disjoint stores. End-to-end ARM64 entry, rejection
-and loop composition, a trace noninterference theorem, and the x86-64 and
-RISC-V instruction-level proofs remain open. The static checks and scoped
-proofs are development evidence. The `equal` cells stay empty.
+The ARM64 claims require a loaded executable image and modeled stable
+memory permissions. The caller must supply aligned, valid and disjoint
+buffers with a nonwrapping state extent. An explicit observed-trace
+noninterference theorem, x86-64 and RISC-V instruction-level proofs, and
+the full architecture-standard baseline checks remain open. The
+`equal` cells stay empty.
 
 ## Runtime
 
