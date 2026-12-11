@@ -166,4 +166,3 @@ def Machine.Requirements (m : Machine p) : Requirements := requirements
       e.kind = .read ∨ e.kind = .write }
 
 end Quic.RefStream.Registered
-
