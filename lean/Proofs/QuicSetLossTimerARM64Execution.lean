@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerARM64CommitOrder
+import Expected.QuicSetLossTimerARM64Schedule
 import Proofs.QuicSetLossTimerARM64LossScan
 import Proofs.QuicSetLossTimerARM64LossGate
 import Proofs.QuicSetLossTimerARM64AntiFinish
@@ -336,18 +336,42 @@ private theorem candidateStable (base : Word) (s u : State) (e : TimerExecutionE
       readConnection e scratch countOffset (by decide)]
   · rw [if_neg allowed, if_neg (fun h => allowed (eligible.mpr h))]
 
+private theorem stableRecovery (base : Word) (s u : State) (e : TimerExecutionEntry base s)
+    (scratch : ProbeScratch (frame s) (applyStackWords s (lossWrites s)) u.mem)
+    (conn : ptr u 19 = ptr s 0) (clock : Word) :
+    recovery u.mem.read64 (ptr u 19) clock =
+      { recovery s.mem.read64 (ptr s 0) (ptr s 1) with now := u.mem.read64 clock } := by
+  have packet (space : Space) (off : Word)
+      (h : off = spaceLossOffset ∨ off = spaceFlightOffset ∨ off = spaceSentOffset) :
+      u.mem.read64 (Quic.SetLossTimer.spaceBase (ptr s 0) space + off) =
+        s.mem.read64 (Quic.SetLossTimer.spaceBase (ptr s 0) space + off) := by
+    unfold Quic.SetLossTimer.spaceBase
+    rw [BitVec.add_assoc]
+    apply readConnection e scratch
+    rcases h with rfl | rfl | rfl <;> cases space <;> decide +kernel
+  rw [conn]
+  simp only [recovery, readConnection e scratch stateOffset (by decide),
+    readConnection e scratch roleOffset (by decide), readConnection e scratch flagsOffset (by decide),
+    readConnection e scratch smoothOffset (by decide), readConnection e scratch varianceOffset (by decide),
+    readConnection e scratch delayOffset (by decide), readConnection e scratch countOffset (by decide)]
+  congr
+  funext space
+  rw [packet space _ (Or.inl rfl), packet space _ (Or.inr (Or.inl rfl)),
+    packet space _ (Or.inr (Or.inr rfl))]
+
 private theorem probePart (base : Word) (s u : State) (e : TimerExecutionEntry base s)
     (scratch : ProbeScratch (frame s) (applyStackWords s (lossWrites s)) u.mem)
     (pc : u.pc = addr base 27) (alive : u.status = .Running) (stack : u.sp = frame s)
     (conn : ptr u 19 = ptr s 0) (index : ptr u 20 = 0) (empty : ptr u 21 = unset) :
     let r := recovery s.mem.read64 (ptr s 0) (ptr s 1)
-    ∃ trace t, LinkedFetched base u trace t ∧ trace.length ≤ 266 ∧
+    let trace := publicProbePart base (frame s) (ptr s 0) (ptr s 1) r
+    ∃ t, LinkedFetched base u trace t ∧ trace.length ≤ 266 ∧
       t.pc = addr base 88 ∧ t.status = .Running ∧ t.sp = frame s ∧ ptr t 19 = ptr s 0 ∧
       ptr t 21 = procedureMinimum r (earlier (flightDeadline r .application)
         (earlier (flightDeadline r .handshake) (flightDeadline r .initial))) ∧
       ProbeScratch (frame s) (applyStackWords s (lossWrites s)) t.mem := by
-  obtain ⟨scanned, v, scan, scanLen, vPC, vAlive, vSP, vConn, _, vMin, vMem⟩ :=
-    probe_scan_equal base u (probeEntryAt base s u e scratch pc alive stack conn index empty)
+  obtain ⟨v, scan, scanLen, vPC, vAlive, vSP, vConn, _, vMin, vMem⟩ :=
+    probe_scan_schedule_equal base u (probeEntryAt base s u e scratch pc alive stack conn index empty)
   rw [flightStable base s u e scratch conn .application, flightStable base s u e scratch conn .handshake,
     flightStable base s u e scratch conn .initial] at vMin
   have vScratch : ProbeScratch (frame s) (applyStackWords s (lossWrites s)) v.mem := by
@@ -355,22 +379,47 @@ private theorem probePart (base : Word) (s u : State) (e : TimerExecutionEntry b
     exact scratchJoin scratch vMem
   have vStack := vSP.trans stack
   have vConn' := vConn.trans conn
-  obtain ⟨tail, t, after, tailLen, tPC, tAlive, tSP, tConn, result, tMem⟩ :=
-    anti_finish_equal base v (antiEntryAt base s v e vScratch vPC vAlive vStack vConn')
+  obtain ⟨t, after, tailLen, tPC, tAlive, tSP, tConn, result, tMem⟩ :=
+    anti_finish_schedule_equal base v (antiEntryAt base s v e vScratch vPC vAlive vStack vConn')
+  let r := recovery s.mem.read64 (ptr s 0) (ptr s 1)
+  have probes : publicProbeScan base u =
+      publicProbeSpace base (frame s) (ptr s 0) r.flags r .initial ++
+      publicProbeSpace base (frame s) (ptr s 0) r.flags r .handshake ++
+      publicProbeSpace base (frame s) (ptr s 0) r.flags r .application := by
+    unfold publicProbeScan
+    dsimp only
+    rw [stableRecovery base s u e scratch conn 0, stack, conn,
+      readConnection e scratch flagsOffset (by decide)]
+    rfl
+  rw [probes] at scan scanLen
+  have saved : savedClockAddress v = ptr s 1 := by
+    unfold savedClockAddress
+    rw [vStack]
+    exact savedWords s 8 (by decide) vScratch
+  have anti : antiFinishTrace base v =
+      publicAntiFinish base (frame s) (ptr s 0) (ptr s 1) (publicFlights r) r.role r.flags r := by
+    unfold antiFinishTrace serverAddress probeFlagsAddress
+    rw [stableRecovery base s v e vScratch vConn', saved, vStack, vConn', vMin,
+      show (16 : Word) = roleOffset from rfl, show (72 : Word) = flagsOffset from rfl,
+      readConnection e vScratch roleOffset (by decide), readConnection e vScratch flagsOffset (by decide),
+      intactRead _ vScratch e.clockSeparate]
+    rfl
+  rw [anti] at after tailLen
   rw [candidateStable base s v e vScratch vStack vConn', vMin] at result
   rw [vStack] at tMem
-  refine ⟨scanned ++ tail, t, scan.append after, ?_, tPC, tAlive, tSP.trans vStack,
+  refine ⟨t, scan.append after, ?_, tPC, tAlive, tSP.trans vStack,
     tConn.trans vConn', result, scratchJoin vScratch tMem⟩
-  rw [List.length_append]
+  change (publicProbePart base (frame s) (ptr s 0) (ptr s 1) r).length ≤ 266
+  simp only [publicProbePart, List.length_append] at *
   omega
 
-theorem timer_commit_order_equal : CommitOrderExpected := by
+theorem timer_schedule_equal : TimerScheduleExpected := by
   intro base s entry
   let r := recovery s.mem.read64 (ptr s 0) (ptr s 1)
   let minimum := earlier (r.space .application).lossTime
     (earlier (r.space .handshake).lossTime (r.space .initial).lossTime)
-  obtain ⟨scanTrace, a, scanned, scanLen, aPC, aAlive, aSP, aConn, aIndex, aMin, aMem⟩ :=
-    loss_scan_equal base s entry.toLossScanEntry
+  obtain ⟨a, scanned, aPC, aAlive, aSP, aConn, aIndex, aMin, aMem⟩ :=
+    loss_scan_schedule_equal base s entry.toLossScanEntry
   change ptr a 21 = minimum at aMin
   have aScratch : ProbeScratch (frame s) (applyStackWords s (lossWrites s)) a.mem := aMem ▸ .same _
   have connectionState : a.mem.read64 (lossGateAddress a) = r.state := by
@@ -390,11 +439,17 @@ theorem timer_commit_order_equal : CommitOrderExpected := by
   let gateTrace := lossGateTrace base a
   have ranGate : LinkedFetched base a gateTrace b := by
     simpa only [List.append_nil, gateTrace] using LinkedFetched.timer gate (.done b)
-  let prefixTrace := scanTrace ++ gateTrace
+  have gatePublic : gateTrace = publicLossGate base (ptr s 0) minimum r.state := by
+    unfold gateTrace lossGateTrace publicLossGate
+    rw [connectionState, aMin]
+    rw [lossGateAddress, aConn]
+    rfl
+  have scanLen : (lossScanTrace base s).length = 68 := by rfl
+  let prefixTrace := lossScanTrace base s ++ gateTrace
   have prefixRun : LinkedFetched base s prefixTrace b := scanned.append ranGate
   have prefixLen : prefixTrace.length ≤ 74 := by
     have bound : gateTrace.length ≤ 6 := lossGateBound a base
-    rw [show prefixTrace = scanTrace ++ gateTrace from rfl, List.length_append]
+    rw [show prefixTrace = lossScanTrace base s ++ gateTrace from rfl, List.length_append]
     omega
   have pcMin : b.pc = addr base (if minimum = unset ∧ r.state.toNat < 3 then 27 else 88) := by
     rwa [aMin, connectionState] at gatePC
@@ -403,7 +458,7 @@ theorem timer_commit_order_equal : CommitOrderExpected := by
       (ready : u.pc = addr base 88) (alive : u.status = .Running) (stack : u.sp = frame s)
       (conn : ptr u 19 = ptr s 0) (candidate : ptr u 21 = choose r)
       (scratch : ProbeScratch (frame s) (applyStackWords s (lossWrites s)) u.mem) :
-      ∃ before m t, LinkedFetched base s (before ++ commitTail base s) t ∧ before.length ≤ 340 ∧
+      ∃ m t, LinkedFetched base s (trace ++ commitTail base s) t ∧ trace.length ≤ 340 ∧
         ProbeScratch (frame s) (applyStackWords s (lossWrites s)) m ∧
         t.mem = m.write64 (ptr s 0 + lossTimerOffset) (choose r) ∧
         t.pc = ptr s 30 ∧ t.sp = s.sp ∧ t.status = .Running ∧ ptr t 0 = (reference r).1 ∧
@@ -416,14 +471,14 @@ theorem timer_commit_order_equal : CommitOrderExpected := by
         simp only [finishTrace, commitTail, timerWordAddress, stack, conn]
       simpa only [List.append_nil, sameTail] using LinkedFetched.timer finish (.done t)
     rw [candidate] at mem
-    exact ⟨trace, u.mem, t, ran.append done, bound, scratch,
+    exact ⟨u.mem, t, ran.append done, bound, scratch,
       mem, ret, sp, running, status, x19, x20, x21, x22, x29, x30⟩
   by_cases scan : minimum = unset ∧ r.state.toNat < 3
   · have pc : b.pc = addr base 27 := by simpa only [scan, if_true] using pcMin
     have index : ptr b 20 = 0 := by
       apply bIndex
       rwa [aMin, connectionState]
-    obtain ⟨tail, u, executed, tailLen, uPC, uAlive, uSP, uConn, selected, scratch⟩ :=
+    obtain ⟨u, executed, tailLen, uPC, uAlive, uSP, uConn, selected, scratch⟩ :=
       probePart base s b entry bScratch pc bAlive bSP bConn index (bMin.trans scan.1)
     have wanted : ptr u 21 = choose r := by
       have h : ¬(minimum ≠ unset ∨ 3 ≤ r.state.toNat) :=
@@ -432,8 +487,11 @@ theorem timer_commit_order_equal : CommitOrderExpected := by
       change ptr u 21 = if minimum ≠ unset ∨ 3 ≤ r.state.toNat then minimum else _
       rw [if_neg h]
       exact selected
-    apply full (prefixTrace ++ tail) (prefixRun.append executed) _ uPC uAlive uSP uConn wanted scratch
-    rw [List.length_append]
+    have publicPath : beforeCommit base s = prefixTrace ++ publicProbePart base (frame s) (ptr s 0) (ptr s 1) r := by
+      simp only [beforeCommit, r, minimum, if_pos scan, prefixTrace, gatePublic]
+    rw [publicPath]
+    apply full _ (prefixRun.append executed) _ uPC uAlive uSP uConn wanted scratch
+    simp only [List.length_append]
     omega
   · have pc : b.pc = addr base 88 := by simpa only [scan, if_false] using pcMin
     have stop : minimum ≠ unset ∨ 3 ≤ r.state.toNat := by
@@ -445,7 +503,15 @@ theorem timer_commit_order_equal : CommitOrderExpected := by
       change ptr b 21 = if minimum ≠ unset ∨ 3 ≤ r.state.toNat then minimum else _
       rw [if_pos stop]
       exact bMin
+    have publicPath : beforeCommit base s = prefixTrace := by
+      simp only [beforeCommit, r, minimum, if_neg scan, List.append_nil, prefixTrace, gatePublic]
+    rw [publicPath]
     exact full prefixTrace prefixRun (by omega) pc bAlive bSP bConn wanted bScratch
+
+theorem timer_commit_order_equal : CommitOrderExpected := by
+  intro base s entry
+  obtain ⟨m, t, fetched, length, rest⟩ := timer_schedule_equal base s entry
+  exact ⟨beforeCommit base s, m, t, fetched, length, rest⟩
 
 
 theorem timer_execution_equal : TimerExecutionExpected := by
