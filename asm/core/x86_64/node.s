@@ -415,6 +415,10 @@ LOCAL_FUNCTION quic_event
     mov     QUIC_EV_KIND(%rdi), %rax
     cmp     $QUIC_EVENT_DATAGRAM, %rax
     jne     1f
+    mov     %rdi, %rsi
+    mov     %r15, %rdi
+    mov     %r14, %rdx
+    mov     SC_ACTIONS(%r14), %rcx
     call    quic_on_datagram
     jmp     9f
 1:  cmp     $QUIC_EVENT_DIAL, %rax

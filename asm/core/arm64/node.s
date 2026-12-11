@@ -434,6 +434,10 @@ LOCAL_FUNCTION quic_event
     ldr     x9, [x0, #QUIC_EV_KIND]
     cmp     x9, #QUIC_EVENT_DATAGRAM
     b.ne    1f
+    mov     x1, x0
+    mov     x0, x27
+    mov     x2, x28
+    ldr     x3, [x28, #SC_ACTIONS]
     bl      quic_on_datagram
     b       9f
 1:  cmp     x9, #QUIC_EVENT_DIAL

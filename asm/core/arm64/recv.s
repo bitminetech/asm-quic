@@ -62,11 +62,11 @@ END_FUNCTION quic_cid_put
 /* ---------------------------------------------------------------- Datagrams */
 
 /*
- * quic_on_datagram(event): each packet of the datagram in turn (RFC 9000
+ * quic_on_datagram(state, event, scratch, actions) -> status: each packet of the datagram in turn (RFC 9000
  * section 12.2): long headers until a short one, which takes the rest.
  * x20 position, x21 end, x22 the datagram size, x23 the event, x24 the
  * connection of the first packet (for the amplification count),
- * x25 the packet start, x26 the connection.
+ * x25 the packet start, x19 the connection.
  */
 .set DG_DCID, 0                         /* pointer */
 .set DG_DCID_LEN, 8
@@ -78,10 +78,19 @@ END_FUNCTION quic_cid_put
 .set DG_END, 56
 .set DG_TOKEN, 64
 .set DG_TOKEN_LEN, 72
-.set DG_FRAME, 80
+.set DG_WAS_BLOCKED, 80
+.set DG_FRAME, 96
 LOCAL_FUNCTION quic_on_datagram
     ENTER   VGET_FRAME, DG_FRAME
-    mov     x23, x0
+    ldr     x9, [x2, #SC_SIZE]
+    mov     x10, #QUIC_SCRATCH_SIZE
+    cmp     x9, x10
+    b.lo    62f
+    mov     x27, x0
+    mov     x23, x1
+    mov     x28, x2
+    str     x3, [x28, #SC_ACTIONS]
+    str     xzr, [sp, #DG_WAS_BLOCKED]
     add     x20, x23, #QUIC_EV_DATA
     ldr     x22, [x23, #QUIC_EV_COUNT]
     add     x21, x20, x22
@@ -170,10 +179,28 @@ LOCAL_FUNCTION quic_on_datagram
     mov     x0, sp
     bl      quic_accept
     cbz     x0, 9f
-3:  mov     x26, x0
+3:  mov     x19, x0
     cbnz    x24, 31f
-    mov     x24, x26
-31: mov     x19, x26
+    mov     x24, x19
+    /* Snapshot before packet processing can validate the credited connection. */
+    ldr     x9, [x24, #C_ROLE]
+    cbz     x9, 31f
+    ldr     x9, [x24, #C_FLAGS]
+    tbnz    x9, #5, 31f                    /* CF_VALIDATED */
+    ldr     x9, [x24, #C_RX_BYTES]
+    mov     x10, #3
+    mul     x11, x9, x10
+    umulh   x12, x9, x10
+    ldr     x10, [x24, #C_TX_BYTES]
+    adds    x10, x10, #MAX_DATAGRAM
+    cset    x13, cs
+    cmp     x11, x10
+    sbcs    xzr, x12, x13
+    cset    x9, cc
+    str     x9, [sp, #DG_WAS_BLOCKED]
+31: ldr     x9, [sp, #DG_TYPE]
+    cmp     x9, #4
+    b.eq    51f
     ldr     x9, [x19, #C_ROLE]              /* a client takes the server's connection ID from its first packet */
     cbnz    x9, 32f
     ldr     x9, [x19, #C_FLAGS]
@@ -212,11 +239,10 @@ LOCAL_FUNCTION quic_on_datagram
     mov     x1, #8
     bl      quic_conn_find
     cbz     x0, 9f
-    mov     x26, x0
-    cbnz    x24, 51f
-    mov     x24, x26
-51: mov     x19, x26
-    mov     x0, x19
+    mov     x9, #4                         /* internal dispatch value for a short header */
+    str     x9, [sp, #DG_TYPE]
+    b       3b
+51: mov     x0, x19
     mov     x1, #SPACE_APP
     mov     x2, x20
     mov     x3, #9
@@ -257,11 +283,34 @@ LOCAL_FUNCTION quic_on_datagram
     b       9f
 48: ldr     x20, [sp, #DG_END]              /* skip the packet */
     b       1b
-9:  cbz     x24, 99f
+9:  cbz     x24, 61f
     ldr     x9, [x24, #C_RX_BYTES]
     add     x9, x9, x22
     str     x9, [x24, #C_RX_BYTES]
-99: LEAVE   VGET_FRAME, DG_FRAME
+    ldr     x10, [sp, #DG_WAS_BLOCKED]
+    cbz     x10, 61f
+    ldr     x10, [x24, #C_STATE]
+    cmp     x10, #CS_CLOSING
+    b.hs    61f
+    ldr     x10, [x24, #C_FLAGS]
+    tbnz    x10, #5, 60f                   /* CF_VALIDATED */
+    mov     x10, #3
+    mul     x11, x9, x10
+    umulh   x12, x9, x10
+    ldr     x10, [x24, #C_TX_BYTES]
+    adds    x10, x10, #MAX_DATAGRAM
+    cset    x13, cs
+    cmp     x11, x10
+    sbcs    xzr, x12, x13
+    b.lo    61f
+60: /* The normal same-step timer sweep owns expiry, including an overdue PTO. */
+    mov     x0, x24
+    add     x1, x27, #ST_NOW
+    bl      quic_set_loss_timer
+61: mov     x0, #QUIC_OK
+    b       63f
+62: mov     x0, #QUIC_BUFFER_TOO_SMALL
+63: LEAVE   VGET_FRAME, DG_FRAME
 END_FUNCTION quic_on_datagram
 
 /*

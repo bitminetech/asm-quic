@@ -418,6 +418,10 @@ LOCAL_FUNCTION quic_event
     ld      t0, QUIC_EV_KIND(a0)
     li      t1, QUIC_EVENT_DATAGRAM
     bne     t0, t1, 1f
+    mv      a1, a0
+    mv      a0, s9
+    mv      a2, s10
+    ld      a3, SC_ACTIONS(s10)
     call    quic_on_datagram
     j       9f
 1:  li      t1, QUIC_EVENT_DIAL

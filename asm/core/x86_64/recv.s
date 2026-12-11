@@ -63,11 +63,11 @@ END_FUNCTION quic_cid_put
 /* ---------------------------------------------------------------- Datagrams */
 
 /*
- * quic_on_datagram(event): each packet of the datagram in turn (RFC 9000
+ * quic_on_datagram(state, event, scratch, actions) -> status: each packet of the datagram in turn (RFC 9000
  * section 12.2): long headers until a short one, which takes the rest.
  * rbp position, r12 end, r13 the datagram size, X23 the event, X24 the
  * connection of the first packet (for the amplification count),
- * X25 the packet start, X26 the connection.
+ * X25 the packet start, rbx the connection.
  */
 .set DG_DCID, 0                         /* pointer */
 .set DG_DCID_LEN, 8
@@ -79,12 +79,19 @@ END_FUNCTION quic_cid_put
 .set DG_END, 56
 .set DG_TOKEN, 64
 .set DG_TOKEN_LEN, 72
-.set DG_FRAME, 80
+.set DG_WAS_BLOCKED, 80
+.set DG_FRAME, 96
 LOCAL_FUNCTION quic_on_datagram
     ENTER   VGET_FRAME, DG_FRAME
-    mov     %rdi, X23(%rsp)
-    lea     QUIC_EV_DATA(%rdi), %rbp
-    mov     QUIC_EV_COUNT(%rdi), %r13
+    cmpq    $QUIC_SCRATCH_SIZE, SC_SIZE(%rdx)
+    jb      62f
+    mov     %rdi, %r15
+    mov     %rdx, %r14
+    mov     %rcx, SC_ACTIONS(%r14)
+    mov     %rsi, X23(%rsp)
+    movq    $0, (32 + DG_WAS_BLOCKED)(%rsp)
+    lea     QUIC_EV_DATA(%rsi), %rbp
+    mov     QUIC_EV_COUNT(%rsi), %r13
     lea     (%rbp,%r13), %r12
     movq    $0, X24(%rsp)
 1:  cmp     %r12, %rbp
@@ -179,11 +186,26 @@ LOCAL_FUNCTION quic_on_datagram
     call    quic_accept
     test    %rax, %rax
     jz      9f
-3:  mov     %rax, X26(%rsp)
+3:  mov     %rax, %rbx
     cmpq    $0, X24(%rsp)
     jne     31f
-    mov     %rax, X24(%rsp)
-31: mov     %rax, %rbx
+    mov     %rbx, X24(%rsp)
+    /* Snapshot before packet processing can validate the credited connection. */
+    cmpq    $0, C_ROLE(%rbx)
+    je      31f
+    testq   $CF_VALIDATED, C_FLAGS(%rbx)
+    jnz     31f
+    mov     $3, %eax
+    mulq    C_RX_BYTES(%rbx)
+    mov     C_TX_BYTES(%rbx), %rcx
+    xor     %r8d, %r8d
+    add     $MAX_DATAGRAM, %rcx
+    adc     $0, %r8
+    cmp     %rcx, %rax
+    sbb     %r8, %rdx
+    setb    (32 + DG_WAS_BLOCKED)(%rsp)
+31: cmpq    $4, (32 + DG_TYPE)(%rsp)
+    je      51f
     cmpq    $0, C_ROLE(%rbx)                /* a client takes the server's connection ID from its first packet */
     jne     32f
     testq   $CF_GOT_PACKET, C_FLAGS(%rbx)
@@ -221,12 +243,9 @@ LOCAL_FUNCTION quic_on_datagram
     call    quic_conn_find
     test    %rax, %rax
     jz      9f
-    mov     %rax, X26(%rsp)
-    cmpq    $0, X24(%rsp)
-    jne     51f
-    mov     %rax, X24(%rsp)
-51: mov     %rax, %rbx
-    mov     %rbx, %rdi
+    movq    $4, (32 + DG_TYPE)(%rsp)        /* internal dispatch value for a short header */
+    jmp     3b
+51: mov     %rbx, %rdi
     mov     $SPACE_APP, %esi
     mov     %rbp, %rdx
     mov     $9, %ecx
@@ -273,11 +292,33 @@ LOCAL_FUNCTION quic_on_datagram
     jmp     9f
 48: mov     (32 + DG_END)(%rsp), %rbp       /* skip the packet */
     jmp     1b
-9:  mov     X24(%rsp), %rax
-    test    %rax, %rax
-    jz      99f
-    add     %r13, C_RX_BYTES(%rax)
-99: LEAVE   VGET_FRAME, DG_FRAME
+9:  mov     X24(%rsp), %rbx
+    test    %rbx, %rbx
+    jz      61f
+    add     %r13, C_RX_BYTES(%rbx)
+    cmpb    $0, (32 + DG_WAS_BLOCKED)(%rsp)
+    je      61f
+    cmpq    $CS_CLOSING, C_STATE(%rbx)
+    jae     61f
+    testq   $CF_VALIDATED, C_FLAGS(%rbx)
+    jnz     60f
+    mov     $3, %eax
+    mulq    C_RX_BYTES(%rbx)
+    mov     C_TX_BYTES(%rbx), %rcx
+    xor     %r8d, %r8d
+    add     $MAX_DATAGRAM, %rcx
+    adc     $0, %r8
+    cmp     %rcx, %rax
+    sbb     %r8, %rdx
+    jb      61f
+60: /* The normal same-step timer sweep owns expiry, including an overdue PTO. */
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
+    call    quic_set_loss_timer
+61: xor     %eax, %eax
+    jmp     63f
+62: mov     $QUIC_BUFFER_TOO_SMALL, %eax
+63: LEAVE   VGET_FRAME, DG_FRAME
 END_FUNCTION quic_on_datagram
 
 /*
