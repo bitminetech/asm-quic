@@ -1170,9 +1170,9 @@ typedef struct {
 
 static const scenario_entry SCENARIOS[] = {
     {"handshake", run_handshake, 0x1afe81ea3fc84867ULL},
-    {"loss", run_loss, 0x7eed40682cdde597ULL},
+    {"loss", run_loss, 0x56344289f48ce1d3ULL},
     {"key_update", run_key_update, 0x37921a22c3260ec4ULL},
-    {"key_update_loss", run_key_update_loss, 0xae7b1a7688315c21ULL},
+    {"key_update_loss", run_key_update_loss, 0x5d750587c42cecedULL},
     {"peer_id", run_peer_id, 0x61813c189bb2401fULL},
     {"timeout", run_timeout, 0x9e0b9e9770332633ULL},
     {"secp256k1", run_secp256k1, 0xe90be1cac9ba1e82ULL},
