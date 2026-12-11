@@ -339,4 +339,82 @@ theorem copy_frame (m : Memory) (src dst addr : Word)
     ((write64_frame _ _ _ _ (outsidePart 8 (by decide))).trans
     (write64_frame _ _ _ _ (fun i hi => outside i (by omega))))
 
+/-- Each iteration has readable source words, writable destination words,
+and preserves the executable image across its two store instructions. -/
+def CopyRegion (base : Word) : Nat → Memory → Word → Word → Prop
+  | 0, memory, _, _ => HasImage base memory
+  | n + 1, memory, src, dst =>
+      HasImage base memory ∧
+      memory.canRead src 8 = true ∧ memory.canRead (src + 8) 8 = true ∧
+      memory.canRead (src + 16) 8 = true ∧ memory.canWrite dst 8 = true ∧
+      memory.canWrite (dst + 8) 8 = true ∧
+      (pairMemory memory src dst).canWrite (dst + 16) 8 = true ∧
+      HasImage base (pairMemory memory src dst) ∧
+      CopyRegion base n (copyMemory memory src dst) (src + 24) (dst + 24)
+
+def copyRecords : Nat → Memory → Word → Word → Memory
+  | 0, memory, _, _ => memory
+  | n + 1, memory, src, dst =>
+      copyRecords n (copyMemory memory src dst) (src + 24) (dst + 24)
+
+private theorem steps_append {p : Program} {s t u : State}
+    (first : ScanSteps p s t) (second : ScanSteps p t u) : ScanSteps p s u := by
+  induction first with
+  | done => exact second
+  | next edge _ ih => exact .next edge (ih second)
+
+/-- Under the region permissions, the linked compaction loop copies the
+requested number of entries through the exit edge. -/
+theorem fetched_compaction (base : Word) (n : Nat) (s : State)
+    (running : s.status = .Running) (pc : s.pc = base + 296)
+    (count : s.readReg64 (.gpr 10) = BitVec.ofNat 64 n) (bound : n < 2^64)
+    (region : CopyRegion base n s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9))) :
+    ∃ out, ScanSteps (program base) s out ∧ out.pc = base + 332 ∧
+      out.mem = copyRecords n s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)) ∧
+      out.readReg64 (.gpr 10) = 0 := by
+  induction n generalizing s with
+  | zero =>
+    have zero : s.readReg64 (.gpr 10) = 0 := count
+    have guard := fetched_copy_guard base s region running pc
+    rw [if_pos zero] at guard
+    exact ⟨s.setPC (base + 332), .next guard (.done _), rfl, rfl, zero⟩
+  | succ n ih =>
+    obtain ⟨image, read0, read8, read16, write0, write8, write16, pairImage, rest⟩ := region
+    have nonzero : s.readReg64 (.gpr 10) ≠ 0 := by
+      intro zero
+      have value := congrArg BitVec.toNat (count.symm.trans zero)
+      simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound] at value
+      change n + 1 = 0 at value
+      omega
+    let head := s.setPC (base + 300)
+    have guard := fetched_copy_guard base s image running pc
+    rw [if_neg nonzero] at guard
+    obtain ⟨copied, body, bodyMem, bodyRun, bodyPC, bodySrc, bodyDst, bodyCount⟩ :=
+      fetched_copy base head rfl image running read0 read8 read16 write0 write8 write16 pairImage
+    have remImage : HasImage base copied.mem := by
+      rw [bodyMem]
+      change HasImage base (copyMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)))
+      cases n with
+      | zero => exact rest
+      | succ _ => exact rest.1
+    obtain ⟨advanced, back, backMem, backRun, backPC, backSrc, backDst, backCount⟩ :=
+      fetched_copy_advance base copied remImage bodyRun bodyPC
+    change copied.readReg64 (.gpr 25) = s.readReg64 (.gpr 25) at bodySrc
+    change copied.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) at bodyDst
+    change copied.readReg64 (.gpr 10) = s.readReg64 (.gpr 10) at bodyCount
+    change copied.mem = copyMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)) at bodyMem
+    rw [bodySrc] at backSrc
+    rw [bodyDst] at backDst
+    rw [bodyMem] at backMem
+    have nextCount : advanced.readReg64 (.gpr 10) = BitVec.ofNat 64 n := by
+      rw [backCount, bodyCount, count, BitVec.ofNat_add]
+      exact BitVec.add_sub_cancel _ _
+    have nextRegion : CopyRegion base n advanced.mem
+        (advanced.readReg64 (.gpr 25)) (advanced.readReg64 (.gpr 9)) := by
+      simpa only [backMem, backSrc, backDst] using rest
+    obtain ⟨out, tail, exit, memory, exhausted⟩ :=
+      ih advanced backRun backPC nextCount (by omega) nextRegion
+    rw [backMem, backSrc, backDst] at memory
+    exact ⟨out, .next guard (steps_append body (steps_append back tail)), exit, memory, exhausted⟩
+
 end Quic.HistoryReserve.ARM64
