@@ -222,20 +222,18 @@ END_FUNCTION quic_init
 
 /* ---------------------------------------------------------------- Event checks */
 
-/* quic_check_addr(addr) -> 1 when the Address is IPv4 or IPv6 with a port below 65536. A leaf. */
+/* quic_check_addr(addr, valid) -> 0. Family 4 and 6 differ only at bit 1. */
 LOCAL_FUNCTION quic_check_addr
     UNWIND_END_PROLOGUE
-    ld      a1, QUIC_ADDR_FAMILY(a0)
-    li      a2, 4
-    beq     a1, a2, 1f
-    li      a2, 6
-    bne     a1, a2, 8f
-1:  ld      a1, QUIC_ADDR_PORT(a0)
-    li      a2, 65536
-    bgeu    a1, a2, 8f
-    li      a0, 1
-    ret
-8:  li      a0, 0
+    ld      a2, QUIC_ADDR_FAMILY(a0)
+    andi    a2, a2, -3
+    xori    a2, a2, 4
+    ld      a3, QUIC_ADDR_PORT(a0)
+    srli    a3, a3, 16
+    or      a2, a2, a3
+    seqz    a2, a2
+    sd      a2, 0(a1)
+    li      a0, 0
     ret
 END_FUNCTION quic_check_addr
 
@@ -245,7 +243,7 @@ END_FUNCTION quic_check_addr
  * fields of its kind.
  */
 LOCAL_FUNCTION quic_check_event
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
     li      t0, 16
@@ -279,7 +277,9 @@ LOCAL_FUNCTION quic_check_event
     addi    t0, t0, QUIC_EV_DATA
     bltu    s3, t0, 8f
     addi    a0, s1, QUIC_EV_ADDR
+    addi    a1, sp, FL
     call    quic_check_addr
+    ld      a0, FL(sp)
     j       9f
 2:  li      t1, QUIC_EV_DIAL_SIZE           # DIAL
     bne     s3, t1, 8f
@@ -287,7 +287,9 @@ LOCAL_FUNCTION quic_check_event
     li      t1, QUIC_PEER_MAX
     bltu    t1, t0, 8f
     addi    a0, s1, QUIC_EV_DIAL_ADDR
+    addi    a1, sp, FL
     call    quic_check_addr
+    ld      a0, FL(sp)
     j       9f
 3:  li      t1, QUIC_EV_OPEN_SIZE
     bne     s3, t1, 8f
@@ -309,7 +311,7 @@ LOCAL_FUNCTION quic_check_event
 7:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_check_event
 
 /* ---------------------------------------------------------------- The step */

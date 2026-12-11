@@ -225,21 +225,18 @@ END_FUNCTION quic_init
 
 /* ---------------------------------------------------------------- Event checks */
 
-/* quic_check_addr(addr) -> 1 when the Address is IPv4 or IPv6 with a port below 65536. A leaf. */
+/* quic_check_addr(addr, valid) -> 0. Family 4 and 6 differ only at bit 1. */
 LOCAL_FUNCTION quic_check_addr
     UNWIND_END_PROLOGUE
-    ldr     x1, [x0, #QUIC_ADDR_FAMILY]
-    cmp     x1, #4
-    b.eq    1f
-    cmp     x1, #6
-    b.ne    8f
-1:  ldr     x1, [x0, #QUIC_ADDR_PORT]
-    mov     x2, #65536
-    cmp     x1, x2
-    b.hs    8f
-    mov     x0, #1
-    ret
-8:  mov     x0, #0
+    ldr     x2, [x0, #QUIC_ADDR_FAMILY]
+    and     x2, x2, #0xfffffffffffffffd
+    eor     x2, x2, #4
+    ldr     x3, [x0, #QUIC_ADDR_PORT]
+    orr     x2, x2, x3, lsr #16
+    cmp     x2, #0
+    cset    x2, eq
+    str     x2, [x1]
+    mov     x0, #0
     ret
 END_FUNCTION quic_check_addr
 
@@ -249,7 +246,7 @@ END_FUNCTION quic_check_addr
  * fields of its kind.
  */
 LOCAL_FUNCTION quic_check_event
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
     cmp     x20, #16
@@ -287,7 +284,9 @@ LOCAL_FUNCTION quic_check_event
     cmp     x9, x21
     b.hi    8f
     add     x0, x19, #QUIC_EV_ADDR
+    add     x1, sp, #96
     bl      quic_check_addr
+    ldr     x0, [sp, #96]
     b       9f
 2:  cmp     x21, #QUIC_EV_DIAL_SIZE         /* DIAL */
     b.ne    8f
@@ -295,7 +294,9 @@ LOCAL_FUNCTION quic_check_event
     cmp     x9, #QUIC_PEER_MAX
     b.hi    8f
     add     x0, x19, #QUIC_EV_DIAL_ADDR
+    add     x1, sp, #96
     bl      quic_check_addr
+    ldr     x0, [sp, #96]
     b       9f
 3:  cmp     x21, #QUIC_EV_OPEN_SIZE
     b.ne    8f
@@ -318,7 +319,7 @@ LOCAL_FUNCTION quic_check_event
 7:  mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_check_event
 
 /* ---------------------------------------------------------------- The step */

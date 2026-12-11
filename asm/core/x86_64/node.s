@@ -206,19 +206,19 @@ END_FUNCTION quic_init
 
 /* ---------------------------------------------------------------- Event checks */
 
-/* quic_check_addr(addr) -> 1 when the Address is IPv4 or IPv6 with a port below 65536. A leaf. */
+/* quic_check_addr(addr, valid) -> 0. Family 4 and 6 differ only at bit 1. */
 LOCAL_FUNCTION quic_check_addr
     UNWIND_END_PROLOGUE
     mov     QUIC_ADDR_FAMILY(%rdi), %rcx
-    cmp     $4, %rcx
-    je      1f
-    cmp     $6, %rcx
-    jne     8f
-1:  cmpq    $65536, QUIC_ADDR_PORT(%rdi)
-    jae     8f
-    mov     $1, %eax
-    ret
-8:  xor     %eax, %eax
+    and     $-3, %rcx
+    xor     $4, %rcx
+    mov     QUIC_ADDR_PORT(%rdi), %rdx
+    shr     $16, %rdx
+    xor     %eax, %eax
+    or      %rdx, %rcx
+    sete    %al
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_check_addr
 
@@ -265,14 +265,18 @@ LOCAL_FUNCTION quic_check_event
     cmp     %rax, %r12
     jb      8f
     lea     QUIC_EV_ADDR(%rbx), %rdi
+    lea     X23(%rsp), %rsi
     call    quic_check_addr
+    mov     X23(%rsp), %rax
     jmp     9f
 2:  cmp     $QUIC_EV_DIAL_SIZE, %r12        /* DIAL */
     jne     8f
     cmpq    $QUIC_PEER_MAX, QUIC_EV_PEER_LEN(%rbx)
     ja      8f
     lea     QUIC_EV_DIAL_ADDR(%rbx), %rdi
+    lea     X23(%rsp), %rsi
     call    quic_check_addr
+    mov     X23(%rsp), %rax
     jmp     9f
 3:  cmp     $QUIC_EV_OPEN_SIZE, %r12
     jne     8f
