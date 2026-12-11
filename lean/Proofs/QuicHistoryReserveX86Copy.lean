@@ -100,4 +100,90 @@ theorem copy_frame (m : Mem) (src dst addr : Val)
     ((writeN_frame _ _ _ _ 8 (outsidePart 8 (by decide))).trans
     (writeN_frame _ _ _ _ 8 (fun i hi => outside i (by omega))))
 
+private theorem write_preserves_image (base : Val) (m : Mem) (address value : Val)
+    (disjoint : ∀ i < 8, ∀ j < Linked.x86Bytes.length,
+      address + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    memoryImage base (m.writeSize .q address value) = memoryImage base m := by
+  unfold memoryImage
+  apply List.map_congr_left
+  intro j inside
+  have bound : j < Linked.x86Bytes.length := List.mem_range.mp inside
+  congr 1
+  exact writeN_frame m address _ value 8 (fun i hi => (disjoint i hi j bound).symm)
+
+/-- Execution of the exact fetched instruction sequence that copies one
+history entry. The decoder runs against the current memory at every step. -/
+inductive CopySteps (base : Val) : List Nat → Cpu → Cpu → Prop where
+  | done (state : Cpu) : CopySteps base [] state state
+  | next {index : Nat} {indices : List Nat} {before after : Cpu} {instruction : Instr} :
+      before.rip = base + BitVec.ofNat 64 index →
+      decodeCopy ((memoryImage base before.mem).drop index) = some instruction →
+      CopySteps base indices (step instruction before) after →
+      CopySteps base (index :: indices) before after
+
+theorem fetched_copy (base : Val) (s : Cpu) (running : s.ms = none)
+    (pc : s.rip = base + 348) (image : memoryImage base s.mem = Linked.x86Bytes)
+    (disjoint : ∀ i < 24, ∀ j < Linked.x86Bytes.length,
+      s.regs.rdi + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    ∃ out, CopySteps base copyOffsets s out ∧ out.rip = base + 370 ∧
+      out.mem = copyMemory s.mem s.regs.rsi s.regs.rdi := by
+  let a := step (readWord .rax 0 3) s
+  let b := step (readWord .rdx 8 4) a
+  let c := step (readWord .r8 16 4) b
+  let d := step (writeWord .rax 0 3) c
+  let e := step (writeWord .rdx 8 4) d
+  let out := step (writeWord .r8 16 4) e
+  have ea : a = (s.setReg .q .rax (s.mem.readSize .q (s.regs.rsi + 0))).setRip (s.rip + 3) :=
+    load s .rax 0 3 running
+  have eb : b = (a.setReg .q .rdx (a.mem.readSize .q (a.regs.rsi + 8))).setRip (a.rip + 4) :=
+    load a .rdx 8 4 (by rw [ea]; exact running)
+  have ec : c = (b.setReg .q .r8 (b.mem.readSize .q (b.regs.rsi + 16))).setRip (b.rip + 4) :=
+    load b .r8 16 4 (by rw [eb, ea]; exact running)
+  have ed : d = { c with mem := c.mem.writeSize .q (c.regs.rdi + 0) (c.regs.get .rax), rip := c.rip + 3 } :=
+    store c .rax 0 3 (by rw [ec, eb, ea]; exact running)
+  have ee : e = { d with mem := d.mem.writeSize .q (d.regs.rdi + 8) (d.regs.get .rdx), rip := d.rip + 4 } :=
+    store d .rdx 8 4 (by rw [ed, ec, eb, ea]; exact running)
+  have eu : out = { e with mem := e.mem.writeSize .q (e.regs.rdi + 16) (e.regs.get .r8), rip := e.rip + 4 } :=
+    store e .r8 16 4 (by rw [ee, ed, ec, eb, ea]; exact running)
+  have atA : a.rip = base + 351 := by rw [ea, Cpu.setRip, pc, BitVec.add_assoc]; rfl
+  have atB : b.rip = base + 355 := by rw [eb, Cpu.setRip, atA, BitVec.add_assoc]; rfl
+  have atC : c.rip = base + 359 := by rw [ec, Cpu.setRip, atB, BitVec.add_assoc]; rfl
+  have atD : d.rip = base + 362 := by rw [ed]; change c.rip + 3 = _; rw [atC, BitVec.add_assoc]; rfl
+  have atE : e.rip = base + 366 := by rw [ee]; change d.rip + 4 = _; rw [atD, BitVec.add_assoc]; rfl
+  have atOut : out.rip = base + 370 := by rw [eu]; change e.rip + 4 = _; rw [atE, BitVec.add_assoc]; rfl
+  have imageA : memoryImage base a.mem = Linked.x86Bytes := by rw [ea]; exact image
+  have imageB : memoryImage base b.mem = Linked.x86Bytes := by rw [eb]; exact imageA
+  have imageC : memoryImage base c.mem = Linked.x86Bytes := by rw [ec]; exact imageB
+  have dstC : c.regs.rdi = s.regs.rdi := by rw [ec, eb, ea]; rfl
+  have dstD : d.regs.rdi = s.regs.rdi := by rw [ed]; exact dstC
+  have imageD : memoryImage base d.mem = Linked.x86Bytes := by
+    rw [ed]
+    change memoryImage base (c.mem.writeSize .q (c.regs.rdi + 0) (c.regs.get .rax)) = _
+    rw [dstC]
+    change memoryImage base (c.mem.writeSize .q (s.regs.rdi + 0#64) (c.regs.get .rax)) = _
+    rw [BitVec.add_zero, write_preserves_image _ _ _ _ (fun i hi => disjoint i (by omega))]
+    exact imageC
+  have imageE : memoryImage base e.mem = Linked.x86Bytes := by
+    rw [ee]
+    change memoryImage base (d.mem.writeSize .q (d.regs.rdi + 8) (d.regs.get .rdx)) = _
+    rw [dstD, write_preserves_image]
+    · exact imageD
+    intro i hi j hj
+    change s.regs.rdi + BitVec.ofNat 64 8 + BitVec.ofNat 64 i ≠ _
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact disjoint (8 + i) (by omega) j hj
+  have decoded (index : Nat) (state : Cpu) (instr : Instr)
+      (loaded : memoryImage base state.mem = Linked.x86Bytes)
+      (fixed : decodeCopy (Linked.x86Bytes.drop index) = some instr) :
+      decodeCopy ((memoryImage base state.mem).drop index) = some instr := by rwa [loaded]
+  have p0 := decoded 348 s (readWord .rax 0 3) image (by decide +kernel)
+  have p1 := decoded 351 a (readWord .rdx 8 4) imageA (by decide +kernel)
+  have p2 := decoded 355 b (readWord .r8 16 4) imageB (by decide +kernel)
+  have p3 := decoded 359 c (writeWord .rax 0 3) imageC (by decide +kernel)
+  have p4 := decoded 362 d (writeWord .rdx 8 4) imageD (by decide +kernel)
+  have p5 := decoded 366 e (writeWord .r8 16 4) imageE (by decide +kernel)
+  refine ⟨out, .next pc p0 (.next atA p1 (.next atB p2 (.next atC p3
+    (.next atD p4 (.next atE p5 (.done out)))))), atOut, ?_⟩
+  exact copy_memory s running
+
 end Quic.HistoryReserve.X86_64
