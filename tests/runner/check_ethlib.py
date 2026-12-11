@@ -10,7 +10,13 @@ def main():
     imports = Path(__file__).resolve().parents[2] / "lean" / "Imports"
     lock = json.loads((imports / "ethlib.lock.json").read_text(encoding="utf-8"))
     root = imports / "ethlib"
-    expected = lock["sha256"]
+    expected = dict(lock["sha256"])
+    for name, extraction in lock.get("extractions", {}).items():
+        if name in expected:
+            raise SystemExit(f"Duplicate EthLib source lock entry: {name}")
+        if not re.fullmatch(r"[0-9a-f]{64}", extraction["original_sha256"]) or not extraction["names"]:
+            raise SystemExit(f"Invalid EthLib extraction metadata: {name}")
+        expected[name] = extraction["sha256"]
     if not re.fullmatch(r"[0-9a-f]{40}", lock["commit"]):
         raise SystemExit("Invalid EthLib revision")
     entries = list(root.rglob("*"))

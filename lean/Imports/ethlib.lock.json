@@ -6,6 +6,8 @@
     "EthLib/Networking/Quic/Varint.lean": "cf57a2e482e5c9de160293623e8cfdb555f37e9ac769cfe32c9bf4622cfa1636",
     "LICENSE": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673",
     "EthLib/Cryptography/Aes/Block.lean": "f38580fe8fd9a29b671b3c8357babf40ee00043c4c56f61adb198d6f9fbe0926",
+    "EthLib/Cryptography/Hash/Padding.lean": "7db5e4a1a41ec11545c0a68626ae74dcc874dc93910c5610e6ba32886f4bbaad",
+    "EthLib/Cryptography/Hash/Sha256.lean": "9507ce758cf7ec282c379032892b914c603b4c19c5cf61c2d5a299211684eaa4",
     "EthLib/Base/Except.lean": "9f822483d018ab018cabffb75e40b0e43e360066f593bdc18be9e7b2df055a60"
   },
   "extractions": {
