@@ -59,7 +59,7 @@ private theorem readN_bit (m : Mem) (a : Val) (n byte i : Nat)
       rw [ih _ _ (by omega) (by omega), BitVec.add_assoc, show (1 : Val) = BitVec.ofNat 64 1 from rfl,
         ← BitVec.ofNat_add, Nat.add_comm 1 byte]
 
-private theorem read_write_word (m : Mem) (addr value : Val) :
+theorem read_write_word (m : Mem) (addr value : Val) :
     (m.writeSize .q addr value).readSize .q addr = value := by
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
