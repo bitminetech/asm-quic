@@ -359,6 +359,9 @@ LOCAL_FUNCTION quic_conn_drain
     .option pop
 END_FUNCTION quic_conn_drain
 
+/* Keep the checked timer's PC-relative call to quic_pto_period unchanged. */
+.space 48
+
 /* Install a three-PTO deadline from an explicit clock snapshot. */
 LOCAL_FUNCTION quic_close_timer
     addi    sp, sp, -48
