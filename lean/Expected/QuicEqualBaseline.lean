@@ -22,7 +22,7 @@ def InsideAccess (r : Region) (p : Address) (width : Nat) : Prop :=
 def dataReads (p : Profile) (k : Public) : List Region :=
   [region k.a k.count, region k.b k.count, region k.countPointer 8, region k.stack p.stack]
 
-def activeBytes (p : Profile) : Nat := textSize p + if p = .linuxRV then 2 else 0
+def activeBytes (p : Profile) : Nat := textSize p
 
 def code (p : Profile) (k : Public) : Region := region k.entry (activeBytes p)
 

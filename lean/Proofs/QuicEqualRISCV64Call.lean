@@ -121,7 +121,8 @@ private theorem readFramed {k mapping physicalAt f s t p w}
 private theorem pcWritten (s : RAMMachine) (r : Register) (v : RegisterType r) (pc : Address) :
     (advanceReg s pc r v).regs.get? .PC = some pc := read_put _ _ _
 
-private theorem codeBound (off : Nat) (member : off ∈ sites) : off + 4 ≤ 46 ∧ off % 2 = 0 := by
+private theorem codeBound (off : Nat) (member : off ∈ sites) :
+    off ≤ 42 ∧ off % 2 = 0 ∧ (off + 4 ≤ 44 ∨ off = 42) := by
   simp only [sites, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
@@ -131,19 +132,43 @@ private theorem fetchFramed {k mapping physicalAt f s t}
     (off : Nat) (member : off ∈ sites) (pc : t.regs.get? .PC = some (address k.entry off)) :
     Live mapping t (address k.entry off) off := by
   obtain ⟨loans, held⟩ := g.input
-  have valid : (region k.entry 46).Valid := held.codeValid
-  obtain ⟨withinCode, even⟩ := codeBound off member
-  have fetch := fetchGranules_of_frame g.stableRead frame (address k.entry off) (halfword off)
-    (halfword (off+2))
-    (show InsideAccess (region k.entry 46) _ _ from within _ _ _ _ valid (by omega) withinCode)
-    (show InsideAccess (region k.entry 46) _ _ from within _ _ _ _ valid (by omega) (by omega))
-    (show InsideAccess (region k.entry 46) _ _ by rw [pcAdd k.entry off 2]; exact within _ _ _ _ valid (by omega) (by omega))
-    (initialFetchGranules_to_fetchGranules (g.codeFetch off member))
-  refine ⟨pc, pcEven _ _ g.entryEven even, ?_, ?_, ?_, ?_, ⟨fetch.word, fetch.low, fetch.upper⟩⟩
+  have valid : (region k.entry 44).Valid := held.codeValid
+  obtain ⟨inside, even, four⟩ := codeBound off member
+  have initial := g.codeFetch off member
+  refine ⟨pc, pcEven _ _ g.entryEven even, ?_, ?_, ?_, ?_, ?_⟩
   · exact (frame.1 .misa (by simp [ScratchRegister])).symm.trans g.misa
   · exact (frame.1 .senvcfg (by simp [ScratchRegister])).symm.trans g.supervisor
   · exact (frame.1 .menvcfg (by simp [ScratchRegister])).symm.trans g.machine
   · exact (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans g.user
+  · constructor
+    · intro alignment
+      obtain ⟨grant, bytes⟩ := initial.word alignment
+      have fits : off + 4 ≤ 44 := by
+        apply four.resolve_right
+        intro last
+        subst off
+        have aligned : (address k.entry 42).toNat % 4 = 0 := by
+          simpa [word_aligned_of_toNat] using alignment
+        have base := g.entryEven
+        simp only [address, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.add_mod_mod] at aligned
+        omega
+      exact ⟨g.stableRead.transport s t _ 4 _ frame.1 frame.2
+        (show InsideAccess (region k.entry 44) _ _ from within _ _ _ _ valid (by omega) fits) grant, bytes⟩
+    · intro alignment
+      obtain ⟨grant, bytes⟩ := initial.low alignment
+      exact ⟨g.stableRead.transport s t _ 2 _ frame.1 frame.2
+        (show InsideAccess (region k.entry 44) _ _ from within _ _ _ _ valid (by omega) (by omega)) grant, bytes⟩
+    · intro alignment full
+      obtain ⟨grant, bytes⟩ := initial.upper alignment full
+      have fits : off + 4 ≤ 44 := by
+        apply four.resolve_right
+        intro last
+        subst off
+        exact (by decide : isRVC (halfword 42) ≠ false) full
+      have scopeUpper : InsideAccess (region k.entry 44) (address k.entry off + 2#64) 2 := by
+        rw [pcAdd k.entry off 2]
+        exact within _ _ _ _ valid (by omega) (by omega)
+      exact ⟨g.stableRead.transport s t _ 2 _ frame.1 frame.2 scopeUpper grant, bytes⟩
 
 private theorem stageRead {k mapping physicalAt f s t p w}
     (g : Grant k mapping physicalAt f s) (frame : ProtectedFrame f s t)

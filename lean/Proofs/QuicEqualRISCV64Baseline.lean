@@ -53,9 +53,9 @@ private theorem safeSite (k : Public) {loans} (held : Leases .linuxRV k loans)
     (rwr : ReadSafe k r) (wwr : WriteSafe k w' ) :
     SafeEvent .linuxRV k (atOffset k.entry i w r w') := by
   have fit := fetchWidthFit k.entry i w alignment width fetch
-  have valid : (region k.entry 46).Valid := held.codeValid
+  have valid : (region k.entry 44).Valid := held.codeValid
   refine ⟨?_, rwr, wwr, ?_⟩
-  · change InsideAccess (region k.entry 46) (address k.entry i) (fetchWidth (address k.entry i) w)
+  · change InsideAccess (region k.entry 44) (address k.entry i) (fetchWidth (address k.entry i) w)
     exact within _ _ _ _ valid (by omega) (by omega)
   · change (address k.entry i - k.entry).toNat < 44
     rwa [addressOffset _ _ inside]
