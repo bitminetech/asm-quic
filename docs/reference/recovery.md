@@ -628,6 +628,18 @@ Always returns `QUIC_OK` (0) for valid arguments.
 - On subsequent samples, lowers the minimum with the raw sample and caps acknowledged delay at `C_P_ACK_DELAY` once `CF_CONFIRMED` is set. Subtracts the resulting delay only when it is at most the raw sample minus the updated minimum.
 - Computes variance as `floor((3 * oldVariance + abs(oldSmoothed - adjusted)) / 4)` and smoothed RTT as `floor((7 * oldSmoothed + adjusted) / 8)`. For each mean the implementation subtracts the old high quotient, adds the new high quotient and subtracts one when the new remainder is smaller. This preserves one final rounding across the full unsigned 64-bit range.
 
+### Function never
+
+- Returns an error, calls another function, allocates storage or publishes pending work.
+- Writes outside the five RTT fields or overwrites the first-sample timestamp on a subsequent sample.
+
+### Observations
+
+The RTT snapshot, input timing values, handshake confirmation, ACK delay cap
+and invocation addresses are public at this boundary. The caller uses public
+data for call preparation, invocation timing and handling the updated RTT
+fields and status.
+
 ### Effects
 
 - Reads only the argument buffers and the x86-64 return address. Writes only the connection's five RTT fields, with `C_RTT_FIRST` written on initialization.
@@ -647,6 +659,11 @@ Always returns `QUIC_OK` (0) for valid arguments.
 ### Reference
 
 [Lean transition](../../lean/Reference/QuicRTTSample.lean), based on [RFC 9002 §§5.2–5.3](https://www.rfc-editor.org/rfc/rfc9002.html#section-5.2), [Appendix A.7](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.7), and [verified erratum 7539](https://www.rfc-editor.org/errata/eid7539).
+
+### Proofs
+
+- `equal` covers the seven linked core profiles under the recorded entry and
+  runtime premises. [Target-qualified Expected statements and checks](../formal/quic-rtt-sample.md#registered-section-8-development-baseline)
 
 ## Function `quic_detect_loss`
 
