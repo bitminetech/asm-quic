@@ -1,4 +1,4 @@
-import Expected.QuicRingTidyX86Bound
+import Expected.QuicRingTidyX86Trace
 import Proofs.QuicRingTidyReference
 import Proofs.QuicRingTidyLinked
 
@@ -395,7 +395,7 @@ private theorem decreaseNat (n : Val) (nonzero : n ≠ 0) :
     Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
 
 set_option maxHeartbeats 2200000 in
-theorem scan_fetched : TightLoopExpected := by
+theorem scan_fetched : TraceLoopExpected := by
   intro base s
   generalize countEq : s.regs.rdx.toNat = count
   induction count generalizing s with
@@ -404,7 +404,7 @@ theorem scan_fetched : TightLoopExpected := by
     have empty : s.regs.rdx = 0 := BitVec.eq_of_toNat_eq countEq
     obtain ⟨t, guard, ip, regs, mem, active⟩ := guard_count base s pc runs loaded exitPC
     rw [if_pos empty] at ip
-    refine ⟨_, t, guard, ip, active, mem, ?_, ?_, ?_, by change 2 ≤ _; omega, rfl, rfl⟩
+    refine ⟨_, t, guard, ip, active, mem, ?_, ?_, ?_, by change 2 ≤ _; omega, rfl, rfl, rfl⟩
     · simp only [scanFrame, regs]
     · simp only [regs, scan]
     · simpa only [regs, scan] using countEq
@@ -425,13 +425,15 @@ theorem scan_fetched : TightLoopExpected := by
     have probeReads : (probeTrace base a).filterMap (·.2.2.1) = [(slotAddress s s.regs.rcx.toNat, 8)] := by
       simp only [probeTrace, aInfo, headAddress]
       rfl
+    have fixedProbe : probeTrace base a = traceProbe base (slotAddress s s.regs.rcx.toNat) := by
+      simp only [probeTrace, traceProbe, aInfo, headAddress]
     have probeLen : (probeTrace base a).length = 6 := by rfl
     by_cases oldest : live s
     · have liveA := publicLive.mpr oldest
       have refLive := (oldestBit s).mpr oldest
       rw [if_pos liveA] at bPC
       refine ⟨_, b, fetchedAppend guard probed, bPC, bRuns, bMem.trans aMem, bFrame,
-        ?_, ?_, ?_, ?_, ?_⟩
+        ?_, ?_, ?_, ?_, ?_, ?_⟩
       · simp [bRegs, aRegs, scan, refLive]
       · simpa [bRegs, aRegs, scan, refLive] using countEq
       · simp only [List.length_append, List.length_cons, List.length_nil, probeLen]
@@ -439,6 +441,7 @@ theorem scan_fetched : TightLoopExpected := by
       · simp only [List.filterMap_append, List.filterMap_cons_none, List.filterMap_nil,
           List.nil_append, probeReads, scan, refLive, if_true, List.map_cons, List.map_nil]
       · rfl
+      · simp only [scanTrace, refLive, if_true, List.append_nil, fixedProbe, traceGuard]
     · have deadA := fun h => oldest (publicLive.mp h)
       have refDead : slotLive s s.regs.rcx.toNat = false := by
         cases h : slotLive s s.regs.rcx.toNat
@@ -470,7 +473,7 @@ theorem scan_fetched : TightLoopExpected := by
       have cCountInside : c.regs.rdx.toNat ≤ c.regs.r8.toNat := by
         rw [cCapacity, cCount]
         omega
-      obtain ⟨es, t, loop, ip, active, mem, frame, head, count, bound, reads, writes⟩ :=
+      obtain ⟨es, t, loop, ip, active, mem, frame, head, count, bound, reads, writes, matchesPublic⟩ :=
         ih c cCount cPC cRuns (cRam ▸ loaded) loopPC exitPC cInside (cCount ▸ cCountInside)
       have headInc : (s.regs.rcx + 1#64).toNat = s.regs.rcx.toNat + 1 := by
         have fits := s.regs.r8.isLt
@@ -497,13 +500,25 @@ theorem scan_fetched : TightLoopExpected := by
             rw [cNext, cCapacity, cCount, show s.regs.rcx.toNat + 1 + n =
               s.regs.rcx.toNat + s.regs.rdx.toNat by omega]
           simp [wraps, sameAllowance]
+      have retirePublic : retireTrace base b =
+          traceRetire base (s.regs.rcx.toNat + 1 = s.regs.r8.toNat) := by
+        unfold retireTrace traceRetire
+        rw [bRegs, aRegs]
+        have equivalent : s.regs.rcx + 1#64 = s.regs.r8 ↔
+            s.regs.rcx.toNat + 1 = s.regs.r8.toNat := by
+          constructor
+          · intro equal
+            exact headInc.symm.trans (congrArg BitVec.toNat equal)
+          · intro equal
+            exact BitVec.eq_of_toNat_eq (headInc.trans equal)
+        simp only [equivalent]
       have retireEvents :
           (retireTrace base b).filterMap (·.2.2.1) = [] ∧
           (retireTrace base b).filterMap (·.2.2.2) = [] := by
         unfold retireTrace
         split <;> exact ⟨rfl, rfl⟩
       refine ⟨_, t, fetchedAppend guard (fetchedAppend probed (fetchedAppend retired loop)), ip, active,
-        mem.trans cRam, frame.trans cFrame, ?_, ?_, ?_, ?_, ?_⟩
+        mem.trans cRam, frame.trans cFrame, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [head]
         simp only [scan, refDead, Bool.false_eq_true, if_false, cHead, cCapacity, cLive]
       · rw [count]
@@ -516,16 +531,20 @@ theorem scan_fetched : TightLoopExpected := by
       · simp only [List.filterMap_append, List.filterMap_cons_none, List.filterMap_nil,
           List.nil_append, retireEvents.2, writes]
         rfl
+      · rw [fixedProbe, retirePublic, matchesPublic, cHead, cCapacity, cLive]
+        have addressEq : slotAddress c = slotAddress s := funext cAddress
+        rw [addressEq]
+        simp only [scanTrace, refDead, Bool.false_eq_true, if_false, traceGuard]
 
 set_option maxHeartbeats 1500000 in
-theorem tight_execution : TightExecutionExpected := by
+theorem trace_execution : TraceExecutionExpected := by
   intro base s h
   let a := enter s
   have entryPath := enter_reads base s h.entry h.running h.image
   have aPC : a.rip = base + 11 := congrArg (· + 11) h.entry
   have aAddress (i : Nat) : slotAddress a i = slotAddress s i := rfl
   have aLive : slotLive a = slotLive s := rfl
-  obtain ⟨es, b, loop, bPC, bRuns, bMem, bFrame, bHead, bCount, bBound, bRead, bWrite⟩ :=
+  obtain ⟨es, b, loop, bPC, bRuns, bMem, bFrame, bHead, bCount, bBound, bRead, bWrite, bTrace⟩ :=
     scan_fetched base a aPC h.running h.image h.loopPC h.exitPC h.headInside h.countInside
   have bDI : b.regs.rdi = s.regs.rdi := by
     change (scanFrame b).rdi = (scanFrame a).rdi
@@ -562,7 +581,7 @@ theorem tight_execution : TightExecutionExpected := by
   let pre : List TraceEvent := [(base, 3, some (s.regs.rdi, 8), none),
     (base + 3, 4, some (s.regs.rdi + 8, 8), none), (base + 7, 4, some (s.regs.rdi + 16, 8), none)]
   refine ⟨pre ++ (es ++ finishTrace base b), t, fetchedAppend entryPath (fetchedAppend loop exitPath),
-    ?_, ?_, exitRuns, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    ?_, ?_, exitRuns, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simpa only [bRam, bSP] using exitIP
   · rw [exitRegs]
   · rw [exitMem, finishMemory, bRam, bDI, head, count]
@@ -586,6 +605,44 @@ theorem tight_execution : TightExecutionExpected := by
     simp only [pre, finishTrace, bDI, List.filterMap_cons_none, List.filterMap_cons_some,
       List.filterMap_nil, List.nil_append]
     rfl
+
+  · have addr : slotAddress a = slotAddress s := funext aAddress
+    have out : finishTrace base b = finishTrace base s := by simp only [finishTrace, bDI, bSP]
+    simp only [publicTrace, pre, bTrace, addr, aLive, out]
+    rfl
+
+theorem tight_execution : TightExecutionExpected := by
+  intro base s entry
+  obtain ⟨es, t, path, ip, status, running, mem, sp, abi, bound, reads, writes, _⟩ :=
+    trace_execution base s entry
+  exact ⟨es, t, path, ip, status, running, mem, sp, abi, bound, reads, writes⟩
+
+private theorem scanTrace_public (base : Val) (addr : Nat → Val)
+    (left right : Nat → Bool) (cap head count : Nat) (inside : head < cap)
+    (matchesPublic : ∀ i, i < cap → left i = right i) :
+    scanTrace base addr left cap head count = scanTrace base addr right cap head count := by
+  induction count generalizing head with
+  | zero => rfl
+  | succ n ih =>
+    simp only [scanTrace, matchesPublic head inside]
+    split
+    · rfl
+    · rw [ih _ (advanceInside inside)]
+
+theorem trace_noninterference : TraceNoninterferenceExpected := by
+  intro base s t leftEntry rightEntry equalPublic
+  obtain ⟨metadataEq, ring, stack, target, cap, head, count, liveEq⟩ := equalPublic
+  have addr : slotAddress s = slotAddress t := by
+    funext i
+    simp only [slotAddress, ring]
+  have scan := scanTrace_public base (slotAddress s) (slotLive s) (slotLive t) (capacity s).toNat
+    (initialHead s).toNat (initialCount s).toNat leftEntry.headInside liveEq
+  have same : publicTrace base s = publicTrace base t := by
+    simp only [publicTrace, finishTrace, metadataEq, stack, ← cap, ← head, ← count, ← addr, scan]
+  obtain ⟨es, left, lpath, lip, _, _, _, _, _, _, _, _, lpub⟩ := trace_execution base s leftEntry
+  obtain ⟨fs, right, rpath, rip, _, _, _, _, _, _, _, _, rpub⟩ := trace_execution base t rightEntry
+  exact ⟨es, left, right, lpath, (lpub.trans (same.trans rpub.symm)).symm ▸ rpath,
+    lip, rip, lip.trans (target.trans rip.symm)⟩
 
 theorem execution : ExecutionExpected := by
   intro base s entry

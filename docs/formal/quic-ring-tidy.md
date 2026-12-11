@@ -20,6 +20,7 @@ specifies sent-packet tracking.
 | Encoded direct branch targets and displacement preservation by the admitted load map | [TargetsExpected and LoadedTargetExpected](../../lean/Expected/QuicRingTidyLinked.lean) | All seven linked profiles |
 | Actual instruction fetch, state transitions, termination, word effects, caller stack and register preservation, continuation and ordered data accesses | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyARM64.lean) | Linux, macOS and Windows ARM64 |
 | Actual x86 interpreter steps from the linked entry to return, word effects, core ABI, ordered data accesses and a bounded scan | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyX86.lean) | Linux, macOS and Windows x86-64 |
+| Two executions with equal public data have equal fetched PC and data-access sequences and equal continuations | [ARM64](../../lean/Expected/QuicRingTidyARM64Trace.lean) and [x86-64](../../lean/Expected/QuicRingTidyX86Trace.lean) | Linux, macOS and Windows on both ISAs |
 | Pinned Sail fetch and decode at all 19 instruction boundaries under ordinary-RAM fetch grants | [FetchExpected and DecodeExpected](../../lean/Expected/QuicRingTidyRV.lean) | Linux RV64GC |
 | Three fetched metadata loads with register and PC effects | [PrefixExecutionExpected](../../lean/Expected/QuicRingTidyRVPrefix.lean) | Linux RV64GC, entry through offset 6 |
 | Fetched head and count stores, zero status and return to x1 | [SuffixExecutionExpected](../../lean/Expected/QuicRingTidyRVSuffix.lean) | Linux RV64GC, offset 34 through return |
@@ -46,8 +47,7 @@ and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
 includes correspondence from the portable layout to modeled memory and
-quantified architectural trace
-noninterference, platform timing premises, caller composition and official CI.
+RV64GC architectural trace noninterference, platform timing premises, caller composition and official CI.
 The `equal` column remains open on all profiles.
 
 ## Linked builds and tests
@@ -158,3 +158,14 @@ in-range slots, and the word stores under the platform mapping. The combined
 replay checked all eight scoped theorem statements, axiom audits, byte image
 and all five kernels, with log SHA-256
 `bd94a3c8725add9375495de411db4d87ff2262570594724cb473913071098f4c`.
+
+The ARM64 and x86-64 trace addition is `7fa67b4121cb52966fd1f14625c1399b032fc172`.
+Its independently sealed archive has SHA-256
+`838ce63aebbfcb390929732f8f96ebc3c49b824d687b03e8d3906d5f70fa689b`.
+The trace proofs compare two complete fetched executions with equal public
+pointers, metadata, in-range live flags and continuation. They leave the other
+record bits unconstrained. Architectural fetch PCs, data addresses and widths
+match. The ARM64 replay log has SHA-256
+`a172a5648459788be3b8e31c36876cb249b416b455a2c4d29e683bca9ccc9be5`.
+The x86-64 replay log has SHA-256
+`2aaa1979595adb92ad7a0ea8e16b10e033bbdb0a45da2781ceb06720b63ce277`.

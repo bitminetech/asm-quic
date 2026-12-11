@@ -1,13 +1,14 @@
 #!/bin/sh
 # Replay the registered scoped statements on the sealed ARM64 kernel.
 # Arguments are the Lean bin directory, ARM64 ISA oleans, sealed expected source tar,
-# and the pinned ETHLIB ByteOrder.lean source path.
+# ARM/x86 trace expected tar, and pinned ETHLIB ByteOrder.lean.
 set -eu
 
 lean_bin=$1
 isa=$2
 expected=$3
-byteorder=$4
+trace=$4
+byteorder=$5
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -16,11 +17,13 @@ check_sha() {
 }
 
 check_sha "$expected" 2c32c7ed8e34b3addbbda5d03c31282269c94af6513beee5356a84f5f4c1fdc9
+check_sha "$trace" 838ce63aebbfcb390929732f8f96ebc3c49b824d687b03e8d3906d5f70fa689b
 check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
 tar -xf "$expected"
+tar -xf "$trace"
 mkdir -p lean/EthLib/Base oleans/Reference oleans/Expected oleans/Models oleans/Proofs oleans/EthLib/Base
 cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 export PATH="$lean_bin:$PATH"
@@ -40,6 +43,7 @@ compile Expected/QuicRingTidyContract
 compile Expected/QuicRingTidyLinked
 compile Models/QuicRingTidyARM64
 compile Expected/QuicRingTidyARM64
+compile Expected/QuicRingTidyARM64Trace
 for name in QuicRingTidyReference QuicRingTidyLinked QuicRingTidyARM64; do
     cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
     compile "Proofs/$name"
@@ -56,6 +60,10 @@ example : Linked.LoadedTargetExpected := Linked.loaded_target
 example : ARM64.LinkedExecutionExpected .linuxArm := ARM64.linux_execution
 example : ARM64.LinkedExecutionExpected .macosArm := ARM64.macos_execution
 example : ARM64.LinkedExecutionExpected .windowsArm := ARM64.windows_execution
+example : ARM64.TraceExecutionExpected := ARM64.trace_execution
+example : ARM64.TraceNoninterferenceExpected := ARM64.trace_noninterference
+#print axioms ARM64.trace_execution
+#print axioms ARM64.trace_noninterference
 #print axioms scan_matches_reference
 #print axioms byte_effects
 #print axioms Linked.targets_match
@@ -72,7 +80,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) == 7, output
+assert len(audits) == 9, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(map(str.strip, audit.split(",")))

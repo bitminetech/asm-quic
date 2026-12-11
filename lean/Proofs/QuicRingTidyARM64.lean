@@ -1,4 +1,4 @@
-import Expected.QuicRingTidyARM64
+import Expected.QuicRingTidyARM64Trace
 import Std.Tactic.BVDecide
 import Proofs.QuicRingTidyReference
 import Proofs.QuicRingTidyLinked
@@ -454,7 +454,7 @@ private theorem subNat (n : Word) (nonzero : n ≠ 0) :
     Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
 
 set_option maxHeartbeats 2500000 in
-theorem scan_fetched : LoopExpected := by
+theorem scan_fetched : TraceLoopExpected := by
   intro base s
   generalize countEq : (reg s 4).toNat = count
   induction count generalizing s with
@@ -463,7 +463,7 @@ theorem scan_fetched : LoopExpected := by
     have empty : reg s 4 = 0 := BitVec.eq_of_toNat_eq countEq
     have pass := probe_record base s pc running loaded (fun nonzero => (nonzero empty).elim)
     obtain ⟨frame, head, count⟩ := probeFrame base s
-    refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [probe, if_pos empty, State.setPC]
     · simp only [head, scan]
     · simpa only [count, scan] using countEq
@@ -471,6 +471,7 @@ theorem scan_fetched : LoopExpected := by
       omega
     · simp only [probeTrace, if_pos empty, scan, List.filterMap_cons_none, List.filterMap_nil, List.map_nil]
     · simp only [probeTrace, if_pos empty, List.filterMap_cons_none, List.filterMap_nil]
+    · simp only [probeTrace, if_pos empty, scanTrace]
   | succ n ih =>
     intro pc running loaded upper inside read
     have nonempty : reg s 4 ≠ 0 := by
@@ -493,13 +494,14 @@ theorem scan_fetched : LoopExpected := by
       simp only [probeTrace, if_neg nonempty, List.length_cons, List.length_nil]
     by_cases oldest : live s = true
     · have physical : slotLive s (reg s 3).toNat = true := (liveAtHead s).symm.trans oldest
-      refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, writes⟩
+      refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, writes, ?_⟩
       · simp only [probe, if_neg nonempty, oldest, if_true, State.setPC]
       · simp only [head, scan, physical, if_true]
       · simpa only [count, scan, physical, if_true] using countEq
       · omega
       · rw [addresses]
         simp only [scan, physical, if_true, List.map_cons, List.map_nil, addressAtHead]
+      · simp only [probeTrace, if_neg nonempty, scanTrace, physical, if_true, addressAtHead]
     · have physical : slotLive s (reg s 3).toNat = false := by
         rw [← liveAtHead]
         simpa using oldest
@@ -525,12 +527,12 @@ theorem scan_fetched : LoopExpected := by
         rw [stable.capacity] at valid
         rw [infoPreserved stable, stable.memory]
         exact read i valid
-      obtain ⟨es, t, path, donePC, doneFrame, finalHead, finalCount, finalLength, reads, noWrites⟩ :=
+      obtain ⟨es, t, path, donePC, doneFrame, finalHead, finalCount, finalLength, reads, noWrites, matchesPublic⟩ :=
         ih step countNext rfl (stable.running.trans running) (stable.memory ▸ loaded)
           (by simpa only [stable.capacity] using upper) insideNext lease
       refine ⟨probeTrace base s ++ (retireTrace base ++ es), t,
         fetchedAppend pass (fetchedAppend retirement path), donePC,
-        scanFrameTrans stable doneFrame, ?_, ?_, ?_, ?_, ?_⟩
+        scanFrameTrans stable doneFrame, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [finalHead]
         simp only [scan, physical, Bool.false_eq_true, if_false, headEq,
           livePreserved stable, stable.capacity]
@@ -548,6 +550,12 @@ theorem scan_fetched : LoopExpected := by
       · rw [List.filterMap_append, List.filterMap_append, writes, noWrites]
         rfl
 
+      · rw [matchesPublic]
+        simp only [scanTrace, physical, Bool.false_eq_true, if_false, probeTrace, if_neg nonempty,
+          addressAtHead, headEq, stable.capacity, livePreserved stable]
+        have sameAddr : slotInfoAddress step = slotInfoAddress s := funext (infoPreserved stable)
+        rw [sameAddr]
+
 private theorem enteredRegister (s : State) (r : BitVec 5) (h2 : r ≠ 2#5)
     (h3 : r ≠ 3#5) (h4 : r ≠ 4#5) :
     reg (enter s) r = reg s r := by
@@ -562,7 +570,7 @@ private theorem finishedRegister (s : State) (r : BitVec 5) (h0 : r ≠ 0#5) :
       RegFile.read, RegFile.write, zero, h0]
 
 set_option maxHeartbeats 2500000 in
-theorem execution : ExecutionExpected := by
+theorem trace_execution : TraceExecutionExpected := by
   intro base s h
   have entryPath := enter_reads base s h.entry h.running h.image h.metadataReads
   have cap : reg (enter s) 2 = word s 0 := rfl
@@ -585,7 +593,7 @@ theorem execution : ExecutionExpected := by
     rw [cap] at safe
     rw [memory, address]
     exact h.ringReads i safe
-  obtain ⟨es, tail, loop, exitPC, safeFrame, scanHead, scanCount, bound, reads, writes⟩ :=
+  obtain ⟨es, tail, loop, exitPC, safeFrame, scanHead, scanCount, bound, reads, writes, matchesPublic⟩ :=
     scan_fetched base (enter s) start h.running h.image
       (by rw [cap]; exact h.boundedCapacity)
       (by rw [cap, oldHead]; exact h.headInRange) lease
@@ -609,7 +617,7 @@ theorem execution : ExecutionExpected := by
     (base + 4, some (metadata s + 8, 8), none), (base + 8, some (metadata s + 16, 8), none)]
   refine ⟨pre ++ (es ++ finishTrace base tail), finish tail,
     fetchedAppend entryPath (fetchedAppend loop suffix), ?_, safeFrame.running.trans h.running,
-    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_⟩
+    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_, ?_⟩
   · exact (safeFrame.nonvolatile 30 (by decide)).trans (enteredRegister s 30 (by decide) (by decide) (by decide))
   · change (tail.mem.write64 (metadata tail + 8) (reg tail 3)).write64
         (metadata tail + 16) (reg tail 4) = _
@@ -632,6 +640,47 @@ theorem execution : ExecutionExpected := by
     simp only [pre, finishTrace, List.filterMap_cons_some, List.filterMap_cons_none,
       List.filterMap_nil, List.nil_append, headPtr, countPtr]
     rfl
+
+  · have addr : slotInfoAddress (enter s) = slotInfoAddress s := funext address
+    have tailTrace : finishTrace base tail = finishTrace base s := by
+      simp only [finishTrace, headPtr, countPtr]
+    simp only [publicTrace, pre, matchesPublic, addr, liveMap, cap, oldHead, oldCount, tailTrace]
+
+theorem execution : ExecutionExpected := by
+  intro base s e
+  obtain ⟨events, t, path, ip, running, status, mem, sp, abi, vregs, syscalls, bound, reads, writes, _⟩ :=
+    trace_execution base s e
+  exact ⟨events, t, path, ip, running, status, mem, sp, abi, vregs, syscalls, bound, reads, writes⟩
+
+private theorem scanTrace_public (base : Word) (addr : Nat → Word)
+    (left right : Nat → Bool) (cap head count : Nat) (inside : head < cap)
+    (matchesPublic : ∀ i, i < cap → left i = right i) :
+    scanTrace base addr left cap head count = scanTrace base addr right cap head count := by
+  induction count generalizing head with
+  | zero => rfl
+  | succ n ih =>
+    simp only [scanTrace, matchesPublic head inside]
+    split
+    · rfl
+    · rw [ih _ (advanceInside inside)]
+
+theorem trace_noninterference : TraceNoninterferenceExpected := by
+  intro base s t leftEntry rightEntry matchesPublic
+  obtain ⟨metadataEq, ring, target, words, live⟩ := matchesPublic
+  have c0 := words 0 (by decide)
+  have c8 := words 8 (by decide)
+  have c16 := words 16 (by decide)
+  have addr : slotInfoAddress s = slotInfoAddress t := by
+    funext i
+    simp only [slotInfoAddress, ring]
+  have scan := scanTrace_public base (slotInfoAddress s) (slotLive s) (slotLive t) (word s 0).toNat
+    (word s 8).toNat (word s 16).toNat leftEntry.headInRange live
+  have same : publicTrace base s = publicTrace base t := by
+    simp only [publicTrace, finishTrace, metadataEq, ← c0, ← c8, ← c16, ← addr, scan]
+  obtain ⟨es, left, lpath, lip, _, _, _, _, _, _, _, _, _, _, lpub⟩ := trace_execution base s leftEntry
+  obtain ⟨fs, right, rpath, rip, _, _, _, _, _, _, _, _, _, _, rpub⟩ := trace_execution base t rightEntry
+  exact ⟨es, left, right, lpath, (lpub.trans (same.trans rpub.symm)).symm ▸ rpath,
+    lip, rip, lip.trans (target.trans rip.symm)⟩
 
 private theorem linkedExecution (p : Quic.Put24.Contract.Profile) : LinkedExecutionExpected p := by
   intro load site s linked entry _

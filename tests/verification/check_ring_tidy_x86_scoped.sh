@@ -1,14 +1,15 @@
 #!/bin/sh
 # Arguments are Lean bin, x86 ISA oleans, shared expected tar, x86 expected tar,
-# x86 bound expected tar, pinned ByteOrder.lean, and the extracted linked x86 image.
+# x86 bound and ARM/x86 trace expected tars, ByteOrder.lean, and the linked image.
 set -eu
 lean_bin=$1
 isa=$2
 shared=$3
 expected=$4
 bound=$5
-byteorder=$6
-image=$7
+trace=$6
+byteorder=$7
+image=$8
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -19,6 +20,7 @@ check_sha() {
 check_sha "$shared" 2c32c7ed8e34b3addbbda5d03c31282269c94af6513beee5356a84f5f4c1fdc9
 check_sha "$expected" 6ee77a024c70cf154f74bce0824f4acd6a5329b5c2c1172cda2b3d2bff6571f2
 check_sha "$bound" 9867b2a1bf23fa5189ba912dc55ab6feac3792e42d7230cab2e6393e4a385e6c
+check_sha "$trace" 838ce63aebbfcb390929732f8f96ebc3c49b824d687b03e8d3906d5f70fa689b
 check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
 check_sha "$image" a251c4cf05d0e9cac934fd88c179b91f360acdd1e1ccbb3efb1285fe5f69fbff
 scratch=$(mktemp -d)
@@ -27,6 +29,7 @@ cd "$scratch"
 tar -xf "$shared"
 tar -xf "$expected"
 tar -xf "$bound"
+tar -xf "$trace"
 mkdir -p lean/EthLib/Base oleans/Reference oleans/Expected oleans/Models oleans/Proofs oleans/EthLib/Base
 cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 export PATH="$lean_bin:$PATH"
@@ -47,6 +50,7 @@ compile Expected/QuicRingTidyLinked
 compile Models/QuicRingTidyX86_64
 compile Expected/QuicRingTidyX86
 compile Expected/QuicRingTidyX86Bound
+compile Expected/QuicRingTidyX86Trace
 for name in QuicRingTidyReference QuicRingTidyLinked QuicRingTidyX86; do
     cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
     compile "Proofs/$name"
@@ -61,6 +65,10 @@ example : LinkedExecutionExpected .windowsX86 := windows_execution
 example : TightLinkedExecutionExpected .linuxX86 := linux_tight_execution
 example : TightLinkedExecutionExpected .macosX86 := macos_tight_execution
 example : TightLinkedExecutionExpected .windowsX86 := windows_tight_execution
+example : TraceExecutionExpected := trace_execution
+example : TraceNoninterferenceExpected := trace_noninterference
+#print axioms trace_execution
+#print axioms trace_noninterference
 #print axioms linux_tight_execution
 #print axioms macos_tight_execution
 #print axioms windows_tight_execution
@@ -77,7 +85,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) == 6, output
+assert len(audits) == 8, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(map(str.strip, audit.split(",")))
