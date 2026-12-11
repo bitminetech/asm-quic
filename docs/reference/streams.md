@@ -687,6 +687,7 @@ quic_ranges_remove(list, selection) -> status
 ### Reference
 
 - [Stream range deletion](../../lean/Reference/QuicRangesRemove.lean).
+- [Linked verification and runtime evidence](../formal/quic-ranges-remove.md).
 
 ## Function `quic_peer_stream`
 
