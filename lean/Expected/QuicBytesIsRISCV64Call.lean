@@ -53,7 +53,17 @@ structure Entry (load : Load .linuxRV) (k : Public) (mapping : LinuxMapping)
   readN : Equal.RISCV64.ReadGrant mapping s k.n 8
   readM : Equal.RISCV64.ReadGrant mapping s k.m 8
   stable : StableOrdinaryRAM mapping footprint (scope k)
-  equalGrant : Equal.RISCV64.Grant (k.equalKey mapping) mapping physicalAt footprint s
+  misa : s.regs.get? .misa = some 0x800000000014112d#64
+  supervisor : s.regs.get? .senvcfg = some 0#64
+  machine : s.regs.get? .menvcfg = some 0#64
+  user : s.regs.get? .cur_privilege = some .User
+  resumeEven : Sail.BitVec.access k.resume 0 = 0#1
+  outputAligned : k.output.toNat % 8 = 0
+  outputWrite : OrdinaryWordWrite s k.output (physicalAt k.output)
+  stableWord : StableWordRAM footprint
+  physicalSeparate : ∀ i, i < 8 → ¬ footprint (address (physicalAt k.output) i).toNat
+  equalGrant : mappedBytes mapping k.n 8 = mappedBytes mapping k.m 8 →
+    Equal.RISCV64.Grant (k.equalKey mapping) mapping physicalAt footprint s
 
 def ownEvent (base : Address) (i : Site)
     (read write : Option (Address × Nat) := none) : Event :=
