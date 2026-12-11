@@ -10,6 +10,9 @@ def entryPN (s : State) : Word := s.mem.read64 (w s 2)
 def entryValid (s : State) : Prop :=
   (entryCount s).toNat ≤ 12 ∧ (entryIndex s).toNat ≤ (entryCount s).toNat
 
+instance (s : State) : Decidable (entryValid s) :=
+  inferInstanceAs (Decidable (_ ≤ _ ∧ _ ≤ _))
+
 def entryActive (s : State) : Prop := entryValid s ∧ (entryIndex s).toNat < 12
 
 def adjustedCount (s : State) : Word :=
