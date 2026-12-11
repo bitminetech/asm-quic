@@ -942,9 +942,7 @@ All integer fields are little-endian. Only the first `count` received pairs are 
 
 ### Verification
 
-The [ARM64](../../lean/Proofs/QuicCrxTouchesARM64Bytes.lean), [x86-64](../../lean/Proofs/QuicCrxTouchesX86Bytes.lean) and [RV64](../../lean/Proofs/QuicCrxTouchesRISCV64Bytes.lean) theorems exhibit bounded fetched instruction executions that return status zero and produce the registered byte result. The linked helper bytes from assembly commit `ee68f4cef8ae7990cca27ed71646afed0ee9474f` match the corresponding checked ISA bytes in seven profiles (Linux ARM64, x86-64 and RV64, macOS ARM64 and x86-64, and Windows ARM64 and x86-64). The linked-byte comparison receipt has SHA-256 `52fb204588306b1afd54d6bdfb09d7778cc6ff9283689b2c2cc9d4393302b0aa`. Fresh kernel replay with Lean 4.29.1 checked all three execution theorems and reported only `propext`, `Classical.choice` and `Quot.sound`. The replay receipt has SHA-256 `8d15e76e36b591ad756ed214121d9a12531884b4a2fe9e69d7c9ef07bb59e8b6`.
-
-The candidate-free reference closure archived from `bdfacba8` has SHA-256 `98e07006784b859a809e681e782197df5039cd8bf47f173d88328707b57b9718`. All 11,220 Section 3 focused cases agree with that Lean reference, including equality at both endpoints and empty or full received sets. The Lean comparison log has SHA-256 `64043b4b6ec897374dd90cf2d3091af0edc04857250abaa25699352329576f98`. The same grid passed on Linux ARM64, x86-64 and RV64 and on macOS ARM64.
+[Baseline proof registration and replay](../formal/quic-crx-touches.md) records seven linked profiles, their caller and platform assumptions, and the Section 3 comparison against the frozen reference.
 
 ## Function `quic_conn_output`
 
