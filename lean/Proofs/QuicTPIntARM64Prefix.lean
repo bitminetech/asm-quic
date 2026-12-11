@@ -472,7 +472,7 @@ private theorem explicitTrace (base : Word) (s : State) (e : PrefixEntry base s)
   simp [traceFrom, List.range'_succ, observe, inst, stateAt, ptr, State.readReg64,
     State.setPC, State.setMem, State.writeReg64, RegFile.read, RegFile.write]
 
-private theorem lowerStackAligned (s : State) (h : s.sp.toNat % 16 = 0) :
+theorem lowerStackAligned (s : State) (h : s.sp.toNat % 16 = 0) :
     (stackBase s).toNat % 16 = 0 := by
   unfold stackBase
   rw [BitVec.toNat_sub]

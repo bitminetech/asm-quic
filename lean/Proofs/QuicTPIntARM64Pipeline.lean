@@ -18,7 +18,7 @@ private theorem atPlus (a : Word) (i j : Nat) :
     copyAt (copyAt a i) j = copyAt a (i+j) := by
   simp [copyAt, BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem stackAligned (s : State) (h : s.sp.toNat % 16 = 0) : s.spAligned = true := by
+theorem stackAligned (s : State) (h : s.sp.toNat % 16 = 0) : s.spAligned = true := by
   have mask : s.sp &&& 15#64 = 0#64 := by
     apply BitVec.eq_of_toNat_eq
     rw [BitVec.toNat_and]

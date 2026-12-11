@@ -26,7 +26,7 @@ private theorem spanShift (a dst : Word) (n : Nat) :
   refine ⟨8+j, by omega, ?_⟩
   simpa [copyAt, BitVec.ofNat_add, BitVec.add_assoc] using eq
 
-private theorem canReadCells {m t : Memory} (a : Word) (k : Nat)
+theorem canReadCells {m t : Memory} (a : Word) (k : Nat)
     (same : ∀ i, i < k → t.cells (copyAt a i) = m.cells (copyAt a i)) :
     t.canRead a k = m.canRead a k := by
   have both : t.allPerm (fun x => x.r) a k = m.allPerm (fun x => x.r) a k ∧
@@ -42,7 +42,21 @@ private theorem canReadCells {m t : Memory} (a : Word) (k : Nat)
       exact ⟨congrArg (fun b => _ && b) rest.1, congrArg (fun b => _ && b) rest.2⟩
   simp [Memory.canRead, both.1, both.2]
 
-private theorem read64Cells {m t : Memory} (a : Word)
+theorem canWriteCells {m t : Memory} (a : Word) (k : Nat)
+    (same : ∀ i, i < k → t.cells (copyAt a i) = m.cells (copyAt a i)) :
+    t.canWrite a k = m.canWrite a k := by
+  unfold Memory.canWrite
+  induction k generalizing a with
+  | zero => rfl
+  | succ k ih =>
+    have first : t.cells a = m.cells a := by simpa [copyAt] using same 0 (by omega)
+    simp only [Memory.allPerm, Memory.perm, first]
+    have rest := ih (a+1) (fun i hi => by
+      have h := same (1+i) (by omega)
+      simpa [copyAt, BitVec.ofNat_add, BitVec.add_assoc] using h)
+    exact congrArg (fun b => _ && b) rest
+
+theorem read64Cells {m t : Memory} (a : Word)
     (same : ∀ i, i < 8 → t.cells (copyAt a i) = m.cells (copyAt a i)) :
     t.read64 a = m.read64 a := by
   unfold Memory.read64 Memory.read8
