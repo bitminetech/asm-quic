@@ -13,28 +13,28 @@ set_option maxRecDepth 6000
 set_option maxHeartbeats 500000
 set_option linter.unusedSimpArgs false
 
-private theorem scratchRead {sp p : Word} {m n : Memory} (scratch : ProbeScratch sp m n)
+theorem scratchRead {sp p : Word} {m n : Memory} (scratch : ProbeScratch sp m n)
     (a : apart p 8 (sp+48) 8) (b : apart p 8 (sp+56) 8) : n.read64 p = m.read64 p := by
   induction scratch with
   | same => rfl
   | index _ _ ih => exact (write64_readOutside _ _ _ _ a).trans ih
   | result _ _ ih => exact (write64_readOutside _ _ _ _ b).trans ih
 
-private theorem scratchCanRead {sp p : Word} {m n : Memory} (scratch : ProbeScratch sp m n)
+theorem scratchCanRead {sp p : Word} {m n : Memory} (scratch : ProbeScratch sp m n)
     (allowed : m.canRead p 8 = true) : n.canRead p 8 = true := by
   induction scratch with
   | same => exact allowed
   | index _ _ ih => exact write64_canRead _ _ _ _ _ ih
   | result _ _ ih => exact write64_canRead _ _ _ _ _ ih
 
-private theorem scratchCanWrite {sp p : Word} {m n : Memory} (scratch : ProbeScratch sp m n)
+theorem scratchCanWrite {sp p : Word} {m n : Memory} (scratch : ProbeScratch sp m n)
     (allowed : m.canWrite p 8 = true) : n.canWrite p 8 = true := by
   induction scratch with
   | same => exact allowed
   | index _ _ ih => rwa [write64_canWrite]
   | result _ _ ih => rwa [write64_canWrite]
 
-private theorem scratchImage {sp base : Word} {m n : Memory} {words : List (BitVec 32)}
+theorem scratchImage {sp base : Word} {m n : Memory} {words : List (BitVec 32)}
     (scratch : ProbeScratch sp m n)
     (code : ∀ i : Fin words.length, let a := addr base i; a.toNat % 4 = 0 ∧
       m.canExec a 4 = true ∧ m.read32 a = words[i.val])
@@ -82,7 +82,7 @@ private theorem countValid (space : Space) : Quic.Space.Registered.validIndex sp
   unfold Quic.Space.Registered.validIndex
   cases space <;> decide +kernel
 
-private theorem flagsConfirmed (flags : Word) :
+theorem flagsConfirmed (flags : Word) :
     flags &&& 8#64 = 0#64 ↔ flags.getLsbD 3 = false := by
   have mask (i : Nat) (hi : i < 64) : (8#64).getLsbD i = decide (3 = i) := by
     rw [show 8#64 = BitVec.ofNat 64 (2^3) from rfl, BitVec.getLsbD_ofNat, Nat.testBit_two_pow]

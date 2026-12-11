@@ -12,10 +12,10 @@ open Quic.CloseTimer.ARM64 (frameImage frameRead statePerm subApart write64_read
 set_option maxRecDepth 6000
 set_option maxHeartbeats 6000000
 
-private def InsideFrame (s : State) (writes : List (Word × Word)) : Prop :=
+def InsideFrame (s : State) (writes : List (Word × Word)) : Prop :=
   ∀ p ∈ writes, ∃ n : Nat, n+8 ≤ 80 ∧ p.1 = frame s + BitVec.ofNat 64 n
 
-private theorem firstInside (s : State) : InsideFrame s (initialSpaceWords s) := by
+theorem firstInside (s : State) : InsideFrame s (initialSpaceWords s) := by
   intro p member
   simp only [initialSpaceWords, prefixStores, List.cons_append, List.nil_append, List.mem_cons,
     List.not_mem_nil, or_false] at member
@@ -30,7 +30,7 @@ private theorem firstInside (s : State) : InsideFrame s (initialSpaceWords s) :=
   · exact ⟨48, by decide, rfl⟩
   · exact ⟨56, by decide, rfl⟩
 
-private theorem addInside (s : State) (writes : List (Word × Word)) (i : Word)
+theorem addInside (s : State) (writes : List (Word × Word)) (i : Word)
     (inside : InsideFrame s writes) : InsideFrame s (writes ++ stackWords s i) := by
   intro p member
   rcases List.mem_append.mp member with first | second
@@ -40,11 +40,11 @@ private theorem addInside (s : State) (writes : List (Word × Word)) (i : Word)
     · exact ⟨48, by decide, rfl⟩
     · exact ⟨56, by decide, rfl⟩
 
-private theorem slotSeparate {s : State} {p : Word} {n : Nat} (sep : apart p n (frame s) 80)
+theorem slotSeparate {s : State} {p : Word} {n : Nat} (sep : apart p n (frame s) 80)
     {j : Nat} (bound : j + 8 ≤ 80) : apart p n (frame s + BitVec.ofNat 64 j) 8 := by
   simpa only [BitVec.add_zero] using subApart sep (i := 0) (j := j) (m := n) (n := 8) (by omega) bound
 
-private theorem intactImage {s : State} {base : Word} {ws : List (BitVec 32)} {writes : List (Word × Word)}
+theorem intactImage {s : State} {base : Word} {ws : List (BitVec 32)} {writes : List (Word × Word)}
     (inside : InsideFrame s writes)
     (code : ∀ i : Fin ws.length, let a := addr base i; a.toNat % 4 = 0 ∧
       s.mem.canExec a 4 = true ∧ s.mem.read32 a = ws[i.val])
@@ -58,7 +58,7 @@ private theorem intactImage {s : State} {base : Word} {ws : List (BitVec 32)} {w
   rw [eq]
   exact slotSeparate sep bound
 
-private theorem originalRead {s : State} (writes : List (Word × Word)) (address : Word)
+theorem originalRead {s : State} (writes : List (Word × Word)) (address : Word)
     (inside : InsideFrame s writes) (sep : apart address 8 (frame s) 80) :
     (applyStackWords s writes).read64 address = s.mem.read64 address := by
   unfold applyStackWords
@@ -87,7 +87,7 @@ private theorem connectionSlot (s : State) (index : Fin 3)
     subApart sep (i := (Quic.Space.Registered.result (BitVec.ofNat 64 index) + spaceLossOffset).toNat)
       (j := 0) (m := 8) (n := 80) n (by decide)
 
-private theorem frameAligned (s : State) (align : s.sp.toNat % 16 = 0) :
+theorem frameAligned (s : State) (align : s.sp.toNat % 16 = 0) :
     (frame s).toNat % 16 = 0 := by
   unfold frame
   rw [BitVec.toNat_sub]
