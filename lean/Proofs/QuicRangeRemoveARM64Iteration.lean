@@ -1,4 +1,4 @@
-import Expected.QuicRangeRemoveARM64Iteration
+import Expected.QuicRangeRemoveARM64Trace
 import Proofs.QuicRangeRemoveARM64Steps
 
 namespace Quic.RangeRemove.ARM64
@@ -54,9 +54,28 @@ theorem nextAt {base : Word} {s t u : State} {n : Nat} (site : Fin words.length)
     (rest : CountedSteps (program base) n t u) : CountedSteps (program base) (n + 1) s u :=
   CountedSteps.next (result ▸ step_instruction loaded running site pc) rest
 
+theorem nextTraceAt {base : Word} {s t u : State} {e : Event} {es : List Event}
+    (site : Fin words.length) (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + BitVec.ofNat 64 (4*site.val)) (seen : observe base s site.val = e)
+    (result : (program base).evalInst (instructions[site.val]'(by exact site.isLt)) s = t)
+    (rest : Traced base es t u) : Traced base (e::es) s u :=
+  Traced.next pc seen (result ▸ step_instruction loaded running site pc) rest
+
+theorem traced_steps {base : Word} {es : List Event} {s t : State}
+    (trace : Traced base es s t) : CountedSteps (program base) es.length s t := by
+  induction trace with
+  | nil => exact .zero _
+  | next _ _ step _ ih => exact .next step ih
+
+theorem appendTrace {base : Word} {es fs : List Event} {s t u : State}
+    (first : Traced base es s t) (rest : Traced base fs t u) : Traced base (es++fs) s u := by
+  induction first with
+  | nil => exact rest
+  | next pc seen step _ ih => exact Traced.next pc seen step (ih rest)
+
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem iteration : IterationExpected := by
+theorem iteration_traced : IterationTraceExpected := by
   intro base s image running pc more permits apart
   let next := w s 1 + 1
   let src := rangeSource s
@@ -78,39 +97,39 @@ theorem iteration : IterationExpected := by
   have im2 : HasImage base m2 := preserveImage64 im1 (fun i hi j hj => (apart i hi j hj).2) second
   obtain ⟨r0, r8, w0, w8⟩ := permits
   refine ⟨t, ?_, rfl, running, rfl, rfl, ?_, ?_⟩
-  · refine nextAt ⟨7, by decide⟩ image running pc (t := p1) ?_ ?_
+  · refine nextTraceAt ⟨7, by decide⟩ image running pc (t := p1) rfl ?_ ?_
     · change (program base).evalInst (.addSubImm .W64 .ADD (.gpr 4) (.gpr 1) 1 false) s = _
       rw [increment]
       simp [State.advancePC, State.setPC, State.writeReg64, regAt, p1, next, w, pc, BitVec.add_assoc]
-    refine nextAt ⟨8, by decide⟩ image running rfl (t := p2) ?_ ?_
+    refine nextTraceAt ⟨8, by decide⟩ image running rfl (t := p2) rfl ?_ ?_
     · change (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr 4) (.gpr 2) .LSL 0) p1 = _
       rw [compare]
       simp [p1, p2, regAt, w, State.advancePC, State.setPC, State.setPState,
         State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc]
-    refine nextAt ⟨9, by decide⟩ image running rfl (t := p3) ?_ ?_
+    refine nextTraceAt ⟨9, by decide⟩ image running rfl (t := p3) rfl ?_ ?_
     · change (program base).evalInst (.bCond .CS 32) p2 = _
       rw [skipExit base p2 next (w s 2) rfl more]
       simp [p3, p2, State.advancePC, State.setPC, BitVec.add_assoc]
-    refine nextAt ⟨10, by decide⟩ image running rfl (t := p4) ?_ ?_
+    refine nextTraceAt ⟨10, by decide⟩ image running rfl (t := p4) rfl ?_ ?_
     · change (program base).evalInst (.addSubShift .W64 .ADD (.gpr 5) (.gpr 3) (.gpr 4) .LSL 4) p3 = _
       rw [shiftedAdd]
       simp [p1, p2, p3, p4, regAt, rangeSource, src, next, w, State.advancePC, State.setPState,
         State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc]
-    refine nextAt ⟨11, by decide⟩ image running rfl (t := p5) ?_ ?_
+    refine nextTraceAt ⟨11, by decide⟩ image running rfl (t := p5) (by simp [observe, src, State.setPC, p4, regAt, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]) ?_ ?_
     · change (program base).evalInst (.ldr .W64 .X64 false (.gpr 6) (.Offset (.gpr 5) 0)) p4 = _
       have ok : p4.mem.canRead (w p4 5 + 0) 8 = true := by simpa [w, p4, regAt, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_zero, src] using r0
       rw [wordLoad base p4 6 5 0 ok]
       simp [p5, p4, regAt, first, State.advancePC, State.setPC, State.readReg64, State.writeReg64,
         RegFile.read, RegFile.write, BitVec.add_assoc]
       rfl
-    refine nextAt ⟨12, by decide⟩ image running rfl (t := p6) ?_ ?_
+    refine nextTraceAt ⟨12, by decide⟩ image running rfl (t := p6) (by simp [observe, src, State.setPC, p5, p4, regAt, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]) ?_ ?_
     · change (program base).evalInst (.ldr .W64 .X64 false (.gpr 7) (.Offset (.gpr 5) 8)) p5 = _
       have ok : p5.mem.canRead (w p5 5 + 8) 8 = true := by simpa [w, p5, p4, regAt, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, src] using r8
       rw [wordLoad base p5 7 5 8 ok]
       simp [p6, p5, p4, regAt, second, State.advancePC, State.setPC, State.readReg64, State.writeReg64,
         RegFile.read, RegFile.write, BitVec.add_assoc]
       rfl
-    refine nextAt ⟨13, by decide⟩ image running rfl (t := p7) ?_ ?_
+    refine nextTraceAt ⟨13, by decide⟩ image running rfl (t := p7) (by simp [observe, src, State.setPC, p6, p5, p4, regAt, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]) ?_ ?_
     · change (program base).evalInst (.str .X64 (.gpr 6) (.UnscaledOffset (.gpr 5) (-16))) p6 = _
       have ok : p6.mem.canWrite (w p6 5 + -16) 8 = true := by
         simpa [w, p6, p5, p4, regAt, State.readReg64, State.writeReg64, RegFile.read, RegFile.write,
@@ -119,7 +138,7 @@ theorem iteration : IterationExpected := by
       simp [p7, p6, p5, p4, regAt, memAt, m1, State.advancePC, State.setMem, State.setPC,
         State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc, BitVec.sub_eq_add_neg]
       rfl
-    refine nextAt ⟨14, by decide⟩ im1 running rfl (t := p8) ?_ ?_
+    refine nextTraceAt ⟨14, by decide⟩ im1 running rfl (t := p8) (by simp [observe, src, State.setPC, p7, p6, p5, p4, memAt, State.setMem, State.setPC, regAt, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]) ?_ ?_
     · change (program base).evalInst (.str .X64 (.gpr 7) (.UnscaledOffset (.gpr 5) (-8))) p7 = _
       have ok : p7.mem.canWrite (w p7 5 + -8) 8 = true := by
         simpa [w, p7, p6, p5, p4, regAt, memAt, m1, first, src, State.readReg64, State.writeReg64,
@@ -127,12 +146,12 @@ theorem iteration : IterationExpected := by
       rw [unscaledStore base p7 7 (-8) ok]
       simp [p8, p7, p6, p5, p4, regAt, memAt, m2, State.advancePC, State.setMem, State.setPC,
         State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc, BitVec.sub_eq_add_neg]
-    refine nextAt ⟨15, by decide⟩ im2 running rfl (t := p9) ?_ ?_
+    refine nextTraceAt ⟨15, by decide⟩ im2 running rfl (t := p9) rfl ?_ ?_
     · change (program base).evalInst (.logicalShift .W64 .ORR (.gpr 1) .xzr (.gpr 4) .LSL 0) p8 = _
       rw [moveCursor]
       simp [p9, p8, p7, p6, p5, p4, p3, p2, p1, regAt, memAt, State.advancePC, State.setPState,
         State.setMem, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc]
-    refine nextAt ⟨16, by decide⟩ im2 running rfl (t := t) ?_ (.zero _)
+    refine nextTraceAt ⟨16, by decide⟩ im2 running rfl (t := t) rfl ?_ (.nil _)
     change (program base).evalInst (.b (-36)) p9 = _
     simp [Program.evalInst, execInstWithSvc, p9, regAt, t, State.setPC, BitVec.add_assoc]
   · simp [t, p9, regAt, State.readReg64, State.writeReg64, State.setPC, RegFile.read, RegFile.write, next, w]
@@ -144,5 +163,11 @@ theorem iteration : IterationExpected := by
     change reg ≠ 7#5 at e
     simp [t, p9, p8, p7, p6, p5, p4, p3, p2, p1, regAt, memAt, State.setPC, State.setMem,
       State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, a, b, c, d, e]
+
+theorem iteration : IterationExpected := by
+  intro base s image live pc more perms apart
+  obtain ⟨t, trace, atLoop, running, mem, sp, cursor, regs⟩ :=
+    iteration_traced base s image live pc more perms apart
+  exact ⟨t, traced_steps trace, atLoop, running, mem, sp, cursor, regs⟩
 
 end Quic.RangeRemove.ARM64

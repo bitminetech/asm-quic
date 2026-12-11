@@ -1,4 +1,4 @@
-import Expected.QuicRangeRemoveARM64Exit
+import Expected.QuicRangeRemoveARM64Trace
 import Proofs.QuicRangeRemoveARM64Iteration
 
 namespace Quic.RangeRemove.ARM64
@@ -19,7 +19,7 @@ private theorem decrement (base : Word) (s : State) :
 
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem exit : ExitExpected := by
+theorem exit_traced : ExitTraceExpected := by
   intro base s image running pc done writable apart
   let next := w s 1 + 1
   let dec := w s 2 - 1
@@ -33,25 +33,25 @@ theorem exit : ExitExpected := by
   let t := p6.setPC (w s 30)
   have im : HasImage base m := preserveImage64 image apart dec
   refine ⟨t, ?_, ?_, rfl, running, rfl, rfl, ?_⟩
-  · refine nextAt ⟨7, by decide⟩ image running pc (t := p1) ?_ ?_
+  · refine nextTraceAt ⟨7, by decide⟩ image running pc (t := p1) rfl ?_ ?_
     · change (program base).evalInst (.addSubImm .W64 .ADD (.gpr 4) (.gpr 1) 1 false) s = _
       rw [increment]
       simp [State.advancePC, State.setPC, State.writeReg64, regAt, p1, next, w, pc, BitVec.add_assoc]
-    refine nextAt ⟨8, by decide⟩ image running rfl (t := p2) ?_ ?_
+    refine nextTraceAt ⟨8, by decide⟩ image running rfl (t := p2) rfl ?_ ?_
     · change (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr 4) (.gpr 2) .LSL 0) p1 = _
       rw [compare]
       simp [p1, p2, regAt, w, State.advancePC, State.setPC, State.setPState,
         State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc]
-    refine nextAt ⟨9, by decide⟩ image running rfl (t := p3) ?_ ?_
+    refine nextTraceAt ⟨9, by decide⟩ image running rfl (t := p3) rfl ?_ ?_
     · change (program base).evalInst (.bCond .CS 32) p2 = _
       rw [takeExit base p2 next (w s 2) rfl done]
       simp [p3, p2, State.setPC, BitVec.add_assoc]
-    refine nextAt ⟨17, by decide⟩ image running rfl (t := p4) ?_ ?_
+    refine nextTraceAt ⟨17, by decide⟩ image running rfl (t := p4) rfl ?_ ?_
     · change (program base).evalInst (.addSubImm .W64 .SUB (.gpr 2) (.gpr 2) 1 false) p3 = _
       rw [decrement]
       simp [p1, p2, p3, p4, dec, regAt, w, State.advancePC, State.setPC, State.setPState,
         State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc]
-    refine nextAt ⟨18, by decide⟩ image running rfl (t := p5) ?_ ?_
+    refine nextTraceAt ⟨18, by decide⟩ image running rfl (t := p5) (by simp [observe, p4, p3, p2, p1, regAt, State.setPC, State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]) ?_ ?_
     · change (program base).evalInst (.str .X64 (.gpr 2) (.Offset (.gpr 0) 72)) p4 = _
       have ok : p4.mem.canWrite (w p4 0 + 72) 8 = true := by
         simpa [w, p4, p3, p2, p1, regAt, State.setPC, State.setPState, State.readReg64,
@@ -60,12 +60,12 @@ theorem exit : ExitExpected := by
       simp [p1, p2, p3, p4, p5, m, regAt, memAt, w, State.advancePC, State.setPC,
         State.setPState, State.setMem, State.readReg64, State.writeReg64, RegFile.read,
         RegFile.write, BitVec.add_assoc]
-    refine nextAt ⟨19, by decide⟩ im running rfl (t := p6) ?_ ?_
+    refine nextTraceAt ⟨19, by decide⟩ im running rfl (t := p6) rfl ?_ ?_
     · change (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 0) 0 0) p5 = _
       rw [setStatusExec]
       simp [p5, p6, memAt, regAt, State.setPC, State.setMem, State.advancePC,
         State.writeReg64, BitVec.add_assoc]
-    refine nextAt ⟨20, by decide⟩ im running rfl (t := t) ?_ (.zero _)
+    refine nextTraceAt ⟨20, by decide⟩ im running rfl (t := t) rfl ?_ (.nil _)
     change (program base).evalInst (.ret (.gpr 30)) p6 = _
     rw [returnExec]
     simp [p1, p2, p3, p4, p5, p6, regAt, memAt, t, w, State.setPC, State.setMem,
@@ -77,5 +77,11 @@ theorem exit : ExitExpected := by
     change reg ≠ 4#5 at c
     simp [t, p6, p5, p4, p3, p2, p1, regAt, memAt, State.setPC, State.setMem,
       State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, a, b, c]
+
+theorem exit : ExitExpected := by
+  intro base s image live pc done writable apart
+  obtain ⟨t, trace, code, target, running, sp, mem, regs⟩ :=
+    exit_traced base s image live pc done writable apart
+  exact ⟨t, traced_steps trace, code, target, running, sp, mem, regs⟩
 
 end Quic.RangeRemove.ARM64
