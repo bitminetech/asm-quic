@@ -9,7 +9,7 @@ open Arm64
 open Quic.PTOPeriod.ARM64 (ptr)
 open Quic.CloseTimer.ARM64 (apartSymm subApart word_roundtrip)
 
-private theorem write64_outside (m : Memory) (p a x : Word)
+theorem write64_outside (m : Memory) (p a x : Word)
     (outside : ∀ i < 8, a ≠ p + BitVec.ofNat 64 i) :
     (m.write64 p x).cells a = m.cells a := by
   have h0 : a ≠ p := by simpa using outside 0 (by decide)
@@ -29,7 +29,7 @@ private theorem outsideSlot {a sp : Word} (outside : outsideBytes sp a 80)
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact outside _ (by omega)
 
-private theorem scratchBytes {a sp : Word} {m n : Memory} (h : ProbeScratch sp m n)
+theorem scratchBytes {a sp : Word} {m n : Memory} (h : ProbeScratch sp m n)
     (outside : outsideBytes sp a 80) : n.cells a = m.cells a := by
   induction h with
   | same => rfl
@@ -38,7 +38,7 @@ private theorem scratchBytes {a sp : Word} {m n : Memory} (h : ProbeScratch sp m
   | result _ _ ih =>
     exact (write64_outside _ _ _ _ (outsideSlot outside (offset := 56) (by decide))).trans ih
 
-private theorem writtenBytes (s : State) (words : List (Word × Word))
+theorem writtenBytes (s : State) (words : List (Word × Word))
     (inside : InsideFrame s words) {a : Word} (outside : outsideBytes (frame s) a 80) :
     (applyStackWords s words).cells a = s.mem.cells a := by
   unfold applyStackWords
