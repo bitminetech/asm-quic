@@ -250,4 +250,57 @@ theorem iteration : ChunkExpected := by
   · exact byteChunk base s
   · exact wordChunk base s
 
+theorem entry : EntryExpected := by
+  intro base s pc live img readable
+  have pc' : s.pc = site base 0 := by simpa [site, address] using pc
+  have readReg : s.mem.canRead (s.regs.read 2#5) 8 = true := readable
+  apply stepAt base s ((s.writeReg64 .x2 (s.mem.read64 (getCount s))).setPC (site base 1)) _ ⟨0, by decide⟩ img live pc'
+  · simp [instructions, Program.evalInst, execInstWithSvc, evalAddrMode, Memory.readSized,
+      checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, State.readReg64, State.writeReg,
+      State.writeReg64, State.advancePC, State.setPC, readReg, getCount, pc', pcAdvance]
+  · simp [observation, instructions, evalAddrMode, getCount, pc]
+  · exact .stop _
+
+theorem tailEntry : TailEntryExpected := by
+  intro base s pc live img small
+  let a := (s.setPState (comparison s)).setPC (site base 2)
+  have cmp : (program base).evalInst instructions[1] s = a := by
+    simp [instructions, Program.evalInst, execInstWithSvc, comparison, getCount, a,
+      evalAddSub, State.readReg, State.advancePC, State.setPC, State.setPState,
+      State.writeReg, State.writeReg64, pc, pcAdvance]
+  have flags : (comparison s).c = false := by
+    have notEnough : ¬ 8 ≤ (getCount s).toNat := by omega
+    simpa [comparison, compareFlags, notEnough] using compareCarry (getCount s) 8
+  have jump : site base 2 + 20#64 = site base 7 := by
+    change base + 8#64 + 20#64 = base + 28#64
+    bv_omega
+  have branch : (program base).evalInst instructions[2] a =
+      (s.setPState (comparison s)).setPC (site base 7) := by
+    simp [instructions, Program.evalInst, execInstWithSvc, ConditionHolds, flags,
+      a, State.setPC, State.setPState, jump]
+  apply stepAt base s a _ ⟨1, by decide⟩ img live pc cmp _ _ (by simp [observation, instructions, pc])
+  apply stepAt base a _ _ ⟨2, by decide⟩ img live rfl branch _ _ rfl
+  exact .stop _
+
+theorem returnFromTail : ReturnExpected := by
+  intro base s pc live img zero
+  let a := s.setPC (site base 12)
+  let b := (a.writeReg64 .x0 0).setPC (site base 13)
+  have z : s.readReg .W64 .x2 = 0 := zero
+  have jump : site base 7 + 20#64 = site base 12 := by
+    change base + 28#64 + 20#64 = base + 48#64
+    bv_omega
+  have branch : (program base).evalInst instructions[7] s = a := by
+    simp [instructions, Program.evalInst, execInstWithSvc, a, z, pc, jump]
+  have status : (program base).evalInst instructions[12] a = b := by
+    simp [instructions, Program.evalInst, execInstWithSvc, a, b, State.writeReg,
+      State.writeReg64, State.advancePC, State.setPC, pcAdvance]
+  have ret : (program base).evalInst instructions[13] b = (s.writeReg64 .x0 0).setPC (s.readReg64 .lr) := by
+    simp [instructions, Program.evalInst, execInstWithSvc, a, b, State.setPC,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  apply stepAt base s a _ ⟨7, by decide⟩ img live pc branch _ _ (by simp [observation, instructions, pc])
+  apply stepAt base a b _ ⟨12, by decide⟩ img live rfl status _ _ rfl
+  apply stepAt base b _ _ ⟨13, by decide⟩ img live rfl ret _ _ rfl
+  exact .stop _
+
 end Quic.Copy.ARM64
