@@ -1043,7 +1043,7 @@ END_FUNCTION quic_v3
  * s1 the connection, s2 position, s3 end, s4 space, s5 ranges, s6 count, s7 smallest so far, s8 n kept.
  */
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS
+    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -1106,10 +1106,15 @@ LOCAL_FUNCTION quic_frame_ack
     call    quic_v3
     beqz    a0, 8f
     mv      s2, a0
-4:  mv      a0, s4
-    mv      a1, s5
-    mv      a2, s8
-    ld      a3, (SC_FRAME + 24)(s10)
+4:  addi    a1, sp, (FL + V2_CALL_FRAME + SPACE_PTR_LOCALS)
+    sub     t0, s1, s9
+    sd      t0, QOA_CONN(a1)
+    sd      s4, QOA_SPACE(a1)
+    sd      s8, QOA_COUNT(a1)
+    ld      t0, (SC_FRAME + 24)(s10)
+    sd      t0, QOA_DELAY(a1)
+    mv      a0, s9
+    mv      a2, s5
     call    quic_on_ack
     mv      a0, s2
     li      a1, 0
@@ -1122,7 +1127,7 @@ LOCAL_FUNCTION quic_frame_ack
     j       9f
 8:  li      a0, 0
     li      a1, 0
-9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS
+9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
 END_FUNCTION quic_frame_ack
 
 /*

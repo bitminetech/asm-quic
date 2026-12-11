@@ -1077,7 +1077,7 @@ END_FUNCTION quic_v3
  * X25 smallest so far, X26 n kept.
  */
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS
+    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -1156,10 +1156,17 @@ LOCAL_FUNCTION quic_frame_ack
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp
-4:  mov     %r13, %rdi
-    mov     X23(%rsp), %rsi
-    mov     X26(%rsp), %rdx
-    mov     (SC_FRAME + 24)(%r14), %rcx
+4:  lea     (32 + V2_CALL_FRAME + SPACE_PTR_LOCALS)(%rsp), %rsi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, QOA_CONN(%rsi)
+    mov     %r13, QOA_SPACE(%rsi)
+    mov     X26(%rsp), %rax
+    mov     %rax, QOA_COUNT(%rsi)
+    mov     (SC_FRAME + 24)(%r14), %rax
+    mov     %rax, QOA_DELAY(%rsi)
+    mov     %r15, %rdi
+    mov     X23(%rsp), %rdx
     call    quic_on_ack
     mov     %rbp, %rax
     xor     %edx, %edx
@@ -1172,7 +1179,7 @@ LOCAL_FUNCTION quic_frame_ack
     jmp     9f
 8:  xor     %eax, %eax
     xor     %edx, %edx
-9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS
+9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS + QOA_SIZE
 END_FUNCTION quic_frame_ack
 
 /*

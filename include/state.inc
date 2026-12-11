@@ -255,6 +255,13 @@
 
 /* ---------------------------------------------------------------- Sent packets */
 
+/* quic_on_ack(state, request, ranges): docs/reference/recovery.md#function-quic_on_ack. */
+.set QOA_CONN, 0                      /* state-relative offset of a live connection */
+.set QOA_SPACE, 8                     /* packet number space */
+.set QOA_COUNT, 16                    /* number of inclusive range pairs */
+.set QOA_DELAY, 24                    /* decoded ACK delay in microseconds */
+.set QOA_SIZE, 32
+
 /* quic_detect_loss(state, request): docs/reference/recovery.md#function-quic_detect_loss. */
 .set QDL_CONN, 0                      /* state-relative offset of a live connection */
 .set QDL_SPACE, 8                     /* packet number space */

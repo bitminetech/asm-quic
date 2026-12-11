@@ -479,8 +479,8 @@ END_FUNCTION quic_ref_stream
 /* ---------------------------------------------------------------- Acknowledgements */
 
 /*
- * quic_on_ack(space, ranges, n, ack_delay): an ACK frame of the space: n
- * ranges (smallest, largest), largest first; ack_delay in microseconds. The
+ * quic_on_ack(state, request, ranges): accepted ACK with connection offset,
+ * space, range count and delay in request. Ranges are largest first. The
  * records and persistent history it covers are marked before loss detection.
  * A newly acknowledged largest packet supplies the RTT sample when any newly
  * acknowledged packet elicited an ACK. Detected losses precede ACK growth.
@@ -494,10 +494,13 @@ END_FUNCTION quic_ref_stream
 .set OA_FRAME, 48
 LOCAL_FUNCTION quic_on_ack
     ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS, OA_FRAME
-    mv      s2, a0
-    mv      s3, a1
-    mv      s4, a2
-    mv      s5, a3
+    mv      s9, a0
+    ld      s1, QOA_CONN(a1)
+    add     s1, s9, s1
+    ld      s2, QOA_SPACE(a1)
+    mv      s3, a2
+    ld      s4, QOA_COUNT(a1)
+    ld      s5, QOA_DELAY(a1)
     li      s7, 0
     beqz    s4, 9f
     ld      t0, C_FLAGS(s1)
