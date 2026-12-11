@@ -51,6 +51,11 @@ private theorem slots (m : Mem) (sp value dest resume : Val) :
   · rw [readApart _ _ 80 0 _ (by omega) (by omega),
         readApart _ _ 80 104 _ (by omega) (by omega), read_write_word]
 
+theorem writer_slots (m : Mem) (sp value dest resume : Val) :
+    let saved := writerSetupMem m sp value dest resume
+    saved.readSize .q (sp+64) = value ∧ saved.readSize .q (sp+72) = 8 ∧
+    saved.readSize .q (sp - 8) = resume := slots m sp value dest resume
+
 private theorem retainsWriter (base : Val) (stage : Fin 3) (s : Cpu) (e : WriterCallEntry base stage s) :
     Quic.Vput.X86_64.memoryImage (writerBase base)
       (writerSetupMem s.mem s.regs.rsp s.regs.rsi s.regs.rdi (address base (writerSetupOffset stage+39))) =
