@@ -292,4 +292,36 @@ def FramedExpected : Prop :=
     ∃ n out, Replay p.state n out ∧ n ≤ 7 * (p.remaining map).toNat + 9 ∧
       out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ Snapshot p map physicalAt out ∧ RegistersPreserved p.state out
 
+def loopEvents (entry src dst : Address) (count : Nat) (eight : Bool) : List Event :=
+  let width := if eight then 8 else 1
+  if width ≤ count then
+    iterationEvents entry src dst eight ++
+      loopEvents entry (src + BitVec.ofNat 64 width) (dst + BitVec.ofNat 64 width) (count - width) eight
+  else if eight then
+    ⟨entry + 12, none, none⟩ :: loopEvents entry src dst count false
+  else
+    [⟨entry + 28, none, none⟩, ⟨entry + 46, none, none⟩, ⟨entry + 48, none, none⟩]
+termination_by 2 * count + if eight then 1 else 0
+decreasing_by
+  · cases eight <;> simp_all <;> omega
+  · simp_all
+
+def entryEvents (p : EntryInput) : List Event :=
+  [⟨p.entry, some (p.countPointer, 8), none⟩, ⟨p.entry + 2, none, none⟩,
+    ⟨p.entry + 6, none, none⟩, ⟨p.entry + 8, none, none⟩] ++
+    if p.eight then [⟨p.entry + 10, none, none⟩] else []
+
+def callEvents (p : EntryInput) (map : LinuxMapping) : List Event :=
+  entryEvents p ++ loopEvents p.entry p.src p.dst (p.remaining map).toNat p.eight
+
+def ObservedCallExpected : Prop :=
+  ∀ p map physicalAt target, EntryReady p map →
+    Sail.BitVec.access target 0 = 0#1 →
+    LoopGrants map physicalAt (p.start map physicalAt) p.eight target →
+    DestinationPlacement p map physicalAt →
+    let events := callEvents p map
+    ∃ out, ObservedReplay p.state events out ∧ events.length ≤ 7 * (p.remaining map).toNat + 9 ∧
+      out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧
+      Snapshot p map physicalAt out ∧ RegistersPreserved p.state out
+
 end Quic.Copy.RISCV64
