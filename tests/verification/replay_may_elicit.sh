@@ -71,3 +71,18 @@ if [[ "$isa" = arm64 ]]; then
   leanchecker --fresh Proofs.QuicMayElicitARM64Prefix
   printf 'PASS fresh ARM64 fetched admission prefix replay\n'
 fi
+
+if [[ "$isa" = x86_64 ]]; then
+  x86_seal="$root/trusted/may-elicit-x86-frame-expected-7284f0b/source.tar"
+  printf '%s  %s\n' b75442a39f42f08c24732a722c5f8507d00154bd1cf31035837035fc85852c24 "$x86_seal" |
+    sha256sum -c -
+  tar -xf "$x86_seal" -C "$work/source"
+  cd "$work/source/lean"
+  lean -o "$LEAN_PATH/Expected/QuicMayElicitX86Frame.olean" Expected/QuicMayElicitX86Frame.lean
+  printf '%s  %s\n' 63ee02c2ba1798e7540173f01f463bef892b4b74d646cf63c388b3a175f8a480 \
+    "$LEAN_PATH/Expected/QuicMayElicitX86Frame.olean" | sha256sum -c -
+  cd "$candidate/lean"
+  lean -o "$LEAN_PATH/Proofs/QuicMayElicitX86Prefix.olean" Proofs/QuicMayElicitX86Prefix.lean
+  leanchecker --fresh Proofs.QuicMayElicitX86Prefix
+  printf 'PASS fresh x86-64 fetched admission prefix replay\n'
+fi

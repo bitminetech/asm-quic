@@ -48,7 +48,14 @@ and call the ring helper with the checked continuation in the link register.
 This proof also establishes preservation of the prefix instruction bytes
 across the stack writes, under the static frame and code separation premise.
 
-The gate suffix, the x86-64 and RV64GC prefixes, and the enclosing callers
+The [x86-64 prefix proof](../../lean/Proofs/QuicMayElicitX86Prefix.lean)
+executes the eight fetched instructions from the shared x86-64 prefix under
+its [entry requirements](../../lean/Expected/QuicMayElicitX86Frame.lean).
+It preserves the connection pointer, places the nested output pointer in
+the second argument register, and checks the complete frame writes,
+including the continuation pushed by the direct call.
+
+The gate suffix, the RV64GC prefix, and the enclosing callers
 still need fetched-execution proofs. Full composition must establish the
 ring entry premises from the gate's ABI entry, source the decision words
 from the declared buffers, preserve the ABI and prove the complete trace. The linked checks cover the assembly bytes and direct transfers.
@@ -120,3 +127,9 @@ sealed source at `c935379`. Its source archive SHA-256 is
 `e451cf28b540d2d1016d43875f1631e9066ecd934522bcaef7a453c1de5f68be`, and
 `QuicMayElicitARM64Frame.olean` has SHA-256
 `df8126e2145ef7b07c0ec31749193fb01583abbcba1a42f1790588892fd76798`.
+
+The x86-64 prefix separately passed fresh replay from the independently
+sealed source at `7284f0b`. Its source archive SHA-256 is
+`b75442a39f42f08c24732a722c5f8507d00154bd1cf31035837035fc85852c24`, and
+`QuicMayElicitX86Frame.olean` has SHA-256
+`63ee02c2ba1798e7540173f01f463bef892b4b74d646cf63c388b3a175f8a480`.
