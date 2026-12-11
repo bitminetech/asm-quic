@@ -1295,35 +1295,49 @@ quic_conn_index(conn) -> index
 
 ## Function `quic_conn_at`
 
-Gives the connection slot of an index.
+Finds the state-relative byte offset of a connection slot.
 
 ### Signature
 
 ```
-quic_conn_at(index) -> conn
+quic_conn_at(table_offset, index, slot_offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `index` | input | u64 |
+| `table_offset` | input | Aligned little-endian u64 |
+| `index` | input | Aligned little-endian u64 |
+| `slot_offset` | output | Aligned little-endian u64 |
 
-### Function never
+### Returns
 
-- Makes an OS call.
+- `0` for each valid call.
+
+### Caller must
+
+- Supply the connection table offset from a well-formed state and an index below its connection slot count.
+- Keep the table and its complete slots within the state extent.
+- Lend readable input words and an exclusive output word disjoint from state, inputs, code and the callee's stack.
+
+### Function does
+
+- Writes the table offset plus 2520 times the index into the output word.
+- Preserves memory outside the output word.
+- Returns after a fixed instruction sequence.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 including the return address, and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_conn_at`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `index`.
+- Role L0.
+- Local symbol `quic_conn_at`.
+- Uses the core ABI in Section 6 of ARCHITECTURE.md.
+- Receives `table_offset`, `index` and `slot_offset` as pointers in that order.
+- The caller adds the resulting offset to its preserved state base before accessing the slot.
 
 ## Function `quic_stream_at`
 

@@ -162,7 +162,7 @@ END_FUNCTION quic_space
  * bytes at dcid, or 0. Our IDs are 8 bytes: the slot index first.
  */
 LOCAL_FUNCTION quic_conn_find
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     mov     x19, x0
     cmp     x1, #8
     b.ne    8f
@@ -171,7 +171,7 @@ LOCAL_FUNCTION quic_conn_find
     cmp     x9, x10
     b.hs    8f
     mov     x0, x9
-    bl      quic_conn_at
+    CONN_PTR
     ldr     w9, [x0, #C_USED]
     cbz     w9, 8f
     ldr     x9, [x0, #C_LCID]
@@ -183,7 +183,7 @@ LOCAL_FUNCTION quic_conn_find
     b.eq    8f
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_conn_find
 
 /*
@@ -192,7 +192,7 @@ END_FUNCTION quic_conn_find
  * x19 dcid, x20 n, x21 socket, x22 addr, x23 index, x24 the connection.
  */
 LOCAL_FUNCTION quic_conn_find_odcid
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
@@ -202,7 +202,7 @@ LOCAL_FUNCTION quic_conn_find_odcid
     cmp     x23, x9
     b.hs    8f
     mov     x0, x23
-    bl      quic_conn_at
+    CONN_PTR
     mov     x24, x0
     add     x23, x23, #1
     ldr     w9, [x24, #C_USED]
@@ -228,7 +228,7 @@ LOCAL_FUNCTION quic_conn_find_odcid
     mov     x0, x24
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_conn_find_odcid
 
 /* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */

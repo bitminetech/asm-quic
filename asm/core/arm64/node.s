@@ -547,13 +547,13 @@ END_FUNCTION quic_on_close
  * x20 index, x19 the connection.
  */
 LOCAL_FUNCTION quic_connections
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     mov     x20, #0
 1:  ldr     x9, [x27, #ST_CONN_COUNT]
     cmp     x20, x9
     b.hs    9f
     mov     x0, x20
-    bl      quic_conn_at
+    CONN_PTR
     mov     x19, x0
     add     x20, x20, #1
     ldr     w9, [x19, #C_USED]
@@ -572,7 +572,7 @@ LOCAL_FUNCTION quic_connections
 2:  bl      quic_conn_output
 3:  bl      quic_conn_deadline
     b       1b
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_connections
 
 /*

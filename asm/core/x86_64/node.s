@@ -530,12 +530,12 @@ END_FUNCTION quic_on_close
  * rbp index, rbx the connection.
  */
 LOCAL_FUNCTION quic_connections
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     xor     %ebp, %ebp
 1:  cmp     ST_CONN_COUNT(%r15), %rbp
     jae     9f
     mov     %rbp, %rdi
-    call    quic_conn_at
+    CONN_PTR
     mov     %rax, %rbx
     inc     %rbp
     cmpl    $0, C_USED(%rbx)
@@ -552,7 +552,7 @@ LOCAL_FUNCTION quic_connections
 2:  call    quic_conn_output
 3:  call    quic_conn_deadline
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_connections
 
 /*

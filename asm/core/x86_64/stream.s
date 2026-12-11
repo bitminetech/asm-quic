@@ -60,10 +60,11 @@ END_FUNCTION quic_stream_new
  * its connection, and the slot is free. rbp stream, r12 its connection, r13 its index.
  */
 LOCAL_FUNCTION quic_stream_free
+    /* The connection and stream lookups reuse the same two frame words. */
     ENTER   STREAM_PTR_LOCALS
     mov     %rdi, %rbp
     mov     S_CONN(%rbp), %rdi
-    call    quic_conn_at
+    CONN_PTR
     mov     %rax, %r12
 1:  mov     S_Q_HEAD(%rbp), %rdi
     test    %rdi, %rdi

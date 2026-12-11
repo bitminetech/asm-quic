@@ -371,13 +371,18 @@ LOCAL_FUNCTION quic_conn_index
     ret
 END_FUNCTION quic_conn_index
 
-/* quic_conn_at(index) -> the connection slot of an index. A leaf. */
+/* Map a connection table offset and index to a state-relative slot offset.
+ * All three operands are pointers to u64 words.
+ */
 LOCAL_FUNCTION quic_conn_at
     UNWIND_END_PROLOGUE
-    ldr     x1, [x27, #ST_CONN_OFF]
-    add     x1, x27, x1
-    mov     x2, #C_SIZE
-    madd    x0, x0, x2, x1
+    ldr     x3, [x1]
+    ldr     x4, [x0]
+    mov     x5, #C_SIZE
+    mul     x3, x3, x5
+    add     x3, x3, x4
+    str     x3, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION quic_conn_at
 

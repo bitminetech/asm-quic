@@ -424,14 +424,22 @@ LOCAL_FUNCTION quic_conn_index
     ret
 END_FUNCTION quic_conn_index
 
-/* quic_conn_at(index) -> the connection slot of an index. A leaf. */
+/* Map a connection table offset and index to a state-relative slot offset.
+ * All three operands are pointers to u64 words.
+ */
+.if C_SIZE % 8
+.error "quic_conn_at scaling requires an 8-byte stride multiple"
+.endif
 LOCAL_FUNCTION quic_conn_at
     UNWIND_END_PROLOGUE
-    ld      a1, ST_CONN_OFF(s9)
-    add     a1, s9, a1
-    li      a2, C_SIZE
-    mul     a0, a0, a2
-    add     a0, a0, a1
+    ld      a3, 0(a1)
+    ld      a4, 0(a0)
+    li      a5, (C_SIZE / 8)
+    mul     a3, a3, a5
+    slli    a3, a3, 3
+    add     a3, a3, a4
+    sd      a3, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION quic_conn_at
 

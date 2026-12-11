@@ -179,6 +179,18 @@
     lea     (%r15,%rax), %rax
 .endm
 
+/* Lend the connection index and result words in the caller frame. */
+.set CONN_PTR_LOCALS, 16
+.macro CONN_PTR
+    mov     %rdi, 32(%rsp)
+    lea     ST_CONN_OFF(%r15), %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    quic_conn_at
+    mov     40(%rsp), %rax
+    lea     (%r15,%rax), %rax
+.endm
+
 /* Reserve COPY_LOCALS after the caller's existing locals. The first word is
  * the length input. The second is the caller's next destination cursor.
  * Fixed-alignment argument bases are required at the function boundary.

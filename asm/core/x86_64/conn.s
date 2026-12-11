@@ -156,14 +156,14 @@ END_FUNCTION quic_space
  * bytes at dcid, or 0. Our IDs are 8 bytes: the slot index first.
  */
 LOCAL_FUNCTION quic_conn_find
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     mov     %rdi, %rbx
     cmp     $8, %rsi
     jne     8f
     movzwl  (%rbx), %edi
     cmp     ST_CONN_COUNT(%r15), %rdi
     jae     8f
-    call    quic_conn_at
+    CONN_PTR
     mov     %rax, %rbp
     cmpl    $0, C_USED(%rbp)
     je      8f
@@ -175,7 +175,7 @@ LOCAL_FUNCTION quic_conn_find
     mov     %rbp, %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_conn_find
 
 /*
@@ -184,7 +184,7 @@ END_FUNCTION quic_conn_find
  * rbx dcid, rbp n, r12 socket, r13 addr, X23 index, X24 the connection.
  */
 LOCAL_FUNCTION quic_conn_find_odcid
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -193,7 +193,7 @@ LOCAL_FUNCTION quic_conn_find_odcid
 1:  mov     X23(%rsp), %rdi
     cmp     ST_CONN_COUNT(%r15), %rdi
     jae     8f
-    call    quic_conn_at
+    CONN_PTR
     mov     %rax, X24(%rsp)
     incq    X23(%rsp)
     cmpl    $0, C_USED(%rax)
@@ -220,7 +220,7 @@ LOCAL_FUNCTION quic_conn_find_odcid
     mov     X24(%rsp), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_conn_find_odcid
 
 /* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */

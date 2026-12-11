@@ -260,6 +260,18 @@
     add     a0, s9, a0
 .endm
 
+/* Lend the connection index and result words in the caller frame. */
+.set CONN_PTR_LOCALS, 16
+.macro CONN_PTR
+    sd      a0, FL(sp)
+    addi    a0, s9, ST_CONN_OFF
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    quic_conn_at
+    ld      a0, (FL + 8)(sp)
+    add     a0, s9, a0
+.endm
+
 /* Reserve COPY_LOCALS after the caller's existing locals. The first word is
  * the length input. The second is the caller's next destination cursor.
  * Fixed-alignment argument bases are required at the function boundary.

@@ -531,12 +531,12 @@ END_FUNCTION quic_on_close
  * s2 index, s1 the connection.
  */
 LOCAL_FUNCTION quic_connections
-    ENTER   0
+    ENTER   CONN_PTR_LOCALS
     li      s2, 0
 1:  ld      t0, ST_CONN_COUNT(s9)
     bgeu    s2, t0, 9f
     mv      a0, s2
-    call    quic_conn_at
+    CONN_PTR
     mv      s1, a0
     addi    s2, s2, 1
     lwu     t0, C_USED(s1)
@@ -555,7 +555,7 @@ LOCAL_FUNCTION quic_connections
 2:  call    quic_conn_output
 3:  call    quic_conn_deadline
     j       1b
-9:  LEAVE   0
+9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_connections
 
 /*

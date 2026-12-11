@@ -57,10 +57,11 @@ END_FUNCTION quic_stream_new
  * its connection, and the slot is free.
  */
 LOCAL_FUNCTION quic_stream_free
+    /* The connection and stream lookups reuse the same two frame words. */
     ENTER   STREAM_PTR_LOCALS
     mv      s2, a0
     ld      a0, S_CONN(s2)
-    call    quic_conn_at
+    CONN_PTR
     mv      s3, a0
 1:  ld      a0, S_Q_HEAD(s2)
     beqz    a0, 2f

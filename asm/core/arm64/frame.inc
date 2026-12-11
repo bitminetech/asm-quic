@@ -143,6 +143,18 @@
     add     x0, x27, x0
 .endm
 
+/* Lend the connection index and result words in the caller frame. */
+.set CONN_PTR_LOCALS, 16
+.macro CONN_PTR
+    str     x0, [sp, #96]
+    add     x0, x27, #ST_CONN_OFF
+    add     x1, sp, #96
+    add     x2, sp, #104
+    bl      quic_conn_at
+    ldr     x0, [sp, #104]
+    add     x0, x27, x0
+.endm
+
 /* Reserve COPY_LOCALS after the caller's existing locals. The first word is
  * the length input. The second is the caller's next destination cursor.
  * Fixed-alignment argument bases are required at the function boundary.
