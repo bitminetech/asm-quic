@@ -464,13 +464,38 @@ quic_history_reserve(state, request) -> status
 
 ### Development verification
 
-- The portable result and rollback requirements are in
-  [QuicHistoryReserveContract.lean](../../lean/Expected/QuicHistoryReserveContract.lean).
-- The linked function-entry images cover ARM64 and x86-64 on Linux, Windows and macOS
-  and RV64GC on Linux. The boundary has no incoming production caller at this build.
-  [QuicHistoryReserveImages.lean](../../lean/Models/QuicHistoryReserveImages.lean)
-- The seven-profile Section 8 `equal` proof remains open, including the linked
-  `quic_heap_alloc` and `quic_heap_free` contracts.
+The [portable contract](../../lean/Expected/QuicHistoryReserveContract.lean)
+states the capacity, allocator and rollback requirements. The
+[reference proofs](../../lean/Proofs/QuicHistoryReserveReference.lean) show
+that the sorted scan keeps the required stable suffix, including every
+qualifying RTT timestamp and every acknowledged entry strictly inside a
+possible persistent congestion interval.
+
+The [linked images](../../lean/Models/QuicHistoryReserveImages.lean) pin
+assembly commit `1bf96bd4fcd83636d284ad519db25e6c1527e99a` across ARM64 and
+x86-64 on Linux, Windows and macOS and RV64GC on Linux. The linked audit
+identified the incoming call from `quic_datagram` and the two outgoing
+calls to `quic_heap_alloc` and `quic_heap_free`.
+
+| ISA | Checked execution scope |
+|---|---|
+| ARM64 | The linked flag gate, timestamp load, wrapped ring step and inclusive history scan. Compaction, descriptor stores and both return epilogues under their memory and ABI premises. [Scan](../../lean/Proofs/QuicHistoryReserveARM64Scan.lean), [compaction and publication](../../lean/Proofs/QuicHistoryReserveARM64Copy.lean), [returns](../../lean/Proofs/QuicHistoryReserveARM64Failure.lean). |
+| x86-64 | Fetched inclusive cutoff, copy count guard and one entry transfer with executable image preservation. [Scan](../../lean/Proofs/QuicHistoryReserveX86Scan.lean), [copy](../../lean/Proofs/QuicHistoryReserveX86Copy.lean). |
+| RV64GC | Fetched inclusive cutoff retirement and allocator call fetch, decode and destinations in the pinned Sail ordinary-RAM model. [Fetch](../../lean/Proofs/QuicHistoryReserveRISCV64Fetch.lean). |
+
+Lean 4.29.1 checked these scopes with the pinned ISA libraries. The
+scoped axiom audit reports only `propext`, `Classical.choice` and
+`Quot.sound`. Its SHA-256 is
+`b26dbbf2ce4cf62329df1fab63885252b71dfc8e6cb706102752cc32822ce9ee`.
+The [focused vectors](../../tests/verification/quic_history_reserve_vectors.c)
+exercise unset and later first RTT timestamps, equal send times in different
+spaces, stable in-place compaction, replacement, and byte-for-byte failure
+rollback. They passed on macOS ARM64 with the exact core text.
+
+The seven-profile Section 8 `equal` proof remains open. It still needs
+whole-entry execution, admitted memory and ownership obligations,
+callee proofs for the exact linked heap routines, and integrated
+termination, confidentiality and caller commit propagation.
 
 ## Function `quic_record_sent`
 

@@ -24,7 +24,7 @@ def copyInstructions : List Instr :=
   [readWord .rax 0 3, readWord .rdx 8 4, readWord .r8 16 4,
     writeWord .rax 0 3, writeWord .rdx 8 4, writeWord .r8 16 4]
 
-def copyOffsets : List Nat := [348, 351, 355, 359, 362, 366]
+def copyOffsets : List Nat := [332, 335, 339, 343, 346, 350]
 
 theorem copy_instructions :
     copyOffsets.map (fun i => decodeCopy (Linked.x86Bytes.drop i)) =
@@ -122,10 +122,10 @@ inductive CopySteps (base : Val) : List Nat → Cpu → Cpu → Prop where
       CopySteps base (index :: indices) before after
 
 theorem fetched_copy (base : Val) (s : Cpu) (running : s.ms = none)
-    (pc : s.rip = base + 348) (image : memoryImage base s.mem = Linked.x86Bytes)
+    (pc : s.rip = base + 332) (image : memoryImage base s.mem = Linked.x86Bytes)
     (disjoint : ∀ i < 24, ∀ j < Linked.x86Bytes.length,
       s.regs.rdi + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
-    ∃ out, CopySteps base copyOffsets s out ∧ out.rip = base + 370 ∧
+    ∃ out, CopySteps base copyOffsets s out ∧ out.rip = base + 354 ∧
       out.mem = copyMemory s.mem s.regs.rsi s.regs.rdi ∧ out.ms = none ∧
       out.regs.rsi = s.regs.rsi ∧ out.regs.rdi = s.regs.rdi ∧
       out.regs.rcx = s.regs.rcx ∧ memoryImage base out.mem = Linked.x86Bytes := by
@@ -147,12 +147,12 @@ theorem fetched_copy (base : Val) (s : Cpu) (running : s.ms = none)
     store d .rdx 8 4 (by rw [ed, ec, eb, ea]; exact running)
   have eu : out = { e with mem := e.mem.writeSize .q (e.regs.rdi + 16) (e.regs.get .r8), rip := e.rip + 4 } :=
     store e .r8 16 4 (by rw [ee, ed, ec, eb, ea]; exact running)
-  have atA : a.rip = base + 351 := by rw [ea, Cpu.setRip, pc, BitVec.add_assoc]; rfl
-  have atB : b.rip = base + 355 := by rw [eb, Cpu.setRip, atA, BitVec.add_assoc]; rfl
-  have atC : c.rip = base + 359 := by rw [ec, Cpu.setRip, atB, BitVec.add_assoc]; rfl
-  have atD : d.rip = base + 362 := by rw [ed]; change c.rip + 3 = _; rw [atC, BitVec.add_assoc]; rfl
-  have atE : e.rip = base + 366 := by rw [ee]; change d.rip + 4 = _; rw [atD, BitVec.add_assoc]; rfl
-  have atOut : out.rip = base + 370 := by rw [eu]; change e.rip + 4 = _; rw [atE, BitVec.add_assoc]; rfl
+  have atA : a.rip = base + 335 := by rw [ea, Cpu.setRip, pc, BitVec.add_assoc]; rfl
+  have atB : b.rip = base + 339 := by rw [eb, Cpu.setRip, atA, BitVec.add_assoc]; rfl
+  have atC : c.rip = base + 343 := by rw [ec, Cpu.setRip, atB, BitVec.add_assoc]; rfl
+  have atD : d.rip = base + 346 := by rw [ed]; change c.rip + 3 = _; rw [atC, BitVec.add_assoc]; rfl
+  have atE : e.rip = base + 350 := by rw [ee]; change d.rip + 4 = _; rw [atD, BitVec.add_assoc]; rfl
+  have atOut : out.rip = base + 354 := by rw [eu]; change e.rip + 4 = _; rw [atE, BitVec.add_assoc]; rfl
   have imageA : memoryImage base a.mem = Linked.x86Bytes := by rw [ea]; exact image
   have imageB : memoryImage base b.mem = Linked.x86Bytes := by rw [eb]; exact imageA
   have imageC : memoryImage base c.mem = Linked.x86Bytes := by rw [ec]; exact imageB
@@ -178,12 +178,12 @@ theorem fetched_copy (base : Val) (s : Cpu) (running : s.ms = none)
       (loaded : memoryImage base state.mem = Linked.x86Bytes)
       (fixed : decodeCopy (Linked.x86Bytes.drop index) = some instr) :
       decodeCopy ((memoryImage base state.mem).drop index) = some instr := by rwa [loaded]
-  have p0 := decoded 348 s (readWord .rax 0 3) image (by decide +kernel)
-  have p1 := decoded 351 a (readWord .rdx 8 4) imageA (by decide +kernel)
-  have p2 := decoded 355 b (readWord .r8 16 4) imageB (by decide +kernel)
-  have p3 := decoded 359 c (writeWord .rax 0 3) imageC (by decide +kernel)
-  have p4 := decoded 362 d (writeWord .rdx 8 4) imageD (by decide +kernel)
-  have p5 := decoded 366 e (writeWord .r8 16 4) imageE (by decide +kernel)
+  have p0 := decoded 332 s (readWord .rax 0 3) image (by decide +kernel)
+  have p1 := decoded 335 a (readWord .rdx 8 4) imageA (by decide +kernel)
+  have p2 := decoded 339 b (readWord .r8 16 4) imageB (by decide +kernel)
+  have p3 := decoded 343 c (writeWord .rax 0 3) imageC (by decide +kernel)
+  have p4 := decoded 346 d (writeWord .rdx 8 4) imageD (by decide +kernel)
+  have p5 := decoded 350 e (writeWord .r8 16 4) imageE (by decide +kernel)
   have copied : out.mem = copyMemory s.mem s.regs.rsi s.regs.rdi := copy_memory s running
   refine ⟨out, .next pc p0 (.next atA p1 (.next atB p2 (.next atC p3
     (.next atD p4 (.next atE p5 (.done out)))))), atOut, copied, ?_, ?_, ?_, ?_, ?_⟩
@@ -214,15 +214,15 @@ def decodeCopyGuard : List UInt8 → Option Instr
 /-- The exact x86-64 count guard exits before any history load when RCX is
 zero. The undefined AF output has no effect on the choice. -/
 theorem fetched_copy_guard (base : Val) (s : Cpu) (running : s.ms = none)
-    (pc : s.rip = base + 343) (image : memoryImage base s.mem = Linked.x86Bytes)
-    (validJump : canonical (base + 383) = true) :
+    (pc : s.rip = base + 327) (image : memoryImage base s.mem = Linked.x86Bytes)
+    (validJump : canonical (base + 367) = true) :
     let tested := step testCount s
     let out := step jumpEmpty tested
-    decodeCopyGuard ((memoryImage base s.mem).drop 343) = some testCount ∧
-      tested.rip = base + 346 ∧
-      decodeCopyGuard ((memoryImage base tested.mem).drop 346) = some jumpEmpty ∧
+    decodeCopyGuard ((memoryImage base s.mem).drop 327) = some testCount ∧
+      tested.rip = base + 330 ∧
+      decodeCopyGuard ((memoryImage base tested.mem).drop 330) = some jumpEmpty ∧
       out.mem = s.mem ∧ out.regs = s.regs ∧ out.ms = none ∧
-      out.rip = (if s.regs.rcx = 0 then base + 383 else base + 348) := by
+      out.rip = (if s.regs.rcx = 0 then base + 367 else base + 332) := by
   dsimp only
   let staged := s.undefBit
   let tested := (staged.2.setFlags (Flags.logic .q s.regs.rcx staged.1 s.flags)).setRip (s.rip + 3)
@@ -232,14 +232,14 @@ theorem fetched_copy_guard (base : Val) (s : Cpu) (running : s.ms = none)
       Cpu.readOperand, Cpu.getReg, wellFormed2, Operand.isMem, Regs.get, Value.trunc,
       Size.mask, full, BitVec.and_self]
   rw [effect]
-  have atTested : tested.rip = base + 346 := by
+  have atTested : tested.rip = base + 330 := by
     change s.rip + 3 = _
     rw [pc, BitVec.add_assoc]
     rfl
-  have next : tested.rip + 2#64 = base + 348#64 := by
+  have next : tested.rip + 2#64 = base + 332#64 := by
     rw [atTested, BitVec.add_assoc]
     rfl
-  have target : base + 348#64 + 35#64 = base + 383#64 := by
+  have target : base + 332#64 + 35#64 = base + 367#64 := by
     rw [BitVec.add_assoc]
     rfl
   have live : tested.ms = none := by
@@ -250,12 +250,12 @@ theorem fetched_copy_guard (base : Val) (s : Cpu) (running : s.ms = none)
     apply Bool.eq_iff_iff.mpr
     simp only [beq_iff_eq, decide_eq_true_eq]
   have jump : step jumpEmpty tested =
-      tested.setRip (if s.regs.rcx = 0 then base + 383 else base + 348) := by
+      tested.setRip (if s.regs.rcx = 0 then base + 367 else base + 332) := by
     change (if tested.stopped then tested else
       if Cc.e.eval tested.flags then tested.setRipChecked (tested.rip + 2#64 + 35#64)
       else tested.setRip (tested.rip + 2#64)) = _
-    have valid : canonical (base + 383#64) = true := validJump
-    change _ = tested.setRip (if s.regs.rcx = 0#64 then base + 383 else base + 348)
+    have valid : canonical (base + 367#64) = true := validJump
+    change _ = tested.setRip (if s.regs.rcx = 0#64 then base + 367 else base + 332)
     simp only [Cpu.stopped, live, Option.isSome_none, Bool.false_eq_true, if_false, flags,
       decide_eq_true_eq, next]
     by_cases zero : s.regs.rcx = 0#64
@@ -285,7 +285,7 @@ def decodeCopyAdvance : List UInt8 → Option Instr
   | _ => none
 
 theorem copy_advance_instructions :
-    [370, 374, 378, 381].map (fun i => decodeCopyAdvance (Linked.x86Bytes.drop i)) =
+    [354, 358, 362, 365].map (fun i => decodeCopyAdvance (Linked.x86Bytes.drop i)) =
       [advanceSource, advanceDestination, decrementCount, jumpBack].map some := by
   decide +kernel
 
