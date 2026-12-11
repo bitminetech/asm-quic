@@ -46,11 +46,11 @@ loaded leaf instructions and the RISC-V Sail decode, instruction
 partition, and fetch extent. The exported Lean bytes matched all three
 sealed leaf images. [Decode replay](../../tests/verification/replay_range_insert_decode.sh)
 
-The additional fetched ARM64 iteration theorem checks the nine
-instructions for one reverse copy, the two reads, two writes, cursor
-decrement and back edge, and the register frame at the loop head. The
-RISC-V mapped-fetch theorem checks actual Sail fetch and expansion when
-the stable RAM mapping supplies the required granules.
+The additional fetched ARM64 theorems cover argument validation, both
+return statuses, full-array discard, one reverse-copy iteration, and the
+final singleton and count stores. The RISC-V mapped-fetch theorem checks
+actual Sail fetch and expansion when the stable RAM mapping supplies the
+required granules.
 [Extended replay](../../tests/verification/replay_range_insert_extended.sh)
 
 ## Runtime
