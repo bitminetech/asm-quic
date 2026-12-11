@@ -1317,6 +1317,11 @@ quic_handle(state, table, stride, slot, handle) -> status
 
 - [Lean reference](../../lean/Reference/QuicHandle.lean) based on the pinned connection and stream layouts in this document and `include/state.inc`.
 
+### Proofs
+
+- `equal` covers both valid table layouts, the full generation word, output bytes, memory footprint and return convention. Expected statements cover [x86-64](../../lean/Expected/QuicHandleX86.lean), [ARM64](../../lean/Expected/QuicHandleARM64.lean) and [RV64GC](../../lean/Expected/QuicHandleRV.lean).
+- [Linked development checks](../formal/quic-handle.md) record the checked targets and artifacts.
+
 ## Function `quic_conn_handle`
 
 Gives the handle of a connection.
