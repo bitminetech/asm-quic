@@ -2724,8 +2724,8 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ | Linux, Windows, macOS |
-| ARM64 | ✅ | ✅ | ✅ | Linux, Windows, macOS |
+| x86-64 | ✅ | ✅ | ✅ |  |
+| ARM64 | ✅ | ✅ | ✅ |  |
 | RISC-V | ✅ |  |  |  |
 
 ### `quic_conn_index`
