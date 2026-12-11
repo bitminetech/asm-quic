@@ -2,7 +2,8 @@
 
 The timer takes a connection and a pointer to an aligned, readable 64-bit
 clock snapshot in microseconds. It resets the PTO backoff count and calls
-`quic_pto_period` in the Application Data packet-number space. The close
+`quic_pto_period` in the Application Data packet-number space. The [arithmetic proof](../../lean/Proofs/QuicCloseTimerArithmetic.lean)
+shows the capped and uncapped PTO references agree at count zero. The close
 deadline is the snapshot plus three PTO periods, saturated to
 `2^64 - 2`. An unrepresentable PTO yields that same deadline. The timer
 cancels the loss and ping timers with the reserved value `2^64 - 1` and
@@ -20,7 +21,7 @@ The [x86-64](../../lean/Proofs/QuicCloseTimerX86_64Equal.lean),
 [RISC-V](../../lean/Proofs/QuicCloseTimerRISCV64Equal.lean) providers prove
 execution from the first fetched timer instruction to the caller's return
 address. They prove the nested call's actual entry state and compose the
-checked PTO leaf at the linked target and continuation. Each proof gives
+checked uncapped PTO leaf at the linked target and continuation. Each proof gives
 the reference memory result, the return status and stack pointer, the
 preserved ABI registers, and the architectural instruction and data-access
 trace as a function of the public inputs and addresses. The traces cover
@@ -37,14 +38,13 @@ The Expected sources and OLeans were independently sealed for each ISA.
 The provider modules were replayed against the sealed Expected OLeans and
 the pinned ISA models with Lean 4.29.1 at trust level 0. The seven linked
 declarations depend only on `propext`, `Classical.choice`, and `Quot.sound`.
-The consolidated audit SHA-256 is
-`332eb5f0e9f1c2be3772c51378d19bc3802c851ccdca78f2485a44c38b3abaf3`.
+
 
 ## Linked development runners
 
-The runner source commit was `91d291590efc135e56ef9a0c67edd1b15a5487a8`.
+The runner source commit was `81f00468a488228a213a9a9c9402c399d1350b00`.
 The runner manifest SHA-256 is
-`e4d8c8011db5eb57efbe1c9f08259e11b907a07dc4b90d0a962f7a37ab45b85e`.
+`bd7a94b641a31cec1ae3f30073bbcaa065c2d04ea1e7f3cabc81967938597249`.
 The [linked checker](../../tests/verification/check_close_timer_baseline_linked.py) checked
 both executable images, both incoming calls and continuations, the exact
 nested PTO target and continuation, and relocation exclusion. The [linked statement](../../lean/Expected/QuicCloseTimerLinked.lean)
@@ -52,20 +52,23 @@ uses these addresses with a common load slide.
 
 | Profile | Timer entry | PTO call | Continuation | PTO entry |
 | --- | --- | --- | --- | --- |
-| Linux x86-64 | `0x23ecc0` | `0x23eceb` | `0x23ecf0` | `0x23eb80` |
-| Linux ARM64 | `0x24e990` | `0x24e9b0` | `0x24e9b4` | `0x24e810` |
-| Linux RISC-V | `0x538e0` | `0x538f8` | `0x538fc` | `0x53790` |
-| macOS x86-64 | `0x100010350` | `0x10001037b` | `0x100010380` | `0x100010210` |
-| macOS ARM64 | `0x10000f6b0` | `0x10000f6d0` | `0x10000f6d4` | `0x10000f530` |
-| Windows x86-64 | `0x14001a640` | `0x14001a66b` | `0x14001a670` | `0x14001a500` |
-| Windows ARM64 | `0x1400185a0` | `0x1400185c0` | `0x1400185c4` | `0x140018420` |
+| Linux x86-64 | `0x2410c0` | `0x2410eb` | `0x2410f0` | `0x240f90` |
+| Linux ARM64 | `0x251700` | `0x251720` | `0x251724` | `0x251580` |
+| Linux RISC-V | `0x562f0` | `0x56308` | `0x5630c` | `0x561a0` |
+| macOS x86-64 | `0x100012240` | `0x10001226b` | `0x100012270` | `0x100012110` |
+| macOS ARM64 | `0x100011e70` | `0x100011e90` | `0x100011e94` | `0x100011cf0` |
+| Windows x86-64 | `0x14001c710` | `0x14001c73b` | `0x14001c740` | `0x14001c5e0` |
+| Windows ARM64 | `0x14001b120` | `0x14001b140` | `0x14001b144` | `0x14001afa0` |
 
 | Timer image | Bytes | SHA-256 |
 | --- | ---: | --- |
-| x86-64 | 134 | `72904f3e4ae1c3d39347da80461143555df593c4c2a1ec7abf61e8b4da6e41b1` |
+| x86-64 | 134 | `88a754a02ef41fb6a9fccf9ae1e413cec6f1f9288a9b7841cef4fa75fdbdd62e` |
 | ARM64 | 120 | `9a38fef55b0fa38ba2a0a58b830a7c2cb7e8641d28596629d68bad2b67edb505` |
 | RISC-V | 100 | `5c83a20183043167e4713865a3258b6246553391cc56a8795f785978907ee1a4` |
-
+The nested PTO image hashes are
+`c25c10c967346ce1dd472dde4449b08cca2821d90b8483b90ee2cc93bd149384` on x86-64,
+`3951c80aa6510cd7e01f2c360d3d01fc6956726d7ebe4a3858365dc09ff48a98` on ARM64,
+and `4630f698043106b36f27959225d8be81c816f7c799b79e694285d494e53ecd39` on RISC-V.
 
 ## Section 8 development baseline
 
@@ -107,18 +110,18 @@ per-event costs.
 
 ### Development replay
 
-The [40-file Expected roster](../../tests/verification/close-timer-expected-sources.txt)
-was independently sealed at `52ce61f06b096b6c6c5b70a96ab4054b72754ea2`.
+The [61-file Expected roster](../../tests/verification/close-timer-expected-sources.txt)
+was independently sealed at `930eadd4c03b57f395c0f103ac40b56be42069c9`.
 The source archive SHA-256 is
-`c418f5fe30826a934e9da2203c361aa58e63432685f6b2021fb37fd01ab9d950`.
-The replay manifest `replay-56a59a5.json` has SHA-256
-`a8d540695991d6b6ada3143aa19ab04d3a13545d80040b649e7bdd8fe76aa31f`.
+`65288c8c616c32119156f4644a92b030782f0b3d76c5206aa3fc11294445338a`.
+The replay manifest `proposal.json` has SHA-256
+`f4c59daf3c32d683dc9d94feb0d64b1a36c3d5190ebe3544d129b68a639e1b64`.
 
 | Expected-only archive | SHA-256 |
 | --- | --- |
-| `arm64-expected.tar.gz` | `291a6c01cfba8d37af2f9bf2f181be218b08ea790f56293f0ac06d0745473b12` |
-| `riscv64-expected.tar.gz` | `cf892048b29e7489ba8ba7db7955e122e901ae8add3a257764185cd61ca73911` |
-| `x86_64-expected.tar.gz` | `056a144d37537e1b6deb37380e7ae5542b213baff92b527e6b6770f49d8812e2` |
+| `arm64-expected.tar.gz` | `bf8ae4f4da6e42902c5b0e9505761ca8bafb308326685ddcd6c8b9403d9d0a76` |
+| `riscv64-expected.tar.gz` | `dc1d1b63c5221131cdafd0e561d86cf49b2083e444051c1e326f4fe9ae91886d` |
+| `x86_64-expected.tar.gz` | `15ebb1f84cd333bcd3c268e908f4b69a154808e2b8941630fedd175fa568bd97` |
 
 Unpack one archive per ISA into the corresponding directory under
 `$expected`. Supply the pinned `Arm64` and `EthLib` modules from
@@ -129,35 +132,51 @@ mounted inputs and the reviewed checker bundle in an offline sandbox.
 
 ```sh
 python3 -B -I tests/verification/check_close_timer_baseline.py \
-  --seal "$sealed/replay-56a59a5.json" \
-  --seal-sha256 a8d540695991d6b6ada3143aa19ab04d3a13545d80040b649e7bdd8fe76aa31f \
+  --seal "$sealed/proposal.json" \
+  --seal-sha256 f4c59daf3c32d683dc9d94feb0d64b1a36c3d5190ebe3544d129b68a639e1b64 \
   --expected-source "$sealed/source.tar" --expected "$expected" --isa "$isa" --candidate . \
-  --runners "$trusted/artifacts-91d2915/runners.json" --artifact-root "$artifacts" \
+  --runners "$trusted/artifacts-81f0046/runners.json" --artifact-root "$artifacts" \
   --lean-bin "$lean_bin/lean" --objdump "$llvm_bin/llvm-objdump"
 ```
 
 All seven provider, statement, and axiom checks passed with Lean 4.29.1.
 Each theorem depends only on `propext`, `Quot.sound`, and `Classical.choice`.
 All three fresh `leanchecker` replays passed. The sealed replay log
-`quic_close_timer/registered-inputs.NCcAue/sealed-replay-v2.log` has SHA-256
-`d92503d7a43e368d76b8b47d1ae3efb9fe86cd270caa71323a7ab5e5f4d5c55c`.
+`quic_close_timer/uncapped-bound/replay.log` has SHA-256
+`636c47f42aba8615c09f6ebfa1d42b75a951fe4bfde92d73553c9d8c74ffd1f8`.
 The receipt covers the sealed development runners. Official CI and deployment
 binding remain open.
 
 ### Runtime vectors
 
-The full runners passed natively on Linux x86-64 and macOS ARM64. Linux
-ARM64 and RISC-V passed under QEMU user mode. All four profiles passed
+All seven artifact profiles passed
 [16 boundary cases and 4,096 deterministic differential cases](../../tests/runner/close_timer_linux.c).
-The Linux tests use the original core objects. The macOS ARM64 focused
-test calls the same C harness from a native executable linking the exact
-timer and PTO symbol images at their checked relative displacement. The
-macOS x86-64 and Windows profiles have static linked checks. Their runtime
-tests remain open.
+The focused harness used the exact timer and PTO symbol images extracted
+from each artifact and kept their relative displacement. It ran natively
+on Linux x86-64 and under QEMU on Linux ARM64 and RISC-V. The macOS and
+Windows images ran in the same Linux harnesses for their ISAs. The macOS
+ARM64 images also passed in a native Mach-O harness. The focused harness
+tests the routines under their internal ABI. The native macOS ARM64
+focused log SHA-256 is
+`df583e997b98960c580cdec6ce49c96667246f39752ae5e4a8d464a5da6e089b`.
 
-| Profile | Full runner log SHA-256 | Focused vector log SHA-256 |
-| --- | --- | --- |
-| Linux x86-64 | `6f9bd29fa3c3121779d55124bae9c6d5846ac6e0927ffc8106fd593fda675a15` | `274fcea9a352385e9162b415d199b9d85ba08a131ead7fc0fc7385e24d3ffc54` |
-| Linux ARM64 | `fa7e6dbbf4461d4f3343e8f79b755d973175540ad7f63e2743ca56de228f64fa` | `4352a7a5d2f6c11692e0fde95e180ee3d462082cc16cd05ac1f0ac06dd0ec13e` |
-| Linux RISC-V | `680623028401965702d4df4288b0fdb0d216017eb2db60809fa073ab8b5b0d50` | `b5a3b144b254f83550cb7b4fa5523c76cf4aded905894b994c413d33c8058552` |
-| macOS ARM64 | `fa7e6dbbf4461d4f3343e8f79b755d973175540ad7f63e2743ca56de228f64fa` | `aaf5ea64f19043d75bcc5c6f76934b3a60305829fddcec0f1b87f2063e8291b3` |
+| Profile | Focused vector log SHA-256 |
+| --- | --- |
+| Linux x86-64 | `d6b510981e9a4867639aec5362a89fa54aad709e05eaac8134b227666a72a7a6` |
+| Linux ARM64 | `31b9c663034d0671a9a49dbf755ce287a2cc5991df6c86988cb45c111111efbe` |
+| Linux RISC-V | `9d1b0a50397b8de4898d1bce6e8795cf2826d842a86535139960151111bd6623` |
+| macOS x86-64 | `6b97f83f15155ea8a06148193d2c29fbd5b4aef99a581acc1b7163ae2dd4966d` |
+| macOS ARM64 | `2f4959bc7615ab085f9165c61952e6c6b1404771ec83d9821c2ac5a21a58f047` |
+| Windows x86-64 | `523c9f1a3c7d405b0500a2537d2ef41d49a4b9e0e9f1876a6e5d3c9650e8998b` |
+| Windows ARM64 | `faca72f828ac1bb5c19242976f90d629bf7459e7128de1bff16a949f96eafb79` |
+
+The full runners on all three Linux profiles and native macOS ARM64
+returned failure. The `loss` and `key_update_loss` scenario digests differed
+from the runner's embedded expectations on all four. The observed digests
+were `56344289f48ce1d3` and `5d750587c42ceced` respectively.
+
+| Full runner profile | Log SHA-256 |
+| --- | --- |
+| Linux x86-64 | `c59354e898de15e75ccba26aa468c95702ab70d11f6860cad9a7963a650121a1` |
+| Linux ARM64 and macOS ARM64 | `13edf87468e3a94a4c7d6c6dc6b2a597eeeed0b47270744ea0d3b327762f6c6e` |
+| Linux RISC-V | `61e6d6d276a0e7b149ae102f0bc063728324143a2a8e5f5e5bc2047dc69c4ba9` |

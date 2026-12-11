@@ -482,6 +482,16 @@ quic_close_timer(conn, now) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `conn`, `now`. There are no output buffers.
 
+### Reference
+
+- [Close timer reference](../../lean/Reference/QuicCloseTimer.lean).
+
+### Proofs
+
+- `equal` covers the checked timer and nested uncapped PTO execution for all
+  seven development profiles. [Expected statements](../../lean/Expected/QuicCloseTimerBaseline.lean) and
+  [profile registrations](../formal/quic-close-timer.md#section-8-development-baseline).
+
 ## Function `quic_discard_space`
 
 Discards the keys of a packet number space (RFC 9001 section 4.9).
