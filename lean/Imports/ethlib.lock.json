@@ -5,7 +5,8 @@
     "EthLib/Base/ByteOrder.lean": "79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd",
     "EthLib/Networking/Quic/Varint.lean": "cf57a2e482e5c9de160293623e8cfdb555f37e9ac769cfe32c9bf4622cfa1636",
     "LICENSE": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673",
-    "EthLib/Cryptography/Aes/Block.lean": "f38580fe8fd9a29b671b3c8357babf40ee00043c4c56f61adb198d6f9fbe0926"
+    "EthLib/Cryptography/Aes/Block.lean": "f38580fe8fd9a29b671b3c8357babf40ee00043c4c56f61adb198d6f9fbe0926",
+    "EthLib/Base/Except.lean": "9f822483d018ab018cabffb75e40b0e43e360066f593bdc18be9e7b2df055a60"
   },
   "extractions": {
     "EthLib/Base/Bytes.lean": {
@@ -13,6 +14,21 @@
       "sha256": "8c540fee1480d53ca0808435d7345be06263e546b777ba04448e02989c51e254",
       "names": [
         "EthLib.Base.xorBytes"
+      ]
+    },
+    "EthLib/Serialization/Der.lean": {
+      "original_sha256": "f7dfec3f817b48b5fdff81e78f46d53b52da31db992a0fd034e9cd65a7af3f28",
+      "sha256": "63f4a534964ebf763cde94c5b19c6c0caada2ae39bf6e36c8f0ce74b67d0116a",
+      "names": [
+        "EthLib.Serialization.Der.Error"
+      ]
+    },
+    "EthLib/Networking/Libp2p/Tls.lean": {
+      "original_sha256": "ef9fc0914cd42e029c391d3c85694eb8e13a8c9e6d3b728108cec6e2ec5009cf",
+      "sha256": "accb4133515f46ef8d5caf810cc8839966cdbe2b72aa11e84cafaa238c2aae67",
+      "names": [
+        "EthLib.Networking.Libp2p.Tls.TlsCertError",
+        "EthLib.Networking.Libp2p.Tls.decimal"
       ]
     }
   }
