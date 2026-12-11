@@ -24,14 +24,14 @@ private theorem bytePermission (m : Memory) (dst a : Word) (b : BitVec 8) :
       cases perm <;> rfl
   · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
 
-private theorem bytePermissionRange (m : Memory) (dst a : Word) (b : BitVec 8) (k : Nat)
+theorem bytePermissionRange (m : Memory) (dst a : Word) (b : BitVec 8) (k : Nat)
     (p : Option Perm → Bool) :
     (m.write8 dst b).allPerm p a k = m.allPerm p a k := by
   induction k generalizing a with
   | zero => rfl
   | succ n ih => simp only [Memory.allPerm, bytePermission, ih]
 
-private theorem byteReadable (m : Memory) (dst a : Word) (b : BitVec 8) (k : Nat)
+theorem byteReadable (m : Memory) (dst a : Word) (b : BitVec 8) (k : Nat)
     (h : m.canRead a k = true) : (m.write8 dst b).canRead a k = true := by
   have lazy (p : Word) :
       m.isLazyFree p = false → (m.write8 dst b).isLazyFree p = false := by

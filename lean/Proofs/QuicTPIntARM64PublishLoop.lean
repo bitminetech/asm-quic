@@ -1,6 +1,7 @@
 import Expected.QuicTPIntARM64PublishLoop
 import Proofs.QuicTPIntARM64
 import Proofs.QuicTPIntARM64Copy
+import Proofs.QuicTPIntARM64Stage
 import Proofs.QuicCloseTimerARM64Prefix
 
 namespace Quic.TPInt.ARM64
@@ -247,5 +248,118 @@ theorem publish_end_equal : PublishEndExpected := by
   · intro i hi
     change i ≠ 0#5 at hi
     simp [t, q, ptr, State.setPC, State.writeReg64, State.readReg64, RegFile.read, RegFile.write, hi]
+
+private theorem appendFetched {base : Word} {s t u : State} {a b : List Observation}
+    (first : Fetched base s a t) (second : Fetched base t b u) :
+    Fetched base s (a ++ b) u := by
+  induction first with
+  | done => exact second
+  | next live image _ ih => exact .next live image (ih second)
+
+private theorem copyAtAdd (a : Word) (i j : Nat) :
+    copyAt (copyAt a i) j = copyAt a (i+j) := by
+  simp [copyAt, BitVec.ofNat_add, BitVec.add_assoc]
+
+private theorem chunkImage {base : Word} {s : State} (wide : Bool) (image : HasImage base s.mem)
+    (sep : apart base 400 (ptr s 0) (publishWidth wide)) :
+    HasImage base (publishChunkMemory s wide) := by
+  cases wide
+  · refine copyImage _ image (fun j hj => ?_)
+    simpa only [BitVec.add_zero] using sep j hj 0 (by decide)
+  · exact Quic.CloseTimer.ARM64.frameImage s.mem [(ptr s 0, s.mem.read64 (ptr s 1))] image
+      (by intro p h; simp at h; subst p; exact sep)
+
+private theorem chunkReadable (wide : Bool) (s : State) (a : Word) (k : Nat)
+    (read : s.mem.canRead a k = true) : (publishChunkMemory s wide).canRead a k = true := by
+  cases wide
+  · exact byteReadable _ _ _ _ _ read
+  · exact Quic.CloseTimer.ARM64.write64_canRead _ _ _ _ _ read
+
+private theorem chunkWritable (wide : Bool) (s : State) (a : Word) (k : Nat) :
+    (publishChunkMemory s wide).canWrite a k = s.mem.canWrite a k := by
+  cases wide
+  · simp [publishChunkMemory, Memory.canWrite, bytePermissionRange]
+  · exact Quic.CloseTimer.ARM64.write64_canWrite _ _ _ _ _
+
+private theorem publishLoop (base : Word) (s : State) (wide : Bool) (n : Nat)
+    (e : PublishLoopEntry base s wide n) :
+    ∃ t, Fetched base s (publicationEvents base (ptr s 1) (ptr s 0) wide n) t ∧
+      t.pc = addr base 92 ∧ t.status = .Running ∧ t.sp = s.sp ∧ ptr t 0 = 0 ∧
+      t.mem = publicationMemory (ptr s 1) (ptr s 0) wide n s.mem ∧
+      (∀ i : BitVec 5, 4 ≤ i.toNat → ptr t i = ptr s i) := by
+  by_cases enough : publishWidth wide ≤ n
+  · let width := publishWidth wide
+    have sep : apart base 400 (ptr s 0) width := fun i hi j hj => e.codeSeparate i hi j (by omega)
+    have pre : width ≤ (ptr s 2).toNat := by rwa [e.remaining]
+    have load : s.mem.canRead (ptr s 1) width = true := by
+      simpa [copyAt] using e.readable 0 width (by simpa using enough)
+    have store : s.mem.canWrite (ptr s 0) width = true := by
+      simpa [copyAt] using e.writable 0 width (by simpa using enough)
+    obtain ⟨q, ran, pc, live, sp, mem, dst, src, count, preserved⟩ :=
+      publish_chunk_equal base s wide e.pc e.image e.live pre load store sep
+    have next : PublishLoopEntry base q wide (n-width) := by
+      refine ⟨pc, by rw [mem]; exact chunkImage wide e.image sep, live, ?_,
+        by have := e.bounded; omega, ?_, ?_, ?_⟩
+      · have widthFits : width < 2^64 := by have := e.bounded; omega
+        rw [count, BitVec.toNat_sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt widthFits, e.remaining]
+        change (2^64 - width + n) % 2^64 = n - width
+        have fits : 2^64 ≤ 2^64 - width + n := by omega
+        rw [Nat.mod_eq_sub_mod fits]
+        have normalized : 2^64 - width + n - 2^64 = n - width := by omega
+        rw [normalized, Nat.mod_eq_of_lt (by have := e.bounded; omega)]
+      · intro i k bound
+        rw [mem, src, copyAtAdd]
+        exact chunkReadable wide s _ _ (e.readable (width+i) k (by omega))
+      · intro i k bound
+        rw [mem, dst, copyAtAdd, chunkWritable]
+        exact e.writable (width+i) k (by omega)
+      · intro i hi j hj
+        rw [dst]
+        change _ ≠ copyAt (copyAt (ptr s 0) width) j
+        rw [copyAtAdd]
+        exact e.codeSeparate i hi (width+j) (by omega)
+    obtain ⟨t, tail, exit, running, stack, status, effect, regs⟩ := publishLoop base q wide (n-width) next
+    rw [src, dst] at tail
+    refine ⟨t, ?_, exit, running, stack.trans sp, status, ?_, ?_⟩
+    · rw [publicationEvents, if_pos enough]
+      exact appendFetched ran tail
+    · rw [publicationMemory, if_pos enough, effect, src, dst, mem]
+      rfl
+    · intro i hi
+      exact (regs i hi).trans (preserved i hi)
+  · cases wide
+    · have empty : n = 0 := by simp [publishWidth] at enough; omega
+      subst n
+      have zero : ptr s 2 = 0 := BitVec.eq_of_toNat_eq e.remaining
+      obtain ⟨t, ran, pc, live, sp, mem, status, regs⟩ :=
+        publish_end_equal base s e.pc e.image e.live zero
+      refine ⟨t, ?_, pc, live, sp, status, ?_, ?_⟩
+      · rw [publicationEvents, if_neg enough]; exact ran
+      · rw [publicationMemory, if_neg enough]; exact mem
+      · intro i hi
+        exact regs i (by intro eq; subst i; contradiction)
+    · have small : (ptr s 2).toNat < 8 := by rw [e.remaining]; simpa [publishWidth] using enough
+      obtain ⟨q, gate, pc, live, sp, mem, regs⟩ :=
+        publish_tail_gate_equal base s e.pc e.image e.live small
+      have next : PublishLoopEntry base q false n := by
+        refine ⟨pc, by rw [mem]; exact e.image, live, ?_, e.bounded, ?_, ?_, ?_⟩
+        · rw [regs]; exact e.remaining
+        · rw [mem, regs]; exact e.readable
+        · rw [mem, regs]; exact e.writable
+        · rw [regs]; exact e.codeSeparate
+      obtain ⟨t, ran, exit, running, stack, status, effect, kept⟩ := publishLoop base q false n next
+      rw [regs, regs] at ran
+      refine ⟨t, ?_, exit, running, stack.trans sp, status, ?_, ?_⟩
+      · rw [publicationEvents, if_neg enough]
+        exact appendFetched gate ran
+      · rw [publicationMemory, if_neg enough]
+        rw [regs, regs, mem] at effect
+        exact effect
+      · intro i hi
+        exact (kept i hi).trans (regs i)
+termination_by 2*n + (if wide then 1 else 0)
+decreasing_by all_goals cases wide <;> simp [publishWidth] at * <;> omega
+
+theorem publish_loop_equal : PublishLoopExpected := publishLoop
 
 end Quic.TPInt.ARM64
