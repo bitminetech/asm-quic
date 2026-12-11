@@ -1058,6 +1058,15 @@ LOCAL_FUNCTION quic_app_frames
     LEAVE   STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
+.macro STREAM_REF kind
+    movq    $\kind, SC_FRAME(%r14)
+    lea     SC_FRAME(%r14), %rdi
+    lea     S_GEN(%rbp), %rsi
+    lea     SC_SLOT(%r14), %rdx
+    mov     SC_PACKET(%r14), %rcx
+    call    quic_stream_ref
+.endm
+
 /*
  * quic_stream_out(stream) -> the position after the frames of one stream that
  * fit: RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, then STREAM frames: lost
@@ -1099,8 +1108,7 @@ LOCAL_FUNCTION quic_stream_out
     QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~SF_RESET_SEND, S_FLAGS(%rbp)
-    mov     $FR_RESET, %edi
-    call    quic_stream_ref
+    STREAM_REF FR_RESET
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
@@ -1122,8 +1130,7 @@ LOCAL_FUNCTION quic_stream_out
     QUIC_VPUT_WIRE 32
     mov     %rax, %r12
     andq    $~SF_STOP_SEND, S_FLAGS(%rbp)
-    mov     $FR_STOP, %edi
-    call    quic_stream_ref
+    STREAM_REF FR_STOP
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
@@ -1147,8 +1154,7 @@ LOCAL_FUNCTION quic_stream_out
     mov     S_RX_MAX(%rbp), %rsi
     QUIC_VPUT_WIRE 32
     mov     %rax, %r12
-    mov     $FR_MAX_STREAM_DATA, %edi
-    call    quic_stream_ref
+    STREAM_REF FR_MAX_STREAM_DATA
     mov     SC_PACKET(%r14), %rdi
     add     $PK_FLAGS, %rdi
     call    quic_elicit
@@ -1239,18 +1245,26 @@ LOCAL_FUNCTION quic_stream_out
     LEAVE   0, 64
 END_FUNCTION quic_stream_out
 
-/* quic_stream_ref(kind): a frame ref of the stream at rbp (slot at SC_SLOT). */
+/* Append the stream control reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_stream_ref
     UNWIND_END_PROLOGUE
-    movzbl  %dil, %edi
-    mov     %edi, SC_FRAME(%r14)
-    movl    S_GEN(%rbp), %edx
-    movw    %dx, (SC_FRAME + 2)(%r14)
-    mov     SC_SLOT(%r14), %rcx
-    movl    %ecx, (SC_FRAME + 4)(%r14)
-    movq    $0, (SC_FRAME + 8)(%r14)
-    REF_ARGS
-    jmp     quic_add_ref
+    mov     PK_NREFS(%rcx), %r8
+    mov     %r8, %r9
+    shl     $4, %r9
+    lea     PK_REFS(%rcx,%r9), %r9
+    movzbl  (%rdi), %edi
+    movzwl  (%rsi), %esi
+    shl     $16, %esi
+    or      %esi, %edi
+    mov     (%rdx), %edx
+    shl     $32, %rdx
+    or      %rdi, %rdx
+    mov     %rdx, 0(%r9)
+    movq    $0, 8(%r9)
+    add     $1, %r8
+    mov     %r8, PK_NREFS(%rcx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_stream_ref
 
 /*

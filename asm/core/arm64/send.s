@@ -1053,6 +1053,16 @@ LOCAL_FUNCTION quic_app_frames
     LEAVE   STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
+.macro STREAM_REF kind
+    mov     x9, #\kind
+    stp     x9, x25, [x28, #SC_FRAME]
+    add     x0, x28, #SC_FRAME
+    add     x1, x20, #S_GEN
+    add     x2, x0, #8
+    mov     x3, x23
+    bl      quic_stream_ref
+.endm
+
 /*
  * quic_stream_out(stream) -> the position after the frames of one stream that
  * fit: RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, then STREAM frames: lost
@@ -1092,8 +1102,7 @@ LOCAL_FUNCTION quic_stream_out
     ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_RESET_SEND
     str     x9, [x20, #S_FLAGS]
-    mov     x0, #FR_RESET
-    bl      quic_stream_ref
+    STREAM_REF FR_RESET
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 1:  ldr     x9, [x20, #S_FLAGS]             /* STOP_SENDING */
@@ -1115,8 +1124,7 @@ LOCAL_FUNCTION quic_stream_out
     ldr     x9, [x20, #S_FLAGS]
     bic     x9, x9, #SF_STOP_SEND
     str     x9, [x20, #S_FLAGS]
-    mov     x0, #FR_STOP
-    bl      quic_stream_ref
+    STREAM_REF FR_STOP
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 2:  ldr     x9, [x20, #S_FLAGS]             /* MAX_STREAM_DATA */
@@ -1137,8 +1145,7 @@ LOCAL_FUNCTION quic_stream_out
     ldr     x1, [x20, #S_RX_MAX]
     QUIC_VPUT_WIRE 0
     mov     x21, x0
-    mov     x0, #FR_MAX_STREAM_DATA
-    bl      quic_stream_ref
+    STREAM_REF FR_MAX_STREAM_DATA
     add     x0, x23, #PK_FLAGS
     bl      quic_elicit
 21: ldr     x9, [x20, #S_FLAGS]
@@ -1235,17 +1242,23 @@ LOCAL_FUNCTION quic_stream_out
     LEAVE   0, 64
 END_FUNCTION quic_stream_out
 
-/* quic_stream_ref(kind): a frame ref of the stream at x20 (slot x25). */
+/* Append the stream control reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_stream_ref
     UNWIND_END_PROLOGUE
-    uxtb    w0, w0
-    str     w0, [x28, #SC_FRAME]
-    ldr     w2, [x20, #S_GEN]
-    strh    w2, [x28, #(SC_FRAME + 2)]
-    str     w25, [x28, #(SC_FRAME + 4)]
-    str     xzr, [x28, #(SC_FRAME + 8)]
-    REF_ARGS
-    b       quic_add_ref
+    ldr     x4, [x3, #PK_NREFS]
+    add     x5, x3, #PK_REFS
+    add     x5, x5, x4, lsl #4
+    ldrb    w6, [x0]
+    ldrh    w7, [x1]
+    ldr     w8, [x2]
+    orr     x6, x6, x7, lsl #16
+    orr     x6, x6, x8, lsl #32
+    str     x6, [x5]
+    str     xzr, [x5, #8]
+    add     x4, x4, #1
+    str     x4, [x3, #PK_NREFS]
+    mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_stream_ref
 
 /*

@@ -1093,6 +1093,17 @@ LOCAL_FUNCTION quic_app_frames
     LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS, 64
 END_FUNCTION quic_app_frames
 
+.macro STREAM_REF kind
+    li      t0, \kind
+    sd      t0, SC_FRAME(s10)
+    sd      s7, (SC_FRAME + 8)(s10)
+    addi    a0, s10, SC_FRAME
+    addi    a1, s2, S_GEN
+    addi    a2, a0, 8
+    mv      a3, s5
+    call    quic_stream_ref
+.endm
+
 /*
  * quic_stream_out(stream) -> the position after the frames of one stream that
  * fit: RESET_STREAM, STOP_SENDING, MAX_STREAM_DATA, then STREAM frames: lost
@@ -1132,8 +1143,7 @@ LOCAL_FUNCTION quic_stream_out
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, ~SF_RESET_SEND
     sd      t0, S_FLAGS(s2)
-    li      a0, FR_RESET
-    call    quic_stream_ref
+    STREAM_REF FR_RESET
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
 1:  ld      t0, S_FLAGS(s2)                 # STOP_SENDING
@@ -1155,8 +1165,7 @@ LOCAL_FUNCTION quic_stream_out
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, ~SF_STOP_SEND
     sd      t0, S_FLAGS(s2)
-    li      a0, FR_STOP
-    call    quic_stream_ref
+    STREAM_REF FR_STOP
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
 2:  ld      t0, S_FLAGS(s2)                 # MAX_STREAM_DATA
@@ -1178,8 +1187,7 @@ LOCAL_FUNCTION quic_stream_out
     ld      a1, S_RX_MAX(s2)
     QUIC_VPUT_WIRE (FL + 0)
     mv      s3, a0
-    li      a0, FR_MAX_STREAM_DATA
-    call    quic_stream_ref
+    STREAM_REF FR_MAX_STREAM_DATA
     addi    a0, s5, PK_FLAGS
     call    quic_elicit
 21: ld      t0, S_FLAGS(s2)
@@ -1280,17 +1288,26 @@ LOCAL_FUNCTION quic_stream_out
     LEAVE   0, 64
 END_FUNCTION quic_stream_out
 
-/* quic_stream_ref(kind): a frame ref of the stream at s2 (slot s7). */
+/* Append the stream control reference to the exclusively borrowed packet. */
 LOCAL_FUNCTION quic_stream_ref
     UNWIND_END_PROLOGUE
-    andi    a0, a0, 255
-    sw      a0, SC_FRAME(s10)
-    lwu     a2, S_GEN(s2)
-    sh      a2, (SC_FRAME + 2)(s10)
-    sw      s7, (SC_FRAME + 4)(s10)
-    sd      zero, (SC_FRAME + 8)(s10)
-    REF_ARGS
-    tail    quic_add_ref
+    ld      a4, PK_NREFS(a3)
+    slli    a5, a4, 4
+    add     a5, a5, a3
+    addi    a5, a5, PK_REFS
+    lbu     a6, 0(a0)
+    lhu     a7, 0(a1)
+    lwu     t0, 0(a2)
+    slli    a7, a7, 16
+    or      a6, a6, a7
+    slli    t0, t0, 32
+    or      a6, a6, t0
+    sd      a6, 0(a5)
+    sd      zero, 8(a5)
+    addi    a4, a4, 1
+    sd      a4, PK_NREFS(a3)
+    li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_stream_ref
 
 /*
