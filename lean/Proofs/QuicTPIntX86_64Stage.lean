@@ -3,6 +3,8 @@ import Proofs.QuicTPIntX86_64WriterCall
 import Proofs.QuicTPIntX86_64CopySetup
 import Proofs.QuicTPIntX86_64Copy
 import Proofs.QuicTPIntX86_64LeafFlags
+import Expected.QuicTPIntX86_64ObservedStage
+import Proofs.QuicTPIntX86_64CopyTrace
 
 namespace Quic.TPInt.X86_64
 
@@ -86,7 +88,28 @@ private theorem writerTraceDet (base : Val) {s a b : Cpu} (pcs : List Val)
       subst j
       exact ih next
 
-theorem stage_equal : StageExpected := by
+private theorem stage_runs :
+  ∀ base stage s (e : WriterCallEntry base stage s),
+    let wire := Quic.Vput.encode (UInt64.ofBitVec s.regs.rsi) e.valueBound
+    ∀ prior : Nat, prior+wire.length ≤ 24 →
+      s.regs.rdi = address (s.regs.rsp+32) prior →
+      s.flags.df = false →
+      canonical (address base (writerSetupOffset stage+45)) = true →
+      ∃ (initial ret start finish : Cpu) (trace : List Quic.Vput.X86_64.Observation),
+        Fetched base s (writerSetupPCs base stage) initial ∧
+        Quic.Vput.X86_64.Entry (writerBase base) initial ∧
+        Quic.Vput.X86_64.final (writerBase base) initial = some (ret,trace) ∧
+        Fetched base ret (copySetupPCs base stage) start ∧
+        Fetched base start (List.replicate (wire.length+1) (address base (stageCopyAddress stage))) finish ∧
+        ObservedStage base stage s finish wire.length trace ∧
+        finish.rip = address base (stageCopyAddress stage+2) ∧ finish.ms = none ∧
+        finish.flags.df = false ∧
+        finish.regs.rsp = s.regs.rsp ∧ finish.regs.rdi = address (s.regs.rsp+32) (prior+wire.length) ∧
+        finish.regs.r12 = s.regs.r12 ∧ finish.regs.r13 = s.regs.r13 ∧
+        finish.regs.r14 = s.regs.r14 ∧ finish.regs.r15 = s.regs.r15 ∧
+        (∀ i (h : i < wire.length), finish.mem.read (address s.regs.rdi i) = wire[i].toBitVec) ∧
+        (∀ a, ¬ stageScratch s.regs.rsp a → (∀ i < wire.length, a ≠ address s.regs.rdi i) →
+          finish.mem.read a = s.mem.read a) := by
   intro base stage s entry
   dsimp only
   intro prior room dst clear canon
@@ -165,7 +188,18 @@ theorem stage_equal : StageExpected := by
   obtain ⟨t, copied, pc, live, flag, regs, result, frame⟩ :=
     byte_copy_equal base _ wire.length c site cpc cLive (cDf.trans bDf)
       (by rw [cMem,bImage]) (by omega) cCount code src
-  refine ⟨a,b,c,t,events,setup,pre,ran,prepared,copied,pc,live,(congrArg Flags.df flag).trans (cDf.trans bDf),?_,?_,?_,?_,?_,?_,?_,?_⟩
+  refine ⟨a,b,c,t,events,setup,pre,ran,prepared,copied,?_,pc,live,(congrArg Flags.df flag).trans (cDf.trans bDf),?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · obtain ⟨i,setup',observedSetup⟩ :=
+      writer_setup_trace_equal base stage s entry.pc entry.live entry.image entry.codeStack entry.targetCanonical
+    cases writerTraceDet base _ setup setup'
+    obtain ⟨j,copy',observedCopy⟩ :=
+      copy_setup_trace_equal base stage b bpc bLive bImage bStatus canon
+    cases writerTraceDet base _ prepared copy'
+    have run := copy_trace_equal base _ wire.length c site cpc cLive (cDf.trans bDf)
+      (by rw [cMem,bImage]) (by omega) cCount code t copied
+    rw [cpc,cSrc,cDst] at run
+    rw [bsp] at observedCopy
+    exact ⟨a,b,c,observedSetup,ran,observedCopy,run⟩
   · rw [regs,cRegs,bRegs]
   · have pointer : t.regs.rdi = address c.regs.rdi wire.length := congrArg Regs.rdi regs
     rw [pointer,cDst,dst,advance]
@@ -184,5 +218,21 @@ theorem stage_equal : StageExpected := by
   · intro p out notCopy
     rw [frame _ (by rwa [cDst]), cMem]
     exact bMemory p out
+
+theorem stage_equal : StageExpected := by
+  intro base stage s e
+  dsimp only
+  intro prior room dst clear canon
+  obtain ⟨a,b,c,t,es,setup,pre,ran,copy,loop,_,facts⟩ :=
+    stage_runs base stage s e prior room dst clear canon
+  exact ⟨a,b,c,t,es,setup,pre,ran,copy,loop,facts⟩
+
+theorem observed_stage_equal : ObservedStageExpected := by
+  intro base stage s e
+  dsimp only
+  intro prior room dst clear canon
+  obtain ⟨a,b,c,t,es,_,_,_,_,_,observed,_⟩ :=
+    stage_runs base stage s e prior room dst clear canon
+  exact ⟨t,es,observed⟩
 
 end Quic.TPInt.X86_64
