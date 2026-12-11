@@ -1,7 +1,7 @@
 #!/bin/sh
 # Arguments are Lean bin, x86 ISA oleans, shared expected tar, x86 expected tar,
 # x86 bound and ARM/x86 trace expected tars, ByteOrder.lean, and the linked image.
-# The final argument is the sealed byte correspondence expected source tar.
+# The final arguments are the sealed byte correspondence and lease source tars.
 set -eu
 lean_bin=$1
 isa=$2
@@ -12,6 +12,7 @@ trace=$6
 byteorder=$7
 image=$8
 byte_expected=${9}
+lease_expected=${10}
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -26,6 +27,7 @@ check_sha "$trace" 838ce63aebbfcb390929732f8f96ebc3c49b824d687b03e8d3906d5f70fa6
 check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
 check_sha "$image" a251c4cf05d0e9cac934fd88c179b91f360acdd1e1ccbb3efb1285fe5f69fbff
 check_sha "$byte_expected" 50bfd3556afbed47a5b803507f2fc9a2ee5974c0087dd7326fb14a884a9c733d
+check_sha "$lease_expected" 6544d0b3d35c7e2987560ac93dc89c1d62f22a6e92184765b472982c6bfd4da1
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
@@ -34,6 +36,7 @@ tar -xf "$expected"
 tar -xf "$bound"
 tar -xf "$trace"
 tar -xf "$byte_expected"
+tar -xf "$lease_expected"
 mkdir -p lean/EthLib/Base oleans/Reference oleans/Expected oleans/Models oleans/Proofs oleans/EthLib/Base
 cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 export PATH="$lean_bin:$PATH"
@@ -67,7 +70,15 @@ for name in QuicRingTidyByteBridge QuicRingTidyX86Bytes; do
     compile "Proofs/$name"
 done
 
+compile Expected/QuicRingTidyLease
+compile Expected/QuicRingTidyX86Lease
+for name in QuicRingTidyLease QuicRingTidyX86Lease; do
+    cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
+    compile "Proofs/$name"
+done
+
 cat > Audit.lean <<'LEAN'
+import Proofs.QuicRingTidyX86Lease
 import Proofs.QuicRingTidyX86Bytes
 open Quic.RingTidy.X86_64
 example : LinkedExecutionExpected .linuxX86 := linux_execution
@@ -79,6 +90,8 @@ example : TightLinkedExecutionExpected .windowsX86 := windows_tight_execution
 example : TraceExecutionExpected := trace_execution
 example : TraceNoninterferenceExpected := trace_noninterference
 example : ByteCorrespondenceExpected := byte_correspondence
+example : ObservedDataLeaseExpected := observed_data_lease
+#print axioms observed_data_lease
 #print axioms byte_correspondence
 #print axioms trace_execution
 #print axioms trace_noninterference
@@ -98,7 +111,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) == 9, output
+assert len(audits) == 10, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(map(str.strip, audit.split(",")))
@@ -113,3 +126,7 @@ leanchecker Proofs.QuicRingTidyByteBridge
 echo "Fresh kernel passed Proofs.QuicRingTidyByteBridge"
 leanchecker Proofs.QuicRingTidyX86Bytes
 echo "Fresh kernel passed Proofs.QuicRingTidyX86Bytes"
+leanchecker Proofs.QuicRingTidyLease
+echo "Fresh kernel passed Proofs.QuicRingTidyLease"
+leanchecker Proofs.QuicRingTidyX86Lease
+echo "Fresh kernel passed Proofs.QuicRingTidyX86Lease"

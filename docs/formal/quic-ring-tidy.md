@@ -25,6 +25,7 @@ specifies sent-packet tracking.
 | Three fetched metadata loads with register and PC effects | [PrefixExecutionExpected](../../lean/Expected/QuicRingTidyRVPrefix.lean) | Linux RV64GC, entry through offset 6 |
 | Fetched head and count stores, zero status and return to x1 | [SuffixExecutionExpected](../../lean/Expected/QuicRingTidyRVSuffix.lean) | Linux RV64GC, offset 34 through return |
 | Fetched scan and linked entry-to-return execution, reference head/count, bounded steps and frame | [ScanExecutionExpected and LinkedFullExecutionExpected](../../lean/Expected/QuicRingTidyRVFull.lean) | Linux RV64GC |
+| Every architectural data access fits the independently supplied extent, with writes limited to head and count | [ARM64](../../lean/Expected/QuicRingTidyARM64Lease.lean), [x86-64](../../lean/Expected/QuicRingTidyX86Lease.lean) and [RV64GC](../../lean/Expected/QuicRingTidyRVLease.lean) | All seven linked profiles |
 
 The ARM64 proof covers a fetched execution ending at the caller's intact
 continuation. The return status is zero. It preserves SP, x6–x30, modeled
@@ -46,8 +47,8 @@ metadata and slot info words, writable and code-separated head/count words,
 and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
-includes the observed access bounds against the caller leases, platform
-timing premises, caller composition and official CI.
+includes the platform timing premises, caller commit propagation and official
+CI.
 The `equal` column remains open on all profiles.
 
 ## Linked builds and tests
@@ -196,3 +197,22 @@ scan and return traces agree across two permitted executions. The replay
 checked 12 theorem statements, axiom audits, the independent linked byte
 image and eight fresh kernels. The log has SHA-256
 `db5008faccf7be45ae84f0ee1ab438a6255548f897963eefcfc8a3e6d34a5e02`.
+
+
+The observed data lease addition is `a09b50362b767865ab797a759677efd00faf0ccf`.
+Its independently sealed archive has SHA-256
+`6544d0b3d35c7e2987560ac93dc89c1d62f22a6e92184765b472982c6bfd4da1`.
+The proof connects each fetched data access to the independently supplied
+metadata or record extent, or the x86-64 return slot. It proves both writes
+remain inside the metadata extent, at offsets 8 and 16. Stability,
+ownership, permissions and alias separation remain explicit caller and
+platform entry conditions. The code fetch and RV64GC fetch-grant obligations
+are covered by the respective interpreter execution scopes above.
+All three sealed replays passed exact statement checks, axiom audits and fresh
+kernel checks. Each replay also compared the Lean byte image with the
+independently extracted linked symbol body. The ARM64, x86-64 and RV64GC
+replay logs have SHA-256
+`b75be5aa41d1a938740c620ce0c94990a7ba6be774c32f57f3da4edad653cce9`,
+`f3f1586d4c995f2d880fca255fd9f7fa2777f1611455639b086e9dc7652c21b8`,
+and `bd745984b72b40414b9b796951c6b4a782a7c0e23c55db1010ff9c9567d9698f`,
+respectively.
