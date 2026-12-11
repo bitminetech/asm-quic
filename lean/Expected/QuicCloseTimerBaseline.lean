@@ -1,6 +1,7 @@
 import Proofs.Baseline
 import Expected.QuicCloseTimerLinked
 import Reference.QuicCloseTimer
+import Requirements.QuicPTOPeriodUncapped
 
 namespace Quic.CloseTimer.Registered
 
