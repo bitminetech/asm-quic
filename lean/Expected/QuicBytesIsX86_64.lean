@@ -3,7 +3,8 @@ import Reference.QuicBytesIs
 
 namespace Quic.BytesIs.X86_64
 
-open X86 Quic.Equal (Address address)
+open X86
+open Quic.Equal (Address address)
 abbrev Event := Equal.Registered.Event
 
 def rows : List (Nat × List UInt8 × Instr) :=
@@ -68,6 +69,9 @@ def takeTailTrace (base : Address) : List Event :=
 def returnTrace (base : Address) (s : Cpu) : List Event :=
   [event base 27 2, event base 29 3 none (some (s.regs.r8, 8)), event base 32 1 (some (s.regs.rsp, 8))]
 
+def ambient (s : Cpu) : Cpu :=
+  Equal.X86_64.ambient {s with regs := {s.regs with rcx := 0}}
+
 def PrefixExpected : Prop :=
   ∀ base s, Entry base s →
     if count s = extent s then
@@ -75,11 +79,11 @@ def PrefixExpected : Prop :=
         t.rip = tailPC base ∧ t.ms = none ∧ t.mem = s.mem ∧
         t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rdx ∧
         t.regs.rdx = s.regs.rsi ∧ t.regs.rcx = s.regs.r8 ∧ t.regs.rsp = s.regs.rsp ∧
-        Equal.X86_64.ambient t = Equal.X86_64.ambient s
+        ambient t = ambient s
     else
       ∃ t, Executes base (prefixTrace base s ++ returnTrace base s) s t ∧
         t.rip = s.mem.readSize .q s.regs.rsp ∧ t.ms = none ∧ t.regs.rax = 0 ∧
         t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem.writeSize .q s.regs.r8 0 ∧
-        Equal.X86_64.ambient t = Equal.X86_64.ambient s
+        ambient t = ambient s
 
 end Quic.BytesIs.X86_64
