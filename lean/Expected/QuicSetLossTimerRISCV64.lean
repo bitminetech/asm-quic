@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerLinked
+import Expected.QuicSetLossTimerRISCV64Artifact
 import Expected.QuicCloseTimerRISCV64
 
 noncomputable section
@@ -8,7 +8,7 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.PTOPeriod (Event Word)
 
-def bytes : List UInt8 := Linked.image .linuxRV
+def bytes : List UInt8 := Artifact.image
 
 def offsets : List Nat := Linked.retireOffsets .linuxRV
 

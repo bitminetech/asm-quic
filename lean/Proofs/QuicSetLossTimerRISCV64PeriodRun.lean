@@ -25,7 +25,7 @@ theorem period_run_equal : PeriodRunExpected := by
       moveGrant selectGrant saveGrant inputGrant outputGrant scratch aligned
   let call := periodCallIndex fallback
   have callOffsetEq : callOffset call = off + 10 := by cases fallback <;> rfl
-  have calleeEq : base + calleeOffset call = base - 3888 := by
+  have calleeEq : base + calleeOffset call = base - BitVec.ofNat 64 Artifact.periodDistance := by
     cases fallback <;> rw [BitVec.sub_eq_add_neg] <;> rfl
   have returnEq : base + BitVec.ofNat 64 (off + 10) + 4 = atOffset base (off + 14) := by
     cases fallback <;> unfold atOffset <;> simp only [BitVec.add_assoc] <;> rfl

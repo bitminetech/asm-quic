@@ -19,7 +19,7 @@ private theorem callIndex (i : Fin 4) : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := b
   omega
 
 private def jalImmediate (i : Fin 4) : BitVec 21 :=
-  [-4252, -4304, -4014, -4094][i.val]'(by exact i.isLt)
+  [-4252, -4304, -3966, -4046][i.val]'(by exact i.isLt)
 
 theorem call_edge_equal : CallEdgeExpected := by
   intro mapping base s i off pc continuation target stage atPC aligned targetAligned

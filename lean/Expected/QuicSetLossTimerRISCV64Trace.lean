@@ -11,7 +11,7 @@ inductive LinkedFetched (base : Word) : RAMMachine → List Event → RAMMachine
   | timer : Fetched base s events t → LinkedFetched base s events t
   | space (load : Quic.Put24.Contract.Load .linuxRV) (s t : Quic.Space.RISCV64.State) :
       Quic.Space.RISCV64.registered.fetched load s events t → LinkedFetched base s.machine events t.machine
-  | period : Quic.PTOPeriod.RISCV64.FetchedFull (base - 3888) s events t →
+  | period : Quic.PTOPeriod.RISCV64.FetchedFull (base - BitVec.ofNat 64 Artifact.periodDistance) s events t →
       LinkedFetched base s events t
   | append : LinkedFetched base s a t → LinkedFetched base t b u →
       LinkedFetched base s (a ++ b) u

@@ -33,7 +33,7 @@ structure PeriodComputationEntry
     (sp + 48) physical
   aligned : (sp + 48).toNat % 8 = 0
   call : PeriodRunGrant before base fallback (periodPrepared base fallback s conn index sp physical)
-  callee : leaf.p.base = base - 3888
+  callee : leaf.p.base = base - BitVec.ofNat 64 Artifact.periodDistance
   returnPC : leaf.p.target = atOffset base (periodSetupStart fallback + 14)
   entered : leaf.p.entry = afterCall base (periodPrepared base fallback s conn index sp physical)
     (periodCallIndex fallback)
@@ -45,19 +45,19 @@ structure PeriodComputationEntry
     result.1 = 0 → mappedBytes after (sp + 56) 8 = result.2.getD unset
   originVisible : mappedBytes after (originAddress fallback space clock) 8 = ptoOrigin fallback r kind
   valueGrants :
-    ∀ u, Quic.PTOPeriod.RISCV64.FetchedFull (base - 3888) leaf.p.entry
+    ∀ u, Quic.PTOPeriod.RISCV64.FetchedFull (base - BitVec.ofNat 64 Artifact.periodDistance) leaf.p.entry
       (Quic.PTOPeriod.RISCV64.fullTrace leaf) u →
     PeriodValueGrants after base sp (Quic.PTOPeriod.period kind.id r.smooth r.variance r.delay r.backoff).1
       u fallback valueStatus valueMode
   originGrants :
     let status := (Quic.PTOPeriod.period kind.id r.smooth r.variance r.delay r.backoff).1
-    ∀ u v, Quic.PTOPeriod.RISCV64.FetchedFull (base - 3888) leaf.p.entry
+    ∀ u v, Quic.PTOPeriod.RISCV64.FetchedFull (base - BitVec.ofNat 64 Artifact.periodDistance) leaf.p.entry
       (Quic.PTOPeriod.RISCV64.fullTrace leaf) u →
     Fetched base u (periodValueTrace base sp status fallback) v →
     OriginGrants after base sp space clock v fallback clockStatus originStatus clockMode originMode
   deadlineGrants :
     let result := Quic.PTOPeriod.period kind.id r.smooth r.variance r.delay r.backoff
-    ∀ u v, Quic.PTOPeriod.RISCV64.FetchedFull (base - 3888) leaf.p.entry
+    ∀ u v, Quic.PTOPeriod.RISCV64.FetchedFull (base - BitVec.ofNat 64 Artifact.periodDistance) leaf.p.entry
       (Quic.PTOPeriod.RISCV64.fullTrace leaf) u →
     Fetched base u (periodValueTrace base sp result.1 fallback ++ originTrace base sp space clock fallback) v →
     DeadlineGrants after base (ptoOrigin fallback r kind) (result.2.getD unset) v fallback
@@ -72,7 +72,7 @@ def PeriodComputationFetched (base sp conn index space clock : Word) (s t : RAMM
   ∃ returned,
     Fetched base s (periodSetupTrace base sp fallback ++
       [(atOffset base (periodSetupStart fallback + 10), none, none)]) entry.leaf.p.entry ∧
-    Quic.PTOPeriod.RISCV64.FetchedFull (base - 3888) entry.leaf.p.entry
+    Quic.PTOPeriod.RISCV64.FetchedFull (base - BitVec.ofNat 64 Artifact.periodDistance) entry.leaf.p.entry
       (Quic.PTOPeriod.RISCV64.fullTrace entry.leaf) returned ∧
     (Quic.PTOPeriod.RISCV64.fullTrace entry.leaf).length ≤ 30 ∧
     Fetched base returned ((valueTrace ++ originEvents) ++ capTrace) t ∧

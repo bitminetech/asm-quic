@@ -9,7 +9,7 @@ open Quic.PTOPeriod (Word)
 
 def callOffset (i : Fin 4) : Nat := [28, 80, 126, 206][i.val]'(by exact i.isLt)
 
-def calleeOffset (i : Fin 4) : Word := if i.val < 2 then -4224 else -3888
+def calleeOffset (i : Fin 4) : Word := if i.val < 2 then -4224 else -(BitVec.ofNat 64 Artifact.periodDistance)
 
 def CallEdgeExpected : Prop :=
   ∀ (mapping : LinuxMapping) (base : Word) (s : RAMMachine) (i : Fin 4),

@@ -12,7 +12,7 @@ def periodCallIndex (fallback : Bool) : Fin 4 := if fallback then 3 else 2
 
 structure PeriodRunGrant (mapping : LinuxMapping) (base : Word) (fallback : Bool) (s : RAMMachine) : Prop where
   site : SiteGrant mapping base s (periodSetupStart fallback + 10)
-  destination : Sail.BitVec.access (base - 3888) 0 = 0#1
+  destination : Sail.BitVec.access (base - BitVec.ofNat 64 Artifact.periodDistance) 0 = 0#1
   noLanding : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s
   stageCompressed : (currentlyEnabled .Ext_Zca).run (stageAt s base (periodSetupStart fallback + 14)) =
     .ok true (stageAt s base (periodSetupStart fallback + 14))
@@ -39,14 +39,14 @@ def PeriodRunExpected : Prop :=
     OrdinaryWordWrite (stageAt selected base (off + 6)) (sp + 48) physical →
     (sp + 48).toNat % 8 = 0 →
     PeriodRunGrant mapping base fallback prepared →
-    leaf.p.base = base - 3888 →
+    leaf.p.base = base - BitVec.ofNat 64 Artifact.periodDistance →
     leaf.p.target = atOffset base (off + 14) →
     leaf.p.entry = afterCall base prepared (periodCallIndex fallback) →
     Quic.PTOPeriod.RISCV64.inputs leaf.toContext =
       ⟨slot, recovery.smooth, recovery.variance, recovery.delay, recovery.backoff⟩ →
     ∃ t,
       Fetched base s (periodSetupTrace base sp fallback ++ [(atOffset base (off + 10), none, none)]) leaf.p.entry ∧
-      Quic.PTOPeriod.RISCV64.FetchedFull (base - 3888) leaf.p.entry
+      Quic.PTOPeriod.RISCV64.FetchedFull (base - BitVec.ofNat 64 Artifact.periodDistance) leaf.p.entry
         (Quic.PTOPeriod.RISCV64.fullTrace leaf) t ∧
       (Quic.PTOPeriod.RISCV64.fullTrace leaf).length ≤ 30 ∧
       leaf.p.conn = conn ∧ leaf.p.spacePtr = sp + 48 ∧ leaf.p.outPtr = sp + 56 ∧
