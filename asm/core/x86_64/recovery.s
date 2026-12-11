@@ -1078,3 +1078,34 @@ LOCAL_FUNCTION quic_crypto_unacked
 8:  mov     %r13, %rax
     LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_crypto_unacked
+
+/* quic_persistent_congestion(conn, span) -> status. See docs/reference/recovery.md. */
+LOCAL_FUNCTION quic_persistent_congestion
+    UNWIND_END_PROLOGUE
+    mov     C_RTT_VAR(%rdi), %rax
+    mov     %rax, %rdx
+    shr     $62, %rdx
+    jnz     9f
+    shl     $2, %rax
+    cmp     $K_GRANULARITY, %rax
+    jae     1f
+    mov     $K_GRANULARITY, %eax
+1:  add     C_RTT_SMOOTH(%rdi), %rax
+    jc      9f
+    add     C_P_ACK_DELAY(%rdi), %rax
+    jc      9f
+    /* Any overflow makes the duration too large for the unsigned span. */
+    mov     %rax, %rdx
+    add     %rax, %rax
+    jc      9f
+    add     %rdx, %rax
+    jc      9f
+    cmp     (%rsi), %rax
+    jae     9f
+    mov     C_RTT_LATEST(%rdi), %rax
+    movq    $MINIMUM_WINDOW, C_CWND(%rdi)
+    movq    $0, C_RECOVERY(%rdi)
+    mov     %rax, C_RTT_MIN(%rdi)
+9:  xor     %eax, %eax
+    ret
+END_FUNCTION quic_persistent_congestion

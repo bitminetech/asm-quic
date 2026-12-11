@@ -1039,3 +1039,42 @@ LOCAL_FUNCTION quic_crypto_unacked
 8:  mv      a0, s4
     LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
 END_FUNCTION quic_crypto_unacked
+
+/* quic_persistent_congestion(conn, span) -> status. See docs/reference/recovery.md. */
+LOCAL_FUNCTION quic_persistent_congestion
+    li      t1, C_RTT_VAR
+    add     t1, a0, t1
+    ld      t0, 0(t1)
+    srli    t1, t0, 62
+    bnez    t1, 9f
+    slli    t0, t0, 2
+    li      t1, K_GRANULARITY
+    bgeu    t0, t1, 1f
+    mv      t0, t1
+1:  li      t1, C_RTT_SMOOTH
+    add     t1, a0, t1
+    ld      t1, 0(t1)
+    add     t2, t0, t1
+    bltu    t2, t0, 9f
+    li      t1, C_P_ACK_DELAY
+    add     t1, a0, t1
+    ld      t1, 0(t1)
+    add     t0, t2, t1
+    bltu    t0, t2, 9f
+    /* Any overflow makes the duration too large for the unsigned span. */
+    add     t2, t0, t0
+    bltu    t2, t0, 9f
+    add     t1, t2, t0
+    bltu    t1, t2, 9f
+    ld      t0, 0(a1)
+    bgeu    t1, t0, 9f
+    li      t1, C_CWND
+    add     t1, a0, t1
+    ld      t0, C_RTT_LATEST - C_CWND(t1)
+    li      t2, MINIMUM_WINDOW
+    sd      t2, 0(t1)
+    sd      zero, C_RECOVERY - C_CWND(t1)
+    sd      t0, C_RTT_MIN - C_CWND(t1)
+9:  li      a0, 0
+    ret
+END_FUNCTION quic_persistent_congestion
