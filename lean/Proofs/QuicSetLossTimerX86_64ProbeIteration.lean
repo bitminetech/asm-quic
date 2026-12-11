@@ -13,6 +13,18 @@ open Quic.CloseTimer.X86_64 (subApart read_write_word)
 
 set_option maxRecDepth 4096
 
+theorem probe_iteration_frame (base : Val) (s : Cpu) (region : Val) (width : Nat)
+    (frame : apart region width (periodFrame s) 24) :
+    ∀ i, i < width → (probeIterationMemory base s).read (address region i) = s.mem.read (address region i) := by
+  intro i hi
+  unfold probeIterationMemory
+  by_cases take : probeEligible s
+  · rw [if_pos take]
+    exact (period_result_frame base false {s with mem := lookupMemory base true s} region width frame i hi).trans
+      (lookupMemory_frame base true s region width frame i hi)
+  · rw [if_neg take]
+    exact lookupMemory_frame base true s region width frame i hi
+
 theorem probe_iteration_equal : ProbeIterationExpected := by
   intro base s r w x e
   obtain ⟨timerTrace, leafTrace, called, u, timerRun, leafRun, startBound, uPC, uSP, uLive, _, uKept,

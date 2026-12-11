@@ -7,8 +7,8 @@ namespace Quic.SetLossTimer.X86_64
 
 open X86
 open Quic.PTOPeriod (Event apart)
-open Quic.PTOPeriod.X86_64 (nonvolatile)
-open Quic.CloseTimer.X86_64 (subApart separateOffset stableWord)
+open Quic.PTOPeriod.X86_64 (address nonvolatile)
+open Quic.CloseTimer.X86_64 (subApart separateOffset foldRead)
 
 set_option maxRecDepth 4096
 
@@ -25,24 +25,43 @@ theorem AllFetched.ofTimer {base : Val} {s t : Cpu} {trace : List Event}
     (run : Fetched base s trace t) : AllFetched base s trace t := by
   simpa only [List.append_nil] using AllFetched.timer run (AllFetched.done t)
 
-theorem period_result_stableWord (base : Val) (anti : Bool) (s : Cpu) (loc : Val)
-    (separate : apart loc 8 (periodFrame s) 24) :
-    (periodResultMemory base anti s).readSize .q loc = s.mem.readSize .q loc := by
+theorem period_result_frame (base : Val) (anti : Bool) (s : Cpu) (loc : Val) (width : Nat)
+    (separate : apart loc width (periodFrame s) 24) :
+    ∀ i, i < width → (periodResultMemory base anti s).read (address loc i) = s.mem.read (address loc i) := by
   let f := periodFrame s
   have atInput : f + BitVec.ofNat 64 8 = s.regs.rsp := by unfold f periodFrame; bv_omega
   have atOutput : f + BitVec.ofNat 64 16 = s.regs.rsp + 8 := by unfold f periodFrame; bv_omega
-  have slice (j : Nat) (bounded : j + 8 ≤ 24) : apart loc 8 (f + BitVec.ofNat 64 j) 8 := by
-    simpa only [BitVec.add_zero] using subApart separate (i := 0) (j := j) (m := 8)
-      (n := 8) (by decide) bounded
-  have stack : apart loc 8 f 8 := by simpa only [BitVec.add_zero] using slice 0 (by decide)
-  have input : apart loc 8 s.regs.rsp 8 := atInput ▸ slice 8 (by decide)
-  have output : apart loc 8 (s.regs.rsp + 8) 8 := atOutput ▸ slice 16 (by decide)
-  have prepared : (preparePeriod base anti s).readSize .q loc = s.mem.readSize .q loc :=
-    (stableWord _ _ _ _ stack).trans (stableWord _ _ _ _ input)
+  have slice (j : Nat) (bounded : j + 8 ≤ 24) : apart loc width (f + BitVec.ofNat 64 j) 8 := by
+    simpa only [BitVec.add_zero] using subApart separate (i := 0) (j := j) (m := width)
+      (n := 8) (by omega) bounded
+  have stack : apart loc width f 8 := by simpa only [BitVec.add_zero] using slice 0 (by decide)
+  have input : apart loc width s.regs.rsp 8 := atInput ▸ slice 8 (by decide)
+  have output : apart loc width (s.regs.rsp + 8) 8 := atOutput ▸ slice 16 (by decide)
+  let stores := [(s.regs.rsp, callIndex anti s), (f, periodContinuation base anti)]
+  have storesApart : ∀ slot ∈ stores, apart loc width slot.1 8 := by
+    intro slot member
+    simp only [stores, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl
+    · exact input
+    · exact stack
+  have fallback := foldRead stores loc width s.mem storesApart
+  have success (v : Val) := foldRead (stores ++ [(s.regs.rsp + 8, v)]) loc width s.mem (by
+    intro slot member
+    rcases List.mem_append.mp member with left | right
+    · exact storesApart slot left
+    · have eq := List.mem_singleton.mp right
+      subst slot
+      exact output)
   unfold periodResultMemory
-  cases (Quic.PTOPeriod.result (periodWords s anti)).2
-  · exact prepared
-  · exact (stableWord _ _ _ _ output).trans prepared
+  cases (Quic.PTOPeriod.result (periodWords s anti)).2 with
+  | some v => exact success v
+  | none => exact fallback
+
+theorem period_result_stableWord (base : Val) (anti : Bool) (s : Cpu) (loc : Val)
+    (separate : apart loc 8 (periodFrame s) 24) :
+    (periodResultMemory base anti s).readSize .q loc = s.mem.readSize .q loc := by
+  apply Mem.readN_congr
+  exact period_result_frame base anti s loc 8 separate
 
 private theorem clock_scratch (s : Cpu) : apart (savedClockAddress s) 8 (periodFrame s) 24 := by
   have loc : periodFrame s + BitVec.ofNat 64 24 = savedClockAddress s := by
