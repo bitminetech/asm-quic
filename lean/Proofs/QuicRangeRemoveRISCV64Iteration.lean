@@ -1,4 +1,4 @@
-import Expected.QuicRangeRemoveRISCV64Iteration
+import Expected.QuicRangeRemoveRISCV64Trace
 import Proofs.QuicRangeRemoveRISCV64Scalar
 import Proofs.QuicRangeRemoveRISCV64Write
 
@@ -161,6 +161,27 @@ theorem retireSteps_succ {s t : RAMMachine} (rest : Nat) (step : retire.run s = 
     (retireSteps (rest+1)).run s = (retireSteps rest).run t := by
   simp [retireSteps, step]
 
+theorem traced_steps {c : RunContext} {es : List Event} {s t : RAMMachine}
+    (trace : Traced c es s t) : (retireSteps es.length).run s = .ok true t := by
+  induction trace with
+  | nil => rfl
+  | next _ _ _ retired _ ih =>
+    rw [List.length_cons, retireSteps_succ _ retired]
+    exact ih
+
+theorem trace_cons {c : RunContext} {s t u : RAMMachine} {es : List Event} (off : Nat)
+    (event : Event) (site : off ∈ sites) (retired : retire.run s = .ok true t)
+    (pc : s.regs.get? .PC = some (c.addr off)) (observed : observe c s off = event)
+    (tail : Traced c es t u) : Traced c (event::es) s u :=
+  Traced.next site pc observed retired tail
+
+theorem trace_append {c : RunContext} {es fs : List Event} {s t u : RAMMachine}
+    (first : Traced c es s t) (second : Traced c fs t u) : Traced c (es++fs) s u := by
+  induction first with
+  | nil => exact second
+  | next site pc observed retired _ ih =>
+    exact Traced.next site pc observed retired (ih second)
+
 theorem addr_sub32 (c : RunContext) : c.addr 50 - 32 = c.addr 18 := by
   unfold RunContext.addr
   bv_omega
@@ -177,7 +198,7 @@ theorem rangeWord (c : RunContext) (i : Nat) (small : i < 12) (h : Address)
 
 set_option maxHeartbeats 2000000 in
 set_option linter.unusedSimpArgs false in
-theorem iteration : IterationExpected := by
+theorem iteration_traced : IterationTraceExpected := by
   intro c s p i n plat before countSmall active
   have nextSmall : i+1 < 12 := by omega
   let next : Address := BitVec.ofNat 64 (i+1)
@@ -340,10 +361,43 @@ theorem iteration : IterationExpected := by
       scalar_step c plat s9 q 50 l9 known9 (read_put _ _ _) (by decide) (by decide) aligned
   refine ⟨t, q, ?_, ⟨read_put _ _ _, l10, known10, before.linkAligned, before.space, rfl,
     before.count, before.first⟩, rfl, ?_⟩
-  · rw [retireSteps_succ _ r1, retireSteps_succ _ r2, retireSteps_succ _ r3, retireSteps_succ _ r4,
-      retireSteps_succ _ r5, retireSteps_succ _ r6, retireSteps_succ _ r7, retireSteps_succ _ r8,
-      retireSteps_succ _ r9, retireSteps_succ _ r10]
-    rfl
+  · have source5 : s5.regs.get? .x15 = some src :=
+      (advance_other _ _ _ _ _ (by decide) (by decide) (by decide)).trans known4.source
+    have source6 : s6.regs.get? .x15 = some src :=
+      (advance_other _ _ _ _ _ (by decide) (by decide) (by decide)).trans source5
+    have source7 : s7.regs.get? .x15 = some src := by
+      unfold s7
+      rw [read_put_other _ _ _ _ (by decide), patchWord_regs, read_put_other _ _ _ _ (by decide)]
+      exact source6
+    have o4 : observe c s4 32 = event c 32 (.some (.read src)) := by
+      have source4 : s4.regs.get? .x15 = some src := known4.source
+      simp [observe, source4]
+    have o5 : observe c s5 36 = event c 36 (.some (.read (src+8))) := by simp [observe, source5]
+    have o6 : observe c s6 40 = event c 40 (.some (.write dst)) := by
+      have addr := addrLo
+      rw [← BitVec.sub_eq_add_neg] at addr
+      simp only [observe, source6, Option.map_some]
+      exact congrArg (fun a => event c 40 (.some (.write a))) addr
+    have o7 : observe c s7 44 = event c 44 (.some (.write (dst+8))) := by
+      have addr := addrHi
+      rw [← BitVec.sub_eq_add_neg] at addr
+      simp only [observe, source7, Option.map_some]
+      exact congrArg (fun a => event c 44 (.some (.write a))) addr
+    exact trace_cons 18 _ (by decide) r1 before.pc rfl
+      (trace_cons 22 _ (by decide) r2 (read_put _ _ _) rfl
+      (trace_cons 26 _ (by decide) r3 (read_put _ _ _) rfl
+      (trace_cons 30 _ (by decide) r4 (read_put _ _ _) rfl
+      (trace_cons 32 _ (by decide) r5 (read_put _ _ _) o4
+      (trace_cons 36 _ (by decide) r6 (read_put _ _ _) o5
+      (trace_cons 40 _ (by decide) r7 (read_put _ _ _) o6
+      (trace_cons 44 _ (by decide) r8 (read_put _ _ _) o7
+      (trace_cons 48 _ (by decide) r9 (read_put _ _ _) rfl
+      (trace_cons 50 _ (by decide) r10 (read_put _ _ _) rfl (Traced.nil _))))))))))
   · rfl
+
+theorem iteration : IterationExpected := by
+  intro c s p i n plat before small active
+  obtain ⟨t, q, trace, after, link, mem⟩ := iteration_traced c s p i n plat before small active
+  exact ⟨t, q, traced_steps trace, after, link, mem⟩
 
 end Quic.RangeRemove.RISCV64

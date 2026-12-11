@@ -61,7 +61,7 @@ private theorem returnScalar (c : RunContext) (plat : Platform c) (s : RAMMachin
 private theorem reject (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : ScalarInputs)
     (atPC : s.regs.get? .PC = some (c.addr 60)) (live : Live c s) (known : ScalarRegisters p s)
     (linkAligned : Sail.BitVec.access p.link 0 = 0#1) :
-    ∃ t, (retireSteps 2).run s = .ok true t ∧ Returned c t p.link 2 ∧ t.mem = s.mem := by
+    ∃ t, Traced c (rejectTrace c) s t ∧ Returned c t p.link 2 ∧ t.mem = s.mem := by
   let s1 := advance s (c.addr 62) .x10 2
   let q := {p with space := 2}
   have l1 : Live c s1 := advanceLive c live _ _ _ (by simp [ScratchRegister])
@@ -77,11 +77,11 @@ private theorem reject (c : RunContext) (plat : Platform c) (s : RAMMachine) (p 
   have r2 : retire.run s1 = .ok true t :=
     returnScalar c plat s1 q 62 l1 k1 (read_put _ _ _) (Or.inr rfl) linkAligned
   refine ⟨t, ?_, ⟨read_put _ _ _, k2.space, pcLive c (stagedLive c (stagedLive c l1 _) _) _, k2.link⟩, rfl⟩
-  rw [retireSteps_succ _ r1, retireSteps_succ _ r2]
-  rfl
+  exact trace_cons 60 _ (by decide) r1 atPC rfl
+    (trace_cons 62 _ (by decide) r2 (read_put _ _ _) rfl (Traced.nil _))
 
 set_option linter.unusedSimpArgs false in
-theorem exit : ExitExpected := by
+theorem exit_traced : ExitTraceExpected := by
   intro c p s n plat before positive small
   let nWord := BitVec.ofNat 64 n
   let p1 := {p with next := nWord}
@@ -148,12 +148,24 @@ theorem exit : ExitExpected := by
   have r6 : retire.run s5 = .ok true t :=
     returnScalar c plat s5 p5 58 l5 k5 (read_put _ _ _) (Or.inl rfl) before.linkAligned
   refine ⟨t, ?_, ⟨read_put _ _ _, kt.space, lt, kt.link⟩, rfl⟩
-  rw [retireSteps_succ _ r1, retireSteps_succ _ r2, retireSteps_succ _ r3,
-    retireSteps_succ _ r4, retireSteps_succ _ r5, retireSteps_succ _ r6]
-  rfl
+  have selector : s3.regs.get? .x10 = some c.space := by
+    rw [k3.space, show p3.space = p.space from rfl, before.space]
+  have writeCount : observe c s3 54 = event c 54 (.some (.write (c.space+72))) := by
+    simp [observe, selector]
+  exact trace_cons 18 _ (by decide) r1 before.pc rfl
+    (trace_cons 22 _ (by decide) r2 (read_put _ _ _) rfl
+    (trace_cons 52 _ (by decide) r3 (read_put _ _ _) rfl
+    (trace_cons 54 _ (by decide) r4 (read_put _ _ _) writeCount
+    (trace_cons 56 _ (by decide) r5 (read_put _ _ _) rfl
+    (trace_cons 58 _ (by decide) r6 (read_put _ _ _) rfl (Traced.nil _))))))
+
+theorem exit : ExitExpected := by
+  intro c p s n plat before active small
+  obtain ⟨t, trace, after, mem⟩ := exit_traced c p s n plat before active small
+  exact ⟨t, traced_steps trace, after, mem⟩
 
 set_option linter.unusedSimpArgs false in
-theorem entry : EntryExpected := by
+theorem entry_traced : EntryTraceExpected := by
   intro c p before
   let plat := before.live
   let n := (count c).toNat
@@ -197,6 +209,16 @@ theorem entry : EntryExpected := by
     have h := straight c plat s2 p2 4 6 l2 k2 (read_put _ _ _) (by decide) (by decide) (by decide) (addr_add c 4 2)
     rw [show (expandedAt 4).get!.1 = 2 by rfl, initStage, scalarAfter] at h
     exact h
+  have readCount : observe c c.initial 0 = event c 0 (.some (.read (c.space+72))) := by
+    simp [observe, before.regs.space, before.space]
+  have readIndex : observe c s1 2 = event c 2 (.some (.read c.indexPtr)) := by
+    simp [observe, k1.cursor, p1, before.indexPtr]
+  have prefixTrace {t u : RAMMachine} {es : List Event} (f : retire.run s3 = .ok true t)
+      (tail : Traced c es t u) : Traced c (entryPrefix c ++ es) c.initial u :=
+    trace_cons 0 _ (by decide) r1 before.pc readCount
+      (trace_cons 2 _ (by decide) r2 (read_put _ _ _) readIndex
+      (trace_cons 4 _ (by decide) r3 (read_put _ _ _) rfl
+      (trace_cons 6 _ (by decide) f (read_put _ _ _) rfl tail)))
   change (if 12 < n then _ else if n ≤ i then _ else _)
   by_cases oversized : 12 < n
   · rw [if_pos oversized]
@@ -212,8 +234,10 @@ theorem entry : EntryExpected := by
         show c.addr 6+54 = c.addr 60 from addr_add c 6 54] at h
       exact h
     obtain ⟨t, steps, done, mem⟩ := reject c plat s4 p3 (read_put _ _ _) l4 k4 before.linkAligned
-    exact ⟨t, by rw [retireSteps_succ _ r1, retireSteps_succ _ r2, retireSteps_succ _ r3, retireSteps_succ _ r4, steps],
-      done, mem⟩
+    refine ⟨t, ?_, done, mem⟩
+    unfold entryTrace
+    rw [if_pos oversized]
+    exact prefixTrace r4 steps
   · rw [if_neg oversized]
     let s4 := put (put s3 .nextPC (c.addr 10)) .PC (c.addr 10)
     have l4 : Live c s4 := pcLive c (stagedLive c l3 _) _
@@ -239,8 +263,10 @@ theorem entry : EntryExpected := by
           show c.addr 10+50 = c.addr 60 from addr_add c 10 50] at h
         exact h
       obtain ⟨t, steps, done, mem⟩ := reject c plat s5 p3 (read_put _ _ _) l5 k5 before.linkAligned
-      exact ⟨t, by rw [retireSteps_succ _ r1, retireSteps_succ _ r2, retireSteps_succ _ r3,
-        retireSteps_succ _ r4, retireSteps_succ _ r5, steps], done, mem⟩
+      refine ⟨t, ?_, done, mem⟩
+      unfold entryTrace
+      rw [if_neg oversized, if_pos past]
+      exact prefixTrace r4 (trace_cons 10 _ (by decide) r5 (read_put _ _ _) rfl steps)
     · rw [if_neg past]
       let q := {p3 with first := c.space+80}
       let s5 := put (put s4 .nextPC (c.addr 14)) .PC (c.addr 14)
@@ -264,11 +290,38 @@ theorem entry : EntryExpected := by
           show p3.space = c.space from before.space] at h
         exact h
       refine ⟨s6, q, ?_, ⟨read_put _ _ _, l6, k6, before.linkAligned, before.space, ?_, ?_, rfl⟩, rfl, rfl⟩
-      · rw [retireSteps_succ _ r1, retireSteps_succ _ r2, retireSteps_succ _ r3,
-          retireSteps_succ _ r4, retireSteps_succ _ r5, retireSteps_succ _ r6]
-        rfl
+      · unfold entryTrace
+        rw [if_neg oversized, if_neg past]
+        exact prefixTrace r4 (trace_cons 10 _ (by decide) r5 (read_put _ _ _) rfl
+          (trace_cons 14 _ (by decide) r6 (read_put _ _ _) rfl (Traced.nil _)))
       · exact (BitVec.ofNat_toNat 64 (index c)).symm
       · exact (BitVec.ofNat_toNat 64 (count c)).symm
+
+theorem entry : EntryExpected := by
+  intro c p before
+  have result := entry_traced c p before
+  by_cases large : 12 < (count c).toNat
+  · simp only [if_pos large] at result ⊢
+    obtain ⟨t, trace, done, mem⟩ := result
+    have steps := traced_steps trace
+    simpa [entryTrace, entryPrefix, rejectTrace, large] using
+      (show ∃ t, (retireSteps (entryTrace c).length).run c.initial = .ok true t ∧
+        Returned c t p.link 2 ∧ t.mem = c.initial.mem from ⟨t, steps, done, mem⟩)
+  · simp only [if_neg large] at result ⊢
+    by_cases past : (count c).toNat ≤ (index c).toNat
+    · simp only [if_pos past] at result ⊢
+      obtain ⟨t, trace, done, mem⟩ := result
+      have steps := traced_steps trace
+      simpa [entryTrace, entryPrefix, rejectTrace, large, past] using
+        (show ∃ t, (retireSteps (entryTrace c).length).run c.initial = .ok true t ∧
+          Returned c t p.link 2 ∧ t.mem = c.initial.mem from ⟨t, steps, done, mem⟩)
+    · simp only [if_neg past] at result ⊢
+      obtain ⟨t, q, trace, done, link, mem⟩ := result
+      have steps := traced_steps trace
+      simpa [entryTrace, entryPrefix, large, past] using
+        (show ∃ t q, (retireSteps (entryTrace c).length).run c.initial = .ok true t ∧
+          LoopHead c q t (index c).toNat (count c).toNat ∧ q.link = p.link ∧ t.mem = c.initial.mem from
+          ⟨t, q, steps, done, link, mem⟩)
 
 theorem patchWord_mem_eq (s t : RAMMachine) (physical value : Address) (h : s.mem = t.mem) :
     (patchWord s physical value).mem = (patchWord t physical value).mem := by
@@ -406,5 +459,108 @@ theorem call : CallExpected := by
         have nWord : BitVec.ofNat 64 n = count c := BitVec.ofNat_toNat 64 (count c)
         rw [nWord]
         exact patchWord_mem_eq _ _ _ _ (mem.trans (copyLoop_mem_eq c u c.initial i fuel initialMem))
+
+private theorem loopTrace_succ (c : RunContext) (i fuel : Nat) :
+    loopTrace c i (fuel+1) = iterationTrace c i ++ loopTrace c (i+1) fuel := by
+  unfold loopTrace
+  rfl
+
+private theorem loopTrace_length (c : RunContext) (i fuel : Nat) : (loopTrace c i fuel).length = 10*fuel := by
+  induction fuel generalizing i with
+  | zero => rfl
+  | succ fuel ih =>
+    rw [loopTrace_succ, List.length_append, ih]
+    change 10+10*fuel = _
+    omega
+
+private theorem callTrace_length (c : RunContext) : (callTrace c).length = callSteps c := by
+  let n := (count c).toNat
+  let i := (index c).toNat
+  by_cases large : 12 < n
+  · have bad : ¬ (n ≤ 12 ∧ i < n) := by omega
+    simp [callTrace, callSteps, entryTrace, entryPrefix, rejectTrace, large, bad, n, i]
+  · by_cases past : n ≤ i
+    · have bad : ¬ (n ≤ 12 ∧ i < n) := by omega
+      simp [callTrace, callSteps, entryTrace, entryPrefix, rejectTrace, large, bad, past, n, i]
+    · have good : n ≤ 12 ∧ i < n := by omega
+      simp only [callTrace, callSteps]
+      rw [if_neg large, if_neg past, if_pos good, List.length_append, List.length_append, loopTrace_length]
+      unfold entryTrace
+      rw [if_neg large, if_neg past]
+      change 6 + 10*(n - 1 - i) + 6 = _
+      omega
+
+private theorem loop_trace (c : RunContext) (plat : Platform c) (fuel i n : Nat)
+    (s : RAMMachine) (p : ScalarInputs) (head : LoopHead c p s i n)
+    (small : n ≤ 12) (finish : i+fuel = n-1) :
+    ∃ t q, Traced c (loopTrace c i fuel) s t ∧ LoopHead c q t (n-1) n := by
+  induction fuel generalizing i s p with
+  | zero =>
+    have hi : i = n-1 := by omega
+    subst i
+    exact ⟨s, p, Traced.nil _, head⟩
+  | succ fuel ih =>
+    obtain ⟨u, q, first, next, _, _⟩ := iteration_traced c s p i n plat head small (by omega)
+    obtain ⟨t, r, rest, tail⟩ := ih (i+1) u q next (by omega)
+    exact ⟨t, r, by rw [loopTrace_succ]; exact trace_append first rest, tail⟩
+
+theorem call_traced : CallTraceExpected := by
+  intro c p before
+  let n := (count c).toNat
+  let i := (index c).toNat
+  have start := entry_traced c p before
+  change (if 12 < n then _ else if n ≤ i then _ else _) at start
+  have full : ∃ t, Traced c (callTrace c) c.initial t := by
+    by_cases valid : n ≤ 12 ∧ i < n
+    · have small : ¬ 12 < n := by omega
+      have inRange : ¬ n ≤ i := by omega
+      rw [if_neg small, if_neg inRange] at start
+      obtain ⟨s, q, first, head, _, _⟩ := start
+      obtain ⟨u, r, mid, next⟩ := loop_trace c before.live (n - 1 - i) i n s q head valid.1 (by omega)
+      obtain ⟨t, last, _, _⟩ := exit_traced c r u n before.live next (by omega) valid.1
+      refine ⟨t, ?_⟩
+      unfold callTrace
+      rw [if_pos valid]
+      exact trace_append (trace_append first mid) last
+    · unfold callTrace
+      rw [if_neg valid]
+      by_cases large : 12 < n
+      · rw [if_pos large] at start
+        obtain ⟨t, trace, _, _⟩ := start
+        exact ⟨t, trace⟩
+      · have past : n ≤ i := by omega
+        rw [if_neg large, if_pos past] at start
+        obtain ⟨t, trace, _, _⟩ := start
+        exact ⟨t, trace⟩
+  obtain ⟨t, trace⟩ := full
+  obtain ⟨u, ran, _, returned, mem⟩ := call c p before
+  have same := traced_steps trace
+  rw [callTrace_length, ran] at same
+  simp only [EStateM.Result.ok.injEq, true_and] at same
+  subst t
+  exact ⟨u, trace, returned, mem⟩
+
+private theorem callTrace_public (c d : RunContext) (base : c.base = d.base) (space : c.space = d.space)
+    (indexPtr : c.indexPtr = d.indexPtr) (nr : count c = count d) (idx : index c = index d) :
+    callTrace c = callTrace d := by
+  have evt (off : Nat) (data : Option Access) : event c off data = event d off data := by
+    simp [event, RunContext.addr, base]
+  have iter (i : Nat) : iterationTrace c i = iterationTrace d i := by
+    simp [iterationTrace, iterationSource, slotAddr, space, evt]
+  have loopEq (i fuel : Nat) : loopTrace c i fuel = loopTrace d i fuel := by
+    induction fuel generalizing i with
+    | zero => rfl
+    | succ fuel ih => rw [loopTrace_succ, loopTrace_succ, iter, ih]
+  have entryEq : entryTrace c = entryTrace d := by
+    simp [entryTrace, entryPrefix, rejectTrace, space, indexPtr, nr, idx, evt]
+  have exitEq : exitTrace c = exitTrace d := by simp [exitTrace, space, evt]
+  simp only [callTrace, nr, idx, entryEq, loopEq, exitEq]
+
+theorem observed_trace : ObservedTraceExpected := by
+  intro c d p q before after base space inputPtr nr idx target
+  obtain ⟨t, left, ret1, _⟩ := call_traced c p before
+  obtain ⟨u, right, ret2, _⟩ := call_traced d q after
+  rw [← callTrace_public c d base space inputPtr nr idx] at right
+  exact ⟨callTrace c, t, u, left, right, ret1.pc.trans (by rw [target, ret2.pc])⟩
 
 end Quic.RangeRemove.RISCV64
