@@ -92,6 +92,13 @@ LOCAL_FUNCTION quic_conn_new
     mov     C_SENT_CAP(%rbx), %rax
     shr     $7, %rax                        /* SR_SIZE is 128 */
     mov     %rax, C_SENT_CAP(%rbx)
+    /* Initialize the history descriptor in the sent ring's spare tail. */
+    shl     $7, %rax
+    add     C_SENT(%rbx), %rax
+    add     %r15, %rax
+    movq    $0, QPH_OFFSET(%rax)
+    movq    $0, QPH_CAP(%rax)
+    movq    $0, QPH_COUNT(%rax)
     /* The TLS block. */
     mov     $T_SIZE, %edi
     call    quic_heap_alloc

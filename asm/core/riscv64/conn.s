@@ -98,6 +98,14 @@ LOCAL_FUNCTION quic_conn_new
     LDX     a0, s1, C_SENT_CAP
     srli    a0, a0, 7                       # SR_SIZE is 128
     SDX     a0, s1, C_SENT_CAP
+    /* Initialize the history descriptor in the sent ring's spare tail. */
+    LDX     t0, s1, C_SENT
+    add     t0, s9, t0
+    slli    a0, a0, 7
+    add     t0, t0, a0
+    sd      zero, QPH_OFFSET(t0)
+    sd      zero, QPH_CAP(t0)
+    sd      zero, QPH_COUNT(t0)
     /* The TLS block. */
     li      a0, T_SIZE
     call    quic_heap_alloc

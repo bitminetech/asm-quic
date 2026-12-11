@@ -98,6 +98,12 @@ LOCAL_FUNCTION quic_conn_new
     ldr     x0, [x19, #C_SENT_CAP]
     lsr     x0, x0, #7                      /* SR_SIZE is 128 */
     str     x0, [x19, #C_SENT_CAP]
+    /* Initialize the history descriptor in the sent ring's spare tail. */
+    ldr     x9, [x19, #C_SENT]
+    add     x9, x27, x9
+    add     x9, x9, x0, lsl #7
+    stp     xzr, xzr, [x9, #QPH_OFFSET]
+    str     xzr, [x9, #QPH_COUNT]
     /* The TLS block. */
     MOV64   x0, T_SIZE
     bl      quic_heap_alloc
