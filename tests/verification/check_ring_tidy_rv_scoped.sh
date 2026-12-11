@@ -1,13 +1,16 @@
 #!/bin/sh
-# Arguments are Lean bin, RV64GC ISA oleans, sealed RV64GC fetch, prefix and
-# suffix expected source tars, and the independently extracted linked RV64GC body.
+# Arguments are Lean bin, RV64GC ISA oleans, the sealed shared and RV64GC
+# fetch, prefix, suffix and full archives, ByteOrder.lean, and the linked body.
 set -eu
 lean_bin=$1
 isa=$2
-expected=$3
-prefix=$4
-suffix=$5
-image=$6
+shared=$3
+expected=$4
+prefix=$5
+suffix=$6
+full=$7
+byteorder=$8
+image=$9
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -15,17 +18,23 @@ check_sha() {
     test "${actual%% *}" = "$2"
 }
 
+check_sha "$shared" 2c32c7ed8e34b3addbbda5d03c31282269c94af6513beee5356a84f5f4c1fdc9
 check_sha "$expected" 7a6dc6572c16b6f5a1dd2a869fec25d5823c6c011a846d7e14aacb1cfaf44a96
 check_sha "$prefix" 1645679b7611a92fc1913e697495cd75318839914eb3af604b9f811eadbfa7c4
 check_sha "$suffix" 1c99359a880ea4683f5c781dcf38d2085e548a62f429017873f2c2e2839d138b
+check_sha "$full" 6ab4802e776a5841d9fd159043452458dcf9b5ce7d2dbcc0d3ca94df48d4d3a2
+check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
 check_sha "$image" 1fa93899270d59d705eaa5de3f74b5389e35170f419f97230f74091f4004d83f
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
+tar -xf "$shared"
 tar -xf "$expected"
 tar -xf "$prefix"
 tar -xf "$suffix"
-mkdir -p oleans/Expected oleans/Models oleans/Proofs
+tar -xf "$full"
+mkdir -p oleans/Expected oleans/Models oleans/Proofs oleans/Reference oleans/EthLib/Base lean/EthLib/Base
+cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 ln -s "$isa/Models/RISCV64LinuxRAM.olean" oleans/Models/RISCV64LinuxRAM.olean
 ln -s "$isa/Models/RISCV64StableRAM.olean" oleans/Models/RISCV64StableRAM.olean
 export PATH="$lean_bin:$PATH"
@@ -34,9 +43,19 @@ lean --version
 cd lean
 
 compile() {
-    lean -o "$scratch/oleans/$1.olean" "$1.lean"
+    lean -s 65536 -o "$scratch/oleans/$1.olean" "$1.lean"
 }
 
+compile EthLib/Base/ByteOrder
+compile Proofs/Baseline
+compile Expected/QuicPut24Contract
+compile Reference/QuicRingTidy
+compile Expected/QuicRingTidyContract
+compile Expected/QuicRingTidyLinked
+for name in QuicRingTidyLinked QuicRingTidyReference; do
+    cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
+    compile "Proofs/$name"
+done
 compile Proofs/RISCV64LinuxRAM
 compile Models/QuicRingTidyRISCV64
 compile Expected/QuicRingTidyRV
@@ -53,21 +72,33 @@ compile Models/QuicRingTidyRVSuffix
 compile Expected/QuicRingTidyRVSuffix
 cp "$root/lean/Proofs/QuicRingTidyRVSuffix.lean" Proofs/QuicRingTidyRVSuffix.lean
 compile Proofs/QuicRingTidyRVSuffix
+compile Models/QuicRingTidyRVScan
+compile Expected/QuicRingTidyRVScan
+compile Expected/QuicRingTidyRVFull
+for name in QuicRingTidyRVScan QuicRingTidyRVFull; do
+    cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
+    compile "Proofs/$name"
+done
 
 cat > Audit.lean <<'LEAN'
-import Proofs.QuicRingTidyRVPrefix
-import Proofs.QuicRingTidyRVSuffix
+import Proofs.QuicRingTidyRVFull
 open Quic.RingTidy.RISCV64
 example : OffsetsExpected := offsets_match
 example : DecodeExpected := decode_image
 example : FetchExpected := fetch_image
 example : PrefixExecutionExpected := prefix_execution
 example : SuffixExecutionExpected := suffix_execution
+example : ScanExecutionExpected := scan_execution
+example : FullExecutionExpected := full_execution
+example : LinkedFullExecutionExpected := linked_full_execution
 #print axioms offsets_match
 #print axioms decode_image
 #print axioms fetch_image
 #print axioms prefix_execution
 #print axioms suffix_execution
+#print axioms scan_execution
+#print axioms full_execution
+#print axioms linked_full_execution
 def main : IO Unit := IO.FS.writeBinFile "image.bin" ⟨byteImage.toArray⟩
 LEAN
 lean --run Audit.lean > axioms.log
@@ -78,7 +109,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) + output.count("does not depend on any axioms") == 5, output
+assert len(audits) + output.count("does not depend on any axioms") == 8, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(filter(None, map(str.strip, audit.split(","))))
@@ -92,3 +123,7 @@ leanchecker Proofs.QuicRingTidyRVPrefix
 echo "Fresh kernel passed Proofs.QuicRingTidyRVPrefix"
 leanchecker Proofs.QuicRingTidyRVSuffix
 echo "Fresh kernel passed Proofs.QuicRingTidyRVSuffix"
+leanchecker Proofs.QuicRingTidyRVScan
+echo "Fresh kernel passed Proofs.QuicRingTidyRVScan"
+leanchecker Proofs.QuicRingTidyRVFull
+echo "Fresh kernel passed Proofs.QuicRingTidyRVFull"

@@ -23,6 +23,7 @@ specifies sent-packet tracking.
 | Pinned Sail fetch and decode at all 19 instruction boundaries under ordinary-RAM fetch grants | [FetchExpected and DecodeExpected](../../lean/Expected/QuicRingTidyRV.lean) | Linux RV64GC |
 | Three fetched metadata loads with register and PC effects | [PrefixExecutionExpected](../../lean/Expected/QuicRingTidyRVPrefix.lean) | Linux RV64GC, entry through offset 6 |
 | Fetched head and count stores, zero status and return to x1 | [SuffixExecutionExpected](../../lean/Expected/QuicRingTidyRVSuffix.lean) | Linux RV64GC, offset 34 through return |
+| Fetched scan and linked entry-to-return execution, reference head/count, bounded steps and frame | [ScanExecutionExpected and LinkedFullExecutionExpected](../../lean/Expected/QuicRingTidyRVFull.lean) | Linux RV64GC |
 
 The ARM64 proof covers a fetched execution ending at the caller's intact
 continuation. The return status is zero. It preserves SP, x6–x30, modeled
@@ -44,8 +45,8 @@ metadata and slot info words, writable and code-separated head/count words,
 and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
-includes the RV64GC scan execution proof and its composition with the entry and return and correspondence on ARM64 and x86-64 from
-the portable layout to modeled memory, quantified architectural trace
+includes correspondence from the portable layout to modeled memory and
+quantified architectural trace
 noninterference, platform timing premises, caller composition and official CI.
 The `equal` column remains open on all profiles.
 
@@ -139,5 +140,21 @@ Its independently sealed archive has SHA-256
 `1c99359a880ea4683f5c781dcf38d2085e548a62f429017873f2c2e2839d138b`.
 Under the code, store and return grants at the suffix entry, the proof
 checks the pinned Sail retirement of both little-endian word stores, zero
-status and return to x1. The combined replay log has SHA-256
+status and return to x1. The suffix replay log has SHA-256
 `1a8b80fa7753464c068a1cba5d4400410122ea6f0278ec111bebfccc3b4123e5`.
+
+The RV64GC scan and linked execution addition is
+`7ae39dd2a76cf444fb72dbb6fb54deb1be724c82`. Its independently sealed
+archive has SHA-256
+`6ab4802e776a5841d9fd159043452458dcf9b5ce7d2dbcc0d3ca94df48d4d3a2`.
+The scan proves the actual linked instruction effects for all exit and wrap
+paths. The loop preserves memory and its protected register frame and
+returns the reference head and count to the suffix. The composed execution
+performs the two physical word stores, returns zero to the linked caller's
+continuation, preserves registers outside the scratch set and stays within
+`13 * entry count + 15` retired steps. The ordinary-RAM grants cover the
+loaded code and fixed metadata words, record info reads limited to
+in-range slots, and the word stores under the platform mapping. The combined
+replay checked all eight scoped theorem statements, axiom audits, byte image
+and all five kernels, with log SHA-256
+`bd94a3c8725add9375495de411db4d87ff2262570594724cb473913071098f4c`.
