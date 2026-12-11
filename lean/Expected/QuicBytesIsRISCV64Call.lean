@@ -45,7 +45,7 @@ structure Entry (load : Load .linuxRV) (k : Public) (mapping : LinuxMapping)
   output : s.regs.get? .x14 = some k.output
   stack : s.regs.get? .x2 = some k.stack
   link : s.regs.get? .x1 = some k.resume
-  codeValid : (Region.mk k.entry 44).Valid
+  codeValid : ((⟨k.entry, 44⟩ : Region)).Valid
   entryAligned : k.entry.toNat % 4 = 0
   nAligned : k.n.toNat % 8 = 0
   mAligned : k.m.toNat % 8 = 0
