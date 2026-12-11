@@ -1485,10 +1485,10 @@ array, clock, and recovery metadata used for branches and addresses are
 public. Callers serialize recovery state and keep the live state and its
 owned extents exclusively borrowed through completion.
 
-The current parser retains only the first 64 ranges and shifts the wire
-ACK delay in a word. The complete-frame contract requires a parser that
-supplies every range and handles delay narrowing explicitly. The entry
-contract also depends on send-side history, ring and underuse production.
+The [ACK parser](packets.md#function-quic_frame_ack) supplies every range
+from the validated frame and saturates unrepresentable ACK delays at
+`UINT64_MAX`. The entry contract also depends on send-side history,
+ring and underuse production.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|

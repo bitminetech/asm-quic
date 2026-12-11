@@ -39,8 +39,10 @@ work includes the nonempty ARM64 batch update and full call composition,
 x86-64 and RV64 body execution beyond the checked boundaries, and
 discharging the outstanding callee contracts. The accepted parser-edge
 proofs start after parsing with the retained ranges and decoded delay.
-The present parser retains at most 64 ranges and uses a word-sized
-ACK delay shift.
+The `8cf85f8` parser retained at most 64 ranges and used a word-sized
+ACK delay shift. The portable parser at `d473fdc` forwards all decoded
+ranges and saturates the delay. Its new call edge has separate
+verification obligations.
 
 RFC 9002 §5.1 also has an open production case when the largest newly
 acknowledged packet was ACK-only and a different newly acknowledged
