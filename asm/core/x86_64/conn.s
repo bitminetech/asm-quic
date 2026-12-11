@@ -251,9 +251,8 @@ LOCAL_FUNCTION quic_pto_period
     add     C_P_ACK_DELAY(%rdi), %rax
     jc      9f
 1:  mov     C_PTO_COUNT(%rdi), %rcx
-    mov     $16, %r8d
-    cmp     %r8, %rcx
-    cmova   %r8, %rcx
+    cmp     $64, %rcx
+    jae     9f
     mov     %rax, %r8
     shl     %cl, %rax
     mov     %rax, %r9

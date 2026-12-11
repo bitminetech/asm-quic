@@ -1,4 +1,4 @@
-/* Focused boundary cases for the RFC 9002 duration with 16 backoff doublings. */
+/* Focused boundary cases for the RFC 9002 duration with exponential backoff. */
 typedef unsigned long long u64;
 typedef unsigned __int128 u128;
 
@@ -14,7 +14,12 @@ static const struct vector vectors[] = {
     {2, 100, 249, 17, 1},
     {2, 100, 250, 17, 16},
     {2, 100, 251, 17, 17},
+    {2, 100, 251, 17, 64},
+    {2, 100, 251, 17, 65},
     {2, 100, 251, 17, ~0ULL},
+    {0, 0, 0, 0, 54},
+    {0, 0, 0, 0, 55},
+    {0, 0, 0, 0, 63},
     {3, 0, 0, 0, 0},
     {~0ULL, 0, 0, 0, 0},
     {0, 3, (1ULL << 62) - 1, 0, 0},
@@ -23,8 +28,8 @@ static const struct vector vectors[] = {
     {0, ~0ULL - 999, 0, 0, 0},
     {2, ~0ULL - 1000, 0, 1, 0},
     {1, 0, 0, ~0ULL, 0},
-    {0, (~0ULL >> 16) - 1000, 0, 0, 16},
-    {0, (~0ULL >> 16) - 999, 0, 0, 16},
+    {0, (~0ULL >> 17) - 1000, 0, 0, 17},
+    {0, (~0ULL >> 17) - 999, 0, 0, 17},
 };
 
 static int check(const struct vector *v) {
@@ -40,11 +45,12 @@ static int check(const struct vector *v) {
     u128 var = (u128)4 * v->variance;
     u128 expected = v->smooth + (var < 1000 ? 1000 : var);
     if (v->space == 2) expected += v->delay;
-    expected <<= v->count < 16 ? v->count : 16;
+    if (expected <= ~0ULL && v->count < 64)
+        expected <<= v->count;
     u64 space = v->space;
     u64 guarded_output[3] = {poison, poison, poison};
     u64 status = quic_pto_period(conn, &space, guarded_output + 1);
-    if (v->space > 2 || expected > ~0ULL) {
+    if (v->space > 2 || v->count >= 64 || expected > ~0ULL) {
         if (status != 2 || guarded_output[1] != poison) return 1;
     } else if (status != 0 || guarded_output[1] != expected) return 2;
     if (space != v->space || record[0] != poison || record[CONNECTION_WORDS + 1] != poison ||
@@ -76,7 +82,7 @@ int run(void) {
         u64 smooth = next(&seed) >> shift;
         u64 variance = next(&seed) >> shift;
         u64 delay = next(&seed) >> shift;
-        u64 count = next(&seed) & 31;
+        u64 count = next(&seed) & 127;
         struct vector v = {space, smooth, variance, delay, count};
         int result = check(&v);
         if (result) return result + 4;

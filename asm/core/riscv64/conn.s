@@ -265,10 +265,9 @@ LOCAL_FUNCTION quic_pto_period
     bltu    a3, a6, 9f
     mv      a6, a3
 2:  ld      a4, (C_PTO_COUNT - 2047)(a5)
-    li      a3, 16
-    bgeu    a3, a4, 3f
-    mv      a4, a3
-3:  sll     a3, a6, a4
+    li      a3, 64
+    bgeu    a4, a3, 9f
+    sll     a3, a6, a4
     srl     a4, a3, a4
     bne     a4, a6, 9f
     sd      a3, 0(a2)

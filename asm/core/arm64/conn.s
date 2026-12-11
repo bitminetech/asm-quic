@@ -261,9 +261,9 @@ LOCAL_FUNCTION quic_pto_period
     adds    x3, x3, x4
     b.cs    9f
 1:  ldr     x4, [x0, #C_PTO_COUNT]
-    mov     x5, #16
+    mov     x5, #64
     cmp     x4, x5
-    csel    x4, x4, x5, ls
+    b.hs    9f
     lsl     x5, x3, x4
     lsr     x6, x5, x4
     cmp     x6, x3
