@@ -17,7 +17,7 @@ def copyRanges (space : Val) (cursor : Nat) (m : Mem) : Nat → Mem
   | fuel+1 => copyRanges space (cursor+1) (copyRange m space cursor) fuel
 
 def EndpointApart (base : Val) (s : Cpu) : Prop :=
-  ∀ cursor, cursor < 12 → ∀ half, half = 0 ∨ half = 8 →
+  ∀ cursor, cursor < (capacity s).toNat → ∀ half, half = 0 ∨ half = 8 →
     let p := rangeAddr s.regs.rdi cursor + half
     Apart base p ∧ StackApart s p
 
