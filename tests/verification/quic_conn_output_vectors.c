@@ -10,7 +10,7 @@ static const Word none = ~0ULL;
 static const Word connection_offset = CONNECTION;
 static _Alignas(16) Byte state[HEAP + 2048];
 static _Alignas(16) Byte scratch[QUIC_SCRATCH_SIZE];
-static _Alignas(16) Byte actions[QUIC_BL_FIXED + MAX_DATAGRAM + 72];
+static _Alignas(16) Byte actions[QUIC_BL_FIXED + 2 * (MAX_DATAGRAM + 72)];
 
 extern Word quic_conn_output(Byte *, const Word *, Byte *);
 
@@ -39,7 +39,7 @@ static void setup(void)
         state[i] = 0;
     write_word(scratch, 0, sizeof scratch);
     write_word(scratch, SC_ACTIONS, (Word)actions);
-    write_word(actions, QUIC_BL_SIZE, sizeof actions);
+    write_word(actions, QUIC_BL_SIZE, QUIC_BL_FIXED + MAX_DATAGRAM + 72);
     write_word(actions, QUIC_BL_OFFSET, QUIC_BL_FIXED);
     write_word(actions, QUIC_BL_COUNT, 0);
     put(ST_SIZE, sizeof state);
@@ -230,6 +230,7 @@ int run(void)
     conn(C_FLAGS, CF_VALIDATED | CF_CWND_UNDERUSED);
     conn(C_IN_FLIGHT, 11999);
     put(space(APP) + SP_FLAGS, SPF_TX | SPF_PROBE);
+    write_word(actions, QUIC_BL_SIZE, sizeof actions);
     if (send() || !action_size() || underused() || get(C_IN_FLIGHT) < 12000)
         return 21;
 
