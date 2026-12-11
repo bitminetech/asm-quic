@@ -52,4 +52,51 @@ def PublishEndExpected : Prop :=
       t.pc = addr base 92 ∧ t.status = .Running ∧ t.sp = s.sp ∧ t.mem = s.mem ∧
       ptr t 0 = 0 ∧ (∀ i : BitVec 5, i ≠ 0 → ptr t i = ptr s i)
 
+structure PublishLoopEntry (base : Word) (s : State) (wide : Bool) (n : Nat) : Prop where
+  pc : s.pc = publishSite base (publishHead wide)
+  image : HasImage base s.mem
+  live : s.status = .Running
+  remaining : (ptr s 2).toNat = n
+  bounded : n ≤ 24
+  readable : ∀ i k, i + k ≤ n → s.mem.canRead (copyAt (ptr s 1) i) k = true
+  writable : ∀ i k, i + k ≤ n → s.mem.canWrite (copyAt (ptr s 0) i) k = true
+  codeSeparate : apart base 400 (ptr s 0) n
+
+def publicationEvents (base src dst : Word) (wide : Bool) (n : Nat) : List Observation :=
+  if publishWidth wide ≤ n then
+    (if wide then
+      [⟨publishSite base 1, [], []⟩, ⟨publishSite base 2, [], []⟩,
+       ⟨publishSite base 3, [(src, 8)], []⟩, ⟨publishSite base 4, [], [(dst, 8)]⟩,
+       ⟨publishSite base 5, [], []⟩, ⟨publishSite base 6, [], []⟩]
+    else
+      [⟨publishSite base 7, [], []⟩, ⟨publishSite base 8, [(src, 1)], []⟩,
+       ⟨publishSite base 9, [], [(dst, 1)]⟩, ⟨publishSite base 10, [], []⟩,
+       ⟨publishSite base 11, [], []⟩]) ++
+      publicationEvents base (copyAt src (publishWidth wide)) (copyAt dst (publishWidth wide))
+        wide (n - publishWidth wide)
+  else if wide then
+    [⟨publishSite base 1, [], []⟩, ⟨publishSite base 2, [], []⟩] ++
+      publicationEvents base src dst false n
+  else
+    [⟨publishSite base 7, [], []⟩, ⟨publishSite base 12, [], []⟩]
+termination_by 2*n + (if wide then 1 else 0)
+decreasing_by all_goals cases wide <;> simp [publishWidth] at * <;> omega
+
+def publicationMemory (src dst : Word) (wide : Bool) (n : Nat) (m : Memory) : Memory :=
+  if publishWidth wide ≤ n then
+    let chunk := if wide then m.write64 dst (m.read64 src) else m.write8 dst (m.read8 src)
+    publicationMemory (copyAt src (publishWidth wide)) (copyAt dst (publishWidth wide))
+      wide (n - publishWidth wide) chunk
+  else if wide then publicationMemory src dst false n m
+  else m
+termination_by 2*n + (if wide then 1 else 0)
+decreasing_by all_goals cases wide <;> simp [publishWidth] at * <;> omega
+
+def PublishLoopExpected : Prop :=
+  ∀ base s wide n, PublishLoopEntry base s wide n →
+    ∃ t, Fetched base s (publicationEvents base (ptr s 1) (ptr s 0) wide n) t ∧
+      t.pc = addr base 92 ∧ t.status = .Running ∧ t.sp = s.sp ∧ ptr t 0 = 0 ∧
+      t.mem = publicationMemory (ptr s 1) (ptr s 0) wide n s.mem ∧
+      (∀ i : BitVec 5, 4 ≤ i.toNat → ptr t i = ptr s i)
+
 end Quic.TPInt.ARM64
