@@ -39,11 +39,11 @@ private theorem writerStageEntry {base : Word} {stage : Fin 3} {s : State}
     f.read 32 8 (by decide), f.read 40 8 (by decide), f.write 32 8 (by decide),
     f.write 40 8 (by decide), f.write 64 8 (by decide), f.write 48 16 (by decide), bound, f.writerExtent⟩
 
-private def imageOf (ws : List (BitVec 32)) (base : Word) (m : Memory) : Prop :=
+def imageOf (ws : List (BitVec 32)) (base : Word) (m : Memory) : Prop :=
   ∀ i : Fin ws.length, let a := addr base i.val
     a.toNat % 4 = 0 ∧ m.canExec a 4 = true ∧ m.read32 a = ws[i.val]
 
-private theorem outsideImage {m t : Memory} (ws : List (BitVec 32)) (base : Word)
+theorem outsideImage {m t : Memory} (ws : List (BitVec 32)) (base : Word)
     (cells : ∀ j, j < 4 * ws.length → t.cells (copyAt base j) = m.cells (copyAt base j))
     (image : imageOf ws base m) : imageOf ws base t := by
   intro i
