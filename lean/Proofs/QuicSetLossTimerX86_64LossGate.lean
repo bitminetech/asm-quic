@@ -30,7 +30,14 @@ private theorem zeroFlag (a b : Val) (f : Flags) :
   apply Bool.eq_iff_iff.mpr
   simpa using zero
 
-theorem loss_gate_equal : LossGateExpected := by
+theorem loss_gate_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = base + 78 → memoryImage base s.mem = image →
+    canonical (base + 337) = true →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧
+      trace.length = (if s.regs.r12 ≠ unset then 2 else if earlyCommit s then 4 else 5) ∧
+      t.rip = base + (if earlyCommit s then 337 else 101) ∧ t.ms = none ∧
+      t.regs = (if earlyCommit s then s.regs else {s.regs with rbp := 0}) ∧ t.mem = s.mem ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc imageS target
   let state := s.mem.readSize .q (s.regs.rbx + 8)
   let a : Cpu := {s with rip := base + 82, flags := Flags.sub .q s.regs.r12 unset s.flags}
@@ -95,7 +102,7 @@ theorem loss_gate_equal : LossGateExpected := by
       rw [pc0]
     have run := one s a t0 i0 live f0 ha <| one a t0 t0 i1 live f1 hit (.done t0)
     have early : earlyCommit s := Or.inl hasLoss
-    refine ⟨_, t0, run, ?_, ?_, live, ?_, rfl⟩ <;> simp [hasLoss, early, t0, a]
+    refine ⟨_, t0, run, ?_, ?_, live, ?_, rfl, rfl⟩ <;> simp [hasLoss, early, t0, a]
   · have cond : Cc.eval .ne a.flags = false := by simp [Cc.eval, eqFlag, Classical.not_not.mp hasLoss]
     have skip : step i1 a = b := by
       refine (jumpSkipped a .ne 249 live cond).trans ?_
@@ -109,7 +116,7 @@ theorem loss_gate_equal : LossGateExpected := by
       have run := one s a t1 i0 live f0 ha <| one a b t1 i1 live f1 skip <|
         one b c t1 i2 live f2 hc <| one c t1 t1 i3 live f3 hit (.done t1)
       have early : earlyCommit s := Or.inr closing
-      refine ⟨_, t1, run, ?_, ?_, live, ?_, rfl⟩ <;> simp [hasLoss, early, t1, a, b, c]
+      refine ⟨_, t1, run, ?_, ?_, live, ?_, rfl, rfl⟩ <;> simp [hasLoss, early, t1, a, b, c]
     · have cond' : Cc.eval .ae c.flags = false := by simp [Cc.eval, carryFlag, Nat.lt_of_not_ge closing]
       have skip' : step i3 c = d := by
         refine (jumpSkipped c .ae 238 live cond').trans ?_
@@ -119,6 +126,11 @@ theorem loss_gate_equal : LossGateExpected := by
         one b c t2 i2 live f2 hc <| one c d t2 i3 live f3 skip' <|
         one d t2 t2 i4 live f4 ht2 (.done t2)
       have late : ¬earlyCommit s := fun h => h.elim hasLoss closing
-      refine ⟨_, t2, run, ?_, ?_, live, ?_, rfl⟩ <;> simp [hasLoss, late, t2]
+      refine ⟨_, t2, run, ?_, ?_, live, ?_, rfl, rfl⟩ <;> simp [hasLoss, late, t2]
+
+theorem loss_gate_equal : LossGateExpected := by
+  intro base s live pc img commit
+  obtain ⟨trace, t, run, obs, loc, alive, regs, mem, _⟩ := loss_gate_with_ambient base s live pc img commit
+  exact ⟨trace, t, run, obs, loc, alive, regs, mem⟩
 
 end Quic.SetLossTimer.X86_64

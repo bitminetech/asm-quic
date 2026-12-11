@@ -27,6 +27,7 @@ private structure Part (base : Val) (s u : Cpu) (index : Fin 3) (trace : List Ev
   next : u.regs.rbp = BitVec.ofNat 64 (index.val + 1)
   candidate : u.regs.r12 = earlier
     (s.mem.readSize .q (lossSlot s.regs.rbx (BitVec.ofNat 64 index.val))) s.regs.r12
+  kept : Quic.PTOPeriod.X86_64.ambient u = Quic.PTOPeriod.X86_64.ambient s
   frame : ∀ a n, apart a n (s.regs.rsp - 8) 24 →
     ∀ i, i < n → u.mem.read (address a i) = s.mem.read (address a i)
 
@@ -39,15 +40,15 @@ private theorem part (base : Val) (original s : Cpu) (e : LossScanEntry base ori
     unfold lossAddress
     rw [ix, conn, stack]
     exact e.readFrame index
-  obtain ⟨trace, u, run, steps, loc, live, rsp, rb, next, chosen, mem⟩ :=
-    loss_iteration_equal base s ⟨lookup, frame, e.branch, e.again⟩
+  obtain ⟨trace, u, run, steps, loc, live, rsp, rb, next, chosen, mem, kept⟩ :=
+    loss_iteration_with_ambient base s ⟨lookup, frame, e.branch, e.again⟩
   have nextIndex : s.regs.rbp + 1 = BitVec.ofNat 64 (index.val + 1) := by
     rw [ix, BitVec.ofNat_add]
     rfl
   have decision : (s.regs.rbp + 1 : Val).toNat < 3 ↔ index.val < 2 := by
     rw [nextIndex, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := index.isLt; omega)]
     omega
-  refine ⟨trace, u, ⟨run, ?_, ?_, live, rsp, rb, next.trans nextIndex, ?_, ?_⟩⟩
+  refine ⟨trace, u, ⟨run, ?_, ?_, live, rsp, rb, next.trans nextIndex, ?_, kept, ?_⟩⟩
   · rw [steps]
     split <;> decide
   · rw [loc]
@@ -95,7 +96,13 @@ private theorem stableLoss {base : Val} {s u original : Cpu} {i : Fin 3} {trace 
   rw [stack]
   exact orig.readFrame j
 
-theorem loss_scan_equal : LossScanExpected := by
+theorem loss_scan_with_ambient :
+  ∀ base s, LossScanEntry base s →
+    ∃ trace t, LinkedFetched base s trace t ∧ 57 ≤ trace.length ∧ trace.length ≤ 60 ∧
+      t.rip = base + 78 ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp ∧ t.regs.rbx = s.regs.rbx ∧
+      t.regs.rbp = 3 ∧ t.regs.r12 = scanMinimum s ∧
+      (∀ a n, apart a n (s.regs.rsp - 8) 24 → ∀ i, i < n → t.mem.read (address a i) = s.mem.read (address a i)) ∧
+      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s e
   obtain ⟨a, u, h0⟩ := part base s s e e.toLookupEntry 0 e.firstIndex rfl rfl
   have e1 := nextLookup e.toLookupEntry h0 (by decide)
@@ -103,7 +110,7 @@ theorem loss_scan_equal : LossScanExpected := by
   have e2 := nextLookup e1 h1 (by decide)
   obtain ⟨c, t, h2⟩ := part base s v e e2 2 h1.next (h1.rsp.trans h0.rsp) (h1.conn.trans h0.conn)
   refine ⟨a ++ b ++ c, t, append (append h0.steps h1.steps) h2.steps, ?_, ?_, ?_, h2.live,
-    h2.rsp.trans (h1.rsp.trans h0.rsp), h2.conn.trans (h1.conn.trans h0.conn), h2.next, ?_, ?_⟩
+    h2.rsp.trans (h1.rsp.trans h0.rsp), h2.conn.trans (h1.conn.trans h0.conn), h2.next, ?_, ?_, h2.kept.trans (h1.kept.trans h0.kept)⟩
   · simp only [List.length_append]
     have := h0.bounded.1
     have := h1.bounded.1
@@ -123,11 +130,17 @@ theorem loss_scan_equal : LossScanExpected := by
       (earlier (u.mem.readSize .q (lossSlot s.regs.rbx (BitVec.ofNat 64 (1 : Fin 3).val))) _) = _
     rw [one, twoV, twoU]
     rfl
-  · intro p disjoint
-    have d1 : apart p 1 (u.regs.rsp - 8) 24 := by rw [h0.rsp]; exact disjoint
-    have d2 : apart p 1 (v.regs.rsp - 8) 24 := by rw [h1.rsp, h0.rsp]; exact disjoint
-    have same := (h2.frame p 1 d2 0 (by decide)).trans
-      ((h1.frame p 1 d1 0 (by decide)).trans (h0.frame p 1 disjoint 0 (by decide)))
-    simpa only [address, BitVec.add_zero] using same
+  · intro p n disjoint i hi
+    have d1 : apart p n (u.regs.rsp - 8) 24 := by rw [h0.rsp]; exact disjoint
+    have d2 : apart p n (v.regs.rsp - 8) 24 := by rw [h1.rsp, h0.rsp]; exact disjoint
+    exact (h2.frame p n d2 i hi).trans
+      ((h1.frame p n d1 i hi).trans (h0.frame p n disjoint i hi))
+
+theorem loss_scan_equal : LossScanExpected := by
+  intro base s entry
+  obtain ⟨trace, t, run, lower, upper, pc, alive, sp, conn, index, value, frame, _⟩ := loss_scan_with_ambient base s entry
+  refine ⟨trace, t, run, lower, upper, pc, alive, sp, conn, index, value, ?_⟩
+  intro a outside
+  simpa only [address, BitVec.add_zero] using frame a 1 outside 0 (by decide)
 
 end Quic.SetLossTimer.X86_64

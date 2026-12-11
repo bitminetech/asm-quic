@@ -19,7 +19,23 @@ private theorem fetchAt (base : Val) (s : Cpu) (off : Nat) (i : Instr)
   have cancel : base + BitVec.ofNat 64 off - base = BitVec.ofNat 64 off := by bv_omega
   rwa [cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hi]
 
-theorem finish_equal : FinishExpected := by
+theorem finish_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = base + 337 → memoryImage base s.mem = image →
+    (∀ i < image.length, ∀ j < 8, base + BitVec.ofNat 64 i ≠ s.regs.rbx + 2304 + BitVec.ofNat 64 j) →
+    (∀ i < 40, ∀ j < 8, s.regs.rsp + 24 + BitVec.ofNat 64 i ≠ s.regs.rbx + 2304 + BitVec.ofNat 64 j) →
+    canonical (s.mem.readSize .q (s.regs.rsp + 56)) = true →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧
+      trace = [(base + 337, none, some (s.regs.rbx + 2304, 8)), (base + 344, none, none),
+        (base + 346, none, none), (base + 350, some (s.regs.rsp + 24, 8), none),
+        (base + 352, some (s.regs.rsp + 32, 8), none), (base + 354, some (s.regs.rsp + 40, 8), none),
+        (base + 355, some (s.regs.rsp + 48, 8), none), (base + 356, some (s.regs.rsp + 56, 8), none)] ∧
+      t.mem = s.mem.writeSize .q (s.regs.rbx + 2304) s.regs.r12 ∧
+      t.rip = s.mem.readSize .q (s.regs.rsp + 56) ∧ t.ms = none ∧
+      t.regs = { s.regs with
+        rax := 0, rsp := s.regs.rsp + 64,
+        r13 := s.mem.readSize .q (s.regs.rsp + 24), r12 := s.mem.readSize .q (s.regs.rsp + 32),
+        rbp := s.mem.readSize .q (s.regs.rsp + 40), rbx := s.mem.readSize .q (s.regs.rsp + 48) } ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc img codeFrame stackFrame target
   let addr := s.regs.rbx + 2304
   let stack := s.regs.rsp
@@ -138,6 +154,11 @@ theorem finish_equal : FinishExpected := by
   · simp [i0, i1, i2, i3, i4, i5, i6, i7, hg, hf, he, hd, hc, hb, a,
       observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get, stack, pc]
   · rw [ht, hg, hf, he, hd, hc, hb]
-    exact ⟨rfl, rfl, live, rfl⟩
+    exact ⟨rfl, rfl, live, rfl, rfl⟩
+
+theorem finish_equal : FinishExpected := by
+  intro base s live pc img code frame ret
+  obtain ⟨trace, t, run, obs, mem, returnPC, alive, regs, _⟩ := finish_with_ambient base s live pc img code frame ret
+  exact ⟨trace, t, run, obs, mem, returnPC, alive, regs⟩
 
 end Quic.SetLossTimer.X86_64

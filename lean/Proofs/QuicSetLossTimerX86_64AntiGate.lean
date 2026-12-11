@@ -60,12 +60,12 @@ private theorem handshakeMasked (word : Val) :
       simpa [handshakeBit] using clear
     · simp [h]
 
-theorem anti_gate_with_direction
+theorem anti_gate_with_ambient
     (base : Val) (s : Cpu) (live : s.ms = none) (pc : s.rip = base + 243)
     (img : memoryImage base s.mem = image) (commit : canonical (base + 337) = true) :
     ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧ trace.length ≤ 6 ∧
       t.rip = base + (if antiEligible s then 266 else 337) ∧ t.ms = none ∧
-      t.regs = s.regs ∧ t.mem = s.mem ∧ t.flags.df = s.flags.df := by
+      t.regs = s.regs ∧ t.mem = s.mem ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   let role := s.mem.readSize .q (s.regs.rbx + 16)
   let flags := s.mem.readSize .q (s.regs.rbx + flagsOffset)
   let a : Cpu := {s with rip := base + 247, flags := Flags.sub .q s.regs.r12 (-1) s.flags}
@@ -177,7 +177,7 @@ theorem anti_gate_with_direction
 theorem anti_gate_equal : AntiGateExpected := by
   intro base s live pc img commit
   obtain ⟨trace, t, run, timing, ip, alive, regs, mem, _⟩ :=
-    anti_gate_with_direction base s live pc img commit
+    anti_gate_with_ambient base s live pc img commit
   exact ⟨trace, t, run, timing, ip, alive, regs, mem⟩
 
 end Quic.SetLossTimer.X86_64

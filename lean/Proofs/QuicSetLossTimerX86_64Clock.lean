@@ -40,7 +40,12 @@ theorem clock_load_equal : ClockLoadExpected := by
   obtain ⟨t, run, pc, alive, mem, regs, _⟩ := clock_load_with_ambient base s live pc img
   exact ⟨t, run, pc, alive, mem, regs⟩
 
-theorem anti_commit_equal : AntiCommitExpected := by
+theorem anti_commit_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = clampAt base true 15 → memoryImage base s.mem = image →
+    ∃ t, Fetched base s [(base + 334, none, none)] t ∧ t.rip = base + 337 ∧
+      t.ms = none ∧ t.mem = s.mem ∧ t.regs = {s.regs with r12 := s.regs.rax} ∧
+      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc img
   have loc : s.rip = base + 334 := pc
   let t : Cpu := {s with rip := base + 337, regs := {s.regs with r12 := s.regs.rax}}
@@ -53,6 +58,11 @@ theorem anti_commit_equal : AntiCommitExpected := by
   have ran : Fetched base s [observe instruction s] t := .next live read (stepEq.symm ▸ .done t)
   have event : observe instruction s = (base + 334, none, none) := by
     simp [instruction, observe, Quic.PTOPeriod.X86_64.observe, loc]
-  exact ⟨t, event ▸ ran, rfl, live, rfl, rfl⟩
+  exact ⟨t, event ▸ ran, rfl, live, rfl, rfl, rfl⟩
+
+theorem anti_commit_equal : AntiCommitExpected := by
+  intro base s live pc img
+  obtain ⟨t, run, atPC, alive, mem, regs, _⟩ := anti_commit_with_ambient base s live pc img
+  exact ⟨t, run, atPC, alive, mem, regs⟩
 
 end Quic.SetLossTimer.X86_64

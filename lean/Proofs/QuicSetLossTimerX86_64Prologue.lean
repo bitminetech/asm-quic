@@ -43,7 +43,17 @@ private theorem pushReg (s : Cpu) (g : GPR) (len : Nat) (live : s.ms = none) :
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.readOperand, Cpu.getReg, Cpu.push,
     Cpu.setReg, Cpu.setRip, Cpu.writeMem, Regs.get, Regs.set, Value.writeView]
 
-theorem prologue_equal : PrologueExpected := by
+theorem prologue_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = base → memoryImage base s.mem = image →
+    apart base image.length (s.regs.rsp - 32) 32 →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧
+      trace = [(base, none, some (s.regs.rsp - 8, 8)), (base + 1, none, some (s.regs.rsp - 16, 8)),
+        (base + 2, none, some (s.regs.rsp - 24, 8)), (base + 4, none, some (s.regs.rsp - 32, 8)),
+        (base + 6, none, none)] ∧
+      t.rip = base + 10 ∧ t.ms = none ∧ t.regs = {s.regs with rsp := s.regs.rsp - 56} ∧
+      t.mem = (prologueStores s).foldl (fun m (a, v) => m.writeSize .q a v) s.mem ∧
+      memoryImage base t.mem = image ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc img outside
   let a : Cpu := {s with regs := {s.regs with rsp := s.regs.rsp - 8}, mem := spilled s 1, rip := base + 1}
   let b : Cpu := {s with regs := {s.regs with rsp := s.regs.rsp - 16}, mem := spilled s 2, rip := base + 2}
@@ -92,7 +102,12 @@ theorem prologue_equal : PrologueExpected := by
     Fetched.next alive fetches (exec.symm ▸ rest)
   have full := one s a _ live f1 h1 <| one a b _ live f2 h2 <| one b c _ live f3 h3 <|
     one c d _ live f4 h4 <| one d t _ live f5 h5 (.done t)
-  refine ⟨_, t, full, ?_, rfl, live, rfl, rfl, spillImage base s 4 img outside⟩
+  refine ⟨_, t, full, ?_, rfl, live, rfl, rfl, spillImage base s 4 img outside, rfl⟩
   simp [observe, Quic.PTOPeriod.X86_64.observe, a, b, c, d, pc, ra, rb, rc]
+
+theorem prologue_equal : PrologueExpected := by
+  intro base s live pc img outside
+  obtain ⟨trace, t, run, obs, loc, alive, regs, mem, loaded, _⟩ := prologue_with_ambient base s live pc img outside
+  exact ⟨trace, t, run, obs, loc, alive, regs, mem, loaded⟩
 
 end Quic.SetLossTimer.X86_64

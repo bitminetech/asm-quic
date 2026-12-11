@@ -9,7 +9,16 @@ open Quic.CloseTimer.X86_64 (writeN_outside storeStep subApart)
 
 set_option maxRecDepth 4096
 
-theorem setup_equal : SetupExpected := by
+theorem setup_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = base + 10 → memoryImage base s.mem = image →
+    apart base image.length (s.regs.rsp + 16) 8 →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧
+      trace = [(base + 10, none, none), (base + 13, none, some (s.regs.rsp + 16, 8)),
+        (base + 18, none, none), (base + 25, none, none)] ∧
+      t.rip = base + 27 ∧ t.ms = none ∧
+      t.regs = {s.regs with rbx := s.regs.rdi, rbp := 0, r12 := -1} ∧
+      t.mem = s.mem.writeSize .q (s.regs.rsp + 16) s.regs.rsi ∧ memoryImage base t.mem = image ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc img distinct
   let m := s.mem.writeSize .q (s.regs.rsp + 16) s.regs.rsi
   have imageM : memoryImage base m = image := by
@@ -63,9 +72,14 @@ theorem setup_equal : SetupExpected := by
     Fetched.next alive fetches (exec.symm ▸ rest)
   have run := one s a i0 live f0 ha <| one a b i1 live f1 hb <| one b c i2 live f2 hc <|
     one c d i3 live f3 hd (.done d)
-  refine ⟨_, d, run, ?_, rfl, live, rfl, rfl, imageM⟩
+  refine ⟨_, d, run, ?_, rfl, live, rfl, rfl, imageM, rfl⟩
   simp [observe, Quic.PTOPeriod.X86_64.observe, Ea.addr, Ea.offset, Regs.get,
     i0, i1, i2, i3, a, b, c, pc]
+
+theorem setup_equal : SetupExpected := by
+  intro base s live pc img outside
+  obtain ⟨trace, t, run, obs, loc, alive, regs, mem, loaded, _⟩ := setup_with_ambient base s live pc img outside
+  exact ⟨trace, t, run, obs, loc, alive, regs, mem, loaded⟩
 
 private theorem append {base : Val} {s u t : Cpu} {a b : List Event}
     (first : Fetched base s a u) (last : Fetched base u b t) : Fetched base s (a ++ b) t := by
@@ -73,24 +87,37 @@ private theorem append {base : Val} {s u t : Cpu} {a b : List Event}
   | done => exact last
   | next live fetch _ ih => exact .next live fetch (ih last)
 
-theorem enter_loss_scan_equal : EnterLossScanExpected := by
+theorem enter_loss_scan_with_ambient :
+  ∀ (base : Val) (s : Cpu),
+    s.ms = none → s.rip = base → memoryImage base s.mem = image →
+    apart base image.length (s.regs.rsp - 56) 56 →
+    ∃ (trace : List Event) (t : Cpu), Fetched base s trace t ∧ trace.length = 9 ∧
+      t.rip = base + 27 ∧ t.ms = none ∧
+      t.regs = {s.regs with rsp := s.regs.rsp - 56, rbx := s.regs.rdi, rbp := 0, r12 := -1} ∧
+      t.mem = ((prologueStores s).foldl (fun m (a, v) => m.writeSize .q a v) s.mem).writeSize .q
+        (s.regs.rsp - 56 + 16) s.regs.rsi ∧ memoryImage base t.mem = image ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s live pc img outside
   have spillAddr : s.regs.rsp - 56 + BitVec.ofNat 64 24 = s.regs.rsp - 32 := by bv_omega
   have spillSeparate : apart base image.length (s.regs.rsp - 32) 32 := by
     simpa only [BitVec.add_zero, spillAddr] using subApart outside (i := 0) (j := 24)
       (m := image.length) (n := 32) (by omega) (by decide)
-  obtain ⟨first, u, exec, trace, loc, alive, regs, mem, imageU⟩ :=
-    prologue_equal base s live pc img spillSeparate
+  obtain ⟨first, u, exec, trace, loc, alive, regs, mem, imageU, firstAmbient⟩ :=
+    prologue_with_ambient base s live pc img spillSeparate
   have clockSeparate : apart base image.length (u.regs.rsp + 16) 8 := by
     rw [regs]
     simpa only [BitVec.add_zero] using subApart outside (i := 0) (j := 16)
       (m := image.length) (n := 8) (by omega) (by decide)
-  obtain ⟨last, t, exec', trace', loc', alive', regs', mem', imageT⟩ :=
-    setup_equal base u alive loc imageU clockSeparate
-  refine ⟨first ++ last, t, append exec exec', ?_, loc', alive', ?_, ?_, imageT⟩
+  obtain ⟨last, t, exec', trace', loc', alive', regs', mem', imageT, lastAmbient⟩ :=
+    setup_with_ambient base u alive loc imageU clockSeparate
+  refine ⟨first ++ last, t, append exec exec', ?_, loc', alive', ?_, ?_, imageT, lastAmbient.trans firstAmbient⟩
   · rw [trace, trace']
     rfl
   · rw [regs', regs]
   · rw [mem', mem, regs]
+
+theorem enter_loss_scan_equal : EnterLossScanExpected := by
+  intro base s live pc img outside
+  obtain ⟨trace, t, run, bound, loc, alive, regs, mem, loaded, _⟩ := enter_loss_scan_with_ambient base s live pc img outside
+  exact ⟨trace, t, run, bound, loc, alive, regs, mem, loaded⟩
 
 end Quic.SetLossTimer.X86_64
