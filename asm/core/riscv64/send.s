@@ -275,7 +275,12 @@ LOCAL_FUNCTION quic_datagram
     ld      t5, PK_SPACE(s8)
     sd      t3, QPH_PN(t1)
     sd      t4, QPH_TIME(t1)
-    sd      t5, QPH_INFO(t1)               # space only, ACKED clear
+    ld      t6, PK_FLAGS(s8)
+    andi    t6, t6, SRF_ELICIT
+    xori    t6, t6, SRF_ELICIT
+    slli    t6, t6, 2                      # SRF_ELICIT bit 1 -> QPH_NONELICITING bit 3
+    or      t5, t5, t6
+    sd      t5, QPH_INFO(t1)               # space and provenance, ACKED clear
     addi    t2, t2, 1
     sd      t2, QPH_COUNT(t0)
     addi    s5, s5, 1

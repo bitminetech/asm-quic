@@ -266,8 +266,12 @@ LOCAL_FUNCTION quic_datagram
     ldr     x12, [x26, #PK_PN]
     ldr     x13, [x27, #ST_NOW]
     ldr     x14, [x26, #PK_SPACE]
+    ldr     x15, [x26, #PK_FLAGS]
+    and     x15, x15, #SRF_ELICIT
+    eor     x15, x15, #SRF_ELICIT
+    orr     x14, x14, x15, lsl #2          /* SRF_ELICIT bit 1 -> QPH_NONELICITING bit 3 */
     stp     x12, x13, [x10, #QPH_PN]
-    str     x14, [x10, #QPH_INFO]           /* space only, ACKED clear */
+    str     x14, [x10, #QPH_INFO]           /* space and provenance, ACKED clear */
     add     x11, x11, #1
     str     x11, [x9, #QPH_COUNT]
     add     x23, x23, #1

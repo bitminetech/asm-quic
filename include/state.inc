@@ -302,6 +302,7 @@
 .set QPH_ENTRY_SIZE, 24
 .set QPH_SPACE_MASK, 3
 .set QPH_ACKED, 4
+.set QPH_NONELICITING, 8                /* finalized without SRF_ELICIT */
 
 /* quic_history_reserve(state, request): docs/reference/recovery.md#function-quic_history_reserve. */
 .set QHR_CONN, 0                       /* state-relative offset of a live connection */

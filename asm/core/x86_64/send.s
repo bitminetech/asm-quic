@@ -266,7 +266,10 @@ LOCAL_FUNCTION quic_datagram
     mov     ST_NOW(%r15), %rcx
     mov     %rcx, QPH_TIME(%rdx)
     mov     PK_SPACE(%rdi), %rcx
-    mov     %rcx, QPH_INFO(%rdx)           /* space only, ACKED clear */
+    testq   $SRF_ELICIT, PK_FLAGS(%rdi)
+    jnz     7f
+    or      $QPH_NONELICITING, %rcx
+7:  mov     %rcx, QPH_INFO(%rdx)           /* space and provenance, ACKED clear */
     incq    QPH_COUNT(%rax)
     incq    X23(%rsp)
     jmp     6b
