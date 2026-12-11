@@ -572,6 +572,7 @@ quic_v2(wire, available, out) -> status
 ### Reference
 
 - [`Quic.V2.reference`](../../lean/Reference/QuicV2.lean) composes two [ETHLIB varint decodes at `c8ebfeda`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean). The reference returns the unconsumed suffix.
+- [Development evidence and proof scope](../formal/quic-v2.md).
 
 ## Function `quic_v3`
 
