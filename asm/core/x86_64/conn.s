@@ -116,7 +116,8 @@ LOCAL_FUNCTION quic_conn_new
     mov     %rbx, %rax
     sub     %r15, %rax
     jmp     9f
-8:  mov     %rbx, %rdi
+8:  mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    quic_conn_free
     xor     %eax, %eax
 9:  mov     %rax, (%r12)
@@ -124,15 +125,30 @@ LOCAL_FUNCTION quic_conn_new
     LEAVE   ZERO_LOCALS
 END_FUNCTION quic_conn_new
 
-/* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */
+/*
+ * quic_conn_free(state, offset): release the connection's heap blocks and
+ * streams, then mark its slot free. The input word is state-relative.
+ */
 LOCAL_FUNCTION quic_conn_free
     ENTER   STREAM_PTR_LOCALS
-    mov     %rdi, %rbx
+    mov     %rdi, %r15
+    mov     (%rsi), %rbx
+    add     %r15, %rbx
     mov     C_TLS(%rbx), %rdi
     call    quic_heap_free
-    mov     C_SENT(%rbx), %rdi
+    mov     C_SENT(%rbx), %r13
+    test    %r13, %r13
+    jz      4f
+    mov     C_SENT_CAP(%rbx), %rax
+    shl     $7, %rax                       /* SR_SIZE is 128 */
+    add     %r13, %rax
+    mov     QPH_OFFSET(%r15,%rax), %rdi
+    test    %rdi, %rdi
+    jz      5f
     call    quic_heap_free
-    mov     C_TOKEN(%rbx), %rdi
+5:  mov     %r13, %rdi
+    call    quic_heap_free
+4:  mov     C_TOKEN(%rbx), %rdi
     call    quic_heap_free
     lea     C_SPACES(%rbx), %rbp
     mov     $3, %r12d
@@ -156,6 +172,7 @@ LOCAL_FUNCTION quic_conn_free
     movq    $0, C_SENT(%rbx)
     movq    $0, C_TOKEN(%rbx)
     movl    $0, C_USED(%rbx)
+    xor     %eax, %eax
     LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_conn_free
 

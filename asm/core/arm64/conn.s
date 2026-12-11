@@ -121,7 +121,8 @@ LOCAL_FUNCTION quic_conn_new
     str     xzr, [x20, #(T_LIST + QUIC_BL_COUNT)]
     sub     x0, x19, x27
     b       9f
-8:  mov     x0, x19
+8:  mov     x0, x27
+    add     x1, sp, #96
     bl      quic_conn_free
     mov     x0, #0
 9:  str     x0, [x21]
@@ -129,15 +130,28 @@ LOCAL_FUNCTION quic_conn_new
     LEAVE   ZERO_LOCALS
 END_FUNCTION quic_conn_new
 
-/* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */
+/*
+ * quic_conn_free(state, offset): release the connection's heap blocks and
+ * streams, then mark its slot free. The input word is state-relative.
+ */
 LOCAL_FUNCTION quic_conn_free
     ENTER   STREAM_PTR_LOCALS
-    mov     x19, x0
+    mov     x27, x0
+    ldr     x19, [x1]
+    add     x19, x27, x19
     ldr     x0, [x19, #C_TLS]
     bl      quic_heap_free
-    ldr     x0, [x19, #C_SENT]
+    ldr     x22, [x19, #C_SENT]
+    cbz     x22, 4f
+    ldr     x9, [x19, #C_SENT_CAP]
+    add     x10, x27, x22
+    add     x10, x10, x9, lsl #7          /* SR_SIZE is 128 */
+    ldr     x0, [x10, #QPH_OFFSET]
+    cbz     x0, 5f
     bl      quic_heap_free
-    ldr     x0, [x19, #C_TOKEN]
+5:  mov     x0, x22
+    bl      quic_heap_free
+4:  ldr     x0, [x19, #C_TOKEN]
     bl      quic_heap_free
     add     x20, x19, #C_SPACES
     mov     x21, #3
@@ -160,6 +174,7 @@ LOCAL_FUNCTION quic_conn_free
     str     xzr, [x19, #C_SENT]
     str     xzr, [x19, #C_TOKEN]
     str     wzr, [x19, #C_USED]
+    mov     x0, #QUIC_OK
     LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_conn_free
 

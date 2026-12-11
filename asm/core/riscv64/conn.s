@@ -123,7 +123,8 @@ LOCAL_FUNCTION quic_conn_new
     sd      zero, (T_LIST + QUIC_BL_COUNT)(s2)
     sub     a0, s1, s9
     j       9f
-8:  mv      a0, s1
+8:  mv      a0, s9
+    addi    a1, sp, FL
     call    quic_conn_free
     li      a0, 0
 9:  sd      a0, 0(s3)
@@ -131,15 +132,29 @@ LOCAL_FUNCTION quic_conn_new
     LEAVE   ZERO_LOCALS
 END_FUNCTION quic_conn_new
 
-/* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */
+/*
+ * quic_conn_free(state, offset): release the connection's heap blocks and
+ * streams, then mark its slot free. The input word is state-relative.
+ */
 LOCAL_FUNCTION quic_conn_free
     ENTER   STREAM_PTR_LOCALS
-    mv      s1, a0
+    mv      s9, a0
+    ld      s1, 0(a1)
+    add     s1, s9, s1
     LDX     a0, s1, C_TLS
     call    quic_heap_free
-    LDX     a0, s1, C_SENT
+    LDX     s4, s1, C_SENT
+    beqz    s4, 4f
+    LDX     t0, s1, C_SENT_CAP
+    slli    t0, t0, 7                     # SR_SIZE is 128
+    add     t1, s9, s4
+    add     t1, t1, t0
+    ld      a0, QPH_OFFSET(t1)
+    beqz    a0, 5f
     call    quic_heap_free
-    ld      a0, C_TOKEN(s1)
+5:  mv      a0, s4
+    call    quic_heap_free
+4:  ld      a0, C_TOKEN(s1)
     call    quic_heap_free
     addi    s2, s1, C_SPACES
     li      s3, 3
@@ -162,6 +177,7 @@ LOCAL_FUNCTION quic_conn_free
     SDX     zero, s1, C_SENT
     sd      zero, C_TOKEN(s1)
     sw      zero, C_USED(s1)
+    li      a0, QUIC_OK
     LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_conn_free
 

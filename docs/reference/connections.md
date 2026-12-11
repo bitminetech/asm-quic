@@ -100,18 +100,33 @@ Frees a connection.
 ### Signature
 
 ```
-quic_conn_free(conn)
+quic_conn_free(state, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `conn` | input | a connection slot |
+| `state` | state | QUIC state buffer |
+| `offset` | input | pointer to an aligned unsigned little-endian 64-bit state-relative byte offset |
+
+The offset identifies an occupied connection slot, including one partially
+initialized by the constructor. The state owns each nonzero heap reference
+released by the connection and its streams. If the sent ring exists, its
+initialized 24-byte packet history descriptor starts at
+`C_SENT + SR_SIZE * C_SENT_CAP` relative to the state. The input word is
+disjoint from state and the callee's stack.
 
 ### Function does
 
-- Frees its heap blocks and streams, then the slot.
+- Releases the TLS block, the packet history allocation, the sent ring,
+  and the token, followed by the packet number spaces' heap blocks and
+  the connection's streams.
+- Skips the history descriptor when there is no sent ring. A nonzero
+  `QPH_OFFSET` owns an allocation even when `QPH_COUNT` is zero. The
+  history allocation is released before the ring that holds its descriptor.
+- Clears the TLS, sent-ring, token, and packet-space heap offsets, then
+  clears the slot's used flag. Returns `QUIC_OK`.
 
 ### Function never
 
@@ -119,15 +134,15 @@ quic_conn_free(conn)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_conn_free`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `conn`.
+- Argument order: `state`, `offset`. Both arguments are pointers.
+- Returns status `QUIC_OK` in the ABI integer return register.
 
 ## Function `quic_space`
 

@@ -554,7 +554,8 @@ LOCAL_FUNCTION quic_connections
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_GONE
     bnez    t0, 3f                          # not heard yet: wait
-    mv      a0, s1
+    mv      a0, s9
+    addi    a1, sp, (FL + 8)
     call    quic_conn_free
     j       1b
 2:  call    quic_conn_output

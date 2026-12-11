@@ -571,7 +571,8 @@ LOCAL_FUNCTION quic_connections
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_GONE
     b.ne    3f                              /* not heard yet: wait */
-    mov     x0, x19
+    mov     x0, x27
+    add     x1, sp, #104
     bl      quic_conn_free
     b       1b
 2:  bl      quic_conn_output

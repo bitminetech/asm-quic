@@ -550,7 +550,8 @@ LOCAL_FUNCTION quic_connections
     jne     2f
     testq   $CF_GONE, C_FLAGS(%rbx)
     jnz     3f                              /* not heard yet: wait */
-    mov     %rbx, %rdi
+    mov     %r15, %rdi
+    lea     40(%rsp), %rsi
     call    quic_conn_free
     jmp     1b
 2:  call    quic_conn_output
