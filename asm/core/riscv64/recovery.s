@@ -50,14 +50,14 @@ LOCAL_FUNCTION quic_recv_pn
     bne     s4, t3, 5f
     sd      s4, 8(t0)                       # just above: grows up; it cannot touch the range before
     j       80f
-5:  mv      a0, s3                          # a new range before index s7
-    mv      a1, s7
-    mv      a2, s4
-    call    quic_range_insert
-    j       80f
-6:  mv      a0, s3
-    mv      a1, s6
-    mv      a2, s4
+5:  mv      t4, s7
+    j       7f
+6:  mv      t4, s6
+7:  sd      t4, FL(sp)
+    sd      s4, (FL + 8)(sp)
+    mv      a0, s3
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_range_insert
 80: li      a0, 0
     j       9f
@@ -65,36 +65,39 @@ LOCAL_FUNCTION quic_recv_pn
 9:  LEAVE   16
 END_FUNCTION quic_recv_pn
 
-/* quic_range_insert(space, index, pn): a range [pn, pn] at index; the last range goes when full. */
+/* quic_range_insert(space, index, pn) -> status: insert [*pn, *pn] at *index. */
 LOCAL_FUNCTION quic_range_insert
-    ENTER   0
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    ld      s4, SP_NRANGES(s1)
-    li      t0, SP_MAX_RANGES
-    bgeu    s2, t0, 9f
-    bltu    s4, t0, 1f
-    li      s4, (SP_MAX_RANGES - 1)
-1:  addi    s5, s1, SP_RANGES               # shift [index, n) up by one, from the end
-    mv      s6, s4
-2:  bgeu    s2, s6, 3f
-    addi    t0, s6, -1
-    slli    t0, t0, 4
-    add     t1, s5, t0
-    ld      t2, 0(t1)
-    ld      t3, 8(t1)
-    sd      t2, 16(t1)
-    sd      t3, 24(t1)
-    addi    s6, s6, -1
+    UNWIND_END_PROLOGUE
+    ld      a3, SP_NRANGES(a0)
+    ld      a1, 0(a1)
+    li      a4, SP_MAX_RANGES
+    bltu    a4, a3, 4f
+    bltu    a3, a1, 4f
+    beq     a1, a4, 5f
+    bltu    a3, a4, 1f
+    addi    a3, a3, -1
+1:  ld      a2, 0(a2)
+    addi    a4, a0, SP_RANGES
+    mv      a5, a3
+2:  bgeu    a1, a5, 3f
+    slli    a6, a5, 4
+    add     a6, a4, a6
+    ld      a7, -16(a6)
+    ld      t0, -8(a6)
+    sd      a7, 0(a6)
+    sd      t0, 8(a6)
+    addi    a5, a5, -1
     j       2b
-3:  slli    t0, s2, 4
-    add     t1, s5, t0
-    sd      s3, 0(t1)
-    sd      s3, 8(t1)
-    addi    s4, s4, 1
-    sd      s4, SP_NRANGES(s1)
-9:  LEAVE   0
+3:  slli    a6, a1, 4
+    add     a6, a4, a6
+    sd      a2, 0(a6)
+    sd      a2, 8(a6)
+    addi    a3, a3, 1
+    sd      a3, SP_NRANGES(a0)
+5:  li      a0, 0
+    ret
+4:  li      a0, QUIC_INVALID_ARGUMENT
+    ret
 END_FUNCTION quic_range_insert
 
 /* quic_range_remove(space, index) -> status: remove the range at *index. */

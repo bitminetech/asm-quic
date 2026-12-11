@@ -54,14 +54,14 @@ LOCAL_FUNCTION quic_recv_pn
     b.ne    5f
     str     x22, [x9, #8]                   /* just above: grows up; it cannot touch the range before */
     b       80f
-5:  mov     x0, x21                         /* a new range before index x25 */
-    mov     x1, x25
-    mov     x2, x22
-    bl      quic_range_insert
-    b       80f
-6:  mov     x0, x21
-    mov     x1, x24
-    mov     x2, x22
+5:  mov     x13, x25
+    b       7f
+6:  mov     x13, x24
+7:  str     x13, [sp, #96]
+    str     x22, [sp, #104]
+    mov     x0, x21
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      quic_range_insert
 80: mov     x0, #0
     b       9f
@@ -69,33 +69,41 @@ LOCAL_FUNCTION quic_recv_pn
 9:  LEAVE   16
 END_FUNCTION quic_recv_pn
 
-/* quic_range_insert(space, index, pn): a range [pn, pn] at index; the last range goes when full. */
+/* quic_range_insert(space, index, pn) -> status: insert [*pn, *pn] at *index. */
 LOCAL_FUNCTION quic_range_insert
-    ENTER   0
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    ldr     x22, [x19, #SP_NRANGES]
-    cmp     x20, #SP_MAX_RANGES
-    b.hs    9f
-    cmp     x22, #SP_MAX_RANGES
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0, #SP_NRANGES]
+    ldr     x1, [x1]
+    cmp     x3, #SP_MAX_RANGES
+    b.hi    4f
+    cmp     x1, x3
+    b.hi    4f
+    cmp     x1, #SP_MAX_RANGES
+    b.eq    5f
+    cmp     x3, #SP_MAX_RANGES
     b.lo    1f
-    mov     x22, #(SP_MAX_RANGES - 1)
-1:  add     x23, x19, #SP_RANGES            /* shift [index, n) up by one, from the end */
-    mov     x24, x22
-2:  cmp     x24, x20
+    sub     x3, x3, #1
+1:  ldr     x2, [x2]
+    add     x4, x0, #SP_RANGES
+    mov     x5, x3
+2:  cmp     x5, x1
     b.ls    3f
-    sub     x9, x24, #1
-    add     x10, x23, x9, lsl #4
-    ldp     x11, x12, [x10]
-    stp     x11, x12, [x10, #16]
-    sub     x24, x24, #1
+    add     x6, x4, x5, lsl #4
+    ldur    x7, [x6, #-16]
+    ldur    x8, [x6, #-8]
+    str     x7, [x6]
+    str     x8, [x6, #8]
+    sub     x5, x5, #1
     b       2b
-3:  add     x10, x23, x20, lsl #4
-    stp     x21, x21, [x10]
-    add     x22, x22, #1
-    str     x22, [x19, #SP_NRANGES]
-9:  LEAVE   0
+3:  add     x6, x4, x1, lsl #4
+    str     x2, [x6]
+    str     x2, [x6, #8]
+    add     x3, x3, #1
+    str     x3, [x0, #SP_NRANGES]
+5:  mov     x0, #0
+    ret
+4:  mov     x0, #QUIC_INVALID_ARGUMENT
+    ret
 END_FUNCTION quic_range_insert
 
 /* quic_range_remove(space, index) -> status: remove the range at *index. */

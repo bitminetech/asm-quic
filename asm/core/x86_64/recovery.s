@@ -62,14 +62,14 @@ LOCAL_FUNCTION quic_recv_pn
     jne     5f
     mov     %r13, 8(%r8)                    /* just above: grows up; it cannot touch the range before */
     jmp     80f
-5:  mov     %r12, %rdi                      /* a new range before the index */
-    mov     X25(%rsp), %rsi
-    mov     %r13, %rdx
-    call    quic_range_insert
-    jmp     80f
-6:  mov     %r12, %rdi
-    mov     X24(%rsp), %rsi
-    mov     %r13, %rdx
+5:  mov     X25(%rsp), %rsi
+    jmp     7f
+6:  mov     X24(%rsp), %rsi
+7:  mov     %rsi, X25(%rsp)
+    mov     %r13, X26(%rsp)
+    mov     %r12, %rdi
+    lea     X25(%rsp), %rsi
+    lea     X26(%rsp), %rdx
     call    quic_range_insert
 80: xor     %eax, %eax
     jmp     9f
@@ -77,42 +77,43 @@ LOCAL_FUNCTION quic_recv_pn
 9:  LEAVE   0
 END_FUNCTION quic_recv_pn
 
-/*
- * quic_range_insert(space, index, pn): a range [pn, pn] at index; the last range goes when full.
- * rbx space, rbp index, r12 pn, r13 count.
- */
+/* quic_range_insert(space, index, pn) -> status: insert [*pn, *pn] at *index. */
 LOCAL_FUNCTION quic_range_insert
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     SP_NRANGES(%rbx), %r13
-    cmp     $SP_MAX_RANGES, %rbp
-    jae     9f
-    cmp     $SP_MAX_RANGES, %r13
+    UNWIND_END_PROLOGUE
+    mov     SP_NRANGES(%rdi), %r8
+    mov     (%rsi), %rsi
+    cmp     $SP_MAX_RANGES, %r8
+    ja      4f
+    cmp     %r8, %rsi
+    ja      4f
+    cmp     $SP_MAX_RANGES, %rsi
+    je      5f
+    cmp     $SP_MAX_RANGES, %r8
     jb      1f
-    mov     $(SP_MAX_RANGES - 1), %r13d
-1:  lea     SP_RANGES(%rbx), %r8            /* shift [index, n) up by one, from the end */
-    mov     %r13, %rcx
-2:  cmp     %rcx, %rbp
-    jae     3f
-    lea     -1(%rcx), %rax
+    dec     %r8
+1:  mov     (%rdx), %rdx
+    mov     %r8, %r9
+2:  cmp     %rsi, %r9
+    jbe     3f
+    mov     %r9, %rax
     shl     $4, %rax
-    add     %r8, %rax
-    mov     (%rax), %r9
-    mov     8(%rax), %r10
-    mov     %r9, 16(%rax)
-    mov     %r10, 24(%rax)
-    dec     %rcx
+    add     %rdi, %rax
+    mov     (SP_RANGES - 16)(%rax), %r10
+    mov     (SP_RANGES - 8)(%rax), %r11
+    mov     %r10, SP_RANGES(%rax)
+    mov     %r11, (SP_RANGES + 8)(%rax)
+    dec     %r9
     jmp     2b
-3:  mov     %rbp, %rax
-    shl     $4, %rax
-    add     %r8, %rax
-    mov     %r12, (%rax)
-    mov     %r12, 8(%rax)
-    inc     %r13
-    mov     %r13, SP_NRANGES(%rbx)
-9:  LEAVE   0
+3:  shl     $4, %rsi
+    add     %rdi, %rsi
+    mov     %rdx, SP_RANGES(%rsi)
+    mov     %rdx, (SP_RANGES + 8)(%rsi)
+    inc     %r8
+    mov     %r8, SP_NRANGES(%rdi)
+5:  xor     %eax, %eax
+    ret
+4:  mov     $QUIC_INVALID_ARGUMENT, %eax
+    ret
 END_FUNCTION quic_range_insert
 
 /* quic_range_remove(space, index) -> status: remove the range at *index. */
