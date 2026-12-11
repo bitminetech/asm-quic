@@ -24,6 +24,10 @@ structure LoadedEntry (load : Load .linuxRV) (a : Invocation) : Prop where
   extent : LinearState a.context
   indexExtent : (Region.mk a.context.indexPtr 8).Valid
   leases : (Region.mk a.context.space spaceSize).Disjoint ⟨a.context.indexPtr, 8⟩
+  indexPhysical : ∀ k, k < 8 →
+    a.context.footprint (a.context.physical a.context.indexPtr + BitVec.ofNat 64 k).toNat
+  incomingPhysical : ∀ k, k < ((site .linuxRV).call ++ (site .linuxRV).continuation).length →
+    a.context.footprint (a.context.physical (load.actualCall + BitVec.ofNat 64 k)).toNat
   alignedStack : (stack a).toNat % 16 = 0
 
 def ordinary (base : BitVec 64) : List (BitVec 64) :=
