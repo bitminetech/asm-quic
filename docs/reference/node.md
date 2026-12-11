@@ -1432,35 +1432,38 @@ on ARM64 and RISC-V.
 
 ## Function `quic_stream_index`
 
-Gives the slot index of a stream.
+Finds the index of an existing stream slot from its state-relative byte offset.
 
 ### Signature
 
 ```
-quic_stream_index(stream) -> index
+quic_stream_index(table_offset, slot_offset, index) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
+| `table_offset` | input | Aligned little-endian u64 at `ST_STREAM_OFF` in the well-formed state |
+| `slot_offset` | input | Aligned little-endian u64 holding the state-relative offset of the start of a stream slot |
+| `index` | output | Aligned little-endian u64 |
 
-### Function never
+The output word is `(slot_offset - table_offset) / 352`. The caller
+establishes that the slot starts on a 352-byte stride in the stream table
+and that its index is below the configured stream count, at most 1,048,576.
+The caller lends both inputs and an exclusive output word, disjoint from
+the state, inputs, code and callee stack.
 
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+Every admitted call returns status 0 and writes exactly one output word.
+The function makes no OS calls. It uses eight stack bytes on x86-64 for
+the return address and zero stack bytes on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_stream_index`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `stream`.
+- Argument order: `table_offset`, `slot_offset`, `index`.
 
 ## Function `quic_alloc_slot`
 
