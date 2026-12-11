@@ -25,6 +25,16 @@ CALLERS = {"quic_discard_space": 1, "quic_on_retry": 1, "quic_record_sent": 1,
            "quic_on_ack": 1, "quic_on_loss_timer": 2}
 NESTED = {"quic_space": 2, "quic_pto_period": 2}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
+# The early loss path joins the same epilogue as the final loss path.
+TAIL_BRANCH = {"x86_64": bytes.fromhex("e944010000"),
+               "arm64": bytes.fromhex("52000014"),
+               "riscv64": bytes.fromhex("f5a0")}
+TAIL_DISPLACEMENT = {"x86_64": 329, "arm64": 328, "riscv64": 236}
+X86_RESTORES = tuple(bytes.fromhex(x) for x in ("415f", "415e", "415d", "415c", "5d", "5b", "c3"))
+ARM_RESTORES = tuple(bytes.fromhex(x) for x in ("fb7345a9", "f96b44a9", "f76343a9", "f55b42a9", "f35341a9"))
+RV_RESTORES = tuple(bytes.fromhex(x) for x in ("8260", "2264", "c264", "6269", "8279", "227a",
+                                               "c27a", "627b", "866b", "266c", "c66c", "666d", "867d"))
+
 # Each caller passes its connection and the address of the node's ST_NOW word.
 ARGUMENT_SETUP = {
     "x86_64": (bytes.fromhex("4889df"), bytes.fromhex("498db7d0000000")),
@@ -100,6 +110,51 @@ def ranges(objdump, artifact, target, image, entry):
         return data, regions, relocations, "PE", 4096
 
 
+def return_tail(isa, start, shared, instructions):
+    """Follow the registered forward join and exact stack-only epilogue."""
+    pc = start
+    path = []
+
+    def take():
+        nonlocal pc
+        code = instructions[pc]
+        path.append((pc, code))
+        pc += len(code)
+        return code
+
+    def exact(insns):
+        for code in insns:
+            require(take() == code, f"unexpected restore at {path[-1][0]:#x}")
+
+    if instructions[pc] == TAIL_BRANCH[isa]:
+        require(start + TAIL_DISPLACEMENT[isa] == shared,
+                f"early timer continuation at {start:#x} misses the shared epilogue")
+        take()
+        pc = shared
+    if isa == "x86_64":
+        adjust = take()
+        require(adjust[:3] in (bytes.fromhex("4883c4"), bytes.fromhex("4881c4"))
+                and len(adjust) == (4 if adjust[1] == 0x83 else 7)
+                and int.from_bytes(adjust[3:], "little", signed=True) > 0,
+                "unexpected x86 caller stack release")
+        exact(X86_RESTORES)
+    elif isa == "arm64":
+        if int.from_bytes(instructions[pc], "little") & 0xFFC003FF == 0x910003FF:
+            take()
+        exact(ARM_RESTORES)
+        post = int.from_bytes(take(), "little")
+        require(post & 0xFFC07FFF == 0xA8C07BFD and 0 < (post >> 15) & 0x7F < 64,
+                "unexpected ARM caller stack release")
+        exact((bytes.fromhex("c0035fd6"),))
+    else:
+        exact(RV_RESTORES)
+        adjust = int.from_bytes(take(), "little")
+        require(adjust & 0xFF83 == 0x6101 and adjust & 0x007C != 0,
+                f"unexpected RV caller stack release: {adjust:#x}")
+        exact((bytes.fromhex("8280"),))
+    return path
+
+
 def check(objdump, artifact, target, image, pto_image, space_image):
     isa = target.split("-")[1]
     pto = check_pto(objdump, artifact, target, pto_image, digest(pto_image),
@@ -125,6 +180,7 @@ def check(objdump, artifact, target, image, pto_image, space_image):
                 "continuation": continuation, "continuation_bytes": next_code.hex()}
 
     calls = []
+    shared = max(pc + len(encoding) for name, pc, encoding in edges if name == "quic_on_loss_timer")
     for edge in edges:
         call = site_info(edge)
         move, address = ARGUMENT_SETUP[isa]
@@ -135,6 +191,9 @@ def check(objdump, artifact, target, image, pto_image, space_image):
         protected.extend([(move_pc, move), (address_pc, address)])
         call["arguments_site"] = move_pc
         call["arguments_bytes"] = (move + address).hex()
+        tail = return_tail(isa, call["continuation"], shared, instructions)
+        protected.extend(tail)
+        call["return_tail"] = [{"site": pc, "bytes": code.hex()} for pc, code in tail]
         calls.append(call)
     inner = [site_info(edge) for edge in nested]
     pto_sites = {int(s["site"], 16) for s in pto["calls"] if s["caller"] == SYMBOL}
