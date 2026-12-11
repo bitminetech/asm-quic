@@ -1522,11 +1522,14 @@ LOCAL_FUNCTION quic_on_crypto
     movzbl  SP_CRX_NR(%rbp), %eax           /* a fifth separate range does not fit */
     cmp     $4, %eax
     jb      3f
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    mov     X26(%rsp), %rdx
+    /* Borrow SPACE_PTR's dead locals and the first COPY_BYTES word. */
+    lea     SP_CRX_NR(%rbp), %rdi
+    mov     %r12, 32(%rsp)
+    mov     %rdx, 40(%rsp)
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    quic_crx_touches
-    test    %rax, %rax
+    cmpq    $0, 48(%rsp)
     jz      6f
 3:  mov     X24(%rsp), %rdi
     add     %r15, %rdi
@@ -1551,23 +1554,24 @@ LOCAL_FUNCTION quic_on_crypto
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS
 END_FUNCTION quic_on_crypto
 
-/* quic_crx_touches(space, start, end) -> 1 when [start, end) touches a received CRYPTO range. A leaf. */
+/* quic_crx_touches(received, query, touches) -> status. A leaf. */
 LOCAL_FUNCTION quic_crx_touches
     UNWIND_END_PROLOGUE
-    movzbl  SP_CRX_NR(%rdi), %ecx
-    lea     SP_CRX_RANGES(%rdi), %r8
-1:  test    %ecx, %ecx
+    mov     (%rdi), %rcx
+    mov     (%rsi), %r8
+    mov     8(%rsi), %r9
+    lea     8(%rdi), %rdi
+    xor     %eax, %eax
+1:  test    %rcx, %rcx
     jz      8f
-    mov     (%r8), %r9
-    mov     8(%r8), %r10
-    add     $16, %r8
-    dec     %ecx
-    cmp     %r9, %rdx
+    lea     16(%rdi), %rdi
+    dec     %rcx
+    cmp     -16(%rdi), %r9
     jb      1b
-    cmp     %r10, %rsi
+    cmp     -8(%rdi), %r8
     ja      1b
-    mov     $1, %eax
-    ret
-8:  xor     %eax, %eax
+    inc     %eax
+8:  mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_crx_touches

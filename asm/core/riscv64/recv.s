@@ -1450,11 +1450,15 @@ LOCAL_FUNCTION quic_on_crypto
     andi    t0, t0, 0xFF
     li      t1, 4
     bltu    t0, t1, 3f
-    mv      a0, s2
-    mv      a1, s3
-    mv      a2, s8
+    # Borrow SPACE_PTR's dead locals and the first COPY_BYTES word.
+    addi    a0, s2, SP_CRX_NR
+    sd      s3, FL(sp)
+    sd      s8, (FL + 8)(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 16)
     call    quic_crx_touches
-    beqz    a0, 6f
+    ld      t0, (FL + 16)(sp)
+    beqz    t0, 6f
 3:  add     a0, s9, s6
     add     a0, a0, s3
     mv      a1, s4
@@ -1477,21 +1481,23 @@ LOCAL_FUNCTION quic_on_crypto
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS
 END_FUNCTION quic_on_crypto
 
-/* quic_crx_touches(space, start, end) -> 1 when [start, end) touches a received CRYPTO range. A leaf. */
+/* quic_crx_touches(received, query, touches) -> status. A leaf. */
 LOCAL_FUNCTION quic_crx_touches
     UNWIND_END_PROLOGUE
-    ld      a3, SP_CRX_NR(a0)
-    andi    a3, a3, 0xFF
-    addi    a4, a0, SP_CRX_RANGES
+    ld      a3, 0(a0)
+    ld      a4, 0(a1)
+    ld      a5, 8(a1)
+    addi    a0, a0, 8
+    li      a1, 0
 1:  beqz    a3, 8f
-    ld      a5, 0(a4)
-    ld      a6, 8(a4)
-    addi    a4, a4, 16
+    ld      a6, 0(a0)
+    ld      a7, 8(a0)
+    addi    a0, a0, 16
     addi    a3, a3, -1
-    bltu    a2, a5, 1b
-    bltu    a6, a1, 1b
-    li      a0, 1
-    ret
-8:  li      a0, 0
+    bltu    a5, a6, 1b
+    bltu    a7, a4, 1b
+    li      a1, 1
+8:  sd      a1, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION quic_crx_touches
