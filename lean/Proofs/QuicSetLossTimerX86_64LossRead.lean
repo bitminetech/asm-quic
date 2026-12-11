@@ -1,3 +1,4 @@
+import Expected.QuicSetLossTimerX86_64LossSchedule
 import Expected.QuicSetLossTimerX86_64LossRead
 
 namespace Quic.SetLossTimer.X86_64
@@ -191,6 +192,24 @@ private theorem append {base : Val} {s u t : Cpu} {a b : List Event}
   | done => exact last
   | next live fetched _ ih => exact .next live fetched (ih last)
 
+theorem loss_tail_schedule_equal : LossTailScheduleExpected := by
+  intro base s live pc img cap69 cap27
+  let loss := s.mem.readSize .q (spaceAddress s + spaceLossOffset)
+  obtain ⟨head, u, headRun, headTrace, uPc, uLive, uRegs, uMem, uAmbient⟩ := loss_read_with_ambient base s live pc img
+  have uImg : memoryImage base u.mem = image := by rw [uMem]; exact img
+  obtain ⟨tail, t, tailRun, tailTrace, tPc, tLive, tRegs, tMem, tAmbient⟩ :=
+    loss_advance_with_ambient base u uLive uPc uImg cap69 cap27
+  have schedule : head ++ tail = publicLossTail base s.regs.rsp (spaceAddress s + spaceLossOffset) s.regs.r12 loss := by
+    rw [headTrace, tailTrace, uRegs]
+    rfl
+  refine ⟨t, schedule ▸ append headRun tailRun, ?_, ?_, tLive, ?_, tMem.trans uMem, tAmbient.trans uAmbient⟩
+  · unfold publicLossTail
+    by_cases earlier : loss.toNat < s.regs.r12.toNat
+    · simp [show (s.mem.readSize .q (spaceAddress s + spaceLossOffset)).toNat < s.regs.r12.toNat from earlier]
+    · simp [show ¬(s.mem.readSize .q (spaceAddress s + spaceLossOffset)).toNat < s.regs.r12.toNat from earlier]
+  · rw [tPc, uRegs]
+  · rw [tRegs, uRegs]
+
 theorem loss_tail_with_ambient :
   ∀ (base : Val) (s : Cpu),
     s.ms = none → s.rip = lookupAt base false 21 → memoryImage base s.mem = image →
@@ -204,19 +223,9 @@ theorem loss_tail_with_ambient :
         rcx := loss
         rbp := s.regs.rbp + 1
         r12 := earlier loss s.regs.r12} ∧ t.mem = s.mem ∧ Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
-  intro base s live pc img cap69 cap27
-  let loss := s.mem.readSize .q (spaceAddress s + spaceLossOffset)
-  obtain ⟨head, u, headRun, headTrace, uPc, uLive, uRegs, uMem, uAmbient⟩ := loss_read_with_ambient base s live pc img
-  have uImg : memoryImage base u.mem = image := by rw [uMem]; exact img
-  obtain ⟨tail, t, tailRun, tailTrace, tPc, tLive, tRegs, tMem, tAmbient⟩ :=
-    loss_advance_with_ambient base u uLive uPc uImg cap69 cap27
-  refine ⟨head ++ tail, t, append headRun tailRun, ?_, ?_, tLive, ?_, tMem.trans uMem, tAmbient.trans uAmbient⟩
-  · rw [headTrace, tailTrace, uRegs]
-    by_cases earlier : loss.toNat < s.regs.r12.toNat
-    · simp [show (s.mem.readSize .q (spaceAddress s + spaceLossOffset)).toNat < s.regs.r12.toNat from earlier]
-    · simp [show ¬(s.mem.readSize .q (spaceAddress s + spaceLossOffset)).toNat < s.regs.r12.toNat from earlier]
-  · rw [tPc, uRegs]
-  · rw [tRegs, uRegs]
+  intro base s live pc img branch again
+  obtain ⟨t, run, rest⟩ := loss_tail_schedule_equal base s live pc img branch again
+  exact ⟨_, t, run, rest⟩
 
 theorem loss_tail_equal : LossTailExpected := by
   intro base s live pc img take again

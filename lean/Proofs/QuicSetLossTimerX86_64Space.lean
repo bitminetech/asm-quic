@@ -1,3 +1,4 @@
+import Expected.QuicSetLossTimerX86_64LossSchedule
 import Expected.QuicSetLossTimerX86_64Space
 import Proofs.QuicSetLossTimerX86_64Lookup
 import Proofs.QuicSpaceContract
@@ -158,18 +159,7 @@ open Quic.PTOPeriod (apart)
 open Quic.CloseTimer.X86_64 (foldRead subApart separateOffset stableWord read_write_word)
 open Quic.Space.X86_64 (nonvolatile)
 
-theorem lookup_return_with_ambient :
-  ∀ base probe s, LookupEntry base probe s →
-    ∃ timerTrace leafTrace u t,
-      Fetched base s timerTrace u ∧
-      Quic.Space.X86_64.Fetched (spaceBase base) u leafTrace t ∧
-      timerTrace.length + leafTrace.length = 11 ∧
-      t.rip = lookupAt base probe 21 ∧ t.regs.rsp = s.regs.rsp ∧
-      t.ms = none ∧ t.regs.rax = 0 ∧ nonvolatile t = nonvolatile s ∧
-      t.mem = ((s.mem.writeSize .q s.regs.rsp s.regs.rbp).writeSize .q
-        (s.regs.rsp - 8) (lookupAt base probe 21)).writeSize .q
-        (s.regs.rsp + 8) (Quic.Space.Registered.result s.regs.rbp) ∧
-      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
+theorem lookup_schedule_equal : LookupScheduleExpected := by
   intro base probe s e
   let stack := s.regs.rsp - 8
   let cap := lookupAt base probe 21
@@ -237,9 +227,10 @@ theorem lookup_return_with_ambient :
       exact leafOutput i hi j hj
   obtain ⟨leafTrace, t, leafRun, leafObs, tMem, tLoc, tRsp, tLive, tStatus, tRegs, tAmbient⟩ :=
     SpaceLeaf.equal _ u leafEntry
-  refine ⟨timerTrace, leafTrace, u, t, run, leafRun, ?_, ?_, ?_, tLive, tStatus, ?_, ?_, ?_⟩
-  · rw [timerObs, leafObs]
+  have leafSchedule : leafTrace = publicLookupLeaf base s.regs.rsp := by
+    rw [leafObs, uRegs]
     rfl
+  refine ⟨u, t, (show timerTrace = publicLookup base s.regs.rsp probe from timerObs) ▸ run, leafSchedule ▸ leafRun, ?_, ?_, tLive, tStatus, ?_, ?_, ?_⟩
   · rw [tLoc, leafReturnWord]
   · rw [tRsp, uRegs]
     exact indexAt
@@ -248,6 +239,22 @@ theorem lookup_return_with_ambient :
     rw [uRegs]
   · rw [tMem, leafIndexWord, uMem, uRegs]
   · exact tAmbient.trans uAmbient
+
+theorem lookup_return_with_ambient :
+  ∀ base probe s, LookupEntry base probe s →
+    ∃ timerTrace leafTrace u t,
+      Fetched base s timerTrace u ∧
+      Quic.Space.X86_64.Fetched (spaceBase base) u leafTrace t ∧
+      timerTrace.length + leafTrace.length = 11 ∧
+      t.rip = lookupAt base probe 21 ∧ t.regs.rsp = s.regs.rsp ∧
+      t.ms = none ∧ t.regs.rax = 0 ∧ nonvolatile t = nonvolatile s ∧
+      t.mem = ((s.mem.writeSize .q s.regs.rsp s.regs.rbp).writeSize .q
+        (s.regs.rsp - 8) (lookupAt base probe 21)).writeSize .q
+        (s.regs.rsp + 8) (Quic.Space.Registered.result s.regs.rbp) ∧
+      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
+  intro base probe s entry
+  obtain ⟨u, t, call, leaf, rest⟩ := lookup_schedule_equal base probe s entry
+  exact ⟨_, _, u, t, call, leaf, rfl, rest⟩
 
 theorem lookup_return_equal : LookupReturnExpected := by
   intro base probe s entry

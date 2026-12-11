@@ -1,3 +1,4 @@
+import Expected.QuicSetLossTimerX86_64LossSchedule
 import Expected.QuicSetLossTimerX86_64LossIteration
 import Expected.QuicSetLossTimerX86_64LookupMemory
 import Proofs.QuicSetLossTimerX86_64LossRead
@@ -36,18 +37,10 @@ theorem afterLookup_frame (base : Val) (s : Cpu) (region : Val) (width : Nat)
     ∀ i, i < width → (afterLookup base s).read (address region i) = s.mem.read (address region i) :=
   lookupMemory_frame base false s region width frame
 
-theorem loss_iteration_with_ambient :
-  ∀ base s, LossIterationEntry base s →
-    let loss := s.mem.readSize .q (lossAddress s)
-    ∃ trace t, LinkedFetched base s trace t ∧
-      trace.length = (if loss.toNat < s.regs.r12.toNat then 20 else 19) ∧
-      t.rip = base + (if (s.regs.rbp + 1 : Val).toNat < 3 then 27 else 78) ∧ t.ms = none ∧
-      t.regs.rsp = s.regs.rsp ∧ t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp + 1 ∧
-      t.regs.r12 = earlier loss s.regs.r12 ∧ t.mem = afterLookup base s ∧
-      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
+theorem loss_iteration_schedule_equal : LossIterationScheduleExpected := by
   intro base s e
-  obtain ⟨timer, leaf, u, v, fetched, leafRun, firstLen, vPC, vRsp, vLive, _, nv, vMem, vAmbient⟩ :=
-    lookup_return_with_ambient base false s e.toLookupEntry
+  obtain ⟨u, v, fetched, leafRun, vPC, vRsp, vLive, _, nv, vMem, vAmbient⟩ :=
+    lookup_schedule_equal base false s e.toLookupEntry
   have vMem' : v.mem = afterLookup base s := vMem
   have vRBX : v.regs.rbx = s.regs.rbx := congrArg (·.1) nv
   have vRBP : v.regs.rbp = s.regs.rbp := congrArg (·.2.1) nv
@@ -68,12 +61,13 @@ theorem loss_iteration_with_ambient :
     rw [vSpace, vMem']
     apply Mem.readN_congr
     exact afterLookup_frame base s (lossAddress s) 8 e.lossFrame
-  obtain ⟨tail, t, tailRun, tailLen, tPC, tLive, tRegs, tMem, tAmbient⟩ :=
-    loss_tail_with_ambient base v vLive vPC vImg e.branch e.again
-  refine ⟨timer ++ (leaf ++ (tail ++ [])), t,
-    .timer fetched (.space leafRun (.timer tailRun (.done _))), ?_, ?_, tLive, ?_, ?_, ?_, ?_, tMem.trans vMem', tAmbient.trans vAmbient⟩
-  · simp only [List.length_append, List.length_nil, Nat.add_zero]
-    rw [← Nat.add_assoc, firstLen, tailLen, vLoss, vR12]
+  obtain ⟨t, tailRun, tailLen, tPC, tLive, tRegs, tMem, tAmbient⟩ :=
+    loss_tail_schedule_equal base v vLive vPC vImg e.branch e.again
+  rw [vLoss, vSpace, vRsp, vR12] at tailRun tailLen
+  refine ⟨t, ?_, ?_, ?_, tLive, ?_, ?_, ?_, ?_, tMem.trans vMem', tAmbient.trans vAmbient⟩
+  · exact .timer fetched (.space leafRun (by simpa only [List.append_nil] using LinkedFetched.timer tailRun (.done _)))
+  · simp only [publicLossIteration, List.length_append, show (publicLookup base s.regs.rsp false).length = 5 from rfl,
+      show (publicLookupLeaf base s.regs.rsp).length = 6 from rfl, tailLen]
     split <;> rfl
   · rw [tPC, vRBP]
   · rw [tRegs]
@@ -85,6 +79,19 @@ theorem loss_iteration_with_ambient :
   · rw [tRegs]
     change earlier (v.mem.readSize .q (spaceAddress v + spaceLossOffset)) v.regs.r12 = _
     rw [vLoss, vR12]
+
+theorem loss_iteration_with_ambient :
+  ∀ base s, LossIterationEntry base s →
+    let loss := s.mem.readSize .q (lossAddress s)
+    ∃ trace t, LinkedFetched base s trace t ∧
+      trace.length = (if loss.toNat < s.regs.r12.toNat then 20 else 19) ∧
+      t.rip = base + (if (s.regs.rbp + 1 : Val).toNat < 3 then 27 else 78) ∧ t.ms = none ∧
+      t.regs.rsp = s.regs.rsp ∧ t.regs.rbx = s.regs.rbx ∧ t.regs.rbp = s.regs.rbp + 1 ∧
+      t.regs.r12 = earlier loss s.regs.r12 ∧ t.mem = afterLookup base s ∧
+      Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
+  intro base s entry
+  obtain ⟨t, run, rest⟩ := loss_iteration_schedule_equal base s entry
+  exact ⟨_, t, run, rest⟩
 
 theorem loss_iteration_equal : LossIterationExpected := by
   intro base s entry
