@@ -334,4 +334,149 @@ theorem complete : CompleteExpected := by
     rw [patchWord_outside _ _ _ _ outputOut]
     exact stackFrame c a stackOut
 
+
+private theorem invocationTransfer {outer inner : Load .linuxRV} {c : Call}
+    {e : Entry outer inner c} (a b : CalleeInterface outer inner c e) {es t}
+    (h : Invocation inner c a.first es t) : Invocation inner c b.first es t := by
+  obtain ⟨last, trace, pre, body, finish, observed⟩ := h
+  have machine : a.first.machine = b.first.machine := a.start.trans b.start.symm
+  have steps : Quic.Handle.RISCV64.steps a.first.context =
+      Quic.Handle.RISCV64.steps b.first.context := by
+    unfold Quic.Handle.RISCV64.steps Quic.Handle.RISCV64.input
+    rw [a.first.context.stride.symm, b.first.context.stride.symm, a.context, b.context]
+  have events : Quic.Handle.RISCV64.events a.first = Quic.Handle.RISCV64.events b.first := by
+    unfold Quic.Handle.RISCV64.events
+    rw [steps, machine]
+  refine ⟨⟨b.first.context, last.machine⟩, trace, ?_, ⟨rfl, ?_, ?_⟩, finish, observed⟩
+  · rw [← machine]
+    exact pre
+  · rw [← steps, ← machine]
+    exact body.2.1
+  · exact body.2.2.trans events
+
+private theorem writes (inner : Load .linuxRV) (c : Call) : WrittenWithin c (CallTrace inner c) := by
+  have listed : (CallTrace inner c).filterMap (fun event => event.2.2) =
+      [(frame c + 24, 8), (frame c, 8), (frame c + 8, 8), (c.output, 8)] := by
+    rfl
+  intro a n h
+  rw [listed] at h
+  simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+  · exact ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩
+  · exact ⟨rfl, Or.inr (Or.inl rfl)⟩
+  · exact ⟨rfl, Or.inr (Or.inr (Or.inl rfl))⟩
+  · exact ⟨rfl, Or.inl rfl⟩
+
+private theorem reads (inner : Load .linuxRV) (c : Call) : ReadWithin c (CallTrace inner c) := by
+  have listed : (CallTrace inner c).filterMap (fun event => event.2.1) =
+      [(frame c, 8), (table c, 8), (c.stream, 4), (frame c + 8, 8), (frame c + 24, 8)] := by
+    rfl
+  intro a n h
+  rw [listed] at h
+  simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at h
+  rcases h with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩
+  · exact Or.inl ⟨rfl, Or.inl rfl⟩
+  · exact Or.inl ⟨rfl, Or.inr (Or.inl rfl)⟩
+  · exact Or.inr ⟨rfl, rfl⟩
+  · exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl rfl))⟩
+  · exact Or.inl ⟨rfl, Or.inr (Or.inr (Or.inr rfl))⟩
+
+private theorem samePublic : SamePublic := by
+  intro inner c other h
+  simp only [PublicInputs, Prod.mk.injEq] at h
+  obtain ⟨base, state, stream, out, stack⟩ := h
+  simp only [CallTrace, setupTrace, finishTrace, site, table, frame, base, state, stream, out, stack]
+
+private theorem loading : Loaded := by
+  intro outer inner c e
+  have slidePreserved (load : Load .linuxRV) :
+      load.actualCall + load.displacement = load.actualEntry := by
+    rw [load.callIdentity, load.entryIdentity]
+    calc
+      load.linkedCall + load.slide + load.displacement =
+          load.linkedCall + load.displacement + load.slide := by bv_omega
+      _ = _ := by rw [load.linkedTarget]
+  have target : outer.actualEntry + BitVec.ofNat 64 (Linked.calleeCall .linuxRV) +
+      Linked.branchDelta .linuxRV (Linked.nestedBytes .linuxRV) = inner.actualEntry := by
+    rw [outer.entryIdentity, inner.entryIdentity, e.caller.1, e.nestedEntry, e.nestedSlide]
+    have link := (nested_link .linuxRV).2
+    bv_omega
+  exact ⟨slidePreserved outer, slidePreserved inner, target⟩
+
+private theorem calleeCondition : CalleeCondition := by
+  intro outer inner c e
+  let call := establish e
+  have ready := stagedReady e
+  obtain ⟨pre, _, _, _, _, _, _, _, _⟩ := setup _ _ e.prologue
+  have path : (Quic.Handle.RISCV64.input call.first.context).stride = 352 := by
+    change (Quic.Handle.RISCV64.input (establish e).first.context).stride = 352
+    rw [stagedInput e]
+    unfold outerInput
+    rfl
+  exact ⟨call, call.start ▸ pre, ready.initial, ready.atEntry, ready.entryAligned, ready.layout, ready.link, path⟩
+
+theorem linux_equal : LinuxExpected := by
+  have all : All (fun outer inner c e es t => Correct outer inner c e es t) := by
+    intro outer inner c e call es t h
+    obtain ⟨proved, _, correct⟩ := complete outer inner c e
+    exact correct es t (invocationTransfer call proved h)
+  have execution : Execution := by
+    refine ⟨?_, ?_⟩
+    · intro outer inner c e
+      obtain ⟨call, ⟨t, fetched⟩, _⟩ := complete outer inner c e
+      exact ⟨call, t, fetched⟩
+    · intro outer inner c e call es t h
+      rw [(all outer inner c e call es t h).1]
+      rfl
+  have interaction : Interaction := by
+    intro outer inner c e call es t h
+    obtain ⟨trace, _, _, _, _, _, _, _, frame⟩ := all outer inner c e call es t h
+    exact ⟨trace ▸ writes inner c, trace, frame⟩
+  have timing : Timing := by
+    intro cost inner c other h
+    rw [samePublic inner c other h]
+  refine {
+    referenceStatus := ?_
+    sufficientCapacity := ?_
+    referenceOutput := ?_
+    priorContentsIndependent := ?_
+    rollback := ?_
+    commitPropagation := ?_
+    memoryBounds := ?_
+    resourceOwnership := interaction
+    lifetime := ⟨execution, interaction⟩
+    noBorrowedPendingAccess := interaction
+    cancellationSafety := interaction
+    noDoubleRelease := interaction
+    transferredObligations := interaction
+    calleePreconditions := calleeCondition
+    callingConvention := ⟨loading, ?_⟩
+    concurrency := interaction
+    memoryOrdering := interaction
+    terminationAndBounds := execution
+    progressAssumptions := ⟨execution, calleeCondition⟩
+    confidentialityClassification := samePublic
+    publicControlAndAddresses := ⟨?_, samePublic⟩
+    callerConfidentialityObligations := samePublic
+    timingModel := timing
+    permittedDisclosure := ?_
+    otherTimingClaims := timing
+    interactionReference := interaction
+    effectPaths := interaction
+    queuedOwnership := interaction
+    integrationClaims := ⟨loading, calleeCondition⟩ }
+  all_goals intro outer inner c e call es t h
+  all_goals obtain ⟨trace, status, pc, link, stack, mem, output, registers, frame⟩ := all outer inner c e call es t h
+  · exact status
+  · rw [status]; decide
+  · exact output
+  · intro input same
+    simpa only [outputWord, same] using output
+  · exact fun fail => False.elim (fail status)
+  · exact ⟨status, output, frame⟩
+  · exact ⟨trace ▸ reads inner c, trace ▸ writes inner c, frame⟩
+  · exact ⟨pc, link, stack, registers⟩
+  · exact trace
+  · exact ⟨status, output, frame⟩
+
 end Quic.StreamHandle.RISCV64
