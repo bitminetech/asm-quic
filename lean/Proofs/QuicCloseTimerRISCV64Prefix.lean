@@ -17,16 +17,16 @@ set_option linter.unusedSimpArgs false
 
 private abbrev r : BitVec 5 → regidx := .Regidx
 
-private theorem decodeRegister (word : BitVec 5) (s : RAMMachine) :
+theorem decodeRegister (word : BitVec 5) (s : RAMMachine) :
     (encdec_reg_backwards word).run s = .ok (.Regidx (Sail.BitVec.extractLsb word 4 0)) s := rfl
 
-private theorem pauseEnabled (s : RAMMachine) : (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
+theorem pauseEnabled (s : RAMMachine) : (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
   simp only [currentlyEnabled, hartSupports, run_pure]
 
 private theorem frameInit (p : Placement) (c : Call) : Frame p c c.initial :=
   ⟨fun _ _ => rfl, fun _ _ => rfl⟩
 
-private theorem frameReg {p : Placement} {c : Call} {s : RAMMachine} (h : Frame p c s)
+theorem frameReg {p : Placement} {c : Call} {s : RAMMachine} (h : Frame p c s)
     (reg : Register) (v : RegisterType reg) (changed : ¬ maintained reg) : Frame p c (put s reg v) := by
   refine ⟨?_, h.2⟩
   intro q kept
@@ -64,17 +64,17 @@ theorem frameWord {p : Placement} {c : Call} {s : RAMMachine} (e : Entry p c)
           · have h3 : loc = c.conn + pingOffset := List.mem_singleton.mp hc
             exact outside (Or.inr ⟨pingOffset, by simp, h3 ▸ ownsWord⟩)
 
-private theorem delta (base : Word) (n : Nat) (bound : n < 2^64) :
+theorem delta (base : Word) (n : Nat) (bound : n < 2^64) :
     (relativeAddress base n - base).toNat = n := by
   have cancel : relativeAddress base n - base = BitVec.ofNat 64 n := by unfold relativeAddress; bv_omega
   rw [cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound]
 
-private theorem advance (base : Word) (off width : Nat) :
+theorem advance (base : Word) (off width : Nat) :
     relativeAddress base off + BitVec.ofNat 64 width = relativeAddress base (off + width) := by
   unfold relativeAddress
   rw [BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem codeEven (c : Call) (p : Placement) (e : Entry p c) (off : Nat)
+theorem codeEven (c : Call) (p : Placement) (e : Entry p c) (off : Nat)
     (bound : off < bytes.length) (even : off % 2 = 0) :
     Sail.BitVec.access (relativeAddress c.base off) 0 = 0#1 := by
   have h := e.codeAlign
@@ -84,10 +84,10 @@ private theorem codeEven (c : Call) (p : Placement) (e : Entry p c) (off : Nat)
   have _ := bound
   omega
 
-private def stage (c : Call) (s : RAMMachine) (off width : Nat) : RAMMachine :=
+def stage (c : Call) (s : RAMMachine) (off width : Nat) : RAMMachine :=
   put s .nextPC (relativeAddress c.base (off + width))
 
-private theorem fetchAt (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p c)
+theorem fetchAt (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p c)
     (frame : Frame p c s) (off : Nat) (inside : off ∈ offsets)
     (pc : s.regs.get? .PC = some (relativeAddress c.base off)) :
     (fetch ()).run s = .ok
@@ -99,7 +99,7 @@ private theorem fetchAt (p : Placement) (c : Call) (s : RAMMachine) (e : Entry p
     (e.platform.cpu s frame).1
     (initialFetchGranules_to_fetchGranules (e.platform.fetch s frame off inside))
 
-private theorem compressedAt (p : Placement) (c : Call) (s after : RAMMachine) (e : Entry p c)
+theorem compressedAt (p : Placement) (c : Call) (s after : RAMMachine) (e : Entry p c)
     (frame : Frame p c s) (off dest : Nat) (inside : off ∈ offsets) (kind : isRVC (halfword off) = true)
     (inst : instruction) (pc : s.regs.get? .PC = some (relativeAddress c.base off))
     (decoded : (encdec_compressed_backwards (halfword off)).run s = .ok inst s)
@@ -114,7 +114,7 @@ private theorem compressedAt (p : Placement) (c : Call) (s after : RAMMachine) (
   rw [advancePC] at semantics
   exact .next evt (semantics effect next) (.done _)
 
-private theorem baseAt (p : Placement) (c : Call) (s after : RAMMachine) (e : Entry p c)
+theorem baseAt (p : Placement) (c : Call) (s after : RAMMachine) (e : Entry p c)
     (frame : Frame p c s) (off dest : Nat) (inside : off ∈ offsets) (kind : isRVC (halfword off) = false)
     (fits : off + 4 ≤ bytes.length) (inst : instruction)
     (pc : s.regs.get? .PC = some (relativeAddress c.base off))
@@ -130,7 +130,7 @@ private theorem baseAt (p : Placement) (c : Call) (s after : RAMMachine) (e : En
   rw [advancePC] at semantics
   exact .next evt (semantics effect next) (.done _)
 
-private theorem join {base : Word} {s q t : RAMMachine} {a b : List Event}
+theorem join {base : Word} {s q t : RAMMachine} {a b : List Event}
     (head : Fetched base s a q) (tail : Fetched base q b t) : Fetched base s (a ++ b) t := by
   induction head with
   | done => exact tail
@@ -288,16 +288,16 @@ theorem countLoc (c : Call) : c.conn + countOffset ∈ writeLocations c := by
   unfold writeLocations
   exact List.mem_append_right _ (by simp)
 
-private theorem nextAlong (c : Call) (s : RAMMachine) (off width : Nat) :
+theorem nextAlong (c : Call) (s : RAMMachine) (off width : Nat) :
     (stage c s off width).regs.get? .nextPC = some (relativeAddress c.base (off + width)) :=
   read_put _ _ _
 
-private theorem storedNext (c : Call) (s : RAMMachine) (off width : Nat) (a v : Address) :
+theorem storedNext (c : Call) (s : RAMMachine) (off width : Nat) (a v : Address) :
     (patchWord (stage c s off width) a v).regs.get? .nextPC =
       some (relativeAddress c.base (off + width)) :=
   (congrArg (·.get? .nextPC) (wordRegs (stage c s off width) a v)).trans (nextAlong c s off width)
 
-private theorem plainAt (base : Word) (s : RAMMachine) (off : Nat)
+theorem plainAt (base : Word) (s : RAMMachine) (off : Nat)
     (pc : s.regs.get? .PC = some (relativeAddress base off))
     (none : ∀ i ∈ [2,4,6,10,16,30,32,34,64,70,80,88,94], off ≠ i)
     (bound : off < 2^64) :
