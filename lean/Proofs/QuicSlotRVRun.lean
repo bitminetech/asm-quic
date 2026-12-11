@@ -724,6 +724,14 @@ private theorem p15 : (s15).regs.get? .PC = some (if Vacant m a then addr 54 els
 
 end
 
+private theorem retirePath_step {initial next : RAMMachine} (base : Word) (off : Nat)
+    (rest : List Nat) (pc : initial.regs.get? .PC = some (sitePC base off))
+    (step : (retireFetched executeSite).run initial = .ok true next) :
+    (retirePath base (off :: rest)).run initial = (retirePath base rest).run next := by
+  have atPC : (get_arch_pc ()).run initial = .ok (sitePC base off) initial :=
+    run_read _ .PC _ pc
+  simp only [retirePath, run_bind, atPC, if_pos rfl, ↓reduceIte, step]
+
 theorem run : RunExpected := by
   intro m initial a footprint scope ctx
   let replay : Replay := ⟨m, initial, a⟩
@@ -892,7 +900,7 @@ theorem run : RunExpected := by
       (pc : u.regs.get? .PC = some (addr 54)) :
       (retireFetched executeSite).run u = .ok true (writeAt u (addr 56) .x17 0) :=
     writeSite ctx.code u ⟨15, by decide⟩ (addr 56) frame pc (toAddress _ 54 2) .x17 0 (by decide) rfl
-  refine ⟨finished, ?_, ?_, ?_, read_put _ _ _, ?_⟩
+  refine ⟨finished, ?_, ?_, ?_, ?_, read_put _ _ _, ?_⟩
   · change (retireSteps (executionPath replay.mapping replay.args).length).run (Replay.s0 replay) = .ok true finished
     by_cases inside : InRange replay.mapping replay.args
     · by_cases same : Current replay.mapping replay.args
@@ -923,6 +931,64 @@ theorem run : RunExpected := by
       rw [atStore] at storeHere
       simp only [executionPath, inside, ↓reduceIte, List.length_cons, List.length_append, List.length_nil]
       simp only [retireSteps, run_bind, h1, h2, h3, h4, h5, clean, storeHere, hStatus, hReturn, run_pure, if_true, ↓reduceIte] <;> rfl
+  · change (retirePath replay.args.base (executionPath replay.mapping replay.args)).run
+      (Replay.s0 replay) = .ok true finished
+    have at0 : (Replay.s0 replay).regs.get? .PC = some (Replay.addr replay 0) := by
+      simpa [Replay.addr, sitePC, Replay.s0] using ctx.pc
+    have at56 : ready.regs.get? .PC = some (Replay.addr replay 56) := readyPC
+    have at60 : stored.regs.get? .PC = some (Replay.addr replay 60) := read_put _ _ _
+    have at62 : status.regs.get? .PC = some (Replay.addr replay 62) := read_put _ _ _
+    have forward {s t : RAMMachine} {off : Nat} (pc : s.regs.get? .PC = some (Replay.addr replay off))
+        (step : (retireFetched executeSite).run s = .ok true t) (rest : List Nat) :
+        (retirePath replay.args.base (off :: rest)).run s = (retirePath replay.args.base rest).run t :=
+      retirePath_step _ _ _ pc step
+    have start (tail : List Nat) :
+        (retirePath replay.args.base (0 :: 2 :: 6 :: 10 :: 14 :: tail)).run (Replay.s0 replay) =
+          (retirePath replay.args.base tail).run (Replay.s5 replay) := by
+      rw [forward at0 h1, forward p1 h2, forward p2 h3, forward p3 h4, forward p4 h5]
+    have checked (inside : InRange replay.mapping replay.args) (tail : List Nat) :
+        (retirePath replay.args.base (18 :: 22 :: 26 :: 30 :: 32 :: 36 :: 40 :: 42 :: tail)).run (Replay.s5 replay) =
+          (retirePath replay.args.base tail).run (Replay.s13 replay) := by
+      have next : (Replay.s5 replay).regs.get? .PC = some (Replay.addr replay 18) := by simpa [inside] using p5
+      rw [forward next (h6 inside), forward p6 h7, forward p7 h8, forward p8 h9, forward p9 h10,
+        forward p10 (h11 inside), forward p11 h12, forward p12 h13]
+    have finish : (retirePath replay.args.base [56, 60, 62]).run ready = .ok true finished := by
+      rw [forward at56 hStore, forward at60 hStatus, forward at62 hReturn]
+      exact run_pure _ _
+    have clear {s : RAMMachine} (frame : ProtectedFrame footprint initial s)
+        (pc : s.regs.get? .PC = some (Replay.addr replay 54))
+        (next : ready = writeAt s (Replay.addr replay 56) .x17 0) :
+        (retirePath replay.args.base [54, 56, 60, 62]).run s = .ok true finished := by
+      rw [forward pc (hclear s frame pc), ← next]
+      exact finish
+    by_cases inside : InRange replay.mapping replay.args
+    · by_cases same : Current replay.mapping replay.args
+      · have at46 : (Replay.s13 replay).regs.get? .PC = some (Replay.addr replay 46) := by simpa [same] using p13
+        by_cases empty : Vacant replay.mapping replay.args
+        · simp only [executionPath, inside, same, empty, ↓reduceIte]
+          change (retirePath replay.args.base [0,2,6,10,14,18,22,26,30,32,36,40,42,46,50,54,56,60,62]).run
+            (Replay.s0 replay) = .ok true finished
+          rw [start, checked inside, forward at46 (h14 same inside), forward p14 h15]
+          exact clear f15 (by simpa [empty] using p15)
+            (by simp [ready, Replay.ready, Replay.rejected, Replay.accepted, inside, same, empty] <;> rfl)
+        · simp only [executionPath, inside, same, empty, ↓reduceIte]
+          change (retirePath replay.args.base [0,2,6,10,14,18,22,26,30,32,36,40,42,46,50,56,60,62]).run
+            (Replay.s0 replay) = .ok true finished
+          rw [start, checked inside, forward at46 (h14 same inside), forward p14 h15]
+          have next : ready = Replay.s15 replay := by simp [ready, Replay.ready, Replay.accepted, inside, same, empty]
+          exact next ▸ finish
+      · simp only [executionPath, inside, same, ↓reduceIte]
+        change (retirePath replay.args.base [0,2,6,10,14,18,22,26,30,32,36,40,42,54,56,60,62]).run
+          (Replay.s0 replay) = .ok true finished
+        rw [start, checked inside]
+        exact clear f13 (by simpa [same] using p13)
+          (by simp [ready, Replay.ready, Replay.rejected, Replay.accepted, inside, same] <;> rfl)
+    · simp only [executionPath, inside, ↓reduceIte]
+      change (retirePath replay.args.base [0,2,6,10,14,54,56,60,62]).run (Replay.s0 replay) =
+        .ok true finished
+      rw [start]
+      exact clear f5 (by simpa [inside] using p5)
+        (by simp [ready, Replay.ready, Replay.rejected, Replay.accepted, inside] <;> rfl)
   · change (Replay.finished replay).mem =
       (patchWord replay.initial replay.args.physical (desired replay.mapping replay.args)).mem
     by_cases ok : Replay.accepted replay <;> by_cases inside : InRange replay.mapping replay.args <;>
