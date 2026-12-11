@@ -53,9 +53,9 @@ The `equal` column remains open on all profiles.
 
 ## Linked builds and tests
 
-The assembly revision is `5a9c313198d34b5c3a40c54b902d6e394f6251c7`.
+The current assembly revision is `4dbfa1c56fd94b7a206ba08b7ee6a6e4c1c59436`.
 The independent development runner manifest has SHA-256
-`23dae6de0341105ec3811c8cca94e9313045e59a3671afa678903f54211c42b5`.
+`6bd8ef1bd99463bec28baec6461de668104e90dac98a822077be195940d3f1e0`.
 The [linked checker](../../tests/verification/check_ring_tidy_linked.py)
 checks the pinned bodies and local branch encodings, the three incoming
 direct calls and first continuation instruction for each runner, executable
@@ -216,3 +216,22 @@ replay logs have SHA-256
 `f3f1586d4c995f2d880fca255fd9f7fa2777f1611455639b086e9dc7652c21b8`,
 and `bd745984b72b40414b9b796951c6b4a782a7c0e23c55db1010ff9c9567d9698f`,
 respectively.
+
+
+The corrected ARM64 model and scratch contract are sealed at
+`e174802459fe4e49b82a359821376bf1069be5a4`. The archive SHA-256 is
+`f6652a00b78fed0f06c68577e0b7a257bdcc0f023c18131019db7534e9686585`.
+The ARM64 scan now masks x5 to the public live bit before branching. The
+same-size instruction preserves the previous flags and all linked
+addresses. The full fetched theorem preserves the caller's x5 when the
+entry count is zero and otherwise bounds the returned x5 to zero or the
+live mask. The x86-64 and RV64GC bodies are byte-identical to the first
+revision. The corrected ARM64 replay checked 12 theorem statements and
+seven fresh kernels against body SHA-256
+`b289c75b6b1071a33cbe22b0cc732cee6b9a318004f69506668bca873e40b471`.
+Its replay log SHA-256 is
+`ec0548d95d5211e38f81fc6e9da2c65af5576844903b147ba630ea9fd75965ea`.
+All seven linked artifact checks passed. The linked results JSON has
+SHA-256 `485e211612078a05732f99116158a9c058749283e0251f64df80783590d481eb`.
+The three Linux focused and integrated runtime runs passed on the corrected
+revision, and macOS ARM64 integrated and shell loop runs passed natively.

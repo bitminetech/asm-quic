@@ -20,7 +20,7 @@ CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 ELF_MACHINES = {"x86_64": 62, "arm64": 183, "riscv64": 243}
 IMAGE_SHA256 = {
     "x86_64": "a251c4cf05d0e9cac934fd88c179b91f360acdd1e1ccbb3efb1285fe5f69fbff",
-    "arm64": "23bf5397e1a397311d1af5107e5f19e121aad400a648f206441f73ed4cbd0cc2",
+    "arm64": "b289c75b6b1071a33cbe22b0cc732cee6b9a318004f69506668bca873e40b471",
     "riscv64": "1fa93899270d59d705eaa5de3f74b5389e35170f419f97230f74091f4004d83f",
 }
 SITES = {
@@ -153,7 +153,7 @@ def main():
     args = parser.parse_args()
     require(digest(args.manifest) == args.manifest_sha256, "manifest SHA-256 mismatch")
     manifest = json.loads(args.manifest.read_text())
-    require(manifest["source_commit"] == "5a9c313198d34b5c3a40c54b902d6e394f6251c7", "unexpected source revision")
+    require(manifest["source_commit"] == "4dbfa1c56fd94b7a206ba08b7ee6a6e4c1c59436", "unexpected source revision")
     require(digest(args.objdump) == manifest["tools"]["llvm-objdump"], "objdump SHA-256 mismatch")
     roster = {f"{os_name}-{isa}" for os_name in ("linux", "macos", "windows")
               for isa in ("x86_64", "arm64")} | {"linux-riscv64"}

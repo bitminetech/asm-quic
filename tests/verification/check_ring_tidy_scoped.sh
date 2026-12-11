@@ -3,7 +3,7 @@
 # Arguments are the Lean bin directory, ARM64 ISA oleans, sealed expected source tar,
 # ARM/x86 trace expected tar, and pinned ETHLIB ByteOrder.lean.
 # The final arguments are the sealed byte correspondence and lease source tars
-# followed by the independently extracted linked image.
+# followed by the independently extracted linked image and corrected ARM64 model tar.
 set -eu
 
 lean_bin=$1
@@ -14,6 +14,7 @@ byteorder=$5
 byte_expected=${6}
 lease_expected=${7}
 image=${8}
+mask_expected=${9}
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -26,7 +27,8 @@ check_sha "$trace" 838ce63aebbfcb390929732f8f96ebc3c49b824d687b03e8d3906d5f70fa6
 check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
 check_sha "$byte_expected" 50bfd3556afbed47a5b803507f2fc9a2ee5974c0087dd7326fb14a884a9c733d
 check_sha "$lease_expected" 6544d0b3d35c7e2987560ac93dc89c1d62f22a6e92184765b472982c6bfd4da1
-check_sha "$image" 23bf5397e1a397311d1af5107e5f19e121aad400a648f206441f73ed4cbd0cc2
+check_sha "$image" b289c75b6b1071a33cbe22b0cc732cee6b9a318004f69506668bca873e40b471
+check_sha "$mask_expected" f6652a00b78fed0f06c68577e0b7a257bdcc0f023c18131019db7534e9686585
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
@@ -34,6 +36,7 @@ tar -xf "$expected"
 tar -xf "$trace"
 tar -xf "$byte_expected"
 tar -xf "$lease_expected"
+tar -xf "$mask_expected"
 mkdir -p lean/EthLib/Base oleans/Reference oleans/Expected oleans/Models oleans/Proofs oleans/EthLib/Base
 cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 export PATH="$lean_bin:$PATH"
@@ -85,6 +88,8 @@ example : Linked.LoadedTargetExpected := Linked.loaded_target
 example : ARM64.LinkedExecutionExpected .linuxArm := ARM64.linux_execution
 example : ARM64.LinkedExecutionExpected .macosArm := ARM64.macos_execution
 example : ARM64.LinkedExecutionExpected .windowsArm := ARM64.windows_execution
+example : ARM64.TraceScratchExpected := ARM64.trace_scratch
+#print axioms ARM64.trace_scratch
 example : ARM64.TraceExecutionExpected := ARM64.trace_execution
 example : ARM64.TraceNoninterferenceExpected := ARM64.trace_noninterference
 example : ARM64.ByteCorrespondenceExpected := ARM64.byte_correspondence
@@ -114,7 +119,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) == 11, output
+assert len(audits) == 12, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(map(str.strip, audit.split(",")))

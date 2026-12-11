@@ -134,7 +134,8 @@ theorem probe_record : ProbeExpected := by
   let b := next 5 (a.writeReg64 (.gpr 5) (reg s 3 <<< (7 : Nat)))
   let c := next 6 (b.writeReg64 (.gpr 5) (records s + (reg s 3 <<< (7 : Nat))))
   let d := next 7 (c.writeReg64 (.gpr 5) (recordInfo s))
-  let e := next 8 (d.setPState (liveFlags (recordInfo s) s.pstate))
+  let e := next 8
+    ((d.writeReg64 (.gpr 5) (recordInfo s &&& 0x1000000)).setPState (liveFlags (recordInfo s) s.pstate))
   have p3 : (program base).evalInst (instructions[3]'(by decide)) s = a := by
     change (program base).evalInst (.cbz .W64 false (.gpr 4) 44) s = _
     simp [Program.evalInst, execInstWithSvc, State.readReg, next, State.advancePC,
@@ -162,7 +163,7 @@ theorem probe_record : ProbeExpected := by
       State.advancePC, State.writeReg64, State.readReg64, State.setPC, RegFile.read, RegFile.write,
       show atSite base 6 + 4 = atSite base 7 from siteAdd base 6 1]
   have p7 : (program base).evalInst (instructions[7]'(by decide)) d = e := by
-    change (program base).evalInst (.logicalImm .W64 .ANDS .xzr (.gpr 5) 0x1000000) d = _
+    change (program base).evalInst (.logicalImm .W64 .ANDS (.gpr 5) (.gpr 5) 0x1000000) d = _
     simp [Program.evalInst, execInstWithSvc, execLogicalImm, liveFlags, evalLogical,
       State.readReg, State.writeReg, State.readReg64, State.writeReg64, State.setPState,
       State.setPC, State.advancePC, a, b, c, d, e, next, RegFile.read, RegFile.write, atSite, BitVec.add_assoc,
@@ -453,8 +454,31 @@ private theorem subNat (n : Word) (nonzero : n ≠ 0) :
   rw [show 2 ^ 64 - 1 + n.toNat = 2 ^ 64 + (n.toNat - 1) by omega,
     Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
 
+private theorem maskedInfo (v : Word) :
+    v &&& 0x1000000 = if v.getLsbD 24 then 0x1000000 else 0 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have power : (0x1000000 : Word) = BitVec.twoPow 64 24 := rfl
+  rw [power, BitVec.getLsbD_and, BitVec.getLsbD_twoPow]
+  by_cases same : 24 = i
+  · subst i
+    cases bit : v.getLsbD 24 <;> simp [bit]
+  · simp [same, apply_ite (fun value : Word => value.getLsbD i)]
+
+private theorem probeScratch (base : Word) (s : State) (nonzero : reg s 4 ≠ 0) :
+    reg (probe base s) 5 = if live s then 0x1000000 else 0 := by
+  unfold probe
+  rw [if_neg nonzero]
+  simp [reg, State.readReg64, State.writeReg64, State.setPC,
+    State.setPState, RegFile.read, RegFile.write, live]
+  exact maskedInfo (recordInfo s)
+
+private theorem retireScratch (base : Word) (s : State) : reg (retire base s) 5 = reg s 5 := by
+  simp [retire, reg, State.readReg64, State.writeReg64, State.setPC,
+    State.setPState, RegFile.read, RegFile.write]
+
 set_option maxHeartbeats 2500000 in
-theorem scan_fetched : TraceLoopExpected := by
+private theorem scan_scratch : TraceScratchLoopExpected := by
   intro base s
   generalize countEq : (reg s 4).toNat = count
   induction count generalizing s with
@@ -463,7 +487,7 @@ theorem scan_fetched : TraceLoopExpected := by
     have empty : reg s 4 = 0 := BitVec.eq_of_toNat_eq countEq
     have pass := probe_record base s pc running loaded (fun nonzero => (nonzero empty).elim)
     obtain ⟨frame, head, count⟩ := probeFrame base s
-    refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp only [probe, if_pos empty, State.setPC]
     · simp only [head, scan]
     · simpa only [count, scan] using countEq
@@ -472,6 +496,9 @@ theorem scan_fetched : TraceLoopExpected := by
     · simp only [probeTrace, if_pos empty, scan, List.filterMap_cons_none, List.filterMap_nil, List.map_nil]
     · simp only [probeTrace, if_pos empty, List.filterMap_cons_none, List.filterMap_nil]
     · simp only [probeTrace, if_pos empty, scanTrace]
+    · unfold PublicScratch probe
+      rw [if_pos empty, if_pos empty]
+      rfl
   | succ n ih =>
     intro pc running loaded upper inside read
     have nonempty : reg s 4 ≠ 0 := by
@@ -494,7 +521,7 @@ theorem scan_fetched : TraceLoopExpected := by
       simp only [probeTrace, if_neg nonempty, List.length_cons, List.length_nil]
     by_cases oldest : live s = true
     · have physical : slotLive s (reg s 3).toNat = true := (liveAtHead s).symm.trans oldest
-      refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, writes, ?_⟩
+      refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, writes, ?_, ?_⟩
       · simp only [probe, if_neg nonempty, oldest, if_true, State.setPC]
       · simp only [head, scan, physical, if_true]
       · simpa only [count, scan, physical, if_true] using countEq
@@ -502,6 +529,9 @@ theorem scan_fetched : TraceLoopExpected := by
       · rw [addresses]
         simp only [scan, physical, if_true, List.map_cons, List.map_nil, addressAtHead]
       · simp only [probeTrace, if_neg nonempty, scanTrace, physical, if_true, addressAtHead]
+      · unfold PublicScratch
+        rw [if_neg nonempty, probeScratch base s nonempty, if_pos oldest]
+        exact Or.inr rfl
     · have physical : slotLive s (reg s 3).toNat = false := by
         rw [← liveAtHead]
         simpa using oldest
@@ -527,12 +557,12 @@ theorem scan_fetched : TraceLoopExpected := by
         rw [stable.capacity] at valid
         rw [infoPreserved stable, stable.memory]
         exact read i valid
-      obtain ⟨es, t, path, donePC, doneFrame, finalHead, finalCount, finalLength, reads, noWrites, matchesPublic⟩ :=
+      obtain ⟨es, t, path, donePC, doneFrame, finalHead, finalCount, finalLength, reads, noWrites, matchesPublic, scratch⟩ :=
         ih step countNext rfl (stable.running.trans running) (stable.memory ▸ loaded)
           (by simpa only [stable.capacity] using upper) insideNext lease
       refine ⟨probeTrace base s ++ (retireTrace base ++ es), t,
         fetchedAppend pass (fetchedAppend retirement path), donePC,
-        scanFrameTrans stable doneFrame, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        scanFrameTrans stable doneFrame, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [finalHead]
         simp only [scan, physical, Bool.false_eq_true, if_false, headEq,
           livePreserved stable, stable.capacity]
@@ -555,6 +585,21 @@ theorem scan_fetched : TraceLoopExpected := by
           addressAtHead, headEq, stable.capacity, livePreserved stable]
         have sameAddr : slotInfoAddress step = slotInfoAddress s := funext (infoPreserved stable)
         rw [sameAddr]
+      · have cleanStep : reg step 5 = 0 := by
+          change reg (retire base (probe base s)) 5 = 0
+          simp only [retireScratch, probeScratch base s nonempty, if_neg oldest]
+        unfold PublicScratch at scratch ⊢
+        rw [if_neg nonempty]
+        by_cases emptyNext : reg step 4 = 0
+        · rw [if_pos emptyNext, cleanStep] at scratch
+          exact .inl scratch
+        · simpa only [if_neg emptyNext] using scratch
+
+theorem scan_fetched : TraceLoopExpected := by
+  intro base s pc running loaded upper inside reads
+  obtain ⟨events, after, path, finish, frame, head, count, bound, reads, writes, trace, _⟩ :=
+    scan_scratch base s pc running loaded upper inside reads
+  exact ⟨events, after, path, finish, frame, head, count, bound, reads, writes, trace⟩
 
 private theorem enteredRegister (s : State) (r : BitVec 5) (h2 : r ≠ 2#5)
     (h3 : r ≠ 3#5) (h4 : r ≠ 4#5) :
@@ -570,7 +615,7 @@ private theorem finishedRegister (s : State) (r : BitVec 5) (h0 : r ≠ 0#5) :
       RegFile.read, RegFile.write, zero, h0]
 
 set_option maxHeartbeats 2500000 in
-theorem trace_execution : TraceExecutionExpected := by
+theorem trace_scratch : TraceScratchExpected := by
   intro base s h
   have entryPath := enter_reads base s h.entry h.running h.image h.metadataReads
   have cap : reg (enter s) 2 = word s 0 := rfl
@@ -593,8 +638,8 @@ theorem trace_execution : TraceExecutionExpected := by
     rw [cap] at safe
     rw [memory, address]
     exact h.ringReads i safe
-  obtain ⟨es, tail, loop, exitPC, safeFrame, scanHead, scanCount, bound, reads, writes, matchesPublic⟩ :=
-    scan_fetched base (enter s) start h.running h.image
+  obtain ⟨es, tail, loop, exitPC, safeFrame, scanHead, scanCount, bound, reads, writes, matchesPublic, scratch⟩ :=
+    scan_scratch base (enter s) start h.running h.image
       (by rw [cap]; exact h.boundedCapacity)
       (by rw [cap, oldHead]; exact h.headInRange) lease
   rw [cap, oldHead, oldCount, liveMap] at scanHead scanCount reads
@@ -617,7 +662,7 @@ theorem trace_execution : TraceExecutionExpected := by
     (base + 4, some (metadata s + 8, 8), none), (base + 8, some (metadata s + 16, 8), none)]
   refine ⟨pre ++ (es ++ finishTrace base tail), finish tail,
     fetchedAppend entryPath (fetchedAppend loop suffix), ?_, safeFrame.running.trans h.running,
-    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_, ?_⟩
+    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_, ?_, ?_⟩
   · exact (safeFrame.nonvolatile 30 (by decide)).trans (enteredRegister s 30 (by decide) (by decide) (by decide))
   · change (tail.mem.write64 (metadata tail + 8) (reg tail 3)).write64
         (metadata tail + 16) (reg tail 4) = _
@@ -645,6 +690,16 @@ theorem trace_execution : TraceExecutionExpected := by
     have tailTrace : finishTrace base tail = finishTrace base s := by
       simp only [finishTrace, headPtr, countPtr]
     simp only [publicTrace, pre, matchesPublic, addr, liveMap, cap, oldHead, oldCount, tailTrace]
+
+  · rw [finishedRegister tail 5 (by decide)]
+    rw [oldCount, enteredRegister s 5 (by decide) (by decide) (by decide)] at scratch
+    exact scratch
+
+theorem trace_execution : TraceExecutionExpected := by
+  intro base s entry
+  obtain ⟨events, after, path, ip, running, status, mem, sp, abi, vregs, syscalls, bound, reads, writes, trace, _⟩ :=
+    trace_scratch base s entry
+  exact ⟨events, after, path, ip, running, status, mem, sp, abi, vregs, syscalls, bound, reads, writes, trace⟩
 
 theorem execution : ExecutionExpected := by
   intro base s e
