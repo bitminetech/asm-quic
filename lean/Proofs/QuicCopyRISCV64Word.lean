@@ -95,4 +95,25 @@ theorem storeByte : ByteStoreExpected := by
   rw [run_bind, decoded]
   exact finishStep s stored pc 4 _ atPC (byteStoreEffect staged word stored read written) next
 
+theorem resumeLink : ReturnExpected := by
+  intro mapping s pc target atPC atLink pcAligned targetAligned misa supervisor machine privilege image
+  let staged := put s .nextPC (pc + 2#64)
+  have decoded := fetch_decode mapping s pc 48 (by decide) atPC pcAligned
+    (zca_enabled s misa)
+    (landing_pads_disabled s privilege (user_landing_disabled s misa supervisor machine)) image
+  unfold fetchedStep
+  rw [run_bind, decoded]
+  have link : staged.regs.get? .x1 = some target :=
+    (read_put_other s .nextPC .x1 _ (by decide)).trans atLink
+  have result := run_link_return staged target (pc + 2#64) link (read_put _ _ _) targetAligned
+    (zca_after_nextPC s _ misa) (landing_pads_after_nextPC s _ misa supervisor machine privilege)
+  have getPC : (get_arch_pc ()).run s = .ok pc s := run_read _ _ _ atPC
+  change (retireDecoded scalar 2 (.JALR (0, .Regidx 1, .Regidx 0))).run s = _
+  simp only [retireDecoded, run_bind, getPC, run_next_pc, scalar, ← show staged = put s .nextPC (pc + 2#64) from rfl,
+    result, run_tick _ _ (read_put _ _ _), run_pure]
+  simp [staged, put]
+  apply Std.ExtDHashMap.ext_get?
+  intro r
+  by_cases h : Register.nextPC = r <;> simp [h, Std.ExtDHashMap.get?_insert]
+
 end Quic.Copy.RISCV64
