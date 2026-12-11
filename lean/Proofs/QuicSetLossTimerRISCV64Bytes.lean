@@ -135,7 +135,7 @@ private theorem spillFrame (base sp : Word) (s : RAMMachine)
       (wordFrame (entrySaved base sp s values physical n) (physical n) (values n)
         (leased n (by omega)))
 
-private theorem entryFrame (prologue : EntryAccess base (stack - 64) conn clock s)
+theorem entryFrame (prologue : EntryAccess base (stack - 64) conn clock s)
     (write : StackWrites (stack - 64) lease)
     (pc : s.regs.get? .PC = some base) (sp : s.regs.get? .x2 = some stack)
     (con : s.regs.get? .x10 = some conn) (time : s.regs.get? .x11 = some clock)
