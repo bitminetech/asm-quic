@@ -71,14 +71,21 @@ continuations against the executed result.
 The [x86-64 fetched execution](../../lean/Proofs/QuicSlotX86Run.lean) also
 covers all four paths. It checks the retired PCs, access addresses and widths,
 reference output, status zero and preserved registers. The proof includes
-unchanged code bytes and the return address on the stack.
+unchanged code bytes and the return address on the stack. The
+[x86-64 integration proof](../../lean/Proofs/QuicSlotX86Integration.lean)
+checks the byte frame, projected reads and both measured caller continuations.
+
+The [RV64GC fetch proof](../../lean/Proofs/QuicSlotRVFetch.lean) checks all
+19 mapped instruction sites against the pinned Sail decoder, compressed
+instruction expansion and the retirement interface.
 These additions have the following fresh Lean 4.29.1 replay logs. The exact
 statement and axiom audit used split Expected and candidate source trees.
 
 | Scope | Expected revision | Candidate revision | Log SHA-256 |
 |---|---|---|---|
 | ARM64 fetched run and integration | `59cdfa9` | `a6f977b` | `b8efe87ada9338f074eaaa0ec33a72f8d1a78205817b3af2fc27ce693bb7a977` |
-| x86-64 fetched run | `df4e50d` | `1eb8b65` | `13128b2cb8bb3f65f1f9e153ee86adedb9bc0a578c19f27b39e8efa92b6dc3d5` |
+| x86-64 fetched run and integration | `2d97b5a` | `c4bcacf` | `3739e8367de178407f25318ef3196113396cca02058185cfe1aeb1538070586b` |
+| RV64GC mapped fetch, decode and retirement | `2d97b5a` | `c4bcacf` | `79a1e352b5ecac9b0410033e860bde7b9fad896ce52359803328e62fa82e1311` |
 
 The RV64GC full fetched execution and the seven profile-specific
 baseline `equal` proofs are open.
