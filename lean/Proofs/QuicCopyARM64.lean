@@ -21,4 +21,169 @@ theorem fetchImage : FetchExpected := by
   simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word, decodes]
   rfl
 
+theorem preserveImage {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ j, j < 56 → pointer ≠ base + BitVec.ofNat 64 j)
+    (byte : BitVec 8) : HasImage base (m.write8 pointer byte) := by
+  intro i
+  obtain ⟨align, executable, word⟩ := loaded i
+  let pc :=  base + BitVec.ofNat 64 (4 * i.val)
+  have distinct (j : Nat) (small : j < 4) : pc + BitVec.ofNat 64 j ≠ pointer := by
+    unfold pc
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    symm
+    apply apart
+    have bound : i.val < 14 := i.isLt
+    omega
+  have cell (j : Nat) (small : j < 4) :
+      (m.write8 pointer byte).cells (pc + BitVec.ofNat 64 j) =
+        m.cells (pc + BitVec.ofNat 64 j) := by
+    simp [Memory.write8, distinct j small]
+  have p0 : (m.write8 pointer byte).cells pc = m.cells pc := by simpa using cell 0 (by decide)
+  have p1 := cell 1 (by decide)
+  have p2 := cell 2 (by decide)
+  have p3 := cell 3 (by decide)
+  change pc.toNat % 4 = 0 ∧ (m.write8 pointer byte).canExec pc 4 = true ∧
+    (m.write8 pointer byte).read32 pc = words[i.val]
+  have sameExec : (m.write8 pointer byte).canExec pc 4 = m.canExec pc 4 := by
+    simp only [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc]
+    simp only [show 1#64 + 1#64 = 2#64 by decide, show 1#64 + 2#64 = 3#64 by decide]
+    rw [p0, p1, p2, p3]
+  have sameWord : (m.write8 pointer byte).read32 pc = m.read32 pc := by
+    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
+    rw [p0, p1, p2, p3]
+  exact ⟨align, sameExec.trans executable, sameWord.trans word⟩
+
+/-- An eight-byte store preserves every instruction word when its
+destination is separated from all 56 code bytes. -/
+theorem preserveImage64 {base pointer : BitVec 64} {m : Memory}
+    (loaded : HasImage base m)
+    (apart : ∀ i, i < 8 → ∀ j, j < 56 → pointer + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j)
+    (value : BitVec 64) : HasImage base (m.write64 pointer value) := by
+  simp only [Memory.write64, BitVec.add_zero]
+  refine preserveImage ?_ (by simpa using apart 7 (by decide)) _
+  refine preserveImage ?_ (by simpa using apart 6 (by decide)) _
+  refine preserveImage ?_ (by simpa using apart 5 (by decide)) _
+  refine preserveImage ?_ (by simpa using apart 4 (by decide)) _
+  refine preserveImage ?_ (by simpa using apart 3 (by decide)) _
+  refine preserveImage ?_ (by simpa using apart 2 (by decide)) _
+  refine preserveImage ?_ (by simpa using apart 1 (by decide)) _
+  refine preserveImage ?_ (by simpa using apart 0 (by decide)) _
+  exact loaded
+
+
+private abbrev Word := BitVec 64
+
+def compareFlags (a b : Word) : PState := (AddWithCarry64 a (~~~b) true).2
+
+theorem compareCarry (a b : Word) : (compareFlags a b).c = decide (b.toNat ≤ a.toNat) := by
+  have maxA := a.isLt
+  have maxB := b.isLt
+  let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change sum.msb = _
+  rw [BitVec.msb_eq_decide, sumNat]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  omega
+
+theorem noCarryAdd (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
+  apply BitVec.eq_of_toNat_eq
+  simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
+    Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
+
+theorem subCarry (x y : Word) :
+    (AddWithCarry64 x (~~~y) true).1 = x - y := by
+  simp [AddWithCarry64, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
+  calc
+    1#64 + (~~~y + x) = (1#64 + ~~~y) + x := (BitVec.add_assoc _ _ _).symm
+    _ = x + (1#64 + ~~~y) := BitVec.add_comm _ _
+    _ = x + (~~~y + 1#64) := congrArg (fun w => x + w) (BitVec.add_comm _ _)
+
+
+
+
+private theorem stepAt (base : Address) (s t u : State) (i : Fin words.length)
+    (loaded : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = site base i.val)
+    (exec : (program base).evalInst (instructions[i.val]'(by exact i.isLt)) s = t)
+    (events : List Event) (event : Event)
+    (obs : observation (instructions[i.val]'(by exact i.isLt)) s = event)
+    (tail : Executes base events t u) : Executes base (event :: events) s u := by
+  rw [← obs]
+  have fetched := fetchImage base s.mem loaded i
+  rw [← pc] at fetched
+  apply Executes.next running fetched
+  rwa [exec]
+
+private theorem pcAdvance (base : Address) (i : Nat) :
+    site base i + 4#64 = site base (i+1) := by
+  unfold site address
+  rw [Nat.mul_add, BitVec.ofNat_add, BitVec.add_assoc]
+
+private theorem wordChunk (base : Address) (s : State)
+    (pc : s.pc = site base 1) (img : HasImage base s.mem) (live : s.status = .Running)
+    (enough : 8 ≤ (getCount s).toNat)
+    (read : s.mem.canRead (getSrc s) 8 = true) (write : s.mem.canWrite (getDst s) 8 = true)
+    (apart : ∀ i, i < 8 → ∀ j, j < 56 → address (getDst s) i ≠ address base j) :
+    Executes base (coreTrace base (getDst s) (getSrc s) 0 8) s (chunkAfter base s true) := by
+  let a := (s.setPState (comparison s)).setPC (site base 2)
+  let b := a.setPC (site base 3)
+  let c := ((b.writeReg64 .x1 (address (getSrc s) 8)).writeReg64 .x3 (chunkValue s true)).setPC (site base 4)
+  let d := ((c.setMem (chunkMemory s true)).writeReg64 .x0 (address (getDst s) 8)).setPC (site base 5)
+  let e := (d.writeReg64 .x2 (getCount s - 8)).setPC (site base 6)
+  have cmp : (program base).evalInst instructions[1] s = a := by
+    simp [instructions, Program.evalInst, execInstWithSvc, comparison, getCount, a, evalAddSub, State.readReg,
+      State.advancePC, State.setPC, State.setPState, State.writeReg, State.writeReg64, pc, pcAdvance]
+  have flags : (comparison s).c = true := by
+    simpa [comparison, compareFlags, enough] using compareCarry (getCount s) 8
+  have skip : (program base).evalInst instructions[2] a = b := by
+    simp [instructions, Program.evalInst, execInstWithSvc, ConditionHolds, flags,
+      a, b, State.setPState, State.advancePC, State.setPC, pcAdvance]
+  have readReg : s.mem.canRead (s.regs.read 1#5) 8 = true := read
+  have writeReg : s.mem.canWrite (s.regs.regs 0#5) 8 = true := write
+  have load : (program base).evalInst instructions[3] b = c := by
+    simp [instructions, Program.evalInst, execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg,
+      evalAddrMode, Memory.readSized, getSrc, readReg, address, chunkValue,
+      a, b, c, State.readReg64, State.writeReg64, State.writeReg, State.setPState, State.advancePC, State.setPC, pcAdvance]
+  have store : (program base).evalInst instructions[4] c = d := by
+    simp [instructions, Program.evalInst, execInstWithSvc, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg,
+      evalAddrMode, Memory.writeSized, getDst, writeReg, address, chunkMemory, chunkValue,
+      a, b, c, d, State.setPState, State.advancePC, State.setPC, State.setMem, pcAdvance,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have subEight (x : Word) : (AddWithCarry64 x 18446744073709551607#64 true).1 = x - 8#64 := subCarry x 8
+  have decrease : (program base).evalInst instructions[5] d = e := by
+    simp [instructions, Program.evalInst, execInstWithSvc, getCount, subEight, evalAddSub, State.readReg,
+      a, b, c, d, e, State.setPState, State.advancePC, State.setPC, State.setMem, pcAdvance,
+      State.readReg64, State.writeReg, State.writeReg64, RegFile.read, RegFile.write]
+  have jump : site base 6 + (-20#64) = site base 1 := by
+    change base + 24#64 + (-20#64) = base + 4#64
+    bv_omega
+  have back : (program base).evalInst instructions[6] e = chunkAfter base s true := by
+    change e.setPC (site base 6 + (-20#64)) = _
+    rw [jump]
+    rfl
+  have imgAfter : HasImage base d.mem := by
+    apply preserveImage64 img _ (s.mem.read64 (getSrc s))
+    exact apart
+  simp only [coreTrace]
+  change Executes base
+    [(site base 1, none, none), (site base 2, none, none), (site base 3, some (address (getSrc s) 0, 8), none),
+     (site base 4, none, some (address (getDst s) 0, 8)), (site base 5, none, none), (site base 6, none, none)]
+    s (chunkAfter base s true)
+  apply stepAt base s a _ ⟨1, by decide⟩ img live pc cmp _ _ (by simp [observation, instructions, pc])
+  apply stepAt base a b _ ⟨2, by decide⟩ img live rfl skip _ _ rfl
+  apply stepAt base b c _ ⟨3, by decide⟩ img live rfl load _ _ (by simp [observation, instructions, evalAddrMode, a, b, State.setPC, State.setPState, State.readReg64, getSrc, address])
+  apply stepAt base c d _ ⟨4, by decide⟩ img live rfl store _ _ ?_
+  · apply stepAt base d e _ ⟨5, by decide⟩ imgAfter live rfl decrease _ _ rfl
+    apply stepAt base e _ _ ⟨6, by decide⟩ imgAfter live rfl back _ _ rfl
+    exact .stop _
+  · simp [observation, instructions, evalAddrMode, a, b, c, getDst, address,
+      State.setPC, State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+
+
+theorem wordIteration : WordChunkExpected := wordChunk
+
 end Quic.Copy.ARM64
