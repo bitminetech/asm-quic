@@ -106,28 +106,39 @@ END_FUNCTION quic_bytes_is
     mov     (\slot + 16)(%rsp), %rax
 .endm
 
-/*
- * quic_der_digits(p, n) -> the number of the n ASCII digits at p, or -1 when
- * one is not a digit. A leaf.
+/* quic_der_digits(p, n, number) -> status.
+ * n points to the accessible byte count. number receives the decimal word
+ * or the all-ones word for malformed input. Status is always zero.
  */
 LOCAL_FUNCTION quic_der_digits
     UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
     xor     %eax, %eax
 1:  test    %rsi, %rsi
     jz      2f
     movzbl  (%rdi), %ecx
-    sub     $48, %ecx                       /* '0' */
-    cmp     $9, %ecx
+    sub     $48, %rcx
+    cmp     $9, %rcx
     ja      8f
-    imul    $10, %rax, %rax
-    add     %rcx, %rax
-    inc     %rdi
-    dec     %rsi
+    lea     (%rax,%rax,4), %rax
+    lea     (%rcx,%rax,2), %rax
+    add     $1, %rdi
+    sub     $1, %rsi
     jmp     1b
-2:  ret
 8:  mov     $-1, %rax
+2:  mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_der_digits
+
+/* Pass distinct length and result words from the time reader's frame. */
+.macro DER_TIME_DIGITS count
+    movq    $\count, X24(%rsp)
+    lea     X24(%rsp), %rsi
+    lea     X25(%rsp), %rdx
+    call    quic_der_digits
+    mov     X25(%rsp), %rax
+.endm
 
 /*
  * quic_der_time(tag, p, n) -> the Unix time in seconds of a UTCTime
@@ -148,8 +159,7 @@ LOCAL_FUNCTION quic_der_time
     cmpb    $90, 14(%rbx)                   /* 'Z' */
     jne     8f
     mov     %rbx, %rdi
-    mov     $4, %esi
-    call    quic_der_digits
+    DER_TIME_DIGITS 4
     cmp     $-1, %rax
     je      8f
     mov     %rax, %rbp
@@ -160,8 +170,7 @@ LOCAL_FUNCTION quic_der_time
     cmpb    $90, 12(%rbx)
     jne     8f
     mov     %rbx, %rdi
-    mov     $2, %esi
-    call    quic_der_digits
+    DER_TIME_DIGITS 2
     cmp     $-1, %rax
     je      8f
     lea     1900(%rax), %rbp
@@ -170,36 +179,31 @@ LOCAL_FUNCTION quic_der_time
     lea     2000(%rax), %rbp
 3:  add     $2, %rbx
 2:  mov     %rbx, %rdi                      /* MM */
-    mov     $2, %esi
-    call    quic_der_digits
+    DER_TIME_DIGITS 2
     lea     -1(%rax), %r12
     cmp     $11, %r12
     ja      8f
     inc     %r12
     lea     2(%rbx), %rdi                   /* DD */
-    mov     $2, %esi
-    call    quic_der_digits
+    DER_TIME_DIGITS 2
     lea     -1(%rax), %r13
     cmp     $30, %r13
     ja      8f
     inc     %r13
     lea     4(%rbx), %rdi                   /* HH */
-    mov     $2, %esi
-    call    quic_der_digits
+    DER_TIME_DIGITS 2
     cmp     $23, %rax
     ja      8f
     imul    $3600, %rax, %rax
     mov     %rax, X23(%rsp)
     lea     6(%rbx), %rdi                   /* MM */
-    mov     $2, %esi
-    call    quic_der_digits
+    DER_TIME_DIGITS 2
     cmp     $59, %rax
     ja      8f
     imul    $60, %rax, %rax
     add     %rax, X23(%rsp)
     lea     8(%rbx), %rdi                   /* SS */
-    mov     $2, %esi
-    call    quic_der_digits
+    DER_TIME_DIGITS 2
     cmp     $60, %rax
     ja      8f
     add     %rax, X23(%rsp)

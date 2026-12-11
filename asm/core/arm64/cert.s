@@ -100,27 +100,38 @@ END_FUNCTION quic_bytes_is
     ldr     x0, [sp, #(\slot + 16)]
 .endm
 
-/*
- * quic_der_digits(p, n) -> the number of the n ASCII digits at p, or -1 when
- * one is not a digit. A leaf.
+/* quic_der_digits(p, n, number) -> status.
+ * n points to the accessible byte count. number receives the decimal word
+ * or the all-ones word for malformed input. Status is always zero.
  */
 LOCAL_FUNCTION quic_der_digits
     UNWIND_END_PROLOGUE
-    mov     x2, #0
+    ldr     x1, [x1]
+    mov     x3, #0
 1:  cbz     x1, 2f
-    ldrb    w3, [x0], #1
-    sub     w3, w3, #'0'
-    cmp     w3, #9
+    ldrb    w4, [x0], #1
+    sub     x4, x4, #48
+    cmp     x4, #9
     b.hi    8f
-    mov     x4, #10
-    madd    x2, x2, x4, x3
+    add     x3, x3, x3, lsl #2
+    add     x3, x4, x3, lsl #1
     sub     x1, x1, #1
     b       1b
-2:  mov     x0, x2
-    ret
-8:  mov     x0, #-1
+8:  mov     x3, #-1
+2:  str     x3, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION quic_der_digits
+
+/* Pass distinct length and result words from the time reader's frame. */
+.macro DER_TIME_DIGITS count
+    mov     x1, #\count
+    str     x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #104
+    bl      quic_der_digits
+    ldr     x0, [sp, #104]
+.endm
 
 /*
  * quic_der_time(tag, p, n) -> the Unix time in seconds of a UTCTime
@@ -130,7 +141,7 @@ END_FUNCTION quic_der_digits
  * x19 p, x20 the year, x21 month, x22 day, x23 seconds of the day.
  */
 LOCAL_FUNCTION quic_der_time
-    ENTER   0
+    ENTER   16
     mov     x19, x1
     cmp     x0, #0x17
     b.eq    1f
@@ -142,8 +153,7 @@ LOCAL_FUNCTION quic_der_time
     cmp     w9, #'Z'
     b.ne    8f
     mov     x0, x19
-    mov     x1, #4
-    bl      quic_der_digits
+    DER_TIME_DIGITS 4
     cmn     x0, #1
     b.eq    8f
     mov     x20, x0
@@ -155,8 +165,7 @@ LOCAL_FUNCTION quic_der_time
     cmp     w9, #'Z'
     b.ne    8f
     mov     x0, x19
-    mov     x1, #2
-    bl      quic_der_digits
+    DER_TIME_DIGITS 2
     cmn     x0, #1
     b.eq    8f
     add     x20, x0, #1900
@@ -165,36 +174,31 @@ LOCAL_FUNCTION quic_der_time
     add     x20, x0, #2000
 3:  add     x19, x19, #2
 2:  mov     x0, x19                         /* MM */
-    mov     x1, #2
-    bl      quic_der_digits
+    DER_TIME_DIGITS 2
     sub     x21, x0, #1
     cmp     x21, #11
     b.hi    8f
     add     x21, x21, #1
     add     x0, x19, #2                     /* DD */
-    mov     x1, #2
-    bl      quic_der_digits
+    DER_TIME_DIGITS 2
     sub     x22, x0, #1
     cmp     x22, #30
     b.hi    8f
     add     x22, x22, #1
     add     x0, x19, #4                     /* HH */
-    mov     x1, #2
-    bl      quic_der_digits
+    DER_TIME_DIGITS 2
     cmp     x0, #23
     b.hi    8f
     mov     x9, #3600
     mul     x23, x0, x9
     add     x0, x19, #6                     /* MM */
-    mov     x1, #2
-    bl      quic_der_digits
+    DER_TIME_DIGITS 2
     cmp     x0, #59
     b.hi    8f
     mov     x9, #60
     madd    x23, x0, x9, x23
     add     x0, x19, #8                     /* SS */
-    mov     x1, #2
-    bl      quic_der_digits
+    DER_TIME_DIGITS 2
     cmp     x0, #60
     b.hi    8f
     add     x23, x23, x0
@@ -232,7 +236,7 @@ LOCAL_FUNCTION quic_der_time
     madd    x0, x15, x13, x23
     b       9f
 8:  mov     x0, #-1
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_der_time
 
 /* ---------------------------------------------------------------- ECDSA signatures in DER */

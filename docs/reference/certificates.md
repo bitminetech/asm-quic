@@ -279,34 +279,49 @@ Reads ASCII digits.
 ### Signature
 
 ```
-quic_der_digits(p, n) -> number
+quic_der_digits(p, n, number) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | `n` bytes |
-| `n` | input | u64 |
+| `p` | input | `n` raw bytes |
+| `n` | input | little-endian u64 accessible byte count |
+| `number` | output | little-endian u64 outcome |
+
+### Returns
+
+- Status 0 for every permitted call.
+
+### Caller must
+
+- Establish the readable extent of `p` independently and encode it in the readable length word. The raw byte span may start at an unaligned address.
+- Align the length and result words to eight bytes. Keep the writable result word separate from inputs, code, the return continuation and callee stack.
 
 ### Function does
 
-- Returns the number the digits give, or -1 when a byte is not a digit.
+- Writes the base-10 value modulo 2⁶⁴ when all bytes are ASCII digits. An empty span produces zero.
+- On the first byte outside ASCII 0 to 9, stops reading the span and writes the all-ones word.
+- Reads the length word once and writes the result word once.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains any argument pointer.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack, including the return address on x86-64, is eight bytes on x86-64 and zero bytes on ARM64 and RV64GC.
+- Retires at most `10*n + 7` instructions on x86-64, `9*n + 6` on ARM64 and `9*n + 8` on RV64GC.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_der_digits`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`, `n`.
+- Role is L0. The symbol `quic_der_digits` is local to the core object.
+- Uses the core ABI for each ISA and passes arguments in the order shown.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicDerDigits.lean) encodes the value from [ETHLIB decimal](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean#L131-L137).
 
 ## Function `quic_der_time`
 
