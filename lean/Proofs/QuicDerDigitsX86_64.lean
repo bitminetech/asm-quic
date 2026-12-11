@@ -161,7 +161,13 @@ private theorem readDigit (base : Address) (s : Cpu)
     have byte (v : BitVec 8) :
         (Value.zext .b (v.setWidth 64) &&& 4294967295#64) = v.setWidth 64 := by
       unfold Value.zext Value.trunc Size.mask
-      bv_decide
+      apply BitVec.eq_of_toNat_eq
+      simp only [BitVec.toNat_and, BitVec.toNat_setWidth]
+      have hv := v.isLt
+      rw [Nat.mod_eq_of_lt (show v.toNat < 2^64 by omega)]
+      change v.toNat &&& (2^8 - 1) &&& (2^32 - 1) = v.toNat
+      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.and_two_pow_sub_one_eq_mod,
+        Nat.mod_eq_of_lt hv, Nat.mod_eq_of_lt (show v.toNat < 2^32 by omega)]
     exact byte _
   have ec : step (inst ⟨5, by decide⟩) a = c := by
     simp [inst, encodings, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
