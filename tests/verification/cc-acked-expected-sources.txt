@@ -1,0 +1,17 @@
+lean/Expected/QuicCCAckedARM64Baseline.lean
+lean/Expected/QuicCCAckedContract.lean
+lean/Expected/QuicCCAckedRISCV64Baseline.lean
+lean/Expected/QuicCCAckedX86_64Baseline.lean
+lean/Expected/QuicPut24Contract.lean
+lean/Models/QuicCCAckedARM64.lean
+lean/Models/QuicCCAckedRISCV64.lean
+lean/Models/QuicCCAckedX86_64.lean
+lean/Models/RISCV64LinuxRAM.lean
+lean/Models/RISCV64StableRAM.lean
+lean/Models/RISCV64WordRAM.lean
+lean/Proofs/Baseline.lean
+lean/Reference/QuicCCAcked.lean
+lean/Requirements/QuicCCAcked.lean
+lean/Requirements/QuicCCAckedARM64.lean
+lean/Requirements/QuicCCAckedRISCV64.lean
+lean/Requirements/QuicCCAckedX86_64.lean
