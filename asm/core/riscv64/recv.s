@@ -712,6 +712,37 @@ END_FUNCTION quic_try_open
 
 /* ---------------------------------------------------------------- Frames */
 
+.set V2_CALL_FRAME, 64
+/* Adapt an unaligned frame cursor to the pair decoder's aligned inputs. */
+.macro QUIC_V2_WIRE
+    bgeu    a0, a1, 96f
+    sd      a0, (FL + 48)(sp)
+    sub     a3, a1, a0
+    li      a4, 16
+    bleu    a3, a4, 95f
+    mv      a3, a4
+95: sd      a3, (FL + 16)(sp)
+    addi    a4, sp, FL
+    li      a5, 0
+97: add     a6, a0, a5
+    lbu     a6, 0(a6)
+    add     a7, a4, a5
+    sb      a6, 0(a7)
+    addi    a5, a5, 1
+    bltu    a5, a3, 97b
+    mv      a0, a4
+    addi    a1, a4, 16
+    addi    a2, a4, 24
+    call    quic_v2
+    bnez    a0, 96f
+    ld      a0, (FL + 40)(sp)
+    ld      a2, (FL + 48)(sp)
+    add     a0, a0, a2
+    j       98f
+96: li      a0, 0
+98:
+.endm
+
 /*
  * quic_frames(p, n, space) -> a0 0, -1 after a CONNECTION_CLOSE, or the error
  * code; a1 bit 0 when the packet is ack-eliciting. The frames of a packet in
@@ -720,7 +751,7 @@ END_FUNCTION quic_try_open
  * s1 the connection, s2 position, s3 end, s4 space, s5 ack-eliciting, s6 type.
  */
 LOCAL_FUNCTION quic_frames
-    ENTER   VGET_FRAME
+    ENTER   V2_CALL_FRAME
     mv      s2, a0
     add     s3, a0, a1
     mv      s4, a2
@@ -815,24 +846,24 @@ LOCAL_FUNCTION quic_frames
     j       61f
 22: mv      a0, s2                          # STOP_SENDING
     mv      a1, s3
-    call    quic_v2
+    QUIC_V2_WIRE
     beqz    a0, 81f
     mv      s2, a0
-    ld      a0, SC_FRAME(s10)
-    ld      a1, (SC_FRAME + 8)(s10)
+    ld      a0, (FL + 24)(sp)
+    ld      a1, (FL + 32)(sp)
     call    quic_on_stop_sending
     j       61f
 23: mv      a0, s2                          # CRYPTO
     mv      a1, s3
-    call    quic_v2
+    QUIC_V2_WIRE
     beqz    a0, 81f
-    ld      t0, (SC_FRAME + 8)(s10)
+    ld      t0, (FL + 32)(sp)
     sub     t1, s3, a0
     bltu    t1, t0, 81f
     add     s2, a0, t0
     mv      a2, a0
     mv      a0, s4
-    ld      a1, SC_FRAME(s10)
+    ld      a1, (FL + 24)(sp)
     mv      a3, t0
     call    quic_on_crypto
     j       61f
@@ -863,11 +894,11 @@ LOCAL_FUNCTION quic_frames
     j       1b
 31: mv      a0, s2                          # MAX_STREAM_DATA
     mv      a1, s3
-    call    quic_v2
+    QUIC_V2_WIRE
     beqz    a0, 81f
     mv      s2, a0
-    ld      a0, SC_FRAME(s10)
-    ld      a1, (SC_FRAME + 8)(s10)
+    ld      a0, (FL + 24)(sp)
+    ld      a1, (FL + 32)(sp)
     call    quic_on_max_stream_data
     j       61f
 32: mv      a0, s2                          # MAX_STREAMS (bidirectional)
@@ -891,7 +922,7 @@ LOCAL_FUNCTION quic_frames
     j       1b
 34: mv      a0, s2                          # STREAM_DATA_BLOCKED: two varints
     mv      a1, s3
-    call    quic_v2
+    QUIC_V2_WIRE
     beqz    a0, 81f
     mv      s2, a0
     j       1b
@@ -952,34 +983,50 @@ LOCAL_FUNCTION quic_frames
 97: j       99f
 98: mv      a0, a1
 99: mv      a1, s5
-    LEAVE   VGET_FRAME
+    LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_frames
 
-/* quic_v2(p, end) -> the position after two varints, their values at SC_FRAME, or 0. */
+/* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
     ENTER   VGET_FRAME
-    mv      s1, a1
+    mv      s1, a0
+    ld      s2, 0(a1)
+    add     s2, s1, s2                    # one past the accessible wire extent
+    mv      s3, a2
+    addi    a2, sp, (FL + 16)
+    call    quic_vget
+    bnez    a0, 9f
+    ld      t0, (FL + 16)(sp)             # first width
+    ld      s4, (FL + 24)(sp)             # first value
+    add     a0, s1, t0
+    mv      a1, s2
     QUIC_VGET_WIRE (FL)
-    beqz    a0, 9f
-    sd      a1, SC_FRAME(s10)
-    mv      a1, s1
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 9f
-    sd      a1, (SC_FRAME + 8)(s10)
+    beqz    a0, 8f
+    sub     t0, a0, s1
+    sd      s4, 0(s3)
+    sd      a1, 8(s3)
+    sd      t0, 16(s3)
+    li      a0, 0
+    j       9f
+8:  li      a0, 2
 9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v2
 
 /* quic_v3(p, end) -> the position after three varints, their values at SC_FRAME, or 0. */
 LOCAL_FUNCTION quic_v3
-    ENTER   VGET_FRAME
+    ENTER   V2_CALL_FRAME
     mv      s1, a1
-    call    quic_v2
+    QUIC_V2_WIRE
     beqz    a0, 9f
+    ld      t0, (FL + 24)(sp)
+    ld      t1, (FL + 32)(sp)
+    sd      t0, SC_FRAME(s10)
+    sd      t1, (SC_FRAME + 8)(s10)
     mv      a1, s1
     QUIC_VGET_WIRE (FL)
     beqz    a0, 9f
     sd      a1, (SC_FRAME + 16)(s10)
-9:  LEAVE   VGET_FRAME
+9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_v3
 
 /*
@@ -990,7 +1037,7 @@ END_FUNCTION quic_v3
  * s1 the connection, s2 position, s3 end, s4 space, s5 ranges, s6 count, s7 smallest so far, s8 n kept.
  */
 LOCAL_FUNCTION quic_frame_ack
-    ENTER   VGET_FRAME + SPACE_PTR_LOCALS
+    ENTER   V2_CALL_FRAME + SPACE_PTR_LOCALS
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -1003,7 +1050,7 @@ LOCAL_FUNCTION quic_frame_ack
     beqz    a0, 8f
     mv      s2, a0
     mv      a1, s4                           # the largest: below the next packet number
-    SPACE_PTR VGET_FRAME
+    SPACE_PTR V2_CALL_FRAME
     ld      t1, SP_NEXT_PN(a0)
     ld      t0, SC_FRAME(s10)
     bgeu    t0, t1, 7f
@@ -1026,11 +1073,11 @@ LOCAL_FUNCTION quic_frame_ack
 1:  beqz    s6, 3f
     mv      a0, s2
     mv      a1, s3
-    call    quic_v2                         # gap, length
+    QUIC_V2_WIRE
     beqz    a0, 8f
     mv      s2, a0
-    ld      t0, SC_FRAME(s10)
-    ld      t1, (SC_FRAME + 8)(s10)
+    ld      t0, (FL + 24)(sp)
+    ld      t1, (FL + 32)(sp)
     addi    t2, t0, 2
     bltu    s7, t2, 6f
     sub     t3, s7, t2                      # the largest of this range
@@ -1069,7 +1116,7 @@ LOCAL_FUNCTION quic_frame_ack
     j       9f
 8:  li      a0, 0
     li      a1, 0
-9:  LEAVE   VGET_FRAME + SPACE_PTR_LOCALS
+9:  LEAVE   V2_CALL_FRAME + SPACE_PTR_LOCALS
 END_FUNCTION quic_frame_ack
 
 /*
@@ -1161,12 +1208,12 @@ END_FUNCTION quic_frame_close
  * s2 end, s3 seq, s4 retire_prior_to, s5 the ID, s6 its length, s7 the token, s8 the frame end.
  */
 LOCAL_FUNCTION quic_frame_new_cid
-    ENTER   0
+    ENTER   V2_CALL_FRAME
     mv      s2, a1
-    call    quic_v2
+    QUIC_V2_WIRE
     beqz    a0, 8f
-    ld      s3, SC_FRAME(s10)
-    ld      s4, (SC_FRAME + 8)(s10)
+    ld      s3, (FL + 24)(sp)
+    ld      s4, (FL + 32)(sp)
     bltu    s3, s4, 7f
     bgeu    a0, s2, 8f
     lbu     s6, 0(a0)
@@ -1240,7 +1287,7 @@ LOCAL_FUNCTION quic_frame_new_cid
     j       9f
 8:  li      a0, 0
     li      a1, 0
-9:  LEAVE   0
+9:  LEAVE   V2_CALL_FRAME
 END_FUNCTION quic_frame_new_cid
 
 /*

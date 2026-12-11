@@ -275,3 +275,5 @@
 /* quic_vlen(v, bytes): L0; see docs/reference/node.md#function-quic_vlen. */
 
 /* quic_vput(value, available, out): L0; see docs/reference/packets.md#function-quic_vput. */
+
+/* quic_v2(wire, available, out): L0; see docs/reference/packets.md#function-quic_v2. */

@@ -517,40 +517,61 @@ quic_vput(value, available, out) -> status
 
 ## Function `quic_v2`
 
-Reads two varints.
+Reads two consecutive RFC 9000 variable-length integers.
 
 ### Signature
 
 ```
-quic_v2(p, end) -> next
+quic_v2(wire, available, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the varints |
-| `end` | input | their end |
+| `wire` | input | unvalidated packet bytes |
+| `available` | input | little-endian u64 independently established accessible byte count for `wire` |
+| `out` | output | three little-endian u64 fields: first value at offset 0, second value at offset 8, consumed bytes at offset 16 |
+
+### Returns
+
+- `0` when both encodings fit the supplied extent.
+- `2` when the supplied extent truncates either encoding.
+
+### Caller must
+
+- Provide 8-byte-aligned arguments and a readable wire extent whose one-past address is representable without wrapping. A zero extent permits an inaccessible wire pointer.
+- Provide a writable 24-byte output disjoint from both inputs, code and callee stack. Keep the input buffers disjoint from the callee stack and maintain the validity and permissions of the borrowed regions through return.
+- Supply the core ABI, the target execution profile, a valid return continuation and committed stack headroom. Prevent conflicting accesses to the borrowed buffers.
+- For the architectural confidentiality boundary, classify argument and code locations, accessible extent, and each reached width selector as public. Classify payload bits and other wire bytes under the enclosing protocol. Protect decoded values, private stack and caller-clobbered registers accordingly.
 
 ### Function does
 
-- Puts their values in the scratch, and returns the position after them, or 0.
+- Accepts all combinations of widths 1, 2, 4 and 8, including non-minimal encodings.
+- Computes the second cursor using the first consumed width. Copies at most eight bytes at the second cursor to an aligned temporary input.
+- Publishes both values and their combined width on success. An empty extent causes no wire read. A truncated encoding leaves the whole output unchanged.
+- Uses the public extent and reached width selectors to determine architectural branches, accessed addresses and status. The caller controls invocation timing and subsequent value exposure.
 
 ### Function never
 
-- Makes an OS call.
+- Accesses beyond the supplied wire extent, modifies either input, retains a pointer, allocates storage outside its stack or performs an external action.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack including nested calls is 152 bytes on x86-64, 144 bytes on ARM64 and 160 bytes on RISC-V. The x86-64 bound includes both return slots.
+- Reads at most 16 bytes from the caller's wire buffer and calls `quic_vget` at most twice.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_v2`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `p`, `end`.
+- Argument order: `wire`, `available`, `out`. The status is returned in the ABI integer return register.
+- Core parsers stage up to 16 available bytes from their frame cursor before calling this function.
+
+### Reference
+
+- [`Quic.V2.reference`](../../lean/Reference/QuicV2.lean) composes two [ETHLIB varint decodes at `c8ebfeda`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean). The reference returns the unconsumed suffix.
 
 ## Function `quic_v3`
 
