@@ -26,35 +26,49 @@
 .set QDG_CALL_FRAME, (QDG_REQUEST_SIZE + QDG_DATA + MAX_DATAGRAM + 15) & ~15
 
 /*
- * quic_conn_output(): datagrams of the connection while the action room, the
- * amplification limit and something to send allow; each one SEND action.
+ * quic_conn_output(state, connection_offset, scratch): append SEND actions
+ * for the connection at the borrowed, valid state-relative offset.
+ * Returns QUIC_OK, including when room, credit, or sendable work runs out.
  */
 LOCAL_FUNCTION quic_conn_output
     ENTER   COPY_LOCALS, QDG_CALL_FRAME
+    mv      s9, a0
+    ld      s1, 0(a1)
+    add     s1, s9, s1
+    mv      s10, a2
 1:  ld      t0, C_STATE(s1)
     li      t1, CS_DRAINING
     bgeu    t0, t1, 9f
-    call    quic_room
-    li      t0, (QUIC_ACT_DATA + MAX_DATAGRAM + 8)
-    bltu    a0, t0, 9f
-    li      s2, MAX_DATAGRAM
-    ld      t0, C_ROLE(s1)                  # a server before validation: 3 times the bytes received
+    ld      t0, C_ROLE(s1)
     beqz    t0, 2f
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_VALIDATED
     bnez    t0, 2f
+    # Match recovery's unsigned 128-bit comparison: 3*rx >= tx + MAX_DATAGRAM.
     LDX     t0, s1, C_RX_BYTES
-    slli    t1, t0, 1
-    add     t0, t0, t1
-    LDX     t1, s1, C_TX_BYTES
-    bgeu    t1, t0, 9f
+    li      t1, 3
+    mulhu   t2, t0, t1
+    mul     t0, t0, t1
+    LDX     t3, s1, C_TX_BYTES
+    addi    t1, t3, MAX_DATAGRAM
+    sltu    t3, t1, t3
+    bltu    t2, t3, 8f
+    bne     t2, t3, 2f
+    bltu    t0, t1, 8f
+2:  call    quic_room
+    li      t0, (QUIC_ACT_DATA + MAX_DATAGRAM + 8)
+    bltu    a0, t0, 9f
+    # Save ordinary congestion admission before the packet builder updates flight.
+    LDX     t0, s1, C_CWND
+    LDX     t1, s1, C_IN_FLIGHT
+    sltu    s5, t0, t1
     sub     t0, t0, t1
-    bgeu    t0, s2, 11f
-    mv      s2, t0
-11: li      t0, MAX_DATAGRAM                # Initial datagrams need 1200 bytes
-    bltu    s2, t0, 9f
-2:  sub     t0, s1, s9
+    sltiu   t0, t0, MAX_DATAGRAM
+    or      s5, s5, t0
+    seqz    s5, s5
+    sub     t0, s1, s9
     sd      t0, (FL + QDG_CONN)(sp)
+    li      s2, MAX_DATAGRAM
     sd      s2, (FL + QDG_MAX)(sp)
     mv      a0, s9
     addi    a1, sp, FL
@@ -63,7 +77,7 @@ LOCAL_FUNCTION quic_conn_output
     call    quic_datagram
     bnez    a0, 9f
     ld      s3, (FL + QDG_REQUEST_SIZE + QDG_LEN)(sp)
-    beqz    s3, 9f
+    beqz    s3, 7f
     addi    a1, s3, (QUIC_ACT_DATA + 7)
     andi    a1, a1, -8
     li      a0, QUIC_ACTION_SEND
@@ -84,8 +98,38 @@ LOCAL_FUNCTION quic_conn_output
     LDX     t0, s1, C_TX_BYTES
     add     t0, t0, s3
     SDX     t0, s1, C_TX_BYTES
+    beqz    s5, 1b
+    LDX     t0, s1, C_IN_FLIGHT
+    LDX     t1, s1, C_CWND
+    bltu    t0, t1, 1b
+    ld      t0, C_FLAGS(s1)
+    li      t1, ~CF_CWND_UNDERUSED
+    and     t0, t0, t1
+    sd      t0, C_FLAGS(s1)
     j       1b
-9:  LEAVE   COPY_LOCALS, QDG_CALL_FRAME
+7:  # An empty successful build can show exhaustion only with ordinary admission.
+    beqz    s5, 9f
+    ld      t0, C_STATE(s1)
+    li      t1, CS_ACTIVE
+    bne     t0, t1, 9f
+    LDX     t0, s1, (C_SPACES + SPACE_APP * SP_SIZE + SP_FLAGS)
+    andi    t0, t0, (SPF_TX | SPF_DISCARDED)
+    li      t1, SPF_TX
+    bne     t0, t1, 9f
+    LDX     t0, s1, C_SENT_COUNT
+    LDX     t1, s1, C_SENT_CAP
+    bgeu    t0, t1, 9f
+    ld      t0, C_FLAGS(s1)
+    li      t1, CF_CWND_UNDERUSED
+    or      t0, t0, t1
+    sd      t0, C_FLAGS(s1)
+    j       9f
+8:  # This also runs after a SEND consumed the last usable credit.
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
+    call    quic_set_loss_timer
+9:  li      a0, QUIC_OK
+    LEAVE   COPY_LOCALS, QDG_CALL_FRAME
 END_FUNCTION quic_conn_output
 
 /*

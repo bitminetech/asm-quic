@@ -554,7 +554,10 @@ LOCAL_FUNCTION quic_connections
     lea     40(%rsp), %rsi
     call    quic_conn_free
     jmp     1b
-2:  call    quic_conn_output
+2:  mov     %r15, %rdi
+    lea     40(%rsp), %rsi
+    mov     %r14, %rdx
+    call    quic_conn_output
 3:  call    quic_conn_deadline
     jmp     1b
 9:  LEAVE   CONN_PTR_LOCALS

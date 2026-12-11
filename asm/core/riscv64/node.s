@@ -558,7 +558,10 @@ LOCAL_FUNCTION quic_connections
     addi    a1, sp, (FL + 8)
     call    quic_conn_free
     j       1b
-2:  call    quic_conn_output
+2:  mv      a0, s9
+    addi    a1, sp, (FL + 8)
+    mv      a2, s10
+    call    quic_conn_output
 3:  call    quic_conn_deadline
     j       1b
 9:  LEAVE   CONN_PTR_LOCALS

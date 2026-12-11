@@ -575,7 +575,10 @@ LOCAL_FUNCTION quic_connections
     add     x1, sp, #104
     bl      quic_conn_free
     b       1b
-2:  bl      quic_conn_output
+2:  mov     x0, x27
+    add     x1, sp, #104
+    mov     x2, x28
+    bl      quic_conn_output
 3:  bl      quic_conn_deadline
     b       1b
 9:  LEAVE   CONN_PTR_LOCALS

@@ -28,37 +28,48 @@
 .set QDG_CALL_FRAME, (QDG_REQUEST_SIZE + QDG_DATA + MAX_DATAGRAM + 15) & ~15
 
 /*
- * quic_conn_output(): datagrams of the connection while the action room, the
- * amplification limit and something to send allow; each one SEND action.
- * rbp the most bytes, r12 the bytes, r13 the action.
+ * quic_conn_output(state, connection_offset, scratch): append SEND actions
+ * for the connection at the borrowed, valid state-relative offset.
+ * Returns QUIC_OK, including when room, credit, or sendable work runs out.
  */
 LOCAL_FUNCTION quic_conn_output
     ENTER   COPY_LOCALS, QDG_CALL_FRAME
+    mov     %rdi, %r15
+    mov     %rdx, %r14
+    mov     (%rsi), %rbx
+    add     %r15, %rbx
 1:  cmpq    $CS_DRAINING, C_STATE(%rbx)
     jae     9f
-    call    quic_room
-    cmp     $(QUIC_ACT_DATA + MAX_DATAGRAM + 8), %rax
-    jb      9f
-    mov     $MAX_DATAGRAM, %ebp
-    cmpq    $0, C_ROLE(%rbx)                /* a server before validation: 3 times the bytes received */
+    cmpq    $0, C_ROLE(%rbx)
     je      2f
     testq   $CF_VALIDATED, C_FLAGS(%rbx)
     jnz     2f
+    /* Match recovery's unsigned 128-bit comparison: 3*rx >= tx + MAX_DATAGRAM. */
     mov     C_RX_BYTES(%rbx), %rax
-    lea     (%rax,%rax,2), %rax
+    mov     $3, %ecx
+    mul     %rcx
     mov     C_TX_BYTES(%rbx), %rcx
-    cmp     %rax, %rcx
-    jae     9f
-    sub     %rcx, %rax
-    cmp     %rbp, %rax
-    jae     11f
-    mov     %rax, %rbp
-11: cmp     $MAX_DATAGRAM, %rbp             /* Initial datagrams need 1200 bytes */
+    xor     %r10d, %r10d
+    add     $MAX_DATAGRAM, %rcx
+    adc     $0, %r10
+    cmp     %rcx, %rax
+    sbb     %r10, %rdx
+    jb      8f
+2:  call    quic_room
+    cmp     $(QUIC_ACT_DATA + MAX_DATAGRAM + 8), %rax
     jb      9f
-2:  mov     %rbx, %rax
+    /* Save ordinary congestion admission before the packet builder updates flight. */
+    mov     C_CWND(%rbx), %rax
+    sub     C_IN_FLIGHT(%rbx), %rax
+    setae   %cl
+    cmp     $MAX_DATAGRAM, %rax
+    setae   %al
+    and     %al, %cl
+    mov     %cl, X23(%rsp)
+    mov     %rbx, %rax
     sub     %r15, %rax
     mov     %rax, (32 + QDG_CONN)(%rsp)
-    mov     %rbp, (32 + QDG_MAX)(%rsp)
+    movq    $MAX_DATAGRAM, (32 + QDG_MAX)(%rsp)
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
     mov     %r14, %rdx
@@ -68,7 +79,7 @@ LOCAL_FUNCTION quic_conn_output
     jnz     9f
     mov     (32 + QDG_REQUEST_SIZE + QDG_LEN)(%rsp), %r12
     test    %r12, %r12
-    jz      9f
+    jz      7f
     lea     (QUIC_ACT_DATA + 7)(%r12), %rsi
     and     $-8, %rsi
     mov     $QUIC_ACTION_SEND, %edi
@@ -88,8 +99,33 @@ LOCAL_FUNCTION quic_conn_output
     mov     %r12, %rdx
     COPY_BYTES 0, QDG_CALL_FRAME
     add     %r12, C_TX_BYTES(%rbx)
+    cmpb    $0, X23(%rsp)
+    je      1b
+    mov     C_IN_FLIGHT(%rbx), %rax
+    cmp     C_CWND(%rbx), %rax
+    jb      1b
+    andq    $~CF_CWND_UNDERUSED, C_FLAGS(%rbx)
     jmp     1b
-9:  LEAVE   COPY_LOCALS, QDG_CALL_FRAME
+7:  /* An empty successful build can show exhaustion only with ordinary admission. */
+    cmpb    $0, X23(%rsp)
+    je      9f
+    cmpq    $CS_ACTIVE, C_STATE(%rbx)
+    jne     9f
+    mov     (C_SPACES + SPACE_APP * SP_SIZE + SP_FLAGS)(%rbx), %rax
+    and     $(SPF_TX | SPF_DISCARDED), %eax
+    cmp     $SPF_TX, %eax
+    jne     9f
+    mov     C_SENT_COUNT(%rbx), %rax
+    cmp     C_SENT_CAP(%rbx), %rax
+    jae     9f
+    orq     $CF_CWND_UNDERUSED, C_FLAGS(%rbx)
+    jmp     9f
+8:  /* This also runs after a SEND consumed the last usable credit. */
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
+    call    quic_set_loss_timer
+9:  xor     %eax, %eax
+    LEAVE   COPY_LOCALS, QDG_CALL_FRAME
 END_FUNCTION quic_conn_output
 
 /*
