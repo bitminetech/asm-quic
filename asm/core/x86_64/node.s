@@ -449,11 +449,15 @@ END_FUNCTION quic_event
 LOCAL_FUNCTION quic_on_dial
     ENTER   COPY_LOCALS
     mov     %rdi, X23(%rsp)
-    xor     %edi, %edi
+    movq    $0, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_conn_new
+    mov     40(%rsp), %rax
     test    %rax, %rax
     jz      8f
-    mov     %rax, %rbx
+    lea     (%r15,%rax), %rbx
     mov     X23(%rsp), %rcx
     mov     QUIC_EV_TAG(%rcx), %rax
     mov     %rax, C_TAG(%rbx)

@@ -10,14 +10,15 @@
 .set MINIMUM_WINDOW, 2400               /* 2 datagrams */
 
 /*
- * quic_conn_new(role) -> a new connection, or 0 when no slot or heap is free:
- * its fields at their start values, a connection ID of its own (the slot
- * index, 16 bits of the generation, 4 random bytes), the ring of sent
- * packets and the TLS block. s1 the connection.
+ * quic_conn_new(state, role, offset): start a connection, its sent ring and
+ * its TLS block. Return status QUIC_OK and write the state-relative slot
+ * offset, or write zero when no slot or heap block is available.
  */
 LOCAL_FUNCTION quic_conn_new
     ENTER   ZERO_LOCALS
-    mv      s2, a0
+    mv      s9, a0
+    ld      s2, 0(a1)
+    mv      s3, a2
     li      a0, ST_CONN_OFF
     li      a1, ST_CONN_COUNT
     li      a2, C_SIZE
@@ -120,12 +121,14 @@ LOCAL_FUNCTION quic_conn_new
     li      t0, QUIC_BL_FIXED
     sd      t0, (T_LIST + QUIC_BL_OFFSET)(s2)
     sd      zero, (T_LIST + QUIC_BL_COUNT)(s2)
-    mv      a0, s1
+    sub     a0, s1, s9
     j       9f
 8:  mv      a0, s1
     call    quic_conn_free
     li      a0, 0
-9:  LEAVE   ZERO_LOCALS
+9:  sd      a0, 0(s3)
+    li      a0, QUIC_OK
+    LEAVE   ZERO_LOCALS
 END_FUNCTION quic_conn_new
 
 /* quic_conn_free(conn): its heap blocks and streams go, and the slot is free. */

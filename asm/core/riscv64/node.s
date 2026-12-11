@@ -452,10 +452,15 @@ END_FUNCTION quic_event
 LOCAL_FUNCTION quic_on_dial
     ENTER   COPY_LOCALS
     mv      s5, a0
-    li      a0, 0
+    li      t0, 0
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_conn_new
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 8f
-    mv      s1, a0
+    add     s1, s9, a0
     ld      t0, QUIC_EV_TAG(s5)
     sd      t0, C_TAG(s1)
     ld      t0, QUIC_EV_DIAL_SOCKET(s5)

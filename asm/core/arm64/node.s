@@ -468,10 +468,15 @@ END_FUNCTION quic_event
 LOCAL_FUNCTION quic_on_dial
     ENTER   COPY_LOCALS
     mov     x23, x0
-    mov     x0, #0
+    mov     x9, #0
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      quic_conn_new
-    cbz     x0, 8f
-    mov     x19, x0
+    ldr     x9, [sp, #104]
+    cbz     x9, 8f
+    add     x19, x27, x9
     ldr     x9, [x23, #QUIC_EV_TAG]
     str     x9, [x19, #C_TAG]
     ldr     x9, [x23, #QUIC_EV_DIAL_SOCKET]

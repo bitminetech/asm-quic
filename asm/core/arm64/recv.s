@@ -282,10 +282,15 @@ LOCAL_FUNCTION quic_accept
     ldr     x9, [x20, #DG_DCID_LEN]
     cmp     x9, #8
     b.lo    8f
-    mov     x0, #1
+    mov     x9, #1
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      quic_conn_new
-    cbz     x0, 8f
-    mov     x19, x0
+    ldr     x9, [sp, #104]
+    cbz     x9, 8f
+    add     x19, x27, x9
     ldr     x9, [x23, #QUIC_EV_SOCKET]
     str     x9, [x19, #C_SOCKET]
     add     x0, x19, #C_ADDR

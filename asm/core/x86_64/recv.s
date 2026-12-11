@@ -297,11 +297,15 @@ LOCAL_FUNCTION quic_accept
     jb      8f
     cmpq    $8, DG_DCID_LEN(%rbp)
     jb      8f
-    mov     $1, %edi
+    movq    $1, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_conn_new
+    mov     40(%rsp), %rax
     test    %rax, %rax
     jz      8f
-    mov     %rax, %rbx
+    lea     (%r15,%rax), %rbx
     mov     QUIC_EV_SOCKET(%r12), %rax
     mov     %rax, C_SOCKET(%rbx)
     lea     C_ADDR(%rbx), %rdi

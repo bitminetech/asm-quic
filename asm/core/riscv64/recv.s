@@ -285,10 +285,15 @@ LOCAL_FUNCTION quic_accept
     ld      t0, DG_DCID_LEN(s2)
     li      t1, 8
     bltu    t0, t1, 8f
-    li      a0, 1
+    li      t0, 1
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_conn_new
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 8f
-    mv      s1, a0
+    add     s1, s9, a0
     ld      t0, QUIC_EV_SOCKET(s5)
     sd      t0, C_SOCKET(s1)
     addi    a0, s1, C_ADDR
