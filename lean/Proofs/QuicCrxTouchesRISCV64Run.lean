@@ -385,7 +385,7 @@ theorem prologueExecution (mapping : LinuxMapping) (base : Address) (initial s :
   · exact setAndAdvance_other d base 8 2 _ _ (by decide) <|
       setAndAdvance_other c base 6 2 _ _ (by decide) (setAndAdvance_new _ _ _ _ _ _)
 
-private theorem wordPatchRegs (s : RAMMachine) (p value : Address) :
+theorem wordPatchRegs (s : RAMMachine) (p value : Address) :
     (patchWord s p value).regs = s.regs := by
   unfold patchWord
   have loop : ∀ (xs : List Nat) (m : RAMMachine), (xs.foldl
