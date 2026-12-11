@@ -1,4 +1,4 @@
-import Proofs.QuicHistoryReserveARM64Fetch
+import Proofs.QuicHistoryReserveARM64Scan
 
 namespace Quic.HistoryReserve.ARM64
 
@@ -98,6 +98,71 @@ theorem copy_memory (base : Word) (s : State)
   simp [copyMemory, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.advancePC,
     State.setMem]
 
+private theorem transferStep (base : Word) (state : State) (i : Fin words.length)
+    (image : HasImage base state.mem) (running : state.status = .Running)
+    (pc : state.pc = base + BitVec.ofNat 64 (4 * i.val))
+    (inst : Instr) (decoded : decode words[i.val] = some inst) :
+    Step (program base) state ((program base).evalInst inst state) := by
+  apply Step.exec running
+  rw [pc, fetch_instruction image i, decoded]
+
+/-- Four consecutive fetched instructions load and write one entry. The
+platform's executable mapping retains the same image after writing output RAM. -/
+theorem fetched_copy (base : Word) (s : State) (pc : s.pc = base + 300)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (readFirst : s.mem.canRead (s.readReg64 (.gpr 25)) 8 = true)
+    (readSecond : s.mem.canRead (s.readReg64 (.gpr 25) + 8) 8 = true)
+    (readInfo : s.mem.canRead (s.readReg64 (.gpr 25) + 16) 8 = true)
+    (writeFirst : s.mem.canWrite (s.readReg64 (.gpr 9)) 8 = true)
+    (writeSecond : s.mem.canWrite (s.readReg64 (.gpr 9) + 8) 8 = true)
+    (writeInfo : (pairMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9))).canWrite
+      (s.readReg64 (.gpr 9) + 16) 8 = true)
+    (stableImage : HasImage base (pairMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)))) :
+    ∃ after, ScanSteps (program base) s after ∧
+      after.mem = copyMemory s.mem (s.readReg64 (.gpr 25)) (s.readReg64 (.gpr 9)) := by
+  let src := s.readReg64 (.gpr 25)
+  let dst := s.readReg64 (.gpr 9)
+  let pair := ((s.writeReg64 (.gpr 11) (s.mem.read64 src)).writeReg64
+    (.gpr 12) (s.mem.read64 (src + 8))).advancePC
+  let read := (pair.writeReg64 (.gpr 13) (s.mem.read64 (src + 16))).advancePC
+  let wrote := (read.setMem (pairMemory s.mem src dst)).advancePC
+  let after := (program base).evalInst copyWriteInfo wrote
+  have pairEffect : (program base).evalInst copyReadPair s = pair :=
+    pairLoad base s readFirst readSecond
+  have readEffect : (program base).evalInst copyReadInfo pair = read := by
+    rw [infoLoad base pair (by
+      simpa [pair, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using readInfo)]
+    simp [read, pair, src, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+  have writeEffect : (program base).evalInst copyWritePair read = wrote := by
+    rw [pairStore base read
+      (by simpa [read, pair, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using writeFirst)
+      (by simpa [read, pair, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write] using writeSecond)]
+    simp [wrote, read, pair, src, dst, pairMemory, State.readReg64, State.writeReg64,
+      State.advancePC, RegFile.read, RegFile.write]
+  have pc1 : pair.pc = base + 304 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pc2 : read.pc = base + 308 := by
+    change pair.pc + 4 = _
+    rw [pc1, BitVec.add_assoc]
+    rfl
+  have pc3 : wrote.pc = base + 312 := by
+    change read.pc + 4 = _
+    rw [pc2, BitVec.add_assoc]
+    rfl
+  have p0 := transferStep base s ⟨75, by decide +kernel⟩ image running pc copyReadPair (by decide +kernel)
+  have p1 := transferStep base pair ⟨76, by decide +kernel⟩ image running pc1 copyReadInfo (by decide +kernel)
+  have p2 := transferStep base read ⟨77, by decide +kernel⟩ image running pc2 copyWritePair (by decide +kernel)
+  have p3 := transferStep base wrote ⟨78, by decide +kernel⟩ stableImage running pc3 copyWriteInfo (by decide +kernel)
+  rw [pairEffect] at p0
+  rw [readEffect] at p1
+  rw [writeEffect] at p2
+  refine ⟨after, .next p0 (.next p1 (.next p2 (.next p3 (.done _)))), ?_⟩
+  have bytes := copy_memory base s readFirst readSecond readInfo writeFirst writeSecond writeInfo
+  simp only [List.foldl_cons, List.foldl_nil, pairEffect, readEffect, writeEffect] at bytes
+  exact bytes
+
 private theorem write64_frame (m : Memory) (p a x : Word)
     (outside : ∀ i < 8, a ≠ p + BitVec.ofNat 64 i) :
     (m.write64 p x).cells a = m.cells a := by
@@ -110,6 +175,49 @@ private theorem write64_frame (m : Memory) (p a x : Word)
   have h6 := outside 6 (by decide)
   have h7 := outside 7 (by decide)
   simp [Memory.write64, Memory.write8, h0, h1, h2, h3, h4, h5, h6, h7]
+
+private theorem pair_frame (m : Memory) (src dst addr : Word)
+    (outside : ∀ i < 16, addr ≠ dst + BitVec.ofNat 64 i) :
+    (pairMemory m src dst).cells addr = m.cells addr := by
+  have right : ∀ i < 8, addr ≠ dst + 8 + BitVec.ofNat 64 i := by
+    intro i hi
+    change addr ≠ dst + BitVec.ofNat 64 8 + BitVec.ofNat 64 i
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact outside (8 + i) (by omega)
+  exact (write64_frame _ _ _ _ right).trans
+    (write64_frame _ _ _ _ (fun i hi => outside i (by omega)))
+
+theorem pair_preserves_image (base : Word) (m : Memory) (src dst : Word)
+    (image : HasImage base m)
+    (disjoint : ∀ i < 16, ∀ j < 4 * words.length,
+      dst + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j) :
+    HasImage base (pairMemory m src dst) := by
+  intro i
+  obtain ⟨aligned, executable, encoded⟩ := image i
+  let address := base + BitVec.ofNat 64 (4 * i.val)
+  have cell (j : Nat) (inside : j < 4) :
+      (pairMemory m src dst).cells (address + BitVec.ofNat 64 j) =
+        m.cells (address + BitVec.ofNat 64 j) := by
+    apply pair_frame
+    intro offset within
+    unfold address
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    exact (disjoint offset within _ (by have bound := i.isLt; omega)).symm
+  have p0 : (pairMemory m src dst).cells address = m.cells address := by
+    simpa using cell 0 (by decide)
+  have p1 := cell 1 (by decide)
+  have p2 := cell 2 (by decide)
+  have p3 := cell 3 (by decide)
+  change address.toNat % 4 = 0 ∧ (pairMemory m src dst).canExec address 4 = true ∧
+    (pairMemory m src dst).read32 address = words[i.val]
+  have exec : (pairMemory m src dst).canExec address 4 = m.canExec address 4 := by
+    simp only [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc]
+    simp only [show 1#64 + 1#64 = 2#64 by decide, show 1#64 + 2#64 = 3#64 by decide]
+    rw [p0, p1, p2, p3]
+  have same : (pairMemory m src dst).read32 address = m.read32 address := by
+    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
+    rw [p0, p1, p2, p3]
+  exact ⟨aligned, exec.trans executable, same.trans encoded⟩
 
 /-- The three checked stores leave every cell outside the destination entry
 unchanged, including unread source records during in-place compaction. -/
