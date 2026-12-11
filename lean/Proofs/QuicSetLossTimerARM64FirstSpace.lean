@@ -1,3 +1,4 @@
+import Expected.QuicSetLossTimerARM64LossSchedule
 import Proofs.QuicSetLossTimerARM64Prefix
 import Proofs.QuicSetLossTimerARM64Space
 
@@ -32,7 +33,7 @@ private theorem stackImage (base : Word) (s : State) (e : FirstSpaceEntry base s
   · exact subSlot s separation 64 (by decide)
   · exact subSlot s separation 48 (by decide)
 
-theorem first_space_equal : FirstSpaceExpected := by
+theorem first_space_pointers_equal : FirstSpacePointersExpected := by
   intro base s e
   obtain ⟨start, fetched, atSpace, running, stack, lr, conn, slotIn, slotOut, ix, earliest, mem⟩ :=
     prefix_equal base s e.toPrefixEntry
@@ -56,11 +57,17 @@ theorem first_space_equal : FirstSpaceExpected := by
   obtain ⟨ret, called, outMem, resume, stackOut, runningOut, ok, preserved, _⟩ :=
     SpaceARM64.core_equal (spaceBase base) start core
   refine ⟨start, ret, fetched, called, resume.trans lr, runningOut, stackOut.trans stack,
-    ok, ?_, ?_, ?_, ?_⟩
+    ok, ?_, ?_, ?_, ?_, slotIn, slotOut⟩
   · exact (preserved 19 (by decide) (by decide)).trans conn
   · exact (preserved 20 (by decide) (by decide)).trans ix
   · exact (preserved 21 (by decide) (by decide)).trans earliest
   · rw [outMem, mem, input, slotOut]
     rfl
+
+theorem first_space_equal : FirstSpaceExpected := by
+  intro base s e
+  obtain ⟨start, ret, pre, leaf, pc, running, stack, status, conn, index, incumbent,
+    memory, _, _⟩ := first_space_pointers_equal base s e
+  exact ⟨start, ret, pre, leaf, pc, running, stack, status, conn, index, incumbent, memory⟩
 
 end Quic.SetLossTimer.ARM64

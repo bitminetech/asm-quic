@@ -100,7 +100,7 @@ private theorem oneIteration (base : Word) (s u : State) (entry : LossScanEntry 
     (atLookup : u.pc = addr base 8) (running : u.status = .Running)
     (stack : u.sp = frame s) (conn : ptr u 19 = ptr s 0) (counter : ptr u 20 = BitVec.ofNat 64 index)
     (mem : u.mem = applyStackWords s writes) :
-    ∃ trace t, LinkedFetched base u trace t ∧ trace.length = 20 ∧
+    ∃ t, LinkedFetched base u (laterLossTrace base (frame s) (ptr s 0) (BitVec.ofNat 64 index)) t ∧
       t.pc = addr base (if index.val < 2 then 8 else 21) ∧ t.status = .Running ∧
       t.sp = frame s ∧ ptr t 19 = ptr s 0 ∧ ptr t 20 = BitVec.ofNat 64 (index.val + 1) ∧
       ptr t 21 = earlier (s.mem.read64 (packetLossAddress (ptr s 0) (BitVec.ofNat 64 index))) (ptr u 21) ∧
@@ -144,8 +144,8 @@ private theorem oneIteration (base : Word) (s u : State) (entry : LossScanEntry 
     · rw [field]; exact readable _ (entry.lossRead index)
     · rw [field, stack]; exact slotSeparate sep (j := 48) (by decide)
     · rw [field, stack]; exact slotSeparate sep (j := 56) (by decide)
-  obtain ⟨trace, t, ran, count, dest, alive, tsp, memOut, tconn, tindex, min⟩ :=
-    loss_iteration_equal base u e
+  obtain ⟨t, ran, dest, alive, tsp, memOut, tconn, tindex, min⟩ :=
+    loss_iteration_schedule_equal base u e
   have word := originalRead writes fieldAddr inside sep
   rw [field, mem, word] at min
   rw [counter, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by have := index.isLt; omega)] at dest
@@ -153,7 +153,8 @@ private theorem oneIteration (base : Word) (s u : State) (entry : LossScanEntry 
   change ptr t 20 = BitVec.ofNat 64 index + BitVec.ofNat 64 1 at tindex
   rw [← BitVec.ofNat_add] at tindex
   rw [lookupMemory, stack, counter, mem] at memOut
-  refine ⟨trace, t, ran, count, dest, alive, tsp.trans stack, tconn.trans conn, tindex, min, ?_⟩
+  rw [stack, conn, counter] at ran
+  refine ⟨t, ran, dest, alive, tsp.trans stack, tconn.trans conn, tindex, min, ?_⟩
   rw [memOut]
   unfold applyStackWords
   rw [List.foldl_append]
@@ -183,10 +184,10 @@ private theorem foldUnset (w : Word) : earlier w unset = w := by
     apply BitVec.eq_of_toNat_eq
     omega
 
-theorem loss_scan_equal : LossScanExpected := by
+theorem loss_scan_schedule_equal : LossScanScheduleExpected := by
   intro base s entry
-  obtain ⟨start, ret, prologue, leaf, pc, running, stack, _, conn, index, incumbent, memory⟩ :=
-    first_space_equal base s entry.toFirstSpaceEntry
+  obtain ⟨start, ret, prologue, leaf, pc, running, stack, _, conn, index, incumbent, memory, inArg, outArg⟩ :=
+    first_space_pointers_equal base s entry.toFirstSpaceEntry
   let writes := initialSpaceWords s
   have inside := firstInside s
   have frameMem : ret.mem = applyStackWords s writes := by
@@ -222,25 +223,27 @@ theorem loss_scan_equal : LossScanExpected := by
   have uFrame := uStack.trans stack
   have uConn' := uConn.trans conn
   have uMem' := uMem.trans frameMem
-  obtain ⟨one, a, ranA, lenA, aPC, aRunning, aStack, aConn, aIndex, aMinimum, aMemory⟩ :=
+  obtain ⟨a, ranA, aPC, aRunning, aStack, aConn, aIndex, aMinimum, aMemory⟩ :=
     oneIteration base s u entry writes inside 1 uPC uRunning uFrame uConn' uIndex uMem'
-  obtain ⟨two, t, ranB, lenB, tPC, tRunning, tStack, tConn, tIndex, tMin, tMem⟩ :=
+  obtain ⟨t, ranB, tPC, tRunning, tStack, tConn, tIndex, tMin, tMem⟩ :=
     oneIteration base s a entry (writes ++ stackWords s 1) (addInside s writes 1 inside) 2
       aPC aRunning aStack aConn aIndex aMemory
-  let trace := prefixTrace base s ++ (spaceTrace (spaceBase base) start).map asEvent ++
-    lossStepTrace base ret ++ one ++ two
-  have execution : LinkedFetched base s trace t := by
+  have execution : LinkedFetched base s (lossScanTrace base s) t := by
     have initial := LinkedFetched.timer prologue
       (LinkedFetched.space leaf (LinkedFetched.timer first (LinkedFetched.done u)))
-    simpa only [List.append_nil, List.append_assoc, trace] using (initial.append ranA).append ranB
-  have length : trace.length = 68 := by
-    simp [trace, List.length_append, lenA, lenB, prefixTrace, spaceTrace, lossStepTrace]
-  refine ⟨trace, t, execution, length, tPC, tRunning, tStack, tConn, tIndex, ?_, tMem⟩
+    simpa only [List.append_nil, List.append_assoc, lossScanTrace, stack_space_trace base (frame s) start inArg outArg,
+      lossStepTrace, stack, addrEq, publicLossRead] using (initial.append ranA).append ranB
+  refine ⟨t, execution, tPC, tRunning, tStack, tConn, tIndex, ?_, tMem⟩
   rw [tMin, aMinimum, uMin]
   change earlier (s.mem.read64 (packetLossAddress (ptr s 0) Space.application.id))
     (earlier (s.mem.read64 (packetLossAddress (ptr s 0) Space.handshake.id))
       (s.mem.read64 (packetLossAddress (ptr s 0) Space.initial.id))) = _
   rw [packetLossAddressReference, packetLossAddressReference, packetLossAddressReference]
   rfl
+
+theorem loss_scan_equal : LossScanExpected := by
+  intro base s e
+  obtain ⟨t, executed, ok⟩ := loss_scan_schedule_equal base s e
+  exact ⟨_, t, executed, rfl, ok⟩
 
 end Quic.SetLossTimer.ARM64

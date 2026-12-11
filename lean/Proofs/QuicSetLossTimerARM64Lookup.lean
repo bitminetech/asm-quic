@@ -1,3 +1,4 @@
+import Expected.QuicSetLossTimerARM64LossSchedule
 import Proofs.QuicSetLossTimerARM64LossStep
 import Proofs.QuicSetLossTimerARM64Space
 import Proofs.QuicCloseTimerARM64Prefix
@@ -70,7 +71,7 @@ private theorem instruction4 (scan : Scan) :
       some (.bl (branch scan)) := by
   cases scan <;> decide +kernel
 
-theorem lookup_equal : LookupExpected := by
+theorem lookup_pointers_equal : LookupPointersExpected := by
   intro scan base s entry
   let n := scan.start
   let input := ptr s 20
@@ -102,7 +103,7 @@ theorem lookup_equal : LookupExpected := by
     SpaceARM64.core_equal (spaceBase base) start callee
   refine ⟨start, ret, ?_, level, resume, running, stack, ?_, ok,
     preserved 19 (by decide) (by decide), preserved 20 (by decide) (by decide),
-    preserved 21 (by decide) (by decide), preserved 22 (by decide) (by decide)⟩
+    preserved 21 (by decide) (by decide), preserved 22 (by decide) (by decide), rfl, rfl⟩
   · change Fetched (program base) s
       [(addr base n, [], []), (addr base (n + 1), [], [(s.sp + 48, 8)]),
        (addr base (n + 2), [], []), (addr base (n + 3), [], []), (addr base (n + 4), [], [])] start
@@ -139,5 +140,11 @@ theorem lookup_equal : LookupExpected := by
     change m.write64 (s.sp + 56) (Quic.Space.Registered.result (m.read64 (s.sp + 48))) = lookupMemory s
     rw [word_roundtrip]
     rfl
+
+theorem lookup_equal : LookupExpected := by
+  intro scan base s e
+  obtain ⟨start, ret, pre, leaf, pc, running, stack, memory, status, conn, index, incumbent,
+    extra, _, _⟩ := lookup_pointers_equal scan base s e
+  exact ⟨start, ret, pre, leaf, pc, running, stack, memory, status, conn, index, incumbent, extra⟩
 
 end Quic.SetLossTimer.ARM64
