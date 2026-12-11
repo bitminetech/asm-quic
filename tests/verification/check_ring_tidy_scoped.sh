@@ -140,3 +140,8 @@ leanchecker Proofs.QuicRingTidyLease
 echo "Fresh kernel passed Proofs.QuicRingTidyLease"
 leanchecker Proofs.QuicRingTidyARM64Lease
 echo "Fresh kernel passed Proofs.QuicRingTidyARM64Lease"
+
+if [ -n "${RING_TIDY_REPLAY_OLEANS:-}" ]; then
+    mkdir -p "$RING_TIDY_REPLAY_OLEANS"
+    cp -R "$scratch/oleans/." "$RING_TIDY_REPLAY_OLEANS/"
+fi

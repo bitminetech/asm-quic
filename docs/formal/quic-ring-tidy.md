@@ -46,10 +46,9 @@ The ARM64 entry premises require loaded executable bytes, aligned SP, readable
 metadata and slot info words, writable and code-separated head/count words,
 and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
-the ring live bits and coordinates as public. The remaining Section 8 work
-includes the platform timing premises, caller commit propagation and official
-CI.
-The `equal` column remains open on all profiles.
+the ring live bits and coordinates as public. The standalone development baseline supplies `equal` at each linked entry
+through its actual caller continuation. Official CI status remains open on
+all profiles.
 
 ## Linked builds and tests
 
@@ -235,3 +234,59 @@ All seven linked artifact checks passed. The linked results JSON has
 SHA-256 `485e211612078a05732f99116158a9c058749283e0251f64df80783590d481eb`.
 The three Linux focused and integrated runtime runs passed on the corrected
 revision, and macOS ARM64 integrated and shell loop runs passed natively.
+
+## Standalone development baseline
+
+The seven independently checked
+[expected statements](../../lean/Expected/QuicRingTidyRegistered.lean)
+instantiate the shared `Quic.Baseline.Equal` type. The
+[proof provider](../../lean/Proofs/QuicRingTidyRegistered.lean) registers
+the following theorem names under `Quic.RingTidy.Registered`.
+
+| ISA | Linux | macOS | Windows |
+|---|---|---|---|
+| x86-64 | `linuxX86_equal` | `macosX86_equal` | `windowsX86_equal` |
+| ARM64 | `linuxArm64_equal` | `macosArm64_equal` | `windowsArm64_equal` |
+| RV64GC | `linuxRV64_equal` | | |
+
+The ordinary instruction roster contains no nested call, OS interaction,
+queue publication, event consumption or resource operation. Every
+modeled return is successful and ends the leaf's borrow. The enclosing
+operation owns the metadata and controls publication of the updated
+words. They are provisional at the leaf return under the pinned
+architecture's commit and action-delivery rule. The proof stops at the
+linked continuation. Establishing entry grants, keeping the borrow stable
+and exclusive throughout re-entry, and restoring provisional state on
+an enclosing failure are responsibilities of the caller or operation
+boundary.
+
+Caller and platform establish stable mapped ordinary RAM, executable
+code, valid ABI return control, and separation from writes including
+mapped aliases. The x86-64 return word is read from the caller's stack
+and consumed by `ret`. ARM64 and RV64GC use the link register. The
+platform establishes the required executable mapping, alignment,
+permissions and ISA feature settings for each admitted entry. Concurrent
+calls use disjoint writable leases and preserve this call's code, stable
+inputs and return state.
+
+Timing equality is under a fixed per-retirement and per-architectural-event
+charge. Equal public entries have matching complete fetch and data-access
+sequences, so every such cost function yields equal total charge. Platform
+conformance to that timing model is an external premise. The scope is
+architectural. Application preparation, invocation timing and result
+use remain caller responsibilities. There are no event-loop, durability
+or cancellation claims in the registered scope.
+
+The [aggregate replay](../../tests/verification/check_ring_tidy_equal.sh)
+uses fresh outputs from the three sealed scoped replays. To retain
+those outputs, give each scoped driver a separate fresh absolute
+`RING_TIDY_REPLAY_OLEANS` directory. The aggregate driver checks all
+seven expected types and axiom lists and replays the combined provider
+in a fresh pinned kernel. The candidate-free statement revision is
+`89dc0cb87f4a1f24560384f748b5b970ad72d500` and the sealed source
+archive SHA-256 is
+`8f5fcb3284da3a460281d50e1a97095087ac1771e9407e9a779e3dcbec24c70e`.
+All seven type and axiom checks passed, and the fresh kernel accepted the
+registered proof provider. The aggregate replay log SHA-256 is
+`ad8b7a5cf04412c67a007784a9b2a4bbb5c3cf44f3e4cd8f4fcc6174121bbd93`.
+Official Section 8 CI and production deployment signoff remain separate.

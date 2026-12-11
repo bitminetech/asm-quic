@@ -456,6 +456,7 @@ quic_ring_tidy(metadata, records) -> status
 - Establish that capacity is in 1–131071, head is below capacity and occupied count is at most capacity. Count zero is valid. Other record bits are arbitrary for this helper.
 - Give the helper an exclusive writable borrow of the two metadata result words. Keep the records, capacity and code stable and keep the write footprint separate from the record extent, code and return control, including through concurrent calls, callbacks and mapped aliases.
 - Treat the metadata and live bits as public to the architectural control-flow and address observation model. Keep the other record bits and caller data private. The caller controls invocation timing and use of the result.
+- Keep the updated words provisional under the enclosing operation’s serialization and publication rules. The enclosing operation owns failure handling and rollback of its provisional state.
 
 ### Function does
 
@@ -466,6 +467,7 @@ quic_ring_tidy(metadata, records) -> status
 
 - Makes an OS call, invokes a callee, allocates, transfers ownership, releases an allocation or leaves pending access after return.
 - Writes record bytes or makes an observation based on private record bits.
+- Commits an external effect, consumes an event or publishes a queued action.
 
 ### Limits
 
@@ -475,7 +477,14 @@ quic_ring_tidy(metadata, records) -> status
 ### ABI
 
 - Role L0 with local symbol `quic_ring_tidy`. Core argument registers are rdi/rsi, x0/x1 and a0/a1, respectively. Status uses rax, x0 or a0.
-- See the [development evidence](../formal/quic-ring-tidy.md) for the scoped Lean statements and linked builds.
+
+### Proofs
+
+The standalone development baseline uses proof ID `equal`. Its
+[target-qualified Lean statements](../../lean/Expected/QuicRingTidyRegistered.lean)
+cover Linux x86-64, ARM64 and RV64GC, macOS x86-64 and ARM64, and Windows
+x86-64 and ARM64. The [development evidence](../formal/quic-ring-tidy.md)
+records exact build identities, model and caller premises, and replay scope.
 
 ## Function `quic_drop_space_records`
 
