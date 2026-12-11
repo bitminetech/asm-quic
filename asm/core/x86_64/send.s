@@ -572,17 +572,9 @@ LOCAL_FUNCTION quic_frames_out
     mov     ST_NOW(%r15), %rdx
     cmp     SP_ACK_AT(%rax), %rdx
     jae     1f
-    mov     %rbx, %rsi
-    sub     %r15, %rsi
-    mov     %rsi, 0(%rsp)
-    movq    $0, 8(%rsp)                     /* delayed ACK heuristic */
-    mov     %r15, %rdi
-    lea     0(%rsp), %rsi
-    lea     8(%rsp), %rdx
-    lea     16(%rsp), %rcx
-    call    quic_app_pending
-    cmpq    $0, 16(%rsp)
-    je      2f
+    call    quic_app_pending                /* not due: only with other frames */
+    test    %rax, %rax
+    jz      2f
 1:  mov     %r12, %rdi
     mov     %r13, %rsi
     call    quic_ack_frame
@@ -818,78 +810,40 @@ LOCAL_FUNCTION quic_ack_frame
 END_FUNCTION quic_ack_frame
 
 /*
- * quic_app_pending(state, connection_offset, mode, pending) -> QUIC_OK.
- * Mode zero preserves the delayed ACK heuristic. Other modes report
- * Application frame work eligible independent of packet admission.
+ * quic_app_pending() -> 1 when the Application space has frames to send other
+ * than ACK, so an ACK not yet due may go with them. rbp the stream index.
  */
 LOCAL_FUNCTION quic_app_pending
-    UNWIND_END_PROLOGUE
-    mov     (%rsi), %rsi
-    add     %rdi, %rsi                      /* connection */
-    mov     (%rdx), %rdx                    /* mode */
-    test    %rdx, %rdx
-    jz      0f
-    cmpq    $CS_ACTIVE, C_STATE(%rsi)
-    jne     8f
-    mov     (C_SPACES + SPACE_APP * SP_SIZE + SP_FLAGS)(%rsi), %rax
-    and     $(SPF_TX | SPF_DISCARDED), %eax
-    cmp     $SPF_TX, %eax
-    jne     8f
-0:  testq   $(CF_DONE_FRAME | CF_MAX_DATA | CF_MAX_STREAMS | CF_PING | CF_CHALLENGE), C_FLAGS(%rsi)
+    ENTER   STREAM_PTR_LOCALS
+    testq   $(CF_DONE_FRAME | CF_MAX_DATA | CF_MAX_STREAMS | CF_PING | CF_CHALLENGE), C_FLAGS(%rbx)
     jnz     7f
-    cmpq    $NONE, C_RETIRE_SEQ(%rsi)
+    cmpq    $-1, C_RETIRE_SEQ(%rbx)
     jne     7f
-    add     ST_STREAM_OFF(%rdi), %rdi       /* stream table */
-    mov     C_STREAM_HEAD(%rsi), %r8
-1:  cmp     $NONE, %r8
+    mov     C_STREAM_HEAD(%rbx), %rbp
+1:  cmp     $-1, %rbp
     je      8f
-    imul    $S_SIZE, %r8, %r9
-    add     %rdi, %r9                      /* stream record */
-    mov     S_NEXT(%r9), %r8
-    cmpq    $NONE, S_ID(%r9)
+    mov     %rbp, %rdi
+    STREAM_PTR
+    mov     S_NEXT(%rax), %rbp
+    cmpq    $-1, S_ID(%rax)
     je      1b
-    mov     S_FLAGS(%r9), %r10
-    test    $(SF_RESET_SEND | SF_STOP_SEND), %r10d
+    mov     S_FLAGS(%rax), %rcx
+    test    $(SF_RESET_SEND | SF_STOP_SEND | SF_MSD | SF_FIN_LOST), %rcx
     jnz     7f
-    test    %rdx, %rdx
-    jz      4f
-    test    $SF_MSD, %r10d
-    jz      2f
-    test    $SF_RX_DONE, %r10d
+    testb   $0xFF, S_NLOST(%rax)
+    jnz     7f
+    mov     S_SENT(%rax), %rdx
+    cmp     S_WRITTEN(%rax), %rdx
+    jb      7f
+    test    $SF_FIN_WANT, %cl
+    jz      1b
+    test    $SF_FIN_SENT, %cl
     jz      7f
-2:  test    $SF_RESET, %r10d
-    jnz     1b
-    testb   $0xFF, S_NLOST(%r9)
-    jnz     7f
-    mov     S_SENT(%r9), %r11
-    cmp     S_WRITTEN(%r9), %r11
-    je      3f
-    ja      1b
-    cmp     S_TX_MAX(%r9), %r11
-    jae     1b
-    mov     C_TX_SENT(%rsi), %rax
-    cmp     C_TX_MAX(%rsi), %rax
-    jb      7f
     jmp     1b
-3:  test    $SF_FIN_LOST, %r10d
-    jnz     7f
-    jmp     5f
-4:  test    $(SF_MSD | SF_FIN_LOST), %r10d
-    jnz     7f
-    testb   $0xFF, S_NLOST(%r9)
-    jnz     7f
-    mov     S_SENT(%r9), %r11
-    cmp     S_WRITTEN(%r9), %r11
-    jb      7f
-5:  and     $(SF_FIN_WANT | SF_FIN_SENT), %r10d
-    cmp     $SF_FIN_WANT, %r10d
-    jne     1b
-7:  movq    $1, (%rcx)
-    xor     %eax, %eax
-    ret
-8:  movq    $0, (%rcx)
-    xor     %eax, %eax
-    ret
+7:  mov     $1, %eax
+    jmp     9f
+8:  xor     %eax, %eax
+9:  LEAVE   STREAM_PTR_LOCALS
 END_FUNCTION quic_app_pending
 
 /*
