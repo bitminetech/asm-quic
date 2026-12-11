@@ -1,4 +1,4 @@
-import Expected.QuicRingTidyRVPrefix
+import Proofs.QuicRingTidyRVObserve
 import Proofs.QuicRingTidyRV
 
 noncomputable section
@@ -69,5 +69,38 @@ theorem prefix_execution : PrefixExecutionExpected := by
     retirePrefixLoad grant2 (by decide) _ (decode2 s1 grant2.compressed) 16 rfl
       (r 14) .x14 id (by decide) rfl (fun _ => rfl)
   simp only [threeLoads, run_bind, step0, step1, step2, Bool.not_true, Bool.false_eq_true, if_false]
+
+theorem prefix_trace (c : Call) (entry : FullEntry c) :
+    Fetched c.base executePrefix (prefixEvents c) c.entry c.prefix := by
+  have step0 : (retireFetched executePrefix).run c.entry = .ok true c.first :=
+    retirePrefixLoad entry.cap (by decide) _ (decode0 c.entry entry.cap.compressed) 0 rfl
+      (r 12) .x12 id (by decide) rfl (fun _ => rfl)
+  have step1 : (retireFetched executePrefix).run c.first = .ok true c.second :=
+    retirePrefixLoad entry.head (by decide) _ (decode1 c.first entry.head.compressed) 8 rfl
+      (r 13) .x13 id (by decide) rfl (fun _ => rfl)
+  have step2 : (retireFetched executePrefix).run c.second =
+      .ok true c.prefix :=
+    retirePrefixLoad entry.count (by decide) _ (decode2 c.second entry.count.compressed) 16 rfl
+      (r 14) .x14 id (by decide) rfl (fun _ => rfl)
+  have baseZero : scanPC c.base 0 = c.base := BitVec.add_zero _
+  have p0 : c.entry.regs.get? .PC = some (scanPC c.base 0) := by
+    simpa only [baseZero] using entry.cap.atPC
+  have o0 : observe c.base c.entry = some (event c.base 0 (some (c.metadata + 0, 8)) none) := by
+    rw [observe_at p0 (by decide), baseZero]
+    change some (event c.base 0 (operand (prefixStage c.entry c.base) (r 10) 0) none) = _
+    rw [observe_register entry.cap.source]
+  have o1 : observe c.base c.first = some (event c.base 2 (some (c.metadata + 8, 8)) none) := by
+    rw [observe_at (i := 2) (base := c.base) entry.head.atPC (by decide)]
+    change some (event c.base 2 (operand (prefixStage c.first (c.base + 2)) (r 10) 8) none) = _
+    rw [observe_register entry.head.source]
+  have p2 : c.second.regs.get? .PC = some (scanPC c.base 4) := by
+    simpa only [BitVec.add_assoc, scanPC] using entry.count.atPC
+  have o2 : observe c.base c.second = some (event c.base 4 (some (c.metadata + 16, 8)) none) := by
+    rw [observe_at p2 (by decide)]
+    have pc : c.base + 2 + 2 = scanPC c.base 4 := by rw [BitVec.add_assoc]; rfl
+    have pointer := entry.count.source
+    rw [pc] at pointer
+    exact congrArg (fun v => some (event c.base 4 v none)) (observe_register pointer)
+  exact .next o0 step0 (.next o1 step1 (.next o2 step2 (.done _)))
 
 end Quic.RingTidy.RISCV64

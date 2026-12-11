@@ -1,4 +1,4 @@
-import Expected.QuicRingTidyRVSuffix
+import Proofs.QuicRingTidyRVObserve
 import Proofs.QuicRingTidyRV
 import Proofs.RISCV64WordRAM
 
@@ -96,7 +96,20 @@ private theorem return_to_link (s : RAMMachine) (target next : Address)
     permit_jump s target aligned compressed]
   rfl
 
-theorem suffix_execution : SuffixExecutionExpected := by
+private theorem suffix_steps :
+  ∀ (mapping : LinuxMapping) (s : RAMMachine)
+    (pc metadata head count headPhysical countPhysical target : Address),
+    let s0 := suffixStore s pc headPhysical head
+    let s1 := suffixStore s0 (pc + 2) countPhysical count
+    let s2 := suffixStatus s1 (pc + 2 + 2)
+    SuffixStoreGrant mapping s pc metadata 8 headPhysical head (r 13) 0xe514 0xe918 →
+    SuffixStoreGrant mapping s0 (pc + 2) metadata 16 countPhysical count (r 14) 0xe918 0x4501 →
+    SuffixFetchGrant mapping s1 (pc + 2 + 2) 0x4501 0x8082 →
+    SuffixReturnGrant mapping s2 (pc + 2 + 2 + 2) target →
+    (retireFetched executeSuffix).run s = .ok true s0 ∧
+    (retireFetched executeSuffix).run s0 = .ok true s1 ∧
+    (retireFetched executeSuffix).run s1 = .ok true s2 ∧
+    (retireFetched executeSuffix).run s2 = .ok true (suffixReturn s2 (pc + 2 + 2 + 2) target) := by
   intro mapping s pc metadata head count headPhysical countPhysical target s0 s1 s2 g0 g1 g2 g3
   let pc1 := pc + 2#64
   let pc2 := pc1 + 2#64
@@ -121,8 +134,53 @@ theorem suffix_execution : SuffixExecutionExpected := by
     retire_compressed executeSuffix 0x8082 _ pc3 target g3.code.atPC
       (fetchCompressed g3.code (by decide)) (decode18 s2 g3.code.compressed) effect3
       (read_put _ .nextPC _)
+  exact ⟨step0, step1, step2, step3⟩
+
+theorem suffix_execution : SuffixExecutionExpected := by
+  intro mapping s pc metadata head count headPhysical countPhysical target s0 s1 s2 g0 g1 g2 g3
+  obtain ⟨step0, step1, step2, step3⟩ :=
+    suffix_steps mapping s pc metadata head count headPhysical countPhysical target g0 g1 g2 g3
   simp only [storesAndReturn, run_bind, step0, step1, step2, step3, Bool.not_true,
     Bool.false_eq_true, if_false]
   rfl
+
+theorem suffix_trace (c : Call) (s : RAMMachine) :
+    SuffixStoreGrant c.mapping s c.exit c.metadata 8 c.headPhysical c.finalHead (r 13) 0xe514 0xe918 →
+    SuffixStoreGrant c.mapping (c.headStored s) (c.exit + 2) c.metadata 16
+      c.countPhysical c.finalCount (r 14) 0xe918 0x4501 →
+    SuffixFetchGrant c.mapping (c.countStored s) (c.exit + 2 + 2) 0x4501 0x8082 →
+    SuffixReturnGrant c.mapping (c.statusSet s) (c.exit + 2 + 2 + 2) c.target →
+    Fetched c.base executeSuffix (suffixEvents c) s (c.finished s) := by
+  intro g0 g1 g2 g3
+  obtain ⟨step0, step1, step2, step3⟩ := suffix_steps c.mapping s c.exit c.metadata
+    c.finalHead c.finalCount c.headPhysical c.countPhysical c.target g0 g1 g2 g3
+  have o0 : observe c.base s = some (event c.base 34 none (some (c.metadata + 8, 8))) := by
+    rw [observe_at (i := 34) (base := c.base) g0.code.atPC (by decide)]
+    exact congrArg (fun v => some (event c.base 34 none v)) (observe_register g0.pointer)
+  have pc1 : c.exit + 2 = scanPC c.base 36 := by
+    rw [Call.exit, scanPC, scanPC, BitVec.add_assoc]
+    rfl
+  have pc2 : c.exit + 2 + 2 = scanPC c.base 38 := by
+    rw [pc1, scanPC, scanPC, BitVec.add_assoc]
+    rfl
+  have pc3 : c.exit + 2 + 2 + 2 = scanPC c.base 40 := by
+    rw [pc2, scanPC, scanPC, BitVec.add_assoc]
+    rfl
+  have o1 : observe c.base (c.headStored s) = some (event c.base 36 none (some (c.metadata + 16, 8))) := by
+    have ip := g1.code.atPC
+    rw [pc1] at ip
+    rw [observe_at ip (by decide)]
+    have pointer := g1.pointer
+    rw [pc1] at pointer
+    exact congrArg (fun v => some (event c.base 36 none v)) (observe_register pointer)
+  have o2 : observe c.base (c.countStored s) = some (event c.base 38 none none) := by
+    have ip := g2.atPC
+    rw [pc2] at ip
+    exact observe_at ip (by decide)
+  have o3 : observe c.base (c.statusSet s) = some (event c.base 40 none none) := by
+    have ip := g3.code.atPC
+    rw [pc3] at ip
+    exact observe_at ip (by decide)
+  exact .next o0 step0 (.next o1 step1 (.next o2 step2 (.next o3 step3 (.done _))))
 
 end Quic.RingTidy.RISCV64

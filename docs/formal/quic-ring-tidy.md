@@ -20,7 +20,7 @@ specifies sent-packet tracking.
 | Encoded direct branch targets and displacement preservation by the admitted load map | [TargetsExpected and LoadedTargetExpected](../../lean/Expected/QuicRingTidyLinked.lean) | All seven linked profiles |
 | Actual instruction fetch, state transitions, termination, word effects, caller stack and register preservation, continuation and ordered data accesses | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyARM64.lean) | Linux, macOS and Windows ARM64 |
 | Actual x86 interpreter steps from the linked entry to return, word effects, core ABI, ordered data accesses and a bounded scan | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyX86.lean) | Linux, macOS and Windows x86-64 |
-| Two executions with equal public data have equal fetched PC and data-access sequences and equal continuations | [ARM64](../../lean/Expected/QuicRingTidyARM64Trace.lean) and [x86-64](../../lean/Expected/QuicRingTidyX86Trace.lean) | Linux, macOS and Windows on both ISAs |
+| Two executions with equal public data have equal fetched PC and data-access sequences and equal continuations | [ARM64](../../lean/Expected/QuicRingTidyARM64Trace.lean) [x86-64](../../lean/Expected/QuicRingTidyX86Trace.lean) and [RV64GC](../../lean/Expected/QuicRingTidyRVTrace.lean) | All seven linked profiles |
 | Pinned Sail fetch and decode at all 19 instruction boundaries under ordinary-RAM fetch grants | [FetchExpected and DecodeExpected](../../lean/Expected/QuicRingTidyRV.lean) | Linux RV64GC |
 | Three fetched metadata loads with register and PC effects | [PrefixExecutionExpected](../../lean/Expected/QuicRingTidyRVPrefix.lean) | Linux RV64GC, entry through offset 6 |
 | Fetched head and count stores, zero status and return to x1 | [SuffixExecutionExpected](../../lean/Expected/QuicRingTidyRVSuffix.lean) | Linux RV64GC, offset 34 through return |
@@ -46,8 +46,8 @@ metadata and slot info words, writable and code-separated head/count words,
 and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
-includes correspondence from the portable layout to modeled memory and
-RV64GC architectural trace noninterference, platform timing premises, caller composition and official CI.
+includes the observed access bounds against the caller leases, platform
+timing premises, caller composition and official CI.
 The `equal` column remains open on all profiles.
 
 ## Linked builds and tests
@@ -184,3 +184,15 @@ logs have SHA-256
 `d1877386d28325a8efbb52a68c4f56e008172eec5e17b3fc0d7b837b5cf9574d`,
 and `7d4172c5dcf606f02b72b3d9519e45a330589167779f12003c18784ea8a70bdf`,
 respectively.
+
+
+The RV64GC trace addition is `32923532997d98eeb8c4a2ed1e78425f5192fe8a`.
+Its independently sealed archive has SHA-256
+`9914514f6683d78e5fc568005694303dc762f65b80ad4b99b3853dd0bccc41df`.
+The theorem pairs the architectural fetch address and instruction width
+with the virtual data access at each actual Sail retirement. With equal
+public pointers, metadata, in-range live flags and continuation, the prefix,
+scan and return traces agree across two permitted executions. The replay
+checked 12 theorem statements, axiom audits, the independent linked byte
+image and eight fresh kernels. The log has SHA-256
+`db5008faccf7be45ae84f0ee1ab438a6255548f897963eefcfc8a3e6d34a5e02`.

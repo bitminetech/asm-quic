@@ -1,7 +1,7 @@
 #!/bin/sh
 # Arguments are Lean bin, RV64GC ISA oleans, the sealed shared and RV64GC
 # fetch, prefix, suffix and full archives, ByteOrder.lean, and the linked body.
-# The final argument is the sealed byte correspondence expected source tar.
+# The final arguments are the sealed byte correspondence and trace source tars.
 set -eu
 lean_bin=$1
 isa=$2
@@ -13,6 +13,7 @@ full=$7
 byteorder=$8
 image=$9
 byte_expected=${10}
+trace_expected=${11}
 root=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
 
 check_sha() {
@@ -28,6 +29,7 @@ check_sha "$full" 6ab4802e776a5841d9fd159043452458dcf9b5ce7d2dbcc0d3ca94df48d4d3
 check_sha "$byteorder" 79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd
 check_sha "$image" 1fa93899270d59d705eaa5de3f74b5389e35170f419f97230f74091f4004d83f
 check_sha "$byte_expected" 50bfd3556afbed47a5b803507f2fc9a2ee5974c0087dd7326fb14a884a9c733d
+check_sha "$trace_expected" 9914514f6683d78e5fc568005694303dc762f65b80ad4b99b3853dd0bccc41df
 scratch=$(mktemp -d)
 trap 'rm -rf "$scratch"' EXIT HUP INT TERM
 cd "$scratch"
@@ -37,6 +39,7 @@ tar -xf "$prefix"
 tar -xf "$suffix"
 tar -xf "$full"
 tar -xf "$byte_expected"
+tar -xf "$trace_expected"
 mkdir -p oleans/Expected oleans/Models oleans/Proofs oleans/Reference oleans/EthLib/Base lean/EthLib/Base
 cp "$byteorder" lean/EthLib/Base/ByteOrder.lean
 ln -s "$isa/Models/RISCV64LinuxRAM.olean" oleans/Models/RISCV64LinuxRAM.olean
@@ -67,19 +70,16 @@ cp "$root/lean/Proofs/QuicRingTidyRV.lean" Proofs/QuicRingTidyRV.lean
 compile Proofs/QuicRingTidyRV
 compile Models/QuicRingTidyRVPrefix
 compile Expected/QuicRingTidyRVPrefix
-cp "$root/lean/Proofs/QuicRingTidyRVPrefix.lean" Proofs/QuicRingTidyRVPrefix.lean
-compile Proofs/QuicRingTidyRVPrefix
 compile Models/RISCV64WordRAM
 compile Proofs/RISCV64StableRAM
 compile Proofs/RISCV64WordRAM
 compile Models/QuicRingTidyRVSuffix
 compile Expected/QuicRingTidyRVSuffix
-cp "$root/lean/Proofs/QuicRingTidyRVSuffix.lean" Proofs/QuicRingTidyRVSuffix.lean
-compile Proofs/QuicRingTidyRVSuffix
 compile Models/QuicRingTidyRVScan
 compile Expected/QuicRingTidyRVScan
 compile Expected/QuicRingTidyRVFull
-for name in QuicRingTidyRVScan QuicRingTidyRVFull; do
+compile Expected/QuicRingTidyRVTrace
+for name in QuicRingTidyRVObserve QuicRingTidyRVPrefix QuicRingTidyRVSuffix QuicRingTidyRVScan QuicRingTidyRVFull; do
     cp "$root/lean/Proofs/$name.lean" "Proofs/$name.lean"
     compile "Proofs/$name"
 done
@@ -103,6 +103,12 @@ example : ScanExecutionExpected := scan_execution
 example : FullExecutionExpected := full_execution
 example : LinkedFullExecutionExpected := linked_full_execution
 example : ByteCorrespondenceExpected := byte_correspondence
+example : ScanTraceExpected := scan_trace
+example : TraceExecutionExpected := trace_execution
+example : TraceNoninterferenceExpected := trace_noninterference
+#print axioms scan_trace
+#print axioms trace_execution
+#print axioms trace_noninterference
 #print axioms byte_correspondence
 #print axioms offsets_match
 #print axioms decode_image
@@ -122,7 +128,7 @@ from pathlib import Path
 
 output = Path("axioms.log").read_text()
 audits = re.findall(r"depends on axioms: \[([^]]*)\]", output)
-assert len(audits) + output.count("does not depend on any axioms") == 9, output
+assert len(audits) + output.count("does not depend on any axioms") == 12, output
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 for audit in audits:
     axioms = set(filter(None, map(str.strip, audit.split(","))))
@@ -132,6 +138,8 @@ cmp "$image" image.bin
 echo "Lean RV64GC byte image matches independent extraction"
 leanchecker Proofs.QuicRingTidyRV
 echo "Fresh kernel passed Proofs.QuicRingTidyRV"
+leanchecker Proofs.QuicRingTidyRVObserve
+echo "Fresh kernel passed Proofs.QuicRingTidyRVObserve"
 leanchecker Proofs.QuicRingTidyRVPrefix
 echo "Fresh kernel passed Proofs.QuicRingTidyRVPrefix"
 leanchecker Proofs.QuicRingTidyRVSuffix

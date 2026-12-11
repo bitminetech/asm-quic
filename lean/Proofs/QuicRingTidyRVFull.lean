@@ -39,8 +39,17 @@ private theorem storeOther (s : RAMMachine) (pc phys v : Address) (q : Register)
   rw [read_put_other _ .PC q _ notPC, patchRegs]
   exact read_put_other _ .nextPC q _ notNext
 
-theorem full_execution : FullExecutionExpected := by
-  intro c entry
+private theorem full_with_trace (c : Call) (entry : FullEntry c) :
+    ∃ steps afterScan after, c.run.run c.entry = .ok (some steps) after ∧
+      steps ≤ 13 * c.count.toNat + 15 ∧
+      after.regs.get? .PC = some c.target ∧
+      after.regs.get? .x10 = some 0 ∧
+      (∀ q, ¬ FullScratch q → after.regs.get? q = c.entry.regs.get? q) ∧
+      after.mem = (patchWord (patchWord c.entry c.headPhysical c.finalHead)
+        c.countPhysical c.finalCount).mem ∧
+      Fetched c.base executePrefix (prefixEvents c) c.entry c.prefix ∧
+      Fetched c.base executeScan c.scanEvents c.prefix afterScan ∧
+      Fetched c.base executeSuffix (suffixEvents c) afterScan after := by
   have loads := prefix_execution c.mapping c.entry c.base c.metadata entry.cap entry.head entry.count
   have self : ScanFrame c.prefix c.prefix := ⟨fun _ _ => rfl, rfl⟩
   have ip : c.prefix.regs.get? .PC = some (scanPC c.base 6) := by
@@ -63,15 +72,16 @@ theorem full_execution : FullExecutionExpected := by
     rw [prefixOther _ _ .x14 .x13 _ (by decide) (by decide) (by decide)]
     exact prefixValue _ _ .x13 _ (by decide)
   have count : c.prefix.regs.get? .x14 = some c.count := prefixValue _ _ .x14 _ (by decide)
-  obtain ⟨steps, afterScan, scanning, budget, frame, exitPC, endHead, endCount⟩ :=
-    scan_execution c.mapping c.prefix c.prefix c.base c.records c.capacity c.head c.count
+  obtain ⟨steps, afterScan, scanning, budget, frame, exitPC, endHead, endCount, observedScan⟩ :=
+    scan_trace c.mapping c.prefix c.prefix c.base c.records c.capacity c.head c.count
       entry.scan self ip ring cap head count entry.inside
   obtain ⟨writeHead, writeCount, status, ret⟩ := entry.suffix afterScan frame exitPC endHead endCount
   have returning := suffix_execution c.mapping afterScan c.exit c.metadata c.finalHead c.finalCount
     c.headPhysical c.countPhysical c.target writeHead writeCount status ret
   have enters : threeLoads.run c.entry = .ok true c.prefix := loads
   have exits : storesAndReturn.run afterScan = .ok true (c.finished afterScan) := returning
-  refine ⟨steps + 7, c.finished afterScan, ?_, by omega, ?_, ?_, ?_, ?_⟩
+  refine ⟨steps + 7, afterScan, c.finished afterScan, ?_, by omega, ?_, ?_, ?_, ?_,
+    prefix_trace c entry, observedScan, suffix_trace c afterScan writeHead writeCount status ret⟩
   · simp only [Call.run, run_bind, enters, scanning, exits, run_pure, Bool.not_true,
       Bool.false_eq_true, if_false, if_true]
   · exact read_put _ .PC _
@@ -102,6 +112,50 @@ theorem full_execution : FullExecutionExpected := by
     change (patchWord (prefixStage afterScan c.exit) c.headPhysical c.finalHead).mem = _
     apply patchCongr
     exact frame.2
+
+theorem full_execution : FullExecutionExpected := by
+  intro c entry
+  obtain ⟨steps, _, after, run, bound, ip, status, registers, memory, _⟩ := full_with_trace c entry
+  exact ⟨steps, after, run, bound, ip, status, registers, memory⟩
+
+theorem trace_execution : TraceExecutionExpected := by
+  intro c entry
+  obtain ⟨steps, afterScan, after, run, _, ip, _, _, _, prePath, scanPath, postPath⟩ :=
+    full_with_trace c entry
+  exact ⟨steps, afterScan, after, run, prePath, scanPath, postPath, ip⟩
+
+private theorem scanEvents_congr (base records : Address) (a b : Nat → Bool)
+    (capacity head count : Nat) (inside : head < capacity)
+    (equal : ∀ i, i < capacity → a i = b i) :
+    scanEvents base records a capacity head count = scanEvents base records b capacity head count := by
+  induction count generalizing head with
+  | zero => rfl
+  | succ count ih =>
+    have nextInside : advanceHead capacity head < capacity := by
+      unfold advanceHead
+      split <;> omega
+    simp only [scanEvents, equal head inside, ih _ nextInside]
+
+theorem trace_noninterference : TraceNoninterferenceExpected := by
+  intro c d cEntry dEntry eq
+  obtain ⟨base, metadata, records, target, capacity, head, count, live⟩ := eq
+  obtain ⟨_, leftScan, left, _, leftPrefix, leftLoop, leftSuffix, leftPC⟩ := trace_execution c cEntry
+  obtain ⟨_, rightScan, right, _, rightPrefix, rightLoop, rightSuffix, rightPC⟩ := trace_execution d dEntry
+  have pre : prefixEvents d = prefixEvents c := by simp only [prefixEvents, base, metadata]
+  have post : suffixEvents d = suffixEvents c := by simp only [suffixEvents, base, metadata]
+  rw [← records] at live
+  have loop : d.scanEvents = c.scanEvents := by
+    unfold Call.scanEvents
+    rw [← base, ← records, ← capacity, ← head, ← count]
+    exact scanEvents_congr c.base c.records (mappedLive d.mapping c.records)
+      (mappedLive c.mapping c.records) c.capacity.toNat c.head.toNat c.count.toNat cEntry.inside
+      (fun i hi => (live i hi).symm)
+  rw [pre] at rightPrefix
+  rw [loop] at rightLoop
+  rw [post] at rightSuffix
+  rw [← target] at rightPC
+  exact ⟨prefixEvents c, c.scanEvents, suffixEvents c, leftScan, rightScan, left, right,
+    leftPrefix, rightPrefix, leftLoop, rightLoop, leftSuffix, rightSuffix, leftPC, rightPC⟩
 
 theorem linked_full_execution : LinkedFullExecutionExpected := by
   intro load site c linked entry target grants

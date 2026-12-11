@@ -1,4 +1,4 @@
-import Expected.QuicRingTidyRVScan
+import Proofs.QuicRingTidyRVObserve
 import Proofs.QuicRingTidyReference
 import Proofs.QuicRingTidyRV
 
@@ -416,8 +416,13 @@ private theorem scanIteration_correct {mapping : LinuxMapping} {initial s : RAMM
       ScanFrame initial after ∧
       after.regs.get? .PC = some (scanPC base (if stop then 34 else 6)) ∧
       after.regs.get? .x13 = some (if stop then head else if wraps then 0 else head + 1) ∧
-      after.regs.get? .x14 = some (if stop then count else count + (-1)) := by
+      after.regs.get? .x14 = some (if stop then count else count + (-1)) ∧
+      Fetched base executeScan
+        (if count == 0 then [event base 6 none none] else
+          probeEvents base ((head <<< 7) + ring) ++ if live then [] else retireEvents base wraps)
+        s after := by
   intro live stop wraps steps
+  have o0 : observe base s = some (event base 6 none none) := observe_at pc (by decide)
   have step0 := count_guard g ram pc count atCount
   by_cases zero : count == 0
   · have empty : count = 0 := eq_of_beq zero
@@ -430,12 +435,14 @@ private theorem scanIteration_correct {mapping : LinuxMapping} {initial s : RAMM
       simp only [scanRetire, run_bind, step, if_true, run_pure]
     have afterHead := (branchOther base s 6 2 34 true .x13 (by decide) (by decide)).trans atHead
     have afterCount := (branchOther base s 6 2 34 true .x14 (by decide) (by decide)).trans atCount
-    refine ⟨after, ?_, branchFrame base 6 2 34 ram true, ?_, ?_, ?_⟩
+    refine ⟨after, ?_, branchFrame base 6 2 34 ram true, ?_, ?_, ?_, ?_⟩
     · simp only [scanIteration, run_bind, run_pure, enter, archPC _ _ afterPC, stop, steps,
         zero, Bool.true_or, Bool.not_true, beq_self_eq_true, Bool.false_eq_true, if_true, if_false]
     · simpa [stop, zero, empty] using afterPC
     · simpa [stop, zero, empty] using afterHead
     · simpa [stop, zero, empty] using afterCount
+    · simp only [zero, if_true]
+      exact .next o0 step (.done _)
   · have nonzero : (count == 0) = false := Bool.eq_false_iff.mpr zero
     let s0 := scanBranch base s 6 2 34 false
     let s1 := scanWrite base s0 8 4 .x15 (head <<< 7)
@@ -491,14 +498,32 @@ private theorem scanIteration_correct {mapping : LinuxMapping} {initial s : RAMM
       simp only [scanRetire, run_bind, k0, if_true, run_pure]
     have startPC : (get_arch_pc ()).run s0 = .ok (scanPC base 8) s0 := archPC _ _ p0
     have falls : (scanPC base 8 == scanPC base 34) = false := code_ne base 8 34 (by decide)
+    have o1 : observe base s0 = some (event base 8 none none) := observe_at p0 (by decide)
+    have o2 : observe base s1 = some (event base 12 none none) := observe_at p1 (by decide)
+    have o4 : observe base s3 = some (event base 16 none none) := observe_at p3 (by decide)
+    have o5 : observe base s4 = some (event base 18 none none) := observe_at p4 (by decide)
+    have o6 : observe base s5 = some (event base 20 none none) := observe_at p5 (by decide)
+    have o3 : observe base s2 = some (event base 14 (some ((head <<< 7) + ring + 16, 8)) none) := by
+      rw [observe_at p2 (by decide)]
+      let stage := put s2 .nextPC (scanPC base 14 + 2)
+      have atReg : stage.regs.get? .x15 = some ((head <<< 7) + ring) :=
+        (read_put_other s2 .nextPC .x15 _ (by decide)).trans
+          (writeReg base s1 12 2 .x15 _ (by decide))
+      change some (event base 14 (operand stage (r 15) 16) none) = _
+      rw [observe_register (readX15 stage _ atReg)]
+    have observedProbe : Fetched base executeScan (probeEvents base ((head <<< 7) + ring)) s s6 :=
+      .next o0 k0 (.next o1 k1 (.next o2 k2 (.next o3 k3 (.next o4 k4
+        (.next o5 k5 (.next o6 k6 (.done _)))))))
     by_cases isLive : live
     · have exitPC : s6.regs.get? .PC = some (scanPC base 34) := by simpa only [isLive, if_true] using p6
-      refine ⟨s6, ?_, f6, ?_, ?_, ?_⟩
+      refine ⟨s6, ?_, f6, ?_, ?_, ?_, ?_⟩
       · simp only [scanIteration, run_bind, run_pure, enter, startPC, falls, probe, archPC _ _ exitPC,
           stop, steps, nonzero, isLive, Bool.false_or, Bool.not_true, beq_self_eq_true, Bool.false_eq_true, if_true, if_false]
       · simpa only [stop, nonzero, isLive, Bool.false_or, if_true] using exitPC
       · simpa only [stop, nonzero, isLive, Bool.false_or, if_true] using h6
       · simpa only [stop, nonzero, isLive, Bool.false_or, if_true] using c6
+      · simpa only [nonzero, isLive, Bool.false_eq_true, if_false, if_true, List.append_nil]
+          using observedProbe
     · have dead : live = false := Bool.eq_false_iff.mpr isLive
       have retirePC : s6.regs.get? .PC = some (scanPC base 22) := by
         simpa only [dead, Bool.false_eq_true, if_false] using p6
@@ -530,6 +555,9 @@ private theorem scanIteration_correct {mapping : LinuxMapping} {initial s : RAMM
       have retirement : (scanRetire 3).run s6 = .ok true s9 := by
         simp only [scanRetire, run_bind, k7, k8, k9, if_true, run_pure]
       have deadFalls := code_ne base 22 34 (by decide)
+      have o7 : observe base s6 = some (event base 22 none none) := observe_at retirePC (by decide)
+      have o8 : observe base s7 = some (event base 24 none none) := observe_at p7 (by decide)
+      have o9 : observe base s8 = some (event base 26 none none) := observe_at p8 (by decide)
       by_cases wrap : wraps
       · have resetPC : s9.regs.get? .PC = some (scanPC base 30) := by simpa [wrap] using p9
         let s10 := scanWrite base s9 30 2 .x13 0
@@ -541,7 +569,7 @@ private theorem scanIteration_correct {mapping : LinuxMapping} {initial s : RAMM
         have tail : (scanRetire 2).run s9 = .ok true after := by
           simp only [scanRetire, run_bind, k10, k11, if_true, run_pure]
         have jumpFalls := code_ne base 30 6 (by decide)
-        refine ⟨after, ?_, branchFrame base 32 2 6 f10 true, ?_, ?_, ?_⟩
+        refine ⟨after, ?_, branchFrame base 32 2 6 f10 true, ?_, ?_, ?_, ?_⟩
         · simp only [scanIteration, run_bind, run_pure, enter, startPC, falls, probe, archPC _ _ retirePC,
             deadFalls, retirement, archPC _ _ resetPC, jumpFalls, tail, stop, steps, nonzero, dead, wrap, Bool.false_or, Bool.not_true, beq_self_eq_true, Bool.false_eq_true, if_true, if_false]
         · simpa only [stop, nonzero, dead, Bool.false_or, Bool.false_eq_true, if_false] using scanBranchPC base s10 32 2 6 true
@@ -551,14 +579,21 @@ private theorem scanIteration_correct {mapping : LinuxMapping} {initial s : RAMM
         · simp only [stop, nonzero, dead, Bool.false_or, Bool.false_eq_true, if_false]
           exact (branchOther base s10 32 2 6 true .x14 (by decide) (by decide)).trans
             ((writeOther base s9 30 2 .x14 .x13 0 (by decide) (by decide) (by decide)).trans c9)
+        · have o10 : observe base s9 = some (event base 30 none none) := observe_at resetPC (by decide)
+          have o11 : observe base s10 = some (event base 32 none none) := observe_at p10 (by decide)
+          simp only [nonzero, dead, wrap, Bool.false_eq_true, if_false, retireEvents, if_true]
+          exact fetchedAppend observedProbe
+            (.next o7 k7 (.next o8 k8 (.next o9 k9 (.next o10 k10 (.next o11 k11 (.done _))))))
       · have noWrap : wraps = false := Bool.eq_false_iff.mpr wrap
         have loopPC : s9.regs.get? .PC = some (scanPC base 6) := by simpa [noWrap] using p9
-        refine ⟨s9, ?_, f9, ?_, ?_, ?_⟩
+        refine ⟨s9, ?_, f9, ?_, ?_, ?_, ?_⟩
         · simp only [scanIteration, run_bind, run_pure, enter, startPC, falls, probe, archPC _ _ retirePC,
             deadFalls, retirement, archPC _ _ loopPC, stop, steps, nonzero, dead, noWrap, Bool.false_or, Bool.not_true, beq_self_eq_true, Bool.false_eq_true, if_true, if_false]
         · simpa only [stop, nonzero, dead, Bool.false_or, Bool.false_eq_true, if_false] using loopPC
         · simpa only [stop, nonzero, dead, noWrap, Bool.false_or, Bool.false_eq_true, if_false] using h9
         · simpa only [stop, nonzero, dead, Bool.false_or, Bool.false_eq_true, if_false] using c9
+        · simp only [nonzero, dead, noWrap, Bool.false_eq_true, if_false, retireEvents, List.append_nil]
+          exact fetchedAppend observedProbe (.next o7 k7 (.next o8 k8 (.next o9 k9 (.done _))))
 
 private theorem headIncrement (head capacity : Address) (valid : head.toNat < capacity.toNat) :
     (head + 1#64).toNat = head.toNat + 1 := by
@@ -586,23 +621,26 @@ private theorem loop_correct (mapping : LinuxMapping) (initial : RAMMachine)
       steps ≤ 12 * n + 7 ∧ ScanFrame initial after ∧
       after.regs.get? .PC = some (scanPC base 34) ∧
       after.regs.get? .x13 = some (BitVec.ofNat 64 result.1) ∧
-      after.regs.get? .x14 = some (BitVec.ofNat 64 result.2.1) := by
+      after.regs.get? .x14 = some (BitVec.ofNat 64 result.2.1) ∧
+      Fetched base executeScan (scanEvents base ring (mappedLive mapping ring) capacity.toNat head.toNat n)
+        s after := by
   induction n generalizing s head count with
   | zero =>
     intro result
-    obtain ⟨after, step, frame, ip, h, c⟩ :=
+    obtain ⟨after, step, frame, ip, h, c, observed⟩ :=
       scanIteration_correct g ram pc head count atRing atCap atHead atCount inside
     have empty : count = 0 := BitVec.eq_of_toNat_eq countNat
     have step' : (scanIteration base).run s = .ok (.done 1) after := by simpa [empty] using step
     have loop : (scanLoop base 1).run s = .ok (some 1) after := by
       simp only [scanLoop, run_bind, step', run_pure]
-    refine ⟨1, after, loop, by decide, frame, ?_, ?_, ?_⟩
+    refine ⟨1, after, loop, by decide, frame, ?_, ?_, ?_, ?_⟩
     · simpa [empty] using ip
     · simpa [empty, result, scan, BitVec.ofNat_toNat] using h
     · simpa [empty, result, scan] using c
+    · simpa only [empty, beq_self_eq_true, if_true, scanEvents] using observed
   | succ n ih =>
     intro result
-    obtain ⟨after, step, frame, ip, h, c⟩ :=
+    obtain ⟨after, step, frame, ip, h, c, observed⟩ :=
       scanIteration_correct g ram pc head count atRing atCap atHead atCount inside
     have nonzero : (count == 0) = false := by
       apply beq_eq_false_iff_ne.mpr
@@ -618,12 +656,14 @@ private theorem loop_correct (mapping : LinuxMapping) (initial : RAMMachine)
       have loop : (scanLoop base (n + 1 + 1)).run s = .ok (some 7) after := by
         simp only [scanLoop, run_bind, step', run_pure]
       have scanAlive : mappedLive mapping ring head.toNat = true := alive
-      refine ⟨7, after, loop, by omega, frame, ?_, ?_, ?_⟩
+      refine ⟨7, after, loop, by omega, frame, ?_, ?_, ?_, ?_⟩
       · simpa only [nonzero, liveEq, alive, Bool.false_or, if_true] using ip
       · simpa only [nonzero, liveEq, alive, Bool.false_or, if_true, result, scan, scanAlive, BitVec.ofNat_toNat] using h
       · have countEq : (BitVec.ofNat 64 (n + 1)) = count := by
           rw [← countNat, BitVec.ofNat_toNat, BitVec.setWidth_eq]
         simpa only [nonzero, liveEq, alive, Bool.false_or, if_true, result, scan, scanAlive, countEq] using c
+      · simpa only [nonzero, liveEq, alive, scanAlive, scanEvents, Bool.false_eq_true, if_false, if_true,
+          BitVec.ofNat_toNat, BitVec.setWidth_eq] using observed
     · have dead : live = false := Bool.eq_false_iff.mpr alive
       let wraps := (head + 1#64) == capacity
       let head' : Address := if wraps then 0 else head + 1
@@ -654,26 +694,45 @@ private theorem loop_correct (mapping : LinuxMapping) (initial : RAMMachine)
         rw [headNat]
         unfold advanceHead
         split <;> omega
-      obtain ⟨tail, final, run, budget, finalFrame, finalPC, finalHead, finalCount⟩ :=
+      obtain ⟨tail, final, run, budget, finalFrame, finalPC, finalHead, finalCount, finalObserved⟩ :=
         ih after head' count' (countDecrement count n countNat) frame pc' ring' cap' h' c' inside'
       have loop : (scanLoop base (n + 1 + 1)).run s = .ok (some (work + tail)) final := by
         rw [scanLoop]
         simp only [run_bind, step', run, run_pure, Option.map_some]
       have workBound : work ≤ 12 := by unfold work; split <;> decide
       have scanDead : mappedLive mapping ring head.toNat = false := dead
-      refine ⟨work + tail, final, loop, by omega, finalFrame, finalPC, ?_, ?_⟩
+      refine ⟨work + tail, final, loop, by omega, finalFrame, finalPC, ?_, ?_, ?_⟩
       · simpa only [result, scan, scanDead, Bool.false_eq_true, if_false, headNat] using finalHead
       · simpa only [result, scan, scanDead, Bool.false_eq_true, if_false, headNat] using finalCount
 
-theorem scan_execution : ScanExecutionExpected := by
+      · have wrapNat : (head + 1#64 == capacity) = (head.toNat + 1 == capacity.toNat) := by
+          rw [← headIncrement head capacity inside]
+          by_cases equal : head + 1#64 = capacity
+          · simp only [equal, beq_self_eq_true]
+          · have unequalNat : (head + 1#64).toNat ≠ capacity.toNat :=
+              fun h => equal (BitVec.eq_of_toNat_eq h)
+            rw [beq_eq_false_iff_ne.mpr equal, beq_eq_false_iff_ne.mpr unequalNat]
+        simp only [scanEvents, scanDead, Bool.false_eq_true, if_false, ← headNat,
+          BitVec.ofNat_toNat, BitVec.setWidth_eq, ← wrapNat, ← List.append_assoc]
+        exact fetchedAppend
+          (by simpa only [nonzero, liveEq, dead, Bool.false_eq_true, if_false] using observed)
+          finalObserved
+
+theorem scan_trace : ScanTraceExpected := by
   intro mapping initial s base ring capacity head count g ram pc atRing atCap atHead atCount inside refHead refCount
-  obtain ⟨steps, after, run, bound, frame, endPC, endHead, endCount⟩ :=
+  obtain ⟨steps, after, run, bound, frame, endPC, endHead, endCount, observed⟩ :=
     loop_correct mapping initial base ring capacity g count.toNat s head count rfl ram pc
       atRing atCap atHead atCount inside
   obtain ⟨headRef, countRef, _⟩ :=
     scan_matches_reference (mappedLive mapping ring) capacity.toNat head.toNat count.toNat inside
   rw [headRef] at endHead
   rw [countRef] at endCount
+  exact ⟨steps, after, run, bound, frame, endPC, endHead, endCount, observed⟩
+
+theorem scan_execution : ScanExecutionExpected := by
+  intro mapping initial s base ring capacity head count g ram pc atRing atCap atHead atCount inside refHead refCount
+  obtain ⟨steps, after, run, bound, frame, endPC, endHead, endCount, _⟩ :=
+    scan_trace mapping initial s base ring capacity head count g ram pc atRing atCap atHead atCount inside
   exact ⟨steps, after, run, bound, frame, endPC, endHead, endCount⟩
 
 end Quic.RingTidy.RISCV64
