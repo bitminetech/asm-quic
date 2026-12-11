@@ -1,4 +1,4 @@
-import Expected.QuicSetLossTimerARM64ProbeIteration
+import Expected.QuicSetLossTimerARM64ProbeSchedule
 import Proofs.QuicSetLossTimerARM64LossIteration
 import Proofs.QuicSetLossTimerARM64Eligibility
 import Proofs.QuicSetLossTimerARM64ProbeCall
@@ -87,10 +87,14 @@ private theorem deadlineBound (path : ProbeCall) (base origin period : Word) :
   dsimp only
   split <;> split <;> simp
 
-theorem probe_iteration_equal : ProbeIterationExpected := by
+theorem public_period_trace (base : Word) (s : State) :
+    Quic.PTOPeriod.ARM64.fullTrace base s =
+      publicFullTrace base (ptr s 0) (ptr s 1) (ptr s 2) (Quic.PTOPeriod.ARM64.inputs s) := rfl
+
+theorem probe_iteration_schedule_equal : ProbeIterationScheduleExpected := by
   intro base s entry
-  obtain ⟨start, ret, call, leaf, pc, running, stack, mem, _, conn, index, min, _⟩ :=
-    lookup_equal .probe base s entry.toLookupEntry
+  obtain ⟨start, ret, call, leaf, pc, running, stack, mem, _, conn, index, min, _, indexAddress, outAddress⟩ :=
+    lookup_pointers_equal .probe base s entry.toLookupEntry
   have small : (ptr s 20).toNat < 3 := entry.validIndex
   have timer : HasImage base (lookupMemory s) :=
     imageAfter entry.timerImage entry.indexTimerCode entry.outputTimerCode
@@ -141,6 +145,22 @@ theorem probe_iteration_equal : ProbeIterationExpected := by
   have tested : LinkedFetched base s trace u := by
     have h := LinkedFetched.timer call (LinkedFetched.space leaf (LinkedFetched.timer tests (.done u)))
     simpa only [List.append_assoc, List.append_nil, trace] using h
+  have eligibilityEvents : eligibilityTrace base ret =
+      publicEligibility base s.sp (ptr s 19) (probeSpace s)
+        (s.mem.read64 (probeSpace s + spaceFlightOffset)) (ptr s 20)
+        (s.mem.read64 (ptr s 19 + flagsOffset)) := by
+    have choice : probeEligible ret = probeCanRun s := propext eligible
+    unfold eligibilityTrace publicEligibility
+    rw [flightValue, flightAddr, flagsAddr, stack, index]
+    simp only [choice, probeCanRun]
+  have traceEq : trace = publicLookup .probe base s.sp ++ stackSpaceTrace base s.sp ++
+      publicEligibility base s.sp (ptr s 19) (probeSpace s)
+        (s.mem.read64 (probeSpace s + spaceFlightOffset)) (ptr s 20)
+        (s.mem.read64 (ptr s 19 + flagsOffset)) := by
+    unfold trace
+    rw [show (spaceTrace (spaceBase base) start).map asEvent = stackSpaceTrace base s.sp from
+      stack_space_trace base s.sp start indexAddress outAddress, eligibilityEvents]
+    rfl
   have traceBound : trace.length ≤ 24 := by
     have pre : (lookupTrace .probe base s).length = 5 := rfl
     have next : ((spaceTrace (spaceBase base) start).map asEvent).length = 7 := rfl
@@ -207,8 +227,9 @@ theorem probe_iteration_equal : ProbeIterationExpected := by
       · rw [origin]; exact r _ entry.sentReadable
       · rw [uStack']; exact originSep 48 (by decide)
       · rw [uStack']; exact originSep 56 (by decide)
-    obtain ⟨ptoStart, ptoRet, due, timerCall, _, ptoLeaf, after, duePC, dueRunning, dueStack,
-      dueMem, deadlineWord, maintained, ptoLength⟩ := probe_call_equal .inFlight base u probeEntry
+    obtain ⟨ptoStart, ptoRet, due, timerCall, arguments, ptoLeaf, after, duePC, dueRunning, dueStack,
+      dueMem, deadlineWord, maintained, ptoLength, ptoConn, ptoInput, ptoOutput, ptoStack, ptoStatus, ptoOrigin⟩ :=
+      probe_access_equal .inFlight base u probeEntry
     have wordInputs : periodInputs u = probeWord s := by
       unfold periodInputs probeWord
       rw [connArg', indexArg', uMem']
@@ -262,9 +283,24 @@ theorem probe_iteration_equal : ProbeIterationExpected := by
          (computedDeadlineTrace .inFlight base (u.mem.read64 (originAddress .inFlight u))
             (probePeriod u)).length) + 5 ≤ 47
       omega
-    refine ⟨trace ++ tail, t, tested.append ran, ?_, endPC, endStatus,
+    have periodEvents : periodReturnTrace .inFlight base ptoRet =
+        publicPeriodReturn .inFlight base s.sp (Quic.PTOPeriod.result (probeWord s)).1 := by
+      simp only [periodReturnTrace, publicPeriodReturn, ptoStack, ptoStatus, uStack', wordInputs]
+    have originEvents : originTrace .inFlight base ptoRet =
+        publicOrigin .inFlight base s.sp (probeSpace s + spaceSentOffset) := by
+      simp only [originTrace, publicOrigin, ptoOrigin, origin]
+    have leafEvents : Quic.PTOPeriod.ARM64.fullTrace (ptoBase base) ptoStart =
+        publicFullTrace (ptoBase base) (ptr s 19) (s.sp + 48) (s.sp + 56) (probeWord s) := by
+      rw [public_period_trace, ptoConn, ptoInput, ptoOutput, uStack', connArg', arguments, wordInputs]
+    have allEvents : trace ++ tail = publicProbeIteration base s := by
+      have callEvents : periodCallTrace .inFlight base u = publicPeriodCall .inFlight base s.sp := by
+        simp only [periodCallTrace, publicPeriodCall, uStack']
+      simp only [traceEq, tail, continuation, callEvents, leafEvents, periodEvents, originEvents,
+        originValue, periodValue, publicProbeIteration, if_pos chooseProbe, publicProbeCompute,
+        List.append_assoc]
+    refine ⟨t, allEvents ▸ tested.append ran, ?_, endPC, endStatus,
       endSP.trans (dueStack.trans uStack'), ?_, endIndex, ?_, endMem.trans memoryEq⟩
-    · rw [List.length_append]
+    · rw [← allEvents, List.length_append]
       omega
     · exact (endRegs 19 (by decide) (by decide)).trans ((maintained 19 (by decide) (by decide)).trans uConn)
     · rw [probeIterationCandidate, if_pos chooseProbe]
@@ -277,13 +313,20 @@ theorem probe_iteration_equal : ProbeIterationExpected := by
     let tail : List Event := [60,61,62].map fun n => (addr base n, [], [])
     have ran : LinkedFetched base u tail t := by
       simpa only [List.append_nil] using LinkedFetched.timer next (.done t)
-    refine ⟨trace ++ tail, t, tested.append ran, ?_, endPC, endStatus, endSP.trans uStack',
+    have allEvents : trace ++ tail = publicProbeIteration base s := by
+      simp only [traceEq, tail, publicProbeIteration, if_neg chooseProbe]
+    refine ⟨t, allEvents ▸ tested.append ran, ?_, endPC, endStatus, endSP.trans uStack',
       (keepRegs 19 (by decide)).trans uConn, endIndex, ?_, ?_⟩
     · have len : tail.length = 3 := rfl
-      rw [List.length_append, len]
+      rw [← allEvents, List.length_append, len]
       omega
     · rw [probeIterationCandidate, if_neg chooseProbe, keepRegs 21 (by decide), uMin]
     · rw [probeIterationMemory, if_neg chooseProbe]
       exact endMem.trans uMem'
+
+theorem probe_iteration_equal : ProbeIterationExpected := by
+  intro base s entry
+  obtain ⟨t, run, rest⟩ := probe_iteration_schedule_equal base s entry
+  exact ⟨_, t, run, rest⟩
 
 end Quic.SetLossTimer.ARM64
