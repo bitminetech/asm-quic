@@ -157,7 +157,7 @@ private theorem iterationFetch {base : Word} {stage : Fin 3} {s : State} (i : Fi
   have decoded := iterationDecoded stage i
   rwa [getElem!_pos words (copyHead stage + i.val) index] at decoded
 
-private theorem copyImage {base : Word} {m : Memory} {dst : Word} (value : BitVec 8)
+theorem copyImage {base : Word} {m : Memory} {dst : Word} (value : BitVec 8)
     (image : HasImage base m) (apartCode : ∀ k, k < 400 → base + BitVec.ofNat 64 k ≠ dst) :
     HasImage base (m.write8 dst value) := by
   intro i
