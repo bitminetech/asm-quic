@@ -541,10 +541,10 @@ private theorem prefixState (base : Word) (s : State) (e : Entry base s) :
 theorem prefix_equal : PrefixExpected :=
   fun base s e => ⟨stateAt base s 9, prefixState base s e⟩
 
-theorem prepared (base : Word) (s : State) (e : Entry base s) :
-    ∃ t, PreparedPrefix base s t := by
-  obtain ⟨steps, memory, stack, _, _, output, _, link, call, inputs⟩ := prefixState base s e
-  refine ⟨stateAt base s 9, steps, memory, stack, output, link, call, inputs, ?_, rfl⟩
+theorem prepared_ready (base : Word) (s : State) (e : Entry base s) :
+    ∃ t, (ptr t 0 = ptr s 0 ∧ ptr t 1 = stackBase s + 32) ∧ PreparedPrefix base s t := by
+  obtain ⟨steps, memory, stack, conn, space, output, _, link, call, inputs⟩ := prefixState base s e
+  refine ⟨stateAt base s 9, ⟨conn, space⟩, steps, memory, stack, output, link, call, inputs, ?_, rfl⟩
   intro r low high
   have disjoint : r ≠ 1#5 ∧ r ≠ 2#5 ∧ r ≠ 9#5 ∧ r ≠ 29#5 ∧ r ≠ 30#5 := by
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
@@ -555,5 +555,10 @@ theorem prepared (base : Word) (s : State) (e : Entry base s) :
     · intro eq; subst r; exact (by decide : ¬_ < 29) high
   simp [stateAt, ptr, State.readReg64, State.setPC, State.setMem, State.writeReg64, RegFile.read,
     RegFile.write, disjoint.1, disjoint.2.1, disjoint.2.2.1, disjoint.2.2.2.1, disjoint.2.2.2.2]
+
+theorem prepared (base : Word) (s : State) (e : Entry base s) :
+    ∃ t, PreparedPrefix base s t := by
+  obtain ⟨t, _, prep⟩ := prepared_ready base s e
+  exact ⟨t, prep⟩
 
 end Quic.CloseTimer.ARM64

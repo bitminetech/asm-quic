@@ -364,7 +364,16 @@ private theorem preparedCount (base : Word) (s : Cpu) (r w x : Word → Prop) (e
   exact (stableWord _ _ _ _ h).trans (read_write_word _ _ _)
 
 
-theorem prefix_equal : PrefixExpected := by
+theorem prefix_ready :
+    ∀ base s r w x, Entry base s r w x →
+      ∃ t, Fetched base s (prefixTrace base s) t ∧ t.mem = preparedMemory base s ∧
+        t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = stackBase s + 24 ∧
+        t.regs.rdx = stackBase s + 32 ∧ t.regs.rsp = stackBase s ∧
+        Quic.PTOPeriod.X86_64.Entry (ptoBase base) t r w x ∧
+        Quic.PTOPeriod.X86_64.PeriodIO t r ∧ Quic.PTOPeriod.X86_64.inputs t = ptoInputs s ∧
+        t.mem.readSize .q t.regs.rsp = continuation base ∧
+        Quic.PTOPeriod.X86_64.nonvolatile t = Quic.PTOPeriod.X86_64.nonvolatile s ∧
+        Quic.PTOPeriod.X86_64.ambient t = Quic.PTOPeriod.X86_64.ambient s := by
   intro base s r w x e
   let t := atPrefix base s 8
   let f := stackBase s
@@ -437,7 +446,13 @@ theorem prefix_equal : PrefixExpected := by
     rw [ha, hb, hc, hd, he]
   have inputs : Quic.PTOPeriod.X86_64.inputs t = ptoInputs s :=
     pack _ _ _ _ _ _ _ _ _ _ inputSpace inputSmooth inputVariance inputDelay inputCount
-  exact ⟨t, prefixExec base s r w x e, rfl, rfl, rfl, rfl, leaf, io, inputs, returnValue, rfl, rfl⟩
+  exact ⟨t, prefixExec base s r w x e, rfl, rfl, rfl, rfl, rfl, leaf, io, inputs, returnValue, rfl, rfl⟩
+
+theorem prefix_equal : PrefixExpected := by
+  intro base s r w x e
+  obtain ⟨t, trace, mem, conn, _, out, stack, leaf, io, inputs, address, saved, ambient⟩ :=
+    prefix_ready base s r w x e
+  exact ⟨t, trace, mem, conn, out, stack, leaf, io, inputs, address, saved, ambient⟩
 
 #print axioms Quic.CloseTimer.X86_64.prefix_equal
 

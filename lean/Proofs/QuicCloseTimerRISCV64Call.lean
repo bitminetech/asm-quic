@@ -283,7 +283,20 @@ private theorem leafInputs (p : Placement) (c : Call) (s : RAMMachine) (e : Entr
     rw [ha, hb, hc, hd, he]
   exact pack _ _ _ _ _ _ _ _ _ _ space smooth variance delay count
 
-theorem through_call_equal : ThroughCallExpected := by
+theorem through_call_ready :
+  ∀ p c, Entry p c → LeafRAM p c →
+    ∃ (ctx : PTOContext) (resumed : RAMMachine) (trace : List Event),
+      Fetched c.base c.initial (prefixTrace c) ctx.p.entry ∧
+      Quic.PTOPeriod.RISCV64.FetchedFull (ptoBase c) ctx.p.entry
+        (Quic.PTOPeriod.RISCV64.fullTrace ctx) resumed ∧
+      ctx.p.base = ptoBase c ∧ ctx.p.target = continuation c ∧
+      Quic.PTOPeriod.RISCV64.inputs ctx.toContext = ptoInputs p c ∧
+      trace = prefixTrace c ++ Quic.PTOPeriod.RISCV64.fullTrace ctx ∧ trace.length ≤ 41 ∧
+      resumed.regs.get? .PC = some (continuation c) ∧ resumed.regs.get? .x2 = some (frameBase c) ∧
+      resumed.regs.get? .x10 = some (Quic.PTOPeriod.result (ptoInputs p c)).1 ∧
+      resumed.mem = (throughCallMemory p c).mem ∧ Frame p c resumed ∧
+      ctx.p.conn = c.conn ∧ ctx.p.spacePtr = slot c 3 ∧ ctx.p.outPtr = slot c 4 ∧
+      Nonempty (Quic.PTOPeriod.RISCV64.OutputRAM ctx) := by
   intro p c e ram
   obtain ⟨s, front, mem, frame, pc, ra, sp, conn, space, out⟩ := prefix_equal p c e
   let pre : Prepared p c s := ⟨mem, frame, pc, ra, sp, conn, space, out⟩
@@ -319,13 +332,19 @@ theorem through_call_equal : ThroughCallExpected := by
       | none => exact frame.2 i outside
       | some period =>
         exact (frameWord e frame (slot c 4) period (stackLoc c 4 (by decide))).2 i outside
-  refine ⟨leaf, resumed, _, front, retired, rfl, rfl, words, rfl, ?_, next, ?_, ?_, returnedMem, resumeFrame⟩
+  refine ⟨leaf, resumed, _, front, retired, rfl, rfl, words, rfl, ?_, next, ?_, ?_, returnedMem, resumeFrame, rfl, rfl, rfl, ⟨destination⟩⟩
   · rw [List.length_append]
     change 11 + (Quic.PTOPeriod.RISCV64.fullTrace leaf).length ≤ 41
     omega
   · exact (keep .x2 (by unfold Quic.PTOPeriod.RISCV64.Preserved; decide)).trans sp
   · have inputEq : Quic.PTOPeriod.RISCV64.inputs leaf.toContext = ptoInputs p c := words
     exact status.trans (congrArg (fun input => some (Quic.PTOPeriod.result input).1) inputEq)
+
+theorem through_call_equal : ThroughCallExpected := by
+  intro p c e ram
+  obtain ⟨ctx, resumed, trace, a, b, d, f, g, h, i, j, k, l, m, n, _⟩ :=
+    through_call_ready p c e ram
+  exact ⟨ctx, resumed, trace, a, b, d, f, g, h, i, j, k, l, m, n⟩
 
 #print axioms Quic.CloseTimer.RISCV64.through_call_equal
 
