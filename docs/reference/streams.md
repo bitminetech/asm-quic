@@ -164,6 +164,26 @@ quic_stream_find(state, head, id, offset) -> status
 
 The [Lean reference](../../lean/Reference/QuicStreamFind.lean) uses head-to-tail slot order from the requirements and the layout in `include/state.inc` at asm-quic `35110e52b78ecfe089486bb20cb53c03b159aa6b`. Connection-owned stream list layout and lookup are local requirements.
 
+### Validation
+
+The reference fixtures passed all 35,904 queries on Lean 4.29.1. The same expected words passed against the Linux x86-64, ARM64 and RISC-V runners and the macOS ARM64 runner. The fixtures exercise empty lists, hits throughout a sparse chain, misses, large slot indices, the all-ones ID, and output and state canaries.
+
+The linked images were built from `c591fbfce4374fafb104c038be41f6720666699b`. The artifact audit identified exactly two incoming direct calls in `quic_peer_stream` and zero callees on each target. The [linked image definitions](../../lean/Expected/QuicStreamFindImages.lean) include the exact leaf bytes, RV64 fetch padding and incoming call encodings.
+
+| Profile | Runner SHA-256 | Leaf bytes |
+|---|---|---:|
+| linux-arm64 | `31a4d23754d1af8b8e6ca7dd0d7eaab770ac5bb3c7519bd1a728441c475200a5` | 64 |
+| linux-riscv64 | `4c2966c2e70c67c3aec3fe3fe4862e75a116d93ec10432db0e965e07cea5f68a` | 52 |
+| linux-x86_64 | `eea134ea04f4a76e21bd4001cc4825fd557befe14f38d47adc7b8a805a1f0ca4` | 51 |
+| macos-arm64 | `095f3e4b3508ccc3aa6e4603fe478411ce4ee14aa3e95150c4288e7b4b90ac3b` | 64 |
+| macos-x86_64 | `24a48c9fc9058f867286ebc8a1e933e3df611c5e01314a2029e1ff6afed3c6e4` | 51 |
+| windows-arm64 | `fdfda40d1cf2dfee1bb3a17280599488d3c6ae4b10617b444510443c77de45e4` | 64 |
+| windows-x86_64 | `ec7e88a7c73c3888a1003be1c79250b26da991d95956fc6ed9d8f975601498ca` | 51 |
+
+The [reference proofs](../../lean/Proofs/QuicStreamFindReference.lean) establish the decreasing rank, first-match result and slot word bounds. The [path bounds](../../lean/Proofs/QuicStreamFindBounds.lean) establish the reference schedule's retirement bound and the [linked branch checks](../../lean/Proofs/QuicStreamFindLinkedCalls.lean) check the recorded branch and direct call encodings. The [x86-64 sequence proof](../../lean/Proofs/QuicStreamFindX86Loop.lean) uses pinned x86lean semantics to establish reference output, memory update, status, stack return and saved general-purpose registers. The [fetch lemma](../../lean/Proofs/QuicStreamFindX86Steps.lean) checks decoding at an image-backed instruction address. Section 8 `equal` is pending for all profiles.
+
+The independent reference archive is `trusted/stream-find-reference-952c4d3/source.tar` (SHA-256 `7ee216e557b10cdbbbc290e70a1c6136f513f8be9d54092a5d6110fcd290ba6d`). The candidate-free image and reference closure is `trusted/stream-find-images-096ba65/source.tar` (SHA-256 `0d0256591f7e473d1225927d20cd21bc9061b63b1ed0bbcd7ee5878d20717423`). The linked audit is `integration/quic-stream-find-linked-c591fbf.json` (SHA-256 `905c02d6ff50b6629916383646eaa9e2224d73c48f25d51aa0c92ca5a67b6b81`). The Lean fixture log is `quic-stream-find-agent/reference-vectors-c591fbf.log` (SHA-256 `07e2e9a06dc9930554315ab8dac1689770c21497cd86fee438484c83d85d60e6`). These paths are relative to the remote validation directory `~/asm-quic-fv-01a25fb2`.
+
 ## Function `quic_assign_ids`
 
 Gives IDs to our waiting streams.

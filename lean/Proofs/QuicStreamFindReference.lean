@@ -20,7 +20,7 @@ def walk (table : Table) (id : Word) : Nat → Word → List Visit × Option Wor
         let (seen, found) := walk table id fuel (table.next cursor)
         (⟨cursor, false⟩ :: seen, found)
 
-/-- The observed prefix through the first hit, or the whole list on a miss. -/
+/-- The observed earlier through the first hit, or the whole list on a miss. -/
 def visits (id : Word) : List Slot → List Visit
   | [] => []
   | slot :: tail =>
@@ -40,6 +40,44 @@ theorem walk_eq (table : Table) (id : Word) (count : Nat) (slots : List Slot)
       by_cases hit : slot.id = id
       · simp [walk, head, visits, first, nonsentinel, idAt, hit]
       · simp [walk, head.eq_2, visits, first, nonsentinel, idAt, hit, next, ih fuel tailFuel]
+
+theorem first_miss (id : Word) (slots : List Slot) :
+    first id slots = none ↔ ∀ slot ∈ slots, slot.id ≠ id := by
+  induction slots with
+  | nil => simp [first]
+  | cons slot tail ih =>
+    by_cases hit : slot.id = id
+    · simp [first, hit]
+    · simp [first, hit] at ih ⊢
+
+theorem first_hit (id : Word) (slots : List Slot) (slot : Slot) :
+    first id slots = some slot ↔
+      ∃ earlier suffix, slots = earlier ++ slot :: suffix ∧ slot.id = id ∧
+        ∀ prior ∈ earlier, prior.id ≠ id := by
+  constructor
+  · intro found
+    induction slots with
+    | nil => simp [first] at found
+    | cons current tail ih =>
+      by_cases hit : current.id = id
+      · have equal : current = slot := by simpa [first, hit] using found
+        subst current
+        exact ⟨[], tail, rfl, hit, by simp⟩
+      · have tailFound : first id tail = some slot := by simpa [first, hit] using found
+        obtain ⟨earlier, suffix, list, same, before⟩ := ih tailFound
+        refine ⟨current :: earlier, suffix, congrArg (List.cons current) list, same, ?_⟩
+        intro prior member
+        rcases List.mem_cons.mp member with rfl | rest
+        · exact hit
+        · exact before prior rest
+  · rintro ⟨earlier, suffix, rfl, same, before⟩
+    induction earlier with
+    | nil => simp [first, same]
+    | cons head earlier ih =>
+      have headMiss := before head List.mem_cons_self
+      have earlierMiss : ∀ prior ∈ earlier, prior.id ≠ id :=
+        fun prior member => before prior (List.mem_cons_of_mem _ member)
+      simpa [first, headMiss] using ih earlierMiss
 
 theorem visits_bound (id : Word) (slots : List Slot) : (visits id slots).length ≤ slots.length := by
   induction slots with
