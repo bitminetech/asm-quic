@@ -279,7 +279,7 @@ LOCAL_FUNCTION quic_ring_tidy
     lsl     x5, x3, #7
     add     x5, x1, x5
     ldr     x5, [x5, #SR_INFO]
-    tst     x5, #(SRF_LIVE << 24)
+    ands    x5, x5, #(SRF_LIVE << 24)
     b.ne    3f
     sub     x4, x4, #1
     add     x3, x3, #1
