@@ -1,0 +1,2 @@
+lean/Models/QuicRingTidyX86_64.lean
+lean/Expected/QuicRingTidyX86.lean
