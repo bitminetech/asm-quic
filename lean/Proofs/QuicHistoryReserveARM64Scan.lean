@@ -1,18 +1,51 @@
 import Proofs.QuicHistoryReserveARM64Fetch
-import Std.Tactic.BVDecide
 
 namespace Quic.HistoryReserve.ARM64
 
 open Arm64
-abbrev Word := BitVec 64
+private abbrev Word := BitVec 64
 
 private def flags (a b : Word) : PState :=
   (AddWithCarry64 a (~~~b) true).2
 
+private theorem subCarry (a b : Word) : (AddWithCarry64 a (~~~b) true).1 = a - b := by
+  simp [AddWithCarry64, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
+  ac_rfl
+
+private theorem carryFlag (a b : Word) : (flags a b).c = decide (b.toNat ≤ a.toNat) := by
+  have aBound := a.isLt
+  have bBound := b.isLt
+  let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change sum.msb = _
+  rw [BitVec.msb_eq_decide, sumNat]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  omega
+
+private theorem zeroFlag (a b : Word) : (flags a b).z = decide (a = b) := by
+  change ((AddWithCarry64 a (~~~b) true).1 == 0#64) = _
+  rw [subCarry]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  constructor
+  · intro h
+    have h' : a - b + b = b := by rw [h, BitVec.zero_add]
+    rwa [BitVec.sub_add_cancel] at h'
+  · intro h
+    rw [h, BitVec.sub_self]
+
 private theorem unsignedHigher (a b : Word) :
     ConditionHolds .HI (flags a b) = decide (b < a) := by
-  simp only [flags, ConditionHolds, AddWithCarry64, if_true]
-  bv_decide
+  simp only [ConditionHolds, carryFlag, zeroFlag]
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
+  change (b.toNat ≤ a.toNat ∧ a ≠ b) ↔ b.toNat < a.toNat
+  have equality : a = b ↔ a.toNat = b.toNat := BitVec.toNat_eq
+  simp only [ne_eq, equality]
+  omega
 
 private theorem compare (base : Word) (s : State) (a b : BitVec 5) :
     (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr a) (.gpr b) .LSL 0) s =
@@ -118,9 +151,8 @@ theorem cutoff_read (base : Word) (s : State)
 private theorem addCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
   simp [AddWithCarry64, BitVec.setWidth_add, BitVec.add_comm]
 
-private theorem subtractOne (a : Word) : (AddWithCarry64 a (~~~(1#64)) true).1 = a - 1 := by
-  simp only [AddWithCarry64, if_true, BitVec.sub_eq_add_neg]
-  bv_decide
+private theorem subtractOne (a : Word) : (AddWithCarry64 a (~~~(1#64)) true).1 = a - 1 :=
+  subCarry a 1
 
 /-- An entry at or before the cutoff advances the source by one entry,
 reduces the count, and returns to the zero-count test without a state store. -/
