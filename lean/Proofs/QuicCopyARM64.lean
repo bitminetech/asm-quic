@@ -1,4 +1,5 @@
 import Expected.QuicCopyARM64
+import Proofs.QuicCopyReference
 import Std.Tactic.BVDecide
 
 namespace Quic.Copy.ARM64
@@ -420,8 +421,17 @@ private theorem takeChunk (base : Address) (s : State) (eight : Bool)
   exact iteration base s eight pc img live fits pair.1 pair.2
     (fun i hi => separate i (by omega))
 
-theorem loopExit : LoopExitExpected := by
-  intro base s eight ready pc
+private theorem loopWith (base : Address) (invariant final : State → Prop)
+    (step : ∀ s eight, invariant s → chunkWidth eight ≤ (getCount s).toNat →
+      invariant (chunkAfter base s eight))
+    (tail : ∀ s, invariant s → invariant ((s.setPState (comparison s)).setPC (site base 7)))
+    (finish : ∀ s, invariant s → getCount s = 0 →
+      final ((s.writeReg64 .x0 0).setPC (s.readReg64 .lr))) :
+    ∀ s eight, LoopReady base s → s.pc = site base (chunkHead eight) → invariant s →
+      ∃ events out, Executes base events s out ∧
+        events.length ≤ 5 * (getCount s).toNat + (if eight then 5 else 3) ∧
+        out.status = .Running ∧ out.pc = s.readReg64 .lr ∧ getDst out = 0 ∧ final out := by
+  intro s eight ready pc good
   let measure (s : State) (eight : Bool) := 2 * (getCount s).toNat + if eight then 1 else 0
   generalize hmeasure : measure s eight = m
   induction m using Nat.strongRecOn generalizing s eight with
@@ -440,9 +450,9 @@ theorem loopExit : LoopExitExpected := by
         dsimp only [measure]
         rw [count', hn]
         omega
-      obtain ⟨rest, out, exec, bound, live, ret, status⟩ :=
-        ih _ smallerMeasure next eight (chunkReady base s eight ready enough) nextPC rfl
-      refine ⟨_, out, followedBy (takeChunk base s eight ready pc enough) exec, ?_, live, ?_, status⟩
+      obtain ⟨rest, out, exec, bound, live, ret, status, keeps⟩ :=
+        ih _ smallerMeasure next eight (chunkReady base s eight ready enough) nextPC (step s eight good enough) rfl
+      refine ⟨_, out, followedBy (takeChunk base s eight ready pc enough) exec, ?_, live, ?_, status, keeps⟩
       · rw [List.length_append]
         cases eight <;> simp [chunkWidth, coreTrace, count', hn] at fits bound ⊢ <;> omega
       · exact ret.trans (chunkLink base s eight)
@@ -453,7 +463,7 @@ theorem loopExit : LoopExitExpected := by
           change (getCount s).toNat = 0
           omega
         exact ⟨_, _, returnFromTail base s pc ready.1 ready.2.1 zero,
-          by simp, ready.1, rfl, rfl⟩
+          by simp, ready.1, rfl, rfl, finish s good zero⟩
       · have small : (getCount s).toNat < 8 := by simp [chunkWidth] at fits; omega
         let next := (s.setPState (comparison s)).setPC (site base 7)
         have nextReady : LoopReady base next := ready
@@ -462,12 +472,18 @@ theorem loopExit : LoopExitExpected := by
         have smallerMeasure : measure next false < m := by
           rw [← hmeasure]
           simp [measure, nextCount, hn]
-        obtain ⟨rest, out, exec, bound, live, ret, status⟩ :=
-          ih _ smallerMeasure next false nextReady pc' rfl
+        obtain ⟨rest, out, exec, bound, live, ret, status, keeps⟩ :=
+          ih _ smallerMeasure next false nextReady pc' (tail s good) rfl
         refine ⟨_, out, followedBy (tailEntry base s pc ready.1 ready.2.1 small) exec,
-          ?_, live, ret, status⟩
+          ?_, live, ret, status, keeps⟩
         simp [nextCount] at bound ⊢
         omega
+
+theorem loopExit : LoopExitExpected := by
+  intro base s eight ready pc
+  obtain ⟨events, out, exec, bound, live, ret, status, _⟩ :=
+    loopWith base (fun _ => True) (fun _ => True) (by simp) (by simp) (by simp) s eight ready pc trivial
+  exact ⟨events, out, exec, bound, live, ret, status⟩
 
 theorem termination : TerminationExpected := by
   intro base s pc live img readCount count perms separate
@@ -544,5 +560,65 @@ theorem chunkBytes : ChunkBytesExpected := by
       have p7 : p ≠ getDst s + 7#64 := disjoint 7
       simp [BitVec.add_zero] at p0
       simp [chunkMemory, Memory.write64, readDifferent, p0, p1, p2, p3, p4, p5, p6, p7]
+
+theorem call : CallExpected := by
+  intro base s pc live img readCount count perms separate dstBound srcBound disjoint
+  let next := (s.writeReg64 .x2 count).setPC (site base 1)
+  have countEq : getCount next = count := by
+    simp [next, getCount, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have srcEq : getSrc next = getSrc s := by
+    simp [next, getSrc, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have dstEq : getDst next = getDst s := by
+    simp [next, getDst, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have linkEq : next.readReg64 .lr = s.readReg64 .lr := by
+    simp [next, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, State.setPC]
+  have ready : LoopReady base next := by
+    unfold LoopReady
+    rw [countEq, srcEq, dstEq]
+    exact ⟨live, img, perms, separate⟩
+
+  let inv (t : State) :=
+    ∃ done, done + (getCount t).toNat = count.toNat ∧
+      getDst t = address (getDst s) done ∧ getSrc t = address (getSrc s) done ∧
+      Copied s.mem.read8 t.mem.read8 (getDst s) (getSrc s) done
+  let final (t : State) := Copied s.mem.read8 t.mem.read8 (getDst s) (getSrc s) count.toNat
+  have start : inv next := by
+    exact ⟨0, by simpa using congrArg BitVec.toNat countEq, by simpa [address] using dstEq,
+      by simpa [address] using srcEq, copied_zero _ _ _⟩
+  have step (t : State) (eight : Bool) (h : inv t) (fits : chunkWidth eight ≤ (getCount t).toNat) :
+      inv (chunkAfter base t eight) := by
+    obtain ⟨done, todo, dst, src, bytes⟩ := h
+    let n := chunkWidth eight
+    refine ⟨done + n, ?_, ?_, ?_, ?_⟩
+    · rw [chunkRemaining _ _ _ fits]
+      dsimp [n]
+      omega
+    · rw [chunkWrites, dst, addressShift]
+    · rw [chunkReads, src, addressShift]
+    · apply extend dstBound srcBound (.inr disjoint) bytes (by dsimp [n]; omega)
+      · intro j hj
+        have copied := (chunkBytes t eight).1 j hj
+        rw [dst, src, addressShift, addressShift] at copied
+        exact copied
+      · intro p apart
+        apply (chunkBytes t eight).2
+        intro j hj
+        rw [dst, addressShift]
+        exact apart j hj
+  have tail (t : State) (h : inv t) :
+      inv ((t.setPState (comparison t)).setPC (site base 7)) := h
+  have finish (t : State) (h : inv t) (zero : getCount t = 0) :
+      final ((t.writeReg64 .x0 0).setPC (t.readReg64 .lr)) := by
+    obtain ⟨done, remaining, _, _, bytes⟩ := h
+    have eq : done = count.toNat := by simpa [zero] using remaining
+    subst done
+    exact bytes
+  obtain ⟨events, out, execute, bound, running, ret, status, bytes⟩ :=
+    loopWith base inv final step tail finish next true ready rfl start
+  refine ⟨_, out, followedBy (entry base s pc live img readCount) execute, ?_,
+    running, ret.trans linkEq, status, bytes⟩
+  simp [countEq] at bound
+  simp
+  omega
 
 end Quic.Copy.ARM64
