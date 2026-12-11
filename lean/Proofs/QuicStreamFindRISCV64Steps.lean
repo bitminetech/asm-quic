@@ -157,4 +157,23 @@ theorem direct_jump (s : RAMMachine) (pc next : Address) (displacement : BitVec 
     permit_jump s _ aligned compressed]
   rfl
 
+theorem jump_loop (s : RAMMachine) (pc next : Address)
+    (atPC : s.regs.get? .PC = some pc)
+    (atNext : s.regs.get? .nextPC = some next)
+    (aligned : Sail.BitVec.access (pc - 26#64) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
+    (executeSite (.C_J (-13))).run s =
+      .ok (.Retire_Success ()) (put s .nextPC (pc - 26#64)) := by
+  have sign : (sign_extend (m := 64) (2097126 : BitVec 21)) = 18446744073709551590#64 := by
+    decide +kernel
+  have offset : pc + 18446744073709551590#64 = pc - 26#64 := by
+    rw [BitVec.sub_eq_add_neg]
+    apply congrArg (pc + ·)
+    decide +kernel
+  have target : pc + sign_extend (m := 64) (2097126 : BitVec 21) = pc - 26#64 := by
+    rw [sign, offset]
+  have run := direct_jump s pc next 2097126 atPC atNext (target ▸ aligned) compressed
+  rw [target] at run
+  exact run
+
 end Quic.StreamFind.RISCV64
