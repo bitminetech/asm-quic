@@ -1285,6 +1285,10 @@ quic_add_ref(packet, ref) -> status
 
 The [local Lean reference](../../lean/Reference/QuicAddRef.lean) uses the packet layout and record field widths at asm-quic commit `32bb65744bf20f135a0dfeaef89d4cd7278254d6`. ETHLIB QUIC at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` has no corresponding packet-construction record.
 
+### Lean equality
+
+The seven profiles prove that the linked instruction bytes return zero, append the reference, increment the count, and preserve memory outside the count and selected slot. The statements also cover the return state and establish that the access trace depends only on public inputs. The [ARM64 proofs](../../lean/Proofs/QuicAddRefARM64Equal.lean) and [x86-64 proofs](../../lean/Proofs/QuicAddRefX86_64Equal.lean) cover Linux, Windows and macOS. The [RISC-V proof](../../lean/Proofs/QuicAddRefRISCV64Equal.lean) covers Linux with stable ordinary RAM and exclusive contiguous backing for the packet window.
+
 ## Function `quic_frames_out`
 
 Writes the frames of a packet.
@@ -1794,9 +1798,9 @@ quic_stream_read(dst, offset, n)
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
-| RISC-V | ✅ |  |  |  |
+| x86-64 | ✅ | ✅ | ✅ | ✅ |
+| ARM64 | ✅ | ✅ | ✅ | ✅ |
+| RISC-V | ✅ |  |  | ✅ |
 
 ### `quic_frames_out`
 
