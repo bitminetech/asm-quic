@@ -1046,6 +1046,10 @@ quic_room(actions, reserve, result) -> status
 
 - [Local action ByteList and wakeup reserve requirements](../../lean/Reference/QuicRoom.lean).
 
+### Proofs
+
+- `equal` establishes the fetched baseline on the seven supported targets. [Statements and linked evidence](../models/quic-room.md#registration)
+
 ### Test vectors
 
 - [Boundary cases derived from the local list layout and reserve](../../tests/lean/QuicRoomVectors.lean).
