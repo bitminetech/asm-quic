@@ -49,7 +49,7 @@ cover the QUIC protocol. The slot tables and handles belong to asm-quic.
   `6ea244888a0d468f615611efd440afaa8bb6485f1c117a09a81ee03f5a4fdfed`.
 - Independent reference archive SHA-256
   `902e65d93e83cd8713ebb1d1094e485bd4d5d2502f0de02bcd86f822e6e0c7c1`.
-- Independent statement archive at `53fca6a4` SHA-256
+- Independent statement archive at `53fca6a2` SHA-256
   `fa10ed353cddb7ce3d7a76195f93342f64c3c09b478f684417b0a7377b48d823`.
 
 The linked checker bound the exact leaf image and both direct incoming
