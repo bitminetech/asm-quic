@@ -1,0 +1,81 @@
+# QUIC sent-ring tidy development evidence
+
+The [recovery requirements](../reference/recovery.md#function-quic_ring_tidy)
+specify a leaf that returns zero after dropping the oldest contiguous prefix
+of retired sent records. It accepts a 24-byte metadata slice and a separate
+ring pointer. The leaf reads one info word per inspected slot and writes the
+final head and count. Ring addressing uses the current physical head and
+wraps that head at capacity. The leaf performs no nested calls.
+
+The [pure Lean reference](../../lean/Reference/QuicRingTidy.lean) computes the
+length of the prefix in logical ring order and derives the final head by
+modular arithmetic. The storage layout and retirement policy are local QUIC
+requirements. [RFC 9002 Appendix A.1](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.1)
+specifies sent-packet tracking.
+
+| Obligation | Expected statements | Replay scope |
+|---|---|---|
+| The logical scan agrees with prefix retirement, remains within the ring and reads at most the entry count | [ScanExpected](../../lean/Expected/QuicRingTidyContract.lean) | Target-independent |
+| Exact little-endian byte updates and record/state preservation in the pure memory contract | [ByteEffectsExpected](../../lean/Expected/QuicRingTidyContract.lean) | Pinned ETHLIB ByteOrder, target-independent |
+| Encoded direct branch targets and displacement preservation by the admitted load map | [TargetsExpected and LoadedTargetExpected](../../lean/Expected/QuicRingTidyLinked.lean) | All seven linked profiles |
+| Actual instruction fetch, state transitions, termination, word effects, receiver stack and register preservation, continuation and ordered data accesses | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyARM64.lean) | Linux, macOS and Windows ARM64 |
+
+The ARM64 proof covers a fetched execution ending at the caller's intact
+continuation. The return status is zero. It preserves SP, x6–x30, modeled
+vector registers and the syscall trace. Its instruction count is at most
+`11 * entry count + 13`. It proves memory equality to the two modeled
+little-endian word stores and gives the ordered read and write footprints.
+The pure byte proof independently uses ETHLIB's pinned
+`c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` encoding to establish preservation
+outside the write footprint.
+
+The ARM64 entry premises require loaded executable bytes, aligned SP, readable
+metadata and slot info words, writable and code-separated head/count words,
+and the linked continuation in x30. The caller and loader establish the
+layout, memory leases and binding premises. The function requirements identify
+the ring live bits and coordinates as public. The remaining Section 8 work
+includes ISA-level proofs for x86-64 and RV64GC, ARM64 correspondence from
+the portable layout to modeled memory, quantified architectural trace
+noninterference, platform timing premises, caller composition and official CI.
+The `equal` column remains open on all profiles.
+
+## Linked builds and tests
+
+The assembly revision is `5a9c313198d34b5c3a40c54b902d6e394f6251c7`.
+The independent development runner manifest has SHA-256
+`23dae6de0341105ec3811c8cca94e9313045e59a3671afa678903f54211c42b5`.
+The [linked checker](../../tests/verification/check_ring_tidy_linked.py)
+checks the pinned bodies and local branch encodings, the three incoming
+direct calls and first continuation instruction for each runner, executable
+file-backed ranges and relocation separation. Incoming callers are
+`quic_drop_space_records`, `quic_on_ack` and `quic_on_loss_timer`.
+The independently extracted RV64GC leaf is 42 bytes. Its proof footprint
+reserves the extra fetch halfword `13 00` after the compressed return.
+
+| Profile | Linked entry | Runtime |
+|---|---:|---|
+| Linux x86-64 | `0x23f330` | Focused and integrated pass |
+| Linux ARM64 | `0x24f030` | Focused and integrated pass via QEMU |
+| Linux RV64GC | `0x53ea0` | Focused and integrated pass via QEMU |
+| macOS x86-64 | `0x100010a40` | Static linked checks |
+| macOS ARM64 | `0x10000fd90` | Integrated vectors and shell loop pass |
+| Windows x86-64 | `0x14001ad30` | Static linked checks |
+| Windows ARM64 | `0x140018c80` | Static linked checks |
+
+The seven [focused test cases](../../tests/runner/ring_tidy_linux.c) cover
+empty, first-live, capacity one, wrapped stopping, full retirement and the
+maximum supported capacity. They check the two result words, zero status,
+adjacent canaries and every record byte.
+
+## Scoped replay
+
+The candidate-free source commit is
+`0fc9137f3bf69cb376d5ec2cb497e9215242e7c2`. Its independent expected source
+archive has SHA-256
+`2c32c7ed8e34b3addbbda5d03c31282269c94af6513beee5356a84f5f4c1fdc9`.
+The [replay driver](../../tests/verification/check_ring_tidy_scoped.sh)
+uses the pinned ARM64 ISA objects, expected-only archive and ETHLIB source
+on Lean 4.29.1. All seven scoped theorem type checks passed and their axiom
+audits found only `propext`, `Classical.choice` and `Quot.sound`. Fresh
+kernel replay passed for all three proof provider modules. The replay log
+has SHA-256 `ac952a06d5ee202e769ebd0c8126f32b98c4fe744e50bfb6acf4ac77a1841d32`.
