@@ -22,6 +22,7 @@ specifies sent-packet tracking.
 | Actual x86 interpreter steps from the linked entry to return, word effects, core ABI, ordered data accesses and a bounded scan | [LinkedExecutionExpected](../../lean/Expected/QuicRingTidyX86.lean) | Linux, macOS and Windows x86-64 |
 | Pinned Sail fetch and decode at all 19 instruction boundaries under ordinary-RAM fetch grants | [FetchExpected and DecodeExpected](../../lean/Expected/QuicRingTidyRV.lean) | Linux RV64GC |
 | Three fetched metadata loads with register and PC effects | [PrefixExecutionExpected](../../lean/Expected/QuicRingTidyRVPrefix.lean) | Linux RV64GC, entry through offset 6 |
+| Fetched head and count stores, zero status and return to x1 | [SuffixExecutionExpected](../../lean/Expected/QuicRingTidyRVSuffix.lean) | Linux RV64GC, offset 34 through return |
 
 The ARM64 proof covers a fetched execution ending at the caller's intact
 continuation. The return status is zero. It preserves SP, x6–x30, modeled
@@ -43,7 +44,7 @@ metadata and slot info words, writable and code-separated head/count words,
 and the linked continuation in x30. The caller and loader establish the
 layout, memory leases and binding premises. The function requirements identify
 the ring live bits and coordinates as public. The remaining Section 8 work
-includes the RV64GC scan and return execution proof and correspondence on ARM64 and x86-64 from
+includes the RV64GC scan execution proof and its composition with the entry and return and correspondence on ARM64 and x86-64 from
 the portable layout to modeled memory, quantified architectural trace
 noninterference, platform timing premises, caller composition and official CI.
 The `equal` column remains open on all profiles.
@@ -132,3 +133,11 @@ and the ordinary-RAM word read theorem. Under the mapped fetch and load
 grants, it loads capacity, head and count into x12, x13 and x14, respectively,
 and advances the PC six bytes. The combined replay log has SHA-256
 `edb29f23def5de1c9ada6ffe9aa891b54814b03cb54b3bc759d9b087dcabf52f`.
+
+The RV64GC suffix addition is `71656a49e287ce1e0a4255c851252c20810de74a`.
+Its independently sealed archive has SHA-256
+`1c99359a880ea4683f5c781dcf38d2085e548a62f429017873f2c2e2839d138b`.
+Under the code, store and return grants at the suffix entry, the proof
+checks the pinned Sail retirement of both little-endian word stores, zero
+status and return to x1. The combined replay log has SHA-256
+`1a8b80fa7753464c068a1cba5d4400410122ea6f0278ec111bebfccc3b4123e5`.

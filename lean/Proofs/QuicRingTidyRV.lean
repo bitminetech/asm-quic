@@ -142,7 +142,7 @@ private theorem decode14 (s : RAMMachine)
     [↓run_bind, ↓run_pure, ↓run_map, decode_register, pause_enabled, compressed, ↓reduceIte]
   rfl
 
-private theorem decode15 (s : RAMMachine)
+theorem decode15 (s : RAMMachine)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
     (encdec_compressed_backwards 0xe514).run s = .ok (.C_SD (1, cr 2, cr 5)) s := by
   unfold encdec_compressed_backwards
@@ -150,7 +150,7 @@ private theorem decode15 (s : RAMMachine)
     [↓run_bind, ↓run_pure, ↓run_map, decode_register, pause_enabled, compressed, ↓reduceIte]
   rfl
 
-private theorem decode16 (s : RAMMachine)
+theorem decode16 (s : RAMMachine)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
     (encdec_compressed_backwards 0xe918).run s = .ok (.C_SD (2, cr 2, cr 6)) s := by
   unfold encdec_compressed_backwards
@@ -158,7 +158,7 @@ private theorem decode16 (s : RAMMachine)
     [↓run_bind, ↓run_pure, ↓run_map, decode_register, pause_enabled, compressed, ↓reduceIte]
   rfl
 
-private theorem decode17 (s : RAMMachine)
+theorem decode17 (s : RAMMachine)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
     (encdec_compressed_backwards 0x4501).run s = .ok (.C_LI (0, r 10)) s := by
   unfold encdec_compressed_backwards
@@ -166,7 +166,7 @@ private theorem decode17 (s : RAMMachine)
     [↓run_bind, ↓run_pure, ↓run_map, decode_register, pause_enabled, compressed, ↓reduceIte]
   rfl
 
-private theorem decode18 (s : RAMMachine)
+theorem decode18 (s : RAMMachine)
     (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s) :
     (encdec_compressed_backwards 0x8082).run s = .ok (.C_JR (r 1)) s := by
   unfold encdec_compressed_backwards
