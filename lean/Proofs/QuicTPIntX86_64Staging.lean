@@ -1,3 +1,5 @@
+import Expected.QuicTPIntX86_64StagingFlow
+import Proofs.QuicTPIntX86_64StageTrace
 import Expected.QuicTPIntX86_64Staging
 import Proofs.QuicTPIntX86_64Advance
 import Proofs.QuicTPIntReference
@@ -76,7 +78,7 @@ private theorem encodeEq (v w : Val) (h : v = w) (b : v.toNat < 2^62) (c : w.toN
   subst w
   rfl
 
-theorem staging_equal : StagingExpected := by
+theorem staging_flow_equal : StagingFlowExpected := by
   intro base s idBound valBound map pc live clear image writer widthSlot
   dsimp only
   let sp := s.regs.rsp
@@ -149,7 +151,7 @@ theorem staging_equal : StagingExpected := by
   rw [bSP,aSP] at tCursor tBytes tFrame
   refine ⟨a,b,t,aExec,bExec,tExec,tPC,tLive,tDF,tCode,tSP.trans (bSP.trans aSP),t14.trans (b14.trans a14),
     t15.trans (b15.trans a15),?_,appendBytes b.mem t.mem sp (id++ln) val
-      (by simpa only [List.length_append] using room) prefixBytes tBytes tFrame,?_⟩
+      (by simpa only [List.length_append] using room) prefixBytes tBytes tFrame,?_,?_⟩
   · simpa only [wire,List.length_append] using tCursor
   · intro q outside
     have ⟨s0,c0⟩ := stage_frame sp 0 id.length (by omega) q outside
@@ -157,5 +159,16 @@ theorem staging_equal : StagingExpected := by
     have ⟨s2,c2⟩ := stage_frame sp (id++ln).length val.length
       (by simpa only [List.length_append] using room) q outside
     exact (tFrame q s2 c2).trans ((bFrame q s1 c1).trans (aFrame q s0 c0))
+
+  · exact ⟨stage_writer_entry base 0 s map live image writer idValue,
+      stage_writer_entry base 1 a lenMap aLive aCode aWriter lenBound,
+      stage_writer_entry base 2 b valMap bLive bCode bWriter valInputBound,
+      aSP,bSP.trans aSP,lenValue,valEq⟩
+
+theorem staging_equal : StagingExpected := by
+  intro base s hi hv map pc live clear image writer width
+  obtain ⟨a,b,t,ha,hb,ht,pc',live',df,code,sp,cap,out,cursor,bytes,frame,_⟩ :=
+    staging_flow_equal base s hi hv map pc live clear image writer width
+  exact ⟨a,b,t,ha,hb,ht,pc',live',df,code,sp,cap,out,cursor,bytes,frame⟩
 
 end Quic.TPInt.X86_64
