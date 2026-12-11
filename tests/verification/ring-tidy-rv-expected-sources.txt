@@ -1,0 +1,3 @@
+lean/Models/QuicRingTidyRISCV64.lean
+lean/Expected/QuicRingTidyRV.lean
+lean/Proofs/RISCV64LinuxRAM.lean
