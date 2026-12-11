@@ -43,8 +43,12 @@ def CallExpected : Prop :=
   ∀ entry s (condition : Entry entry s), ∃ out : Cpu,
     Executes entry (expectedTrace entry s.regs.rdi s.regs.rsi s.regs.rdx s.regs.rsp condition.count) s out ∧
     out.rip = s.mem.readSize .q s.regs.rsp ∧ out.ms = none ∧
-    out.regs = {s.regs with rax := 0, rcx := 0, rsi := address s.regs.rsi condition.count,
-      rdi := address s.regs.rdi condition.count, rsp := s.regs.rsp + 8} ∧
+    out.regs = { s.regs with
+      rax := 0
+      rcx := 0
+      rsi := address s.regs.rsi condition.count
+      rdi := address s.regs.rdi condition.count
+      rsp := s.regs.rsp + 8 } ∧
     ambient out = ambient s ∧
     Copied s.mem.read out.mem.read s.regs.rdi s.regs.rsi condition.count
 

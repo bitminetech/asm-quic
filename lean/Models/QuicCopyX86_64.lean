@@ -23,13 +23,15 @@ def HasImage (entry : Address) (memory : Mem) : Prop :=
 
 /-- At these sealed instruction boundaries, decoding uses precisely the bytes
     at the current RIP. The selected window is the fixed x86 decoder subset. -/
+def widthAt : Nat → Nat
+  | 0 => 3
+  | 3 => 2
+  | 5 => 5
+  | 10 => 1
+  | _ => 0
+
 def fetch (entry : Address) (s : Cpu) : Option Instr :=
-  let width := match (s.rip - entry).toNat with
-    | 0 => 3
-    | 3 => 2
-    | 5 => 5
-    | 10 => 1
-    | _ => 0
+  let width := widthAt (s.rip - entry).toNat
   decode ((List.range width).map (fun i => UInt8.ofBitVec (s.mem.read (address s.rip i))))
 
 structure Access where
