@@ -107,8 +107,7 @@ LOCAL_FUNCTION quic_conn_output
     and     t0, t0, t1
     sd      t0, C_FLAGS(s1)
     j       1b
-7:  # An empty successful build can show exhaustion only with ordinary admission.
-    beqz    s5, 9f
+7:  # Classify an empty build after external send capacity is established.
     ld      t0, C_STATE(s1)
     li      t1, CS_ACTIVE
     bne     t0, t1, 9f
@@ -119,9 +118,43 @@ LOCAL_FUNCTION quic_conn_output
     LDX     t0, s1, C_SENT_COUNT
     LDX     t1, s1, C_SENT_CAP
     bgeu    t0, t1, 9f
+    LDX     t0, s1, C_IN_FLIGHT
+    LDX     t1, s1, C_CWND
+    bgeu    t0, t1, 6f
+    # Reuse the request and empty outcome words for the strict query.
+    li      t0, 1
+    sd      t0, (FL + QDG_MAX)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL + QDG_CONN)
+    addi    a2, sp, (FL + QDG_MAX)
+    addi    a3, sp, (FL + QDG_REQUEST_SIZE + QDG_LEN)
+    call    quic_app_pending
+    ld      t0, (FL + QDG_REQUEST_SIZE + QDG_LEN)(sp)
+    bnez    t0, 5f
+    addi    t0, s1, C_SPACES
+    li      t1, 3
+3:  ld      t2, SP_FLAGS(t0)
+    andi    t3, t2, (SPF_TX | SPF_DISCARDED)
+    li      t4, SPF_TX
+    bne     t3, t4, 4f
+    andi    t2, t2, SPF_PROBE
+    bnez    t2, 5f
+    ld      t2, SP_CTX_SENT(t0)
+    ld      t3, SP_CTX_LEN(t0)
+    bltu    t2, t3, 5f
+4:  addi    t0, t0, SP_SIZE
+    addi    t1, t1, -1
+    bnez    t1, 3b
     ld      t0, C_FLAGS(s1)
     li      t1, CF_CWND_UNDERUSED
     or      t0, t0, t1
+    sd      t0, C_FLAGS(s1)
+    j       9f
+5:  # Full ordinary admission leaves a build shortage independent of cwnd.
+    bnez    s5, 9f
+6:  ld      t0, C_FLAGS(s1)
+    li      t1, ~CF_CWND_UNDERUSED
+    and     t0, t0, t1
     sd      t0, C_FLAGS(s1)
     j       9f
 8:  # This also runs after a SEND consumed the last usable credit.

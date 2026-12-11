@@ -135,37 +135,41 @@ int run(void)
     if (send() || !sent_full_datagram() || get(C_LOSS_AT) == none)
         return 5;
 
-    /* Empty application and actual stream bytes blocked by stream or
-       connection flow control all leave the window underused. */
-    for (unsigned blocked = 0; blocked <= 2; ++blocked) {
-        setup();
-        put(space(APP) + SP_FLAGS, SPF_TX);
-        if (blocked) {
-            conn(C_STREAM_HEAD, 0);
-            conn(C_TX_MAX, blocked == 1 ? 8 : 0);
-            put(STREAM + S_NEXT, none);
-            put(STREAM + S_ID, 0);
-            put(STREAM + S_TX_MAX, blocked == 1 ? 0 : 8);
-            put(STREAM + S_WRITTEN, 8);
+    /* Empty, stream-limited, and connection-limited senders can leave
+       either a positive residual below one datagram or a full datagram. */
+    const Word residuals[] = {1, MAX_DATAGRAM - 1, MAX_DATAGRAM};
+    for (unsigned i = 0; i < sizeof residuals / sizeof residuals[0]; ++i) {
+        for (unsigned blocked = 0; blocked <= 2; ++blocked) {
+            setup();
+            put(space(APP) + SP_FLAGS, SPF_TX);
+            conn(C_IN_FLIGHT, 12000 - residuals[i]);
+            if (blocked) {
+                conn(C_STREAM_HEAD, 0);
+                conn(C_TX_MAX, blocked == 1 ? 8 : 0);
+                put(STREAM + S_NEXT, none);
+                put(STREAM + S_ID, 0);
+                put(STREAM + S_TX_MAX, blocked == 1 ? 0 : 8);
+                put(STREAM + S_WRITTEN, 8);
+            }
+            if (send() || action_size() || !underused())
+                return 6 + blocked;
         }
-        if (send() || action_size() || !underused())
-            return 6 + blocked;
     }
 
-    /* Output room, history, flight-ring space, keys, state, and conservative
-       congestion admission are independent reasons an empty send can occur. */
+    /* External send limits preserve either preceding observation. */
     for (unsigned stop = 0; stop < 6; ++stop) {
         for (unsigned observed = 0; observed < 2; ++observed) {
             setup();
             conn(C_FLAGS, CF_VALIDATED | (observed ? CF_CWND_UNDERUSED : 0));
+            conn(C_IN_FLIGHT, 12000 - MAX_DATAGRAM + 1);
             put(space(APP) + SP_FLAGS, SPF_TX);
             switch (stop) {
             case 0: write_word(actions, QUIC_BL_SIZE, QUIC_BL_FIXED); break;
             case 1: put(DESC + QPH_OFFSET, 0); put(DESC + QPH_CAP, 0); break;
             case 2: conn(C_SENT_COUNT, RING_CAP); break;
-            case 3: put(space(APP) + SP_FLAGS, 0); break;
+            case 3: put(space(APP) + SP_FLAGS, SPF_TX | SPF_DISCARDED); break;
             case 4: conn(C_STATE, CS_HANDSHAKE); break;
-            case 5: conn(C_IN_FLIGHT, 12000 - MAX_DATAGRAM + 1); break;
+            case 5: conn(C_FLAGS, observed ? CF_CWND_UNDERUSED : 0); break;
             }
             if (send() || action_size() || underused() != (int)observed)
                 return 9 + stop;
@@ -181,6 +185,60 @@ int run(void)
     if (send() || !sent_full_datagram() || get(C_IN_FLIGHT) != MAX_DATAGRAM ||
         underused())
         return 15;
+
+    /* Flow control opens, but one byte of residual window cannot admit
+       the now-sendable stream bytes. Clear the previous observation. */
+    setup();
+    conn(C_FLAGS, CF_VALIDATED | CF_CWND_UNDERUSED);
+    conn(C_IN_FLIGHT, 11999);
+    conn(C_STREAM_HEAD, 0);
+    conn(C_TX_MAX, 8);
+    put(space(APP) + SP_FLAGS, SPF_TX);
+    put(STREAM + S_NEXT, none);
+    put(STREAM + S_ID, 0);
+    put(STREAM + S_TX_MAX, 8);
+    put(STREAM + S_WRITTEN, 8);
+    if (send() || action_size() || underused())
+        return 16;
+
+    /* CRYPTO in each usable space is held by ordinary admission.
+       Unusable spaces may still contain CRYPTO or a stale probe. */
+    for (unsigned id = INITIAL; id <= APP; ++id) {
+        setup();
+        conn(C_FLAGS, CF_VALIDATED | CF_CWND_UNDERUSED);
+        conn(C_IN_FLIGHT, 12000 - MAX_DATAGRAM + 1);
+        put(space(APP) + SP_FLAGS, SPF_TX);
+        put(space(id) + SP_FLAGS, SPF_TX);
+        put(space(id) + SP_CTX_LEN, 9);
+        put(space(id) + SP_CTX_SENT, 8);
+        if (send() || action_size() || underused())
+            return 17 + id;
+    }
+
+    setup();
+    conn(C_IN_FLIGHT, 11999);
+    put(space(APP) + SP_FLAGS, SPF_TX);
+    put(space(INITIAL) + SP_FLAGS, SPF_TX | SPF_DISCARDED | SPF_PROBE);
+    put(space(INITIAL) + SP_CTX_LEN, 9);
+    put(space(HANDSHAKE) + SP_FLAGS, SPF_PROBE);
+    if (send() || action_size() || !underused())
+        return 20;
+
+    /* A usable PTO probe can send through the congestion gate. Its
+       committed packet consumes the residual window before the empty build. */
+    setup();
+    conn(C_FLAGS, CF_VALIDATED | CF_CWND_UNDERUSED);
+    conn(C_IN_FLIGHT, 11999);
+    put(space(APP) + SP_FLAGS, SPF_TX | SPF_PROBE);
+    if (send() || !action_size() || underused() || get(C_IN_FLIGHT) < 12000)
+        return 21;
+
+    setup();
+    conn(C_FLAGS, CF_VALIDATED | CF_CWND_UNDERUSED);
+    conn(C_IN_FLIGHT, 12000);
+    put(space(APP) + SP_FLAGS, SPF_TX);
+    if (send() || action_size() || underused())
+        return 22;
 
     return 0;
 }

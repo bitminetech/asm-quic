@@ -106,9 +106,7 @@ LOCAL_FUNCTION quic_conn_output
     jb      1b
     andq    $~CF_CWND_UNDERUSED, C_FLAGS(%rbx)
     jmp     1b
-7:  /* An empty successful build can show exhaustion only with ordinary admission. */
-    cmpb    $0, X23(%rsp)
-    je      9f
+7:  /* Classify an empty build after external send capacity is established. */
     cmpq    $CS_ACTIVE, C_STATE(%rbx)
     jne     9f
     mov     (C_SPACES + SPACE_APP * SP_SIZE + SP_FLAGS)(%rbx), %rax
@@ -118,7 +116,38 @@ LOCAL_FUNCTION quic_conn_output
     mov     C_SENT_COUNT(%rbx), %rax
     cmp     C_SENT_CAP(%rbx), %rax
     jae     9f
+    mov     C_IN_FLIGHT(%rbx), %rax
+    cmp     C_CWND(%rbx), %rax
+    jae     6f
+    /* Reuse the request and empty outcome words for the strict query. */
+    movq    $1, (32 + QDG_MAX)(%rsp)
+    mov     %r15, %rdi
+    lea     (32 + QDG_CONN)(%rsp), %rsi
+    lea     (32 + QDG_MAX)(%rsp), %rdx
+    lea     (32 + QDG_REQUEST_SIZE + QDG_LEN)(%rsp), %rcx
+    call    quic_app_pending
+    cmpq    $0, (32 + QDG_REQUEST_SIZE + QDG_LEN)(%rsp)
+    jne     5f
+    lea     C_SPACES(%rbx), %rax
+    mov     $3, %edx
+3:  mov     SP_FLAGS(%rax), %ecx
+    and     $(SPF_TX | SPF_DISCARDED), %ecx
+    cmp     $SPF_TX, %ecx
+    jne     4f
+    testq   $SPF_PROBE, SP_FLAGS(%rax)
+    jnz     5f
+    mov     SP_CTX_SENT(%rax), %rcx
+    cmp     SP_CTX_LEN(%rax), %rcx
+    jb      5f
+4:  add     $SP_SIZE, %rax
+    dec     %edx
+    jnz     3b
     orq     $CF_CWND_UNDERUSED, C_FLAGS(%rbx)
+    jmp     9f
+5:  /* Full ordinary admission leaves a build shortage independent of cwnd. */
+    cmpb    $0, X23(%rsp)
+    jne     9f
+6:  andq    $~CF_CWND_UNDERUSED, C_FLAGS(%rbx)
     jmp     9f
 8:  /* This also runs after a SEND consumed the last usable credit. */
     mov     %rbx, %rdi
