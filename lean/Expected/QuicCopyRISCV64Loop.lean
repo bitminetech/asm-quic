@@ -233,4 +233,19 @@ def FunctionalExpected : Prop :=
     ∃ n out, Replay p.state n out ∧ n ≤ 7 * (p.remaining map).toNat + 9 ∧
       out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ Snapshot p map physicalAt out
 
+def CopyScratch (reg : Register) : Prop :=
+  reg = .PC ∨ reg = .nextPC ∨ reg = .x10 ∨ reg = .x11 ∨
+    reg = .x12 ∨ reg = .x13 ∨ reg = .x14 ∨ reg = .x15
+
+def RegistersPreserved (before after : RAMMachine) : Prop :=
+  ∀ reg, ¬ CopyScratch reg → after.regs.get? reg = before.regs.get? reg
+
+def FramedExpected : Prop :=
+  ∀ p map physicalAt target, EntryReady p map →
+    Sail.BitVec.access target 0 = 0#1 →
+    LoopGrants map physicalAt (p.start map physicalAt) p.eight target →
+    DestinationPlacement p map physicalAt →
+    ∃ n out, Replay p.state n out ∧ n ≤ 7 * (p.remaining map).toNat + 9 ∧
+      out.regs.get? .PC = some target ∧ out.regs.get? .x10 = some 0 ∧ Snapshot p map physicalAt out ∧ RegistersPreserved p.state out
+
 end Quic.Copy.RISCV64
