@@ -237,6 +237,24 @@ theorem copy_slot_bytes (m : Memory) (source target : Nat)
       omega
     · simp [low, high, show ¬ (target ≤ q ∧ q < target + 16) by omega]
 
+/-- A store to a disjoint word leaves a later word load unchanged. -/
+theorem read64_after_disjoint_store (m : Memory) (source target : Nat) (v : Word)
+    (sourceFits : source + 8 ≤ 2^64) (targetFits : target + 8 ≤ 2^64)
+    (disjoint : source + 8 ≤ target ∨ target + 8 ≤ source) :
+    (m.write64 (BitVec.ofNat 64 target) v).read64 (BitVec.ofNat 64 source) =
+      m.read64 (BitVec.ofNat 64 source) := by
+  rw [← readWord_machine _ _ sourceFits, ← readWord_machine _ _ sourceFits]
+  have bytes := write64_machine m target v targetFits
+  unfold readWord
+  rw [bytes]
+  congr 2
+  apply Vector.ext
+  intro i hi
+  simp only [Vector.getElem_ofFn]
+  have out : ¬ (target ≤ source + i ∧ source + i < target + 8) := by
+    rcases disjoint with h | h <;> omega
+  rw [if_neg out]
+
 def shiftBytes (before : ByteMemory) (first past : Nat) : ByteMemory :=
   fun a => if first + 16 ≤ a ∧ a < past + 16 then before (a - 16) else before a
 

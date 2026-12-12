@@ -910,10 +910,10 @@ theorem insert_dispatch (base cont : Word) (s : State)
   rw [upperEq] at step43
   refine ⟨upper, _, .next step40 (.next step41 (.next step42 (.next step43 (.nil upper)))),
     rfl, at44, rfl, rfl, running, ?_, value6, ?_, rfl⟩
-  · simp [upper, incremented, ready, checked, reg, State.advancePC, State.setPC,
+  · simp [upper, incremented, ready, checked, reg, State.advancePC,
       State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write]
   · intro n h3 h6
-    simp [upper, incremented, ready, checked, reg, State.advancePC, State.setPC,
+    simp [upper, incremented, ready, checked, reg, State.advancePC,
       State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write, h3, h6]
 
 /-- Appending at the scan end reaches the final stores without copying a slot. -/
@@ -2074,5 +2074,428 @@ theorem insert_from_entry (base cont : Word) (s : State) (loan : Region) (n inde
         loan.base.toNat + (8 + 16 * n) := by omega
     rwa [keep 3 (by decide) (by decide) (by decide), keep 1 (by decide) (by decide) (by decide),
       keep 2 (by decide) (by decide) (by decide), scanCount, argStart, argStop, gapMemory, endSlot] at finalMem
+
+private def selectStart : Instr := .condSelect .W64 .CSEL (.gpr 1) (.gpr 7) (.gpr 1) .CC
+private def selectStop : Instr := .condSelect .W64 .CSEL (.gpr 2) (.gpr 8) (.gpr 2) .HI
+private def startOverlapScan : Instr := .addSubImm .W64 .ADD (.gpr 6) (.gpr 4) 16 false
+
+private theorem flagsLower (a b : Word) : (!(compareFlags a b).c) = decide (a < b) := by
+  rw [compareCarry]
+  by_cases h : b.toNat ≤ a.toNat
+  · have no : ¬ a < b := by bv_omega
+    simp [h, no]
+  · have yes : a < b := by bv_omega
+    simp [h, yes]
+
+set_option maxHeartbeats 2300000 in
+/-- The first overlapping entry extends both incoming endpoints and starts the merge scan. -/
+theorem init_overlap (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 96)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont) :
+    let first := if reg s 7 < reg s 1 then reg s 7 else reg s 1
+    let last := if reg s 2 < reg s 8 then reg s 8 else reg s 2
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+      t.pc = base + 116 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      reg t 1 = first ∧ reg t 2 = last ∧ reg t 6 = reg s 4 + 16 ∧
+      (∀ r : BitVec 5, r ≠ 1#5 → r ≠ 2#5 → r ≠ 6#5 → reg t r = reg s r) := by
+  let first := if reg s 7#5 < reg s 1#5 then reg s 7#5 else reg s 1#5
+  let last := if reg s 2#5 < reg s 8#5 then reg s 8#5 else reg s 2#5
+  let cmpA := (s.setPState (compareFlags (reg s 7#5) (reg s 1#5))).advancePC
+  let setA := (cmpA.writeReg64 (.gpr 1) first).advancePC
+  let cmpB := (setA.setPState (compareFlags (reg s 8#5) (reg s 2#5))).advancePC
+  let setB := (cmpB.writeReg64 (.gpr 2) last).advancePC
+  let ready := (setB.writeReg64 (.gpr 6) (reg s 4#5 + 16)).advancePC
+  have pc25 : cmpA.pc = base + 100 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pc26 : setA.pc = base + 104 := by
+    change cmpA.pc + 4 = _
+    rw [pc25, BitVec.add_assoc]
+    rfl
+  have pc27 : cmpB.pc = base + 108 := by
+    change setA.pc + 4 = _
+    rw [pc26, BitVec.add_assoc]
+    rfl
+  have pc28 : setB.pc = base + 112 := by
+    change cmpB.pc + 4 = _
+    rw [pc27, BitVec.add_assoc]
+    rfl
+  have pc29 : ready.pc = base + 116 := by
+    change setB.pc + 4 = _
+    rw [pc28, BitVec.add_assoc]
+    rfl
+  have low : (program base).evalInst selectStart cmpA = setA := by
+    change (cmpA.writeReg64 (.gpr 1)
+      (if !(compareFlags (reg s 7#5) (reg s 1#5)).c then reg s 7#5 else reg s 1#5)).advancePC = _
+    rw [flagsLower]
+    by_cases h : reg s 7#5 < reg s 1#5 <;> simp [h, setA, first]
+  have second (r : BitVec 5) (h : r ≠ 1#5) : reg setA r = reg s r := by
+    simp [setA, cmpA, reg, State.advancePC, State.setPState, State.readReg64,
+      State.writeReg64, RegFile.read, RegFile.write, h]
+  have cmpEnd : (program base).evalInst (compare 8 2) setA = cmpB := by
+    rw [compareRegs, second 8 (by decide), second 2 (by decide)]
+    rfl
+  have high : (program base).evalInst selectStop cmpB = setB := by
+    change (cmpB.writeReg64 (.gpr 2)
+      (if (compareFlags (reg s 8#5) (reg s 2#5)).c && !(compareFlags (reg s 8#5) (reg s 2#5)).z
+        then reg s 8#5 else reg s 2#5)).advancePC = _
+    rw [flagsHigher]
+    by_cases h : reg s 2#5 < reg s 8#5 <;> simp [h, setB, last]
+  have update : (program base).evalInst startOverlapScan setB = ready := by
+    change (setB.writeReg64 (.gpr 6) (AddWithCarry64 (reg s 4#5) 16 false).1).advancePC = _
+    rw [addCarry]
+  have step24 := at_step (site := ⟨24, by decide⟩) (inst := compare 7 1) image pc
+    running (pc.symm ▸ separate 96 (by decide)) (by decide +kernel)
+  rw [compareRegs] at step24
+  have step25 := at_step (site := ⟨25, by decide⟩) (inst := selectStart) (s := cmpA) image
+    pc25 running (pc25.symm ▸ separate 100 (by decide)) (by decide +kernel)
+  rw [low] at step25
+  have step26 := at_step (site := ⟨26, by decide⟩) (inst := compare 8 2) (s := setA) image
+    pc26 running (pc26.symm ▸ separate 104 (by decide)) (by decide +kernel)
+  rw [cmpEnd] at step26
+  have step27 := at_step (site := ⟨27, by decide⟩) (inst := selectStop) (s := cmpB) image
+    pc27 running (pc27.symm ▸ separate 108 (by decide)) (by decide +kernel)
+  rw [high] at step27
+  have step28 := at_step (site := ⟨28, by decide⟩) (inst := startOverlapScan) (s := setB) image
+    pc28 running (pc28.symm ▸ separate 112 (by decide)) (by decide +kernel)
+  rw [update] at step28
+  refine ⟨ready, _, .next step24 (.next step25 (.next step26 (.next step27 (.next step28 (.nil ready))))),
+    rfl, pc29, rfl, rfl, running, ?_, ?_, ?_, ?_⟩
+  · simp [ready, setB, cmpB, setA, first, reg, State.advancePC, State.setPState,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [ready, setB, last, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [ready, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · intro r h1 h2 h6
+    simp [ready, setB, cmpB, setA, cmpA, reg, State.advancePC, State.setPState, State.readReg64,
+      State.writeReg64, RegFile.read, RegFile.write, h1, h2, h6]
+
+private theorem overlap_read (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 116)
+    (separate : ∀ offset ∈ ([116, 120, 124, 128] : List Word), base + offset ≠ cont)
+    (inList : reg s 6 ≠ reg s 5)
+    (readable : s.mem.canRead (reg s 6) 8 = true) :
+    let endpoint := s.mem.read64 (reg s 6)
+    let checked := (s.setPState (compareFlags (reg s 6) (reg s 5))).advancePC
+    let room := checked.advancePC
+    let loaded := (room.writeReg64 (.gpr 7) endpoint).advancePC
+    let compared := (loaded.setPState (compareFlags endpoint (reg s 2))).advancePC
+    compared.pc = base + 132 ∧
+      Chain (transition base cont) s
+        [observe (compare 6 5) s, observe noShift checked, observe loadShiftStart room,
+          observe (compare 7 2) loaded] compared := by
+  let checked := (s.setPState (compareFlags (reg s 6) (reg s 5))).advancePC
+  let room := checked.advancePC
+  let endpoint := s.mem.read64 (reg s 6)
+  let loaded := (room.writeReg64 (.gpr 7) endpoint).advancePC
+  let compared := (loaded.setPState (compareFlags endpoint (reg s 2))).advancePC
+  have at30 : checked.pc = base + 120 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have at31 : room.pc = base + 124 := by
+    change checked.pc + 4 = _
+    rw [at30, BitVec.add_assoc]
+    rfl
+  have at32 : loaded.pc = base + 128 := by
+    change room.pc + 4 = _
+    rw [at31, BitVec.add_assoc]
+    rfl
+  have at33 : compared.pc = base + 132 := by
+    change loaded.pc + 4 = _
+    rw [at32, BitVec.add_assoc]
+    rfl
+  have endEq : (program base).evalInst noShift checked = room := by
+    change (if (compareFlags (reg s 6) (reg s 5)).z then checked.setPC (checked.pc + 152)
+      else checked.advancePC) = _
+    rw [compareZero]
+    have h : reg s 6#5 ≠ reg s 5#5 := inList
+    simp [h, room]
+  have loadEq : (program base).evalInst loadShiftStart room = loaded := by
+    have allowed : room.mem.canRead (room.readReg64 (.gpr 6#5)) 8 = true := readable
+    simp [loadShiftStart, loaded, endpoint, Program.evalInst, execInstWithSvc, execLdr, evalAddrMode,
+      checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.writeReg,
+      reg, allowed]
+    rfl
+  have value8 : reg loaded 7 = endpoint := by
+    simp [loaded, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have value1 : reg loaded 2 = reg s 2 := by
+    simp [loaded, room, checked, reg, State.advancePC, State.readReg64, State.writeReg64,
+      State.setPState, RegFile.read, RegFile.write]
+  have compareEq : (program base).evalInst (compare 7 2) loaded = compared := by
+    rw [compareRegs, value8, value1]
+  have step29 := at_step (site := ⟨29, by decide⟩) (inst := compare 6 5) image
+    pc running (by rw [pc]; exact separate 116 (by decide)) (by decide +kernel)
+  rw [compareRegs] at step29
+  have step30 := at_step (site := ⟨30, by decide⟩) (inst := noShift) (s := checked) image
+    at30 running (by rw [at30]; exact separate 120 (by decide)) (by decide +kernel)
+  rw [endEq] at step30
+  have step31 := at_step (site := ⟨31, by decide⟩) (inst := loadShiftStart) (s := room) image
+    at31 running (by rw [at31]; exact separate 124 (by decide)) (by decide +kernel)
+  rw [loadEq] at step31
+  have step32 := at_step (site := ⟨32, by decide⟩) (inst := compare 7 2) (s := loaded) image
+    at32 running (by rw [at32]; exact separate 128 (by decide)) (by decide +kernel)
+  rw [compareEq] at step32
+  exact ⟨at33, .next step29 (.next step30 (.next step31 (.next step32 (.nil compared))))⟩
+
+private def stopOverlap : Instr := .bCond .HI 140
+
+/-- An overlap scan at the upper pointer begins compaction without reading memory. -/
+theorem overlap_end (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 116)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (done : reg s 6 = reg s 5) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+      t.pc = base + 272 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, reg t r = reg s r) := by
+  let checked := (s.setPState (compareFlags (reg s 6) (reg s 5))).advancePC
+  let final := checked.setPC (base + 272)
+  have at30 : checked.pc = base + 120 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have eval : (program base).evalInst noShift checked = final := by
+    change (if (compareFlags (reg s 6) (reg s 5)).z then checked.setPC (checked.pc + 152)
+      else checked.advancePC) = _
+    rw [compareZero, done, at30]
+    simp [final, BitVec.add_assoc]
+  have cmp := at_step (site := ⟨29, by decide⟩) (inst := compare 6 5) image
+    pc running (pc.symm ▸ separate 116 (by decide)) (by decide +kernel)
+  rw [compareRegs] at cmp
+  have branch := at_step (site := ⟨30, by decide⟩) (inst := noShift) (s := checked) image
+    at30 running (at30.symm ▸ separate 120 (by decide)) (by decide +kernel)
+  rw [eval] at branch
+  exact ⟨final, _, .next cmp (.next branch (.nil final)), rfl, rfl, rfl, rfl, running, fun _ => rfl⟩
+
+/-- The merge scan tests the next start against the current unsigned right endpoint. -/
+theorem overlap_test (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 116)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (inList : reg s 6 ≠ reg s 5) (readable : s.mem.canRead (reg s 6) 8 = true) :
+    let endpoint := s.mem.read64 (reg s 6)
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+      t.pc = (if reg s 2 < endpoint then base + 272 else base + 136) ∧
+      t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, r ≠ 7#5 → reg t r = reg s r) ∧ reg t 7 = endpoint := by
+  let endpoint := s.mem.read64 (reg s 6)
+  let checked := (s.setPState (compareFlags (reg s 6) (reg s 5))).advancePC
+  let room := checked.advancePC
+  let loaded := (room.writeReg64 (.gpr 7) endpoint).advancePC
+  let compared := (loaded.setPState (compareFlags endpoint (reg s 2))).advancePC
+  let final := compared.setPC (if reg s 2#5 < endpoint then base + 272 else base + 136)
+  obtain ⟨at33, path⟩ := overlap_read base cont s image running pc
+    (disjoint_sites separate _ (by decide)) inList readable
+  change compared.pc = base + 132 at at33
+  change Chain (transition base cont) s
+    [observe (compare 6 5) s, observe noShift checked, observe loadShiftStart room,
+      observe (compare 7 2) loaded] compared at path
+  have eval : (program base).evalInst stopOverlap compared = final := by
+    change (if (compareFlags endpoint (reg s 2#5)).c && !(compareFlags endpoint (reg s 2#5)).z
+      then compared.setPC (compared.pc + 140) else compared.advancePC) = _
+    rw [flagsHigher]
+    by_cases h : reg s 2#5 < endpoint <;>
+      simp [final, h, at33, State.advancePC, State.setPC, BitVec.add_assoc]
+  have branch := at_step (site := ⟨33, by decide⟩) (inst := stopOverlap) (s := compared) image
+    at33 running (at33.symm ▸ separate 132 (by decide)) (by decide +kernel)
+  rw [eval] at branch
+  refine ⟨final, _, chain_append path (.next branch (.nil final)), rfl, rfl, rfl, rfl, running, ?_, ?_⟩
+  · intro r h
+    simp [final, compared, loaded, room, checked, reg, State.advancePC, State.setPState, State.setPC,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write, h]
+  · simp [final, compared, loaded, endpoint, reg, State.advancePC, State.setPState, State.setPC,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+
+private def advanceOverlap : Instr := .addSubImm .W64 .ADD (.gpr 6) (.gpr 6) 16 false
+private def reduceOverlapCount : Instr := .addSubImm .W64 .SUB (.gpr 3) (.gpr 3) 1 false
+private def loopOverlap : Instr := .b (-40)
+
+set_option maxHeartbeats 2500000 in
+/-- A touching entry extends the current endpoint and removes one slot from the final count. -/
+theorem overlap_accept (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 136)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (readable : s.mem.canRead (reg s 6 + 8) 8 = true) :
+    let endpoint := s.mem.read64 (reg s 6 + 8)
+    let stop := if reg s 2 < endpoint then endpoint else reg s 2
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.pc = base + 116 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      reg t 2 = stop ∧ reg t 3 = reg s 3 - 1 ∧ reg t 6 = reg s 6 + 16 ∧
+      (∀ r : BitVec 5, r ≠ 2#5 → r ≠ 3#5 → r ≠ 6#5 → r ≠ 8#5 → reg t r = reg s r) := by
+  let endpoint := s.mem.read64 (reg s 6#5 + 8#64)
+  let stop := if reg s 2#5 < endpoint then endpoint else reg s 2#5
+  let loaded := (s.writeReg64 (.gpr 8) endpoint).advancePC
+  let compared := (loaded.setPState (compareFlags endpoint (reg s 2#5))).advancePC
+  let selected := (compared.writeReg64 (.gpr 2) stop).advancePC
+  let advanced := (selected.writeReg64 (.gpr 6) (reg s 6#5 + 16#64)).advancePC
+  let decreased := (advanced.writeReg64 (.gpr 3) (reg s 3#5 - 1#64)).advancePC
+  let final := decreased.setPC (base + 116)
+  have pc35 : loaded.pc = base + 140 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pc36 : compared.pc = base + 144 := by
+    change loaded.pc + 4 = _
+    rw [pc35, BitVec.add_assoc]
+    rfl
+  have pc37 : selected.pc = base + 148 := by
+    change compared.pc + 4 = _
+    rw [pc36, BitVec.add_assoc]
+    rfl
+  have pc38 : advanced.pc = base + 152 := by
+    change selected.pc + 4 = _
+    rw [pc37, BitVec.add_assoc]
+    rfl
+  have pc39 : decreased.pc = base + 156 := by
+    change advanced.pc + 4 = _
+    rw [pc38, BitVec.add_assoc]
+    rfl
+  have load : (program base).evalInst loadShiftStop s = loaded := by
+    have allowed : s.mem.canRead (s.readReg64 (.gpr 6#5) + 8#64) 8 = true := readable
+    simp [loadShiftStop, loaded, endpoint, Program.evalInst, execInstWithSvc, execLdr, evalAddrMode,
+      checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.writeReg,
+      reg, allowed]
+  have value : reg loaded 8#5 = endpoint := by
+    simp [loaded, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have oldStop : reg loaded 2#5 = reg s 2#5 := by
+    simp [loaded, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have cmp : (program base).evalInst (compare 8 2) loaded = compared := by
+    rw [compareRegs]
+    change (loaded.setPState (compareFlags (reg loaded 8#5) (reg loaded 2#5))).advancePC = _
+    rw [value, oldStop]
+  have select : (program base).evalInst selectStop compared = selected := by
+    change (compared.writeReg64 (.gpr 2)
+      (if (compareFlags endpoint (reg s 2#5)).c && !(compareFlags endpoint (reg s 2#5)).z
+        then endpoint else reg s 2#5)).advancePC = _
+    rw [flagsHigher]
+    by_cases h : reg s 2#5 < endpoint <;> simp [selected, stop, h]
+  have pointer : (program base).evalInst advanceOverlap selected = advanced := by
+    change (selected.writeReg64 (.gpr 6) (AddWithCarry64 (reg s 6#5) 16#64 false).1).advancePC = _
+    rw [addCarry]
+  have count : (program base).evalInst reduceOverlapCount advanced = decreased := by
+    change (advanced.writeReg64 (.gpr 3) (AddWithCarry64 (reg s 3#5) (~~~(1 : Word)) true).1).advancePC = _
+    rw [subtractCarry]
+    rfl
+  have loop : (program base).evalInst loopOverlap decreased = final := by
+    change decreased.setPC (decreased.pc + BitVec.ofInt 64 (-40)) = _
+    rw [pc39, BitVec.add_assoc]
+    rfl
+  have step34 := at_step (site := ⟨34, by decide⟩) (inst := loadShiftStop) image pc
+    running (pc.symm ▸ separate 136 (by decide)) (by decide +kernel)
+  rw [load] at step34
+  have step35 := at_step (site := ⟨35, by decide⟩) (inst := compare 8 2) (s := loaded) image
+    pc35 running (pc35.symm ▸ separate 140 (by decide)) (by decide +kernel)
+  rw [cmp] at step35
+  have step36 := at_step (site := ⟨36, by decide⟩) (inst := selectStop) (s := compared) image
+    pc36 running (pc36.symm ▸ separate 144 (by decide)) (by decide +kernel)
+  rw [select] at step36
+  have step37 := at_step (site := ⟨37, by decide⟩) (inst := advanceOverlap) (s := selected) image
+    pc37 running (pc37.symm ▸ separate 148 (by decide)) (by decide +kernel)
+  rw [pointer] at step37
+  have step38 := at_step (site := ⟨38, by decide⟩) (inst := reduceOverlapCount) (s := advanced) image
+    pc38 running (pc38.symm ▸ separate 152 (by decide)) (by decide +kernel)
+  rw [count] at step38
+  have step39 := at_step (site := ⟨39, by decide⟩) (inst := loopOverlap) (s := decreased) image
+    pc39 running (pc39.symm ▸ separate 156 (by decide)) (by decide +kernel)
+  rw [loop] at step39
+  refine ⟨final, _, .next step34 (.next step35 (.next step36 (.next step37 (.next step38
+    (.next step39 (.nil final)))))), rfl, rfl, rfl, rfl, running, ?_, ?_, ?_, ?_⟩
+  · simp [final, decreased, advanced, selected, stop, endpoint, reg, State.advancePC, State.setPC,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [final, decreased, reg, State.advancePC, State.setPC,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [final, decreased, advanced, reg, State.advancePC, State.setPC,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · intro r h2 h3 h6 h8
+    simp [final, decreased, advanced, selected, compared, loaded, reg,
+      State.advancePC, State.setPC, State.setPState, State.readReg64, State.writeReg64,
+      RegFile.read, RegFile.write, h2, h3, h6, h8]
+
+private def startCopy : Instr := .addSubImm .W64 .ADD (.gpr 7) (.gpr 4) 16 false
+private def skipCopy : Instr := .bCond .EQ 52
+private def endCopy : Instr := .bCond .EQ 44
+private def chooseCopy : Instr := .bCond .NE 8
+
+/-- The forward copy is skipped when one active slot is replaced by one slot. -/
+theorem compact_dispatch (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 272)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont) :
+    let target := reg s 4 + 16
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+      t.pc = (if target = reg s 6 then base + 332 else base + 284) ∧
+      t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 7 = target ∧
+      (∀ r : BitVec 5, r ≠ 7#5 → reg t r = reg s r) := by
+  let target := reg s 4#5 + 16#64
+  let assigned := (s.writeReg64 (.gpr 7) target).advancePC
+  let checked := (assigned.setPState (compareFlags target (reg s 6#5))).advancePC
+  let final := checked.setPC (if target = reg s 6#5 then base + 332 else base + 284)
+  have pc69 : assigned.pc = base + 276 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pc70 : checked.pc = base + 280 := by
+    change assigned.pc + 4 = _
+    rw [pc69, BitVec.add_assoc]
+    rfl
+  have initial : (program base).evalInst startCopy s = assigned := by
+    change (s.writeReg64 (.gpr 7) (AddWithCarry64 (reg s 4#5) 16#64 false).1).advancePC = _
+    rw [addCarry]
+  have check : (program base).evalInst (compare 7 6) assigned = checked := by
+    have value : reg assigned 7#5 = target := by
+      simp [assigned, reg, State.advancePC, State.writeReg64, State.readReg64, RegFile.read, RegFile.write]
+    have original : reg assigned 6#5 = reg s 6#5 := by
+      simp [assigned, reg, State.advancePC, State.writeReg64, State.readReg64, RegFile.read, RegFile.write]
+    rw [compareRegs]
+    change (assigned.setPState (compareFlags (reg assigned 7#5) (reg assigned 6#5))).advancePC = _
+    rw [value, original]
+  have eval : (program base).evalInst skipCopy checked = final := by
+    change (if (compareFlags target (reg s 6#5)).z then checked.setPC (checked.pc + 52)
+      else checked.advancePC) = _
+    rw [compareZero]
+    by_cases h : target = reg s 6#5 <;>
+      simp [final, h, pc70, State.advancePC, State.setPC, BitVec.add_assoc]
+  have step68 := at_step (site := ⟨68, by decide⟩) (inst := startCopy) image pc
+    running (pc.symm ▸ separate 272 (by decide)) (by decide +kernel)
+  rw [initial] at step68
+  have step69 := at_step (site := ⟨69, by decide⟩) (inst := compare 7 6) (s := assigned) image
+    pc69 running (pc69.symm ▸ separate 276 (by decide)) (by decide +kernel)
+  rw [check] at step69
+  have step70 := at_step (site := ⟨70, by decide⟩) (inst := skipCopy) (s := checked) image
+    pc70 running (pc70.symm ▸ separate 280 (by decide)) (by decide +kernel)
+  rw [eval] at step70
+  refine ⟨final, _, .next step68 (.next step69 (.next step70 (.nil final))), rfl, rfl,
+    rfl, rfl, running, ?_, ?_⟩
+  · simp [final, checked, assigned, target, reg, State.advancePC, State.setPC, State.setPState,
+      State.writeReg64, State.readReg64, RegFile.read, RegFile.write]
+  · intro r h
+    simp [final, checked, assigned, reg, State.advancePC, State.setPC, State.setPState,
+      State.writeReg64, State.readReg64, RegFile.read, RegFile.write, h]
+
+/-- A compaction loop with no remaining destination reaches the final stores. -/
+theorem compact_end (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 284)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (done : reg s 7 = reg s 5) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+      t.pc = base + 332 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, reg t r = reg s r) := by
+  let checked := (s.setPState (compareFlags (reg s 7) (reg s 5))).advancePC
+  let final := checked.setPC (base + 332)
+  have at72 : checked.pc = base + 288 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have eval : (program base).evalInst endCopy checked = final := by
+    change (if (compareFlags (reg s 7) (reg s 5)).z then checked.setPC (checked.pc + 44)
+      else checked.advancePC) = _
+    rw [compareZero, done, at72]
+    simp [final, BitVec.add_assoc]
+  have cmp := at_step (site := ⟨71, by decide⟩) (inst := compare 7 5) image
+    pc running (pc.symm ▸ separate 284 (by decide)) (by decide +kernel)
+  rw [compareRegs] at cmp
+  have branch := at_step (site := ⟨72, by decide⟩) (inst := endCopy) (s := checked) image
+    at72 running (at72.symm ▸ separate 288 (by decide)) (by decide +kernel)
+  rw [eval] at branch
+  exact ⟨final, _, .next cmp (.next branch (.nil final)), rfl, rfl, rfl, rfl, running, fun _ => rfl⟩
 
 end Quic.RangesAdd.ARM64
