@@ -840,8 +840,11 @@ quic_heap_alloc(state, requested, payload) -> status
 
 ### Entry
 
-All buffers are eight-byte aligned. The state extent is independently
-accessible, agrees with its size word, and includes the full heap.
+All buffers are eight-byte aligned. The caller owns the writable state and
+output ranges and borrows the request word as read-only until return. The
+caller establishes the accessible state extent independently of its size
+word. The size word agrees with the extent, and the full heap fits within
+that extent.
 The state, request word, output word, code and callee's stack occupy
 disjoint, nonwrapping ranges. The caller supplies a heap partition into
 aligned power-of-two blocks of order 6 or greater. Each free list contains
