@@ -303,7 +303,7 @@ theorem headerWords {base : Address} {s : State} (code : HasImage base s.mem)
 /-- The malformed branch executes the native status write and caller return. -/
 theorem invalidSuffix {base : Address} {s : State} (code : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = base + 384) :
-    ∃ trace t, Fetched (program base) s trace t ∧ trace.length = 2 ∧
+    ∃ trace t, Scoped base s trace t ∧ trace.length = 2 ∧
       t.mem = s.mem ∧ t.pc = s.readReg64 (.gpr 30) ∧ configPtr t = 6 := by
   let u := (s.writeReg64 (.gpr 0) 6).advancePC
   let t := u.setPC (u.readReg64 (.gpr 30))
@@ -315,12 +315,9 @@ theorem invalidSuffix {base : Address} {s : State} (code : HasImage base s.mem)
     · rfl
   have upc : u.pc = base + 388 := by
     simp [u, State.advancePC, State.setPC, State.writeReg64, pc, BitVec.add_assoc, BitVec.reduceAdd]
-  have tail : Fetched (program base) u [observe u (.ret (.gpr 30))] t := by
-    have fetch := fetchAt (memory := u.mem) (by exact code) ⟨97, by decide⟩
-    change (program base).fetchMem u.mem (base + 388) = decode words[97] at fetch
-    rw [← upc, show decode words[97] = some (.ret (.gpr 30)) by decide +kernel] at fetch
-    exact Fetched.ret running fetch
-  refine ⟨_, t, first.thenReturn tail, rfl, rfl, ?_, rfl⟩
+  have tail : Scoped base u [observe u (.ret (.gpr 30))] t :=
+    Scoped.retWord ⟨97, by decide⟩ (by exact code) running upc (by decide +kernel)
+  refine ⟨_, t, first.thenScoped tail, rfl, rfl, ?_, rfl⟩
   simp [t, u, State.advancePC, State.setPC, State.writeReg64, State.readReg64, RegFile.write, RegFile.read]
 
 private theorem eval_eq (base : Address) (s : State) (off : Address) :

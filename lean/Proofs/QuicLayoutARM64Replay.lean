@@ -404,14 +404,14 @@ private theorem separated {os : OS} {load : Load os.profile} {s : State}
 
 /-- Every admitted ARM64 call has a complete fetched execution with the
 reference status and exact memory effect. -/
-theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : Entry os load s) :
-    ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length ≤ words.length ∧
+private theorem replayScoped (os : OS) (load : Load os.profile) (s : State) (entry : Entry os load s) :
+    ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length ≤ words.length ∧
       configPtr t = BitVec.ofNat 64 (status ((registered os).reference load s)) ∧
       t.mem = finalMemory s ((registered os).reference load s) := by
   let k := key os load s
   have scope : words.length = 98 := by decide
   by_cases small : k.outputExtent < resultSize
-  · obtain ⟨trace,t,run,len,mem,err,_⟩ := small_execution entry small
+  · obtain ⟨trace,t,run,len,mem,err,_⟩ := small_execution_scoped entry small
     have ref : (registered os).reference load s = .small := by
       change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
       unfold evaluate
@@ -425,7 +425,7 @@ theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : 
       exact mem
   have room : resultSize ≤ k.outputExtent := Nat.not_lt.mp small
   by_cases short : k.configExtent < configPrefix
-  · obtain ⟨trace,t,run,len,mem,err,_⟩ := short_config_execution entry room short
+  · obtain ⟨trace,t,run,len,mem,err,_⟩ := short_config_execution_scoped entry room short
     have ref : (registered os).reference load s = .invalid := by
       change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
       unfold evaluate
@@ -472,7 +472,7 @@ theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : 
     have reference : (registered os).reference load s = .layout (calculate c) := by
       rw [evaluation, if_pos spec]
     have ⟨streamExact,heapExact,totalExact⟩ := calculation_exact c spec x y z conn stream heap
-    refine ⟨xs ++ ys, t, pre.thenReturn tail, ?_, ?_, ?_⟩
+    refine ⟨xs ++ ys, t, pre.thenScoped tail, ?_, ?_, ?_⟩
     · rw [scope, List.length_append, tailLen]
       omega
     · rw [reference]
@@ -484,7 +484,7 @@ theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : 
   · have atInvalid : mid.pc = load.actualEntry + 384 := by simpa only [if_neg spec] using pc
     obtain ⟨ys,t,tail,tailLen,unmodified,_,err⟩ := invalidSuffix image live atInvalid
     have reference : (registered os).reference load s = .invalid := by rw [evaluation, if_neg spec]
-    refine ⟨xs ++ ys, t, pre.thenReturn tail, ?_, ?_, ?_⟩
+    refine ⟨xs ++ ys, t, pre.thenScoped tail, ?_, ?_, ?_⟩
     · rw [scope, List.length_append, tailLen]
       omega
     · rw [reference]
@@ -492,6 +492,35 @@ theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : 
     · rw [reference]
       exact unmodified.trans mem
 
+
+theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : Entry os load s) :
+    ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length ≤ words.length ∧
+      configPtr t = BitVec.ofNat 64 (status ((registered os).reference load s)) ∧
+      t.mem = finalMemory s ((registered os).reference load s) := by
+  obtain ⟨trace,t,run,rest⟩ := replayScoped os load s entry
+  exact ⟨trace,t,run.fetched,rest⟩
+
+theorem replayABI (os : OS) :
+    (registered os).All fun load s _ t => (registered os).returned load s t := by
+  intro load s trace t entry execution
+  obtain ⟨xs, u, run, _⟩ := replayScoped os load s entry
+  obtain ⟨_,rfl⟩ := fetched_deterministic run.fetched execution
+  obtain ⟨frame, pc, live⟩ := run.abi
+  have coreEq := frame.core
+  have stackEq : u.sp = s.sp := by
+    have h := congrArg State.sp coreEq
+    exact h
+  have sourceLive : s.status = .Running := entry.running
+  have saved : ambient u = ambient s := by
+    have l : core u = ambient u := by unfold core ambient; rw [live]
+    have r : core s = ambient s := by unfold core ambient; rw [sourceLive]
+    exact l.symm.trans (coreEq.trans r)
+  refine ⟨pc.trans entry.link, stackEq, live, saved, ?_⟩
+  intro r callee
+  apply frame.protectedRegs
+  rcases callee with rfl | h
+  · decide
+  · omega
 
 private def writeWords (m : Memory) (p : Address) : List Address → Memory
   | [] => m

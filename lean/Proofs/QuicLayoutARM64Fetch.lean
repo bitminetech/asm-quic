@@ -1,4 +1,4 @@
-import Expected.QuicLayoutARM64
+import Proofs.QuicLayoutARM64Frame
 
 namespace Quic.Layout.ARM64
 
@@ -61,6 +61,8 @@ inductive BeforeReturn (prog : Program) : State → List Observation → State �
       (running : s.status = .Running)
       (fetch : prog.fetchMem s.mem s.pc = some i)
       (ordinary : ∀ r, i ≠ .ret r)
+      (site : ∃ k : Fin words.length, s.pc = prog.base + BitVec.ofNat 64 (4 * k.val) ∧
+        decode words[k.val] = some i)
       (remaining : BeforeReturn prog (prog.evalInst i s) trace t) :
       BeforeReturn prog s (observe s i :: trace) t
 
@@ -69,7 +71,7 @@ theorem BeforeReturn.thenReturn {prog : Program} {s t u : State} {xs ys}
     Fetched prog s (xs ++ ys) u := by
   induction first with
   | nil => exact suffix
-  | next running fetch ordinary _ ih =>
+  | next running fetch ordinary _ _ ih =>
     exact Fetched.next running fetch ordinary (ih suffix)
 
 theorem BeforeReturn.atWord {base : Address} {s t : State} {i : Instr}
@@ -80,7 +82,7 @@ theorem BeforeReturn.atWord {base : Address} {s t : State} {i : Instr}
     BeforeReturn (program base) s [observe s i] t := by
   have fetch := fetchAt code index
   rw [← pc, decoded] at fetch
-  apply BeforeReturn.next running fetch ordinary
+  apply BeforeReturn.next running fetch ordinary ⟨index, pc, decoded⟩
   rw [execution]
   exact BeforeReturn.nil t
 
@@ -89,7 +91,61 @@ theorem BeforeReturn.join {prog : Program} {s t u : State} {xs ys}
     BeforeReturn prog s (xs ++ ys) u := by
   induction first with
   | nil => exact second
-  | next running fetch ordinary _ ih =>
-    exact BeforeReturn.next running fetch ordinary (ih second)
+  | next running fetch ordinary site _ ih =>
+    exact BeforeReturn.next running fetch ordinary site (ih second)
+
+theorem decodedFrame {k : Fin words.length} {i : Instr} (decoded : decode words[k.val] = some i) :
+    frameInstruction i = true := by
+  have inScope := List.getElem_mem (l := words) k.isLt
+  have checked := List.all_eq_true.mp frameDecoded _ inScope
+  simpa only [decoded, Option.map_some, Option.getD_some] using checked
+
+theorem BeforeReturn.frame {prog : Program} {s t : State} {xs}
+    (path : BeforeReturn prog s xs t) : Frame s t := by
+  induction path with
+  | nil => exact Frame.refl _
+  | next _ _ _ scope _ ih =>
+    obtain ⟨_, _, decoded⟩ := scope
+    exact (frameStep _ _ _ (decodedFrame decoded)).trans ih
+
+/-- An invocation with a fetched path inside the linked words and a fetched LR return. -/
+inductive Scoped (base : Address) : State → List Observation → State → Prop where
+  | returned {s m : State} {path : List Observation}
+      (first : BeforeReturn (program base) s path m)
+      (index : Fin words.length)
+      (pc : m.pc = base + BitVec.ofNat 64 (4 * index.val))
+      (running : m.status = .Running)
+      (fetch : (program base).fetchMem m.mem m.pc = some (.ret (.gpr 30))) :
+      Scoped base s (path ++ [observe m (.ret (.gpr 30))]) (m.setPC (m.readReg64 (.gpr 30)))
+
+theorem Scoped.fetched {base : Address} {s t : State} {trace} (run : Scoped base s trace t) :
+    Fetched (program base) s trace t := by
+  cases run with
+  | returned pre _ _ live fetch => exact pre.thenReturn (Fetched.ret live fetch)
+
+theorem Scoped.retWord {base : Address} {s : State} (index : Fin words.length)
+    (code : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + BitVec.ofNat 64 (4 * index.val))
+    (decoded : decode words[index.val] = some (.ret (.gpr 30))) :
+    Scoped base s [observe s (.ret (.gpr 30))] (s.setPC (s.readReg64 (.gpr 30))) := by
+  have fetch := fetchAt code index
+  rw [← pc, decoded] at fetch
+  exact Scoped.returned (BeforeReturn.nil s) index pc running fetch
+
+theorem BeforeReturn.thenScoped {base : Address} {s t u : State} {xs ys}
+    (first : BeforeReturn (program base) s xs t) (suffix : Scoped base t ys u) :
+    Scoped base s (xs ++ ys) u := by
+  cases suffix with
+  | returned pre index pc running fetch =>
+    rw [← List.append_assoc]
+    exact Scoped.returned (first.join pre) index pc running fetch
+
+theorem Scoped.abi {base : Address} {s t : State} {trace} (run : Scoped base s trace t) :
+    Frame s t ∧ t.pc = s.readReg64 (.gpr 30) ∧ t.status = .Running := by
+  cases run with
+  | returned pre _ _ live _ =>
+    have saved := pre.frame
+    refine ⟨saved.trans ⟨rfl, fun _ _ => rfl⟩, ?_, live⟩
+    exact saved.protectedRegs 30 (by decide)
 
 end Quic.Layout.ARM64

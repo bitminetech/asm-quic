@@ -240,7 +240,7 @@ theorem publishSuffix {base : Address} {s : State}
       s.mem.canWrite (s.readReg64 (.gpr 3) + BitVec.ofNat 64 i) 8 = true)
     (apart : ∀ i j, i < 392 → j < 32 →
       base + BitVec.ofNat 64 i ≠ s.readReg64 (.gpr 3) + BitVec.ofNat 64 j) :
-    ∃ trace t, Fetched (program base) s trace t ∧ trace.length = 7 ∧
+    ∃ trace t, Scoped base s trace t ∧ trace.length = 7 ∧
       t.mem = Memory.write64
         (Memory.write64
           (Memory.write64
@@ -322,12 +322,9 @@ theorem publishSuffix {base : Address} {s : State}
       cases h
     · rfl
   let t := b6.setPC (b6.readReg64 (.gpr 30))
-  have ret : Fetched (program base) b6 [observe b6 (.ret (.gpr 30))] t := by
-    have fetch := fetchAt c6 ⟨93, by decide⟩
-    change (program base).fetchMem b6.mem (base + 372) = decode words[93] at fetch
-    rw [← p6, show decode words[93] = some (.ret (.gpr 30)) by decide +kernel] at fetch
-    exact Fetched.ret running fetch
-  refine ⟨_, t, (h1.join (h2.join (h3.join (h4.join (h5.join h6))))).thenReturn ret,
+  have ret : Scoped base b6 [observe b6 (.ret (.gpr 30))] t :=
+    Scoped.retWord ⟨93, by decide⟩ c6 running p6 (by decide +kernel)
+  refine ⟨_, t, (h1.join (h2.join (h3.join (h4.join (h5.join h6))))).thenScoped ret,
     rfl, rfl, ?_, ?_, running, rfl⟩
   · simp [t, b6, b5, b4, b3, b2, b1, State.setPC, State.setMem, State.advancePC,
       State.writeReg64, State.readReg64, RegFile.write, RegFile.read]
@@ -345,7 +342,7 @@ theorem successfulSuffix {base : Address} {s : State} {nconn nstream heapSize : 
       s.mem.canWrite (outputPtr s + BitVec.ofNat 64 i) 8 = true)
     (apart : ∀ i j, i < 392 → j < 32 →
       base + BitVec.ofNat 64 i ≠ outputPtr s + BitVec.ofNat 64 j) :
-    ∃ trace t, Fetched (program base) s trace t ∧ trace.length = 16 ∧
+    ∃ trace t, Scoped base s trace t ∧ trace.length = 16 ∧
       t.mem = Memory.write64
         (Memory.write64
           (Memory.write64
@@ -359,7 +356,7 @@ theorem successfulSuffix {base : Address} {s : State} {nconn nstream heapSize : 
   obtain ⟨post, t, tail, tailLength, writes, _, status, _, _⟩ :=
     publishSuffix (base := base) (s := mid) (by rw [unchanged]; exact code) midRunning position
       (by simpa only [unchanged, out] using writable) (by simpa only [out] using apart)
-  refine ⟨pre ++ post, t, path.thenReturn tail, ?_, ?_, status⟩
+  refine ⟨pre ++ post, t, path.thenScoped tail, ?_, ?_, status⟩
   · simp [length, tailLength]
   · simpa only [unchanged, out, total, stream, heap] using writes
 

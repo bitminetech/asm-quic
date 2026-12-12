@@ -59,21 +59,14 @@ private theorem eval_status (base : Address) (s : State) (v : BitVec 16) :
       (s.writeReg64 (.gpr 0) (v.zeroExtend 64)).advancePC := by
   simp [Program.evalInst, execInstWithSvc, State.writeReg, State.writeReg64]
 
-private theorem eval_return (base : Address) (s : State) :
-    (program base).evalInst (.ret (.gpr 30)) s = s.setPC (s.readReg64 (.gpr 30)) := by
-  rfl
-
 private theorem next {base : Address} {s t u : State} {i : Instr} {trace}
     (index : Fin words.length)
     (code : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = base + BitVec.ofNat 64 (4 * index.val))
     (decoded : decode words[index.val] = some i) (ordinary : ∀ r, i ≠ .ret r)
-    (execution : (program base).evalInst i s = t) (rest : Fetched (program base) t trace u) :
-    Fetched (program base) s (observe s i :: trace) u := by
-  have fetch := fetchAt code index
-  rw [← pc, decoded] at fetch
-  apply Fetched.next running fetch ordinary
-  rwa [execution]
+    (execution : (program base).evalInst i s = t) (rest : Scoped base t trace u) :
+    Scoped base s (observe s i :: trace) u :=
+  (BeforeReturn.atWord index code running pc decoded ordinary execution).thenScoped rest
 
 private theorem last {base : Address} {s t : State}
     (index : Fin words.length)
@@ -81,17 +74,15 @@ private theorem last {base : Address} {s t : State}
     (pc : s.pc = base + BitVec.ofNat 64 (4 * index.val))
     (decoded : decode words[index.val] = some (.ret (.gpr 30)))
     (execution : s.setPC (s.readReg64 (.gpr 30)) = t) :
-    Fetched (program base) s [observe s (.ret (.gpr 30))] t := by
-  have fetch := fetchAt code index
-  rw [← pc, decoded] at fetch
-  rw [← execution, ← eval_return base]
-  exact Fetched.ret running fetch
+    Scoped base s [observe s (.ret (.gpr 30))] t := by
+  rw [← execution]
+  exact Scoped.retWord index code running pc decoded
 
 /-- The insufficient-layout branch completes with the caller's continuation,
 without touching config data or writing memory. -/
-theorem small_execution {os : OS} {load : Load os.profile} {s : State}
+theorem small_execution_scoped {os : OS} {load : Load os.profile} {s : State}
     (h : Entry os load s) (small : (key os load s).outputExtent < resultSize) :
-    ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length = 5 ∧
+    ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length = 5 ∧
       t.mem = s.mem ∧ configPtr t = 1 ∧ t.pc = load.actualCall + 4 := by
   let base := load.actualEntry
   let value := s.mem.read64 (extentPtr s + 8)
@@ -153,10 +144,10 @@ theorem small_execution {os : OS} {load : Load os.profile} {s : State}
 
 /-- A short physical config extent returns its documented error before
 reading any configuration bytes, even if the size word is unreadable. -/
-theorem short_config_execution {os : OS} {load : Load os.profile} {s : State}
+theorem short_config_execution_scoped {os : OS} {load : Load os.profile} {s : State}
     (h : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
     (small : (key os load s).configExtent < configPrefix) :
-    ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length = 8 ∧
+    ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length = 8 ∧
       t.mem = s.mem ∧ configPtr t = 6 ∧ t.pc = load.actualCall + 4 := by
   let base := load.actualEntry
   let outValue := s.mem.read64 (extentPtr s + 8)
@@ -252,5 +243,20 @@ theorem short_config_execution {os : OS} {load : Load os.profile} {s : State}
   refine next ⟨5, by decide⟩ h.code h.running pe (by decide +kernel) (by intro r; simp) e5 ?_
   refine next ⟨96, by decide⟩ h.code h.running rfl (by decide +kernel) (by intro r; simp) e6 ?_
   exact last ⟨97, by decide⟩ h.code h.running pg (by decide +kernel) rfl
+
+theorem small_execution {os : OS} {load : Load os.profile} {s : State}
+    (h : Entry os load s) (small : (key os load s).outputExtent < resultSize) :
+    ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length = 5 ∧
+      t.mem = s.mem ∧ configPtr t = 1 ∧ t.pc = load.actualCall + 4 := by
+  obtain ⟨trace,t,run,rest⟩ := small_execution_scoped h small
+  exact ⟨trace,t,run.fetched,rest⟩
+
+theorem short_config_execution {os : OS} {load : Load os.profile} {s : State}
+    (h : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
+    (small : (key os load s).configExtent < configPrefix) :
+    ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length = 8 ∧
+      t.mem = s.mem ∧ configPtr t = 6 ∧ t.pc = load.actualCall + 4 := by
+  obtain ⟨trace,t,run,rest⟩ := short_config_execution_scoped h room small
+  exact ⟨trace,t,run.fetched,rest⟩
 
 end Quic.Layout.ARM64
