@@ -54,7 +54,8 @@ private theorem slot_write {mapping : LinuxMapping} {footprint : Nat → Prop} {
   have scratch : ScratchRegister dest ∨ dest = .x31 := by
     rcases changed with rfl | rfl | rfl | rfl <;> simp [ScratchRegister]
   have notNext : dest ≠ .nextPC := by rcases changed with rfl | rfl | rfl | rfl <;> decide
-  obtain ⟨ran, retained, target⟩ := prefixLinear platform frame site pc dest value scratch notNext effect
+  have notOutput : dest ≠ .x13 := by rcases changed with rfl | rfl | rfl | rfl <;> decide
+  obtain ⟨ran, retained, target⟩ := prefixLinear platform frame site pc dest value scratch notNext notOutput effect
   have kept : SlotFrame s (linearWrite base s off dest value) := by
     refine ⟨scanRegs_write _ _ _ _ _ (Or.inr (Or.inr changed)), ?_, ?_⟩
     · apply linearWrite_reg _ _ _ _ _ _ (by decide) (by decide)
@@ -342,7 +343,9 @@ private theorem slot_jump {mapping : LinuxMapping} {footprint : Nat → Prop}
   obtain ⟨enabled, zmmul⟩ := permission.zmmul
   have ran : ExactSteps base 1 s (routed base s off target true) := .next site pc
     (retire_site site pc permission.aligned permission.fetched permission.compressed
-      permission.landing permission.multiply zmmul effect (read_put _ _ _)) rfl (.done _)
+      permission.landing permission.multiply zmmul effect (read_put _ _ _)) rfl (by
+    simp only [routed, if_true, q, staged, outputAfterPut (by decide : Register.PC ≠ .x13),
+      outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (.done _)
   exact ⟨ran, bodyFrame_trans frame (routed_frame _ _ _ _ _ _), routed_pc _ _ _ _ _, routed_mem _ _ _ _ _,
     scanRegs_route _ _ _ _ _, routed_reg _ _ _ _ _ _ (by decide) (by decide),
     routed_reg _ _ _ _ _ _ (by decide) (by decide)⟩

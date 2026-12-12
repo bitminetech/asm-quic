@@ -46,22 +46,26 @@ inductive ExactSteps (base : Address) : Nat → RAMMachine → RAMMachine → Pr
   | next {s q t : RAMMachine} {n off : Nat} :
       off ∈ sites → s.regs.get? .PC = some (address base off) →
       (retireFetched executeSite).run s = .ok true q → ambient q = ambient s →
-      ExactSteps base n q t → ExactSteps base (n + 1) s t
+      q.regs.get? .x13 = s.regs.get? .x13 → ExactSteps base n q t → ExactSteps base (n + 1) s t
 
 theorem ExactSteps.append {base : Address} {a b : Nat} {s q t : RAMMachine}
     (first : ExactSteps base a s q) (last : ExactSteps base b q t) : ExactSteps base (a + b) s t := by
   induction first with
   | done => simpa using last
-  | next site pc step quiet _ ih =>
-    simpa only [Nat.succ_add] using ExactSteps.next site pc step quiet (ih last)
+  | next site pc step quiet keepOutput _ ih =>
+    simpa only [Nat.succ_add] using ExactSteps.next site pc step quiet keepOutput (ih last)
 
 theorem ExactSteps.effects {base : Address} {n : Nat} {s t : RAMMachine}
     (steps : ExactSteps base n s t) : { t with regs := s.regs, mem := s.mem } = s := by
   have eq : ambient t = ambient s := by
     induction steps with
     | done => rfl
-    | next _ _ _ quiet _ ih => exact ih.trans quiet
+    | next _ _ _ quiet _ _ ih => exact ih.trans quiet
   exact congrArg (fun cpu : RAMMachine => {cpu with regs := s.regs, mem := s.mem}) eq
+
+theorem outputAfterPut {r : Register} (d : r ≠ .x13) (s : RAMMachine) (v : RegisterType r) :
+    (put s r v).regs.get? .x13 = s.regs.get? .x13 :=
+  read_put_other _ _ _ _ (Ne.symm d)
 
 private theorem doRetire {s after : RAMMachine} {mapping : LinuxMapping} {base next : Address}
     {off : Nat} (site : off ∈ sites) (pc : s.regs.get? .PC = some (address base off))
@@ -222,7 +226,11 @@ private theorem store_frame {mapping : LinuxMapping} {footprint : Nat → Prop} 
       some (address base off + (if isRVC (half off) then 2 else 4)) := by
     rw [saved]
     exact read_put _ _ _
-  have ran : ExactSteps base 1 q t := .next site pc (doRetire site pc fetch effect next) (patchAmbient (staged base q off) physical value) (.done _)
+  have keepOutput : t.regs.get? .x13 = q.regs.get? .x13 := by
+    change (advanced base (patchWord (staged base q off) physical value) off).regs.get? .x13 = _
+    rw [advanced, outputAfterPut (by decide), saved, staged, outputAfterPut (by decide)]
+  have ran : ExactSteps base 1 q t := .next site pc (doRetire site pc fetch effect next)
+    (patchAmbient (staged base q off) physical value) keepOutput (.done _)
   have retained := frame_trans framed (frame_patchWord footprint _ physical value platform.outside)
   exact ⟨ran, frame_trans retained (advance_frame footprint base _ off),
     next_status base _ pending, rfl⟩
@@ -249,7 +257,8 @@ theorem fetched_store {mapping : LinuxMapping} {footprint : Nat → Prop}
       rw [read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x5)]
       exact read_put _ _ _
     have first : ExactSteps base 1 q ready :=
-      .next site pc (doRetire site pc grant (c_li stagedQ) atNext) rfl (.done _)
+      .next site pc (doRetire site pc grant (c_li stagedQ) atNext) rfl (by simp only [outputAfterPut (by decide : Register.PC ≠ .x13),
+        outputAfterPut (by decide : Register.x5 ≠ .x13), stagedQ, staged, outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (.done _)
     have framed : ProtectedFrame footprint s ready := frame_trans
       (frame_trans (frame_trans frame (stage_frame footprint base q 252))
         (frame_put _ _ _ _ (by simp [ScratchRegister])))
@@ -289,7 +298,9 @@ theorem fetched_return {mapping : LinuxMapping} {footprint : Nat → Prop}
   have effect : (executeSite (instructionAt off)).run (staged base q off) =
       .ok (.Retire_Success ()) after := by
     cases pending <;> exact c_li_zero _
-  have first : ExactSteps base 1 q ready := .next site pc (doRetire site pc grant effect atNext) rfl (.done _)
+  have first : ExactSteps base 1 q ready := .next site pc (doRetire site pc grant effect atNext) rfl (by simp only [ready, after, advanced, staged,
+    outputAfterPut (by decide : Register.PC ≠ .x13), outputAfterPut (by decide : Register.x10 ≠ .x13),
+    outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (.done _)
   have retained : ProtectedFrame footprint s ready := frame_trans
     (frame_trans (frame_trans frame (stage_frame footprint base q off))
       (frame_put _ _ _ _ (by simp [ScratchRegister])))
@@ -312,7 +323,8 @@ theorem fetched_return {mapping : LinuxMapping} {footprint : Nat → Prop}
       .ok (.Retire_Success ()) withTarget := by
     cases pending <;> exact c_return _ _ _ linkAt sequential aligned stageGrant.compressed stageGrant.landing
   have last : ExactSteps base 1 ready t :=
-    .next retSite retAtPC (doRetire retSite retAtPC retGrant retEffect (read_put _ _ _)) rfl (.done _)
+    .next retSite retAtPC (doRetire retSite retAtPC retGrant retEffect (read_put _ _ _)) rfl (by simp only [withTarget, stagedR, staged,
+      outputAfterPut (by decide : Register.PC ≠ .x13), outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (.done _)
   have haveFrame : ProtectedFrame footprint s t := frame_trans
     (frame_trans retFrame (frame_put _ _ _ _ (by simp [ScratchRegister])))
     (frame_put _ _ _ _ (by simp [ScratchRegister]))

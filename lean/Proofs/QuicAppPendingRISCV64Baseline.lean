@@ -31,7 +31,7 @@ private theorem liftSteps {base stop : Address} {s t : RAMMachine} {n : Nat}
     ∃ es, Executes base stop es s t ∧ es.length = n := by
   induction steps with
   | done => exact ⟨[], .done _ ret, rfl⟩
-  | next site pc fetched _ _ ih =>
+  | next site pc fetched _ _ _ ih =>
     obtain ⟨es, tail, len⟩ := ih ret
     exact ⟨_, .step site pc (inside _ site) fetched tail, congrArg Nat.succ len⟩
 
@@ -130,11 +130,49 @@ private theorem nativeInput {l : Load .linuxRV} {a : Arguments} {slots : List Ad
         exact ih (fun k hk r hr t frame => all k (by simp [hk]) r hr t frame)
     exact build e.ownership.chain slotGrant
 
+private theorem writeSites {base : Address} {s : RAMMachine} {off : Nat}
+    (site : off ∈ sites) {loc : Address × Nat} (seen : (observed base off s).write = some loc) :
+    off = 254 ∨ off = 262 := by
+  have all : sites.all (fun i => match expand (instructionAt i) with
+      | .STORE .. => i = 254 || i = 262
+      | _ => true) = true := by decide +kernel
+  have own := List.all_eq_true.mp all off site
+  unfold observed at seen
+  split at seen <;> try contradiction
+  rename_i expanded
+  rw [expanded] at own
+  simpa using own
+
+private theorem liveWriteScope {base stop output : Address} {s t : RAMMachine} {steps : Nat}
+    (trace : ExactSteps base steps s t) (outputReg : s.regs.get? .x13 = some output)
+    (returned : t.regs.get? .PC = some stop) (inside : ∀ off ∈ sites, address base off ≠ stop) :
+    ∃ es, Executes base stop es s t ∧
+      ∀ e ∈ es, ∀ loc, e.write = some loc → loc = (output, 8) := by
+  induction trace with
+  | done => exact ⟨[], .done _ returned, by simp⟩
+  | @next s q t n off site pc fetch _ keepOutput _ ih =>
+    obtain ⟨es, tail, stores⟩ := ih (keepOutput.trans outputReg) returned
+    refine ⟨_, .step site pc (inside _ site) fetch tail, ?_⟩
+    intro e found loc seen
+    rcases List.mem_cons.mp found with rfl | rest
+    · rcases writeSites site seen with rfl | rfl
+      · have result : (observed base 254 s).write = some (output, 8) := by
+          simp [observed, expand, instructionAt, Quic.Expected.AppPending.RISCV64.source,
+            rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ outputReg,
+            show sign_extend (m := 64) (0#12) = 0#64 from rfl]
+        exact Option.some.inj (seen.symm.trans result)
+      · have result : (observed base 262 s).write = some (output, 8) := by
+          simp [observed, expand, instructionAt, Quic.Expected.AppPending.RISCV64.source,
+            rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ outputReg,
+            show sign_extend (m := 64) (0#12) = 0#64 from rfl]
+        exact Option.some.inj (seen.symm.trans result)
+    · exact stores e rest loc seen
+
 theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List Address}
     {s : Machine} (e : Entry l a slots s) :
     ∃ es t, registered.run l s es t ∧ es.length ≤ stepBound .linuxRV slots.length ∧
       registered.abi l s t ∧ OutcomeAgrees registered a slots s t ∧ Frame registered a s t ∧
-      registered.effects s t := by
+      registered.effects s t ∧ (∀ e ∈ es, ∀ loc, e.write = some loc → loc = (a.output, 8)) := by
   let p := key l a slots s
   have inside (off : Nat) (site : off ∈ sites) : address l.actualEntry off ≠ returnPC l := by
     have bound : sites.all (fun i => i < 272) = true := by decide +kernel
@@ -159,13 +197,15 @@ theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List A
       (by simpa [address] using e.pc) e.arguments.1 e.arguments.2.1 e.arguments.2.2.1
       e.arguments.2.2.2 e.link e.linkAligned
   obtain ⟨es, ran, len⟩ := liftSteps steps reached inside
+  obtain ⟨trace, exec, storeScope⟩ := liveWriteScope steps e.arguments.2.2.2 reached inside
+  obtain ⟨rfl, _⟩ := uniqueExecution ran exec
   let t : Machine := ⟨s.platform, cpu⟩
   have result : OutcomeAgrees registered a slots s t := by
     change Quic.Expected.AppPending.Outcome (bytes s) (bytes t) a.state a.offset a.selector a.output
       (Quic.Expected.AppPending.RISCV64.wordReg cpu .x10) slots
     rw [Quic.Expected.AppPending.RISCV64.wordReg, status]
     exact outcome
-  refine ⟨es, t, ⟨rfl, ran⟩, by simpa [len, stepBound] using count, ⟨reached, frame⟩, result, ⟨rfl, ?_⟩, steps.effects⟩
+  refine ⟨es, t, ⟨rfl, ran⟩, by simpa [len, stepBound] using count, ⟨reached, frame⟩, result, ⟨rfl, ?_⟩, steps.effects, storeScope⟩
   intro addr away
   change bytes t addr = bytes s addr
   have memory := result.2
@@ -188,7 +228,7 @@ theorem registered_outcome {l : Load .linuxRV} {a : Arguments} {slots : List Add
     cases samePlatform
     rfl
   subst after
-  exact rest
+  exact ⟨rest.1, rest.2.1, rest.2.2.1, rest.2.2.2.1, rest.2.2.2.2.1⟩
 
 theorem registered_independence : PriorIndependent registered := by
   intro l args slots s es t l' args' slots' s' es' t' e e' run run' same
@@ -250,5 +290,13 @@ theorem registered_fetch_scope {l : Load .linuxRV} {a : Arguments} {slots : List
     {s t : Machine} {es : List Access} (e : Entry l a slots s) (run : registered.run l s es t) :
     ∀ event ∈ es, Fits (codeRegion .linuxRV (key l a slots s)) event.pc event.fetchWidth :=
   traceFetch e.geometry rfl run.2
+
+
+theorem registered_write_scope {l : Load .linuxRV} {a : Arguments} {slots : List Address}
+    {s t : Machine} {es : List Access} (e : Entry l a slots s) (run : registered.run l s es t) :
+    ∀ event ∈ es, ∀ loc, event.write = some loc → loc = (a.output, 8) := by
+  obtain ⟨trace, _, exec, _, _, _, _, _, scope⟩ := registered_execution e
+  obtain ⟨rfl, _⟩ := uniqueExecution run.2 exec.2
+  exact scope
 
 end Quic.AppPending.RISCV64
