@@ -73,10 +73,11 @@ private theorem carry (a b : Val) (flags : Flags) :
   simp [Flags.sub, Flags.subCF, Value.uval]
 
 /-- The x86-64 insufficient-output path retires only four instructions. -/
-theorem small_execution {os : OS} {load : Load os.profile} {s : Cpu}
+theorem small_execution_effects {os : OS} {load : Load os.profile} {s : Cpu}
     (h : Entry os load s) (small : (key os load s).outputExtent < resultSize) :
     ∃ trace t, Fetched load.actualEntry s trace t ∧ trace.length = 4 ∧
-      t.mem = s.mem ∧ t.regs.rax = 1 ∧ t.rip = load.actualCall + 5 ∧ t.regs.rsp = s.regs.rsp + 8 := by
+      t.mem = s.mem ∧ t.regs.rax = 1 ∧ t.rip = load.actualCall + 5 ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.ms = none ∧
+      nonvolatile t = nonvolatile s ∧ ambient t = ambient s := by
   let base := load.actualEntry
   let amount := s.mem.readSize .q (s.regs.rsi + 8#64)
   have short : amount.toNat < 32 := by
@@ -122,7 +123,7 @@ theorem small_execution {os : OS} {load : Load os.profile} {s : Cpu}
     rw [fetchAt (base := base) (s := c) (offset := 361) h.code rfl (by decide)]
     decide +kernel
   refine ⟨[observe s cmpInstruction, observe a branchInstruction, observe b statusInstruction,
-    observe c returnInstruction], t, ?_, rfl, rfl, ?_, rfl, ?_⟩
+    observe c returnInstruction], t, ?_, rfl, rfl, ?_, rfl, ?_, h.running, ?_, ?_⟩
   · apply Fetched.next h.running f0 (by simp [cmpInstruction])
     rw [e0]
     apply Fetched.next (show a.ms = none from h.running) f1 (by simp [branchInstruction])
@@ -134,15 +135,19 @@ theorem small_execution {os : OS} {load : Load os.profile} {s : Cpu}
       Value.writeView, Value.trunc, Size.mask]
   · simp [t, c, b, a, Cpu.setRip, Cpu.setReg, Cpu.setFlags, Regs.set, Regs.get,
       Value.writeView, Value.trunc, Size.mask, BitVec.and_allOnes]
+  · simp [t, c, b, a, Cpu.setRip, Cpu.setReg, Cpu.setFlags, Regs.set, nonvolatile]
+  · simp [t, c, b, a, Cpu.setRip, Cpu.setReg, Cpu.setFlags, ambient, Flags.sub, Flags.fromResult]
+
 
 
 /-- The x86-64 short config path reads only the extents and the return word. -/
-theorem short_config_execution {os : OS} {load : Load os.profile} {s : Cpu}
+theorem short_config_execution_effects {os : OS} {load : Load os.profile} {s : Cpu}
     (h : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
     (small : (key os load s).configExtent < configPrefix) :
     ∃ trace t, Fetched load.actualEntry s trace t ∧ trace.length = 6 ∧
       t.mem = s.mem ∧ t.regs.rax = 6 ∧ t.rip = load.actualCall + 5 ∧
-      t.regs.rsp = s.regs.rsp + 8 := by
+      t.regs.rsp = s.regs.rsp + 8 ∧ t.ms = none ∧
+      nonvolatile t = nonvolatile s ∧ ambient t = ambient s := by
   let base := load.actualEntry
   let outValue := s.mem.readSize .q (s.regs.rsi + 8#64)
   let inValue := s.mem.readSize .q s.regs.rsi
@@ -205,7 +210,7 @@ theorem short_config_execution {os : OS} {load : Load os.profile} {s : Cpu}
     rw [fetchAt (base := base) (s := e) (offset := 367) h.code rfl (by decide)]
     decide +kernel
   refine ⟨[observe s cmpOut, observe a branchOut, observe b cmpIn, observe c branchIn,
-    observe d setStatus, observe e ret], t, ?_, rfl, rfl, ?_, rfl, ?_⟩
+    observe d setStatus, observe e ret], t, ?_, rfl, rfl, ?_, rfl, ?_, h.running, ?_, ?_⟩
   · apply Fetched.next h.running f0 (by simp [cmpOut])
     rw [e0]
     apply Fetched.next (show a.ms = none from h.running) f1 (by simp [branchOut])
@@ -221,5 +226,23 @@ theorem short_config_execution {os : OS} {load : Load os.profile} {s : Cpu}
       Value.writeView, Value.trunc, Size.mask]
   · simp [t, e, d, c, b, a, Cpu.setRip, Cpu.setReg, Cpu.setFlags, Regs.set, Regs.get,
       Value.writeView, Value.trunc, Size.mask, BitVec.and_allOnes]
+  · simp [t, e, d, c, b, a, Cpu.setRip, Cpu.setReg, Cpu.setFlags, Regs.set, nonvolatile]
+  · simp [t, e, d, c, b, a, Cpu.setRip, Cpu.setReg, Cpu.setFlags, ambient, Flags.sub, Flags.fromResult]
+
+
+theorem small_execution {os : OS} {load : Load os.profile} {s : Cpu}
+    (h : Entry os load s) (small : (key os load s).outputExtent < resultSize) :
+    ∃ trace t, Fetched load.actualEntry s trace t ∧ trace.length = 4 ∧
+      t.mem = s.mem ∧ t.regs.rax = 1 ∧ t.rip = load.actualCall + 5 ∧ t.regs.rsp = s.regs.rsp + 8 := by
+  obtain ⟨trace, t, run, len, mem, status, pc, rsp, _⟩ := small_execution_effects h small
+  exact ⟨trace, t, run, len, mem, status, pc, rsp⟩
+
+theorem short_config_execution {os : OS} {load : Load os.profile} {s : Cpu}
+    (h : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
+    (small : (key os load s).configExtent < configPrefix) :
+    ∃ trace t, Fetched load.actualEntry s trace t ∧ trace.length = 6 ∧
+      t.mem = s.mem ∧ t.regs.rax = 6 ∧ t.rip = load.actualCall + 5 ∧ t.regs.rsp = s.regs.rsp + 8 := by
+  obtain ⟨trace, t, run, len, mem, status, pc, rsp, _⟩ := short_config_execution_effects h room small
+  exact ⟨trace, t, run, len, mem, status, pc, rsp⟩
 
 end Quic.Layout.X86_64

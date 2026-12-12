@@ -45,8 +45,11 @@ private theorem imulRegs (s : Cpu) (dst src : GPR) (constant : Address) (len : N
 private theorem imulFacts (s : Cpu) (dst src : GPR) (constant : Address) (len : Nat)
     (live : s.ms = none) :
     let t := step ⟨.imulr .q dst (.reg src) (some constant), len⟩ s
-    t.mem = s.mem ∧ t.ms = none ∧ t.rip = s.rip + BitVec.ofNat 64 len := by
-  simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, imulrEncodable, show (Size.q != Size.b) = true by decide, Cpu.setRip, Cpu.setReg, Cpu.setFlags]
+    t.mem = s.mem ∧ t.ms = none ∧ t.rip = s.rip + BitVec.ofNat 64 len ∧
+    ambient t = ambient s := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, imulrEncodable,
+    show (Size.q != Size.b) = true by decide, Cpu.setRip, Cpu.setReg, Cpu.setFlags,
+    ambient, Cpu.undefBit, Flags.mulFlags]
 
 private theorem addRegs (s : Cpu) (dst : GPR) (constant : Address) (len : Nat)
     (live : s.ms = none) :
@@ -88,7 +91,8 @@ theorem calculatePrefix {base : Address} {s : Cpu}
       t.rip = base + 334 ∧ t.mem = s.mem ∧ t.ms = none ∧
       t.regs.rax = totalWord s.regs.r8 s.regs.r9 s.regs.r10 ∧
       t.regs.rdx = streamWord s.regs.r8 ∧ t.regs.rcx = heapWord s.regs.r8 s.regs.r9 ∧
-      t.regs.rsi = s.regs.rsi ∧ t.regs.rsp = s.regs.rsp := by
+      t.regs.rsi = s.regs.rsi ∧ t.regs.rsp = s.regs.rsp ∧
+      nonvolatile t = nonvolatile s ∧ ambient t = ambient s := by
   let i1 : Instr := ⟨.imulr .q .rdx (.reg .r8) (some 2520),7⟩
   let a1 := step i1 s
   have effect1 := imulRegs s .rdx .r8 2520 7 live
@@ -96,7 +100,7 @@ theorem calculatePrefix {base : Address} {s : Cpu}
   have mem1 : a1.mem = s.mem := facts1.1
   have live1 : a1.ms = none := facts1.2.1
   have pc1 : a1.rip = base + 307 :=
-    facts1.2.2.trans (addAt base s 300 7 pc)
+    facts1.2.2.1.trans (addAt base s 300 7 pc)
   have image1 : memoryImage base a1.mem = x86Image := by rw [mem1]; exact image
   have path1 : BeforeReturn base s [observe s i1] a1 :=
     BeforeReturn.atOffset 300 image live pc (by decide) (by decide +kernel)
@@ -121,7 +125,7 @@ theorem calculatePrefix {base : Address} {s : Cpu}
   have mem3 : a3.mem = a2.mem := facts3.1
   have live3 : a3.ms = none := facts3.2.1
   have pc3 : a3.rip = base + 321 :=
-    facts3.2.2.trans (addAt base a2 314 7 pc2)
+    facts3.2.2.1.trans (addAt base a2 314 7 pc2)
   have image3 : memoryImage base a3.mem = x86Image := by rw [mem3]; exact image2
   have path3 : BeforeReturn base a2 [observe a2 i3] a3 :=
     BeforeReturn.atOffset 314 image2 live2 pc2 (by decide) (by decide +kernel)
@@ -181,12 +185,16 @@ theorem calculatePrefix {base : Address} {s : Cpu}
       rfl
     rw [r9, lowStream]
   refine ⟨_, a6, path1.join (path2.join (path3.join (path4.join (path5.join path6)))),
-    rfl, pc6, allMem, live6, ?_, ?_, ?_, ?_, ?_⟩
+    rfl, pc6, allMem, live6, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   all_goals
     simp [step6, step5, step4, Cpu.setReg, Cpu.setRip, Cpu.setFlags,
       regs3, regs2, Cpu.undefBit_regs, Regs.get, Regs.set, Value.writeView,
-      streamWord, heapWord, totalWord, BitVec.add_assoc, BitVec.add_comm]
+      streamWord, heapWord, totalWord, BitVec.add_assoc, BitVec.add_comm,
+      nonvolatile, ambient, Cpu.undefBit, Flags.add, Flags.logic, Flags.fromResult]
   all_goals try bv_omega
+  have ambient2 : ambient a2 = ambient a1 := by
+    simp [step2, Cpu.setReg, Cpu.setRip, Cpu.setFlags, ambient, Flags.add, Flags.fromResult]
+  simpa [ambient] using facts3.2.2.2.trans (ambient2.trans facts1.2.2.2)
 
 private theorem writeNOutside (m : Mem) (address destination value : Address) (n : Nat)
     (outside : ∀ i, i < n → address ≠ destination + BitVec.ofNat 64 i) :
