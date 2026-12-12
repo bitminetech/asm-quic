@@ -6,25 +6,26 @@
 
 /* ---------------------------------------------------------------- DER */
 
-/*
- * quic_der_next(p, end, tlv) -> 1 when one DER element with a one-byte tag
- * and a length of at most 0xFFFF starts at p and ends by end; tlv gets the
- * tag, the start and the end of its content. Else 0. A leaf.
+/* quic_der_next(p, n, tlv) reads a canonical DER header.
+ * n points to the accessible byte count. tlv holds the tag and two relative
+ * offsets on success and stays untouched on malformed or truncated input.
  */
 LOCAL_FUNCTION quic_der_next
     UNWIND_END_PROLOGUE
-    sub     a3, a1, a0
-    bgeu    a0, a1, 8f
+    .option push
+    .option norvc
+    ld      a3, 0(a1)
     li      a7, 2
     bltu    a3, a7, 8f
     lbu     a4, 0(a0)
-    andi    a7, a4, 0x1F
-    li      a6, 0x1F
+    beqz    a4, 8f
+    andi    a7, a4, 0x1f
+    li      a6, 0x1f
     beq     a7, a6, 8f
     lbu     a5, 1(a0)
-    addi    a6, a0, 2
-    andi    a7, a5, 0x80
-    beqz    a7, 1f
+    li      a6, 2
+    li      a7, 0x80
+    bltu    a5, a7, 1f
     li      a7, 0x81
     beq     a5, a7, 2f
     li      a7, 0x82
@@ -32,42 +33,77 @@ LOCAL_FUNCTION quic_der_next
     li      a7, 4
     bltu    a3, a7, 8f
     lbu     a5, 2(a0)
+    beqz    a5, 8f
     lbu     a7, 3(a0)
     slli    a5, a5, 8
     or      a5, a5, a7
-    addi    a6, a0, 4
+    li      a6, 4
     j       1f
 2:  li      a7, 3
     bltu    a3, a7, 8f
     lbu     a5, 2(a0)
-    addi    a6, a0, 3
+    li      a7, 0x80
+    bltu    a5, a7, 8f
+    li      a6, 3
 1:  add     a7, a6, a5
-    bltu    a1, a7, 8f
-    sd      a4, 0(a2)
-    sd      a6, 8(a2)
-    sd      a7, 16(a2)
-    li      a0, 1
+    bltu    a3, a7, 8f
+    sd      a4, QUIC_DER_TLV_TAG(a2)
+    sd      a6, QUIC_DER_TLV_START(a2)
+    sd      a7, QUIC_DER_TLV_STOP(a2)
+    li      a0, QUIC_OK
     ret
-8:  li      a0, 0
+8:  li      a0, QUIC_INVALID_ARGUMENT
     ret
+    .option pop
 END_FUNCTION quic_der_next
+
+/* Legacy certificate code still uses borrowed native positions. Build the
+ * portable ABI arguments in the caller frame and expand the offsets only
+ * after success. The portable output at slot + 24 holds no native pointers.
+ */
+.macro DER_NEXT_LEGACY slot
+    sub     a3, a1, a0
+    bgeu    a1, a0, 90f
+    li      a3, 0
+90: sd      a3, \slot(sp)
+    sd      a0, (\slot + 8)(sp)
+    sd      a2, (\slot + 16)(sp)
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 24)
+    call    quic_der_next
+    bnez    a0, 91f
+    ld      a3, (\slot + 8)(sp)
+    ld      a2, (\slot + 16)(sp)
+    ld      a4, (\slot + 24 + QUIC_DER_TLV_TAG)(sp)
+    ld      a5, (\slot + 24 + QUIC_DER_TLV_START)(sp)
+    ld      a6, (\slot + 24 + QUIC_DER_TLV_STOP)(sp)
+    add     a5, a3, a5
+    add     a6, a3, a6
+    sd      a4, 0(a2)
+    sd      a5, 8(a2)
+    sd      a6, 16(a2)
+    li      a0, 1
+    j       92f
+91: li      a0, 0
+92:
+.endm
 
 /*
  * quic_der_take(p, end, tlv, tag) -> the end of the element at p when it is
  * one with that tag, its fields in tlv; else 0.
  */
 LOCAL_FUNCTION quic_der_take
-    ENTER   0
+    ENTER   (0 + 48)
     mv      s1, a2
     mv      s2, a3
-    call    quic_der_next
+    DER_NEXT_LEGACY (FL + 0)
     beqz    a0, 9f
     ld      t0, 0(s1)
     bne     t0, s2, 8f
     ld      a0, 16(s1)
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   (0 + 48)
 END_FUNCTION quic_der_take
 
 /* quic_bytes_is(p, n, q, m, equal) -> status.
@@ -600,7 +636,7 @@ END_FUNCTION quic_ext_understood
  * Extension, s4 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   32
+    ENTER   (32 + 48)
     addi    a2, s6, X_TLV
     li      a3, 0x30
     call    quic_der_take
@@ -626,7 +662,7 @@ LOCAL_FUNCTION quic_cert_exts
     mv      a0, s2
     mv      a1, s3
     addi    a2, s6, X_TLV
-    call    quic_der_next
+    DER_NEXT_LEGACY (FL + 32)
     beqz    a0, 8f
     ld      t0, X_TLV(s6)
     li      t1, 0x01                        # critical BOOLEAN
@@ -641,7 +677,7 @@ LOCAL_FUNCTION quic_cert_exts
     mv      a0, s2
     mv      a1, s3
     addi    a2, s6, X_TLV
-    call    quic_der_next
+    DER_NEXT_LEGACY (FL + 32)
     beqz    a0, 8f
     ld      t0, X_TLV(s6)
 2:  li      t1, 0x04                        # extnValue
@@ -677,7 +713,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   32
+9:  LEAVE   (32 + 48)
 END_FUNCTION quic_cert_exts
 
 /*
@@ -993,7 +1029,7 @@ END_FUNCTION quic_host_verify
  * s7 the position, s8 the tbsCertificate end.
  */
 LOCAL_FUNCTION quic_cert_check
-    ENTER   COPY_LOCALS
+    ENTER   (COPY_LOCALS + 48)
     mv      s1, a0
     add     s2, a0, a1
     mv      s3, a2
@@ -1059,7 +1095,7 @@ LOCAL_FUNCTION quic_cert_check
     mv      a0, s7
     mv      a1, s8
     addi    a2, s6, X_TLV
-    call    quic_der_next
+    DER_NEXT_LEGACY (FL + COPY_LOCALS)
     beqz    a0, 8f
     ld      t0, X_TLV(s6)
     li      t1, 0xA0                        # version, optional
@@ -1090,7 +1126,7 @@ LOCAL_FUNCTION quic_cert_check
     ld      a0, (X_TLV2 + 8)(s6)
     ld      a1, (X_TLV2 + 16)(s6)
     addi    a2, s6, X_TLV
-    call    quic_der_next
+    DER_NEXT_LEGACY (FL + COPY_LOCALS)
     beqz    a0, 8f
     ld      a0, X_TLV(s6)
     ld      a1, (X_TLV + 8)(s6)
@@ -1103,7 +1139,7 @@ LOCAL_FUNCTION quic_cert_check
     ld      a0, (X_TLV + 16)(s6)
     ld      a1, (X_TLV2 + 16)(s6)
     addi    a2, s6, X_TLV
-    call    quic_der_next
+    DER_NEXT_LEGACY (FL + COPY_LOCALS)
     beqz    a0, 8f
     ld      t0, (X_TLV + 16)(s6)
     ld      t1, (X_TLV2 + 16)(s6)
@@ -1139,7 +1175,7 @@ LOCAL_FUNCTION quic_cert_check
     mv      a0, s7
     mv      a1, s8
     addi    a2, s6, X_TLV2
-    call    quic_der_next
+    DER_NEXT_LEGACY (FL + COPY_LOCALS)
     beqz    a0, 8f
     ld      t0, X_TLV2(s6)
     li      t1, 0xA3
@@ -1184,7 +1220,7 @@ LOCAL_FUNCTION quic_cert_check
     li      a0, QUIC_OK
     j       9f
 8:  li      a0, QUIC_INVALID_CERT
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   (COPY_LOCALS + 48)
 END_FUNCTION quic_cert_check
 
 /*

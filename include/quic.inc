@@ -282,3 +282,9 @@
 /* quic_vput(value, available, out): L0; see docs/reference/packets.md#function-quic_vput. */
 
 /* quic_v2(wire, available, out): L0; see docs/reference/packets.md#function-quic_v2. */
+
+/* DerTlv: the fixed-size, little-endian output of quic_der_next. */
+.set QUIC_DER_TLV_TAG, 0
+.set QUIC_DER_TLV_START, 8
+.set QUIC_DER_TLV_STOP, 16
+.set QUIC_DER_TLV_SIZE, 24

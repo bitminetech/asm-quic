@@ -128,7 +128,7 @@ quic_cert_check(cert, len, now, info, work) -> status
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
 
 ### ABI
 
@@ -139,40 +139,66 @@ quic_cert_check(cert, len, now, info, work) -> status
 
 ## Function `quic_der_next`
 
-Reads one DER element with a one-byte tag and a length of at most 0xFFFF.
+Reads one canonical DER header with content of at most 65,535 bytes.
 
 ### Signature
 
 ```
-quic_der_next(p, end, tlv) -> found
+quic_der_next(p, n, tlv) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the element |
-| `end` | input | the end of the data |
-| `tlv` | output | three u64: the tag, the start and the end of the content |
+| `p` | input | raw DER bytes |
+| `n` | input | little-endian u64 accessible byte count |
+| `tlv` | output | [DerTlv](#type-dertlv) |
+
+### Returns
+
+- `QUIC_OK` when the complete element fits.
+- `QUIC_INVALID_ARGUMENT` for malformed or truncated DER and for content exceeding 65,535 bytes.
+
+### Caller must
+
+- Independently establish the readable extent of `p` and provide it in `n`. The raw DER span may start at an unaligned address.
+- Provide a readable aligned length word and a writable 24-byte output aligned to eight bytes. Keep the output disjoint from the input spans, code, return continuation and callee stack.
 
 ### Function does
 
-- Returns 1 when the element ends by `end`, else 0.
-
-### Function never
-
-- Makes an OS call.
+- Rejects tag byte zero and high-number tags.
+- Requires a definite length in its shortest encoding. A one-octet long-form length must be at least 128. A two-octet long-form length must start with a nonzero octet.
+- Reads at most four DER bytes and checks that the content fits within the accessible extent. Trailing bytes may follow the element.
+- Writes the tag and relative offsets on success. Leaves all output bytes unchanged on rejection.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The x86-64 return address uses eight stack bytes. ARM64 and RV64GC use zero stack bytes.
+- Retires at most 42 instructions per call.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_der_next`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`, `end`, `tlv`.
+- Role is L0. The symbol `quic_der_next` is local to the core object.
+- Uses the core ABI for each ISA and passes arguments in the order shown.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicDerNext.lean) uses [ETHLIB `headerAt`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean). The adapter adds the QUIC content limit and maps ETHLIB errors into the ABI status.
+
+### Test vectors
+
+- [DER header vectors](../../tests/runner/der-next/vectors.c) derive expected results from the pinned reader and the QUIC content limit.
+
+## Type `DerTlv`
+
+Three little-endian u64 fields in a 24-byte output aligned to eight bytes.
+
+| Offset | Field | Type | Meaning |
+|---|---|---|---|
+| 0 | `tag` | u64 | Tag octet extended with zeros |
+| 8 | `start` | u64 | Offset of the first content byte from `p` |
+| 16 | `stop` | u64 | Exclusive end offset of the content from `p` |
 
 ## Function `quic_der_take`
 
@@ -203,7 +229,7 @@ quic_der_take(p, end, tlv, tag) -> end
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -650,7 +676,7 @@ quic_cert_exts(p, end) -> found
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
