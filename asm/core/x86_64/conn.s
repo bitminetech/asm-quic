@@ -446,45 +446,79 @@ LOCAL_FUNCTION quic_confirm
 END_FUNCTION quic_confirm
 
 /*
- * quic_idle_reset(): the idle timer starts again (RFC 9000 section 10.1): the
- * smaller of our and the peer's max_idle_timeout, at least 3 PTO; none when
- * both are 0. rbx the connection. rbp the timeout.
+ * Restart from the explicit connection, clock word and keep-alive word.
+ * UINT64_MAX / 1000 bounds the millisecond values before conversion.
  */
 LOCAL_FUNCTION quic_idle_reset
-    ENTER   16
-    mov     C_IDLE_US(%rbx), %rbp
-    mov     C_P_IDLE(%rbx), %rax
+    sub     $56, %rsp
+    UNWIND_ALLOC 56
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    mov     C_IDLE_US(%rdi), %rcx
+    mov     C_P_IDLE(%rdi), %rax
+    movabs  $0x4189374bc6a7ef, %r8
+    cmp     %r8, %rax
+    ja      1f
     imul    $1000, %rax, %rax
-    test    %rbp, %rbp
-    jz      1f
-    test    %rax, %rax
-    jz      2f
-    cmp     %rbp, %rax
-    jae     2f
-    mov     %rax, %rbp
     jmp     2f
-1:  mov     %rax, %rbp
-2:  mov     $NONE, %rax
-    test    %rbp, %rbp
+1:  mov     $NONE, %rax
+2:  test    %rcx, %rcx
     jz      3f
-    mov     %rbx, %rdi
-    mov     $SPACE_APP, %esi
-    PTO_PERIOD %rsi
-    PTO_TRIPLE
-    cmp     %rax, %rbp
-    jae     4f
-    mov     %rax, %rbp
-4:  mov     %rbp, %rax
-    PTO_DEADLINE ST_NOW(%r15)
-3:  mov     %rax, C_IDLE_AT(%rbx)
-    /* The keep-alive PING. */
-    CFG     %rax, QUIC_CFG_KEEP_ALIVE
-    mov     $NONE, %rcx
     test    %rax, %rax
+    cmovz   %rcx, %rax
+    cmp     %rcx, %rax
+    cmova   %rcx, %rax
+3:  test    %rax, %rax
     jz      5f
+    mov     %rax, 24(%rsp)
+    movq    $SPACE_APP, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    quic_pto_period
+    test    %rax, %rax
+    jnz     4f
+    mov     40(%rsp), %rax
+    mov     %rax, %r8
+    add     %r8, %rax
+    jc      4f
+    add     %r8, %rax
+    jc      4f
+    mov     24(%rsp), %rcx
+    cmp     %rcx, %rax
+    cmovb   %rcx, %rax
+    mov     8(%rsp), %rsi
+    add     (%rsi), %rax
+    jc      4f
+    cmp     $NONE, %rax
+    jne     6f
+4:  mov     $(NONE - 1), %rax
+    jmp     6f
+5:  mov     $NONE, %rax
+6:  mov     0(%rsp), %rdi
+    mov     %rax, C_IDLE_AT(%rdi)
+    mov     16(%rsp), %rdx
+    mov     (%rdx), %rax
+    test    %rax, %rax
+    jz      8f
+    movabs  $0x4189374bc6a7ef, %r8
+    cmp     %r8, %rax
+    ja      7f
     imul    $1000, %rax, %rax
-    mov     ST_NOW(%r15), %rcx
-    add     %rax, %rcx
-5:  mov     %rcx, C_PING_AT(%rbx)
-    LEAVE   16
+    mov     8(%rsp), %rsi
+    add     (%rsi), %rax
+    jc      7f
+    cmp     $NONE, %rax
+    jne     9f
+7:  mov     $(NONE - 1), %rax
+    jmp     9f
+8:  mov     $NONE, %rax
+9:  mov     %rax, C_PING_AT(%rdi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $56, %rsp
+    UNWIND_FREE 56
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_idle_reset

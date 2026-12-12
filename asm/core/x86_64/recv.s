@@ -375,6 +375,9 @@ LOCAL_FUNCTION quic_accept
     call    quic_initial_install
     mov     C_TLS(%rbx), %rax
     movq    $TS_WAIT_CH, T_STAGE(%r15,%rax)
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
+    lea     (ST_CONFIG + QUIC_CFG_KEEP_ALIVE)(%r15), %rdx
     call    quic_idle_reset
     mov     %rbx, %rax
     jmp     9f
@@ -736,7 +739,10 @@ LOCAL_FUNCTION quic_packet_in
     mov     %rcx, SP_ACK_AT(%rax)
     jmp     74f
 73: orq     $SPF_ACK_NOW, SP_FLAGS(%rax)
-74: call    quic_idle_reset
+74: mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
+    lea     (ST_CONFIG + QUIC_CFG_KEEP_ALIVE)(%r15), %rdx
+    call    quic_idle_reset
     cmpq    $0, C_ROLE(%rbx)                /* a server: a Handshake packet validates the address and ends Initial */
     je      9f
     cmp     $SPACE_HANDSHAKE, %rbp

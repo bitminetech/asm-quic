@@ -373,6 +373,9 @@ LOCAL_FUNCTION quic_accept
     add     x9, x27, x9
     mov     x10, #TS_WAIT_CH
     str     x10, [x9, #T_STAGE]
+    mov     x0, x19
+    add     x1, x27, #ST_NOW
+    add     x2, x27, #(ST_CONFIG + QUIC_CFG_KEEP_ALIVE)
     bl      quic_idle_reset
     mov     x0, x19
     b       9f
@@ -732,7 +735,10 @@ LOCAL_FUNCTION quic_packet_in
 73: ldr     x9, [x24, #SP_FLAGS]
     orr     x9, x9, #SPF_ACK_NOW
     str     x9, [x24, #SP_FLAGS]
-74: bl      quic_idle_reset
+74: mov     x0, x19
+    add     x1, x27, #ST_NOW
+    add     x2, x27, #(ST_CONFIG + QUIC_CFG_KEEP_ALIVE)
+    bl      quic_idle_reset
     ldr     x9, [x19, #C_ROLE]              /* a server: a Handshake packet validates the address and ends Initial */
     cbz     x9, 9f
     cmp     x20, #SPACE_HANDSHAKE

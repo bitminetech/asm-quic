@@ -373,6 +373,9 @@ LOCAL_FUNCTION quic_packet_finish
     b.ne    2f
     orr     x9, x9, #CF_ELICIT_SENT         /* the first ack-eliciting packet since the last one received */
     str     x9, [x19, #C_FLAGS]
+    mov     x0, x19
+    add     x1, x27, #ST_NOW
+    add     x2, x27, #(ST_CONFIG + QUIC_CFG_KEEP_ALIVE)
     bl      quic_idle_reset
 2:  ldr     x9, [x20, #PK_SPACE]
     cmp     x9, #SPACE_APP

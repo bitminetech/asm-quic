@@ -383,6 +383,9 @@ LOCAL_FUNCTION quic_packet_finish
     bnez    t1, 2f
     ORV     t0, CF_ELICIT_SENT              # the first ack-eliciting packet since the last one received
     sd      t0, C_FLAGS(s1)
+    mv      a0, s1
+    addi    a1, s9, ST_NOW
+    addi    a2, s9, (ST_CONFIG + QUIC_CFG_KEEP_ALIVE)
     call    quic_idle_reset
 2:  ld      t0, PK_SPACE(s2)
     li      t1, SPACE_APP

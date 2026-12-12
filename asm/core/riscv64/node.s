@@ -533,7 +533,10 @@ LOCAL_FUNCTION quic_on_dial
     addi    a2, sp, (FL + COPY_LOCALS)
     addi    a3, sp, (FL + COPY_LOCALS + 8)
     call    quic_conn_close
-1:  call    quic_idle_reset
+1:  mv      a0, s1
+    addi    a1, s9, ST_NOW
+    addi    a2, s9, (ST_CONFIG + QUIC_CFG_KEEP_ALIVE)
+    call    quic_idle_reset
     j       9f
 8:  li      a0, QUIC_ACTION_DIAL_FAILED
     li      a1, QUIC_ACT_CLOSED_SIZE

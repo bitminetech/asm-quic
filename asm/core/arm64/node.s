@@ -544,7 +544,10 @@ LOCAL_FUNCTION quic_on_dial
     add     x2, sp, #(96 + COPY_LOCALS)
     add     x3, sp, #(104 + COPY_LOCALS)
     bl      quic_conn_close
-1:  bl      quic_idle_reset
+1:  mov     x0, x19
+    add     x1, x27, #ST_NOW
+    add     x2, x27, #(ST_CONFIG + QUIC_CFG_KEEP_ALIVE)
+    bl      quic_idle_reset
     b       9f
 8:  mov     x0, #QUIC_ACTION_DIAL_FAILED
     mov     x1, #QUIC_ACT_CLOSED_SIZE

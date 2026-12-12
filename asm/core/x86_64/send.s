@@ -364,6 +364,9 @@ LOCAL_FUNCTION quic_packet_finish
     testq   $CF_ELICIT_SENT, C_FLAGS(%rbx)
     jnz     2f
     orq     $CF_ELICIT_SENT, C_FLAGS(%rbx)  /* the first ack-eliciting packet since the last one received */
+    mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
+    lea     (ST_CONFIG + QUIC_CFG_KEEP_ALIVE)(%r15), %rdx
     call    quic_idle_reset
 2:  cmpq    $SPACE_APP, PK_SPACE(%rbp)
     jne     3f

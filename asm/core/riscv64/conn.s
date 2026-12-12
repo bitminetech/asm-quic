@@ -487,42 +487,85 @@ LOCAL_FUNCTION quic_confirm
 END_FUNCTION quic_confirm
 
 /*
- * quic_idle_reset(): the idle timer starts again (RFC 9000 section 10.1): the
- * smaller of our and the peer's max_idle_timeout, at least 3 PTO; none when
- * both are 0. s1 the connection.
+ * Restart from the explicit connection, clock word and keep-alive word.
+ * UINT64_MAX / 1000 bounds the millisecond values before conversion.
  */
 LOCAL_FUNCTION quic_idle_reset
-    ENTER   16
-    LDX     s2, s1, C_IDLE_US
-    LDX     t0, s1, C_P_IDLE
-    li      t1, 1000
-    mul     t0, t0, t1
-    beqz    s2, 1f
-    beqz    t0, 2f
-    bgeu    t0, s2, 2f
-    mv      s2, t0
+    .option push
+    .option norvc
+    addi    sp, sp, -64
+    UNWIND_ALLOC 64
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    UNWIND_END_PROLOGUE
+    sd      a0, 8(sp)
+    sd      a1, 16(sp)
+    sd      a2, 24(sp)
+    addi    a3, a0, 2047
+    ld      t0, (C_IDLE_US - 2047)(a3)
+    ld      t1, C_P_IDLE(a0)
+    li      t2, 0x4189374bc6a7ef
+    bltu    t2, t1, 1f
+    li      t2, 1000
+    mul     t1, t1, t2
     j       2f
-1:  mv      s2, t0
-2:  li      t0, NONE
-    beqz    s2, 3f
-    mv      a0, s1
-    li      a1, SPACE_APP
-    PTO_PERIOD a1
-    PTO_TRIPLE
-    bgeu    s2, a0, 4f
-    mv      s2, a0
-4:  ld      t0, ST_NOW(s9)
-    mv      a0, s2
-    PTO_DEADLINE t0
-3:  SDX     t0, s1, C_IDLE_AT
-    /* The keep-alive PING. */
-    CFG     t0, QUIC_CFG_KEEP_ALIVE
+1:  li      t1, NONE
+2:  beqz    t0, 3f
+    beqz    t1, 10f
+    bgeu    t0, t1, 3f
+10: mv      t1, t0
+3:  beqz    t1, 5f
+    sd      t1, 32(sp)
+    li      t0, SPACE_APP
+    sd      t0, 40(sp)
+    addi    a1, sp, 40
+    addi    a2, sp, 48
+    call    quic_pto_period
+    bnez    a0, 4f
+    ld      t1, 48(sp)
+    ld      t2, 32(sp)
+    add     t0, t1, t1
+    bltu    t0, t1, 4f
+    add     t0, t0, t1
+    bltu    t0, t1, 4f
+    bgeu    t0, t2, 11f
+    mv      t0, t2
+11: ld      a1, 16(sp)
+    ld      t1, 0(a1)
+    add     t0, t0, t1
+    bltu    t0, t1, 4f
     li      t1, NONE
-    beqz    t0, 5f
+    bne     t0, t1, 6f
+4:  li      t0, (NONE - 1)
+    j       6f
+5:  li      t0, NONE
+6:  ld      a0, 8(sp)
+    addi    a3, a0, 2047
+    sd      t0, (C_IDLE_AT - 2047)(a3)
+    ld      a2, 24(sp)
+    ld      t0, 0(a2)
+    beqz    t0, 8f
+    li      t2, 0x4189374bc6a7ef
+    bltu    t2, t0, 7f
     li      t2, 1000
     mul     t0, t0, t2
-    ld      t1, ST_NOW(s9)
-    add     t1, t1, t0
-5:  SDX     t1, s1, C_PING_AT
-    LEAVE   16
+    ld      a1, 16(sp)
+    ld      t1, 0(a1)
+    add     t0, t0, t1
+    bltu    t0, t1, 7f
+    li      t1, NONE
+    bne     t0, t1, 9f
+7:  li      t0, (NONE - 1)
+    j       9f
+8:  li      t0, NONE
+9:  sd      t0, (C_PING_AT - 2047)(a3)
+    li      a0, QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 64
+    UNWIND_FREE 64
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION quic_idle_reset

@@ -467,42 +467,79 @@ LOCAL_FUNCTION quic_confirm
 END_FUNCTION quic_confirm
 
 /*
- * quic_idle_reset(): the idle timer starts again (RFC 9000 section 10.1): the
- * smaller of our and the peer's max_idle_timeout, at least 3 PTO; none when
- * both are 0. x19 the connection.
+ * Restart from the explicit connection, clock word and keep-alive word.
+ * UINT64_MAX / 1000 bounds the millisecond values before conversion.
  */
 LOCAL_FUNCTION quic_idle_reset
-    ENTER   16
-    ldr     x20, [x19, #C_IDLE_US]
-    ldr     x9, [x19, #C_P_IDLE]
-    mov     x10, #1000
-    mul     x9, x9, x10
-    cbz     x20, 1f
-    cbz     x9, 2f
-    cmp     x9, x20
-    csel    x20, x9, x20, lo
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
+    ldr     x9, [x0, #C_IDLE_US]
+    ldr     x10, [x0, #C_P_IDLE]
+    MOV64   x11, 0x4189374bc6a7ef
+    cmp     x10, x11
+    b.hi    1f
+    mov     x11, #1000
+    mul     x10, x10, x11
     b       2f
-1:  mov     x20, x9
-2:  mov     x9, #NONE
-    cbz     x20, 3f
-    mov     x0, x19
-    mov     x1, #SPACE_APP
-    PTO_PERIOD x1
-    PTO_TRIPLE
-    cmp     x20, x0
-    csel    x20, x20, x0, hs
-    ldr     x9, [x27, #ST_NOW]
-    mov     x0, x20
-    PTO_DEADLINE x9
-3:  str     x9, [x19, #C_IDLE_AT]
-    /* The keep-alive PING. */
-    ldr     x9, [x27, #(ST_CONFIG + QUIC_CFG_KEEP_ALIVE)]
-    mov     x10, #NONE
-    cbz     x9, 4f
+1:  mov     x10, #NONE
+2:  cbz     x9, 3f
+    cmp     x10, #0
+    csel    x10, x9, x10, eq
+    cmp     x10, x9
+    csel    x10, x9, x10, hi
+3:  cbz     x10, 5f
+    mov     x9, #SPACE_APP
+    stp     x10, x9, [sp, #40]
+    add     x1, sp, #48
+    add     x2, sp, #56
+    bl      quic_pto_period
+    cbnz    x0, 4f
+    ldr     x9, [sp, #56]
+    ldr     x10, [sp, #40]
+    adds    x11, x9, x9
+    b.cs    4f
+    adds    x9, x11, x9
+    b.cs    4f
+    cmp     x9, x10
+    csel    x9, x10, x9, lo
+    ldr     x1, [sp, #24]
+    ldr     x11, [x1]
+    adds    x9, x9, x11
+    b.cs    4f
+    cmn     x9, #1
+    b.ne    6f
+4:  mov     x9, #(NONE - 1)
+    b       6f
+5:  mov     x9, #NONE
+6:  ldr     x0, [sp, #16]
+    str     x9, [x0, #C_IDLE_AT]
+    ldr     x2, [sp, #32]
+    ldr     x9, [x2]
+    cbz     x9, 8f
+    MOV64   x11, 0x4189374bc6a7ef
+    cmp     x9, x11
+    b.hi    7f
     mov     x11, #1000
     mul     x9, x9, x11
-    ldr     x10, [x27, #ST_NOW]
-    add     x10, x10, x9
-4:  str     x10, [x19, #C_PING_AT]
-    LEAVE   16
+    ldr     x1, [sp, #24]
+    ldr     x11, [x1]
+    adds    x9, x9, x11
+    b.cs    7f
+    cmn     x9, #1
+    b.ne    9f
+7:  mov     x9, #(NONE - 1)
+    b       9f
+8:  mov     x9, #NONE
+9:  str     x9, [x0, #C_PING_AT]
+    mov     x0, #QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_idle_reset

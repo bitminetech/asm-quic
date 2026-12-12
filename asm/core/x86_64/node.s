@@ -524,7 +524,10 @@ LOCAL_FUNCTION quic_on_dial
     lea     (32 + COPY_LOCALS)(%rsp), %rdx
     lea     (40 + COPY_LOCALS)(%rsp), %rcx
     call    quic_conn_close
-1:  call    quic_idle_reset
+1:  mov     %rbx, %rdi
+    lea     ST_NOW(%r15), %rsi
+    lea     (ST_CONFIG + QUIC_CFG_KEEP_ALIVE)(%r15), %rdx
+    call    quic_idle_reset
     jmp     9f
 8:  mov     $QUIC_ACTION_DIAL_FAILED, %edi
     mov     $QUIC_ACT_CLOSED_SIZE, %esi
