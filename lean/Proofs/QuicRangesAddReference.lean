@@ -280,4 +280,98 @@ theorem reference_full_ack_gap (mem : ByteMemory) (base arg : Nat)
   unfold reference
   rw [planned]
 
+/-- Exact insertion writes the selected interval and shifts the original suffix up one slot. -/
+theorem reference_insert (mem : ByteMemory) (base arg : Nat)
+    (cap : RangesRemove.supportedCapacity (requestAt mem arg).capacity)
+    (fits : RangesRemove.count mem base < (requestAt mem arg).capacity)
+    (ordered : ¬ (requestAt mem arg).incoming.stop < (requestAt mem arg).incoming.start)
+    (front rest : List Interval) (split : active mem base = front ++ rest)
+    (earlier : ∀ r ∈ front, r.stop < (requestAt mem arg).incoming.start)
+    (gap : ∀ r, rest.head? = some r →
+      ¬ r.stop < (requestAt mem arg).incoming.start ∧ (requestAt mem arg).incoming.stop < r.start) :
+    let count := RangesRemove.count mem base
+    let slot := RangesRemove.slotAddress base front.length
+    let req := requestAt mem arg
+    reference mem base arg = (0, fun a => if a = base then UInt8.ofNat (count+1)
+      else if slot ≤ a ∧ a < slot + 8 then
+        (EthLib.Base.ByteOrder.toLE 8 req.incoming.start.toNat).getD (a-slot) 0
+      else if slot + 8 ≤ a ∧ a < slot + 16 then
+        (EthLib.Base.ByteOrder.toLE 8 req.incoming.stop.toNat).getD (a-slot-8) 0
+      else if slot + 16 ≤ a ∧ a < RangesRemove.slotAddress base (count + 1) then mem (a-16)
+      else mem a) := by
+  let count := RangesRemove.count mem base
+  let i := front.length
+  let slot := RangesRemove.slotAddress base i
+  let req := requestAt mem arg
+  have length : (active mem base).length = count := active_length mem base
+  have beforeEnd : i ≤ count := by
+    rw [split, List.length_append] at length
+    have eq : i + rest.length = count := length
+    omega
+  have room : (active mem base).length < req.capacity := length.symm ▸ fits
+  have validCap : ¬ (req.capacity ≠ 4 ∧ req.capacity ≠ 6) := by
+    rcases cap with h | h <;> simp [show req.capacity = _ from h]
+  have exact : exactSplice (active mem base) req.incoming = ⟨i, i, req.incoming⟩ :=
+    (congrArg (fun list => exactSplice list req.incoming) split).trans
+      (exactSplice_gap front rest _ earlier gap)
+  have planInsert : plan (active mem base) req = (0, some ⟨i, i, req.incoming⟩) := by
+    unfold plan
+    have legal : ¬ ((req.capacity ≠ 4 ∧ req.capacity ≠ 6) ∨
+        req.capacity < (active mem base).length ∨ req.incoming.stop < req.incoming.start) :=
+      fun h => h.elim validCap (fun fields => fields.elim (Nat.not_lt_of_ge (Nat.le_of_lt room)) ordered)
+    rw [if_neg legal, exact]
+    simp only [room, or_true, if_true]
+  unfold reference
+  rw [planInsert]
+  dsimp only
+  apply congrArg (Prod.mk 0)
+  funext a
+  have newCount : count + i + 1 - i = count + 1 := by omega
+  have maxCount : max count (count + 1) = count + 1 := by omega
+  unfold Splice.byteAfter
+  dsimp only
+  simp only [if_true]
+  change (if a = base then UInt8.ofNat (count + i + 1 - i)
+      else if a < slot then mem a
+      else if a < slot + 8 then (EthLib.Base.ByteOrder.toLE 8 req.incoming.start.toNat).getD (a-slot) 0
+      else if a < slot + 16 then (EthLib.Base.ByteOrder.toLE 8 req.incoming.stop.toNat).getD (a-slot-8) 0
+      else if a < RangesRemove.slotAddress base (max count (count+i+1-i)) then
+        mem (RangesRemove.slotAddress base ((a-base-8)/16-1) + (a-base-8)%16)
+      else mem a) =
+    (if a = base then UInt8.ofNat (count+1)
+      else if slot ≤ a ∧ a < slot + 8 then (EthLib.Base.ByteOrder.toLE 8 req.incoming.start.toNat).getD (a-slot) 0
+      else if slot + 8 ≤ a ∧ a < slot + 16 then (EthLib.Base.ByteOrder.toLE 8 req.incoming.stop.toNat).getD (a-slot-8) 0
+      else if slot + 16 ≤ a ∧ a < RangesRemove.slotAddress base (count+1) then mem (a-16)
+      else mem a)
+  rw [newCount, maxCount]
+  by_cases countAddr : a = base
+  · simp [countAddr]
+  · by_cases left : a < slot
+    · have h1 : ¬ (slot ≤ a ∧ a < slot + 8) := by omega
+      have h2 : ¬ (slot + 8 ≤ a ∧ a < slot + 16) := by omega
+      have h3 : ¬ (slot + 16 ≤ a ∧ a < RangesRemove.slotAddress base (count+1)) := by omega
+      simp only [if_neg countAddr, if_pos left, if_neg h1, if_neg h2, if_neg h3]
+    · by_cases low : a < slot + 8
+      · have h : slot ≤ a ∧ a < slot + 8 := by omega
+        simp only [if_neg countAddr, if_neg left, if_pos low, if_pos h]
+      · by_cases high : a < slot + 16
+        · have h : slot + 8 ≤ a ∧ a < slot + 16 := by omega
+          have miss : ¬ (slot ≤ a ∧ a < slot + 8) := by omega
+          simp only [if_neg countAddr, if_neg left, if_neg low, if_pos high, if_neg miss, if_pos h]
+        · have miss1 : ¬ (slot ≤ a ∧ a < slot + 8) := by omega
+          have miss2 : ¬ (slot + 8 ≤ a ∧ a < slot + 16) := by omega
+          by_cases inside : a < RangesRemove.slotAddress base (count + 1)
+          · have h : slot + 16 ≤ a ∧ a < RangesRemove.slotAddress base (count+1) := by omega
+            simp only [if_neg countAddr, if_neg left, if_neg low, if_neg high, if_pos inside,
+              if_neg miss1, if_neg miss2, if_pos h]
+            apply congrArg mem
+            have lower : base + 8 + 16 ≤ a := by
+              dsimp [slot, RangesRemove.slotAddress] at high
+              omega
+            unfold RangesRemove.slotAddress
+            omega
+          · have h : ¬ (slot + 16 ≤ a ∧ a < RangesRemove.slotAddress base (count+1)) := by omega
+            simp only [if_neg countAddr, if_neg left, if_neg low, if_neg high, if_neg inside,
+              if_neg miss1, if_neg miss2, if_neg h]
+
 end Quic.RangesAdd
