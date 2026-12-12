@@ -120,8 +120,14 @@ The loader supplies stable executable bytes and permissions with a common
 slide. Linux uses the linked virtual addresses. The moving profiles use
 16 KiB alignment on macOS ARM64 and 4 KiB alignment on macOS x86-64 and
 Windows. On RISC-V, the platform establishes the pinned user-mode feature
-and CSR premises, stable ordinary RAM mappings, and physical separation
-of writes from the protected translation and read footprint. Sail fetches
+and CSR premises. The invocation's fetch, load, and store grants retain
+their physical mappings across the protected translation footprint.
+The read-only inputs, flags, and delay cap are also protected by this
+footprint. The mutable estimator words use their own backing bytes. For
+each load of the first timestamp, minimum, smoothed RTT, or variance,
+the proof shows that preceding stores preserve all eight bytes of that
+word. Stores can change their granted words, including the raw latest RTT.
+Sail fetches
 four bytes at the final aligned instruction start, offset 180. The last
 retired instruction is the two-byte compressed return `82 80`. The
 following `13 00` bytes are the upper half of that fetch granule. The linked
@@ -153,7 +159,50 @@ instruction timing and microarchitectural effects need separate evidence.
 The caller must preserve the public classification when preparing the call,
 choosing when to invoke it, and handling the updated RTT fields and status.
 
-### Development replay
+### Invocation-anchored development replay
+
+The independent [17-file source roster](../../tests/verification/rtt-sample-expected-sources.txt)
+was sealed from `d447df5dfb11180dd73a8f6ed099e93f651c6642` with SHA-256
+`7baef17ede9aefc45c0af5afe33f4bcf3b378d5b261867b94a93b19bed3a7a2d`.
+The RV64 expected statement uses the invocation-anchored RAM grants.
+It covers the complete fetched path to the linked continuation.
+The supporting theorem `Quic.RTTSample.RISCV64.mutates_latest` proves
+that if a supplied raw sample byte differs from the entry latest RTT byte,
+the fetched invocation returns with a changed latest RTT word on either
+path. [RV64 requirements](../../lean/Requirements/QuicRTTSampleRISCV64.lean)
+
+| Expected-only archive | SHA-256 |
+| --- | --- |
+| `arm64-expected.tar.gz` | `15b6c187641a2e396ef601f2f535556b85163d3d41a31a9b4550635551aa0894` |
+| `x86_64-expected.tar.gz` | `cbbd847e6e2082ab982c9023b9cf56f0d5b5e3f8eb14992addc03cbf25db7054` |
+| `riscv64-expected.tar.gz` | `cb480fe3a509ef255e5b32509a9e0161bb418baaa9ac017437401ee67b42db8e` |
+
+Unpack the archives from `trusted/rtt-sample-replay-d447df5` into the
+corresponding ISA subdirectories of `$expected`. Add the pinned ISA
+dependencies listed in the earlier replay below, with their contents
+checked by the replay manifest. Use the independently mounted checker
+and artifacts.
+
+```sh
+python3 -B -I tests/verification/check_rtt_sample_baseline.py \
+  --seal "$seal/replay-062d234.json" \
+  --seal-sha256 062d234add18c0fff0e22cc4b6b38642093a0af1b608c19c5c1f9813e5ca14ad \
+  --expected-source "$source/source.tar" --trusted "$expected" --candidate . \
+  --runners "$trusted/artifacts-89114c8/runners.json" --artifact-root "$artifacts" \
+  --lean-bin "$lean_bin/lean" --objdump "$llvm_bin/llvm-objdump"
+```
+
+Here `$seal` points to `trusted/rtt-sample-replay-d447df5` and `$source`
+points to `trusted/rtt-sample-baseline-expected-d447df5`.
+
+All seven linked baseline types and the latest RTT mutation type matched
+their sealed Expected providers. The only transitive axioms were
+`propext`, `Quot.sound`, and `Classical.choice`. All three fresh
+`leanchecker` runs and seven linked artifact checks passed. The replay log
+`quic_rtt_sample_baseline/grants-replay/sealed-final.dgqkLZ/replay.log`
+has SHA-256 `1b476dbdd64fe9ca212edd2bdca85c8e127a5fd16d4f3ee2577a8b1e735b487a`.
+
+### Earlier development replay
 
 The candidate-free [17-file source roster](../../tests/verification/rtt-sample-expected-sources.txt)
 was independently sealed from `b24c319290320a0682edefaff824c09fe03d531b` with archive
@@ -175,7 +224,8 @@ verification server. Unpack the Expected-only archives in the corresponding
 ISA subdirectories under `$expected`. Add the pinned `Arm64` tree from
 `put24-arm64-f237434`, `X86` tree from `put24-x86-3a1ce9d` (omit the optional
 `X86/EthLib` link), and `LeanRV64D`, `Sail`, and `Sail.olean` from
-`put24-riscv64-4d891dd`. Use the independently mounted checker and artifacts.
+`put24-riscv64-4d891dd`. Use the independently mounted checker and artifacts from the earlier
+development record at `cc8f9f3528187e32ef9d26904c963023d5abb98b`.
 
 ```sh
 python3 -B -I tests/verification/check_rtt_sample_baseline.py \
@@ -217,3 +267,14 @@ Windows remains open. [C harness](../../tests/runner/rtt_sample_linux.c) · [Lin
 | Linux ARM64 | `f6981f6374132dd5de90da5c4e359042c575307133d74c94392711b688acc488` |
 | Linux RV64GC | `375ebb053008cf7f5725e5def54872737173920e783cd7b1781aa296a5162fd4` |
 | macOS ARM64 | `85d9e65cb0ab5c3a10e979e6e15e8cade64c21c5985b72a2278fbef92f6184b1` |
+
+The same integrated and direct vectors passed again on those four runtime
+profiles with the invocation-anchored proof revision. The rerun logs are in
+`quic_rtt_sample_baseline/grants-replay/runtime`.
+
+| Rerun log | SHA-256 |
+| --- | --- |
+| `rerun-linux-x86_64.log` | `7e16a8f9c6515340cbba5697860f643c6647936457a8eb8734904dc61e44fd0d` |
+| `rerun-linux-arm64.log` | `2f2065d778ed8d7a4fc526d97236a1b98091df105aa53ecbc8f811f67b5cf3b9` |
+| `rerun-linux-riscv64.log` | `98b2ae0e1c5c56bd9fe252455139d12e01521bc4df5193e33ea708d720264669` |
+| `macos-arm64.log` | `bc6998ceb835a080fff1f5e0d9c70157a86a32d425d1cf67ce1bb3ab30c3fe3d` |

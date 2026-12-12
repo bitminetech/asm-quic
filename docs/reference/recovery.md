@@ -971,6 +971,8 @@ fields and status.
 
 - `equal` covers the seven linked core profiles under the recorded entry and
   runtime premises. [Target-qualified Expected statements and checks](../formal/quic-rtt-sample.md#registered-section-8-development-baseline)
+- On RV64, a raw sample that differs from the entry latest RTT word changes
+  that word on return. [Latest RTT mutation theorem and replay](../formal/quic-rtt-sample.md#invocation-anchored-development-replay)
 
 ## Function `quic_detect_loss`
 
