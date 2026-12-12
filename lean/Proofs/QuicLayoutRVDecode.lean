@@ -61,66 +61,66 @@ def instructionSites : List InstructionSite := [
   ⟨58, .full 0x0e629463, .BTYPE (232, r 6, r 5, .BNE)⟩,
   ⟨62, .full 0x03853283, .LOAD (56, r 10, r 5, false, 8)⟩,
   ⟨66, .full 0x0e028063, .BTYPE (224, r 0, r 5, .BEQ)⟩,
-  ⟨70, .compressed 0x6ec1, .C_LUI (16, r 29)⟩,
-  ⟨72, .full 0x0dd2fd63, .BTYPE (218, r 29, r 5, .BGEU)⟩,
+  ⟨70, .compressed 0x68c1, .C_LUI (16, r 17)⟩,
+  ⟨72, .full 0x0d12fd63, .BTYPE (218, r 17, r 5, .BGEU)⟩,
   ⟨76, .full 0x04053303, .LOAD (64, r 10, r 6, false, 8)⟩,
   ⟨80, .full 0x0c030963, .BTYPE (210, r 0, r 6, .BEQ)⟩,
-  ⟨84, .full 0x00100eb7, .UTYPE (256, r 29, .LUI)⟩,
-  ⟨88, .full 0x0c6ee563, .BTYPE (202, r 6, r 29, .BLTU)⟩,
+  ⟨84, .full 0x001008b7, .UTYPE (256, r 17, .LUI)⟩,
+  ⟨88, .full 0x0c68e563, .BTYPE (202, r 6, r 17, .BLTU)⟩,
   ⟨92, .full 0x04853383, .LOAD (72, r 10, r 7, false, 8)⟩,
-  ⟨96, .compressed 0x6ec1, .C_LUI (16, r 29)⟩,
-  ⟨98, .full 0x0dd3e063, .BTYPE (192, r 29, r 7, .BLTU)⟩,
-  ⟨102, .compressed 0x4e85, .C_LI (1, r 29)⟩,
-  ⟨104, .compressed 0x1ea2, .C_SLLI (40, r 29)⟩,
-  ⟨106, .full 0x0a7eec63, .BTYPE (184, r 7, r 29, .BLTU)⟩,
-  ⟨110, .full 0xfff38e13, .ITYPE ((-1), r 7, r 28, .ADDI)⟩,
-  ⟨114, .full 0x01c3fe33, .RTYPE (r 28, r 7, r 28, .AND)⟩,
-  ⟨118, .full 0x0a0e1663, .BTYPE (172, r 0, r 28, .BNE)⟩,
-  ⟨122, .full 0x05053e03, .LOAD (80, r 10, r 28, false, 8)⟩,
-  ⟨126, .compressed 0x4e85, .C_LI (1, r 29)⟩,
-  ⟨128, .compressed 0x1ea2, .C_SLLI (40, r 29)⟩,
-  ⟨130, .full 0x0bde7063, .BTYPE (160, r 29, r 28, .BGEU)⟩,
-  ⟨134, .full 0x05853e03, .LOAD (88, r 10, r 28, false, 8)⟩,
-  ⟨138, .full 0x080e0c63, .BTYPE (152, r 0, r 28, .BEQ)⟩,
-  ⟨142, .full 0x09de7a63, .BTYPE (148, r 29, r 28, .BGEU)⟩,
-  ⟨146, .full 0x06053e03, .LOAD (96, r 10, r 28, false, 8)⟩,
-  ⟨150, .full 0x09de7663, .BTYPE (140, r 29, r 28, .BGEU)⟩,
-  ⟨154, .compressed 0x4e85, .C_LI (1, r 29)⟩,
-  ⟨156, .compressed 0x1ef2, .C_SLLI (60, r 29)⟩,
-  ⟨158, .full 0x06853e03, .LOAD (104, r 10, r 28, false, 8)⟩,
-  ⟨162, .full 0x09de7063, .BTYPE (128, r 29, r 28, .BGEU)⟩,
-  ⟨166, .full 0x07053e03, .LOAD (112, r 10, r 28, false, 8)⟩,
-  ⟨170, .full 0x07de7c63, .BTYPE (120, r 29, r 28, .BGEU)⟩,
-  ⟨174, .full 0x07853e03, .LOAD (120, r 10, r 28, false, 8)⟩,
-  ⟨178, .full 0x07de7863, .BTYPE (112, r 29, r 28, .BGEU)⟩,
-  ⟨182, .full 0x08053e03, .LOAD (128, r 10, r 28, false, 8)⟩,
-  ⟨186, .full 0x060e0463, .BTYPE (104, r 0, r 28, .BEQ)⟩,
-  ⟨190, .full 0x08853e03, .LOAD (136, r 10, r 28, false, 8)⟩,
-  ⟨194, .compressed 0x4e85, .C_LI (1, r 29)⟩,
-  ⟨196, .full 0x05ceef63, .BTYPE (94, r 28, r 29, .BLTU)⟩,
-  ⟨200, .full 0x0b853e03, .LOAD (184, r 10, r 28, false, 8)⟩,
-  ⟨204, .full 0x00800eb7, .UTYPE (2048, r 29, .LUI)⟩,
-  ⟨208, .full 0x05de7963, .BTYPE (82, r 29, r 28, .BGEU)⟩,
-  ⟨212, .full 0x09053e03, .LOAD (144, r 10, r 28, false, 8)⟩,
-  ⟨216, .compressed 0x4ec1, .C_LI (16, r 29)⟩,
-  ⟨218, .full 0x05de6463, .BTYPE (72, r 29, r 28, .BLTU)⟩,
-  ⟨222, .compressed 0x6ec1, .C_LUI (16, r 29)⟩,
-  ⟨224, .full 0x05cee163, .BTYPE (66, r 28, r 29, .BLTU)⟩,
+  ⟨96, .compressed 0x68c1, .C_LUI (16, r 17)⟩,
+  ⟨98, .full 0x0d13e063, .BTYPE (192, r 17, r 7, .BLTU)⟩,
+  ⟨102, .compressed 0x4885, .C_LI (1, r 17)⟩,
+  ⟨104, .compressed 0x18a2, .C_SLLI (40, r 17)⟩,
+  ⟨106, .full 0x0a78ec63, .BTYPE (184, r 7, r 17, .BLTU)⟩,
+  ⟨110, .full 0xfff38813, .ITYPE ((-1), r 7, r 16, .ADDI)⟩,
+  ⟨114, .full 0x0103f833, .RTYPE (r 16, r 7, r 16, .AND)⟩,
+  ⟨118, .full 0x0a081663, .BTYPE (172, r 0, r 16, .BNE)⟩,
+  ⟨122, .full 0x05053803, .LOAD (80, r 10, r 16, false, 8)⟩,
+  ⟨126, .compressed 0x4885, .C_LI (1, r 17)⟩,
+  ⟨128, .compressed 0x18a2, .C_SLLI (40, r 17)⟩,
+  ⟨130, .full 0x0b187063, .BTYPE (160, r 17, r 16, .BGEU)⟩,
+  ⟨134, .full 0x05853803, .LOAD (88, r 10, r 16, false, 8)⟩,
+  ⟨138, .full 0x08080c63, .BTYPE (152, r 0, r 16, .BEQ)⟩,
+  ⟨142, .full 0x09187a63, .BTYPE (148, r 17, r 16, .BGEU)⟩,
+  ⟨146, .full 0x06053803, .LOAD (96, r 10, r 16, false, 8)⟩,
+  ⟨150, .full 0x09187663, .BTYPE (140, r 17, r 16, .BGEU)⟩,
+  ⟨154, .compressed 0x4885, .C_LI (1, r 17)⟩,
+  ⟨156, .compressed 0x18f2, .C_SLLI (60, r 17)⟩,
+  ⟨158, .full 0x06853803, .LOAD (104, r 10, r 16, false, 8)⟩,
+  ⟨162, .full 0x09187063, .BTYPE (128, r 17, r 16, .BGEU)⟩,
+  ⟨166, .full 0x07053803, .LOAD (112, r 10, r 16, false, 8)⟩,
+  ⟨170, .full 0x07187c63, .BTYPE (120, r 17, r 16, .BGEU)⟩,
+  ⟨174, .full 0x07853803, .LOAD (120, r 10, r 16, false, 8)⟩,
+  ⟨178, .full 0x07187863, .BTYPE (112, r 17, r 16, .BGEU)⟩,
+  ⟨182, .full 0x08053803, .LOAD (128, r 10, r 16, false, 8)⟩,
+  ⟨186, .full 0x06080463, .BTYPE (104, r 0, r 16, .BEQ)⟩,
+  ⟨190, .full 0x08853803, .LOAD (136, r 10, r 16, false, 8)⟩,
+  ⟨194, .compressed 0x4885, .C_LI (1, r 17)⟩,
+  ⟨196, .full 0x0508ef63, .BTYPE (94, r 16, r 17, .BLTU)⟩,
+  ⟨200, .full 0x0b853803, .LOAD (184, r 10, r 16, false, 8)⟩,
+  ⟨204, .full 0x008008b7, .UTYPE (2048, r 17, .LUI)⟩,
+  ⟨208, .full 0x05187963, .BTYPE (82, r 17, r 16, .BGEU)⟩,
+  ⟨212, .full 0x09053803, .LOAD (144, r 10, r 16, false, 8)⟩,
+  ⟨216, .compressed 0x48c1, .C_LI (16, r 17)⟩,
+  ⟨218, .full 0x05186463, .BTYPE (72, r 17, r 16, .BLTU)⟩,
+  ⟨222, .compressed 0x68c1, .C_LUI (16, r 17)⟩,
+  ⟨224, .full 0x0508e163, .BTYPE (66, r 16, r 17, .BLTU)⟩,
   ⟨228, .compressed 0x86b2, .C_MV (r 13, r 12)⟩,
-  ⟨230, .compressed 0x6e85, .C_LUI (1, r 29)⟩,
-  ⟨232, .full 0x9d8e8e93, .ITYPE ((-1576), r 29, r 29, .ADDI)⟩,
-  ⟨236, .full 0x03d285b3, .MUL (r 29, r 5, r 11, mulLow)⟩,
-  ⟨240, .full 0x5c800e93, .ITYPE (1480, r 0, r 29, .ADDI)⟩,
-  ⟨244, .compressed 0x95f6, .C_ADD (r 11, r 29)⟩,
-  ⟨246, .full 0x16000e93, .ITYPE (352, r 0, r 29, .ADDI)⟩,
-  ⟨250, .full 0x03d30633, .MUL (r 29, r 6, r 12, mulLow)⟩,
+  ⟨230, .compressed 0x6885, .C_LUI (1, r 17)⟩,
+  ⟨232, .full 0x9d888893, .ITYPE ((-1576), r 17, r 17, .ADDI)⟩,
+  ⟨236, .full 0x031285b3, .MUL (r 17, r 5, r 11, mulLow)⟩,
+  ⟨240, .full 0x5c800893, .ITYPE (1480, r 0, r 17, .ADDI)⟩,
+  ⟨244, .compressed 0x95c6, .C_ADD (r 11, r 17)⟩,
+  ⟨246, .full 0x16000893, .ITYPE (352, r 0, r 17, .ADDI)⟩,
+  ⟨250, .full 0x03130633, .MUL (r 17, r 6, r 12, mulLow)⟩,
   ⟨254, .compressed 0x962e, .C_ADD (r 12, r 11)⟩,
   ⟨256, .full 0x03f60613, .ITYPE (63, r 12, r 12, .ADDI)⟩,
   ⟨260, .full 0xfc067613, .ITYPE ((-64), r 12, r 12, .ANDI)⟩,
   ⟨264, .full 0x00760533, .RTYPE (r 7, r 12, r 10, .ADD)⟩,
   ⟨268, .compressed 0xe288, .C_SD (0, cr 5, cr 2)⟩,
-  ⟨270, .full 0x5c800e93, .ITYPE (1480, r 0, r 29, .ADDI)⟩,
-  ⟨274, .full 0x01d6b423, .STORE (8, r 29, r 13, 8)⟩,
+  ⟨270, .full 0x5c800893, .ITYPE (1480, r 0, r 17, .ADDI)⟩,
+  ⟨274, .full 0x0116b423, .STORE (8, r 17, r 13, 8)⟩,
   ⟨278, .compressed 0xea8c, .C_SD (2, cr 5, cr 3)⟩,
   ⟨280, .compressed 0xee90, .C_SD (3, cr 5, cr 4)⟩,
   ⟨282, .compressed 0x4501, .C_LI (0, r 10)⟩,
@@ -258,11 +258,11 @@ private theorem decode66 (s : RAMMachine) (features : Features s) :
   decodeLayoutFull
 
 private theorem decode70 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x6ec1).run s = .ok (.C_LUI (16, r 29)) s := by
+    (encdec_compressed_backwards 0x68c1).run s = .ok (.C_LUI (16, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode72 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x0dd2fd63).run s = .ok (.BTYPE (218, r 29, r 5, .BGEU)) s := by
+    (encdec_backwards 0x0d12fd63).run s = .ok (.BTYPE (218, r 17, r 5, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode76 (s : RAMMachine) (features : Features s) :
@@ -274,11 +274,11 @@ private theorem decode80 (s : RAMMachine) (features : Features s) :
   decodeLayoutFull
 
 private theorem decode84 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x00100eb7).run s = .ok (.UTYPE (256, r 29, .LUI)) s := by
+    (encdec_backwards 0x001008b7).run s = .ok (.UTYPE (256, r 17, .LUI)) s := by
   decodeLayoutFull
 
 private theorem decode88 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x0c6ee563).run s = .ok (.BTYPE (202, r 6, r 29, .BLTU)) s := by
+    (encdec_backwards 0x0c68e563).run s = .ok (.BTYPE (202, r 6, r 17, .BLTU)) s := by
   decodeLayoutFull
 
 private theorem decode92 (s : RAMMachine) (features : Features s) :
@@ -286,155 +286,155 @@ private theorem decode92 (s : RAMMachine) (features : Features s) :
   decodeLayoutFull
 
 private theorem decode96 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x6ec1).run s = .ok (.C_LUI (16, r 29)) s := by
+    (encdec_compressed_backwards 0x68c1).run s = .ok (.C_LUI (16, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode98 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x0dd3e063).run s = .ok (.BTYPE (192, r 29, r 7, .BLTU)) s := by
+    (encdec_backwards 0x0d13e063).run s = .ok (.BTYPE (192, r 17, r 7, .BLTU)) s := by
   decodeLayoutFull
 
 private theorem decode102 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x4e85).run s = .ok (.C_LI (1, r 29)) s := by
+    (encdec_compressed_backwards 0x4885).run s = .ok (.C_LI (1, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode104 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x1ea2).run s = .ok (.C_SLLI (40, r 29)) s := by
+    (encdec_compressed_backwards 0x18a2).run s = .ok (.C_SLLI (40, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode106 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x0a7eec63).run s = .ok (.BTYPE (184, r 7, r 29, .BLTU)) s := by
+    (encdec_backwards 0x0a78ec63).run s = .ok (.BTYPE (184, r 7, r 17, .BLTU)) s := by
   decodeLayoutFull
 
 private theorem decode110 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0xfff38e13).run s = .ok (.ITYPE ((-1), r 7, r 28, .ADDI)) s := by
+    (encdec_backwards 0xfff38813).run s = .ok (.ITYPE ((-1), r 7, r 16, .ADDI)) s := by
   decodeLayoutFull
 
 private theorem decode114 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x01c3fe33).run s = .ok (.RTYPE (r 28, r 7, r 28, .AND)) s := by
+    (encdec_backwards 0x0103f833).run s = .ok (.RTYPE (r 16, r 7, r 16, .AND)) s := by
   decodeLayoutFull
 
 private theorem decode118 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x0a0e1663).run s = .ok (.BTYPE (172, r 0, r 28, .BNE)) s := by
+    (encdec_backwards 0x0a081663).run s = .ok (.BTYPE (172, r 0, r 16, .BNE)) s := by
   decodeLayoutFull
 
 private theorem decode122 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x05053e03).run s = .ok (.LOAD (80, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x05053803).run s = .ok (.LOAD (80, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode126 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x4e85).run s = .ok (.C_LI (1, r 29)) s := by
+    (encdec_compressed_backwards 0x4885).run s = .ok (.C_LI (1, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode128 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x1ea2).run s = .ok (.C_SLLI (40, r 29)) s := by
+    (encdec_compressed_backwards 0x18a2).run s = .ok (.C_SLLI (40, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode130 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x0bde7063).run s = .ok (.BTYPE (160, r 29, r 28, .BGEU)) s := by
+    (encdec_backwards 0x0b187063).run s = .ok (.BTYPE (160, r 17, r 16, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode134 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x05853e03).run s = .ok (.LOAD (88, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x05853803).run s = .ok (.LOAD (88, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode138 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x080e0c63).run s = .ok (.BTYPE (152, r 0, r 28, .BEQ)) s := by
+    (encdec_backwards 0x08080c63).run s = .ok (.BTYPE (152, r 0, r 16, .BEQ)) s := by
   decodeLayoutFull
 
 private theorem decode142 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x09de7a63).run s = .ok (.BTYPE (148, r 29, r 28, .BGEU)) s := by
+    (encdec_backwards 0x09187a63).run s = .ok (.BTYPE (148, r 17, r 16, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode146 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x06053e03).run s = .ok (.LOAD (96, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x06053803).run s = .ok (.LOAD (96, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode150 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x09de7663).run s = .ok (.BTYPE (140, r 29, r 28, .BGEU)) s := by
+    (encdec_backwards 0x09187663).run s = .ok (.BTYPE (140, r 17, r 16, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode154 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x4e85).run s = .ok (.C_LI (1, r 29)) s := by
+    (encdec_compressed_backwards 0x4885).run s = .ok (.C_LI (1, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode156 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x1ef2).run s = .ok (.C_SLLI (60, r 29)) s := by
+    (encdec_compressed_backwards 0x18f2).run s = .ok (.C_SLLI (60, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode158 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x06853e03).run s = .ok (.LOAD (104, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x06853803).run s = .ok (.LOAD (104, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode162 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x09de7063).run s = .ok (.BTYPE (128, r 29, r 28, .BGEU)) s := by
+    (encdec_backwards 0x09187063).run s = .ok (.BTYPE (128, r 17, r 16, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode166 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x07053e03).run s = .ok (.LOAD (112, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x07053803).run s = .ok (.LOAD (112, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode170 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x07de7c63).run s = .ok (.BTYPE (120, r 29, r 28, .BGEU)) s := by
+    (encdec_backwards 0x07187c63).run s = .ok (.BTYPE (120, r 17, r 16, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode174 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x07853e03).run s = .ok (.LOAD (120, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x07853803).run s = .ok (.LOAD (120, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode178 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x07de7863).run s = .ok (.BTYPE (112, r 29, r 28, .BGEU)) s := by
+    (encdec_backwards 0x07187863).run s = .ok (.BTYPE (112, r 17, r 16, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode182 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x08053e03).run s = .ok (.LOAD (128, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x08053803).run s = .ok (.LOAD (128, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode186 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x060e0463).run s = .ok (.BTYPE (104, r 0, r 28, .BEQ)) s := by
+    (encdec_backwards 0x06080463).run s = .ok (.BTYPE (104, r 0, r 16, .BEQ)) s := by
   decodeLayoutFull
 
 private theorem decode190 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x08853e03).run s = .ok (.LOAD (136, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x08853803).run s = .ok (.LOAD (136, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode194 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x4e85).run s = .ok (.C_LI (1, r 29)) s := by
+    (encdec_compressed_backwards 0x4885).run s = .ok (.C_LI (1, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode196 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x05ceef63).run s = .ok (.BTYPE (94, r 28, r 29, .BLTU)) s := by
+    (encdec_backwards 0x0508ef63).run s = .ok (.BTYPE (94, r 16, r 17, .BLTU)) s := by
   decodeLayoutFull
 
 private theorem decode200 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x0b853e03).run s = .ok (.LOAD (184, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x0b853803).run s = .ok (.LOAD (184, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode204 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x00800eb7).run s = .ok (.UTYPE (2048, r 29, .LUI)) s := by
+    (encdec_backwards 0x008008b7).run s = .ok (.UTYPE (2048, r 17, .LUI)) s := by
   decodeLayoutFull
 
 private theorem decode208 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x05de7963).run s = .ok (.BTYPE (82, r 29, r 28, .BGEU)) s := by
+    (encdec_backwards 0x05187963).run s = .ok (.BTYPE (82, r 17, r 16, .BGEU)) s := by
   decodeLayoutFull
 
 private theorem decode212 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x09053e03).run s = .ok (.LOAD (144, r 10, r 28, false, 8)) s := by
+    (encdec_backwards 0x09053803).run s = .ok (.LOAD (144, r 10, r 16, false, 8)) s := by
   decodeLayoutFull
 
 private theorem decode216 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x4ec1).run s = .ok (.C_LI (16, r 29)) s := by
+    (encdec_compressed_backwards 0x48c1).run s = .ok (.C_LI (16, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode218 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x05de6463).run s = .ok (.BTYPE (72, r 29, r 28, .BLTU)) s := by
+    (encdec_backwards 0x05186463).run s = .ok (.BTYPE (72, r 17, r 16, .BLTU)) s := by
   decodeLayoutFull
 
 private theorem decode222 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x6ec1).run s = .ok (.C_LUI (16, r 29)) s := by
+    (encdec_compressed_backwards 0x68c1).run s = .ok (.C_LUI (16, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode224 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x05cee163).run s = .ok (.BTYPE (66, r 28, r 29, .BLTU)) s := by
+    (encdec_backwards 0x0508e163).run s = .ok (.BTYPE (66, r 16, r 17, .BLTU)) s := by
   decodeLayoutFull
 
 private theorem decode228 (s : RAMMachine) (features : Features s) :
@@ -442,40 +442,40 @@ private theorem decode228 (s : RAMMachine) (features : Features s) :
   decodeLayoutCompressed
 
 private theorem decode230 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x6e85).run s = .ok (.C_LUI (1, r 29)) s := by
+    (encdec_compressed_backwards 0x6885).run s = .ok (.C_LUI (1, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode232 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x9d8e8e93).run s = .ok (.ITYPE ((-1576), r 29, r 29, .ADDI)) s := by
+    (encdec_backwards 0x9d888893).run s = .ok (.ITYPE ((-1576), r 17, r 17, .ADDI)) s := by
   decodeLayoutFull
 
 private theorem decode236 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x03d285b3).run s = .ok (.MUL (r 29, r 5, r 11, mulLow)) s := by
+    (encdec_backwards 0x031285b3).run s = .ok (.MUL (r 17, r 5, r 11, mulLow)) s := by
   unfold encdec_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, decodeReg,
     pauseEnabled, features.noLanding, features.mul, features.zmmul,
-    show Sail.BitVec.extractLsb (0x03d285b3 : BitVec 32) 14 12 = (0 : BitVec 3) by decide,
+    show Sail.BitVec.extractLsb (0x031285b3 : BitVec 32) 14 12 = (0 : BitVec 3) by decide,
     decodedMulOp, ↓reduceIte]
   rfl
 
 private theorem decode240 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x5c800e93).run s = .ok (.ITYPE (1480, r 0, r 29, .ADDI)) s := by
+    (encdec_backwards 0x5c800893).run s = .ok (.ITYPE (1480, r 0, r 17, .ADDI)) s := by
   decodeLayoutFull
 
 private theorem decode244 (s : RAMMachine) (features : Features s) :
-    (encdec_compressed_backwards 0x95f6).run s = .ok (.C_ADD (r 11, r 29)) s := by
+    (encdec_compressed_backwards 0x95c6).run s = .ok (.C_ADD (r 11, r 17)) s := by
   decodeLayoutCompressed
 
 private theorem decode246 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x16000e93).run s = .ok (.ITYPE (352, r 0, r 29, .ADDI)) s := by
+    (encdec_backwards 0x16000893).run s = .ok (.ITYPE (352, r 0, r 17, .ADDI)) s := by
   decodeLayoutFull
 
 private theorem decode250 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x03d30633).run s = .ok (.MUL (r 29, r 6, r 12, mulLow)) s := by
+    (encdec_backwards 0x03130633).run s = .ok (.MUL (r 17, r 6, r 12, mulLow)) s := by
   unfold encdec_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, decodeReg,
     pauseEnabled, features.noLanding, features.mul, features.zmmul,
-    show Sail.BitVec.extractLsb (0x03d30633 : BitVec 32) 14 12 = (0 : BitVec 3) by decide,
+    show Sail.BitVec.extractLsb (0x03130633 : BitVec 32) 14 12 = (0 : BitVec 3) by decide,
     decodedMulOp, ↓reduceIte]
   rfl
 
@@ -500,11 +500,11 @@ private theorem decode268 (s : RAMMachine) (features : Features s) :
   decodeLayoutCompressed
 
 private theorem decode270 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x5c800e93).run s = .ok (.ITYPE (1480, r 0, r 29, .ADDI)) s := by
+    (encdec_backwards 0x5c800893).run s = .ok (.ITYPE (1480, r 0, r 17, .ADDI)) s := by
   decodeLayoutFull
 
 private theorem decode274 (s : RAMMachine) (features : Features s) :
-    (encdec_backwards 0x01d6b423).run s = .ok (.STORE (8, r 29, r 13, 8)) s := by
+    (encdec_backwards 0x0116b423).run s = .ok (.STORE (8, r 17, r 13, 8)) s := by
   decodeLayoutFull
 
 private theorem decode278 (s : RAMMachine) (features : Features s) :
