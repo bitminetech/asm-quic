@@ -91,24 +91,90 @@ END_FUNCTION quic_der_next
 91:
 .endm
 
-/*
- * quic_der_take(p, end, tlv, tag) -> the end of the element at p when it is
- * one with that tag, its fields in tlv; else 0.
+/* quic_der_take(p, tag, n, tlv) reads one canonical DER header of tag.
+ * tag and n point to u64 words. The output uses offsets relative to p.
  */
 LOCAL_FUNCTION quic_der_take
-    ENTER   (0 + 48)
-    mov     %rdx, %rbx
-    mov     %rcx, %rbp
-    DER_NEXT_LEGACY (32 + 0)
-    test    %rax, %rax
-    jz      9f
-    cmp     %rbp, (%rbx)
+    UNWIND_END_PROLOGUE
+    mov     %rcx, %r11
+    mov     (%rdx), %rcx
+    mov     %r11, %rdx
+    cmp     $2, %rcx
+    jb      8f
+    movzbl  (%rdi), %r8d
+    test    %r8d, %r8d
+    jz      8f
+    mov     %r8d, %eax
+    and     $0x1f, %eax
+    cmp     $0x1f, %eax
+    je      8f
+    cmp     (%rsi), %r8
     jne     8f
-    mov     16(%rbx), %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   (0 + 48)
+    movzbl  1(%rdi), %r9d
+    mov     $2, %r10d
+    cmp     $0x80, %r9d
+    jb      1f
+    cmp     $0x81, %r9d
+    je      2f
+    cmp     $0x82, %r9d
+    jne     8f
+    cmp     $4, %rcx
+    jb      8f
+    movzbl  2(%rdi), %r9d
+    test    %r9d, %r9d
+    jz      8f
+    shl     $8, %r9d
+    movzbl  3(%rdi), %eax
+    or      %eax, %r9d
+    mov     $4, %r10d
+    jmp     1f
+2:  cmp     $3, %rcx
+    jb      8f
+    movzbl  2(%rdi), %r9d
+    cmp     $0x80, %r9d
+    jb      8f
+    mov     $3, %r10d
+1:  lea     (%r10,%r9), %r11
+    cmp     %rcx, %r11
+    ja      8f
+    mov     %r8, QUIC_DER_TLV_TAG(%rdx)
+    mov     %r10, QUIC_DER_TLV_START(%rdx)
+    mov     %r11, QUIC_DER_TLV_STOP(%rdx)
+    xor     %eax, %eax
+    ret
+8:  mov     $QUIC_INVALID_ARGUMENT, %eax
+    ret
 END_FUNCTION quic_der_take
+
+/* Translate borrowed positions using a 64-byte slot in the caller frame. */
+.macro DER_TAKE_LEGACY slot
+    xor     %eax, %eax
+    sub     %rdi, %rsi
+    cmovb   %rax, %rsi
+    mov     %rsi, \slot(%rsp)
+    mov     %rcx, (\slot + 8)(%rsp)
+    mov     %rdi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    lea     (\slot + 8)(%rsp), %rsi
+    lea     \slot(%rsp), %rdx
+    lea     (\slot + 32)(%rsp), %rcx
+    call    quic_der_take
+    test    %rax, %rax
+    jnz     90f
+    mov     (\slot + 16)(%rsp), %rdi
+    mov     (\slot + 24)(%rsp), %rdx
+    mov     (\slot + 32)(%rsp), %r8
+    mov     (\slot + 40)(%rsp), %r9
+    mov     (\slot + 48)(%rsp), %rax
+    add     %rdi, %r9
+    add     %rdi, %rax
+    mov     %r8, (%rdx)
+    mov     %r9, 8(%rdx)
+    mov     %rax, 16(%rdx)
+    jmp     91f
+90:  xor     %eax, %eax
+91:
+.endm
 
 /* quic_bytes_is(p, n, q, m, equal) -> status.
  * The length and result words are aligned. Equal lengths use quic_equal's
@@ -507,11 +573,11 @@ END_FUNCTION quic_low_s
  * Ed25519, else 0. r13 the context; rbx the result, rbp the end.
  */
 LOCAL_FUNCTION quic_cert_alg
-    ENTER   32
+    ENTER   (32 + 64)
     mov     %rsi, %rbp
     lea     X_TLV2(%r13), %rdx
     mov     $0x06, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     test    %rax, %rax
     jz      8f
     cmp     %rbp, %rax
@@ -537,7 +603,7 @@ LOCAL_FUNCTION quic_cert_alg
 8:  xor     %eax, %eax
     jmp     9f
 7:  mov     %rbx, %rax
-9:  LEAVE   32
+9:  LEAVE   (32 + 64)
 END_FUNCTION quic_cert_alg
 
 /*
@@ -548,11 +614,11 @@ END_FUNCTION quic_cert_alg
  * X23 after it, X24 after the OID, X25 the kind, X26 the BIT STRING length.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   32
+    ENTER   (32 + 64)
     mov     %rsi, %rbx
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     test    %rax, %rax
     jz      8f
     mov     %rax, X23(%rsp)                 /* after the AlgorithmIdentifier */
@@ -561,7 +627,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     %rbp, %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x06, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     test    %rax, %rax
     jz      8f
     mov     %rax, X24(%rsp)                 /* after the OID */
@@ -590,7 +656,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     %rbp, %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x06, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     cmp     %rbp, %rax
     jne     8f
     mov     (X_TLV + 8)(%r13), %rdi
@@ -607,7 +673,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     %rbx, %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x03, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     cmp     %rbx, %rax
     jne     8f
     mov     (X_TLV + 8)(%r13), %rax
@@ -628,7 +694,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   32
+9:  LEAVE   (32 + 64)
 END_FUNCTION quic_cert_spki
 
 /*
@@ -668,10 +734,10 @@ END_FUNCTION quic_ext_understood
  * one Extension, X24 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 48)
+    ENTER   (32 + 64)
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     test    %rax, %rax
     jz      8f
     mov     (X_TLV + 8)(%r13), %rbp
@@ -682,7 +748,7 @@ LOCAL_FUNCTION quic_cert_exts
     mov     %rbx, %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     test    %rax, %rax
     jz      8f
     mov     %rax, X23(%rsp)
@@ -690,7 +756,7 @@ LOCAL_FUNCTION quic_cert_exts
     mov     %rax, %rsi
     lea     X_TLV2(%r13), %rdx
     mov     $0x06, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + 32)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp                      /* after the OID */
@@ -756,7 +822,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   (32 + 48)
+9:  LEAVE   (32 + 64)
 END_FUNCTION quic_cert_exts
 
 /*
@@ -880,12 +946,12 @@ END_FUNCTION quic_cert_selfsig
  * r13 the context. rbx the SignedKey end, rbp the message length, X23 the SPKI length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   COPY_LOCALS
+    ENTER   (COPY_LOCALS + 64)
     mov     X_EXT(%r13), %rdi
     mov     X_EXT_END(%r13), %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     cmp     X_EXT_END(%r13), %rax
     jne     8f
     mov     (X_TLV + 8)(%r13), %rdi
@@ -893,7 +959,7 @@ LOCAL_FUNCTION quic_host_verify
     mov     %rbx, %rsi
     lea     X_TLV2(%r13), %rdx
     mov     $0x04, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rbp
@@ -908,7 +974,7 @@ LOCAL_FUNCTION quic_host_verify
     mov     %rbx, %rsi
     lea     X_TLV2(%r13), %rdx
     mov     $0x04, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     cmp     %rbx, %rax
     jne     8f
     mov     (X_TLV2 + 8)(%r13), %rax
@@ -993,7 +1059,7 @@ LOCAL_FUNCTION quic_host_verify
     add     %rdi, %rsi
     lea     X_TLV2(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     mov     X_HOST_DATA(%r13), %rcx
     add     X_HOST_LEN(%r13), %rcx
     cmp     %rcx, %rax
@@ -1029,7 +1095,7 @@ LOCAL_FUNCTION quic_host_verify
     mov     CW_VALID(%r12), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   (COPY_LOCALS + 64)
 END_FUNCTION quic_host_verify
 
 /*
@@ -1040,7 +1106,7 @@ END_FUNCTION quic_host_verify
  * context, X25 the position, X26 the tbsCertificate end.
  */
 LOCAL_FUNCTION quic_cert_check
-    ENTER   (COPY_LOCALS + 48)
+    ENTER   (COPY_LOCALS + 64)
     mov     %rdi, %rbx
     lea     (%rdi,%rsi), %rbp
     mov     %rdx, X23(%rsp)
@@ -1057,7 +1123,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     %rbp, %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     cmp     %rbp, %rax
     jne     8f
     mov     (X_TLV + 8)(%r13), %rdi
@@ -1065,7 +1131,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     %rbp, %rsi
     lea     X_TLV2(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, X_TBS_END(%r13)
@@ -1077,7 +1143,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     %rbp, %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, X25(%rsp)
@@ -1091,7 +1157,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     %rbp, %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x03, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     cmp     %rbp, %rax
     jne     8f
     mov     (X_TLV + 8)(%r13), %rax
@@ -1123,28 +1189,28 @@ LOCAL_FUNCTION quic_cert_check
     mov     X26(%rsp), %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x02, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rdi                      /* signature */
     mov     X26(%rsp), %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rdi                      /* issuer */
     mov     X26(%rsp), %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, %rdi                      /* validity */
     mov     X26(%rsp), %rsi
     lea     X_TLV2(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, X25(%rsp)
@@ -1185,7 +1251,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     X26(%rsp), %rsi
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, X25(%rsp)
@@ -1194,7 +1260,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     X26(%rsp), %rsi
     lea     X_TLV2(%r13), %rdx
     mov     $0x30, %ecx
-    call    quic_der_take
+    DER_TAKE_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
     mov     %rax, X_SPKI_END(%r13)
@@ -1260,7 +1326,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     $QUIC_OK, %eax
     jmp     9f
 8:  mov     $QUIC_INVALID_CERT, %eax
-9:  LEAVE   (COPY_LOCALS + 48)
+9:  LEAVE   (COPY_LOCALS + 64)
 END_FUNCTION quic_cert_check
 
 /*

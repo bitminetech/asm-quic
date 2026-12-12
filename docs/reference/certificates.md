@@ -208,36 +208,52 @@ Reads one DER element of a given tag.
 ### Signature
 
 ```
-quic_der_take(p, end, tlv, tag) -> end
+quic_der_take(p, tag, n, tlv) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the element |
-| `end` | input | the end of the data |
-| `tlv` | output | three u64: the tag, the start and the end of the content |
-| `tag` | input | u64 |
+| `p` | input | DER bytes |
+| `tag` | input | little-endian u64 expected tag |
+| `n` | input | little-endian u64 accessible byte count |
+| `tlv` | output | [`DerTlv`](#type-dertlv) |
+
+### Returns
+
+- `QUIC_OK` (0) when the span begins with a canonical DER element of the requested tag.
+- `QUIC_INVALID_ARGUMENT` (2) for a mismatched tag, a malformed header or an element that exceeds the input span or content limit.
+
+### Caller must
+
+- Supply the full independently known readable extent at `p` and aligned readable words for `tag` and `n`.
+- Supply an aligned writable 24-byte record disjoint from inputs, code, constants and the callee stack.
 
 ### Function does
 
-- Returns the end of the element, or 0 when it is not one with that tag.
+- Parses one header and limits its content to 65,535 bytes.
+- On success, writes the tag and two offsets from `p`. The stop offset excludes any trailing bytes.
 
 ### Function never
 
-- Makes an OS call.
+- Writes the result on rejection.
+- Reads beyond the supplied extent or retains a borrowed pointer.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Leaf with zero bytes of local stack. The x86-64 return address occupies eight bytes.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_der_take`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`, `end`, `tlv`, `tag`.
+- Role L0, local to its object.
+- Uses the core ABI.
+- Argument order is `p`, `tag`, `n`, `tlv`.
+- Certificate code that uses absolute positions builds portable arguments in its stack frame and resolves offsets against the borrowed span after a successful call.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicDerTake.lean) uses [ETHLIB `headerAt`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean) and adds the expected-tag comparison and content limit.
 
 ## Function `quic_bytes_is`
 

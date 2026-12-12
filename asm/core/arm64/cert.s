@@ -81,24 +81,80 @@ END_FUNCTION quic_der_next
 91:
 .endm
 
-/*
- * quic_der_take(p, end, tlv, tag) -> the end of the element at p when it is
- * one with that tag, its fields in tlv; else 0.
+/* quic_der_take(p, tag, n, tlv) reads one canonical DER header of tag.
+ * tag and n point to u64 words. The output uses offsets relative to p.
  */
 LOCAL_FUNCTION quic_der_take
-    ENTER   (0 + 48)
-    mov     x19, x2
-    mov     x20, x3
-    DER_NEXT_LEGACY (96 + 0)
-    cbz     x0, 9f
-    ldr     x9, [x19]
-    cmp     x9, x20
+    UNWIND_END_PROLOGUE
+    mov     x9, x3
+    ldr     x3, [x2]
+    mov     x2, x9
+    cmp     x3, #2
+    b.lo    8f
+    ldrb    w4, [x0]
+    cbz     w4, 8f
+    and     w5, w4, #0x1f
+    cmp     w5, #0x1f
+    b.eq    8f
+    ldr     x8, [x1]
+    cmp     x4, x8
     b.ne    8f
-    ldr     x0, [x19, #16]
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   (0 + 48)
+    ldrb    w5, [x0, #1]
+    mov     x6, #2
+    cmp     w5, #0x80
+    b.lo    1f
+    cmp     w5, #0x81
+    b.eq    2f
+    cmp     w5, #0x82
+    b.ne    8f
+    cmp     x3, #4
+    b.lo    8f
+    ldrb    w5, [x0, #2]
+    cbz     w5, 8f
+    ldrb    w7, [x0, #3]
+    orr     w5, w7, w5, lsl #8
+    mov     x6, #4
+    b       1f
+2:  cmp     x3, #3
+    b.lo    8f
+    ldrb    w5, [x0, #2]
+    cmp     w5, #0x80
+    b.lo    8f
+    mov     x6, #3
+1:  add     x7, x6, x5
+    cmp     x7, x3
+    b.hi    8f
+    str     x4, [x2, #QUIC_DER_TLV_TAG]
+    str     x6, [x2, #QUIC_DER_TLV_START]
+    str     x7, [x2, #QUIC_DER_TLV_STOP]
+    mov     x0, #QUIC_OK
+    ret
+8:  mov     x0, #QUIC_INVALID_ARGUMENT
+    ret
 END_FUNCTION quic_der_take
+
+/* Translate borrowed positions using a 64-byte slot in the caller frame. */
+.macro DER_TAKE_LEGACY slot
+    subs    x4, x1, x0
+    csel    x4, x4, xzr, hs
+    stp     x4, x3, [sp, #\slot]
+    stp     x0, x2, [sp, #(\slot + 16)]
+    add     x1, sp, #(\slot + 8)
+    add     x2, sp, #\slot
+    add     x3, sp, #(\slot + 32)
+    bl      quic_der_take
+    cbnz    x0, 90f
+    ldp     x3, x2, [sp, #(\slot + 16)]
+    ldp     x4, x5, [sp, #(\slot + 32)]
+    ldr     x0, [sp, #(\slot + 48)]
+    add     x5, x3, x5
+    add     x0, x3, x0
+    stp     x4, x5, [x2]
+    str     x0, [x2, #16]
+    b       91f
+90:  mov     x0, #0
+91:
+.endm
 
 /* quic_bytes_is(p, n, q, m, equal) -> status.
  * The length and result words are aligned. Equal lengths use quic_equal's
@@ -489,11 +545,11 @@ END_FUNCTION quic_low_s
  * Ed25519, else 0. x24 the context.
  */
 LOCAL_FUNCTION quic_cert_alg
-    ENTER   32
+    ENTER   (32 + 64)
     mov     x20, x1
     add     x2, x24, #X_TLV2
     mov     x3, #0x06
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cbz     x0, 8f
     cmp     x0, x20
     b.ne    8f
@@ -514,7 +570,7 @@ LOCAL_FUNCTION quic_cert_alg
 8:  mov     x0, #0
     b       9f
 7:  mov     x0, x19
-9:  LEAVE   32
+9:  LEAVE   (32 + 64)
 END_FUNCTION quic_cert_alg
 
 /*
@@ -524,11 +580,11 @@ END_FUNCTION quic_cert_alg
  * x24 the context; x19 the end, x20 the end of the AlgorithmIdentifier.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   32
+    ENTER   (32 + 64)
     mov     x19, x1
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cbz     x0, 8f
     mov     x21, x0                         /* after the AlgorithmIdentifier */
     ldr     x22, [x24, #X_TLV + 8]
@@ -537,7 +593,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     x1, x20
     add     x2, x24, #X_TLV
     mov     x3, #0x06
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cbz     x0, 8f
     mov     x22, x0                         /* after the OID */
     ldr     x0, [x24, #X_TLV + 8]
@@ -563,7 +619,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     x1, x20
     add     x2, x24, #X_TLV
     mov     x3, #0x06
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cmp     x0, x20
     b.ne    8f
     ldr     x0, [x24, #X_TLV + 8]
@@ -578,7 +634,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     x1, x19
     add     x2, x24, #X_TLV
     mov     x3, #0x03
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cmp     x0, x19
     b.ne    8f
     ldr     x9, [x24, #X_TLV + 8]
@@ -599,7 +655,7 @@ LOCAL_FUNCTION quic_cert_spki
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   32
+9:  LEAVE   (32 + 64)
 END_FUNCTION quic_cert_spki
 
 /*
@@ -610,11 +666,11 @@ END_FUNCTION quic_cert_spki
  * x22 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 48)
+    ENTER   (32 + 64)
     mov     x9, x1
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cbz     x0, 8f
     ldr     x20, [x24, #X_TLV + 8]
     ldr     x19, [x24, #X_TLV + 16]
@@ -624,14 +680,14 @@ LOCAL_FUNCTION quic_cert_exts
     mov     x1, x19
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cbz     x0, 8f
     mov     x21, x0
     ldr     x0, [x24, #X_TLV + 8]
     mov     x1, x21
     add     x2, x24, #X_TLV2
     mov     x3, #0x06
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + 32)
     cbz     x0, 8f
     mov     x20, x0                         /* after the OID */
     mov     x22, #0
@@ -690,7 +746,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   (32 + 48)
+9:  LEAVE   (32 + 64)
 END_FUNCTION quic_cert_exts
 
 /*
@@ -838,12 +894,12 @@ END_FUNCTION quic_cert_selfsig
  * x24 the context. x19 the SignedKey end, x20 the message length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   COPY_LOCALS
+    ENTER   (COPY_LOCALS + 64)
     ldr     x0, [x24, #X_EXT]
     ldr     x1, [x24, #X_EXT_END]
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     ldr     x9, [x24, #X_EXT_END]
     cmp     x0, x9
     b.ne    8f
@@ -852,7 +908,7 @@ LOCAL_FUNCTION quic_host_verify
     mov     x1, x19
     add     x2, x24, #X_TLV2
     mov     x3, #0x04
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     mov     x20, x0
     ldr     x9, [x24, #X_TLV2 + 8]
@@ -866,7 +922,7 @@ LOCAL_FUNCTION quic_host_verify
     mov     x1, x19
     add     x2, x24, #X_TLV2
     mov     x3, #0x04
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cmp     x0, x19
     b.ne    8f
     ldr     x9, [x24, #X_TLV2 + 8]
@@ -952,7 +1008,7 @@ LOCAL_FUNCTION quic_host_verify
     add     x1, x0, x1
     add     x2, x24, #X_TLV2
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     ldr     x9, [x24, #X_HOST_DATA]
     ldr     x10, [x24, #X_HOST_LEN]
     add     x9, x9, x10
@@ -988,7 +1044,7 @@ LOCAL_FUNCTION quic_host_verify
     ldr     x0, [x23, #CW_VALID]
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   (COPY_LOCALS + 64)
 END_FUNCTION quic_host_verify
 
 /*
@@ -1002,7 +1058,7 @@ END_FUNCTION quic_host_verify
  * x19 the certificate, x20 its end, x21 now, x22 info, x23 work, x24 the context.
  */
 LOCAL_FUNCTION quic_cert_check
-    ENTER   (COPY_LOCALS + 48)
+    ENTER   (COPY_LOCALS + 64)
     mov     x19, x0
     add     x20, x0, x1
     mov     x21, x2
@@ -1019,7 +1075,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     x1, x20
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cmp     x0, x20
     b.ne    8f
     ldr     x25, [x24, #X_TLV + 8]          /* position */
@@ -1028,7 +1084,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     x1, x20
     add     x2, x24, #X_TLV2
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     str     x0, [x24, #X_TBS_END]
     ldr     x9, [x24, #X_TLV2 + 8]          /* the tbsCertificate content */
@@ -1039,7 +1095,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     x1, x20
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     mov     x25, x0
     ldr     x0, [x24, #X_TLV + 8]
@@ -1051,7 +1107,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     x1, x20
     add     x2, x24, #X_TLV
     mov     x3, #0x03
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cmp     x0, x20
     b.ne    8f
     ldr     x9, [x24, #X_TLV + 8]
@@ -1080,22 +1136,22 @@ LOCAL_FUNCTION quic_cert_check
     mov     x1, x26
     add     x2, x24, #X_TLV
     mov     x3, #0x02
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     mov     x1, x26                         /* signature */
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     mov     x1, x26                         /* issuer */
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     mov     x1, x26                         /* validity */
     add     x2, x24, #X_TLV2
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     mov     x25, x0
     ldr     x0, [x24, #X_TLV2 + 8]
@@ -1134,14 +1190,14 @@ LOCAL_FUNCTION quic_cert_check
     mov     x1, x26
     add     x2, x24, #X_TLV
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     mov     x25, x0
     str     x25, [x24, #X_SPKI]             /* subjectPublicKeyInfo */
     mov     x1, x26
     add     x2, x24, #X_TLV2
     mov     x3, #0x30
-    bl      quic_der_take
+    DER_TAKE_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
     str     x0, [x24, #X_SPKI_END]
     mov     x25, x0
@@ -1200,7 +1256,7 @@ LOCAL_FUNCTION quic_cert_check
     mov     x0, #QUIC_OK
     b       9f
 8:  mov     x0, #QUIC_INVALID_CERT
-9:  LEAVE   (COPY_LOCALS + 48)
+9:  LEAVE   (COPY_LOCALS + 64)
 END_FUNCTION quic_cert_check
 
 /*
