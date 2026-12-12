@@ -305,7 +305,22 @@ theorem readOne (m : Memory) (a : Word) :
   have inject (u v : BitVec 8) : UInt8.ofBitVec u = UInt8.ofBitVec v ↔ u = v :=
     ⟨fun h => congrArg UInt8.toBitVec h, fun h => congrArg UInt8.ofBitVec h⟩
   simp only [inject]
-  bv_decide
+  have splitAppend {n m : Nat} {x y : BitVec n} {u v : BitVec m} (h : x ++ u = y ++ v) :
+      x = y ∧ u = v := by
+    constructor
+    · simpa only [BitVec.extractLsb'_append_eq_left] using
+        congrArg (fun b : BitVec (n + m) => b.extractLsb' m n) h
+    · simpa only [BitVec.extractLsb'_append_eq_right] using
+        congrArg (fun b : BitVec (n + m) => b.extractLsb' 0 m) h
+  constructor
+  · intro h
+    change b3 ++ b2 ++ b1 ++ b0 = 1#8 ++ 0#8 ++ 0#8 ++ 0#8 at h
+    obtain ⟨h, h0⟩ := splitAppend h
+    obtain ⟨h, h1⟩ := splitAppend h
+    obtain ⟨h3, h2⟩ := splitAppend h
+    exact ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩
+  · rintro ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩
+    rfl
 
 private theorem load32 (readable : s.mem.canRead (reg s 0) 4 = true) :
     (program base).evalInst instructions[13] s =
