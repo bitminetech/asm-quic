@@ -109,3 +109,146 @@ theorem portableOutput (m : ByteMemory) (base stop sp : Address)
     scrubReady, scrubPiggyback]
 
 end Quic.AppPending.Baseline
+
+namespace Quic.AppPending.Baseline
+
+open Quic.Baseline
+open Quic.Expected.AppPending
+open Quic.Expected.AppPending.Baseline
+
+def datum (m : ByteMemory) (loc : Address × Nat) : Address :=
+  if loc.2 = 1 then (m loc.1).zeroExtend 64 else read64 m loc.1
+
+theorem publicReads {m m' : ByteMemory} {b r sp b' r' sp' : Address}
+    {a a' : Arguments} {slots slots' : List Address}
+    (same : publicInputs b r sp a m slots = publicInputs b' r' sp' a' m' slots') :
+    ∀ loc ∈ ([(a.offset, 8), (a.selector, 8)] ++ stateReadPlan (publicInputs b r sp a m slots)),
+      datum m loc = datum m' loc := by
+  have argsEq : a = a' := congrArg Public.args same
+  have slotsEq : slots = slots' := congrArg Public.indices same
+  subst a' slots'
+  let p := publicInputs b r sp a m slots
+  let q := publicInputs b' r' sp' a m' slots
+  have con : p.connectionAddress = q.connectionAddress := congrArg Public.connectionAddress same
+  have tab : p.tableAddress = q.tableAddress := congrArg Public.tableAddress same
+  have co : p.connection = q.connection := congrArg Public.connection same
+  have perSlot (i : Address) (hi : i ∈ slots) :
+      (⟨read64 m (slotAddress p.tableAddress i + 24), (stream m (slotAddress p.tableAddress i)).id,
+        (stream m (slotAddress p.tableAddress i)).flags, m (slotAddress p.tableAddress i + 128),
+        (stream m (slotAddress p.tableAddress i)).sent, (stream m (slotAddress p.tableAddress i)).written,
+        (stream m (slotAddress p.tableAddress i)).limit⟩ : PublicSlot) =
+      ⟨read64 m' (slotAddress p.tableAddress i + 24), (stream m' (slotAddress p.tableAddress i)).id,
+        (stream m' (slotAddress p.tableAddress i)).flags, m' (slotAddress p.tableAddress i + 128),
+        (stream m' (slotAddress p.tableAddress i)).sent, (stream m' (slotAddress p.tableAddress i)).written,
+        (stream m' (slotAddress p.tableAddress i)).limit⟩ := by
+    have all : p.slots = q.slots := congrArg Public.slots same
+    change slots.map (fun j : Address => (⟨_, _, _, _, _, _, _⟩ : PublicSlot)) =
+      slots.map (fun j : Address => (⟨_, _, _, _, _, _, _⟩ : PublicSlot)) at all
+    have one := List.map_inj_left.mp all i hi
+    change (⟨read64 m (slotAddress p.tableAddress i + 24), (stream m (slotAddress p.tableAddress i)).id,
+        (stream m (slotAddress p.tableAddress i)).flags, m (slotAddress p.tableAddress i + 128),
+        (stream m (slotAddress p.tableAddress i)).sent, (stream m (slotAddress p.tableAddress i)).written,
+        (stream m (slotAddress p.tableAddress i)).limit⟩ : PublicSlot) =
+      ⟨read64 m' (slotAddress q.tableAddress i + 24), (stream m' (slotAddress q.tableAddress i)).id,
+        (stream m' (slotAddress q.tableAddress i)).flags, m' (slotAddress q.tableAddress i + 128),
+        (stream m' (slotAddress q.tableAddress i)).sent, (stream m' (slotAddress q.tableAddress i)).written,
+        (stream m' (slotAddress q.tableAddress i)).limit⟩ at one
+    simpa only [← tab] using one
+  intro loc member
+  simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with (rfl | rfl) | inside
+  · exact congrArg Public.connectionOffset same
+  · exact congrArg Public.selector same
+  · change loc ∈ stateReadPlan p at inside
+    simp only [stateReadPlan, List.mem_append, List.mem_cons] at inside
+    rcases inside with (rfl | conn) | indexed
+    · exact congrArg Public.streamOffset same
+    · obtain ⟨off, found, rfl⟩ := List.mem_map.mp conn
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at found
+      rcases found with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      all_goals
+        simp [datum, address]
+      · exact (show read64 m (p.connectionAddress + 8#64) = read64 m' (q.connectionAddress + 8#64)
+          from congrArg PublicConnection.state co).trans (by rw [← con])
+      · exact (show read64 m (p.connectionAddress + 72#64) = read64 m' (q.connectionAddress + 72#64)
+          from congrArg PublicConnection.pendingFlags co).trans (by rw [← con])
+      · exact (show read64 m (p.connectionAddress + 224#64) = read64 m' (q.connectionAddress + 224#64)
+          from congrArg PublicConnection.retire co).trans (by rw [← con])
+      · exact (show read64 m (p.connectionAddress + 1336#64) = read64 m' (q.connectionAddress + 1336#64)
+          from congrArg PublicConnection.applicationFlags co).trans (by rw [← con])
+      · exact (show read64 m (p.connectionAddress + 2112#64) = read64 m' (q.connectionAddress + 2112#64)
+          from congrArg PublicConnection.limit co).trans (by rw [← con])
+      · exact (show read64 m (p.connectionAddress + 2120#64) = read64 m' (q.connectionAddress + 2120#64)
+          from congrArg PublicConnection.sent co).trans (by rw [← con])
+      · exact (show read64 m (p.connectionAddress + 2184#64) = read64 m' (q.connectionAddress + 2184#64)
+          from congrArg Public.head same).trans (by rw [← con])
+    · obtain ⟨i, hi, field⟩ := List.mem_flatMap.mp indexed
+      change loc ∈ slotReadPlan (slotAddress p.tableAddress i) at field
+      have equal := perSlot i hi
+      simp only [slotReadPlan, List.mem_append, List.mem_singleton] at field
+      rcases field with word | rfl
+      · obtain ⟨off, which, rfl⟩ := List.mem_map.mp word
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at which
+        rcases which with rfl | rfl | rfl | rfl | rfl | rfl
+        · exact congrArg PublicSlot.next equal
+        · exact congrArg PublicSlot.id equal
+        · exact congrArg PublicSlot.flags equal
+        · exact congrArg PublicSlot.written equal
+        · exact congrArg PublicSlot.sent equal
+        · exact congrArg PublicSlot.limit equal
+      · exact congrArg (fun v => v.lostCount.zeroExtend 64) equal
+
+theorem assemble {profile : Quic.Put24.Contract.Profile} (m : Model profile)
+    (total : ∀ l a slots s, m.entry l a slots s → ∃ es t, m.run l s es t)
+    (result : Across m fun l a slots s es t =>
+      es.length ≤ stepBound profile slots.length ∧ m.abi l s t ∧
+        OutcomeAgrees m a slots s t ∧ Frame m a s t ∧ m.effects s t)
+    (scope : Across m fun l a slots s es _ => ∀ x ∈ es, Allowed profile (m.key l a slots s) x)
+    (independent : PriorIndependent m) (paired : TracePublic m) :
+    Quic.Baseline.Equal (requirements m) := by
+  have loading : Quic.Put24.Contract.LoadPreserved profile := by
+    intro l
+    rw [l.callIdentity, l.entryIdentity, ← l.linkedTarget]
+    bv_omega
+  have status : Across m fun _ _ _ _ _ t => m.status t = 0 := by
+    intro l a slots s es t e run
+    exact (result l a slots s es t e run).2.2.1.1
+  have capacity : Across m fun _ _ _ _ _ t => m.status t ≠ 1 := by
+    intro l a slots s es t e run
+    rw [status l a slots s es t e run]
+    decide
+  have output : Across m fun _ a slots s _ t => OutcomeAgrees m a slots s t := by
+    intro l a slots s es t e run
+    exact (result l a slots s es t e run).2.2.1
+  have rollback : Across m fun _ a _ s _ t => m.status t ≠ 0 →
+      ∀ addr, a.stateRegion.Contains addr → m.bytes t addr = m.bytes s addr := by
+    intro l a slots s es t e run failed
+    exact (failed (status l a slots s es t e run)).elim
+  have footprint : Across m fun l a slots s es t =>
+      Frame m a s t ∧ ∀ x ∈ es, Allowed profile (m.key l a slots s) x := by
+    intro l a slots s es t e run
+    exact ⟨(result l a slots s es t e run).2.2.2.1, scope l a slots s es t e run⟩
+  have abi : Across m fun l _ _ s _ t => m.abi l s t := by
+    intro l a slots s es t e run
+    exact (result l a slots s es t e run).2.1
+  have execution : (∀ l a slots s, m.entry l a slots s → ∃ es t, m.run l s es t) ∧
+      Across m fun _ _ slots _ es _ => es.length ≤ stepBound profile slots.length := by
+    refine ⟨total, ?_⟩
+    intro l a slots s es t e run
+    exact (result l a slots s es t e run).1
+  have disclosure : Across m fun _ a slots s _ t => OutcomeAgrees m a slots s t ∧ Frame m a s t := by
+    intro l a slots s es t e run
+    exact ⟨output l a slots s es t e run, (result l a slots s es t e run).2.2.2.1⟩
+  have timing : TimingPublic m := by
+    intro charge l a slots s es t l' a' slots' s' es' t' e e' run run' same
+    rw [paired l a slots s es t l' a' slots' s' es' t' e e' run run' same]
+  have effects : Across m fun _ _ _ s _ t => m.effects s t := by
+    intro l a slots s es t e run
+    exact (result l a slots s es t e run).2.2.2.2
+  exact ⟨status, capacity, output, independent, rollback, output, footprint,
+    ⟨footprint, effects⟩, ⟨execution, effects⟩, effects, effects, effects, effects, effects,
+    ⟨loading, abi⟩, ⟨footprint, effects⟩, effects, execution, ⟨execution, effects⟩,
+    disclosure, paired, paired, timing, disclosure, timing, effects, ⟨rollback, effects⟩,
+    effects, effects⟩
+
+end Quic.AppPending.Baseline

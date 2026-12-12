@@ -112,5 +112,9 @@ metadata. It excludes packet keys, payload and the previous output word.
 [The replay script](../../tests/verification/replay_app_pending.sh) rebuilds
 the requirements from the corrected independent seal, compares all seven
 linked leaf images to the Lean bytes, and runs fresh kernel checks.
-Full baseline equality still requires paired observations, explicit memory
-bounds and the complete ABI and effect conditions.
+The [ARM64 baseline proof](../../lean/Proofs/QuicAppPendingARM64Equal.lean)
+proves equality for Linux, macOS and Windows. It links the fetched execution
+to the independent reference, proves each observed memory access is in
+scope, and shows that equal public inputs produce identical normalized
+observations and charges. The x86-64 and RV64 baseline proofs still need
+paired observations and complete access-scope proofs.

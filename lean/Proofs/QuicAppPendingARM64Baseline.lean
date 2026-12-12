@@ -49,7 +49,7 @@ private theorem quietPath {base stop : Word} {s t : State} {pcs : List Word}
     rw [decoded] at quietOp
     exact ih.trans (effect ▸ quietEval base _ _ quietOp)
 
-private theorem uniqueExecution {base stop : Word} {s t : State} {es : List Access}
+theorem uniqueExecution {base stop : Word} {s t : State} {es : List Access}
     (p : Quic.Expected.AppPending.ARM64.Executes base stop es s t) {u fs}
     (q : Quic.Expected.AppPending.ARM64.Executes base stop fs s u) : es = fs ∧ t = u := by
   induction p generalizing u fs with
@@ -157,7 +157,8 @@ open Quic.Expected.AppPending.ARM64 (OS Entry Executes registered key)
 theorem registered_execution {os : OS} {load : Load os.profile}
     {args : Arguments} {slots : List Word} {s : State}
     (e : Entry os load args slots s) :
-    ∃ es t, Executes load.actualEntry (returnPC load) es s t ∧
+    ∃ pcs es t, Path load.actualEntry (returnPC load) pcs s t ∧
+      Executes load.actualEntry (returnPC load) es s t ∧
       es.length ≤ stepBound os.profile slots.length ∧
       (registered os).abi load s t ∧
       OutcomeAgrees (registered os) args slots s t ∧
@@ -193,8 +194,8 @@ theorem registered_execution {os : OS} {load : Load os.profile}
     fetched_invocation load.actualEntry s slots outside e.image e.running pc perms chain
       (show s.mem.canWrite (s.readReg64 (.gpr 3)) 8 = true by rw [output]; exact e.writable) separate
   obtain ⟨es, fetch, count⟩ := liftPath path ret
-  rw [e.link] at fetch ret
-  refine ⟨es, t, fetch, ?_, ⟨ret, live, sp, kept, vec⟩, ?_, ?_, quietPath path⟩
+  rw [e.link] at path fetch ret
+  refine ⟨pcs, es, t, path, fetch, ?_, ⟨ret, live, sp, kept, vec⟩, ?_, ?_, quietPath path⟩
   · rw [count]
     cases os <;> exact bound
   · change Quic.Expected.AppPending.Outcome s.mem.read8 t.mem.read8 args.state args.offset
@@ -213,7 +214,7 @@ theorem registered_outcome {os : OS} {load : Load os.profile}
     es.length ≤ stepBound os.profile slots.length ∧
       (registered os).abi load s t ∧ OutcomeAgrees (registered os) args slots s t ∧
       Frame (registered os) args s t ∧ (registered os).effects s t := by
-  obtain ⟨trace, after, run, bound, abi, outcome, perm, trace⟩ := registered_execution e
+  obtain ⟨_, trace, after, _, run, bound, abi, outcome, perm, trace⟩ := registered_execution e
   obtain ⟨rfl, rfl⟩ := uniqueExecution exec run
   refine ⟨bound, abi, outcome, ⟨perm, ?_⟩, trace⟩
   intro addr away

@@ -252,9 +252,9 @@ private theorem testShift (base : Word) (s : State) (a b : BitVec 5) :
   simp [Program.evalInst, execInstWithSvc, execLogicalShift, evalLogical, State.writeReg,
     State.readReg, shiftVal, shift64, testFlags, State.writeReg64, RegFile.write, Reg.xzr]
 
-private def sentinelFlags (a : Word) : PState := (AddWithCarry64 a 1 false).2
+def sentinelFlags (a : Word) : PState := (AddWithCarry64 a 1 false).2
 
-private theorem sentinelZero (a : Word) : (sentinelFlags a).z = (a == -1) := by
+theorem sentinelZero (a : Word) : (sentinelFlags a).z = (a == -1) := by
   change ((AddWithCarry64 a 1 false).1 == 0) = _
   have result : (AddWithCarry64 a 1 false).1 = a + 1 := by
     simp [AddWithCarry64, BitVec.setWidth_add, BitVec.add_comm]
@@ -263,7 +263,7 @@ private theorem sentinelZero (a : Word) : (sentinelFlags a).z = (a == -1) := by
   simp only [beq_iff_eq]
   bv_omega
 
-private theorem cmpSentinel (base : Word) (s : State) (r : BitVec 5) :
+theorem cmpSentinel (base : Word) (s : State) (r : BitVec 5) :
     (program base).evalInst (.addSubImm .W64 .ADDS .xzr (.gpr r) 1 false) s =
       (s.setPState (sentinelFlags (s.readReg64 (.gpr r)))).advancePC := rfl
 

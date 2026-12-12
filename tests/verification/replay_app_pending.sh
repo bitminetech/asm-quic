@@ -5,27 +5,31 @@ set -euo pipefail
 root=$(cd "$1" && pwd)
 lean_bin=$(cd "$2" && pwd)
 candidate=$(cd "$(dirname "$0")/../.." && pwd)
-seal="$root/trusted/app-pending-expected-26c598a/source.tar"
+seal="$root/trusted/app-pending-all-adf42c6/source.tar"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export PATH="$lean_bin:$PATH"
 export LEAN_PATH="$work/oleans:$root/trusted/put24-arm64-f237434/oleans"
 mkdir -p "$work/source" "$work/oleans"/{Expected,Reference,Models,Proofs}
-printf '%s  %s\n' 234a4b1c36a1d414629596c15385af46a8a11da72ad3dab406c975b3601c1bd0 "$seal" |
+printf '%s  %s\n' 6264329f18eeefc566d4d0852b6906d0379e7870ab5ca3697368c9d0ef0c41f7 "$seal" |
   sha256sum -c -
 tar -xf "$seal" -C "$work/source"
+compile() {
+  for module in "$@"; do
+    lean --trust=0 -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
+  done
+}
 cd "$work/source/lean"
-for module in Reference/QuicAppPending Expected/QuicAppPending; do
-  lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
-done
+compile Proofs/Baseline Expected/QuicPut24Contract Reference/QuicAppPending \
+  Expected/QuicAppPending Expected/QuicAppPendingBaseline Models/QuicAppPendingLinked \
+  Models/QuicAppPendingARM64Baseline Expected/QuicAppPendingARM64Baseline
 cd "$candidate/lean"
-for module in Models/QuicAppPending Models/QuicAppPendingLinked Proofs/QuicAppPending \
+compile Models/QuicAppPending Proofs/QuicAppPending Proofs/QuicAppPendingBaseline \
   Proofs/QuicAppPendingARM64Exit Proofs/QuicAppPendingARM64Execution \
-  Proofs/QuicAppPendingARM64Run; do
-  lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
-done
+  Proofs/QuicAppPendingARM64Run Proofs/QuicAppPendingARM64Baseline \
+  Proofs/QuicAppPendingARM64Scope Proofs/QuicAppPendingARM64Paired Proofs/QuicAppPendingARM64Equal
 cd "$candidate"
-lean -DwarningAsError=true -o "$work/oleans/QuicAppPendingReferenceVectors.olean" \
+lean --trust=0 -DwarningAsError=true -o "$work/oleans/QuicAppPendingReferenceVectors.olean" \
   tests/verification/lean/QuicAppPendingReferenceVectors.lean
 cat > "$work/LinkedBytes.lean" <<'LEAN'
 import Models.QuicAppPendingLinked
@@ -52,28 +56,39 @@ leanchecker --fresh Proofs.QuicAppPending
 leanchecker --fresh Proofs.QuicAppPendingARM64Exit
 leanchecker --fresh Proofs.QuicAppPendingARM64Execution
 leanchecker --fresh Proofs.QuicAppPendingARM64Run
-export LEAN_PATH="$work/oleans:$root/trusted/put24-x86-3a1ce9d/oleans"
-lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Decode.olean" \
-  lean/Proofs/QuicAppPendingX86_64Decode.lean
-lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Execution.olean" \
-  lean/Proofs/QuicAppPendingX86_64Execution.lean
-lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Run.olean" \
-  lean/Proofs/QuicAppPendingX86_64Run.lean
-leanchecker --fresh Proofs.QuicAppPendingX86_64Decode
-leanchecker --fresh Proofs.QuicAppPendingX86_64Execution
-leanchecker --fresh Proofs.QuicAppPendingX86_64Run
-export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
-cd "$candidate/lean"
-for module in Models/RISCV64LinuxRAM Proofs/RISCV64LinuxRAM \
-  Models/RISCV64StableRAM Models/RISCV64WordRAM Proofs/RISCV64StableRAM \
-  Proofs/RISCV64WordRAM Proofs/QuicAppPendingRISCV64Decode Proofs/QuicAppPendingRISCV64Exit \
-  Proofs/QuicAppPendingRISCV64Body Proofs/QuicAppPendingRISCV64Slot \
-  Proofs/QuicAppPendingRISCV64Run Proofs/QuicAppPendingRISCV64Portable; do
-  lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
+check() {
+  for module in "$@"; do
+    leanchecker --fresh "$module"
+  done
+}
+for claim in 'linux_equal LinuxExpected' 'macos_equal MacosExpected' 'windows_equal WindowsExpected'; do
+  read -r theorem statement <<< "$claim"
+  lean --trust=0 --run "$candidate/tests/runner/lean/CheckScoped.lean" \
+    Proofs.QuicAppPendingARM64Equal Expected.QuicAppPendingARM64Baseline \
+    "Quic.AppPending.ARM64.$theorem" "Quic.Expected.AppPending.ARM64.$statement"
 done
-leanchecker --fresh Proofs.QuicAppPendingRISCV64Decode
-leanchecker --fresh Proofs.QuicAppPendingRISCV64Exit
-leanchecker --fresh Proofs.QuicAppPendingRISCV64Body
-leanchecker --fresh Proofs.QuicAppPendingRISCV64Slot
-leanchecker --fresh Proofs.QuicAppPendingRISCV64Run
-leanchecker --fresh Proofs.QuicAppPendingRISCV64Portable
+check Expected.QuicAppPendingARM64Baseline Proofs.QuicAppPendingARM64Equal
+printf 'PASS fresh ARM64 application-pending Equal kernel replay\n'
+if [[ "${APP_PENDING_ARM64_ONLY:-0}" == 1 ]]; then
+  exit 0
+fi
+export LEAN_PATH="$work/oleans:$root/trusted/put24-x86-3a1ce9d/oleans"
+cd "$work/source/lean"
+compile Models/QuicAppPendingX86_64Decode Models/QuicAppPendingX86_64Baseline \
+  Expected/QuicAppPendingX86_64Baseline
+cd "$candidate/lean"
+compile Proofs/QuicAppPendingX86_64Decode Proofs/QuicAppPendingX86_64Execution \
+  Proofs/QuicAppPendingX86_64Run Proofs/QuicAppPendingX86_64Baseline
+check Expected.QuicAppPendingX86_64Baseline Proofs.QuicAppPendingX86_64Baseline
+export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
+cd "$work/source/lean"
+compile Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM \
+  Models/QuicAppPendingRISCV64Decode Models/QuicAppPendingRISCV64Baseline \
+  Expected/QuicAppPendingRISCV64Baseline
+cd "$candidate/lean"
+compile Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM Proofs/RISCV64WordRAM \
+  Proofs/QuicAppPendingRISCV64Decode Proofs/QuicAppPendingRISCV64Exit \
+  Proofs/QuicAppPendingRISCV64Body Proofs/QuicAppPendingRISCV64Slot \
+  Proofs/QuicAppPendingRISCV64Run Proofs/QuicAppPendingRISCV64Portable \
+  Proofs/QuicAppPendingRISCV64Baseline
+check Expected.QuicAppPendingRISCV64Baseline Proofs.QuicAppPendingRISCV64Baseline
