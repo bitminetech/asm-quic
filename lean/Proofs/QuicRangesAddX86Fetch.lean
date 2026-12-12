@@ -3,7 +3,30 @@ import Expected.QuicRangesAddX86_64
 namespace Quic.RangesAdd.X86_64
 
 open X86
+open Quic.Put24.Contract (Event)
 open Quic.CrxTouches.Registered (Chain Obs)
+
+/-- A linked instruction's fetch boundary and its explicit data observations. -/
+def siteObservation (base : Val) (off len : Nat) (data : List Event := []) : Obs :=
+  ⟨⟨.fetch, address base off, len⟩, data, []⟩
+
+def returnTrace (base stack : Val) (off : Nat) : List Obs :=
+  [siteObservation base off 5, siteObservation base (off+5) 1 [⟨.read, stack, 8⟩]]
+
+def capacityTrace (base request capacity : Val) : List Obs :=
+  [siteObservation base 0 4 [⟨.read, request+16, 8⟩],
+    siteObservation base 4 4, siteObservation base 8 2] ++
+    if capacity = 4 then [] else [siteObservation base 10 4, siteObservation base 14 6]
+
+def validationTrace (base list request : Val) (badCount : Prop) [Decidable badCount] : List Obs :=
+  [siteObservation base 20 3 [⟨.read, list, 1⟩], siteObservation base 23 3, siteObservation base 26 6] ++
+    if badCount then [] else [siteObservation base 32 4 [⟨.read, request+8, 8⟩],
+      siteObservation base 36 3 [⟨.read, request, 8⟩], siteObservation base 39 3, siteObservation base 42 6]
+
+def invalidTrace (base list request stack capacity : Val) (count : Nat) : List Obs :=
+  capacityTrace base request capacity ++
+    (if capacity = 4 ∨ capacity = 6 then validationTrace base list request (capacity.toNat < count) else []) ++
+    returnTrace base stack 286
 
 theorem image_decodes :
     offsets.all (fun off => (decode (image.drop off)).isSome) = true := by
@@ -49,7 +72,8 @@ theorem fetched_return {base cont : Val} {s : Cpu} {off : Nat}
     (saved : s.mem.readSize .q s.regs.rsp = cont)
     (targetCanonical : canonical cont = true) :
     ∃ t obs, transition base cont s obs t ∧
-      obs.data = [⟨.read, s.regs.rsp, 8⟩] ∧ t.rip = cont ∧
+      obs.data = [⟨.read, s.regs.rsp, 8⟩] ∧
+      obs = siteObservation base off 1 [⟨.read, s.regs.rsp, 8⟩] ∧ t.rip = cont ∧
       t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
       t.regs.rax = s.regs.rax ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   have whereReturn : off ∈ offsets := by
@@ -62,7 +86,7 @@ theorem fetched_return {base cont : Val} {s : Cpu} {off : Nat}
     rw [pc, address, BitVec.add_comm base, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
       Nat.mod_eq_of_lt bound]
   let t := {s with regs := {s.regs with rsp := s.regs.rsp + 8}, rip := cont}
-  refine ⟨t, observe ⟨.ret, 1⟩ s, ?_, rfl, rfl, live, rfl, rfl, rfl, ?_⟩
+  refine ⟨t, observe ⟨.ret, 1⟩ s, ?_, rfl, by simp [observe, pc, siteObservation], rfl, live, rfl, rfl, rfl, ?_⟩
   · refine ⟨beforeReturn, live, by rwa [atOff], ⟨.ret, 1⟩, fetched, rfl, ?_⟩
     rw [return_instruction s live (by rwa [saved]), saved]
   · intro r hr
@@ -99,7 +123,8 @@ theorem fetched_rejection (base cont : Val) (s : Cpu) (off : Nat) (status : Val)
     (apart : s.rip ≠ cont) (nextApart : address base (off + 5) ≠ cont)
     (saved : s.mem.readSize .q s.regs.rsp = cont) (targetCanonical : canonical cont = true) :
     ∃ t obs, Chain (transition base cont) s obs t ∧ obs.length = 2 ∧
-      obs.flatMap (·.data) = [⟨.read, s.regs.rsp, 8⟩] ∧ t.rip = cont ∧
+      obs.flatMap (·.data) = [⟨.read, s.regs.rsp, 8⟩] ∧
+      obs = returnTrace base s.regs.rsp off ∧ t.rip = cont ∧
       t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
       t.regs.rax = status ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   let mov := (⟨.mov .d (.reg .rax) (.imm status), 5⟩ : Instr)
@@ -119,11 +144,13 @@ theorem fetched_rejection (base cont : Val) (s : Cpu) (off : Nat) (status : Val)
     exact congrArg (fun a => {s with regs := {s.regs with rax := status}, rip := a}) next
   have first := at_step loaded pc live apart isOffset decoded
   rw [midEq] at first
-  obtain ⟨t, obs, second, data, exitPc, exitLive, exitSp, exitMem, exitStatus, exitRegs⟩ :=
+  obtain ⟨t, obs, second, data, shape, exitPc, exitLive, exitSp, exitMem, exitStatus, exitRegs⟩ :=
     fetched_return (s := middle) isReturn loaded rfl live nextApart saved targetCanonical
   refine ⟨t, [observe mov s, obs], .next first (.next second (.nil t)),
-    rfl, ?_, exitPc, exitLive, exitSp, exitMem, exitStatus, ?_⟩
+    rfl, ?_, ?_, exitPc, exitLive, exitSp, exitMem, exitStatus, ?_⟩
   · simpa [observe, mov, operandAddress] using data
+  · rw [shape]
+    simp [observe, pc, mov, operandAddress, siteObservation, returnTrace, middle]
   · intro r h
     rw [exitRegs r h]
     rcases h with h | h | h | h | h | h <;> subst r <;> rfl
@@ -153,6 +180,7 @@ theorem unsupported_capacity_return (base cont : Val) (s : Cpu)
     (notSix : s.mem.readSize .q (s.regs.rsi + 16) ≠ 6) :
     ∃ t obs, Chain (transition base cont) s obs t ∧ obs.length = 7 ∧
       obs.flatMap (·.data) = [⟨.read, s.regs.rsi + 16, 8⟩, ⟨.read, s.regs.rsp, 8⟩] ∧
+      obs = capacityTrace base s.regs.rsi (s.mem.readSize .q (s.regs.rsi+16)) ++ returnTrace base s.regs.rsp 286 ∧
       t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
       t.regs.rax = 2 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   let cap := s.mem.readSize .q (s.regs.rsi + 16)
@@ -207,15 +235,19 @@ theorem unsupported_capacity_return (base cont : Val) (s : Cpu)
   have step14 := at_step (off := 14) (ins := rejectUnsupported) (s := checked6) loaded
     rfl live (apart 14 (by decide)) (by decide +kernel) (by decide +kernel)
   rw [rejectEq] at step14
-  obtain ⟨t, tail, rest, length, data, exitPc, exitLive, exitSp, exitMem, exitStatus, exitRegs⟩ :=
+  obtain ⟨t, tail, rest, length, data, shape, exitPc, exitLive, exitSp, exitMem, exitStatus, exitRegs⟩ :=
     fetched_rejection base cont rejected 286 2 (.inl ⟨rfl, rfl⟩) loaded rfl live
       (apart 286 (by decide)) (apart 291 (by decide)) saved targetCanonical
   refine ⟨t, _, .next step0 (.next step4 (.next step8 (.next step10 (.next step14 rest)))),
-    ?_, ?_, exitPc, exitLive, exitSp, exitMem, exitStatus, ?_⟩
+    ?_, ?_, ?_, exitPc, exitLive, exitSp, exitMem, exitStatus, ?_⟩
   · simp [length]
   · simp [observe, loadCapacity, cmpCapacity, acceptFour, rejectUnsupported, operandAddress,
       Ea.addr, Ea.offset, Regs.get, data]
     rfl
+  · rw [shape]
+    simp only [capacityTrace, if_neg notFour, List.append_assoc]
+    simp [observe, loadCapacity, cmpCapacity, acceptFour, rejectUnsupported, operandAddress,
+      Ea.addr, Ea.offset, Regs.get, grabbed, checked4, skipped, checked6, rejected, pc, address, siteObservation]
   · intro r h
     rw [exitRegs r h]
     rcases h with h | h | h | h | h | h <;> subst r <;> rfl
@@ -251,6 +283,7 @@ theorem supported_capacity_entry (base cont : Val) (s : Cpu)
     (supported : s.mem.readSize .q (s.regs.rsi + 16) = 4 ∨
       s.mem.readSize .q (s.regs.rsi + 16) = 6) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 ∧
+      trace = capacityTrace base s.regs.rsi (s.mem.readSize .q (s.regs.rsi+16)) ∧
       t.rip = address base 20 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with r9 := s.mem.readSize .q (s.regs.rsi + 16)} := by
   let cap := s.mem.readSize .q (s.regs.rsi + 16)
@@ -283,7 +316,10 @@ theorem supported_capacity_entry (base cont : Val) (s : Cpu)
       exact address_next base 10 10
     rw [show step acceptFour checked4 = {checked4 with rip := address base 20} from
       branch_taken checked4 live .e 10 2 _ yes dest canon] at step8
-    exact ⟨_, _, .next step0 (.next step4 (.next step8 (.nil _))), by change 3 ≤ 5; decide, rfl, live, rfl, rfl⟩
+    refine ⟨_, _, .next step0 (.next step4 (.next step8 (.nil _))), by change 3 ≤ 5; decide, ?_, rfl, live, rfl, rfl⟩
+    simp [capacityTrace, cap] at four ⊢
+    simp [four, observe, loadCapacity, cmpCapacity, acceptFour, operandAddress, Ea.addr, Ea.offset,
+      Regs.get, grabbed, checked4, pc, address, siteObservation]
   · have six : cap = 6 := supported.resolve_left four
     have no : Cc.eval .e checked4.flags = false := by simp [checked4, Cc.eval, zf_sub, show cap ≠ 4#64 from four]
     rw [show step acceptFour checked4 = skipped from
@@ -300,8 +336,13 @@ theorem supported_capacity_entry (base cont : Val) (s : Cpu)
     have noBad : Cc.eval .ne checked6.flags = false := by simp [checked6, Cc.eval, zf_sub, show cap = 6#64 from six]
     rw [show step rejectUnsupported checked6 = {checked6 with rip := address base 20} from
       branch_skipped checked6 live .ne 266 6 _ noBad (address_next base 14 6)] at step14
-    exact ⟨_, _, .next step0 (.next step4 (.next step8 (.next step10 (.next step14 (.nil _))))),
-      by change 5 ≤ 5; decide, rfl, live, rfl, rfl⟩
+    refine ⟨_, _, .next step0 (.next step4 (.next step8 (.next step10 (.next step14 (.nil _))))),
+      by change 5 ≤ 5; decide, ?_, rfl, live, rfl, rfl⟩
+    have bad : s.mem.readSize .q (s.regs.rsi+16) ≠ 4 := four
+    unfold capacityTrace
+    rw [if_neg bad]
+    simp [observe, loadCapacity, cmpCapacity, acceptFour, rejectUnsupported,
+      operandAddress, Ea.addr, Ea.offset, Regs.get, grabbed, checked4, skipped, checked6, pc, address, siteObservation]
 
 private theorem byteMask (byte : BitVec 8) : byte.zeroExtend 64 &&& 0xff#64 = byte.zeroExtend 64 := by
   apply BitVec.eq_of_toNat_eq
@@ -353,6 +394,7 @@ theorem validation_entry (base cont : Val) (s : Cpu)
     (apart : ∀ off ∈ ([20, 23, 26, 32, 36, 39, 42] : List Nat), address base off ≠ cont)
     (canon : canonical (address base 286) = true) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 7 ∧
+      trace = validationTrace base s.regs.rdi s.regs.rsi (s.regs.r9.toNat < (entryCount s).toNat) ∧
       t.ms = none ∧ t.mem = s.mem ∧
       (∀ r, preserved r ∨ r = .rsp → t.regs.get r = s.regs.get r) ∧
       (if (s.regs.r9.toNat < (entryCount s).toNat) ∨
@@ -410,8 +452,9 @@ theorem validation_entry (base cont : Val) (s : Cpu)
       exact address_next base 32 254
     rw [branch_taken p26 live .a 254 6 _ (by simp [countTest, hc]) dst canon] at step26
     change transition base cont p26 _ badCount at step26
-    exact ⟨badCount, _, .next step20 (.next step23 (.next step26 (.nil _))),
-      by change 3 ≤ 7; decide, live, rfl, p26Keep, by simp [hc, badCount]⟩
+    refine ⟨badCount, _, .next step20 (.next step23 (.next step26 (.nil _))),
+      by change 3 ≤ 7; decide, ?_, live, rfl, p26Keep, by simp [hc, badCount]⟩
+    simp [validationTrace, hc, observe, operandAddress, Ea.addr, Ea.offset, Regs.get, pc, p23, p26, siteObservation, Size.bytes]
   rw [branch_skipped p26 live .a 254 6 _ (by simp [countTest, hc])
     (address_next base 26 6)] at step26
   change transition base cont p26 _ p32 at step26
@@ -449,17 +492,21 @@ theorem validation_entry (base cont : Val) (s : Cpu)
       exact address_next base 48 238
     rw [branch_taken p42 live .a 238 6 _ (endTest.trans (decide_eq_true he)) dst canon] at step42
     change transition base cont p42 _ badEnd at step42
-    exact ⟨badEnd, _, .next step20 (.next step23 (.next step26 (.next step32
+    refine ⟨badEnd, _, .next step20 (.next step23 (.next step26 (.next step32
       (.next step36 (.next step39 (.next step42 (.nil _))))))),
-      by change 7 ≤ 7; decide, live, rfl, p42Keep, by rw [if_pos (Or.inr he)]⟩
+      by change 7 ≤ 7; decide, ?_, live, rfl, p42Keep, by rw [if_pos (Or.inr he)]⟩
+    simp [validationTrace, hc, observe, operandAddress, Ea.addr, Ea.offset, Regs.get, pc,
+      p23, p26, p32, p36, p39, p42, siteObservation, Size.bytes]
   · rw [branch_skipped p42 live .a 238 6 _ (endTest.trans (decide_eq_false he))
       (address_next base 42 6)] at step42
     change transition base cont p42 _ good at step42
     refine ⟨good, _, .next step20 (.next step23 (.next step26 (.next step32
       (.next step36 (.next step39 (.next step42 (.nil _))))))),
-      by change 7 ≤ 7; decide, live, rfl, p42Keep, ?_⟩
-    rw [if_neg (by exact fun bad => bad.elim hc he)]
-    exact ⟨rfl, rfl⟩
+      by change 7 ≤ 7; decide, ?_, live, rfl, p42Keep, ?_⟩
+    · simp [validationTrace, hc, observe, operandAddress, Ea.addr, Ea.offset, Regs.get, pc,
+        p23, p26, p32, p36, p39, p42, siteObservation, Size.bytes]
+    · rw [if_neg (by exact fun bad => bad.elim hc he)]
+      exact ⟨rfl, rfl⟩
 
 /-- The fetched cursor setup computes the first and one-past-last slot. -/
 theorem scan_entry (base cont : Val) (s : Cpu)
@@ -765,7 +812,7 @@ theorem reject_full_ack (base cont : Val) (s : Cpu)
     exact address_next base 180 112
   rw [branch_taken p178 live .ne 112 2 _ isAck target292 (canon 292 (by decide))] at step178
   change transition base cont p178 _ p292 at step178
-  obtain ⟨t, tail, exits, tailLen, _, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩ :=
+  obtain ⟨t, tail, exits, tailLen, _, _, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩ :=
     fetched_rejection base cont p292 292 1 (.inr ⟨rfl, rfl⟩) loaded rfl live
       (apart 292 (by decide)) (apart 297 (by decide)) saved targetCanonical
   refine ⟨t, _, .next step138 (.next step141 (.next step174 (.next step178 exits))),
@@ -848,6 +895,8 @@ theorem run_invalid (base cont : Val) (s : Cpu)
       (capacity ≠ 4 ∧ capacity ≠ 6) ∨ capacity.toNat < (entryCount s).toNat ∨
         (s.mem.readSize .q (s.regs.rsi + 8)).toNat < (s.mem.readSize .q s.regs.rsi).toNat) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+      trace = invalidTrace base s.regs.rdi s.regs.rsi s.regs.rsp
+        (s.mem.readSize .q (s.regs.rsi+16)) (entryCount s).toNat ∧
       t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
       t.regs.rax = 2 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   let cap := s.mem.readSize .q (s.regs.rsi + 16)
@@ -855,10 +904,10 @@ theorem run_invalid (base cont : Val) (s : Cpu)
       ∀ off ∈ xs, address base off ≠ cont :=
     fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
   by_cases supported : cap = 4 ∨ cap = 6
-  · obtain ⟨u, head, enter, hlen, uPc, uLive, uMem, uRegs⟩ :=
+  · obtain ⟨u, head, enter, hlen, hobs, uPc, uLive, uMem, uRegs⟩ :=
       supported_capacity_entry base cont s loaded pc live (bound _ (by decide +kernel))
         (canon 20 (by decide +kernel)) supported
-    obtain ⟨v, checks, validate, clen, vLive, vMem, validation_preserves, validity⟩ :=
+    obtain ⟨v, checks, validate, clen, cobs, vLive, vMem, validation_preserves, validity⟩ :=
       validation_entry base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
         (canon 286 (by decide +kernel))
     have reason : u.regs.r9.toNat < (entryCount u).toNat ∨
@@ -871,22 +920,32 @@ theorem run_invalid (base cont : Val) (s : Cpu)
     have rsp : v.regs.rsp = s.regs.rsp := by
       exact (validation_preserves .rsp (.inr rfl)).trans (by rw [uRegs]; rfl)
     have consistent : v.mem.readSize .q v.regs.rsp = cont := by rwa [vMem', rsp]
-    obtain ⟨t, tail, exits, tlen, _, tPc, tLive, tSp, tMem, status, tRegs⟩ :=
+    obtain ⟨t, tail, exits, tlen, _, tobs, tPc, tLive, tSp, tMem, status, tRegs⟩ :=
       fetched_rejection base cont v 286 2 (.inl ⟨rfl, rfl⟩) (vMem'.symm ▸ loaded)
         validity vLive (by rw [validity]; exact apart 286 (by decide))
         (apart 291 (by decide)) consistent targetCanonical
-    refine ⟨t, head ++ checks ++ tail, chain_join (chain_join enter validate) exits, ?_,
+    refine ⟨t, head ++ checks ++ tail, chain_join (chain_join enter validate) exits, ?_, ?_,
       tPc, tLive, by rwa [rsp] at tSp, tMem.trans vMem', status, ?_⟩
     · simp only [List.length_append]
       omega
+    · rw [hobs, cobs, tobs, rsp]
+      unfold entryCount
+      rw [uRegs, uMem]
+      unfold invalidTrace
+      have ok : s.mem.readSize .q (s.regs.rsi + 16) = 4 ∨ s.mem.readSize .q (s.regs.rsi + 16) = 6 := supported
+      rw [if_pos ok]
     · intro r hold
       rw [tRegs r hold, validation_preserves r (.inl hold), uRegs]
       rcases hold with h | h | h | h | h | h <;> subst r <;> rfl
-  · obtain ⟨t, trace, run, length, _, tPc, tLive, sp, mem, status, regs⟩ :=
+  · obtain ⟨t, trace, run, length, _, shape, tPc, tLive, sp, mem, status, regs⟩ :=
       unsupported_capacity_return base cont s loaded pc live (bound _ (by decide +kernel))
         (canon 286 (by decide +kernel)) saved targetCanonical (fun h => supported (.inl h))
         (fun h => supported (.inr h))
-    exact ⟨t, trace, run, by omega, tPc, tLive, sp, mem, status, regs⟩
+    refine ⟨t, trace, run, by omega, ?_, tPc, tLive, sp, mem, status, regs⟩
+    rw [shape]
+    unfold invalidTrace
+    have bad : ¬ (s.mem.readSize .q (s.regs.rsi + 16) = 4 ∨ s.mem.readSize .q (s.regs.rsi + 16) = 6) := supported
+    rw [if_neg bad, List.append_nil]
 
 /-- Scalar setup preserves the original list, request and return-slot memory. -/
 theorem enter_valid (base cont : Val) (s : Cpu)
@@ -908,11 +967,11 @@ theorem enter_valid (base cont : Val) (s : Cpu)
   have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
       ∀ off ∈ xs, address base off ≠ cont :=
     fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, head, enter, hlen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, head, enter, hlen, _, uPc, uLive, uMem, uRegs⟩ :=
     supported_capacity_entry base cont s loaded pc live (bound _ (by decide +kernel))
       (canon 20 (by decide +kernel)) supported
   have uCount : entryCount u = entryCount s := by simp [entryCount, uMem, uRegs]
-  obtain ⟨v, checks, validate, clen, vLive, vMem, _, validity⟩ :=
+  obtain ⟨v, checks, validate, clen, _, vLive, vMem, _, validity⟩ :=
     validation_entry base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
       (canon 286 (by decide +kernel))
   have good : ¬ (u.regs.r9.toNat < (entryCount u).toNat ∨
@@ -1162,7 +1221,7 @@ theorem finalize_success (base cont : Val) (s : Cpu)
       Value.trunc, Value.writeView, Size.mask, live, p283, p281, p277, p285, address,
       BitVec.add_assoc, Cpu.undefBit]
   rw [eq283] at step283
-  obtain ⟨t, out, returns, _, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
+  obtain ⟨t, out, returns, _, _, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
     fetched_return (.inl rfl) countWritten (show p285.rip = address base 285 from rfl)
       (show p285.ms = none from live) (apart 285 (by decide)) saved targetCanonical
   refine ⟨t, _, .next step274 (.next step277 (.next step281 (.next step283 (.next returns (.nil _))))),

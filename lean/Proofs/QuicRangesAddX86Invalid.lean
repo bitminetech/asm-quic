@@ -32,6 +32,10 @@ theorem registered_invalid (os : OS) (load : Load os.profile) (s : Cpu)
       ¬ RangesRemove.supportedCapacity req.capacity ∨
         req.capacity < RangesRemove.count m l.list.toNat ∨ req.incoming.stop < req.incoming.start) :
     ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 14 ∧
+      (let l := layout load s
+       let m := memoryBytes s.mem
+       trace = invalidTrace l.code l.list l.request l.stack
+         (BitVec.ofNat 64 (requestAt m l.request.toNat).capacity) (RangesRemove.count m l.list.toNat)) ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -63,11 +67,15 @@ theorem registered_invalid (os : OS) (load : Load os.profile) (s : Cpu)
     · exact Or.inl ⟨fun h => notFour (congrArg BitVec.toNat h),
         fun h => notSix (congrArg BitVec.toNat h)⟩
     · exact Or.inr fields
-  obtain ⟨t, trace, run, len, pc, live, sp, memory, status, regs⟩ :=
+  obtain ⟨t, trace, run, len, shape, pc, live, sp, memory, status, regs⟩ :=
     run_invalid l.code l.continuation s admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical admitted.continuation
       admitted.continuationCanonical bad
-  refine ⟨t, trace, run, len, pc, ⟨pc, sp, live, regs⟩, ?_, ?_⟩
+  refine ⟨t, trace, run, len, ?_, pc, ⟨pc, sp, live, regs⟩, ?_, ?_⟩
+  · dsimp only
+    rw [shape, req, count]
+    simp
+    rfl
   · have eq : (reference m l.list.toNat l.request.toNat).1 = 2 := congrArg Prod.fst ref
     exact status.trans (congrArg UInt64.toBitVec eq.symm)
   · exact (congrArg memoryBytes memory).trans (congrArg Prod.snd ref).symm

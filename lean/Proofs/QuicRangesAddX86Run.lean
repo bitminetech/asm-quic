@@ -22,7 +22,7 @@ theorem registered_execution (os : OS) (load : Load os.profile) (s : Cpu)
   let rows := active (memoryBytes s.mem) s.regs.rdi.toNat
   by_cases invalid : ¬ RangesRemove.supportedCapacity request.capacity ∨
       request.capacity < count ∨ request.incoming.stop < request.incoming.start
-  · obtain ⟨t, trace, run, bound, complete, abi, status, bytes⟩ := registered_invalid os load s entered invalid
+  · obtain ⟨t, trace, run, bound, _, complete, abi, status, bytes⟩ := registered_invalid os load s entered invalid
     exact ⟨t, trace, run, Nat.le_trans bound (show 14 ≤ 256 by decide), complete, abi, status, bytes⟩
   have capacity : RangesRemove.supportedCapacity request.capacity := by
     exact Classical.byContradiction (fun unsupported => invalid (.inl unsupported))
