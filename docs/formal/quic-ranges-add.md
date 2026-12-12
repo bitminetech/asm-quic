@@ -63,9 +63,9 @@ record the exact-identity and kernel checks.
 
 | ISA | Log | SHA-256 |
 | --- | --- | --- |
-| ARM64 | `development-final-stores-arm64.log` | `08bf925c36de5a9e02ee64aaf369abb3f17c82e94f6ecf1b4efe8eaa29591886` |
-| x86-64 | `development-byte-refinement-x86_64.log` | `5993121e40e415b38794db5a5a4daf73c0269af42ba8cbd3852c72d72d7a8828` |
-| RISC-V | `development-return-riscv64.log` | `1e5b201fd4e31ed48045611fcd97139d0c603d39a3014bc280d86919a6b26e12` |
+| ARM64 | `replay-production-arm64.log` | `7357e2be4661048de1a0f689e30ee45834098e8a08ecee03bb428a166e7978b6` |
+| x86-64 | `replay-production-x86_64.log` | `1a3ca76926547ae61054a17a3537258388fb2ec82e43844ea50ecea412e97559` |
+| RISC-V | `replay-production-riscv64.log` | `49626032ccbde356ad6bf3c24a8d9c1a9de12653513f15736ae13fa0eb8cbb86` |
 
 ## Focused vectors
 
