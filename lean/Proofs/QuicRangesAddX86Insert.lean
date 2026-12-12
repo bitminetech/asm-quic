@@ -125,4 +125,171 @@ theorem shift_backward_loop (base cont : Val) (rows : Region) (offset n : Nat) (
       rw [finish, ← composed]
       simpa only [edge, off, Nat.add_assoc] using bytes
 
+set_option maxHeartbeats 1600000 in
+set_option maxRecDepth 5000 in
+/-- A selected disjoint insertion with room shifts and writes its precise byte image. -/
+theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (index count : Nat)
+    (loans : Loans os.profile image (memoryBytes entry.mem) (layout load entry))
+    (loaded : HasImage load.actualEntry s.mem)
+    (pc : s.rip = address load.actualEntry 138) (live : s.ms = none)
+    (canon : ∀ off ∈ offsets, canonical (address load.actualEntry off) = true)
+    (targetCanonical : canonical (layout load entry).continuation = true)
+    (saved : s.mem.readSize .q s.regs.rsp = (layout load entry).continuation)
+    (stack : s.regs.rsp = entry.regs.rsp) (list : s.regs.rdi = entry.regs.rdi)
+    (countReg : s.regs.rax = BitVec.ofNat 64 count) (small : count < 6)
+    (room : s.regs.rax ≠ s.regs.r9)
+    (first : s.regs.rcx = BitVec.ofNat 64 (RangesRemove.slotAddress entry.regs.rdi.toNat index))
+    (past : s.regs.r8 = BitVec.ofNat 64 (RangesRemove.slotAddress entry.regs.rdi.toNat count))
+    (indexFits : index ≤ count)
+    (slotFits : 8 + 16 * count + 16 ≤ (listLoan (memoryBytes entry.mem) (layout load entry)).size) :
+    let start := RangesRemove.slotAddress entry.regs.rdi.toNat index
+    let last := RangesRemove.slotAddress entry.regs.rdi.toNat count
+    ∃ t trace, Chain (transition load.actualEntry (layout load entry).continuation) s trace t ∧
+      trace.length = 11 + 8 * (count - index) ∧ t.rip = (layout load entry).continuation ∧
+      t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rax = 0 ∧
+      (∀ r, preserved r → t.regs.get r = s.regs.get r) ∧
+      memoryBytes t.mem = fun a => if a = entry.regs.rdi.toNat then UInt8.ofNat (count + 1)
+        else if start ≤ a ∧ a < start + 8 then
+          (EthLib.Base.ByteOrder.toLE 8 s.regs.rsi.toNat).getD (a - start) 0
+        else if start + 8 ≤ a ∧ a < start + 16 then
+          (EthLib.Base.ByteOrder.toLE 8 s.regs.rdx.toNat).getD (a - start - 8) 0
+        else shiftBytes (memoryBytes s.mem) start last a := by
+  let l := layout load entry
+  let rows := listLoan (memoryBytes entry.mem) l
+  let start := RangesRemove.slotAddress entry.regs.rdi.toNat index
+  let last := RangesRemove.slotAddress entry.regs.rdi.toNat count
+  have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
+      ∀ off ∈ xs, address load.actualEntry off ≠ l.continuation :=
+    fun off member => offset_apart os load entry loans off
+      (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  have smallRax : s.regs.rax.toNat < 6 := by
+    rw [countReg, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : count < 2^64)]
+    exact small
+  obtain ⟨u, setupTrace, setup, setupLen, uPc, uLive, uMem, uRegs⟩ :=
+    prepare_insert l.code l.continuation s loaded pc live (bound _ (by decide +kernel)) room smallRax
+  let offset := 8 + 16 * index
+  have startAt : start = rows.base.toNat + offset := by
+    change start = entry.regs.rdi.toNat + offset
+    simp [start, offset, RangesRemove.slotAddress, Nat.add_assoc]
+  have lastAt : last = rows.base.toNat + offset + 16 * (count - index) := by
+    change last = entry.regs.rdi.toNat + offset + 16 * (count-index)
+    simp only [last, offset, RangesRemove.slotAddress]
+    omega
+  have lo : u.regs.rcx = rows.base + BitVec.ofNat 64 offset := by
+    rw [uRegs, first, show RangesRemove.slotAddress entry.regs.rdi.toNat index = start from rfl,
+      startAt, BitVec.ofNat_add]
+    simp
+  have cursor : u.regs.r9 = rows.base + BitVec.ofNat 64 (offset + 16 * (count-index)) := by
+    rw [uRegs, past, show RangesRemove.slotAddress entry.regs.rdi.toNat count = last from rfl,
+      lastAt, Nat.add_assoc, BitVec.ofNat_add]
+    simp
+  have enough : offset + 16 * (count-index) + 16 ≤ rows.size := by
+    change 8 + 16 * count + 16 ≤ rows.size at slotFits
+    dsimp [offset]
+    omega
+  obtain ⟨v, moved, moves, moveLen, vPc, vLive, reached, vRegs, vImage, vBytes⟩ :=
+    shift_backward_loop l.code l.continuation rows offset (count-index) u
+      (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel)) (canon 148 (by decide +kernel))
+      loans.list loans.code loans.listCode enough lo cursor
+  rw [uMem, ← lastAt, ← startAt] at vBytes
+  have vStack : v.regs.rsp = s.regs.rsp := by
+    rw [show v.regs.rsp = u.regs.rsp from vRegs .rsp (by decide) (by decide) (by decide), uRegs]
+  have haveReturn : v.mem.readSize .q v.regs.rsp = l.continuation := by
+    rw [vStack, ← saved]
+    apply readSize_of_bytes
+    intro i hi
+    have stkLen : os.profile.stack = 8 := by cases os <;> rfl
+    let a := s.regs.rsp + BitVec.ofNat 64 i
+    change memoryBytes v.mem a.toNat = memoryBytes s.mem a.toNat
+    rw [vBytes]
+    unfold shiftBytes
+    rw [if_neg]
+    intro copied
+    apply loans.listStack a
+    · change entry.regs.rdi.toNat ≤ a.toNat ∧ a.toNat < entry.regs.rdi.toNat + rows.size
+      change 8 + 16 * count + 16 ≤ rows.size at slotFits
+      simp only [start, last, RangesRemove.slotAddress] at copied
+      omega
+    · have extent : entry.regs.rsp.toNat + os.profile.stack ≤ 2^64 := loans.stack
+      have offFits : i < os.profile.stack := by rw [stkLen]; exact hi
+      have loc : a.toNat = entry.regs.rsp.toNat + i := by
+        dsimp [a]
+        rw [stack]
+        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64),
+          Nat.mod_eq_of_lt (by omega : entry.regs.rsp.toNat + i < 2^64)]
+      change entry.regs.rsp.toNat ≤ a.toNat ∧ a.toNat < entry.regs.rsp.toNat + os.profile.stack
+      rw [loc]
+      omega
+  obtain ⟨w, done, finish, doneLen, wPc, wLive, wMem, wRegs⟩ :=
+    finish_insert l.code l.continuation v vImage vPc vLive (offset_apart os load entry loans 148 (by decide))
+      (offset_apart os load entry loans 151 (by decide)) (canon 274 (by decide +kernel)) reached
+  have savedW : w.mem.readSize .q w.regs.rsp = l.continuation := by rw [wMem, wRegs, haveReturn]
+  have stackW : w.regs.rsp = entry.regs.rsp := by rw [wRegs, vStack, stack]
+  have listW : w.regs.rdi = entry.regs.rdi := by
+    rw [wRegs, show v.regs.rdi = u.regs.rdi from vRegs .rdi (by decide) (by decide) (by decide),
+      uRegs, list]
+  have slotW : w.regs.rcx = BitVec.ofNat 64 start := by
+    rw [wRegs, show v.regs.rcx = u.regs.rcx from vRegs .rcx (by decide) (by decide) (by decide),
+      uRegs, first]
+  have fitsW : 8 + 16 * index + 16 ≤ rows.size := by
+    change 8 + 16 * count + 16 ≤ rows.size at slotFits
+    omega
+  obtain ⟨t, finalTrace, final, finalLen, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
+    finalize_in_loan os load entry w index loans (wMem.symm ▸ vImage) wPc wLive
+      targetCanonical savedW stackW listW slotW fitsW
+  refine ⟨t, _, chain_join (chain_join (chain_join setup moves) finish) final, ?_, tPc, tLive,
+    by rw [tStack, stackW, stack], status, ?_, ?_⟩
+  · simp only [List.length_append]
+    omega
+  · intro r keep
+    rw [tRegs r keep, wRegs,
+      vRegs r (by rcases keep with h | h | h | h | h | h <;> subst r <;> decide)
+        (by rcases keep with h | h | h | h | h | h <;> subst r <;> decide)
+        (by rcases keep with h | h | h | h | h | h <;> subst r <;> decide), uRegs]
+    rcases keep with h | h | h | h | h | h <;> subst r <;> rfl
+  · have startFits : start + 16 ≤ 2^64 := by
+      have limit : entry.regs.rdi.toNat + rows.size ≤ 2 ^ 64 := loans.list
+      simp only [start, RangesRemove.slotAddress]
+      omega
+    have loValue : w.regs.rsi = s.regs.rsi := by
+      rw [wRegs, show v.regs.rsi = u.regs.rsi from vRegs .rsi (by decide) (by decide) (by decide), uRegs]
+    have hiValue : w.regs.rdx = s.regs.rdx := by
+      rw [wRegs, show v.regs.rdx = u.regs.rdx from vRegs .rdx (by decide) (by decide) (by decide), uRegs]
+    have countW : w.regs.rax = BitVec.ofNat 64 (count+1) := by
+      rw [wRegs, show v.regs.rax = u.regs.rax from vRegs .rax (by decide) (by decide) (by decide),
+        uRegs, countReg, BitVec.ofNat_add]
+      rfl
+    have headerBytes (m : Mem) (a : Val) :
+        memoryBytes (m.writeSize .b entry.regs.rdi a) =
+          fun q => if q = entry.regs.rdi.toNat then UInt8.ofBitVec (a.setWidth 8) else memoryBytes m q := by
+      simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using
+        writeByte_machine m entry.regs.rdi.toNat a entry.regs.rdi.isLt
+    rw [tMem, loValue, hiValue, countW, listW, headerBytes,
+      writeWord_machine _ _ _ (by omega : start + 8 + 8 ≤ 2^64),
+      writeWord_machine _ _ _ (by omega : start + 8 ≤ 2^64), wMem, vBytes]
+    have countByte : UInt8.ofBitVec ((BitVec.ofNat 64 (count + 1)).setWidth 8) = UInt8.ofNat (count + 1) := by
+      apply UInt8.eq_of_toBitVec_eq
+      apply BitVec.eq_of_toNat_eq
+      simp [BitVec.toNat_ofNat]
+    funext a
+    simp only [countByte]
+    let lo := EthLib.Base.ByteOrder.toLE 8 s.regs.rsi.toNat
+    let hi := EthLib.Base.ByteOrder.toLE 8 s.regs.rdx.toNat
+    let after := shiftBytes (memoryBytes s.mem) start last a
+    change (if a = entry.regs.rdi.toNat then UInt8.ofNat (count + 1)
+        else if start + 8 ≤ a ∧ a < start + 8 + 8 then hi.getD (a - (start + 8)) 0
+        else if start ≤ a ∧ a < start + 8 then lo.getD (a - start) 0 else after) =
+      (if a = entry.regs.rdi.toNat then UInt8.ofNat (count + 1)
+        else if start ≤ a ∧ a < start + 8 then lo.getD (a - start) 0
+        else if start + 8 ≤ a ∧ a < start + 16 then hi.getD (a - start - 8) 0 else after)
+    by_cases header : a = entry.regs.rdi.toNat
+    · simp only [if_pos header]
+    · rw [if_neg header, if_neg header]
+      by_cases lower : start ≤ a ∧ a < start + 8
+      · have notUpper : ¬ (start + 8 ≤ a ∧ a < start + 8 + 8) := by omega
+        simp only [if_pos lower, if_neg notUpper]
+      · by_cases upper : start + 8 ≤ a ∧ a < start + 16
+        · simp only [if_neg lower, if_pos upper, Nat.sub_add_eq]
+        · simp only [if_neg lower, if_neg upper]
+
 end Quic.RangesAdd.X86_64
