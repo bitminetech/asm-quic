@@ -74,6 +74,74 @@ theorem patchMemory (t u : RAMMachine) (p v : Address) (mem : t.mem = u.mem) :
   apply Bool.eq_iff_iff.mpr
   simp [condition, bne_iff_ne, beq_iff_eq, ← BitVec.toNat_inj]
 
+theorem rejectPath {l s} (h : Loaded l s) {t : RAMMachine}
+    (f : ProtectedFrame s.footprint s.machine t)
+    (pc : t.regs.get? .PC = some (address l.actualEntry 152)) :
+    ∃ u, Executes [event l.actualEntry 152, event l.actualEntry 156] t u ∧
+      u.regs.get? .PC = some (callReturn l) ∧
+      u.regs.get? .x10 = some 2 ∧ ProtectedFrame s.footprint s.machine u ∧
+      u.mem = t.mem := by
+  let a := advance t .x10 2 (address l.actualEntry 156)
+  let u := setPCs a (callReturn l)
+  have step : Executes [event l.actualEntry 152] t a := stepAdd h .reject rfl f pc 0 rfl
+  have fa := frame_trans f (frameAdvance _ t .x10 2 (address l.actualEntry 156) (by simp [ScratchRegister]))
+  have ret : Executes [event l.actualEntry 156] a u :=
+    stepReturn h (Or.inr rfl) fa (atAdvance _ _ _ _)
+  exact ⟨u, step.append ret, atSetPCs _ _, by simp [u, a, setPCs, advance, put, Std.ExtDHashMap.get?_insert],
+    frame_trans fa (frameSetPCs _ _ _), rfl⟩
+
+theorem acceptPath {l s} (h : Loaded l s) {t : RAMMachine}
+    (f : ProtectedFrame s.footprint s.machine t)
+    (pc : t.regs.get? .PC = some (address l.actualEntry 132))
+    (tag start stop : Address)
+    (ptr : t.regs.get? .x12 = some s.output)
+    (tagged : t.regs.get? .x14 = some tag)
+    (started : t.regs.get? .x16 = some start)
+    (stopped : t.regs.get? .x17 = some stop) :
+    ∃ u, Executes [writeAt l.actualEntry 132 (address s.output 0) 8,
+        writeAt l.actualEntry 136 (address s.output 8) 8, writeAt l.actualEntry 140 (address s.output 16) 8,
+        event l.actualEntry 144, event l.actualEntry 148] t u ∧
+      u.regs.get? .PC = some (callReturn l) ∧
+      u.regs.get? .x10 = some 0 ∧ ProtectedFrame s.footprint s.machine u ∧
+      u.mem = (patchWord (patchWord (patchWord t (s.physicalAt s.output) tag)
+        (address (s.physicalAt s.output) 8) start) (address (s.physicalAt s.output) 16) stop).mem := by
+  let a := applyWord s t 0 tag (address l.actualEntry 136)
+  let b := applyWord s a 1 start (address l.actualEntry 140)
+  let c := applyWord s b 2 stop (address l.actualEntry 144)
+  let d := advance c .x10 0 (address l.actualEntry 148)
+  let u := setPCs d (callReturn l)
+  have ea : Executes [writeAt l.actualEntry 132 (address s.output 0) 8] t a :=
+    stepStore0 h tag f pc ptr tagged
+  have fa := frameStore l s h t f 0 (by decide) tag (address l.actualEntry 136)
+  have eb : Executes [writeAt l.actualEntry 136 (address s.output 8) 8] a b := by
+    apply stepStore1 h start fa
+    · simp [a, setPCs, put, Std.ExtDHashMap.get?_insert]
+    · simpa [a, setPCs, put, Std.ExtDHashMap.get?_insert] using ptr
+    · simpa [a, setPCs, put, Std.ExtDHashMap.get?_insert] using started
+  have fb := frameStore l s h a fa 1 (by decide) start (address l.actualEntry 140)
+  have ec : Executes [writeAt l.actualEntry 140 (address s.output 16) 8] b c := by
+    apply stepStore2 h stop fb
+    · simp [b, setPCs, put, Std.ExtDHashMap.get?_insert]
+    · simpa [b, a, setPCs, put, Std.ExtDHashMap.get?_insert] using ptr
+    · simpa [b, a, setPCs, put, Std.ExtDHashMap.get?_insert] using stopped
+  have fc := frameStore l s h b fb 2 (by decide) stop (address l.actualEntry 144)
+  have ed : Executes [event l.actualEntry 144] c d := by
+    apply stepAdd h .accept rfl fc _ 0 rfl
+    simp [c, setPCs, put, Std.ExtDHashMap.get?_insert]
+  have fd := frame_trans fc (frameAdvance _ c .x10 0 (address l.actualEntry 148) (by simp [ScratchRegister]))
+  have eu : Executes [event l.actualEntry 148] d u :=
+    stepReturn h (Or.inl rfl) fd (atAdvance _ _ _ _)
+  refine ⟨u, ea.append (eb.append (ec.append (ed.append eu))), atSetPCs _ _, ?_,
+    frame_trans fd (frameSetPCs _ _ _), ?_⟩
+  · simp [u, d, setPCs, advance, put, Std.ExtDHashMap.get?_insert]
+  · change c.mem = _
+    rw [show c = applyWord s b 2 stop (address l.actualEntry 144) from rfl, applyWordMemory]
+    apply patchMemory
+    rw [show b = applyWord s a 1 start (address l.actualEntry 140) from rfl, applyWordMemory]
+    apply patchMemory
+    rw [show a = applyWord s t 0 tag (address l.actualEntry 136) from rfl, applyWordMemory]
+    simp [address]
+
 theorem traceSafe (p : Public) (g : EntryGeometry .linuxRV p)
     (e : Access) (he : e ∈ trace p) :
     (region p.entry (imageExtent .linuxRV)).Contains e.pc ∧
