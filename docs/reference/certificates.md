@@ -498,39 +498,61 @@ quic_der_sig_get(sig, p, n) -> found
 
 ## Function `quic_der_int_put`
 
-Writes a DER INTEGER.
+Writes the canonical DER INTEGER for an unsigned 256-bit value.
 
 ### Signature
 
 ```
-quic_der_int_put(dst, src) -> next
+quic_der_int_put(src; dst, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | at most 35 bytes |
-| `src` | input | 32 bytes big endian |
+| `src` | input | 32 bytes, unsigned big endian |
+| `dst` | output | 35 bytes |
+| `written` | output | aligned little-endian u64 |
+
+### Returns
+
+Status 0. The length in `written` includes the tag and length octets.
+
+### Caller must
+
+- Provide accessible, nonwrapping extents for all three buffers throughout the call.
+- Keep the writable extents pairwise disjoint and separate from the input, code, constants and callee stack.
+- Use this encoding on public values. The signature callers supply the scalars to be published.
 
 ### Function does
 
-- Writes the shortest positive INTEGER and returns `dst` after it.
+- Writes tag 0x02, the short-form content length and the minimal nonnegative two’s-complement representation.
+- Drops leading zero bytes, keeping one byte for zero, and adds a leading zero when the first retained byte has its high bit set.
+- Writes the encoded length to `written` and preserves the unused destination bytes.
 
 ### Function never
 
-- Makes an OS call.
+- Writes the input or accesses either output's initial bytes.
+- Calls another function or makes an OS call.
+
+### Effects
+
+The trace depends on the leading zero count and the high bit of the first retained byte. These determine the encoded length and all branch and memory access decisions. Remaining source bytes affect the published encoding without influencing the trace.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- No stack allocation. x86-64 reads its 8-byte return slot.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_der_int_put`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `src`.
+- Role L0.
+- Symbol `quic_der_int_put`, local to its object.
+- Core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order `src`, `dst`, `written`.
+
+### Reference
+
+[Lean reference](../../lean/Reference/QuicDerIntPut.lean) using [ETHLIB DER INTEGER](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean).
 
 ## Function `quic_der_sig_put`
 
