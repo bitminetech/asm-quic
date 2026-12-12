@@ -99,6 +99,16 @@ the original return PC and a single physical word store. The
 [RV64 byte bridge](../../lean/Proofs/QuicAppPendingRISCV64Portable.lean)
 relates that store and every mapped read to the portable outcome.
 
+The [common baseline requirements](../../lean/Expected/QuicAppPendingBaseline.lean)
+define the borrowed regions, public transport fields and access observations.
+The target entry and execution relations are stated for
+[ARM64](../../lean/Models/QuicAppPendingARM64Baseline.lean),
+[x86-64](../../lean/Models/QuicAppPendingX86_64Baseline.lean), and
+[Linux RV64](../../lean/Models/QuicAppPendingRISCV64Baseline.lean).
+Observations include instruction fetch and data addresses and widths. The
+public input view contains the availability flag word and pending-work
+metadata. It excludes packet keys, payload and the previous output word.
+
 [The replay script](../../tests/verification/replay_app_pending.sh) rebuilds
 the requirements from the corrected independent seal, compares all seven
 linked leaf images to the Lean bytes, and runs fresh kernel checks.
