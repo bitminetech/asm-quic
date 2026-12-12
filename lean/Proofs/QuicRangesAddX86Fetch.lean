@@ -1082,6 +1082,92 @@ theorem finalize_success (base cont : Val) (s : Cpu)
   rw [preservedRegs r h]
   rcases h with h | h | h | h | h | h <;> subst r <;> rfl
 
+/-- When the prefix exhausts a non-full list, insertion skips the move loop. -/
+theorem append_without_shift (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 138) (live : s.ms = none)
+    (apart : ∀ off ∈ ([138, 141, 143, 145, 148, 151] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 274) = true)
+    (room : s.regs.rax ≠ s.regs.r9) (small : s.regs.rax.toNat < 6)
+    (endOfList : s.regs.rcx = s.regs.r8) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.rip = address base 274 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rax := s.regs.rax + 1
+        r9 := s.regs.r8} := by
+  let p141 := {s with
+    flags := Flags.sub .q s.regs.rax s.regs.r9 s.flags
+    rip := address base 141}
+  let p143 := {p141 with rip := address base 143}
+  let p145 := {step ⟨.un .inc .d (.reg .rax), 2⟩ p143 with
+    regs := {s.regs with rax := s.regs.rax + 1}
+    rip := address base 145}
+  let p148 := {p145 with
+    regs := {p145.regs with r9 := s.regs.r8}
+    rip := address base 148}
+  let p151 := {p148 with
+    flags := Flags.sub .q s.regs.r8 s.regs.rcx p148.flags
+    rip := address base 151}
+  have step138 := at_step loaded pc live (pc ▸ apart 138 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 138) =
+      some ⟨.bin .cmp .q (.reg .rax) (.reg .r9), 3⟩)
+  rw [cmp_regs s live .rax .r9 3, pc, address_next base 138 3] at step138
+  change transition base cont s _ p141 at step138
+  have step141 := at_step (off := 141) (s := p141) loaded rfl live (apart 141 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 141) = some ⟨.jcc .e 31, 2⟩)
+  have notFull : Cc.eval .e p141.flags = false := by simp [p141, Cc.eval, zf_sub, room]
+  rw [branch_skipped p141 live .e 31 2 _ notFull (address_next base 141 2)] at step141
+  change transition base cont p141 _ p143 at step141
+  have step143 := at_step (off := 143) (s := p143) loaded rfl live (apart 143 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 143) = some ⟨.un .inc .d (.reg .rax), 2⟩)
+  have eq143 : step ⟨.un .inc .d (.reg .rax), 2⟩ p143 = p145 := by
+    simp [step, Cpu.stopped, Op.lockIllegal, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg,
+      Cpu.setReg, Cpu.setFlags, Cpu.setRip, Regs.get, Regs.set, Value.trunc, Value.writeView,
+      Size.mask, Flags.addResult, live, p143, p141, p145, address,
+      BitVec.add_assoc]
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_and, BitVec.toNat_add]
+    have dmask (x : Nat) : x &&& 4294967295 = x % 4294967296 :=
+      Nat.and_two_pow_sub_one_eq_mod x 32
+    rw [dmask s.regs.rax.toNat, Nat.mod_eq_of_lt (by omega : s.regs.rax.toNat < 4294967296)]
+    simp only [dmask, Nat.mod_eq_of_lt (by omega : s.regs.rax.toNat + 1 < 18446744073709551616),
+      Nat.mod_eq_of_lt (by omega : s.regs.rax.toNat + 1 < 4294967296)]
+  rw [eq143] at step143
+  have live145 : p145.ms = none := by
+    simp [p145, p143, p141, step, Cpu.stopped, Op.lockIllegal, Cpu.writeOperand,
+      Cpu.setReg, Cpu.setFlags, Cpu.setRip, live]
+  have mem145 : p145.mem = s.mem := by
+    simp [p145, p143, p141, step, Cpu.stopped, Op.lockIllegal, Cpu.writeOperand,
+      Cpu.setReg, Cpu.setFlags, Cpu.setRip, live]
+  have step145 := at_step (off := 145) (s := p145) (mem145.symm ▸ loaded) rfl live145
+    (apart 145 (by decide)) (by decide +kernel) (by decide +kernel :
+      decode (image.drop 145) = some ⟨.mov .q (.reg .r9) (.reg .r8), 3⟩)
+  have eq145 : step ⟨.mov .q (.reg .r9) (.reg .r8), 3⟩ p145 = p148 := by
+    simp only [step, Cpu.stopped, live145, Option.isSome, Bool.false_eq_true, if_false]
+    simp [Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand,
+      Cpu.setReg, Cpu.setRip, Regs.set, Cpu.getReg, Regs.get, Value.trunc, Value.writeView,
+      Size.mask, qmask, p145, p148, address, BitVec.add_assoc]
+  rw [eq145] at step145
+  have step148 := at_step (off := 148) (s := p148) (mem145.symm ▸ loaded) rfl live145
+    (apart 148 (by decide)) (by decide +kernel) (by decide +kernel :
+      decode (image.drop 148) = some ⟨.bin .cmp .q (.reg .r9) (.reg .rcx), 3⟩)
+  rw [cmp_regs p148 live145 .r9 .rcx 3, show p148.rip = address base 148 from rfl,
+    address_next base 148 3] at step148
+  change transition base cont p148 _ p151 at step148
+  have step151 := at_step (off := 151) (s := p151) (mem145.symm ▸ loaded) rfl live145
+    (apart 151 (by decide)) (by decide +kernel) (by decide +kernel :
+      decode (image.drop 151) = some ⟨.jcc .e 121, 2⟩)
+  have direct : Cc.eval .e p151.flags = true := by
+    change (Flags.sub .q s.regs.r8 s.regs.rcx p148.flags).zf = true
+    rw [zf_sub, endOfList]
+    exact beq_self_eq_true _
+  have dst : p151.rip + BitVec.ofNat 64 2 + 121 = address base 274 := by
+    change address base 151 + BitVec.ofNat 64 2 + 121 = _
+    rw [address_next base 151 2]
+    exact address_next base 153 121
+  rw [branch_taken p151 live145 .e 121 2 _ direct dst canon] at step151
+  exact ⟨_, _, .next step138 (.next step141 (.next step143 (.next step145
+    (.next step148 (.next step151 (.nil _)))))), rfl, rfl, live145, mem145, rfl⟩
+
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
 
