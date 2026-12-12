@@ -8,7 +8,7 @@ open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
 set_option maxRecDepth 5000
 set_option maxHeartbeats 3000000
 
-private def put (s : State) (r : BitVec 5) (v : Word) := s.writeReg64 (.gpr r) v
+def put (s : State) (r : BitVec 5) (v : Word) := s.writeReg64 (.gpr r) v
 def cmp (a b : Word) := (AddWithCarry64 a (~~~b) true).2
 private def atPC (base : Word) (n : Nat) (s : State) := s.setPC (addr base n)
 
@@ -70,14 +70,14 @@ private theorem getPut (s : State) (a b : BitVec 5) (v : Word) (dst : a ≠ 31) 
   · simp only [ptr, put, State.readReg64, State.writeReg64, RegFile.write, RegFile.read,
       beq_iff_eq, if_neg src, if_neg dst]
 
-@[simp] private theorem getSetPC (s : State) (pc : Word) (r : BitVec 5) : ptr (s.setPC pc) r = ptr s r := rfl
+@[simp] theorem getSetPC (s : State) (pc : Word) (r : BitVec 5) : ptr (s.setPC pc) r = ptr s r := rfl
 @[simp] private theorem getSetPState (s : State) (ps : PState) (r : BitVec 5) :
     ptr (s.setPState ps) r = ptr s r := rfl
 
-private theorem getPutSelf (s : State) (a : BitVec 5) (v : Word) (dst : a ≠ 31) :
+theorem getPutSelf (s : State) (a : BitVec 5) (v : Word) (dst : a ≠ 31) :
     ptr (put s a v) a = v := by rw [getPut s a a v dst, if_pos rfl]
 
-private theorem getPutNe (s : State) (a b : BitVec 5) (v : Word) (dst : a ≠ 31) (h : b ≠ a) :
+theorem getPutNe (s : State) (a b : BitVec 5) (v : Word) (dst : a ≠ 31) (h : b ≠ a) :
     ptr (put s a v) b = ptr s b := by rw [getPut s a b v dst, if_neg h]
 
 private theorem fetchStep (base : Word) (s u t : State) (i : Fin words.length)
@@ -94,7 +94,7 @@ private theorem fetchStep (base : Word) (s u t : State) (i : Fin words.length)
   rw [← ev, ← exec] at *
   exact .next running fetch rest
 
-private theorem pureStep (base : Word) (i j : Nat) (s u t : State)
+theorem pureStep (base : Word) (i j : Nat) (s u t : State)
     (valid : i < words.length)
     (image : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = addr base i) (instr : Instr) (decoded : decode words[i] = some instr)
@@ -119,7 +119,7 @@ private theorem append {p : Program} {s u t : State} {a b : List Event}
   | done => exact last
   | next live fetch _ ih => exact .next live fetch (ih last)
 
-private theorem moveWideStep (base : Word) (i : Nat) (s u : State) (op : MoveWideOp)
+theorem moveWideStep (base : Word) (i : Nat) (s u : State) (op : MoveWideOp)
     (imm : BitVec 16) (shift : Nat) (dst : BitVec 5) (valid : i < words.length)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = addr base i)
     (decoded : decode words[i] = some (.moveWide .W64 op (.gpr dst) imm shift))
@@ -135,7 +135,7 @@ private theorem moveWideStep (base : Word) (i : Nat) (s u : State) (op : MoveWid
   · rw [reg]
     cases op <;> exact pcAdvance _ _ _ pc
 
-private theorem branchHi (base : Word) (i : Nat) (s : State) (a b : Word)
+theorem branchHi (base : Word) (i : Nat) (s : State) (a b : Word)
     (valid : i < words.length) (image : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = addr base i) (ps : s.pstate = (cmp a b))
     (width : Word) (j : Nat) (hWidth : BitVec.ofNat 64 (4*i) + width = BitVec.ofNat 64 (4*j))
