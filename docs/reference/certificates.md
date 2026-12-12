@@ -556,7 +556,9 @@ The trace depends on the leading zero count and the high bit of the first retain
 
 ### Formal verification
 
-The [ARM64](../../lean/Proofs/QuicDerIntPutARM64.lean) and [x86-64](../../lean/Proofs/QuicDerIntPutX86_64.lean) fetched execution proofs establish `Baseline.Equal` for Linux, Windows and macOS. The x86-64 retirement bound is 273, reached by the input with 31 zero bytes followed by 0x80. The [independent replay](../../tests/verification/replay_der_int_put_scoped.sh) builds the sealed expected modules against the pinned full ETHLIB DER implementation before loading the candidate proof. It checks each exact theorem statement and allowed axioms, replays the proof with `leanchecker --fresh`, compares the model image with each linked binary, and checks 262,144 encoded values against the ETHLIB reference.
+The fetched execution proofs establish `Baseline.Equal` on x86-64 and ARM64 Linux, Windows and macOS, and on RV64 Linux. The x86-64 retirement bound is 273, reached by the input with 31 zero bytes followed by 0x80. ARM64 and RV64 use a bound of 272. The RV64 linked body is 82 bytes. Its final compressed return fetch uses a full aligned word, including two bytes of linked padding. [ARM64 proof](../../lean/Proofs/QuicDerIntPutARM64.lean) · [x86-64 proof](../../lean/Proofs/QuicDerIntPutX86_64.lean) · [RV64 proof](../../lean/Proofs/QuicDerIntPutRISCV64.lean)
+
+The independent replay builds the sealed expected modules against the pinned full ETHLIB DER implementation before loading the candidate proof. It checks each exact theorem statement and permitted axioms, replays the proof with `leanchecker --fresh`, compares exact linked bytes including the RV64 fetch padding, and verifies the two incoming calls from `quic_der_sig_put` in each linked profile. It checks 262,144 encoded values against the ETHLIB reference. The sealed runtime log separately records 262,144 cases for each exact linked body in the isolated ELF harness. [Replay](../../tests/verification/replay_der_int_put_scoped.sh) · [Linked evidence check](../../tests/verification/check_der_int_put_linked.py)
 
 ## Function `quic_der_sig_put`
 
