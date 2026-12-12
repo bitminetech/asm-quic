@@ -327,4 +327,46 @@ theorem writes_frame (ws : List Write) (mem : Bytes) (a : Nat)
       omega
     simp [Write.apply, notInside]
 
+theorem selection_minimal {mem : Bytes} {n top want k offset : Nat}
+    (found : select mem (blockBytes top) n = some (want, k, offset)) :
+    ∀ j, want ≤ j → j < k → readLE mem (headField j) 8 = noBlock := by
+  have ⟨requested, _, place, bound, _, _⟩ := selection_bounds found
+  rw [select, requested] at found
+  let pred := fun order => decide (want ≤ order ∧ blockBytes order ≤ blockBytes top ∧
+    readLE mem (headField order) 8 ≠ noBlock)
+  change ((orders.find? pred).bind
+    fun order => some (want, order, readLE mem (headField order) 8)) = _ at found
+  cases q : orders.find? pred with
+  | none => simp [q] at found
+  | some hit =>
+    simp only [q, Option.bind_some, Option.some.injEq, Prod.mk.injEq] at found
+    obtain ⟨_, rfl, _⟩ := found
+    intro j min order
+    have wmin := (request_some requested).1
+    have memj := mem_orders.mpr (show minimumOrder ≤ j ∧ j < 64 by omega)
+    have skip := earlier_of_find _ ordered_orders q j memj order
+    by_cases null : readLE mem (headField j) 8 = noBlock
+    · exact null
+    · exact False.elim (skip (decide_eq_true ⟨min, block_le_block.mpr (by omega), null⟩))
+
+theorem selection_none_heads {mem : Bytes} {n top want : Nat}
+    (requested : requestedOrder n = some want) (maximum : top < 64)
+    (none : select mem (blockBytes top) n = none) :
+    ∀ j, want ≤ j → j ≤ top → readLE mem (headField j) 8 = noBlock := by
+  rw [select, requested] at none
+  let pred := fun order => decide (want ≤ order ∧ blockBytes order ≤ blockBytes top ∧
+    readLE mem (headField order) 8 ≠ noBlock)
+  change ((orders.find? pred).bind
+    fun order => some (want, order, readLE mem (headField order) 8)) = Option.none at none
+  cases q : orders.find? pred with
+  | some hit => simp [q] at none
+  | none =>
+    intro j lo hi
+    have wmin := (request_some requested).1
+    have memj := mem_orders.mpr (show minimumOrder ≤ j ∧ j < 64 by omega)
+    have skip := List.find?_eq_none.mp q j memj
+    by_cases null : readLE mem (headField j) 8 = noBlock
+    · exact null
+    · exact False.elim (skip (decide_eq_true ⟨lo, block_le_block.mpr hi, null⟩))
+
 end Quic.HeapAlloc

@@ -179,4 +179,99 @@ theorem entry_request_regular {profile : Profile} {load : Load profile} {a : Inv
       framed.1, e12, (eOther 9 (by decide) (by decide) (by decide)).trans u9,
       (eOther 10 (by decide) (by decide) (by decide)).trans u10, e8, e13⟩, e11, e0, e2, e30⟩
 
+def scanTo (p : Buffers) (want order : Nat) : List Event :=
+  scanEvents p want (order - want) ++ scanPrefix p.entry (p.state + BitVec.ofNat 64 (headField order))
+
+set_option maxHeartbeats 1500000 in
+theorem find_head {p : Buffers} {m : Memory} {s : State}
+    (heap : Heap (stateBytes (bytes m) p) p.extent) {n want : Nat}
+    (request : requestedOrder n = some want) (bound : want ≤ heap.top)
+    (head : ScanHead p m s heap.top want) (leases : Leases p image.length 0)
+    (canRead : ∀ v w, inside p.stateRegion v w → m.canRead v w = true) :
+    let choice := select (stateBytes (bytes m) p) (blockBytes heap.top) n
+    match choice with
+    | none =>
+      ∃ t, Steps p.entry (scanTo p want heap.top ++ [plain p.entry 19, plain p.entry 20]) s t ∧
+        t.pc = pcAt p.entry 54 ∧ ScanFrame s t
+    | some (_, order, offset) =>
+      ∃ t, Steps p.entry (scanTo p want order) s t ∧ t.pc = pcAt p.entry 24 ∧
+        ScanFrame s t ∧ reg t 9 = BitVec.ofNat 64 order ∧
+        reg t 10 = BitVec.ofNat 64 (blockBytes order) ∧ reg t 14 = BitVec.ofNat 64 offset := by
+  dsimp only
+  let mem := stateBytes (bytes m) p
+  have backing : fixedBytes ≤ p.extent := by have lim := heap.containsHeap; omega
+  have permissions (k : Nat) (valid : k ≤ heap.top) :
+      m.canRead (p.state + BitVec.ofNat 64 (headField k)) 8 = true := by
+    apply canRead
+    exact stateFits leases (Nat.le_trans (head_fits (by have max := heap.maximum; omega : k < 64)) backing) (by decide)
+  have words (k : Nat) (valid : k ≤ heap.top) : m.read64 (p.state + BitVec.ofNat 64 (headField k)) =
+      BitVec.ofNat 64 (readLE mem (headField k) 8) := by
+    have known := state_word m p (leases.valid p.stateRegion (by simp))
+      (Nat.le_trans (head_fits (by have max := heap.maximum; omega : k < 64)) backing)
+    change readLE mem (headField k) 8 = _ at known
+    rw [known]
+    simp
+  have approach (k : Nat) (lo : want ≤ k) (hi : k ≤ heap.top)
+      (empty : ∀ j, want ≤ j → j < k → readLE mem (headField j) 8 = noBlock) :
+      ∃ t, Steps p.entry (scanEvents p want (k - want)) s t ∧
+        ScanHead p m t heap.top k ∧ ScanFrame s t := by
+    obtain ⟨t, run, fresh, frame⟩ := scan_skip head (k-want) (by omega) heap.maximum
+      (fun j _ hij => permissions j (by omega)) (fun j wj jbound => by
+        rw [words j (by omega), empty j wj (by omega)])
+    refine ⟨t, run, ?_, frame⟩
+    rwa [show want + (k-want) = k by omega] at fresh
+  cases pick : select mem (blockBytes heap.top) n with
+  | none =>
+    have empty := selection_none_heads request heap.maximum pick
+    obtain ⟨u, run, new, frame⟩ := approach heap.top bound (by omega)
+      (fun j lo hi => empty j lo (by omega))
+    let v := (examined u).setPC (pcAt p.entry 19)
+    have known : u.mem.read64 (headPtr u) = reg u 13 := by
+      rw [scan_ptr new, new.bytes, new.none, words heap.top (by omega), empty heap.top bound (by omega)]
+    have peek := scan_load p.entry u new.image new.live new.pc
+      (by rw [scan_ptr new, new.bytes]; exact permissions _ (by omega))
+    dsimp only at peek
+    simp only [known, ne_self_iff_false, if_false] at peek
+    rw [scan_ptr new] at peek
+    have eq : reg v 10 = reg v 8 := by
+      change reg (putReg u 14 _) 10 = reg (putReg u 14 _) 8
+      rw [putReg_other _ _ _ _ (by decide), putReg_other _ _ _ _ (by decide), new.size, new.limit]
+    have last := scan_exhausted p.entry v new.image new.live rfl eq
+    have all := steps_append (steps_append run peek) last
+    refine ⟨scanStop p.entry v, all, rfl, scan_frame_trans frame ⟨rfl,rfl,rfl,rfl,?_⟩⟩
+    intro r _ _ r14
+    exact putReg_other _ _ _ _ r14
+  | some result =>
+    obtain ⟨w, k, offset⟩ := result
+    obtain ⟨req, lo, hi, _, eq, live⟩ := selection_bounds pick
+    have wantEq : w = want := Option.some.inj (req.symm.trans request)
+    subst w
+    obtain ⟨u, run, new, frame⟩ := approach k lo hi (selection_minimal pick)
+    let v := (examined u).setPC (pcAt p.entry 24)
+    have read : u.mem.read64 (headPtr u) = BitVec.ofNat 64 offset := by
+      rw [scan_ptr new, new.bytes, words k hi, eq]
+    have notEmpty : u.mem.read64 (headPtr u) ≠ reg u 13 := by
+      rw [read, new.none]
+      exact fun same => live (by
+        have nat := congrArg BitVec.toNat same
+        have large : offset < 2^64 := by
+          rw [eq]
+          have r := state_word m p (leases.valid p.stateRegion (by simp))
+            (Nat.le_trans (head_fits (by have max := heap.maximum; omega : k < 64)) backing)
+          change readLE mem (headField k) 8 = _ at r
+          rw [r]
+          exact BitVec.isLt _
+        simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt large, noBlock] using nat)
+    have peek := scan_load p.entry u new.image new.live new.pc
+      (by rw [scan_ptr new, new.bytes]; exact permissions _ hi)
+    dsimp only at peek
+    simp only [if_pos notEmpty] at peek
+    rw [scan_ptr new] at peek
+    refine ⟨v, steps_append run peek, rfl, scan_frame_trans frame ⟨rfl,rfl,rfl,rfl,?_⟩,
+      (putReg_other u 14 9 _ (by decide)).trans new.index,
+      (putReg_other u 14 10 _ (by decide)).trans new.size,
+      (putReg_same u 14 _ (by decide)).trans read⟩
+    intro r _ _ r14
+    exact putReg_other _ _ _ _ r14
+
 end Quic.HeapAlloc.ARM64
