@@ -197,7 +197,7 @@ theorem readSize_of_bytes {m new : Mem} (a : Val) (width : Size)
   simp only [BitVec.ofNat_toNat] at eq
   simpa using congrArg UInt8.toBitVec eq
 
-private theorem extract_read_byte (m : Mem) (a : Val) (i : Nat) (small : i < 8) :
+theorem extract_read_byte (m : Mem) (a : Val) (i : Nat) (small : i < 8) :
     (m.readSize .q a).extractLsb' (8 * i) 8 = m.read (a + BitVec.ofNat 64 i) := by
   have concat_eq (b0 b1 b2 b3 b4 b5 b6 b7 : BitVec 8) (k : Nat) (bound : k < 8) :
       (b7 ++ b6 ++ b5 ++ b4 ++ b3 ++ b2 ++ b1 ++ b0).extractLsb' (8*k) 8 =
