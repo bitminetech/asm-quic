@@ -28,6 +28,42 @@ def invalidTrace (base list request stack capacity : Val) (count : Nat) : List O
     (if capacity = 4 ∨ capacity = 6 then validationTrace base list request (capacity.toNat < count) else []) ++
     returnTrace base stack 286
 
+def cursorTrace (base : Val) : List Obs :=
+  [siteObservation base 48 4, siteObservation base 52 3, siteObservation base 55 4, siteObservation base 59 3]
+
+def validEntryTrace (base list request capacity : Val) : List Obs :=
+  capacityTrace base request capacity ++ validationTrace base list request False ++ cursorTrace base
+
+def scanStopTrace (base cursor : Val) (exhausted : Bool) : List Obs :=
+  [siteObservation base 62 3, siteObservation base 65 2] ++
+    if exhausted then [] else [siteObservation base 67 4 [⟨.read, cursor+8, 8⟩], siteObservation base 71 2]
+
+def scanSkipTrace (base cursor : Val) : List Obs :=
+  scanStopTrace base cursor false ++ [siteObservation base 73 4, siteObservation base 77 2]
+
+def scanPrefixTrace (base : Val) : Nat → Val → List Obs
+  | 0, _ => []
+  | count+1, cursor => scanSkipTrace base cursor ++ scanPrefixTrace base count (cursor+16)
+
+def classifyTrace (base cursor : Val) : List Obs :=
+  [siteObservation base 79 3 [⟨.read, cursor, 8⟩], siteObservation base 82 3, siteObservation base 85 2]
+
+def scannedTrace (base list request capacity : Val) (index count : Nat) : List Obs :=
+  let first := list + 8
+  let cursor := first + BitVec.ofNat 64 (16*index)
+  validEntryTrace base list request capacity ++ scanPrefixTrace base index first ++
+    scanStopTrace base cursor (decide (index = count)) ++
+    if index = count then [] else classifyTrace base cursor
+
+def fullAckTailTrace (base stack : Val) : List Obs :=
+  [siteObservation base 138 3, siteObservation base 141 2,
+    siteObservation base 174 4, siteObservation base 178 2] ++ returnTrace base stack 292
+
+def successTrace (base list slot stack : Val) : List Obs :=
+  [siteObservation base 274 3 [⟨.write, slot, 8⟩], siteObservation base 277 4 [⟨.write, slot+8, 8⟩],
+    siteObservation base 281 2 [⟨.write, list, 1⟩], siteObservation base 283 2,
+    siteObservation base 285 1 [⟨.read, stack, 8⟩]]
+
 theorem image_decodes :
     offsets.all (fun off => (decode (image.drop off)).isSome) = true := by
   decide +kernel
@@ -512,7 +548,7 @@ theorem validation_entry (base cont : Val) (s : Cpu)
 theorem scan_entry (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 48) (live : s.ms = none)
     (apart : ∀ off ∈ ([48, 52, 55, 59] : List Nat), address base off ≠ cont) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧ trace = cursorTrace base ∧
       t.rip = address base 62 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rcx := s.regs.rdi + 8
@@ -567,8 +603,9 @@ theorem scan_entry (base cont : Val) (s : Cpu)
     (by decide +kernel) (by decide +kernel :
       decode (image.drop 59) = some ⟨.bin .add .q (.reg .r8) (.reg .rcx), 3⟩)
   rw [eq59] at step59
-  exact ⟨p62, _, .next step48 (.next step52 (.next step55 (.next step59 (.nil _)))),
-    rfl, rfl, live59, mem59, rfl⟩
+  refine ⟨p62, _, .next step48 (.next step52 (.next step55 (.next step59 (.nil _)))),
+    rfl, ?_, rfl, live59, mem59, rfl⟩
+  simp [cursorTrace, siteObservation, observe, pc, p52, p55, p59, stepShift, operandAddress]
 
 private theorem cmp_slot_end (s : Cpu) (live : s.ms = none) :
     step ⟨.bin .cmp .q (.mem {base := some .rcx, disp := 8}) (.reg .rsi), 4⟩ s =
@@ -596,7 +633,7 @@ theorem scan_skip (base cont : Val) (s : Cpu)
     (canon : canonical (address base 62) = true)
     (inList : s.regs.rcx ≠ s.regs.r8)
     (before : (s.mem.readSize .q (s.regs.rcx + 8)).toNat < s.regs.rsi.toNat) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧ trace = scanSkipTrace base s.regs.rcx ∧
       t.rip = s.rip ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with rcx := s.regs.rcx + 16} ∧
       trace.flatMap (·.data) = [⟨.read, s.regs.rcx + 8, 8⟩] := by
@@ -657,8 +694,10 @@ theorem scan_skip (base cont : Val) (s : Cpu)
       target, canon, t]
   rw [jump] at step77
   refine ⟨t, _, .next step62 (.next step65 (.next step67 (.next step71
-    (.next step73 (.next step77 (.nil _)))))), rfl, pc.symm, live, rfl, rfl, ?_⟩
-  simp [observe, operandAddress, Ea.addr, Ea.offset, Regs.get, p67, p65, Size.bytes]
+    (.next step73 (.next step77 (.nil _)))))), rfl, ?_, pc.symm, live, rfl, rfl, ?_⟩
+  · simp [scanSkipTrace, scanStopTrace, siteObservation, observe, operandAddress, Ea.addr, Ea.offset,
+      Regs.get, pc, p65, p67, p71, p73, p77, Size.bytes]
+  · simp [observe, operandAddress, Ea.addr, Ea.offset, Regs.get, p67, p65, Size.bytes]
 
 /-- The fetched prefix scan stops before inserting or coalescing. -/
 theorem scan_stop (base cont : Val) (s : Cpu)
@@ -668,6 +707,7 @@ theorem scan_stop (base cont : Val) (s : Cpu)
     (stop : s.regs.rcx = s.regs.r8 ∨
       s.regs.rsi.toNat ≤ (s.mem.readSize .q (s.regs.rcx + 8)).toNat) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 4 ∧
+      trace = scanStopTrace base s.regs.rcx (decide (s.regs.rcx = s.regs.r8)) ∧
       t.rip = address base (if s.regs.rcx = s.regs.r8 then 138 else 79) ∧
       t.ms = none ∧ t.mem = s.mem ∧ t.regs = s.regs := by
   let p65 := {s with
@@ -691,8 +731,9 @@ theorem scan_stop (base cont : Val) (s : Cpu)
       rw [address_next base 65 2]
       exact address_next base 67 71
     rw [branch_taken p65 live .e 71 2 _ yes dst (canon 138 (by decide))] at step65
-    exact ⟨_, _, .next step62 (.next step65 (.nil _)), by change 2 ≤ 4; decide,
-      by rw [if_pos exhausted], live, rfl, rfl⟩
+    refine ⟨_, _, .next step62 (.next step65 (.nil _)), by change 2 ≤ 4; decide,
+      ?_, by rw [if_pos exhausted], live, rfl, rfl⟩
+    simp [scanStopTrace, exhausted, siteObservation, observe, pc, p65, operandAddress]
   have no : Cc.eval .e p65.flags = false := by simp [p65, Cc.eval, zf_sub, exhausted]
   rw [branch_skipped p65 live .e 71 2 _ no (address_next base 65 2)] at step65
   change transition base cont p65 _ p67 at step65
@@ -716,15 +757,17 @@ theorem scan_stop (base cont : Val) (s : Cpu)
     rw [address_next base 71 2]
     exact address_next base 73 6
   rw [branch_taken p71 live .ae 6 2 _ yes dst (canon 79 (by decide))] at step71
-  exact ⟨_, _, .next step62 (.next step65 (.next step67 (.next step71 (.nil _)))),
-    by change 4 ≤ 4; decide, by rw [if_neg exhausted], live, rfl, rfl⟩
+  refine ⟨_, _, .next step62 (.next step65 (.next step67 (.next step71 (.nil _)))),
+    by change 4 ≤ 4; decide, ?_, by rw [if_neg exhausted], live, rfl, rfl⟩
+  simp [scanStopTrace, exhausted, siteObservation, observe, pc, p65, p67, p71,
+    operandAddress, Ea.addr, Ea.offset, Regs.get, Size.bytes]
 
 /-- The first candidate's unsigned start decides insertion versus coalescing. -/
 theorem classify_candidate (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 79) (live : s.ms = none)
     (apart : ∀ off ∈ ([79, 82, 85] : List Nat), address base off ≠ cont)
     (canon : canonical (address base 138) = true) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧ trace = classifyTrace base s.regs.rcx ∧
       t.rip = address base (if s.regs.rdx.toNat <
         (s.mem.readSize .q s.regs.rcx).toNat then 138 else 87) ∧
       t.ms = none ∧ t.mem = s.mem ∧
@@ -756,12 +799,14 @@ theorem classify_candidate (base cont : Val) (s : Cpu)
       rw [address_next base 85 2]
       exact address_next base 87 51
     rw [branch_taken p85 live .a 51 2 _ (test.trans (decide_eq_true disjoint)) dst canon] at step85
-    exact ⟨_, _, .next step79 (.next step82 (.next step85 (.nil _))), rfl,
-      by rw [if_pos disjoint], live, rfl, rfl⟩
+    refine ⟨_, _, .next step79 (.next step82 (.next step85 (.nil _))), rfl,
+      ?_, by rw [if_pos disjoint], live, rfl, rfl⟩
+    simp [classifyTrace, siteObservation, observe, pc, p82, p85, operandAddress, Ea.addr, Ea.offset, Regs.get, Size.bytes]
   · rw [branch_skipped p85 live .a 51 2 _ (test.trans (decide_eq_false disjoint))
       (address_next base 85 2)] at step85
-    exact ⟨_, _, .next step79 (.next step82 (.next step85 (.nil _))), rfl,
-      by rw [if_neg disjoint], live, rfl, rfl⟩
+    refine ⟨_, _, .next step79 (.next step82 (.next step85 (.nil _))), rfl,
+      ?_, by rw [if_neg disjoint], live, rfl, rfl⟩
+    simp [classifyTrace, siteObservation, observe, pc, p82, p85, operandAddress, Ea.addr, Ea.offset, Regs.get, Size.bytes]
 
 /-- The full disjoint ACK path retires a status-1 return without writing list bytes. -/
 theorem reject_full_ack (base cont : Val) (s : Cpu)
@@ -770,7 +815,7 @@ theorem reject_full_ack (base cont : Val) (s : Cpu)
     (canon : ∀ off ∈ ([174, 292] : List Nat), canonical (address base off) = true)
     (count : s.regs.rax = 6) (capacity : s.regs.r9 = 6)
     (saved : s.mem.readSize .q s.regs.rsp = cont) (targetCanonical : canonical cont = true) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧ trace = fullAckTailTrace base s.regs.rsp ∧
       t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
       t.regs.rax = 1 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   let p141 := {s with
@@ -812,12 +857,15 @@ theorem reject_full_ack (base cont : Val) (s : Cpu)
     exact address_next base 180 112
   rw [branch_taken p178 live .ne 112 2 _ isAck target292 (canon 292 (by decide))] at step178
   change transition base cont p178 _ p292 at step178
-  obtain ⟨t, tail, exits, tailLen, _, _, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩ :=
+  obtain ⟨t, tail, exits, tailLen, _, shape, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩ :=
     fetched_rejection base cont p292 292 1 (.inr ⟨rfl, rfl⟩) loaded rfl live
       (apart 292 (by decide)) (apart 297 (by decide)) saved targetCanonical
   refine ⟨t, _, .next step138 (.next step141 (.next step174 (.next step178 exits))),
-    ?_, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩
-  simp [tailLen]
+    ?_, ?_, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩
+  · simp [tailLen]
+  · rw [shape]
+    simp [fullAckTailTrace, observe, pc, p141, p174, p178, p292, cmpCapacity,
+      siteObservation, operandAddress]
 
 theorem chain_join {base cont : Val} {s t u : Cpu} {left right : List Obs}
     (first : Chain (transition base cont) s left t)
@@ -841,12 +889,12 @@ theorem scan_prefix (base cont : Val) (s : Cpu) (length : Nat)
     (active : ∀ i < length, s.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ s.regs.r8)
     (earlier : ∀ i < length,
       (s.mem.readSize .q (s.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat < s.regs.rsi.toNat) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 * length ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 * length ∧ trace = scanPrefixTrace base length s.regs.rcx ∧
       t.rip = s.rip ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with rcx := s.regs.rcx + BitVec.ofNat 64 (16 * length)} := by
   induction length generalizing s with
   | zero =>
-    refine ⟨s, [], .nil _, rfl, rfl, live, rfl, ?_⟩
+    refine ⟨s, [], .nil _, rfl, rfl, rfl, live, rfl, ?_⟩
     change s.regs = {s.regs with rcx := s.regs.rcx + 0#64}
     simp
   | succ n ih =>
@@ -858,7 +906,7 @@ theorem scan_prefix (base cont : Val) (s : Cpu) (length : Nat)
       have h := earlier 0 (by omega)
       change (s.mem.readSize .q (s.regs.rcx + 0#64 + 8)).toNat < s.regs.rsi.toNat at h
       simpa only [BitVec.add_zero] using h
-    obtain ⟨mid, seen, first, firstLen, midPc, midLive, midMem, midRegs, _⟩ :=
+    obtain ⟨mid, seen, first, firstLen, firstShape, midPc, midLive, midMem, midRegs, _⟩ :=
       scan_skip base cont s loaded pc live apart canon firstActive firstEarlier
     have restActive : ∀ i < n, mid.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ mid.regs.r8 := by
       intro i hi
@@ -875,12 +923,13 @@ theorem scan_prefix (base cont : Val) (s : Cpu) (length : Nat)
         s.regs.rsi.toNat
       rw [slot_next]
       exact earlier (i + 1) (by omega)
-    obtain ⟨t, suffix, rest, restLen, tPc, tLive, tMem, tRegs⟩ :=
+    obtain ⟨t, suffix, rest, restLen, restShape, tPc, tLive, tMem, tRegs⟩ :=
       ih mid (midMem.symm ▸ loaded) (midPc.trans pc) midLive restActive restEarlier
-    refine ⟨t, seen ++ suffix, chain_join first rest, ?_,
+    refine ⟨t, seen ++ suffix, chain_join first rest, ?_, ?_,
       tPc.trans midPc, tLive, tMem.trans midMem, ?_⟩
     · rw [List.length_append, firstLen, restLen]
       omega
+    · rw [firstShape, restShape, scanPrefixTrace, midRegs]
     · rw [tRegs, midRegs]
       change {s.regs with rcx := s.regs.rcx + 16 + BitVec.ofNat 64 (16 * n)} = _
       rw [slot_next]
@@ -956,6 +1005,7 @@ theorem enter_valid (base cont : Val) (s : Cpu)
     (fits : (entryCount s).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 16)).toNat)
     (order : (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 8)).toNat) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 16 ∧
+      trace = validEntryTrace base s.regs.rdi s.regs.rsi (s.mem.readSize .q (s.regs.rsi+16)) ∧
       t.rip = address base 62 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rax := entryCount s
@@ -967,11 +1017,11 @@ theorem enter_valid (base cont : Val) (s : Cpu)
   have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
       ∀ off ∈ xs, address base off ≠ cont :=
     fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, head, enter, hlen, _, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, head, enter, hlen, hShape, uPc, uLive, uMem, uRegs⟩ :=
     supported_capacity_entry base cont s loaded pc live (bound _ (by decide +kernel))
       (canon 20 (by decide +kernel)) supported
   have uCount : entryCount u = entryCount s := by simp [entryCount, uMem, uRegs]
-  obtain ⟨v, checks, validate, clen, _, vLive, vMem, _, validity⟩ :=
+  obtain ⟨v, checks, validate, clen, cShape, vLive, vMem, _, validity⟩ :=
     validation_entry base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
       (canon 286 (by decide +kernel))
   have good : ¬ (u.regs.r9.toNat < (entryCount u).toNat ∨
@@ -981,12 +1031,16 @@ theorem enter_valid (base cont : Val) (s : Cpu)
   rw [if_neg good] at validity
   obtain ⟨vPc, vRegs⟩ := validity
   have vMem' := vMem.trans uMem
-  obtain ⟨w, cursors, setup, wlen, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, cursors, setup, wlen, wShape, wPc, wLive, wMem, wRegs⟩ :=
     scan_entry base cont v (vMem'.symm ▸ loaded) vPc vLive (bound _ (by decide +kernel))
   refine ⟨w, head ++ checks ++ cursors, chain_join (chain_join enter validate) setup,
-    ?_, wPc, wLive, wMem.trans vMem', ?_⟩
+    ?_, ?_, wPc, wLive, wMem.trans vMem', ?_⟩
   · simp only [List.length_append]
     omega
+  · rw [hShape, cShape, wShape, uCount, uRegs]
+    unfold validEntryTrace validationTrace
+    rw [if_neg (Nat.not_lt_of_ge fits)]
+    rfl
   · rw [wRegs, vRegs, uCount, uMem, uRegs]
     have scaled : entryCount s <<< (4 : Nat) = BitVec.ofNat 64 (16 * (entryCount s).toNat) := by
       apply BitVec.eq_of_toNat_eq
@@ -1017,6 +1071,7 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
       (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (a + 8)).toNat ∧
       (s.mem.readSize .q (s.regs.rsi + 8)).toNat < (s.mem.readSize .q a).toNat) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 65 ∧
+      trace = scannedTrace base s.regs.rdi s.regs.rsi 6 n 6 ++ fullAckTailTrace base s.regs.rsp ∧
       t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
       t.regs.rax = 1 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
@@ -1028,7 +1083,7 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
   have countFits : (entryCount s).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 16)).toNat := by
     rw [count, capacity]
     exact Nat.le_refl _
-  obtain ⟨w, cursors, setup, wlen, wPc, wLive, wMem', wRegs⟩ :=
+  obtain ⟨w, cursors, setup, wlen, wShape, wPc, wLive, wMem', wRegs⟩ :=
     enter_valid base cont s loaded pc live apart canon (Or.inr capacity) countFits order
   have wRegs' : w.regs = {s.regs with
       rax := 6
@@ -1072,7 +1127,7 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
         w.regs.rsi.toNat := by
     rw [wMem', wRegs']
     exact earlier i hi
-  obtain ⟨x, scanned, advance, xlen, xPc, xLive, xMem, xRegs⟩ :=
+  obtain ⟨x, scanned, advance, xlen, xShape, xPc, xLive, xMem, xRegs⟩ :=
     scan_prefix base cont w n (wMem'.symm ▸ loaded) wPc wLive (bound _ (by decide +kernel))
       (canon 62 (by decide +kernel)) active earlier'
   have xMem' := xMem.trans wMem'
@@ -1086,7 +1141,7 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
     · right
       rw [xMem', xRegs, wRegs']
       exact (gap (by omega)).1
-  obtain ⟨y, selected, select, ylen, yPc, yLive, yMem, yRegs⟩ :=
+  obtain ⟨y, selected, select, ylen, yShape, yPc, yLive, yMem, yRegs⟩ :=
     scan_stop base cont x (xMem'.symm ▸ loaded) (xPc.trans wPc) xLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
   have yMem' := yMem.trans xMem'
@@ -1094,8 +1149,18 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
   have headBound : (cursors ++ scanned ++ selected).length ≤ 56 := by
     simp only [List.length_append]
     omega
+  have eqEnd : decide (x.regs.rcx = x.regs.r8) = decide (n = 6) := by
+    by_cases h : n = 6
+    · simp [h, atEnd.mpr h]
+    · have ne : x.regs.rcx ≠ x.regs.r8 := fun q => h (atEnd.mp q)
+      simp [h, ne]
+  have headShape : cursors ++ scanned ++ selected =
+      validEntryTrace base s.regs.rdi s.regs.rsi 6 ++ scanPrefixTrace base n (s.regs.rdi+8) ++
+        scanStopTrace base (s.regs.rdi+8+BitVec.ofNat 64 (16*n)) (decide (n=6)) := by
+    rw [wShape, xShape, yShape, capacity, eqEnd, xRegs, wRegs']
   have finish {z : Cpu} {used : List Obs}
       (run : Chain (transition base cont) s used z) (len : used.length ≤ 59)
+      (shape : used = scannedTrace base s.regs.rdi s.regs.rsi 6 n 6)
       (zPc : z.rip = address base 138) (zLive : z.ms = none) (zMem : z.mem = s.mem)
       (zRegs : ∃ regs : Regs, z.regs = {regs with
         rax := w.regs.rax
@@ -1108,37 +1173,45 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
         r14 := w.regs.r14
         r15 := w.regs.r15}) :
       ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 65 ∧
+      trace = scannedTrace base s.regs.rdi s.regs.rsi 6 n 6 ++ fullAckTailTrace base s.regs.rsp ∧
         t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
         t.regs.rax = 1 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
     obtain ⟨regs, zRegs⟩ := zRegs
     have zSaved : z.mem.readSize .q z.regs.rsp = cont := by
       rw [zMem, zRegs, wRegs']
       exact saved
-    obtain ⟨t, returned, reject, rlen, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
+    obtain ⟨t, returned, reject, rlen, rShape, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
       reject_full_ack base cont z (zMem.symm ▸ loaded) zPc zLive (bound _ (by decide +kernel))
         (branches _ (by decide +kernel)) (by rw [zRegs, wRegs']) (by rw [zRegs, wRegs'])
         zSaved targetCanonical
-    refine ⟨t, used ++ returned, chain_join run reject, ?_, tPc, tLive, ?_,
+    refine ⟨t, used ++ returned, chain_join run reject, ?_, ?_, tPc, tLive, ?_,
       tMem.trans zMem, status, ?_⟩
     · rw [List.length_append, rlen]
       omega
+    · rw [shape, rShape, zRegs, wRegs']
     · rw [tSp, zRegs, wRegs']
     · intro r h
       rw [preservedRegs r h, zRegs, wRegs']
       rcases h with h | h | h | h | h | h <;> subst r <;> rfl
   by_cases last : n = 6
   · have yPc' : y.rip = address base 138 := by rwa [if_pos (atEnd.mpr last)] at yPc
-    exact finish headRun (by omega) yPc' yLive yMem' ⟨y.regs, by rw [yRegs, xRegs]⟩
+    have shape : cursors ++ scanned ++ selected = scannedTrace base s.regs.rdi s.regs.rsi 6 n 6 := by
+      rw [headShape]
+      simp [scannedTrace, last]
+    exact finish headRun (by omega) shape yPc' yLive yMem' ⟨y.regs, by rw [yRegs, xRegs]⟩
   · have yPc' : y.rip = address base 79 := by
       rwa [if_neg (fun equal => last (atEnd.mp equal))] at yPc
-    obtain ⟨z, matched, classify, zlen, zPc, zLive, zMem, zRegs⟩ :=
+    obtain ⟨z, matched, classify, zlen, zShape, zPc, zLive, zMem, zRegs⟩ :=
       classify_candidate base cont y (yMem'.symm ▸ loaded) yPc' yLive
         (bound _ (by decide +kernel)) (canon 138 (by decide +kernel))
     have disjoint : y.regs.rdx.toNat < (y.mem.readSize .q y.regs.rcx).toNat := by
       rw [yMem', yRegs, xRegs, wRegs']
       exact (gap (by omega)).2
     rw [if_pos disjoint] at zPc
-    refine finish (chain_join headRun classify) ?_ zPc zLive (zMem.trans yMem') ⟨z.regs, ?_⟩
+    have shape : cursors ++ scanned ++ selected ++ matched = scannedTrace base s.regs.rdi s.regs.rsi 6 n 6 := by
+      rw [headShape, zShape, yRegs, xRegs, wRegs']
+      simp [scannedTrace, last]
+    refine finish (chain_join headRun classify) ?_ shape zPc zLive (zMem.trans yMem') ⟨z.regs, ?_⟩
     · rw [List.length_append, zlen]
       omega
     · rw [zRegs, yRegs, xRegs]
@@ -1174,7 +1247,7 @@ theorem finalize_success (base cont : Val) (s : Cpu)
     let m3 := m2.writeSize .b s.regs.rdi s.regs.rax
     HasImage base s.mem → HasImage base m1 → HasImage base m2 → HasImage base m3 →
     m3.readSize .q s.regs.rsp = cont →
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧ trace = successTrace base s.regs.rdi s.regs.rcx s.regs.rsp ∧
       t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = m3 ∧
       t.regs.rax = 0 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   dsimp only
@@ -1221,14 +1294,17 @@ theorem finalize_success (base cont : Val) (s : Cpu)
       Value.trunc, Value.writeView, Size.mask, live, p283, p281, p277, p285, address,
       BitVec.add_assoc, Cpu.undefBit]
   rw [eq283] at step283
-  obtain ⟨t, out, returns, _, _, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
+  obtain ⟨t, out, returns, _, shape, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
     fetched_return (.inl rfl) countWritten (show p285.rip = address base 285 from rfl)
       (show p285.ms = none from live) (apart 285 (by decide)) saved targetCanonical
   refine ⟨t, _, .next step274 (.next step277 (.next step281 (.next step283 (.next returns (.nil _))))),
-    rfl, tPc, tLive, tSp, tMem, status, ?_⟩
-  intro r h
-  rw [preservedRegs r h]
-  rcases h with h | h | h | h | h | h <;> subst r <;> rfl
+    rfl, ?_, tPc, tLive, tSp, tMem, status, ?_⟩
+  · rw [shape]
+    simp [successTrace, observe, pc, p277, p281, p283, p285, siteObservation,
+      operandAddress, Ea.addr, Ea.offset, Regs.get, Size.bytes]
+  · intro r h
+    rw [preservedRegs r h]
+    rcases h with h | h | h | h | h | h <;> subst r <;> rfl
 
 /-- A disjoint insertion with room prepares a backward move of the suffix. -/
 theorem prepare_insert (base cont : Val) (s : Cpu)

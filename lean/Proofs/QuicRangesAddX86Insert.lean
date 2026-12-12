@@ -234,7 +234,7 @@ theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (inde
   have fitsW : 8 + 16 * index + 16 ≤ rows.size := by
     change 8 + 16 * count + 16 ≤ rows.size at slotFits
     omega
-  obtain ⟨t, finalTrace, final, finalLen, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
+  obtain ⟨t, finalTrace, final, finalLen, _, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
     finalize_in_loan os load entry w index loans (wMem.symm ▸ vImage) wPc wLive
       targetCanonical savedW stackW listW slotW fitsW
   refine ⟨t, _, chain_join (chain_join (chain_join setup moves) finish) final, ?_, tPc, tLive,
@@ -412,7 +412,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
       ∀ off ∈ xs, canonical (address load.actualEntry off) = true :=
     fun off member => admitted.codeCanonical off
       (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, setupTrace, setup, suLen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, setupTrace, setup, suLen, _, uPc, uLive, uMem, uRegs⟩ :=
     enter_valid l.code l.continuation s admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical supportedWord (Nat.le_of_lt room) noReverse
   have inList (i : Nat) (hi : i < index) : u.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ u.regs.r8 := by
@@ -424,7 +424,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
       (u.mem.readSize .q (u.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat < u.regs.rsi.toNat := by
     rw [uRegs, uMem]
     exact earlierWord i hi
-  obtain ⟨v, scanned, advance, scanLen, vPc, vLive, vMem, vRegs⟩ :=
+  obtain ⟨v, scanned, advance, scanLen, _, vPc, vLive, vMem, vRegs⟩ :=
     scan_prefix l.code l.continuation u index (uMem.symm ▸ admitted.image) uPc uLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 62 (by decide +kernel)) inList beforeIndex
   have vMem' := vMem.trans uMem
@@ -438,7 +438,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
     · right
       rw [vMem', vRegs, uRegs]
       exact (gapWord (by change index ≤ count at indexFits; omega)).1
-  obtain ⟨w, selected, select, selLen, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, selected, select, selLen, _, wPc, wLive, wMem, wRegs⟩ :=
     scan_stop l.code l.continuation v (vMem'.symm ▸ admitted.image) (vPc.trans uPc) vLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
   have headRun := chain_join (chain_join setup advance) select
@@ -504,7 +504,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
   · rw [if_pos (vEnd.mpr last)] at wPc
     exact finish headRun (by omega) wPc wLive wMem' ⟨w.regs, by rw [wRegs, vRegs, uRegs]⟩
   · rw [if_neg (fun eq => last (vEnd.mp eq))] at wPc
-    obtain ⟨x, matched, classify, matLen, xPc, xLive, xMem, xRegs⟩ :=
+    obtain ⟨x, matched, classify, matLen, _, xPc, xLive, xMem, xRegs⟩ :=
       classify_candidate l.code l.continuation w (wMem'.symm ▸ admitted.image) wPc wLive
         (bound _ (by decide +kernel)) (admitted.codeCanonical 138 (by decide +kernel))
     have disjoint : w.regs.rdx.toNat < (w.mem.readSize .q w.regs.rcx).toNat := by

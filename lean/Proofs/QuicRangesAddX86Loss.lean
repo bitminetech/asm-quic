@@ -41,7 +41,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
   have countFits : (entryCount s).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 16)).toNat := by
     rw [count, capacity]
     exact Nat.le_refl _
-  obtain ⟨w, cursors, setup, wlen, wPc, wLive, wMem', wRegs⟩ :=
+  obtain ⟨w, cursors, setup, wlen, _, wPc, wLive, wMem', wRegs⟩ :=
     enter_valid base cont s loaded pc live apart canon (Or.inl capacity) countFits order
   have wRegs' : w.regs = {s.regs with
       rax := 4
@@ -85,7 +85,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
         w.regs.rsi.toNat := by
     rw [wMem', wRegs']
     exact earlier i hi
-  obtain ⟨x, scanned, advance, xlen, xPc, xLive, xMem, xRegs⟩ :=
+  obtain ⟨x, scanned, advance, xlen, _, xPc, xLive, xMem, xRegs⟩ :=
     scan_prefix base cont w n (wMem'.symm ▸ loaded) wPc wLive (bound _ (by decide +kernel))
       (canon 62 (by decide +kernel)) active earlier'
   have xMem' := xMem.trans wMem'
@@ -99,7 +99,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
     · right
       rw [xMem', xRegs, wRegs']
       exact (gap (by omega)).1
-  obtain ⟨y, selected, select, ylen, yPc, yLive, yMem, yRegs⟩ :=
+  obtain ⟨y, selected, select, ylen, _, yPc, yLive, yMem, yRegs⟩ :=
     scan_stop base cont x (xMem'.symm ▸ loaded) (xPc.trans wPc) xLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
   have yMem' := yMem.trans xMem'
@@ -113,7 +113,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
     refine ⟨y, _, headRun, by omega, yPc, yLive, yMem', ?_⟩
     rw [yRegs, xRegs, wRegs']
   · rw [if_neg (fun equal => last (atEnd.mp equal))] at yPc
-    obtain ⟨z, matched, classify, zlen, zPc, zLive, zMem, zRegs⟩ :=
+    obtain ⟨z, matched, classify, zlen, _, zPc, zLive, zMem, zRegs⟩ :=
       classify_candidate base cont y (yMem'.symm ▸ loaded) yPc yLive
         (bound _ (by decide +kernel)) (canon 138 (by decide +kernel))
     have disjoint : y.regs.rdx.toNat < (y.mem.readSize .q y.regs.rcx).toNat := by

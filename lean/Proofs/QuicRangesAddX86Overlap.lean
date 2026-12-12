@@ -143,7 +143,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
       ∀ off ∈ xs, canonical (address load.actualEntry off) = true :=
     fun off member => admitted.codeCanonical off
       (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, setupTrace, setup, suLen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, setupTrace, setup, suLen, _, uPc, uLive, uMem, uRegs⟩ :=
     enter_valid l.code l.continuation s admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical supportedWord (room) noReverse
   have inList (i : Nat) (hi : i < index) : u.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ u.regs.r8 := by
@@ -155,7 +155,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
       (u.mem.readSize .q (u.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat < u.regs.rsi.toNat := by
     rw [uRegs, uMem]
     exact earlierWord i hi
-  obtain ⟨v, scanned, advance, scanLen, vPc, vLive, vMem, vRegs⟩ :=
+  obtain ⟨v, scanned, advance, scanLen, _, vPc, vLive, vMem, vRegs⟩ :=
     scan_prefix l.code l.continuation u index (uMem.symm ▸ admitted.image) uPc uLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 62 (by decide +kernel)) inList beforeIndex
   have vMem' := vMem.trans uMem
@@ -169,7 +169,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
     have h : req.incoming.start ≤ first.stop := firstTouch
     rw [← headRow, rowWord index firstIndex, requestWord] at h
     exact h
-  obtain ⟨w, selected, select, selLen, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, selected, select, selLen, _, wPc, wLive, wMem, wRegs⟩ :=
     scan_stop l.code l.continuation v (vMem'.symm ▸ admitted.image) (vPc.trans uPc) vLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
   have headRun := chain_join (chain_join setup advance) select
@@ -178,7 +178,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
     omega
   have wMem' := wMem.trans vMem'
   rw [if_neg (fun eq => Nat.ne_of_lt firstIndex (vEnd.mp eq))] at wPc
-  obtain ⟨x, matched, classify, matLen, xPc, xLive, xMem, xRegs⟩ :=
+  obtain ⟨x, matched, classify, matLen, _, xPc, xLive, xMem, xRegs⟩ :=
     classify_candidate l.code l.continuation w (wMem'.symm ▸ admitted.image) wPc wLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 138 (by decide +kernel))
   have touching : ¬ w.regs.rdx.toNat < (w.mem.readSize .q w.regs.rcx).toNat := by

@@ -1004,7 +1004,7 @@ theorem compact_finalize (os : OS) (load : Load os.profile) (entry s : Cpu) (fir
   have fitsW : 8 + 16 * first + 16 ≤ rows.size := by
     change 8 + 16 * count ≤ rows.size at fits
     omega
-  obtain ⟨t, finalTrace, final, finalLen, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
+  obtain ⟨t, finalTrace, final, finalLen, _, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
     finalize_in_loan os load entry v first loans vImage vPc vLive
       targetCanonical haveReturn stackW listW slotW fitsW
   refine ⟨t, _, chain_join moves final, ?_, tPc, tLive, by rwa [vStack] at tStack, status, ?_, ?_⟩

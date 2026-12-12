@@ -20,6 +20,8 @@ theorem registered_full_ack (os : OS) (load : Load os.profile) (s : Cpu) (index 
       ¬ r.stop < (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.start ∧
         (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.stop < r.start) :
     ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 65 ∧
+      (let l := layout load s
+       trace = scannedTrace l.code l.list l.request 6 index 6 ++ fullAckTailTrace l.code l.stack) ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -94,13 +96,13 @@ theorem registered_full_ack (os : OS) (load : Load os.profile) (s : Cpu) (index 
     change ¬ (requestAt m s.regs.rsi.toNat).incoming.stop < (requestAt m s.regs.rsi.toNat).incoming.start at ordered
     rw [req] at ordered
     exact Nat.le_of_not_gt ordered
-  obtain ⟨t, trace, run, len, pc, live, sp, mem, status, regs⟩ :=
+  obtain ⟨t, trace, run, len, shape, pc, live, sp, mem, status, regs⟩ :=
     run_full_ack l.code l.continuation s index admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical admitted.continuation
       admitted.continuationCanonical cap count noReverse indexFits beforeIndex disjointGap
   have ref := reference_full_ack_gap m l.list.toNat l.request.toNat full capacity ordered
     (list.take index) (list.drop index) (List.take_append_drop index list).symm earlier gap
-  refine ⟨t, trace, run, len, pc, ⟨pc, sp, live, regs⟩, ?_, ?_⟩
+  refine ⟨t, trace, run, len, shape, pc, ⟨pc, sp, live, regs⟩, ?_, ?_⟩
   · have eq : (reference m l.list.toNat l.request.toNat).1 = 1 := congrArg Prod.fst ref
     exact status.trans (congrArg UInt64.toBitVec eq.symm)
   · exact (congrArg memoryBytes mem).trans (congrArg Prod.snd ref).symm

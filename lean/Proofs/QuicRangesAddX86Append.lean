@@ -34,7 +34,8 @@ theorem finalize_in_loan (os : OS) (load : Load os.profile) (entry s : Cpu) (ind
     let m2 := m1.writeSize .q (BitVec.ofNat 64 (first + 8)) s.regs.rdx
     let m3 := m2.writeSize .b s.regs.rdi s.regs.rax
     ∃ t trace, Chain (transition load.actualEntry (layout load entry).continuation) s trace t ∧
-      trace.length = 5 ∧ t.rip = (layout load entry).continuation ∧ t.ms = none ∧
+      trace.length = 5 ∧ trace = successTrace load.actualEntry entry.regs.rdi (BitVec.ofNat 64 first) entry.regs.rsp ∧
+      t.rip = (layout load entry).continuation ∧ t.ms = none ∧
       t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = m3 ∧ t.regs.rax = 0 ∧
       (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
   let l := layout load entry
@@ -147,10 +148,11 @@ theorem finalize_in_loan (os : OS) (load : Load os.profile) (entry s : Cpu) (ind
     unfold raw2
     rw [w3]
     exact saved3
-  obtain ⟨t, trace, run, len, atReturn, running, sp, mem, status, regs⟩ :=
+  obtain ⟨t, trace, run, len, shape, atReturn, running, sp, mem, status, regs⟩ :=
     finalize_success load.actualEntry l.continuation s pc live apart targetCanonical loaded
       loaded1 loaded2 loaded3 slotSaved
-  exact ⟨t, trace, run, len, atReturn, running, sp, mem.trans w3, status, regs⟩
+  refine ⟨t, trace, run, len, ?_, atReturn, running, sp, mem.trans w3, status, regs⟩
+  rw [shape, list, slot, stack]
 
 set_option maxHeartbeats 1800000 in
 set_option maxRecDepth 5000 in
@@ -221,7 +223,7 @@ theorem registered_append (os : OS) (load : Load os.profile) (s : Cpu)
       ∀ off ∈ xs, canonical (address load.actualEntry off) = true :=
     fun off member => admitted.codeCanonical off
       (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, setupTrace, setup, suLen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, setupTrace, setup, suLen, _, uPc, uLive, uMem, uRegs⟩ :=
     enter_valid l.code l.continuation s admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical supportedWord (Nat.le_of_lt room) order
   let ptr (i : Nat) := s.regs.rdi + 8 + BitVec.ofNat 64 (16 * i)
@@ -261,12 +263,12 @@ theorem registered_append (os : OS) (load : Load os.profile) (s : Cpu)
     change (s.mem.readSize .q (ptr i + 8)).toNat < (s.mem.readSize .q s.regs.rsi).toNat
     rw [ptrEq]
     exact earlierRow
-  obtain ⟨v, scanned, advance, scanLen, vPc, vLive, vMem, vRegs⟩ :=
+  obtain ⟨v, scanned, advance, scanLen, _, vPc, vLive, vMem, vRegs⟩ :=
     scan_prefix l.code l.continuation u count (uMem.symm ▸ admitted.image) uPc uLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 62 (by decide +kernel)) inList beforeIndex
   have vMem' := vMem.trans uMem
   have atEnd : v.regs.rcx = v.regs.r8 := by rw [vRegs, uRegs, countWord]
-  obtain ⟨w, selected, select, selLen, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, selected, select, selLen, _, wPc, wLive, wMem, wRegs⟩ :=
     scan_stop l.code l.continuation v (vMem'.symm ▸ admitted.image) (vPc.trans uPc) vLive
       (bound _ (by decide +kernel)) (branch _ (by decide +kernel)) (.inl atEnd)
   rw [if_pos atEnd] at wPc
@@ -290,7 +292,7 @@ theorem registered_append (os : OS) (load : Load os.profile) (s : Cpu)
   have saved : x.mem.readSize .q x.regs.rsp = l.continuation := by
     rw [xMem', xStack]
     exact admitted.continuation
-  obtain ⟨t, finished, exit, flen, tPc, tLive, tStack, tMem, tStatus, tRegs⟩ :=
+  obtain ⟨t, finished, exit, flen, _, tPc, tLive, tStack, tMem, tStatus, tRegs⟩ :=
     finalize_in_loan os load s x count loans (xMem'.symm ▸ admitted.image) xPc xLive
       admitted.continuationCanonical saved xStack xList xSlot footprint
   have ref := reference_append m s.regs.rdi.toNat s.regs.rsi.toNat supported fits ordered earlier

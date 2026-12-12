@@ -72,7 +72,7 @@ theorem registered_execution (os : OS) (load : Load os.profile) (s : Cpu)
       exact ⟨t, trace, run, bound, complete, abi, status, bytes⟩
     · have fullAck := full.trans ack
       have indexFits : index ≤ 6 := by rwa [fullAck] at indexBound
-      obtain ⟨t, trace, run, bound, complete, abi, status, bytes⟩ :=
+      obtain ⟨t, trace, run, bound, _, complete, abi, status, bytes⟩ :=
         registered_full_ack os load s index entered fullAck ack ordered indexFits precedes gap
       exact ⟨t, trace, run, Nat.le_trans bound (show 65 ≤ 256 by decide), complete, abi, status, bytes⟩
 
