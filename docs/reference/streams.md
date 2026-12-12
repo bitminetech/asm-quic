@@ -1167,6 +1167,14 @@ quic_stream_credit(config, connection, stream) -> status
 
 - Receive-credit policy follows the function requirements and [RFC 9000 §§4.1–4.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.1). The [Lean reference](../../lean/Reference/QuicStreamCredit.lean) uses the QUIC integer capacity from pinned [ETHLIB](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean).
 
+### Proofs
+
+- `equal` on ARM64. Fetched execution matches the reference and preserves the specified frame and common ABI. See the [Linux, macOS and Windows statements](../../lean/Expected/QuicStreamCreditARM64Baseline.lean) and [linked development evidence](../formal/quic-stream-credit.md).
+
+### Unit vectors
+
+- The [direct cases](../../tests/verification/quic_stream_credit_vectors.tsv) cover exact half, odd windows, zero and one-byte windows, closed streams, saturation and pending flags. Expected values follow the function requirements and RFC 9000 §§4.1–4.2 and §16.
+
 ## Test vectors
 
 - Scenarios
