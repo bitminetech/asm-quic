@@ -468,25 +468,33 @@ LOCAL_FUNCTION quic_der_int_put
     ret
 END_FUNCTION quic_der_int_put
 
-/* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
+/* quic_der_sig_put(src, dst, written) -> status. The extents are 64, 72 and 8 bytes. */
 LOCAL_FUNCTION quic_der_sig_put
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rbp, %rdi
-    lea     2(%rbx), %rsi
+    sub     $40, %rsp
+    mov     %rdi, 0(%rsp)
+    mov     %rsi, 8(%rsp)
+    mov     %rdx, 16(%rsp)
+    add     $2, %rsi
+    lea     24(%rsp), %rdx
+    call    quic_der_int_put
+    mov     0(%rsp), %rdi
+    add     $32, %rdi
+    mov     8(%rsp), %rsi
+    mov     24(%rsp), %rax
+    lea     2(%rsi,%rax), %rsi
     lea     32(%rsp), %rdx
     call    quic_der_int_put
-    mov     32(%rsp), %r12
-    lea     32(%rbp), %rdi
-    lea     2(%rbx,%r12), %rsi
-    lea     32(%rsp), %rdx
-    call    quic_der_int_put
-    add     32(%rsp), %r12
-    movb    $0x30, (%rbx)
-    movb    %r12b, 1(%rbx)
-    lea     2(%r12), %rax
-    LEAVE   0
+    mov     24(%rsp), %rax
+    add     32(%rsp), %rax
+    mov     8(%rsp), %rsi
+    movb    $0x30, 0(%rsi)
+    movb    %al, 1(%rsi)
+    add     $2, %rax
+    mov     16(%rsp), %rdx
+    mov     %rax, 0(%rdx)
+    xor     %eax, %eax
+    add     $40, %rsp
+    ret
 END_FUNCTION quic_der_sig_put
 
 /*
@@ -1456,10 +1464,11 @@ LOCAL_FUNCTION quic_cert_build
     lea     (32 + CB_HASH)(%rsp), %rsi
     lea     (32 + CB_SIG)(%rsp), %rdx
     CALL_GLOBAL crypto_secp256k1_sign
-    lea     (32 + CB_DER)(%rsp), %rdi
-    lea     (32 + CB_SIG)(%rsp), %rsi
+    lea     (32 + CB_SIG)(%rsp), %rdi
+    lea     (32 + CB_DER)(%rsp), %rsi
+    lea     (32 + CB_HASH)(%rsp), %rdx
     call    quic_der_sig_put
-    mov     %rax, %r12
+    mov     (32 + CB_HASH)(%rsp), %r12
 2:  /* SignedKey ::= SEQUENCE { publicKey OCTET STRING, signature OCTET STRING } */
     mov     %rbx, %rdi
     mov     $0x04, %esi
@@ -1561,10 +1570,12 @@ LOCAL_FUNCTION quic_cert_build
     lea     (32 + CB_HASH)(%rsp), %rsi
     lea     (32 + CB_SIG)(%rsp), %rdx
     CALL_GLOBAL crypto_p256_sign
-    movb    $0, (32 + CB_DER)(%rsp)
-    lea     (32 + CB_DER + 1)(%rsp), %rdi
-    lea     (32 + CB_SIG)(%rsp), %rsi
+    movb    $0, (32 + CB_DER + 7)(%rsp)
+    lea     (32 + CB_SIG)(%rsp), %rdi
+    lea     (32 + CB_DER + 8)(%rsp), %rsi
+    lea     (32 + CB_HASH)(%rsp), %rdx
     call    quic_der_sig_put
+    mov     (32 + CB_HASH)(%rsp), %rax
     lea     1(%rax), %r13                   /* the BIT STRING content */
     /* Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue } */
     mov     %rbx, %rdi
@@ -1577,7 +1588,7 @@ LOCAL_FUNCTION quic_cert_build
     COPY_BYTES 0, CB_FRAME
     mov     %rax, %rdi
     mov     $0x03, %esi
-    lea     (32 + CB_DER)(%rsp), %rdx
+    lea     (32 + CB_DER + 7)(%rsp), %rdx
     mov     %r13, %rcx
     call    quic_der_wrap
     mov     %rax, %rcx

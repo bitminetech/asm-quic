@@ -463,28 +463,38 @@ LOCAL_FUNCTION quic_der_int_put
     ret
 END_FUNCTION quic_der_int_put
 
-/* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
+/* quic_der_sig_put(src, dst, written) -> status. The extents are 64, 72 and 8 bytes. */
 LOCAL_FUNCTION quic_der_sig_put
-    ENTER   16
-    mv      s1, a0
-    mv      s2, a1
-    mv      a0, s2
-    addi    a1, s1, 2
-    addi    a2, sp, FL
+    addi    sp, sp, -48
+    sd      a0, 0(sp)
+    sd      a1, 8(sp)
+    sd      a2, 16(sp)
+    sd      ra, 40(sp)
+    addi    a1, a1, 2
+    addi    a2, sp, 24
     call    quic_der_int_put
-    ld      s3, FL(sp)
-    addi    a0, s2, 32
-    addi    a1, s1, 2
-    add     a1, a1, s3
-    addi    a2, sp, FL
+    ld      a0, 0(sp)
+    addi    a0, a0, 32
+    ld      a1, 8(sp)
+    ld      a3, 24(sp)
+    addi    a1, a1, 2
+    add     a1, a1, a3
+    addi    a2, sp, 32
     call    quic_der_int_put
-    ld      t0, FL(sp)
-    add     t0, t0, s3
-    li      t1, 0x30
-    sb      t1, 0(s1)
-    sb      t0, 1(s1)
-    addi    a0, t0, 2
-    LEAVE   16
+    ld      a0, 24(sp)
+    ld      a3, 32(sp)
+    add     a0, a0, a3
+    ld      a1, 8(sp)
+    li      a3, 0x30
+    sb      a3, 0(a1)
+    sb      a0, 1(a1)
+    addi    a0, a0, 2
+    ld      a2, 16(sp)
+    sd      a0, 0(a2)
+    li      a0, 0
+    ld      ra, 40(sp)
+    addi    sp, sp, 48
+    ret
 END_FUNCTION quic_der_sig_put
 
 /*
@@ -1436,10 +1446,11 @@ LOCAL_FUNCTION quic_cert_build
     addi    a1, sp, (FL + CB_HASH)
     addi    a2, sp, (FL + CB_SIG)
     CALL_GLOBAL crypto_secp256k1_sign
-    addi    a0, sp, (FL + CB_DER)
-    addi    a1, sp, (FL + CB_SIG)
+    addi    a0, sp, (FL + CB_SIG)
+    addi    a1, sp, (FL + CB_DER)
+    addi    a2, sp, (FL + CB_HASH)
     call    quic_der_sig_put
-    mv      s3, a0
+    ld      s3, (FL + CB_HASH)(sp)
 2:  /* SignedKey ::= SEQUENCE { publicKey OCTET STRING, signature OCTET STRING } */
     mv      a0, s1
     li      a1, 0x04
@@ -1534,10 +1545,12 @@ LOCAL_FUNCTION quic_cert_build
     addi    a1, sp, (FL + CB_HASH)
     addi    a2, sp, (FL + CB_SIG)
     CALL_GLOBAL crypto_p256_sign
-    sb      zero, (FL + CB_DER)(sp)
-    addi    a0, sp, (FL + CB_DER + 1)
-    addi    a1, sp, (FL + CB_SIG)
+    sb      zero, (FL + CB_DER + 7)(sp)
+    addi    a0, sp, (FL + CB_SIG)
+    addi    a1, sp, (FL + CB_DER + 8)
+    addi    a2, sp, (FL + CB_HASH)
     call    quic_der_sig_put
+    ld      a0, (FL + CB_HASH)(sp)
     addi    s4, a0, 1                       # the BIT STRING content
     /* Certificate ::= SEQUENCE { tbsCertificate, signatureAlgorithm, signatureValue } */
     mv      a0, s1
@@ -1548,7 +1561,7 @@ LOCAL_FUNCTION quic_cert_build
     li      a2, 12
     COPY_BYTES 0, CB_FRAME
     li      a1, 0x03
-    addi    a2, sp, (FL + CB_DER)
+    addi    a2, sp, (FL + CB_DER + 7)
     mv      a3, s4
     call    quic_der_wrap
     sub     a3, a0, s1

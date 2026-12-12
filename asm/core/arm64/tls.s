@@ -683,10 +683,15 @@ LOCAL_FUNCTION quic_cv_message
     strb    w9, [x21, #4]
     mov     w9, #0x03
     strb    w9, [x21, #5]
-    add     x0, x21, #8
-    add     x1, sp, #CV_SIG
+    add     x0, sp, #CV_SIG
+    add     x1, sp, #CV_MSG
+    add     x2, sp, #CV_HASH
     bl      quic_der_sig_put
-    mov     x23, x0
+    ldr     x23, [sp, #CV_HASH]
+    add     x0, x21, #8
+    add     x1, sp, #CV_MSG
+    mov     x2, x23
+    MOVE_BYTES_FORWARD
     lsr     x9, x23, #8
     strb    w9, [x21, #6]
     strb    w23, [x21, #7]

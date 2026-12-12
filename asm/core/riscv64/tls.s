@@ -693,10 +693,15 @@ LOCAL_FUNCTION quic_cv_message
     sb      t0, 4(s3)
     li      t0, 0x03
     sb      t0, 5(s3)
-    addi    a0, s3, 8
-    addi    a1, sp, (FL + CV_SIG)
+    addi    a0, sp, (FL + CV_SIG)
+    addi    a1, sp, (FL + CV_MSG)
+    addi    a2, sp, (FL + CV_HASH)
     call    quic_der_sig_put
-    mv      s5, a0
+    ld      s5, (FL + CV_HASH)(sp)
+    addi    a0, s3, 8
+    addi    a1, sp, (FL + CV_MSG)
+    mv      a2, s5
+    MOVE_BYTES_FORWARD
     srli    t0, s5, 8
     sb      t0, 6(s3)
     sb      s5, 7(s3)

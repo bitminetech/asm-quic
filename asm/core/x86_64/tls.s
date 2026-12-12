@@ -685,10 +685,15 @@ LOCAL_FUNCTION quic_cv_message
     movb    $15, (%r12)
     movb    $0x04, 4(%r12)                  /* ecdsa_secp256r1_sha256 */
     movb    $0x03, 5(%r12)
-    lea     8(%r12), %rdi
-    lea     (32 + CV_SIG)(%rsp), %rsi
+    lea     (32 + CV_SIG)(%rsp), %rdi
+    lea     (32 + CV_MSG)(%rsp), %rsi
+    lea     X23(%rsp), %rdx
     call    quic_der_sig_put
-    mov     %rax, X23(%rsp)
+    lea     8(%r12), %rdi
+    lea     (32 + CV_MSG)(%rsp), %rsi
+    mov     X23(%rsp), %rdx
+    MOVE_BYTES_FORWARD
+    mov     X23(%rsp), %rax
     mov     %rax, %rcx
     shr     $8, %rcx
     movb    %cl, 6(%r12)
