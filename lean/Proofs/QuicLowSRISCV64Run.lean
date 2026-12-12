@@ -11,23 +11,23 @@ open Sail.ConcurrencyInterfaceV1.PreSail
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 
+def fullRAM (_ : Nat) : Prop := True
+
 private theorem wordGrant {l s} (h : Loaded l s) {t : RAMMachine}
-    (f : ProtectedFrame (fun p => s.footprint p ∨
-      ∃ i < 32, p = (s.physicalAt (address s.buffer i)).toNat) s.machine t)
+    (f : ProtectedFrame fullRAM s.machine t)
     (i : Nat) (hi : i < 4) :
     ReadGrant s.mapping t (address s.buffer (8 * i)) 8 :=
-  grantFromFrame h.stableWord f ⟨⟨i, hi, rfl⟩, rfl, rfl⟩ (h.wordRead i hi)
+  grantFromFrame h.stableWord ⟨f.1, fun p _ => f.2 p trivial⟩ ⟨⟨i, hi, rfl⟩, rfl, rfl⟩ (h.wordRead i hi)
 
 private theorem wordAccess {l s} (h : Loaded l s) {t : RAMMachine}
-    (f : ProtectedFrame (fun p => s.footprint p ∨
-      ∃ i < 32, p = (s.physicalAt (address s.buffer i)).toNat) s.machine t)
+    (f : ProtectedFrame fullRAM s.machine t)
     (i : Nat) (hi : i < 4) (imm : BitVec 12)
     (off : sign_extend (m := 64) imm = BitVec.ofNat 64 (8 * i))
     (ptr : t.regs.get? .x10 = some s.buffer) :
     (vmem_read (r 10) (sign_extend (m := 64) imm) 8 (.Load .Data) false false false).run t =
       .ok (.Ok (mappedBytes s.mapping (s.buffer + sign_extend (m := 64) imm) 8)) t := by
   obtain ⟨⟨m, hm, mp⟩, user, mode, hmode⟩ := stagesRead h
-    ⟨f.1, fun p hp => f.2 p (.inl hp)⟩
+    ⟨f.1, fun p _ => f.2 p trivial⟩
   have grant := wordGrant h f i hi
   have a : (s.buffer + sign_extend (m := 64) imm).toNat % 8 = 0 := by
     have aligned : s.buffer.toNat % 8 = 0 := h.geometry.stateAligned
@@ -59,11 +59,8 @@ theorem regSetPCs (s : RAMMachine) (pc : Address) (q : Register)
 
 theorem readZero (t : RAMMachine) : (rX_bits (r 0)).run t = .ok 0 t := rfl
 
-def fullInput (s : Guest) (p : Nat) : Prop :=
-  s.footprint p ∨ ∃ i < 32, p = (s.physicalAt (address s.buffer i)).toNat
-
 private theorem stepPrefixWord {l s} (h : Loaded l s) {t : RAMMachine}
-    (f : ProtectedFrame (fullInput s) s.machine t)
+    (f : ProtectedFrame fullRAM s.machine t)
     (atBuffer : t.regs.get? .x10 = some s.buffer)
     (j : Nat) (hj : j < 4) {dst : BitVec 5} {reg : Register} (d : UsedReg dst reg)
     (pc : t.regs.get? .PC = some (address l.actualEntry (4 * j)))
@@ -74,10 +71,10 @@ private theorem stepPrefixWord {l s} (h : Loaded l s) {t : RAMMachine}
     Executes [⟨address l.actualEntry (4 * j), some (address s.buffer (8 * j), 8), none⟩] t
       (advance t reg (d.width.symm ▸ mappedBytes s.mapping (address s.buffer (8 * j)) 8)
         (address l.actualEntry (4 * j + 4))) := by
-  have staged := frame_trans f (frame_put (fullInput s) t .nextPC
+  have staged := frame_trans f (frame_put fullRAM t .nextPC
     (address l.actualEntry (4 * j + 4)) (by simp [ScratchRegister]))
   have read := wordAccess h staged j hj imm off (inStage _ _ _ _ (by decide) atBuffer)
-  have run := stepWordLoad h d ⟨f.1, fun p hp => f.2 p (.inl hp)⟩ member pc enc
+  have run := stepWordLoad h d ⟨f.1, fun p _ => f.2 p trivial⟩ member pc enc
     s.buffer (UsedReg.x10.read _ _ atBuffer) read
   rw [off] at run
   exact run
@@ -149,25 +146,25 @@ def inputOr (m : LinuxMapping) (buffer : Address) : Address :=
 
 private theorem stepOrAt {l s} (h : Loaded l s) {t : RAMMachine}
     {i : Nat} {src : BitVec 5} {reg : Register}
-    (d : UsedReg src reg) (f : ProtectedFrame (fullInput s) s.machine t)
+    (d : UsedReg src reg) (f : ProtectedFrame fullRAM s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (site : i ∈ sites)
     (enc : expandedAt i = some (4, .RTYPE (r src, r 11, r 11, .OR)))
     (x y : Address) (rx : t.regs.get? .x11 = some x)
     (ry : t.regs.get? reg = some (d.width.symm ▸ y)) :
     Executes [event l.actualEntry i] t (advance t .x11 (x ||| y) (address l.actualEntry (i + 4))) :=
-  stepRegister h UsedReg.x11 ⟨f.1, fun p hp => f.2 p (.inl hp)⟩ site pc enc x y (x ||| y)
+  stepRegister h UsedReg.x11 ⟨f.1, fun p _ => f.2 p trivial⟩ site pc enc x y (x ||| y)
     (stagedReg .x11 _ rx) (stagedReg d _ ry) rfl (.inr (.inr (.inl rfl)))
 
 theorem prefixRun {l s} (h : Loaded l s) :
     ∃ t, Executes (prefixEvents (key l s)) s.machine t ∧
-      ProtectedFrame (fullInput s) s.machine t ∧
+      ProtectedFrame fullRAM s.machine t ∧
       t.regs.get? .PC = some (address l.actualEntry 28) ∧
       t.regs.get? .x11 = some (inputOr s.mapping s.buffer) ∧
       t.regs.get? .x10 = some s.buffer := by
   have atEntry : s.machine.regs.get? .PC = some (address l.actualEntry 0) := by
     simpa [address] using h.atPC
-  have root := frame_refl (fullInput s) s.machine
+  have root := frame_refl fullRAM s.machine
 
   let w0 := mappedBytes s.mapping (address s.buffer 0) 8
   let t0 := advance s.machine .x11 w0 (address l.actualEntry 4)
@@ -175,7 +172,7 @@ theorem prefixRun {l s} (h : Loaded l s) :
       s.machine t0 :=
     stepPrefixWord h root h.atBuffer 0 (by decide) UsedReg.x11 atEntry
       (by decide) 0 rfl (by decide)
-  have f0 : ProtectedFrame (fullInput s) s.machine t0 := writeFrame root UsedReg.x11 w0 _
+  have f0 : ProtectedFrame fullRAM s.machine t0 := writeFrame root UsedReg.x11 w0 _
   have b0 : t0.regs.get? .x10 = some s.buffer :=
     (regAdvanceOther (r := .x11) (q := .x10) s.machine w0 (address l.actualEntry 4) (by decide) (by decide) (by decide)).trans h.atBuffer
   let w1 := mappedBytes s.mapping (address s.buffer 8) 8
@@ -184,7 +181,7 @@ theorem prefixRun {l s} (h : Loaded l s) :
       t0 t1 :=
     stepPrefixWord h f0 b0 1 (by decide) UsedReg.x12 (atAdvance _ _ _ _)
       (by decide) 8 rfl (by decide)
-  have f1 : ProtectedFrame (fullInput s) s.machine t1 := writeFrame f0 UsedReg.x12 w1 _
+  have f1 : ProtectedFrame fullRAM s.machine t1 := writeFrame f0 UsedReg.x12 w1 _
   have b1 : t1.regs.get? .x10 = some s.buffer :=
     (regAdvanceOther (r := .x12) (q := .x10) t0 w1 (address l.actualEntry 8) (by decide) (by decide) (by decide)).trans b0
   let w2 := mappedBytes s.mapping (address s.buffer 16) 8
@@ -193,7 +190,7 @@ theorem prefixRun {l s} (h : Loaded l s) :
       t1 t2 :=
     stepPrefixWord h f1 b1 2 (by decide) UsedReg.x13 (atAdvance _ _ _ _)
       (by decide) 16 rfl (by decide)
-  have f2 : ProtectedFrame (fullInput s) s.machine t2 := writeFrame f1 UsedReg.x13 w2 _
+  have f2 : ProtectedFrame fullRAM s.machine t2 := writeFrame f1 UsedReg.x13 w2 _
   have b2 : t2.regs.get? .x10 = some s.buffer :=
     (regAdvanceOther (r := .x13) (q := .x10) t1 w2 (address l.actualEntry 12) (by decide) (by decide) (by decide)).trans b1
   let w3 := mappedBytes s.mapping (address s.buffer 24) 8
@@ -202,7 +199,7 @@ theorem prefixRun {l s} (h : Loaded l s) :
       t2 t3 :=
     stepPrefixWord h f2 b2 3 (by decide) UsedReg.x14 (atAdvance _ _ _ _)
       (by decide) 24 rfl (by decide)
-  have f3 : ProtectedFrame (fullInput s) s.machine t3 := writeFrame f2 UsedReg.x14 w3 _
+  have f3 : ProtectedFrame fullRAM s.machine t3 := writeFrame f2 UsedReg.x14 w3 _
   have b3 : t3.regs.get? .x10 = some s.buffer :=
     (regAdvanceOther (r := .x14) (q := .x10) t2 w3 (address l.actualEntry 16) (by decide) (by decide) (by decide)).trans b2
   have x4 : t3.regs.get? .x11 = some w0 := (regAdvanceOther (r := .x14) (q := .x11) t2 w3 (address l.actualEntry 16) (by decide) (by decide) (by decide)) |>.trans (regAdvanceOther (r := .x13) (q := .x11) t1 w2 (address l.actualEntry 12) (by decide) (by decide) (by decide)) |>.trans (regAdvanceOther (r := .x12) (q := .x11) t0 w1 (address l.actualEntry 8) (by decide) (by decide) (by decide)) |>.trans (regAdvanceSame (r := .x11) s.machine w0 (address l.actualEntry 4) (by decide))
@@ -211,7 +208,7 @@ theorem prefixRun {l s} (h : Loaded l s) :
   let t4 := advance t3 .x11 v4 (address l.actualEntry 20)
   have run4 : Executes [event l.actualEntry 16] t3 t4 :=
     stepOrAt h UsedReg.x12 f3 (atAdvance _ _ _ _) (by decide) rfl w0 w1 x4 y4
-  have f4 : ProtectedFrame (fullInput s) s.machine t4 := writeFrame f3 UsedReg.x11 v4 _
+  have f4 : ProtectedFrame fullRAM s.machine t4 := writeFrame f3 UsedReg.x11 v4 _
   have b4 : t4.regs.get? .x10 = some s.buffer :=
     (regAdvanceOther (r := .x11) (q := .x10) t3 v4 (address l.actualEntry 20) (by decide) (by decide) (by decide)).trans b3
   have x5 : t4.regs.get? .x11 = some v4 := (regAdvanceSame (r := .x11) t3 v4 (address l.actualEntry 20) (by decide))
@@ -220,7 +217,7 @@ theorem prefixRun {l s} (h : Loaded l s) :
   let t5 := advance t4 .x11 v5 (address l.actualEntry 24)
   have run5 : Executes [event l.actualEntry 20] t4 t5 :=
     stepOrAt h UsedReg.x13 f4 (atAdvance _ _ _ _) (by decide) rfl v4 w2 x5 y5
-  have f5 : ProtectedFrame (fullInput s) s.machine t5 := writeFrame f4 UsedReg.x11 v5 _
+  have f5 : ProtectedFrame fullRAM s.machine t5 := writeFrame f4 UsedReg.x11 v5 _
   have b5 : t5.regs.get? .x10 = some s.buffer :=
     (regAdvanceOther (r := .x11) (q := .x10) t4 v5 (address l.actualEntry 24) (by decide) (by decide) (by decide)).trans b4
   have x6 : t5.regs.get? .x11 = some v5 := (regAdvanceSame (r := .x11) t4 v5 (address l.actualEntry 24) (by decide))
@@ -229,7 +226,7 @@ theorem prefixRun {l s} (h : Loaded l s) :
   let t6 := advance t5 .x11 v6 (address l.actualEntry 28)
   have run6 : Executes [event l.actualEntry 24] t5 t6 :=
     stepOrAt h UsedReg.x14 f5 (atAdvance _ _ _ _) (by decide) rfl v5 w3 x6 y6
-  have f6 : ProtectedFrame (fullInput s) s.machine t6 := writeFrame f5 UsedReg.x11 v6 _
+  have f6 : ProtectedFrame fullRAM s.machine t6 := writeFrame f5 UsedReg.x11 v6 _
   have b6 : t6.regs.get? .x10 = some s.buffer :=
     (regAdvanceOther (r := .x11) (q := .x10) t5 v6 (address l.actualEntry 28) (by decide) (by decide) (by decide)).trans b5
   refine ⟨t6, ?_, f6, atAdvance _ _ _ _, regAdvanceSame (r := .x11) t5 v6 (address l.actualEntry 28) (by decide), b6⟩
@@ -305,19 +302,19 @@ structure AtCompare (l : Quic.Put24.Contract.Load .linuxRV) (s : Guest) (t : RAM
   table : t.regs.get? .x11 = some (address l.actualEntry (halfOffset + c.strength))
   idx : t.regs.get? .x12 = some (BitVec.ofNat 64 i)
   size : t.regs.get? .x5 = some 32
-  frame : ProtectedFrame (fullInput s) s.machine t
+  frame : ProtectedFrame fullRAM s.machine t
 
 private theorem regStepAdd {l s} (h : Loaded l s) {t : RAMMachine} {i : Nat}
     {a b d : BitVec 5} {ra rb rd : Register}
     (dest : UsedReg d rd) (src1 : UsedReg a ra) (src2 : UsedReg b rb)
-    (f : ProtectedFrame (fullInput s) s.machine t)
+    (f : ProtectedFrame fullRAM s.machine t)
     (site : i ∈ sites) (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (enc : expandedAt i = some (4, .RTYPE (r b, r a, r d, .ADD)))
     (x y : Address) (rx : t.regs.get? ra = some (src1.width.symm ▸ x))
     (ry : t.regs.get? rb = some (src2.width.symm ▸ y)) :
     Executes [event l.actualEntry i] t
       (advance t rd (dest.width.symm ▸ (x + y)) (address l.actualEntry (i + 4))) :=
-  stepRegister h dest ⟨f.1, fun p hp => f.2 p (.inl hp)⟩ site pc enc x y (x + y)
+  stepRegister h dest ⟨f.1, fun p _ => f.2 p trivial⟩ site pc enc x y (x + y)
     (stagedReg src1 _ rx) (stagedReg src2 _ ry) rfl (.inl rfl)
 
 theorem inputAtKey {l s} (i : Nat) (hi : i < 32) :
@@ -345,7 +342,7 @@ theorem compareBoundsBranch {l s t c i} (h : Loaded l s)
     | half => exact ⟨132, rfl, nextAddress _ 48 132⟩
     | order => exact ⟨92, rfl, nextAddress _ 96 92⟩
   obtain ⟨delta, encoding, target⟩ := eq
-  have run := stepBranch h ⟨current.frame.1, fun p hp => current.frame.2 p (.inl hp)⟩ member current.atPC
+  have run := stepBranch h ⟨current.frame.1, fun p _ => current.frame.2 p trivial⟩ member current.atPC
     encoding dest target 32 (BitVec.ofNat 64 i) (stagedReg .x5 _ current.size)
     (stagedReg .x12 _ current.idx) (decide (i = 32)) cond
   simpa only [decide_eq_true_eq, apply_ite (address l.actualEntry)] using run
@@ -361,7 +358,7 @@ private theorem compareAccesses {l s} (h : Loaded l s) {t : RAMMachine} {c : Com
       u.regs.get? .x5 = some 32 ∧
       u.regs.get? .x13 = some ((before s (address s.buffer i)).zeroExtend 64) ∧
       u.regs.get? .x14 = some ((c.table i).zeroExtend 64) ∧
-      ProtectedFrame (fullInput s) s.machine u := by
+      ProtectedFrame fullRAM s.machine u := by
   let base := l.actualEntry
   let p0 := address base (c.head + 4)
   let p1 := address base (c.head + 8)
@@ -382,15 +379,15 @@ private theorem compareAccesses {l s} (h : Loaded l s) {t : RAMMachine} {c : Com
   have noEnd : i ≠ 32 := by omega
   have r0 : Executes [event base c.head] t t0 := by
     simpa only [noEnd, if_false] using compareBoundsBranch h start (by omega)
-  have f0 : ProtectedFrame (fullInput s) s.machine t0 :=
+  have f0 : ProtectedFrame fullRAM s.machine t0 :=
     frame_trans start.frame (frameSetPCs _ _ _)
-  have f1 : ProtectedFrame (fullInput s) s.machine t1 :=
+  have f1 : ProtectedFrame fullRAM s.machine t1 :=
     writeFrame f0 UsedReg.x16 a p1
-  have f2 : ProtectedFrame (fullInput s) s.machine t2 :=
+  have f2 : ProtectedFrame fullRAM s.machine t2 :=
     writeFrame f1 UsedReg.x13 b p2
-  have f3 : ProtectedFrame (fullInput s) s.machine t3 :=
+  have f3 : ProtectedFrame fullRAM s.machine t3 :=
     writeFrame f2 UsedReg.x16 d p3
-  have f4 : ProtectedFrame (fullInput s) s.machine t4 :=
+  have f4 : ProtectedFrame fullRAM s.machine t4 :=
     writeFrame f3 UsedReg.x14 e p4
   have r1 : Executes [event base (c.head + 4)] t0 t1 :=
     regStepAdd h .x16 .x10 .x12 f0 (by cases c <;> decide) (atSetPCs _ _)
@@ -398,8 +395,8 @@ private theorem compareAccesses {l s} (h : Loaded l s) {t : RAMMachine} {c : Com
       ((regSetPCs t p0 .x10 (by decide) (by decide)).trans start.buf)
       ((regSetPCs t p0 .x12 (by decide) (by decide)).trans start.idx)
   have r2 : Executes [⟨address base (c.head + 8), some (a, 1), none⟩] t1 t2 :=
-    stepInputByte h ⟨f1.1, fun p hp => f1.2 p (.inl hp)⟩ i hi
-      (f1.2 _ (.inr ⟨i, hi, rfl⟩)) .x16 .x13
+    stepInputByte h ⟨f1.1, fun p _ => f1.2 p trivial⟩ i hi
+      (f1.2 _ trivial) .x16 .x13
       (regAdvanceSame (r := .x16) t0 a p1 (by decide)) (atAdvance _ _ _ _)
       (by cases c <;> decide) (by cases c <;> rfl)
   have preserved {q : Register} {v : RegisterType q}
@@ -417,7 +414,7 @@ private theorem compareAccesses {l s} (h : Loaded l s) {t : RAMMachine} {c : Com
     rw [show table + j = d from nextAddress _ _ _] at step
     simpa [t3, p3, Nat.add_assoc] using step
   have r4 : Executes [⟨address base (c.head + 16), some (d, 1), none⟩] t3 t4 := by
-    have run := stepTableByte h ⟨f3.1, fun p hp => f3.2 p (.inl hp)⟩
+    have run := stepTableByte h ⟨f3.1, fun p _ => f3.2 p trivial⟩
       (c.strength + i) (comparisonIndex c i hi) (j := c.head + 16) UsedReg.x16 UsedReg.x14
       (by simpa only [t3, d, Nat.add_assoc] using regAdvanceSame (r := .x16) t2 d p3 (by decide))
       (atAdvance _ _ _ _) (by cases c <;> decide) (by cases c <;> rfl)
@@ -453,7 +450,7 @@ theorem compareLoopRound {l s t c i} (h : Loaded l s) (hi : i < 32)
     let p := key l s
     let b := p.bytes.toList[i]!.toBitVec
     let d := c.table i
-    ∃ u, ProtectedFrame (fullInput s) s.machine u ∧
+    ∃ u, ProtectedFrame fullRAM s.machine u ∧
       u.regs.get? .x10 = some s.buffer ∧
       u.regs.get? .x11 = some (address l.actualEntry (halfOffset + c.strength)) ∧
       u.regs.get? .x5 = some 32 ∧
@@ -478,7 +475,7 @@ theorem compareLoopRound {l s t c i} (h : Loaded l s) (hi : i < 32)
     | half => exact ⟨16, rfl, nextAddress _ 68 16⟩
     | order => exact ⟨72, rfl, nextAddress _ 116 72⟩
   obtain ⟨offGt, insGt, targetGt⟩ := destGt
-  have gt := stepBranch h ⟨fr.1, fun p hp => fr.2 p (.inl hp)⟩
+  have gt := stepBranch h ⟨fr.1, fun p _ => fr.2 p trivial⟩
     (by cases c <;> decide) pc insGt (by cases c <;> decide) targetGt
     (b.zeroExtend 64) (d.zeroExtend 64) (stagedReg .x13 _ rb) (stagedReg .x14 _ constant)
     (d.ult b) (unsignedCondition d b)
@@ -498,7 +495,7 @@ theorem compareLoopRound {l s t c i} (h : Loaded l s) (hi : i < 32)
     simp only [Bool.false_eq_true, if_false]
     let p5 := address base (c.head + 24)
     let u5 := setPCs u p5
-    have f5 : ProtectedFrame (fullInput s) s.machine u5 := frame_trans fr (frameSetPCs _ _ _)
+    have f5 : ProtectedFrame fullRAM s.machine u5 := frame_trans fr (frameSetPCs _ _ _)
     have keep5 {q : Register} {x : RegisterType q}
         (hn : q ≠ .nextPC) (hp : q ≠ .PC) (read : u.regs.get? q = some x) :
         u5.regs.get? q = some x :=
@@ -510,7 +507,7 @@ theorem compareLoopRound {l s t c i} (h : Loaded l s) (hi : i < 32)
       | half => exact ⟨108, rfl, nextAddress _ 72 108⟩
       | order => exact ⟨12, rfl, nextAddress _ 120 12⟩
     obtain ⟨offLt, insLt, targetLt⟩ := destLt
-    have lt := stepBranch h ⟨f5.1, fun p hp => f5.2 p (.inl hp)⟩
+    have lt := stepBranch h ⟨f5.1, fun p _ => f5.2 p trivial⟩
       (by cases c <;> decide) (atSetPCs u p5) insLt (by cases c <;> decide) targetLt
       (d.zeroExtend 64) (b.zeroExtend 64)
       (stagedReg .x14 _ (keep5 (by decide) (by decide) constant))
@@ -534,10 +531,10 @@ theorem compareLoopRound {l s t c i} (h : Loaded l s) (hi : i < 32)
       let p7 := address base (c.head + 32)
       let u6 := setPCs u5 p6
       let u7 := advance u6 .x12 (BitVec.ofNat 64 (i + 1)) p7
-      have f6 : ProtectedFrame (fullInput s) s.machine u6 := frame_trans f5 (frameSetPCs _ _ _)
-      have f7 : ProtectedFrame (fullInput s) s.machine u7 := writeFrame f6 UsedReg.x12 _ _
+      have f6 : ProtectedFrame fullRAM s.machine u6 := frame_trans f5 (frameSetPCs _ _ _)
+      have f7 : ProtectedFrame fullRAM s.machine u7 := writeFrame f6 UsedReg.x12 _ _
       have next : Executes [event base (c.head + 28)] u6 u7 := by
-        have v := stepAdd h UsedReg.x12 ⟨f6.1, fun p hp => f6.2 p (.inl hp)⟩
+        have v := stepAdd h UsedReg.x12 ⟨f6.1, fun p _ => f6.2 p trivial⟩
           (i := c.head + 28) (by cases c <;> decide) (atSetPCs u5 p6)
           (imm := 1) (src := 12) (by cases c <;> rfl) (BitVec.ofNat 64 i)
           (stagedReg .x12 _ ((regSetPCs u5 p6 .x12 (by decide) (by decide)).trans
@@ -555,17 +552,17 @@ theorem compareLoopRound {l s t c i} (h : Loaded l s) (hi : i < 32)
       | half =>
         let u8 := setPCs u7 (address base 44)
         let u9 := advance u8 .x5 32 (address base 48)
-        have f8 : ProtectedFrame (fullInput s) s.machine u8 := frame_trans f7 (frameSetPCs _ _ _)
-        have f9 : ProtectedFrame (fullInput s) s.machine u9 := writeFrame f8 UsedReg.x5 32 _
+        have f8 : ProtectedFrame fullRAM s.machine u8 := frame_trans f7 (frameSetPCs _ _ _)
+        have f9 : ProtectedFrame fullRAM s.machine u9 := writeFrame f8 UsedReg.x5 32 _
         have target : address base 80 + sign_extend (m := 64) (-36#21) = address base 44 := by
           change (base + 80#64) + (-36#64) = base + 44#64
           simp only [BitVec.add_assoc]
           rw [show 80#64 + (-36#64) = 44#64 by decide]
         have loop : Executes [event base 80] u7 u8 :=
-          stepJump h ⟨f7.1, fun p hp => f7.2 p (.inl hp)⟩
+          stepJump h ⟨f7.1, fun p _ => f7.2 p trivial⟩
             (by decide) (by decide) rfl (atAdvance _ _ _ _) target
         have reset : Executes [event base 44] u8 u9 :=
-          stepAdd h UsedReg.x5 ⟨f8.1, fun p hp => f8.2 p (.inl hp)⟩
+          stepAdd h UsedReg.x5 ⟨f8.1, fun p _ => f8.2 p trivial⟩
             (by decide) (atSetPCs _ _) rfl 0 (readZero _)
         have keep {q : Register} {x : RegisterType q} (hn : q ≠ .nextPC)
             (hp : q ≠ .PC) (hx : q ≠ .x5) (read : u7.regs.get? q = some x) :
@@ -582,13 +579,13 @@ theorem compareLoopRound {l s t c i} (h : Loaded l s) (hi : i < 32)
         simpa [cmpMore, Comparison.head, List.append_assoc] using common.append (loop.append reset)
       | order =>
         let u8 := setPCs u7 (address base 96)
-        have f8 : ProtectedFrame (fullInput s) s.machine u8 := frame_trans f7 (frameSetPCs _ _ _)
+        have f8 : ProtectedFrame fullRAM s.machine u8 := frame_trans f7 (frameSetPCs _ _ _)
         have target : address base 128 + sign_extend (m := 64) (-32#21) = address base 96 := by
           change (base + 128#64) + (-32#64) = base + 96#64
           simp only [BitVec.add_assoc]
           rw [show 128#64 + (-32#64) = 96#64 by decide]
         have loop : Executes [event base 128] u7 u8 :=
-          stepJump h ⟨f7.1, fun p hp => f7.2 p (.inl hp)⟩
+          stepJump h ⟨f7.1, fun p _ => f7.2 p trivial⟩
             (by decide) (by decide) rfl (atAdvance _ _ _ _) target
         have keep {q : Register} {x : RegisterType q} (hn : q ≠ .nextPC)
             (hp : q ≠ .PC) (read : u7.regs.get? q = some x) :
