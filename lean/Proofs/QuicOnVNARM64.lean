@@ -1,0 +1,1204 @@
+import Expected.QuicOnVNARM64
+import Proofs.QuicOnVNReference
+import Std.Tactic.BVDecide
+
+namespace Quic.OnVN.ARM64
+
+open Arm64 Quic.Baseline
+open Quic.Put24.Contract (Fits)
+
+abbrev g (n : BitVec 5) : Reg := .gpr n
+
+def instructions : List Instr :=
+  [.ldr .W64 .X64 false (g 2) (.Offset (g 2) 0),
+   .cbz .W64 false (g 2) 124,
+   .logicalImm .W64 .ANDS .xzr (g 2) 3,
+   .bCond .NE 116,
+   .ldr .W64 .X64 false (g 3) (.Offset (g 1) 16),
+   .cbz .W64 true (g 3) 108,
+   .ldr .W64 .X64 false (g 3) (.Offset (g 1) 8),
+   .addSubImm .W64 .SUBS .xzr (g 3) 1 false,
+   .bCond .NE 96,
+   .ldr .W64 .X64 false (g 4) (.Offset (g 1) 72),
+   .logicalImm .W64 .ANDS .xzr (g 4) 6144,
+   .bCond .NE 84,
+   .moveWide .W32 .MOVZ (g 5) 256 16,
+   .ldr .W32 .W32 false (g 3) (.Offset (g 0) 0),
+   .addSubShift .W32 .SUBS .xzr (g 3) (g 5) .LSL 0,
+   .bCond .EQ 68,
+   .addSubImm .W64 .ADD (g 0) (g 0) 4 false,
+   .addSubImm .W64 .SUBS (g 2) (g 2) 4 false,
+   .bCond .NE (-20),
+   .logicalImm .W64 .ORR (g 4) (g 4) 4,
+   .logicalImm .W64 .AND (g 4) (g 4) (~~~512),
+   .str .X64 (g 4) (.Offset (g 1) 72),
+   .moveWide .W64 .MOVZ (g 3) 4 0,
+   .str .X64 (g 3) (.Offset (g 1) 8),
+   .str .X64 .xzr (.Offset (g 1) 80),
+   .moveWide .W64 .MOVZ (g 3) 7 0,
+   .str .X64 (g 3) (.Offset (g 1) 88),
+   .str .X64 .xzr (.Offset (g 1) 2296),
+   .moveWide .W64 .MOVN (g 3) 0 0,
+   .str .X64 (g 3) (.Offset (g 1) 2304),
+   .str .X64 .xzr (.Offset (g 1) 2336),
+   .str .X64 (g 3) (.Offset (g 1) 2344),
+   .moveWide .W64 .MOVZ (g 0) 0 0,
+   .ret (g 30)]
+
+theorem decodeImage : words.map decode = instructions.map some := by
+  decide +kernel
+
+theorem fetchImage (h : Image base m) (i : Fin words.length) :
+    (program base).fetchMem m (site base i.val) = some instructions[i.val] := by
+  obtain ⟨aligned, executable, word⟩ := h i
+  have atSite := congrArg (fun xs : List (Option Instr) => xs[i.val]?) decodeImage
+  dsimp only at atSite
+  rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
+    List.getElem?_eq_getElem (show i.val < instructions.length from i.isLt)] at atSite
+  have parsed := Option.some.inj atSite
+  unfold Program.fetchMem
+  change (if false then none else if _ then none else if !_ then none else _) = _
+  simp only [Bool.false_eq_true, if_false, aligned, executable, Bool.not_true, word, parsed]
+  rfl
+
+theorem deterministic (a : Steps base resume s xs t) (b : Steps base resume s ys u) :
+    xs = ys ∧ t = u := by
+  induction a generalizing ys u with
+  | returned _ reached =>
+    cases b with
+    | returned => exact ⟨rfl, rfl⟩
+    | step h => exact (h reached).elim
+  | step h _ fetch _ ih =>
+    cases b with
+    | returned _ reached => exact (h reached).elim
+    | step _ _ fetch' rest =>
+      cases Option.some.inj (fetch.symm.trans fetch')
+      rcases ih rest with ⟨rfl, rfl⟩
+      exact ⟨rfl, rfl⟩
+
+theorem ordinary (h : Steps base resume s trace t) :
+    ∀ e ∈ trace, e.fetch.kind = .fetch := by
+  induction h with
+  | returned => simp
+  | @step _ _ i _ _ _ _ _ ih =>
+    intro e he
+    rcases List.mem_cons.mp he with rfl | tail
+    · cases i <;> rfl
+    · exact ih e tail
+
+private theorem stepAt (i : Fin words.length) (pc : s.pc = site base i.val)
+    (away : s.pc ≠ resume) (live : s.status = .Running) (loaded : Image base s.mem)
+    {rest : List Observation} {next t : State}
+    (executed : (program base).evalInst instructions[i.val] s = next)
+    (h : Steps base resume next rest t) :
+    Steps base resume s (observe instructions[i.val] s :: rest) t := by
+  have fetched := fetchImage loaded i
+  rw [← pc] at fetched
+  apply Steps.step away live fetched
+  simpa only [executed] using h
+
+private theorem site_no_wrap (h : (Region.mk base n).Valid) (hi : i < n) :
+    (atOffset base i).toNat = base.toNat + i := by
+  have bound : base.toNat + i < 2^64 := by unfold Region.Valid at h; dsimp at h; omega
+  have small : i < 2^64 := by omega
+  simp [atOffset, BitVec.toNat_add, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt bound]
+
+private theorem siteNotReturn {os : OS} {l : Quic.Put24.Contract.Load os.profile}
+    (h : Loaded os l s) {i : Nat} (hi : i < 34) :
+    site l.actualEntry i ≠ returnAddress l := by
+  intro reached
+  apply h.geometry.resume
+  change (code os.profile (key l s)).Contains (returnAddress l)
+  rw [← reached]
+  have hc := h.geometry.valid (code os.profile (key l s)) (by simp [sharedLoans])
+  have hn : 4 * i < codeLength os.profile := by
+    cases os <;> change 4 * i < 136 <;> omega
+  have arith := site_no_wrap (by exact hc) hn
+  change (atOffset l.actualEntry (4*i)).toNat = l.actualEntry.toNat + 4*i at arith
+  change l.actualEntry.toNat ≤ (atOffset l.actualEntry (4*i)).toNat ∧
+    (atOffset l.actualEntry (4*i)).toNat < l.actualEntry.toNat + codeLength os.profile
+  rw [arith]
+  omega
+
+private theorem finish (i : Fin words.length) (pc : s.pc = site base i.val)
+    (away : ∀ j < 34, site base j ≠ resume)
+    (atReturn : i.val = 32)
+    (h : Image base s.mem) (live : s.status = .Running)
+    (link : reg s 30 = resume) :
+    ∃ t, Steps base resume s [⟨⟨.fetch, site base 32, 4⟩, none, none⟩,
+        ⟨⟨.fetch, site base 33, 4⟩, none, none⟩] t ∧
+      reg t 0 = 0 ∧ t.pc = resume ∧ t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp := by
+  have eq : i = ⟨32, by decide⟩ := Fin.ext atReturn
+  subst i
+  let next := (s.writeReg64 (g 0) 0).setPC (site base 33)
+  have mov : (program base).evalInst instructions[32] s = next := by
+    simp [instructions, Program.evalInst, execInstWithSvc, execMoveWide, next,
+      State.advancePC, State.setPC, State.writeReg, State.writeReg64, g, pc, site, atOffset, BitVec.add_assoc]
+  have ret : (program base).evalInst instructions[33] next = next.setPC resume := by
+    simp [instructions, Program.evalInst, execInstWithSvc, next, State.setPC, State.writeReg64,
+      State.readReg64, RegFile.read, RegFile.write, g]
+    exact link
+  refine ⟨next.setPC resume, ?_, ?_, rfl, rfl, rfl, rfl⟩
+  · have first : observe instructions[32] s = ⟨⟨.fetch, site base 32, 4⟩, none, none⟩ := by
+      simpa only [observe, instructions, List.getElem_cons_succ, List.getElem_cons_zero] using
+        congrArg (fun a => (⟨⟨.fetch, a, 4⟩, none, none⟩ : Observation)) pc
+    rw [← first]
+    have second : observe instructions[33] next = ⟨⟨.fetch, site base 33, 4⟩, none, none⟩ := rfl
+    rw [← second]
+    apply stepAt ⟨32, by decide⟩ pc (pc ▸ away 32 (by decide)) live h mov
+    apply stepAt (s := next) ⟨33, by decide⟩ rfl (away 33 (by decide)) live h ret
+    exact Steps.returned _ rfl
+  · rfl
+
+private theorem load64 (readable : s.mem.canRead (reg s src + off) 8 = true) :
+    (program base).evalInst (.ldr .W64 .X64 false (g dst) (.Offset (g src) off)) s =
+      (s.writeReg64 (g dst) (s.mem.read64 (reg s src + off))).setPC (s.pc + 4) := by
+  have readable' : s.mem.canRead ((if src = 31#5 then 0#64 else s.regs.read src) + off) 8 = true := by
+    simpa [State.readReg64] using readable
+  simp [Program.evalInst, execInstWithSvc, execLdr, checkAddrSPAligned, checkRegSPAligned,
+    AddrMode.baseReg, evalAddrMode, Memory.readSized, State.readReg64, State.writeReg64,
+    State.writeReg, State.advancePC, State.setPC, readable', g]
+
+private theorem cbZero (s : State) (off : Word) (src : BitVec 5) :
+    (program base).evalInst (.cbz .W64 false (g src) off) s =
+      s.setPC (if reg s src = 0 then s.pc + off else s.pc + 4) := by
+  by_cases h : reg s src = 0#64 <;>
+    simp [Program.evalInst, execInstWithSvc, State.readReg, State.advancePC, State.setPC, g, h]
+
+private def readTrace (base : Word) (n : Nat) (addr : Word) (w : Nat) : Observation :=
+  ⟨⟨.fetch, site base n, 4⟩, some (addr,w), none⟩
+
+private def plain (base : Word) (n : Nat) : Observation :=
+  ⟨⟨.fetch, site base n, 4⟩, none, none⟩
+
+theorem emptyList (h : Loaded os l s) (lengthZero : s.mem.read64 (reg s 2) = 0) :
+    ∃ t, Steps l.actualEntry (returnAddress l) s
+      [readTrace l.actualEntry 0 (reg s 2) 8, plain l.actualEntry 1,
+       plain l.actualEntry 32, plain l.actualEntry 33] t ∧
+      reg t 0 = 0 ∧ t.pc = returnAddress l ∧ t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp := by
+  let base := l.actualEntry
+  let resume := returnAddress l
+  have away (i : Nat) (hi : i < 34) : site base i ≠ resume := siteNotReturn h hi
+  let readState := (s.writeReg64 (g 2) 0).setPC (site base 1)
+  let finishState := readState.setPC (site base 32)
+  have pc : s.pc = site base 0 := by simpa [base, site, atOffset] using h.pc
+  have read : (program base).evalInst instructions[0] s = readState := by
+    have hr : s.mem.canRead (reg s 2 + 0) 8 = true := by simpa using h.countRead
+    rw [show instructions[0] = .ldr .W64 .X64 false (g 2) (.Offset (g 2) 0) from rfl,
+      load64 hr]
+    change (s.writeReg64 (g 2) (s.mem.read64 (reg s 2 + 0))).setPC (s.pc + 4) = _
+    have value : s.mem.read64 (reg s 2 + 0) = 0 := by simpa using lengthZero
+    rw [value]
+    simp [readState, pc, site, atOffset]
+  have branch : (program base).evalInst instructions[1] readState = finishState := by
+    rw [show instructions[1] = .cbz .W64 false (g 2) 124 from rfl, cbZero]
+    simp [readState, finishState, State.writeReg64, State.readReg64, State.setPC,
+      RegFile.write, RegFile.read, site, atOffset, BitVec.add_assoc]
+  have link : reg finishState 30 = resume := by
+    simpa [finishState, readState, State.writeReg64, State.readReg64, State.setPC,
+      RegFile.write, RegFile.read, g] using h.link
+  obtain ⟨t, steps, result⟩ := finish ⟨32, by decide⟩ rfl away rfl (by exact h.image)
+    (by exact h.live) link
+  refine ⟨t, ?_, result⟩
+  have ev0 : observe instructions[0] s = readTrace base 0 (reg s 2) 8 := by
+    simp [observe, instructions, pc, readTrace, evalAddrMode, g]
+  rw [← ev0]
+  have ev1 : observe instructions[1] readState = plain base 1 := rfl
+  rw [← ev1]
+  apply stepAt ⟨0, by decide⟩ pc (pc ▸ away 0 (by decide)) h.live h.image read
+  exact stepAt (s := readState) ⟨1, by decide⟩ rfl (away 1 (by decide)) h.live h.image branch steps
+
+private theorem addSubValue64 (x y : Word) :
+    (AddWithCarry64 x (~~~y) true).1 = x - y := by
+  simp [AddWithCarry64, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
+  calc
+    1#64 + (~~~y + x) = (1#64 + ~~~y) + x := (BitVec.add_assoc _ _ _).symm
+    _ = x + (1#64 + ~~~y) := BitVec.add_comm _ _
+    _ = x + (~~~y + 1#64) := congrArg (fun w => x + w) (BitVec.add_comm _ _)
+
+private theorem addSubValue32 (x y : BitVec 32) :
+    (AddWithCarry32 x (~~~y) true).1 = x - y := by
+  simp [AddWithCarry32, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
+  calc
+    1#32 + (~~~y + x) = (1#32 + ~~~y) + x := (BitVec.add_assoc _ _ _).symm
+    _ = x + (1#32 + ~~~y) := BitVec.add_comm _ _
+    _ = x + (~~~y + 1#32) := congrArg (fun w => x + w) (BitVec.add_comm _ _)
+
+private theorem cmpZero64 (x y : Word) :
+    (AddWithCarry64 x (~~~y) true).2.z = (x == y) := by
+  change ((AddWithCarry64 x (~~~y) true).1 == 0) = _
+  rw [addSubValue64]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq]
+  bv_omega
+
+private theorem cmpZero32 (x y : BitVec 32) :
+    (AddWithCarry32 x (~~~y) true).2.z = (x == y) := by
+  change ((AddWithCarry32 x (~~~y) true).1 == 0) = _
+  rw [addSubValue32]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq]
+  bv_omega
+
+theorem readOne (m : Memory) (a : Word) :
+    (m.read32 a == 0x01000000#32) =
+      versionOne (UInt8.ofBitVec (m.read8 a)) (UInt8.ofBitVec (m.read8 (a + 1)))
+        (UInt8.ofBitVec (m.read8 (a + 2))) (UInt8.ofBitVec (m.read8 (a + 3))) := by
+  simp only [Memory.read32, BitVec.add_zero, versionOne]
+  generalize m.read8 a = b0
+  generalize m.read8 (a + 1) = b1
+  generalize m.read8 (a + 2) = b2
+  generalize m.read8 (a + 3) = b3
+  apply Bool.eq_iff_iff.mpr
+  simp only [Bool.and_eq_true, beq_iff_eq]
+  change b3 ++ b2 ++ b1 ++ b0 = 0x01000000#32 ↔
+    ((UInt8.ofBitVec b0 = UInt8.ofBitVec 0#8 ∧ UInt8.ofBitVec b1 = UInt8.ofBitVec 0#8) ∧
+    UInt8.ofBitVec b2 = UInt8.ofBitVec 0#8) ∧ UInt8.ofBitVec b3 = UInt8.ofBitVec 1#8
+  have inject (u v : BitVec 8) : UInt8.ofBitVec u = UInt8.ofBitVec v ↔ u = v :=
+    ⟨fun h => congrArg UInt8.toBitVec h, fun h => congrArg UInt8.ofBitVec h⟩
+  simp only [inject]
+  bv_decide
+
+private theorem load32 (readable : s.mem.canRead (reg s 0) 4 = true) :
+    (program base).evalInst instructions[13] s =
+      (s.writeReg64 (g 3) ((s.mem.read32 (reg s 0)).zeroExtend 64)).setPC (s.pc + 4) := by
+  have r : s.mem.canRead (s.regs.read 0#5) 4 = true := readable
+  simp [instructions, Program.evalInst, execInstWithSvc, execLdr, checkAddrSPAligned,
+    checkRegSPAligned, AddrMode.baseReg, evalAddrMode, Memory.readSized, State.readReg64,
+    State.writeReg64, State.writeReg, State.advancePC, State.setPC, r, g]
+
+private theorem increment (x : Word) : (AddWithCarry64 x 4#64 false).1 = x + 4#64 := by
+  apply BitVec.eq_of_toNat_eq
+  simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
+    Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
+
+private def testPS (s : State) : PState :=
+  (AddWithCarry32 (s.mem.read32 (reg s 0)) (~~~0x01000000) true).2
+
+private def loadedVersion (base : Word) (s : State) : State :=
+  (s.writeReg64 (g 3) ((s.mem.read32 (reg s 0)).zeroExtend 64)).setPC (site base 14)
+
+private def comparedVersion (base : Word) (s : State) : State :=
+  ((loadedVersion base s).setPState (testPS s)).setPC (site base 15)
+
+private def isMatch (s : State) : Bool := s.mem.read32 (reg s 0) == 0x01000000#32
+
+private def scanResult (base : Word) (s : State) : State :=
+  let cmp := comparedVersion base s
+  if isMatch s then cmp.setPC (site base 32)
+  else
+    let advanced := cmp.writeReg64 (g 0) (reg s 0 + 4)
+    let countDown := advanced.writeReg64 (g 2) (reg s 2 - 4)
+    let flags := (AddWithCarry64 (reg s 2) (~~~4) true).2
+    (countDown.setPState flags).setPC (site base (if reg s 2 = 4 then 19 else 13))
+
+private def scanEvents (base : Word) (s : State) : List Observation :=
+  [readTrace base 13 (reg s 0) 4, plain base 14, plain base 15] ++
+  if isMatch s then [] else [plain base 16, plain base 17, plain base 18]
+
+set_option maxHeartbeats 2000000 in
+theorem scanChunk (pc : s.pc = site base 13) (live : s.status = .Running)
+    (h : Image base s.mem) (readable : s.mem.canRead (reg s 0) 4 = true)
+    (v1 : reg s 5 = 0x01000000#64)
+    (away : ∀ i < 34, site base i ≠ resume)
+    (tail : Steps base resume (scanResult base s) tr t) :
+    Steps base resume s (scanEvents base s ++ tr) t := by
+  have read : (program base).evalInst instructions[13] s = loadedVersion base s := by
+    rw [load32 readable, pc]
+    simp [loadedVersion, site, atOffset, BitVec.add_assoc]
+  have cmp : (program base).evalInst instructions[14] (loadedVersion base s) = comparedVersion base s := by
+    have fixed : s.regs.regs 5#5 = 0x01000000#64 := v1
+    simp [instructions, Program.evalInst, execInstWithSvc, execAddSubShift, evalAddSub,
+      State.readReg32, State.readReg64, State.readReg, State.setPC, State.setPState,
+      State.writeReg64, State.writeReg, State.advancePC, RegFile.read, RegFile.write,
+      loadedVersion, comparedVersion, testPS, shiftVal, shift32, g, fixed, site, atOffset,
+      BitVec.add_assoc]
+  have branch : (program base).evalInst instructions[15] (comparedVersion base s) =
+      (comparedVersion base s).setPC (site base (if isMatch s then 32 else 16)) := by
+    have z : (testPS s).z = isMatch s := cmpZero32 _ _
+    cases hm : isMatch s <;>
+      simp [instructions, Program.evalInst, execInstWithSvc, ConditionHolds, z, hm,
+        comparedVersion, State.setPC, State.setPState, State.advancePC, site, atOffset, BitVec.add_assoc]
+  have obs0 : observe instructions[13] s = readTrace base 13 (reg s 0) 4 := by
+    simp [observe, instructions, pc, readTrace, evalAddrMode]
+  have obs1 : observe instructions[14] (loadedVersion base s) = plain base 14 := rfl
+  have obs2 : observe instructions[15] (comparedVersion base s) = plain base 15 := rfl
+  unfold scanEvents
+  simp only [List.cons_append, List.nil_append]
+  rw [← obs0, ← obs1, ← obs2]
+  apply stepAt ⟨13, by decide⟩ pc (pc ▸ away 13 (by decide)) live h read
+  apply stepAt (s := loadedVersion base s) ⟨14, by decide⟩ rfl (away 14 (by decide)) live h cmp
+  apply stepAt (s := comparedVersion base s) ⟨15, by decide⟩ rfl (away 15 (by decide)) live h branch
+  cases hm : isMatch s with
+  | true =>
+    simpa only [hm, if_true, List.nil_append, scanResult] using tail
+  | false =>
+    simp only [Bool.false_eq_true, if_false]
+    let a := (comparedVersion base s).setPC (site base 16)
+    let b := ((comparedVersion base s).writeReg64 (g 0) (reg s 0 + 4)).setPC (site base 17)
+    let c := (((b.writeReg64 (g 2) (reg s 2 - 4)).setPState
+      (AddWithCarry64 (reg s 2) (~~~4) true).2)).setPC (site base 18)
+    have adv : (program base).evalInst instructions[16] a = b := by
+      simp [instructions, Program.evalInst, execInstWithSvc, execAddSubImm, evalAddSub, a, b,
+        loadedVersion, comparedVersion, State.writeReg64, State.writeReg, State.setPC,
+        State.setPState, State.readReg, State.readReg64, State.advancePC, RegFile.read,
+        RegFile.write, g, site, atOffset, increment, BitVec.add_assoc]
+    have dec : (program base).evalInst instructions[17] b = c := by
+      have sub (x : Word) : (AddWithCarry64 x 18446744073709551611#64 true).1 = x - 4#64 := addSubValue64 x 4
+      simp [instructions, Program.evalInst, execInstWithSvc, execAddSubImm, evalAddSub, b, c,
+        loadedVersion, comparedVersion, State.writeReg64, State.writeReg, State.setPC,
+        State.setPState, State.readReg, State.readReg64, State.advancePC, RegFile.read,
+        RegFile.write, g, site, atOffset, sub, BitVec.add_assoc]
+    have jump : (program base).evalInst instructions[18] c = scanResult base s := by
+      have z : c.pstate.z = (reg s 2#5 == 4#64) := cmpZero64 (reg s 2#5) 4#64
+      have cp : c.pc = site base 18 := rfl
+      have advance : c.advancePC = c.setPC (site base 19) := by
+        simp [State.advancePC, State.setPC, cp, site, atOffset, BitVec.add_assoc]
+      have back : c.pc + 18446744073709551596#64 = site base 13 := by
+        simp [cp, site, atOffset, BitVec.add_assoc]
+      have dest : scanResult base s = c.setPC (site base (if reg s 2#5 = 4#64 then 19 else 13)) := by
+        simp [scanResult, hm]
+        rfl
+      rw [dest]
+      by_cases done : reg s 2#5 = 4#64 <;>
+        simp [instructions, Program.evalInst, execInstWithSvc, ConditionHolds, z, done, advance, back]
+    change Steps base resume a (observe instructions[16] a :: observe instructions[17] b ::
+      observe instructions[18] c :: tr) t
+    exact stepAt (s := a) (next := b) ⟨16, by decide⟩ rfl (away 16 (by decide)) live h adv
+      (stepAt (s := b) (next := c) ⟨17, by decide⟩ rfl (away 17 (by decide)) live h dec
+        (stepAt (s := c) (next := scanResult base s) ⟨18, by decide⟩ rfl
+          (away 18 (by decide)) live h jump tail))
+
+private def readWire (s : State) (n : Nat) : List UInt8 :=
+  wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0) n
+
+private theorem scanResultMem (base : Word) (s : State) : (scanResult base s).mem = s.mem := by
+  unfold scanResult
+  split <;> rfl
+
+private theorem scanResultRegs (base : Word) (s : State) (hm : isMatch s = false) :
+    reg (scanResult base s) 0 = reg s 0 + 4 ∧ reg (scanResult base s) 2 = reg s 2 - 4 ∧
+    reg (scanResult base s) 5 = reg s 5 := by
+  simp [scanResult, hm, comparedVersion, loadedVersion, State.setPC, State.setPState,
+    State.writeReg64, State.readReg64, RegFile.read, RegFile.write]
+
+private theorem scanResultLive (base : Word) (s : State) :
+    (scanResult base s).status = s.status := by
+  unfold scanResult
+  split <;> rfl
+
+private theorem scanResultEq (base : Word) (s : State) (matchWord : isMatch s = true) :
+    (scanResult base s).pc = site base 32 := by
+  simp [scanResult, matchWord, State.setPC]
+
+private theorem scanResultNe (base : Word) (s : State) (matchWord : isMatch s = false) :
+    (scanResult base s).pc = site base (if reg s 2 = 4 then 19 else 13) := by
+  simp [scanResult, matchWord, State.setPC]
+
+private theorem readWireFour (s : State) (n : Nat) :
+    containsOne (readWire s (n + 4)) =
+      (isMatch s || containsOne
+        (wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0 + 4) n)) := by
+  unfold readWire
+  simp only [wireBytes, Function.comp_apply, containsOne.eq_1, BitVec.add_assoc]
+  change (versionOne _ (UInt8.ofBitVec (s.mem.read8 (reg s 0 + 1)))
+      (UInt8.ofBitVec (s.mem.read8 (reg s 0 + 2)))
+      (UInt8.ofBitVec (s.mem.read8 (reg s 0 + 3))) ||
+        containsOne (wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0 + 4) n)) = _
+  rw [← readOne]
+  rfl
+
+private def scanSchedule (base cursor : Word) : List UInt8 → List Observation
+  | a :: b :: c :: d :: rest =>
+    [readTrace base 13 cursor 4, plain base 14, plain base 15] ++
+      if versionOne a b c d then [] else
+      [plain base 16, plain base 17, plain base 18] ++ scanSchedule base (cursor+4) rest
+  | _ => []
+
+private theorem scanScheduleStep (base : Word) (s : State) (n : Nat) :
+    scanSchedule base (reg s 0) (readWire s (n+4)) = scanEvents base s ++
+      if isMatch s then [] else scanSchedule base (reg s 0 + 4)
+        (wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0 + 4) n) := by
+  unfold readWire
+  simp only [wireBytes, Function.comp_apply, scanSchedule.eq_1, BitVec.add_assoc]
+  change ([_,_,_] ++ if versionOne (UInt8.ofBitVec (s.mem.read8 (reg s 0)))
+        (UInt8.ofBitVec (s.mem.read8 (reg s 0+1)))
+        (UInt8.ofBitVec (s.mem.read8 (reg s 0+2)))
+        (UInt8.ofBitVec (s.mem.read8 (reg s 0+3))) then [] else
+      [_,_,_] ++ scanSchedule base (reg s 0+4)
+        (wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0+4) n)) = _
+  rw [← readOne]
+  change (_ ++ if isMatch s then [] else _ ++ _) = _
+  unfold scanEvents
+  cases isMatch s <;> simp
+
+private theorem scanResultFixed (base : Word) (s : State) :
+    reg (scanResult base s) 1 = reg s 1 ∧
+    reg (scanResult base s) 4 = reg s 4 ∧
+    reg (scanResult base s) 30 = reg s 30 ∧
+    (scanResult base s).sp = s.sp ∧ (scanResult base s).status = s.status := by
+  unfold scanResult
+  split <;> simp [comparedVersion, loadedVersion, State.setPC, State.setPState,
+    State.writeReg64, State.readReg64, RegFile.read, RegFile.write]
+
+set_option maxHeartbeats 2000000 in
+/-- Induct over whole readable four-byte elements, passing the current memory
+and cursor to each actual fetched iteration. -/
+theorem scanLoop {P : List Observation → State → Prop} (base resume : Word) (s : State) (n : Nat)
+    (count : (reg s 2).toNat = 4 * (n + 1))
+    (pc : s.pc = site base 13) (live : s.status = .Running)
+    (loaded : Image base s.mem)
+    (readable : ∀ k, k + 4 ≤ (reg s 2).toNat →
+      s.mem.canRead (atOffset (reg s 0) k) 4 = true)
+    (v1 : reg s 5 = 0x01000000#64)
+    (away : ∀ i < 34, site base i ≠ resume)
+    (post : ∀ last, last.mem = s.mem →
+      reg last 1 = reg s 1 → reg last 4 = reg s 4 → reg last 30 = reg s 30 →
+      last.sp = s.sp → last.status = s.status →
+      last.pc = site base (if containsOne (readWire s (4 * (n+1))) then 32 else 19) →
+      ∃ ev t, Steps base resume last ev t ∧ P ev t) :
+    ∃ ev t, Steps base resume s ev t ∧
+      ∃ scanned suffix, ev = scanned ++ suffix ∧ scanned.length ≤ 6 * (n+1) ∧
+        scanned = scanSchedule base (reg s 0) (readWire s (4*(n+1))) ∧ P suffix t := by
+  let next := scanResult base s
+  have memNext := scanResultMem base s
+  obtain ⟨connNext, flagsNext, linkNext, spNext, statusNext⟩ := scanResultFixed base s
+  have liveNext : next.status = .Running := (scanResultLive base s).trans live
+  have readNow : s.mem.canRead (reg s 0) 4 = true := by
+    simpa [atOffset] using readable 0 (by rw [count]; omega)
+  have schedule : scanSchedule base (reg s 0) (readWire s (4*(n+1))) = scanEvents base s ++
+      if isMatch s then [] else scanSchedule base (reg s 0+4)
+        (wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0+4) (4*n)) := by
+    rw [show 4*(n+1) = 4*n + 4 by omega]
+    exact scanScheduleStep base s (4*n)
+  have outEvent (suffix : List Observation) (t : State)
+      (steps : Steps base resume next suffix t) (res : P suffix t)
+      (final : scanEvents base s = scanSchedule base (reg s 0) (readWire s (4*(n+1)))) :
+      ∃ ev t, Steps base resume s ev t ∧
+        ∃ scanned suffix, ev = scanned ++ suffix ∧ scanned.length ≤ 6 * (n+1) ∧
+        scanned = scanSchedule base (reg s 0) (readWire s (4*(n+1))) ∧ P suffix t := by
+    refine ⟨scanEvents base s ++ suffix, t, scanChunk pc live loaded readNow v1 away steps,
+      scanEvents base s, suffix, rfl, ?_, final, res⟩
+    unfold scanEvents
+    split <;> simp <;> omega
+  have wireStep : containsOne (readWire s (4 * (n + 1))) =
+      (isMatch s || containsOne (wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0 + 4) (4*n))) := by
+    rw [show 4 * (n + 1) = 4*n + 4 by omega]
+    exact readWireFour s (4*n)
+  cases matchWord : isMatch s with
+  | true =>
+    have hit : containsOne (readWire s (4 * (n + 1))) = true := by simp [wireStep, matchWord]
+    obtain ⟨suffix,t,hs,hp⟩ := post next memNext connNext flagsNext linkNext spNext statusNext (by simpa [hit] using scanResultEq base s matchWord)
+    apply outEvent suffix t hs hp
+    rw [schedule, matchWord, if_pos rfl, List.append_nil]
+  | false =>
+    have rr := scanResultRegs base s matchWord
+    have cursor : reg next 0 = reg s 0 + 4 := rr.1
+    have length : reg next 2 = reg s 2 - 4 := rr.2.1
+    have nextNat : (reg next 2).toNat = 4 * n := by
+      rw [length, BitVec.toNat_sub]
+      have bound := (reg s 2).isLt
+      rw [count] at bound
+      change ((2^64 - 4) + (reg s 2).toNat) % 2^64 = _
+      rw [count]
+      omega
+    have wireNext : readWire next (4*n) =
+        wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0 + 4) (4*n) := by
+      unfold readWire
+      rw [show next.mem = s.mem from memNext, cursor]
+    have hit : containsOne (readWire s (4 * (n+1))) = containsOne (readWire next (4*n)) := by
+      rw [wireStep, matchWord, wireNext]
+      rfl
+    cases n with
+    | zero =>
+      have endCount : reg s 2#5 = 4#64 := BitVec.eq_of_toNat_eq (by exact count)
+      have lastPC : next.pc = site base 19 := by
+        have hpc := scanResultNe base s matchWord
+        rw [show reg s 2 = 4 from endCount] at hpc
+        exact hpc
+      have noHit : containsOne (readWire s (4 * (0+1))) = false := by rw [hit]; rfl
+      obtain ⟨suffix,t,hs,hp⟩ := post next memNext connNext flagsNext linkNext spNext statusNext
+        (by rw [noHit]; exact lastPC)
+      apply outEvent suffix t hs hp
+      rw [schedule, matchWord]
+      exact (List.append_nil _).symm
+    | succ n =>
+      have more : reg s 2 ≠ 4#64 := by
+        intro h
+        have z : (reg s 2).toNat = 4 := congrArg BitVec.toNat h
+        omega
+      have nextPC : next.pc = site base 13 := by
+        have hpc := scanResultNe base s matchWord
+        rw [if_neg (show reg s 2 ≠ 4 from more)] at hpc
+        exact hpc
+      have canRead (k : Nat) (hk : k+4 ≤ (reg next 2).toNat) :
+          next.mem.canRead (atOffset (reg next 0) k) 4 = true := by
+        rw [show next.mem = s.mem from memNext, cursor]
+        have same : atOffset (reg s 0 + 4) k = atOffset (reg s 0) (k+4) := by
+          simp [atOffset, BitVec.ofNat_add, BitVec.add_assoc, BitVec.add_comm (4#64)]
+        rw [same]
+        apply readable
+        rw [nextNat] at hk
+        omega
+      have postNext (last : State) (lastMem : last.mem = next.mem)
+          (lastConn : reg last 1 = reg next 1) (lastFlags : reg last 4 = reg next 4)
+          (lastLink : reg last 30 = reg next 30) (lastSP : last.sp = next.sp)
+          (lastStatus : last.status = next.status)
+          (lastPc : last.pc = site base (if containsOne (readWire next (4*(n+1))) then 32 else 19)) :
+          ∃ ev t, Steps base resume last ev t ∧ P ev t := by
+        apply post last (lastMem.trans memNext) (lastConn.trans connNext)
+          (lastFlags.trans flagsNext) (lastLink.trans linkNext) (lastSP.trans spNext)
+          (lastStatus.trans statusNext)
+        simpa only [hit] using lastPc
+      obtain ⟨ev, t, steps, pref, suffix, rfl, nsteps, sched, hp⟩ :=
+        scanLoop base resume next n nextNat nextPC liveNext (memNext.symm ▸ loaded)
+          canRead (rr.2.2.trans v1) away postNext
+      refine ⟨scanEvents base s ++ (pref ++ suffix), t, scanChunk pc live loaded readNow v1 away steps,
+        scanEvents base s ++ pref, suffix, (List.append_assoc _ _ _).symm, ?_, ?_, hp⟩
+      · simp [scanEvents, matchWord]
+        omega
+      · rw [schedule, sched, cursor, wireNext]
+        simp [matchWord]
+termination_by n
+
+private def controller (s : State) : Word := s.mem.read64 (atOffset (reg s 1) roleOffset)
+
+private def handshakeState (s : State) : Word := s.mem.read64 (atOffset (reg s 1) stateOffset)
+
+private def flagsWord (s : State) : Word := s.mem.read64 (atOffset (reg s 1) flagsOffset)
+
+private def countWord (s : State) : Word := s.mem.read64 (reg s 2)
+
+private def masked (x m : Word) : PState := ⟨(x &&& m).msb, (x &&& m) == 0, false, false⟩
+
+private def subFlags (x y : Word) : PState := (AddWithCarry64 x (~~~y) true).2
+
+private def preState (base : Word) (s : State) (i : Nat) : State :=
+  let a := if 1 ≤ i then s.writeReg64 (g 2) (countWord s) else s
+  let b := if 3 ≤ i then a.setPState (masked (countWord s) 3) else a
+  let c := if 5 ≤ i then b.writeReg64 (g 3) (controller s) else b
+  let d := if 7 ≤ i then c.writeReg64 (g 3) (handshakeState s) else c
+  let e := if 8 ≤ i then d.setPState (subFlags (handshakeState s) 1) else d
+  let f := if 10 ≤ i then e.writeReg64 (g 4) (flagsWord s) else e
+  let j := if 11 ≤ i then f.setPState (masked (flagsWord s) 6144) else f
+  let k := if 13 ≤ i then j.writeReg64 (g 5) 0x01000000 else j
+  k.setPC (site base i)
+
+private def preBranch (s : State) (i : Nat) : Bool :=
+  match i with
+  | 1 => countWord s == 0
+  | 3 => (countWord s &&& 3) != 0
+  | 5 => controller s != 0
+  | 8 => handshakeState s != 1
+  | 11 => (flagsWord s &&& 6144) != 0
+  | _ => false
+
+private def preEvent (base : Word) (s : State) (i : Nat) : Observation :=
+  match i with
+  | 0 => readTrace base 0 (reg s 2) 8
+  | 4 => readTrace base 4 (atOffset (reg s 1) roleOffset) 8
+  | 6 => readTrace base 6 (atOffset (reg s 1) stateOffset) 8
+  | 9 => readTrace base 9 (atOffset (reg s 1) flagsOffset) 8
+  | _ => plain base i
+
+private theorem prefixSites (i : Nat) (hi : i < 13) :
+    i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨
+    i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 := by omega
+
+set_option maxHeartbeats 2000000 in
+private theorem prefixStep {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s)
+    (i : Nat) (hi : i < 13) :
+    (program l.actualEntry).evalInst (instructions[i]'(by change i < 34; omega)) (preState l.actualEntry s i) =
+      if preBranch s i then (preState l.actualEntry s i).setPC (site l.actualEntry 32)
+      else preState l.actualEntry s (i+1) := by
+  have rd0 : s.mem.canRead (s.regs.regs 2#5) 8 = true := h.countRead
+  have rd4 : s.mem.canRead (s.regs.regs 1#5 + 16#64) 8 = true := h.fieldRead roleOffset (by decide)
+  have rd6 : s.mem.canRead (s.regs.regs 1#5 + 8#64) 8 = true := h.fieldRead stateOffset (by decide)
+  have rd9 : s.mem.canRead (s.regs.regs 1#5 + 72#64) 8 = true := h.fieldRead flagsOffset (by decide)
+  have z : (AddWithCarry64 (s.mem.read64 (s.regs.regs 1#5 + 8#64))
+      18446744073709551614#64 true).2.z = (s.mem.read64 (s.regs.regs 1#5 + 8#64) == 1#64) :=
+    cmpZero64 (s.mem.read64 (s.regs.regs 1#5 + 8#64)) 1#64
+  rcases prefixSites i hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [preState, countWord, controller, handshakeState, flagsWord, roleOffset, stateOffset,
+      flagsOffset, preBranch, masked, subFlags, g, site, atOffset, instructions,
+      Program.evalInst, execInstWithSvc, execLdr, execLogicalImm, evalLogical, execMoveWide, execAddSubImm, evalAddSub,
+      ConditionHolds, State.readReg64, State.readReg, State.writeReg64, State.writeReg,
+      State.setPC, State.setPState, State.advancePC, RegFile.read, RegFile.write,
+      checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode, Memory.readSized,
+      BitVec.add_assoc, rd0, rd4, rd6, rd9, z] <;>
+    split <;> simp_all
+
+private theorem prefixObserved (base : Word) (s : State) (i : Nat) (hi : i < 13) :
+    observe (instructions[i]'(by change i < 34; omega)) (preState base s i) = preEvent base s i := by
+  rcases prefixSites i hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | rfl | simp [observe, instructions, preState, preEvent, readTrace, evalAddrMode, State.setPC, State.readReg64, g]
+
+private def setupResult (base : Word) (s : State) (i : Nat) : State :=
+  (preState base s i).setPC (site base 32)
+
+private def setupTrace (base : Word) (s : State) (i : Nat) : List Observation :=
+  if i < 13 then
+    preEvent base s i :: if preBranch s i then [] else setupTrace base s (i+1)
+  else []
+termination_by 13 - i
+
+private def setupFinal (base : Word) (s : State) (i : Nat) : State :=
+  if i < 13 then
+    if preBranch s i then setupResult base s i else setupFinal base s (i+1)
+  else preState base s i
+termination_by 13 - i
+
+private theorem preStateImage (base : Word) (s : State) (i : Nat) : (preState base s i).mem = s.mem := by
+  unfold preState
+  split <;> split <;> split <;> split <;> split <;> split <;> split <;> split <;> rfl
+
+private theorem preStateLive (base : Word) (s : State) (i : Nat) : (preState base s i).status = s.status := by
+  unfold preState
+  split <;> split <;> split <;> split <;> split <;> split <;> split <;> split <;> rfl
+
+private theorem setupExec {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s)
+    (i : Nat) (small : i ≤ 13)
+    (tail : Steps l.actualEntry (returnAddress l) (setupFinal l.actualEntry s i) tr t) :
+    Steps l.actualEntry (returnAddress l) (preState l.actualEntry s i)
+      (setupTrace l.actualEntry s i ++ tr) t := by
+  by_cases hi : i < 13
+  · rw [setupTrace.eq_1, if_pos hi, List.cons_append]
+    rw [setupFinal.eq_1, if_pos hi] at tail
+    rw [← prefixObserved _ _ i hi]
+    let f : Fin words.length := ⟨i, by change i < 34; omega⟩
+    have away := siteNotReturn h (i := i) (by omega)
+    have pc : (preState l.actualEntry s i).pc = site l.actualEntry i := rfl
+    have live : (preState l.actualEntry s i).status = .Running :=
+      (preStateLive _ _ _).trans h.live
+    have loaded : Image l.actualEntry (preState l.actualEntry s i).mem := by rw [preStateImage]; exact h.image
+    have step := prefixStep h i hi
+    by_cases exit : preBranch s i = true
+    · simp only [exit, if_true, List.nil_append] at tail step ⊢
+      exact stepAt f pc (pc ▸ away) live loaded step tail
+    · have exit' : preBranch s i = false := by cases hb : preBranch s i <;> simp_all
+      simp only [exit', Bool.false_eq_true, if_false] at tail step ⊢
+      exact stepAt f pc (pc ▸ away) live loaded step
+        (setupExec h (i+1) (by omega) tail)
+  · rw [setupTrace.eq_1, if_neg hi, List.nil_append]
+    rwa [setupFinal.eq_1, if_neg hi] at tail
+termination_by 13 - i
+
+theorem executeSetup {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s)
+    (tail : Steps l.actualEntry (returnAddress l) (setupFinal l.actualEntry s 0) tr t) :
+    Steps l.actualEntry (returnAddress l) s (setupTrace l.actualEntry s 0 ++ tr) t := by
+  have initial : preState l.actualEntry s 0 = s := by
+    change s.setPC (site l.actualEntry 0) = s
+    have pc : site l.actualEntry 0 = s.pc := by simpa [site, atOffset] using h.pc.symm
+    rw [pc]
+    cases s
+    rfl
+  simpa only [initial] using setupExec h 0 (by decide) tail
+
+private def commitWrites (f : Word) : List (Nat × Word) :=
+  [(flagsOffset, (f ||| 4) &&& ~~~512), (stateOffset, 4), (errorOffset, 0),
+   (reasonOffset, 7), (ptoOffset, 0), (lossOffset, -1), (closeOffset, 0), (pingOffset, -1)]
+
+private def commitEvent (base : Word) (s : State) (i : Nat) : Observation :=
+  let destination (off : Nat) := atOffset (reg s 1) off
+  let e := Quic.Put24.Contract.Event.mk .fetch (site base i) 4
+  match i with
+  | 21 => ⟨e, none, some (destination flagsOffset, 8)⟩
+  | 23 => ⟨e, none, some (destination stateOffset, 8)⟩
+  | 24 => ⟨e, none, some (destination errorOffset, 8)⟩
+  | 26 => ⟨e, none, some (destination reasonOffset, 8)⟩
+  | 27 => ⟨e, none, some (destination ptoOffset, 8)⟩
+  | 29 => ⟨e, none, some (destination lossOffset, 8)⟩
+  | 30 => ⟨e, none, some (destination closeOffset, 8)⟩
+  | 31 => ⟨e, none, some (destination pingOffset, 8)⟩
+  | _ => plain base i
+
+private def writtenFields (i : Nat) : Nat :=
+  if i ≤ 21 then 0 else if i ≤ 23 then 1 else if i ≤ 24 then 2
+  else if i ≤ 26 then 3 else if i ≤ 27 then 4 else if i ≤ 29 then 5
+  else if i ≤ 30 then 6 else if i ≤ 31 then 7 else 8
+
+private def commitState (base : Word) (s : State) (i : Nat) : State :=
+  let a := if i = 19 then s else s.writeReg64 (g 4)
+    (if i = 20 then reg s 4 ||| 4 else (reg s 4 ||| 4) &&& ~~~512)
+  let b := if i ≤ 22 then a else a.writeReg64 (g 3)
+    (if i ≤ 25 then 4 else if i ≤ 28 then 7 else -1)
+  (b.setMem (applyWrites s ((commitWrites (reg s 4)).take (writtenFields i)))).setPC (site base i)
+
+private theorem commitSites (i : Nat) (lo : 19 ≤ i) (hi : i < 32) :
+    i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨
+    i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 := by omega
+
+private theorem commitObserved (base : Word) (s : State) (i : Nat) (lo : 19 ≤ i) (hi : i < 32) :
+    observe (instructions[i]'(by change i < 34; omega)) (commitState base s i) = commitEvent base s i := by
+  rcases commitSites i lo hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+private theorem wordCanWrite0 (m : Memory) (p a x : Word) (n : Nat) :
+    (m.write64 p x).canWrite a n = m.canWrite a n := by
+  have perm8 (addr target : Word) (b : BitVec 8) : ∀ m : Memory,
+      (m.write8 target b).perm addr = m.perm addr := by
+    intro m
+    by_cases h : addr = target
+    · subst addr
+      simp only [Memory.perm, Memory.write8, Memory.rawPerm]
+      cases m.cells target with
+      | none => rfl
+      | some cell =>
+        obtain ⟨permission, byte⟩ := cell
+        cases permission <;> rfl
+    · simp [Memory.perm, Memory.rawPerm, Memory.write8, h]
+  have perm64 (addr : Word) : (m.write64 p x).perm addr = m.perm addr := by
+    simp only [Memory.write64, perm8]
+  unfold Memory.canWrite
+  induction n generalizing a with
+  | zero => rfl
+  | succ n ih => simp only [Memory.allPerm, perm64, ih]
+
+private theorem placedWrite (s : State) (ws : List (Nat × Word)) (a : Word) (n : Nat) :
+    (applyWrites s ws).canWrite a n = s.mem.canWrite a n := by
+  unfold applyWrites
+  generalize s.mem = memory
+  induction ws generalizing memory with
+  | nil => rfl
+  | cons w ws ih =>
+    simp only [List.foldl_cons, ih, wordCanWrite0]
+
+private theorem write64Image (h : Image base m) (p x : Word)
+    (nonalias : ∀ i < 8, ∀ j < 136, atOffset p i ≠ atOffset base j) :
+    Image base (m.write64 p x) := by
+  intro i
+  obtain ⟨align, allow, word⟩ := h i
+  let pc := site base i
+  have apart (j : Nat) (hj : j < 4) (k : Nat) (hk : k < 8) :
+      atOffset pc j ≠ atOffset p k := by
+    have size : i.val < 34 := i.isLt
+    have sum : atOffset pc j = atOffset base (4 * i.val + j) := by
+      simp [pc, site, atOffset, BitVec.ofNat_add, BitVec.add_assoc]
+    rw [sum]
+    exact (nonalias k hk (4 * i.val + j) (by omega)).symm
+  have cell (j : Nat) (hj : j < 4) :
+      (m.write64 p x).cells (atOffset pc j) = m.cells (atOffset pc j) := by
+    unfold Memory.write64
+    have e0 : atOffset pc j ≠ p := by simpa [atOffset] using apart j hj 0 (by decide)
+    have e1 : atOffset pc j ≠ p + 1#64 := apart j hj 1 (by decide)
+    have e2 : atOffset pc j ≠ p + 2#64 := apart j hj 2 (by decide)
+    have e3 : atOffset pc j ≠ p + 3#64 := apart j hj 3 (by decide)
+    have e4 : atOffset pc j ≠ p + 4#64 := apart j hj 4 (by decide)
+    have e5 : atOffset pc j ≠ p + 5#64 := apart j hj 5 (by decide)
+    have e6 : atOffset pc j ≠ p + 6#64 := apart j hj 6 (by decide)
+    have e7 : atOffset pc j ≠ p + 7#64 := apart j hj 7 (by decide)
+    simp [Memory.write8, e0, e1, e2, e3, e4, e5, e6, e7]
+  have cell0 : (m.write64 p x).cells pc = m.cells pc := by simpa [atOffset] using cell 0 (by decide)
+  have cell1 : (m.write64 p x).cells (pc + 1#64) = m.cells (pc + 1#64) := cell 1 (by decide)
+  have cell2 : (m.write64 p x).cells (pc + 2#64) = m.cells (pc + 2#64) := cell 2 (by decide)
+  have cell3 : (m.write64 p x).cells (pc + 3#64) = m.cells (pc + 3#64) := cell 3 (by decide)
+  change pc.toNat % 4 = 0 ∧ (m.write64 p x).canExec pc 4 = true ∧ (m.write64 p x).read32 pc = words[i.val]
+  have perm : (m.write64 p x).canExec pc 4 = m.canExec pc 4 := by
+    simp only [Memory.canExec, Memory.allPerm, Memory.perm, BitVec.add_assoc]
+    simp only [show 1#64 + 1#64 = 2#64 by decide, show 1#64 + 2#64 = 3#64 by decide]
+    rw [cell0, cell1, cell2, cell3]
+  have bytes : (m.write64 p x).read32 pc = m.read32 pc := by
+    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
+    rw [cell0, cell1, cell2, cell3]
+  exact ⟨align, perm.trans allow, bytes.trans word⟩
+
+set_option maxHeartbeats 2000000 in
+private theorem commitStep (i : Nat) (lo : 19 ≤ i) (hi : i < 32)
+    (writable : ∀ off ∈ (commitWrites (reg s 4)).map Prod.fst,
+      s.mem.canWrite (atOffset (reg s 1) off) 8 = true) :
+    (program base).evalInst (instructions[i]'(by change i < 34; omega)) (commitState base s i) =
+      commitState base s (i+1) := by
+  have wf : s.mem.canWrite (s.regs.regs 1#5 + 72#64) 8 = true := writable flagsOffset (by simp [commitWrites])
+  have ws : s.mem.canWrite (s.regs.regs 1#5 + 8#64) 8 = true := writable stateOffset (by simp [commitWrites])
+  have we : s.mem.canWrite (s.regs.regs 1#5 + 80#64) 8 = true := writable errorOffset (by simp [commitWrites])
+  have wr : s.mem.canWrite (s.regs.regs 1#5 + 88#64) 8 = true := writable reasonOffset (by simp [commitWrites])
+  have wt : s.mem.canWrite (s.regs.regs 1#5 + 2296#64) 8 = true := writable ptoOffset (by simp [commitWrites])
+  have wl : s.mem.canWrite (s.regs.regs 1#5 + 2304#64) 8 = true := writable lossOffset (by simp [commitWrites])
+  have wc : s.mem.canWrite (s.regs.regs 1#5 + 2336#64) 8 = true := writable closeOffset (by simp [commitWrites])
+  have wp : s.mem.canWrite (s.regs.regs 1#5 + 2344#64) 8 = true := writable pingOffset (by simp [commitWrites])
+  rcases commitSites i lo hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [commitState, commitWrites, writtenFields, applyWrites, atOffset, flagsOffset, stateOffset,
+      errorOffset, reasonOffset, ptoOffset, lossOffset, closeOffset, pingOffset,
+      instructions, Program.evalInst, execInstWithSvc, execLogicalImm, evalLogical, execMoveWide,
+      execStr, checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, evalAddrMode,
+      Memory.writeSized, State.readReg, State.readReg64, State.writeReg64, State.writeReg, State.setMem,
+      State.setPC, State.advancePC, RegFile.read, RegFile.write, g, site, atOffset,
+      BitVec.add_assoc, wordCanWrite0, wf, ws, we, wr, wt, wl, wc, wp] <;>
+    funext r <;> by_cases first : r = 3#5 <;> by_cases second : r = 4#5 <;> simp [first, second] at *
+
+private theorem applyWritesImage (h : Image base s.mem) (writes : List (Nat × Word))
+    (nonalias : ∀ w ∈ writes, ∀ i < 8, ∀ j < 136,
+      atOffset (atOffset (reg s 1) w.1) i ≠ atOffset base j) :
+    Image base (applyWrites s writes) := by
+  unfold applyWrites
+  generalize s.mem = m at h ⊢
+  induction writes generalizing m with
+  | nil => exact h
+  | cons w ws ih =>
+    change Image base (ws.foldl _ (m.write64 (atOffset (reg s 1) w.1) w.2))
+    apply ih
+    · intro x hx
+      exact nonalias x (List.mem_cons_of_mem w hx)
+    · apply write64Image h
+      exact nonalias w List.mem_cons_self
+
+private theorem commitStateImage (h : Image base s.mem) (i : Nat)
+    (nonalias : ∀ w ∈ commitWrites (reg s 4), ∀ j < 8, ∀ k < 136,
+      atOffset (atOffset (reg s 1) w.1) j ≠ atOffset base k) :
+    Image base (commitState base s i).mem := by
+  change Image base (applyWrites s ((commitWrites (reg s 4)).take (writtenFields i)))
+  apply applyWritesImage h
+  intro w hw
+  exact nonalias w (List.mem_of_mem_take hw)
+
+private theorem commitStateLive (base : Word) (s : State) (i : Nat) :
+    (commitState base s i).status = s.status := by
+  unfold commitState
+  split <;> (try split) <;> (try split) <;> rfl
+
+private theorem commitExec (base resume : Word) (s : State) (i : Nat) (lo : 19 ≤ i) (hi : i ≤ 32)
+    (h : Image base s.mem) (live : s.status = .Running)
+    (away : ∀ i < 34, site base i ≠ resume)
+    (writable : ∀ off ∈ (commitWrites (reg s 4)).map Prod.fst,
+      s.mem.canWrite (atOffset (reg s 1) off) 8 = true)
+    (nonalias : ∀ w ∈ commitWrites (reg s 4), ∀ j < 8, ∀ k < 136,
+      atOffset (atOffset (reg s 1) w.1) j ≠ atOffset base k)
+    (tail : Steps base resume (commitState base s 32) tr t) :
+    Steps base resume (commitState base s i)
+      (((List.range' i (32-i)).map (commitEvent base s)) ++ tr) t := by
+  by_cases short : i < 32
+  · have difference : 32 - i = (32 - (i+1)) + 1 := by omega
+    have ev : List.range' i (32-i) = i :: List.range' (i+1) (32-(i+1)) := by
+      calc
+        List.range' i (32-i) = List.range' i (32-(i+1)+1) := congrArg (List.range' i ·) difference
+        _ = _ := rfl
+    rw [ev, List.map_cons, List.cons_append, ← commitObserved base s i lo short]
+    let f : Fin words.length := ⟨i, by change i < 34; omega⟩
+    have pc : (commitState base s i).pc = site base i := rfl
+    have running := (commitStateLive base s i).trans live
+    exact stepAt f pc (pc ▸ away i (by omega)) running (commitStateImage h i nonalias)
+      (commitStep i lo short writable)
+      (commitExec base resume s (i+1) (by omega) (by omega) h live away writable nonalias tail)
+  · have atEnd : i = 32 := by omega
+    subst i
+    exact tail
+termination_by 32 - i
+
+theorem executeCommit (pc : s.pc = site base 19) (h : Image base s.mem) (live : s.status = .Running)
+    (away : ∀ i < 34, site base i ≠ resume) (link : reg s 30 = resume)
+    (writable : ∀ off ∈ (commitWrites (reg s 4)).map Prod.fst,
+      s.mem.canWrite (atOffset (reg s 1) off) 8 = true)
+    (nonalias : ∀ w ∈ commitWrites (reg s 4), ∀ j < 8, ∀ k < 136,
+      atOffset (atOffset (reg s 1) w.1) j ≠ atOffset base k) :
+    ∃ t, Steps base resume s
+      ((List.range' 19 13).map (commitEvent base s) ++ [plain base 32, plain base 33]) t ∧
+      reg t 0 = 0 ∧ t.pc = resume ∧ t.mem = applyWrites s (commitWrites (reg s 4)) ∧
+      t.status = s.status ∧ t.sp = s.sp := by
+  have link' : reg (commitState base s 32) 30 = resume := by
+    simpa [commitState, State.readReg64, State.writeReg64, State.setPC, State.setMem, RegFile.read, RegFile.write, g] using link
+  obtain ⟨t, steps, r⟩ := finish (s := commitState base s 32) ⟨32, by decide⟩ rfl away rfl
+    (commitStateImage h 32 nonalias) live link'
+  refine ⟨t, ?_, r⟩
+  have start : commitState base s 19 = s := by
+    change s.setPC (site base 19) = s
+    rw [← pc]
+    cases s
+    rfl
+  simpa only [start] using commitExec base resume s 19 (by decide) (by decide)
+    h live away writable nonalias steps
+
+private def proceeds (s : State) : Bool :=
+  countWord s != 0 && (countWord s &&& 3) == 0 && controller s == 0 &&
+    handshakeState s == 1 && (flagsWord s &&& 6144) == 0
+
+private theorem terminalSetup (base : Word) (s : State) :
+    setupFinal base s 0 =
+      if countWord s = 0 then setupResult base s 1
+      else if (countWord s &&& 3) ≠ 0 then setupResult base s 3
+      else if controller s ≠ 0 then setupResult base s 5
+      else if handshakeState s ≠ 1 then setupResult base s 8
+      else if (flagsWord s &&& 6144) ≠ 0 then setupResult base s 11
+      else preState base s 13 := by
+  rw [setupFinal.eq_1]
+  simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+  rw [setupFinal.eq_1]
+  simp only [preBranch, Nat.reduceLT, if_true, beq_iff_eq, Nat.reduceAdd]
+  split
+  · rfl
+  · rw [setupFinal.eq_1]
+    simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+    rw [setupFinal.eq_1]
+    simp only [preBranch, Nat.reduceLT, if_true, bne_iff_ne, Nat.reduceAdd]
+    split
+    · rfl
+    · rw [setupFinal.eq_1]
+      simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+      rw [setupFinal.eq_1]
+      simp only [preBranch, Nat.reduceLT, if_true, bne_iff_ne, Nat.reduceAdd]
+      split
+      · rfl
+      · rw [setupFinal.eq_1]
+        simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+        rw [setupFinal.eq_1]
+        simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+        rw [setupFinal.eq_1]
+        simp only [preBranch, Nat.reduceLT, if_true, bne_iff_ne, Nat.reduceAdd]
+        split
+        · rfl
+        · rw [setupFinal.eq_1]
+          simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+          rw [setupFinal.eq_1]
+          simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+          rw [setupFinal.eq_1]
+          simp only [preBranch, Nat.reduceLT, if_true, bne_iff_ne, Nat.reduceAdd]
+          split
+          · rfl
+          · rw [setupFinal.eq_1]
+            simp only [preBranch, Bool.false_eq_true, if_false, Nat.reduceLT, if_true, Nat.reduceAdd]
+            rw [setupFinal.eq_1]
+            rfl
+
+private theorem terminalSetupFull (base : Word) (s : State) (accept : proceeds s = true) :
+    setupFinal base s 0 = preState base s 13 := by
+  simp [proceeds, Bool.and_eq_true, and_assoc] at accept
+  rw [terminalSetup]
+  simp [accept.1, accept.2.1, accept.2.2.1, accept.2.2.2.1, accept.2.2.2.2]
+
+private theorem setupRejected (base : Word) (s : State) (reject : proceeds s = false) :
+    ∃ i, i < 13 ∧ setupFinal base s 0 = setupResult base s i := by
+  rw [terminalSetup]
+  split
+  · exact ⟨1, by decide, rfl⟩
+  · split
+    · exact ⟨3, by decide, rfl⟩
+    · split
+      · exact ⟨5, by decide, rfl⟩
+      · split
+        · exact ⟨8, by decide, rfl⟩
+        · split
+          · exact ⟨11, by decide, rfl⟩
+          · simp_all [proceeds]
+
+private theorem traceSetupLength (base : Word) (s : State) (i : Nat) :
+    (setupTrace base s i).length ≤ 13-i := by
+  rw [setupTrace.eq_1]
+  split
+  · rename_i hi
+    split
+    · simp; omega
+    · simp
+      have bound := traceSetupLength base s (i+1)
+      omega
+  · simp
+termination_by 13-i
+
+private theorem wordsCount (s : State) (accept : proceeds s = true) :
+    ∃ n, (countWord s).toNat = 4 * (n + 1) := by
+  have hnonzero : countWord s ≠ 0#64 := by simp [proceeds] at accept; exact accept.1.1.1.1
+  have hmask : (countWord s &&& 3#64) = 0#64 := by simp [proceeds] at accept; exact accept.1.1.1.2
+  have nat : (countWord s).toNat % 4 = 0 := by
+    have h := congrArg BitVec.toNat hmask
+    simp only [BitVec.toNat_and, BitVec.toNat_ofNat] at h
+    rw [← Nat.and_two_pow_sub_one_eq_mod (n := 2)]
+    exact h
+  have pos : 0 < (countWord s).toNat := by
+    by_cases h : (countWord s).toNat = 0
+    · exact (hnonzero (BitVec.eq_of_toNat_eq (show (countWord s).toNat = (0#64).toNat from h))).elim
+    · omega
+  exact ⟨(countWord s).toNat / 4 - 1, by omega⟩
+
+private theorem wireBytesLength (read : Word → UInt8) (start : Word) (n : Nat) :
+    (wireBytes read start n).length = n := by
+  induction n generalizing start with
+  | zero => rfl
+  | succ n ih => simp [wireBytes, ih]
+
+private theorem proceeds_eq (l : Quic.Put24.Contract.Load p) (s : State) :
+    proceeds s = (properExtent (key l s).bytes.length &&
+      eligible (readConnection s.mem.read64 (reg s 1))) := by
+  have ext : (key l s).bytes.length = (countWord s).toNat := wireBytesLength _ _ _
+  have mask : ((countWord s &&& 3) == 0) = decide ((countWord s).toNat % 4 = 0) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq, decide_eq_true_eq]
+    rw [← Nat.and_two_pow_sub_one_eq_mod (n := 2)]
+    exact ⟨fun h => congrArg BitVec.toNat h, fun h => BitVec.eq_of_toNat_eq (by exact h)⟩
+  have nonzero : ((countWord s) != 0) = decide ((countWord s).toNat ≠ 0) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [bne_iff_ne, decide_eq_true_eq]
+    exact not_congr ⟨fun h => congrArg BitVec.toNat h, fun h => BitVec.eq_of_toNat_eq (by exact h)⟩
+  apply Bool.eq_iff_iff.mpr
+  simp only [proceeds, ext, properExtent, eligible, nonzero, mask, Bool.and_eq_true, decide_eq_true_eq,
+    and_assoc]
+  rfl
+
+private theorem writeOffset (f : Word) {w : Nat × Word} (h : w ∈ commitWrites f) :
+    w.1 + 8 ≤ connectionSize := by
+  simp only [commitWrites, List.mem_cons, List.not_mem_nil, or_false] at h
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> first | exact (by decide : flagsOffset + 8 ≤ connectionSize) | decide
+
+private theorem connCodeDisjoint {os : OS} {l : Quic.Put24.Contract.Load os.profile}
+    (h : Loaded os l s) (off : Nat) (bound : off + 8 ≤ connectionSize) :
+    ∀ i < 8, ∀ j < 136, atOffset (atOffset (reg s 1) off) i ≠ atOffset l.actualEntry j := by
+  intro i hi j hj eq
+  have text : codeLength os.profile = 136 := by cases os <;> decide
+  let k := key l s
+  have apart := h.geometry.separate (code os.profile k) (by exact List.mem_cons_self)
+  have vc : (conn k).Valid := h.geometry.valid _ (List.mem_cons_self)
+  have vt : (code os.profile k).Valid := h.geometry.valid _ (by exact List.mem_cons_of_mem _ List.mem_cons_self)
+  have connByte : (conn k).Contains (atOffset (atOffset (reg s 1) off) i) := by
+    have a : atOffset (atOffset (reg s 1) off) i = atOffset (reg s 1) (off+i) := by
+      simp [atOffset, BitVec.ofNat_add, BitVec.add_assoc]
+    rw [a]
+    change (reg s 1).toNat ≤ (atOffset (reg s 1) (off+i)).toNat ∧
+      (atOffset (reg s 1) (off+i)).toNat < (reg s 1).toNat + connectionSize
+    rw [site_no_wrap (by exact vc : (Region.mk (reg s 1) connectionSize).Valid) (by omega)]
+    omega
+  have codeByte : (code os.profile k).Contains (atOffset l.actualEntry j) := by
+    change l.actualEntry.toNat ≤ (atOffset l.actualEntry j).toNat ∧
+      (atOffset l.actualEntry j).toNat < l.actualEntry.toNat + codeLength os.profile
+    rw [site_no_wrap (by exact vt : (Region.mk l.actualEntry (codeLength os.profile)).Valid) (by omega)]
+    omega
+  exact apart _ connByte (eq ▸ codeByte)
+
+private theorem commitWritable {os : OS} {l : Quic.Put24.Contract.Load os.profile}
+    (h : Loaded os l s) (f : Word) (off : Nat) (ho : off ∈ (commitWrites f).map Prod.fst) :
+    s.mem.canWrite (atOffset (reg s 1) off) 8 = true := by
+  apply h.fieldWrite off
+  exact ho
+
+private theorem preLink (base : Word) (s : State) (i : Nat) : reg (preState base s i) 30 = reg s 30 := by
+  unfold preState
+  split <;> split <;> split <;> split <;> split <;> split <;> split <;> split <;> rfl
+
+private theorem preStack (base : Word) (s : State) (i : Nat) : (preState base s i).sp = s.sp := by
+  unfold preState
+  split <;> split <;> split <;> split <;> split <;> split <;> split <;> split <;> rfl
+
+private theorem finishedMem {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s)
+    (last : State) (hm : last.mem = s.mem) (hc : reg last 1 = reg s 1)
+    (hf : reg last 4 = flagsWord s) (hl : reg last 30 = reg s 30)
+    (hp : last.sp = s.sp) (hs : last.status = s.status) (abandon : Bool)
+    (pc : last.pc = site l.actualEntry (if abandon then 19 else 32)) :
+    ∃ ev t, Steps l.actualEntry (returnAddress l) last ev t ∧
+      ev.length ≤ 15 ∧ reg t 0 = 0 ∧ t.pc = returnAddress l ∧
+      t.mem = (if abandon then applyWrites s (commitWrites (flagsWord s)) else s.mem) ∧
+      t.status = .Running ∧ t.sp = s.sp := by
+  have away (i : Nat) (hi : i < 34) := siteNotReturn h hi
+  have img : Image l.actualEntry last.mem := hm.symm ▸ h.image
+  have run : last.status = .Running := hs.trans h.live
+  have link : reg last 30 = returnAddress l := hl.trans h.link
+  cases abandon with
+  | false =>
+    have loc : last.pc = site l.actualEntry 32 := pc
+    obtain ⟨t, steps, status, ret, mem, live, stk⟩ :=
+      finish ⟨32, by decide⟩ loc away rfl img run link
+    exact ⟨_, t, steps, by simp, status, ret, mem.trans hm, live.trans run, stk.trans hp⟩
+  | true =>
+    have loc : last.pc = site l.actualEntry 19 := pc
+    have write (o : Nat) (ho : o ∈ (commitWrites (reg last 4)).map Prod.fst) :
+        last.mem.canWrite (atOffset (reg last 1) o) 8 = true := by
+      rw [hm, hc]
+      exact commitWritable h _ _ ho
+    have apart (w : Nat × Word) (hw : w ∈ commitWrites (reg last 4)) (i : Nat) (hi : i <  (8 : Nat))
+        (j : Nat) (hj : j < (136 : Nat)) :
+        atOffset (atOffset (reg last 1) w.1) i ≠ atOffset l.actualEntry j := by
+      rw [hc]
+      exact connCodeDisjoint h _ (writeOffset _ hw) i hi j hj
+    obtain ⟨t, steps, status, ret, mem, live, stk⟩ := executeCommit loc img run away link write apart
+    refine ⟨_, t, steps, by simp, status, ret, ?_, live.trans run, stk.trans hp⟩
+    rw [mem]
+    simp only [applyWrites, hm, hc, hf]
+    rfl
+
+theorem functionalExecution {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s) :
+    ∃ ev t, Steps l.actualEntry (returnAddress l) s ev t ∧
+      ev.length ≤ 40 + 12 * (key l s).bytes.length / 4 ∧
+      reg t 0 = 0 ∧ t.pc = returnAddress l ∧
+      t.mem = (machine os).expectedMemory l s ∧ t.status = .Running ∧ t.sp = s.sp := by
+  let base := l.actualEntry
+  let resume := returnAddress l
+  let k := key l s
+  let front := setupFinal base s 0
+  have expected : (machine os).expectedMemory l s =
+      (if abandons k.bytes (readConnection s.mem.read64 (reg s 1))
+       then applyWrites s (commitWrites (flagsWord s)) else s.mem) := by
+    unfold Machine.expectedMemory machine
+    change applyWrites s (referenceWrites k.bytes (readConnection s.mem.read64 (reg s 1))) = _
+    rw [referenceWrites_eq]
+    split <;> rfl
+  have go : abandons k.bytes (readConnection s.mem.read64 (reg s 1)) =
+      (proceeds s && !containsOne k.bytes) := by
+    simp only [abandons, proceeds_eq l s]
+    rfl
+  rw [expected, go]
+  have bound := traceSetupLength base s 0
+  have away (i : Nat) (hi : i < 34) : site base i ≠ resume := siteNotReturn h hi
+  cases hp : proceeds s with
+  | false =>
+    obtain ⟨i, hi, loc⟩ := setupRejected base s hp
+    have pc : front.pc = site base 32 := by rw [show front = setupResult base s i from loc]; rfl
+    have hm : front.mem = s.mem := by
+      rw [show front = setupResult base s i from loc]
+      exact preStateImage base s i
+    have live : front.status = .Running := by
+      rw [show front = setupResult base s i from loc]
+      exact (preStateLive base s i).trans h.live
+    have link : reg front 30 = resume := by
+      rw [show front = setupResult base s i from loc]
+      exact (preLink base s i).trans h.link
+    have stack : front.sp = s.sp := by
+      rw [show front = setupResult base s i from loc]
+      exact preStack base s i
+    obtain ⟨t, steps, status, ret, mem, running, sp⟩ := finish ⟨32, by decide⟩ pc away rfl
+      (hm.symm ▸ h.image) live link
+    refine ⟨setupTrace base s 0 ++ _, t, executeSetup h steps, ?_, status, ret, ?_,
+      running.trans live, sp.trans stack⟩
+    · simp only [List.length_append, List.length_cons, List.length_nil]
+      omega
+    · exact mem.trans hm
+  | true =>
+    have loc : front = preState base s 13 := terminalSetupFull base s hp
+    have bodyPC : front.pc = site base 13 := by rw [loc]; rfl
+    have hm : front.mem = s.mem := by rw [loc]; rfl
+    have conn : reg front 1 = reg s 1 := by rw [loc]; rfl
+    have flags : reg front 4 = flagsWord s := by rw [loc]; rfl
+    have cursor : reg front 0 = reg s 0 := by rw [loc]; rfl
+    have count : reg front 2 = countWord s := by rw [loc]; rfl
+    have setupLink : reg front 30 = reg s 30 := by rw [loc]; rfl
+    have setupSP : front.sp = s.sp := by rw [loc]; rfl
+    have setupStatus : front.status = s.status := by rw [loc]; rfl
+    have one : reg front 5 = 0x01000000#64 := by rw [loc]; rfl
+    obtain ⟨n, hn⟩ := wordsCount s hp
+    have len : k.bytes.length = 4 * (n+1) := (wireBytesLength _ _ _).trans hn
+    have wire : readWire front (4 * (n+1)) = k.bytes := by
+      unfold readWire
+      change _ = wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0) (countWord s).toNat
+      rw [hn, hm, cursor]
+    let R (ev : List Observation) (t : State) :=
+      ev.length ≤ 15 ∧ reg t 0 = 0 ∧ t.pc = returnAddress l ∧
+      t.mem = (if !containsOne k.bytes then applyWrites s (commitWrites (flagsWord s)) else s.mem) ∧
+      t.status = .Running ∧ t.sp = s.sp
+    have suffix (last : State) (mem : last.mem = front.mem) (c : reg last 1 = reg front 1)
+        (f : reg last 4 = reg front 4) (li : reg last 30 = reg front 30)
+        (st : last.sp = front.sp) (sv : last.status = front.status)
+        (pc : last.pc = site base (if containsOne (readWire front (4*(n+1))) then 32 else 19)) :
+        ∃ ev t, Steps base resume last ev t ∧ R ev t := by
+      have target : last.pc = site base (if !containsOne k.bytes then 19 else 32) := by
+        rw [wire] at pc
+        cases hbit : containsOne k.bytes <;> simpa [hbit] using pc
+      exact finishedMem h last (mem.trans hm) (c.trans conn) (f.trans flags)
+        (li.trans setupLink) (st.trans setupSP) (sv.trans setupStatus) _ target
+    have count' : (reg front 2).toNat = 4*(n+1) := congrArg BitVec.toNat count |>.trans hn
+    have read (i : Nat) (small : i+4 ≤ (reg front 2).toNat) :
+        front.mem.canRead (atOffset (reg front 0) i) 4 = true := by
+      rw [cursor, hm]
+      exact h.wireRead i (by rw [count] at small; exact small)
+    obtain ⟨ev, t, steps, scanned, tail, sc, scanLen, _schedule, tailLen, status, ret, mem, live, stack⟩ :=
+      scanLoop (P := R) base resume front n count' bodyPC (setupStatus.trans h.live)
+        (hm.symm ▸ h.image) read one away suffix
+    refine ⟨setupTrace base s 0 ++ ev, t, executeSetup h steps, ?_, status, ret, ?_, live, stack⟩
+    · change (setupTrace base s 0 ++ ev).length ≤ 40 + 12 * k.bytes.length / 4
+      simp only [sc, List.length_append, len]
+      change tail.length ≤ 15 at tailLen
+      omega
+    · simpa only [Bool.true_and] using mem
+
+end Quic.OnVN.ARM64
