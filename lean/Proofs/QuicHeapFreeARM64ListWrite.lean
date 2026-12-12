@@ -140,4 +140,44 @@ theorem merge_backedge {p : Buffers} {m : Bytes} {heap : Heap m p.extent}
     (Preserved.put b 12 _ (by decide)).trans <| (Preserved.advance _).trans <|
     (Preserved.put c 9 _ (by decide)).trans <| (Preserved.advance _).trans <| Preserved.setPC _ _
 
+theorem head_store {p : Buffers} {s : State} {site order value : Nat}
+    (scope : RAM p s.mem) (live : s.status = .Running) (pc : s.pc = pcAt p.entry site)
+    (lists : reg s 13 = ptr p 968) (k : reg s 9 = BitVec.ofNat 64 order)
+    (sites : (site = 35 ∧ reg s 1 = BitVec.ofNat 64 value) ∨
+             (site = 57 ∧ reg s 12 = BitVec.ofNat 64 value))
+    (fit : headField order + 8 ≤ p.extent) (word : value < 2^64) :
+    ∃ t, Steps p.entry [writeEvent p site (headField order) 8] s t ∧
+      t.pc = pcAt p.entry (site+1) ∧ RAM p t.mem ∧
+      bytes t.mem = absoluteWrites p [⟨headField order, 8, value⟩] (bytes s.mem) ∧
+      (∀ r, reg t r = reg s r) ∧ Preserved s t := by
+  have addr : reg s 13 + (reg s 9 <<< 3) = ptr p (headField order) := by rw [lists, k, head_address]
+  have allow : s.mem.canWrite (reg s 13 + (reg s 9 <<< 3)) 8 = true := by
+    rw [addr]
+    exact scope.write_state fit (by decide)
+  have pos : site < words.length := by
+    rcases sites with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide
+  have eval : run p.entry site s =
+      (s.setMem (s.mem.write64 (ptr p (headField order)) (BitVec.ofNat 64 value))).advancePC := by
+    rcases sites with ⟨rfl, result⟩ | ⟨rfl, result⟩
+    · rw [effect35 _ _ allow, addr, result]
+    · rw [effect57 _ _ allow, addr, result]
+  have obs : observe p.entry site s = writeEvent p site (headField order) 8 := by
+    rcases sites with ⟨rfl, _⟩ | ⟨rfl, _⟩
+    · change (⟨pcAt p.entry 35, 4, [(.write, _, 8)]⟩ : Event) = _
+      rw [addr]
+      rfl
+    · change (⟨pcAt p.entry 57, 4, [(.write, _, 8)]⟩ : Event) = _
+      rw [addr]
+      rfl
+  obtain ⟨steps, pcT, ram, bytes, pres⟩ := advance_store64 (i := ⟨site, pos⟩) scope live pc fit word eval obs
+  exact ⟨_, steps, pcT, ram, bytes, fun _ => rfl, pres⟩
+
+theorem skip_head {p : Buffers} {s : State} (scope : RAM p s.mem)
+    (live : s.status = .Running) (pc : s.pc = pcAt p.entry 34) :
+    let t := s.setPC (pcAt p.entry 36)
+    Steps p.entry [plain p 34] s t ∧ Preserved s t := by
+  refine ⟨one ⟨34, by decide⟩ scope.image live pc ?_, Preserved.setPC _ _⟩
+  rw [effect34, pc]
+  exact congrArg s.setPC (pc_plus p.entry 34 2)
+
 end Quic.HeapFree.ARM64
