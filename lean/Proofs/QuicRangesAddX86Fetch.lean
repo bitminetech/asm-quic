@@ -456,6 +456,68 @@ theorem validation_entry (base cont : Val) (s : Cpu)
     rw [if_neg (by exact fun bad => bad.elim hc he)]
     exact ⟨rfl, rfl⟩
 
+/-- The fetched cursor setup computes the first and one-past-last slot. -/
+theorem scan_entry (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 48) (live : s.ms = none)
+    (apart : ∀ off ∈ ([48, 52, 55, 59] : List Nat), address base off ≠ cont) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧
+      t.rip = address base 62 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rcx := s.regs.rdi + 8
+        r8 := (s.regs.rax <<< 4) + (s.regs.rdi + 8)} := by
+  let p52 := {s with regs := {s.regs with rcx := s.regs.rdi + 8}, rip := address base 52}
+  let p55 := {p52 with regs := {p52.regs with r8 := s.regs.rax}, rip := address base 55}
+  let stepShift : Instr := ⟨.shift .shl .q (.reg .r8) (.imm8 4), 4⟩
+  let p59 :=
+    let (cf, u) := p55.undefBit
+    let (ofl, v) := u.undefBit
+    let (af, w) := v.undefBit
+    {w with
+      regs := {p55.regs with r8 := s.regs.rax <<< (4 : Nat)}
+      flags := Flags.shiftFlags .shl .q p55.regs.r8 (s.regs.rax <<< (4 : Nat)) 4 cf ofl af w.flags
+      rip := address base 59}
+  let p62 := {p59 with
+    regs := {p59.regs with r8 := (s.regs.rax <<< 4) + (s.regs.rdi + 8)}
+    flags := Flags.add .q p59.regs.r8 p59.regs.rcx p59.flags
+    rip := address base 62}
+  have eq48 : step ⟨.lea .q .rcx {base := some .rdi, disp := 8}, 4⟩ s = p52 := by
+    simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip, Regs.set,
+      Ea.offset, Regs.get, Value.writeView, p52, pc, address, BitVec.add_assoc]
+  have step48 := at_step loaded pc live (pc ▸ apart 48 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 48) =
+      some ⟨.lea .q .rcx {base := some .rdi, disp := 8}, 4⟩)
+  rw [eq48] at step48
+  have eq52 : step ⟨.mov .q (.reg .r8) (.reg .rax), 3⟩ p52 = p55 := by
+    simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2,
+      Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Regs.set,
+      Value.writeView, Cpu.getReg, Regs.get, Value.trunc, Size.mask, qmask, live, p52, p55, address, BitVec.add_assoc]
+  have step52 := at_step (off := 52) (s := p52) loaded rfl live (apart 52 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 52) = some ⟨.mov .q (.reg .r8) (.reg .rax), 3⟩)
+  rw [eq52] at step52
+  have eq55 : step stepShift p55 = p59 := by
+    simp [stepShift, step, Cpu.stopped, live, Op.lockIllegal, Cpu.readOperand,
+      Cpu.writeOperand, Cpu.setReg, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit,
+      Value.writeView, Regs.get, Regs.set, Value.trunc, Size.mask, qmask, Flags.shiftCount,
+      p55, p52, p59, address, BitVec.add_assoc]
+  have live59 : p59.ms = none := by simpa [p59, p55, p52, Cpu.undefBit] using live
+  have mem59 : p59.mem = s.mem := by simp [p59, p55, p52, Cpu.undefBit]
+  have step55 := at_step (off := 55) (s := p55) loaded rfl live (apart 55 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 55) = some stepShift)
+  rw [eq55] at step55
+  have eq59 : step ⟨.bin .add .q (.reg .r8) (.reg .rcx), 3⟩ p59 = p62 := by
+    simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem,
+      Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
+      Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, qmask, Flags.addResult,
+      p62, p59, p55, p52, address, BitVec.add_assoc, Cpu.undefBit, live]
+  have step59 := at_step (off := 59) (s := p59)
+    (mem59.symm ▸ loaded) rfl live59 (apart 59 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 59) = some ⟨.bin .add .q (.reg .r8) (.reg .rcx), 3⟩)
+  rw [eq59] at step59
+  exact ⟨p62, _, .next step48 (.next step52 (.next step55 (.next step59 (.nil _)))),
+    rfl, rfl, live59, mem59, rfl⟩
+
 private theorem cmp_slot_end (s : Cpu) (live : s.ms = none) :
     step ⟨.bin .cmp .q (.mem {base := some .rcx, disp := 8}) (.reg .rsi), 4⟩ s =
       {s with
