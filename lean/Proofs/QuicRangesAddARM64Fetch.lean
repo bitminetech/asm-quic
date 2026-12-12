@@ -281,7 +281,8 @@ theorem scan_skip (base cont : Word) (s : State)
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
       t.pc = s.pc ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 4 = reg s 4 + 16 ∧
-      (∀ n : BitVec 5, n ≠ 4#5 → n ≠ 8#5 → reg t n = reg s n) := by
+      (∀ n : BitVec 5, n ≠ 4#5 → n ≠ 8#5 → reg t n = reg s n) ∧
+      trace.flatMap (·.data) = [⟨.read, reg s 4 + 8, 8⟩] := by
   let checked := (s.setPState (compareFlags (reg s 4) (reg s 5))).advancePC
   let room := checked.advancePC
   let endpoint := s.mem.read64 (reg s 4 + 8)
@@ -373,11 +374,39 @@ theorem scan_skip (base cont : Word) (s : State)
     at20 running (by rw [at20]; exact separate 80 (by decide)) (by decide +kernel)
   rw [branchEq] at step20
   refine ⟨final, _, .next step14 (.next step15 (.next step16 (.next step17 (.next step18
-    (.next step19 (.next step20 (.nil final))))))), rfl, pc.symm, rfl, rfl, running, ?_, ?_⟩
+    (.next step19 (.next step20 (.nil final))))))), rfl, pc.symm, rfl, rfl, running, ?_, ?_, rfl⟩
   · simp [final, next, skipped, compared, loaded, room, checked, reg, State.advancePC, State.setPC,
       State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write]
   · intro n h4 h8
     simp [final, next, skipped, compared, loaded, room, checked, reg, State.advancePC, State.setPC,
       State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write, h4, h8]
+
+/-- A prefix scan at its upper pointer takes the append branch without a load. -/
+theorem scan_exhausted (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 56) (notCompare : base + 56 ≠ cont) (notBranch : base + 60 ≠ cont)
+    (pastLast : reg s 4 = reg s 5) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+      t.pc = base + 160 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ n, reg t n = reg s n) ∧ (trace.flatMap (·.data) = []) := by
+  let checked := (s.setPState (compareFlags (reg s 4) (reg s 5))).advancePC
+  let final := checked.setPC (base + 160)
+  have at15 : checked.pc = base + 60 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have branchEq : (program base).evalInst scanEnd checked = final := by
+    change (if (compareFlags (reg s 4) (reg s 5)).z then checked.setPC (checked.pc + 100)
+      else checked.advancePC) = _
+    rw [compareZero, pastLast, at15]
+    simp [final, BitVec.add_assoc]
+  have step14 := at_step (site := ⟨14, by decide⟩) (inst := compare 4 5) image
+    pc running (by simpa [pc] using notCompare) (by decide +kernel)
+  rw [compareRegs] at step14
+  have step15 := at_step (site := ⟨15, by decide⟩) (inst := scanEnd) (s := checked) image
+    at15 running (by simpa [at15] using notBranch) (by decide +kernel)
+  rw [branchEq] at step15
+  exact ⟨final, _, .next step14 (.next step15 (.nil final)), rfl, rfl, rfl, rfl, running,
+    fun _ => rfl, rfl⟩
 
 end Quic.RangesAdd.ARM64
