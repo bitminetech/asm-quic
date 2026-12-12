@@ -570,34 +570,56 @@ quic_der_sig_put(dst, sig) -> length
 
 ## Function `quic_low_s`
 
-Replaces a secp256k1 s above n / 2 with n - s.
+Normalizes the public secp256k1 signature scalar.
 
 ### Signature
 
 ```
-quic_low_s(s)
+quic_low_s(s) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `s` | state | 32 bytes big endian |
+| `s` | state | 32 bytes in the big-endian encoding of the signature |
+
+### Returns
+
+`QUIC_OK` (0) for a normalized scalar and `QUIC_INVALID_ARGUMENT` (2) for zero or a scalar at least the secp256k1 order.
+
+### Caller must
+
+- Supply an aligned, readable and writable 32-byte state buffer. The buffer is disjoint from code, constants and the call stack.
+- Reject the host signature on status 2 before invoking signature verification.
+
+### Function does
+
+- Leaves valid scalars through the floor of half the order unchanged.
+- Replaces larger valid scalars with the order minus the scalar.
+- Leaves the state unchanged on failure.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains the buffer.
+
+### Effects
+
+Writes only the state buffer. The scalar is part of a public signature, so scalar-dependent control flow can be observed.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Stack of its own is 8 bytes on x86-64 (return address included) and 0 bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_low_s`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `s`.
+- Role is L0.
+- The symbol `quic_low_s` is local to its object.
+- Each target uses its core ABI. The first integer argument holds the state buffer pointer and the integer return register holds the unsigned 64-bit status.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/QuicLowS.lean) applies the pinned ETHLIB low-s predicate and scalar negation used when [signing](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Secp256k1/Sign.lean).
 
 ## Function `quic_cert_alg`
 
