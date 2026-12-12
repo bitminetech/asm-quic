@@ -123,7 +123,9 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
     ∃ t, ExactSteps 3 q t ∧ t.mem = q.mem ∧ BodyFrame footprint q t ∧
       t.regs.get? .PC = some (address base 6) ∧
       t.regs.get? .x11 = some (state + mappedBytes mapping offset 8) ∧
-      t.regs.get? .x12 = some (mappedBytes mapping mode 8) := by
+      t.regs.get? .x12 = some (mappedBytes mapping mode 8) ∧
+      (∀ reg : Register, reg ≠ .PC → reg ≠ .nextPC → reg ≠ .x11 → reg ≠ .x12 →
+        t.regs.get? reg = q.regs.get? reg) := by
   let q0 := staged base q 0
   let offValue := mappedBytes mapping offset 8
   let q1 := advanced base (put q0 .x11 offValue) 0
@@ -229,8 +231,12 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
     unfold q5 advanced
     rw [read_put_other _ _ _ _ (by decide : Register.x12 ≠ .PC)]
     exact read_put _ _ _
-  refine ⟨q5, (first.append middle).append last, rfl, frame5, q5pc, ?_, q5mode⟩
-  simpa only [conn, offValue, BitVec.add_comm] using q5conn
+  refine ⟨q5, (first.append middle).append last, rfl, frame5, q5pc, ?_, q5mode, ?_⟩
+  · simpa only [conn, offValue, BitVec.add_comm] using q5conn
+  · intro reg hp hn h11 h12
+    simp only [q5, q4, q3, q2, q1, q0, advanced, staged,
+      read_put_other _ _ _ _ hp, read_put_other _ _ _ _ hn,
+      read_put_other _ _ _ _ h11, read_put_other _ _ _ _ h12]
 
 def branchCond (lhs rhs : Address) : bop → Bool
   | .BGEU => decide (rhs.toNat ≤ lhs.toNat)

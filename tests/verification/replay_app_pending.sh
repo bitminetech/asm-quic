@@ -67,10 +67,13 @@ cd "$candidate/lean"
 for module in Models/RISCV64LinuxRAM Proofs/RISCV64LinuxRAM \
   Models/RISCV64StableRAM Models/RISCV64WordRAM Proofs/RISCV64StableRAM \
   Proofs/RISCV64WordRAM Proofs/QuicAppPendingRISCV64Decode Proofs/QuicAppPendingRISCV64Exit \
-  Proofs/QuicAppPendingRISCV64Body Proofs/QuicAppPendingRISCV64Slot; do
+  Proofs/QuicAppPendingRISCV64Body Proofs/QuicAppPendingRISCV64Slot \
+  Proofs/QuicAppPendingRISCV64Run Proofs/QuicAppPendingRISCV64Portable; do
   lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
 done
 leanchecker --fresh Proofs.QuicAppPendingRISCV64Decode
 leanchecker --fresh Proofs.QuicAppPendingRISCV64Exit
 leanchecker --fresh Proofs.QuicAppPendingRISCV64Body
 leanchecker --fresh Proofs.QuicAppPendingRISCV64Slot
+leanchecker --fresh Proofs.QuicAppPendingRISCV64Run
+leanchecker --fresh Proofs.QuicAppPendingRISCV64Portable

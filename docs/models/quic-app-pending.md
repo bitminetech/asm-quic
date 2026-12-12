@@ -91,10 +91,16 @@ connect linked instructions to Sail fetch through current guest mappings.
 The [RV64 exit proof](../../lean/Proofs/QuicAppPendingRISCV64Exit.lean) checks
 both output stores, zero status, and return through the original link
 register. Each instruction fetch uses a grant for the current guest state,
-including the two fetches after the output store.
+including the two fetches after the output store. The
+[complete RV64 invocation proof](../../lean/Proofs/QuicAppPendingRISCV64Run.lean)
+covers both selectors and every finite readable slot chain. It retires at
+most 32 instructions per slot plus 29 fixed instructions, with zero status,
+the original return PC and a single physical word store. The
+[RV64 byte bridge](../../lean/Proofs/QuicAppPendingRISCV64Portable.lean)
+relates that store and every mapped read to the portable outcome.
 
 [The replay script](../../tests/verification/replay_app_pending.sh) rebuilds
 the requirements from the corrected independent seal, compares all seven
 linked leaf images to the Lean bytes, and runs fresh kernel checks.
 Full baseline equality still requires paired observations, explicit memory
-bounds and frame conditions, and the remaining RV64 body proofs.
+bounds and the complete ABI and effect conditions.
