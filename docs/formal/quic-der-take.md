@@ -19,11 +19,11 @@ length requirements and tag comparison.
 [Reference](../../lean/Reference/QuicDerTake.lean)
 [Reference theorem](../../lean/Proofs/QuicDerTakeReference.lean)
 
-| ISA | Profiles | Expected type |
-| --- | --- | --- |
-| ARM64 | Linux, macOS, Windows | [ARM64](../../lean/Expected/QuicDerTakeARM64Baseline.lean) |
-| x86-64 | Linux, macOS, Windows | [x86-64](../../lean/Expected/QuicDerTakeX86_64Baseline.lean) |
-| RV64GC | Linux | [RV64GC](../../lean/Expected/QuicDerTakeRISCV64Baseline.lean) |
+| ISA | Registered theorems under `Quic.DerTake` | Expected type | Fetched execution |
+| --- | --- | --- | --- |
+| ARM64 | `ARM64.linux_equal`, `ARM64.macos_equal`, `ARM64.windows_equal` | [ARM64](../../lean/Expected/QuicDerTakeARM64Baseline.lean) | [Proof](../../lean/Proofs/QuicDerTakeARM64.lean) |
+| x86-64 | `X86_64.linux_equal`, `X86_64.macos_equal`, `X86_64.windows_equal` | [x86-64](../../lean/Expected/QuicDerTakeX86_64Baseline.lean) | [Proof](../../lean/Proofs/QuicDerTakeX86_64.lean) |
+| RV64GC | `RISCV64.linux_equal` | [RV64GC](../../lean/Expected/QuicDerTakeRISCV64Baseline.lean) | [Proof](../../lean/Proofs/QuicDerTakeRISCV64.lean) |
 
 The machine boundaries use borrowed spans and the core ABI. The public
 observation includes the DER input, tag, extent, addresses and return
@@ -32,7 +32,12 @@ ARM64 uses the pinned permission-aware machine model. RV64GC uses Sail
 instruction fetch, execution and RAM mapping. The RV64GC entry assumptions
 require stable mapped reads and writes, a protected physical footprint and
 separation from output synonyms. Each model assumes the recorded mapped
-execution image and excludes asynchronous interruption of the leaf.
+execution image and excludes asynchronous interruption of the leaf. The
+loader must establish image and continuation identity, and the caller must
+establish the register, extent, permission and ownership conditions at
+entry. Concurrent calls require disjoint writable output regions and stable
+borrowed inputs. Invocation timing and any disclosure of the result are
+the caller's responsibility.
 
 ## Linked executables
 
@@ -59,8 +64,8 @@ extraction, and the platform mapping and loader assumptions in the expected
 modules. The artifact manifest records the objdump binary by digest.
 The scoped replay hashes the independently sealed semantic closure,
 rebuilds it from source and checks the candidate theorem types and axioms.
-It replays the kernel and compares the modeled instruction image to each
-linked image for that ISA.
+Fresh replays passed all seven theorem type and axiom checks, kernel
+rechecking for each ISA, and exact comparisons to the seven linked images.
 [Linked executable checker](../../tests/verification/check_der_take_linked.py)
 [Scoped replay](../../tests/verification/replay_der_take_scoped.sh)
 
@@ -89,3 +94,6 @@ The executable checks cover all seven profiles.
 | `quic-der-take-agent/focused-b7eb09b/linux-arm64.log` | `2dddfe859dda5e6a3820542fea12ffb9eeeb538f102c3871b148ba33ba7b7665` |
 | `quic-der-take-agent/focused-b7eb09b/linux-riscv64.log` | `d5c4af3572413c13216a678fcbe1f9eed79b5bac870b8d770482518ac2e01c36` |
 | `quic-der-take-agent/focused-b7eb09b/linux-x86_64.log` | `4dafb7ea9452d0653a4d22733c5d672d7105263dd37a49a1dfab581203eeebee` |
+| `quic-der-take-agent/replay/arm64.log` | `1aef3df2bbf73625c9c181b27e2f4c0fabf777115873ba7edd3a89384cd88f1e` |
+| `quic-der-take-agent/replay/x86_64.log` | `08d94159d707d5f7affea630b5cd3a208a4699b26805dcd3dbda72e20e6e0814` |
+| `quic-der-take-agent/replay/riscv64.log` | `3546db0fb9ebbcfffdf24a7128bf16cd0392ee2ddaac7c6c3d184a93a5513116` |

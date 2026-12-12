@@ -243,6 +243,7 @@ quic_der_take(p, tag, n, tlv) -> status
 ### Limits
 
 - Leaf with zero bytes of local stack. The x86-64 return address occupies eight bytes.
+- Retires at most 48 instructions on x86-64, 45 on ARM64, and 44 on RV64GC.
 
 ### ABI
 
@@ -254,6 +255,14 @@ quic_der_take(p, tag, n, tlv) -> status
 ### Reference
 
 - The [Lean reference](../../lean/Reference/QuicDerTake.lean) uses [ETHLIB `headerAt`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean) and adds the expected-tag comparison and content limit.
+
+### Proof claims
+
+- `equal` for Linux, Windows and macOS on ARM64. [Expected statements](../../lean/Expected/QuicDerTakeARM64Baseline.lean)
+- `equal` for Linux, Windows and macOS on x86-64. [Expected statements](../../lean/Expected/QuicDerTakeX86_64Baseline.lean)
+- `equal` for Linux on RV64GC. [Expected statement](../../lean/Expected/QuicDerTakeRISCV64Baseline.lean)
+
+[Verification scope and artifact checks](../formal/quic-der-take.md)
 
 ## Function `quic_bytes_is`
 
