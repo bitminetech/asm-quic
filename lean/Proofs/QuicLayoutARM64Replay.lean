@@ -5,7 +5,7 @@ namespace Quic.Layout.ARM64
 
 open Arm64 Registered
 open Quic.Baseline (Address)
-open Quic.Put24.Contract (Load)
+open Quic.Put24.Contract (Load LoadPreserved)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 200000
@@ -654,5 +654,62 @@ theorem replayOutput (os : OS) (load : Load os.profile) (s t : State) (trace : L
       rw [wordsFrame s.mem (outputPtr s) a (resultWords r) apart]
     · intro i within
       rw [wordsByte s.mem (outputPtr s) (resultWords r) i within (by change 32 ≤ 2^64; decide), resultByteCorrect r i within (referenceLayoutDefined os load s r law)]
+
+theorem replayLoading (os : OS) : LoadPreserved os.profile := by
+  intro load
+  rw [load.callIdentity, load.entryIdentity, BitVec.add_assoc, BitVec.add_comm load.slide, ← BitVec.add_assoc, load.linkedTarget]
+
+theorem replayStatus (os : OS) :
+    (registered os).All fun load s _ t =>
+      (registered os).statusWord t = some (BitVec.ofNat 64 (status ((registered os).reference load s))) := by
+  intro load s trace t entry execution
+  obtain ⟨_,_,run,_,statusWord,_⟩ := replayReference os load s entry
+  obtain ⟨_,rfl⟩ := fetched_deterministic execution run
+  exact congrArg some statusWord
+
+theorem replayCapacity (os : OS) :
+    (registered os).All fun load s _ t =>
+      (registered os).statusWord t = some 1 ↔ (key os load s).outputExtent < resultSize := by
+  intro load s trace t entry execution
+  rw [replayStatus os load s trace t entry execution]
+  let k := key os load s
+  change some (BitVec.ofNat 64 (status (evaluate k.configExtent k.outputExtent _))) = some 1 ↔
+    k.outputExtent < resultSize
+  by_cases short : k.outputExtent < resultSize
+  · simp only [evaluate, short, if_true, status]
+    decide
+  · rw [evaluate, if_neg short]
+    split
+    · simp [status, short]
+    · let bytes := (registered os).configBytes s
+      by_cases pass : valid (config bytes)
+      · simp only [show valid (config ((registered os).configBytes s)) from pass, if_pos, status, short]
+        decide
+      · simp only [show ¬valid (config ((registered os).configBytes s)) from pass, if_false, status, short]
+        decide
+
+theorem replayRollback (os : OS) :
+    (registered os).All fun _ s _ t => (registered os).statusWord t ≠ some 0 →
+      (∀ a, (registered os).read t a = (registered os).read s a) ∧ (registered os).memoryFrame s t := by
+  intro load s trace t entry execution failed
+  obtain ⟨_,_,run,_,statusWord,mem⟩ := replayReference os load s entry
+  obtain ⟨_,rfl⟩ := fetched_deterministic execution run
+  generalize value : (registered os).reference load s = outcome at mem statusWord
+  cases outcome with
+  | layout r =>
+    exact (failed (congrArg some statusWord)).elim
+  | small | invalid =>
+    change t.mem = s.mem at mem
+    have bytes (a : Address) : t.mem.read8 a = s.mem.read8 a :=
+      congrArg (fun (m : Memory) => m.read8 a) mem
+    exact ⟨fun a => congrArg (fun b => some (UInt8.ofBitVec b)) (bytes a),
+      congrArg Memory.perm mem⟩
+
+theorem replayBound (os : OS) :
+    (registered os).All fun _ _ trace _ => trace.length ≤ (registered os).steps := by
+  intro load s trace t entry execution
+  obtain ⟨xs,_,run,bound,_,_⟩ := replayReference os load s entry
+  obtain ⟨rfl,_⟩ := fetched_deterministic execution run
+  exact bound
 
 end Quic.Layout.ARM64
