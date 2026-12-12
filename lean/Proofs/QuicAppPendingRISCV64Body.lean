@@ -94,13 +94,14 @@ theorem retire_linear {mapping : LinuxMapping} {base : Address} {s after : RAMMa
     (grant : SiteGrant mapping s base off)
     (effect : (executeSite (instructionAt off)).run (staged base s off) =
       .ok (.Retire_Success ()) after)
-    (next : after.regs.get? .nextPC = (staged base s off).regs.get? .nextPC) :
+    (next : after.regs.get? .nextPC = (staged base s off).regs.get? .nextPC)
+    (quiet : ambient after = ambient s) :
     ExactSteps base 1 s (advanced base after off) := by
   obtain ⟨enabled, mul⟩ := grant.zmmul
   rw [staged, read_put] at next
   exact .next site pc
     (retire_site site pc grant.aligned grant.fetched grant.compressed grant.landing
-      grant.multiply mul effect next) (.done _)
+      grant.multiply mul effect next) quiet (.done _)
 
 theorem add_effect {s after : RAMMachine} (lhs rhs dst : regidx) (x y : Address)
     (left : (rX_bits lhs).run s = .ok x s) (right : (rX_bits rhs).run s = .ok y s)
@@ -165,6 +166,7 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
       rw [addr]
       rfl
     · exact read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x11)
+    · rfl
   have q1pc : q1.regs.get? .PC = some (address base 2) := by
     unfold q1 advanced
     have addr : address base 0 + 2 = address base 2 := by simp [address]
@@ -190,6 +192,7 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
     apply retire_linear (by decide : 2 ∈ sites) q1pc (fetch q1 2 frame1 (by decide))
     · exact add_effect _ _ _ _ _ readValue readState rfl
     · exact read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x11)
+    · rfl
   have q3pc : q3.regs.get? .PC = some (address base 4) := by
     unfold q3 advanced
     have addr : address base 2 + 2 = address base 4 := by simp [address, BitVec.add_assoc]
@@ -215,6 +218,7 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
       rw [addr]
       rfl
     · exact read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x12)
+    · rfl
   have q5pc : q5.regs.get? .PC = some (address base 6) := by
     unfold q5 advanced
     have addr : address base 4 + 2 = address base 6 := by simp [address, BitVec.add_assoc]
@@ -305,6 +309,7 @@ theorem retire_branch {mapping : LinuxMapping} {base : Address} {s : RAMMachine}
       rw [instruction]
       exact effect
     · rfl
+    · rfl
   · obtain ⟨setting, zmmul⟩ := current.zmmul
     have branchResult : (executeSite (instructionAt off)).run (staged base s off) =
         .ok (.Retire_Success ()) (put (staged base s off) .nextPC (address base target)) := by
@@ -312,7 +317,7 @@ theorem retire_branch {mapping : LinuxMapping} {base : Address} {s : RAMMachine}
       rw [instruction]
       exact effect
     exact .next site pc (retire_site site pc current.aligned current.fetched current.compressed current.landing
-      current.multiply zmmul branchResult (read_put _ _ _)) (.done _)
+      current.multiply zmmul branchResult (read_put _ _ _)) rfl (.done _)
 
 theorem andi_effect {s after : RAMMachine} (imm : BitVec 12) (src dst : regidx)
     (v : Address) (source : (rX_bits src).run s = .ok v s)
@@ -448,7 +453,7 @@ theorem prefixLinear {mapping : LinuxMapping} {footprint : Nat → Prop} {base :
   have stagedFrame : BodyFrame footprint s (staged base s off) :=
     bodyFrame_put _ _ _ _ (by simp [ScratchRegister])
   have ran := retire_linear site pc (platform.fetch _ frame _ site) effect
-    (read_put_other _ _ _ _ (Ne.symm notNext))
+    (read_put_other _ _ _ _ (Ne.symm notNext)) rfl
   have nextFrame : BodyFrame footprint entry (linearWrite base s off dest data) := bodyFrame_trans
     (bodyFrame_trans (bodyFrame_trans frame stagedFrame) (bodyFrame_put _ _ _ _ scratch))
     (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))

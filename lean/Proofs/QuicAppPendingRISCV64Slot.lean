@@ -342,7 +342,7 @@ private theorem slot_jump {mapping : LinuxMapping} {footprint : Nat → Prop}
   obtain ⟨enabled, zmmul⟩ := permission.zmmul
   have ran : ExactSteps base 1 s (routed base s off target true) := .next site pc
     (retire_site site pc permission.aligned permission.fetched permission.compressed
-      permission.landing permission.multiply zmmul effect (read_put _ _ _)) (.done _)
+      permission.landing permission.multiply zmmul effect (read_put _ _ _)) rfl (.done _)
   exact ⟨ran, bodyFrame_trans frame (routed_frame _ _ _ _ _ _), routed_pc _ _ _ _ _, routed_mem _ _ _ _ _,
     scanRegs_route _ _ _ _ _, routed_reg _ _ _ _ _ _ (by decide) (by decide),
     routed_reg _ _ _ _ _ _ (by decide) (by decide)⟩

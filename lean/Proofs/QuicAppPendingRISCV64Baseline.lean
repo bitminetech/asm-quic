@@ -9,7 +9,7 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.AppPending.Baseline (address_contains byteFrame readOwnOutput portableOutput)
 open Quic.Expected.AppPending.Baseline hiding address
-open Quic.Expected.AppPending.RISCV64 (Machine bytes mapping key Entry Executes registered DataGrant FetchGrant)
+open Quic.Expected.AppPending.RISCV64 (Machine bytes mapping key Entry Executes registered DataGrant FetchGrant wordReg)
 open Quic.Put24.Contract (Load)
 
 set_option maxRecDepth 1000000
@@ -31,7 +31,7 @@ private theorem liftSteps {base stop : Address} {s t : RAMMachine} {n : Nat}
     ∃ es, Executes base stop es s t ∧ es.length = n := by
   induction steps with
   | done => exact ⟨[], .done _ ret, rfl⟩
-  | next site pc fetched _ ih =>
+  | next site pc fetched _ _ ih =>
     obtain ⟨es, tail, len⟩ := ih ret
     exact ⟨_, .step site pc (inside _ site) fetched tail, congrArg Nat.succ len⟩
 
@@ -133,7 +133,8 @@ private theorem nativeInput {l : Load .linuxRV} {a : Arguments} {slots : List Ad
 theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List Address}
     {s : Machine} (e : Entry l a slots s) :
     ∃ es t, registered.run l s es t ∧ es.length ≤ stepBound .linuxRV slots.length ∧
-      registered.abi l s t ∧ OutcomeAgrees registered a slots s t ∧ Frame registered a s t := by
+      registered.abi l s t ∧ OutcomeAgrees registered a slots s t ∧ Frame registered a s t ∧
+      registered.effects s t := by
   let p := key l a slots s
   have inside (off : Nat) (site : off ∈ sites) : address l.actualEntry off ≠ returnPC l := by
     have bound : sites.all (fun i => i < 272) = true := by decide +kernel
@@ -164,12 +165,47 @@ theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List A
       (Quic.Expected.AppPending.RISCV64.wordReg cpu .x10) slots
     rw [Quic.Expected.AppPending.RISCV64.wordReg, status]
     exact outcome
-  refine ⟨es, t, ⟨rfl, ran⟩, by simpa [len, stepBound] using count, ⟨reached, frame⟩, result, rfl, ?_⟩
+  refine ⟨es, t, ⟨rfl, ran⟩, by simpa [len, stepBound] using count, ⟨reached, frame⟩, result, ⟨rfl, ?_⟩, steps.effects⟩
   intro addr away
   change bytes t addr = bytes s addr
   have memory := result.2
   change bytes t = _ at memory
   rw [memory]
   exact byteFrame (bytes s) a _ e.geometry.outputValid addr away
+
+
+theorem registered_outcome {l : Load .linuxRV} {a : Arguments} {slots : List Address}
+    {s t : Machine} {es : List Access} (e : Entry l a slots s) (run : registered.run l s es t) :
+    es.length ≤ stepBound .linuxRV slots.length ∧ registered.abi l s t ∧
+      OutcomeAgrees registered a slots s t ∧ Frame registered a s t ∧ registered.effects s t := by
+  obtain ⟨trace, after, exec, rest⟩ := registered_execution e
+  obtain ⟨rfl, sameCPU⟩ := uniqueExecution run.2 exec.2
+  have samePlatform := run.1.symm.trans exec.1
+  have same : t = after := by
+    cases t
+    cases after
+    cases sameCPU
+    cases samePlatform
+    rfl
+  subst after
+  exact rest
+
+theorem registered_independence : PriorIndependent registered := by
+  intro l args slots s es t l' args' slots' s' es' t' e e' run run' same
+  have left := (registered_outcome e run).2.2.1
+  have right := (registered_outcome e' run').2.2.1
+  have ml := left.2
+  have mr := right.2
+  change bytes t = _ at ml
+  change bytes t' = _ at mr
+  change Quic.Expected.AppPending.read64 (bytes t) args.output =
+    Quic.Expected.AppPending.read64 (bytes t') args'.output
+  rw [ml, mr, readOwnOutput, readOwnOutput]
+  change Quic.Expected.AppPending.expected (bytes s) args.state args.offset args.selector slots =
+    Quic.Expected.AppPending.expected (bytes s') args'.state args'.offset args'.selector slots'
+  rw [
+    portableOutput (bytes s) l.actualEntry (returnPC l) (wordReg s.cpu .x2),
+    portableOutput (bytes s') l'.actualEntry (returnPC l') (wordReg s'.cpu .x2)]
+  exact congrArg Public.expected same
 
 end Quic.AppPending.RISCV64
