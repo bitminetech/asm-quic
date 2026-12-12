@@ -16,18 +16,39 @@ printf '%s  %s\n' 6264329f18eeefc566d4d0852b6906d0379e7870ab5ca3697368c9d0ef0c41
 tar -xf "$seal" -C "$work/source"
 compile() {
   for module in "$@"; do
-    lean --trust=0 -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
+    timeout 180s lean -M 6000 --trust=0 -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
   done
+}
+check() {
+  for module in "$@"; do
+    timeout 300s leanchecker --fresh "$module"
+  done
+}
+check_riscv64() {
+  export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
+  cd "$work/source/lean"
+  compile Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM \
+    Models/QuicAppPendingRISCV64Decode Models/QuicAppPendingRISCV64Baseline \
+    Expected/QuicAppPendingRISCV64Baseline
+  cd "$candidate/lean"
+  compile Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM Proofs/RISCV64WordRAM \
+    Proofs/QuicAppPendingRISCV64Decode Proofs/QuicAppPendingRISCV64Exit \
+    Proofs/QuicAppPendingRISCV64Body Proofs/QuicAppPendingRISCV64Slot \
+    Proofs/QuicAppPendingRISCV64Run Proofs/QuicAppPendingRISCV64Portable \
+    Proofs/QuicAppPendingRISCV64Baseline Proofs/QuicAppPendingRISCV64PairedSites \
+    Proofs/QuicAppPendingRISCV64Equal
+  lean --trust=0 --run "$candidate/tests/runner/lean/CheckScoped.lean" \
+    Proofs.QuicAppPendingRISCV64Equal Expected.QuicAppPendingRISCV64Baseline \
+    Quic.AppPending.RISCV64.linux_equal Quic.Expected.AppPending.RISCV64.LinuxExpected
+  check Expected.QuicAppPendingRISCV64Baseline Proofs.QuicAppPendingRISCV64Equal
+  printf 'PASS fresh RV64 application-pending Equal kernel replay\n'
 }
 cd "$work/source/lean"
 compile Proofs/Baseline Expected/QuicPut24Contract Reference/QuicAppPending \
   Expected/QuicAppPending Expected/QuicAppPendingBaseline Models/QuicAppPendingLinked \
   Models/QuicAppPendingARM64Baseline Expected/QuicAppPendingARM64Baseline
 cd "$candidate/lean"
-compile Models/QuicAppPending Proofs/QuicAppPending Proofs/QuicAppPendingBaseline \
-  Proofs/QuicAppPendingARM64Exit Proofs/QuicAppPendingARM64Execution \
-  Proofs/QuicAppPendingARM64Run Proofs/QuicAppPendingARM64Baseline \
-  Proofs/QuicAppPendingARM64Scope Proofs/QuicAppPendingARM64Paired Proofs/QuicAppPendingARM64Equal
+compile Models/QuicAppPending Proofs/QuicAppPending Proofs/QuicAppPendingBaseline
 cd "$candidate"
 lean --trust=0 -DwarningAsError=true -o "$work/oleans/QuicAppPendingReferenceVectors.olean" \
   tests/verification/lean/QuicAppPendingReferenceVectors.lean
@@ -50,17 +71,16 @@ LEAN
   head -c "$(wc -c < "$images/linux-riscv64.bin")" riscv64-fetch.bin | cmp - "$images/linux-riscv64.bin"
   printf 'PASS all seven linked leaf byte comparisons\n'
 )
-leanchecker --fresh Expected.QuicAppPending
-leanchecker --fresh QuicAppPendingReferenceVectors
-leanchecker --fresh Proofs.QuicAppPending
-leanchecker --fresh Proofs.QuicAppPendingARM64Exit
-leanchecker --fresh Proofs.QuicAppPendingARM64Execution
-leanchecker --fresh Proofs.QuicAppPendingARM64Run
-check() {
-  for module in "$@"; do
-    leanchecker --fresh "$module"
-  done
-}
+check Expected.QuicAppPending QuicAppPendingReferenceVectors Proofs.QuicAppPending
+if [[ "${APP_PENDING_RISCV64_ONLY:-0}" == 1 ]]; then
+  check_riscv64
+  exit 0
+fi
+cd "$candidate/lean"
+compile Proofs/QuicAppPendingARM64Exit Proofs/QuicAppPendingARM64Execution \
+  Proofs/QuicAppPendingARM64Run Proofs/QuicAppPendingARM64Baseline \
+  Proofs/QuicAppPendingARM64Scope Proofs/QuicAppPendingARM64Paired Proofs/QuicAppPendingARM64Equal
+check Proofs.QuicAppPendingARM64Exit Proofs.QuicAppPendingARM64Execution Proofs.QuicAppPendingARM64Run
 for claim in 'linux_equal LinuxExpected' 'macos_equal MacosExpected' 'windows_equal WindowsExpected'; do
   read -r theorem statement <<< "$claim"
   lean --trust=0 --run "$candidate/tests/runner/lean/CheckScoped.lean" \
@@ -90,15 +110,4 @@ for claim in 'linux_equal LinuxExpected' 'macos_equal MacosExpected' 'windows_eq
 done
 check Expected.QuicAppPendingX86_64Baseline Proofs.QuicAppPendingX86_64Equal
 printf 'PASS fresh x86-64 application-pending Equal kernel replay\n'
-export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
-cd "$work/source/lean"
-compile Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM \
-  Models/QuicAppPendingRISCV64Decode Models/QuicAppPendingRISCV64Baseline \
-  Expected/QuicAppPendingRISCV64Baseline
-cd "$candidate/lean"
-compile Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM Proofs/RISCV64WordRAM \
-  Proofs/QuicAppPendingRISCV64Decode Proofs/QuicAppPendingRISCV64Exit \
-  Proofs/QuicAppPendingRISCV64Body Proofs/QuicAppPendingRISCV64Slot \
-  Proofs/QuicAppPendingRISCV64Run Proofs/QuicAppPendingRISCV64Portable \
-  Proofs/QuicAppPendingRISCV64Baseline
-check Expected.QuicAppPendingRISCV64Baseline Proofs.QuicAppPendingRISCV64Baseline
+check_riscv64

@@ -122,5 +122,9 @@ to the independent reference, proves each observed memory access is in
 scope, and shows that equal public inputs produce identical normalized
 observations and charges. The [x86-64 baseline proof](../../lean/Proofs/QuicAppPendingX86_64Equal.lean)
 proves the same baseline equality for Linux, macOS and Windows, including
-stack consumption and exact access scope from both callers. RV64 paired
-observations remain open.
+stack consumption and exact access scope from both callers. The
+[RV64 baseline proof](../../lean/Proofs/QuicAppPendingRISCV64Equal.lean) proves
+the Linux equality by synchronizing real fetched retirements at every linked
+offset. Its read grants use the invocation's fixed guest mapping. The proof
+pairs loads by the public byte or word value authorized for that address
+and width, then checks that both executions return through the original link.

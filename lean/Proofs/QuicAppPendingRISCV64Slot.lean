@@ -51,14 +51,15 @@ private theorem slot_write {mapping : LinuxMapping} {footprint : Nat → Prop} {
     (changed : dest = .x7 ∨ dest = .x16 ∨ dest = .x17 ∨ dest = .x31)
     (effect : (executeSite (instructionAt off)).run (staged base s off) =
       .ok (.Retire_Success ()) (put (staged base s off) dest value))
-    (read : ReadAt allow base off s := by exact readAtNone rfl) :
+    (read : ReadAt allow base off s := by exact readAtNone rfl)
+    (flow : FlowReady base off s (linearWrite base s off dest value) := by trivial) :
     SlotPath allow footprint base entry s 1 (off + instructionWidth off)
       (linearWrite base s off dest value) := by
   have scratch : ScratchRegister dest ∨ dest = .x31 := by
     rcases changed with rfl | rfl | rfl | rfl <;> simp [ScratchRegister]
   have notNext : dest ≠ .nextPC := by rcases changed with rfl | rfl | rfl | rfl <;> decide
   have notOutput : dest ≠ .x13 := by rcases changed with rfl | rfl | rfl | rfl <;> decide
-  obtain ⟨ran, retained, target⟩ := prefixLinear platform frame site pc dest value scratch notNext notOutput effect read
+  obtain ⟨ran, retained, target⟩ := prefixLinear platform frame site pc dest value scratch notNext notOutput effect read flow
   have kept : SlotFrame s (linearWrite base s off dest value) := by
     refine ⟨scanRegs_write _ _ _ _ _ (Or.inr (Or.inr changed)), ?_, ?_⟩
     · apply linearWrite_reg _ _ _ _ _ _ (by decide) (by decide)
@@ -166,7 +167,8 @@ private theorem slot_loadword {mapping : LinuxMapping} {footprint : Nat → Prop
     (written : (wX_bits dst (mappedBytes mapping (pointer + sign_extend (m := 64) imm) 8)).run
       (staged base s off) = .ok () (put (staged base s off) dest value)) :
     SlotPath allow footprint base entry s 1 (off + instructionWidth off) (linearWrite base s off dest value) := by
-  refine slot_write platform frame pc site dest value changed ?_ (readAtLoad instruction before grant.allowed)
+  refine slot_write platform frame pc site dest value changed ?_ (readAtLoad instruction before grant)
+    (by simp only [FlowReady, instruction])
   unfold executeSite
   rw [instruction]
   exact load_word_effect source grant written
@@ -184,7 +186,8 @@ private theorem slot_loadbyte {mapping : LinuxMapping} {footprint : Nat → Prop
     (written : (wX_bits dst ((mappedBytes mapping (pointer + sign_extend (m := 64) imm) 1).zeroExtend 64)).run
       (staged base s off) = .ok () (put (staged base s off) dest value)) :
     SlotPath allow footprint base entry s 1 (off + instructionWidth off) (linearWrite base s off dest value) := by
-  refine slot_write platform frame pc site dest value changed ?_ (readAtLoad instruction before grant.allowed)
+  refine slot_write platform frame pc site dest value changed ?_ (readAtLoad instruction before grant)
+    (by simp only [FlowReady, instruction])
   unfold executeSite
   rw [instruction]
   exact load_byte_effect source grant written
@@ -347,7 +350,11 @@ private theorem slot_jump {mapping : LinuxMapping} {footprint : Nat → Prop}
     simp only [routed, if_true, q, staged, outputAfterPut (by decide : Register.PC ≠ .x13),
       outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (by
         apply readAtNone
-        simp only [Quic.Expected.AppPending.RISCV64.observed, instruction]) (.done _)
+        simp only [Quic.Expected.AppPending.RISCV64.observed, instruction])
+    ⟨⟨_, _, effect, read_put _ _ _, rfl⟩, by
+      simpa only [FlowReady, instruction] using And.intro atStage.compressed align, by
+        simp only [routed, if_true, q, staged, linkAfterPut (by decide : Register.PC ≠ .x1),
+          linkAfterPut (by decide : Register.nextPC ≠ .x1)]⟩ (.done _)
   exact ⟨ran, bodyFrame_trans frame (routed_frame _ _ _ _ _ _), routed_pc _ _ _ _ _, routed_mem _ _ _ _ _,
     scanRegs_route _ _ _ _ _, routed_reg _ _ _ _ _ _ (by decide) (by decide),
     routed_reg _ _ _ _ _ _ (by decide) (by decide)⟩
@@ -410,11 +417,11 @@ theorem slot_credit {mapping : LinuxMapping} {footprint : Nat → Prop}
       rfl
     have sentPath := slot_write platform largePath.frame (off := 180) largePath.pc (by decide) .x16 connSent
       (Or.inr (Or.inl rfl)) sentEffect (by
-        apply readAtLoad (allow := allow) (base := base) (off := 180) (imm := 73)
+        apply readAtLoad (mapping := mapping) (allow := allow) (base := base) (off := 180) (imm := 73)
           (dst := r 16) (unsigned := false) (width := 8) rfl (source31 (linearWrite_value _ _ _ _ _ (by decide)))
-        change allow ((conn + 2047) + 73, 8)
+        change ReadGrant allow mapping (staged base q2 180) ((conn + 2047) + 73) 8
         rw [BitVec.add_assoc]
-        exact (reads.connSent (staged base q2 180) (stageBodyFrame largePath.frame)).allowed)
+        exact (reads.connSent (staged base q2 180) (stageBodyFrame largePath.frame)))
     let q3 := linearWrite base q2 180 .x16 connSent
     have throughSent := (startConn.append largePath).append sentPath
     have againEffect : (executeSite (instructionAt 184)).run (staged base q3 184) =
@@ -439,11 +446,11 @@ theorem slot_credit {mapping : LinuxMapping} {footprint : Nat → Prop}
       rfl
     have connLimitPath := slot_write platform againPath.frame (off := 188) againPath.pc (by decide)
       .x17 connLimit (Or.inr (Or.inr (Or.inl rfl))) limitEffect (by
-        apply readAtLoad (allow := allow) (base := base) (off := 188) (imm := 65)
+        apply readAtLoad (mapping := mapping) (allow := allow) (base := base) (off := 188) (imm := 65)
           (dst := r 17) (unsigned := false) (width := 8) rfl (source31 (linearWrite_value _ _ _ _ _ (by decide)))
-        change allow ((conn + 2047) + 65, 8)
+        change ReadGrant allow mapping (staged base q4 188) ((conn + 2047) + 65) 8
         rw [BitVec.add_assoc]
-        exact (reads.connLimit (staged base q4 188) (stageBodyFrame againPath.frame)).allowed)
+        exact (reads.connLimit (staged base q4 188) (stageBodyFrame againPath.frame)))
     let q5 := linearWrite base q4 188 .x17 connLimit
     have sentReg : q5.regs.get? .x16 = some connSent :=
       (linearWrite_reg _ _ _ _ _ _ (by decide) (by decide) (by decide)).trans

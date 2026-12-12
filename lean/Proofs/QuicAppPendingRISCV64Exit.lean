@@ -42,30 +42,78 @@ private theorem patchAmbient (s : RAMMachine) (a v : Address) :
     simp only [List.foldl_cons, ih]
     rfl
 
-/-- The native execution carries the invocation's borrowed read plan. -/
-abbrev ReadPolicy := Address × Nat → Prop
+/-- The native execution carries the invocation's borrowed read plan and its
+frozen guest projection. -/
+structure ReadPolicy where
+  mapping : LinuxMapping
+  permits : Address × Nat → Prop
 
-def ReadAt (allow : ReadPolicy) (base : Address) (off : Nat) (s : RAMMachine) : Prop :=
-  ∀ loc, (Quic.Expected.AppPending.RISCV64.observed base off s).read = some loc → allow loc
+instance : CoeFun ReadPolicy (fun _ => Address × Nat → Prop) := ⟨ReadPolicy.permits⟩
+
+/-- Permission and translation facts for the current instruction's staged state. -/
+structure ReadGrant (allow : ReadPolicy) (mapping : LinuxMapping) (s : RAMMachine)
+    (addr : Address) (width : Nat) : Prop where
+  ordinary : OrdinaryRead mapping s addr width (.Load .Data)
+  aligned : addr.toNat % width = 0
+  unmasked : (transform_effective_address (.Virtaddr addr) (.Load .Data)).run s =
+    .ok (.Virtaddr addr) s
+  user : s.regs.get? .cur_privilege = some .User
+  translation : ∃ status mode, s.regs.get? .mstatus = some status ∧
+    _get_Mstatus_MPRV status = 0#1 ∧ (translationMode .User).run s = .ok mode s
+  allowed : allow (addr, width)
+  anchored : mapping = allow.mapping
+
+structure ReadAt (allow : ReadPolicy) (base : Address) (off : Nat) (s : RAMMachine) : Prop where
+  live : ∀ loc, (Quic.Expected.AppPending.RISCV64.observed base off s).read = some loc →
+    ReadGrant allow allow.mapping (staged base s off) loc.1 loc.2
 
 theorem readAtNone {allow : ReadPolicy} {base : Address} {off : Nat} {s : RAMMachine}
     (empty : (Quic.Expected.AppPending.RISCV64.observed base off s).read = none) :
     ReadAt allow base off s := by
+  constructor
   intro loc seen
   rw [empty] at seen
   contradiction
 
 theorem readAtLoad {allow : ReadPolicy} {base : Address} {off : Nat} {s : RAMMachine}
-    {imm : BitVec 12} {src dst : regidx} {unsigned : Bool} {width : Nat} {pointer : Address}
+    {mapping : LinuxMapping} {imm : BitVec 12} {src dst : regidx} {unsigned : Bool} {width : Nat}
+    {pointer : Address}
     (inst : expand (instructionAt off) = .LOAD (imm, src, dst, unsigned, width))
     (source : (rX_bits src).run s = .ok pointer s)
-    (allowed : allow (pointer + sign_extend (m := 64) imm, width)) :
+    (grant : ReadGrant allow mapping (staged base s off) (pointer + sign_extend (m := 64) imm) width) :
     ReadAt allow base off s := by
+  constructor
   intro loc seen
   simp only [Quic.Expected.AppPending.RISCV64.observed, inst,
     Quic.Expected.AppPending.RISCV64.source, source] at seen
   cases Option.some.inj seen
-  exact allowed
+  rw [← grant.anchored]
+  exact grant
+
+/-- Architectural facts needed to compare control and store retirements. -/
+def FlowReady (base : Address) (off : Nat) (s q : RAMMachine) : Prop :=
+  let stage := staged base s off
+  match expand (instructionAt off) with
+  | .BTYPE (imm, _, _, _) =>
+    (currentlyEnabled .Ext_Zca).run stage = .ok true stage ∧
+    Sail.BitVec.access (address base off + sign_extend (m := 64) imm) 0 = 0#1
+  | .JAL (imm, _) =>
+    (currentlyEnabled .Ext_Zca).run stage = .ok true stage ∧
+    Sail.BitVec.access (address base off + sign_extend (m := 64) imm) 0 = 0#1
+  | .JALR _ => q.regs.get? .PC = s.regs.get? .x1
+  | .STORE _ =>
+    q.regs.get? .PC = some (address base off + 4) ∧
+    q.regs.get? .x1 = s.regs.get? .x1
+  | _ => True
+
+/-- The handoff from each decoded Sail handler to the native fetch/retire
+proof. It records the live execution result before committing the next PC. -/
+structure LocalRetirement (base : Address) (off : Nat) (s q : RAMMachine) : Prop where
+  executed : ∃ after next, (executeSite (instructionAt off)).run (staged base s off) =
+    .ok (.Retire_Success ()) after ∧ after.regs.get? .nextPC = some next ∧
+    q = put after .PC next
+  flow : FlowReady base off s q
+  linkKept : q.regs.get? .x1 = s.regs.get? .x1
 
 variable {allow : ReadPolicy}
 
@@ -74,22 +122,27 @@ inductive ExactSteps (allow : ReadPolicy) (base : Address) : Nat → RAMMachine 
   | next {s q t : RAMMachine} {n off : Nat} :
       off ∈ sites → s.regs.get? .PC = some (address base off) →
       (retireFetched executeSite).run s = .ok true q → ambient q = ambient s →
-      q.regs.get? .x13 = s.regs.get? .x13 → ReadAt allow base off s → ExactSteps allow base n q t → ExactSteps allow base (n + 1) s t
+      q.regs.get? .x13 = s.regs.get? .x13 → ReadAt allow base off s →
+      LocalRetirement base off s q → ExactSteps allow base n q t → ExactSteps allow base (n + 1) s t
 
 theorem ExactSteps.append {base : Address} {a b : Nat} {s q t : RAMMachine}
     (first : ExactSteps allow base a s q) (last : ExactSteps allow base b q t) : ExactSteps allow base (a + b) s t := by
   induction first with
   | done => simpa using last
-  | next site pc step quiet keepOutput read _ ih =>
-    simpa only [Nat.succ_add] using ExactSteps.next site pc step quiet keepOutput read (ih last)
+  | next site pc step quiet keepOutput read witness _ ih =>
+    simpa only [Nat.succ_add] using ExactSteps.next site pc step quiet keepOutput read witness (ih last)
 
 theorem ExactSteps.effects {base : Address} {n : Nat} {s t : RAMMachine}
     (steps : ExactSteps allow base n s t) : { t with regs := s.regs, mem := s.mem } = s := by
   have eq : ambient t = ambient s := by
     induction steps with
     | done => rfl
-    | next _ _ _ quiet _ _ _ ih => exact ih.trans quiet
+    | next _ _ _ quiet _ _ _ _ ih => exact ih.trans quiet
   exact congrArg (fun cpu : RAMMachine => {cpu with regs := s.regs, mem := s.mem}) eq
+
+theorem linkAfterPut {r : Register} (distinct : r ≠ .x1) (s : RAMMachine)
+    (value : RegisterType r) : (put s r value).regs.get? .x1 = s.regs.get? .x1 :=
+  read_put_other _ _ _ _ (Ne.symm distinct)
 
 theorem outputAfterPut {r : Register} (d : r ≠ .x13) (s : RAMMachine) (v : RegisterType r) :
     (put s r v).regs.get? .x13 = s.regs.get? .x13 :=
@@ -258,7 +311,22 @@ private theorem store_frame {mapping : LinuxMapping} {footprint : Nat → Prop} 
     change (advanced base (patchWord (staged base q off) physical value) off).regs.get? .x13 = _
     rw [advanced, outputAfterPut (by decide), saved, staged, outputAfterPut (by decide)]
   have ran : ExactSteps allow base 1 q t := .next site pc (doRetire site pc fetch effect next)
-    (patchAmbient (staged base q off) physical value) keepOutput (by apply readAtNone; cases pending <;> rfl) (.done _)
+    (patchAmbient (staged base q off) physical value) keepOutput (by apply readAtNone; cases pending <;> rfl)
+    ⟨⟨_, _, effect, next, rfl⟩, by
+      have nextWide : (if isRVC (half off) then 2 else 4 : Address) = 4 := by
+        cases pending <;> decide
+      have atPC : t.regs.get? .PC = some (address base off + 4) := by
+        change (advanced base _ off).regs.get? .PC = _
+        unfold advanced
+        rw [nextWide]
+        exact read_put _ _ _
+      have atLink : t.regs.get? .x1 = q.regs.get? .x1 := by
+        change (advanced base _ off).regs.get? .x1 = _
+        rw [advanced, read_put_other _ _ _ _ (by decide : Register.x1 ≠ .PC), saved,
+          staged, read_put_other _ _ _ _ (by decide : Register.x1 ≠ .nextPC)]
+      cases pending <;> exact ⟨atPC, atLink⟩, by
+      change (advanced base (patchWord (staged base q off) physical value) off).regs.get? .x1 = _
+      rw [advanced, linkAfterPut (by decide), saved, staged, linkAfterPut (by decide)]⟩ (.done _)
   have retained := frame_trans framed (frame_patchWord footprint _ physical value platform.outside)
   exact ⟨ran, frame_trans retained (advance_frame footprint base _ off),
     next_status base _ pending, rfl⟩
@@ -286,7 +354,9 @@ theorem fetched_store {mapping : LinuxMapping} {footprint : Nat → Prop}
       exact read_put _ _ _
     have first : ExactSteps allow base 1 q ready :=
       .next site pc (doRetire site pc grant (c_li stagedQ) atNext) rfl (by simp only [outputAfterPut (by decide : Register.PC ≠ .x13),
-        outputAfterPut (by decide : Register.x5 ≠ .x13), stagedQ, staged, outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (readAtNone rfl) (.done _)
+        outputAfterPut (by decide : Register.x5 ≠ .x13), stagedQ, staged, outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (readAtNone rfl) ⟨⟨_, _, c_li stagedQ, atNext, rfl⟩, trivial, by
+          simp only [ready, after, advanced, stagedQ, staged, linkAfterPut (by decide : Register.PC ≠ .x1),
+            linkAfterPut (by decide : Register.x5 ≠ .x1), linkAfterPut (by decide : Register.nextPC ≠ .x1)]⟩ (.done _)
     have framed : ProtectedFrame footprint s ready := frame_trans
       (frame_trans (frame_trans frame (stage_frame footprint base q 252))
         (frame_put _ _ _ _ (by simp [ScratchRegister])))
@@ -328,7 +398,9 @@ theorem fetched_return {mapping : LinuxMapping} {footprint : Nat → Prop}
     cases pending <;> exact c_li_zero _
   have first : ExactSteps allow base 1 q ready := .next site pc (doRetire site pc grant effect atNext) rfl (by simp only [ready, after, advanced, staged,
     outputAfterPut (by decide : Register.PC ≠ .x13), outputAfterPut (by decide : Register.x10 ≠ .x13),
-    outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (readAtNone (by cases pending <;> rfl)) (.done _)
+    outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (readAtNone (by cases pending <;> rfl)) ⟨⟨_, _, effect, atNext, rfl⟩, by cases pending <;> trivial, by
+      simp only [ready, after, advanced, staged, linkAfterPut (by decide : Register.PC ≠ .x1),
+        linkAfterPut (by decide : Register.x10 ≠ .x1), linkAfterPut (by decide : Register.nextPC ≠ .x1)]⟩ (.done _)
   have retained : ProtectedFrame footprint s ready := frame_trans
     (frame_trans (frame_trans frame (stage_frame footprint base q off))
       (frame_put _ _ _ _ (by simp [ScratchRegister])))
@@ -352,7 +424,13 @@ theorem fetched_return {mapping : LinuxMapping} {footprint : Nat → Prop}
     cases pending <;> exact c_return _ _ _ linkAt sequential aligned stageGrant.compressed stageGrant.landing
   have last : ExactSteps allow base 1 ready t :=
     .next retSite retAtPC (doRetire retSite retAtPC retGrant retEffect (read_put _ _ _)) rfl (by simp only [withTarget, stagedR, staged,
-      outputAfterPut (by decide : Register.PC ≠ .x13), outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (readAtNone (by cases pending <;> rfl)) (.done _)
+      outputAfterPut (by decide : Register.PC ≠ .x13), outputAfterPut (by decide : Register.nextPC ≠ .x13)]) (readAtNone (by cases pending <;> rfl))
+      ⟨⟨_, _, retEffect, read_put _ _ _, rfl⟩, by
+        have originalLink : ready.regs.get? .x1 = some target := by
+          simpa only [stagedR, staged, read_put_other _ _ _ _ (by decide : Register.x1 ≠ .nextPC)] using linkAt
+        cases pending <;> exact (read_put _ _ _).trans originalLink.symm, by
+          simp only [t, withTarget, stagedR, staged, linkAfterPut (by decide : Register.PC ≠ .x1),
+            linkAfterPut (by decide : Register.nextPC ≠ .x1)]⟩ (.done _)
   have haveFrame : ProtectedFrame footprint s t := frame_trans
     (frame_trans retFrame (frame_put _ _ _ _ (by simp [ScratchRegister])))
     (frame_put _ _ _ _ (by simp [ScratchRegister]))
