@@ -741,4 +741,11 @@ theorem replayBound (os : OS) :
   obtain ⟨rfl,_⟩ := fetched_deterministic execution run
   exact bound
 
+theorem replayFetchFootprint (os : OS) :
+    (registered os).All fun load _ trace _ => FetchFootprint load.actualEntry trace := by
+  intro load s trace t entry execution
+  obtain ⟨_,_,run,_⟩ := replayScoped os load s entry
+  obtain ⟨rfl,_⟩ := fetched_deterministic execution run.fetched
+  exact run.fetchFootprint entry.codeExtent
+
 end Quic.Layout.ARM64

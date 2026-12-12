@@ -148,4 +148,62 @@ theorem Scoped.abi {base : Address} {s t : State} {trace} (run : Scoped base s t
     refine ⟨saved.trans ⟨rfl, fun _ _ => rfl⟩, ?_, live⟩
     exact saved.protectedRegs 30 (by decide)
 
+open Quic.Baseline (Region)
+open Quic.Put24.Contract (Event Fits)
+open Quic.Layout.Registered (armImage)
+
+set_option maxRecDepth 8192
+
+private theorem fetchFits (base : Address) (k : Fin words.length)
+    (region : (Region.mk base armImage.length).Valid) :
+    Fits ⟨base, armImage.length⟩ (⟨.fetch, base + BitVec.ofNat 64 (4 * k.val), 4⟩ : Event) := by
+  have size : armImage.length = 392 := by decide
+  have bound : words.length = 98 := by decide
+  have index := k.isLt
+  change base.toNat + armImage.length ≤ 2^64 at region
+  have small : 4 * k.val < 2^64 := by omega
+  have noWrap : base.toNat + 4 * k.val < 2^64 := by omega
+  unfold Fits
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt noWrap]
+  omega
+
+def FetchFootprint (base : Address) (trace : List Observation) : Prop :=
+  ∀ o ∈ trace, ∀ e ∈ o.fetch, e.kind = .fetch ∧ Fits ⟨base, armImage.length⟩ e
+
+private theorem observeFetch (base : Address) (s : State) (i : Instr)
+    (k : Fin words.length) (pc : s.pc = base + BitVec.ofNat 64 (4 * k.val))
+    (region : (Region.mk base armImage.length).Valid) :
+    ∀ e ∈ (observe s i).fetch, e.kind = .fetch ∧ Fits ⟨base, armImage.length⟩ e := by
+  intro e member
+  change e ∈ [⟨.fetch, s.pc, 4⟩] at member
+  rw [List.mem_singleton] at member
+  rw [member, pc]
+  exact ⟨rfl, fetchFits base k region⟩
+
+theorem BeforeReturn.fetchFootprint {prog : Program} {s t : State} {xs}
+    (path : BeforeReturn prog s xs t)
+    (region : (Region.mk prog.base armImage.length).Valid) :
+    FetchFootprint prog.base xs := by
+  induction path with
+  | nil =>
+    intro o impossible
+    cases impossible
+  | next _ _ _ site _ ih =>
+    intro o member
+    rcases List.mem_cons.mp member with rfl | more
+    · obtain ⟨k, pc, _⟩ := site
+      exact observeFetch _ _ _ k pc region
+    · exact ih o more
+
+theorem Scoped.fetchFootprint {base : Address} {s t : State} {trace} (run : Scoped base s trace t)
+    (region : (Region.mk base armImage.length).Valid) : FetchFootprint base trace := by
+  cases run with
+  | returned pre k pc _ _ =>
+    intro o member
+    rcases List.mem_append.mp member with more | last
+    · exact pre.fetchFootprint region o more
+    · rw [List.mem_singleton] at last
+      rw [last]
+      exact observeFetch _ _ _ k pc region
+
 end Quic.Layout.ARM64
