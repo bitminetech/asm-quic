@@ -772,7 +772,7 @@ theorem reject_full_ack (base cont : Val) (s : Cpu)
     ?_, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩
   simp [tailLen]
 
-private theorem chain_join {base cont : Val} {s t u : Cpu} {left right : List Obs}
+theorem chain_join {base cont : Val} {s t u : Cpu} {left right : List Obs}
     (first : Chain (transition base cont) s left t)
     (second : Chain (transition base cont) t right u) :
     Chain (transition base cont) s (left ++ right) u := by
@@ -1171,15 +1171,13 @@ theorem finalize_success (base cont : Val) (s : Cpu)
   rw [preservedRegs r h]
   rcases h with h | h | h | h | h | h <;> subst r <;> rfl
 
-/-- When the prefix exhausts a non-full list, insertion skips the move loop. -/
-theorem append_without_shift (base cont : Val) (s : Cpu)
+/-- A disjoint insertion with room prepares a backward move of the suffix. -/
+theorem prepare_insert (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 138) (live : s.ms = none)
-    (apart : ∀ off ∈ ([138, 141, 143, 145, 148, 151] : List Nat), address base off ≠ cont)
-    (canon : canonical (address base 274) = true)
-    (room : s.regs.rax ≠ s.regs.r9) (small : s.regs.rax.toNat < 6)
-    (endOfList : s.regs.rcx = s.regs.r8) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
-      t.rip = address base 274 ∧ t.ms = none ∧ t.mem = s.mem ∧
+    (apart : ∀ off ∈ ([138, 141, 143, 145] : List Nat), address base off ≠ cont)
+    (room : s.regs.rax ≠ s.regs.r9) (small : s.regs.rax.toNat < 6) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧
+      t.rip = address base 148 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rax := s.regs.rax + 1
         r9 := s.regs.r8} := by
@@ -1193,9 +1191,6 @@ theorem append_without_shift (base cont : Val) (s : Cpu)
   let p148 := {p145 with
     regs := {p145.regs with r9 := s.regs.r8}
     rip := address base 148}
-  let p151 := {p148 with
-    flags := Flags.sub .q s.regs.r8 s.regs.rcx p148.flags
-    rip := address base 151}
   have step138 := at_step loaded pc live (pc ▸ apart 138 (by decide))
     (by decide +kernel) (by decide +kernel : decode (image.drop 138) =
       some ⟨.bin .cmp .q (.reg .rax) (.reg .r9), 3⟩)
@@ -1236,26 +1231,157 @@ theorem append_without_shift (base cont : Val) (s : Cpu)
       Cpu.setReg, Cpu.setRip, Regs.set, Cpu.getReg, Regs.get, Value.trunc, Value.writeView,
       Size.mask, qmask, p145, p148, address, BitVec.add_assoc]
   rw [eq145] at step145
-  have step148 := at_step (off := 148) (s := p148) (mem145.symm ▸ loaded) rfl live145
-    (apart 148 (by decide)) (by decide +kernel) (by decide +kernel :
-      decode (image.drop 148) = some ⟨.bin .cmp .q (.reg .r9) (.reg .rcx), 3⟩)
-  rw [cmp_regs p148 live145 .r9 .rcx 3, show p148.rip = address base 148 from rfl,
-    address_next base 148 3] at step148
-  change transition base cont p148 _ p151 at step148
-  have step151 := at_step (off := 151) (s := p151) (mem145.symm ▸ loaded) rfl live145
-    (apart 151 (by decide)) (by decide +kernel) (by decide +kernel :
-      decode (image.drop 151) = some ⟨.jcc .e 121, 2⟩)
-  have direct : Cc.eval .e p151.flags = true := by
-    change (Flags.sub .q s.regs.r8 s.regs.rcx p148.flags).zf = true
-    rw [zf_sub, endOfList]
-    exact beq_self_eq_true _
+  exact ⟨p148, _, .next step138 (.next step141 (.next step143 (.next step145 (.nil _)))),
+    rfl, rfl, live145, mem145, rfl⟩
+
+/-- The backward move finishes when the destination reaches the insertion slot. -/
+theorem finish_insert (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 148) (live : s.ms = none)
+    (apart148 : address base 148 ≠ cont) (apart151 : address base 151 ≠ cont)
+    (canon : canonical (address base 274) = true) (finished : s.regs.r9 = s.regs.rcx) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+      t.rip = address base 274 ∧ t.ms = none ∧ t.mem = s.mem ∧ t.regs = s.regs := by
+  let p151 := {s with
+    flags := Flags.sub .q s.regs.r9 s.regs.rcx s.flags
+    rip := address base 151}
+  have step148 := at_step loaded pc live (pc ▸ apart148) (by decide +kernel) (by decide +kernel :
+    decode (image.drop 148) = some ⟨.bin .cmp .q (.reg .r9) (.reg .rcx), 3⟩)
+  rw [cmp_regs s live .r9 .rcx 3, pc, address_next base 148 3] at step148
+  change transition base cont s _ p151 at step148
+  have step151 := at_step (off := 151) (s := p151) loaded rfl live apart151
+    (by decide +kernel) (by decide +kernel : decode (image.drop 151) = some ⟨.jcc .e 121, 2⟩)
+  have direct : Cc.eval .e p151.flags = true := by simp [p151, Cc.eval, zf_sub, finished]
   have dst : p151.rip + BitVec.ofNat 64 2 + 121 = address base 274 := by
     change address base 151 + BitVec.ofNat 64 2 + 121 = _
     rw [address_next base 151 2]
     exact address_next base 153 121
-  rw [branch_taken p151 live145 .e 121 2 _ direct dst canon] at step151
-  exact ⟨_, _, .next step138 (.next step141 (.next step143 (.next step145
-    (.next step148 (.next step151 (.nil _)))))), rfl, rfl, live145, mem145, rfl⟩
+  rw [branch_taken p151 live .e 121 2 _ direct dst canon] at step151
+  exact ⟨_, _, .next step148 (.next step151 (.nil _)), rfl, rfl, live, rfl, rfl⟩
+
+/-- When the prefix exhausts a non-full list, insertion skips the move loop. -/
+theorem append_without_shift (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 138) (live : s.ms = none)
+    (apart : ∀ off ∈ ([138, 141, 143, 145, 148, 151] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 274) = true)
+    (room : s.regs.rax ≠ s.regs.r9) (small : s.regs.rax.toNat < 6)
+    (endOfList : s.regs.rcx = s.regs.r8) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.rip = address base 274 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rax := s.regs.rax + 1
+        r9 := s.regs.r8} := by
+  have within : ∀ off ∈ ([138, 141, 143, 145] : List Nat), address base off ≠ cont := by
+    intro off member
+    apply apart
+    simp at member ⊢
+    omega
+  obtain ⟨u, first, setup, firstLen, uPc, uLive, uMem, uRegs⟩ :=
+    prepare_insert base cont s loaded pc live within room small
+  have uFinish : u.regs.r9 = u.regs.rcx := by
+    rw [uRegs]
+    exact endOfList.symm
+  obtain ⟨t, last, exit, lastLen, tPc, tLive, tMem, tRegs⟩ :=
+    finish_insert base cont u (uMem.symm ▸ loaded) uPc uLive (apart 148 (by decide))
+      (apart 151 (by decide)) canon uFinish
+  refine ⟨t, first ++ last, chain_join setup exit, ?_, tPc, tLive,
+    tMem.trans uMem, tRegs.trans uRegs⟩
+  rw [List.length_append, firstLen, lastLen]
+
+set_option maxHeartbeats 1500000 in
+/-- One backward move copies an adjacent pair before decrementing the destination. -/
+theorem insert_move (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 148) (live : s.ms = none)
+    (apart : ∀ off ∈ ([148, 151, 153, 157, 161, 164, 168, 172] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 148) = true)
+    (unfinished : s.regs.r9 ≠ s.regs.rcx) :
+    let lo := s.mem.readSize .q (s.regs.r9 + (-16 : Val))
+    let hi := s.mem.readSize .q (s.regs.r9 + (-8 : Val))
+    let m1 := s.mem.writeSize .q s.regs.r9 lo
+    let m2 := m1.writeSize .q (s.regs.r9 + 8) hi
+    HasImage base m1 → HasImage base m2 →
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 8 ∧
+      t.rip = address base 148 ∧ t.ms = none ∧ t.mem = m2 ∧
+      t.regs = {s.regs with
+        r9 := s.regs.r9 - 16
+        r10 := lo
+        r11 := hi} := by
+  dsimp only
+  intro written1 written2
+  let lo := s.mem.readSize .q (s.regs.r9 + (-16 : Val))
+  let hi := s.mem.readSize .q (s.regs.r9 + (-8 : Val))
+  let p151 := {s with
+    flags := Flags.sub .q s.regs.r9 s.regs.rcx s.flags
+    rip := address base 151}
+  let p153 := {p151 with rip := address base 153}
+  let p157 := {p153 with regs := {s.regs with r10 := lo}, rip := address base 157}
+  let p161 := {p157 with regs := {p157.regs with r11 := hi}, rip := address base 161}
+  let p164 := {p161 with
+    mem := s.mem.writeSize .q s.regs.r9 lo
+    rip := address base 164}
+  let p168 := {p164 with
+    mem := p164.mem.writeSize .q (s.regs.r9 + 8) hi
+    rip := address base 168}
+  let p172 := {p168 with
+    flags := Flags.sub .q s.regs.r9 16 p168.flags
+    regs := {p168.regs with r9 := s.regs.r9 - 16}
+    rip := address base 172}
+  let t := {p172 with rip := address base 148}
+  have step148 := at_step loaded pc live (pc ▸ apart 148 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 148) =
+      some ⟨.bin .cmp .q (.reg .r9) (.reg .rcx), 3⟩)
+  rw [cmp_regs s live .r9 .rcx 3, pc, address_next base 148 3] at step148
+  change transition base cont s _ p151 at step148
+  have step151 := at_step (off := 151) (s := p151) loaded rfl live (apart 151 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 151) = some ⟨.jcc .e 121, 2⟩)
+  have again : Cc.eval .e p151.flags = false := by simp [p151, Cc.eval, zf_sub, unfinished]
+  rw [branch_skipped p151 live .e 121 2 _ again (address_next base 151 2)] at step151
+  change transition base cont p151 _ p153 at step151
+  have step153 := at_step (off := 153) (s := p153) loaded rfl live (apart 153 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 153) =
+      some ⟨.mov .q (.reg .r10) (.mem {base := some .r9, disp := -16}), 4⟩)
+  rw [load_q p153 live .r10 .r9 (-16) 4, show p153.rip = address base 153 from rfl,
+    address_next base 153 4] at step153
+  change transition base cont p153 _ p157 at step153
+  have step157 := at_step (off := 157) (s := p157) loaded rfl live (apart 157 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 157) =
+      some ⟨.mov .q (.reg .r11) (.mem {base := some .r9, disp := -8}), 4⟩)
+  rw [load_q p157 live .r11 .r9 (-8) 4, show p157.rip = address base 157 from rfl,
+    address_next base 157 4] at step157
+  change transition base cont p157 _ p161 at step157
+  have step161 := at_step (off := 161) (s := p161) loaded rfl live (apart 161 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 161) =
+      some ⟨.mov .q (.mem {base := some .r9}) (.reg .r10), 3⟩)
+  rw [store_q p161 live .r9 .r10 0 3, show p161.rip = address base 161 from rfl,
+    address_next base 161 3,
+    show p161.regs.get .r9 + (0 : Val) = p161.regs.get .r9 from BitVec.add_zero _] at step161
+  change transition base cont p161 _ p164 at step161
+  have step164 := at_step (off := 164) (s := p164) written1 rfl live (apart 164 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 164) =
+      some ⟨.mov .q (.mem {base := some .r9, disp := 8}) (.reg .r11), 4⟩)
+  rw [store_q p164 live .r9 .r11 8 4, show p164.rip = address base 164 from rfl,
+    address_next base 164 4] at step164
+  change transition base cont p164 _ p168 at step164
+  have step168 := at_step (off := 168) (s := p168) written2 rfl live (apart 168 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 168) =
+      some ⟨.bin .sub .q (.reg .r9) (.imm 16), 4⟩)
+  have subEq : step ⟨.bin .sub .q (.reg .r9) (.imm 16), 4⟩ p168 = p172 := by
+    simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand,
+      Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Regs.get, Regs.set,
+      Value.trunc, Value.writeView, Size.mask, qmask, Flags.subResult, live,
+      p172, p168, p164, p161, p157, p153, p151, address, BitVec.add_assoc]
+  rw [subEq] at step168
+  have step172 := at_step (off := 172) (s := p172) written2 rfl live (apart 172 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 172) = some ⟨.jmp (.rel (-26)), 2⟩)
+  have target : p172.rip + 2#64 + 18446744073709551590#64 = address base 148 := by
+    change (base + 172#64) + 2#64 + _ = base + 148#64
+    rw [BitVec.add_assoc, BitVec.add_assoc]
+    rfl
+  have jump : step ⟨.jmp (.rel (-26)), 2⟩ p172 = t := by
+    simp [step, Cpu.stopped, show p172.ms = none from live, Op.lockIllegal, Cpu.setRipChecked,
+      target, canon, t]
+  rw [jump] at step172
+  exact ⟨t, _, .next step148 (.next step151 (.next step153 (.next step157 (.next step161
+    (.next step164 (.next step168 (.next step172 (.nil _)))))))), rfl, rfl, live, rfl, rfl⟩
 
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
