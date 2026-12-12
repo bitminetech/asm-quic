@@ -1077,40 +1077,60 @@ quic_reseed(entropy)
 
 ## Function `quic_action`
 
-Adds an action.
+Appends a zero-initialized queued action header and payload.
 
 ### Signature
 
 ```
-quic_action(kind, size) -> action
+quic_action(actions, request, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `kind` | input | u64 |
-| `size` | input | u64: a multiple of 8 |
+| `actions` | state | ByteList of Action values with the complete `size` extent readable and writable |
+| `request` | input | 16 bytes holding the little-endian u64 kind and size in that order |
+| `offset` | output | 8 writable bytes for a little-endian u64 |
+
+### Returns
+
+- `QUIC_OK`: Appended the action and wrote its list-relative byte offset.
+- `QUIC_BUFFER_TOO_SMALL`: Fewer than the requested action's bytes remain.
+
+### Caller must
+
+- Provide 8-byte-aligned arguments with non-wrapping extents. Keep writable extents disjoint from other arguments, code and the callee's stack.
+- Set the ByteList offset to 24 and count to a multiple of eight at most `size - 24`.
+- Provide an action size that is a multiple of eight, includes the 16-byte common header and covers the fields and payload the caller will populate for the requested kind.
+- Reserve room for later required actions before calling. Read the returned offset only after success.
 
 ### Function does
 
-- Returns the new action, zeroed, with its size and kind; 0 when the list has no room.
+- Append the action at byte `24 + count`, store the requested size and kind and clear every remaining byte of the new action.
+- Advance count by the action size and store the action's byte offset.
+- Preserve the complete ByteList and output on insufficient room.
+- Use only the public list geometry and requested size for control and addresses. The committed action header publishes the supplied kind.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, submits a queued action, reads the previous output or uses the previous payload bytes.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- The only stack access is the caller's 8-byte return slot on x86-64.
+- Work is constant on insufficient room and linear in the requested size on success.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `quic_action`, local to its object.
+- Symbol: `quic_action`, local to the core object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `kind`, `size`.
+- Argument order: `actions`, `request`, `offset`.
+
+### Reference
+
+- [Lean action append and rollback](../../lean/Reference/QuicAction.lean), derived from the internal Action and ByteList layouts and the queued append requirement at asm-quic commit `94b23442fcb323bf6cc313ec8747717f15780d4a`.
 
 ## Function `quic_room`
 

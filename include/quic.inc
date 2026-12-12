@@ -291,6 +291,8 @@
  * | quic_shell_close   | L2   | ctx                                           | docs/reference/shell.md             | OS calls |
  */
 
+/* quic_action(actions, request, offset): L0; see docs/reference/node.md#function-quic_action. */
+
 /* quic_room(actions, reserve, result): L0; see docs/reference/node.md#function-quic_room. */
 
 /* quic_vlen(v, bytes): L0; see docs/reference/node.md#function-quic_vlen. */
