@@ -13,6 +13,10 @@ abbrev PTOContext := Quic.PTOPeriodUncapped.RISCV64.FullContext
 
 def recoveryOffsets : List Word := [varianceOffset,smoothOffset,delayOffset,countOffset]
 
+/-- The caller's space word becomes read-only for the nested invocation. -/
+def leafFootprint (c : Invocation) (i : Nat) : Prop :=
+  c.footprint i ∨ ∃ j < 8, (address (c.physical (slot c 5)) j).toNat = i
+
 structure LeafRAM (c : Invocation) where
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
   misa : c.initial.regs.get? .misa = some 0x800000000014112d#64
@@ -24,8 +28,8 @@ structure LeafRAM (c : Invocation) where
   connOutput : apart c.conn connectionSize (slot c 6) 8
   outputCode : apart (ptoBase c) 100 (slot c 6) 8
   ptoLow : 720 ≤ c.base.toNat
-  stableRead : ∀ s, Frame c s → StableOrdinaryRAM (liveMap c s) c.footprint scope
-  stableWrite : StableWordRAM c.footprint
+  stableRead : ∀ s, Frame c s → StableOrdinaryRAM (liveMap c s) (leafFootprint c) scope
+  stableWrite : StableWordRAM (leafFootprint c)
   fetchScope : ∀ i ∈ Quic.PTOPeriodUncapped.RISCV64.allOffsets,
     let a := address (ptoBase c) i
     scope a 4 (.InstructionFetch ()) ∧ scope a 2 (.InstructionFetch ()) ∧
