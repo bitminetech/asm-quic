@@ -126,7 +126,7 @@ private theorem load_geometry {os : OS} {load : Load os.profile} {a : Invocation
     exact (state64 l (show 952+8 ≤ p.extent by omega)).trans a.heap.size
   have scan : s8.regs = s7.regs.set .r10 (BitVec.ofNat 64 a.heap.top) ∧ s8.mem = s7.mem ∧
       s8.rip = addr p.entry 37 := by
-    change _ ∧ _ ∧ _ 
+    change _ ∧ _ ∧ _
     have ev : s8 = bitScanStep false .q .r10 (BitVec.ofNat 64 (blockBytes a.heap.top)) (addr p.entry 37) s7 := by
       unfold s8 retire
       rw [geom]
