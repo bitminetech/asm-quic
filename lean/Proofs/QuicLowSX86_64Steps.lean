@@ -15,6 +15,8 @@ def reg (s : Cpu) (r : GPR) : Address := s.regs.get r
 
 def write (s : Cpu) (r : GPR) (a : Address) : Cpu := { s with regs := s.regs.set r a }
 
+def setFlags (s : Cpu) (flags : Flags) : Cpu := { s with flags }
+
 def cmp (s : Cpu) (a b : Address) : Cpu :=
   { s with flags := Flags.sub .q a b s.flags }
 
@@ -69,15 +71,15 @@ def scalar (base : Address) (s : Cpu) : Nat → Cpu
   | 31 => let a := reg s .r9
       let b := reg s .rdx
       let cin := s.flags.cf
-      atPC base 140 (write { s with flags := Flags.sbb .q a b cin s.flags } .r9 (Flags.sbbResult .q a b cin))
+      atPC base 140 (write (setFlags s (Flags.sbb .q a b cin s.flags)) .r9 (Flags.sbbResult .q a b cin))
   | 32 => let a := reg s .r10
       let b := reg s .rcx
       let cin := s.flags.cf
-      atPC base 143 (write { s with flags := Flags.sbb .q a b cin s.flags } .r10 (Flags.sbbResult .q a b cin))
+      atPC base 143 (write (setFlags s (Flags.sbb .q a b cin s.flags)) .r10 (Flags.sbbResult .q a b cin))
   | 33 => let a := reg s .r11
       let b := reg s .rax
       let cin := s.flags.cf
-      atPC base 146 (write { s with flags := Flags.sbb .q a b cin s.flags } .r11 (Flags.sbbResult .q a b cin))
+      atPC base 146 (write (setFlags s (Flags.sbb .q a b cin s.flags)) .r11 (Flags.sbbResult .q a b cin))
   | 34 => branch base s .b 192 148
   | 35 => atPC base 151 (write s .rax (reg s .r11))
   | 36 => let result := (reg s .rax) ||| (reg s .r10)
@@ -129,7 +131,7 @@ theorem scalar_step (base : Address) (s : Cpu) (i : Fin encodings.length)
       wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg,
       Cpu.setFlags, Cpu.undefBit, Cpu.readMem, Cpu.writeMem, Cpu.setRip, Cpu.setRipChecked,
       Regs.get, Regs.set, Ea.addr, Ea.offset, Value.trunc, Value.zext, Value.writeView, Size.mask,
-      atPC, reg, write, cmp, logical, branch, store, returned, pc, codeAddress, ret, qMask,
+      atPC, reg, write, cmp, setFlags, logical, branch, store, returned, pc, codeAddress, ret, qMask,
       BitVec.and_assoc, Scale.toVal, c100, c189, c192]
   all_goals try (split <;> rfl)
   all_goals try rfl

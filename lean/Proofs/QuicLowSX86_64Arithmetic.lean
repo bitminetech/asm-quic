@@ -31,7 +31,9 @@ private theorem cmpZero (s : Cpu) (a b : Address) :
     (cmp s a b).flags.zf = decide (a = b) := by
   simp [cmp, Flags.sub, Flags.fromResult, Value.isZero, Value.trunc, Size.mask, allBits,
     diff]
-  bv_decide
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq, decide_eq_true_eq]
+  bv_omega
 
 @[simp] theorem cmpA (s : Cpu) (a b : Address) : Cc.a.eval (cmp s a b).flags = decide (b < a) := by
   change (!Cc.b.eval (cmp s a b).flags && !(cmp s a b).flags.zf) = _

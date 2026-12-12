@@ -3,10 +3,22 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-trusted=$(cd -- "${1:?usage: replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN [arm64]}/trusted" && pwd)
+trusted=$(cd -- "${1:?usage: replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN [arm64|x86_64]}/trusted" && pwd)
 profile=${3:-reference}
 case "$profile" in
-  reference|arm64) ;;
+  reference) ;;
+  arm64)
+    suffix=ARM64
+    external=put24-arm64-f237434
+    isa_module=Arm64
+    parts=(ARM64Steps ARM64Arithmetic ARM64Walk ARM64Control ARM64Memory ARM64)
+    ;;
+  x86_64)
+    suffix=X86_64
+    external=put24-x86-3a1ce9d
+    isa_module=X86
+    parts=(X86_64Fetch X86_64Steps X86_64Arithmetic X86_64Walk X86_64Memory X86_64Control X86_64)
+    ;;
   *) printf 'Unsupported proof profile %s\n' "$profile" >&2; exit 2 ;;
 esac
 lean_bin=$(cd -- "${2:?missing Lean bin directory}" && pwd)
@@ -73,10 +85,10 @@ build() {
 for module in Reference/QuicLowS Requirements/QuicLowS Expected/QuicLowSReference; do
   build "$module"
 done
-if [[ $profile == arm64 ]]; then
-  cp -a "$trusted/put24-arm64-f237434/oleans/Arm64" oleans/
+if [[ $profile != reference ]]; then
+  cp -a "$trusted/$external/oleans/$isa_module" oleans/
   for module in Proofs/Baseline Expected/QuicPut24Contract Expected/QuicLowSBaseline \
-    Models/QuicLowSARM64 Expected/QuicLowSARM64Baseline; do
+    "Models/QuicLowS$suffix" "Expected/QuicLowS${suffix}Baseline"; do
     build "$module"
   done
 fi
@@ -95,9 +107,8 @@ printf 'PASS fresh kernel replay of low-s reference\n'
 lean -j2 -M 16000 --run "$repo/tests/lean/QuicLowSVectors.lean"
 
 
-if [[ $profile == arm64 ]]; then
-  for part in Baseline Arithmetic Bytes ARM64Steps ARM64Arithmetic ARM64Walk \
-    ARM64Control ARM64Memory ARM64; do
+if [[ $profile != reference ]]; then
+  for part in Baseline Arithmetic Bytes "${parts[@]}"; do
     module="Proofs/QuicLowS$part"
     test ! -e "lean/$module.lean"
     cp "$repo/lean/$module.lean" "lean/$module.lean"
@@ -107,21 +118,21 @@ if [[ $profile == arm64 ]]; then
   printf 'PASS sealed expected artifacts unchanged\n'
   for os in linux windows macos; do
     lean -j2 -M 16000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
-      Proofs.QuicLowSARM64 Expected.QuicLowSARM64Baseline \
-      "Quic.LowS.ARM64.${os}_equal" "Quic.LowS.ARM64.${os^}Expected" >> scope.log
+      "Proofs.QuicLowS$suffix" "Expected.QuicLowS${suffix}Baseline" \
+      "Quic.LowS.$suffix.${os}_equal" "Quic.LowS.$suffix.${os^}Expected" >> scope.log
   done
-  sed -n '/^PASS.*ARM64/p' scope.log
-  leanchecker --fresh Proofs.QuicLowSARM64 > arm64-kernel.log
-  printf 'PASS fresh kernel replay of ARM64 equalities\n'
-  cat > Image.lean <<'LEAN'
-import Models.QuicLowSARM64
+  sed -n "/^PASS.*$suffix/p" scope.log
+  leanchecker --fresh "Proofs.QuicLowS$suffix" > "$profile-kernel.log"
+  printf 'PASS fresh kernel replay of %s equalities\n' "$profile"
+  cat > Image.lean <<LEAN
+import Models.QuicLowS$suffix
 
 def main (args : List String) : IO Unit :=
-  IO.FS.writeBinFile args.head! ⟨Quic.LowS.ARM64.image.toArray⟩
+  IO.FS.writeBinFile args.head! ⟨Quic.LowS.$suffix.image.toArray⟩
 LEAN
-  lean --run Image.lean arm64.bin
+  lean --run Image.lean "$profile.bin"
   for os in linux windows macos; do
-    cmp arm64.bin "$trusted/quic-low-s-images-4339225/$os-arm64.bin"
-    printf 'PASS linked image %s-arm64\n' "$os"
+    cmp "$profile.bin" "$trusted/quic-low-s-images-4339225/$os-$profile.bin"
+    printf 'PASS linked image %s-%s\n' "$os" "$profile"
   done
 fi
