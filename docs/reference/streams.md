@@ -493,11 +493,14 @@ quic_stream_acked(stream, offset, len, fin)
 
 ### Function does
 
-- Adds the range to the acknowledged ranges.
-- Moves the acknowledged offset over every range that touches it, and frees the chunks below it.
+- Adds the exact acknowledged interval, merging adjacent or overlapping acknowledged intervals.
+- Moves the acknowledged offset over contiguous acknowledged bytes and frees the chunks below it.
+- Retains the six earliest intervals still pending above the acknowledged offset. If seven separate intervals remain, schedules the last one for retransmission through the lost-range list.
+- Keeps FIN acknowledgment in the header when its data interval is scheduled for retransmission.
 
 ### Function never
 
+- Advances the acknowledged offset across an unacknowledged byte.
 - Makes an OS call.
 
 ### Limits
