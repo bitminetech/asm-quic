@@ -67,7 +67,7 @@ theorem fetched_scan {mapping : LinuxMapping} {footprint : Nat → Prop} {base c
     (atConn : s.regs.get? .x11 = some conn) (atMode : s.regs.get? .x12 = some mode)
     (atSentinel : s.regs.get? .x14 = some (-1)) (atStride : s.regs.get? .x15 = some 352) :
     let ready := scanPending mapping conn table mode slots
-    ∃ n t, ExactSteps n s t ∧ n ≤ 32 * slots.length + 1 ∧ BodyFrame footprint entry t ∧
+    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 1 ∧ BodyFrame footprint entry t ∧
       t.regs.get? .PC = some (address base (exitStart ready)) ∧ t.mem = s.mem ∧ ScanRegs s t := by
   induction chain generalizing s with
   | «end» =>
@@ -169,7 +169,7 @@ private theorem fetched_control_scan {mapping : LinuxMapping} {footprint : Nat �
     let ready := controlPending mapping (connectionAddress mapping state offset) ||
       scanPending mapping (connectionAddress mapping state offset) (tableAddress mapping state)
         (mappedBytes mapping mode 8) slots
-    ∃ n t, ExactSteps n s t ∧ n ≤ 32 * slots.length + 14 ∧ BodyFrame footprint entry t ∧
+    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 14 ∧ BodyFrame footprint entry t ∧
       t.regs.get? .PC = some (address base (exitStart ready)) ∧ t.mem = s.mem ∧
       t.regs.get? .x13 = some output := by
   intro ready
@@ -240,7 +240,7 @@ theorem fetched_until_exit {mapping : LinuxMapping} {footprint : Nat → Prop}
     (pc : s.regs.get? .PC = some (address base 0))
     (atState : s.regs.get? .x10 = some state) (atOffset : s.regs.get? .x11 = some offset)
     (atMode : s.regs.get? .x12 = some mode) (atOutput : s.regs.get? .x13 = some output) :
-    ∃ n t, ExactSteps n s t ∧ n ≤ 32 * slots.length + 25 ∧ BodyFrame footprint s t ∧
+    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 25 ∧ BodyFrame footprint s t ∧
       t.regs.get? .PC = some (address base (exitStart (nativePending mapping state offset mode slots))) ∧
       t.mem = s.mem ∧ t.regs.get? .x13 = some output := by
   let conn := connectionAddress mapping state offset
@@ -359,7 +359,7 @@ theorem fetched_invocation {mapping : LinuxMapping} {footprint : Nat → Prop}
     (atMode : s.regs.get? .x12 = some mode) (atOutput : s.regs.get? .x13 = some output)
     (atLink : s.regs.get? .x1 = some target) (linkAligned : Sail.BitVec.access target 0 = 0#1) :
     let pending := nativePending mapping state offset mode slots
-    ∃ n t, ExactSteps n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
+    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
       t.regs.get? .PC = some target ∧ t.regs.get? .x10 = some 0 ∧
       t.mem = (patchWord s physical (if pending then 1 else 0)).mem := by
   intro pending

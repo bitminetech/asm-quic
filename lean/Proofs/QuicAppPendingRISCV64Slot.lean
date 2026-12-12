@@ -25,7 +25,7 @@ theorem SlotFrame.trans {s t u : RAMMachine} (first : SlotFrame s t) (last : Slo
 
 structure SlotPath (footprint : Nat → Prop) (base : Address) (entry start : RAMMachine)
     (steps off : Nat) (finish : RAMMachine) : Prop where
-  executed : ExactSteps steps start finish
+  executed : ExactSteps base steps start finish
   frame : BodyFrame footprint entry finish
   pc : finish.regs.get? .PC = some (address base off)
   memory : finish.mem = start.mem
@@ -340,7 +340,7 @@ private theorem slot_jump {mapping : LinuxMapping} {footprint : Nat → Prop}
       show (get_next_pc ()).run q = .ok next q from run_read _ .nextPC _ atNext, edge, zeroWrite]
   have permission := platform.fetch s frame off site
   obtain ⟨enabled, zmmul⟩ := permission.zmmul
-  have ran : ExactSteps 1 s (routed base s off target true) := .next
+  have ran : ExactSteps base 1 s (routed base s off target true) := .next site pc
     (retire_site site pc permission.aligned permission.fetched permission.compressed
       permission.landing permission.multiply zmmul effect (read_put _ _ _)) (.done _)
   exact ⟨ran, bodyFrame_trans frame (routed_frame _ _ _ _ _ _), routed_pc _ _ _ _ _, routed_mem _ _ _ _ _,

@@ -1,0 +1,175 @@
+import Expected.QuicAppPendingRISCV64Baseline
+import Proofs.QuicAppPendingRISCV64Portable
+import Proofs.QuicAppPendingBaseline
+
+noncomputable section
+namespace Quic.AppPending.RISCV64
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Quic.RISCV64.LinuxRAM
+open Quic.AppPending.Baseline (address_contains byteFrame readOwnOutput portableOutput)
+open Quic.Expected.AppPending.Baseline hiding address
+open Quic.Expected.AppPending.RISCV64 (Machine bytes mapping key Entry Executes registered DataGrant FetchGrant)
+open Quic.Put24.Contract (Load)
+
+set_option maxRecDepth 1000000
+set_option maxHeartbeats 3000000
+set_option linter.unusedSimpArgs false
+
+private theorem ReadGrant.ofData {m : LinuxMapping} {s : RAMMachine} {a : Address} {w : Nat}
+    (grant : DataGrant m s a w) : ReadGrant m s a w :=
+  ⟨grant.ordinary, grant.aligned, grant.unmasked, grant.user, grant.translation⟩
+
+private theorem SiteGrant.ofFetch {m : LinuxMapping} {s : RAMMachine} {base : Address} {off : Nat}
+    (grant : FetchGrant m s base off) : SiteGrant m s base off :=
+  ⟨grant.aligned, ⟨grant.fetched.word, grant.fetched.low, grant.fetched.upper⟩,
+    grant.compressed, grant.landing, grant.multiply, grant.zmmul⟩
+
+private theorem liftSteps {base stop : Address} {s t : RAMMachine} {n : Nat}
+    (steps : ExactSteps base n s t) (ret : t.regs.get? .PC = some stop)
+    (inside : ∀ off ∈ sites, address base off ≠ stop) :
+    ∃ es, Executes base stop es s t ∧ es.length = n := by
+  induction steps with
+  | done => exact ⟨[], .done _ ret, rfl⟩
+  | next site pc fetched _ ih =>
+    obtain ⟨es, tail, len⟩ := ih ret
+    exact ⟨_, .step site pc (inside _ site) fetched tail, congrArg Nat.succ len⟩
+
+private theorem uniqueExecution {base stop : Address} {s t : RAMMachine} {es : List Access}
+    (p : Executes base stop es s t) {u fs} (q : Executes base stop fs s u) :
+    es = fs ∧ t = u := by
+  induction p generalizing u fs with
+  | done s ret =>
+    cases q with
+    | done => exact ⟨rfl, rfl⟩
+    | step _ pc inside => exact (inside (Option.some.inj (pc.symm.trans ret))).elim
+  | @step es s v t off _ pc inside fetched _ ih =>
+    cases q with
+    | done _ ret => exact (inside (Option.some.inj (pc.symm.trans ret))).elim
+    | @step fs _ w _ other _ pc' _ stepped tail =>
+      have offsets : off = other := by
+        have same := Option.some.inj (pc.symm.trans pc')
+        have hi : off < 272 := by
+          have bound : sites.all (fun off => off < 272) = true := by decide +kernel
+          exact of_decide_eq_true (List.all_eq_true.mp bound off (by assumption))
+        have hj : other < 272 := by
+          have bound : sites.all (fun off => off < 272) = true := by decide +kernel
+          exact of_decide_eq_true (List.all_eq_true.mp bound other (by assumption))
+        have eq : BitVec.ofNat 64 off = BitVec.ofNat 64 other := by
+          change base + BitVec.ofNat 64 off = base + BitVec.ofNat 64 other at same
+          have cancel := congrArg (fun x : Address => x - base) same
+          simpa only [BitVec.add_comm base, BitVec.add_sub_cancel] using cancel
+        have nat := congrArg BitVec.toNat eq
+        simpa only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show off < 2^64 by omega),
+          Nat.mod_eq_of_lt (show other < 2^64 by omega)] using nat
+      subst other
+      rw [fetched] at stepped
+      cases stepped
+      obtain ⟨rfl, rfl⟩ := ih tail
+      exact ⟨rfl, rfl⟩
+
+private theorem nativeInput {l : Load .linuxRV} {a : Arguments} {slots : List Address}
+    {s : Machine} (e : Entry l a slots s) :
+    InvocationReads (mapping s) s.platform.footprint s.cpu a.state a.offset a.selector ∧
+    ReadableSlots (mapping s) s.platform.footprint s.cpu
+      (connectionAddress (mapping s) a.state a.offset)
+      (tableAddress (mapping s) a.state)
+      (firstSlot (mapping s) (connectionAddress (mapping s) a.state a.offset)) slots := by
+  let p := key l a slots s
+  have conn : connectionAddress (mapping s) a.state a.offset = p.connectionAddress := by
+    rw [connectionAddress, read64_bytes]
+    rfl
+  have table : tableAddress (mapping s) a.state = p.tableAddress := by
+    rw [tableAddress, read64_bytes]
+    rfl
+  have head : firstSlot (mapping s) (connectionAddress (mapping s) a.state a.offset) = p.head := by
+    rw [firstSlot, conn, read64_bytes]
+    rfl
+  have readPlanGrant (r : Address × Nat) (hr : r ∈ readPlan .linuxRV p)
+      (t : RAMMachine) (h : BodyFrame s.platform.footprint s.cpu t) :
+      ReadGrant (mapping s) t r.1 r.2 :=
+    .ofData (e.read t h r hr)
+  have stateGrant (r : Address × Nat) (hr : r ∈ stateReadPlan p) :=
+    readPlanGrant r (by simp [readPlan, hr])
+  have connGrant (i : Nat) (hi : i ∈ [8,72,224,1336,2112,2120,2184]) :=
+    stateGrant (address p.connectionAddress i, 8) (by
+      simp only [stateReadPlan, List.mem_cons, List.mem_append]
+      exact Or.inl (Or.inr (List.mem_map.mpr ⟨i, hi, rfl⟩)))
+  have slotGrant (i : Address) (hi : i ∈ slots) (r : Address × Nat)
+      (hr : r ∈ slotReadPlan (slotAddress p.tableAddress i)) :=
+    stateGrant r (by
+      simp only [stateReadPlan, List.mem_cons, List.mem_append]
+      exact Or.inr (List.mem_flatMap.mpr ⟨i, hi, hr⟩))
+  refine ⟨⟨readPlanGrant (a.offset, 8) (by simp [readPlan, p, key, publicInputs]),
+      readPlanGrant (a.selector, 8) (by simp [readPlan, p, key, publicInputs]), ?_, ?_, ?_, ?_,
+      stateGrant (a.state + 928, 8) List.mem_cons_self, ?_⟩, ?_⟩
+  all_goals try rw [conn]
+  · exact connGrant 8 (by decide)
+  · exact connGrant 1336 (by decide)
+  · exact connGrant 72 (by decide)
+  · exact connGrant 224 (by decide)
+  · exact connGrant 2184 (by decide)
+  · rw [conn] at head
+    rw [table, head]
+    have build {start : Address} {indices : List Address}
+        (chain : Quic.Expected.AppPending.Slots (bytes s) p.tableAddress start indices)
+        (all : ∀ i ∈ indices, ∀ r ∈ slotReadPlan (slotAddress p.tableAddress i),
+          ∀ t, BodyFrame s.platform.footprint s.cpu t → ReadGrant (mapping s) t r.1 r.2) :
+        ReadableSlots (mapping s) s.platform.footprint s.cpu p.connectionAddress p.tableAddress start indices := by
+      induction chain with
+      | «end» => exact .end
+      | @next i rest valid next ih =>
+        have words (off : Nat) (hi : off ∈ [24,32,48,96,104,120]) :=
+          all i (by simp) (address (slotAddress p.tableAddress i) off, 8)
+            (by simp only [slotReadPlan, List.mem_append]; exact Or.inl (List.mem_map.mpr ⟨off, hi, rfl⟩))
+        refine .next valid (words 24 (by decide)) (words 32 (by decide))
+          ⟨words 48 (by decide), all i (by simp) (slotAddress p.tableAddress i + 128, 1)
+            (by simp [slotReadPlan]), words 104 (by decide), words 96 (by decide),
+            words 120 (by decide), connGrant 2120 (by decide), connGrant 2112 (by decide)⟩ ?_
+        rw [read64_bytes]
+        exact ih (fun k hk r hr t frame => all k (by simp [hk]) r hr t frame)
+    exact build e.ownership.chain slotGrant
+
+theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List Address}
+    {s : Machine} (e : Entry l a slots s) :
+    ∃ es t, registered.run l s es t ∧ es.length ≤ stepBound .linuxRV slots.length ∧
+      registered.abi l s t ∧ OutcomeAgrees registered a slots s t ∧ Frame registered a s t := by
+  let p := key l a slots s
+  have inside (off : Nat) (site : off ∈ sites) : address l.actualEntry off ≠ returnPC l := by
+    have bound : sites.all (fun i => i < 272) = true := by decide +kernel
+    have hi : off < 272 := of_decide_eq_true (List.all_eq_true.mp bound off site)
+    have inCode : (codeRegion .linuxRV p).Contains (address l.actualEntry off) :=
+      address_contains _ e.geometry.codeValid hi
+    have atRet : (continuationRegion .linuxRV p).Contains (returnPC l) := by
+      change _ ≤ (returnPC l).toNat ∧ (returnPC l).toNat < _ + 2
+      exact ⟨Nat.le_refl _, Nat.lt_add_of_pos_right (by decide)⟩
+    intro same
+    rw [same] at inCode
+    exact e.geometry.returnOutside _ inCode atRet
+  have platform : PrefixPlatform (mapping s) s.platform.footprint l.actualEntry s.cpu :=
+    ⟨fun t h off site => .ofFetch (e.fetch t h off site)⟩
+  have output : InvocationOutput s.platform.footprint s.cpu a.output (s.platform.physical a.output) :=
+    ⟨e.write, e.outputSeparate, e.geometry.aligned _ (by simp [p, key, publicInputs])⟩
+  obtain ⟨read, chain⟩ := nativeInput e
+  have place : OutputPlacement s.platform.physical a.output (s.platform.physical a.output) :=
+    ⟨e.contiguous, e.injectiveOutput⟩
+  obtain ⟨n, cpu, steps, count, frame, reached, status, outcome⟩ :=
+    fetched_expected s.cpu slots s.platform.physical rfl place platform read output chain
+      (by simpa [address] using e.pc) e.arguments.1 e.arguments.2.1 e.arguments.2.2.1
+      e.arguments.2.2.2 e.link e.linkAligned
+  obtain ⟨es, ran, len⟩ := liftSteps steps reached inside
+  let t : Machine := ⟨s.platform, cpu⟩
+  have result : OutcomeAgrees registered a slots s t := by
+    change Quic.Expected.AppPending.Outcome (bytes s) (bytes t) a.state a.offset a.selector a.output
+      (Quic.Expected.AppPending.RISCV64.wordReg cpu .x10) slots
+    rw [Quic.Expected.AppPending.RISCV64.wordReg, status]
+    exact outcome
+  refine ⟨es, t, ⟨rfl, ran⟩, by simpa [len, stepBound] using count, ⟨reached, frame⟩, result, rfl, ?_⟩
+  intro addr away
+  change bytes t addr = bytes s addr
+  have memory := result.2
+  change bytes t = _ at memory
+  rw [memory]
+  exact byteFrame (bytes s) a _ e.geometry.outputValid addr away
+
+end Quic.AppPending.RISCV64

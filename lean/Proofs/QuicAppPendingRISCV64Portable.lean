@@ -212,7 +212,7 @@ theorem fetched_expected {mapping : LinuxMapping} {footprint : Nat → Prop}
     (atState : s.regs.get? .x10 = some state) (atOffset : s.regs.get? .x11 = some offset)
     (atMode : s.regs.get? .x12 = some mode) (atOutput : s.regs.get? .x13 = some output)
     (atLink : s.regs.get? .x1 = some target) (linkAligned : Sail.BitVec.access target 0 = 0#1) :
-    ∃ n t, ExactSteps n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
+    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
       t.regs.get? .PC = some target ∧ t.regs.get? .x10 = some 0 ∧
       Quic.Expected.AppPending.Outcome (projected phys s) (projected phys t) state offset mode output 0 slots := by
   obtain ⟨n, t, ran, bound, frame, dst, status, mem⟩ :=

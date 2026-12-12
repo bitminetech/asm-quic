@@ -31,8 +31,10 @@ theorem fetch_site {base : Val} {s : Cpu} {off : Nat}
 
 inductive ExactSteps (base : Val) : Nat → Cpu → Cpu → Prop where
   | done (s : Cpu) : ExactSteps base 0 s s
-  | next {s t : Cpu} {n : Nat} {i : Instr}
-      (running : s.ms = none) (fetched : fetch base s = some i)
+  | next {s t : Cpu} {n off : Nat} {i : Instr}
+      (running : s.ms = none) (loaded : Loaded base s.mem)
+      (pc : s.rip = address base off) (fit : off < 2^64)
+      (decoded : decode (image.drop off) = some i) (fetched : fetch base s = some i)
       (tail : ExactSteps base n (step i s) t) : ExactSteps base (n + 1) s t
 
 theorem write_outside (m : Mem) (base addr value : Val) (n : Nat)
@@ -138,7 +140,9 @@ theorem fetched_exit (base : Val) (pending : Bool) (s : Cpu)
   have e2 : step ⟨.ret, 1⟩ u = t := by
     rw [return_step u running (sameStack.symm ▸ dest), sameStack]
   refine ⟨t, ?_, rfl, rfl, running, rfl⟩
-  exact .next running h0 (e0.symm ▸ (.next running h1
-    (e1.symm ▸ (.next running h2 (e2.symm ▸ .done t)))))
+  exact .next running loaded pc (by cases pending <;> decide) decoded0 h0
+    (e0.symm ▸ (.next running loadedQ qpc (by cases pending <;> decide) decoded1 h1
+    (e1.symm ▸ (.next running loadedU upc (by cases pending <;> decide) decoded2 h2
+    (e2.symm ▸ .done t)))))
 
 end Quic.AppPending.X86_64

@@ -28,7 +28,7 @@ private theorem take {base : Val} {s q t : Cpu} {offset n : Nat} {instruction : 
     (decoded : decode (image.drop offset) = some instruction)
     (effect : step instruction s = q)
     (rest : ExactSteps base n q t) : ExactSteps base (n + 1) s t :=
-  .next live ((fetch_site loaded pc fit).trans decoded) (effect.symm ▸ rest)
+  .next live loaded pc fit decoded ((fetch_site loaded pc fit).trans decoded) (effect.symm ▸ rest)
 
 /-- The fetched argument loads leave the original state pointer in RDI,
 compute the connection pointer in RSI and load the selector into RDX. -/
@@ -707,7 +707,8 @@ theorem ExactSteps.append {base : Val} {n m : Nat} {s q t : Cpu}
     (first : ExactSteps base n s q) (rest : ExactSteps base m q t) : ExactSteps base (n + m) s t := by
   induction first with
   | done => simpa using rest
-  | next live fetch _ ih => simpa only [Nat.succ_add] using ExactSteps.next live fetch (ih rest)
+  | next live loaded pc fit decoded fetch _ ih =>
+    simpa only [Nat.succ_add] using ExactSteps.next live loaded pc fit decoded fetch (ih rest)
 
 private theorem fetched_compare_branch (base : Val) (s : Cpu) (loaded : Loaded base s.mem)
     (live : s.ms = none) {offset len target next : Nat} {disp branchDisp : Val} {dst src : GPR}

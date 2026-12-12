@@ -476,9 +476,9 @@ theorem fetched_walk (base : Val) (s : Cpu) (code : CanonicalCode base)
     · change t.rip = address base (exitOffset (hit || _))
       simpa only [missed, Bool.false_or] using pc
 
-private def connPointer (s : Cpu) : Val := s.regs.rdi + readWord s .rsi 0
-private def selectedMode (s : Cpu) : Val := readWord s .rdx 0
-private def selected (s : Cpu) : Cpu :=
+def connPointer (s : Cpu) : Val := s.regs.rdi + readWord s .rsi 0
+def selectedMode (s : Cpu) : Val := readWord s .rdx 0
+def selected (s : Cpu) : Cpu :=
   {s with regs := {s.regs with rsi := connPointer s, rdx := selectedMode s}}
 
 def tablePointer (s : Cpu) : Val := s.regs.rdi + readWord s .rdi 928
@@ -495,7 +495,7 @@ private def gateOpen (s : Cpu) : Bool :=
 def entryPending (s : Cpu) (slots : List Val) : Bool :=
   gateOpen (selected s) && controlOrScan (selected s) slots
 
-private def preserved (r : Regs) : Regs := {scanRegs r with rdi := 0, rsi := 0, rdx := 0}
+def preserved (r : Regs) : Regs := {scanRegs r with rdi := 0, rsi := 0, rdx := 0}
 
 private def PrefixFrame (s t : Cpu) : Prop :=
   t.ms = s.ms ∧ t.mem = s.mem ∧ preserved t.regs = preserved s.regs

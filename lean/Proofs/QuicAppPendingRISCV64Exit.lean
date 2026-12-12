@@ -28,17 +28,18 @@ structure SiteGrant (mapping : LinuxMapping) (s : RAMMachine) (base : Address) (
   multiply : (currentlyEnabled .Ext_M).run s = .ok true s
   zmmul : ∃ setting, (currentlyEnabled .Ext_Zmmul).run s = .ok setting s
 
-inductive ExactSteps : Nat → RAMMachine → RAMMachine → Prop where
-  | done (s : RAMMachine) : ExactSteps 0 s s
-  | next {s q t : RAMMachine} {n : Nat} :
+inductive ExactSteps (base : Address) : Nat → RAMMachine → RAMMachine → Prop where
+  | done (s : RAMMachine) : ExactSteps base 0 s s
+  | next {s q t : RAMMachine} {n off : Nat} :
+      off ∈ sites → s.regs.get? .PC = some (address base off) →
       (retireFetched executeSite).run s = .ok true q →
-      ExactSteps n q t → ExactSteps (n + 1) s t
+      ExactSteps base n q t → ExactSteps base (n + 1) s t
 
-theorem ExactSteps.append {a b : Nat} {s q t : RAMMachine}
-    (first : ExactSteps a s q) (last : ExactSteps b q t) : ExactSteps (a + b) s t := by
+theorem ExactSteps.append {base : Address} {a b : Nat} {s q t : RAMMachine}
+    (first : ExactSteps base a s q) (last : ExactSteps base b q t) : ExactSteps base (a + b) s t := by
   induction first with
   | done => simpa using last
-  | next step _ ih => simpa only [Nat.succ_add] using ExactSteps.next step (ih last)
+  | next site pc step _ ih => simpa only [Nat.succ_add] using ExactSteps.next site pc step (ih last)
 
 private theorem doRetire {s after : RAMMachine} {mapping : LinuxMapping} {base next : Address}
     {off : Nat} (site : off ∈ sites) (pc : s.regs.get? .PC = some (address base off))
@@ -173,7 +174,7 @@ private theorem store_frame {mapping : LinuxMapping} {footprint : Nat → Prop} 
     let off := storeSite pending
     let value : Address := if pending then 1 else 0
     let t := advanced base (patchWord (staged base q off) physical value) off
-    ExactSteps 1 q t ∧ ProtectedFrame footprint s t ∧
+    ExactSteps base 1 q t ∧ ProtectedFrame footprint s t ∧
       t.regs.get? .PC = some (address base (statusSite pending)) ∧
       t.mem = (patchWord q physical value).mem := by
   intro off value t
@@ -199,7 +200,7 @@ private theorem store_frame {mapping : LinuxMapping} {footprint : Nat → Prop} 
       some (address base off + (if isRVC (half off) then 2 else 4)) := by
     rw [saved]
     exact read_put _ _ _
-  have ran : ExactSteps 1 q t := .next (doRetire site pc fetch effect next) (.done _)
+  have ran : ExactSteps base 1 q t := .next site pc (doRetire site pc fetch effect next) (.done _)
   have retained := frame_trans framed (frame_patchWord footprint _ physical value platform.outside)
   exact ⟨ran, frame_trans retained (advance_frame footprint base _ off),
     next_status base _ pending, rfl⟩
@@ -210,7 +211,7 @@ theorem fetched_store {mapping : LinuxMapping} {footprint : Nat → Prop}
     (pending : Bool) (frame : ProtectedFrame footprint s q)
     (pc : q.regs.get? .PC = some (address base (exitStart pending)))
     (pointer : q.regs.get? .x13 = some output) :
-    ∃ t, ExactSteps (if pending then 2 else 1) q t ∧ ProtectedFrame footprint s t ∧
+    ∃ t, ExactSteps base (if pending then 2 else 1) q t ∧ ProtectedFrame footprint s t ∧
       t.regs.get? .PC = some (address base (statusSite pending)) ∧
       t.mem = (patchWord q physical (if pending then 1 else 0)).mem := by
   cases pending
@@ -225,8 +226,8 @@ theorem fetched_store {mapping : LinuxMapping} {footprint : Nat → Prop}
       unfold after
       rw [read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x5)]
       exact read_put _ _ _
-    have first : ExactSteps 1 q ready :=
-      .next (doRetire site pc grant (c_li stagedQ) atNext) (.done _)
+    have first : ExactSteps base 1 q ready :=
+      .next site pc (doRetire site pc grant (c_li stagedQ) atNext) (.done _)
     have framed : ProtectedFrame footprint s ready := frame_trans
       (frame_trans (frame_trans frame (stage_frame footprint base q 252))
         (frame_put _ _ _ _ (by simp [ScratchRegister])))
@@ -251,7 +252,7 @@ theorem fetched_return {mapping : LinuxMapping} {footprint : Nat → Prop}
     (pc : q.regs.get? .PC = some (address base (statusSite pending)))
     (link : s.regs.get? .x1 = some target)
     (aligned : Sail.BitVec.access target 0 = 0#1) :
-    ∃ t, ExactSteps 2 q t ∧ ProtectedFrame footprint s t ∧
+    ∃ t, ExactSteps base 2 q t ∧ ProtectedFrame footprint s t ∧
       t.regs.get? .PC = some target ∧ t.regs.get? .x10 = some 0 ∧ t.mem = q.mem := by
   let off := statusSite pending
   let after := put (staged base q off) .x10 0
@@ -266,7 +267,7 @@ theorem fetched_return {mapping : LinuxMapping} {footprint : Nat → Prop}
   have effect : (executeSite (instructionAt off)).run (staged base q off) =
       .ok (.Retire_Success ()) after := by
     cases pending <;> exact c_li_zero _
-  have first : ExactSteps 1 q ready := .next (doRetire site pc grant effect atNext) (.done _)
+  have first : ExactSteps base 1 q ready := .next site pc (doRetire site pc grant effect atNext) (.done _)
   have retained : ProtectedFrame footprint s ready := frame_trans
     (frame_trans (frame_trans frame (stage_frame footprint base q off))
       (frame_put _ _ _ _ (by simp [ScratchRegister])))
@@ -288,8 +289,8 @@ theorem fetched_return {mapping : LinuxMapping} {footprint : Nat → Prop}
   have retEffect : (executeSite (instructionAt ret)).run stagedR =
       .ok (.Retire_Success ()) withTarget := by
     cases pending <;> exact c_return _ _ _ linkAt sequential aligned stageGrant.compressed stageGrant.landing
-  have last : ExactSteps 1 ready t :=
-    .next (doRetire retSite retAtPC retGrant retEffect (read_put _ _ _)) (.done _)
+  have last : ExactSteps base 1 ready t :=
+    .next retSite retAtPC (doRetire retSite retAtPC retGrant retEffect (read_put _ _ _)) (.done _)
   have haveFrame : ProtectedFrame footprint s t := frame_trans
     (frame_trans retFrame (frame_put _ _ _ _ (by simp [ScratchRegister])))
     (frame_put _ _ _ _ (by simp [ScratchRegister]))
@@ -312,7 +313,7 @@ theorem fetched_exit {mapping : LinuxMapping} {footprint : Nat → Prop}
     (pointer : q.regs.get? .x13 = some output)
     (link : s.regs.get? .x1 = some target)
     (aligned : Sail.BitVec.access target 0 = 0#1) :
-    ∃ t, ExactSteps (if pending then 4 else 3) q t ∧ ProtectedFrame footprint s t ∧
+    ∃ t, ExactSteps base (if pending then 4 else 3) q t ∧ ProtectedFrame footprint s t ∧
       t.regs.get? .PC = some target ∧ t.regs.get? .x10 = some 0 ∧
       t.mem = (patchWord q physical (if pending then 1 else 0)).mem := by
   obtain ⟨mid, stores, retained, status, stored⟩ := fetched_store platform pending frame pc pointer
