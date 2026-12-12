@@ -237,6 +237,28 @@ theorem copy_slot_bytes (m : Memory) (source target : Nat)
       omega
     · simp [low, high, show ¬ (target ≤ q ∧ q < target + 16) by omega]
 
+def shiftBytes (before : ByteMemory) (first past : Nat) : ByteMemory :=
+  fun a => if first + 16 ≤ a ∧ a < past + 16 then before (a - 16) else before a
+
+/-- Copying the highest remaining slot composes with the rest of a backward shift. -/
+theorem backwards_copy_compose (before copied : ByteMemory) (first edge : Nat)
+    (hasSlot : first ≤ edge)
+    (one : copied = fun a => if edge + 16 ≤ a ∧ a < edge + 32 then before (edge + (a - (edge + 16)))
+      else before a) :
+    shiftBytes copied first edge = shiftBytes before first (edge + 16) := by
+  subst copied
+  funext a
+  unfold shiftBytes
+  by_cases old : first + 16 ≤ a ∧ a < edge + 16
+  · have inside : first + 16 ≤ a ∧ a < edge + 16 + 16 := by omega
+    have below : ¬ (edge + 16 ≤ a - 16 ∧ a - 16 < edge + 32) := by omega
+    simp [old, inside, below]
+  · by_cases high : edge + 16 ≤ a ∧ a < edge + 32
+    · have inside : first + 16 ≤ a ∧ a < edge + 16 + 16 := by omega
+      simp only [if_neg old, if_pos high, if_pos inside, show edge + (a - (edge + 16)) = a - 16 by omega]
+    · have outside : ¬ (first + 16 ≤ a ∧ a < edge + 16 + 16) := by omega
+      simp [old, high, outside]
+
 def CodeApart (base addr : Word) (width : Nat) : Prop :=
   ∀ i, i < width → ∀ j, j < image.length →
     addr + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j
