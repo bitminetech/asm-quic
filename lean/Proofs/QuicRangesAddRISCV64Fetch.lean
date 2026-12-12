@@ -1,10 +1,11 @@
 import Expected.QuicRangesAddRISCV64
+import Proofs.RISCV64LinuxRAM
 
 noncomputable section
 
 namespace Quic.RangesAdd.RISCV64
 
-open LeanRV64D Sail.ConcurrencyInterfaceV1
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.Put24.Contract (Load)
 open Quic.CrxTouches.Registered (Obs)
@@ -32,5 +33,104 @@ theorem transition_deterministic {load : Load .linuxRV} {s t u : RAMMachine} {le
 
 theorem image_bound : offsets.all (fun off => off + 4 ≤ image.length) = true := by
   decide +kernel
+
+def encodedInstruction (off : Nat) : SailM (Option (Nat × instruction)) :=
+  if isRVC (halfword off) then
+    (fun i => some (2, i)) <$> encdec_compressed_backwards (halfword off)
+  else
+    (fun i => some (4, i)) <$> encdec_backwards (halfword (off + 2) ++ halfword off)
+
+/-- Resolve the fetched instruction from the linked bytes under the live RAM grant. -/
+theorem fetch_encoded {mapping : LinuxMapping} {s : RAMMachine} (pc : Address) (off : Nat)
+    (atPC : s.regs.get? .PC = some pc) (aligned : Sail.BitVec.access pc 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (granted : InitialFetchGranules mapping s pc (halfword off) (halfword (off + 2))) :
+    fetchDecode.run s = (encodedInstruction off).run s := by
+  have fetched := fetch_from_mapping pc (halfword off) (halfword (off + 2))
+    atPC aligned compressed ⟨granted.word, granted.low, granted.upper⟩
+  unfold fetchDecode encodedInstruction
+  rw [run_bind, fetched]
+  cases isRVC (halfword off) <;> simp only [ Bool.false_eq_true, if_false, if_true, run_map, run_bind, run_pure]
+
+private theorem decode_register (word : BitVec 5) (s : RAMMachine) :
+    (encdec_reg_backwards word).run s = .ok (.Regidx (Sail.BitVec.extractLsb word 4 0)) s := rfl
+
+private def statusInstruction (value : BitVec 6) : instruction :=
+  .C_LI (value, .Regidx 10)
+
+private def returnInstruction : instruction := .C_JR (.Regidx 1)
+
+set_option maxHeartbeats 8000000 in
+set_option maxRecDepth 100000 in
+theorem encoded_status_returns (s : RAMMachine) (off : Nat)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (site : off = 234 ∨ off = 236 ∨ off = 238 ∨ off = 240 ∨ off = 242 ∨ off = 244) :
+    (encodedInstruction off).run s = .ok (some (2,
+      if off = 234 then statusInstruction 0 else if off = 238 then statusInstruction 2
+      else if off = 242 then statusInstruction 1 else returnInstruction)) s := by
+  rcases site with rfl | rfl | rfl | rfl | rfl | rfl <;>
+    (unfold encodedInstruction
+     rw [if_pos (by decide : isRVC (halfword _) = true)]
+     unfold encdec_compressed_backwards
+     simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, ↓reduceIte, compressed, decode_register]
+     rfl)
+
+/-- Each linked compressed return retires through Sail's JALR semantics. -/
+theorem fetched_return (load : Load .linuxRV) (mapping : LinuxMapping) (s : RAMMachine) (off : Nat)
+    (site : off = 236 ∨ off = 240 ∨ off = 244)
+    (apart : atOffset load.actualEntry off ≠ continuation load)
+    (atPC : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (aligned : Sail.BitVec.access (atOffset load.actualEntry off) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (granted : InitialFetchGranules mapping s (atOffset load.actualEntry off)
+      (halfword off) (halfword (off + 2)))
+    (atLink : s.regs.get? .x1 = some (continuation load))
+    (alignedLink : Sail.BitVec.access (continuation load) 0 = 0#1)
+    (stageCompressed : (currentlyEnabled .Ext_Zca).run
+      (put s .nextPC (atOffset load.actualEntry off + 2)) = .ok true
+      (put s .nextPC (atOffset load.actualEntry off + 2)))
+    (stageNoLandingPad : (currentlyEnabled .Ext_Zicfilp).run
+      (put s .nextPC (atOffset load.actualEntry off + 2)) = .ok false
+      (put s .nextPC (atOffset load.actualEntry off + 2))) :
+    ∃ t obs, transition load s obs t ∧ obs.data = [] ∧
+      t.regs.get? .PC = some (continuation load) ∧
+      t.regs.get? .x10 = s.regs.get? .x10 := by
+  let pc := atOffset load.actualEntry off
+  let stage := put s .nextPC (pc + 2#64)
+  let jumped := put stage .nextPC (continuation load)
+  let final := put jumped .PC (continuation load)
+  let obs : Obs := ⟨⟨.fetch, pc, if pc.toNat % 4 = 0 then 4 else 2⟩, [], []⟩
+  have member : off ∈ offsets := by
+    rcases site with rfl | rfl | rfl <;> decide +kernel
+  have short : isRVC (halfword off) = true := by
+    rcases site with rfl | rfl | rfl <;> decide +kernel
+  have fetched := fetch_from_mapping pc (halfword off) (halfword (off + 2))
+    atPC aligned compressed ⟨granted.word, granted.low, granted.upper⟩
+  have rawFetch : (fetch ()).run s = .ok (.F_RVC (halfword off)) s := by
+    rwa [short, if_pos rfl] at fetched
+  have decoded := encoded_status_returns s off compressed (by
+    rcases site with rfl | rfl | rfl <;> decide)
+  have returnSite : (if off = 234 then statusInstruction 0 else if off = 238 then statusInstruction 2
+      else if off = 242 then statusInstruction 1 else returnInstruction) = returnInstruction := by
+    rcases site with rfl | rfl | rfl <;> rfl
+  rw [returnSite] at decoded
+  have rawDecoded : (encdec_compressed_backwards (halfword off)).run s = .ok returnInstruction s := by
+    unfold encodedInstruction at decoded
+    rw [if_pos short, run_map] at decoded
+    cases h : (encdec_compressed_backwards (halfword off)).run s <;> simp_all
+  have stageLink : stage.regs.get? .x1 = some (continuation load) :=
+    (read_put_other _ _ _ _ (by decide)).trans atLink
+  have stageNext : stage.regs.get? .nextPC = some (pc + 2#64) := read_put _ _ _
+  have effect : (execute returnInstruction).run stage = .ok (.Retire_Success ()) jumped :=
+    run_link_return _ _ _ stageLink stageNext alignedLink stageCompressed stageNoLandingPad
+  have retired : (retireFetched execute).run s = .ok true final :=
+    retire_compressed execute (halfword off) returnInstruction pc (continuation load) atPC
+      rawFetch rawDecoded effect (read_put _ _ _)
+  refine ⟨final, obs, ⟨off, member, 2, returnInstruction, apart, atPC, ?_, rfl, retired⟩,
+    rfl, read_put _ _ _, ?_⟩
+  · rw [fetch_encoded pc off atPC aligned compressed granted]
+    exact decoded
+  · exact (read_put_other _ _ _ _ (by decide)).trans
+      ((read_put_other _ _ _ _ (by decide)).trans (read_put_other _ _ _ _ (by decide)))
 
 end Quic.RangesAdd.RISCV64

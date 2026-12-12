@@ -44,7 +44,7 @@ absence of callees.
 - [Reference interval order](../../lean/Proofs/QuicRangesAddOrder.lean) proves that successful exact and widened-loss splices preserve the logical interval ordering.
 - [ARM64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddARM64Fetch.lean) cover executable decoding, all three return blocks the complete unsupported-capacity rejection path and each prefix scan branch induction over a prefix of strictly earlier intervals the unsigned candidate overlap test and memory-preserving rejection when the disjoint ACK list is full.
 - [x86-64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddX86Fetch.lean) cover executable decoding and retirement of the three returns, both status-return blocks and the complete unsupported-capacity rejection path, including the continuation read.
-- [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic actual Sail retirement and instruction-fetch extent.
+- [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic Sail retirement, instruction-fetch extent, linked status and return decoding, and retirement of every compressed return.
 - The seven end-to-end equality theorems remain open.
 
 [Development replay](../../tests/verification/check_ranges_add_development.sh)

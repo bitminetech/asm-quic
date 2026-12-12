@@ -36,8 +36,8 @@ case "$isa" in
     cache=put24-riscv64-4d891dd
     profiles=(linux)
     target_modules=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM)
-    proofs=(QuicRangesAddRISCV64Fetch)
-    audit=(RISCV64.transition_deterministic RISCV64.image_bound)
+    proofs=(RISCV64LinuxRAM QuicRangesAddRISCV64Fetch)
+    audit=(RISCV64.transition_deterministic RISCV64.image_bound RISCV64.fetch_encoded RISCV64.encoded_status_returns RISCV64.fetched_return)
     ;;
   *)
     printf 'Usage: %s {arm64|x86_64|riscv64} TRUSTED_ROOT LEAN_BIN\n' "$0" >&2
