@@ -608,6 +608,28 @@ quic_der_sig_put(src, dst, written) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `src`, `dst`, `written`.
 
+### Formal verification
+
+The [ARM64 proof](../../lean/Proofs/QuicDerSigPutARM64.lean) establishes
+`Baseline.Equal` for Linux, Windows and macOS. It follows the fetched wrapper
+instructions through both linked calls to the checked DER INTEGER encoder
+and verifies the register and stack restoration, precise output bytes and
+length, unchanged destination tail and bounded trace.
+
+The [independent replay](../../tests/verification/replay_der_sig_put_scoped.sh)
+builds the sealed reference, linked INTEGER closure and expected statements
+with Lean 4.29.1 and the pinned full ETHLIB sources. It checks the three
+exact theorem types and allowed axioms, runs fresh kernel replay, compares
+both model images with the linked binaries and checks eight reference
+vectors. The ARM64 signature and INTEGER images are 112 and 120 bytes,
+respectively.
+
+The linked build is `a594c906f1954fc249d73c1a519a6f508c26b8ad`.
+The static audit covers all three incoming sites and both nested sites per
+profile. The focused test ran 524,288 cases for each of the seven linked
+wrapper and INTEGER body pairs, including zero, maximum values, leading
+zero widths, both sign-padding cases and destination tail preservation.
+
 ## Function `quic_low_s`
 
 Normalizes the public secp256k1 signature scalar.
