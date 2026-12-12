@@ -292,4 +292,228 @@ theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (inde
         · simp only [if_neg lower, if_pos upper, Nat.sub_add_eq]
         · simp only [if_neg lower, if_neg upper]
 
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 5000 in
+/-- Every registered disjoint insertion with room matches the reference and ABI. -/
+theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : Nat)
+    (entered : Entered (registered os) load s)
+    (supported : RangesRemove.supportedCapacity (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).capacity)
+    (fits : RangesRemove.count (memoryBytes s.mem) s.regs.rdi.toNat <
+      (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).capacity)
+    (ordered : ¬ (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.stop <
+      (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.start)
+    (indexFits : index ≤ RangesRemove.count (memoryBytes s.mem) s.regs.rdi.toNat)
+    (earlier : ∀ r ∈ (active (memoryBytes s.mem) s.regs.rdi.toNat).take index,
+      r.stop < (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.start)
+    (gap : ∀ r, ((active (memoryBytes s.mem) s.regs.rdi.toNat).drop index).head? = some r →
+      ¬ r.stop < (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.start ∧
+        (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.stop < r.start) :
+    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 80 ∧
+      (registered os).complete load s t ∧ (registered os).abi load s t ∧
+      (registered os).status t = (result (registered os) load s).1.toBitVec ∧
+      (registered os).after s t = (result (registered os) load s).2 := by
+  obtain ⟨admitted, loans⟩ := entered
+  let l := layout load s
+  let m := memoryBytes s.mem
+  let entries := active m s.regs.rdi.toNat
+  let count := RangesRemove.count m s.regs.rdi.toNat
+  let req := requestAt m s.regs.rsi.toNat
+  let cap := s.mem.readSize .q (s.regs.rsi + 16)
+  have requestFits : s.regs.rsi.toNat + 24 ≤ 2^64 := loans.request
+  have requestWord : req = ⟨⟨s.mem.readSize .q s.regs.rsi,
+      s.mem.readSize .q (s.regs.rsi + 8)⟩, cap.toNat⟩ := by
+    simpa [req, m, cap] using requestAt_machine s.mem s.regs.rsi.toNat requestFits
+  have countWord : count = (entryCount s).toNat := by
+    rw [entryCount, BitVec.toNat_setWidth_of_le (by decide : 8 ≤ 64)]
+    simpa [count, m] using count_machine s.mem s.regs.rdi.toNat s.regs.rdi.isLt
+  have room : (entryCount s).toNat < cap.toNat := by
+    change count < req.capacity at fits
+    rw [countWord, requestWord] at fits
+    exact fits
+  have supportedWord : cap = 4 ∨ cap = 6 := by
+    change req.capacity = 4 ∨ req.capacity = 6 at supported
+    rw [requestWord] at supported
+    exact supported.imp BitVec.eq_of_toNat_eq BitVec.eq_of_toNat_eq
+  have countSmall : count < 6 := by
+    have small : req.capacity ≤ 6 := by
+      rw [requestWord]
+      change cap.toNat ≤ 6
+      rcases supportedWord with h | h <;> rw [h] <;> decide
+    exact Nat.lt_of_lt_of_le fits small
+  have noReverse : (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 8)).toNat := by
+    change ¬ req.incoming.stop < req.incoming.start at ordered
+    rw [requestWord] at ordered
+    exact Nat.le_of_not_gt ordered
+  let rows := listLoan m l
+  have listSize : rows.size = RangesRemove.listSize req.capacity := by
+    change (listLoan m l).size = _
+    unfold listLoan listBytes
+    dsimp only [l, layout]
+    rw [if_pos (show req.capacity = 4 ∨ req.capacity = 6 from supported)]
+  have footprint : 8 + 16 * count + 16 ≤ rows.size := by
+    rw [listSize, RangesRemove.listSize]
+    change count < req.capacity at fits
+    omega
+  have extent : s.regs.rdi.toNat + rows.size ≤ 2 ^ 64 := loans.list
+  have countEnd : RangesRemove.slotAddress s.regs.rdi.toNat count + 16 ≤ 2^64 := by
+    unfold RangesRemove.slotAddress
+    omega
+  let ptr (i : Nat) := s.regs.rdi + 8 + BitVec.ofNat 64 (16 * i)
+  have ptrEq (i : Nat) : ptr i = BitVec.ofNat 64 (RangesRemove.slotAddress s.regs.rdi.toNat i) := by
+    simp [ptr, RangesRemove.slotAddress, BitVec.ofNat_add, BitVec.add_assoc]
+  have ptrEnd (i : Nat) (hi : i ≤ count) : ptr i = ptr count ↔ i = count := by
+    rw [ptrEq, ptrEq]
+    constructor
+    · intro eq
+      have num := congrArg BitVec.toNat eq
+      have hiFits : RangesRemove.slotAddress s.regs.rdi.toNat i < 2^64 := by
+        simp only [RangesRemove.slotAddress] at countEnd ⊢
+        omega
+      rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hiFits,
+        Nat.mod_eq_of_lt (by omega : RangesRemove.slotAddress s.regs.rdi.toNat count < 2^64)] at num
+      simp only [RangesRemove.slotAddress] at num
+      omega
+    · rintro rfl
+      rfl
+  let row (i : Nat) := entryAt m (RangesRemove.slotAddress s.regs.rdi.toNat i)
+  have rowWord (i : Nat) (hi : i ≤ count) :
+      row i = ⟨s.mem.readSize .q (ptr i), s.mem.readSize .q (ptr i + 8)⟩ := by
+    rw [ptrEq]
+    apply entryAt_machine
+    simp only [RangesRemove.slotAddress] at countEnd ⊢
+    omega
+  have rowAt (i : Nat) (hi : i < count) : entries[i]? = some (row i) := by
+    simp [entries, active, hi, row, count]
+  have earlierWord (i : Nat) (hi : i < index) :
+      (s.mem.readSize .q (ptr i + 8)).toNat < (s.mem.readSize .q s.regs.rsi).toNat := by
+    have n : i < count := by change index ≤ count at indexFits; omega
+    have member : row i ∈ entries.take index := by
+      apply List.mem_of_getElem? (i := i)
+      simp [hi, rowAt i n]
+    have h := earlier (row i) member
+    change (row i).stop < req.incoming.start at h
+    rw [requestWord, rowWord i (by omega)] at h
+    exact h
+  have gapWord (hi : index < count) :
+      (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (ptr index + 8)).toNat ∧
+        (s.mem.readSize .q (s.regs.rsi + 8)).toNat < (s.mem.readSize .q (ptr index)).toNat := by
+    have hd : (entries.drop index).head? = some (row index) := by
+      rw [List.head?_eq_getElem?, List.getElem?_drop]
+      simpa using rowAt index hi
+    have h := gap (row index) hd
+    change ¬ (row index).stop < req.incoming.start ∧ req.incoming.stop < (row index).start at h
+    rw [requestWord, rowWord index (by omega)] at h
+    exact ⟨Nat.le_of_not_gt h.1, h.2⟩
+  have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
+      ∀ off ∈ xs, address load.actualEntry off ≠ l.continuation :=
+    fun off member => offset_apart os load s loans off
+      (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  have branches (xs : List Nat) (checked : xs.all (· ∈ offsets) = true) :
+      ∀ off ∈ xs, canonical (address load.actualEntry off) = true :=
+    fun off member => admitted.codeCanonical off
+      (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  obtain ⟨u, setupTrace, setup, suLen, uPc, uLive, uMem, uRegs⟩ :=
+    enter_valid l.code l.continuation s admitted.image admitted.pc admitted.live
+      (offset_apart os load s loans) admitted.codeCanonical supportedWord (Nat.le_of_lt room) noReverse
+  have inList (i : Nat) (hi : i < index) : u.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ u.regs.r8 := by
+    rw [uRegs, ← countWord]
+    change ptr i ≠ ptr count
+    have h : i < count := by change index ≤ count at indexFits; omega
+    exact fun eq => Nat.ne_of_lt h ((ptrEnd i (Nat.le_of_lt h)).mp eq)
+  have beforeIndex (i : Nat) (hi : i < index) :
+      (u.mem.readSize .q (u.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat < u.regs.rsi.toNat := by
+    rw [uRegs, uMem]
+    exact earlierWord i hi
+  obtain ⟨v, scanned, advance, scanLen, vPc, vLive, vMem, vRegs⟩ :=
+    scan_prefix l.code l.continuation u index (uMem.symm ▸ admitted.image) uPc uLive
+      (bound _ (by decide +kernel)) (admitted.codeCanonical 62 (by decide +kernel)) inList beforeIndex
+  have vMem' := vMem.trans uMem
+  have vEnd : v.regs.rcx = v.regs.r8 ↔ index = count := by
+    rw [vRegs, uRegs, ← countWord]
+    exact ptrEnd index indexFits
+  have stops : v.regs.rcx = v.regs.r8 ∨
+      v.regs.rsi.toNat ≤ (v.mem.readSize .q (v.regs.rcx + 8)).toNat := by
+    by_cases atEnd : index = count
+    · exact Or.inl (vEnd.mpr atEnd)
+    · right
+      rw [vMem', vRegs, uRegs]
+      exact (gapWord (by change index ≤ count at indexFits; omega)).1
+  obtain ⟨w, selected, select, selLen, wPc, wLive, wMem, wRegs⟩ :=
+    scan_stop l.code l.continuation v (vMem'.symm ▸ admitted.image) (vPc.trans uPc) vLive
+      (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
+  have headRun := chain_join (chain_join setup advance) select
+  have headLen : (setupTrace ++ scanned ++ selected).length ≤ 20 + 6 * index := by
+    simp only [List.length_append]
+    omega
+  have wMem' := wMem.trans vMem'
+  have finish {x : Cpu} {trace : List Obs}
+      (head : Chain (transition l.code l.continuation) s trace x) (len : trace.length ≤ 23 + 6 * index)
+      (xPc : x.rip = address l.code 138) (xLive : x.ms = none) (xMem : x.mem = s.mem)
+      (regs : ∃ old : Regs, x.regs = {u.regs with
+        rcx := ptr index
+        r10 := old.r10}) :
+      ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 80 ∧
+        (registered os).complete load s t ∧ (registered os).abi load s t ∧
+        (registered os).status t = (result (registered os) load s).1.toBitVec ∧
+        (registered os).after s t = (result (registered os) load s).2 := by
+    obtain ⟨old, xRegs⟩ := regs
+    have xStack : x.regs.rsp = s.regs.rsp := by rw [xRegs, uRegs]
+    have xList : x.regs.rdi = s.regs.rdi := by rw [xRegs, uRegs]
+    have xSaved : x.mem.readSize .q x.regs.rsp = l.continuation := by
+      rw [xMem, xStack]
+      exact admitted.continuation
+    have xCount : x.regs.rax = BitVec.ofNat 64 count := by rw [xRegs, uRegs, countWord]; simp
+    have xRoom : x.regs.rax ≠ x.regs.r9 := by
+      rw [xRegs, uRegs]
+      exact fun equal => Nat.ne_of_lt room (congrArg BitVec.toNat equal)
+    have xFirst : x.regs.rcx = BitVec.ofNat 64 (RangesRemove.slotAddress s.regs.rdi.toNat index) := by
+      rw [xRegs]
+      exact ptrEq index
+    have xPast : x.regs.r8 = BitVec.ofNat 64 (RangesRemove.slotAddress s.regs.rdi.toNat count) := by
+      rw [xRegs, uRegs, ← countWord]
+      exact ptrEq count
+    obtain ⟨t, done, tail, tailLen, tPc, tLive, tSp, tStatus, tRegs, tBytes⟩ :=
+      insert_from_gap os load s x index count loans (xMem.symm ▸ admitted.image) xPc xLive
+        admitted.codeCanonical admitted.continuationCanonical xSaved xStack xList xCount countSmall
+        xRoom xFirst xPast indexFits footprint
+    have ref := reference_insert m s.regs.rdi.toNat s.regs.rsi.toNat supported fits ordered
+      (entries.take index) (entries.drop index) (List.take_append_drop index entries).symm earlier gap
+    refine ⟨t, trace ++ done, chain_join head tail, ?_, tPc, ⟨tPc, by rwa [xStack] at tSp, tLive, ?_⟩,
+      ?_, ?_⟩
+    · rw [List.length_append, tailLen]
+      change index ≤ count at indexFits
+      omega
+    · intro r hold
+      rw [tRegs r hold, xRegs, uRegs]
+      rcases hold with h | h | h | h | h | h <;> subst r <;> rfl
+    · exact tStatus.trans (congrArg UInt64.toBitVec (congrArg Prod.fst ref).symm)
+    · change memoryBytes t.mem = (reference m s.regs.rdi.toNat s.regs.rsi.toNat).2
+      rw [tBytes, ref]
+      dsimp only
+      rw [xRegs, uRegs, xMem, show requestAt m s.regs.rsi.toNat = _ from requestWord]
+      have beforeLen : (entries.take index).length = index := by
+        rw [List.length_take, active_length, Nat.min_eq_left indexFits]
+      have endSlot : RangesRemove.slotAddress s.regs.rdi.toNat (count + 1) =
+          RangesRemove.slotAddress s.regs.rdi.toNat count + 16 := by
+        simp [RangesRemove.slotAddress]
+        omega
+      rw [beforeLen, endSlot]
+      funext a
+      dsimp only [shiftBytes]
+  by_cases last : index = count
+  · rw [if_pos (vEnd.mpr last)] at wPc
+    exact finish headRun (by omega) wPc wLive wMem' ⟨w.regs, by rw [wRegs, vRegs, uRegs]⟩
+  · rw [if_neg (fun eq => last (vEnd.mp eq))] at wPc
+    obtain ⟨x, matched, classify, matLen, xPc, xLive, xMem, xRegs⟩ :=
+      classify_candidate l.code l.continuation w (wMem'.symm ▸ admitted.image) wPc wLive
+        (bound _ (by decide +kernel)) (admitted.codeCanonical 138 (by decide +kernel))
+    have disjoint : w.regs.rdx.toNat < (w.mem.readSize .q w.regs.rcx).toNat := by
+      rw [wMem', wRegs, vRegs, uRegs]
+      exact (gapWord (by change index ≤ count at indexFits; omega)).2
+    rw [if_pos disjoint] at xPc
+    refine finish (chain_join headRun classify) ?_ xPc xLive (xMem.trans wMem')
+      ⟨x.regs, by rw [xRegs, wRegs, vRegs, uRegs]⟩
+    rw [List.length_append, matLen]
+    omega
+
 end Quic.RangesAdd.X86_64
