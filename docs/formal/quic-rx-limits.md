@@ -7,8 +7,8 @@ request, and transport-error output. The transport-error word is
 `NO_ERROR` (0), `FLOW_CONTROL_ERROR` (3), or `FINAL_SIZE_ERROR` (6).
 The function returns the scalar status 0 and is a leaf on each profile.
 The two callers are `quic_on_stream_frame` and `quic_on_reset_stream`.
-Each caller uses at most 128 bytes of stack on ARM64 and x86-64 and at
-most 144 bytes on RV64.
+Each caller has a 128-byte stack frame on ARM64 and x86-64 and a
+144-byte frame on RV64. The x86-64 size includes the return address.
 
 The reference uses ETHLIB's QUIC variable-length integer capacity at
 `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` and
@@ -24,7 +24,7 @@ pinned repository requirements.
 
 ## Proof statements
 
-The linked model checks execution through the caller's continuation.
+The linked model checks fetched execution up to the caller's continuation.
 The `Baseline.Equal` statements cover the result and committed state,
 failure atomicity, memory access bounds, preserved registers and effects,
 termination, and the dependence of the access trace and timing on the
@@ -79,11 +79,21 @@ statement equality and axioms with `CheckScoped`, runs
 | `trusted/rx-limits-x86-c520e76` | `cc0e071dd786be724c6764707c6b6bedc106e74e7d59c7b15dec9f4308604b36` |
 | `trusted/rx-limits-rv-f2613eb` | `f86575877c2649c93b6342e5d0ea9f93970a60a497d0a5ff0ce3d69278a20420` |
 
-The scoped replay logs for ARM64 and x86-64 have SHA-256
-`5179aaabae92f0d2608b7d95b8e9a3348883249d33af965b66d7e916b78a51c0` and
-`9efb44cfc99b91de6afe0dad537e2d2cd90beb62e3fa20163602609c384d3396`.
-Their remote directories under `quic-rx-limits-agent` are
-`rx-limits-arm64.Ge3oluFq` and `rx-limits-x86_64.PkVZugOb`.
+All seven scoped checks accepted the exact statements with the standard axioms
+`propext`, `Quot.sound`, and `Classical.choice`. All three fresh kernel replays
+and linked-image comparisons passed. The working directories and immutable
+log digests below are relative to `quic-rx-limits-agent`.
+
+| Replay working directory | SHA-256 of the log under `evidence-final` |
+| --- | --- |
+| `rx-limits-arm64.Ge3oluFq` | `5179aaabae92f0d2608b7d95b8e9a3348883249d33af965b66d7e916b78a51c0` |
+| `rx-limits-x86_64.PkVZugOb` | `9efb44cfc99b91de6afe0dad537e2d2cd90beb62e3fa20163602609c384d3396` |
+| `rx-limits-riscv64.mezR7XZv` | `d14905bcd6704a9b783bfd469c724142f811a8ef6c5afae8c2f769c3667170e0` |
+
+The seven-profile linked audit log `evidence-final/rx-linked-final-audit-output`
+has SHA-256 `1765ed07dd2aea4bd5b99112c42ef339727d2a9def9376a9c2e985dc8f1c1035`.
+It matched the instruction partition, the two caller call sites and zero
+leaf callees on all seven linked executables.
 
 The direct fixture exercises 16 named cases and 139,968 combinations of
 edge values, including successful credit consumption, repeated input,
