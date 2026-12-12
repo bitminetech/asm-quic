@@ -445,4 +445,26 @@ theorem byteAfter_compact (mem : ByteMemory) (base count : Nat) (splice : Splice
         if_neg (show ¬ (slot + 8 ≤ a ∧ a < slot + 16) by omega),
         if_neg (show ¬ (target ≤ a ∧ a < edge) by omega)]
 
+/-- Rejected inputs do not require reading active slots to determine the reference status. -/
+theorem reference_status_public (before other : ByteMemory) (base arg : Nat)
+    (request : requestAt other arg = requestAt before arg)
+    (count : RangesRemove.count before base = RangesRemove.count other base)
+    (rows : RangesRemove.supportedCapacity (requestAt before arg).capacity →
+      RangesRemove.count before base ≤ (requestAt before arg).capacity →
+      active before base = active other base) :
+    (reference before base arg).1 = (reference other base arg).1 := by
+  change (plan (active before base) (requestAt before arg)).1 =
+    (plan (active other base) (requestAt other arg)).1
+  rw [request]
+  by_cases cap : RangesRemove.supportedCapacity (requestAt before arg).capacity
+  · by_cases fit : RangesRemove.count before base ≤ (requestAt before arg).capacity
+    · rw [rows cap fit]
+    · have tooMany : (requestAt before arg).capacity < RangesRemove.count before base := by omega
+      simp [plan, active_length, ← count, tooMany]
+  · have unsupported : (requestAt before arg).capacity ≠ 4 ∧
+        (requestAt before arg).capacity ≠ 6 := by
+      change ¬ ((requestAt before arg).capacity = 4 ∨ (requestAt before arg).capacity = 6) at cap
+      exact ⟨fun h => cap (.inl h), fun h => cap (.inr h)⟩
+    simp [plan, unsupported.1, unsupported.2]
+
 end Quic.RangesAdd
