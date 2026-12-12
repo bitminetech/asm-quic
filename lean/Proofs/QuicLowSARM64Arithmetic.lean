@@ -5,8 +5,12 @@ open Arm64
 
 theorem subResult (x y : Word) (b : Bool) :
     (AddWithCarry64 x (~~~y) (!b)).1 = diff x y b := by
-  cases b <;> unfold AddWithCarry64 diff <;> simp only [Bool.not_false, Bool.not_true, if_true,
-    Bool.toNat_false, Bool.toNat_true] <;> bv_decide
+  have hx := x.isLt
+  have hy := y.isLt
+  apply BitVec.eq_of_toNat_eq
+  cases b <;>
+    simp [AddWithCarry64, diff, BitVec.truncate, BitVec.zeroExtend, BitVec.toNat_setWidth,
+      BitVec.toNat_add, BitVec.toNat_sub, BitVec.toNat_not] <;> omega
 
 theorem subCarry (x y : Word) (b : Bool) :
     (AddWithCarry64 x (~~~y) (!b)).2.c = !(borrow x y b) := by
@@ -55,7 +59,9 @@ theorem subCarry (x y : Word) (b : Bool) :
     rw [r]
     unfold diff
     simp only [Bool.toNat_false]
-    bv_decide
+    apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq, decide_eq_true_eq]
+    bv_omega
   change ((compare64 a b).c && !(compare64 a b).z) = _
   rw [c, z]
   apply Bool.eq_iff_iff.mpr

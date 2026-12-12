@@ -24,3 +24,10 @@ The code image and modeled target statements are pinned at `57ed99488a625784d333
 | `trusted/low-s-all-57ed994/source.tar` | `4596ab54ae5c28065d14c000d10578577a4c5bf0ac8ec22876471c1725dab9a5` |
 | `trusted/artifacts-4339225/runners.json` | `d8709fc76221b86a14eb98626a589d9d2b5483434bc152640ccb063210ae28a9` |
 | `integration/quic-low-s-linked-4339225.json` | `e373217e9b521d59a7725248bd52515404e96e27b03d633228613352bbea8fc1` |
+
+
+## ARM64 equivalence
+
+The Linux, macOS, and Windows [ARM64 proofs](../../lean/Proofs/QuicLowSARM64.lean) establish the three equalities in [QuicLowSARM64Baseline.lean](../../lean/Expected/QuicLowSARM64Baseline.lean). The proof executes all selected instructions through the ARM64 fetch and step semantics and checks the result, access bounds, ABI and memory frames, unchanged state on failure, instruction bound, and exact public observations. The entry state allows every 32-byte encoding.
+
+Run `tests/verification/replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN arm64` to rebuild the sealed Expected closure, compare the exact theorem statements, run the fresh kernel replay, and compare the modeled image with the three linked ARM64 images. All three equalities passed with only `propext`, `Quot.sound`, and `Classical.choice`. The evidence under `quic-low-s-agent/checked-arm64-4339225` includes the scoped check log (SHA-256 `9657b88556508ef9b4659fd1383bf627c90e68627af8f647d5ca1cd81aa8e4cd`) and the image (SHA-256 `e81ac773a185885a1f394eee409009649b94af5df5337c2e566ecd35a3e97f80`).

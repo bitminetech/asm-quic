@@ -26,7 +26,7 @@ theorem order_value : order.value = Fn.modulus := by decide +kernel
 
 private theorem orZero (a b c d : BitVec 64) :
     ((a ||| b ||| c ||| d) == 0) = true ↔ a = 0 ∧ b = 0 ∧ c = 0 ∧ d = 0 := by
-  bv_decide
+  simp [BitVec.or_eq_zero_iff, and_assoc]
 
 theorem zero_iff (v : Limbs) : v.zero = true ↔ v.value = 0 := by
   rw [Limbs.zero, orZero]

@@ -20,7 +20,7 @@ private theorem reverseWord (m : Memory) (p : Address) :
   generalize m.read8 (p + 6#64) = b6
   generalize m.read8 (p + 7#64) = b7
   unfold rev64
-  bv_decide
+  bv_normalize
 
 theorem readLimbsValue (m : Memory) (p : Address) :
     (readLimbs m p).value = ofBE (snapshot m.read8 p).toList := by
@@ -30,12 +30,12 @@ theorem readLimbsValue (m : Memory) (p : Address) :
 
 private theorem revRev (x : Word) : rev64 (rev64 x) = x := by
   unfold rev64
-  bv_decide
+  bv_normalize
 
 private theorem readWritten (m : Memory) (p v : Word) : (m.write64 p v).read64 p = v := by
   simp only [Memory.read64, Memory.write64, Memory.read8, Memory.write8]
   simp
-  bv_decide
+  bv_normalize
 
 private theorem readOther (m : Memory) (p : Address) (i j : Nat) (v : Word)
     (iSmall : i + 8 ≤ 32) (jSmall : j + 8 ≤ 32)
