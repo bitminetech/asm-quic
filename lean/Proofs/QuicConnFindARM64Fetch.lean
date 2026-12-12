@@ -13,7 +13,7 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 1048576
 set_option maxHeartbeats 7000000
 
-private def instructions : List Instr :=
+def instructions : List Instr :=
   [.ldr .W64 .X64 false (g 4) (.Offset (g 1) 0),
    .addSubImm .W64 .SUBS .xzr (g 4) 8 false,
    .bCond .NE 76,
