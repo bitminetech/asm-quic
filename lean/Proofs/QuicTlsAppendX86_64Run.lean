@@ -55,10 +55,19 @@ private theorem wordOther (m : Mem) (p q v : Val)
 private theorem joinByte (n : Nat) (small : n < 8) (v : BitVec 64) :
     (((v >>> (8 : Nat)) <<< (64 - 8*n)) >>> (64 - 8*n)) <<< (8 : Nat) |||
       (v.setWidth 8).setWidth 64 = (v <<< (64 - 8*(n+1))) >>> (64 - 8*(n+1)) := by
-  obtain rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl :
-      n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 := by omega
-  all_goals simp only [Nat.reduceAdd, Nat.reduceMul, Nat.reduceSub]
-  all_goals bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight,
+    BitVec.getLsbD_setWidth, hi, Bool.true_and]
+  by_cases low : i < 8
+  · simp [low, show 64 - 8*(n+1) + i < 64 by omega]
+  · have cut : 64 - 8*n + (i - 8) = 64 - 8*(n+1) + i := by omega
+    have left : ¬ 64 - 8*n + (i-8) < 64 - 8*n := by omega
+    have right : ¬ 64 - 8*(n+1) + i < 64 - 8*(n+1) := by omega
+    have idx : 8 + (64 - 8*n + (i-8) - (64 - 8*n)) = i := by omega
+    rw [cut] at left idx
+    simp only [low, left, right, idx, Nat.add_sub_cancel_left, cut, decide_false, decide_true,
+      Bool.not_false, Bool.and_true, Bool.true_and, Bool.false_and, Bool.or_false]
 
 private theorem writeReadShift (n : Nat) (m : Mem) (a : Val) (v : BitVec 64)
     (count : n ≤ 8) :
@@ -66,7 +75,7 @@ private theorem writeReadShift (n : Nat) (m : Mem) (a : Val) (v : BitVec 64)
   induction n generalizing m a v with
   | zero =>
     simp only [Mem.readN, Nat.mul_zero, Nat.sub_zero]
-    bv_decide
+    simp
   | succ n ih =>
     have apart (i : Nat) (hi : i < n) : a ≠ atOffset (a + 1) i := by
       intro same
