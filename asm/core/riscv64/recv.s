@@ -1033,6 +1033,10 @@ LOCAL_FUNCTION quic_frames
     LDX     t0, s1, C_P_STREAMS
     bgeu    t0, a1, 1b
     SDX     a1, s1, C_P_STREAMS
+    mv      a0, s9
+    sub     t0, s1, a0
+    sd      t0, FL(sp)
+    addi    a1, sp, FL
     call    quic_assign_ids
     j       1b
 33: mv      a0, s2                          # MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED: one varint

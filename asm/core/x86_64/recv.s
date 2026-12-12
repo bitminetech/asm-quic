@@ -1036,6 +1036,11 @@ LOCAL_FUNCTION quic_frames
     cmp     C_P_STREAMS(%rbx), %rdx
     jbe     1b
     mov     %rdx, C_P_STREAMS(%rbx)
+    mov     %r15, %rdi
+    mov     %rbx, %rax
+    sub     %rdi, %rax
+    mov     %rax, 32(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_assign_ids
     jmp     1b
 33: mov     %rbp, %rdi                      /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED: one varint */

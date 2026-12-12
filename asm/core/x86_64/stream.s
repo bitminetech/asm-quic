@@ -148,39 +148,36 @@ LOCAL_FUNCTION quic_stream_find
     ret
 END_FUNCTION quic_stream_find
 
-/*
- * quic_assign_ids(): our streams that wait get IDs while the peer's
- * MAX_STREAMS allows: 4n for a client, 4n + 1 for a server. rbx the connection.
- * rbp index, r12 the oldest waiting stream.
- */
+/* quic_assign_ids(state, connection_offset): see docs/reference/streams.md. */
 LOCAL_FUNCTION quic_assign_ids
-    ENTER   STREAM_PTR_LOCALS
-10: mov     C_STREAM_HEAD(%rbx), %rbp
-    mov     $NONE, %r12                     /* the oldest waiting stream is last in the list */
-1:  cmp     $-1, %rbp
-    je      2f
-    mov     %rbp, %rdi
-    STREAM_PTR
-    cmpq    $-1, S_ID(%rax)
-    jne     11f
-    mov     %rbp, %r12
-11: mov     S_NEXT(%rax), %rbp
-    jmp     1b
-2:  cmp     $-1, %r12
-    je      9f
-    mov     C_LOCAL_OPEN(%rbx), %rax
-    cmp     C_P_STREAMS(%rbx), %rax
-    jae     9f
-    mov     %r12, %rdi
-    STREAM_PTR
-    mov     C_LOCAL_OPEN(%rbx), %rcx
-    lea     0(,%rcx,4), %rdx
-    or      C_ROLE(%rbx), %rdx
-    mov     %rdx, S_ID(%rax)
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
+    add     %rdi, %rsi
+    add     ST_STREAM_OFF(%rdi), %rdi
+    mov     C_LOCAL_OPEN(%rsi), %rcx
+1:  cmp     C_P_STREAMS(%rsi), %rcx
+    jae     4f
+    mov     C_STREAM_HEAD(%rsi), %rdx
+    xor     %r8d, %r8d
+2:  cmp     $NONE, %rdx
+    je      3f
+    imul    $S_SIZE, %rdx, %r10
+    add     %rdi, %r10
+    cmpq    $NONE, S_ID(%r10)
+    jne     5f
+    mov     %r10, %r8
+5:  mov     S_NEXT(%r10), %rdx
+    jmp     2b
+3:  test    %r8, %r8
+    jz      4f
+    lea     (,%rcx,4), %r9
+    or      C_ROLE(%rsi), %r9
+    mov     %r9, S_ID(%r8)
     inc     %rcx
-    mov     %rcx, C_LOCAL_OPEN(%rbx)
-    jmp     10b
-9:  LEAVE   STREAM_PTR_LOCALS
+    mov     %rcx, C_LOCAL_OPEN(%rsi)
+    jmp     1b
+4:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_assign_ids
 
 /* ---------------------------------------------------------------- Events of the application */
@@ -209,6 +206,11 @@ LOCAL_FUNCTION quic_on_open_stream
     mov     X23(%rsp), %rcx
     mov     QUIC_EV_OPEN_TAG(%rcx), %rcx
     mov     %rcx, S_TAG(%rax)
+    mov     %r15, %rdi
+    mov     %rbx, %rax
+    sub     %rdi, %rax
+    mov     %rax, X24(%rsp)
+    lea     X24(%rsp), %rsi
     call    quic_assign_ids
     jmp     9f
 7:  mov     $QUIC_ACTION_STREAM_OPENED, %edi /* no stream: handle 0 */

@@ -1015,6 +1015,10 @@ LOCAL_FUNCTION quic_frames
     cmp     x1, x9
     b.ls    1b
     str     x1, [x19, #C_P_STREAMS]
+    mov     x0, x27
+    sub     x9, x19, x0
+    str     x9, [sp, #96]
+    add     x1, sp, #96
     bl      quic_assign_ids
     b       1b
 33: mov     x0, x20                         /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED: one varint */

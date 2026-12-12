@@ -144,39 +144,38 @@ LOCAL_FUNCTION quic_stream_find
     ret
 END_FUNCTION quic_stream_find
 
-/*
- * quic_assign_ids(): our streams that wait get IDs while the peer's
- * MAX_STREAMS allows: 4n for a client, 4n + 1 for a server. x19 the connection.
- */
+/* quic_assign_ids(state, connection_offset): see docs/reference/streams.md. */
 LOCAL_FUNCTION quic_assign_ids
-    ENTER   STREAM_PTR_LOCALS
-0:  ldr     x20, [x19, #C_STREAM_HEAD]
-    mov     x21, #NONE                      /* the oldest waiting stream is last in the list */
-1:  cmn     x20, #1
-    b.eq    2f
-    mov     x0, x20
-    STREAM_PTR
-    ldr     x9, [x0, #S_ID]
+    UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
+    add     x1, x0, x1
+    ldr     x2, [x0, #ST_STREAM_OFF]
+    add     x2, x0, x2
+    ldr     x3, [x1, #C_LOCAL_OPEN]
+    ldr     x4, [x1, #C_P_STREAMS]
+    mov     x5, #S_SIZE
+1:  cmp     x3, x4
+    b.hs    4f
+    ldr     x6, [x1, #C_STREAM_HEAD]
+    mov     x7, #0
+2:  cmn     x6, #1
+    b.eq    3f
+    madd    x8, x6, x5, x2
+    ldr     x9, [x8, #S_ID]
     cmn     x9, #1
-    csel    x21, x20, x21, eq
-    ldr     x20, [x0, #S_NEXT]
+    b.ne    5f
+    mov     x7, x8
+5:  ldr     x6, [x8, #S_NEXT]
+    b       2b
+3:  cbz     x7, 4f
+    ldr     x9, [x1, #C_ROLE]
+    orr     x9, x9, x3, lsl #2
+    str     x9, [x7, #S_ID]
+    add     x3, x3, #1
+    str     x3, [x1, #C_LOCAL_OPEN]
     b       1b
-2:  cmn     x21, #1
-    b.eq    9f
-    ldr     x9, [x19, #C_LOCAL_OPEN]
-    ldr     x10, [x19, #C_P_STREAMS]
-    cmp     x9, x10
-    b.hs    9f
-    mov     x0, x21
-    STREAM_PTR
-    ldr     x9, [x19, #C_LOCAL_OPEN]
-    ldr     x10, [x19, #C_ROLE]
-    orr     x11, x10, x9, lsl #2
-    str     x11, [x0, #S_ID]
-    add     x9, x9, #1
-    str     x9, [x19, #C_LOCAL_OPEN]
-    b       0b
-9:  LEAVE   STREAM_PTR_LOCALS
+4:  mov     x0, #0
+    ret
 END_FUNCTION quic_assign_ids
 
 /* ---------------------------------------------------------------- Events of the application */
@@ -187,7 +186,7 @@ END_FUNCTION quic_assign_ids
  * handle; a handle 0 means no slot was free or the connection is gone.
  */
 LOCAL_FUNCTION quic_on_open_stream
-    ENTER   0
+    ENTER   16
     mov     x23, x0
     ldr     x0, [x23, #QUIC_EV_CONN]
     bl      quic_conn
@@ -202,6 +201,10 @@ LOCAL_FUNCTION quic_on_open_stream
     cbz     x0, 7f
     ldr     x9, [x23, #QUIC_EV_OPEN_TAG]
     str     x9, [x0, #S_TAG]
+    mov     x0, x27
+    sub     x9, x19, x0
+    str     x9, [sp, #96]
+    add     x1, sp, #96
     bl      quic_assign_ids
     b       9f
 7:  mov     x0, #QUIC_ACTION_STREAM_OPENED   /* no stream: handle 0 */
@@ -212,7 +215,7 @@ LOCAL_FUNCTION quic_on_open_stream
     str     x9, [x0, #QUIC_ACT_S_CONN]
     ldr     x9, [x23, #QUIC_EV_OPEN_TAG]
     str     x9, [x0, #QUIC_ACT_S_TAG]
-9:  LEAVE   0
+9:  LEAVE   16
 END_FUNCTION quic_on_open_stream
 
 /*
