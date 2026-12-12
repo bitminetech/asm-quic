@@ -99,7 +99,8 @@ the original return PC and a single physical word store. The
 [RV64 byte bridge](../../lean/Proofs/QuicAppPendingRISCV64Portable.lean)
 relates that store and every mapped read to the portable outcome. The
 [registered RV64 execution proof](../../lean/Proofs/QuicAppPendingRISCV64Baseline.lean)
-proves that every observed instruction fetch fits the linked image and every
+proves that every observed instruction fetch fits the linked image, every data
+read is authorized by the corresponding live guest mapping grant, and every
 observed store writes the caller's eight-byte output word.
 
 The [common baseline requirements](../../lean/Expected/QuicAppPendingBaseline.lean)
@@ -122,4 +123,4 @@ scope, and shows that equal public inputs produce identical normalized
 observations and charges. The [x86-64 baseline proof](../../lean/Proofs/QuicAppPendingX86_64Equal.lean)
 proves the same baseline equality for Linux, macOS and Windows, including
 stack consumption and exact access scope from both callers. RV64 paired
-observations and complete data-read scope remain open.
+observations remain open.

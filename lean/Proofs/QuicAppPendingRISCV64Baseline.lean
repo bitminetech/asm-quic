@@ -16,9 +16,11 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 3000000
 set_option linter.unusedSimpArgs false
 
+variable {allow : ReadPolicy}
+
 private theorem ReadGrant.ofData {m : LinuxMapping} {s : RAMMachine} {a : Address} {w : Nat}
-    (grant : DataGrant m s a w) : ReadGrant m s a w :=
-  ⟨grant.ordinary, grant.aligned, grant.unmasked, grant.user, grant.translation⟩
+    (grant : DataGrant m s a w) (valid : allow (a, w)) : ReadGrant allow m s a w :=
+  ⟨grant.ordinary, grant.aligned, grant.unmasked, grant.user, grant.translation, valid⟩
 
 private theorem SiteGrant.ofFetch {m : LinuxMapping} {s : RAMMachine} {base : Address} {off : Nat}
     (grant : FetchGrant m s base off) : SiteGrant m s base off :=
@@ -26,12 +28,12 @@ private theorem SiteGrant.ofFetch {m : LinuxMapping} {s : RAMMachine} {base : Ad
     grant.compressed, grant.landing, grant.multiply, grant.zmmul⟩
 
 private theorem liftSteps {base stop : Address} {s t : RAMMachine} {n : Nat}
-    (steps : ExactSteps base n s t) (ret : t.regs.get? .PC = some stop)
+    (steps : ExactSteps allow base n s t) (ret : t.regs.get? .PC = some stop)
     (inside : ∀ off ∈ sites, address base off ≠ stop) :
     ∃ es, Executes base stop es s t ∧ es.length = n := by
   induction steps with
   | done => exact ⟨[], .done _ ret, rfl⟩
-  | next site pc fetched _ _ _ ih =>
+  | next site pc fetched _ _ _ _ ih =>
     obtain ⟨es, tail, len⟩ := ih ret
     exact ⟨_, .step site pc (inside _ site) fetched tail, congrArg Nat.succ len⟩
 
@@ -70,11 +72,13 @@ private theorem uniqueExecution {base stop : Address} {s t : RAMMachine} {es : L
 
 private theorem nativeInput {l : Load .linuxRV} {a : Arguments} {slots : List Address}
     {s : Machine} (e : Entry l a slots s) :
-    InvocationReads (mapping s) s.platform.footprint s.cpu a.state a.offset a.selector ∧
-    ReadableSlots (mapping s) s.platform.footprint s.cpu
+    let allowed : ReadPolicy := (· ∈ readPlan .linuxRV (key l a slots s))
+    InvocationReads allowed (mapping s) s.platform.footprint s.cpu a.state a.offset a.selector ∧
+    ReadableSlots allowed (mapping s) s.platform.footprint s.cpu
       (connectionAddress (mapping s) a.state a.offset)
       (tableAddress (mapping s) a.state)
       (firstSlot (mapping s) (connectionAddress (mapping s) a.state a.offset)) slots := by
+  intro allowed
   let p := key l a slots s
   have conn : connectionAddress (mapping s) a.state a.offset = p.connectionAddress := by
     rw [connectionAddress, read64_bytes]
@@ -87,8 +91,8 @@ private theorem nativeInput {l : Load .linuxRV} {a : Arguments} {slots : List Ad
     rfl
   have readPlanGrant (r : Address × Nat) (hr : r ∈ readPlan .linuxRV p)
       (t : RAMMachine) (h : BodyFrame s.platform.footprint s.cpu t) :
-      ReadGrant (mapping s) t r.1 r.2 :=
-    .ofData (e.read t h r hr)
+      ReadGrant allowed (mapping s) t r.1 r.2 :=
+    .ofData (e.read t h r hr) hr
   have stateGrant (r : Address × Nat) (hr : r ∈ stateReadPlan p) :=
     readPlanGrant r (by simp [readPlan, hr])
   have connGrant (i : Nat) (hi : i ∈ [8,72,224,1336,2112,2120,2184]) :=
@@ -114,8 +118,8 @@ private theorem nativeInput {l : Load .linuxRV} {a : Arguments} {slots : List Ad
     have build {start : Address} {indices : List Address}
         (chain : Quic.Expected.AppPending.Slots (bytes s) p.tableAddress start indices)
         (all : ∀ i ∈ indices, ∀ r ∈ slotReadPlan (slotAddress p.tableAddress i),
-          ∀ t, BodyFrame s.platform.footprint s.cpu t → ReadGrant (mapping s) t r.1 r.2) :
-        ReadableSlots (mapping s) s.platform.footprint s.cpu p.connectionAddress p.tableAddress start indices := by
+          ∀ t, BodyFrame s.platform.footprint s.cpu t → ReadGrant allowed (mapping s) t r.1 r.2) :
+        ReadableSlots allowed (mapping s) s.platform.footprint s.cpu p.connectionAddress p.tableAddress start indices := by
       induction chain with
       | «end» => exact .end
       | @next i rest valid next ih =>
@@ -143,19 +147,22 @@ private theorem writeSites {base : Address} {s : RAMMachine} {off : Nat}
   rw [expanded] at own
   simpa using own
 
-private theorem liveWriteScope {base stop output : Address} {s t : RAMMachine} {steps : Nat}
-    (trace : ExactSteps base steps s t) (outputReg : s.regs.get? .x13 = some output)
+private theorem liveDataScope {base stop output : Address} {s t : RAMMachine} {steps : Nat}
+    (trace : ExactSteps allow base steps s t) (outputReg : s.regs.get? .x13 = some output)
     (returned : t.regs.get? .PC = some stop) (inside : ∀ off ∈ sites, address base off ≠ stop) :
     ∃ es, Executes base stop es s t ∧
-      ∀ e ∈ es, ∀ loc, e.write = some loc → loc = (output, 8) := by
+      ∀ e ∈ es, (∀ loc, e.read = some loc → allow loc) ∧
+        (∀ loc, e.write = some loc → loc = (output, 8)) := by
   induction trace with
   | done => exact ⟨[], .done _ returned, by simp⟩
-  | @next s q t n off site pc fetch _ keepOutput _ ih =>
+  | @next s q t n off site pc fetch _ keepOutput allowed _ ih =>
     obtain ⟨es, tail, stores⟩ := ih (keepOutput.trans outputReg) returned
     refine ⟨_, .step site pc (inside _ site) fetch tail, ?_⟩
-    intro e found loc seen
+    intro e found
     rcases List.mem_cons.mp found with rfl | rest
-    · rcases writeSites site seen with rfl | rfl
+    · refine ⟨allowed, ?_⟩
+      intro loc seen
+      rcases writeSites site seen with rfl | rfl
       · have result : (observed base 254 s).write = some (output, 8) := by
           simp [observed, expand, instructionAt, Quic.Expected.AppPending.RISCV64.source,
             rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ outputReg,
@@ -166,13 +173,15 @@ private theorem liveWriteScope {base stop output : Address} {s t : RAMMachine} {
             rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ outputReg,
             show sign_extend (m := 64) (0#12) = 0#64 from rfl]
         exact Option.some.inj (seen.symm.trans result)
-    · exact stores e rest loc seen
+    · exact stores e rest
 
 theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List Address}
     {s : Machine} (e : Entry l a slots s) :
     ∃ es t, registered.run l s es t ∧ es.length ≤ stepBound .linuxRV slots.length ∧
       registered.abi l s t ∧ OutcomeAgrees registered a slots s t ∧ Frame registered a s t ∧
-      registered.effects s t ∧ (∀ e ∈ es, ∀ loc, e.write = some loc → loc = (a.output, 8)) := by
+      registered.effects s t ∧ (∀ e ∈ es,
+        (∀ loc, e.read = some loc → loc ∈ readPlan .linuxRV (key l a slots s)) ∧
+        (∀ loc, e.write = some loc → loc = (a.output, 8))) := by
   let p := key l a slots s
   have inside (off : Nat) (site : off ∈ sites) : address l.actualEntry off ≠ returnPC l := by
     have bound : sites.all (fun i => i < 272) = true := by decide +kernel
@@ -185,7 +194,8 @@ theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List A
     intro same
     rw [same] at inCode
     exact e.geometry.returnOutside _ inCode atRet
-  have platform : PrefixPlatform (mapping s) s.platform.footprint l.actualEntry s.cpu :=
+  let allowed : ReadPolicy := (· ∈ readPlan .linuxRV p)
+  have platform : PrefixPlatform allowed (mapping s) s.platform.footprint l.actualEntry s.cpu :=
     ⟨fun t h off site => .ofFetch (e.fetch t h off site)⟩
   have output : InvocationOutput s.platform.footprint s.cpu a.output (s.platform.physical a.output) :=
     ⟨e.write, e.outputSeparate, e.geometry.aligned _ (by simp [p, key, publicInputs])⟩
@@ -197,7 +207,7 @@ theorem registered_execution {l : Load .linuxRV} {a : Arguments} {slots : List A
       (by simpa [address] using e.pc) e.arguments.1 e.arguments.2.1 e.arguments.2.2.1
       e.arguments.2.2.2 e.link e.linkAligned
   obtain ⟨es, ran, len⟩ := liftSteps steps reached inside
-  obtain ⟨trace, exec, storeScope⟩ := liveWriteScope steps e.arguments.2.2.2 reached inside
+  obtain ⟨trace, exec, storeScope⟩ := liveDataScope steps e.arguments.2.2.2 reached inside
   obtain ⟨rfl, _⟩ := uniqueExecution ran exec
   let t : Machine := ⟨s.platform, cpu⟩
   have result : OutcomeAgrees registered a slots s t := by
@@ -297,6 +307,14 @@ theorem registered_write_scope {l : Load .linuxRV} {a : Arguments} {slots : List
     ∀ event ∈ es, ∀ loc, event.write = some loc → loc = (a.output, 8) := by
   obtain ⟨trace, _, exec, _, _, _, _, _, scope⟩ := registered_execution e
   obtain ⟨rfl, _⟩ := uniqueExecution run.2 exec.2
-  exact scope
+  exact fun event seen => (scope event seen).2
+
+theorem registered_scope {l : Load .linuxRV} {a : Arguments} {slots : List Address}
+    {s t : Machine} {es : List Access} (e : Entry l a slots s) (run : registered.run l s es t) :
+    ∀ event ∈ es, Allowed .linuxRV (key l a slots s) event := by
+  obtain ⟨trace, _, exec, _, _, _, _, _, scope⟩ := registered_execution e
+  obtain ⟨rfl, _⟩ := uniqueExecution run.2 exec.2
+  intro event seen
+  exact ⟨registered_fetch_scope e run event seen, scope event seen⟩
 
 end Quic.AppPending.RISCV64

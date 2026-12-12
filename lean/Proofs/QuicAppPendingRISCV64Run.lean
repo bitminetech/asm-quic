@@ -11,23 +11,25 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 600000
 set_option linter.unusedSimpArgs false
 
+variable {allow : ReadPolicy}
+
 def slotAddress (table index : Address) : Address := table + index * 352
 
 /-- The chain admits every mapped load used by an occupied slot. The witness
 follows the stored successor words through the terminal sentinel. -/
-inductive ReadableSlots (mapping : LinuxMapping) (footprint : Nat → Prop) (entry : RAMMachine)
+inductive ReadableSlots (allow : ReadPolicy) (mapping : LinuxMapping) (footprint : Nat → Prop) (entry : RAMMachine)
     (conn table : Address) : Address → List Address → Prop where
-  | end : ReadableSlots mapping footprint entry conn table (-1) []
+  | end : ReadableSlots allow mapping footprint entry conn table (-1) []
   | next {index : Address} {tail : List Address}
       (valid : index ≠ -1)
       (nextGrant : ∀ m, BodyFrame footprint entry m →
-        ReadGrant mapping m (slotAddress table index + 24) 8)
+        ReadGrant allow mapping m (slotAddress table index + 24) 8)
       (idGrant : ∀ m, BodyFrame footprint entry m →
-        ReadGrant mapping m (slotAddress table index + 32) 8)
-      (reads : SlotReads mapping footprint entry conn (slotAddress table index))
-      (rest : ReadableSlots mapping footprint entry conn table
+        ReadGrant allow mapping m (slotAddress table index + 32) 8)
+      (reads : SlotReads allow mapping footprint entry conn (slotAddress table index))
+      (rest : ReadableSlots allow mapping footprint entry conn table
         (mappedBytes mapping (slotAddress table index + 24) 8) tail) :
-      ReadableSlots mapping footprint entry conn table index (index :: tail)
+      ReadableSlots allow mapping footprint entry conn table index (index :: tail)
 
 def slotPending (mapping : LinuxMapping) (conn slot mode : Address) : Bool :=
   mappedBytes mapping (slot + 32) 8 != -1 && liveSlotDecision mapping conn slot mode
@@ -58,16 +60,16 @@ private theorem scan_preserve {s t : RAMMachine} (regs : ScanRegs s t)
 /-- Execute every visited slot and either stop at the first eligible stream
 or reach the sentinel. The upper bound covers every finite slot witness. -/
 theorem fetched_scan {mapping : LinuxMapping} {footprint : Nat → Prop} {base conn table mode : Address}
-    {entry : RAMMachine} (platform : PrefixPlatform mapping footprint base entry)
+    {entry : RAMMachine} (platform : PrefixPlatform allow mapping footprint base entry)
     {index : Address} {slots : List Address}
-    (chain : ReadableSlots mapping footprint entry conn table index slots)
+    (chain : ReadableSlots allow mapping footprint entry conn table index slots)
     (s : RAMMachine) (frame : BodyFrame footprint entry s)
     (pc : s.regs.get? .PC = some (address base 78))
     (atIndex : s.regs.get? .x5 = some index) (atTable : s.regs.get? .x10 = some table)
     (atConn : s.regs.get? .x11 = some conn) (atMode : s.regs.get? .x12 = some mode)
     (atSentinel : s.regs.get? .x14 = some (-1)) (atStride : s.regs.get? .x15 = some 352) :
     let ready := scanPending mapping conn table mode slots
-    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 1 ∧ BodyFrame footprint entry t ∧
+    ∃ n t, ExactSteps allow base n s t ∧ n ≤ 32 * slots.length + 1 ∧ BodyFrame footprint entry t ∧
       t.regs.get? .PC = some (address base (exitStart ready)) ∧ t.mem = s.mem ∧ ScanRegs s t := by
   induction chain generalizing s with
   | «end» =>
@@ -144,22 +146,22 @@ def nativePending (mapping : LinuxMapping) (state offset mode : Address) (slots 
   (selector == 0 || establishment mapping conn) &&
     (controlPending mapping conn || scanPending mapping conn table selector slots)
 
-structure InvocationReads (mapping : LinuxMapping) (footprint : Nat → Prop) (s : RAMMachine)
+structure InvocationReads (allow : ReadPolicy) (mapping : LinuxMapping) (footprint : Nat → Prop) (s : RAMMachine)
     (state offset mode : Address) : Prop where
-  readOffset : ∀ m, BodyFrame footprint s m → ReadGrant mapping m offset 8
-  readMode : ∀ m, BodyFrame footprint s m → ReadGrant mapping m mode 8
-  stateWord : ∀ m, BodyFrame footprint s m → ReadGrant mapping m (connectionAddress mapping state offset + 8) 8
-  keyFlags : ∀ m, BodyFrame footprint s m → ReadGrant mapping m (connectionAddress mapping state offset + 1336) 8
-  connFlags : ∀ m, BodyFrame footprint s m → ReadGrant mapping m (connectionAddress mapping state offset + 72) 8
-  retire : ∀ m, BodyFrame footprint s m → ReadGrant mapping m (connectionAddress mapping state offset + 224) 8
-  table : ∀ m, BodyFrame footprint s m → ReadGrant mapping m (state + 928) 8
-  first : ∀ m, BodyFrame footprint s m → ReadGrant mapping m (connectionAddress mapping state offset + 2184) 8
+  readOffset : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m offset 8
+  readMode : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m mode 8
+  stateWord : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m (connectionAddress mapping state offset + 8) 8
+  keyFlags : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m (connectionAddress mapping state offset + 1336) 8
+  connFlags : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m (connectionAddress mapping state offset + 72) 8
+  retire : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m (connectionAddress mapping state offset + 224) 8
+  table : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m (state + 928) 8
+  first : ∀ m, BodyFrame footprint s m → ReadGrant allow mapping m (connectionAddress mapping state offset + 2184) 8
 
 private theorem fetched_control_scan {mapping : LinuxMapping} {footprint : Nat → Prop}
     {base state offset mode output : Address} {entry s : RAMMachine} (slots : List Address)
-    (platform : PrefixPlatform mapping footprint base entry)
-    (reads : InvocationReads mapping footprint entry state offset mode)
-    (chain : ReadableSlots mapping footprint entry (connectionAddress mapping state offset)
+    (platform : PrefixPlatform allow mapping footprint base entry)
+    (reads : InvocationReads allow mapping footprint entry state offset mode)
+    (chain : ReadableSlots allow mapping footprint entry (connectionAddress mapping state offset)
       (tableAddress mapping state) (firstSlot mapping (connectionAddress mapping state offset)) slots)
     (frame : BodyFrame footprint entry s) (pc : s.regs.get? .PC = some (address base 32))
     (atState : s.regs.get? .x10 = some state)
@@ -169,7 +171,7 @@ private theorem fetched_control_scan {mapping : LinuxMapping} {footprint : Nat �
     let ready := controlPending mapping (connectionAddress mapping state offset) ||
       scanPending mapping (connectionAddress mapping state offset) (tableAddress mapping state)
         (mappedBytes mapping mode 8) slots
-    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 14 ∧ BodyFrame footprint entry t ∧
+    ∃ n t, ExactSteps allow base n s t ∧ n ≤ 32 * slots.length + 14 ∧ BodyFrame footprint entry t ∧
       t.regs.get? .PC = some (address base (exitStart ready)) ∧ t.mem = s.mem ∧
       t.regs.get? .x13 = some output := by
   intro ready
@@ -233,14 +235,14 @@ private theorem fetched_control_scan {mapping : LinuxMapping} {footprint : Nat �
 suffix. The prefix leaves RAM untouched and retains the output address. -/
 theorem fetched_until_exit {mapping : LinuxMapping} {footprint : Nat → Prop}
     {base state offset mode output : Address} (s : RAMMachine) (slots : List Address)
-    (platform : PrefixPlatform mapping footprint base s)
-    (reads : InvocationReads mapping footprint s state offset mode)
-    (chain : ReadableSlots mapping footprint s (connectionAddress mapping state offset)
+    (platform : PrefixPlatform allow mapping footprint base s)
+    (reads : InvocationReads allow mapping footprint s state offset mode)
+    (chain : ReadableSlots allow mapping footprint s (connectionAddress mapping state offset)
       (tableAddress mapping state) (firstSlot mapping (connectionAddress mapping state offset)) slots)
     (pc : s.regs.get? .PC = some (address base 0))
     (atState : s.regs.get? .x10 = some state) (atOffset : s.regs.get? .x11 = some offset)
     (atMode : s.regs.get? .x12 = some mode) (atOutput : s.regs.get? .x13 = some output) :
-    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 25 ∧ BodyFrame footprint s t ∧
+    ∃ n t, ExactSteps allow base n s t ∧ n ≤ 32 * slots.length + 25 ∧ BodyFrame footprint s t ∧
       t.regs.get? .PC = some (address base (exitStart (nativePending mapping state offset mode slots))) ∧
       t.mem = s.mem ∧ t.regs.get? .x13 = some output := by
   let conn := connectionAddress mapping state offset
@@ -254,7 +256,7 @@ theorem fetched_until_exit {mapping : LinuxMapping} {footprint : Nat → Prop}
     (qRegs .x13 (by decide) (by decide) (by decide) (by decide)).trans atOutput
   have qStaged : BodyFrame footprint s (staged base q 6) :=
     bodyFrame_trans qFrame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
-  obtain ⟨u, modeRun, uPC, uMem, uRegs⟩ := select_mode qPC qMode
+  obtain ⟨u, modeRun, uPC, uMem, uRegs⟩ := select_mode (allow := allow) qPC qMode
     (platform.fetch q qFrame 6 (by decide)) (platform.fetch _ qStaged 6 (by decide))
     (platform.fetch q qFrame 32 (by decide)).aligned
   have selected := args.append modeRun
@@ -336,10 +338,10 @@ structure InvocationOutput (footprint : Nat → Prop) (entry : RAMMachine)
 
 private theorem exit_platform {mapping : LinuxMapping} {footprint : Nat → Prop}
     {base output physical : Address} {entry q : RAMMachine}
-    (platform : PrefixPlatform mapping footprint base entry)
+    (platform : PrefixPlatform allow mapping footprint base entry)
     (write : InvocationOutput footprint entry output physical)
     (toExit : BodyFrame footprint entry q) :
-    ExitPlatform mapping footprint base q output physical where
+    ExitPlatform allow mapping footprint base q output physical where
   fetch s localFrame := platform.fetch s (bodyFrame_trans toExit (bodyFrame_of_kept localFrame))
   write s localFrame := write.write s (bodyFrame_trans toExit (bodyFrame_of_kept localFrame))
   outside := write.separate
@@ -349,17 +351,17 @@ private theorem exit_platform {mapping : LinuxMapping} {footprint : Nat → Prop
 zero through the original link register, and writes one physical RAM word. -/
 theorem fetched_invocation {mapping : LinuxMapping} {footprint : Nat → Prop}
     {base state offset mode output physical target : Address} (s : RAMMachine) (slots : List Address)
-    (platform : PrefixPlatform mapping footprint base s)
-    (reads : InvocationReads mapping footprint s state offset mode)
+    (platform : PrefixPlatform allow mapping footprint base s)
+    (reads : InvocationReads allow mapping footprint s state offset mode)
     (write : InvocationOutput footprint s output physical)
-    (chain : ReadableSlots mapping footprint s (connectionAddress mapping state offset)
+    (chain : ReadableSlots allow mapping footprint s (connectionAddress mapping state offset)
       (tableAddress mapping state) (firstSlot mapping (connectionAddress mapping state offset)) slots)
     (pc : s.regs.get? .PC = some (address base 0))
     (atState : s.regs.get? .x10 = some state) (atOffset : s.regs.get? .x11 = some offset)
     (atMode : s.regs.get? .x12 = some mode) (atOutput : s.regs.get? .x13 = some output)
     (atLink : s.regs.get? .x1 = some target) (linkAligned : Sail.BitVec.access target 0 = 0#1) :
     let pending := nativePending mapping state offset mode slots
-    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
+    ∃ n t, ExactSteps allow base n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
       t.regs.get? .PC = some target ∧ t.regs.get? .x10 = some 0 ∧
       t.mem = (patchWord s physical (if pending then 1 else 0)).mem := by
   intro pending

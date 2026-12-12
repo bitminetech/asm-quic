@@ -12,6 +12,8 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 2000000
 set_option linter.unusedSimpArgs false
 
+variable {allow : ReadPolicy}
+
 theorem read64_bytes (mapping : LinuxMapping) (addr : Address) :
     mappedBytes mapping addr 8 = Quic.Expected.AppPending.read64 mapping.byteAt addr := by
   unfold Quic.Expected.AppPending.read64
@@ -108,7 +110,7 @@ theorem liveSlot_agrees (mapping : LinuxMapping) (conn slot mode : Address) :
 
 theorem expected_slots {mapping : LinuxMapping} {footprint : Nat → Prop} {entry : RAMMachine}
     {conn table index : Address} {slots : List Address}
-    (chain : ReadableSlots mapping footprint entry conn table index slots) :
+    (chain : ReadableSlots allow mapping footprint entry conn table index slots) :
     Quic.Expected.AppPending.Slots mapping.byteAt table index slots := by
   induction chain with
   | «end» => exact .end
@@ -203,16 +205,16 @@ theorem fetched_expected {mapping : LinuxMapping} {footprint : Nat → Prop}
     {base state offset mode output physical target : Address} (s : RAMMachine) (slots : List Address)
     (phys : Address → Address) (initial : mapping.byteAt = projected phys s)
     (placement : OutputPlacement phys output physical)
-    (platform : PrefixPlatform mapping footprint base s)
-    (reads : InvocationReads mapping footprint s state offset mode)
+    (platform : PrefixPlatform allow mapping footprint base s)
+    (reads : InvocationReads allow mapping footprint s state offset mode)
     (write : InvocationOutput footprint s output physical)
-    (chain : ReadableSlots mapping footprint s (connectionAddress mapping state offset)
+    (chain : ReadableSlots allow mapping footprint s (connectionAddress mapping state offset)
       (tableAddress mapping state) (firstSlot mapping (connectionAddress mapping state offset)) slots)
     (pc : s.regs.get? .PC = some (address base 0))
     (atState : s.regs.get? .x10 = some state) (atOffset : s.regs.get? .x11 = some offset)
     (atMode : s.regs.get? .x12 = some mode) (atOutput : s.regs.get? .x13 = some output)
     (atLink : s.regs.get? .x1 = some target) (linkAligned : Sail.BitVec.access target 0 = 0#1) :
-    ∃ n t, ExactSteps base n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
+    ∃ n t, ExactSteps allow base n s t ∧ n ≤ 32 * slots.length + 29 ∧ BodyFrame footprint s t ∧
       t.regs.get? .PC = some target ∧ t.regs.get? .x10 = some 0 ∧
       Quic.Expected.AppPending.Outcome (projected phys s) (projected phys t) state offset mode output 0 slots := by
   obtain ⟨n, t, ran, bound, frame, dst, status, mem⟩ :=
