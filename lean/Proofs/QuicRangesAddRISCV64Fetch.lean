@@ -133,4 +133,33 @@ theorem fetched_return (load : Load .linuxRV) (mapping : LinuxMapping) (s : RAMM
   · exact (read_put_other _ _ _ _ (by decide)).trans
       ((read_put_other _ _ _ _ (by decide)).trans (read_put_other _ _ _ _ (by decide)))
 
+theorem transition_terminal {load : Load .linuxRV} {s t : RAMMachine} {o : Obs}
+    (done : s.regs.get? .PC = some (continuation load)) : ¬ transition load s o t := by
+  rintro ⟨offset, _, _, _, apart, pc, _, _, _⟩
+  exact apart (Option.some.inj (pc.symm.trans done))
+
+private theorem observed_effects_empty {pc : Quic.RangesAdd.Registered.Word} {width : Nat} {raw : instruction}
+    {s : RAMMachine} {o : Obs}
+    (observed : (observe pc width raw).run s = .ok o s) : o.effects = [] := by
+  unfold observe at observed
+  generalize (if pc.toNat % 4 = 0 then 4 else width) = w at observed
+  split at observed
+  · rw [run_bind] at observed
+    split at observed <;> simp at observed
+    exact observed.1 ▸ rfl
+  · rw [run_bind] at observed
+    split at observed <;> simp at observed
+    exact observed.1 ▸ rfl
+  · cases observed
+    rfl
+
+theorem fetched_effects_empty {load : Load .linuxRV} {s t : RAMMachine} {trace : List Obs}
+    (run : Quic.CrxTouches.Registered.Chain (transition load) s trace t) :
+    trace.flatMap Obs.effects = [] := by
+  induction run with
+  | nil => rfl
+  | next head _ ih =>
+    obtain ⟨_, _, _, _, _, _, _, observed, _⟩ := head
+    simp [observed_effects_empty observed, ih]
+
 end Quic.RangesAdd.RISCV64
