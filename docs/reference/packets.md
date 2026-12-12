@@ -1568,12 +1568,14 @@ quic_stream_ref(kind, generation, slot, packet) -> status
 
 ### Lean reference
 
-The [Lean reference](../../lean/Reference/QuicStreamRef.lean) composes the pinned asm-quic stream generation layout with the packet reference encoding and append operation. ETHLIB QUIC at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` provides QUIC frame semantics. This packet-construction record is internal to asm-quic.
+The [Lean reference](../../lean/Reference/QuicStreamRef.lean) uses the stream generation and packet reference layouts at asm-quic commit `32bb65744bf20f135a0dfeaef89d4cd7278254d6`. ETHLIB QUIC at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` provides QUIC frame semantics. This packet-construction record is internal to asm-quic.
 
 ### Lean equality
 
 The [linked development proof](../formal/quic-stream-ref.md) covers
 Linux, macOS and Windows on x86-64 and ARM64, plus Linux on RV64GC.
+The [RV64GC statements](../../lean/Expected/QuicStreamRefRISCV64.lean)
+cover fetched equality and physical count mutation.
 
 ## Function `quic_stream_frame`
 

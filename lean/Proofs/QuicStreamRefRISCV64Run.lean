@@ -77,8 +77,8 @@ private theorem step_countRead {c : Call} (e : Entry c) :
       have atReg : q.regs.get? .x13 = some (c.packet) := by
         simp [q, finishReg, finishStore, patchRegs, stage, go, put, Std.ExtDHashMap.get?_insert, e.packetReg, e.kindReg, e.generationReg, e.slotReg]
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x13 _ atReg]
-    have memory := readMapped8 e (r 13) c.packet 48 rd13
-      (by simpa using e.readCount) (frameStage e _ (initialFrame e))
+    have memory := readMapped8 e (physical := c.countPhysical) (r 13) c.packet 48 rd13
+      (by simpa using e.readCount) (frameStage e _ (initialFrame e)) (fun _ _ => rfl)
     exact executeLoad q _ _ _ 48 (used c) (by simpa [used] using memory) rfl
   · simp [q, stage, put, patchRegs, Std.ExtDHashMap.get?_insert]
 
@@ -159,8 +159,8 @@ private theorem step_kindRead {c : Call} (e : Entry c) :
       have atReg : q.regs.get? .x10 = some (c.kindPtr) := by
         simp [q, slotReady, slotOffsetAdded, slotScaled, countRead, finishReg, finishStore, patchRegs, stage, go, put, Std.ExtDHashMap.get?_insert, e.packetReg, e.kindReg, e.generationReg, e.slotReg]
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x10 _ atReg]
-    have memory := readMapped1 e (r 10) c.kindPtr 0 rd10
-      (by simpa using e.readKind) (frameStage e _ (slotReadyFrame e))
+    have memory := readMapped1 e (physical := c.kindPhysical) (r 10) c.kindPtr 0 rd10
+      (by simpa using e.readKind) (frameStage e _ (slotReadyFrame e)) (fun _ _ => rfl)
     exact executeUnsignedLoad q _ _ _ 1 (by decide) _ (by simpa using memory) rfl
   · simp [q, stage, put, patchRegs, Std.ExtDHashMap.get?_insert]
 
@@ -179,8 +179,8 @@ private theorem step_generationRead {c : Call} (e : Entry c) :
       have atReg : q.regs.get? .x11 = some (c.generationPtr) := by
         simp [q, kindRead, slotReady, slotOffsetAdded, slotScaled, countRead, finishReg, finishStore, patchRegs, stage, go, put, Std.ExtDHashMap.get?_insert, e.packetReg, e.kindReg, e.generationReg, e.slotReg]
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x11 _ atReg]
-    have memory := readMapped2 e (r 11) c.generationPtr 0 rd11
-      (by simpa using e.readGeneration) (frameStage e _ (kindReadFrame e))
+    have memory := readMapped2 e (physical := c.generationPhysical) (r 11) c.generationPtr 0 rd11
+      (by simpa using e.readGeneration) (frameStage e _ (kindReadFrame e)) (fun _ _ => rfl)
     exact executeUnsignedLoad q _ _ _ 2 (by decide) _ (by simpa using memory) rfl
   · simp [q, stage, put, patchRegs, Std.ExtDHashMap.get?_insert]
 
@@ -199,8 +199,8 @@ private theorem step_indexRead {c : Call} (e : Entry c) :
       have atReg : q.regs.get? .x12 = some (c.slotPtr) := by
         simp [q, generationRead, kindRead, slotReady, slotOffsetAdded, slotScaled, countRead, finishReg, finishStore, patchRegs, stage, go, put, Std.ExtDHashMap.get?_insert, e.packetReg, e.kindReg, e.generationReg, e.slotReg]
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x12 _ atReg]
-    have memory := readMapped4 e (r 12) c.slotPtr 0 rd12
-      (by simpa using e.readSlot) (frameStage e _ (generationReadFrame e))
+    have memory := readMapped4 e (physical := c.slotPhysical) (r 12) c.slotPtr 0 rd12
+      (by simpa using e.readSlot) (frameStage e _ (generationReadFrame e)) (fun _ _ => rfl)
     exact executeUnsignedLoad q _ _ _ 4 (by decide) _ (by simpa using memory) rfl
   · simp [q, stage, put, patchRegs, Std.ExtDHashMap.get?_insert]
 
@@ -307,10 +307,9 @@ private theorem step_lowStored {c : Call} (e : Entry c) :
       have atReg : q.regs.get? .x15 = some (targetSlot c) := by
         simp [q, headerReady, slotShifted, generationMerged, generationShifted, indexRead, generationRead, kindRead, slotReady, slotOffsetAdded, slotScaled, countRead, finishReg, finishStore, patchRegs, stage, go, put, Std.ExtDHashMap.get?_insert, e.packetReg, e.kindReg, e.generationReg, e.slotReg]
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x15 _ atReg]
-    exact storeMapped e q (r 16) (r 15) 0 (targetSlot c) c.lowPhysical (lo c) rd15 rd16
-      (by change OrdinaryWordWrite c.initial (targetSlot c + 0#64) c.lowPhysical; simpa using e.writeLow)
+    exact storeMapped q (r 16) (r 15) 0 (targetSlot c) c.lowPhysical (lo c) rd15 rd16
+      (by change OrdinaryWordWrite q (targetSlot c + 0#64) c.lowPhysical; simpa using e.writeLow q (frameStage e _ (headerReadyFrame e)))
       (by change (targetSlot c + 0#64).toNat % 8 = 0; simpa using e.lowAligned)
-      (frameStage e _ (headerReadyFrame e))
   · simp [q, stage, put, patchRegs, Std.ExtDHashMap.get?_insert]
 
 private theorem highStoredFrame {c : Call} (e : Entry c) :
@@ -329,10 +328,9 @@ private theorem step_highStored {c : Call} (e : Entry c) :
       have atReg : q.regs.get? .x15 = some (targetSlot c) := by
         simp [q, lowStored, headerReady, slotShifted, generationMerged, generationShifted, indexRead, generationRead, kindRead, slotReady, slotOffsetAdded, slotScaled, countRead, finishReg, finishStore, patchRegs, stage, go, put, Std.ExtDHashMap.get?_insert, e.packetReg, e.kindReg, e.generationReg, e.slotReg]
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x15 _ atReg]
-    exact storeMapped e q (r 0) (r 15) 8 (targetSlot c) c.highPhysical (hi c) rd15 rd0
-      (by change OrdinaryWordWrite c.initial (targetSlot c + 8#64) c.highPhysical; simpa using e.writeHigh)
+    exact storeMapped q (r 0) (r 15) 8 (targetSlot c) c.highPhysical (hi c) rd15 rd0
+      (by change OrdinaryWordWrite q (targetSlot c + 8#64) c.highPhysical; simpa using e.writeHigh q (frameStage e _ (lowStoredFrame e)))
       (by change (targetSlot c + 8#64).toNat % 8 = 0; simpa using e.highAligned)
-      (frameStage e _ (lowStoredFrame e))
   · simp [q, stage, put, patchRegs, Std.ExtDHashMap.get?_insert]
 
 private theorem countIncrementedFrame {c : Call} (e : Entry c) :
@@ -373,10 +371,9 @@ private theorem step_countStored {c : Call} (e : Entry c) :
       have atReg : q.regs.get? .x13 = some (c.packet) := by
         simp [q, countIncremented, highStored, lowStored, headerReady, slotShifted, generationMerged, generationShifted, indexRead, generationRead, kindRead, slotReady, slotOffsetAdded, slotScaled, countRead, finishReg, finishStore, patchRegs, stage, go, put, Std.ExtDHashMap.get?_insert, e.packetReg, e.kindReg, e.generationReg, e.slotReg]
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x13 _ atReg]
-    exact storeMapped e q (r 14) (r 13) 48 (c.packet) c.countPhysical (used c + 1) rd13 rd14
-      (by change OrdinaryWordWrite c.initial (c.packet + 48#64) c.countPhysical; simpa using e.writeCount)
+    exact storeMapped q (r 14) (r 13) 48 (c.packet) c.countPhysical (used c + 1) rd13 rd14
+      (by change OrdinaryWordWrite q (c.packet + 48#64) c.countPhysical; simpa using e.writeCount q (frameStage e _ (countIncrementedFrame e)))
       (by change (c.packet + 48#64).toNat % 8 = 0; simpa using e.readCount.aligned)
-      (frameStage e _ (countIncrementedFrame e))
   · simp [q, stage, put, patchRegs, Std.ExtDHashMap.get?_insert]
 
 private theorem statusSetFrame {c : Call} (e : Entry c) :
