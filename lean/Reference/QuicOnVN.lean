@@ -26,8 +26,16 @@ def reference (wire : List UInt8) (conn : Connection) : Word × Connection :=
     | .error _ | .ok [] => conn
     | .ok versions =>
       if versions.contains 1 then conn
-      else { conn with state := 4, flags := (conn.flags ||| 4) &&& ~~~512,
-        error := 0, reason := 7, ptoCount := 0, lossAt := -1, closeAt := 0, pingAt := -1 }
+      else
+        { conn with
+          state := 4
+          flags := (conn.flags ||| 4) &&& ~~~512
+          error := 0
+          reason := 7
+          ptoCount := 0
+          lossAt := -1
+          closeAt := 0
+          pingAt := -1 }
   else conn)
 
 end Quic.OnVN
