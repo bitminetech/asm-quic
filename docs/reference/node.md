@@ -889,40 +889,72 @@ byte conversion definitions from ETHLIB `c8ebfeda63e6603abb6e4db4531f2888bc6b49e
 
 ## Function `quic_heap_free`
 
-Frees a heap block.
+Frees a heap block and coalesces any free buddies.
 
 ### Signature
 
 ```
-quic_heap_free(offset)
+quic_heap_free(state, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `offset` | input | u64: a block of `quic_heap_alloc`, or 0 |
+| `state` | state | Initialized state buffer with its complete heap backing |
+| `offset` | input | Little-endian u64 state-relative payload offset or zero |
+
+### Caller must
+
+- Supply an eight-byte-aligned, writable state buffer with an independently accessible extent that agrees with its size header.
+- Supply an eight-byte-aligned, read-only offset word in a disjoint buffer.
+- Keep state, offset, code and the callee stack in disjoint, nonwrapping ranges.
+- Supply a complete buddy heap partition and consistent free lists and used count, as required by `quic_heap_alloc`.
+- Pass zero or the payload offset of a currently allocated block.
+- Treat allocator topology and the chosen offset as public.
 
 ### Function does
 
-- Joins the block with its free buddies.
-- Does nothing for offset 0.
+- Leaves state unchanged for offset zero.
+- Decrements heap used by the original allocated block size.
+- Removes each adjacent same-order free buddy from its list and joins it with the released block.
+- Inserts the joined block at the head of its final order's free list.
+- Returns status zero.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the offset input word.
+- Writes outside heap metadata in the state.
+- Calls another function or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Callee stack use is 8 bytes on x86-64 including the return slot, and 0 bytes on ARM64 and RISC-V.
+- All 16 immediate call sites borrow an eight-byte offset word from their caller's frame.
+- Every merge raises the order by one, up to the top heap order.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_heap_free`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `offset`.
+- Role L0.
+- Symbol `quic_heap_free`, internal to the library.
+- Core ABI for each ISA.
+- Argument order `state`, `offset`.
+
+### Reference
+
+The independent reference uses the buddy heap requirements and encoding in
+asm-quic `290657c9a4889bcab3686169a4996e252527d09a`, the shared allocation
+partition and free-list definitions, and the ETHLIB byte-order interface pinned
+at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
+[Lean reference](../../lean/Reference/QuicHeapFree.lean)
+
+### Proofs
+
+The `equal` statements cover the seven linked profiles. They specify reference
+byte equality, bounds, ABI and memory frames, termination, and public
+observations. [ARM64](../../lean/Expected/QuicHeapFreeARM64.lean) ·
+[x86-64](../../lean/Expected/QuicHeapFreeX86.lean) ·
+[RISC-V](../../lean/Expected/QuicHeapFreeRISCV64.lean)
 
 ## Function `quic_heap_room`
 
