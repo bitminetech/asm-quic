@@ -86,7 +86,7 @@ private theorem integerHasNoPair :
       pairAccess (decode Quic.DerIntPut.ARM64.words[j.val]) = false := by decide +kernel
 
 open Quic.DerIntPut.ARM64 in
-private theorem integerObservation {integer : Address} {s : State} {i : Instr}
+theorem integerObservation {integer : Address} {s : State} {i : Instr}
     (loaded : (Quic.DerIntPut.ARM64.program integer).fetchMem s.mem s.pc = some i)
     (word : ∃ j : Fin Quic.DerIntPut.ARM64.words.length,
       s.mem.read32 s.pc = Quic.DerIntPut.ARM64.words[j.val]) :
