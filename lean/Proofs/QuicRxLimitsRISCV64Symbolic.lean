@@ -1,4 +1,4 @@
-import Proofs.QuicRxLimitsRISCV64Scalar
+import Proofs.QuicRxLimitsRISCV64View
 
 set_option maxHeartbeats 18000000
 set_option maxRecDepth 25000
@@ -44,14 +44,12 @@ private theorem shift_zero_rev (a : Word) :
   · have over : 4611686018427387904#64 ≤ a := Eq.mp (shift_nonzero_rev a) h
     exact iff_of_false h (fun no => no over)
 
-macro "simplify_rx_plan" : tactic =>
-  `(tactic| simp [Plan, along, scalarAt, row, Action.grant, Action.effect, readValue, regValue,
-    RegReady, Ready, getSource, Gpr.get_next, Gpr.get_pc, Location.pointer, Arithmetic.apply,
+macro "simplify_rx_view" : tactic =>
+  `(tactic| simp [ViewPlan, alongView, initialView, viewAt, row, viewGrant, viewEffect, View.update,
+    View.source, View.ready, View.sourceReady, View.value, Location.pointer, Arithmetic.apply,
     Decision.transportError, address, status, violatesFinal, exceedsEnd, regressed, advances, wrapped,
     wrappedTotal, delta, oneLess, immZero, immThree, immSix, immEight, immSeen, immFinal, immMax,
     immPage, immConnSeen, immConnMax, joinSeen, joinMax, noFinal_max, shift_nonzero_rev, shift_zero_rev,
-    scalar_add_comm, read_put, patchUpdate, patchSetPCs, patchPut,
-    -BitVec.not_le, -BitVec.not_lt, *])
-
+    scalar_add_comm, applyWrites, -BitVec.not_le, -BitVec.not_lt, *])
 
 end Quic.RxLimits.RISCV64

@@ -39,7 +39,7 @@ case "$isa" in
     proof_os=(linux)
     models=(RISCV64LinuxRAM RISCV64StableRAM RISCV64WordRAM)
     platform_proofs=("${models[@]}")
-    parts=(Decode Fetch Steps Registers Control Plan Walk Scalar Memory Results Guarantees Symbolic)
+    parts=(Decode Fetch Steps Registers Control Plan Walk Scalar Memory Results Guarantees View Symbolic)
     path_proofs=(PlainPaths UnsetPaths KnownPaths CreditPaths)
     ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;

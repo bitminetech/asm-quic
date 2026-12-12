@@ -12,7 +12,7 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.Put24.Contract (Load)
 
-theorem checked_path_5 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
+theorem view_path_5 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (outside : ¬ (exceedsEnd (publicKey l s).request))
     (past : ¬ ((publicKey l s).state.streamFinal < (publicKey l s).request.endOffset))
     (terminal : (publicKey l s).request.declaresFinal = 0)
@@ -22,10 +22,9 @@ theorem checked_path_5 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (credit : ¬ ((publicKey l s).state.connectionMax < wrappedTotal (publicKey l s).state (publicKey l s).request)) :
     let p := publicKey l s
     let rows := route p.state p.request
-    let t := along l s s.machine rows
-    Plan l s rows s.machine t ∧ t.regs.get? .PC = some (returnPC l) ∧
-      Gpr.x10.get t = some status ∧ t.mem = (modifiedMachine p s).mem := by
-  have pc := h.atPC
+    let t := alongView l s (initialView l s) rows
+    ViewPlan l s rows (initialView l s) ∧ t.pc = returnPC l ∧
+      t.registers .x10 = some status ∧ (applyWrites s.machine t.writes).mem = (modifiedMachine p s).mem := by
   have streamPtr : Gpr.x10.get s.machine = some s.buffers.stream := h.atStream
   have connectionPtr : Gpr.x11.get s.machine = some s.buffers.connection := h.atConnection
   have requestPtr : Gpr.x12.get s.machine = some s.buffers.request := h.atRequest
@@ -33,10 +32,11 @@ theorem checked_path_5 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
   let p := publicKey l s
   let v := p.state
   let r := p.request
-  change Plan l s (route v r) s.machine (along l s s.machine (route v r)) ∧
-    (along l s s.machine (route v r)).regs.get? .PC = some (returnPC l) ∧
-    Gpr.x10.get (along l s s.machine (route v r)) = some status ∧
-    (along l s s.machine (route v r)).mem = (modifiedMachine p s).mem
+  change ViewPlan l s (route v r) (initialView l s) ∧
+    (alongView l s (initialView l s) (route v r)).pc = returnPC l ∧
+    (alongView l s (initialView l s) (route v r)).registers .x10 = some status ∧
+    (applyWrites s.machine (alongView l s (initialView l s) (route v r)).writes).mem =
+      (modifiedMachine p s).mem
   have reduceCredit (advanced : advances v r) : ¬ r.endOffset ≤ v.streamSeen := by
     rw [leMatch]
     exact fun h => h advanced
@@ -59,9 +59,9 @@ theorem checked_path_5 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
                       connectionMaxOffset, address, BitVec.add_zero,
                       exceedsEnd, regressed, advances, wrapped, wrappedTotal, delta,
                       -BitVec.not_le, -BitVec.not_lt] at *
-  simplify_rx_plan
+  simplify_rx_view
 
-theorem checked_path_11 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
+theorem view_path_11 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (outside : ¬ (exceedsEnd (publicKey l s).request))
     (past : ¬ ((publicKey l s).state.streamFinal < (publicKey l s).request.endOffset))
     (terminal : ¬ ((publicKey l s).request.declaresFinal = 0))
@@ -73,10 +73,9 @@ theorem checked_path_11 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (credit : ¬ ((publicKey l s).state.connectionMax < wrappedTotal (publicKey l s).state (publicKey l s).request)) :
     let p := publicKey l s
     let rows := route p.state p.request
-    let t := along l s s.machine rows
-    Plan l s rows s.machine t ∧ t.regs.get? .PC = some (returnPC l) ∧
-      Gpr.x10.get t = some status ∧ t.mem = (modifiedMachine p s).mem := by
-  have pc := h.atPC
+    let t := alongView l s (initialView l s) rows
+    ViewPlan l s rows (initialView l s) ∧ t.pc = returnPC l ∧
+      t.registers .x10 = some status ∧ (applyWrites s.machine t.writes).mem = (modifiedMachine p s).mem := by
   have streamPtr : Gpr.x10.get s.machine = some s.buffers.stream := h.atStream
   have connectionPtr : Gpr.x11.get s.machine = some s.buffers.connection := h.atConnection
   have requestPtr : Gpr.x12.get s.machine = some s.buffers.request := h.atRequest
@@ -84,10 +83,11 @@ theorem checked_path_11 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
   let p := publicKey l s
   let v := p.state
   let r := p.request
-  change Plan l s (route v r) s.machine (along l s s.machine (route v r)) ∧
-    (along l s s.machine (route v r)).regs.get? .PC = some (returnPC l) ∧
-    Gpr.x10.get (along l s s.machine (route v r)) = some status ∧
-    (along l s s.machine (route v r)).mem = (modifiedMachine p s).mem
+  change ViewPlan l s (route v r) (initialView l s) ∧
+    (alongView l s (initialView l s) (route v r)).pc = returnPC l ∧
+    (alongView l s (initialView l s) (route v r)).registers .x10 = some status ∧
+    (applyWrites s.machine (alongView l s (initialView l s) (route v r)).writes).mem =
+      (modifiedMachine p s).mem
   have reduceCredit (advanced : advances v r) : ¬ r.endOffset ≤ v.streamSeen := by
     rw [leMatch]
     exact fun h => h advanced
@@ -112,9 +112,9 @@ theorem checked_path_11 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
                       connectionMaxOffset, address, BitVec.add_zero,
                       exceedsEnd, regressed, advances, wrapped, wrappedTotal, delta,
                       -BitVec.not_le, -BitVec.not_lt] at *
-  simplify_rx_plan
+  simplify_rx_view
 
-theorem checked_path_18 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
+theorem view_path_18 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (outside : ¬ (exceedsEnd (publicKey l s).request))
     (past : ¬ ((publicKey l s).state.streamFinal < (publicKey l s).request.endOffset))
     (terminal : ¬ ((publicKey l s).request.declaresFinal = 0))
@@ -127,10 +127,9 @@ theorem checked_path_18 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (credit : ¬ ((publicKey l s).state.connectionMax < wrappedTotal (publicKey l s).state (publicKey l s).request)) :
     let p := publicKey l s
     let rows := route p.state p.request
-    let t := along l s s.machine rows
-    Plan l s rows s.machine t ∧ t.regs.get? .PC = some (returnPC l) ∧
-      Gpr.x10.get t = some status ∧ t.mem = (modifiedMachine p s).mem := by
-  have pc := h.atPC
+    let t := alongView l s (initialView l s) rows
+    ViewPlan l s rows (initialView l s) ∧ t.pc = returnPC l ∧
+      t.registers .x10 = some status ∧ (applyWrites s.machine t.writes).mem = (modifiedMachine p s).mem := by
   have streamPtr : Gpr.x10.get s.machine = some s.buffers.stream := h.atStream
   have connectionPtr : Gpr.x11.get s.machine = some s.buffers.connection := h.atConnection
   have requestPtr : Gpr.x12.get s.machine = some s.buffers.request := h.atRequest
@@ -138,10 +137,11 @@ theorem checked_path_18 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
   let p := publicKey l s
   let v := p.state
   let r := p.request
-  change Plan l s (route v r) s.machine (along l s s.machine (route v r)) ∧
-    (along l s s.machine (route v r)).regs.get? .PC = some (returnPC l) ∧
-    Gpr.x10.get (along l s s.machine (route v r)) = some status ∧
-    (along l s s.machine (route v r)).mem = (modifiedMachine p s).mem
+  change ViewPlan l s (route v r) (initialView l s) ∧
+    (alongView l s (initialView l s) (route v r)).pc = returnPC l ∧
+    (alongView l s (initialView l s) (route v r)).registers .x10 = some status ∧
+    (applyWrites s.machine (alongView l s (initialView l s) (route v r)).writes).mem =
+      (modifiedMachine p s).mem
   have reduceCredit (advanced : advances v r) : ¬ r.endOffset ≤ v.streamSeen := by
     rw [leMatch]
     exact fun h => h advanced
@@ -168,9 +168,9 @@ theorem checked_path_18 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
                       connectionMaxOffset, address, BitVec.add_zero,
                       exceedsEnd, regressed, advances, wrapped, wrappedTotal, delta,
                       -BitVec.not_le, -BitVec.not_lt] at *
-  simplify_rx_plan
+  simplify_rx_view
 
-theorem checked_path_19 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
+theorem view_path_19 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (outside : ¬ (exceedsEnd (publicKey l s).request))
     (past : ¬ ((publicKey l s).state.streamFinal < (publicKey l s).request.endOffset))
     (terminal : ¬ ((publicKey l s).request.declaresFinal = 0))
@@ -181,10 +181,9 @@ theorem checked_path_19 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (advance : ¬ (advances (publicKey l s).state (publicKey l s).request)) :
     let p := publicKey l s
     let rows := route p.state p.request
-    let t := along l s s.machine rows
-    Plan l s rows s.machine t ∧ t.regs.get? .PC = some (returnPC l) ∧
-      Gpr.x10.get t = some status ∧ t.mem = (modifiedMachine p s).mem := by
-  have pc := h.atPC
+    let t := alongView l s (initialView l s) rows
+    ViewPlan l s rows (initialView l s) ∧ t.pc = returnPC l ∧
+      t.registers .x10 = some status ∧ (applyWrites s.machine t.writes).mem = (modifiedMachine p s).mem := by
   have streamPtr : Gpr.x10.get s.machine = some s.buffers.stream := h.atStream
   have connectionPtr : Gpr.x11.get s.machine = some s.buffers.connection := h.atConnection
   have requestPtr : Gpr.x12.get s.machine = some s.buffers.request := h.atRequest
@@ -192,10 +191,11 @@ theorem checked_path_19 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
   let p := publicKey l s
   let v := p.state
   let r := p.request
-  change Plan l s (route v r) s.machine (along l s s.machine (route v r)) ∧
-    (along l s s.machine (route v r)).regs.get? .PC = some (returnPC l) ∧
-    Gpr.x10.get (along l s s.machine (route v r)) = some status ∧
-    (along l s s.machine (route v r)).mem = (modifiedMachine p s).mem
+  change ViewPlan l s (route v r) (initialView l s) ∧
+    (alongView l s (initialView l s) (route v r)).pc = returnPC l ∧
+    (alongView l s (initialView l s) (route v r)).registers .x10 = some status ∧
+    (applyWrites s.machine (alongView l s (initialView l s) (route v r)).writes).mem =
+      (modifiedMachine p s).mem
   have reduceCredit (advanced : advances v r) : ¬ r.endOffset ≤ v.streamSeen := by
     rw [leMatch]
     exact fun h => h advanced
@@ -220,7 +220,7 @@ theorem checked_path_19 (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
                       connectionMaxOffset, address, BitVec.add_zero,
                       exceedsEnd, regressed, advances, wrapped, wrappedTotal, delta,
                       -BitVec.not_le, -BitVec.not_lt] at *
-  simplify_rx_plan
+  simplify_rx_view
 
 
 end Quic.RxLimits.RISCV64
