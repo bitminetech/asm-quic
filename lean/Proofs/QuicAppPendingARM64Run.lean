@@ -1,5 +1,5 @@
 import Proofs.QuicAppPendingARM64Execution
-import Models.QuicAppPending
+import Proofs.QuicAppPending
 
 namespace Quic.AppPending.ARM64
 
@@ -444,5 +444,218 @@ theorem fetched_invocation (base : Word) (s : State) (slots : List Word)
     by rw [memory, memQ, outQ]⟩
 
 #print axioms fetched_invocation
+
+theorem read64_bytes (m : Memory) (address : Word) :
+    m.read64 address = Quic.Expected.AppPending.read64 m.read8 address := by
+  unfold Memory.read64 Quic.Expected.AppPending.read64
+  rw [show List.range 8 = [0, 1, 2, 3, 4, 5, 6, 7] by decide]
+  simp only [List.foldl_cons, List.foldl_nil, Nat.reduceMul]
+  generalize m.read8 (address + 0#64) = b0
+  generalize m.read8 (address + 1#64) = b1
+  generalize m.read8 (address + 2#64) = b2
+  generalize m.read8 (address + 3#64) = b3
+  generalize m.read8 (address + 4#64) = b4
+  generalize m.read8 (address + 5#64) = b5
+  generalize m.read8 (address + 6#64) = b6
+  generalize m.read8 (address + 7#64) = b7
+  apply BitVec.eq_of_getLsbD_eq
+  intro j bound
+  have positions : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 ∨ j = 6 ∨ j = 7 ∨
+    j = 8 ∨ j = 9 ∨ j = 10 ∨ j = 11 ∨ j = 12 ∨ j = 13 ∨ j = 14 ∨ j = 15 ∨
+    j = 16 ∨ j = 17 ∨ j = 18 ∨ j = 19 ∨ j = 20 ∨ j = 21 ∨ j = 22 ∨ j = 23 ∨
+    j = 24 ∨ j = 25 ∨ j = 26 ∨ j = 27 ∨ j = 28 ∨ j = 29 ∨ j = 30 ∨ j = 31 ∨
+    j = 32 ∨ j = 33 ∨ j = 34 ∨ j = 35 ∨ j = 36 ∨ j = 37 ∨ j = 38 ∨ j = 39 ∨
+    j = 40 ∨ j = 41 ∨ j = 42 ∨ j = 43 ∨ j = 44 ∨ j = 45 ∨ j = 46 ∨ j = 47 ∨
+    j = 48 ∨ j = 49 ∨ j = 50 ∨ j = 51 ∨ j = 52 ∨ j = 53 ∨ j = 54 ∨ j = 55 ∨
+    j = 56 ∨ j = 57 ∨ j = 58 ∨ j = 59 ∨ j = 60 ∨ j = 61 ∨ j = 62 ∨ j = 63 := by omega
+  rcases positions with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp (config := {decide := true}) only [BitVec.getLsbD_append, BitVec.getLsbD_setWidth,
+      BitVec.getLsbD_shiftLeft, BitVec.getLsbD_or, BitVec.getLsbD_ofNat, BitVec.getLsbD_zero,
+      BitVec.getLsbD_of_ge, BitVec.zeroExtend, Nat.testBit_zero,
+      Nat.reduceAdd, Nat.reduceSub, Nat.reduceLT, if_true, if_false, Bool.true_and, Bool.false_and,
+      Bool.false_or, Bool.or_false, Bool.not_true, Bool.not_false, decide_true, decide_false] <;>
+    (repeat first | rw [BitVec.getLsbD_append] | simp (config := {decide := true}))
+
+private theorem read64_low_byte (m : Memory) (address : Word) :
+    (m.read64 address).truncate 8 = m.read8 address := by
+  unfold Memory.read64
+  simp only [BitVec.add_zero]
+  rw [BitVec.truncate, BitVec.setWidth_append]
+  simp
+
+set_option maxHeartbeats 800000 in
+private theorem stream_fields
+    (mode : Word) (c : Quic.Reference.AppPending.Connection)
+    (s : Quic.Reference.AppPending.Stream) :
+    (s.id != -1 && (s.flags &&& 0x600 != 0 ||
+      if mode = 0 then heuristicBody s else sendableBody c s)) =
+      if mode = 0 then Quic.Reference.AppPending.piggyback s
+        else Quic.Reference.AppPending.ready c s := by
+  simp only [Quic.Reference.AppPending.piggyback, Quic.Reference.AppPending.ready,
+    Quic.Reference.AppPending.retransmit, Quic.Reference.AppPending.streamControl,
+    Quic.Reference.AppPending.finWanted, Quic.Reference.AppPending.newBytes,
+    Quic.Reference.AppPending.flag, Quic.Reference.AppPending.noSlot,
+    heuristicBody, sendableBody, ← BitVec.setWidth_eq_extractLsb' (by decide : 8 ≤ 64),
+    BitVec.truncate]
+  generalize s.flags = flags
+  generalize s.sent = sent
+  generalize s.written = written
+  generalize s.limit = limit
+  generalize c.sent = connSent
+  generalize c.limit = connLimit
+  have finBits : (flags &&& 0x30 == 0x10) = (flags.getLsbD 4 && !flags.getLsbD 5) := by
+    rw [Quic.AppPending.mask_bits flags 0x30 0x10 [(4,true),(5,false)] (by decide +kernel)]
+    simp <;> rfl
+  have diag : (flags &&& 0x1080 != 0) = (flags.getLsbD 12 || flags.getLsbD 7) := by
+    rw [bne, Quic.AppPending.mask_bits flags 0x1080 0 [(12,false),(7,false)] (by decide +kernel)]
+    simp <;> rfl
+  have ctl : (flags &&& 0x600 != 0) = (flags.getLsbD 9 || flags.getLsbD 10) := by
+    rw [bne, Quic.AppPending.mask_bits flags 0x600 0 [(9,false),(10,false)] (by decide +kernel)]
+    simp <;> rfl
+  rw [finBits, diag, ctl]
+  by_cases selector : mode = 0
+  · rw [if_pos selector, if_pos selector]
+    simp only [Bool.or_assoc]
+  · rw [if_neg selector, if_neg selector]
+    by_cases same : sent = written
+    · simp [same, Bool.or_assoc]
+    · have unequal : (sent == written) = false := by simpa using same
+      simp only [same, if_false, unequal, Bool.false_and, Bool.or_false]
+      rw [show decide (sent < written ∧ sent < limit ∧ connSent < connLimit) =
+        (decide (sent < written) && decide (sent < limit) && decide (connSent < connLimit)) by
+          simp [Bool.and_assoc]]
+      simp only [Bool.or_assoc]
+
+private theorem streamDecision_matches (m : Memory) (conn mode ptr : Word) :
+    slotPending m conn mode ptr =
+      if mode = 0 then Quic.Reference.AppPending.piggyback
+        (Quic.Expected.AppPending.stream m.read8 ptr)
+      else Quic.Reference.AppPending.ready (Quic.Expected.AppPending.connection m.read8 conn)
+        (Quic.Expected.AppPending.stream m.read8 ptr) := by
+  let c := Quic.Expected.AppPending.connection m.read8 conn
+  let s := Quic.Expected.AppPending.stream m.read8 ptr
+  change _ = if mode = 0 then Quic.Reference.AppPending.piggyback s else Quic.Reference.AppPending.ready c s
+  rw [← stream_fields]
+  simp only [slotPending, s, c, Quic.Expected.AppPending.stream,
+    Quic.Expected.AppPending.connection, ← read64_bytes, stream, connection,
+    heuristicBody, sendableBody, low_byte, read64_low_byte]
+  rfl
+
+theorem entryPending_agrees (s : State) (slots : List Word) :
+    (if entryPending s slots then 1 else 0 : Word) =
+      Quic.Expected.AppPending.expected s.mem.read8 (reg s 0) (reg s 1) (reg s 2) slots := by
+  unfold Quic.Expected.AppPending.expected Quic.Expected.AppPending.connectionAddress
+    Quic.Expected.AppPending.tableAddress
+  simp only [← read64_bytes]
+  change _ = (if Quic.Reference.AppPending.pending
+    (Quic.Expected.AppPending.connection s.mem.read8 (connectionAddress s))
+    (slots.map (Quic.Expected.AppPending.stream s.mem.read8 ∘
+      Quic.Expected.AppPending.slotAddress (streamTable s))) (selectedMode s) then 1 else 0)
+  let c := Quic.Expected.AppPending.connection s.mem.read8 (connectionAddress s)
+  have conn : connection s.mem (connectionAddress s) = c := by
+    simp only [c, connection, Quic.Expected.AppPending.connection, ← read64_bytes]
+  have gate : (c.state == 2 && c.keys &&& 6 == 2) = Quic.Reference.AppPending.established c := by
+    have gate := Quic.AppPending.key_gate_agrees c
+    rw [bne, bne, ← Bool.not_and] at gate
+    simpa only [Bool.not_not] using congrArg Bool.not gate
+  have ctl : (c.flags &&& 0x61c0 != 0 || c.retire != -1) = Quic.Reference.AppPending.control c :=
+    Quic.AppPending.control_agrees c
+  have any :
+      (slots.any (fun i => slotPending s.mem (connectionAddress s) (selectedMode s)
+        (slotAddress (streamTable s) i))) =
+      (slots.map (Quic.Expected.AppPending.stream s.mem.read8 ∘
+        Quic.Expected.AppPending.slotAddress (streamTable s))).any
+        (if selectedMode s = 0 then Quic.Reference.AppPending.piggyback else
+          Quic.Reference.AppPending.ready c) := by
+    rw [List.any_map]
+    apply congrArg (fun f => List.any slots f)
+    funext i
+    rw [streamDecision_matches]
+    split <;> rfl
+  simp only [entryPending, conn, gate, ← Bool.or_assoc, ctl, any]
+  unfold Quic.Reference.AppPending.pending
+  by_cases h : selectedMode s = 0
+  · have mode : (selectedMode s == 0) = true := beq_iff_eq.mpr h
+    simp only [mode, h, if_true, beq_self_eq_true, Bool.true_or, Bool.true_and, c]
+  · have mode : (selectedMode s == 0) = false := by simpa using h
+    simp only [mode, h, if_false, Bool.false_eq_true, Bool.false_or, c]
+
+private theorem write64_at (m : Memory) (output value : Word) (i : Nat) (hi : i < 8) :
+    (m.write64 output value).read8 (output + BitVec.ofNat 64 i) =
+      (value >>> (i * 8)).truncate 8 := by
+  have position : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases position with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [Memory.write64, Memory.write8, Memory.read8, BitVec.extractLsb'] <;> rfl
+
+private theorem write64_away (m : Memory) (output value address : Word)
+    (apart : ∀ i, i < 8 → address ≠ output + BitVec.ofNat 64 i) :
+    (m.write64 output value).read8 address = m.read8 address := by
+  have away (i : Nat) (hi : i < 8) (current : Memory) (b : BitVec 8) :
+      (current.write8 (output + BitVec.ofNat 64 i) b).read8 address = current.read8 address := by
+    simp [Memory.write8, Memory.read8, apart i hi]
+  simp only [Memory.write64]
+  rw [away 7 (by decide),
+    away 6 (by decide),
+    away 5 (by decide),
+    away 4 (by decide),
+    away 3 (by decide),
+    away 2 (by decide),
+    away 1 (by decide),
+    away 0 (by decide)]
+
+theorem write64_bytes (m : Memory) (output value : Word) :
+    (m.write64 output value).read8 = Quic.Expected.AppPending.write64 m.read8 output value := by
+  funext address
+  unfold Quic.Expected.AppPending.write64
+  by_cases inside : (address - output).toNat < 8
+  · rw [if_pos inside]
+    have atByte : output + BitVec.ofNat 64 (address - output).toNat = address := by
+      rw [BitVec.ofNat_toNat]
+      bv_omega
+    exact (congrArg (m.write64 output value).read8 atByte).symm.trans (write64_at m output value _ inside)
+  · rw [if_neg inside]
+    apply write64_away
+    intro i hi eq
+    apply inside
+    rw [eq]
+    have sub : output + BitVec.ofNat 64 i - output = BitVec.ofNat 64 i := by bv_omega
+    rw [sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt]
+    · exact hi
+    · omega
+
+theorem readable_slots_expected (m : Memory) (table : Word) {index : Word} {slots : List Word}
+    (chain : ReadableSlots m table index slots) :
+    Quic.Expected.AppPending.Slots m.read8 table index slots := by
+  induction chain with
+  | «end» => exact .end
+  | @next slot tail valid _ linked ih =>
+    apply Quic.Expected.AppPending.Slots.next valid
+    rwa [← read64_bytes]
+
+theorem fetched_expected (base : Word) (s : State) (slots : List Word)
+    (inside : ∀ i < words.length, site base i ≠ s.readReg64 .lr)
+    (loaded : Loaded base s.mem) (run : s.status = .Running) (entry : s.pc = site base 0)
+    (perms : EntryReadable s) (linked : ReadableSlots s.mem (streamTable s) (firstSlot s) slots)
+    (out : s.mem.canWrite (reg s 3) 8 = true)
+    (separate : ∀ i j, i < 4 * words.length → j < 8 →
+      base + BitVec.ofNat 64 i ≠ reg s 3 + BitVec.ofNat 64 j) :
+    ∃ count t, ExactSteps (program base) count s t ∧ count ≤ 29 * slots.length + 28 ∧
+      t.status = .Running ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧
+      (∀ i : BitVec 5, i ≥ 19 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
+      t.vregs = s.vregs ∧ Quic.Expected.AppPending.Outcome s.mem.read8 t.mem.read8
+        (reg s 0) (reg s 1) (reg s 2) (reg s 3) (t.readReg64 .x0) slots := by
+  obtain ⟨n, t, steps, bound, live, pc, sp, status, regs, vec, mem⟩ :=
+    fetched_invocation base s slots inside loaded run entry perms linked out separate
+  refine ⟨n, t, steps, bound, live, pc, sp, regs, vec, status, ?_⟩
+  rw [mem, write64_bytes, entryPending_agrees]
+
+#print axioms fetched_expected
 
 end Quic.AppPending.ARM64

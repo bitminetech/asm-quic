@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
-# Replay the sealed requirements, portable model and fetched ARM64 entry and return paths.
+# Replay the sealed requirements and linked application-pending proofs.
 # Usage: replay_app_pending.sh FV_ROOT LEAN_BIN_DIRECTORY
 set -euo pipefail
 root=$(cd "$1" && pwd)
 lean_bin=$(cd "$2" && pwd)
 candidate=$(cd "$(dirname "$0")/../.." && pwd)
-seal="$root/trusted/app-pending-expected-e5140dd/source.tar"
+seal="$root/trusted/app-pending-expected-26c598a/source.tar"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export PATH="$lean_bin:$PATH"
 export LEAN_PATH="$work/oleans:$root/trusted/put24-arm64-f237434/oleans"
 mkdir -p "$work/source" "$work/oleans"/{Expected,Reference,Models,Proofs}
-printf '%s  %s\n' fcd0e2e5353b86df1d57a1a339f3742d80bd4f6903c04baa692d6f3aea63f891 "$seal" |
+printf '%s  %s\n' 234a4b1c36a1d414629596c15385af46a8a11da72ad3dab406c975b3601c1bd0 "$seal" |
   sha256sum -c -
 tar -xf "$seal" -C "$work/source"
 cd "$work/source/lean"
@@ -27,6 +27,26 @@ done
 cd "$candidate"
 lean -DwarningAsError=true -o "$work/oleans/QuicAppPendingReferenceVectors.olean" \
   tests/verification/lean/QuicAppPendingReferenceVectors.lean
+cat > "$work/LinkedBytes.lean" <<'LEAN'
+import Models.QuicAppPendingLinked
+open Quic.AppPending.Linked
+#eval IO.FS.writeBinFile "arm64.bin" ⟨arm64.toArray⟩
+#eval IO.FS.writeBinFile "x86_64.bin" ⟨x86_64.toArray⟩
+#eval IO.FS.writeBinFile "riscv64-fetch.bin" ⟨riscv64.toArray⟩
+LEAN
+(
+  cd "$work"
+  lean LinkedBytes.lean
+  images="$root/trusted/quic-app-pending-images-d3f3b9a"
+  for os in linux macos windows; do
+    cmp arm64.bin "$images/$os-arm64.bin"
+    cmp x86_64.bin "$images/$os-x86_64.bin"
+  done
+  cmp riscv64-fetch.bin "$images/linux-riscv64-fetch.bin"
+  head -c "$(wc -c < "$images/linux-riscv64.bin")" riscv64-fetch.bin | cmp - "$images/linux-riscv64.bin"
+  printf 'PASS all seven linked leaf byte comparisons\n'
+)
+leanchecker --fresh Expected.QuicAppPending
 leanchecker --fresh QuicAppPendingReferenceVectors
 leanchecker --fresh Proofs.QuicAppPending
 leanchecker --fresh Proofs.QuicAppPendingARM64Exit

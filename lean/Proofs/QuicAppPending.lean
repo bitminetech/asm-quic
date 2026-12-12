@@ -11,7 +11,7 @@ private abbrev bitPattern (mask want : Word) (bits : List (Fin 64 × Bool)) : Pr
     ((b && mask.getLsbD i.val) == want.getLsbD i.val) =
       bits.all (fun (p, v) => if p = i then b == v else true)
 
-private theorem mask_bits (word mask want : Word) (bits : List (Fin 64 × Bool))
+theorem mask_bits (word mask want : Word) (bits : List (Fin 64 × Bool))
     (pattern : bitPattern mask want bits) :
     (word &&& mask == want) = bits.all (fun (p, v) => word.getLsbD p.val == v) := by
   rw [Bool.eq_iff_iff, beq_iff_eq, List.all_eq_true]
@@ -50,13 +50,13 @@ private theorem mask_controls (x : Word) :
   generalize x.getLsbD 14 = e
   cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> rfl
 
-private theorem control_agrees (c : Connection) : controlMask c = Quic.Reference.AppPending.control c := by
+theorem control_agrees (c : Connection) : controlMask c = Quic.Reference.AppPending.control c := by
   unfold controlMask
   rw [mask_controls]
   simp only [Quic.Reference.AppPending.control, List.any_cons, List.any_nil, Bool.or_false, flag]
   ac_rfl
 
-private theorem key_gate_agrees (c : Connection) :
+theorem key_gate_agrees (c : Connection) :
     (c.state != 2 || c.keys &&& 6 != 2) = !established c := by
   unfold established flag
   simp only [bne]

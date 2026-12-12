@@ -73,13 +73,20 @@ checks all 56 pending results against the reference. The
 checks zero status and preservation of the input words, state, and adjacent
 output words.
 
-[ARM64 execution lemmas](../../lean/Proofs/QuicAppPendingARM64Execution.lean)
-check fetched entry, space eligibility, connection controls, slot traversal
-and stream-control dispatch. Separate fetched suffix proofs check the output
-store and return for [ARM64](../../lean/Proofs/QuicAppPendingARM64Exit.lean) and
-[x86-64](../../lean/Proofs/QuicAppPendingX86_64Decode.lean).
+The [ARM64 fetched invocation proof](../../lean/Proofs/QuicAppPendingARM64Run.lean)
+checks both modes from entry through return for every finite readable stream
+chain. It proves the reference byte outcome, zero status, the register frame,
+and an upper bound of 29 instructions per slot plus 28 fixed instructions.
+The byte bridge proves read and write agreement for arbitrary words. The
+independent reference includes a regression with nonzero low and high bytes.
+
+The [x86-64 proof](../../lean/Proofs/QuicAppPendingX86_64Decode.lean) checks
+the linked instruction decoding and both fetched store-and-return paths.
 The [RV64 decoder and retirement lemmas](../../lean/Proofs/QuicAppPendingRISCV64Decode.lean)
-connect linked instructions to Sail fetch through the current guest mapping.
-These are partial execution results. Full baseline equality over the
-complete fetched leaf, its frame and bounds, and paired observations remains
-open.
+connect linked instructions to Sail fetch through current guest mappings.
+
+[The replay script](../../tests/verification/replay_app_pending.sh) rebuilds
+the requirements from the corrected independent seal, compares all seven
+linked leaf images to the Lean bytes, and runs fresh kernel checks.
+Full baseline equality still requires the paired observations and ABI
+contract, as well as the remaining x86-64 and RV64 body proofs.
