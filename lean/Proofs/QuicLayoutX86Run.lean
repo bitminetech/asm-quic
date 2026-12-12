@@ -18,7 +18,7 @@ private theorem containsAt (region : Region) (valid : region.Valid) (i : Nat) (h
   simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt bounded]
   omega
 
-private theorem disjointAddresses {base out : Address} {left right : Nat}
+theorem disjointAddresses {base out : Address} {left right : Nat}
     (leftValid : (Region.mk base left).Valid) (rightValid : (Region.mk out right).Valid)
     (disjoint : (Region.mk out right).Disjoint ⟨base, left⟩)
     (i j : Nat) (hi : i < left) (hj : j < right) :

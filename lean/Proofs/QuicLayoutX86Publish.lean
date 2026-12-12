@@ -34,7 +34,7 @@ private theorem lowMultiply (a b : Address) (ra : a.toNat < 2^63) (rb : b.toNat 
   simp only [← Int.natCast_mul, Int.toNat_natCast, Nat.mod_eq_of_lt product]
   exact (BitVec.ofNat_mul _ _).trans (by simp [BitVec.ofNat_toNat, BitVec.setWidth_eq])
 
-private theorem imulRegs (s : Cpu) (dst src : GPR) (constant : Address) (len : Nat)
+theorem imulRegs (s : Cpu) (dst src : GPR) (constant : Address) (len : Nat)
     (live : s.ms = none) :
     (step ⟨.imulr .q dst (.reg src) (some constant), len⟩ s).regs =
       (s.setReg .q dst (Value.imulPair .q (s.regs.get src) constant).1).regs := by
@@ -42,7 +42,7 @@ private theorem imulRegs (s : Cpu) (dst src : GPR) (constant : Address) (len : N
   simp [step, Cpu.stopped, live, Op.lockIllegal, Operand.locked, imulrEncodable, show (Size.q != Size.b) = true by decide, readRegQ,
     Value.trunc, Size.mask, mask, Cpu.setRip, Cpu.setReg, Cpu.setFlags]
 
-private theorem imulFacts (s : Cpu) (dst src : GPR) (constant : Address) (len : Nat)
+theorem imulFacts (s : Cpu) (dst src : GPR) (constant : Address) (len : Nat)
     (live : s.ms = none) :
     let t := step ⟨.imulr .q dst (.reg src) (some constant), len⟩ s
     t.mem = s.mem ∧ t.ms = none ∧ t.rip = s.rip + BitVec.ofNat 64 len ∧
@@ -51,7 +51,7 @@ private theorem imulFacts (s : Cpu) (dst src : GPR) (constant : Address) (len : 
     show (Size.q != Size.b) = true by decide, Cpu.setRip, Cpu.setReg, Cpu.setFlags,
     ambient, Cpu.undefBit, Flags.mulFlags]
 
-private theorem addRegs (s : Cpu) (dst : GPR) (constant : Address) (len : Nat)
+theorem addRegs (s : Cpu) (dst : GPR) (constant : Address) (len : Nat)
     (live : s.ms = none) :
     step ⟨.bin .add .q (.reg dst) (.imm constant), len⟩ s =
       ((s.setFlags (Flags.add .q (s.regs.get dst) constant s.flags)).setReg .q dst
@@ -61,7 +61,7 @@ private theorem addRegs (s : Cpu) (dst : GPR) (constant : Address) (len : Nat)
   simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem, readRegQ, readImmQ,
     Cpu.writeOperand, Flags.addResult, Value.trunc, Size.mask, mask]
 
-private theorem andRegs (s : Cpu) (dst : GPR) (constant : Address) (len : Nat)
+theorem andRegs (s : Cpu) (dst : GPR) (constant : Address) (len : Nat)
     (live : s.ms = none) :
     step ⟨.bin .and .q (.reg dst) (.imm constant), len⟩ s =
       (((s.undefBit.2).setFlags (Flags.logic .q (s.regs.get dst &&& constant) s.undefBit.1 s.flags)).setReg .q dst (s.regs.get dst &&& constant)).setRip (s.rip + BitVec.ofNat 64 len) := by
@@ -212,7 +212,7 @@ theorem writeNOutside (m : Mem) (address destination value : Address) (n : Nat)
     simp only [Mem.writeN]
     rw [ih _ _ _ rest, Mem.read_write_ne _ _ _ _ first]
 
-private theorem storeEffect (s : Cpu) (source : Operand) (offset : Address) (len : Nat)
+theorem storeEffect (s : Cpu) (source : Operand) (offset : Address) (len : Nat)
     (live : s.ms = none) (notMemory : source.isMem = false) :
     step ⟨.mov .q (.mem {base := some .rsi, disp := offset}) source, len⟩ s =
       { s with
