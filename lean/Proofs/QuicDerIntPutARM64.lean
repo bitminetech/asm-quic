@@ -163,6 +163,8 @@ theorem baseline (os : OS) : Quic.Baseline.Equal (requirements (registered os)) 
       exact ⟨_, t, run⟩
     · intro l s es t h run
       rw [(allRuns h run).1]
+      have b : retirementBound os.profile = 272 := by cases os <;> rfl
+      rw [b]
       exact traceBound _ (skip_bound l s)
   · intro l s es t h run
     rw [trace_profile]
