@@ -186,7 +186,7 @@ END_FUNCTION quic_assign_ids
  * handle; a handle 0 means no slot was free or the connection is gone.
  */
 LOCAL_FUNCTION quic_on_open_stream
-    ENTER   16
+    ENTER   16 + 32
     mov     x23, x0
     ldr     x0, [x23, #QUIC_EV_CONN]
     bl      quic_conn
@@ -209,13 +209,12 @@ LOCAL_FUNCTION quic_on_open_stream
     b       9f
 7:  mov     x0, #QUIC_ACTION_STREAM_OPENED   /* no stream: handle 0 */
     mov     x1, #QUIC_ACT_OPENED_SIZE
-    bl      quic_action
-    cbz     x0, 9f
+    APPEND_ACTION (96 + 16), 9f
     ldr     x9, [x23, #QUIC_EV_CONN]
     str     x9, [x0, #QUIC_ACT_S_CONN]
     ldr     x9, [x23, #QUIC_EV_OPEN_TAG]
     str     x9, [x0, #QUIC_ACT_S_TAG]
-9:  LEAVE   16
+9:  LEAVE   16 + 32
 END_FUNCTION quic_on_open_stream
 
 /*
@@ -978,7 +977,7 @@ END_FUNCTION quic_on_max_stream_data
  * x19 the connection. x20 stream, x21 the next segment.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS
+    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS + 32
     mov     x20, x0
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_TELL_OPEN
@@ -998,7 +997,7 @@ LOCAL_FUNCTION quic_stream_tell
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_OPENED
     mov     x1, #QUIC_ACT_OPENED_SIZE
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1036,7 +1035,7 @@ LOCAL_FUNCTION quic_stream_tell
     add     x1, x24, #(QUIC_ACT_S_DATA + 7)
     and     x1, x1, #~7
     mov     x0, #QUIC_ACTION_STREAM_DATA
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     x25, x0
     mov     x0, x27
     mov     x1, x20
@@ -1087,7 +1086,7 @@ LOCAL_FUNCTION quic_stream_tell
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_FIN
     mov     x1, #QUIC_ACT_FIN_SIZE
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1109,7 +1108,7 @@ LOCAL_FUNCTION quic_stream_tell
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_RESET
     mov     x1, #QUIC_ACT_RESET_SIZE
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1134,7 +1133,7 @@ LOCAL_FUNCTION quic_stream_tell
     b.lo    8f
     mov     x0, #QUIC_ACTION_STREAM_ACKED
     mov     x1, #QUIC_ACT_ACKED_SIZE
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     x21, x0
     mov     x0, x27
     mov     x1, x20
@@ -1178,7 +1177,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
 END_FUNCTION quic_stream_tell
 
 /*

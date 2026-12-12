@@ -217,32 +217,32 @@ LOCAL_FUNCTION quic_reseed
     LEAVE   0, 96
 END_FUNCTION quic_reseed
 
-/*
- * quic_action(kind, size) -> the new action, zeroed, with size and kind set;
- * 0 when the action list has no room. size is a multiple of 8.
- */
+/* quic_action(actions, request, offset) -> status. Leaf. */
 LOCAL_FUNCTION quic_action
-    ENTER   ZERO_LOCALS
-    mv      s1, a0
-    mv      s2, a1
-    ld      s3, SC_ACTIONS(s10)
-    ld      t0, QUIC_BL_COUNT(s3)
-    ld      t1, QUIC_BL_SIZE(s3)
-    addi    t1, t1, -QUIC_BL_FIXED
-    sub     t1, t1, t0
-    li      a0, 0
-    bltu    t1, s2, 9f
-    addi    s4, s3, QUIC_BL_FIXED
-    add     s4, s4, t0
-    add     t0, t0, s2
-    sd      t0, QUIC_BL_COUNT(s3)
-    mv      a0, s4
-    mv      a1, s2
-    ZERO_BYTES 0
-    sd      s2, QUIC_ACT_SIZE(s4)
-    sd      s1, QUIC_ACT_KIND(s4)
-    mv      a0, s4
-9:  LEAVE   ZERO_LOCALS
+    ld      t0, QUIC_BL_COUNT(a0)
+    ld      t1, QUIC_BL_SIZE(a0)
+    addi    t2, t0, QUIC_BL_FIXED
+    sub     t1, t1, t2
+    ld      a3, 8(a1)
+    bltu    t1, a3, 8f
+    ld      a4, 0(a1)
+    add     a5, a0, t2
+    sd      a3, QUIC_ACT_SIZE(a5)
+    sd      a4, QUIC_ACT_KIND(a5)
+    add     t0, t0, a3
+    addi    a5, a5, 16
+    addi    a3, a3, -16
+    beqz    a3, 2f
+1:  sd      zero, 0(a5)
+    addi    a5, a5, 8
+    addi    a3, a3, -8
+    bnez    a3, 1b
+2:  sd      t0, QUIC_BL_COUNT(a0)
+    sd      t2, 0(a2)
+    li      a0, QUIC_OK
+    ret
+8:  li      a0, QUIC_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION quic_action
 
 /* quic_room(actions, reserve, result) -> status. A leaf. */

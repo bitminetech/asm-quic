@@ -211,33 +211,34 @@ END_FUNCTION quic_reseed
 
 /* ---------------------------------------------------------------- Actions and time */
 
-/*
- * quic_action(kind, size) -> the new action, zeroed, with size and kind set;
- * 0 when the action list has no room. size is a multiple of 8.
- */
+/* quic_action(actions, request, offset) -> status. Leaf. */
 LOCAL_FUNCTION quic_action
-    ENTER   ZERO_LOCALS
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     SC_ACTIONS(%r14), %r12
-    mov     QUIC_BL_COUNT(%r12), %rax
-    mov     QUIC_BL_SIZE(%r12), %rcx
-    sub     $QUIC_BL_FIXED, %rcx
-    sub     %rax, %rcx
-    cmp     %rbp, %rcx
+    UNWIND_END_PROLOGUE
+    mov     QUIC_BL_COUNT(%rdi), %rcx
+    mov     QUIC_BL_SIZE(%rdi), %r8
+    lea     QUIC_BL_FIXED(%rcx), %rax
+    sub     %rax, %r8
+    mov     8(%rsi), %r9
+    cmp     %r9, %r8
     jb      8f
-    lea     QUIC_BL_FIXED(%r12,%rax), %r13
-    add     %rbp, %rax
-    mov     %rax, QUIC_BL_COUNT(%r12)
-    mov     %r13, %rdi
-    mov     %rbp, %rsi
-    ZERO_BYTES 0
-    mov     %rbp, QUIC_ACT_SIZE(%r13)
-    mov     %rbx, QUIC_ACT_KIND(%r13)
-    mov     %r13, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   ZERO_LOCALS
+    mov     (%rsi), %r10
+    lea     (%rdi,%rax), %r11
+    mov     %r9, QUIC_ACT_SIZE(%r11)
+    mov     %r10, QUIC_ACT_KIND(%r11)
+    lea     (%rcx,%r9), %r8
+    add     $16, %r11
+    sub     $16, %r9
+    jz      2f
+1:  movq    $0, (%r11)
+    add     $8, %r11
+    sub     $8, %r9
+    jnz     1b
+2:  mov     %r8, QUIC_BL_COUNT(%rdi)
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
+8:  mov     $QUIC_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION quic_action
 
 /* quic_room(actions, reserve, result) -> status. A leaf. */

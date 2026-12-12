@@ -350,7 +350,7 @@ END_FUNCTION quic_check_event
  * s5 position, s6 end, s7 handled.
  */
 FUNCTION quic_step
-    ENTER   0
+    ENTER   32
     mv      s9, a0
     mv      s1, a1
     mv      s2, a2
@@ -430,7 +430,7 @@ FUNCTION quic_step
 5:  sd      zero, SC_RESERVE(s10)
     li      a0, QUIC_ACTION_WAKEUP
     li      a1, QUIC_ACT_WAKEUP_SIZE
-    call    quic_action
+    APPEND_ACTION (FL), 52f
     ld      t0, SC_WAKE(s10)
     ld      t1, ST_NOW(s9)
     li      t2, 60000000
@@ -438,10 +438,10 @@ FUNCTION quic_step
     bltu    t0, t1, 51f
     mv      t0, t1
 51: sd      t0, QUIC_ACT_TIME(a0)
-    li      a0, QUIC_OK
+52: li      a0, QUIC_OK
     j       9f
 8:  li      a0, QUIC_INVALID_EVENT
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_step
 
 /* quic_event(event): hands one event to the function of its kind. */
@@ -486,7 +486,7 @@ END_FUNCTION quic_event
  * no slot or heap is free.
  */
 LOCAL_FUNCTION quic_on_dial
-    ENTER   COPY_LOCALS + 16
+    ENTER   COPY_LOCALS + 16 + 32
     mv      s5, a0
     li      t0, 0
     sd      t0, FL(sp)
@@ -540,13 +540,12 @@ LOCAL_FUNCTION quic_on_dial
     j       9f
 8:  li      a0, QUIC_ACTION_DIAL_FAILED
     li      a1, QUIC_ACT_CLOSED_SIZE
-    call    quic_action
-    beqz    a0, 9f
+    APPEND_ACTION (FL + COPY_LOCALS + 16), 9f
     ld      t0, QUIC_EV_TAG(s5)
     sd      t0, QUIC_ACT_TAG(a0)
     li      t0, QUIC_ERR_LIMIT
     sd      t0, QUIC_ACT_REASON(a0)
-9:  LEAVE   COPY_LOCALS + 16
+9:  LEAVE   COPY_LOCALS + 16 + 32
 END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. */
@@ -756,7 +755,7 @@ END_FUNCTION quic_phase_start
  * DIAL_FAILED, while the action room allows. s1 the connection.
  */
 LOCAL_FUNCTION quic_conn_tell
-    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS
+    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS + 32
     ld      t0, C_FLAGS(s1)
     andi    t1, t0, CF_TELL
     beqz    t1, 2f
@@ -774,7 +773,7 @@ LOCAL_FUNCTION quic_conn_tell
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_CONNECTED
     li      a1, QUIC_ACT_CONNECTED_SIZE
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mv      s2, a0
     mv      a0, s9
     mv      a1, s1
@@ -833,7 +832,7 @@ LOCAL_FUNCTION quic_conn_tell
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_DIAL_FAILED
     li      a1, QUIC_ACT_CLOSED_SIZE
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mv      s2, a0
     ld      t0, C_TAG(s1)
     sd      t0, QUIC_ACT_TAG(s2)
@@ -847,7 +846,7 @@ LOCAL_FUNCTION quic_conn_tell
     bltu    a0, t0, 9f
     li      a0, QUIC_ACTION_CLOSED
     li      a1, QUIC_ACT_CLOSED_SIZE
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mv      s2, a0
     mv      a0, s9
     mv      a1, s1
@@ -862,7 +861,7 @@ LOCAL_FUNCTION quic_conn_tell
 7:  ld      t0, C_FLAGS(s1)
     andi    t0, t0, ~CF_GONE
     sd      t0, C_FLAGS(s1)
-9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS
+9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
 
 /*

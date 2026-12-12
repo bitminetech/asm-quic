@@ -189,7 +189,7 @@ END_FUNCTION quic_assign_ids
  * X23 the event.
  */
 LOCAL_FUNCTION quic_on_open_stream
-    ENTER   0
+    ENTER   32
     mov     %rdi, X23(%rsp)
     mov     QUIC_EV_CONN(%rdi), %rdi
     call    quic_conn
@@ -215,15 +215,13 @@ LOCAL_FUNCTION quic_on_open_stream
     jmp     9f
 7:  mov     $QUIC_ACTION_STREAM_OPENED, %edi /* no stream: handle 0 */
     mov     $QUIC_ACT_OPENED_SIZE, %esi
-    call    quic_action
-    test    %rax, %rax
-    jz      9f
+    APPEND_ACTION (32), 9f
     mov     X23(%rsp), %rcx
     mov     QUIC_EV_CONN(%rcx), %rdx
     mov     %rdx, QUIC_ACT_S_CONN(%rax)
     mov     QUIC_EV_OPEN_TAG(%rcx), %rdx
     mov     %rdx, QUIC_ACT_S_TAG(%rax)
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_on_open_stream
 
 /*
@@ -1026,7 +1024,7 @@ END_FUNCTION quic_on_max_stream_data
  * r13 the segment, X24 the bytes, X25 the action.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS
+    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS + 32
     mov     %rdi, %rbp
     testq   $SF_TELL_OPEN, S_FLAGS(%rbp)
     jz      1f
@@ -1043,7 +1041,7 @@ LOCAL_FUNCTION quic_stream_tell
     jb      8f
     mov     $QUIC_ACTION_STREAM_OPENED, %edi
     mov     $QUIC_ACT_OPENED_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
@@ -1081,7 +1079,7 @@ LOCAL_FUNCTION quic_stream_tell
     lea     (QUIC_ACT_S_DATA + 7)(%rcx), %rsi
     and     $-8, %rsi
     mov     $QUIC_ACTION_STREAM_DATA, %edi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     %rax, X25(%rsp)
     mov     X25(%rsp), %rcx
     mov     %r15, %rdi
@@ -1128,7 +1126,7 @@ LOCAL_FUNCTION quic_stream_tell
     jb      8f
     mov     $QUIC_ACTION_STREAM_FIN, %edi
     mov     $QUIC_ACT_FIN_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
@@ -1146,7 +1144,7 @@ LOCAL_FUNCTION quic_stream_tell
     jb      8f
     mov     $QUIC_ACTION_STREAM_RESET, %edi
     mov     $QUIC_ACT_RESET_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
@@ -1170,7 +1168,7 @@ LOCAL_FUNCTION quic_stream_tell
     jb      8f
     mov     $QUIC_ACTION_STREAM_ACKED, %edi
     mov     $QUIC_ACT_ACKED_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mov     %rax, %r12
     mov     %r15, %rdi
     mov     %rbp, %rsi
@@ -1210,7 +1208,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
 END_FUNCTION quic_stream_tell
 
 /*

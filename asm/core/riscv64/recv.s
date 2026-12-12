@@ -400,7 +400,7 @@ END_FUNCTION quic_accept
  * version 1 the only one listed. header: the DG_* fields. s5 the event.
  */
 LOCAL_FUNCTION quic_send_vn
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + 32
     mv      s2, a0
     ld      t0, DG_DCID_LEN(s2)
     ld      t1, DG_SCID_LEN(s2)
@@ -409,8 +409,7 @@ LOCAL_FUNCTION quic_send_vn
     addi    a1, s3, (QUIC_ACT_DATA + 7)
     andi    a1, a1, -8
     li      a0, QUIC_ACTION_SEND
-    call    quic_action
-    beqz    a0, 9f
+    APPEND_ACTION (FL + COPY_LOCALS), 9f
     mv      s4, a0
     ld      t0, QUIC_EV_SOCKET(s5)
     sd      t0, QUIC_ACT_SOCKET(s4)
@@ -445,7 +444,7 @@ LOCAL_FUNCTION quic_send_vn
     sb      zero, 2(a0)
     li      t0, 1
     sb      t0, 3(a0)
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + 32
 END_FUNCTION quic_send_vn
 
 /*

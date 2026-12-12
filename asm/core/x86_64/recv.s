@@ -395,7 +395,7 @@ END_FUNCTION quic_accept
  * rbp header, r12 event, r13 the length, X23 the action, X24 its data.
  */
 LOCAL_FUNCTION quic_send_vn
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + 32
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     DG_DCID_LEN(%rbp), %r13
@@ -404,9 +404,7 @@ LOCAL_FUNCTION quic_send_vn
     lea     (QUIC_ACT_DATA + 7)(%r13), %rsi
     and     $-8, %rsi
     mov     $QUIC_ACTION_SEND, %edi
-    call    quic_action
-    test    %rax, %rax
-    jz      9f
+    APPEND_ACTION (32 + COPY_LOCALS), 9f
     mov     %rax, X23(%rsp)
     mov     QUIC_EV_SOCKET(%r12), %rcx
     mov     %rcx, QUIC_ACT_SOCKET(%rax)
@@ -434,7 +432,7 @@ LOCAL_FUNCTION quic_send_vn
     mov     DG_DCID(%rbp), %rsi
     COPY_BYTES 0
     movl    $0x01000000, (%rax)             /* version 1, big endian */
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + 32
 END_FUNCTION quic_send_vn
 
 /*

@@ -392,7 +392,7 @@ END_FUNCTION quic_accept
  * version 1 the only one listed. header: the DG_* fields. x23 the event.
  */
 LOCAL_FUNCTION quic_send_vn
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + 32
     mov     x20, x0
     ldr     x9, [x20, #DG_DCID_LEN]
     ldr     x10, [x20, #DG_SCID_LEN]
@@ -401,8 +401,7 @@ LOCAL_FUNCTION quic_send_vn
     add     x1, x21, #(QUIC_ACT_DATA + 7)
     and     x1, x1, #~7
     mov     x0, #QUIC_ACTION_SEND
-    bl      quic_action
-    cbz     x0, 9f
+    APPEND_ACTION (96 + COPY_LOCALS), 9f
     mov     x22, x0
     ldr     x9, [x23, #QUIC_EV_SOCKET]
     str     x9, [x22, #QUIC_ACT_SOCKET]
@@ -433,7 +432,7 @@ LOCAL_FUNCTION quic_send_vn
     strb    wzr, [x0, #2]
     mov     w9, #1
     strb    w9, [x0, #3]
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + 32
 END_FUNCTION quic_send_vn
 
 /*

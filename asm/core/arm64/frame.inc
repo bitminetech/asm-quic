@@ -236,3 +236,18 @@
     mov     x0, x27
     bl      quic_heap_free
 .endm
+
+/* Marshal kind and size into the caller's 32-byte frame area. On success
+ * reconstruct the action address locally from the returned offset. */
+.macro APPEND_ACTION slot, failed
+    add     x9, sp, #\slot
+    stp     x0, x1, [x9]
+    ldr     x0, [x28, #SC_ACTIONS]
+    mov     x1, x9
+    add     x2, x9, #16
+    bl      quic_action
+    cbnz    x0, \failed
+    ldr     x0, [sp, #(\slot + 16)]
+    ldr     x9, [x28, #SC_ACTIONS]
+    add     x0, x9, x0
+.endm

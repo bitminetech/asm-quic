@@ -329,7 +329,7 @@ END_FUNCTION quic_check_event
  * X23 position, X24 end, X25 handled.
  */
 FUNCTION quic_step
-    ENTER   0
+    ENTER   32
     mov     %rdi, %r15
     mov     %rsi, %rbx
     mov     %rdx, %rbp
@@ -420,7 +420,7 @@ FUNCTION quic_step
 5:  movq    $0, SC_RESERVE(%r14)
     mov     $QUIC_ACTION_WAKEUP, %edi
     mov     $QUIC_ACT_WAKEUP_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32), 52f
     mov     SC_WAKE(%r14), %rcx
     mov     ST_NOW(%r15), %rdx
     add     $60000000, %rdx
@@ -428,10 +428,10 @@ FUNCTION quic_step
     jb      51f
     mov     %rdx, %rcx
 51: mov     %rcx, QUIC_ACT_TIME(%rax)
-    mov     $QUIC_OK, %eax
+52: mov     $QUIC_OK, %eax
     jmp     9f
 8:  mov     $QUIC_INVALID_EVENT, %eax
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_step
 
 /* quic_event(event): hands one event to the function of its kind. */
@@ -476,7 +476,7 @@ END_FUNCTION quic_event
  * no slot or heap is free. rbx the connection, rbp the TLS block, X23 the event.
  */
 LOCAL_FUNCTION quic_on_dial
-    ENTER   COPY_LOCALS + 16
+    ENTER   COPY_LOCALS + 16 + 32
     mov     %rdi, X23(%rsp)
     movq    $0, 32(%rsp)
     mov     %r15, %rdi
@@ -531,14 +531,12 @@ LOCAL_FUNCTION quic_on_dial
     jmp     9f
 8:  mov     $QUIC_ACTION_DIAL_FAILED, %edi
     mov     $QUIC_ACT_CLOSED_SIZE, %esi
-    call    quic_action
-    test    %rax, %rax
-    jz      9f
+    APPEND_ACTION (32 + COPY_LOCALS + 16), 9f
     mov     X23(%rsp), %rcx
     mov     QUIC_EV_TAG(%rcx), %rdx
     mov     %rdx, QUIC_ACT_TAG(%rax)
     movq    $QUIC_ERR_LIMIT, QUIC_ACT_REASON(%rax)
-9:  LEAVE   COPY_LOCALS + 16
+9:  LEAVE   COPY_LOCALS + 16 + 32
 END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. rbx the connection, rbp the event. */
@@ -727,7 +725,7 @@ END_FUNCTION quic_phase_start
  * rbp the action, then the next stream.
  */
 LOCAL_FUNCTION quic_conn_tell
-    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS
+    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS + 32
     mov     C_FLAGS(%rbx), %rax
     test    $CF_TELL, %rax
     jz      2f
@@ -744,7 +742,7 @@ LOCAL_FUNCTION quic_conn_tell
     jb      9f
     mov     $QUIC_ACTION_CONNECTED, %edi
     mov     $QUIC_ACT_CONNECTED_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mov     %rax, %rbp
     mov     %r15, %rdi
     mov     %rbx, %rsi
@@ -801,7 +799,7 @@ LOCAL_FUNCTION quic_conn_tell
     jb      9f
     mov     $QUIC_ACTION_DIAL_FAILED, %edi
     mov     $QUIC_ACT_CLOSED_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mov     %rax, %rbp
     mov     C_TAG(%rbx), %rax
     mov     %rax, QUIC_ACT_TAG(%rbp)
@@ -815,7 +813,7 @@ LOCAL_FUNCTION quic_conn_tell
     jb      9f
     mov     $QUIC_ACTION_CLOSED, %edi
     mov     $QUIC_ACT_CLOSED_SIZE, %esi
-    call    quic_action
+    APPEND_ACTION (32 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mov     %rax, %rbp
     mov     %r15, %rdi
     mov     %rbx, %rsi
@@ -828,7 +826,7 @@ LOCAL_FUNCTION quic_conn_tell
     mov     C_ERROR(%rbx), %rax
     mov     %rax, QUIC_ACT_ERROR(%rbp)
 7:  andq    $~CF_GONE, C_FLAGS(%rbx)
-9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS
+9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
 
 /*

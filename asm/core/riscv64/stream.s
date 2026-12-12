@@ -185,7 +185,7 @@ END_FUNCTION quic_assign_ids
  * handle; a handle 0 means no slot was free or the connection is gone.
  */
 LOCAL_FUNCTION quic_on_open_stream
-    ENTER   16
+    ENTER   16 + 32
     mv      s5, a0
     ld      a0, QUIC_EV_CONN(s5)
     call    quic_conn
@@ -208,13 +208,12 @@ LOCAL_FUNCTION quic_on_open_stream
     j       9f
 7:  li      a0, QUIC_ACTION_STREAM_OPENED   # no stream: handle 0
     li      a1, QUIC_ACT_OPENED_SIZE
-    call    quic_action
-    beqz    a0, 9f
+    APPEND_ACTION (FL + 16), 9f
     ld      t0, QUIC_EV_CONN(s5)
     sd      t0, QUIC_ACT_S_CONN(a0)
     ld      t0, QUIC_EV_OPEN_TAG(s5)
     sd      t0, QUIC_ACT_S_TAG(a0)
-9:  LEAVE   16
+9:  LEAVE   16 + 32
 END_FUNCTION quic_on_open_stream
 
 /*
@@ -950,7 +949,7 @@ END_FUNCTION quic_on_max_stream_data
  * s1 the connection. s2 stream, s3 the next segment.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS
+    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS + 32
     mv      s2, a0
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_TELL_OPEN
@@ -970,7 +969,7 @@ LOCAL_FUNCTION quic_stream_tell
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_OPENED
     li      a1, QUIC_ACT_OPENED_SIZE
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1008,7 +1007,7 @@ LOCAL_FUNCTION quic_stream_tell
 21: addi    a1, s6, (QUIC_ACT_S_DATA + 7)
     andi    a1, a1, -8
     li      a0, QUIC_ACTION_STREAM_DATA
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mv      s7, a0
     mv      a0, s9
     mv      a1, s2
@@ -1058,7 +1057,7 @@ LOCAL_FUNCTION quic_stream_tell
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_FIN
     li      a1, QUIC_ACT_FIN_SIZE
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1079,7 +1078,7 @@ LOCAL_FUNCTION quic_stream_tell
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_RESET
     li      a1, QUIC_ACT_RESET_SIZE
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1103,7 +1102,7 @@ LOCAL_FUNCTION quic_stream_tell
     bltu    a0, t0, 8f
     li      a0, QUIC_ACTION_STREAM_ACKED
     li      a1, QUIC_ACT_ACKED_SIZE
-    call    quic_action
+    APPEND_ACTION (FL + COPY_LOCALS + HEAP_FREE_LOCALS), 8f
     mv      s3, a0
     mv      a0, s9
     mv      a1, s2
@@ -1146,7 +1145,7 @@ LOCAL_FUNCTION quic_stream_tell
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS + 32
 END_FUNCTION quic_stream_tell
 
 /*

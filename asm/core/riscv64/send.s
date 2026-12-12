@@ -31,7 +31,7 @@
  * Returns QUIC_OK, including when room, credit, or sendable work runs out.
  */
 LOCAL_FUNCTION quic_conn_output
-    ENTER   COPY_LOCALS, QDG_CALL_FRAME
+    ENTER   COPY_LOCALS + 32, QDG_CALL_FRAME
     mv      s9, a0
     ld      s1, 0(a1)
     add     s1, s9, s1
@@ -85,8 +85,7 @@ LOCAL_FUNCTION quic_conn_output
     addi    a1, s3, (QUIC_ACT_DATA + 7)
     andi    a1, a1, -8
     li      a0, QUIC_ACTION_SEND
-    call    quic_action
-    beqz    a0, 9f
+    APPEND_ACTION (FL + COPY_LOCALS + QDG_CALL_FRAME), 9f
     mv      s4, a0
     ld      t0, C_SOCKET(s1)
     sd      t0, QUIC_ACT_SOCKET(s4)
@@ -166,7 +165,7 @@ LOCAL_FUNCTION quic_conn_output
     addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
 9:  li      a0, QUIC_OK
-    LEAVE   COPY_LOCALS, QDG_CALL_FRAME
+    LEAVE   COPY_LOCALS + 32, QDG_CALL_FRAME
 END_FUNCTION quic_conn_output
 
 /*

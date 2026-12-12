@@ -355,7 +355,7 @@ END_FUNCTION quic_check_event
  * x23 position, x24 end, x25 handled.
  */
 FUNCTION quic_step
-    ENTER   0
+    ENTER   32
     mov     x27, x0
     mov     x19, x1
     mov     x20, x2
@@ -442,7 +442,7 @@ FUNCTION quic_step
 5:  str     xzr, [x28, #SC_RESERVE]
     mov     x0, #QUIC_ACTION_WAKEUP
     mov     x1, #QUIC_ACT_WAKEUP_SIZE
-    bl      quic_action
+    APPEND_ACTION (96), 52f
     ldr     x9, [x28, #SC_WAKE]
     ldr     x10, [x27, #ST_NOW]
     MOV64   x11, 60000000
@@ -450,10 +450,10 @@ FUNCTION quic_step
     cmp     x9, x10
     csel    x9, x9, x10, lo
     str     x9, [x0, #QUIC_ACT_TIME]
-    mov     x0, #QUIC_OK
+52: mov     x0, #QUIC_OK
     b       9f
 8:  mov     x0, #QUIC_INVALID_EVENT
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_step
 
 /* quic_event(event): hands one event to the function of its kind. */
@@ -498,7 +498,7 @@ END_FUNCTION quic_event
  * no slot or heap is free.
  */
 LOCAL_FUNCTION quic_on_dial
-    ENTER   COPY_LOCALS + 16
+    ENTER   COPY_LOCALS + 16 + 32
     mov     x23, x0
     mov     x9, #0
     str     x9, [sp, #96]
@@ -551,13 +551,12 @@ LOCAL_FUNCTION quic_on_dial
     b       9f
 8:  mov     x0, #QUIC_ACTION_DIAL_FAILED
     mov     x1, #QUIC_ACT_CLOSED_SIZE
-    bl      quic_action
-    cbz     x0, 9f
+    APPEND_ACTION (96 + COPY_LOCALS + 16), 9f
     ldr     x9, [x23, #QUIC_EV_TAG]
     str     x9, [x0, #QUIC_ACT_TAG]
     mov     x9, #QUIC_ERR_LIMIT
     str     x9, [x0, #QUIC_ACT_REASON]
-9:  LEAVE   COPY_LOCALS + 16
+9:  LEAVE   COPY_LOCALS + 16 + 32
 END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. */
@@ -774,7 +773,7 @@ END_FUNCTION quic_phase_start
  * DIAL_FAILED, while the action room allows. x19 the connection.
  */
 LOCAL_FUNCTION quic_conn_tell
-    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS
+    ENTER   COPY_LOCALS + STREAM_PTR_LOCALS + 32
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_TELL
     b.eq    2f
@@ -792,7 +791,7 @@ LOCAL_FUNCTION quic_conn_tell
     b.lo    9f
     mov     x0, #QUIC_ACTION_CONNECTED
     mov     x1, #QUIC_ACT_CONNECTED_SIZE
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mov     x20, x0
     mov     x0, x27
     mov     x1, x19
@@ -851,7 +850,7 @@ LOCAL_FUNCTION quic_conn_tell
     b.lo    9f
     mov     x0, #QUIC_ACTION_DIAL_FAILED
     mov     x1, #QUIC_ACT_CLOSED_SIZE
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mov     x20, x0
     ldr     x9, [x19, #C_TAG]
     str     x9, [x20, #QUIC_ACT_TAG]
@@ -865,7 +864,7 @@ LOCAL_FUNCTION quic_conn_tell
     b.lo    9f
     mov     x0, #QUIC_ACTION_CLOSED
     mov     x1, #QUIC_ACT_CLOSED_SIZE
-    bl      quic_action
+    APPEND_ACTION (96 + COPY_LOCALS + STREAM_PTR_LOCALS), 9f
     mov     x20, x0
     mov     x0, x27
     mov     x1, x19
@@ -880,7 +879,7 @@ LOCAL_FUNCTION quic_conn_tell
 7:  ldr     x9, [x19, #C_FLAGS]
     bic     x9, x9, #CF_GONE
     str     x9, [x19, #C_FLAGS]
-9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS
+9:  LEAVE   COPY_LOCALS + STREAM_PTR_LOCALS + 32
 END_FUNCTION quic_conn_tell
 
 /*
