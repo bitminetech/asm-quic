@@ -1365,8 +1365,13 @@ LOCAL_FUNCTION quic_on_ee
     mv      s3, s7
     li      t0, 0x0010
     bne     s6, t0, 2f
-    mv      a1, s7                          # ALPN: one protocol, "libp2p"
+    li      t0, 9                           # Only the singleton "libp2p" fits.
+    bne     a1, t0, 81f
+    sd      a1, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_alpn_libp2p
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 81f
     ori     s5, s5, 1
     j       1b
@@ -1394,29 +1399,58 @@ LOCAL_FUNCTION quic_on_ee
 END_FUNCTION quic_on_ee
 
 /*
- * quic_alpn_libp2p(p, end) -> 1 when the ALPN extension data at p lists
- * "libp2p"; else 0.
+ * quic_alpn_libp2p(p, available, found) -> status.
+ * Validate the whole list, then publish its "libp2p" membership as u64.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
-    ENTER   32, 32
-    mv      s2, a1
-    TLS_RD16 8f
-    add     t0, a0, a1
-    bne     t0, s2, 8f
-    mv      s1, a0
-1:  mv      a0, s1
-    mv      a1, s2
-    TLS_RD8 8f
-    add     s3, a0, a1
-    bltu    s2, s3, 8f
-    lla     a2, 612f
-    li      a3, 6
-    BYTES_IS (FL + 32)
-    bnez    a0, 9f
-    mv      s1, s3
-    j       1b
-8:  li      a0, 0
-9:  LEAVE   32, 32
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a1)
+    li      a7, 0
+    li      a4, 4
+    bltu    a3, a4, 8f
+    li      a4, 65535
+    bltu    a4, a3, 8f
+    lbu     a4, 0(a0)
+    lbu     a5, 1(a0)
+    slli    a4, a4, 8
+    or      a4, a4, a5
+    addi    a3, a3, -2
+    bne     a3, a4, 8f
+    addi    a0, a0, 2
+1:  lbu     a4, 0(a0)
+    beqz    a4, 8f
+    addi    a0, a0, 1
+    addi    a3, a3, -1
+    bltu    a3, a4, 8f
+    li      a5, 6
+    bne     a4, a5, 2f
+    lbu     a5, 0(a0)
+    li      a6, 108
+    bne     a5, a6, 2f
+    lbu     a5, 1(a0)
+    li      a6, 105
+    bne     a5, a6, 2f
+    lbu     a5, 2(a0)
+    li      a6, 98
+    bne     a5, a6, 2f
+    lbu     a5, 3(a0)
+    li      a6, 112
+    bne     a5, a6, 2f
+    lbu     a5, 4(a0)
+    li      a6, 50
+    bne     a5, a6, 2f
+    lbu     a5, 5(a0)
+    li      a6, 112
+    bne     a5, a6, 2f
+    li      a7, 1
+2:  add     a0, a0, a4
+    sub     a3, a3, a4
+    bnez    a3, 1b
+    j       9f
+8:  li      a7, 0
+9:  sd      a7, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION quic_alpn_libp2p
 
 /* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
@@ -1919,8 +1953,12 @@ LOCAL_FUNCTION quic_on_client_hello
     beqz    a0, 3b
     ori     s5, s5, 4
     j       3b
-35: mv      a1, s3                          # ALPN
+35: sub     t0, s3, a0                     # ALPN
+    sd      t0, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_alpn_libp2p
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 3b
     ori     s5, s5, 8
     j       3b

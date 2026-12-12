@@ -1370,8 +1370,13 @@ LOCAL_FUNCTION quic_on_ee
     mov     x21, x25
     cmp     x24, #0x0010
     b.ne    2f
-    mov     x1, x25                         /* ALPN: one protocol, "libp2p" */
+    cmp     x1, #9                          /* Only the singleton "libp2p" fits. */
+    b.ne    81f
+    str     x1, [sp]
+    mov     x1, sp
+    add     x2, sp, #8
     bl      quic_alpn_libp2p
+    ldr     x0, [sp, #8]
     cbz     x0, 81f
     orr     x23, x23, #1
     b       1b
@@ -1399,31 +1404,61 @@ LOCAL_FUNCTION quic_on_ee
 END_FUNCTION quic_on_ee
 
 /*
- * quic_alpn_libp2p(p, end) -> 1 when the ALPN extension data at p lists
- * "libp2p"; else 0.
+ * quic_alpn_libp2p(p, available, found) -> status.
+ * Validate the whole list, then publish its "libp2p" membership as u64.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
-    ENTER   32, 32
-    mov     x20, x1
-    TLS_RD16 8f
-    add     x9, x0, x1
-    cmp     x9, x20
-    b.ne    8f
-    mov     x19, x0
-1:  mov     x0, x19
-    mov     x1, x20
-    TLS_RD8 8f
-    add     x21, x0, x1
-    cmp     x21, x20
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    mov     x7, #0
+    cmp     x3, #4
+    b.lo    8f
+    mov     x4, #65535
+    cmp     x3, x4
     b.hi    8f
-    adr     x2, 612f
-    mov     x3, #6
-    BYTES_IS (96 + 32)
-    cbnz    x0, 9f
-    mov     x19, x21
-    b       1b
-8:  mov     x0, #0
-9:  LEAVE   32, 32
+    ldrb    w4, [x0]
+    ldrb    w5, [x0, #1]
+    lsl     x4, x4, #8
+    orr     x4, x4, x5
+    sub     x3, x3, #2
+    cmp     x3, x4
+    b.ne    8f
+    add     x0, x0, #2
+1:  ldrb    w4, [x0]
+    cbz     x4, 8f
+    add     x0, x0, #1
+    sub     x3, x3, #1
+    cmp     x3, x4
+    b.lo    8f
+    cmp     x4, #6
+    b.ne    2f
+    ldrb    w5, [x0, #0]
+    cmp     w5, #108
+    b.ne    2f
+    ldrb    w5, [x0, #1]
+    cmp     w5, #105
+    b.ne    2f
+    ldrb    w5, [x0, #2]
+    cmp     w5, #98
+    b.ne    2f
+    ldrb    w5, [x0, #3]
+    cmp     w5, #112
+    b.ne    2f
+    ldrb    w5, [x0, #4]
+    cmp     w5, #50
+    b.ne    2f
+    ldrb    w5, [x0, #5]
+    cmp     w5, #112
+    b.ne    2f
+    mov     x7, #1
+2:  add     x0, x0, x4
+    sub     x3, x3, x4
+    cbnz    x3, 1b
+    b       9f
+8:  mov     x7, #0
+9:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_alpn_libp2p
 
 /* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
@@ -1950,8 +1985,12 @@ LOCAL_FUNCTION quic_on_client_hello
     cbz     x0, 3b
     orr     x23, x23, #4
     b       3b
-35: mov     x1, x21                         /* ALPN */
+35: sub     x9, x21, x0                    /* ALPN */
+    str     x9, [sp]
+    mov     x1, sp
+    add     x2, sp, #8
     bl      quic_alpn_libp2p
+    ldr     x0, [sp, #8]
     cbz     x0, 3b
     orr     x23, x23, #8
     b       3b

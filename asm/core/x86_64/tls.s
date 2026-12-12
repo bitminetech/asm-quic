@@ -1395,10 +1395,14 @@ LOCAL_FUNCTION quic_on_ee
     mov     %rcx, %r12
     cmpq    $0x0010, X24(%rsp)
     jne     2f
-    mov     %rax, %rdi                      /* ALPN: one protocol, "libp2p" */
-    mov     %rcx, %rsi
+    cmp     $9, %rdx                        /* Only the singleton "libp2p" fits. */
+    jne     81f
+    mov     %rax, %rdi
+    mov     %rdx, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_alpn_libp2p
-    test    %rax, %rax
+    cmpq    $0, 40(%rsp)
     jz      81f
     orq     $1, X23(%rsp)
     jmp     1b
@@ -1428,35 +1432,61 @@ LOCAL_FUNCTION quic_on_ee
 END_FUNCTION quic_on_ee
 
 /*
- * quic_alpn_libp2p(p, end) -> 1 when the ALPN extension data at p lists
- * "libp2p"; else 0. r12 position, r13 end, X23 the protocol end.
+ * quic_alpn_libp2p(p, available, found) -> status.
+ * Validate the whole list, then publish its "libp2p" membership as u64.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
-    ENTER   32, 48
-    mov     %rsi, %r13
-    TLS_RD16 8f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
-    jne     8f
-    mov     %rax, %r12
-1:  mov     %r12, %rdi
-    mov     %r13, %rsi
-    TLS_RD8 8f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %r8
+    xor     %eax, %eax
+    cmp     $4, %r8
+    jb      8f
+    cmp     $65535, %r8
     ja      8f
-    mov     %rcx, X23(%rsp)
-    mov     %rax, %rdi
-    mov     %rdx, %rsi
-    lea     612f(%rip), %rdx
-    mov     $6, %ecx
-    BYTES_IS (32 + 48)
-    test    %rax, %rax
-    jnz     9f
-    mov     X23(%rsp), %r12
-    jmp     1b
+    movzbl  (%rdi), %ecx
+    movzbl  1(%rdi), %esi
+    shl     $8, %ecx
+    or      %esi, %ecx
+    sub     $2, %r8
+    cmp     %r8, %rcx
+    jne     8f
+    add     $2, %rdi
+1:  movzbl  (%rdi), %ecx
+    test    %ecx, %ecx
+    jz      8f
+    inc     %rdi
+    dec     %r8
+    cmp     %rcx, %r8
+    jb      8f
+    cmp     $6, %ecx
+    jne     2f
+    movzbl  0(%rdi), %esi
+    cmp     $108, %esi
+    jne     2f
+    movzbl  1(%rdi), %esi
+    cmp     $105, %esi
+    jne     2f
+    movzbl  2(%rdi), %esi
+    cmp     $98, %esi
+    jne     2f
+    movzbl  3(%rdi), %esi
+    cmp     $112, %esi
+    jne     2f
+    movzbl  4(%rdi), %esi
+    cmp     $50, %esi
+    jne     2f
+    movzbl  5(%rdi), %esi
+    cmp     $112, %esi
+    jne     2f
+    mov     $1, %eax
+2:  add     %rcx, %rdi
+    sub     %rcx, %r8
+    jnz     1b
+    jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   32, 48
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_alpn_libp2p
 
 /* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
@@ -2018,9 +2048,13 @@ LOCAL_FUNCTION quic_on_client_hello
     orq     $4, X23(%rsp)
     jmp     3b
 35: mov     %rax, %rdi                      /* ALPN */
-    mov     %r12, %rsi
+    mov     %r12, %rcx
+    sub     %rax, %rcx
+    mov     %rcx, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_alpn_libp2p
-    test    %rax, %rax
+    cmpq    $0, 40(%rsp)
     jz      3b
     orq     $8, X23(%rsp)
     jmp     3b
