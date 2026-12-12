@@ -382,7 +382,33 @@ LOCAL_FUNCTION quic_stream_acked
     str     x9, [sp, #112]
     add     x1, sp, #96
     bl      quic_ranges_add
-    bl      quic_stream_advance
+    cmp     x0, #QUIC_BUFFER_TOO_SMALL
+    b.ne    5f
+    ldr     x9, [x20, #S_ACKED]
+    cmp     x21, x9
+    b.hi    2f
+    cmp     x22, x9                        /* a contiguous ACK consumes no slot */
+    csel    x9, x22, x9, hi
+    str     x9, [x20, #S_ACKED]
+    b       5f
+2:  ldp     x9, x10, [x20, #(S_ACKS + 16 * (S_ACKS_CAP - 1))]
+    cmp     x21, x9
+    b.hs    3f                             /* omit the incoming latest range */
+    mov     x21, x9                        /* retain the incoming range, omit the old latest */
+    mov     x22, x10
+    mov     w9, #(S_ACKS_CAP - 1)
+    strb    w9, [x20, #S_NACKS]
+    add     x0, x20, #S_NACKS
+    add     x1, sp, #96
+    bl      quic_ranges_add
+3:  bl      quic_stream_advance
+    mov     x0, x20
+    mov     x1, x21
+    sub     x2, x22, x21
+    mov     x3, xzr                        /* FIN is acknowledged independently */
+    bl      quic_stream_lost
+    b       9f
+5:  bl      quic_stream_advance
 9:  LEAVE   32
 END_FUNCTION quic_stream_acked
 

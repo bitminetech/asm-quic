@@ -379,7 +379,30 @@ LOCAL_FUNCTION quic_stream_acked
     sd      t0, (FL + 16)(sp)
     addi    a1, sp, FL
     call    quic_ranges_add
-    call    quic_stream_advance
+    li      t0, QUIC_BUFFER_TOO_SMALL
+    bne     a0, t0, 5f
+    ld      t0, S_ACKED(s2)
+    bltu    t0, s3, 2f
+    bgeu    t0, s4, 5f                     # a contiguous ACK consumes no slot
+    sd      s4, S_ACKED(s2)
+    j       5f
+2:  ld      t0, (S_ACKS + 16 * (S_ACKS_CAP - 1))(s2)
+    bgeu    s3, t0, 3f                     # omit the incoming latest range
+    mv      s3, t0                         # retain the incoming range, omit the old latest
+    ld      s4, (S_ACKS + 16 * (S_ACKS_CAP - 1) + 8)(s2)
+    li      t0, (S_ACKS_CAP - 1)
+    sb      t0, S_NACKS(s2)
+    addi    a0, s2, S_NACKS
+    addi    a1, sp, FL
+    call    quic_ranges_add
+3:  call    quic_stream_advance
+    mv      a0, s2
+    mv      a1, s3
+    sub     a2, s4, s3
+    li      a3, 0                         # FIN is acknowledged independently
+    call    quic_stream_lost
+    j       9f
+5:  call    quic_stream_advance
 9:  LEAVE   32
 END_FUNCTION quic_stream_acked
 

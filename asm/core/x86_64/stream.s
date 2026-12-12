@@ -388,7 +388,33 @@ LOCAL_FUNCTION quic_stream_acked
     movq    $S_ACKS_CAP, 48(%rsp)
     lea     32(%rsp), %rsi
     call    quic_ranges_add
-    call    quic_stream_advance
+    cmp     $QUIC_BUFFER_TOO_SMALL, %rax
+    jne     5f
+    mov     S_ACKED(%rbp), %rax
+    cmp     %rax, %r12
+    ja      2f
+    cmp     %rax, %r13                     /* a contiguous ACK consumes no slot */
+    cmova   %r13, %rax
+    mov     %rax, S_ACKED(%rbp)
+    jmp     5f
+2:  mov     (S_ACKS + 16 * (S_ACKS_CAP - 1))(%rbp), %rax
+    cmp     %rax, %r12
+    jae     3f                             /* omit the incoming latest range */
+    mov     %rax, %r12                     /* retain the incoming range, omit the old latest */
+    mov     (S_ACKS + 16 * (S_ACKS_CAP - 1) + 8)(%rbp), %r13
+    movb    $(S_ACKS_CAP - 1), S_NACKS(%rbp)
+    lea     S_NACKS(%rbp), %rdi
+    lea     32(%rsp), %rsi
+    call    quic_ranges_add
+3:  call    quic_stream_advance
+    mov     %rbp, %rdi
+    mov     %r12, %rsi
+    mov     %r13, %rdx
+    sub     %r12, %rdx
+    xor     %ecx, %ecx                     /* FIN is acknowledged independently */
+    call    quic_stream_lost
+    jmp     9f
+5:  call    quic_stream_advance
 9:  LEAVE   32
 END_FUNCTION quic_stream_acked
 
