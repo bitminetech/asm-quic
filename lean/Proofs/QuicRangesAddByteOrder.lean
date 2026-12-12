@@ -36,4 +36,20 @@ theorem littleEndian_byte (v : BitVec 64) (i : Nat) (bound : i < 8) :
   simp [EthLib.Base.ByteOrder.toLE, Vector.getD, bound]
   rfl
 
+/-- Reading the eight bytes written by the reference recovers the original word. -/
+theorem readWord_written (mem : ByteMemory) (atByte : Nat) (word : BitVec 64)
+    (bytes : ∀ i < 8, mem (atByte + i) =
+      (EthLib.Base.ByteOrder.toLE 8 word.toNat).getD i 0) :
+    readWord mem atByte = word := by
+  unfold readWord
+  have words : (Vector.ofFn fun i : Fin 8 => mem (atByte + i.val)) =
+      Vector.ofFn (fun i : Fin 8 => UInt8.ofBitVec (word.extractLsb' (8 * i.val) 8)) := by
+    ext i hi
+    simpa using (bytes i hi).trans (littleEndian_byte word i hi)
+  rw [words, littleEndian64]
+  change word.extractLsb' 56 8 ++ word.extractLsb' 48 8 ++ word.extractLsb' 40 8 ++
+    word.extractLsb' 32 8 ++ word.extractLsb' 24 8 ++ word.extractLsb' 16 8 ++
+    word.extractLsb' 8 8 ++ word.extractLsb' 0 8 = word
+  bv_decide
+
 end Quic.RangesAdd
