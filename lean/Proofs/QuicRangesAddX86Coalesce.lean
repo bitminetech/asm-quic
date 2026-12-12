@@ -1,0 +1,248 @@
+import Proofs.QuicRangesAddX86Insert
+
+namespace Quic.RangesAdd.X86_64
+
+open X86 Quic.Baseline Quic.RangesAdd.Registered
+open Quic.Put24.Contract (Load)
+open Quic.CrxTouches.Registered (Chain Obs)
+
+def lower (a b : Val) : Val := if a.toNat < b.toNat then a else b
+
+def upper (a b : Val) : Val := if b.toNat < a.toNat then a else b
+
+theorem carry_sub (a b : Val) (f : Flags) :
+    (Flags.sub .q a b f).cf = decide (a.toNat < b.toNat) := by
+  simp [Flags.sub, Flags.subCF, Flags.fromResult, Value.uval]
+
+/-- Initial coalescing selects the hull of the candidate and incoming interval. -/
+theorem overlap_setup (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 87) (live : s.ms = none)
+    (apart : ∀ off ∈ ([87, 90, 94, 98, 101, 105] : List Nat), address base off ≠ cont) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.rip = address base 109 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rsi := lower s.regs.r10 s.regs.rsi
+        rdx := upper (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rdx
+        r9 := s.regs.rcx + 16
+        r11 := s.mem.readSize .q (s.regs.rcx + 8)} := by
+  let p90 := {s with
+    flags := Flags.sub .q s.regs.r10 s.regs.rsi s.flags
+    rip := address base 90}
+  let p94 := {p90 with
+    regs := {s.regs with rsi := lower s.regs.r10 s.regs.rsi}
+    rip := address base 94}
+  let p98 := {p94 with
+    regs := {p94.regs with r11 := s.mem.readSize .q (s.regs.rcx + 8)}
+    rip := address base 98}
+  let p101 := {p98 with
+    flags := Flags.sub .q p98.regs.r11 p98.regs.rdx p98.flags
+    rip := address base 101}
+  let p105 := {p101 with
+    regs := {p101.regs with rdx := upper p101.regs.r11 p101.regs.rdx}
+    rip := address base 105}
+  let t := {p105 with
+    regs := {p105.regs with r9 := s.regs.rcx + 16}
+    rip := address base 109}
+  have bTest : Cc.eval .b p90.flags = decide (s.regs.r10.toNat < s.regs.rsi.toNat) :=
+    carry_sub _ _ _
+  have aTest : Cc.eval .a p101.flags = decide (p101.regs.rdx.toNat < p101.regs.r11.toNat) :=
+    above_sub _ _ _
+  have eq90 : step ⟨.cmov .b .q .rsi (.reg .r10), 4⟩ p90 = p94 := by
+    rw [cmov_reg p90 live .b .rsi .r10 4, bTest, show p90.rip = address base 90 from rfl,
+      address_next base 90 4]
+    by_cases h : s.regs.r10.toNat < s.regs.rsi.toNat
+    · rw [if_pos (decide_eq_true h)]
+      change {p94 with regs := s.regs.set .rsi s.regs.r10} = p94
+      simp [p94, lower, h, Regs.set]
+    · rw [if_neg (by simp only [decide_eq_true_eq]; exact h)]
+      change {p90 with rip := address base 94} = p94
+      simp [p94, p90, lower, h]
+  have eq101 : step ⟨.cmov .a .q .rdx (.reg .r11), 4⟩ p101 = p105 := by
+    rw [cmov_reg p101 live .a .rdx .r11 4, aTest, show p101.rip = address base 101 from rfl,
+      address_next base 101 4]
+    by_cases h : p101.regs.rdx.toNat < p101.regs.r11.toNat
+    · rw [if_pos (decide_eq_true h)]
+      simp [p105, upper, h, Regs.get, Regs.set]
+    · rw [if_neg (by simp only [decide_eq_true_eq]; exact h)]
+      simp [p105, upper, h]
+  have step87 := at_step loaded pc live (pc ▸ apart 87 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 87) = some ⟨.bin .cmp .q (.reg .r10) (.reg .rsi), 3⟩)
+  rw [cmp_regs s live .r10 .rsi 3, pc, address_next base 87 3] at step87
+  change transition base cont s _ p90 at step87
+  have step90 := at_step (off := 90) (s := p90) loaded rfl live (apart 90 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 90) = some ⟨.cmov .b .q .rsi (.reg .r10), 4⟩)
+  rw [eq90] at step90
+  change transition base cont p90 _ p94 at step90
+  have step94 := at_step (off := 94) (s := p94) loaded rfl live (apart 94 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 94) = some ⟨.mov .q (.reg .r11) (.mem {base := some .rcx, disp := 8}), 4⟩)
+  rw [load_q p94 live .r11 .rcx 8 4,
+    show p94.rip = address base 94 from rfl, address_next base 94 4] at step94
+  change transition base cont p94 _ p98 at step94
+  have step98 := at_step (off := 98) (s := p98) loaded rfl live (apart 98 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 98) = some ⟨.bin .cmp .q (.reg .r11) (.reg .rdx), 3⟩)
+  rw [cmp_regs p98 live .r11 .rdx 3,
+    show p98.rip = address base 98 from rfl, address_next base 98 3] at step98
+  change transition base cont p98 _ p101 at step98
+  have step101 := at_step (off := 101) (s := p101) loaded rfl live (apart 101 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 101) = some ⟨.cmov .a .q .rdx (.reg .r11), 4⟩)
+  rw [eq101] at step101
+  change transition base cont p101 _ p105 at step101
+  have step105 := at_step (off := 105) (s := p105) loaded rfl live (apart 105 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 105) = some ⟨.lea .q .r9 {base := some .rcx, disp := 16}, 4⟩)
+  rw [lea_offset p105 live .r9 .rcx 16 4,
+    show p105.rip = address base 105 from rfl, address_next base 105 4] at step105
+  change transition base cont p105 _ t at step105
+  exact ⟨t, _, .next step87 (.next step90 (.next step94 (.next step98
+    (.next step101 (.next step105 (.nil _)))))), rfl, rfl, live, rfl, rfl⟩
+
+/-- The overlap scan either stops at compaction or reads the next touching row. -/
+theorem overlap_dispatch (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 109) (live : s.ms = none)
+    (apart : ∀ off ∈ ([109, 112, 114, 117] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 227) = true) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 4 ∧
+      t.rip = address base (if s.regs.r9 = s.regs.r8 ∨ s.regs.rdx.toNat <
+        (s.mem.readSize .q s.regs.r9).toNat then 227 else 119) ∧
+      t.ms = none ∧ t.mem = s.mem ∧ t.regs = s.regs := by
+  let p112 := {s with
+    flags := Flags.sub .q s.regs.r9 s.regs.r8 s.flags
+    rip := address base 112}
+  let p114 := {p112 with rip := address base 114}
+  let p117 := {p114 with
+    flags := Flags.sub .q (s.mem.readSize .q s.regs.r9) s.regs.rdx p114.flags
+    rip := address base 117}
+  have step109 := at_step loaded pc live (pc ▸ apart 109 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 109) =
+      some ⟨.bin .cmp .q (.reg .r9) (.reg .r8), 3⟩)
+  rw [cmp_regs s live .r9 .r8 3, pc, address_next base 109 3] at step109
+  change transition base cont s _ p112 at step109
+  have step112 := at_step (off := 112) (s := p112) loaded rfl live (apart 112 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 112) = some ⟨.jcc .e 113, 2⟩)
+  by_cases last : s.regs.r9 = s.regs.r8
+  · have yes : Cc.eval .e p112.flags = true := by simp [p112, Cc.eval, zf_sub, last]
+    have dst : p112.rip + BitVec.ofNat 64 2 + 113 = address base 227 := by
+      change address base 112 + BitVec.ofNat 64 2 + 113 = _
+      rw [address_next base 112 2]
+      exact address_next base 114 113
+    rw [branch_taken p112 live .e 113 2 _ yes dst canon] at step112
+    exact ⟨_, _, .next step109 (.next step112 (.nil _)), by change 2 ≤ 4; decide,
+      by rw [if_pos (Or.inl last)], live, rfl, rfl⟩
+  have no : Cc.eval .e p112.flags = false := by simp [p112, Cc.eval, zf_sub, last]
+  rw [branch_skipped p112 live .e 113 2 _ no (address_next base 112 2)] at step112
+  change transition base cont p112 _ p114 at step112
+  have step114 := at_step (off := 114) (s := p114) loaded rfl live (apart 114 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 114) =
+      some ⟨.bin .cmp .q (.mem {base := some .r9}) (.reg .rdx), 3⟩)
+  rw [cmp_mem_reg p114 live .r9 .rdx 0 3, show p114.rip = address base 114 from rfl,
+    address_next base 114 3,
+    show p114.regs.get .r9 + (0 : Val) = p114.regs.get .r9 from BitVec.add_zero _] at step114
+  change transition base cont p114 _ p117 at step114
+  have step117 := at_step (off := 117) (s := p117) loaded rfl live (apart 117 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 117) = some ⟨.jcc .a 108, 2⟩)
+  have test : Cc.eval .a p117.flags = decide (s.regs.rdx.toNat <
+      (s.mem.readSize .q s.regs.r9).toNat) := above_sub _ _ _
+  by_cases done : s.regs.rdx.toNat < (s.mem.readSize .q s.regs.r9).toNat
+  · have dst : p117.rip + BitVec.ofNat 64 2 + 108 = address base 227 := by
+      change address base 117 + BitVec.ofNat 64 2 + 108 = _
+      rw [address_next base 117 2]
+      exact address_next base 119 108
+    rw [branch_taken p117 live .a 108 2 _ (test.trans (decide_eq_true done)) dst canon] at step117
+    exact ⟨_, _, .next step109 (.next step112 (.next step114 (.next step117 (.nil _)))),
+      by change 4 ≤ 4; decide, by rw [if_pos (Or.inr done)], live, rfl, rfl⟩
+  · rw [branch_skipped p117 live .a 108 2 _ (test.trans (decide_eq_false done))
+      (address_next base 117 2)] at step117
+    exact ⟨_, _, .next step109 (.next step112 (.next step114 (.next step117 (.nil _)))),
+      by change 4 ≤ 4; decide, by rw [if_neg (fun h => h.elim last done)], live, rfl, rfl⟩
+
+/-- Accepting one more touching interval extends the hull and lowers the count. -/
+theorem overlap_next (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 119) (live : s.ms = none)
+    (apart : ∀ off ∈ ([119, 123, 126, 130, 134, 136] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 109) = true)
+    (positive : 0 < s.regs.rax.toNat) (small : s.regs.rax.toNat ≤ 6) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.rip = address base 109 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rdx := upper (s.mem.readSize .q (s.regs.r9 + 8)) s.regs.rdx
+        rax := s.regs.rax - 1
+        r9 := s.regs.r9 + 16
+        r11 := s.mem.readSize .q (s.regs.r9 + 8)} := by
+  let stop := s.mem.readSize .q (s.regs.r9 + 8)
+  let p123 := {s with regs := {s.regs with r11 := stop}, rip := address base 123}
+  let p126 := {p123 with
+    flags := Flags.sub .q stop s.regs.rdx s.flags
+    rip := address base 126}
+  let p130 := {p126 with
+    regs := {p126.regs with rdx := upper stop s.regs.rdx}
+    rip := address base 130}
+  let p134 := {p130 with
+    flags := Flags.add .q s.regs.r9 16 p130.flags
+    regs := {p130.regs with r9 := s.regs.r9 + 16}
+    rip := address base 134}
+  let p136 := {step ⟨.un .dec .d (.reg .rax), 2⟩ p134 with
+    regs := {p134.regs with rax := s.regs.rax - 1}
+    rip := address base 136}
+  let t := {p136 with rip := address base 109}
+  have test : Cc.eval .a p126.flags = decide (s.regs.rdx.toNat < stop.toNat) := above_sub _ _ _
+  have eq126 : step ⟨.cmov .a .q .rdx (.reg .r11), 4⟩ p126 = p130 := by
+    rw [cmov_reg p126 live .a .rdx .r11 4, test, show p126.rip = address base 126 from rfl,
+      address_next base 126 4]
+    by_cases h : s.regs.rdx.toNat < stop.toNat
+    · rw [if_pos (decide_eq_true h)]
+      simp [p130, p126, p123, upper, h, Regs.get, Regs.set]
+    · rw [if_neg (by simp only [decide_eq_true_eq]; exact h)]
+      simp [p130, p126, p123, upper, h]
+  have eq134 : step ⟨.un .dec .d (.reg .rax), 2⟩ p134 = p136 := by
+    simp [step, Cpu.stopped, Op.lockIllegal, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg,
+      Cpu.setReg, Cpu.setFlags, Cpu.setRip, Regs.get, Regs.set, Value.trunc, Value.writeView,
+      Size.mask, Flags.subResult, live, p134, p130, p126, p123, p136, address,
+      BitVec.add_assoc]
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_and, BitVec.toNat_sub]
+    have dmask (x : Nat) : x &&& 4294967295 = x % 4294967296 :=
+      Nat.and_two_pow_sub_one_eq_mod x 32
+    rw [dmask s.regs.rax.toNat, Nat.mod_eq_of_lt (by omega : s.regs.rax.toNat < 4294967296)]
+    rw [show (18446744073709551615 + s.regs.rax.toNat) % 18446744073709551616 =
+      s.regs.rax.toNat - 1 by omega]
+    simp only [dmask, Nat.mod_eq_of_lt (by omega : s.regs.rax.toNat - 1 < 4294967296)]
+  have live136 : p136.ms = none := by
+    simp [p136, p134, p130, p126, p123, step, Cpu.stopped, Op.lockIllegal, Cpu.writeOperand,
+      Cpu.setReg, Cpu.setFlags, Cpu.setRip, live]
+  have mem136 : p136.mem = s.mem := by
+    simp [p136, p134, p130, p126, p123, step, Cpu.stopped, Op.lockIllegal, Cpu.writeOperand,
+      Cpu.setReg, Cpu.setFlags, Cpu.setRip, live]
+  have step119 := at_step loaded pc live (pc ▸ apart 119 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 119) = some ⟨.mov .q (.reg .r11) (.mem {base := some .r9, disp := 8}), 4⟩)
+  rw [load_q s live .r11 .r9 8 4, pc, address_next base 119 4] at step119
+  change transition base cont s _ p123 at step119
+  have step123 := at_step (off := 123) (s := p123) loaded rfl live (apart 123 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 123) = some ⟨.bin .cmp .q (.reg .r11) (.reg .rdx), 3⟩)
+  rw [cmp_regs p123 live .r11 .rdx 3,
+    show p123.rip = address base 123 from rfl, address_next base 123 3] at step123
+  change transition base cont p123 _ p126 at step123
+  have step126 := at_step (off := 126) (s := p126) loaded rfl live (apart 126 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 126) = some ⟨.cmov .a .q .rdx (.reg .r11), 4⟩)
+  rw [eq126] at step126
+  change transition base cont p126 _ p130 at step126
+  have step130 := at_step (off := 130) (s := p130) loaded rfl live (apart 130 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 130) = some ⟨.bin .add .q (.reg .r9) (.imm 16), 4⟩)
+  rw [add_imm p130 live .r9 16 4,
+    show p130.rip = address base 130 from rfl, address_next base 130 4] at step130
+  change transition base cont p130 _ p134 at step130
+  have step134 := at_step (off := 134) (s := p134) loaded rfl live (apart 134 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 134) = some ⟨.un .dec .d (.reg .rax), 2⟩)
+  rw [eq134] at step134
+  change transition base cont p134 _ p136 at step134
+  have step136 := at_step (off := 136) (s := p136) (mem136.symm ▸ loaded) rfl live136
+    (apart 136 (by decide)) (by decide +kernel) (by decide +kernel :
+      decode (image.drop 136) = some ⟨.jmp (.rel (-29)), 2⟩)
+  have dst : p136.rip + BitVec.ofNat 64 2 + (-29) = address base 109 := by
+    change (base + 136#64) + 2#64 + (-29) = base + 109#64
+    rw [BitVec.add_assoc, BitVec.add_assoc]
+    rfl
+  rw [jump_rel p136 live136 (-29) 2 _ dst canon] at step136
+  change transition base cont p136 _ t at step136
+  exact ⟨t, _, .next step119 (.next step123 (.next step126 (.next step130
+    (.next step134 (.next step136 (.nil _)))))), rfl, rfl, live136, mem136, rfl⟩
+
+end Quic.RangesAdd.X86_64
