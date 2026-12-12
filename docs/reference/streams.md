@@ -817,6 +817,7 @@ quic_peer_stream(id) -> (stream, error)
 ## Function `quic_rx_limits`
 
 Checks receive credit and final size, then accounts for newly received offsets.
+See the [receive-credit proof and replay instructions](../formal/quic-rx-limits.md).
 
 ### Signature
 

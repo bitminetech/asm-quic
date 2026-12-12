@@ -8,6 +8,9 @@ evidence=$(cd -- "${2:?missing evidence root}" && pwd)
 lean_bin=$(cd -- "${3:?missing Lean bin directory}" && pwd)
 trusted="$evidence/trusted"
 
+models=()
+platform_proofs=()
+path_proofs=()
 case "$isa" in
   arm64)
     suffix=ARM64
@@ -26,6 +29,18 @@ case "$isa" in
     isa_modules=(X86)
     proof_os=(linux windows macos)
     parts=(Fetch Steps Memory Flags Walk Plan Results Run Execution)
+    ;;
+  riscv64)
+    suffix=RISCV64
+    archive=rx-limits-rv-f2613eb
+    digest=f86575877c2649c93b6342e5d0ea9f93970a60a497d0a5ff0ce3d69278a20420
+    isa_oleans="$trusted/put24-riscv64-4d891dd/oleans"
+    isa_modules=(Sail.olean Sail LeanRV64D)
+    proof_os=(linux)
+    models=(RISCV64LinuxRAM RISCV64StableRAM RISCV64WordRAM)
+    platform_proofs=("${models[@]}")
+    parts=(Decode Fetch Steps Registers Control Plan Walk Scalar Memory Results Guarantees Symbolic)
+    path_proofs=(PlainPaths UnsetPaths KnownPaths CreditPaths)
     ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
@@ -72,6 +87,9 @@ for module in Proofs/Baseline Reference/QuicRxLimits Requirements/QuicRxLimits \
   Expected/QuicPut24Contract Expected/QuicRxLimitsReference Expected/QuicRxLimitsBaseline; do
   build "$module"
 done
+for module in "${models[@]}"; do
+  build "Models/$module"
+done
 build "Models/QuicRxLimits$suffix"
 build "Expected/QuicRxLimits${suffix}Baseline"
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
@@ -79,9 +97,25 @@ find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.
 for module in QuicRxLimitsReference QuicRxLimitsArithmetic QuicRxLimitsGeometry; do
   build_candidate "Proofs/$module"
 done
+for module in "${platform_proofs[@]}"; do
+  build_candidate "Proofs/$module"
+done
 for part in "${parts[@]}"; do
   build_candidate "Proofs/QuicRxLimits$suffix$part"
 done
+if (( ${#path_proofs[@]} > 0 )); then
+  path_builds=()
+  for part in "${path_proofs[@]}"; do
+    build_candidate "Proofs/QuicRxLimits$suffix$part" &
+    path_builds+=("$!")
+  done
+  failed=0
+  for pid in "${path_builds[@]}"; do
+    wait "$pid" || failed=1
+  done
+  (( failed == 0 ))
+  build_candidate "Proofs/QuicRxLimits${suffix}Execution"
+fi
 build_candidate "Proofs/QuicRxLimits$suffix"
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
@@ -105,7 +139,12 @@ LEAN
 lean --run Image.lean image.bin
 images="$trusted/quic-rx-limits-images-704ff90"
 for os in "${proof_os[@]}"; do
-  cmp image.bin "$images/$os-$isa.bin"
+  if [[ $isa == riscv64 ]]; then
+    cmp image.bin "$images/$os-$isa-fetch.bin"
+    head -c 110 image.bin | cmp - "$images/$os-$isa.bin"
+  else
+    cmp image.bin "$images/$os-$isa.bin"
+  fi
   printf 'PASS linked image %s-%s\n' "$os" "$isa"
 done
 mkdir -p tests/verification
