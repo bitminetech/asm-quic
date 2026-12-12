@@ -355,7 +355,7 @@ END_FUNCTION quic_stream_drop_rx
  * s2 stream, s3 start, s4 end, s5 fin.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   0
+    ENTER   32
     mv      s2, a0
     mv      s3, a1
     add     s4, a1, a2
@@ -372,14 +372,15 @@ LOCAL_FUNCTION quic_stream_acked
     ld      t1, S_NACKS(s2)
     or      t1, t1, t0
     sd      t1, S_NACKS(s2)
-1:  mv      a0, s2
-    mv      a1, s3
-    mv      a2, s4
-    addi    a3, s2, S_NACKS
-    li      a4, 6
+1:  addi    a0, s2, S_NACKS
+    sd      s3, FL(sp)
+    sd      s4, (FL + 8)(sp)
+    li      t0, S_ACKS_CAP
+    sd      t0, (FL + 16)(sp)
+    addi    a1, sp, FL
     call    quic_ranges_add
     call    quic_stream_advance
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_stream_acked
 
 /*
@@ -436,7 +437,7 @@ END_FUNCTION quic_stream_advance
  * the part not yet acknowledged joins the lost ranges, and a FIN goes out again.
  */
 LOCAL_FUNCTION quic_stream_lost
-    ENTER   0
+    ENTER   32
     mv      s2, a0
     mv      s3, a1
     add     s4, a1, a2
@@ -453,13 +454,14 @@ LOCAL_FUNCTION quic_stream_lost
     bgeu    s3, t0, 2f
     mv      s3, t0
 2:  bgeu    s3, s4, 9f
-    mv      a0, s2
-    mv      a1, s3
-    mv      a2, s4
-    addi    a3, s2, S_NLOST
-    li      a4, 4
+    addi    a0, s2, S_NLOST
+    sd      s3, FL(sp)
+    sd      s4, (FL + 8)(sp)
+    li      t0, S_LOST_CAP
+    sd      t0, (FL + 16)(sp)
+    addi    a1, sp, FL
     call    quic_ranges_add
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_stream_lost
 
 /* quic_stream_reset_acked(flags): mark the sending half terminal after a RESET_STREAM ACK. */
@@ -472,95 +474,92 @@ LOCAL_FUNCTION quic_stream_reset_acked
     ret
 END_FUNCTION quic_stream_reset_acked
 
-/*
- * quic_ranges_add(stream, start, end, list, max): adds [start, end) to a list
- * of ranges kept in order and joined: the u8 count at list (other bits kept),
- * then max pairs at list + 8. When the list is full the range joins the last
- * one, covering the gap: lost ranges then send a little more again, and
- * acknowledged ones cannot lose a range.
- * s1 list, s2 count word, s3 start, s4 end, s5 the pairs, s6 count, s7 max, s8 index.
- */
+/* quic_ranges_add(list, request) -> status. The request holds start, end, capacity. */
 LOCAL_FUNCTION quic_ranges_add
-    ENTER   16
-    mv      s1, a3
-    mv      s3, a1
-    mv      s4, a2
-    mv      s7, a4
-    addi    s5, s1, 8
-    ld      s2, 0(s1)
-    andi    s6, s2, 0xFF
-    li      s8, 0
-1:  bgeu    s8, s6, 5f
-    slli    t0, s8, 4
-    add     t0, s5, t0
-    ld      t1, 0(t0)
-    ld      t2, 8(t0)
-    bltu    s4, t1, 4f                      # wholly before this range: insert here
-    bltu    t2, s3, 3f                      # wholly after: next
-    bgeu    s3, t1, 11f                     # they touch: join
-    mv      t1, s3
-11: bgeu    t2, s4, 12f
-    mv      t2, s4
-12: sd      t1, 0(t0)
-    sd      t2, 8(t0)
-2:  addi    t3, s8, 1                       # join the ranges after that now touch
-    bgeu    t3, s6, 9f
-    slli    t4, t3, 4
-    add     t4, s5, t4
-    ld      t5, 0(t4)
-    ld      t6, 8(t4)
-    bltu    t2, t5, 9f
-    bgeu    t2, t6, 21f
-    mv      t2, t6
-21: sd      t2, 8(t0)
-    mv      a0, s1
-    sd      t3, FL(sp)
-    sd      s7, (FL + 8)(sp)
-    addi    a1, sp, FL
-    call    quic_ranges_remove
-    ld      s2, 0(s1)
-    andi    s6, s2, 0xFF
+    UNWIND_END_PROLOGUE
+    ld      a6, 16(a1)
+    li      a7, 4
+    beq     a6, a7, 1f
+    li      a7, 6
+    bne     a6, a7, 9f
+1:  lbu     a3, 0(a0)
+    bltu    a6, a3, 9f
+    ld      a2, 8(a1)
+    ld      a1, 0(a1)
+    bltu    a2, a1, 9f
+    addi    a4, a0, 8
+    slli    a5, a3, 4
+    add     a5, a4, a5                     # end of active entries
+2:  beq     a4, a5, 5f
+    ld      t0, 8(a4)
+    bgeu    t0, a1, 3f
+    addi    a4, a4, 16
     j       2b
-3:  addi    s8, s8, 1
-    j       1b
-4:  bgeu    s6, s7, 6f                      # insert at s8
-    mv      t3, s6
-41: bgeu    s8, t3, 42f
-    addi    t4, t3, -1
-    slli    t5, t4, 4
-    add     t5, s5, t5
-    ld      t6, 0(t5)
-    ld      a7, 8(t5)
-    sd      t6, 16(t5)
-    sd      a7, 24(t5)
-    mv      t3, t4
-    j       41b
-42: slli    t0, s8, 4
-    add     t0, s5, t0
-    sd      s3, 0(t0)
-    sd      s4, 8(t0)
-    addi    s2, s2, 1
-    sd      s2, 0(s1)
-    j       9f
-5:  bgeu    s6, s7, 6f                      # append
-    j       42b
-6:  beqz    s6, 9f                          # full: join the last range
-    addi    s8, s6, -1
-    slli    t0, s8, 4
-    add     t0, s5, t0
-    ld      t1, 0(t0)
-    ld      t2, 8(t0)
-    bgeu    s3, t1, 61f
-    mv      t1, s3
-61: bgeu    t2, s4, 62f
-    mv      t2, s4
-62: sd      t1, 0(t0)
-    sd      t2, 8(t0)
-9:  LEAVE   16
+3:  ld      a7, 0(a4)
+    bltu    a2, a7, 5f
+    bgeu    a7, a1, 31f
+    mv      a1, a7
+31: bgeu    a2, t0, 32f
+    mv      a2, t0
+32: addi    a6, a4, 16                     # first slot after the splice
+4:  beq     a6, a5, 7f
+    ld      a7, 0(a6)
+    bltu    a2, a7, 7f
+    ld      t0, 8(a6)
+    bgeu    a2, t0, 41f
+    mv      a2, t0
+41: addi    a6, a6, 16
+    addi    a3, a3, -1
+    j       4b
+5:  beq     a3, a6, 6f
+    addi    a3, a3, 1
+    mv      a6, a5
+51: beq     a6, a4, 8f
+    addi    a6, a6, -16
+    ld      a7, 0(a6)
+    ld      t0, 8(a6)
+    sd      a7, 16(a6)
+    sd      t0, 24(a6)
+    j       51b
+6:  li      a7, 4
+    bne     a6, a7, 10f
+    bne     a4, a5, 61f
+    addi    a4, a4, -16
+61: ld      a7, -16(a5)
+    bgeu    a7, a1, 62f
+    mv      a1, a7
+62: ld      t0, -8(a5)
+    bgeu    a2, t0, 63f
+    mv      a2, t0
+63: addi    a3, a4, -8
+    sub     a3, a3, a0
+    srli    a3, a3, 4
+    addi    a3, a3, 1
+    mv      a6, a5
+7:  addi    a7, a4, 16
+    beq     a7, a6, 8f
+71: beq     a7, a5, 8f
+    bne     a6, a5, 72f
+    addi    a6, a6, -16                    # duplicate the old last entry in the vacated tail
+72: ld      t0, 0(a6)
+    sd      t0, 0(a7)
+    ld      t0, 8(a6)
+    sd      t0, 8(a7)
+    addi    a6, a6, 16
+    addi    a7, a7, 16
+    j       71b
+8:  sd      a1, 0(a4)
+    sd      a2, 8(a4)
+    sb      a3, 0(a0)
+    li      a0, QUIC_OK
+    ret
+9:  li      a0, QUIC_INVALID_ARGUMENT
+    ret
+10: li      a0, QUIC_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION quic_ranges_add
 
-/* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity.
- * Keep t0 live for quic_ranges_add. */
+/* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity. */
 LOCAL_FUNCTION quic_ranges_remove
     UNWIND_END_PROLOGUE
     lbu     a4, 0(a0)

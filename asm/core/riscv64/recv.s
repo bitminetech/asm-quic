@@ -1473,11 +1473,12 @@ LOCAL_FUNCTION quic_on_crypto
     mv      a1, s4
     mv      a2, s5
     COPY_BYTES SPACE_PTR_LOCALS
-    mv      a0, s2
-    mv      a1, s3
-    mv      a2, s8
-    addi    a3, s2, SP_CRX_NR
-    li      a4, 4
+    addi    a0, s2, SP_CRX_NR
+    sd      s3, FL(sp)
+    sd      s8, (FL + 8)(sp)
+    li      t0, 4
+    sd      t0, (FL + 16)(sp)
+    addi    a1, sp, FL
     call    quic_ranges_add
     mv      a0, s7
     call    quic_tls_feed

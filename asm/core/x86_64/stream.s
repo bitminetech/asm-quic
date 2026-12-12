@@ -371,7 +371,7 @@ END_FUNCTION quic_stream_drop_rx
  * rbp stream, r12 start, r13 end, X23 fin.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbp
     mov     %rsi, %r12
     lea     (%rsi,%rdx), %r13
@@ -382,14 +382,14 @@ LOCAL_FUNCTION quic_stream_acked
     je      1f
     orq     $SF_FIN_SENT, S_FLAGS(%rbp)
     btsq    $63, S_NACKS(%rbp)              /* the FIN is acknowledged: kept in S_NACKS bit 63 */
-1:  mov     %rbp, %rdi
-    mov     %r12, %rsi
-    mov     %r13, %rdx
-    lea     S_NACKS(%rbp), %rcx
-    mov     $6, %r8d
+1:  lea     S_NACKS(%rbp), %rdi
+    mov     %r12, 32(%rsp)
+    mov     %r13, 40(%rsp)
+    movq    $S_ACKS_CAP, 48(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_ranges_add
     call    quic_stream_advance
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_stream_acked
 
 /*
@@ -448,7 +448,7 @@ END_FUNCTION quic_stream_advance
  * rbp stream, r12 start, r13 end.
  */
 LOCAL_FUNCTION quic_stream_lost
-    ENTER   0
+    ENTER   32
     mov     %rdi, %rbp
     mov     %rsi, %r12
     lea     (%rsi,%rdx), %r13
@@ -466,13 +466,13 @@ LOCAL_FUNCTION quic_stream_lost
     mov     %rax, %r12
 2:  cmp     %r13, %r12
     jae     9f
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
-    mov     %r13, %rdx
-    lea     S_NLOST(%rbp), %rcx
-    mov     $4, %r8d
+    lea     S_NLOST(%rbp), %rdi
+    mov     %r12, 32(%rsp)
+    mov     %r13, 40(%rsp)
+    movq    $S_LOST_CAP, 48(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_ranges_add
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_stream_lost
 
 /* quic_stream_reset_acked(flags): mark the sending half terminal after a RESET_STREAM ACK. */
@@ -483,123 +483,102 @@ LOCAL_FUNCTION quic_stream_reset_acked
     ret
 END_FUNCTION quic_stream_reset_acked
 
-/*
- * quic_ranges_add(stream, start, end, list, max): adds [start, end) to a list
- * of ranges kept in order and joined: the u8 count at list (other bits kept),
- * then max pairs at list + 8. When the list is full the range joins the last
- * one, covering the gap: lost ranges then send a little more again, and
- * acknowledged ones cannot lose a range.
- * rbx list, rbp count word, r12 start, r13 end, X23 the pairs, X24 count,
- * X25 max, X26 index.
- */
+/* quic_ranges_add(list, request) -> status. The request holds start, end, capacity. */
 LOCAL_FUNCTION quic_ranges_add
-    ENTER   16
-    mov     %rcx, %rbx
-    mov     %rsi, %r12
-    mov     %rdx, %r13
-    mov     %r8, X25(%rsp)
-    lea     8(%rbx), %rax
-    mov     %rax, X23(%rsp)
-    mov     (%rbx), %rbp
-    movzbl  %bpl, %eax
-    mov     %rax, X24(%rsp)
-    movq    $0, X26(%rsp)
-1:  mov     X26(%rsp), %rax
-    cmp     X24(%rsp), %rax
-    jae     5f
-    shl     $4, %rax
-    add     X23(%rsp), %rax
-    mov     (%rax), %rcx
-    mov     8(%rax), %rdx
-    cmp     %rcx, %r13
-    jb      4f                              /* wholly before this range: insert here */
-    cmp     %r12, %rdx
-    jb      3f                              /* wholly after: next */
-    cmp     %rcx, %r12                      /* they touch: join */
-    jae     11f
-    mov     %r12, %rcx
-11: cmp     %r13, %rdx
-    jae     12f
-    mov     %r13, %rdx
-12: mov     %rcx, (%rax)
-    mov     %rdx, 8(%rax)
-2:  mov     X26(%rsp), %rcx                 /* join the ranges after that now touch */
-    lea     1(%rcx), %r8
-    cmp     X24(%rsp), %r8
-    jae     9f
-    mov     X23(%rsp), %r9
-    mov     %rcx, %rax
-    shl     $4, %rax
-    add     %r9, %rax
-    mov     8(%rax), %rdx
-    mov     %r8, %r10
-    shl     $4, %r10
-    add     %r9, %r10
-    mov     (%r10), %r11
-    cmp     %r11, %rdx
-    jb      9f
-    mov     8(%r10), %r11
-    cmp     %r11, %rdx
-    jae     21f
-    mov     %r11, %rdx
-21: mov     %rdx, 8(%rax)
-    mov     %rbx, %rdi
-    mov     %r8, 32(%rsp)
-    mov     X25(%rsp), %rax
-    mov     %rax, 40(%rsp)
-    lea     32(%rsp), %rsi
-    call    quic_ranges_remove
-    mov     (%rbx), %rbp
-    movzbl  %bpl, %eax
-    mov     %rax, X24(%rsp)
+    UNWIND_END_PROLOGUE
+    mov     16(%rsi), %r9
+    cmp     $4, %r9
+    je      1f
+    cmp     $6, %r9
+    jne     9f
+1:  movzbl  (%rdi), %eax
+    cmp     %r9, %rax
+    ja      9f
+    mov     8(%rsi), %rdx
+    mov     (%rsi), %rsi
+    cmp     %rdx, %rsi
+    ja      9f
+    lea     8(%rdi), %rcx
+    mov     %rax, %r8
+    shl     $4, %r8
+    add     %rcx, %r8                       /* end of the active entries */
+2:  cmp     %r8, %rcx
+    je      5f
+    cmp     %rsi, 8(%rcx)
+    jae     3f
+    add     $16, %rcx
     jmp     2b
-3:  incq    X26(%rsp)
-    jmp     1b
-4:  mov     X24(%rsp), %rcx                 /* insert at the index */
-    cmp     X25(%rsp), %rcx
-    jae     6f
-41: cmp     X26(%rsp), %rcx
-    jbe     42f
-    lea     -1(%rcx), %r8
-    mov     %r8, %r9
-    shl     $4, %r9
-    add     X23(%rsp), %r9
-    mov     (%r9), %r10
+3:  mov     (%rcx), %r10
+    cmp     %rdx, %r10
+    ja      5f
+    cmp     %rsi, %r10
+    cmovb   %r10, %rsi
+    mov     8(%rcx), %r11
+    cmp     %rdx, %r11
+    cmova   %r11, %rdx
+    lea     16(%rcx), %r9                  /* first slot after the splice */
+4:  cmp     %r8, %r9
+    je      7f
+    cmp     %rdx, (%r9)
+    ja      7f
     mov     8(%r9), %r11
-    mov     %r10, 16(%r9)
-    mov     %r11, 24(%r9)
-    mov     %r8, %rcx
-    jmp     41b
-42: mov     X26(%rsp), %rax
-    shl     $4, %rax
-    add     X23(%rsp), %rax
-    mov     %r12, (%rax)
-    mov     %r13, 8(%rax)
-    inc     %rbp
-    mov     %rbp, (%rbx)
-    jmp     9f
-5:  mov     X24(%rsp), %rcx                 /* append */
-    cmp     X25(%rsp), %rcx
-    jae     6f
-    jmp     42b
-6:  mov     X24(%rsp), %rax                 /* full: join the last range */
-    test    %rax, %rax
-    jz      9f
-    dec     %rax
-    mov     %rax, X26(%rsp)
-    shl     $4, %rax
-    add     X23(%rsp), %rax
-    mov     (%rax), %rcx
-    mov     8(%rax), %rdx
-    cmp     %rcx, %r12
-    jae     61f
-    mov     %r12, %rcx
-61: cmp     %r13, %rdx
-    jae     62f
-    mov     %r13, %rdx
-62: mov     %rcx, (%rax)
-    mov     %rdx, 8(%rax)
-9:  LEAVE   16
+    cmp     %rdx, %r11
+    cmova   %r11, %rdx
+    add     $16, %r9
+    dec     %eax
+    jmp     4b
+5:  cmp     %r9, %rax
+    je      6f
+    inc     %eax
+    mov     %r8, %r9
+51: cmp     %rcx, %r9
+    je      8f
+    mov     -16(%r9), %r10
+    mov     -8(%r9), %r11
+    mov     %r10, (%r9)
+    mov     %r11, 8(%r9)
+    sub     $16, %r9
+    jmp     51b
+6:  cmp     $4, %r9
+    jne     10f
+    cmp     %r8, %rcx
+    jne     61f
+    sub     $16, %rcx
+61: mov     -16(%r8), %r10
+    cmp     %rsi, %r10
+    cmovb   %r10, %rsi
+    mov     -8(%r8), %r11
+    cmp     %rdx, %r11
+    cmova   %r11, %rdx
+    lea     -8(%rcx), %rax
+    sub     %rdi, %rax
+    shr     $4, %rax
+    inc     %eax
+    mov     %r8, %r9
+7:  lea     16(%rcx), %r10
+    cmp     %r9, %r10
+    je      8f
+71: cmp     %r8, %r10
+    je      8f
+    cmp     %r8, %r9
+    jne     72f
+    sub     $16, %r9                       /* duplicate the old last entry in the vacated tail */
+72: mov     (%r9), %r11
+    mov     %r11, (%r10)
+    mov     8(%r9), %r11
+    mov     %r11, 8(%r10)
+    add     $16, %r9
+    add     $16, %r10
+    jmp     71b
+8:  mov     %rsi, (%rcx)
+    mov     %rdx, 8(%rcx)
+    mov     %al, (%rdi)
+    xor     %eax, %eax
+    ret
+9:  mov     $QUIC_INVALID_ARGUMENT, %eax
+    ret
+10: mov     $QUIC_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION quic_ranges_add
 
 /* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity. */
