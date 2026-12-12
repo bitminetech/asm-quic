@@ -289,7 +289,7 @@ quic_tls_append(transcript, msg, n) -> status
 - Check the used count and available room before computing the total.
 - Copy the complete message into the room and publish the new used count on success.
 - Preserve old live bytes, remaining unused bytes and every byte outside the declared writes.
-- Preserve the complete transcript on failure. The two local callers translate status 1 to `TLS_ERR + ALERT_INTERNAL`.
+- Preserve the complete transcript on failure. The TLS dispatcher and output path translate status 1 to `TLS_ERR + ALERT_INTERNAL`.
 
 ### Function never
 
@@ -1797,6 +1797,10 @@ quic_append_in(transcript, message, n) -> status
 ### Reference
 
 - The [incoming append reference](../../lean/Reference/QuicAppendIn.lean) describes the header and body within the validated message span.
+
+### Proof claims
+
+- `equal` covers the exact linked wrapper and its tail-reached callee on all seven profiles. The [registered statements and replay](../formal/quic-append-in.md) record the linked builds, assumptions and runtime coverage.
 
 ## Function `quic_handshake_complete`
 
