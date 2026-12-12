@@ -716,4 +716,30 @@ theorem reference_public (before other : ByteMemory) (base arg : Nat)
     rw [plan, if_pos invalid]
     decide
 
+/-- A disjoint full loss list replaces the suffix from the clamped gap index through the old tail. -/
+theorem reference_full_loss_gap (mem : ByteMemory) (base arg : Nat)
+    (full : RangesRemove.count mem base = 4)
+    (capacity : (requestAt mem arg).capacity = 4)
+    (ordered : ¬ (requestAt mem arg).incoming.stop < (requestAt mem arg).incoming.start)
+    (front rest : List Interval) (split : active mem base = front ++ rest)
+    (earlier : ∀ r ∈ front, r.stop < (requestAt mem arg).incoming.start)
+    (gap : ∀ r, rest.head? = some r →
+      ¬ r.stop < (requestAt mem arg).incoming.start ∧ (requestAt mem arg).incoming.stop < r.start)
+    (last : Interval) (tail : (active mem base).getLast? = some last) :
+    reference mem base arg =
+      (0, (Splice.mk (min front.length 3) 4 (hull (requestAt mem arg).incoming last)).byteAfter mem base 4) := by
+  have count : (active mem base).length = 4 := (active_length mem base).trans full
+  have exact : exactSplice (active mem base) (requestAt mem arg).incoming =
+      ⟨front.length, front.length, (requestAt mem arg).incoming⟩ := by
+    exact (congrArg (fun list => exactSplice list (requestAt mem arg).incoming) split).trans
+      (exactSplice_gap front rest _ earlier gap)
+  let splice := Splice.mk (min front.length 3) 4 (hull (requestAt mem arg).incoming last)
+  have planned : plan (active mem base) (requestAt mem arg) = (0, some splice) := by
+    unfold plan
+    simp only [count, capacity, ordered, exact, Nat.lt_irrefl,
+      show ¬ (4 : Nat) ≠ 4 by decide, and_false, false_and, or_false, if_false, if_true]
+    simp only [coverLossGap, tail, count, splice]
+  unfold reference
+  rw [planned, full]
+
 end Quic.RangesAdd
