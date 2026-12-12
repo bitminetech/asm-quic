@@ -29,7 +29,7 @@ The [ARM64 proof](../../lean/Proofs/QuicCryptoUnackedARM64Equal.lean), [x86-64 p
 
 The RV64 machine uses Sail fetch and data accesses through grants on the current guest mapping. The two linked bytes after its body are included in the sealed fetch image. The proof carries forward translation controls and protected physical memory. Its byte-level result frame uses the entry's physical-write and no-synonym conditions.
 
-Rebuild each architecture in a fresh directory with its independent Expected source seal and Lean 4.29.1. Each script takes the evidence root, Lean binary directory, and a new output directory. The scripts check the precise Expected theorem and its axiom closure with `CheckScoped`, replay proof dependencies with `leanchecker --fresh`, compare exact instruction and call-site bytes, and evaluate eight independent reference vectors.
+Rebuild each architecture in a fresh directory with its independent Expected source seal and Lean 4.29.1. Each script takes the evidence root, Lean binary directory, and a new output directory. The scripts check the precise Expected theorem and its axiom closure with `CheckScoped`, replay proof dependencies with `leanchecker --fresh`, compare exact instruction and call-site bytes, and evaluate eight independent reference vectors. All seven checks found only `propext`, `Quot.sound` and `Classical.choice`. The build manifest and static extraction audit identify the linked inputs. The scoped proofs use the sealed model imports and the load association supplied at entry.
 
 - [ARM64 replay](../../tests/verification/replay_crypto_unacked_arm64_scoped.sh)
 - [x86-64 replay](../../tests/verification/replay_crypto_unacked_x86_64_scoped.sh)
@@ -51,3 +51,7 @@ Rebuild each architecture in a fresh directory with its independent Expected sou
 | Linked audit | `36c6d7dbeb1deea46b9db0d8f570d5d867ed646624ace2aba00ca4f27c8e33f4` |
 | Independent runtime fixture | `b5e663f852755e737959f711c5ca1431ed1c800764ac820454fa118a0c03105c` |
 | Seven linked bodies fixture log | `3d5928112e88768f8aa90b299e9b14dc152c0b38f0d72d57f0c8a1793a892a0b` |
+| ARM64 fresh replay transcript | `5d91827ebe78a3951d686a29ac935b49448dd9c88288816fc65dee4962f594dc` |
+| x86-64 fresh replay transcript | `c524c491fbd514a3d99f792401c99c0148384d3e6b470f0292c919ab61a5cdfb` |
+| RV64 fresh replay transcript | `bfd87ff6a8378ba5e7dc9fc559c866c27b9e992d4de08efca3725ff996320407` |
+| Seven-profile caller comparison transcript | `99bedbd0af609f30bff15a2fe0aee9abe576fc1d450487499c19b84115e20634` |
