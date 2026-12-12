@@ -144,6 +144,10 @@ quic_state_size(config, size) -> status
 - `QUIC_OK`: `size` holds the bytes.
 - `QUIC_INVALID_CONFIG`: The config breaks a rule of its type.
 
+### Caller must
+
+- Supply an independently accessible 192-byte config prefix, including for invalid config contents.
+
 ### Function does
 
 - Adds the fixed fields, the connection table, the stream table and the heap, at a multiple of 64.
@@ -155,7 +159,7 @@ quic_state_size(config, size) -> status
 
 ### Limits
 
-- Stack: 104 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 152 bytes on x86-64 (return address included), 144 bytes on ARM64 and 160 bytes on RISC-V, including the layout call.
 
 ### ABI
 
@@ -187,6 +191,10 @@ quic_init(config, state) -> status
 - `QUIC_INVALID_CONFIG`: The config breaks a rule of its type.
 - `QUIC_BUFFER_TOO_SMALL`: The size field of the state is below what `quic_state_size` gives.
 - `QUIC_INVALID_KEY`: A secp256k1 host key is 0 or not below the group order.
+
+### Caller must
+
+- Supply an independently accessible 192-byte config prefix, including for invalid config contents.
 
 ### Function does
 
@@ -272,40 +280,68 @@ quic_step(state, tick, events, scratch, actions, result) -> status
 
 ## Function `quic_layout`
 
-Checks a config and lays out its state.
+Checks the configuration and calculates the portable state layout.
 
 ### Signature
 
 ```
-quic_layout(config) -> (size, streams, heap)
+quic_layout(config, extents, layout) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `config` | input | [`Config`](#type-config) |
+| `config` | input | Unvalidated [`Config`](#type-config) prefix |
+| `extents` | input | Two little-endian u64 accessible lengths |
+| `layout` | output | Four little-endian u64 result words |
+
+### Returns
+
+- `QUIC_OK` publishes the layout.
+- `QUIC_BUFFER_TOO_SMALL` reports a layout extent below 32 bytes.
+- `QUIC_INVALID_CONFIG` reports a config extent below 192 bytes or a config that violates a field rule.
+
+### Caller must
+
+- Supply eight-byte aligned pointers and nonwrapping accessible regions.
+- Supply 16 readable bytes at `extents`. Word 0 gives the independently accessible config prefix length, and word 1 gives the writable layout length.
+- Keep the inputs stable and the writable range disjoint from both inputs, executable or constant memory, and the callee's live stack.
+- Treat both extent words and the validated numeric config fields as public. Key and seed bytes may be secret.
 
 ### Function does
 
-- Returns the state size, or 0 when the config breaks a rule.
-- Returns the offsets of the stream table and of the heap too.
+- Checks output capacity before reading config data and checks the accessible config extent before its first config read.
+- Checks the size field's lower bound of 192. Larger values advertise an extended config. This function only consumes the version 1 prefix.
+- Writes total state bytes at offset 0, the connection table offset at 8, the stream table offset at 16 and the heap offset at 24.
+- Starts the connection table at byte 1480, stores 2520 bytes per connection and 352 bytes per stream, and rounds the following heap offset up to a multiple of 64. The state ends after the heap.
+- Leaves the entire layout buffer unchanged on either nonzero status. On success, bytes from offset 32 onward remain unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Reads either key or seed bytes, or the pre-call contents of the output.
+- Retains a borrowed pointer, calls another function or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- The configured maxima put the total state size below 2^41 bytes.
+- Stack of its own is eight bytes on x86-64 for the return address and zero on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_layout`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- It returns three values: x0, x1, x2 on ARM64; rax, rdx, rcx on x86-64; a0, a1, a2 on RISC-V.
-- Argument order: `config`.
+- Convention: the core ABI for each ISA in ARCHITECTURE.md section 6.
+- Argument order: `config`, `extents`, `layout`.
+
+### Reference
+
+- [`Quic.Layout.evaluate`](../../lean/Reference/QuicLayout.lean) defines the validation, status and layout using the requirements and headers from asm-quic `c3ba146fb3891f5e8438655dad3038f0f37184d6` and ETHLIB `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` for byte order.
+
+### Proofs
+
+- The registered `equal` targets cover [x86-64](../../lean/Expected/QuicLayoutX86.lean), [ARM64](../../lean/Expected/QuicLayoutARM64.lean) and [RV64GC](../../lean/Expected/QuicLayoutRV.lean). [Development evidence](../formal/quic-layout.md) records the checked scope.
+
 
 ## Function `quic_check_addr`
 
@@ -2515,6 +2551,11 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 
 - Scenarios
   - File: [tests/runner/runner.c](../../tests/runner/runner.c): 12 scenarios; their digests must be equal on every ISA.
+
+- Layout capacity and field boundaries
+  - File: [assembly vectors](../../tests/verification/quic_layout_vectors.c) and [Lean vectors](../../tests/runner/lean/QuicLayoutVectors.lean).
+  - Expected results come from the configuration rules, fixed state and slot sizes, and heap alignment. The same 13,938 cases exercise both valid endpoint configurations, each config word and every extent pair up to the required input and output sizes.
+
 
 ## Results
 
