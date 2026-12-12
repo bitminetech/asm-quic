@@ -136,7 +136,7 @@ quic_stream_find(state, head, id, offset) -> status
 - Supply a state extent independently of its header. The stream table starts at the `ST_STREAM_OFF` word's value and holds `ST_STREAM_COUNT` slots of 352 bytes each, up to 1,048,576 slots. The table extent must fit before the heap within the accessible state. The entire state range must fit without address wrap.
 - Pass the `C_STREAM_HEAD` word of a live connection in that state. Each reachable index must name a live stream of that connection and generation, and its `S_NEXT` must name the next such stream or be `NONE`. No index may repeat.
 - Supply eight accessible bytes for each word argument. Keep the output disjoint from state, input words, code and the callee stack. Keep the inputs stable until return and grant exclusive access to the output for the call.
-- Treat the query, visited indices, compared IDs, table offset, buffer addresses and load coordinates as public. Keep other state bytes out of the invocation's disclosure and scheduling policy.
+- Treat the query, logical list order, stream indices and IDs, table offset, buffer addresses and load coordinates as public. Keep other state bytes out of invocation scheduling. The architectural trace discloses the visited prefix and whether it ends in a hit. The result discloses the first matching stream offset or the miss sentinel.
 
 ### Function does
 
@@ -164,6 +164,16 @@ quic_stream_find(state, head, id, offset) -> status
 
 The [Lean reference](../../lean/Reference/QuicStreamFind.lean) uses head-to-tail slot order from the requirements and the layout in `include/state.inc` at asm-quic `35110e52b78ecfe089486bb20cb53c03b159aa6b`. Connection-owned stream list layout and lookup are local requirements.
 
+### Proofs
+
+| Proof ID | Target profiles | Expected statements | Theorems |
+|---|---|---|---|
+| `equal` | Linux, Windows and macOS x86-64 | [x86-64](../../lean/Expected/QuicStreamFindX86.lean) | [`Quic.StreamFind.X86_64.linux_equal`, `windows_equal`, `macos_equal`](../../lean/Proofs/QuicStreamFindX86Equal.lean) |
+| `equal` | Linux, Windows and macOS ARM64 | [ARM64](../../lean/Expected/QuicStreamFindARM64.lean) | [`Quic.StreamFind.ARM64.linux_equal`, `windows_equal`, `macos_equal`](../../lean/Proofs/QuicStreamFindARM64Equal.lean) |
+| `equal` | Linux RV64GC | [RISC-V](../../lean/Expected/QuicStreamFindRISCV64.lean) | [`Quic.StreamFind.RISCV64.linux_equal`](../../lean/Proofs/QuicStreamFindRISCV64Equal.lean) |
+
+The [common statement](../../lean/Expected/QuicStreamFindContract.lean) compares complete executions with the reference and specifies the output, frame, memory accesses, retirement bound and modeled timing. Its timing claim uses fixed public execution history and the platform's value-independent cost contract for the reached instruction and ordinary RAM access classes. The caller supplies the documented public data classification, extents and ownership. The loader supplies the sealed callable image, slide, permissions and continuation. The Linux RV64 environment supplies ordinary translated RAM, stable code and inputs, and physical output separation across mapping synonyms. The baseline concerns the leaf once entered. The inbound audit checks the enclosing code's direct targets and output-load continuation encodings.
+
 ### Validation
 
 The reference fixtures passed all 35,904 queries on Lean 4.29.1. The same expected words passed against the Linux x86-64, ARM64 and RISC-V runners and the macOS ARM64 runner. The fixtures exercise empty lists, hits throughout a sparse chain, misses, large slot indices, the all-ones ID, and output and state canaries.
@@ -180,9 +190,22 @@ The linked images were built from `c591fbfce4374fafb104c038be41f6720666699b`. Th
 | windows-arm64 | `fdfda40d1cf2dfee1bb3a17280599488d3c6ae4b10617b444510443c77de45e4` | 64 |
 | windows-x86_64 | `ec7e88a7c73c3888a1003be1c79250b26da991d95956fc6ed9d8f975601498ca` | 51 |
 
-The [reference proofs](../../lean/Proofs/QuicStreamFindReference.lean) establish the decreasing rank, first-match result and slot word bounds. The [path bounds](../../lean/Proofs/QuicStreamFindBounds.lean) establish the reference schedule's retirement bound and the [linked branch checks](../../lean/Proofs/QuicStreamFindLinkedCalls.lean) check the recorded branch and direct call encodings. The [x86-64 sequence proof](../../lean/Proofs/QuicStreamFindX86Loop.lean) uses pinned x86lean semantics to establish reference output, memory update, status, stack return and saved general-purpose registers. The [fetch proof](../../lean/Proofs/QuicStreamFindX86Fetch.lean) connects those steps to the loaded bytes. The x86-64 sequence theorem also establishes the exact retired instruction and word access sequences and the retirement bound. The [ARM64 sequence proof](../../lean/Proofs/QuicStreamFindARM64Loop.lean) establishes the reference output, memory update, status and stack return under the pinned ARM64 model, whose [decoder proof](../../lean/Proofs/QuicStreamFindARM64Steps.lean) checks all sixteen linked instructions. The [ARM64 fetch proof](../../lean/Proofs/QuicStreamFindARM64Fetch.lean) connects the execution to the loaded bytes and establishes the exact retired instruction and word access sequences and the retirement bound. The shared path bounds establish that the expected word addresses fit the declared regions. The [RV64 execution proof](../../lean/Proofs/QuicStreamFindRISCV64Loop.lean) uses the pinned Sail fetch and execution model to establish the exact retired instruction sequence, reference output, status, return and ordinary RAM update. The [RV64 decoder proof](../../lean/Proofs/QuicStreamFindRISCV64Decode.lean) checks all sixteen linked instructions. Section 8 `equal` is pending for all profiles.
+The [list proof](../../lean/Proofs/QuicStreamFindReference.lean) establishes the decreasing rank and first-match result. The [footprint proof](../../lean/Proofs/QuicStreamFindContract.lean) bounds instruction fetches and data accesses. The [linked branch checks](../../lean/Proofs/QuicStreamFindLinkedCalls.lean) decode the direct call and branch destinations. Each ISA proof uses the [pinned instruction models](../models/isa.md) and checks every retired instruction, the input and output accesses, status, the eight-byte update, the preserved register state, and the return to the supplied continuation.
 
-The independent reference archive is `trusted/stream-find-reference-952c4d3/source.tar` (SHA-256 `7ee216e557b10cdbbbc290e70a1c6136f513f8be9d54092a5d6110fcd290ba6d`). The candidate-free image and reference closure is `trusted/stream-find-images-096ba65/source.tar` (SHA-256 `0d0256591f7e473d1225927d20cd21bc9061b63b1ed0bbcd7ee5878d20717423`). The linked audit is `integration/quic-stream-find-linked-c591fbf.json` (SHA-256 `905c02d6ff50b6629916383646eaa9e2224d73c48f25d51aa0c92ca5a67b6b81`). The Lean fixture log is `quic-stream-find-agent/reference-vectors-c591fbf.log` (SHA-256 `07e2e9a06dc9930554315ab8dac1689770c21497cd86fee438484c83d85d60e6`). The fresh replay for the initial x86-64 and ARM64 sequence and RV64 decode proofs is `quic-stream-find-agent/sealed-replay-a61f8491.log` (SHA-256 `f120f279cfba2bb188b3851b56cf9b9a8cf91cb0b0c43c325a19d6aabdb75586`). These paths are relative to the remote validation directory `~/asm-quic-fv-01a25fb2`.
+The following archives and replay logs are relative to the remote validation directory `~/asm-quic-fv-01a25fb2`. Each equality replay checked the theorem against the independent expected closure in Lean 4.29.1, found only `propext`, `Classical.choice` and `Quot.sound`, and passed fresh kernel replay. Validation ran manually on the approved host.
+
+| Receipt | Path | SHA-256 |
+|---|---|---|
+| Frozen reference | `trusted/stream-find-reference-952c4d3/source.tar` | `7ee216e557b10cdbbbc290e70a1c6136f513f8be9d54092a5d6110fcd290ba6d` |
+| Linked call and image audit | `integration/quic-stream-find-linked-c591fbf.json` | `905c02d6ff50b6629916383646eaa9e2224d73c48f25d51aa0c92ca5a67b6b81` |
+| Runner manifest | `trusted/artifacts-c591fbf/runners.json` | `0fb3827de69e116ee557cda3cc3660f0a2eeac3e34103f43e0cc3cb30266af9f` |
+| Lean reference fixture | `quic-stream-find-agent/reference-vectors-c591fbf.log` | `07e2e9a06dc9930554315ab8dac1689770c21497cd86fee438484c83d85d60e6` |
+| x86-64 expected closure | `trusted/stream-find-x86-equal-29fed11/source.tar` | `2cd42db4d40a81008a49633d13b274f2bda5e9d99b1e12458b7b3434de79b921` |
+| x86-64 equality replay | `quic-stream-find-agent/sealed-x86-equal-64bbe2ba.log` | `0e1e0b760106876572ddc1b00fa849726286899a26e1c3f6e820acde72451d72` |
+| ARM64 expected closure | `trusted/stream-find-arm-equal-10548af/source.tar` | `188188e49d74e0648ba94f61906cbbea977c2a355e15fd86cde667327b86aa8b` |
+| ARM64 equality replay | `quic-stream-find-agent/sealed-arm-equal-aac0a793.log` | `ef64fd5b8e013ba28fd3a5cf5d15826a98b8a963ff8357020a075ae51e10638f` |
+| RV64 expected closure | `trusted/stream-find-rv-equal-c51c38d/source.tar` | `e0a382d1f9b2076a2eeebd8389c8bb3f6debd32df2552e33b49972ead4b4c920` |
+| RV64 equality replay | `quic-stream-find-agent/sealed-rv-equal-d6b8eb04.log` | `7f6223812cf1d236d47be7dd48741aca31c2dc457ca9ef017497cdf4f450865f` |
 
 ## Function `quic_assign_ids`
 
