@@ -137,9 +137,8 @@ private theorem fetchAt (c : Context) {s : RAMMachine} (i : Nat) (hi : i ∈ off
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base i)) :
     (fetch ()).run s = .ok (if isRVC (halfword i) then .F_RVC (halfword i)
       else .F_Base (highHalf c.map c.p.base i ++ halfword i)) s := by
-  obtain ⟨word, low, upper⟩ := c.codeScope i hi
-  exact fetch_from_initial_frame c.platform frame _ _ _ word low upper
-    (c.code i hi) c.misa pc (c.codeAligned i hi)
+  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame c.misa)
+    (initialFetchGranules_to_fetchGranules (c.fetch s frame i hi))
 
 private theorem landingDisabled (c : Context) {s : RAMMachine}
     (frame : ProtectedFrame c.footprint c.p.entry s) :
@@ -152,24 +151,25 @@ private theorem alignedOffset (pointer : Address) (a : Nat) (p : pointer.toNat %
 
 private theorem readMapped (c : Context) {s : RAMMachine} (reg : regidx)
     (pointer immediate a : Address) (address : pointer + immediate = a)
-    (which : a = c.p.sentPtr ∨ a = c.p.sizePtr ∨
-      a = c.p.cc + recoveryOffset ∨ a = c.p.cc + windowOffset ∨ a = c.p.cc + thresholdOffset)
+    (which : ReadAddress c.p a)
     (aligned : a.toNat % 8 = 0)
     (frame : ProtectedFrame c.footprint c.p.entry s)
+    (memory : s.mem = c.p.entry.mem)
     (source : (rX_bits reg).run s = .ok pointer s) :
     (vmem_read reg immediate 8 (.Load .Data) false false false).run s =
       .ok (.Ok (mappedBytes c.map a 8)) s := by
   obtain ⟨status, atStatus, mprv⟩ := c.mstatus
-  obtain ⟨mode, entryMode⟩ := c.mode
+  obtain ⟨mode, modeRun⟩ := c.mode s frame.1
   have atStatus' : s.regs.get? .mstatus = some status :=
     (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans c.privilege
-  have ram := c.platform.transport _ _ _ _ _ frame.1 frame.2 (c.readScope a which) (c.readable a which)
-  have unm := c.platform.transformLoad _ _ _ frame.1 (c.unmasked a which)
+  have grant := c.load s frame a which (fun _ _ => by rw [memory])
+  have ram : OrdinaryRead c.map s a 8 (.Load .Data) :=
+    ⟨c.physicalRead a, grant.translated, grant.data⟩
+  have unm := grant.unmasked
   rw [← address] at ram unm aligned
-  have read := registerWordRead reg source unm status mode atStatus' mprv user
-    (c.platform.userMode _ _ _ frame.1 entryMode) ram aligned
+  have read := registerWordRead reg source unm status mode atStatus' mprv user modeRun ram aligned
   rwa [address] at read
 
 private theorem patchRegs (s : RAMMachine) (ptr value : Address) :
@@ -458,6 +458,7 @@ private theorem wordNe (a b : Word) : (a != b) = decide (a ≠ b) :=
 
 
 private theorem exec0 (c : Context) (s : RAMMachine) (frame : Frame c s)
+    (memory : s.mem = c.p.entry.mem)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base 0))
     (pointer : s.regs.get? .x11 = some c.p.sentPtr) :
     Fetched c.p.base s [readAt c 0 (c.p.sentPtr)] (straight c 0 s .x11 (sentWord c)) := by
@@ -473,10 +474,11 @@ private theorem exec0 (c : Context) (s : RAMMachine) (frame : Frame c s)
     apply executeLoad
     · exact readMapped c (r 11) c.p.sentPtr 0 (c.p.sentPtr)
         (by simp [recoveryOffset, windowOffset, thresholdOffset]) (Or.inl rfl)
-        (c.sentExtent.1) (stageFrame frame 0).1 source
+        (c.sentExtent.1) (stageFrame frame 0).1 memory source
     · rfl
 
 private theorem exec4 (c : Context) (s : RAMMachine) (frame : Frame c s)
+    (memory : s.mem = c.p.entry.mem)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base 4))
     (pointer : s.regs.get? .x10 = some c.p.cc) :
     Fetched c.p.base s [readAt c 4 (c.p.cc + recoveryOffset)] (straight c 4 s .x13 ((before c).recovery)) := by
@@ -492,10 +494,11 @@ private theorem exec4 (c : Context) (s : RAMMachine) (frame : Frame c s)
     apply executeLoad
     · exact readMapped c (r 10) c.p.cc 16 (c.p.cc + recoveryOffset)
         (by simp [recoveryOffset, windowOffset, thresholdOffset]) (Or.inr (Or.inr (Or.inl rfl)))
-        (alignedOffset _ 16 c.stateExtent.1 (by decide)) (stageFrame frame 4).1 source
+        (alignedOffset _ 16 c.stateExtent.1 (by decide)) (stageFrame frame 4).1 memory source
     · rfl
 
 private theorem exec12 (c : Context) (s : RAMMachine) (frame : Frame c s)
+    (memory : s.mem = c.p.entry.mem)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base 12))
     (pointer : s.regs.get? .x12 = some c.p.sizePtr) :
     Fetched c.p.base s [readAt c 12 (c.p.sizePtr)] (straight c 12 s .x12 (ackedSize c)) := by
@@ -511,10 +514,11 @@ private theorem exec12 (c : Context) (s : RAMMachine) (frame : Frame c s)
     apply executeLoad
     · exact readMapped c (r 12) c.p.sizePtr 0 (c.p.sizePtr)
         (by simp [recoveryOffset, windowOffset, thresholdOffset]) (Or.inr (Or.inl rfl))
-        (c.sizeExtent.1) (stageFrame frame 12).1 source
+        (c.sizeExtent.1) (stageFrame frame 12).1 memory source
     · rfl
 
 private theorem exec16 (c : Context) (s : RAMMachine) (frame : Frame c s)
+    (memory : s.mem = c.p.entry.mem)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base 16))
     (pointer : s.regs.get? .x10 = some c.p.cc) :
     Fetched c.p.base s [readAt c 16 (c.p.cc + windowOffset)] (straight c 16 s .x13 ((before c).window)) := by
@@ -530,10 +534,11 @@ private theorem exec16 (c : Context) (s : RAMMachine) (frame : Frame c s)
     apply executeLoad
     · exact readMapped c (r 10) c.p.cc 0 (c.p.cc + windowOffset)
         (by simp [recoveryOffset, windowOffset, thresholdOffset]) (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
-        (alignedOffset _ 0 c.stateExtent.1 (by decide)) (stageFrame frame 16).1 source
+        (alignedOffset _ 0 c.stateExtent.1 (by decide)) (stageFrame frame 16).1 memory source
     · rfl
 
 private theorem exec20 (c : Context) (s : RAMMachine) (frame : Frame c s)
+    (memory : s.mem = c.p.entry.mem)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base 20))
     (pointer : s.regs.get? .x10 = some c.p.cc) :
     Fetched c.p.base s [readAt c 20 (c.p.cc + thresholdOffset)] (straight c 20 s .x14 ((before c).threshold)) := by
@@ -549,7 +554,7 @@ private theorem exec20 (c : Context) (s : RAMMachine) (frame : Frame c s)
     apply executeLoad
     · exact readMapped c (r 10) c.p.cc 8 (c.p.cc + thresholdOffset)
         (by simp [recoveryOffset, windowOffset, thresholdOffset]) (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
-        (alignedOffset _ 8 c.stateExtent.1 (by decide)) (stageFrame frame 20).1 source
+        (alignedOffset _ 8 c.stateExtent.1 (by decide)) (stageFrame frame 20).1 memory source
     · rfl
 
 private theorem exec32 (c : Context) (s : RAMMachine) (frame : Frame c s)
@@ -1149,8 +1154,8 @@ private theorem execBoot (c : Context) :
   have e0 : s.regs.get? .PC = some (relativeAddress c.p.base 0) := by simpa [relativeAddress] using c.pc
   have aF : Frame c a := keptStraight (initialFrame c) 0 .x11 _
   have bF : Frame c b := keptStraight aF 4 .x13 _
-  have h0 := exec0 c s (initialFrame c) e0 c.sent
-  have h4 := exec4 c a aF (straightPC _ _ _ _ _)
+  have h0 := exec0 c s (initialFrame c) rfl e0 c.sent
+  have h4 := exec4 c a aF rfl (straightPC _ _ _ _ _)
     (by simpa (config := {decide := true}) only [a, straightSame] using c.cc)
   have h8 := exec8 c b bF (straightPC _ _ _ _ _) (before c).recovery (sentWord c)
     (straightOwn _ _ _ _ _ (by decide))
@@ -1169,7 +1174,7 @@ private theorem execBoot (c : Context) :
     rfl
 
 private theorem execGrowth (c : Context) (s : RAMMachine)
-    (frame : Frame c s) (pc : s.regs.get? .PC = some (relativeAddress c.p.base 12))
+    (memory : s.mem = c.p.entry.mem) (frame : Frame c s) (pc : s.regs.get? .PC = some (relativeAddress c.p.base 12))
     (cc : s.regs.get? .x10 = some c.p.cc) (ptr : s.regs.get? .x12 = some c.p.sizePtr) :
     ∃ t, Fetched c.p.base s [readAt c 12 c.p.sizePtr, readAt c 16 (c.p.cc + windowOffset),
       readAt c 20 (c.p.cc + thresholdOffset), pureAt c 24] t ∧
@@ -1184,10 +1189,10 @@ private theorem execGrowth (c : Context) (s : RAMMachine)
   have aF : Frame c a := keptStraight frame 12 .x12 _
   have bF : Frame c b := keptStraight aF 16 .x13 _
   have vF : Frame c v := keptStraight bF 20 .x14 _
-  have h12 := exec12 c s frame pc ptr
-  have h16 := exec16 c a aF (straightPC _ _ _ _ _)
+  have h12 := exec12 c s frame memory pc ptr
+  have h16 := exec16 c a aF memory (straightPC _ _ _ _ _)
     (by simpa (config := {decide := true}) only [a, straightSame] using cc)
-  have h20 := exec20 c b bF (straightPC _ _ _ _ _)
+  have h20 := exec20 c b bF memory (straightPC _ _ _ _ _)
     (by simpa (config := {decide := true}) only [b, a, straightSame] using cc)
   have h24 := exec24 c v vF (straightPC _ _ _ _ _) (before c).window (before c).threshold
     (by simp (config := {decide := true}) only [v, b, straightSame, straightOwn])
@@ -1302,7 +1307,7 @@ private theorem writeMapped (c : Context) (s : RAMMachine) (frame : Frame c s)
       .ok (.Retire_Success ()) (patchWord s c.physicalWindow value) := by
   have rp : (rX_bits (r 10)).run s = .ok c.p.cc s := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 _ p]
-  have lease := c.wordPlatform.transport c.p.entry s _ _ frame.1 c.writable
+  have lease := c.store s frame.1
   have unm := lease.unmasked
   have aligned : (c.p.cc + windowOffset).toNat % 8 = 0 := alignedOffset _ 0 c.stateExtent.1 (by decide)
   have writes := virtualWordWrite lease aligned value
@@ -1490,7 +1495,7 @@ private theorem riscvContract : Contract := by
   obtain ⟨boot, bootPath, bootPC, bootCC, bootSize, bootFrame, bootMem⟩ := execBoot c
   by_cases epoch : outsideRecovery (before c) (sentWord c)
   · obtain ⟨input, inputPath, inputPC, inputCC, inputNum, inputDiv, inputFrame, inputMem⟩ :=
-      execGrowth c boot bootFrame (by simpa only [if_pos epoch] using bootPC) bootCC bootSize
+      execGrowth c boot bootMem bootFrame (by simpa only [if_pos epoch] using bootPC) bootCC bootSize
     have head := joined (c := c) bootPath inputPath
     have memory := inputMem.trans bootMem
     by_cases avoid : avoidance (before c)
@@ -1576,7 +1581,22 @@ private theorem riscvContract : Contract := by
 theorem quic_cc_acked.equal : Expected := by
   constructor <;> exact riscvContract
 
+/-- A committed update with a different destination byte retires all the way
+to the caller and changes that physical byte. -/
+theorem quic_cc_acked.mutates_window (c : Context) (i : Nat) (byte : i < 8)
+    (commit : updatesWindow (before c) (sentWord c) (ackedSize c) = true)
+    (changed : c.p.entry.mem[(c.physicalWindow + BitVec.ofNat 64 i).toNat]? ≠
+      some (((transition (before c) (sentWord c) (ackedSize c)).state.window >>> (8 * i)).setWidth 8)) :
+    ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ NormalReturn c t ∧
+      ¬ WordUnchanged c.p.entry t c.physicalWindow := by
+  obtain ⟨t, path, memory, returned, _⟩ := riscvContract c
+  refine ⟨t, path, returned, fun same => changed ?_⟩
+  have unchanged := same i byte
+  rw [memory] at unchanged
+  simpa only [referenceMemory, commit, if_true, patchWord_byte _ _ _ _ byte] using unchanged.symm
+
 #print axioms quic_cc_acked.equal
+#print axioms quic_cc_acked.mutates_window
 
 /-- The full generated dispatcher reduces to these handlers at every index
 in the independently decoded linked image. This check is separate from the

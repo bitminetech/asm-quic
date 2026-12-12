@@ -111,9 +111,9 @@ private theorem fetched (c : Context) (s after : RAMMachine) (off : Nat) (next :
     (dest : after.regs.get? .nextPC = some next) {u : RAMMachine} {trace : List TraceEvent}
     (tail : Fetched c.base (put after .PC next) trace u) :
     Fetched c.base s (ev :: trace) u := by
-  obtain ⟨word, low, upper⟩ := c.gateScope off hi
-  have loaded := fetch_from_initial_frame c.body.platform frame _ _ _ word low upper
-    (c.gateImage off hi) (originalMisa c) pc (c.gateAligned off hi)
+  have loaded := fetch_from_mapping _ _ _ pc (c.gateAligned off hi)
+    (zca_of_frame frame (originalMisa c))
+    (initialFetchGranules_to_fetchGranules (c.fetch s frame off hi))
   simp only [full, Bool.false_eq_true, if_false] at loaded
   have decoded := decodeAt s off hi (landingDisabled c frame)
   have advance : relativeAddress c.base (off + 4) = relativeAddress c.base off + 4#64 := by
@@ -123,22 +123,24 @@ private theorem fetched (c : Context) (s after : RAMMachine) (off : Nat) (next :
 
 private theorem readMapped (c : Context) (s : RAMMachine)
     (frame : ProtectedFrame c.body.footprint c.entry s)
+    (memory : s.mem = c.entry.mem)
     (source : (rX_bits (r 13)).run s = .ok c.flagPtr s) :
     (vmem_read (r 13) 0 8 (.Load .Data) false false false).run s =
       .ok (.Ok (underused c)) s := by
   obtain ⟨status, atStatus, mprv⟩ := c.body.mstatus
-  obtain ⟨mode, entryMode⟩ := c.body.mode
   have total := frame_trans (bodyFrame c) frame
+  obtain ⟨mode, modeRun⟩ := c.body.mode s total.1
   have atStatus' : s.regs.get? .mstatus = some status :=
     (total.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (total.1 .cur_privilege (by simp [ScratchRegister])).symm.trans c.body.privilege
-  have ram := c.body.platform.transport _ _ _ _ _ frame.1 frame.2 c.readScope c.readable
-  have unm := c.body.platform.transformLoad _ _ _ frame.1 c.unmasked
+  have grant := c.load s frame (fun _ _ => by rw [memory])
+  have ram : OrdinaryRead c.body.map s c.flagPtr 8 (.Load .Data) :=
+    ⟨c.physicalFlag, grant.translated, grant.data⟩
+  have unm := grant.unmasked
   have equal : c.flagPtr + 0#64 = c.flagPtr := BitVec.add_zero _
   rw [← equal] at ram unm
-  have read := registerWordRead (r 13) source unm status mode atStatus' mprv user
-    (c.body.platform.userMode _ _ _ total.1 entryMode) ram
+  have read := registerWordRead (r 13) source unm status mode atStatus' mprv user modeRun ram
     (show (c.flagPtr + 0#64).toNat % 8 = 0 by simpa only [equal] using c.flagExtent.1)
   simpa only [equal, underused] using read
 
@@ -170,7 +172,7 @@ private theorem loadFlag (c : Context) {u : RAMMachine} {trace : List TraceEvent
     simp [observeGate, c.pc, c.flagReg]
   exact fetched c c.entry (put s .x13 (underused c)) 0 _ (by decide)
     (initialFrame c) pc (by decide +kernel) event
-    (executeLoad s _ _ (readMapped c s (stageFrame c 0 (initialFrame c)) source) rfl)
+    (executeLoad s _ _ (readMapped c s (stageFrame c 0 (initialFrame c)) rfl source) rfl)
     ((read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)) tail
 
 private def stopped (c : Context) : RAMMachine :=
