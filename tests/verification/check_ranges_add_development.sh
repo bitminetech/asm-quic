@@ -167,21 +167,20 @@ import re
 import sys
 
 allowed = {"propext", "Quot.sound", "Classical.choice"}
-lines = open(sys.argv[1]).readlines()
-assert any("depends on axioms" in line for line in lines)
-for line in lines:
-    match = re.search(r"depends on axioms: \[([^]]*)\]", line)
-    if match:
-        axioms = {item.strip() for item in match[1].split(",")}
-        if axioms - allowed:
-            raise SystemExit(line)
+audit = open(sys.argv[1]).read()
+matches = re.findall(r"depends on axioms: \[([^]]*)\]", audit)
+assert matches
+for match in matches:
+    axioms = {item.strip() for item in match.split(",") if item.strip()}
+    if axioms - allowed:
+        raise SystemExit("Unexpected axioms: " + ", ".join(sorted(axioms - allowed)))
 PYTHON
 if [[ "$isa" == arm64 || "$isa" == x86_64 ]]; then
   case "$isa" in
     arm64) candidate=QuicRangesAddARM64Public ;;
     x86_64) candidate=QuicRangesAddX86Equal ;;
   esac
-  checker="$trusted/$cache/verifier/tests/runner/lean/CheckScoped.lean"
+  checker="$trusted/put24-arm64-f237434/verifier/tests/runner/lean/CheckScoped.lean"
   cmp "$repo/tests/runner/lean/CheckScoped.lean" "$checker"
   for registration in linux:Linux windows:Windows macos:Macos; do
     lean --trust=0 -s 262144 --run "$checker" \

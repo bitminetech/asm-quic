@@ -305,7 +305,12 @@ theorem widen_full_loss (base cont : Val) (s : Cpu)
       Cpu.getReg, Cpu.setFlags, Cpu.setRip, Value.writeView, Regs.get, Regs.set, Value.trunc,
       Size.mask, p224, Flags.addResult, Value.trunc]
     have inc (w : Val) : ((w &&& 4294967295#64) + 1#64) &&& 4294967295#64 &&& 4294967295#64 =
-        BitVec.setWidth 64 (BitVec.setWidth 32 w + 1#32) := by bv_decide
+        BitVec.setWidth 64 (BitVec.setWidth 32 w + 1#32) := by
+      apply BitVec.eq_of_toNat_eq
+      have mask (n : Nat) : n &&& 4294967295 = n % 4294967296 :=
+        Nat.and_two_pow_sub_one_eq_mod n 32
+      simp only [BitVec.toNat_and, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.reduceToNat, mask]
+      omega
     exact inc _
   have live224 : p224.ms = none := live222
   have mem222 : p222.mem = s.mem := by simp [p222, Cpu.undefBit, p218, p215, p211, p207, p204, p200, p196, p193]
