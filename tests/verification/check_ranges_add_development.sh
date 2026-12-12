@@ -34,8 +34,14 @@ case "$isa" in
     cache=put24-x86-3a1ce9d
     profiles=(linux windows macos)
     target_modules=()
-    proofs=(QuicRangesAddX86Bytes QuicRangesAddX86Fetch QuicRangesAddX86Invalid QuicRangesAddX86FullAck)
-    audit=(X86_64.image_decodes X86_64.fetched_return X86_64.fetched_rejection X86_64.unsupported_capacity_return X86_64.validation_entry X86_64.scan_entry X86_64.scan_prefix X86_64.scan_stop X86_64.classify_candidate X86_64.registered_invalid X86_64.registered_full_ack X86_64.append_without_shift X86_64.finalize_success X86_64.readWord_machine X86_64.requestAt_machine X86_64.entryAt_machine X86_64.count_machine X86_64.active_machine X86_64.writeWord_machine)
+    proofs=(
+      QuicRangesAddBaseline
+      QuicRangesAddX86Bytes QuicRangesAddX86Fetch QuicRangesAddX86PublicBytes QuicRangesAddX86Data
+      QuicRangesAddX86TraceSafety QuicRangesAddX86Invalid QuicRangesAddX86FullAck QuicRangesAddX86Append
+      QuicRangesAddX86Insert QuicRangesAddX86Coalesce QuicRangesAddX86Overlap QuicRangesAddX86Loss
+      QuicRangesAddX86Run QuicRangesAddX86InvalidTrace QuicRangesAddX86TailSafety QuicRangesAddX86Equal
+    )
+    audit=(X86_64.image_decodes X86_64.fetched_return X86_64.fetched_rejection X86_64.unsupported_capacity_return X86_64.validation_entry X86_64.scan_entry X86_64.scan_prefix X86_64.scan_stop X86_64.classify_candidate X86_64.registered_invalid X86_64.registered_full_ack X86_64.append_without_shift X86_64.finalize_success X86_64.readWord_machine X86_64.requestAt_machine X86_64.entryAt_machine X86_64.count_machine X86_64.active_machine X86_64.writeWord_machine X86_64.registered_execution X86_64.registered_fetch_safe X86_64.registered_canonical X86_64.registered_paired X86_64.linux_equal X86_64.windows_equal X86_64.macos_equal)
     ;;
   riscv64)
     suffix=RISCV64
@@ -170,14 +176,18 @@ for line in lines:
         if axioms - allowed:
             raise SystemExit(line)
 PYTHON
-if [[ "$isa" == arm64 ]]; then
+if [[ "$isa" == arm64 || "$isa" == x86_64 ]]; then
+  case "$isa" in
+    arm64) candidate=QuicRangesAddARM64Public ;;
+    x86_64) candidate=QuicRangesAddX86Equal ;;
+  esac
   checker="$trusted/$cache/verifier/tests/runner/lean/CheckScoped.lean"
   cmp "$repo/tests/runner/lean/CheckScoped.lean" "$checker"
   for registration in linux:Linux windows:Windows macos:Macos; do
     lean --trust=0 -s 262144 --run "$checker" \
-      Proofs.QuicRangesAddARM64Public Expected.QuicRangesAddARM64 \
-      "Quic.RangesAdd.ARM64.${registration%:*}_equal" \
-      "Quic.RangesAdd.ARM64.${registration#*:}Expected"
+      "Proofs.$candidate" "Expected.QuicRangesAdd$suffix" \
+      "Quic.RangesAdd.$suffix.${registration%:*}_equal" \
+      "Quic.RangesAdd.$suffix.${registration#*:}Expected"
   done
 fi
 leanchecker --fresh Audit
