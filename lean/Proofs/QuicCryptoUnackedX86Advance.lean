@@ -14,7 +14,7 @@ def recordAdvanceTrace (base : Address) : List Access :=
 private theorem allOnes (v : Val) : v &&& 18446744073709551615#64 = v :=
   BitVec.and_allOnes
 
-private theorem addImmEffect (s : Cpu) (d : GPR) (v : Val) (n : Nat) (live : s.ms = none) :
+theorem addImmEffect (s : Cpu) (d : GPR) (v : Val) (n : Nat) (live : s.ms = none) :
     step ⟨.bin .add .q (.reg d) (.imm v), n⟩ s = addAt s d v (address s.rip n) := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.getReg, Cpu.setFlags, Cpu.setRip,

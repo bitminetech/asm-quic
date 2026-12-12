@@ -66,7 +66,8 @@ theorem setupBody {os : OS} {l : Load os.profile} {s : Guest} (h : Loaded os l s
       Ready l.actualEntry (returnPC l) t ∧
       t.rip = site l.actualEntry (if s.layout.count = 0 then 40 else 9) ∧
       t.mem = a.mem ∧ t.regs.rax = s.layout.conn ∧ t.regs.r8 = s.layout.space.toBitVec.setWidth 64 ∧
-      t.regs.r9 = s.sent.toBitVec ∧ t.regs.r10 = BitVec.ofNat 64 s.layout.count ∧ controlled a t := by
+      t.regs.r9 = s.sent.toBitVec ∧ t.regs.r10 = BitVec.ofNat 64 s.layout.count ∧
+      t.regs.rdi = a.regs.rdi ∧ controlled a t := by
   let base := l.actualEntry
   let stop := returnPC l
   let b := s.layout
@@ -180,11 +181,12 @@ theorem setupBody {os : OS} {l : Load os.profile} {s : Guest} (h : Loaded os l s
         Cpu.setRipChecked, canonical, Cpu.setRip, t]
       split <;> rfl
   refine ⟨t, e1.append (e2.append (e3.append (e4.append e5))), ⟨rq.loaded, rq.live, rq.apart⟩,
-    rfl, qMem, ?_, ?_, ?_, ?_, ?_⟩
+    rfl, qMem, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · simp [t, qRegs, w, set, v, uReg, Regs.set, conn]
   · simp [t, qRegs, w, set, v, uReg, Regs.set, space]
   · simp [t, qRegs, w, set, v, Regs.set]
   · simp [t, qRegs, w, set, Regs.set, b]
+  · simp [t, qRegs, w, set, v, uReg, Regs.set]
   · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
     · simp [t, qRegs, w, set, v, uReg, Regs.set]
     · simp [t, qRegs, w, set, v, uReg, Regs.set]

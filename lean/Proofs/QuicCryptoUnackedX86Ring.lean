@@ -20,14 +20,18 @@ def addAt (s : Cpu) (dst : GPR) (rhs pc : Val) : Cpu :=
 
 def shifted (s : Cpu) (kind : ShiftKind) (dst : GPR) (count : Nat) (pc : Address) : Cpu :=
   let a := s.regs.get dst
-  let (cf, s) := s.undefBit
-  let (ofl, s) := s.undefBit
-  let (af, s) := s.undefBit
+  let (cf, o1) := s.oracle.draw
+  let (ofl, o2) := o1.draw
+  let (af, o3) := o2.draw
   let v := match kind with
     | .shl => a <<< count
     | .shr => a >>> count
     | .sar => Value.sar .q a count
-  set (flagsAt s (Flags.shiftFlags kind .q a v count cf ofl af s.flags) pc) dst v pc
+  {s with
+    regs := s.regs.set dst v
+    flags := Flags.shiftFlags kind .q a v count cf ofl af s.flags
+    oracle := o3
+    rip := pc}
 
 theorem addEffect (s : Cpu) (dst src : GPR) (n : Nat) (live : s.ms = none) :
     step ⟨.bin .add .q (.reg dst) (.reg src), n⟩ s =
@@ -43,7 +47,7 @@ theorem shiftEffect (s : Cpu) (kind : ShiftKind) (dst : GPR) (count : BitVec 8) 
   cases kind <;>
     simp [shifted, set, flagsAt, step, Cpu.stopped, live, Op.lockIllegal, nonzero,
       Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.getReg, Cpu.setFlags, Cpu.setRip,
-      Value.writeView, Value.trunc, Size.mask, allOnes, address]
+      Value.writeView, Value.trunc, Size.mask, allOnes, address, Cpu.undefBit]
 
 theorem stepLoad {base stop : Address} {s : Cpu} {i : Nat} (hi : i < offsets.length)
     (dst src : GPR) (disp : Val) (n : Nat)

@@ -135,4 +135,61 @@ theorem keepControlled {s t : Cpu} {changed : List GPR} (keep : Kept s t changed
     h0.elim b fun h1 => h1.elim c fun h2 => h2.elim d fun h3 =>
     h3.elim e fun h4 => h4.elim f fun h5 => h5.elim g fun h6 => h6.elim h i
 
+
+theorem memoryByte (s : Cpu) (base : GPR) (disp : Val) (pc : Val) :
+    s.readOperand .b pc (.mem {base := some base, disp := disp}) =
+      (s.mem.read (s.regs.get base + disp)).setWidth 64 := by
+  simp [Cpu.readOperand, Cpu.readMem, Mem.readSize, Mem.readN, Size.bytes,
+    Ea.addr, Ea.offset, Value.trunc, Size.mask]
+
+theorem trimByte (v : BitVec 64) : v &&& 255#64 = (v.setWidth 8).setWidth 64 := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_and, BitVec.toNat_setWidth]
+  change v.toNat &&& (2^8-1) = v.toNat % 2^8 % 2^64
+  rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (by omega : v.toNat % 2^8 < 2^64)]
+
+theorem compareByteZero (a b : BitVec 8) (f : Flags) :
+    (Flags.sub .b (a.setWidth 64) (b.setWidth 64) f).zf = (a == b) := by
+  apply Bool.eq_iff_iff.mpr
+  simp only [Flags.sub, Flags.fromResult, Value.isZero, Flags.subResult, Value.trunc,
+    Size.mask, beq_iff_eq, trimByte]
+  rw [BitVec.toNat_eq, BitVec.toNat_eq (x := a)]
+  change ((a.setWidth 64 - b.setWidth 64) &&& 255#64 &&& 255#64).toNat =
+    (0#64).toNat ↔ a.toNat = b.toNat
+  simp only [trimByte, BitVec.toNat_setWidth, BitVec.toNat_sub, BitVec.toNat_ofNat]
+  have ar := a.isLt
+  have br := b.isLt
+  omega
+
+theorem minLT (best candidate : UInt64) :
+    (if candidate.toBitVec.toNat < best.toBitVec.toNat then candidate.toBitVec else best.toBitVec) =
+      (min best candidate).toBitVec := by
+  change _ = (if best ≤ candidate then best else candidate).toBitVec
+  by_cases small : best ≤ candidate
+  · have no : ¬ candidate.toBitVec.toNat < best.toBitVec.toNat := by
+      simp only [UInt64.toNat_toBitVec]
+      exact Nat.not_lt.mpr small
+    rw [if_neg no, if_pos small]
+  · have yes : candidate.toBitVec.toNat < best.toBitVec.toNat := by
+      simp only [UInt64.toNat_toBitVec]
+      exact Nat.lt_of_not_ge small
+    rw [if_pos yes, if_neg small]
+
+theorem shiftLow48 (w : BitVec 64) :
+    (w <<< (16 : Nat)) >>> (16 : Nat) = w &&& 0xffffffffffff#64 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  simp only [BitVec.getLsbD_ushiftRight, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_and]
+  have off : 16 + i - 16 = i := by omega
+  have le : decide (16 ≤ 16 + i) = true := by simp
+  have mask : (0xffffffffffff#64).getLsbD i = decide (i < 48) := by
+    change (BitVec.allOnes 48 |>.setWidth 64).getLsbD i = _
+    rw [BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes]
+    simp only [hi, decide_true, Bool.true_and]
+  by_cases inner : i < 48
+  · have inside : 16 + i < 64 := by omega
+    simp [off, le, mask, inner, inside]
+  · have outside : 64 ≤ 16 + i := by omega
+    simp [off, le, mask, inner, show ¬ 16 + i < 64 by omega]
+
 end Quic.CryptoUnacked.X86_64
