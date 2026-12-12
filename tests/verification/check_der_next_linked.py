@@ -118,6 +118,20 @@ def check_profile(root, objdump, profile, manifest, receipt):
     print(f"PASS {profile} image, control flow and seven calls")
 
 
+def expected_links():
+    source = (Path(__file__).resolve().parents[2] / "lean/Expected/QuicDerNextBaseline.lean").read_text()
+    entries = dict(re.findall(r"^  \| \.(\w+) => (0x[0-9a-f]+)$", source, re.MULTILINE))
+    calls = dict(re.findall(r"^  \| \.(\w+) => \[([0-9a-fx, ]+)\]$", source, re.MULTILINE))
+    profiles = {
+        "linux-arm64": "linuxArm", "windows-arm64": "windowsArm", "macos-arm64": "macosArm",
+        "linux-x86_64": "linuxX86", "windows-x86_64": "windowsX86", "macos-x86_64": "macosX86",
+        "linux-riscv64": "linuxRV",
+    }
+    require(set(entries) == set(calls) == set(profiles.values()), "unexpected Lean link registration coverage")
+    return {profile: (int(entries[name], 16), [int(address, 16) for address in calls[name].split(", ")])
+            for profile, name in profiles.items()}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence_root", type=Path)
@@ -131,7 +145,10 @@ def main():
             "unexpected objdump digest")
     receipt = pinned_json(root / "integration/quic-der-next-linked-8ed1654.json", RECEIPT_SHA)
     require(set(receipt) == set(manifest["artifacts"]), "unexpected profile coverage")
+    formal = expected_links()
     for profile, evidence in receipt.items():
+        require(formal[profile] == (evidence["entry"], [call["site"] for call in evidence["calls"]]),
+                f"{profile} Lean entry and call sites")
         check_profile(root, objdump, profile, manifest, evidence)
 
 

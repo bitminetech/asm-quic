@@ -185,6 +185,7 @@ quic_der_next(p, n, tlv) -> status
 ### Reference
 
 - The [Lean reference](../../lean/Reference/QuicDerNext.lean) uses [ETHLIB `headerAt`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean). The adapter adds the QUIC content limit and maps ETHLIB errors into the ABI status.
+- The [formal proof and executable evidence](../formal/quic-der-next.md) record the verified contracts and how to replay them.
 
 ### Test vectors
 

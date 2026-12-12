@@ -3,21 +3,41 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-isa=${1:?usage: replay_der_next_arm64_scoped.sh ISA EVIDENCE_ROOT LEAN_BIN}
+isa=${1:?usage: replay_der_next_scoped.sh ISA EVIDENCE_ROOT LEAN_BIN}
 evidence=$(cd -- "${2:?missing evidence root}" && pwd)
 lean_bin=$(cd -- "${3:?missing Lean bin directory}" && pwd)
 trusted="$evidence/trusted"
 
-if [[ $isa != arm64 ]]; then
-  printf 'Unsupported ISA %s\n' "$isa" >&2
-  exit 2
-fi
-suffix=ARM64
-archive=der-next-arm64-07324d9
-digest=00080eb048f7a6e5ff071ca331405b75f2501357aa458db6fa40e30d4ab7c1c2
-isa_oleans="$trusted/put24-arm64-f237434/oleans"
-isa_modules=(Arm64)
-proof_os=(linux windows macos)
+case "$isa" in
+  arm64)
+    suffix=ARM64
+    archive=der-next-arm64-07324d9
+    digest=00080eb048f7a6e5ff071ca331405b75f2501357aa458db6fa40e30d4ab7c1c2
+    isa_oleans="$trusted/put24-arm64-f237434/oleans"
+    isa_modules=(Arm64)
+    proof_os=(linux windows macos)
+    parts=(Steps Walk Arithmetic)
+    ;;
+  x86_64)
+    suffix=X86_64
+    archive=der-next-x86_64-4ad150f
+    digest=f07266f1e36d186254b1c2116a3adbb210b306f33e2ed06f78fa68de6c901486
+    isa_oleans="$trusted/put24-x86-3a1ce9d/oleans"
+    isa_modules=(X86)
+    proof_os=(linux windows macos)
+    parts=(Fetch Steps Walk Arithmetic)
+    ;;
+  riscv64)
+    suffix=RISCV64
+    archive=der-next-riscv64-4ad150f
+    digest=172f4a271ebc56dba03031268754e1676cb1f7417ada1e59017e14b1c0b00ca0
+    isa_oleans="$trusted/put24-riscv64-4d891dd/oleans"
+    isa_modules=(LeanRV64D Sail Sail.olean)
+    proof_os=(linux)
+    parts=(Decode Steps Walk)
+    ;;
+  *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
+esac
 
 out=$(mktemp -d "${TMPDIR:-/tmp}/der-next-$isa.XXXXXXXX")
 printf 'Evidence directory %s\n' "$out"
@@ -49,6 +69,9 @@ for module in Proofs/Baseline Reference/QuicDerNext Requirements/QuicDerNext \
   Expected/QuicPut24Contract Expected/QuicDerNextReference Expected/QuicDerNextBaseline; do
   build "$module"
 done
+if [[ $isa == riscv64 ]]; then
+  for module in RISCV64LinuxRAM RISCV64StableRAM RISCV64WordRAM; do build "Models/$module"; done
+fi
 build "Models/QuicDerNext$suffix"
 build "Expected/QuicDerNext${suffix}Baseline"
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
@@ -56,7 +79,10 @@ find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.
 for module in QuicDerNextReference QuicDerNextBaseline; do
   build_candidate "Proofs/$module"
 done
-for part in Steps Walk Arithmetic; do
+if [[ $isa == riscv64 ]]; then
+  for module in RISCV64LinuxRAM RISCV64StableRAM RISCV64WordRAM; do build_candidate "Proofs/$module"; done
+fi
+for part in "${parts[@]}"; do
   build_candidate "Proofs/QuicDerNext$suffix$part"
 done
 build_candidate "Proofs/QuicDerNext$suffix"
