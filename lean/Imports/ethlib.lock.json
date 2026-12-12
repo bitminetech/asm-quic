@@ -32,6 +32,15 @@
         "EthLib.Networking.Libp2p.Tls.TlsCertError",
         "EthLib.Networking.Libp2p.Tls.decimal"
       ]
+    },
+    "EthLib/Serialization/DerHeader.lean": {
+      "original_source": "EthLib/Serialization/Der.lean",
+      "original_sha256": "f7dfec3f817b48b5fdff81e78f46d53b52da31db992a0fd034e9cd65a7af3f28",
+      "sha256": "00f22488eae3b1d2c7d9314731f28342acb852620b915f2513bbf10a17e29e2e",
+      "names": [
+        "EthLib.Serialization.Der.Header",
+        "EthLib.Serialization.Der.headerAt"
+      ]
     }
   }
 }
