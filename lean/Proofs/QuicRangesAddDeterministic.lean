@@ -41,4 +41,11 @@ theorem complete_unique {S : Type} {step : S → Obs → S → Prop} {done : S �
   | nil _ => exact ⟨by simpa using eq, rfl⟩
   | next head _ => exact False.elim (stop u rightDone _ _ head)
 
+theorem chain_append {S : Type} {step : S → Obs → S → Prop} {a b c : S}
+    {front back : List Obs} (first : Chain step a front b) (second : Chain step b back c) :
+    Chain step a (front ++ back) c := by
+  induction first with
+  | nil => exact second
+  | next head _ ih => exact .next head (ih second)
+
 end Quic.RangesAdd.Registered
