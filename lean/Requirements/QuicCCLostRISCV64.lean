@@ -15,14 +15,32 @@ structure Call where
   stack : Address
   target : Address
 
+/-- Compare the bytes of one physical load with the invocation snapshot. -/
+def WordUnchanged (entry s : RAMMachine) (physical : Address) : Prop :=
+  ∀ i, i < 8 → s.mem[(physical + BitVec.ofNat 64 i).toNat]? =
+    entry.mem[(physical + BitVec.ofNat 64 i).toNat]?
+
+/-- The platform connects one virtual load to its physical backing and the
+entry snapshot while that word's bytes are preserved. -/
+structure LoadGrant (mapping : LinuxMapping) (s : RAMMachine) (address physical : Address) : Prop where
+  unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run s =
+    .ok (.Virtaddr address) s
+  translated : (translateAddr (.Virtaddr address) (.Load .Data)).run s =
+    .ok (.Ok (.Physaddr physical, .PBMT_PMA, ())) s
+  data : (mem_read (.Load .Data) .PBMT_PMA (.Physaddr physical) 8 false false false).run s =
+    .ok (.Ok (mappedBytes mapping address 8)) s
+
+def ReadAddress (p : Call) (a : Address) : Prop :=
+  a = p.sentPtr ∨ a = p.nowPtr ∨ a = p.conn + recoveryOffset ∨ a = p.conn + windowOffset
+
 structure Context where
   p : Call
   map : LinuxMapping
   footprint : Nat → Prop
-  scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM map footprint scope
-  wordPlatform : StableWordRAM footprint
   physical : Address → Address
+  physicalRead : Address → Address
+  recoveryBacking : physicalRead (p.conn + recoveryOffset) = physical recoveryOffset
+  windowBacking : physicalRead (p.conn + windowOffset) = physical windowOffset
   pc : p.entry.regs.get? .PC = some p.base
   conn : p.entry.regs.get? .x10 = some p.conn
   sent : p.entry.regs.get? .x11 = some p.sentPtr
@@ -36,7 +54,7 @@ structure Context where
   machine : p.entry.regs.get? .menvcfg = some 0#64
   privilege : p.entry.regs.get? .cur_privilege = some .User
   mstatus : ∃ m : Address, p.entry.regs.get? .mstatus = some m ∧ _get_Mstatus_MPRV m = 0#1
-  mode : ∃ m, (translationMode .User).run p.entry = .ok m p.entry
+  mode : ∀ s, ControlsAgree p.entry s → ∃ m, (translationMode .User).run s = .ok m s
   stateExtent : AlignedExtent p.conn connectionSize
   sentExtent : AlignedExtent p.sentPtr 8
   nowExtent : AlignedExtent p.nowPtr 8
@@ -45,20 +63,13 @@ structure Context where
   separateSent : Apart p.conn connectionSize p.sentPtr 8
   separateNow : Apart p.conn connectionSize p.nowPtr 8
   codeAligned : ∀ i ∈ offsets, Sail.BitVec.access (relativeAddress p.base i) 0 = 0#1
-  codeScope : ∀ i ∈ offsets,
-    scope (relativeAddress p.base i) 4 (.InstructionFetch ()) ∧
-    scope (relativeAddress p.base i) 2 (.InstructionFetch ()) ∧
-    scope (relativeAddress p.base i + 2) 2 (.InstructionFetch ())
-  code : ∀ i ∈ offsets, InitialFetchGranules map p.entry (relativeAddress p.base i)
-    (halfword i) (highHalf map p.base i)
-  readScope : ∀ a, a = p.sentPtr ∨ a = p.nowPtr ∨ a = p.conn + recoveryOffset ∨ a = p.conn + windowOffset →
-    scope a 8 (.Load .Data)
-  readable : ∀ a, a = p.sentPtr ∨ a = p.nowPtr ∨ a = p.conn + recoveryOffset ∨ a = p.conn + windowOffset →
-    OrdinaryRead map p.entry a 8 (.Load .Data)
-  unmasked : ∀ a, a = p.sentPtr ∨ a = p.nowPtr ∨ a = p.conn + recoveryOffset ∨ a = p.conn + windowOffset →
-    (transform_effective_address (.Virtaddr a) (.Load .Data)).run p.entry = .ok (.Virtaddr a) p.entry
-  writable : ∀ off, off = recoveryOffset ∨ off = windowOffset ∨ off = thresholdOffset →
-    OrdinaryWordWrite p.entry (p.conn + off) (physical off)
+  fetch : ∀ s, ProtectedFrame footprint p.entry s → ∀ i ∈ offsets,
+    InitialFetchGranules map s (relativeAddress p.base i) (halfword i) (highHalf map p.base i)
+  load : ∀ s, ProtectedFrame footprint p.entry s → ∀ a, ReadAddress p a →
+    WordUnchanged p.entry s (physicalRead a) → LoadGrant map s a (physicalRead a)
+  store : ∀ s, ProtectedFrame footprint p.entry s → ∀ off,
+    off = recoveryOffset ∨ off = windowOffset ∨ off = thresholdOffset →
+    OrdinaryWordWrite s (p.conn + off) (physical off)
   physicalSeparate : ∀ off, off = recoveryOffset ∨ off = windowOffset ∨ off = thresholdOffset →
     ∀ i, i < 8 → ¬ footprint (physical off + BitVec.ofNat 64 i).toNat
   distinctWords : ∀ a b,
@@ -119,6 +130,15 @@ def NormalReturn (c : Context) (t : RAMMachine) : Prop :=
 def Contract : Prop := ∀ c : Context,
   ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
     NormalReturn c t ∧ (expectedTrace c).length ≤ 16
+
+/-- A new epoch whose recovery byte differs from the entry snapshot retires
+to the caller with a changed recovery word. -/
+def RecoveryMutation : Prop :=
+  ∀ (c : Context) (i : Nat), i < 8 → newEpoch (before c) (sentWord c) →
+    c.p.entry.mem[(c.physical recoveryOffset + BitVec.ofNat 64 i).toNat]? ≠
+      some (((nowWord c) >>> (8 * i)).setWidth 8) →
+    ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ NormalReturn c t ∧
+      ¬ WordUnchanged c.p.entry t (c.physical recoveryOffset)
 
 def equalRequirements : Quic.Baseline.Requirements where
   image := bytes
