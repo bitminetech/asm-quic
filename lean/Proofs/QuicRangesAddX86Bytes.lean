@@ -197,4 +197,85 @@ theorem readSize_of_bytes {m new : Mem} (a : Val) (width : Size)
   simp only [BitVec.ofNat_toNat] at eq
   simpa using congrArg UInt8.toBitVec eq
 
+private theorem extract_read_byte (m : Mem) (a : Val) (i : Nat) (small : i < 8) :
+    (m.readSize .q a).extractLsb' (8 * i) 8 = m.read (a + BitVec.ofNat 64 i) := by
+  have concat_eq (b0 b1 b2 b3 b4 b5 b6 b7 : BitVec 8) (k : Nat) (bound : k < 8) :
+      (b7 ++ b6 ++ b5 ++ b4 ++ b3 ++ b2 ++ b1 ++ b0).extractLsb' (8*k) 8 =
+        ([b0, b1, b2, b3, b4, b5, b6, b7].getD k 0) := by
+    have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+    rcases cases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp only [List.getD, List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some] <;> bv_decide
+  let byte (k : Nat) := m.read (a + BitVec.ofNat 64 k)
+  have assembled : m.readSize .q a = byte 7 ++ byte 6 ++ byte 5 ++ byte 4 ++
+      byte 3 ++ byte 2 ++ byte 1 ++ byte 0 := by
+    simp only [Mem.readSize, Size.bytes, Mem.readN, BitVec.add_assoc]
+    let push (v : Val) (k : Nat) := (v <<< (8 : Nat)) ||| (byte k).setWidth 64
+    have low : m.read a = byte 0 := by simp [byte]
+    rw [low]
+    change push (push (push (push (push (push (push (push 0#64 7) 6) 5) 4) 3) 2) 1) 0 = _
+    simp only [push, BitVec.zero_shiftLeft, BitVec.zero_or,
+      ← BitVec.setWidth_append_eq_shiftLeft_setWidth_or, BitVec.setWidth_eq]
+  rw [assembled, concat_eq _ _ _ _ _ _ _ _ i small]
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+theorem copyWord_bytes (m : Mem) (source target : Nat)
+    (sourceFits : source + 8 ≤ 2^64) (targetFits : target + 8 ≤ 2^64) :
+    memoryBytes (m.writeSize .q (BitVec.ofNat 64 target)
+      (m.readSize .q (BitVec.ofNat 64 source))) = fun a =>
+      if target ≤ a ∧ a < target + 8 then memoryBytes m (source + (a - target))
+      else memoryBytes m a := by
+  rw [writeWord_machine _ _ _ targetFits]
+  funext a
+  by_cases within : target ≤ a ∧ a < target + 8
+  · rw [if_pos within, if_pos within, littleEndian_byte _ _ (by omega), extract_read_byte _ _ _ (by omega)]
+    simp [memoryBytes, show source + (a - target) < 2^64 by omega, BitVec.ofNat_add]
+  · rw [if_neg within, if_neg within]
+
+theorem copySlot_bytes (m : Mem) (source target : Nat)
+    (sourceFits : source + 16 ≤ 2^64) (targetFits : target + 16 ≤ 2^64) :
+    let m1 := m.writeSize .q (BitVec.ofNat 64 target) (m.readSize .q (BitVec.ofNat 64 source))
+    let m2 := m1.writeSize .q (BitVec.ofNat 64 (target + 8))
+      (m.readSize .q (BitVec.ofNat 64 (source + 8)))
+    memoryBytes m2 = fun a =>
+      if target ≤ a ∧ a < target + 16 then memoryBytes m (source + (a - target))
+      else memoryBytes m a := by
+  dsimp only
+  rw [writeWord_machine _ _ _ (by omega), copyWord_bytes _ _ _ (by omega) (by omega)]
+  funext a
+  by_cases upper : target + 8 ≤ a ∧ a < target + 8 + 8
+  · have inside : target ≤ a ∧ a < target + 16 := by omega
+    simp only [if_pos upper, if_pos inside]
+    rw [littleEndian_byte _ _ (by omega), extract_read_byte _ _ _ (by omega)]
+    have eq : source + (a - target) = source + 8 + (a - (target + 8)) := by omega
+    simp [memoryBytes, eq, show source + 8 + (a - (target + 8)) < 2^64 by omega,
+      BitVec.ofNat_add, BitVec.add_assoc]
+  · simp only [if_neg upper]
+    by_cases lower : target ≤ a ∧ a < target + 8
+    · simp only [if_pos lower, if_pos (show target ≤ a ∧ a < target + 16 by omega)]
+    · simp only [if_neg lower, if_neg (show ¬ (target ≤ a ∧ a < target + 16) by omega)]
+
+theorem image_writeWord_of_loans {base : Val} {m : Mem} (loaded : HasImage base m)
+    (rows : Region) (valid : (Region.mk base image.length).Valid)
+    (apart : rows.Disjoint ⟨base, image.length⟩)
+    (target : Nat) (low : rows.base.toNat ≤ target) (high : target + 8 ≤ rows.base.toNat + rows.size)
+    (fits : target + 8 ≤ 2^64) (v : Val) :
+    HasImage base (m.writeSize .q (BitVec.ofNat 64 target) v) := by
+  apply image_of_bytes loaded
+  intro i hi
+  have codeLimit : base.toNat + image.length ≤ 2^64 := valid
+  have addr : (address base i).toNat = base.toNat + i := by
+    simp [address, BitVec.toNat_add, Nat.mod_eq_of_lt (by omega : i < 2^64),
+      Nat.mod_eq_of_lt (by omega : base.toNat + i < 2^64)]
+  have outside : ¬ (target ≤ (address base i).toNat ∧ (address base i).toNat < target + 8) := by
+    intro h
+    apply apart (address base i)
+    · change rows.base.toNat ≤ (address base i).toNat ∧
+        (address base i).toNat < rows.base.toNat + rows.size
+      omega
+    · change base.toNat ≤ (address base i).toNat ∧
+        (address base i).toNat < base.toNat + image.length
+      omega
+  rw [writeWord_machine _ _ _ fits]
+  simp only [if_neg outside]
+
 end Quic.RangesAdd.X86_64
