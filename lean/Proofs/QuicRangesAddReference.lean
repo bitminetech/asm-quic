@@ -374,4 +374,75 @@ theorem reference_insert (mem : ByteMemory) (base arg : Nat)
             simp only [if_neg countAddr, if_neg left, if_neg low, if_neg high, if_neg inside,
               if_neg miss1, if_neg miss2, if_neg h]
 
+/-- A nonempty splice compacts the survivors and duplicates the original last slot in its vacated tail. -/
+theorem byteAfter_compact (mem : ByteMemory) (base count : Nat) (splice : Splice)
+    (inside : splice.first < splice.past ∧ splice.past ≤ count) :
+    let slot := RangesRemove.slotAddress base splice.first
+    let target := RangesRemove.slotAddress base (splice.first + 1)
+    let source := RangesRemove.slotAddress base splice.past
+    let edge := RangesRemove.slotAddress base count
+    splice.byteAfter mem base count = fun a =>
+      if a = base then UInt8.ofNat (count + splice.first + 1 - splice.past)
+      else if slot ≤ a ∧ a < slot + 8 then
+        (EthLib.Base.ByteOrder.toLE 8 splice.interval.start.toNat).getD (a-slot) 0
+      else if slot + 8 ≤ a ∧ a < slot + 16 then
+        (EthLib.Base.ByteOrder.toLE 8 splice.interval.stop.toNat).getD (a-slot-8) 0
+      else if target ≤ a ∧ a < edge then
+        mem (min (source + 16 * ((a-target)/16)) (edge-16) + (a-target)%16)
+      else mem a := by
+  let slot := RangesRemove.slotAddress base splice.first
+  let target := RangesRemove.slotAddress base (splice.first + 1)
+  let source := RangesRemove.slotAddress base splice.past
+  let edge := RangesRemove.slotAddress base count
+  have maxCount : max count (count + splice.first + 1 - splice.past) = count := by omega
+  have targetEq : target = slot + 16 := by simp [target, slot, RangesRemove.slotAddress]; omega
+  funext a
+  unfold Splice.byteAfter
+  dsimp only
+  rw [maxCount, if_neg (show splice.past ≠ splice.first by omega)]
+  change (if a = base then UInt8.ofNat (count + splice.first + 1 - splice.past)
+      else if a < slot then mem a
+      else if a < slot + 8 then
+        (EthLib.Base.ByteOrder.toLE 8 splice.interval.start.toNat).getD (a-slot) 0
+      else if a < slot + 16 then
+        (EthLib.Base.ByteOrder.toLE 8 splice.interval.stop.toNat).getD (a-slot-8) 0
+      else if a < edge then
+        mem (RangesRemove.slotAddress base (min ((a-base-8)/16 + (splice.past-splice.first-1)) (count-1)) +
+          (a-base-8)%16)
+      else mem a) =
+    (if a = base then UInt8.ofNat (count + splice.first + 1 - splice.past)
+      else if slot ≤ a ∧ a < slot + 8 then
+        (EthLib.Base.ByteOrder.toLE 8 splice.interval.start.toNat).getD (a-slot) 0
+      else if slot + 8 ≤ a ∧ a < slot + 16 then
+        (EthLib.Base.ByteOrder.toLE 8 splice.interval.stop.toNat).getD (a-slot-8) 0
+      else if target ≤ a ∧ a < edge then
+        mem (min (source + 16 * ((a-target)/16)) (edge-16) + (a-target)%16)
+      else mem a)
+  by_cases header : a = base
+  · rw [if_pos header, if_pos header]
+  · rw [if_neg header, if_neg header]
+    by_cases right : slot ≤ a
+    · have noEarly : ¬ a < slot := by omega
+      rw [if_neg noEarly]
+      by_cases lo : a < slot + 8
+      · rw [if_pos lo, if_pos ⟨right, lo⟩]
+      · rw [if_neg lo, if_neg (show ¬ (slot ≤ a ∧ a < slot + 8) by omega)]
+        by_cases hi : a < slot + 16
+        · rw [if_pos hi, if_pos (show slot + 8 ≤ a ∧ a < slot + 16 by omega)]
+        · rw [if_neg hi, if_neg (show ¬ (slot + 8 ≤ a ∧ a < slot + 16) by omega)]
+          by_cases written : a < edge
+          · rw [if_pos written, if_pos (show target ≤ a ∧ a < edge by omega)]
+            apply congrArg mem
+            dsimp [target, source, edge, RangesRemove.slotAddress] at *
+            have q : (a - base - 8) / 16 + (splice.past - splice.first - 1) =
+                splice.past + (a - (base + 8 + 16*(splice.first+1))) / 16 := by omega
+            have r : (a - base - 8) % 16 = (a - (base + 8 + 16*(splice.first+1))) % 16 := by omega
+            rw [q, r]
+            simp only [Nat.min_def]
+            split <;> split <;> omega
+          · rw [if_neg written, if_neg (show ¬ (target ≤ a ∧ a < edge) by omega)]
+    · rw [if_pos (show a < slot by omega), if_neg (show ¬ (slot ≤ a ∧ a < slot + 8) by omega),
+        if_neg (show ¬ (slot + 8 ≤ a ∧ a < slot + 16) by omega),
+        if_neg (show ¬ (target ≤ a ∧ a < edge) by omega)]
+
 end Quic.RangesAdd
