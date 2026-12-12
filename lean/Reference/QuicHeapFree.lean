@@ -45,9 +45,9 @@ def coalesce {mem : Bytes} {extent : Nat} (heap : Heap mem extent) :
     offset. The last element of the prefix is the predecessor. -/
 def neighbors (blocks : List Nat) (offset : Nat) :
     Option Nat × Option Nat :=
-  let prefix := blocks.takeWhile (· != offset)
-  let suffix := blocks.drop (prefix.length + 1)
-  (prefix.getLast?, suffix.head?)
+  let preceding := blocks.takeWhile (· != offset)
+  let suffix := blocks.drop (preceding.length + 1)
+  (preceding.getLast?, suffix.head?)
 
 def unlink (start : Nat) (order : Nat) (blocks : List Nat) (offset : Nat) :
     List Write :=
