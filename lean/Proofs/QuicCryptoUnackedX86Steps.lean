@@ -83,10 +83,10 @@ theorem stackApart {os : OS} {l : Load os.profile} {s : Guest}
       change p.toNat < (s.machine.regs.rsp - 8).toNat + 8 at bound
       omega
 
-theorem loadQ (s : Cpu) (d src : GPR) (disp : Int) (n : Nat) (live : s.ms = none) :
+theorem loadQ (s : Cpu) (d src : GPR) (disp : Val) (n : Nat) (live : s.ms = none) :
     step ⟨.mov .q (.reg d) (.mem {base := some src, disp := disp}), n⟩ s =
       {s with
-        regs := s.regs.set d (s.mem.readSize .q (s.regs.get src + (↑disp : Val)))
+        regs := s.regs.set d (s.mem.readSize .q (s.regs.get src + disp))
         rip := address s.rip n} := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.readMem, Ea.addr, Ea.offset, Cpu.writeOperand, Cpu.getReg, Cpu.setReg,
@@ -110,5 +110,33 @@ theorem keepImage {base ptr v : Address} {m : Mem}
   rw [← img i hi]
   have same := writeN_other m ptr (address base i) v 8 fun j hj => (apart i hi j hj).symm
   exact same
+
+private theorem signedWord (word : Val) : Value.sval .q word = word.toInt := by
+  rw [BitVec.toInt_eq_msb_cond]
+  simp only [Value.sval, Value.uval, Value.trunc_q]
+  rfl
+
+theorem strideLow (word factor : Val) : (Value.imulPair .q word factor).1 = word * factor := by
+  unfold Value.imulPair
+  rw [signedWord, signedWord]
+  let product := word.toInt * factor.toInt
+  change BitVec.ofNat 64 ((product % 2 ^ 128).toNat % 2 ^ 64) = word * factor
+  have nonnegative := Int.emod_nonneg product (by decide : (2 : Int) ^ 128 ≠ 0)
+  have reduced := congrArg Int.toNat (Int.emod_emod_of_dvd product
+    (by decide : (2 : Int) ^ 64 ∣ (2 : Int) ^ 128))
+  rw [Int.toNat_emod (hx := nonnegative) (hy := (by decide : 0 ≤ (2 : Int) ^ 64))] at reduced
+  change (product % 2 ^ 128).toNat % 2 ^ 64 = (product % 2 ^ 64).toNat at reduced
+  rw [reduced]
+  have bound : (product % 2 ^ 64).toNat < 2 ^ 64 := by
+    have positive : 0 < (2 : Int) ^ 64 := by decide
+    have smaller := Int.emod_lt_of_pos product positive
+    omega
+  have word_eq : BitVec.ofNat 64 (product % 2 ^ 64).toNat = BitVec.ofInt 64 product := by
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_ofInt, Nat.mod_eq_of_lt bound]
+    exact Int.emod_lt_of_pos _ (by decide)
+  rw [word_eq]
+  rw [show product = word.toInt * factor.toInt by rfl, BitVec.ofInt_mul,
+    BitVec.ofInt_toInt, BitVec.ofInt_toInt]
 
 end Quic.CryptoUnacked.X86_64
