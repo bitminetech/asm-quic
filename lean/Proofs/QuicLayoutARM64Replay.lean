@@ -1,0 +1,495 @@
+import Proofs.QuicLayoutARM64Validate
+import Proofs.QuicLayoutARM64Publish
+
+namespace Quic.Layout.ARM64
+
+open Arm64 Registered
+open Quic.Baseline (Address)
+open Quic.Put24.Contract (Load)
+
+set_option maxRecDepth 8192
+set_option maxHeartbeats 200000
+
+private def ValidationReads (s : State) : Prop :=
+  ∀ off : Nat, off ≤ 184 → s.mem.canRead (configPtr s + BitVec.ofNat 64 off) 8 = true
+
+private def wordView (s : State) (off : Nat) := (s.mem.read64 (configPtr s + BitVec.ofNat 64 off)).toNat
+
+private def heapOK (word : Address) : Prop :=
+  2^16 ≤ word.toNat ∧ word.toNat ≤ 2^40 ∧ word.toNat &&& (word.toNat - 1) = 0
+
+private instance (w : Address) : Decidable (heapOK w) := by
+  unfold heapOK
+  infer_instance
+
+private structure ValidationPath (base : Address) (start : State) (next steps : Nat)
+    (accept : Prop) [Decidable accept] where
+  trace : List Observation
+  result : State
+  path : BeforeReturn (program base) start trace result
+  mem : result.mem = start.mem
+  running : result.status = start.status
+  configAddress : configPtr result = configPtr start
+  outputAddress : outputPtr result = outputPtr start
+  pc : result.pc = base + (if accept then BitVec.ofNat 64 next else 384)
+  length : trace.length ≤ steps
+
+private theorem ValidationPath.transferReads {base : Address} {s : State} {next steps : Nat}
+    {ok : Prop} [Decidable ok] (p : ValidationPath base s next steps ok) (read : ValidationReads s) :
+    ValidationReads p.result := by
+  intro off h
+  rw [p.mem, p.configAddress]
+  exact read off h
+
+private theorem ValidationPath.config {base : Address} {s : State} {next steps : Nat}
+    {ok : Prop} [Decidable ok] (p : ValidationPath base s next steps ok) :
+    config (byteAt p.result (configPtr p.result)) = config (byteAt s (configPtr s)) := by
+  change Quic.Layout.config (byteAt p.result (configPtr p.result)) = _
+  rw [p.configAddress]
+  congr 1
+  funext i
+  simp only [byteAt, p.mem]
+
+private theorem ValidationPath.position {base : Address} {s : State} {next steps : Nat} {ok : Prop}
+    [Decidable ok] (p : ValidationPath base s next steps ok) (h : ok) :
+    p.result.pc = base + BitVec.ofNat 64 next := by rw [p.pc, if_pos h]
+
+private abbrev ValidationPath.recheck {base : Address} {s : State} {next steps : Nat}
+    {ok alternative : Prop} [Decidable ok] [Decidable alternative]
+    (p : ValidationPath base s next steps ok) (same : ok ↔ alternative) :
+    ValidationPath base s next steps alternative where
+  trace := p.trace
+  result := p.result
+  path := p.path
+  mem := p.mem
+  running := p.running
+  configAddress := p.configAddress
+  outputAddress := p.outputAddress
+  pc := by
+    rw [p.pc]
+    by_cases h : ok
+    · rw [if_pos h, if_pos (same.mp h)]
+    · rw [if_neg h, if_neg (fun k => h (same.mpr k))]
+  length := p.length
+
+private abbrev ValidationPath.stopped {base : Address} {s : State} {next steps : Nat}
+    {ok : Prop} [Decidable ok] (p : ValidationPath base s next steps ok) (bad : ¬ok)
+    (target remaining : Nat) (new : Prop) [Decidable new] (stillBad : ¬new) :
+    ValidationPath base s target (steps + remaining) new where
+  trace := p.trace
+  result := p.result
+  path := p.path
+  mem := p.mem
+  running := p.running
+  configAddress := p.configAddress
+  outputAddress := p.outputAddress
+  pc := by rw [p.pc, if_neg bad, if_neg stillBad]
+  length := Nat.le_trans p.length (Nat.le_add_right _ _)
+
+private abbrev ValidationPath.progress {base : Address} {s : State}
+    {next target steps remaining : Nat} {ok after : Prop} [Decidable ok] [Decidable after]
+    (p : ValidationPath base s next steps ok) (pass : ok)
+    (q : ValidationPath base p.result target remaining after) :
+    ValidationPath base s target (steps + remaining) (ok ∧ after) where
+  trace := p.trace ++ q.trace
+  result := q.result
+  path := p.path.join q.path
+  mem := q.mem.trans p.mem
+  running := q.running.trans p.running
+  configAddress := q.configAddress.trans p.configAddress
+  outputAddress := q.outputAddress.trans p.outputAddress
+  pc := by
+    rw [q.pc]
+    by_cases h : after
+    · rw [if_pos h, if_pos ⟨pass, h⟩]
+    · rw [if_neg h, if_neg (fun k => h k.2)]
+  length := by rw [List.length_append]; exact Nat.add_le_add p.length q.length
+
+private def ConfigView (s : State) : Config := config (byteAt s (configPtr s))
+
+private theorem ValidationPath.sameConfig {base : Address} {s : State} {next steps : Nat}
+    {ok : Prop} [Decidable ok] (p : ValidationPath base s next steps ok) :
+    ConfigView p.result = ConfigView s := p.config
+
+private def countBounds (c : Config) : Prop := 0 < c.connections ∧ c.connections < 2^16
+private def streamBounds (c : Config) : Prop := 0 < c.streams ∧ c.streams ≤ 2^20
+private def heapBounds (c : Config) : Prop :=
+  2^16 ≤ c.heapBytes ∧ c.heapBytes ≤ 2^40 ∧ c.heapBytes &&& (c.heapBytes - 1) = 0
+
+private instance (c : Config) : Decidable (countBounds c) := by unfold countBounds; infer_instance
+private instance (c : Config) : Decidable (streamBounds c) := by unfold streamBounds; infer_instance
+private instance (c : Config) : Decidable (heapBounds c) := by unfold heapBounds; infer_instance
+
+private theorem config_connections (bytes : Bytes) : (config bytes).connections = readWord bytes 56 := by simp only [config]
+private theorem config_streams (bytes : Bytes) : (config bytes).streams = readWord bytes 64 := by simp only [config]
+private theorem config_heap (bytes : Bytes) : (config bytes).heapBytes = readWord bytes 72 := by simp only [config]
+
+private theorem countView (s : State) : (ConfigView s).connections = wordView s 56 := by
+  unfold ConfigView
+  rw [config_connections]
+  exact readWord_at s (configPtr s) 56
+
+private theorem streamView (s : State) : (ConfigView s).streams = wordView s 64 := by
+  unfold ConfigView
+  rw [config_streams]
+  exact readWord_at s (configPtr s) 64
+
+private theorem heapView (s : State) : (ConfigView s).heapBytes = wordView s 72 := by
+  unfold ConfigView
+  rw [config_heap]
+  exact readWord_at s (configPtr s) 72
+
+private theorem checkConnections {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 68)
+    (read : ValidationReads s) :
+    ∃ p : ValidationPath base s 88 5 (countBounds (ConfigView s)),
+      (p.result.readReg64 (.gpr 9)).toNat = (ConfigView s).connections := by
+  obtain ⟨tr,t,path,mem,live,cfg,out,conn,pos,len⟩ := connectionCountCheck code running pc (read 56 (by decide))
+  have cond : (0 < wordView s 56 ∧ wordView s 56 < 2^16) ↔ countBounds (ConfigView s) := by
+    unfold countBounds
+    rw [countView]
+  let p : ValidationPath base s 88 5 (0 < wordView s 56 ∧ wordView s 56 < 2^16) :=
+    ⟨tr,t,path,mem,live.trans running.symm,cfg,out,pos,len⟩
+  exact ⟨p.recheck cond, (congrArg BitVec.toNat conn).trans (countView s).symm⟩
+
+private theorem checkStreams {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 88)
+    (read : ValidationReads s) :
+    ∃ p : ValidationPath base s 108 5 (streamBounds (ConfigView s)),
+      (p.result.readReg64 (.gpr 10)).toNat = (ConfigView s).streams ∧
+      p.result.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) := by
+  obtain ⟨tr,t,path,mem,live,cfg,out,value,pos,len,keep⟩ := streamCountCheck code running pc (read 64 (by decide))
+  have cond : (0 < wordView s 64 ∧ wordView s 64 ≤ 2^20) ↔ streamBounds (ConfigView s) := by
+    unfold streamBounds
+    rw [streamView]
+  let p : ValidationPath base s 108 5 (0 < wordView s 64 ∧ wordView s 64 ≤ 2^20) :=
+    ⟨tr,t,path,mem,live.trans running.symm,cfg,out,pos,len⟩
+  exact ⟨p.recheck cond, (congrArg BitVec.toNat value).trans (streamView s).symm, keep⟩
+
+private theorem checkHeap {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 108)
+    (read : ValidationReads s) :
+    ∃ p : ValidationPath base s 152 11 (heapBounds (ConfigView s)),
+      (p.result.readReg64 (.gpr 11)).toNat = (ConfigView s).heapBytes ∧
+      p.result.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) ∧
+      p.result.readReg64 (.gpr 10) = s.readReg64 (.gpr 10) := by
+  obtain ⟨tr,t,path,mem,live,cfg,out,conn,stream,value,pos,len⟩ := heapCheck code running pc (read 72 (by decide))
+  have cond : heapOK (s.mem.read64 (configPtr s + 72)) ↔ heapBounds (ConfigView s) := by
+    unfold heapBounds
+    rw [heapView]
+    rfl
+  let p : ValidationPath base s 152 11 (heapOK (s.mem.read64 (configPtr s + 72))) :=
+    ⟨tr,t,path,mem,live.trans running.symm,cfg,out,pos,len⟩
+  exact ⟨p.recheck cond, (congrArg BitVec.toNat value).trans (heapView s).symm, conn, stream⟩
+
+private theorem checkLate {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 152)
+    (read : ValidationReads s) :
+    ∃ p : ValidationPath base s 312 40 (validLimits (ConfigView s)),
+      p.result.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) ∧
+      p.result.readReg64 (.gpr 10) = s.readReg64 (.gpr 10) ∧
+      p.result.readReg64 (.gpr 11) = s.readReg64 (.gpr 11) := by
+  obtain ⟨tr,t,path,mem,live,out,conn,stream,heap,regs,pos,len⟩ := lateValidation code running pc read
+  exact ⟨⟨tr,t,path,mem,live.trans running.symm,regs 0 (by decide) (by decide),out,pos,len⟩,
+    conn, stream, heap⟩
+
+private def activeWords (s : State) (c : Config) : Prop :=
+  (s.readReg64 (.gpr 9)).toNat = c.connections ∧
+  (s.readReg64 (.gpr 10)).toNat = c.streams ∧
+  (s.readReg64 (.gpr 11)).toNat = c.heapBytes
+
+set_option maxHeartbeats 800000 in
+private theorem checkCountsThroughFinish {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 68)
+    (read : ValidationReads s) :
+    ∃ p : ValidationPath base s 312 61 (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)),
+      (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)) →
+        activeWords p.result (ConfigView s) := by
+  obtain ⟨c, conn⟩ := checkConnections code running pc read
+  have whole : (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)) ↔
+      countBounds (ConfigView s) ∧ streamBounds (ConfigView s) ∧
+      heapBounds (ConfigView s) ∧ validLimits (ConfigView s) := by
+    simp only [validStateCounts, countBounds, streamBounds, heapBounds, and_assoc]
+  by_cases hc : countBounds (ConfigView s)
+  · obtain ⟨r0, stream, connR⟩ := checkStreams (base := base) (s := c.result)
+      (by rw [c.mem]; exact code) (c.running.trans running) (c.position hc) (c.transferReads read)
+    have classify : streamBounds (ConfigView c.result) ↔ streamBounds (ConfigView s) := by
+      rw [c.sameConfig]
+    let r := r0.recheck classify
+    let frontCounts := c.progress hc r
+    by_cases hs : streamBounds (ConfigView s)
+    · have both : countBounds (ConfigView s) ∧ streamBounds (ConfigView s) := ⟨hc, hs⟩
+      obtain ⟨h0, capacity, connH, streamH⟩ := checkHeap (base := base) (s := frontCounts.result)
+        (by rw [frontCounts.mem]; exact code) (frontCounts.running.trans running)
+        (frontCounts.position both) (frontCounts.transferReads read)
+      have cls : heapBounds (ConfigView frontCounts.result) ↔ heapBounds (ConfigView s) := by
+        rw [frontCounts.sameConfig]
+      let h := h0.recheck cls
+      let front := frontCounts.progress both h
+      by_cases hh : heapBounds (ConfigView s)
+      · have all : (countBounds (ConfigView s) ∧ streamBounds (ConfigView s)) ∧ heapBounds (ConfigView s) :=
+          ⟨both, hh⟩
+        obtain ⟨l0, connL, streamL, heapL⟩ := checkLate (base := base) (s := front.result)
+          (by rw [front.mem]; exact code) (front.running.trans running)
+          (front.position all) (front.transferReads read)
+        have clsLate : validLimits (ConfigView front.result) ↔ validLimits (ConfigView s) := by
+          rw [front.sameConfig]
+        let l := l0.recheck clsLate
+        let finalPath := front.progress all l
+        have combine : (((countBounds (ConfigView s) ∧ streamBounds (ConfigView s)) ∧ heapBounds (ConfigView s)) ∧
+            validLimits (ConfigView s)) ↔ (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)) := by
+          rw [whole]
+          simp only [and_assoc]
+        have counts : activeWords l0.result (ConfigView s) := by
+          have firstConn : (frontCounts.result.readReg64 (.gpr 9)).toNat = (ConfigView s).connections :=
+            (congrArg BitVec.toNat connR).trans conn
+          have firstStream : (frontCounts.result.readReg64 (.gpr 10)).toNat = (ConfigView s).streams :=
+            stream.trans (congrArg Config.streams c.sameConfig)
+          have firstHeap : (front.result.readReg64 (.gpr 11)).toNat = (ConfigView s).heapBytes :=
+            capacity.trans (congrArg Config.heapBytes frontCounts.sameConfig)
+          exact ⟨(congrArg BitVec.toNat connL).trans ((congrArg BitVec.toNat connH).trans firstConn),
+            (congrArg BitVec.toNat streamL).trans ((congrArg BitVec.toNat streamH).trans firstStream),
+            (congrArg BitVec.toNat heapL).trans firstHeap⟩
+        exact ⟨finalPath.recheck combine, fun _ => counts⟩
+      · have bad : ¬ (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)) := fun x => hh (whole.mp x).2.2.1
+        exact ⟨front.stopped (fun x => hh x.2) 312 40 _ bad, fun h => False.elim (bad h)⟩
+    · have bad : ¬ (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)) := fun x => hs (whole.mp x).2.1
+      exact ⟨frontCounts.stopped (fun x => hs x.2) 312 51 _ bad, fun h => False.elim (bad h)⟩
+  · have bad : ¬ (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)) := fun x => hc (whole.mp x).1
+    exact ⟨c.stopped hc 312 56 _ bad, fun h => False.elim (bad h)⟩
+
+
+private def headerValid (c : Config) := configPrefix ≤ c.size ∧ c.version = 1
+private def keyValid (c : Config) := c.keyType = 1 ∨ c.keyType = 2
+private instance (c : Config) : Decidable (headerValid c) := by unfold headerValid; infer_instance
+private instance (c : Config) : Decidable (keyValid c) := by unfold keyValid; infer_instance
+
+private theorem checkHeader {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 24)
+    (read : ValidationReads s) :
+    Nonempty (ValidationPath base s 48 6 (headerValid (ConfigView s))) := by
+  obtain ⟨tr,t,path,mem,live,cfg,out,pos,len⟩ := headerWords code running pc (read 0 (by decide)) (read 8 (by decide))
+  let bytes := byteAt s (configPtr s)
+  let p : ValidationPath base s 48 6 (configPrefix ≤ readWord bytes 0 ∧ readWord bytes 8 = 1) :=
+    ⟨tr,t,path,mem,live.trans running.symm,cfg,out,pos,len⟩
+  have determines : (configPrefix ≤ readWord bytes 0 ∧ readWord bytes 8 = 1) ↔ headerValid (ConfigView s) := by
+    simp only [headerValid, ConfigView, config, bytes]
+  exact ⟨p.recheck determines⟩
+
+private theorem checkKey {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 48)
+    (read : ValidationReads s) :
+    Nonempty (ValidationPath base s 68 5 (keyValid (ConfigView s))) := by
+  obtain ⟨tr,t,path,mem,live,cfg,out,pos,len⟩ := keyTypeCheck code running pc (read 16 (by decide))
+  let bytes := byteAt s (configPtr s)
+  let p : ValidationPath base s 68 5 (readWord bytes 16 = 1 ∨ readWord bytes 16 = 2) :=
+    ⟨tr,t,path,mem,live.trans running.symm,cfg,out,pos,len⟩
+  have determines : (readWord bytes 16 = 1 ∨ readWord bytes 16 = 2) ↔ keyValid (ConfigView s) := by
+    simp only [keyValid, ConfigView, config, bytes]
+  exact ⟨p.recheck determines⟩
+
+set_option maxHeartbeats 800000 in
+private theorem afterExtents {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 24)
+    (read : ValidationReads s) :
+    ∃ p : ValidationPath base s 312 72 (valid (ConfigView s)),
+      valid (ConfigView s) → activeWords p.result (ConfigView s) := by
+  obtain ⟨header⟩ := checkHeader code running pc read
+  have parts : valid (ConfigView s) ↔ headerValid (ConfigView s) ∧ keyValid (ConfigView s) ∧
+      (validStateCounts (ConfigView s) ∧ validLimits (ConfigView s)) := by
+    simp only [valid_parts, headerValid, keyValid, and_assoc]
+  by_cases legal : headerValid (ConfigView s)
+  · obtain ⟨k⟩ := checkKey (base := base) (s := header.result)
+      (by rw [header.mem]; exact code) (header.running.trans running)
+      (header.position legal) (header.transferReads read)
+    have keyClass : keyValid (ConfigView header.result) ↔ keyValid (ConfigView s) := by
+      rw [header.sameConfig]
+    let key := k.recheck keyClass
+    let completeHeader := header.progress legal key
+    by_cases known : keyValid (ConfigView s)
+    · have both : headerValid (ConfigView s) ∧ keyValid (ConfigView s) := ⟨legal, known⟩
+      obtain ⟨remaining, data⟩ := checkCountsThroughFinish (base := base) (s := completeHeader.result)
+        (by rw [completeHeader.mem]; exact code) (completeHeader.running.trans running)
+        (completeHeader.position both) (completeHeader.transferReads read)
+      let physical := completeHeader.progress both remaining
+      have classify : ((headerValid (ConfigView s) ∧ keyValid (ConfigView s)) ∧
+          (validStateCounts (ConfigView completeHeader.result) ∧ validLimits (ConfigView completeHeader.result))) ↔
+          valid (ConfigView s) := by rw [completeHeader.sameConfig, parts, and_assoc]
+      refine ⟨physical.recheck classify, fun good => ?_⟩
+      have goodCounts := (parts.mp good).2.2
+      have back := congrArg (fun c => validStateCounts c ∧ validLimits c) completeHeader.sameConfig
+      have words := data (Eq.mpr back goodCounts)
+      exact Eq.mp (congrArg (activeWords remaining.result) completeHeader.sameConfig) words
+    · have rejection : ¬valid (ConfigView s) := fun v => known (parts.mp v).2.1
+      exact ⟨completeHeader.stopped (fun b => known b.2) 312 61 _ rejection, fun v => False.elim (rejection v)⟩
+  · have rejection : ¬valid (ConfigView s) := fun v => legal (parts.mp v).1
+    exact ⟨header.stopped legal 312 66 _ rejection, fun v => False.elim (rejection v)⟩
+
+/-- For physically sufficient buffers, the linked ARM64 validation checks
+all configuration rules before the first result calculation. -/
+theorem completeValidation {os : OS} {load : Load os.profile} {s : State}
+    (entry : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
+    (sized : configPrefix ≤ (key os load s).configExtent) :
+    ∃ trace t, BeforeReturn (program load.actualEntry) s trace t ∧
+      t.mem = s.mem ∧ t.status = .Running ∧ outputPtr t = outputPtr s ∧
+      t.pc = load.actualEntry + (if valid (ConfigView s) then 312 else 384) ∧
+      trace.length ≤ 78 ∧ (valid (ConfigView s) → activeWords t (ConfigView s)) := by
+  obtain ⟨xs, mid, start, mem, running, ptr, out, pc, len⟩ := beginValidation entry room sized
+  have readable : ValidationReads mid := by
+    intro off h
+    rw [mem, ptr]
+    apply entry.configReadable
+    unfold configPrefix at sized
+    omega
+  have inputs : ConfigView mid = ConfigView s := by
+    unfold ConfigView
+    rw [ptr]
+    congr 1
+    funext i
+    simp only [byteAt, mem]
+  obtain ⟨p, data⟩ := afterExtents (base := load.actualEntry) (s := mid)
+    (by rw [mem]; exact entry.code) running pc readable
+  refine ⟨xs ++ p.trace, p.result, start.join p.path, p.mem.trans mem, p.running.trans running,
+    p.outputAddress.trans out, ?_, ?_, ?_⟩
+  · rw [p.pc, inputs]
+    rfl
+  · rw [List.length_append, len]
+    exact Nat.add_le_add_left p.length 6
+  · intro good
+    have same := data (Eq.mpr (congrArg valid inputs) good)
+    exact Eq.mp (congrArg (activeWords p.result) inputs) same
+
+
+private def finalMemory (s : State) : Outcome → Memory
+  | .layout result =>
+    let p := outputPtr s
+    let a := s.mem.write64 (p + 0) (BitVec.ofNat 64 result.stateSize)
+    let b := a.write64 (p + 8) (BitVec.ofNat 64 result.connectionOffset)
+    let c := b.write64 (p + 16) (BitVec.ofNat 64 result.streamOffset)
+    c.write64 (p + 24) (BitVec.ofNat 64 result.heapOffset)
+  | _ => s.mem
+
+private theorem wordOfNat (x : Address) (n : Nat) (eq : x.toNat = n) : x = BitVec.ofNat 64 n := by
+  rw [← eq]
+  apply BitVec.eq_of_toNat_eq
+  simp
+
+private theorem containsAt (r : Quic.Baseline.Region) (valid : r.Valid) (i : Nat) (hi : i < r.size) :
+    r.Contains (r.base + BitVec.ofNat 64 i) := by
+  unfold Quic.Baseline.Region.Valid at valid
+  have small : i < 2^64 := by omega
+  have bounded : r.base.toNat + i < 2^64 := by omega
+  unfold Quic.Baseline.Region.Contains
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt bounded]
+  omega
+
+private theorem disjointAddresses {base out : Address} {left right : Nat}
+    (leftValid : (Quic.Baseline.Region.mk base left).Valid)
+    (rightValid : (Quic.Baseline.Region.mk out right).Valid)
+    (disjoint : (Quic.Baseline.Region.mk out right).Disjoint ⟨base, left⟩)
+    (i j : Nat) (hi : i < left) (hj : j < right) :
+    base + BitVec.ofNat 64 i ≠ out + BitVec.ofNat 64 j := by
+  intro equal
+  have code := containsAt ⟨base, left⟩ leftValid i hi
+  have dest := containsAt ⟨out, right⟩ rightValid j hj
+  exact disjoint _ dest (Eq.mp (congrArg (Quic.Baseline.Region.mk base left).Contains equal) code)
+
+private theorem separated {os : OS} {load : Load os.profile} {s : State}
+    (h : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent) :
+    ∀ i j, i < 392 → j < 32 →
+      load.actualEntry + BitVec.ofNat 64 i ≠ outputPtr s + BitVec.ofNat 64 j := by
+  intro i j hi hj
+  exact disjointAddresses (left := armImage.length) (right := (key os load s).outputExtent)
+    h.codeExtent h.outputExtent h.outputCode i j hi (Nat.lt_of_lt_of_le hj room)
+
+/-- Every admitted ARM64 call has a complete fetched execution with the
+reference status and exact memory effect. -/
+theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : Entry os load s) :
+    ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length ≤ words.length ∧
+      configPtr t = BitVec.ofNat 64 (status ((registered os).reference load s)) ∧
+      t.mem = finalMemory s ((registered os).reference load s) := by
+  let k := key os load s
+  have scope : words.length = 98 := by decide
+  by_cases small : k.outputExtent < resultSize
+  · obtain ⟨trace,t,run,len,mem,err,_⟩ := small_execution entry small
+    have ref : (registered os).reference load s = .small := by
+      change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
+      unfold evaluate
+      rw [if_pos small]
+    refine ⟨trace,t,run, ?_, ?_, ?_⟩
+    · rw [scope, len]
+      decide
+    · rw [ref]
+      exact err
+    · rw [ref]
+      exact mem
+  have room : resultSize ≤ k.outputExtent := Nat.not_lt.mp small
+  by_cases short : k.configExtent < configPrefix
+  · obtain ⟨trace,t,run,len,mem,err,_⟩ := short_config_execution entry room short
+    have ref : (registered os).reference load s = .invalid := by
+      change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
+      unfold evaluate
+      rw [if_neg small, if_pos short]
+    refine ⟨trace,t,run, ?_, ?_, ?_⟩
+    · rw [scope, len]
+      decide
+    · rw [ref]
+      exact err
+    · rw [ref]
+      exact mem
+  have inRoom : configPrefix ≤ k.configExtent := Nat.not_lt.mp short
+  obtain ⟨xs,mid,pre,mem,live,out,pc,len,counts⟩ := completeValidation entry room inRoom
+  have image : HasImage load.actualEntry mid.mem := by rw [mem]; exact entry.code
+  let c := ConfigView s
+  have evaluation : (registered os).reference load s =
+      (if valid c then .layout (calculate c) else .invalid) := by
+    change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
+    unfold evaluate
+    rw [if_neg small, if_neg short]
+    rfl
+  change mid.pc = load.actualEntry + (if valid c then 312 else 384) at pc
+  by_cases spec : valid c
+  · have atArithmetic : mid.pc = load.actualEntry + 312 := by simpa only [if_pos spec] using pc
+    let x := mid.readReg64 (.gpr 9)
+    let y := mid.readReg64 (.gpr 10)
+    let z := mid.readReg64 (.gpr 11)
+    obtain ⟨conn,stream,heap⟩ := counts spec
+    have writable : ∀ i, i ∈ ([0,8,16,24] : List Nat) →
+        mid.mem.canWrite (outputPtr mid + BitVec.ofNat 64 i) 8 = true := by
+      intro i site
+      rw [mem, out]
+      apply entry.outputWritable
+      have room' : 32 ≤ (key os load s).outputExtent := room
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at site
+      omega
+    have apart : ∀ i j, i < 392 → j < 32 →
+        load.actualEntry + BitVec.ofNat 64 i ≠ outputPtr mid + BitVec.ofNat 64 j := by
+      rw [out]
+      exact separated entry room
+    obtain ⟨ys,t,tail,tailLen,writes,passed⟩ :=
+      successfulSuffix (nconn := x) (nstream := y) (heapSize := z) image live atArithmetic
+        rfl rfl rfl writable apart
+    have reference : (registered os).reference load s = .layout (calculate c) := by
+      rw [evaluation, if_pos spec]
+    have ⟨streamExact,heapExact,totalExact⟩ := calculation_exact c spec x y z conn stream heap
+    refine ⟨xs ++ ys, t, pre.thenReturn tail, ?_, ?_, ?_⟩
+    · rw [scope, List.length_append, tailLen]
+      omega
+    · rw [reference]
+      exact passed
+    · rw [reference]
+      unfold finalMemory
+      rw [mem, out, wordOfNat _ _ streamExact, wordOfNat _ _ heapExact, wordOfNat _ _ totalExact] at writes
+      exact writes
+  · have atInvalid : mid.pc = load.actualEntry + 384 := by simpa only [if_neg spec] using pc
+    obtain ⟨ys,t,tail,tailLen,unmodified,_,err⟩ := invalidSuffix image live atInvalid
+    have reference : (registered os).reference load s = .invalid := by rw [evaluation, if_neg spec]
+    refine ⟨xs ++ ys, t, pre.thenReturn tail, ?_, ?_, ?_⟩
+    · rw [scope, List.length_append, tailLen]
+      omega
+    · rw [reference]
+      exact err
+    · rw [reference]
+      exact unmodified.trans mem
+
+end Quic.Layout.ARM64
