@@ -848,4 +848,204 @@ theorem compact_entry (base cont : Val) (s : Cpu)
     exact ⟨_, _, .next step227 (.next step231 (.next step234 (.nil _))), rfl,
       by rw [if_neg same], live, rfl, rfl⟩
 
+set_option maxHeartbeats 1500000 in
+set_option maxRecDepth 5000 in
+/-- The fetched compaction entry either skips an unchanged suffix or compacts it in full. -/
+theorem compact_from_merge (base cont : Val) (rows : Region) (first past count : Nat) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 227) (live : s.ms = none)
+    (apart : ∀ off < 298, address base off ≠ cont)
+    (canon : ∀ off ∈ offsets, canonical (address base off) = true)
+    (valid : rows.Valid) (codeValid : (Region.mk base image.length).Valid)
+    (disjoint : rows.Disjoint ⟨base, image.length⟩)
+    (fits : 8 + 16 * count ≤ rows.size) (countBound : count ≤ 6)
+    (order : first < past ∧ past ≤ count)
+    (endPtr : s.regs.r8 = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat count))
+    (srcPtr : s.regs.r9 = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat past))
+    (firstPtr : s.regs.rcx = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat first)) :
+    let slot (i : Nat) := RangesRemove.slotAddress rows.base.toNat i
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 + 12 * (count - (first+1)) ∧
+      t.rip = address base 274 ∧ t.ms = none ∧
+      (∀ r : GPR, r ≠ .r9 → r ≠ .r10 → r ≠ .r11 → t.regs.get r = s.regs.get r) ∧
+      HasImage base t.mem ∧
+      memoryBytes t.mem = compactBytes (memoryBytes s.mem) (slot (first+1)) (slot past) (slot count) := by
+  let slot (i : Nat) := RangesRemove.slotAddress rows.base.toNat i
+  have stepAddress : s.regs.rcx + 16 = BitVec.ofNat 64 (slot (first+1)) := by
+    rw [firstPtr, show RangesRemove.slotAddress rows.base.toNat first = slot first from rfl]
+    have eq : slot (first+1) = slot first + 16 := by simp [slot, RangesRemove.slotAddress]; omega
+    rw [eq, BitVec.ofNat_add]
+    rfl
+  have same : s.regs.rcx + 16 = s.regs.r9 ↔ first + 1 = past := by
+    rw [stepAddress, srcPtr]
+    change (BitVec.ofNat 64 (slot (first+1)) = BitVec.ofNat 64 (slot past)) ↔ first+1 = past
+    constructor
+    · intro equal
+      simp only [slot, RangesRemove.slotAddress, BitVec.ofNat_add] at equal
+      have eq : BitVec.ofNat 64 (16 * (first+1)) = BitVec.ofNat 64 (16*past) := by bv_omega
+      have n := congrArg BitVec.toNat eq
+      rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega),
+        Nat.mod_eq_of_lt (by omega)] at n
+      omega
+    · intro same
+      rw [same]
+  have all : ∀ off ∈ ([227, 231, 234] : List Nat), address base off ≠ cont := by
+    intro off h
+    apply apart
+    simp at h
+    omega
+  obtain ⟨u, prepared, prep, prepLen, uPc, uLive, uMem, uRegs⟩ :=
+    compact_entry base cont s loaded pc live all (canon 274 (by decide +kernel))
+  by_cases equal : first + 1 = past
+  · rw [if_pos (same.mpr equal)] at uPc
+    refine ⟨u, prepared, prep, by omega, uPc, uLive, ?_, uMem.symm ▸ loaded, ?_⟩
+    · intro r _ h10 _
+      rw [uRegs]
+      cases r <;> first | exact (h10 rfl).elim | rfl
+    · rw [uMem, ← equal]
+      change memoryBytes s.mem = compactBytes (memoryBytes s.mem) (slot (first+1))
+        (slot (first+1)) (slot count)
+      have slots : slot count = slot (first+1) + 16 * (count-(first+1)) := by
+        simp only [slot, RangesRemove.slotAddress]
+        omega
+      rw [slots, compact_same_cursor]
+  · rw [if_neg (fun h => equal (same.mp h))] at uPc
+    have endEq : first + 1 + (count - (first+1)) = count := by omega
+    have nFits : 8 + 16 * (first + 1 + (count - (first+1))) ≤ rows.size := by rwa [endEq]
+    have uEnd : u.regs.r8 = BitVec.ofNat 64 (slot (first + 1 + (count-(first+1)))) := by
+      rw [uRegs, endEq]
+      exact endPtr
+    have uSrc : u.regs.r9 = BitVec.ofNat 64 (slot past) := by rw [uRegs]; exact srcPtr
+    have uDst : u.regs.r10 = BitVec.ofNat 64 (slot (first+1)) := by rw [uRegs]; exact stepAddress
+    obtain ⟨t, done, run, len, tPc, tLive, tRegs, tImage, bytes⟩ :=
+      compact_loop base cont rows (count - (first+1)) (first+1) past u (uMem.symm ▸ loaded)
+        uPc uLive apart canon valid codeValid disjoint nFits (by rw [endEq]; omega)
+        (Or.inr (by omega)) uEnd uSrc uDst
+    refine ⟨t, prepared ++ done, chain_join prep run, ?_, tPc, tLive, ?_, tImage, ?_⟩
+    · rw [List.length_append]
+      omega
+    · intro r h9 h10 h11
+      rw [tRegs r h9 h10 h11, uRegs]
+      cases r <;> first | exact (h10 rfl).elim | rfl
+    · rw [endEq, uMem] at bytes
+      exact bytes
+
+set_option maxHeartbeats 1600000 in
+set_option maxRecDepth 5000 in
+/-- Compaction and the final stores realize the selected merge with stable trailing bytes. -/
+theorem compact_finalize (os : OS) (load : Load os.profile) (entry s : Cpu) (first past count : Nat)
+    (loans : Loans os.profile image (memoryBytes entry.mem) (layout load entry))
+    (loaded : HasImage load.actualEntry s.mem)
+    (pc : s.rip = address load.actualEntry 227) (live : s.ms = none)
+    (canon : ∀ off ∈ offsets, canonical (address load.actualEntry off) = true)
+    (targetCanonical : canonical (layout load entry).continuation = true)
+    (saved : s.mem.readSize .q s.regs.rsp = (layout load entry).continuation)
+    (stack : s.regs.rsp = entry.regs.rsp) (list : s.regs.rdi = entry.regs.rdi)
+    (small : count ≤ 6) (order : first < past ∧ past ≤ count)
+    (firstPtr : s.regs.rcx = BitVec.ofNat 64 (RangesRemove.slotAddress entry.regs.rdi.toNat first))
+    (srcPtr : s.regs.r9 = BitVec.ofNat 64 (RangesRemove.slotAddress entry.regs.rdi.toNat past))
+    (endPtr : s.regs.r8 = BitVec.ofNat 64 (RangesRemove.slotAddress entry.regs.rdi.toNat count))
+    (fits : 8 + 16 * count ≤ (listLoan (memoryBytes entry.mem) (layout load entry)).size) :
+    let start := RangesRemove.slotAddress entry.regs.rdi.toNat first
+    let dst := RangesRemove.slotAddress entry.regs.rdi.toNat (first+1)
+    let src := RangesRemove.slotAddress entry.regs.rdi.toNat past
+    let edge := RangesRemove.slotAddress entry.regs.rdi.toNat count
+    ∃ t trace, Chain (transition load.actualEntry (layout load entry).continuation) s trace t ∧
+      trace.length ≤ 10 + 12 * (count - (first+1)) ∧ t.rip = (layout load entry).continuation ∧
+      t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rax = 0 ∧
+      (∀ r, preserved r → t.regs.get r = s.regs.get r) ∧
+      memoryBytes t.mem = fun a => if a = entry.regs.rdi.toNat then UInt8.ofBitVec (s.regs.rax.setWidth 8)
+        else if start ≤ a ∧ a < start + 8 then
+          (EthLib.Base.ByteOrder.toLE 8 s.regs.rsi.toNat).getD (a-start) 0
+        else if start + 8 ≤ a ∧ a < start + 16 then
+          (EthLib.Base.ByteOrder.toLE 8 s.regs.rdx.toNat).getD (a-start-8) 0
+        else compactBytes (memoryBytes s.mem) dst src edge a := by
+  let l := layout load entry
+  let rows := listLoan (memoryBytes entry.mem) l
+  let start := RangesRemove.slotAddress entry.regs.rdi.toNat first
+  let dst := RangesRemove.slotAddress entry.regs.rdi.toNat (first+1)
+  let src := RangesRemove.slotAddress entry.regs.rdi.toNat past
+  let edge := RangesRemove.slotAddress entry.regs.rdi.toNat count
+  obtain ⟨v, moved, moves, moveLen, vPc, vLive, vRegs, vImage, vBytes⟩ :=
+    compact_from_merge l.code l.continuation rows first past count s loaded pc live
+      (offset_apart os load entry loans) canon loans.list loans.code loans.listCode fits small order
+      endPtr srcPtr firstPtr
+  have vStack : v.regs.rsp = s.regs.rsp := vRegs .rsp (by decide) (by decide) (by decide)
+  have haveReturn : v.mem.readSize .q v.regs.rsp = l.continuation := by
+    rw [vStack, ← saved]
+    apply readSize_of_bytes
+    intro i hi
+    have stkLen : os.profile.stack = 8 := by cases os <;> rfl
+    let a := s.regs.rsp + BitVec.ofNat 64 i
+    change memoryBytes v.mem a.toNat = memoryBytes s.mem a.toNat
+    rw [vBytes]
+    unfold compactBytes
+    rw [if_neg]
+    intro copied
+    apply loans.listStack a
+    · change entry.regs.rdi.toNat ≤ a.toNat ∧ a.toNat < entry.regs.rdi.toNat + rows.size
+      change 8 + 16 * count ≤ rows.size at fits
+      simp only [RangesRemove.slotAddress] at copied
+      have rowBase : rows.base = entry.regs.rdi := rfl
+      rw [rowBase] at copied
+      omega
+    · have extent : entry.regs.rsp.toNat + os.profile.stack ≤ 2^64 := loans.stack
+      have offFits : i < os.profile.stack := by rw [stkLen]; exact hi
+      have loc : a.toNat = entry.regs.rsp.toNat + i := by
+        dsimp [a]
+        rw [stack]
+        simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64),
+          Nat.mod_eq_of_lt (by omega : entry.regs.rsp.toNat + i < 2^64)]
+      change entry.regs.rsp.toNat ≤ a.toNat ∧ a.toNat < entry.regs.rsp.toNat + os.profile.stack
+      rw [loc]
+      omega
+  have stackW : v.regs.rsp = entry.regs.rsp := vStack.trans stack
+  have listW : v.regs.rdi = entry.regs.rdi := (vRegs .rdi (by decide) (by decide) (by decide)).trans list
+  have slotW : v.regs.rcx = BitVec.ofNat 64 start :=
+    (vRegs .rcx (by decide) (by decide) (by decide)).trans firstPtr
+  have fitsW : 8 + 16 * first + 16 ≤ rows.size := by
+    change 8 + 16 * count ≤ rows.size at fits
+    omega
+  obtain ⟨t, finalTrace, final, finalLen, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
+    finalize_in_loan os load entry v first loans vImage vPc vLive
+      targetCanonical haveReturn stackW listW slotW fitsW
+  refine ⟨t, _, chain_join moves final, ?_, tPc, tLive, by rwa [vStack] at tStack, status, ?_, ?_⟩
+  · rw [List.length_append, finalLen]
+    omega
+  · intro r keep
+    rw [tRegs r keep]
+    apply vRegs r <;> rcases keep with h | h | h | h | h | h <;> subst r <;> decide
+  · have startFits : start + 16 ≤ 2^64 := by
+      have limit : entry.regs.rdi.toNat + rows.size ≤ 2 ^ 64 := loans.list
+      simp only [start, RangesRemove.slotAddress]
+      omega
+    have loValue : v.regs.rsi = s.regs.rsi := vRegs .rsi (by decide) (by decide) (by decide)
+    have hiValue : v.regs.rdx = s.regs.rdx := vRegs .rdx (by decide) (by decide) (by decide)
+    have countW : v.regs.rax = s.regs.rax := vRegs .rax (by decide) (by decide) (by decide)
+    have headerBytes (m : Mem) (a : Val) :
+        memoryBytes (m.writeSize .b entry.regs.rdi a) =
+          fun q => if q = entry.regs.rdi.toNat then UInt8.ofBitVec (a.setWidth 8) else memoryBytes m q := by
+      simpa only [BitVec.ofNat_toNat, BitVec.setWidth_eq] using
+        writeByte_machine m entry.regs.rdi.toNat a entry.regs.rdi.isLt
+    rw [tMem, loValue, hiValue, countW, listW, headerBytes,
+      writeWord_machine _ _ _ (by omega : start + 8 + 8 ≤ 2^64),
+      writeWord_machine _ _ _ (by omega : start + 8 ≤ 2^64), vBytes]
+    funext a
+    let lo := EthLib.Base.ByteOrder.toLE 8 s.regs.rsi.toNat
+    let hi := EthLib.Base.ByteOrder.toLE 8 s.regs.rdx.toNat
+    let after := compactBytes (memoryBytes s.mem) dst src edge a
+    change (if a = entry.regs.rdi.toNat then UInt8.ofBitVec (s.regs.rax.setWidth 8)
+        else if start + 8 ≤ a ∧ a < start + 8 + 8 then hi.getD (a - (start + 8)) 0
+        else if start ≤ a ∧ a < start + 8 then lo.getD (a - start) 0 else after) =
+      (if a = entry.regs.rdi.toNat then UInt8.ofBitVec (s.regs.rax.setWidth 8)
+        else if start ≤ a ∧ a < start + 8 then lo.getD (a - start) 0
+        else if start + 8 ≤ a ∧ a < start + 16 then hi.getD (a - start - 8) 0 else after)
+    by_cases header : a = entry.regs.rdi.toNat
+    · simp only [if_pos header]
+    · rw [if_neg header, if_neg header]
+      by_cases lower : start ≤ a ∧ a < start + 8
+      · have notUpper : ¬ (start + 8 ≤ a ∧ a < start + 8 + 8) := by omega
+        simp only [if_pos lower, if_neg notUpper]
+      · by_cases upper : start + 8 ≤ a ∧ a < start + 16
+        · simp only [if_neg lower, if_pos upper, Nat.sub_add_eq]
+        · simp only [if_neg lower, if_neg upper]
+
 end Quic.RangesAdd.X86_64
