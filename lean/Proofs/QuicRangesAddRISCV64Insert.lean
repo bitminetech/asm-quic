@@ -150,4 +150,63 @@ theorem insert_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
 
     · rw [if_neg hi, if_neg hi]
 
+
+def rejectAckTrace (load : Load .linuxRV) : List Obs :=
+  [siteObs load 110 4, siteObs load 142 2, siteObs load 144 4, siteObs load 242 2, siteObs load 244 2]
+
+set_option maxHeartbeats 4000000 in
+theorem reject_ack_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i : Nat)
+    (input : Entered registered load c) (valid : validRequest c) (sel : ScanSelected load c s i 110)
+    (full : activeCount c = 6) (cap : requestWord c 16 = 6)
+    (front rest : List Interval) (split : active (bytes c c.state) c.list.toNat = front ++ rest)
+    (earlier : ∀ r ∈ front, r.stop < requestWord c 0)
+    (gap : ∀ r, rest.head? = some r → ¬ r.stop < requestWord c 0 ∧ requestWord c 8 < r.start) :
+    ∃ t, Chain (transition load) s (rejectAckTrace load) t ∧ registered.complete load c t ∧
+      registered.abi load c t ∧
+      (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
+  let count := BitVec.ofNat 64 (activeCount c)
+  let capWord := requestWord c 16
+  let taken := branchCond count capWord .BEQ
+  have flag : taken = true := by simp [taken, branchCond, count, full, capWord, cap]
+  let u := branchState load s 110 4 142 taken
+  have step110 : transition load s (siteObs load 110 4) u :=
+    step_branch input.1 input.2 sel.live (by decide +kernel) sel.pc 32 .a3 .a6 count capWord .BEQ
+      (by simp) rfl (sel.regs .a3 (by decide)) (sel.regs .a6 (by decide)) (by decide) (by decide)
+  have uPc : u.regs.get? .PC = some (atOffset load.actualEntry 142) := by
+    have h := branch_pc load s 110 4 142 taken
+    rw [show (if taken then 142 else 110+4) = 142 by rw [flag]; rfl] at h
+    exact h
+  have uLive : stable c u := branch_live (load := load) sel.live 110 4 142 taken
+  let v := advance load u 142 2 .a7 4
+  have step142 : transition load u (siteObs load 142 2) v :=
+    step_addi input.1 input.2 uLive (by decide +kernel) uPc 4 (.Regidx 0) .a7 0 rfl (read_zero _)
+  have vLive : stable c v := advance_live uLive 142 2 .a7 4
+  have vCap : ScratchGPR.get v .a6 = some capWord :=
+    (advance_other _ _ _ _ _ _ _ (by decide)).trans
+      ((branch_reg _ _ _ _ _ _ _).trans (sel.regs .a6 (by decide)))
+  let reject := branchCond capWord 4 .BNE
+  let w := branchState load v 144 4 242 reject
+  have step144 : transition load v (siteObs load 144 4) w :=
+    step_branch input.1 input.2 vLive (by decide +kernel) (advance_pc _ _ _ _ _ _)
+      98 .a6 .a7 capWord 4 .BNE (by simp) rfl vCap (advance_reg _ _ _ _ _ _) (by decide) (by decide)
+  have rejectFlag : reject = true := by
+    change (!(capWord == 4)) = true
+    rw [show capWord = 6#64 from cap]
+    rfl
+  have wPc : w.regs.get? .PC = some (atOffset load.actualEntry 242) := by
+    have h := branch_pc load v 144 4 242 reject
+    rw [show (if reject then 242 else 144+4) = 242 by rw [rejectFlag]; rfl] at h
+    exact h
+  obtain ⟨t, tail, done, abi, statusEq, out⟩ := finish_ack_reject load c w input
+    (branch_live (load := load) vLive 144 4 242 reject) wPc
+  refine ⟨t, .next step110 (.next step142 (.next step144 tail)), done, abi, ?_⟩
+  have ref := reference_full_ack_gap (bytes c c.state) c.list.toNat c.request.toNat full
+    (show (requestWord c 16).toNat = 6 by rw [cap]; rfl)
+    (Nat.not_lt_of_ge valid.2.2) front rest split earlier gap
+  rw [ref, statusEq, out]
+  dsimp only [w, v, u]
+  rw [branch_bytes, advance_data, branch_bytes, sel.memory]
+  rfl
+
+
 end Quic.RangesAdd.RISCV64
