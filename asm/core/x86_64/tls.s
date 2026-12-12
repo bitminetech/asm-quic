@@ -2249,6 +2249,20 @@ END_FUNCTION quic_server_flight
 
 /* ---------------------------------------------------------------- Messages in */
 
+/* Append a validated incoming message and translate shortage to a TLS alert. */
+.macro APPEND_IN
+    mov     X23(%rsp), %rsi
+    lea     -4(%rsi), %rsi
+    mov     X24(%rsp), %rax
+    sub     %rsi, %rax
+    mov     %rax, X25(%rsp)
+    lea     T_LEN(%rbp), %rdi
+    lea     X25(%rsp), %rdx
+    call    quic_append_in
+    test    %rax, %rax
+    jnz     91f
+.endm
+
 /*
  * quic_tls_message(space, type, p, end) -> 0 or an error: one handshake
  * message from the peer (p the body, end its end; the whole message is at
@@ -2292,20 +2306,12 @@ LOCAL_FUNCTION quic_tls_message
     je      11f
     test    %rax, %rax
     jnz     99f
-    mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
-    call    quic_append_in
-    test    %rax, %rax
-    jnz     99f
+    APPEND_IN
     call    quic_handshake_keys
     movq    $TS_WAIT_EE, T_STAGE(%rbp)
     jmp     98f
 11: call    quic_message_hash               /* HelloRetryRequest */
-    mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
-    call    quic_append_in
-    test    %rax, %rax
-    jnz     99f
+    APPEND_IN
     call    quic_client_hello
     jmp     99f
 2:  cmp     $SPACE_HANDSHAKE, %r12          /* client: EncryptedExtensions */
@@ -2368,11 +2374,7 @@ LOCAL_FUNCTION quic_tls_message
     call    quic_on_fin
     test    %rax, %rax
     jnz     99f
-    mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
-    call    quic_append_in
-    test    %rax, %rax
-    jnz     99f
+    APPEND_IN
     cmpq    $0, C_ROLE(%rbx)
     jne     61f
     call    quic_client_finish
@@ -2391,18 +2393,10 @@ LOCAL_FUNCTION quic_tls_message
     je      71f
     test    %rax, %rax
     jnz     99f
-    mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
-    call    quic_append_in
-    test    %rax, %rax
-    jnz     99f
+    APPEND_IN
     call    quic_server_flight
     jmp     99f
-71: mov     X23(%rsp), %rdi                 /* HelloRetryRequest */
-    mov     X24(%rsp), %rsi
-    call    quic_append_in
-    test    %rax, %rax
-    jnz     99f
+71: APPEND_IN                            /* HelloRetryRequest */
     call    quic_message_hash
     movq    $1, T_HRR(%rbp)
     mov     $1, %edi
@@ -2428,30 +2422,22 @@ LOCAL_FUNCTION quic_tls_message
     xor     %eax, %eax
     jmp     99f
 97: mov     %rax, T_STAGE(%rbp)
-    mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
-    call    quic_append_in
+    APPEND_IN
     jmp     99f
 98: xor     %eax, %eax
     jmp     99f
 90: mov     $(TLS_ERR + ALERT_UNEXPECTED), %eax
+    jmp     99f
+91: mov     $(TLS_ERR + ALERT_INTERNAL), %eax
 99: LEAVE   0
 END_FUNCTION quic_tls_message
 
-/* quic_append_in(body, end) -> 0 or an error: the message at body - 4 to end goes into the transcript. */
+/* quic_append_in(transcript, message, n) -> status.
+ * n points to the validated handshake's byte count including its header.
+ */
 LOCAL_FUNCTION quic_append_in
-    ENTER   0
-    sub     $4, %rdi
-    sub     %rdi, %rsi
-    mov     %rsi, X23(%rsp)
-    mov     %rdi, %rsi
-    lea     T_LEN(%rbp), %rdi
-    lea     X23(%rsp), %rdx
-    call    quic_tls_append
-    test    %rax, %rax
-    jz      9f
-    mov     $(TLS_ERR + ALERT_INTERNAL), %eax
-9:  LEAVE   0
+    UNWIND_END_PROLOGUE
+    jmp     quic_tls_append
 END_FUNCTION quic_append_in
 
 /*

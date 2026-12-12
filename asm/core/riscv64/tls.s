@@ -2122,6 +2122,17 @@ END_FUNCTION quic_server_flight
 
 /* ---------------------------------------------------------------- Messages in */
 
+/* Append a validated incoming message and translate shortage to a TLS alert. */
+.macro APPEND_IN
+    addi    a1, s5, -4
+    sub     t0, s6, a1
+    sd      t0, FL(sp)
+    addi    a0, s2, T_LEN
+    addi    a2, sp, FL
+    call    quic_append_in
+    bnez    a0, 91f
+.endm
+
 /*
  * quic_tls_message(space, type, p, end) -> 0 or an error: one handshake
  * message from the peer (p the body, end its end; the whole message is at
@@ -2129,7 +2140,7 @@ END_FUNCTION quic_server_flight
  * s3 space, s4 type, s5 body, s6 end.
  */
 LOCAL_FUNCTION quic_tls_message
-    ENTER   0
+    ENTER   16
     mv      s3, a0
     mv      s4, a1
     mv      s5, a2
@@ -2163,15 +2174,13 @@ LOCAL_FUNCTION quic_tls_message
     li      t0, 2
     beq     a0, t0, 11f
     bnez    a0, 99f
-    call    quic_append_in
-    bnez    a0, 99f
+    APPEND_IN
     call    quic_handshake_keys
     li      t0, TS_WAIT_EE
     sd      t0, T_STAGE(s2)
     j       98f
 11: call    quic_message_hash               # HelloRetryRequest
-    call    quic_append_in
-    bnez    a0, 99f
+    APPEND_IN
     call    quic_client_hello
     j       99f
 2:  li      t0, SPACE_HANDSHAKE             # client: EncryptedExtensions
@@ -2228,8 +2237,7 @@ LOCAL_FUNCTION quic_tls_message
     mv      a1, s6
     call    quic_on_fin
     bnez    a0, 99f
-    call    quic_append_in
-    bnez    a0, 99f
+    APPEND_IN
     ld      t0, C_ROLE(s1)
     bnez    t0, 61f
     call    quic_client_finish
@@ -2247,12 +2255,10 @@ LOCAL_FUNCTION quic_tls_message
     li      t0, 2
     beq     a0, t0, 71f
     bnez    a0, 99f
-    call    quic_append_in
-    bnez    a0, 99f
+    APPEND_IN
     call    quic_server_flight
     j       99f
-71: call    quic_append_in                  # HelloRetryRequest
-    bnez    a0, 99f
+71: APPEND_IN                            /* HelloRetryRequest */
     call    quic_message_hash
     li      t0, 1
     sd      t0, T_HRR(s2)
@@ -2278,26 +2284,22 @@ LOCAL_FUNCTION quic_tls_message
     li      a0, 0
     j       99f
 97: sd      t0, T_STAGE(s2)
-    call    quic_append_in
+    APPEND_IN
     j       99f
 98: li      a0, 0
     j       99f
 90: li      a0, (TLS_ERR + ALERT_UNEXPECTED)
-99: LEAVE   0
+    j       99f
+91: li      a0, (TLS_ERR + ALERT_INTERNAL)
+99: LEAVE   16
 END_FUNCTION quic_tls_message
 
-/* quic_append_in() -> 0 or an error: the message at s5 - 4 to s6 goes into the transcript. */
+/* quic_append_in(transcript, message, n) -> status.
+ * n points to the validated handshake's byte count including its header.
+ */
 LOCAL_FUNCTION quic_append_in
-    ENTER   16
-    addi    a1, s5, -4
-    sub     t0, s6, a1
-    sd      t0, FL(sp)
-    addi    a0, s2, T_LEN
-    addi    a2, sp, FL
-    call    quic_tls_append
-    beqz    a0, 9f
-    li      a0, (TLS_ERR + ALERT_INTERNAL)
-9:  LEAVE   16
+    UNWIND_END_PROLOGUE
+    j       quic_tls_append
 END_FUNCTION quic_append_in
 
 /*

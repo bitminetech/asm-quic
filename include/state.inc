@@ -241,6 +241,7 @@
 .set T_PID_LEN, T_HASH + 32             /* the peer ID the dialer expects */
 .set T_PID, T_PID_LEN + 8               /* 48 bytes */
 .set T_LIST, T_PID + 48                 /* the transcript: a ByteList of the handshake messages */
+/* quic_append_in contract: docs/reference/tls.md#function-quic_append_in. */
 .set T_LEN, T_LIST + QUIC_BL_COUNT      /* its count: bytes of the transcript */
 .set T_TRANSCRIPT, T_LIST + QUIC_BL_FIXED
 .set TRANSCRIPT_ROOM, 7440              /* T_SIZE + HB_HEADER is 8192, one heap order */

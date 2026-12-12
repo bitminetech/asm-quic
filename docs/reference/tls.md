@@ -1739,33 +1739,64 @@ quic_tls_message(space, type, p, end) -> error
 
 ## Function `quic_append_in`
 
-Adds a message of the peer to the transcript.
+Adds a peer handshake message to the transcript.
 
 ### Signature
 
 ```
-quic_append_in() -> error
+quic_append_in(transcript, message, n) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `transcript` | state | Aligned little-endian u64 used count followed by 7,440 bytes |
+| `message` | input | Readable byte buffer beginning at the four-byte handshake header |
+| `n` | input extent | Pointer to an aligned little-endian u64 giving the header-inclusive message byte count |
+
+### Returns
+
+- `0` on success.
+- `BUFFER_TOO_SMALL` (1) if the old count exceeds 7,440 or the message will exceed the remaining capacity.
+
+### Caller must
+
+- Supply a readable message extent of at least `n` bytes, including all four header bytes, and a complete readable length word.
+- Supply the complete readable and writable transcript extent, disjoint from the message, length word, reachable code and return stack.
+- Give the call exclusive transcript access and keep the input and executable bytes stable until return.
+- Validate the message framing and handshake order. For HelloRetryRequest, validate the retry and first install the synthetic `message_hash` prefix.
+- Interpret status 1 as `TLS_ERR + ALERT_INTERNAL` at the handshake dispatcher.
 
 ### Function does
 
-- Adds the 4-byte header and the body.
+- Add the four-byte header and body verbatim to the transcript before publishing the new used count.
+- Preserve the complete transcript on failure.
 
 ### Function never
 
-- Makes an OS call.
+- Read payload bytes or write state after rejecting insufficient capacity.
+- Retain buffers or invoke an operating-system operation.
+
+### Effects
+
+- All writes complete within the transcript borrow before return.
+- The one direct tail transfer runs the linked `quic_tls_append` with the existing arguments and continuation.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The enclosing call uses an eight-byte return address on x86-64 and no stack on ARM64 and RV64.
+- The instruction bound is 15 plus four instructions per message byte on ARM64 or six per byte on x86-64 and RV64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_append_in`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
-- ARM64 and RISC-V take the body in x23 or s5 and its end in x24 or s6; x86-64 takes them as the arguments rdi and rsi.
+- Role L0.
+- Symbol `quic_append_in` is local to its object.
+- Argument order is `transcript`, `message`, `n`, using the common core ABI.
+
+### Reference
+
+- The [incoming append reference](../../lean/Reference/QuicAppendIn.lean) describes the header and body within the validated message span.
 
 ## Function `quic_handshake_complete`
 
