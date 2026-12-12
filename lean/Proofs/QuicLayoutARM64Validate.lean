@@ -524,7 +524,8 @@ private theorem countCheck {base : Address} {s : State} (i off : Nat)
       t.status = .Running ∧ configPtr t = configPtr s ∧ outputPtr t = outputPtr s ∧
       t.readReg64 (.gpr d) = value ∧ t.pc = base +
         (if withinCount limit inclusive value then BitVec.ofNat 64 (4 * (i + 5)) else 384) ∧
-      trace.length ≤ 5 := by
+      trace.length ≤ 5 ∧
+      (∀ r, r ≠ d → r ≠ upper → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
   let value := s.mem.read64 (configPtr s + BitVec.ofNat 64 off)
   let limit := n.zeroExtend 64 <<< shift
   let a := (s.writeReg64 (.gpr d) value).advancePC
@@ -544,10 +545,12 @@ private theorem countCheck {base : Address} {s : State} (i off : Nat)
       · intro r h
         cases h
       · rw [eval_zeroBranch, aReg, if_pos zero]
-    refine ⟨_, t, path1.join path2, rfl, running, aConfig, aOut, aReg, ?_, (by decide : 2 ≤ 5)⟩
-    have invalid : ¬withinCount limit inclusive value := by simp [withinCount, zero]
-    rw [if_neg invalid]
-    exact (offsetJump base a (i + 1) zJump aPC).trans (by rw [zeroTarget]; rfl)
+    refine ⟨_, t, path1.join path2, rfl, running, aConfig, aOut, aReg, ?_, (by decide : 2 ≤ 5), ?_⟩
+    · have invalid : ¬withinCount limit inclusive value := by simp [withinCount, zero]
+      rw [if_neg invalid]
+      exact (offsetJump base a (i + 1) zJump aPC).trans (by rw [zeroTarget]; rfl)
+    · intro r rd _
+      exact regWriteOther s d r value rd
   · let b := a.advancePC
     have path2 : BeforeReturn (program base) a
         [observe a (.cbz .W64 false (.gpr d) (BitVec.ofNat 64 zJump))] b := by
@@ -587,7 +590,7 @@ private theorem countCheck {base : Address} {s : State} (i off : Nat)
     have positive : 0 < value.toNat := Nat.pos_of_ne_zero (fun h => zero ((eqZero value).mpr h))
     have good : withinCount limit inclusive value ↔ ¬bad := by
       cases inclusive <;> simp [withinCount, bad, positive, Nat.not_lt, Nat.not_le]
-    refine ⟨_, t, path1.join (path2.join (path3.join (path4.join path5))), ?_, ?_, ?_, ?_, ?_, ?_, (by decide : 5 ≤ 5)⟩
+    refine ⟨_, t, path1.join (path2.join (path3.join (path4.join path5))), ?_, ?_, ?_, ?_, ?_, ?_, (by decide : 5 ≤ 5), ?_⟩
     · dsimp only [t]; split <;> rfl
     · dsimp only [t]; split <;> exact running
     · dsimp only [t]; split <;> exact cConfig
@@ -600,6 +603,11 @@ private theorem countCheck {base : Address} {s : State} (i off : Nat)
         simpa only [t, failed, if_true, if_false, not_true_eq_false] using jump
       · rw [if_pos (good.mpr failed)]
         simpa only [t, failed, if_false] using offsetNext base e (i + 4) ePC
+    · intro r rd ru
+      have same : c.readReg64 (.gpr r) = s.readReg64 (.gpr r) :=
+        (regWriteOther b upper r limit ru).trans (regWriteOther s d r value rd)
+      dsimp only [t]
+      split <;> exact same
 
 /-- The linked connection count must be positive and within its configured limit. -/
 theorem connectionCountCheck {base : Address} {s : State} (code : HasImage base s.mem)
@@ -611,10 +619,11 @@ theorem connectionCountCheck {base : Address} {s : State} (code : HasImage base 
       t.readReg64 (.gpr 9) = count ∧ t.pc = base +
         (if 0 < count.toNat ∧ count.toNat < 2^16 then 88 else 384) ∧
       trace.length ≤ 5 := by
-  exact countCheck 17 56 (by decide) 312 300 (by decide) (by decide)
+  obtain ⟨xs, t, path, mem, live, cfg, out, reg, pos, len, _⟩ := countCheck 17 56 (by decide) 312 300 (by decide) (by decide)
     9 10 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     1 16 false code running pc readable
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  exact ⟨xs, t, path, mem, live, cfg, out, reg, pos, len⟩
 
 /-- The linked stream count must be positive and within its configured limit. -/
 theorem streamCountCheck {base : Address} {s : State} (code : HasImage base s.mem)
@@ -625,11 +634,12 @@ theorem streamCountCheck {base : Address} {s : State} (code : HasImage base s.me
       t.status = .Running ∧ configPtr t = configPtr s ∧ outputPtr t = outputPtr s ∧
       t.readReg64 (.gpr 10) = count ∧ t.pc = base +
         (if 0 < count.toNat ∧ count.toNat ≤ 2^20 then 108 else 384) ∧
-      trace.length ≤ 5 := by
-  exact countCheck 22 64 (by decide) 292 280 (by decide) (by decide)
+      trace.length ≤ 5 ∧ t.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) := by
+  obtain ⟨xs, t, path, mem, live, cfg, out, reg, pos, len, keep⟩ := countCheck 22 64 (by decide) 292 280 (by decide) (by decide)
     10 11 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     16 16 true code running pc readable
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  exact ⟨xs, t, path, mem, live, cfg, out, reg, pos, len, keep 9 (by decide) (by decide)⟩
 
 private theorem subOne (x y : Address) : (AddWithCarry64 x (~~~y) true).1 = x - y := by
   simp [AddWithCarry64, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
@@ -1743,5 +1753,53 @@ theorem finishConfigValidation {base : Address} {s : State}
     (read : ValidationReads s) :
     Nonempty (Guarded base s 312 (invalidIdle (wordView s)) 40) :=
   finishIdle code running pc read
+
+def validStateCounts (c : Config) : Prop :=
+  (0 < c.connections ∧ c.connections < 2^16) ∧
+  (0 < c.streams ∧ c.streams ≤ 2^20) ∧
+  (2^16 ≤ c.heapBytes ∧ c.heapBytes ≤ 2^40 ∧ c.heapBytes &&& (c.heapBytes - 1) = 0)
+
+def validLimits (c : Config) : Prop :=
+  c.idle < 2^40 ∧ (0 < c.handshake ∧ c.handshake < 2^40) ∧ c.keepAlive < 2^40 ∧
+  c.maxData < 2^60 ∧ c.streamData < 2^60 ∧ c.maxStreams < 2^60 ∧
+  0 < c.streamQueue ∧ c.flags ≤ 1 ∧ (16 ≤ c.sent ∧ c.sent ≤ 2^16) ∧ c.keyUpdate < 2^23
+
+instance (c : Config) : Decidable (validStateCounts c) := by unfold validStateCounts; infer_instance
+instance (c : Config) : Decidable (validLimits c) := by unfold validLimits; infer_instance
+
+theorem valid_parts (c : Config) :
+    valid c ↔ configPrefix ≤ c.size ∧ c.version = 1 ∧
+      (c.keyType = 1 ∨ c.keyType = 2) ∧ validStateCounts c ∧ validLimits c := by
+  simp only [valid, validStateCounts, validLimits, and_assoc]
+
+private theorem lateCorrespondence (s : State) :
+    ¬invalidIdle (wordView s) ↔ validLimits (config (byteAt s (configPtr s))) := by
+  simp only [invalidIdle, invalidHandshake, invalidKeepAlive, invalidSetupFlow, invalidFlow,
+    invalidQueue, invalidFlags, invalidKeyUpdate, invalidSent, Bool.not_eq_true, not_or,
+    Nat.not_le, Nat.not_lt, ← Nat.pos_iff_ne_zero, validLimits, config, wordView_read]
+  simp only [and_assoc, and_comm, and_left_comm]
+
+/-- The linked suffix applies the independent timer, flow and capacity rules
+without changing the validated counts or heap value. -/
+theorem lateValidation {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 152)
+    (read : ∀ off : Nat, off ≤ 184 → s.mem.canRead (configPtr s + BitVec.ofNat 64 off) 8 = true) :
+    ∃ trace t, BeforeReturn (program base) s trace t ∧ t.mem = s.mem ∧ t.status = .Running ∧
+      outputPtr t = outputPtr s ∧
+      t.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) ∧
+      t.readReg64 (.gpr 10) = s.readReg64 (.gpr 10) ∧
+      t.readReg64 (.gpr 11) = s.readReg64 (.gpr 11) ∧
+      (∀ r, r ≠ 12#5 → r ≠ 13#5 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) ∧
+      t.pc = base + (if validLimits (config (byteAt s (configPtr s))) then 312 else 384) ∧ trace.length ≤ 40 := by
+  obtain ⟨p⟩ := finishConfigValidation code running pc read
+  refine ⟨p.trace, p.result, p.path, p.memory, p.running.trans running,
+    p.regs 2 (by decide) (by decide), p.regs 9 (by decide) (by decide),
+    p.regs 10 (by decide) (by decide), p.regs 11 (by decide) (by decide),
+    p.regs, ?_, p.steps⟩
+  rw [p.pc]
+  by_cases good : validLimits (config (byteAt s (configPtr s)))
+  · rw [if_pos good, if_neg ((lateCorrespondence s).mpr good)]
+    rfl
+  · rw [if_neg good, if_pos (Classical.byContradiction (fun h => good ((lateCorrespondence s).mp h)))]
 
 end Quic.Layout.ARM64
