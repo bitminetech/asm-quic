@@ -345,22 +345,18 @@ theorem overlap_prefix (base cont : Val) (s : Cpu) (n : Nat)
       rfl
 
 /-- Compaction terminates at its end or when the source already equals the destination. -/
-theorem compact_dispatch (base cont : Val) (s : Cpu)
-    (loaded : HasImage base s.mem) (pc : s.rip = address base 231) (live : s.ms = none)
-    (apart : ∀ off ∈ ([231, 234, 236, 239, 241, 244, 246] : List Nat), address base off ≠ cont)
+theorem compact_loop_dispatch (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 236) (live : s.ms = none)
+    (apart : ∀ off ∈ ([236, 239, 241, 244, 246] : List Nat), address base off ≠ cont)
     (canon : ∀ off ∈ ([250, 274] : List Nat), canonical (address base off) = true) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 7 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 ∧
       t.ms = none ∧ t.mem = s.mem ∧
-      (if s.regs.r10 = s.regs.r9 ∨ s.regs.r10 = s.regs.r8 then
+      (if s.regs.r10 = s.regs.r8 then
         t.rip = address base 274 ∧ t.regs = s.regs
       else t.rip = address base 250 ∧ t.regs = {s.regs with
         r9 := if s.regs.r9 = s.regs.r8 then s.regs.r9 - 16 else s.regs.r9}) := by
-  let p234 := {s with
-    flags := Flags.sub .q s.regs.r10 s.regs.r9 s.flags
-    rip := address base 234}
-  let p236 := {p234 with rip := address base 236}
-  let p239 := {p236 with
-    flags := Flags.sub .q s.regs.r10 s.regs.r8 p236.flags
+  let p239 := {s with
+    flags := Flags.sub .q s.regs.r10 s.regs.r8 s.flags
     rip := address base 239}
   let p241 := {p239 with rip := address base 241}
   let p244 := {p241 with
@@ -371,31 +367,12 @@ theorem compact_dispatch (base cont : Val) (s : Cpu)
     regs := {s.regs with r9 := s.regs.r9 - 16}
     flags := Flags.sub .q s.regs.r9 16 p246.flags
     rip := address base 250}
-  have step231 := at_step loaded pc live (pc ▸ apart 231 (by decide))
-    (by decide +kernel) (by decide +kernel : decode (image.drop 231) =
-      some ⟨.bin .cmp .q (.reg .r10) (.reg .r9), 3⟩)
-  rw [cmp_regs s live .r10 .r9 3, pc, address_next base 231 3] at step231
-  change transition base cont s _ p234 at step231
-  have step234 := at_step (off := 234) (s := p234) loaded rfl live (apart 234 (by decide))
-    (by decide +kernel) (by decide +kernel : decode (image.drop 234) = some ⟨.jcc .e 38, 2⟩)
-  by_cases same : s.regs.r10 = s.regs.r9
-  · have yes : Cc.eval .e p234.flags = true := by simp [p234, Cc.eval, zf_sub, same]
-    have dst : p234.rip + BitVec.ofNat 64 2 + 38 = address base 274 := by
-      change address base 234 + BitVec.ofNat 64 2 + 38 = _
-      rw [address_next base 234 2]
-      exact address_next base 236 38
-    rw [branch_taken p234 live .e 38 2 _ yes dst (canon 274 (by decide))] at step234
-    exact ⟨_, _, .next step231 (.next step234 (.nil _)), by change 2 ≤ 7; decide, live, rfl,
-      by rw [if_pos (Or.inl same)]; exact ⟨rfl, rfl⟩⟩
-  have no : Cc.eval .e p234.flags = false := by simp [p234, Cc.eval, zf_sub, same]
-  rw [branch_skipped p234 live .e 38 2 _ no (address_next base 234 2)] at step234
-  change transition base cont p234 _ p236 at step234
-  have step236 := at_step (off := 236) (s := p236) loaded rfl live (apart 236 (by decide))
+  have step236 := at_step loaded pc live (pc ▸ apart 236 (by decide))
     (by decide +kernel) (by decide +kernel : decode (image.drop 236) =
       some ⟨.bin .cmp .q (.reg .r10) (.reg .r8), 3⟩)
-  rw [cmp_regs p236 live .r10 .r8 3, show p236.rip = address base 236 from rfl,
+  rw [cmp_regs s live .r10 .r8 3, pc,
     address_next base 236 3] at step236
-  change transition base cont p236 _ p239 at step236
+  change transition base cont s _ p239 at step236
   have step239 := at_step (off := 239) (s := p239) loaded rfl live (apart 239 (by decide))
     (by decide +kernel) (by decide +kernel : decode (image.drop 239) = some ⟨.jcc .e 33, 2⟩)
   by_cases done : s.regs.r10 = s.regs.r8
@@ -405,8 +382,8 @@ theorem compact_dispatch (base cont : Val) (s : Cpu)
       rw [address_next base 239 2]
       exact address_next base 241 33
     rw [branch_taken p239 live .e 33 2 _ yes dst (canon 274 (by decide))] at step239
-    exact ⟨_, _, .next step231 (.next step234 (.next step236 (.next step239 (.nil _)))),
-      by change 4 ≤ 7; decide, live, rfl, by rw [if_pos (Or.inr done)]; exact ⟨rfl, rfl⟩⟩
+    exact ⟨_, _, .next step236 (.next step239 (.nil _)),
+      by change 2 ≤ 5; decide, live, rfl, by rw [if_pos done]; exact ⟨rfl, rfl⟩⟩
   have notEnd : Cc.eval .e p239.flags = false := by simp [p239, Cc.eval, zf_sub, done]
   rw [branch_skipped p239 live .e 33 2 _ notEnd (address_next base 239 2)] at step239
   change transition base cont p239 _ p241 at step239
@@ -430,10 +407,10 @@ theorem compact_dispatch (base cont : Val) (s : Cpu)
         address_next base 246 4]
       rfl
     rw [eq246] at step246
-    refine ⟨pinned, _, .next step231 (.next step234 (.next step236 (.next step239
-      (.next step241 (.next step244 (.next step246 (.nil _))))))), by change 7 ≤ 7; decide,
+    refine ⟨pinned, _, .next step236 (.next step239
+      (.next step241 (.next step244 (.next step246 (.nil _))))), by change 5 ≤ 5; decide,
       live, rfl, ?_⟩
-    rw [if_neg (fun h => h.elim same done), if_pos sourceEnd]
+    rw [if_neg done, if_pos sourceEnd]
     exact ⟨rfl, rfl⟩
   · have jump : Cc.eval .ne p244.flags = true := by simp [p244, Cc.eval, zf_sub, sourceEnd]
     have dst : p244.rip + BitVec.ofNat 64 2 + 4 = address base 250 := by
@@ -441,9 +418,136 @@ theorem compact_dispatch (base cont : Val) (s : Cpu)
       rw [address_next base 244 2]
       exact address_next base 246 4
     rw [branch_taken p244 live .ne 4 2 _ jump dst (canon 250 (by decide))] at step244
-    refine ⟨_, _, .next step231 (.next step234 (.next step236 (.next step239
-      (.next step241 (.next step244 (.nil _)))))), by change 6 ≤ 7; decide, live, rfl, ?_⟩
-    rw [if_neg (fun h => h.elim same done), if_neg sourceEnd]
+    refine ⟨_, _, .next step236 (.next step239
+      (.next step241 (.next step244 (.nil _)))), by change 4 ≤ 5; decide, live, rfl, ?_⟩
+    rw [if_neg done, if_neg sourceEnd]
     exact ⟨rfl, rfl⟩
+
+/-- Compaction terminates at its end or when the source already equals the destination. -/
+theorem compact_dispatch (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 231) (live : s.ms = none)
+    (apart : ∀ off ∈ ([231, 234, 236, 239, 241, 244, 246] : List Nat), address base off ≠ cont)
+    (canon : ∀ off ∈ ([250, 274] : List Nat), canonical (address base off) = true) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 7 ∧
+      t.ms = none ∧ t.mem = s.mem ∧
+      (if s.regs.r10 = s.regs.r9 ∨ s.regs.r10 = s.regs.r8 then
+        t.rip = address base 274 ∧ t.regs = s.regs
+      else t.rip = address base 250 ∧ t.regs = {s.regs with
+        r9 := if s.regs.r9 = s.regs.r8 then s.regs.r9 - 16 else s.regs.r9}) := by
+  let p234 := {s with
+    flags := Flags.sub .q s.regs.r10 s.regs.r9 s.flags
+    rip := address base 234}
+  let p236 := {p234 with rip := address base 236}
+  have step231 := at_step loaded pc live (pc ▸ apart 231 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 231) =
+      some ⟨.bin .cmp .q (.reg .r10) (.reg .r9), 3⟩)
+  rw [cmp_regs s live .r10 .r9 3, pc, address_next base 231 3] at step231
+  change transition base cont s _ p234 at step231
+  have step234 := at_step (off := 234) (s := p234) loaded rfl live (apart 234 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 234) = some ⟨.jcc .e 38, 2⟩)
+  by_cases same : s.regs.r10 = s.regs.r9
+  · have yes : Cc.eval .e p234.flags = true := by simp [p234, Cc.eval, zf_sub, same]
+    have dst : p234.rip + BitVec.ofNat 64 2 + 38 = address base 274 := by
+      change address base 234 + BitVec.ofNat 64 2 + 38 = _
+      rw [address_next base 234 2]
+      exact address_next base 236 38
+    rw [branch_taken p234 live .e 38 2 _ yes dst (canon 274 (by decide))] at step234
+    exact ⟨_, _, .next step231 (.next step234 (.nil _)), by change 2 ≤ 7; decide, live, rfl,
+      by rw [if_pos (Or.inl same)]; exact ⟨rfl, rfl⟩⟩
+  have no : Cc.eval .e p234.flags = false := by simp [p234, Cc.eval, zf_sub, same]
+  rw [branch_skipped p234 live .e 38 2 _ no (address_next base 234 2)] at step234
+  change transition base cont p234 _ p236 at step234
+  have sites : ∀ off ∈ ([236, 239, 241, 244, 246] : List Nat), address base off ≠ cont := by
+    intro off member
+    apply apart
+    simp at member ⊢
+    omega
+  obtain ⟨t, rest, run, len, running, bytes, branch⟩ :=
+    compact_loop_dispatch base cont p236 loaded rfl live sites canon
+  refine ⟨t, _, .next step231 (.next step234 run), ?_, running, bytes, ?_⟩
+  · simp only [List.length_cons]
+    omega
+  · by_cases done : s.regs.r10 = s.regs.r8
+    · rw [if_pos (Or.inr done)]
+      simpa only [show p236.regs = s.regs from rfl, if_pos done] using branch
+    · rw [if_neg (fun h => h.elim same done)]
+      simpa only [show p236.regs = s.regs from rfl, if_neg done] using branch
+
+set_option maxHeartbeats 1000000 in
+/-- A fetched forward move copies the selected slot and advances both cursors. -/
+theorem compact_move (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 250) (live : s.ms = none)
+    (apart : ∀ off ∈ ([250, 253, 256, 260, 264, 268, 272] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 236) = true) :
+    let lo := s.mem.readSize .q s.regs.r9
+    let hi := s.mem.readSize .q (s.regs.r9 + 8)
+    let m1 := s.mem.writeSize .q s.regs.r10 lo
+    let m2 := m1.writeSize .q (s.regs.r10 + 8) hi
+    HasImage base m1 → HasImage base m2 → m1.readSize .q (s.regs.r9 + 8) = hi →
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+      t.rip = address base 236 ∧ t.ms = none ∧ t.mem = m2 ∧
+      t.regs = {s.regs with
+        r9 := s.regs.r9 + 16
+        r10 := s.regs.r10 + 16
+        r11 := hi} := by
+  dsimp only
+  intro loaded1 loaded2 high
+  let lo := s.mem.readSize .q s.regs.r9
+  let hi := s.mem.readSize .q (s.regs.r9 + 8)
+  let p253 := {s with regs := {s.regs with r11 := lo}, rip := address base 253}
+  let p256 := {p253 with mem := s.mem.writeSize .q s.regs.r10 lo, rip := address base 256}
+  let p260 := {p256 with regs := {s.regs with r11 := hi}, rip := address base 260}
+  let p264 := {p260 with mem := p260.mem.writeSize .q (s.regs.r10 + 8) hi, rip := address base 264}
+  let p268 := {p264 with
+    flags := Flags.add .q s.regs.r9 16 p264.flags
+    regs := {p264.regs with r9 := s.regs.r9 + 16}
+    rip := address base 268}
+  let p272 := {p268 with
+    flags := Flags.add .q s.regs.r10 16 p268.flags
+    regs := {p268.regs with r10 := s.regs.r10 + 16}
+    rip := address base 272}
+  let t := {p272 with rip := address base 236}
+  have step250 := at_step loaded pc live (pc ▸ apart 250 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 250) = some ⟨.mov .q (.reg .r11) (.mem {base := some .r9}), 3⟩)
+  rw [load_q s live .r11 .r9 0 3, pc, address_next base 250 3,
+    show s.regs.get .r9 + (0 : Val) = s.regs.get .r9 from BitVec.add_zero _] at step250
+  change transition base cont s _ p253 at step250
+  have step253 := at_step (off := 253) (s := p253) loaded rfl live (apart 253 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 253) = some ⟨.mov .q (.mem {base := some .r10}) (.reg .r11), 3⟩)
+  rw [store_q p253 live .r10 .r11 0 3,
+    show p253.rip = address base 253 from rfl, address_next base 253 3,
+    show p253.regs.get .r10 + (0 : Val) = p253.regs.get .r10 from BitVec.add_zero _] at step253
+  change transition base cont p253 _ p256 at step253
+  have highValue : p256.mem.readSize .q (p256.regs.get .r9 + 8) = hi := high
+  have step256 := at_step (off := 256) (s := p256) loaded1 rfl live (apart 256 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 256) = some ⟨.mov .q (.reg .r11) (.mem {base := some .r9, disp := 8}), 4⟩)
+  rw [load_q p256 live .r11 .r9 8 4,
+    show p256.rip = address base 256 from rfl, address_next base 256 4, highValue] at step256
+  change transition base cont p256 _ p260 at step256
+  have step260 := at_step (off := 260) (s := p260) loaded1 rfl live (apart 260 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 260) = some ⟨.mov .q (.mem {base := some .r10, disp := 8}) (.reg .r11), 4⟩)
+  rw [store_q p260 live .r10 .r11 8 4,
+    show p260.rip = address base 260 from rfl, address_next base 260 4] at step260
+  change transition base cont p260 _ p264 at step260
+  have step264 := at_step (off := 264) (s := p264) loaded2 rfl live (apart 264 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 264) = some ⟨.bin .add .q (.reg .r9) (.imm 16), 4⟩)
+  rw [add_imm p264 live .r9 16 4,
+    show p264.rip = address base 264 from rfl, address_next base 264 4] at step264
+  change transition base cont p264 _ p268 at step264
+  have step268 := at_step (off := 268) (s := p268) loaded2 rfl live (apart 268 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 268) = some ⟨.bin .add .q (.reg .r10) (.imm 16), 4⟩)
+  rw [add_imm p268 live .r10 16 4,
+    show p268.rip = address base 268 from rfl, address_next base 268 4] at step268
+  change transition base cont p268 _ p272 at step268
+  have step272 := at_step (off := 272) (s := p272) loaded2 rfl live (apart 272 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 272) = some ⟨.jmp (.rel (-38)), 2⟩)
+  have dst : p272.rip + BitVec.ofNat 64 2 + (-38) = address base 236 := by
+    change (base + 272#64) + 2#64 + (-38) = base + 236#64
+    rw [BitVec.add_assoc, BitVec.add_assoc]
+    rfl
+  rw [jump_rel p272 live (-38) 2 _ dst canon] at step272
+  change transition base cont p272 _ t at step272
+  exact ⟨t, _, .next step250 (.next step253 (.next step256 (.next step260 (.next step264
+    (.next step268 (.next step272 (.nil _))))))), rfl, rfl, live, rfl, rfl⟩
 
 end Quic.RangesAdd.X86_64

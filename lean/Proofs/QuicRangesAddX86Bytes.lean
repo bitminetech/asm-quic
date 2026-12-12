@@ -278,4 +278,19 @@ theorem image_writeWord_of_loans {base : Val} {m : Mem} (loaded : HasImage base 
   rw [writeWord_machine _ _ _ fits]
   simp only [if_neg outside]
 
+theorem readWord_after_disjoint_write (m : Mem) (source target : Nat) (v : Val)
+    (sourceFits : source + 8 ≤ 2^64) (targetFits : target + 8 ≤ 2^64)
+    (disjoint : source + 8 ≤ target ∨ target + 8 ≤ source) :
+    (m.writeSize .q (BitVec.ofNat 64 target) v).readSize .q (BitVec.ofNat 64 source) =
+      m.readSize .q (BitVec.ofNat 64 source) := by
+  apply readSize_of_bytes
+  intro i hi
+  change i < 8 at hi
+  have addr : (BitVec.ofNat 64 source + BitVec.ofNat 64 i).toNat = source + i := by
+    rw [← BitVec.ofNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+  rw [addr, writeWord_machine _ _ _ targetFits]
+  have outside : ¬ (target ≤ source + i ∧ source + i < target + 8) := by
+    rcases disjoint with d | d <;> omega
+  simp only [if_neg outside]
+
 end Quic.RangesAdd.X86_64
