@@ -42,7 +42,7 @@ theorem offset_unique {r : Region} (valid : r.Valid) (hi : i < r.size) (hj : j <
   omega
 
 theorem at_dst (k : Public) (i : Nat) :
-    atOffset (dst k) i = atOffset k.state (8 + k.used + i) := offset_add .. 
+    atOffset (dst k) i = atOffset k.state (8 + k.used + i) := offset_add ..
 
 theorem capacity_sum (h : fits used count) : used + count ≤ capacity := by
   obtain ⟨hu,hc⟩ := h
