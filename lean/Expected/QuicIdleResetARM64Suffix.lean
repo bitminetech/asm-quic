@@ -84,4 +84,53 @@ def PingExpected : Prop :=
       ptr t 9 = checkedPing now ms ∧
       (∀ r : BitVec 5, r ≠ 1 → r ≠ 9 → r ≠ 11 → ptr t r = ptr s r)
 
+def idleStoreTrace (base frame conn keep : Word) : List Event :=
+  [(addr base 45, [(frame+16, 8)], []), (addr base 46, [], [(conn+idleOffset, 8)]),
+   (addr base 47, [(frame+32, 8)], []), (addr base 48, [(keep, 8)], [])]
+
+def finishTrace (base frame conn : Word) : List Event :=
+  [(addr base 67, [], [(conn+pingOffset, 8)]), plain base 68,
+   (addr base 69, [(frame, 16)], []), plain base 70]
+
+structure IdleStoreState (base : Word) (s : State) (conn keep ms : Word) : Prop where
+  pc : s.pc = addr base 45
+  alive : s.status = .Running
+  image : HasImage base s.mem
+  postImage : HasImage base (s.mem.write64 (conn+idleOffset) (ptr s 9))
+  aligned : s.spAligned = true
+  connRead : s.mem.canRead (s.sp+16) 8 = true
+  keepSlotRead : s.mem.canRead (s.sp+32) 8 = true
+  keepRead : s.mem.canRead keep 8 = true
+  idleWrite : s.mem.canWrite (conn+idleOffset) 8 = true
+  connSlot : s.mem.read64 (s.sp+16) = conn
+  keepSlot : (s.mem.write64 (conn+idleOffset) (ptr s 9)).read64 (s.sp+32) = keep
+  keepMs : (s.mem.write64 (conn+idleOffset) (ptr s 9)).read64 keep = ms
+
+def IdleStoreExpected : Prop :=
+  ∀ base s conn keep ms, IdleStoreState base s conn keep ms →
+    ∃ t, Fetched (program base) s (idleStoreTrace base s.sp conn keep) t ∧
+      t.pc = addr base 49 ∧ t.status = .Running ∧ t.sp = s.sp ∧
+      t.mem = s.mem.write64 (conn+idleOffset) (ptr s 9) ∧ ptr t 0 = conn ∧ ptr t 9 = ms ∧
+      (∀ r : BitVec 5, r ≠ 0 → r ≠ 2 → r ≠ 9 → ptr t r = ptr s r)
+
+structure FinishState (base : Word) (s : State) (fp lr : Word) : Prop where
+  pc : s.pc = addr base 67
+  alive : s.status = .Running
+  image : HasImage base s.mem
+  postImage : HasImage base (s.mem.write64 (ptr s 0+pingOffset) (ptr s 9))
+  aligned : s.spAligned = true
+  fpRead : s.mem.canRead s.sp 8 = true
+  lrRead : s.mem.canRead (s.sp+8) 8 = true
+  pingWrite : s.mem.canWrite (ptr s 0+pingOffset) 8 = true
+  fpSlot : (s.mem.write64 (ptr s 0+pingOffset) (ptr s 9)).read64 s.sp = fp
+  lrSlot : (s.mem.write64 (ptr s 0+pingOffset) (ptr s 9)).read64 (s.sp+8) = lr
+
+def FinishExpected : Prop :=
+  ∀ base s fp lr, FinishState base s fp lr →
+    ∃ t, Fetched (program base) s (finishTrace base s.sp (ptr s 0)) t ∧
+      t.pc = lr ∧ t.status = .Running ∧ t.sp = s.sp+64 ∧
+      t.mem = s.mem.write64 (ptr s 0+pingOffset) (ptr s 9) ∧
+      ptr t 0 = 0 ∧ ptr t 29 = fp ∧ ptr t 30 = lr ∧
+      (∀ r : BitVec 5, r ≠ 0 → r ≠ 29 → r ≠ 30 → ptr t r = ptr s r)
+
 end Quic.IdleReset.ARM64
