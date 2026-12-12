@@ -1323,31 +1323,41 @@ END_FUNCTION quic_cert_verify
 /* ---------------------------------------------------------------- Our certificate */
 
 /*
- * quic_der_wrap(dst, tag, src, n) -> dst after one DER element: the tag, the
- * length of n (below 65536), then a copy of the n bytes at src. src does not
- * overlap dst.
+ * quic_der_wrap(src, args; dst, written) -> status. Emit one canonical DER
+ * header followed by the contents. The public offsets locate the byte windows
+ * within their 8-byte aligned outer buffers. See QUIC_DER_WRAP_* in quic.inc.
  */
 LOCAL_FUNCTION quic_der_wrap
-    ENTER   COPY_LOCALS
-    mov     x19, x2
-    mov     x20, x3
-    strb    w1, [x0], #1
-    cmp     x20, #128
+    ldr     x5, [x1, #QUIC_DER_WRAP_SRC_OFFSET]
+    add     x0, x0, x5
+    ldr     x5, [x1, #QUIC_DER_WRAP_DST_OFFSET]
+    add     x2, x2, x5
+    ldr     x4, [x1, #QUIC_DER_WRAP_COUNT]
+    ldrb    w5, [x1, #QUIC_DER_WRAP_TAG]
+    mov     x6, x2
+    strb    w5, [x2], #1
+    cmp     x4, #128
     b.lo    1f
-    cmp     x20, #256
+    cmp     x4, #256
     b.lo    2f
-    mov     w9, #0x82
-    strb    w9, [x0], #1
-    lsr     x9, x20, #8
-    strb    w9, [x0], #1
+    mov     w5, #0x82
+    strb    w5, [x2], #1
+    lsr     x5, x4, #8
+    strb    w5, [x2], #1
     b       1f
-2:  mov     w9, #0x81
-    strb    w9, [x0], #1
-1:  strb    w20, [x0], #1
-    mov     x1, x19
-    mov     x2, x20
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+2:  mov     w5, #0x81
+    strb    w5, [x2], #1
+1:  strb    w4, [x2], #1
+    sub     x6, x2, x6
+    add     x6, x6, x4
+    str     x6, [x3]
+    cbz     x4, 4f
+3:  ldrb    w5, [x0], #1
+    strb    w5, [x2], #1
+    subs    x4, x4, #1
+    b.ne    3b
+4:  mov     x0, #0
+    ret
 END_FUNCTION quic_der_wrap
 
 /*
@@ -1367,7 +1377,31 @@ END_FUNCTION quic_der_wrap
 .set CB_SIG, 1192                       /* 64 bytes */
 .set CB_DER, 1256                       /* 80 bytes */
 .set CB_PUB, 1336                       /* 72 bytes */
-.set CB_FRAME, 1408
+.set CB_WRAP, 1408                      /* 32-byte DER arguments */
+.set CB_WRAP_WRITTEN, 1440
+.set CB_WRAP_CURSOR, 1448
+.set CB_FRAME, 1456
+
+/* Marshal one append and reconstruct the caller's cursor from the byte count. */
+.macro CERT_DER_APPEND
+    strb    w1, [sp, #(CB_WRAP + QUIC_DER_WRAP_TAG)]
+    str     x3, [sp, #(CB_WRAP + QUIC_DER_WRAP_COUNT)]
+    and     x5, x2, #7
+    str     x5, [sp, #(CB_WRAP + QUIC_DER_WRAP_SRC_OFFSET)]
+    str     x0, [sp, #CB_WRAP_CURSOR]
+    and     x5, x0, #7
+    str     x5, [sp, #(CB_WRAP + QUIC_DER_WRAP_DST_OFFSET)]
+    and     x5, x0, #-8
+    and     x0, x2, #-8
+    mov     x2, x5
+    add     x1, sp, #CB_WRAP
+    add     x3, sp, #CB_WRAP_WRITTEN
+    bl      quic_der_wrap
+    ldr     x0, [sp, #CB_WRAP_WRITTEN]
+    ldr     x5, [sp, #CB_WRAP_CURSOR]
+    add     x0, x0, x5
+.endm
+
 LOCAL_FUNCTION quic_cert_build
     ENTER   COPY_LOCALS, CB_FRAME
     add     x19, sp, #CB_A
@@ -1418,42 +1452,42 @@ LOCAL_FUNCTION quic_cert_build
     mov     x1, #0x04
     add     x2, x27, #ST_HOST_PROTO
     ldr     x3, [x27, #ST_HOST_PROTO_LEN]
-    bl      quic_der_wrap
+    CERT_DER_APPEND
     mov     x1, #0x04
     add     x2, sp, #CB_DER
     mov     x3, x21
-    bl      quic_der_wrap
+    CERT_DER_APPEND
     sub     x3, x0, x19
     mov     x0, x20
     mov     x1, #0x30
     mov     x2, x19
-    bl      quic_der_wrap                   /* B: SignedKey */
+    CERT_DER_APPEND                   /* B: SignedKey */
     sub     x21, x0, x20
     /* Extension ::= SEQUENCE { extnID, extnValue OCTET STRING } */
     mov     x0, x19
     mov     x1, #0x06
     adr     x2, 414f
     mov     x3, #10
-    bl      quic_der_wrap
+    CERT_DER_APPEND
     mov     x1, #0x04
     mov     x2, x20
     mov     x3, x21
-    bl      quic_der_wrap
+    CERT_DER_APPEND
     sub     x3, x0, x19
     mov     x0, x20
     mov     x1, #0x30
     mov     x2, x19
-    bl      quic_der_wrap                   /* B: Extension */
+    CERT_DER_APPEND                   /* B: Extension */
     sub     x3, x0, x20
     mov     x0, x19
     mov     x1, #0x30
     mov     x2, x20
-    bl      quic_der_wrap                   /* A: Extensions */
+    CERT_DER_APPEND                   /* A: Extensions */
     sub     x3, x0, x19
     mov     x0, x20
     mov     x1, #0xA3
     mov     x2, x19
-    bl      quic_der_wrap                   /* B: [3] Extensions */
+    CERT_DER_APPEND                   /* B: [3] Extensions */
     sub     x21, x0, x20
     /* tbsCertificate: the template, the serial, the key, then [3]. */
     mov     x0, x19
@@ -1488,7 +1522,7 @@ LOCAL_FUNCTION quic_cert_build
     mov     x0, x20
     mov     x1, #0x30
     mov     x2, x19
-    bl      quic_der_wrap                   /* B: tbsCertificate */
+    CERT_DER_APPEND                   /* B: tbsCertificate */
     sub     x21, x0, x20
     /* signatureValue: ECDSA P-256 over the SHA-256 of tbsCertificate. */
     sub     x9, x20, #QUIC_BL_FIXED         /* a ByteList header before B: in A, unused now */
@@ -1523,12 +1557,12 @@ LOCAL_FUNCTION quic_cert_build
     mov     x1, #0x03
     add     x2, sp, #(CB_DER + 7)
     mov     x3, x22
-    bl      quic_der_wrap
+    CERT_DER_APPEND
     sub     x3, x0, x19
     add     x0, x27, #ST_CERT
     mov     x1, #0x30
     mov     x2, x19
-    bl      quic_der_wrap
+    CERT_DER_APPEND
     add     x9, x27, #ST_CERT
     sub     x9, x0, x9
     str     x9, [x27, #ST_CERT_LEN]

@@ -1378,34 +1378,46 @@ END_FUNCTION quic_cert_verify
 /* ---------------------------------------------------------------- Our certificate */
 
 /*
- * quic_der_wrap(dst, tag, src, n) -> dst after one DER element: the tag, the
- * length of n (below 65536), then a copy of the n bytes at src. src does not
- * overlap dst. rbx src, rbp n.
+ * quic_der_wrap(src, args; dst, written) -> status. Emit one canonical DER
+ * header followed by the contents. The public offsets locate the byte windows
+ * within their 8-byte aligned outer buffers. See QUIC_DER_WRAP_* in quic.inc.
  */
 LOCAL_FUNCTION quic_der_wrap
-    ENTER   COPY_LOCALS
-    mov     %rdx, %rbx
-    mov     %rcx, %rbp
-    movb    %sil, (%rdi)
-    inc     %rdi
-    cmp     $128, %rbp
+    add     QUIC_DER_WRAP_SRC_OFFSET(%rsi), %rdi
+    add     QUIC_DER_WRAP_DST_OFFSET(%rsi), %rdx
+    mov     QUIC_DER_WRAP_COUNT(%rsi), %r8
+    movb    QUIC_DER_WRAP_TAG(%rsi), %r9b
+    movb    %r9b, (%rdx)
+    mov     %rdx, %r10
+    inc     %rdx
+    cmp     $128, %r8
     jb      1f
-    cmp     $256, %rbp
+    cmp     $256, %r8
     jb      2f
-    movb    $0x82, (%rdi)
-    mov     %rbp, %rax
-    shr     $8, %rax
-    movb    %al, 1(%rdi)
-    add     $2, %rdi
+    movb    $0x82, (%rdx)
+    mov     %r8, %r9
+    shr     $8, %r9
+    movb    %r9b, 1(%rdx)
+    add     $2, %rdx
     jmp     1f
-2:  movb    $0x81, (%rdi)
+2:  movb    $0x81, (%rdx)
+    inc     %rdx
+1:  movb    %r8b, (%rdx)
+    inc     %rdx
+    mov     %rdx, %rax
+    sub     %r10, %rax
+    add     %r8, %rax
+    mov     %rax, (%rcx)
+    test    %r8, %r8
+    jz      4f
+3:  movb    (%rdi), %r9b
+    movb    %r9b, (%rdx)
     inc     %rdi
-1:  movb    %bpl, (%rdi)
-    inc     %rdi
-    mov     %rbx, %rsi
-    mov     %rbp, %rdx
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    inc     %rdx
+    dec     %r8
+    jnz     3b
+4:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_der_wrap
 
 /*
@@ -1425,7 +1437,34 @@ END_FUNCTION quic_der_wrap
 .set CB_SIG, 1192                       /* 64 bytes */
 .set CB_DER, 1256                       /* 80 bytes */
 .set CB_PUB, 1336                       /* 72 bytes */
-.set CB_FRAME, 1408
+.set CB_WRAP, 1408                      /* 32-byte DER arguments */
+.set CB_WRAP_WRITTEN, 1440
+.set CB_WRAP_CURSOR, 1448
+.set CB_FRAME, 1456
+
+/* Marshal one append and reconstruct the caller's cursor from the byte count. */
+.macro CERT_DER_APPEND
+    movb    %sil, (32 + CB_WRAP + QUIC_DER_WRAP_TAG)(%rsp)
+    mov     %rcx, (32 + CB_WRAP + QUIC_DER_WRAP_COUNT)(%rsp)
+    mov     %rdx, %r8
+    and     $7, %r8
+    mov     %r8, (32 + CB_WRAP + QUIC_DER_WRAP_SRC_OFFSET)(%rsp)
+    mov     %rdi, (32 + CB_WRAP_CURSOR)(%rsp)
+    mov     %rdi, %r8
+    and     $7, %r8
+    mov     %r8, (32 + CB_WRAP + QUIC_DER_WRAP_DST_OFFSET)(%rsp)
+    mov     %rdx, %r8
+    mov     %rdi, %rdx
+    and     $-8, %rdx
+    mov     %r8, %rdi
+    and     $-8, %rdi
+    lea     (32 + CB_WRAP)(%rsp), %rsi
+    lea     (32 + CB_WRAP_WRITTEN)(%rsp), %rcx
+    call    quic_der_wrap
+    mov     (32 + CB_WRAP_WRITTEN)(%rsp), %rax
+    add     (32 + CB_WRAP_CURSOR)(%rsp), %rax
+.endm
+
 LOCAL_FUNCTION quic_cert_build
     ENTER   COPY_LOCALS, CB_FRAME
     lea     (32 + CB_A)(%rsp), %rbx
@@ -1479,18 +1518,18 @@ LOCAL_FUNCTION quic_cert_build
     mov     $0x04, %esi
     lea     ST_HOST_PROTO(%r15), %rdx
     mov     ST_HOST_PROTO_LEN(%r15), %rcx
-    call    quic_der_wrap
+    CERT_DER_APPEND
     mov     %rax, %rdi
     mov     $0x04, %esi
     lea     (32 + CB_DER)(%rsp), %rdx
     mov     %r12, %rcx
-    call    quic_der_wrap
+    CERT_DER_APPEND
     mov     %rax, %rcx
     sub     %rbx, %rcx
     mov     %rbp, %rdi
     mov     $0x30, %esi
     mov     %rbx, %rdx
-    call    quic_der_wrap                   /* B: SignedKey */
+    CERT_DER_APPEND                   /* B: SignedKey */
     mov     %rax, %r12
     sub     %rbp, %r12
     /* Extension ::= SEQUENCE { extnID, extnValue OCTET STRING } */
@@ -1498,30 +1537,30 @@ LOCAL_FUNCTION quic_cert_build
     mov     $0x06, %esi
     lea     414f(%rip), %rdx
     mov     $10, %ecx
-    call    quic_der_wrap
+    CERT_DER_APPEND
     mov     %rax, %rdi
     mov     $0x04, %esi
     mov     %rbp, %rdx
     mov     %r12, %rcx
-    call    quic_der_wrap
+    CERT_DER_APPEND
     mov     %rax, %rcx
     sub     %rbx, %rcx
     mov     %rbp, %rdi
     mov     $0x30, %esi
     mov     %rbx, %rdx
-    call    quic_der_wrap                   /* B: Extension */
+    CERT_DER_APPEND                   /* B: Extension */
     mov     %rax, %rcx
     sub     %rbp, %rcx
     mov     %rbx, %rdi
     mov     $0x30, %esi
     mov     %rbp, %rdx
-    call    quic_der_wrap                   /* A: Extensions */
+    CERT_DER_APPEND                   /* A: Extensions */
     mov     %rax, %rcx
     sub     %rbx, %rcx
     mov     %rbp, %rdi
     mov     $0xA3, %esi
     mov     %rbx, %rdx
-    call    quic_der_wrap                   /* B: [3] Extensions */
+    CERT_DER_APPEND                   /* B: [3] Extensions */
     mov     %rax, %r12
     sub     %rbp, %r12
     /* tbsCertificate: the template, the serial, the key, then [3]. */
@@ -1561,7 +1600,7 @@ LOCAL_FUNCTION quic_cert_build
     mov     %rbp, %rdi
     mov     $0x30, %esi
     mov     %rbx, %rdx
-    call    quic_der_wrap                   /* B: tbsCertificate */
+    CERT_DER_APPEND                   /* B: tbsCertificate */
     mov     %rax, %r12
     sub     %rbp, %r12
     /* signatureValue: ECDSA P-256 over the SHA-256 of tbsCertificate. */
@@ -1595,13 +1634,13 @@ LOCAL_FUNCTION quic_cert_build
     mov     $0x03, %esi
     lea     (32 + CB_DER + 7)(%rsp), %rdx
     mov     %r13, %rcx
-    call    quic_der_wrap
+    CERT_DER_APPEND
     mov     %rax, %rcx
     sub     %rbx, %rcx
     lea     ST_CERT(%r15), %rdi
     mov     $0x30, %esi
     mov     %rbx, %rdx
-    call    quic_der_wrap
+    CERT_DER_APPEND
     lea     ST_CERT(%r15), %rcx
     sub     %rcx, %rax
     mov     %rax, ST_CERT_LEN(%r15)

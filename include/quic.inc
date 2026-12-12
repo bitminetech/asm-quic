@@ -314,3 +314,18 @@
 .set QUIC_PB_KEY_DATA_OFFSET, 8
 .set QUIC_PB_KEY_DATA_LEN, 16
 .set QUIC_PB_KEY_SIZE, 24
+
+/* quic_der_wrap(src, args; dst, written) -> status 0. All four buffers are
+ * 8-byte aligned. args holds one low-number DER tag (not 0 or a high-tag
+ * marker), padding, the content count (0..65535), and byte offsets from src
+ * and dst. The little-endian u64 offsets and count must fit the independent
+ * caller-provided extents: count source octets and count + canonical header
+ * size destination octets at their respective offsets. The destinations do
+ * not overlap any other argument, code, constants or callee stack. The leaf
+ * writes only the specified destination window and the u64 element size in
+ * written. See docs/reference/certificates.md#function-quic_der_wrap.
+ */
+.set QUIC_DER_WRAP_TAG, 0
+.set QUIC_DER_WRAP_COUNT, 8
+.set QUIC_DER_WRAP_SRC_OFFSET, 16
+.set QUIC_DER_WRAP_DST_OFFSET, 24
