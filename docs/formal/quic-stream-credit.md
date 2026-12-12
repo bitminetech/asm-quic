@@ -31,7 +31,8 @@ passed the 12 direct cases.
 ## Checked equality
 
 The [ARM64 theorem module](../../lean/Proofs/QuicStreamCreditARM64Equal.lean)
-proves `linux_equal`, `macos_equal` and `windows_equal` against the registered
+and [x86-64 theorem module](../../lean/Proofs/QuicStreamCreditX86_64Equal.lean)
+each prove `linux_equal`, `macos_equal` and `windows_equal` against the registered
 full baseline. The proof fetches and decodes each instruction from current
 memory, establishes the result and frame, and derives the accessed addresses
 from the executed instructions. Trace and modeled instruction cost depend
@@ -41,8 +42,8 @@ The [fresh replay script](../../tests/verification/replay_stream_credit_scoped.s
 rebuilds the independently sealed expected closure using Lean 4.29.1, compares
 the theorem types and audits the transitive axiom set using `CheckScoped`,
 runs `leanchecker --fresh`, and compares the Lean model bytes with each
-linked ARM64 image. The exact reference theorem uses `propext` and `Quot.sound`.
-The ARM64 theorems additionally use `Classical.choice`.
+linked ARM64 and x86-64 image. The exact reference theorem uses `propext` and `Quot.sound`.
+The ARM64 and x86-64 theorems additionally use `Classical.choice`.
 
 Static evidence relies on pinned linker and extraction tooling and on the
 loader's recorded image and uniform slide. The models rely on the stated
@@ -63,6 +64,7 @@ under a fixed public runtime environment.
 | Independent x86-64 closure | `d0f6179770aeb8c4735ea403896a1bb673cddb2d9861cd9ab98c675f7809f5ee` |
 | Independent RV64GC closure | `bd8b6910fa0495f0e5e21515d2ffc130b6446b4e7887b2ef173a8846559fcbb5` |
 | ARM64 proof source checked | `17725e2a73856e92a9d6c8e01dacd867e6468c54` |
+| x86-64 proof source checked | `52f0a02ae6e6e927965a6957aa59625a4181b67f` |
 | Direct C fixture | `536fcafe1aa7fe8192c69b3427a3621fa3b583f4f4618430cf3db81f76c0279e` |
 | Expanded grid fixture | `c91f96811df02dfde11ef2fb9fa5a655a5986424126fc83a566dfdfaee3f8665` |
 | Direct Lean fixture | `56af6389455914c2ef5f2cc1265cdeefdbfe645704331b09cc2009212fa3dd29` |
