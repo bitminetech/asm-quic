@@ -28,7 +28,7 @@ case "$isa" in
     profiles=(linux windows macos)
     target_modules=()
     proofs=(QuicRangesAddX86Fetch)
-    audit=(X86_64.image_decodes X86_64.fetched_return)
+    audit=(X86_64.image_decodes X86_64.fetched_return X86_64.fetched_rejection X86_64.unsupported_capacity_return)
     ;;
   riscv64)
     suffix=RISCV64
