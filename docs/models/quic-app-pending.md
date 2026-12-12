@@ -119,7 +119,7 @@ The [ARM64 baseline proof](../../lean/Proofs/QuicAppPendingARM64Equal.lean)
 proves equality for Linux, macOS and Windows. It links the fetched execution
 to the independent reference, proves each observed memory access is in
 scope, and shows that equal public inputs produce identical normalized
-observations and charges. The [x86-64 access-scope proof](../../lean/Proofs/QuicAppPendingX86_64Scope.lean)
-covers every instruction fetch, data read and output store from both callers
-on Linux, macOS and Windows. Paired observations for x86-64 and RV64, and
-exact data-read scope for RV64, remain open.
+observations and charges. The [x86-64 baseline proof](../../lean/Proofs/QuicAppPendingX86_64Equal.lean)
+proves the same baseline equality for Linux, macOS and Windows, including
+stack consumption and exact access scope from both callers. RV64 paired
+observations and complete data-read scope remain open.

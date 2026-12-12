@@ -1,5 +1,7 @@
 import Expected.QuicAppPendingX86_64Baseline
 import Proofs.QuicAppPendingX86_64Run
+import Proofs.QuicAppPendingX86_64Fetch
+import Proofs.QuicAppPendingX86_64Quiet
 import Proofs.QuicAppPendingBaseline
 
 namespace Quic.AppPending.X86_64
@@ -14,42 +16,6 @@ open Quic.Put24.Contract (Load)
 set_option maxHeartbeats 8000000
 set_option maxRecDepth 12000
 set_option linter.unusedSimpArgs false
-
-private def widthAt (off : Nat) : Nat := widths[sites.idxOf off]!
-
-private theorem sliceCertificate :
-    (List.range image.length).all (fun i => widthAt i + i ≤ image.length &&
-      decide (decode ((List.range (widthAt i)).map fun j => image[i+j]!) = decode (image.drop i))) = true := by
-  decide +kernel
-
-private theorem fetchExact {base : Val} {s : Cpu} {off : Nat} {inst : Instr}
-    (loaded : Loaded base s.mem) (pc : s.rip = address base off) (fit : off < 2^64)
-    (decoded : decode (image.drop off) = some inst) :
-    off < image.length ∧ fetchInstruction base s = some inst := by
-  have within : off < image.length := by
-    by_cases h : off < image.length
-    · exact h
-    · rw [List.drop_eq_nil_of_le (Nat.le_of_not_lt h)] at decoded
-      contradiction
-  have all := (List.all_eq_true.mp sliceCertificate) off (List.mem_range.mpr within)
-  obtain ⟨width, same⟩ := Bool.and_eq_true_iff.mp all
-  have size : widthAt off + off ≤ image.length := of_decide_eq_true width
-  have equal : decode ((List.range (widthAt off)).map fun j => image[off+j]!) =
-      decode (image.drop off) := of_decide_eq_true same
-  refine ⟨within, ?_⟩
-  have sub : (s.rip - base).toNat = off := by
-    rw [pc, address, BitVec.add_comm, BitVec.add_sub_cancel, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fit]
-  unfold fetchInstruction
-  rw [sub]
-  change decode ((List.range (widthAt off)).map fun j => UInt8.ofBitVec (s.mem.read (address s.rip j))) = _
-  have rows : (List.range (widthAt off)).map (fun j => UInt8.ofBitVec (s.mem.read (address s.rip j))) =
-      (List.range (widthAt off)).map (fun j => image[off+j]!) := by
-    apply List.map_congr_left
-    intro j hj
-    have jb := List.mem_range.mp hj
-    rw [pc, show address (address base off) j = address base (off + j) by
-      simp [address, BitVec.ofNat_add, BitVec.add_assoc], loaded _ (by omega)]
-  rw [rows, equal, decoded]
 
 private theorem liftSteps {base stop : Val} {s t : Cpu} {n : Nat}
     (steps : ExactSteps base n s t) (ret : t.rip = stop)
@@ -71,17 +37,28 @@ private theorem correspondingChain (m : Mem) (table : Val) {head : Val} {slots :
     rw [read64_bytes]
     exact ih
 
-private theorem imageSize (os : OS) : imageExtent os.profile = image.length := by
-  cases os <;> decide +kernel
-
-private theorem stackSize (os : OS) : os.profile.stack = 8 := by
-  cases os <;> decide
+theorem uniqueExecution {base stop : Val} {s t : Cpu} {es : List Access}
+    (left : Executes base stop es s t) {u fs} (right : Executes base stop fs s u) :
+    es = fs ∧ t = u := by
+  induction left generalizing u fs with
+  | done s ret =>
+    cases right with
+    | done => exact ⟨rfl, rfl⟩
+    | next _ inside => exact (inside ret).elim
+  | next _ inside fetched _ ih =>
+    cases right with
+    | done _ ret => exact (inside ret).elim
+    | next _ _ fetched' tail =>
+      rw [fetched] at fetched'
+      cases Option.some.inj fetched'
+      obtain ⟨rfl, rfl⟩ := ih tail
+      exact ⟨rfl, rfl⟩
 
 theorem registered_execution {os : OS} {l : Load os.profile}
     {a : Arguments} {slots : List Val} {s : Cpu} (e : Entry os l a slots s) :
-    ∃ es t, Executes l.actualEntry (returnPC l) es s t ∧ es.length ≤ stepBound os.profile slots.length ∧
-      t.rip = returnPC l ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧
-      OutcomeAgrees (registered os) a slots s t := by
+    ∃ n es t, ExactSteps l.actualEntry n s t ∧ Executes l.actualEntry (returnPC l) es s t ∧
+      es.length ≤ stepBound os.profile slots.length ∧ (registered os).abi l s t ∧
+      OutcomeAgrees (registered os) a slots s t ∧ (registered os).effects s t := by
   let p := key os l a slots s
   have table : tablePointer s = p.tableAddress := by
     unfold tablePointer readWord
@@ -134,11 +111,53 @@ theorem registered_execution {os : OS} {l : Load os.profile}
       chain codeApart stackApart ret
   rw [e.returnWord] at reached
   obtain ⟨es, exec, length⟩ := liftSteps steps reached inside
-  refine ⟨es, t, exec, ?_, reached, live, ?_, ?_⟩
+  obtain ⟨df, oracle, others⟩ := quietSteps steps
+  refine ⟨n, es, t, steps, exec, ?_, ⟨reached, live, congrArg Regs.rsp saved, ?_⟩, ?_, oracle.symm⟩
   · rw [length]
     cases os <;> exact bound
-  · exact congrArg Regs.rsp saved
+  · refine ⟨?_, df, oracle, ?_⟩
+    · intro r h₀ h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈
+      have same := congrArg (fun regs : Regs => regs.get r) saved
+      cases r <;> first | contradiction | exact same
+    · have frame := congrArg (fun c : Cpu =>
+        {c with regs := s.regs, rip := s.rip, flags := s.flags,
+                mem := s.mem, oracle := s.oracle, ms := none}) others
+      have original : {s with ms := none} = s := by
+        rw [← e.live]
+      rw [live]
+      exact frame.trans original
   · simpa only [OutcomeAgrees, registered, e.arguments.1, e.arguments.2.1,
       e.arguments.2.2.1, e.arguments.2.2.2] using outcome
+
+theorem registered_outcome {os : OS} {l : Load os.profile}
+    {a : Arguments} {slots : List Val} {s t : Cpu} {es : List Access}
+    (e : Entry os l a slots s) (run : Executes l.actualEntry (returnPC l) es s t) :
+    es.length ≤ stepBound os.profile slots.length ∧ (registered os).abi l s t ∧
+      OutcomeAgrees (registered os) a slots s t ∧ Frame (registered os) a s t ∧
+      (registered os).effects s t := by
+  obtain ⟨_, trace, after, _, exec, bound, abi, result, effects⟩ := registered_execution e
+  obtain ⟨rfl, rfl⟩ := uniqueExecution run exec
+  refine ⟨bound, abi, result, ⟨trivial, ?_⟩, effects⟩
+  intro addr away
+  change t.mem.read addr = s.mem.read addr
+  have memory := result.2
+  change t.mem.read = _ at memory
+  rw [memory]
+  exact byteFrame s.mem.read a _ e.geometry.outputValid addr away
+
+theorem registered_independence (os : OS) : PriorIndependent (registered os) := by
+  intro l args slots s es t l' args' slots' s' es' t' e e' run run' same
+  have left := (registered_outcome e run).2.2.1.2
+  have right := (registered_outcome e' run').2.2.1.2
+  change t.mem.read = _ at left
+  change t'.mem.read = _ at right
+  change Quic.Expected.AppPending.read64 t.mem.read args.output =
+    Quic.Expected.AppPending.read64 t'.mem.read args'.output
+  rw [left, right, readOwnOutput, readOwnOutput]
+  change Quic.Expected.AppPending.expected s.mem.read args.state args.offset args.selector slots =
+    Quic.Expected.AppPending.expected s'.mem.read args'.state args'.offset args'.selector slots'
+  rw [portableOutput s.mem.read l.actualEntry (returnPC l) s.regs.rsp,
+    portableOutput s'.mem.read l'.actualEntry (returnPC l') s'.regs.rsp]
+  exact congrArg Public.expected same
 
 end Quic.AppPending.X86_64

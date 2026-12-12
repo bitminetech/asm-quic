@@ -78,10 +78,18 @@ compile Models/QuicAppPendingX86_64Decode Models/QuicAppPendingX86_64Baseline \
   Expected/QuicAppPendingX86_64Baseline
 cd "$candidate/lean"
 compile Proofs/QuicAppPendingX86_64Decode Proofs/QuicAppPendingX86_64Execution \
-  Proofs/QuicAppPendingX86_64Run Proofs/QuicAppPendingX86_64Baseline \
-  Proofs/QuicAppPendingX86_64Fetch Proofs/QuicAppPendingX86_64Scope
-check Expected.QuicAppPendingX86_64Baseline Proofs.QuicAppPendingX86_64Baseline \
-  Proofs.QuicAppPendingX86_64Scope
+  Proofs/QuicAppPendingX86_64Run Proofs/QuicAppPendingX86_64Fetch \
+  Proofs/QuicAppPendingX86_64Quiet Proofs/QuicAppPendingX86_64Baseline \
+  Proofs/QuicAppPendingX86_64Scope Proofs/QuicAppPendingX86_64PairedSites \
+  Proofs/QuicAppPendingX86_64Paired Proofs/QuicAppPendingX86_64Equal
+for claim in 'linux_equal LinuxExpected' 'macos_equal MacosExpected' 'windows_equal WindowsExpected'; do
+  read -r theorem statement <<< "$claim"
+  lean --trust=0 --run "$candidate/tests/runner/lean/CheckScoped.lean" \
+    Proofs.QuicAppPendingX86_64Equal Expected.QuicAppPendingX86_64Baseline \
+    "Quic.AppPending.X86_64.$theorem" "Quic.Expected.AppPending.X86_64.$statement"
+done
+check Expected.QuicAppPendingX86_64Baseline Proofs.QuicAppPendingX86_64Equal
+printf 'PASS fresh x86-64 application-pending Equal kernel replay\n'
 export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
 cd "$work/source/lean"
 compile Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM \
