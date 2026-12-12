@@ -444,35 +444,39 @@ END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(src, dst, written) -> status. The extents are 64, 72 and 8 bytes. */
 LOCAL_FUNCTION quic_der_sig_put
-    sub     sp, sp, #48
-    str     x0, [sp, #0]
-    str     x1, [sp, #8]
-    str     x2, [sp, #16]
-    str     x30, [sp, #40]
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    stp     x0, x1, [sp, #16]
+    str     x2, [sp, #32]
     add     x1, x1, #2
-    add     x2, sp, #24
+    add     x2, sp, #40
     bl      quic_der_int_put
-    ldr     x0, [sp, #0]
+    ldr     x0, [sp, #16]
     add     x0, x0, #32
-    ldr     x1, [sp, #8]
-    ldr     x3, [sp, #24]
+    ldr     x1, [sp, #24]
+    ldr     x3, [sp, #40]
     add     x1, x1, #2
     add     x1, x1, x3
-    add     x2, sp, #32
+    add     x2, sp, #48
     bl      quic_der_int_put
-    ldr     x0, [sp, #24]
-    ldr     x3, [sp, #32]
+    ldr     x0, [sp, #40]
+    ldr     x3, [sp, #48]
     add     x0, x0, x3
-    ldr     x1, [sp, #8]
+    ldr     x1, [sp, #24]
     mov     w3, #0x30
     strb    w3, [x1, #0]
     strb    w0, [x1, #1]
     add     x0, x0, #2
-    ldr     x2, [sp, #16]
+    ldr     x2, [sp, #32]
     str     x0, [x2]
     mov     x0, #0
-    ldr     x30, [sp, #40]
-    add     sp, sp, #48
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
     ret
 END_FUNCTION quic_der_sig_put
 

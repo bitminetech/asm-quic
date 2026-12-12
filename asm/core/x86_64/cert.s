@@ -470,7 +470,9 @@ END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(src, dst, written) -> status. The extents are 64, 72 and 8 bytes. */
 LOCAL_FUNCTION quic_der_sig_put
-    sub     $40, %rsp
+    sub     $(40), %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
     mov     %rdi, 0(%rsp)
     mov     %rsi, 8(%rsp)
     mov     %rdx, 16(%rsp)
@@ -493,7 +495,10 @@ LOCAL_FUNCTION quic_der_sig_put
     mov     16(%rsp), %rdx
     mov     %rax, 0(%rdx)
     xor     %eax, %eax
-    add     $40, %rsp
+    UNWIND_BEGIN_EPILOGUE
+    add     $(40), %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
     ret
 END_FUNCTION quic_der_sig_put
 
