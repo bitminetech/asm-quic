@@ -1,4 +1,4 @@
-"""Compare linked app-pending bodies and the existing delayed ACK adapter."""
+"""Compare linked app-pending bodies and both caller adapters."""
 
 import hashlib
 import json
@@ -18,14 +18,28 @@ SYMBOL = "quic_app_pending"
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 RETURN = {"x86_64": "retq", "arm64": "ret", "riscv64": "ret"}
 BEFORE = {
-    "x86_64": "4889de4c29fe488974242048c7442428000000004c89ff488d742420488d542428488d4c2430",
-    "arm64": "69021bcbe97f00a9e0031baae1030091e2230091e3430091",
-    "riscv64": "b382944196f882fc66858c18b0181401",
+    "quic_conn_output": {
+        "x86_64": "48c7442428010000004c89ff488d742420488d542428488d4c2430",
+        "arm64": "290080d2e90700f9e0031baae1030091e2230091e3430091",
+        "riscv64": "854296fc66858c18b0181401",
+    },
+    "quic_frames_out": {
+        "x86_64": "4889de4c29fe488974242048c7442428000000004c89ff488d742420488d542428488d4c2430",
+        "arm64": "69021bcbe97f00a9e0031baae1030091e2230091e3430091",
+        "riscv64": "b382944196f882fc66858c18b0181401",
+    },
 }
 AFTER = {
-    "x86_64": "48837c243000742b",
-    "arm64": "e00b40f9800100b4",
-    "riscv64": "0a6515c1",
+    "quic_conn_output": {
+        "x86_64": ("48837c243000", "jne"),
+        "arm64": ("e90b40f9", "cbnz"),
+        "riscv64": ("8a62", "bnez"),
+    },
+    "quic_frames_out": {
+        "x86_64": ("48837c243000", "je"),
+        "arm64": ("e00b40f9", "cbz"),
+        "riscv64": ("0a65", "beqz"),
+    },
 }
 
 
@@ -86,13 +100,24 @@ def check(objdump, artifact, profile, seal):
             incoming.append((pc, raw, caller))
     require(sum(mnemonic == RETURN[isa] for pc, (_, mnemonic, _, _) in instructions.items()
                 if entry <= pc < body_end) == 2, "unexpected helper return instructions")
-    require(len(incoming) == 1 and incoming[0][2] == "quic_frames_out",
+    require(sorted(caller for _, _, caller in incoming) == sorted(BEFORE),
             "unexpected incoming direct call roster")
-    pc, call, _ = incoming[0]
-    before, after = bytes.fromhex(BEFORE[isa]), bytes.fromhex(AFTER[isa])
-    start, resume = pc - len(before), pc + len(call)
-    require(image_at(instructions, start, len(before)) == before, "unexpected pointer adapter")
-    require(image_at(instructions, resume, len(after)) == after, "unexpected Boolean check")
+    calls = {}
+    checked_ranges = [(entry, seal)]
+    for pc, call, caller in incoming:
+        before = bytes.fromhex(BEFORE[caller][isa])
+        after_hex, condition = AFTER[caller][isa]
+        after = bytes.fromhex(after_hex)
+        start, resume = pc - len(before), pc + len(call)
+        require(image_at(instructions, start, len(before)) == before,
+                f"unexpected pointer adapter for {caller}")
+        require(image_at(instructions, resume, len(after)) == after,
+                f"unexpected Boolean check for {caller}")
+        branch_bytes, mnemonic, target, _ = instructions[resume + len(after)]
+        require(mnemonic == condition and target is not None and
+                instructions[target][3] == caller, f"unexpected Boolean branch for {caller}")
+        checked_ranges.append((start, before + call + after + branch_bytes))
+        calls[caller] = hex(pc)
 
     data = artifact.read_bytes()
     if os_name == "linux":
@@ -102,9 +127,9 @@ def check(objdump, artifact, profile, seal):
     else:
         regions, relocs = macho_ranges(data, objdump, artifact)
     page_size = 16384 if profile == "macos-arm64" else 4096
-    check_ranges(data, regions, relocs, [(entry, seal), (start, before + call + after)], page_size)
+    check_ranges(data, regions, relocs, checked_ranges, page_size)
     return {"entry": hex(entry), "body_sha256": digest(seal),
-            "artifact_sha256": digest(data), "delayed_ack_call": hex(pc)}
+            "artifact_sha256": digest(data), "calls": calls}
 
 
 def digest(data):
@@ -123,6 +148,8 @@ def main():
     report = {"llvm-objdump": digest(objdump.read_bytes()), "targets": {}}
     for profile in sorted(FORMATS):
         artifact = root / profile / "app-pending-image"
+        if not artifact.is_file():
+            artifact = root / profile / ("runner.exe" if profile.startswith("windows-") else "runner")
         report["targets"][profile] = check(str(objdump), artifact, profile, images[profile.split("-")[1]])
     print(json.dumps(report, indent=2))
 
