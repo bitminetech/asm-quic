@@ -47,7 +47,7 @@ theorem Executes.unique {a b s t u target}
         (fun e he => nb e (by simp [he]))
       exact ⟨rfl, rfl⟩
 
-private theorem overwriteNext (s : RAMMachine) (old a : Address) :
+theorem overwriteNext (s : RAMMachine) (old a : Address) :
     put (put s .nextPC old) .nextPC a = put s .nextPC a := by
   simp [put]
   apply Std.ExtDHashMap.ext_get?
@@ -117,7 +117,7 @@ private theorem stagesRead {l s} (h : Loaded l s) {t : RAMMachine}
   exact ⟨⟨bits, ((frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atBits), clear⟩,
     ((frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans h.mode),
     ⟨mode, h.stableRead.userMode s.machine t mode frame.1 atMode⟩⟩
-private theorem nextAddress (b : Address) (i j : Nat) :
+theorem nextAddress (b : Address) (i j : Nat) :
     address b i + BitVec.ofNat 64 j = address b (i + j) := by
   simp [address, BitVec.ofNat_add, BitVec.add_assoc]
 
@@ -132,7 +132,7 @@ theorem inStage (s : RAMMachine) (pc : Address) (r : Register) (v : RegisterType
     (put s .nextPC pc).regs.get? r = some v :=
   (read_put_other _ _ _ _ neq).trans read
 
-private theorem ordinaryStep {l s} (h : Loaded l s) {t after : RAMMachine}
+theorem ordinaryStep {l s} (h : Loaded l s) {t after : RAMMachine}
     {i width : Nat} {ins : instruction} {next : Address} {event : Access}
     (fr : ProtectedFrame s.footprint s.machine t) (site : i ∈ sites)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
