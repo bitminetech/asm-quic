@@ -1,4 +1,5 @@
 import Proofs.QuicLayoutARM64Short
+import Proofs.QuicLayoutArithmetic
 
 namespace Quic.Layout.ARM64
 
@@ -629,5 +630,206 @@ theorem streamCountCheck {base : Address} {s : State} (code : HasImage base s.me
     10 11 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
     16 16 true code running pc readable
     (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
+
+private theorem subOne (x y : Address) : (AddWithCarry64 x (~~~y) true).1 = x - y := by
+  simp [AddWithCarry64, BitVec.setWidth_add, BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
+  calc
+    1#64 + (~~~y + x) = (1#64 + ~~~y) + x := (BitVec.add_assoc _ _ _).symm
+    _ = x + (1#64 + ~~~y) := BitVec.add_comm _ _
+    _ = x + (~~~y + 1#64) := congrArg (fun w => x + w) (BitVec.add_comm _ _)
+
+private theorem regFlags (s : State) (f : PState) (r : Reg) :
+    (s.setPState f).readReg64 r = s.readReg64 r := by
+  cases r <;> rfl
+
+private theorem regPC (s : State) (p : Address) (r : Reg) :
+    (s.setPC p).readReg64 r = s.readReg64 r := by
+  cases r <;> rfl
+
+private theorem beforeAdvanceRegOther (s : State) (d r : BitVec 5) (v : Address) (h : r ≠ d) :
+    (s.writeReg64 (.gpr d) v).readReg64 (.gpr r) = s.readReg64 (.gpr r) :=
+  (regAdvance (s.writeReg64 (.gpr d) v) (.gpr r)).symm.trans (regWriteOther s d r v h)
+
+private theorem beforeAdvanceReg (s : State) (d : BitVec 5) (v : Address) (h : d ≠ 31#5) :
+    (s.writeReg64 (.gpr d) v).readReg64 (.gpr d) = v :=
+  (regAdvance (s.writeReg64 (.gpr d) v) (.gpr d)).symm.trans (loadedWord s d v h)
+
+private def andFlags (x y : Address) : PState :=
+  { n := (x &&& y).msb, z := (x &&& y) == 0#64, c := false, v := false }
+
+private theorem eval_ands (base : Address) (s : State) (x y : BitVec 5) :
+    (program base).evalInst (.logicalShift .W64 .ANDS .xzr (.gpr x) (.gpr y) .LSL 0) s =
+      (s.setPState (andFlags (s.readReg64 (.gpr x)) (s.readReg64 (.gpr y)))).advancePC := by
+  simp [Program.evalInst, execInstWithSvc, evalLogical, andFlags, State.readReg,
+    State.writeReg, State.writeReg64, shiftVal, shift64]
+
+private theorem eval_shift40 (base : Address) (s : State) :
+    (program base).evalInst (.bitfield .W64 .UBFM (.gpr 12) (.gpr 12) 24 23) s =
+      (s.writeReg64 (.gpr 12) (s.readReg64 (.gpr 12) <<< 40)).advancePC := by
+  rfl
+
+private def heapOK (word : Address) : Prop :=
+  2^16 ≤ word.toNat ∧ word.toNat ≤ 2^40 ∧ word.toNat &&& (word.toNat - 1) = 0
+
+private instance (w : Address) : Decidable (heapOK w) := by
+  unfold heapOK
+  infer_instance
+
+/-- The linked heap check enforces both size bounds and the one-bit rule. -/
+theorem heapCheck {base : Address} {s : State} (code : HasImage base s.mem)
+    (running : s.status = .Running) (pc : s.pc = base + 108)
+    (readHeap : s.mem.canRead (configPtr s + 72) 8 = true) :
+    let heap := s.mem.read64 (configPtr s + 72)
+    ∃ trace t, BeforeReturn (program base) s trace t ∧ t.mem = s.mem ∧
+      t.status = .Running ∧ configPtr t = configPtr s ∧ outputPtr t = outputPtr s ∧
+      t.readReg64 (.gpr 9) = s.readReg64 (.gpr 9) ∧
+      t.readReg64 (.gpr 10) = s.readReg64 (.gpr 10) ∧ t.readReg64 (.gpr 11) = heap ∧
+      t.pc = base + (if heapOK heap then 152 else 384) ∧ trace.length ≤ 11 := by
+  let heap := s.mem.read64 (configPtr s + 72)
+  let q28 := (s.writeReg64 (.gpr 11) heap).advancePC
+  have step27 : BeforeReturn (program base) s [observe s (.ldr .W64 .X64 false (.gpr 11) (.Offset (.gpr 0) 72))] q28 := by
+    apply BeforeReturn.atWord ⟨27, by decide⟩ (by exact code) (by exact running) pc (by decide +kernel)
+    · intro r h
+      cases h
+    · exact eval_load base s 0 11 72 readHeap
+  have pc28 : q28.pc = base + 112 := offsetNext base _ 27 pc
+  let q29 := (q28.writeReg64 (.gpr 12) 65536#64).advancePC
+  have step28 : BeforeReturn (program base) q28 [observe q28 (.moveWide .W64 .MOVZ (.gpr 12) 1 16)] q29 := by
+    apply BeforeReturn.atWord ⟨28, by decide⟩ (by exact code) (by exact running) pc28 (by decide +kernel)
+    · intro r h
+      cases h
+    · rfl
+  have pc29 : q29.pc = base + 116 := offsetNext base _ 28 pc28
+  let q30 := (q29.setPState (AddWithCarry64 heap (~~~65536#64) true).2).advancePC
+  have step29 : BeforeReturn (program base) q29 [observe q29 (.addSubShift .W64 .SUBS .xzr (.gpr 11) (.gpr 12) .LSL 0)] q30 := by
+    apply BeforeReturn.atWord ⟨29, by decide⟩ (by exact code) (by exact running) pc29 (by decide +kernel)
+    · intro r h
+      cases h
+    · rw [eval_cmpReg, loadedWord _ 12 _ (by decide), regWriteOther _ 12 11 _ (by decide), loadedWord s 11 heap (by decide)]
+  have pc30 : q30.pc = base + 120 := offsetNext base _ 29 pc29
+  have minFlag : q30.pstate.c = decide (65536 ≤ heap.toNat) :=
+    compareCarry _ _
+  by_cases minOK : 65536 ≤ heap.toNat
+  · let q31 := q30.advancePC
+    have step30 : BeforeReturn (program base) q30 [observe q30 (.bCond .CC 264)] q31 := by
+      apply BeforeReturn.atWord ⟨30, by decide⟩ (by exact code) (by exact running) pc30 (by decide +kernel)
+      · intro r h
+        cases h
+      · rw [eval_cc, minFlag, decide_eq_true minOK]; rfl
+    have pc31 : q31.pc = base + 124 := offsetNext base q30 30 pc30
+    let q32 := (q31.writeReg64 (.gpr 12) 1#64).advancePC
+    have step31 : BeforeReturn (program base) q31 [observe q31 (.moveWide .W64 .MOVZ (.gpr 12) 1 0)] q32 := by
+      apply BeforeReturn.atWord ⟨31, by decide⟩ (by exact code) (by exact running) pc31 (by decide +kernel)
+      · intro r h
+        cases h
+      · rfl
+    have pc32 : q32.pc = base + 128 := offsetNext base _ 31 pc31
+    let q33 := (q32.writeReg64 (.gpr 12) 1099511627776#64).advancePC
+    have step32 : BeforeReturn (program base) q32 [observe q32 (.bitfield .W64 .UBFM (.gpr 12) (.gpr 12) 24 23)] q33 := by
+      apply BeforeReturn.atWord ⟨32, by decide⟩ (by exact code) (by exact running) pc32 (by decide +kernel)
+      · intro r h
+        cases h
+      · rw [eval_shift40, loadedWord _ 12 _ (by decide)]
+        rfl
+    have pc33 : q33.pc = base + 132 := offsetNext base _ 32 pc32
+    have h33 : q33.readReg64 (.gpr 11) = heap := by
+      simp (disch := decide) only [q33, q32, q31, q30, q29, q28, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regFlags, loadedWord]
+    let q34 := (q33.setPState (AddWithCarry64 heap (~~~1099511627776#64) true).2).advancePC
+    have step33 : BeforeReturn (program base) q33 [observe q33 (.addSubShift .W64 .SUBS .xzr (.gpr 11) (.gpr 12) .LSL 0)] q34 := by
+      apply BeforeReturn.atWord ⟨33, by decide⟩ (by exact code) (by exact running) pc33 (by decide +kernel)
+      · intro r h
+        cases h
+      · rw [eval_cmpReg, loadedWord _ 12 _ (by decide), h33]
+    have pc34 : q34.pc = base + 136 := offsetNext base _ 33 pc33
+    have maxFlag : (q34.pstate.c && !q34.pstate.z) = decide (1099511627776 < heap.toNat) :=
+      by simpa only [Bool.not_true, Bool.false_or] using upperFlags heap 1099511627776#64 true
+    by_cases maxOK : heap.toNat ≤ 1099511627776
+    · let q35 := q34.advancePC
+      have step34 : BeforeReturn (program base) q34 [observe q34 (.bCond .HI 248)] q35 := by
+        apply BeforeReturn.atWord ⟨34, by decide⟩ (by exact code) (by exact running) pc34 (by decide +kernel)
+        · intro r h
+          cases h
+        · rw [show (Instr.bCond .HI 248) = .bCond (if true then .HI else .CS) 248 from rfl, eval_upperBranch]; simp only [Bool.not_true, Bool.false_or, maxFlag, decide_eq_false (Nat.not_lt.mpr maxOK), if_false, Bool.false_eq_true]; rfl
+      have pc35 : q35.pc = base + 140 := offsetNext base q34 34 pc34
+      have h35 : q35.readReg64 (.gpr 11) = heap := by
+        simp (disch := decide) only [q35, q34, q33, q32, q31, q30, q29, q28, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regFlags, loadedWord]
+      let q36 := (q35.writeReg64 (.gpr 12) (heap - 1#64)).advancePC
+      have step35 : BeforeReturn (program base) q35 [observe q35 (.addSubImm .W64 .SUB (.gpr 12) (.gpr 11) 1 false)] q36 := by
+        apply BeforeReturn.atWord ⟨35, by decide⟩ (by exact code) (by exact running) pc35 (by decide +kernel)
+        · intro r h
+          cases h
+        · change (q35.writeReg64 (.gpr 12)
+              (AddWithCarry64 (q35.readReg64 (.gpr 11)) (~~~1#64) true).1).advancePC = _
+          rw [h35, subOne]
+      have pc36 : q36.pc = base + 144 := offsetNext base _ 35 pc35
+      let q37 := (q36.setPState (andFlags heap (heap - 1#64))).advancePC
+      have step36 : BeforeReturn (program base) q36 [observe q36 (.logicalShift .W64 .ANDS .xzr (.gpr 11) (.gpr 12) .LSL 0)] q37 := by
+        apply BeforeReturn.atWord ⟨36, by decide⟩ (by exact code) (by exact running) pc36 (by decide +kernel)
+        · intro r h
+          cases h
+        · rw [eval_ands, loadedWord _ 12 _ (by decide), regWriteOther _ 12 11 _ (by decide), h35]
+      have pc37 : q37.pc = base + 148 := offsetNext base _ 36 pc36
+      have bitFlag : q37.pstate.z = decide (heap &&& (heap - 1#64) = 0) :=
+        by change (heap &&& (heap - 1#64) == 0#64) = _; apply Bool.eq_iff_iff.mpr; simp
+      by_cases bitOK : heap &&& (heap - 1#64) = 0
+      · let q38 := q37.advancePC
+        have step37 : BeforeReturn (program base) q37 [observe q37 (.bCond .NE 236)] q38 := by
+          apply BeforeReturn.atWord ⟨37, by decide⟩ (by exact code) (by exact running) pc37 (by decide +kernel)
+          · intro r h
+            cases h
+          · rw [eval_ne, bitFlag, decide_eq_true bitOK]; rfl
+        have pc38 : q38.pc = base + 152 := offsetNext base q37 37 pc37
+        have valid : heapOK heap := ⟨minOK, maxOK,
+          (powerTest_exact heap (Nat.lt_of_lt_of_le (by decide) minOK)).mp bitOK⟩
+        refine ⟨_, q38, step27.join (step28.join (step29.join (step30.join (step31.join (step32.join (step33.join (step34.join (step35.join (step36.join (step37)))))))))), rfl, running, ?_, ?_, ?_, ?_, ?_, ?_, (by decide : 11 ≤ 11)⟩
+        · simp (disch := decide) only [q38, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [q38, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [q38, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [q38, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [q38, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags, loadedWord, heap]
+        · rw [if_pos valid]
+          exact pc38
+      · let rejected := q37.setPC (q37.pc + 236)
+        have fail : BeforeReturn (program base) q37 [observe q37 (.bCond .NE 236)] rejected := by
+          apply BeforeReturn.atWord ⟨37, by decide⟩ (by exact code) (by exact running) pc37 (by decide +kernel)
+          · intro r h
+            cases h
+          · rw [eval_ne, bitFlag, decide_eq_false bitOK]; rfl
+        refine ⟨_, rejected, step27.join (step28.join (step29.join (step30.join (step31.join (step32.join (step33.join (step34.join (step35.join (step36.join (fail)))))))))), rfl, running, ?_, ?_, ?_, ?_, ?_, ?_, (by decide : 11 ≤ 11)⟩
+        · simp (disch := decide) only [rejected, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [rejected, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [rejected, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [rejected, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+        · simp (disch := decide) only [rejected, q37, q36, q35, q34, q33, q32, q31, q30, q29, q28, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags, loadedWord, heap]
+        · rw [if_neg (fun h => bitOK ((powerTest_exact heap (Nat.lt_of_lt_of_le (by decide) h.1)).mpr h.2.2))]
+          exact offsetJump base q37 37 236 pc37
+    · let rejected := q34.setPC (q34.pc + 248)
+      have fail : BeforeReturn (program base) q34 [observe q34 (.bCond .HI 248)] rejected := by
+        apply BeforeReturn.atWord ⟨34, by decide⟩ (by exact code) (by exact running) pc34 (by decide +kernel)
+        · intro r h
+          cases h
+        · rw [show (Instr.bCond .HI 248) = .bCond (if true then .HI else .CS) 248 from rfl, eval_upperBranch]; simp only [Bool.not_true, Bool.false_or, maxFlag, decide_eq_true (Nat.lt_of_not_ge maxOK), if_true]; rfl
+      refine ⟨_, rejected, step27.join (step28.join (step29.join (step30.join (step31.join (step32.join (step33.join (fail))))))), rfl, running, ?_, ?_, ?_, ?_, ?_, ?_, (by decide : 8 ≤ 11)⟩
+      · simp (disch := decide) only [rejected, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+      · simp (disch := decide) only [rejected, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+      · simp (disch := decide) only [rejected, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+      · simp (disch := decide) only [rejected, q34, q33, q32, q31, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+      · simp (disch := decide) only [rejected, q34, q33, q32, q31, q30, q29, q28, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags, loadedWord, heap]
+      · rw [if_neg (fun h => maxOK h.2.1)]
+        exact offsetJump base q34 34 248 pc34
+  · let rejected := q30.setPC (q30.pc + 264)
+    have fail : BeforeReturn (program base) q30 [observe q30 (.bCond .CC 264)] rejected := by
+      apply BeforeReturn.atWord ⟨30, by decide⟩ (by exact code) (by exact running) pc30 (by decide +kernel)
+      · intro r h
+        cases h
+      · rw [eval_cc, minFlag, decide_eq_false minOK]; rfl
+    refine ⟨_, rejected, step27.join (step28.join (step29.join (fail))), rfl, running, ?_, ?_, ?_, ?_, ?_, ?_, (by decide : 4 ≤ 11)⟩
+    · simp (disch := decide) only [rejected, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+    · simp (disch := decide) only [rejected, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+    · simp (disch := decide) only [rejected, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+    · simp (disch := decide) only [rejected, q30, q29, q28, configPtr, outputPtr, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags]
+    · simp (disch := decide) only [rejected, q30, q29, q28, beforeAdvanceRegOther, beforeAdvanceReg, regAdvance, regPC, regFlags, loadedWord, heap]
+    · rw [if_neg (fun h => minOK h.1)]
+      exact offsetJump base q30 30 264 pc30
 
 end Quic.Layout.ARM64
