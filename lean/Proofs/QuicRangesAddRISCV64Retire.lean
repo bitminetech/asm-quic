@@ -119,6 +119,80 @@ theorem step_addi {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off 
   · rw [dst.put_next]
     exact read_put _ _ _
 
+theorem step_add {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
+    (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
+    (live : stable c s) (member : off ∈ offsets)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (src rhs : regidx) (dst : ScratchGPR) (v w : Address)
+    (listed : expandedAt off = some (width, .RTYPE (rhs, src, dst.index, .ADD)))
+    (known : (rX_bits src).run (stage load s off width) = .ok v (stage load s off width))
+    (other : (rX_bits rhs).run (stage load s off width) = .ok w (stage load s off width)) :
+    transition load s (siteObs load off width) (advance load s off width dst (v + w)) := by
+  obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
+  apply fetched_step member (site_apart loans off member) pc decoded
+  · unfold observe
+    rw [expanded]
+    rfl
+  · rw [site_next, execute, expanded]
+    exact execute_add _ src rhs dst v w known other
+  · rw [dst.put_next]
+    exact read_put _ _ _
+
+theorem step_sub {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
+    (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
+    (live : stable c s) (member : off ∈ offsets)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (src rhs : regidx) (dst : ScratchGPR) (v w : Address)
+    (listed : expandedAt off = some (width, .RTYPE (rhs, src, dst.index, .SUB)))
+    (known : (rX_bits src).run (stage load s off width) = .ok v (stage load s off width))
+    (other : (rX_bits rhs).run (stage load s off width) = .ok w (stage load s off width)) :
+    transition load s (siteObs load off width) (advance load s off width dst (v - w)) := by
+  obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
+  apply fetched_step member (site_apart loans off member) pc decoded
+  · unfold observe
+    rw [expanded]
+    rfl
+  · rw [site_next, execute, expanded]
+    exact execute_sub _ src rhs dst v w known other
+  · rw [dst.put_next]
+    exact read_put _ _ _
+
+theorem step_slli {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
+    (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
+    (live : stable c s) (member : off ∈ offsets)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (imm : BitVec 6) (src : regidx) (dst : ScratchGPR) (v : Address)
+    (listed : expandedAt off = some (width, .SHIFTIOP (imm, src, dst.index, .SLLI)))
+    (known : (rX_bits src).run (stage load s off width) = .ok v (stage load s off width)) :
+    transition load s (siteObs load off width) (advance load s off width dst (v <<< imm.toNat)) := by
+  obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
+  apply fetched_step member (site_apart loans off member) pc decoded
+  · unfold observe
+    rw [expanded]
+    rfl
+  · rw [site_next, execute, expanded]
+    exact execute_slli _ imm src dst v known
+  · rw [dst.put_next]
+    exact read_put _ _ _
+
+theorem step_srli {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
+    (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
+    (live : stable c s) (member : off ∈ offsets)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (imm : BitVec 6) (src : regidx) (dst : ScratchGPR) (v : Address)
+    (listed : expandedAt off = some (width, .SHIFTIOP (imm, src, dst.index, .SRLI)))
+    (known : (rX_bits src).run (stage load s off width) = .ok v (stage load s off width)) :
+    transition load s (siteObs load off width) (advance load s off width dst (v >>> imm.toNat)) := by
+  obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
+  apply fetched_step member (site_apart loans off member) pc decoded
+  · unfold observe
+    rw [expanded]
+    rfl
+  · rw [site_next, execute, expanded]
+    exact execute_srli _ imm src dst v known
+  · rw [dst.put_next]
+    exact read_put _ _ _
+
 theorem step_load_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
     (live : stable c s) (member : off ∈ offsets)
@@ -331,6 +405,45 @@ theorem step_ret {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off w
     rfl
   · rw [site_next, execute, expanded]
     exact run_link_return u _ _ link (read_put _ _ _) admitted.alignedReturn compressed landing
+  · exact read_put _ _ _
+
+theorem stage_read (load : Load .linuxRV) (s : RAMMachine) (off width : Nat)
+    (src : ScratchGPR) (v : Address) (known : ScratchGPR.get s src = some v) :
+    (rX_bits src.index).run (stage load s off width) = .ok v (stage load s off width) :=
+  src.read _ v ((src.get_stage _ _).trans known)
+
+theorem step_jump {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width dest : Nat}
+    (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
+    (live : stable c s) (member : off ∈ offsets)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (imm : BitVec 21) (listed : expandedAt off = some (width, .JAL (imm, .Regidx 0)))
+    (target : BitVec.ofNat 64 off + imm.signExtend 64 = BitVec.ofNat 64 dest)
+    (aligned : dest % 2 = 0) :
+    transition load s (siteObs load off width) (branchState load s off width dest true) := by
+  obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
+  let u := stage load s off width
+  have uPc : u.regs.get? .PC = some (atOffset load.actualEntry off) := (stage_pc _ _ _ _).trans pc
+  obtain ⟨compressed, _, _⟩ := admitted.fetchGrants u off (stage_live live off width) member uPc
+  have destAddr : atOffset load.actualEntry off + sign_extend (m := 64) imm = atOffset load.actualEntry dest := by
+    change (load.actualEntry + BitVec.ofNat 64 off) + imm.signExtend 64 = _
+    rw [BitVec.add_assoc, target]
+    rfl
+  have alignedTarget : Sail.BitVec.access (atOffset load.actualEntry off + sign_extend (m := 64) imm) 0 = 0#1 := by
+    rw [destAddr]
+    exact address_aligned _ admitted.alignedEntry _ aligned
+  apply fetched_step member (site_apart loans off member) pc decoded
+  · unfold observe
+    rw [expanded]
+    rfl
+  · rw [site_next, execute, expanded]
+    change (execute_JAL imm (.Regidx 0)).run u =
+      .ok (.Retire_Success ()) (put u .nextPC (atOffset load.actualEntry dest))
+    have next : (get_next_pc ()).run u = .ok (atOffset load.actualEntry (off+width)) u :=
+      run_read u .nextPC _ (read_put _ _ _)
+    simp only [execute_JAL, run_bind, run_read u .PC _ uPc, next]
+    rw [permit_jump u _ alignedTarget compressed]
+    rw [destAddr]
+    rfl
   · exact read_put _ _ _
 
 end Quic.RangesAdd.RISCV64

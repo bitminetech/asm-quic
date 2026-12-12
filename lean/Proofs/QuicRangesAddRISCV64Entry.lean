@@ -10,7 +10,7 @@ open Quic.RangesAdd.Registered
 open Quic.Put24.Contract (Load)
 open Quic.CrxTouches.Registered (Obs Chain)
 
-private theorem chain_join {step : RAMMachine → Obs → RAMMachine → Prop}
+theorem chain_join {step : RAMMachine → Obs → RAMMachine → Prop}
     {s t u : RAMMachine} {p q : List Obs} (first : Chain step s p t) (next : Chain step t q u) :
     Chain step s (p ++ q) u := by
   induction first with
