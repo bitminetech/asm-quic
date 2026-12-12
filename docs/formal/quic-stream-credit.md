@@ -9,10 +9,11 @@ proves the unsigned machine arithmetic gives the same threshold and limit.
 
 The immediate caller `quic_stream_tell` passes pointers to the configuration,
 connection and stream. The function returns status zero. The seven development
-images have one direct caller each and zero nested calls. The x86-64
-routine uses an eight-byte return frame. ARM64 and RV64GC use link registers.
-The RV64GC image includes two padding bytes fetched with its final compressed
-return.
+images each identify `quic_stream_tell` as the sole direct caller and
+contain zero nested calls. The Windows ARM64 image contains two call sites
+in that caller. The x86-64 routine uses an eight-byte return frame. ARM64
+and RV64GC use link registers. The RV64GC model binds the 136-byte symbol
+and two trailing padding bytes.
 
 | ISA | Registered profiles | Registered Lean statements |
 |---|---|---|
@@ -33,7 +34,8 @@ passed the 12 direct cases.
 The [ARM64 theorem module](../../lean/Proofs/QuicStreamCreditARM64Equal.lean)
 and [x86-64 theorem module](../../lean/Proofs/QuicStreamCreditX86_64Equal.lean)
 each prove `linux_equal`, `macos_equal` and `windows_equal` against the registered
-full baseline. The proof fetches and decodes each instruction from current
+full baseline. The [RV64GC theorem module](../../lean/Proofs/QuicStreamCreditRISCV64Equal.lean)
+proves `linux_equal` against its registered full baseline. The proof fetches and decodes each instruction from current
 memory, establishes the result and frame, and derives the accessed addresses
 from the executed instructions. Trace and modeled instruction cost depend
 on the public fields and addresses identified in the function requirements.
@@ -42,12 +44,17 @@ The [fresh replay script](../../tests/verification/replay_stream_credit_scoped.s
 rebuilds the independently sealed expected closure using Lean 4.29.1, compares
 the theorem types and audits the transitive axiom set using `CheckScoped`,
 runs `leanchecker --fresh`, and compares the Lean model bytes with each
-linked ARM64 and x86-64 image. The exact reference theorem uses `propext` and `Quot.sound`.
-The ARM64 and x86-64 theorems additionally use `Classical.choice`.
+linked image. The exact reference theorem uses `propext` and `Quot.sound`.
+All seven machine theorems additionally use `Classical.choice`.
 
 Static evidence relies on pinned linker and extraction tooling and on the
 loader's recorded image and uniform slide. The models rely on the stated
-memory permissions, separation and ABI entry conditions. Architectural
+memory permissions, separation and ABI entry conditions. The RV64GC proof
+uses per-invocation grants for ordinary user RAM. Its protected frame covers
+the physical bytes needed for fetch and translation. A data-read grant
+requires the current word to retain its entry bytes until its final read.
+Writable words are outside the protected footprint, and the proof shows how
+the executed stores change those bytes while preserving the frame. Architectural
 trace equality assumes a cost for each observed instruction and access
 under a fixed public runtime environment.
 
@@ -62,9 +69,10 @@ under a fixed public runtime environment.
 | Independent reference closure | `cc2b1f4e636ed269c565c112b78a8d680b671a39dd3b9690cf2ba52a109f93c8` |
 | Independent ARM64 closure | `a3554abd321ec5c0499ce095c25cfe6e35aea71fb2cfa0b362725836655e2f3d` |
 | Independent x86-64 closure | `d0f6179770aeb8c4735ea403896a1bb673cddb2d9861cd9ab98c675f7809f5ee` |
-| Independent RV64GC closure | `bd8b6910fa0495f0e5e21515d2ffc130b6446b4e7887b2ef173a8846559fcbb5` |
+| Independent RV64GC closure | `e62089256a1deefbddd50bd5a313104730f358726a64cc776636552c98ef23e7` |
 | ARM64 proof source checked | `17725e2a73856e92a9d6c8e01dacd867e6468c54` |
 | x86-64 proof source checked | `52f0a02ae6e6e927965a6957aa59625a4181b67f` |
+| RV64GC proof source checked | `bb86e6405f6f0799108d432537e8f8229c5e5fde` |
 | Direct C fixture | `536fcafe1aa7fe8192c69b3427a3621fa3b583f4f4618430cf3db81f76c0279e` |
 | Expanded grid fixture | `c91f96811df02dfde11ef2fb9fa5a655a5986424126fc83a566dfdfaee3f8665` |
 | Direct Lean fixture | `56af6389455914c2ef5f2cc1265cdeefdbfe645704331b09cc2009212fa3dd29` |
