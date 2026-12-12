@@ -456,6 +456,162 @@ theorem validation_entry (base cont : Val) (s : Cpu)
     rw [if_neg (by exact fun bad => bad.elim hc he)]
     exact ⟨rfl, rfl⟩
 
+private theorem cmp_slot_end (s : Cpu) (live : s.ms = none) :
+    step ⟨.bin .cmp .q (.mem {base := some .rcx, disp := 8}) (.reg .rsi), 4⟩ s =
+      {s with
+        flags := Flags.sub .q (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rsi s.flags
+        rip := s.rip + 4} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.readMem, Cpu.getReg, Cpu.setFlags, Cpu.setRip,
+    Ea.addr, Ea.offset, Regs.get, Value.trunc, Size.mask, qmask]
+
+private theorem add_cursor (s : Cpu) (live : s.ms = none) :
+    step ⟨.bin .add .q (.reg .rcx) (.imm 16), 4⟩ s =
+      {s with
+        regs := {s.regs with rcx := s.regs.rcx + 16}
+        flags := Flags.add .q s.regs.rcx 16 s.flags
+        rip := s.rip + 4} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
+    Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, qmask, Flags.addResult]
+
+/-- A strictly earlier interval advances the cursor by one slot using fetched instructions. -/
+theorem scan_skip (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 62) (live : s.ms = none)
+    (apart : ∀ off ∈ ([62, 65, 67, 71, 73, 77] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 62) = true)
+    (inList : s.regs.rcx ≠ s.regs.r8)
+    (before : (s.mem.readSize .q (s.regs.rcx + 8)).toNat < s.regs.rsi.toNat) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.rip = s.rip ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with rcx := s.regs.rcx + 16} ∧
+      trace.flatMap (·.data) = [⟨.read, s.regs.rcx + 8, 8⟩] := by
+  let p65 := {s with
+    flags := Flags.sub .q s.regs.rcx s.regs.r8 s.flags
+    rip := address base 65}
+  let p67 := {p65 with rip := address base 67}
+  let p71 := {p67 with
+    flags := Flags.sub .q (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rsi p67.flags
+    rip := address base 71}
+  let p73 := {p71 with rip := address base 73}
+  let p77 := {p73 with
+    flags := Flags.add .q s.regs.rcx 16 p73.flags
+    regs := {s.regs with rcx := s.regs.rcx + 16}
+    rip := address base 77}
+  let t := {p77 with rip := address base 62}
+  have step62 := at_step loaded pc live (pc ▸ apart 62 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 62) = some ⟨.bin .cmp .q (.reg .rcx) (.reg .r8), 3⟩)
+  rw [cmp_regs s live .rcx .r8 3, pc, address_next base 62 3] at step62
+  change transition base cont s _ p65 at step62
+  have step65 := at_step (off := 65) (s := p65) loaded rfl live (apart 65 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 65) = some ⟨.jcc .e 71, 2⟩)
+  have notEnd : Cc.eval .e p65.flags = false := by simp [p65, Cc.eval, zf_sub, inList]
+  rw [branch_skipped p65 live .e 71 2 _ notEnd (address_next base 65 2)] at step65
+  change transition base cont p65 _ p67 at step65
+  have step67 := at_step (off := 67) (s := p67) loaded rfl live (apart 67 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 67) =
+      some ⟨.bin .cmp .q (.mem {base := some .rcx, disp := 8}) (.reg .rsi), 4⟩)
+  rw [cmp_slot_end p67 live, show p67.rip = address base 67 from rfl,
+    show address base 67 + 4 = address base 71 from address_next base 67 4] at step67
+  change transition base cont p67 _ p71 at step67
+  have step71 := at_step (off := 71) (s := p71) loaded rfl live (apart 71 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 71) = some ⟨.jcc .ae 6, 2⟩)
+  have earlier : Cc.eval .ae p71.flags = false := by
+    change (!(Flags.sub .q (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rsi p67.flags).cf) = false
+    have carry : (Flags.sub .q (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rsi p67.flags).cf =
+        decide ((s.mem.readSize .q (s.regs.rcx + 8)).toNat < s.regs.rsi.toNat) := by
+      simp [Flags.sub, Flags.subCF, Flags.fromResult, Value.uval]
+    rw [carry, decide_eq_true before]
+    rfl
+  rw [branch_skipped p71 live .ae 6 2 _ earlier (address_next base 71 2)] at step71
+  change transition base cont p71 _ p73 at step71
+  have step73 := at_step (off := 73) (s := p73) loaded rfl live (apart 73 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 73) = some ⟨.bin .add .q (.reg .rcx) (.imm 16), 4⟩)
+  rw [add_cursor p73 live, show p73.rip = address base 73 from rfl,
+    show address base 73 + 4 = address base 77 from address_next base 73 4] at step73
+  change transition base cont p73 _ p77 at step73
+  have step77 := at_step (off := 77) (s := p77) loaded rfl live (apart 77 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 77) = some ⟨.jmp (.rel (-17)), 2⟩)
+  have target : p77.rip + 2#64 + 18446744073709551599#64 = address base 62 := by
+    change (base + 77#64) + 2#64 + (-17) = base + 62#64
+    rw [BitVec.add_assoc, BitVec.add_assoc]
+    rfl
+  have jump : step ⟨.jmp (.rel (-17)), 2⟩ p77 = t := by
+    simp [step, Cpu.stopped, show p77.ms = none from live, Op.lockIllegal, Cpu.setRipChecked,
+      target, canon, t]
+  rw [jump] at step77
+  refine ⟨t, _, .next step62 (.next step65 (.next step67 (.next step71
+    (.next step73 (.next step77 (.nil _)))))), rfl, pc.symm, live, rfl, rfl, ?_⟩
+  simp [observe, operandAddress, Ea.addr, Ea.offset, Regs.get, p67, p65, Size.bytes]
+
+private theorem chain_join {base cont : Val} {s t u : Cpu} {left right : List Obs}
+    (first : Chain (transition base cont) s left t)
+    (second : Chain (transition base cont) t right u) :
+    Chain (transition base cont) s (left ++ right) u := by
+  induction first with
+  | nil => exact second
+  | next head _ ih => exact .next head (ih second)
+
+private theorem slot_next (ptr : Val) (n : Nat) :
+    ptr + 16 + BitVec.ofNat 64 (16 * n) = ptr + BitVec.ofNat 64 (16 * (n + 1)) := by
+  rw [BitVec.add_assoc]
+  change ptr + (BitVec.ofNat 64 16 + BitVec.ofNat 64 (16 * n)) = _
+  rw [← BitVec.ofNat_add, Nat.mul_succ, Nat.add_comm 16]
+
+/-- An arbitrary prefix of strictly earlier slots leaves every other register unchanged. -/
+theorem scan_prefix (base cont : Val) (s : Cpu) (length : Nat)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 62) (live : s.ms = none)
+    (apart : ∀ off ∈ ([62, 65, 67, 71, 73, 77] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 62) = true)
+    (active : ∀ i < length, s.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ s.regs.r8)
+    (earlier : ∀ i < length,
+      (s.mem.readSize .q (s.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat < s.regs.rsi.toNat) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 * length ∧
+      t.rip = s.rip ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with rcx := s.regs.rcx + BitVec.ofNat 64 (16 * length)} := by
+  induction length generalizing s with
+  | zero =>
+    refine ⟨s, [], .nil _, rfl, rfl, live, rfl, ?_⟩
+    change s.regs = {s.regs with rcx := s.regs.rcx + 0#64}
+    simp
+  | succ n ih =>
+    have firstActive : s.regs.rcx ≠ s.regs.r8 := by
+      have h := active 0 (by omega)
+      change s.regs.rcx + 0#64 ≠ s.regs.r8 at h
+      simpa using h
+    have firstEarlier : (s.mem.readSize .q (s.regs.rcx + 8)).toNat < s.regs.rsi.toNat := by
+      have h := earlier 0 (by omega)
+      change (s.mem.readSize .q (s.regs.rcx + 0#64 + 8)).toNat < s.regs.rsi.toNat at h
+      simpa only [BitVec.add_zero] using h
+    obtain ⟨mid, seen, first, firstLen, midPc, midLive, midMem, midRegs, _⟩ :=
+      scan_skip base cont s loaded pc live apart canon firstActive firstEarlier
+    have restActive : ∀ i < n, mid.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ mid.regs.r8 := by
+      intro i hi
+      rw [midRegs]
+      change s.regs.rcx + 16 + BitVec.ofNat 64 (16 * i) ≠ s.regs.r8
+      rw [slot_next]
+      exact active (i + 1) (by omega)
+    have restEarlier : ∀ i < n,
+        (mid.mem.readSize .q (mid.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat <
+          mid.regs.rsi.toNat := by
+      intro i hi
+      rw [midMem, midRegs]
+      change (s.mem.readSize .q (s.regs.rcx + 16 + BitVec.ofNat 64 (16 * i) + 8)).toNat <
+        s.regs.rsi.toNat
+      rw [slot_next]
+      exact earlier (i + 1) (by omega)
+    obtain ⟨t, suffix, rest, restLen, tPc, tLive, tMem, tRegs⟩ :=
+      ih mid (midMem.symm ▸ loaded) (midPc.trans pc) midLive restActive restEarlier
+    refine ⟨t, seen ++ suffix, chain_join first rest, ?_,
+      tPc.trans midPc, tLive, tMem.trans midMem, ?_⟩
+    · rw [List.length_append, firstLen, restLen]
+      omega
+    · rw [tRegs, midRegs]
+      change {s.regs with rcx := s.regs.rcx + 16 + BitVec.ofNat 64 (16 * n)} = _
+      rw [slot_next]
+
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
 
