@@ -43,7 +43,7 @@ absence of callees.
 - [Reference bounds and frames](../../lean/Proofs/QuicRangesAddReference.lean) prove rollback, bounds for the selected splice, preservation of the seven metadata bytes and the exterior memory frame.
 - [Reference interval order](../../lean/Proofs/QuicRangesAddOrder.lean) proves that successful exact and widened-loss splices preserve the logical interval ordering.
 - [ARM64 byte projections](../../lean/Proofs/QuicRangesAddARM64Bytes.lean) and [x86-64 byte projections](../../lean/Proofs/QuicRangesAddX86Bytes.lean) identify the reference request, count and active entries with machine reads for in-bounds bytes.
-- [ARM64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddARM64Fetch.lean) cover executable decoding, all three return blocks the complete unsupported-capacity rejection path and each prefix scan branch induction over a prefix of strictly earlier intervals the unsigned candidate overlap test and memory-preserving rejection when the disjoint ACK list is full. The success epilogue performs three fetched stores with a separately checked byte-level update.
+- [ARM64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddARM64Fetch.lean) cover executable decoding, all three return blocks the complete unsupported-capacity rejection path and each prefix scan branch induction over a prefix of strictly earlier intervals the unsigned candidate overlap test and memory-preserving rejection when the disjoint ACK list is full. The success epilogue ties three fetched stores to a byte-level update inside a writable list region disjoint from code.
 - [x86-64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddX86Fetch.lean) cover executable decoding and retirement of the three returns, both status-return blocks and the complete unsupported-capacity rejection path, including the continuation read.
 - [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic Sail retirement, instruction-fetch extent, linked status and return decoding, and retirement of every compressed return.
 - The seven end-to-end equality theorems remain open.
@@ -59,7 +59,7 @@ record the exact-identity and kernel checks.
 
 | ISA | Log | SHA-256 |
 | --- | --- | --- |
-| ARM64 | `development-byte-refinement-arm64.log` | `76a7fbbac2046bf1c1d5395fa42bac7f51ee4cd83f7497b3d8cb175c942513e6` |
+| ARM64 | `development-final-stores-arm64.log` | `08bf925c36de5a9e02ee64aaf369abb3f17c82e94f6ecf1b4efe8eaa29591886` |
 | x86-64 | `development-byte-refinement-x86_64.log` | `5993121e40e415b38794db5a5a4daf73c0269af42ba8cbd3852c72d72d7a8828` |
 | RISC-V | `development-return-riscv64.log` | `1e5b201fd4e31ed48045611fcd97139d0c603d39a3014bc280d86919a6b26e12` |
 

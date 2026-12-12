@@ -146,4 +146,105 @@ theorem final_stores_bytes (m : Memory) (base slot : Nat) (v : Interval) (count 
   · have stopLen : slot + 8 + 8 = slot + 16 := by omega
     simp [inStart, stopLen, Nat.sub_add_eq]
 
+private theorem perm_write8 (m : Memory) (a q : Word) (v : BitVec 8) :
+    (m.write8 a v).perm q = m.perm q := by
+  by_cases eq : q = a
+  · subst q
+    unfold Memory.perm Memory.write8 Memory.rawPerm
+    simp only [ite_true]
+    cases h : m.cells a with
+    | none => rfl
+    | some cell =>
+      rcases cell with ⟨p, byte⟩
+      cases p <;> rfl
+  · simp [Memory.perm, Memory.write8, eq]
+
+private theorem allPerm_write8 (m : Memory) (p : Option Perm → Bool) (a q : Word)
+    (v : BitVec 8) (n : Nat) : (m.write8 a v).allPerm p q n = m.allPerm p q n := by
+  induction n generalizing q with
+  | zero => rfl
+  | succ n ih => simp [Memory.allPerm, perm_write8, ih]
+
+@[simp] theorem writable_write64 (m : Memory) (a q v : Word) (n : Nat) :
+    (m.write64 a v).canWrite q n = m.canWrite q n := by
+  simp [Memory.canWrite, Memory.write64, allPerm_write8]
+
+def CodeApart (base addr : Word) (width : Nat) : Prop :=
+  ∀ i, i < width → ∀ j, j < image.length →
+    addr + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j
+
+set_option maxRecDepth 2000 in
+theorem image_write8 {base pointer : Word} {m : Memory}
+    (loaded : HasImage base m) (apart : CodeApart base pointer 1) (byte : BitVec 8) :
+    HasImage base (m.write8 pointer byte) := by
+  intro i
+  obtain ⟨align, executable, word⟩ := loaded i
+  let address := base + BitVec.ofNat 64 (4 * i.val)
+  have distinct (j : Nat) (small : j < 4) : address + BitVec.ofNat 64 j ≠ pointer := by
+    unfold address
+    rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+    symm
+    have bound : i.val < 92 := i.isLt
+    have away := apart 0 (by decide) (4 * i.val + j) (by change 4 * i.val + j < 368; omega)
+    simpa using away
+  have cell (j : Nat) (small : j < 4) :
+      (m.write8 pointer byte).cells (address + BitVec.ofNat 64 j) =
+        m.cells (address + BitVec.ofNat 64 j) := by
+    simp [Memory.write8, distinct j small]
+  have p0 : (m.write8 pointer byte).cells address = m.cells address := by simpa using cell 0 (by decide)
+  have p1 := cell 1 (by decide)
+  have p2 := cell 2 (by decide)
+  have p3 := cell 3 (by decide)
+  change address.toNat % 4 = 0 ∧ (m.write8 pointer byte).canExec address 4 = true ∧
+    (m.write8 pointer byte).read32 address = words[i.val]
+  have sameWord : (m.write8 pointer byte).read32 address = m.read32 address := by
+    simp only [Memory.read32, Memory.read8, BitVec.add_zero]
+    rw [p0, p1, p2, p3]
+  have sameExec : (m.write8 pointer byte).canExec address 4 = m.canExec address 4 := by
+    simp [Memory.canExec, allPerm_write8]
+  exact ⟨align, sameExec.trans executable, sameWord.trans word⟩
+
+private theorem apartByte {base pointer : Word} {width : Nat}
+    (apart : CodeApart base pointer width) (i : Nat) (hi : i < width) :
+    CodeApart base (pointer + BitVec.ofNat 64 i) 1 := by
+  intro k hk j hj
+  have : k = 0 := by omega
+  subst k
+  simpa using apart i hi j hj
+
+theorem image_write64 {base pointer : Word} {m : Memory}
+    (loaded : HasImage base m) (apart : CodeApart base pointer 8) (value : Word) :
+    HasImage base (m.write64 pointer value) := by
+  simp only [Memory.write64]
+  refine image_write8 ?_ (apartByte apart 7 (by decide)) _
+  refine image_write8 ?_ (apartByte apart 6 (by decide)) _
+  refine image_write8 ?_ (apartByte apart 5 (by decide)) _
+  refine image_write8 ?_ (apartByte apart 4 (by decide)) _
+  refine image_write8 ?_ (apartByte apart 3 (by decide)) _
+  refine image_write8 ?_ (apartByte apart 2 (by decide)) _
+  refine image_write8 ?_ (apartByte apart 1 (by decide)) _
+  exact image_write8 loaded (apartByte apart 0 (by decide)) _
+
+
+theorem offset_contains (r : Region) (valid : r.Valid) (offset : Nat) (inside : offset < r.size) :
+    r.Contains (r.base + BitVec.ofNat 64 offset) := by
+  have limit : r.base.toNat + r.size ≤ 2 ^ 64 := valid
+  have offsetLimit : offset < 2 ^ 64 := by omega
+  have sumLimit : r.base.toNat + offset < 2 ^ 64 := by omega
+  simp only [Region.Contains, BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt offsetLimit,
+    Nat.mod_eq_of_lt sumLimit]
+  omega
+
+theorem code_apart_of_loans {code : Word} {buffer : Region}
+    (bufferValid : buffer.Valid) (codeValid : (Region.mk code image.length).Valid)
+    (apart : buffer.Disjoint ⟨code, image.length⟩)
+    (offset width : Nat) (fits : offset + width ≤ buffer.size) :
+    CodeApart code (buffer.base + BitVec.ofNat 64 offset) width := by
+  intro i hi j hj
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  intro same
+  have inBuffer := offset_contains buffer bufferValid (offset + i) (by omega)
+  have inCode := offset_contains ⟨code, image.length⟩ codeValid j hj
+  exact apart _ inBuffer (same.symm ▸ inCode)
+
 end Quic.RangesAdd.ARM64

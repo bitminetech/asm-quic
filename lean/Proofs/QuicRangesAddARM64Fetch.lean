@@ -1,4 +1,4 @@
-import Expected.QuicRangesAddARM64
+import Proofs.QuicRangesAddARM64Bytes
 
 namespace Quic.RangesAdd.ARM64
 
@@ -698,15 +698,13 @@ theorem finalize_success (base cont : Word) (s : State)
     (running : s.status = .Running) (pc : s.pc = base + 332)
     (separate : ∀ offset ∈ ([332, 336, 340, 344, 348] : List Word), base + offset ≠ cont)
     (link : reg s 30 = cont)
-    (startWrite : s.mem.canWrite (reg s 4) 8 = true)
     (image : HasImage base s.mem)
-    (startImage : HasImage base (s.mem.write64 (reg s 4) (reg s 1)))
-    (stopWrite : (s.mem.write64 (reg s 4) (reg s 1)).canWrite (reg s 4 + 8) 8 = true)
-    (stopImage : HasImage base ((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)))
-    (countWrite : ((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).canWrite
-      (reg s 0) 1 = true)
-    (finalImage : HasImage base (((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).write8
-      (reg s 0) ((reg s 3).extractLsb' 0 8))) :
+    (startWrite : s.mem.canWrite (reg s 4) 8 = true)
+    (stopWrite : s.mem.canWrite (reg s 4 + 8) 8 = true)
+    (countWrite : s.mem.canWrite (reg s 0) 1 = true)
+    (startApart : CodeApart base (reg s 4) 8)
+    (stopApart : CodeApart base (reg s 4 + 8) 8)
+    (countApart : CodeApart base (reg s 0) 1) :
     let result := (((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).write8
       (reg s 0) ((reg s 3).extractLsb' 0 8))
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
@@ -715,6 +713,9 @@ theorem finalize_success (base cont : Word) (s : State)
   let started := (s.setMem (s.mem.write64 (reg s 4) (reg s 1))).advancePC
   let stopped := (started.setMem (started.mem.write64 (reg s 4 + 8) (reg s 2))).advancePC
   let counted := (stopped.setMem (stopped.mem.write8 (reg s 0) ((reg s 3).extractLsb' 0 8))).advancePC
+  have startImage : HasImage base started.mem := image_write64 image startApart (reg s 1)
+  have stopImage : HasImage base stopped.mem := image_write64 startImage stopApart (reg s 2)
+  have finalImage : HasImage base counted.mem := image_write8 stopImage countApart ((reg s 3).extractLsb' 0 8)
   have at84 : started.pc = base + 336 := by
     change s.pc + 4 = _
     rw [pc, BitVec.add_assoc]
@@ -732,12 +733,16 @@ theorem finalize_success (base cont : Word) (s : State)
     simp [storeStart, started, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
       checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, reg, allowed]
   have stopEq : (program base).evalInst storeStop started = stopped := by
-    have allowed : started.mem.canWrite (started.readReg64 (.gpr 4#5) + 8#64) 8 = true := stopWrite
+    have allowed : started.mem.canWrite (started.readReg64 (.gpr 4#5) + 8#64) 8 = true := by
+      change (s.mem.write64 (reg s 4) (reg s 1)).canWrite (reg s 4 + 8) 8 = true
+      simpa only [writable_write64] using stopWrite
     simp [storeStop, stopped, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
       checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, allowed]
     rfl
   have countEq : (program base).evalInst storeCount stopped = counted := by
-    have allowed : stopped.mem.canWrite (stopped.readReg64 (.gpr 0#5)) 1 = true := countWrite
+    have allowed : stopped.mem.canWrite (stopped.readReg64 (.gpr 0#5)) 1 = true := by
+      change ((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).canWrite (reg s 0) 1 = true
+      simpa only [writable_write64] using countWrite
     simp [storeCount, counted, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
       checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, allowed]
     rfl
@@ -757,5 +762,53 @@ theorem finalize_success (base cont : Word) (s : State)
   refine ⟨final, _, .next step83 (.next step84 (.next step85 rest)), ?_,
     finish, status, memory, sp, live, regs⟩
   simp [length]
+
+set_option maxHeartbeats 2000000 in
+/-- The final stores borrow one list region and leave every exterior byte intact. -/
+theorem finalize_in_loan (base cont : Word) (s : State) (loan : Region) (offset : Nat)
+    (running : s.status = .Running) (pc : s.pc = base + 332)
+    (separate : ∀ site ∈ ([332, 336, 340, 344, 348] : List Word), base + site ≠ cont)
+    (link : reg s 30 = cont)
+    (image : HasImage base s.mem)
+    (loanValid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
+    (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
+    (writable : regionAllows s.mem.canWrite loan)
+    (offsetPos : 0 < offset) (offsetFits : offset + 16 ≤ loan.size)
+    (header : reg s 0 = loan.base) (slot : reg s 4 = loan.base + BitVec.ofNat 64 offset) :
+    let start := loan.base.toNat + offset
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+      t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ n : BitVec 5, n ≠ 0 → reg t n = reg s n) ∧
+      memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofBitVec ((reg s 3).extractLsb' 0 8)
+        else if start ≤ a ∧ a < start + 8 then
+          (EthLib.Base.ByteOrder.toLE 8 (reg s 1).toNat).getD (a-start) 0
+        else if start + 8 ≤ a ∧ a < start + 16 then
+          (EthLib.Base.ByteOrder.toLE 8 (reg s 2).toNat).getD (a-start-8) 0
+        else memoryBytes s.mem a := by
+  have stop : reg s 4 + 8 = loan.base + BitVec.ofNat 64 (offset + 8) := by
+    rw [slot, BitVec.ofNat_add, BitVec.add_assoc]
+    rfl
+  have headerZero : reg s 0 = loan.base + BitVec.ofNat 64 0 := by simpa using header
+  have startWrite : s.mem.canWrite (reg s 4) 8 = true := slot.symm ▸ writable offset 8 (by omega)
+  have stopWrite : s.mem.canWrite (reg s 4 + 8) 8 = true := stop.symm ▸ writable (offset + 8) 8 (by omega)
+  have countWrite : s.mem.canWrite (reg s 0) 1 = true := headerZero.symm ▸ writable 0 1 (by omega)
+  obtain ⟨t, trace, run, length, finish, status, mem, sp, live, regs⟩ :=
+    finalize_success base cont s running pc separate link image startWrite stopWrite countWrite
+      (slot.symm ▸ code_apart_of_loans loanValid codeValid apart offset 8 (by omega))
+      (stop.symm ▸ code_apart_of_loans loanValid codeValid apart (offset + 8) 8 (by omega))
+      (headerZero.symm ▸ code_apart_of_loans loanValid codeValid apart 0 1 (by omega))
+  refine ⟨t, trace, run, length, finish, status, sp, live, regs, ?_⟩
+  have limit : loan.base.toNat + loan.size ≤ 2 ^ 64 := loanValid
+  have firstAddr : BitVec.ofNat 64 (loan.base.toNat + offset) = reg s 4 := by
+    rw [BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.setWidth_eq, slot]
+  have secondAddr : BitVec.ofNat 64 (loan.base.toNat + offset + 8) = reg s 4 + 8 := by
+    rw [BitVec.ofNat_add, firstAddr]
+    rfl
+  rw [mem]
+  have bytes := final_stores_bytes s.mem loan.base.toNat (loan.base.toNat + offset)
+    ⟨reg s 1, reg s 2⟩ ((reg s 3).extractLsb' 0 8) (by omega) (by omega)
+  have headerAddr : BitVec.ofNat 64 loan.base.toNat = reg s 0 := by
+    rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, header]
+  rwa [firstAddr, secondAddr, headerAddr] at bytes
 
 end Quic.RangesAdd.ARM64

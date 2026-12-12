@@ -67,4 +67,82 @@ theorem active_machine (m : Mem) (addr : Nat)
   simp [RangesRemove.slotAddress, RangesRemove.listSize] at fits ⊢
   omega
 
+private theorem writeN_other (m : Mem) (p q v : Val) (n : Nat)
+    (apart : ∀ i : Nat, i < n → q ≠ p + BitVec.ofNat 64 i) :
+    (m.writeN p v n).read q = m.read q := by
+  induction n generalizing m p v with
+  | zero => rfl
+  | succ n ih =>
+    unfold Mem.writeN
+    rw [ih _ _ _ ?_, Mem.read_write_ne _ _ _ _ (by simpa using apart 0 (by omega))]
+    intro i hi
+    have eq : p + 1 + BitVec.ofNat 64 i = p + BitVec.ofNat 64 (i+1) := by
+      rw [BitVec.ofNat_add]
+      change p + 1 + BitVec.ofNat 64 i = p + (BitVec.ofNat 64 i + 1)
+      rw [BitVec.add_assoc, BitVec.add_comm (1 : Val)]
+    rw [eq]
+    exact apart (i+1) (by omega)
+
+private theorem writeN_byte (m : Mem) : ∀ (n : Nat) (a v : Val) (k : Nat), k < n → n ≤ 8 →
+    (m.writeN a v n).read (a + BitVec.ofNat 64 k) = (v >>> (8*k)).setWidth 8
+  | 0, _, _, _, hk, _ => absurd hk (Nat.not_lt_zero _)
+  | n+1, a, v, k, hk, hn => by
+    change ((m.write a (v.setWidth 8)).writeN (a+1) (v >>> (8 : Nat)) n).read
+      (a + BitVec.ofNat 64 k) = _
+    cases k with
+    | zero =>
+      rw [show a + BitVec.ofNat 64 0 = a by simp, writeN_other, Mem.read_write_same]
+      · simp
+      · intro j hj eq
+        have room : j+1 < 2^64 := by omega
+        have atZero : BitVec.ofNat 64 (j+1) = 0 := by
+          rw [BitVec.ofNat_add]
+          bv_omega
+        have nv := congrArg BitVec.toNat atZero
+        rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt room] at nv
+        contradiction
+    | succ k =>
+      rw [show a + BitVec.ofNat 64 (k+1) = a+1+BitVec.ofNat 64 k by bv_omega,
+        writeN_byte _ n (a+1) (v >>> (8 : Nat)) k (by omega) (by omega), ← BitVec.shiftRight_add]
+      congr 2
+      omega
+
+private theorem writeN_bytes (m : Mem) (a : Nat) (v : Val) (n : Nat) (small : n ≤ 8)
+    (valid : a+n ≤ 2^64) (q : Nat) :
+    memoryBytes (m.writeN (BitVec.ofNat 64 a) v n) q =
+      if a ≤ q ∧ q < a+n then UInt8.ofBitVec ((v >>> (8*(q-a))).setWidth 8) else memoryBytes m q := by
+  by_cases inside : a ≤ q ∧ q < a+n
+  · have fit : q < 2^64 := by omega
+    rw [if_pos inside]
+    unfold memoryBytes
+    rw [if_pos fit, show BitVec.ofNat 64 q = BitVec.ofNat 64 a + BitVec.ofNat 64 (q-a) by
+      rw [← BitVec.ofNat_add, Nat.add_sub_of_le inside.1]]
+    rw [writeN_byte _ _ _ _ _ (by omega) small]
+  · rw [if_neg inside]
+    unfold memoryBytes
+    split
+    · rename_i fit
+      congr 1
+      apply writeN_other
+      intro i hi eq
+      rw [← BitVec.ofNat_add] at eq
+      have claim := congrArg BitVec.toNat eq
+      rw [BitVec.toNat_ofNat, BitVec.toNat_ofNat, Nat.mod_eq_of_lt fit,
+        Nat.mod_eq_of_lt (by omega : a+i < 2^64)] at claim
+      omega
+    · rfl
+
+theorem writeWord_machine (m : Mem) (addr : Nat) (v : Val) (fits : addr + 8 ≤ 2 ^ 64) :
+    memoryBytes (m.writeSize .q (BitVec.ofNat 64 addr) v) =
+      fun q => if addr ≤ q ∧ q < addr + 8 then (EthLib.Base.ByteOrder.toLE 8 v.toNat).getD (q-addr) 0
+      else memoryBytes m q := by
+  funext q
+  rw [Mem.writeSize]
+  change memoryBytes (m.writeN (BitVec.ofNat 64 addr) v 8) q = _
+  rw [writeN_bytes m addr v 8 (by decide) fits]
+  by_cases inside : addr ≤ q ∧ q < addr + 8
+  · rw [if_pos inside, if_pos inside, littleEndian_byte _ _ (by omega)]
+    rfl
+  · simp [inside]
+
 end Quic.RangesAdd.X86_64
