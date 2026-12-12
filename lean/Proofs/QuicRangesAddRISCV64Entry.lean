@@ -46,6 +46,10 @@ theorem reject_at_238 (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     rfl
   · rw [return_bytes, advance_data]
 
+def capacityTrace (load : Load .linuxRV) (c : Invocation) : List Obs :=
+  [siteObs load 0 4 [⟨.read, c.request+16#64, 8⟩], siteObs load 4 2, siteObs load 6 4] ++
+    if readWord (bytes c c.state) (c.request.toNat+16) = 4 then [] else [siteObs load 10 2, siteObs load 12 4]
+
 set_option maxHeartbeats 1200000 in
 /-- The first five possible instructions choose the supported list mode. -/
 theorem select_capacity (load : Load .linuxRV) (c : Invocation)
@@ -55,7 +59,7 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
     ∃ trace t, Runs registered load c trace t ∧ trace.length ≤ 5 ∧ stable c t ∧
       t.regs.get? .PC = some (atOffset load.actualEntry (if valid then 16 else 238)) ∧
       ScratchGPR.get t .a6 = some capacity ∧ ScratchGPR.get t .a0 = some c.list ∧
-      ScratchGPR.get t .a1 = some c.request ∧ bytes c t = bytes c c.state := by
+      ScratchGPR.get t .a1 = some c.request ∧ bytes c t = bytes c c.state ∧ trace = capacityTrace load c := by
   let s := c.state
   let capacity := readWord (bytes c s) (c.request.toNat + 16)
   have initialLive : stable c s := frame_refl _ _
@@ -103,7 +107,7 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
   · have flag : taken = true := by simp [taken, branchCond, four]
     rw [show (if taken then 16 else 6+4) = 16 by rw [flag]; rfl] at wPC
     have valid : capacity = 4 ∨ capacity = 6 := .inl four
-    refine ⟨_, w, start, by change 3 ≤ 5; decide, wLive, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨_, w, start, by change 3 ≤ 5; decide, wLive, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · change w.regs.get? .PC = some (atOffset load.actualEntry (if capacity = 4 ∨ capacity = 6 then 16 else 238))
       rw [if_pos valid]
       exact wPC
@@ -111,6 +115,8 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
     · exact (branch_reg _ _ _ _ _ _ _).trans vList
     · exact (branch_reg _ _ _ _ _ _ _).trans vRequest
     · exact (branch_bytes _ _ _ _ _ _ _).trans vBytes
+    · have h : readWord (bytes c c.state) (c.request.toNat+16) = 4 := four
+      simp only [capacityTrace, if_pos h, List.append_nil]
   have flag : taken = false := by simpa [taken, branchCond] using four
   rw [show (if taken then 16 else 6+4) = 10 by rw [flag]; rfl] at wPC
   let x := advance load w 10 2 .a7 6
@@ -128,7 +134,7 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
       (advance_reg load w 10 2 .a7 6) (by decide) (by decide)
   have yLive : stable c y := branch_live xLive 12 4 238 reject
   have yPC := branch_pc load x 12 4 238 reject
-  refine ⟨_, y, chain_join start (.next li6 (.next br6 (.nil _))), by change 5 ≤ 5; decide, yLive, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨_, y, chain_join start (.next li6 (.next br6 (.nil _))), by change 5 ≤ 5; decide, yLive, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change y.regs.get? .PC = some (atOffset load.actualEntry (if capacity = 4 ∨ capacity = 6 then 16 else 238))
     by_cases six : capacity = 6
     · have noReject : reject = false := by simp [reject, branchCond, six]
@@ -146,6 +152,8 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
     exact vRequest
   · rw [branch_bytes, advance_data, branch_bytes]
     exact vBytes
+  · have h : ¬ readWord (bytes c c.state) (c.request.toNat+16) = 4 := four
+    simp only [capacityTrace, if_neg h]
 
 /-- A capacity outside the two supported fixed lists rejects through the linked return. -/
 theorem unsupported_capacity (load : Load .linuxRV) (c : Invocation)
@@ -155,7 +163,7 @@ theorem unsupported_capacity (load : Load .linuxRV) (c : Invocation)
     ∃ trace t, Runs registered load c trace t ∧ registered.complete load c t ∧
       registered.abi load c t ∧ registered.status t = 2 ∧
       registered.after c t = registered.before c ∧ trace.length ≤ 7 := by
-  obtain ⟨trace, s, prefixRun, len, live, pc, _, _, _, memory⟩ := select_capacity load c input
+  obtain ⟨trace, s, prefixRun, len, live, pc, _, _, _, memory, _⟩ := select_capacity load c input
   have invalid : ¬ (readWord (bytes c c.state) (c.request.toNat+16) = 4 ∨
       readWord (bytes c c.state) (c.request.toNat+16) = 6) := fun h =>
     unsupported (h.imp (congrArg BitVec.toNat) (congrArg BitVec.toNat))
@@ -258,26 +266,44 @@ def validRequest (c : Invocation) : Prop :=
     activeCount c ≤ (requestWord c 16).toNat ∧
     (requestWord c 0).toNat ≤ (requestWord c 8).toNat
 
+def countCheckTrace (load : Load .linuxRV) (c : Invocation) : List Obs :=
+  [siteObs load 16 4 [⟨.read, c.list, 1⟩], siteObs load 20 4]
+
+def orderCheckTrace (load : Load .linuxRV) (c : Invocation) : List Obs :=
+  [siteObs load 24 2 [⟨.read, c.request+8#64, 8⟩],
+    siteObs load 26 2 [⟨.read, c.request, 8⟩], siteObs load 28 4]
+
+def validateTrace (load : Load .linuxRV) (c : Invocation) : List Obs :=
+  capacityTrace load c ++ countCheckTrace load c ++ orderCheckTrace load c
+
+open Classical in
+def invalidTrace (load : Load .linuxRV) (c : Invocation) : List Obs :=
+  (if ¬ RangesRemove.supportedCapacity (requestWord c 16).toNat then capacityTrace load c
+  else if (requestWord c 16).toNat < activeCount c then capacityTrace load c ++ countCheckTrace load c
+  else validateTrace load c) ++ [siteObs load 238 2, siteObs load 240 2]
+
 set_option maxHeartbeats 1600000 in
 /-- The linked checks either reject without writes or reach the validated scan arguments. -/
 theorem validate_request (load : Load .linuxRV) (c : Invocation)
     (input : Entered registered load c) :
-    (validRequest c → ∃ trace t, Runs registered load c trace t ∧ trace.length ≤ 10 ∧ Validated load c t) ∧
-    (¬ validRequest c → ∃ trace t, Runs registered load c trace t ∧ trace.length ≤ 12 ∧
+    (validRequest c → ∃ t, Runs registered load c (validateTrace load c) t ∧ (validateTrace load c).length ≤ 10 ∧ Validated load c t) ∧
+    (¬ validRequest c → ∃ t, Runs registered load c (invalidTrace load c) t ∧ (invalidTrace load c).length ≤ 12 ∧
       registered.complete load c t ∧ registered.abi load c t ∧ registered.status t = 2 ∧
       registered.after c t = registered.before c) := by
   have invalidEnd {trace : List Obs} {s : RAMMachine} (run : Runs registered load c trace s)
       (len : trace.length ≤ 10) (live : stable c s)
       (pc : s.regs.get? .PC = some (atOffset load.actualEntry 238)) (memory : bytes c s = bytes c c.state) :
-      ∃ trace t, Runs registered load c trace t ∧ trace.length ≤ 12 ∧
+      ∃ t, Runs registered load c (trace ++ [siteObs load 238 2, siteObs load 240 2]) t ∧
+        (trace ++ [siteObs load 238 2, siteObs load 240 2]).length ≤ 12 ∧
         registered.complete load c t ∧ registered.abi load c t ∧ registered.status t = 2 ∧
         registered.after c t = registered.before c := by
     obtain ⟨t, tail, done, tLive, status, unchanged⟩ := reject_at_238 load c s input live pc
-    refine ⟨_, t, chain_join run tail, ?_, done, ⟨done, tLive⟩, status, unchanged.trans memory⟩
+    refine ⟨t, chain_join run tail, ?_, done, ⟨done, tLive⟩, status, unchanged.trans memory⟩
     rw [List.length_append]
     change trace.length + 2 ≤ 12
     omega
-  obtain ⟨head, s, entered, len, live, pc, cap, list, request, memory⟩ := select_capacity load c input
+  obtain ⟨head, s, entered, len, live, pc, cap, list, request, memory, shape⟩ := select_capacity load c input
+  subst head
   by_cases supported : RangesRemove.supportedCapacity (requestWord c 16).toNat
   · have mode : requestWord c 16 = 4 ∨ requestWord c 16 = 6 :=
       supported.imp BitVec.eq_of_toNat_eq BitVec.eq_of_toNat_eq
@@ -303,15 +329,16 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
     have vPC := branch_pc load u 20 4 238 taken
     have vBytes : bytes c v = bytes c c.state := by rw [branch_bytes, advance_data, memory]
     have vRun : Runs registered load c
-        (head ++ [siteObs load 16 4 [⟨.read, c.list, 1⟩], siteObs load 20 4]) v :=
+        (capacityTrace load c ++ countCheckTrace load c) v :=
       chain_join entered (.next loadCount (.next branch (.nil _)))
     by_cases large : (requestWord c 16).toNat < activeCount c
     · have flag : taken = true := by simp [taken, branchCond, countNat, large]
       rw [show (if taken then 238 else 20+4) = 238 by rw [flag]; rfl] at vPC
       have invalid : ¬ validRequest c := fun valid => Nat.not_lt_of_ge valid.2.1 large
-      exact ⟨fun valid => (invalid valid).elim, fun _ =>
-        invalidEnd vRun (by rw [List.length_append]; change head.length + 2 ≤ 10; omega)
-          vLive vPC vBytes⟩
+      refine ⟨fun valid => (invalid valid).elim, fun _ => ?_⟩
+      simp only [invalidTrace, if_neg (not_not_intro supported), if_pos large]
+      exact invalidEnd vRun (by rw [List.length_append]; change (capacityTrace load c).length + 2 ≤ 10; omega)
+        vLive vPC vBytes
     have flag : taken = false := by simp [taken, branchCond, countNat, large]
     rw [show (if taken then 238 else 20+4) = 24 by rw [flag]; rfl] at vPC
     have vRequest : ScratchGPR.get v .a1 = some c.request := by
@@ -337,25 +364,25 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
     have yLive : stable c y := branch_live xLive 28 4 238 reversed
     have yPC := branch_pc load x 28 4 238 reversed
     have yMemory : bytes c y = bytes c c.state := by rw [branch_bytes, advance_data, advance_data, vBytes]
-    let tail : List Obs := [siteObs load 24 2 [⟨.read, c.request+8#64, 8⟩],
-      siteObs load 26 2 [⟨.read, c.request, 8⟩], siteObs load 28 4]
-    have yRun : Runs registered load c ((head ++ _) ++ tail) y :=
+    have yRun : Runs registered load c (validateTrace load c) y :=
       chain_join vRun (.next fetchedEnd (.next fetchedStart (.next orderCheck (.nil _))))
-    have yLen : ((head ++ [siteObs load 16 4 [⟨.read, c.list, 1⟩], siteObs load 20 4]) ++ tail).length ≤ 10 := by
+    have yLen : (validateTrace load c).length ≤ 10 := by
+      unfold validateTrace
       simp only [List.length_append]
-      change head.length + 2 + 3 ≤ 10
+      change (capacityTrace load c).length + 2 + 3 ≤ 10
       omega
     by_cases reverse : (requestWord c 8).toNat < (requestWord c 0).toNat
     · have flag₂ : reversed = true := by simp [reversed, branchCond, reverse]
       rw [show (if reversed then 238 else 28+4) = 238 by rw [flag₂]; rfl] at yPC
-      exact ⟨fun valid => (Nat.not_lt_of_ge valid.2.2 reverse).elim,
-        fun _ => invalidEnd yRun yLen yLive yPC yMemory⟩
+      refine ⟨fun valid => (Nat.not_lt_of_ge valid.2.2 reverse).elim, fun _ => ?_⟩
+      simp only [invalidTrace, if_neg (not_not_intro supported), if_neg large]
+      exact invalidEnd yRun yLen yLive yPC yMemory
     have flag₂ : reversed = false := by simp [reversed, branchCond, reverse]
     rw [show (if reversed then 238 else 28+4) = 32 by rw [flag₂]; rfl] at yPC
     have valid : validRequest c := ⟨supported, Nat.le_of_not_gt large, Nat.le_of_not_gt reverse⟩
     constructor
     · intro _
-      refine ⟨_, y, yRun, yLen, ⟨yLive, yPC, ?_, ?_, ?_, ?_, ?_, yMemory⟩⟩
+      refine ⟨y, yRun, yLen, ⟨yLive, yPC, ?_, ?_, ?_, ?_, ?_, yMemory⟩⟩
       · rw [branch_reg, advance_other _ _ _ _ _ _ _ (by decide), advance_other _ _ _ _ _ _ _ (by decide),
           branch_reg, advance_other _ _ _ _ _ _ _ (by decide)]
         exact list
@@ -372,6 +399,8 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
     change s.regs.get? .PC = some (atOffset load.actualEntry
       (if requestWord c 16 = 4 ∨ requestWord c 16 = 6 then 16 else 238)) at pc
     rw [if_neg invalid] at pc
-    exact ⟨fun valid => (supported valid.1).elim, fun _ => invalidEnd entered (by omega) live pc memory⟩
+    refine ⟨fun valid => (supported valid.1).elim, fun _ => ?_⟩
+    simp only [invalidTrace, if_pos supported]
+    exact invalidEnd entered (by omega) live pc memory
 
 end Quic.RangesAdd.RISCV64
