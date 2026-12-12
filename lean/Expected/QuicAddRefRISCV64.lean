@@ -18,12 +18,27 @@ structure Event where
   write : Option (Word × Nat)
   deriving DecidableEq
 
-structure Lease (mapping : LinuxMapping) (s : RAMMachine)
-    (scope : Word → Nat → MemoryAccessType mem_payload → Prop) (p : Word) : Prop where
-  scopeRead : scope p 8 (.Load .Data)
-  read : OrdinaryRead mapping s p 8 (.Load .Data)
+/-- The grant ties a virtual load to the physical bytes supplying the word. -/
+structure LoadGrant (mapping : LinuxMapping) (s : RAMMachine) (p physical : Word) : Prop where
   unmasked : (transform_effective_address (.Virtaddr p) (.Load .Data)).run s = .ok (.Virtaddr p) s
+  translated : (translateAddr (.Virtaddr p) (.Load .Data)).run s =
+    .ok (.Ok (.Physaddr physical, .PBMT_PMA, ())) s
+  data : (mem_read (.Load .Data) .PBMT_PMA (.Physaddr physical) 8 false false false).run s =
+    .ok (.Ok (mappedBytes mapping p 8)) s
+
+def WordUnchanged (entry s : RAMMachine) (physical : Word) : Prop :=
+  ∀ i, i < 8 → s.mem[(physical + BitVec.ofNat 64 i).toNat]? =
+    entry.mem[(physical + BitVec.ofNat 64 i).toNat]?
+
+/-- Each load uses the invocation's entry value if its backing still contains
+the entry bytes. This condition is needed only through the actual load. -/
+structure LoadLease (mapping : LinuxMapping) (entry : RAMMachine)
+    (footprint : Nat → Prop) (p physical : Word) : Prop where
   aligned : p.toNat % 8 = 0
+  entryBytes : ∀ i, i < 8 → entry.mem[(physical + BitVec.ofNat 64 i).toNat]? =
+    some (((mappedBytes mapping p 8) >>> (8 * i)).setWidth 8)
+  grant : ∀ s, ProtectedFrame footprint entry s → WordUnchanged entry s physical →
+    LoadGrant mapping s p physical
 
 structure Call where
   initial : RAMMachine
@@ -35,6 +50,8 @@ structure Call where
   countPhysical : Word
   lowPhysical : Word
   highPhysical : Word
+  inputLowPhysical : Word
+  inputHighPhysical : Word
   map : LinuxMapping
 
 def used (c : Call) : Word := mappedBytes c.map (c.packet + 48) 8
@@ -44,9 +61,6 @@ def targetSlot (c : Call) : Word := c.packet + (used c <<< 4) + 64
 
 structure Entry (c : Call) where
   footprint : Nat → Prop
-  scope : Word → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM c.map footprint scope
-  wordPlatform : StableWordRAM footprint
   pc : c.initial.regs.get? .PC = some c.base
   packetReg : c.initial.regs.get? .x10 = some c.packet
   inputReg : c.initial.regs.get? .x11 = some c.input
@@ -59,7 +73,7 @@ structure Entry (c : Call) where
   machine : c.initial.regs.get? .menvcfg = some 0#64
   privilege : c.initial.regs.get? .cur_privilege = some .User
   mstatus : ∃ bits : Word, c.initial.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
-  mode : ∃ m, (translationMode .User).run c.initial = .ok m c.initial
+  mode : ∀ s, ControlsAgree c.initial s → ∃ m, (translationMode .User).run s = .ok m s
   capacity : (used c).toNat < Quic.AddRef.capacity
   packetExtent : (Region.mk c.packet packetSize).Valid
   inputExtent : (Region.mk c.input refSize).Valid
@@ -67,20 +81,19 @@ structure Entry (c : Call) where
   packetInput : (Region.mk c.packet packetSize).Disjoint ⟨c.input, refSize⟩
   packetCode : (Region.mk c.packet packetSize).Disjoint ⟨c.base, 30⟩
   codeAligned : ∀ i, i ∈ offsets → Sail.BitVec.access (c.base + BitVec.ofNat 64 i) 0 = 0#1
-  codeScope : ∀ i, i ∈ offsets →
-    scope (c.base + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧
-    scope (c.base + BitVec.ofNat 64 i) 2 (.InstructionFetch ()) ∧
-    scope ((c.base + BitVec.ofNat 64 i) + 2) 2 (.InstructionFetch ())
-  code : ∀ i, i ∈ offsets → InitialFetchGranules c.map c.initial
-    (c.base + BitVec.ofNat 64 i) (half i) (half (i + 2))
-  readCount : Lease c.map c.initial scope (c.packet + 48)
-  readLow : Lease c.map c.initial scope c.input
-  readHigh : Lease c.map c.initial scope (c.input + 8)
+  fetch : ∀ s, ProtectedFrame footprint c.initial s → ∀ i, i ∈ offsets →
+    InitialFetchGranules c.map s (c.base + BitVec.ofNat 64 i) (half i) (half (i + 2))
+  readCount : LoadLease c.map c.initial footprint (c.packet + 48) c.countPhysical
+  readLow : LoadLease c.map c.initial footprint c.input c.inputLowPhysical
+  readHigh : LoadLease c.map c.initial footprint (c.input + 8) c.inputHighPhysical
   lowAligned : (targetSlot c).toNat % 8 = 0
   highAligned : (targetSlot c + 8).toNat % 8 = 0
-  writeLow : OrdinaryWordWrite c.initial (targetSlot c) c.lowPhysical
-  writeHigh : OrdinaryWordWrite c.initial (targetSlot c + 8) c.highPhysical
-  writeCount : OrdinaryWordWrite c.initial (c.packet + 48) c.countPhysical
+  writeLow : ∀ s, ProtectedFrame footprint c.initial s →
+    OrdinaryWordWrite s (targetSlot c) c.lowPhysical
+  writeHigh : ∀ s, ProtectedFrame footprint c.initial s →
+    OrdinaryWordWrite s (targetSlot c + 8) c.highPhysical
+  writeCount : ∀ s, ProtectedFrame footprint c.initial s →
+    OrdinaryWordWrite s (c.packet + 48) c.countPhysical
   lowSeparate : ∀ i, i < 8 → ¬ footprint (c.lowPhysical + BitVec.ofNat 64 i).toNat
   highSeparate : ∀ i, i < 8 → ¬ footprint (c.highPhysical + BitVec.ofNat 64 i).toNat
   countSeparate : ∀ i, i < 8 → ¬ footprint (c.countPhysical + BitVec.ofNat 64 i).toNat
@@ -165,6 +178,11 @@ def returnedState : Prop := All fun c _ t =>
     t.regs.get? r = c.initial.regs.get? r
 
 def execution : Prop := ∀ c (_ : Entry c), ∃ t, run c t ∧ Observed offsets c.initial (publicTrace c) t
+
+/-- A fetched call changes the physical count word from its entry value. -/
+def CountMutation : Prop := ∀ c (_ : Entry c),
+  ∃ t, run c t ∧ Observed offsets c.initial (publicTrace c) t ∧
+    ¬ WordUnchanged c.initial t c.countPhysical
 
 def footprint : Prop := ∀ c (_ : Entry c) events t,
   Observed offsets c.initial events t → events = publicTrace c ∧ ∀ event ∈ events, Fits c event
