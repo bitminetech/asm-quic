@@ -1140,7 +1140,7 @@ quic_stream_credit(config, connection, stream) -> status
 - Borrow each slot exclusively and provide the complete eight-byte-aligned buffers. The slot buffers must be disjoint from each other, the configuration, code, constants and callee stack.
 - Provide the live connection and its stream. The delivered byte count for each scope must be at most its advertised limit, and that limit must be at most `2^62 - 1`.
 - Provide the connection and stream receive windows from the configuration. Each window is less than `2^60`.
-- Treat the configuration and slots as public for this operation.
+- Treat the buffer addresses, configured receive windows, receive limits, delivered byte counts, final stream size and the connection and stream flag words as public for this operation.
 
 ### Function does
 
@@ -1152,6 +1152,10 @@ quic_stream_credit(config, connection, stream) -> status
 
 - Changes bytes outside the two receive limits and their flag words.
 - Emits frames, makes calls or transfers ownership.
+
+### Limits
+
+- Own stack use is eight bytes for the x86-64 return address and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 

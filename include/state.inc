@@ -136,7 +136,8 @@
 .set C_P_ACK_EXP, C_P_STREAMS + 8       /* ack_delay_exponent */
 .set C_P_ACK_DELAY, C_P_ACK_EXP + 8     /* max_ack_delay, microseconds */
 .set C_P_CID_LIMIT, C_P_ACK_DELAY + 8   /* active_connection_id_limit */
-/* Flow control and stream counts. */
+/* Flow control and stream counts.
+ * quic_stream_credit (L0): docs/reference/streams.md#function-quic_stream_credit. */
 .set C_TX_MAX, C_P_CID_LIMIT + 8        /* MAX_DATA from the peer */
 .set C_TX_SENT, C_TX_MAX + 8            /* stream bytes sent, first copies only */
 .set C_RX_MAX, C_TX_SENT + 8            /* the MAX_DATA we gave */

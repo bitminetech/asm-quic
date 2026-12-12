@@ -1142,7 +1142,10 @@ LOCAL_FUNCTION quic_stream_tell
     sub     x10, x9, x10
     str     x10, [x21, #QUIC_ACT_S_COUNT]
     str     x9, [x20, #S_ACK_TOLD]
-61: bl      quic_stream_credit
+61: add     x0, x27, #ST_CONFIG
+    mov     x1, x19
+    mov     x2, x20
+    bl      quic_stream_credit
     ldr     x9, [x20, #S_FLAGS]             /* over both ways? */
     tst     x9, #SF_FIN_ACKED
     b.eq    8f
@@ -1176,38 +1179,47 @@ LOCAL_FUNCTION quic_stream_tell
 END_FUNCTION quic_stream_tell
 
 /*
- * quic_stream_credit(): new flow control credit: MAX_STREAM_DATA when half the
- * window of the stream is used, and MAX_DATA when half that of the
- * connection is. x19 the connection, x20 the stream.
+ * quic_stream_credit(config, connection, stream) -> status.
+ * Update the receive limits (RFC 9000 §§4.1–4.2).
  */
 LOCAL_FUNCTION quic_stream_credit
-    ENTER   0
-    ldr     x9, [x20, #S_FLAGS]
+    UNWIND_END_PROLOGUE
+    mov     x15, #((1 << 62) - 1)
+    ldr     x9, [x2, #S_FLAGS]
     tst     x9, #SF_RX_DONE
     b.ne    1f
-    ldr     x10, [x20, #S_RX_FINAL]
+    ldr     x10, [x2, #S_RX_FINAL]
     cmn     x10, #1
     b.ne    1f
-    ldr     x10, [x27, #(ST_CONFIG + QUIC_CFG_STREAM_DATA)]
-    ldr     x11, [x20, #S_RX_DONE]
-    ldr     x12, [x20, #S_RX_MAX]
+    ldr     x10, [x0, #QUIC_CFG_STREAM_DATA]
+    ldr     x11, [x2, #S_RX_DONE]
+    ldr     x12, [x2, #S_RX_MAX]
     sub     x13, x12, x11
     cmp     x13, x10, lsr #1
-    b.hs    1f
-    add     x12, x11, x10
-    str     x12, [x20, #S_RX_MAX]
+    b.hi    1f
+    add     x11, x11, x10
+    cmp     x11, x15
+    csel    x11, x11, x15, ls
+    cmp     x11, x12
+    b.ls    1f
+    str     x11, [x2, #S_RX_MAX]
     orr     x9, x9, #SF_MSD
-    str     x9, [x20, #S_FLAGS]
-1:  ldr     x10, [x27, #(ST_CONFIG + QUIC_CFG_MAX_DATA)]
-    ldr     x11, [x19, #C_RX_DONE]
-    ldr     x12, [x19, #C_RX_MAX]
+    str     x9, [x2, #S_FLAGS]
+1:  ldr     x10, [x0, #QUIC_CFG_MAX_DATA]
+    ldr     x11, [x1, #C_RX_DONE]
+    ldr     x12, [x1, #C_RX_MAX]
     sub     x13, x12, x11
     cmp     x13, x10, lsr #1
-    b.hs    9f
-    add     x12, x11, x10
-    str     x12, [x19, #C_RX_MAX]
-    ldr     x9, [x19, #C_FLAGS]
+    b.hi    9f
+    add     x11, x11, x10
+    cmp     x11, x15
+    csel    x11, x11, x15, ls
+    cmp     x11, x12
+    b.ls    9f
+    str     x11, [x1, #C_RX_MAX]
+    ldr     x9, [x1, #C_FLAGS]
     orr     x9, x9, #CF_MAX_DATA
-    str     x9, [x19, #C_FLAGS]
-9:  LEAVE   0
+    str     x9, [x1, #C_FLAGS]
+9:  mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_stream_credit

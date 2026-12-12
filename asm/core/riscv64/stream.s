@@ -1110,7 +1110,10 @@ LOCAL_FUNCTION quic_stream_tell
     sub     t1, t0, t1
     sd      t1, QUIC_ACT_S_COUNT(s3)
     sd      t0, S_ACK_TOLD(s2)
-61: call    quic_stream_credit
+61: addi    a0, s9, ST_CONFIG
+    mv      a1, s1
+    mv      a2, s2
+    call    quic_stream_credit
     ld      t0, S_FLAGS(s2)                 # over both ways?
     andi    t1, t0, SF_FIN_ACKED
     beqz    t1, 8f
@@ -1143,38 +1146,47 @@ LOCAL_FUNCTION quic_stream_tell
 END_FUNCTION quic_stream_tell
 
 /*
- * quic_stream_credit(): new flow control credit: MAX_STREAM_DATA when half the
- * window of the stream is used, and MAX_DATA when half that of the
- * connection is. s1 the connection, s2 the stream.
+ * quic_stream_credit(config, connection, stream) -> status.
+ * Update the receive limits (RFC 9000 §§4.1–4.2).
  */
 LOCAL_FUNCTION quic_stream_credit
-    ENTER   0
-    ld      t0, S_FLAGS(s2)
+    UNWIND_END_PROLOGUE
+    li      a7, -1
+    srli    a3, a7, 2
+    ld      t0, S_FLAGS(a2)
     andi    t1, t0, SF_RX_DONE
     bnez    t1, 1f
-    ld      t1, S_RX_FINAL(s2)
-    li      t2, -1
-    bne     t1, t2, 1f
-    CFG     t1, QUIC_CFG_STREAM_DATA
-    ld      t2, S_RX_DONE(s2)
-    ld      t3, S_RX_MAX(s2)
-    sub     t4, t3, t2
-    srli    t5, t1, 1
-    bgeu    t4, t5, 1f
-    add     t3, t2, t1
-    sd      t3, S_RX_MAX(s2)
-    ORV     t0, SF_MSD
-    sd      t0, S_FLAGS(s2)
-1:  CFG     t1, QUIC_CFG_MAX_DATA
-    LDX     t2, s1, C_RX_DONE
-    LDX     t3, s1, C_RX_MAX
-    sub     t4, t3, t2
-    srli    t5, t1, 1
-    bgeu    t4, t5, 9f
-    add     t3, t2, t1
-    SDX     t3, s1, C_RX_MAX
-    ld      t0, C_FLAGS(s1)
+    ld      t1, S_RX_FINAL(a2)
+    bne     t1, a7, 1f
+    ld      t1, QUIC_CFG_STREAM_DATA(a0)
+    ld      t2, S_RX_DONE(a2)
+    ld      a4, S_RX_MAX(a2)
+    sub     a5, a4, t2
+    srli    a6, t1, 1
+    bltu    a6, a5, 1f
+    add     t2, t2, t1
+    bgeu    a3, t2, 2f
+    mv      t2, a3
+2:  bgeu    a4, t2, 1f
+    sd      t2, S_RX_MAX(a2)
+    li      a7, SF_MSD
+    or      t0, t0, a7
+    sd      t0, S_FLAGS(a2)
+1:  ld      t1, QUIC_CFG_MAX_DATA(a0)
+    addi    a7, a1, 2040
+    ld      t2, (C_RX_DONE - 2040)(a7)
+    ld      a4, (C_RX_MAX - 2040)(a7)
+    sub     a5, a4, t2
+    srli    a6, t1, 1
+    bltu    a6, a5, 9f
+    add     t2, t2, t1
+    bgeu    a3, t2, 3f
+    mv      t2, a3
+3:  bgeu    a4, t2, 9f
+    sd      t2, (C_RX_MAX - 2040)(a7)
+    ld      t0, C_FLAGS(a1)
     ori     t0, t0, CF_MAX_DATA
-    sd      t0, C_FLAGS(s1)
-9:  LEAVE   0
+    sd      t0, C_FLAGS(a1)
+9:  li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_stream_credit

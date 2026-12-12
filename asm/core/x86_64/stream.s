@@ -1179,7 +1179,10 @@ LOCAL_FUNCTION quic_stream_tell
     sub     S_ACK_TOLD(%rbp), %rcx
     mov     %rcx, QUIC_ACT_S_COUNT(%r12)
     mov     %rax, S_ACK_TOLD(%rbp)
-61: call    quic_stream_credit
+61: lea     ST_CONFIG(%r15), %rdi
+    mov     %rbx, %rsi
+    mov     %rbp, %rdx
+    call    quic_stream_credit
     mov     S_FLAGS(%rbp), %rax             /* over both ways? */
     test    $SF_FIN_ACKED, %rax
     jz      8f
@@ -1209,39 +1212,52 @@ LOCAL_FUNCTION quic_stream_tell
 END_FUNCTION quic_stream_tell
 
 /*
- * quic_stream_credit(): new flow control credit: MAX_STREAM_DATA when half the
- * window of the stream is used, and MAX_DATA when half that of the
- * connection is. rbx the connection, rbp the stream.
+ * quic_stream_credit(config, connection, stream) -> status.
+ * Update the receive limits (RFC 9000 §§4.1–4.2).
  */
 LOCAL_FUNCTION quic_stream_credit
-    ENTER   0
-    mov     S_FLAGS(%rbp), %rax
+    UNWIND_END_PROLOGUE
+    movabs  $((1 << 62) - 1), %r11
+    mov     S_FLAGS(%rdx), %rax
     test    $SF_RX_DONE, %rax
     jnz     1f
-    cmpq    $-1, S_RX_FINAL(%rbp)
+    cmpq    $-1, S_RX_FINAL(%rdx)
     jne     1f
-    CFG     %rcx, QUIC_CFG_STREAM_DATA
-    mov     S_RX_DONE(%rbp), %rdx
-    mov     S_RX_MAX(%rbp), %r8
-    sub     %rdx, %r8
-    mov     %rcx, %r9
-    shr     $1, %r9
+    mov     QUIC_CFG_STREAM_DATA(%rdi), %rcx
+    mov     S_RX_DONE(%rdx), %r8
+    mov     S_RX_MAX(%rdx), %r9
+    mov     %r9, %r10
+    sub     %r8, %r10
+    add     %rcx, %r8
+    cmp     %r11, %r8
+    jbe     2f
+    mov     %r11, %r8
+2:  shr     $1, %rcx
+    cmp     %rcx, %r10
+    ja      1f
     cmp     %r9, %r8
-    jae     1f
-    add     %rcx, %rdx
-    mov     %rdx, S_RX_MAX(%rbp)
+    jbe     1f
+    mov     %r8, S_RX_MAX(%rdx)
     or      $SF_MSD, %rax
-    mov     %rax, S_FLAGS(%rbp)
-1:  CFG     %rcx, QUIC_CFG_MAX_DATA
-    mov     C_RX_DONE(%rbx), %rdx
-    mov     C_RX_MAX(%rbx), %r8
-    sub     %rdx, %r8
-    mov     %rcx, %r9
-    shr     $1, %r9
+    mov     %rax, S_FLAGS(%rdx)
+1:  mov     QUIC_CFG_MAX_DATA(%rdi), %rcx
+    mov     C_RX_DONE(%rsi), %r8
+    mov     C_RX_MAX(%rsi), %r9
+    mov     %r9, %r10
+    sub     %r8, %r10
+    add     %rcx, %r8
+    cmp     %r11, %r8
+    jbe     3f
+    mov     %r11, %r8
+3:  shr     $1, %rcx
+    cmp     %rcx, %r10
+    ja      9f
     cmp     %r9, %r8
-    jae     9f
-    add     %rcx, %rdx
-    mov     %rdx, C_RX_MAX(%rbx)
-    orq     $CF_MAX_DATA, C_FLAGS(%rbx)
-9:  LEAVE   0
+    jbe     9f
+    mov     %r8, C_RX_MAX(%rsi)
+    mov     C_FLAGS(%rsi), %rax
+    or      $CF_MAX_DATA, %rax
+    mov     %rax, C_FLAGS(%rsi)
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_stream_credit
