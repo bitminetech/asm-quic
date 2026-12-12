@@ -553,4 +553,79 @@ theorem scan_exhausted (base cont : Word) (s : State)
   exact ⟨final, _, .next step14 (.next step15 (.nil final)), rfl, rfl, rfl, rfl, running,
     fun _ => rfl, rfl⟩
 
+private def candidateStart : Instr := .ldr .W64 .X64 false (.gpr 7) (.Offset (.gpr 4) 0)
+private def candidateDisjoint : Instr := .bCond .HI 68
+
+/-- The overlap test reads only the candidate start and compares it unsigned. -/
+theorem test_candidate (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 84)
+    (separate : ∀ offset ∈ ([84, 88, 92] : List Word), base + offset ≠ cont)
+    (readable : s.mem.canRead (reg s 4) 8 = true) :
+    let endpoint := s.mem.read64 (reg s 4)
+    let dest := if reg s 2#5 < endpoint then base + 160 else base + 96
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+      t.pc = dest ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ n : BitVec 5, n ≠ 7#5 → reg t n = reg s n) ∧ reg t 7 = endpoint ∧
+      trace.flatMap (·.data) = [⟨.read, reg s 4, 8⟩] := by
+  let endpoint := s.mem.read64 (reg s 4)
+  let loaded := (s.writeReg64 (.gpr 7) endpoint).advancePC
+  let checked := (loaded.setPState (compareFlags endpoint (reg s 2#5))).advancePC
+  let dest := if reg s 2#5 < endpoint then base + 160 else base + 96
+  let final := checked.setPC dest
+  have at22 : loaded.pc = base + 88 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have at23 : checked.pc = base + 92 := by
+    change loaded.pc + 4 = _
+    rw [at22, BitVec.add_assoc]
+    rfl
+  have loadEq : (program base).evalInst candidateStart s = loaded := by
+    have allowed : s.mem.canRead (s.readReg64 (.gpr 4#5)) 8 = true := readable
+    simp [candidateStart, loaded, endpoint, Program.evalInst, execInstWithSvc, execLdr, evalAddrMode,
+      checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.writeReg,
+      reg, allowed]
+  have value7 : reg loaded 7 = endpoint := by
+    simp [loaded, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have value2 : reg loaded 2 = reg s 2#5 := by
+    simp [loaded, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have cmpEq : (program base).evalInst (compare 7 2) loaded = checked := by
+    rw [compareRegs, value7, value2]
+  have hi : ((compareFlags endpoint (reg s 2#5)).c && !(compareFlags endpoint (reg s 2#5)).z) =
+      decide (reg s 2#5 < endpoint) := by
+    rw [compareCarry, compareZero]
+    by_cases h : endpoint = reg s 2#5
+    · simp [h]
+    · have ne : endpoint.toNat ≠ (reg s 2#5).toNat := fun eq => h (BitVec.eq_of_toNat_eq eq)
+      have iff : (reg s 2#5).toNat ≤ endpoint.toNat ↔ reg s 2#5 < endpoint := by
+        change (reg s 2#5).toNat ≤ endpoint.toNat ↔ (reg s 2#5).toNat < endpoint.toNat
+        omega
+      simp [h, iff]
+  have branchEq : (program base).evalInst candidateDisjoint checked = final := by
+    change (if (compareFlags endpoint (reg s 2#5)).c && !(compareFlags endpoint (reg s 2#5)).z
+      then checked.setPC (checked.pc + 68) else checked.advancePC) = _
+    rw [hi]
+    by_cases h : reg s 2#5 < endpoint
+    · simp [h, final, dest, at23, BitVec.add_assoc]
+    · simp [h, final, dest, State.advancePC, State.setPC, at23, BitVec.add_assoc]
+  have step21 := at_step (site := ⟨21, by decide⟩) (inst := candidateStart) image
+    pc running (by rw [pc]; exact separate 84 (by decide)) (by decide +kernel)
+  rw [loadEq] at step21
+  have step22 := at_step (site := ⟨22, by decide⟩) (inst := compare 7 2) (s := loaded) image
+    at22 running (by rw [at22]; exact separate 88 (by decide)) (by decide +kernel)
+  rw [cmpEq] at step22
+  have step23 := at_step (site := ⟨23, by decide⟩) (inst := candidateDisjoint) (s := checked) image
+    at23 running (by rw [at23]; exact separate 92 (by decide)) (by decide +kernel)
+  rw [branchEq] at step23
+  refine ⟨final, _, .next step21 (.next step22 (.next step23 (.nil final))),
+    rfl, rfl, rfl, rfl, running, ?_, ?_, ?_⟩
+  · intro n h7
+    simp [final, checked, loaded, reg, State.advancePC, State.setPC, State.readReg64, State.writeReg64,
+      State.setPState, RegFile.read, RegFile.write, h7]
+  · simp [endpoint, final, checked, loaded, reg, State.advancePC, State.setPC, State.readReg64,
+      State.writeReg64, State.setPState, RegFile.read, RegFile.write]
+
+  · simp [observe, candidateStart, candidateDisjoint, compare, evalAddrMode, reg]
+
 end Quic.RangesAdd.ARM64

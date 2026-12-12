@@ -42,7 +42,7 @@ absence of callees.
 
 - [Reference bounds and frames](../../lean/Proofs/QuicRangesAddReference.lean) prove rollback, bounds for the selected splice, preservation of the seven metadata bytes and the exterior memory frame.
 - [Reference interval order](../../lean/Proofs/QuicRangesAddOrder.lean) proves that successful exact and widened-loss splices preserve the logical interval ordering.
-- [ARM64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddARM64Fetch.lean) cover executable decoding, all three return blocks the complete unsupported-capacity rejection path and each prefix scan branch and induction over a prefix of strictly earlier intervals.
+- [ARM64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddARM64Fetch.lean) cover executable decoding, all three return blocks the complete unsupported-capacity rejection path and each prefix scan branch induction over a prefix of strictly earlier intervals and the unsigned candidate overlap test.
 - [x86-64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddX86Fetch.lean) cover executable decoding and retirement of the three returns, including the continuation read.
 - [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic actual Sail retirement and instruction-fetch extent.
 - The seven end-to-end equality theorems remain open.
