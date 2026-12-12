@@ -685,6 +685,7 @@ quic_idle_reset(conn, now, keep_alive) -> status
 ### Caller must
 
 - Provide aligned, disjoint buffers with nonwrapping extents and exclusive ownership of the connection slot for the call.
+- Provide a disjoint, writable 64-byte stack frame under the target ABI and an executable mapping for the registered code.
 - Invoke the reset after accepted packet processing or the first ack-eliciting send since reception, or when initializing the timer for a new connection.
 - Treat the input timer words and the connection's timeout and recovery operands as public.
 
@@ -711,6 +712,13 @@ quic_idle_reset(conn, now, keep_alive) -> status
 ### Reference
 
 - [`Quic.IdleReset.reference`](../../lean/Reference/QuicIdleReset.lean) uses [RFC 9000 §10.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-10.1) and the [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1) Application Data PTO. The ETHLIB snapshot at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` provides QUIC wire, packet, frame, TLS and protection references. Idle timer and PTO behavior use the local RFC references.
+
+### Proofs
+
+- `equal`, ARM64 Linux, macOS and Windows. [Registered statements](../../lean/Expected/QuicIdleResetARM64Baseline.lean)
+- `equal`, x86-64 Linux, macOS and Windows. [Registered statements](../../lean/Expected/QuicIdleResetX86_64Baseline.lean)
+- `equal`, RV64 Linux. [Registered statement](../../lean/Expected/QuicIdleResetRISCV64Baseline.lean)
+- [Development proof and linked artifact evidence](../formal/quic-idle-reset.md)
 
 ## Test vectors
 

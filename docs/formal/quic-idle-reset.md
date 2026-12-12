@@ -67,6 +67,39 @@ model from `put24-x86-3a1ce9d`. All three exact theorem checks and
 `Quot.sound` and `Classical.choice`. Replay evidence is in
 `quic-idle-reset-agent/x86-idle-fresh.2UqgTT/check`.
 
+## Linux RV64 development baseline
+
+The [registered statement](../../lean/Expected/QuicIdleResetRISCV64Baseline.lean)
+and [provider](../../lean/Proofs/QuicIdleResetRISCV64Baseline.lean) cover the
+exact linked Linux RV64 image. The proof follows the real Sail fetch and
+retire operations from the entry to the caller's continuation. On the enabled
+idle path it executes the checked uncapped PTO leaf. The leaf has a separate
+protection footprint for the packet-space word written by the caller, and the
+leaf's output remains writable. The idle reset restores `ra` and `sp`, returns
+status zero, and establishes the reference memory and control-register frame.
+The 110-instruction bound includes the nested leaf. The public view contains the
+addresses and the timer and recovery values that determine the executed trace.
+
+The independently supplied candidate-free closure is
+`trusted/idle-reset-rv-baseline-b06c021/source.tar`, SHA-256
+`c7455b2cd466d4d409fb478be4a428d5982416f8d659122d807045d6ea684e78`.
+The [Lean-emitted nested fetch image](../../tests/verification/QuicIdleResetRISCV64PTOImage.lean)
+matches all 102 bytes at `0x56540` in the linked ELF, including the two padding
+bytes `13 00`. Its SHA-256 is
+`1c94a60bbe358a5a8b34a5078e5e3019f88b0ceaa7ee9765a9e2d94859fe313c`.
+
+The replay used Lean 4.29.1 at trust level zero and the pinned Sail model
+from `put24-riscv64-4d891dd`. `CheckScoped` matched the exact sealed
+statement and found only `propext`, `Quot.sound` and `Classical.choice`.
+The `leanchecker --fresh` replay passed. The evidence directory is
+`quic-idle-reset-agent/rv-idle-fresh.cjdBIT/check`.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `linux.log` | `7fbec6c4bac55a4df68bf98fbc32b12b509b04c273d119b2c7058cb440da6968` |
+| `fresh.log` | `c2754bc79a05a10aed45266ff9eb70fbb3b52f7f9745c12f0e2d0ce62d81e04a` |
+| `linked-pto.log` | `c05b75aedaa7125e1eac3f8c4204e94ca19563a781930ca8ed2c57319c754cc1` |
+
 ## Linked development runners
 
 The runner source commit was `36f9ad3c834b1f6ca45c659c62b98a2126137dbe`.
@@ -87,7 +120,7 @@ relocation exclusion for the protected bytes.
 | Linux x86-64 | `0x241cd0` | `0x241d3f` | `0x241d44` | `0x2419d0` | Checked |
 | macOS x86-64 | `0x1000131d0` | `0x10001323f` | `0x100013244` | `0x100012ed0` | Checked |
 | Windows x86-64 | `0x14001d6a0` | `0x14001d70f` | `0x14001d714` | `0x14001d3a0` | Checked |
-| Linux RV64 | `0x56810` | `0x56884` | `0x56888` | `0x56540` | Pending |
+| Linux RV64 | `0x56810` | `0x56884` | `0x56888` | `0x56540` | Checked |
 
 The audited immediate callers are `quic_accept`, `quic_packet_in`,
 `quic_packet_finish`, and `quic_on_dial`. The linked runners exercised the
