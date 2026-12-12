@@ -43,6 +43,7 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   stackAligned : (key l s).sp.toNat % 16 = 0
   returnAligned : (callReturn l).toNat % 2 = 0
   returnExecutable : s.mapping.executable (callReturn l)
+  continuationExecutable : ∀ j ∈ [18, 38], s.mapping.executable (address l.actualEntry j)
   wrapperCode : ∀ i < fetchBytes.length,
     let a := address l.actualEntry i
     liveByte s s.machine a = fetchBytes[i]! ∧ s.footprint (s.physicalAt a).toNat
