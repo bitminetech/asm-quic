@@ -469,77 +469,77 @@ theorem prefixBranch {mapping : LinuxMapping} {footprint : Nat → Prop} {base :
       instruction supported delta left right compared,
     bodyFrame_trans frame (routed_frame _ _ _ _ _ _), routed_pc _ _ _ _ _⟩
 
-private theorem stage_read5 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read5 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x5 = some v) : (rX_bits (r 5)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x5 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x5 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read6 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read6 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x6 = some v) : (rX_bits (r 6)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x6 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x6 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read11 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read11 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x11 = some v) : (rX_bits (r 11)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x11 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x11 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read14 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read14 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x14 = some v) : (rX_bits (r 14)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x14 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x14 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read31 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read31 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x31 = some v) : (rX_bits (r 31)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x31 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x31 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read17 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read17 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x17 = some v) : (rX_bits (r 17)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x17 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x17 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read16 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read16 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x16 = some v) : (rX_bits (r 16)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x16 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x16 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read15 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read15 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x15 = some v) : (rX_bits (r 15)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x15 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x15 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read12 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read12 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x12 = some v) : (rX_bits (r 12)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x12 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x12 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read10 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read10 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x10 = some v) : (rX_bits (r 10)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x10 = some v := by
     rwa [staged, read_put_other _ _ _ _ (by decide : Register.x10 ≠ .nextPC)]
   simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
 
-private theorem stage_read7 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+theorem stage_read7 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
     (h : s.regs.get? .x7 = some v) : (rX_bits (r 7)).run (staged base s off) =
       .ok v (staged base s off) := by
   have atReg : (staged base s off).regs.get? .x7 = some v := by
@@ -941,11 +941,11 @@ theorem ScanRegs.trans {s t u : RAMMachine} (first : ScanRegs s t) (last : ScanR
 
 theorem ScanRegs.refl (s : RAMMachine) : ScanRegs s s := fun _ _ _ _ _ _ _ _ _ => rfl
 
-private theorem scanRegs_route (base : Address) (s : RAMMachine) (off target : Nat) (take : Bool) :
+theorem scanRegs_route (base : Address) (s : RAMMachine) (off target : Nat) (take : Bool) :
     ScanRegs s (routed base s off target take) :=
   fun reg hp hn _ _ _ _ _ _ => routed_reg _ _ _ _ _ reg hp hn
 
-private theorem scanRegs_write (base : Address) (s : RAMMachine) (off : Nat) (dst : Register)
+theorem scanRegs_write (base : Address) (s : RAMMachine) (off : Nat) (dst : Register)
     (v : RegisterType dst) (changed : dst = .x5 ∨ dst = .x6 ∨ dst = .x7 ∨ dst = .x16 ∨ dst = .x17 ∨ dst = .x31) :
     ScanRegs s (linearWrite base s off dst v) := by
   intro reg hp hn h5 h6 h7 h16 h17 h31
