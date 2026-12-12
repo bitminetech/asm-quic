@@ -434,4 +434,105 @@ theorem registered_data_bytes (os : OS) :
     exact (inRegion_iff _ _).1 ((permits_iff _ _ _).1 permitted i offset)
   | fetch => simp [allowedEvent, k] at permitted
 
+def PublicReadByte (m : ByteMemory) (l : Layout) (a : Word) : Prop :=
+  a = l.list ∨
+    (l.list.toNat + 8 ≤ a.toNat ∧ a.toNat < l.list.toNat + publicReadLimit m l) ∨
+    (requestLoan l).Contains a
+
+private def publicMask (m : ByteMemory) (l : Layout) (a : Word) : Bool :=
+  decide (a = l.list ∨
+    (l.list.toNat + 8 ≤ a.toNat ∧ a.toNat < l.list.toNat + publicReadLimit m l)) ||
+    inRegion (requestLoan l) a
+
+private theorem publicMask_iff (m : ByteMemory) (l : Layout) (a : Word) :
+    publicMask m l a = true ↔ PublicReadByte m l a := by
+  rw [publicMask, Bool.or_eq_true_iff, decide_eq_true_eq, inRegion_iff]
+  exact or_assoc
+
+attribute [local irreducible] listBytes publicReadLimit
+
+private theorem public_mask_rows (m : ByteMemory) (l : Layout)
+    (listValid : (listLoan m l).Valid) :
+    rowAllows (permits (publicMask m l)) l.list (publicReadLimit m l) := by
+  intro i width low high
+  apply (permits_iff _ _ _).2
+  intro j inside
+  rw [BitVec.add_assoc, ← BitVec.ofNat_add]
+  have capacity := publicReadLimit_bound m l
+  have valid : l.list.toNat + listBytes m l ≤ 2^64 := listValid
+  have noWrap : l.list.toNat + (i+j) < 2^64 := by omega
+  have offSmall : i+j < 2^64 := by omega
+  apply (publicMask_iff _ _ _).2
+  refine .inr (.inl ?_)
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt noWrap,
+    Nat.mod_eq_of_lt offSmall]
+  omega
+
+set_option maxHeartbeats 1000000 in
+private theorem mask_public_entered (os : OS) (load : Load os.profile) (s : State)
+    (entered : ReadEntered os load s) :
+    let l := layout load s
+    let m := memoryBytes s.mem
+    ReadEntered os load (restrictState (publicMask m l) (inRegion (listLoan m l)) s) := by
+  dsimp only
+  let l := layout load s
+  let m := memoryBytes s.mem
+  let read := publicMask m l
+  let write := inRegion (listLoan m l)
+  have layoutMask : layout load (restrictState read write s) = l := rfl
+  have bytesMask : memoryBytes (restrictState read write s).mem = m :=
+    restricted_bytes read write s.mem
+  obtain ⟨entry, loans⟩ := entered
+  refine ⟨?_, by rw [layoutMask, bytesMask]; exact loans⟩
+  refine ⟨by rw [layoutMask, bytesMask]; exact entry.linked, entry.pc, entry.live, ?_, ?_, ?_, ?_, ?_,
+    entry.continuation, by rw [layoutMask]; exact entry.continuationAligned⟩
+  · intro i
+    obtain ⟨aligned, exec, bytes⟩ := entry.image i
+    refine ⟨aligned, ?_, ?_⟩
+    · exact (exec_unchanged _ _ _ _ _).trans exec
+    · change (restrictData read write s.mem).read32 _ = _
+      simp only [Memory.read32, restricted_byte] at bytes ⊢
+      exact bytes
+  · change (restrictData read write s.mem).canRead l.list 1 = true
+    have header : read l.list = true := (publicMask_iff _ _ _).2 (.inl rfl)
+    rw [restrict_canRead,
+      show s.mem.canRead l.list 1 = true from entry.header, permits, header]
+    rfl
+  · rw [layoutMask, bytesMask]
+    change rowAllows (restrictData read write s.mem).canRead l.list (publicReadLimit m l)
+    intro i width low high
+    have source : s.mem.canRead (l.list + BitVec.ofNat 64 i) width = true :=
+      entry.rows i width low high
+    rw [restrict_canRead, source, public_mask_rows m l loans.list i width low high]
+    rfl
+  · rw [layoutMask, bytesMask]
+    exact mask_region_write _ _ _ _ loans.list entry.listWrite (fun a => (inRegion_iff _ a).2)
+  · rw [layoutMask]
+    exact mask_region_read _ _ _ _ loans.request entry.params
+      (fun a inside => (publicMask_iff _ _ _).2 (.inr (.inr inside)))
+
+/-- An admitted prefix never reads private header metadata or unused range slots. -/
+theorem registered_public_reads (os : OS) :
+    AllRuns (registered os) fun load s trace _ =>
+      ∀ o ∈ trace, ∀ e ∈ o.data, e.kind = .read → ∀ i < e.width,
+        PublicReadByte (memoryBytes s.mem) (layout load s) (e.address + BitVec.ofNat 64 i) := by
+  intro load s trace u entered candidate o eventIn e event readEvent i offset
+  let l := layout load s
+  let m := memoryBytes s.mem
+  let read := publicMask m l
+  let write := inRegion (listLoan m l)
+  obtain ⟨masked, canonical, run, _, complete, abi, _, _⟩ :=
+    read_execution os load (restrictState read write s) (mask_public_entered os load s (read_entered os load s entered))
+  obtain ⟨t, lifted, maskFinal, observed⟩ := mask_chain read write _ _ run abi.2.2.1 s rfl
+  have done : (registered os).complete load s t := by
+    rw [maskFinal] at complete
+    exact complete
+  obtain ⟨tail, eq, _⟩ := prefix_of_complete
+    (step := (registered os).step load s) (done := (registered os).complete load s)
+    transition_deterministic (registered_terminal os load s) lifted done candidate
+  have onCanonical : o ∈ canonical := by rw [eq]; exact List.mem_append_left tail eventIn
+  have permitted := observed o onCanonical e event
+  simp only [allowedEvent, readEvent] at permitted
+  exact (publicMask_iff _ _ _).1 ((permits_iff _ _ _).1 permitted i offset)
+
 end Quic.RangesAdd.ARM64

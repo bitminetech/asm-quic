@@ -13,7 +13,7 @@ set_option maxHeartbeats 2500000 in
 /-- A nonempty exact splice uses the fetched overlap scan and the stable compaction loop. -/
 theorem registered_overlap (os : OS) (load : Load os.profile) (s : State)
     (front : List Interval) (first : Interval) (rest tail : List Interval)
-    (entered : Entered (registered os) load s)
+    (entered : ReadEntered os load s)
     (capacity : RangesRemove.supportedCapacity
       (requestAt (memoryBytes s.mem) (reg s 1).toNat).capacity)
     (fits : RangesRemove.count (memoryBytes s.mem) (reg s 0).toNat ≤
@@ -94,9 +94,15 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : State)
   have pick (i : Nat) (hi : i < n) : list[i]? = some (row i) := by
     rw [listEq]
     simp [hi]
+  have publicRows : rowAllows s.mem.canRead (reg s 0) (8 + 16 * n) := by
+    have limit := publicReadLimit_valid (l := l) (memory := m) capacity fits
+    have readings := admitted.rows
+    change rowAllows s.mem.canRead (reg s 0) (publicReadLimit m l) at readings
+    rw [limit] at readings
+    exact readings
   have canReadSlot (i offset : Nat) (hi : i < n) (small : offset ≤ 8) :
       s.mem.canRead (ptr i + BitVec.ofNat 64 offset) 8 = true := by
-    have readable := admitted.listRead (8 + 16 * i + offset) 8 (by rw [size]; omega)
+    have readable := publicRows (8 + 16 * i + offset) 8 (by omega) (by omega)
     simpa [listLoan, ptr, prefixPointer_add, l, layout, BitVec.ofNat_add, BitVec.add_assoc] using readable
   have beforeIndex (i : Nat) (hi : i < index) :
       let p := ptr i
@@ -132,8 +138,7 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : State)
     have inCode := offset_contains (codeLoan l image) loans.code o.toNat bound
     change (codeLoan l image).Contains (l.code + BitVec.ofNat 64 o.toNat) at inCode
     simpa [eq] using inCode
-  have header : s.mem.canRead (reg s 0) 1 = true := by
-    simpa [listLoan, l, layout] using admitted.listRead 0 1 (by change 1 ≤ loan.size; rw [size]; omega)
+  have header := admitted.header
   have allowedStart : s.mem.canRead (reg s 1) 8 = true := by
     simpa [requestLoan, layout] using admitted.params 0 8 (by change 8 ≤ 24; decide)
   have allowedStop : s.mem.canRead (reg s 1 + 8) 8 = true := by
@@ -280,7 +285,7 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : State)
   obtain ⟨t, suffix, suffixRun, suffixLen, done, status, stack, live, regs, bytes⟩ :=
     merge_from_first l.code l.continuation u loan index past n (prefixMem.symm ▸ admitted.image)
       prefixLive prefixPC disjoint loans.list loans.code loans.listCode
-      (prefixMem.symm ▸ admitted.listRead) (prefixMem.symm ▸ admitted.listWrite)
+      (prefixMem.symm ▸ publicRows) (prefixMem.symm ▸ admitted.listWrite)
       (by rw [size]; omega) ⟨firstFits, pastFits⟩ uList
       ((uRegs 30 (by decide)).trans admitted.continuation) uCount slotPtr endPtr nextTouches nextGap
   let splice : Splice := ⟨index, past, merge⟩
@@ -345,7 +350,7 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : State)
 
 /-- Covers every admitted overlap independently of its index and number of absorbed intervals. -/
 theorem registered_exact_overlap (os : OS) (load : Load os.profile) (s : State)
-    (entered : Entered (registered os) load s)
+    (entered : ReadEntered os load s)
     (capacity : RangesRemove.supportedCapacity
       (requestAt (memoryBytes s.mem) (reg s 1).toNat).capacity)
     (fits : RangesRemove.count (memoryBytes s.mem) (reg s 0).toNat ≤

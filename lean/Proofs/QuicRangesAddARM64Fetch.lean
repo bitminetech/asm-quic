@@ -1,4 +1,4 @@
-import Proofs.QuicRangesAddARM64Bytes
+import Proofs.QuicRangesAddARM64Admission
 
 namespace Quic.RangesAdd.ARM64
 
@@ -1846,8 +1846,8 @@ theorem shift_backward_loop (base cont : Word) (loan : Region) (offset n : Nat) 
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
-    (room : offset + 16 * n + 16 ≤ loan.size)
+    (readable : rowAllows s.mem.canRead loan.base (offset + 16 * n)) (writable : regionAllows s.mem.canWrite loan)
+    (room : offset + 16 * n + 16 ≤ loan.size) (offsetRows : 8 ≤ offset)
     (first : reg s 4 = loan.base + BitVec.ofNat 64 offset)
     (cursor : reg s 6 = loan.base + BitVec.ofNat 64 (offset + 16 * n)) :
     ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 8 * n ∧
@@ -1891,8 +1891,8 @@ theorem shift_backward_loop (base cont : Word) (loan : Region) (offset n : Nat) 
       simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show offset < 2^64 by omega),
         Nat.mod_eq_of_lt (show offset + 16 * (n+1) < 2^64 by omega)] at natEq
       omega
-    have readStart : s.mem.canRead (reg s 6 - 16) 8 = true := by rw [address]; exact readable off 8 (by omega)
-    have readStop : s.mem.canRead (reg s 6 - 16 + 8) 8 = true := by rw [address, plus8]; exact readable (off + 8) 8 (by omega)
+    have readStart : s.mem.canRead (reg s 6 - 16) 8 = true := by rw [address]; exact readable off 8 (by omega) (by omega)
+    have readStop : s.mem.canRead (reg s 6 - 16 + 8) 8 = true := by rw [address, plus8]; exact readable (off + 8) 8 (by omega) (by omega)
     have writeStart : s.mem.canWrite (reg s 6 - 16 + 16) 8 = true := by rw [address, plus16]; exact writable (off + 16) 8 (by omega)
     have writeStop : s.mem.canWrite (reg s 6 - 16 + 24) 8 = true := by rw [address, plus24]; exact writable (off + 24) 8 (by omega)
     have appendCode : CodeApart base (reg s 6 - 16 + 16) 8 := by
@@ -1907,10 +1907,10 @@ theorem shift_backward_loop (base cont : Word) (loan : Region) (offset n : Nat) 
     have uImage : HasImage base u.mem := by
       rw [headMem]
       exact image_write64 (image_write64 image appendCode _) appendCode2 _
-    have uRead : regionAllows u.mem.canRead loan := by
-      intro a width h
+    have uRead : rowAllows u.mem.canRead loan.base (offset + 16 * n) := by
+      intro a width low h
       rw [headMem]
-      exact readable_write64 _ _ _ _ _ (readable_write64 _ _ _ _ _ (readable a width h))
+      exact readable_write64 _ _ _ _ _ (readable_write64 _ _ _ _ _ (readable a width low (by omega)))
     have uWrite : regionAllows u.mem.canWrite loan := by
       intro a width h
       simpa only [headMem, writable_write64] using writable a width h
@@ -1948,8 +1948,8 @@ theorem insert_from_gap (base cont : Word) (loan : Region) (offset n : Nat) (s :
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
-    (room : offset + 16 * n + 16 ≤ loan.size) (offsetPos : 0 < offset)
+    (readable : rowAllows s.mem.canRead loan.base (offset + 16 * n)) (writable : regionAllows s.mem.canWrite loan)
+    (room : offset + 16 * n + 16 ≤ loan.size) (offsetRows : 8 ≤ offset)
     (spare : reg s 3 ≠ reg s 6) (link : reg s 30 = cont)
     (header : reg s 0 = loan.base)
     (first : reg s 4 = loan.base + BitVec.ofNat 64 offset)
@@ -1972,7 +1972,7 @@ theorem insert_from_gap (base cont : Word) (loan : Region) (offset n : Nat) (s :
   obtain ⟨v, middle, middleSteps, middleLen, middlePC, middleSP, middleRun, middleCursor,
     middleRegs, middleWrite, middleImage, middleMem⟩ := shift_backward_loop base cont loan offset n u
       (headMem.symm ▸ image) headRun headPC separate valid codeValid apart
-      (headMem.symm ▸ readable) (headMem.symm ▸ writable) room uFirst uCursor
+      (headMem.symm ▸ readable) (headMem.symm ▸ writable) room offsetRows uFirst uCursor
   obtain ⟨w, branch, branchSteps, branchLen, branchPC, branchMem, branchSP, branchRun,
     branchRegs, _⟩ := shift_backward_exit base cont v middleImage middleRun (middlePC.trans headPC)
       (separate 176 (by decide)) (separate 180 (by decide)) middleCursor
@@ -1986,7 +1986,7 @@ theorem insert_from_gap (base cont : Word) (loan : Region) (offset n : Nat) (s :
   obtain ⟨t, tail, tailSteps, tailLen, tPC, outcome, tSP, tRun, tRegs, tBytes⟩ :=
     finalize_in_loan base cont w loan offset branchRun branchPC (disjoint_sites separate _ (by decide))
       wLink (branchMem.symm ▸ middleImage) valid codeValid apart (branchMem.symm ▸ middleWrite)
-      offsetPos (by omega) wHeader wSlot
+      (by omega) (by omega) wHeader wSlot
   refine ⟨t, _, chain_append headSteps (chain_append middleSteps (chain_append branchSteps tailSteps)),
     ?_, tPC, outcome, tSP.trans (branchSP.trans (middleSP.trans headSP)), tRun, ?_, ?_⟩
   · simp only [List.length_append, headLen, middleLen, branchLen, tailLen]
@@ -2020,7 +2020,7 @@ theorem insert_from_entry (base cont : Word) (s : State) (loan : Region) (n inde
     (link : reg s 30 = cont)
     (loanValid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
+    (readable : rowAllows s.mem.canRead loan.base (8 + 16 * n)) (writable : regionAllows s.mem.canWrite loan)
     (offsetFits : 8 + 16 * n + 16 ≤ loan.size)
     (header : reg s 0 = loan.base) :
     let start := loan.base.toNat + (8 + 16 * index)
@@ -2093,7 +2093,7 @@ theorem insert_from_entry (base cont : Word) (s : State) (loan : Region) (n inde
     bv_omega
   obtain ⟨t, tail, insert, tailLength, exit, ok, sp, live, exitRegs, finalMem⟩ :=
     insert_from_gap base cont loan (8 + 16 * index) (n - index) atGap (gapMemory.symm ▸ image)
-      gapRun gapPC separate loanValid codeValid apart (gapMemory.symm ▸ readable)
+      gapRun gapPC separate loanValid codeValid apart (by rw [rest, gapMemory]; exact readable)
       (gapMemory.symm ▸ writable) (by rw [rest]; exact offsetFits) (by omega)
       gapRoom gapLink gapHeader gapFirst gapPast
   refine ⟨t, _, chain_append enter (chain_append skip (chain_append throughGap insert)),
@@ -2761,13 +2761,14 @@ theorem compact_copy (base cont : Word) (s : State)
 
 set_option maxHeartbeats 2500000 in
 /-- A forward slot copy only touches the two selected loans within the list. -/
-theorem compact_copy_in_loan (base cont : Word) (s : State) (loan : Region) (target source : Nat)
+theorem compact_copy_in_loan (base cont : Word) (s : State) (loan : Region) (readLimit target source : Nat)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 304)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
-    (sourceFits : source + 16 ≤ loan.size) (targetFits : target ≤ source)
+    (readable : rowAllows s.mem.canRead loan.base (readLimit)) (writable : regionAllows s.mem.canWrite loan)
+    (sourceFits : source + 16 ≤ loan.size) (sourceRead : source + 16 ≤ readLimit)
+    (sourceRows : 8 ≤ source) (targetFits : target ≤ source)
     (readPtr : reg s 6 = loan.base + BitVec.ofNat 64 source)
     (writePtr : reg s 7 = loan.base + BitVec.ofNat 64 target) :
     let srcAddr := loan.base.toNat + source
@@ -2777,7 +2778,7 @@ theorem compact_copy_in_loan (base cont : Word) (s : State) (loan : Region) (tar
       reg t 6 = loan.base + BitVec.ofNat 64 (source + 16) ∧
       reg t 7 = loan.base + BitVec.ofNat 64 (target + 16) ∧
       (∀ r : BitVec 5, r ≠ 6#5 → r ≠ 7#5 → r ≠ 8#5 → reg t r = reg s r) ∧
-      HasImage base t.mem ∧ regionAllows t.mem.canRead loan ∧ regionAllows t.mem.canWrite loan ∧
+      HasImage base t.mem ∧ rowAllows t.mem.canRead loan.base readLimit ∧ regionAllows t.mem.canWrite loan ∧
       memoryBytes t.mem = (fun a => if into ≤ a ∧ a < into + 16 then memoryBytes s.mem (srcAddr + (a - into))
         else memoryBytes s.mem a) := by
   have readPtr8 : reg s 6 + 8 = loan.base + BitVec.ofNat 64 (source + 8) := by
@@ -2808,7 +2809,7 @@ theorem compact_copy_in_loan (base cont : Word) (s : State) (loan : Region) (tar
       (loan.base.toNat + target) (s.mem.read64 (reg s 6)) (by omega) (by omega) (Or.inr (by omega))
   obtain ⟨t, trace, steps, len, exit, sp, live, cursorRead, cursorWrite, regs, mem⟩ :=
     compact_copy base cont s image running pc separate
-      (readPtr.symm ▸ readable source 8 (by omega)) (readPtr8.symm ▸ readable (source + 8) 8 (by omega))
+      (readPtr.symm ▸ readable source 8 (by omega) (by omega)) (readPtr8.symm ▸ readable (source + 8) 8 (by omega) (by omega))
       (writePtr.symm ▸ writable target 8 (by omega)) (writePtr8.symm ▸ writable (target + 8) 8 (by omega))
       codeFirst codeSecond snapshot
   refine ⟨t, trace, steps, len, exit, sp, live, ?_, ?_, regs, ?_, ?_, ?_, ?_⟩
@@ -2818,9 +2819,9 @@ theorem compact_copy_in_loan (base cont : Word) (s : State) (loan : Region) (tar
     rfl
   · rw [mem]
     exact image_write64 (image_write64 image codeFirst _) codeSecond _
-  · intro a width h
+  · intro a width low h
     rw [mem]
-    exact readable_write64 _ _ _ _ _ (readable_write64 _ _ _ _ _ (readable a width h))
+    exact readable_write64 _ _ _ _ _ (readable_write64 _ _ _ _ _ (readable a width low h))
   · intro a width h
     simpa only [mem, writable_write64] using writable a width h
   · rw [mem, into8, from8, into, srcAddr]
@@ -2833,7 +2834,7 @@ theorem compact_loop (base cont : Word) (loan : Region) (n target source : Nat) 
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
+    (readable : rowAllows s.mem.canRead loan.base (8 + 16 * (target + n))) (writable : regionAllows s.mem.canWrite loan)
     (fits : 8 + 16 * (target + n) ≤ loan.size)
     (srcBound : source ≤ target + n) (order : n = 0 ∨ target < source)
     (endPtr : reg s 5 = loan.base + BitVec.ofNat 64 (8 + 16 * (target + n)))
@@ -2913,9 +2914,10 @@ theorem compact_loop (base cont : Word) (loan : Region) (n target source : Nat) 
       dsimp only [cursor]
       simp [Nat.le_min, show target ≤ past - 1 by omega, show target ≤ source by omega]
     obtain ⟨v, next, copy, len, nextPC, nextSP, nextRun, nextSrc, nextDst, nextRegs,
-      nextImage, nextRead, nextWrite, nextBytes⟩ := compact_copy_in_loan base cont u loan
+      nextImage, nextRead, nextWrite, nextBytes⟩ := compact_copy_in_loan base cont u loan (8 + 16 * past)
         (8 + 16 * target) (8 + 16 * cursor) (uMem.symm ▸ image) uRun atCopy separate valid codeValid
-        apart (uMem.symm ▸ readable) (uMem.symm ▸ writable) cursorFits (by omega) cursorPos dest
+        apart (uMem.symm ▸ readable) (uMem.symm ▸ writable) cursorFits (by have upper : cursor ≤ past - 1 := Nat.min_le_right _ _; omega)
+        (by omega) (by omega) cursorPos dest
     have nextSource : reg v 6 = addr (cursor+1) := by
       rw [nextSrc]
       congr 2
@@ -2938,7 +2940,8 @@ theorem compact_loop (base cont : Word) (loan : Region) (n target source : Nat) 
       have := Nat.min_le_right source (past - 1)
       omega
     obtain ⟨t, tail, finish, tailLen, exit, sp, live, regs, lastImage, lastWrite, finalBytes⟩ :=
-      ih (target+1) (cursor+1) v nextImage nextRun nextPC nextRead nextWrite nextFits upper nextOrder
+      ih (target+1) (cursor+1) v nextImage nextRun nextPC
+        (by rw [show target + 1 + n = past by dsimp [past]; omega]; exact nextRead) nextWrite nextFits upper nextOrder
         nextPast nextSource nextTarget
     refine ⟨t, _, chain_append choose (chain_append copy finish), ?_, exit,
       sp.trans (nextSP.trans uSP), live, ?_, lastImage, lastWrite, ?_⟩
@@ -3059,7 +3062,7 @@ theorem compact_finalize (base cont : Word) (s : State) (loan : Region) (first p
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
+    (readable : rowAllows s.mem.canRead loan.base (8 + 16 * count)) (writable : regionAllows s.mem.canWrite loan)
     (fits : 8 + 16 * count ≤ loan.size) (ordered : first < past ∧ past ≤ count)
     (header : reg s 0 = loan.base) (link : reg s 30 = cont)
     (start : reg s 4 = loan.base + BitVec.ofNat 64 (8 + 16 * first))
@@ -3153,7 +3156,7 @@ theorem compact_finalize (base cont : Word) (s : State) (loan : Region) (first p
     have atWrite := assigned.trans targetReg
     obtain ⟨v, mid, loop, loopLen, finish, vSP, vLive, vRegs, vImage, vWrite, vBytes⟩ :=
       compact_loop base cont loan n (first+1) past u (mem.symm ▸ image) live branch separate
-        valid codeValid apart (mem.symm ▸ readable) (mem.symm ▸ writable) (by rwa [countEq])
+        valid codeValid apart (by rw [countEq, mem]; exact readable) (mem.symm ▸ writable) (by rwa [countEq])
         (by rw [countEq]; exact ordered.2) (Or.inr (by omega)) atBound atRead atWrite
     rw [countEq, mem] at vBytes
     exact finishFrom v _ (chain_append dispatch loop) (by rw [List.length_append, len]; dsimp [n] at loopLen; omega)
@@ -3185,7 +3188,7 @@ theorem merge_from_first (base cont : Word) (s : State) (loan : Region) (first p
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
+    (readable : rowAllows s.mem.canRead loan.base (8 + 16 * count)) (writable : regionAllows s.mem.canWrite loan)
     (fits : 8 + 16 * count ≤ loan.size) (ordered : first < past ∧ past ≤ count)
     (header : reg s 0 = loan.base) (link : reg s 30 = cont)
     (initialCount : reg s 3 = BitVec.ofNat 64 count)

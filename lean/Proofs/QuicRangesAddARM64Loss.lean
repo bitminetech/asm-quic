@@ -102,7 +102,7 @@ theorem loss_from_selected (base cont : Word) (s : State) (loan : Region) (first
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
     (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
-    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
+    (readable : rowAllows s.mem.canRead loan.base 72) (writable : regionAllows s.mem.canWrite loan)
     (fits : 72 ≤ loan.size) (within : first < 4)
     (header : reg s 0 = loan.base) (link : reg s 30 = cont)
     (start : reg s 4 = loan.base + BitVec.ofNat 64 (8 + 16 * first))
@@ -127,10 +127,10 @@ theorem loss_from_selected (base cont : Word) (s : State) (loan : Region) (first
   have high : reg s 5 - 8 = loan.base + 64 := by rw [upper]; bv_omega
   have lowRead : s.mem.canRead (reg s 5 - 16) 8 = true := by
     rw [low]
-    exact readable 56 8 (by omega)
+    exact readable 56 8 (by omega) (by omega)
   have highRead : s.mem.canRead (reg s 5 - 8) 8 = true := by
     rw [high]
-    exact readable 64 8 fits
+    exact readable 64 8 (by omega) (by decide)
   obtain ⟨u, front, widen, widenLen, widenPC, widenMem, widenSP, widenLive,
     widenedStart, widenedStop, widenedSource, widenedCount, regs⟩ :=
     loss_widen base cont s image running pc separate lowRead highRead
@@ -170,7 +170,7 @@ set_option maxRecDepth 4000 in
 set_option maxHeartbeats 2000000 in
 /-- A full disjoint loss list widens the covered suffix and preserves earlier exact entries. -/
 theorem registered_full_loss (os : OS) (load : Load os.profile) (s : State) (index : Nat)
-    (entered : Entered (registered os) load s)
+    (entered : ReadEntered os load s)
     (full : RangesRemove.count (memoryBytes s.mem) (reg s 0).toNat = 4)
     (capacity : (requestAt (memoryBytes s.mem) (reg s 1).toNat).capacity = 4)
     (ordered : ¬ (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.stop <
@@ -228,9 +228,19 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : State) (ind
   have pick (i : Nat) (hi : i < 4) : list[i]? = some (row i) := by
     rw [listEq]
     simp [hi]
+  have publicRows : rowAllows s.mem.canRead (reg s 0) (72) := by
+    have supported : RangesRemove.supportedCapacity (requestAt m l.request.toNat).capacity :=
+      Or.inl capacity
+    have fitting : RangesRemove.count m l.list.toNat ≤ (requestAt m l.request.toNat).capacity :=
+      Nat.le_of_eq (full.trans capacity.symm)
+    have limit := publicReadLimit_valid supported fitting
+    have readings := admitted.rows
+    change rowAllows s.mem.canRead (reg s 0) (publicReadLimit m l) at readings
+    rw [limit, show RangesRemove.count m l.list.toNat = 4 from full] at readings
+    exact readings
   have canReadSlot (i offset : Nat) (hi : i < 4) (small : offset ≤ 8) :
       s.mem.canRead (ptr i + BitVec.ofNat 64 offset) 8 = true := by
-    have readable := admitted.listRead (8 + 16 * i + offset) 8 (by rw [size]; omega)
+    have readable := publicRows (8 + 16 * i + offset) 8 (by omega) (by omega)
     simpa [listLoan, ptr, prefixPointer_add, l, layout, BitVec.ofNat_add, BitVec.add_assoc] using readable
   have beforeIndex (i : Nat) (hi : i < index) :
       let p := ptr i
@@ -286,8 +296,7 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : State) (ind
     have inCode := offset_contains (codeLoan l image) loans.code o.toNat bound
     change (codeLoan l image).Contains (l.code + BitVec.ofNat 64 o.toNat) at inCode
     simpa [eq] using inCode
-  have header : s.mem.canRead (reg s 0) 1 = true := by
-    simpa [listLoan, l, layout] using admitted.listRead 0 1 (by change 1 ≤ (listLoan m l).size; rw [size]; decide)
+  have header := admitted.header
   have allowedStart : s.mem.canRead (reg s 1) 8 = true := by
     simpa [requestLoan, layout] using admitted.params 0 8 (by change 8 ≤ 24; decide)
   have allowedStop : s.mem.canRead (reg s 1 + 8) 8 = true := by
@@ -336,7 +345,7 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : State) (ind
       simp [first, Nat.min_eq_left earlier]
   obtain ⟨t, suffix, suffixRun, suffixLen, finished, status, sp, live, regs, bytes⟩ :=
     loss_from_selected l.code l.continuation v loan first (vMem.symm ▸ admitted.image) dLive dPC disjoint
-      loans.list loans.code loans.listCode (vMem.symm ▸ admitted.listRead)
+      loans.list loans.code loans.listCode (vMem.symm ▸ publicRows)
       (vMem.symm ▸ admitted.listWrite) (by rw [size]; decide) firstSmall vHeader vLink slotPtr vEnd
   let final := row 3
   have listCount : list.length = 4 := (active_length _ _).trans full

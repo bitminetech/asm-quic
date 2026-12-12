@@ -10,7 +10,7 @@ set_option maxRecDepth 4000 in
 set_option maxHeartbeats 2000000 in
 /-- Registered disjoint insertion copies the suffix and commits the exact splice. -/
 theorem registered_insert (os : OS) (load : Load os.profile) (s : State) (index : Nat)
-    (entered : Entered (registered os) load s)
+    (entered : ReadEntered os load s)
     (capacity : RangesRemove.supportedCapacity
       (requestAt (memoryBytes s.mem) (reg s 1).toNat).capacity)
     (room : RangesRemove.count (memoryBytes s.mem) (reg s 0).toNat <
@@ -80,9 +80,15 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : State) (index 
   have pick (i : Nat) (hi : i < n) : list[i]? = some (row i) := by
     rw [listEq]
     simp [hi]
+  have publicRows : rowAllows s.mem.canRead (reg s 0) (8 + 16 * n) := by
+    have limit := publicReadLimit_valid (l := l) (memory := m) capacity (Nat.le_of_lt room)
+    have readings := admitted.rows
+    change rowAllows s.mem.canRead (reg s 0) (publicReadLimit m l) at readings
+    rw [limit] at readings
+    exact readings
   have canReadSlot (i offset : Nat) (hi : i < n) (small : offset ≤ 8) :
       s.mem.canRead (ptr i + BitVec.ofNat 64 offset) 8 = true := by
-    have readable := admitted.listRead (8 + 16 * i + offset) 8 (by rw [size]; omega)
+    have readable := publicRows (8 + 16 * i + offset) 8 (by omega) (by omega)
     simpa [listLoan, ptr, prefixPointer_add, l, layout, BitVec.ofNat_add, BitVec.add_assoc] using readable
   have beforeIndex (i : Nat) (hi : i < index) :
       let p := ptr i
@@ -133,8 +139,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : State) (index 
     have inCode := offset_contains (codeLoan l image) loans.code o.toNat bound
     change (codeLoan l image).Contains (l.code + BitVec.ofNat 64 o.toNat) at inCode
     simpa [eq] using inCode
-  have header : s.mem.canRead (reg s 0) 1 = true := by
-    simpa [listLoan, l, layout] using admitted.listRead 0 1 (by change 1 ≤ loan.size; rw [size]; omega)
+  have header := admitted.header
   have allowedStart : s.mem.canRead (reg s 1) 8 = true := by
     simpa [requestLoan, layout] using admitted.params 0 8 (by change 8 ≤ 24; decide)
   have allowedStop : s.mem.canRead (reg s 1 + 8) 8 = true := by
@@ -147,7 +152,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : State) (index 
   obtain ⟨t, trace, steps, len, pc, status, sp, live, regs, bytes⟩ :=
     insert_from_entry l.code l.continuation s loan n index admitted.image admitted.live admitted.pc
       disjoint header allowedStart allowedStop capRead wordCap orderedWord count wordRoom indexBound
-      beforeIndex disjointGap admitted.continuation loans.list loans.code loans.listCode admitted.listRead
+      beforeIndex disjointGap admitted.continuation loans.list loans.code loans.listCode publicRows
       admitted.listWrite (by rw [size]; omega) rfl
   have ref := reference_insert m l.list.toNat l.request.toNat capacity room ordered
     (list.take index) (list.drop index) (List.take_append_drop index list).symm earlier gap

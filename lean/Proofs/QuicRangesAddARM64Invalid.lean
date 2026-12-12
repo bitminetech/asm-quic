@@ -10,7 +10,7 @@ open Quic.CrxTouches.Registered (Chain)
 set_option maxRecDepth 4000 in
 /-- A rejected registered ARM64 request has the reference status and no writes. -/
 theorem registered_invalid (os : OS) (load : Load os.profile) (s : State)
-    (entered : Entered (registered os) load s)
+    (entered : ReadEntered os load s)
     (invalid : let l := layout load s
       let m := memoryBytes s.mem
       let req := requestAt m l.request.toNat
@@ -72,12 +72,7 @@ theorem registered_invalid (os : OS) (load : Load os.profile) (s : State)
         rcases supported with h | h <;> rw [h] at badCap <;> simp at badCap
       · rw [req, active_length, count] at badFields
         exact badFields.imp (by intro h; bv_omega) id
-    have header : s.mem.canRead (reg s 0) 1 = true := by
-      have bytes : 1 ≤ (listLoan m l).size := by
-        unfold listLoan listBytes RangesRemove.listSize
-        dsimp only
-        split <;> omega
-      simpa [listLoan, l, layout] using admitted.listRead 0 1 (by exact bytes)
+    have header := admitted.header
     have allowedStart : s.mem.canRead (reg s 1) 8 = true := by
       simpa [requestLoan, layout] using admitted.params 0 8 (by change 8 ≤ 24; decide)
     have allowedStop : s.mem.canRead (reg s 1 + 8) 8 = true := by

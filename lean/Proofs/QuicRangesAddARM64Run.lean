@@ -13,8 +13,8 @@ open Quic.CrxTouches.Registered (Chain Obs)
 set_option maxHeartbeats 2000000 in
 /-- The linked ARM64 leaf has a fetched execution with the reference status, bytes and ABI
 for every admitted request on the three registered platforms. -/
-theorem registered_execution (os : OS) (load : Load os.profile) (s : State)
-    (entered : Entered (registered os) load s) :
+theorem read_execution (os : OS) (load : Load os.profile) (s : State)
+    (entered : ReadEntered os load s) :
     ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ (registered os).bound ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
@@ -77,6 +77,14 @@ theorem registered_execution (os : OS) (load : Load os.profile) (s : State)
       obtain ⟨t, trace, run, bound, complete, abi, status, bytes⟩ :=
         registered_full_ack os load s index entered fullAck ack ordered indexFits precedes gap
       exact ⟨t, trace, run, Nat.le_trans bound (show 70 ≤ 256 by decide), complete, abi, status, bytes⟩
+
+theorem registered_execution (os : OS) (load : Load os.profile) (s : State)
+    (entered : Entered (registered os) load s) :
+    ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ (registered os).bound ∧
+      (registered os).complete load s t ∧ (registered os).abi load s t ∧
+      (registered os).status t = (result (registered os) load s).1.toBitVec ∧
+      (registered os).after s t = (result (registered os) load s).2 :=
+  read_execution os load s (read_entered os load s entered)
 
 theorem registered_terminal (os : OS) (load : Load os.profile) (entry s : State)
     (done : (registered os).complete load entry s) (o : Obs) (t : State) :
