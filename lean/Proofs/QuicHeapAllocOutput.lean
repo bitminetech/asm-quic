@@ -47,4 +47,52 @@ theorem no_room_bytes {mem : Bytes} {p : Buffers} {text stackBytes : Nat}
   rw [writes]
   exact fun h => h.elim apart (by simp)
 
+def relocate (p : Buffers) (w : Write) : Write :=
+  { w with offset := p.state.toNat + w.offset }
+
+theorem relocate_apply (mem : Bytes) (p : Buffers) (w : Write) :
+    stateBytes ((relocate p w).apply mem) p = w.apply (stateBytes mem p) := by
+  funext a
+  dsimp only [stateBytes, Write.apply, relocate]
+  by_cases loc : w.offset ≤ a ∧ a < w.offset + w.width
+  · rw [if_pos loc, if_pos (by omega), show p.state.toNat + a - (p.state.toNat + w.offset) = a - w.offset by omega]
+  · rw [if_neg loc, if_neg (by omega)]
+
+theorem relocate_writes (mem : Bytes) (p : Buffers) (ws : List Write) :
+    stateBytes ((ws.map (relocate p)).foldl (fun m w => w.apply m) mem) p =
+      ws.foldl (fun m w => w.apply m) (stateBytes mem p) := by
+  induction ws generalizing mem with
+  | nil => rfl
+  | cons w ws ih =>
+    simp only [List.map_cons, List.foldl_cons]
+    rw [ih, relocate_apply]
+
+set_option maxHeartbeats 1000000 in
+theorem relocated_output {p : Buffers} {mem : Bytes}
+    (h : Heap (stateBytes mem p) p.extent) :
+    let r := expected mem p
+    ({ offset := p.payload.toNat, width := 8, value := r.payload } : Write).apply
+      ((r.writes.map (relocate p)).foldl (fun m w => w.apply m) mem) = outputBytes mem p := by
+  dsimp only
+  let r := expected mem p
+  let m := (r.writes.map (relocate p)).foldl (fun m w => w.apply m) mem
+  funext a
+  dsimp only [Write.apply, outputBytes]
+  by_cases out : p.payload.toNat ≤ a ∧ a < p.payload.toNat + 8
+  · simp only [if_pos out]
+  · simp only [if_neg out]
+    split
+    · rename_i loc
+      have agree := congrFun (relocate_writes mem p r.writes) (a - p.state.toNat)
+      change m (p.state.toNat + (a - p.state.toNat)) = r.after (stateBytes mem p) (a - p.state.toNat) at agree
+      rw [Nat.add_sub_of_le loc.1] at agree
+      exact agree
+    · rename_i loc
+      apply writes_frame
+      intro w hw
+      obtain ⟨w, member, rfl⟩ := List.mem_map.mp hw
+      have fits := result_writes_fit h _ member
+      change a < p.state.toNat + w.offset ∨ (p.state.toNat + w.offset) + w.width ≤ a
+      omega
+
 end Quic.HeapAlloc.Registered
