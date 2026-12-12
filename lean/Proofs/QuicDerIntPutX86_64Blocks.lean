@@ -9,7 +9,7 @@ open X86
 open Quic.Baseline (Address)
 open Quic.Put24.Contract (Load)
 
-abbrev Index := Fin encodings.length
+abbrev Index := Fin 30
 
 def BlockReady (base : Address) : List Index → Cpu → Prop
   | [], _ => True
