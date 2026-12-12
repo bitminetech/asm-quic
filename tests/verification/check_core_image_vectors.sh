@@ -19,6 +19,7 @@ case "$symbol" in
   quic_action) tag=a6bfe93; cases=105799 ;;
   quic_sigalgs_ok) tag=adf8c5f; cases=134929 ;;
   quic_alpn_libp2p) tag=b1ecfee; cases=546952 ;;
+  quic_der_wrap) tag=36c6742; cases=15416 ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
