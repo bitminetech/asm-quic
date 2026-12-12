@@ -134,7 +134,7 @@ local macro "scope_advance" n:num : tactic => `(tactic| (
   · simp (config := {failIfUnchanged := false}) only [Cpu.setRip, Cpu.setReg, Cpu.setFlags, Cpu.writeMem, Cpu.undefBit, Oracle.draw]
     simp only [pc, address, BitVec.add_assoc]
     apply congrArg (fun offset : Val => p.entry + offset)
-    bv_decide
+    decide
   · try rw [setRipRegs]
     simp (config := {decide := true}) only [Registers, and_true, true_and, true_implies,
       false_implies, false_or, or_false, and_false, false_and]
@@ -187,7 +187,7 @@ set_option hygiene false in
 local macro "scope_branch" n:num condition:term "withDelta" delta:term "lengthIs" len:num "=>" target:num fall:num : tactic => `(tactic| (
   scope_at $n (⟨.jcc $condition $delta, $len⟩)
   refine ⟨by scope_empty, ?_⟩
-  have jump := ripAdvance p.entry $n $len $target $delta (by bv_decide) s pc
+  have jump := ripAdvance p.entry $n $len $target $delta (by decide) s pc
   rw [branch_effect s live $condition $delta $len (jump.symm ▸ code $target (by decide))]
   by_cases h : Cc.eval $condition s.flags = true
   · simp only [h, if_true]
@@ -199,7 +199,7 @@ set_option hygiene false in
 local macro "scope_jump" n:num delta:term "lengthIs" len:num "=>" target:num : tactic => `(tactic| (
   scope_at $n (⟨.jmp (.rel $delta), $len⟩)
   refine ⟨by scope_empty, ?_⟩
-  have jump := ripAdvance p.entry $n $len $target $delta (by bv_decide) s pc
+  have jump := ripAdvance p.entry $n $len $target $delta (by decide) s pc
   have valid := jump.symm ▸ code $target (by decide)
   scope_exec
   simp only [valid, if_true]
