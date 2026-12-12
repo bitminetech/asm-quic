@@ -34,8 +34,8 @@ case "$isa" in
     cache=put24-x86-3a1ce9d
     profiles=(linux windows macos)
     target_modules=()
-    proofs=(QuicRangesAddX86Bytes QuicRangesAddX86Fetch)
-    audit=(X86_64.image_decodes X86_64.fetched_return X86_64.fetched_rejection X86_64.unsupported_capacity_return X86_64.readWord_machine X86_64.requestAt_machine X86_64.entryAt_machine X86_64.count_machine X86_64.active_machine X86_64.writeWord_machine)
+    proofs=(QuicRangesAddX86Bytes QuicRangesAddX86Fetch QuicRangesAddX86Invalid QuicRangesAddX86FullAck)
+    audit=(X86_64.image_decodes X86_64.fetched_return X86_64.fetched_rejection X86_64.unsupported_capacity_return X86_64.validation_entry X86_64.scan_entry X86_64.scan_prefix X86_64.scan_stop X86_64.classify_candidate X86_64.registered_invalid X86_64.registered_full_ack X86_64.append_without_shift X86_64.finalize_success X86_64.readWord_machine X86_64.requestAt_machine X86_64.entryAt_machine X86_64.count_machine X86_64.active_machine X86_64.writeWord_machine)
     ;;
   riscv64)
     suffix=RISCV64
@@ -44,7 +44,7 @@ case "$isa" in
     profiles=(linux)
     target_modules=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM)
     proofs=(RISCV64LinuxRAM QuicRangesAddRISCV64Fetch)
-    audit=(RISCV64.transition_deterministic RISCV64.image_bound RISCV64.fetch_encoded RISCV64.encoded_status_returns RISCV64.fetched_return)
+    audit=(RISCV64.transition_deterministic RISCV64.image_bound RISCV64.fetch_encoded RISCV64.encoded_status_returns RISCV64.fetched_status RISCV64.fetched_return)
     ;;
   *)
     printf 'Usage: %s {arm64|x86_64|riscv64} TRUSTED_ROOT LEAN_BIN\n' "$0" >&2

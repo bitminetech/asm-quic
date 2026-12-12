@@ -49,8 +49,8 @@ the absence of callees.
 - [ARM64 byte projections](../../lean/Proofs/QuicRangesAddARM64Bytes.lean) and [x86-64 byte projections](../../lean/Proofs/QuicRangesAddX86Bytes.lean) identify the reference request, count and active entries with machine reads for in-bounds bytes.
 - [ARM64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddARM64Fetch.lean) cover executable decoding, all three return blocks, the complete unsupported-capacity rejection path, entry validation for legal requests, and induction over the prefix of strictly earlier intervals. They also cover the unsigned candidate overlap test and the memory-preserving rejection when a full ACK list cannot accept a disjoint interval. The success epilogue ties three fetched stores to a byte-level update inside a writable list region disjoint from code.
 - The [registered ARM64 append proof](../../lean/Proofs/QuicRangesAddARM64Append.lean) proves that requests with room and all existing ranges strictly earlier run from entry to the registered continuation, satisfy the ABI, and match the reference status and byte memory. The [registered invalid-request proof](../../lean/Proofs/QuicRangesAddARM64Invalid.lean) and [registered full-ACK proof](../../lean/Proofs/QuicRangesAddARM64FullAck.lean) cover status 2 for invalid requests and status 1 for a disjoint insertion into a full ACK list, respectively. Both preserve all input memory. Lean 4.29.1 checked these three results at trust level zero.
-- [x86-64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddX86Fetch.lean) cover executable decoding and retirement of the three returns, both status-return blocks and the complete unsupported-capacity rejection path, including the continuation read.
-- [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic Sail retirement, instruction-fetch extent, linked status and return decoding, and retirement of every compressed return.
+- [x86-64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddX86Fetch.lean) cover all return blocks, request validation, the initial scan and candidate selection, the append fast path and success stores. The [registered invalid-request proof](../../lean/Proofs/QuicRangesAddX86Invalid.lean) and [registered full-ACK proof](../../lean/Proofs/QuicRangesAddX86FullAck.lean) match reference status and memory, including byte-for-byte rollback and ABI preservation.
+- [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic Sail retirement, instruction-fetch extent, and retirement of all compressed status writes and returns.
 - [ARM64 end-to-end equality](../../lean/Proofs/QuicRangesAddARM64Public.lean) proves the Linux, Windows and macOS registrations over actual fetched execution. The proofs cover exact output bytes, ABI preservation and termination, per-loan trace safety and paired observation equality. The three x86-64 equalities and the Linux RISC-V equality remain open.
 
 [Development replay](../../tests/verification/check_ranges_add_development.sh)
@@ -61,7 +61,7 @@ the linked leaf bytes and recorded caller edges, checks the three ARM64 theorem 
 and candidate proofs with `leanchecker --fresh`.
 
 The replay logs under `quic-ranges-add-agent` on the verification host
-record the exact-identity and kernel checks.
+record the exact-identity and kernel checks. The x86-64 and RISC-V entries are earlier development replays for the initial fetch lemmas.
 
 | ISA | Log | SHA-256 |
 | --- | --- | --- |
