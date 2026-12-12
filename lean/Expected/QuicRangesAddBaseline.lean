@@ -77,7 +77,7 @@ structure Model (profile : Profile) where
   admitted : Load profile → Entry → Prop
   step : Load profile → Entry → State → Obs → State → Prop
   before : Entry → ByteMemory
-  after : State → ByteMemory
+  after : Entry → State → ByteMemory
   complete : Load profile → Entry → State → Prop
   abi : Load profile → Entry → State → Prop
   status : State → Word
@@ -103,14 +103,14 @@ def result {profile : Profile} (m : Model profile) (load : Load profile) (c : m.
   reference (m.before c) layout.list.toNat layout.request.toNat
 
 def MatchOutput {profile : Profile} (m : Model profile) : Prop :=
-  Completed m fun load c _ t => m.after t = (result m load c).2
+  Completed m fun load c _ t => m.after c t = (result m load c).2
 
 def ValidOutput {profile : Profile} (m : Model profile) : Prop :=
   Completed m fun load c _ t => m.status t = 0 →
     let layout := m.layout load c
     let cap := (requestAt (m.before c) layout.request.toNat).capacity
-    RangesRemove.count (m.after t) layout.list.toNat ≤ cap ∧
-      wellFormed (active (m.after t) layout.list.toNat)
+    RangesRemove.count (m.after c t) layout.list.toNat ≤ cap ∧
+      wellFormed (active (m.after c t) layout.list.toNat)
 
 def MemorySafe {profile : Profile} (m : Model profile) : Prop :=
   (AllRuns m fun load c trace _ =>
@@ -119,31 +119,31 @@ def MemorySafe {profile : Profile} (m : Model profile) : Prop :=
   (Completed m fun load c _ t => ∀ a,
     a < (m.layout load c).list.toNat ∨
       (m.layout load c).list.toNat + listBytes (m.before c) (m.layout load c) ≤ a →
-    m.after t a = m.before c a)
+    m.after c t a = m.before c a)
 
 def Terminates {profile : Profile} (m : Model profile) : Prop :=
   (∀ load c, Entered m load c → ∃ trace t, Runs m load c trace t ∧ m.complete load c t) ∧
   (AllRuns m fun _ _ trace _ => trace.length ≤ m.bound)
 
 def Paired {profile : Profile} (m : Model profile)
-    (P : Load profile → m.Entry → List Obs → m.State → List Obs → m.State → Prop) : Prop :=
+    (P : Load profile → m.Entry → List Obs → m.State → m.Entry → List Obs → m.State → Prop) : Prop :=
   ∀ load other c d tc td sc sd, Entered m load c → Entered m other d →
     m.layout load c = m.layout other d →
     PublicInputs (m.before c) (m.before d) (m.layout load c) →
     Runs m load c tc sc → Runs m other d td sd →
-    m.complete load c sc → m.complete other d sd → P load c tc sc td sd
+    m.complete load c sc → m.complete other d sd → P load c tc sc d td sd
 
 def PublicOutput {profile : Profile} (m : Model profile) : Prop :=
-  Paired m fun load c _ sc _ sd =>
+  Paired m fun load c _ sc d _ sd =>
     let layout := m.layout load c
-    let count := RangesRemove.count (m.after sc) layout.list.toNat
-    m.status sc = m.status sd ∧ RangesRemove.count (m.after sd) layout.list.toNat = count ∧
+    let count := RangesRemove.count (m.after c sc) layout.list.toNat
+    m.status sc = m.status sd ∧ RangesRemove.count (m.after d sd) layout.list.toNat = count ∧
     (RangesRemove.supportedCapacity (requestAt (m.before c) layout.request.toNat).capacity →
       count ≤ (requestAt (m.before c) layout.request.toNat).capacity →
-      active (m.after sc) layout.list.toNat = active (m.after sd) layout.list.toNat)
+      active (m.after c sc) layout.list.toNat = active (m.after d sd) layout.list.toNat)
 
 def Rollback {profile : Profile} (m : Model profile) : Prop :=
-  Completed m fun _ c _ t => m.status t ≠ 0 → m.after t = m.before c
+  Completed m fun _ c _ t => m.status t ≠ 0 → m.after c t = m.before c
 
 def requirements {profile : Profile} (m : Model profile) : Requirements :=
   Quic.Put24.Contract.requirements {
@@ -158,9 +158,9 @@ def requirements {profile : Profile} (m : Model profile) : Requirements :=
     footprint := MemorySafe m
     abi := Completed m fun load c _ t => m.abi load c t
     execution := Terminates m
-    trace := Paired m fun _ _ a _ b _ => a = b
+    trace := Paired m fun _ _ a _ _ b _ => a = b
     disclosure := MatchOutput m ∧ PublicOutput m
-    timing := Paired m fun _ _ a _ b _ => ∀ c f, duration c f a = duration c f b
+    timing := Paired m fun _ _ a _ _ b _ => ∀ c f, duration c f a = duration c f b
     interaction := AllRuns m fun _ _ trace _ => trace.flatMap Obs.effects = [] }
 
 end Quic.RangesAdd.Registered
