@@ -259,4 +259,69 @@ theorem plan_approved_ordered (entries : List Interval) (request : Request) (spl
       · simp only [plan, if_neg invalid, if_neg exactFits, if_neg loss] at chosen
         contradiction
 
+/-- The reference splice supplies the same three scan regions used by the machine. -/
+theorem exactSplice_window (entries : List Interval) (incoming : Interval)
+    (input : wellFormed entries) :
+    ∃ front middle tail,
+      entries = front ++ middle ++ tail ∧
+      exactSplice entries incoming = ⟨front.length, front.length + middle.length, middle.foldl hull incoming⟩ ∧
+      (∀ r ∈ front, r.stop < incoming.start) ∧
+      (∀ r ∈ middle, r.start ≤ incoming.stop) ∧
+      (∀ r, (middle ++ tail).head? = some r → incoming.start ≤ r.stop) ∧
+      (∀ r ∈ tail, (middle.foldl hull incoming).stop < r.start) := by
+  let earlier := fun (r : Interval) => decide (r.stop < incoming.start)
+  let touching := fun (r : Interval) => decide (r.start ≤ incoming.stop)
+  let front := entries.takeWhile earlier
+  let pending := entries.dropWhile earlier
+  let middle := pending.takeWhile touching
+  let tail := pending.dropWhile touching
+  have join : front ++ pending = entries := List.takeWhile_append_dropWhile
+  have pendingJoin : middle ++ tail = pending := List.takeWhile_append_dropWhile
+  have reconstruct : entries = front ++ middle ++ tail := by rw [List.append_assoc, pendingJoin, join]
+  have pendingMembers : ∀ r ∈ pending, r ∈ entries := fun _ hr => List.dropWhile_subset earlier hr
+  have compareRest : ∀ r ∈ tail, incoming.stop < r.start :=
+    ordered_dropWhile pending incoming (fun r hr => input.1 r (pendingMembers r hr))
+      (input.2.sublist (List.dropWhile_sublist earlier))
+  have tailBeyond r (hr : r ∈ tail) : ∀ q ∈ middle, q.stop < r.start := by
+    have pair := input.2
+    rw [reconstruct, List.pairwise_append, List.pairwise_append] at pair
+    intro q hq
+    exact pair.2.2 q (List.mem_append_right front hq) r hr
+  have foldStillBefore (rows : List Interval) (current r : Interval)
+      (before : current.stop < r.start) (others : ∀ q ∈ rows, q.stop < r.start) :
+      (rows.foldl hull current).stop < r.start := by
+    induction rows generalizing current with
+    | nil => exact before
+    | cons q qs ih =>
+      apply ih
+      · change (if current.stop ≤ q.stop then q.stop else current.stop) < r.start
+        split
+        · exact others q (by simp)
+        · exact before
+      · intro a ha
+        exact others a (List.mem_cons_of_mem q ha)
+  have headPending (rows : List Interval) (r : Interval) (atHead : (rows.dropWhile earlier).head? = some r) :
+      incoming.start ≤ r.stop := by
+    induction rows with
+    | nil => simp at atHead
+    | cons q qs ih =>
+      by_cases e : q.stop < incoming.start
+      · apply ih
+        simpa [earlier, e] using atHead
+      · have same : q = r := by simpa [earlier, e] using atHead
+        subst r
+        exact Nat.le_of_not_gt e
+  refine ⟨front,middle,tail,reconstruct,?_,?_,?_,?_,fun r hr =>
+    foldStillBefore middle incoming r (compareRest r hr) (tailBeyond r hr)⟩
+  · change Splice.mk front.length (front.length + ((entries.drop front.length).takeWhile touching).length)
+      (((entries.drop front.length).takeWhile touching).foldl hull incoming) = _
+    rw [show entries.drop front.length = pending from drop_takeWhile earlier entries]
+  · intro r hr
+    exact of_decide_eq_true (mem_takeWhile earlier hr)
+  · intro r hr
+    exact of_decide_eq_true (mem_takeWhile touching hr)
+  · intro r hr
+    rw [pendingJoin] at hr
+    exact headPending entries r hr
+
 end Quic.RangesAdd
