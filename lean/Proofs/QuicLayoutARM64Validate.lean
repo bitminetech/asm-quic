@@ -1126,4 +1126,125 @@ theorem streamQueueCheck {base : Address} {s : State}
     exact eqZero _
   exact ⟨path.recheck classify⟩
 
+private theorem movKeep (base : Address) (s : State) (d : BitVec 5) (n : BitVec 16) (k : Nat) :
+    (program base).evalInst (.moveWide .W64 .MOVK (.gpr d) n k) s =
+      (s.writeReg64 (.gpr d)
+        ((s.readReg64 (.gpr d) &&& ~~~(0xffff#64 <<< k)) ||| (n.zeroExtend 64 <<< k))).advancePC := rfl
+
+set_option maxHeartbeats 750000 in
+/-- The idle check loads its word and materializes the timer upper bound. -/
+theorem idleBound {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 152)
+    (readable : s.mem.canRead (configPtr s + 80) 8 = true) :
+    let limit : Address := 1099511627776#64
+    ∃ p : Guarded base s 180 (2^40 ≤ (s.mem.read64 (configPtr s + 80)).toNat) 7,
+      p.result.readReg64 (.gpr 13) = limit := by
+  let idle := s.mem.read64 (configPtr s + 80)
+  let limit : Address := 1099511627776#64
+  let b39 := (s.writeReg64 (.gpr 12) idle).advancePC
+  have step38 : BeforeReturn (program base) s [observe s (.ldr .W64 .X64 false (.gpr 12) (.Offset (.gpr 0) 80))] b39 := by
+    apply BeforeReturn.atWord ⟨38, by decide⟩ (by exact code) (by exact running) pc (by decide +kernel)
+    · intro r e
+      cases e
+    · exact eval_load base s 0 12 80 readable
+  have pc39 : b39.pc = base + 156 := offsetNext base _ 38 pc
+  let b40 := (b39.writeReg64 (.gpr 13) 0#64).advancePC
+  have step39 : BeforeReturn (program base) b39 [observe b39 (.moveWide .W64 .MOVZ (.gpr 13) 0 0)] b40 := by
+    apply BeforeReturn.atWord ⟨39, by decide⟩ (by exact code) (by exact running) pc39 (by decide +kernel)
+    · intro r e
+      cases e
+    · rfl
+  have pc40 : b40.pc = base + 160 := offsetNext base _ 39 pc39
+  let b41 := (b40.writeReg64 (.gpr 13) 0#64).advancePC
+  have step40 : BeforeReturn (program base) b40 [observe b40 (.moveWide .W64 .MOVK (.gpr 13) 0 16)] b41 := by
+    apply BeforeReturn.atWord ⟨40, by decide⟩ (by exact code) (by exact running) pc40 (by decide +kernel)
+    · intro r e
+      cases e
+    · rw [movKeep, loadedWord _ 13 _ (by decide)]; rfl
+  have pc41 : b41.pc = base + 164 := offsetNext base _ 40 pc40
+  let b42 := (b41.writeReg64 (.gpr 13) limit).advancePC
+  have step41 : BeforeReturn (program base) b41 [observe b41 (.moveWide .W64 .MOVK (.gpr 13) 256 32)] b42 := by
+    apply BeforeReturn.atWord ⟨41, by decide⟩ (by exact code) (by exact running) pc41 (by decide +kernel)
+    · intro r e
+      cases e
+    · rw [movKeep, loadedWord _ 13 _ (by decide)]; rfl
+  have pc42 : b42.pc = base + 168 := offsetNext base _ 41 pc41
+  let b43 := (b42.writeReg64 (.gpr 13) limit).advancePC
+  have step42 : BeforeReturn (program base) b42 [observe b42 (.moveWide .W64 .MOVK (.gpr 13) 0 48)] b43 := by
+    apply BeforeReturn.atWord ⟨42, by decide⟩ (by exact code) (by exact running) pc42 (by decide +kernel)
+    · intro r e
+      cases e
+    · rw [movKeep, loadedWord _ 13 _ (by decide)]
+      rw [show (limit &&& ~~~(65535#64 <<< 48)) ||| ((0 : BitVec 16).zeroExtend 64 <<< 48) = limit by decide]
+  have pc43 : b43.pc = base + 172 := offsetNext base _ 42 pc42
+  obtain ⟨checked, stable⟩ := cmpUpper (base := base) (s := b43) 43 208 (by decide) (by decide) false
+    (by exact code) (by exact running) pc43 (by decide +kernel) (by decide +kernel)
+  have bound : b43.readReg64 (.gpr 13) = limit := loadedWord b42 13 limit (by decide)
+  have idleReg : b43.readReg64 (.gpr 12) = idle := by
+    simp (disch := decide) only [b43, b42, b41, b40, b39, regAdvance,
+      beforeAdvanceRegOther, beforeAdvanceReg]
+  have cond : badUpper false (b43.readReg64 (.gpr 13)) (b43.readReg64 (.gpr 12)) ↔
+      2^40 ≤ (s.mem.read64 (configPtr s + 80)).toNat := by
+    rw [bound, idleReg]
+    rfl
+  let path : Guarded base b43 180 (2^40 ≤ (s.mem.read64 (configPtr s + 80)).toNat) 2 := checked.recheck cond
+  let start := step38.join (step39.join (step40.join (step41.join step42)))
+  have keeps : path.result.readReg64 (.gpr 13) = limit := (stable (.gpr 13)).trans bound
+  change ∃ p : Guarded base s 180 (2^40 ≤ (s.mem.read64 (configPtr s + 80)).toNat) 7,
+    p.result.readReg64 (.gpr 13) = limit
+  refine ⟨⟨_, path.result, start.join path.path, path.pc, ?_, path.memory, path.running, ?_⟩, keeps⟩
+  · intro r h12 h13
+    have same := path.regs r h12 h13
+    exact same.trans ((regWriteOther b42 13 r limit h13).trans
+      ((regWriteOther b41 13 r limit h13).trans ((regWriteOther b40 13 r 0 h13).trans
+      ((regWriteOther b39 13 r 0 h13).trans (regWriteOther s 12 r idle h12)))))
+  · rw [List.length_append]
+    exact Nat.add_le_add (by decide : 5 ≤ 5) path.steps
+
+set_option maxHeartbeats 750000 in
+/-- Handshake timeout must be nonzero and below the timer upper bound. -/
+theorem handshakeBound {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 180)
+    (timerLimit : s.readReg64 (.gpr 13) = 1099511627776#64)
+    (readable : s.mem.canRead (configPtr s + 88) 8 = true) :
+    let v := (s.mem.read64 (configPtr s + 88)).toNat
+    Nonempty (Guarded base s 196 (v = 0 ∨ 2^40 ≤ v) 4) := by
+  let v := (s.mem.read64 (configPtr s + 88)).toNat
+  obtain ⟨nonzero, value, bound⟩ := readNonzero (s := s) 45 88 200 (by decide) (by decide)
+    code running pc readable (by decide +kernel) (by decide +kernel)
+  have vEq : v = (s.mem.read64 (configPtr s + BitVec.ofNat 64 88)).toNat := rfl
+  have classify : s.mem.read64 (configPtr s + BitVec.ofNat 64 88) = 0 ↔ v = 0 :=
+    (eqZero _).trans (by rw [vEq])
+  let first : Guarded base s 188 (v = 0) 2 := nonzero.recheck classify
+  change Nonempty (Guarded base s 196 (v = 0 ∨ 2^40 ≤ v) (2 + 2))
+  apply first.concat (secondLen := 2)
+  intro nonzeroOK
+  have nextPC : first.result.pc = base + 188 := by
+    simpa only [if_neg nonzeroOK] using first.pc
+  have loaded : HasImage base first.result.mem := by rw [first.memory]; exact code
+  obtain ⟨second, _⟩ := cmpUpper (base := base) (s := first.result) 47 192 (by decide) (by decide) false
+    loaded (first.running.trans running) nextPC (by decide +kernel) (by decide +kernel)
+  have val : first.result.readReg64 (.gpr 12) = s.mem.read64 (configPtr s + BitVec.ofNat 64 88) := value
+  have lim : first.result.readReg64 (.gpr 13) = 1099511627776#64 := bound.trans timerLimit
+  have same : badUpper false (first.result.readReg64 (.gpr 13)) (first.result.readReg64 (.gpr 12)) ↔
+      2^40 ≤ v := by
+    rw [val, lim, vEq]
+    rfl
+  exact ⟨second.recheck same⟩
+
+/-- Keep-alive timeout may be zero and shares the exclusive timer bound. -/
+theorem keepAliveBound {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 196)
+    (timerLimit : s.readReg64 (.gpr 13) = 1099511627776#64)
+    (readable : s.mem.canRead (configPtr s + 96) 8 = true) :
+    Nonempty (Guarded base s 208 (2^40 ≤ (s.mem.read64 (configPtr s + BitVec.ofNat 64 96)).toNat) 3) := by
+  obtain ⟨path, _⟩ := readUpper (base := base) (s := s) 49 96 180 (by decide) (by decide) false
+    code running pc readable (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  have cond : badUpper false (s.readReg64 (.gpr 13))
+      (s.mem.read64 (configPtr s + BitVec.ofNat 64 96)) ↔
+      2^40 ≤ (s.mem.read64 (configPtr s + BitVec.ofNat 64 96)).toNat := by
+    rw [timerLimit]
+    rfl
+  exact ⟨path.recheck cond⟩
+
 end Quic.Layout.ARM64
