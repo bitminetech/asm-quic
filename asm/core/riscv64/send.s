@@ -927,43 +927,43 @@ LOCAL_FUNCTION quic_app_pending
     ld      t2, S_ID(t1)
     beq     t2, a4, 1b
     ld      t2, S_FLAGS(t1)
-    andi    t3, t2, (SF_RESET_SEND | SF_STOP_SEND)
-    bnez    t3, 7f
+    andi    a6, t2, (SF_RESET_SEND | SF_STOP_SEND)
+    bnez    a6, 7f
     beqz    a2, 4f
-    li      t3, SF_MSD
-    and     t3, t2, t3
-    beqz    t3, 2f
-    andi    t3, t2, SF_RX_DONE
-    beqz    t3, 7f
-2:  srli    t3, t2, 11                      # SF_RESET
-    andi    t3, t3, 1
-    bnez    t3, 1b
-    lbu     t3, S_NLOST(t1)
-    bnez    t3, 7f
-    ld      t3, S_SENT(t1)
-    ld      t4, S_WRITTEN(t1)
-    beq     t3, t4, 3f
-    bltu    t4, t3, 1b
-    ld      t4, S_TX_MAX(t1)
-    bgeu    t3, t4, 1b
-    LDX     t3, a1, C_TX_SENT
-    LDX     t4, a1, C_TX_MAX
-    bltu    t3, t4, 7f
+    li      a6, SF_MSD
+    and     a6, t2, a6
+    beqz    a6, 2f
+    andi    a6, t2, SF_RX_DONE
+    beqz    a6, 7f
+2:  srli    a6, t2, 11                      # SF_RESET
+    andi    a6, a6, 1
+    bnez    a6, 1b
+    lbu     a6, S_NLOST(t1)
+    bnez    a6, 7f
+    ld      a6, S_SENT(t1)
+    ld      a7, S_WRITTEN(t1)
+    beq     a6, a7, 3f
+    bltu    a7, a6, 1b
+    ld      a7, S_TX_MAX(t1)
+    bgeu    a6, a7, 1b
+    LDX     a6, a1, C_TX_SENT
+    LDX     a7, a1, C_TX_MAX
+    bltu    a6, a7, 7f
     j       1b
-3:  andi    t3, t2, SF_FIN_LOST
-    bnez    t3, 7f
+3:  andi    a6, t2, SF_FIN_LOST
+    bnez    a6, 7f
     j       5f
-4:  li      t3, (SF_MSD | SF_FIN_LOST)
-    and     t3, t2, t3
-    bnez    t3, 7f
-    lbu     t3, S_NLOST(t1)
-    bnez    t3, 7f
-    ld      t3, S_SENT(t1)
-    ld      t4, S_WRITTEN(t1)
-    bltu    t3, t4, 7f
+4:  li      a6, (SF_MSD | SF_FIN_LOST)
+    and     a6, t2, a6
+    bnez    a6, 7f
+    lbu     a6, S_NLOST(t1)
+    bnez    a6, 7f
+    ld      a6, S_SENT(t1)
+    ld      a7, S_WRITTEN(t1)
+    bltu    a6, a7, 7f
 5:  andi    t2, t2, (SF_FIN_WANT | SF_FIN_SENT)
-    li      t3, SF_FIN_WANT
-    bne     t2, t3, 1b
+    li      a6, SF_FIN_WANT
+    bne     t2, a6, 1b
 7:  li      t0, 1
     sd      t0, 0(a3)
     li      a0, QUIC_OK
