@@ -127,7 +127,7 @@ private theorem branchAddress (base : Address) (i k j : Nat) (hj : 4*i + k = 4*j
   unfold site address
   rw [BitVec.add_assoc, ← BitVec.ofNat_add, hj]
 
-private theorem evalScalar (base : Address) (s : State) (i : Fin words.length)
+theorem evalScalar (base : Address) (s : State) (i : Fin words.length)
     (pc : s.pc = site base i.val) (grant : allowed s i.val) :
     one base i s = scalar base s i.val := by
   have zero (a : BitVec 32) : a.setWidth 64 = 0#64 ↔ a = 0#32 := by
