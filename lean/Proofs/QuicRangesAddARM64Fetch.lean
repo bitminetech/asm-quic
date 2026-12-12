@@ -1490,4 +1490,126 @@ theorem invalid_fields_return (base cont : Word) (s : State)
       (fun r hi => (endpointRegs r (by bv_omega) (by bv_omega)).trans
         (checkedReg r (by bv_omega) (by bv_omega)))
 
+/-- A full ACK scan that finds a gap cannot modify the list. -/
+theorem reject_ack_at_gap (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 56)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (count : reg s 3 = 6) (capacity : reg s 6 = 6) (link : reg s 30 = cont)
+    (gap : reg s 4 = reg s 5 ∨
+      (s.mem.canRead (reg s 4 + 8) 8 = true ∧ s.mem.canRead (reg s 4) 8 = true ∧
+        (reg s 1).toNat ≤ (s.mem.read64 (reg s 4 + 8)).toNat ∧
+        reg s 2 < s.mem.read64 (reg s 4))) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+      t.pc = cont ∧ reg t 0 = 1 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) := by
+  have finish (u : State) (front : List Obs) (path : Chain (transition base cont) s front u)
+      (length : front.length ≤ 8) (atBranch : u.pc = base + 160)
+      (memory : u.mem = s.mem) (stack : u.sp = s.sp) (live : u.status = .Running)
+      (same : ∀ r : BitVec 5, r ≠ 7#5 → r ≠ 8#5 → reg u r = reg s r) :
+      ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+        t.pc = cont ∧ reg t 0 = 1 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+        (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) := by
+    have countU := (same 3 (by decide) (by decide)).trans count
+    have capU := (same 6 (by decide) (by decide)).trans capacity
+    have linkU := (same 30 (by decide) (by decide)).trans link
+    obtain ⟨t, tail, endPath, len, ret, result, memoryT, stackT, runT, regs⟩ :=
+      reject_full_ack base cont u (memory.symm ▸ image) live atBranch
+        (disjoint_sites separate _ (by decide)) (countU.trans capU.symm) capU linkU
+    refine ⟨t, _, chain_append path endPath, ?_, ret, result, memoryT.trans memory,
+      stackT.trans stack, runT, fun r h => (regs r (by bv_omega)).trans
+        (same r (by bv_omega) (by bv_omega))⟩
+    rw [List.length_append, len]
+    omega
+  by_cases atEnd : reg s 4 = reg s 5
+  · obtain ⟨u, front, path, len, next, mem, sp, run, regs, _⟩ :=
+      scan_exhausted base cont s image running pc (separate 56 (by decide))
+        (separate 60 (by decide)) atEnd
+    exact finish u front path (by omega) next mem sp run (fun r _ _ => regs r)
+  · obtain ⟨readStop, readStart, endOrder, gapOrder⟩ := gap.resolve_left atEnd
+    obtain ⟨u, front, path, len, next, mem, sp, run, regs, _, _⟩ :=
+      scan_candidate base cont s image running pc (disjoint_sites separate _ (by decide))
+        atEnd readStop endOrder
+    have ptr : reg u 4 = reg s 4 := regs _ (by decide)
+    have stop : reg u 2#5 = reg s 2#5 := regs _ (by decide)
+    have read : u.mem.canRead (reg u 4) 8 = true := by rwa [mem, ptr]
+    obtain ⟨v, tail, pathT, lenT, nextT, memT, spT, runT, regsT, _, _⟩ :=
+      test_candidate base cont u (mem.symm ▸ image) run next
+        (disjoint_sites separate _ (by decide)) read
+    rw [mem, ptr, stop, if_pos (show reg s 2#5 < s.mem.read64 (reg s 4) from gapOrder)] at nextT
+    exact finish v _ (chain_append path pathT) (by simp [len, lenT]) nextT (memT.trans mem)
+      (spT.trans sp) runT (fun r h7 h8 => (regsT r h7).trans (regs r h8))
+
+/-- A full, well-sized ACK request follows the scan until its disjoint position. -/
+theorem reject_ack_from_entry (base cont : Word) (s : State) (index : Nat)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (headerRead : s.mem.canRead (reg s 0) 1 = true)
+    (startRead : s.mem.canRead (reg s 1) 8 = true) (stopRead : s.mem.canRead (reg s 1 + 8) 8 = true)
+    (capRead : s.mem.canRead (reg s 1 + 16) 8 = true)
+    (capacity : s.mem.read64 (reg s 1 + 16) = 6)
+    (ordered : ¬ s.mem.read64 (reg s 1 + 8) < s.mem.read64 (reg s 1))
+    (count : (s.mem.read8 (reg s 0)).zeroExtend 64 = 6)
+    (earlier : ∀ i < index, let ptr := prefixPointer i (reg s 0 + 8)
+      ptr ≠ reg s 0 + 104 ∧ s.mem.canRead (ptr + 8) 8 = true ∧
+      s.mem.read64 (ptr + 8) < s.mem.read64 (reg s 1))
+    (gap : let ptr := prefixPointer index (reg s 0 + 8)
+      ptr = reg s 0 + 104 ∨
+        (s.mem.canRead (ptr + 8) 8 = true ∧ s.mem.canRead ptr 8 = true ∧
+          (s.mem.read64 (reg s 1)).toNat ≤ (s.mem.read64 (ptr + 8)).toNat ∧
+          s.mem.read64 (reg s 1 + 8) < s.mem.read64 ptr))
+    (link : reg s 30 = cont) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 28 + 7 * index ∧
+      t.pc = cont ∧ reg t 0 = 1 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) := by
+  have countFits : ¬ s.mem.read64 (reg s 1 + 16) < (s.mem.read8 (reg s 0)).zeroExtend 64 := by
+    rw [capacity, count]
+    decide
+  obtain ⟨scan, front, enter, frontLength, scanPC, scanMem, scanSP, scanRun,
+    argStart, argStop, scanCount, cursor, upper, cap, regs, _⟩ :=
+    enter_scan base cont s image running pc separate headerRead startRead stopRead capRead
+      (Or.inr capacity) countFits ordered
+  rw [count] at upper scanCount
+  rw [capacity] at cap frontLength
+  have upperEq : reg scan 5 = reg s 0 + 104 := by
+    rw [upper, BitVec.add_assoc]
+    rfl
+  have stepsEarlier (i : Nat) (hi : i < index) :
+      let p := prefixPointer i (reg scan 4)
+      p ≠ reg scan 5 ∧ scan.mem.canRead (p + 8) 8 = true ∧ scan.mem.read64 (p + 8) < reg scan 1 := by
+    rw [cursor, upperEq, scanMem, argStart]
+    exact earlier i hi
+  obtain ⟨last, middle, skip, middleLength, lastPC, lastMem, lastSP, lastRun, lastPtr, lastRegs, _⟩ :=
+    scan_skip_prefix base cont index scan (scanMem.symm ▸ image) scanRun scanPC
+      (disjoint_sites separate _ (by decide)) stepsEarlier
+  have same (r : BitVec 5) (h4 : r ≠ 4#5) (h8 : r ≠ 8#5) : reg last r = reg scan r :=
+    lastRegs r h4 h8
+  have ptr : reg last 4 = prefixPointer index (reg s 0 + 8) := by
+    rw [lastPtr, cursor, prefixPointer_add]
+  have lastMemory := lastMem.trans scanMem
+  have lastEnd : reg last 5 = reg s 0 + 104 := (same 5 (by decide) (by decide)).trans upperEq
+  have lastStart : reg last 1 = s.mem.read64 (reg s 1) :=
+    (same 1 (by decide) (by decide)).trans argStart
+  have lastStop : reg last 2 = s.mem.read64 (reg s 1 + 8) :=
+    (same 2 (by decide) (by decide)).trans argStop
+  have gapAtLast : reg last 4 = reg last 5 ∨
+      (last.mem.canRead (reg last 4 + 8) 8 = true ∧ last.mem.canRead (reg last 4) 8 = true ∧
+        (reg last 1).toNat ≤ (last.mem.read64 (reg last 4 + 8)).toNat ∧
+        reg last 2 < last.mem.read64 (reg last 4)) := by
+    rw [ptr, lastEnd, lastMemory, lastStart, lastStop]
+    exact gap
+  have lastLink := (same 30 (by decide) (by decide)).trans ((regs 30 (Or.inr (by decide))).trans link)
+  obtain ⟨t, tail, reject, tailLength, exit, status, mem, sp, live, exitRegs⟩ :=
+    reject_ack_at_gap base cont last (lastMemory.symm ▸ image) lastRun (lastPC.trans scanPC)
+      separate ((same 3 (by decide) (by decide)).trans scanCount)
+      ((same 6 (by decide) (by decide)).trans cap) lastLink gapAtLast
+  refine ⟨t, (front ++ middle) ++ tail, chain_append (chain_append enter skip) reject,
+    ?_, exit, status, mem.trans lastMemory, sp.trans (lastSP.trans scanSP), live, ?_⟩
+  · rw [List.length_append, List.length_append, frontLength, middleLength]
+    have h : ¬ (6 : Word) = 4 := by decide
+    simp only [if_neg h]
+    omega
+  · intro r hi
+    exact (exitRegs r hi).trans ((same r (by bv_omega) (by bv_omega)).trans
+      (regs r (Or.inr (by bv_omega))))
+
 end Quic.RangesAdd.ARM64
