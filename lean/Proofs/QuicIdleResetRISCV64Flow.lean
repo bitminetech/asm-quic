@@ -88,4 +88,26 @@ theorem jumpAt (c : Invocation) (e : Entry c) (s : RAMMachine) (frame : Frame c 
     Frame c (jumped c s j (address c.base (4 * j) + imm.signExtend 64) false) at run
   rwa [dest] at run
 
+theorem stackLoad (c : Invocation) (e : Entry c) (s : RAMMachine) (frame : Frame c s)
+    (j : Nat) (word : BitVec 32) (n : Nat) (imm : BitVec 12) (dst : regidx) (rd : Register)
+    (payload : Word) (value : RegisterType rd) (bound : n < 7)
+    (catalog : words[j]? = some (word,.LOAD (imm,r 2,dst,false,8)))
+    (pc : s.regs.get? .PC = some (address c.base (4 * j)))
+    (sp : s.regs.get? .x2 = some (frameBase c))
+    (srcAddr : frameBase c + imm.signExtend 64 = slot c n)
+    (saved : mappedBytes (liveMap c s) (slot c n) 8 = payload)
+    (written : (wX_bits dst payload).run (staged c s j) = .ok () (put (staged c s j) rd value))
+    (noNext : .nextPC ≠ rd) (changed : ¬preserved rd) :
+    Fetched s [(address c.base (4 * j),some (slot c n,8),none)] (doneReg c s j rd value) ∧
+      Frame c (doneReg c s j rd value) := by
+  let z := staged c s j
+  have frameZ : Frame c z := frameReg frame .nextPC _ (by simp [preserved,ScratchRegister])
+  have grant := e.localRead z frameZ n bound
+  have wr : (wX_bits dst (mappedBytes (liveMap c z) (slot c n) 8)).run z =
+      .ok () (put z rd value) := by
+    change mappedBytes (liveMap c z) (slot c n) 8 = payload at saved
+    rwa [saved]
+  exact dataAt c e s frame j word imm (r 2) dst rd value (slot c n) (frameBase c) catalog pc srcAddr
+    (readX2 s _ sp) (readX2 z _ (stageReg c s j .x2 (by decide) _ sp)) grant wr noNext changed
+
 end Quic.IdleReset.RISCV64
