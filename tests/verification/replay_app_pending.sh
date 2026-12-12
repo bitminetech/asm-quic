@@ -30,3 +30,7 @@ leanchecker --fresh QuicAppPendingReferenceVectors
 leanchecker --fresh Proofs.QuicAppPending
 leanchecker --fresh Proofs.QuicAppPendingARM64Exit
 leanchecker --fresh Proofs.QuicAppPendingARM64Execution
+export LEAN_PATH="$work/oleans:$root/trusted/put24-x86-3a1ce9d/oleans"
+lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Decode.olean" \
+  lean/Proofs/QuicAppPendingX86_64Decode.lean
+leanchecker --fresh Proofs.QuicAppPendingX86_64Decode
