@@ -1018,7 +1018,7 @@ What a checked certificate holds.
   - File: libp2p-tls.bin, the 4 certificates of the spec, from [tests/generator/vectors.py](../../tests/generator/vectors.py).
 - Generated certificates
   - File: cert-generated.bin, from [tests/generator/vectors.py](../../tests/generator/vectors.py).
-  - Expected results: the checks of the spec written out in the generator.
+  - Expected results: the certificate checks in the generator, including rejection of a validly signed PublicKey with Data before Type.
 
 ## Results
 

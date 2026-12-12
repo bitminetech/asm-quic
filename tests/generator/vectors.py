@@ -329,17 +329,13 @@ def peer_id(proto):
 
 
 def pb_key(proto):
-    """(type, data) of a PublicKey protobuf with one-byte varints, or None."""
-    i, typ, data = 0, None, None
-    while i < len(proto):
-        if proto[i] == 0x08 and typ is None and i + 1 < len(proto) and proto[i + 1] < 128:
-            typ, i = proto[i + 1], i + 2
-        elif proto[i] == 0x12 and data is None and i + 1 < len(proto) and proto[i + 1] < 128 and \
-                i + 2 + proto[i + 1] <= len(proto):
-            data, i = proto[i + 2: i + 2 + proto[i + 1]], i + 2 + proto[i + 1]
-        else:
-            return None
-    return None if typ is None or data is None else (typ, data)
+    """Read Type then Data in the order required by libp2p authentication."""
+    if len(proto) < 4:
+        return None
+    type_tag, typ, data_tag, length = proto[:4]
+    if type_tag != 0x08 or typ >= 128 or data_tag != 0x12 or length >= 128:
+        return None
+    return (typ, proto[4:]) if len(proto) == 4 + length else None
 
 
 def host_ok(typ, data, sig, msg):
@@ -526,7 +522,7 @@ def certificates(out, f, rng):
         proto = bytes([0x08, typ, 0x12, len(data)]) + data
         cert_case(g, f"host_type_{typ}_{len(data)}", make_cert(rng, k, h, nb, na, proto=proto), now, False)
     proto = bytes([0x12, len(h.proto) - 4]) + h.proto[4:] + bytes([0x08, h.typ])
-    cert_case(g, "host_fields_reversed", make_cert(rng, k, h, nb, na, proto=proto), now, True)
+    cert_case(g, "host_fields_reversed", make_cert(rng, k, h, nb, na, proto=proto), now, False)
     cert_case(g, "host_type_twice", make_cert(rng, k, h, nb, na, proto=h.proto + bytes([0x08, h.typ])), now, False)
     hs = hosts[1]
     spki = k.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
