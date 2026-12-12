@@ -49,7 +49,8 @@ theorem failure_execution {profile : Profile} {load : Load profile} {a : Invocat
         change readLE mem heapOffsetField 8 + o + headerBytes = 0 at answer
         unfold headerBytes at answer
         omega
-    exact exhausted_reference e h fits absent
+    obtain ⟨want, _, t, rest⟩ := exhausted_reference e h fits absent
+    exact ⟨exhaustedTrace p want h.top, t, rest⟩
   · obtain ⟨t, run, pc, status, memEq, all, live, sp, vr, gr⟩ := oversize_reference e h (Nat.lt_of_not_ge fits)
     exact ⟨entryTrace p ++ emptyTail p, t, run, pc, status, memEq, all, by simp [entryTrace, emptyTail], live, sp, vr, gr⟩
 
