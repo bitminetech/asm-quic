@@ -324,4 +324,37 @@ theorem exactSplice_window (entries : List Interval) (incoming : Interval)
     rw [pendingJoin] at hr
     exact headPending entries r hr
 
+/-- Once the first sorted interval is folded, later intervals can only change the upper endpoint. -/
+theorem fold_hull_start_of_first (incoming first : Interval) (rest : List Interval)
+    (valid : first.start ≤ first.stop)
+    (ordered : ∀ r ∈ rest, first.stop < r.start) :
+    (rest.foldl hull (hull incoming first)).start =
+      (if first.start < incoming.start then first.start else incoming.start) := by
+  have foldFixed (items : List Interval) (acc : Interval)
+      (starts : ∀ r ∈ items, acc.start ≤ r.start) :
+      (items.foldl hull acc).start = acc.start := by
+    induction items generalizing acc with
+    | nil => rfl
+    | cons r tail ih =>
+      have head := starts r (by simp)
+      have eq : (hull acc r).start = acc.start := by simp [hull, head]
+      rw [List.foldl_cons, ih (hull acc r), eq]
+      intro item h
+      rw [eq]
+      exact starts item (by simp [h])
+  have lower : (hull incoming first).start ≤ first.start := by
+    simp only [hull]
+    split
+    · assumption
+    · exact Nat.le_refl _
+  rw [foldFixed rest (hull incoming first)]
+  · simp only [hull]
+    by_cases h : first.start < incoming.start
+    · have opposite : ¬ incoming.start ≤ first.start := Nat.not_le_of_lt h
+      rw [if_pos h, if_neg opposite]
+    · have opposite : incoming.start ≤ first.start := Nat.le_of_not_gt h
+      rw [if_neg h, if_pos opposite]
+  · intro r hr
+    exact Nat.le_trans lower (Nat.le_trans valid (Nat.le_of_lt (ordered r hr)))
+
 end Quic.RangesAdd
