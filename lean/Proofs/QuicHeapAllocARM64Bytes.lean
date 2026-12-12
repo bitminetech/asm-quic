@@ -77,4 +77,39 @@ theorem state_write32 {p : Buffers} (m : Memory) (w : Write) (valid : p.stateReg
   rw [write32_reference _ _ _ fits, ptr, BitVec.toNat_ofNat, Nat.mod_eq_of_lt value]
   rfl
 
+theorem state_write64_word {p : Buffers} (m : Memory) (offset word : Nat) (valid : p.stateRegion.Valid)
+    (fit : offset + 8 ≤ p.extent) (value : word < 2^64) :
+    bytes (m.write64 (p.state + BitVec.ofNat 64 offset) (BitVec.ofNat 64 word)) =
+      (relocate p ⟨offset, 8, word⟩).apply (bytes m) :=
+  @state_write64 p m ⟨offset, 8, word⟩ valid rfl fit value
+
+theorem state_write32_word {p : Buffers} (m : Memory) (offset word : Nat) (valid : p.stateRegion.Valid)
+    (fit : offset + 4 ≤ p.extent) (value : word < 2^32) :
+    bytes (m.write32 (p.state + BitVec.ofNat 64 offset) (BitVec.ofNat 32 word)) =
+      (relocate p ⟨offset, 4, word⟩).apply (bytes m) :=
+  @state_write32 p m ⟨offset, 4, word⟩ valid rfl fit value
+
+theorem write64_nat (m : Memory) (addr : Word) (word : Nat)
+    (fit : addr.toNat + 8 ≤ 2^64) :
+    bytes (m.write64 addr (BitVec.ofNat 64 word)) = (⟨addr.toNat, 8, word⟩ : Write).apply (bytes m) := by
+  rw [write64_reference _ _ _ fit]
+  funext q
+  dsimp only [Write.apply]
+  split
+  · rename_i loc
+    let j := q - addr.toNat
+    have jbound : j < 8 := by dsimp [j]; omega
+    have power : 2^(8*j) * 2^(64-8*j) = 2^64 := by rw [← Nat.pow_add]; congr 1; omega
+    have divides : 256 ∣ 2^(64 - 8*j) := by
+      refine ⟨2^(56-8*j), ?_⟩
+      change 2^(64-8*j) = 2^8 * 2^(56-8*j)
+      rw [← Nat.pow_add]
+      congr 1
+      omega
+    apply UInt8.toNat_inj.mp
+    have same : (word % 2^64 / 2^(8*j)) % 256 = (word / 2^(8*j)) % 256 := by
+      rw [← power, Nat.mod_mul_right_div_self, Nat.mod_mod_of_dvd _ divides]
+    simpa [EthLib.Base.ByteOrder.toLE, Vector.getD, jbound, j, Nat.shiftRight_eq_div_pow] using same
+  · rfl
+
 end Quic.HeapAlloc.ARM64

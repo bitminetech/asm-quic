@@ -73,8 +73,8 @@ theorem split_once {p : Buffers} {s : State}
       t.mem = splitMemory s ∧ HasImage p.entry t.mem ∧
       t.status = s.status ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
       reg t 9 = splitOrder s ∧ reg t 10 = splitSize s ∧
-      ∀ r : BitVec 5, r ≠ 9 → r ≠ 10 → r ≠ 15 → r ≠ 16 → r ≠ 17 →
-        reg t r = reg s r := by
+      (∀ r : BitVec 5, r ≠ 9 → r ≠ 10 → r ≠ 15 → r ≠ 16 → r ≠ 17 →
+        reg t r = reg s r) ∧ t.regs.read 31 = s.regs.read 31 := by
   let z33 := s
   let z34 := (z33.setPState (compareFlags (reg s 9) (reg s 11))).advancePC
   let z35 := z34.advancePC
@@ -248,7 +248,7 @@ theorem split_once {p : Buffers} {s : State}
       putReg_other _ _ _ _ (by decide : (10 : BitVec 5) ≠ 16),
       putReg_other _ _ _ _ (by decide : (10 : BitVec 5) ≠ 15),
       putReg_same _ _ _ (by decide : (10 : BitVec 5) ≠ 31)]
-  refine ⟨z46, ?_, rfl, rfl, image44, rfl, rfl, rfl, (r46 _).trans r41_9, (r46 _).trans r41_10, ?_⟩
+  refine ⟨z46, ?_, rfl, rfl, image44, rfl, rfl, rfl, (r46 _).trans r41_9, (r46 _).trans r41_10, ?_, rfl⟩
   · change Steps p.entry
       [plain p.entry 33, plain p.entry 34, plain p.entry 35, plain p.entry 36,
        plain p.entry 37, plain p.entry 38,
