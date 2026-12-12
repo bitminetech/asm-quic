@@ -38,7 +38,7 @@ structure LeafRAM (c : Invocation) where
     InitialFetchGranules (liveMap c s) s (address (ptoBase c) i)
       (Quic.PTOPeriodUncapped.RISCV64.halfword i)
       (Quic.PTOPeriodUncapped.RISCV64.highHalf (liveMap c s) (ptoBase c) i)
-  padding : ∀ s, Frame c s → mappedBytes (liveMap c s) (address (ptoBase c) 100) 2 = 0x1300
+  padding : ∀ s, Frame c s → mappedBytes (liveMap c s) (address (ptoBase c) 100) 2 = 0x0013
   packetSpace : scope (slot c 5) 8 (.Load .Data)
   connection : ∀ off ∈ recoveryOffsets, scope (c.conn + off) 8 (.Load .Data)
 

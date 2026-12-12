@@ -29,7 +29,7 @@ def EntryAt (l : Load .linuxRV) (s : BaselineState) : Prop :=
     s.call.base = l.base ∧ s.call.returnPC = l.returnPC ∧
     LoadedCall l (liveMap s.call s.machine).byteAt ∧
     LinkBytes s.call l.base (Linked.byteImage .linuxRV) ∧
-    LinkBytes s.call l.pto (Quic.PTOPeriodUncapped.RISCV64.bytes ++ [0,0x13])
+    LinkBytes s.call l.pto (Quic.PTOPeriodUncapped.RISCV64.bytes ++ [0x13,0])
 
 def Calls (l : Load .linuxRV) (s : BaselineState) (trace : List Registered.Event) (t : BaselineState) : Prop :=
   ptoBase s.call = l.pto ∧ continuation s.call = l.continuation ∧
