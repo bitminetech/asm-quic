@@ -190,6 +190,9 @@ handling the designated window and status disclosures.
 
 ### Development replay
 
+The [RV64 RAM-grant recheck](quic-cc-acked-rfc.md#rechecked-rv64-ram-grants)
+covers this historical three-argument body and the RFC-gated leaf.
+
 The independently sealed [17-file source roster](../../tests/verification/cc-acked-expected-sources.txt)
 at `fbac2c4b81f531c2304961458b9fa5633c5aee6c` has archive SHA-256
 `62d027d6cc42c82520ce6a4ee6dcdb95c2706105902744ebe5cb1bc9cafdc9a0`.

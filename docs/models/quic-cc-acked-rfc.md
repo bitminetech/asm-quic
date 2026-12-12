@@ -39,9 +39,11 @@ The fourth buffer is aligned and readable for eight bytes through return.
 All three read-only buffers may alias. The state view is exclusive and
 disjoint from all three inputs and the leaf and caller code. The x86-64
 return slot is readable and separate from state. RISC-V uses stable Linux
-user mappings and physical separation of the window from scoped inputs,
-code, and translation structures. The loader supplies immutable executable
-bytes under the registered slide and alignment. The premises cover the
+user mappings. Its protected physical footprint keeps code and translation
+structures stable and excludes the eight writable window bytes. Each load
+uses its own physical backing and compares that word with the entry snapshot.
+The window load and store use the same physical address. The loader
+supplies immutable executable bytes under the registered slide and alignment. The premises cover the
 initialized argument and return state. Establishing them in the enclosing
 ACK path and validating runtime loader mappings are caller and integration
 obligations.
@@ -78,7 +80,7 @@ has SHA-256 `ac19e8d91efc32d3e3188eb10478108b64323540f9858fbcdd2a166b11652ac4`.
 | ARM64 | 148 | `b13d0d66a1f8f5f8d3dd2dec4632e4f144004f2a3fd90930c159391c4002fbcf` |
 | RV64GC | 136 | `8d674e1fb555bc9c718efb7d4c6f246c151ca42368fe0967b3136d09e1a60a9e` |
 
-### Sealed Lean replay
+### Historical sealed Lean replay
 
 The independently sealed candidate-free source archive at
 `98c15d2d9cc28dd1367543b75a50442f6a6d9d31` has SHA-256
@@ -102,6 +104,38 @@ logs are under `quic_cc_acked_rfc/sealed-replay.gwS1ct`.
 | ARM64 | `fresh-arm64.log` | `db403e03c7cda8342cdecfce637140d5b59f0b2bab20e7a4a45ddbba7ff8f67b` |
 | RV64GC | `fresh-riscv64.log` | `497cf7c47f5df4c1cec39c1a458d190e8feff9ec02624e895cc8a387408149a0` |
 
+### Rechecked RV64 RAM grants
+
+Both RV64 expected-statement closures were independently sealed at
+`0e2819c2b9b5a9c1ec00847a705c8d921011650f`. The archive
+`trusted/cc-acked-rfc-ram-0e2819c/source.tar` has SHA-256
+`442709dbff538ac4d89ed6cdfa383b490235fbb81a52026669f5b3473f1c13c5`.
+The archive includes the original body and RFC gate requirements and both
+linked Linux Expected modules. The candidate was
+`e9fcb966d75d90c8d2631138b2841833843702c1`.
+
+The [body requirements](../../lean/Requirements/QuicCCAckedRISCV64.lean)
+and [gate requirements](../../lean/Requirements/QuicCCAckedRFCRISCV64.lean)
+supply entry-anchored fetch, load and store grants. The body preserves each
+load's physical word up to that load. The return instructions fetch after a
+committed window store. The checked
+[`quic_cc_acked.mutates_window`](../../lean/Proofs/QuicCCAckedRISCV64.lean)
+lemma shows that a committed update with a differing byte returns normally
+with that physical byte changed.
+
+The isolated Lean 4.29.1 replay checked the fetched body and gate
+`equal` statements and both linked `linux_equal` statements using the
+pinned `CheckScoped` checker. Each linked proof passed fresh kernel replay.
+The transitive axiom set consists of `propext`, `Quot.sound` and
+`Classical.choice`. The replay log `quic_cc_acked_rfc/ram-replay.YDkGV2/verified.log`
+has SHA-256 `7b1b978631a00f896f463eae8ab71787806b374f45917489acd12bbdc7e092e4`.
+The sealed model matched the RV64
+`84fe9a9` ELF image, including the original body's byte-identical suffix,
+and the registered instruction sites, call and continuation. The original
+body also matched the historical `f3862f3` ELF, including its
+decoded branches and registered incoming edge and continuation. Both
+comparisons checked executable backing and relocations.
+
 ### Focused vectors
 
 The [focused harness](../../tests/runner/cc_acked_linux.c) passed 216
@@ -122,3 +156,17 @@ exact build's `quic.o`. The native macOS ARM64 harness loaded the same
 The historical [three-argument baseline](quic-cc-acked.md) remains pinned
 to its recorded build. The four-argument registration is development
 evidence. Official CI and the final caller linkage have separate checks.
+
+The RAM-grant recheck reran the focused harness and integrated runner on
+Linux x86-64, Linux ARM64 and Linux RV64GC at `84fe9a9`. It also reran
+the original RV64 focused harness and integrated runner at `f3862f3`.
+The focused original RV64 harness passed 18 boundary cases with distinct
+and aliased inputs and 30,000 generated cases. The following logs are
+stored under `quic_cc_acked_rfc/`.
+
+| Profile | Recheck log | SHA-256 |
+| --- | --- | --- |
+| Linux x86-64 | `ram-x86_64-vectors.log` | `451f4dbc59e583633704e6e69344806fc80a75327976b59f074c74f27458d136` |
+| Linux ARM64 | `ram-arm64-vectors.log` | `758d978f9e4a3cc953acd03499333ea82caa120892053472417d7556264dcae0` |
+| Linux RV64GC | `ram-riscv64-vectors.log` | `79349531e1b4c0dcb69164c30b10ce8d4c910981c15cf0660dce9300347c3877` |
+| Original Linux RV64GC | `ram-riscv64-original-vectors-recheck.log` | `6dda6fca1389c0e8e7bba9be71f3628dfa7d48dcc3f8ecb30330ca5f0d87016b` |
