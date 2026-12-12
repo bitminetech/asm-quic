@@ -1424,6 +1424,17 @@ theorem add_imm (s : Cpu) (live : s.ms = none) (dst : GPR) (value : Val)
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
     Value.trunc, Value.writeView, Size.mask, qmask, Flags.addResult]
 
+theorem sub_imm (s : Cpu) (live : s.ms = none) (dst : GPR) (value : Val)
+    (width : Nat) :
+    step ⟨.bin .sub .q (.reg dst) (.imm value), width⟩ s =
+      {s with
+        regs := s.regs.set dst (s.regs.get dst - value)
+        flags := Flags.sub .q (s.regs.get dst) value s.flags
+        rip := s.rip + BitVec.ofNat 64 width} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
+    Value.trunc, Value.writeView, Size.mask, qmask, Flags.subResult]
+
 theorem jump_rel (s : Cpu) (live : s.ms = none) (disp : Val) (length : Nat) (target : Val)
     (addr : s.rip + BitVec.ofNat 64 length + disp = target) (canon : canonical target = true) :
     step ⟨.jmp (.rel disp), length⟩ s = {s with rip := target} := by
