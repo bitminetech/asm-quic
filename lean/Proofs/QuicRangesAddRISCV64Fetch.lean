@@ -133,6 +133,67 @@ theorem fetched_return (load : Load .linuxRV) (mapping : LinuxMapping) (s : RAMM
   · exact (read_put_other _ _ _ _ (by decide)).trans
       ((read_put_other _ _ _ _ (by decide)).trans (read_put_other _ _ _ _ (by decide)))
 
+set_option maxHeartbeats 8000000 in
+set_option maxRecDepth 100000 in
+/-- Each linked compressed status instruction writes a0 and advances to its return. -/
+theorem fetched_status (load : Load .linuxRV) (mapping : LinuxMapping) (s : RAMMachine) (off : Nat)
+    (site : off = 234 ∨ off = 238 ∨ off = 242)
+    (apart : atOffset load.actualEntry off ≠ continuation load)
+    (atPC : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (aligned : Sail.BitVec.access (atOffset load.actualEntry off) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (granted : InitialFetchGranules mapping s (atOffset load.actualEntry off)
+      (halfword off) (halfword (off + 2))) :
+    let pc := atOffset load.actualEntry off
+    let status : Address := if off = 234 then 0 else if off = 238 then 2 else 1
+    let t := put (put (put s .nextPC (pc + 2#64)) .x10 status) .PC (pc + 2#64)
+    ∃ obs, transition load s obs t ∧ obs.data = [] ∧
+      t.regs.get? .PC = some (atOffset load.actualEntry (off + 2)) ∧
+      t.regs.get? .x10 = some status := by
+  let pc := atOffset load.actualEntry off
+  let code : BitVec 6 := if off = 234 then 0 else if off = 238 then 2 else 1
+  let status : Address := if off = 234 then 0 else if off = 238 then 2 else 1
+  let stage := put s .nextPC (pc + 2#64)
+  let written := put stage .x10 status
+  let final := put written .PC (pc + 2#64)
+  let obs : Obs := ⟨⟨.fetch, pc, if pc.toNat % 4 = 0 then 4 else 2⟩, [], []⟩
+  have member : off ∈ offsets := by
+    rcases site with rfl | rfl | rfl <;> decide +kernel
+  have short : isRVC (halfword off) = true := by
+    rcases site with rfl | rfl | rfl <;> decide +kernel
+  have fetched := fetch_from_mapping pc (halfword off) (halfword (off + 2))
+    atPC aligned compressed ⟨granted.word, granted.low, granted.upper⟩
+  have rawFetch : (fetch ()).run s = .ok (.F_RVC (halfword off)) s := by
+    rwa [short, if_pos rfl] at fetched
+  have decoded := encoded_status_returns s off compressed (by
+    rcases site with rfl | rfl | rfl <;> decide)
+  have atStatus : (if off = 234 then statusInstruction 0 else if off = 238 then statusInstruction 2
+      else if off = 242 then statusInstruction 1 else returnInstruction) = statusInstruction code := by
+    rcases site with rfl | rfl | rfl <;> rfl
+  rw [atStatus] at decoded
+  have rawDecoded : (encdec_compressed_backwards (halfword off)).run s =
+      .ok (statusInstruction code) s := by
+    unfold encodedInstruction at decoded
+    rw [if_pos short, run_map] at decoded
+    cases h : (encdec_compressed_backwards (halfword off)).run s <;> simp_all
+  have effect : (execute (statusInstruction code)).run stage = .ok (.Retire_Success ()) written := by
+    rcases site with rfl | rfl | rfl <;> rfl
+  have writtenNext : written.regs.get? .nextPC = some (pc + 2#64) :=
+    (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
+  have retired : (retireFetched execute).run s = .ok true final :=
+    retire_compressed execute (halfword off) (statusInstruction code) pc (pc + 2#64) atPC
+      rawFetch rawDecoded effect writtenNext
+  have observed : (observe pc 2 (statusInstruction code)).run s = .ok obs s := by
+    rcases site with rfl | rfl | rfl <;> rfl
+  have next : pc + 2#64 = atOffset load.actualEntry (off + 2) := by
+    unfold pc atOffset
+    rw [BitVec.ofNat_add, BitVec.add_assoc]
+  refine ⟨obs, ⟨off, member, 2, statusInstruction code, apart, atPC, ?_, observed, retired⟩,
+    rfl, (read_put _ _ _).trans (congrArg some next), ?_⟩
+  · rw [fetch_encoded pc off atPC aligned compressed granted]
+    exact decoded
+  · exact (read_put_other _ _ _ _ (by decide)).trans (read_put _ _ _)
+
 theorem transition_terminal {load : Load .linuxRV} {s t : RAMMachine} {o : Obs}
     (done : s.regs.get? .PC = some (continuation load)) : ¬ transition load s o t := by
   rintro ⟨offset, _, _, _, apart, pc, _, _, _⟩
