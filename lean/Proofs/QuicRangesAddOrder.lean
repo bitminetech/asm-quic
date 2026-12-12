@@ -357,4 +357,28 @@ theorem fold_hull_start_of_first (incoming first : Interval) (rest : List Interv
   · intro r hr
     exact Nat.le_trans lower (Nat.le_trans valid (Nat.le_of_lt (ordered r hr)))
 
+/-- The upper endpoint fold projects to the strict upper-bound selection used by the leaf. -/
+theorem fold_hull_stop (incoming : Interval) (items : List Interval) :
+    (items.foldl hull incoming).stop =
+      (items.map (fun r => r.stop)).foldl (fun a b => if a < b then b else a) incoming.stop := by
+  induction items generalizing incoming with
+  | nil => rfl
+  | cons r tail ih =>
+    rw [List.foldl_cons, List.map_cons, List.foldl_cons, ih]
+    have same : (hull incoming r).stop =
+        (if incoming.stop < r.stop then r.stop else incoming.stop) := by
+      simp only [hull]
+      by_cases h : incoming.stop < r.stop
+      · have le : incoming.stop ≤ r.stop := Nat.le_of_lt h
+        rw [if_pos le, if_pos h]
+      · rw [if_neg h]
+        split
+        · rename_i le
+          apply BitVec.eq_of_toNat_eq
+          change incoming.stop.toNat ≤ r.stop.toNat at le
+          change ¬ incoming.stop.toNat < r.stop.toNat at h
+          omega
+        · rfl
+    rw [same]
+
 end Quic.RangesAdd
