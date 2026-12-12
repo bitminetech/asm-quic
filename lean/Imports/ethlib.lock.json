@@ -55,10 +55,11 @@
     },
     "EthLib/Serialization/Der.lean": {
       "original_sha256": "f7dfec3f817b48b5fdff81e78f46d53b52da31db992a0fd034e9cd65a7af3f28",
-      "sha256": "7f1cd85ff87857f771a91869f333a6c95e84c836c8622843ec48bd84a6c85760",
+      "sha256": "17ecdf2198b982a11a6e309c8df836cf6f707132d6a53ffc4e7bdedafbbc14c9",
       "names": [
         "EthLib.Serialization.Der.Error",
-        "EthLib.Serialization.Der.ecdsaInteger"
+        "EthLib.Serialization.Der.ecdsaInteger",
+        "EthLib.Serialization.Der.encodeEcdsaSignature"
       ]
     },
     "EthLib/Networking/Libp2p/Tls.lean": {

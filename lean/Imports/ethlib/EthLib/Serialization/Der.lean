@@ -41,4 +41,11 @@ def ecdsaInteger (n : Nat) : List UInt8 :=
   -- The identifier 0x02, then the short form length (§8.1.3.4), since there are at most 33 octets.
   [0x02, UInt8.ofNat bytes.length] ++ bytes
 
+/-- The DER SEQUENCE of the two ECDSA scalars r and s. -/
+def encodeEcdsaSignature (r s : Nat) : ByteArray :=
+  -- RFC 3279 §2.2.3: `Ecdsa-Sig-Value ::= SEQUENCE { r INTEGER, s INTEGER }`.
+  let integers := ecdsaInteger r ++ ecdsaInteger s
+  -- The identifier 0x30, then the short form length, since the two INTEGERs take at most 70 octets.
+  ⟨([0x30, UInt8.ofNat integers.length] ++ integers).toArray⟩
+
 end EthLib.Serialization.Der
