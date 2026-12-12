@@ -78,13 +78,32 @@ private theorem last {base : Address} {s t : State}
   rw [← execution]
   exact Scoped.retWord index code running pc decoded
 
+open Quic.Put24.Contract (Event)
+
+private def extentObservation (base : Address) (k : Nat) (reads : List Event := []) : Observation :=
+  let pc := base + BitVec.ofNat 64 k
+  ⟨pc, [⟨.fetch,pc,4⟩], reads, []⟩
+
+def shortOutputTrace (base extent : Address) : List Observation :=
+  [extentObservation base 0 [⟨.read,extent + 8,8⟩],
+    extentObservation base 4, extentObservation base 8,
+    extentObservation base 376, extentObservation base 380]
+
+def shortConfigTrace (base extent : Address) : List Observation :=
+  [extentObservation base 0 [⟨.read,extent + 8,8⟩],
+    extentObservation base 4, extentObservation base 8,
+    extentObservation base 12 [⟨.read,extent,8⟩],
+    extentObservation base 16, extentObservation base 20,
+    extentObservation base 384, extentObservation base 388]
+
 /-- The insufficient-layout branch completes with the caller's continuation,
 without touching config data or writing memory. -/
 theorem small_execution_scoped {os : OS} {load : Load os.profile} {s : State}
     (h : Entry os load s) (small : (key os load s).outputExtent < resultSize) :
     ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length = 5 ∧
       t.mem = s.mem ∧ configPtr t = 1 ∧ t.pc = load.actualCall + 4 ∧
-      ExtentReadsOnly s trace ∧ NoWrites trace := by
+      ExtentReadsOnly s trace ∧ NoWrites trace ∧
+      trace = shortOutputTrace load.actualEntry (extentPtr s) := by
   let base := load.actualEntry
   let value := s.mem.read64 (extentPtr s + 8)
   have rd : s.mem.canRead (extentPtr s + 8) 8 = true := by
@@ -147,7 +166,11 @@ theorem small_execution_scoped {os : OS} {load : Load os.profile} {s : State}
       rw [data]
       exact ⟨rfl,Or.inr rfl,rfl⟩
     all_goals cases data
-  refine ⟨trace, t, ?_, rfl, rfl, status, returned, reads, noStores⟩
+  have traceExact : trace = shortOutputTrace load.actualEntry (extentPtr s) := by
+    simp only [trace, shortOutputTrace, extentObservation, observe, h.pc, pa, pb, pd, base,
+      extentPtr, BitVec.ofNat_eq_ofNat, BitVec.add_zero]
+    rfl
+  refine ⟨trace, t, ?_, rfl, rfl, status, returned, reads, noStores, traceExact⟩
   refine next ⟨0, by decide⟩ h.code h.running ?_ (by decide +kernel) (by intro r; simp) e0 ?_
   · simpa [base] using h.pc
   refine next ⟨1, by decide⟩ h.code h.running pa (by decide +kernel) (by intro r; simp) e1 ?_
@@ -163,7 +186,8 @@ theorem short_config_execution_scoped {os : OS} {load : Load os.profile} {s : St
     (small : (key os load s).configExtent < configPrefix) :
     ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length = 8 ∧
       t.mem = s.mem ∧ configPtr t = 6 ∧ t.pc = load.actualCall + 4 ∧
-      ExtentReadsOnly s trace ∧ NoWrites trace := by
+      ExtentReadsOnly s trace ∧ NoWrites trace ∧
+      trace = shortConfigTrace load.actualEntry (extentPtr s) := by
   let base := load.actualEntry
   let outValue := s.mem.read64 (extentPtr s + 8)
   let inValue := s.mem.read64 (extentPtr s)
@@ -269,7 +293,14 @@ theorem short_config_execution_scoped {os : OS} {load : Load os.profile} {s : St
           State.readReg64, RegFile.write, RegFile.read]
       exact ⟨rfl,Or.inl ((BitVec.add_zero _).trans same),rfl⟩
     all_goals cases data
-  refine ⟨trace, t, ?_, rfl, rfl, status, returned, reads, noStores⟩
+  have traceExact : trace = shortConfigTrace load.actualEntry (extentPtr s) := by
+    have same : c.readReg64 (.gpr 1) = extentPtr s := by
+      simp [c, b, a, extentPtr, State.advancePC, State.setPC, State.setPState, State.writeReg64,
+        State.readReg64, RegFile.write, RegFile.read]
+    simp only [trace, shortConfigTrace, extentObservation, observe, h.pc, pa, pb, pc, pd, pe, pg, base,
+      same, BitVec.ofNat_eq_ofNat, BitVec.add_zero]
+    rfl
+  refine ⟨trace, t, ?_, rfl, rfl, status, returned, reads, noStores, traceExact⟩
   refine next ⟨0, by decide⟩ h.code h.running ?_ (by decide +kernel) (by intro r; simp) e0 ?_
   · simpa [base] using h.pc
   refine next ⟨1, by decide⟩ h.code h.running pa (by decide +kernel) (by intro r; simp) e1 ?_

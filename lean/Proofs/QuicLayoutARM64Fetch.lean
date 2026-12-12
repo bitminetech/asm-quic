@@ -119,13 +119,14 @@ inductive Scoped (base : Address) : State → List Observation → State → Pro
       (index : Fin words.length)
       (pc : m.pc = base + BitVec.ofNat 64 (4 * index.val))
       (running : m.status = .Running)
+      (decoded : decode words[index.val] = some (.ret (.gpr 30)))
       (fetch : (program base).fetchMem m.mem m.pc = some (.ret (.gpr 30))) :
       Scoped base s (path ++ [observe m (.ret (.gpr 30))]) (m.setPC (m.readReg64 (.gpr 30)))
 
 theorem Scoped.fetched {base : Address} {s t : State} {trace} (run : Scoped base s trace t) :
     Fetched (program base) s trace t := by
   cases run with
-  | returned pre _ _ live fetch => exact pre.thenReturn (Fetched.ret live fetch)
+  | returned pre _ _ live _ fetch => exact pre.thenReturn (Fetched.ret live fetch)
 
 theorem Scoped.retWord {base : Address} {s : State} (index : Fin words.length)
     (code : HasImage base s.mem) (running : s.status = .Running)
@@ -134,20 +135,20 @@ theorem Scoped.retWord {base : Address} {s : State} (index : Fin words.length)
     Scoped base s [observe s (.ret (.gpr 30))] (s.setPC (s.readReg64 (.gpr 30))) := by
   have fetch := fetchAt code index
   rw [← pc, decoded] at fetch
-  exact Scoped.returned (BeforeReturn.nil s) index pc running fetch
+  exact Scoped.returned (BeforeReturn.nil s) index pc running decoded fetch
 
 theorem BeforeReturn.thenScoped {base : Address} {s t u : State} {xs ys}
     (first : BeforeReturn (program base) s xs t) (suffix : Scoped base t ys u) :
     Scoped base s (xs ++ ys) u := by
   cases suffix with
-  | returned pre index pc running fetch =>
+  | returned pre index pc running decoded fetch =>
     rw [← List.append_assoc]
-    exact Scoped.returned (first.join pre) index pc running fetch
+    exact Scoped.returned (first.join pre) index pc running decoded fetch
 
 theorem Scoped.abi {base : Address} {s t : State} {trace} (run : Scoped base s trace t) :
     Frame s t ∧ t.pc = s.readReg64 (.gpr 30) ∧ t.status = .Running := by
   cases run with
-  | returned pre _ _ live _ =>
+  | returned pre _ _ live _ _ =>
     have saved := pre.frame
     refine ⟨saved.trans ⟨rfl, fun _ _ => rfl⟩, ?_, live⟩
     exact saved.protectedRegs 30 (by decide)
@@ -202,7 +203,7 @@ theorem BeforeReturn.fetchFootprint {prog : Program} {s t : State} {xs}
 theorem Scoped.fetchFootprint {base : Address} {s t : State} {trace} (run : Scoped base s trace t)
     (region : (Region.mk base armImage.length).Valid) : FetchFootprint base trace := by
   cases run with
-  | returned pre k pc _ _ =>
+  | returned pre k pc _ _ _ =>
     intro o member
     rcases List.mem_append.mp member with more | last
     · exact pre.fetchFootprint region o more
@@ -276,6 +277,46 @@ private theorem progresses {prog : Program} {s : State} {i : Instr} {k : Fin wor
       rw [branch, pc, BitVec.ofNat_add, ← BitVec.add_assoc, restored]
     rw [successor, offsetNat _ region branchBounds, pcNat]
     omega
+
+theorem siteIndex {base : Address} {k j : Fin words.length}
+    (region : (Region.mk base armImage.length).Valid)
+    (same : base + BitVec.ofNat 64 (4 * k.val) = base + BitVec.ofNat 64 (4 * j.val)) :
+    k = j := by
+  have n := congrArg BitVec.toNat same
+  have size : armImage.length = 392 := by decide
+  have bound : words.length = 98 := by decide
+  have insideK := k.isLt
+  have insideJ := j.isLt
+  rw [offsetNat _ region (by omega), offsetNat _ region (by omega)] at n
+  exact Fin.ext (by omega)
+
+theorem successorIndex {prog : Program} {s : State} {i : Instr} {k j : Fin words.length}
+    (region : (Region.mk prog.base armImage.length).Valid)
+    (pc : s.pc = prog.base + BitVec.ofNat 64 (4 * k.val))
+    (decoded : decode words[k.val] = some i) (ordinary : ∀ r, i ≠ .ret r)
+    (live : (prog.evalInst i s).status = .Running)
+    (next : (prog.evalInst i s).pc = prog.base + BitVec.ofNat 64 (4 * j.val)) :
+    j.val = k.val + 1 ∨ j.val = k.val + (branchOffset i).toNat / 4 := by
+  have ⟨positive, branchBounds, forwardBounds⟩ := nextOffset k i decoded ordinary
+  have effect := ordinaryEffect prog i s (decodedFrame decoded) ordinary
+  have width : words.length = 98 := by decide
+  have bytes : armImage.length = 392 := by decide
+  have bound := j.isLt
+  have nextNat : (prog.evalInst i s).pc.toNat = prog.base.toNat + 4 * j.val := by
+    rw [next, offsetNat _ region (by omega)]
+  rcases effect.control live with advance | branch
+  · have successor : (prog.evalInst i s).pc = prog.base + BitVec.ofNat 64 (4 * k.val + 4) := by
+      rw [advance, pc, BitVec.ofNat_add, ← BitVec.add_assoc]
+      rfl
+    rw [successor, offsetNat _ region forwardBounds] at nextNat
+    exact Or.inl (by omega)
+  · have restore : BitVec.ofNat 64 (branchOffset i).toNat = branchOffset i := by
+      simp only [BitVec.ofNat_toNat, BitVec.setWidth_eq]
+    have successor : (prog.evalInst i s).pc =
+        prog.base + BitVec.ofNat 64 (4 * k.val + (branchOffset i).toNat) := by
+      rw [branch, pc, BitVec.ofNat_add, ← BitVec.add_assoc, restore]
+    rw [successor, offsetNat _ region branchBounds] at nextNat
+    exact Or.inr (by omega)
 
 theorem BeforeReturn.entryRunning {prog : Program} {s t : State} {xs}
     (path : BeforeReturn prog s xs t) (last : t.status = .Running) : s.status = .Running := by
@@ -369,7 +410,7 @@ private theorem ports_at {k : Fin words.length} {i : Instr}
   have hit := List.all_eq_true.mp checkedPorts k (by simp)
   simpa only [decoded, Option.map_some, Option.getD_some] using hit
 
-private theorem portRegister {k : Fin words.length} {i : Instr} (inside : k.val < 78)
+theorem portRegister {k : Fin words.length} {i : Instr} (inside : k.val < 78)
     (decoded : decode words[k.val] = some i) :
     Reg.gpr 0 ≠ destination i ∧ Reg.gpr 1 ≠ destination i := by
   have checked := ports_at decoded
@@ -400,7 +441,19 @@ private theorem registersBeforeRead {prog : Program} {s t : State} {xs}
     path.regPreserved live region (.gpr 1)
       (fun j _ _ earlier decoded => (portRegister (within j earlier) decoded).2)⟩
 
-private theorem readPort {k : Fin words.length} {i : Instr} {u : State} {e : Event}
+theorem readPortCheck {k : Fin words.length} {w : Width} {signed : Bool}
+    {d b : BitVec 5} {off : Address}
+    (decoded : decode words[k.val] = some (.ldr w .X64 signed (.gpr d) (.Offset (.gpr b) off))) :
+    k.val < 78 ∧
+      ((b = 0 ∧ off.toNat ∈ Registered.configOffsets) ∨ (b = 1 ∧ (off = 0 ∨ off = 8))) := by
+  have h := ports_at decoded
+  rw [checkPorts, Bool.and_eq_true] at h
+  have data := h.2
+  change (decide (k.val < 78) &&
+    ((b == 0 && Registered.configOffsets.contains off.toNat) || (b == 1 && (off == 0 || off == 8)))) = true at data
+  simpa only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem, decide_eq_true_eq] using data
+
+theorem readPort {k : Fin words.length} {i : Instr} {u : State} {e : Event}
     (decoded : decode words[k.val] = some i) (member : e ∈ (observe u i).reads) :
     ∃ (b : BitVec 5) (off : Address), e = (⟨.read, u.readReg64 (.gpr b) + off, 8⟩ : Event) ∧
       k.val < 78 ∧
@@ -414,21 +467,14 @@ private theorem readPort {k : Fin words.length} {i : Instr} {u : State} {e : Eve
     cases src
     all_goals try (change e ∈ ([] : List Event) at member; cases member)
     rename_i b
-    have h := ports_at decoded
-    rw [checkPorts, Bool.and_eq_true] at h
-    have data := h.2
-    change (decide (k.val < 78) &&
-      ((b == 0 && Registered.configOffsets.contains off.toNat) || (b == 1 && (off == 0 || off == 8)))) = true at data
+    obtain ⟨early, ports⟩ := readPortCheck decoded
     simp only [observe, List.mem_singleton] at member
-    rw [Bool.and_eq_true] at data
-    refine ⟨b,off,member,of_decide_eq_true data.1,?_⟩
-    simpa only [Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq, List.contains_iff_mem] using
-      data.2
+    exact ⟨b,off,member,early,ports⟩
 
 theorem Scoped.readPorts {base : Address} {s t : State} {trace} (run : Scoped base s trace t)
     (region : (Region.mk base armImage.length).Valid) : ReadPorts s trace := by
   cases run with
-  | returned first _ _ _ _ =>
+  | returned first _ _ _ _ _ =>
     intro o member e data
     rcases List.mem_append.mp member with pre | tail
     · obtain ⟨u,i,k,ys,path,live,pc,decoded,rfl⟩ := first.observeMember o pre
@@ -531,7 +577,7 @@ theorem Scoped.afterFirstStore {base : Address} {s t : State} {trace}
     (region : (Region.mk base armImage.length).Valid) :
     WritePorts (s.readReg64 (.gpr 3)) trace := by
   cases run with
-  | returned first _ _ _ _ =>
+  | returned first _ _ _ _ _ =>
     intro o member e data
     rcases List.mem_append.mp member with pre | tail
     · obtain ⟨u,i,k,ys,path,live,pc,decoded,rfl⟩ := first.observeMember o pre

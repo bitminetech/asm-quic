@@ -1,5 +1,6 @@
 import Proofs.QuicLayoutARM64Validate
 import Proofs.QuicLayoutARM64Publish
+import Proofs.QuicLayoutARM64Trace
 
 namespace Quic.Layout.ARM64
 
@@ -501,7 +502,7 @@ private theorem replayScoped (os : OS) (load : Load os.profile) (s : State) (ent
   let k := key os load s
   have scope : words.length = 98 := by decide
   by_cases small : k.outputExtent < resultSize
-  · obtain ⟨trace,t,run,len,mem,err,_,reads,writes⟩ := small_execution_scoped entry small
+  · obtain ⟨trace,t,run,len,mem,err,_,reads,writes,_⟩ := small_execution_scoped entry small
     have ref : (registered os).reference load s = .small := by
       change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
       unfold evaluate
@@ -515,7 +516,7 @@ private theorem replayScoped (os : OS) (load : Load os.profile) (s : State) (ent
       exact mem
   have room : resultSize ≤ k.outputExtent := Nat.not_lt.mp small
   by_cases short : k.configExtent < configPrefix
-  · obtain ⟨trace,t,run,len,mem,err,_,reads,writes⟩ := short_config_execution_scoped entry room short
+  · obtain ⟨trace,t,run,len,mem,err,_,reads,writes,_⟩ := short_config_execution_scoped entry room short
     have ref : (registered os).reference load s = .invalid := by
       change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
       unfold evaluate
@@ -876,5 +877,105 @@ theorem replayFootprint (os : OS) :
   intro e seen
   obtain ⟨kind, port⟩ := reads o member e seen
   exact ⟨kind, port.elim Or.inl (fun extent => Or.inr (Or.inl extent))⟩
+
+theorem replayPublicTrace (os : OS) : (registered os).publicTrace := by
+  intro load s t trace other final observations entry otherEntry traceEq execution otherExecution
+  have resultExtent : (key os load s).outputExtent = (key os load other).outputExtent :=
+    congrArg Public.outputExtent traceEq
+  have configExtent : (key os load s).configExtent = (key os load other).configExtent :=
+    congrArg Public.configExtent traceEq
+  have address : extentPtr s = extentPtr other := congrArg Public.extentBase traceEq
+  by_cases shortOut : (key os load s).outputExtent < resultSize
+  · have otherShort : (key os load other).outputExtent < resultSize := by
+      rwa [← resultExtent]
+    obtain ⟨_,_,first,_,_,_,_,_,_,firstTrace⟩ := small_execution_scoped entry shortOut
+    obtain ⟨_,_,second,_,_,_,_,_,_,secondTrace⟩ := small_execution_scoped otherEntry otherShort
+    obtain ⟨rfl,_⟩ := fetched_deterministic execution first.fetched
+    obtain ⟨rfl,_⟩ := fetched_deterministic otherExecution second.fetched
+    rw [firstTrace, secondTrace, address]
+  · have room := Nat.not_lt.mp shortOut
+    have otherRoom : resultSize ≤ (key os load other).outputExtent := by
+      rwa [← resultExtent]
+    by_cases shortIn : (key os load s).configExtent < configPrefix
+    · have otherShort : (key os load other).configExtent < configPrefix := by
+        rwa [← configExtent]
+      obtain ⟨_,_,first,_,_,_,_,_,_,firstTrace⟩ := short_config_execution_scoped entry room shortIn
+      obtain ⟨_,_,second,_,_,_,_,_,_,secondTrace⟩ :=
+        short_config_execution_scoped otherEntry otherRoom otherShort
+      obtain ⟨rfl,_⟩ := fetched_deterministic execution first.fetched
+      obtain ⟨rfl,_⟩ := fetched_deterministic otherExecution second.fetched
+      rw [firstTrace, secondTrace, address]
+    · obtain ⟨_,_,first,_⟩ := replayScoped os load s entry
+      obtain ⟨_,_,second,_⟩ := replayScoped os load other otherEntry
+      obtain ⟨rfl,_⟩ := fetched_deterministic execution first.fetched
+      obtain ⟨rfl,_⟩ := fetched_deterministic otherExecution second.fetched
+      exact scopedTraceLong entry otherEntry traceEq room (Nat.not_lt.mp shortIn) first second
+
+theorem equal (os : OS) : Quic.Baseline.Equal (registered os).Requirements := by
+  have output : (registered os).All fun load s _ t =>
+      (registered os).output load s t ((registered os).reference load s) :=
+    fun load s trace t entry run => replayOutput os load s t trace entry run
+  have existsRun : ∀ load s, (registered os).admitted load s →
+      ∃ trace t, (registered os).fetched load s trace t := by
+    intro load s entry
+    obtain ⟨trace,t,run,_⟩ := replayReference os load s entry
+    exact ⟨trace,t,run⟩
+  have execution := And.intro existsRun (replayBound os)
+  have abi := replayABI os
+  have allowed := replayAllowedReads os
+  have footprints := replayFootprint os
+  have traceEq := replayPublicTrace os
+  have rollback := replayRollback os
+  have interaction : (registered os).All fun load s trace t =>
+      (registered os).allowedReads load s trace ∧ (registered os).returned load s t :=
+    fun load s trace t entry run =>
+      ⟨allowed load s trace t entry run, abi load s trace t entry run⟩
+  have disclosure : (registered os).All fun load s trace t =>
+      (registered os).allowedReads load s trace ∧
+      (registered os).output load s t ((registered os).reference load s) ∧
+      (registered os).statusWord t = some (BitVec.ofNat 64 (status ((registered os).reference load s))) :=
+    fun load s trace t entry run =>
+      ⟨allowed load s trace t entry run, output load s trace t entry run, replayStatus os load s trace t entry run⟩
+  have timing : ∀ timing env load s t trace other final observations,
+      (registered os).admitted load s → (registered os).admitted load other →
+      (registered os).publicKey load s = (registered os).publicKey load other →
+      (registered os).fetched load s trace t → (registered os).fetched load other observations final →
+      timed timing env trace = timed timing env observations := by
+    intro timing env load s t trace other final observations entry otherEntry same run otherRun
+    rw [traceEq load s t trace other final observations entry otherEntry same run otherRun]
+  exact
+    { referenceStatus := replayStatus os
+      sufficientCapacity := replayCapacity os
+      referenceOutput := output
+      priorContentsIndependent := ⟨traceEq,allowed⟩
+      rollback := rollback
+      commitPropagation := output
+      memoryBounds := footprints
+      resourceOwnership := ⟨footprints,interaction⟩
+      lifetime := ⟨execution,interaction⟩
+      noBorrowedPendingAccess := interaction
+      cancellationSafety := interaction
+      noDoubleRelease := interaction
+      transferredObligations := interaction
+      calleePreconditions := interaction
+      callingConvention := ⟨replayLoading os,abi⟩
+      concurrency := ⟨footprints,interaction⟩
+      memoryOrdering := interaction
+      terminationAndBounds := execution
+      progressAssumptions := ⟨execution,interaction⟩
+      confidentialityClassification := disclosure
+      publicControlAndAddresses := traceEq
+      callerConfidentialityObligations := traceEq
+      timingModel := timing
+      permittedDisclosure := disclosure
+      otherTimingClaims := timing
+      interactionReference := interaction
+      effectPaths := ⟨rollback,interaction⟩
+      queuedOwnership := interaction
+      integrationClaims := interaction }
+
+theorem linux_equal : LinuxExpected := equal .linux
+theorem windows_equal : WindowsExpected := equal .windows
+theorem macos_equal : MacosExpected := equal .macos
 
 end Quic.Layout.ARM64
