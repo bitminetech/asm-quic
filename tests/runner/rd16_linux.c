@@ -2,7 +2,7 @@
 typedef unsigned long long u64;
 extern u64 quic_rd16(const unsigned char *, const u64 *, u64 *);
 extern u64 quic_alpn_libp2p(const unsigned char *, const unsigned char *);
-extern u64 quic_sigalgs_ok(const unsigned char *, const unsigned char *);
+extern u64 quic_sigalgs_ok(const unsigned char *, const u64 *, u64 *);
 
 int run(void) {
     const u64 sentinel = 0xa5a5a5a5a5a5a5a5ULL;
@@ -31,12 +31,17 @@ int run(void) {
             if (quic_alpn_libp2p(wire, wire + n) != (n == sizeof(alpn))) return 4;
         }
         for (unsigned i = 0; i < sizeof(sigalgs); ++i) wire[i] = sigalgs[i];
-        for (unsigned n = 0; n <= sizeof(sigalgs); ++n) {
-            if (quic_sigalgs_ok(wire, wire + n) != (n == sizeof(sigalgs))) return 5;
+        for (u64 n = 0; n <= sizeof(sigalgs); ++n) {
+            u64 found = sentinel;
+            if (quic_sigalgs_ok(wire, &n, &found) != 0 || found != (n == sizeof(sigalgs))) return 5;
         }
         // A correctly sized vector ending with an incomplete scheme is rejected.
         wire[1] = 3;
-        if (quic_sigalgs_ok(wire, wire + 5) != 0) return 6;
+        wire[2] = 4;
+        wire[3] = 3;
+        const u64 odd_length = 5;
+        u64 found = sentinel;
+        if (quic_sigalgs_ok(wire, &odd_length, &found) != 0 || found != 0) return 6;
     }
     return 0;
 }

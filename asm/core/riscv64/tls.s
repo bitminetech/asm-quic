@@ -1419,27 +1419,37 @@ LOCAL_FUNCTION quic_alpn_libp2p
 9:  LEAVE   32, 32
 END_FUNCTION quic_alpn_libp2p
 
-/*
- * quic_sigalgs_ok(p, end) -> 1 when the signature_algorithms extension data at
- * p lists ecdsa_secp256r1_sha256, the scheme we sign with; else 0.
- */
+/* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
 LOCAL_FUNCTION quic_sigalgs_ok
-    ENTER   0, 32
-    mv      s2, a1
-    TLS_RD16 8f
-    add     t0, a0, a1
-    bne     t0, s2, 8f
-    mv      s1, a0
-1:  mv      a0, s1
-    mv      a1, s2
-    TLS_RD16 8f
-    mv      s1, a0
-    li      t0, 0x0403
-    bne     a1, t0, 1b
-    li      a0, 1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   0, 32
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a1)
+    li      a7, 0
+    li      a4, 4
+    bltu    a3, a4, 8f
+    li      a4, 65535
+    bltu    a4, a3, 8f
+    andi    a4, a3, 1
+    bnez    a4, 8f
+    lbu     a4, 0(a0)
+    lbu     a5, 1(a0)
+    slli    a4, a4, 8
+    or      a4, a4, a5
+    addi    a3, a3, -2
+    bne     a3, a4, 8f
+1:  addi    a0, a0, 2
+    lbu     a4, 0(a0)
+    lbu     a5, 1(a0)
+    li      a6, 4
+    bne     a4, a6, 2f
+    li      a6, 3
+    beq     a5, a6, 7f
+2:  addi    a3, a3, -2
+    bnez    a3, 1b
+    j       8f
+7:  li      a7, 1
+8:  sd      a7, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION quic_sigalgs_ok
 
 /*
@@ -1470,8 +1480,12 @@ LOCAL_FUNCTION quic_on_cr
     mv      s3, s7
     li      t0, 0x000D
     bne     s6, t0, 1b
-    mv      a1, s7
+    sub     t0, s7, a0
+    sd      t0, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_sigalgs_ok
+    ld      a0, (FL + 8)(sp)
     or      s5, s5, a0
     j       1b
 5:  beqz    s5, 82f
@@ -1896,8 +1910,12 @@ LOCAL_FUNCTION quic_on_client_hello
     ori     s5, s5, 128
 72: mv      a0, t1
     j       7b
-34: mv      a1, s3                          # signature_algorithms
+34: sub     t0, s3, a0                     # signature_algorithms
+    sd      t0, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_sigalgs_ok
+    ld      a0, (FL + 8)(sp)
     beqz    a0, 3b
     ori     s5, s5, 4
     j       3b

@@ -27,7 +27,7 @@ READERS = {
     "quic_rd24": (IMAGE_SIZES, {"quic_on_cert": 2}),
     "quic_rd16": ({"x86_64": 30, "arm64": 44, "riscv64": 30}, {
         "quic_on_server_hello": 9, "quic_on_ee": 3, "quic_alpn_libp2p": 1,
-        "quic_sigalgs_ok": 2, "quic_on_cr": 3, "quic_on_cert": 1,
+        "quic_on_cr": 3, "quic_on_cert": 1,
         "quic_on_cv": 2, "quic_on_client_hello": 12,
     }),
     "quic_rd8": ({"x86_64": 21, "arm64": 36, "riscv64": 22}, {

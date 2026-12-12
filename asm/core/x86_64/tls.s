@@ -1459,28 +1459,38 @@ LOCAL_FUNCTION quic_alpn_libp2p
 9:  LEAVE   32, 48
 END_FUNCTION quic_alpn_libp2p
 
-/*
- * quic_sigalgs_ok(p, end) -> 1 when the signature_algorithms extension data at
- * p lists ecdsa_secp256r1_sha256, the scheme we sign with; else 0.
- */
+/* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
 LOCAL_FUNCTION quic_sigalgs_ok
-    ENTER   0, 48
-    mov     %rsi, %r13
-    TLS_RD16 8f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %r8
+    xor     %eax, %eax
+    cmp     $4, %r8
+    jb      8f
+    cmp     $65535, %r8
+    ja      8f
+    test    $1, %r8
+    jnz     8f
+    movzbl  (%rdi), %ecx
+    movzbl  1(%rdi), %esi
+    shl     $8, %ecx
+    or      %esi, %ecx
+    sub     $2, %r8
+    cmp     %r8, %rcx
     jne     8f
-    mov     %rax, %r12
-1:  mov     %r12, %rdi
-    mov     %r13, %rsi
-    TLS_RD16 8f
-    mov     %rax, %r12
-    cmp     $0x0403, %rdx
-    jne     1b
-    mov     $1, %eax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   0, 48
+1:  add     $2, %rdi
+    movzbl  (%rdi), %ecx
+    movzbl  1(%rdi), %esi
+    cmp     $4, %ecx
+    jne     2f
+    cmp     $3, %esi
+    je      7f
+2:  sub     $2, %r8
+    jnz     1b
+    jmp     8f
+7:  mov     $1, %eax
+8:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_sigalgs_ok
 
 /*
@@ -1518,8 +1528,12 @@ LOCAL_FUNCTION quic_on_cr
     cmpq    $0x000D, X24(%rsp)
     jne     1b
     mov     %rax, %rdi
-    mov     %rcx, %rsi
+    sub     %rax, %rcx
+    mov     %rcx, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_sigalgs_ok
+    mov     40(%rsp), %rax
     or      %rax, X23(%rsp)
     jmp     1b
 5:  cmpq    $0, X23(%rsp)
@@ -1992,8 +2006,13 @@ LOCAL_FUNCTION quic_on_client_hello
 72: mov     %rcx, %rax
     jmp     7b
 34: mov     %rax, %rdi                      /* signature_algorithms */
-    mov     %r12, %rsi
+    mov     %r12, %rcx
+    sub     %rax, %rcx
+    mov     %rcx, 32(%rsp)
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
     call    quic_sigalgs_ok
+    mov     40(%rsp), %rax
     test    %rax, %rax
     jz      3b
     orq     $4, X23(%rsp)

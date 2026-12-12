@@ -1426,28 +1426,38 @@ LOCAL_FUNCTION quic_alpn_libp2p
 9:  LEAVE   32, 32
 END_FUNCTION quic_alpn_libp2p
 
-/*
- * quic_sigalgs_ok(p, end) -> 1 when the signature_algorithms extension data at
- * p lists ecdsa_secp256r1_sha256, the scheme we sign with; else 0.
- */
+/* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
 LOCAL_FUNCTION quic_sigalgs_ok
-    ENTER   0, 32
-    mov     x20, x1
-    TLS_RD16 8f
-    add     x9, x0, x1
-    cmp     x9, x20
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    mov     x7, #0
+    cmp     x3, #4
+    b.lo    8f
+    mov     x4, #65535
+    cmp     x3, x4
+    b.hi    8f
+    tbnz    x3, #0, 8f
+    ldrb    w4, [x0]
+    ldrb    w5, [x0, #1]
+    lsl     x4, x4, #8
+    orr     x4, x4, x5
+    sub     x3, x3, #2
+    cmp     x3, x4
     b.ne    8f
-    mov     x19, x0
-1:  mov     x0, x19
-    mov     x1, x20
-    TLS_RD16 8f
-    mov     x19, x0
-    cmp     x1, #0x0403
+1:  add     x0, x0, #2
+    ldrb    w4, [x0]
+    ldrb    w5, [x0, #1]
+    cmp     x4, #4
+    b.ne    2f
+    cmp     x5, #3
+    b.eq    7f
+2:  subs    x3, x3, #2
     b.ne    1b
-    mov     x0, #1
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   0, 32
+    b       8f
+7:  mov     x7, #1
+8:  str     x7, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_sigalgs_ok
 
 /*
@@ -1481,8 +1491,12 @@ LOCAL_FUNCTION quic_on_cr
     mov     x21, x25
     cmp     x24, #0x000D
     b.ne    1b
-    mov     x1, x25
+    sub     x9, x25, x0
+    str     x9, [sp]
+    mov     x1, sp
+    add     x2, sp, #8
     bl      quic_sigalgs_ok
+    ldr     x0, [sp, #8]
     orr     x23, x23, x0
     b       1b
 5:  cbz     x23, 82f
@@ -1927,8 +1941,12 @@ LOCAL_FUNCTION quic_on_client_hello
     orr     x23, x23, #128
 72: mov     x0, x10
     b       7b
-34: mov     x1, x21                         /* signature_algorithms */
+34: sub     x9, x21, x0                    /* signature_algorithms */
+    str     x9, [sp]
+    mov     x1, sp
+    add     x2, sp, #8
     bl      quic_sigalgs_ok
+    ldr     x0, [sp, #8]
     cbz     x0, 3b
     orr     x23, x23, #4
     b       3b
