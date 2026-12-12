@@ -29,11 +29,13 @@ repeated assignments, guard bytes and the full u62 ID boundary. The same
 grid passed with state generated using the public `quic_layout` minimum
 64 KiB heap.
 
-## Checked ARM64 equality
+## Checked ARM64 and x86-64 equality
 
 The [theorem module](../../lean/Proofs/QuicAssignIDsARM64Equal.lean) proves
 the [registered full baseline](../../lean/Expected/QuicAssignIDsARM64Baseline.lean)
-for Linux, macOS and Windows. The proof fetches instructions from live
+and the [x86-64 theorem module](../../lean/Proofs/QuicAssignIDsX86_64Equal.lean) proves
+the [x86-64 baseline](../../lean/Expected/QuicAssignIDsX86_64Baseline.lean).
+Both cover Linux, macOS and Windows. Each proof fetches instructions from live
 memory, follows each link in the caller's finite list, and establishes the
 assignment order, count, memory frame, ABI, access bounds and public trace.
 The public trace includes slot addresses and whether the IDs are pending.
@@ -41,9 +43,9 @@ Previously assigned IDs and unrelated state fields are outside the public
 observations. Modeled cost is a function of the observed instruction and
 access trace.
 
-The [replay script](../../tests/verification/replay_assign_ids_arm64.sh) rebuilt
+The [replay script](../../tests/verification/replay_assign_ids_scoped.sh) rebuilt
 the candidate with Lean 4.29.1 against the independent Expected source
-seal and ETHLIB source seal. `CheckScoped` confirmed all three exact
+seal and ETHLIB source seal. `CheckScoped` confirmed the six exact
 statements and found only `propext`, `Quot.sound` and `Classical.choice`.
 `leanchecker --fresh` checked the proof module and its imports.
 
