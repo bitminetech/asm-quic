@@ -147,4 +147,88 @@ theorem reference_frame (mem : ByteMemory) (base request address : Nat)
     exact splice_preserves_outside splice mem base (RangesRemove.count mem base)
       (requestAt mem request).capacity address sound.2.1 sound.2.2.2.2.2 sound.2.2.2.2.1 outside
 
+private theorem takeWhile_all {α : Type} (p : α → Bool) (xs : List α)
+    (all : ∀ x ∈ xs, p x = true) : xs.takeWhile p = xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    have head := all x (by simp)
+    have tail : ∀ y ∈ xs, p y = true := fun y h => all y (by simp [h])
+    simp [head, ih tail]
+
+theorem exactSplice_append (entries : List Interval) (incoming : Interval)
+    (earlier : ∀ r ∈ entries, r.stop < incoming.start) :
+    exactSplice entries incoming = ⟨entries.length, entries.length, incoming⟩ := by
+  unfold exactSplice
+  rw [takeWhile_all _ _ (by simpa using earlier)]
+  simp
+
+private theorem byteAfter_append (mem : ByteMemory) (base count : Nat) (incoming : Interval) :
+    let slot := RangesRemove.slotAddress base count
+    (Splice.mk count count incoming).byteAfter mem base count = fun a =>
+      if a = base then UInt8.ofNat (count+1)
+      else if slot ≤ a ∧ a < slot + 8 then
+        (EthLib.Base.ByteOrder.toLE 8 incoming.start.toNat).getD (a-slot) 0
+      else if slot + 8 ≤ a ∧ a < slot + 16 then
+        (EthLib.Base.ByteOrder.toLE 8 incoming.stop.toNat).getD (a-slot-8) 0
+      else mem a := by
+  dsimp only
+  funext a
+  have endSlot : RangesRemove.slotAddress base (count+1) =
+      RangesRemove.slotAddress base count + 16 := by
+    simp [RangesRemove.slotAddress]
+    omega
+  have newCount : count + count + 1 - count = count + 1 := by omega
+  simp only [Splice.byteAfter, newCount, Nat.max_eq_right (Nat.le_succ count), endSlot]
+  generalize RangesRemove.slotAddress base count = slot
+  by_cases header : a = base
+  · simp only [if_pos header]
+  · simp only [if_neg header]
+    by_cases before : a < slot
+    · have notStart : ¬ (slot ≤ a ∧ a < slot + 8) := by omega
+      have notStop : ¬ (slot + 8 ≤ a ∧ a < slot + 16) := by omega
+      simp only [if_pos before, if_neg notStart, if_neg notStop]
+    · simp only [if_neg before]
+      by_cases starts : a < slot + 8
+      · have inStart : slot ≤ a ∧ a < slot + 8 := by omega
+        simp only [if_pos starts, if_pos inStart]
+      · have notStart : ¬ (slot ≤ a ∧ a < slot + 8) := by omega
+        simp only [if_neg starts, if_neg notStart]
+        by_cases stops : a < slot + 16
+        · have inStop : slot + 8 ≤ a ∧ a < slot + 16 := by omega
+          simp only [if_pos stops, if_pos inStop]
+        · have notStop : ¬ (slot + 8 ≤ a ∧ a < slot + 16) := by omega
+          simp only [if_neg stops, if_neg notStop]
+
+theorem reference_append (mem : ByteMemory) (base arg : Nat)
+    (cap : RangesRemove.supportedCapacity (requestAt mem arg).capacity)
+    (fits : RangesRemove.count mem base < (requestAt mem arg).capacity)
+    (ordered : ¬ (requestAt mem arg).incoming.stop < (requestAt mem arg).incoming.start)
+    (earlier : ∀ r ∈ active mem base, r.stop < (requestAt mem arg).incoming.start) :
+    let count := RangesRemove.count mem base
+    let slot := RangesRemove.slotAddress base count
+    reference mem base arg = (0, fun a => if a = base then UInt8.ofNat (count+1)
+      else if slot ≤ a ∧ a < slot + 8 then
+        (EthLib.Base.ByteOrder.toLE 8 (requestAt mem arg).incoming.start.toNat).getD (a-slot) 0
+      else if slot + 8 ≤ a ∧ a < slot + 16 then
+        (EthLib.Base.ByteOrder.toLE 8 (requestAt mem arg).incoming.stop.toNat).getD (a-slot-8) 0
+      else mem a) := by
+  let count := RangesRemove.count mem base
+  let slot := RangesRemove.slotAddress base count
+  let req := requestAt mem arg
+  have room : (active mem base).length < req.capacity := by rwa [active_length]
+  have enough : ¬ req.capacity < (active mem base).length := Nat.not_lt_of_ge (Nat.le_of_lt room)
+  have validCap : ¬ (req.capacity ≠ 4 ∧ req.capacity ≠ 6) := by
+    rcases cap with h | h <;> simp [show req.capacity = _ from h]
+  have planAppend : plan (active mem base) req = (0, some ⟨count, count, req.incoming⟩) := by
+    unfold plan
+    rw [if_neg (by exact fun h => h.elim validCap (fun h => h.elim enough ordered)),
+      exactSplice_append _ _ earlier]
+    have roomCount : RangesRemove.count mem base < req.capacity := fits
+    simp [roomCount, active_length, count, req]
+  unfold reference
+  rw [planAppend]
+  dsimp only
+  exact congrArg (Prod.mk 0) (byteAfter_append mem base count req.incoming)
+
 end Quic.RangesAdd
