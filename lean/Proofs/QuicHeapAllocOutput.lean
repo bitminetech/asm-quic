@@ -95,4 +95,14 @@ theorem relocated_output {p : Buffers} {mem : Bytes}
       change a < p.state.toNat + w.offset ∨ (p.state.toNat + w.offset) + w.width ≤ a
       omega
 
+theorem read_preserved_below (mem : Bytes) (ws : List Write) (pos width : Nat)
+    (above : ∀ w ∈ ws, pos + width ≤ w.offset) :
+    readLE (ws.foldl (fun m w => w.apply m) mem) pos width = readLE mem pos width := by
+  unfold readLE
+  congr 1
+  apply Vector.ext
+  intro j bound
+  simp only [Vector.getElem_ofFn]
+  exact writes_frame ws mem (pos + j) (fun w listed => Or.inl (by have h := above w listed; omega))
+
 end Quic.HeapAlloc.Registered
