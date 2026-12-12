@@ -185,4 +185,22 @@ theorem limbResult_correct (s : Limbs) :
             omega
           simp [noBorrow, dz, below, subtract_no_borrow order s noBorrow, order_value]
 
+theorem value_injective {x y : Limbs} (same : x.value = y.value) : x = y := by
+  have xa := x.a.isLt
+  have xb := x.b.isLt
+  have xc := x.c.isLt
+  have xd := x.d.isLt
+  have ya := y.a.isLt
+  have yb := y.b.isLt
+  have yc := y.c.isLt
+  have yd := y.d.isLt
+  unfold Limbs.value at same
+  have a : x.a = y.a := BitVec.eq_of_toNat_eq (by omega)
+  have b : x.b = y.b := BitVec.eq_of_toNat_eq (by omega)
+  have c : x.c = y.c := BitVec.eq_of_toNat_eq (by omega)
+  have d : x.d = y.d := BitVec.eq_of_toNat_eq (by omega)
+  cases x
+  cases y
+  simp_all
+
 end Quic.LowS
