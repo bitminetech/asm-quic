@@ -199,32 +199,36 @@ LOCAL_FUNCTION quic_space
 END_FUNCTION quic_space
 
 /*
- * quic_conn_find(dcid, n) -> the connection whose own connection ID is the n
- * bytes at dcid, or 0. Our IDs are 8 bytes: the slot index first.
+ * quic_conn_find(dcid, n, node, offset) -> status.
+ * The result is the node-relative slot offset, or zero on a miss.
  */
 LOCAL_FUNCTION quic_conn_find
-    ENTER   CONN_PTR_LOCALS
-    mov     x19, x0
-    cmp     x1, #8
+    UNWIND_END_PROLOGUE
+    ldr     x4, [x1]
+    cmp     x4, #8
     b.ne    8f
-    ldrh    w9, [x19]
-    ldr     x10, [x27, #ST_CONN_COUNT]
-    cmp     x9, x10
+    ldr     x4, [x0]
+    and     x5, x4, #0xffff
+    ldr     x6, [x2, #ST_CONN_COUNT]
+    cmp     x5, x6
     b.hs    8f
-    mov     x0, x9
-    CONN_PTR
-    ldr     w9, [x0, #C_USED]
-    cbz     w9, 8f
-    ldr     x9, [x0, #C_LCID]
-    ldr     x10, [x19]
-    cmp     x9, x10
+    ldr     x6, [x2, #ST_CONN_OFF]
+    mov     x7, #C_SIZE
+    madd    x5, x5, x7, x6
+    add     x6, x2, x5
+    ldr     w7, [x6, #C_USED]
+    cbz     w7, 8f
+    ldr     x7, [x6, #C_LCID]
+    cmp     x7, x4
     b.ne    8f
-    ldr     x9, [x0, #C_STATE]
-    cmp     x9, #CS_DONE
+    ldr     x7, [x6, #C_STATE]
+    cmp     x7, #CS_DONE
     b.eq    8f
     b       9f
-8:  mov     x0, #0
-9:  LEAVE   CONN_PTR_LOCALS
+8:  mov     x5, #0
+9:  str     x5, [x3]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_conn_find
 
 /*

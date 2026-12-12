@@ -77,7 +77,20 @@ END_FUNCTION quic_cid_put
 .set DG_TOKEN, 64
 .set DG_TOKEN_LEN, 72
 .set DG_WAS_BLOCKED, 80
+.set DG_CONN_OFF, 88
 .set DG_FRAME, 96
+.macro FIND_DATAGRAM_CONNECTION
+    lea     (32 + DG_DCID_LEN)(%rsp), %rsi
+    mov     %r15, %rdx
+    lea     (32 + DG_CONN_OFF)(%rsp), %rcx
+    call    quic_conn_find
+    mov     (32 + DG_CONN_OFF)(%rsp), %rax
+    test    %rax, %rax
+    je      99f
+    add     %r15, %rax
+99:
+.endm
+
 LOCAL_FUNCTION quic_on_datagram
     ENTER   VGET_FRAME, DG_FRAME
     cmpq    $QUIC_SCRATCH_SIZE, SC_SIZE(%rdx)
@@ -164,8 +177,7 @@ LOCAL_FUNCTION quic_on_datagram
     je      48f                             /* 0-RTT: dropped */
     /* The connection. */
     mov     (32 + DG_DCID)(%rsp), %rdi
-    mov     (32 + DG_DCID_LEN)(%rsp), %rsi
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     test    %rax, %rax
     jnz     3f
     cmpq    $0, (32 + DG_TYPE)(%rsp)
@@ -236,8 +248,8 @@ LOCAL_FUNCTION quic_on_datagram
     cmp     $(1 + 8 + 20), %rcx
     jb      9f
     lea     1(%rbp), %rdi
-    mov     $8, %esi
-    call    quic_conn_find
+    movq    $8, (32 + DG_DCID_LEN)(%rsp)
+    FIND_DATAGRAM_CONNECTION
     test    %rax, %rax
     jz      9f
     movq    $4, (32 + DG_TYPE)(%rsp)        /* internal dispatch value for a short header */
@@ -251,8 +263,7 @@ LOCAL_FUNCTION quic_on_datagram
     call    quic_packet_in
     jmp     9f
 40: mov     (32 + DG_DCID)(%rsp), %rdi      /* Version Negotiation, for a client */
-    mov     (32 + DG_DCID_LEN)(%rsp), %rsi
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbx
@@ -261,8 +272,7 @@ LOCAL_FUNCTION quic_on_datagram
     call    quic_on_vn
     jmp     9f
 42: mov     (32 + DG_DCID)(%rsp), %rdi      /* Retry, for a client */
-    mov     (32 + DG_DCID_LEN)(%rsp), %rsi
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     test    %rax, %rax
     jz      9f
     mov     %rax, %rbx
@@ -279,8 +289,7 @@ LOCAL_FUNCTION quic_on_datagram
     cmp     $1200, %r13
     jb      9f
     mov     (32 + DG_DCID)(%rsp), %rdi
-    mov     (32 + DG_DCID_LEN)(%rsp), %rsi
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     test    %rax, %rax
     jnz     9f
     lea     (32 + DG_DCID)(%rsp), %rdi

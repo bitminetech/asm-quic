@@ -79,7 +79,19 @@ END_FUNCTION quic_cid_put
 .set DG_TOKEN, 64
 .set DG_TOKEN_LEN, 72
 .set DG_WAS_BLOCKED, 80
+.set DG_CONN_OFF, 88
 .set DG_FRAME, 96
+.macro FIND_DATAGRAM_CONNECTION
+    add     x1, sp, #DG_DCID_LEN
+    mov     x2, x27
+    add     x3, sp, #DG_CONN_OFF
+    bl      quic_conn_find
+    ldr     x0, [sp, #DG_CONN_OFF]
+    cbz     x0, 99f
+    add     x0, x27, x0
+99:
+.endm
+
 LOCAL_FUNCTION quic_on_datagram
     ENTER   VGET_FRAME, DG_FRAME
     ldr     x9, [x2, #SC_SIZE]
@@ -165,8 +177,7 @@ LOCAL_FUNCTION quic_on_datagram
     b.eq    48f                             /* 0-RTT: dropped */
     /* The connection. */
     ldr     x0, [sp, #DG_DCID]
-    ldr     x1, [sp, #DG_DCID_LEN]
-    bl      quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     cbnz    x0, 3f
     ldr     x9, [sp, #DG_TYPE]
     cbnz    x9, 48f
@@ -237,7 +248,8 @@ LOCAL_FUNCTION quic_on_datagram
     b.lo    9f
     add     x0, x20, #1
     mov     x1, #8
-    bl      quic_conn_find
+    str     x1, [sp, #DG_DCID_LEN]
+    FIND_DATAGRAM_CONNECTION
     cbz     x0, 9f
     mov     x9, #4                         /* internal dispatch value for a short header */
     str     x9, [sp, #DG_TYPE]
@@ -250,8 +262,7 @@ LOCAL_FUNCTION quic_on_datagram
     bl      quic_packet_in
     b       9f
 40: ldr     x0, [sp, #DG_DCID]              /* Version Negotiation, for a client */
-    ldr     x1, [sp, #DG_DCID_LEN]
-    bl      quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     cbz     x0, 9f
     mov     x19, x0
     mov     x0, x12
@@ -259,8 +270,7 @@ LOCAL_FUNCTION quic_on_datagram
     bl      quic_on_vn
     b       9f
 42: ldr     x0, [sp, #DG_DCID]              /* Retry, for a client */
-    ldr     x1, [sp, #DG_DCID_LEN]
-    bl      quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     cbz     x0, 9f
     mov     x19, x0
     mov     x0, x25
@@ -275,8 +285,7 @@ LOCAL_FUNCTION quic_on_datagram
     cmp     x22, #1200
     b.lo    9f
     ldr     x0, [sp, #DG_DCID]
-    ldr     x1, [sp, #DG_DCID_LEN]
-    bl      quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     cbnz    x0, 9f
     add     x0, sp, #DG_DCID
     bl      quic_send_vn

@@ -202,36 +202,47 @@ LOCAL_FUNCTION quic_space
 END_FUNCTION quic_space
 
 /*
- * quic_conn_find(dcid, n) -> the connection whose own connection ID is the n
- * bytes at dcid, or 0. Our IDs are 8 bytes: the slot index first.
+ * quic_conn_find(dcid, n, node, offset) -> status.
+ * The result is the node-relative slot offset, or zero on a miss.
  */
 LOCAL_FUNCTION quic_conn_find
-    ENTER   CONN_PTR_LOCALS + 16
-    mv      s1, a0
-    li      t0, 8
-    bne     a1, t0, 8f
-    lbu     t0, 0(s1)
-    lbu     t1, 1(s1)
-    slli    t1, t1, 8
-    or      t0, t0, t1
-    ld      t1, ST_CONN_COUNT(s9)
-    bgeu    t0, t1, 8f
-    mv      a0, t0
-    CONN_PTR
-    mv      s2, a0
-    lwu     t0, C_USED(s2)
-    beqz    t0, 8f
-    addi    a0, s2, C_LCID
-    mv      a1, s1
-    EQUAL_BYTES 8, CONN_PTR_LOCALS
-    beqz    a0, 8f
-    ld      t0, C_STATE(s2)
+    UNWIND_END_PROLOGUE
+    ld      a4, 0(a1)
+    li      a5, 8
+    bne     a4, a5, 8f
+    lbu     a4, 0(a0)
+    lbu     a5, 1(a0)
+    slli    a5, a5, 8
+    or      a4, a4, a5
+    ld      a5, ST_CONN_COUNT(a2)
+    bgeu    a4, a5, 8f
+    ld      a5, ST_CONN_OFF(a2)
+    li      a6, (C_SIZE / 8)
+    mul     a6, a4, a6
+    slli    a6, a6, 3
+    add     a6, a6, a5
+    add     a7, a2, a6
+    lwu     a5, C_USED(a7)
+    beqz    a5, 8f
+    /* Packet bytes can start at an unaligned address. */
+    lbu     a5, 7(a0)
+    .irp byte, 6, 5, 4, 3, 2
+    lbu     t0, \byte(a0)
+    slli    a5, a5, 8
+    or      a5, a5, t0
+    .endr
+    slli    a5, a5, 16
+    or      a5, a5, a4
+    ld      t0, C_LCID(a7)
+    bne     a5, t0, 8f
+    ld      t0, C_STATE(a7)
     li      t1, CS_DONE
     beq     t0, t1, 8f
-    mv      a0, s2
     j       9f
-8:  li      a0, 0
-9:  LEAVE   CONN_PTR_LOCALS + 16
+8:  li      a6, 0
+9:  sd      a6, 0(a3)
+    li      a0, 0
+    ret
 END_FUNCTION quic_conn_find
 
 /*

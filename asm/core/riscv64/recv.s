@@ -83,7 +83,19 @@ END_FUNCTION quic_cid_put
 .set DG_TOKEN, 64
 .set DG_TOKEN_LEN, 72
 .set DG_WAS_BLOCKED, 80
+.set DG_CONN_OFF, 88
 .set DG_FRAME, 96
+.macro FIND_DATAGRAM_CONNECTION
+    addi    a1, sp, (FL + DG_DCID_LEN)
+    mv      a2, s9
+    addi    a3, sp, (FL + DG_CONN_OFF)
+    call    quic_conn_find
+    ld      a0, (FL + DG_CONN_OFF)(sp)
+    beqz    a0, 99f
+    add     a0, s9, a0
+99:
+.endm
+
 LOCAL_FUNCTION quic_on_datagram
     ENTER   VGET_FRAME, DG_FRAME
     ld      t0, SC_SIZE(a2)
@@ -168,8 +180,7 @@ LOCAL_FUNCTION quic_on_datagram
     beq     t0, t2, 48f                     # 0-RTT: dropped
     /* The connection. */
     ld      a0, (FL + DG_DCID)(sp)
-    ld      a1, (FL + DG_DCID_LEN)(sp)
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     bnez    a0, 3f
     ld      t0, (FL + DG_TYPE)(sp)
     bnez    t0, 48f
@@ -243,7 +254,8 @@ LOCAL_FUNCTION quic_on_datagram
     bltu    t1, t2, 9f
     addi    a0, s2, 1
     li      a1, 8
-    call    quic_conn_find
+    sd      a1, (FL + DG_DCID_LEN)(sp)
+    FIND_DATAGRAM_CONNECTION
     beqz    a0, 9f
     li      t0, 4                         # internal dispatch value for a short header
     sd      t0, (FL + DG_TYPE)(sp)
@@ -257,8 +269,7 @@ LOCAL_FUNCTION quic_on_datagram
     j       9f
 40: sd      t3, (FL + DG_END)(sp)           # Version Negotiation, for a client: the versions start here
     ld      a0, (FL + DG_DCID)(sp)
-    ld      a1, (FL + DG_DCID_LEN)(sp)
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     beqz    a0, 9f
     mv      s1, a0
     ld      a0, (FL + DG_END)(sp)
@@ -266,8 +277,7 @@ LOCAL_FUNCTION quic_on_datagram
     call    quic_on_vn
     j       9f
 42: ld      a0, (FL + DG_DCID)(sp)          # Retry, for a client
-    ld      a1, (FL + DG_DCID_LEN)(sp)
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     beqz    a0, 9f
     mv      s1, a0
     mv      a0, s7
@@ -282,8 +292,7 @@ LOCAL_FUNCTION quic_on_datagram
     li      t1, 1200
     bltu    s4, t1, 9f
     ld      a0, (FL + DG_DCID)(sp)
-    ld      a1, (FL + DG_DCID_LEN)(sp)
-    call    quic_conn_find
+    FIND_DATAGRAM_CONNECTION
     bnez    a0, 9f
     addi    a0, sp, (FL + DG_DCID)
     call    quic_send_vn
