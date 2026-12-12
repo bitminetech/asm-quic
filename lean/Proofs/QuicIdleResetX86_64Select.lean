@@ -9,13 +9,13 @@ open Quic.PTOPeriodUncapped.X86_64 (address nonvolatile ambient)
 set_option maxRecDepth 5000
 set_option maxHeartbeats 4500000
 
-private theorem immediateMove (s : Cpu) (r : GPR) (v : Word) (n : Nat) (live : s.ms = none) :
+theorem immediateMove (s : Cpu) (r : GPR) (v : Word) (n : Nat) (live : s.ms = none) :
     step ⟨.mov .q (.reg r) (.imm v), n⟩ s = move s r v (s.rip + BitVec.ofNat 64 n) := by
   simp [move, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Value.trunc_q,
     Value.writeView]
 
-private theorem unconditional (s : Cpu) (disp : Word) (live : s.ms = none)
+theorem unconditional (s : Cpu) (disp : Word) (live : s.ms = none)
     (target : canonical (s.rip + 2#64 + disp) = true) :
     step ⟨.jmp (.rel disp), 2⟩ s = {s with rip := s.rip + 2#64 + disp} := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRipChecked, target]

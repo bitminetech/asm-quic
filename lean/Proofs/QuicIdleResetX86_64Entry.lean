@@ -9,7 +9,7 @@ open Quic.PTOPeriodUncapped.X86_64 (address)
 set_option maxRecDepth 5000
 set_option maxHeartbeats 4500000
 
-private theorem savedApart (s : Cpu) {p : Word} {n : Nat} (h : apart p n (frameBase s) 72) :
+theorem savedApart (s : Cpu) {p : Word} {n : Nat} (h : apart p n (frameBase s) 72) :
     ∀ item ∈ savedWords s, apart p n item.1 8 := by
   have one (off : Nat) (lt : off+8 ≤ 72) :
       apart p n (frameBase s+BitVec.ofNat 64 off) 8 := by
@@ -21,7 +21,7 @@ private theorem savedApart (s : Cpu) {p : Word} {n : Nat} (h : apart p n (frameB
   · exact one 16 (by decide)
   · exact one 24 (by decide)
 
-private theorem imageStable (base : Word) (m : Mem) (stores : List (Word × Word))
+theorem imageStable (base : Word) (m : Mem) (stores : List (Word × Word))
     (h : memoryImage base m = byteImage) (sep : ∀ w ∈ stores, apart base byteImage.length w.1 8) :
     memoryImage base (stores.foldl (fun m (a,v) => m.writeSize .q a v) m) = byteImage := by
   rw [← h]
