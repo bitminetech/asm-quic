@@ -704,38 +704,52 @@ LOCAL_FUNCTION quic_peer_stream
 END_FUNCTION quic_peer_stream
 
 /*
- * quic_rx_limits(stream, end) -> 0 or the error code: the flow control of the
- * stream and the connection for data up to end, and the final size rules
- * (RFC 9000 sections 4.1 and 4.5). S_RX_SEEN and C_RX_SEEN move up.
+ * quic_rx_limits(stream, connection, receive, transport_error) -> 0.
+ * The request holds the exclusive end and the final-size declaration flag.
+ * Check both flow-control limits before committing the new high-water marks.
  */
 LOCAL_FUNCTION quic_rx_limits
-    ENTER   0
-    mov     x20, x0
-    ldr     x9, [x20, #S_RX_FINAL]
-    cmn     x9, #1
-    b.eq    1f
-    cmp     x1, x9
+    UNWIND_END_PROLOGUE
+    ldr     x4, [x2]                      /* exclusive end */
+    mov     x5, #(1 << 62)
+    cmp     x4, x5
+    b.hs    6f
+    ldr     x5, [x2, #8]                  /* final-size declaration */
+    ldr     x6, [x0, #S_RX_FINAL]
+    cmp     x4, x6
     b.hi    7f
-1:  ldr     x9, [x20, #S_RX_MAX]
-    cmp     x1, x9
+    ldr     x7, [x0, #S_RX_SEEN]
+    cbz     x5, 2f
+    cmn     x6, #1
+    b.eq    1f
+    cmp     x4, x6
+    b.ne    7f
+1:  cmp     x4, x7
+    b.lo    7f
+2:  ldr     x8, [x0, #S_RX_MAX]
+    cmp     x4, x8
     b.hi    6f
-    ldr     x9, [x20, #S_RX_SEEN]
-    cmp     x1, x9
-    b.ls    2f
-    sub     x10, x1, x9
-    str     x1, [x20, #S_RX_SEEN]
-    ldr     x11, [x19, #C_RX_SEEN]
-    add     x11, x11, x10
-    str     x11, [x19, #C_RX_SEEN]
-    ldr     x12, [x19, #C_RX_MAX]
-    cmp     x11, x12
+    cmp     x4, x7
+    b.ls    3f
+    sub     x7, x4, x7
+    ldr     x8, [x1, #C_RX_SEEN]
+    adds    x7, x7, x8
+    b.cs    6f
+    ldr     x8, [x1, #C_RX_MAX]
+    cmp     x7, x8
     b.hi    6f
-2:  mov     x0, #0
+    str     x4, [x0, #S_RX_SEEN]
+    str     x7, [x1, #C_RX_SEEN]
+3:  mov     x7, #0
+    cbz     x5, 9f
+    str     x4, [x0, #S_RX_FINAL]
     b       9f
-6:  mov     x0, #ERR_FLOW_CONTROL
+6:  mov     x7, #ERR_FLOW_CONTROL
     b       9f
-7:  mov     x0, #ERR_FINAL_SIZE
-9:  LEAVE   0
+7:  mov     x7, #ERR_FINAL_SIZE
+9:  str     x7, [x3]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_rx_limits
 
 /*
@@ -745,13 +759,14 @@ END_FUNCTION quic_rx_limits
  * x20 stream, x21 offset, x22 data, x23 len, x24 fin, x25 end, x26 id.
  */
 LOCAL_FUNCTION quic_on_stream_frame
-    ENTER   0
+    ENTER   32
     mov     x26, x0
     mov     x21, x1
     mov     x22, x2
     mov     x23, x3
     mov     x24, x4
-    add     x25, x21, x23
+    adds    x25, x21, x23
+    b.cs    7f
     mov     x9, #1
     lsl     x9, x9, #62
     cmp     x25, x9
@@ -764,21 +779,15 @@ LOCAL_FUNCTION quic_on_stream_frame
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RX_DONE
     b.ne    9f                              /* reset: late data is not heard */
+    stp     x25, x24, [sp, #96]
     mov     x0, x20
-    mov     x1, x25
+    mov     x1, x19
+    add     x2, sp, #96
+    add     x3, sp, #112
     bl      quic_rx_limits
+    ldr     x0, [sp, #112]
     cbnz    x0, 99f
-    cbz     x24, 1f
-    ldr     x9, [x20, #S_RX_FINAL]          /* a final size, once */
-    cmn     x9, #1
-    b.eq    11f
-    cmp     x9, x25
-    b.ne    71f
-11: ldr     x9, [x20, #S_RX_SEEN]
-    cmp     x25, x9
-    b.lo    71f
-    str     x25, [x20, #S_RX_FINAL]
-1:  ldr     x9, [x20, #S_RX_DONE]           /* drop what is delivered */
+    ldr     x9, [x20, #S_RX_DONE]           /* drop what is delivered */
     cmp     x21, x9
     b.hs    2f
     sub     x10, x9, x21
@@ -797,10 +806,8 @@ LOCAL_FUNCTION quic_on_stream_frame
 7:  mov     x1, #ERR_FLOW_CONTROL
 8:  mov     x0, x1
     b       99f
-71: mov     x0, #ERR_FINAL_SIZE
-    b       99f
 9:  mov     x0, #0
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION quic_on_stream_frame
 
 /*
@@ -870,7 +877,7 @@ END_FUNCTION quic_segment_add
  * application hears STREAM_RESET with the code.
  */
 LOCAL_FUNCTION quic_on_reset_stream
-    ENTER   0
+    ENTER   32
     mov     x23, x1
     mov     x24, x2
     bl      quic_peer_stream
@@ -880,19 +887,15 @@ LOCAL_FUNCTION quic_on_reset_stream
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RX_DONE
     b.ne    9f
-    ldr     x9, [x20, #S_RX_FINAL]
-    cmn     x9, #1
-    b.eq    1f
-    cmp     x9, x24
-    b.ne    7f
-1:  ldr     x9, [x20, #S_RX_SEEN]
-    cmp     x24, x9
-    b.lo    7f
+    mov     x9, #1
+    stp     x24, x9, [sp, #96]
     mov     x0, x20
-    mov     x1, x24
+    mov     x1, x19
+    add     x2, sp, #96
+    add     x3, sp, #112
     bl      quic_rx_limits
+    ldr     x0, [sp, #112]
     cbnz    x0, 99f
-    str     x24, [x20, #S_RX_FINAL]
     str     x23, [x20, #S_RESET_CODE]
     ldr     x9, [x20, #S_RX_DONE]           /* the bytes never delivered count as delivered */
     sub     x10, x24, x9
@@ -907,12 +910,10 @@ LOCAL_FUNCTION quic_on_reset_stream
     str     x9, [x20, #S_FLAGS]
     bl      quic_stream_drop_rx
     b       9f
-7:  mov     x0, #ERR_FINAL_SIZE
-    b       99f
 8:  mov     x0, x1
     b       99f
 9:  mov     x0, #0
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION quic_on_reset_stream
 
 /*

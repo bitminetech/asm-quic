@@ -720,36 +720,52 @@ LOCAL_FUNCTION quic_peer_stream
 END_FUNCTION quic_peer_stream
 
 /*
- * quic_rx_limits(stream, end) -> 0 or the error code: the flow control of the
- * stream and the connection for data up to end, and the final size rules
- * (RFC 9000 sections 4.1 and 4.5). S_RX_SEEN and C_RX_SEEN move up.
+ * quic_rx_limits(stream, connection, receive, transport_error) -> 0.
+ * The request holds the exclusive end and the final-size declaration flag.
+ * Check both flow-control limits before committing the new high-water marks.
  */
 LOCAL_FUNCTION quic_rx_limits
-    ENTER   0
-    mov     %rdi, %rbp
-    mov     S_RX_FINAL(%rbp), %rax
-    cmp     $-1, %rax
-    je      1f
-    cmp     %rax, %rsi
+    UNWIND_END_PROLOGUE
+    mov     (%rdx), %r8                    /* exclusive end */
+    movabs  $(1 << 62), %rax
+    cmp     %rax, %r8
+    jae     6f
+    mov     8(%rdx), %r9                   /* final-size declaration */
+    mov     S_RX_FINAL(%rdi), %r10
+    cmp     %r10, %r8
     ja      7f
-1:  cmp     S_RX_MAX(%rbp), %rsi
+    mov     S_RX_SEEN(%rdi), %r11
+    test    %r9, %r9
+    jz      2f
+    cmp     $-1, %r10
+    je      1f
+    cmp     %r10, %r8
+    jne     7f
+1:  cmp     %r11, %r8
+    jb      7f
+2:  cmp     S_RX_MAX(%rdi), %r8
     ja      6f
-    mov     S_RX_SEEN(%rbp), %rax
-    cmp     %rax, %rsi
-    jbe     2f
-    mov     %rsi, %rcx
-    sub     %rax, %rcx
-    mov     %rsi, S_RX_SEEN(%rbp)
-    add     C_RX_SEEN(%rbx), %rcx
-    mov     %rcx, C_RX_SEEN(%rbx)
-    cmp     C_RX_MAX(%rbx), %rcx
+    cmp     %r11, %r8
+    jbe     3f
+    mov     %r8, %rax
+    sub     %r11, %rax
+    add     C_RX_SEEN(%rsi), %rax
+    jc      6f
+    cmp     C_RX_MAX(%rsi), %rax
     ja      6f
-2:  xor     %eax, %eax
+    mov     %r8, S_RX_SEEN(%rdi)
+    mov     %rax, C_RX_SEEN(%rsi)
+3:  xor     %eax, %eax
+    test    %r9, %r9
+    jz      9f
+    mov     %r8, S_RX_FINAL(%rdi)
     jmp     9f
 6:  mov     $ERR_FLOW_CONTROL, %eax
     jmp     9f
 7:  mov     $ERR_FINAL_SIZE, %eax
-9:  LEAVE   0
+9:  mov     %rax, (%rcx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_rx_limits
 
 /*
@@ -759,13 +775,15 @@ END_FUNCTION quic_rx_limits
  * rbp stream, r12 offset, r13 data, X23 len, X24 fin, X25 end, X26 id.
  */
 LOCAL_FUNCTION quic_on_stream_frame
-    ENTER   0
+    ENTER   32
     mov     %rdi, X26(%rsp)
     mov     %rsi, %r12
     mov     %rdx, %r13
     mov     %rcx, X23(%rsp)
     mov     %r8, X24(%rsp)
-    lea     (%rsi,%rcx), %rax
+    mov     %rsi, %rax
+    add     %rcx, %rax
+    jc      7f
     mov     %rax, X25(%rsp)
     movabs  $(1 << 62), %rcx
     cmp     %rcx, %rax
@@ -779,23 +797,19 @@ LOCAL_FUNCTION quic_on_stream_frame
     mov     %rax, %rbp
     testq   $SF_RX_DONE, S_FLAGS(%rbp)
     jnz     9f                              /* reset: late data is not heard */
+    mov     X25(%rsp), %rax
+    mov     %rax, 32(%rsp)
+    mov     X24(%rsp), %rax
+    mov     %rax, 40(%rsp)
     mov     %rbp, %rdi
-    mov     X25(%rsp), %rsi
+    mov     %rbx, %rsi
+    lea     32(%rsp), %rdx
+    lea     48(%rsp), %rcx
     call    quic_rx_limits
+    mov     48(%rsp), %rax
     test    %rax, %rax
     jnz     99f
-    cmpq    $0, X24(%rsp)
-    je      1f
-    mov     S_RX_FINAL(%rbp), %rax          /* a final size, once */
-    cmp     $-1, %rax
-    je      11f
-    cmp     X25(%rsp), %rax
-    jne     71f
-11: mov     X25(%rsp), %rax
-    cmp     S_RX_SEEN(%rbp), %rax
-    jb      71f
-    mov     %rax, S_RX_FINAL(%rbp)
-1:  mov     S_RX_DONE(%rbp), %rax           /* drop what is delivered */
+    mov     S_RX_DONE(%rbp), %rax           /* drop what is delivered */
     cmp     %rax, %r12
     jae     2f
     mov     %rax, %rcx
@@ -816,10 +830,8 @@ LOCAL_FUNCTION quic_on_stream_frame
 7:  mov     $ERR_FLOW_CONTROL, %edx
 8:  mov     %rdx, %rax
     jmp     99f
-71: mov     $ERR_FINAL_SIZE, %eax
-    jmp     99f
 9:  xor     %eax, %eax
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION quic_on_stream_frame
 
 /*
@@ -907,7 +919,7 @@ END_FUNCTION quic_segment_add
  * application hears STREAM_RESET with the code. rbp stream, X23 code, X24 final.
  */
 LOCAL_FUNCTION quic_on_reset_stream
-    ENTER   0
+    ENTER   32
     mov     %rsi, X23(%rsp)
     mov     %rdx, X24(%rsp)
     call    quic_peer_stream
@@ -918,21 +930,18 @@ LOCAL_FUNCTION quic_on_reset_stream
     mov     %rax, %rbp
     testq   $SF_RX_DONE, S_FLAGS(%rbp)
     jnz     9f
-    mov     S_RX_FINAL(%rbp), %rax
-    cmp     $-1, %rax
-    je      1f
-    cmp     X24(%rsp), %rax
-    jne     7f
-1:  mov     X24(%rsp), %rax
-    cmp     S_RX_SEEN(%rbp), %rax
-    jb      7f
+    mov     X24(%rsp), %rax
+    mov     %rax, 32(%rsp)
+    movq    $1, 40(%rsp)
     mov     %rbp, %rdi
-    mov     X24(%rsp), %rsi
+    mov     %rbx, %rsi
+    lea     32(%rsp), %rdx
+    lea     48(%rsp), %rcx
     call    quic_rx_limits
+    mov     48(%rsp), %rax
     test    %rax, %rax
     jnz     99f
     mov     X24(%rsp), %rax
-    mov     %rax, S_RX_FINAL(%rbp)
     mov     X23(%rsp), %rcx
     mov     %rcx, S_RESET_CODE(%rbp)
     mov     %rax, %rcx                      /* the bytes never delivered count as delivered */
@@ -945,12 +954,10 @@ LOCAL_FUNCTION quic_on_reset_stream
     mov     %rax, S_FLAGS(%rbp)
     call    quic_stream_drop_rx
     jmp     9f
-7:  mov     $ERR_FINAL_SIZE, %eax
-    jmp     99f
 8:  mov     %rdx, %rax
     jmp     99f
 9:  xor     %eax, %eax
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION quic_on_reset_stream
 
 /*

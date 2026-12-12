@@ -684,34 +684,46 @@ LOCAL_FUNCTION quic_peer_stream
 END_FUNCTION quic_peer_stream
 
 /*
- * quic_rx_limits(stream, end) -> 0 or the error code: the flow control of the
- * stream and the connection for data up to end, and the final size rules
- * (RFC 9000 sections 4.1 and 4.5). S_RX_SEEN and C_RX_SEEN move up.
+ * quic_rx_limits(stream, connection, receive, transport_error) -> 0.
+ * The request holds the exclusive end and the final-size declaration flag.
+ * Check both flow-control limits before committing the new high-water marks.
  */
 LOCAL_FUNCTION quic_rx_limits
-    ENTER   0
-    mv      s2, a0
-    ld      t0, S_RX_FINAL(s2)
-    li      t1, -1
-    beq     t0, t1, 1f
-    bltu    t0, a1, 7f
-1:  ld      t0, S_RX_MAX(s2)
-    bltu    t0, a1, 6f
-    ld      t0, S_RX_SEEN(s2)
-    bgeu    t0, a1, 2f
-    sub     t1, a1, t0
-    sd      a1, S_RX_SEEN(s2)
-    LDX     t2, s1, C_RX_SEEN
-    add     t2, t2, t1
-    SDX     t2, s1, C_RX_SEEN
-    LDX     t3, s1, C_RX_MAX
-    bltu    t3, t2, 6f
-2:  li      a0, 0
+    UNWIND_END_PROLOGUE
+    ld      a4, 0(a2)                     # exclusive end
+    srli    t0, a4, 62
+    bnez    t0, 6f
+    ld      a5, 8(a2)                     # final-size declaration
+    ld      a6, S_RX_FINAL(a0)
+    bltu    a6, a4, 7f
+    ld      a7, S_RX_SEEN(a0)
+    beqz    a5, 2f
+    li      t0, -1
+    beq     a6, t0, 1f
+    bne     a4, a6, 7f
+1:  bltu    a4, a7, 7f
+2:  ld      t0, S_RX_MAX(a0)
+    bltu    t0, a4, 6f
+    bgeu    a7, a4, 3f
+    sub     t0, a4, a7
+    addi    t1, a1, 2047
+    ld      t2, (C_RX_SEEN - 2047)(t1)
+    add     t0, t0, t2
+    bltu    t0, t2, 6f
+    ld      t2, (C_RX_MAX - 2047)(t1)
+    bltu    t2, t0, 6f
+    sd      a4, S_RX_SEEN(a0)
+    sd      t0, (C_RX_SEEN - 2047)(t1)
+3:  li      t0, 0
+    beqz    a5, 9f
+    sd      a4, S_RX_FINAL(a0)
     j       9f
-6:  li      a0, ERR_FLOW_CONTROL
+6:  li      t0, ERR_FLOW_CONTROL
     j       9f
-7:  li      a0, ERR_FINAL_SIZE
-9:  LEAVE   0
+7:  li      t0, ERR_FINAL_SIZE
+9:  sd      t0, 0(a3)
+    li      a0, 0
+    ret
 END_FUNCTION quic_rx_limits
 
 /*
@@ -721,13 +733,14 @@ END_FUNCTION quic_rx_limits
  * s2 stream, s3 offset, s4 data, s5 len, s6 fin, s7 end, s8 id.
  */
 LOCAL_FUNCTION quic_on_stream_frame
-    ENTER   0
+    ENTER   32
     mv      s8, a0
     mv      s3, a1
     mv      s4, a2
     mv      s5, a3
     mv      s6, a4
     add     s7, s3, s5
+    bltu    s7, s3, 7f
     li      t0, 1
     slli    t0, t0, 62
     bgeu    s7, t0, 7f
@@ -739,19 +752,16 @@ LOCAL_FUNCTION quic_on_stream_frame
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_RX_DONE
     bnez    t0, 9f                          # reset: late data is not heard
+    sd      s7, FL(sp)
+    sd      s6, (FL + 8)(sp)
     mv      a0, s2
-    mv      a1, s7
+    mv      a1, s1
+    addi    a2, sp, FL
+    addi    a3, sp, FL + 16
     call    quic_rx_limits
+    ld      a0, (FL + 16)(sp)
     bnez    a0, 99f
-    beqz    s6, 1f
-    ld      t0, S_RX_FINAL(s2)              # a final size, once
-    li      t1, -1
-    beq     t0, t1, 11f
-    bne     t0, s7, 71f
-11: ld      t0, S_RX_SEEN(s2)
-    bltu    s7, t0, 71f
-    sd      s7, S_RX_FINAL(s2)
-1:  ld      t0, S_RX_DONE(s2)               # drop what is delivered
+    ld      t0, S_RX_DONE(s2)               # drop what is delivered
     bgeu    s3, t0, 2f
     sub     t1, t0, s3
     bgeu    t1, s5, 9f
@@ -768,10 +778,8 @@ LOCAL_FUNCTION quic_on_stream_frame
 7:  li      a1, ERR_FLOW_CONTROL
 8:  mv      a0, a1
     j       99f
-71: li      a0, ERR_FINAL_SIZE
-    j       99f
 9:  li      a0, 0
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION quic_on_stream_frame
 
 /*
@@ -839,7 +847,7 @@ END_FUNCTION quic_segment_add
  * application hears STREAM_RESET with the code.
  */
 LOCAL_FUNCTION quic_on_reset_stream
-    ENTER   0
+    ENTER   32
     mv      s5, a1
     mv      s6, a2
     call    quic_peer_stream
@@ -849,17 +857,16 @@ LOCAL_FUNCTION quic_on_reset_stream
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_RX_DONE
     bnez    t0, 9f
-    ld      t0, S_RX_FINAL(s2)
-    li      t1, -1
-    beq     t0, t1, 1f
-    bne     t0, s6, 7f
-1:  ld      t0, S_RX_SEEN(s2)
-    bltu    s6, t0, 7f
+    sd      s6, FL(sp)
+    li      t0, 1
+    sd      t0, (FL + 8)(sp)
     mv      a0, s2
-    mv      a1, s6
+    mv      a1, s1
+    addi    a2, sp, FL
+    addi    a3, sp, FL + 16
     call    quic_rx_limits
+    ld      a0, (FL + 16)(sp)
     bnez    a0, 99f
-    sd      s6, S_RX_FINAL(s2)
     sd      s5, S_RESET_CODE(s2)
     ld      t0, S_RX_DONE(s2)               # the bytes never delivered count as delivered
     sub     t1, s6, t0
@@ -873,12 +880,10 @@ LOCAL_FUNCTION quic_on_reset_stream
     sd      t0, S_FLAGS(s2)
     call    quic_stream_drop_rx
     j       9f
-7:  li      a0, ERR_FINAL_SIZE
-    j       99f
 8:  mv      a0, a1
     j       99f
 9:  li      a0, 0
-99: LEAVE   0
+99: LEAVE   32
 END_FUNCTION quic_on_reset_stream
 
 /*
