@@ -424,6 +424,61 @@ theorem scan_skip (base cont : Word) (s : State)
     simp [final, next, skipped, compared, loaded, room, checked, reg, State.advancePC, State.setPC,
       State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write, h4, h8]
 
+def prefixPointer : Nat → Word → Word
+  | 0, start => start
+  | n + 1, start => prefixPointer n (start + 16)
+
+theorem prefixPointer_add (n : Nat) (start : Word) :
+    prefixPointer n start = start + BitVec.ofNat 64 (16 * n) := by
+  induction n generalizing start with
+  | zero => simp [prefixPointer]
+  | succ n ih =>
+    rw [prefixPointer, ih, BitVec.add_assoc]
+    change start + (BitVec.ofNat 64 16 + BitVec.ofNat 64 (16 * n)) = _
+    rw [← BitVec.ofNat_add, Nat.mul_succ, Nat.add_comm (16 * n)]
+
+/-- Every earlier entry advances the fetched prefix scan by one slot. -/
+theorem scan_skip_prefix (base cont : Word) (n : Nat) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 56)
+    (separate : ∀ offset ∈ ([56, 60, 64, 68, 72, 76, 80] : List Word), base + offset ≠ cont)
+    (earlier : ∀ i < n, let ptr := prefixPointer i (reg s 4)
+      ptr ≠ reg s 5 ∧ s.mem.canRead (ptr + 8) 8 = true ∧ s.mem.read64 (ptr + 8) < reg s 1) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 * n ∧
+      t.pc = s.pc ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      reg t 4 = reg s 4 + BitVec.ofNat 64 (16 * n) ∧
+      (∀ r : BitVec 5, r ≠ 4#5 → r ≠ 8#5 → reg t r = reg s r) ∧
+      trace.flatMap (·.data) =
+        (List.range n).map (fun i => ⟨.read, prefixPointer i (reg s 4) + 8, 8⟩) := by
+  induction n generalizing s with
+  | zero =>
+    refine ⟨s, [], .nil s, rfl, rfl, rfl, rfl, running, ?_, fun _ _ _ => rfl, rfl⟩
+    simp
+  | succ n ih =>
+    obtain ⟨inList, readable, before⟩ := earlier 0 (Nat.zero_lt_succ n)
+    obtain ⟨step, observations, taken, length, atScan, memory, sp, runningStep, ptr, untouched, data⟩ :=
+      scan_skip base cont s image running pc separate inList readable before
+    have upper : reg step 5 = reg s 5 := untouched 5 (by decide) (by decide)
+    have incoming : reg step 1 = reg s 1 := untouched 1 (by decide) (by decide)
+    have nextEarlier (i : Nat) (hi : i < n) :
+        let p := prefixPointer i (reg step 4)
+        p ≠ reg step 5 ∧ step.mem.canRead (p + 8) 8 = true ∧
+          step.mem.read64 (p + 8) < reg step 1 := by
+      rw [ptr, upper, incoming, memory]
+      exact earlier (i + 1) (Nat.succ_lt_succ hi)
+    obtain ⟨last, tail, steps, lengthTail, atScanTail, memoryTail, spTail, runningTail, ptrTail,
+      untouchedTail, dataTail⟩ :=
+      ih step (memory.symm ▸ image) runningStep (atScan.trans pc) nextEarlier
+    refine ⟨last, observations ++ tail, chain_append taken steps, ?_, atScanTail.trans atScan,
+      memoryTail.trans memory, spTail.trans sp, runningTail, ?_,
+      fun r h4 h8 => (untouchedTail r h4 h8).trans (untouched r h4 h8), ?_⟩
+    · simp [length, lengthTail, Nat.mul_succ, Nat.add_comm]
+    · rw [ptrTail, ptr]
+      rw [← prefixPointer_add n (reg s 4 + 16), ← prefixPointer_add (n + 1) (reg s 4)]
+      rfl
+    · rw [List.flatMap_append, data, dataTail, ptr, List.range_succ_eq_map, List.map_cons, List.map_map]
+      rfl
+
 /-- A non-earlier interval ends the prefix scan at the candidate overlap test. -/
 theorem scan_candidate (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running)
