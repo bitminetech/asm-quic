@@ -282,6 +282,18 @@ def compactBytes (before : ByteMemory) (target source past : Nat) : ByteMemory :
     before (min (source + 16 * ((a - target) / 16)) (past - 16) + (a - target) % 16)
   else before a
 
+theorem compact_same_cursor (before : ByteMemory) (target n : Nat) :
+    compactBytes before target target (target + 16 * n) = before := by
+  funext a
+  unfold compactBytes
+  by_cases within : target ≤ a ∧ a < target + 16 * n
+  · rw [if_pos within]
+    have chosen : target + 16 * ((a - target) / 16) ≤ target + 16 * n - 16 := by omega
+    rw [Nat.min_eq_left chosen]
+    apply congrArg before
+    omega
+  · rw [if_neg within]
+
 /-- Forward compaction composes a slot copy with the unprocessed suffix. -/
 theorem compact_copy_compose (before copied : ByteMemory) (target source past : Nat)
     (targetSlot : target + 16 ≤ past) (beforeSource : target + 16 ≤ source)
