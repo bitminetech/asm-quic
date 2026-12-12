@@ -39,6 +39,21 @@
 .set QUIC_CFG_KEY_UPDATE, 184           /* packets we send in one key phase; 0: 1000000 */
 .set QUIC_CFG_SIZE, 192
 
+/* quic_layout extent input and state layout output, little-endian u64 fields.
+ * Extent words describe independently accessible prefixes of the buffers.
+ * The output's full accessible range is writable and disjoint from the other
+ * arguments, code and callee stack. All buffers are eight-byte aligned.
+ * See docs/reference/node.md for status, bounds and validation requirements. */
+.set QUIC_LAYOUT_CONFIG_EXTENT, 0
+.set QUIC_LAYOUT_RESULT_EXTENT, 8
+.set QUIC_LAYOUT_EXTENTS_SIZE, 16
+.set QUIC_LAYOUT_STATE_SIZE, 0
+.set QUIC_LAYOUT_CONNECTION_OFFSET, 8
+.set QUIC_LAYOUT_STREAM_OFFSET, 16
+.set QUIC_LAYOUT_HEAP_OFFSET, 24
+.set QUIC_LAYOUT_RESULT_SIZE, 32
+
+
 .set QUIC_VERSION, 1                    /* the version of the Config and State layouts */
 .set QUIC_CFG_ACCEPT, 1                 /* accept connections from peers */
 
@@ -263,6 +278,7 @@
  * | quic_packet_open   | L2   | keys, request, scratch, opened                | docs/reference/packet-protection.md | quic_copy, quic_open |
  * | quic_retry_tag     | L2   | odcid, retry, scratch, tag                    | docs/reference/packet-protection.md | quic_copy, crypto_aes128_gcm_ae |
  * | quic_cert_verify   | L2   | cert, now, scratch, info                      | docs/reference/certificates.md      | quic_cert_check |
+ * | quic_layout        | L0   | config, extents, layout                       | docs/reference/node.md              | |
  * | quic_state_size    | L2   | config, size                                  | docs/reference/node.md              | quic_layout |
  * | quic_init          | L2   | config, state                                 | docs/reference/node.md              | quic_layout, quic_zero, quic_copy, quic_random, quic_cert_build, crypto_secp256k1_public_key, crypto_ed25519_public_key, crypto_p256_public_key |
  * | quic_step          | L2   | state, tick, events, scratch, actions, result | docs/reference/node.md              | quic_check_event, quic_reseed, quic_room, quic_event, quic_connections, quic_wake_at, quic_action |

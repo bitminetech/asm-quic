@@ -8,12 +8,17 @@
 /* ---------------------------------------------------------------- Layout */
 
 /*
- * quic_layout(config) -> x0 the state size, or 0 when the config breaks a rule;
- * x1 the stream table offset, x2 the heap offset. The connection table is at
- * ST_FIXED; the heap at a multiple of 64.
+ * quic_layout(config, extents, layout) -> status.
+ * The connection table starts at ST_FIXED and the heap at a multiple of 64.
  */
 LOCAL_FUNCTION quic_layout
     UNWIND_END_PROLOGUE
+    ldr     x9, [x1, #QUIC_LAYOUT_RESULT_EXTENT]
+    cmp     x9, #QUIC_LAYOUT_RESULT_SIZE
+    b.lo    7f
+    ldr     x9, [x1, #QUIC_LAYOUT_CONFIG_EXTENT]
+    cmp     x9, #QUIC_CFG_SIZE
+    b.lo    8f
     ldr     x9, [x0, #QUIC_CFG_SIZE_FIELD]
     cmp     x9, #QUIC_CFG_SIZE
     b.lo    8f
@@ -83,6 +88,7 @@ LOCAL_FUNCTION quic_layout
     mov     x13, #65536
     cmp     x12, x13
     b.hi    8f
+    mov     x3, x2
     mov     x13, #C_SIZE
     mul     x1, x9, x13
     add     x1, x1, #ST_FIXED               /* the stream table */
@@ -91,22 +97,34 @@ LOCAL_FUNCTION quic_layout
     add     x2, x2, #63
     and     x2, x2, #~63                    /* the heap */
     add     x0, x2, x11
+    str     x0, [x3, #QUIC_LAYOUT_STATE_SIZE]
+    mov     x13, #ST_FIXED
+    str     x13, [x3, #QUIC_LAYOUT_CONNECTION_OFFSET]
+    str     x1, [x3, #QUIC_LAYOUT_STREAM_OFFSET]
+    str     x2, [x3, #QUIC_LAYOUT_HEAP_OFFSET]
+    mov     x0, #QUIC_OK
     ret
-8:  mov     x0, #0
+7:  mov     x0, #QUIC_BUFFER_TOO_SMALL
+    ret
+8:  mov     x0, #QUIC_INVALID_CONFIG
     ret
 END_FUNCTION quic_layout
 
 /* quic_state_size(config, size) -> status: the bytes of the state quic_init builds. */
 FUNCTION quic_state_size
-    ENTER   0
+    ENTER   0, 48
     mov     x19, x1
+    mov     x1, sp
+    add     x2, sp, #QUIC_LAYOUT_EXTENTS_SIZE
+    mov     x9, #QUIC_CFG_SIZE
+    str     x9, [x1, #QUIC_LAYOUT_CONFIG_EXTENT]
+    mov     x9, #QUIC_LAYOUT_RESULT_SIZE
+    str     x9, [x1, #QUIC_LAYOUT_RESULT_EXTENT]
     bl      quic_layout
-    cbz     x0, 8f
-    str     x0, [x19]
-    mov     x0, #QUIC_OK
-    b       9f
-8:  mov     x0, #QUIC_INVALID_CONFIG
-9:  LEAVE   0
+    cbnz    x0, 9f
+    ldr     x9, [sp, #(QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_STATE_SIZE)]
+    str     x9, [x19]
+9:  LEAVE   0, 48
 END_FUNCTION quic_state_size
 
 /*
@@ -122,12 +140,17 @@ FUNCTION quic_init
     mov     x19, x0
     mov     x20, x1
     mov     x27, x1
+    add     x1, sp, #IN_PUB
+    add     x2, x1, #QUIC_LAYOUT_EXTENTS_SIZE
+    mov     x9, #QUIC_CFG_SIZE
+    str     x9, [x1, #QUIC_LAYOUT_CONFIG_EXTENT]
+    mov     x9, #QUIC_LAYOUT_RESULT_SIZE
+    str     x9, [x1, #QUIC_LAYOUT_RESULT_EXTENT]
     bl      quic_layout
-    mov     x21, x0
-    mov     x22, x1
-    mov     x23, x2
-    mov     x0, #QUIC_INVALID_CONFIG
-    cbz     x21, 9f
+    cbnz    x0, 9f
+    ldr     x21, [sp, #(IN_PUB + QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_STATE_SIZE)]
+    ldr     x22, [sp, #(IN_PUB + QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_STREAM_OFFSET)]
+    ldr     x23, [sp, #(IN_PUB + QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_HEAP_OFFSET)]
     ldr     x9, [x20, #ST_SIZE]
     mov     x0, #QUIC_BUFFER_TOO_SMALL
     cmp     x9, x21

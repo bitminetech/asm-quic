@@ -8,12 +8,16 @@
 /* ---------------------------------------------------------------- Layout */
 
 /*
- * quic_layout(config) -> rax the state size, or 0 when the config breaks a
- * rule; rdx the stream table offset, rcx the heap offset. The connection
- * table is at ST_FIXED; the heap at a multiple of 64. A leaf.
+ * quic_layout(config, extents, layout) -> status.
+ * The connection table starts at ST_FIXED and the heap at a multiple of 64.
  */
 LOCAL_FUNCTION quic_layout
     UNWIND_END_PROLOGUE
+    cmpq    $QUIC_LAYOUT_RESULT_SIZE, QUIC_LAYOUT_RESULT_EXTENT(%rsi)
+    jb      7f
+    cmpq    $QUIC_CFG_SIZE, QUIC_LAYOUT_CONFIG_EXTENT(%rsi)
+    jb      8f
+    mov     %rdx, %rsi
     cmpq    $QUIC_CFG_SIZE, QUIC_CFG_SIZE_FIELD(%rdi)
     jb      8f
     cmpq    $QUIC_VERSION, QUIC_CFG_VERSION(%rdi)
@@ -75,23 +79,32 @@ LOCAL_FUNCTION quic_layout
     lea     63(%rcx,%rdx), %rcx
     and     $-64, %rcx                      /* the heap */
     lea     (%rcx,%r10), %rax
+    mov     %rax, QUIC_LAYOUT_STATE_SIZE(%rsi)
+    movq    $ST_FIXED, QUIC_LAYOUT_CONNECTION_OFFSET(%rsi)
+    mov     %rdx, QUIC_LAYOUT_STREAM_OFFSET(%rsi)
+    mov     %rcx, QUIC_LAYOUT_HEAP_OFFSET(%rsi)
+    xor     %eax, %eax
     ret
-8:  xor     %eax, %eax
+7:  mov     $QUIC_BUFFER_TOO_SMALL, %eax
+    ret
+8:  mov     $QUIC_INVALID_CONFIG, %eax
     ret
 END_FUNCTION quic_layout
 
 /* quic_state_size(config, size) -> status: the bytes of the state quic_init builds. */
 FUNCTION quic_state_size
-    ENTER   0
+    ENTER   0, 48
     mov     %rsi, %rbx
+    lea     32(%rsp), %rsi
+    lea     (32 + QUIC_LAYOUT_EXTENTS_SIZE)(%rsp), %rdx
+    movq    $QUIC_CFG_SIZE, QUIC_LAYOUT_CONFIG_EXTENT(%rsi)
+    movq    $QUIC_LAYOUT_RESULT_SIZE, QUIC_LAYOUT_RESULT_EXTENT(%rsi)
     call    quic_layout
     test    %rax, %rax
-    jz      8f
-    mov     %rax, (%rbx)
-    mov     $QUIC_OK, %eax
-    jmp     9f
-8:  mov     $QUIC_INVALID_CONFIG, %eax
-9:  LEAVE   0
+    jnz     9f
+    mov     (32 + QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_STATE_SIZE)(%rsp), %rcx
+    mov     %rcx, (%rbx)
+9:  LEAVE   0, 48
 END_FUNCTION quic_state_size
 
 /*
@@ -108,13 +121,17 @@ FUNCTION quic_init
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rsi, %r15
+    lea     (32 + IN_PUB)(%rsp), %rsi
+    lea     (32 + IN_PUB + QUIC_LAYOUT_EXTENTS_SIZE)(%rsp), %rdx
+    movq    $QUIC_CFG_SIZE, QUIC_LAYOUT_CONFIG_EXTENT(%rsi)
+    movq    $QUIC_LAYOUT_RESULT_SIZE, QUIC_LAYOUT_RESULT_EXTENT(%rsi)
     call    quic_layout
-    mov     %rax, %r12
-    mov     %rdx, %r13
+    test    %rax, %rax
+    jnz     9f
+    mov     (32 + IN_PUB + QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_STATE_SIZE)(%rsp), %r12
+    mov     (32 + IN_PUB + QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_STREAM_OFFSET)(%rsp), %r13
+    mov     (32 + IN_PUB + QUIC_LAYOUT_EXTENTS_SIZE + QUIC_LAYOUT_HEAP_OFFSET)(%rsp), %rcx
     mov     %rcx, X23(%rsp)
-    mov     $QUIC_INVALID_CONFIG, %eax
-    test    %r12, %r12
-    jz      9f
     mov     $QUIC_BUFFER_TOO_SMALL, %eax
     cmp     %r12, ST_SIZE(%rbp)
     jb      9f
