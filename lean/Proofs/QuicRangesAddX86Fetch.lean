@@ -888,6 +888,59 @@ theorem run_invalid (base cont : Val) (s : Cpu)
         (fun h => supported (.inr h))
     exact ⟨t, trace, run, by omega, tPc, tLive, sp, mem, status, regs⟩
 
+/-- Scalar setup preserves the original list, request and return-slot memory. -/
+theorem enter_valid (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = base) (live : s.ms = none)
+    (apart : ∀ off < 298, address base off ≠ cont)
+    (canon : ∀ off ∈ offsets, canonical (address base off) = true)
+    (supported : let cap := s.mem.readSize .q (s.regs.rsi + 16); cap = 4 ∨ cap = 6)
+    (fits : (entryCount s).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 16)).toNat)
+    (order : (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 8)).toNat) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 16 ∧
+      t.rip = address base 62 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rax := entryCount s
+        r9 := s.mem.readSize .q (s.regs.rsi + 16)
+        rdx := s.mem.readSize .q (s.regs.rsi + 8)
+        rsi := s.mem.readSize .q s.regs.rsi
+        rcx := s.regs.rdi + 8
+        r8 := s.regs.rdi + 8 + BitVec.ofNat 64 (16 * (entryCount s).toNat)} := by
+  have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
+      ∀ off ∈ xs, address base off ≠ cont :=
+    fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  obtain ⟨u, head, enter, hlen, uPc, uLive, uMem, uRegs⟩ :=
+    supported_capacity_entry base cont s loaded pc live (bound _ (by decide +kernel))
+      (canon 20 (by decide +kernel)) supported
+  have uCount : entryCount u = entryCount s := by simp [entryCount, uMem, uRegs]
+  obtain ⟨v, checks, validate, clen, vLive, vMem, _, validity⟩ :=
+    validation_entry base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
+      (canon 286 (by decide +kernel))
+  have good : ¬ (u.regs.r9.toNat < (entryCount u).toNat ∨
+      (u.mem.readSize .q (u.regs.rsi + 8)).toNat < (u.mem.readSize .q u.regs.rsi).toNat) := by
+    rw [uCount, uMem, uRegs]
+    exact fun h => h.elim (Nat.not_lt_of_ge fits) (Nat.not_lt_of_ge order)
+  rw [if_neg good] at validity
+  obtain ⟨vPc, vRegs⟩ := validity
+  have vMem' := vMem.trans uMem
+  obtain ⟨w, cursors, setup, wlen, wPc, wLive, wMem, wRegs⟩ :=
+    scan_entry base cont v (vMem'.symm ▸ loaded) vPc vLive (bound _ (by decide +kernel))
+  refine ⟨w, head ++ checks ++ cursors, chain_join (chain_join enter validate) setup,
+    ?_, wPc, wLive, wMem.trans vMem', ?_⟩
+  · simp only [List.length_append]
+    omega
+  · rw [wRegs, vRegs, uCount, uMem, uRegs]
+    have scaled : entryCount s <<< (4 : Nat) = BitVec.ofNat 64 (16 * (entryCount s).toNat) := by
+      apply BitVec.eq_of_toNat_eq
+      simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.mul_comm]
+    change {s.regs with
+      rax := entryCount s
+      r9 := s.mem.readSize .q (s.regs.rsi + 16)
+      rdx := s.mem.readSize .q (s.regs.rsi + 8)
+      rsi := s.mem.readSize .q s.regs.rsi
+      rcx := s.regs.rdi + 8
+      r8 := (entryCount s <<< (4 : Nat)) + (s.regs.rdi + 8)} = _
+    rw [scaled, BitVec.add_comm _ (s.regs.rdi + 8)]
+
 set_option maxHeartbeats 2000000 in
 /-- For a full, disjoint ACK insertion the machine path runs from entry through RET. -/
 theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
@@ -913,29 +966,11 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
   have branches (xs : List Nat) (checked : xs.all (· ∈ offsets) = true) :
       ∀ off ∈ xs, canonical (address base off) = true :=
     fun off member => canon off (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, head, enter, hlen, uPc, uLive, uMem, uRegs⟩ :=
-    supported_capacity_entry base cont s loaded pc live (bound _ (by decide +kernel))
-      (canon 20 (by decide +kernel)) (Or.inr capacity)
-  have uCount : entryCount u = 6 := by simpa [entryCount, uMem, uRegs] using count
-  have uCap : u.regs.r9 = 6 := by simpa [uRegs] using capacity
-  obtain ⟨v, checks, validate, clen, vLive, vMem, _, validity⟩ :=
-    validation_entry base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
-      (canon 286 (by decide +kernel))
-  have good : ¬ (u.regs.r9.toNat < (entryCount u).toNat ∨
-      (u.mem.readSize .q (u.regs.rsi + 8)).toNat < (u.mem.readSize .q u.regs.rsi).toNat) := by
-    rw [uCap, uCount, uMem, uRegs]
-    exact fun h => h.elim (Nat.lt_irrefl _) (Nat.not_lt_of_ge order)
-  rw [if_neg good] at validity
-  obtain ⟨vPc, vRegs⟩ := validity
-  have vRegs' : v.regs = {s.regs with
-      rax := 6
-      r9 := 6
-      rdx := s.mem.readSize .q (s.regs.rsi + 8)
-      rsi := s.mem.readSize .q s.regs.rsi} := by
-    rw [vRegs, uCount, uMem, uRegs, capacity]
-  have vMem' := vMem.trans uMem
-  obtain ⟨w, cursors, setup, wlen, wPc, wLive, wMem, wRegs⟩ :=
-    scan_entry base cont v (vMem'.symm ▸ loaded) vPc vLive (bound _ (by decide +kernel))
+  have countFits : (entryCount s).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 16)).toNat := by
+    rw [count, capacity]
+    exact Nat.le_refl _
+  obtain ⟨w, cursors, setup, wlen, wPc, wLive, wMem', wRegs⟩ :=
+    enter_valid base cont s loaded pc live apart canon (Or.inr capacity) countFits order
   have wRegs' : w.regs = {s.regs with
       rax := 6
       r9 := 6
@@ -943,17 +978,16 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
       rsi := s.mem.readSize .q s.regs.rsi
       rcx := s.regs.rdi + 8
       r8 := s.regs.rdi + 104} := by
-    rw [wRegs, vRegs']
-    show {s.regs with
+    rw [wRegs, capacity, count]
+    change {s.regs with
       rax := 6
       r9 := 6
       rdx := s.mem.readSize .q (s.regs.rsi + 8)
       rsi := s.mem.readSize .q s.regs.rsi
       rcx := s.regs.rdi + 8
-      r8 := (6#64 <<< (4 : Nat)) + (s.regs.rdi + 8)} = _
-    rw [BitVec.add_comm _ (s.regs.rdi + 8), BitVec.add_assoc]
+      r8 := s.regs.rdi + 8 + 96#64} = _
+    rw [BitVec.add_assoc]
     rfl
-  have wMem' := wMem.trans vMem'
   have pointer (i : Nat) (hi : i ≤ 6) :
       w.regs.rcx + BitVec.ofNat 64 (16 * i) = w.regs.r8 ↔ i = 6 := by
     rw [wRegs']
@@ -997,8 +1031,8 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
     scan_stop base cont x (xMem'.symm ▸ loaded) (xPc.trans wPc) xLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
   have yMem' := yMem.trans xMem'
-  have headRun := chain_join (chain_join (chain_join (chain_join enter validate) setup) advance) select
-  have headBound : (head ++ checks ++ cursors ++ scanned ++ selected).length ≤ 56 := by
+  have headRun := chain_join (chain_join setup advance) select
+  have headBound : (cursors ++ scanned ++ selected).length ≤ 56 := by
     simp only [List.length_append]
     omega
   have finish {z : Cpu} {used : List Obs}

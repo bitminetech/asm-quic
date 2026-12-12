@@ -145,4 +145,56 @@ theorem writeWord_machine (m : Mem) (addr : Nat) (v : Val) (fits : addr + 8 ≤ 
     rfl
   · simp [inside]
 
+/-- A byte store uses the low eight bits and changes only the count address. -/
+theorem writeByte_machine (m : Mem) (addr : Nat) (value : Val) (fits : addr < 2^64) :
+    memoryBytes (m.writeSize .b (BitVec.ofNat 64 addr) value) =
+      fun q => if q = addr then UInt8.ofBitVec (value.setWidth 8) else memoryBytes m q := by
+  funext q
+  rw [Mem.writeSize]
+  change memoryBytes (m.writeN (BitVec.ofNat 64 addr) value 1) q = _
+  rw [writeN_bytes m addr value 1 (by decide) (by omega)]
+  by_cases equal : q = addr
+  · subst q
+    simp
+  · rw [if_neg equal, if_neg (by omega)]
+
+/-- Byte equality for addresses outside a store footprint transports a complete instruction image. -/
+theorem image_of_bytes {base : Val} {m new : Mem} (imageLoaded : HasImage base m)
+    (unchanged : ∀ i < image.length,
+      memoryBytes new (address base i).toNat = memoryBytes m (address base i).toNat) :
+    HasImage base new := by
+  intro i hi
+  have eq := unchanged i hi
+  unfold memoryBytes at eq
+  rw [if_pos (BitVec.isLt _), if_pos (BitVec.isLt _)] at eq
+  simp only [BitVec.ofNat_toNat] at eq
+  simpa using (congrArg UInt8.toBitVec eq).trans (imageLoaded i hi)
+
+theorem readSize_of_bytes {m new : Mem} (a : Val) (width : Size)
+    (unchanged : ∀ i < width.bytes,
+      memoryBytes new (a + BitVec.ofNat 64 i).toNat = memoryBytes m (a + BitVec.ofNat 64 i).toNat) :
+    new.readSize width a = m.readSize width a := by
+  have words {p : Val} {n : Nat} (eq : ∀ i < n, new.read (p + BitVec.ofNat 64 i) =
+      m.read (p + BitVec.ofNat 64 i)) : new.readN p n = m.readN p n := by
+    induction n generalizing p with
+    | zero => rfl
+    | succ n ih =>
+      have head : new.read p = m.read p := by simpa using eq 0 (by omega)
+      rw [Mem.readN, Mem.readN, head, ih]
+      intro i hi
+      have ptr : p + 1 + BitVec.ofNat 64 i = p + BitVec.ofNat 64 (i + 1) := by
+        rw [BitVec.ofNat_add]
+        change p + 1 + BitVec.ofNat 64 i = p + (BitVec.ofNat 64 i + 1)
+        rw [BitVec.add_assoc, BitVec.add_comm (1 : Val)]
+      rw [ptr]
+      exact eq (i + 1) (by omega)
+  unfold Mem.readSize
+  apply words
+  intro i hi
+  have eq := unchanged i hi
+  unfold memoryBytes at eq
+  rw [if_pos (BitVec.isLt _), if_pos (BitVec.isLt _)] at eq
+  simp only [BitVec.ofNat_toNat] at eq
+  simpa using congrArg UInt8.toBitVec eq
+
 end Quic.RangesAdd.X86_64
