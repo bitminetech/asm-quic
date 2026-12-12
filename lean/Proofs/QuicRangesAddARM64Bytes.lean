@@ -1,5 +1,6 @@
 import Expected.QuicRangesAddARM64
 import Proofs.QuicRangesAddByteOrder
+import Std.Tactic.BVDecide
 
 namespace Quic.RangesAdd.ARM64
 
@@ -168,6 +169,73 @@ private theorem allPerm_write8 (m : Memory) (p : Option Perm → Bool) (a q : Wo
 @[simp] theorem writable_write64 (m : Memory) (a q v : Word) (n : Nat) :
     (m.write64 a v).canWrite q n = m.canWrite q n := by
   simp [Memory.canWrite, Memory.write64, allPerm_write8]
+
+private theorem readable_write8 (m : Memory) (a q : Word) (v : BitVec 8) (n : Nat)
+    (h : m.canRead q n = true) : (m.write8 a v).canRead q n = true := by
+  simp only [Memory.canRead, Bool.and_eq_true, allPerm_write8] at h ⊢
+  refine ⟨h.1, ?_⟩
+  have noLazy := h.2
+  clear h
+  induction n generalizing q with
+  | zero => simp [Memory.allNoLazyFree]
+  | succ n ih =>
+    simp only [Memory.allNoLazyFree, Bool.and_eq_true, Bool.not_eq_true'] at *
+    refine ⟨?_, ih _ noLazy.2⟩
+    by_cases eq : q = a
+    · subst q
+      cases raw : m.rawPerm a <;> simp [Memory.isLazyFree, Memory.write8, raw]
+    · simpa [Memory.isLazyFree, Memory.write8, eq] using noLazy.1
+
+theorem readable_write64 (m : Memory) (a q v : Word) (n : Nat)
+    (h : m.canRead q n = true) : (m.write64 a v).canRead q n = true := by
+  unfold Memory.write64
+  repeat apply readable_write8
+  exact h
+
+private theorem read64_byte (m : Memory) (p : Word) (k : Nat) (lt : k < 8) :
+    (m.read64 p).extractLsb' (8*k) 8 = m.read8 (p + BitVec.ofNat 64 k) := by
+  have cases : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+  rcases cases with h | h | h | h | h | h | h | h <;> subst k <;>
+    simp only [Memory.read64, BitVec.add_zero]
+  all_goals
+    generalize m.read8 p = b0
+    generalize m.read8 (p + 1#64) = b1
+    generalize m.read8 (p + 2#64) = b2
+    generalize m.read8 (p + 3#64) = b3
+    generalize m.read8 (p + 4#64) = b4
+    generalize m.read8 (p + 5#64) = b5
+    generalize m.read8 (p + 6#64) = b6
+    generalize m.read8 (p + 7#64) = b7
+    bv_decide
+
+private theorem load_word_byte (m : Memory) (p k : Nat) (inside : k < 8) (fits : p + 8 ≤ 2 ^ 64) :
+    (EthLib.Base.ByteOrder.toLE 8 (m.read64 (BitVec.ofNat 64 p)).toNat).getD k 0 =
+      memoryBytes m (p + k) := by
+  rw [littleEndian_byte _ _ inside, read64_byte _ _ _ inside]
+  simp [memoryBytes, show p + k < 2^64 by omega, BitVec.ofNat_add]
+
+/-- Copying a slot snapshots both source words, including when source equals destination. -/
+theorem copy_slot_bytes (m : Memory) (source target : Nat)
+    (sourceFits : source + 16 ≤ 2^64) (targetFits : target + 16 ≤ 2^64) :
+    let lower := m.read64 (BitVec.ofNat 64 source)
+    let upper := m.read64 (BitVec.ofNat 64 (source + 8))
+    memoryBytes ((m.write64 (BitVec.ofNat 64 target) lower).write64
+        (BitVec.ofNat 64 (target + 8)) upper) =
+      fun q => if target ≤ q ∧ q < target + 16 then memoryBytes m (source + (q-target))
+        else memoryBytes m q := by
+  dsimp only
+  rw [write64_machine _ _ _ (by omega), write64_machine _ _ _ (by omega)]
+  funext q
+  by_cases low : target ≤ q ∧ q < target + 8
+  · have high : ¬ (target + 8 ≤ q ∧ q < target + 8 + 8) := by omega
+    simp only [if_neg high, if_pos low, if_pos (show target ≤ q ∧ q < target + 16 by omega)]
+    exact load_word_byte m source (q-target) (by omega) (by omega)
+  · by_cases high : target + 8 ≤ q ∧ q < target + 8 + 8
+    · simp only [if_pos high, if_pos (show target ≤ q ∧ q < target + 16 by omega)]
+      rw [load_word_byte _ _ _ (by omega) (by omega)]
+      congr 1
+      omega
+    · simp [low, high, show ¬ (target ≤ q ∧ q < target + 16) by omega]
 
 def CodeApart (base addr : Word) (width : Nat) : Prop :=
   ∀ i, i < width → ∀ j, j < image.length →
