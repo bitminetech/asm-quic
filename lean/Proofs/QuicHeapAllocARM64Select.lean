@@ -89,7 +89,10 @@ theorem entry_request_regular {profile : Profile} {load : Load profile} {a : Inv
         orderTrace p.entry (want - 6) ++
         [plain p.entry 13, plain p.entry 14, plain p.entry 15]) a.initial s ∧
       ScanHead p a.initial.mem s h.top want ∧ reg s 11 = BitVec.ofNat 64 want ∧
-      reg s 0 = p.state ∧ reg s 2 = p.payload ∧ reg s 30 = p.continuation := by
+      reg s 0 = p.state ∧ reg s 2 = p.payload ∧ reg s 30 = p.continuation ∧
+      s.sp = a.initial.sp ∧ s.vregs = a.initial.vregs ∧
+      (∀ r : BitVec 5, 18 ≤ r.toNat → reg s r = reg a.initial r) ∧
+      s.regs.read 31 = a.initial.regs.read 31 := by
   dsimp only
   intro h fits
   let p := buffers load.actualEntry a
@@ -147,7 +150,7 @@ theorem entry_request_regular {profile : Profile} {load : Load profile} {a : Inv
     (by rw [framed.2.1]; exact e.live) uPC
   have scanRun := steps_append (steps_append (steps_append entryRun easy) orderRun) toScan
   have sOther (r : BitVec 5) (o1 : r ≠ 1) (o9 : r ≠ 9) (o10 : r ≠ 10) : reg u r = reg s r := by
-    rw [framed.2.2.2.2 r o9 o10]
+    rw [framed.2.2.2.2.1 r o9 o10]
     change reg (putReg (putReg (putReg s 1 _) 9 _) 10 _) r = _
     rw [putReg_other _ _ _ _ o10, putReg_other _ _ _ _ o9, putReg_other _ _ _ _ o1]
   have eOther (r : BitVec 5) (o11 : r ≠ 11) (o12 : r ≠ 12) (o13 : r ≠ 13) : reg scanState r = reg u r := by
@@ -174,10 +177,18 @@ theorem entry_request_regular {profile : Profile} {load : Load profile} {a : Inv
     rw [putReg_other _ _ _ _ (by decide), putReg_same _ _ _ (by decide)]
     rw [← eOther 0 (by decide) (by decide) (by decide), e0]
   have e13 : reg scanState 13 = BitVec.ofNat 64 noBlock := putReg_same _ _ _ (by decide)
-  exact ⟨want, wantLe, wanted, scanState, scanRun,
+  refine ⟨want, wantLe, wanted, scanState, scanRun,
     ⟨rfl, framed.2.1.trans e.live, by rw [show scanState.mem = m from framed.1]; exact e.image,
       framed.1, e12, (eOther 9 (by decide) (by decide) (by decide)).trans u9,
-      (eOther 10 (by decide) (by decide) (by decide)).trans u10, e8, e13⟩, e11, e0, e2, e30⟩
+      (eOther 10 (by decide) (by decide) (by decide)).trans u10, e8, e13⟩, e11, e0, e2, e30, framed.2.2.1, framed.2.2.2.1, ?_, framed.2.2.2.2.2⟩
+  intro r high
+  have distinct (j : BitVec 5) (low : j.toNat < 18) : r ≠ j := by
+    intro eq
+    subst r
+    omega
+  exact (eOther r (distinct 11 (by decide)) (distinct 12 (by decide)) (distinct 13 (by decide))).trans
+    ((sOther r (distinct 1 (by decide)) (distinct 9 (by decide)) (distinct 10 (by decide))).trans
+      (rOther r (distinct 8 (by decide)) (distinct 1 (by decide)) (distinct 9 (by decide))))
 
 def scanTo (p : Buffers) (want order : Nat) : List Event :=
   scanEvents p want (order - want) ++ scanPrefix p.entry (p.state + BitVec.ofNat 64 (headField order))
@@ -187,8 +198,9 @@ theorem find_head {p : Buffers} {m : Memory} {s : State}
     (heap : Heap (stateBytes (bytes m) p) p.extent) {n want : Nat}
     (request : requestedOrder n = some want) (bound : want ≤ heap.top)
     (head : ScanHead p m s heap.top want) (leases : Leases p image.length 0)
-    (canRead : ∀ v w, inside p.stateRegion v w → m.canRead v w = true) :
-    let choice := select (stateBytes (bytes m) p) (blockBytes heap.top) n
+    (canRead : ∀ v w, inside p.stateRegion v w → m.canRead v w = true)
+    (choice : Option (Nat × Nat × Nat))
+    (picked : select (stateBytes (bytes m) p) (blockBytes heap.top) n = choice) :
     match choice with
     | none =>
       ∃ t, Steps p.entry (scanTo p want heap.top ++ [plain p.entry 19, plain p.entry 20]) s t ∧
@@ -197,7 +209,6 @@ theorem find_head {p : Buffers} {m : Memory} {s : State}
       ∃ t, Steps p.entry (scanTo p want order) s t ∧ t.pc = pcAt p.entry 24 ∧
         ScanFrame s t ∧ reg t 9 = BitVec.ofNat 64 order ∧
         reg t 10 = BitVec.ofNat 64 (blockBytes order) ∧ reg t 14 = BitVec.ofNat 64 offset := by
-  dsimp only
   let mem := stateBytes (bytes m) p
   have backing : fixedBytes ≤ p.extent := by have lim := heap.containsHeap; omega
   have permissions (k : Nat) (valid : k ≤ heap.top) :
@@ -220,9 +231,9 @@ theorem find_head {p : Buffers} {m : Memory} {s : State}
         rw [words j (by omega), empty j wj (by omega)])
     refine ⟨t, run, ?_, frame⟩
     rwa [show want + (k-want) = k by omega] at fresh
-  cases pick : select mem (blockBytes heap.top) n with
+  cases choice with
   | none =>
-    have empty := selection_none_heads request heap.maximum pick
+    have empty := selection_none_heads request heap.maximum picked
     obtain ⟨u, run, new, frame⟩ := approach heap.top bound (by omega)
       (fun j lo hi => empty j lo (by omega))
     let v := (examined u).setPC (pcAt p.entry 19)
@@ -238,15 +249,15 @@ theorem find_head {p : Buffers} {m : Memory} {s : State}
       rw [putReg_other _ _ _ _ (by decide), putReg_other _ _ _ _ (by decide), new.size, new.limit]
     have last := scan_exhausted p.entry v new.image new.live rfl eq
     have all := steps_append (steps_append run peek) last
-    refine ⟨scanStop p.entry v, all, rfl, scan_frame_trans frame ⟨rfl,rfl,rfl,rfl,?_⟩⟩
+    refine ⟨scanStop p.entry v, all, rfl, scan_frame_trans frame ⟨rfl,rfl,rfl,rfl,?_,rfl⟩⟩
     intro r _ _ r14
     exact putReg_other _ _ _ _ r14
   | some result =>
     obtain ⟨w, k, offset⟩ := result
-    obtain ⟨req, lo, hi, _, eq, live⟩ := selection_bounds pick
+    obtain ⟨req, lo, hi, _, eq, live⟩ := selection_bounds picked
     have wantEq : w = want := Option.some.inj (req.symm.trans request)
     subst w
-    obtain ⟨u, run, new, frame⟩ := approach k lo hi (selection_minimal pick)
+    obtain ⟨u, run, new, frame⟩ := approach k lo hi (selection_minimal picked)
     let v := (examined u).setPC (pcAt p.entry 24)
     have read : u.mem.read64 (headPtr u) = BitVec.ofNat 64 offset := by
       rw [scan_ptr new, new.bytes, words k hi, eq]
@@ -267,7 +278,7 @@ theorem find_head {p : Buffers} {m : Memory} {s : State}
     dsimp only at peek
     simp only [if_pos notEmpty] at peek
     rw [scan_ptr new] at peek
-    refine ⟨v, steps_append run peek, rfl, scan_frame_trans frame ⟨rfl,rfl,rfl,rfl,?_⟩,
+    refine ⟨v, steps_append run peek, rfl, scan_frame_trans frame ⟨rfl,rfl,rfl,rfl,?_,rfl⟩,
       (putReg_other u 14 9 _ (by decide)).trans new.index,
       (putReg_other u 14 10 _ (by decide)).trans new.size,
       (putReg_same u 14 _ (by decide)).trans read⟩

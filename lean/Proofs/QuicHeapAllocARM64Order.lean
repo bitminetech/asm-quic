@@ -114,7 +114,8 @@ def orderTrace (base : Word) (count : Nat) : List Event :=
 
 def ControlFrame (s t : State) : Prop :=
   t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
-    ∀ r : BitVec 5, r ≠ 9 → r ≠ 10 → reg t r = reg s r
+    (∀ r : BitVec 5, r ≠ 9 → r ≠ 10 → reg t r = reg s r) ∧
+    t.regs.read 31 = s.regs.read 31
 
 theorem order_find (base : Word) (s : State) (start want : Nat)
     (img : HasImage base s.mem) (live : s.status = .Running)
@@ -135,7 +136,7 @@ theorem order_find (base : Word) (s : State) (start want : Nat)
       rw [size, BitVec.toNat_ofNat, Nat.mod_eq_of_lt sizeFits]
       exact enough
     exact ⟨orderStop s base, order_stop_steps base s img live pc large,
-      ⟨rfl,rfl,rfl,rfl,fun _ _ _ => rfl⟩, rfl, ord, size⟩
+      ⟨rfl,rfl,rfl,rfl,fun _ _ _ => rfl, rfl⟩, rfl, ord, size⟩
   | succ n ih =>
     have lt : start < want := by omega
     have sizeFits : blockBytes start < 2^64 := by
@@ -171,8 +172,8 @@ theorem order_find (base : Word) (s : State) (start want : Nat)
         List.flatten_cons, List.append_assoc]
     rw [distance, show want-(start+1) = n by omega] at traceEq
     rw [traceEq]
-    refine ⟨t, runBoth, ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, ?_⟩, tPC, t9, t10⟩
+    refine ⟨t, runBoth, ⟨frame.1, frame.2.1, frame.2.2.1, frame.2.2.2.1, ?_, frame.2.2.2.2.2⟩, tPC, t9, t10⟩
     intro r r9 r10
-    exact (frame.2.2.2.2 r r9 r10).trans (other r r9 r10)
+    exact (frame.2.2.2.2.1 r r9 r10).trans (other r r9 r10)
 
 end Quic.HeapAlloc.ARM64

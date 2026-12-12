@@ -14,7 +14,7 @@ def emptyState (p : Buffers) (s : State) : State :=
   let u := t.setMem (t.mem.write64 p.payload 0)
   (putReg u 0 0).setPC (reg s 30)
 
-private theorem empty_steps (p : Buffers) (s : State)
+theorem empty_steps (p : Buffers) (s : State)
     (image : HasImage p.entry s.mem) (live : s.status = .Running)
     (pc : s.pc = pcAt p.entry 54) (payload : reg s 2 = p.payload)
     (writable : s.mem.canWrite p.payload 8 = true)
@@ -58,7 +58,7 @@ private theorem empty_steps (p : Buffers) (s : State)
       plain p.entry 56, plain p.entry 57] s (emptyState p s) at all
   simpa only [a2, emptyTail] using all
 
-private theorem encode_zero (j : Nat) (bound : j < 8) :
+theorem encode_zero (j : Nat) (bound : j < 8) :
     (EthLib.Base.ByteOrder.toLE 8 0).getD j 0 = 0 := by
   have all : ∀ k : Fin 8, (EthLib.Base.ByteOrder.toLE 8 0).getD k.val 0 = 0 := by decide +kernel
   exact all ⟨j, bound⟩

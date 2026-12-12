@@ -129,7 +129,8 @@ def scanEvents (p : Buffers) (first : Nat) : Nat → List Event
 
 def ScanFrame (s t : State) : Prop :=
   t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
-    ∀ r : BitVec 5, r ≠ 9 → r ≠ 10 → r ≠ 14 → reg t r = reg s r
+    (∀ r : BitVec 5, r ≠ 9 → r ≠ 10 → r ≠ 14 → reg t r = reg s r) ∧
+    t.regs.read 31 = s.regs.read 31
 
 theorem scan_ptr {p : Buffers} {m : Memory} {s : State} {top order : Nat}
     (h : ScanHead p m s top order) :
@@ -181,7 +182,7 @@ theorem scan_iteration {p : Buffers} {m : Memory} {s : State} {top order : Nat}
     rw [putReg_other _ _ _ _ (by decide), putReg_same _ _ _ (by decide), same 10 (by decide), h.size,
       block_double, Nat.mul_two, BitVec.ofNat_add]
   refine ⟨t, ?_, ⟨rfl, h.live, h.image, h.bytes, ?_, idx, sizeEq, ?_, ?_⟩,
-    ⟨rfl, rfl, rfl, rfl, other⟩⟩
+    ⟨rfl, rfl, rfl, rfl, other, rfl⟩⟩
   · simpa only [scanEvents, List.append_nil] using total
   · exact (other 12 (by decide) (by decide) (by decide)).trans h.lists
   · exact (other 8 (by decide) (by decide) (by decide)).trans h.limit
@@ -189,7 +190,7 @@ theorem scan_iteration {p : Buffers} {m : Memory} {s : State} {top order : Nat}
 
 theorem scan_frame_trans {s u t : State} (a : ScanFrame s u) (b : ScanFrame u t) : ScanFrame s t :=
   ⟨b.1.trans a.1, b.2.1.trans a.2.1, b.2.2.1.trans a.2.2.1, b.2.2.2.1.trans a.2.2.2.1,
-    fun r j k l => (b.2.2.2.2 r j k l).trans (a.2.2.2.2 r j k l)⟩
+    fun r j k l => (b.2.2.2.2.1 r j k l).trans (a.2.2.2.2.1 r j k l), b.2.2.2.2.2.trans a.2.2.2.2.2⟩
 
 theorem scan_skip {p : Buffers} {m : Memory} {s : State} {top order : Nat}
     (h : ScanHead p m s top order) (count : Nat) (bound : order + count ≤ top) (max : top < 64)
@@ -200,7 +201,7 @@ theorem scan_skip {p : Buffers} {m : Memory} {s : State} {top order : Nat}
     ∃ t, Steps p.entry (scanEvents p order count) s t ∧
       ScanHead p m t top (order+count) ∧ ScanFrame s t := by
   induction count generalizing s order with
-  | zero => exact ⟨s, .nil _, by simpa using h, ⟨rfl,rfl,rfl,rfl,fun _ _ _ _ => rfl⟩⟩
+  | zero => exact ⟨s, .nil _, by simpa using h, ⟨rfl,rfl,rfl,rfl,fun _ _ _ _ => rfl, rfl⟩⟩
   | succ n ih =>
     obtain ⟨u, step, head, frame⟩ := scan_iteration h
       (by rw [scan_ptr h, h.bytes]; exact read _ (by omega) (by omega))
