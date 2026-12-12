@@ -1307,39 +1307,69 @@ quic_on_ee(p, end) -> error
 
 ## Function `quic_alpn_libp2p`
 
-Checks an ALPN list.
+Checks a TLS ALPN extension for the libp2p protocol identifier.
 
 ### Signature
 
 ```
-quic_alpn_libp2p(p, end) -> found
+quic_alpn_libp2p(p, available, found) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the ALPN extension data |
-| `end` | input | its end |
+| `p` | input | ALPN extension data bytes, with byte alignment |
+| `available` | input | Accessible extent in bytes, as a little-endian u64 |
+| `found` | output | Little-endian u64 decision |
+
+### Returns
+
+- `0` completes the call and publishes the decision for any supplied wire bytes.
+
+### Caller must
+
+- Loan a readable byte range of the extent independently supplied in `available`.
+- Provide aligned eight-byte buffers for `available` and `found`.
+- Keep `found` disjoint from both inputs, code and the stack.
+- Treat the wire bytes, accessible extent and address geometry as public.
 
 ### Function does
 
-- Returns 1 when the list holds "libp2p".
+- Writes 1 for a completely valid ALPN list containing the protocol name `libp2p`.
+- Writes 0 for a malformed list or a valid list without that name.
+- Checks that the length prefix covers exactly the bytes after the prefix.
+- Validates every name length, including names after a match.
+- Handles lists of offers in ClientHello. The EncryptedExtensions caller also requires the extension extent to be nine bytes, which together with a successful match fixes the selected list to a singleton.
 
 ### Function never
 
+- Reads beyond the supplied extent.
+- Modifies input bytes.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The extension extent can be at most 65535 bytes for a positive decision.
+- The scan examines at most 32767 entries, including a malformed final entry.
+- Stack use is eight bytes on x86-64 for the return address and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_alpn_libp2p`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`, `end`.
+- Role is L0.
+- The local symbol is `quic_alpn_libp2p`.
+- Uses the core ABI for each ISA in ARCHITECTURE.md section 6.
+- The argument order is `p`, `available`, `found`.
+
+### Reference
+
+- [Local Lean adapter](../../lean/Reference/QuicAlpnLibp2p.lean) to [the pinned ETHLIB ALPN decoder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Extensions.lean).
+- [The Lean agreement theorem](../../lean/Proofs/QuicAlpnLibp2pReference.lean) proves the byte-list decision against ETHLIB over all input lists.
+
+### Test vectors
+
+- [TLS reader vectors](../../tests/runner/rd8_linux.c) cover empty, truncated, singleton and multiple-name vectors, including malformed suffixes after a match.
+- [TLS extent vectors](../../tests/runner/rd16_linux.c) cover every truncation of a matching singleton and check that the output's guard words are preserved.
 
 ## Function `quic_sigalgs_ok`
 
