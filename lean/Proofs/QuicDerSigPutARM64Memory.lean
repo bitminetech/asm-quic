@@ -21,6 +21,11 @@ theorem MemFrame.trans {allowed : Address → Prop} {m t u : Memory}
     fun a => (second.perm a).trans (first.perm a),
     fun a h => second.noLazy a (first.noLazy a h)⟩
 
+theorem MemFrame.weaken {before after : Address → Prop} {m t : Memory}
+    (frame : MemFrame before m t) (included : ∀ a, before a → after a) :
+    MemFrame after m t :=
+  ⟨fun a aNot => frame.outside a (fun h => aNot (included a h)), frame.perm, frame.noLazy⟩
+
 private theorem writeNoLazy (m : Memory) (base a : Address) (v : BitVec 8)
     (h : m.isLazyFree a = false) : (m.write8 base v).isLazyFree a = false := by
   unfold Memory.isLazyFree at *
