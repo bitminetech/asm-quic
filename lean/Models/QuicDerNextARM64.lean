@@ -20,7 +20,7 @@ def instructions : List Instr :=
    .bCond .CC 144,
    .ldr .W32 .B8 false .x4 (.Offset .x0 0),
    .cbz .W32 false .x4 136,
-   .logicalImm .W32 .AND .x5 .x4 31,
+   .logicalImm .W32 .AND .x5 .x4 0x0000001f0000001f,
    .addSubImm .W32 .SUBS .xzr .x5 31 false,
    .bCond .EQ 124,
    .ldr .W32 .B8 false .x5 (.Offset .x0 1),
