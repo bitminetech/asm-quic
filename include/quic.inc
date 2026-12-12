@@ -304,3 +304,9 @@
 .set QUIC_DER_TLV_START, 8
 .set QUIC_DER_TLV_STOP, 16
 .set QUIC_DER_TLV_SIZE, 24
+
+/* quic_pb_key(p, n, out): L0; see docs/reference/certificates.md#function-quic_pb_key. */
+.set QUIC_PB_KEY_TYPE, 0
+.set QUIC_PB_KEY_DATA_OFFSET, 8
+.set QUIC_PB_KEY_DATA_LEN, 16
+.set QUIC_PB_KEY_SIZE, 24

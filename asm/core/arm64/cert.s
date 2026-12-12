@@ -791,49 +791,37 @@ LOCAL_FUNCTION quic_ext_understood
     ret
 END_FUNCTION quic_ext_understood
 
-/*
- * quic_pb_key(p, n) -> 1 when the n bytes at p are a PublicKey protobuf: Type
- * (field 1, a varint below 128) and Data (field 2, below 128 bytes), each
- * once; X_HOST_TYPE, X_HOST_DATA and X_HOST_LEN get them. Else 0. A leaf.
- * x24 the context.
+/* quic_pb_key(p, n, out): canonical Type then Data, with one-byte varints.
+ * The caller supplies the readable span extent in *n.
+ * Output stores a type, an offset from p, and a Data length. Leaf.
  */
 LOCAL_FUNCTION quic_pb_key
     UNWIND_END_PROLOGUE
-    add     x1, x0, x1                      /* end */
-    mov     x6, #0                          /* fields seen */
-1:  cmp     x0, x1
-    b.hs    5f
-    ldrb    w2, [x0], #1
-    cmp     w2, #0x08
-    b.ne    2f
-    tbnz    x6, #0, 8f
-    cmp     x0, x1
-    b.hs    8f
-    ldrb    w3, [x0], #1
-    tbnz    w3, #7, 8f
-    str     x3, [x24, #X_HOST_TYPE]
-    orr     x6, x6, #1
-    b       1b
-2:  cmp     w2, #0x12
+    ldr     x1, [x1]
+    cmp     x1, #4
+    b.lo    8f
+    ldrb    w3, [x0]
+    cmp     w3, #0x08
     b.ne    8f
-    tbnz    x6, #1, 8f
-    cmp     x0, x1
+    ldrb    w4, [x0, #1]
+    cmp     w4, #128
     b.hs    8f
-    ldrb    w3, [x0], #1
-    tbnz    w3, #7, 8f
-    sub     x4, x1, x0
-    cmp     x3, x4
-    b.hi    8f
-    str     x0, [x24, #X_HOST_DATA]
-    str     x3, [x24, #X_HOST_LEN]
-    add     x0, x0, x3
-    orr     x6, x6, #2
-    b       1b
-5:  cmp     x6, #3
+    ldrb    w3, [x0, #2]
+    cmp     w3, #0x12
     b.ne    8f
-    mov     x0, #1
+    ldrb    w5, [x0, #3]
+    cmp     w5, #128
+    b.hs    8f
+    sub     x1, x1, #4
+    cmp     x1, x5
+    b.ne    8f
+    str     x4, [x2, #QUIC_PB_KEY_TYPE]
+    mov     x3, #4
+    str     x3, [x2, #QUIC_PB_KEY_DATA_OFFSET]
+    str     x5, [x2, #QUIC_PB_KEY_DATA_LEN]
+    mov     x0, #0
     ret
-8:  mov     x0, #0
+8:  mov     x0, #QUIC_INVALID_ARGUMENT
     ret
 END_FUNCTION quic_pb_key
 
@@ -942,9 +930,14 @@ LOCAL_FUNCTION quic_host_verify
     str     x9, [x24, #X_HSIG]
     str     x10, [x24, #X_HSIG_LEN]
     ldr     x0, [x24, #X_PROTO]
-    ldr     x1, [x24, #X_PROTO_LEN]
+    add     x1, x24, #X_PROTO_LEN
+    add     x2, x24, #X_HOST_TYPE
     bl      quic_pb_key
-    cbz     x0, 8f
+    cbnz    x0, 8f
+    ldr     x9, [x24, #X_PROTO]
+    ldr     x10, [x24, #X_HOST_DATA]
+    add     x9, x9, x10
+    str     x9, [x24, #X_HOST_DATA]
     /* The message: "libp2p-tls-handshake:" || SubjectPublicKeyInfo. */
     ldr     x9, [x24, #X_SPKI]
     ldr     x10, [x24, #X_SPKI_END]

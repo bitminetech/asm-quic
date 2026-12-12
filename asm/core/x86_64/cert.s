@@ -838,57 +838,36 @@ LOCAL_FUNCTION quic_cert_exts
 9:  LEAVE   (32 + 64)
 END_FUNCTION quic_cert_exts
 
-/*
- * quic_pb_key(p, n) -> 1 when the n bytes at p are a PublicKey protobuf: Type
- * (field 1, a varint below 128) and Data (field 2, below 128 bytes), each
- * once; X_HOST_TYPE, X_HOST_DATA and X_HOST_LEN get them. Else 0. A leaf.
- * r13 the context.
+/* quic_pb_key(p, n, out): canonical Type then Data, with one-byte varints.
+ * The caller supplies the readable span extent in *n.
+ * Output stores a type, an offset from p, and a Data length. Leaf.
  */
 LOCAL_FUNCTION quic_pb_key
     UNWIND_END_PROLOGUE
-    lea     (%rdi,%rsi), %rsi               /* end */
-    xor     %r8d, %r8d                      /* fields seen */
-1:  cmp     %rsi, %rdi
-    jae     5f
-    movzbl  (%rdi), %eax
-    inc     %rdi
-    cmp     $0x08, %eax
-    jne     2f
-    test    $1, %r8d
-    jnz     8f
-    cmp     %rsi, %rdi
-    jae     8f
-    movzbl  (%rdi), %ecx
-    inc     %rdi
-    test    $0x80, %ecx
-    jnz     8f
-    mov     %rcx, X_HOST_TYPE(%r13)
-    or      $1, %r8d
-    jmp     1b
-2:  cmp     $0x12, %eax
-    jne     8f
-    test    $2, %r8d
-    jnz     8f
-    cmp     %rsi, %rdi
-    jae     8f
-    movzbl  (%rdi), %ecx
-    inc     %rdi
-    test    $0x80, %ecx
-    jnz     8f
-    mov     %rsi, %rdx
-    sub     %rdi, %rdx
-    cmp     %rcx, %rdx
+    mov     (%rsi), %rsi
+    cmp     $4, %rsi
     jb      8f
-    mov     %rdi, X_HOST_DATA(%r13)
-    mov     %rcx, X_HOST_LEN(%r13)
-    add     %rcx, %rdi
-    or      $2, %r8d
-    jmp     1b
-5:  cmp     $3, %r8d
+    movzbl  (%rdi), %eax
+    cmp     $0x08, %eax
     jne     8f
-    mov     $1, %eax
+    movzbl  1(%rdi), %ecx
+    cmp     $128, %ecx
+    jae     8f
+    movzbl  2(%rdi), %eax
+    cmp     $0x12, %eax
+    jne     8f
+    movzbl  3(%rdi), %r8d
+    cmp     $128, %r8d
+    jae     8f
+    sub     $4, %rsi
+    cmp     %r8, %rsi
+    jne     8f
+    mov     %rcx, QUIC_PB_KEY_TYPE(%rdx)
+    movq    $4, QUIC_PB_KEY_DATA_OFFSET(%rdx)
+    mov     %r8, QUIC_PB_KEY_DATA_LEN(%rdx)
+    xor     %eax, %eax
     ret
-8:  xor     %eax, %eax
+8:  mov     $QUIC_INVALID_ARGUMENT, %eax
     ret
 END_FUNCTION quic_pb_key
 
@@ -996,10 +975,13 @@ LOCAL_FUNCTION quic_host_verify
     mov     %rax, X_HSIG(%r13)
     mov     %rcx, X_HSIG_LEN(%r13)
     mov     X_PROTO(%r13), %rdi
-    mov     X_PROTO_LEN(%r13), %rsi
+    lea     X_PROTO_LEN(%r13), %rsi
+    lea     X_HOST_TYPE(%r13), %rdx
     call    quic_pb_key
     test    %rax, %rax
-    jz      8f
+    jnz     8f
+    mov     X_PROTO(%r13), %rax
+    add     %rax, X_HOST_DATA(%r13)
     /* The message: "libp2p-tls-handshake:" || SubjectPublicKeyInfo. */
     mov     X_SPKI_END(%r13), %rax
     sub     X_SPKI(%r13), %rax

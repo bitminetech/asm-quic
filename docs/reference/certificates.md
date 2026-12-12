@@ -800,35 +800,68 @@ Reads a PublicKey protobuf.
 ### Signature
 
 ```
-quic_pb_key(p, n) -> found
+quic_pb_key(p, n, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | `n` bytes |
-| `n` | input | u64 |
+| `p` | input | unvalidated protobuf byte span |
+| `n` | input | little-endian u64 accessible byte count |
+| `out` | output | [`PbKeyView`](#type-pbkeyview) |
+
+### Returns
+
+- `QUIC_OK` (0) for a canonical, complete Type-then-Data encoding.
+- `QUIC_INVALID_ARGUMENT` (2) when the span violates this encoding.
+
+### Caller must
+
+- Supply the full independently known readable extent at `p` and an aligned readable word at `n`.
+- Supply an aligned writable 24-byte record disjoint from inputs, code, constants and the callee stack.
 
 ### Function does
 
-- Returns 1 when the bytes hold Type (field 1, a varint below 128) and Data (field 2, below 128 bytes), each once; they go to the context.
+- Requires exactly one Type (field 1, wire type 0) followed by exactly one Data (field 2, wire type 2).
+- Requires Type and Data length to be one-byte varints below 128. The Data field consumes the remaining input exactly.
+- Writes the Type, Data offset and Data length on success. The caller chooses the algorithm.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the output on rejection.
+- Reads Data payload bytes or reads past the supplied extent.
+- Retains any borrowed pointer or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Leaf with no local stack. The x86-64 return address occupies eight bytes.
+- Retires at most 23 instructions on x86-64, 24 on ARM64, and 21 on RV64GC.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_pb_key`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the context of the check in x24, r13, s6.
-- Argument order: `p`, `n`.
+- Role L0, local to its object.
+- Core argument order is `p`, `n`, `out`.
+
+### Reference
+
+- The [Lean reference](../../lean/Reference/QuicPbKey.lean) uses [ETHLIB's pinned protobuf encoder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Encoding/Protobuf.lean) and the field order from [libp2p authentication](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean).
+
+## Type `PbKeyView`
+
+Identifies the Data field within the caller's protobuf span.
+
+### Layout
+
+| Offset | Field | Type | Meaning |
+|---|---|---|---|
+| 0 | Type | u64 | Protobuf Type value |
+| 8 | Data offset | u64 | Offset from the first input byte, always 4 |
+| 16 | Data length | u64 | Count of Data bytes |
+
+### Rules
+
+- The record occupies 24 bytes and aligns to eight bytes. All fields use little-endian order.
 
 ## Function `quic_cert_selfsig`
 
