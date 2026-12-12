@@ -78,6 +78,8 @@ check fetched entry, space eligibility, connection controls, slot traversal
 and stream-control dispatch. Separate fetched suffix proofs check the output
 store and return for [ARM64](../../lean/Proofs/QuicAppPendingARM64Exit.lean) and
 [x86-64](../../lean/Proofs/QuicAppPendingX86_64Decode.lean).
+The [RV64 decoder and retirement lemmas](../../lean/Proofs/QuicAppPendingRISCV64Decode.lean)
+connect linked instructions to Sail fetch through the current guest mapping.
 These are partial execution results. Full baseline equality over the
 complete fetched leaf, its frame and bounds, and paired observations remains
 open.

@@ -34,3 +34,9 @@ export LEAN_PATH="$work/oleans:$root/trusted/put24-x86-3a1ce9d/oleans"
 lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Decode.olean" \
   lean/Proofs/QuicAppPendingX86_64Decode.lean
 leanchecker --fresh Proofs.QuicAppPendingX86_64Decode
+export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
+cd "$candidate/lean"
+for module in Models/RISCV64LinuxRAM Proofs/RISCV64LinuxRAM Proofs/QuicAppPendingRISCV64Decode; do
+  lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
+done
+leanchecker --fresh Proofs.QuicAppPendingRISCV64Decode
