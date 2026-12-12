@@ -552,7 +552,7 @@ The trace depends on the leading zero count and the high bit of the first retain
 
 ### Reference
 
-[Lean reference](../../lean/Reference/QuicDerIntPut.lean) using [ETHLIB DER INTEGER](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean).
+[Lean reference](../../lean/Reference/QuicDerIntPut.lean) using [ETHLIB DER INTEGER](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean).
 
 ## Function `quic_der_sig_put`
 
