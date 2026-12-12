@@ -15,7 +15,7 @@ theorem clear_successor_prev {p : Buffers} {s : State}
       t.pc = pcAt p.entry 33 ∧
       t.mem = s.mem.write64 (successorPrev s) (reg s 13) ∧ HasImage p.entry t.mem ∧
       t.status = s.status ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
-      ∀ r : BitVec 5, r ≠ 15 → reg t r = reg s r := by
+      (∀ r : BitVec 5, r ≠ 15 → reg t r = reg s r) ∧ t.regs.read 31 = s.regs.read 31 := by
   let start := reg s 8 + reg s 15
   let a := (putReg s 15 start).advancePC
   let t := (a.setMem (s.mem.write64 (successorPrev s) (reg s 13))).advancePC
@@ -39,6 +39,6 @@ theorem clear_successor_prev {p : Buffers} {s : State}
     ⟨pcAt p.entry 32, 4, some (.write, reg a 15 + 16, 8)⟩] s t at events
   rw [dest] at events
   exact ⟨t, events, pcT, rfl, image_write64 img apart (reg s 13), rfl, rfl, rfl,
-    fun r h => putReg_other _ _ _ _ h⟩
+    fun r h => putReg_other _ _ _ _ h, rfl⟩
 
 end Quic.HeapAlloc.ARM64

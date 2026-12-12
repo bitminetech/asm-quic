@@ -29,7 +29,8 @@ theorem unlink_prefix {p : Buffers} {s : State}
       t.mem = s.mem.write64 (headPtr s) next ∧ HasImage p.entry t.mem ∧
       t.status = s.status ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
       reg t 1 = block ∧ reg t 8 = start ∧ reg t 15 = next ∧
-      ∀ r : BitVec 5, r ≠ 1 → r ≠ 8 → r ≠ 15 → reg t r = reg s r := by
+      (∀ r : BitVec 5, r ≠ 1 → r ≠ 8 → r ≠ 15 → reg t r = reg s r) ∧
+      t.regs.read 31 = s.regs.read 31 := by
   dsimp only
   let start := p.state + s.mem.read64 (p.state + 944)
   let block := start + reg s 14
@@ -95,7 +96,7 @@ theorem unlink_prefix {p : Buffers} {s : State}
   have r6 := one (s := g) ⟨30, by decide⟩ newImage live gPC evalT
   have all := steps_append r0 (steps_append r1 (steps_append r2
     (steps_append r3 (steps_append r4 (steps_append r5 r6)))))
-  refine ⟨t, ?_, rfl, rfl, newImage, rfl, rfl, rfl, ?_, ?_, d15, dOther⟩
+  refine ⟨t, ?_, rfl, rfl, newImage, rfl, rfl, rfl, ?_, ?_, d15, dOther, rfl⟩
   · change Steps p.entry
       [⟨pcAt p.entry 24, 4, some (.read, reg s 0 + 944, 8)⟩, plain p.entry 25, plain p.entry 26,
        ⟨pcAt p.entry 27, 4, some (.read, reg c 1 + 8, 8)⟩,
