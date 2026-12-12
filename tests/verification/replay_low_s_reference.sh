@@ -3,7 +3,12 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-trusted=$(cd -- "${1:?usage: replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN}/trusted" && pwd)
+trusted=$(cd -- "${1:?usage: replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN [arm64]}/trusted" && pwd)
+profile=${3:-reference}
+case "$profile" in
+  reference|arm64) ;;
+  *) printf 'Unsupported proof profile %s\n' "$profile" >&2; exit 2 ;;
+esac
 lean_bin=$(cd -- "${2:?missing Lean bin directory}" && pwd)
 export PATH="$lean_bin:$PATH"
 lean --version
@@ -63,19 +68,60 @@ PYTHON
 build() {
   local module=$1
   mkdir -p "oleans/${module%/*}"
-  lean -j2 -M 16000 -o "oleans/$module.olean" "lean/$module.lean"
+  lean -j2 -M 16000 --tstack=400000 -o "oleans/$module.olean" "lean/$module.lean"
 }
 for module in Reference/QuicLowS Requirements/QuicLowS Expected/QuicLowSReference; do
   build "$module"
 done
+if [[ $profile == arm64 ]]; then
+  cp -a "$trusted/put24-arm64-f237434/oleans/Arm64" oleans/
+  for module in Proofs/Baseline Expected/QuicPut24Contract Expected/QuicLowSBaseline \
+    Models/QuicLowSARM64 Expected/QuicLowSARM64Baseline; do
+    build "$module"
+  done
+fi
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
 
 test ! -e lean/Proofs/QuicLowSReference.lean
 cp "$repo/lean/Proofs/QuicLowSReference.lean" lean/Proofs/
 build Proofs/QuicLowSReference
 sha256sum -c expected-oleans.sha256 >/dev/null
-lean -j2 -M 16000 --run "$repo/tests/runner/lean/CheckScoped.lean"   Proofs.QuicLowSReference Expected.QuicLowSReference   Quic.LowS.reference_correct Quic.LowS.ReferenceExpected > scope.log
+lean -j2 -M 16000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+  Proofs.QuicLowSReference Expected.QuicLowSReference \
+  Quic.LowS.reference_correct Quic.LowS.ReferenceExpected > scope.log
 sed -n '/^PASS/p' scope.log
 leanchecker --fresh Proofs.QuicLowSReference > kernel.log
 printf 'PASS fresh kernel replay of low-s reference\n'
 lean -j2 -M 16000 --run "$repo/tests/lean/QuicLowSVectors.lean"
+
+
+if [[ $profile == arm64 ]]; then
+  for part in Baseline Arithmetic Bytes ARM64Steps ARM64Arithmetic ARM64Walk \
+    ARM64Control ARM64Memory ARM64; do
+    module="Proofs/QuicLowS$part"
+    test ! -e "lean/$module.lean"
+    cp "$repo/lean/$module.lean" "lean/$module.lean"
+    build "$module"
+  done
+  sha256sum -c expected-oleans.sha256 >/dev/null
+  printf 'PASS sealed expected artifacts unchanged\n'
+  for os in linux windows macos; do
+    lean -j2 -M 16000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+      Proofs.QuicLowSARM64 Expected.QuicLowSARM64Baseline \
+      "Quic.LowS.ARM64.${os}_equal" "Quic.LowS.ARM64.${os^}Expected" >> scope.log
+  done
+  sed -n '/^PASS.*ARM64/p' scope.log
+  leanchecker --fresh Proofs.QuicLowSARM64 > arm64-kernel.log
+  printf 'PASS fresh kernel replay of ARM64 equalities\n'
+  cat > Image.lean <<'LEAN'
+import Models.QuicLowSARM64
+
+def main (args : List String) : IO Unit :=
+  IO.FS.writeBinFile args.head! ⟨Quic.LowS.ARM64.image.toArray⟩
+LEAN
+  lean --run Image.lean arm64.bin
+  for os in linux windows macos; do
+    cmp arm64.bin "$trusted/quic-low-s-images-4339225/$os-arm64.bin"
+    printf 'PASS linked image %s-arm64\n' "$os"
+  done
+fi
