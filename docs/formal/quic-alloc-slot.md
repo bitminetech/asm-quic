@@ -36,7 +36,7 @@ It found zero calls from the leaf.
 ## Focused vectors
 
 The [runtime fixture](../../tests/runner/alloc_slot.c) passed 1,524 cases
-on each executed profile. It covers both slot sizes, each occupancy mask
+on ARM64, x86-64 and RISC-V Linux and on ARM64 macOS. It covers both slot sizes, each occupancy mask
 through six slots and six generation patterns including wrap at
 `0xffffffff`. Every case checks the status, output and table bytes
 including surrounding canaries. The fixture's SHA-256 is
@@ -89,3 +89,46 @@ continuation bytes for all three profiles. Each proof depends only on
 `propext`, `Quot.sound` and `Classical.choice`. The log
 `quic-alloc-slot-agent/replay-x86.log` has SHA-256
 `1200a1ae4c995aed13163a30675d9e77fce77018792c8b18159ecb274c224085`.
+
+## RISC-V equivalence
+
+The [RISC-V baseline proof](../../lean/Proofs/QuicAllocSlotRISCV64Baseline.lean)
+establishes `Baseline.Equal` for Linux. It proves first-free selection,
+the wrapping generation update, the exact zero-fill and offset bytes,
+full-table and empty-table rollback, preservation of the protected
+register and memory frame, and a bounded trace with no external actions.
+
+Every permitted site fetches its linked word through Sail and decodes
+to the instruction proved for that site. The
+[dispatch agreement](../../lean/Proofs/QuicAllocSlotRISCV64Fetch.lean)
+checks all 25 offsets against Sail's complete dispatcher, then the proof
+uses the corresponding pinned integer handlers. The successful fetch
+and decode proofs cover all sites in the execution relation, including
+both returns. The scoped dispatch keeps unused floating-point and
+randomness primitives outside the equivalence theorem's axiom closure.
+
+The caller supplies the four ABI argument registers, stack and return
+address in the sparse Sail entry state. The loader and Linux runtime
+supply stable executable mappings, ordinary user-RAM translation
+and permissions, and the protected physical footprint. The model
+requires a readable `mstatus` with MPRV clear, uses the active user
+translation mode, and requires the physical bytes of each store to
+be contiguous and free of virtual aliases. These premises describe
+the admitted platform boundary. The allocator preserves the protected
+state and performs the effective-address calculation and memory
+instructions using Sail.
+
+The candidate-independent [RISC-V requirements](../../lean/Expected/QuicAllocSlotRISCV64.lean)
+were sealed at `c7357c9e65770512a20ec281f28ea15b403c8737` in
+`trusted/alloc-slot-rv-c7357c9/source.tar`, SHA-256
+`79387f07c1ced305c7bec24158b0e186c78a6483b2dab73ac5d25abb1a22f71c`.
+
+
+The replay with architecture argument `riscv64` rebuilt the sealed
+requirements and proof sources using Lean 4.29.1 at trust level 0. It
+verified the exact theorem statement, ran `leanchecker --fresh`, and
+checked the linked image, branch targets, both caller and continuation
+byte sequences and absence of nested calls. The theorem depends only
+on `propext`, `Quot.sound` and `Classical.choice`. The log
+`quic-alloc-slot-agent/replay-riscv64.log` has SHA-256
+`9fcf708384b94985f2504ea6b3de83590d3f17ba0ede21fb36bd229f4ba439a8`.
