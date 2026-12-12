@@ -1,0 +1,26 @@
+# QUIC secp256k1 low-s normalization
+
+`quic_low_s` accepts the 32-byte big-endian signature scalar through a state pointer and returns an unsigned 64-bit status. On success the state contains the original scalar if it was at most half the curve order or the curve order minus the scalar otherwise. Zero and values at least the curve order fail with status 2 and preserve the state byte for byte. The immediate caller, `quic_host_verify`, takes its existing rejection path on nonzero status before calling `crypto_secp256k1_verify`.
+
+## Reference
+
+The reference in [QuicLowS.lean](../../lean/Reference/QuicLowS.lean) applies the low-s predicate and field negation from the ETHLIB signing step at revision `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. The adapter checks the integer range before constructing the field element, so an out-of-range encoding never reaches modular reduction. [Signing](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Secp256k1/Sign.lean) · [Scalar field](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Secp256k1/Field.lean)
+
+The ETHLIB dependency includes 26 source modules. Under Lean 4.29.1, the Montgomery arithmetic proof uses `dsimp only at hmul` before rewriting multiplication over addition, and replaces the newer conditional proof lemma names with `if_pos`, `if_neg`, `dif_pos`, and `dif_neg`. All other imported sources match the pinned ETHLIB snapshot byte for byte.
+
+The independent adapter and requirements are frozen at asm-quic `3e54ca6565a853a93e72bc4f99dbc51245b0ba2e`. The [reference statement](../../lean/Expected/QuicLowSReference.lean) checks every natural-number encoding against the integer requirements. The [proof](../../lean/Proofs/QuicLowSReference.lean) proves its byte-vector corollary and that every accepted result is positive and low.
+
+The [reference replay](../../tests/verification/replay_low_s_reference.sh) builds the sealed sources using Lean 4.29.1, checks the theorem's type and transitive axiom closure with `CheckScoped`, and runs `leanchecker --fresh`. The checked reference uses only `propext`, `Quot.sound`, and `Classical.choice`. Its 139,273 fixture cases passed. They cover nine scalar boundaries, every one-byte replacement at every position in those boundaries, and 65,536 pseudorandom scalars. [Lean vectors](../../tests/lean/QuicLowSVectors.lean) · [Assembly vectors](../../tests/vectors/quic_low_s.c)
+
+## Linked assembly
+
+The [linked image checker](../../tests/verification/check_low_s_linked.py) checked assembly commit `4339225db8abbf45b508bcafd3a1b9bc9ed3d1be` for Linux, macOS and Windows on x86-64 and ARM64, and for Linux on RV64. It checks the ELF, Mach-O or PE artifact digest and entry bytes, the instruction partition, two read-only RISC-V table addresses and their bytes, the single incoming direct call and its status check, and the absence of callees. The direct fixture passed on Linux x86-64, ARM64 and RV64 and on macOS ARM64. The remaining linked artifacts have static evidence.
+
+The code image and modeled target statements are pinned at `57ed99488a625784d3338950e759075897d81725`. These statements require the shared `Quic.Baseline.Equal` predicate. The proof status of each profile is recorded only after its full instruction proof and kernel replay.
+
+| Evidence | SHA-256 |
+|---|---|
+| `trusted/low-s-reference-3e54ca6/source.tar` | `07ce4373a03089e7005947426e3aa608a5adf7bd91e155a3f448e1d1d41ba351` |
+| `trusted/low-s-all-57ed994/source.tar` | `4596ab54ae5c28065d14c000d10578577a4c5bf0ac8ec22876471c1725dab9a5` |
+| `trusted/artifacts-4339225/runners.json` | `d8709fc76221b86a14eb98626a589d9d2b5483434bc152640ccb063210ae28a9` |
+| `integration/quic-low-s-linked-4339225.json` | `e373217e9b521d59a7725248bd52515404e96e27b03d633228613352bbea8fc1` |
