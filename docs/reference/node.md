@@ -822,40 +822,67 @@ and Windows and macOS x86-64 and ARM64. [Equality proof evidence](../formal/quic
 
 ## Function `quic_heap_alloc`
 
-Allocates a heap block of at least n bytes after its header: a buddy allocator over the heap of the state.
+Allocates a block from the state's buddy heap.
 
 ### Signature
 
 ```
-quic_heap_alloc(n) -> offset
+quic_heap_alloc(state, requested, payload) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `n` | input | u64 |
+| `state` | state | Initialized state buffer with its complete heap backing |
+| `requested` | input | Little-endian u64 usable byte count |
+| `payload` | output | Little-endian u64 state-relative payload offset |
+
+### Entry
+
+All buffers are eight-byte aligned. The state extent is independently
+accessible, agrees with its size word, and includes the full heap.
+The state, request word, output word, code and callee's stack occupy
+disjoint, nonwrapping ranges. The caller supplies a heap partition into
+aligned power-of-two blocks of order 6 or greater. Each free list contains
+precisely the free blocks of its order in its current linked order. The heap
+used count equals the sum of allocated block sizes.
 
 ### Function does
 
-- Returns the state offset of the block, or 0 when the heap cannot hold it.
-- A block of order k is 2^k bytes, its first 16 bytes the header.
+- Selects the first block on the smallest nonempty free list whose order can
+  hold the requested bytes and the 16-byte header.
+- Removes that block, then splits its lower half until it reaches the
+  required order. Each upper half becomes the sole free block of its order.
+- Marks the retained block allocated and adds its full size to heap used.
+  The returned offset addresses the usable bytes after the header.
+- Writes payload offset 0 and leaves the state intact if no block fits,
+  including when the request plus the header exceeds the u64 range.
+- Returns status 0 for both outcomes.
 
 ### Function never
 
-- Makes an OS call.
+- Calls another function or makes an OS call.
 
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
+- Each of the eight call sites borrows two eight-byte words in its caller's stack frame.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_heap_alloc`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `n`.
+- Argument order: `state`, `requested`, `payload`.
+- Outputs: `payload`.
+
+### Lean reference
+
+The independent reference uses the buddy heap requirements and encoding in
+asm-quic `a68c538af15739ed52b7bf5d74852c918cf6937e`, and the little-endian
+byte conversion definitions from ETHLIB `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
+[Reference](../../lean/Reference/QuicHeapAlloc.lean)
 
 ## Function `quic_heap_free`
 

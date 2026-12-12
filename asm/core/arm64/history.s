@@ -4,7 +4,7 @@
  * time onward, including ties, then compact or allocate before publishing.
  */
 LOCAL_FUNCTION quic_history_reserve
-    ENTER   0
+    ENTER   HEAP_ALLOC_LOCALS
     mov     x27, x0
     ldr     x19, [x1, #QHR_SLOTS]
     cbz     x19, 9f
@@ -58,7 +58,7 @@ LOCAL_FUNCTION quic_history_reserve
     b.ls    5f
     mov     x9, #QPH_ENTRY_SIZE
     mul     x0, x10, x9
-    bl      quic_heap_alloc
+    HEAP_ALLOC 0
     cbz     x0, 8f
     mov     x26, x0
     add     x9, x27, x26
@@ -92,5 +92,5 @@ LOCAL_FUNCTION quic_history_reserve
 9:  mov     x0, #QUIC_OK
     b       10f
 8:  mov     x0, #QUIC_BUFFER_TOO_SMALL
-10: LEAVE   0
+10: LEAVE   HEAP_ALLOC_LOCALS
 END_FUNCTION quic_history_reserve

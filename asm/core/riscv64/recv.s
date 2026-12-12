@@ -513,7 +513,7 @@ END_FUNCTION quic_on_vn
 .set RY_EQUAL, 96
 .set RY_FRAME, 112
 LOCAL_FUNCTION quic_on_retry
-    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS, RY_FRAME
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -581,7 +581,7 @@ LOCAL_FUNCTION quic_on_retry
     addi    s7, s7, -16
     sub     s7, s7, s6
     mv      a0, s7
-    call    quic_heap_alloc
+    HEAP_ALLOC SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
     beqz    a0, 9f
     sd      a0, C_TOKEN(s1)
     sd      s7, C_TOKEN_LEN(s1)
@@ -600,7 +600,7 @@ LOCAL_FUNCTION quic_on_retry
     mv      a0, s1
     addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
-9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS, RY_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry
 
 /* ---------------------------------------------------------------- Packets */
@@ -1440,7 +1440,7 @@ END_FUNCTION quic_frame_new_cid
  * s6 the block, s7 space, s8 end.
  */
 LOCAL_FUNCTION quic_on_crypto
-    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS
     mv      s7, a0
     mv      s3, a1
     mv      s4, a2
@@ -1451,7 +1451,7 @@ LOCAL_FUNCTION quic_on_crypto
     ld      s6, SP_CRX(s2)
     bnez    s6, 1f
     li      a0, CRYPTO_ROOM
-    call    quic_heap_alloc
+    HEAP_ALLOC SPACE_PTR_LOCALS + COPY_LOCALS
     beqz    a0, 7f
     mv      s6, a0
     sd      s6, SP_CRX(s2)
@@ -1504,7 +1504,7 @@ LOCAL_FUNCTION quic_on_crypto
 7:  li      a0, ERR_INTERNAL
     j       9f
 8:  li      a0, 0
-9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_on_crypto
 
 /* quic_crx_touches(received, query, touches) -> status. A leaf. */

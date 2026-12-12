@@ -15,7 +15,7 @@
  * offset, or write zero when no slot or heap block is available.
  */
 LOCAL_FUNCTION quic_conn_new
-    ENTER   ZERO_LOCALS
+    ENTER   ZERO_LOCALS + HEAP_ALLOC_LOCALS
     mov     x27, x0
     ldr     x20, [x1]
     mov     x21, x2
@@ -97,7 +97,7 @@ LOCAL_FUNCTION quic_conn_new
     ldr     x9, [x27, #(ST_CONFIG + QUIC_CFG_SENT)]
     mov     x10, #SR_SIZE
     mul     x0, x9, x10
-    bl      quic_heap_alloc
+    HEAP_ALLOC ZERO_LOCALS
     cbz     x0, 8f
     str     x0, [x19, #C_SENT]
     add     x0, x27, x0
@@ -115,7 +115,7 @@ LOCAL_FUNCTION quic_conn_new
     str     xzr, [x9, #QPH_COUNT]
     /* The TLS block. */
     MOV64   x0, T_SIZE
-    bl      quic_heap_alloc
+    HEAP_ALLOC ZERO_LOCALS
     cbz     x0, 8f
     str     x0, [x19, #C_TLS]
     add     x20, x27, x0
@@ -135,7 +135,7 @@ LOCAL_FUNCTION quic_conn_new
     mov     x0, #0
 9:  str     x0, [x21]
     mov     x0, #QUIC_OK
-    LEAVE   ZERO_LOCALS
+    LEAVE   ZERO_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_conn_new
 
 /*

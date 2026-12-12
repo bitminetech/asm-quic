@@ -220,7 +220,7 @@ END_FUNCTION quic_on_open_stream
  * reset ignores it.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
     mv      s5, a0
     ld      a0, QUIC_EV_STREAM(s5)
     call    quic_stream
@@ -238,7 +238,7 @@ LOCAL_FUNCTION quic_on_stream_write
     CFG     t1, QUIC_CFG_STREAM_QUEUE
     bltu    t1, t0, 8f
     addi    a0, s6, Q_DATA
-    call    quic_heap_alloc
+    HEAP_ALLOC COPY_LOCALS
     beqz    a0, 8f
     mv      s3, a0
     add     s4, s9, s3
@@ -264,7 +264,7 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  mv      a0, s2
     li      a1, 0
     call    quic_stream_reset_local
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_on_stream_write
 
 /* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
@@ -789,7 +789,7 @@ END_FUNCTION quic_on_stream_frame
  * s7 the segment there, s8 the end of the new segment.
  */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
@@ -818,7 +818,7 @@ LOCAL_FUNCTION quic_segment_add
 3:  mv      s8, s5                          # past every segment
 4:  sub     a0, s8, s3
     addi    a0, a0, R_DATA
-    call    quic_heap_alloc
+    HEAP_ALLOC COPY_LOCALS
     beqz    a0, 7f
     add     t0, s9, a0
     sd      s7, R_NEXT(t0)
@@ -838,7 +838,7 @@ LOCAL_FUNCTION quic_segment_add
 7:  li      a0, ERR_INTERNAL
     j       9f
 8:  li      a0, 0
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_segment_add
 
 /*

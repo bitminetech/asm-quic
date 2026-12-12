@@ -232,7 +232,7 @@ END_FUNCTION quic_on_open_stream
  * X23 the event, X24 the count.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
     mov     %rdi, X23(%rsp)
     mov     QUIC_EV_STREAM(%rdi), %rdi
     call    quic_stream
@@ -253,7 +253,7 @@ LOCAL_FUNCTION quic_on_stream_write
     cmp     %rdx, %rcx
     ja      8f
     lea     Q_DATA(%rax), %rdi
-    call    quic_heap_alloc
+    HEAP_ALLOC COPY_LOCALS
     test    %rax, %rax
     jz      8f
     mov     %rax, %r12
@@ -281,7 +281,7 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  mov     %rbp, %rdi
     xor     %esi, %esi
     call    quic_stream_reset_local
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_on_stream_write
 
 /* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
@@ -841,7 +841,7 @@ END_FUNCTION quic_on_stream_frame
  * X25 the segment there, X26 the end of the new segment.
  */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
@@ -885,7 +885,7 @@ LOCAL_FUNCTION quic_segment_add
 4:  mov     X26(%rsp), %rdi
     sub     %r12, %rdi
     add     $R_DATA, %rdi
-    call    quic_heap_alloc
+    HEAP_ALLOC COPY_LOCALS
     test    %rax, %rax
     jz      7f
     lea     (%r15,%rax), %rcx
@@ -910,7 +910,7 @@ LOCAL_FUNCTION quic_segment_add
 7:  mov     $ERR_INTERNAL, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_segment_add
 
 /*

@@ -487,7 +487,7 @@ END_FUNCTION quic_key_update
  * rbx the connection, rbp the TLS block. r12 the space, r13 msg, X23 n.
  */
 LOCAL_FUNCTION quic_crypto_out
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
     imul    $SP_SIZE, %rdi, %r12
     lea     C_SPACES(%rbx,%r12), %r12
     mov     %rsi, %r13
@@ -496,7 +496,7 @@ LOCAL_FUNCTION quic_crypto_out
     test    %rax, %rax
     jnz     1f
     mov     $CRYPTO_ROOM, %edi
-    call    quic_heap_alloc
+    HEAP_ALLOC COPY_LOCALS
     test    %rax, %rax
     jz      8f
     mov     %rax, SP_CTX(%r12)
@@ -517,7 +517,7 @@ LOCAL_FUNCTION quic_crypto_out
     call    quic_tls_append
     jmp     9f
 8:  mov     $(TLS_ERR + ALERT_INTERNAL), %eax
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_crypto_out
 
 /*

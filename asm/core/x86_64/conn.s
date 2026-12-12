@@ -15,7 +15,7 @@
  * offset, or write zero when no slot or heap block is available.
  */
 LOCAL_FUNCTION quic_conn_new
-    ENTER   ZERO_LOCALS
+    ENTER   ZERO_LOCALS + HEAP_ALLOC_LOCALS
     mov     %rdi, %r15
     mov     (%rsi), %rbp
     mov     %rdx, %r12
@@ -89,7 +89,7 @@ LOCAL_FUNCTION quic_conn_new
     /* The ring of sent packets. */
     CFG     %rax, QUIC_CFG_SENT
     imul    $SR_SIZE, %rax, %rdi
-    call    quic_heap_alloc
+    HEAP_ALLOC ZERO_LOCALS
     test    %rax, %rax
     jz      8f
     mov     %rax, C_SENT(%rbx)
@@ -108,7 +108,7 @@ LOCAL_FUNCTION quic_conn_new
     movq    $0, QPH_COUNT(%rax)
     /* The TLS block. */
     mov     $T_SIZE, %edi
-    call    quic_heap_alloc
+    HEAP_ALLOC ZERO_LOCALS
     test    %rax, %rax
     jz      8f
     mov     %rax, C_TLS(%rbx)
@@ -128,7 +128,7 @@ LOCAL_FUNCTION quic_conn_new
     xor     %eax, %eax
 9:  mov     %rax, (%r12)
     xor     %eax, %eax
-    LEAVE   ZERO_LOCALS
+    LEAVE   ZERO_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_conn_new
 
 /*

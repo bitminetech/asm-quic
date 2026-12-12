@@ -241,3 +241,14 @@
 9382:
     .endif
 .endm
+
+/* Borrow one request word and one result word from the caller frame. */
+.set HEAP_ALLOC_LOCALS, 16
+.macro HEAP_ALLOC locals=0, extra=0
+    mov     %rdi, (32 + \extra + \locals)(%rsp)
+    mov     %r15, %rdi
+    lea     (32 + \extra + \locals)(%rsp), %rsi
+    lea     (40 + \extra + \locals)(%rsp), %rdx
+    call    quic_heap_alloc
+    mov     (40 + \extra + \locals)(%rsp), %rax
+.endm

@@ -7,68 +7,64 @@
 /* ---------------------------------------------------------------- Heap: a buddy allocator over the heap part */
 
 /*
- * quic_heap_alloc(n) -> the state offset of n usable bytes, or 0 when no
- * block is free. Blocks are 2^order bytes with a 16-byte header; free
- * blocks sit on one doubly linked list for each order. A leaf.
- * r8 heap base, r9 order, r10 top order, r11 order found, rdx block,
- * rsi lists, rdi the block's address.
+ * quic_heap_alloc(state, requested, payload) -> status. Leaf.
+ * Heads and links use heap-relative offsets; the result is state-relative.
  */
 LOCAL_FUNCTION quic_heap_alloc
     UNWIND_END_PROLOGUE
-    mov     ST_HEAP_OFF(%r15), %r8
-    add     %r15, %r8
-    bsf     ST_HEAP_SIZE(%r15), %r10        /* the top order */
-    lea     (HB_HEADER - 1)(%rdi), %rcx
-    bsr     %rcx, %r9
-    inc     %r9                             /* the order that holds n + 16 */
+    mov     ST_HEAP_SIZE(%rdi), %r8
+    mov     (%rsi), %rsi
+    lea     -HB_HEADER(%r8), %rax
+    cmp     %rax, %rsi
+    ja      9f
+    add     $HB_HEADER, %rsi
     mov     $HEAP_MIN_ORDER, %ecx
-    cmp     %rcx, %r9
-    cmovb   %rcx, %r9
-    xor     %eax, %eax
-    cmp     %r10, %r9
-    ja      9f
-    mov     %r9, %r11
-    lea     ST_HEAP_FREE(%r15), %rsi
-1:  cmp     %r10, %r11
-    ja      9f
-    mov     (%rsi,%r11,8), %rdx
-    cmp     $NONE, %rdx
-    jne     2f
-    inc     %r11
+    mov     $(1 << HEAP_MIN_ORDER), %r10d
+1:  cmp     %rsi, %r10
+    jae     2f
+    add     %r10, %r10
+    inc     %rcx
     jmp     1b
-2:  lea     (%r8,%rdx), %rdi                /* take the block off its list */
-    mov     HB_NEXT(%rdi), %rcx
-    mov     %rcx, (%rsi,%r11,8)
-    cmp     $NONE, %rcx
-    je      3f
-    movq    $NONE, HB_PREV(%r8,%rcx)
-3:  cmp     %r9, %r11                       /* split down to the order asked for */
-    jbe     4f
-    dec     %r11
-    mov     %r11, %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    add     %rdx, %rax                      /* the upper half becomes free */
-    movl    %r11d, HB_ORDER(%r8,%rax)
-    movl    $1, HB_FREE(%r8,%rax)
-    mov     (%rsi,%r11,8), %rcx
-    mov     %rcx, HB_NEXT(%r8,%rax)
-    movq    $NONE, HB_PREV(%r8,%rax)
-    cmp     $NONE, %rcx
-    je      31f
-    mov     %rax, HB_PREV(%r8,%rcx)
-31: mov     %rax, (%rsi,%r11,8)
+2:  mov     %rcx, %r9
+3:  mov     ST_HEAP_FREE(%rdi,%rcx,8), %r11
+    cmp     $NONE, %r11
+    jne     4f
+    cmp     %r8, %r10
+    je      9f
+    add     %r10, %r10
+    inc     %rcx
     jmp     3b
-4:  movl    %r9d, HB_ORDER(%rdi)
-    movl    $0, HB_FREE(%rdi)
-    mov     %r9, %rcx
-    mov     $1, %eax
-    shl     %cl, %rax
-    add     %rax, ST_HEAP_USED(%r15)
-    mov     %rdi, %rax
-    sub     %r15, %rax
-    add     $HB_HEADER, %rax
-9:  ret
+4:  mov     ST_HEAP_OFF(%rdi), %r8
+    add     %rdi, %r8
+    lea     (%r8,%r11), %rsi
+    mov     HB_NEXT(%rsi), %rax
+    mov     %rax, ST_HEAP_FREE(%rdi,%rcx,8)
+    cmp     $NONE, %rax
+    je      5f
+    movq    $NONE, HB_PREV(%r8,%rax)
+5:  cmp     %r9, %rcx
+    je      6f
+    dec     %rcx
+    shr     $1, %r10
+    lea     (%r11,%r10), %rax
+    movl    %ecx, HB_ORDER(%r8,%rax)
+    movl    $1, HB_FREE(%r8,%rax)
+    movq    $NONE, HB_NEXT(%r8,%rax)
+    movq    $NONE, HB_PREV(%r8,%rax)
+    mov     %rax, ST_HEAP_FREE(%rdi,%rcx,8)
+    jmp     5b
+6:  movl    %r9d, HB_ORDER(%rsi)
+    movl    $0, HB_FREE(%rsi)
+    mov     ST_HEAP_USED(%rdi), %rax
+    add     %r10, %rax
+    mov     %rax, ST_HEAP_USED(%rdi)
+    sub     %rdi, %rsi
+    add     $HB_HEADER, %rsi
+    jmp     10f
+9:  xor     %esi, %esi
+10: mov     %rsi, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_heap_alloc
 
 /*

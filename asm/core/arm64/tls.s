@@ -491,7 +491,7 @@ END_FUNCTION quic_key_update
  * x19 the connection, x20 the TLS block.
  */
 LOCAL_FUNCTION quic_crypto_out
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
     mov     x21, #SP_SIZE
     madd    x21, x0, x21, x19
     add     x21, x21, #C_SPACES
@@ -500,7 +500,7 @@ LOCAL_FUNCTION quic_crypto_out
     ldr     x24, [x21, #SP_CTX]
     cbnz    x24, 1f
     mov     x0, #CRYPTO_ROOM
-    bl      quic_heap_alloc
+    HEAP_ALLOC COPY_LOCALS
     cbz     x0, 8f
     mov     x24, x0
     str     x24, [x21, #SP_CTX]
@@ -521,7 +521,7 @@ LOCAL_FUNCTION quic_crypto_out
     bl      quic_tls_append
     b       9f
 8:  mov     x0, #(TLS_ERR + ALERT_INTERNAL)
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_crypto_out
 
 /*

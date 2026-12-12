@@ -7,76 +7,69 @@
 /* ---------------------------------------------------------------- Heap */
 
 /*
- * quic_heap_alloc(n) -> the state offset of a block of at least n bytes, or 0
- * when the heap cannot hold it. A buddy allocator over the heap of the state:
- * a block of order k is 2^k bytes, its first HB_HEADER bytes the header. A leaf.
- * x8 heap base, x9 order wanted, x10 top order, x11 order tried, x12 block, x13 lists.
+ * quic_heap_alloc(state, requested, payload) -> status. Leaf.
+ * Heads and links use heap-relative offsets; the result is state-relative.
  */
 LOCAL_FUNCTION quic_heap_alloc
     UNWIND_END_PROLOGUE
-    ldr     x8, [x27, #ST_HEAP_OFF]
-    add     x8, x27, x8
-    ldr     x10, [x27, #ST_HEAP_SIZE]
-    rbit    x10, x10
-    clz     x10, x10
-    add     x0, x0, #HB_HEADER
-    sub     x1, x0, #1
-    clz     x1, x1
-    mov     x9, #64
-    sub     x9, x9, x1
-    cmp     x9, #HEAP_MIN_ORDER
-    mov     x1, #HEAP_MIN_ORDER
-    csel    x9, x1, x9, lo
-    mov     x0, #0
-    cmp     x9, x10
+    ldr     x8, [x0, #ST_HEAP_SIZE]
+    ldr     x1, [x1]
+    sub     x9, x8, #HB_HEADER
+    cmp     x1, x9
     b.hi    9f
-    mov     x11, x9
-    add     x13, x27, #ST_HEAP_FREE
-1:  cmp     x11, x10
-    b.hi    9f
-    ldr     x12, [x13, x11, lsl #3]
-    cmn     x12, #1
-    b.ne    2f
-    add     x11, x11, #1
+    add     x1, x1, #HB_HEADER
+    mov     x9, #HEAP_MIN_ORDER
+    mov     x10, #(1 << HEAP_MIN_ORDER)
+1:  cmp     x10, x1
+    b.hs    2f
+    add     x10, x10, x10
+    add     x9, x9, #1
     b       1b
-2:  add     x14, x8, x12
-    ldr     x15, [x14, #HB_NEXT]
-    str     x15, [x13, x11, lsl #3]
-    cmn     x15, #1
-    b.eq    3f
+2:  mov     x11, x9
+    add     x12, x0, #ST_HEAP_FREE
+    mov     x13, #NONE
+3:  ldr     x14, [x12, x9, lsl #3]
+    cmp     x14, x13
+    b.ne    4f
+    cmp     x10, x8
+    b.eq    9f
+    add     x10, x10, x10
+    add     x9, x9, #1
+    b       3b
+4:  ldr     x8, [x0, #ST_HEAP_OFF]
+    add     x8, x0, x8
+    add     x1, x8, x14
+    ldr     x15, [x1, #HB_NEXT]
+    str     x15, [x12, x9, lsl #3]
+    cmp     x15, x13
+    b.eq    5f
+    add     x15, x8, x15
+    str     x13, [x15, #HB_PREV]
+5:  cmp     x9, x11
+    b.eq    6f
+    sub     x9, x9, #1
+    lsr     x10, x10, #1
+    add     x15, x14, x10
     add     x16, x8, x15
-    mov     x17, #NONE
-    str     x17, [x16, #HB_PREV]
-3:  cmp     x11, x9
-    b.ls    4f
-    sub     x11, x11, #1
-    mov     x15, #1
-    lsl     x15, x15, x11
-    add     x15, x12, x15
-    add     x16, x8, x15
-    str     w11, [x16, #HB_ORDER]
+    str     w9, [x16, #HB_ORDER]
     mov     w17, #1
     str     w17, [x16, #HB_FREE]
-    ldr     x17, [x13, x11, lsl #3]
-    str     x17, [x16, #HB_NEXT]
-    mov     x1, #NONE
-    str     x1, [x16, #HB_PREV]
-    cmn     x17, #1
-    b.eq    31f
-    add     x1, x8, x17
-    str     x15, [x1, #HB_PREV]
-31: str     x15, [x13, x11, lsl #3]
-    b       3b
-4:  str     w9, [x14, #HB_ORDER]
-    str     wzr, [x14, #HB_FREE]
-    mov     x15, #1
-    lsl     x15, x15, x9
-    ldr     x16, [x27, #ST_HEAP_USED]
-    add     x16, x16, x15
-    str     x16, [x27, #ST_HEAP_USED]
-    sub     x0, x14, x27
-    add     x0, x0, #HB_HEADER
-9:  ret
+    str     x13, [x16, #HB_NEXT]
+    str     x13, [x16, #HB_PREV]
+    str     x15, [x12, x9, lsl #3]
+    b       5b
+6:  str     w11, [x1, #HB_ORDER]
+    str     wzr, [x1, #HB_FREE]
+    ldr     x9, [x0, #ST_HEAP_USED]
+    add     x9, x9, x10
+    str     x9, [x0, #ST_HEAP_USED]
+    sub     x1, x1, x0
+    add     x1, x1, #HB_HEADER
+    b       10f
+9:  mov     x1, #0
+10: str     x1, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_heap_alloc
 
 /*

@@ -15,7 +15,7 @@
  * offset, or write zero when no slot or heap block is available.
  */
 LOCAL_FUNCTION quic_conn_new
-    ENTER   ZERO_LOCALS
+    ENTER   ZERO_LOCALS + HEAP_ALLOC_LOCALS
     mv      s9, a0
     ld      s2, 0(a1)
     mv      s3, a2
@@ -97,7 +97,7 @@ LOCAL_FUNCTION quic_conn_new
     CFG     t0, QUIC_CFG_SENT
     li      t1, SR_SIZE
     mul     a0, t0, t1
-    call    quic_heap_alloc
+    HEAP_ALLOC ZERO_LOCALS
     beqz    a0, 8f
     SDX     a0, s1, C_SENT
     add     a0, s9, a0
@@ -117,7 +117,7 @@ LOCAL_FUNCTION quic_conn_new
     sd      zero, QPH_COUNT(t0)
     /* The TLS block. */
     li      a0, T_SIZE
-    call    quic_heap_alloc
+    HEAP_ALLOC ZERO_LOCALS
     beqz    a0, 8f
     SDX     a0, s1, C_TLS
     add     s2, s9, a0
@@ -137,7 +137,7 @@ LOCAL_FUNCTION quic_conn_new
     li      a0, 0
 9:  sd      a0, 0(s3)
     li      a0, QUIC_OK
-    LEAVE   ZERO_LOCALS
+    LEAVE   ZERO_LOCALS + HEAP_ALLOC_LOCALS
 END_FUNCTION quic_conn_new
 
 /*
