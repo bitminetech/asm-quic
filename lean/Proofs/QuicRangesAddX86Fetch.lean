@@ -608,6 +608,109 @@ theorem scan_skip (base cont : Val) (s : Cpu)
     (.next step73 (.next step77 (.nil _)))))), rfl, pc.symm, live, rfl, rfl, ?_⟩
   simp [observe, operandAddress, Ea.addr, Ea.offset, Regs.get, p67, p65, Size.bytes]
 
+/-- The fetched prefix scan stops before inserting or coalescing. -/
+theorem scan_stop (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 62) (live : s.ms = none)
+    (apart : ∀ off ∈ ([62, 65, 67, 71] : List Nat), address base off ≠ cont)
+    (canon : ∀ off ∈ ([79, 138] : List Nat), canonical (address base off) = true)
+    (stop : s.regs.rcx = s.regs.r8 ∨
+      s.regs.rsi.toNat ≤ (s.mem.readSize .q (s.regs.rcx + 8)).toNat) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 4 ∧
+      t.rip = address base (if s.regs.rcx = s.regs.r8 then 138 else 79) ∧
+      t.ms = none ∧ t.mem = s.mem ∧ t.regs = s.regs := by
+  let p65 := {s with
+    flags := Flags.sub .q s.regs.rcx s.regs.r8 s.flags
+    rip := address base 65}
+  let p67 := {p65 with rip := address base 67}
+  let p71 := {p67 with
+    flags := Flags.sub .q (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rsi p67.flags
+    rip := address base 71}
+  have step62 := at_step loaded pc live (pc ▸ apart 62 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 62) = some ⟨.bin .cmp .q (.reg .rcx) (.reg .r8), 3⟩)
+  rw [cmp_regs s live .rcx .r8 3, pc, address_next base 62 3] at step62
+  change transition base cont s _ p65 at step62
+  have step65 := at_step (off := 65) (s := p65) loaded rfl live (apart 65 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 65) = some ⟨.jcc .e 71, 2⟩)
+  by_cases exhausted : s.regs.rcx = s.regs.r8
+  · have yes : Cc.eval .e p65.flags = true := by simp [p65, Cc.eval, zf_sub, exhausted]
+    have dst : p65.rip + BitVec.ofNat 64 2 + 71 = address base 138 := by
+      change address base 65 + BitVec.ofNat 64 2 + 71 = _
+      rw [address_next base 65 2]
+      exact address_next base 67 71
+    rw [branch_taken p65 live .e 71 2 _ yes dst (canon 138 (by decide))] at step65
+    exact ⟨_, _, .next step62 (.next step65 (.nil _)), by change 2 ≤ 4; decide,
+      by rw [if_pos exhausted], live, rfl, rfl⟩
+  have no : Cc.eval .e p65.flags = false := by simp [p65, Cc.eval, zf_sub, exhausted]
+  rw [branch_skipped p65 live .e 71 2 _ no (address_next base 65 2)] at step65
+  change transition base cont p65 _ p67 at step65
+  have step67 := at_step (off := 67) (s := p67) loaded rfl live (apart 67 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 67) =
+      some ⟨.bin .cmp .q (.mem {base := some .rcx, disp := 8}) (.reg .rsi), 4⟩)
+  rw [cmp_slot_end p67 live, show p67.rip = address base 67 from rfl,
+    show address base 67 + 4 = address base 71 from address_next base 67 4] at step67
+  change transition base cont p67 _ p71 at step67
+  have step71 := at_step (off := 71) (s := p71) loaded rfl live (apart 71 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 71) = some ⟨.jcc .ae 6, 2⟩)
+  have yes : Cc.eval .ae p71.flags = true := by
+    change (!(Flags.sub .q (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rsi p67.flags).cf) = true
+    have carry : (Flags.sub .q (s.mem.readSize .q (s.regs.rcx + 8)) s.regs.rsi p67.flags).cf =
+        decide ((s.mem.readSize .q (s.regs.rcx + 8)).toNat < s.regs.rsi.toNat) := by
+      simp [Flags.sub, Flags.subCF, Flags.fromResult, Value.uval]
+    rw [carry, decide_eq_false (Nat.not_lt_of_ge (stop.resolve_left exhausted))]
+    rfl
+  have dst : p71.rip + BitVec.ofNat 64 2 + 6 = address base 79 := by
+    change address base 71 + BitVec.ofNat 64 2 + 6 = _
+    rw [address_next base 71 2]
+    exact address_next base 73 6
+  rw [branch_taken p71 live .ae 6 2 _ yes dst (canon 79 (by decide))] at step71
+  exact ⟨_, _, .next step62 (.next step65 (.next step67 (.next step71 (.nil _)))),
+    by change 4 ≤ 4; decide, by rw [if_neg exhausted], live, rfl, rfl⟩
+
+/-- The first candidate's unsigned start decides insertion versus coalescing. -/
+theorem classify_candidate (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 79) (live : s.ms = none)
+    (apart : ∀ off ∈ ([79, 82, 85] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 138) = true) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+      t.rip = address base (if s.regs.rdx.toNat <
+        (s.mem.readSize .q s.regs.rcx).toNat then 138 else 87) ∧
+      t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with r10 := s.mem.readSize .q s.regs.rcx} := by
+  let candidate := s.mem.readSize .q s.regs.rcx
+  let p82 := {s with regs := {s.regs with r10 := candidate}, rip := address base 82}
+  let p85 := {p82 with
+    flags := Flags.sub .q candidate s.regs.rdx s.flags
+    rip := address base 85}
+  have step79 := at_step loaded pc live (pc ▸ apart 79 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 79) =
+      some ⟨.mov .q (.reg .r10) (.mem {base := some .rcx}), 3⟩)
+  rw [load_q s live .r10 .rcx 0 3, pc, address_next base 79 3,
+    show s.regs.get .rcx + (0 : Val) = s.regs.get .rcx from BitVec.add_zero _] at step79
+  change transition base cont s _ p82 at step79
+  have step82 := at_step (off := 82) (s := p82) loaded rfl live (apart 82 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 82) =
+      some ⟨.bin .cmp .q (.reg .r10) (.reg .rdx), 3⟩)
+  rw [cmp_regs p82 live .r10 .rdx 3, show p82.rip = address base 82 from rfl,
+    address_next base 82 3] at step82
+  change transition base cont p82 _ p85 at step82
+  have step85 := at_step (off := 85) (s := p85) loaded rfl live (apart 85 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 85) = some ⟨.jcc .a 51, 2⟩)
+  have test : Cc.eval .a p85.flags = decide (s.regs.rdx.toNat < candidate.toNat) :=
+    above_sub _ _ _
+  by_cases disjoint : s.regs.rdx.toNat < candidate.toNat
+  · have dst : p85.rip + BitVec.ofNat 64 2 + 51 = address base 138 := by
+      change address base 85 + BitVec.ofNat 64 2 + 51 = _
+      rw [address_next base 85 2]
+      exact address_next base 87 51
+    rw [branch_taken p85 live .a 51 2 _ (test.trans (decide_eq_true disjoint)) dst canon] at step85
+    exact ⟨_, _, .next step79 (.next step82 (.next step85 (.nil _))), rfl,
+      by rw [if_pos disjoint], live, rfl, rfl⟩
+  · rw [branch_skipped p85 live .a 51 2 _ (test.trans (decide_eq_false disjoint))
+      (address_next base 85 2)] at step85
+    exact ⟨_, _, .next step79 (.next step82 (.next step85 (.nil _))), rfl,
+      by rw [if_neg disjoint], live, rfl, rfl⟩
+
 private theorem chain_join {base cont : Val} {s t u : Cpu} {left right : List Obs}
     (first : Chain (transition base cont) s left t)
     (second : Chain (transition base cont) t right u) :
