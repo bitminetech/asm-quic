@@ -58,8 +58,8 @@ def scanTrace (p : Public) (off : Nat) : List UInt8 → List Access
 def trace (p : Public) : List Access :=
   event p 0 (some (p.countPointer, 8)) none :: sites p [1, 2, 3] ++
   if p.extent < 4 then store p else
-    sites p [4, 5, 6] ++ if 65535 < p.extent then store p else
-      event p 7 :: if p.extent % 2 ≠ 0 then store p else
+    sites p [4, 5] ++ if 65535 < p.extent then store p else
+      sites p [6, 7] ++ if p.extent % 2 ≠ 0 then store p else
         readAt p 8 0 :: readAt p 9 1 :: sites p [10, 11, 12, 13, 14] ++
           match p.bytes with
           | hi :: lo :: rest =>
