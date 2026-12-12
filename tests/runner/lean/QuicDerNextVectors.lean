@@ -2,10 +2,10 @@ import Reference.QuicDerNext
 
 open Quic.DerNext
 
-private def check (prefix : List UInt8) (extent status start stop : Nat) : Bool :=
-  let input : ByteArray := ⟨((prefix ++ List.replicate (extent - prefix.length) 0).take extent).toArray⟩
+private def check (headBytes : List UInt8) (extent status start stop : Nat) : Bool :=
+  let input : ByteArray := ⟨((headBytes ++ List.replicate (extent - headBytes.length) 0).take extent).toArray⟩
   let expected := if status = 0 then
-    some (BitVec.ofNat 64 prefix.head!.toNat, BitVec.ofNat 64 start, BitVec.ofNat 64 stop)
+    some (BitVec.ofNat 64 headBytes.head!.toNat, BitVec.ofNat 64 start, BitVec.ofNat 64 stop)
   else none
   outcome input == (BitVec.ofNat 64 status, expected)
 
@@ -37,7 +37,7 @@ def main : IO Unit := do
      ([4, 0x82, 0xff, 0xff], 65539, 0, 4, 65539),
      ([4, 0x83, 1, 0, 0], 65541, 2, 0, 0),
      ([4, 0xff, 1, 1, 1], 65000, 2, 0, 0)]
-  for (prefix, extent, status, start, stop) in vectors do
-    unless check prefix extent status start stop do
-      throw (IO.userError s!"reference boundary {prefix} with extent {extent} failed")
+  for (headBytes, extent, status, start, stop) in vectors do
+    unless check headBytes extent status start stop do
+      throw (IO.userError s!"reference boundary {headBytes} with extent {extent} failed")
   IO.println "PASS reference 65536 byte pairs and 20 boundary inputs"

@@ -40,6 +40,8 @@ Paths are relative to the verification server's evidence root.
 | --- | --- |
 | `trusted/artifacts-8ed1654/runners.json` | `52a1915d7e52da795a065923ecc74d782915d75f4743bb899a335fd31de042f5` |
 | `integration/quic-der-next-linked-8ed1654.json` | `ebcdccd4882538906161335877e08c2258a97e688ab6b50f9f93c498eaf6acd1` |
+| `quic-der-next-agent/quic-der-next-linked-check-v2.log` | `afa3f7ad0d6a54b2bb07c322a47d9cae2a9aaff644d42466aab7175265210755` |
+| `quic-der-next-agent/quic-der-next-arm-replay-v2.log` | `ef8a5742bc52263b3f6cb4ae6683d589b50c5db37be22ef7435f9c62a662b1dc` |
 | `trusted/der-next-reference-bbc4ced/source.tar` | `225a9adb91cf5c6fb46b8f7ee94bbfa9bef96548741105ddf289967aff7a2a57` |
 | `trusted/der-next-arm64-07324d9/source.tar` | `00080eb048f7a6e5ff071ca331405b75f2501357aa458db6fa40e30d4ab7c1c2` |
 
@@ -68,7 +70,9 @@ The [ARM64 scoped replay](../../tests/verification/replay_der_next_arm64_scoped.
 rebuilds the expected closure from the sealed archive, checks its hashes
 after the candidate build, compares the exact theorem statements and
 axiom closures, checks the proof with a fresh kernel, and compares the
-three ARM64 images to the linked bytes.
+three ARM64 images to the linked bytes. The three statements and the
+reference passed with only `propext`, `Quot.sound` and
+`Classical.choice` in their axiom closures.
 
 The C fixture passed 65,696 calls per profile on Linux ARM64, Linux
 x86-64, Linux RV64GC and macOS ARM64. It covers all 65,536 initial byte
