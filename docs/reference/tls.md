@@ -255,40 +255,60 @@ quic_rd24(p, available, out) -> status
 
 ## Function `quic_tls_append`
 
-Adds a handshake message to the transcript.
+Adds complete handshake message bytes to the bounded transcript.
 
 ### Signature
 
 ```
-quic_tls_append(msg, n) -> error
+quic_tls_append(transcript, msg, n) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `msg` | input | `n` bytes |
-| `n` | input | u64 |
+| `transcript` | state | Aligned 8-byte little-endian used count followed by 7,440 bytes |
+| `msg` | input | Contiguous readable span of at least `n` bytes |
+| `n` | input extent | Pointer to an aligned little-endian u64 |
+
+### Returns
+
+- `0` on success.
+- `BUFFER_TOO_SMALL` (1) when the used count exceeds 7,440 or the message exceeds the remaining capacity.
+
+### Caller must
+
+- Provide the complete readable length word and the complete readable and writable transcript extent.
+- Keep the entire transcript extent disjoint from the message, the length word, code, constants and the callee stack.
+- Keep the input spans stable and give the callee exclusive transcript access until return.
+- Validate message framing and check handshake ordering before calling. For HelloRetryRequest, validate the retry and replace the transcript prefix with the synthetic `message_hash` first.
+- Use ordinary readable memory for the message bytes. The span may start at an unaligned address within a caller-validated message buffer.
 
 ### Function does
 
-- Returns 0, or the error code to close with: INTERNAL_ERROR when the transcript has no room.
+- Check the used count and available room before computing the total.
+- Copy the complete message into the room and publish the new used count on success.
+- Preserve old live bytes, remaining unused bytes and every byte outside the declared writes.
+- Preserve the complete transcript on failure. The two local callers translate status 1 to `TLS_ERR + ALERT_INTERNAL`.
 
-### Function never
+### Effects
 
-- Makes an OS call.
+- All writes fall within the borrowed transcript and complete before return.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Own stack is 8 bytes on x86-64 including the return address and 0 bytes on ARM64 and RISC-V.
+- The instruction bound is 14 plus four instructions per byte on ARM64 or six per byte on x86-64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_tls_append`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
-- Argument order: `msg`, `n`.
+- Role L0.
+- Symbol `quic_tls_append` is local to its object.
+- Argument order is `transcript`, `msg`, `n`, using the common core ABI.
+
+### Reference
+
+- The [bounded transcript reference](../../lean/Reference/QuicTlsAppend.lean) agrees with [ETHLIB Transcript.append](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean) after caller handling of validation and retry. The [Lean bridge](../../lean/Proofs/QuicTlsAppendReference.lean) includes both ordinary append and the synthetic retry prefix.
 
 ## Function `quic_tls_hash`
 
