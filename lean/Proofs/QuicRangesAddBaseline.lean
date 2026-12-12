@@ -1,10 +1,11 @@
 import Expected.QuicRangesAddBaseline
 import Proofs.QuicRangesAddOrder
+import Proofs.QuicRangesAddDeterministic
 
 namespace Quic.RangesAdd.Registered
 
 open Quic.Baseline
-open Quic.Put24.Contract (Profile LoadPreserved)
+open Quic.Put24.Contract (Profile Load LoadPreserved)
 open Quic.CrxTouches.Registered (Obs)
 
 private theorem loaded (profile : Profile) : LoadPreserved profile := by
@@ -112,5 +113,57 @@ theorem baseline {profile : Profile} (m : Model profile)
       effectPaths := ⟨rollback, internal⟩
       queuedOwnership := internal
       integrationClaims := internal }
+
+/-- A bounded canonical run suffices when the registered step is deterministic and
+cannot step past completion. The paired obligation still compares different public-equal entries. -/
+theorem baseline_of_canonical {profile : Profile} (m : Model profile)
+    (deterministic : ∀ (load : Load profile) c {s t u a b},
+      m.step load c s a t → m.step load c s b u → a = b ∧ t = u)
+    (terminal : ∀ (load : Load profile) c s, m.complete load c s →
+      ∀ o t, ¬ m.step load c s o t)
+    (canonical : ∀ load c, Entered m load c → ∃ trace t,
+      Runs m load c trace t ∧ m.complete load c t ∧ trace.length ≤ m.bound ∧
+      m.status t = (result m load c).1.toBitVec ∧ m.after c t = (result m load c).2 ∧
+      m.abi load c t ∧ (∀ o ∈ trace, safe profile m.image (m.before c) (m.layout load c) o.fetch ∧
+        ∀ e ∈ o.data, safe profile m.image (m.before c) (m.layout load c) e) ∧
+      trace.flatMap Obs.effects = [])
+    (paired : Paired m fun _ _ a _ _ b _ => a = b) :
+    Equal (requirements m) := by
+  have completed : Completed m fun load c _ t => m.status t = (result m load c).1.toBitVec ∧
+      m.after c t = (result m load c).2 ∧ m.abi load c t := by
+    intro load c trace t entered runs done
+    obtain ⟨full, u, fullRun, fullDone, _, status, output, abi, _, _⟩ := canonical load c entered
+    have eq := (complete_unique (step := m.step load c) (done := m.complete load c)
+      (deterministic load c) (terminal load c) runs done fullRun fullDone).2
+    exact eq ▸ ⟨status, output, abi⟩
+  have allPrefixes : AllRuns m fun load c trace _ => trace.length ≤ m.bound ∧
+        (∀ o ∈ trace, safe profile m.image (m.before c) (m.layout load c) o.fetch ∧
+          ∀ e ∈ o.data, safe profile m.image (m.before c) (m.layout load c) e) ∧
+        trace.flatMap Obs.effects = [] := by
+    intro load c trace t entered runs
+    obtain ⟨full, u, fullRun, fullDone, bound, _, _, _, safe, effects⟩ := canonical load c entered
+    obtain ⟨tail, eq, _⟩ := prefix_of_complete (step := m.step load c) (done := m.complete load c)
+      (deterministic load c) (terminal load c) fullRun fullDone runs
+    rw [eq] at bound safe effects
+    refine ⟨?_, fun o ho => safe o (List.mem_append_left tail ho), ?_⟩
+    · simp only [List.length_append] at bound
+      omega
+    · rw [List.flatMap_append] at effects
+      exact (List.append_eq_nil_iff.mp effects).1
+  refine baseline m ?_ ?_ ?_ ?_ ?_ paired ?_
+  · intro load c trace t entered runs done
+    exact (completed load c trace t entered runs done).1
+  · intro load c trace t entered runs done
+    exact (completed load c trace t entered runs done).2.1
+  · intro load c trace t entered runs done
+    exact (completed load c trace t entered runs done).2.2
+  · refine ⟨?_, fun load c trace t entered runs => (allPrefixes load c trace t entered runs).1⟩
+    intro load c entered
+    obtain ⟨trace, t, runs, done, _⟩ := canonical load c entered
+    exact ⟨trace, t, runs, done⟩
+  · intro load c trace t entered runs
+    exact (allPrefixes load c trace t entered runs).2.1
+  · intro load c trace t entered runs
+    exact (allPrefixes load c trace t entered runs).2.2
 
 end Quic.RangesAdd.Registered
