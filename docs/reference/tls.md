@@ -291,6 +291,11 @@ quic_tls_append(transcript, msg, n) -> status
 - Preserve old live bytes, remaining unused bytes and every byte outside the declared writes.
 - Preserve the complete transcript on failure. The two local callers translate status 1 to `TLS_ERR + ALERT_INTERNAL`.
 
+### Function never
+
+- Read message bytes or write transcript bytes after rejecting the length.
+- Borrow or retain buffers after return, call another routine, or invoke an operating-system operation.
+
 ### Effects
 
 - All writes fall within the borrowed transcript and complete before return.
@@ -308,7 +313,20 @@ quic_tls_append(transcript, msg, n) -> status
 
 ### Reference
 
-- The [bounded transcript reference](../../lean/Reference/QuicTlsAppend.lean) agrees with [ETHLIB Transcript.append](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean) after caller handling of validation and retry. The [Lean bridge](../../lean/Proofs/QuicTlsAppendReference.lean) includes both ordinary append and the synthetic retry prefix.
+- The [bounded transcript reference](../../lean/Reference/QuicTlsAppend.lean) agrees with [ETHLIB Transcript.append](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean) after caller handling of validation and retry. The [Lean bridge](../../lean/Proofs/QuicTlsAppendReference.lean) includes both ordinary append and the synthetic retry prefix.
+
+### Proof claims
+
+The `equal` claim covers the ARM64 and x86-64 Linux, macOS and Windows
+profiles and the RV64 Linux profile. The development build, entry
+assumptions and replay are recorded in the
+[verification evidence](../formal/quic-tls-append.md).
+
+| Targets | Expected `equal` statement |
+|---|---|
+| ARM64 Linux, macOS and Windows | [`ARM64.{Linux,Macos,Windows}Expected`](../../lean/Expected/QuicTlsAppendARM64.lean) |
+| x86-64 Linux, macOS and Windows | [`X86_64.{Linux,Macos,Windows}Expected`](../../lean/Expected/QuicTlsAppendX86_64.lean) |
+| RV64 Linux | [`RISCV64.LinuxExpected`](../../lean/Expected/QuicTlsAppendRISCV64.lean) |
 
 ## Function `quic_tls_hash`
 
