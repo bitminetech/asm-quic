@@ -197,6 +197,119 @@ theorem loadWord (s : Cpu) (d b : GPR) (disp : Int) (n : Nat) (live : s.ms = non
     Value.writeView]
   try (cases d <;> rfl)
 
+private theorem allOnes (x : Word) : x &&& 0xffffffffffffffff#64 = x :=
+  BitVec.and_allOnes
+
+def scale (factor : Val) : Instr := ⟨.imulr .q .rax (.reg .rax) (some factor), 7⟩
+
+def scaled (factor : Val) (s : Cpu) : Cpu :=
+  let (sf, s₁) := s.undefBit
+  let (zf, s₂) := s₁.undefBit
+  let (af, s₃) := s₂.undefBit
+  let (pf, s₄) := s₃.undefBit
+  let overflow := Value.imulOverflow .q s.regs.rax factor
+  {s₄ with
+    regs := {s.regs with rax := s.regs.rax * factor}
+    flags := Flags.mulFlags overflow sf zf af pf s.flags
+    rip := s.rip + 7}
+
+theorem signed_qword (word : Val) : Value.sval .q word = word.toInt := by
+  rw [BitVec.toInt_eq_msb_cond]
+  simp only [Value.sval, Value.uval, Value.trunc_q]
+  rfl
+
+theorem scale_low (word factor : Val) : (Value.imulPair .q word factor).1 = word * factor := by
+  unfold Value.imulPair
+  rw [signed_qword, signed_qword]
+  let product := word.toInt * factor.toInt
+  change BitVec.ofNat 64 ((product % 2 ^ 128).toNat % 2 ^ 64) = word * factor
+  have nonnegative := Int.emod_nonneg product (by decide : (2 : Int) ^ 128 ≠ 0)
+  have reduced := congrArg Int.toNat (Int.emod_emod_of_dvd product
+    (by decide : (2 : Int) ^ 64 ∣ (2 : Int) ^ 128))
+  rw [Int.toNat_emod (hx := nonnegative) (hy := (by decide : 0 ≤ (2 : Int) ^ 64))] at reduced
+  change (product % 2 ^ 128).toNat % 2 ^ 64 = (product % 2 ^ 64).toNat at reduced
+  rw [reduced]
+  have word_eq : BitVec.ofNat 64 (product % 2 ^ 64).toNat = BitVec.ofInt 64 product := by
+    apply BitVec.eq_of_toNat_eq
+    simp [BitVec.toNat_ofInt]
+    exact Int.emod_lt_of_pos _ (by decide)
+  rw [word_eq]
+  rw [show product = word.toInt * factor.toInt by rfl, BitVec.ofInt_mul,
+    BitVec.ofInt_toInt, BitVec.ofInt_toInt]
+
+theorem scale_effect (factor : Val) (s : Cpu) (live : s.ms = none) :
+    step (scale factor) s = scaled factor s := by
+  simp [scale, scaled, step, Cpu.stopped, live, Op.lockIllegal, X86.imulrEncodable,
+      Cpu.readOperand, Cpu.getReg, Cpu.setReg, Cpu.setRip, Cpu.setFlags, Cpu.undefBit,
+      Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask,
+      show (Size.q != Size.b) = true by decide]
+  rw [show s.regs.rax &&& 18446744073709551615#64 = s.regs.rax by exact BitVec.and_allOnes]
+  rw [show factor &&& 18446744073709551615#64 = factor by exact BitVec.and_allOnes, scale_low]
+  exact ⟨rfl, rfl⟩
+
+def compare (s : Cpu) (lhs rhs pc : Word) : Cpu :=
+  {s with flags := Flags.sub .q lhs rhs s.flags, rip := pc}
+
+theorem carry (a b : Word) (f : Flags) :
+    (Flags.sub .q a b f).cf = decide (a.toNat < b.toNat) := by
+  simp [Flags.sub, Flags.subCF, Flags.fromResult, Value.uval]
+
+theorem cmpReg (s : Cpu) (a b : GPR) (live : s.ms = none) :
+    step ⟨.bin .cmp .q (.reg a) (.reg b), 3⟩ s =
+      compare s (s.regs.get a) (s.regs.get b) (s.rip + 3#64) := by
+  simp [compare, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Value.trunc, Size.mask, allOnes]
+
+theorem moveReg (s : Cpu) (d a : GPR) (live : s.ms = none) :
+    step ⟨.mov .q (.reg d) (.reg a), 3⟩ s =
+      move s d (s.regs.get a) (s.rip + 3#64) := by
+  simp [move, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.getReg, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Value.trunc,
+    Size.mask, allOnes, Value.writeView]
+
+theorem cmovReg (s : Cpu) (cc : Cc) (d a : GPR) (live : s.ms = none) :
+    step ⟨.cmov cc .q d (.reg a), 4⟩ s =
+      move s d (if cc.eval s.flags then s.regs.get a else s.regs.get d) (s.rip + 4#64) := by
+  simp [move, step, Cpu.stopped, live, Op.lockIllegal, Cpu.readOperand, Cpu.getReg, Cpu.setReg,
+    Cpu.setRip, Value.trunc, Size.mask, allOnes, Value.writeView]
+
+theorem jumpSkip (s : Cpu) (cc : Cc) (disp : Int) (live : s.ms = none)
+    (test : cc.eval s.flags = false) :
+    step ⟨.jcc cc disp, 2⟩ s = {s with rip := s.rip + 2#64} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, test, Cpu.setRip]
+
+theorem jumpTake (s : Cpu) (cc : Cc) (disp : Int) (live : s.ms = none)
+    (test : cc.eval s.flags = true) (target : canonical (s.rip + 2#64 + (↑disp : Word)) = true) :
+    step ⟨.jcc cc disp, 2⟩ s = {s with rip := s.rip + 2#64 + (↑disp : Word)} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, test, Cpu.setRipChecked, target]
+
+theorem zero (a b : BitVec 64) (f : Flags) :
+    (Flags.sub .q a b f).zf = (a == b) := by
+  simp [Flags.sub, Flags.fromResult, Flags.subResult, Value.isZero, Value.trunc, Size.mask,
+    allOnes]
+  have h : a - b = 0#64 ↔ a = b := by
+    rw [BitVec.toNat_eq (x := a-b), BitVec.toNat_eq (x := a), BitVec.toNat_sub]
+    change (2^64 - b.toNat + a.toNat) % 2^64 = 0 ↔ a.toNat = b.toNat
+    have ha := a.isLt
+    have hb := b.isLt
+    omega
+  apply Bool.eq_iff_iff.mpr
+  simpa using h
+
+theorem above (a b : Word) (f : Flags) :
+    Cc.eval .a (Flags.sub .q a b f) = decide (b.toNat < a.toNat) := by
+  change (! (Flags.sub .q a b f).cf && ! (Flags.sub .q a b f).zf) = _
+  rw [carry, zero]
+  by_cases lt : a.toNat < b.toNat
+  · rw [decide_eq_true lt, decide_eq_false (by omega : ¬ b.toNat < a.toNat)]
+    rfl
+  · by_cases eq : a = b
+    · simp [eq]
+    · have ne : a.toNat ≠ b.toNat := fun h => eq (BitVec.eq_of_toNat_eq h)
+      rw [decide_eq_false lt, beq_eq_false_iff_ne.mpr eq, decide_eq_true (by omega : b.toNat < a.toNat)]
+      rfl
+
+
 theorem decoded_image : DecoderExpected := by
   constructor
   · decide +kernel
