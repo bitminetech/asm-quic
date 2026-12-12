@@ -1005,31 +1005,63 @@ Compares bytes with a connection ID.
 ### Signature
 
 ```
-quic_cid_is(p, n, cid) -> equal
+quic_cid_is(p, n, cid, equal) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | `n` bytes |
-| `n` | input | u64 |
-| `cid` | input | [`ConnectionId`](packet-protection.md#type-connectionid) |
+| `p` | input | Byte span |
+| `n` | input | Little-endian u64 byte count |
+| `cid` | input | 32-byte [`ConnectionId`](packet-protection.md#type-connectionid) |
+| `equal` | output | Little-endian u64 comparison outcome |
+
+### Returns
+
+- `0` for every call.
+
+### Caller must
+
+- Provide a readable, 8-byte-aligned length word and a readable, 8-byte-aligned connection ID record.
+- Provide `n` readable bytes at `p` when both lengths agree and are at most 20. An empty span needs no readable byte at `p`.
+- Keep the 8-byte-aligned writable output separate from the inputs, code and callee stack.
+- Keep borrowed memory and linked code stable throughout the call.
+- Treat the input addresses and lengths as public and use the result in accordance with the caller's disclosure policy.
+
+### Function does
+
+- Writes `1` when the lengths agree, are at most 20 and all compared bytes match.
+- Writes `0` for unequal lengths, either length above 20 or a byte mismatch.
+- Reads all bytes in the compared spans when their lengths agree and are within bounds.
+- Preserves the input buffers and core ABI nonvolatile state.
 
 ### Function never
 
+- Reads either payload when the lengths are unequal or either length exceeds 20.
+- Reads the record's padding.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own and the tail callee combined: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
+- Compares at most 20 bytes from each input.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_cid_is`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`, `n`, `cid`.
+- Argument order: `p`, `n`, `cid`, `equal`.
+- Tail call: `quic_equal` on equal lengths within bounds.
+
+### Reference
+
+- [`Quic.CidIs.reference`](../../lean/Reference/QuicCidIs.lean), using ETHLIB's byte-span equality and the pinned connection ID wire limit.
+
+### Proofs
+
+- `equal` applies the shared baseline to the seven [registered target statements](../formal/quic-cid-is.md).
 
 ## Function `quic_tp_read`
 
