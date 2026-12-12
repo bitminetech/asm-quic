@@ -15,7 +15,7 @@ instance (used count : Nat) : Decidable (fits used count) :=
 
 /-- Add a caller-validated message to the live transcript bytes. For a
 HelloRetryRequest the caller first installs the synthetic message_hash. -/
-def appendBytes (prefix encoded : ByteArray) : ByteArray := prefix ++ encoded
+def appendBytes (prior encoded : ByteArray) : ByteArray := prior ++ encoded
 
 /-- Status, count, and complete capacity bytes. Failed calls preserve state. -/
 def reference (used count : Nat) (buffer encoded : List UInt8) : Nat × Nat × List UInt8 :=
@@ -28,13 +28,13 @@ def reference (used count : Nat) (buffer encoded : List UInt8) : Nat × Nat × L
 The retry branch requires the original ClientHello and a successful retry
 check. Its effective prefix is the replacement already installed by the
 caller, and its effective retry flag is true. -/
-def validatedPrefix (original : Transcript) (encoded prefix : ByteArray)
+def validatedPrefix (original : Transcript) (encoded prior : ByteArray)
     (retried : Bool) : Prop :=
   ∃ message, Wire.exact (decodeList 32) encoded.data.toList = .ok message ∧
     if message.isRetry then
       original.retried = false ∧ singleClientHello original.bytes = true ∧
-      prefix = messageHash original.bytes ∧ retried = true
+      prior = messageHash original.bytes ∧ retried = true
     else
-      prefix = original.bytes ∧ retried = original.retried
+      prior = original.bytes ∧ retried = original.retried
 
 end Quic.TlsAppend
