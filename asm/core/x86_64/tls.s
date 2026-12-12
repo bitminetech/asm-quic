@@ -161,23 +161,33 @@ END_FUNCTION quic_rd24
 
 /* ---------------------------------------------------------------- Transcript and key schedule */
 
-/* quic_tls_append(msg, n) -> 0, or an error when the transcript has no room. rbp the TLS block. */
+/* quic_tls_append(transcript, msg, n) -> status.
+ * transcript points at the byte count followed by TRANSCRIPT_ROOM bytes.
+ */
 LOCAL_FUNCTION quic_tls_append
-    ENTER   COPY_LOCALS
-    mov     %rdi, %rbx
-    mov     T_LEN(%rbp), %rax
-    lea     (%rax,%rsi), %rcx
-    cmp     $TRANSCRIPT_ROOM, %rcx
-    ja      8f
-    mov     %rcx, T_LEN(%rbp)
-    lea     T_TRANSCRIPT(%rbp,%rax), %rdi
-    mov     %rsi, %rdx
-    mov     %rbx, %rsi
-    COPY_BYTES 0
+    UNWIND_END_PROLOGUE
+    mov     (%rdi), %rax
+    mov     (%rdx), %rcx
+    mov     $TRANSCRIPT_ROOM, %r8d
+    sub     %rax, %r8
+    jb      8f
+    cmp     %rcx, %r8
+    jb      8f
+    lea     (%rax,%rcx), %r9
+    lea     (T_TRANSCRIPT-T_LEN)(%rdi,%rax), %r10
+    test    %rcx, %rcx
+    jz      2f
+1:  movb    (%rsi), %r11b
+    movb    %r11b, (%r10)
+    add     $1, %rsi
+    add     $1, %r10
+    sub     $1, %rcx
+    jnz     1b
+2:  mov     %r9, (%rdi)
     xor     %eax, %eax
-    jmp     9f
-8:  mov     $(TLS_ERR + ALERT_INTERNAL), %eax
-9:  LEAVE   COPY_LOCALS
+    ret
+8:  mov     $1, %eax
+    ret
 END_FUNCTION quic_tls_append
 
 /* quic_tls_hash(tls): T_HASH = SHA-256 of the transcript. */
@@ -492,6 +502,13 @@ LOCAL_FUNCTION quic_crypto_out
     lea     C_SPACES(%rbx,%r12), %r12
     mov     %rsi, %r13
     mov     %rdx, X23(%rsp)
+    mov     $TRANSCRIPT_ROOM, %ecx
+    sub     T_LEN(%rbp), %rcx
+    jb      8f
+    cmp     %rdx, %rcx
+    jb      8f
+    cmp     $CRYPTO_ROOM, %rdx
+    ja      8f
     mov     SP_CTX(%r12), %rax
     test    %rax, %rax
     jnz     1f
@@ -507,14 +524,22 @@ LOCAL_FUNCTION quic_crypto_out
     lea     (%rcx,%rdx), %r8
     cmp     $CRYPTO_ROOM, %r8
     ja      8f
+    lea     T_LEN(%rbp), %rdi
+    mov     %r13, %rsi
+    lea     X23(%rsp), %rdx
+    call    quic_tls_append
+    test    %rax, %rax
+    jnz     8f
+    mov     SP_CTX(%r12), %rax
+    mov     SP_CTX_LEN(%r12), %rcx
+    mov     X23(%rsp), %rdx
+    lea     (%rcx,%rdx), %r8
     mov     %r8, SP_CTX_LEN(%r12)
     lea     (%r15,%rax), %rdi
     add     %rcx, %rdi
     mov     %r13, %rsi
     COPY_BYTES 0
-    mov     %r13, %rdi
-    mov     X23(%rsp), %rsi
-    call    quic_tls_append
+    xor     %eax, %eax
     jmp     9f
 8:  mov     $(TLS_ERR + ALERT_INTERNAL), %eax
 9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
@@ -2413,8 +2438,15 @@ LOCAL_FUNCTION quic_append_in
     ENTER   0
     sub     $4, %rdi
     sub     %rdi, %rsi
+    mov     %rsi, X23(%rsp)
+    mov     %rdi, %rsi
+    lea     T_LEN(%rbp), %rdi
+    lea     X23(%rsp), %rdx
     call    quic_tls_append
-    LEAVE   0
+    test    %rax, %rax
+    jz      9f
+    mov     $(TLS_ERR + ALERT_INTERNAL), %eax
+9:  LEAVE   0
 END_FUNCTION quic_append_in
 
 /*

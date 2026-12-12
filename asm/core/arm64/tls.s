@@ -163,25 +163,31 @@ END_FUNCTION quic_rd24
 
 /* ---------------------------------------------------------------- Transcript and key schedule */
 
-/* quic_tls_append(msg, n) -> 0, or an error when the transcript has no room. x20 the TLS block. */
+/* quic_tls_append(transcript, msg, n) -> status.
+ * transcript points at the byte count followed by TRANSCRIPT_ROOM bytes.
+ */
 LOCAL_FUNCTION quic_tls_append
-    ENTER   COPY_LOCALS
-    mov     x19, x0
-    ldr     x9, [x20, #T_LEN]
-    add     x10, x9, x1
-    MOV64   x11, TRANSCRIPT_ROOM
-    cmp     x10, x11
-    b.hi    8f
-    str     x10, [x20, #T_LEN]
-    add     x0, x20, #T_TRANSCRIPT
-    add     x0, x0, x9
-    mov     x2, x1
-    mov     x1, x19
-    COPY_BYTES 0
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x0]
+    ldr     x4, [x2]
+    mov     x5, #TRANSCRIPT_ROOM
+    subs    x5, x5, x3
+    b.lo    8f
+    cmp     x5, x4
+    b.lo    8f
+    add     x6, x3, x4
+    add     x5, x0, #(T_TRANSCRIPT-T_LEN)
+    add     x5, x5, x3
+    cbz     x4, 2f
+1:  ldrb    w7, [x1], #1
+    strb    w7, [x5], #1
+    subs    x4, x4, #1
+    b.ne    1b
+2:  str     x6, [x0]
     mov     x0, #0
-    b       9f
-8:  mov     x0, #(TLS_ERR + ALERT_INTERNAL)
-9:  LEAVE   COPY_LOCALS
+    ret
+8:  mov     x0, #1
+    ret
 END_FUNCTION quic_tls_append
 
 /* quic_tls_hash(tls): T_HASH = SHA-256 of the transcript. */
@@ -497,6 +503,14 @@ LOCAL_FUNCTION quic_crypto_out
     add     x21, x21, #C_SPACES
     mov     x22, x1
     mov     x23, x2
+    mov     x9, #TRANSCRIPT_ROOM
+    ldr     x10, [x20, #T_LEN]
+    subs    x9, x9, x10
+    b.lo    8f
+    cmp     x9, x23
+    b.lo    8f
+    cmp     x23, #CRYPTO_ROOM
+    b.hi    8f
     ldr     x24, [x21, #SP_CTX]
     cbnz    x24, 1f
     mov     x0, #CRYPTO_ROOM
@@ -510,15 +524,21 @@ LOCAL_FUNCTION quic_crypto_out
     add     x10, x9, x23
     cmp     x10, #CRYPTO_ROOM
     b.hi    8f
+    str     x23, [sp, #96]
+    add     x0, x20, #T_LEN
+    mov     x1, x22
+    add     x2, sp, #96
+    bl      quic_tls_append
+    cbnz    x0, 8f
+    ldr     x9, [x21, #SP_CTX_LEN]
+    add     x10, x9, x23
     str     x10, [x21, #SP_CTX_LEN]
     add     x0, x27, x24
     add     x0, x0, x9
     mov     x1, x22
     mov     x2, x23
     COPY_BYTES 0
-    mov     x0, x22
-    mov     x1, x23
-    bl      quic_tls_append
+    mov     x0, #0
     b       9f
 8:  mov     x0, #(TLS_ERR + ALERT_INTERNAL)
 9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
@@ -2296,11 +2316,16 @@ END_FUNCTION quic_tls_message
 
 /* quic_append_in() -> 0 or an error: the message at x23 - 4 to x24 goes into the transcript. */
 LOCAL_FUNCTION quic_append_in
-    ENTER   0
-    sub     x0, x23, #4
-    sub     x1, x24, x0
+    ENTER   16
+    sub     x1, x23, #4
+    sub     x9, x24, x1
+    str     x9, [sp, #96]
+    add     x0, x20, #T_LEN
+    add     x2, sp, #96
     bl      quic_tls_append
-    LEAVE   0
+    cbz     x0, 9f
+    mov     x0, #(TLS_ERR + ALERT_INTERNAL)
+9:  LEAVE   16
 END_FUNCTION quic_append_in
 
 /*
