@@ -3347,4 +3347,194 @@ theorem choose_first_overlap (base cont : Word) (s : State) (count index : Nat)
   · intro r hr
     exact (ru r (by bv_omega) (by bv_omega) (by bv_omega)).trans (enterRegs r (Or.inr (by bv_omega)))
 
+private def lossReadFirst : Instr := .ldr .W64 .X64 false (.gpr 7) (.UnscaledOffset (.gpr 5) (-16))
+private def lossReadLast : Instr := .ldr .W64 .X64 false (.gpr 8) (.UnscaledOffset (.gpr 5) (-8))
+private def lossCountOffset : Instr := .addSubImm .W64 .SUB (.gpr 3) (.gpr 4) 8 false
+private def lossCountBase : Instr := .addSubShift .W64 .SUB (.gpr 3) (.gpr 3) (.gpr 0) .LSL 0
+private def lossCountSlots : Instr := .bitfield .W64 .UBFM (.gpr 3) (.gpr 3) 4 63
+
+set_option maxHeartbeats 3500000 in
+/-- Widening uses the last interval's endpoints and computes the retained prefix count. -/
+theorem loss_widen (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 228)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (readFirst : s.mem.canRead (reg s 5 - 16) 8 = true)
+    (readLast : s.mem.canRead (reg s 5 - 8) 8 = true) :
+    let lastStart := s.mem.read64 (reg s 5 - 16)
+    let lastStop := s.mem.read64 (reg s 5 - 8)
+    let start := if lastStart < reg s 1 then lastStart else reg s 1
+    let stop := hullStop (reg s 2) lastStop
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 11 ∧
+      t.pc = base + 272 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      reg t 1 = start ∧ reg t 2 = stop ∧ reg t 6 = reg s 5 ∧
+      reg t 3 = ((reg s 4 - 8 - reg s 0) >>> (4 : Nat)) + 1 ∧
+      (∀ r : BitVec 5, r ≠ 1#5 → r ≠ 2#5 → r ≠ 3#5 → r ≠ 6#5 → r ≠ 7#5 → r ≠ 8#5 →
+        reg t r = reg s r) := by
+  let lastStart := s.mem.read64 (reg s 5#5 - 16#64)
+  let lastStop := s.mem.read64 (reg s 5#5 - 8#64)
+  let start := if lastStart < reg s 1#5 then lastStart else reg s 1#5
+  let stop := hullStop (reg s 2#5) lastStop
+  let off := reg s 4#5 - 8#64
+  let delta := off - reg s 0#5
+  let entries := delta >>> (4 : Nat)
+  let loadA := (s.writeReg64 (.gpr 7) lastStart).advancePC
+  let compareA := (loadA.setPState (compareFlags lastStart (reg s 1#5))).advancePC
+  let selectA := (compareA.writeReg64 (.gpr 1) start).advancePC
+  let loadB := (selectA.writeReg64 (.gpr 8) lastStop).advancePC
+  let compareB := (loadB.setPState (compareFlags lastStop (reg s 2#5))).advancePC
+  let selectB := (compareB.writeReg64 (.gpr 2) stop).advancePC
+  let subOff := (selectB.writeReg64 (.gpr 3) off).advancePC
+  let subBase := (subOff.writeReg64 (.gpr 3) delta).advancePC
+  let shift := (subBase.writeReg64 (.gpr 3) entries).advancePC
+  let increment := (shift.writeReg64 (.gpr 3) (entries + 1#64)).advancePC
+  let ready := (increment.writeReg64 (.gpr 6) (reg s 5#5)).advancePC
+  have pc58 : loadA.pc = base + 232 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pc59 : compareA.pc = base + 236 := by
+    change loadA.pc + 4 = _
+    rw [pc58, BitVec.add_assoc]
+    rfl
+  have pc60 : selectA.pc = base + 240 := by
+    change compareA.pc + 4 = _
+    rw [pc59, BitVec.add_assoc]
+    rfl
+  have pc61 : loadB.pc = base + 244 := by
+    change selectA.pc + 4 = _
+    rw [pc60, BitVec.add_assoc]
+    rfl
+  have pc62 : compareB.pc = base + 248 := by
+    change loadB.pc + 4 = _
+    rw [pc61, BitVec.add_assoc]
+    rfl
+  have pc63 : selectB.pc = base + 252 := by
+    change compareB.pc + 4 = _
+    rw [pc62, BitVec.add_assoc]
+    rfl
+  have pc64 : subOff.pc = base + 256 := by
+    change selectB.pc + 4 = _
+    rw [pc63, BitVec.add_assoc]
+    rfl
+  have pc65 : subBase.pc = base + 260 := by
+    change subOff.pc + 4 = _
+    rw [pc64, BitVec.add_assoc]
+    rfl
+  have pc66 : shift.pc = base + 264 := by
+    change subBase.pc + 4 = _
+    rw [pc65, BitVec.add_assoc]
+    rfl
+  have pc67 : increment.pc = base + 268 := by
+    change shift.pc + 4 = _
+    rw [pc66, BitVec.add_assoc]
+    rfl
+  have pc68 : ready.pc = base + 272 := by
+    change increment.pc + 4 = _
+    rw [pc67, BitVec.add_assoc]
+    rfl
+  have readA : (program base).evalInst lossReadFirst s = loadA := by
+    have addr : s.readReg64 (.gpr 5#5) + 18446744073709551600#64 = reg s 5#5 - 16#64 := by
+      change reg s 5#5 + (-16#64) = reg s 5#5 - 16#64
+      rw [BitVec.sub_eq_add_neg]
+    have allowed : s.mem.canRead (reg s 5#5 - 16#64) 8 = true := readFirst
+    simp [lossReadFirst, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.writeReg, addr, allowed,
+      loadA, lastStart]
+  have cmpA : (program base).evalInst (compare 7 1) loadA = compareA := by
+    have lhs : reg loadA 7 = lastStart := by
+      simp [loadA, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+    have rhs : reg loadA 1 = reg s 1 := by
+      simp [loadA, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+    rw [compareRegs, lhs, rhs]
+    rfl
+  have selA : (program base).evalInst selectStart compareA = selectA := by
+    change (compareA.writeReg64 (.gpr 1)
+      (if !(compareFlags lastStart (reg s 1#5)).c then lastStart else reg s 1#5)).advancePC = _
+    rw [flagsLower]
+    by_cases h : lastStart < reg s 1#5 <;> simp [h, selectA, start]
+  have readB : (program base).evalInst lossReadLast selectA = loadB := by
+    have addr : selectA.readReg64 (.gpr 5#5) + 18446744073709551608#64 = reg s 5#5 - 8#64 := by
+      rw [BitVec.sub_eq_add_neg]
+      simp [selectA, compareA, loadA, reg, State.advancePC, State.setPState, State.readReg64,
+        State.writeReg64, RegFile.read, RegFile.write]
+    have allowed : selectA.mem.canRead (reg s 5#5 - 8#64) 8 = true := readLast
+    simp [lossReadLast, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.writeReg, addr, allowed,
+      loadB, lastStop] <;> rfl
+  have cmpB : (program base).evalInst (compare 8 2) loadB = compareB := by
+    have lhs : reg loadB 8 = lastStop := by
+      simp [loadB, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+    have rhs : reg loadB 2 = reg s 2 := by
+      simp [loadB, selectA, compareA, loadA, reg, State.advancePC, State.setPState, State.readReg64,
+        State.writeReg64, RegFile.read, RegFile.write]
+    rw [compareRegs, lhs, rhs]
+    rfl
+  have selB : (program base).evalInst selectStop compareB = selectB := by
+    change (compareB.writeReg64 (.gpr 2)
+      (if (compareFlags lastStop (reg s 2#5)).c && !(compareFlags lastStop (reg s 2#5)).z
+        then lastStop else reg s 2#5)).advancePC = _
+    rw [flagsHigher]
+    by_cases h : reg s 2#5 < lastStop <;> simp [h, selectB, stop, hullStop]
+  have offEq : (program base).evalInst lossCountOffset selectB = subOff := by
+    change (selectB.writeReg64 (.gpr 3) (AddWithCarry64 (reg s 4#5) (~~~(8 : Word)) true).1).advancePC = _
+    rw [subtractCarry]
+    rfl
+  have baseEq : (program base).evalInst lossCountBase subOff = subBase := by
+    simp [lossCountBase, Program.evalInst, execInstWithSvc, evalAddSub, State.readReg, State.writeReg,
+      shiftVal, shift64, reg, subBase, subOff, selectB, compareB, loadB, selectA, compareA, loadA,
+      delta, State.advancePC, State.setPState, State.readReg64, State.writeReg64, RegFile.read,
+      RegFile.write, subtractCarry]
+  have shifted (v : Word) : evalBitfield .W64 .UBFM v v 4 63 = v >>> (4 : Nat) := rfl
+  have shiftEq : (program base).evalInst lossCountSlots subBase = shift := by
+    change (subBase.writeReg64 (.gpr 3) (evalBitfield .W64 .UBFM delta delta 4 63)).advancePC = _
+    rw [shifted]
+  have plusOne : (program base).evalInst increaseCount shift = increment := by
+    change (shift.writeReg64 (.gpr 3) (AddWithCarry64 entries 1#64 false).1).advancePC = _
+    rw [addCarry]
+  have upper : (program base).evalInst takeUpper increment = ready := by
+    simp [takeUpper, ready, increment, shift, subBase, subOff, selectB, compareB, loadB,
+      selectA, compareA, loadA, Program.evalInst, execInstWithSvc, execLogicalShift, State.readReg,
+      State.readReg64, State.writeReg, evalLogical, shiftVal, shift64, reg, State.setPState,
+      State.advancePC, State.writeReg64, RegFile.read, RegFile.write]
+  have step57 := at_step (site := ⟨57, by decide⟩) (inst := lossReadFirst) (s := s) image
+    pc running (by rw [pc]; exact separate 228 (by decide)) (by decide +kernel)
+  rw [readA] at step57
+  have step58 := at_step (site := ⟨58, by decide⟩) (inst := (compare 7 1)) (s := loadA) image
+    pc58 running (by rw [pc58]; exact separate 232 (by decide)) (by decide +kernel)
+  rw [cmpA] at step58
+  have step59 := at_step (site := ⟨59, by decide⟩) (inst := selectStart) (s := compareA) image
+    pc59 running (by rw [pc59]; exact separate 236 (by decide)) (by decide +kernel)
+  rw [selA] at step59
+  have step60 := at_step (site := ⟨60, by decide⟩) (inst := lossReadLast) (s := selectA) image
+    pc60 running (by rw [pc60]; exact separate 240 (by decide)) (by decide +kernel)
+  rw [readB] at step60
+  have step61 := at_step (site := ⟨61, by decide⟩) (inst := (compare 8 2)) (s := loadB) image
+    pc61 running (by rw [pc61]; exact separate 244 (by decide)) (by decide +kernel)
+  rw [cmpB] at step61
+  have step62 := at_step (site := ⟨62, by decide⟩) (inst := selectStop) (s := compareB) image
+    pc62 running (by rw [pc62]; exact separate 248 (by decide)) (by decide +kernel)
+  rw [selB] at step62
+  have step63 := at_step (site := ⟨63, by decide⟩) (inst := lossCountOffset) (s := selectB) image
+    pc63 running (by rw [pc63]; exact separate 252 (by decide)) (by decide +kernel)
+  rw [offEq] at step63
+  have step64 := at_step (site := ⟨64, by decide⟩) (inst := lossCountBase) (s := subOff) image
+    pc64 running (by rw [pc64]; exact separate 256 (by decide)) (by decide +kernel)
+  rw [baseEq] at step64
+  have step65 := at_step (site := ⟨65, by decide⟩) (inst := lossCountSlots) (s := subBase) image
+    pc65 running (by rw [pc65]; exact separate 260 (by decide)) (by decide +kernel)
+  rw [shiftEq] at step65
+  have step66 := at_step (site := ⟨66, by decide⟩) (inst := increaseCount) (s := shift) image
+    pc66 running (by rw [pc66]; exact separate 264 (by decide)) (by decide +kernel)
+  rw [plusOne] at step66
+  have step67 := at_step (site := ⟨67, by decide⟩) (inst := takeUpper) (s := increment) image
+    pc67 running (by rw [pc67]; exact separate 268 (by decide)) (by decide +kernel)
+  rw [upper] at step67
+  refine ⟨ready, _, .next step57 (.next step58 (.next step59 (.next step60 (.next step61 (.next step62 (.next step63 (.next step64 (.next step65 (.next step66 (.next step67 (.nil ready))))))))))),
+    rfl, pc68, rfl, rfl, running, ?_, ?_, ?_, ?_, ?_⟩
+  all_goals
+    try intro r h1 h2 h3 h6 h7 h8
+    simp [ready, increment, shift, subBase, subOff, selectB, compareB, loadB, selectA, compareA,
+      loadA, start, stop, lastStart, lastStop, hullStop, reg, entries, delta, off, State.advancePC,
+      State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, *]
+
 end Quic.RangesAdd.ARM64
