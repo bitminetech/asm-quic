@@ -288,6 +288,11 @@
 .set QDL_SPACE, 8                     /* packet number space */
 .set QDL_SIZE, 16
 
+/* quic_crypto_unacked(state, request, result): docs/reference/recovery.md#function-quic_crypto_unacked. */
+.set QCU_CONN, 0                      /* state-relative offset of a live connection */
+.set QCU_SPACE, 8                     /* packet number space, 0 through 2 */
+.set QCU_SIZE, 16                     /* output is one little-endian u64 */
+
 /*
  * A 24-byte packet-history trailer follows the whole sent-ring slots, at
  * C_SENT + SR_SIZE*C_SENT_CAP. A nonempty history names a separate state

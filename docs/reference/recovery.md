@@ -1365,39 +1365,62 @@ quic_on_loss_timer()
 
 ## Function `quic_crypto_unacked`
 
-Finds the first unacknowledged CRYPTO offset.
+Finds the first unacknowledged CRYPTO offset for a PTO probe.
 
 ### Signature
 
 ```
-quic_crypto_unacked(space) -> offset
+quic_crypto_unacked(state, request, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `state` | input | QUIC state with the connection and its sent ring |
+| `request` | input | Two little-endian u64 words containing the state-relative live connection offset and packet number space |
+| `result` | output | Little-endian u64 CRYPTO offset |
+
+### Returns
+
+- Zero for every valid entry.
+
+### Caller must
+
+- Provide aligned, accessible input buffers and an aligned, writable eight-byte result disjoint from the inputs, code and callee stack.
+- Select packet number space 0, 1 or 2 and an in-bounds live connection.
+- Provide a sent ring with count at most capacity. For a nonempty ring, the head is below capacity and the whole ring occupies an aligned readable state span. Each live matching record has at most six frame references.
+- Keep the inputs stable for the duration of the call.
 
 ### Function does
 
-- Returns the smallest CRYPTO offset in a live record of the space, or the sent offset when there is none.
+- Takes the minimum of the current `SP_CTX_SENT` and the low 48 bits of each CRYPTO frame reference in a live record of the selected space.
+- Scans exactly the occupied ring span from the head, wrapping at capacity. It leaves the result at `SP_CTX_SENT` when the ring contains no live matching CRYPTO reference.
 
 ### Function never
 
-- Makes an OS call.
+- Reads packet numbers, timestamps, CRYPTO payloads, connection keys or secrets.
+- Makes an OS call or calls another function.
+
+### Effects
+
+- Reads state and request bytes and writes the result once.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Visits at most the sent count records and six frame references per visited record.
+- Uses 16 stack bytes on x86-64 including the return address, and zero on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_crypto_unacked`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `space`.
+- Role L0.
+- Local symbol `quic_crypto_unacked`.
+- Core ABI under the pinned architecture standard, section 6.
+- Argument order is `state`, `request`, `result`.
+
+### Reference
+
+- [Quic.CryptoUnacked.firstUnacked](../../lean/Reference/QuicCryptoUnacked.lean) follows [RFC 9002 section 6.2.4](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.4) and [Appendix A.1](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.1) for sent packet spaces and probe retransmission. The CRYPTO send cursor and packed record representation come from [the QUIC state layout](../../include/state.inc).
 
 ## Test vectors
 

@@ -1203,12 +1203,15 @@ LOCAL_FUNCTION quic_on_loss_timer
     sd      t0, SP_FLAGS(s5)
     li      t1, SPACE_APP
     beq     s4, t1, 7f
-    mv      a0, s4                          # CRYPTO data not yet acknowledged goes out again
+    sub     t0, s1, s9
+    sd      t0, (FL + QCU_CONN)(sp)
+    sd      s4, (FL + QCU_SPACE)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + QCU_SIZE)
     call    quic_crypto_unacked
-    ld      t0, SP_CTX_SENT(s5)
-    bgeu    a0, t0, 61f
-    mv      t0, a0
-61: sd      t0, SP_CTX_SENT(s5)
+    ld      t0, (FL + QCU_SIZE)(sp)
+    sd      t0, SP_CTX_SENT(s5)
 7:  LDX     t0, s1, C_PTO_COUNT
     addi    t0, t0, 1
     SDX     t0, s1, C_PTO_COUNT
@@ -1219,46 +1222,58 @@ LOCAL_FUNCTION quic_on_loss_timer
 END_FUNCTION quic_on_loss_timer
 
 /*
- * quic_crypto_unacked(space) -> the smallest CRYPTO offset in a live record of
- * the space; SP_CTX_SENT when there is none.
- * s2 space, s3 index, s4 the result.
+ * quic_crypto_unacked(state, request, result) -> status.
+ * Read the occupied sent-ring span in logical order. The result starts at
+ * SP_CTX_SENT and is lowered only by a CRYPTO ref in a live matching record.
  */
 LOCAL_FUNCTION quic_crypto_unacked
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    mv      s2, a0
-    mv      a1, s2
-    SPACE_PTR RECORD_AT_LOCALS
-    ld      s4, SP_CTX_SENT(a0)
-    li      s3, 0
-1:  LDX     t0, s1, C_SENT_COUNT
-    bgeu    s3, t0, 8f
-    mv      a0, s3
-    RECORD_PTR
-    addi    s3, s3, 1
-    ld      t0, SR_INFO(a0)
-    li      t1, (SRF_LIVE << 24)
-    and     t1, t0, t1
-    beqz    t1, 1b
-    srli    t1, t0, 16
-    andi    t1, t1, 0xFF
-    bne     t1, s2, 1b
-    srli    t2, t0, 32
-    andi    t2, t2, 0xFF
-    addi    t3, a0, SR_FRAMES
-2:  beqz    t2, 1b
-    lbu     t4, 0(t3)
-    li      t5, FR_CRYPTO
-    bne     t4, t5, 3f
-    ld      t4, 8(t3)
-    slli    t4, t4, 16
-    srli    t4, t4, 16
-    bgeu    t4, s4, 3f
-    mv      s4, t4
-3:  addi    t3, t3, 16
+    UNWIND_END_PROLOGUE
+    ld      a3, QCU_CONN(a1)
+    ld      a4, QCU_SPACE(a1)
+    add     a3, a0, a3
+    li      a5, SP_SIZE
+    mul     a5, a4, a5
+    add     a5, a3, a5
+    ld      a5, (C_SPACES + SP_CTX_SENT)(a5)
+    li      t0, C_SENT
+    add     a3, a3, t0
+    ld      a6, (C_SENT_COUNT - C_SENT)(a3)
+    beqz    a6, 8f
+    ld      a7, 0(a3)
+    add     a7, a0, a7
+    ld      t0, (C_SENT_CAP - C_SENT)(a3)
+    slli    t0, t0, 7
+    add     t0, a7, t0
+    ld      t1, (C_SENT_HEAD - C_SENT)(a3)
+    slli    t1, t1, 7
+    add     t1, a7, t1
+1:  lbu     t2, (SR_INFO + 3)(t1)
+    andi    t2, t2, SRF_LIVE
+    beqz    t2, 5f
+    lbu     t2, (SR_INFO + 2)(t1)
+    bne     t2, a4, 5f
+    lbu     t2, (SR_INFO + 4)(t1)
+    addi    a3, t1, SR_FRAMES
+2:  beqz    t2, 5f
+    lbu     a1, 0(a3)
+    li      a0, FR_CRYPTO
+    bne     a1, a0, 3f
+    ld      a1, 8(a3)
+    slli    a1, a1, 16
+    srli    a1, a1, 16
+    bgeu    a1, a5, 3f
+    mv      a5, a1
+3:  addi    a3, a3, 16
     addi    t2, t2, -1
     j       2b
-8:  mv      a0, s4
-    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+5:  addi    t1, t1, SR_SIZE
+    bne     t1, t0, 6f
+    mv      t1, a7
+6:  addi    a6, a6, -1
+    bnez    a6, 1b
+8:  sd      a5, 0(a2)
+    li      a0, 0
+    ret
 END_FUNCTION quic_crypto_unacked
 
 /* quic_persistent_congestion(conn, span) -> status. See docs/reference/recovery.md. */

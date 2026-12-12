@@ -1166,11 +1166,13 @@ LOCAL_FUNCTION quic_on_loss_timer
     str     x9, [x23, #SP_FLAGS]
     cmp     x22, #SPACE_APP
     b.eq    7f
-    mov     x0, x22                         /* CRYPTO data not yet acknowledged goes out again */
+    sub     x9, x19, x27
+    stp     x9, x22, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #112
     bl      quic_crypto_unacked
-    ldr     x9, [x23, #SP_CTX_SENT]
-    cmp     x0, x9
-    csel    x9, x0, x9, lo
+    ldr     x9, [sp, #112]
     str     x9, [x23, #SP_CTX_SENT]
 7:  ldr     x9, [x19, #C_PTO_COUNT]
     add     x9, x9, #1
@@ -1182,44 +1184,51 @@ LOCAL_FUNCTION quic_on_loss_timer
 END_FUNCTION quic_on_loss_timer
 
 /*
- * quic_crypto_unacked(space) -> the smallest CRYPTO offset in a live record of
- * the space; SP_CTX_SENT when there is none.
- * x20 space, x21 index, x22 the result.
+ * quic_crypto_unacked(state, request, result) -> status.
+ * Read the occupied sent-ring span in logical order. The result starts at
+ * SP_CTX_SENT and is lowered only by a CRYPTO ref in a live matching record.
  */
 LOCAL_FUNCTION quic_crypto_unacked
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    mov     x20, x0
-    mov     x1, x20
-    SPACE_PTR RECORD_AT_LOCALS
-    ldr     x22, [x0, #SP_CTX_SENT]
-    mov     x21, #0
-1:  ldr     x9, [x19, #C_SENT_COUNT]
-    cmp     x21, x9
-    b.hs    8f
-    mov     x0, x21
-    RECORD_PTR
-    add     x21, x21, #1
-    ldr     x9, [x0, #SR_INFO]
-    tst     x9, #(SRF_LIVE << 24)
-    b.eq    1b
-    ubfx    x10, x9, #16, #8
-    cmp     x10, x20
-    b.ne    1b
-    ubfx    x11, x9, #32, #8
-    add     x12, x0, #SR_FRAMES
-2:  cbz     x11, 1b
-    ldrb    w13, [x12]
-    cmp     w13, #FR_CRYPTO
+    UNWIND_END_PROLOGUE
+    ldp     x3, x4, [x1]
+    add     x3, x0, x3
+    mov     x5, #SP_SIZE
+    madd    x5, x4, x5, x3
+    ldr     x5, [x5, #(C_SPACES + SP_CTX_SENT)]
+    ldr     x6, [x3, #C_SENT_COUNT]
+    cbz     x6, 8f
+    ldr     x7, [x3, #C_SENT]
+    add     x7, x0, x7
+    ldr     x8, [x3, #C_SENT_CAP]
+    add     x8, x7, x8, lsl #7
+    ldr     x9, [x3, #C_SENT_HEAD]
+    add     x9, x7, x9, lsl #7
+1:  ldrb    w10, [x9, #(SR_INFO + 3)]
+    tbz     w10, #0, 5f
+    ldrb    w10, [x9, #(SR_INFO + 2)]
+    cmp     x10, x4
+    b.ne    5f
+    ldrb    w10, [x9, #(SR_INFO + 4)]
+    add     x11, x9, #SR_FRAMES
+2:  cbz     x10, 5f
+    ldrb    w12, [x11]
+    cmp     w12, #FR_CRYPTO
     b.ne    3f
-    ldr     x13, [x12, #8]
-    and     x13, x13, #0xFFFFFFFFFFFF
-    cmp     x13, x22
-    csel    x22, x13, x22, lo
-3:  add     x12, x12, #16
-    sub     x11, x11, #1
+    ldr     x12, [x11, #8]
+    and     x12, x12, #0xFFFFFFFFFFFF
+    cmp     x12, x5
+    csel    x5, x12, x5, lo
+3:  add     x11, x11, #16
+    sub     x10, x10, #1
     b       2b
-8:  mov     x0, x22
-    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+5:  add     x9, x9, #SR_SIZE
+    cmp     x9, x8
+    csel    x9, x7, x9, eq
+    subs    x6, x6, #1
+    b.ne    1b
+8:  str     x5, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_crypto_unacked
 
 /* quic_persistent_congestion(conn, span) -> status. See docs/reference/recovery.md. */

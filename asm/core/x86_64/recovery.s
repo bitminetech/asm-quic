@@ -1244,11 +1244,16 @@ LOCAL_FUNCTION quic_on_loss_timer
     orq     $SPF_PROBE, SP_FLAGS(%rax)
     cmp     $SPACE_APP, %r13
     je      7f
-    mov     %r13, %rdi                      /* CRYPTO data not yet acknowledged goes out again */
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, (32 + QCU_CONN)(%rsp)
+    mov     %r13, (32 + QCU_SPACE)(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    quic_crypto_unacked
+    mov     48(%rsp), %rax
     mov     X23(%rsp), %rcx
-    cmp     SP_CTX_SENT(%rcx), %rax
-    jae     7f
     mov     %rax, SP_CTX_SENT(%rcx)
 7:  incq    C_PTO_COUNT(%rbx)
     mov     %rbx, %rdi
@@ -1258,48 +1263,60 @@ LOCAL_FUNCTION quic_on_loss_timer
 END_FUNCTION quic_on_loss_timer
 
 /*
- * quic_crypto_unacked(space) -> the smallest CRYPTO offset in a live record of
- * the space; SP_CTX_SENT when there is none.
- * rbp space, r12 index, r13 the result.
+ * quic_crypto_unacked(state, request, result) -> status.
+ * Read the occupied sent-ring span in logical order. The result starts at
+ * SP_CTX_SENT and is lowered only by a CRYPTO ref in a live matching record.
  */
 LOCAL_FUNCTION quic_crypto_unacked
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    mov     %rdi, %rbp
-    mov     %rbp, %rsi
-    SPACE_PTR RECORD_AT_LOCALS
-    mov     SP_CTX_SENT(%rax), %r13
-    xor     %r12d, %r12d
-1:  cmp     C_SENT_COUNT(%rbx), %r12
-    jae     8f
-    mov     %r12, %rdi
-    RECORD_PTR
-    inc     %r12
-    mov     SR_INFO(%rax), %rcx
-    test    $(SRF_LIVE << 24), %rcx
-    jz      1b
-    mov     %rcx, %rdx
-    shr     $16, %rdx
-    and     $0xFF, %edx
-    cmp     %rbp, %rdx
-    jne     1b
-    shr     $32, %rcx
-    and     $0xFF, %ecx
-    lea     SR_FRAMES(%rax), %rdx
-2:  test    %rcx, %rcx
-    jz      1b
-    cmpb    $FR_CRYPTO, (%rdx)
+    push    %rbx
+    UNWIND_PUSH %rbx
+    UNWIND_END_PROLOGUE
+    mov     QCU_CONN(%rsi), %rax
+    add     %rdi, %rax
+    mov     QCU_SPACE(%rsi), %r8
+    imul    $SP_SIZE, %r8, %rcx
+    mov     (C_SPACES + SP_CTX_SENT)(%rax,%rcx), %r9
+    mov     C_SENT_COUNT(%rax), %r10
+    test    %r10, %r10
+    jz      8f
+    mov     C_SENT(%rax), %rsi
+    add     %rdi, %rsi
+    mov     C_SENT_CAP(%rax), %r11
+    shl     $7, %r11
+    add     %rsi, %r11
+    mov     C_SENT_HEAD(%rax), %rdi
+    shl     $7, %rdi
+    add     %rsi, %rdi
+1:  testb   $SRF_LIVE, (SR_INFO + 3)(%rdi)
+    jz      5f
+    cmpb    %r8b, (SR_INFO + 2)(%rdi)
+    jne     5f
+    movzbl  (SR_INFO + 4)(%rdi), %ecx
+    lea     SR_FRAMES(%rdi), %rbx
+2:  test    %ecx, %ecx
+    jz      5f
+    cmpb    $FR_CRYPTO, (%rbx)
     jne     3f
-    mov     8(%rdx), %r8
-    shl     $16, %r8
-    shr     $16, %r8
-    cmp     %r13, %r8
-    jae     3f
-    mov     %r8, %r13
-3:  add     $16, %rdx
-    dec     %rcx
+    mov     8(%rbx), %rax
+    shl     $16, %rax
+    shr     $16, %rax
+    cmp     %r9, %rax
+    cmovb   %rax, %r9
+3:  add     $16, %rbx
+    dec     %ecx
     jmp     2b
-8:  mov     %r13, %rax
-    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+5:  add     $SR_SIZE, %rdi
+    cmp     %r11, %rdi
+    cmove   %rsi, %rdi
+    dec     %r10
+    jnz     1b
+8:  mov     %r9, (%rdx)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_crypto_unacked
 
 /* quic_persistent_congestion(conn, span) -> status. See docs/reference/recovery.md. */
