@@ -21,6 +21,7 @@ tar -xf "$expected"
 mkdir eth oleans
 tar -xf "$eth" -C eth
 cp -a "$trusted/put24-arm64-f237434/oleans/Arm64" oleans/
+cp -a "$trusted/put24-x86-3a1ce9d/oleans/X86" oleans/
 
 build() {
     local module=$1 source=${2:-lean/$1.lean}
@@ -32,12 +33,14 @@ while IFS= read -r module; do
     build "${module%.lean}" "eth/$module"
 done < <(tar -tf "$eth")
 for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicTlsAppend \
-    Expected/QuicTlsAppendReference Expected/QuicTlsAppendBaseline Expected/QuicTlsAppendARM64; do
+    Expected/QuicTlsAppendReference Expected/QuicTlsAppendBaseline Expected/QuicTlsAppendARM64 \
+    Expected/QuicTlsAppendX86_64; do
     build "$module"
 done
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
 
-for suffix in Reference Baseline ARM64 ARM64Loop ARM64Run ARM64Equal; do
+for suffix in Reference Baseline ARM64 ARM64Loop ARM64Run ARM64Equal \
+    X86_64 X86_64Loop X86_64Run X86_64Equal; do
     module="Proofs/QuicTlsAppend$suffix"
     source="lean/$module.lean"
     test ! -e "$source"
@@ -47,10 +50,12 @@ done
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
-for profile in linux macos windows; do
-    lean --run "$repo/tests/runner/lean/CheckScoped.lean" \
-        Proofs.QuicTlsAppendARM64Equal Expected.QuicTlsAppendARM64 \
-        "Quic.TlsAppend.ARM64.${profile}_equal" "Quic.TlsAppend.ARM64.${profile^}Expected" | sed -n '/^PASS/p'
+for isa in ARM64 X86_64; do
+    for profile in linux macos windows; do
+        lean --run "$repo/tests/runner/lean/CheckScoped.lean" \
+            "Proofs.QuicTlsAppend${isa}Equal" "Expected.QuicTlsAppend$isa" \
+            "Quic.TlsAppend.$isa.${profile}_equal" "Quic.TlsAppend.$isa.${profile^}Expected" | sed -n '/^PASS/p'
+    done
 done
 for item in 'ethLibAgrees EthLibAgrees' 'storedAgrees StoredAgrees'; do
     read -r theorem statement <<< "$item"
@@ -60,18 +65,24 @@ for item in 'ethLibAgrees EthLibAgrees' 'storedAgrees StoredAgrees'; do
 done
 timeout 90 leanchecker --fresh Proofs.QuicTlsAppendARM64Equal
 printf 'PASS fresh ARM64 kernel replay\n'
+timeout 90 leanchecker --fresh Proofs.QuicTlsAppendX86_64Equal
+printf 'PASS fresh x86-64 kernel replay\n'
 
 cat > Image.lean <<'LEAN'
 import Expected.QuicTlsAppendARM64
+import Expected.QuicTlsAppendX86_64
 
 open Arm64 Quic.TlsAppend.ARM64
 
-def main : IO Unit :=
-  IO.FS.writeBinFile "image.bin" ⟨((words.flatMap Program.wordToBytesLE).map UInt8.ofBitVec).toArray⟩
+def main : IO Unit := do
+  IO.FS.writeBinFile "arm64.bin" ⟨((words.flatMap Program.wordToBytesLE).map UInt8.ofBitVec).toArray⟩
+  IO.FS.writeBinFile "x86_64.bin" ⟨Quic.TlsAppend.X86_64.image.toArray⟩
 LEAN
 lean --run Image.lean
-for profile in linux macos windows; do
-    cmp image.bin "$trusted/quic-tls-append-images-e18de0f/$profile-arm64.bin"
-    printf 'PASS linked instruction bytes %s-arm64\n' "$profile"
+for isa in arm64 x86_64; do
+    for profile in linux macos windows; do
+        cmp "$isa.bin" "$trusted/quic-tls-append-images-e18de0f/$profile-$isa.bin"
+        printf 'PASS linked instruction bytes %s-%s\n' "$profile" "$isa"
+    done
 done
 lean "$repo/tests/verification/QuicTlsAppendReferenceVectors.lean"
