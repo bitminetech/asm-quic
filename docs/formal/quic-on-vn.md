@@ -8,22 +8,30 @@ The [QUIC Version Negotiation requirements](../reference/packets.md#function-qui
 - Sealed two-file source archive SHA-256 `656303ee116119855b4b714d777bd19be3d5e7e98edf25fd3796138406512195`.
 - Assembly commit `c941c4b1a76fe982f97a7a3d01413433edc62eb8`.
 - [`referenceWrites_eq`](../../lean/Proofs/QuicOnVNReference.lean) proves the wire-byte scan and terminal writes agree with the imported EthLib decoder and the transport reference.
-- The [ARM64 proof](../../lean/Proofs/QuicOnVNARM64.lean) establishes `Baseline.Equal` on Linux, macOS and Windows. It checks all 34 decoded instruction words and proves first-return execution from the live instruction bytes. The three results cover whole-memory equality to the reference, the ABI frame, the exact public trace, the read and write footprint, and the instruction bound.
-- The independent source rebuild, `CheckScoped` provider and statement checks, fresh kernel replay and linked byte comparisons passed for all three ARM64 profiles. The only axioms in each theorem are `propext`, `Quot.sound` and `Classical.choice`.
-- Baseline proofs are pending on Linux, macOS and Windows x86-64 and Linux RV64.
+- The [ARM64 proof](../../lean/Proofs/QuicOnVNARM64.lean) and the [x86-64 proof](../../lean/Proofs/QuicOnVNX86.lean) establish `Baseline.Equal` on Linux, macOS and Windows. They check the linked instruction encodings and prove first-return execution from live instruction bytes, whole-memory equality to the reference, the ABI frame, the exact public trace, the access footprint and the instruction bound.
+- Independent source rebuilds, `CheckScoped` provider and statement checks, fresh kernel replay and linked byte comparisons passed on all six profiles. The only axioms in each theorem are `propext`, `Quot.sound` and `Classical.choice`.
+- The RV64 `Baseline.Equal` proof remains open. The [RV64 decoder proof](../../lean/Proofs/QuicOnVNRISCV64Decode.lean) covers all 41 instruction encodings and connects the actual Sail fetch to instruction retirement.
 
-- The sealed ARM64 expected closure SHA-256 is `2d47b8c9ac5bb44884d3258edd427bf66f31697d2fe3c01292bd74301c0ed67e`.
-- The sealed Lean 4.29.1 EthLib-compatible source closure SHA-256 is `2c96f5b2530fa8ad4edbd82fd10970c3853226acb80ea441b34f0e387e344c3b`.
+| Sealed source archive | SHA-256 |
+|---|---|
+| ARM64 expected closure | `2d47b8c9ac5bb44884d3258edd427bf66f31697d2fe3c01292bd74301c0ed67e` |
+| x86-64 expected closure | `cc7cd190163b83821907d15ac113b6b624f3d724a733cca79a79e766885f7790` |
+| RV64 expected closure | `e5175916093917a0cdc2d36e7b7955397770c14d43301bd8a8914aeb1d077681` |
+| Lean 4.29.1 EthLib-compatible source closure | `2c96f5b2530fa8ad4edbd82fd10970c3853226acb80ea441b34f0e387e344c3b` |
 
-Rebuild and replay the ARM64 proof using the sealed sources, pinned models and linked images.
+Rebuild and replay the ARM64 and x86-64 proofs using the sealed sources, pinned models and linked images.
 
 ```sh
-tests/verification/replay_on_vn_arm64.sh "$trusted" "$lean_bin"
+tests/verification/replay_on_vn.sh "$trusted" "$lean_bin" arm64
+tests/verification/replay_on_vn.sh "$trusted" "$lean_bin" x86_64
 ```
 
-The replay log `quic-on-vn-agent/on-vn-arm64-replay.log` has SHA-256
-`d9e515c1e7e78c560c454f4c23770aecd3d5f751865cd0a8fd9cc7e7e8b79609`.
-The replay includes [6,192 Lean reference vectors](../../tests/runner/lean/QuicOnVNVectors.lean) spanning the same lengths, list patterns and connection states as the linked fixture.
+| Replay log under `quic-on-vn-agent/` | SHA-256 |
+|---|---|
+| `on-vn-arm64-replay-new.log` | `d9e515c1e7e78c560c454f4c23770aecd3d5f751865cd0a8fd9cc7e7e8b79609` |
+| `on-vn-x86-replay.log` | `fb4339c1470108bd98ce450f161d3fbac53f94b761be20574595bf042319fd54` |
+
+Both replays include [6,192 Lean reference vectors](../../tests/runner/lean/QuicOnVNVectors.lean) spanning the same lengths, list patterns and connection states as the linked fixture.
 
 ## EthLib dependency closure
 
