@@ -53,6 +53,15 @@ rebuilds the independently sealed expected definitions from
 the linked leaf bytes and recorded caller edges, audits the partial
 theorem axioms and rechecks these lemmas with `leanchecker --fresh`.
 
+The replay logs under `quic-ranges-add-agent` on the verification host
+record the exact-identity and kernel checks.
+
+| ISA | Log | SHA-256 |
+| --- | --- | --- |
+| ARM64 | `development-full-ack-arm64.log` | `77633214a8939fadc5ef097d843892215384a9eb770e768569e71a4d0ae5187f` |
+| x86-64 | `development-capacity-x86_64.log` | `79887528a8b1e93af9bb46a3ca48f1d6ce515eba6268929516c9f5eabe8cd249` |
+| RISC-V | `development-return-riscv64.log` | `1e5b201fd4e31ed48045611fcd97139d0c603d39a3014bc280d86919a6b26e12` |
+
 ## Focused vectors
 
 The provisional leaf passed 135,339 focused cases on each of Linux
