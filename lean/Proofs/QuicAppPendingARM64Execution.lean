@@ -444,4 +444,121 @@ theorem fetched_controls (base stop : Word) (s : State)
     simp [t, q21, q20, q19, q18, q17, q16, q15, q14, q13, q12, State.setPC, State.setPState,
       State.readReg64, State.writeReg64, RegFile.read, RegFile.write, Reg.x0, h0, h4, h9, h10]
 
+private theorem branchEQ (base : Word) (s : State) (i j : Nat) (off : Word)
+    (pc : s.pc = site base i)
+    (target : BitVec.ofNat 64 (4 * i) + off = BitVec.ofNat 64 (4 * j)) :
+    (program base).evalInst (.bCond .EQ off) s =
+      s.setPC (site base (if s.pstate.z then j else i + 1)) := by
+  cases flag : s.pstate.z
+  · simp [Program.evalInst, execInstWithSvc, ConditionHolds, flag, advance base i s pc]
+  · simp [Program.evalInst, execInstWithSvc, ConditionHolds, flag, pc, site,
+      BitVec.add_assoc, target]
+
+private theorem sentinelBranch (base : Word) (s : State) (source jump : Nat) (off : Word)
+    (r : BitVec 5) (pc : s.pc = site base source)
+    (target : BitVec.ofNat 64 (4 * source) + off = BitVec.ofNat 64 (4 * jump)) :
+    (program base).evalInst (.bCond .EQ off)
+      (s.setPState (sentinelFlags (s.readReg64 (.gpr r)))) =
+        (s.setPState (sentinelFlags (s.readReg64 (.gpr r)))).setPC
+          (site base (if s.readReg64 (.gpr r) = -1 then jump else source + 1)) := by
+  rw [branchEQ base (s.setPState (sentinelFlags (s.readReg64 (.gpr r))))
+    source jump off pc target]
+  change (s.setPState _).setPC (site base (if (sentinelFlags _).z then jump else source + 1)) = _
+  simp [sentinelZero] <;> rfl
+
+/-- The loop exits on the sentinel. A valid index produces its record address,
+loads the next slot, and bypasses records without an assigned stream ID. -/
+theorem fetched_slot (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 22) (inside : ∀ i < words.length, site base i ≠ stop)
+    (stride : s.readReg64 (.gpr 4) = 352)
+    (nextRead : s.readReg64 (.gpr 9) ≠ -1 →
+      s.mem.canRead (s.readReg64 .x0 + s.readReg64 (.gpr 9) * 352 + 24) 8 = true)
+    (idRead : s.readReg64 (.gpr 9) ≠ -1 →
+      s.mem.canRead (s.readReg64 .x0 + s.readReg64 (.gpr 9) * 352 + 32) 8 = true) :
+    let index := s.readReg64 (.gpr 9)
+    let slot := s.readReg64 .x0 + index * 352
+    let next := s.mem.read64 (slot + 24)
+    let id := s.mem.read64 (slot + 32)
+    let sites := if index = -1 then [22, 23] else [22, 23, 24, 25, 26, 27, 28]
+    ∃ t, Path base stop (sites.map (site base)) s t ∧
+      t.pc = site base (if index = -1 then 69 else if id = -1 then 22 else 29) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      (index ≠ -1 → t.readReg64 (.gpr 9) = next ∧ t.readReg64 (.gpr 10) = slot) ∧
+      (∀ r : BitVec 5, r ≠ 9 → r ≠ 10 → r ≠ 11 →
+        t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro index slot next id sites
+  let q23 := (s.setPState (sentinelFlags index)).setPC (site base 23)
+  let q24 := q23.setPC (site base (if index = -1 then 69 else 24))
+  have op22 : (program base).evalInst (.addSubImm .W64 .ADDS .xzr (.gpr 9) 1 false) s = q23 := by
+    rw [cmpSentinel]
+    exact advance base 22 _ entry
+  have op23 : (program base).evalInst (.bCond .EQ 184) q23 = q24 := by
+    simpa only [q23, q24, State.setPState, State.setPC] using
+      sentinelBranch base (s.setPC (site base 23)) 23 69 184 9 rfl (by decide +kernel)
+  have initial : Path base stop ([22, 23].map (site base)) s q24 := by
+    have in22 : 22 < words.length := by decide +kernel
+    have in23 : 23 < words.length := by decide +kernel
+    exact path_step (index := ⟨22, in22⟩) entry (inside 22 in22) loaded running
+        (by change decode words[22]! = _; decide +kernel) op22 <|
+      path_step (index := ⟨23, in23⟩) rfl (inside 23 in23) loaded running
+        (by change decode words[23]! = _; decide +kernel) op23 <|
+      .done _
+  by_cases none : index = -1
+  · exact ⟨q24, by simpa [sites, none] using initial, by simp [q24, State.setPC, none],
+      running, rfl, rfl, rfl, fun h => False.elim (h none), fun _ _ _ _ => rfl⟩
+  have pc24 : q24.pc = site base 24 := by
+    change site base (if index = -1 then 69 else 24) = _
+    rw [if_neg none]
+  let q25 := (q24.writeReg64 (.gpr 10) slot).setPC (site base 25)
+  let q26 := (q25.writeReg64 (.gpr 9) next).setPC (site base 26)
+  let q27 := (q26.writeReg64 (.gpr 11) id).setPC (site base 27)
+  let q28 := (q27.setPState (sentinelFlags id)).setPC (site base 28)
+  let t := q28.setPC (site base (if id = -1 then 22 else 29))
+  have op24 : (program base).evalInst (.dataProc3 .W64 .MADD (.gpr 10) (.gpr 9) (.gpr 4) .x0) q24 = q25 := by
+    change (q24.writeReg64 (.gpr 10)
+      (q24.readReg64 .x0 + q24.readReg64 (.gpr 9) * q24.readReg64 (.gpr 4))).advancePC = q25
+    rw [show q24.readReg64 (.gpr 4) = 352 from stride]
+    exact advance base 24 _ pc24
+  have op25 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 9) (.Offset (.gpr 10) 24)) q25 = q26 := by
+    rw [loadWord (program base) q25 9 10 24 (nextRead none)]
+    exact advance base 25 _ rfl
+  have op26 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 11) (.Offset (.gpr 10) 32)) q26 = q27 := by
+    rw [loadWord (program base) q26 11 10 32 (idRead none)]
+    exact advance base 26 _ rfl
+  have op27 : (program base).evalInst (.addSubImm .W64 .ADDS .xzr (.gpr 11) 1 false) q27 = q28 := by
+    rw [cmpSentinel]
+    exact advance base 27 _ rfl
+  have op28 : (program base).evalInst (.bCond .EQ (-24)) q28 = t := by
+    simpa only [q28, t, State.setPState, State.setPC] using
+      sentinelBranch base (q27.setPC (site base 28)) 28 22 (-24) 11 rfl (by decide +kernel)
+  have selected : Path base stop ([24, 25, 26, 27, 28].map (site base)) q24 t := by
+    have in24 : 24 < words.length := by decide +kernel
+    have in25 : 25 < words.length := by decide +kernel
+    have in26 : 26 < words.length := by decide +kernel
+    have in27 : 27 < words.length := by decide +kernel
+    have in28 : 28 < words.length := by decide +kernel
+    exact path_step (index := ⟨24, in24⟩) pc24 (inside 24 in24) loaded running
+        (by change decode words[24]! = _; decide +kernel) op24 <|
+      path_step (index := ⟨25, in25⟩) rfl (inside 25 in25) loaded running
+        (by change decode words[25]! = _; decide +kernel) op25 <|
+      path_step (index := ⟨26, in26⟩) rfl (inside 26 in26) loaded running
+        (by change decode words[26]! = _; decide +kernel) op26 <|
+      path_step (index := ⟨27, in27⟩) rfl (inside 27 in27) loaded running
+        (by change decode words[27]! = _; decide +kernel) op27 <|
+      path_step (index := ⟨28, in28⟩) rfl (inside 28 in28) loaded running
+        (by change decode words[28]! = _; decide +kernel) op28 <|
+      .done _
+  refine ⟨t, ?_, ?_, running, rfl, rfl, rfl,
+    fun _ => ⟨rfl, rfl⟩, ?_⟩
+  · simpa only [sites, none, if_false] using initial.append selected
+  · change site base (if id = -1 then 22 else 29) = _
+    rw [if_neg none]
+  · intro r h9 h10 h11
+    change r ≠ 9#5 at h9
+    change r ≠ 10#5 at h10
+    change r ≠ 11#5 at h11
+    simp [t, q28, q27, q26, q25, q24, q23, State.setPC, State.setPState,
+      State.readReg64, State.writeReg64, RegFile.read, RegFile.write, h9, h10, h11]
+
 end Quic.AppPending.ARM64
