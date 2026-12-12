@@ -54,6 +54,7 @@ def ThroughCallExpected : Prop :=
       ptr t 0 = (Quic.PTOPeriodUncapped.result (ptoInputs (inputs s))).1 ∧
       t.mem = returnedMemory s ∧
       (∀ r : BitVec 5, 12 ≤ r.toNat → r ≠ 29 → r ≠ 30 → ptr t r = ptr s r) ∧
+      frame t = frame initial ∧
       (Quic.PTOPeriodUncapped.ARM64.fullTrace (ptoBase base) initial).length ≤ 29
 
 end Quic.IdleReset.ARM64

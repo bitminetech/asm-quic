@@ -41,13 +41,13 @@ def InitialTrace (base : Word) (s u : State) : Prop :=
       CallPrepared base s initial ∧
       Quic.PTOPeriodUncapped.ARM64.Fetched (Quic.PTOPeriodUncapped.ARM64.program (ptoBase base)) initial
         (Quic.PTOPeriodUncapped.ARM64.fullTrace (ptoBase base) initial) returned ∧
-      returned.pc = resume base ∧
+      returned.pc = resume base ∧ frame returned = frame initial ∧
       Fetched (program base) returned
         (activeOffsets base (frameBase s) (ptr s 1) (waitWord s) (inputs s).clockUs (ptoResult s)) u
 
 def Abi (s t : State) : Prop :=
   t.pc = ptr s 30 ∧ t.status = .Running ∧ t.sp = s.sp ∧ ptr t 0 = 0 ∧
-  ptr t 29 = ptr s 29 ∧ ptr t 30 = ptr s 30 ∧
+  ptr t 29 = ptr s 29 ∧ ptr t 30 = ptr s 30 ∧ frame t = frame s ∧
   (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r)
 
 def CoreExpected : Prop :=

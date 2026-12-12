@@ -32,11 +32,15 @@ def observe (s : State) (i : Instr) : Event :=
   | .str .X64 _ (.Offset r off) => (pc, [], [(readAddress r off, 8)])
   | _ => (pc, r.toList, w.toList)
 
+def frame (s : State) : State :=
+  {Quic.PTOPeriodUncapped.ARM64.ambient s with sp := 0, status := .Running}
+
 inductive Fetched (p : Program) : State → List Event → State → Prop where
   | done (s : State) : Fetched p s [] s
   | next {s t : State} {i : Instr} {trace : List Event}
       (running : s.status = .Running)
       (fetch : p.fetchMem s.mem s.pc = some i)
+      (preserved : frame (p.evalInst i s) = frame s)
       (remaining : Fetched p (p.evalInst i s) trace t) :
       Fetched p s (observe s i :: trace) t
 
