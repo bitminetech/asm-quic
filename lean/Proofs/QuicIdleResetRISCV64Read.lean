@@ -68,10 +68,10 @@ theorem inputStable (c : Invocation) (s : RAMMachine) (e : Entry c) (frame : Fra
   have h := inputUnchanged e frame input i hi
   exact congrArg (fun b : Option (BitVec 8) => b.getD 0) h
 
-private def staged (c : Invocation) (s : RAMMachine) (j : Nat) : RAMMachine :=
+def staged (c : Invocation) (s : RAMMachine) (j : Nat) : RAMMachine :=
   put s .nextPC (address c.base (4 * j + 4))
 
-private def doneReg (c : Invocation) (s : RAMMachine) (j : Nat) (reg : Register)
+def doneReg (c : Invocation) (s : RAMMachine) (j : Nat) (reg : Register)
     (v : RegisterType reg) : RAMMachine :=
   put (put (staged c s j) reg v) .PC (address c.base (4 * j + 4))
 
