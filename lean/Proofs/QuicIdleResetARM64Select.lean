@@ -9,10 +9,10 @@ set_option maxRecDepth 5000
 set_option maxHeartbeats 3000000
 
 private def put (s : State) (r : BitVec 5) (v : Word) := s.writeReg64 (.gpr r) v
-private def cmp (a b : Word) := (AddWithCarry64 a (~~~b) true).2
+def cmp (a b : Word) := (AddWithCarry64 a (~~~b) true).2
 private def atPC (base : Word) (n : Nat) (s : State) := s.setPC (addr base n)
 
-private theorem cmpCarry (a b : Word) : (cmp a b).c = decide (b.toNat ≤ a.toNat) := by
+theorem cmpCarry (a b : Word) : (cmp a b).c = decide (b.toNat ≤ a.toNat) := by
   have maxA := a.isLt
   have maxB := b.isLt
   let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
@@ -149,7 +149,7 @@ private theorem branchHi (base : Word) (i : Nat) (s : State) (a b : Word)
     · simpa only [cond, decide_true, if_true] using pcJump base i j s pc width hWidth
     · simpa only [cond, decide_false, Bool.false_eq_true, if_false] using pcAdvance base i s pc
 
-private theorem cmpStep (base : Word) (i : Nat) (s : State) (a b : BitVec 5)
+theorem cmpStep (base : Word) (i : Nat) (s : State) (a b : BitVec 5)
     (valid : i < words.length) (image : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = addr base i)
     (decoded : decode words[i] = some (.addSubShift .W64 .SUBS .xzr (.gpr a) (.gpr b) .LSL 0)) :
