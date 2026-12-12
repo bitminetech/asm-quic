@@ -51,22 +51,24 @@ the absence of callees.
 - The [registered ARM64 append proof](../../lean/Proofs/QuicRangesAddARM64Append.lean) proves that requests with room and all existing ranges strictly earlier run from entry to the registered continuation, satisfy the ABI, and match the reference status and byte memory. The [registered invalid-request proof](../../lean/Proofs/QuicRangesAddARM64Invalid.lean) and [registered full-ACK proof](../../lean/Proofs/QuicRangesAddARM64FullAck.lean) cover status 2 for invalid requests and status 1 for a disjoint insertion into a full ACK list, respectively. Both preserve all input memory. Lean 4.29.1 checked these three results at trust level zero.
 - [x86-64 fetched execution lemmas](../../lean/Proofs/QuicRangesAddX86Fetch.lean) cover all return blocks, request validation, the initial scan and candidate selection, the append fast path and success stores. The [registered invalid-request proof](../../lean/Proofs/QuicRangesAddX86Invalid.lean) and [registered full-ACK proof](../../lean/Proofs/QuicRangesAddX86FullAck.lean) match reference status and memory, including byte-for-byte rollback and ABI preservation.
 - [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic Sail retirement, instruction-fetch extent, and retirement of all compressed status writes and returns.
-- [ARM64 end-to-end equality](../../lean/Proofs/QuicRangesAddARM64Public.lean) proves the Linux, Windows and macOS registrations over actual fetched execution. The proofs cover exact output bytes, ABI preservation and termination, per-loan trace safety and paired observation equality. The three x86-64 equalities and the Linux RISC-V equality remain open.
+- [ARM64 end-to-end equality](../../lean/Proofs/QuicRangesAddARM64Public.lean) proves the Linux, Windows and macOS registrations over actual fetched execution. The proofs cover exact output bytes, ABI preservation and termination, per-loan trace safety and paired observation equality.
+
+- [x86-64 end-to-end equality](../../lean/Proofs/QuicRangesAddX86Equal.lean) proves the Linux, Windows and macOS registrations over actual fetched execution. It relates the fetched instruction sequence and each data address to the public request, count and active ranges. The Linux RISC-V equality remains open.
 
 [Development replay](../../tests/verification/check_ranges_add_development.sh)
 rebuilds the independently sealed expected definitions from
 `c71819d52317b065ffc9f95ba7069681bd56e35e` using Lean 4.29.1. It checks
-the linked leaf bytes and recorded caller edges, checks the three ARM64 theorem types against the sealed statements with
+the linked leaf bytes and recorded caller edges. It checks the six ARM64 and x86-64 theorem types against the sealed statements with
 `CheckScoped`. It audits theorem axioms and rechecks the expected definitions
 and candidate proofs with `leanchecker --fresh`.
 
 The replay logs under `quic-ranges-add-agent` on the verification host
-record the exact-identity and kernel checks. The x86-64 and RISC-V entries are earlier development replays for the initial fetch lemmas.
+record the exact-identity and kernel checks. The RISC-V entry records an earlier replay of the fetched return blocks.
 
 | ISA | Log | SHA-256 |
 | --- | --- | --- |
 | ARM64 | `replay-arm64-equal-98a842c.log` | `63a0e8d237daa85e0dc767d39d9eca7fca30e47c057851a36337ebda51c59db6` |
-| x86-64 | `replay-production-x86_64.log` | `1a3ca76926547ae61054a17a3537258388fb2ec82e43844ea50ecea412e97559` |
+| x86-64 | `replay-x86-equal-37327436.log` | `1dfcba587da2a575b962dd06a52001cb9e6209d1f946b1e370cb029f4b265948` |
 | RISC-V | `replay-production-riscv64.log` | `49626032ccbde356ad6bf3c24a8d9c1a9de12653513f15736ae13fa0eb8cbb86` |
 
 ## Focused vectors
