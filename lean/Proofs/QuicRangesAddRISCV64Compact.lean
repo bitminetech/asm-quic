@@ -167,4 +167,132 @@ theorem compact_iteration (load : Load .linuxRV) (c : Invocation) (s : RAMMachin
     dsimp only [u]
     rw [branch_bytes]
 
+def compactBytes (before : ByteMemory) (target source past : Nat) : ByteMemory :=
+  fun a => if target ≤ a ∧ a < past then
+    before (min (source + 16 * ((a - target) / 16)) (past - 16) + (a - target) % 16)
+  else before a
+
+theorem compact_same_cursor (before : ByteMemory) (target n : Nat) :
+    compactBytes before target target (target + 16 * n) = before := by
+  funext a
+  unfold compactBytes
+  by_cases within : target ≤ a ∧ a < target + 16 * n
+  · rw [if_pos within]
+    have chosen : target + 16 * ((a - target) / 16) ≤ target + 16 * n - 16 := by omega
+    rw [Nat.min_eq_left chosen]
+    apply congrArg before
+    omega
+  · rw [if_neg within]
+
+/-- Forward compaction composes a slot copy with the unprocessed suffix. -/
+theorem compact_copy_compose (before copied : ByteMemory) (target source past : Nat)
+    (targetSlot : target + 16 ≤ past) (beforeSource : target + 16 ≤ source)
+    (aligned : ∃ slots : Nat, past = target + 16 * slots)
+    (one : copied = fun a => if target ≤ a ∧ a < target + 16 then
+      before (min source (past - 16) + (a - target)) else before a) :
+    compactBytes copied (target + 16) (min source (past - 16) + 16) past =
+      compactBytes before target source past := by
+  subst copied
+  funext a
+  unfold compactBytes
+  by_cases first : target ≤ a ∧ a < target + 16
+  · have all : target ≤ a ∧ a < past := by omega
+    have outside : ¬ (target + 16 ≤ a ∧ a < past) := by omega
+    have idx : (a - target) / 16 = 0 := by omega
+    have byte : (a - target) % 16 = a - target := by omega
+    simp only [if_neg outside, if_pos first, if_pos all, idx, byte, Nat.mul_zero, Nat.add_zero]
+  · by_cases later : target + 16 ≤ a ∧ a < past
+    · have all : target ≤ a ∧ a < past := by omega
+      have off : (a - target) / 16 = (a - (target + 16)) / 16 + 1 := by omega
+      have byte : (a - target) % 16 = (a - (target + 16)) % 16 := by omega
+      have sourceEq :
+          min (min source (past - 16) + 16 + 16 * ((a - (target + 16))/16)) (past - 16) =
+            min (source + 16 * ((a - target)/16)) (past - 16) := by
+        rw [off]
+        simp only [Nat.min_def]
+        split <;> split <;> split <;> omega
+      obtain ⟨slots, endSlot⟩ := aligned
+      have safe : target + 16 ≤ past - 16 := by omega
+      have sourceOut : ¬ (target ≤ min (source + 16 * ((a - target)/16)) (past - 16)
+          + (a-(target+16))%16 ∧ min (source + 16*((a - target)/16)) (past-16)
+          + (a-(target+16))%16 < target + 16) := by
+        simp only [Nat.min_def]
+        split <;> omega
+      simp only [if_pos later, if_pos all, sourceEq, if_neg sourceOut, byte]
+    · have outside : ¬ (target ≤ a ∧ a < past) := by omega
+      simp only [if_neg later, if_neg outside, if_neg first]
+
+
+def compactTrace (load : Load .linuxRV) (c : Invocation) (src dst : Nat) : Nat → List Obs
+  | 0 => [siteObs load 194 4]
+  | n+1 => compactIterationTrace load c src dst ++
+      compactTrace load c (min src (activeCount c - 1)+1) (dst+1) n
+
+set_option maxHeartbeats 4000000 in
+theorem compact_loop (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (src dst n : Nat)
+    (input : Entered registered load c) (valid : validRequest c)
+    (regs : CompactRegisters load c s src dst 194)
+    (lengthEq : dst+n = activeCount c) (forward : 0 < n → dst < src) (srcBound : src ≤ activeCount c) :
+    ∃ t, Chain (transition load) s (compactTrace load c src dst n) t ∧
+      stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 226) ∧
+      (∀ r : ScratchGPR, r ≠ .a6 → r ≠ .a7 → r ≠ .t0 → ScratchGPR.get t r = ScratchGPR.get s r) ∧
+      bytes c t = compactBytes (bytes c s) (RangesRemove.slotAddress c.list.toNat dst)
+        (RangesRemove.slotAddress c.list.toNat src) (RangesRemove.slotAddress c.list.toNat (activeCount c)) := by
+  induction n generalizing s src dst with
+  | zero =>
+    have targetEq : dst = activeCount c := lengthEq
+    let taken := branchCond (slotPtr c dst) (slotPtr c (activeCount c)) .BEQ
+    let t := branchState load s 194 4 226 taken
+    have flag : taken = true := by simp [taken, branchCond, targetEq]
+    have step194 : transition load s (siteObs load 194 4) t :=
+      step_branch input.1 input.2 regs.live (by decide +kernel) regs.pc 32 .a7 .a5 _ _ .BEQ
+        (by simp) rfl regs.dst regs.past (by decide) (by decide)
+    have tPc : t.regs.get? .PC = some (atOffset load.actualEntry 226) := by
+      have h := branch_pc load s 194 4 226 taken
+      rw [show (if taken then 226 else 194+4) = 226 by rw [flag]; rfl] at h
+      exact h
+    refine ⟨t, .next step194 (.nil _), branch_live (load := load) regs.live 194 4 226 taken,
+      tPc, fun r _ _ _ => branch_reg _ _ _ _ _ _ r, ?_⟩
+    dsimp only [t]
+    rw [branch_bytes]
+    funext a
+    unfold compactBytes
+    rw [targetEq]
+    exact (if_neg (by omega)).symm
+  | succ n ih =>
+    let actual := min src (activeCount c - 1)
+    have less : dst < src := forward (by omega)
+    obtain ⟨u, copy, uRegs, uReg, uBytes⟩ := compact_iteration load c s src dst input valid regs less srcBound
+    have nextBound : actual + 1 ≤ activeCount c := by dsimp only [actual]; omega
+    have nextForward : 0 < n → dst+1 < actual+1 := by
+      intro hn
+      dsimp only [actual]
+      omega
+    obtain ⟨t, trail, tLive, tPc, tReg, tBytes⟩ :=
+      ih u (actual+1) (dst+1) uRegs (by omega) nextForward nextBound
+    refine ⟨t, chain_join copy trail, tLive, tPc,
+      fun r h6 h7 ht => (tReg r h6 h7 ht).trans (uReg r h6 h7 ht), ?_⟩
+    let d := RangesRemove.slotAddress c.list.toNat dst
+    let a := RangesRemove.slotAddress c.list.toNat actual
+    let b := RangesRemove.slotAddress c.list.toNat src
+    let e := RangesRemove.slotAddress c.list.toNat (activeCount c)
+    have dNext : RangesRemove.slotAddress c.list.toNat (dst+1) = d+16 := by
+      dsimp only [d, RangesRemove.slotAddress]
+      omega
+    have aNext : RangesRemove.slotAddress c.list.toNat (actual+1) = a+16 := by
+      dsimp only [a, RangesRemove.slotAddress]
+      omega
+    have aLoc : min b (e - 16) = a := by
+      dsimp only [a, b, e, actual, RangesRemove.slotAddress]
+      simp only [Nat.min_def]
+      split <;> split <;> omega
+    have dFit : d+16 ≤ e := by dsimp only [d, e, RangesRemove.slotAddress]; omega
+    have dBefore : d+16 ≤ b := by dsimp only [d, b, RangesRemove.slotAddress]; omega
+    have aligned : ∃ slots : Nat, e = d + 16 * slots := by
+      exact ⟨n+1, by dsimp only [d, e, RangesRemove.slotAddress]; omega⟩
+    rw [tBytes, dNext, aNext, ← aLoc]
+    apply compact_copy_compose (bytes c s) (bytes c u) d b e dFit dBefore aligned
+    rw [aLoc]
+    exact uBytes
+
 end Quic.RangesAdd.RISCV64
