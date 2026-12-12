@@ -31,6 +31,15 @@ termination, and the dependence of the access trace and timing on the
 public key. Geometry requires separate buffers and an aligned call
 frame. The RV64 model additionally requires the ordinary mapped RAM
 grants and physical alias conditions specified in its `Loaded` predicate.
+The invocation grants preserve fetch and stores across the entry-anchored
+protected frame. Each load also requires its own eight physical bytes
+to agree with the entry snapshot. Every decoded route loads before
+its first store, which discharges that premise at each load. The
+`protected_frame_allows_mutation` theorem checks that a writable word
+can change while the frame and the write and fetch grants still hold.
+Its axiom audit uses the same three standard axioms. The log
+`evidence-final/rx-rv-mutation-axioms-output` has SHA-256
+`a1e25fd4ce9a75759f78d7bab48c55981fe6d1903bac74727c05a55a6bf75f24`.
 
 | Profiles | Candidate module | Exact expected module |
 | --- | --- | --- |
@@ -77,7 +86,7 @@ statement equality and axioms with `CheckScoped`, runs
 | `trusted/rx-limits-reference-bc72f33` | `1d33c306c5866b7485464bc3b900a68faab834dc5f77def6333b74286dbf3db6` |
 | `trusted/rx-limits-arm64-263849c` | `b90f51c4b182c52110659c4596b82773d1500ff29ce1b04a705e7a6ffb337cca` |
 | `trusted/rx-limits-x86-c520e76` | `cc0e071dd786be724c6764707c6b6bedc106e74e7d59c7b15dec9f4308604b36` |
-| `trusted/rx-limits-rv-f2613eb` | `f86575877c2649c93b6342e5d0ea9f93970a60a497d0a5ff0ce3d69278a20420` |
+| `trusted/rx-limits-rv-f42cdc2` | `4276e812ee8410e1709001d217004926aa9b8ed02469529be14bd38222615562` |
 
 All seven scoped checks accepted the exact statements with the standard axioms
 `propext`, `Quot.sound`, and `Classical.choice`. All three fresh kernel replays
@@ -88,10 +97,14 @@ log digests below are relative to `quic-rx-limits-agent`.
 | --- | --- |
 | `rx-limits-arm64.Ge3oluFq` | `5179aaabae92f0d2608b7d95b8e9a3348883249d33af965b66d7e916b78a51c0` |
 | `rx-limits-x86_64.PkVZugOb` | `9efb44cfc99b91de6afe0dad537e2d2cd90beb62e3fa20163602609c384d3396` |
-| `rx-limits-riscv64.mezR7XZv` | `d14905bcd6704a9b783bfd469c724142f811a8ef6c5afae8c2f769c3667170e0` |
+| `rx-limits-riscv64.GFgi8T2X` | `edc16569c02eadbd64711dfb68f5927166efe50e104e517e03ee753ee4a4b7f3` |
 
-The seven-profile linked audit log `evidence-final/rx-linked-final-audit-output`
-has SHA-256 `1765ed07dd2aea4bd5b99112c42ef339727d2a9def9376a9c2e985dc8f1c1035`.
+The revised RV64 replay log is
+`evidence-final/rx-rv-invocation-ram-final-output`. It also passed the
+139,984 Lean reference vectors.
+
+The seven-profile linked audit log `evidence-final/rx-linked-invocation-ram-output`
+has SHA-256 `5adf9c29cd4506cc504d64c3d95f3b577b7c087991064ac0854f0d14a8b14a14`.
 It matched the instruction partition, the two caller call sites and zero
 leaf callees on all seven linked executables.
 
@@ -109,3 +122,7 @@ passed the full runtime suites and the 139,984 direct cases. Direct runtime logs
 | `linux-riscv64.log` | `dc77437ac54c775808febd49520380cfdaa60e4a6b520f1274dc30654bdaf533` |
 | `linux-x86_64.log` | `27997707d2df8dea2806b95af8d781f11e896bc43abee4454cb42030b21f6a09` |
 | `macos-arm64.log` | `342c6043042c3e2b78a3f218104649c6f4deb5d0034d831ce1e118f80d6331e7` |
+
+The rerun of the RV64 Linux linked runtime suite and all 139,984 direct
+cases passed. The log `evidence-final/rx-rv-704ff90-runtime-output` has
+SHA-256 `6130fc7c84288cb9ae9ffd3c95652b6271d29e1089787181396f5e92d235fc4d`.
