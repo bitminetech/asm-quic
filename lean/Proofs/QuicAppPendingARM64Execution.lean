@@ -561,4 +561,81 @@ theorem fetched_slot (base stop : Word) (s : State)
     simp [t, q28, q27, q26, q25, q24, q23, State.setPC, State.setPState,
       State.readReg64, State.writeReg64, RegFile.read, RegFile.write, h9, h10, h11]
 
+private theorem testImm (base : Word) (s : State) (r : BitVec 5) (mask : Word) :
+    (program base).evalInst (.logicalImm .W64 .ANDS .xzr (.gpr r) mask) s =
+      (s.setPState (testFlags (s.readReg64 (.gpr r) &&& mask))).advancePC := by
+  simp [Program.evalInst, execInstWithSvc, execLogicalImm, evalLogical, State.writeReg,
+    State.readReg, testFlags, State.writeReg64, RegFile.write, Reg.xzr]
+
+private theorem branchZero (base : Word) (s : State) (i j : Nat) (off : Word) (r : BitVec 5)
+    (pc : s.pc = site base i)
+    (target : BitVec.ofNat 64 (4 * i) + off = BitVec.ofNat 64 (4 * j)) :
+    (program base).evalInst (.cbz .W64 false (.gpr r) off) s =
+      s.setPC (site base (if s.readReg64 (.gpr r) = 0 then j else i + 1)) := by
+  by_cases h : s.readReg64 (.gpr r) = 0#64
+  · simp [Program.evalInst, execInstWithSvc, State.readReg, h, pc, site, BitVec.add_assoc, target]
+  · simp [Program.evalInst, execInstWithSvc, State.readReg, h, advance base i s pc]
+
+/-- RESET_STREAM and STOP_SENDING take the pending exit in either mode. Other
+streams continue with their flags in the register shared by the mode branches. -/
+theorem fetched_stream_control (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 29) (inside : ∀ i < words.length, site base i ≠ stop)
+    (flagsRead : s.mem.canRead (s.readReg64 (.gpr 10) + 48) 8 = true) :
+    let flags := s.mem.read64 (s.readReg64 (.gpr 10) + 48)
+    let control := flags &&& 0x600 != 0
+    let mode := s.readReg64 .x2
+    let sites := if control then [29, 30, 31] else [29, 30, 31, 32]
+    ∃ t, Path base stop (sites.map (site base)) s t ∧
+      t.pc = site base (if control then 65 else if mode = 0 then 53 else 33) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      t.readReg64 (.gpr 11) = flags ∧
+      (∀ r : BitVec 5, r ≠ 11 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro flags control mode sites
+  let q30 := (s.writeReg64 (.gpr 11) flags).setPC (site base 30)
+  let q31 := (q30.setPState (testFlags (flags &&& 0x600))).setPC (site base 31)
+  let q32 := q31.setPC (site base (if control then 65 else 32))
+  have op29 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 11) (.Offset (.gpr 10) 48)) s = q30 := by
+    rw [loadWord (program base) s 11 10 48 flagsRead]
+    exact advance base 29 _ entry
+  have op30 : (program base).evalInst (.logicalImm .W64 .ANDS .xzr (.gpr 11) 0x600) q30 = q31 := by
+    rw [testImm]
+    exact advance base 30 _ rfl
+  have op31 : (program base).evalInst (.bCond .NE 136) q31 = q32 := by
+    rw [branchNE base q31 31 65 136 rfl (by decide +kernel)]
+    have z31 : q31.pstate.z = !control := by
+      change (flags &&& 0x600 == 0) = _
+      simp [control, bne]
+    rw [z31]
+    unfold q32
+    cases control <;> rfl
+  have initial : Path base stop ([29, 30, 31].map (site base)) s q32 := by
+    have in29 : 29 < words.length := by decide +kernel
+    have in30 : 30 < words.length := by decide +kernel
+    have in31 : 31 < words.length := by decide +kernel
+    exact path_step (index := ⟨29, in29⟩) entry (inside 29 in29) loaded running
+      (by change decode words[29]! = _; decide +kernel) op29 <|
+      path_step (index := ⟨30, in30⟩) rfl (inside 30 in30) loaded running
+        (by change decode words[30]! = _; decide +kernel) op30 <|
+      path_step (index := ⟨31, in31⟩) rfl (inside 31 in31) loaded running
+        (by change decode words[31]! = _; decide +kernel) op31 <| .done _
+  have keeps (r : BitVec 5) (hn : r ≠ 11#5) :
+      q32.readReg64 (.gpr r) = s.readReg64 (.gpr r) := by
+    simp [q32, q31, q30, State.setPC, State.setPState, State.readReg64,
+      State.writeReg64, RegFile.read, RegFile.write, hn]
+  cases h : control
+  · have pc32 : q32.pc = site base 32 := by simp [q32, State.setPC, h]
+    let t := q32.setPC (site base (if mode = 0 then 53 else 33))
+    have op32 : (program base).evalInst (.cbz .W64 false .x2 84) q32 = t := by
+      exact branchZero base q32 32 53 84 2 pc32 (by decide +kernel)
+    have in32 : 32 < words.length := by decide +kernel
+    have last : Path base stop [site base 32] q32 t :=
+      path_step (index := ⟨32, in32⟩) pc32 (inside 32 in32) loaded running
+        (by change decode words[32]! = _; decide +kernel) op32 (.done _)
+    refine ⟨t, ?_, rfl, running, rfl, rfl, rfl, rfl, keeps⟩
+    simpa [sites, h] using initial.append last
+  · refine ⟨q32, ?_, ?_, running, rfl, rfl, rfl, rfl, keeps⟩
+    · simpa [sites, h] using initial
+    · simp [q32, State.setPC, h]
+
 end Quic.AppPending.ARM64
