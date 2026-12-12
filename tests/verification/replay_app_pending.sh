@@ -23,6 +23,10 @@ for module in Models/QuicAppPending Models/QuicAppPendingLinked Proofs/QuicAppPe
   Proofs/QuicAppPendingARM64Exit Proofs/QuicAppPendingARM64Execution; do
   lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
 done
+cd "$candidate"
+lean -DwarningAsError=true -o "$work/oleans/QuicAppPendingReferenceVectors.olean" \
+  tests/verification/lean/QuicAppPendingReferenceVectors.lean
+leanchecker --fresh QuicAppPendingReferenceVectors
 leanchecker --fresh Proofs.QuicAppPending
 leanchecker --fresh Proofs.QuicAppPendingARM64Exit
 leanchecker --fresh Proofs.QuicAppPendingARM64Execution
