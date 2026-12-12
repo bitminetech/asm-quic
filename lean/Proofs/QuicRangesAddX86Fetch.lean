@@ -303,6 +303,159 @@ theorem supported_capacity_entry (base cont : Val) (s : Cpu)
     exact ⟨_, _, .next step0 (.next step4 (.next step8 (.next step10 (.next step14 (.nil _))))),
       by change 5 ≤ 5; decide, rfl, live, rfl, rfl⟩
 
+private theorem byteMask (byte : BitVec 8) : byte.zeroExtend 64 &&& 0xff#64 = byte.zeroExtend 64 := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_and, BitVec.toNat_setWidth_of_le (by decide : 8 ≤ 64)]
+  change byte.toNat &&& (2 ^ 8 - 1) = byte.toNat
+  rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt byte.isLt]
+
+private theorem dwordMask (byte : BitVec 8) :
+    byte.zeroExtend 64 &&& 0xffffffff#64 = byte.zeroExtend 64 := by
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_and, BitVec.toNat_setWidth_of_le (by decide : 8 ≤ 64)]
+  change byte.toNat &&& (2 ^ 32 - 1) = byte.toNat
+  rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (by have h := byte.isLt; omega)]
+
+private theorem loadCount (s : Cpu) (live : s.ms = none) :
+    step ⟨.movx .zero .d .b .rax (.mem {base := some .rdi}), 3⟩ s =
+      {s with regs := {s.regs with rax := (s.mem.read s.regs.rdi).zeroExtend 64}, rip := s.rip + 3} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.readOperand, Cpu.readMem,
+    Cpu.setReg, Cpu.setRip, Ea.addr, Ea.offset, Mem.readSize, Mem.readN, Regs.get, Regs.set, Value.zext,
+    Value.trunc, Value.writeView, Size.mask, Size.bytes, byteMask, dwordMask]
+
+private theorem cmp_regs (s : Cpu) (live : s.ms = none) (a b : GPR)
+    (width : Nat) :
+    step ⟨.bin .cmp .q (.reg a) (.reg b), width⟩ s =
+      {
+        s with
+          flags := Flags.sub .q (s.regs.get a) (s.regs.get b) s.flags,
+          rip := s.rip + BitVec.ofNat 64 width} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Value.trunc, Size.mask, qmask]
+
+private theorem load_q (s : Cpu) (live : s.ms = none) (dst src : GPR)
+    (disp : Val) (width : Nat) :
+    step ⟨.mov .q (.reg dst) (.mem {base := some src, disp := disp}), width⟩ s =
+      {
+        s with
+          regs := s.regs.set dst (s.mem.readSize .q (s.regs.get src + disp)),
+          rip := s.rip + BitVec.ofNat 64 width} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.readMem, Cpu.writeOperand, Cpu.setReg, Cpu.setRip, Ea.addr,
+    Ea.offset, Value.writeView]
+
+private def entryCount (s : Cpu) : Val := (s.mem.read s.regs.rdi).zeroExtend 64
+
+set_option maxHeartbeats 650000 in
+/-- The common validation block reads only the original list count and request. -/
+theorem validation_entry (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 20) (live : s.ms = none)
+    (apart : ∀ off ∈ ([20, 23, 26, 32, 36, 39, 42] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 286) = true) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 7 ∧
+      t.ms = none ∧ t.mem = s.mem ∧
+      (if (s.regs.r9.toNat < (entryCount s).toNat) ∨
+        ((s.mem.readSize .q (s.regs.rsi + 8)).toNat < (s.mem.readSize .q s.regs.rsi).toNat)
+       then t.rip = address base 286
+       else t.rip = address base 48 ∧ t.regs =
+         {
+           s.regs with
+             rax := entryCount s, rdx := s.mem.readSize .q (s.regs.rsi + 8),
+             rsi := s.mem.readSize .q s.regs.rsi}) := by
+  let p23 := {s with regs := {s.regs with rax := entryCount s}, rip := address base 23}
+  let p26 := {
+    p23 with
+      flags := Flags.sub .q p23.regs.rax p23.regs.r9 p23.flags,
+      rip := address base 26}
+  let badCount := {p26 with rip := address base 286}
+  let p32 := {p26 with rip := address base 32}
+  let p36 := {
+    p32 with
+      regs := {p32.regs with rdx := s.mem.readSize .q (s.regs.rsi + 8)},
+      rip := address base 36}
+  let p39 := {
+    p36 with
+      regs := {p36.regs with rsi := s.mem.readSize .q s.regs.rsi},
+      rip := address base 39}
+  let p42 := {
+    p39 with
+      flags := Flags.sub .q p39.regs.rsi p39.regs.rdx p39.flags,
+      rip := address base 42}
+  have decoded20 : decode (image.drop 20) =
+      some ⟨.movx .zero .d .b .rax (.mem {base := some .rdi}), 3⟩ := by decide +kernel
+  have step20 := at_step loaded pc live (by rw [pc]; exact apart 20 (by decide))
+    (by decide +kernel) decoded20
+  rw [loadCount s live, pc, show address base 20 + 3 = address base 23 from address_next base 20 3] at step20
+  change transition base cont s _ p23 at step20
+  have cmp23 := cmp_regs p23 live .rax .r9 3
+  rw [show p23.rip = address base 23 from rfl, address_next base 23 3] at cmp23
+  have step23 := at_step (off := 23) (s := p23) loaded rfl live (apart 23 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 23) = some ⟨.bin .cmp .q (.reg .rax) (.reg .r9), 3⟩)
+  rw [cmp23] at step23
+  change transition base cont p23 _ p26 at step23
+  have step26 := at_step (off := 26) (s := p26) loaded rfl live (apart 26 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 26) = some ⟨.jcc .a 254, 6⟩)
+  have countTest : Cc.eval .a p26.flags = decide (s.regs.r9.toNat < (entryCount s).toNat) :=
+    above_sub _ _ _
+  by_cases hc : s.regs.r9.toNat < (entryCount s).toNat
+  · have dst : p26.rip + BitVec.ofNat 64 6 + 254 = address base 286 := by
+      change address base 26 + BitVec.ofNat 64 6 + 254 = _
+      rw [address_next base 26 6]
+      exact address_next base 32 254
+    rw [branch_taken p26 live .a 254 6 _ (by simp [countTest, hc]) dst canon] at step26
+    change transition base cont p26 _ badCount at step26
+    exact ⟨badCount, _, .next step20 (.next step23 (.next step26 (.nil _))),
+      by change 3 ≤ 7; decide, live, rfl, by simp [hc, badCount]⟩
+  rw [branch_skipped p26 live .a 254 6 _ (by simp [countTest, hc])
+    (address_next base 26 6)] at step26
+  change transition base cont p26 _ p32 at step26
+  have step32 := at_step (off := 32) (s := p32) loaded rfl live (apart 32 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 32) = some ⟨.mov .q (.reg .rdx) (.mem {base := some .rsi, disp := 8}), 4⟩)
+  rw [load_q p32 live .rdx .rsi 8 4, show p32.rip = address base 32 from rfl,
+    address_next base 32 4] at step32
+  change transition base cont p32 _ p36 at step32
+  have step36 := at_step (off := 36) (s := p36) loaded rfl live (apart 36 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 36) = some ⟨.mov .q (.reg .rsi) (.mem {base := some .rsi}), 3⟩)
+  rw [load_q p36 live .rsi .rsi 0 3, show p36.rip = address base 36 from rfl,
+    address_next base 36 3,
+    show p36.regs.get .rsi + (0 : Val) = p36.regs.get .rsi from BitVec.add_zero _] at step36
+  change transition base cont p36 _ p39 at step36
+  have step39 := at_step (off := 39) (s := p39) loaded rfl live (apart 39 (by decide))
+    (by decide +kernel) (by decide +kernel :
+      decode (image.drop 39) = some ⟨.bin .cmp .q (.reg .rsi) (.reg .rdx), 3⟩)
+  rw [cmp_regs p39 live .rsi .rdx 3, show p39.rip = address base 39 from rfl,
+    address_next base 39 3] at step39
+  change transition base cont p39 _ p42 at step39
+  have step42 := at_step (off := 42) (s := p42) loaded rfl live (apart 42 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 42) = some ⟨.jcc .a 238, 6⟩)
+  have endTest : Cc.eval .a p42.flags =
+      decide ((s.mem.readSize .q (s.regs.rsi + 8)).toNat < (s.mem.readSize .q s.regs.rsi).toNat) :=
+    above_sub _ _ _
+  let badEnd := {p42 with rip := address base 286}
+  let good := {p42 with rip := address base 48}
+  by_cases he : (s.mem.readSize .q (s.regs.rsi + 8)).toNat <
+      (s.mem.readSize .q s.regs.rsi).toNat
+  · have dst : p42.rip + BitVec.ofNat 64 6 + 238 = address base 286 := by
+      change address base 42 + BitVec.ofNat 64 6 + 238 = _
+      rw [address_next base 42 6]
+      exact address_next base 48 238
+    rw [branch_taken p42 live .a 238 6 _ (endTest.trans (decide_eq_true he)) dst canon] at step42
+    change transition base cont p42 _ badEnd at step42
+    exact ⟨badEnd, _, .next step20 (.next step23 (.next step26 (.next step32
+      (.next step36 (.next step39 (.next step42 (.nil _))))))),
+      by change 7 ≤ 7; decide, live, rfl, by rw [if_pos (Or.inr he)]⟩
+  · rw [branch_skipped p42 live .a 238 6 _ (endTest.trans (decide_eq_false he))
+      (address_next base 42 6)] at step42
+    change transition base cont p42 _ good at step42
+    refine ⟨good, _, .next step20 (.next step23 (.next step26 (.next step32
+      (.next step36 (.next step39 (.next step42 (.nil _))))))),
+      by change 7 ≤ 7; decide, live, rfl, ?_⟩
+    rw [if_neg (by exact fun bad => bad.elim hc he)]
+    exact ⟨rfl, rfl⟩
+
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
 
