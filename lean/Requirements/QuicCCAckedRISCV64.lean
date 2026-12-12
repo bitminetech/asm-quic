@@ -15,14 +15,32 @@ structure Call where
   stack : Address
   target : Address
 
+/-- Compare the bytes of one physical load with the invocation snapshot. -/
+def WordUnchanged (entry s : RAMMachine) (physical : Address) : Prop :=
+  ∀ i, i < 8 → s.mem[(physical + BitVec.ofNat 64 i).toNat]? =
+    entry.mem[(physical + BitVec.ofNat 64 i).toNat]?
+
+/-- The platform connects one virtual load to its physical backing and the
+entry snapshot while that word's bytes are preserved. -/
+structure LoadGrant (mapping : LinuxMapping) (s : RAMMachine) (address physical : Address) : Prop where
+  unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run s =
+    .ok (.Virtaddr address) s
+  translated : (translateAddr (.Virtaddr address) (.Load .Data)).run s =
+    .ok (.Ok (.Physaddr physical, .PBMT_PMA, ())) s
+  data : (mem_read (.Load .Data) .PBMT_PMA (.Physaddr physical) 8 false false false).run s =
+    .ok (.Ok (mappedBytes mapping address 8)) s
+
+def ReadAddress (p : Call) (a : Address) : Prop :=
+  a = p.sentPtr ∨ a = p.sizePtr ∨ a = p.cc + recoveryOffset ∨
+    a = p.cc + windowOffset ∨ a = p.cc + thresholdOffset
+
 structure Context where
   p : Call
   map : LinuxMapping
   footprint : Nat → Prop
-  scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM map footprint scope
-  wordPlatform : StableWordRAM footprint
   physicalWindow : Address
+  physicalRead : Address → Address
+  windowBacking : physicalRead (p.cc + windowOffset) = physicalWindow
   pc : p.entry.regs.get? .PC = some p.base
   cc : p.entry.regs.get? .x10 = some p.cc
   sent : p.entry.regs.get? .x11 = some p.sentPtr
@@ -36,7 +54,7 @@ structure Context where
   machine : p.entry.regs.get? .menvcfg = some 0#64
   privilege : p.entry.regs.get? .cur_privilege = some .User
   mstatus : ∃ m : Address, p.entry.regs.get? .mstatus = some m ∧ _get_Mstatus_MPRV m = 0#1
-  mode : ∃ m, (translationMode .User).run p.entry = .ok m p.entry
+  mode : ∀ s, ControlsAgree p.entry s → ∃ m, (translationMode .User).run s = .ok m s
   stateExtent : AlignedExtent p.cc stateSize
   sentExtent : AlignedExtent p.sentPtr 8
   sizeExtent : AlignedExtent p.sizePtr 8
@@ -45,22 +63,12 @@ structure Context where
   separateSent : Apart p.cc stateSize p.sentPtr 8
   separateSize : Apart p.cc stateSize p.sizePtr 8
   codeAligned : ∀ i ∈ offsets, Sail.BitVec.access (relativeAddress p.base i) 0 = 0#1
-  codeScope : ∀ i ∈ offsets,
-    scope (relativeAddress p.base i) 4 (.InstructionFetch ()) ∧
-    scope (relativeAddress p.base i) 2 (.InstructionFetch ()) ∧
-    scope (relativeAddress p.base i + 2) 2 (.InstructionFetch ())
-  code : ∀ i ∈ offsets, InitialFetchGranules map p.entry (relativeAddress p.base i)
-    (halfword i) (highHalf map p.base i)
-  readScope : ∀ a, a = p.sentPtr ∨ a = p.sizePtr ∨ a = p.cc + recoveryOffset ∨
-    a = p.cc + windowOffset ∨ a = p.cc + thresholdOffset →
-    scope a 8 (.Load .Data)
-  readable : ∀ a, a = p.sentPtr ∨ a = p.sizePtr ∨ a = p.cc + recoveryOffset ∨
-    a = p.cc + windowOffset ∨ a = p.cc + thresholdOffset →
-    OrdinaryRead map p.entry a 8 (.Load .Data)
-  unmasked : ∀ a, a = p.sentPtr ∨ a = p.sizePtr ∨ a = p.cc + recoveryOffset ∨
-    a = p.cc + windowOffset ∨ a = p.cc + thresholdOffset →
-    (transform_effective_address (.Virtaddr a) (.Load .Data)).run p.entry = .ok (.Virtaddr a) p.entry
-  writable : OrdinaryWordWrite p.entry (p.cc + windowOffset) physicalWindow
+  fetch : ∀ s, ProtectedFrame footprint p.entry s → ∀ i ∈ offsets,
+    InitialFetchGranules map s (relativeAddress p.base i) (halfword i) (highHalf map p.base i)
+  load : ∀ s, ProtectedFrame footprint p.entry s → ∀ a, ReadAddress p a →
+    WordUnchanged p.entry s (physicalRead a) → LoadGrant map s a (physicalRead a)
+  store : ∀ s, ProtectedFrame footprint p.entry s →
+    OrdinaryWordWrite s (p.cc + windowOffset) physicalWindow
   physicalSeparate : ∀ i, i < 8 → ¬ footprint (physicalWindow + BitVec.ofNat 64 i).toNat
 
 def before (c : Context) : CongestionState := snapshot (fun a => mappedBytes c.map a 8) c.p.cc

@@ -28,6 +28,7 @@ structure Context where
   entry : RAMMachine
   base : Address
   flagPtr : Address
+  physicalFlag : Address
   bodyBaseEq : body.p.base = bodyBase base
   bodyEntryEq : body.p.entry = continued entry base (mappedBytes body.map flagPtr 8)
   pc : entry.regs.get? .PC = some base
@@ -36,17 +37,12 @@ structure Context where
   separateGate : Apart body.p.cc stateSize base gate.length
   flagExtent : AlignedExtent flagPtr 8
   separateFlag : Apart body.p.cc stateSize flagPtr 8
-  readScope : body.scope flagPtr 8 (.Load .Data)
-  readable : OrdinaryRead body.map entry flagPtr 8 (.Load .Data)
-  unmasked : (transform_effective_address (.Virtaddr flagPtr) (.Load .Data)).run entry =
-    .ok (.Virtaddr flagPtr) entry
+  load : ∀ s, ProtectedFrame body.footprint entry s →
+    CCAcked.RISCV64.WordUnchanged entry s physicalFlag →
+    CCAcked.RISCV64.LoadGrant body.map s flagPtr physicalFlag
   gateAligned : ∀ i ∈ offsets, Sail.BitVec.access (relativeAddress base i) 0 = 0#1
-  gateScope : ∀ i ∈ offsets,
-    body.scope (relativeAddress base i) 4 (.InstructionFetch ()) ∧
-    body.scope (relativeAddress base i) 2 (.InstructionFetch ()) ∧
-    body.scope (relativeAddress base i + 2) 2 (.InstructionFetch ())
-  gateImage : ∀ i ∈ offsets, InitialFetchGranules body.map entry (relativeAddress base i)
-    (halfword i) (halfword (i + 2))
+  fetch : ∀ s, ProtectedFrame body.footprint entry s → ∀ i ∈ offsets,
+    InitialFetchGranules body.map s (relativeAddress base i) (halfword i) (halfword (i + 2))
 
 def underused (c : Context) : Word := mappedBytes c.body.map c.flagPtr 8
 
