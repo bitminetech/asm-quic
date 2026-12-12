@@ -879,6 +879,49 @@ private def Guarded.recheck {base : Address} {s : State} {target steps : Nat}
   running := guard.running
   steps := guard.steps
 
+private def Guarded.stopped {base : Address} {s : State} {firstTarget len : Nat} {bad : Prop}
+    [Decidable bad] (p : Guarded base s firstTarget bad len) (failed : bad)
+    (target extra : Nat) (newBad : Prop) [Decidable newBad] (stillBad : newBad) :
+    Guarded base s target newBad (len + extra) where
+  trace := p.trace
+  result := p.result
+  path := p.path
+  pc := by rw [p.pc, if_pos failed, if_pos stillBad]
+  regs := p.regs
+  memory := p.memory
+  running := p.running
+  steps := Nat.le_trans p.steps (Nat.le_add_right _ _)
+
+private def Guarded.progress {base : Address} {s : State} {firstTarget nextTarget len nextLen : Nat}
+    {firstBad secondBad : Prop} [Decidable firstBad] [Decidable secondBad]
+    (p : Guarded base s firstTarget firstBad len) (pass : ¬firstBad)
+    (q : Guarded base p.result nextTarget secondBad nextLen) :
+    Guarded base s nextTarget (firstBad ∨ secondBad) (len + nextLen) where
+  trace := p.trace ++ q.trace
+  result := q.result
+  path := p.path.join q.path
+  pc := by
+    rw [q.pc]
+    by_cases n : secondBad
+    · rw [if_pos n, if_pos (Or.inr n)]
+    · rw [if_neg n, if_neg (fun h => h.elim pass n)]
+  regs := fun r a b => (q.regs r a b).trans (p.regs r a b)
+  memory := q.memory.trans p.memory
+  running := q.running.trans p.running
+  steps := by rw [List.length_append]; exact Nat.add_le_add p.steps q.steps
+
+private theorem Guarded.sameWord {base : Address} {s : State} {target len : Nat} {bad : Prop}
+    [Decidable bad] (p : Guarded base s target bad len) (off : Nat) :
+    p.result.mem.read64 (configPtr p.result + BitVec.ofNat 64 off) =
+      s.mem.read64 (configPtr s + BitVec.ofNat 64 off) := by
+  have c : configPtr p.result = configPtr s := p.regs 0 (by decide) (by decide)
+  rw [p.memory, c]
+
+private theorem Guarded.sameRead {base : Address} {s : State} {target len : Nat} {bad : Prop}
+    [Decidable bad] (p : Guarded base s target bad len) (off : Nat) :
+    readWord (byteAt p.result (configPtr p.result)) off = readWord (byteAt s (configPtr s)) off := by
+  rw [readWord_at, readWord_at, p.sameWord]
+
 private theorem Guarded.concat {base : Address} {s : State} {firstTarget secondTarget firstLen secondLen : Nat}
     {firstBad secondBad : Prop} [Decidable firstBad] [Decidable secondBad]
     (head : Guarded base s firstTarget firstBad firstLen)
@@ -1208,7 +1251,8 @@ theorem handshakeBound {base : Address} {s : State}
     (timerLimit : s.readReg64 (.gpr 13) = 1099511627776#64)
     (readable : s.mem.canRead (configPtr s + 88) 8 = true) :
     let v := (s.mem.read64 (configPtr s + 88)).toNat
-    Nonempty (Guarded base s 196 (v = 0 ∨ 2^40 ≤ v) 4) := by
+    ∃ p : Guarded base s 196 (v = 0 ∨ 2^40 ≤ v) 4,
+      p.result.readReg64 (.gpr 13) = 1099511627776#64 := by
   let v := (s.mem.read64 (configPtr s + 88)).toNat
   obtain ⟨nonzero, value, bound⟩ := readNonzero (s := s) 45 88 200 (by decide) (by decide)
     code running pc readable (by decide +kernel) (by decide +kernel)
@@ -1216,13 +1260,15 @@ theorem handshakeBound {base : Address} {s : State}
   have classify : s.mem.read64 (configPtr s + BitVec.ofNat 64 88) = 0 ↔ v = 0 :=
     (eqZero _).trans (by rw [vEq])
   let first : Guarded base s 188 (v = 0) 2 := nonzero.recheck classify
-  change Nonempty (Guarded base s 196 (v = 0 ∨ 2^40 ≤ v) (2 + 2))
-  apply first.concat (secondLen := 2)
-  intro nonzeroOK
+  change ∃ p : Guarded base s 196 (v = 0 ∨ 2^40 ≤ v) (2 + 2),
+    p.result.readReg64 (.gpr 13) = 1099511627776#64
+  by_cases nonzeroBad : v = 0
+  · exact ⟨first.stopped nonzeroBad 196 2 _ (Or.inl nonzeroBad), bound.trans timerLimit⟩
+  have nonzeroOK := nonzeroBad
   have nextPC : first.result.pc = base + 188 := by
     simpa only [if_neg nonzeroOK] using first.pc
   have loaded : HasImage base first.result.mem := by rw [first.memory]; exact code
-  obtain ⟨second, _⟩ := cmpUpper (base := base) (s := first.result) 47 192 (by decide) (by decide) false
+  obtain ⟨second, kept⟩ := cmpUpper (base := base) (s := first.result) 47 192 (by decide) (by decide) false
     loaded (first.running.trans running) nextPC (by decide +kernel) (by decide +kernel)
   have val : first.result.readReg64 (.gpr 12) = s.mem.read64 (configPtr s + BitVec.ofNat 64 88) := value
   have lim : first.result.readReg64 (.gpr 13) = 1099511627776#64 := bound.trans timerLimit
@@ -1230,7 +1276,7 @@ theorem handshakeBound {base : Address} {s : State}
       2^40 ≤ v := by
     rw [val, lim, vEq]
     rfl
-  exact ⟨second.recheck same⟩
+  exact ⟨first.progress nonzeroOK (second.recheck same), (kept (.gpr 13)).trans lim⟩
 
 /-- Keep-alive timeout may be zero and shares the exclusive timer bound. -/
 theorem keepAliveBound {base : Address} {s : State}
@@ -1427,5 +1473,275 @@ theorem sentCheck {base : Address} {s : State}
   · intro r hr hs
     exact (check.regs r hr hs).trans (regWriteOther b 13 r _ hs)
   · exact Nat.succ_le_succ check.steps
+
+private def wordView (s : State) (off : Nat) := (s.mem.read64 (configPtr s + BitVec.ofNat 64 off)).toNat
+
+private theorem wordView_read (s : State) (off : Nat) :
+    readWord (byteAt s (configPtr s)) off = wordView s off := readWord_at s (configPtr s) off
+
+private def ValidationReads (s : State) : Prop :=
+  ∀ off : Nat, off ≤ 184 → s.mem.canRead (configPtr s + BitVec.ofNat 64 off) 8 = true
+
+private theorem Guarded.transferReads {base : Address} {s : State} {site len : Nat} {bad : Prop}
+    [Decidable bad] (g : Guarded base s site bad len) (r : ValidationReads s) :
+    ValidationReads g.result := fun off h => g.reads off (r off h)
+
+private theorem Guarded.sameView {base : Address} {s : State} {site len : Nat} {bad : Prop}
+    [Decidable bad] (g : Guarded base s site bad len) (off : Nat) :
+    wordView g.result off = wordView s off := congrArg BitVec.toNat (g.sameWord off)
+
+private theorem Guarded.position {base : Address} {s : State} {site len : Nat} {bad : Prop}
+    [Decidable bad] (g : Guarded base s site bad len) (pass : ¬bad) :
+    g.result.pc = base + BitVec.ofNat 64 site := by rw [g.pc, if_neg pass]
+
+private def invalidSent (read : Nat → Nat) : Prop :=
+  (read 144 < 16 ∨ 2^16 < read 144)
+
+private instance (read : Nat → Nat) : Decidable (invalidSent read) := by
+  unfold invalidSent
+  infer_instance
+
+private theorem finishSent {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 288)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidSent (wordView s)) 6) := by
+  obtain ⟨p⟩ := sentCheck code running pc (read 144 (by decide))
+  have cond : (let sent := (s.mem.read64 (configPtr s + 144)).toNat; sent < 16 ∨ 2^16 < sent) ↔
+      invalidSent (wordView s) := by
+    rfl
+  exact ⟨p.recheck cond⟩
+
+private def invalidKeyUpdate (read : Nat → Nat) : Prop :=
+  2^23 ≤ read 184 ∨
+  invalidSent read
+
+private instance (read : Nat → Nat) : Decidable (invalidKeyUpdate read) := by
+  unfold invalidKeyUpdate
+  infer_instance
+
+private theorem finishKeyUpdate {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 272)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidKeyUpdate (wordView s)) 10) := by
+  obtain ⟨raw⟩ := keyUpdateCheck code running pc (read 184 (by decide))
+  have cond : (2^23 ≤ readWord (byteAt s (configPtr s)) 184) ↔
+      (2^23 ≤ wordView s 184) := by rw [wordView_read]
+  let p := raw.recheck cond
+  change Nonempty (Guarded base s 312 (invalidKeyUpdate (wordView s)) (4 + 6))
+  unfold invalidKeyUpdate
+  apply p.concat (secondLen := 6)
+  intro pass
+  obtain ⟨q0⟩ := finishSent (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass)
+    (p.transferReads read)
+  have same : invalidSent (wordView p.result) ↔ invalidSent (wordView s) := by
+    unfold invalidSent
+    simp only [p.sameView 144]
+  exact ⟨q0.recheck same⟩
+
+private def invalidFlags (read : Nat → Nat) : Prop :=
+  1 < read 136 ∨
+  invalidKeyUpdate read
+
+private instance (read : Nat → Nat) : Decidable (invalidFlags read) := by
+  unfold invalidFlags
+  infer_instance
+
+private theorem finishFlags {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 260)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidFlags (wordView s)) 13) := by
+  obtain ⟨raw⟩ := flagCheck code running pc (read 136 (by decide))
+  have cond : (1 < readWord (byteAt s (configPtr s)) 136) ↔
+      (1 < wordView s 136) := by rw [wordView_read]
+  let p := raw.recheck cond
+  change Nonempty (Guarded base s 312 (invalidFlags (wordView s)) (3 + 10))
+  unfold invalidFlags
+  apply p.concat (secondLen := 10)
+  intro pass
+  obtain ⟨q0⟩ := finishKeyUpdate (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass)
+    (p.transferReads read)
+  have same : invalidKeyUpdate (wordView p.result) ↔ invalidKeyUpdate (wordView s) := by
+    unfold invalidKeyUpdate invalidSent
+    simp only [p.sameView 184, p.sameView 144]
+  exact ⟨q0.recheck same⟩
+
+private def invalidQueue (read : Nat → Nat) : Prop :=
+  read 128 = 0 ∨
+  invalidFlags read
+
+private instance (read : Nat → Nat) : Decidable (invalidQueue read) := by
+  unfold invalidQueue
+  infer_instance
+
+private theorem finishQueue {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 252)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidQueue (wordView s)) 15) := by
+  obtain ⟨raw⟩ := streamQueueCheck code running pc (read 128 (by decide))
+  have cond : (readWord (byteAt s (configPtr s)) 128 = 0) ↔
+      (wordView s 128 = 0) := by rw [wordView_read]
+  let p := raw.recheck cond
+  change Nonempty (Guarded base s 312 (invalidQueue (wordView s)) (2 + 13))
+  unfold invalidQueue
+  apply p.concat (secondLen := 13)
+  intro pass
+  obtain ⟨q0⟩ := finishFlags (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass)
+    (p.transferReads read)
+  have same : invalidFlags (wordView p.result) ↔ invalidFlags (wordView s) := by
+    unfold invalidFlags invalidKeyUpdate invalidSent
+    simp only [p.sameView 136, p.sameView 184, p.sameView 144]
+  exact ⟨q0.recheck same⟩
+
+private def invalidFlow (read : Nat → Nat) : Prop :=
+  (2^60 ≤ read 104 ∨ (2^60 ≤ read 112 ∨ 2^60 ≤ read 120)) ∨
+  invalidQueue read
+
+private instance (read : Nat → Nat) : Decidable (invalidFlow read) := by
+  unfold invalidFlow
+  infer_instance
+
+private theorem finishFlow {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 216)
+    (flowLimit : s.readReg64 (.gpr 13) = 1152921504606846976#64)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidFlow (wordView s)) 24) := by
+  obtain ⟨raw⟩ := flowBounds code running pc flowLimit (fun off member =>
+    read off (by simp at member; omega))
+  have cond : (badUpper false 1152921504606846976#64 (s.mem.read64 (configPtr s + BitVec.ofNat 64 104)) ∨
+      (badUpper false 1152921504606846976#64 (s.mem.read64 (configPtr s + BitVec.ofNat 64 112)) ∨
+        badUpper false 1152921504606846976#64 (s.mem.read64 (configPtr s + BitVec.ofNat 64 120)))) ↔
+      (2^60 ≤ wordView s 104 ∨ (2^60 ≤ wordView s 112 ∨ 2^60 ≤ wordView s 120)) := by
+    rfl
+  let p := raw.recheck cond
+  change Nonempty (Guarded base s 312 (invalidFlow (wordView s)) (9 + 15))
+  unfold invalidFlow
+  apply p.concat (secondLen := 15)
+  intro pass
+  obtain ⟨q0⟩ := finishQueue (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass)
+    (p.transferReads read)
+  have same : invalidQueue (wordView p.result) ↔ invalidQueue (wordView s) := by
+    unfold invalidQueue invalidFlags invalidKeyUpdate invalidSent
+    simp only [p.sameView 128, p.sameView 136, p.sameView 184, p.sameView 144]
+  exact ⟨q0.recheck same⟩
+
+private def invalidSetupFlow (read : Nat → Nat) : Prop :=
+  invalidFlow read
+
+private instance (read : Nat → Nat) : Decidable (invalidSetupFlow read) := by
+  unfold invalidSetupFlow
+  infer_instance
+
+private theorem finishSetupFlow {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 208)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidSetupFlow (wordView s)) 26) := by
+  obtain ⟨p, limit⟩ := flowBoundSetup code running pc
+  have pass : ¬False := by intro f; exact f
+  obtain ⟨q0⟩ := finishFlow (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass) limit
+    (p.transferReads read)
+  have same : invalidFlow (wordView p.result) ↔ invalidFlow (wordView s) := by
+    unfold invalidFlow invalidQueue invalidFlags invalidKeyUpdate invalidSent
+    simp only [p.sameView 104, p.sameView 112, p.sameView 120, p.sameView 128, p.sameView 136, p.sameView 184, p.sameView 144]
+  exact ⟨(p.progress pass (q0.recheck same)).recheck (by simp only [false_or, invalidSetupFlow])⟩
+
+private def invalidKeepAlive (read : Nat → Nat) : Prop :=
+  2^40 ≤ read 96 ∨
+  invalidSetupFlow read
+
+private instance (read : Nat → Nat) : Decidable (invalidKeepAlive read) := by
+  unfold invalidKeepAlive
+  infer_instance
+
+private theorem finishKeepAlive {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 196)
+    (timerLimit : s.readReg64 (.gpr 13) = 1099511627776#64)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidKeepAlive (wordView s)) 29) := by
+  obtain ⟨raw⟩ := keepAliveBound code running pc timerLimit (read 96 (by decide))
+  have cond : (2^40 ≤ (s.mem.read64 (configPtr s + BitVec.ofNat 64 96)).toNat) ↔
+      2^40 ≤ wordView s 96 := Iff.rfl
+  let p := raw.recheck cond
+  change Nonempty (Guarded base s 312 (invalidKeepAlive (wordView s)) (3 + 26))
+  unfold invalidKeepAlive
+  apply p.concat (secondLen := 26)
+  intro pass
+  obtain ⟨q0⟩ := finishSetupFlow (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass)
+    (p.transferReads read)
+  have same : invalidSetupFlow (wordView p.result) ↔ invalidSetupFlow (wordView s) := by
+    unfold invalidSetupFlow invalidFlow invalidQueue invalidFlags invalidKeyUpdate invalidSent
+    simp only [p.sameView 104, p.sameView 112, p.sameView 120, p.sameView 128, p.sameView 136, p.sameView 184, p.sameView 144]
+  exact ⟨q0.recheck same⟩
+
+private def invalidHandshake (read : Nat → Nat) : Prop :=
+  (read 88 = 0 ∨ 2^40 ≤ read 88) ∨
+  invalidKeepAlive read
+
+private instance (read : Nat → Nat) : Decidable (invalidHandshake read) := by
+  unfold invalidHandshake
+  infer_instance
+
+private theorem finishHandshake {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 180)
+    (timerLimit : s.readReg64 (.gpr 13) = 1099511627776#64)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidHandshake (wordView s)) 33) := by
+  obtain ⟨raw, limit⟩ := handshakeBound code running pc timerLimit (read 88 (by decide))
+  have cond : ((s.mem.read64 (configPtr s + 88)).toNat = 0 ∨
+      2^40 ≤ (s.mem.read64 (configPtr s + 88)).toNat) ↔ (wordView s 88 = 0 ∨ 2^40 ≤ wordView s 88) := by
+    rfl
+  let p := raw.recheck cond
+  change Nonempty (Guarded base s 312 (invalidHandshake (wordView s)) (4 + 29))
+  unfold invalidHandshake
+  apply p.concat (secondLen := 29)
+  intro pass
+  obtain ⟨q0⟩ := finishKeepAlive (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass) limit
+    (p.transferReads read)
+  have same : invalidKeepAlive (wordView p.result) ↔ invalidKeepAlive (wordView s) := by
+    unfold invalidKeepAlive invalidSetupFlow invalidFlow invalidQueue invalidFlags invalidKeyUpdate invalidSent
+    simp only [p.sameView 96, p.sameView 104, p.sameView 112, p.sameView 120, p.sameView 128, p.sameView 136, p.sameView 184, p.sameView 144]
+  exact ⟨q0.recheck same⟩
+
+private def invalidIdle (read : Nat → Nat) : Prop :=
+  2^40 ≤ read 80 ∨
+  invalidHandshake read
+
+private instance (read : Nat → Nat) : Decidable (invalidIdle read) := by
+  unfold invalidIdle
+  infer_instance
+
+private theorem finishIdle {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 152)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidIdle (wordView s)) 40) := by
+  obtain ⟨raw, limit⟩ := idleBound code running pc (read 80 (by decide))
+  have cond : (2^40 ≤ (s.mem.read64 (configPtr s + 80)).toNat) ↔
+      2^40 ≤ wordView s 80 := Iff.rfl
+  let p := raw.recheck cond
+  change Nonempty (Guarded base s 312 (invalidIdle (wordView s)) (7 + 33))
+  unfold invalidIdle
+  apply p.concat (secondLen := 33)
+  intro pass
+  obtain ⟨q0⟩ := finishHandshake (base := base) (s := p.result)
+    (by rw [p.memory]; exact code) (p.running.trans running) (p.position pass) limit
+    (p.transferReads read)
+  have same : invalidHandshake (wordView p.result) ↔ invalidHandshake (wordView s) := by
+    unfold invalidHandshake invalidKeepAlive invalidSetupFlow invalidFlow invalidQueue invalidFlags invalidKeyUpdate invalidSent
+    simp only [p.sameView 88, p.sameView 96, p.sameView 104, p.sameView 112, p.sameView 120, p.sameView 128, p.sameView 136, p.sameView 184, p.sameView 144]
+  exact ⟨q0.recheck same⟩
+
+/-- Starting at the first timer load, the linked checks continue to result
+arithmetic exactly when all remaining configuration constraints pass. -/
+theorem finishConfigValidation {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 152)
+    (read : ValidationReads s) :
+    Nonempty (Guarded base s 312 (invalidIdle (wordView s)) 40) :=
+  finishIdle code running pc read
 
 end Quic.Layout.ARM64
