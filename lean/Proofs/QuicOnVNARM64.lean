@@ -120,6 +120,49 @@ private theorem siteNotReturn {os : OS} {l : Quic.Put24.Contract.Load os.profile
   rw [arith]
   omega
 
+private theorem frameSelf (s : State) : frame s s := by
+  refine ⟨fun _ _ => rfl, ?_⟩
+  cases s
+  rfl
+
+private theorem frameTrans {s t u : State} (a : frame s t) (b : frame t u) : frame s u := by
+  refine ⟨fun r h => (b.1 r h).trans (a.1 r h), ?_⟩
+  have copied := congrArg (fun x : State => {x with regs := s.regs, pc := s.pc, pstate := s.pstate, mem := s.mem}) b.2
+  exact copied.trans a.2
+
+private theorem framePC (s : State) (pc : Word) : frame s (s.setPC pc) := by
+  refine ⟨fun _ _ => rfl, ?_⟩
+  cases s
+  rfl
+
+private theorem frameMem (s : State) (m : Memory) : frame s (s.setMem m) := by
+  refine ⟨fun _ _ => rfl, ?_⟩
+  cases s
+  rfl
+
+private theorem framePS (s : State) (p : PState) : frame s (s.setPState p) := by
+  refine ⟨fun _ _ => rfl, ?_⟩
+  cases s
+  rfl
+
+private theorem frameReg (s : State) (r : BitVec 5) (v : Word) (h : r.toNat ≤ 5) :
+    frame s (s.writeReg64 (g r) v) := by
+  have low : r ≠ 31#5 := by
+    intro re
+    subst r
+    contradiction
+  refine ⟨?_, ?_⟩
+  · intro q qr
+    have apart : q ≠ r := by intro e; subst q; omega
+    simp [State.writeReg64, RegFile.read, RegFile.write, low, apart]
+  · simp only [State.writeReg64]
+
+private theorem frameIf {s t : State} (p : Prop) [Decidable p] (h : frame s t) :
+    frame s (if p then t else s) := by
+  by_cases b : p
+  · simpa only [if_pos b] using h
+  · simpa only [if_neg b] using frameSelf s
+
 private theorem finish (i : Fin words.length) (pc : s.pc = site base i.val)
     (away : ∀ j < 34, site base j ≠ resume)
     (atReturn : i.val = 32)
@@ -127,7 +170,7 @@ private theorem finish (i : Fin words.length) (pc : s.pc = site base i.val)
     (link : reg s 30 = resume) :
     ∃ t, Steps base resume s [⟨⟨.fetch, site base 32, 4⟩, none, none⟩,
         ⟨⟨.fetch, site base 33, 4⟩, none, none⟩] t ∧
-      reg t 0 = 0 ∧ t.pc = resume ∧ t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp := by
+      reg t 0 = 0 ∧ t.pc = resume ∧ t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp ∧ frame s t := by
   have eq : i = ⟨32, by decide⟩ := Fin.ext atReturn
   subst i
   let next := (s.writeReg64 (g 0) 0).setPC (site base 33)
@@ -138,7 +181,7 @@ private theorem finish (i : Fin words.length) (pc : s.pc = site base i.val)
     simp [instructions, Program.evalInst, execInstWithSvc, next, State.setPC, State.writeReg64,
       State.readReg64, RegFile.read, RegFile.write, g]
     exact link
-  refine ⟨next.setPC resume, ?_, ?_, rfl, rfl, rfl, rfl⟩
+  refine ⟨next.setPC resume, ?_, ?_, rfl, rfl, rfl, rfl, ?_⟩
   · have first : observe instructions[32] s = ⟨⟨.fetch, site base 32, 4⟩, none, none⟩ := by
       simpa only [observe, instructions, List.getElem_cons_succ, List.getElem_cons_zero] using
         congrArg (fun a => (⟨⟨.fetch, a, 4⟩, none, none⟩ : Observation)) pc
@@ -149,6 +192,7 @@ private theorem finish (i : Fin words.length) (pc : s.pc = site base i.val)
     apply stepAt (s := next) ⟨33, by decide⟩ rfl (away 33 (by decide)) live h ret
     exact Steps.returned _ rfl
   · rfl
+  · exact frameTrans (frameReg s 0 0 (by decide)) (frameTrans (framePC _ _) (framePC _ _))
 
 private theorem load64 (readable : s.mem.canRead (reg s src + off) 8 = true) :
     (program base).evalInst (.ldr .W64 .X64 false (g dst) (.Offset (g src) off)) s =
@@ -175,7 +219,7 @@ theorem emptyList (h : Loaded os l s) (lengthZero : s.mem.read64 (reg s 2) = 0) 
     ∃ t, Steps l.actualEntry (returnAddress l) s
       [readTrace l.actualEntry 0 (reg s 2) 8, plain l.actualEntry 1,
        plain l.actualEntry 32, plain l.actualEntry 33] t ∧
-      reg t 0 = 0 ∧ t.pc = returnAddress l ∧ t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp := by
+      reg t 0 = 0 ∧ t.pc = returnAddress l ∧ t.mem = s.mem ∧ t.status = s.status ∧ t.sp = s.sp ∧ frame s t := by
   let base := l.actualEntry
   let resume := returnAddress l
   have away (i : Nat) (hi : i < 34) : site base i ≠ resume := siteNotReturn h hi
@@ -199,7 +243,11 @@ theorem emptyList (h : Loaded os l s) (lengthZero : s.mem.read64 (reg s 2) = 0) 
       RegFile.write, RegFile.read, g] using h.link
   obtain ⟨t, steps, result⟩ := finish ⟨32, by decide⟩ rfl away rfl (by exact h.image)
     (by exact h.live) link
-  refine ⟨t, ?_, result⟩
+  obtain ⟨rr, tpc, tmem, tlive, tsp, fr⟩ := result
+  refine ⟨t, ?_, rr, tpc, tmem, tlive, tsp, ?_⟩
+  rotate_left
+  · exact frameTrans (frameReg s 2 0 (by decide))
+      (frameTrans (framePC _ _) (frameTrans (framePC _ _) fr))
   have ev0 : observe instructions[0] s = readTrace base 0 (reg s 2) 8 := by
     simp [observe, instructions, pc, readTrace, evalAddrMode, g]
   rw [← ev0]
@@ -432,6 +480,16 @@ private theorem scanScheduleStep (base : Word) (s : State) (n : Nat) :
   unfold scanEvents
   cases isMatch s <;> simp
 
+private theorem scanFrame (base : Word) (s : State) : frame s (scanResult base s) := by
+  unfold scanResult
+  have cmp : frame s (comparedVersion base s) :=
+    frameTrans (frameReg _ 3 _ (by decide)) (frameTrans (framePC _ _)
+      (frameTrans (framePS _ _) (framePC _ _)))
+  split
+  · exact frameTrans cmp (framePC _ _)
+  · exact frameTrans cmp (frameTrans (frameReg _ 0 _ (by decide))
+      (frameTrans (frameReg _ 2 _ (by decide)) (frameTrans (framePS _ _) (framePC _ _))))
+
 private theorem scanResultFixed (base : Word) (s : State) :
     reg (scanResult base s) 1 = reg s 1 ∧
     reg (scanResult base s) 4 = reg s 4 ∧
@@ -454,7 +512,7 @@ theorem scanLoop {P : List Observation → State → Prop} (base resume : Word) 
     (away : ∀ i < 34, site base i ≠ resume)
     (post : ∀ last, last.mem = s.mem →
       reg last 1 = reg s 1 → reg last 4 = reg s 4 → reg last 30 = reg s 30 →
-      last.sp = s.sp → last.status = s.status →
+      last.sp = s.sp → last.status = s.status → frame s last →
       last.pc = site base (if containsOne (readWire s (4 * (n+1))) then 32 else 19) →
       ∃ ev t, Steps base resume last ev t ∧ P ev t) :
     ∃ ev t, Steps base resume s ev t ∧
@@ -488,7 +546,7 @@ theorem scanLoop {P : List Observation → State → Prop} (base resume : Word) 
   cases matchWord : isMatch s with
   | true =>
     have hit : containsOne (readWire s (4 * (n + 1))) = true := by simp [wireStep, matchWord]
-    obtain ⟨suffix,t,hs,hp⟩ := post next memNext connNext flagsNext linkNext spNext statusNext (by simpa [hit] using scanResultEq base s matchWord)
+    obtain ⟨suffix,t,hs,hp⟩ := post next memNext connNext flagsNext linkNext spNext statusNext (scanFrame base s) (by simpa [hit] using scanResultEq base s matchWord)
     apply outEvent suffix t hs hp
     rw [schedule, matchWord, if_pos rfl, List.append_nil]
   | false =>
@@ -517,7 +575,7 @@ theorem scanLoop {P : List Observation → State → Prop} (base resume : Word) 
         rw [show reg s 2 = 4 from endCount] at hpc
         exact hpc
       have noHit : containsOne (readWire s (4 * (0+1))) = false := by rw [hit]; rfl
-      obtain ⟨suffix,t,hs,hp⟩ := post next memNext connNext flagsNext linkNext spNext statusNext
+      obtain ⟨suffix,t,hs,hp⟩ := post next memNext connNext flagsNext linkNext spNext statusNext (scanFrame base s)
         (by rw [noHit]; exact lastPC)
       apply outEvent suffix t hs hp
       rw [schedule, matchWord]
@@ -543,12 +601,12 @@ theorem scanLoop {P : List Observation → State → Prop} (base resume : Word) 
       have postNext (last : State) (lastMem : last.mem = next.mem)
           (lastConn : reg last 1 = reg next 1) (lastFlags : reg last 4 = reg next 4)
           (lastLink : reg last 30 = reg next 30) (lastSP : last.sp = next.sp)
-          (lastStatus : last.status = next.status)
+          (lastStatus : last.status = next.status) (lastFrame : frame next last)
           (lastPc : last.pc = site base (if containsOne (readWire next (4*(n+1))) then 32 else 19)) :
           ∃ ev t, Steps base resume last ev t ∧ P ev t := by
         apply post last (lastMem.trans memNext) (lastConn.trans connNext)
           (lastFlags.trans flagsNext) (lastLink.trans linkNext) (lastSP.trans spNext)
-          (lastStatus.trans statusNext)
+          (lastStatus.trans statusNext) (frameTrans (scanFrame base s) lastFrame)
         simpa only [hit] using lastPc
       obtain ⟨ev, t, steps, pref, suffix, rfl, nsteps, sched, hp⟩ :=
         scanLoop base resume next n nextNat nextPC liveNext (memNext.symm ▸ loaded)
@@ -583,6 +641,17 @@ private def preState (base : Word) (s : State) (i : Nat) : State :=
   let j := if 11 ≤ i then f.setPState (masked (flagsWord s) 6144) else f
   let k := if 13 ≤ i then j.writeReg64 (g 5) 0x01000000 else j
   k.setPC (site base i)
+
+private theorem preFrame (base : Word) (s : State) (i : Nat) : frame s (preState base s i) := by
+  unfold preState
+  exact frameTrans (frameIf (1 ≤ i) (frameReg _ 2 _ (by decide)))
+    (frameTrans (frameIf (3 ≤ i) (framePS _ _))
+    (frameTrans (frameIf (5 ≤ i) (frameReg _ 3 _ (by decide)))
+    (frameTrans (frameIf (7 ≤ i) (frameReg _ 3 _ (by decide)))
+    (frameTrans (frameIf (8 ≤ i) (framePS _ _))
+    (frameTrans (frameIf (10 ≤ i) (frameReg _ 4 _ (by decide)))
+    (frameTrans (frameIf (11 ≤ i) (framePS _ _))
+    (frameTrans (frameIf (13 ≤ i) (frameReg _ 5 _ (by decide))) (framePC _ _))))))))
 
 private def preBranch (s : State) (i : Nat) : Bool :=
   match i with
@@ -722,6 +791,23 @@ private def commitState (base : Word) (s : State) (i : Nat) : State :=
   let b := if i ≤ 22 then a else a.writeReg64 (g 3)
     (if i ≤ 25 then 4 else if i ≤ 28 then 7 else -1)
   (b.setMem (applyWrites s ((commitWrites (reg s 4)).take (writtenFields i)))).setPC (site base i)
+
+private theorem commitFrame (base : Word) (s : State) (i : Nat) : frame s (commitState base s i) := by
+  let x := if i = 19 then s else s.writeReg64 (g 4)
+    (if i = 20 then reg s 4 ||| 4 else (reg s 4 ||| 4) &&& ~~~512)
+  have first : frame s x := by
+    unfold x
+    split
+    · exact frameSelf s
+    · exact frameReg _ 4 _ (by decide)
+  let y := if i ≤ 22 then x else x.writeReg64 (g 3)
+    (if i ≤ 25 then 4 else if i ≤ 28 then 7 else -1)
+  have second : frame x y := by
+    unfold y
+    split
+    · exact frameSelf x
+    · exact frameReg _ 3 _ (by decide)
+  exact frameTrans first (frameTrans second (frameTrans (frameMem y _) (framePC _ _)))
 
 private theorem commitSites (i : Nat) (lo : 19 ≤ i) (hi : i < 32) :
     i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨ i = 24 ∨ i = 25 ∨
@@ -891,12 +977,12 @@ theorem executeCommit (pc : s.pc = site base 19) (h : Image base s.mem) (live : 
     ∃ t, Steps base resume s
       ((List.range' 19 13).map (commitEvent base s) ++ [plain base 32, plain base 33]) t ∧
       reg t 0 = 0 ∧ t.pc = resume ∧ t.mem = applyWrites s (commitWrites (reg s 4)) ∧
-      t.status = s.status ∧ t.sp = s.sp := by
+      t.status = s.status ∧ t.sp = s.sp ∧ frame s t := by
   have link' : reg (commitState base s 32) 30 = resume := by
     simpa [commitState, State.readReg64, State.writeReg64, State.setPC, State.setMem, RegFile.read, RegFile.write, g] using link
-  obtain ⟨t, steps, r⟩ := finish (s := commitState base s 32) ⟨32, by decide⟩ rfl away rfl
+  obtain ⟨t, steps, rstat, rpc, rmem, rst, rsp, fr⟩ := finish (s := commitState base s 32) ⟨32, by decide⟩ rfl away rfl
     (commitStateImage h 32 nonalias) live link'
-  refine ⟨t, ?_, r⟩
+  refine ⟨t, ?_, rstat, rpc, rmem, rst, rsp, frameTrans (commitFrame base s 32) fr⟩
   have start : commitState base s 19 = s := by
     change s.setPC (site base 19) = s
     rw [← pc]
@@ -1072,15 +1158,103 @@ private theorem preStack (base : Word) (s : State) (i : Nat) : (preState base s 
   unfold preState
   split <;> split <;> split <;> split <;> split <;> split <;> split <;> split <;> rfl
 
+private def publicBranch (k : Public) (i : Nat) : Bool :=
+  match i with
+  | 1 => k.bytes.length == 0
+  | 3 => k.bytes.length % 4 != 0
+  | 5 => k.role != 0
+  | 8 => k.state != 1
+  | 11 => k.gates != 0
+  | _ => false
+
+private def publicPrelude (k : Public) (i : Nat) : Observation :=
+  match i with
+  | 0 => readTrace k.entry 0 k.extent 8
+  | 4 => readTrace k.entry 4 (atOffset k.conn roleOffset) 8
+  | 6 => readTrace k.entry 6 (atOffset k.conn stateOffset) 8
+  | 9 => readTrace k.entry 9 (atOffset k.conn flagsOffset) 8
+  | _ => plain k.entry i
+
+private def publicSetup (k : Public) (i : Nat) : List Observation :=
+  if i < 13 then
+    publicPrelude k i :: if publicBranch k i then [] else publicSetup k (i+1)
+  else []
+termination_by 13-i
+
+private def publicCommit (k : Public) (i : Nat) : Observation :=
+  let p (off : Nat) := atOffset k.conn off
+  let f := Quic.Put24.Contract.Event.mk .fetch (site k.entry i) 4
+  match i with
+  | 21 => ⟨f, none, some (p flagsOffset, 8)⟩
+  | 23 => ⟨f, none, some (p stateOffset, 8)⟩
+  | 24 => ⟨f, none, some (p errorOffset, 8)⟩
+  | 26 => ⟨f, none, some (p reasonOffset, 8)⟩
+  | 27 => ⟨f, none, some (p ptoOffset, 8)⟩
+  | 29 => ⟨f, none, some (p lossOffset, 8)⟩
+  | 30 => ⟨f, none, some (p closeOffset, 8)⟩
+  | 31 => ⟨f, none, some (p pingOffset, 8)⟩
+  | _ => plain k.entry i
+
+private def publicTail (k : Public) (abandon : Bool) : List Observation :=
+  (if abandon then (List.range' 19 13).map (publicCommit k) else []) ++
+    [plain k.entry 32, plain k.entry 33]
+
+private def accepts (k : Public) : Bool :=
+  properExtent k.bytes.length && k.role == 0 && k.state == 1 && k.gates == 0
+
+private def publicTrace (k : Public) : List Observation :=
+  publicSetup k 0 ++
+    (if accepts k then scanSchedule k.entry k.versions k.bytes ++ publicTail k (!containsOne k.bytes)
+      else publicTail k false)
+
+private theorem loadBranchPublic (l : Quic.Put24.Contract.Load p) (s : State) (i : Nat) (hi : i < 13) :
+    preBranch s i = publicBranch (key l s) i := by
+  have len : (key l s).bytes.length = (countWord s).toNat := wireBytesLength _ _ _
+  rcases prefixSites i hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    first | rfl | simp only [preBranch, publicBranch, len]
+  · apply Bool.eq_iff_iff.mpr
+    simp only [beq_iff_eq]
+    exact ⟨fun h => congrArg BitVec.toNat h, fun h => BitVec.eq_of_toNat_eq (by exact h)⟩
+  · apply Bool.eq_iff_iff.mpr
+    simp only [bne_iff_ne]
+    rw [← Nat.and_two_pow_sub_one_eq_mod (n := 2)]
+    exact not_congr ⟨fun h => congrArg BitVec.toNat h, fun h => BitVec.eq_of_toNat_eq (by exact h)⟩
+
+private theorem setupIsPublic (l : Quic.Put24.Contract.Load p) (s : State) (i : Nat) :
+    setupTrace l.actualEntry s i = publicSetup (key l s) i := by
+  rw [setupTrace.eq_1, publicSetup.eq_1]
+  by_cases hi : i < 13
+  · have e : preEvent l.actualEntry s i = publicPrelude (key l s) i := by
+      rcases prefixSites i hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    rw [if_pos hi, if_pos hi, loadBranchPublic l s i hi, e]
+    split
+    · rfl
+    · exact congrArg (publicPrelude (key l s) i :: ·) (setupIsPublic l s (i+1))
+  · rw [if_neg hi, if_neg hi]
+termination_by 13-i
+
+private theorem accepts_eq (l : Quic.Put24.Contract.Load p) (s : State) :
+    accepts (key l s) = proceeds s := by
+  rw [proceeds_eq l s]
+  simp only [accepts, eligible, Bool.and_assoc]
+  rfl
+
+private theorem commitIsPublic (l : Quic.Put24.Contract.Load p) (s last : State)
+    (h : reg last 1 = reg s 1) (i : Nat) (lo : 19 ≤ i) (hi : i < 32) :
+    commitEvent l.actualEntry last i = publicCommit (key l s) i := by
+  rcases commitSites i lo hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp only [commitEvent, publicCommit, key, h]
+
 private theorem finishedMem {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s)
     (last : State) (hm : last.mem = s.mem) (hc : reg last 1 = reg s 1)
     (hf : reg last 4 = flagsWord s) (hl : reg last 30 = reg s 30)
     (hp : last.sp = s.sp) (hs : last.status = s.status) (abandon : Bool)
     (pc : last.pc = site l.actualEntry (if abandon then 19 else 32)) :
     ∃ ev t, Steps l.actualEntry (returnAddress l) last ev t ∧
+      ev = publicTail (key l s) abandon ∧
       ev.length ≤ 15 ∧ reg t 0 = 0 ∧ t.pc = returnAddress l ∧
       t.mem = (if abandon then applyWrites s (commitWrites (flagsWord s)) else s.mem) ∧
-      t.status = .Running ∧ t.sp = s.sp := by
+      t.status = .Running ∧ t.sp = s.sp ∧ frame last t := by
   have away (i : Nat) (hi : i < 34) := siteNotReturn h hi
   have img : Image l.actualEntry last.mem := hm.symm ▸ h.image
   have run : last.status = .Running := hs.trans h.live
@@ -1088,9 +1262,9 @@ private theorem finishedMem {os : OS} {l : Quic.Put24.Contract.Load os.profile} 
   cases abandon with
   | false =>
     have loc : last.pc = site l.actualEntry 32 := pc
-    obtain ⟨t, steps, status, ret, mem, live, stk⟩ :=
+    obtain ⟨t, steps, status, ret, mem, live, stk, fr⟩ :=
       finish ⟨32, by decide⟩ loc away rfl img run link
-    exact ⟨_, t, steps, by simp, status, ret, mem.trans hm, live.trans run, stk.trans hp⟩
+    exact ⟨_, t, steps, rfl, by simp, status, ret, mem.trans hm, live.trans run, stk.trans hp, fr⟩
   | true =>
     have loc : last.pc = site l.actualEntry 19 := pc
     have write (o : Nat) (ho : o ∈ (commitWrites (reg last 4)).map Prod.fst) :
@@ -1102,17 +1276,25 @@ private theorem finishedMem {os : OS} {l : Quic.Put24.Contract.Load os.profile} 
         atOffset (atOffset (reg last 1) w.1) i ≠ atOffset l.actualEntry j := by
       rw [hc]
       exact connCodeDisjoint h _ (writeOffset _ hw) i hi j hj
-    obtain ⟨t, steps, status, ret, mem, live, stk⟩ := executeCommit loc img run away link write apart
-    refine ⟨_, t, steps, by simp, status, ret, ?_, live.trans run, stk.trans hp⟩
-    rw [mem]
-    simp only [applyWrites, hm, hc, hf]
-    rfl
+    obtain ⟨t, steps, status, ret, mem, live, stk, fr⟩ := executeCommit loc img run away link write apart
+    refine ⟨_, t, steps, ?_, by simp, status, ret, ?_, live.trans run, stk.trans hp, fr⟩
+    · unfold publicTail
+      simp only [if_true]
+      congr 1
+      apply List.map_congr_left
+      intro i hi
+      have b := List.mem_range'_1.mp hi
+      exact commitIsPublic l s last hc i (by omega) (by omega)
+    · rw [mem]
+      simp only [applyWrites, hm, hc, hf]
+      rfl
 
 theorem functionalExecution {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s) :
     ∃ ev t, Steps l.actualEntry (returnAddress l) s ev t ∧
+      ev = publicTrace (key l s) ∧
       ev.length ≤ 40 + 12 * (key l s).bytes.length / 4 ∧
       reg t 0 = 0 ∧ t.pc = returnAddress l ∧
-      t.mem = (machine os).expectedMemory l s ∧ t.status = .Running ∧ t.sp = s.sp := by
+      t.mem = (machine os).expectedMemory l s ∧ t.status = .Running ∧ t.sp = s.sp ∧ frame s t := by
   let base := l.actualEntry
   let resume := returnAddress l
   let k := key l s
@@ -1147,10 +1329,17 @@ theorem functionalExecution {os : OS} {l : Quic.Put24.Contract.Load os.profile} 
     have stack : front.sp = s.sp := by
       rw [show front = setupResult base s i from loc]
       exact preStack base s i
-    obtain ⟨t, steps, status, ret, mem, running, sp⟩ := finish ⟨32, by decide⟩ pc away rfl
+    obtain ⟨t, steps, status, ret, mem, running, sp, fr⟩ := finish ⟨32, by decide⟩ pc away rfl
       (hm.symm ▸ h.image) live link
-    refine ⟨setupTrace base s 0 ++ _, t, executeSetup h steps, ?_, status, ret, ?_,
-      running.trans live, sp.trans stack⟩
+    have pre : frame s front := by
+      rw [show front = setupResult base s i from loc]
+      exact frameTrans (preFrame base s i) (framePC _ _)
+    refine ⟨setupTrace base s 0 ++ _, t, executeSetup h steps, ?_, ?_, status, ret, ?_,
+      running.trans live, sp.trans stack, frameTrans pre fr⟩
+    · unfold publicTrace
+      rw [accepts_eq, hp]
+      rw [show setupTrace base s 0 = publicSetup (key l s) 0 from setupIsPublic l s 0]
+      rfl
     · simp only [List.length_append, List.length_cons, List.length_nil]
       omega
     · exact mem.trans hm
@@ -1173,32 +1362,248 @@ theorem functionalExecution {os : OS} {l : Quic.Put24.Contract.Load os.profile} 
       change _ = wireBytes (UInt8.ofBitVec ∘ s.mem.read8) (reg s 0) (countWord s).toNat
       rw [hn, hm, cursor]
     let R (ev : List Observation) (t : State) :=
-      ev.length ≤ 15 ∧ reg t 0 = 0 ∧ t.pc = returnAddress l ∧
+      ev = publicTail k (!containsOne k.bytes) ∧ ev.length ≤ 15 ∧ reg t 0 = 0 ∧ t.pc = returnAddress l ∧
       t.mem = (if !containsOne k.bytes then applyWrites s (commitWrites (flagsWord s)) else s.mem) ∧
-      t.status = .Running ∧ t.sp = s.sp
+      t.status = .Running ∧ t.sp = s.sp ∧ frame s t
     have suffix (last : State) (mem : last.mem = front.mem) (c : reg last 1 = reg front 1)
         (f : reg last 4 = reg front 4) (li : reg last 30 = reg front 30)
-        (st : last.sp = front.sp) (sv : last.status = front.status)
+        (st : last.sp = front.sp) (sv : last.status = front.status) (fr : frame front last)
         (pc : last.pc = site base (if containsOne (readWire front (4*(n+1))) then 32 else 19)) :
         ∃ ev t, Steps base resume last ev t ∧ R ev t := by
       have target : last.pc = site base (if !containsOne k.bytes then 19 else 32) := by
         rw [wire] at pc
         cases hbit : containsOne k.bytes <;> simpa [hbit] using pc
-      exact finishedMem h last (mem.trans hm) (c.trans conn) (f.trans flags)
-        (li.trans setupLink) (st.trans setupSP) (sv.trans setupStatus) _ target
+      obtain ⟨ev, t, steps, trace, bound, status, pc, memory, live, stack, final⟩ :=
+        finishedMem h last (mem.trans hm) (c.trans conn) (f.trans flags)
+          (li.trans setupLink) (st.trans setupSP) (sv.trans setupStatus) _ target
+      have pre : frame s front := by rw [loc]; exact preFrame base s 13
+      exact ⟨ev, t, steps, trace, bound, status, pc, memory, live, stack, frameTrans pre (frameTrans fr final)⟩
     have count' : (reg front 2).toNat = 4*(n+1) := congrArg BitVec.toNat count |>.trans hn
     have read (i : Nat) (small : i+4 ≤ (reg front 2).toNat) :
         front.mem.canRead (atOffset (reg front 0) i) 4 = true := by
       rw [cursor, hm]
       exact h.wireRead i (by rw [count] at small; exact small)
-    obtain ⟨ev, t, steps, scanned, tail, sc, scanLen, _schedule, tailLen, status, ret, mem, live, stack⟩ :=
+    obtain ⟨ev, t, steps, scanned, tail, sc, scanLen, schedule, tailShape, tailLen, status, ret, mem, live, stack, fr⟩ :=
       scanLoop (P := R) base resume front n count' bodyPC (setupStatus.trans h.live)
         (hm.symm ▸ h.image) read one away suffix
-    refine ⟨setupTrace base s 0 ++ ev, t, executeSetup h steps, ?_, status, ret, ?_, live, stack⟩
+    refine ⟨setupTrace base s 0 ++ ev, t, executeSetup h steps, ?_, ?_, status, ret, ?_, live, stack, fr⟩
+    · unfold publicTrace
+      rw [accepts_eq, hp, if_pos rfl, sc, schedule, wire, cursor, tailShape,
+        show setupTrace base s 0 = publicSetup (key l s) 0 from setupIsPublic l s 0]
+      rfl
     · change (setupTrace base s 0 ++ ev).length ≤ 40 + 12 * k.bytes.length / 4
       simp only [sc, List.length_append, len]
       change tail.length ≤ 15 at tailLen
       omega
     · simpa only [Bool.true_and] using mem
+
+private theorem inside {r : Region} (h : r.Valid) (offset width : Nat)
+    (positive : 0 < width) (bound : offset + width ≤ r.size) (kind : Quic.Put24.Contract.Access) :
+    Fits r ⟨kind, atOffset r.base offset, width⟩ := by
+  unfold Fits
+  dsimp
+  rw [site_no_wrap h (by omega)]
+  omega
+
+private theorem safeFetch (os : OS) {k : Public} (h : Geometry os.profile k)
+    (i : Nat) (hi : i < 34) :
+    Fits (code os.profile k) ⟨.fetch, site k.entry i, 4⟩ := by
+  apply inside (h.valid _ (List.mem_cons_of_mem _ List.mem_cons_self)) (4*i) 4 (by decide)
+  have length : (code os.profile k).size = 136 := by cases os <;> rfl
+  omega
+
+private theorem safePlain (os : OS) {k : Public} (h : Geometry os.profile k) (i : Nat) (hi : i < 34) :
+    Safe os.profile k (plain k.entry i) :=
+  ⟨rfl, (by change 0 < 4; decide), safeFetch os h i hi, by simp [plain], by simp [plain]⟩
+
+private theorem safeRead (os : OS) {k : Public} (h : Geometry os.profile k) (i : Nat) (hi : i < 34)
+    (addr : Word) (n : Nat)
+    (loan : Fits (versionsRegion k) ⟨.read, addr, n⟩ ∨ Fits (conn k) ⟨.read, addr, n⟩ ∨
+      Fits (extent k) ⟨.read, addr, n⟩) :
+    Safe os.profile k (readTrace k.entry i addr n) := by
+  refine ⟨rfl, (by change 0 < 4; decide), safeFetch os h i hi, ?_, by simp [readTrace]⟩
+  intro a w hit
+  simp only [readTrace, Option.some.injEq, Prod.mk.injEq] at hit
+  rcases hit with ⟨rfl, rfl⟩
+  exact loan.elim Or.inl fun b => Or.inr (b.elim Or.inl (fun c => Or.inr (Or.inl c)))
+
+private theorem safeConn (os : OS) {k : Public} (h : Geometry os.profile k) (off : Nat)
+    (hf : off + 8 ≤ connectionSize) (kind : Quic.Put24.Contract.Access) :
+    Fits (conn k) ⟨kind, atOffset k.conn off, 8⟩ :=
+  inside (h.valid _ List.mem_cons_self) off 8 (by decide) hf kind
+
+private theorem safePrelude (os : OS) {k : Public} (h : Geometry os.profile k) (i : Nat) (hi : i < 13) :
+    Safe os.profile k (publicPrelude k i) := by
+  rcases prefixSites i hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals first | exact safePlain os h _ (by decide) | skip
+  · apply safeRead os h 0 (by decide)
+    exact Or.inr (Or.inr (by simp [Fits, extent]))
+  · exact safeRead os h 4 (by decide) _ _ (Or.inr (Or.inl (safeConn os h roleOffset (by decide) .read)))
+  · exact safeRead os h 6 (by decide) _ _ (Or.inr (Or.inl (safeConn os h stateOffset (by decide) .read)))
+  · exact safeRead os h 9 (by decide) _ _ (Or.inr (Or.inl (safeConn os h flagsOffset (by decide) .read)))
+
+private theorem safePublicSetup (os : OS) {k : Public} (h : Geometry os.profile k) (i : Nat) :
+    ∀ e ∈ publicSetup k i, Safe os.profile k e := by
+  intro e he
+  rw [publicSetup.eq_1] at he
+  by_cases hi : i < 13
+  · rw [if_pos hi, List.mem_cons] at he
+    rcases he with rfl | ht
+    · exact safePrelude os h i hi
+    · split at ht
+      · contradiction
+      · exact safePublicSetup os h (i+1) _ ht
+  · simp [hi] at he
+termination_by 13-i
+
+private theorem safeWrite (os : OS) {k : Public} (h : Geometry os.profile k) (i off : Nat)
+    (hi : i < 34) (ho : off + 8 ≤ connectionSize) :
+    Safe os.profile k ⟨⟨.fetch, site k.entry i, 4⟩, none, some (atOffset k.conn off, 8)⟩ := by
+  refine ⟨rfl, (by change 0 < 4; decide), safeFetch os h i hi, by simp, ?_⟩
+  intro a w hit
+  simp only [Option.some.injEq, Prod.mk.injEq] at hit
+  rcases hit with ⟨rfl, rfl⟩
+  exact safeConn os h _ ho .write
+
+private theorem safePublicCommit (os : OS) {k : Public} (h : Geometry os.profile k) (i : Nat)
+    (lo : 19 ≤ i) (hi : i < 32) : Safe os.profile k (publicCommit k i) := by
+  rcases commitSites i lo hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    first | exact safePlain os h _ (by decide) | exact safeWrite os h _ _ (by decide) (by decide)
+
+private theorem safePublicTail (os : OS) {k : Public} (h : Geometry os.profile k) (b : Bool) :
+    ∀ e ∈ publicTail k b, Safe os.profile k e := by
+  intro e he
+  unfold publicTail at he
+  rcases List.mem_append.mp he with hc | ht
+  · cases b
+    · contradiction
+    · obtain ⟨i, hi, rfl⟩ := List.mem_map.mp hc
+      have bound := List.mem_range'_1.mp hi
+      exact safePublicCommit os h i (by omega) (by omega)
+  · simp only [List.mem_cons, List.not_mem_nil, or_false] at ht
+    rcases ht with rfl | rfl
+    · exact safePlain os h 32 (by decide)
+    · exact safePlain os h 33 (by decide)
+
+private theorem safeScanSchedule (os : OS) {k : Public} (h : Geometry os.profile k)
+    (wire : List UInt8) (off : Nat) (fit : off + wire.length ≤ k.bytes.length) :
+    ∀ e ∈ scanSchedule k.entry (atOffset k.versions off) wire, Safe os.profile k e := by
+  match wire with
+  | [] | [_] | [_,_] | [_,_,_] => simp [scanSchedule]
+  | a :: b :: c :: d :: rest =>
+    intro e he
+    rw [scanSchedule.eq_1, List.mem_append] at he
+    rcases he with here | later
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at here
+      rcases here with rfl | rfl | rfl
+      · apply safeRead os h 13 (by decide)
+        left
+        have valid : (versionsRegion k).Valid := h.valid _ (by
+          exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self))
+        apply inside valid off 4 (by decide)
+        change off + 4 ≤ k.bytes.length
+        simp only [List.length_cons] at fit
+        omega
+      · exact safePlain os h 14 (by decide)
+      · exact safePlain os h 15 (by decide)
+    · split at later
+      · contradiction
+      · rcases List.mem_append.mp later with control | recursed
+        · simp only [List.mem_cons, List.not_mem_nil, or_false] at control
+          rcases control with rfl | rfl | rfl
+          · exact safePlain os h 16 (by decide)
+          · exact safePlain os h 17 (by decide)
+          · exact safePlain os h 18 (by decide)
+        · have addr : atOffset k.versions off + 4#64 = atOffset k.versions (off+4) := by
+            simp [atOffset, BitVec.ofNat_add, BitVec.add_assoc]
+          rw [show atOffset k.versions off + 4 = atOffset k.versions (off+4) from addr] at recursed
+          have bound : off + 4 + rest.length ≤ k.bytes.length := by
+            simp only [List.length_cons] at fit
+            omega
+          exact safeScanSchedule os h rest (off+4) bound e recursed
+termination_by wire.length
+
+private theorem safePublic (os : OS) {k : Public} (h : Geometry os.profile k) :
+    ∀ e ∈ publicTrace k, Safe os.profile k e := by
+  intro e he
+  unfold publicTrace at he
+  rcases List.mem_append.mp he with hs | rest
+  · exact safePublicSetup os h 0 _ hs
+  · split at rest
+    · rcases List.mem_append.mp rest with hs | ht
+      · have zero : atOffset k.versions 0 = k.versions := by simp [atOffset]
+        have hx : e ∈ scanSchedule k.entry (atOffset k.versions 0) k.bytes := by rw [zero]; exact hs
+        exact safeScanSchedule os h k.bytes 0 (by simp) e hx
+      · exact safePublicTail os h _ e ht
+    · exact safePublicTail os h _ e rest
+
+private theorem allResults {os : OS} {l : Quic.Put24.Contract.Load os.profile} (h : Loaded os l s)
+    (run : Steps l.actualEntry (returnAddress l) s ev t) :
+    ev = publicTrace (key l s) ∧ ev.length ≤ 40 + 12 * (key l s).bytes.length / 4 ∧
+      reg t 0 = 0 ∧ t.pc = returnAddress l ∧ t.mem = (machine os).expectedMemory l s ∧
+      t.status = .Running ∧ t.sp = s.sp ∧ frame s t := by
+  obtain ⟨_, _, checked, result⟩ := functionalExecution h
+  obtain ⟨rfl, rfl⟩ := deterministic run checked
+  exact result
+
+private theorem checkedBaseline (os : OS) : Baseline.Equal (machine os).Requirements := by
+  let m := machine os
+  have status : m.Results fun _ _ _ t => reg t 0 = 0 :=
+    fun _ _ _ _ h run => (allResults h run).2.2.1
+  have refStatus : m.Results fun l s _ t => m.status t = (reference (m.key l s).bytes
+      (readConnection (m.read s) (m.key l s).conn)).1 := status
+  have capacity : m.Results fun _ _ _ t => m.status t ≠ 1 := by
+    intro l s trace t h run
+    have zero := status l s trace t h run
+    change reg t 0 ≠ 1
+    rw [zero]
+    decide
+  have output : m.Results fun l s _ t => m.initialMemory t = m.expectedMemory l s :=
+    fun _ _ _ _ h run => (allResults h run).2.2.2.2.1
+  have rollback : m.Results fun _ s _ t => m.status t ≠ 0 → m.initialMemory t = m.initialMemory s :=
+    fun l s ev t h run fail => (fail (status l s ev t h run)).elim
+  have commits : m.Results fun l s _ t => m.status t = 0 ∧ m.initialMemory t = m.expectedMemory l s :=
+    fun l s ev t h run => ⟨status l s ev t h run, output l s ev t h run⟩
+  have safe : (m.Results fun l s ev _ => ∀ e ∈ ev, Safe os.profile (m.key l s) e) ∧
+      (∀ l s, m.entry l s → Geometry os.profile (m.key l s) ∧ ∃ outside, Borrowed os.profile (m.key l s) outside) := by
+    constructor
+    · intro l s ev t h run
+      rw [(allResults h run).1]
+      exact safePublic os h.geometry
+    · intro l s h
+      exact ⟨h.geometry, h.loan⟩
+  have abi : m.Results fun l s _ t => m.returned l s t := by
+    intro l s ev t h run
+    obtain ⟨_, _, _, pc, _, live, sp, fr⟩ := allResults h run
+    exact ⟨pc, sp, live, fr⟩
+  have loading : Quic.Put24.Contract.LoadPreserved os.profile := by
+    intro l
+    rw [l.callIdentity, l.entryIdentity, BitVec.add_assoc, BitVec.add_comm l.slide _, ← BitVec.add_assoc, l.linkedTarget]
+  have bound : (∀ l s, m.entry l s → ∃ tr t, m.run l s tr t) ∧
+      m.Results (fun l s tr _ => tr.length ≤ 40 + 12 * (m.key l s).bytes.length / 4) := by
+    constructor
+    · intro l s h
+      obtain ⟨tr,t,run,_⟩ := functionalExecution h
+      exact ⟨tr,t,run⟩
+    · exact fun _ _ _ _ h run => (allResults h run).2.1
+  have same : m.Pairs Eq := by
+    intro l s ev t l' s' ev' t' h h' run run' obs
+    exact (allResults h run).1.trans ((congrArg publicTrace obs).trans (allResults h' run').1.symm)
+  have timing (cost : Observation → Nat) : m.Pairs fun x y => (x.map cost).sum = (y.map cost).sum :=
+    fun l s tr t l' s' tr' t' h h' run run' obs =>
+      congrArg (fun xs => (xs.map cost).sum) (same l s tr t l' s' tr' t' h h' run run' obs)
+  have interaction : m.Results fun _ _ ev _ => m.normalEvents ev :=
+    fun _ _ _ _ _ run => ordinary run
+  exact ⟨refStatus, capacity, output, output, rollback, commits, safe, ⟨safe, interaction⟩,
+    ⟨bound, interaction⟩, interaction, interaction, interaction, interaction, interaction,
+    ⟨loading, abi⟩, ⟨safe, interaction⟩, interaction, bound, ⟨bound, interaction⟩,
+    commits, same, same, timing, commits, timing, interaction, ⟨rollback, interaction⟩,
+    interaction, interaction⟩
+
+theorem linux_equal : LinuxEqual := checkedBaseline .linux
+
+theorem macos_equal : MacosEqual := checkedBaseline .macos
+
+theorem windows_equal : WindowsEqual := checkedBaseline .windows
 
 end Quic.OnVN.ARM64
