@@ -68,7 +68,7 @@ theorem fetched_return {base cont : Val} {s : Cpu} {off : Nat}
   · intro r hr
     rcases hr with h | h | h | h | h | h <;> subst r <;> rfl
 
-private theorem at_step {base cont : Val} {s : Cpu} {off : Nat} {ins : Instr}
+theorem at_step {base cont : Val} {s : Cpu} {off : Nat} {ins : Instr}
     (loaded : HasImage base s.mem) (pc : s.rip = address base off)
     (live : s.ms = none) (beforeReturn : s.rip ≠ cont) (valid : off ∈ offsets)
     (decoded : decode (image.drop off) = some ins) :
@@ -81,7 +81,7 @@ private theorem at_step {base cont : Val} {s : Cpu} {off : Nat} {ins : Instr}
   exact ⟨beforeReturn, live, atOff.symm ▸ valid, ins,
     (fetch_at loaded off pc valid).trans decoded, rfl, rfl⟩
 
-private theorem address_next (base : Val) (off width : Nat) :
+theorem address_next (base : Val) (off width : Nat) :
     address base off + BitVec.ofNat 64 width = address base (off + width) := by
   simp [address, BitVec.ofNat_add, BitVec.add_assoc]
 
@@ -130,7 +130,7 @@ theorem fetched_rejection (base cont : Val) (s : Cpu) (off : Nat) (status : Val)
 
 private theorem qmask (x : Val) : x &&& 0xffffffffffffffff#64 = x := BitVec.and_allOnes
 
-private theorem zf_sub (a b : Val) (f : Flags) : (Flags.sub .q a b f).zf = (a == b) := by
+theorem zf_sub (a b : Val) (f : Flags) : (Flags.sub .q a b f).zf = (a == b) := by
   simp [Flags.sub, Flags.fromResult, Flags.subResult, Value.isZero, Value.trunc, Size.mask, qmask]
   apply Bool.eq_iff_iff.mpr
   simp only [beq_iff_eq]
@@ -220,7 +220,7 @@ theorem unsupported_capacity_return (base cont : Val) (s : Cpu)
     rw [exitRegs r h]
     rcases h with h | h | h | h | h | h <;> subst r <;> rfl
 
-private theorem above_sub (a b : Val) (f : Flags) :
+theorem above_sub (a b : Val) (f : Flags) :
     Cc.eval .a (Flags.sub .q a b f) = decide (b.toNat < a.toNat) := by
   change (!(Flags.sub .q a b f).cf && !(Flags.sub .q a b f).zf) = _
   have less : (Flags.sub .q a b f).cf = decide (a.toNat < b.toNat) := by
@@ -231,13 +231,13 @@ private theorem above_sub (a b : Val) (f : Flags) :
   simp [same]
   omega
 
-private theorem branch_taken (s : Cpu) (live : s.ms = none) (c : Cc) (disp : Val)
+theorem branch_taken (s : Cpu) (live : s.ms = none) (c : Cc) (disp : Val)
     (len : Nat) (to : Val) (yes : c.eval s.flags = true)
     (target : s.rip + BitVec.ofNat 64 len + disp = to) (canon : canonical to = true) :
     step ⟨.jcc c disp, len⟩ s = {s with rip := to} := by
   simp [step, Cpu.stopped, live, Op.lockIllegal, yes, Cpu.setRipChecked, target, canon]
 
-private theorem branch_skipped (s : Cpu) (live : s.ms = none) (c : Cc) (disp : Val)
+theorem branch_skipped (s : Cpu) (live : s.ms = none) (c : Cc) (disp : Val)
     (len : Nat) (to : Val) (no : c.eval s.flags = false)
     (target : s.rip + BitVec.ofNat 64 len = to) :
     step ⟨.jcc c disp, len⟩ s = {s with rip := to} := by
@@ -323,7 +323,7 @@ private theorem loadCount (s : Cpu) (live : s.ms = none) :
     Cpu.setReg, Cpu.setRip, Ea.addr, Ea.offset, Mem.readSize, Mem.readN, Regs.get, Regs.set, Value.zext,
     Value.trunc, Value.writeView, Size.mask, Size.bytes, byteMask, dwordMask]
 
-private theorem cmp_regs (s : Cpu) (live : s.ms = none) (a b : GPR)
+theorem cmp_regs (s : Cpu) (live : s.ms = none) (a b : GPR)
     (width : Nat) :
     step ⟨.bin .cmp .q (.reg a) (.reg b), width⟩ s =
       {
@@ -333,7 +333,7 @@ private theorem cmp_regs (s : Cpu) (live : s.ms = none) (a b : GPR)
   simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
     Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Value.trunc, Size.mask, qmask]
 
-private theorem load_q (s : Cpu) (live : s.ms = none) (dst src : GPR)
+theorem load_q (s : Cpu) (live : s.ms = none) (dst src : GPR)
     (disp : Val) (width : Nat) :
     step ⟨.mov .q (.reg dst) (.mem {base := some src, disp := disp}), width⟩ s =
       {
@@ -1084,7 +1084,7 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
       omega
     · rw [zRegs, yRegs, xRegs]
 
-private theorem store_q (s : Cpu) (live : s.ms = none) (dst src : GPR)
+theorem store_q (s : Cpu) (live : s.ms = none) (dst src : GPR)
     (disp : Val) (width : Nat) :
     step ⟨.mov .q (.mem {base := some dst, disp := disp}) (.reg src), width⟩ s =
       {s with
@@ -1382,6 +1382,54 @@ theorem insert_move (base cont : Val) (s : Cpu)
   rw [jump] at step172
   exact ⟨t, _, .next step148 (.next step151 (.next step153 (.next step157 (.next step161
     (.next step164 (.next step168 (.next step172 (.nil _)))))))), rfl, rfl, live, rfl, rfl⟩
+
+theorem cmp_mem_reg (s : Cpu) (live : s.ms = none) (src rhs : GPR)
+    (disp : Val) (width : Nat) :
+    step ⟨.bin .cmp .q (.mem {base := some src, disp := disp}) (.reg rhs), width⟩ s =
+      {s with
+        flags := Flags.sub .q (s.mem.readSize .q (s.regs.get src + disp)) (s.regs.get rhs) s.flags
+        rip := s.rip + BitVec.ofNat 64 width} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.readMem, Cpu.getReg, Cpu.setFlags, Cpu.setRip,
+    Ea.addr, Ea.offset, Value.trunc, Size.mask, qmask]
+
+theorem cmov_reg (s : Cpu) (live : s.ms = none) (cc : Cc) (dst src : GPR)
+    (width : Nat) :
+    step ⟨.cmov cc .q dst (.reg src), width⟩ s =
+      {s with
+        regs := if cc.eval s.flags then s.regs.set dst (s.regs.get src) else s.regs
+        rip := s.rip + BitVec.ofNat 64 width} := by
+  cases decision : cc.eval s.flags <;>
+    simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.readOperand, Cpu.getReg, Cpu.setReg,
+      Cpu.setRip, Value.writeView, Value.trunc, Size.mask, qmask, decision]
+  cases dst <;> rfl
+
+theorem lea_offset (s : Cpu) (live : s.ms = none) (dst src : GPR)
+    (disp : Val) (width : Nat) :
+    step ⟨.lea .q dst {base := some src, disp := disp}, width⟩ s =
+      {s with
+        regs := s.regs.set dst (s.regs.get src + disp)
+        rip := s.rip + BitVec.ofNat 64 width} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.setRip,
+    Ea.offset, Value.writeView]
+
+theorem add_imm (s : Cpu) (live : s.ms = none) (dst : GPR) (value : Val)
+    (width : Nat) :
+    step ⟨.bin .add .q (.reg dst) (.imm value), width⟩ s =
+      {s with
+        regs := s.regs.set dst (s.regs.get dst + value)
+        flags := Flags.add .q (s.regs.get dst) value s.flags
+        rip := s.rip + BitVec.ofNat 64 width} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
+    Value.trunc, Value.writeView, Size.mask, qmask, Flags.addResult]
+
+theorem jump_rel (s : Cpu) (live : s.ms = none) (disp : Val) (length : Nat) (target : Val)
+    (addr : s.rip + BitVec.ofNat 64 length + disp = target) (canon : canonical target = true) :
+    step ⟨.jmp (.rel disp), length⟩ s = {s with rip := target} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRipChecked]
+  change (if canonical (s.rip + BitVec.ofNat 64 length + disp) then _ else _) = _
+  rw [addr, if_pos canon]
 
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
