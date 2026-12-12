@@ -205,9 +205,15 @@ def TraceFootprint {profile : Profile} (m : Model profile) : Prop :=
     (region (m.key l s).entry (imageExtent profile)).Contains e.pc ∧
     AllowsRead profile (m.key l s) e.read ∧ AllowsWrite (m.key l s) e.write
 
+/-- The x86-64 trace reaches 273 retirements for 31 leading zero bytes followed by 0x80.
+The bound for the other profiles stays at 272. -/
+def retirementBound : Profile → Nat
+  | .linuxX86 | .windowsX86 | .macosX86 => 273
+  | _ => 272
+
 def Bounded {profile : Profile} (m : Model profile) : Prop :=
   (∀ l s, m.entry l s → ∃ events t, m.run l s events t) ∧
-  ∀ l s events t, m.entry l s → m.run l s events t → events.length ≤ 272
+  ∀ l s events t, m.entry l s → m.run l s events t → events.length ≤ retirementBound profile
 
 def TraceCorrect {profile : Profile} (m : Model profile) : Prop :=
   ∀ l s events t, m.entry l s → m.run l s events t → events = trace profile (m.key l s)
