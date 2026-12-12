@@ -847,6 +847,8 @@ quic_pb_key(p, n, out) -> status
 
 - The [Lean reference](../../lean/Reference/QuicPbKey.lean) uses [ETHLIB's pinned protobuf encoder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Encoding/Protobuf.lean) and the field order from [libp2p authentication](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean).
 
+- The [formal verification and replay evidence](../formal/quic-pb-key.md) covers all seven supported profiles.
+
 ## Type `PbKeyView`
 
 Identifies the Data field within the caller's protobuf span.
