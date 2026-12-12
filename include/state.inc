@@ -147,7 +147,8 @@
 .set C_PEER_OPEN, C_LOCAL_OPEN + 8      /* bidirectional streams the peer opened */
 .set C_PEER_MAX, C_PEER_OPEN + 8        /* the MAX_STREAMS we gave */
 .set C_PEER_DONE, C_PEER_MAX + 8        /* peer streams that are over */
-/* quic_stream_find (L0): docs/reference/streams.md#function-quic_stream_find */
+/* quic_stream_find (L0): docs/reference/streams.md#function-quic_stream_find
+ * quic_assign_ids (L0): docs/reference/streams.md#function-quic_assign_ids */
 .set C_STREAM_HEAD, C_PEER_DONE + 8     /* the first stream of the connection, a slot index, or NONE */
 /*
  * Recovery (RFC 9002).

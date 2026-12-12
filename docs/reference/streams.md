@@ -209,32 +209,60 @@ The following archives and replay logs are relative to the remote validation dir
 
 ## Function `quic_assign_ids`
 
-Gives IDs to our waiting streams.
+Assigns bidirectional stream IDs as peer credit permits.
 
 ### Signature
 
 ```
-quic_assign_ids()
+quic_assign_ids(state, connection_offset) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | State | [State](node.md#type-state), layout version 1 |
+| `connection_offset` | Input | Aligned LE u64 offset of a connection slot from the state base |
+
+### Returns
+
+- `QUIC_OK` on completion, including when no streams can receive IDs.
+
+### Caller must
+
+- Supply a well-formed state and its independently established accessible extent. The size header must equal that extent.
+- Supply the offset of a live connection slot with client or server role.
+- Supply a finite, acyclic list of distinct live stream slots belonging to that connection. Links run from newest to oldest and use `NONE` to terminate. Every `NONE` ID marks a locally initiated bidirectional stream waiting for credit.
+- Supply a cumulative local-open count at most the peer's bidirectional MAX_STREAMS limit. The limit is at most `2^60`. Assigned IDs are valid, and previously assigned local IDs have ordinals below the cumulative count.
+- Keep the complete state buffer disjoint from code, the extent of the offset word and callee stack. Borrow the state exclusively through return and keep the offset word stable.
+- Treat state geometry, connection role, credit, list topology and ID availability as public for call preparation and timing.
 
 ### Function does
 
-- Gives IDs while the MAX_STREAMS of the peer allows: 4n for a client, 4n + 1 for a server.
+- Assigns available IDs to the oldest waiting streams first.
+- Assigns `4n` for a client and `4n + 1` for a server, where `n` is the cumulative local-open count before each assignment.
+- Increments the cumulative count once per assignment and leaves every existing ID alone.
 
 ### Function never
 
-- Makes an OS call.
+- Changes any byte outside newly assigned ID words and the cumulative local-open count.
+- Makes an OS call or publishes an action.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack usage is 8 bytes on x86-64 including the return address, and zero on ARM64 and RISC-V.
+- For a list of length `n`, executes at most `16 + (n + 1) * (12 * n + 20)` instructions.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_assign_ids`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Role is L0.
+- Symbol is `quic_assign_ids`, local to the linked core.
+- Uses the core ABI on all targets.
+- Argument order is `state`, `connection_offset`.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/QuicAssignIDs.lean), based on RFC 9000 sections 2.1, 4.6 and 19.11 and the pinned [ETHLIB frame validity rule](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Frame.lean).
 
 ## Function `quic_on_open_stream`
 
