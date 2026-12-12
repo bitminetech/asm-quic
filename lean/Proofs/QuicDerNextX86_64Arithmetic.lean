@@ -27,7 +27,7 @@ private theorem qMask (a : Address) : a &&& 18446744073709551615#64 = a :=
   omega
 
 @[simp] theorem compareBelowByte (a : BitVec 8) (f : Flags) :
-    Cc.b.eval (Flags.sub .d (a.setWidth 64) 128 f) = decide (a.toNat < 128) := by
+    Cc.b.eval (Flags.sub .d (a.setWidth 64) (128#64) f) = decide (a.toNat < 128) := by
   have hi := a.isLt
   have n : (a.setWidth 64).toNat = a.toNat := by
     simp only [BitVec.toNat_setWidth, Nat.reducePow]
@@ -51,26 +51,31 @@ private theorem zeroDword (a : Address) (af : Bool) (f : Flags) :
   rfl
 
 @[simp] theorem compareOne (a : BitVec 8) (f : Flags) :
-    Cc.e.eval (Flags.sub .d (a.setWidth 64) 129 f) = decide (a.toNat = 129) := by
+    Cc.e.eval (Flags.sub .d (a.setWidth 64) (129#64) f) = decide (a.toNat = 129) := by
   change (_ == 0) = _
   simp only [Flags.subResult, Value.trunc, Size.mask]
   cases a
   decide +revert +kernel
 
 @[simp] theorem compareTwo (a : BitVec 8) (f : Flags) :
-    Cc.ne.eval (Flags.sub .d (a.setWidth 64) 130 f) = decide (a.toNat ≠ 130) := by
+    Cc.ne.eval (Flags.sub .d (a.setWidth 64) (130#64) f) = decide (a.toNat ≠ 130) := by
   change (!(_ == 0)) = _
   simp only [Flags.subResult, Value.trunc, Size.mask]
   cases a
   decide +revert +kernel
 
 @[simp] theorem compareTag (a : BitVec 8) (f : Flags) :
-    Cc.e.eval (Flags.sub .d (dword (a.setWidth 64 &&& 31)) 31 f) =
+    Cc.e.eval (Flags.sub .d (dword (a.setWidth 64 &&& 31#64)) (31#64) f) =
       decide (a.toNat % 32 = 31) := by
   change (_ == 0) = _
   simp only [Flags.subResult, Value.trunc, Size.mask, dword]
   cases a
   decide +revert +kernel
+
+@[simp] theorem compareTagMask (a : BitVec 8) (f : Flags) :
+    Cc.e.eval (Flags.sub .d (a.setWidth 64 &&& 31#64 &&& 4294967295#64) (31#64) f) =
+      decide (a.toNat % 32 = 31) :=
+  compareTag a f
 
 private theorem wordNat (a : BitVec 8) : (a.setWidth 64).toNat = a.toNat := by
   rw [BitVec.toNat_setWidth]
