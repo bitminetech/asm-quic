@@ -11,6 +11,8 @@
 
 ## Proof status
 
+Fresh extent-path checks ran against the three independently sealed `layout-{arm64,x86,rv}-extent-ea478ad/source.tar` closures. `CheckScoped` matched both ARM64 extent statements, both x86-64 extent statements, and the RV64GC short-output statement. All three proof modules passed `leanchecker --fresh`. The replay logs are in `quic-layout-agent/recheck-{arm64,x86,rv}/` on the proof host.
+
 - [Layout arithmetic](../../lean/Proofs/QuicLayoutArithmetic.lean) establishes that the machine-word table and heap calculations agree with the unbounded reference for valid sizes, and that the one-bit heap test agrees with the reference's natural-number calculation. The reference proves table containment, heap alignment and the total state's u64 bound.
 - [ARM64 fetch](../../lean/Proofs/QuicLayoutARM64Fetch.lean) decodes the leaf's linked words under the imported ARM64 model and establishes determinism of a complete fetched invocation. [ARM64 extent failures](../../lean/Proofs/QuicLayoutARM64Short.lean) cover short output and config extents for every ARM64 profile with the corresponding status, unchanged memory and the declared continuation.
 - [x86-64 fetch](../../lean/Proofs/QuicLayoutX86Fetch.lean) checks the linked decode partition and complete-call determinism. [x86-64 extent failures](../../lean/Proofs/QuicLayoutX86Short.lean) cover both short extents for all three x86-64 profiles with the corresponding status, unchanged memory and the declared continuation.
