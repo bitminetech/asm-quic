@@ -46,3 +46,26 @@ The [Lean vector comparison](../../tests/runner/lean/QuicAllocSlotVectors.lean)
 passed all 1,524 cases with Lean 4.29.1 against the same fixture logic.
 The replay log `quic-alloc-slot-agent/reference-vectors.log` has SHA-256
 `b49bed1a890278c304eebe794a3f2d1dc1507fead415d78cd940ea786582253f`.
+
+## ARM64 equivalence
+
+The [ARM64 baseline proof](../../lean/Proofs/QuicAllocSlotARM64Baseline.lean)
+establishes `Baseline.Equal` on Linux, macOS and Windows. The proof fetches
+and decodes each instruction from the loaded leaf and executes it in the
+ARM64 model. It proves completion with a bounded trace, status and byte
+equivalence, rollback and the ABI frame from the loaded entry and memory
+leases.
+
+The candidate-independent [ARM64 requirements](../../lean/Expected/QuicAllocSlotARM64.lean)
+were sealed at `78b3470195feb008b2952fd2b5222731a6c3c512` in
+`trusted/alloc-slot-arm64-78b3470/source.tar`, SHA-256
+`3ebe316a12d4cf7a3723327ceee35ca6d188a6c7fe7319abc89b99a7dd68e220`.
+
+The [replay script](../../tests/verification/replay_alloc_slot_scoped.sh)
+rebuilt this closure from source with Lean 4.29.1 at trust level 0. It
+checked the three exact theorem statements and their axioms, ran
+`leanchecker --fresh`, and compared all linked leaf bytes and incoming
+call and continuation bytes against the independent receipt. Each proof
+depends only on `propext`, `Quot.sound` and `Classical.choice`. The log
+`quic-alloc-slot-agent/replay-arm64.log` has SHA-256
+`b272275f5e5adf5ee51fd446d500d311e8bce07131d663210c6e2bc584d81756`.

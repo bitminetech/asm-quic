@@ -55,14 +55,14 @@ done
 cat > Image.lean <<'LEAN'
 import Expected.QuicAllocSlotARM64
 #eval IO.FS.writeBinFile "leaf.bin" ⟨Quic.AllocSlot.ARM64.image.toArray⟩
-#eval do
+#eval (do
   let profiles : List Quic.Put24.Contract.Profile := [.linuxArm, .macosArm, .windowsArm]
   for (profile, index) in profiles.zipIdx do
     for (edge, caller) in (Quic.AllocSlot.Registered.edges profile).zipIdx do
       let base := s!"edge-{index}-{caller}"
       IO.FS.writeFile (base ++ ".addr") s!"{edge.linkedEntry.toNat} {edge.linkedCall.toNat}"
       IO.FS.writeBinFile (base ++ ".bin") ⟨edge.bytes.toArray⟩
-      IO.FS.writeBinFile (base ++ ".next") ⟨edge.continuation.toArray⟩
+      IO.FS.writeBinFile (base ++ ".next") ⟨edge.continuation.toArray⟩ : IO Unit)
 LEAN
 "$lean_bin/lean" --trust=0 Image.lean
 for os in linux macos windows; do
