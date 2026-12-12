@@ -992,41 +992,73 @@ quic_host_verify() -> valid
 
 ## Function `quic_der_wrap`
 
-Writes one DER element.
+Writes one low-tag-number DER element at a byte offset within a caller-owned buffer.
 
 ### Signature
 
 ```
-quic_der_wrap(dst, tag, src, n) -> next
+quic_der_wrap(src, args; dst, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | n + 4 bytes at most |
-| `tag` | input | u64 |
-| `src` | input | `n` bytes, apart from `dst` |
-| `n` | input | u64, below 65536 |
+| `src` | input | Aligned byte buffer containing the payload |
+| `args` | input | Aligned 32-byte DER wrap arguments |
+| `dst` | output | Aligned byte buffer with room for the DER element |
+| `written` | output | Aligned little-endian u64 |
+
+The `args` layout is:
+
+| Byte offset | Size | Field |
+|---|---|---|
+| 0 | 1 | DER identifier octet |
+| 1 | 7 | Ignored padding |
+| 8 | 8 | Content byte count, little-endian u64 |
+| 16 | 8 | Source byte offset, little-endian u64 |
+| 24 | 8 | Destination byte offset, little-endian u64 |
+
+### Returns
+
+Status 0. The length in `written` is the number of bytes appended, including the identifier and length octets.
+
+### Caller must
+
+- Align each buffer base to eight bytes. Establish their accessible extents independently of the argument fields and keep them valid throughout the call.
+- Supply a content count from 0 through 65,535. The content window starts at the source offset and must fit the source extent. The encoded window starts at the destination offset and must fit the destination extent. Offsets and windows must be nonwrapping.
+- Supply a nonzero identifier with a low tag number from 0 through 30 in its low five bits.
+- Keep each writable extent disjoint from all other arguments, code, constants and callee stack. The caller grants exclusive write access to the destination and length buffers throughout the call.
+- Treat the count and byte offsets as public for sizing and invocation. Publish the encoded tag and payload only where the caller's policy allows it.
 
 ### Function does
 
-- Writes the tag, the length and the bytes, and returns `dst` after them.
+- Writes the identifier, the minimum-width definite DER length and exactly the declared source bytes.
+- Writes the length of the encoded element and preserves every byte outside the encoded destination window and the length output.
 
 ### Function never
 
-- Makes an OS call.
+- Reads output contents, accesses reserved argument padding or writes either input buffer.
+- Calls another function, makes an OS call or retains a buffer pointer.
+
+### Effects
+
+The count, addresses and offsets determine the control flow and accessed addresses. The identifier octet and payload influence the encoding.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- The header occupies 2 bytes for 0–127 content bytes, 3 for 128–255, and 4 for 256–65,535.
+- No stack allocation. x86-64 reads its 8-byte return address.
+- At most 40 + 4 times the content count retired instructions on ARM64, or 40 + 6 times the content count on x86-64 and RV64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_der_wrap`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `tag`, `src`, `n`.
+- Role L0. The symbol is local to its object.
+- Argument order `src`, `args`, `dst`, `written`. The status is returned in the core ABI integer return register.
+
+### Reference
+
+The [Lean encoder](../../lean/Reference/QuicDerWrap.lean) follows [ITU-T X.690 §§8.1.2, 8.1.3 and 10.1](https://www.itu.int/rec/T-REC-X.690-202102-I/en). For every permitted identifier and content length, the [round-trip theorem](../../lean/Requirements/QuicDerWrap.lean) proves that the [pinned ETHLIB header reader](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean) accepts the encoding and recovers the identifier and content bounds.
 
 ## Function `quic_cert_build`
 
@@ -1052,7 +1084,7 @@ quic_cert_build()
 
 ### Limits
 
-- Stack of its own: 1520 bytes on x86-64 (return address included), 1520 bytes on ARM64, 1536 bytes on RISC-V.
+- Stack of its own: 1568 bytes on x86-64 (return address included), 1568 bytes on ARM64, 1584 bytes on RISC-V.
 
 ### ABI
 
