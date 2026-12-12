@@ -1417,4 +1417,71 @@ theorem append_from_entry (base cont : Word) (s : State) (loan : Region) (n : Na
   · rwa [same 3 (by decide) (by decide), same 1 (by decide) (by decide),
       same 2 (by decide) (by decide), scanCount, argStart, argStop, lastMemory] at finalMem
 
+/-- A supported capacity with invalid count or endpoints returns without a write. -/
+theorem invalid_fields_return (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (headerRead : s.mem.canRead (reg s 0) 1 = true)
+    (startRead : s.mem.canRead (reg s 1) 8 = true) (stopRead : s.mem.canRead (reg s 1 + 8) 8 = true)
+    (capRead : s.mem.canRead (reg s 1 + 16) 8 = true)
+    (supported : s.mem.read64 (reg s 1 + 16) = 4 ∨ s.mem.read64 (reg s 1 + 16) = 6)
+    (invalid : s.mem.read64 (reg s 1 + 16) < (s.mem.read8 (reg s 0)).zeroExtend 64 ∨
+      s.mem.read64 (reg s 1 + 8) < s.mem.read64 (reg s 1))
+    (link : reg s 30 = cont) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+      t.pc = cont ∧ reg t 0 = 2 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, 6#5 < r → reg t r = reg s r) := by
+  obtain ⟨withCap, capTrace, capPath, capLength, capPC, capMem, capSP, capRunning,
+    cap, capRegs, _⟩ := accepted_capacity base cont s image running pc separate capRead supported
+  have withCapHeader : reg withCap 0 = reg s 0 := capRegs _ (by decide)
+  have headerOk : withCap.mem.canRead (reg withCap 0) 1 = true := by
+    rwa [capMem, withCapHeader]
+  obtain ⟨checked, countTrace, countPath, countLength, countPC, countMem, countSP,
+    countRunning, _, countRegs, _⟩ :=
+      check_count base cont withCap (capMem.symm ▸ image) capRunning capPC separate headerOk
+  have checkedMem := countMem.trans capMem
+  have checkedSP := countSP.trans capSP
+  have checkedReg (r : BitVec 5) (h3 : r ≠ 3#5) (h6 : r ≠ 6#5) :
+      reg checked r = reg s r := (countRegs r h3).trans (capRegs r h6)
+  have head := chain_append capPath countPath
+  have headLength : (capTrace ++ countTrace).length ≤ 8 := by
+    rw [List.length_append, countLength, capLength]
+    split <;> decide
+  have ready (u : State) (front : List Obs) (steps : Chain (transition base cont) s front u)
+      (duration : front.length ≤ 12) (atExit : u.pc = base + 352)
+      (sameMem : u.mem = s.mem) (sameSP : u.sp = s.sp) (live : u.status = .Running)
+      (sameReg : ∀ r : BitVec 5, 6#5 < r → reg u r = reg s r) :
+      ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+        t.pc = cont ∧ reg t 0 = 2 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+        (∀ r : BitVec 5, 6#5 < r → reg t r = reg s r) := by
+    have nextPC : u.pc + 4 = base + 356 := by rw [atExit, BitVec.add_assoc]; rfl
+    obtain ⟨t, back, tail, stepsTail, ret, result, mem, sp, liveRet, regs⟩ :=
+      exit_invalid base cont u (sameMem.symm ▸ image) live atExit
+        (atExit.symm ▸ separate 352 (by decide)) (nextPC.symm ▸ separate 356 (by decide))
+        ((sameReg 30 (by decide)).trans link)
+    refine ⟨t, _, chain_append steps tail, ?_, ret, result, mem.trans sameMem, sp.trans sameSP,
+      liveRet, ?_⟩
+    · rw [List.length_append, stepsTail]
+      omega
+    · intro r high
+      exact (regs r (by bv_omega)).trans (sameReg r high)
+  by_cases oversize : s.mem.read64 (reg s 1 + 16) < (s.mem.read8 (reg s 0)).zeroExtend 64
+  · rw [cap, capMem, withCapHeader, if_pos oversize] at countPC
+    exact ready checked _ head (by omega) countPC checkedMem checkedSP countRunning
+      (fun r hi => checkedReg r (by bv_omega) (by bv_omega))
+  · rw [cap, capMem, withCapHeader, if_neg oversize] at countPC
+    have reversed := invalid.resolve_left oversize
+    have args : reg checked 1 = reg s 1 := checkedReg _ (by decide) (by decide)
+    have startOk : checked.mem.canRead (reg checked 1) 8 = true := by rwa [checkedMem, args]
+    have stopOk : checked.mem.canRead (reg checked 1 + 8) 8 = true := by rwa [checkedMem, args]
+    obtain ⟨endpoints, endpointTrace, endpointPath, endpointLength, endpointPC, endpointMem, endpointSP,
+      endpointRunning, _, _, endpointRegs, _⟩ := check_endpoints base cont checked
+        (checkedMem.symm ▸ image) countRunning countPC separate startOk stopOk
+    rw [checkedMem, args, if_pos reversed] at endpointPC
+    exact ready endpoints _ (chain_append head endpointPath)
+      (by rw [List.length_append, endpointLength]; omega)
+      endpointPC (endpointMem.trans checkedMem) (endpointSP.trans checkedSP) endpointRunning
+      (fun r hi => (endpointRegs r (by bv_omega) (by bv_omega)).trans
+        (checkedReg r (by bv_omega) (by bv_omega)))
+
 end Quic.RangesAdd.ARM64
