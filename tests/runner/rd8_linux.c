@@ -5,7 +5,7 @@ typedef u64 (*parser)(const unsigned char *, const unsigned char *);
 extern u64 parse_with_tls(parser, const unsigned char *, const unsigned char *, unsigned char *);
 extern u64 quic_rd8(const unsigned char *, const u64 *, u64 *);
 extern u64 quic_on_server_hello(const unsigned char *, const unsigned char *);
-extern u64 quic_alpn_libp2p(const unsigned char *, const unsigned char *);
+extern u64 quic_alpn_libp2p(const unsigned char *, const u64 *, u64 *);
 extern u64 quic_on_cr(const unsigned char *, const unsigned char *);
 extern u64 quic_on_cert(const unsigned char *, const unsigned char *);
 extern u64 quic_on_client_hello(const unsigned char *, const unsigned char *);
@@ -46,9 +46,6 @@ int run(void) {
         {quic_on_server_hello, 37, DECODE, {3, 3, [35] = 0x13, 1}},
         {quic_on_server_hello, 38, ILLEGAL, {3, 3, [35] = 0x13, 1, 1}},
         {quic_on_server_hello, 40, VERSION, {3, 3, [35] = 0x13, 1}},
-        {quic_alpn_libp2p, 2, 0, {0, 0}},
-        {quic_alpn_libp2p, 3, 0, {0, 1, 1}},
-        {quic_alpn_libp2p, 9, 1, {0, 7, 6, 'l', 'i', 'b', 'p', '2', 'p'}},
         {quic_on_cr, 0, DECODE, {0}},
         {quic_on_cr, 1, ILLEGAL, {1}},
         {quic_on_cr, 3, HANDSHAKE, {0, 0, 0}},
@@ -64,6 +61,19 @@ int run(void) {
         {quic_on_client_hello, 47, DECODE, {3, 3, [36] = 2, 0x13, 1, 1, 0, 0, 4, 0, 0x2b, 0, 0}},
         {quic_on_client_hello, 48, DECODE, {3, 3, [36] = 2, 0x13, 1, 1, 0, 0, 5, 0, 0x2b, 0, 1, 2}},
     };
+    const struct {
+        u64 len;
+        u64 found;
+        unsigned char bytes[12];
+    } alpn_cases[] = {
+        {2, 0, {0, 0}},
+        {3, 0, {0, 1, 1}},
+        {9, 1, {0, 7, 6, 'l', 'i', 'b', 'p', '2', 'p'}},
+        {11, 1, {0, 9, 1, 'x', 6, 'l', 'i', 'b', 'p', '2', 'p'}},
+        {11, 1, {0, 9, 6, 'l', 'i', 'b', 'p', '2', 'p', 1, 'x'}},
+        {10, 0, {0, 8, 6, 'l', 'i', 'b', 'p', '2', 'p', 0}},
+        {10, 0, {0, 8, 6, 'l', 'i', 'b', 'p', '2', 'p', 1}},
+    };
     static unsigned char tls[8192] __attribute__((aligned(8)));
     for (unsigned offset = 0; offset < 8; ++offset) {
         unsigned char storage[72] __attribute__((aligned(8)));
@@ -72,6 +82,12 @@ int run(void) {
             const struct parser_case *test = &cases[i];
             for (unsigned j = 0; j < test->len; ++j) wire[j] = test->bytes[j];
             if (parse_with_tls(test->parse, wire, wire + test->len, tls) != test->status) return (int)(4 + i);
+        }
+        for (unsigned i = 0; i < sizeof(alpn_cases) / sizeof(alpn_cases[0]); ++i) {
+            for (unsigned j = 0; j < alpn_cases[i].len; ++j) wire[j] = alpn_cases[i].bytes[j];
+            u64 found = 0xa5a5a5a5a5a5a5a5ULL;
+            if (quic_alpn_libp2p(wire, &alpn_cases[i].len, &found) != 0 ||
+                found != alpn_cases[i].found) return (int)(4 + sizeof(cases) / sizeof(cases[0]) + i);
         }
     }
     return 0;

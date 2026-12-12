@@ -1,7 +1,7 @@
 /* Expected values follow ETHLIB ByteOrder.ofBE and TLS vector encoding. */
 typedef unsigned long long u64;
 extern u64 quic_rd16(const unsigned char *, const u64 *, u64 *);
-extern u64 quic_alpn_libp2p(const unsigned char *, const unsigned char *);
+extern u64 quic_alpn_libp2p(const unsigned char *, const u64 *, u64 *);
 extern u64 quic_sigalgs_ok(const unsigned char *, const u64 *, u64 *);
 
 int run(void) {
@@ -27,8 +27,11 @@ int run(void) {
         unsigned char storage[16] __attribute__((aligned(8)));
         unsigned char *wire = storage + offset;
         for (unsigned i = 0; i < sizeof(alpn); ++i) wire[i] = alpn[i];
-        for (unsigned n = 0; n <= sizeof(alpn); ++n) {
-            if (quic_alpn_libp2p(wire, wire + n) != (n == sizeof(alpn))) return 4;
+        for (u64 n = 0; n <= sizeof(alpn); ++n) {
+            u64 result[] = {sentinel, sentinel, sentinel};
+            if (quic_alpn_libp2p(wire, &n, &result[1]) != 0 ||
+                result[1] != (n == sizeof(alpn)) ||
+                result[0] != sentinel || result[2] != sentinel) return 4;
         }
         for (unsigned i = 0; i < sizeof(sigalgs); ++i) wire[i] = sigalgs[i];
         for (u64 n = 0; n <= sizeof(sigalgs); ++n) {
