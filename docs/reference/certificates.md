@@ -79,7 +79,7 @@ quic_cert_verify(cert, now, scratch, info) -> status
 
 ### Limits
 
-- Stack: 2160 bytes on x86-64 (return address included), 2240 bytes on ARM64, 2368 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 2208 bytes on x86-64 (return address included), 2288 bytes on ARM64, 2416 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 

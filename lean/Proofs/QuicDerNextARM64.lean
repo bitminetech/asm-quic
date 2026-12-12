@@ -368,7 +368,7 @@ private theorem storeRead (m : Memory) (p : Address) (v : BitVec 64) :
   repeat first
     | rw [atByte]
     | rw [other (apart _ _ (by decide))]
-  bv_decide
+  bv_normalize
 
 
 

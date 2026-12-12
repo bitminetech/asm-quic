@@ -78,6 +78,20 @@ open Arm64
 theorem longLength (hi lo : BitVec 8) :
     ((lo.setWidth 32 ||| (hi.setWidth 32 <<< 8)).setWidth 64) =
       256#64 * hi.setWidth 64 + lo.setWidth 64 := by
-  bv_decide
+  apply BitVec.eq_of_toNat_eq
+  have hiBound := hi.isLt
+  have loBound := lo.isLt
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_or, BitVec.toNat_shiftLeft,
+    Nat.shiftLeft_eq, BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat]
+  simp only [Nat.reducePow, Nat.reduceMod]
+  rw [Nat.mod_eq_of_lt (by omega : hi.toNat < 4294967296),
+    Nat.mod_eq_of_lt (by omega : lo.toNat < 4294967296),
+    Nat.mod_eq_of_lt (by omega : hi.toNat * 256 < 4294967296),
+    Nat.or_comm]
+  have packed : (hi.toNat * 256 ||| lo.toNat) = hi.toNat * 256 + lo.toNat := by
+    simpa [Nat.shiftLeft_eq] using
+      (Nat.shiftLeft_add_eq_or_of_lt (by omega : lo.toNat < 2^8) (a := hi.toNat)).symm
+  rw [packed]
+  omega
 
 end Quic.DerNext.ARM64
