@@ -92,7 +92,6 @@ structure State where
   executable : Word → Prop
   readable : Word → Prop
   footprint : Nat → Prop
-  scope : Word → Nat → MemoryAccessType mem_payload → Prop
 
 def view (s : State) (live : RAMMachine) : LinuxMapping :=
   ⟨fun a => (live.mem[(s.physical a).toNat]?).getD 0, s.executable, s.readable⟩
@@ -128,30 +127,31 @@ structure Loaded (l : Load .linuxRV) (s : State) : Prop where
   loan : ∃ outside, Borrowed .linuxRV (key l s) outside
   code : ∀ i < bytes.length, (view s s.cpu).byteAt (atOffset l.actualEntry i) = bytes[i]! ∧
     s.footprint (s.physical (atOffset l.actualEntry i)).toNat
-  physicalLoan : ∀ a, (conn (key l s)).Contains a →
-    ∀ r ∈ conn (key l s) :: sharedLoans .linuxRV (key l s), ∀ b, r.Contains b →
-      s.physical a = s.physical b → a = b
-  stableRead : StableOrdinaryRAM (view s s.cpu) s.footprint s.scope
-  stableWrite : StableWordRAM s.footprint
   misa : s.cpu.regs.get? .misa = some 0x800000000014112d
   senvcfg : s.cpu.regs.get? .senvcfg = some 0
   menvcfg : s.cpu.regs.get? .menvcfg = some 0
   mstatus : ∃ bits : Word, s.cpu.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
   user : s.cpu.regs.get? .cur_privilege = some .User
-  mode : ∃ mode, (translationMode .User).run s.cpu = .ok mode s.cpu
-  fetchScope : ∀ i ∈ offsets, let a := atOffset l.actualEntry i
-    s.scope a 4 (.InstructionFetch ()) ∧ s.scope a 2 (.InstructionFetch ()) ∧
-      s.scope (a + 2) 2 (.InstructionFetch ())
-  fetch : ∀ i ∈ offsets,
-    InitialFetchGranules (view s s.cpu) s.cpu (atOffset l.actualEntry i) (halfword i) (halfword (i+2))
-  load : ∀ a width, readScope (key l s) a width →
-    s.scope a width (.Load .Data) ∧ OrdinaryRead (view s s.cpu) s.cpu a width (.Load .Data) ∧
-      (transform_effective_address (.Virtaddr a) (.Load .Data)).run s.cpu = .ok (.Virtaddr a) s.cpu
-  store : ∀ i ∈ (fields (readConnection (read s) (key l s).conn)).map Prod.fst,
+  mode : ∀ live, ControlsAgree s.cpu live →
+    ∃ mode, (translationMode .User).run live = .ok mode live
+  fetch : ∀ live, ProtectedFrame s.footprint s.cpu live → ∀ i ∈ offsets,
+    InitialFetchGranules (view s live) live (atOffset l.actualEntry i) (halfword i) (halfword (i+2))
+  load : ∀ live, ProtectedFrame s.footprint s.cpu live →
+    ∀ a width, readScope (key l s) a width →
+      OrdinaryRead (view s live) live a width (.Load .Data) ∧
+      (transform_effective_address (.Virtaddr a) (.Load .Data)).run live = .ok (.Virtaddr a) live
+  store : ∀ live, ProtectedFrame s.footprint s.cpu live →
+    ∀ i ∈ (fields (readConnection (read s) (key l s).conn)).map Prod.fst,
+      let a := atOffset (key l s).conn i
+      OrdinaryWordWrite live a (s.physical a)
+  storeLayout : ∀ i ∈ (fields (readConnection (read s) (key l s).conn)).map Prod.fst,
     let a := atOffset (key l s).conn i
-    OrdinaryWordWrite s.cpu a (s.physical a) ∧
     ∀ j < 8, s.physical (atOffset a j) = atOffset (s.physical a) j ∧
       ¬ s.footprint (atOffset (s.physical a) j).toNat
+  storeNoSynonym : ∀ i ∈ (fields (readConnection (read s) (key l s).conn)).map Prod.fst,
+    let a := atOffset (key l s).conn i
+    ∀ x, ¬ (Region.mk a 8).Contains x → ∀ j < 8,
+      s.physical x ≠ atOffset (s.physical a) j
 
 /-- A compressed or base instruction is fetched in the current Sail memory and retired
 by its Sail handler. A split fetch is observed as one contiguous instruction span. -/
