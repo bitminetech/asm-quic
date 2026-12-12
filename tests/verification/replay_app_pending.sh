@@ -64,7 +64,10 @@ leanchecker --fresh Proofs.QuicAppPendingX86_64Execution
 leanchecker --fresh Proofs.QuicAppPendingX86_64Run
 export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
 cd "$candidate/lean"
-for module in Models/RISCV64LinuxRAM Proofs/RISCV64LinuxRAM Proofs/QuicAppPendingRISCV64Decode; do
+for module in Models/RISCV64LinuxRAM Proofs/RISCV64LinuxRAM \
+  Models/RISCV64StableRAM Models/RISCV64WordRAM Proofs/RISCV64StableRAM \
+  Proofs/RISCV64WordRAM Proofs/QuicAppPendingRISCV64Decode Proofs/QuicAppPendingRISCV64Exit; do
   lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
 done
 leanchecker --fresh Proofs.QuicAppPendingRISCV64Decode
+leanchecker --fresh Proofs.QuicAppPendingRISCV64Exit

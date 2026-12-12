@@ -91,16 +91,9 @@ private theorem storeOutput (s : RAMMachine) (source : regidx) (output physical 
       value.setWidth (8*8) := by
     change (value.extractLsb' 0 64).setWidth 64 = value.setWidth 64
     rw [BitVec.setWidth_eq, ← BitVec.setWidth_ushiftRight_eq_extractLsb, BitVec.ushiftRight_zero]
-  have effect : (execute_STORE 0 source (r 13#5) 8).run s =
-      .ok (.Retire_Success ()) (patchWord s physical value) := by
-    simp only [execute_STORE, run_bind, run_pure, width, readValue]
-    erw [low, access]
-    rfl
-  unfold executeSite
-  rw [run_bind]
-  have expanded : (execute (.STORE (0, source, r 13, 8))).run s =
-      .ok (.Retire_Success ()) (patchWord s physical value) := effect
-  rw [expanded]
+  change (execute_STORE 0 source (r 13#5) 8).run s = _
+  simp only [execute_STORE, run_bind, run_pure, width, readValue]
+  erw [low, access]
   rfl
 
 def exitStart : Bool → Nat

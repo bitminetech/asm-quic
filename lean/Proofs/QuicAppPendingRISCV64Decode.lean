@@ -143,12 +143,36 @@ theorem decode_linked {zmmulEnabled : Bool} (s : RAMMachine) (off : Nat) (inImag
 def address (base : Address) (off : Nat) : Address :=
   base + BitVec.ofNat 64 off
 
-/-- A compressed instruction requests exactly one execution of its expanded
-instruction. Base instructions retire through the same Sail executor. -/
-def executeSite (instr : instruction) : SailM ExecutionResult := do
-  match ← execute instr with
-  | .ExecuteAs expanded => execute expanded
-  | result => pure result
+/-- The linked image uses only these compressed Sail expansions. -/
+def expand (instr : instruction) : instruction :=
+  let result := match instr with
+    | .C_LD (imm, src, dst) => execute_C_LD imm src dst
+    | .C_ADD (src, dst) => execute_C_ADD src dst
+    | .C_LI (imm, dst) => execute_C_LI imm dst
+    | .C_LUI (imm, dst) => execute_C_LUI imm dst
+    | .C_BEQZ (off, src) => execute_C_BEQZ off src
+    | .C_J off => execute_C_J off
+    | .C_JR src => execute_C_JR src
+    | _ => .Illegal_Instruction ()
+  match result with
+  | .ExecuteAs expanded => expanded
+  | _ => instr
+
+/-- The decoded integer constructors retire through their generated Sail
+handlers. Unrelated constructors are outside the linked instruction image. -/
+def executeSite (instr : instruction) : SailM ExecutionResult :=
+  match expand instr with
+  | .LOAD (imm, src, dst, unsigned, width) => execute_LOAD imm src dst unsigned width
+  | .STORE (imm, src, base, width) => execute_STORE imm src base width
+  | .ITYPE (imm, src, dst, op) => execute_ITYPE imm src dst op
+  | .UTYPE (imm, dst, .LUI) => execute_UTYPE imm dst .LUI
+  | .RTYPE (rhs, lhs, dst, op) => execute_RTYPE rhs lhs dst op
+  | .BTYPE (off, rhs, lhs, op) => execute_BTYPE off rhs lhs op
+  | .SHIFTIOP (imm, src, dst, op) => execute_SHIFTIOP imm src dst op
+  | .MUL (rhs, lhs, dst, op) => execute_MUL rhs lhs dst op
+  | .JAL (off, dst) => execute_JAL off dst
+  | .JALR (off, src, dst) => execute_JALR off src dst
+  | _ => pure (.Illegal_Instruction ())
 
 /-- The grant is for the current guest mapping and machine state. Output stores
 may change mutable physical RAM while subsequent fetches use the surviving

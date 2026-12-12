@@ -88,6 +88,10 @@ registers. The bound is 30 instructions per slot plus 22 fixed instructions.
 The byte bridge proves read and write agreement for arbitrary words.
 The [RV64 decoder and retirement lemmas](../../lean/Proofs/QuicAppPendingRISCV64Decode.lean)
 connect linked instructions to Sail fetch through current guest mappings.
+The [RV64 exit proof](../../lean/Proofs/QuicAppPendingRISCV64Exit.lean) checks
+both output stores, zero status, and return through the original link
+register. Each instruction fetch uses a grant for the current guest state,
+including the two fetches after the output store.
 
 [The replay script](../../tests/verification/replay_app_pending.sh) rebuilds
 the requirements from the corrected independent seal, compares all seven
