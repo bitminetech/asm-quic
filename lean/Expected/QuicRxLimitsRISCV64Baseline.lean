@@ -36,12 +36,10 @@ def readAddresses (b : Buffers) : List Baseline.Address :=
 def writeAddresses (b : Buffers) : List Baseline.Address :=
   [address b.stream 320, address b.stream 328, address b.connection 2136, b.output]
 
-def Scope (l : Load .linuxRV) (s : Guest) (a : Baseline.Address) (w : Nat)
-    (kind : MemoryAccessType mem_payload) : Prop :=
-  (kind = .InstructionFetch () ∧
-    ((∃ j ∈ sites, a = address l.actualEntry j ∧ (w = 2 ∨ w = 4)) ∨
-     ∃ j ∈ sites, a = address l.actualEntry j + 2 ∧ w = 2)) ∨
-  kind = .Load .Data ∧ a ∈ readAddresses s.buffers ∧ w = 8
+/-- A load sees its entry snapshot when the addressed word retains its entry bytes. -/
+def WordUnchanged (s : Guest) (t : RAMMachine) (a : Baseline.Address) : Prop :=
+  ∀ j < 8, t.mem[(s.physicalAt (address a j)).toNat]? =
+    s.machine.mem[(s.physicalAt (address a j)).toNat]?
 
 structure ReadGrant (mapping : LinuxMapping) (s : RAMMachine) (a : Baseline.Address) : Prop where
   unmasked : (transform_effective_address (.Virtaddr a) (.Load .Data)).run s = .ok (.Virtaddr a) s
@@ -59,7 +57,8 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   atOutput : s.machine.regs.get? .x13 = some s.buffers.output
   mode : s.machine.regs.get? .cur_privilege = some .User
   mstatus : ∃ m : Baseline.Address, s.machine.regs.get? .mstatus = some m ∧ _get_Mstatus_MPRV m = 0#1
-  translationMode : ∃ m, (LeanRV64D.Functions.translationMode .User).run s.machine = .ok m s.machine
+  translationMode : ∀ t, ControlsAgree s.machine t →
+    ∃ mode, (LeanRV64D.Functions.translationMode .User).run t = .ok mode t
   misa : s.machine.regs.get? .misa = some 0x800000000014112d#64
   supervisor : s.machine.regs.get? .senvcfg = some 0#64
   machineConfig : s.machine.regs.get? .menvcfg = some 0#64
@@ -68,12 +67,12 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   returnAligned : (returnPC l).toNat % 2 = 0
   returnExecutable : s.mapping.executable (returnPC l)
   returnOutside : ¬ (codeRegion .linuxRV (publicKey l s)).Contains (returnPC l)
-  fetch : ∀ j ∈ sites, InitialFetchGranules s.mapping s.machine (address l.actualEntry j)
-    (halfword j) (halfword (j + 2))
-  dataRead : ∀ a ∈ readAddresses s.buffers, ReadGrant s.mapping s.machine a
-  dataWrite : ∀ a ∈ writeAddresses s.buffers, OrdinaryWordWrite s.machine a (s.physicalAt a)
-  stableRead : StableOrdinaryRAM s.mapping s.footprint (Scope l s)
-  stableWrite : StableWordRAM s.footprint
+  fetch : ∀ t, ProtectedFrame s.footprint s.machine t → ∀ j ∈ sites,
+    InitialFetchGranules s.mapping t (address l.actualEntry j) (halfword j) (halfword (j + 2))
+  dataRead : ∀ t, ProtectedFrame s.footprint s.machine t →
+    ∀ a ∈ readAddresses s.buffers, WordUnchanged s t a → ReadGrant s.mapping t a
+  dataWrite : ∀ t, ProtectedFrame s.footprint s.machine t →
+    ∀ a ∈ writeAddresses s.buffers, OrdinaryWordWrite t a (s.physicalAt a)
   mappingRead : ∀ a ∈ readAddresses s.buffers, ∀ j < 8,
     s.mapping.byteAt (address a j) = byte s (address a j)
   physicalWrite : ∀ a ∈ writeAddresses s.buffers, ∀ j < 8,
