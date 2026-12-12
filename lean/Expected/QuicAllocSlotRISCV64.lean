@@ -43,7 +43,21 @@ def observe (pc : Address) (off : Nat) (s : RAMMachine) : Event :=
     | 80 => some (.write, reg s .x13, 8)
     | _ => none⟩
 
-def retire : SailM Bool := retireFetched LeanRV64D.Functions.execute
+/-- Dispatch to the pinned Sail instruction handlers present in this leaf. -/
+def executeLeaf : instruction → SailM ExecutionResult
+  | .LOAD (imm, src, dst, signed, size) => execute_LOAD imm src dst signed size
+  | .STORE (imm, src, dst, size) => execute_STORE imm src dst size
+  | .ITYPE (imm, src, dst, .ADDI) => execute_ITYPE imm src dst .ADDI
+  | .ADDIW (imm, src, dst) => execute_ADDIW imm src dst
+  | .RTYPE (rhs, lhs, dst, .ADD) => execute_RTYPE rhs lhs dst .ADD
+  | .RTYPE (rhs, lhs, dst, .SUB) => execute_RTYPE rhs lhs dst .SUB
+  | .BTYPE (off, rhs, lhs, .BEQ) => execute_BTYPE off rhs lhs .BEQ
+  | .BTYPE (off, rhs, lhs, .BNE) => execute_BTYPE off rhs lhs .BNE
+  | .JAL (off, dst) => execute_JAL off dst
+  | .JALR (off, src, dst) => execute_JALR off src dst
+  | _ => pure (.Illegal_Instruction ())
+
+def retire : SailM Bool := retireFetched executeLeaf
 
 inductive Steps (base : Address) : List Event → RAMMachine → RAMMachine → Prop where
   | nil (s) : Steps base [] s s
