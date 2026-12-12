@@ -11,11 +11,21 @@ trusted="$evidence/trusted"
 case "$isa" in
   arm64)
     suffix=ARM64
-    archive=der-int-put-expected-b9f5ca7
-    digest=e168528fcf60ae8febece8aed738232281e4063861d23db01b4b68e2c1c6d378
+    archive=der-int-put-expected-d76b720
+    digest=794ce38091428927f1f09a2a7eecf4cbce267683d8fe13180cc2bf1470225f8b
     isa_oleans="$trusted/put24-arm64-f237434/oleans"
     isa_modules=(Arm64)
     proof_os=(linux windows macos)
+    candidate=(ARM64Steps ARM64Memory ARM64Scan ARM64Header ARM64Copy ARM64Output ARM64Trace ARM64)
+    ;;
+  x86_64)
+    suffix=X86_64
+    archive=der-int-put-expected-d76b720
+    digest=794ce38091428927f1f09a2a7eecf4cbce267683d8fe13180cc2bf1470225f8b
+    isa_oleans="$trusted/put24-x86-3a1ce9d/oleans"
+    isa_modules=(X86)
+    proof_os=(linux windows macos)
+    candidate=(X86_64Fetch X86_64Steps X86_64Blocks X86_64Scan X86_64Memory X86_64Header X86_64Copy X86_64Output X86_64Trace X86_64)
     ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
@@ -36,7 +46,7 @@ for module in "${isa_modules[@]}"; do cp -a "$isa_oleans/$module" oleans/; done
 build() {
   local module=$1 source=${2:-lean/$1.lean}
   mkdir -p "oleans/${module%/*}"
-  timeout 150 lean -M 6000 -s 131072 -o "oleans/$module.olean" "$source"
+  timeout 240 lean -M 6000 -s 131072 -o "oleans/$module.olean" "$source"
 }
 build_candidate() {
   local module=$1
@@ -57,7 +67,7 @@ build "Models/QuicDerIntPut$suffix"
 build "Expected/QuicDerIntPut${suffix}Baseline"
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
 
-for module in Reference Baseline ARM64Steps ARM64Memory ARM64Scan ARM64Header ARM64Copy ARM64Output ARM64Trace ARM64; do
+for module in Reference Baseline "${candidate[@]}"; do
   build_candidate "Proofs/QuicDerIntPut$module"
 done
 sha256sum -c expected-oleans.sha256 >/dev/null
@@ -68,7 +78,7 @@ for os in "${proof_os[@]}"; do
   lean --run CheckScoped.lean "Proofs.QuicDerIntPut$suffix" "Expected.QuicDerIntPut${suffix}Baseline" \
     "$suffix.quic_der_int_put.${os}_equal" "Quic.DerIntPut.$suffix.${os^}Expected" | sed -n '/^PASS/p'
 done
-leanchecker --fresh "Proofs.QuicDerIntPut$suffix"
+timeout 300 leanchecker --fresh "Proofs.QuicDerIntPut$suffix"
 printf 'PASS kernel replay %s\n' "$isa"
 
 cat > Image.lean <<LEAN

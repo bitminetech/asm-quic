@@ -142,12 +142,32 @@ def scanExitTrace (p : Public) : List Access :=
   readAt p.entry 5 (address p.src p.skip) 1 ::
     sites p.entry ([8, 11] ++ if p.skip = 31 then [] else [13, 15])
 
+theorem byteMask (x : BitVec 8) (n : Nat) (hn : 8 ≤ n) (h64 : n ≤ 64) :
+    x.setWidth 64 &&& BitVec.ofNat 64 (2^n-1) = x.setWidth 64 := by
+  apply BitVec.eq_of_toNat_eq
+  have small : x.toNat < 2^n := by
+    have hb := x.isLt
+    have hpow := Nat.pow_le_pow_right (by decide : 0 < 2) hn
+    omega
+  have mask : 2^n - 1 < 2^64 := by
+    have hpow := Nat.pow_le_pow_right (by decide : 0 < 2) h64
+    omega
+  simp [BitVec.toNat_and, Nat.mod_eq_of_lt mask, Nat.and_two_pow_sub_one_eq_mod,
+    BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by have := x.isLt; omega : x.toNat < 2^64),
+    Nat.mod_eq_of_lt small]
+
 private theorem testedByte (x : BitVec 8) :
     Value.isZero .d (dword (x.setWidth 64)) = decide (x = 0#8) := by
-  simp only [Value.isZero, Value.trunc, Size.mask, dword, beq_iff_eq, decide_eq_true_eq]
+  have mask : x.setWidth 64 &&& 4294967295#64 = x.setWidth 64 :=
+    byteMask x 32 (by decide) (by decide)
+  simp only [Value.isZero, Value.trunc, Size.mask, dword, mask]
+  change ((x.setWidth 64 &&& 4294967295#64) == 0#64) = decide (x = 0#8)
+  rw [mask]
   apply Bool.eq_iff_iff.mpr
-  simp only [beq_iff_eq, decide_eq_true_eq]
-  bv_decide
+  simp only [beq_iff_eq, decide_eq_true_eq, ← BitVec.toNat_inj,
+    BitVec.toNat_setWidth, BitVec.toNat_ofNat, Nat.zero_mod]
+  have hb := x.isLt
+  rw [Nat.mod_eq_of_lt (by omega)]
 
 theorem scanExit {os : OS} {l : Load os.profile} {g : Guest} {t : Cpu} (h : Loaded os l g)
     (st : ScanState l.actualEntry g.cpu t (address g.cpu.regs.rdi (key (os := os) l g.cpu).skip)

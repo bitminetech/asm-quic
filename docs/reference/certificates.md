@@ -556,7 +556,7 @@ The trace depends on the leading zero count and the high bit of the first retain
 
 ### Formal verification
 
-The ARM64 [fetched execution proof](../../lean/Proofs/QuicDerIntPutARM64.lean) establishes `Baseline.Equal` for Linux, Windows and macOS. The [independent replay](../../tests/verification/replay_der_int_put_scoped.sh) builds the sealed expected modules against the pinned full ETHLIB DER implementation before loading the candidate proof. It checks each exact theorem statement and allowed axioms, replays the proof with `leanchecker --fresh`, compares the model image with each linked binary, and checks 262,144 encoded values against the ETHLIB reference.
+The [ARM64](../../lean/Proofs/QuicDerIntPutARM64.lean) and [x86-64](../../lean/Proofs/QuicDerIntPutX86_64.lean) fetched execution proofs establish `Baseline.Equal` for Linux, Windows and macOS. The x86-64 retirement bound is 273, reached by the input with 31 zero bytes followed by 0x80. The [independent replay](../../tests/verification/replay_der_int_put_scoped.sh) builds the sealed expected modules against the pinned full ETHLIB DER implementation before loading the candidate proof. It checks each exact theorem statement and allowed axioms, replays the proof with `leanchecker --fresh`, compares the model image with each linked binary, and checks 262,144 encoded values against the ETHLIB reference.
 
 ## Function `quic_der_sig_put`
 

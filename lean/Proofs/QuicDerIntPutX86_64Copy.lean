@@ -118,7 +118,7 @@ theorem copyStep {os : OS} {l : Load os.profile} {g : Guest} {t : Cpu} (h : Load
   have bytes : byteWord t 0 = v.setWidth 64 := by
     simp [byteWord, rsrc, address_zero]
     exact congrArg (BitVec.setWidth 64) (f.input h _ sourceIndex)
-  have mask : v.setWidth 64 &&& 255#64 = v.setWidth 64 := by generalize v = w; bv_decide
+  have mask : v.setWidth 64 &&& 255#64 = v.setWidth 64 := byteMask v 8 (by decide) (by decide)
   have hn : 0 < n-i := by omega
   have hb : n-i ≤ 32 := by dsimp [n]; omega
   have flag (fl : Flags) :=

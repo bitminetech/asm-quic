@@ -52,10 +52,10 @@ theorem signOfKept (m : Address → BitVec 8) (src : Address) :
 
 private theorem signFlag (b : BitVec 8) (f : Flags) :
     (Flags.sub .d (dword (b.setWidth 64)) 128#64 f).cf = (!decide (128 ≤ b.toNat)) := by
-  have small : dword (b.setWidth 64) = b.setWidth 64 := by unfold dword; bv_decide
+  have small : dword (b.setWidth 64) = b.setWidth 64 := byteMask b 32 (by decide) (by decide)
   rw [small]
   simp [Flags.sub, Flags.subCF, Flags.fromResult, Value.uval, Value.trunc, Size.mask,
-    show b.setWidth 64 &&& 4294967295#64 = b.setWidth 64 from by bv_decide]
+    show b.setWidth 64 &&& 4294967295#64 = b.setWidth 64 from byteMask b 32 (by decide) (by decide)]
   apply Bool.eq_iff_iff.mpr
   simp only [decide_eq_true_eq, Bool.not_eq_true', decide_eq_false_iff_not]
   omega
