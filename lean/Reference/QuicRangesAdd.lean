@@ -81,4 +81,25 @@ def Splice.byteAfter (splice : Splice) (memory : ByteMemory)
     memory (RangesRemove.slotAddress base source + offset % 16)
   else memory address
 
+/-- Determine whether an exact splice fits, or the loss-list suffix may be widened. -/
+def plan (entries : List Interval) (request : Request) : UInt64 × Option Splice :=
+  if (request.capacity ≠ 4 ∧ request.capacity ≠ 6) ∨
+      request.capacity < entries.length ∨ request.incoming.stop < request.incoming.start then
+    (2, none)
+  else
+    let exact := exactSplice entries request.incoming
+    if exact.first < exact.past ∨ entries.length < request.capacity then
+      (0, some exact)
+    else if request.capacity = 4 then
+      (0, some (coverLossGap entries exact))
+    else
+      (1, none)
+
+/-- Invalid requests and exact ACK splices that need a seventh entry leave every byte unchanged. -/
+def reference (memory : ByteMemory) (base requestAddress : Nat) : UInt64 × ByteMemory :=
+  let (status, splice) := plan (active memory base) (requestAt memory requestAddress)
+  (status, match splice with
+    | none => memory
+    | some splice => splice.byteAfter memory base (RangesRemove.count memory base))
+
 end Quic.RangesAdd

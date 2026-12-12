@@ -658,44 +658,65 @@ identifies the theorem providers, linked runners, entry premises and validation 
 
 ## Function `quic_ranges_add`
 
-Adds a range to a stream range list.
+Adds a range to a fixed-capacity stream range list.
 
 ### Signature
 
 ```
-quic_ranges_add(stream, start, end, list, max)
+quic_ranges_add(list, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
-| `start` | input | u64 |
-| `end` | input | u64 |
-| `list` | state | a u8 count, other bits kept, then `max` pairs at list + 8 |
-| `max` | input | u64 |
+| `list` | state | One little-endian eight-byte header and a fixed number of 16-byte range slots |
+| `request` | input | Three little-endian u64 words holding start, end and capacity |
+
+### Returns
+
+- `QUIC_OK` after updating the list.
+- `QUIC_BUFFER_TOO_SMALL` when an acknowledged range would require a seventh separate slot.
+- `QUIC_INVALID_ARGUMENT` for a reversed incoming range, unsupported capacity or count above capacity.
+
+### Caller must
+
+- Supply a capacity of four for lost and CRYPTO receive range lists, or six for acknowledged range lists.
+- Provide all `8 + 16 * capacity` accessible list bytes for supported capacities and at least eight list bytes for an unsupported capacity.
+- Supply active ranges in unsigned ascending order, with `start ≤ end` inside each range and the end strictly below the next start. A count greater than capacity is accepted for validation.
+- Lend the list exclusively and keep its entire extent disjoint from the 24-byte request, executable code, constants and the callee stack. Both argument addresses are eight-byte aligned.
+- For a full CRYPTO receive list, call only with a range that overlaps or touches an active range. This restriction keeps missing CRYPTO bytes out of the receive list.
 
 ### Function does
 
-- Keeps the ranges in order and joined.
-- Joins the range to the last one, gap included, when the list is full.
+- Stores the active count in the first header byte and preserves the remaining seven header bytes.
+- Merges overlapping or touching ranges and preserves the order of other active ranges.
+- When a separate lost range would exceed capacity, fills the gap through the final range and coalesces the covered suffix.
+- Preserves the complete list on nonzero status.
+- Shifts entries stably. After merging, the old final slot supplies any vacated tail slots through the previous count. Bytes beyond the larger of the previous and resulting counts remain unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Fills a gap in the acknowledged list.
+- Modifies the request or keeps a pointer after return.
+- Invokes another function or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Capacity four or six.
+- Own stack use is zero bytes. The x86-64 return reads the caller's eight-byte continuation.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_ranges_add`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `stream`, `start`, `end`, `list`, `max`.
+- Argument order: `list`, `request`.
+- The list kind, endpoints, capacity, argument addresses and return context are public. Header metadata and inactive room do not control branches or memory access addresses.
+
+### Reference
+
+- [Quic.RangesAdd.reference](../../lean/Reference/QuicRangesAdd.lean) implements the fixed layouts from the stream and CRYPTO state and uses the pinned ETHLIB little-endian integer codec.
 
 ## Function `quic_ranges_remove`
 
