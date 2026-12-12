@@ -162,14 +162,25 @@ private theorem frame3 (c : Context) : ProtectedFrame c.footprint c.p.entry (cal
 private theorem frame4 (c : Context) : ProtectedFrame c.footprint c.p.entry (call4 c.p) :=
   frame_trans (frame3 c) (frame_advance _ _ _ _ _ (by simp [ScratchRegister]))
 
+/-- A store may change an entry byte in the flags word while preserving the
+invocation's protected frame. -/
+theorem mutable_flags_in_frame (c : Context) (word : Address) (i : Nat) (hi : i < 8)
+    (changed : c.p.entry.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? ≠
+      some ((word >>> (8 * i)).setWidth 8)) :
+    ProtectedFrame c.footprint c.p.entry (patchWord c.p.entry c.p.physical word) ∧
+    (patchWord c.p.entry c.p.physical word).mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? ≠
+      c.p.entry.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? := by
+  refine ⟨frame_patchWord _ _ _ _ c.separate, ?_⟩
+  rw [patchWord_byte c.p.entry c.p.physical word i hi]
+  exact Ne.symm changed
+
 private theorem fetch_at (c : Context) {s : RAMMachine} (i : Nat) (hi : i ∈ offsets)
     (frame : ProtectedFrame c.footprint c.p.entry s)
     (pc : s.regs.get? .PC = some (c.p.pc + BitVec.ofNat 64 i)) :
     (fetch ()).run s = .ok (if isRVC (imageHalf i) then .F_RVC (imageHalf i)
       else .F_Base (highHalf c.mapping c.p.pc i ++ imageHalf i)) s := by
-  obtain ⟨word, low, upper⟩ := c.codeScope i hi
-  exact fetch_from_initial_frame c.platform frame _ _ _ word low upper
-    (c.code i hi) c.misa pc (c.codeAligned i hi)
+  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame c.misa)
+    (initialFetchGranules_to_fetchGranules (c.fetch s frame i hi))
 
 private theorem landing_disabled (c : Context) {s : RAMMachine}
     (frame : ProtectedFrame c.footprint c.p.entry s) :
@@ -178,25 +189,28 @@ private theorem landing_disabled (c : Context) {s : RAMMachine}
 
 private theorem input_word (c : Context) (s : RAMMachine)
     (frame : ProtectedFrame c.footprint c.p.entry s)
+    (inputUnchanged : ∀ i, i < 8 → s.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? =
+      c.p.entry.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]?)
     (pointer : s.regs.get? .x10 = some c.p.flags) :
     (vmem_read (r 10) 0 8 (.Load .Data) false false false).run s =
       .ok (.Ok c.p.prior) s := by
   have source : (rX_bits (r 10)).run s = .ok c.p.flags s := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x10 _ pointer]
   obtain ⟨status, atStatus, mprv⟩ := c.mstatus
-  obtain ⟨mode, entryMode⟩ := c.mode
+  obtain ⟨mode, modeAtRead⟩ := c.mode s frame.1
   have atStatus' : s.regs.get? .mstatus = some status :=
     (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans c.privilege
-  have ram := c.platform.transport _ _ _ _ _ frame.1 frame.2 c.loadScope c.load
-  have unm := c.platform.transformLoad _ _ _ frame.1 c.unmasked
+  obtain ⟨unmasked, translated, loaded⟩ := c.load s frame inputUnchanged
+  have ram : OrdinaryRead c.mapping s c.p.flags 8 (.Load .Data) :=
+    ⟨c.p.physical, translated, loaded⟩
   have zero : c.p.flags + (0 : Address) = c.p.flags := by
     change c.p.flags + 0#64 = c.p.flags
     exact BitVec.add_zero _
   have read := registerWordRead (mapping := c.mapping) (off := 0) (r 10) source
-    (by rw [zero]; exact unm) status mode atStatus' mprv user
-    (c.platform.userMode _ _ _ frame.1 entryMode) (by rw [zero]; exact ram)
+    (by rw [zero]; exact unmasked) status mode atStatus' mprv user
+    modeAtRead (by rw [zero]; exact ram)
     (by rw [zero]; exact c.flagsAligned)
   simpa only [zero, ← c.prior] using read
 
@@ -214,7 +228,7 @@ private theorem step1 (c : Context) :
   let staged := put c.p.entry .nextPC (c.p.pc + 4)
   have pointer : staged.regs.get? .x10 = some c.p.flags := by
     simp [staged, put, Std.ExtDHashMap.get?_insert, c.flagsReg]
-  have read := input_word c staged (frameStage c (frame_refl _ _) _) pointer
+  have read := input_word c staged (frameStage c (frame_refl _ _) _) (fun _ _ => rfl) pointer
   apply retire_base executeSite 0x00053283 (.LOAD (0, r 10, r 5, false, 8))
     c.p.pc (c.p.pc + 4) c.pc fetched (decode_load _ (landing_disabled c (frame_refl _ _)))
     (after := put staged .x5 c.p.prior)
@@ -260,8 +274,7 @@ private theorem step3 (c : Context) :
     simp [staged, call2, call1, advance, put, Std.ExtDHashMap.get?_insert, c.flagsReg]
   have data : staged.regs.get? .x5 = some (value c.p) := by
     simp [staged, call2, advance, put, Std.ExtDHashMap.get?_insert]
-  have lease := c.wordPlatform.transport c.p.entry staged _ _
-    (frameStage c (frame2 c) (c.p.pc + 8 + 4)) c.output
+  have lease := c.store staged (frameStage c (frame2 c) (c.p.pc + 8 + 4))
   have next : c.p.pc + 8 + 4 = c.p.pc + 12 := by bv_omega
   have step := retire_base executeSite 0x00553023 (.STORE (0, r 5, r 10, 8))
     (c.p.pc + 8) (c.p.pc + 8 + 4) pc fetched (decode_store _ (landing_disabled c (frame2 c)))

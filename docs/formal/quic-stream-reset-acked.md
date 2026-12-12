@@ -43,7 +43,7 @@ recovery path is responsible for commit propagation.
 | Recovery has acknowledged the packet containing the stream's RESET_STREAM and resolved its frame reference to the live stream slot through the generation-aware lookup. | The enclosing recovery path. The leaf accepts every initial flags word. |
 | The core ABI passes the flags pointer in RDI, x0 or a0. x86-64 has a clear direction flag and RSP modulo 16 equal to 8 at entry, with an initialized, readable return slot containing the canonical continuation. ARM64 and RV64GC use a 16-byte-aligned stack and the continuation in LR or ra. | The core caller and platform stack contract, including the internal core calling convention on PE and Mach-O. |
 | ELF loads at linked VAs. PE and Mach-O admit a common page-aligned slide. The entry, call and continuation bytes are intact and executable at their runtime positions, and the call reaches the leaf. | The runtime loader and binding environment. The linked checker verifies file-backed executable positions, exact displacement and relocation separation. Lean proves the direct target equation under the admitted slide. |
-| RV64GC runs in Linux user mode with the pinned ISA configuration, stable translation and ordinary RAM. The flags load and store resolve to the same physical word, separate from the protected physical footprint for executable code and page tables. | The Linux/Sail environment and caller through the scoped RAM access and protected-footprint premises. |
+| RV64GC runs in Linux user mode with the pinned ISA configuration, stable translation and ordinary RAM. The flags load and store resolve to the same physical word, separate from the protected physical footprint for executable code and page tables. | The Linux/Sail environment and caller through the invocation-scoped RAM grants and protected-footprint premises. |
 | The reached fetch, decode and execution models describe the corresponding target instructions. | ISA and platform model owners, including the reviewed x86-64 LLVM mapping and the reached Sail handlers. |
 
 x86-64 performs one unlocked memory `orq` with an eight-byte read and write,
@@ -61,7 +61,12 @@ with their checked expansion for both compressed instructions. The
 word-aligned integrated entry has four-byte Sail fetch granules at offsets
 0, 4, 8 and 12, and a two-byte fetch at offset 14. The fetch at offset 12
 includes both compressed instructions. All fetched bytes lie within the
-16-byte leaf.
+16-byte leaf. Fetch and store grants use the invocation's entry controls and
+protected physical bytes. The load grant also requires equality of the eight
+physical flags bytes with their entry values. The load proof establishes that
+equality because staging the load changes only the next PC. The
+[mutable flags lemma](../../lean/Proofs/QuicStreamResetAckedRISCV64.lean)
+shows that a word patch can change a flags byte within the protected frame.
 
 ## Confidentiality and timing
 
@@ -125,12 +130,14 @@ The integrated runners passed four existing vector bundles, twelve
 scenarios and ABI and stack checks on the same four profiles. Linux
 x86-64 and macOS ARM64 ran natively, and Linux ARM64 and RV64GC used QEMU.
 Both Windows profiles and macOS x86-64 received static development checks.
+The rerun's six-log checksum list has SHA-256
+`3f6716c805f7bfe843c21a7eb1f5746fe08de143df8d5e888aeae409d2d6ef48`.
 
 ## Replay and checked status
 
 The candidate-free expected source commit is
-`ca9ee2b48d1a8330ab8eb27b96a6b2c1c81a9b96` with source archive SHA-256
-`0163f2b77f51da414ebaa593005121736699690e76cc12ee07887d084107f283`.
+`d81fe57e9727af87b8d670bb04b4922a2736c909` with source archive SHA-256
+`3e25bdbd72018fe8f6bc3d7ba20dd9b28cb1d7925ac656fe63c48ce64ddbb4e5`.
 The [replay driver](../../tests/verification/check_stream_reset_acked_baseline.py)
 uses independent expected-only archives and the pinned Put24 ISA roots.
 The definition-only `Proofs.Baseline` olean reproduced from the source seal
@@ -139,17 +146,20 @@ is byte-identical in all three roots, with SHA-256
 
 | ISA | Expected-only olean archive SHA-256 |
 |---|---|
-| ARM64 | `cf5616007c2d1b6281ee21770ab44fd23215008ba21668eea6ec4d9f395ac83f` |
-| x86-64 | `93d37c47d57eff2c92b3598c542437c9504c5121706a1be5f2b8fb6f464554de` |
-| RV64GC | `c562c0437e596ecbf7f1d7786efdeb726e8ee08617eb24183c0382bbe9645fff` |
+| ARM64 | `daaf791b88ec749398d0027553cd99c63b0eebd30453e3e2d4cbd0041dd3b9bf` |
+| x86-64 | `5122570972930c834aef13c77dee38df38c50f27d397b1ba9051fae27594625d` |
+| RV64GC | `531e6e57efa9897702ea541e907a050f779e26fbffc9ed7df7f259fafa1b4452` |
 
 The independently sealed replay manifest has SHA-256
-`a1b95e874340936ffa95b81800304303fa243a92c9989613e49a0a50eb915855`.
+`fa391fe27d000a9a3855ec2fd791e8e6ec39ed3e763886f7334144e7385f8152`.
 
 Lean 4.29.1 matched all seven theorem declarations and providers against
 the sealed expected statements. Each audit reported exactly `propext`,
 `Quot.sound` and `Classical.choice`. Fresh `leanchecker` replay passed for
-all three ISA modules. The replay log SHA-256 is
+all three ISA modules. The RV64 mutable-flags lemma uses the same
+allowed axioms, with audit log SHA-256
+`600366811f75217a5778e8a291a9a5b50cdb11125470ac76871f8d7390871f92`.
+The replay log SHA-256 is
 `e66c56005cb2c1c0768478652f4c8ebb1c8b664d7e33b8207ae4f6fa7c04b293`.
 
 The Section 8 checked marks remain open pending official CI statement,
