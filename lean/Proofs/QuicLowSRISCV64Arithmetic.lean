@@ -31,13 +31,6 @@ private theorem byteDiff_balance (x y : BitVec 8) (incoming : Bool) :
   simpa only [← show byteDiff x y incoming = diff (x.setWidth 64) (y.setWidth 64) incoming from rfl,
     widerByte, byteBorrow_wider] using h
 
-theorem byteDiff_toNat (x y : BitVec 8) (incoming : Bool) :
-    (byteDiff x y incoming).toNat =
-      if byteBorrow x y incoming then 2^64 + x.toNat - y.toNat - incoming.toNat
-      else x.toNat - y.toNat - incoming.toNat := by
-  have h := byteDiff_balance x y incoming
-  cases b : byteBorrow x y incoming <;> simp [b] at h ⊢ <;> omega
-
 theorem byteBorrow_sign (x y : BitVec 8) (incoming : Bool) :
     (byteDiff x y incoming).slt 0 = byteBorrow x y incoming := by
   rw [BitVec.slt_eq_decide, BitVec.toInt_eq_toNat_cond]
@@ -107,49 +100,5 @@ theorem compareBytes_correct {xs ys : List UInt8} (length : xs.length = ys.lengt
             · have equal : ofBE xs = ofBE ys := by omega
               simp [equal]
 
-
-def bytesLE (bytes : List UInt8) : Nat := ofBE bytes.reverse
-
-theorem bytesLE_cons (b : UInt8) (bytes : List UInt8) :
-    bytesLE (b :: bytes) = 256 * bytesLE bytes + b.toNat := by
-  simp [bytesLE, ofBE_eq_foldl, List.foldl_append]
-
-def subtractLE : List UInt8 → List UInt8 → Bool → Bool × List UInt8
-  | a :: xs, b :: ys, carry =>
-    let sub := subtractLE xs ys (byteBorrow a.toBitVec b.toBitVec carry)
-    (sub.1, UInt8.ofBitVec ((byteDiff a.toBitVec b.toBitVec carry).setWidth 8) :: sub.2)
-  | _, _, carry => (carry, [])
-
-theorem subtractLE_correct {xs ys : List UInt8} (length : xs.length = ys.length) (borrowed : Bool) :
-    let sub := subtractLE xs ys borrowed
-    sub.2.length = xs.length ∧
-    bytesLE sub.2 + bytesLE ys + borrowed.toNat =
-      bytesLE xs + 256^xs.length * sub.1.toNat := by
-  induction xs generalizing ys borrowed with
-  | nil =>
-    cases ys with
-    | nil => simp [subtractLE, bytesLE, ofBE_eq_foldl]
-    | cons => simp at length
-  | cons a xs ih =>
-    cases ys with
-    | nil => simp at length
-    | cons b ys =>
-      have len : xs.length = ys.length := Nat.add_right_cancel length
-      let c := byteBorrow a.toBitVec b.toBitVec borrowed
-      let d := UInt8.ofBitVec ((byteDiff a.toBitVec b.toBitVec borrowed).setWidth 8)
-      let rest := subtractLE xs ys c
-      obtain ⟨count, high⟩ := ih len c
-      change rest.2.length = xs.length at count
-      change bytesLE rest.2 + bytesLE ys + c.toNat =
-        bytesLE xs + 256^xs.length * rest.1.toNat at high
-      have low : d.toNat + b.toNat + borrowed.toNat = a.toNat + 256*c.toNat :=
-        byteDiff_identity a.toBitVec b.toBitVec borrowed
-      change (d :: rest.2).length = (a :: xs).length ∧
-        bytesLE (d :: rest.2) + bytesLE (b :: ys) + borrowed.toNat =
-          bytesLE (a :: xs) + 256^(a :: xs).length * rest.1.toNat
-      refine ⟨by simp [count], ?_⟩
-      simp only [bytesLE_cons, List.length_cons, Nat.pow_succ, Nat.mul_assoc]
-      rw [← Nat.mul_assoc, Nat.mul_comm (256^xs.length) 256, Nat.mul_assoc]
-      omega
 
 end Quic.LowS.RISCV64

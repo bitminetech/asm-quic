@@ -98,7 +98,7 @@ private theorem ofBE_zero (xs : List UInt8) :
     · intro f
       exact ⟨congrArg UInt8.toNat (f 0 (by simp)), fun i hi => f (i + 1) (by simpa using hi)⟩
 
-private theorem snapshotRead (read : Address → BitVec 8) (p : Address) (i : Nat)
+theorem snapshotRead (read : Address → BitVec 8) (p : Address) (i : Nat)
     (inside : i < (snapshot read p).toList.length) :
     (List.get (snapshot read p).toList ⟨i, inside⟩).toBitVec = read (address p i) := by
   rw [List.get_eq_getElem, Vector.getElem_toList]

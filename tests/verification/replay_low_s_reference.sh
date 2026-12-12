@@ -3,8 +3,11 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-trusted=$(cd -- "${1:?usage: replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN [arm64|x86_64]}/trusted" && pwd)
+trusted=$(cd -- "${1:?usage: replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN [arm64|x86_64|riscv64]}/trusted" && pwd)
 profile=${3:-reference}
+systems=(linux windows macos)
+shared_models=()
+shared_proofs=()
 case "$profile" in
   reference) ;;
   arm64)
@@ -18,6 +21,17 @@ case "$profile" in
     external=put24-x86-3a1ce9d
     isa_module=X86
     parts=(X86_64Fetch X86_64Steps X86_64Arithmetic X86_64Walk X86_64Memory X86_64Control X86_64)
+    ;;
+  riscv64)
+    suffix=RISCV64
+    external=put24-riscv64-4d891dd
+    isa_module=LeanRV64D
+    systems=(linux)
+    shared_models=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM)
+    shared_proofs=(Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM)
+    parts=(RISCV64Decode RISCV64Arithmetic RISCV64Steps RISCV64Run RISCV64CompareSpec
+           RISCV64CompareSetup RISCV64CompareLoop RISCV64Prefix RISCV64Subtract RISCV64Finish
+           RISCV64SubLoop RISCV64Trace RISCV64)
     ;;
   *) printf 'Unsupported proof profile %s\n' "$profile" >&2; exit 2 ;;
 esac
@@ -87,7 +101,10 @@ for module in Reference/QuicLowS Requirements/QuicLowS Expected/QuicLowSReferenc
 done
 if [[ $profile != reference ]]; then
   cp -a "$trusted/$external/oleans/$isa_module" oleans/
-  for module in Proofs/Baseline Expected/QuicPut24Contract Expected/QuicLowSBaseline \
+  if [[ $profile == riscv64 ]]; then
+    cp -a "$trusted/$external/oleans/"{Sail,Sail.olean} oleans/
+  fi
+  for module in Proofs/Baseline Expected/QuicPut24Contract Expected/QuicLowSBaseline "${shared_models[@]}" \
     "Models/QuicLowS$suffix" "Expected/QuicLowS${suffix}Baseline"; do
     build "$module"
   done
@@ -108,6 +125,11 @@ lean -j2 -M 16000 --run "$repo/tests/lean/QuicLowSVectors.lean"
 
 
 if [[ $profile != reference ]]; then
+  for module in "${shared_proofs[@]}"; do
+    test ! -e "lean/$module.lean"
+    cp "$repo/lean/$module.lean" "lean/$module.lean"
+    build "$module"
+  done
   for part in Baseline Arithmetic Bytes "${parts[@]}"; do
     module="Proofs/QuicLowS$part"
     test ! -e "lean/$module.lean"
@@ -116,7 +138,7 @@ if [[ $profile != reference ]]; then
   done
   sha256sum -c expected-oleans.sha256 >/dev/null
   printf 'PASS sealed expected artifacts unchanged\n'
-  for os in linux windows macos; do
+  for os in "${systems[@]}"; do
     lean -j2 -M 16000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
       "Proofs.QuicLowS$suffix" "Expected.QuicLowS${suffix}Baseline" \
       "Quic.LowS.$suffix.${os}_equal" "Quic.LowS.$suffix.${os^}Expected" >> scope.log
@@ -131,7 +153,35 @@ def main (args : List String) : IO Unit :=
   IO.FS.writeBinFile args.head! ⟨Quic.LowS.$suffix.image.toArray⟩
 LEAN
   lean --run Image.lean "$profile.bin"
-  for os in linux windows macos; do
+  if [[ $profile == riscv64 ]]; then
+    cat > Tables.lean <<'LEAN'
+import Models.QuicLowSRISCV64
+
+def main (args : List String) : IO Unit :=
+  IO.FS.writeBinFile args.head!
+    ⟨((Quic.LowS.RISCV64.halfBytes ++ Quic.LowS.RISCV64.orderBytes).map UInt8.ofBitVec).toArray⟩
+LEAN
+    lean --run Tables.lean "$profile-tables.bin"
+    python3 - "$trusted/../integration/quic-low-s-linked-4339225.json" "$profile-tables.bin" <<'PYTHON'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+receipt = Path(sys.argv[1]).read_bytes()
+assert hashlib.sha256(receipt).hexdigest() == "e373217e9b521d59a7725248bd52515404e96e27b03d633228613352bbea8fc1"
+regions = json.loads(receipt)["linux-riscv64"]["constants"]
+assert [region["offset"] for region in regions] == [7242, 7274]
+image = Path(sys.argv[2]).read_bytes()
+assert len(image) == 64
+for i, region in enumerate(regions):
+    table = image[32*i:32*(i+1)]
+    assert table.hex() == region["image"]
+    assert hashlib.sha256(table).hexdigest() == region["sha256"]
+print("PASS linked RISC-V half-order and order tables")
+PYTHON
+  fi
+  for os in "${systems[@]}"; do
     cmp "$profile.bin" "$trusted/quic-low-s-images-4339225/$os-$profile.bin"
     printf 'PASS linked image %s-%s\n' "$os" "$profile"
   done
