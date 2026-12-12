@@ -811,4 +811,157 @@ theorem finalize_in_loan (base cont : Word) (s : State) (loan : Region) (offset 
     rw [BitVec.ofNat_toNat, BitVec.setWidth_eq, header]
   rwa [firstAddr, secondAddr, headerAddr] at bytes
 
+private def increaseCount : Instr := .addSubImm .W64 .ADD (.gpr 3) (.gpr 3) 1 false
+private def takeUpper : Instr := .logicalShift .W64 .ORR (.gpr 6) .xzr (.gpr 5) .LSL 0
+private def noShift : Instr := .bCond .EQ 152
+
+set_option maxHeartbeats 2000000 in
+/-- At the end of an under-capacity list, insertion reaches the final stores without a shift. -/
+theorem append_without_shift (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 160)
+    (separate : ∀ offset ∈ ([160, 164, 168, 172, 176, 180] : List Word), base + offset ≠ cont)
+    (room : reg s 3 ≠ reg s 6) (atEnd : reg s 4 = reg s 5) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.pc = base + 332 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      reg t 3 = reg s 3 + 1 ∧
+      (∀ n : BitVec 5, n ≠ 3#5 → n ≠ 6#5 → reg t n = reg s n) ∧
+      trace.flatMap (·.data) = [] := by
+  let checked := (s.setPState (compareFlags (reg s 3) (reg s 6))).advancePC
+  let ready := checked.advancePC
+  let incremented := (ready.writeReg64 (.gpr 3) (reg s 3 + 1)).advancePC
+  let upper := (incremented.writeReg64 (.gpr 6) (reg s 5)).advancePC
+  let compared := (upper.setPState (compareFlags (reg s 5) (reg s 4))).advancePC
+  let final := compared.setPC (base + 332)
+  have at41 : checked.pc = base + 164 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have at42 : ready.pc = base + 168 := by
+    change checked.pc + 4 = _
+    rw [at41, BitVec.add_assoc]
+    rfl
+  have at43 : incremented.pc = base + 172 := by
+    change ready.pc + 4 = _
+    rw [at42, BitVec.add_assoc]
+    rfl
+  have at44 : upper.pc = base + 176 := by
+    change incremented.pc + 4 = _
+    rw [at43, BitVec.add_assoc]
+    rfl
+  have at45 : compared.pc = base + 180 := by
+    change upper.pc + 4 = _
+    rw [at44, BitVec.add_assoc]
+    rfl
+  have fullEq : (program base).evalInst branchFull checked = ready := by
+    change (if (compareFlags (reg s 3) (reg s 6)).z then checked.setPC (checked.pc + 44)
+      else checked.advancePC) = _
+    rw [compareZero]
+    have notFull : reg s 3#5 ≠ reg s 6#5 := room
+    simp [notFull, ready]
+  have incEq : (program base).evalInst increaseCount ready = incremented := by
+    simp [increaseCount, incremented, Program.evalInst, execInstWithSvc, evalAddSub,
+      State.readReg, State.writeReg, addCarry, reg]
+    rfl
+  have upperEq : (program base).evalInst takeUpper incremented = upper := by
+    simp [takeUpper, upper, incremented, ready, checked, Program.evalInst, execInstWithSvc,
+      execLogicalShift, State.readReg, State.readReg64, State.writeReg, evalLogical, shiftVal,
+      shift64, reg, State.setPState, State.advancePC, State.writeReg64, RegFile.read, RegFile.write]
+  have value6 : reg upper 6 = reg s 5 := by
+    simp [upper, incremented, ready, checked, reg, State.advancePC, State.readReg64,
+      State.writeReg64, State.setPState, RegFile.read, RegFile.write]
+  have value4 : reg upper 4 = reg s 4 := by
+    simp [upper, incremented, ready, checked, reg, State.advancePC, State.readReg64,
+      State.writeReg64, State.setPState, RegFile.read, RegFile.write]
+  have cmpEq : (program base).evalInst (compare 6 4) upper = compared := by
+    rw [compareRegs, value6, value4]
+  have noShiftEq : (program base).evalInst noShift compared = final := by
+    change (if (compareFlags (reg s 5) (reg s 4)).z then compared.setPC (compared.pc + 152)
+      else compared.advancePC) = _
+    rw [compareZero, atEnd, at45]
+    simp [final, BitVec.add_assoc]
+  have step40 := at_step (site := ⟨40, by decide⟩) (inst := compare 3 6) image
+    pc running (by rw [pc]; exact separate 160 (by decide)) (by decide +kernel)
+  rw [compareRegs] at step40
+  have step41 := at_step (site := ⟨41, by decide⟩) (inst := branchFull) (s := checked) image
+    at41 running (by rw [at41]; exact separate 164 (by decide)) (by decide +kernel)
+  rw [fullEq] at step41
+  have step42 := at_step (site := ⟨42, by decide⟩) (inst := increaseCount) (s := ready) image
+    at42 running (by rw [at42]; exact separate 168 (by decide)) (by decide +kernel)
+  rw [incEq] at step42
+  have step43 := at_step (site := ⟨43, by decide⟩) (inst := takeUpper) (s := incremented) image
+    at43 running (by rw [at43]; exact separate 172 (by decide)) (by decide +kernel)
+  rw [upperEq] at step43
+  have step44 := at_step (site := ⟨44, by decide⟩) (inst := compare 6 4) (s := upper) image
+    at44 running (by rw [at44]; exact separate 176 (by decide)) (by decide +kernel)
+  rw [cmpEq] at step44
+  have step45 := at_step (site := ⟨45, by decide⟩) (inst := noShift) (s := compared) image
+    at45 running (by rw [at45]; exact separate 180 (by decide)) (by decide +kernel)
+  rw [noShiftEq] at step45
+  refine ⟨final, _, .next step40 (.next step41 (.next step42 (.next step43
+    (.next step44 (.next step45 (.nil final)))))), rfl, rfl, rfl, rfl, running, ?_, ?_, rfl⟩
+  · simp [final, compared, upper, incremented, ready, checked, reg, State.advancePC, State.setPC,
+      State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write]
+  · intro n h3 h6
+    simp [final, compared, upper, incremented, ready, checked, reg, State.advancePC, State.setPC,
+      State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write, h3, h6]
+
+private theorem disjoint_sites {base cont : Word}
+    (inside : ∀ o : Word, o.toNat < 368 → base + o ≠ cont) (sites : List Word)
+    (bounded : sites.all (fun o => o.toNat < 368) = true) :
+    ∀ o ∈ sites, base + o ≠ cont := by
+  intro o member
+  exact inside o (of_decide_eq_true (List.all_eq_true.mp bounded o member))
+
+set_option maxHeartbeats 2000000 in
+/-- Exhausting the prefix scan appends to an under-capacity list and returns success. -/
+theorem append_from_scan_end (base cont : Word) (s : State) (loan : Region) (offset : Nat)
+    (running : s.status = .Running) (pc : s.pc = base + 56)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (link : reg s 30 = cont) (image : HasImage base s.mem)
+    (loanValid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
+    (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
+    (writable : regionAllows s.mem.canWrite loan)
+    (offsetPos : 0 < offset) (offsetFits : offset + 16 ≤ loan.size)
+    (header : reg s 0 = loan.base) (slot : reg s 4 = loan.base + BitVec.ofNat 64 offset)
+    (room : reg s 3 ≠ reg s 6) (atEnd : reg s 4 = reg s 5) :
+    let start := loan.base.toNat + offset
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 13 ∧
+      t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ n : BitVec 5, n ≠ 0 → n ≠ 3#5 → n ≠ 6#5 → reg t n = reg s n) ∧
+      memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofBitVec ((reg s 3 + 1).extractLsb' 0 8)
+        else if start ≤ a ∧ a < start + 8 then
+          (EthLib.Base.ByteOrder.toLE 8 (reg s 1).toNat).getD (a-start) 0
+        else if start + 8 ≤ a ∧ a < start + 16 then
+          (EthLib.Base.ByteOrder.toLE 8 (reg s 2).toNat).getD (a-start-8) 0
+        else memoryBytes s.mem a := by
+  obtain ⟨insert, front, scan, m, atInsert, mInsert, spInsert, rInsert, regsInsert, _⟩ :=
+    scan_exhausted base cont s image running pc (separate 56 (by decide)) (separate 60 (by decide)) atEnd
+  have canInsert : reg insert 3 ≠ reg insert 6 := by rwa [regsInsert, regsInsert]
+  have last : reg insert 4 = reg insert 5 := by rwa [regsInsert, regsInsert]
+  obtain ⟨stores, middle, append, n, atStores, mStores, spStores, rStores, count, regsStores, _⟩ :=
+    append_without_shift base cont insert (mInsert.symm ▸ image) rInsert atInsert
+      (disjoint_sites separate _ (by decide)) canInsert last
+  have same (r : BitVec 5) (h3 : r ≠ 3#5) (h6 : r ≠ 6#5) :
+      reg stores r = reg s r := (regsStores r h3 h6).trans (regsInsert r)
+  have mSame : stores.mem = s.mem := mStores.trans mInsert
+  have linkStores : reg stores 30 = cont := (same 30 (by decide) (by decide)).trans link
+  have headerStores : reg stores 0 = loan.base := (same 0 (by decide) (by decide)).trans header
+  have slotStores : reg stores 4 = loan.base + BitVec.ofNat 64 offset :=
+    (same 4 (by decide) (by decide)).trans slot
+  obtain ⟨t, tail, finished, k, exitPc, exitStatus, exitSp, exitLive, exitRegs, exitMem⟩ :=
+    finalize_in_loan base cont stores loan offset rStores atStores (disjoint_sites separate _ (by decide))
+      linkStores (mSame.symm ▸ image) loanValid codeValid apart (mSame.symm ▸ writable)
+      offsetPos offsetFits headerStores slotStores
+  refine ⟨t, _, chain_append scan (chain_append append finished), ?_, exitPc, exitStatus,
+    exitSp.trans (spStores.trans spInsert), exitLive, ?_, ?_⟩
+  · simp [m, n, k]
+  · intro r h0 h3 h6
+    exact (exitRegs r h0).trans (same r h3 h6)
+  · rw [mSame, count, regsInsert] at exitMem
+    have start := same 1#5 (by decide) (by decide)
+    have stop := same 2#5 (by decide) (by decide)
+    have start' : reg stores 1 = reg s 1 := start
+    have stop' : reg stores 2 = reg s 2 := stop
+    rwa [start', stop'] at exitMem
+
 end Quic.RangesAdd.ARM64

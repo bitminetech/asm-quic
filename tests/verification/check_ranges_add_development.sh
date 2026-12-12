@@ -19,7 +19,7 @@ case "$isa" in
     profiles=(linux windows macos)
     target_modules=()
     proofs=(QuicRangesAddARM64Bytes QuicRangesAddARM64Fetch)
-    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack ARM64.readWord_machine ARM64.requestAt_machine ARM64.entryAt_machine ARM64.count_machine ARM64.active_machine ARM64.write64_machine ARM64.write8_machine ARM64.final_stores_bytes ARM64.finalize_success ARM64.code_apart_of_loans ARM64.finalize_in_loan)
+    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack ARM64.readWord_machine ARM64.requestAt_machine ARM64.entryAt_machine ARM64.count_machine ARM64.active_machine ARM64.write64_machine ARM64.write8_machine ARM64.final_stores_bytes ARM64.finalize_success ARM64.code_apart_of_loans ARM64.finalize_in_loan ARM64.append_without_shift ARM64.append_from_scan_end)
     ;;
   x86_64)
     suffix=X86_64
