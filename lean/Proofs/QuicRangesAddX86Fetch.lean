@@ -995,6 +995,93 @@ theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
       omega
     · rw [zRegs, yRegs, xRegs]
 
+private theorem store_q (s : Cpu) (live : s.ms = none) (dst src : GPR)
+    (disp : Val) (width : Nat) :
+    step ⟨.mov .q (.mem {base := some dst, disp := disp}) (.reg src), width⟩ s =
+      {s with
+        mem := s.mem.writeSize .q (s.regs.get dst + disp) (s.regs.get src)
+        rip := s.rip + BitVec.ofNat 64 width} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.writeMem, Cpu.getReg, Cpu.setRip,
+    Ea.addr, Ea.offset, Value.trunc, Size.mask, qmask]
+
+private theorem store_count (s : Cpu) (live : s.ms = none) :
+    step ⟨.mov .b (.mem {base := some .rdi}) (.reg .rax), 2⟩ s =
+      {s with
+        mem := s.mem.writeSize .b s.regs.rdi s.regs.rax
+        rip := s.rip + 2} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.writeMem, Cpu.getReg, Cpu.setRip,
+    Ea.addr, Ea.offset, Value.trunc, Size.mask, Regs.get, Mem.writeSize, Mem.writeN, Size.bytes]
+  change s.mem.write s.regs.rdi (s.regs.rax.setWidth 8 &&& BitVec.allOnes 8) = _
+  rw [BitVec.and_allOnes]
+
+/-- The success epilogue writes the selected pair and low count byte, then returns zero. -/
+theorem finalize_success (base cont : Val) (s : Cpu)
+    (pc : s.rip = address base 274) (live : s.ms = none)
+    (apart : ∀ off ∈ ([274, 277, 281, 283, 285] : List Nat), address base off ≠ cont)
+    (targetCanonical : canonical cont = true) :
+    let m1 := s.mem.writeSize .q s.regs.rcx s.regs.rsi
+    let m2 := m1.writeSize .q (s.regs.rcx + 8) s.regs.rdx
+    let m3 := m2.writeSize .b s.regs.rdi s.regs.rax
+    HasImage base s.mem → HasImage base m1 → HasImage base m2 → HasImage base m3 →
+    m3.readSize .q s.regs.rsp = cont →
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+      t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = m3 ∧
+      t.regs.rax = 0 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
+  dsimp only
+  intro original firstWritten secondWritten countWritten saved
+  let p277 := {s with
+    mem := s.mem.writeSize .q s.regs.rcx s.regs.rsi
+    rip := address base 277}
+  let p281 := {p277 with
+    mem := p277.mem.writeSize .q (s.regs.rcx + 8) s.regs.rdx
+    rip := address base 281}
+  let p283 := {p281 with
+    mem := p281.mem.writeSize .b s.regs.rdi s.regs.rax
+    rip := address base 283}
+  let p285 :=
+    let (af, u) := p283.undefBit
+    {u with
+      regs := {s.regs with rax := 0}
+      flags := Flags.logic .d 0 af s.flags
+      rip := address base 285}
+  have step274 := at_step original pc live (pc ▸ apart 274 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 274) =
+      some ⟨.mov .q (.mem {base := some .rcx}) (.reg .rsi), 3⟩)
+  rw [store_q s live .rcx .rsi 0 3, pc, address_next base 274 3,
+    show s.regs.get .rcx + (0 : Val) = s.regs.get .rcx from BitVec.add_zero _] at step274
+  change transition base cont s _ p277 at step274
+  have step277 := at_step (off := 277) (s := p277) firstWritten rfl live (apart 277 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 277) =
+      some ⟨.mov .q (.mem {base := some .rcx, disp := 8}) (.reg .rdx), 4⟩)
+  rw [store_q p277 live .rcx .rdx 8 4, show p277.rip = address base 277 from rfl,
+    address_next base 277 4] at step277
+  change transition base cont p277 _ p281 at step277
+  have step281 := at_step (off := 281) (s := p281) secondWritten rfl live (apart 281 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 281) =
+      some ⟨.mov .b (.mem {base := some .rdi}) (.reg .rax), 2⟩)
+  rw [store_count p281 live, show p281.rip = address base 281 from rfl,
+    show address base 281 + 2 = address base 283 from address_next base 281 2] at step281
+  change transition base cont p281 _ p283 at step281
+  have step283 := at_step (off := 283) (s := p283) countWritten rfl live (apart 283 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 283) =
+      some ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩)
+  have eq283 : step ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ p283 = p285 := by
+    simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand,
+      Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Regs.get, Regs.set,
+      Value.trunc, Value.writeView, Size.mask, live, p283, p281, p277, p285, address,
+      BitVec.add_assoc, Cpu.undefBit]
+  rw [eq283] at step283
+  obtain ⟨t, out, returns, _, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
+    fetched_return (.inl rfl) countWritten (show p285.rip = address base 285 from rfl)
+      (show p285.ms = none from live) (apart 285 (by decide)) saved targetCanonical
+  refine ⟨t, _, .next step274 (.next step277 (.next step281 (.next step283 (.next returns (.nil _))))),
+    rfl, tPc, tLive, tSp, tMem, status, ?_⟩
+  intro r h
+  rw [preservedRegs r h]
+  rcases h with h | h | h | h | h | h <;> subst r <;> rfl
+
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
 
