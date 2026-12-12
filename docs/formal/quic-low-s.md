@@ -37,3 +37,19 @@ Run `tests/verification/replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN arm64` 
 The Linux, macOS, and Windows [x86-64 proofs](../../lean/Proofs/QuicLowSX86_64.lean) establish the three equalities in [QuicLowSX86_64Baseline.lean](../../lean/Expected/QuicLowSX86_64Baseline.lean). The proof uses fetched x86 instructions and checks register and memory frames, access bounds, return behavior, rollback, the instruction bound, and exact public observations for every 32-byte encoding.
 
 Run `tests/verification/replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN x86_64` to rebuild the sealed Expected closure, compare the exact theorem statements, run the fresh kernel replay, and compare the modeled image with the three linked x86-64 images. All three equalities passed with only `propext`, `Quot.sound`, and `Classical.choice`. The evidence under `quic-low-s-agent/checked-x86_64-4339225` includes the scoped check log (SHA-256 `713a7d2b3e4dc5f01ceb4279ef14bd08a027e2cac0c91ccea8850033fb8271eb`) and image (SHA-256 `57d60068e5fd50b2b06ebb45903cd13d7f579d30d0da8edcd7071f7313de11dd`).
+
+## RV64 equivalence
+
+The Linux [RV64 proof](../../lean/Proofs/QuicLowSRISCV64.lean) establishes [LinuxExpected](../../lean/Expected/QuicLowSRISCV64Baseline.lean) by executing linked instruction bytes through Sail fetch, decode and retirement. The proof transports ordinary RAM grants across each preserved frame, follows both byte-comparison loops, and checks the descending subtraction and stores. It proves the reference result, failure rollback, ABI and memory frames, the instruction bound, and the exact public access trace for every 32-byte encoding.
+
+Run `tests/verification/replay_low_s_reference.sh EVIDENCE_ROOT LEAN_BIN riscv64` to rebuild the sealed Expected closure, check the exact Linux theorem statement and transitive axiom closure, run fresh kernel replay, and compare the modeled code and two tables with the linked evidence.
+
+The Linux RV64 equality passed with only `propext`, `Quot.sound`, and `Classical.choice`. The replay compared the 196-byte code body and the two 32-byte tables at entry offsets 7242 and 7274. The linked audit confirmed one immediate caller and zero callees on all seven profiles.
+
+| Evidence under `quic-low-s-agent/checked-riscv64-4339225` | SHA-256 |
+|---|---|
+| `scope.log` | `b94a7c272d6370b4e3e924e1fb8a87e70c902b8e1b4531233b5b7ce76ca673f3` |
+| `replay.log` | `649a17b52ef57e15f00aa15be5dfe8dfaab921c72339d1607d24367514e9dc36` |
+| `linked.log` | `f3faeff334b89dde47b8ab25759274f06db781af5e7a92c49d83dbdf5a05ecd8` |
+| `riscv64.bin` | `81295897cd3cd618873b653bf0b9710264a99084a76c2273a806b6d9fd49a037` |
+| `riscv64-tables.bin` | `510a32e56ea9c45ee2ff2b320da553e214143bc10c0e259b836cb8b8523fe0fd` |
