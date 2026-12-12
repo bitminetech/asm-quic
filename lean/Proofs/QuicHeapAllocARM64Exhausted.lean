@@ -14,7 +14,7 @@ theorem exhausted_reference {profile : Profile} {load : Load profile} {a : Invoc
       (requestWord (bytes a.initial.mem) p) = none →
     ∃ events t, Steps p.entry events a.initial t ∧ t.pc = returnPC load ∧ reg t 0 = 0 ∧
       bytes t.mem = outputBytes (bytes a.initial.mem) p ∧
-      (∀ event ∈ events, permitted p image.length 0 event) ∧
+      (∀ event ∈ events, permitted p image.length 0 event) ∧ events.length ≤ 1400 ∧
       t.status = a.initial.status ∧ t.sp = a.initial.sp ∧ t.vregs = a.initial.vregs ∧
       ∀ r : BitVec 5, 18 ≤ r.toNat → t.regs.read r = a.initial.regs.read r := by
   dsimp only
@@ -64,7 +64,7 @@ theorem exhausted_reference {profile : Profile} {load : Load profile} {a : Invoc
         simp only [List.foldl_nil, Nat.add_sub_of_le stateAddr.1]
       · rfl
   refine ⟨_, t, steps_append (steps_append entryRun scan) last, returnAddress,
-    putReg_same _ _ _ (by decide), bytesEq, ?_, frame.2.1.trans (head.live.trans e.live.symm),
+    putReg_same _ _ _ (by decide), bytesEq, ?_, ?_, frame.2.1.trans (head.live.trans e.live.symm),
     frame.2.2.1.trans stack, frame.2.2.2.1.trans vectors, ?_⟩
   · intro event mem
     have extent : fixedBytes ≤ p.extent := by have span := h.containsHeap; change fixedBytes ≤ (buffers load.actualEntry a).extent; omega
@@ -75,6 +75,10 @@ theorem exhausted_reference {profile : Profile} {load : Load profile} {a : Invoc
     · exact plain_permitted e.leases ⟨19, by decide⟩
     · exact plain_permitted e.leases ⟨20, by decide⟩
     · exact empty_tail_permitted e.leases event tail
+  · simp only [List.length_append, order_trace_length, scan_to_length,
+      entryTrace, emptyTail, List.length_cons, List.length_nil]
+    have top := h.maximum
+    omega
   · intro r high
     have diff (j : BitVec 5) (small : j.toNat < 18) : r ≠ j := by intro q; subst r; omega
     have tOther : reg t r = reg u r := by

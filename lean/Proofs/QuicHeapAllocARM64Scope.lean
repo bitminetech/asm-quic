@@ -113,4 +113,30 @@ theorem empty_tail_permitted {p : Buffers} (leases : Leases p image.length 0) :
   · exact plain_permitted leases ⟨56, by decide⟩
   · exact plain_permitted leases ⟨57, by decide⟩
 
+theorem order_trace_length (base : Word) (count : Nat) :
+    (orderTrace base count).length = 5 * count + 2 := by
+  induction count with
+  | zero => rfl
+  | succ count ih =>
+    have eq : orderTrace base (count + 1) =
+        [plain base 8, plain base 9, plain base 10, plain base 11, plain base 12] ++
+        orderTrace base count := by
+      simp only [orderTrace, List.replicate_succ, List.flatten_cons, List.append_assoc]
+    rw [eq, List.length_append, ih]
+    simp only [List.length_cons, List.length_nil]
+    omega
+
+theorem scan_events_length (p : Buffers) (first count : Nat) :
+    (scanEvents p first count).length = 8 * count := by
+  induction count generalizing first with
+  | zero => rfl
+  | succ count ih =>
+    simp only [scanEvents, List.length_append, scanPrefix, List.length_cons, List.length_nil, ih]
+    omega
+
+theorem scan_to_length (p : Buffers) (want order : Nat) :
+    (scanTo p want order).length = 8 * (order - want) + 3 := by
+  rw [scanTo, List.length_append, scan_events_length]
+  rfl
+
 end Quic.HeapAlloc.ARM64
