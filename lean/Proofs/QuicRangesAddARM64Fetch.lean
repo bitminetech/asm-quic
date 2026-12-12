@@ -160,7 +160,8 @@ theorem unsupported_capacity_return (base cont : Word) (s : State)
     (notFour : s.mem.read64 (reg s 1 + 16) ≠ 4)
     (notSix : s.mem.read64 (reg s 1 + 16) ≠ 6) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
-      t.pc = cont ∧ reg t 0 = 2 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running := by
+      t.pc = cont ∧ reg t 0 = 2 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, 6#5 < r → reg t r = reg s r) := by
   let cap := s.mem.read64 (reg s 1 + 16)
   let loaded := (s.writeReg64 (.gpr 6) cap).advancePC
   let checked4 := (loaded.setPState (compareFlags cap 4)).advancePC
@@ -226,13 +227,18 @@ theorem unsupported_capacity_return (base cont : Word) (s : State)
   have linkStill : reg rejected 30 = cont := by
     simpa [rejected, checked6, skipped, checked4, loaded, reg, State.advancePC, State.setPC,
       State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write] using link
-  obtain ⟨t, tail, after, length, pc, status, memory, stack, final, _⟩ := exit_invalid base cont rejected image
+  obtain ⟨t, tail, after, length, pc, status, memory, stack, final, untouched⟩ := exit_invalid base cont rejected image
     running rfl (separate 352 (by decide))
     (by change base + 352 + 4 ≠ cont; rw [BitVec.add_assoc]; exact separate 356 (by decide))
     linkStill
   refine ⟨t, _, .next step0 (.next step1 (.next step2 (.next step3 (.next step4 after)))),
-    ?_, pc, status, memory, stack, final⟩
-  simp [length]
+    ?_, pc, status, memory, stack, final, ?_⟩
+  · simp [length]
+  · intro r hi
+    have h6 : r ≠ 6#5 := by bv_omega
+    rw [untouched r (by bv_omega)]
+    simp [rejected, checked6, skipped, checked4, loaded, reg, State.advancePC, State.setPC,
+      State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, h6]
 
 private theorem compareCarry (a b : Word) : (compareFlags a b).c = decide (b.toNat ≤ a.toNat) := by
   have maxA := a.isLt
