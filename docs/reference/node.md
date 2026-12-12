@@ -954,7 +954,8 @@ The `equal` statements cover the seven linked profiles. They specify reference
 byte equality, bounds, ABI and memory frames, termination, and public
 observations. [ARM64](../../lean/Expected/QuicHeapFreeARM64.lean) ·
 [x86-64](../../lean/Expected/QuicHeapFreeX86.lean) ·
-[RISC-V](../../lean/Expected/QuicHeapFreeRISCV64.lean)
+[RISC-V](../../lean/Expected/QuicHeapFreeRISCV64.lean). The linked theorems and
+replay evidence are listed in the [verification report](../formal/quic-heap-free.md).
 
 ## Function `quic_heap_room`
 
