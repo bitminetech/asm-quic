@@ -433,33 +433,39 @@ LOCAL_FUNCTION quic_der_sig_get
 9:  LEAVE   0
 END_FUNCTION quic_der_sig_get
 
-/* quic_der_int_put(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
+/* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */
 LOCAL_FUNCTION quic_der_int_put
-    ENTER   COPY_LOCALS
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     $32, %r12d
-1:  cmp     $1, %r12
-    jbe     2f
-    cmpb    $0, (%rbp)
-    jne     2f
-    inc     %rbp
-    dec     %r12
-    jmp     1b
-2:  movzbl  (%rbp), %eax
-    shr     $7, %eax
-    movb    $2, (%rbx)
-    lea     (%r12,%rax), %ecx
-    movb    %cl, 1(%rbx)
-    lea     2(%rbx), %rdi
+    UNWIND_END_PROLOGUE
+    mov     $32, %ecx
+1:  movzbl  (%rdi), %eax
+    cmp     $1, %ecx
+    je      2f
     test    %eax, %eax
-    jz      3f
-    movb    $0, (%rdi)
-    inc     %rdi
-3:  mov     %rbp, %rsi
-    mov     %r12, %rdx
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    jne     2f
+    add     $1, %rdi
+    sub     $1, %ecx
+    jmp     1b
+2:  mov     $2, %r8d
+    mov     %r8b, (%rsi)
+    mov     %ecx, %r8d
+    mov     %rsi, %r9
+    add     $2, %rsi
+    cmp     $128, %eax
+    jb      3f
+    movb    $0, (%rsi)
+    add     $1, %rsi
+    add     $1, %r8d
+3:  mov     %r8b, 1(%r9)
+    add     $2, %r8
+    mov     %r8, (%rdx)
+4:  movzbl  (%rdi), %eax
+    mov     %al, (%rsi)
+    add     $1, %rdi
+    add     $1, %rsi
+    sub     $1, %ecx
+    jne     4b
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
@@ -467,15 +473,19 @@ LOCAL_FUNCTION quic_der_sig_put
     ENTER   0
     mov     %rdi, %rbx
     mov     %rsi, %rbp
-    lea     2(%rbx), %rdi
+    mov     %rbp, %rdi
+    lea     2(%rbx), %rsi
+    lea     32(%rsp), %rdx
     call    quic_der_int_put
-    mov     %rax, %rdi
-    lea     32(%rbp), %rsi
+    mov     32(%rsp), %r12
+    lea     32(%rbp), %rdi
+    lea     2(%rbx,%r12), %rsi
+    lea     32(%rsp), %rdx
     call    quic_der_int_put
-    sub     %rbx, %rax
+    add     32(%rsp), %r12
     movb    $0x30, (%rbx)
-    lea     -2(%rax), %ecx
-    movb    %cl, 1(%rbx)
+    movb    %r12b, 1(%rbx)
+    lea     2(%r12), %rax
     LEAVE   0
 END_FUNCTION quic_der_sig_put
 

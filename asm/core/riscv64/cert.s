@@ -428,51 +428,63 @@ LOCAL_FUNCTION quic_der_sig_get
 9:  LEAVE   0
 END_FUNCTION quic_der_sig_get
 
-/* quic_der_int_put(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
+/* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */
 LOCAL_FUNCTION quic_der_int_put
-    ENTER   COPY_LOCALS
-    mv      s1, a0
-    mv      s2, a1
-    li      s3, 32
-1:  li      t0, 1
-    bgeu    t0, s3, 2f
-    lbu     t1, 0(s2)
-    bnez    t1, 2f
-    addi    s2, s2, 1
-    addi    s3, s3, -1
-    j       1b
-2:  lbu     t1, 0(s2)
-    srli    t2, t1, 7
-    li      t3, 2
-    sb      t3, 0(s1)
-    add     t4, s3, t2
-    sb      t4, 1(s1)
-    addi    a0, s1, 2
-    beqz    t2, 3f
-    sb      zero, 0(a0)
+    UNWIND_END_PROLOGUE
+    li      a3, 32
+    li      a6, 1
+1:  lbu     a4, 0(a0)
+    beq     a3, a6, 2f
+    bnez    a4, 2f
     addi    a0, a0, 1
-3:  mv      a1, s2
-    mv      a2, s3
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    addi    a3, a3, -1
+    j       1b
+2:  li      a5, 2
+    sb      a5, 0(a1)
+    mv      a5, a3
+    li      a6, 128
+    bltu    a4, a6, 3f
+    sb      zero, 2(a1)
+    addi    a5, a5, 1
+    sb      a5, 1(a1)
+    addi    a1, a1, 3
+    j       4f
+3:  sb      a5, 1(a1)
+    addi    a1, a1, 2
+4:  addi    a5, a5, 2
+    sd      a5, 0(a2)
+5:  lbu     a4, 0(a0)
+    sb      a4, 0(a1)
+    addi    a0, a0, 1
+    addi    a1, a1, 1
+    addi    a3, a3, -1
+    bnez    a3, 5b
+    li      a0, 0
+    ret
 END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
 LOCAL_FUNCTION quic_der_sig_put
-    ENTER   0
+    ENTER   16
     mv      s1, a0
     mv      s2, a1
-    addi    a0, s1, 2
+    mv      a0, s2
+    addi    a1, s1, 2
+    addi    a2, sp, FL
     call    quic_der_int_put
-    addi    a1, s2, 32
+    ld      s3, FL(sp)
+    addi    a0, s2, 32
+    addi    a1, s1, 2
+    add     a1, a1, s3
+    addi    a2, sp, FL
     call    quic_der_int_put
-    sub     t0, a0, s1
+    ld      t0, FL(sp)
+    add     t0, t0, s3
     li      t1, 0x30
     sb      t1, 0(s1)
-    addi    t2, t0, -2
-    sb      t2, 1(s1)
-    mv      a0, t0
-    LEAVE   0
+    sb      t0, 1(s1)
+    addi    a0, t0, 2
+    LEAVE   16
 END_FUNCTION quic_der_sig_put
 
 /*

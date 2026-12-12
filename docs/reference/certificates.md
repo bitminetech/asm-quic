@@ -568,7 +568,7 @@ quic_der_sig_put(dst, sig) -> length
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | at most 72 bytes |
+| `dst` | output | 72 bytes |
 | `sig` | input | 64 bytes: r then s, big endian |
 
 ### Function does

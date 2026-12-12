@@ -407,50 +407,63 @@ LOCAL_FUNCTION quic_der_sig_get
 9:  LEAVE   0
 END_FUNCTION quic_der_sig_get
 
-/* quic_der_int_put(dst, src) -> dst after a DER INTEGER of the 32-byte big-endian number at src. */
+/* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */
 LOCAL_FUNCTION quic_der_int_put
-    ENTER   COPY_LOCALS
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, #32
-1:  cmp     x21, #1
-    b.ls    2f
-    ldrb    w9, [x20]
-    cbnz    w9, 2f
-    add     x20, x20, #1
-    sub     x21, x21, #1
+    UNWIND_END_PROLOGUE
+    mov     x3, #32
+1:  ldrb    w4, [x0]
+    cmp     x3, #1
+    b.eq    2f
+    cbnz    w4, 2f
+    add     x0, x0, #1
+    sub     x3, x3, #1
     b       1b
-2:  ldrb    w9, [x20]
-    lsr     w10, w9, #7
-    mov     w11, #2
-    strb    w11, [x19]
-    add     w12, w21, w10
-    strb    w12, [x19, #1]
-    add     x0, x19, #2
-    cbz     w10, 3f
-    strb    wzr, [x0], #1
-3:  mov     x1, x20
-    mov     x2, x21
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+2:  mov     w5, #2
+    strb    w5, [x1]
+    mov     x5, x3
+    cmp     w4, #128
+    b.lo    3f
+    strb    wzr, [x1, #2]
+    add     x5, x5, #1
+    strb    w5, [x1, #1]
+    add     x1, x1, #3
+    b       4f
+3:  strb    w5, [x1, #1]
+    add     x1, x1, #2
+4:  add     x5, x5, #2
+    str     x5, [x2]
+5:  ldrb    w4, [x0]
+    strb    w4, [x1]
+    add     x0, x0, #1
+    add     x1, x1, #1
+    sub     x3, x3, #1
+    cbnz    x3, 5b
+    mov     x0, #0
+    ret
 END_FUNCTION quic_der_int_put
 
 /* quic_der_sig_put(dst, sig) -> the length of the DER SEQUENCE of r and s (64 bytes big endian at sig). */
 LOCAL_FUNCTION quic_der_sig_put
-    ENTER   0
+    ENTER   16
     mov     x19, x0
     mov     x20, x1
-    add     x0, x19, #2
+    mov     x0, x20
+    add     x1, x19, #2
+    add     x2, sp, #96
     bl      quic_der_int_put
-    add     x1, x20, #32
+    ldr     x21, [sp, #96]
+    add     x0, x20, #32
+    add     x1, x19, #2
+    add     x1, x1, x21
+    add     x2, sp, #96
     bl      quic_der_int_put
-    sub     x9, x0, x19
+    ldr     x9, [sp, #96]
+    add     x9, x9, x21
     mov     w10, #0x30
     strb    w10, [x19]
-    sub     w11, w9, #2
-    strb    w11, [x19, #1]
-    mov     x0, x9
-    LEAVE   0
+    strb    w9, [x19, #1]
+    add     x0, x9, #2
+    LEAVE   16
 END_FUNCTION quic_der_sig_put
 
 /*
