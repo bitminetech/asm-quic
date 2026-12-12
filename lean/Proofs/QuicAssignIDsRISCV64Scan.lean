@@ -127,7 +127,7 @@ theorem strideAddress {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Load
       change (execute_RTYPE (r 12) (r 5) (r 5) .ADD).run q = _
       simp only [execute_RTYPE, run_bind, lread, rread, run_pure, RETIRE_SUCCESS]
       have ea := slotAddress s.layout slot
-      rw [BitVec.add_comm (BitVec.ofNat 64 slot * 352)] 
+      rw [BitVec.add_comm (BitVec.ofNat 64 slot * 352)]
       rw [ea]
       rfl
   exact append wa wt
