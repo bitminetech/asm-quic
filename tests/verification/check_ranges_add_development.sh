@@ -18,8 +18,15 @@ case "$isa" in
     cache=put24-arm64-f237434
     profiles=(linux windows macos)
     target_modules=()
-    proofs=(QuicRangesAddARM64Bytes QuicRangesAddARM64Fetch)
-    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack ARM64.readWord_machine ARM64.requestAt_machine ARM64.entryAt_machine ARM64.count_machine ARM64.active_machine ARM64.write64_machine ARM64.write8_machine ARM64.final_stores_bytes ARM64.finalize_success ARM64.code_apart_of_loans ARM64.finalize_in_loan ARM64.append_without_shift ARM64.append_from_scan_end)
+    proofs=(
+      QuicRangesAddBaseline
+      QuicRangesAddARM64Bytes QuicRangesAddARM64Admission QuicRangesAddARM64Fetch
+      QuicRangesAddARM64Append QuicRangesAddARM64FullAck QuicRangesAddARM64Insert
+      QuicRangesAddARM64Invalid QuicRangesAddARM64Loss QuicRangesAddARM64Overlap
+      QuicRangesAddARM64Run QuicRangesAddARM64Permissions QuicRangesAddARM64Alignment
+      QuicRangesAddARM64PublicBytes QuicRangesAddARM64Public
+    )
+    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack ARM64.readWord_machine ARM64.requestAt_machine ARM64.entryAt_machine ARM64.count_machine ARM64.active_machine ARM64.write64_machine ARM64.write8_machine ARM64.final_stores_bytes ARM64.finalize_success ARM64.code_apart_of_loans ARM64.finalize_in_loan ARM64.append_without_shift ARM64.append_from_scan_end ARM64.registered_execution ARM64.registered_trace_safe ARM64.registered_public_reads ARM64.registered_paired ARM64.linux_equal ARM64.windows_equal ARM64.macos_equal)
     ;;
   x86_64)
     suffix=X86_64
@@ -163,5 +170,15 @@ for line in lines:
         if axioms - allowed:
             raise SystemExit(line)
 PYTHON
+if [[ "$isa" == arm64 ]]; then
+  checker="$trusted/$cache/verifier/tests/runner/lean/CheckScoped.lean"
+  cmp "$repo/tests/runner/lean/CheckScoped.lean" "$checker"
+  for registration in linux:Linux windows:Windows macos:Macos; do
+    lean --trust=0 -s 262144 --run "$checker" \
+      Proofs.QuicRangesAddARM64Public Expected.QuicRangesAddARM64 \
+      "Quic.RangesAdd.ARM64.${registration%:*}_equal" \
+      "Quic.RangesAdd.ARM64.${registration#*:}Expected"
+  done
+fi
 leanchecker --fresh Audit
-printf 'PASS fresh kernel replay of expected definitions and development lemmas\n'
+printf 'PASS fresh kernel replay of expected definitions and candidate proofs\n'
