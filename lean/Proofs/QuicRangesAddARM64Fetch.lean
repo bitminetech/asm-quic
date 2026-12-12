@@ -1332,4 +1332,89 @@ theorem enter_scan (base cont : Word) (s : State)
     rw [withCapHeader, withCountArg]
     rfl
 
+/-- A legal request with room and all existing ranges earlier appends directly. -/
+theorem append_from_entry (base cont : Word) (s : State) (loan : Region) (n : Nat)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (headerRead : s.mem.canRead (reg s 0) 1 = true)
+    (startRead : s.mem.canRead (reg s 1) 8 = true) (stopRead : s.mem.canRead (reg s 1 + 8) 8 = true)
+    (capRead : s.mem.canRead (reg s 1 + 16) 8 = true)
+    (supported : s.mem.read64 (reg s 1 + 16) = 4 ∨ s.mem.read64 (reg s 1 + 16) = 6)
+    (ordered : ¬ s.mem.read64 (reg s 1 + 8) < s.mem.read64 (reg s 1))
+    (count : (s.mem.read8 (reg s 0)).zeroExtend 64 = BitVec.ofNat 64 n)
+    (room : BitVec.ofNat 64 n < s.mem.read64 (reg s 1 + 16))
+    (earlier : ∀ i < n, let ptr := prefixPointer i (reg s 0 + 8)
+      ptr ≠ reg s 0 + 8 + BitVec.ofNat 64 (16 * n) ∧
+      s.mem.canRead (ptr + 8) 8 = true ∧ s.mem.read64 (ptr + 8) < s.mem.read64 (reg s 1))
+    (link : reg s 30 = cont)
+    (loanValid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
+    (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
+    (writable : regionAllows s.mem.canWrite loan)
+    (offsetFits : 8 + 16 * n + 16 ≤ loan.size)
+    (header : reg s 0 = loan.base) :
+    let start := loan.base.toNat + (8 + 16 * n)
+    ∃ t trace, Chain (transition base cont) s trace t ∧
+      trace.length = (if s.mem.read64 (reg s 1 + 16) = 4 then 12 else 14) + 7 * n + 13 ∧
+      t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
+      memoryBytes t.mem = fun a => if a = loan.base.toNat then
+        UInt8.ofBitVec ((BitVec.ofNat 64 n + 1).extractLsb' 0 8)
+        else if start ≤ a ∧ a < start + 8 then
+          (EthLib.Base.ByteOrder.toLE 8 (s.mem.read64 (reg s 1)).toNat).getD (a-start) 0
+        else if start + 8 ≤ a ∧ a < start + 16 then
+          (EthLib.Base.ByteOrder.toLE 8 (s.mem.read64 (reg s 1 + 8)).toNat).getD (a-start-8) 0
+        else memoryBytes s.mem a := by
+  have countFits : ¬ s.mem.read64 (reg s 1 + 16) < (s.mem.read8 (reg s 0)).zeroExtend 64 := by
+    rw [count]
+    bv_omega
+  obtain ⟨scan, front, enter, frontLength, scanPC, scanMem, scanSP, scanRun,
+    argStart, argStop, scanCount, cursor, upper, cap, regs, _⟩ :=
+    enter_scan base cont s image running pc separate headerRead startRead stopRead capRead
+      supported countFits ordered
+  have scaled : BitVec.ofNat 64 n <<< (4 : Nat) = BitVec.ofNat 64 (16 * n) := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_shiftLeft]
+    simp [Nat.shiftLeft_eq, Nat.mul_comm 16]
+  rw [count] at scanCount
+  rw [count, scaled] at upper
+  have stepsEarlier (i : Nat) (hi : i < n) :
+      let p := prefixPointer i (reg scan 4)
+      p ≠ reg scan 5 ∧ scan.mem.canRead (p + 8) 8 = true ∧ scan.mem.read64 (p + 8) < reg scan 1 := by
+    rw [cursor, upper, scanMem, argStart]
+    exact earlier i hi
+  obtain ⟨last, middle, skip, middleLength, lastPC, lastMem, lastSP, lastRun, lastPtr, lastRegs, _⟩ :=
+    scan_skip_prefix base cont n scan (scanMem.symm ▸ image) scanRun scanPC
+      (disjoint_sites separate _ (by decide)) stepsEarlier
+  have same (r : BitVec 5) (h4 : r ≠ 4#5) (h8 : r ≠ 8#5) : reg last r = reg scan r :=
+    lastRegs r h4 h8
+  have lastHeader : reg last 0 = loan.base :=
+    (same _ (by decide) (by decide)).trans ((regs _ (Or.inl rfl)).trans header)
+  have lastLink : reg last 30 = cont :=
+    (same _ (by decide) (by decide)).trans ((regs _ (Or.inr (by decide))).trans link)
+  have slot : reg last 4 = loan.base + BitVec.ofNat 64 (8 + 16 * n) := by
+    rw [lastPtr, cursor, header, BitVec.add_assoc, BitVec.ofNat_add]
+    rfl
+  have atEnd : reg last 4 = reg last 5 := by
+    rw [lastPtr, cursor, same 5 (by decide) (by decide), upper]
+  have lastRoom : reg last 3 ≠ reg last 6 := by
+    rw [same 3 (by decide) (by decide), same 6 (by decide) (by decide), scanCount, cap]
+    bv_omega
+  have lastMemory := lastMem.trans scanMem
+  obtain ⟨t, tail, append, tailLength, exit, ok, sp, live, exitRegs, finalMem⟩ :=
+    append_from_scan_end base cont last loan (8 + 16 * n) lastRun (lastPC.trans scanPC)
+      separate lastLink (lastMemory.symm ▸ image) loanValid codeValid apart
+      (lastMemory.symm ▸ writable) (by omega) offsetFits lastHeader slot lastRoom atEnd
+  refine ⟨t, (front ++ middle) ++ tail, chain_append (chain_append enter skip) append,
+    ?_, exit, ok, sp.trans (lastSP.trans scanSP), live, ?_, ?_⟩
+  · rw [List.length_append, List.length_append, frontLength, middleLength, tailLength]
+  · intro r hi
+    change 8 < r.toNat at hi
+    have different : r ≠ 0 ∧ r ≠ 3#5 ∧ r ≠ 6#5 ∧ r ≠ 4#5 ∧ r ≠ 8#5 ∧ 6#5 < r := by
+      bv_omega
+    exact (exitRegs r different.1 different.2.1 different.2.2.1).trans
+      ((same r different.2.2.2.1 different.2.2.2.2.1).trans
+        (regs r (Or.inr different.2.2.2.2.2)))
+  · rwa [same 3 (by decide) (by decide), same 1 (by decide) (by decide),
+      same 2 (by decide) (by decide), scanCount, argStart, argStop, lastMemory] at finalMem
+
 end Quic.RangesAdd.ARM64
