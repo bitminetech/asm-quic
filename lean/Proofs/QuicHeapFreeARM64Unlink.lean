@@ -122,4 +122,82 @@ theorem advance_store32 {p : Buffers} {s : State} {d value : Nat} {i : Fin words
     store32_bytes scope fit word, (Preserved.memory _ _).trans (Preserved.advance _)⟩
   exact obs ▸ one i scope.image live pc eval
 
+theorem link_bound {p : Buffers} {m : Bytes} (heap : Heap m p.extent)
+    {order : Nat} {n : Option Nat} (member : ∀ x, n = some x → x ∈ heap.freeList order) :
+    link n < 2^64 := by
+  cases n with
+  | none => decide
+  | some x =>
+    have block := (heap.listed order).2.2 x (member x rfl)
+    have bounds := (heap.headers _ block).2.2.2.1
+    have size := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mpr heap.maximum
+    change x < 2^64
+    have pos := Quic.HeapFree.blockBytes_pos order
+    simp only [Quic.HeapAlloc.blockBytes] at pos
+    simp only [Quic.HeapAlloc.blockBytes] at bounds
+    omega
+
+theorem link_sentinel {p : Buffers} {m : Bytes} (heap : Heap m p.extent)
+    {order : Nat} {n : Option Nat} (member : ∀ x, n = some x → x ∈ heap.freeList order) :
+    BitVec.ofNat 64 (link n) = 0xffffffffffffffff#64 ↔ n = none := by
+  have bound := link_bound heap member
+  cases n with
+  | none => decide
+  | some x =>
+    have block := (heap.listed order).2.2 x (member x rfl)
+    have bounds := (heap.headers _ block).2.2.2.1
+    have size := (Nat.pow_lt_pow_iff_right (by decide : 1 < 2)).mpr heap.maximum
+    change x < 2^64 at bound
+    constructor
+    · intro eq
+      have eqNat := congrArg BitVec.toNat eq
+      change (BitVec.ofNat 64 x).toNat = 0xffffffffffffffff at eqNat
+      rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound] at eqNat
+      simp only [Quic.HeapAlloc.blockBytes] at bounds
+      have pos := Quic.HeapFree.blockBytes_pos order
+      simp only [Quic.HeapAlloc.blockBytes] at pos
+      omega
+    · intro eq
+      cases eq
+
+/-- Run either of the two sentinel tests in the unlink sequence with live code fetches. -/
+theorem unlink_gate {p : Buffers} {s : State} {site target : Nat} {r : BitVec 5}
+    (scope : RAM p s.mem) (live : s.status = .Running) (pc : s.pc = pcAt p.entry site)
+    (sites : (site = 30 ∧ target = 35 ∧ r = 2) ∨ (site = 36 ∧ target = 40 ∧ r = 1)) :
+    let dest := if reg s r = 0xffffffffffffffff#64 then target else site + 2
+    ∃ t, Steps p.entry [plain p site, plain p (site+1)] s t ∧
+      t.pc = pcAt p.entry dest ∧ t.mem = s.mem ∧ (∀ q, reg t q = reg s q) ∧ Preserved s t := by
+  dsimp only
+  let flags := (AddWithCarry64 (reg s r) 1 false).2
+  let u := (s.setPState flags).advancePC
+  let dest := if reg s r = 0xffffffffffffffff#64 then target else site + 2
+  let t := u.setPC (pcAt p.entry dest)
+  have pcU : u.pc = pcAt p.entry (site+1) := pc_next pc
+  have bounds : site < words.length ∧ site+1 < words.length := by
+    rcases sites with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;> decide
+  have a : run p.entry site s = u := by
+    rcases sites with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · exact effect30 _ _
+    · exact effect36 _ _
+  have b : run p.entry (site+1) u = t := by
+    have jump (delta : Nat) (off : site+1+delta = target)
+        (eval : run p.entry (site+1) u = branchOn u .EQ (BitVec.ofNat 64 (4*delta))) :
+        run p.entry (site+1) u = t := by
+      rw [eval, sentinel_branch _ _ _ rfl]
+      by_cases yes : reg s r = 0xffffffffffffffff#64
+      · rw [if_pos yes, pcU, pc_plus, off]
+        simp [t, dest, yes]
+      · rw [if_neg yes]
+        change u.setPC (u.pc + 4) = _
+        rw [pcU, show pcAt p.entry (site+1) + (4 : Word) = pcAt p.entry (site+1+1) from pc_plus p.entry (site+1) 1]
+        simp [t, dest, yes, Nat.add_assoc]
+    rcases sites with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · exact jump 4 rfl (effect31 _ _)
+    · exact jump 3 rfl (effect37 _ _)
+  have trace := steps_append (one (s := s) ⟨site, bounds.1⟩ scope.image live pc a)
+    (one (s := u) ⟨site+1, bounds.2⟩ scope.image live pcU b)
+  refine ⟨t, ?_, rfl, rfl, fun _ => rfl, ?_⟩
+  · rcases sites with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;> exact trace
+  exact (Preserved.flags _ _).trans <| (Preserved.advance _).trans <| Preserved.setPC _ _
+
 end Quic.HeapFree.ARM64
