@@ -215,4 +215,541 @@ private theorem configRoom {base : Address} {s : Cpu}
   refine ⟨trace, t, path, len, ?_, regs, mem, running, state⟩
   simpa only [cmpBelow, decide_eq_true_eq] using pos
 
+private structure Checked (base : Address) (s : Cpu) (passed : Prop)
+    (out : Nat) (limit : Nat) (expected : Regs) where
+  trace : List Observation
+  state : Cpu
+  fetched : BeforeReturn base s trace state
+  bounded : trace.length ≤ limit
+  pcPass : passed → state.rip = base + BitVec.ofNat 64 out
+  pcFail : ¬passed → state.rip = base + 362
+  memory : state.mem = s.mem
+  running : state.ms = none
+  registers : passed → state.regs = expected
+  saved : nonvolatile state = nonvolatile s
+  stack : state.regs.rsp = s.regs.rsp
+  ambientState : ambient state = ambient s
+
+private theorem checkedCompare {base : Address} {s : Cpu} (off out : Nat)
+    (left right : Operand) (cmpLen : Nat) (cc : Cc) (disp : Address) (len : Nat)
+    (code : memoryImage base s.mem = x86Image) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 off) (a b : Address)
+    (effect : step ⟨.bin .cmp .q left right, cmpLen⟩ s =
+      (s.setFlags (Flags.sub .q a b s.flags)).setRip (s.rip + BitVec.ofNat 64 cmpLen))
+    (fall : off + cmpLen + len = out)
+    (jump : BitVec.ofNat 64 out + disp = 362)
+    (target : canonical (base + 362) = true)
+    (inBounds : off < 2^64 ∧ off + cmpLen < 2^64)
+    (decCmp : decode (x86Image.drop off) = some ⟨.bin .cmp .q left right,cmpLen⟩)
+    (decBranch : decode (x86Image.drop (off + cmpLen)) = some ⟨.jcc cc disp,len⟩)
+    (passed : Prop) (correct : Cc.eval cc (Flags.sub .q a b s.flags) = false ↔ passed) :
+    Nonempty (Checked base s passed out 2 s.regs) := by
+  obtain ⟨tr, t, path, length, position, regs, memory, running, state⟩ :=
+    cmpGuard off out 362 left right cmpLen cc disp len
+      code live pc a b effect fall jump target inBounds decCmp decBranch
+  refine ⟨⟨tr, t, path, by omega, ?_, ?_, memory, running, fun _ => regs, ?_, ?_, state⟩⟩
+  · intro yes
+    rw [position, correct.mpr yes]
+    rfl
+  · intro no
+    have yes : Cc.eval cc (Flags.sub .q a b s.flags) = true := by
+      cases h : Cc.eval cc (Flags.sub .q a b s.flags)
+      · exact (no (correct.mp h)).elim
+      · rfl
+    rw [position, yes]
+    rfl
+  · simp [nonvolatile, regs]
+  · rw [regs]
+
+private theorem checkedTest {base : Address} {s : Cpu} (off out : Nat)
+    (left right : GPR) (cmpLen : Nat) (cc : Cc) (disp : Address) (len : Nat)
+    (code : memoryImage base s.mem = x86Image) (live : s.ms = none)
+    (pc : s.rip = base + BitVec.ofNat 64 off)
+    (fall : off + cmpLen + len = out) (jump : BitVec.ofNat 64 out + disp = 362)
+    (target : canonical (base + 362) = true) (inBounds : off < 2^64 ∧ off + cmpLen < 2^64)
+    (decCmp : decode (x86Image.drop off) = some ⟨.bin .test .q (.reg left) (.reg right),cmpLen⟩)
+    (decBranch : decode (x86Image.drop (off + cmpLen)) = some ⟨.jcc cc disp,len⟩)
+    (passed : Prop) (correct : Cc.eval cc (Flags.logic .q
+        (s.regs.get left &&& s.regs.get right) s.undefBit.1 s.flags) = false ↔ passed) :
+    Nonempty (Checked base s passed out 2 s.regs) := by
+  obtain ⟨tr, t, path, length, position, regs, memory, running, state⟩ :=
+    testGuard off out 362 left right cmpLen cc disp len
+      code live pc fall jump target inBounds decCmp decBranch
+  refine ⟨⟨tr, t, path, by omega, ?_, ?_, memory, running, fun _ => regs, ?_, ?_, state⟩⟩
+  · intro yes
+    rw [position, correct.mpr yes]
+    rfl
+  · intro no
+    have fails : Cc.eval cc (Flags.logic .q (s.regs.get left &&& s.regs.get right)
+        s.undefBit.1 s.flags) ≠ false := fun e => no (correct.mp e)
+    have yes : Cc.eval cc (Flags.logic .q (s.regs.get left &&& s.regs.get right)
+        s.undefBit.1 s.flags) = true := by
+      cases h : Cc.eval cc (Flags.logic .q (s.regs.get left &&& s.regs.get right) s.undefBit.1 s.flags)
+      · exact (fails h).elim
+      · rfl
+    rw [position, yes]
+    rfl
+  · simp [nonvolatile, regs]
+  · rw [regs]
+
+private theorem Checked.next {base : Address} {s : Cpu} {first second : Prop}
+    {middle out fuel extra : Nat} {regs result : Regs}
+    (before : Checked base s first middle fuel regs)
+    (remaining : first → Nonempty (Checked base before.state second out extra result)) :
+    Nonempty (Checked base s (first ∧ second) out (fuel + extra) result) := by
+  by_cases yes : first
+  · obtain ⟨after⟩ := remaining yes
+    refine ⟨⟨before.trace ++ after.trace, after.state, before.fetched.join after.fetched,
+      ?_, fun h => after.pcPass h.2, fun h => after.pcFail (fun h' => h ⟨yes, h'⟩),
+      after.memory.trans before.memory, after.running, fun h => after.registers h.2,
+      after.saved.trans before.saved, after.stack.trans before.stack,
+      after.ambientState.trans before.ambientState⟩⟩
+    rw [List.length_append]
+    exact Nat.add_le_add before.bounded after.bounded
+  · exact ⟨⟨before.trace, before.state, before.fetched, by have := before.bounded; omega,
+      fun h => (yes h.1).elim, fun _ => before.pcFail yes, before.memory, before.running,
+      fun h => (yes h.1).elim, before.saved, before.stack, before.ambientState⟩⟩
+
+private def Checked.cast {base : Address} {s : Cpu} {p q : Prop}
+    {off limit : Nat} {regs other : Regs} (r : Checked base s p off limit regs)
+    (condition : p ↔ q) (written : regs = other) :
+    Checked base s q off limit other :=
+  ⟨r.trace, r.state, r.fetched, r.bounded, fun h => r.pcPass (condition.mpr h),
+    fun h => r.pcFail (fun h' => h (condition.mp h')), r.memory, r.running,
+    fun h => (r.registers (condition.mpr h)).trans written, r.saved, r.stack, r.ambientState⟩
+
+private theorem Checked.load {base : Address} {s : Cpu} {passed : Prop} {off fuel : Nat} {regs : Regs}
+    (r : Checked base s passed off fuel regs) (code : memoryImage base s.mem = x86Image)
+    (dst : GPR) (len : Nat) (field : Address) (allowed : dst = .rax ∨ dst = .r8 ∨ dst = .r9 ∨ dst = .r10)
+    (fits : off < 2^64)
+    (decoded : decode (x86Image.drop off) =
+      some ⟨.mov .q (.reg dst) (.mem {base := some .rdi, disp := field}),len⟩) :
+    Nonempty (Checked base s passed (off+len) (fuel+1)
+      (regs.set dst (s.mem.readSize .q (regs.rdi + field)))) := by
+  have result := r.next (second := True) (out := off + len) (extra := 1)
+    (result := regs.set dst (s.mem.readSize .q (regs.rdi + field))) (fun yes => by
+      have current := r.registers yes
+      obtain ⟨trace, t, path, bound, pc, memory, live, reg, state⟩ :=
+        loadConfig off len dst field (r.memory ▸ code) r.running (r.pcPass yes) fits decoded
+      have updated : t.regs = regs.set dst (s.mem.readSize .q (regs.rdi + field)) := by
+        rw [reg, current, r.memory]
+      refine ⟨⟨trace, t, path, by omega, fun _ => pc, fun no => (no trivial).elim,
+        memory, live, fun _ => updated, ?_, ?_, state⟩⟩
+      · rcases allowed with h | h | h | h <;> subst dst <;> simp [nonvolatile, reg, Regs.set]
+      · rcases allowed with h | h | h | h <;> subst dst <;> simp [reg, Regs.set])
+  obtain ⟨success⟩ := result
+  exact ⟨success.cast (by simp) rfl⟩
+
+private theorem Checked.bound {base : Address} {s : Cpu} {passed : Prop} {off fuel : Nat} {regs : Regs}
+    (r : Checked base s passed off fuel regs) (code : memoryImage base s.mem = x86Image)
+    (value : Address) (fits : off < 2^64)
+    (decoded : decode (x86Image.drop off) = some ⟨.mov .q (.reg .r11) (.imm value),10⟩) :
+    Nonempty (Checked base s passed (off+10) (fuel+1) (regs.set .r11 value)) := by
+  obtain ⟨closed⟩ := r.next (second := True) (out := off + 10) (extra := 1)
+    (result := regs.set .r11 value) (fun yes => by
+      have current := r.registers yes
+      obtain ⟨trace, t, path, len, pc, memory, live, reg, state⟩ :=
+        setBound off value (r.memory ▸ code) r.running (r.pcPass yes) fits decoded
+      refine ⟨⟨trace, t, path, by omega, fun _ => pc, fun no => (no trivial).elim,
+        memory, live, fun _ => by rw [reg, current], ?_, ?_, state⟩⟩
+      · simp [nonvolatile, reg, Regs.set]
+      · simp [reg, Regs.set])
+  exact ⟨closed.cast (by simp) rfl⟩
+
+private theorem Checked.heapMask {base : Address} {s : Cpu} {passed : Prop} {fuel : Nat}
+    {regs : Regs} (r : Checked base s passed 159 fuel regs)
+    (code : memoryImage base s.mem = x86Image) :
+    Nonempty (Checked base s passed 163 (fuel+1) (regs.set .rax (regs.r10 - 1))) := by
+  obtain ⟨closed⟩ := r.next (second := True) (out := 163) (extra := 1)
+    (result := regs.set .rax (regs.r10 - 1)) (fun yes => by
+      have current := r.registers yes
+      obtain ⟨trace, t, path, len, pc, memory, live, reg, state⟩ :=
+        prepareHeapMask (r.memory ▸ code) r.running (r.pcPass yes)
+      refine ⟨⟨trace, t, path, by omega, fun _ => pc, fun no => (no trivial).elim,
+        memory, live, fun _ => by rw [reg, current], ?_, ?_, state⟩⟩
+      · simp [nonvolatile, reg, Regs.set]
+      · simp [reg, Regs.set])
+  exact ⟨closed.cast (by simp) rfl⟩
+
+private theorem Checked.compare {base : Address} {s : Cpu} {passed : Prop} {off fuel : Nat}
+    {regs : Regs} (r : Checked base s passed off fuel regs)
+    (code : memoryImage base s.mem = x86Image) (target : canonical (base + 362) = true)
+    (out : Nat) (left right : Operand) (cmpLen : Nat) (cc : Cc) (disp : Address) (len : Nat)
+    (a b : Address) (passes : Prop)
+    (effect : ∀ q : Cpu, q.ms = none → q.regs = regs → q.mem = s.mem →
+      step ⟨.bin .cmp .q left right, cmpLen⟩ q =
+        (q.setFlags (Flags.sub .q a b q.flags)).setRip (q.rip + BitVec.ofNat 64 cmpLen))
+    (correct : ∀ f, Cc.eval cc (Flags.sub .q a b f) = false ↔ passes)
+    (fall : off + cmpLen + len = out) (jump : BitVec.ofNat 64 out + disp = 362)
+    (inBounds : off < 2^64 ∧ off + cmpLen < 2^64)
+    (decCmp : decode (x86Image.drop off) = some ⟨.bin .cmp .q left right,cmpLen⟩)
+    (decBranch : decode (x86Image.drop (off + cmpLen)) = some ⟨.jcc cc disp,len⟩) :
+    Nonempty (Checked base s (passed ∧ passes) out (fuel + 2) regs) := by
+  apply r.next
+  intro yes
+  have registers := r.registers yes
+  obtain ⟨next⟩ := checkedCompare off out left right cmpLen cc disp len
+    (r.memory ▸ code) r.running (r.pcPass yes) a b (effect _ r.running registers r.memory)
+    fall jump target inBounds decCmp decBranch passes (correct _)
+  exact ⟨next.cast Iff.rfl registers⟩
+
+private theorem Checked.test {base : Address} {s : Cpu} {passed : Prop} {off fuel : Nat}
+    {regs : Regs} (r : Checked base s passed off fuel regs)
+    (code : memoryImage base s.mem = x86Image) (target : canonical (base + 362) = true)
+    (out : Nat) (left right : GPR) (cmpLen : Nat) (cc : Cc) (disp : Address) (len : Nat)
+    (passes : Prop)
+    (correct : ∀ u f, Cc.eval cc (Flags.logic .q (regs.get left &&& regs.get right) u f) = false ↔ passes)
+    (fall : off + cmpLen + len = out) (jump : BitVec.ofNat 64 out + disp = 362)
+    (inBounds : off < 2^64 ∧ off + cmpLen < 2^64)
+    (decCmp : decode (x86Image.drop off) = some ⟨.bin .test .q (.reg left) (.reg right),cmpLen⟩)
+    (decBranch : decode (x86Image.drop (off + cmpLen)) = some ⟨.jcc cc disp,len⟩) :
+    Nonempty (Checked base s (passed ∧ passes) out (fuel + 2) regs) := by
+  apply r.next
+  intro yes
+  have registers := r.registers yes
+  obtain ⟨next⟩ := checkedTest off out left right cmpLen cc disp len
+    (r.memory ▸ code) r.running (r.pcPass yes) fall jump target inBounds decCmp decBranch passes
+    (by rw [registers]; apply correct)
+  exact ⟨next.cast Iff.rfl registers⟩
+
+private theorem configLength {base : Address} {s : Cpu}
+    (code : memoryImage base s.mem = x86Image) (live : s.ms = none) (pc : s.rip = base + 27)
+    (target : canonical (base + 362) = true) :
+    Nonempty (Checked base s (192 ≤ (s.mem.readSize .q s.regs.rdi).toNat) 40 2 s.regs) := by
+  obtain ⟨trace, t, path, len, pos, regs, mem, running, state⟩ := configRoom code live pc target
+  refine ⟨⟨trace, t, path, by omega, ?_, ?_, mem, running, fun _ => regs, ?_, ?_, state⟩⟩
+  · intro yes
+    rw [pos, if_neg (Nat.not_lt.mpr yes)]
+  · intro no
+    rw [pos, if_pos (Nat.lt_of_not_ge no)]
+    rfl
+  · simp [nonvolatile, regs]
+  · rw [regs]
+
+private theorem keyTypeGuard {base : Address} {s : Cpu}
+    (code : memoryImage base s.mem = x86Image) (live : s.ms = none)
+    (pc : s.rip = base + 55) (accept : canonical (base + 71) = true)
+    (reject : canonical (base + 362) = true) :
+    Nonempty (Checked base s (s.regs.rax = 1 ∨ s.regs.rax = 2) 71 4 s.regs) := by
+  have effect : ∀ value length,
+      step ⟨.bin .cmp .q (.reg .rax) (.imm value), length⟩ s =
+        (s.setFlags (Flags.sub .q s.regs.rax value s.flags)).setRip
+          (s.rip + BitVec.ofNat 64 length) := by
+    intro value length
+    rw [regCmp s .rax (.imm value) length live (by rfl), readImmQ]
+    rfl
+  obtain ⟨trace, t, path, len, pos, regs, mem, running, ambientState⟩ :=
+    cmpGuard 55 61 71 (.reg .rax) (.imm 1) 4 .e 10 2 code live pc
+      s.regs.rax 1 (effect 1 4) (by decide) (by decide) accept (by decide)
+      (by decide +kernel) (by decide +kernel)
+  have position : t.rip = base + BitVec.ofNat 64 (if s.regs.rax = 1 then 71 else 61) := by
+    simpa only [cmpEqual, decide_eq_true_eq] using pos
+  by_cases one : s.regs.rax = 1
+  · rw [if_pos one] at position
+    exact ⟨⟨trace, t, path, by omega, fun _ => position,
+      fun notOne => (notOne (Or.inl one)).elim, mem, running, fun _ => regs,
+      by simp [nonvolatile, regs], by rw [regs], ambientState⟩⟩
+  · rw [if_neg one] at position
+    have effectTwo : step ⟨.bin .cmp .q (.reg .rax) (.imm 2),4⟩ t =
+        (t.setFlags (Flags.sub .q s.regs.rax 2 t.flags)).setRip (t.rip + 4) := by
+      rw [regCmp t .rax (.imm 2) 4 running (by decide), readImmQ, regs]
+      rfl
+    obtain ⟨tail⟩ := checkedCompare 61 71 (.reg .rax) (.imm 2) 4 .ne 291 6
+      (mem ▸ code) running position s.regs.rax 2 effectTwo (by decide) (by decide) reject
+      (by decide) (by decide +kernel) (by decide +kernel) (s.regs.rax = 2)
+      (by simp [cmpNotEqual])
+    refine ⟨⟨trace ++ tail.trace, tail.state, path.join tail.fetched, ?_, ?_, ?_,
+      tail.memory.trans mem, tail.running, ?_,
+      tail.saved.trans (by simp [nonvolatile, regs]), tail.stack.trans (by rw [regs]),
+      tail.ambientState.trans ambientState⟩⟩
+    · rw [List.length_append]
+      have := tail.bounded
+      omega
+    · exact fun h => tail.pcPass (h.resolve_left one)
+    · exact fun h => tail.pcFail (fun h' => h (Or.inr h'))
+    · exact fun h => (tail.registers (h.resolve_left one)).trans regs
+
+private theorem Checked.keyType {base : Address} {s : Cpu} {passed : Prop} {fuel : Nat} {regs : Regs}
+    (r : Checked base s passed 55 fuel regs) (code : memoryImage base s.mem = x86Image)
+    (accept : canonical (base + 71) = true) (reject : canonical (base + 362) = true) :
+    Nonempty (Checked base s (passed ∧ (regs.rax = 1 ∨ regs.rax = 2)) 71 (fuel + 4) regs) := by
+  apply r.next
+  intro yes
+  have registers := r.registers yes
+  obtain ⟨keyCheck⟩ := keyTypeGuard (r.memory ▸ code) r.running (r.pcPass yes) accept reject
+  exact ⟨keyCheck.cast (by rw [registers]) registers⟩
+
+/-- Run the linked configuration checks, reaching arithmetic precisely for a valid configuration. -/
+theorem validateConfig {base : Address} {s : Cpu}
+    (code : memoryImage base s.mem = x86Image) (live : s.ms = none) (pc : s.rip = base + 27)
+    (keyTarget : canonical (base + 71) = true) (reject : canonical (base + 362) = true) :
+    let c := config (byteAt s s.regs.rdi)
+    ∃ trace t, BeforeReturn base s trace t ∧ trace.length ≤ 55 ∧
+      (valid c → t.rip = base + 300) ∧ (¬ valid c → t.rip = base + 362) ∧
+      t.mem = s.mem ∧ t.ms = none ∧ nonvolatile t = nonvolatile s ∧
+      t.regs.rsp = s.regs.rsp ∧ ambient t = ambient s ∧
+      (valid c → t.regs.rsi = s.regs.rsi ∧ t.regs.r8.toNat = c.connections ∧
+        t.regs.r9.toNat = c.streams ∧ t.regs.r10.toNat = c.heapBytes) := by
+  intro c
+  let word (off : Nat) := s.mem.readSize .q (s.regs.rdi + BitVec.ofNat 64 off)
+  have zero : s.regs.rdi + BitVec.ofNat 64 0 = s.regs.rdi := BitVec.add_zero _
+  have wordAt (off : Nat) : readWord (byteAt s s.regs.rdi) off = (word off).toNat :=
+    readWord_at s s.regs.rdi off
+  have asNat (x : Address) (n : Nat) (small : n < 2^64) :
+      x = BitVec.ofNat 64 n ↔ x.toNat = n := by
+    rw [← BitVec.toNat_inj, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+  have zeroWord (x : Address) : x = 0 ↔ x.toNat = 0 := asNat x 0 (by decide)
+  obtain ⟨sizeCheck⟩ := configLength code live pc reject
+  obtain ⟨versionCheck⟩ := sizeCheck.compare code reject 51 (.mem {base := some .rdi, disp := 8}) (.imm 1)
+    5 .ne 311 6 (word 8) 1 (word 8 = 1)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 8 (.imm 1) 5 running (by decide), readImmQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotEqual, decide_eq_false_iff_not]
+      exact Classical.not_not)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨keyLoaded⟩ := versionCheck.load code .rax 4 16 (by simp)
+    (by decide) (by decide +kernel)
+  obtain ⟨keyCheck⟩ := keyLoaded.keyType code keyTarget reject
+  obtain ⟨connectionsLoaded⟩ := keyCheck.load code .r8 4 56 (by simp)
+    (by decide) (by decide +kernel)
+  obtain ⟨connectionsPositive⟩ := connectionsLoaded.test code reject 84 .r8 .r8 3 .e 278 6
+    (0 < (word 56).toNat) (by
+      intro undef flags
+      simp only [testEqual, decide_eq_false_iff_not, Regs.get, Regs.set]
+      rw [BitVec.and_self, zeroWord]; change ¬ (word 56).toNat = 0 ↔ _; omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨connectionsBounded⟩ := connectionsPositive.compare code reject 97 (.reg .r8) (.imm 65536)
+    7 .ae 265 6 (word 56) 65536 ((word 56).toNat < 65536)
+    (by
+      intro q running regs mem
+      rw [regCmp q .r8 (.imm 65536) 7 running (by decide), readImmQ, regs]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(65536 ≤ (word 56).toNat) ↔ ((word 56).toNat < 65536); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨streamsLoaded⟩ := connectionsBounded.load code .r9 4 64 (by simp)
+    (by decide) (by decide +kernel)
+  obtain ⟨streamsPositive⟩ := streamsLoaded.test code reject 110 .r9 .r9 3 .e 252 6
+    (0 < (word 64).toNat) (by
+      intro undef flags
+      simp only [testEqual, decide_eq_false_iff_not, Regs.get, Regs.set]
+      rw [BitVec.and_self, zeroWord]; change ¬ (word 64).toNat = 0 ↔ _; omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨streamsBounded⟩ := streamsPositive.compare code reject 123 (.reg .r9) (.imm 1048576)
+    7 .a 239 6 (word 64) 1048576 ((word 64).toNat ≤ 1048576)
+    (by
+      intro q running regs mem
+      rw [regCmp q .r9 (.imm 1048576) 7 running (by decide), readImmQ, regs]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpAbove, decide_eq_false_iff_not]
+      change ¬(1048576 < (word 64).toNat) ↔ ((word 64).toNat ≤ 1048576); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨heapLoaded⟩ := streamsBounded.load code .r10 4 72 (by simp)
+    (by decide) (by decide +kernel)
+  obtain ⟨heapLower⟩ := heapLoaded.compare code reject 140 (.reg .r10) (.imm 65536)
+    7 .b 222 6 (word 72) 65536 (65536 ≤ (word 72).toNat)
+    (by
+      intro q running regs mem
+      rw [regCmp q .r10 (.imm 65536) 7 running (by decide), readImmQ, regs]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpBelow, decide_eq_false_iff_not]
+      change ¬((word 72).toNat < 65536) ↔ (65536 ≤ (word 72).toNat); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨limit40⟩ := heapLower.bound code 1099511627776 (by decide) (by decide +kernel)
+  obtain ⟨heapUpper⟩ := limit40.compare code reject 159 (.reg .r10) (.reg .r11)
+    3 .a 203 6 (word 72) 1099511627776 ((word 72).toNat ≤ 1099511627776)
+    (by
+      intro q running regs mem
+      rw [regCmp q .r10 (.reg .r11) 3 running (by decide), readRegQ, regs]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpAbove, decide_eq_false_iff_not]
+      change ¬(1099511627776 < (word 72).toNat) ↔ ((word 72).toNat ≤ 1099511627776); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨mask⟩ := heapUpper.heapMask code
+  obtain ⟨heapPower⟩ := mask.test code reject 172 .rax .r10 3 .ne 190 6
+    ((word 72 - 1) &&& word 72 = 0) (by
+      intro undef flags
+      simp only [testNotEqual, decide_eq_false_iff_not, Regs.get, Regs.set]
+      exact Classical.not_not)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨idleCheck⟩ := heapPower.compare code reject 182 (.mem {base := some .rdi, disp := 80}) (.reg .r11)
+    4 .ae 180 6 (word 80) 1099511627776 ((word 80).toNat < 1099511627776)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 80 (.reg .r11) 4 running (by decide), readRegQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(1099511627776 ≤ (word 80).toNat) ↔ ((word 80).toNat < 1099511627776); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨handshakeLoaded⟩ := idleCheck.load code .rax 4 88 (by simp)
+    (by decide) (by decide +kernel)
+  obtain ⟨handshakePositive⟩ := handshakeLoaded.test code reject 195 .rax .rax 3 .e 167 6
+    (0 < (word 88).toNat) (by
+      intro undef flags
+      simp only [testEqual, decide_eq_false_iff_not, Regs.get, Regs.set]
+      rw [BitVec.and_self, zeroWord]; change ¬ (word 88).toNat = 0 ↔ _; omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨handshakeBounded⟩ := handshakePositive.compare code reject 204 (.reg .rax) (.reg .r11)
+    3 .ae 158 6 (word 88) 1099511627776 ((word 88).toNat < 1099511627776)
+    (by
+      intro q running regs mem
+      rw [regCmp q .rax (.reg .r11) 3 running (by decide), readRegQ, regs]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(1099511627776 ≤ (word 88).toNat) ↔ ((word 88).toNat < 1099511627776); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨keepAliveCheck⟩ := handshakeBounded.compare code reject 214 (.mem {base := some .rdi, disp := 96}) (.reg .r11)
+    4 .ae 148 6 (word 96) 1099511627776 ((word 96).toNat < 1099511627776)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 96 (.reg .r11) 4 running (by decide), readRegQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(1099511627776 ≤ (word 96).toNat) ↔ ((word 96).toNat < 1099511627776); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨limit60⟩ := keepAliveCheck.bound code 1152921504606846976 (by decide) (by decide +kernel)
+  obtain ⟨maxDataCheck⟩ := limit60.compare code reject 234 (.mem {base := some .rdi, disp := 104}) (.reg .r11)
+    4 .ae 128 6 (word 104) 1152921504606846976 ((word 104).toNat < 1152921504606846976)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 104 (.reg .r11) 4 running (by decide), readRegQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(1152921504606846976 ≤ (word 104).toNat) ↔ ((word 104).toNat < 1152921504606846976); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨streamDataCheck⟩ := maxDataCheck.compare code reject 240 (.mem {base := some .rdi, disp := 112}) (.reg .r11)
+    4 .ae 122 2 (word 112) 1152921504606846976 ((word 112).toNat < 1152921504606846976)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 112 (.reg .r11) 4 running (by decide), readRegQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(1152921504606846976 ≤ (word 112).toNat) ↔ ((word 112).toNat < 1152921504606846976); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨maxStreamsCheck⟩ := streamDataCheck.compare code reject 246 (.mem {base := some .rdi, disp := 120}) (.reg .r11)
+    4 .ae 116 2 (word 120) 1152921504606846976 ((word 120).toNat < 1152921504606846976)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 120 (.reg .r11) 4 running (by decide), readRegQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(1152921504606846976 ≤ (word 120).toNat) ↔ ((word 120).toNat < 1152921504606846976); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨queueCheck⟩ := maxStreamsCheck.compare code reject 256 (.mem {base := some .rdi, disp := 128}) (.imm 0)
+    8 .e 106 2 (word 128) 0 (0 < (word 128).toNat)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 128 (.imm 0) 8 running (by decide), readImmQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpEqual, decide_eq_false_iff_not]
+      rw [zeroWord]; omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨flagsCheck⟩ := queueCheck.compare code reject 266 (.mem {base := some .rdi, disp := 136}) (.imm 1)
+    8 .a 96 2 (word 136) 1 ((word 136).toNat ≤ 1)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 136 (.imm 1) 8 running (by decide), readImmQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpAbove, decide_eq_false_iff_not]
+      change ¬(1 < (word 136).toNat) ↔ ((word 136).toNat ≤ 1); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨updateCheck⟩ := flagsCheck.compare code reject 279 (.mem {base := some .rdi, disp := 184}) (.imm 8388608)
+    11 .ae 83 2 (word 184) 8388608 ((word 184).toNat < 8388608)
+    (by
+      intro q running regs mem
+      rw [memCmp q .rdi 184 (.imm 8388608) 11 running (by decide), readImmQ, regs, mem]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpNotBelow, decide_eq_false_iff_not]
+      change ¬(8388608 ≤ (word 184).toNat) ↔ ((word 184).toNat < 8388608); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨sentLoaded⟩ := updateCheck.load code .rax 7 144 (by simp)
+    (by decide) (by decide +kernel)
+  obtain ⟨sentLower⟩ := sentLoaded.compare code reject 292 (.reg .rax) (.imm 16)
+    4 .b 70 2 (word 144) 16 (16 ≤ (word 144).toNat)
+    (by
+      intro q running regs mem
+      rw [regCmp q .rax (.imm 16) 4 running (by decide), readImmQ, regs]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpBelow, decide_eq_false_iff_not]
+      change ¬((word 144).toNat < 16) ↔ (16 ≤ (word 144).toNat); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  obtain ⟨sentUpper⟩ := sentLower.compare code reject 300 (.reg .rax) (.imm 65536)
+    6 .a 62 2 (word 144) 65536 ((word 144).toNat ≤ 65536)
+    (by
+      intro q running regs mem
+      rw [regCmp q .rax (.imm 65536) 6 running (by decide), readImmQ, regs]
+      rfl)
+    (by
+      intro flags
+      simp only [cmpAbove, decide_eq_false_iff_not]
+      change ¬(65536 < (word 144).toNat) ↔ ((word 144).toNat ≤ 65536); omega)
+    (by decide) (by decide) (by decide) (by decide +kernel) (by decide +kernel)
+  let conditions : ∀ {p fuel regs}, Checked base s p 300 fuel regs → Prop :=
+    fun {p} {_} {_} _ => p ↔ valid c
+  have correct : conditions sentUpper := by
+    change _ ↔ valid c
+    simp only [Regs.set, c, valid, config, configPrefix, wordAt, zero]
+    have sizeWord : s.mem.readSize .q s.regs.rdi = word 0 := by
+      change s.mem.readSize .q s.regs.rdi = s.mem.readSize .q (s.regs.rdi + BitVec.ofNat 64 0)
+      rw [zero]
+    have keyWord : s.mem.readSize .q (s.regs.rdi + 16) = word 16 := rfl
+    have versionNat : word 8 = 1 ↔ (word 8).toNat = 1 := asNat _ 1 (by decide)
+    have keyOne : word 16 = 1 ↔ (word 16).toNat = 1 := asNat _ 1 (by decide)
+    have keyTwo : word 16 = 2 ↔ (word 16).toNat = 2 := asNat _ 2 (by decide)
+    simp only [sizeWord, keyWord, versionNat, keyOne, keyTwo, Nat.reducePow]
+    by_cases heapOK : 0 < (word 72).toNat
+    · rw [BitVec.and_comm (word 72 - 1) (word 72), powerTest_exact (word 72) heapOK]
+      constructor
+      · rintro ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨size, version⟩, key⟩, connPositive⟩, connBound⟩, streamPositive⟩, streamBound⟩, heapLower⟩, heapUpper⟩, heapPower⟩, idle⟩, handshakePositive⟩, handshakeBound⟩, keepAlive⟩, maxData⟩, streamData⟩, maxStreams⟩, queue⟩, flags⟩, keyUpdate⟩, sentLower⟩, sentUpper⟩
+        exact ⟨size, version, key, ⟨connPositive, connBound⟩, ⟨streamPositive, streamBound⟩, ⟨heapLower, heapUpper, heapPower⟩, idle, ⟨handshakePositive, handshakeBound⟩, keepAlive, maxData, streamData, maxStreams, queue, flags, ⟨sentLower, sentUpper⟩, keyUpdate⟩
+      · rintro ⟨size, version, key, ⟨connPositive, connBound⟩, ⟨streamPositive, streamBound⟩, ⟨heapLower, heapUpper, heapPower⟩, idle, ⟨handshakePositive, handshakeBound⟩, keepAlive, maxData, streamData, maxStreams, queue, flags, ⟨sentLower, sentUpper⟩, keyUpdate⟩
+        exact ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨size, version⟩, key⟩, connPositive⟩, connBound⟩, streamPositive⟩, streamBound⟩, heapLower⟩, heapUpper⟩, heapPower⟩, idle⟩, handshakePositive⟩, handshakeBound⟩, keepAlive⟩, maxData⟩, streamData⟩, maxStreams⟩, queue⟩, flags⟩, keyUpdate⟩, sentLower⟩, sentUpper⟩
+    · have heapTooSmall : ¬65536 ≤ (word 72).toNat := by omega
+      constructor
+      · intro assumptions
+        exact (heapTooSmall assumptions.1.1.1.1.1.1.1.1.1.1.1.1.1.1.2).elim
+      · intro assumptions
+        exact (heapTooSmall assumptions.2.2.2.2.2.1.1).elim
+  refine ⟨sentUpper.trace, sentUpper.state, sentUpper.fetched, ?_,
+    fun h => sentUpper.pcPass (correct.mpr h), fun h => sentUpper.pcFail (fun h' => h (correct.mp h')),
+    sentUpper.memory, sentUpper.running, sentUpper.saved, sentUpper.stack,
+    sentUpper.ambientState, ?_⟩
+  · exact Nat.le_trans sentUpper.bounded (by decide)
+  · intro good
+    rw [sentUpper.registers (correct.mpr good)]
+    simp only [Regs.set, c, config, wordAt]
+    exact ⟨trivial, rfl, rfl, rfl⟩
+
 end Quic.Layout.X86_64
