@@ -162,7 +162,7 @@ private theorem write8_perm (m : Memory) (p a : Address) (b : BitVec 8) :
       cases permission <;> rfl
   · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
 
-private theorem write64_perm (m : Memory) (p a x : Address) :
+theorem write64_perm (m : Memory) (p a x : Address) :
     (m.write64 p x).perm a = m.perm a := by
   simp only [Memory.write64, write8_perm]
 
@@ -178,7 +178,7 @@ theorem write64_canWrite (m : Memory) (p a x : Address) (n : Nat) :
     (m.write64 p x).canWrite a n = m.canWrite a n :=
   write64_allPerm m p a x _ n
 
-private theorem stableCell (m : Memory) (p a value : Address)
+theorem stableCell (m : Memory) (p a value : Address)
     (apart : ∀ i, i < 8 → a ≠ p + BitVec.ofNat 64 i) :
     (m.write64 p value).cells a = m.cells a := by
   have h0 := apart 0 (by decide)

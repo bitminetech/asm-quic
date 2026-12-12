@@ -492,4 +492,167 @@ theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : 
     · rw [reference]
       exact unmodified.trans mem
 
+
+private def writeWords (m : Memory) (p : Address) : List Address → Memory
+  | [] => m
+  | v :: rest => writeWords (m.write64 p v) (p + 8) rest
+
+private theorem readWordByte (m : Memory) (p w : Address) (i : Nat) (hi : i < 8) :
+    (m.write64 p w).read8 (p + BitVec.ofNat 64 i) = w.extractLsb' (8 * i) 8 := by
+  have small : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases small with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [Memory.write64, Memory.write8, Memory.read8, BitVec.extractLsb'] <;> rfl
+
+private theorem wordPerms (m : Memory) (p : Address) (xs : List Address) :
+    (writeWords m p xs).perm = m.perm := by
+  induction xs generalizing m p with
+  | nil => rfl
+  | cons x rest ih =>
+    rw [writeWords, ih]
+    funext a
+    exact write64_perm m p a x
+
+private theorem shiftOffset (p : Address) (i : Nat) :
+    (p + 8) + BitVec.ofNat 64 i = p + BitVec.ofNat 64 (i + 8) := by
+  rw [BitVec.add_assoc, BitVec.ofNat_add, BitVec.add_comm (BitVec.ofNat 64 i)]
+  rfl
+
+private theorem wordsFrame (m : Memory) (p a : Address) (xs : List Address)
+    (outside : ∀ i, i < xs.length * 8 → a ≠ p + BitVec.ofNat 64 i) :
+    (writeWords m p xs).read8 a = m.read8 a := by
+  induction xs generalizing m p with
+  | nil => rfl
+  | cons x rest ih =>
+    rw [writeWords, ih]
+    · unfold Memory.read8
+      rw [stableCell m p a x]
+      intro i hi
+      exact outside i (by simp; omega)
+    · intro i hi
+      rw [shiftOffset]
+      exact outside (i + 8) (by simp; omega)
+
+private theorem unequalOffsets (p : Address) (i j : Nat) (hi : i < 2^64) (hj : j < 2^64)
+    (different : i ≠ j) : p + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j := by
+  intro same
+  have cancel := congrArg (fun x : Address => x - p) same
+  simp only [BitVec.add_comm p, BitVec.add_sub_cancel] at cancel
+  apply different
+  have nats := congrArg BitVec.toNat cancel
+  simpa only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hi, Nat.mod_eq_of_lt hj] using nats
+
+private theorem wordsByte (m : Memory) (p : Address) (xs : List Address) (i : Nat)
+    (inside : i < xs.length * 8) (valid : xs.length * 8 ≤ 2^64) :
+    (writeWords m p xs).read8 (p + BitVec.ofNat 64 i) =
+      xs[i / 8]!.extractLsb' (8 * (i % 8)) 8 := by
+  induction xs generalizing m p i with
+  | nil => simp at inside
+  | cons w rest ih =>
+    by_cases head : i < 8
+    · rw [writeWords, wordsFrame]
+      · simpa only [Nat.div_eq_of_lt head, Nat.mod_eq_of_lt head, List.getElem!_cons_zero] using
+          readWordByte m p w i head
+      · intro j hj
+        rw [shiftOffset]
+        exact unequalOffsets p i (j+8) (by omega) (by simp at valid; omega) (by omega)
+    · have small : i - 8 < rest.length * 8 := by simp at inside; omega
+      have within : rest.length * 8 ≤ 2^64 := by simp at valid; omega
+      have addr : p + BitVec.ofNat 64 i = (p + 8) + BitVec.ofNat 64 (i - 8) := by
+        rw [shiftOffset, show i - 8 + 8 = i by omega]
+      have div : i / 8 = (i - 8) / 8 + 1 := by omega
+      have rem : i % 8 = (i - 8) % 8 := by omega
+      rw [writeWords, addr, ih _ _ _ small within, div, rem]
+      rfl
+
+private def resultWords (r : Result) : List Address :=
+  [BitVec.ofNat 64 r.stateSize, BitVec.ofNat 64 r.connectionOffset,
+    BitVec.ofNat 64 r.streamOffset, BitVec.ofNat 64 r.heapOffset]
+
+private theorem layoutWrites (s : State) (r : Result) :
+    finalMemory s (.layout r) = writeWords s.mem (outputPtr s) (resultWords r) := by
+  simp [finalMemory, writeWords, resultWords, BitVec.add_assoc, BitVec.reduceAdd]
+
+private theorem toLE_extract (v : Address) (j : Nat) (h : j < 8) :
+    (EthLib.Base.ByteOrder.toLE 8 v.toNat).getD j 0 =
+      UInt8.ofBitVec (v.extractLsb' (8*j) 8) := by
+  apply UInt8.toNat_inj.mp
+  simp [EthLib.Base.ByteOrder.toLE, Vector.getD, h, BitVec.extractLsb'_toNat, Nat.shiftRight_eq_div_pow]
+
+private theorem evaluateLayoutData (input output : Nat) (bytes : Bytes) (r : Result)
+    (ref : evaluate input output bytes = .layout r) :
+    ∃ c, valid c ∧ r = calculate c := by
+  let c := config bytes
+  by_cases shortOutput : output < resultSize
+  · simp only [evaluate, shortOutput, if_true, reduceCtorEq] at ref
+  · by_cases shortInput : input < configPrefix
+    · simp only [evaluate, shortOutput, if_false, shortInput, if_true, reduceCtorEq] at ref
+    · by_cases pass : valid c
+      · have h : Outcome.layout (calculate c) = .layout r := by
+          simpa only [evaluate, shortOutput, shortInput, if_false, if_true, show valid (config bytes) from pass]
+            using ref
+        exact ⟨c, pass, (Outcome.layout.inj h).symm⟩
+      · simp only [evaluate, shortOutput, shortInput, if_false,
+          show ¬valid (config bytes) from pass, reduceCtorEq] at ref
+
+private theorem referenceLayoutDefined (os : OS) (load : Load os.profile) (s : State) (r : Result)
+    (ref : (registered os).reference load s = .layout r) :
+    r.stateSize < 2^64 ∧ r.connectionOffset < 2^64 ∧ r.streamOffset < 2^64 ∧ r.heapOffset < 2^64 := by
+  let k := key os load s
+  obtain ⟨c, pass, rfl⟩ := evaluateLayoutData k.configExtent k.outputExtent (byteAt s (configPtr s)) r ref
+  obtain ⟨conn,stream,_,heap,total⟩ := layoutBounds c pass
+  exact ⟨total, by omega, by omega, by omega⟩
+
+private theorem resultByteCorrect (r : Result) (i : Nat)
+    (within : i < 32)
+    (bounds : r.stateSize < 2^64 ∧ r.connectionOffset < 2^64 ∧ r.streamOffset < 2^64 ∧ r.heapOffset < 2^64) :
+    UInt8.ofBitVec ((resultWords r)[i / 8]!.extractLsb' (8 * (i % 8)) 8) = resultByte r i := by
+  have j := Nat.mod_lt i (by decide : 0 < 8)
+  have slots : i / 8 = 0 ∨ i / 8 = 1 ∨ i / 8 = 2 ∨ i / 8 = 3 := by omega
+  obtain ⟨a,b,c,d⟩ := bounds
+  rcases slots with s | s | s | s <;> simp only [resultWords, resultByte, s]
+  · rw [← toLE_extract _ _ j]
+    simp [Nat.mod_eq_of_lt a]
+  · rw [← toLE_extract _ _ j]
+    simp [Nat.mod_eq_of_lt b]
+  · rw [← toLE_extract _ _ j]
+    simp [Nat.mod_eq_of_lt c]
+  · rw [← toLE_extract _ _ j]
+    simp [Nat.mod_eq_of_lt d]
+
+/-- Every complete fetched ARM64 execution returns the reference status,
+preserves output on failure, and publishes exactly the reference bytes on success. -/
+theorem replayOutput (os : OS) (load : Load os.profile) (s t : State) (trace : List Observation)
+    (entry : Entry os load s) (execution : Fetched (program load.actualEntry) s trace t) :
+    (registered os).output load s t ((registered os).reference load s) := by
+  obtain ⟨xs,target,run,_,_,same⟩ := replayReference os load s entry
+  obtain ⟨_,rfl⟩ := fetched_deterministic run execution
+  have memory := same
+  generalize law : (registered os).reference load s = outcome at memory ⊢
+  cases outcome with
+  | small =>
+    change target.mem = s.mem at memory
+    change (∀ a : Address, _ → some (UInt8.ofBitVec (target.mem.read8 a)) =
+      some (UInt8.ofBitVec (s.mem.read8 a))) ∧ target.mem.perm = s.mem.perm ∧ True
+    rw [memory]
+    simp
+  | invalid =>
+    change target.mem = s.mem at memory
+    change (∀ a : Address, _ → some (UInt8.ofBitVec (target.mem.read8 a)) =
+      some (UInt8.ofBitVec (s.mem.read8 a))) ∧ target.mem.perm = s.mem.perm ∧ True
+    rw [memory]
+    simp
+  | layout r =>
+    rw [layoutWrites] at memory
+    change (∀ a : Address, (∀ i, i < 32 → a ≠ outputPtr s + BitVec.ofNat 64 i) →
+      some (UInt8.ofBitVec (target.mem.read8 a)) = some (UInt8.ofBitVec (s.mem.read8 a))) ∧
+      target.mem.perm = s.mem.perm ∧
+      (∀ i, i < 32 → some (UInt8.ofBitVec (target.mem.read8 (outputPtr s + BitVec.ofNat 64 i))) =
+        some (resultByte r i))
+    rw [memory]
+    refine ⟨?_, wordPerms _ _ _, ?_⟩
+    · intro a apart
+      rw [wordsFrame s.mem (outputPtr s) a (resultWords r) apart]
+    · intro i within
+      rw [wordsByte s.mem (outputPtr s) (resultWords r) i within (by change 32 ≤ 2^64; decide), resultByteCorrect r i within (referenceLayoutDefined os load s r law)]
+
 end Quic.Layout.ARM64
