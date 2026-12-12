@@ -63,7 +63,7 @@ theorem setup {os : OS} {l : Load os.profile} {s : Guest} (h : Loaded os l s) :
       Ready l.actualEntry (returnPC l) t ∧ t.rip = site l.actualEntry 4 ∧
       t.mem = s.machine.mem ∧ t.regs.rsi = s.layout.conn ∧
       t.regs.rdi = address s.layout.state s.layout.streamOffset ∧
-      t.regs.rcx = BitVec.ofNat 64 s.input.opened := by
+      t.regs.rcx = BitVec.ofNat 64 s.input.opened ∧ t.regs.rsp = s.machine.regs.rsp := by
   let b := s.layout
   let e := l.actualEntry
   let a := s.machine
@@ -128,6 +128,6 @@ theorem setup {os : OS} {l : Load os.profile} {s : Guest} (h : Loaded os l s) :
         change address (address e 13) 7 = address e 20
         exact address_add e 13 7
       simp only [Regs.get, conn₃, show ((↑(2152 : Int) : Word)) = 2152 by rfl, read₃, next, t]
-  exact ⟨t, w₀.append (w₁.append (w₂.append w₃)), ⟨ready.loaded, ready.live, ready.apart⟩, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨t, w₀.append (w₁.append (w₂.append w₃)), ⟨ready.loaded, ready.live, ready.apart⟩, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end Quic.AssignIDs.X86_64

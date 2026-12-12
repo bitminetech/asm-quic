@@ -44,7 +44,7 @@ modules=(Reference/QuicStreamCredit Requirements/QuicStreamCredit \
     Expected/QuicStreamCreditARM64Baseline Proofs/QuicStreamCreditReference Proofs/QuicStreamCreditArithmetic \
     Proofs/QuicStreamCreditBaseline Proofs/QuicStreamCreditARM64 \
     Proofs/QuicStreamCreditARM64Steps Proofs/QuicStreamCreditARM64Memory)
-for part in Reference Scan Geometry Words Equal ARM64Fetch ARM64Steps ARM64Setup ARM64Branches \
+for part in Reference Scan Geometry Access Words Equal ARM64Fetch ARM64Steps ARM64Setup ARM64Branches \
     ARM64Scan ARM64Commit ARM64Memory ARM64Loop ARM64Output ARM64Safety ARM64Equal; do
     modules+=("Proofs/QuicAssignIDs$part")
 done

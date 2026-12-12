@@ -1,4 +1,5 @@
 import Proofs.QuicAssignIDsARM64Output
+import Proofs.QuicAssignIDsAccess
 
 namespace Quic.AssignIDs.ARM64
 
@@ -6,19 +7,6 @@ open Arm64 Baseline
 
 set_option maxRecDepth 4096
 set_option maxHeartbeats 1800000
-
-theorem readFixed (k : Public) {a : Address}
-    (h : a ∈ [k.layout.offset, address k.layout.state streamTableOffset, k.layout.openedWord,
-      address k.layout.conn roleOffset, address k.layout.conn peerLimitOffset,
-      address k.layout.conn headOffset]) : a ∈ readAddresses k := List.mem_append_left _ h
-
-theorem readRow (k : Public) {row : Flag} (h : row ∈ k.links) {a : Address}
-    (ha : a ∈ [k.layout.idWord row.1, address (k.layout.stream row.1) nextOffset]) :
-    a ∈ readAddresses k := List.mem_append_right _ (List.mem_flatMap.mpr ⟨row, h, ha⟩)
-
-theorem writePending (k : Public) {slot : Nat} (h : (slot,true) ∈ k.links) :
-    k.layout.idWord slot ∈ writeAddresses k :=
-  List.mem_cons_of_mem _ (List.mem_filterMap.mpr ⟨(slot,true), h, rfl⟩)
 
 theorem fetchFits {os : OS} {l : Quic.Put24.Contract.Load os.profile} {s : Guest}
     (h : Loaded os l s) {i : Nat} (hi : i < words.length) :
@@ -66,28 +54,6 @@ theorem setupAllowed {os : OS} {l : Quic.Put24.Contract.Load os.profile} {s : Gu
   simp only [setupTrace, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     first | exact idleAllowed h (by decide) | exact readAllowed h (by decide) (readFixed _ (by simp [key, publicKey]))
-
-structure Domains (k : Public) (links : List Flag) : Prop where
-  id : ∀ row ∈ links, k.layout.idWord row.1 ∈ readAddresses k
-  next : ∀ row ∈ links, address (k.layout.stream row.1) nextOffset ∈ readAddresses k
-  pending : ∀ slot, (slot,true) ∈ links → k.layout.idWord slot ∈ writeAddresses k
-
-theorem Domains.clear {k : Public} {links : List Flag} (h : Domains k links) (slot : Nat) :
-    Domains k (AssignIDs.clear slot links) := by
-  constructor
-  · intro row belongs
-    obtain ⟨orig, mem, eq, _⟩ := clearMem belongs
-    exact eq ▸ h.id orig mem
-  · intro row belongs
-    obtain ⟨orig, mem, eq, _⟩ := clearMem belongs
-    exact eq ▸ h.next orig mem
-  · intro row belongs
-    obtain ⟨⟨v, flag⟩, mem, eq, available⟩ := clearMem belongs
-    change v = row at eq
-    have bit : flag = true := available rfl
-    subst v
-    subst flag
-    exact h.pending row mem
 
 theorem rowAllowed {os : OS} {l : Quic.Put24.Contract.Load os.profile} {s : Guest}
     (h : Loaded os l s) {links : List Flag} (domain : Domains (key (os := os) l s) links)
@@ -152,10 +118,6 @@ theorem loopAllowed {os : OS} {l : Quic.Put24.Contract.Load os.profile} {s : Gue
           · exact writeAllowed h (by decide) (List.mem_cons_self)
           · exact idleAllowed h (by decide)
       · exact ih (AssignIDs.clear slot links) (domain.clear slot) tail
-
-theorem oldestLength (links : List Flag) : (oldestFirst links).length ≤ links.length := by
-  have := (pendingSublist links.reverse).length_le
-  simpa [oldestFirst] using this
 
 theorem loopLength (base : Address) (b : Layout) (credit : Nat) (links : List Flag)
     (unique : (links.map Prod.fst).Nodup) :
