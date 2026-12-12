@@ -106,7 +106,7 @@ theorem compact_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (sr
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 204))
     (srcReg : ScratchGPR.get s .a6 = some (slotPtr c src))
     (dstReg : ScratchGPR.get s .a7 = some (slotPtr c dst))
-    (ordered : dst < src) (srcInside : src < (requestWord c 16).toNat) :
+    (ordered : dst ≤ src) (srcInside : src < (requestWord c 16).toNat) :
     ∃ t, Chain (transition load) s (compactRowTrace load c src dst) t ∧
       stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 220) ∧
       (∀ r : ScratchGPR, r ≠ .t0 → ScratchGPR.get t r = ScratchGPR.get s r) ∧
