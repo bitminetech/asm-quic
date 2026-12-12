@@ -381,4 +381,63 @@ theorem fold_hull_stop (incoming : Interval) (items : List Interval) :
         · rfl
     rw [same]
 
+attribute [local irreducible] plan
+
+
+/-- Successful reference mutations respect the capacity and the coalesced ordering invariant. -/
+theorem reference_valid_output (mem : ByteMemory) (base arg : Nat)
+    (inputOrder : RangesRemove.supportedCapacity (requestAt mem arg).capacity →
+      RangesRemove.count mem base ≤ (requestAt mem arg).capacity → wellFormed (active mem base))
+    (success : (reference mem base arg).1 = 0) :
+    RangesRemove.count (reference mem base arg).2 base ≤ (requestAt mem arg).capacity ∧
+      wellFormed (active (reference mem base arg).2 base) := by
+  let req := requestAt mem arg
+  let rows := active mem base
+  let n := RangesRemove.count mem base
+  have rowCount : rows.length = n := active_length _ _
+  have sound := plan_sound rows req
+  have cap : RangesRemove.supportedCapacity req.capacity := by
+    apply Classical.byContradiction
+    intro missing
+    change ¬ (req.capacity = 4 ∨ req.capacity = 6) at missing
+    have unsupported : req.capacity ≠ 4 ∧ req.capacity ≠ 6 :=
+      ⟨fun h => missing (.inl h), fun h => missing (.inr h)⟩
+    change (plan rows req).1 = 0 at success
+    have bad : (req.capacity ≠ 4 ∧ req.capacity ≠ 6) ∨
+        req.capacity < rows.length ∨ req.incoming.stop < req.incoming.start := .inl unsupported
+    rw [plan, if_pos bad] at success
+    exact (by decide : (2 : UInt64) ≠ 0) success
+  have capBound : req.capacity ≤ 6 := by
+    change req.capacity = 4 ∨ req.capacity = 6 at cap
+    omega
+  change (plan rows req).1 = 0 at success
+  change RangesRemove.count (match (plan rows req).2 with
+    | none => mem
+    | some splice => splice.byteAfter mem base n) base ≤ req.capacity ∧
+    wellFormed (active (match (plan rows req).2 with
+    | none => mem
+    | some splice => splice.byteAfter mem base n) base)
+  cases eq : plan rows req with
+  | mk status splice =>
+    rw [eq] at sound success
+    rcases splice with _ | splice
+    · change status = 1 ∨ status = 2 at sound
+      change status = 0 at success
+      rcases sound with h | h
+      · exact False.elim ((by decide : (1 : UInt64) ≠ 0) (h.symm.trans success))
+      · exact False.elim ((by decide : (2 : UInt64) ≠ 0) (h.symm.trans success))
+    · obtain ⟨_, fits, ordered, past, _, countBound⟩ := sound
+      rw [rowCount] at fits past countBound
+      have byteFits : n + splice.first + 1 - splice.past < 256 := by omega
+      have activeEq := active_splice mem base splice ordered past byteFits
+      change _ ∧ wellFormed (active (splice.byteAfter mem base n) base)
+      rw [activeEq]
+      constructor
+      · change RangesRemove.count (splice.byteAfter mem base n) base ≤ req.capacity
+        have countEq : RangesRemove.count (splice.byteAfter mem base n) base =
+            n + splice.first + 1 - splice.past := by
+          simp [RangesRemove.count, Splice.byteAfter, byteFits]
+        rwa [countEq]
+      · exact plan_approved_ordered rows req splice (inputOrder cap fits) (congrArg Prod.snd eq)
+
 end Quic.RangesAdd
