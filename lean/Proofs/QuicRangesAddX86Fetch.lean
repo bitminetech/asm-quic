@@ -220,6 +220,89 @@ theorem unsupported_capacity_return (base cont : Val) (s : Cpu)
     rw [exitRegs r h]
     rcases h with h | h | h | h | h | h <;> subst r <;> rfl
 
+private theorem above_sub (a b : Val) (f : Flags) :
+    Cc.eval .a (Flags.sub .q a b f) = decide (b.toNat < a.toNat) := by
+  change (!(Flags.sub .q a b f).cf && !(Flags.sub .q a b f).zf) = _
+  have less : (Flags.sub .q a b f).cf = decide (a.toNat < b.toNat) := by
+    simp [Flags.sub, Flags.subCF, Flags.fromResult, Value.uval]
+  have same : a = b ↔ a.toNat = b.toNat := ⟨congrArg BitVec.toNat, BitVec.eq_of_toNat_eq⟩
+  rw [less, zf_sub]
+  apply Bool.eq_iff_iff.mpr
+  simp [same]
+  omega
+
+private theorem branch_taken (s : Cpu) (live : s.ms = none) (c : Cc) (disp : Val)
+    (len : Nat) (to : Val) (yes : c.eval s.flags = true)
+    (target : s.rip + BitVec.ofNat 64 len + disp = to) (canon : canonical to = true) :
+    step ⟨.jcc c disp, len⟩ s = {s with rip := to} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, yes, Cpu.setRipChecked, target, canon]
+
+private theorem branch_skipped (s : Cpu) (live : s.ms = none) (c : Cc) (disp : Val)
+    (len : Nat) (to : Val) (no : c.eval s.flags = false)
+    (target : s.rip + BitVec.ofNat 64 len = to) :
+    step ⟨.jcc c disp, len⟩ s = {s with rip := to} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, no, Cpu.setRip, target]
+
+/-- Both supported capacities enter the common validation block with the original readers intact. -/
+theorem supported_capacity_entry (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = base) (live : s.ms = none)
+    (apart : ∀ off ∈ ([0, 4, 8, 10, 14] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 20) = true)
+    (supported : s.mem.readSize .q (s.regs.rsi + 16) = 4 ∨
+      s.mem.readSize .q (s.regs.rsi + 16) = 6) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 ∧
+      t.rip = address base 20 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with r9 := s.mem.readSize .q (s.regs.rsi + 16)} := by
+  let cap := s.mem.readSize .q (s.regs.rsi + 16)
+  let grabbed : Cpu := {s with regs := {s.regs with r9 := cap}, rip := address base 4}
+  let checked4 := {grabbed with flags := Flags.sub .q cap 4 grabbed.flags, rip := address base 8}
+  let skipped := {checked4 with rip := address base 10}
+  let checked6 := {skipped with flags := Flags.sub .q cap 6 skipped.flags, rip := address base 14}
+  have loadEq : step loadCapacity s = grabbed := by
+    simp [loadCapacity, grabbed, cap, address, step, Cpu.stopped, Op.lockIllegal, live,
+      wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.readMem, Cpu.writeOperand, Cpu.setReg,
+      Cpu.setRip, Regs.get, Regs.set, Ea.addr, Ea.offset, Value.writeView, pc]
+  have cmp4Eq : step (cmpCapacity 4) grabbed = checked4 := by
+    simp [cmpCapacity, grabbed, checked4, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2,
+      Operand.isMem, Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Value.trunc, Size.mask,
+      Regs.get, qmask, address, BitVec.add_assoc]
+  have step0 := at_step (off := 0) (ins := loadCapacity) loaded
+    (show s.rip = address base 0 by simpa [address] using pc) live
+    (by rw [pc]; simpa [address] using apart 0 (by decide)) (by decide +kernel) (by decide +kernel)
+  rw [loadEq] at step0
+  have step4 := at_step (off := 4) (ins := cmpCapacity 4) (s := grabbed) loaded
+    rfl live (apart 4 (by decide)) (by decide +kernel) (by decide +kernel)
+  rw [cmp4Eq] at step4
+  have step8 := at_step (off := 8) (ins := acceptFour) (s := checked4) loaded
+    rfl live (apart 8 (by decide)) (by decide +kernel) (by decide +kernel)
+  by_cases four : cap = 4
+  · have yes : Cc.eval .e checked4.flags = true := by simp [checked4, Cc.eval, zf_sub, show cap = 4#64 from four]
+    have dest : checked4.rip + BitVec.ofNat 64 2 + 10 = address base 20 := by
+      change address base 8 + BitVec.ofNat 64 2 + 10 = _
+      rw [address_next base 8 2]
+      exact address_next base 10 10
+    rw [show step acceptFour checked4 = {checked4 with rip := address base 20} from
+      branch_taken checked4 live .e 10 2 _ yes dest canon] at step8
+    exact ⟨_, _, .next step0 (.next step4 (.next step8 (.nil _))), by change 3 ≤ 5; decide, rfl, live, rfl, rfl⟩
+  · have six : cap = 6 := supported.resolve_left four
+    have no : Cc.eval .e checked4.flags = false := by simp [checked4, Cc.eval, zf_sub, show cap ≠ 4#64 from four]
+    rw [show step acceptFour checked4 = skipped from
+      branch_skipped checked4 live .e 10 2 _ no (address_next base 8 2)] at step8
+    have cmp6Eq : step (cmpCapacity 6) skipped = checked6 := by
+      simp [cmpCapacity, grabbed, checked4, skipped, checked6, step, Cpu.stopped, live,
+        Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.getReg, Cpu.setFlags,
+        Cpu.setRip, Value.trunc, Size.mask, Regs.get, qmask, address, BitVec.add_assoc]
+    have step10 := at_step (off := 10) (ins := cmpCapacity 6) (s := skipped) loaded
+      rfl live (apart 10 (by decide)) (by decide +kernel) (by decide +kernel)
+    rw [cmp6Eq] at step10
+    have step14 := at_step (off := 14) (ins := rejectUnsupported) (s := checked6) loaded
+      rfl live (apart 14 (by decide)) (by decide +kernel) (by decide +kernel)
+    have noBad : Cc.eval .ne checked6.flags = false := by simp [checked6, Cc.eval, zf_sub, show cap = 6#64 from six]
+    rw [show step rejectUnsupported checked6 = {checked6 with rip := address base 20} from
+      branch_skipped checked6 live .ne 266 6 _ noBad (address_next base 14 6)] at step14
+    exact ⟨_, _, .next step0 (.next step4 (.next step8 (.next step10 (.next step14 (.nil _))))),
+      by change 5 ≤ 5; decide, rfl, live, rfl, rfl⟩
+
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
 
