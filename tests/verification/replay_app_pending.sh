@@ -20,7 +20,8 @@ for module in Reference/QuicAppPending Expected/QuicAppPending; do
 done
 cd "$candidate/lean"
 for module in Models/QuicAppPending Models/QuicAppPendingLinked Proofs/QuicAppPending \
-  Proofs/QuicAppPendingARM64Exit Proofs/QuicAppPendingARM64Execution; do
+  Proofs/QuicAppPendingARM64Exit Proofs/QuicAppPendingARM64Execution \
+  Proofs/QuicAppPendingARM64Run; do
   lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
 done
 cd "$candidate"
@@ -30,6 +31,7 @@ leanchecker --fresh QuicAppPendingReferenceVectors
 leanchecker --fresh Proofs.QuicAppPending
 leanchecker --fresh Proofs.QuicAppPendingARM64Exit
 leanchecker --fresh Proofs.QuicAppPendingARM64Execution
+leanchecker --fresh Proofs.QuicAppPendingARM64Run
 export LEAN_PATH="$work/oleans:$root/trusted/put24-x86-3a1ce9d/oleans"
 lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Decode.olean" \
   lean/Proofs/QuicAppPendingX86_64Decode.lean

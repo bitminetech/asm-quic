@@ -19,12 +19,12 @@ def words : List (BitVec 32) := packWords (Linked.arm64.map UInt8.toBitVec)
 def program (base : Word) : Program :=
   { Program.ofSvc noSyscalls with base, code := Linked.arm64.map UInt8.toBitVec }
 
-private def suffix : Bool → List Instr
+def suffix : Bool → List Instr
   | true => [.moveWide .W64 .MOVZ (.gpr 9) 1 0,
     .str .X64 (.gpr 9) (.Offset .x3 0), .moveWide .W64 .MOVZ .x0 0 0, .ret .lr]
   | false => [.str .X64 .xzr (.Offset .x3 0), .moveWide .W64 .MOVZ .x0 0 0, .ret .lr]
 
-private def start : Bool → Nat
+def start : Bool → Nat
   | true => 65
   | false => 69
 
@@ -232,6 +232,22 @@ theorem fetched_exit (base : Word) (pending : Bool) (s : State) (e : ExitLoaded 
     change (program base).evalInst (suffix true)[3]! ((program base).evalInst (suffix true)[2]!
       ((program base).evalInst (suffix true)[1]! ((program base).evalInst (suffix true)[0]! s))) = _
     rw [effect0, effect1, effect2, effect3]
+
+theorem ExactSteps.append {p : Program} {a b : Nat} {s t u : State}
+    (first : ExactSteps p a s t) (last : ExactSteps p b t u) : ExactSteps p (a + b) s u := by
+  induction first with
+  | done => simpa using last
+  | next step _ ih => simpa only [Nat.succ_add] using ExactSteps.next step (ih last)
+
+theorem fetched_exit_effect (base : Word) (pending : Bool) (s : State)
+    (loaded : ExitLoaded base pending s) :
+    ∃ count t, ExactSteps (program base) count s t ∧ count ≤ 4 ∧
+      t.status = s.status ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.readReg64 .x0 = 0 ∧
+      (∀ i : BitVec 5, i ≥ 19 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
+      t.vregs = s.vregs ∧ t.mem = s.mem.write64 (s.readReg64 .x3) (if pending then 1 else 0) := by
+  have ⟨ran, outcome⟩ := fetched_exit base pending s loaded
+  have bound : (suffix pending).length ≤ 4 := by cases pending <;> decide
+  exact ⟨_, _, ran, bound, outcome.symm ▸ exit_effect base pending s loaded.writable⟩
 
 #print axioms fetched_exit
 #print axioms decode_image

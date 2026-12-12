@@ -1245,12 +1245,12 @@ theorem fetched_strict_credit (base stop : Word) (s : State)
   exact ⟨t, by simpa [sites, credit, avail] using start.append (second.append last),
     by simp [t, State.setPC, avail], running, rfl, rfl, rfl, keeps⟩
 
-private def StreamFrame (s t : State) : Prop :=
+def StreamFrame (s t : State) : Prop :=
   t.status = s.status ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
     ∀ r : BitVec 5, r ≠ 11 → r ≠ 12 → r ≠ 13 →
       t.readReg64 (.gpr r) = s.readReg64 (.gpr r)
 
-private theorem StreamFrame.trans {a b c : State} (first : StreamFrame a b) (rest : StreamFrame b c) :
+theorem StreamFrame.trans {a b c : State} (first : StreamFrame a b) (rest : StreamFrame b c) :
     StreamFrame a c :=
   ⟨rest.1.trans first.1, rest.2.1.trans first.2.1, rest.2.2.1.trans first.2.2.1,
     rest.2.2.2.1.trans first.2.2.2.1,
