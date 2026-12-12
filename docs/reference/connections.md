@@ -250,7 +250,7 @@ quic_conn_find(dcid, n, node, offset) -> status
 
 ### Reference
 
-- [Independent Lean lookup](../../lean/Reference/QuicConnFind.lean) based on the internal slot layout at asm-quic `a2bf0899ae72a56fefe6741f53b6e987311c07b3` and [EthLib's little-endian decoder](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean).
+- [Independent Lean lookup](../../lean/Reference/QuicConnFind.lean) based on the internal slot layout at asm-quic `a2bf0899ae72a56fefe6741f53b6e987311c07b3` and [EthLib's little-endian decoder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean).
 
 ### Test vectors
 
