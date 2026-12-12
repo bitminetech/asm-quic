@@ -6,7 +6,7 @@ namespace Quic.IdleReset.ARM64
 open Arm64
 open Quic.PTOPeriodUncapped (apart connectionSize)
 open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
-open Quic.CloseTimer.ARM64 (apartSymm frameImage subApart write64_canRead write64_canWrite write64_readOutside)
+open Quic.IdleReset.ARM64.Frame (apartSymm frameImage subApart write64_canRead write64_canWrite write64_readOutside)
 
 set_option maxRecDepth 5000
 set_option maxHeartbeats 5000000
@@ -59,7 +59,7 @@ theorem initialToTail (base : Word) (s : State) (e : Entry base s) :
       change ptr (putReg q44 9 disabled) r = _
       rw [setOther _ _ _ _ (by decide) (show r ≠ (9 : BitVec 5) from regSmall r bound 9 (by decide))]
       exact regs r bound r29
-  · obtain ⟨initial, returned, prep, leaf, pc, live, sp, status, mem, regs, _⟩ :=
+  · obtain ⟨initial, returned, prep, leaf, pc, live, sp, status, mem, regs, stable, _⟩ :=
       through_call base s e disabledIdle
     have preserved : returned.mem = pathMemory s := mem.trans (memoryActive s disabledIdle).symm
     have ready : IdleReturnState base returned (ptr s 1) (waitWord s) (inputs s).clockUs (ptoResult s) := by
@@ -89,14 +89,17 @@ theorem initialToTail (base : Word) (s : State) (e : Entry base s) :
     refine ⟨u, ?_, ip, alive, us.trans sp, um.trans preserved, deadline.trans correct, ?_⟩
     · rw [InitialTrace, if_neg disabledIdle]
       rw [sp] at run
-      exact ⟨initial, returned, prep, leaf, pc, run⟩
+      exact ⟨initial, returned, prep, leaf, pc, stable, run⟩
     · intro r bound r29 r30
       exact (ur r (regSmall r bound 1 (by decide)) (regSmall r bound 9 (by decide))
         (regSmall r bound 10 (by decide)) (regSmall r bound 11 (by decide))).trans
         (regs r bound r29 r30)
 
 theorem tailToReturn (base : Word) (s u : State) (e : Entry base s) (ready : ReadyForTail base s u) :
-    ∃ t, Fetched (program base) u (tailTrace base s) t ∧ t.mem = finalMemory s ∧ Abi s t := by
+    ∃ t, Fetched (program base) u (tailTrace base s) t ∧ t.mem = finalMemory s ∧
+      t.pc = ptr s 30 ∧ t.status = .Running ∧ t.sp = s.sp ∧ ptr t 0 = 0 ∧
+      ptr t 29 = ptr s 29 ∧ ptr t 30 = ptr s 30 ∧
+      (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) := by
   obtain ⟨ip, live, sp, mem, idle, saved⟩ := ready
   let f := frameBase s
   let conn := ptr s 0
@@ -215,6 +218,18 @@ theorem core : CoreExpected := by
   intro base s e
   obtain ⟨u, pre, ready⟩ := initialToTail base s e
   obtain ⟨t, run, mem, abi⟩ := tailToReturn base s u e ready
-  exact ⟨u, t, pre, run, mem, abi⟩
+  have preserve {base : Word} {x y : State} {trace : List Event}
+      (run : Fetched (program base) x trace y) : frame y = frame x := by
+    induction run with
+    | done => rfl
+    | next _ _ stable _ ih => exact ih.trans stable
+  have frameU : frame u = frame s := by
+    unfold InitialTrace at pre
+    split at pre
+    · exact preserve pre
+    · obtain ⟨initial, returned, prep, _, _, stable, front⟩ := pre
+      exact (preserve front).trans (stable.trans (preserve prep.1))
+  obtain ⟨pc, live, sp, status, fp, lr, regs⟩ := abi
+  exact ⟨u, t, pre, run, mem, pc, live, sp, status, fp, lr, (preserve run).trans frameU, regs⟩
 
 end Quic.IdleReset.ARM64

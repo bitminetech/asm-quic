@@ -4,7 +4,7 @@ namespace Quic.IdleReset.ARM64
 
 open Arm64
 open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
-open Quic.CloseTimer.ARM64 (write64_canRead)
+open Quic.IdleReset.ARM64.Frame (write64_canRead)
 
 set_option maxRecDepth 5000
 set_option maxHeartbeats 3500000

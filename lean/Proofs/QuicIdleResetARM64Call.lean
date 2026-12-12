@@ -7,7 +7,7 @@ namespace Quic.IdleReset.ARM64
 open Arm64
 open Quic.PTOPeriodUncapped (apart extent connectionSize varianceOffset smoothOffset delayOffset countOffset)
 open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
-open Quic.CloseTimer.ARM64 (frameImage subApart word_roundtrip separateOffset)
+open Quic.IdleReset.ARM64.Frame (frameImage subApart word_roundtrip separateOffset)
 
 set_option maxRecDepth 5000
 set_option maxHeartbeats 4500000
@@ -109,7 +109,7 @@ theorem prepare_call : CallExpected := by
   have allow (i : Fin 8) :
       u.mem.canWrite (f + BitVec.ofNat 64 (8*i.val)) 8 = true := by
     rw [umem]
-    exact (Quic.CloseTimer.ARM64.statePerm _ _ _ _).trans (e.stackWrite i)
+    exact (Quic.IdleReset.ARM64.Frame.statePerm _ _ _ _).trans (e.stackWrite i)
   have aligned : q23.spAligned = true := by
     change ((u.sp &&& 15#64) == 0#64) = true
     rw [usp, stackProperty _ (alignmentFrame s e.alignedStack)]
@@ -178,7 +178,7 @@ theorem prepare_call : CallExpected := by
     · exact tconn.symm ▸ create smoothOffset (by simp)
     · exact tconn.symm ▸ create delayOffset (by simp)
     · exact tconn.symm ▸ create countOffset (by simp)
-    · exact (Quic.CloseTimer.ARM64.statePerm _ _ _ _).trans (e.stackWrite ⟨7, by decide⟩)
+    · exact (Quic.IdleReset.ARM64.Frame.statePerm _ _ _ _).trans (e.stackWrite ⟨7, by decide⟩)
   have leafIn : Quic.PTOPeriodUncapped.ARM64.inputs t = ptoInputs (inputs s) := by
     have same (n : Nat) (small : n + 8 ≤ connectionSize) :
         m.read64 (ptr s 0 + BitVec.ofNat 64 n) = s.mem.read64 (ptr s 0 + BitVec.ofNat 64 n) := by

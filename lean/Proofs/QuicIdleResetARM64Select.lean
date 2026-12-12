@@ -84,7 +84,7 @@ private theorem fetchStep (base : Word) (s u t : State) (i : Fin words.length)
     (loaded : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = addr base i.val) (instr : Instr) (decoded : decode words[i.val] = some instr)
     (ev : observe s instr = event) (exec : (program base).evalInst instr s = u)
-    (rest : Fetched (program base) u trace t) :
+    (rest : Fetched (program base) u trace t) (stable : frame u = frame s) :
     Fetched (program base) s (event :: trace) t := by
   obtain ⟨aligned, executable, word⟩ := loaded i
   have fetch : (program base).fetchMem s.mem s.pc = some instr := by
@@ -92,7 +92,7 @@ private theorem fetchStep (base : Word) (s u t : State) (i : Fin words.length)
     simp only [program, Program.fetchMem, aligned, executable, word, decoded, Bool.not_true]
     rfl
   rw [← ev, ← exec] at *
-  exact .next running fetch rest
+  exact .next running fetch stable rest
 
 theorem pureStep (base : Word) (i j : Nat) (s u t : State)
     (valid : i < words.length)
@@ -100,9 +100,10 @@ theorem pureStep (base : Word) (i j : Nat) (s u t : State)
     (pc : s.pc = addr base i) (instr : Instr) (decoded : decode words[i] = some instr)
     (observation : observe s instr = plain base i)
     (exec : (program base).evalInst instr s = u.setPC (addr base j))
-    (rest : Fetched (program base) (u.setPC (addr base j)) trace t) :
+    (rest : Fetched (program base) (u.setPC (addr base j)) trace t)
+    (stable : frame u = frame s := by rfl) :
     Fetched (program base) s (plain base i :: trace) t :=
-  fetchStep base s (u.setPC (addr base j)) t ⟨i,valid⟩ image running pc instr decoded observation exec rest
+  fetchStep base s (u.setPC (addr base j)) t ⟨i,valid⟩ image running pc instr decoded observation exec rest stable
 
 private theorem pcAdvance (base : Word) (n : Nat) (s : State) (h : s.pc = addr base n) :
     s.advancePC = s.setPC (addr base (n+1)) := by
@@ -117,7 +118,7 @@ private theorem append {p : Program} {s u t : State} {a b : List Event}
     (first : Fetched p s a u) (last : Fetched p u b t) : Fetched p s (a ++ b) t := by
   induction first with
   | done => exact last
-  | next live fetch _ ih => exact .next live fetch (ih last)
+  | next live fetch stable _ ih => exact .next live fetch stable (ih last)
 
 theorem moveWideStep (base : Word) (i : Nat) (s u : State) (op : MoveWideOp)
     (imm : BitVec 16) (shift : Nat) (dst : BitVec 5) (valid : i < words.length)
@@ -130,10 +131,12 @@ theorem moveWideStep (base : Word) (i : Nat) (s u : State) (op : MoveWideOp)
        | .MOVN => ~~~v
        | .MOVK => (ptr s dst &&& ~~~(0xffff#64 <<< shift)) ||| v)) :
     Fetched (program base) s [plain base i] (u.setPC (addr base (i+1))) := by
-  refine pureStep base i (i+1) s u _ valid image running pc _ decoded ?_ ?_ (.done _)
+  refine pureStep base i (i+1) s u _ valid image running pc _ decoded ?_ ?_ (.done _) ?_
   · simp [observe, Quic.PTOPeriodUncapped.ARM64.observe, plain, pc]
   · rw [reg]
     cases op <;> exact pcAdvance _ _ _ pc
+  · rw [reg]
+    rfl
 
 theorem branchHi (base : Word) (i : Nat) (s : State) (a b : Word)
     (valid : i < words.length) (image : HasImage base s.mem) (running : s.status = .Running)

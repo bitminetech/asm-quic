@@ -7,7 +7,7 @@ namespace Quic.IdleReset.ARM64
 open Arm64
 open Quic.PTOPeriodUncapped (apart connectionSize)
 open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
-open Quic.CloseTimer.ARM64 (apartSymm frameImage separateOffset subApart word_roundtrip
+open Quic.IdleReset.ARM64.Frame (apartSymm frameImage separateOffset subApart word_roundtrip
   write64_canRead write64_canWrite write64_readOutside)
 
 set_option maxRecDepth 5000

@@ -1,12 +1,12 @@
 import Expected.QuicIdleResetARM64Entry
-import Proofs.QuicCloseTimerARM64Prefix
+import Proofs.QuicIdleResetARM64Frame
 
 namespace Quic.IdleReset.ARM64
 
 open Arm64
 open Quic.PTOPeriodUncapped (apart connectionSize)
 open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
-open Quic.CloseTimer.ARM64 (apartSymm frameImage subApart write64_canRead write64_canWrite write64_readOutside)
+open Quic.IdleReset.ARM64.Frame (apartSymm frameImage subApart write64_canRead write64_canWrite write64_readOutside)
 
 set_option maxRecDepth 5000
 set_option maxHeartbeats 4000000
@@ -24,19 +24,20 @@ theorem append {p : Program} {s u t : State} {a b : List Event}
     (first : Fetched p s a u) (last : Fetched p u b t) : Fetched p s (a ++ b) t := by
   induction first with
   | done => exact last
-  | next live fetch _ ih => exact .next live fetch (ih last)
+  | next live fetch stable _ ih => exact .next live fetch stable (ih last)
 
 theorem step1 (base : Word) (i : Nat) (v : i < words.length) (s t : State) (ins : Instr)
     (h : decode words[i] = some ins) (ip : s.pc = addr base i) (live : s.status = .Running)
     (image : HasImage base s.mem) (trans : (program base).evalInst ins s = t)
-    (ob : observe s ins = event) : Fetched (program base) s [event] t := by
+    (ob : observe s ins = event) (stable : frame t = frame s := by rfl) : Fetched (program base) s [event] t := by
   obtain ⟨alignment, enabled, instruction⟩ := image ⟨i, v⟩
   have fetched : (program base).fetchMem s.mem s.pc = some ins := by
     rw [ip]
     simp only [program, Program.fetchMem, alignment, enabled, instruction, h, Bool.not_true]
     rfl
-  rw [← trans, ← ob]
-  exact .next live fetched (.done _)
+  rw [← trans] at stable ⊢
+  rw [← ob]
+  exact .next live fetched stable (.done _)
 
 theorem pcAdvance (base : Word) (i : Nat) (s : State) (ip : s.pc = addr base i) :
     s.advancePC = s.setPC (addr base (i+1)) := by
