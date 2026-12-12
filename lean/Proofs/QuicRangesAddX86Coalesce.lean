@@ -550,4 +550,302 @@ theorem compact_move (base cont : Val) (s : Cpu)
   exact ⟨t, _, .next step250 (.next step253 (.next step256 (.next step260 (.next step264
     (.next step268 (.next step272 (.nil _))))))), rfl, rfl, live, rfl, rfl⟩
 
+def compactBytes (before : ByteMemory) (target source past : Nat) : ByteMemory :=
+  fun a => if target ≤ a ∧ a < past then
+    before (min (source + 16 * ((a - target) / 16)) (past - 16) + (a - target) % 16)
+  else before a
+
+theorem compact_same_cursor (before : ByteMemory) (target n : Nat) :
+    compactBytes before target target (target + 16 * n) = before := by
+  funext a
+  unfold compactBytes
+  by_cases within : target ≤ a ∧ a < target + 16 * n
+  · rw [if_pos within]
+    have chosen : target + 16 * ((a - target) / 16) ≤ target + 16 * n - 16 := by omega
+    rw [Nat.min_eq_left chosen]
+    apply congrArg before
+    omega
+  · rw [if_neg within]
+
+/-- Forward compaction composes a slot copy with the unprocessed suffix. -/
+theorem compact_copy_compose (before copied : ByteMemory) (target source past : Nat)
+    (targetSlot : target + 16 ≤ past) (beforeSource : target + 16 ≤ source)
+    (aligned : ∃ slots : Nat, past = target + 16 * slots)
+    (one : copied = fun a => if target ≤ a ∧ a < target + 16 then
+      before (min source (past - 16) + (a - target)) else before a) :
+    compactBytes copied (target + 16) (min source (past - 16) + 16) past =
+      compactBytes before target source past := by
+  subst copied
+  funext a
+  unfold compactBytes
+  by_cases first : target ≤ a ∧ a < target + 16
+  · have all : target ≤ a ∧ a < past := by omega
+    have outside : ¬ (target + 16 ≤ a ∧ a < past) := by omega
+    have idx : (a - target) / 16 = 0 := by omega
+    have byte : (a - target) % 16 = a-target := by omega
+    simp only [if_neg outside, if_pos first, if_pos all, idx, byte, Nat.mul_zero, Nat.add_zero]
+  · by_cases later : target + 16 ≤ a ∧ a < past
+    · have all : target ≤ a ∧ a < past := by omega
+      have off : (a - target) / 16 = (a - (target + 16)) / 16 + 1 := by omega
+      have byte : (a - target) % 16 = (a - (target + 16)) % 16 := by omega
+      have sourceEq :
+          min (min source (past - 16) + 16 + 16 * ((a - (target + 16))/16)) (past - 16) =
+            min (source + 16 * ((a - target)/16)) (past - 16) := by
+        rw [off]
+        simp only [Nat.min_def]
+        split <;> split <;> split <;> omega
+      obtain ⟨slots, endSlot⟩ := aligned
+      have safe : target + 16 ≤ past - 16 := by omega
+      have sourceOut : ¬ (target ≤ min (source + 16 * ((a-target)/16)) (past - 16)
+          + (a-(target+16))%16 ∧ min (source + 16*((a-target)/16)) (past-16)
+          + (a-(target+16))%16 < target + 16) := by
+        simp only [Nat.min_def]
+        split <;> omega
+      simp only [if_pos later, if_pos all, sourceEq, if_neg sourceOut, byte]
+    · have outside : ¬ (target ≤ a ∧ a < past) := by omega
+      simp only [if_neg later, if_neg outside, if_neg first]
+
+set_option maxRecDepth 5000 in
+/-- The checked forward copy stays within its list loan and retains the linked image. -/
+theorem compact_copy_in_loan (base cont : Val) (s : Cpu) (rows : Region) (source target : Nat)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 250) (live : s.ms = none)
+    (apart : ∀ off ∈ ([250, 253, 256, 260, 264, 268, 272] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 236) = true)
+    (valid : rows.Valid) (codeValid : (Region.mk base image.length).Valid)
+    (disjoint : rows.Disjoint ⟨base, image.length⟩)
+    (srcFits : source + 16 ≤ rows.base.toNat + rows.size)
+    (dstBase : rows.base.toNat ≤ target) (dstFits : target + 16 ≤ rows.base.toNat + rows.size)
+    (safe : target ≤ source)
+    (src : s.regs.r9 = BitVec.ofNat 64 source) (dst : s.regs.r10 = BitVec.ofNat 64 target) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+      t.rip = address base 236 ∧ t.ms = none ∧
+      t.regs = {s.regs with
+        r9 := BitVec.ofNat 64 (source + 16)
+        r10 := BitVec.ofNat 64 (target + 16)
+        r11 := t.regs.r11} ∧ HasImage base t.mem ∧
+      memoryBytes t.mem = fun a =>
+        if target ≤ a ∧ a < target + 16 then memoryBytes s.mem (source + (a - target))
+        else memoryBytes s.mem a := by
+  have limit : rows.base.toNat + rows.size ≤ 2^64 := valid
+  let lo := s.mem.readSize .q s.regs.r9
+  let hi := s.mem.readSize .q (s.regs.r9 + 8)
+  let m1 := s.mem.writeSize .q s.regs.r10 lo
+  let m2 := m1.writeSize .q (s.regs.r10 + 8) hi
+  have src8 : s.regs.r9 + 8 = BitVec.ofNat 64 (source + 8) := by rw [src, BitVec.ofNat_add]; rfl
+  have dst8 : s.regs.r10 + 8 = BitVec.ofNat 64 (target + 8) := by rw [dst, BitVec.ofNat_add]; rfl
+  have loaded1 : HasImage base m1 := by
+    unfold m1
+    rw [dst]
+    exact image_writeWord_of_loans loaded rows codeValid disjoint _ dstBase (by omega) (by omega) lo
+  have loaded2 : HasImage base m2 := by
+    unfold m2
+    rw [dst8]
+    exact image_writeWord_of_loans loaded1 rows codeValid disjoint _ (by omega) (by omega) (by omega) hi
+  have readHi : m1.readSize .q (s.regs.r9 + 8) = hi := by
+    unfold m1 hi
+    rw [src8, dst]
+    exact readWord_after_disjoint_write _ _ _ _ (by omega) (by omega) (Or.inr (by omega))
+  obtain ⟨t, trace, run, len, tPc, tLive, tMem, tRegs⟩ :=
+    compact_move base cont s loaded pc live apart canon loaded1 loaded2 readHi
+  refine ⟨t, trace, run, len, tPc, tLive, ?_, tMem.symm ▸ loaded2, ?_⟩
+  · rw [tRegs, src, dst, BitVec.ofNat_add, BitVec.ofNat_add]
+    rfl
+  · rw [tMem, dst8, src8, dst, src]
+    exact copySlot_bytes s.mem source target (by omega) (by omega)
+
+set_option maxHeartbeats 2000000 in
+set_option maxRecDepth 5000 in
+/-- The complete forward loop copies the surviving suffix and fills the vacated tail. -/
+theorem compact_loop (base cont : Val) (rows : Region) (n target source : Nat) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 236) (live : s.ms = none)
+    (apart : ∀ off < 298, address base off ≠ cont)
+    (canon : ∀ off ∈ offsets, canonical (address base off) = true)
+    (valid : rows.Valid) (codeValid : (Region.mk base image.length).Valid)
+    (disjoint : rows.Disjoint ⟨base, image.length⟩)
+    (fits : 8 + 16 * (target + n) ≤ rows.size)
+    (srcBound : source ≤ target + n) (order : n = 0 ∨ target < source)
+    (endPtr : s.regs.r8 = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat (target+n)))
+    (srcPtr : s.regs.r9 = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat source))
+    (dstPtr : s.regs.r10 = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat target)) :
+    let slot (i : Nat) := RangesRemove.slotAddress rows.base.toNat i
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 2 + 12*n ∧
+      t.rip = address base 274 ∧ t.ms = none ∧
+      (∀ r : GPR, r ≠ .r9 → r ≠ .r10 → r ≠ .r11 → t.regs.get r = s.regs.get r) ∧
+      HasImage base t.mem ∧
+      memoryBytes t.mem = compactBytes (memoryBytes s.mem) (slot target) (slot source) (slot (target+n)) := by
+  have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
+      ∀ off ∈ xs, address base off ≠ cont :=
+    fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  have branches (xs : List Nat) (checked : xs.all (· ∈ offsets) = true) :
+      ∀ off ∈ xs, canonical (address base off) = true :=
+    fun off member => canon off (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  let slot (i : Nat) := RangesRemove.slotAddress rows.base.toNat i
+  have slotNext (i : Nat) : slot (i+1) = slot i + 16 := by simp [slot, RangesRemove.slotAddress]; omega
+  induction n generalizing s target source with
+  | zero =>
+    have done : s.regs.r10 = s.regs.r8 := by rw [dstPtr, endPtr, Nat.add_zero]
+    have step236 := at_step loaded pc live (pc ▸ apart 236 (by decide))
+      (by decide +kernel) (by decide +kernel : decode (image.drop 236) =
+        some ⟨.bin .cmp .q (.reg .r10) (.reg .r8), 3⟩)
+    let u := {s with flags := Flags.sub .q s.regs.r10 s.regs.r8 s.flags, rip := address base 239}
+    rw [cmp_regs s live .r10 .r8 3, pc, address_next base 236 3] at step236
+    change transition base cont s _ u at step236
+    have step239 := at_step (off := 239) (s := u) loaded rfl live (apart 239 (by decide))
+      (by decide +kernel) (by decide +kernel : decode (image.drop 239) = some ⟨.jcc .e 33, 2⟩)
+    have yes : Cc.eval .e u.flags = true := by simp [u, Cc.eval, zf_sub, done]
+    have dst : u.rip + BitVec.ofNat 64 2 + 33 = address base 274 := by
+      change address base 239 + BitVec.ofNat 64 2 + 33 = _
+      rw [address_next base 239 2]
+      exact address_next base 241 33
+    rw [branch_taken u live .e 33 2 _ yes dst (canon 274 (by decide +kernel))] at step239
+    refine ⟨_, _, .next step236 (.next step239 (.nil _)), by change 2 ≤ 2; decide, rfl, live,
+      fun _ _ _ _ => rfl, loaded, ?_⟩
+    funext a
+    change memoryBytes s.mem a = compactBytes (memoryBytes s.mem) (slot target) (slot source) (slot (target+0)) a
+    unfold compactBytes
+    rw [Nat.add_zero, if_neg (by omega)]
+  | succ n ih =>
+    let past := target + (n+1)
+    let cursor := min source (past-1)
+    let addr (i : Nat) := BitVec.ofNat 64 (slot i)
+    have limit : rows.base.toNat + rows.size ≤ 2^64 := valid
+    have addrDiff (i j : Nat) (hi : i ≤ past) (hj : j ≤ past) (different : i ≠ j) :
+        addr i ≠ addr j := by
+      intro eq
+      have iBound : slot i ≤ 2^64 := by
+        change 8 + 16 * past ≤ rows.size at fits
+        simp only [slot, RangesRemove.slotAddress]
+        omega
+      have jBound : slot j ≤ 2^64 := by
+        change 8 + 16 * past ≤ rows.size at fits
+        simp only [slot, RangesRemove.slotAddress]
+        omega
+      have natEq := congrArg BitVec.toNat eq
+      change slot i % 2^64 = slot j % 2^64 at natEq
+      simp only [slot, RangesRemove.slotAddress] at natEq iBound jBound
+      by_cases ib : rows.base.toNat + 8 + 16 * i = 2^64
+      · have jb : rows.base.toNat + 8 + 16 * j < 2^64 := by omega
+        rw [ib, Nat.mod_self, Nat.mod_eq_of_lt jb] at natEq
+        omega
+      · by_cases jb : rows.base.toNat + 8 + 16*j = 2^64
+        · rw [jb, Nat.mod_self, Nat.mod_eq_of_lt (by omega)] at natEq
+          omega
+        · rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at natEq
+          omega
+    have pending : s.regs.r10 ≠ s.regs.r8 := by
+      rw [dstPtr, endPtr]
+      exact addrDiff target past (by dsimp [past]; omega) (by omega) (by dsimp [past]; omega)
+    obtain ⟨u, selected, select, selLen, uLive, uMem, decision⟩ :=
+      compact_loop_dispatch base cont s loaded pc live (bound _ (by decide +kernel))
+        (branches _ (by decide +kernel))
+    rw [if_neg pending] at decision
+    obtain ⟨uPc, uRegs⟩ := decision
+    have chosen : u.regs.r9 = addr cursor := by
+      rw [uRegs, srcPtr, endPtr]
+      change (if addr source = addr past then addr source - 16 else addr source) = _
+      by_cases atEnd : source = past
+      · rw [atEnd, if_pos rfl, show cursor = past-1 from Nat.min_eq_right (by omega)]
+        have prior : addr past = addr (past-1) + 16 := by
+          rw [show past = (past-1)+1 by dsimp [past]; omega] at ⊢
+          have eq : slot past = slot (past-1) + 16 := by
+            simp only [slot, RangesRemove.slotAddress, past]
+            omega
+          change BitVec.ofNat 64 (slot past) = BitVec.ofNat 64 (slot (past-1)) + 16
+          rw [eq, BitVec.ofNat_add]
+          rfl
+        rw [prior]
+        change addr (past-1) + 16#64 - 16#64 = addr (past-1)
+        rw [BitVec.add_sub_cancel]
+      · have h := addrDiff source past srcBound (by omega) atEnd
+        rw [if_neg h, show cursor = source from Nat.min_eq_left (by omega)]
+    have dst : u.regs.r10 = addr target := by rw [uRegs]; exact dstPtr
+    have cursorUpper : cursor ≤ past-1 := Nat.min_le_right _ _
+    have generalBound : 8 + 16 * past ≤ rows.size := fits
+    have srcFits : slot cursor + 16 ≤ rows.base.toNat + rows.size := by
+      simp only [slot, RangesRemove.slotAddress]
+      omega
+    have dstFits : slot target + 16 ≤ rows.base.toNat + rows.size := by
+      simp only [slot, RangesRemove.slotAddress, past] at generalBound ⊢
+      omega
+    have sourceAbove : target < source := order.resolve_left (by omega)
+    have safe : slot target ≤ slot cursor := by
+      have low : target ≤ cursor := Nat.le_min.mpr ⟨by omega, by dsimp [past]; omega⟩
+      simp only [slot, RangesRemove.slotAddress]
+      omega
+    obtain ⟨v, moved, copy, moveLen, vPc, vLive, vRegs, vImage, vBytes⟩ :=
+      compact_copy_in_loan base cont u rows (slot cursor) (slot target) (uMem.symm ▸ loaded)
+        uPc uLive (bound _ (by decide +kernel)) (canon 236 (by decide +kernel))
+        valid codeValid disjoint srcFits (by simp only [slot, RangesRemove.slotAddress]; omega) dstFits safe chosen dst
+    have endEq : target+1+n = past := by dsimp [past]; omega
+    have nextEnd : v.regs.r8 = addr (target+1+n) := by
+      rw [vRegs, uRegs, endEq]
+      exact endPtr
+    have nextSource : v.regs.r9 = addr (cursor+1) := by rw [vRegs]; simp only [addr, slotNext]
+    have nextDest : v.regs.r10 = addr (target+1) := by rw [vRegs]; simp only [addr, slotNext]
+    have nextOrder : n = 0 ∨ target+1 < cursor+1 := by
+      by_cases last : n = 0
+      · exact Or.inl last
+      · right
+        have h : target < cursor := Nat.lt_min.mpr ⟨sourceAbove, by dsimp [past]; omega⟩
+        omega
+    obtain ⟨t, rest, finish, restLen, exit, tLive, tRegs, tImage, tBytes⟩ :=
+      ih (target+1) (cursor+1) v vImage vPc vLive (by rwa [endEq]) (by omega)
+        nextOrder nextEnd nextSource nextDest
+    refine ⟨t, _, chain_join (chain_join select copy) finish, ?_, exit, tLive, ?_, tImage, ?_⟩
+    · simp only [List.length_append, moveLen]
+      omega
+    · intro r h9 h10 h11
+      rw [tRegs r h9 h10 h11, vRegs, uRegs]
+      cases r <;> first | exact (h9 rfl).elim | exact (h10 rfl).elim | exact (h11 rfl).elim | rfl
+    · have srcEq : slot cursor = min (slot source) (slot past - 16) := by
+        simp only [slot, cursor, RangesRemove.slotAddress, Nat.min_def]
+        split <;> split <;> omega
+      rw [uMem, srcEq] at vBytes
+      have composed := compact_copy_compose (memoryBytes s.mem) (memoryBytes v.mem) (slot target)
+        (slot source) (slot past) (by simp only [slot, RangesRemove.slotAddress, past]; omega)
+        (by simp only [slot, RangesRemove.slotAddress]; omega)
+        ⟨n+1, by simp only [slot, RangesRemove.slotAddress, past]; omega⟩ vBytes
+      change memoryBytes t.mem = compactBytes (memoryBytes s.mem) (slot target) (slot source) (slot past)
+      rw [← composed, ← slotNext target, ← srcEq, ← slotNext cursor, ← endEq]
+      exact tBytes
+
+/-- The overlap and loss paths share destination setup before compaction. -/
+theorem compact_entry (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 227) (live : s.ms = none)
+    (apart : ∀ off ∈ ([227, 231, 234] : List Nat), address base off ≠ cont)
+    (canon : canonical (address base 274) = true) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+      t.rip = address base (if s.regs.rcx + 16 = s.regs.r9 then 274 else 236) ∧
+      t.ms = none ∧ t.mem = s.mem ∧ t.regs = {s.regs with r10 := s.regs.rcx + 16} := by
+  let p231 := {s with regs := {s.regs with r10 := s.regs.rcx + 16}, rip := address base 231}
+  let p234 := {p231 with
+    flags := Flags.sub .q p231.regs.r10 s.regs.r9 s.flags
+    rip := address base 234}
+  have step227 := at_step loaded pc live (pc ▸ apart 227 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 227) =
+      some ⟨.lea .q .r10 {base := some .rcx, disp := 16}, 4⟩)
+  rw [lea_offset s live .r10 .rcx 16 4, pc, address_next base 227 4] at step227
+  change transition base cont s _ p231 at step227
+  have step231 := at_step (off := 231) (s := p231) loaded rfl live (apart 231 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 231) =
+      some ⟨.bin .cmp .q (.reg .r10) (.reg .r9), 3⟩)
+  rw [cmp_regs p231 live .r10 .r9 3, show p231.rip = address base 231 from rfl,
+    address_next base 231 3] at step231
+  change transition base cont p231 _ p234 at step231
+  have step234 := at_step (off := 234) (s := p234) loaded rfl live (apart 234 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 234) = some ⟨.jcc .e 38, 2⟩)
+  by_cases same : s.regs.rcx + 16 = s.regs.r9
+  · have yes : Cc.eval .e p234.flags = true := by simp [p234, p231, Cc.eval, zf_sub, show s.regs.rcx + 16#64 = s.regs.r9 from same]
+    have dst : p234.rip + BitVec.ofNat 64 2 + 38 = address base 274 := by
+      change address base 234 + BitVec.ofNat 64 2 + 38 = _
+      rw [address_next base 234 2]
+      exact address_next base 236 38
+    rw [branch_taken p234 live .e 38 2 _ yes dst canon] at step234
+    exact ⟨_, _, .next step227 (.next step231 (.next step234 (.nil _))), rfl,
+      by rw [if_pos same], live, rfl, rfl⟩
+  · have no : Cc.eval .e p234.flags = false := by simp [p234, p231, Cc.eval, zf_sub, show s.regs.rcx + 16#64 ≠ s.regs.r9 from same]
+    rw [branch_skipped p234 live .e 38 2 _ no (address_next base 234 2)] at step234
+    exact ⟨_, _, .next step227 (.next step231 (.next step234 (.nil _))), rfl,
+      by rw [if_neg same], live, rfl, rfl⟩
+
 end Quic.RangesAdd.X86_64
