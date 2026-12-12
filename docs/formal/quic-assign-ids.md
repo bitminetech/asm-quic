@@ -41,7 +41,8 @@ Previously assigned IDs and unrelated state fields are outside the public
 observations. Modeled cost is a function of the observed instruction and
 access trace.
 
-Lean 4.29.1 rebuilt the candidate against the independent Expected source
+The [replay script](../../tests/verification/replay_assign_ids_arm64.sh) rebuilt
+the candidate with Lean 4.29.1 against the independent Expected source
 seal and ETHLIB source seal. `CheckScoped` confirmed all three exact
 statements and found only `propext`, `Quot.sound` and `Classical.choice`.
 `leanchecker --fresh` checked the proof module and its imports.
@@ -52,7 +53,8 @@ statements and found only `propext`, `Quot.sound` and `Classical.choice`.
 |---|---|
 | Reference commit | `f7ee0b827ad33d7d7e4b965ea459268fc2fe860a` |
 | Assembly and caller commit | `693505edca5e0d7e22d41aa56c494a8d9faa128d` |
-| Candidate-free Expected source | `08dcfcca516f859a36e3833538726de94f64169af2fa7f13475c7a24b0e66195` |
+| Candidate-free ARM64 Expected source | `08dcfcca516f859a36e3833538726de94f64169af2fa7f13475c7a24b0e66195` |
+| Candidate-free RV64GC Expected source | `9b729851f4e0fd9d7e5245af9c11b7225a30cb10200aa4ebb2ad3fc743d209f7` |
 | Reference source seal | `38cf4d2b462b073d9c9d19b910a066102fbe4987e59736f699d9f1929ee5049e` |
 | ETHLIB source seal at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` | `e6f0224156e6f9f189655b6baca9b71db58e4f9bd7d97e93ffa27c9a83252629` |
 | Seven-runner manifest | `6f8f8d7f045710c74920b487cb3bfd9b9360d97f94df017327b4b434264702a3` |
