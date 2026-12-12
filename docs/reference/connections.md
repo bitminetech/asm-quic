@@ -201,36 +201,61 @@ Finds a connection by our connection ID.
 ### Signature
 
 ```
-quic_conn_find(dcid, n) -> conn
+quic_conn_find(dcid, n, node, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dcid` | input | `n` bytes |
-| `n` | input | u64 |
+| `dcid` | input | Wire bytes, which may start at an unaligned address |
+| `n` | input | Little-endian u64 containing the wire length |
+| `node` | input | Node state with a well-formed connection table |
+| `offset` | output | Little-endian u64 node-relative offset |
+
+### Returns
+
+- Status `0` for a match or a miss.
+
+### Caller must
+
+- Supply aligned, accessible `n` and `offset` words and a readable node state.
+- Supply eight readable bytes at `dcid` when `n` is eight.
+- Keep the output word disjoint from the inputs, code and return stack.
+- Keep the borrowed inputs stable through the return.
 
 ### Function does
 
-- Takes the slot index from the first bytes of the 8-byte ID.
-- Returns the connection whose ID matches, or 0.
+- Writes zero when the supplied length differs from eight.
+- Interprets the first two bytes of an eight-byte ID as a little-endian slot index.
+- Writes the node-relative offset when the index is in range, the slot is in use, every ID byte matches, and the slot state differs from `CS_DONE`.
+- Writes zero on any other lookup miss.
 
 ### Function never
 
-- Makes an OS call.
+- Reads the wire ID for a length other than eight.
+- Modifies the node state or performs an external effect.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack footprint of eight bytes on x86-64 including the return address, and zero bytes on ARM64 and RISC-V.
+- At most 19 retired instructions on x86-64, 24 on ARM64 and 44 on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_conn_find`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `dcid`, `n`.
+- Role L0.
+- Internal symbol `quic_conn_find`.
+- Core ABI for each ISA.
+- Argument order `dcid`, `n`, `node`, `offset`.
+
+### Reference
+
+- [Independent Lean lookup](../../lean/Reference/QuicConnFind.lean) based on the internal slot layout at asm-quic `a2bf0899ae72a56fefe6741f53b6e987311c07b3` and [EthLib's little-endian decoder](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Base/ByteOrder.lean).
+
+### Test vectors
+
+- [Machine-code vectors](../../tests/verification/quic_conn_find_vectors.c) and [Lean vectors](../../tests/runner/lean/QuicConnFindVectors.lean) use the pinned node layout and checked slot conditions.
+- The vectors cover every 16-bit slot index, single-byte mismatches, every wire alignment modulo eight, unused and done slots, and non-eight lengths including the maximum u64.
 
 ## Function `quic_conn_find_odcid`
 
