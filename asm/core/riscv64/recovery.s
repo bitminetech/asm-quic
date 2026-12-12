@@ -1261,8 +1261,11 @@ LOCAL_FUNCTION quic_crypto_unacked
     ld      a1, 8(a3)
     slli    a1, a1, 16
     srli    a1, a1, 16
-    bgeu    a1, a5, 3f
-    mv      a5, a1
+    sltu    a0, a1, a5
+    neg     a0, a0
+    xor     a1, a1, a5
+    and     a1, a1, a0
+    xor     a5, a5, a1
 3:  addi    a3, a3, 16
     addi    t2, t2, -1
     j       2b
