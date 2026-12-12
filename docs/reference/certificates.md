@@ -714,7 +714,7 @@ quic_ext_understood(oid, n, understood) -> status
 
 ### Reference
 
-- The [local Lean reference](../../lean/Reference/QuicExtUnderstood.lean) uses the six OIDs specified in the [pinned certificate documentation](https://github.com/bitmine/asm-quic/blob/89462ed7ed5d4d2bf10c235847f53cfa0485e811/docs/reference/certificates.md#function-quic_ext_understood).
+- The [local Lean reference](../../lean/Reference/QuicExtUnderstood.lean) uses the six OIDs specified in the [pinned certificate documentation](https://github.com/bitminetech/asm-quic/blob/89462ed7ed5d4d2bf10c235847f53cfa0485e811/docs/reference/certificates.md#function-quic_ext_understood).
 - [ETHLIB's pinned certificate policy](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean#L446-L461) allows only the libp2p OID to be critical. QUIC additionally allows these six OIDs. ETHLIB remains the reference for certificate behavior outside this policy difference.
 
 ## Function `quic_pb_key`
