@@ -47,3 +47,49 @@ theorem fetched_deterministic {p : Program} {s t u : State} {a b}
       exact ⟨rfl, rfl⟩
 
 end Quic.Layout.ARM64
+
+namespace Quic.Layout.ARM64
+
+open Arm64
+open Quic.Baseline (Address)
+open Registered (Observation)
+
+/-- A fetched path ending before the caller continuation. -/
+inductive BeforeReturn (prog : Program) : State → List Observation → State → Prop where
+  | nil (s : State) : BeforeReturn prog s [] s
+  | next {s t : State} {i : Instr} {trace : List Observation}
+      (running : s.status = .Running)
+      (fetch : prog.fetchMem s.mem s.pc = some i)
+      (ordinary : ∀ r, i ≠ .ret r)
+      (remaining : BeforeReturn prog (prog.evalInst i s) trace t) :
+      BeforeReturn prog s (observe s i :: trace) t
+
+theorem BeforeReturn.thenReturn {prog : Program} {s t u : State} {xs ys}
+    (first : BeforeReturn prog s xs t) (suffix : Fetched prog t ys u) :
+    Fetched prog s (xs ++ ys) u := by
+  induction first with
+  | nil => exact suffix
+  | next running fetch ordinary _ ih =>
+    exact Fetched.next running fetch ordinary (ih suffix)
+
+theorem BeforeReturn.atWord {base : Address} {s t : State} {i : Instr}
+    (index : Fin words.length) (code : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + BitVec.ofNat 64 (4 * index.val))
+    (decoded : decode words[index.val] = some i) (ordinary : ∀ r, i ≠ .ret r)
+    (execution : (program base).evalInst i s = t) :
+    BeforeReturn (program base) s [observe s i] t := by
+  have fetch := fetchAt code index
+  rw [← pc, decoded] at fetch
+  apply BeforeReturn.next running fetch ordinary
+  rw [execution]
+  exact BeforeReturn.nil t
+
+theorem BeforeReturn.join {prog : Program} {s t u : State} {xs ys}
+    (first : BeforeReturn prog s xs t) (second : BeforeReturn prog t ys u) :
+    BeforeReturn prog s (xs ++ ys) u := by
+  induction first with
+  | nil => exact second
+  | next running fetch ordinary _ ih =>
+    exact BeforeReturn.next running fetch ordinary (ih second)
+
+end Quic.Layout.ARM64
