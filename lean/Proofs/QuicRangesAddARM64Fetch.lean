@@ -628,4 +628,64 @@ theorem test_candidate (base cont : Word) (s : State)
 
   · simp [observe, candidateStart, candidateDisjoint, compare, evalAddrMode, reg]
 
+private def branchFull : Instr := .bCond .EQ 44
+private def branchFullAck : Instr := .bCond .NE 148
+
+set_option maxHeartbeats 1500000 in
+/-- The disjoint full-capacity ACK path returns with the input memory intact. -/
+theorem reject_full_ack (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 160)
+    (separate : ∀ offset ∈ ([160, 164, 208, 212, 360, 364] : List Word), base + offset ≠ cont)
+    (full : reg s 3 = reg s 6) (ack : reg s 6 = 6) (link : reg s 30 = cont) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.pc = cont ∧ reg t 0 = 1 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      ∀ n : BitVec 5, n ≠ 0 → reg t n = reg s n := by
+  let checked := (s.setPState (compareFlags (reg s 3) (reg s 6))).advancePC
+  let fullState := checked.setPC (base + 208)
+  let checkedCap := (fullState.setPState (compareFlags (reg s 6) 4)).advancePC
+  let rejected := checkedCap.setPC (base + 360)
+  have at41 : checked.pc = base + 164 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have at53 : checkedCap.pc = base + 212 := by
+    change base + 208 + 4 = _
+    rw [BitVec.add_assoc]
+    rfl
+  have fullEq : (program base).evalInst branchFull checked = fullState := by
+    change (if (compareFlags (reg s 3) (reg s 6)).z then checked.setPC (checked.pc + 44)
+      else checked.advancePC) = _
+    rw [compareZero, full, at41]
+    simp [fullState, BitVec.add_assoc]
+  have rejectEq : (program base).evalInst branchFullAck checkedCap = rejected := by
+    change (if !(compareFlags (reg s 6) 4).z then checkedCap.setPC (checkedCap.pc + 148)
+      else checkedCap.advancePC) = _
+    rw [compareZero, ack, at53]
+    simp [rejected, BitVec.add_assoc]
+  have step40 := at_step (site := ⟨40, by decide⟩) (inst := compare 3 6) image
+    pc running (by rw [pc]; exact separate 160 (by decide)) (by decide +kernel)
+  rw [compareRegs] at step40
+  have step41 := at_step (site := ⟨41, by decide⟩) (inst := branchFull) (s := checked) image
+    at41 running (by rw [at41]; exact separate 164 (by decide)) (by decide +kernel)
+  rw [fullEq] at step41
+  have step52 := at_step (site := ⟨52, by decide⟩) (inst := cmp4) (s := fullState) image
+    rfl running (separate 208 (by decide)) (by decide +kernel)
+  change transition base cont fullState (observe cmp4 fullState)
+    ((program base).evalInst (.addSubImm .W64 .SUBS .xzr (.gpr 6) 4 false) fullState) at step52
+  rw [cmpCapacity] at step52
+  have step53 := at_step (site := ⟨53, by decide⟩) (inst := branchFullAck) (s := checkedCap) image
+    at53 running (by rw [at53]; exact separate 212 (by decide)) (by decide +kernel)
+  rw [rejectEq] at step53
+  obtain ⟨final, tail, rest, count, finish, status, memory, sp, live, regs⟩ :=
+    exit_no_room base cont rejected image running rfl (separate 360 (by decide))
+      (by change base + 360 + 4 ≠ cont; rw [BitVec.add_assoc]; exact separate 364 (by decide))
+      link
+  have first : Chain (transition base cont) s
+      [observe (compare 3 6) s, observe branchFull checked, observe cmp4 fullState,
+        observe branchFullAck checkedCap] rejected :=
+    .next step40 (.next step41 (.next step52 (.next step53 (.nil rejected))))
+  refine ⟨final, _, chain_append first rest, ?_, finish, status, memory, sp, live, regs⟩
+  simp [count]
+
 end Quic.RangesAdd.ARM64
