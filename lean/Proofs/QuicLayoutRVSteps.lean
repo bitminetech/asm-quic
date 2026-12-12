@@ -11,9 +11,14 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 set_option linter.unusedSimpArgs false
 
-def site (i : Fin instructionSites.length) : InstructionSite := instructionSites[i]
+abbrev SiteIndex := Fin 87
 
-theorem siteListed (i : Fin instructionSites.length) : site i ∈ instructionSites :=
+theorem instructionCount : instructionSites.length = 87 := rfl
+
+def site (i : SiteIndex) : InstructionSite :=
+  instructionSites[i.val]'(instructionCount.symm ▸ i.isLt)
+
+theorem siteListed (i : SiteIndex) : site i ∈ instructionSites :=
   List.getElem_mem _
 
 theorem relativeAddress (c : Context) (origin target : Nat) (off : BitVec 13)
