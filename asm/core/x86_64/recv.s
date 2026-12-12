@@ -1546,11 +1546,12 @@ LOCAL_FUNCTION quic_on_crypto
     mov     %r13, %rsi
     mov     X23(%rsp), %rdx
     COPY_BYTES SPACE_PTR_LOCALS
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
+    lea     SP_CRX_NR(%rbp), %rdi
+    mov     %r12, 32(%rsp)
     mov     X26(%rsp), %rdx
-    lea     SP_CRX_NR(%rbp), %rcx
-    mov     $4, %r8d
+    mov     %rdx, 40(%rsp)
+    movq    $4, 48(%rsp)
+    lea     32(%rsp), %rsi
     call    quic_ranges_add
     mov     X25(%rsp), %rdi
     call    quic_tls_feed

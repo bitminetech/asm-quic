@@ -1448,11 +1448,11 @@ LOCAL_FUNCTION quic_on_crypto
     mov     x1, x22
     mov     x2, x23
     COPY_BYTES SPACE_PTR_LOCALS
-    mov     x0, x20
-    mov     x1, x21
-    mov     x2, x26
-    add     x3, x20, #SP_CRX_NR
-    mov     x4, #4
+    add     x0, x20, #SP_CRX_NR
+    stp     x21, x26, [sp, #96]
+    mov     x9, #4
+    str     x9, [sp, #112]
+    add     x1, sp, #96
     bl      quic_ranges_add
     mov     x0, x25
     bl      quic_tls_feed

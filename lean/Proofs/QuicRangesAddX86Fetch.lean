@@ -1,0 +1,223 @@
+import Expected.QuicRangesAddX86_64
+
+namespace Quic.RangesAdd.X86_64
+
+open X86
+open Quic.CrxTouches.Registered (Chain Obs)
+
+theorem image_decodes :
+    offsets.all (fun off => (decode (image.drop off)).isSome) = true := by
+  decide +kernel
+
+theorem fetch_at {base : Val} {s : Cpu} (loaded : HasImage base s.mem) (off : Nat)
+    (pc : s.rip = address base off) (validOff : off ∈ offsets) :
+    fetch base s = decode (image.drop off) := by
+  have less : off < 298 := by
+    have bound : offsets.all (· < 298) = true := by decide +kernel
+    exact of_decide_eq_true (List.all_eq_true.mp bound off validOff)
+  have seen : (List.range image.length).map (fun i => UInt8.ofBitVec (s.mem.read (address base i))) = image := by
+    apply List.ext_getElem
+    · simp
+    · intro n hn hi
+      simp [List.getElem_range, loaded n hi]
+  unfold fetch
+  rw [seen, pc]
+  simp [address, BitVec.add_comm base, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by omega : off < 2 ^ 64)]
+
+theorem transition_deterministic {base cont : Val} {s t u : Cpu}
+    {left right : Quic.CrxTouches.Registered.Obs}
+    (first : transition base cont s left t) (second : transition base cont s right u) :
+    left = right ∧ t = u := by
+  obtain ⟨_, _, _, i, fetchI, obsI, runI⟩ := first
+  obtain ⟨_, _, _, j, fetchJ, obsJ, runJ⟩ := second
+  have eq := Option.some.inj (fetchI.symm.trans fetchJ)
+  subst j
+  exact ⟨obsI.trans obsJ.symm, runI.trans runJ.symm⟩
+
+theorem return_instruction (s : Cpu) (live : s.ms = none)
+    (targetCanonical : canonical (s.mem.readSize .q s.regs.rsp) = true) :
+    step ⟨.ret, 1⟩ s =
+      {s with regs := {s.regs with rsp := s.regs.rsp + 8}, rip := s.mem.readSize .q s.regs.rsp} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setReg, Cpu.readMem,
+    Regs.get, Regs.set, targetCanonical, Value.writeView]
+
+theorem fetched_return {base cont : Val} {s : Cpu} {off : Nat}
+    (isReturn : off = 285 ∨ off = 291 ∨ off = 297)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base off)
+    (live : s.ms = none) (beforeReturn : s.rip ≠ cont)
+    (saved : s.mem.readSize .q s.regs.rsp = cont)
+    (targetCanonical : canonical cont = true) :
+    ∃ t obs, transition base cont s obs t ∧
+      obs.data = [⟨.read, s.regs.rsp, 8⟩] ∧ t.rip = cont ∧
+      t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
+      t.regs.rax = s.regs.rax ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
+  have whereReturn : off ∈ offsets := by
+    rcases isReturn with h | h | h <;> rw [h] <;> decide +kernel
+  have decoded : decode (image.drop off) = some ⟨.ret, 1⟩ := by
+    rcases isReturn with h | h | h <;> rw [h] <;> decide +kernel
+  have fetched := (fetch_at loaded off pc whereReturn).trans decoded
+  have atOff : (s.rip - base).toNat = off := by
+    have bound : off < 2^64 := by rcases isReturn with h | h | h <;> omega
+    rw [pc, address, BitVec.add_comm base, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt bound]
+  let t := {s with regs := {s.regs with rsp := s.regs.rsp + 8}, rip := cont}
+  refine ⟨t, observe ⟨.ret, 1⟩ s, ?_, rfl, rfl, live, rfl, rfl, rfl, ?_⟩
+  · refine ⟨beforeReturn, live, by rwa [atOff], ⟨.ret, 1⟩, fetched, rfl, ?_⟩
+    rw [return_instruction s live (by rwa [saved]), saved]
+  · intro r hr
+    rcases hr with h | h | h | h | h | h <;> subst r <;> rfl
+
+private theorem at_step {base cont : Val} {s : Cpu} {off : Nat} {ins : Instr}
+    (loaded : HasImage base s.mem) (pc : s.rip = address base off)
+    (live : s.ms = none) (beforeReturn : s.rip ≠ cont) (valid : off ∈ offsets)
+    (decoded : decode (image.drop off) = some ins) :
+    transition base cont s (observe ins s) (step ins s) := by
+  have each : offsets.all (· < 298) = true := by decide +kernel
+  have bound : off < 298 := of_decide_eq_true (List.all_eq_true.mp each off valid)
+  have atOff : (s.rip - base).toNat = off := by
+    rw [pc, address, BitVec.add_comm base, BitVec.add_sub_cancel, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt (by omega : off < 2^64)]
+  exact ⟨beforeReturn, live, atOff.symm ▸ valid, ins,
+    (fetch_at loaded off pc valid).trans decoded, rfl, rfl⟩
+
+private theorem address_next (base : Val) (off width : Nat) :
+    address base off + BitVec.ofNat 64 width = address base (off + width) := by
+  simp [address, BitVec.ofNat_add, BitVec.add_assoc]
+
+private theorem set_status (s : Cpu) (live : s.ms = none) (status : Val) :
+    step ⟨.mov .d (.reg .rax) (.imm status), 5⟩ s =
+      {s with regs := {s.regs with rax := status &&& 0xffffffff#64}, rip := s.rip + 5} := by
+  simp [step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
+    Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.setRip,
+    Regs.set, Value.trunc, Value.writeView, Size.mask, BitVec.and_assoc]
+
+/-- Both status-return blocks preserve the linked text, loan and return slot. -/
+theorem fetched_rejection (base cont : Val) (s : Cpu) (off : Nat) (status : Val)
+    (block : off = 286 ∧ status = 2 ∨ off = 292 ∧ status = 1)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base off) (live : s.ms = none)
+    (apart : s.rip ≠ cont) (nextApart : address base (off + 5) ≠ cont)
+    (saved : s.mem.readSize .q s.regs.rsp = cont) (targetCanonical : canonical cont = true) :
+    ∃ t obs, Chain (transition base cont) s obs t ∧ obs.length = 2 ∧
+      obs.flatMap (·.data) = [⟨.read, s.regs.rsp, 8⟩] ∧ t.rip = cont ∧
+      t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
+      t.regs.rax = status ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
+  let mov := (⟨.mov .d (.reg .rax) (.imm status), 5⟩ : Instr)
+  let middle : Cpu := {s with regs := {s.regs with rax := status}, rip := address base (off + 5)}
+  have decoded : decode (image.drop off) = some mov := by
+    rcases block with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide +kernel
+  have isOffset : off ∈ offsets := by
+    rcases block with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide +kernel
+  have isReturn : off + 5 = 285 ∨ off + 5 = 291 ∨ off + 5 = 297 := by
+    rcases block with ⟨rfl, _⟩ | ⟨rfl, _⟩ <;> decide
+  have mask : status &&& 0xffffffff#64 = status := by
+    rcases block with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> decide
+  have midEq : step mov s = middle := by
+    change step ⟨.mov .d (.reg .rax) (.imm status), 5⟩ s = middle
+    rw [set_status s live status, mask, pc]
+    have next := address_next base off 5
+    exact congrArg (fun a => {s with regs := {s.regs with rax := status}, rip := a}) next
+  have first := at_step loaded pc live apart isOffset decoded
+  rw [midEq] at first
+  obtain ⟨t, obs, second, data, exitPc, exitLive, exitSp, exitMem, exitStatus, exitRegs⟩ :=
+    fetched_return (s := middle) isReturn loaded rfl live nextApart saved targetCanonical
+  refine ⟨t, [observe mov s, obs], .next first (.next second (.nil t)),
+    rfl, ?_, exitPc, exitLive, exitSp, exitMem, exitStatus, ?_⟩
+  · simpa [observe, mov, operandAddress] using data
+  · intro r h
+    rw [exitRegs r h]
+    rcases h with h | h | h | h | h | h <;> subst r <;> rfl
+
+private theorem qmask (x : Val) : x &&& 0xffffffffffffffff#64 = x := BitVec.and_allOnes
+
+private theorem zf_sub (a b : Val) (f : Flags) : (Flags.sub .q a b f).zf = (a == b) := by
+  simp [Flags.sub, Flags.fromResult, Flags.subResult, Value.isZero, Value.trunc, Size.mask, qmask]
+  apply Bool.eq_iff_iff.mpr
+  simp only [beq_iff_eq]
+  bv_omega
+
+private def loadCapacity : Instr :=
+  ⟨.mov .q (.reg .r9) (.mem {base := some .rsi, disp := 16}), 4⟩
+
+private def cmpCapacity (v : Val) : Instr := ⟨.bin .cmp .q (.reg .r9) (.imm v), 4⟩
+private def acceptFour : Instr := ⟨.jcc .e 10, 2⟩
+private def rejectUnsupported : Instr := ⟨.jcc .ne 266, 6⟩
+
+/-- An unsupported descriptor capacity produces the invalid status after one request read. -/
+theorem unsupported_capacity_return (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = base) (live : s.ms = none)
+    (apart : ∀ off ∈ ([0, 4, 8, 10, 14, 286, 291] : List Nat), address base off ≠ cont)
+    (validTarget : canonical (address base 286) = true)
+    (saved : s.mem.readSize .q s.regs.rsp = cont) (targetCanonical : canonical cont = true)
+    (notFour : s.mem.readSize .q (s.regs.rsi + 16) ≠ 4)
+    (notSix : s.mem.readSize .q (s.regs.rsi + 16) ≠ 6) :
+    ∃ t obs, Chain (transition base cont) s obs t ∧ obs.length = 7 ∧
+      obs.flatMap (·.data) = [⟨.read, s.regs.rsi + 16, 8⟩, ⟨.read, s.regs.rsp, 8⟩] ∧
+      t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
+      t.regs.rax = 2 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
+  let cap := s.mem.readSize .q (s.regs.rsi + 16)
+  let grabbed : Cpu := {s with regs := {s.regs with r9 := cap}, rip := address base 4}
+  let checked4 := {grabbed with flags := Flags.sub .q cap 4 grabbed.flags, rip := address base 8}
+  let skipped := {checked4 with rip := address base 10}
+  let checked6 := {skipped with flags := Flags.sub .q cap 6 skipped.flags, rip := address base 14}
+  let rejected := {checked6 with rip := address base 286}
+  have loadEq : step loadCapacity s = grabbed := by
+    simp [loadCapacity, grabbed, cap, address, step, Cpu.stopped, Op.lockIllegal, live,
+      wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.readMem, Cpu.writeOperand, Cpu.setReg,
+      Cpu.setRip, Regs.get, Regs.set, Ea.addr, Ea.offset, Value.writeView, pc]
+  have cmp4Eq : step (cmpCapacity 4) grabbed = checked4 := by
+    simp [cmpCapacity, grabbed, checked4, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2,
+      Operand.isMem, Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Value.trunc, Size.mask,
+      Regs.get, qmask, address, BitVec.add_assoc]
+  have noFour : Cc.e.eval checked4.flags = false := by
+    have h : cap ≠ 4#64 := notFour
+    simp [checked4, Cc.eval, zf_sub, h]
+  have skipEq : step acceptFour checked4 = skipped := by
+    have live4 : checked4.ms = none := live
+    simp [acceptFour, step, Cpu.stopped, live4, Op.lockIllegal, Cpu.setRip, noFour]
+    simp [checked4, skipped, grabbed, live, address, BitVec.add_assoc]
+  have cmp6Eq : step (cmpCapacity 6) skipped = checked6 := by
+    simp [cmpCapacity, grabbed, checked4, skipped, checked6, step, Cpu.stopped, live,
+      Op.lockIllegal, wellFormed2, Operand.isMem, Cpu.readOperand, Cpu.getReg, Cpu.setFlags,
+      Cpu.setRip, Value.trunc, Size.mask, Regs.get, qmask, address, BitVec.add_assoc]
+  have noSix : Cc.ne.eval checked6.flags = true := by
+    have h : cap ≠ 6#64 := notSix
+    simp [checked6, Cc.eval, zf_sub, h]
+  have rejectEq : step rejectUnsupported checked6 = rejected := by
+    have live6 : checked6.ms = none := live
+    have destination : checked6.rip + 6#64 + 266#64 = address base 286 :=
+      by
+        change address base 14 + 6#64 + 266#64 = address base 286
+        exact (congrArg (· + 266#64) (address_next base 14 6)).trans (address_next base 20 266)
+    simp [rejectUnsupported, step, Cpu.stopped, live6, Op.lockIllegal,
+      Cpu.setRipChecked, noSix, destination, validTarget, rejected]
+  have step0 := at_step (off := 0) (ins := loadCapacity) loaded
+    (show s.rip = address base 0 by simpa [address] using pc) live
+    (by rw [pc]; simpa [address] using apart 0 (by decide)) (by decide +kernel) (by decide +kernel)
+  rw [loadEq] at step0
+  have step4 := at_step (off := 4) (ins := cmpCapacity 4) (s := grabbed) loaded
+    rfl live (apart 4 (by decide)) (by decide +kernel) (by decide +kernel)
+  rw [cmp4Eq] at step4
+  have step8 := at_step (off := 8) (ins := acceptFour) (s := checked4) loaded
+    rfl live (apart 8 (by decide)) (by decide +kernel) (by decide +kernel)
+  rw [skipEq] at step8
+  have step10 := at_step (off := 10) (ins := cmpCapacity 6) (s := skipped) loaded
+    rfl live (apart 10 (by decide)) (by decide +kernel) (by decide +kernel)
+  rw [cmp6Eq] at step10
+  have step14 := at_step (off := 14) (ins := rejectUnsupported) (s := checked6) loaded
+    rfl live (apart 14 (by decide)) (by decide +kernel) (by decide +kernel)
+  rw [rejectEq] at step14
+  obtain ⟨t, tail, rest, length, data, exitPc, exitLive, exitSp, exitMem, exitStatus, exitRegs⟩ :=
+    fetched_rejection base cont rejected 286 2 (.inl ⟨rfl, rfl⟩) loaded rfl live
+      (apart 286 (by decide)) (apart 291 (by decide)) saved targetCanonical
+  refine ⟨t, _, .next step0 (.next step4 (.next step8 (.next step10 (.next step14 rest)))),
+    ?_, ?_, exitPc, exitLive, exitSp, exitMem, exitStatus, ?_⟩
+  · simp [length]
+  · simp [observe, loadCapacity, cmpCapacity, acceptFour, rejectUnsupported, operandAddress,
+      Ea.addr, Ea.offset, Regs.get, data]
+    rfl
+  · intro r h
+    rw [exitRegs r h]
+    rcases h with h | h | h | h | h | h <;> subst r <;> rfl
+
+end Quic.RangesAdd.X86_64

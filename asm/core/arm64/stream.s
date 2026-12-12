@@ -360,7 +360,7 @@ END_FUNCTION quic_stream_drop_rx
  * x20 stream, x21 start, x22 end, x23 fin.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   0
+    ENTER   32
     mov     x20, x0
     mov     x21, x1
     add     x22, x1, x2
@@ -376,14 +376,40 @@ LOCAL_FUNCTION quic_stream_acked
     ldr     x10, [x20, #S_NACKS]
     orr     x10, x10, x9
     str     x10, [x20, #S_NACKS]
-1:  mov     x0, x20
-    mov     x1, x21
-    mov     x2, x22
-    add     x3, x20, #S_NACKS
-    mov     x4, #6
+1:  add     x0, x20, #S_NACKS
+    stp     x21, x22, [sp, #96]
+    mov     x9, #S_ACKS_CAP
+    str     x9, [sp, #112]
+    add     x1, sp, #96
     bl      quic_ranges_add
-    bl      quic_stream_advance
-9:  LEAVE   0
+    cmp     x0, #QUIC_BUFFER_TOO_SMALL
+    b.ne    5f
+    ldr     x9, [x20, #S_ACKED]
+    cmp     x21, x9
+    b.hi    2f
+    cmp     x22, x9                        /* a contiguous ACK consumes no slot */
+    csel    x9, x22, x9, hi
+    str     x9, [x20, #S_ACKED]
+    b       5f
+2:  ldp     x9, x10, [x20, #(S_ACKS + 16 * (S_ACKS_CAP - 1))]
+    cmp     x21, x9
+    b.hs    3f                             /* omit the incoming latest range */
+    mov     x21, x9                        /* retain the incoming range, omit the old latest */
+    mov     x22, x10
+    mov     w9, #(S_ACKS_CAP - 1)
+    strb    w9, [x20, #S_NACKS]
+    add     x0, x20, #S_NACKS
+    add     x1, sp, #96
+    bl      quic_ranges_add
+3:  bl      quic_stream_advance
+    mov     x0, x20
+    mov     x1, x21
+    sub     x2, x22, x21
+    mov     x3, xzr                        /* FIN is acknowledged independently */
+    bl      quic_stream_lost
+    b       9f
+5:  bl      quic_stream_advance
+9:  LEAVE   32
 END_FUNCTION quic_stream_acked
 
 /*
@@ -441,7 +467,7 @@ END_FUNCTION quic_stream_advance
  * the part not yet acknowledged joins the lost ranges, and a FIN goes out again.
  */
 LOCAL_FUNCTION quic_stream_lost
-    ENTER   0
+    ENTER   32
     mov     x20, x0
     mov     x21, x1
     add     x22, x1, x2
@@ -458,13 +484,13 @@ LOCAL_FUNCTION quic_stream_lost
     csel    x21, x9, x21, lo
     cmp     x21, x22
     b.hs    9f
-    mov     x0, x20
-    mov     x1, x21
-    mov     x2, x22
-    add     x3, x20, #S_NLOST
-    mov     x4, #4
+    add     x0, x20, #S_NLOST
+    stp     x21, x22, [sp, #96]
+    mov     x9, #S_LOST_CAP
+    str     x9, [sp, #112]
+    add     x1, sp, #96
     bl      quic_ranges_add
-9:  LEAVE   0
+9:  LEAVE   32
 END_FUNCTION quic_stream_lost
 
 /* quic_stream_reset_acked(flags): mark the sending half terminal after a RESET_STREAM ACK. */
@@ -477,89 +503,104 @@ LOCAL_FUNCTION quic_stream_reset_acked
     ret
 END_FUNCTION quic_stream_reset_acked
 
-/*
- * quic_ranges_add(stream, start, end, list, max): adds [start, end) to a list
- * of ranges kept in order and joined: the u8 count at list (other bits kept),
- * then max pairs at list + 8. When the list is full the range joins the last
- * one, covering the gap: lost ranges then send a little more again, and
- * acknowledged ones cannot lose a range.
- * x20 list count word, x21 start, x22 end, x23 the pairs, x24 count, x25 max, x26 index.
- */
+/* quic_ranges_add(list, request) -> status. The request holds start, end, capacity. */
 LOCAL_FUNCTION quic_ranges_add
-    ENTER   16
-    mov     x19, x3
-    mov     x21, x1
-    mov     x22, x2
-    mov     x25, x4
-    add     x23, x19, #8
-    ldr     x20, [x19]
-    and     x24, x20, #0xFF
-    mov     x26, #0
-1:  cmp     x26, x24
-    b.hs    5f
-    add     x9, x23, x26, lsl #4
-    ldp     x10, x11, [x9]
-    cmp     x22, x10
-    b.lo    4f                              /* wholly before this range: insert here */
-    cmp     x21, x11
-    b.hi    3f                              /* wholly after: next */
-    cmp     x21, x10                        /* they touch: join */
-    csel    x10, x21, x10, lo
-    cmp     x22, x11
-    csel    x11, x22, x11, hi
-    stp     x10, x11, [x9]
-2:  add     x12, x26, #1                    /* join the ranges after that now touch */
-    cmp     x12, x24
-    b.hs    9f
-    add     x13, x23, x12, lsl #4
-    ldp     x14, x15, [x13]
-    cmp     x14, x11
+    UNWIND_END_PROLOGUE
+    ldr     x6, [x1, #16]
+    cmp     x6, #4
+    b.eq    1f
+    cmp     x6, #6
+    b.ne    9f
+1:  ldrb    w3, [x0]
+    cmp     x3, x6
     b.hi    9f
-    cmp     x15, x11
-    csel    x11, x15, x11, hi
-    str     x11, [x9, #8]
-    mov     x0, x19
-    stp     x12, x25, [sp, #96]
-    add     x1, sp, #96
-    bl      quic_ranges_remove
-    ldr     x20, [x19]
-    and     x24, x20, #0xFF
+    ldr     x2, [x1, #8]
+    ldr     x1, [x1]
+    cmp     x1, x2
+    b.hi    9f
+    add     x4, x0, #8
+    add     x5, x4, x3, lsl #4              /* end of active entries */
+2:  cmp     x4, x5
+    b.eq    5f
+    ldr     x8, [x4, #8]
+    cmp     x8, x1
+    b.hs    3f
+    add     x4, x4, #16
     b       2b
-3:  add     x26, x26, #1
-    b       1b
-4:  cmp     x24, x25                        /* insert at x26 */
-    b.hs    6f
-    mov     x12, x24
-41: cmp     x12, x26
-    b.ls    42f
-    sub     x13, x12, #1
-    add     x14, x23, x13, lsl #4
-    ldp     x15, x16, [x14]
-    stp     x15, x16, [x14, #16]
-    mov     x12, x13
-    b       41b
-42: add     x9, x23, x26, lsl #4
-    stp     x21, x22, [x9]
-    add     x20, x20, #1
-    str     x20, [x19]
-    b       9f
-5:  cmp     x24, x25                        /* append */
-    b.hs    6f
-    b       42b
-6:  cbz     x24, 9f                         /* full: join the last range */
-    sub     x26, x24, #1
-    add     x9, x23, x26, lsl #4
-    ldp     x10, x11, [x9]
-    cmp     x21, x10
-    csel    x10, x21, x10, lo
-    cmp     x22, x11
-    csel    x11, x22, x11, hi
-    stp     x10, x11, [x9]
-9:  LEAVE   16
+3:  ldr     x7, [x4]
+    cmp     x7, x2
+    b.hi    5f
+    cmp     x7, x1
+    csel    x1, x7, x1, lo
+    cmp     x8, x2
+    csel    x2, x8, x2, hi
+    add     x6, x4, #16                    /* first slot after the splice */
+4:  cmp     x6, x5
+    b.eq    7f
+    ldr     x7, [x6]
+    cmp     x7, x2
+    b.hi    7f
+    ldr     x8, [x6, #8]
+    cmp     x8, x2
+    csel    x2, x8, x2, hi
+    add     x6, x6, #16
+    sub     x3, x3, #1
+    b       4b
+5:  cmp     x3, x6
+    b.eq    6f
+    add     x3, x3, #1
+    mov     x6, x5
+51: cmp     x6, x4
+    b.eq    8f
+    sub     x6, x6, #16
+    ldr     x7, [x6]
+    ldr     x8, [x6, #8]
+    str     x7, [x6, #16]
+    str     x8, [x6, #24]
+    b       51b
+6:  cmp     x6, #4
+    b.ne    10f
+    cmp     x4, x5
+    b.ne    61f
+    sub     x4, x4, #16
+61: ldur    x7, [x5, #-16]
+    cmp     x7, x1
+    csel    x1, x7, x1, lo
+    ldur    x8, [x5, #-8]
+    cmp     x8, x2
+    csel    x2, x8, x2, hi
+    sub     x3, x4, #8
+    sub     x3, x3, x0
+    lsr     x3, x3, #4
+    add     x3, x3, #1
+    mov     x6, x5
+7:  add     x7, x4, #16
+    cmp     x7, x6
+    b.eq    8f
+71: cmp     x7, x5
+    b.eq    8f
+    cmp     x6, x5
+    b.ne    72f
+    sub     x6, x6, #16                    /* duplicate the old last entry in the vacated tail */
+72: ldr     x8, [x6]
+    str     x8, [x7]
+    ldr     x8, [x6, #8]
+    str     x8, [x7, #8]
+    add     x6, x6, #16
+    add     x7, x7, #16
+    b       71b
+8:  str     x1, [x4]
+    str     x2, [x4, #8]
+    strb    w3, [x0]
+    mov     x0, #QUIC_OK
+    ret
+9:  mov     x0, #QUIC_INVALID_ARGUMENT
+    ret
+10: mov     x0, #QUIC_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION quic_ranges_add
 
-/* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity.
- * Keep x9 and x11 live for quic_ranges_add. */
+/* quic_ranges_remove(list, selection) -> status: selection holds index, then capacity. */
 LOCAL_FUNCTION quic_ranges_remove
     UNWIND_END_PROLOGUE
     ldrb    w4, [x0]
