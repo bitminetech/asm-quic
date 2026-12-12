@@ -67,3 +67,6 @@ for profile in linux macos windows; do
 done
 timeout 120 lean "$repo/tests/verification/QuicCryptoUnackedReferenceVectors.lean"
 printf 'PASS reference vectors\n'
+timeout 120 lean --run "$repo/tests/verification/QuicCryptoUnackedLinkedSites.lean" > linked-sites.txt
+python3 "$repo/tests/verification/check_crypto_unacked_linked.py" \
+    "$evidence/integration/quic-crypto-unacked-linked-1cf7c52.json" linked-sites.txt

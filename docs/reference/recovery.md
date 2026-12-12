@@ -1422,6 +1422,10 @@ quic_crypto_unacked(state, request, result) -> status
 
 - [Quic.CryptoUnacked.firstUnacked](../../lean/Reference/QuicCryptoUnacked.lean) follows [RFC 9002 section 6.2.4](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.4) and [Appendix A.1](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.1) for sent packet spaces and probe retransmission. The CRYPTO send cursor and packed record representation come from [the QUIC state layout](../../include/state.inc).
 
+### Proofs
+
+- `equal` establishes fetched-execution equality to the reference with the specified ABI, memory frame, bounded work and public access trace. The expected statements cover [ARM64](../../lean/Expected/QuicCryptoUnackedARM64Baseline.lean) and [x86-64](../../lean/Expected/QuicCryptoUnackedX86_64Baseline.lean) on Linux, macOS and Windows and [RV64](../../lean/Expected/QuicCryptoUnackedRISCV64Baseline.lean) on Linux. The [linked evidence](../formal/quic-crypto-unacked.md) records the artifact identities and replay commands.
+
 ## Test vectors
 
 - Scenarios
