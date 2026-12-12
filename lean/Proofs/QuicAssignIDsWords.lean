@@ -1,10 +1,6 @@
 import Proofs.QuicAssignIDsGeometry
-import Std.Tactic.BVDecide
 
 namespace Quic.AssignIDs
-
-private theorem idBit (x : BitVec 64) :
-    1#64 ||| (x <<< 2) = (x <<< 2) + 1#64 := by bv_decide
 
 theorem idCalc (server : Bool) (opened : Nat) :
     enabled server ||| (BitVec.ofNat 64 opened <<< 2) =
@@ -14,8 +10,10 @@ theorem idCalc (server : Bool) (opened : Nat) :
     simp [BitVec.toNat_shiftLeft, Nat.shiftLeft_eq, Nat.mul_comm]
   cases server
   · simp [enabled, shift]
-  · rw [enabled, if_pos (by decide), show (1 : Word) = 1#64 from rfl, idBit, shift, BitVec.ofNat_add]
-    rfl
+  · have lowBit : 4 * opened + 1 = (4 * opened) ||| 1 :=
+      Nat.two_pow_add_eq_or_of_lt (i := 2) (by decide) opened
+    change 1#64 ||| (BitVec.ofNat 64 opened <<< 2) = BitVec.ofNat 64 (4 * opened + 1)
+    rw [shift, lowBit, BitVec.ofNat_or, BitVec.or_comm]
 
 theorem idNotNone {opened : Nat} (bounded : opened < 2^60) (server : Bool) :
     BitVec.ofNat 64 (4 * opened + if server then 1 else 0) ≠ noID := by
