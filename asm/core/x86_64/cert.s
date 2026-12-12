@@ -1383,6 +1383,7 @@ END_FUNCTION quic_cert_verify
  * within their 8-byte aligned outer buffers. See QUIC_DER_WRAP_* in quic.inc.
  */
 LOCAL_FUNCTION quic_der_wrap
+    UNWIND_END_PROLOGUE
     add     QUIC_DER_WRAP_SRC_OFFSET(%rsi), %rdi
     add     QUIC_DER_WRAP_DST_OFFSET(%rsi), %rdx
     mov     QUIC_DER_WRAP_COUNT(%rsi), %r8
@@ -1447,17 +1448,17 @@ END_FUNCTION quic_der_wrap
     movb    %sil, (32 + CB_WRAP + QUIC_DER_WRAP_TAG)(%rsp)
     mov     %rcx, (32 + CB_WRAP + QUIC_DER_WRAP_COUNT)(%rsp)
     mov     %rdx, %r8
-    and     $7, %r8
+    and     $(7), %r8
     mov     %r8, (32 + CB_WRAP + QUIC_DER_WRAP_SRC_OFFSET)(%rsp)
     mov     %rdi, (32 + CB_WRAP_CURSOR)(%rsp)
     mov     %rdi, %r8
-    and     $7, %r8
+    and     $(7), %r8
     mov     %r8, (32 + CB_WRAP + QUIC_DER_WRAP_DST_OFFSET)(%rsp)
     mov     %rdx, %r8
     mov     %rdi, %rdx
-    and     $-8, %rdx
+    and     $(-8), %rdx
     mov     %r8, %rdi
-    and     $-8, %rdi
+    and     $(-8), %rdi
     lea     (32 + CB_WRAP)(%rsp), %rsi
     lea     (32 + CB_WRAP_WRITTEN)(%rsp), %rcx
     call    quic_der_wrap

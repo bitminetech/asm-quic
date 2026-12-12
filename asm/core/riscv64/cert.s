@@ -1367,6 +1367,7 @@ END_FUNCTION quic_cert_verify
  * within their 8-byte aligned outer buffers. See QUIC_DER_WRAP_* in quic.inc.
  */
 LOCAL_FUNCTION quic_der_wrap
+    UNWIND_END_PROLOGUE
     ld      a5, QUIC_DER_WRAP_SRC_OFFSET(a1)
     add     a0, a0, a5
     ld      a5, QUIC_DER_WRAP_DST_OFFSET(a1)
