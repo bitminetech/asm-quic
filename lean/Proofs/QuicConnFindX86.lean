@@ -136,4 +136,121 @@ private theorem scale_effect (factor : Val) (s : Cpu) (live : s.ms = none) :
   rw [show factor &&& 18446744073709551615#64 = factor by exact BitVec.and_allOnes, scale_low]
   exact ⟨rfl, rfl⟩
 
+private theorem zero (a b : BitVec 64) (f : Flags) :
+    (Flags.sub .q a b f).zf = (a == b) := by
+  simp [Flags.sub, Flags.fromResult, Flags.subResult, Value.isZero, Value.trunc, Size.mask,
+    allOnes]
+  have h : a - b = 0#64 ↔ a = b := by
+    rw [BitVec.toNat_eq (x := a-b), BitVec.toNat_eq (x := a), BitVec.toNat_sub]
+    change (2^64 - b.toNat + a.toNat) % 2^64 = 0 ↔ a.toNat = b.toNat
+    have ha := a.isLt
+    have hb := b.isLt
+    omega
+  apply Bool.eq_iff_iff.mpr
+  simpa using h
+
+private theorem region_member (r : Region) (valid : r.Valid) (i : Nat) (hi : i < r.size) :
+    r.Contains (r.base + BitVec.ofNat 64 i) := by
+  have fits := offset_fits r.base r.size i 1 (kind := .read) valid (by omega) (by decide)
+  change r.base.toNat ≤ (r.base + BitVec.ofNat 64 i).toNat ∧
+    (r.base + BitVec.ofNat 64 i).toNat + 1 ≤ r.base.toNat + r.size at fits
+  exact ⟨fits.1, by omega⟩
+
+theorem replay_wrong_length (os : OS) (load : Load os.profile) (s : Cpu) (e : Entry os load s)
+    (wrong : (input s).length ≠ 8#64) :
+    ∃ t, (registered os).fetched load s (trace os.profile (key load s)) t ∧
+      (registered os).Output s t ∧ (registered os).returned load s t ∧
+      (registered os).status t = some 0 := by
+  let b := load.actualEntry
+  let target := load.actualCall + 5
+  let n := s.mem.readSize .q s.regs.rsi
+  have wrong' : n ≠ 8#64 := wrong
+  let q1 := {s with flags := Flags.sub .q n 8 s.flags, rip := b + 4}
+  let q2 := {q1 with rip := b + 62}
+  let q3 := cleared q2
+  let q4 := {q3 with mem := s.mem.writeSize .q s.regs.rcx 0, rip := b + 67}
+  let q5 := cleared q4
+  let final := {q5 with regs := {q5.regs with rsp := s.regs.rsp + 8}, rip := target}
+  have img : memoryImage b s.mem = image .linuxX86 := by cases os <;> exact e.code
+  have separates (n : Nat) (hn : n < 70) : b + BitVec.ofNat 64 n ≠ target :=
+    (e.returnSeparate n hn).symm
+  have outputAt (j : Nat) (hj : j < 8) :=
+    region_member ⟨s.regs.rcx, 8⟩ e.layout.outputExtent j hj
+  have imageApart (i j : Nat) (hi : i < 70) (hj : j < 8) :
+      b + BitVec.ofNat 64 i ≠ s.regs.rcx + BitVec.ofNat 64 j := by
+    intro eq
+    have valid : (Region.mk b 70).Valid := by cases os <;> exact e.layout.codeExtent
+    apply e.layout.outputCode _ (outputAt j hj)
+    rw [← eq]
+    cases os <;> exact region_member ⟨b, 70⟩ valid i hi
+  have stackApart (i j : Nat) (hi : i < 8) (hj : j < 8) :
+      s.regs.rsp + BitVec.ofNat 64 i ≠ s.regs.rcx + BitVec.ofNat 64 j := by
+    intro eq
+    have valid : (Region.mk s.regs.rsp 8).Valid := by cases os <;> exact e.layout.stackExtent
+    apply e.layout.outputStack _ (outputAt j hj)
+    rw [← eq]
+    cases os <;> exact region_member ⟨s.regs.rsp, 8⟩ valid i hi
+  have imgOut := stableImage (value := 0) img imageApart
+  have kept := output_preserves_return s.mem s.regs.rcx s.regs.rsp 0 stackApart
+  have h0 : step ((rows[0]).2.2) s = q1 := by
+    simp [q1, n, rows, step, Cpu.stopped, e.running, Op.lockIllegal, wellFormed2, Operand.isMem,
+      Cpu.readOperand, Cpu.readMem, Cpu.setFlags, Cpu.setRip, Ea.addr, Ea.offset, Regs.get,
+      Value.trunc, Size.mask, allOnes, e.pc, b]
+  have h1 : step ((rows[1]).2.2) q1 = q2 := by
+    have canon : canonical (b + 62#64) = true := e.codeCanonical 62 (by decide)
+    simp [q1, q2, rows, step, Cpu.stopped, e.running, Op.lockIllegal, Cc.eval, zero, wrong',
+      Cpu.setRipChecked, canon, BitVec.add_assoc]
+  have h3 : step ((rows[16]).2.2) q2 = q3 := clearRax q2 e.running
+  have h4 : step ((rows[17]).2.2) q3 = q4 := by
+    simp [q1, q2, q3, q4, cleared, rows, step, Cpu.stopped, e.running, Op.lockIllegal, wellFormed2,
+      Operand.isMem, Cpu.readOperand, Cpu.writeOperand, Cpu.writeMem, Cpu.getReg, Cpu.setRip,
+      Ea.addr, Ea.offset, Regs.get, Value.trunc, Size.mask, allOnes, BitVec.add_assoc]
+  have h5 : step ((rows[18]).2.2) q4 = q5 := clearRax q4 e.running
+  have h6 : step ((rows[19]).2.2) q5 = final := by
+    have canonicalReturn : canonical (q5.mem.readSize .q q5.regs.rsp) = true := by
+      change canonical ((s.mem.writeSize .q s.regs.rcx 0).readSize .q s.regs.rsp) = true
+      rw [kept]
+      exact e.returnCanonical
+    change step Quic.Rd8.X86_64.returnInstruction q5 = final
+    rw [ret q5 e.running canonicalReturn]
+    change ({q5 with
+      regs := {q5.regs with rsp := s.regs.rsp + 8}
+      rip := (s.mem.writeSize .q s.regs.rcx 0).readSize .q s.regs.rsp} : Cpu) = final
+    rw [kept, e.link]
+  have schedule :
+      reached os.profile (key load s) = [(0,4),(4,2),(62,2),(64,3),(67,2),(69,1)] := by
+    have h : (key load s).lengthValue ≠ 8#64 := wrong
+    cases os <;> simp [reached, sites, missAt, path, OS.profile, h]
+  have answer : (input s).answer = 0 := by rw [answer_eq]; simp [wrong]
+  refine ⟨final, ?_, ?_, ⟨rfl, rfl, e.running, rfl, rfl⟩, rfl⟩
+  · change Fetched b target s (trace os.profile (key load s)) final
+    simp only [trace, schedule, List.map_cons, List.map_nil]
+    refine fetchedAt 0 (rows[0]).2.1 (by decide) (by decide) img e.running ?_ (separates 0 (by decide))
+      (by decide +kernel) (by decide +kernel) ?_ h0 ?_
+    · simpa [b] using e.pc
+    · cases os <;> simp [e.pc, observe, rows, data, OS.profile, key, publicView, Ea.addr, Ea.offset, Regs.get]
+    refine fetchedAt 4 (rows[1]).2.1 (by decide) (by decide) img e.running rfl (separates 4 (by decide))
+      (by decide +kernel) (by decide +kernel) ?_ h1 ?_
+    · cases os <;> rfl
+    refine fetchedAt 62 (rows[16]).2.1 (by decide) (by decide) img e.running rfl (separates 62 (by decide))
+      (by decide +kernel) (by decide +kernel) ?_ h3 ?_
+    · cases os <;> rfl
+    refine fetchedAt 64 (rows[17]).2.1 (by decide) (by decide) img e.running ?_ (separates 64 (by decide))
+      (by decide +kernel) (by decide +kernel) ?_ h4 ?_
+    · simp [q1, q2, q3, cleared, BitVec.add_assoc]
+    · cases os <;> simp [b, q1, q2, q3, cleared, observe, rows, data, OS.profile, key, publicView,
+        Ea.addr, Ea.offset, Regs.get, BitVec.add_assoc]
+    refine fetchedAt 67 (rows[18]).2.1 (by decide) (by decide) imgOut e.running rfl (separates 67 (by decide))
+      (by decide +kernel) (by decide +kernel) ?_ h5 ?_
+    · cases os <;> rfl
+    refine fetchedAt 69 (rows[19]).2.1 (by decide) (by decide) imgOut e.running ?_ (separates 69 (by decide))
+      (by decide +kernel) (by decide +kernel) ?_ h6 (.done _ rfl)
+    · simp [q5, q4, cleared, BitVec.add_assoc]
+    · cases os <;> simp [b, q5, q4, q3, q2, q1, cleared, observe, rows, data, OS.profile, key, publicView,
+        BitVec.add_assoc]
+  · simp only [Machine.Output, registered]
+    rw [answer]
+    exact ⟨rfl, fun a apart => writeOutput_frame s.mem s.regs.rcx a 0 apart,
+      fun i hi => congrArg some (wordByte s.mem s.regs.rcx 0 i hi)⟩
+
 end Quic.ConnFind.X86_64
