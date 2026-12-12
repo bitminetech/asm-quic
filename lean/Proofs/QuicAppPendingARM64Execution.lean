@@ -638,4 +638,611 @@ theorem fetched_stream_control (base stop : Word) (s : State)
     · simpa [sites, h] using initial
     · simp [q32, State.setPC, h]
 
+private theorem bitBranch (base : Word) (s : State) (i j : Nat) (off : Word) (r : BitVec 5)
+    (bit : Nat) (sense : Bool) (pc : s.pc = site base i)
+    (target : BitVec.ofNat 64 (4 * i) + off = BitVec.ofNat 64 (4 * j)) :
+    (program base).evalInst (.tbz .W32 sense (.gpr r) bit off) s =
+      s.setPC (site base (if (s.readReg64 (.gpr r)).getLsbD bit == sense then j else i + 1)) := by
+  by_cases h : (s.readReg64 (.gpr r)).getLsbD bit = sense
+  · simp [Program.evalInst, execInstWithSvc, h, pc, site, BitVec.add_assoc, target]
+  · simp [Program.evalInst, execInstWithSvc, h, advance base i s pc]
+
+/-- Strict mode tests MAX_STREAM_DATA against the receive-side flag, then
+skips permanently reset send sides before reaching the lost-byte count. -/
+theorem fetched_strict_flags (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 33) (inside : ∀ i < words.length, site base i ≠ stop) :
+    let flags := s.readReg64 (.gpr 11)
+    let eligible := flags.getLsbD 12 && !flags.getLsbD 8
+    let reset := flags.getLsbD 11
+    let sites := 33 :: ((if flags.getLsbD 12 then [34] else []) ++ if eligible then [] else [35])
+    ∃ t, Path base stop (sites.map (site base)) s t ∧
+      t.pc = site base (if eligible then 65 else if reset then 22 else 36) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧
+      t.regs = s.regs ∧ t.vregs = s.vregs := by
+  intro flags eligible reset sites
+  let q := s.setPC (site base (if flags.getLsbD 12 then 34 else 35))
+  have op33 : (program base).evalInst (.tbz .W32 false (.gpr 11) 12 8) s = q := by
+    rw [bitBranch base s 33 35 8 11 12 false entry (by decide +kernel)]
+    unfold q
+    change s.setPC (site base (if flags.getLsbD 12 == false then 35 else 34)) = _
+    cases flags.getLsbD 12 <;> rfl
+  have in33 : 33 < words.length := by decide +kernel
+  have first : Path base stop [site base 33] s q :=
+    path_step (index := ⟨33, in33⟩) entry (inside 33 in33) loaded running
+      (by change decode words[33]! = _; decide +kernel) op33 (.done _)
+  have last (u : State) (pc : u.pc = site base 35) (mem : u.mem = s.mem)
+      (live : u.status = .Running) (regs : u.regs = s.regs) :
+      Path base stop [site base 35] u (u.setPC (site base (if reset then 22 else 36))) := by
+    have in35 : 35 < words.length := by decide +kernel
+    have effect : (program base).evalInst (.tbz .W32 true (.gpr 11) 11 (-52)) u =
+        u.setPC (site base (if reset then 22 else 36)) := by
+      rw [bitBranch base u 35 22 (-52) 11 11 true pc (by decide +kernel)]
+      have same : u.readReg64 (.gpr 11) = flags := by
+        simp [State.readReg64, regs, flags]
+      rw [same]
+      simp [reset] <;> rfl
+    exact path_step (index := ⟨35, in35⟩) pc (inside 35 in35) (mem.symm ▸ loaded) live
+      (by change decode words[35]! = _; decide +kernel) effect (.done _)
+  cases msd : flags.getLsbD 12
+  · have pc35 : q.pc = site base 35 := by simp only [q, State.setPC, msd, Bool.false_eq_true, if_false, if_true]
+    let t := q.setPC (site base (if reset then 22 else 36))
+    refine ⟨t, ?_, ?_, running, rfl, rfl, rfl, rfl⟩
+    · simpa only [sites, eligible, msd, Bool.false_and, Bool.false_eq_true, if_false, List.nil_append, List.map_cons, List.map_nil] using first.append (last q pc35 rfl running rfl)
+    · simp only [t, State.setPC, eligible, msd, Bool.false_and, Bool.false_eq_true, if_false]
+  have pc34 : q.pc = site base 34 := by simp only [q, State.setPC, msd, Bool.false_eq_true, if_false, if_true]
+  let u := q.setPC (site base (if flags.getLsbD 8 then 35 else 65))
+  have op34 : (program base).evalInst (.tbz .W32 false (.gpr 11) 8 124) q = u := by
+    rw [bitBranch base q 34 65 124 11 8 false pc34 (by decide +kernel)]
+    unfold u
+    change q.setPC (site base (if flags.getLsbD 8 == false then 65 else 35)) = _
+    cases flags.getLsbD 8 <;> rfl
+  have in34 : 34 < words.length := by decide +kernel
+  have second : Path base stop [site base 34] q u :=
+    path_step (index := ⟨34, in34⟩) pc34 (inside 34 in34) loaded running
+      (by change decode words[34]! = _; decide +kernel) op34 (.done _)
+  cases closed : flags.getLsbD 8
+  · refine ⟨u, ?_, ?_, running, rfl, rfl, rfl, rfl⟩
+    · simpa only [sites, eligible, msd, closed, Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false, Bool.false_eq_true, if_false, if_true, List.nil_append, List.append_nil, List.map_cons, List.map_nil, List.cons_append] using first.append second
+    · simp only [u, State.setPC, eligible, msd, closed, Bool.not_false, Bool.and_true, Bool.false_eq_true, if_false, if_true]
+  have pc35 : u.pc = site base 35 := by simp only [u, State.setPC, closed, if_true]
+  let t := u.setPC (site base (if reset then 22 else 36))
+  refine ⟨t, ?_, ?_, running, rfl, rfl, rfl, rfl⟩
+  · simpa only [sites, eligible, msd, closed, Bool.not_true, Bool.not_false, Bool.and_true, Bool.and_false, Bool.false_eq_true, if_false, if_true, List.nil_append, List.append_nil, List.map_cons, List.map_nil, List.cons_append] using first.append (second.append (last u pc35 rfl running rfl))
+  · simp only [t, State.setPC, eligible, msd, closed, Bool.not_true, Bool.and_false, Bool.false_eq_true, if_false]
+
+/-- The final FIN check accepts precisely FIN_WANT with FIN_SENT clear. -/
+theorem fetched_fin (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 62) (inside : ∀ i < words.length, site base i ≠ stop) :
+    let fin := s.readReg64 (.gpr 11) &&& 0x30 == 0x10
+    ∃ t, Path base stop ([62, 63, 64].map (site base)) s t ∧
+      t.pc = site base (if fin then 65 else 22) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      (∀ r : BitVec 5, r ≠ 11 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro fin
+  let bits := s.readReg64 (.gpr 11) &&& 0x30
+  let q63 := (s.writeReg64 (.gpr 11) bits).setPC (site base 63)
+  let q64 := (q63.setPState (AddWithCarry64 bits (~~~(0x10 : Word)) true).2).setPC (site base 64)
+  let t := q64.setPC (site base (if fin then 65 else 22))
+  have op62 : (program base).evalInst (.logicalImm .W64 .AND (.gpr 11) (.gpr 11) 0x30) s = q63 := by
+    rw [andImm]
+    exact advance base 62 _ entry
+  have op63 : (program base).evalInst (.addSubImm .W64 .SUBS .xzr (.gpr 11) 0x10 false) q63 = q64 := by
+    rw [compareImm]
+    exact advance base 63 _ rfl
+  have z64 : q64.pstate.z = fin := compareImmZero bits 0x10
+  have op64 : (program base).evalInst (.bCond .NE (-168)) q64 = t := by
+    rw [branchNE base q64 64 22 (-168) rfl (by decide +kernel), z64]
+  have in62 : 62 < words.length := by decide +kernel
+  have in63 : 63 < words.length := by decide +kernel
+  have in64 : 64 < words.length := by decide +kernel
+  refine ⟨t, ?_, rfl, running, rfl, rfl, rfl, ?_⟩
+  · exact path_step (index := ⟨62, in62⟩) entry (inside 62 in62) loaded running
+      (by change decode words[62]! = _; decide +kernel) op62 <|
+      path_step (index := ⟨63, in63⟩) rfl (inside 63 in63) loaded running
+        (by change decode words[63]! = _; decide +kernel) op63 <|
+      path_step (index := ⟨64, in64⟩) rfl (inside 64 in64) loaded running
+        (by change decode words[64]! = _; decide +kernel) op64 <| .done _
+  · intro r hn
+    change r ≠ 11#5 at hn
+    simp [t, q64, q63, State.setPC, State.setPState, State.readReg64,
+      State.writeReg64, RegFile.read, RegFile.write, hn]
+
+private def cmpRegFlags (a b : Word) : PState := (AddWithCarry64 a (~~~b) true).2
+
+private theorem carry_unsigned (a b : Word) : (cmpRegFlags a b).c = decide (b ≤ a) := by
+  have aBound := a.isLt
+  have bBound := b.isLt
+  let sum : BitVec 65 := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change sum.msb = _
+  rw [BitVec.msb_eq_decide, sumNat]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq, BitVec.le_def]
+  omega
+
+private theorem compareReg (base : Word) (s : State) (a b : BitVec 5) :
+    (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr a) (.gpr b) .LSL 0) s =
+      (s.setPState (cmpRegFlags (s.readReg64 (.gpr a)) (s.readReg64 (.gpr b)))).advancePC := by
+  simp [Program.evalInst, execInstWithSvc, execAddSubShift, evalAddSub, shiftVal, shift64,
+    State.readReg, State.writeReg, State.writeReg64, cmpRegFlags]
+
+private theorem condBranch (base : Word) (s : State) (i j : Nat) (off : Word) (cond : CondCode)
+    (pc : s.pc = site base i)
+    (target : BitVec.ofNat 64 (4 * i) + off = BitVec.ofNat 64 (4 * j)) :
+    (program base).evalInst (.bCond cond off) s =
+      s.setPC (site base (if ConditionHolds cond s.pstate then j else i + 1)) := by
+  cases flag : ConditionHolds cond s.pstate
+  · simp [Program.evalInst, execInstWithSvc, flag, advance base i s pc]
+  · simp [Program.evalInst, execInstWithSvc, flag, pc, site, BitVec.add_assoc, target]
+
+private theorem condLT (a b : Word) : ConditionHolds .CC (cmpRegFlags a b) = decide (a < b) := by
+  simp only [ConditionHolds, carry_unsigned]
+  by_cases h : a < b
+  · have ge : ¬ b ≤ a := by simp only [BitVec.lt_def, BitVec.le_def] at *; omega
+    simp [h, ge]
+  · have ge : b ≤ a := by simp only [BitVec.lt_def, BitVec.le_def] at *; omega
+    simp [h, ge]
+
+private theorem loadByte (base : Word) (s : State) (d b : BitVec 5) (off : Word)
+    (allowed : s.mem.canRead (s.readReg64 (.gpr b) + off) 1 = true) :
+    (program base).evalInst (.ldr .W32 .B8 false (.gpr d) (.Offset (.gpr b) off)) s =
+      (s.writeReg64 (.gpr d) ((s.mem.read8 (s.readReg64 (.gpr b) + off)).zeroExtend 64)).advancePC := by
+  simp [Program.evalInst, execInstWithSvc, execLdr, evalAddrMode, checkAddrSPAligned,
+    checkRegSPAligned, AddrMode.baseReg, Memory.readSized, allowed, State.writeReg,
+    State.writeReg32, BitVec.setWidth_setWidth]
+
+private theorem branchByteNonzero (base : Word) (s : State) (i j : Nat) (off : Word) (r : BitVec 5)
+    (value : BitVec 8) (contents : s.readReg64 (.gpr r) = value.zeroExtend 64)
+    (pc : s.pc = site base i) (target : BitVec.ofNat 64 (4 * i) + off = BitVec.ofNat 64 (4 * j)) :
+    (program base).evalInst (.cbz .W32 true (.gpr r) off) s =
+      s.setPC (site base (if value = 0 then i + 1 else j)) := by
+  have read : s.readReg32 (.gpr r) = value.zeroExtend 32 := by
+    change (s.readReg64 (.gpr r)).setWidth 32 = _
+    rw [contents]
+    simp [BitVec.setWidth_setWidth]
+  by_cases z : value = 0#8
+  · simp [Program.evalInst, execInstWithSvc, State.readReg, read, z, advance base i s pc]
+  · have nonzero : value.setWidth 64 ≠ 0#64 := by
+      intro eq
+      apply z
+      simpa using congrArg (BitVec.setWidth 8) eq
+    simp [Program.evalInst, execInstWithSvc, State.readReg, read, nonzero, pc, site, BitVec.add_assoc,
+      target, z, bne]
+
+private def lostSite (heuristic : Bool) : Nat := if heuristic then 56 else 36
+
+theorem fetched_lost_count (base stop : Word) (s : State) (heuristic : Bool)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base (lostSite heuristic)) (inside : ∀ i < words.length, site base i ≠ stop)
+    (countRead : s.mem.canRead (s.readReg64 (.gpr 10) + 128) 1 = true) :
+    let index := lostSite heuristic
+    let count := s.mem.read8 (s.readReg64 (.gpr 10) + 128)
+    ∃ t, Path base stop ([index, index + 1].map (site base)) s t ∧
+      t.pc = site base (if count = 0 then index + 2 else 65) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      (∀ r : BitVec 5, r ≠ 12 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro index count
+  let q := (s.writeReg64 (.gpr 12) (count.zeroExtend 64)).setPC (site base (index+1))
+  let t := q.setPC (site base (if count = 0 then index + 2 else 65))
+  let delta : Word := if heuristic then 32 else 112
+  have op0 : (program base).evalInst (.ldr .W32 .B8 false (.gpr 12) (.Offset (.gpr 10) 128)) s = q := by
+    rw [loadByte]
+    · exact advance base index _ entry
+    · exact countRead
+  have op1 : (program base).evalInst (.cbz .W32 true (.gpr 12) delta) q = t := by
+    rw [branchByteNonzero base q (index+1) 65 delta 12 count rfl rfl
+      (by cases heuristic <;> decide +kernel)]
+  have in0 : index < words.length := by cases heuristic <;> decide +kernel
+  have in1 : index + 1 < words.length := by cases heuristic <;> decide +kernel
+  have dec0 : decode ((words[index]!)) =
+      some (.ldr .W32 .B8 false (.gpr 12) (.Offset (.gpr 10) 128)) := by
+    cases heuristic <;> decide +kernel
+  have dec1 : decode ((words[index+1]!)) = some (.cbz .W32 true (.gpr 12) delta) := by
+    cases heuristic <;> decide +kernel
+  refine ⟨t, ?_, rfl, running, rfl, rfl, rfl, ?_⟩
+  · exact path_step (index := ⟨index, in0⟩) entry (inside _ in0) loaded running
+      (by simpa only [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem in0,
+        Option.getD_some] using dec0) op0 <|
+      path_step (index := ⟨index+1, in1⟩) rfl (inside _ in1) loaded running
+        (by simpa only [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem in1,
+        Option.getD_some] using dec1) op1 <| .done _
+  · intro r hn
+    change r ≠ 12#5 at hn
+    simp [t, q, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, hn]
+
+private def sentSite (heuristic : Bool) : Nat := if heuristic then 58 else 38
+
+theorem fetched_stream_sent (base stop : Word) (s : State) (heuristic : Bool)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base (sentSite heuristic)) (inside : ∀ i < words.length, site base i ≠ stop)
+    (sentRead : s.mem.canRead (s.readReg64 (.gpr 10) + 104) 8 = true)
+    (writtenRead : s.mem.canRead (s.readReg64 (.gpr 10) + 96) 8 = true) :
+    let index := sentSite heuristic
+    let sent := s.mem.read64 (s.readReg64 (.gpr 10) + 104)
+    let written := s.mem.read64 (s.readReg64 (.gpr 10) + 96)
+    ∃ t, Path base stop ([index, index + 1, index + 2].map (site base)) s t ∧
+      t.pc = site base (index + 3) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      t.readReg64 (.gpr 12) = sent ∧ t.readReg64 (.gpr 13) = written ∧
+      t.pstate = cmpRegFlags sent written ∧
+      (∀ r : BitVec 5, r ≠ 12 → r ≠ 13 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro index sent written
+  let q := (s.writeReg64 (.gpr 12) sent).setPC (site base (index+1))
+  let u := (q.writeReg64 (.gpr 13) written).setPC (site base (index+2))
+  let t := (u.setPState (cmpRegFlags sent written)).setPC (site base (index+3))
+  have op0 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 12) (.Offset (.gpr 10) 104)) s = q := by
+    rw [loadWord (program base) s 12 10 104 sentRead]
+    exact advance base index _ entry
+  have op1 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 13) (.Offset (.gpr 10) 96)) q = u := by
+    rw [loadWord (program base) q 13 10 96 writtenRead]
+    exact advance base (index+1) _ rfl
+  have op2 : (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr 12) (.gpr 13) .LSL 0) u = t := by
+    rw [compareReg]
+    exact advance base (index+2) _ rfl
+  have in0 : index < words.length := by cases heuristic <;> decide +kernel
+  have in1 : index + 1 < words.length := by cases heuristic <;> decide +kernel
+  have in2 : index + 2 < words.length := by cases heuristic <;> decide +kernel
+  have dec0 : decode ((words[index]!)) =
+      some (.ldr .W64 .X64 false (.gpr 12) (.Offset (.gpr 10) 104)) := by
+    cases heuristic <;> decide +kernel
+  have dec1 : decode ((words[index+1]!)) =
+      some (.ldr .W64 .X64 false (.gpr 13) (.Offset (.gpr 10) 96)) := by
+    cases heuristic <;> decide +kernel
+  have dec2 : decode ((words[index+2]!)) =
+      some (.addSubShift .W64 .SUBS .xzr (.gpr 12) (.gpr 13) .LSL 0) := by
+    cases heuristic <;> decide +kernel
+  refine ⟨t, ?_, rfl, running, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
+  · exact path_step (index := ⟨index, in0⟩) entry (inside _ in0) loaded running
+      (by simpa only [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem in0,
+        Option.getD_some] using dec0) op0 <|
+      path_step (index := ⟨index+1, in1⟩) rfl (inside _ in1) loaded running
+        (by simpa only [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem in1,
+        Option.getD_some] using dec1) op1 <|
+      path_step (index := ⟨index+2, in2⟩) rfl (inside _ in2) loaded running
+        (by simpa only [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem in2,
+        Option.getD_some] using dec2) op2 <| .done _
+  · intro r h12 h13
+    change r ≠ 12#5 at h12
+    change r ≠ 13#5 at h13
+    simp [t, u, q, State.setPC, State.setPState, State.readReg64, State.writeReg64, RegFile.read,
+      RegFile.write, h12, h13]
+
+theorem fetched_heuristic_flags (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 53) (inside : ∀ i < words.length, site base i ≠ stop) :
+    let immediate := s.readReg64 (.gpr 11) &&& 0x1080 != 0
+    ∃ t, Path base stop ([53, 54, 55].map (site base)) s t ∧
+      t.pc = site base (if immediate then 65 else 56) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      (∀ r : BitVec 5, r ≠ 12 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro immediate
+  let q54 := (s.writeReg64 (.gpr 12) 0x1080).setPC (site base 54)
+  let q55 := (q54.setPState (testFlags (s.readReg64 (.gpr 11) &&& 0x1080))).setPC (site base 55)
+  let t := q55.setPC (site base (if immediate then 65 else 56))
+  have op53 : (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 12) 0x1080 0) s = q54 := by
+    rw [moveWord]
+    exact advance base 53 _ entry
+  have op54 : (program base).evalInst (.logicalShift .W64 .ANDS .xzr (.gpr 11) (.gpr 12) .LSL 0) q54 = q55 := by
+    rw [testShift]
+    exact advance base 54 _ rfl
+  have op55 : (program base).evalInst (.bCond .NE 40) q55 = t := by
+    rw [branchNE base q55 55 65 40 rfl (by decide +kernel)]
+    have z55 : q55.pstate.z = !immediate := by
+      change (s.readReg64 (.gpr 11) &&& 0x1080 == 0) = _
+      simp [immediate, bne]
+    rw [z55]
+    unfold t
+    cases immediate <;> rfl
+  have in53 : 53 < words.length := by decide +kernel
+  have in54 : 54 < words.length := by decide +kernel
+  have in55 : 55 < words.length := by decide +kernel
+  refine ⟨t, ?_, rfl, running, rfl, rfl, rfl, ?_⟩
+  · exact path_step (index := ⟨53, in53⟩) entry (inside 53 in53) loaded running
+      (by change decode words[53]! = _; decide +kernel) op53 <|
+      path_step (index := ⟨54, in54⟩) rfl (inside 54 in54) loaded running
+        (by change decode words[54]! = _; decide +kernel) op54 <|
+      path_step (index := ⟨55, in55⟩) rfl (inside 55 in55) loaded running
+        (by change decode words[55]! = _; decide +kernel) op55 <| .done _
+  · intro r hn
+    change r ≠ 12#5 at hn
+    simp [t, q55, q54, State.setPC, State.setPState, State.readReg64, State.writeReg64,
+      RegFile.read, RegFile.write, hn]
+
+private theorem cmp_reg_branch_lt (base : Word) (s : State) (i j : Nat) (off : Word)
+    (a b : Word) (flags : s.pstate = cmpRegFlags a b) (pc : s.pc = site base i)
+    (target : BitVec.ofNat 64 (4 * i) + off = BitVec.ofNat 64 (4 * j)) :
+    (program base).evalInst (.bCond .CC off) s =
+      s.setPC (site base (if a < b then j else i + 1)) := by
+  rw [condBranch base s i j off .CC pc target, flags, condLT]
+  by_cases h : a < b <;> simp [h]
+
+/-- Delayed ACK piggybacking needs only an optimistic indication that an
+assigned stream can contribute a control, lost data, new data or FIN frame. -/
+theorem fetched_heuristic_work (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 53) (inside : ∀ i < words.length, site base i ≠ stop)
+    (countRead : s.mem.canRead (s.readReg64 (.gpr 10) + 128) 1 = true)
+    (sentRead : s.mem.canRead (s.readReg64 (.gpr 10) + 104) 8 = true)
+    (writtenRead : s.mem.canRead (s.readReg64 (.gpr 10) + 96) 8 = true) :
+    let flags := s.readReg64 (.gpr 11)
+    let lost := s.mem.read8 (s.readReg64 (.gpr 10) + 128)
+    let sent := s.mem.read64 (s.readReg64 (.gpr 10) + 104)
+    let written := s.mem.read64 (s.readReg64 (.gpr 10) + 96)
+    let pending := flags &&& 0x1080 != 0 || lost != 0 ||
+      decide (sent < written) || flags &&& 0x30 == 0x10
+    ∃ pcs t, Path base stop pcs s t ∧ pcs.length ≤ 12 ∧
+      t.pc = site base (if pending then 65 else 22) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      (∀ r : BitVec 5, r ≠ 11 → r ≠ 12 → r ≠ 13 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro flags lost sent written pending
+  obtain ⟨q, hQ, pcQ, liveQ, memQ, spQ, vecQ, regsQ⟩ :=
+    fetched_heuristic_flags base stop s loaded running entry inside
+  by_cases ctl : flags &&& 0x1080 != 0
+  · refine ⟨_, q, hQ, by change 3 ≤ 12; decide, ?_, liveQ, memQ, spQ, vecQ, fun r _ n12 _ => regsQ r n12⟩
+    rw [show pending = true by simp only [pending, ctl, Bool.true_or]]
+    exact pcQ.trans (by rw [if_pos ctl]; rfl)
+  have codeQ : Loaded base q.mem := memQ.symm ▸ loaded
+  have headQ : q.pc = site base 56 := pcQ.trans (by rw [if_neg ctl])
+  have slotQ := regsQ 10 (by decide)
+  have countQ : q.mem.canRead (q.readReg64 (.gpr 10) + 128) 1 = true := by
+    rw [slotQ, memQ]
+    exact countRead
+  obtain ⟨u, hU, pcU, liveU, memU, spU, vecU, regsU⟩ :=
+    fetched_lost_count base stop q true codeQ liveQ headQ inside countQ
+  have knownLost : q.mem.read8 (q.readReg64 (.gpr 10) + 128) = lost := by
+    rw [slotQ, memQ]
+  rw [knownLost] at pcU
+  have frameU (r : BitVec 5) (neq : r ≠ 12) : u.readReg64 (.gpr r) = s.readReg64 (.gpr r) :=
+    (regsU r neq).trans (regsQ r neq)
+  by_cases nzLost : lost ≠ 0
+  · refine ⟨_, u, hQ.append hU, by change 5 ≤ 12; decide, ?_, liveU, memU.trans memQ, spU.trans spQ,
+      vecU.trans vecQ, fun r _ n12 _ => frameU r n12⟩
+    have bLost : (lost != 0) = true := by
+      change (Bool.not (lost == 0#8)) = true
+      have neg : (lost == 0#8) = false := beq_eq_false_iff_ne.mpr nzLost
+      rw [neg]
+      rfl
+    rw [show pending = true by simp only [pending, bLost, Bool.or_true, Bool.true_or]]
+    exact pcU.trans (by rw [if_neg nzLost]; rfl)
+  have hasLost : lost = 0 := Classical.byContradiction nzLost
+  have codeU : Loaded base u.mem := memU.symm ▸ codeQ
+  have headU : u.pc = site base 58 := pcU.trans (by rw [if_pos hasLost]; rfl)
+  have slotU := frameU 10 (by decide)
+  have wordU (offset : Word) (permit : s.mem.canRead (s.readReg64 (.gpr 10) + offset) 8 = true) :
+      u.mem.canRead (u.readReg64 (.gpr 10) + offset) 8 = true := by
+    rwa [slotU, memU, memQ]
+  obtain ⟨v, hV, pcV, liveV, memV, spV, vecV, _, _, nzcvV, regsV⟩ :=
+    fetched_stream_sent base stop u true codeU liveU headU inside (wordU 104 sentRead) (wordU 96 writtenRead)
+  have cmpV : v.pstate = cmpRegFlags sent written := by
+    rw [nzcvV, slotU, memU, memQ]
+  let w := v.setPC (site base (if sent < written then 65 else 62))
+  have op61 : (program base).evalInst (.bCond .CC 16) v = w :=
+    cmp_reg_branch_lt base v 61 65 16 sent written cmpV pcV (by decide +kernel)
+  have codeV : Loaded base v.mem := memV.symm ▸ codeU
+  have in61 : 61 < words.length := by decide +kernel
+  have hW : Path base stop [site base 61] v w :=
+    path_step (index := ⟨61, in61⟩) pcV (inside 61 in61) codeV liveV
+      (by change decode words[61]! = _; decide +kernel) op61 (.done _)
+  have frameW (r : BitVec 5) (n12 : r ≠ 12) (n13 : r ≠ 13) :
+      w.readReg64 (.gpr r) = s.readReg64 (.gpr r) := (regsV r n12 n13).trans (frameU r n12)
+  have pre := hQ.append (hU.append (hV.append hW))
+  by_cases new : sent < written
+  · refine ⟨_, w, pre, by change 9 ≤ 12; decide, ?_, liveV, memV.trans (memU.trans memQ),
+      spV.trans (spU.trans spQ), vecV.trans (vecU.trans vecQ), fun r _ n12 n13 => frameW r n12 n13⟩
+    rw [show pending = true by simp [pending, new]]
+    change site base (if sent < written then 65 else 62) = _
+    rw [if_pos new]
+    rfl
+  have pcW : w.pc = site base 62 := by
+    change site base (if sent < written then 65 else 62) = _
+    rw [if_neg new]
+  obtain ⟨t, hT, pcT, liveT, memT, spT, vecT, regsT⟩ :=
+    fetched_fin base stop w codeV liveV pcW inside
+  have flagsW : w.readReg64 (.gpr 11) = flags := frameW 11 (by decide) (by decide)
+  rw [flagsW] at pcT
+  refine ⟨_, t, pre.append hT, by change 12 ≤ 12; decide, ?_, liveT, memT.trans (memV.trans (memU.trans memQ)),
+    spT.trans (spV.trans (spU.trans spQ)), vecT.trans (vecV.trans (vecU.trans vecQ)), ?_⟩
+  · have noCtl : (flags &&& 0x1080 != 0) = false := Bool.eq_false_iff.mpr ctl
+    have onlyFin : pending = (flags &&& 0x30 == 0x10) := by
+      unfold pending
+      rw [noCtl]
+      simp [hasLost, new]
+    rw [onlyFin]
+    exact pcT
+  · intro r n11 n12 n13
+    exact (regsT r n11).trans (frameW r n12 n13)
+
+theorem fetched_strict_sent (base stop : Word) (s : State) (sent written : Word)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 41) (inside : ∀ i < words.length, site base i ≠ stop)
+    (compared : s.pstate = cmpRegFlags sent written) :
+    let sites := 41 :: if sent = written then [] else [42]
+    ∃ t, Path base stop (sites.map (site base)) s t ∧
+      t.pc = site base (if sent = written then 51 else if written < sent then 22 else 43) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧
+      t.regs = s.regs ∧ t.vregs = s.vregs := by
+  intro sites
+  let q := s.setPC (site base (if sent = written then 51 else 42))
+  have op41 : (program base).evalInst (.bCond .EQ 40) s = q := by
+    rw [branchEQ base s 41 51 40 entry (by decide +kernel), compared]
+    change s.setPC (site base (if (AddWithCarry64 sent (~~~written) true).2.z then 51 else 42)) = _
+    rw [compareImmZero]
+    simp [q]
+  have in41 : 41 < words.length := by decide +kernel
+  have hQ : Path base stop [site base 41] s q :=
+    path_step (index := ⟨41, in41⟩) entry (inside 41 in41) loaded running
+      (by change decode words[41]! = _; decide +kernel) op41 (.done _)
+  by_cases eq : sent = written
+  · exact ⟨q, by simpa [sites, eq] using hQ, by simp [q, State.setPC, eq], running, rfl, rfl, rfl, rfl⟩
+  have pcQ : q.pc = site base 42 := by simp [q, State.setPC, eq]
+  let t := q.setPC (site base (if written < sent then 22 else 43))
+  have op42 : (program base).evalInst (.bCond .HI (-80)) q = t := by
+    rw [condBranch base q 42 22 (-80) .HI pcQ (by decide +kernel)]
+    change q.setPC (site base (if ConditionHolds .HI s.pstate then 22 else 43)) = _
+    rw [compared]
+    have hi : ConditionHolds .HI (cmpRegFlags sent written) = decide (written < sent) := by
+      have zero : (cmpRegFlags sent written).z = false := by
+        change (AddWithCarry64 sent (~~~written) true).2.z = false
+        rw [compareImmZero]
+        exact beq_eq_false_iff_ne.mpr eq
+      simp only [ConditionHolds, carry_unsigned, zero, Bool.not_false, Bool.and_true]
+      have same : written ≤ sent ↔ written < sent := by
+        simp only [BitVec.le_def, BitVec.lt_def]
+        have neq : sent.toNat ≠ written.toNat := fun h => eq (BitVec.eq_of_toNat_eq h)
+        omega
+      simp [same]
+    rw [hi]
+    simp [t]
+  have in42 : 42 < words.length := by decide +kernel
+  have hT : Path base stop [site base 42] q t :=
+    path_step (index := ⟨42, in42⟩) pcQ (inside 42 in42) loaded running
+      (by change decode words[42]! = _; decide +kernel) op42 (.done _)
+  exact ⟨t, by simpa [sites, eq] using hQ.append hT, by simp [t, State.setPC, eq],
+    running, rfl, rfl, rfl, rfl⟩
+
+theorem fetched_strict_lost_fin (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 51) (inside : ∀ i < words.length, site base i ≠ stop) :
+    let lostFin := (s.readReg64 (.gpr 11)).getLsbD 7
+    let sites := 51 :: if lostFin then [] else [52]
+    ∃ t, Path base stop (sites.map (site base)) s t ∧
+      t.pc = site base (if lostFin then 65 else 62) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧
+      t.regs = s.regs ∧ t.vregs = s.vregs := by
+  intro lostFin sites
+  let q := s.setPC (site base (if lostFin then 65 else 52))
+  have op51 : (program base).evalInst (.tbz .W32 true (.gpr 11) 7 56) s = q := by
+    rw [bitBranch base s 51 65 56 11 7 true entry (by decide +kernel)]
+    unfold q
+    change s.setPC (site base (if (lostFin == true) then 65 else 52)) = _
+    cases lostFin <;> rfl
+  have in51 : 51 < words.length := by decide +kernel
+  have hQ : Path base stop [site base 51] s q :=
+    path_step (index := ⟨51, in51⟩) entry (inside 51 in51) loaded running
+      (by change decode words[51]! = _; decide +kernel) op51 (.done _)
+  cases h : lostFin
+  · have pcQ : q.pc = site base 52 := by simp [q, State.setPC, h]
+    let t := q.setPC (site base 62)
+    have op52 : (program base).evalInst (.b 40) q = t := by
+      change q.setPC (q.pc + 40) = _
+      rw [pcQ]
+      simp [t, site, BitVec.add_assoc]
+    have in52 : 52 < words.length := by decide +kernel
+    have hT : Path base stop [site base 52] q t :=
+      path_step (index := ⟨52, in52⟩) pcQ (inside 52 in52) loaded running
+        (by change decode words[52]! = _; decide +kernel) op52 (.done _)
+    exact ⟨t, by simpa [sites, h] using hQ.append hT, rfl, running, rfl, rfl, rfl, rfl⟩
+  · exact ⟨q, by simpa [sites, h] using hQ, by simp [q, State.setPC, h], running, rfl, rfl, rfl, rfl⟩
+
+/-- At this point new bytes are waiting. Both stream and connection flow
+credit are required, with either exhausted limit returning to the scan. -/
+theorem fetched_strict_credit (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 43) (inside : ∀ i < words.length, site base i ≠ stop)
+    (streamLimitRead : s.mem.canRead (s.readReg64 (.gpr 10) + 120) 8 = true)
+    (connSentRead : s.mem.canRead (s.readReg64 .x1 + 2120) 8 = true)
+    (connLimitRead : s.mem.canRead (s.readReg64 .x1 + 2112) 8 = true) :
+    let streamSent := s.readReg64 (.gpr 12)
+    let streamLimit := s.mem.read64 (s.readReg64 (.gpr 10) + 120)
+    let connSent := s.mem.read64 (s.readReg64 .x1 + 2120)
+    let connLimit := s.mem.read64 (s.readReg64 .x1 + 2112)
+    let sites := [43, 44, 45] ++
+      if streamSent < streamLimit then [46, 47, 48, 49] ++
+        (if connSent < connLimit then [] else [50]) else []
+    ∃ t, Path base stop (sites.map (site base)) s t ∧
+      t.pc = site base (if streamSent < streamLimit ∧ connSent < connLimit then 65 else 22) ∧
+      t.status = .Running ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+      (∀ r : BitVec 5, r ≠ 12 → r ≠ 13 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r)) := by
+  intro streamSent streamLimit connSent connLimit sites
+  let q44 := (s.writeReg64 (.gpr 13) streamLimit).setPC (site base 44)
+  let q45 := (q44.setPState (cmpRegFlags streamSent streamLimit)).setPC (site base 45)
+  let q46 := q45.setPC (site base (if streamSent < streamLimit then 46 else 22))
+  have op43 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 13) (.Offset (.gpr 10) 120)) s = q44 := by
+    rw [loadWord (program base) s 13 10 120 streamLimitRead]
+    exact advance base 43 _ entry
+  have op44 : (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr 12) (.gpr 13) .LSL 0) q44 = q45 := by
+    rw [compareReg]
+    exact advance base 44 _ rfl
+  have op45 : (program base).evalInst (.bCond .CS (-92)) q45 = q46 := by
+    rw [condBranch base q45 45 22 (-92) .CS rfl (by decide +kernel)]
+    change q45.setPC (site base (if (cmpRegFlags streamSent streamLimit).c then 22 else 46)) = _
+    rw [carry_unsigned]
+    by_cases avail : streamSent < streamLimit
+    · have ge : ¬ streamLimit ≤ streamSent := by simp only [BitVec.le_def, BitVec.lt_def] at *; omega
+      simp [q46, avail, ge]
+    · have ge : streamLimit ≤ streamSent := by simp only [BitVec.le_def, BitVec.lt_def] at *; omega
+      simp [q46, avail, ge]
+  have start : Path base stop ([43, 44, 45].map (site base)) s q46 := by
+    have in43 : 43 < words.length := by decide +kernel
+    have in44 : 44 < words.length := by decide +kernel
+    have in45 : 45 < words.length := by decide +kernel
+    exact path_step (index := ⟨43, in43⟩) entry (inside 43 in43) loaded running
+        (by change decode words[43]! = _; decide +kernel) op43 <|
+      path_step (index := ⟨44, in44⟩) rfl (inside 44 in44) loaded running
+        (by change decode words[44]! = _; decide +kernel) op44 <|
+      path_step (index := ⟨45, in45⟩) rfl (inside 45 in45) loaded running
+        (by change decode words[45]! = _; decide +kernel) op45 <|
+      .done _
+  by_cases unavailable : ¬ streamSent < streamLimit
+  · refine ⟨q46, by simpa [sites, unavailable] using start,
+      by simp [q46, State.setPC, unavailable], running, rfl, rfl, rfl, ?_⟩
+    intro r _ n13
+    change r ≠ 13#5 at n13
+    simp [q46, q45, q44, State.setPC, State.setPState, State.readReg64, State.writeReg64,
+      RegFile.read, RegFile.write, n13]
+  have credit : streamSent < streamLimit := Classical.byContradiction unavailable
+  have pc46 : q46.pc = site base 46 := by simp [q46, State.setPC, credit]
+  let q47 := (q46.writeReg64 (.gpr 12) connSent).setPC (site base 47)
+  let q48 := (q47.writeReg64 (.gpr 13) connLimit).setPC (site base 48)
+  let q49 := (q48.setPState (cmpRegFlags connSent connLimit)).setPC (site base 49)
+  let q50 := q49.setPC (site base (if connSent < connLimit then 65 else 50))
+  have op46 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 12) (.Offset (.gpr 1) 2120)) q46 = q47 := by
+    rw [loadWord (program base) q46 12 1 2120 connSentRead]
+    exact advance base 46 _ pc46
+  have op47 : (program base).evalInst (.ldr .W64 .X64 false (.gpr 13) (.Offset (.gpr 1) 2112)) q47 = q48 := by
+    rw [loadWord (program base) q47 13 1 2112 connLimitRead]
+    exact advance base 47 _ rfl
+  have op48 : (program base).evalInst (.addSubShift .W64 .SUBS .xzr (.gpr 12) (.gpr 13) .LSL 0) q48 = q49 := by
+    rw [compareReg]
+    exact advance base 48 _ rfl
+  have op49 : (program base).evalInst (.bCond .CC 64) q49 = q50 :=
+    cmp_reg_branch_lt base q49 49 65 64 connSent connLimit rfl rfl (by decide +kernel)
+  have second : Path base stop ([46, 47, 48, 49].map (site base)) q46 q50 := by
+    have in46 : 46 < words.length := by decide +kernel
+    have in47 : 47 < words.length := by decide +kernel
+    have in48 : 48 < words.length := by decide +kernel
+    have in49 : 49 < words.length := by decide +kernel
+    exact path_step (index := ⟨46, in46⟩) pc46 (inside 46 in46) loaded running
+        (by change decode words[46]! = _; decide +kernel) op46 <|
+      path_step (index := ⟨47, in47⟩) rfl (inside 47 in47) loaded running
+        (by change decode words[47]! = _; decide +kernel) op47 <|
+      path_step (index := ⟨48, in48⟩) rfl (inside 48 in48) loaded running
+        (by change decode words[48]! = _; decide +kernel) op48 <|
+      path_step (index := ⟨49, in49⟩) rfl (inside 49 in49) loaded running
+        (by change decode words[49]! = _; decide +kernel) op49 <|
+      .done _
+  have keeps (r : BitVec 5) (n12 : r ≠ 12#5) (n13 : r ≠ 13#5) :
+      q50.readReg64 (.gpr r) = s.readReg64 (.gpr r) := by
+    simp [q50, q49, q48, q47, q46, q45, q44, State.setPC, State.setPState, State.readReg64,
+      State.writeReg64, RegFile.read, RegFile.write, n12, n13]
+  by_cases avail : connSent < connLimit
+  · exact ⟨q50, by simpa [sites, credit, avail] using start.append second,
+      by simp [q50, State.setPC, credit, avail], running, rfl, rfl, rfl, keeps⟩
+  have pc50 : q50.pc = site base 50 := by simp [q50, State.setPC, avail]
+  let t := q50.setPC (site base 22)
+  have op50 : (program base).evalInst (.b (-112)) q50 = t := by
+    change q50.setPC (q50.pc + (-112)) = _
+    rw [pc50]
+    simp [t, site, BitVec.add_assoc]
+  have in50 : 50 < words.length := by decide +kernel
+  have last : Path base stop [site base 50] q50 t :=
+    path_step (index := ⟨50, in50⟩) pc50 (inside 50 in50) loaded running
+      (by change decode words[50]! = _; decide +kernel) op50 (.done _)
+  exact ⟨t, by simpa [sites, credit, avail] using start.append (second.append last),
+    by simp [t, State.setPC, avail], running, rfl, rfl, rfl, keeps⟩
+
 end Quic.AppPending.ARM64
