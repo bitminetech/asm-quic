@@ -9,7 +9,7 @@ open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
 open Quic.AppPending.Baseline (address_contains byteFrame readOwnOutput portableOutput)
 open Quic.Expected.AppPending.Baseline hiding address
-open Quic.Expected.AppPending.RISCV64 (Machine bytes mapping key Entry Executes registered DataGrant FetchGrant wordReg)
+open Quic.Expected.AppPending.RISCV64 (Machine bytes mapping key Entry Executes registered DataGrant FetchGrant wordReg observed)
 open Quic.Put24.Contract (Load)
 
 set_option maxRecDepth 1000000
@@ -207,5 +207,48 @@ theorem registered_independence : PriorIndependent registered := by
     portableOutput (bytes s) l.actualEntry (returnPC l) (wordReg s.cpu .x2),
     portableOutput (bytes s') l'.actualEntry (returnPC l') (wordReg s'.cpu .x2)]
   exact congrArg Public.expected same
+
+
+private theorem eventFetch {l : Load .linuxRV} {p : Public}
+    (geometry : Geometry .linuxRV p) (entry : p.entry = l.actualEntry) (off : Nat) (site : off ∈ sites)
+    (s : RAMMachine) : Fits (codeRegion .linuxRV p) (observed l.actualEntry off s).pc
+      (observed l.actualEntry off s).fetchWidth := by
+  have all : sites.all (fun i => i + 4 ≤ imageExtent .linuxRV) = true := by decide +kernel
+  have inside := of_decide_eq_true (List.all_eq_true.mp all off site)
+  have size : off + 4 ≤ imageExtent .linuxRV := inside
+  have extent : imageExtent .linuxRV = 272 := rfl
+  have noWrap : p.entry.toNat + off < 2^64 := by
+    have valid := geometry.codeValid
+    change p.entry.toNat + imageExtent .linuxRV ≤ _ at valid
+    omega
+  have offFits : off < 2^64 := by omega
+  have observePc : (observed l.actualEntry off s).pc = address l.actualEntry off := by
+    unfold observed
+    split <;> rfl
+  have observeWidth : (observed l.actualEntry off s).fetchWidth ≤ 4 := by
+    unfold observed
+    split <;> dsimp only <;> split <;> decide
+  rw [← entry] at observeWidth
+  rw [observePc, ← entry]
+  simp only [Fits, codeRegion, address, BitVec.toNat_add, BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt offFits, Nat.mod_eq_of_lt noWrap]
+  omega
+
+private theorem traceFetch {l : Load .linuxRV} {p : Public} {s t : RAMMachine} {es : List Access}
+    (geometry : Geometry .linuxRV p) (entry : p.entry = l.actualEntry)
+    (trace : Executes l.actualEntry (returnPC l) es s t) :
+    ∀ event ∈ es, Fits (codeRegion .linuxRV p) event.pc event.fetchWidth := by
+  induction trace with
+  | done => simp
+  | @step es q r t off site _ _ _ _ ih =>
+    intro event found
+    rcases List.mem_cons.mp found with rfl | later
+    · exact eventFetch geometry entry off site q
+    · exact ih event later
+
+theorem registered_fetch_scope {l : Load .linuxRV} {a : Arguments} {slots : List Address}
+    {s t : Machine} {es : List Access} (e : Entry l a slots s) (run : registered.run l s es t) :
+    ∀ event ∈ es, Fits (codeRegion .linuxRV (key l a slots s)) event.pc event.fetchWidth :=
+  traceFetch e.geometry rfl run.2
 
 end Quic.AppPending.RISCV64
