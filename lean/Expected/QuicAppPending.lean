@@ -7,7 +7,12 @@ abbrev ByteMemory := Word → BitVec 8
 
 def read64 (mem : ByteMemory) (atAddr : Word) : Word :=
   (List.range 8).foldl (fun word i =>
-    word ||| ((mem (atAddr + BitVec.ofNat 64 i)).zeroExtend 64 <<< i * 8)) 0
+    word ||| ((mem (atAddr + BitVec.ofNat 64 i)).zeroExtend 64 <<< (i * 8))) 0
+
+theorem read64_end_bytes :
+    read64 (fun address => if address = 0 then 0xab else if address = 7 then 0xcd else 0) 0 =
+      0xcd000000000000ab := by
+  decide +kernel
 
 def connectionAddress (mem : ByteMemory) (state offset : Word) : Word :=
   state + read64 mem offset
