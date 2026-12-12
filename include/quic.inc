@@ -308,6 +308,7 @@
 .set QUIC_DER_TLV_SIZE, 24
 
 /* quic_der_int_put(src, dst, written): L0; see docs/reference/certificates.md#function-quic_der_int_put. */
+/* quic_der_sig_put(src, dst, written): L0; see docs/reference/certificates.md#function-quic_der_sig_put. */
 /* quic_pb_key(p, n, out): L0; see docs/reference/certificates.md#function-quic_pb_key. */
 .set QUIC_PB_KEY_TYPE, 0
 .set QUIC_PB_KEY_DATA_OFFSET, 8

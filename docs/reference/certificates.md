@@ -562,39 +562,51 @@ The independent replay builds the sealed expected modules against the pinned ful
 
 ## Function `quic_der_sig_put`
 
-Writes a DER ECDSA signature.
+Writes a DER ECDSA signature. The reference is ETHLIB
+`EthLib.Serialization.Der.encodeEcdsaSignature`.
 
 ### Signature
 
 ```
-quic_der_sig_put(dst, sig) -> length
+quic_der_sig_put(src, dst, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | 72 bytes |
-| `sig` | input | 64 bytes: r then s, big endian |
+| `src` | input | 64 bytes holding the 32-byte big-endian scalars `r` and `s`, in that order |
+| `dst` | output | 72-byte DER output buffer |
+| `written` | output | 8-byte little-endian unsigned encoded length |
+
+### Caller must
+
+- Supply the three accessible extents independently. Each buffer starts at an 8-byte-aligned address.
+- Keep both writable extents disjoint from each other, the input, the active code and the callee stack.
+- Allow observation of each scalar's count of discarded leading zero octets and whether its retained high octet requires sign padding. The caller uses this encoder for signatures intended for disclosure.
 
 ### Function does
 
-- Writes the SEQUENCE of r and s and returns its length.
+- Encodes each 32-byte value as a minimum-length nonnegative DER INTEGER, including zero and the leading sign octet when required.
+- Writes the DER SEQUENCE of the two integers, stores its length in `written` and returns status `0`.
+- Preserves the destination bytes after the encoded prefix and all input bytes.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or keeps a supplied pointer after return.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Encoded length ranges from 8 to 72 bytes.
+- The nested stack bound is 56 bytes on x86-64 including all return words, 64 bytes on ARM64 and 48 bytes on RISC-V.
+- Each invocation calls `quic_der_int_put` twice.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_der_sig_put`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `sig`.
+- Argument order: `src`, `dst`, `written`.
 
 ## Function `quic_low_s`
 
