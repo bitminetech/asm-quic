@@ -1,5 +1,4 @@
 import Reference.QuicLayout
-import Std.Tactic.BVDecide
 
 namespace Quic.Layout
 
@@ -13,7 +12,18 @@ def totalWord (connections streams capacity : BitVec 64) : BitVec 64 :=
   heapWord connections streams + capacity
 
 private theorem align_mask (x : BitVec 64) :
-    x &&& 0xffffffffffffffc0#64 = (x >>> 6) <<< 6 := by bv_decide
+    x &&& 0xffffffffffffffc0#64 = (x >>> 6) <<< 6 := by
+  have finite : ∀ i : Fin 64, (0xffffffffffffffc0#64).getLsbD i.val = decide (6 ≤ i.val) := by
+    decide +kernel
+  apply BitVec.eq_of_getLsbD_eq
+  intro i h
+  have mask := finite ⟨i, h⟩
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_ushiftRight]
+  rw [mask]
+  by_cases low : i < 6
+  · simp [low, show ¬6 ≤ i by omega]
+  · have high : 6 ≤ i := by omega
+    simp [h, high]
 
 private theorem align_toNat (x : BitVec 64) :
     (x &&& 0xffffffffffffffc0#64).toNat = x.toNat / 64 * 64 := by
