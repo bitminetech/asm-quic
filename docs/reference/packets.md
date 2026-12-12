@@ -271,40 +271,62 @@ quic_send_vn(header)
 
 ## Function `quic_on_vn`
 
-Handles Version Negotiation for a client before any packet of the server (RFC 9000 section 6.2).
+Handles Version Negotiation for a QUIC v1 client. [RFC 9000 §6.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-6.2) and [§17.2.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-17.2.1)
 
 ### Signature
 
 ```
-quic_on_vn(p, end)
+quic_on_vn(versions, conn, extent) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the version list |
-| `end` | input | its end |
+| `versions` | input | Complete Supported Version field in network byte order, unaligned. |
+| `conn` | state | Eight-byte-aligned `C_SIZE` connection record. |
+| `extent` | input | Eight-byte-aligned little-endian u64 byte count of `versions`. |
+
+### Returns
+
+- `QUIC_OK` for both ignored packets and completed dial abandonment.
+
+### Caller must
+
+- Parse the invariant header, identify a Version Negotiation packet and route its destination connection ID to `conn`.
+- Provide readable input buffers and an initialized writable connection record.
+- Keep the buffers and executable code disjoint, with no address wrapping.
 
 ### Function does
 
-- Fails the dial with `QUIC_ERR_VERSION` when the list does not hold version 1.
+- Ignores the list on a server or outside the client handshake, including after a processed Retry or protected packet.
+- Ignores empty lists, lists with trailing partial versions and lists advertising version 1.
+- Abandons an eligible dial on a nonempty list of complete versions that omit version 1.
+- Sets the abandoned connection to draining, sets `CF_GONE`, clears `CF_CLOSE_FRAME`, clears the peer error and records `QUIC_ERR_VERSION`.
+- Clears the PTO count, loss and keepalive timers and sets the draining deadline to zero for immediate retirement.
 
 ### Function never
 
-- Makes an OS call.
+- Reads beyond the list extent.
+- Changes state for ignored inputs.
+- Modifies any other connection field.
+- Sends a packet or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Examines at most one 32-bit version per four input bytes.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_on_vn`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `p`, `end`.
+- Role L0.
+- Symbol `quic_on_vn`, local to its object.
+- Core ABI from ARCHITECTURE.md section 6.
+- Argument order `versions`, `conn`, `extent`.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/QuicOnVN.lean).
+- [EthLib version-list decoder at c8ebfeda63e6603abb6e4db4531f2888bc6b49ec](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Packet.lean).
 
 ## Function `quic_on_retry`
 
