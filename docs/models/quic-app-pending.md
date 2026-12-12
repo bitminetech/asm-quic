@@ -50,3 +50,34 @@ packet-space checks.
 The source of the frame and layout requirements is asm-quic at `29b0409c`,
 in `include/state.inc` and the send functions. The external requirement is
 [RFC 9002 §7.8](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.8).
+
+## Verification evidence
+
+The [Lean reference](../../lean/Reference/QuicAppPending.lean) expresses the
+eligibility rules over connection and stream fields. Its
+[portable memory contract](../../lean/Expected/QuicAppPending.lean) specifies the
+result as a single 8-byte store and uses a finite list witness for the stream
+chain. The [portable transition proof](../../lean/Proofs/QuicAppPending.lean)
+relates the bounded scan model to the reference for every such list.
+
+The [linked-image audit](../../tests/verification/check_app_pending_linked.py)
+checks the leaf bytes in each of the seven development images and both linked
+call adapters. `quic_conn_output` passes mode 1 and branches on a true result.
+`quic_frames_out` passes mode 0 and branches on a false result. The leaf contains
+no calls.
+
+The focused fixture runs 28 input cases in both modes. Its
+[Lean replay](../../tests/verification/lean/QuicAppPendingReferenceVectors.lean)
+checks all 56 pending results against the reference. The
+[Linux fixture](../../tests/verification/check_app_pending_linux.sh) additionally
+checks zero status and preservation of the input words, state, and adjacent
+output words.
+
+[ARM64 execution lemmas](../../lean/Proofs/QuicAppPendingARM64Execution.lean)
+check fetched entry, space eligibility, connection controls, slot traversal
+and stream-control dispatch. Separate fetched suffix proofs check the output
+store and return for [ARM64](../../lean/Proofs/QuicAppPendingARM64Exit.lean) and
+[x86-64](../../lean/Proofs/QuicAppPendingX86_64Decode.lean).
+These are partial execution results. Full baseline equality over the
+complete fetched leaf, its frame and bounds, and paired observations remains
+open.
