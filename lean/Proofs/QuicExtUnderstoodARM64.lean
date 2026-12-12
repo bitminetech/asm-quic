@@ -83,7 +83,7 @@ private theorem permWrite8 (m : Memory) (p a : Address) (v : BitVec 8) :
 private theorem permWrite (m : Memory) (p a : Address) (v : Word) :
     (m.write64 p v).perm a = m.perm a := by simp only [Memory.write64, permWrite8]
 
-private theorem storeRead (m : Memory) (p : Address) (v : Word) :
+private theorem storeRead (m : Memory) (p : Address) (v : Word) (bit : v = 0 ∨ v = 1) :
     (m.write64 p v).read64 p = v := by
   have atByte {m : Memory} {p : Address} {v : BitVec 8} :
       (m.write8 p v).read8 p = v := by
@@ -98,7 +98,7 @@ private theorem storeRead (m : Memory) (p : Address) (v : Word) :
   repeat first
     | rw [atByte]
     | rw [other (apart _ _ (by decide))]
-  bv_decide
+  rcases bit with rfl | rfl <;> rfl
 
 private theorem inside (p : Address) (extent i : Nat)
     (valid : (region p extent).Valid) (hi : i < extent) :
@@ -227,19 +227,22 @@ private theorem countBranch (n : Word) :
 private theorem firstBranch (b : BitVec 8) :
     ConditionHolds .NE (flags .W32 (b.zeroExtend 64) 85) = decide (b ≠ 85) := by
   simp only [flags, evalAddSub, if_true, Option.getD_some, ConditionHolds, AddWithCarry32]
-  bv_decide
+  cases b
+  decide +revert +kernel
 
 private theorem secondBranch (b : BitVec 8) :
     ConditionHolds .NE (flags .W32 (b.zeroExtend 64) 29) = decide (b ≠ 29) := by
   simp only [flags, evalAddSub, if_true, Option.getD_some, ConditionHolds, AddWithCarry32]
-  bv_decide
+  cases b
+  decide +revert +kernel
 
 private theorem suffixBranch (b : BitVec 8) :
     ConditionHolds .HI (flags .W32 (b.zeroExtend 64) 37) = decide (37 < b.toNat) := by
   have compare : decide (37#8 < b) = decide (37 < b.toNat) := rfl
   rw [← compare]
   simp only [flags, evalAddSub, if_true, Option.getD_some, ConditionHolds, AddWithCarry32]
-  bv_decide
+  cases b
+  decide +revert +kernel
 
 private def compareAt (base : Address) (i : Nat) (s : State)
     (reg : Reg) (width : RegWidth) (value : Word) (k : Nat) : State :=
@@ -709,7 +712,7 @@ private theorem baseline (os : OS) : Quic.Baseline.Equal (requirements (register
       (∀ a, ¬ (region p.output 8).Contains a → t.mem.read8 a = s.mem.read8 a) ∧
       (∀ a, t.mem.perm a = s.mem.perm a)
     rw [mem]
-    refine ⟨storeRead _ _ _, ?_, fun a => permWrite _ _ a _⟩
+    refine ⟨storeRead _ _ _ (reference_flag p.bytes), ?_, fun a => permWrite _ _ a _⟩
     intro a outside
     unfold Memory.read8
     rw [storeOther]

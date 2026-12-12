@@ -1,5 +1,5 @@
 import Expected.QuicExtUnderstoodReference
-import Std.Tactic.BVDecide
+set_option maxRecDepth 10000
 
 namespace Quic.ExtUnderstood
 
@@ -17,10 +17,17 @@ theorem reference_correct : ReferenceExpected := by
       · simp [reference, understood, allowedOids, hb]
     · simp [reference, understood, allowedOids, ha]
 
+theorem reference_flag (oid : List UInt8) :
+    (reference oid).2 = 0 ∨ (reference oid).2 = 1 := by
+  rw [reference_correct]
+  dsimp only
+  split <;> simp
+
 theorem mask_evaluates (b : BitVec 8) (h : b ≤ 37) :
     (if (1#64 <<< (b.zeroExtend 64 &&& 63)) &&& 0x28000ac000 ≠ 0 then 1#64 else 0) =
     (if b = 14 ∨ b = 15 ∨ b = 17 ∨ b = 19 ∨ b = 35 ∨ b = 37 then 1#64 else 0) := by
-  bv_decide
+  cases b
+  decide +revert +kernel
 
 end Quic.ExtUnderstood
 
@@ -47,6 +54,27 @@ theorem fixture_correspondence (a b c : BitVec 8) :
   apply Prod.ext
   · exact status
   · rw [reference_bytes]
-    bv_decide
+    have splitKey (x y z : BitVec 8) :
+        a ++ (b ++ c) = x ++ (y ++ z) ↔ a = x ∧ b = y ∧ c = z := by
+      constructor
+      · intro eq
+        have ac := congrArg (BitVec.extractLsb' 16 8) eq
+        have bc := congrArg (BitVec.extractLsb' 0 16) eq
+        simp only [BitVec.extractLsb'_append_eq_left, BitVec.extractLsb'_append_eq_right] at ac bc
+        refine ⟨ac, ?_, ?_⟩
+        · simpa only [BitVec.extractLsb'_append_eq_left] using (congrArg (BitVec.extractLsb' 8 8) bc)
+        · simpa only [BitVec.extractLsb'_append_eq_right] using (congrArg (BitVec.extractLsb' 0 8) bc)
+      · rintro ⟨rfl, rfl, rfl⟩
+        rfl
+    change (if a = 0x55 ∧ b = 0x1d ∧ (c = 14 ∨ c = 15 ∨ c = 17 ∨ c = 19 ∨ c = 35 ∨ c = 37)
+        then 1 else 0) =
+      if a ++ (b ++ c) = 0x55#8 ++ (0x1d#8 ++ 14#8) ∨
+        a ++ (b ++ c) = 0x55#8 ++ (0x1d#8 ++ 15#8) ∨
+        a ++ (b ++ c) = 0x55#8 ++ (0x1d#8 ++ 17#8) ∨
+        a ++ (b ++ c) = 0x55#8 ++ (0x1d#8 ++ 19#8) ∨
+        a ++ (b ++ c) = 0x55#8 ++ (0x1d#8 ++ 35#8) ∨
+        a ++ (b ++ c) = 0x55#8 ++ (0x1d#8 ++ 37#8) then 1 else 0
+    simp only [splitKey, and_or_left]
+    rfl
 
 end Quic.ExtUnderstood

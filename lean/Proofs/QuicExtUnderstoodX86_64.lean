@@ -3,6 +3,7 @@ import Proofs.QuicExtUnderstoodReference
 import Proofs.QuicExtUnderstoodBaseline
 
 set_option maxHeartbeats 10000000
+set_option maxRecDepth 10000
 
 namespace Quic.ExtUnderstood.X86_64
 open X86
@@ -253,16 +254,20 @@ private theorem branch_first (b : BitVec 8) (f : Flags) :
     Cc.ne.eval (Flags.sub .b (b.zeroExtend 64) 85 f) = decide (b ≠ 85) := by
   apply Bool.eq_iff_iff.mpr
   simp [Flags.sub, Flags.subResult, Flags.fromResult, Value.isZero, Value.trunc, Size.mask, Cc.eval, BitVec.sub_eq_add_neg]
-  bv_decide
+  cases b
+  decide +revert +kernel
 
 private theorem branch_second (b : BitVec 8) (f : Flags) :
     Cc.ne.eval (Flags.sub .b (b.zeroExtend 64) 29 f) = decide (b ≠ 29) := by
   apply Bool.eq_iff_iff.mpr
   simp [Flags.sub, Flags.subResult, Flags.fromResult, Value.isZero, Value.trunc, Size.mask, Cc.eval, BitVec.sub_eq_add_neg]
-  bv_decide
+  cases b
+  decide +revert +kernel
 
 private theorem lowSuffix (b : BitVec 8) :
-    b.zeroExtend 64 &&& 4294967295#64 = b.zeroExtend 64 := by bv_decide
+    b.zeroExtend 64 &&& 4294967295#64 = b.zeroExtend 64 := by
+  cases b
+  decide +revert +kernel
 
 private theorem branch_high (b : BitVec 8) (f : Flags) :
     Cc.a.eval (Flags.sub .d (b.zeroExtend 64) 37 f) = decide (37 < b.toNat) := by
@@ -273,7 +278,9 @@ private theorem branch_high (b : BitVec 8) (f : Flags) :
   change (¬(b.zeroExtend 64 &&& 4294967295#64).toNat < (37#64 &&& 4294967295#64).toNat ∧
     (b.zeroExtend 64 - 37#64) &&& 4294967295#64 ≠ 0#64) ↔ 37 < b.toNat
   rw [lowSuffix]
-  have hw : (b.zeroExtend 64 - 37#64) &&& 4294967295#64 ≠ 0#64 ↔ b ≠ 37#8 := by bv_decide
+  have hw : (b.zeroExtend 64 - 37#64) &&& 4294967295#64 ≠ 0#64 ↔ b ≠ 37#8 := by
+    cases b
+    decide +revert +kernel
   rw [hw]
   have h := b.isLt
   have hz : b.toNat < 18446744073709551616 := by omega
@@ -397,7 +404,8 @@ private theorem test_suffix (base : Address) (s : Cpu) (pc : s.rip = address bas
     constructor
     · change b.zeroExtend 64 &&& 255#64 &&& 4294967295#64 = b.zeroExtend 64
       generalize b = byte
-      bv_decide
+      cases byte
+      decide +revert +kernel
     · bv_omega
   have ec : step (inst ⟨7, by decide⟩) a = c := by
     simp [inst, encodings, step, Cpu.stopped, live, Op.lockIllegal, wellFormed2, Operand.isMem,
