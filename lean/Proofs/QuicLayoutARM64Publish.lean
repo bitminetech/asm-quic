@@ -335,6 +335,7 @@ four result words before returning. -/
 theorem successfulSuffix {base : Address} {s : State} {nconn nstream heapSize : Address}
     (code : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = base + 312)
+    (region : (Quic.Baseline.Region.mk base armImage.length).Valid)
     (connections : s.readReg64 (.gpr 9) = nconn)
     (streams : s.readReg64 (.gpr 10) = nstream)
     (capacity : s.readReg64 (.gpr 11) = heapSize)
@@ -350,14 +351,20 @@ theorem successfulSuffix {base : Address} {s : State} {nconn nstream heapSize : 
             (outputPtr s + 8) 1480)
           (outputPtr s + 16) (streamWord nconn))
         (outputPtr s + 24) (heapWord nconn nstream) ∧
-      t.readReg64 (.gpr 0) = 0 := by
+      t.readReg64 (.gpr 0) = 0 ∧ WritePorts (outputPtr s) trace := by
   obtain ⟨pre, mid, path, length, position, unchanged, midRunning, total, stream, heap, out⟩ :=
     calculatePrefix code running pc connections streams capacity
   obtain ⟨post, t, tail, tailLength, writes, _, status, _, _⟩ :=
     publishSuffix (base := base) (s := mid) (by rw [unchanged]; exact code) midRunning position
       (by simpa only [unchanged, out] using writable) (by simpa only [out] using apart)
-  refine ⟨pre ++ post, t, path.thenScoped tail, ?_, ?_, status⟩
+  refine ⟨pre ++ post, t, path.thenScoped tail, ?_, ?_, status, ?_⟩
   · simp [length, tailLength]
   · simpa only [unchanged, out, total, stream, heap] using writes
+  · have midNat : mid.pc.toNat = base.toNat + 348 := by
+      rw [position, ← show BitVec.ofNat 64 348 = 348 from rfl, offsetNat _ region (by decide)]
+    have noStores := path.noWritesOutsideStores midRunning region (Or.inl (Nat.le_of_eq midNat))
+    have stores := tail.afterFirstStore position region
+    rw [out] at stores
+    exact (noStores.ports _).append stores
 
 end Quic.Layout.ARM64

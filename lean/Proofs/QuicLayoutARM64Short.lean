@@ -83,7 +83,8 @@ without touching config data or writing memory. -/
 theorem small_execution_scoped {os : OS} {load : Load os.profile} {s : State}
     (h : Entry os load s) (small : (key os load s).outputExtent < resultSize) :
     ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length = 5 ∧
-      t.mem = s.mem ∧ configPtr t = 1 ∧ t.pc = load.actualCall + 4 := by
+      t.mem = s.mem ∧ configPtr t = 1 ∧ t.pc = load.actualCall + 4 ∧
+      ExtentReadsOnly s trace ∧ NoWrites trace := by
   let base := load.actualEntry
   let value := s.mem.read64 (extentPtr s + 8)
   have rd : s.mem.canRead (extentPtr s + 8) 8 = true := by
@@ -133,7 +134,20 @@ theorem small_execution_scoped {os : OS} {load : Load os.profile} {s : State}
     observe a (.addSubImm .W64 .SUBS .xzr (.gpr 9) 32 false),
     observe b (.bCond .CC 368), observe c (.moveWide .W64 .MOVZ (.gpr 0) 1 0),
     observe d (.ret (.gpr 30))]
-  refine ⟨trace, t, ?_, rfl, rfl, status, returned⟩
+  have noStores : NoWrites trace := by
+    intro o member
+    simp only [trace, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl
+    all_goals rfl
+  have reads : ExtentReadsOnly s trace := by
+    intro o member e data
+    simp only [trace, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl
+    · simp only [observe, List.mem_singleton] at data
+      rw [data]
+      exact ⟨rfl,Or.inr rfl,rfl⟩
+    all_goals cases data
+  refine ⟨trace, t, ?_, rfl, rfl, status, returned, reads, noStores⟩
   refine next ⟨0, by decide⟩ h.code h.running ?_ (by decide +kernel) (by intro r; simp) e0 ?_
   · simpa [base] using h.pc
   refine next ⟨1, by decide⟩ h.code h.running pa (by decide +kernel) (by intro r; simp) e1 ?_
@@ -148,7 +162,8 @@ theorem short_config_execution_scoped {os : OS} {load : Load os.profile} {s : St
     (h : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
     (small : (key os load s).configExtent < configPrefix) :
     ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length = 8 ∧
-      t.mem = s.mem ∧ configPtr t = 6 ∧ t.pc = load.actualCall + 4 := by
+      t.mem = s.mem ∧ configPtr t = 6 ∧ t.pc = load.actualCall + 4 ∧
+      ExtentReadsOnly s trace ∧ NoWrites trace := by
   let base := load.actualEntry
   let outValue := s.mem.read64 (extentPtr s + 8)
   let inValue := s.mem.read64 (extentPtr s)
@@ -233,7 +248,28 @@ theorem short_config_execution_scoped {os : OS} {load : Load os.profile} {s : St
     observe d (.addSubImm .W64 .SUBS .xzr (.gpr 9) 192 false),
     observe e (.bCond .CC 364), observe f (.moveWide .W64 .MOVZ (.gpr 0) 6 0),
     observe g (.ret (.gpr 30))]
-  refine ⟨trace, t, ?_, rfl, rfl, status, returned⟩
+  have noStores : NoWrites trace := by
+    intro o member
+    simp only [trace, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals rfl
+  have reads : ExtentReadsOnly s trace := by
+    intro o member e data
+    simp only [trace, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    · simp only [observe, List.mem_singleton] at data
+      rw [data]
+      exact ⟨rfl,Or.inr rfl,rfl⟩
+    · cases data
+    · cases data
+    · simp only [observe, List.mem_singleton] at data
+      rw [data]
+      have same : c.readReg64 (.gpr 1) = extentPtr s := by
+        simp [c, b, a, extentPtr, State.advancePC, State.setPC, State.setPState, State.writeReg64,
+          State.readReg64, RegFile.write, RegFile.read]
+      exact ⟨rfl,Or.inl ((BitVec.add_zero _).trans same),rfl⟩
+    all_goals cases data
+  refine ⟨trace, t, ?_, rfl, rfl, status, returned, reads, noStores⟩
   refine next ⟨0, by decide⟩ h.code h.running ?_ (by decide +kernel) (by intro r; simp) e0 ?_
   · simpa [base] using h.pc
   refine next ⟨1, by decide⟩ h.code h.running pa (by decide +kernel) (by intro r; simp) e1 ?_
@@ -248,15 +284,15 @@ theorem small_execution {os : OS} {load : Load os.profile} {s : State}
     (h : Entry os load s) (small : (key os load s).outputExtent < resultSize) :
     ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length = 5 ∧
       t.mem = s.mem ∧ configPtr t = 1 ∧ t.pc = load.actualCall + 4 := by
-  obtain ⟨trace,t,run,rest⟩ := small_execution_scoped h small
-  exact ⟨trace,t,run.fetched,rest⟩
+  obtain ⟨trace,t,run,len,mem,status,pc,_,_⟩ := small_execution_scoped h small
+  exact ⟨trace,t,run.fetched,len,mem,status,pc⟩
 
 theorem short_config_execution {os : OS} {load : Load os.profile} {s : State}
     (h : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
     (small : (key os load s).configExtent < configPrefix) :
     ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length = 8 ∧
       t.mem = s.mem ∧ configPtr t = 6 ∧ t.pc = load.actualCall + 4 := by
-  obtain ⟨trace,t,run,rest⟩ := short_config_execution_scoped h room small
-  exact ⟨trace,t,run.fetched,rest⟩
+  obtain ⟨trace,t,run,len,mem,status,pc,_,_⟩ := short_config_execution_scoped h room small
+  exact ⟨trace,t,run.fetched,len,mem,status,pc⟩
 
 end Quic.Layout.ARM64

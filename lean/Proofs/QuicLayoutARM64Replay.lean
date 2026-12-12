@@ -5,7 +5,7 @@ namespace Quic.Layout.ARM64
 
 open Arm64 Registered
 open Quic.Baseline (Address)
-open Quic.Put24.Contract (Load LoadPreserved)
+open Quic.Put24.Contract (Load LoadPreserved Access Event Fits)
 
 set_option maxRecDepth 8192
 set_option maxHeartbeats 200000
@@ -402,21 +402,111 @@ private theorem separated {os : OS} {load : Load os.profile} {s : State}
   exact disjointAddresses (left := armImage.length) (right := (key os load s).outputExtent)
     h.codeExtent h.outputExtent h.outputCode i j hi (Nat.lt_of_lt_of_le hj room)
 
+private def ReadsFit (os : OS) (load : Load os.profile) (s : State) (trace : List Observation) : Prop :=
+  let k := key os load s
+  ∀ o ∈ trace, ∀ e ∈ o.reads, e.kind = .read ∧
+    (Fits ⟨k.configBase, min k.configExtent configPrefix⟩ e ∨ Fits ⟨k.extentBase, 16⟩ e)
+
+private def StoresFit (os : OS) (load : Load os.profile) (s : State) (trace : List Observation) : Prop :=
+  let k := key os load s
+  ∀ o ∈ trace, ∀ e ∈ o.writes, e.kind = .write ∧
+    Fits ⟨k.outputBase, min k.outputExtent resultSize⟩ e
+
+private theorem intervalFits {base : Address} {size offset width : Nat} {access : Access}
+    (region : (Quic.Baseline.Region.mk base size).Valid)
+    (inside : offset + width ≤ size) (positive : 0 < width) :
+    Fits ⟨base,size⟩ ⟨access, base + BitVec.ofNat 64 offset, width⟩ := by
+  change base.toNat + size ≤ 2^64 at region
+  have small : offset < 2^64 := by omega
+  have sum : base.toNat + offset < 2^64 := by omega
+  unfold Fits
+  simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt sum]
+  omega
+
+private theorem extentReadFits {os : OS} {load : Load os.profile} {s : State} {e : Event}
+    (entry : Entry os load s) (kind : e.kind = .read)
+    (offset : e.address = extentPtr s ∨ e.address = extentPtr s + 8) (width : e.width = 8) :
+    Fits ⟨(key os load s).extentBase,16⟩ e := by
+  obtain ⟨access,addr,n⟩ := e
+  change access = .read at kind
+  change n = 8 at width
+  subst access n
+  change addr = extentPtr s ∨ addr = extentPtr s + 8 at offset
+  rcases offset with rfl | rfl
+  · have eq : extentPtr s + BitVec.ofNat 64 0 = extentPtr s := BitVec.add_zero _
+    rw [← eq]
+    exact intervalFits entry.extentExtent (by decide) (by decide)
+  · exact intervalFits (offset := 8) entry.extentExtent (by decide) (by decide)
+
+private theorem fitExtentReads {os : OS} {load : Load os.profile} {s : State} {trace}
+    (entry : Entry os load s) (reads : ExtentReadsOnly s trace) : ReadsFit os load s trace := by
+  intro o present e member
+  have ⟨kind,address,width⟩ := reads o present e member
+  exact ⟨kind, Or.inr (extentReadFits entry kind address width)⟩
+
+private theorem shrinkRegion (base : Address) (small large : Nat) (h : small ≤ large)
+    (region : (Quic.Baseline.Region.mk base large).Valid) :
+    (Quic.Baseline.Region.mk base small).Valid := by
+  unfold Quic.Baseline.Region.Valid at *
+  dsimp only at *
+  omega
+
+private theorem fitAllReads {os : OS} {load : Load os.profile} {s : State} {trace}
+    (entry : Entry os load s) (room : configPrefix ≤ (key os load s).configExtent)
+    (reads : ReadPorts s trace) : ReadsFit os load s trace := by
+  intro o present e member
+  have ⟨kind,which⟩ := reads o present e member
+  refine ⟨kind,?_⟩
+  rcases which with ⟨offset,site,address,width⟩ | ⟨address,width⟩
+  · left
+    obtain ⟨access,addr,n⟩ := e
+    change access = .read at kind
+    change n = 8 at width
+    change addr = configPtr s + BitVec.ofNat 64 offset at address
+    subst access n addr
+    change Fits ⟨configPtr s, min (key os load s).configExtent configPrefix⟩
+      ⟨.read, configPtr s + BitVec.ofNat 64 offset, 8⟩
+    rw [Nat.min_eq_right room]
+    have inside : offset + 8 ≤ configPrefix := by
+      simp only [configOffsets, List.mem_cons, List.not_mem_nil, or_false] at site
+      have size : configPrefix = 192 := rfl
+      omega
+    exact intervalFits (shrinkRegion (configPtr s) _ _ room entry.configExtent) inside (by decide)
+  · exact Or.inr (extentReadFits entry kind address width)
+
+private theorem fitNoStores {os : OS} {load : Load os.profile} {s : State} {trace}
+    (none : NoWrites trace) : StoresFit os load s trace := by
+  intro o present e write
+  rw [none o present] at write
+  cases write
+
+private theorem fitStores {os : OS} {load : Load os.profile} {s : State} {trace}
+    (entry : Entry os load s) (room : resultSize ≤ (key os load s).outputExtent)
+    (writes : WritePorts (outputPtr s) trace) : StoresFit os load s trace := by
+  intro o present e member
+  obtain ⟨offset,inside,rfl⟩ := writes o present e member
+  refine ⟨rfl,?_⟩
+  change Fits ⟨outputPtr s, min (key os load s).outputExtent resultSize⟩
+    ⟨.write, outputPtr s + BitVec.ofNat 64 offset, 8⟩
+  rw [Nat.min_eq_right room]
+  exact intervalFits (shrinkRegion (outputPtr s) _ _ room entry.outputExtent) inside (by decide)
+
 /-- Every admitted ARM64 call has a complete fetched execution with the
 reference status and exact memory effect. -/
 private theorem replayScoped (os : OS) (load : Load os.profile) (s : State) (entry : Entry os load s) :
     ∃ trace t, Scoped load.actualEntry s trace t ∧ trace.length ≤ words.length ∧
       configPtr t = BitVec.ofNat 64 (status ((registered os).reference load s)) ∧
-      t.mem = finalMemory s ((registered os).reference load s) := by
+      t.mem = finalMemory s ((registered os).reference load s) ∧
+      ReadsFit os load s trace ∧ StoresFit os load s trace := by
   let k := key os load s
   have scope : words.length = 98 := by decide
   by_cases small : k.outputExtent < resultSize
-  · obtain ⟨trace,t,run,len,mem,err,_⟩ := small_execution_scoped entry small
+  · obtain ⟨trace,t,run,len,mem,err,_,reads,writes⟩ := small_execution_scoped entry small
     have ref : (registered os).reference load s = .small := by
       change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
       unfold evaluate
       rw [if_pos small]
-    refine ⟨trace,t,run, ?_, ?_, ?_⟩
+    refine ⟨trace,t,run, ?_, ?_, ?_, fitExtentReads entry reads, fitNoStores writes⟩
     · rw [scope, len]
       decide
     · rw [ref]
@@ -425,12 +515,12 @@ private theorem replayScoped (os : OS) (load : Load os.profile) (s : State) (ent
       exact mem
   have room : resultSize ≤ k.outputExtent := Nat.not_lt.mp small
   by_cases short : k.configExtent < configPrefix
-  · obtain ⟨trace,t,run,len,mem,err,_⟩ := short_config_execution_scoped entry room short
+  · obtain ⟨trace,t,run,len,mem,err,_,reads,writes⟩ := short_config_execution_scoped entry room short
     have ref : (registered os).reference load s = .invalid := by
       change evaluate k.configExtent k.outputExtent (byteAt s (configPtr s)) = _
       unfold evaluate
       rw [if_neg small, if_pos short]
-    refine ⟨trace,t,run, ?_, ?_, ?_⟩
+    refine ⟨trace,t,run, ?_, ?_, ?_, fitExtentReads entry reads, fitNoStores writes⟩
     · rw [scope, len]
       decide
     · rw [ref]
@@ -466,13 +556,13 @@ private theorem replayScoped (os : OS) (load : Load os.profile) (s : State) (ent
         load.actualEntry + BitVec.ofNat 64 i ≠ outputPtr mid + BitVec.ofNat 64 j := by
       rw [out]
       exact separated entry room
-    obtain ⟨ys,t,tail,tailLen,writes,passed⟩ :=
-      successfulSuffix (nconn := x) (nstream := y) (heapSize := z) image live atArithmetic
+    obtain ⟨ys,t,tail,tailLen,writes,passed,ports⟩ :=
+      successfulSuffix (nconn := x) (nstream := y) (heapSize := z) image live atArithmetic entry.codeExtent
         rfl rfl rfl writable apart
     have reference : (registered os).reference load s = .layout (calculate c) := by
       rw [evaluation, if_pos spec]
     have ⟨streamExact,heapExact,totalExact⟩ := calculation_exact c spec x y z conn stream heap
-    refine ⟨xs ++ ys, t, pre.thenScoped tail, ?_, ?_, ?_⟩
+    refine ⟨xs ++ ys, t, pre.thenScoped tail, ?_, ?_, ?_, ?_, ?_⟩
     · rw [scope, List.length_append, tailLen]
       omega
     · rw [reference]
@@ -481,24 +571,41 @@ private theorem replayScoped (os : OS) (load : Load os.profile) (s : State) (ent
       unfold finalMemory
       rw [mem, out, wordOfNat _ _ streamExact, wordOfNat _ _ heapExact, wordOfNat _ _ totalExact] at writes
       exact writes
+    · exact fitAllReads entry inRoom ((pre.thenScoped tail).readPorts entry.codeExtent)
+    · have loc : mid.pc.toNat = load.actualEntry.toNat + 312 := by
+        rw [atArithmetic, ← show BitVec.ofNat 64 312 = 312 from rfl, offsetNat _ entry.codeExtent (by decide)]
+      have limit : mid.pc.toNat ≤ load.actualEntry.toNat + 348 := by omega
+      have none := pre.noWritesOutsideStores live entry.codeExtent (Or.inl limit)
+      rw [out] at ports
+      exact fitStores entry room ((none.ports _).append ports)
   · have atInvalid : mid.pc = load.actualEntry + 384 := by simpa only [if_neg spec] using pc
-    obtain ⟨ys,t,tail,tailLen,unmodified,_,err⟩ := invalidSuffix image live atInvalid
+    obtain ⟨ys,t,tail,tailLen,unmodified,_,err,suffixNone⟩ := invalidSuffix image live atInvalid
     have reference : (registered os).reference load s = .invalid := by rw [evaluation, if_neg spec]
-    refine ⟨xs ++ ys, t, pre.thenScoped tail, ?_, ?_, ?_⟩
+    refine ⟨xs ++ ys, t, pre.thenScoped tail, ?_, ?_, ?_, ?_, ?_⟩
     · rw [scope, List.length_append, tailLen]
       omega
     · rw [reference]
       exact err
     · rw [reference]
       exact unmodified.trans mem
+    · exact fitAllReads entry inRoom ((pre.thenScoped tail).readPorts entry.codeExtent)
+    · have loc : mid.pc.toNat = load.actualEntry.toNat + 384 := by
+        rw [atInvalid, ← show BitVec.ofNat 64 384 = 384 from rfl, offsetNat _ entry.codeExtent (by decide)]
+      have limit : load.actualEntry.toNat + 372 < mid.pc.toNat := by omega
+      have none := pre.noWritesOutsideStores live entry.codeExtent (Or.inr limit)
+      apply fitNoStores
+      intro o member
+      rcases List.mem_append.mp member with h | h
+      · exact none o h
+      · exact suffixNone o h
 
 
 theorem replayReference (os : OS) (load : Load os.profile) (s : State) (entry : Entry os load s) :
     ∃ trace t, Fetched (program load.actualEntry) s trace t ∧ trace.length ≤ words.length ∧
       configPtr t = BitVec.ofNat 64 (status ((registered os).reference load s)) ∧
       t.mem = finalMemory s ((registered os).reference load s) := by
-  obtain ⟨trace,t,run,rest⟩ := replayScoped os load s entry
-  exact ⟨trace,t,run.fetched,rest⟩
+  obtain ⟨trace,t,run,len,stat,mem,_,_⟩ := replayScoped os load s entry
+  exact ⟨trace,t,run.fetched,len,stat,mem⟩
 
 theorem replayABI (os : OS) :
     (registered os).All fun load s _ t => (registered os).returned load s t := by
@@ -747,5 +854,27 @@ theorem replayFetchFootprint (os : OS) :
   obtain ⟨_,_,run,_⟩ := replayScoped os load s entry
   obtain ⟨rfl,_⟩ := fetched_deterministic execution run.fetched
   exact run.fetchFootprint entry.codeExtent
+
+theorem replayAllowedReads (os : OS) :
+    (registered os).All fun load s trace _ => (registered os).allowedReads load s trace := by
+  intro load s trace t entry execution
+  obtain ⟨_,_,run,_⟩ := replayScoped os load s entry
+  obtain ⟨rfl,_⟩ := fetched_deterministic execution run.fetched
+  intro o present e read
+  obtain ⟨_, port⟩ := run.readPorts entry.codeExtent o present e read
+  rcases port with config | extent
+  · exact Or.inl config
+  · exact Or.inr (Or.inl extent)
+
+theorem replayFootprint (os : OS) :
+    (registered os).All fun load s trace _ => Footprint os.profile armImage (key os load s) trace := by
+  intro load s trace t entry execution
+  obtain ⟨_,_,run,_,_,_,reads,writes⟩ := replayScoped os load s entry
+  obtain ⟨rfl,_⟩ := fetched_deterministic execution run.fetched
+  intro o member
+  refine ⟨run.fetchFootprint entry.codeExtent o member, ?_, writes o member⟩
+  intro e seen
+  obtain ⟨kind, port⟩ := reads o member e seen
+  exact ⟨kind, port.elim Or.inl (fun extent => Or.inr (Or.inl extent))⟩
 
 end Quic.Layout.ARM64

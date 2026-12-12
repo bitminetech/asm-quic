@@ -304,7 +304,7 @@ theorem headerWords {base : Address} {s : State} (code : HasImage base s.mem)
 theorem invalidSuffix {base : Address} {s : State} (code : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = base + 384) :
     ∃ trace t, Scoped base s trace t ∧ trace.length = 2 ∧
-      t.mem = s.mem ∧ t.pc = s.readReg64 (.gpr 30) ∧ configPtr t = 6 := by
+      t.mem = s.mem ∧ t.pc = s.readReg64 (.gpr 30) ∧ configPtr t = 6 ∧ NoWrites trace := by
   let u := (s.writeReg64 (.gpr 0) 6).advancePC
   let t := u.setPC (u.readReg64 (.gpr 30))
   have first : BeforeReturn (program base) s
@@ -317,8 +317,11 @@ theorem invalidSuffix {base : Address} {s : State} (code : HasImage base s.mem)
     simp [u, State.advancePC, State.setPC, State.writeReg64, pc, BitVec.add_assoc, BitVec.reduceAdd]
   have tail : Scoped base u [observe u (.ret (.gpr 30))] t :=
     Scoped.retWord ⟨97, by decide⟩ (by exact code) running upc (by decide +kernel)
-  refine ⟨_, t, first.thenScoped tail, rfl, rfl, ?_, rfl⟩
-  simp [t, u, State.advancePC, State.setPC, State.writeReg64, State.readReg64, RegFile.write, RegFile.read]
+  refine ⟨_, t, first.thenScoped tail, rfl, rfl, ?_, rfl, ?_⟩
+  · simp [t, u, State.advancePC, State.setPC, State.writeReg64, State.readReg64, RegFile.write, RegFile.read]
+  · intro o member
+    simp only [List.singleton_append, List.mem_cons, List.not_mem_nil, or_false] at member
+    rcases member with rfl | rfl <;> rfl
 
 private theorem eval_eq (base : Address) (s : State) (off : Address) :
     (program base).evalInst (.bCond .EQ off) s =
