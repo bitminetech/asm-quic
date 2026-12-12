@@ -82,6 +82,9 @@ independent reference includes a regression with nonzero low and high bytes.
 
 The [x86-64 proof](../../lean/Proofs/QuicAppPendingX86_64Decode.lean) checks
 the linked instruction decoding and both fetched store-and-return paths.
+The [x86-64 entry lemmas](../../lean/Proofs/QuicAppPendingX86_64Execution.lean)
+check argument loads, mode selection, the strict connection gate,
+connection-control branches, and stream-table setup.
 The [RV64 decoder and retirement lemmas](../../lean/Proofs/QuicAppPendingRISCV64Decode.lean)
 connect linked instructions to Sail fetch through current guest mappings.
 
