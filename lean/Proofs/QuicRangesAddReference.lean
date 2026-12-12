@@ -231,4 +231,53 @@ theorem reference_append (mem : ByteMemory) (base arg : Nat)
   dsimp only
   exact congrArg (Prod.mk 0) (byteAfter_append mem base count req.incoming)
 
+/-- A candidate strictly after the incoming interval makes the splice an insertion. -/
+theorem exactSplice_gap (front rest : List Interval) (incoming : Interval)
+    (earlier : ∀ r ∈ front, r.stop < incoming.start)
+    (gap : ∀ r, rest.head? = some r → ¬ r.stop < incoming.start ∧ incoming.stop < r.start) :
+    exactSplice (front ++ rest) incoming = ⟨front.length, front.length, incoming⟩ := by
+  have take : (front ++ rest).takeWhile (fun r => decide (r.stop < incoming.start)) = front := by
+    induction front with
+    | nil =>
+      cases rest with
+      | nil => rfl
+      | cons r more => simp [(gap r rfl).1]
+    | cons r front ih =>
+      have first := earlier r (by simp)
+      have more : ∀ r ∈ front, r.stop < incoming.start := fun r h => earlier r (by simp [h])
+      simp [first, ih more]
+  have stop : rest.takeWhile (fun r => decide (r.start ≤ incoming.stop)) = [] := by
+    cases rest with
+    | nil => rfl
+    | cons r more =>
+      have later := (gap r rfl).2
+      have beyond : ¬ r.start ≤ incoming.stop := by bv_omega
+      simp [beyond]
+  unfold exactSplice
+  dsimp only
+  rw [take, List.drop_left, stop]
+  rfl
+
+theorem reference_full_ack_gap (mem : ByteMemory) (base arg : Nat)
+    (full : RangesRemove.count mem base = 6)
+    (capacity : (requestAt mem arg).capacity = 6)
+    (ordered : ¬ (requestAt mem arg).incoming.stop < (requestAt mem arg).incoming.start)
+    (front rest : List Interval) (split : active mem base = front ++ rest)
+    (earlier : ∀ r ∈ front, r.stop < (requestAt mem arg).incoming.start)
+    (gap : ∀ r, rest.head? = some r →
+      ¬ r.stop < (requestAt mem arg).incoming.start ∧ (requestAt mem arg).incoming.stop < r.start) :
+    reference mem base arg = (1, mem) := by
+  have count : (active mem base).length = 6 := (active_length mem base).trans full
+  have exact : exactSplice (active mem base) (requestAt mem arg).incoming =
+      ⟨front.length, front.length, (requestAt mem arg).incoming⟩ := by
+    exact (congrArg (fun list => exactSplice list (requestAt mem arg).incoming) split).trans
+      (exactSplice_gap front rest _ earlier gap)
+  have planned : plan (active mem base) (requestAt mem arg) = (1, none) := by
+    unfold plan
+    simp only [count, capacity, ordered, exact, Nat.lt_irrefl,
+      show ¬ (6 : Nat) ≠ 6 by decide, show ¬ (6 : Nat) = 4 by decide,
+      and_false, or_false, if_false]
+  unfold reference
+  rw [planned]
+
 end Quic.RangesAdd
