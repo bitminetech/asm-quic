@@ -78,7 +78,8 @@ at commit `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. The proof of
 `xorByteArray_size` in its copied `EthLib/Base/Bytes.lean` uses
 `dif_pos` and `dif_neg` in place of `dite_eq_left` and `dite_eq_right`
 for Lean 4.29.1. These substitutions preserve the theorem statement and
-all executable definitions.
+all executable definitions. The compatible file SHA-256 is
+`56f4cb6b2cd7f5901af393bc15ea7ac13bb59a668ca7802beb9307522174a5ef`.
 
 Run the [scoped replay](../../tests/verification/replay_tls_append_scoped.sh)
 with an independent evidence root and an empty destination path.
@@ -93,6 +94,12 @@ rechecks proof dependencies with `leanchecker --fresh`, and binds the
 instruction and incoming call bytes to the sealed linked runners.
 The [reference vectors](../../tests/verification/QuicTlsAppendReferenceVectors.lean)
 cover the ordinary and retry transcript paths and capacity boundaries.
+
+The replay at `dec7bf6d` passed on Lean 4.29.1 for all seven profiles.
+The `quic-tls-append-agent/replay-seven.log` SHA-256 is
+`ab68f7a048083b5493c06beab143cb354b91506c91d36e86c0198ac670a2e43b`.
+The seven baseline theorems and both bridge theorems use only
+`propext`, `Quot.sound` and `Classical.choice`.
 
 ## Runtime coverage
 
