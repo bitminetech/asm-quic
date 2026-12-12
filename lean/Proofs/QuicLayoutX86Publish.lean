@@ -196,7 +196,7 @@ theorem calculatePrefix {base : Address} {s : Cpu}
     simp [step2, Cpu.setReg, Cpu.setRip, Cpu.setFlags, ambient, Flags.add, Flags.fromResult]
   simpa [ambient] using facts3.2.2.2.trans (ambient2.trans facts1.2.2.2)
 
-private theorem writeNOutside (m : Mem) (address destination value : Address) (n : Nat)
+theorem writeNOutside (m : Mem) (address destination value : Address) (n : Nat)
     (outside : ∀ i, i < n → address ≠ destination + BitVec.ofNat 64 i) :
     (m.writeN destination value n).read address = m.read address := by
   induction n generalizing m destination value with
