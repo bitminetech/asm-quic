@@ -1397,7 +1397,7 @@ quic_sigalgs_ok(p, available, found) -> status
 
 - Loan a readable byte range of the extent independently supplied in `available`.
 - Provide aligned eight-byte buffers for `available` and `found`.
-- Keep `found` disjoint from input, code and stack.
+- Keep `found` disjoint from the wire bytes, the extent word, executable code, and return storage.
 - Treat the extension, its extent and the call's address geometry as public.
 
 ### Function does
@@ -1429,6 +1429,11 @@ quic_sigalgs_ok(p, available, found) -> status
 
 - [Local Lean adapter](../../lean/Reference/QuicSigalgsOk.lean) to [the pinned ETHLIB TLS extension decoder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Extensions.lean).
 - [The Lean agreement theorem](../../lean/Proofs/QuicSigalgsOkReference.lean) proves the byte-list decision against ETHLIB, including malformed inputs.
+
+### Proofs
+
+- Proof ID `equal` registers the section 8 baseline for Linux, macOS and Windows on [ARM64](../../lean/Expected/QuicSigalgsOkARM64Baseline.lean) and [x86-64](../../lean/Expected/QuicSigalgsOkX86_64Baseline.lean), and Linux on [RV64](../../lean/Expected/QuicSigalgsOkRISCV64Baseline.lean).
+- The [development evidence](../formal/quic-sigalgs-ok.md) records the fetched theorems, linked callers, runtime premises, and replay results.
 
 ### Test vectors
 
