@@ -273,7 +273,7 @@ structure EntryReadable (s : State) : Prop where
 
 def PrefixFrame (s t : State) : Prop :=
   t.status = s.status ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
-    reg t 3 = reg s 3 ∧ ∀ r : BitVec 5, r ≥ 19 → reg t r = reg s r
+    reg t 3 = reg s 3 ∧ ∀ r : BitVec 5, r ≥ 18 → reg t r = reg s r
 
 theorem PrefixFrame.trans {s t u : State} (a : PrefixFrame s t) (b : PrefixFrame t u) :
     PrefixFrame s u :=
@@ -403,9 +403,9 @@ theorem fetched_invocation (base : Word) (s : State) (slots : List Word)
     (out : s.mem.canWrite (reg s 3) 8 = true)
     (separate : ∀ i j, i < 4 * words.length → j < 8 →
       base + BitVec.ofNat 64 i ≠ reg s 3 + BitVec.ofNat 64 j) :
-    ∃ count t, ExactSteps (program base) count s t ∧ count ≤ 29 * slots.length + 28 ∧
+    ∃ pcs t, Path base (s.readReg64 .lr) pcs s t ∧ pcs.length ≤ 29 * slots.length + 28 ∧
       t.status = .Running ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.readReg64 .x0 = 0 ∧
-      (∀ i : BitVec 5, i ≥ 19 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
+      (∀ i : BitVec 5, i ≥ 18 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
       t.vregs = s.vregs ∧ t.mem = s.mem.write64 (reg s 3) (if entryPending s slots then 1 else 0) := by
   obtain ⟨pcs, q, beforeExit, bound, pcQ, frame⟩ :=
     fetched_prefix base (s.readReg64 .lr) s slots inside loaded run entry perms linked
@@ -426,19 +426,25 @@ theorem fetched_invocation (base : Word) (s : State) (slots : List Word)
     · have no := Bool.eq_false_iff.mpr h
       simpa only [no, exitBase, start, site] using pcQ
   have prepared : ExitLoaded base pending q := by
-    refine ⟨frame.1.trans run, startQ, ?_, ?_, ?_⟩
+    refine ⟨frame.1.trans run, startQ, ?_, ?_, ?_, ?_⟩
     · rwa [outQ, memQ]
     · intro i
       rw [addr, memQ]
       have h : start pending + i.val < words.length := by have := i.isLt; omega
       have fact := loaded ⟨start pending + i.val, h⟩
       simpa only [getElem!_pos words (start pending + i.val) h] using fact
+    · intro i hi
+      have same : q.readReg64 .lr = s.readReg64 .lr := keepQ 30 (by decide)
+      rw [addr, same]
+      exact inside _ (by omega)
     · intro i j hi hj
       rw [exitBase, BitVec.add_assoc, ← BitVec.ofNat_add, outQ]
       exact separate _ _ (by omega) hj
   obtain ⟨n, t, exit, limit, live, ret, sp, status, regs, vec, memory⟩ :=
     fetched_exit_effect base pending q prepared
-  exact ⟨_, t, beforeExit.exact.append exit, by omega, live.trans (frame.1.trans run),
+  have sameLink : q.readReg64 .lr = s.readReg64 .lr := keepQ 30 (by decide)
+  rw [sameLink] at exit
+  exact ⟨pcs ++ n, t, beforeExit.append exit, by rw [List.length_append]; omega, live.trans (frame.1.trans run),
     ret.trans (keepQ 30 (by decide)), sp.trans frame.2.2.1, status,
     fun i hi => (regs i hi).trans (keepQ i hi), vec.trans frame.2.2.2.1,
     by rw [memory, memQ, outQ]⟩
@@ -648,12 +654,12 @@ theorem fetched_expected (base : Word) (s : State) (slots : List Word)
       base + BitVec.ofNat 64 i ≠ reg s 3 + BitVec.ofNat 64 j) :
     ∃ count t, ExactSteps (program base) count s t ∧ count ≤ 29 * slots.length + 28 ∧
       t.status = .Running ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧
-      (∀ i : BitVec 5, i ≥ 19 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
+      (∀ i : BitVec 5, i ≥ 18 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
       t.vregs = s.vregs ∧ Quic.Expected.AppPending.Outcome s.mem.read8 t.mem.read8
         (reg s 0) (reg s 1) (reg s 2) (reg s 3) (t.readReg64 .x0) slots := by
   obtain ⟨n, t, steps, bound, live, pc, sp, status, regs, vec, mem⟩ :=
     fetched_invocation base s slots inside loaded run entry perms linked out separate
-  refine ⟨n, t, steps, bound, live, pc, sp, regs, vec, status, ?_⟩
+  refine ⟨n.length, t, steps.exact, bound, live, pc, sp, regs, vec, status, ?_⟩
   rw [mem, write64_bytes, entryPending_agrees]
 
 #print axioms fetched_expected

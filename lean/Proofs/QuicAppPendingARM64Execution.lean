@@ -7,9 +7,6 @@ open Arm64
 set_option maxHeartbeats 4000000
 set_option maxRecDepth 12000
 
-def site (base : Word) (index : Nat) : Word :=
-  base + BitVec.ofNat 64 (4 * index)
-
 def Loaded (base : Word) (mem : Memory) : Prop :=
   ∀ index : Fin words.length,
     let pc := site base index.val
@@ -23,27 +20,6 @@ theorem fetch_site {base : Word} {mem : Memory} (loaded : Loaded base mem)
   change (site base index.val).toNat % 4 = 0 at aligned
   simp [aligned, executable, word]
 
-/-- Each intermediate state is reached by an instruction fetched from the
-current executable memory. The return address delimits the helper's execution. -/
-inductive Path (base stop : Word) : List Word → State → State → Prop where
-  | done (s : State) : Path base stop [] s s
-  | step {s t u : State} {pcs : List Word}
-      (inside : s.pc ≠ stop) (effect : Step (program base) s t)
-      (rest : Path base stop pcs t u) : Path base stop (s.pc :: pcs) s u
-
-theorem Path.append {base stop : Word} {s t u : State} {first rest : List Word}
-    (a : Path base stop first s t) (b : Path base stop rest t u) :
-    Path base stop (first ++ rest) s u := by
-  induction a with
-  | done => exact b
-  | step inside effect _ ih => exact .step inside effect (ih b)
-
-theorem Path.exact {base stop : Word} {s t : State} {pcs : List Word}
-    (path : Path base stop pcs s t) : ExactSteps (program base) pcs.length s t := by
-  induction path with
-  | done => exact .done _
-  | step _ exec _ ih => exact .next exec ih
-
 theorem path_step {base stop : Word} {s t u : State} {pcs : List Word}
     {index : Fin words.length} {instruction : Instr} (pc : s.pc = site base index.val)
     (inside : site base index.val ≠ stop) (loaded : Loaded base s.mem)
@@ -53,7 +29,7 @@ theorem path_step {base stop : Word} {s t u : State} {pcs : List Word}
   have fetched : (program base).fetchMem s.mem s.pc = some instruction :=
     pc ▸ (fetch_site loaded index).trans decoded
   rw [← pc]
-  exact .step (pc ▸ inside) (evaluated ▸ Step.exec running fetched) tail
+  exact .step index pc (pc ▸ inside) decoded running fetched evaluated tail
 
 set_option linter.unusedSimpArgs false
 

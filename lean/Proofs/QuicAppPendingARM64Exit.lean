@@ -19,6 +19,9 @@ def words : List (BitVec 32) := packWords (Linked.arm64.map UInt8.toBitVec)
 def program (base : Word) : Program :=
   { Program.ofSvc noSyscalls with base, code := Linked.arm64.map UInt8.toBitVec }
 
+def site (base : Word) (index : Nat) : Word :=
+  base + BitVec.ofNat 64 (4 * index)
+
 def suffix : Bool → List Instr
   | true => [.moveWide .W64 .MOVZ (.gpr 9) 1 0,
     .str .X64 (.gpr 9) (.Offset .x3 0), .moveWide .W64 .MOVZ .x0 0 0, .ret .lr]
@@ -44,7 +47,7 @@ theorem exit_effect (base : Word) (pending : Bool) (s : State)
     let t := execute base pending s
     t.status = s.status ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧
     t.readReg64 .x0 = 0 ∧
-    (∀ i : BitVec 5, i ≥ 19 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
+    (∀ i : BitVec 5, i ≥ 18 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
     t.vregs = s.vregs ∧
     t.mem = s.mem.write64 (s.readReg64 .x3) (if pending then 1 else 0) := by
   cases pending <;>
@@ -73,7 +76,7 @@ private theorem samePerm8 (m : Memory) (p a : Word) (b : BitVec 8) :
       cases permission <;> rfl
   · simp [Memory.perm, Memory.rawPerm, Memory.write8, eq]
 
-private theorem samePerm64 (m : Memory) (p a x : Word) :
+theorem samePerm64 (m : Memory) (p a x : Word) :
     (m.write64 p x).perm a = m.perm a := by
   simp only [Memory.write64, samePerm8]
 
@@ -110,12 +113,40 @@ structure ExitLoaded (base : Word) (pending : Bool) (s : State) : Prop where
   image : ∀ i : Fin (suffix pending).length,
     let pc := exitBase base pending + BitVec.ofNat 64 (4 * i.val)
     pc.toNat % 4 = 0 ∧ s.mem.canExec pc 4 = true ∧ s.mem.read32 pc = words[start pending + i.val]!
+  inside : ∀ i < (suffix pending).length,
+    exitBase base pending + BitVec.ofNat 64 (4 * i) ≠ s.readReg64 .lr
   separate : ∀ i j, i < 4 * (suffix pending).length → j < 8 →
     exitBase base pending + BitVec.ofNat 64 i ≠ s.readReg64 .x3 + BitVec.ofNat 64 j
 
 inductive ExactSteps (p : Program) : Nat → State → State → Prop where
   | done (s : State) : ExactSteps p 0 s s
   | next {n s t u} : Step p s t → ExactSteps p n t u → ExactSteps p (n + 1) s u
+
+/-- Each intermediate state is reached by an instruction fetched from the
+current executable memory. The return address delimits the helper's execution. -/
+inductive Path (base stop : Word) : List Word → State → State → Prop where
+  | done (s : State) : Path base stop [] s s
+  | step {s t u : State} {pcs : List Word} {instruction : Instr}
+      (index : Fin words.length) (atIndex : s.pc = site base index.val)
+      (inside : s.pc ≠ stop) (decoded : decode words[index.val] = some instruction)
+      (live : s.status = .Running)
+      (fetch : (program base).fetchMem s.mem s.pc = some instruction)
+      (effect : (program base).evalInst instruction s = t)
+      (rest : Path base stop pcs t u) : Path base stop (s.pc :: pcs) s u
+
+theorem Path.append {base stop : Word} {s t u : State} {first rest : List Word}
+    (a : Path base stop first s t) (b : Path base stop rest t u) :
+    Path base stop (first ++ rest) s u := by
+  induction a with
+  | done => exact b
+  | step index atIndex inside decoded live fetch effect _ ih =>
+    exact .step index atIndex inside decoded live fetch effect (ih b)
+
+theorem Path.exact {base stop : Word} {s t : State} {pcs : List Word}
+    (path : Path base stop pcs s t) : ExactSteps (program base) pcs.length s t := by
+  induction path with
+  | done => exact .done _
+  | step _ _ _ _ live fetch effect _ ih => exact .next (effect ▸ Step.exec live fetch) ih
 
 private theorem at_decode (pending : Bool) (i : Fin (suffix pending).length) :
     decode words[start pending + i.val]! = some (suffix pending)[i.val]! := by
@@ -165,14 +196,27 @@ private def afterStatus (pending : Bool) (s : State) : State :=
 private def afterReturn (pending : Bool) (s : State) : State :=
   (afterStatus pending s).setPC (s.readReg64 .lr)
 
-private theorem takeStep {base : Word} {s t : State} {i : Instr}
-    (running : s.status = .Running) (fetched : (program base).fetchMem s.mem s.pc = some i)
-    (effect : (program base).evalInst i s = t) : Step (program base) s t :=
-  effect ▸ Step.exec running fetched
+private theorem suffixStep {base : Word} {pending : Bool} {s q t u : State} {i : Instr} {pcs : List Word}
+    (e : ExitLoaded base pending s) (k : Fin (suffix pending).length)
+    (pc : q.pc = exitBase base pending + BitVec.ofNat 64 (4 * k.val))
+    (opcode : i = (suffix pending)[k.val]!)
+    (running : q.status = .Running) (fetched : (program base).fetchMem q.mem q.pc = some i)
+    (effect : (program base).evalInst i q = t)
+    (tail : Path base (s.readReg64 .lr) pcs t u) :
+    Path base (s.readReg64 .lr) (q.pc :: pcs) q u := by
+  have bounds : start pending + (suffix pending).length ≤ words.length := by
+    cases pending <;> decide +kernel
+  have inImage : start pending + k.val < words.length := by have := k.isLt; omega
+  refine .step ⟨start pending + k.val, inImage⟩ ?_ ?_ ?_ running fetched effect tail
+  · rw [pc]
+    simp only [site, exitBase, Nat.mul_add, BitVec.ofNat_add, BitVec.add_assoc]
+  · rw [pc]
+    exact e.inside k.val k.isLt
+  · simpa only [opcode, getElem!_pos words (start pending + k.val) inImage] using at_decode pending k
 
 theorem fetched_exit (base : Word) (pending : Bool) (s : State) (e : ExitLoaded base pending s) :
-    ExactSteps (program base) (suffix pending).length s (afterReturn pending s) ∧
-      afterReturn pending s = execute base pending s := by
+    ∃ pcs, Path base (s.readReg64 .lr) pcs s (afterReturn pending s) ∧
+      pcs.length = (suffix pending).length ∧ afterReturn pending s = execute base pending s := by
   cases pending
   · have fetch0 : (program base).fetchMem s.mem s.pc = some (suffix false)[0]! := by
       rw [e.entry]
@@ -194,13 +238,16 @@ theorem fetched_exit (base : Word) (pending : Bool) (s : State) (e : ExitLoaded 
         afterStatus false s := rfl
     have effect2 : (program base).evalInst (suffix false)[2]! (afterStatus false s) =
         afterReturn false s := rfl
-    refine ⟨.next (takeStep e.running fetch0 effect0) <|
-      .next (takeStep e.running fetch1 effect1) <| .next (takeStep e.running fetch2 effect2) <|
-      .done _, ?_⟩
-    symm
-    change (program base).evalInst (suffix false)[2]!
-      ((program base).evalInst (suffix false)[1]! ((program base).evalInst (suffix false)[0]! s)) = _
-    rw [effect0, effect1, effect2]
+    refine ⟨_, suffixStep e ⟨0, by decide⟩ ?_ rfl e.running fetch0 effect0 <|
+      suffixStep e ⟨1, by decide⟩ ?_ rfl e.running fetch1 effect1 <|
+      suffixStep e ⟨2, by decide⟩ ?_ rfl e.running fetch2 effect2 <| .done _, rfl, ?_⟩
+    · simpa using e.entry
+    · simp [afterStore, State.setMem, State.advancePC, e.entry]
+    · simp [afterStatus, afterStore, State.setMem, State.advancePC, State.writeReg64, e.entry, BitVec.add_assoc]
+    · symm
+      change (program base).evalInst (suffix false)[2]!
+        ((program base).evalInst (suffix false)[1]! ((program base).evalInst (suffix false)[0]! s)) = _
+      rw [effect0, effect1, effect2]
   · have fetch0 : (program base).fetchMem s.mem s.pc = some (suffix true)[0]! := by
       rw [e.entry]
       simpa using fetch_exit e ⟨0, by decide⟩ false
@@ -225,13 +272,19 @@ theorem fetched_exit (base : Word) (pending : Bool) (s : State) (e : ExitLoaded 
         afterStatus true s := rfl
     have effect3 : (program base).evalInst (suffix true)[3]! (afterStatus true s) =
         afterReturn true s := rfl
-    refine ⟨.next (takeStep e.running fetch0 effect0) <| .next (takeStep e.running fetch1 effect1) <|
-      .next (takeStep e.running fetch2 effect2) <| .next (takeStep e.running fetch3 effect3) <|
-      .done _, ?_⟩
-    symm
-    change (program base).evalInst (suffix true)[3]! ((program base).evalInst (suffix true)[2]!
-      ((program base).evalInst (suffix true)[1]! ((program base).evalInst (suffix true)[0]! s))) = _
-    rw [effect0, effect1, effect2, effect3]
+    refine ⟨_, suffixStep e ⟨0, by decide⟩ ?_ rfl e.running fetch0 effect0 <|
+      suffixStep e ⟨1, by decide⟩ ?_ rfl e.running fetch1 effect1 <|
+      suffixStep e ⟨2, by decide⟩ ?_ rfl e.running fetch2 effect2 <|
+      suffixStep e ⟨3, by decide⟩ ?_ rfl e.running fetch3 effect3 <| .done _, rfl, ?_⟩
+    · simpa using e.entry
+    · simp [afterMov, State.advancePC, State.writeReg64, e.entry]
+    · simp [afterStore, afterMov, State.setMem, State.advancePC, State.writeReg64, e.entry, BitVec.add_assoc]
+    · simp [afterStatus, afterStore, afterMov, State.setMem, State.advancePC,
+        State.writeReg64, e.entry, BitVec.add_assoc]
+    · symm
+      change (program base).evalInst (suffix true)[3]! ((program base).evalInst (suffix true)[2]!
+        ((program base).evalInst (suffix true)[1]! ((program base).evalInst (suffix true)[0]! s))) = _
+      rw [effect0, effect1, effect2, effect3]
 
 theorem ExactSteps.append {p : Program} {a b : Nat} {s t u : State}
     (first : ExactSteps p a s t) (last : ExactSteps p b t u) : ExactSteps p (a + b) s u := by
@@ -241,13 +294,13 @@ theorem ExactSteps.append {p : Program} {a b : Nat} {s t u : State}
 
 theorem fetched_exit_effect (base : Word) (pending : Bool) (s : State)
     (loaded : ExitLoaded base pending s) :
-    ∃ count t, ExactSteps (program base) count s t ∧ count ≤ 4 ∧
+    ∃ pcs t, Path base (s.readReg64 .lr) pcs s t ∧ pcs.length ≤ 4 ∧
       t.status = s.status ∧ t.pc = s.readReg64 .lr ∧ t.sp = s.sp ∧ t.readReg64 .x0 = 0 ∧
-      (∀ i : BitVec 5, i ≥ 19 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
+      (∀ i : BitVec 5, i ≥ 18 → t.readReg64 (.gpr i) = s.readReg64 (.gpr i)) ∧
       t.vregs = s.vregs ∧ t.mem = s.mem.write64 (s.readReg64 .x3) (if pending then 1 else 0) := by
-  have ⟨ran, outcome⟩ := fetched_exit base pending s loaded
+  have ⟨pcs, ran, len, outcome⟩ := fetched_exit base pending s loaded
   have bound : (suffix pending).length ≤ 4 := by cases pending <;> decide
-  exact ⟨_, _, ran, bound, outcome.symm ▸ exit_effect base pending s loaded.writable⟩
+  exact ⟨pcs, _, ran, len ▸ bound, outcome.symm ▸ exit_effect base pending s loaded.writable⟩
 
 #print axioms fetched_exit
 #print axioms decode_image
