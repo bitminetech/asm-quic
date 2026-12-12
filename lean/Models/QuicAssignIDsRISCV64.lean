@@ -40,6 +40,7 @@ def expand (inst : instruction) : instruction :=
     | .C_LUI (imm, dst) => execute_C_LUI imm dst
     | .C_ADDI (imm, dst) => execute_C_ADDI imm dst
     | .C_ADD (rhs, dst) => execute_C_ADD rhs dst
+    | .C_SLLI (imm, dst) => execute_C_SLLI imm dst
     | .C_J off => execute_C_J off
     | .C_JR src => execute_C_JR src
     | _ => .Illegal_Instruction ()
