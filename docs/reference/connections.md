@@ -667,28 +667,50 @@ Starts the idle timer again (RFC 9000 section 10.1).
 ### Signature
 
 ```
-quic_idle_reset()
+quic_idle_reset(conn, now, keep_alive) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `conn` | state | 2520-byte connection slot (`C_SIZE`) |
+| `now` | input | 8-byte clock word in microseconds |
+| `keep_alive` | input | 8-byte configured quiet period in milliseconds |
+
+### Returns
+
+- `QUIC_OK` for every valid call.
+
+### Caller must
+
+- Provide aligned, disjoint buffers with nonwrapping extents and exclusive ownership of the connection slot for the call.
+- Invoke the reset after accepted packet processing or the first ack-eliciting send since reception, or when initializing the timer for a new connection.
+- Treat the input timer words and the connection's timeout and recovery operands as public.
 
 ### Function does
 
-- Takes the smaller of our and the peer max_idle_timeout, at least 3 PTO.
-- Sets no timer when both are 0.
+- Use the smaller nonzero advertised idle timeout, or the sole nonzero timeout when the other is zero.
+- Use at least three times the current Application Data PTO when idle timeout is enabled.
+- Write `NONE` to `C_IDLE_AT` when both advertised idle timeouts are zero.
+- Write `NONE` to `C_PING_AT` when the keep-alive interval is zero.
+- Cap an enabled absolute deadline at `NONE - 1`, preserving `NONE` as the disabled sentinel.
 
 ### Function never
 
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Changes connection fields other than `C_IDLE_AT` and `C_PING_AT`.
+- Makes an OS call or retains a buffer.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_idle_reset`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Argument order: connection slot, current clock, configured keep-alive interval.
+
+### Reference
+
+- [`Quic.IdleReset.reference`](../../lean/Reference/QuicIdleReset.lean) uses [RFC 9000 §10.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-10.1) and the [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1) Application Data PTO. The ETHLIB snapshot at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` provides QUIC wire, packet, frame, TLS and protection references. Idle timer and PTO behavior use the local RFC references.
 
 ## Test vectors
 
