@@ -35,13 +35,15 @@ theorem nestedLoad {os : OS} {l a b : Load os.profile} {s t : State}
     (live : t.status = .Running)
     (image : Quic.DerIntPut.ARM64.HasImage (nestedEntry l) t.mem)
     (observed : ∀ p, t.mem.perm p = s.mem.perm p)
-    (noLazyFree : ∀ p, t.mem.allNoLazyFree p 1 = s.mem.allNoLazyFree p 1)
+    (monotoneRead : ∀ p, s.mem.canRead p 1 = true → t.mem.canRead p 1 = true)
     (sameSource : ∀ p, (key (os := os) l s).source.Contains p → t.mem.read8 p = s.mem.read8 p)
     (args : let p := key (os := os) l s
      let q := integerKey os.profile p second (if second then 60 else 28)
      t.readReg64 .x0 = q.src ∧ t.readReg64 .x1 = q.dst ∧ t.readReg64 .x2 = q.written ∧
        t.sp = q.stack ∧ t.readReg64 .lr = q.returnPC) :
-    Quic.DerIntPut.ARM64.Loaded os (if second then b else a) t := by
+    Quic.DerIntPut.ARM64.Loaded os (if second then b else a) t ∧
+      Quic.DerIntPut.ARM64.key (os := os) (if second then b else a) t =
+        integerKey os.profile (key (os := os) l s) second (if second then 60 else 28) := by
   let p := key (os := os) l s
   let ret := if second then 60 else 28
   let q := integerKey os.profile p second ret
@@ -114,6 +116,7 @@ theorem nestedLoad {os : OS} {l a b : Load os.profile} {s t : State}
   have calleeImage : Quic.DerIntPut.ARM64.HasImage callee.actualEntry t.mem := by
     rw [ce]
     exact image
+  refine ⟨?_, calleeKey⟩
   refine { identity := identity
            geometry := calleeGeometry
            pc := pc.symm
@@ -133,7 +136,7 @@ theorem nestedLoad {os : OS} {l a b : Load os.profile} {s t : State}
     have offLt : off + i < 64 := by cases second <;> simp [off] <;> omega
     change t.mem.canRead (address (address p.src off) i) 1 = true
     rw [address_add]
-    simpa only [Memory.canRead, Memory.allPerm, observed, noLazyFree] using e.sourceReadable (off + i) offLt
+    exact monotoneRead _ (e.sourceReadable (off + i) offLt)
   · intro i hi
     rw [Quic.DerIntPut.ARM64.dst, args.2.1]
     let off := 2 + if second then p.r.bytes else 0
