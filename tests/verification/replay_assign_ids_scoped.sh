@@ -3,7 +3,7 @@
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
-evidence=$(cd -- "${1:?usage: replay_assign_ids_scoped.sh EVIDENCE_ROOT LEAN_BIN OUTPUT_DIR [arm64|x86_64]}" && pwd)
+evidence=$(cd -- "${1:?usage: replay_assign_ids_scoped.sh EVIDENCE_ROOT LEAN_BIN OUTPUT_DIR [arm64|x86_64|riscv64]}" && pwd)
 lean_bin=$(cd -- "${2:?missing Lean bin directory}" && pwd)
 out=${3:?missing output directory}
 trusted=$evidence/trusted
@@ -11,9 +11,11 @@ expected="$trusted/assign-ids-expected-9eb4c18/source.tar"
 eth="$trusted/assign-ids-ethlib-c8ebfed/source.tar"
 
 lane=${4:-arm64}
+profiles=(linux macos windows)
 case "$lane" in
     arm64) suffix=ARM64; isa=put24-arm64-f237434; model=Arm64 ;;
     x86_64) suffix=X86_64; isa=put24-x86-3a1ce9d; model=X86 ;;
+    riscv64) suffix=RISCV64; isa=put24-riscv64-4d891dd; model=LeanRV64D; profiles=(linux) ;;
     *) printf 'Unsupported ISA: %s\n' "$lane" >&2; exit 2 ;;
 esac
 
@@ -28,6 +30,9 @@ tar -xf "$expected"
 mkdir eth oleans
 tar -xf "$eth" -C eth
 cp -a "$trusted/$isa/oleans/$model" oleans/
+if [[ $lane == riscv64 ]]; then
+    cp -a "$trusted/$isa/oleans/"{Sail,Sail.olean} oleans/
+fi
 
 build() {
     local module=$1 source=${2:-lean/$1.lean}
@@ -39,6 +44,11 @@ for module in EthLib/Base/{ByteOrder,Bytes} EthLib/Networking/Encoding/ByteReade
     EthLib/Networking/Quic/{Varint,Wire,Packet,Frame}; do
     build "$module" "eth/$module.lean"
 done
+if [[ $lane == riscv64 ]]; then
+    for part in LinuxRAM StableRAM WordRAM; do
+        build "Models/RISCV64$part"
+    done
+fi
 for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicAssignIDs \
     Requirements/QuicAssignIDs Expected/QuicAssignIDsBaseline "Models/QuicAssignIDs$suffix" \
     "Expected/QuicAssignIDs${suffix}Baseline"; do
@@ -56,6 +66,12 @@ case "$lane" in
         modules+=(Proofs/QuicStreamCreditARM64Memory)
         parts=(ARM64Fetch ARM64Steps ARM64Setup ARM64Branches ARM64Scan ARM64Commit
             ARM64Memory ARM64Loop ARM64Output ARM64Safety ARM64Equal)
+        ;;
+    riscv64)
+        modules=(Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM Proofs/RISCV64WordRAM)
+        parts=(RISCV64Fetch RISCV64Steps RISCV64Data RISCV64Scalar RISCV64Setup
+            RISCV64Memory RISCV64Scan RISCV64Commit RISCV64Control RISCV64Image
+            RISCV64Loop RISCV64Output RISCV64Safety RISCV64Equal)
         ;;
     x86_64)
         for part in Guard Math Loads Memory; do
@@ -78,7 +94,7 @@ done
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed %s expected artifacts unchanged\n' "$lane"
 
-for profile in linux macos windows; do
+for profile in "${profiles[@]}"; do
     lean --run "$repo/tests/runner/lean/CheckScoped.lean" \
         "Proofs.QuicAssignIDs${suffix}Equal" "Expected.QuicAssignIDs${suffix}Baseline" \
         "Quic.AssignIDs.$suffix.${profile}_equal" "Quic.AssignIDs.$suffix.${profile^}Expected" | sed -n '/^PASS/p'
@@ -93,8 +109,15 @@ def main : IO Unit :=
   IO.FS.writeBinFile "image.bin" ⟨Quic.AssignIDs.$suffix.image.toArray⟩
 LEAN
 lean --run Image.lean
-for profile in linux macos windows; do
-    cmp image.bin "$trusted/quic-assign-ids-images-693505e/$profile-$lane.bin"
+for profile in "${profiles[@]}"; do
+    linked="$trusted/quic-assign-ids-images-693505e/$profile-$lane"
+    if [[ $lane == riscv64 ]]; then
+        cmp image.bin "$linked-fetch.bin"
+        head -c 88 image.bin > body.bin
+        cmp body.bin "$linked.bin"
+    else
+        cmp image.bin "$linked.bin"
+    fi
     printf 'PASS linked instruction bytes %s-%s\n' "$profile" "$lane"
 done
 lean "$repo/tests/verification/QuicAssignIDsReferenceVectors.lean"
