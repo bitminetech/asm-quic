@@ -277,6 +277,49 @@ theorem backwards_copy_compose (before copied : ByteMemory) (first edge : Nat)
     · have outside : ¬ (first + 16 ≤ a ∧ a < edge + 16 + 16) := by omega
       simp [old, high, outside]
 
+def compactBytes (before : ByteMemory) (target source past : Nat) : ByteMemory :=
+  fun a => if target ≤ a ∧ a < past then
+    before (min (source + 16 * ((a - target) / 16)) (past - 16) + (a - target) % 16)
+  else before a
+
+/-- Forward compaction composes a slot copy with the unprocessed suffix. -/
+theorem compact_copy_compose (before copied : ByteMemory) (target source past : Nat)
+    (targetSlot : target + 16 ≤ past) (beforeSource : target + 16 ≤ source)
+    (aligned : ∃ slots : Nat, past = target + 16 * slots)
+    (one : copied = fun a => if target ≤ a ∧ a < target + 16 then
+      before (min source (past - 16) + (a - target)) else before a) :
+    compactBytes copied (target + 16) (min source (past - 16) + 16) past =
+      compactBytes before target source past := by
+  subst copied
+  funext a
+  unfold compactBytes
+  by_cases first : target ≤ a ∧ a < target + 16
+  · have all : target ≤ a ∧ a < past := by omega
+    have outside : ¬ (target + 16 ≤ a ∧ a < past) := by omega
+    have idx : (a - target) / 16 = 0 := by omega
+    have byte : (a - target) % 16 = a-target := by omega
+    simp only [if_neg outside, if_pos first, if_pos all, idx, byte, Nat.mul_zero, Nat.add_zero]
+  · by_cases later : target + 16 ≤ a ∧ a < past
+    · have all : target ≤ a ∧ a < past := by omega
+      have off : (a - target) / 16 = (a - (target + 16)) / 16 + 1 := by omega
+      have byte : (a - target) % 16 = (a - (target + 16)) % 16 := by omega
+      have sourceEq :
+          min (min source (past - 16) + 16 + 16 * ((a - (target + 16))/16)) (past - 16) =
+            min (source + 16 * ((a - target)/16)) (past - 16) := by
+        rw [off]
+        simp only [Nat.min_def]
+        split <;> split <;> split <;> omega
+      obtain ⟨slots, endSlot⟩ := aligned
+      have safe : target + 16 ≤ past - 16 := by omega
+      have sourceOut : ¬ (target ≤ min (source + 16 * ((a-target)/16)) (past - 16)
+          + (a-(target+16))%16 ∧ min (source + 16*((a-target)/16)) (past-16)
+          + (a-(target+16))%16 < target + 16) := by
+        simp only [Nat.min_def]
+        split <;> omega
+      simp only [if_pos later, if_pos all, sourceEq, if_neg sourceOut, byte]
+    · have outside : ¬ (target ≤ a ∧ a < past) := by omega
+      simp only [if_neg later, if_neg outside, if_neg first]
+
 def CodeApart (base addr : Word) (width : Nat) : Prop :=
   ∀ i, i < width → ∀ j, j < image.length →
     addr + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j
