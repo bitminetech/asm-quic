@@ -115,6 +115,12 @@ def siteWrite (p : Public) (v : Address) (w : Nat) : Prop :=
 
 structure LoadedEntry (load : Load .linuxRV) (a : Invocation) : Prop where
   pc : a.initial.regs.get? .PC = some load.actualEntry
+  -- The sparse Sail register map must contain the live ABI inputs.
+  tableReg : a.initial.regs.get? .x10 = some (key load.actualEntry a).table
+  countReg : a.initial.regs.get? .x11 = some (key load.actualEntry a).countPtr
+  strideReg : a.initial.regs.get? .x12 = some (key load.actualEntry a).stridePtr
+  outputReg : a.initial.regs.get? .x13 = some (key load.actualEntry a).output
+  stackReg : a.initial.regs.get? .x2 = some (key load.actualEntry a).stack
   linked : Linked load (key load.actualEntry a) (read a a.initial)
   leases : Leases (key load.actualEntry a) imageBytes.length 0
   alignedPC : load.actualEntry.toNat % 4 = 0
@@ -131,6 +137,10 @@ structure LoadedEntry (load : Load .linuxRV) (a : Invocation) : Prop where
     s.regs.get? .cur_privilege = some .User ∧
     (currentlyEnabled .Ext_Zca).run s = .ok true s ∧
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s
+  -- Ordinary user RAM uses the active translation mode without MPRV override.
+  translation : ∀ s, ProtectedFrame a.footprint a.initial s →
+    ∃ status mode, s.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1 ∧
+      (translationMode .User).run s = .ok mode s
   fetch : ∀ s, ProtectedFrame a.footprint a.initial s → ∀ off ∈ sites,
     let pc := load.actualEntry + BitVec.ofNat 64 off
     InitialFetchGranules (mapping a s) s pc (halfword off) (halfword (off+2))
