@@ -711,6 +711,62 @@ theorem classify_candidate (base cont : Val) (s : Cpu)
     exact ⟨_, _, .next step79 (.next step82 (.next step85 (.nil _))), rfl,
       by rw [if_neg disjoint], live, rfl, rfl⟩
 
+/-- The full disjoint ACK path retires a status-1 return without writing list bytes. -/
+theorem reject_full_ack (base cont : Val) (s : Cpu)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 138) (live : s.ms = none)
+    (apart : ∀ off ∈ ([138, 141, 174, 178, 292, 297] : List Nat), address base off ≠ cont)
+    (canon : ∀ off ∈ ([174, 292] : List Nat), canonical (address base off) = true)
+    (count : s.regs.rax = 6) (capacity : s.regs.r9 = 6)
+    (saved : s.mem.readSize .q s.regs.rsp = cont) (targetCanonical : canonical cont = true) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+      t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
+      t.regs.rax = 1 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
+  let p141 := {s with
+    flags := Flags.sub .q s.regs.rax s.regs.r9 s.flags
+    rip := address base 141}
+  let p174 := {p141 with rip := address base 174}
+  let p178 := {p174 with
+    flags := Flags.sub .q s.regs.r9 4 p174.flags
+    rip := address base 178}
+  let p292 := {p178 with rip := address base 292}
+  have step138 := at_step loaded pc live (pc ▸ apart 138 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 138) =
+      some ⟨.bin .cmp .q (.reg .rax) (.reg .r9), 3⟩)
+  rw [cmp_regs s live .rax .r9 3, pc, address_next base 138 3] at step138
+  change transition base cont s _ p141 at step138
+  have step141 := at_step (off := 141) (s := p141) loaded rfl live (apart 141 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 141) = some ⟨.jcc .e 31, 2⟩)
+  have full : Cc.eval .e p141.flags = true := by simp [p141, Cc.eval, zf_sub, count, capacity]
+  have target174 : p141.rip + BitVec.ofNat 64 2 + 31 = address base 174 := by
+    change address base 141 + BitVec.ofNat 64 2 + 31 = _
+    rw [address_next base 141 2]
+    exact address_next base 143 31
+  rw [branch_taken p141 live .e 31 2 _ full target174 (canon 174 (by decide))] at step141
+  change transition base cont p141 _ p174 at step141
+  have step174 := at_step (off := 174) (s := p174) loaded rfl live (apart 174 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 174) = some (cmpCapacity 4))
+  have eq174 : step (cmpCapacity 4) p174 = p178 := by
+    simp [cmpCapacity, step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem,
+      Cpu.readOperand, Cpu.getReg, Cpu.setFlags, Cpu.setRip, Value.trunc, Size.mask, qmask,
+      Regs.get, p174, p141, p178, address, live, BitVec.add_assoc]
+  rw [eq174] at step174
+  have step178 := at_step (off := 178) (s := p178) loaded rfl live (apart 178 (by decide))
+    (by decide +kernel) (by decide +kernel : decode (image.drop 178) = some ⟨.jcc .ne 112, 2⟩)
+  have isAck : Cc.eval .ne p178.flags = true := by
+    simp [p178, Cc.eval, zf_sub, show s.regs.r9 = 6#64 from capacity]
+  have target292 : p178.rip + BitVec.ofNat 64 2 + 112 = address base 292 := by
+    change address base 178 + BitVec.ofNat 64 2 + 112 = _
+    rw [address_next base 178 2]
+    exact address_next base 180 112
+  rw [branch_taken p178 live .ne 112 2 _ isAck target292 (canon 292 (by decide))] at step178
+  change transition base cont p178 _ p292 at step178
+  obtain ⟨t, tail, exits, tailLen, _, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩ :=
+    fetched_rejection base cont p292 292 1 (.inr ⟨rfl, rfl⟩) loaded rfl live
+      (apart 292 (by decide)) (apart 297 (by decide)) saved targetCanonical
+  refine ⟨t, _, .next step138 (.next step141 (.next step174 (.next step178 exits))),
+    ?_, tPc, tLive, tSp, tMem, tStatus, tPreserved⟩
+  simp [tailLen]
+
 private theorem chain_join {base cont : Val} {s t u : Cpu} {left right : List Obs}
     (first : Chain (transition base cont) s left t)
     (second : Chain (transition base cont) t right u) :
