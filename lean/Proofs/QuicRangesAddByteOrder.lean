@@ -30,4 +30,10 @@ theorem littleEndian64 (get : Fin 8 → BitVec 8) :
     omega
   exact (congrArg (· % (2 ^ 64)) same).trans (Nat.mod_eq_of_lt (BitVec.isLt _))
 
+theorem littleEndian_byte (v : BitVec 64) (i : Nat) (bound : i < 8) :
+    (EthLib.Base.ByteOrder.toLE 8 v.toNat).getD i 0 =
+      UInt8.ofBitVec (v.extractLsb' (8 * i) 8) := by
+  simp [EthLib.Base.ByteOrder.toLE, Vector.getD, bound]
+  rfl
+
 end Quic.RangesAdd

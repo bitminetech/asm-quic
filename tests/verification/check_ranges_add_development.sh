@@ -19,7 +19,7 @@ case "$isa" in
     profiles=(linux windows macos)
     target_modules=()
     proofs=(QuicRangesAddARM64Bytes QuicRangesAddARM64Fetch)
-    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack ARM64.readWord_machine ARM64.requestAt_machine ARM64.entryAt_machine ARM64.count_machine ARM64.active_machine)
+    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack ARM64.readWord_machine ARM64.requestAt_machine ARM64.entryAt_machine ARM64.count_machine ARM64.active_machine ARM64.write64_machine ARM64.write8_machine ARM64.final_stores_bytes ARM64.finalize_success)
     ;;
   x86_64)
     suffix=X86_64
@@ -145,7 +145,7 @@ done
   printf 'import Proofs.%s\n' "${checked[@]}"
   printf '#print axioms Quic.RangesAdd.%s\n' plan_sound reference_rollback reference_frame \
     exactSplice_ordered lossSplice_ordered plan_approved_ordered \
-    Registered.prefix_of_complete Registered.complete_unique littleEndian64 "${audit[@]}"
+    Registered.prefix_of_complete Registered.complete_unique littleEndian64 littleEndian_byte "${audit[@]}"
 } > Audit.lean
 lean --trust=0 -s 262144 -o "$work/oleans/Audit.olean" Audit.lean | tee "$work/axioms.txt"
 python3 - "$work/axioms.txt" <<'PYTHON'

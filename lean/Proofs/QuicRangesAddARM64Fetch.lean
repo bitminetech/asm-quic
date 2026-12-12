@@ -688,4 +688,74 @@ theorem reject_full_ack (base cont : Word) (s : State)
   refine ⟨final, _, chain_append first rest, ?_, finish, status, memory, sp, live, regs⟩
   simp [count]
 
+private def storeStart : Instr := .str .X64 (.gpr 1) (.Offset (.gpr 4) 0)
+private def storeStop : Instr := .str .X64 (.gpr 2) (.Offset (.gpr 4) 8)
+private def storeCount : Instr := .str .B8 (.gpr 3) (.Offset (.gpr 0) 0)
+
+set_option maxHeartbeats 2000000 in
+/-- The success epilogue writes the selected interval, then publishes the count. -/
+theorem finalize_success (base cont : Word) (s : State)
+    (running : s.status = .Running) (pc : s.pc = base + 332)
+    (separate : ∀ offset ∈ ([332, 336, 340, 344, 348] : List Word), base + offset ≠ cont)
+    (link : reg s 30 = cont)
+    (startWrite : s.mem.canWrite (reg s 4) 8 = true)
+    (image : HasImage base s.mem)
+    (startImage : HasImage base (s.mem.write64 (reg s 4) (reg s 1)))
+    (stopWrite : (s.mem.write64 (reg s 4) (reg s 1)).canWrite (reg s 4 + 8) 8 = true)
+    (stopImage : HasImage base ((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)))
+    (countWrite : ((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).canWrite
+      (reg s 0) 1 = true)
+    (finalImage : HasImage base (((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).write8
+      (reg s 0) ((reg s 3).extractLsb' 0 8))) :
+    let result := (((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).write8
+      (reg s 0) ((reg s 3).extractLsb' 0 8))
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+      t.pc = cont ∧ reg t 0 = 0 ∧ t.mem = result ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      ∀ n : BitVec 5, n ≠ 0 → reg t n = reg s n := by
+  let started := (s.setMem (s.mem.write64 (reg s 4) (reg s 1))).advancePC
+  let stopped := (started.setMem (started.mem.write64 (reg s 4 + 8) (reg s 2))).advancePC
+  let counted := (stopped.setMem (stopped.mem.write8 (reg s 0) ((reg s 3).extractLsb' 0 8))).advancePC
+  have at84 : started.pc = base + 336 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have at85 : stopped.pc = base + 340 := by
+    change started.pc + 4 = _
+    rw [at84, BitVec.add_assoc]
+    rfl
+  have at86 : counted.pc = base + 344 := by
+    change stopped.pc + 4 = _
+    rw [at85, BitVec.add_assoc]
+    rfl
+  have startEq : (program base).evalInst storeStart s = started := by
+    have allowed : s.mem.canWrite (s.readReg64 (.gpr 4#5)) 8 = true := startWrite
+    simp [storeStart, started, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, reg, allowed]
+  have stopEq : (program base).evalInst storeStop started = stopped := by
+    have allowed : started.mem.canWrite (started.readReg64 (.gpr 4#5) + 8#64) 8 = true := stopWrite
+    simp [storeStop, stopped, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, allowed]
+    rfl
+  have countEq : (program base).evalInst storeCount stopped = counted := by
+    have allowed : stopped.mem.canWrite (stopped.readReg64 (.gpr 0#5)) 1 = true := countWrite
+    simp [storeCount, counted, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
+      checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, allowed]
+    rfl
+  have step83 := at_step (site := ⟨83, by decide⟩) (inst := storeStart) image
+    pc running (by rw [pc]; exact separate 332 (by decide)) (by decide +kernel)
+  rw [startEq] at step83
+  have step84 := at_step (site := ⟨84, by decide⟩) (inst := storeStop) (s := started) startImage
+    at84 running (by rw [at84]; exact separate 336 (by decide)) (by decide +kernel)
+  rw [stopEq] at step84
+  have step85 := at_step (site := ⟨85, by decide⟩) (inst := storeCount) (s := stopped) stopImage
+    at85 running (by rw [at85]; exact separate 340 (by decide)) (by decide +kernel)
+  rw [countEq] at step85
+  obtain ⟨final, tail, rest, length, finish, status, memory, sp, live, regs⟩ :=
+    exit_success base cont counted finalImage running at86
+      (by rw [at86]; exact separate 344 (by decide))
+      (by rw [at86, BitVec.add_assoc]; exact separate 348 (by decide)) link
+  refine ⟨final, _, .next step83 (.next step84 (.next step85 rest)), ?_,
+    finish, status, memory, sp, live, regs⟩
+  simp [length]
+
 end Quic.RangesAdd.ARM64
