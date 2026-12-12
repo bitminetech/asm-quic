@@ -3537,4 +3537,163 @@ theorem loss_widen (base cont : Word) (s : State)
       loadA, start, stop, lastStart, lastStop, hullStop, reg, entries, delta, off, State.advancePC,
       State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, *]
 
+attribute [local irreducible] compareFlags
+
+private def chooseLastLoss : Instr := .bCond .NE 8
+private def rewindLoss : Instr := .addSubImm .W64 .SUB (.gpr 4) (.gpr 4) 16 false
+
+set_option maxHeartbeats 2000000 in
+/-- Full loss lists enter the widening path and choose the last slot if the scan reached the end. -/
+theorem loss_dispatch (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 160)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (full : reg s 3 = 4) (loss : reg s 6 = 4) :
+    let first := if reg s 4 = reg s 5 then reg s 4 - 16 else reg s 4
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 7 ∧
+      t.pc = base + 228 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 4 = first ∧
+      (∀ r : BitVec 5, r ≠ 4#5 → reg t r = reg s r) := by
+  let compared := (s.setPState (compareFlags (reg s 3#5) (reg s 6#5))).advancePC
+  let fullState := compared.setPC (base + 208)
+  let capChecked := (fullState.setPState (compareFlags (reg s 6#5) 4)).advancePC
+  let accepted := capChecked.advancePC
+  let slotChecked := (accepted.setPState (compareFlags (reg s 4#5) (reg s 5#5))).advancePC
+  let direct := slotChecked.setPC (base + 228)
+  let rewind := slotChecked.advancePC
+  let widened := (rewind.writeReg64 (.gpr 4) (reg s 4#5 - 16#64)).advancePC
+  have pc41 : compared.pc = base + 164 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have pc53 : capChecked.pc = base + 212 := by
+    change base + 208 + 4 = _
+    rw [BitVec.add_assoc]
+    rfl
+  have pc54 : accepted.pc = base + 216 := by
+    change capChecked.pc + 4 = _
+    rw [pc53, BitVec.add_assoc]
+    rfl
+  have pc55 : slotChecked.pc = base + 220 := by
+    change accepted.pc + 4 = _
+    rw [pc54, BitVec.add_assoc]
+    rfl
+  have branch1 : (program base).evalInst branchFull compared = fullState := by
+    change (if (compareFlags (reg s 3#5) (reg s 6#5)).z then compared.setPC (compared.pc + 44)
+      else compared.advancePC) = _
+    have eq : reg s 3#5 = reg s 6#5 := full.trans loss.symm
+    rw [compareZero, eq, pc41]
+    simp [fullState, BitVec.add_assoc]
+  have branch2 : (program base).evalInst branchFullAck capChecked = accepted := by
+    change (if !(compareFlags (reg s 6#5) 4).z then capChecked.setPC (capChecked.pc + 148)
+      else capChecked.advancePC) = _
+    rw [compareZero, show reg s 6#5 = 4 from loss]
+    simp [accepted]
+  have cmp40 := at_step (site := ⟨40, by decide⟩) (inst := compare 3 6) image
+    pc running (by rw [pc]; exact separate 160 (by decide)) (by decide +kernel)
+  rw [compareRegs] at cmp40
+  have branch41 := at_step (site := ⟨41, by decide⟩) (inst := branchFull) (s := compared) image
+    pc41 running (by rw [pc41]; exact separate 164 (by decide)) (by decide +kernel)
+  rw [branch1] at branch41
+  have cmp52 := at_step (site := ⟨52, by decide⟩) (inst := cmp4) (s := fullState) image
+    rfl running (separate 208 (by decide)) (by decide +kernel)
+  change transition base cont fullState (observe cmp4 fullState)
+    ((program base).evalInst (.addSubImm .W64 .SUBS .xzr (.gpr 6) 4 false) fullState) at cmp52
+  have cmpCap : (program base).evalInst cmp4 fullState = capChecked := by
+    rw [cmp4, cmpCapacity]
+    rfl
+  change transition base cont fullState (observe cmp4 fullState)
+    ((program base).evalInst cmp4 fullState) at cmp52
+  rw [cmpCap] at cmp52
+  have branch53 := at_step (site := ⟨53, by decide⟩) (inst := branchFullAck) (s := capChecked) image
+    pc53 running (by rw [pc53]; exact separate 212 (by decide)) (by decide +kernel)
+  rw [branch2] at branch53
+  have cmp54 := at_step (site := ⟨54, by decide⟩) (inst := compare 4 5) (s := accepted) image
+    pc54 running (by rw [pc54]; exact separate 216 (by decide)) (by decide +kernel)
+  have cmpSlot : (program base).evalInst (compare 4 5) accepted = slotChecked := by
+    rw [compareRegs]
+    change (accepted.setPState (compareFlags (reg accepted 4#5) (reg accepted 5#5))).advancePC = _
+    have reads (r : BitVec 5) : reg accepted r = reg s r := by
+      simp [accepted, capChecked, fullState, compared, reg, State.advancePC, State.setPC,
+        State.setPState, State.readReg64]
+    rw [reads 4#5, reads 5#5]
+  rw [cmpSlot] at cmp54
+  have slotMemory : slotChecked.mem = s.mem := by
+    simp [slotChecked, accepted, capChecked, fullState, compared, State.advancePC, State.setPState,
+      State.setPC]
+  have slotImage : HasImage base slotChecked.mem := by simpa only [slotMemory] using image
+  have slotRun : slotChecked.status = .Running := by
+    simpa [slotChecked, accepted, capChecked, fullState, compared, State.advancePC, State.setPState,
+      State.setPC] using running
+  have slotApart : slotChecked.pc ≠ cont := by rw [pc55]; exact separate 220 (by decide)
+  have decoded55 : decode (words[55]'(by decide)) = some chooseLastLoss := by decide +kernel
+  have branch55 := at_step (base := base) (cont := cont) (site := ⟨55, by decide⟩)
+    (inst := chooseLastLoss) (s := slotChecked) slotImage pc55 slotRun slotApart decoded55
+  by_cases last : reg s 4#5 = reg s 5#5
+  · have step : (program base).evalInst chooseLastLoss slotChecked = rewind := by
+      change (if !(compareFlags (reg s 4#5) (reg s 5#5)).z then slotChecked.setPC (slotChecked.pc + 8)
+        else slotChecked.advancePC) = _
+      rw [compareZero]
+      simp [last, rewind]
+    rw [step] at branch55
+    have pc56 : rewind.pc = base + 224 := by
+      change slotChecked.pc + 4 = _
+      rw [pc55, BitVec.add_assoc]
+      rfl
+    have pc57 : widened.pc = base + 228 := by
+      change rewind.pc + 4 = _
+      rw [pc56, BitVec.add_assoc]
+      rfl
+    have select : (program base).evalInst rewindLoss rewind = widened := by
+      simp [rewindLoss, Program.evalInst, execInstWithSvc, evalAddSub, State.readReg,
+        State.writeReg, widened, rewind, slotChecked, accepted, capChecked,
+        fullState, compared, reg, State.advancePC, State.setPState, State.setPC,
+        State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+      have arith (x : Word) : (AddWithCarry64 x 18446744073709551599#64 true).1 = x - 16#64 :=
+        subtractCarry x 16#64
+      rw [arith]
+    have rewindMem : rewind.mem = s.mem := by simpa only [rewind, State.advancePC] using slotMemory
+    have rewindImage : HasImage base rewind.mem := by simpa only [rewindMem] using image
+    have rewindRun : rewind.status = .Running := by simpa only [rewind, State.advancePC] using slotRun
+    have rewindApart : rewind.pc ≠ cont := by rw [pc56]; exact separate 224 (by decide)
+    have decoded56 : decode (words[56]'(by decide)) = some rewindLoss := by decide +kernel
+    have goBack := at_step (base := base) (cont := cont) (site := ⟨56, by decide⟩)
+      (inst := rewindLoss) (s := rewind) rewindImage pc56 rewindRun rewindApart decoded56
+    rw [select] at goBack
+    have widenedMem : widened.mem = s.mem := by
+      simpa [widened, State.advancePC, State.writeReg64] using rewindMem
+    have widenedSP : widened.sp = s.sp := by
+      simp [widened, rewind, slotChecked, accepted, capChecked, fullState, compared,
+        State.advancePC, State.writeReg64, State.setPC, State.setPState]
+    have widenedRun : widened.status = .Running := by
+      simpa [widened, State.advancePC, State.writeReg64] using rewindRun
+    refine ⟨widened, _, .next cmp40 (.next branch41 (.next cmp52 (.next branch53 (.next cmp54
+      (.next branch55 (.next goBack (.nil widened))))))), Nat.le_refl 7,
+      pc57, widenedMem, widenedSP, widenedRun, ?_, ?_⟩
+    · change reg widened 4#5 = (if reg s 4#5 = reg s 5#5 then reg s 4#5 - 16#64 else reg s 4#5)
+      rw [if_pos last]
+      simp [widened, reg, State.advancePC, State.writeReg64, State.readReg64, RegFile.read, RegFile.write]
+    · intro r h
+      simp [widened, rewind, slotChecked, accepted, capChecked, fullState, compared, reg,
+        State.advancePC, State.setPC, State.setPState, State.writeReg64, State.readReg64,
+        RegFile.read, RegFile.write, h]
+  · have step : (program base).evalInst chooseLastLoss slotChecked = direct := by
+      change (if !(compareFlags (reg s 4#5) (reg s 5#5)).z then slotChecked.setPC (slotChecked.pc + 8)
+        else slotChecked.advancePC) = _
+      rw [compareZero]
+      simp [last, direct, pc55, BitVec.add_assoc]
+    rw [step] at branch55
+    have directMem : direct.mem = s.mem := by simpa only [direct, State.setPC] using slotMemory
+    have directSP : direct.sp = s.sp := by
+      simp [direct, slotChecked, accepted, capChecked, fullState, compared, State.advancePC, State.setPC, State.setPState]
+    have directLive : direct.status = .Running := by simpa only [direct, State.setPC] using slotRun
+    refine ⟨direct, _, .next cmp40 (.next branch41 (.next cmp52 (.next branch53 (.next cmp54
+      (.next branch55 (.nil direct)))))), (show 6 ≤ 7 by decide),
+      rfl, directMem, directSP, directLive, ?_, ?_⟩
+    · change reg direct 4#5 = (if reg s 4#5 = reg s 5#5 then reg s 4#5 - 16#64 else reg s 4#5)
+      rw [if_neg last]
+      simp [direct, slotChecked, accepted, capChecked, fullState, compared, State.advancePC,
+        State.setPC, State.setPState, reg, State.readReg64]
+    · intro r _
+      simp [direct, slotChecked, accepted, capChecked, fullState, compared, State.advancePC,
+        State.setPC, State.setPState, reg, State.readReg64]
+
 end Quic.RangesAdd.ARM64
