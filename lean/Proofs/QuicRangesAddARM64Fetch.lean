@@ -234,4 +234,150 @@ theorem unsupported_capacity_return (base cont : Word) (s : State)
     ?_, pc, status, memory, stack, final⟩
   simp [length]
 
+private theorem compareCarry (a b : Word) : (compareFlags a b).c = decide (b.toNat ≤ a.toNat) := by
+  have maxA := a.isLt
+  have maxB := b.isLt
+  let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
+  have sumNat : sum.toNat = 2^64 - b.toNat + a.toNat := by
+    simp only [sum, BitVec.toNat_add, BitVec.toNat_setWidth, BitVec.toNat_not, BitVec.toNat_ofNat]
+    omega
+  change sum.msb = _
+  rw [BitVec.msb_eq_decide, sumNat]
+  apply Bool.eq_iff_iff.mpr
+  simp only [decide_eq_true_eq]
+  omega
+
+private def compare (a b : BitVec 5) : Instr :=
+  .addSubShift .W64 .SUBS .xzr (.gpr a) (.gpr b) .LSL 0
+
+private def scanEnd : Instr := .bCond .EQ 100
+private def scanEndWord : Instr := .ldr .W64 .X64 false (.gpr 8) (.Offset (.gpr 4) 8)
+private def scanFound : Instr := .bCond .CS 12
+private def scanIncrement : Instr := .addSubImm .W64 .ADD (.gpr 4) (.gpr 4) 16 false
+private def scanLoop : Instr := .b (-24)
+
+set_option maxHeartbeats 1000000 in
+private theorem compareRegs (base : Word) (s : State) (a b : BitVec 5) :
+    (program base).evalInst (compare a b) s =
+      (s.setPState (compareFlags (reg s a) (reg s b))).advancePC := by
+  simp [compare, Program.evalInst, execInstWithSvc, evalAddSub,
+    State.readReg, State.writeReg, compareFlags, reg, shiftVal, shift64, State.writeReg64]
+
+set_option maxHeartbeats 1000000 in
+private theorem addCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
+  apply BitVec.eq_of_toNat_eq
+  simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
+    Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
+
+/-- One scan iteration skips an entry whose right endpoint is strictly
+    before the incoming start. It consumes one endpoint read. -/
+theorem scan_skip (base cont : Word) (s : State)
+    (image : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + 56)
+    (separate : ∀ offset ∈ ([56, 60, 64, 68, 72, 76, 80] : List Word), base + offset ≠ cont)
+    (inList : reg s 4 ≠ reg s 5)
+    (readable : s.mem.canRead (reg s 4 + 8) 8 = true)
+    (before : s.mem.read64 (reg s 4 + 8) < reg s 1) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+      t.pc = s.pc ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      reg t 4 = reg s 4 + 16 ∧
+      (∀ n : BitVec 5, n ≠ 4#5 → n ≠ 8#5 → reg t n = reg s n) := by
+  let checked := (s.setPState (compareFlags (reg s 4) (reg s 5))).advancePC
+  let room := checked.advancePC
+  let endpoint := s.mem.read64 (reg s 4 + 8)
+  let loaded := (room.writeReg64 (.gpr 8) endpoint).advancePC
+  let compared := (loaded.setPState (compareFlags endpoint (reg s 1))).advancePC
+  let skipped := compared.advancePC
+  let next := (skipped.writeReg64 (.gpr 4) (reg s 4 + 16)).advancePC
+  let final := next.setPC (base + 56)
+  have at15 : checked.pc = base + 60 := by
+    change s.pc + 4 = _
+    rw [pc, BitVec.add_assoc]
+    rfl
+  have at16 : room.pc = base + 64 := by
+    change checked.pc + 4 = _
+    rw [at15, BitVec.add_assoc]
+    rfl
+  have at17 : loaded.pc = base + 68 := by
+    change room.pc + 4 = _
+    rw [at16, BitVec.add_assoc]
+    rfl
+  have at18 : compared.pc = base + 72 := by
+    change loaded.pc + 4 = _
+    rw [at17, BitVec.add_assoc]
+    rfl
+  have at19 : skipped.pc = base + 76 := by
+    change compared.pc + 4 = _
+    rw [at18, BitVec.add_assoc]
+    rfl
+  have at20 : next.pc = base + 80 := by
+    change skipped.pc + 4 = _
+    rw [at19, BitVec.add_assoc]
+    rfl
+  have endEq : (program base).evalInst scanEnd checked = room := by
+    change (if (compareFlags (reg s 4) (reg s 5)).z then checked.setPC (checked.pc + 100)
+      else checked.advancePC) = _
+    rw [compareZero]
+    have h : reg s 4#5 ≠ reg s 5#5 := inList
+    simp [h, room]
+  have loadEq : (program base).evalInst scanEndWord room = loaded := by
+    have allowed : room.mem.canRead (room.readReg64 (.gpr 4#5) + 8#64) 8 = true := readable
+    simp [scanEndWord, loaded, endpoint, Program.evalInst, execInstWithSvc, execLdr, evalAddrMode,
+      checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, Memory.readSized, State.writeReg,
+      reg, allowed]
+    rfl
+  have value8 : reg loaded 8 = endpoint := by
+    simp [loaded, reg, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  have value1 : reg loaded 1 = reg s 1 := by
+    simp [loaded, room, checked, reg, State.advancePC, State.readReg64, State.writeReg64,
+      State.setPState, RegFile.read, RegFile.write]
+  have compareEq : (program base).evalInst (compare 8 1) loaded = compared := by
+    rw [compareRegs, value8, value1]
+  have skipEq : (program base).evalInst scanFound compared = skipped := by
+    change (if (compareFlags endpoint (reg s 1)).c then compared.setPC (compared.pc + 12)
+      else compared.advancePC) = _
+    rw [compareCarry]
+    have no : ¬ (reg s 1#5).toNat ≤ endpoint.toNat := Nat.not_le_of_gt before
+    simp [no, skipped]
+  have value4 : reg skipped 4 = reg s 4 := by
+    simp [skipped, compared, loaded, room, checked, reg, State.advancePC, State.readReg64,
+      State.writeReg64, State.setPState, RegFile.read, RegFile.write]
+  have incrementEq : (program base).evalInst scanIncrement skipped = next := by
+    simp [scanIncrement, next, Program.evalInst, execInstWithSvc, evalAddSub,
+      State.readReg, State.writeReg, addCarry, reg]
+    change (skipped.writeReg64 _ (reg skipped 4 + 16)).advancePC = _
+    exact congrArg (fun value => (skipped.writeReg64 (.gpr 4) (value + 16)).advancePC) value4
+  have branchEq : (program base).evalInst scanLoop next = final := by
+    change next.setPC (next.pc + (-24#64)) = _
+    rw [at20]
+    simp [final, BitVec.add_assoc]
+  have step14 := at_step (site := ⟨14, by decide⟩) (inst := compare 4 5) image
+    pc running (by rw [pc]; exact separate 56 (by decide)) (by decide +kernel)
+  rw [compareRegs] at step14
+  have step15 := at_step (site := ⟨15, by decide⟩) (inst := scanEnd) (s := checked) image
+    at15 running (by rw [at15]; exact separate 60 (by decide)) (by decide +kernel)
+  rw [endEq] at step15
+  have step16 := at_step (site := ⟨16, by decide⟩) (inst := scanEndWord) (s := room) image
+    at16 running (by rw [at16]; exact separate 64 (by decide)) (by decide +kernel)
+  rw [loadEq] at step16
+  have step17 := at_step (site := ⟨17, by decide⟩) (inst := compare 8 1) (s := loaded) image
+    at17 running (by rw [at17]; exact separate 68 (by decide)) (by decide +kernel)
+  rw [compareEq] at step17
+  have step18 := at_step (site := ⟨18, by decide⟩) (inst := scanFound) (s := compared) image
+    at18 running (by rw [at18]; exact separate 72 (by decide)) (by decide +kernel)
+  rw [skipEq] at step18
+  have step19 := at_step (site := ⟨19, by decide⟩) (inst := scanIncrement) (s := skipped) image
+    at19 running (by rw [at19]; exact separate 76 (by decide)) (by decide +kernel)
+  rw [incrementEq] at step19
+  have step20 := at_step (site := ⟨20, by decide⟩) (inst := scanLoop) (s := next) image
+    at20 running (by rw [at20]; exact separate 80 (by decide)) (by decide +kernel)
+  rw [branchEq] at step20
+  refine ⟨final, _, .next step14 (.next step15 (.next step16 (.next step17 (.next step18
+    (.next step19 (.next step20 (.nil final))))))), rfl, pc.symm, rfl, rfl, running, ?_, ?_⟩
+  · simp [final, next, skipped, compared, loaded, room, checked, reg, State.advancePC, State.setPC,
+      State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write]
+  · intro n h4 h8
+    simp [final, next, skipped, compared, loaded, room, checked, reg, State.advancePC, State.setPC,
+      State.readReg64, State.writeReg64, State.setPState, RegFile.read, RegFile.write, h4, h8]
+
 end Quic.RangesAdd.ARM64
