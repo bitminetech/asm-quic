@@ -97,7 +97,10 @@ covers both selectors and every finite readable slot chain. It retires at
 most 32 instructions per slot plus 29 fixed instructions, with zero status,
 the original return PC and a single physical word store. The
 [RV64 byte bridge](../../lean/Proofs/QuicAppPendingRISCV64Portable.lean)
-relates that store and every mapped read to the portable outcome.
+relates that store and every mapped read to the portable outcome. The
+[registered RV64 execution proof](../../lean/Proofs/QuicAppPendingRISCV64Baseline.lean)
+proves that every observed instruction fetch fits the linked image and every
+observed store writes the caller's eight-byte output word.
 
 The [common baseline requirements](../../lean/Expected/QuicAppPendingBaseline.lean)
 define the borrowed regions, public transport fields and access observations.
