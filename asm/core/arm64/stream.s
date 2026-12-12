@@ -77,7 +77,7 @@ END_FUNCTION quic_stream_new
  */
 LOCAL_FUNCTION quic_stream_free
     /* The connection and stream lookups reuse the same two frame words. */
-    ENTER   STREAM_PTR_LOCALS
+    ENTER   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
     mov     x20, x0
     ldr     x0, [x20, #S_CONN]
     CONN_PTR
@@ -87,14 +87,14 @@ LOCAL_FUNCTION quic_stream_free
     add     x9, x27, x0
     ldr     x9, [x9, #Q_NEXT]
     str     x9, [x20, #S_Q_HEAD]
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     b       1b
 2:  ldr     x0, [x20, #S_RX_HEAD]
     cbz     x0, 3f
     add     x9, x27, x0
     ldr     x9, [x9, #R_NEXT]
     str     x9, [x20, #S_RX_HEAD]
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     b       2b
 3:  /* Unlink using the stream table index. */
     sub     x9, x20, x27
@@ -120,7 +120,7 @@ LOCAL_FUNCTION quic_stream_free
     ldr     x10, [x20, #S_NEXT]
     str     x10, [x0, #S_NEXT]
 6:  str     wzr, [x20, #S_USED]
-    LEAVE   STREAM_PTR_LOCALS
+    LEAVE   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_free
 
 /* quic_stream_find(state, head, id, offset): see docs/reference/streams.md. */
@@ -321,13 +321,13 @@ END_FUNCTION quic_stream_reset_local
 
 /* quic_stream_drop(): the queue of the stream at x20 is freed, and its segments when its receive side is over. */
 LOCAL_FUNCTION quic_stream_drop
-    ENTER   0
+    ENTER   HEAP_FREE_LOCALS
 1:  ldr     x0, [x20, #S_Q_HEAD]
     cbz     x0, 2f
     add     x9, x27, x0
     ldr     x9, [x9, #Q_NEXT]
     str     x9, [x20, #S_Q_HEAD]
-    bl      quic_heap_free
+    HEAP_FREE 0
     b       1b
 2:  str     xzr, [x20, #S_Q_TAIL]
     str     xzr, [x20, #S_NLOST]
@@ -335,20 +335,20 @@ LOCAL_FUNCTION quic_stream_drop
     tst     x9, #SF_RX_DONE
     b.eq    9f
     bl      quic_stream_drop_rx
-9:  LEAVE   0
+9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_drop
 
 /* quic_stream_drop_rx(): the segments of the stream at x20 are freed. */
 LOCAL_FUNCTION quic_stream_drop_rx
-    ENTER   0
+    ENTER   HEAP_FREE_LOCALS
 1:  ldr     x0, [x20, #S_RX_HEAD]
     cbz     x0, 9f
     add     x9, x27, x0
     ldr     x9, [x9, #R_NEXT]
     str     x9, [x20, #S_RX_HEAD]
-    bl      quic_heap_free
+    HEAP_FREE 0
     b       1b
-9:  LEAVE   0
+9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_drop_rx
 
 /* ---------------------------------------------------------------- Acknowledged and lost data */
@@ -418,7 +418,7 @@ END_FUNCTION quic_stream_acked
  * acknowledged gets SF_FIN_ACKED. x20 the stream.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   16
+    ENTER   16 + HEAP_FREE_LOCALS
 1:  ldr     x9, [x20, #S_NACKS]
     and     x10, x9, #0xFF
     cbz     x10, 3f
@@ -449,7 +449,7 @@ LOCAL_FUNCTION quic_stream_advance
     str     x10, [x20, #S_Q_HEAD]
     cbnz    x10, 41f
     str     xzr, [x20, #S_Q_TAIL]
-41: bl      quic_heap_free
+41: HEAP_FREE 16
     b       4b
 5:  ldr     x9, [x20, #S_NACKS]             /* FIN acknowledged and all data */
     tbz     x9, #63, 9f
@@ -459,7 +459,7 @@ LOCAL_FUNCTION quic_stream_advance
     ldr     x9, [x20, #S_FLAGS]
     orr     x9, x9, #SF_FIN_ACKED
     str     x9, [x20, #S_FLAGS]
-9:  LEAVE   16
+9:  LEAVE   16 + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_advance
 
 /*
@@ -975,7 +975,7 @@ END_FUNCTION quic_on_max_stream_data
  * x19 the connection. x20 stream, x21 the next segment.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS
     mov     x20, x0
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_TELL_OPEN
@@ -1056,7 +1056,7 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x9, [x22, #R_NEXT]              /* the whole segment went */
     str     x9, [x20, #S_RX_HEAD]
     mov     x0, x21
-    bl      quic_heap_free
+    HEAP_FREE COPY_LOCALS
     b       2b
 3:  sub     x10, x10, x24                   /* part of it: move the rest down */
     str     x10, [x22, #R_LEN]
@@ -1175,7 +1175,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_tell
 
 /*

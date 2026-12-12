@@ -73,43 +73,40 @@ LOCAL_FUNCTION quic_heap_alloc
     .option pop
 END_FUNCTION quic_heap_alloc
 
-/*
- * quic_heap_free(offset): returns a block from quic_heap_alloc, joining it with
- * its free buddies. Offset 0 does nothing. A leaf.
- * a7 heap base, t0 order, t1 top order, t3 block, t4 lists, t5 address,
- * t6 buddy, a6 its address.
- */
+/* quic_heap_free(state, offset) -> status. Offset is a little-endian u64. */
 LOCAL_FUNCTION quic_heap_free
     UNWIND_END_PROLOGUE
-    beqz    a0, 9f
-    ld      a7, ST_HEAP_OFF(s9)
-    sub     t3, a0, a7
-    addi    t3, t3, -HB_HEADER
-    add     a7, s9, a7
-    ld      t6, ST_HEAP_SIZE(s9)
+    ld      a1, 0(a1)
+    beqz    a1, 9f
+    mv      a2, a0
+    ld      a7, ST_HEAP_OFF(a2)
+    sub     a0, a1, a7
+    addi    a0, a0, -HB_HEADER
+    add     a7, a2, a7
+    ld      a5, ST_HEAP_SIZE(a2)
     li      t1, 0
-1:  andi    a6, t6, 1
+1:  andi    a6, a5, 1
     bnez    a6, 2f
-    srli    t6, t6, 1
+    srli    a5, a5, 1
     addi    t1, t1, 1
     j       1b
-2:  addi    t4, s9, ST_HEAP_FREE
-    add     t5, a7, t3
-    lwu     t0, HB_ORDER(t5)
-    li      t6, 1
-    sll     t6, t6, t0
-    ld      a6, ST_HEAP_USED(s9)
-    sub     a6, a6, t6
-    sd      a6, ST_HEAP_USED(s9)
+2:  addi    t2, a2, ST_HEAP_FREE
+    add     a4, a7, a0
+    lwu     t0, HB_ORDER(a4)
+    li      a5, 1
+    sll     a5, a5, t0
+    ld      a6, ST_HEAP_USED(a2)
+    sub     a6, a6, a5
+    sd      a6, ST_HEAP_USED(a2)
 3:  bgeu    t0, t1, 5f
-    li      t6, 1
-    sll     t6, t6, t0
-    xor     t6, t3, t6                      # the buddy
-    add     a6, a7, t6
-    lwu     a5, HB_FREE(a6)
-    beqz    a5, 5f
-    lwu     a5, HB_ORDER(a6)
-    bne     a5, t0, 5f
+    li      a5, 1
+    sll     a5, a5, t0
+    xor     a5, a0, a5                      # the buddy
+    add     a6, a7, a5
+    lwu     a4, HB_FREE(a6)
+    beqz    a4, 5f
+    lwu     a4, HB_ORDER(a6)
+    bne     a4, t0, 5f
     ld      a1, HB_NEXT(a6)                 # take the buddy off its list
     ld      a2, HB_PREV(a6)
     li      a4, NONE
@@ -118,31 +115,32 @@ LOCAL_FUNCTION quic_heap_free
     sd      a1, HB_NEXT(a3)
     j       32f
 31: slli    a3, t0, 3
-    add     a3, t4, a3
+    add     a3, t2, a3
     sd      a1, 0(a3)
 32: beq     a1, a4, 33f
     add     a3, a7, a1
     sd      a2, HB_PREV(a3)
 33: sw      zero, HB_FREE(a6)
-    bgeu    t6, t3, 34f
-    mv      t3, t6
+    bgeu    a5, a0, 34f
+    mv      a0, a5
 34: addi    t0, t0, 1
     j       3b
-5:  add     t5, a7, t3                      # push the joined block
-    sw      t0, HB_ORDER(t5)
+5:  add     a4, a7, a0                      # push the joined block
+    sw      t0, HB_ORDER(a4)
     li      a5, 1
-    sw      a5, HB_FREE(t5)
+    sw      a5, HB_FREE(a4)
     slli    a3, t0, 3
-    add     a3, t4, a3
+    add     a3, t2, a3
     ld      a5, 0(a3)
-    sd      a5, HB_NEXT(t5)
+    sd      a5, HB_NEXT(a4)
     li      a1, NONE
-    sd      a1, HB_PREV(t5)
+    sd      a1, HB_PREV(a4)
     beq     a5, a1, 6f
     add     a1, a7, a5
-    sd      t3, HB_PREV(a1)
-6:  sd      t3, 0(a3)
-9:  ret
+    sd      a0, HB_PREV(a1)
+6:  sd      a0, 0(a3)
+9:  li      a0, 0
+    ret
 END_FUNCTION quic_heap_free
 
 /*

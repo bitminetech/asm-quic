@@ -4,7 +4,7 @@
  * time onward, including ties, then compact or allocate before publishing.
  */
 LOCAL_FUNCTION quic_history_reserve
-    ENTER   HEAP_ALLOC_LOCALS
+    ENTER   HEAP_ALLOC_LOCALS + HEAP_FREE_LOCALS
     mov     %rdi, %r15
     mov     QHR_SLOTS(%rsi), %rbx
     test    %rbx, %rbx
@@ -108,9 +108,9 @@ LOCAL_FUNCTION quic_history_reserve
     cmp     %r13, %rax
     je      9f
     mov     %r13, %rdi
-    call    quic_heap_free
+    HEAP_FREE HEAP_ALLOC_LOCALS
 9:  xor     %eax, %eax
     jmp     10f
 8:  mov     $QUIC_BUFFER_TOO_SMALL, %eax
-10: LEAVE   HEAP_ALLOC_LOCALS
+10: LEAVE   HEAP_ALLOC_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_history_reserve

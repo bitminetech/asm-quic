@@ -67,28 +67,23 @@ LOCAL_FUNCTION quic_heap_alloc
     ret
 END_FUNCTION quic_heap_alloc
 
-/*
- * quic_heap_free(offset): returns a block from quic_heap_alloc, joining it with
- * its free buddies. Offset 0 does nothing. A leaf.
- * r8 heap base, r9 order, r10 top order, rdx block, rsi lists, rax buddy,
- * r11 the buddy's address.
- */
+/* quic_heap_free(state, offset) -> status. Offset is a little-endian u64. */
 LOCAL_FUNCTION quic_heap_free
     UNWIND_END_PROLOGUE
-    test    %rdi, %rdi
+    mov     (%rsi), %rdx
+    test    %rdx, %rdx
     jz      9f
-    mov     ST_HEAP_OFF(%r15), %r8
-    mov     %rdi, %rdx
+    mov     ST_HEAP_OFF(%rdi), %r8
     sub     %r8, %rdx
     sub     $HB_HEADER, %rdx
-    add     %r15, %r8
-    bsf     ST_HEAP_SIZE(%r15), %r10
-    lea     ST_HEAP_FREE(%r15), %rsi
+    add     %rdi, %r8
+    bsf     ST_HEAP_SIZE(%rdi), %r10
+    lea     ST_HEAP_FREE(%rdi), %rsi
     movl    HB_ORDER(%r8,%rdx), %r9d
     mov     %r9, %rcx
     mov     $1, %eax
     shl     %cl, %rax
-    sub     %rax, ST_HEAP_USED(%r15)
+    sub     %rax, ST_HEAP_USED(%rdi)
 1:  cmp     %r10, %r9
     jae     3f
     mov     %r9, %rcx
@@ -126,7 +121,8 @@ LOCAL_FUNCTION quic_heap_free
     je      4f
     mov     %rdx, HB_PREV(%r8,%rcx)
 4:  mov     %rdx, (%rsi,%r9,8)
-9:  ret
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_heap_free
 
 /* quic_heap_room(order, room) -> status. Order is u32, room is u64. */

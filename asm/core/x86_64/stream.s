@@ -79,7 +79,7 @@ END_FUNCTION quic_stream_new
  */
 LOCAL_FUNCTION quic_stream_free
     /* The connection and stream lookups reuse the same two frame words. */
-    ENTER   STREAM_PTR_LOCALS
+    ENTER   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
     mov     %rdi, %rbp
     mov     S_CONN(%rbp), %rdi
     CONN_PTR
@@ -89,14 +89,14 @@ LOCAL_FUNCTION quic_stream_free
     jz      2f
     mov     Q_NEXT(%r15,%rdi), %rax
     mov     %rax, S_Q_HEAD(%rbp)
-    call    quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     jmp     1b
 2:  mov     S_RX_HEAD(%rbp), %rdi
     test    %rdi, %rdi
     jz      3f
     mov     R_NEXT(%r15,%rdi), %rax
     mov     %rax, S_RX_HEAD(%rbp)
-    call    quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     jmp     2b
 3:  /* Unlink using the stream table index. */
     mov     %rbp, %rax
@@ -125,7 +125,7 @@ LOCAL_FUNCTION quic_stream_free
 5:  mov     S_NEXT(%rbp), %rcx
     mov     %rcx, S_NEXT(%rax)
 6:  movl    $0, S_USED(%rbp)
-    LEAVE   STREAM_PTR_LOCALS
+    LEAVE   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_free
 
 /* quic_stream_find(state, head, id, offset): see docs/reference/streams.md. */
@@ -333,33 +333,33 @@ END_FUNCTION quic_stream_reset_local
 
 /* quic_stream_drop(): the queue of the stream at rbp is freed, and its segments when its receive side is over. */
 LOCAL_FUNCTION quic_stream_drop
-    ENTER   0
+    ENTER   HEAP_FREE_LOCALS
 1:  mov     S_Q_HEAD(%rbp), %rdi
     test    %rdi, %rdi
     jz      2f
     mov     Q_NEXT(%r15,%rdi), %rax
     mov     %rax, S_Q_HEAD(%rbp)
-    call    quic_heap_free
+    HEAP_FREE 0
     jmp     1b
 2:  movq    $0, S_Q_TAIL(%rbp)
     movq    $0, S_NLOST(%rbp)
     testq   $SF_RX_DONE, S_FLAGS(%rbp)
     jz      9f
     call    quic_stream_drop_rx
-9:  LEAVE   0
+9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_drop
 
 /* quic_stream_drop_rx(): the segments of the stream at rbp are freed. */
 LOCAL_FUNCTION quic_stream_drop_rx
-    ENTER   0
+    ENTER   HEAP_FREE_LOCALS
 1:  mov     S_RX_HEAD(%rbp), %rdi
     test    %rdi, %rdi
     jz      9f
     mov     R_NEXT(%r15,%rdi), %rax
     mov     %rax, S_RX_HEAD(%rbp)
-    call    quic_heap_free
+    HEAP_FREE 0
     jmp     1b
-9:  LEAVE   0
+9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_drop_rx
 
 /* ---------------------------------------------------------------- Acknowledged and lost data */
@@ -424,7 +424,7 @@ END_FUNCTION quic_stream_acked
  * acknowledged gets SF_FIN_ACKED. rbp the stream. r12 S_ACKED.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   16
+    ENTER   16 + HEAP_FREE_LOCALS
 1:  mov     S_NACKS(%rbp), %rax
     test    $0xFF, %al
     jz      3f
@@ -458,14 +458,14 @@ LOCAL_FUNCTION quic_stream_advance
     test    %rcx, %rcx
     jnz     41f
     movq    $0, S_Q_TAIL(%rbp)
-41: call    quic_heap_free
+41: HEAP_FREE 16
     jmp     4b
 5:  cmpq    $0, S_NACKS(%rbp)               /* FIN acknowledged and all data */
     jns     9f
     cmp     S_WRITTEN(%rbp), %r12
     jb      9f
     orq     $SF_FIN_ACKED, S_FLAGS(%rbp)
-9:  LEAVE   16
+9:  LEAVE   16 + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_advance
 
 /*
@@ -1024,7 +1024,7 @@ END_FUNCTION quic_on_max_stream_data
  * r13 the segment, X24 the bytes, X25 the action.
  */
 LOCAL_FUNCTION quic_stream_tell
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + HEAP_FREE_LOCALS
     mov     %rdi, %rbp
     testq   $SF_TELL_OPEN, S_FLAGS(%rbp)
     jz      1f
@@ -1101,7 +1101,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     R_NEXT(%r13), %rcx              /* the whole segment went */
     mov     %rcx, S_RX_HEAD(%rbp)
     mov     %r12, %rdi
-    call    quic_heap_free
+    HEAP_FREE COPY_LOCALS
     jmp     2b
 3:  sub     %rax, %rcx                      /* part of it: move the rest down */
     mov     %rcx, R_LEN(%r13)
@@ -1208,7 +1208,7 @@ LOCAL_FUNCTION quic_stream_tell
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_tell
 
 /*

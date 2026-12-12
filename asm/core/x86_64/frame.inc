@@ -252,3 +252,12 @@
     call    quic_heap_alloc
     mov     (40 + \extra + \locals)(%rsp), %rax
 .endm
+
+/* Borrow a temporary offset word in the caller's local frame. */
+.set HEAP_FREE_LOCALS, 16
+.macro HEAP_FREE locals
+    mov     %rdi, (32 + \locals)(%rsp)
+    lea     (32 + \locals)(%rsp), %rsi
+    mov     %r15, %rdi
+    call    quic_heap_free
+.endm

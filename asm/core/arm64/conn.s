@@ -143,12 +143,12 @@ END_FUNCTION quic_conn_new
  * streams, then mark its slot free. The input word is state-relative.
  */
 LOCAL_FUNCTION quic_conn_free
-    ENTER   STREAM_PTR_LOCALS
+    ENTER   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
     mov     x27, x0
     ldr     x19, [x1]
     add     x19, x27, x19
     ldr     x0, [x19, #C_TLS]
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     ldr     x22, [x19, #C_SENT]
     cbz     x22, 4f
     ldr     x9, [x19, #C_SENT_CAP]
@@ -156,17 +156,17 @@ LOCAL_FUNCTION quic_conn_free
     add     x10, x10, x9, lsl #7          /* SR_SIZE is 128 */
     ldr     x0, [x10, #QPH_OFFSET]
     cbz     x0, 5f
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
 5:  mov     x0, x22
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
 4:  ldr     x0, [x19, #C_TOKEN]
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     add     x20, x19, #C_SPACES
     mov     x21, #3
 1:  ldr     x0, [x20, #SP_CTX]
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     ldr     x0, [x20, #SP_CRX]
-    bl      quic_heap_free
+    HEAP_FREE STREAM_PTR_LOCALS
     str     xzr, [x20, #SP_CTX]
     str     xzr, [x20, #SP_CRX]
     add     x20, x20, #SP_SIZE
@@ -183,7 +183,7 @@ LOCAL_FUNCTION quic_conn_free
     str     xzr, [x19, #C_TOKEN]
     str     wzr, [x19, #C_USED]
     mov     x0, #QUIC_OK
-    LEAVE   STREAM_PTR_LOCALS
+    LEAVE   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_conn_free
 
 /* quic_space(space, offset): produce the connection-relative byte offset. */
@@ -417,7 +417,7 @@ END_FUNCTION quic_close_timer
  * probe count starts again (RFC 9002 section 6.2.2). x19 the connection.
  */
 LOCAL_FUNCTION quic_discard_space
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   SPACE_PTR_LOCALS + HEAP_FREE_LOCALS
     mov     x20, x0
     mov     x1, x20
     SPACE_PTR 0
@@ -430,9 +430,9 @@ LOCAL_FUNCTION quic_discard_space
     mov     x0, x20
     bl      quic_drop_space_records
     ldr     x0, [x21, #SP_CTX]
-    bl      quic_heap_free
+    HEAP_FREE SPACE_PTR_LOCALS
     ldr     x0, [x21, #SP_CRX]
-    bl      quic_heap_free
+    HEAP_FREE SPACE_PTR_LOCALS
     str     xzr, [x21, #SP_CTX]
     str     xzr, [x21, #SP_CRX]
     str     xzr, [x21, #SP_CTX_LEN]
@@ -446,7 +446,7 @@ LOCAL_FUNCTION quic_discard_space
     mov     x0, x19
     add     x1, x27, #ST_NOW
     bl      quic_set_loss_timer
-9:  LEAVE   SPACE_PTR_LOCALS
+9:  LEAVE   SPACE_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_discard_space
 
 /*
@@ -454,16 +454,16 @@ END_FUNCTION quic_discard_space
  * block is freed. x19 the connection.
  */
 LOCAL_FUNCTION quic_confirm
-    ENTER   0
+    ENTER   HEAP_FREE_LOCALS
     ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, #CF_CONFIRMED
     str     x9, [x19, #C_FLAGS]
     mov     x0, #SPACE_HANDSHAKE
     bl      quic_discard_space
     ldr     x0, [x19, #C_TLS]
-    bl      quic_heap_free
+    HEAP_FREE 0
     str     xzr, [x19, #C_TLS]
-    LEAVE   0
+    LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_confirm
 
 /*

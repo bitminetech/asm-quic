@@ -72,28 +72,26 @@ LOCAL_FUNCTION quic_heap_alloc
     ret
 END_FUNCTION quic_heap_alloc
 
-/*
- * quic_heap_free(offset): returns a block of quic_heap_alloc, joining it with
- * its free buddies. Offset 0 does nothing. A leaf.
- */
+/* quic_heap_free(state, offset) -> status. Offset is a little-endian u64. */
 LOCAL_FUNCTION quic_heap_free
     UNWIND_END_PROLOGUE
-    cbz     x0, 9f
-    ldr     x8, [x27, #ST_HEAP_OFF]
-    sub     x12, x0, x8
+    ldr     x1, [x1]
+    cbz     x1, 9f
+    ldr     x8, [x0, #ST_HEAP_OFF]
+    sub     x12, x1, x8
     sub     x12, x12, #HB_HEADER
-    add     x8, x27, x8
-    ldr     x10, [x27, #ST_HEAP_SIZE]
+    add     x8, x0, x8
+    ldr     x10, [x0, #ST_HEAP_SIZE]
     rbit    x10, x10
     clz     x10, x10
-    add     x13, x27, #ST_HEAP_FREE
+    add     x13, x0, #ST_HEAP_FREE
     add     x14, x8, x12
     ldr     w9, [x14, #HB_ORDER]
     mov     x15, #1
     lsl     x15, x15, x9
-    ldr     x16, [x27, #ST_HEAP_USED]
+    ldr     x16, [x0, #ST_HEAP_USED]
     sub     x16, x16, x15
-    str     x16, [x27, #ST_HEAP_USED]
+    str     x16, [x0, #ST_HEAP_USED]
 1:  cmp     x9, x10
     b.hs    3f
     mov     x15, #1
@@ -135,7 +133,8 @@ LOCAL_FUNCTION quic_heap_free
     add     x1, x8, x17
     str     x12, [x1, #HB_PREV]
 4:  str     x12, [x13, x9, lsl #3]
-9:  ret
+9:  mov     x0, #0
+    ret
 END_FUNCTION quic_heap_free
 
 /* quic_heap_room(order, room) -> status. Order is u32, room is u64. */
