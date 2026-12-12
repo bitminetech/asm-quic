@@ -629,4 +629,91 @@ theorem active_splice (mem : ByteMemory) (base : Nat) (splice : Splice)
       rw [slot mem _ (by rw [oldLen]; dsimp [newCount] at left; omega), pos]
       exact entryAt_splice_suffix mem base count i splice (by omega) left ordered
 
+/-- Public input equality determines the status, count, and admitted active output. -/
+theorem reference_public (before other : ByteMemory) (base arg : Nat)
+    (request : requestAt other arg = requestAt before arg)
+    (count : RangesRemove.count before base = RangesRemove.count other base)
+    (rows : RangesRemove.supportedCapacity (requestAt before arg).capacity →
+      RangesRemove.count before base ≤ (requestAt before arg).capacity →
+      active before base = active other base) :
+    (reference before base arg).1 = (reference other base arg).1 ∧
+      RangesRemove.count (reference before base arg).2 base =
+        RangesRemove.count (reference other base arg).2 base ∧
+      (RangesRemove.supportedCapacity (requestAt before arg).capacity →
+        RangesRemove.count (reference before base arg).2 base ≤ (requestAt before arg).capacity →
+        active (reference before base arg).2 base = active (reference other base arg).2 base) := by
+  refine ⟨reference_status_public before other base arg request count rows, ?_⟩
+  let req := requestAt before arg
+  let n := RangesRemove.count before base
+  have eqResult (h : (reference before base arg).1 ≠ 0) : (reference other base arg).1 ≠ 0 :=
+    (reference_status_public before other base arg request count rows) ▸ h
+  have fail (h : (reference before base arg).1 ≠ 0) :
+      RangesRemove.count (reference before base arg).2 base =
+        RangesRemove.count (reference other base arg).2 base ∧
+      (RangesRemove.supportedCapacity req.capacity →
+        RangesRemove.count (reference before base arg).2 base ≤ req.capacity →
+        active (reference before base arg).2 base = active (reference other base arg).2 base) := by
+    rw [reference_rollback before base arg h, reference_rollback other base arg (eqResult h)]
+    exact ⟨count, rows⟩
+  by_cases cap : RangesRemove.supportedCapacity req.capacity
+  · by_cases fit : n ≤ req.capacity
+    · have rowsEq := rows cap fit
+      have sound := plan_sound (active before base) req
+      have eq : plan (active other base) (requestAt other arg) = plan (active before base) req := by
+        rw [request, ← rowsEq]
+      cases found : plan (active before base) req with
+      | mk status splice =>
+        rw [found] at eq sound
+        rcases splice with _ | splice
+        · have statusEq : (reference before base arg).1 = status := by
+            change (plan (active before base) req).1 = status
+            rw [found]
+          apply fail
+          rw [statusEq]
+          rcases sound with h | h
+          · rw [h]; decide
+          · rw [h]; decide
+        · obtain ⟨_, _, ordered, past, _, capacityBound⟩ := sound
+          rw [active_length] at past capacityBound
+          have capBound : req.capacity ≤ 6 := by
+            change req.capacity = 4 ∨ req.capacity = 6 at cap
+            omega
+          have headerFits : n + splice.first + 1 - splice.past < 256 := by
+            change n + splice.first + 1 - splice.past ≤ req.capacity at capacityBound
+            omega
+          have left : (reference before base arg).2 = splice.byteAfter before base n := by
+            unfold reference
+            rw [show requestAt before arg = req from rfl, found]
+          have right : (reference other base arg).2 =
+              splice.byteAfter other base (RangesRemove.count other base) := by
+            unfold reference
+            rw [eq]
+          have leftRows := active_splice before base splice ordered past headerFits
+          change RangesRemove.count before base + splice.first + 1 - splice.past < 256 at headerFits
+          rw [count] at past headerFits
+          have rightRows := active_splice other base splice ordered past headerFits
+          rw [left, right]
+          have newRows : active (splice.byteAfter before base n) base =
+              active (splice.byteAfter other base (RangesRemove.count other base)) base := by
+            change active (splice.byteAfter before base (RangesRemove.count before base)) base = _
+            rw [leftRows, rightRows, rowsEq]
+          exact ⟨by simpa only [active_length] using congrArg List.length newRows, fun _ _ => newRows⟩
+    · apply fail
+      have tooMany : req.capacity < n := Nat.lt_of_not_ge fit
+      have invalid : (req.capacity ≠ 4 ∧ req.capacity ≠ 6) ∨
+          req.capacity < (active before base).length ∨ req.incoming.stop < req.incoming.start := by
+        rw [active_length]
+        exact .inr (.inl tooMany)
+      change (plan (active before base) req).1 ≠ 0
+      rw [plan, if_pos invalid]
+      decide
+  · apply fail
+    have invalid : (req.capacity ≠ 4 ∧ req.capacity ≠ 6) ∨
+        req.capacity < (active before base).length ∨ req.incoming.stop < req.incoming.start := by
+      change ¬ (req.capacity = 4 ∨ req.capacity = 6) at cap
+      exact .inl ⟨fun h => cap (.inl h), fun h => cap (.inr h)⟩
+    change (plan (active before base) req).1 ≠ 0
+    rw [plan, if_pos invalid]
+    decide
+
 end Quic.RangesAdd
