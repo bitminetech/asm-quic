@@ -833,6 +833,168 @@ theorem scan_prefix (base cont : Val) (s : Cpu) (length : Nat)
       change {s.regs with rcx := s.regs.rcx + 16 + BitVec.ofNat 64 (16 * n)} = _
       rw [slot_next]
 
+set_option maxHeartbeats 2000000 in
+/-- For a full, disjoint ACK insertion the machine path runs from entry through RET. -/
+theorem run_full_ack (base cont : Val) (s : Cpu) (n : Nat)
+    (loaded : HasImage base s.mem) (pc : s.rip = base) (live : s.ms = none)
+    (apart : ∀ off < 298, address base off ≠ cont)
+    (canon : ∀ off ∈ offsets, canonical (address base off) = true)
+    (saved : s.mem.readSize .q s.regs.rsp = cont) (targetCanonical : canonical cont = true)
+    (capacity : s.mem.readSize .q (s.regs.rsi + 16) = 6)
+    (count : entryCount s = 6)
+    (order : (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 8)).toNat)
+    (nFits : n ≤ 6)
+    (earlier : ∀ i < n, let a := s.regs.rdi + 8 + BitVec.ofNat 64 (16 * i)
+      (s.mem.readSize .q (a + 8)).toNat < (s.mem.readSize .q s.regs.rsi).toNat)
+    (gap : n < 6 → let a := s.regs.rdi + 8 + BitVec.ofNat 64 (16 * n)
+      (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (a + 8)).toNat ∧
+      (s.mem.readSize .q (s.regs.rsi + 8)).toNat < (s.mem.readSize .q a).toNat) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 65 ∧
+      t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
+      t.regs.rax = 1 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
+  have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
+      ∀ off ∈ xs, address base off ≠ cont :=
+    fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  have branches (xs : List Nat) (checked : xs.all (· ∈ offsets) = true) :
+      ∀ off ∈ xs, canonical (address base off) = true :=
+    fun off member => canon off (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  obtain ⟨u, head, enter, hlen, uPc, uLive, uMem, uRegs⟩ :=
+    supported_capacity_entry base cont s loaded pc live (bound _ (by decide +kernel))
+      (canon 20 (by decide +kernel)) (Or.inr capacity)
+  have uCount : entryCount u = 6 := by simpa [entryCount, uMem, uRegs] using count
+  have uCap : u.regs.r9 = 6 := by simpa [uRegs] using capacity
+  obtain ⟨v, checks, validate, clen, vLive, vMem, validity⟩ :=
+    validation_entry base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
+      (canon 286 (by decide +kernel))
+  have good : ¬ (u.regs.r9.toNat < (entryCount u).toNat ∨
+      (u.mem.readSize .q (u.regs.rsi + 8)).toNat < (u.mem.readSize .q u.regs.rsi).toNat) := by
+    rw [uCap, uCount, uMem, uRegs]
+    exact fun h => h.elim (Nat.lt_irrefl _) (Nat.not_lt_of_ge order)
+  rw [if_neg good] at validity
+  obtain ⟨vPc, vRegs⟩ := validity
+  have vRegs' : v.regs = {s.regs with
+      rax := 6
+      r9 := 6
+      rdx := s.mem.readSize .q (s.regs.rsi + 8)
+      rsi := s.mem.readSize .q s.regs.rsi} := by
+    rw [vRegs, uCount, uMem, uRegs, capacity]
+  have vMem' := vMem.trans uMem
+  obtain ⟨w, cursors, setup, wlen, wPc, wLive, wMem, wRegs⟩ :=
+    scan_entry base cont v (vMem'.symm ▸ loaded) vPc vLive (bound _ (by decide +kernel))
+  have wRegs' : w.regs = {s.regs with
+      rax := 6
+      r9 := 6
+      rdx := s.mem.readSize .q (s.regs.rsi + 8)
+      rsi := s.mem.readSize .q s.regs.rsi
+      rcx := s.regs.rdi + 8
+      r8 := s.regs.rdi + 104} := by
+    rw [wRegs, vRegs']
+    show {s.regs with
+      rax := 6
+      r9 := 6
+      rdx := s.mem.readSize .q (s.regs.rsi + 8)
+      rsi := s.mem.readSize .q s.regs.rsi
+      rcx := s.regs.rdi + 8
+      r8 := (6#64 <<< (4 : Nat)) + (s.regs.rdi + 8)} = _
+    rw [BitVec.add_comm _ (s.regs.rdi + 8), BitVec.add_assoc]
+    rfl
+  have wMem' := wMem.trans vMem'
+  have pointer (i : Nat) (hi : i ≤ 6) :
+      w.regs.rcx + BitVec.ofNat 64 (16 * i) = w.regs.r8 ↔ i = 6 := by
+    rw [wRegs']
+    change (s.regs.rdi + 8 + BitVec.ofNat 64 (16 * i) = s.regs.rdi + 104) ↔ i = 6
+    constructor
+    · intro eq
+      rw [BitVec.add_assoc] at eq
+      have offsetEq : 8#64 + BitVec.ofNat 64 (16 * i) = 104#64 := by bv_omega
+      have nh := congrArg BitVec.toNat offsetEq
+      change (8#64 + BitVec.ofNat 64 (16 * i)).toNat = 104 at nh
+      rw [show BitVec.ofNat 64 8 + BitVec.ofNat 64 (16 * i) =
+          BitVec.ofNat 64 (8 + 16 * i) from (BitVec.ofNat_add _ _).symm,
+        BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : 8 + 16 * i < 2^64)] at nh
+      omega
+    · rintro rfl
+      rw [BitVec.add_assoc]
+      rfl
+  have active (i : Nat) (hi : i < n) :
+      w.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ w.regs.r8 :=
+    fun equal => by have := (pointer i (by omega)).mp equal; omega
+  have earlier' (i : Nat) (hi : i < n) :
+      (w.mem.readSize .q (w.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat <
+        w.regs.rsi.toNat := by
+    rw [wMem', wRegs']
+    exact earlier i hi
+  obtain ⟨x, scanned, advance, xlen, xPc, xLive, xMem, xRegs⟩ :=
+    scan_prefix base cont w n (wMem'.symm ▸ loaded) wPc wLive (bound _ (by decide +kernel))
+      (canon 62 (by decide +kernel)) active earlier'
+  have xMem' := xMem.trans wMem'
+  have atEnd : x.regs.rcx = x.regs.r8 ↔ n = 6 := by
+    rw [xRegs]
+    exact pointer n nFits
+  have stops : x.regs.rcx = x.regs.r8 ∨
+      x.regs.rsi.toNat ≤ (x.mem.readSize .q (x.regs.rcx + 8)).toNat := by
+    by_cases last : n = 6
+    · exact Or.inl (atEnd.mpr last)
+    · right
+      rw [xMem', xRegs, wRegs']
+      exact (gap (by omega)).1
+  obtain ⟨y, selected, select, ylen, yPc, yLive, yMem, yRegs⟩ :=
+    scan_stop base cont x (xMem'.symm ▸ loaded) (xPc.trans wPc) xLive
+      (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
+  have yMem' := yMem.trans xMem'
+  have headRun := chain_join (chain_join (chain_join (chain_join enter validate) setup) advance) select
+  have headBound : (head ++ checks ++ cursors ++ scanned ++ selected).length ≤ 56 := by
+    simp only [List.length_append]
+    omega
+  have finish {z : Cpu} {used : List Obs}
+      (run : Chain (transition base cont) s used z) (len : used.length ≤ 59)
+      (zPc : z.rip = address base 138) (zLive : z.ms = none) (zMem : z.mem = s.mem)
+      (zRegs : ∃ regs : Regs, z.regs = {regs with
+        rax := w.regs.rax
+        r9 := w.regs.r9
+        rsp := w.regs.rsp
+        rbx := w.regs.rbx
+        rbp := w.regs.rbp
+        r12 := w.regs.r12
+        r13 := w.regs.r13
+        r14 := w.regs.r14
+        r15 := w.regs.r15}) :
+      ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 65 ∧
+        t.rip = cont ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = s.mem ∧
+        t.regs.rax = 1 ∧ (∀ r, preserved r → t.regs.get r = s.regs.get r) := by
+    obtain ⟨regs, zRegs⟩ := zRegs
+    have zSaved : z.mem.readSize .q z.regs.rsp = cont := by
+      rw [zMem, zRegs, wRegs']
+      exact saved
+    obtain ⟨t, returned, reject, rlen, tPc, tLive, tSp, tMem, status, preservedRegs⟩ :=
+      reject_full_ack base cont z (zMem.symm ▸ loaded) zPc zLive (bound _ (by decide +kernel))
+        (branches _ (by decide +kernel)) (by rw [zRegs, wRegs']) (by rw [zRegs, wRegs'])
+        zSaved targetCanonical
+    refine ⟨t, used ++ returned, chain_join run reject, ?_, tPc, tLive, ?_,
+      tMem.trans zMem, status, ?_⟩
+    · rw [List.length_append, rlen]
+      omega
+    · rw [tSp, zRegs, wRegs']
+    · intro r h
+      rw [preservedRegs r h, zRegs, wRegs']
+      rcases h with h | h | h | h | h | h <;> subst r <;> rfl
+  by_cases last : n = 6
+  · have yPc' : y.rip = address base 138 := by rwa [if_pos (atEnd.mpr last)] at yPc
+    exact finish headRun (by omega) yPc' yLive yMem' ⟨y.regs, by rw [yRegs, xRegs]⟩
+  · have yPc' : y.rip = address base 79 := by
+      rwa [if_neg (fun equal => last (atEnd.mp equal))] at yPc
+    obtain ⟨z, matched, classify, zlen, zPc, zLive, zMem, zRegs⟩ :=
+      classify_candidate base cont y (yMem'.symm ▸ loaded) yPc' yLive
+        (bound _ (by decide +kernel)) (canon 138 (by decide +kernel))
+    have disjoint : y.regs.rdx.toNat < (y.mem.readSize .q y.regs.rcx).toNat := by
+      rw [yMem', yRegs, xRegs, wRegs']
+      exact (gap (by omega)).2
+    rw [if_pos disjoint] at zPc
+    refine finish (chain_join headRun classify) ?_ zPc zLive (zMem.trans yMem') ⟨z.regs, ?_⟩
+    · rw [List.length_append, zlen]
+      omega
+    · rw [zRegs, yRegs, xRegs]
+
 theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
     (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
 
