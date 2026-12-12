@@ -454,9 +454,8 @@ LOCAL_FUNCTION quic_der_sig_put
 END_FUNCTION quic_der_sig_put
 
 /*
- * quic_low_s(s): when the 32-byte big-endian s is above n / 2 of secp256k1,
- * replaces it with n - s. A leaf. x2 to x5 s as big-endian limbs, most
- * significant first.
+ * quic_low_s(s): normalize the 32-byte big-endian signature scalar in
+ * place, returning QUIC_INVALID_ARGUMENT for zero or s >= n.
  */
 LOCAL_FUNCTION quic_low_s
     UNWIND_END_PROLOGUE
@@ -466,6 +465,10 @@ LOCAL_FUNCTION quic_low_s
     rev     x3, x3
     rev     x4, x4
     rev     x5, x5
+    orr     x6, x2, x3
+    orr     x6, x6, x4
+    orr     x6, x6, x5
+    cbz     x6, 8f
     /* n / 2 = 7FFFFFFF FFFFFFFF FFFFFFFF FFFFFFFF 5D576E73 57A4501D DFE92F46 681B20A0 */
     MOV64   x6, 0x7FFFFFFFFFFFFFFF
     mov     x7, #-1
@@ -490,14 +493,22 @@ LOCAL_FUNCTION quic_low_s
     subs    x5, x9, x5
     sbcs    x4, x8, x4
     sbcs    x3, x7, x3
-    sbc     x2, x6, x2
+    sbcs    x2, x6, x2
+    b.lo    8f
+    orr     x6, x2, x3
+    orr     x6, x6, x4
+    orr     x6, x6, x5
+    cbz     x6, 8f
     rev     x2, x2
     rev     x3, x3
     rev     x4, x4
     rev     x5, x5
     stp     x2, x3, [x0]
     stp     x4, x5, [x0, #16]
-9:  ret
+9:  mov     x0, #QUIC_OK
+    ret
+8:  mov     x0, #QUIC_INVALID_ARGUMENT
+    ret
 END_FUNCTION quic_low_s
 
 /* ---------------------------------------------------------------- Peer certificates */
@@ -986,6 +997,7 @@ LOCAL_FUNCTION quic_host_verify
     b.ne    8f
     add     x0, x23, #(CW_SIG + 32)
     bl      quic_low_s
+    cbnz    x0, 8f
     add     x0, x23, #CW_KEY
     ldr     x1, [x24, #X_HOST_DATA]
     mov     x2, #33

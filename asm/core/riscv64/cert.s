@@ -476,11 +476,22 @@ LOCAL_FUNCTION quic_der_sig_put
 END_FUNCTION quic_der_sig_put
 
 /*
- * quic_low_s(s): when the 32-byte big-endian s is above n / 2 of secp256k1,
- * replaces it with n - s. A leaf: byte by byte, from the tables of n / 2 and n.
+ * quic_low_s(s): normalize the 32-byte big-endian signature scalar in
+ * place, returning QUIC_INVALID_ARGUMENT for zero or s >= n.
  */
 LOCAL_FUNCTION quic_low_s
     UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    .option norelax
+    ld      a1, 0(a0)
+    ld      a2, 8(a0)
+    ld      a3, 16(a0)
+    ld      a4, 24(a0)
+    or      a1, a1, a2
+    or      a1, a1, a3
+    or      a1, a1, a4
+    beqz    a1, 8f
     lla     a1, 420f                        # n / 2
     li      a2, 0
 1:  li      t0, 32
@@ -493,7 +504,18 @@ LOCAL_FUNCTION quic_low_s
     bltu    a3, a4, 9f                      # below
     addi    a2, a2, 1
     j       1b
-2:  lla     a1, 421f                        # s = n - s, from the last byte
+2:  lla     a1, 421f                        # reject s >= n before storing
+    li      a2, 0
+4:  bgeu    a2, t0, 8f
+    add     a6, a0, a2
+    lbu     a3, 0(a6)
+    add     a6, a1, a2
+    lbu     a4, 0(a6)
+    bltu    a4, a3, 8f
+    bltu    a3, a4, 5f
+    addi    a2, a2, 1
+    j       4b
+5:                                          # s = n - s, from the last byte
     li      a2, 31
     li      a5, 0                           # borrow
 3:  add     a6, a0, a2
@@ -506,7 +528,11 @@ LOCAL_FUNCTION quic_low_s
     sb      a4, 0(a6)
     addi    a2, a2, -1
     bgez    a2, 3b
-9:  ret
+9:  li      a0, QUIC_OK
+    ret
+8:  li      a0, QUIC_INVALID_ARGUMENT
+    ret
+    .option pop
 END_FUNCTION quic_low_s
 
 /* ---------------------------------------------------------------- Peer certificates */
@@ -1014,6 +1040,7 @@ LOCAL_FUNCTION quic_host_verify
     li      t2, (CW_SIG + 32)
     add     a0, s5, t2
     call    quic_low_s
+    bnez    a0, 8f
     li      t2, CW_KEY
     add     a0, s5, t2
     ld      a1, X_HOST_DATA(s6)
