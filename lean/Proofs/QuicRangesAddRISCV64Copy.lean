@@ -5,7 +5,13 @@ noncomputable section
 
 namespace Quic.RangesAdd.RISCV64
 
+open LeanRV64D
 open Quic.RISCV64.LinuxRAM
+open Quic.RangesAdd.Registered
+open Quic.Put24.Contract (Load)
+open Quic.CrxTouches.Registered (Obs Chain)
+
+attribute [local irreducible] bytes listBytes
 
 set_option maxHeartbeats 2000000 in
 theorem read_word_byte (m : ByteMemory) (src k : Nat) (hk : k < 8) :
@@ -66,5 +72,107 @@ theorem copySlot_of_word_stores (m : ByteMemory) (dst src : Nat) :
       exact read_word_byte _ _ _ (by omega)
     · rename_i notLow
       rw [if_neg (by omega : ¬(dst ≤ q ∧ q < dst + 16))]
+
+
+theorem store_slot_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
+    (input : Entered registered load c) (live : stable c s) (valid : validRequest c)
+    (member : off ∈ offsets) (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (imm : BitVec 12) (src base : ScratchGPR) (pointer value : Address) (i part : Nat)
+    (listed : expandedAt off = some (width, .STORE (imm, src.index, base.index, 8)))
+    (known : ScratchGPR.get s base = some pointer) (data : ScratchGPR.get s src = some value)
+    (address : pointer + imm.signExtend 64 = slotPtr c i + BitVec.ofNat 64 part)
+    (inside : i < (requestWord c 16).toNat) (half : part = 0 ∨ part = 8) :
+    transition load s (siteObs load off width [⟨.write, slotPtr c i + BitVec.ofNat 64 part, 8⟩])
+      (wordStoreState load c s off width (8 + 16 * i + part) value) := by
+  have loc : slotPtr c i + BitVec.ofNat 64 part = c.list + BitVec.ofNat 64 (8 + 16 * i + part) := by
+    simp [slotPtr, BitVec.ofNat_add, BitVec.add_assoc]
+  have within : 8 + 16 * i + part + 8 ≤ listBytes (bytes c c.state) (layout load c) := by
+    rw [capacity_size load c valid, RangesRemove.listSize]
+    omega
+  rw [loc]
+  exact store_word input live member pc imm src base pointer value (8 + 16 * i + part)
+    listed known data (address.trans loc) within (by omega)
+
+
+def compactRowTrace (load : Load .linuxRV) (c : Invocation) (src dst : Nat) : List Obs :=
+  [siteObs load 204 4 [⟨.read, slotPtr c src + 0#64, 8⟩],
+   siteObs load 208 4 [⟨.write, slotPtr c dst + 0#64, 8⟩],
+   siteObs load 212 4 [⟨.read, slotPtr c src + 8#64, 8⟩],
+   siteObs load 216 4 [⟨.write, slotPtr c dst + 8#64, 8⟩]]
+
+set_option maxHeartbeats 4000000 in
+theorem compact_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (src dst : Nat)
+    (input : Entered registered load c) (valid : validRequest c) (live : stable c s)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry 204))
+    (srcReg : ScratchGPR.get s .a6 = some (slotPtr c src))
+    (dstReg : ScratchGPR.get s .a7 = some (slotPtr c dst))
+    (ordered : dst < src) (srcInside : src < (requestWord c 16).toNat) :
+    ∃ t, Chain (transition load) s (compactRowTrace load c src dst) t ∧
+      stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 220) ∧
+      (∀ r : ScratchGPR, r ≠ .t0 → ScratchGPR.get t r = ScratchGPR.get s r) ∧
+      bytes c t = copySlotBytes (bytes c s)
+        (RangesRemove.slotAddress c.list.toNat dst) (RangesRemove.slotAddress c.list.toNat src) := by
+  let srcAddr := RangesRemove.slotAddress c.list.toNat src
+  let dstAddr := RangesRemove.slotAddress c.list.toNat dst
+  let low := readWord (bytes c s) (srcAddr + 0)
+  let u := advance load s 204 4 .t0 low
+  let v := wordStoreState load c u 208 4 (8 + 16 * dst + 0) low
+  let high := readWord (bytes c v) (srcAddr + 8)
+  let w := advance load v 212 4 .t0 high
+  let t := wordStoreState load c w 216 4 (8 + 16 * dst + 8) high
+  have dstInside : dst < (requestWord c 16).toNat := by omega
+  have within (part : Nat) (bound : part ≤ 8) :
+      8 + 16 * dst + part + 8 ≤ listBytes (bytes c c.state) (layout load c) := by
+    rw [capacity_size load c valid, RangesRemove.listSize]
+    omega
+  have step204 : transition load s (siteObs load 204 4 [⟨.read, slotPtr c src + 0#64, 8⟩]) u :=
+    read_slot_word input live valid (by decide +kernel) pc 0 .a6 .t0 (slotPtr c src) src 0
+      rfl srcReg rfl srcInside (.inl rfl)
+  have uLive := advance_live (load := load) live 204 4 .t0 low
+  have uDst : ScratchGPR.get u .a7 = some (slotPtr c dst) :=
+    (advance_other _ _ _ _ _ _ _ (by decide)).trans dstReg
+  have step208 : transition load u (siteObs load 208 4 [⟨.write, slotPtr c dst + 0#64, 8⟩]) v :=
+    store_slot_word input uLive valid (by decide +kernel) (advance_pc _ _ _ _ _ _) 0 .t0 .a7
+      (slotPtr c dst) low dst 0 rfl uDst (advance_reg _ _ _ _ _ _) rfl dstInside (.inl rfl)
+  have vLive := word_store_live input.1 uLive 208 4 _ low (within 0 (by decide))
+  have vSrc : ScratchGPR.get v .a6 = some (slotPtr c src) :=
+    (word_store_reg _ _ _ _ _ _ _ _).trans
+      ((advance_other _ _ _ _ _ _ _ (by decide)).trans srcReg)
+  have step212 : transition load v (siteObs load 212 4 [⟨.read, slotPtr c src + 8#64, 8⟩]) w :=
+    read_slot_word input vLive valid (by decide +kernel) (word_store_pc _ _ _ _ _ _ _) 8 .a6 .t0
+      (slotPtr c src) src 8 rfl vSrc rfl srcInside (.inr rfl)
+  have wLive := advance_live (load := load) vLive 212 4 .t0 high
+  have wDst : ScratchGPR.get w .a7 = some (slotPtr c dst) :=
+    (advance_other _ _ _ _ _ _ _ (by decide)).trans ((word_store_reg _ _ _ _ _ _ _ _).trans uDst)
+  have step216 : transition load w (siteObs load 216 4 [⟨.write, slotPtr c dst + 8#64, 8⟩]) t :=
+    store_slot_word input wLive valid (by decide +kernel) (advance_pc _ _ _ _ _ _) 8 .t0 .a7
+      (slotPtr c dst) high dst 8 rfl wDst (advance_reg _ _ _ _ _ _) rfl dstInside (.inr rfl)
+  refine ⟨t, .next step204 (.next step208 (.next step212 (.next step216 (.nil _)))),
+    word_store_live input.1 wLive 216 4 _ high (within 8 (by decide)),
+    word_store_pc _ _ _ _ _ _ _, ?_, ?_⟩
+  · intro r nr
+    dsimp only [t, w, v, u]
+    rw [word_store_reg, advance_other _ _ _ _ _ _ _ nr, word_store_reg,
+      advance_other _ _ _ _ _ _ _ nr]
+  · have loc0 : c.list.toNat + (8 + 16 * dst + 0) = dstAddr := by
+      dsimp only [dstAddr, RangesRemove.slotAddress]
+      omega
+    have loc8 : c.list.toNat + (8 + 16 * dst + 8) = dstAddr + 8 := by
+      dsimp only [dstAddr, RangesRemove.slotAddress]
+      omega
+    have bytesV : bytes c v = writeWord (bytes c s) dstAddr low := by
+      dsimp only [v, u]
+      rw [word_store_bytes input 208 4 (8 + 16 * dst + 0) low (within 0 (by decide)), advance_data, loc0]
+    have sameHigh : high = readWord (bytes c s) (srcAddr + 8) := by
+      dsimp only [high]
+      rw [bytesV]
+      apply readWord_after_disjoint_write
+      left
+      dsimp only [srcAddr, dstAddr, RangesRemove.slotAddress]
+      omega
+    dsimp only [t, w]
+    rw [word_store_bytes input 216 4 _ _ (within 8 (by decide)), advance_data,
+      bytesV, loc8, sameHigh]
+    exact copySlot_of_word_stores _ _ _
 
 end Quic.RangesAdd.RISCV64
