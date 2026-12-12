@@ -11,6 +11,35 @@ set_option maxRecDepth 1000000
 set_option maxHeartbeats 5000000
 set_option linter.unusedSimpArgs false
 
+/-- The checked RV64 image uses x31 to synthesize the three large connection
+offsets. All other control registers outside the ordinary scratch set remain fixed. -/
+def BodyFrame (footprint : Nat → Prop) (s t : RAMMachine) : Prop :=
+  (∀ reg, ¬ScratchRegister reg → reg ≠ .x31 → s.regs.get? reg = t.regs.get? reg) ∧
+  ∀ index, footprint index → s.mem[index]? = t.mem[index]?
+
+theorem bodyFrame_refl (footprint : Nat → Prop) (s : RAMMachine) : BodyFrame footprint s s :=
+  ⟨fun _ _ _ => rfl, fun _ _ => rfl⟩
+
+theorem bodyFrame_trans {footprint : Nat → Prop} {s t u : RAMMachine}
+    (first : BodyFrame footprint s t) (last : BodyFrame footprint t u) : BodyFrame footprint s u :=
+  ⟨fun reg scratch x31 => (first.1 reg scratch x31).trans (last.1 reg scratch x31),
+    fun index kept => (first.2 index kept).trans (last.2 index kept)⟩
+
+theorem bodyFrame_of_kept {footprint : Nat → Prop} {s t : RAMMachine}
+    (frame : ProtectedFrame footprint s t) : BodyFrame footprint s t :=
+  ⟨fun reg scratch _ => frame.1 reg scratch, frame.2⟩
+
+theorem bodyFrame_put (footprint : Nat → Prop) (s : RAMMachine) (dest : Register)
+    (value : RegisterType dest) (scratch : ScratchRegister dest ∨ dest = .x31) :
+    BodyFrame footprint s (put s dest value) := by
+  refine ⟨?_, fun _ _ => rfl⟩
+  intro reg kept separate
+  have distinct : reg ≠ dest := by
+    intro same
+    subst dest
+    exact scratch.elim kept separate
+  exact (read_put_other _ _ _ _ distinct).symm
+
 /-- Permission and translation facts for the current instruction's staged state. -/
 structure ReadGrant (mapping : LinuxMapping) (s : RAMMachine)
     (addr : Address) (width : Nat) : Prop where
@@ -88,10 +117,10 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
     (stateReg : q.regs.get? .x10 = some state)
     (offsetReg : q.regs.get? .x11 = some offset)
     (modeReg : q.regs.get? .x12 = some mode)
-    (fetch : ∀ m off, ProtectedFrame footprint q m → off ∈ sites → SiteGrant mapping m base off)
-    (readOffset : ∀ m, ProtectedFrame footprint q m → ReadGrant mapping m offset 8)
-    (readMode : ∀ m, ProtectedFrame footprint q m → ReadGrant mapping m mode 8) :
-    ∃ t, ExactSteps 3 q t ∧ t.mem = q.mem ∧ ProtectedFrame footprint q t ∧
+    (fetch : ∀ m off, BodyFrame footprint q m → off ∈ sites → SiteGrant mapping m base off)
+    (readOffset : ∀ m, BodyFrame footprint q m → ReadGrant mapping m offset 8)
+    (readMode : ∀ m, BodyFrame footprint q m → ReadGrant mapping m mode 8) :
+    ∃ t, ExactSteps 3 q t ∧ t.mem = q.mem ∧ BodyFrame footprint q t ∧
       t.regs.get? .PC = some (address base 6) ∧
       t.regs.get? .x11 = some (state + mappedBytes mapping offset 8) ∧
       t.regs.get? .x12 = some (mappedBytes mapping mode 8) := by
@@ -104,27 +133,27 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
   let q4 := staged base q3 4
   let modeValue := mappedBytes mapping mode 8
   let q5 := advanced base (put q4 .x12 modeValue) 4
-  have frame0 : ProtectedFrame footprint q q0 := frame_put _ _ _ _ (by simp [ScratchRegister])
-  have frame1 : ProtectedFrame footprint q q1 := frame_trans
-    (frame_trans frame0 (frame_put _ _ _ _ (by simp [ScratchRegister])))
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))
-  have frame2 : ProtectedFrame footprint q q2 :=
-    frame_trans frame1 (frame_put _ _ _ _ (by simp [ScratchRegister]))
-  have frame3 : ProtectedFrame footprint q q3 := frame_trans
-    (frame_trans frame2 (frame_put _ _ _ _ (by simp [ScratchRegister])))
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))
-  have frame4 : ProtectedFrame footprint q q4 :=
-    frame_trans frame3 (frame_put _ _ _ _ (by simp [ScratchRegister]))
-  have frame5 : ProtectedFrame footprint q q5 := frame_trans
-    (frame_trans frame4 (frame_put _ _ _ _ (by simp [ScratchRegister])))
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have frame0 : BodyFrame footprint q q0 := bodyFrame_put _ _ _ _ (by simp [ScratchRegister])
+  have frame1 : BodyFrame footprint q q1 := bodyFrame_trans
+    (bodyFrame_trans frame0 (bodyFrame_put _ _ _ _ (by simp [ScratchRegister])))
+    (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  have frame2 : BodyFrame footprint q q2 :=
+    bodyFrame_trans frame1 (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  have frame3 : BodyFrame footprint q q3 := bodyFrame_trans
+    (bodyFrame_trans frame2 (bodyFrame_put _ _ _ _ (by simp [ScratchRegister])))
+    (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  have frame4 : BodyFrame footprint q q4 :=
+    bodyFrame_trans frame3 (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  have frame5 : BodyFrame footprint q q5 := bodyFrame_trans
+    (bodyFrame_trans frame4 (bodyFrame_put _ _ _ _ (by simp [ScratchRegister])))
+    (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
   have readOff : (rX_bits (r 11)).run q0 = .ok offset q0 := by
     have h : q0.regs.get? .x11 = some offset := by
       unfold q0 staged
       rwa [read_put_other _ _ _ _ (by decide : Register.x11 ≠ .nextPC)]
     simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ h]
   have first : ExactSteps 1 q q1 := by
-    apply retire_linear (by decide : 0 ∈ sites) pc (fetch q 0 (frame_refl _ _) (by decide))
+    apply retire_linear (by decide : 0 ∈ sites) pc (fetch q 0 (bodyFrame_refl _ _) (by decide))
     · change (execute_LOAD 0 (r 11) (r 11) false 8).run q0 =
         .ok (.Retire_Success ()) (put q0 .x11 offValue)
       have addr : offset + sign_extend (m := 64) (0#12) = offset := by
@@ -279,6 +308,70 @@ theorem retire_branch {mapping : LinuxMapping} {base : Address} {s : RAMMachine}
     exact .next (retire_site site pc current.aligned current.fetched current.compressed current.landing
       current.multiply zmmul branchResult (read_put _ _ _)) (.done _)
 
+theorem andi_effect {s after : RAMMachine} (imm : BitVec 12) (src dst : regidx)
+    (v : Address) (source : (rX_bits src).run s = .ok v s)
+    (written : (wX_bits dst (v &&& sign_extend (m := 64) imm)).run s = .ok () after) :
+    (execute_ITYPE imm src dst .ANDI).run s = .ok (.Retire_Success ()) after := by
+  simp only [execute_ITYPE, run_bind, source, run_pure]
+  erw [written]
+  rfl
+
+theorem addi_effect {s after : RAMMachine} (imm : BitVec 12) (src dst : regidx)
+    (v : Address) (source : (rX_bits src).run s = .ok v s)
+    (written : (wX_bits dst (v + sign_extend (m := 64) imm)).run s = .ok () after) :
+    (execute_ITYPE imm src dst .ADDI).run s = .ok (.Retire_Success ()) after := by
+  simp only [execute_ITYPE, run_bind, source, run_pure]
+  erw [written]
+  rfl
+
+theorem and_effect {s after : RAMMachine} (lhs rhs dst : regidx) (x y : Address)
+    (left : (rX_bits lhs).run s = .ok x s) (right : (rX_bits rhs).run s = .ok y s)
+    (written : (wX_bits dst (x &&& y)).run s = .ok () after) :
+    (execute_RTYPE rhs lhs dst .AND).run s = .ok (.Retire_Success ()) after := by
+  simp only [execute_RTYPE, run_bind, left, right, run_pure]
+  erw [written]
+  rfl
+
+def instructionWidth (off : Nat) : Nat := if isRVC (half off) then 2 else 4
+
+theorem linear_pc (base : Address) (after : RAMMachine) (off : Nat) :
+    (advanced base after off).regs.get? .PC = some (address base (off + instructionWidth off)) := by
+  have nextAddr : address base off + BitVec.ofNat 64 (instructionWidth off) =
+      address base (off + instructionWidth off) := by
+    simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
+  unfold advanced
+  rw [← nextAddr]
+  cases h : isRVC (half off) <;> simp only [instructionWidth, h, Bool.false_eq_true, if_false, if_true] <;>
+    exact read_put _ _ _
+
+theorem routed_pc (base : Address) (s : RAMMachine) (off target : Nat) (take : Bool) :
+    (routed base s off target take).regs.get? .PC =
+      some (address base (if take then target else off + instructionWidth off)) := by
+  cases take
+  · exact linear_pc _ _ _
+  · exact read_put _ _ _
+
+theorem routed_frame (footprint : Nat → Prop) (base : Address) (s : RAMMachine)
+    (off target : Nat) (take : Bool) :
+    BodyFrame footprint s (routed base s off target take) := by
+  have stagedFrame : BodyFrame footprint s (staged base s off) :=
+    bodyFrame_put _ _ _ _ (by simp [ScratchRegister])
+  cases take
+  · exact bodyFrame_trans stagedFrame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact bodyFrame_trans
+      (bodyFrame_trans stagedFrame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister])))
+      (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+
+theorem routed_reg (base : Address) (s : RAMMachine) (off target : Nat) (take : Bool)
+    (reg : Register) (hp : reg ≠ .PC) (hn : reg ≠ .nextPC) :
+    (routed base s off target take).regs.get? reg = s.regs.get? reg := by
+  cases take <;> simp only [routed, Bool.false_eq_true, if_false, if_true, advanced, staged,
+    read_put_other _ _ _ _ hp, read_put_other _ _ _ _ hn]
+
+theorem routed_mem (base : Address) (s : RAMMachine) (off target : Nat) (take : Bool) :
+    (routed base s off target take).mem = s.mem := by
+  cases take <;> rfl
+
 /-- After resolving the two pointer arguments, the compressed mode branch
 takes the control-only prefix for a zero word and the establish gate otherwise. -/
 theorem select_mode {mapping : LinuxMapping} {base mode : Address} {s : RAMMachine}
@@ -313,7 +406,364 @@ theorem select_mode {mapping : LinuxMapping} {base mode : Address} {s : RAMMachi
     cases h : take <;> simp only [t, routed, h, Bool.false_eq_true, if_false, if_true, advanced, staged,
       read_put_other _ _ _ _ hp, read_put_other _ _ _ _ hn]
 
+structure PrefixPlatform (mapping : LinuxMapping) (footprint : Nat → Prop)
+    (base : Address) (entry : RAMMachine) : Prop where
+  fetch : ∀ s, BodyFrame footprint entry s → ∀ off, off ∈ sites → SiteGrant mapping s base off
+
+def linearWrite (base : Address) (s : RAMMachine) (off : Nat) (reg : Register)
+    (v : RegisterType reg) : RAMMachine :=
+  advanced base (put (staged base s off) reg v) off
+
+theorem linearWrite_reg (base : Address) (s : RAMMachine) (off : Nat)
+    (reg dest : Register) (v : RegisterType dest)
+    (hp : reg ≠ .PC) (hn : reg ≠ .nextPC) (hd : reg ≠ dest) :
+    (linearWrite base s off dest v).regs.get? reg = s.regs.get? reg := by
+  simp only [linearWrite, advanced, staged, read_put_other _ _ _ _ hp,
+    read_put_other _ _ _ _ hn, read_put_other _ _ _ _ hd]
+
+theorem linearWrite_value (base : Address) (s : RAMMachine) (off : Nat)
+    (reg : Register) (v : RegisterType reg) (hp : reg ≠ .PC) :
+    (linearWrite base s off reg v).regs.get? reg = some v := by
+  unfold linearWrite advanced
+  rw [read_put_other _ _ _ _ hp]
+  exact read_put _ _ _
+
+theorem prefixLinear {mapping : LinuxMapping} {footprint : Nat → Prop} {base : Address}
+    {entry s : RAMMachine} {off : Nat}
+    (platform : PrefixPlatform mapping footprint base entry) (frame : BodyFrame footprint entry s)
+    (site : off ∈ sites) (pc : s.regs.get? .PC = some (address base off))
+    (dest : Register) (data : RegisterType dest) (scratch : ScratchRegister dest ∨ dest = .x31)
+    (notNext : dest ≠ .nextPC)
+    (effect : (executeSite (instructionAt off)).run (staged base s off) =
+      .ok (.Retire_Success ()) (put (staged base s off) dest data)) :
+    let t := linearWrite base s off dest data
+    ExactSteps 1 s t ∧ BodyFrame footprint entry t ∧
+      t.regs.get? .PC = some (address base (off + instructionWidth off)) := by
+  have stagedFrame : BodyFrame footprint s (staged base s off) :=
+    bodyFrame_put _ _ _ _ (by simp [ScratchRegister])
+  have ran := retire_linear site pc (platform.fetch _ frame _ site) effect
+    (read_put_other _ _ _ _ (Ne.symm notNext))
+  have nextFrame : BodyFrame footprint entry (linearWrite base s off dest data) := bodyFrame_trans
+    (bodyFrame_trans (bodyFrame_trans frame stagedFrame) (bodyFrame_put _ _ _ _ scratch))
+    (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  exact ⟨ran, nextFrame, linear_pc _ _ _⟩
+
+theorem prefixBranch {mapping : LinuxMapping} {footprint : Nat → Prop} {base : Address}
+    {entry s : RAMMachine} {off target : Nat}
+    (platform : PrefixPlatform mapping footprint base entry) (frame : BodyFrame footprint entry s)
+    (site : off ∈ sites) (targetSite : target ∈ sites) (pc : s.regs.get? .PC = some (address base off))
+    (imm : BitVec 13) (lhs rhs : regidx) (x y : Address) (op : bop) (take : Bool)
+    (instruction : expand (instructionAt off) = .BTYPE (imm, rhs, lhs, op))
+    (supported : op = .BGEU ∨ op = .BLTU ∨ op = .BEQ ∨ op = .BNE)
+    (delta : BitVec.ofNat 64 off + sign_extend (m := 64) imm = BitVec.ofNat 64 target)
+    (left : (rX_bits lhs).run (staged base s off) = .ok x (staged base s off))
+    (right : (rX_bits rhs).run (staged base s off) = .ok y (staged base s off))
+    (compared : branchCond x y op = take) :
+    let t := routed base s off target take
+    ExactSteps 1 s t ∧ BodyFrame footprint entry t ∧
+      t.regs.get? .PC = some (address base (if take then target else off + instructionWidth off)) := by
+  have stagedFrame : BodyFrame footprint entry (staged base s off) :=
+    bodyFrame_trans frame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  exact ⟨retire_branch site pc (platform.fetch _ frame _ site) (platform.fetch _ stagedFrame _ site)
+      (platform.fetch _ frame _ targetSite).aligned imm lhs rhs x y op take
+      instruction supported delta left right compared,
+    bodyFrame_trans frame (routed_frame _ _ _ _ _ _), routed_pc _ _ _ _ _⟩
+
+private theorem stage_read5 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+    (h : s.regs.get? .x5 = some v) : (rX_bits (r 5)).run (staged base s off) =
+      .ok v (staged base s off) := by
+  have atReg : (staged base s off).regs.get? .x5 = some v := by
+    rwa [staged, read_put_other _ _ _ _ (by decide : Register.x5 ≠ .nextPC)]
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
+
+private theorem stage_read6 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+    (h : s.regs.get? .x6 = some v) : (rX_bits (r 6)).run (staged base s off) =
+      .ok v (staged base s off) := by
+  have atReg : (staged base s off).regs.get? .x6 = some v := by
+    rwa [staged, read_put_other _ _ _ _ (by decide : Register.x6 ≠ .nextPC)]
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
+
+private theorem stage_read11 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+    (h : s.regs.get? .x11 = some v) : (rX_bits (r 11)).run (staged base s off) =
+      .ok v (staged base s off) := by
+  have atReg : (staged base s off).regs.get? .x11 = some v := by
+    rwa [staged, read_put_other _ _ _ _ (by decide : Register.x11 ≠ .nextPC)]
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
+
+private theorem stage_read14 {base : Address} {s : RAMMachine} {off : Nat} {v : Address}
+    (h : s.regs.get? .x14 = some v) : (rX_bits (r 14)).run (staged base s off) =
+      .ok v (staged base s off) := by
+  have atReg : (staged base s off).regs.get? .x14 = some v := by
+    rwa [staged, read_put_other _ _ _ _ (by decide : Register.x14 ≠ .nextPC)]
+  simp [r, rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ _ _ atReg]
+
+/-- The strict-mode connection-state gate bypasses Application availability
+unless the state word equals the established value. -/
+theorem gate_connection_state {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {base conn : Address} {entry s : RAMMachine}
+    (platform : PrefixPlatform mapping footprint base entry) (frame : BodyFrame footprint entry s)
+    (pc : s.regs.get? .PC = some (address base 8))
+    (connReg : s.regs.get? .x11 = some conn)
+    (readState : ∀ m, BodyFrame footprint entry m → ReadGrant mapping m (conn + 8) 8) :
+    let stateWord := mappedBytes mapping (conn + 8) 8
+    ∃ t, ExactSteps 3 s t ∧ BodyFrame footprint entry t ∧
+      t.regs.get? .PC = some (address base (if stateWord ≠ 2 then 262 else 18)) ∧
+      t.mem = s.mem ∧
+      (∀ reg : Register, reg ≠ .PC → reg ≠ .nextPC → reg ≠ .x5 → reg ≠ .x6 →
+        t.regs.get? reg = s.regs.get? reg) := by
+  intro stateWord
+  have atStage : BodyFrame footprint entry (staged base s 8) :=
+    bodyFrame_trans frame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  have readEffect : (executeSite (instructionAt 8)).run (staged base s 8) =
+      .ok (.Retire_Success ()) (put (staged base s 8) .x5 stateWord) := by
+    change (execute_LOAD 8 (r 11) (r 5) false 8).run (staged base s 8) = _
+    have grant : ReadGrant mapping (staged base s 8) (conn + sign_extend (m := 64) (8#12)) 8 :=
+      readState _ atStage
+    exact load_word_effect (imm := 8#12) (stage_read11 connReg) grant rfl
+  obtain ⟨readRan, readFrame, readPC⟩ := prefixLinear platform frame (by decide) pc .x5 stateWord
+    (by simp [ScratchRegister]) (by decide) readEffect
+  let u := linearWrite base s 8 .x5 stateWord
+  have liEffect : (executeSite (instructionAt 12)).run (staged base u 12) =
+      .ok (.Retire_Success ()) (put (staged base u 12) .x6 2) := rfl
+  obtain ⟨liRan, liFrame, liPC⟩ := prefixLinear platform readFrame (off := 12) (by decide) readPC
+    .x6 2 (by simp [ScratchRegister]) (by decide) liEffect
+  let v := linearWrite base u 12 .x6 2
+  have lhs : v.regs.get? .x5 = some stateWord :=
+    (linearWrite_reg _ _ _ _ _ _ (by decide) (by decide) (by decide)).trans
+      (linearWrite_value _ _ _ _ _ (by decide))
+  have rhs : v.regs.get? .x6 = some 2 := linearWrite_value _ _ _ _ _ (by decide)
+  let take := stateWord != 2
+  obtain ⟨branchRan, branchFrame, branchPC⟩ :=
+    prefixBranch platform liFrame (off := 14) (target := 262) (by decide) (by decide) liPC
+      248 (r 5) (r 6) stateWord 2 .BNE take rfl (Or.inr (Or.inr (Or.inr rfl)))
+      (by decide) (stage_read5 lhs) (stage_read6 rhs) rfl
+  refine ⟨_, (readRan.append liRan).append branchRan, branchFrame, ?_, ?_, ?_⟩
+  · by_cases different : stateWord ≠ 2
+    · have eqTake : take = true := bne_iff_ne.mpr different
+      simpa only [eqTake, if_pos different, if_true] using branchPC
+    · have same : stateWord = 2 := Classical.not_not.mp different
+      have eqTake : take = false := bne_eq_false_iff_eq.mpr same
+      simpa only [eqTake, if_neg different, Bool.false_eq_true, if_false] using branchPC
+  · exact routed_mem _ _ _ _ _
+  · intro reg hp hn h5 h6
+    exact (routed_reg _ _ _ _ _ _ hp hn).trans
+      ((linearWrite_reg _ _ _ _ _ _ hp hn h6).trans (linearWrite_reg _ _ _ _ _ _ hp hn h5))
+
+/-- The Application traffic-key flags require an installed transmit key
+and a still-present Application space. -/
+theorem gate_application_flags {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {base conn : Address} {entry s : RAMMachine}
+    (platform : PrefixPlatform mapping footprint base entry) (frame : BodyFrame footprint entry s)
+    (pc : s.regs.get? .PC = some (address base 18))
+    (connReg : s.regs.get? .x11 = some conn)
+    (readFlags : ∀ m, BodyFrame footprint entry m → ReadGrant mapping m (conn + 1336) 8) :
+    let flagWord := mappedBytes mapping (conn + 1336) 8
+    ∃ t, ExactSteps 4 s t ∧ BodyFrame footprint entry t ∧
+      t.regs.get? .PC = some (address base (if flagWord &&& 6 ≠ 2 then 262 else 32)) ∧
+      t.mem = s.mem ∧
+      (∀ reg : Register, reg ≠ .PC → reg ≠ .nextPC → reg ≠ .x5 → reg ≠ .x6 →
+        t.regs.get? reg = s.regs.get? reg) := by
+  intro flagWord
+  have atStage : BodyFrame footprint entry (staged base s 18) :=
+    bodyFrame_trans frame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  have readEffect : (executeSite (instructionAt 18)).run (staged base s 18) =
+      .ok (.Retire_Success ()) (put (staged base s 18) .x5 flagWord) := by
+    change (execute_LOAD 1336 (r 11) (r 5) false 8).run (staged base s 18) = _
+    have grant : ReadGrant mapping (staged base s 18) (conn + sign_extend (m := 64) (1336#12)) 8 :=
+      readFlags _ atStage
+    exact load_word_effect (imm := 1336#12) (stage_read11 connReg) grant rfl
+  obtain ⟨readRan, readFrame, readPC⟩ := prefixLinear platform frame (by decide) pc .x5 flagWord
+    (by simp [ScratchRegister]) (by decide) readEffect
+  let u := linearWrite base s 18 .x5 flagWord
+  let masked := flagWord &&& 6
+  have maskEffect : (executeSite (instructionAt 22)).run (staged base u 22) =
+      .ok (.Retire_Success ()) (put (staged base u 22) .x5 masked) := by
+    change (execute_ITYPE 6 (r 5) (r 5) .ANDI).run (staged base u 22) = _
+    have flags : u.regs.get? .x5 = some flagWord := linearWrite_value _ _ _ _ _ (by decide)
+    exact andi_effect 6 (r 5) (r 5) flagWord (stage_read5 flags) rfl
+  obtain ⟨maskRan, maskFrame, maskPC⟩ := prefixLinear platform readFrame (off := 22) (by decide) readPC
+    .x5 masked (by simp [ScratchRegister]) (by decide) maskEffect
+  let v := linearWrite base u 22 .x5 masked
+  have liEffect : (executeSite (instructionAt 26)).run (staged base v 26) =
+      .ok (.Retire_Success ()) (put (staged base v 26) .x6 2) := rfl
+  obtain ⟨liRan, liFrame, liPC⟩ := prefixLinear platform maskFrame (off := 26) (by decide) maskPC
+    .x6 2 (by simp [ScratchRegister]) (by decide) liEffect
+  let w := linearWrite base v 26 .x6 2
+  have lhs : w.regs.get? .x5 = some masked :=
+    (linearWrite_reg _ _ _ _ _ _ (by decide) (by decide) (by decide)).trans
+      (linearWrite_value _ _ _ _ _ (by decide))
+  have rhs : w.regs.get? .x6 = some 2 := linearWrite_value _ _ _ _ _ (by decide)
+  let take := masked != 2
+  obtain ⟨branchRan, branchFrame, branchPC⟩ :=
+    prefixBranch platform liFrame (off := 28) (target := 262) (by decide) (by decide) liPC
+      234 (r 5) (r 6) masked 2 .BNE take rfl (Or.inr (Or.inr (Or.inr rfl)))
+      (by decide) (stage_read5 lhs) (stage_read6 rhs) rfl
+  refine ⟨_, ((readRan.append maskRan).append liRan).append branchRan, branchFrame, ?_, ?_, ?_⟩
+  · change (routed base w 28 262 take).regs.get? .PC =
+      some (address base (if masked ≠ 2 then 262 else 32))
+    by_cases different : masked ≠ 2
+    · have eqTake : take = true := bne_iff_ne.mpr different
+      simpa only [eqTake, if_pos different, if_true] using branchPC
+    · have same : masked = 2 := Classical.not_not.mp different
+      have eqTake : take = false := bne_eq_false_iff_eq.mpr same
+      simpa only [eqTake, if_neg different, Bool.false_eq_true, if_false] using branchPC
+  · exact routed_mem _ _ _ _ _
+  · intro reg hp hn h5 h6
+    exact (routed_reg _ _ _ _ _ _ hp hn).trans ((linearWrite_reg _ _ _ _ _ _ hp hn h6).trans
+      ((linearWrite_reg _ _ _ _ _ _ hp hn h5).trans (linearWrite_reg _ _ _ _ _ _ hp hn h5)))
+
+/-- Strict-mode gating reaches the control checks exactly when both transport
+conditions hold. It reads the key-availability flags only after the state gate. -/
+theorem strict_gate {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {base conn : Address} {entry s : RAMMachine}
+    (platform : PrefixPlatform mapping footprint base entry) (frame : BodyFrame footprint entry s)
+    (pc : s.regs.get? .PC = some (address base 8))
+    (connReg : s.regs.get? .x11 = some conn)
+    (readState : ∀ m, BodyFrame footprint entry m → ReadGrant mapping m (conn + 8) 8)
+    (readKeys : ∀ m, BodyFrame footprint entry m → ReadGrant mapping m (conn + 1336) 8) :
+    let active := mappedBytes mapping (conn + 8) 8 = 2
+    let valid := mappedBytes mapping (conn + 1336) 8 &&& 6 = 2
+    ∃ count t, ExactSteps count s t ∧ count ≤ 7 ∧ BodyFrame footprint entry t ∧
+      t.regs.get? .PC = some (address base (if active ∧ valid then 32 else 262)) ∧
+      t.mem = s.mem ∧
+      (∀ reg : Register, reg ≠ .PC → reg ≠ .nextPC → reg ≠ .x5 → reg ≠ .x6 →
+        t.regs.get? reg = s.regs.get? reg) := by
+  intro active valid
+  obtain ⟨q, ran, retained, next, same, regs⟩ :=
+    gate_connection_state platform frame pc connReg readState
+  change q.regs.get? .PC = some (address base (if ¬active then 262 else 18)) at next
+  by_cases available : active
+  · rw [if_neg (not_not_intro available)] at next
+    have qConn : q.regs.get? .x11 = some conn :=
+      (regs _ (by decide) (by decide) (by decide) (by decide)).trans connReg
+    obtain ⟨t, rest, lastFrame, controlPC, mem, lastRegs⟩ :=
+      gate_application_flags platform retained next qConn readKeys
+    change t.regs.get? .PC = some (address base (if ¬valid then 262 else 32)) at controlPC
+    refine ⟨7, t, ran.append rest, by decide, lastFrame, ?_, mem.trans same, ?_⟩
+    · by_cases usable : valid <;> simpa [available, usable] using controlPC
+    · intro reg hp hn h5 h6
+      exact (lastRegs reg hp hn h5 h6).trans (regs reg hp hn h5 h6)
+  · exact ⟨3, q, ran, by decide, retained, by simpa [available] using next, same, regs⟩
+
+/-- The common prefix recognizes queued connection control frames by testing
+the encoded send mask and the retire-connection-ID sentinel. -/
+theorem control_gate {mapping : LinuxMapping} {footprint : Nat → Prop}
+    {base conn : Address} {entry s : RAMMachine}
+    (platform : PrefixPlatform mapping footprint base entry) (frame : BodyFrame footprint entry s)
+    (pc : s.regs.get? .PC = some (address base 32))
+    (connReg : s.regs.get? .x11 = some conn)
+    (readFlags : ∀ m, BodyFrame footprint entry m → ReadGrant mapping m (conn + 72) 8)
+    (readRetire : ∀ m, BodyFrame footprint entry m → ReadGrant mapping m (conn + 224) 8) :
+    let pending := mappedBytes mapping (conn + 72) 8 &&& 0x61c0 ≠ 0 ∨
+      mappedBytes mapping (conn + 224) 8 ≠ -1
+    ∃ count t, ExactSteps count s t ∧ count ≤ 8 ∧ BodyFrame footprint entry t ∧
+      t.regs.get? .PC = some (address base (if pending then 252 else 60)) ∧
+      t.mem = s.mem ∧
+      (∀ reg : Register, reg ≠ .PC → reg ≠ .nextPC → reg ≠ .x5 → reg ≠ .x6 → reg ≠ .x14 →
+        t.regs.get? reg = s.regs.get? reg) := by
+  intro pending
+  let flags := mappedBytes mapping (conn + 72) 8
+  let masked := flags &&& 0x61c0
+  have flagsAt : BodyFrame footprint entry (staged base s 32) :=
+    bodyFrame_trans frame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  have flagsEffect : (executeSite (instructionAt 32)).run (staged base s 32) =
+      .ok (.Retire_Success ()) (put (staged base s 32) .x5 flags) := by
+    change (execute_LOAD 72 (r 11) (r 5) false 8).run (staged base s 32) = _
+    have grant : ReadGrant mapping (staged base s 32) (conn + sign_extend (m := 64) (72#12)) 8 :=
+      readFlags _ flagsAt
+    exact load_word_effect (imm := 72#12) (stage_read11 connReg) grant rfl
+  obtain ⟨readRan, readFrame, readPC⟩ := prefixLinear platform frame (by decide) pc
+    .x5 flags (by simp [ScratchRegister]) (by decide) flagsEffect
+  let u := linearWrite base s 32 .x5 flags
+  have upperEffect : (executeSite (instructionAt 36)).run (staged base u 36) =
+      .ok (.Retire_Success ()) (put (staged base u 36) .x6 0x6000) := rfl
+  obtain ⟨upperRan, upperFrame, upperPC⟩ := prefixLinear platform readFrame (off := 36)
+    (by decide) readPC .x6 0x6000 (by simp [ScratchRegister]) (by decide) upperEffect
+  let v := linearWrite base u 36 .x6 0x6000
+  have addEffect : (executeSite (instructionAt 38)).run (staged base v 38) =
+      .ok (.Retire_Success ()) (put (staged base v 38) .x6 0x61c0) := by
+    change (execute_ITYPE 448 (r 6) (r 6) .ADDI).run (staged base v 38) = _
+    exact addi_effect 448 (r 6) (r 6) 0x6000
+      (stage_read6 (linearWrite_value _ _ _ _ _ (by decide))) rfl
+  obtain ⟨addRan, addFrame, addPC⟩ := prefixLinear platform upperFrame (off := 38)
+    (by decide) upperPC .x6 0x61c0 (by simp [ScratchRegister]) (by decide) addEffect
+  let w := linearWrite base v 38 .x6 0x61c0
+  have maskEffect : (executeSite (instructionAt 42)).run (staged base w 42) =
+      .ok (.Retire_Success ()) (put (staged base w 42) .x5 masked) := by
+    change (execute_RTYPE (r 6) (r 5) (r 5) .AND).run (staged base w 42) = _
+    have data : w.regs.get? .x5 = some flags :=
+      (linearWrite_reg _ _ _ _ _ _ (by decide) (by decide) (by decide)).trans
+        ((linearWrite_reg _ _ _ _ _ _ (by decide) (by decide) (by decide)).trans
+          (linearWrite_value _ _ _ _ _ (by decide)))
+    exact and_effect _ _ _ flags 0x61c0 (stage_read5 data)
+      (stage_read6 (linearWrite_value _ _ _ _ _ (by decide))) rfl
+  obtain ⟨maskRan, maskFrame, maskPC⟩ := prefixLinear platform addFrame (off := 42) (by decide) addPC
+    .x5 masked (by simp [ScratchRegister]) (by decide) maskEffect
+  let x := linearWrite base w 42 .x5 masked
+  let take := masked != 0
+  obtain ⟨branchRan, branchFrame, branchPC⟩ :=
+    prefixBranch platform maskFrame (off := 46) (target := 252) (by decide) (by decide) maskPC
+      206 (r 5) (r 0) masked 0 .BNE take rfl (Or.inr (Or.inr (Or.inr rfl)))
+      (by decide) (stage_read5 (linearWrite_value _ _ _ _ _ (by decide))) rfl rfl
+  let q := routed base x 46 252 take
+  have scannedFlags := (((readRan.append upperRan).append addRan).append maskRan).append branchRan
+  have qMem : q.mem = s.mem := routed_mem _ _ _ _ _
+  have qReg (reg : Register) (hp : reg ≠ .PC) (hn : reg ≠ .nextPC) (h5 : reg ≠ .x5)
+      (h6 : reg ≠ .x6) : q.regs.get? reg = s.regs.get? reg :=
+    (routed_reg _ _ _ _ _ _ hp hn).trans ((linearWrite_reg _ _ _ _ _ _ hp hn h5).trans
+      ((linearWrite_reg _ _ _ _ _ _ hp hn h6).trans
+        ((linearWrite_reg _ _ _ _ _ _ hp hn h6).trans (linearWrite_reg _ _ _ _ _ _ hp hn h5))))
+  by_cases hasFlags : masked ≠ 0
+  · have eqTake : take = true := bne_iff_ne.mpr hasFlags
+    have decision : pending := Or.inl hasFlags
+    exact ⟨5, q, scannedFlags, by decide, branchFrame,
+      by simpa only [q, eqTake, if_pos decision, if_true] using branchPC, qMem,
+      fun reg hp hn h5 h6 _ => qReg reg hp hn h5 h6⟩
+  have eqTake : take = false := bne_eq_false_iff_eq.mpr (Classical.not_not.mp hasFlags)
+  have atRetire : q.regs.get? .PC = some (address base 50) := by
+    simpa only [q, eqTake, Bool.false_eq_true, if_false] using branchPC
+  have retireAt : BodyFrame footprint entry (staged base q 50) :=
+    bodyFrame_trans branchFrame (bodyFrame_put _ _ _ _ (by simp [ScratchRegister]))
+  let retire := mappedBytes mapping (conn + 224) 8
+  have retireEffect : (executeSite (instructionAt 50)).run (staged base q 50) =
+      .ok (.Retire_Success ()) (put (staged base q 50) .x5 retire) := by
+    change (execute_LOAD 224 (r 11) (r 5) false 8).run (staged base q 50) = _
+    have grant : ReadGrant mapping (staged base q 50) (conn + sign_extend (m := 64) (224#12)) 8 :=
+      readRetire _ retireAt
+    have ptr := (qReg .x11 (by decide) (by decide) (by decide) (by decide)).trans connReg
+    exact load_word_effect (imm := 224#12) (stage_read11 ptr) grant rfl
+  obtain ⟨retireRan, retireFrame, retirePC⟩ := prefixLinear platform branchFrame (by decide) atRetire
+    .x5 retire (by simp [ScratchRegister]) (by decide) retireEffect
+  let y := linearWrite base q 50 .x5 retire
+  have sentinelEffect : (executeSite (instructionAt 54)).run (staged base y 54) =
+      .ok (.Retire_Success ()) (put (staged base y 54) .x14 (-1)) := rfl
+  obtain ⟨sentinelRan, sentinelFrame, sentinelPC⟩ := prefixLinear platform retireFrame
+    (off := 54) (by decide) retirePC .x14 (-1) (by simp [ScratchRegister]) (by decide) sentinelEffect
+  let z := linearWrite base y 54 .x14 (-1)
+  have lhs : z.regs.get? .x5 = some retire :=
+    (linearWrite_reg _ _ _ _ _ _ (by decide) (by decide) (by decide)).trans
+      (linearWrite_value _ _ _ _ _ (by decide))
+  let takeRetire := retire != -1
+  obtain ⟨lastRan, lastFrame, lastPC⟩ :=
+    prefixBranch platform sentinelFrame (off := 56) (target := 252) (by decide) (by decide) sentinelPC
+      196 (r 5) (r 14) retire (-1) .BNE takeRetire rfl (Or.inr (Or.inr (Or.inr rfl)))
+      (by decide) (stage_read5 lhs) (stage_read14 (linearWrite_value _ _ _ _ _ (by decide))) rfl
+  refine ⟨8, _, ((scannedFlags.append retireRan).append sentinelRan).append lastRan, by decide,
+    lastFrame, ?_, (routed_mem _ _ _ _ _).trans qMem, ?_⟩
+  · have decision : pending ↔ retire ≠ -1 := or_iff_right hasFlags
+    by_cases h : retire ≠ -1
+    · have took : takeRetire = true := bne_iff_ne.mpr h
+      simpa only [took, if_pos (decision.mpr h), if_true] using lastPC
+    · have skipped : takeRetire = false := bne_eq_false_iff_eq.mpr (Classical.not_not.mp h)
+      have noPending : ¬pending := fun p => h (decision.mp p)
+      simpa only [skipped, if_neg noPending, Bool.false_eq_true, if_false] using lastPC
+  · intro reg hp hn h5 h6 h14
+    exact (routed_reg _ _ _ _ _ _ hp hn).trans ((linearWrite_reg _ _ _ _ _ _ hp hn h14).trans
+      ((linearWrite_reg _ _ _ _ _ _ hp hn h5).trans (qReg reg hp hn h5 h6)))
+
 end Quic.AppPending.RISCV64
 
 #print axioms Quic.AppPending.RISCV64.enter_arguments
 #print axioms Quic.AppPending.RISCV64.select_mode
+#print axioms Quic.AppPending.RISCV64.strict_gate
+#print axioms Quic.AppPending.RISCV64.control_gate
