@@ -185,7 +185,7 @@ inductive ExactSteps (base : Val) : Nat → Cpu → Cpu → Prop where
       (running : s.ms = none) (fetched : fetch base s = some i)
       (tail : ExactSteps base n (step i s) t) : ExactSteps base (n + 1) s t
 
-private theorem write_outside (m : Mem) (base addr value : Val) (n : Nat)
+theorem write_outside (m : Mem) (base addr value : Val) (n : Nat)
     (outside : ∀ i < n, addr ≠ base + BitVec.ofNat 64 i) :
     (m.writeN base value n).read addr = m.read addr := by
   induction n generalizing m base value with

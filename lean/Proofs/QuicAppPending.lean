@@ -68,7 +68,7 @@ theorem key_gate_agrees (c : Connection) :
   generalize c.keys.getLsbD 2 = discarded
   cases active <;> cases tx <;> cases discarded <;> rfl
 
-private theorem stream_agrees (mode : Word) (c : Connection) (s : Stream) :
+theorem stream_agrees (mode : Word) (c : Connection) (s : Stream) :
     streamDecision mode c s = if mode == 0 then piggyback s else ready c s := by
   simp only [streamDecision, finMask, piggyback, ready, streamControl, retransmit,
     finWanted, newBytes, flag, bne, BitVec.setWidth_eq_extractLsb' (by decide : 8 ≤ 64)]

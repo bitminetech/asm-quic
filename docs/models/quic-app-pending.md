@@ -80,16 +80,17 @@ and an upper bound of 29 instructions per slot plus 28 fixed instructions.
 The byte bridge proves read and write agreement for arbitrary words. The
 independent reference includes a regression with nonzero low and high bytes.
 
-The [x86-64 proof](../../lean/Proofs/QuicAppPendingX86_64Decode.lean) checks
-the linked instruction decoding and both fetched store-and-return paths.
-The [x86-64 entry lemmas](../../lean/Proofs/QuicAppPendingX86_64Execution.lean)
-check argument loads, mode selection, the strict connection gate,
-connection-control branches, and stream-table setup.
+The [x86-64 fetched invocation proof](../../lean/Proofs/QuicAppPendingX86_64Run.lean)
+checks both modes from entry through return for every finite stream chain.
+It proves the reference byte outcome and zero status, consumes the original
+stack return word, and preserves the other non-scratch general-purpose
+registers. The bound is 30 instructions per slot plus 22 fixed instructions.
+The byte bridge proves read and write agreement for arbitrary words.
 The [RV64 decoder and retirement lemmas](../../lean/Proofs/QuicAppPendingRISCV64Decode.lean)
 connect linked instructions to Sail fetch through current guest mappings.
 
 [The replay script](../../tests/verification/replay_app_pending.sh) rebuilds
 the requirements from the corrected independent seal, compares all seven
 linked leaf images to the Lean bytes, and runs fresh kernel checks.
-Full baseline equality still requires the paired observations and ABI
-contract, as well as the remaining x86-64 and RV64 body proofs.
+Full baseline equality still requires paired observations, explicit memory
+bounds and frame conditions, and the remaining RV64 body proofs.

@@ -57,8 +57,11 @@ lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Decode.ol
   lean/Proofs/QuicAppPendingX86_64Decode.lean
 lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Execution.olean" \
   lean/Proofs/QuicAppPendingX86_64Execution.lean
+lean -DwarningAsError=true -o "$work/oleans/Proofs/QuicAppPendingX86_64Run.olean" \
+  lean/Proofs/QuicAppPendingX86_64Run.lean
 leanchecker --fresh Proofs.QuicAppPendingX86_64Decode
 leanchecker --fresh Proofs.QuicAppPendingX86_64Execution
+leanchecker --fresh Proofs.QuicAppPendingX86_64Run
 export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
 cd "$candidate/lean"
 for module in Models/RISCV64LinuxRAM Proofs/RISCV64LinuxRAM Proofs/QuicAppPendingRISCV64Decode; do

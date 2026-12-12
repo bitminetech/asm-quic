@@ -6,7 +6,7 @@ open X86
 
 set_option linter.unusedSimpArgs false
 
-private def readWord (s : Cpu) (r : GPR) (off : Val) : Val :=
+def readWord (s : Cpu) (r : GPR) (off : Val) : Val :=
   s.mem.readSize .q (s.regs.get r + off)
 
 private theorem step_load (s : Cpu) (live : s.ms = none) (dst src : GPR) (displacement : Val)
