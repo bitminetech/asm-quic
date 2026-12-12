@@ -32,65 +32,65 @@ LOCAL_FUNCTION quic_layout
     bne     t0, t1, 8f
 1:  ld      t0, QUIC_CFG_CONNS(a0)
     beqz    t0, 8f
-    li      t4, 65536
-    bgeu    t0, t4, 8f
+    li      a7, 65536
+    bgeu    t0, a7, 8f
     ld      t1, QUIC_CFG_STREAMS(a0)
     beqz    t1, 8f
-    li      t4, (1 << 20)
-    bltu    t4, t1, 8f
+    li      a7, (1 << 20)
+    bltu    a7, t1, 8f
     ld      t2, QUIC_CFG_HEAP(a0)
-    li      t4, (1 << 16)
-    bltu    t2, t4, 8f
-    li      t4, 1
-    slli    t4, t4, 40
-    bltu    t4, t2, 8f
-    addi    t3, t2, -1
-    and     t3, t2, t3
-    bnez    t3, 8f                          # a power of two
-    ld      t3, QUIC_CFG_IDLE(a0)
-    li      t4, 1
-    slli    t4, t4, 40
-    bgeu    t3, t4, 8f
-    ld      t3, QUIC_CFG_HANDSHAKE(a0)
-    beqz    t3, 8f
-    bgeu    t3, t4, 8f
-    ld      t3, QUIC_CFG_KEEP_ALIVE(a0)
-    bgeu    t3, t4, 8f
-    li      t4, 1
-    slli    t4, t4, 60
-    ld      t3, QUIC_CFG_MAX_DATA(a0)
-    bgeu    t3, t4, 8f
-    ld      t3, QUIC_CFG_STREAM_DATA(a0)
-    bgeu    t3, t4, 8f
-    ld      t3, QUIC_CFG_MAX_STREAMS(a0)
-    bgeu    t3, t4, 8f
-    ld      t3, QUIC_CFG_STREAM_QUEUE(a0)
-    beqz    t3, 8f
-    ld      t3, QUIC_CFG_FLAGS(a0)
-    li      t4, QUIC_CFG_ACCEPT
-    bltu    t4, t3, 8f
-    ld      t3, QUIC_CFG_KEY_UPDATE(a0)
-    li      t4, (1 << 23)
-    bgeu    t3, t4, 8f
-    ld      t3, QUIC_CFG_SENT(a0)
-    li      t4, 16
-    bltu    t3, t4, 8f
-    li      t4, 65536
-    bltu    t4, t3, 8f
+    li      a7, (1 << 16)
+    bltu    t2, a7, 8f
+    li      a7, 1
+    slli    a7, a7, 40
+    bltu    a7, t2, 8f
+    addi    a6, t2, -1
+    and     a6, t2, a6
+    bnez    a6, 8f                          # a power of two
+    ld      a6, QUIC_CFG_IDLE(a0)
+    li      a7, 1
+    slli    a7, a7, 40
+    bgeu    a6, a7, 8f
+    ld      a6, QUIC_CFG_HANDSHAKE(a0)
+    beqz    a6, 8f
+    bgeu    a6, a7, 8f
+    ld      a6, QUIC_CFG_KEEP_ALIVE(a0)
+    bgeu    a6, a7, 8f
+    li      a7, 1
+    slli    a7, a7, 60
+    ld      a6, QUIC_CFG_MAX_DATA(a0)
+    bgeu    a6, a7, 8f
+    ld      a6, QUIC_CFG_STREAM_DATA(a0)
+    bgeu    a6, a7, 8f
+    ld      a6, QUIC_CFG_MAX_STREAMS(a0)
+    bgeu    a6, a7, 8f
+    ld      a6, QUIC_CFG_STREAM_QUEUE(a0)
+    beqz    a6, 8f
+    ld      a6, QUIC_CFG_FLAGS(a0)
+    li      a7, QUIC_CFG_ACCEPT
+    bltu    a7, a6, 8f
+    ld      a6, QUIC_CFG_KEY_UPDATE(a0)
+    li      a7, (1 << 23)
+    bgeu    a6, a7, 8f
+    ld      a6, QUIC_CFG_SENT(a0)
+    li      a7, 16
+    bltu    a6, a7, 8f
+    li      a7, 65536
+    bltu    a7, a6, 8f
     mv      a3, a2
-    li      t4, C_SIZE
-    mul     a1, t0, t4
-    li      t4, ST_FIXED
-    add     a1, a1, t4                      # the stream table
-    li      t4, S_SIZE
-    mul     a2, t1, t4
+    li      a7, C_SIZE
+    mul     a1, t0, a7
+    li      a7, ST_FIXED
+    add     a1, a1, a7                      # the stream table
+    li      a7, S_SIZE
+    mul     a2, t1, a7
     add     a2, a2, a1
     addi    a2, a2, 63
     andi    a2, a2, -64                     # the heap
     add     a0, a2, t2
     sd      a0, QUIC_LAYOUT_STATE_SIZE(a3)
-    li      t4, ST_FIXED
-    sd      t4, QUIC_LAYOUT_CONNECTION_OFFSET(a3)
+    li      a7, ST_FIXED
+    sd      a7, QUIC_LAYOUT_CONNECTION_OFFSET(a3)
     sd      a1, QUIC_LAYOUT_STREAM_OFFSET(a3)
     sd      a2, QUIC_LAYOUT_HEAP_OFFSET(a3)
     li      a0, QUIC_OK
