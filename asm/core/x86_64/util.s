@@ -367,34 +367,35 @@ LOCAL_FUNCTION quic_handle
 END_FUNCTION quic_handle
 
 /*
- * quic_alloc_slot(table field, count field, stride) -> a free slot, zeroed
- * after its generation, with the generation one higher and the in-use word
- * set to 1; 0 when every slot is in use.
+ * quic_alloc_slot(table, count, stride, offset) -> status.
+ * Select the first free slot and publish its table-relative offset.
  */
 LOCAL_FUNCTION quic_alloc_slot
-    ENTER   ZERO_LOCALS
-    mov     (%r15,%rdi), %rbx
-    add     %r15, %rbx
-    mov     (%r15,%rsi), %rbp
-    mov     %rdx, %r12
-1:  test    %rbp, %rbp
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rsi
+    mov     (%rdx), %rdx
+    mov     %rdi, %r8
+1:  test    %rsi, %rsi
     jz      8f
-    cmpl    $0, 4(%rbx)
+    cmpl    $0, 4(%r8)
     je      2f
-    add     %r12, %rbx
-    dec     %rbp
+    add     %rdx, %r8
+    dec     %rsi
     jmp     1b
-2:  movl    (%rbx), %r13d
-    lea     8(%rbx), %rdi
-    lea     -8(%r12), %rsi
-    ZERO_BYTES 0
-    inc     %r13d
-    movl    %r13d, (%rbx)
-    movl    $1, 4(%rbx)
-    mov     %rbx, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   ZERO_LOCALS
+2:  mov     (%r8), %eax
+    inc     %eax
+    mov     %eax, (%r8)
+    movl    $1, 4(%r8)
+3:  sub     $8, %rdx
+    movq    $0, (%r8,%rdx)
+    cmp     $8, %rdx
+    jne     3b
+    sub     %rdi, %r8
+    mov     %r8, (%rcx)
+    xor     %eax, %eax
+    ret
+8:  mov     $QUIC_BUFFER_TOO_SMALL, %eax
+    ret
 END_FUNCTION quic_alloc_slot
 
 /* Write the connection handle from the state and slot pointers. The

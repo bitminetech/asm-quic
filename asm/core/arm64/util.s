@@ -504,34 +504,35 @@ LOCAL_FUNCTION quic_stream_index
 END_FUNCTION quic_stream_index
 
 /*
- * quic_alloc_slot(table field, count field, stride) -> a free slot, zeroed
- * after its generation, with the generation one higher and the in-use word
- * set to 1; 0 when every slot is in use.
+ * quic_alloc_slot(table, count, stride, offset) -> status.
+ * Select the first free slot and publish its table-relative offset.
  */
 LOCAL_FUNCTION quic_alloc_slot
-    ENTER   ZERO_LOCALS
-    ldr     x19, [x27, x0]
-    add     x19, x27, x19
-    ldr     x20, [x27, x1]
-    mov     x21, x2
-1:  cbz     x20, 8f
-    ldr     w9, [x19, #4]
-    cbz     w9, 2f
-    add     x19, x19, x21
-    sub     x20, x20, #1
+    UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
+    ldr     x2, [x2]
+    mov     x4, x0
+1:  cbz     x1, 8f
+    ldr     w5, [x4, #4]
+    cbz     w5, 2f
+    add     x4, x4, x2
+    sub     x1, x1, #1
     b       1b
-2:  ldr     w22, [x19]
-    add     x0, x19, #8
-    sub     x1, x21, #8
-    ZERO_BYTES 0
-    add     w22, w22, #1
-    str     w22, [x19]
-    mov     w9, #1
-    str     w9, [x19, #4]
-    mov     x0, x19
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   ZERO_LOCALS
+2:  ldr     w5, [x4]
+    add     w5, w5, #1
+    str     w5, [x4]
+    mov     w5, #1
+    str     w5, [x4, #4]
+3:  sub     x2, x2, #8
+    str     xzr, [x4, x2]
+    cmp     x2, #8
+    b.ne    3b
+    sub     x4, x4, x0
+    str     x4, [x3]
+    mov     x0, #QUIC_OK
+    ret
+8:  mov     x0, #QUIC_BUFFER_TOO_SMALL
+    ret
 END_FUNCTION quic_alloc_slot
 
 /* ---------------------------------------------------------------- Variable-length integers */

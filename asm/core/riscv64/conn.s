@@ -19,12 +19,20 @@ LOCAL_FUNCTION quic_conn_new
     mv      s9, a0
     ld      s2, 0(a1)
     mv      s3, a2
-    li      a0, ST_CONN_OFF
-    li      a1, ST_CONN_COUNT
-    li      a2, C_SIZE
+    ld      t0, ST_CONN_OFF(s9)
+    add     s1, s9, t0
+    mv      a0, s1
+    addi    a1, s9, ST_CONN_COUNT
+    li      t0, C_SIZE
+    sd      t0, FL(sp)
+    addi    a2, sp, FL
+    addi    a3, sp, FL + 8
     call    quic_alloc_slot
-    beqz    a0, 9f
-    mv      s1, a0
+    beqz    a0, 10f
+    li      a0, 0
+    j       9f
+10: ld      t0, FL + 8(sp)
+    add     s1, s1, t0
     li      t0, CS_HANDSHAKE
     sd      t0, C_STATE(s1)
     sd      s2, C_ROLE(s1)

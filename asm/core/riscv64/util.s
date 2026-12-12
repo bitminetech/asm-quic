@@ -390,36 +390,39 @@ LOCAL_FUNCTION quic_handle
 END_FUNCTION quic_handle
 
 /*
- * quic_alloc_slot(table field, count field, stride) -> a free slot, zeroed
- * after its generation, with the generation one higher and the in-use word
- * set to 1; 0 when every slot is in use.
+ * quic_alloc_slot(table, count, stride, offset) -> status.
+ * Select the first free slot and publish its table-relative offset.
  */
 LOCAL_FUNCTION quic_alloc_slot
-    ENTER   ZERO_LOCALS
-    add     t0, s9, a0
-    ld      s1, 0(t0)
-    add     s1, s9, s1
-    add     t0, s9, a1
-    ld      s2, 0(t0)
-    mv      s3, a2
-1:  beqz    s2, 8f
-    lwu     t0, 4(s1)
-    beqz    t0, 2f
-    add     s1, s1, s3
-    addi    s2, s2, -1
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      a1, 0(a1)
+    ld      a2, 0(a2)
+    mv      t0, a0
+1:  beqz    a1, 8f
+    lwu     t1, 4(t0)
+    beqz    t1, 2f
+    add     t0, t0, a2
+    addi    a1, a1, -1
     j       1b
-2:  lwu     s4, 0(s1)
-    addi    a0, s1, 8
-    addi    a1, s3, -8
-    ZERO_BYTES 0
-    addiw   s4, s4, 1
-    sw      s4, 0(s1)
-    li      t0, 1
-    sw      t0, 4(s1)
-    mv      a0, s1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   ZERO_LOCALS
+2:  lwu     t1, 0(t0)
+    addiw   t1, t1, 1
+    sw      t1, 0(t0)
+    li      t1, 1
+    sw      t1, 4(t0)
+3:  addi    a2, a2, -8
+    add     t1, t0, a2
+    sd      zero, 0(t1)
+    addi    t1, a2, -8
+    bnez    t1, 3b
+    sub     t0, t0, a0
+    sd      t0, 0(a3)
+    li      a0, QUIC_OK
+    ret
+8:  li      a0, QUIC_BUFFER_TOO_SMALL
+    ret
+    .option pop
 END_FUNCTION quic_alloc_slot
 
 

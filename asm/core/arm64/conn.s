@@ -19,12 +19,20 @@ LOCAL_FUNCTION quic_conn_new
     mov     x27, x0
     ldr     x20, [x1]
     mov     x21, x2
-    mov     x0, #ST_CONN_OFF
-    mov     x1, #ST_CONN_COUNT
-    mov     x2, #C_SIZE
+    ldr     x9, [x27, #ST_CONN_OFF]
+    add     x19, x27, x9
+    mov     x0, x19
+    add     x1, x27, #ST_CONN_COUNT
+    mov     x9, #C_SIZE
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      quic_alloc_slot
-    cbz     x0, 9f
-    mov     x19, x0
+    cbz     x0, 10f
+    mov     x0, #0
+    b       9f
+10: ldr     x9, [sp, #104]
+    add     x19, x19, x9
     mov     x9, #CS_HANDSHAKE
     str     x9, [x19, #C_STATE]
     str     x20, [x19, #C_ROLE]

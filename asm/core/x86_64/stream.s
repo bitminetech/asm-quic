@@ -20,13 +20,19 @@ LOCAL_FUNCTION quic_stream_new
     ENTER   CONN_PTR_LOCALS
     mov     %rdi, %rbp
     mov     %rsi, %r12
-    mov     $ST_STREAM_OFF, %edi
-    mov     $ST_STREAM_COUNT, %esi
-    mov     $S_SIZE, %edx
+    mov     ST_STREAM_OFF(%r15), %r13
+    add     %r15, %r13
+    mov     %r13, %rdi
+    lea     ST_STREAM_COUNT(%r15), %rsi
+    movq    $S_SIZE, 32(%rsp)
+    lea     32(%rsp), %rdx
+    lea     40(%rsp), %rcx
     call    quic_alloc_slot
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %r13
+    test    %eax, %eax
+    jz      10f
+    xor     %eax, %eax
+    jmp     9f
+10: add     40(%rsp), %r13
     mov     %rbx, %rax
     sub     %r15, %rax
     mov     %rax, 32(%rsp)

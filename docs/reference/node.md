@@ -1617,42 +1617,66 @@ the return address and zero stack bytes on ARM64 and RISC-V.
 
 ## Function `quic_alloc_slot`
 
-Takes a free slot.
+Takes the first free connection or stream slot.
 
 ### Signature
 
 ```
-quic_alloc_slot(table, count, stride) -> slot
+quic_alloc_slot(table, count, stride, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `table` | input | u64: the state field of the table offset |
-| `count` | input | u64: the state field of the slot count |
-| `stride` | input | u64: bytes of a slot |
+| `table` | state | aligned slot array of `count × stride` bytes |
+| `count` | input | u64 slot count |
+| `stride` | input | u64 slot size |
+| `offset` | output | u64 byte offset from the table base |
+
+### Returns
+
+- `QUIC_OK`: allocated a slot.
+- `QUIC_BUFFER_TOO_SMALL`: all slots are occupied or the table is empty.
+
+### Caller must
+
+- Supply an exclusively borrowed table with a valid accessible extent and use stride 2520 for connection slots or 352 for stream slots.
+- Supply aligned input and output words and keep both writable arguments disjoint from each other, the inputs, code and the callee stack.
+- Keep memory and executable mappings stable for the call.
 
 ### Function does
 
-- Zeroes the slot after its generation, makes the generation one higher and marks it in use.
-- Returns 0 when every slot is in use.
+- Treats any nonzero 32-bit word at slot offset 4 as occupied.
+- In the first free slot, increments the 32-bit generation at offset 0 modulo 2³², writes 1 to the in-use word and zeroes every byte after it.
+- Writes the selected slot's table-relative byte offset, including zero for the first slot.
+- Preserves the entire table and output on failure.
 
 ### Function never
 
+- Reads occupied slot bodies or writes any occupied slot.
+- Branches on the generation or body bytes or uses them to select memory addresses.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Reads at most `count` in-use words and clears at most `stride - 8` bytes.
+- Stack of its own: 8 bytes on x86-64 for the return address, zero on ARM64 and RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_alloc_slot`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `table`, `count`, `stride`.
+- Convention: the core ABI for each ISA.
+- Argument order: `table`, `count`, `stride`, `offset`.
+
+### Reference
+
+- [Lean slot allocation reference](../../lean/Reference/QuicAllocSlot.lean).
+
+### Test vectors
+
+- [Runtime fixture](../../tests/runner/alloc_slot.c) derives expected results from the pinned slot layout and the first-free selection rule. It covers both layouts, all free-slot patterns through six slots and six generation patterns.
 
 ## Function `quic_vlen`
 

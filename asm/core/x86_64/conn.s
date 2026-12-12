@@ -19,13 +19,19 @@ LOCAL_FUNCTION quic_conn_new
     mov     %rdi, %r15
     mov     (%rsi), %rbp
     mov     %rdx, %r12
-    mov     $ST_CONN_OFF, %edi
-    mov     $ST_CONN_COUNT, %esi
-    mov     $C_SIZE, %edx
+    mov     ST_CONN_OFF(%r15), %rbx
+    add     %r15, %rbx
+    mov     %rbx, %rdi
+    lea     ST_CONN_COUNT(%r15), %rsi
+    movq    $C_SIZE, 32(%rsp)
+    lea     32(%rsp), %rdx
+    lea     40(%rsp), %rcx
     call    quic_alloc_slot
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbx
+    test    %eax, %eax
+    jz      10f
+    xor     %eax, %eax
+    jmp     9f
+10: add     40(%rsp), %rbx
     movq    $CS_HANDSHAKE, C_STATE(%rbx)
     mov     %rbp, C_ROLE(%rbx)
     mov     $NONE, %rax

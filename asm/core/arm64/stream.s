@@ -19,12 +19,20 @@ LOCAL_FUNCTION quic_stream_new
     ENTER   CONN_PTR_LOCALS
     mov     x20, x0
     mov     x21, x1
-    mov     x0, #ST_STREAM_OFF
-    mov     x1, #ST_STREAM_COUNT
-    mov     x2, #S_SIZE
+    ldr     x9, [x27, #ST_STREAM_OFF]
+    add     x22, x27, x9
+    mov     x0, x22
+    add     x1, x27, #ST_STREAM_COUNT
+    mov     x9, #S_SIZE
+    str     x9, [sp, #96]
+    add     x2, sp, #96
+    add     x3, sp, #104
     bl      quic_alloc_slot
-    cbz     x0, 9f
-    mov     x22, x0
+    cbz     x0, 10f
+    mov     x0, #0
+    b       9f
+10: ldr     x9, [sp, #104]
+    add     x22, x22, x9
     sub     x9, x19, x27
     str     x9, [sp, #96]
     add     x0, x27, #ST_CONN_OFF
