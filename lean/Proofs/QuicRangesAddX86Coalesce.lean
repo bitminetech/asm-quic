@@ -245,4 +245,103 @@ theorem overlap_next (base cont : Val) (s : Cpu)
   exact ⟨t, _, .next step119 (.next step123 (.next step126 (.next step130
     (.next step134 (.next step136 (.nil _)))))), rfl, rfl, live136, mem136, rfl⟩
 
+def extendStop (mem : Mem) : Nat → Val → Val → Val
+  | 0, _, value => value
+  | n + 1, ptr, value =>
+    extendStop mem n (ptr + 16) (upper (mem.readSize .q (ptr + 8)) value)
+
+private theorem ptr_next (p : Val) (i : Nat) :
+    p + 16 + BitVec.ofNat 64 (16 * i) = p + BitVec.ofNat 64 (16 * (i + 1)) := by
+  rw [BitVec.add_assoc]
+  change p + (BitVec.ofNat 64 16 + BitVec.ofNat 64 (16*i)) = _
+  rw [← BitVec.ofNat_add, Nat.mul_succ, Nat.add_comm 16]
+
+theorem upper_bound (a b : Val) : b.toNat ≤ (upper a b).toNat := by
+  unfold upper
+  split <;> omega
+
+/-- Fetched coalescing advances over each further touching row and accumulates its endpoint. -/
+theorem overlap_prefix (base cont : Val) (s : Cpu) (n : Nat)
+    (loaded : HasImage base s.mem) (pc : s.rip = address base 109) (live : s.ms = none)
+    (apart : ∀ off < 298, address base off ≠ cont)
+    (canon : ∀ off ∈ offsets, canonical (address base off) = true)
+    (count : n ≤ s.regs.rax.toNat) (countBound : s.regs.rax.toNat ≤ 6)
+    (active : ∀ i < n, s.regs.r9 + BitVec.ofNat 64 (16*i) ≠ s.regs.r8)
+    (inside : ∀ i < n, (s.mem.readSize .q (s.regs.r9 + BitVec.ofNat 64 (16*i))).toNat ≤
+      s.regs.rdx.toNat) :
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 10 * n ∧
+      t.rip = address base 109 ∧ t.ms = none ∧ t.mem = s.mem ∧
+      t.regs = {s.regs with
+        rdx := extendStop s.mem n s.regs.r9 s.regs.rdx
+        rax := s.regs.rax - BitVec.ofNat 64 n
+        r9 := s.regs.r9 + BitVec.ofNat 64 (16*n)
+        r11 := t.regs.r11} := by
+  have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
+      ∀ off ∈ xs, address base off ≠ cont :=
+    fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
+  induction n generalizing s with
+  | zero =>
+    refine ⟨s, [], .nil _, by decide, pc, live, rfl, ?_⟩
+    change s.regs = {s.regs with
+      rdx := s.regs.rdx
+      rax := s.regs.rax - 0#64
+      r9 := s.regs.r9 + 0#64
+      r11 := s.regs.r11}
+    simp
+  | succ n ih =>
+    obtain ⟨u, firstTest, tests, testLen, uPc, uLive, uMem, uRegs⟩ :=
+      overlap_dispatch base cont s loaded pc live (bound _ (by decide +kernel))
+        (canon 227 (by decide +kernel))
+    have h0 : s.regs.r9 ≠ s.regs.r8 := by
+      have h := active 0 (by omega)
+      change s.regs.r9 + 0#64 ≠ s.regs.r8 at h
+      simpa using h
+    have h1 : ¬ s.regs.rdx.toNat < (s.mem.readSize .q s.regs.r9).toNat := by
+      have h := inside 0 (by omega)
+      change (s.mem.readSize .q (s.regs.r9 + 0#64)).toNat ≤ s.regs.rdx.toNat at h
+      rw [BitVec.add_zero] at h
+      exact Nat.not_lt_of_ge h
+    rw [if_neg (fun h => h.elim h0 h1)] at uPc
+    obtain ⟨v, extended, step, stepLen, vPc, vLive, vMem, vRegs⟩ :=
+      overlap_next base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
+        (canon 109 (by decide +kernel)) (by rw [uRegs]; omega) (by rwa [uRegs])
+    have vMem' := vMem.trans uMem
+    have vRegs' : v.regs = {s.regs with
+        rdx := upper (s.mem.readSize .q (s.regs.r9 + 8)) s.regs.rdx
+        rax := s.regs.rax - 1
+        r9 := s.regs.r9 + 16
+        r11 := s.mem.readSize .q (s.regs.r9 + 8)} := by rw [vRegs, uRegs, uMem]
+    have vCount : v.regs.rax.toNat = s.regs.rax.toNat - 1 := by
+      rw [vRegs']
+      change (s.regs.rax - 1#64).toNat = _
+      rw [BitVec.toNat_sub]
+      change (18446744073709551615 + s.regs.rax.toNat) % 18446744073709551616 = s.regs.rax.toNat - 1
+      omega
+    have vBound : v.regs.rax.toNat ≤ 6 := by omega
+    have vn : n ≤ v.regs.rax.toNat := by omega
+    have activeTail (i : Nat) (hi : i < n) :
+        v.regs.r9 + BitVec.ofNat 64 (16*i) ≠ v.regs.r8 := by
+      rw [vRegs']
+      change s.regs.r9 + 16 + BitVec.ofNat 64 (16*i) ≠ s.regs.r8
+      rw [ptr_next]
+      exact active (i+1) (by omega)
+    have insideTail (i : Nat) (hi : i < n) :
+        (v.mem.readSize .q (v.regs.r9 + BitVec.ofNat 64 (16*i))).toNat ≤ v.regs.rdx.toNat := by
+      rw [vMem', vRegs']
+      change (s.mem.readSize .q (s.regs.r9 + 16 + BitVec.ofNat 64 (16*i))).toNat ≤
+        (upper (s.mem.readSize .q (s.regs.r9 + 8)) s.regs.rdx).toNat
+      rw [ptr_next]
+      exact Nat.le_trans (inside (i+1) (by omega)) (upper_bound _ _)
+    obtain ⟨t, suffix, tail, tailLen, endPc, endLive, endMem, endRegs⟩ :=
+      ih v (vMem'.symm ▸ loaded) vPc vLive vn vBound activeTail insideTail
+    refine ⟨t, _, chain_join (chain_join tests step) tail, ?_, endPc, endLive, endMem.trans vMem', ?_⟩
+    · simp only [List.length_append]
+      omega
+    · rw [endRegs, vRegs', vMem']
+      rw [show s.regs.rax - 1 - BitVec.ofNat 64 n = s.regs.rax - BitVec.ofNat 64 (n+1) by
+        rw [BitVec.ofNat_add]
+        bv_omega]
+      rw [ptr_next]
+      rfl
+
 end Quic.RangesAdd.X86_64
