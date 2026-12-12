@@ -47,6 +47,26 @@ blob `499f6a022892120ed6e5d1327a9f4550dac9d8b9` from the base tree.
 `leanchecker --fresh` replayed the proof module. The theorem roots depend on
 `propext`, `Quot.sound` and `Classical.choice`.
 
+## x86-64 development baseline
+
+The [registered statements](../../lean/Expected/QuicIdleResetX86_64Baseline.lean)
+and [providers](../../lean/Proofs/QuicIdleResetX86_64Baseline.lean) cover Linux,
+macOS and Windows x86-64. The checked trace composes the fetched caller
+instructions with the uncapped PTO proof at the actual linked target.
+The proof establishes exact reference memory, status zero, return to the
+saved caller PC, restored stack and callee-saved registers, bounded accesses,
+and a trace determined by public inputs. The 110-instruction bound includes
+the optional PTO call.
+
+The independently supplied candidate-free closure is
+`trusted/idle-reset-x86-baseline-edd3f5b/source.tar`, SHA-256
+`d213da562bb617b6fc149051c802c39f97ad16814745188966e2ef7768b1b822`.
+Fresh source replay used Lean 4.29.1 at trust level zero and the trusted x86
+model from `put24-x86-3a1ce9d`. All three exact theorem checks and
+`leanchecker --fresh` passed. The theorem roots depend on `propext`,
+`Quot.sound` and `Classical.choice`. Replay evidence is in
+`quic-idle-reset-agent/x86-idle-fresh.2UqgTT/check`.
+
 ## Linked development runners
 
 The runner source commit was `36f9ad3c834b1f6ca45c659c62b98a2126137dbe`.
@@ -64,9 +84,9 @@ relocation exclusion for the protected bytes.
 | Linux ARM64 | `0x251f00` | `0x251f68` | `0x251f6c` | `0x251be0` | Checked |
 | macOS ARM64 | `0x1000129b0` | `0x100012a18` | `0x100012a1c` | `0x100012690` | Checked |
 | Windows ARM64 | `0x14001bc60` | `0x14001bcc8` | `0x14001bccc` | `0x14001b940` | Checked |
-| Linux x86-64 | `0x241cd0` | `0x241d3f` | `0x241d44` | `0x2419d0` | Pending |
-| macOS x86-64 | `0x1000131d0` | `0x10001323f` | `0x100013244` | `0x100012ed0` | Pending |
-| Windows x86-64 | `0x14001d6a0` | `0x14001d70f` | `0x14001d714` | `0x14001d3a0` | Pending |
+| Linux x86-64 | `0x241cd0` | `0x241d3f` | `0x241d44` | `0x2419d0` | Checked |
+| macOS x86-64 | `0x1000131d0` | `0x10001323f` | `0x100013244` | `0x100012ed0` | Checked |
+| Windows x86-64 | `0x14001d6a0` | `0x14001d70f` | `0x14001d714` | `0x14001d3a0` | Checked |
 | Linux RV64 | `0x56810` | `0x56884` | `0x56888` | `0x56540` | Pending |
 
 The audited immediate callers are `quic_accept`, `quic_packet_in`,
