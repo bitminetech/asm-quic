@@ -562,38 +562,40 @@ LOCAL_FUNCTION quic_cert_spki
 END_FUNCTION quic_cert_spki
 
 /*
- * quic_ext_understood(oid, n) -> 1 when the OID of n bytes is one of the
- * extensions that the x509 parser of go-libp2p handles, so it may be
- * critical: subjectKeyIdentifier, keyUsage, subjectAltName, basicConstraints,
- * authorityKeyIdentifier, extKeyUsage (2.5.29.14, 15, 17, 19, 35, 37). A leaf.
+ * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
+ * critical extension OIDs in the local policy (2.5.29.14, 15, 17, 19, 35,
+ * 37) and returns status 0. n points to the u64 OID extent.
  */
 LOCAL_FUNCTION quic_ext_understood
     UNWIND_END_PROLOGUE
-    li      a2, 3
-    bne     a1, a2, 8f
+    ld      a1, 0(a1)
+    li      t0, 3
+    bne     a1, t0, 8f
     lbu     a3, 0(a0)
-    li      a2, 0x55
-    bne     a3, a2, 8f
+    li      t0, 0x55
+    bne     a3, t0, 8f
     lbu     a3, 1(a0)
-    li      a2, 0x1D
-    bne     a3, a2, 8f
+    li      t0, 0x1D
+    bne     a3, t0, 8f
     lbu     a3, 2(a0)
-    li      a2, 0x25
-    bltu    a2, a3, 8f
+    li      t0, 0x25
+    bltu    t0, a3, 8f
     li      a4, 1
     sll     a4, a4, a3
     li      a5, ((1 << 0x0E) | (1 << 0x0F) | (1 << 0x11) | (1 << 0x13) | (1 << 0x23) | (1 << 0x25))
     and     a4, a4, a5
     snez    a0, a4
-    ret
+    j       9f
 8:  li      a0, 0
+9:  sd      a0, 0(a2)
+    li      a0, 0
     ret
 END_FUNCTION quic_ext_understood
 
 /*
  * quic_cert_exts(p, end) -> 1 when the Extensions content at p is a SEQUENCE
  * of Extension elements with one libp2p extension (X_EXT, X_EXT_END) and no
- * other critical extension that go-libp2p does not understand; else 0.
+ * other critical extension outside the six-OID policy; else 0.
  * s6 the context. s1 the end of the list, s2 the position, s3 the end of one
  * Extension, s4 critical.
  */
@@ -660,12 +662,16 @@ LOCAL_FUNCTION quic_cert_exts
     sd      t0, X_EXT(s6)
     sd      t1, X_EXT_END(s6)
     j       4f
-3:  beqz    s4, 4f                          # a critical extension: one go-libp2p understands
+3:  beqz    s4, 4f                          # a critical extension: check the six-OID policy
     ld      a0, (X_TLV2 + 8)(s6)
     ld      a1, (X_TLV2 + 16)(s6)
     sub     a1, a1, a0
+    sd      a1, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_ext_understood
-    beqz    a0, 8f
+    ld      t0, (FL + 8)(sp)
+    beqz    t0, 8f
 4:  mv      s2, s3
     j       1b
 5:  li      a0, 1

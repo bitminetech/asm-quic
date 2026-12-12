@@ -7,7 +7,7 @@ The libp2p TLS certificate and DER.
 ### Functions
 
 - [`quic_cert_verify`](#function-quic_cert_verify): checks a peer certificate.
-- [`quic_cert_check`](#function-quic_cert_check): runs the checks of the libp2p TLS spec on a certificate.
+- [`quic_cert_check`](#function-quic_cert_check): runs the libp2p TLS certificate checks with the local critical extension policy.
 - [`quic_der_next`](#function-quic_der_next): reads one DER element.
 - [`quic_der_take`](#function-quic_der_take): reads one DER element of a given tag.
 - [`quic_bytes_is`](#function-quic_bytes_is): compares two byte strings.
@@ -119,7 +119,7 @@ quic_cert_check(cert, len, now, info, work) -> status
 - Checks that `now` lies inside the validity period.
 - Checks for a P-256 or Ed25519 key that verifies the signature of the certificate.
 - Checks that no unique ID is present.
-- Checks for exactly one libp2p extension and no other critical extension.
+- Checks for exactly one libp2p extension. Other critical extensions must be among the six OIDs allowed by [the local extension policy](#function-quic_ext_understood).
 - Checks the host key signature of the extension (`quic_host_verify`).
 
 ### Function never
@@ -642,7 +642,7 @@ quic_cert_exts(p, end) -> found
 
 ### Function does
 
-- Returns 1 when the content is a SEQUENCE of Extension elements with one libp2p extension (1.3.6.1.4.1.53594.1.1) and no other critical extension that is not understood, else 0.
+- Returns 1 when the content is a SEQUENCE of Extension elements with one libp2p extension (1.3.6.1.4.1.53594.1.1) and every other critical extension is allowed by [the local extension policy](#function-quic_ext_understood), else 0.
 
 ### Function never
 
@@ -662,28 +662,44 @@ quic_cert_exts(p, end) -> found
 
 ## Function `quic_ext_understood`
 
-Tells whether a critical extension may be present.
+Checks whether the local QUIC policy allows an additional critical extension OID. The certificate scanner handles the libp2p extension separately.
 
 ### Signature
 
 ```
-quic_ext_understood(oid, n) -> understood
+quic_ext_understood(oid, n, understood) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `oid` | input | `n` bytes |
-| `n` | input | u64 |
+| `oid` | input | DER OID content, with an independently accessible extent of `n` bytes |
+| `n` | input | u64 little-endian extent |
+| `understood` | output | u64 little-endian flag |
+
+### Returns
+
+- `QUIC_OK` (0) for every OID and extent permitted at entry.
+
+### Caller must
+
+- Provide an accessible extent of `n` bytes at `oid`, with any byte alignment. Zero length requires no accessible OID bytes.
+- Provide aligned eight-byte buffers for `n` and `understood`.
+- Keep the output disjoint from both input regions, executable code and constants, and the callee's stack. Keep both inputs stable through the call.
 
 ### Function does
 
-- Returns 1 for the extensions that the x509 parser of go-libp2p handles: 2.5.29.14, 15, 17, 19, 35 and 37.
+- Writes 1 exactly for DER content encodings of 2.5.29.14, 2.5.29.15, 2.5.29.17, 2.5.29.19, 2.5.29.35, and 2.5.29.37. Writes 0 for every other byte string.
+- Reads OID bytes only when `n` is 3. The OID, extent and outcome are public certificate data.
 
 ### Function never
 
-- Makes an OS call.
+- Calls any function or OS service, modifies either input, or retains a pointer.
+
+### Effects
+
+- Writes exactly one eight-byte outcome.
 
 ### Limits
 
@@ -694,7 +710,12 @@ quic_ext_understood(oid, n) -> understood
 - Role: L0.
 - Symbol: `quic_ext_understood`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `oid`, `n`.
+- Argument order: pointers to `oid`, `n`, and `understood`.
+
+### Reference
+
+- The [local Lean reference](../../lean/Reference/QuicExtUnderstood.lean) uses the six OIDs specified in the [pinned certificate documentation](https://github.com/bitmine/asm-quic/blob/89462ed7ed5d4d2bf10c235847f53cfa0485e811/docs/reference/certificates.md#function-quic_ext_understood).
+- [ETHLIB's pinned certificate policy](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean#L446-L461) allows only the libp2p OID to be critical. QUIC additionally allows these six OIDs. ETHLIB remains the reference for certificate behavior outside this policy difference.
 
 ## Function `quic_pb_key`
 

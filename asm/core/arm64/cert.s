@@ -576,7 +576,7 @@ END_FUNCTION quic_cert_spki
 /*
  * quic_cert_exts(p, end) -> 1 when the Extensions content at p is a SEQUENCE
  * of Extension elements with one libp2p extension (X_EXT, X_EXT_END) and no
- * other critical extension; else 0. x24 the context.
+ * other critical extension outside the six-OID policy; else 0. x24 the context.
  * x19 the end of the list, x20 the position, x21 the end of one Extension,
  * x22 critical.
  */
@@ -646,12 +646,16 @@ LOCAL_FUNCTION quic_cert_exts
     str     x9, [x24, #X_EXT]
     str     x10, [x24, #X_EXT_END]
     b       4f
-3:  cbz     x22, 4f                         /* a critical extension: one go-libp2p understands */
+3:  cbz     x22, 4f                         /* a critical extension: check the six-OID policy */
     ldr     x0, [x24, #X_TLV2 + 8]
     ldr     x1, [x24, #X_TLV2 + 16]
     sub     x1, x1, x0
+    str     x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      quic_ext_understood
-    cbz     x0, 8f
+    ldr     x9, [sp, #104]
+    cbz     x9, 8f
 4:  mov     x20, x21
     b       1b
 5:  mov     x0, #1
@@ -661,31 +665,33 @@ LOCAL_FUNCTION quic_cert_exts
 END_FUNCTION quic_cert_exts
 
 /*
- * quic_ext_understood(oid, n) -> 1 when the OID of n bytes is one of the
- * extensions that the x509 parser of go-libp2p handles, so it may be
- * critical: subjectKeyIdentifier, keyUsage, subjectAltName, basicConstraints,
- * authorityKeyIdentifier, extKeyUsage (2.5.29.14, 15, 17, 19, 35, 37). A leaf.
+ * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
+ * critical extension OIDs in the local policy (2.5.29.14, 15, 17, 19, 35,
+ * 37) and returns status 0. n points to the u64 OID extent.
  */
 LOCAL_FUNCTION quic_ext_understood
     UNWIND_END_PROLOGUE
+    ldr     x1, [x1]
     cmp     x1, #3
     b.ne    8f
-    ldrb    w2, [x0]
-    cmp     w2, #0x55
+    ldrb    w5, [x0]
+    cmp     w5, #0x55
     b.ne    8f
-    ldrb    w2, [x0, #1]
-    cmp     w2, #0x1D
+    ldrb    w5, [x0, #1]
+    cmp     w5, #0x1D
     b.ne    8f
-    ldrb    w2, [x0, #2]
-    cmp     w2, #0x25
+    ldrb    w5, [x0, #2]
+    cmp     w5, #0x25
     b.hi    8f
     mov     x3, #1
-    lsl     x3, x3, x2
+    lsl     x3, x3, x5
     MOV64   x4, ((1 << 0x0E) | (1 << 0x0F) | (1 << 0x11) | (1 << 0x13) | (1 << 0x23) | (1 << 0x25))
     tst     x3, x4
     cset    x0, ne
-    ret
+    b       9f
 8:  mov     x0, #0
+9:  str     x0, [x2]
+    mov     x0, #0
     ret
 END_FUNCTION quic_ext_understood
 
@@ -962,7 +968,7 @@ END_FUNCTION quic_host_verify
  * info filled; else QUIC_INVALID_CERT. work: CW_SIZE bytes at a multiple of 8.
  * The checks: one Certificate with nothing after it; valid at now; a P-256
  * or Ed25519 key that verifies its own signature; no unique IDs; exactly one
- * libp2p extension and no other critical extension; a host key signature
+ * libp2p extension and only allowed critical OIDs; a host key signature
  * that verifies (quic_host_verify).
  * x19 the certificate, x20 its end, x21 now, x22 info, x23 work, x24 the context.
  */

@@ -598,14 +598,13 @@ LOCAL_FUNCTION quic_cert_spki
 END_FUNCTION quic_cert_spki
 
 /*
- * quic_ext_understood(oid, n) -> 1 when the OID of n bytes is one of the
- * extensions that the x509 parser of go-libp2p handles, so it may be
- * critical: subjectKeyIdentifier, keyUsage, subjectAltName, basicConstraints,
- * authorityKeyIdentifier, extKeyUsage (2.5.29.14, 15, 17, 19, 35, 37). A leaf.
+ * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
+ * critical extension OIDs in the local policy (2.5.29.14, 15, 17, 19, 35,
+ * 37) and returns status 0. n points to the u64 OID extent.
  */
 LOCAL_FUNCTION quic_ext_understood
     UNWIND_END_PROLOGUE
-    cmp     $3, %rsi
+    cmpq    $3, (%rsi)
     jne     8f
     cmpb    $0x55, (%rdi)
     jne     8f
@@ -616,19 +615,21 @@ LOCAL_FUNCTION quic_ext_understood
     ja      8f
     mov     $1, %eax
     shl     %cl, %rax
-    movabs  $((1 << 0x0E) | (1 << 0x0F) | (1 << 0x11) | (1 << 0x13) | (1 << 0x23) | (1 << 0x25)), %rdx
-    and     %rdx, %rax
+    movabs  $((1 << 0x0E) | (1 << 0x0F) | (1 << 0x11) | (1 << 0x13) | (1 << 0x23) | (1 << 0x25)), %r8
+    and     %r8, %rax
     setnz   %al
     movzbl  %al, %eax
-    ret
+    jmp     9f
 8:  xor     %eax, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
     ret
 END_FUNCTION quic_ext_understood
 
 /*
  * quic_cert_exts(p, end) -> 1 when the Extensions content at p is a SEQUENCE
  * of Extension elements with one libp2p extension (X_EXT, X_EXT_END) and no
- * other critical extension that go-libp2p does not understand; else 0.
+ * other critical extension outside the six-OID policy; else 0.
  * r13 the context. rbx the end of the list, rbp the position, X23 the end of
  * one Extension, X24 critical.
  */
@@ -705,14 +706,17 @@ LOCAL_FUNCTION quic_cert_exts
     mov     %rax, X_EXT(%r13)
     mov     %rcx, X_EXT_END(%r13)
     jmp     4f
-3:  cmpq    $0, X24(%rsp)                   /* a critical extension: one go-libp2p understands */
+3:  cmpq    $0, X24(%rsp)                   /* a critical extension: check the six-OID policy */
     je      4f
     mov     (X_TLV2 + 8)(%r13), %rdi
     mov     (X_TLV2 + 16)(%r13), %rsi
     sub     %rdi, %rsi
+    mov     %rsi, X25(%rsp)
+    lea     X25(%rsp), %rsi
+    lea     X26(%rsp), %rdx
     call    quic_ext_understood
-    test    %rax, %rax
-    jz      8f
+    cmpq    $0, X26(%rsp)
+    je      8f
 4:  mov     X23(%rsp), %rbp
     jmp     1b
 5:  mov     $1, %eax
