@@ -37,7 +37,9 @@ theorem registered_execution (os : OS) (load : Load os.profile) (s : Cpu)
       dsimp only
       rw [splice]
       simp
-    exact registered_exact_overlap os load s entered capacity fits ordered hit
+    obtain ⟨t, trace, run, len, _, done, abi, status, bytes⟩ :=
+      registered_exact_overlap os load s entered capacity fits ordered hit
+    exact ⟨t, trace, run, len, done, abi, status, bytes⟩
   | nil =>
     have joined : rows = front ++ tail := by simpa only [List.append_nil] using split
     let index := front.length
@@ -59,7 +61,7 @@ theorem registered_execution (os : OS) (load : Load os.profile) (s : Cpu)
       have h := after r (List.mem_of_getElem? ((List.head?_eq_getElem? (l := tail)).symm.trans hr))
       exact ⟨Nat.not_lt_of_ge valid, h⟩
     by_cases room : count < request.capacity
-    · obtain ⟨t, trace, run, bound, complete, abi, status, bytes⟩ :=
+    · obtain ⟨t, trace, run, bound, complete, abi, status, bytes, _⟩ :=
         registered_insert os load s index entered capacity room ordered indexBound precedes gap
       exact ⟨t, trace, run, Nat.le_trans bound (show 80 ≤ 256 by decide), complete, abi, status, bytes⟩
     have full : count = request.capacity := Nat.le_antisymm fits (Nat.le_of_not_gt room)
@@ -67,7 +69,7 @@ theorem registered_execution (os : OS) (load : Load os.profile) (s : Cpu)
     rcases capacity with loss | ack
     · have fullLoss := full.trans loss
       have indexFits : index ≤ 4 := by rwa [fullLoss] at indexBound
-      obtain ⟨t, trace, run, bound, complete, abi, status, bytes⟩ :=
+      obtain ⟨t, trace, run, bound, _, complete, abi, status, bytes⟩ :=
         registered_full_loss os load s index entered fullLoss loss ordered indexFits precedes gap
       exact ⟨t, trace, run, bound, complete, abi, status, bytes⟩
     · have fullAck := full.trans ack

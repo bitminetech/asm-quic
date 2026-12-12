@@ -7,6 +7,22 @@ open Quic.Put24.Contract (Load)
 open Quic.CrxTouches.Registered (Chain Obs)
 attribute [local irreducible] reference plan
 
+def lossPositionTrace (base : Val) (atEnd : Bool) : List Obs :=
+  [siteObservation base 138 3, siteObservation base 141 2, siteObservation base 174 4,
+    siteObservation base 178 2, siteObservation base 180 3, siteObservation base 183 2] ++
+      if atEnd then [siteObservation base 185 4] else []
+
+def lossWidenTrace (base edge : Val) : List Obs :=
+  [siteObservation base 189 4 [⟨.read, edge-16, 8⟩], siteObservation base 193 3,
+    siteObservation base 196 4, siteObservation base 200 4 [⟨.read, edge-8, 8⟩],
+    siteObservation base 204 3, siteObservation base 207 4, siteObservation base 211 4,
+    siteObservation base 215 3, siteObservation base 218 4, siteObservation base 222 2,
+    siteObservation base 224 3]
+
+def fullLossTrace (l : Layout) (index : Nat) : List Obs :=
+  ((scannedTrace l.code l.list l.request 4 index 4 ++ lossPositionTrace l.code (decide (index=4))) ++
+      lossWidenTrace l.code (l.list+72)) ++ compactFinalTrace l.code l.list l.stack (min index 3) 4 4
+
 set_option maxHeartbeats 2000000 in
 /-- Select the widening path for a full four-slot loss list. -/
 theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
@@ -23,6 +39,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
       (s.mem.readSize .q s.regs.rsi).toNat ≤ (s.mem.readSize .q (a + 8)).toNat ∧
       (s.mem.readSize .q (s.regs.rsi + 8)).toNat < (s.mem.readSize .q a).toNat) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 47 ∧
+      trace = scannedTrace base s.regs.rdi s.regs.rsi 4 n 4 ∧
       t.rip = address base 138 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rax := 4
@@ -41,7 +58,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
   have countFits : (entryCount s).toNat ≤ (s.mem.readSize .q (s.regs.rsi + 16)).toNat := by
     rw [count, capacity]
     exact Nat.le_refl _
-  obtain ⟨w, cursors, setup, wlen, _, wPc, wLive, wMem', wRegs⟩ :=
+  obtain ⟨w, cursors, setup, wlen, wShape, wPc, wLive, wMem', wRegs⟩ :=
     enter_valid base cont s loaded pc live apart canon (Or.inl capacity) countFits order
   have wRegs' : w.regs = {s.regs with
       rax := 4
@@ -85,7 +102,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
         w.regs.rsi.toNat := by
     rw [wMem', wRegs']
     exact earlier i hi
-  obtain ⟨x, scanned, advance, xlen, _, xPc, xLive, xMem, xRegs⟩ :=
+  obtain ⟨x, scanned, advance, xlen, xShape, xPc, xLive, xMem, xRegs⟩ :=
     scan_prefix base cont w n (wMem'.symm ▸ loaded) wPc wLive (bound _ (by decide +kernel))
       (canon 62 (by decide +kernel)) active earlier'
   have xMem' := xMem.trans wMem'
@@ -99,7 +116,7 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
     · right
       rw [xMem', xRegs, wRegs']
       exact (gap (by omega)).1
-  obtain ⟨y, selected, select, ylen, _, yPc, yLive, yMem, yRegs⟩ :=
+  obtain ⟨y, selected, select, ylen, yShape, yPc, yLive, yMem, yRegs⟩ :=
     scan_stop base cont x (xMem'.symm ▸ loaded) (xPc.trans wPc) xLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
   have yMem' := yMem.trans xMem'
@@ -108,21 +125,34 @@ theorem select_full_loss (base cont : Val) (s : Cpu) (n : Nat)
     simp only [List.length_append]
     omega
 
+  have eqEnd : decide (x.regs.rcx = x.regs.r8) = decide (n = 4) := by
+    by_cases h : n = 4
+    · simp [h, atEnd.mpr h]
+    · have ne : x.regs.rcx ≠ x.regs.r8 := fun q => h (atEnd.mp q)
+      simp [h, ne]
+  have headShape : cursors ++ scanned ++ selected =
+      validEntryTrace base s.regs.rdi s.regs.rsi 4 ++ scanPrefixTrace base n (s.regs.rdi+8) ++
+        scanStopTrace base (s.regs.rdi+8+BitVec.ofNat 64 (16*n)) (decide (n=4)) := by
+    rw [wShape, xShape, yShape, capacity, eqEnd, xRegs, wRegs']
   by_cases last : n = 4
   · rw [if_pos (atEnd.mpr last)] at yPc
-    refine ⟨y, _, headRun, by omega, yPc, yLive, yMem', ?_⟩
-    rw [yRegs, xRegs, wRegs']
+    refine ⟨y, _, headRun, by omega, ?_, yPc, yLive, yMem', ?_⟩
+    · rw [headShape]
+      simp [scannedTrace, last]
+    · rw [yRegs, xRegs, wRegs']
   · rw [if_neg (fun equal => last (atEnd.mp equal))] at yPc
-    obtain ⟨z, matched, classify, zlen, _, zPc, zLive, zMem, zRegs⟩ :=
+    obtain ⟨z, matched, classify, zlen, zShape, zPc, zLive, zMem, zRegs⟩ :=
       classify_candidate base cont y (yMem'.symm ▸ loaded) yPc yLive
         (bound _ (by decide +kernel)) (canon 138 (by decide +kernel))
     have disjoint : y.regs.rdx.toNat < (y.mem.readSize .q y.regs.rcx).toNat := by
       rw [yMem', yRegs, xRegs, wRegs']
       exact (gap (by omega)).2
     rw [if_pos disjoint] at zPc
-    refine ⟨z, _, chain_join headRun classify, ?_, zPc, zLive, zMem.trans yMem', ?_⟩
+    refine ⟨z, _, chain_join headRun classify, ?_, ?_, zPc, zLive, zMem.trans yMem', ?_⟩
     · simp only [List.length_append]
       omega
+    · rw [headShape, zShape, yRegs, xRegs, wRegs']
+      simp [scannedTrace, last]
     · have eq := zRegs
       rw [yMem', yRegs, xRegs, wRegs'] at eq
       rw [eq]
@@ -135,6 +165,7 @@ theorem position_full_loss (base cont : Val) (s : Cpu)
     (canon : ∀ off ∈ ([174, 189] : List Nat), canonical (address base off) = true)
     (count : s.regs.rax = 4) (capacity : s.regs.r9 = 4) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 7 ∧
+      trace = lossPositionTrace base (decide (s.regs.rcx = s.regs.r8)) ∧
       t.rip = address base 189 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with rcx := if s.regs.rcx = s.regs.r8 then s.regs.rcx - 16 else s.regs.rcx} := by
   let p141 := {s with
@@ -188,9 +219,10 @@ theorem position_full_loss (base cont : Val) (s : Cpu)
       (by decide +kernel) (by decide +kernel : decode (image.drop 185) = some ⟨.bin .sub .q (.reg .rcx) (.imm 16), 4⟩)
     rw [sub_imm p185 live .rcx 16 4, show p185.rip = address base 185 from rfl, address_next base 185 4] at step185
     refine ⟨_, _, .next step138 (.next step141 (.next step174 (.next step178 (.next step180
-      (.next step183 (.next step185 (.nil _))))))), by change 7 ≤ 7; decide, rfl, live, rfl, ?_⟩
-    rw [if_pos atEnd]
-    rfl
+      (.next step183 (.next step185 (.nil _))))))), by change 7 ≤ 7; decide, ?_, rfl, live, rfl, ?_⟩
+    · simp [lossPositionTrace, atEnd, siteObservation, observe, pc, operandAddress, p141, p174, p178, p180, p183, p185]
+    · rw [if_pos atEnd]
+      rfl
   · have yes : Cc.eval .ne p183.flags = true := by simp [p183, Cc.eval, zf_sub, atEnd]
     have target : p183.rip + BitVec.ofNat 64 2 + 4 = address base 189 := by
       change address base 183 + BitVec.ofNat 64 2 + 4 = _
@@ -198,8 +230,9 @@ theorem position_full_loss (base cont : Val) (s : Cpu)
       exact address_next base 185 4
     rw [branch_taken p183 live .ne 4 2 _ yes target (canon 189 (by decide))] at step183
     refine ⟨_, _, .next step138 (.next step141 (.next step174 (.next step178 (.next step180
-      (.next step183 (.nil _)))))), by change 6 ≤ 7; decide, rfl, live, rfl, ?_⟩
-    rw [if_neg atEnd]
+      (.next step183 (.nil _)))))), by change 6 ≤ 7; decide, ?_, rfl, live, rfl, ?_⟩
+    · simp [lossPositionTrace, atEnd, siteObservation, observe, pc, operandAddress, p141, p174, p178, p180, p183]
+    · rw [if_neg atEnd]
 
 
 private theorem maskQ (x : Val) : x &&& 0xffffffffffffffff#64 = x := BitVec.and_allOnes
@@ -209,7 +242,7 @@ set_option maxRecDepth 4000 in
 theorem widen_full_loss (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 189) (live : s.ms = none)
     (apart : ∀ off ∈ ([189,193,196,200,204,207,211,215,218,222,224] : List Nat), address base off ≠ cont) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 11 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 11 ∧ trace = lossWidenTrace base s.regs.r8 ∧
       t.rip = address base 227 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rsi := lower (s.mem.readSize .q (s.regs.r8-16)) s.regs.rsi
@@ -325,8 +358,9 @@ theorem widen_full_loss (base cont : Val) (s : Cpu)
     (by decide +kernel) (by decide +kernel : decode (image.drop 224) = some ⟨.mov .q (.reg .r9) (.reg .r8), 3⟩)
   rw [eq224] at step224
   change transition base cont p224 _ p227 at step224
-  refine ⟨p227, _, .next step189 (.next step193 (.next step196 (.next step200 (.next step204 (.next step207 (.next step211 (.next step215 (.next step218 (.next step222 (.next step224 (.nil _))))))))))), rfl, rfl, live224, mem222, ?_⟩
-  rfl
+  refine ⟨p227, _, .next step189 (.next step193 (.next step196 (.next step200 (.next step204 (.next step207 (.next step211 (.next step215 (.next step218 (.next step222 (.next step224 (.nil _))))))))))), rfl, ?_, rfl, live224, mem222, rfl⟩
+  simp [lossWidenTrace, siteObservation, observe, pc, operandAddress, Ea.addr, Ea.offset, Regs.get,
+    p193, p196, p200, p204, p207, p211, p215, p218, p222, p224, BitVec.sub_eq_add_neg, Size.bytes]
 
 set_option maxHeartbeats 3500000 in
 /-- Check the whole full-loss branch against the independently specified widened splice. -/
@@ -342,7 +376,7 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : Cpu) (index
     (gap : ∀ r, ((active (memoryBytes s.mem) s.regs.rdi.toNat).drop index).head? = some r →
       ¬ r.stop < (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.start ∧
         (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming.stop < r.start) :
-    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 256 ∧
+    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 256 ∧ trace = fullLossTrace (layout load s) index ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -418,7 +452,7 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : Cpu) (index
     rw [req] at ordered
     exact Nat.le_of_not_gt ordered
 
-  obtain ⟨u, selected, select, headLen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, selected, select, headLen, headShape, uPc, uLive, uMem, uRegs⟩ :=
     select_full_loss l.code l.continuation s index admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical cap count noReverse indexFits beforeIndex disjointGap
   have bound (xs : List Nat) (checked : xs.all (· < 298) = true) :
@@ -429,11 +463,11 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : Cpu) (index
       ∀ off ∈ xs, canonical (address load.actualEntry off) = true :=
     fun off member => admitted.codeCanonical off
       (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨v, positioned, position, posLen, vPc, vLive, vMem, vRegs⟩ :=
+  obtain ⟨v, positioned, position, posLen, posShape, vPc, vLive, vMem, vRegs⟩ :=
     position_full_loss l.code l.continuation u (uMem.symm ▸ admitted.image) uPc uLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) (by rw [uRegs]) (by rw [uRegs])
   have vBytes := vMem.trans uMem
-  obtain ⟨w, widened, widen, wideLen, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, widened, widen, wideLen, wideShape, wPc, wLive, wMem, wRegs⟩ :=
     widen_full_loss l.code l.continuation v (vBytes.symm ▸ admitted.image) vPc vLive (bound _ (by decide +kernel))
   have wBytes := wMem.trans vBytes
   let first := min index 3
@@ -515,7 +549,7 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : Cpu) (index
       simp [incoming, l, layout, req]
     rw [← input]
     simpa only [final, row, splice] using upper_hull incoming final
-  obtain ⟨t, finish, finishRun, finishLen, tPc, tLive, tSp, tStatus, tRegs, tBytes⟩ :=
+  obtain ⟨t, finish, finishRun, finishLen, finishShape, tPc, tLive, tSp, tStatus, tRegs, tBytes⟩ :=
     compact_finalize os load s w first 4 4 loans (wBytes.symm ▸ admitted.image) wPc wLive
       admitted.codeCanonical admitted.continuationCanonical wReturn wStack wList (by decide)
       ⟨firstFits, by decide⟩ wFirst wCursor wEdge (by rw [size]; decide)
@@ -533,10 +567,18 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : Cpu) (index
       (list.take index) (list.drop index) (List.take_append_drop index list).symm earlier gap final lastRow
     rw [firstLen] at referenceEq
     exact referenceEq
-  refine ⟨t, _, chain_join (chain_join (chain_join select position) widen) finishRun, ?_, tPc,
+  refine ⟨t, _, chain_join (chain_join (chain_join select position) widen) finishRun, ?_, ?_, tPc,
     ⟨tPc, by rwa [wStack] at tSp, tLive, ?_⟩, ?_, ?_⟩
   · simp only [List.length_append]
     omega
+  · have isEnd : decide (u.regs.rcx = u.regs.r8) = decide (index=4) := by
+      rw [cursor, edge]
+      by_cases h : index = 4
+      · simp [h]
+      · have ne : ptr index ≠ ptr 4 := fun eq => h (ptrEq eq)
+        simp [h, ne]
+    rw [headShape, posShape, wideShape, isEnd, vEdge, finishShape]
+    rfl
   · intro r hold
     rw [tRegs r hold, wRegs, vRegs, uRegs]
     rcases hold with h | h | h | h | h | h <;> subst r <;> rfl

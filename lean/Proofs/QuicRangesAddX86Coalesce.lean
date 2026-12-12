@@ -6,6 +6,56 @@ open X86 Quic.Baseline Quic.RangesAdd.Registered
 open Quic.Put24.Contract (Load)
 open Quic.CrxTouches.Registered (Chain Obs)
 
+def overlapSetupTrace (base cursor : Val) : List Obs :=
+  [siteObservation base 87 3, siteObservation base 90 4,
+    siteObservation base 94 4 [⟨.read, cursor+8, 8⟩], siteObservation base 98 3,
+    siteObservation base 101 4, siteObservation base 105 4]
+
+def overlapDispatchTrace (base cursor : Val) (exhausted : Bool) : List Obs :=
+  [siteObservation base 109 3, siteObservation base 112 2] ++
+    if exhausted then [] else [siteObservation base 114 3 [⟨.read, cursor, 8⟩], siteObservation base 117 2]
+
+def overlapNextTrace (base cursor : Val) : List Obs :=
+  [siteObservation base 119 4 [⟨.read, cursor+8, 8⟩], siteObservation base 123 3,
+    siteObservation base 126 4, siteObservation base 130 4, siteObservation base 134 2,
+    siteObservation base 136 2]
+
+def overlapPrefixTrace (base : Val) : Nat → Val → List Obs
+  | 0, _ => []
+  | n+1, cursor => (overlapDispatchTrace base cursor false ++ overlapNextTrace base cursor) ++
+    overlapPrefixTrace base n (cursor+16)
+
+def compactTestTrace (base : Val) (done pinned : Bool) : List Obs :=
+  [siteObservation base 236 3, siteObservation base 239 2] ++
+    if done then [] else
+      [siteObservation base 241 3, siteObservation base 244 2] ++
+        if pinned then [siteObservation base 246 4] else []
+
+def compactMoveTrace (base src dst : Val) : List Obs :=
+  [siteObservation base 250 3 [⟨.read, src, 8⟩], siteObservation base 253 3 [⟨.write, dst, 8⟩],
+    siteObservation base 256 4 [⟨.read, src+8, 8⟩], siteObservation base 260 4 [⟨.write, dst+8, 8⟩],
+    siteObservation base 264 4, siteObservation base 268 4, siteObservation base 272 2]
+
+def compactLoopTrace (base list : Val) : Nat → Nat → Nat → List Obs
+  | 0, _, _ => compactTestTrace base true false
+  | n+1, dst, src =>
+    let past := dst+n+1
+    let i := min src (past-1)
+    let slot (j : Nat) := BitVec.ofNat 64 (RangesRemove.slotAddress list.toNat j)
+    (compactTestTrace base false (decide (src = past)) ++ compactMoveTrace base (slot i) (slot dst)) ++
+      compactLoopTrace base list n (dst+1) (i+1)
+
+def compactEntryTrace (base : Val) : List Obs :=
+  [siteObservation base 227 4, siteObservation base 231 3, siteObservation base 234 2]
+
+def compactSetupTrace (base list : Val) (first past count : Nat) : List Obs :=
+  compactEntryTrace base ++
+    if first+1 = past then [] else compactLoopTrace base list (count-(first+1)) (first+1) past
+
+def compactFinalTrace (base list stack : Val) (first past count : Nat) : List Obs :=
+  compactSetupTrace base list first past count ++
+    successTrace base list (BitVec.ofNat 64 (RangesRemove.slotAddress list.toNat first)) stack
+
 def lower (a b : Val) : Val := if a.toNat < b.toNat then a else b
 
 def upper (a b : Val) : Val := if b.toNat < a.toNat then a else b
@@ -18,7 +68,7 @@ theorem carry_sub (a b : Val) (f : Flags) :
 theorem overlap_setup (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 87) (live : s.ms = none)
     (apart : ∀ off ∈ ([87, 90, 94, 98, 101, 105] : List Nat), address base off ≠ cont) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧ trace = overlapSetupTrace base s.regs.rcx ∧
       t.rip = address base 109 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rsi := lower s.regs.r10 s.regs.rsi
@@ -92,8 +142,10 @@ theorem overlap_setup (base cont : Val) (s : Cpu)
   rw [lea_offset p105 live .r9 .rcx 16 4,
     show p105.rip = address base 105 from rfl, address_next base 105 4] at step105
   change transition base cont p105 _ t at step105
-  exact ⟨t, _, .next step87 (.next step90 (.next step94 (.next step98
-    (.next step101 (.next step105 (.nil _)))))), rfl, rfl, live, rfl, rfl⟩
+  refine ⟨t, _, .next step87 (.next step90 (.next step94 (.next step98
+    (.next step101 (.next step105 (.nil _)))))), rfl, ?_, rfl, live, rfl, rfl⟩
+  simp [overlapSetupTrace, siteObservation, observe, operandAddress, Ea.addr, Ea.offset, Regs.get,
+    Size.bytes, pc, p90, p94, p98, p101, p105]
 
 /-- The overlap scan either stops at compaction or reads the next touching row. -/
 theorem overlap_dispatch (base cont : Val) (s : Cpu)
@@ -101,6 +153,7 @@ theorem overlap_dispatch (base cont : Val) (s : Cpu)
     (apart : ∀ off ∈ ([109, 112, 114, 117] : List Nat), address base off ≠ cont)
     (canon : canonical (address base 227) = true) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 4 ∧
+      trace = overlapDispatchTrace base s.regs.r9 (decide (s.regs.r9 = s.regs.r8)) ∧
       t.rip = address base (if s.regs.r9 = s.regs.r8 ∨ s.regs.rdx.toNat <
         (s.mem.readSize .q s.regs.r9).toNat then 227 else 119) ∧
       t.ms = none ∧ t.mem = s.mem ∧ t.regs = s.regs := by
@@ -125,8 +178,9 @@ theorem overlap_dispatch (base cont : Val) (s : Cpu)
       rw [address_next base 112 2]
       exact address_next base 114 113
     rw [branch_taken p112 live .e 113 2 _ yes dst canon] at step112
-    exact ⟨_, _, .next step109 (.next step112 (.nil _)), by change 2 ≤ 4; decide,
-      by rw [if_pos (Or.inl last)], live, rfl, rfl⟩
+    refine ⟨_, _, .next step109 (.next step112 (.nil _)), by change 2 ≤ 4; decide,
+      ?_, by rw [if_pos (Or.inl last)], live, rfl, rfl⟩
+    simp [overlapDispatchTrace, last, observe, siteObservation, operandAddress, pc, p112]
   have no : Cc.eval .e p112.flags = false := by simp [p112, Cc.eval, zf_sub, last]
   rw [branch_skipped p112 live .e 113 2 _ no (address_next base 112 2)] at step112
   change transition base cont p112 _ p114 at step112
@@ -147,12 +201,16 @@ theorem overlap_dispatch (base cont : Val) (s : Cpu)
       rw [address_next base 117 2]
       exact address_next base 119 108
     rw [branch_taken p117 live .a 108 2 _ (test.trans (decide_eq_true done)) dst canon] at step117
-    exact ⟨_, _, .next step109 (.next step112 (.next step114 (.next step117 (.nil _)))),
-      by change 4 ≤ 4; decide, by rw [if_pos (Or.inr done)], live, rfl, rfl⟩
+    refine ⟨_, _, .next step109 (.next step112 (.next step114 (.next step117 (.nil _)))),
+      by change 4 ≤ 4; decide, ?_, by rw [if_pos (Or.inr done)], live, rfl, rfl⟩
+    simp [overlapDispatchTrace, last, observe, siteObservation, operandAddress, Ea.addr, Ea.offset, Regs.get,
+      pc, p112, p114, p117, Size.bytes]
   · rw [branch_skipped p117 live .a 108 2 _ (test.trans (decide_eq_false done))
       (address_next base 117 2)] at step117
-    exact ⟨_, _, .next step109 (.next step112 (.next step114 (.next step117 (.nil _)))),
-      by change 4 ≤ 4; decide, by rw [if_neg (fun h => h.elim last done)], live, rfl, rfl⟩
+    refine ⟨_, _, .next step109 (.next step112 (.next step114 (.next step117 (.nil _)))),
+      by change 4 ≤ 4; decide, ?_, by rw [if_neg (fun h => h.elim last done)], live, rfl, rfl⟩
+    simp [overlapDispatchTrace, last, observe, siteObservation, operandAddress, Ea.addr, Ea.offset, Regs.get,
+      pc, p112, p114, p117, Size.bytes]
 
 /-- Accepting one more touching interval extends the hull and lowers the count. -/
 theorem overlap_next (base cont : Val) (s : Cpu)
@@ -160,7 +218,7 @@ theorem overlap_next (base cont : Val) (s : Cpu)
     (apart : ∀ off ∈ ([119, 123, 126, 130, 134, 136] : List Nat), address base off ≠ cont)
     (canon : canonical (address base 109) = true)
     (positive : 0 < s.regs.rax.toNat) (small : s.regs.rax.toNat ≤ 6) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧ trace = overlapNextTrace base s.regs.r9 ∧
       t.rip = address base 109 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rdx := upper (s.mem.readSize .q (s.regs.r9 + 8)) s.regs.rdx
@@ -242,8 +300,10 @@ theorem overlap_next (base cont : Val) (s : Cpu)
     rfl
   rw [jump_rel p136 live136 (-29) 2 _ dst canon] at step136
   change transition base cont p136 _ t at step136
-  exact ⟨t, _, .next step119 (.next step123 (.next step126 (.next step130
-    (.next step134 (.next step136 (.nil _)))))), rfl, rfl, live136, mem136, rfl⟩
+  refine ⟨t, _, .next step119 (.next step123 (.next step126 (.next step130
+    (.next step134 (.next step136 (.nil _)))))), rfl, ?_, rfl, live136, mem136, rfl⟩
+  simp [overlapNextTrace, siteObservation, observe, operandAddress, Ea.addr, Ea.offset, Regs.get,
+    Size.bytes, pc, p123, p126, p130, p134, p136]
 
 def extendStop (mem : Mem) : Nat → Val → Val → Val
   | 0, _, value => value
@@ -269,7 +329,7 @@ theorem overlap_prefix (base cont : Val) (s : Cpu) (n : Nat)
     (active : ∀ i < n, s.regs.r9 + BitVec.ofNat 64 (16*i) ≠ s.regs.r8)
     (inside : ∀ i < n, (s.mem.readSize .q (s.regs.r9 + BitVec.ofNat 64 (16*i))).toNat ≤
       s.regs.rdx.toNat) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 10 * n ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 10 * n ∧ trace = overlapPrefixTrace base n s.regs.r9 ∧
       t.rip = address base 109 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rdx := extendStop s.mem n s.regs.r9 s.regs.rdx
@@ -281,7 +341,7 @@ theorem overlap_prefix (base cont : Val) (s : Cpu) (n : Nat)
     fun off member => apart off (of_decide_eq_true (List.all_eq_true.mp checked off member))
   induction n generalizing s with
   | zero =>
-    refine ⟨s, [], .nil _, by decide, pc, live, rfl, ?_⟩
+    refine ⟨s, [], .nil _, by decide, rfl, pc, live, rfl, ?_⟩
     change s.regs = {s.regs with
       rdx := s.regs.rdx
       rax := s.regs.rax - 0#64
@@ -289,7 +349,7 @@ theorem overlap_prefix (base cont : Val) (s : Cpu) (n : Nat)
       r11 := s.regs.r11}
     simp
   | succ n ih =>
-    obtain ⟨u, firstTest, tests, testLen, uPc, uLive, uMem, uRegs⟩ :=
+    obtain ⟨u, firstTest, tests, testLen, testShape, uPc, uLive, uMem, uRegs⟩ :=
       overlap_dispatch base cont s loaded pc live (bound _ (by decide +kernel))
         (canon 227 (by decide +kernel))
     have h0 : s.regs.r9 ≠ s.regs.r8 := by
@@ -302,7 +362,7 @@ theorem overlap_prefix (base cont : Val) (s : Cpu) (n : Nat)
       rw [BitVec.add_zero] at h
       exact Nat.not_lt_of_ge h
     rw [if_neg (fun h => h.elim h0 h1)] at uPc
-    obtain ⟨v, extended, step, stepLen, vPc, vLive, vMem, vRegs⟩ :=
+    obtain ⟨v, extended, step, stepLen, stepShape, vPc, vLive, vMem, vRegs⟩ :=
       overlap_next base cont u (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel))
         (canon 109 (by decide +kernel)) (by rw [uRegs]; omega) (by rwa [uRegs])
     have vMem' := vMem.trans uMem
@@ -332,11 +392,12 @@ theorem overlap_prefix (base cont : Val) (s : Cpu) (n : Nat)
         (upper (s.mem.readSize .q (s.regs.r9 + 8)) s.regs.rdx).toNat
       rw [ptr_next]
       exact Nat.le_trans (inside (i+1) (by omega)) (upper_bound _ _)
-    obtain ⟨t, suffix, tail, tailLen, endPc, endLive, endMem, endRegs⟩ :=
+    obtain ⟨t, suffix, tail, tailLen, tailShape, endPc, endLive, endMem, endRegs⟩ :=
       ih v (vMem'.symm ▸ loaded) vPc vLive vn vBound activeTail insideTail
-    refine ⟨t, _, chain_join (chain_join tests step) tail, ?_, endPc, endLive, endMem.trans vMem', ?_⟩
+    refine ⟨t, _, chain_join (chain_join tests step) tail, ?_, ?_, endPc, endLive, endMem.trans vMem', ?_⟩
     · simp only [List.length_append]
       omega
+    · rw [testShape, stepShape, tailShape, uRegs, vRegs', overlapPrefixTrace, decide_eq_false h0]
     · rw [endRegs, vRegs', vMem']
       rw [show s.regs.rax - 1 - BitVec.ofNat 64 n = s.regs.rax - BitVec.ofNat 64 (n+1) by
         rw [BitVec.ofNat_add]
@@ -350,6 +411,7 @@ theorem compact_loop_dispatch (base cont : Val) (s : Cpu)
     (apart : ∀ off ∈ ([236, 239, 241, 244, 246] : List Nat), address base off ≠ cont)
     (canon : ∀ off ∈ ([250, 274] : List Nat), canonical (address base off) = true) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 ∧
+      trace = compactTestTrace base (decide (s.regs.r10 = s.regs.r8)) (decide (s.regs.r9 = s.regs.r8)) ∧
       t.ms = none ∧ t.mem = s.mem ∧
       (if s.regs.r10 = s.regs.r8 then
         t.rip = address base 274 ∧ t.regs = s.regs
@@ -382,8 +444,9 @@ theorem compact_loop_dispatch (base cont : Val) (s : Cpu)
       rw [address_next base 239 2]
       exact address_next base 241 33
     rw [branch_taken p239 live .e 33 2 _ yes dst (canon 274 (by decide))] at step239
-    exact ⟨_, _, .next step236 (.next step239 (.nil _)),
-      by change 2 ≤ 5; decide, live, rfl, by rw [if_pos done]; exact ⟨rfl, rfl⟩⟩
+    refine ⟨_, _, .next step236 (.next step239 (.nil _)),
+      by change 2 ≤ 5; decide, ?_, live, rfl, by rw [if_pos done]; exact ⟨rfl, rfl⟩⟩
+    simp [compactTestTrace, done, observe, siteObservation, operandAddress, pc, p239]
   have notEnd : Cc.eval .e p239.flags = false := by simp [p239, Cc.eval, zf_sub, done]
   rw [branch_skipped p239 live .e 33 2 _ notEnd (address_next base 239 2)] at step239
   change transition base cont p239 _ p241 at step239
@@ -409,9 +472,11 @@ theorem compact_loop_dispatch (base cont : Val) (s : Cpu)
     rw [eq246] at step246
     refine ⟨pinned, _, .next step236 (.next step239
       (.next step241 (.next step244 (.next step246 (.nil _))))), by change 5 ≤ 5; decide,
-      live, rfl, ?_⟩
-    rw [if_neg done, if_pos sourceEnd]
-    exact ⟨rfl, rfl⟩
+      ?_, live, rfl, ?_⟩
+    · simp [compactTestTrace, done, sourceEnd, observe, siteObservation, operandAddress,
+        pc, p239, p241, p244, p246]
+    · rw [if_neg done, if_pos sourceEnd]
+      exact ⟨rfl, rfl⟩
   · have jump : Cc.eval .ne p244.flags = true := by simp [p244, Cc.eval, zf_sub, sourceEnd]
     have dst : p244.rip + BitVec.ofNat 64 2 + 4 = address base 250 := by
       change address base 244 + BitVec.ofNat 64 2 + 4 = _
@@ -419,9 +484,11 @@ theorem compact_loop_dispatch (base cont : Val) (s : Cpu)
       exact address_next base 246 4
     rw [branch_taken p244 live .ne 4 2 _ jump dst (canon 250 (by decide))] at step244
     refine ⟨_, _, .next step236 (.next step239
-      (.next step241 (.next step244 (.nil _)))), by change 4 ≤ 5; decide, live, rfl, ?_⟩
-    rw [if_neg done, if_neg sourceEnd]
-    exact ⟨rfl, rfl⟩
+      (.next step241 (.next step244 (.nil _)))), by change 4 ≤ 5; decide, ?_, live, rfl, ?_⟩
+    · simp [compactTestTrace, done, sourceEnd, observe, siteObservation, operandAddress,
+        pc, p239, p241, p244]
+    · rw [if_neg done, if_neg sourceEnd]
+      exact ⟨rfl, rfl⟩
 
 /-- Compaction terminates at its end or when the source already equals the destination. -/
 theorem compact_dispatch (base cont : Val) (s : Cpu)
@@ -462,7 +529,7 @@ theorem compact_dispatch (base cont : Val) (s : Cpu)
     apply apart
     simp at member ⊢
     omega
-  obtain ⟨t, rest, run, len, running, bytes, branch⟩ :=
+  obtain ⟨t, rest, run, len, _, running, bytes, branch⟩ :=
     compact_loop_dispatch base cont p236 loaded rfl live sites canon
   refine ⟨t, _, .next step231 (.next step234 run), ?_, running, bytes, ?_⟩
   · simp only [List.length_cons]
@@ -484,7 +551,7 @@ theorem compact_move (base cont : Val) (s : Cpu)
     let m1 := s.mem.writeSize .q s.regs.r10 lo
     let m2 := m1.writeSize .q (s.regs.r10 + 8) hi
     HasImage base m1 → HasImage base m2 → m1.readSize .q (s.regs.r9 + 8) = hi →
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧ trace = compactMoveTrace base s.regs.r9 s.regs.r10 ∧
       t.rip = address base 236 ∧ t.ms = none ∧ t.mem = m2 ∧
       t.regs = {s.regs with
         r9 := s.regs.r9 + 16
@@ -547,8 +614,10 @@ theorem compact_move (base cont : Val) (s : Cpu)
     rfl
   rw [jump_rel p272 live (-38) 2 _ dst canon] at step272
   change transition base cont p272 _ t at step272
-  exact ⟨t, _, .next step250 (.next step253 (.next step256 (.next step260 (.next step264
-    (.next step268 (.next step272 (.nil _))))))), rfl, rfl, live, rfl, rfl⟩
+  refine ⟨t, _, .next step250 (.next step253 (.next step256 (.next step260 (.next step264
+    (.next step268 (.next step272 (.nil _))))))), rfl, ?_, rfl, live, rfl, rfl⟩
+  simp [compactMoveTrace, siteObservation, observe, operandAddress, Ea.addr, Ea.offset, Regs.get, Size.bytes,
+    pc, p253, p256, p260, p264, p268, p272]
 
 def compactBytes (before : ByteMemory) (target source past : Nat) : ByteMemory :=
   fun a => if target ≤ a ∧ a < past then
@@ -618,6 +687,7 @@ theorem compact_copy_in_loan (base cont : Val) (s : Cpu) (rows : Region) (source
     (safe : target ≤ source)
     (src : s.regs.r9 = BitVec.ofNat 64 source) (dst : s.regs.r10 = BitVec.ofNat 64 target) :
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+      trace = compactMoveTrace base (BitVec.ofNat 64 source) (BitVec.ofNat 64 target) ∧
       t.rip = address base 236 ∧ t.ms = none ∧
       t.regs = {s.regs with
         r9 := BitVec.ofNat 64 (source + 16)
@@ -645,9 +715,9 @@ theorem compact_copy_in_loan (base cont : Val) (s : Cpu) (rows : Region) (source
     unfold m1 hi
     rw [src8, dst]
     exact readWord_after_disjoint_write _ _ _ _ (by omega) (by omega) (Or.inr (by omega))
-  obtain ⟨t, trace, run, len, tPc, tLive, tMem, tRegs⟩ :=
+  obtain ⟨t, trace, run, len, shape, tPc, tLive, tMem, tRegs⟩ :=
     compact_move base cont s loaded pc live apart canon loaded1 loaded2 readHi
-  refine ⟨t, trace, run, len, tPc, tLive, ?_, tMem.symm ▸ loaded2, ?_⟩
+  refine ⟨t, trace, run, len, by rwa [src, dst] at shape, tPc, tLive, ?_, tMem.symm ▸ loaded2, ?_⟩
   · rw [tRegs, src, dst, BitVec.ofNat_add, BitVec.ofNat_add]
     rfl
   · rw [tMem, dst8, src8, dst, src]
@@ -668,7 +738,7 @@ theorem compact_loop (base cont : Val) (rows : Region) (n target source : Nat) (
     (srcPtr : s.regs.r9 = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat source))
     (dstPtr : s.regs.r10 = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat target)) :
     let slot (i : Nat) := RangesRemove.slotAddress rows.base.toNat i
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 2 + 12*n ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 2 + 12*n ∧ trace = compactLoopTrace base rows.base n target source ∧
       t.rip = address base 274 ∧ t.ms = none ∧
       (∀ r : GPR, r ≠ .r9 → r ≠ .r10 → r ≠ .r11 → t.regs.get r = s.regs.get r) ∧
       HasImage base t.mem ∧
@@ -698,12 +768,13 @@ theorem compact_loop (base cont : Val) (rows : Region) (n target source : Nat) (
       rw [address_next base 239 2]
       exact address_next base 241 33
     rw [branch_taken u live .e 33 2 _ yes dst (canon 274 (by decide +kernel))] at step239
-    refine ⟨_, _, .next step236 (.next step239 (.nil _)), by change 2 ≤ 2; decide, rfl, live,
+    refine ⟨_, _, .next step236 (.next step239 (.nil _)), by change 2 ≤ 2; decide, ?_, rfl, live,
       fun _ _ _ _ => rfl, loaded, ?_⟩
-    funext a
-    change memoryBytes s.mem a = compactBytes (memoryBytes s.mem) (slot target) (slot source) (slot (target+0)) a
-    unfold compactBytes
-    rw [Nat.add_zero, if_neg (by omega)]
+    · simp [compactLoopTrace, compactTestTrace, siteObservation, observe, operandAddress, u, pc]
+    · funext a
+      change memoryBytes s.mem a = compactBytes (memoryBytes s.mem) (slot target) (slot source) (slot (target+0)) a
+      unfold compactBytes
+      rw [Nat.add_zero, if_neg (by omega)]
   | succ n ih =>
     let past := target + (n+1)
     let cursor := min source (past-1)
@@ -735,7 +806,7 @@ theorem compact_loop (base cont : Val) (rows : Region) (n target source : Nat) (
     have pending : s.regs.r10 ≠ s.regs.r8 := by
       rw [dstPtr, endPtr]
       exact addrDiff target past (by dsimp [past]; omega) (by omega) (by dsimp [past]; omega)
-    obtain ⟨u, selected, select, selLen, uLive, uMem, decision⟩ :=
+    obtain ⟨u, selected, select, selLen, selShape, uLive, uMem, decision⟩ :=
       compact_loop_dispatch base cont s loaded pc live (bound _ (by decide +kernel))
         (branches _ (by decide +kernel))
     rw [if_neg pending] at decision
@@ -772,7 +843,7 @@ theorem compact_loop (base cont : Val) (rows : Region) (n target source : Nat) (
       have low : target ≤ cursor := Nat.le_min.mpr ⟨by omega, by dsimp [past]; omega⟩
       simp only [slot, RangesRemove.slotAddress]
       omega
-    obtain ⟨v, moved, copy, moveLen, vPc, vLive, vRegs, vImage, vBytes⟩ :=
+    obtain ⟨v, moved, copy, moveLen, copyShape, vPc, vLive, vRegs, vImage, vBytes⟩ :=
       compact_copy_in_loan base cont u rows (slot cursor) (slot target) (uMem.symm ▸ loaded)
         uPc uLive (bound _ (by decide +kernel)) (canon 236 (by decide +kernel))
         valid codeValid disjoint srcFits (by simp only [slot, RangesRemove.slotAddress]; omega) dstFits safe chosen dst
@@ -788,12 +859,21 @@ theorem compact_loop (base cont : Val) (rows : Region) (n target source : Nat) (
       · right
         have h : target < cursor := Nat.lt_min.mpr ⟨sourceAbove, by dsimp [past]; omega⟩
         omega
-    obtain ⟨t, rest, finish, restLen, exit, tLive, tRegs, tImage, tBytes⟩ :=
+    obtain ⟨t, rest, finish, restLen, restShape, exit, tLive, tRegs, tImage, tBytes⟩ :=
       ih (target+1) (cursor+1) v vImage vPc vLive (by rwa [endEq]) (by omega)
         nextOrder nextEnd nextSource nextDest
-    refine ⟨t, _, chain_join (chain_join select copy) finish, ?_, exit, tLive, ?_, tImage, ?_⟩
+    refine ⟨t, _, chain_join (chain_join select copy) finish, ?_, ?_, exit, tLive, ?_, tImage, ?_⟩
     · simp only [List.length_append, moveLen]
       omega
+    · have pinned : decide (s.regs.r9 = s.regs.r8) = decide (source = past) := by
+        rw [srcPtr, endPtr]
+        change decide (addr source = addr past) = _
+        by_cases h : source = past
+        · simp [h]
+        · have ne := addrDiff source past srcBound (by omega) h
+          simp [h, ne]
+      rw [selShape, copyShape, restShape, decide_eq_false pending, pinned, compactLoopTrace]
+      rw [show target+n+1 = past by dsimp [past]; omega]
     · intro r h9 h10 h11
       rw [tRegs r h9 h10 h11, vRegs, uRegs]
       cases r <;> first | exact (h9 rfl).elim | exact (h10 rfl).elim | exact (h11 rfl).elim | rfl
@@ -814,7 +894,7 @@ theorem compact_entry (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 227) (live : s.ms = none)
     (apart : ∀ off ∈ ([227, 231, 234] : List Nat), address base off ≠ cont)
     (canon : canonical (address base 274) = true) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧ trace = compactEntryTrace base ∧
       t.rip = address base (if s.regs.rcx + 16 = s.regs.r9 then 274 else 236) ∧
       t.ms = none ∧ t.mem = s.mem ∧ t.regs = {s.regs with r10 := s.regs.rcx + 16} := by
   let p231 := {s with regs := {s.regs with r10 := s.regs.rcx + 16}, rip := address base 231}
@@ -841,12 +921,14 @@ theorem compact_entry (base cont : Val) (s : Cpu)
       rw [address_next base 234 2]
       exact address_next base 236 38
     rw [branch_taken p234 live .e 38 2 _ yes dst canon] at step234
-    exact ⟨_, _, .next step227 (.next step231 (.next step234 (.nil _))), rfl,
-      by rw [if_pos same], live, rfl, rfl⟩
+    refine ⟨_, _, .next step227 (.next step231 (.next step234 (.nil _))), rfl,
+      ?_, by rw [if_pos same], live, rfl, rfl⟩
+    simp [compactEntryTrace, siteObservation, observe, operandAddress, pc, p231, p234]
   · have no : Cc.eval .e p234.flags = false := by simp [p234, p231, Cc.eval, zf_sub, show s.regs.rcx + 16#64 ≠ s.regs.r9 from same]
     rw [branch_skipped p234 live .e 38 2 _ no (address_next base 234 2)] at step234
-    exact ⟨_, _, .next step227 (.next step231 (.next step234 (.nil _))), rfl,
-      by rw [if_neg same], live, rfl, rfl⟩
+    refine ⟨_, _, .next step227 (.next step231 (.next step234 (.nil _))), rfl,
+      ?_, by rw [if_neg same], live, rfl, rfl⟩
+    simp [compactEntryTrace, siteObservation, observe, operandAddress, pc, p231, p234]
 
 set_option maxHeartbeats 1500000 in
 set_option maxRecDepth 5000 in
@@ -864,6 +946,7 @@ theorem compact_from_merge (base cont : Val) (rows : Region) (first past count :
     (firstPtr : s.regs.rcx = BitVec.ofNat 64 (RangesRemove.slotAddress rows.base.toNat first)) :
     let slot (i : Nat) := RangesRemove.slotAddress rows.base.toNat i
     ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 + 12 * (count - (first+1)) ∧
+      trace = compactSetupTrace base rows.base first past count ∧
       t.rip = address base 274 ∧ t.ms = none ∧
       (∀ r : GPR, r ≠ .r9 → r ≠ .r10 → r ≠ .r11 → t.regs.get r = s.regs.get r) ∧
       HasImage base t.mem ∧
@@ -892,11 +975,12 @@ theorem compact_from_merge (base cont : Val) (rows : Region) (first past count :
     apply apart
     simp at h
     omega
-  obtain ⟨u, prepared, prep, prepLen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, prepared, prep, prepLen, prepShape, uPc, uLive, uMem, uRegs⟩ :=
     compact_entry base cont s loaded pc live all (canon 274 (by decide +kernel))
   by_cases equal : first + 1 = past
   · rw [if_pos (same.mpr equal)] at uPc
-    refine ⟨u, prepared, prep, by omega, uPc, uLive, ?_, uMem.symm ▸ loaded, ?_⟩
+    refine ⟨u, prepared, prep, by omega, ?_, uPc, uLive, ?_, uMem.symm ▸ loaded, ?_⟩
+    · rw [prepShape, compactSetupTrace, if_pos equal, List.append_nil]
     · intro r _ h10 _
       rw [uRegs]
       cases r <;> first | exact (h10 rfl).elim | rfl
@@ -915,13 +999,14 @@ theorem compact_from_merge (base cont : Val) (rows : Region) (first past count :
       exact endPtr
     have uSrc : u.regs.r9 = BitVec.ofNat 64 (slot past) := by rw [uRegs]; exact srcPtr
     have uDst : u.regs.r10 = BitVec.ofNat 64 (slot (first+1)) := by rw [uRegs]; exact stepAddress
-    obtain ⟨t, done, run, len, tPc, tLive, tRegs, tImage, bytes⟩ :=
+    obtain ⟨t, done, run, len, doneShape, tPc, tLive, tRegs, tImage, bytes⟩ :=
       compact_loop base cont rows (count - (first+1)) (first+1) past u (uMem.symm ▸ loaded)
         uPc uLive apart canon valid codeValid disjoint nFits (by rw [endEq]; omega)
         (Or.inr (by omega)) uEnd uSrc uDst
-    refine ⟨t, prepared ++ done, chain_join prep run, ?_, tPc, tLive, ?_, tImage, ?_⟩
+    refine ⟨t, prepared ++ done, chain_join prep run, ?_, ?_, tPc, tLive, ?_, tImage, ?_⟩
     · rw [List.length_append]
       omega
+    · rw [prepShape, doneShape, compactSetupTrace, if_neg equal]
     · intro r h9 h10 h11
       rw [tRegs r h9 h10 h11, uRegs]
       cases r <;> first | exact (h10 rfl).elim | rfl
@@ -949,7 +1034,8 @@ theorem compact_finalize (os : OS) (load : Load os.profile) (entry s : Cpu) (fir
     let src := RangesRemove.slotAddress entry.regs.rdi.toNat past
     let edge := RangesRemove.slotAddress entry.regs.rdi.toNat count
     ∃ t trace, Chain (transition load.actualEntry (layout load entry).continuation) s trace t ∧
-      trace.length ≤ 10 + 12 * (count - (first+1)) ∧ t.rip = (layout load entry).continuation ∧
+      trace.length ≤ 10 + 12 * (count - (first+1)) ∧
+      trace = compactFinalTrace load.actualEntry entry.regs.rdi entry.regs.rsp first past count ∧ t.rip = (layout load entry).continuation ∧
       t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rax = 0 ∧
       (∀ r, preserved r → t.regs.get r = s.regs.get r) ∧
       memoryBytes t.mem = fun a => if a = entry.regs.rdi.toNat then UInt8.ofBitVec (s.regs.rax.setWidth 8)
@@ -964,7 +1050,7 @@ theorem compact_finalize (os : OS) (load : Load os.profile) (entry s : Cpu) (fir
   let dst := RangesRemove.slotAddress entry.regs.rdi.toNat (first+1)
   let src := RangesRemove.slotAddress entry.regs.rdi.toNat past
   let edge := RangesRemove.slotAddress entry.regs.rdi.toNat count
-  obtain ⟨v, moved, moves, moveLen, vPc, vLive, vRegs, vImage, vBytes⟩ :=
+  obtain ⟨v, moved, moves, moveLen, moveShape, vPc, vLive, vRegs, vImage, vBytes⟩ :=
     compact_from_merge l.code l.continuation rows first past count s loaded pc live
       (offset_apart os load entry loans) canon loans.list loans.code loans.listCode fits small order
       endPtr srcPtr firstPtr
@@ -1004,12 +1090,14 @@ theorem compact_finalize (os : OS) (load : Load os.profile) (entry s : Cpu) (fir
   have fitsW : 8 + 16 * first + 16 ≤ rows.size := by
     change 8 + 16 * count ≤ rows.size at fits
     omega
-  obtain ⟨t, finalTrace, final, finalLen, _, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
+  obtain ⟨t, finalTrace, final, finalLen, finalShape, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
     finalize_in_loan os load entry v first loans vImage vPc vLive
       targetCanonical haveReturn stackW listW slotW fitsW
-  refine ⟨t, _, chain_join moves final, ?_, tPc, tLive, by rwa [vStack] at tStack, status, ?_, ?_⟩
+  refine ⟨t, _, chain_join moves final, ?_, ?_, tPc, tLive, by rwa [vStack] at tStack, status, ?_, ?_⟩
   · rw [List.length_append, finalLen]
     omega
+  · rw [moveShape, finalShape]
+    rfl
   · intro r keep
     rw [tRegs r keep]
     apply vRegs r <;> rcases keep with h | h | h | h | h | h <;> subst r <;> decide

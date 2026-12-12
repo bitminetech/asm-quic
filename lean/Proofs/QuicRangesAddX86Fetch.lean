@@ -64,6 +64,20 @@ def successTrace (base list slot stack : Val) : List Obs :=
     siteObservation base 281 2 [⟨.write, list, 1⟩], siteObservation base 283 2,
     siteObservation base 285 1 [⟨.read, stack, 8⟩]]
 
+def insertSetupTrace (base : Val) : List Obs :=
+  [siteObservation base 138 3, siteObservation base 141 2,
+    siteObservation base 143 2, siteObservation base 145 3]
+
+def insertDoneTrace (base : Val) : List Obs :=
+  [siteObservation base 148 3, siteObservation base 151 2]
+
+def insertMoveTrace (base cursor : Val) : List Obs :=
+  insertDoneTrace base ++ [siteObservation base 153 4 [⟨.read, cursor + (-16), 8⟩],
+    siteObservation base 157 4 [⟨.read, cursor + (-8), 8⟩],
+    siteObservation base 161 3 [⟨.write, cursor, 8⟩],
+    siteObservation base 164 4 [⟨.write, cursor + 8, 8⟩],
+    siteObservation base 168 4, siteObservation base 172 2]
+
 theorem image_decodes :
     offsets.all (fun off => (decode (image.drop off)).isSome) = true := by
   decide +kernel
@@ -1311,7 +1325,7 @@ theorem prepare_insert (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 138) (live : s.ms = none)
     (apart : ∀ off ∈ ([138, 141, 143, 145] : List Nat), address base off ≠ cont)
     (room : s.regs.rax ≠ s.regs.r9) (small : s.regs.rax.toNat < 6) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧ trace = insertSetupTrace base ∧
       t.rip = address base 148 ∧ t.ms = none ∧ t.mem = s.mem ∧
       t.regs = {s.regs with
         rax := s.regs.rax + 1
@@ -1366,15 +1380,16 @@ theorem prepare_insert (base cont : Val) (s : Cpu)
       Cpu.setReg, Cpu.setRip, Regs.set, Cpu.getReg, Regs.get, Value.trunc, Value.writeView,
       Size.mask, qmask, p145, p148, address, BitVec.add_assoc]
   rw [eq145] at step145
-  exact ⟨p148, _, .next step138 (.next step141 (.next step143 (.next step145 (.nil _)))),
-    rfl, rfl, live145, mem145, rfl⟩
+  refine ⟨p148, _, .next step138 (.next step141 (.next step143 (.next step145 (.nil _)))),
+    rfl, ?_, rfl, live145, mem145, rfl⟩
+  simp [insertSetupTrace, siteObservation, observe, operandAddress, pc, p141, p143, p145]
 
 /-- The backward move finishes when the destination reaches the insertion slot. -/
 theorem finish_insert (base cont : Val) (s : Cpu)
     (loaded : HasImage base s.mem) (pc : s.rip = address base 148) (live : s.ms = none)
     (apart148 : address base 148 ≠ cont) (apart151 : address base 151 ≠ cont)
     (canon : canonical (address base 274) = true) (finished : s.regs.r9 = s.regs.rcx) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧ trace = insertDoneTrace base ∧
       t.rip = address base 274 ∧ t.ms = none ∧ t.mem = s.mem ∧ t.regs = s.regs := by
   let p151 := {s with
     flags := Flags.sub .q s.regs.r9 s.regs.rcx s.flags
@@ -1391,7 +1406,8 @@ theorem finish_insert (base cont : Val) (s : Cpu)
     rw [address_next base 151 2]
     exact address_next base 153 121
   rw [branch_taken p151 live .e 121 2 _ direct dst canon] at step151
-  exact ⟨_, _, .next step148 (.next step151 (.nil _)), rfl, rfl, live, rfl, rfl⟩
+  refine ⟨_, _, .next step148 (.next step151 (.nil _)), rfl, ?_, rfl, live, rfl, rfl⟩
+  simp [insertDoneTrace, siteObservation, observe, operandAddress, pc, p151]
 
 /-- When the prefix exhausts a non-full list, insertion skips the move loop. -/
 theorem append_without_shift (base cont : Val) (s : Cpu)
@@ -1410,12 +1426,12 @@ theorem append_without_shift (base cont : Val) (s : Cpu)
     apply apart
     simp at member ⊢
     omega
-  obtain ⟨u, first, setup, firstLen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, first, setup, firstLen, _, uPc, uLive, uMem, uRegs⟩ :=
     prepare_insert base cont s loaded pc live within room small
   have uFinish : u.regs.r9 = u.regs.rcx := by
     rw [uRegs]
     exact endOfList.symm
-  obtain ⟨t, last, exit, lastLen, tPc, tLive, tMem, tRegs⟩ :=
+  obtain ⟨t, last, exit, lastLen, _, tPc, tLive, tMem, tRegs⟩ :=
     finish_insert base cont u (uMem.symm ▸ loaded) uPc uLive (apart 148 (by decide))
       (apart 151 (by decide)) canon uFinish
   refine ⟨t, first ++ last, chain_join setup exit, ?_, tPc, tLive,
@@ -1434,7 +1450,7 @@ theorem insert_move (base cont : Val) (s : Cpu)
     let m1 := s.mem.writeSize .q s.regs.r9 lo
     let m2 := m1.writeSize .q (s.regs.r9 + 8) hi
     HasImage base m1 → HasImage base m2 →
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 8 ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 8 ∧ trace = insertMoveTrace base s.regs.r9 ∧
       t.rip = address base 148 ∧ t.ms = none ∧ t.mem = m2 ∧
       t.regs = {s.regs with
         r9 := s.regs.r9 - 16
@@ -1515,8 +1531,10 @@ theorem insert_move (base cont : Val) (s : Cpu)
     simp [step, Cpu.stopped, show p172.ms = none from live, Op.lockIllegal, Cpu.setRipChecked,
       target, canon, t]
   rw [jump] at step172
-  exact ⟨t, _, .next step148 (.next step151 (.next step153 (.next step157 (.next step161
-    (.next step164 (.next step168 (.next step172 (.nil _)))))))), rfl, rfl, live, rfl, rfl⟩
+  refine ⟨t, _, .next step148 (.next step151 (.next step153 (.next step157 (.next step161
+    (.next step164 (.next step168 (.next step172 (.nil _)))))))), rfl, ?_, rfl, live, rfl, rfl⟩
+  simp [insertMoveTrace, insertDoneTrace, siteObservation, observe, operandAddress,
+    Ea.addr, Ea.offset, Regs.get, Size.bytes, pc, p151, p153, p157, p161, p164, p168, p172]
 
 theorem cmp_mem_reg (s : Cpu) (live : s.ms = none) (src rhs : GPR)
     (disp : Val) (width : Nat) :

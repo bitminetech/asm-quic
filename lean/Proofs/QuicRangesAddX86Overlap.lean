@@ -1,5 +1,6 @@
 import Proofs.QuicRangesAddX86Coalesce
 import Proofs.QuicRangesAddOrder
+import Proofs.QuicRangesAddX86TraceSafety
 
 namespace Quic.RangesAdd.X86_64
 
@@ -7,6 +8,13 @@ open X86 Quic.Baseline Quic.RangesAdd.Registered
 open Quic.Put24.Contract (Load)
 open Quic.CrxTouches.Registered (Chain Obs)
 attribute [local irreducible] reference plan
+
+def exactOverlapTrace (l : Layout) (cap : Val) (index past count : Nat) : List Obs :=
+  (((scannedTrace l.code l.list l.request cap index count ++
+      overlapSetupTrace l.code (slotPtr l.list index)) ++
+      overlapPrefixTrace l.code (past-(index+1)) (slotPtr l.list (index+1))) ++
+      overlapDispatchTrace l.code (slotPtr l.list past) (decide (past=count))) ++
+    compactFinalTrace l.code l.list l.stack index past count
 
 set_option maxHeartbeats 2500000 in
 /-- A normalized nonempty splice reaches the fetched overlap initialization. -/
@@ -27,7 +35,10 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
     let ptr (i : Nat) := s.regs.rdi + 8 + BitVec.ofNat 64 (16 * i)
     let incoming := (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming
     ∃ x trace, Chain (transition l.code l.continuation) s trace x ∧
-      trace.length ≤ 23 + 6 * front.length ∧ x.rip = address l.code 87 ∧
+      trace.length ≤ 23 + 6 * front.length ∧
+      trace = scannedTrace l.code l.list l.request
+        (BitVec.ofNat 64 (requestAt (memoryBytes s.mem) l.request.toNat).capacity) front.length count ∧
+      x.rip = address l.code 87 ∧
       x.ms = none ∧ x.mem = s.mem ∧ x.regs.rdi = s.regs.rdi ∧
       x.regs.rsp = s.regs.rsp ∧ x.regs.rcx = ptr front.length ∧ x.regs.r8 = ptr count ∧
       x.regs.rax = BitVec.ofNat 64 count ∧ x.regs.rsi = incoming.start ∧
@@ -143,7 +154,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
       ∀ off ∈ xs, canonical (address load.actualEntry off) = true :=
     fun off member => admitted.codeCanonical off
       (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, setupTrace, setup, suLen, _, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, setupTrace, setup, suLen, suShape, uPc, uLive, uMem, uRegs⟩ :=
     enter_valid l.code l.continuation s admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical supportedWord (room) noReverse
   have inList (i : Nat) (hi : i < index) : u.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ u.regs.r8 := by
@@ -155,7 +166,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
       (u.mem.readSize .q (u.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat < u.regs.rsi.toNat := by
     rw [uRegs, uMem]
     exact earlierWord i hi
-  obtain ⟨v, scanned, advance, scanLen, _, vPc, vLive, vMem, vRegs⟩ :=
+  obtain ⟨v, scanned, advance, scanLen, scanShape, vPc, vLive, vMem, vRegs⟩ :=
     scan_prefix l.code l.continuation u index (uMem.symm ▸ admitted.image) uPc uLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 62 (by decide +kernel)) inList beforeIndex
   have vMem' := vMem.trans uMem
@@ -169,7 +180,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
     have h : req.incoming.start ≤ first.stop := firstTouch
     rw [← headRow, rowWord index firstIndex, requestWord] at h
     exact h
-  obtain ⟨w, selected, select, selLen, _, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, selected, select, selLen, selShape, wPc, wLive, wMem, wRegs⟩ :=
     scan_stop l.code l.continuation v (vMem'.symm ▸ admitted.image) (vPc.trans uPc) vLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
   have headRun := chain_join (chain_join setup advance) select
@@ -178,7 +189,7 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
     omega
   have wMem' := wMem.trans vMem'
   rw [if_neg (fun eq => Nat.ne_of_lt firstIndex (vEnd.mp eq))] at wPc
-  obtain ⟨x, matched, classify, matLen, _, xPc, xLive, xMem, xRegs⟩ :=
+  obtain ⟨x, matched, classify, matLen, matShape, xPc, xLive, xMem, xRegs⟩ :=
     classify_candidate l.code l.continuation w (wMem'.symm ▸ admitted.image) wPc wLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 138 (by decide +kernel))
   have touching : ¬ w.regs.rdx.toNat < (w.mem.readSize .q w.regs.rcx).toNat := by
@@ -193,10 +204,16 @@ theorem registered_overlap_entry (os : OS) (load : Load os.profile) (s : Cpu)
     rw [rowWord index firstIndex] at headRow
     exact congrArg (fun r : Interval => r.start) headRow
   rw [show s.regs.rdi + 8 + BitVec.ofNat 64 (16 * index) = ptr index from rfl, atFirst] at regEq
-  refine ⟨x, _, chain_join headRun classify, ?_, xPc, xLive, xMem.trans wMem', ?_,
+  refine ⟨x, _, chain_join headRun classify, ?_, ?_, xPc, xLive, xMem.trans wMem', ?_,
     ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [List.length_append, matLen]
     omega
+  · have notLast : index ≠ count := Nat.ne_of_lt firstIndex
+    have notEdge : v.regs.rcx ≠ v.regs.r8 := fun h => notLast (vEnd.mp h)
+    rw [suShape, scanShape, selShape, matShape, decide_eq_false notEdge, wRegs, vRegs, uRegs]
+    have capEq : BitVec.ofNat 64 req.capacity = cap := by rw [requestWord]; simp
+    change _ = scannedTrace l.code s.regs.rdi s.regs.rsi (BitVec.ofNat 64 req.capacity) index count
+    rw [capEq, scannedTrace, if_neg notLast, decide_eq_false notLast]
   · rw [regEq]
   · rw [regEq]
   · rw [regEq]
@@ -270,6 +287,10 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : Cpu)
     (after : ∀ r ∈ tail, ((first :: rest).foldl hull
       (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming).stop < r.start) :
     ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 256 ∧
+      (let l := layout load s
+       let m := memoryBytes s.mem
+       trace = exactOverlapTrace l (BitVec.ofNat 64 (requestAt m l.request.toNat).capacity)
+         front.length (front.length+1+rest.length) (RangesRemove.count m l.list.toNat)) ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -338,11 +359,11 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : Cpu)
       ∀ off ∈ xs, address load.actualEntry off ≠ l.continuation :=
     fun off member => offset_apart os load s loans off
       (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨x, head, headRun, headLen, xPc, xLive, xMem, xList, xStack, xFirst, xEdge,
+  obtain ⟨x, head, headRun, headLen, headShape, xPc, xLive, xMem, xList, xStack, xFirst, xEdge,
       xCount, xStart, xStop, xCandidate, xPres⟩ :=
     registered_overlap_entry os load s front first rest tail ⟨admitted, loans⟩
       supported fits ordered listSplit early (inner first (by simp)) firstTouch
-  obtain ⟨u, setup, setupRun, setupLen, uPc, uLive, uMem, uRegs⟩ := overlap_setup l.code
+  obtain ⟨u, setup, setupRun, setupLen, setupShape, uPc, uLive, uMem, uRegs⟩ := overlap_setup l.code
     l.continuation x (xMem.symm ▸ admitted.image) xPc xLive (bound _ (by decide +kernel))
   have uBytes : u.mem = s.mem := uMem.trans xMem
   have uFirst : u.regs.rcx = ptr index := by rw [uRegs]; exact xFirst
@@ -374,7 +395,7 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : Cpu)
     rw [word]
     have h := inner r (by simp [r, List.getElem_mem])
     exact Nat.le_trans h (by rw [← upper_hull]; exact upper_bound _ _)
-  obtain ⟨v, scan, scanRun, scanLen, vPc, vLive, vMem, vRegs⟩ :=
+  obtain ⟨v, scan, scanRun, scanLen, scanShape, vPc, vLive, vMem, vRegs⟩ :=
     overlap_prefix l.code l.continuation u rest.length (uBytes.symm ▸ admitted.image)
       uPc uLive (offset_apart os load s loans) admitted.codeCanonical (by rw [uCountNat]; omega)
       (by rw [uCountNat]; omega) activeScan insideScan
@@ -412,7 +433,7 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : Cpu)
         congrArg (fun r : Interval => r.start) (rowWord _ hi r row)
       rw [word]
       exact after r (List.mem_of_getElem? rowTail)
-  obtain ⟨w, dispatch, dispatchRun, dispatchLen, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, dispatch, dispatchRun, dispatchLen, dispatchShape, wPc, wLive, wMem, wRegs⟩ :=
     overlap_dispatch l.code l.continuation v (vBytes.symm ▸ admitted.image) vPc vLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 227 (by decide +kernel))
   rw [if_pos stopScan] at wPc
@@ -449,7 +470,7 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : Cpu)
   have wReturn : w.mem.readSize .q w.regs.rsp = l.continuation := by
     rw [wBytes, wStack]
     exact admitted.continuation
-  obtain ⟨t, finish, finishRun, finishLen, tPc, tLive, tSp, tStatus, tRegs, tBytes⟩ :=
+  obtain ⟨t, finish, finishRun, finishLen, finishShape, tPc, tLive, tSp, tStatus, tRegs, tBytes⟩ :=
     compact_finalize os load s w index past count loans (wBytes.symm ▸ admitted.image) wPc wLive
       admitted.codeCanonical admitted.continuationCanonical wReturn wStack wList nSmall
       ⟨indexPast, pastBound⟩ wFirst wCursor wEdge fitsList
@@ -472,11 +493,22 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : Cpu)
     unfold reference
     rw [show plan entries req = _ from choice]
   have full := chain_join (chain_join (chain_join (chain_join headRun setupRun) scanRun) dispatchRun) finishRun
-  refine ⟨t, _, full, ?_, tPc, ⟨tPc, by rwa [wStack] at tSp, tLive, ?_⟩, ?_, ?_⟩
+  refine ⟨t, _, full, ?_, ?_, tPc, ⟨tPc, by rwa [wStack] at tSp, tLive, ?_⟩, ?_, ?_⟩
   · simp only [List.length_append]
     have a : index ≤ 6 := by omega
     have b : rest.length ≤ 6 := by dsimp [past] at splitLen; omega
     omega
+  · have edge : v.regs.r8 = ptr count := by rw [vRegs]; exact uEdge
+    have isEnd : decide (v.regs.r9 = v.regs.r8) = decide (past = count) := by
+      rw [vCursor, edge]
+      by_cases h : past = count
+      · simp [h]
+      · have ne : ptr past ≠ ptr count := fun eq => h (ptrInject (by omega) (by omega) eq)
+        simp [h, ne]
+    rw [headShape, setupShape, scanShape, dispatchShape, finishShape, xFirst, uCursor, isEnd, vCursor]
+    unfold exactOverlapTrace
+    rw [show past-(index+1) = rest.length by dsimp [past]; omega]
+    rfl
   · intro r hold
     rw [tRegs r hold, wRegs, vRegs, uRegs]
     have keep := xPres r hold
@@ -508,6 +540,12 @@ theorem registered_exact_overlap (os : OS) (load : Load os.profile) (s : Cpu)
         (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).incoming
       splice.first < splice.past) :
     ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 256 ∧
+      (let l := layout load s
+       let m := memoryBytes s.mem
+       let req := requestAt m l.request.toNat
+       let splice := exactSplice (active m l.list.toNat) req.incoming
+       trace = exactOverlapTrace l (BitVec.ofNat 64 req.capacity) splice.first splice.past
+         (RangesRemove.count m l.list.toNat)) ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -522,7 +560,13 @@ theorem registered_exact_overlap (os : OS) (load : Load os.profile) (s : Cpu)
     rw [splice] at overlap
     simp at overlap
   | cons first rest =>
-    exact registered_overlap os load s front first rest tail entered capacity fits ordered split
-      splice earlier inside (chosen first (by simp)) after
+    obtain ⟨t, trace, run, len, shape, done, abi, status, bytes⟩ :=
+      registered_overlap os load s front first rest tail entered capacity fits ordered split
+        splice earlier inside (chosen first (by simp)) after
+    refine ⟨t, trace, run, len, ?_, done, abi, status, bytes⟩
+    change trace = exactOverlapTrace (layout load s) _ (exactSplice rows incoming).first
+      (exactSplice rows incoming).past _
+    rw [splice, shape]
+    simp [Nat.add_comm, Nat.add_left_comm]
 
 end Quic.RangesAdd.X86_64

@@ -28,6 +28,16 @@ theorem backwards_copy_compose (before copied : ByteMemory) (first edge : Nat)
     · have outside : ¬ (first + 16 ≤ a ∧ a < edge + 16 + 16) := by omega
       simp [old, high, outside]
 
+def shiftTrace (base list : Val) (offset : Nat) : Nat → List Obs
+  | 0 => []
+  | n+1 => insertMoveTrace base (list + BitVec.ofNat 64 (offset + 16 * (n+1))) ++
+      shiftTrace base list offset n
+
+def insertFinalTrace (l : Layout) (index count : Nat) : List Obs :=
+  ((insertSetupTrace l.code ++ shiftTrace l.code l.list (8+16*index) (count-index)) ++
+      insertDoneTrace l.code) ++
+    successTrace l.code l.list (BitVec.ofNat 64 (RangesRemove.slotAddress l.list.toNat index)) l.stack
+
 set_option maxHeartbeats 1200000 in
 set_option maxRecDepth 5000 in
 /-- Backward copies reconstruct the entire displaced suffix and preserve linked code. -/
@@ -39,14 +49,14 @@ theorem shift_backward_loop (base cont : Val) (rows : Region) (offset n : Nat) (
     (disjoint : rows.Disjoint ⟨base, image.length⟩)
     (room : offset + 16 * n + 16 ≤ rows.size) (first : s.regs.rcx = rows.base + BitVec.ofNat 64 offset)
     (cursor : s.regs.r9 = rows.base + BitVec.ofNat 64 (offset + 16 * n)) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 8 * n ∧
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 8 * n ∧ trace = shiftTrace base rows.base offset n ∧
       t.rip = address base 148 ∧ t.ms = none ∧ t.regs.r9 = t.regs.rcx ∧
       (∀ r : GPR, r ≠ .r9 → r ≠ .r10 → r ≠ .r11 → t.regs.get r = s.regs.get r) ∧
       HasImage base t.mem ∧ memoryBytes t.mem = shiftBytes (memoryBytes s.mem)
         (rows.base.toNat + offset) (rows.base.toNat + offset + 16 * n) := by
   induction n generalizing s with
   | zero =>
-    refine ⟨s, [], .nil _, rfl, pc, live, ?_, fun _ _ _ _ => rfl, loaded, ?_⟩
+    refine ⟨s, [], .nil _, rfl, rfl, pc, live, ?_, fun _ _ _ _ => rfl, loaded, ?_⟩
     · exact (by simpa using cursor : s.regs.r9 = rows.base + BitVec.ofNat 64 offset).trans first.symm
     · funext a
       have empty : ¬ (rows.base.toNat + offset + 16 ≤ a ∧ a < rows.base.toNat + offset + 16) := by omega
@@ -91,7 +101,7 @@ theorem shift_backward_loop (base cont : Val) (rows : Region) (offset n : Nat) (
       rw [destHi, hiAddr]
       exact image_writeWord_of_loans loaded1 rows codeValid disjoint _ (by dsimp [edge]; omega)
         (by dsimp [edge]; omega) (by dsimp [edge]; omega) hi
-    obtain ⟨u, stepTrace, move, moveLen, uPc, uLive, uMem, uRegs⟩ :=
+    obtain ⟨u, stepTrace, move, moveLen, moveShape, uPc, uLive, uMem, uRegs⟩ :=
       insert_move base cont s loaded pc live apart canon notFinished loaded1 loaded2
     have uImage : HasImage base u.mem := by rw [uMem]; exact loaded2
     have preserve (r : GPR) (h9 : r ≠ .r9) (h10 : r ≠ .r10) (h11 : r ≠ .r11) :
@@ -106,12 +116,13 @@ theorem shift_backward_loop (base cont : Val) (rows : Region) (offset n : Nat) (
       change (BitVec.ofNat 64 edge + 16#64) - 16#64 = _
       rw [BitVec.add_sub_cancel, show edge = rows.base.toNat + off from rfl,
         BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.setWidth_eq]
-    obtain ⟨t, rest, tail, tailLen, atLoop, liveOut, finalCursor, finalRegs, finalImage, bytes⟩ :=
+    obtain ⟨t, rest, tail, tailLen, tailShape, atLoop, liveOut, finalCursor, finalRegs, finalImage, bytes⟩ :=
       ih u uImage uPc uLive (by omega) uFirst uCursor
-    refine ⟨t, _, chain_join move tail, ?_, atLoop, liveOut, finalCursor,
+    refine ⟨t, _, chain_join move tail, ?_, ?_, atLoop, liveOut, finalCursor,
       fun r h9 h10 h11 => (finalRegs r h9 h10 h11).trans (preserve r h9 h10 h11), finalImage, ?_⟩
     · rw [List.length_append, moveLen, tailLen]
       omega
+    · rw [moveShape, tailShape, shiftTrace, cursor]
     · have copy : memoryBytes u.mem = fun a =>
           if edge + 16 ≤ a ∧ a < edge + 32 then memoryBytes s.mem (edge + (a - (edge + 16)))
           else memoryBytes s.mem a := by
@@ -145,7 +156,8 @@ theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (inde
     let start := RangesRemove.slotAddress entry.regs.rdi.toNat index
     let last := RangesRemove.slotAddress entry.regs.rdi.toNat count
     ∃ t trace, Chain (transition load.actualEntry (layout load entry).continuation) s trace t ∧
-      trace.length = 11 + 8 * (count - index) ∧ t.rip = (layout load entry).continuation ∧
+      trace.length = 11 + 8 * (count - index) ∧
+      trace = insertFinalTrace (layout load entry) index count ∧ t.rip = (layout load entry).continuation ∧
       t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rax = 0 ∧
       (∀ r, preserved r → t.regs.get r = s.regs.get r) ∧
       memoryBytes t.mem = fun a => if a = entry.regs.rdi.toNat then UInt8.ofNat (count + 1)
@@ -165,7 +177,7 @@ theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (inde
   have smallRax : s.regs.rax.toNat < 6 := by
     rw [countReg, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : count < 2^64)]
     exact small
-  obtain ⟨u, setupTrace, setup, setupLen, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, setupTrace, setup, setupLen, setupShape, uPc, uLive, uMem, uRegs⟩ :=
     prepare_insert l.code l.continuation s loaded pc live (bound _ (by decide +kernel)) room smallRax
   let offset := 8 + 16 * index
   have startAt : start = rows.base.toNat + offset := by
@@ -187,7 +199,7 @@ theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (inde
     change 8 + 16 * count + 16 ≤ rows.size at slotFits
     dsimp [offset]
     omega
-  obtain ⟨v, moved, moves, moveLen, vPc, vLive, reached, vRegs, vImage, vBytes⟩ :=
+  obtain ⟨v, moved, moves, moveLen, moveShape, vPc, vLive, reached, vRegs, vImage, vBytes⟩ :=
     shift_backward_loop l.code l.continuation rows offset (count-index) u
       (uMem.symm ▸ loaded) uPc uLive (bound _ (by decide +kernel)) (canon 148 (by decide +kernel))
       loans.list loans.code loans.listCode enough lo cursor
@@ -220,7 +232,7 @@ theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (inde
       change entry.regs.rsp.toNat ≤ a.toNat ∧ a.toNat < entry.regs.rsp.toNat + os.profile.stack
       rw [loc]
       omega
-  obtain ⟨w, done, finish, doneLen, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, done, finish, doneLen, doneShape, wPc, wLive, wMem, wRegs⟩ :=
     finish_insert l.code l.continuation v vImage vPc vLive (offset_apart os load entry loans 148 (by decide))
       (offset_apart os load entry loans 151 (by decide)) (canon 274 (by decide +kernel)) reached
   have savedW : w.mem.readSize .q w.regs.rsp = l.continuation := by rw [wMem, wRegs, haveReturn]
@@ -234,13 +246,15 @@ theorem insert_from_gap (os : OS) (load : Load os.profile) (entry s : Cpu) (inde
   have fitsW : 8 + 16 * index + 16 ≤ rows.size := by
     change 8 + 16 * count + 16 ≤ rows.size at slotFits
     omega
-  obtain ⟨t, finalTrace, final, finalLen, _, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
+  obtain ⟨t, finalTrace, final, finalLen, finalShape, tPc, tLive, tStack, tMem, status, tRegs⟩ :=
     finalize_in_loan os load entry w index loans (wMem.symm ▸ vImage) wPc wLive
       targetCanonical savedW stackW listW slotW fitsW
-  refine ⟨t, _, chain_join (chain_join (chain_join setup moves) finish) final, ?_, tPc, tLive,
+  refine ⟨t, _, chain_join (chain_join (chain_join setup moves) finish) final, ?_, ?_, tPc, tLive,
     by rw [tStack, stackW, stack], status, ?_, ?_⟩
   · simp only [List.length_append]
     omega
+  · rw [setupShape, moveShape, doneShape, finalShape]
+    rfl
   · intro r keep
     rw [tRegs r keep, wRegs,
       vRegs r (by rcases keep with h | h | h | h | h | h <;> subst r <;> decide)
@@ -311,7 +325,11 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
     ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 80 ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
-      (registered os).after s t = (result (registered os) load s).2 := by
+      (registered os).after s t = (result (registered os) load s).2 ∧
+      trace = scannedTrace (layout load s).code (layout load s).list (layout load s).request
+        (BitVec.ofNat 64 (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).capacity) index
+        (RangesRemove.count (memoryBytes s.mem) s.regs.rdi.toNat) ++
+          insertFinalTrace (layout load s) index (RangesRemove.count (memoryBytes s.mem) s.regs.rdi.toNat) := by
   obtain ⟨admitted, loans⟩ := entered
   let l := layout load s
   let m := memoryBytes s.mem
@@ -412,7 +430,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
       ∀ off ∈ xs, canonical (address load.actualEntry off) = true :=
     fun off member => admitted.codeCanonical off
       (of_decide_eq_true (List.all_eq_true.mp checked off member))
-  obtain ⟨u, setupTrace, setup, suLen, _, uPc, uLive, uMem, uRegs⟩ :=
+  obtain ⟨u, setupTrace, setup, suLen, setupShape, uPc, uLive, uMem, uRegs⟩ :=
     enter_valid l.code l.continuation s admitted.image admitted.pc admitted.live
       (offset_apart os load s loans) admitted.codeCanonical supportedWord (Nat.le_of_lt room) noReverse
   have inList (i : Nat) (hi : i < index) : u.regs.rcx + BitVec.ofNat 64 (16 * i) ≠ u.regs.r8 := by
@@ -424,7 +442,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
       (u.mem.readSize .q (u.regs.rcx + BitVec.ofNat 64 (16 * i) + 8)).toNat < u.regs.rsi.toNat := by
     rw [uRegs, uMem]
     exact earlierWord i hi
-  obtain ⟨v, scanned, advance, scanLen, _, vPc, vLive, vMem, vRegs⟩ :=
+  obtain ⟨v, scanned, advance, scanLen, scanShape, vPc, vLive, vMem, vRegs⟩ :=
     scan_prefix l.code l.continuation u index (uMem.symm ▸ admitted.image) uPc uLive
       (bound _ (by decide +kernel)) (admitted.codeCanonical 62 (by decide +kernel)) inList beforeIndex
   have vMem' := vMem.trans uMem
@@ -438,9 +456,19 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
     · right
       rw [vMem', vRegs, uRegs]
       exact (gapWord (by change index ≤ count at indexFits; omega)).1
-  obtain ⟨w, selected, select, selLen, _, wPc, wLive, wMem, wRegs⟩ :=
+  obtain ⟨w, selected, select, selLen, selShape, wPc, wLive, wMem, wRegs⟩ :=
     scan_stop l.code l.continuation v (vMem'.symm ▸ admitted.image) (vPc.trans uPc) vLive
       (bound _ (by decide +kernel)) (branches _ (by decide +kernel)) stops
+  have validTrace : setupTrace = validEntryTrace l.code l.list l.request cap := setupShape
+  have prefixTrace : scanned = scanPrefixTrace l.code index (l.list+8) := by
+    rw [scanShape, uRegs]
+    rfl
+  have stopShape : selected = scanStopTrace l.code (ptr index) (decide (index = count)) := by
+    have cursor : v.regs.rcx = ptr index := by rw [vRegs, uRegs]
+    have flag : decide (v.regs.rcx = v.regs.r8) = decide (index = count) := by
+      by_cases h : index = count <;> simp [h, vEnd]
+    rw [selShape, flag, cursor]
+  have capShape : cap = BitVec.ofNat 64 req.capacity := by rw [requestWord]; simp
   have headRun := chain_join (chain_join setup advance) select
   have headLen : (setupTrace ++ scanned ++ selected).length ≤ 20 + 6 * index := by
     simp only [List.length_append]
@@ -448,6 +476,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
   have wMem' := wMem.trans vMem'
   have finish {x : Cpu} {trace : List Obs}
       (head : Chain (transition l.code l.continuation) s trace x) (len : trace.length ≤ 23 + 6 * index)
+      (shape : trace = scannedTrace l.code l.list l.request (BitVec.ofNat 64 req.capacity) index count)
       (xPc : x.rip = address l.code 138) (xLive : x.ms = none) (xMem : x.mem = s.mem)
       (regs : ∃ old : Regs, x.regs = {u.regs with
         rcx := ptr index
@@ -455,7 +484,11 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
       ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 80 ∧
         (registered os).complete load s t ∧ (registered os).abi load s t ∧
         (registered os).status t = (result (registered os) load s).1.toBitVec ∧
-        (registered os).after s t = (result (registered os) load s).2 := by
+        (registered os).after s t = (result (registered os) load s).2 ∧
+      trace = scannedTrace (layout load s).code (layout load s).list (layout load s).request
+        (BitVec.ofNat 64 (requestAt (memoryBytes s.mem) s.regs.rsi.toNat).capacity) index
+        (RangesRemove.count (memoryBytes s.mem) s.regs.rdi.toNat) ++
+          insertFinalTrace (layout load s) index (RangesRemove.count (memoryBytes s.mem) s.regs.rdi.toNat) := by
     obtain ⟨old, xRegs⟩ := regs
     have xStack : x.regs.rsp = s.regs.rsp := by rw [xRegs, uRegs]
     have xList : x.regs.rdi = s.regs.rdi := by rw [xRegs, uRegs]
@@ -472,14 +505,14 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
     have xPast : x.regs.r8 = BitVec.ofNat 64 (RangesRemove.slotAddress s.regs.rdi.toNat count) := by
       rw [xRegs, uRegs, ← countWord]
       exact ptrEq count
-    obtain ⟨t, done, tail, tailLen, tPc, tLive, tSp, tStatus, tRegs, tBytes⟩ :=
+    obtain ⟨t, done, tail, tailLen, tailShape, tPc, tLive, tSp, tStatus, tRegs, tBytes⟩ :=
       insert_from_gap os load s x index count loans (xMem.symm ▸ admitted.image) xPc xLive
         admitted.codeCanonical admitted.continuationCanonical xSaved xStack xList xCount countSmall
         xRoom xFirst xPast indexFits footprint
     have ref := reference_insert m s.regs.rdi.toNat s.regs.rsi.toNat supported fits ordered
       (entries.take index) (entries.drop index) (List.take_append_drop index entries).symm earlier gap
     refine ⟨t, trace ++ done, chain_join head tail, ?_, tPc, ⟨tPc, by rwa [xStack] at tSp, tLive, ?_⟩,
-      ?_, ?_⟩
+      ?_, ?_, by rw [shape, tailShape]⟩
     · rw [List.length_append, tailLen]
       change index ≤ count at indexFits
       omega
@@ -502,16 +535,24 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : Cpu) (index : 
       dsimp only [shiftBytes]
   by_cases last : index = count
   · rw [if_pos (vEnd.mpr last)] at wPc
-    exact finish headRun (by omega) wPc wLive wMem' ⟨w.regs, by rw [wRegs, vRegs, uRegs]⟩
+    have shape : setupTrace ++ scanned ++ selected =
+        scannedTrace l.code l.list l.request (BitVec.ofNat 64 req.capacity) index count := by
+      rw [validTrace, prefixTrace, stopShape, capShape, scannedTrace, if_pos last, List.append_nil]
+      rfl
+    exact finish headRun (by omega) shape wPc wLive wMem' ⟨w.regs, by rw [wRegs, vRegs, uRegs]⟩
   · rw [if_neg (fun eq => last (vEnd.mp eq))] at wPc
-    obtain ⟨x, matched, classify, matLen, _, xPc, xLive, xMem, xRegs⟩ :=
+    obtain ⟨x, matched, classify, matLen, matShape, xPc, xLive, xMem, xRegs⟩ :=
       classify_candidate l.code l.continuation w (wMem'.symm ▸ admitted.image) wPc wLive
         (bound _ (by decide +kernel)) (admitted.codeCanonical 138 (by decide +kernel))
     have disjoint : w.regs.rdx.toNat < (w.mem.readSize .q w.regs.rcx).toNat := by
       rw [wMem', wRegs, vRegs, uRegs]
       exact (gapWord (by change index ≤ count at indexFits; omega)).2
     rw [if_pos disjoint] at xPc
-    refine finish (chain_join headRun classify) ?_ xPc xLive (xMem.trans wMem')
+    have shape : setupTrace ++ scanned ++ selected ++ matched =
+        scannedTrace l.code l.list l.request (BitVec.ofNat 64 req.capacity) index count := by
+      rw [validTrace, prefixTrace, stopShape, matShape, capShape, scannedTrace, if_neg last, wRegs, vRegs, uRegs]
+      rfl
+    refine finish (chain_join headRun classify) ?_ shape xPc xLive (xMem.trans wMem')
       ⟨x.regs, by rw [xRegs, wRegs, vRegs, uRegs]⟩
     rw [List.length_append, matLen]
     omega
