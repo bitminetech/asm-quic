@@ -32,8 +32,8 @@ case "$isa" in
     ;;
   riscv64)
     suffix=RISCV64
-    archive=rx-limits-rv-f2613eb
-    digest=f86575877c2649c93b6342e5d0ea9f93970a60a497d0a5ff0ce3d69278a20420
+    archive=rx-limits-rv-f42cdc2
+    digest=4276e812ee8410e1709001d217004926aa9b8ed02469529be14bd38222615562
     isa_oleans="$trusted/put24-riscv64-4d891dd/oleans"
     isa_modules=(Sail.olean Sail LeanRV64D)
     proof_os=(linux)

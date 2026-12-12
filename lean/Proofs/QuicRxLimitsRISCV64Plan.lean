@@ -183,11 +183,38 @@ private theorem offset_destination (base : Address) {i target : Nat} {n : Nat} (
     address base i + sign_extend (m := 64) d = address base target := by
   rw [address, address, BitVec.add_assoc, h]
 
+def Action.isLoad : Action → Bool
+  | .load .. => true
+  | _ => false
+
+def Action.isStore : Action → Bool
+  | .store .. => true
+  | _ => false
+
+def Action.loadSnapshot (a : Action) (s : Guest) (t : RAMMachine) : Prop :=
+  match a with
+  | .load _ _ _ loc => WordUnchanged s t (loc.pointer s.buffers)
+  | _ => True
+
+theorem Action.loadSnapshot_of_memory (a : Action) (s : Guest) (t : RAMMachine)
+    (same : t.mem = s.machine.mem) : a.loadSnapshot s t := by
+  cases a <;> simp [Action.loadSnapshot, WordUnchanged, same]
+
+theorem Action.loadSnapshot_of_nonload (a : Action) (s : Guest) (t : RAMMachine)
+    (noLoad : a.isLoad = false) : a.loadSnapshot s t := by
+  cases a <;> simp_all [Action.isLoad, Action.loadSnapshot]
+
+theorem Action.memory_of_nonstore (a : Action) (l : Load .linuxRV) (s : Guest)
+    (t : RAMMachine) (next : Address) (noStore : a.isStore = false) :
+    (a.effect l s t next).mem = t.mem := by
+  cases a <;> simp only [Action.isStore] at noStore
+  all_goals first | contradiction | rfl | simp only [Action.effect, memUpdate]
+
 theorem action_exec {l s} (h : Loaded l s) (t : RAMMachine) (i width : Nat) (a : Action)
     (inside : i ∈ sites) (atPC : t.regs.get? .PC = some (address l.actualEntry i))
     (loaded : ProtectedFrame s.footprint s.machine t)
     (encoding : expandedAt i = some (width, a.instr)) (safe : a.safe i s.buffers)
-    (grant : a.grant s t) :
+    (grant : a.grant s t) (snapshot : a.loadSnapshot s t) :
     Executes [a.obs l s.buffers i width] t (a.effect l s t (address l.actualEntry (i+width))) := by
   cases a <;> simp only [Action.obs, Action.effect, Action.safe, Action.grant, Action.instr] at *
   case load dst base off loc =>
@@ -198,7 +225,7 @@ theorem action_exec {l s} (h : Loaded l s) (t : RAMMachine) (i width : Nat) (a :
         (rX_bits (r base.idx)).run staged = .ok (regValue t base) staged :=
       base.read _ _ ((base.get_next ..).trans ready)
     have stepped := stepLoad h (i := i) (width := width) dst.arch dst.wordType loaded inside atPC
-      encoding (regValue t base) addr effective safe (data_aligned h _ (.inl safe))
+      encoding (regValue t base) addr effective safe snapshot (data_aligned h _ (.inl safe))
       source stage (fun m v => by cases dst <;> rfl) dst.reg_ne_next
     have advanced :
       advance t dst.arch (dst.wordType.symm ▸ mappedBytes s.mapping addr 8) (address l.actualEntry (i+width)) =
@@ -254,20 +281,43 @@ def Plan (l : Load .linuxRV) (s : Guest) : List Nat → RAMMachine → RAMMachin
 def along (l : Load .linuxRV) (s : Guest) (t : RAMMachine) (route : List Nat) : RAMMachine :=
   route.foldl (scalarAt l s) t
 
+/-- Every store in the route precedes only non-load instructions. -/
+def LoadsBeforeStores : List Nat → Bool
+  | [] => true
+  | i :: is =>
+    (!(row i).2.isStore || is.all (fun j => !(row j).2.isLoad)) && LoadsBeforeStores is
+
 theorem plan_exec {l s} (h : Loaded l s) (rows : List Nat) (valid : ∀ i ∈ rows, i ∈ sites)
     (t u : RAMMachine) (plan : Plan l s rows t u)
-    (frame : ProtectedFrame s.footprint s.machine t) :
+    (frame : ProtectedFrame s.footprint s.machine t)
+    (ordered : LoadsBeforeStores rows = true)
+    (snapshot : t.mem = s.machine.mem ∨ rows.all (fun i => !(row i).2.isLoad) = true) :
     Executes (rows.map (expectedObservation l s.buffers)) t u ∧
     ProtectedFrame s.footprint s.machine u := by
   induction rows generalizing t with
   | nil => exact ⟨plan ▸ .stop t, plan ▸ frame⟩
   | cons i rows ih =>
     obtain ⟨atPC, grant, tail⟩ := plan
+    obtain ⟨headOrdered, tailOrdered⟩ := Bool.and_eq_true_iff.mp ordered
+    have headSnapshot : (row i).2.loadSnapshot s t := by
+      rcases snapshot with same | noLoads
+      · exact Action.loadSnapshot_of_memory _ _ _ same
+      · have noLoad := (List.all_eq_true.mp noLoads) i (by simp)
+        exact Action.loadSnapshot_of_nonload _ _ _ (by simpa using noLoad)
+    have tailSnapshot : (scalarAt l s t i).mem = s.machine.mem ∨
+        rows.all (fun j => !(row j).2.isLoad) = true := by
+      rcases Bool.or_eq_true_iff.mp headOrdered with noStore | noLoads
+      · rcases snapshot with same | noLoads
+        · exact .inl ((Action.memory_of_nonstore _ _ _ _ _ (by simpa using noStore)).trans same)
+        · exact .inr (List.all_eq_true.mpr (fun j hj => List.all_eq_true.mp noLoads j (by simp [hj])))
+      · exact .inr noLoads
     have member := valid i (by simp)
     have safe := row_safe s.buffers i member
-    have run := action_exec h t i (row i).1 (row i).2 member atPC frame (row_decodes i member) safe grant
-    have preserves :=  action_protected h t i (row i).2 (address l.actualEntry (i+(row i).1)) safe
-    obtain ⟨rest, final⟩ := ih (fun j hj => valid j (by simp [hj])) _ tail (frame_trans frame preserves)
+    have run := action_exec h t i (row i).1 (row i).2 member atPC frame
+      (row_decodes i member) safe grant headSnapshot
+    have preserves := action_protected h t i (row i).2 (address l.actualEntry (i+(row i).1)) safe
+    obtain ⟨rest, final⟩ := ih (fun j hj => valid j (by simp [hj])) _ tail
+      (frame_trans frame preserves) tailOrdered tailSnapshot
     exact ⟨run.append rest, final⟩
 
 end Quic.RxLimits.RISCV64

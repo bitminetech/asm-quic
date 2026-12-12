@@ -61,10 +61,6 @@ theorem valid_end_ne_final (a : Word) (h : Â¬ (4611686018427387904#64 : Word) â‰
 @[simp] theorem pcUpdate (t : RAMMachine) (q : Gpr) (v : Word) (pc : Address) :
     (update t q v pc).regs.get? .PC = some pc := read_put _ _ _
 
-@[simp] theorem memUpdate (t : RAMMachine) (q : Gpr) (v : Word) (pc : Address) :
-    (update t q v pc).mem = t.mem := by
-  cases q <;> rfl
-
 @[simp] theorem memSet (t : RAMMachine) (pc : Address) :
     (setPCs t pc).mem = t.mem := rfl
 

@@ -13,6 +13,32 @@ open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.Put24.Contract (Load LoadPreserved)
 open Baseline
 
+/-- A writable entry word can change inside the protected frame. The write and instruction
+fetch grants still apply in the new state, while the entry-snapshot guard for this word fails. -/
+theorem protected_frame_allows_mutation {l : Load .linuxRV} {s : Guest} (h : Loaded l s)
+    {a : Baseline.Address} (writable : a ∈ writeAddresses s.buffers) :
+    ∃ t, ProtectedFrame s.footprint s.machine t ∧ ¬ WordUnchanged s t a ∧
+      OrdinaryWordWrite t a (s.physicalAt a) ∧
+      ∀ j ∈ sites, InitialFetchGranules s.mapping t (address l.actualEntry j)
+        (halfword j) (halfword (j + 2)) := by
+  let physical := s.physicalAt a
+  let value : BitVec 64 := if s.machine.mem[physical.toNat]? = some 0#8 then 1#64 else 0#64
+  let t := patchWord s.machine physical value
+  have frame : ProtectedFrame s.footprint s.machine t :=
+    frame_patchWord _ _ _ _ (h.writableUnprotected a writable)
+  refine ⟨t, frame, ?_, h.dataWrite t frame a writable, h.fetch t frame⟩
+  intro unchanged
+  have low := unchanged 0 (by decide)
+  have patched := patchWord_byte s.machine physical value 0 (by decide)
+  simp only [address, BitVec.add_zero] at low
+  change t.mem[physical.toNat]? = s.machine.mem[physical.toNat]? at low
+  simp only [BitVec.add_zero, Nat.mul_zero, BitVec.ushiftRight_zero] at patched
+  change t.mem[physical.toNat]? = some (value.setWidth 8) at patched
+  rw [patched] at low
+  by_cases wasZero : s.machine.mem[physical.toNat]? = some 0#8
+  · simp [value, wasZero] at low
+  · exact wasZero (by simpa [value, wasZero] using low.symm)
+
 private theorem canonical (l : Load .linuxRV) (s : Guest) (h : Loaded l s) :
     let p := publicKey l s
     ∃ t, registered.run l s (trace l p) {s with machine := t} ∧
@@ -26,6 +52,7 @@ private theorem canonical (l : Load .linuxRV) (s : Guest) (h : Loaded l s) :
     fun i hi => of_decide_eq_true (List.all_eq_true.mp (route_valid p.state p.request).1 i hi)
   obtain ⟨plan, returnAt, statusEq, memory⟩ := closed_plan l s h
   obtain ⟨execution, frame⟩ := plan_exec h rows valid _ _ plan (frame_refl _ _)
+    (route_loads_before_stores p.state p.request) (.inl rfl)
   have beforeReturn : ∀ a ∈ trace l p, a.pc ≠ returnPC l := by
     intro a member
     obtain ⟨i, hi, rfl⟩ := List.mem_map.mp member

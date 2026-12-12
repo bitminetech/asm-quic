@@ -78,16 +78,10 @@ theorem decodedSite {l s} (h : Loaded l s) {t : RAMMachine}
     (frame : ProtectedFrame s.footprint s.machine t) {offset : Nat}
     (inside : offset ∈ sites) (atPC : t.regs.get? .PC = some (address l.actualEntry offset)) :
     fetchDecode.run t = .ok (expandedAt offset) t := by
-  have grant := h.fetch offset inside
-  have transport := fetchGranules_of_frame h.stableRead frame (address l.actualEntry offset)
-    (halfword offset) (halfword (offset + 2))
-    (Or.inl ⟨rfl, Or.inl ⟨offset, inside, rfl, Or.inr rfl⟩⟩)
-    (Or.inl ⟨rfl, Or.inl ⟨offset, inside, rfl, Or.inl rfl⟩⟩)
-    (Or.inl ⟨rfl, Or.inr ⟨offset, inside, rfl, rfl⟩⟩)
-    ⟨grant.word, grant.low, grant.upper⟩
+  have grant := h.fetch t frame offset inside
   exact fetch_decode _ t _ offset inside atPC (alignedSite h offset inside) (zca_of_frame frame h.misa)
     (landing_disabled_of_frame frame h.misa h.supervisor h.machineConfig h.mode)
-    ⟨transport.word, transport.low, transport.upper⟩
+    ⟨grant.word, grant.low, grant.upper⟩
 
 theorem frameAdvance (footprint : Nat → Prop) (s : RAMMachine) (reg : Register)
     (value : RegisterType reg) (pc : Address) (scratch : ScratchRegister reg) :
@@ -100,23 +94,16 @@ theorem frameSetPCs (footprint : Nat → Prop) (s : RAMMachine) (pc : Address) :
   frame_trans (frame_put footprint s .nextPC pc (by simp [ScratchRegister]))
     (frame_put footprint _ .PC pc (by simp [ScratchRegister]))
 
-private theorem readFromFrame {l s} (h : Loaded l s) {t : RAMMachine}
-    (frame : ProtectedFrame s.footprint s.machine t) {a}
-    (inside : Scope l s a 8 (.Load .Data)) (initial : ReadGrant s.mapping s.machine a) :
-    ReadGrant s.mapping t a :=
-  ⟨h.stableRead.transformLoad s.machine t a frame.1 initial.unmasked,
-   h.stableRead.transport s.machine t a 8 _ frame.1 frame.2 inside initial.granted⟩
-
 private theorem stagesRead {l s} (h : Loaded l s) {t : RAMMachine}
     (frame : ProtectedFrame s.footprint s.machine t) :
     (∃ m : Address, t.regs.get? .mstatus = some m ∧ _get_Mstatus_MPRV m = 0#1) ∧
     t.regs.get? .cur_privilege = some .User ∧
     (∃ m, (LeanRV64D.Functions.translationMode .User).run t = .ok m t) := by
   obtain ⟨bits, atBits, clear⟩ := h.mstatus
-  obtain ⟨mode, atMode⟩ := h.translationMode
   exact ⟨⟨bits, ((frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atBits), clear⟩,
     ((frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans h.mode),
-    ⟨mode, h.stableRead.userMode s.machine t mode frame.1 atMode⟩⟩
+    h.translationMode t frame.1⟩
+
 theorem nextAddress (b : Address) (i j : Nat) :
     address b i + BitVec.ofNat 64 j = address b (i + j) := by
   simp [address, BitVec.ofNat_add, BitVec.add_assoc]
@@ -187,7 +174,7 @@ theorem stepLoad {l s} (h : Loaded l s) {t : RAMMachine}
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (encoding : expandedAt i = some (width, .LOAD (off, r src, r dst, false, 8)))
     (pointer a : Address) ( effective : pointer + sign_extend (m := 64) off = a)
-    (scope : a ∈ readAddresses s.buffers) (aligned : a.toNat % 8 = 0)
+    (scope : a ∈ readAddresses s.buffers) (unchanged : WordUnchanged s t a) (aligned : a.toNat % 8 = 0)
     (ptr : (rX_bits (r src)).run t = .ok pointer t)
     (stagedPtr : let staged := put t .nextPC (address l.actualEntry (i+width))
       (rX_bits (r src)).run staged = .ok pointer staged)
@@ -198,7 +185,7 @@ theorem stepLoad {l s} (h : Loaded l s) {t : RAMMachine}
   let staged := put t .nextPC (address l.actualEntry (i+width))
   have frame : ProtectedFrame s.footprint s.machine staged :=
     frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
-  have grant := readFromFrame h frame (Or.inr ⟨rfl, scope, rfl⟩) (h.dataRead a scope)
+  have grant := h.dataRead staged frame a scope unchanged
   obtain ⟨⟨m, hm, mp⟩, user, mode, hmode⟩ := stagesRead h frame
   have v := registerWordRead (r src) (off := sign_extend (m := 64) off) stagedPtr
     (by simpa only [effective] using grant.unmasked) m mode hm mp user hmode
@@ -230,7 +217,7 @@ theorem stepStore {l s} (h : Loaded l s) {t : RAMMachine}
   let staged := put t .nextPC (address l.actualEntry (i+width))
   have frame : ProtectedFrame s.footprint s.machine staged :=
     frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
-  have grant := h.stableWrite.transport _ _ _ _ frame (h.dataWrite a scope)
+  have grant := h.dataWrite staged frame a scope
   have unm := grant.unmasked
   have writes := virtualWordWrite grant aligned data
   have pointerRead : (rX_bits (r dst)).run staged = .ok pointer staged := stagedPtr

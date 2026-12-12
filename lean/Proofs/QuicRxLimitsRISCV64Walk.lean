@@ -63,8 +63,9 @@ def modifiedMachine (p : Public) (g : Guest) : RAMMachine :=
 def trace (l : Load .linuxRV) (p : Public) : List Access :=
   (route p.state p.request).map (expectedObservation l p.buffers)
 
-theorem route_valid (s : ReceiveState) (r : Request) :
-    ((route s r).all fun i => decide (i ∈ sites)) = true ∧ (route s r).length ≤ 40 := by
+private theorem route_checked (s : ReceiveState) (r : Request) :
+    ((route s r).all fun i => decide (i ∈ sites)) = true ∧
+    (route s r).length ≤ 40 ∧ LoadsBeforeStores (route s r) = true := by
   unfold route finalPath finishCheck creditPath successTail flowExit finalExit tail
   all_goals first | decide +kernel | (by_cases over : exceedsEnd r <;> first | simp only [if_pos over] | simp only [if_neg over] | skip)
   all_goals first | decide +kernel | (by_cases bad : s.streamFinal < r.endOffset <;> first | simp only [if_pos bad] | simp only [if_neg bad] | skip)
@@ -77,5 +78,13 @@ theorem route_valid (s : ReceiveState) (r : Request) :
   all_goals first | decide +kernel | (by_cases carry : wrapped s r <;> first | simp only [if_pos carry] | simp only [if_neg carry] | skip)
   all_goals first | decide +kernel | (by_cases credit : s.connectionMax < wrappedTotal s r <;> first | simp only [if_pos credit] | simp only [if_neg credit] | skip)
   all_goals decide +kernel
+
+theorem route_valid (s : ReceiveState) (r : Request) :
+    ((route s r).all fun i => decide (i ∈ sites)) = true ∧ (route s r).length ≤ 40 :=
+  ⟨(route_checked s r).1, (route_checked s r).2.1⟩
+
+theorem route_loads_before_stores (s : ReceiveState) (r : Request) :
+    LoadsBeforeStores (route s r) = true :=
+  (route_checked s r).2.2
 
 end Quic.RxLimits.RISCV64

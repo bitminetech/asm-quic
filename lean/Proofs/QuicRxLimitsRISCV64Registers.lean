@@ -134,4 +134,8 @@ theorem getSource_next (s : RAMMachine) (q : Option Gpr) (pc : Address) :
 def update (s : RAMMachine) (q : Gpr) (v : Word) (pc : Address) : RAMMachine :=
   put (q.set (put s .nextPC pc) v) .PC pc
 
+@[simp] theorem memUpdate (t : RAMMachine) (q : Gpr) (v : Word) (pc : Address) :
+    (update t q v pc).mem = t.mem := by
+  cases q <;> rfl
+
 end Quic.RxLimits.RISCV64
