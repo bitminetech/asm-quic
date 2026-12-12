@@ -9,7 +9,7 @@ set_option maxHeartbeats 4000000
 set_option maxRecDepth 8192
 set_option linter.unusedSimpArgs false
 
-private theorem compareCarry (a b : Address) :
+theorem compareCarry (a b : Address) :
     (AddWithCarry64 a (~~~b) true).2.c = decide (b.toNat ≤ a.toNat) := by
   have maxA := a.isLt
   have maxB := b.isLt
@@ -37,19 +37,19 @@ theorem readWord_at (s : State) (a : Address) (i : Nat) :
     BitVec.add_assoc, BitVec.add_zero, BitVec.reduceAdd]
   omega
 
-private theorem eval_load (base : Address) (s : State) (b d : BitVec 5) (off : Address)
+theorem eval_load (base : Address) (s : State) (b d : BitVec 5) (off : Address)
     (allowed : s.mem.canRead (s.readReg64 (.gpr b) + off) 8 = true) :
     (program base).evalInst (.ldr .W64 .X64 false (.gpr d) (.Offset (.gpr b) off)) s =
       (s.writeReg64 (.gpr d) (s.mem.read64 (s.readReg64 (.gpr b) + off))).advancePC := by
   simp [Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
     checkRegSPAligned, AddrMode.baseReg, Memory.readSized, allowed, State.writeReg]
 
-private theorem eval_cmp (base : Address) (s : State) (r : BitVec 5) (n : BitVec 12) :
+theorem eval_cmp (base : Address) (s : State) (r : BitVec 5) (n : BitVec 12) :
     (program base).evalInst (.addSubImm .W64 .SUBS .xzr (.gpr r) n false) s =
       (s.setPState (AddWithCarry64 (s.readReg64 (.gpr r)) (~~~n.zeroExtend 64) true).2).advancePC := by
   simp [Program.evalInst, execInstWithSvc, evalAddSub, State.readReg, State.writeReg, State.writeReg64]
 
-private theorem eval_cc (base : Address) (s : State) (off : Address) :
+theorem eval_cc (base : Address) (s : State) (off : Address) :
     (program base).evalInst (.bCond .CC off) s =
       if s.pstate.c then s.advancePC else s.setPC (s.pc + off) := by
   cases c : s.pstate.c <;> simp [Program.evalInst, execInstWithSvc, ConditionHolds, c]
