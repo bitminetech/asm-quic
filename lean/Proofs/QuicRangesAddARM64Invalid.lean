@@ -16,7 +16,7 @@ theorem registered_invalid (os : OS) (load : Load os.profile) (s : State)
       let req := requestAt m l.request.toNat
       ¬ RangesRemove.supportedCapacity req.capacity ∨
         req.capacity < RangesRemove.count m l.list.toNat ∨ req.incoming.stop < req.incoming.start) :
-    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 14 ∧
+    ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ 14 ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -52,11 +52,11 @@ theorem registered_invalid (os : OS) (load : Load os.profile) (s : State)
   have ref : reference m l.list.toNat l.request.toNat = (2, m) := by
     unfold reference plan
     rw [if_pos invalidRef]
-  have close {t : State} {trace} (steps : Chain (transition l.code l.continuation) s trace t)
+  have close {t : State} {trace} (steps : Chain (locatedTransition l.code l.continuation) s trace t)
       (len : trace.length ≤ 14) (pc : t.pc = l.continuation) (status : reg t 0 = 2)
       (memory : t.mem = s.mem) (sp : t.sp = s.sp) (live : t.status = .Running)
       (regs : ∀ r : BitVec 5, 6#5 < r → reg t r = reg s r) :
-      ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 14 ∧
+      ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ 14 ∧
         (registered os).complete load s t ∧ (registered os).abi load s t ∧
         (registered os).status t = (result (registered os) load s).1.toBitVec ∧
         (registered os).after s t = (result (registered os) load s).2 := by

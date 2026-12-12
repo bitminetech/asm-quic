@@ -27,7 +27,7 @@ theorem registered_append (os : OS) (load : Load os.profile) (s : State)
       (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.start)
     (earlier : ∀ r ∈ active (memoryBytes s.mem) (reg s 0).toNat,
       r.stop < (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.start) :
-    ∃ t trace, Runs (registered os) load s trace t ∧
+    ∃ t trace, LocatedRuns os load s trace t ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by

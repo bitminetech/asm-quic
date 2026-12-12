@@ -28,7 +28,7 @@ theorem gap_from_entry (base cont : Word) (s : State) (n index : Nat)
         (s.mem.canRead (ptr + 8) 8 = true ∧ s.mem.canRead ptr 8 = true ∧
           (s.mem.read64 (reg s 1)).toNat ≤ (s.mem.read64 (ptr + 8)).toNat ∧
           s.mem.read64 (reg s 1 + 8) < s.mem.read64 ptr))
-    : ∃ t trace, Chain (transition base cont) s trace t ∧
+    : ∃ t trace, Chain (locatedTransition base cont) s trace t ∧
       trace.length ≤ 22 + 7 * index ∧ t.pc = base + 160 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧
       t.status = .Running ∧ reg t 0 = reg s 0 ∧ reg t 1 = s.mem.read64 (reg s 1) ∧
       reg t 2 = s.mem.read64 (reg s 1 + 8) ∧ reg t 3 = BitVec.ofNat 64 n ∧
@@ -114,7 +114,7 @@ theorem loss_from_selected (base cont : Word) (s : State) (loan : Region) (first
     let lastStop := s.mem.read64 (loan.base + 64)
     let mergedStart := if lastStart < reg s 1 then lastStart else reg s 1
     let mergedStop := if reg s 2 < lastStop then lastStop else reg s 2
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 57 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 57 ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
       memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofNat (first + 1)
@@ -181,7 +181,7 @@ theorem registered_full_loss (os : OS) (load : Load os.profile) (s : State) (ind
     (gap : ∀ r, ((active (memoryBytes s.mem) (reg s 0).toNat).drop index).head? = some r →
       ¬ r.stop < (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.start ∧
         (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.stop < r.start) :
-    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 114 ∧
+    ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ 114 ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by

@@ -15,7 +15,7 @@ set_option maxHeartbeats 2000000 in
 for every admitted request on the three registered platforms. -/
 theorem registered_execution (os : OS) (load : Load os.profile) (s : State)
     (entered : Entered (registered os) load s) :
-    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ (registered os).bound ∧
+    ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ (registered os).bound ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -92,19 +92,19 @@ theorem registered_completed (os : OS) :
     registered_execution os load s entered
   have same := (complete_unique
     (step := (registered os).step load s) (done := (registered os).complete load s)
-    transition_deterministic (registered_terminal os load s) run finish candidate done).2
+    transition_deterministic (registered_terminal os load s) (located_runs run) finish candidate done).2
   exact same ▸ ⟨abi, exactStatus, exactBytes⟩
 
 theorem registered_terminates (os : OS) : Terminates (registered os) := by
   constructor
   · intro load s entered
     obtain ⟨t, trace, run, _, finish, _⟩ := registered_execution os load s entered
-    exact ⟨trace, t, run, finish⟩
+    exact ⟨trace, t, located_runs run, finish⟩
   · intro load s trace t entered candidate
     obtain ⟨final, canonical, run, bound, finish, _⟩ := registered_execution os load s entered
     obtain ⟨tail, eq, _⟩ := prefix_of_complete
       (step := (registered os).step load s) (done := (registered os).complete load s)
-      transition_deterministic (registered_terminal os load s) run finish candidate
+      transition_deterministic (registered_terminal os load s) (located_runs run) finish candidate
     rw [eq, List.length_append] at bound
     omega
 
@@ -118,5 +118,54 @@ theorem registered_no_effects (os : OS) :
   | next head _ ih =>
     obtain ⟨_, _, _, _, observed, _⟩ := head
     simp [observed, observe, ih]
+
+private theorem located_fetches {base cont : Word} {s t : State} {trace : List Obs}
+    (run : Chain (locatedTransition base cont) s trace t) :
+    ∀ o ∈ trace, ∃ offset : Nat, offset + 4 ≤ image.length ∧
+      o.fetch = ⟨.fetch, base + BitVec.ofNat 64 offset, 4⟩ := by
+  induction run with
+  | nil => simp
+  | next head _ ih =>
+    intro o seen
+    rcases List.mem_cons.mp seen with found | found
+    · subst o
+      exact head.2
+    · exact ih o found
+
+/-- Every fetched observation, including all partial executions, lies within the code loan. -/
+theorem registered_fetch_safe (os : OS) :
+    AllRuns (registered os) fun load s trace _ =>
+      ∀ o ∈ trace, safe os.profile image (memoryBytes s.mem) (layout load s) o.fetch := by
+  intro load s trace t entered candidate o seen
+  obtain ⟨final, canonical, run, _, finish, _⟩ := registered_execution os load s entered
+  obtain ⟨tail, eq, _⟩ := prefix_of_complete
+    (step := (registered os).step load s) (done := (registered os).complete load s)
+    transition_deterministic (registered_terminal os load s) (located_runs run) finish candidate
+  have occurs : o ∈ canonical := by rw [eq]; exact List.mem_append_left tail seen
+  obtain ⟨offset, inside, event⟩ := located_fetches run o occurs
+  have codeValid : load.actualEntry.toNat + image.length ≤ 2^64 := entered.2.code
+  have offsetSmall : offset < 2^64 := by omega
+  have addrSmall : load.actualEntry.toNat + offset < 2^64 := by omega
+  have address : (load.actualEntry + BitVec.ofNat 64 offset).toNat =
+      load.actualEntry.toNat + offset := by
+    simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt offsetSmall,
+      Nat.mod_eq_of_lt addrSmall]
+  rw [event]
+  change 0 < 4 ∧ load.actualEntry.toNat ≤ (load.actualEntry + BitVec.ofNat 64 offset).toNat ∧
+    (load.actualEntry + BitVec.ofNat 64 offset).toNat + 4 ≤ load.actualEntry.toNat + image.length
+  rw [address]
+  omega
+
+/-- No admitted execution prefix can enter the exception or stopped states. -/
+theorem registered_no_fault (os : OS) :
+    AllRuns (registered os) fun _ _ _ t => t.status = .Running := by
+  intro load s trace t entered candidate
+  obtain ⟨final, canonical, run, _, finish, finalABI, _, _⟩ := registered_execution os load s entered
+  obtain ⟨_, _, suffix⟩ := prefix_of_complete
+    (step := (registered os).step load s) (done := (registered os).complete load s)
+    transition_deterministic (registered_terminal os load s) (located_runs run) finish candidate
+  cases suffix with
+  | nil => exact finalABI.2.2.1
+  | next step _ => exact step.2.1
 
 end Quic.RangesAdd.ARM64

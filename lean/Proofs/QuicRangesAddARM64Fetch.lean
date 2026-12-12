@@ -54,14 +54,40 @@ theorem transition_deterministic {base cont : Word} {s t u : State}
   subst j
   exact ⟨obsI.trans obsJ.symm, runI.trans runJ.symm⟩
 
+/-- The instruction fetch lies at a concrete four-byte site of the linked leaf. -/
+def locatedTransition (base continuation : Word) (s : State) (o : Obs) (t : State) : Prop :=
+  transition base continuation s o t ∧ ∃ offset : Nat,
+    offset + 4 ≤ image.length ∧ o.fetch = ⟨.fetch, base + BitVec.ofNat 64 offset, 4⟩
+
+/-- Path refinements carry fetched code locations without changing the registered machine. -/
+def LocatedRuns (os : OS) (load : Quic.Put24.Contract.Load os.profile) (s : State)
+    (trace : List Obs) (t : State) : Prop :=
+  Chain (locatedTransition load.actualEntry (layout load s).continuation) s trace t
+
+theorem erase_locations {base cont : Word} {s t : State} {trace : List Obs}
+    (run : Chain (locatedTransition base cont) s trace t) : Chain (transition base cont) s trace t := by
+  induction run with
+  | nil => exact .nil _
+  | next head _ ih => exact .next head.1 ih
+
+theorem located_runs {os : OS} {load : Quic.Put24.Contract.Load os.profile} {s t : State}
+    {trace : List Obs} (run : LocatedRuns os load s trace t) : Runs (registered os) load s trace t :=
+  erase_locations run
+
 private theorem at_step {base cont : Word} {s : State} {site : Fin words.length}
     {inst : Instr} (loaded : HasImage base s.mem)
     (pc : s.pc = base + BitVec.ofNat 64 (4 * site.val))
     (running : s.status = .Running) (next : s.pc ≠ cont)
     (decodeAt : decode words[site.val] = some inst) :
-    transition base cont s (observe inst s) ((program base).evalInst inst s) := by
-  refine ⟨next, running, inst, ?_, rfl, rfl⟩
-  rw [pc, fetch_at loaded site, decodeAt]
+    locatedTransition base cont s (observe inst s) ((program base).evalInst inst s) := by
+  refine ⟨⟨next, running, inst, ?_, rfl, rfl⟩, 4 * site.val, ?_, ?_⟩
+  · rw [pc, fetch_at loaded site, decodeAt]
+  · have count : words.length = 92 := by decide +kernel
+    have length : image.length = 368 := by decide +kernel
+    have within : site.val < 92 := Nat.lt_of_lt_of_le site.isLt (Nat.le_of_eq count)
+    omega
+  · change (⟨.fetch, s.pc, 4⟩ : Quic.Put24.Contract.Event) = _
+    rw [pc]
 
 private def statusInstruction (status : BitVec 16) : Instr :=
   .moveWide .W64 .MOVZ (.gpr 0) status 0
@@ -76,7 +102,7 @@ theorem finish_at {base cont : Word} {s : State} {i j : Fin words.length} {statu
     (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val))
     (notHere : s.pc ≠ cont) (notNext : s.pc + 4 ≠ cont)
     (link : reg s 30 = cont) :
-    ∃ t obs, Chain (transition base cont) s obs t ∧ obs.length = 2 ∧
+    ∃ t obs, Chain (locatedTransition base cont) s obs t ∧ obs.length = 2 ∧
       t.pc = cont ∧ reg t 0 = status.zeroExtend 64 ∧ t.mem = s.mem ∧
       t.sp = s.sp ∧ t.status = .Running ∧
       ∀ regIndex : BitVec 5, regIndex ≠ 0 → reg t regIndex = reg s regIndex := by
@@ -107,7 +133,7 @@ theorem finish_at {base cont : Word} {s : State} {i j : Fin words.length} {statu
 def ExitAt (offset : Word) (status : Word) : Prop :=
   ∀ base cont s, HasImage base s.mem → s.status = .Running →
     s.pc = base + offset → s.pc ≠ cont → s.pc + 4 ≠ cont → reg s 30 = cont →
-    ∃ t obs, Chain (transition base cont) s obs t ∧ obs.length = 2 ∧
+    ∃ t obs, Chain (locatedTransition base cont) s obs t ∧ obs.length = 2 ∧
       t.pc = cont ∧ reg t 0 = status ∧ t.mem = s.mem ∧
       t.sp = s.sp ∧ t.status = .Running ∧
       ∀ n : BitVec 5, n ≠ 0 → reg t n = reg s n
@@ -159,7 +185,7 @@ theorem unsupported_capacity_return (base cont : Word) (s : State)
     (readable : s.mem.canRead (reg s 1 + 16) 8 = true)
     (notFour : s.mem.read64 (reg s 1 + 16) ≠ 4)
     (notSix : s.mem.read64 (reg s 1 + 16) ≠ 6) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 7 ∧
       t.pc = cont ∧ reg t 0 = 2 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 6#5 < r → reg t r = reg s r) := by
   let cap := s.mem.read64 (reg s 1 + 16)
@@ -276,9 +302,9 @@ private theorem addCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := 
     Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
 
 private theorem chain_append {base cont : Word} {a b c : State} {front back : List Obs}
-    (first : Chain (transition base cont) a front b)
-    (second : Chain (transition base cont) b back c) :
-    Chain (transition base cont) a (front ++ back) c := by
+    (first : Chain (locatedTransition base cont) a front b)
+    (second : Chain (locatedTransition base cont) b back c) :
+    Chain (locatedTransition base cont) a (front ++ back) c := by
   induction first with
   | nil => exact second
   | next step rest ih => exact .next step (ih second)
@@ -295,7 +321,7 @@ private theorem scan_read (base cont : Word) (s : State)
     let loaded := (room.writeReg64 (.gpr 8) endpoint).advancePC
     let compared := (loaded.setPState (compareFlags endpoint (reg s 1))).advancePC
     compared.pc = base + 72 ∧
-      Chain (transition base cont) s
+      Chain (locatedTransition base cont) s
         [observe (compare 4 5) s, observe scanEnd checked, observe scanEndWord room,
           observe (compare 8 1) loaded] compared := by
   let checked := (s.setPState (compareFlags (reg s 4) (reg s 5))).advancePC
@@ -361,7 +387,7 @@ theorem scan_skip (base cont : Word) (s : State)
     (inList : reg s 4 ≠ reg s 5)
     (readable : s.mem.canRead (reg s 4 + 8) 8 = true)
     (before : s.mem.read64 (reg s 4 + 8) < reg s 1) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 7 ∧
       t.pc = s.pc ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 4 = reg s 4 + 16 ∧
       (∀ n : BitVec 5, n ≠ 4#5 → n ≠ 8#5 → reg t n = reg s n) ∧
@@ -381,7 +407,7 @@ theorem scan_skip (base cont : Word) (s : State)
     rcases member with h | h | h | h <;> simp [h]
   have hprefix := scan_read base cont s image running pc hseparate inList readable
   change compared.pc = base + 72 ∧
-    Chain (transition base cont) s
+    Chain (locatedTransition base cont) s
       [observe (compare 4 5) s, observe scanEnd checked, observe scanEndWord room,
         observe (compare 8 1) loaded] compared at hprefix
   obtain ⟨at18, headSteps⟩ := hprefix
@@ -420,7 +446,7 @@ theorem scan_skip (base cont : Word) (s : State)
   have step20 := at_step (site := ⟨20, by decide⟩) (inst := scanLoop) (s := next) image
     at20 running (by rw [at20]; exact separate 80 (by decide)) (by decide +kernel)
   rw [branchEq] at step20
-  have tailSteps : Chain (transition base cont) compared
+  have tailSteps : Chain (locatedTransition base cont) compared
       [observe scanFound compared, observe scanIncrement skipped, observe scanLoop next] final :=
     .next step18 (.next step19 (.next step20 (.nil final)))
   refine ⟨final, _, chain_append headSteps tailSteps, rfl, pc.symm, rfl, rfl, running, ?_, ?_, rfl⟩
@@ -450,7 +476,7 @@ theorem scan_skip_prefix (base cont : Word) (n : Nat) (s : State)
     (separate : ∀ offset ∈ ([56, 60, 64, 68, 72, 76, 80] : List Word), base + offset ≠ cont)
     (earlier : ∀ i < n, let ptr := prefixPointer i (reg s 4)
       ptr ≠ reg s 5 ∧ s.mem.canRead (ptr + 8#64) 8 = true ∧ s.mem.read64 (ptr + 8) < reg s 1) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 * n ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 7 * n ∧
       t.pc = s.pc ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 4 = reg s 4 + BitVec.ofNat 64 (16 * n) ∧
       (∀ r : BitVec 5, r ≠ 4#5 → r ≠ 8#5 → reg t r = reg s r) ∧
@@ -493,7 +519,7 @@ theorem scan_candidate (base cont : Word) (s : State)
     (inList : reg s 4 ≠ reg s 5)
     (readable : s.mem.canRead (reg s 4 + 8) 8 = true)
     (overlaps : (reg s 1).toNat ≤ (s.mem.read64 (reg s 4 + 8)).toNat) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 5 ∧
       t.pc = base + 84 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ n : BitVec 5, n ≠ 8#5 → reg t n = reg s n) ∧
       reg t 8 = s.mem.read64 (reg s 4 + 8) ∧
@@ -511,7 +537,7 @@ theorem scan_candidate (base cont : Word) (s : State)
     rcases member with h | h | h | h <;> simp [h]
   have hprefix := scan_read base cont s image running pc hseparate inList readable
   change compared.pc = base + 72 ∧
-    Chain (transition base cont) s
+    Chain (locatedTransition base cont) s
       [observe (compare 4 5) s, observe scanEnd checked, observe scanEndWord room,
         observe (compare 8 1) loaded] compared at hprefix
   obtain ⟨at18, headSteps⟩ := hprefix
@@ -536,7 +562,7 @@ theorem scan_exhausted (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running)
     (pc : s.pc = base + 56) (notCompare : base + 56 ≠ cont) (notBranch : base + 60 ≠ cont)
     (pastLast : reg s 4 = reg s 5) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 2 ∧
       t.pc = base + 160 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ n, reg t n = reg s n) ∧ (trace.flatMap (·.data) = []) := by
   let checked := (s.setPState (compareFlags (reg s 4) (reg s 5))).advancePC
@@ -570,7 +596,7 @@ theorem test_candidate (base cont : Word) (s : State)
     (readable : s.mem.canRead (reg s 4) 8 = true) :
     let endpoint := s.mem.read64 (reg s 4)
     let dest := if reg s 2#5 < endpoint then base + 160 else base + 96
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 3 ∧
       t.pc = dest ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ n : BitVec 5, n ≠ 7#5 → reg t n = reg s n) ∧ reg t 7 = endpoint ∧
       trace.flatMap (·.data) = [⟨.read, reg s 4, 8⟩] := by
@@ -644,7 +670,7 @@ theorem reject_full_ack (base cont : Word) (s : State)
     (pc : s.pc = base + 160)
     (separate : ∀ offset ∈ ([160, 164, 208, 212, 360, 364] : List Word), base + offset ≠ cont)
     (full : reg s 3 = reg s 6) (ack : reg s 6 = 6) (link : reg s 30 = cont) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 6 ∧
       t.pc = cont ∧ reg t 0 = 1 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       ∀ n : BitVec 5, n ≠ 0 → reg t n = reg s n := by
   let checked := (s.setPState (compareFlags (reg s 3) (reg s 6))).advancePC
@@ -677,7 +703,7 @@ theorem reject_full_ack (base cont : Word) (s : State)
   rw [fullEq] at step41
   have step52 := at_step (site := ⟨52, by decide⟩) (inst := cmp4) (s := fullState) image
     rfl running (separate 208 (by decide)) (by decide +kernel)
-  change transition base cont fullState (observe cmp4 fullState)
+  change locatedTransition base cont fullState (observe cmp4 fullState)
     ((program base).evalInst (.addSubImm .W64 .SUBS .xzr (.gpr 6) 4 false) fullState) at step52
   rw [cmpCapacity] at step52
   have step53 := at_step (site := ⟨53, by decide⟩) (inst := branchFullAck) (s := checkedCap) image
@@ -687,7 +713,7 @@ theorem reject_full_ack (base cont : Word) (s : State)
     exit_no_room base cont rejected image running rfl (separate 360 (by decide))
       (by change base + 360 + 4 ≠ cont; rw [BitVec.add_assoc]; exact separate 364 (by decide))
       link
-  have first : Chain (transition base cont) s
+  have first : Chain (locatedTransition base cont) s
       [observe (compare 3 6) s, observe branchFull checked, observe cmp4 fullState,
         observe branchFullAck checkedCap] rejected :=
     .next step40 (.next step41 (.next step52 (.next step53 (.nil rejected))))
@@ -713,7 +739,7 @@ theorem finalize_success (base cont : Word) (s : State)
     (countApart : CodeApart base (reg s 0) 1) :
     let result := (((s.mem.write64 (reg s 4) (reg s 1)).write64 (reg s 4 + 8) (reg s 2)).write8
       (reg s 0) ((reg s 3).extractLsb' 0 8))
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 5 ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.mem = result ∧ t.sp = s.sp ∧ t.status = .Running ∧
       ∀ n : BitVec 5, n ≠ 0 → reg t n = reg s n := by
   let started := (s.setMem (s.mem.write64 (reg s 4) (reg s 1))).advancePC
@@ -782,7 +808,7 @@ theorem finalize_in_loan (base cont : Word) (s : State) (loan : Region) (offset 
     (offsetPos : 0 < offset) (offsetFits : offset + 16 ≤ loan.size)
     (header : reg s 0 = loan.base) (slot : reg s 4 = loan.base + BitVec.ofNat 64 offset) :
     let start := loan.base.toNat + offset
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 5 ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ n : BitVec 5, n ≠ 0 → reg t n = reg s n) ∧
       memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofBitVec ((reg s 3).extractLsb' 0 8)
@@ -826,7 +852,7 @@ theorem shift_backward_exit (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 176)
     (here : base + 176 ≠ cont) (next : base + 180 ≠ cont)
     (done : reg s 6 = reg s 4) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 2 ∧
       t.pc = base + 332 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, reg t r = reg s r) ∧ trace.flatMap (·.data) = [] := by
   let checked := (s.setPState (compareFlags (reg s 6) (reg s 4))).advancePC
@@ -854,7 +880,7 @@ theorem insert_dispatch (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 160)
     (separate : ∀ offset ∈ ([160, 164, 168, 172] : List Word), base + offset ≠ cont)
     (room : reg s 3 ≠ reg s 6) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 4 ∧
       t.pc = base + 176 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 3 = reg s 3 + 1 ∧ reg t 6 = reg s 5 ∧
       (∀ n : BitVec 5, n ≠ 3#5 → n ≠ 6#5 → reg t n = reg s n) ∧
@@ -921,7 +947,7 @@ theorem append_without_shift (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 160)
     (separate : ∀ offset ∈ ([160, 164, 168, 172, 176, 180] : List Word), base + offset ≠ cont)
     (room : reg s 3 ≠ reg s 6) (atEnd : reg s 4 = reg s 5) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 6 ∧
       t.pc = base + 332 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 3 = reg s 3 + 1 ∧
       (∀ n : BitVec 5, n ≠ 3#5 → n ≠ 6#5 → reg t n = reg s n) ∧
@@ -962,7 +988,7 @@ theorem append_from_scan_end (base cont : Word) (s : State) (loan : Region) (off
     (header : reg s 0 = loan.base) (slot : reg s 4 = loan.base + BitVec.ofNat 64 offset)
     (room : reg s 3 ≠ reg s 6) (atEnd : reg s 4 = reg s 5) :
     let start := loan.base.toNat + offset
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 13 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 13 ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ n : BitVec 5, n ≠ 0 → n ≠ 3#5 → n ≠ 6#5 → reg t n = reg s n) ∧
       memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofBitVec ((reg s 3 + 1).extractLsb' 0 8)
@@ -1009,7 +1035,7 @@ theorem accepted_capacity (base cont : Word) (s : State)
     (readable : s.mem.canRead (reg s 1 + 16) 8 = true)
     (ready : s.mem.read64 (reg s 1 + 16) = 4 ∨ s.mem.read64 (reg s 1 + 16) = 6) :
     let cap := s.mem.read64 (reg s 1 + 16)
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = (if cap = 4 then 3 else 5) ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = (if cap = 4 then 3 else 5) ∧
       t.pc = base + 20 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 6 = cap ∧ (∀ n : BitVec 5, n ≠ 6#5 → reg t n = reg s n) ∧
       trace.flatMap (·.data) = [⟨.read, reg s 1 + 16, 8⟩] := by
@@ -1119,7 +1145,7 @@ theorem check_count (base cont : Word) (s : State)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (readable : s.mem.canRead (reg s 0) 1 = true) :
     let count := (s.mem.read8 (reg s 0)).zeroExtend 64
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 3 ∧
       t.pc = (if reg s 6 < count then base + 352 else base + 32) ∧
       t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 3 = count ∧
       (∀ n : BitVec 5, n ≠ 3#5 → reg t n = reg s n) ∧
@@ -1181,7 +1207,7 @@ theorem check_endpoints (base cont : Word) (s : State)
     (startRead : s.mem.canRead (reg s 1) 8 = true) (stopRead : s.mem.canRead (reg s 1 + 8) 8 = true) :
     let start := s.mem.read64 (reg s 1)
     let stop := s.mem.read64 (reg s 1 + 8)
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 4 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 4 ∧
       t.pc = (if stop < start then base + 352 else base + 48) ∧
       t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 1 = start ∧ reg t 2 = stop ∧
       (∀ n : BitVec 5, n ≠ 1#5 → n ≠ 2#5 → reg t n = reg s n) ∧
@@ -1254,7 +1280,7 @@ private def initPast : Instr := .addSubShift .W64 .ADD (.gpr 5) (.gpr 4) (.gpr 3
 theorem init_scan (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 48)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 2 ∧
       t.pc = base + 56 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 4 = reg s 0 + 8 ∧ reg t 5 = reg s 0 + 8 + (reg s 3 <<< (4 : Nat)) ∧
       (∀ n : BitVec 5, n ≠ 4#5 → n ≠ 5#5 → reg t n = reg s n) ∧
@@ -1304,7 +1330,7 @@ theorem enter_scan (base cont : Word) (s : State)
     (ordered : ¬ s.mem.read64 (reg s 1 + 8) < s.mem.read64 (reg s 1)) :
     let cap := s.mem.read64 (reg s 1 + 16)
     let count := (s.mem.read8 (reg s 0)).zeroExtend 64
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = (if cap = 4 then 12 else 14) ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = (if cap = 4 then 12 else 14) ∧
       t.pc = base + 56 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 1 = s.mem.read64 (reg s 1) ∧ reg t 2 = s.mem.read64 (reg s 1 + 8) ∧
       reg t 3 = count ∧ reg t 4 = reg s 0 + 8 ∧
@@ -1390,7 +1416,7 @@ theorem append_from_entry (base cont : Word) (s : State) (loan : Region) (n : Na
     (offsetFits : 8 + 16 * n + 16 ≤ loan.size)
     (header : reg s 0 = loan.base) :
     let start := loan.base.toNat + (8 + 16 * n)
-    ∃ t trace, Chain (transition base cont) s trace t ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧
       trace.length = (if s.mem.read64 (reg s 1 + 16) = 4 then 12 else 14) + 7 * n + 13 ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
@@ -1465,7 +1491,7 @@ theorem invalid_fields_return (base cont : Word) (s : State)
     (invalid : s.mem.read64 (reg s 1 + 16) < (s.mem.read8 (reg s 0)).zeroExtend 64 ∨
       s.mem.read64 (reg s 1 + 8) < s.mem.read64 (reg s 1))
     (link : reg s 30 = cont) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 14 ∧
       t.pc = cont ∧ reg t 0 = 2 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 6#5 < r → reg t r = reg s r) := by
   obtain ⟨withCap, capTrace, capPath, capLength, capPC, capMem, capSP, capRunning,
@@ -1484,11 +1510,11 @@ theorem invalid_fields_return (base cont : Word) (s : State)
   have headLength : (capTrace ++ countTrace).length ≤ 8 := by
     rw [List.length_append, countLength, capLength]
     split <;> decide
-  have ready (u : State) (front : List Obs) (steps : Chain (transition base cont) s front u)
+  have ready (u : State) (front : List Obs) (steps : Chain (locatedTransition base cont) s front u)
       (duration : front.length ≤ 12) (atExit : u.pc = base + 352)
       (sameMem : u.mem = s.mem) (sameSP : u.sp = s.sp) (live : u.status = .Running)
       (sameReg : ∀ r : BitVec 5, 6#5 < r → reg u r = reg s r) :
-      ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+      ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 14 ∧
         t.pc = cont ∧ reg t 0 = 2 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
         (∀ r : BitVec 5, 6#5 < r → reg t r = reg s r) := by
     have nextPC : u.pc + 4 = base + 356 := by rw [atExit, BitVec.add_assoc]; rfl
@@ -1529,7 +1555,7 @@ theorem scan_gap_dispatch (base cont : Word) (s : State)
       (s.mem.canRead (reg s 4 + 8) 8 = true ∧ s.mem.canRead (reg s 4) 8 = true ∧
         (reg s 1).toNat ≤ (s.mem.read64 (reg s 4 + 8)).toNat ∧
         reg s 2 < s.mem.read64 (reg s 4))) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 8 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 8 ∧
       t.pc = base + 160 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, r ≠ 7#5 → r ≠ 8#5 → reg t r = reg s r) := by
   by_cases atEnd : reg s 4 = reg s 5
@@ -1560,7 +1586,7 @@ theorem reject_ack_at_gap (base cont : Word) (s : State)
       (s.mem.canRead (reg s 4 + 8) 8 = true ∧ s.mem.canRead (reg s 4) 8 = true ∧
         (reg s 1).toNat ≤ (s.mem.read64 (reg s 4 + 8)).toNat ∧
         reg s 2 < s.mem.read64 (reg s 4))) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 14 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 14 ∧
       t.pc = cont ∧ reg t 0 = 1 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) := by
   obtain ⟨u, front, path, length, atBranch, memory, stack, live, same⟩ :=
@@ -1596,7 +1622,7 @@ theorem reject_ack_from_entry (base cont : Word) (s : State) (index : Nat)
           (s.mem.read64 (reg s 1)).toNat ≤ (s.mem.read64 (ptr + 8)).toNat ∧
           s.mem.read64 (reg s 1 + 8) < s.mem.read64 ptr))
     (link : reg s 30 = cont) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 28 + 7 * index ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 28 + 7 * index ∧
       t.pc = cont ∧ reg t 0 = 1 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) := by
   have countFits : ¬ s.mem.read64 (reg s 1 + 16) < (s.mem.read8 (reg s 0)).zeroExtend 64 := by
@@ -1670,7 +1696,7 @@ theorem shift_backward_step (base cont : Word) (s : State)
     (apartStart : CodeApart base (reg s 6 - 16 + 16) 8)
     (apartStop : CodeApart base (reg s 6 - 16 + 24) 8) :
     let ptr := reg s 6 - 16
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 8 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 8 ∧
       t.pc = s.pc ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 6 = ptr ∧
       (∀ r : BitVec 5, r ≠ 6#5 → r ≠ 7#5 → r ≠ 8#5 → reg t r = reg s r) ∧
       t.mem = (s.mem.write64 (ptr + 16) (s.mem.read64 ptr)).write64
@@ -1817,7 +1843,7 @@ theorem shift_backward_loop (base cont : Word) (loan : Region) (offset n : Nat) 
     (room : offset + 16 * n + 16 ≤ loan.size)
     (first : reg s 4 = loan.base + BitVec.ofNat 64 offset)
     (cursor : reg s 6 = loan.base + BitVec.ofNat 64 (offset + 16 * n)) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 8 * n ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 8 * n ∧
       t.pc = s.pc ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 6 = reg t 4 ∧
       (∀ r : BitVec 5, r ≠ 6#5 → r ≠ 7#5 → r ≠ 8#5 → reg t r = reg s r) ∧
       regionAllows t.mem.canWrite loan ∧ HasImage base t.mem ∧
@@ -1922,7 +1948,7 @@ theorem insert_from_gap (base cont : Word) (loan : Region) (offset n : Nat) (s :
     (first : reg s 4 = loan.base + BitVec.ofNat 64 offset)
     (past : reg s 5 = loan.base + BitVec.ofNat 64 (offset + 16 * n)) :
     let start := loan.base.toNat + offset
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 11 + 8 * n ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 11 + 8 * n ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
       memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofBitVec ((reg s 3 + 1).extractLsb' 0 8)
@@ -1991,7 +2017,7 @@ theorem insert_from_entry (base cont : Word) (s : State) (loan : Region) (n inde
     (offsetFits : 8 + 16 * n + 16 ≤ loan.size)
     (header : reg s 0 = loan.base) :
     let start := loan.base.toNat + (8 + 16 * index)
-    ∃ t trace, Chain (transition base cont) s trace t ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧
       trace.length ≤ 33 + 7 * index + 8 * (n - index) ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
@@ -2094,7 +2120,7 @@ theorem init_overlap (base cont : Word) (s : State)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont) :
     let first := if reg s 7 < reg s 1 then reg s 7 else reg s 1
     let last := if reg s 2 < reg s 8 then reg s 8 else reg s 2
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 5 ∧
       t.pc = base + 116 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 1 = first ∧ reg t 2 = last ∧ reg t 6 = reg s 4 + 16 ∧
       (∀ r : BitVec 5, r ≠ 1#5 → r ≠ 2#5 → r ≠ 6#5 → reg t r = reg s r) := by
@@ -2182,7 +2208,7 @@ private theorem overlap_read (base cont : Word) (s : State)
     let loaded := (room.writeReg64 (.gpr 7) endpoint).advancePC
     let compared := (loaded.setPState (compareFlags endpoint (reg s 2))).advancePC
     compared.pc = base + 132 ∧
-      Chain (transition base cont) s
+      Chain (locatedTransition base cont) s
         [observe (compare 6 5) s, observe noShift checked, observe loadShiftStart room,
           observe (compare 7 2) loaded] compared := by
   let checked := (s.setPState (compareFlags (reg s 6) (reg s 5))).advancePC
@@ -2246,7 +2272,7 @@ theorem overlap_end (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 116)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (done : reg s 6 = reg s 5) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 2 ∧
       t.pc = base + 272 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, reg t r = reg s r) := by
   let checked := (s.setPState (compareFlags (reg s 6) (reg s 5))).advancePC
@@ -2274,7 +2300,7 @@ theorem overlap_test (base cont : Word) (s : State)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (inList : reg s 6 ≠ reg s 5) (readable : s.mem.canRead (reg s 6) 8 = true) :
     let endpoint := s.mem.read64 (reg s 6)
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 5 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 5 ∧
       t.pc = (if reg s 2 < endpoint then base + 272 else base + 136) ∧
       t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, r ≠ 7#5 → reg t r = reg s r) ∧ reg t 7 = endpoint := by
@@ -2287,7 +2313,7 @@ theorem overlap_test (base cont : Word) (s : State)
   obtain ⟨at33, path⟩ := overlap_read base cont s image running pc
     (disjoint_sites separate _ (by decide)) inList readable
   change compared.pc = base + 132 at at33
-  change Chain (transition base cont) s
+  change Chain (locatedTransition base cont) s
     [observe (compare 6 5) s, observe noShift checked, observe loadShiftStart room,
       observe (compare 7 2) loaded] compared at path
   have eval : (program base).evalInst stopOverlap compared = final := by
@@ -2318,7 +2344,7 @@ theorem overlap_accept (base cont : Word) (s : State)
     (readable : s.mem.canRead (reg s 6 + 8) 8 = true) :
     let endpoint := s.mem.read64 (reg s 6 + 8)
     let stop := if reg s 2 < endpoint then endpoint else reg s 2
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 6 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 6 ∧
       t.pc = base + 116 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 2 = stop ∧ reg t 3 = reg s 3 - 1 ∧ reg t 6 = reg s 6 + 16 ∧
       (∀ r : BitVec 5, r ≠ 2#5 → r ≠ 3#5 → r ≠ 6#5 → r ≠ 8#5 → reg t r = reg s r) := by
@@ -2421,7 +2447,7 @@ theorem compact_dispatch (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 272)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont) :
     let target := reg s 4 + 16
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 3 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 3 ∧
       t.pc = (if target = reg s 6 then base + 332 else base + 284) ∧
       t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 7 = target ∧
       (∀ r : BitVec 5, r ≠ 7#5 → reg t r = reg s r) := by
@@ -2476,7 +2502,7 @@ theorem compact_end (base cont : Word) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 284)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (done : reg s 7 = reg s 5) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 2 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 2 ∧
       t.pc = base + 332 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, reg t r = reg s r) := by
   let checked := (s.setPState (compareFlags (reg s 7) (reg s 5))).advancePC
@@ -2505,7 +2531,7 @@ theorem compact_choose (base cont : Word) (s : State)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (pending : reg s 7 ≠ reg s 5) :
     let source := if reg s 6 = reg s 5 then reg s 6 - 16 else reg s 6
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 5 ∧
       t.pc = base + 304 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 6 = source ∧ (∀ r : BitVec 5, r ≠ 6#5 → reg t r = reg s r) := by
   let atEnd := reg s 6#5 = reg s 5#5
@@ -2606,7 +2632,7 @@ theorem compact_copy (base cont : Word) (s : State)
     (apartStop : CodeApart base (reg s 7 + 8) 8)
     (noAlias : let written := s.mem.write64 (reg s 7) (s.mem.read64 (reg s 6))
       written.read64 (reg s 6 + 8) = s.mem.read64 (reg s 6 + 8)) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 7 ∧
       t.pc = base + 284 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 6 = reg s 6 + 16 ∧ reg t 7 = reg s 7 + 16 ∧
       (∀ r : BitVec 5, r ≠ 6#5 → r ≠ 7#5 → r ≠ 8#5 → reg t r = reg s r) ∧
@@ -2739,7 +2765,7 @@ theorem compact_copy_in_loan (base cont : Word) (s : State) (loan : Region) (tar
     (writePtr : reg s 7 = loan.base + BitVec.ofNat 64 target) :
     let srcAddr := loan.base.toNat + source
     let into := loan.base.toNat + target
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 7 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 7 ∧
       t.pc = base + 284 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 6 = loan.base + BitVec.ofNat 64 (source + 16) ∧
       reg t 7 = loan.base + BitVec.ofNat 64 (target + 16) ∧
@@ -2809,7 +2835,7 @@ theorem compact_loop (base cont : Word) (loan : Region) (n target source : Nat) 
     let start := RangesRemove.slotAddress loan.base.toNat target
     let fromAddr := RangesRemove.slotAddress loan.base.toNat source
     let past := RangesRemove.slotAddress loan.base.toNat (target + n)
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 2 + 12 * n ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 2 + 12 * n ∧
       t.pc = base + 332 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, r ≠ 6#5 → r ≠ 7#5 → r ≠ 8#5 → reg t r = reg s r) ∧
       HasImage base t.mem ∧ regionAllows t.mem.canWrite loan ∧
@@ -2961,7 +2987,7 @@ theorem overlap_prefix (base cont : Word) (n : Nat) (s : State)
     (touches : ∀ i < n, let p := prefixPointer i (reg s 6)
       p ≠ reg s 5 ∧ s.mem.canRead p 8 = true ∧ s.mem.canRead (p + 8) 8 = true ∧
         (s.mem.read64 p).toNat ≤ (reg s 2).toNat) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 11 * n ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 11 * n ∧
       t.pc = s.pc ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 2 = ((List.range n).map (fun i => s.mem.read64 (prefixPointer i (reg s 6) + 8))).foldl
         hullStop (reg s 2) ∧ reg t 3 = reg s 3 - BitVec.ofNat 64 n ∧
@@ -3036,7 +3062,7 @@ theorem compact_finalize (base cont : Word) (s : State) (loan : Region) (first p
     let dst := RangesRemove.slotAddress loan.base.toNat (first+1)
     let src := RangesRemove.slotAddress loan.base.toNat past
     let edge := RangesRemove.slotAddress loan.base.toNat count
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 10 + 12 * (count - (first+1)) ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 10 + 12 * (count - (first+1)) ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
       memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofBitVec ((reg s 3).extractLsb' 0 8)
@@ -3051,13 +3077,13 @@ theorem compact_finalize (base cont : Word) (s : State) (loan : Region) (first p
   let edge := RangesRemove.slotAddress loan.base.toNat count
   obtain ⟨u, front, dispatch, len, branch, mem, sp, live, assigned, regs⟩ :=
     compact_dispatch base cont s image running pc separate
-  have finishFrom (v : State) (stepsTrace : List Obs) (stepsPath : Chain (transition base cont) s stepsTrace v)
+  have finishFrom (v : State) (stepsTrace : List Obs) (stepsPath : Chain (locatedTransition base cont) s stepsTrace v)
       (bound : stepsTrace.length ≤ 5 + 12 * (count - (first+1)))
       (finish : v.pc = base + 332) (liveV : v.status = .Running) (vSP : v.sp = s.sp)
       (vImage : HasImage base v.mem) (writableV : regionAllows v.mem.canWrite loan)
       (vRegs : ∀ r : BitVec 5, r ≠ 6#5 → r ≠ 7#5 → r ≠ 8#5 → reg v r = reg s r)
       (vBytes : memoryBytes v.mem = compactBytes (memoryBytes s.mem) dst src edge) :
-      ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 10 + 12 * (count - (first+1)) ∧
+      ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 10 + 12 * (count - (first+1)) ∧
         t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
         (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
         memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofBitVec ((reg s 3).extractLsb' 0 8)
@@ -3132,7 +3158,7 @@ theorem overlap_finish_scan (base cont : Word) (s : State)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (gap : reg s 6 = reg s 5 ∨
       (s.mem.canRead (reg s 6) 8 = true ∧ reg s 2 < s.mem.read64 (reg s 6))) :
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 5 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 5 ∧
       t.pc = base + 272 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, r ≠ 7#5 → reg t r = reg s r) := by
   by_cases done : reg s 6 = reg s 5
@@ -3174,7 +3200,7 @@ theorem merge_from_first (base cont : Word) (s : State) (loan : Region) (first p
     let mergedStop := ((List.range (past-(first+1))).map
       (fun i => s.mem.read64 (prefixPointer i (reg s 4 + 16) + 8))).foldl
       hullStop (hullStop (reg s 2) (reg s 8))
-    ∃ t trace, Chain (transition base cont) s trace t ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧
       trace.length ≤ 20 + 11 * (past - (first+1)) + 12 * (count-(first+1)) ∧
       t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
       (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
@@ -3279,7 +3305,7 @@ theorem choose_first_overlap (base cont : Word) (s : State) (count index : Nat)
         (s.mem.read64 (reg s 1)).toNat ≤ (s.mem.read64 (p + 8)).toNat ∧
         ¬ s.mem.read64 (reg s 1 + 8) < s.mem.read64 p) :
     let p := prefixPointer index (reg s 0 + 8)
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 22 + 7 * index ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 22 + 7 * index ∧
       t.pc = base + 96 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 0 = reg s 0 ∧ reg t 1 = s.mem.read64 (reg s 1) ∧
       reg t 2 = s.mem.read64 (reg s 1 + 8) ∧ reg t 3 = BitVec.ofNat 64 count ∧
@@ -3364,7 +3390,7 @@ theorem loss_widen (base cont : Word) (s : State)
     let lastStop := s.mem.read64 (reg s 5 - 8)
     let start := if lastStart < reg s 1 then lastStart else reg s 1
     let stop := hullStop (reg s 2) lastStop
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length = 11 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length = 11 ∧
       t.pc = base + 272 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       reg t 1 = start ∧ reg t 2 = stop ∧ reg t 6 = reg s 5 ∧
       reg t 3 = ((reg s 4 - 8 - reg s 0) >>> (4 : Nat)) + 1 ∧
@@ -3549,7 +3575,7 @@ theorem loss_dispatch (base cont : Word) (s : State)
     (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
     (full : reg s 3 = 4) (loss : reg s 6 = 4) :
     let first := if reg s 4 = reg s 5 then reg s 4 - 16 else reg s 4
-    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 7 ∧
+    ∃ t trace, Chain (locatedTransition base cont) s trace t ∧ trace.length ≤ 7 ∧
       t.pc = base + 228 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧ reg t 4 = first ∧
       (∀ r : BitVec 5, r ≠ 4#5 → reg t r = reg s r) := by
   let compared := (s.setPState (compareFlags (reg s 3#5) (reg s 6#5))).advancePC
@@ -3595,12 +3621,12 @@ theorem loss_dispatch (base cont : Word) (s : State)
   rw [branch1] at branch41
   have cmp52 := at_step (site := ⟨52, by decide⟩) (inst := cmp4) (s := fullState) image
     rfl running (separate 208 (by decide)) (by decide +kernel)
-  change transition base cont fullState (observe cmp4 fullState)
+  change locatedTransition base cont fullState (observe cmp4 fullState)
     ((program base).evalInst (.addSubImm .W64 .SUBS .xzr (.gpr 6) 4 false) fullState) at cmp52
   have cmpCap : (program base).evalInst cmp4 fullState = capChecked := by
     rw [cmp4, cmpCapacity]
     rfl
-  change transition base cont fullState (observe cmp4 fullState)
+  change locatedTransition base cont fullState (observe cmp4 fullState)
     ((program base).evalInst cmp4 fullState) at cmp52
   rw [cmpCap] at cmp52
   have branch53 := at_step (site := ⟨53, by decide⟩) (inst := branchFullAck) (s := capChecked) image

@@ -23,7 +23,7 @@ theorem registered_insert (os : OS) (load : Load os.profile) (s : State) (index 
     (gap : ∀ r, ((active (memoryBytes s.mem) (reg s 0).toNat).drop index).head? = some r →
       ¬ r.stop < (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.start ∧
         (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.stop < r.start) :
-    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 73 ∧
+    ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ 73 ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by

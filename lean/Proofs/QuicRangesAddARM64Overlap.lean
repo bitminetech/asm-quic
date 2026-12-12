@@ -30,7 +30,7 @@ theorem registered_overlap (os : OS) (load : Load os.profile) (s : State)
     (firstTouch : (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming.start ≤ first.stop)
     (after : ∀ r ∈ tail, ((first :: rest).foldl hull
       (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming).stop < r.start) :
-    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 256 ∧
+    ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ 256 ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
@@ -356,7 +356,7 @@ theorem registered_exact_overlap (os : OS) (load : Load os.profile) (s : State)
       let splice := exactSplice (active (memoryBytes s.mem) (reg s 0).toNat)
         (requestAt (memoryBytes s.mem) (reg s 1).toNat).incoming
       splice.first < splice.past) :
-    ∃ t trace, Runs (registered os) load s trace t ∧ trace.length ≤ 256 ∧
+    ∃ t trace, LocatedRuns os load s trace t ∧ trace.length ≤ 256 ∧
       (registered os).complete load s t ∧ (registered os).abi load s t ∧
       (registered os).status t = (result (registered os) load s).1.toBitVec ∧
       (registered os).after s t = (result (registered os) load s).2 := by
