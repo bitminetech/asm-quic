@@ -78,8 +78,10 @@ compile Models/QuicAppPendingX86_64Decode Models/QuicAppPendingX86_64Baseline \
   Expected/QuicAppPendingX86_64Baseline
 cd "$candidate/lean"
 compile Proofs/QuicAppPendingX86_64Decode Proofs/QuicAppPendingX86_64Execution \
-  Proofs/QuicAppPendingX86_64Run Proofs/QuicAppPendingX86_64Baseline
-check Expected.QuicAppPendingX86_64Baseline Proofs.QuicAppPendingX86_64Baseline
+  Proofs/QuicAppPendingX86_64Run Proofs/QuicAppPendingX86_64Baseline \
+  Proofs/QuicAppPendingX86_64Fetch Proofs/QuicAppPendingX86_64Scope
+check Expected.QuicAppPendingX86_64Baseline Proofs.QuicAppPendingX86_64Baseline \
+  Proofs.QuicAppPendingX86_64Scope
 export LEAN_PATH="$work/oleans:$root/trusted/put24-riscv64-4d891dd/oleans"
 cd "$work/source/lean"
 compile Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM \

@@ -59,7 +59,7 @@ private theorem image_after_write {base : Val} {s : Cpu} (loaded : Loaded base s
   change (s.mem.writeN s.regs.rcx value 8).read (address base i) = image[i]!.toBitVec
   rw [write_outside _ _ _ _ _ (apart i hi), loaded i hi]
 
-private theorem storeOutput (s : Cpu) (running : s.ms = none) (value : Val) :
+theorem storeOutput (s : Cpu) (running : s.ms = none) (value : Val) :
     step ⟨.mov .q (.mem {base := some .rcx}) (.imm value), 7⟩ s =
       {s with mem := s.mem.writeSize .q s.regs.rcx value, rip := s.rip + 7} := by
   have mask : value &&& 18446744073709551615#64 = value := BitVec.and_allOnes
@@ -77,7 +77,7 @@ private theorem zero_status (s : Cpu) (running : s.ms = none) :
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip,
     Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask]
 
-private theorem return_step (s : Cpu) (running : s.ms = none)
+theorem return_step (s : Cpu) (running : s.ms = none)
     (dest : canonical (s.mem.readSize .q s.regs.rsp) = true) :
     step ⟨.ret, 1⟩ s =
       {s with regs := {s.regs with rsp := s.regs.rsp + 8}, rip := s.mem.readSize .q s.regs.rsp} := by

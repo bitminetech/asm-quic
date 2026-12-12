@@ -61,7 +61,7 @@ theorem fetched_arguments (base : Val) (s : Cpu)
     rw [regsU]
     rfl
 
-private theorem branch_effect (s : Cpu) (live : s.ms = none) (condition : Cc)
+theorem branch_effect (s : Cpu) (live : s.ms = none) (condition : Cc)
     (disp : Val) (len : Nat) (canonicalTarget : canonical (s.rip + BitVec.ofNat 64 len + disp) = true) :
     step ⟨.jcc condition disp, len⟩ s =
       {s with rip := s.rip + BitVec.ofNat 64 len + (if condition.eval s.flags then disp else 0)} := by
@@ -330,7 +330,7 @@ private theorem signed_qword (word : Val) : Value.sval .q word = word.toInt := b
   simp only [Value.sval, Value.uval, Value.trunc_q]
   rfl
 
-private theorem scale_low (word factor : Val) : (Value.imulPair .q word factor).1 = word * factor := by
+theorem scale_low (word factor : Val) : (Value.imulPair .q word factor).1 = word * factor := by
   unfold Value.imulPair
   rw [signed_qword, signed_qword]
   let product := word.toInt * factor.toInt
