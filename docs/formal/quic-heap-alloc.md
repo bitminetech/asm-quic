@@ -45,3 +45,16 @@ Independent runtime vectors cover 79,715 cases per runnable profile on ARM64
 Linux and macOS, x86-64 Linux, and RV64 Linux, including sequential requests,
 split and successor paths, and oversized sizes. The vectors compare the full
 state image and guards.
+
+The ARM64 source replay in
+[replay_heap_alloc_arm64_scoped.sh](../../tests/verification/replay_heap_alloc_arm64_scoped.sh)
+checks the sealed inputs, rebuilds the proof layers with Lean 4.29.1 at trust
+level zero, checks the exact theorem statements and their allowed axioms, and
+runs `leanchecker --fresh`. It compares bytes from the registered ARM64 image
+and direct call edges with the independent linked artifacts for the three
+profiles. The independent ARM64 replay passed all of these checks.
+
+[QuicHeapAllocVectors.lean](../../tests/verification/QuicHeapAllocVectors.lean)
+compared the reference against 496 independently exported oracle cases with
+full initial and final states. The input file has SHA-256
+`37093a3cf193f60bfc94d876fbdccdec710cc9065e22656e74aea7a7f33a1b7d`.
