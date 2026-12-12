@@ -1,3 +1,4 @@
+import Proofs.QuicRangesAddByteOrder
 import Reference.QuicRangesAdd
 
 namespace Quic.RangesAdd
@@ -466,5 +467,166 @@ theorem reference_status_public (before other : ByteMemory) (base arg : Nat)
       change ¬ ((requestAt before arg).capacity = 4 ∨ (requestAt before arg).capacity = 6) at cap
       exact ⟨fun h => cap (.inl h), fun h => cap (.inr h)⟩
     simp [plan, unsupported.1, unsupported.2]
+
+/-- The splice publishes its replacement's endpoints in the selected slot. -/
+theorem entryAt_splice_replacement (mem : ByteMemory) (base count : Nat) (splice : Splice) :
+    entryAt (splice.byteAfter mem base count) (RangesRemove.slotAddress base splice.first) =
+      splice.interval := by
+  let addr := RangesRemove.slotAddress base splice.first
+  have lower : readWord (splice.byteAfter mem base count) addr = splice.interval.start := by
+    apply readWord_written
+    intro i hi
+    change splice.byteAfter mem base count (addr + i) = _
+    unfold Splice.byteAfter
+    have distinct : addr + i ≠ base := by simp [addr, RangesRemove.slotAddress]; omega
+    rw [if_neg distinct, if_neg (by change ¬ (addr + i < addr); omega),
+      if_pos (by change addr + i < addr + 8; omega)]
+    congr 1
+    omega
+  have upper : readWord (splice.byteAfter mem base count) (addr + 8) = splice.interval.stop := by
+    apply readWord_written
+    intro i hi
+    change splice.byteAfter mem base count (addr + 8 + i) = _
+    unfold Splice.byteAfter
+    have distinct : addr + 8 + i ≠ base := by simp [addr, RangesRemove.slotAddress]; omega
+    rw [if_neg distinct, if_neg (by change ¬ (addr + 8 + i < addr); omega),
+      if_neg (by change ¬ (addr + 8 + i < addr + 8); omega),
+      if_pos (by change addr + 8 + i < addr + 16; omega)]
+    congr 1
+    omega
+  change (⟨_, _⟩ : Interval) = splice.interval
+  rw [lower, upper]
+
+/-- Earlier slots read identically after the selected slot is published. -/
+theorem entryAt_splice_prefix (mem : ByteMemory) (base count index : Nat) (splice : Splice)
+    (earlier : index < splice.first) :
+    entryAt (splice.byteAfter mem base count) (RangesRemove.slotAddress base index) =
+      entryAt mem (RangesRemove.slotAddress base index) := by
+  have eqByte (d : Nat) (bound : d < 16) :
+      splice.byteAfter mem base count (RangesRemove.slotAddress base index + d) =
+      mem (RangesRemove.slotAddress base index + d) := by
+    unfold Splice.byteAfter RangesRemove.slotAddress
+    rw [if_neg (by omega), if_pos (by omega)]
+  have eqWord (d : Nat) (bound : d ≤ 8) :
+      readWord (splice.byteAfter mem base count) (RangesRemove.slotAddress base index + d) =
+      readWord mem (RangesRemove.slotAddress base index + d) := by
+    unfold readWord
+    have eq : (Vector.ofFn fun i : Fin 8 =>
+        splice.byteAfter mem base count (RangesRemove.slotAddress base index + d + i.val)) =
+        (Vector.ofFn fun i : Fin 8 => mem (RangesRemove.slotAddress base index + d + i.val)) := by
+      ext i hi
+      simpa [Nat.add_assoc] using eqByte (d+i) (by omega)
+    rw [eq]
+  unfold entryAt
+  rw [show readWord (splice.byteAfter mem base count) (RangesRemove.slotAddress base index) =
+      readWord mem (RangesRemove.slotAddress base index) from eqWord 0 (by decide),
+    eqWord 8 (by decide)]
+
+/-- Every active suffix slot reads all sixteen bytes from its original source slot. -/
+theorem entryAt_splice_suffix (mem : ByteMemory) (base count index : Nat) (splice : Splice)
+    (later : splice.first < index) (activeSlot : index < count + splice.first + 1 - splice.past)
+    (ordered : splice.first ≤ splice.past) :
+    entryAt (splice.byteAfter mem base count) (RangesRemove.slotAddress base index) =
+      entryAt mem (RangesRemove.slotAddress base (index + splice.past - (splice.first + 1))) := by
+  let newCount := count + splice.first + 1 - splice.past
+  let source := index + splice.past - (splice.first + 1)
+  have sourceBound : source < count := by dsimp [source]; omega
+  have eqByte (d : Nat) (bound : d < 16) :
+      splice.byteAfter mem base count (RangesRemove.slotAddress base index + d) =
+      mem (RangesRemove.slotAddress base source + d) := by
+    unfold Splice.byteAfter
+    dsimp only
+    have beyond : RangesRemove.slotAddress base splice.first + 16 ≤
+        RangesRemove.slotAddress base index + d := by unfold RangesRemove.slotAddress; omega
+    have distinct : RangesRemove.slotAddress base index + d ≠ base := by
+      unfold RangesRemove.slotAddress
+      omega
+    have inside : RangesRemove.slotAddress base index + d <
+        RangesRemove.slotAddress base (max count newCount) := by
+      have bound := Nat.lt_of_lt_of_le activeSlot (Nat.le_max_right count newCount)
+      unfold RangesRemove.slotAddress
+      omega
+    have offset : RangesRemove.slotAddress base index + d - base - 8 = 16 * index + d := by
+      unfold RangesRemove.slotAddress
+      omega
+    rw [if_neg distinct, if_neg (by omega), if_neg (by omega), if_neg (by omega)]
+    rw [if_pos inside, offset]
+    have slot : (16 * index + d) / 16 = index := by omega
+    have byte : (16 * index + d) % 16 = d := by omega
+    rw [slot, byte]
+    have sourceIndex : (if splice.past = splice.first then index - 1
+      else min (index + (splice.past - splice.first - 1)) (count - 1)) = source := by
+      split
+      · dsimp [source]
+        omega
+      · rw [Nat.min_eq_left (by dsimp [source] at sourceBound; omega)]
+        dsimp [source]
+        omega
+    rw [sourceIndex]
+  have eqWord (d : Nat) (bound : d ≤ 8) :
+      readWord (splice.byteAfter mem base count) (RangesRemove.slotAddress base index + d) =
+      readWord mem (RangesRemove.slotAddress base source + d) := by
+    unfold readWord
+    have eq : (Vector.ofFn fun i : Fin 8 =>
+        splice.byteAfter mem base count (RangesRemove.slotAddress base index + d + i.val)) =
+        (Vector.ofFn fun i : Fin 8 => mem (RangesRemove.slotAddress base source + d + i.val)) := by
+      ext i hi
+      simpa [Nat.add_assoc] using eqByte (d+i) (by omega)
+    rw [eq]
+  unfold entryAt
+  rw [show readWord (splice.byteAfter mem base count) (RangesRemove.slotAddress base index) =
+    readWord mem (RangesRemove.slotAddress base source) from eqWord 0 (by decide), eqWord 8 (by decide)]
+
+/-- The byte representation realizes the splice on the active list, including its count. -/
+theorem active_splice (mem : ByteMemory) (base : Nat) (splice : Splice)
+    (ordered : splice.first ≤ splice.past) (pastFits : splice.past ≤ RangesRemove.count mem base)
+    (headerFits : RangesRemove.count mem base + splice.first + 1 - splice.past < 256) :
+    active (splice.byteAfter mem base (RangesRemove.count mem base)) base =
+      splice.apply (active mem base) := by
+  let count := RangesRemove.count mem base
+  let out := splice.byteAfter mem base count
+  let newCount := count + splice.first + 1 - splice.past
+  have countEq : RangesRemove.count out base = newCount := by
+    simp [RangesRemove.count, out, Splice.byteAfter, newCount]
+    exact headerFits
+  have oldLen : (active mem base).length = count := active_length _ _
+  have prefixLen : ((active mem base).take splice.first).length = splice.first := by
+    rw [List.length_take, oldLen, Nat.min_eq_left (by omega)]
+  have outLen : (active out base).length = newCount := (active_length _ _).trans countEq
+  have rightLen : (splice.apply (active mem base)).length = newCount := by
+    simp only [Splice.apply, List.length_append, prefixLen, List.length_cons,
+      List.length_drop, oldLen]
+    dsimp [newCount]
+    omega
+  have slot (m : ByteMemory) (i : Nat) (h : i < (active m base).length) :
+      (active m base)[i] = entryAt m (RangesRemove.slotAddress base i) := by
+    simp [active]
+  apply List.ext_getElem (outLen.trans rightLen.symm)
+  intro i left right
+  rw [slot out i left]
+  change i < (active out base).length at left
+  rw [outLen] at left
+  by_cases before : i < splice.first
+  · change _ = (((active mem base).take splice.first ++
+      [splice.interval] ++ (active mem base).drop splice.past)[i])
+    rw [List.getElem_append_left (by simp [prefixLen]; omega),
+      List.getElem_append_left (by simpa [prefixLen] using before), List.getElem_take]
+    rw [slot mem i (by rw [oldLen]; omega)]
+    exact entryAt_splice_prefix mem base count i splice before
+  · by_cases selected : i = splice.first
+    · subst i
+      change _ = (((active mem base).take splice.first ++
+        [splice.interval] ++ (active mem base).drop splice.past)[splice.first])
+      rw [List.getElem_append_left (by simp [prefixLen]),
+        List.getElem_append_right (by rw [prefixLen]; exact Nat.le_refl _)]
+      simp only [prefixLen, Nat.sub_self, List.getElem_cons_zero]
+      exact entryAt_splice_replacement mem base count splice
+    · change _ = (((active mem base).take splice.first ++
+        [splice.interval] ++ (active mem base).drop splice.past)[i])
+      rw [List.getElem_append_right (by simp [prefixLen]; omega), List.getElem_drop]
+      have pos : splice.past + (i - (splice.first + 1)) = i + splice.past - (splice.first + 1) := by omega
+      simp only [List.length_append, List.length_cons, List.length_nil, prefixLen, Nat.zero_add]
+      rw [slot mem _ (by rw [oldLen]; dsimp [newCount] at left; omega), pos]
+      exact entryAt_splice_suffix mem base count i splice (by omega) left ordered
 
 end Quic.RangesAdd
