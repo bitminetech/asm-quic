@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Replay the extracted core body, with no external calls or data relocations.
+# Replay a core body with no external data relocations, optionally including
+# one leaf callee at its original displacement.
 # This exercises the function's own ABI, not native loaders or OS adapters.
 if [ "$#" -ne 6 ]; then
   echo 'usage: check_core_image_vectors.sh FUNCTION EVIDENCE_ROOT LLVM_BIN LLVM_OBJCOPY QEMU_AARCH64 QEMU_RISCV64' >&2
@@ -9,7 +10,12 @@ if [ "$#" -ne 6 ]; then
 fi
 symbol=$1
 shift
+callee=
 case "$symbol" in
+  quic_append_in) tag=a594c90; cases=29796; callee=quic-tls-append-images-e18de0f
+    receipt=548a507b257aecf0178b35805c558ee06420c0584bc7e2d227b0625a0ed74b99 ;;
+  quic_der_sig_put) tag=a594c90; cases=524288; callee=quic-der-int-put-images-6e472f9
+    receipt=3d67017533e0f33f15961209c9b3b4da67d9bd17aeba9fae2767782b87dd989f ;;
   quic_action) tag=a6bfe93; cases=105799 ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
@@ -45,18 +51,57 @@ for profile in linux-x86_64 linux-arm64 linux-riscv64 macos-x86_64 macos-arm64 w
       printf '.globl _start\n_start:\n call run\n li a7, 93\n ecall\n' > "$tmp/start.s"
       ;;
   esac
+  top="$images/$profile.bin"
+  if [ -n "$callee" ]; then
+    audit="$1/integration/${symbol//_/-}-linked-$tag.json"
+    python3 - "$audit" "$receipt" "$profile" "$top" "$1/trusted/$callee" "$tmp" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+_, audit, receipt, profile, top, callee, tmp = sys.argv
+raw = Path(audit).read_bytes()
+if hashlib.sha256(raw).hexdigest() != receipt:
+    raise SystemExit("Linked audit digest mismatch")
+row = json.loads(raw)[profile]
+edges = row["nested"]
+targets = {edge["target"] for edge in edges}
+if len(targets) != 1:
+    raise SystemExit("Expected a single leaf target")
+leaf = Path(callee) / (profile + "-fetch.bin")
+if not leaf.exists():
+    leaf = Path(callee) / (profile + ".bin")
+data = leaf.read_bytes()
+distance = row["entry"] - targets.pop()
+if distance < len(data) or distance > 65536:
+    raise SystemExit("Invalid callee displacement")
+if any(hashlib.sha256(data).hexdigest() != edge["fetch_sha256"] for edge in edges):
+    raise SystemExit("Callee image or padding mismatch")
+body = Path(top).read_bytes()
+if body.hex() != row["image"]:
+    raise SystemExit("Wrapper image mismatch")
+Path(tmp, "prefix.bin").write_bytes(data.ljust(distance, bytes(1)))
+Path(tmp, "wrapper.bin").write_bytes(body + bytes.fromhex(row["padding"]))
+PY
+    top="$tmp/wrapper.bin"
+  else
+    : > "$tmp/prefix.bin"
+  fi
+  cat "$tmp/prefix.bin" "$top" > "$tmp/expected.bin"
   cat > "$tmp/linked.s" <<ASM
 .section .quicfixture,"ax"
 .p2align 4
+.incbin "$tmp/prefix.bin"
 .globl $symbol
 $symbol:
-.incbin "$images/$profile.bin"
+.incbin "$top"
 ASM
   "$llvm/clang" --target="$target" -O2 -Wall -Wextra -Werror -fno-builtin \
     -ffreestanding -nostdlib -static -fuse-ld=lld -Wl,-e,_start \
     "$tmp/start.s" "$fixture" "$tmp/linked.s" -o "$tmp/test"
   "$objcopy" --dump-section ".quicfixture=$tmp/body.bin" "$tmp/test"
-  cmp "$tmp/body.bin" "$images/$profile.bin"
+  cmp "$tmp/body.bin" "$tmp/expected.bin"
   "${runner[@]}" "$tmp/test"
   printf 'PASS %s exact function bytes and %s cases\n' "$profile" "$cases"
 done
