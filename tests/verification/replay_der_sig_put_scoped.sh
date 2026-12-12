@@ -18,6 +18,16 @@ case "$isa" in
       ARM64First ARM64Middle ARM64Second ARM64Trace ARM64Finish ARM64Ready ARM64Parts
       ARM64Frame ARM64Result ARM64)
     ;;
+  x86_64)
+    suffix=X86_64
+    vm_oleans="$trusted/put24-x86-3a1ce9d/oleans/X86"
+    profiles=(linux windows macos)
+    integers=(X86_64Fetch X86_64Steps X86_64Blocks X86_64Scan X86_64Memory X86_64Header
+      X86_64Copy X86_64Output X86_64Trace X86_64)
+    signatures=(X86_64Execution X86_64Steps X86_64Memory X86_64Call X86_64Prologue
+      X86_64Integer X86_64Middle X86_64Second X86_64Finish X86_64Parts X86_64Ready
+      X86_64Frame X86_64Result X86_64Trace X86_64)
+    ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
 

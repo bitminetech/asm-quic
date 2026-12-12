@@ -610,19 +610,29 @@ quic_der_sig_put(src, dst, written) -> status
 
 ### Formal verification
 
-The [ARM64 proof](../../lean/Proofs/QuicDerSigPutARM64.lean) establishes
-`Baseline.Equal` for Linux, Windows and macOS. It follows the fetched wrapper
-instructions through both linked calls to the checked DER INTEGER encoder
-and verifies the register and stack restoration, precise output bytes and
-length, unchanged destination tail and bounded trace.
+The [ARM64 proof](../../lean/Proofs/QuicDerSigPutARM64.lean) and
+[x86-64 proof](../../lean/Proofs/QuicDerSigPutX86_64.lean) establish
+`Baseline.Equal` for Linux, Windows and macOS. Both proofs follow the fetched
+wrapper instructions through two linked calls to the checked DER INTEGER
+encoder and verify register and stack restoration, the exact encoded bytes
+and length, the untouched destination tail, and a bounded trace.
 
 The [independent replay](../../tests/verification/replay_der_sig_put_scoped.sh)
 builds the sealed reference, linked INTEGER closure and expected statements
-with Lean 4.29.1 and the pinned full ETHLIB sources. It checks the three
-exact theorem types and allowed axioms, runs fresh kernel replay, compares
-both model images with the linked binaries and checks eight reference
-vectors. The ARM64 signature and INTEGER images are 112 and 120 bytes,
-respectively.
+with Lean 4.29.1 and the pinned full ETHLIB sources. For each ISA it checks
+the exact theorem types and allowed axioms, runs fresh kernel replay, compares
+the model images with the linked binaries, and checks eight reference
+vectors. The wrapper and INTEGER images are 112 and 120 bytes on ARM64 and
+105 and 95 bytes on x86-64.
+
+Run the replay from a normal checkout with `arm64` or `x86_64`, the evidence
+root containing the sealed archives, and the Lean 4.29.1 binary directory.
+The replay stages the proof in a temporary directory and rebuilds the
+INTEGER proof against its coordinates in the wrapper's linked build. The
+[rebind script](../../tests/runner/rebind_der_int_put_for_der_sig_put.py)
+changes only those entry and call coordinates in the staged source. The
+repository's INTEGER registration retains the coordinates of its original
+linked build.
 
 The linked build is `a594c906f1954fc249d73c1a519a6f508c26b8ad`.
 The static audit covers all three incoming sites and both nested sites per
