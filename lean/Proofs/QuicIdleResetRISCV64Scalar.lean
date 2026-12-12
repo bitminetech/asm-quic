@@ -50,4 +50,52 @@ theorem executeAdd (s : RAMMachine) (lhs rhs dst : regidx) (a b : Word)
   erw [written]
   rfl
 
+theorem addImmediateStep (c : Invocation) (e : Entry c) (s : RAMMachine) (frame : Frame c s)
+    (j : Nat) (word : BitVec 32) (imm : BitVec 12) (src dst : regidx) (rd : Register)
+    (a : Word) (value : RegisterType rd)
+    (catalog : words[j]? = some (word,.ITYPE (imm,src,dst,.ADDI)))
+    (pc : s.regs.get? .PC = some (address c.base (4 * j)))
+    (read : (rX_bits src).run (staged c s j) = .ok a (staged c s j))
+    (written : (wX_bits dst (a + imm.signExtend 64)).run (staged c s j) =
+      .ok () (put (staged c s j) rd value))
+    (noNext : .nextPC ≠ rd) (changed : ¬preserved rd) :
+    Fetched s [(address c.base (4 * j),none,none)] (doneReg c s j rd value) ∧
+      Frame c (doneReg c s j rd value) := by
+  have obs : observe s (.ITYPE (imm,src,dst,.ADDI)) = some (address c.base (4 * j),none,none) := by
+    simp [observe,pc]
+  exact pureStep c e s frame j word _ rd value catalog pc obs
+    (add_immediate imm src dst a read written) noNext changed
+
+theorem multiplyStep (c : Invocation) (e : Entry c) (s : RAMMachine) (frame : Frame c s)
+    (j : Nat) (word : BitVec 32) (lhs rhs dst : regidx) (rd : Register)
+    (a b : Word) (value : RegisterType rd)
+    (catalog : words[j]? = some (word,.MUL (rhs,lhs,dst,mulLow)))
+    (pc : s.regs.get? .PC = some (address c.base (4 * j)))
+    (left : (rX_bits lhs).run (staged c s j) = .ok a (staged c s j))
+    (right : (rX_bits rhs).run (staged c s j) = .ok b (staged c s j))
+    (written : (wX_bits dst (a * b)).run (staged c s j) = .ok () (put (staged c s j) rd value))
+    (noNext : .nextPC ≠ rd) (changed : ¬preserved rd) :
+    Fetched s [(address c.base (4 * j),none,none)] (doneReg c s j rd value) ∧
+      Frame c (doneReg c s j rd value) := by
+  have obs : observe s (.MUL (rhs,lhs,dst,mulLow)) = some (address c.base (4 * j),none,none) := by
+    simp [observe,pc]
+  exact pureStep c e s frame j word _ rd value catalog pc obs
+    (executeMul _ lhs rhs dst a b left right _ written) noNext changed
+
+theorem addStep (c : Invocation) (e : Entry c) (s : RAMMachine) (frame : Frame c s)
+    (j : Nat) (word : BitVec 32) (lhs rhs dst : regidx) (rd : Register)
+    (a b : Word) (value : RegisterType rd)
+    (catalog : words[j]? = some (word,.RTYPE (rhs,lhs,dst,.ADD)))
+    (pc : s.regs.get? .PC = some (address c.base (4 * j)))
+    (left : (rX_bits lhs).run (staged c s j) = .ok a (staged c s j))
+    (right : (rX_bits rhs).run (staged c s j) = .ok b (staged c s j))
+    (written : (wX_bits dst (a + b)).run (staged c s j) = .ok () (put (staged c s j) rd value))
+    (noNext : .nextPC ≠ rd) (changed : ¬preserved rd) :
+    Fetched s [(address c.base (4 * j),none,none)] (doneReg c s j rd value) ∧
+      Frame c (doneReg c s j rd value) := by
+  have obs : observe s (.RTYPE (rhs,lhs,dst,.ADD)) = some (address c.base (4 * j),none,none) := by
+    simp [observe,pc]
+  exact pureStep c e s frame j word _ rd value catalog pc obs
+    (executeAdd _ lhs rhs dst a b left right _ written) noNext changed
+
 end Quic.IdleReset.RISCV64

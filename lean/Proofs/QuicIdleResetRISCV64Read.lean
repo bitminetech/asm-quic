@@ -41,7 +41,7 @@ theorem readGranted (c : Invocation) (s : RAMMachine) (reg : regidx) (ptr a : Wo
   rw [← aEq] at unmasked ordinary align ⊢
   exact registerWordRead reg source unmasked m mode hm hp lease.user hm' ordinary align
 
-private theorem mappedCongr (a b : LinuxMapping) (loc : Word) (n : Nat)
+theorem mappedCongr (a b : LinuxMapping) (loc : Word) (n : Nat)
     (h : ∀ i < n, a.byteAt (address loc i) = b.byteAt (address loc i)) :
     mappedBytes a loc n = mappedBytes b loc n := by
   induction n generalizing loc with
@@ -75,7 +75,7 @@ def doneReg (c : Invocation) (s : RAMMachine) (j : Nat) (reg : Register)
     (v : RegisterType reg) : RAMMachine :=
   put (put (staged c s j) reg v) .PC (address c.base (4 * j + 4))
 
-private theorem dataAt (c : Invocation) (e : Entry c) (s : RAMMachine) (frame : Frame c s)
+theorem dataAt (c : Invocation) (e : Entry c) (s : RAMMachine) (frame : Frame c s)
     (j : Nat) (word : BitVec 32) (imm : BitVec 12) (src dst : regidx) (rd : Register)
     (value : RegisterType rd) (a ptr : Word)
     (catalog : words[j]? = some (word,.LOAD (imm,src,dst,false,8)))
