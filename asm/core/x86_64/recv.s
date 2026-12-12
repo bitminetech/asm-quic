@@ -266,9 +266,12 @@ LOCAL_FUNCTION quic_on_datagram
     FIND_DATAGRAM_CONNECTION
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rbx
+    mov     %rax, %rsi
     mov     (32 + DG_END)(%rsp), %rdi
-    mov     %r12, %rsi
+    mov     %r12, %rax
+    sub     %rdi, %rax
+    mov     %rax, (32 + DG_PN_OFF)(%rsp)
+    lea     (32 + DG_PN_OFF)(%rsp), %rdx
     call    quic_on_vn
     jmp     9f
 42: mov     (32 + DG_DCID)(%rsp), %rdi      /* Retry, for a client */
@@ -435,37 +438,41 @@ LOCAL_FUNCTION quic_send_vn
 END_FUNCTION quic_send_vn
 
 /*
- * quic_on_vn(p, end): Version Negotiation for a client before any packet of
- * the server: when it does not list version 1, the dial fails with
- * QUIC_ERR_VERSION (RFC 9000 section 6.2). rbx the connection. rbp p, r12 end.
+ * quic_on_vn(versions, conn, extent) -> status. Process a complete Supported
+ * Version field for the routed v1 connection. Abandon an eligible dial
+ * immediately when a well-formed list omits v1.
  */
 LOCAL_FUNCTION quic_on_vn
-    ENTER   16
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    cmpq    $0, C_ROLE(%rbx)
-    jne     9f
-    testq   $CF_GOT_PACKET, C_FLAGS(%rbx)
+    UNWIND_END_PROLOGUE
+    mov     (%rdx), %rdx
+    test    %rdx, %rdx
+    jz      9f
+    test    $3, %dl
     jnz     9f
-    cmpq    $CS_HANDSHAKE, C_STATE(%rbx)
+    cmpq    $0, C_ROLE(%rsi)
     jne     9f
-1:  mov     %r12, %rax
-    sub     %rbp, %rax
-    cmp     $4, %rax
-    jb      2f
-    mov     (%rbp), %eax
-    add     $4, %rbp
-    cmp     $0x01000000, %eax
-    je      9f                              /* lists ours: ignored */
-    jmp     1b
-2:  movq    $QUIC_ERR_VERSION, C_REASON(%rbx)
-    mov     %rbx, %rdi
-    movq    $0, 32(%rsp)
-    lea     ST_NOW(%r15), %rsi
-    lea     32(%rsp), %rdx
-    call    quic_conn_drain
-    movq    $0, C_CLOSE_AT(%rbx)            /* nothing to wait for */
-9:  LEAVE   16
+    cmpq    $CS_HANDSHAKE, C_STATE(%rsi)
+    jne     9f
+    mov     C_FLAGS(%rsi), %rcx
+    test    $(CF_RETRIED | CF_GOT_PACKET), %ecx
+    jnz     9f
+1:  cmpl    $0x01000000, (%rdi)
+    je      9f
+    add     $4, %rdi
+    sub     $4, %rdx
+    jnz     1b
+    or      $CF_GONE, %rcx
+    and     $~CF_CLOSE_FRAME, %rcx
+    mov     %rcx, C_FLAGS(%rsi)
+    movq    $CS_DRAINING, C_STATE(%rsi)
+    movq    $0, C_ERROR(%rsi)
+    movq    $QUIC_ERR_VERSION, C_REASON(%rsi)
+    movq    $0, C_PTO_COUNT(%rsi)
+    movq    $-1, C_LOSS_AT(%rsi)
+    movq    $0, C_CLOSE_AT(%rsi)
+    movq    $-1, C_PING_AT(%rsi)
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_on_vn
 
 /*

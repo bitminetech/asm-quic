@@ -267,13 +267,15 @@ LOCAL_FUNCTION quic_on_datagram
     sub     a4, s3, s2
     call    quic_packet_in
     j       9f
-40: sd      t3, (FL + DG_END)(sp)           # Version Negotiation, for a client: the versions start here
+40: sd      t3, (FL + DG_END)(sp)           # Version Negotiation: save the list across lookup
     ld      a0, (FL + DG_DCID)(sp)
     FIND_DATAGRAM_CONNECTION
     beqz    a0, 9f
-    mv      s1, a0
+    mv      a1, a0
     ld      a0, (FL + DG_END)(sp)
-    mv      a1, s3
+    sub     t0, s3, a0
+    sd      t0, (FL + DG_PN_OFF)(sp)
+    addi    a2, sp, (FL + DG_PN_OFF)
     call    quic_on_vn
     j       9f
 42: ld      a0, (FL + DG_DCID)(sp)          # Retry, for a client
@@ -447,45 +449,53 @@ LOCAL_FUNCTION quic_send_vn
 END_FUNCTION quic_send_vn
 
 /*
- * quic_on_vn(p, end): Version Negotiation for a client before any packet of
- * the server: when it does not list version 1, the dial fails with
- * QUIC_ERR_VERSION (RFC 9000 section 6.2). s1 the connection.
+ * quic_on_vn(versions, conn, extent) -> status. Process a complete Supported
+ * Version field for the routed v1 connection. Abandon an eligible dial
+ * immediately when a well-formed list omits v1.
  */
 LOCAL_FUNCTION quic_on_vn
-    ENTER   16
-    mv      s2, a0
-    mv      s3, a1
-    ld      t0, C_ROLE(s1)
+    UNWIND_END_PROLOGUE
+    ld      a2, 0(a2)
+    beqz    a2, 9f
+    andi    t0, a2, 3
     bnez    t0, 9f
-    ld      t0, C_FLAGS(s1)
-    ANDV    t0, CF_GOT_PACKET
+    ld      t0, C_ROLE(a1)
     bnez    t0, 9f
-    ld      t0, C_STATE(s1)
+    ld      t0, C_STATE(a1)
     li      t1, CS_HANDSHAKE
     bne     t0, t1, 9f
-1:  sub     t0, s3, s2
-    li      t1, 4
-    bltu    t0, t1, 2f
-    lbu     t0, 0(s2)
-    lbu     t1, 1(s2)
-    lbu     t2, 2(s2)
-    lbu     t3, 3(s2)
-    addi    s2, s2, 4
+    ld      a3, C_FLAGS(a1)
+    srli    t0, a3, 11
+    andi    t0, t0, 3
+    bnez    t0, 9f
+1:  lbu     t0, 0(a0)
+    lbu     t1, 1(a0)
+    lbu     t2, 2(a0)
+    lbu     a4, 3(a0)
     or      t0, t0, t1
     or      t0, t0, t2
-    bnez    t0, 1b
-    li      t1, 1
-    beq     t3, t1, 9f                      # lists ours: ignored
-    j       1b
-2:  li      t0, QUIC_ERR_VERSION
-    sd      t0, C_REASON(s1)
-    mv      a0, s1
-    sd      zero, FL(sp)
-    addi    a1, s9, ST_NOW
-    addi    a2, sp, FL
-    call    quic_conn_drain
-    SDX     zero, s1, C_CLOSE_AT            # nothing to wait for
-9:  LEAVE   16
+    addi    a4, a4, -1
+    or      t0, t0, a4
+    beqz    t0, 9f
+    addi    a0, a0, 4
+    addi    a2, a2, -4
+    bnez    a2, 1b
+    ori     a3, a3, CF_GONE
+    andi    a3, a3, -513
+    sd      a3, C_FLAGS(a1)
+    li      t0, CS_DRAINING
+    sd      t0, C_STATE(a1)
+    sd      zero, C_ERROR(a1)
+    li      t0, QUIC_ERR_VERSION
+    sd      t0, C_REASON(a1)
+    addi    a1, a1, 2040
+    sd      zero, (C_PTO_COUNT - 2040)(a1)
+    li      t0, -1
+    sd      t0, (C_LOSS_AT - 2040)(a1)
+    sd      zero, (C_CLOSE_AT - 2040)(a1)
+    sd      t0, (C_PING_AT - 2040)(a1)
+9:  li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_on_vn
 
 /*

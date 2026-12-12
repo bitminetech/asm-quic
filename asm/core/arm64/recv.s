@@ -261,12 +261,15 @@ LOCAL_FUNCTION quic_on_datagram
     sub     x4, x21, x20
     bl      quic_packet_in
     b       9f
-40: ldr     x0, [sp, #DG_DCID]              /* Version Negotiation, for a client */
+40: str     x12, [sp, #DG_END]               /* Version Negotiation: save the list across lookup */
+    ldr     x0, [sp, #DG_DCID]
     FIND_DATAGRAM_CONNECTION
     cbz     x0, 9f
-    mov     x19, x0
-    mov     x0, x12
-    mov     x1, x21
+    mov     x1, x0
+    ldr     x0, [sp, #DG_END]
+    sub     x9, x21, x0
+    str     x9, [sp, #DG_PN_OFF]
+    add     x2, sp, #DG_PN_OFF
     bl      quic_on_vn
     b       9f
 42: ldr     x0, [sp, #DG_DCID]              /* Retry, for a client */
@@ -434,39 +437,46 @@ LOCAL_FUNCTION quic_send_vn
 END_FUNCTION quic_send_vn
 
 /*
- * quic_on_vn(p, end): Version Negotiation for a client before any packet of
- * the server: when it does not list version 1, the dial fails with
- * QUIC_ERR_VERSION (RFC 9000 section 6.2). x19 the connection.
+ * quic_on_vn(versions, conn, extent) -> status. Process a complete Supported
+ * Version field for the routed v1 connection. Abandon an eligible dial
+ * immediately when a well-formed list omits v1.
  */
 LOCAL_FUNCTION quic_on_vn
-    ENTER   16
-    mov     x20, x0
-    mov     x21, x1
-    ldr     x9, [x19, #C_ROLE]
-    cbnz    x9, 9f
-    ldr     x9, [x19, #C_FLAGS]
-    tst     x9, #CF_GOT_PACKET
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x2]
+    cbz     x2, 9f
+    tst     x2, #3
     b.ne    9f
-    ldr     x9, [x19, #C_STATE]
-    cmp     x9, #CS_HANDSHAKE
+    ldr     x3, [x1, #C_ROLE]
+    cbnz    x3, 9f
+    ldr     x3, [x1, #C_STATE]
+    cmp     x3, #CS_HANDSHAKE
     b.ne    9f
-1:  sub     x9, x21, x20
-    cmp     x9, #4
-    b.lo    2f
-    ldr     w10, [x20], #4
-    rev     w10, w10
-    cmp     w10, #1
-    b.eq    9f                              /* lists ours: ignored */
-    b       1b
-2:  mov     x9, #QUIC_ERR_VERSION
-    str     x9, [x19, #C_REASON]
-    mov     x0, x19
-    str     xzr, [sp, #96]
-    add     x1, x27, #ST_NOW
-    add     x2, sp, #96
-    bl      quic_conn_drain
-    str     xzr, [x19, #C_CLOSE_AT]         /* nothing to wait for */
-9:  LEAVE   16
+    ldr     x4, [x1, #C_FLAGS]
+    tst     x4, #(CF_RETRIED | CF_GOT_PACKET)
+    b.ne    9f
+    mov     w5, #0x01000000
+1:  ldr     w3, [x0]
+    cmp     w3, w5
+    b.eq    9f
+    add     x0, x0, #4
+    subs    x2, x2, #4
+    b.ne    1b
+    orr     x4, x4, #CF_GONE
+    bic     x4, x4, #CF_CLOSE_FRAME
+    str     x4, [x1, #C_FLAGS]
+    mov     x3, #CS_DRAINING
+    str     x3, [x1, #C_STATE]
+    str     xzr, [x1, #C_ERROR]
+    mov     x3, #QUIC_ERR_VERSION
+    str     x3, [x1, #C_REASON]
+    str     xzr, [x1, #C_PTO_COUNT]
+    mov     x3, #-1
+    str     x3, [x1, #C_LOSS_AT]
+    str     xzr, [x1, #C_CLOSE_AT]
+    str     x3, [x1, #C_PING_AT]
+9:  mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_on_vn
 
 /*
