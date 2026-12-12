@@ -155,6 +155,12 @@ def replay(args, seal, runners, model):
                     lean, "--run", RUNNER / "lean" / "CheckScoped.lean", proof_module,
                     expected_module, record["theorem"], record["expected"],
                 ])
+            if model == "riscv64":
+                kernel_tool(lean, replay_root, [
+                    lean, "--run", RUNNER / "lean" / "CheckScoped.lean",
+                    "Proofs.QuicRTTSampleRISCV64", "Requirements.QuicRTTSampleRISCV64",
+                    f"{prefix}.mutates_latest", f"{prefix}.LatestMutation",
+                ])
             kernel_tool(lean, replay_root, [lean.with_name("leanchecker"), "--fresh", "-v", proof_module])
         for record in records:
             print(json.dumps({"validated": "development-baseline", **record}, sort_keys=True), flush=True)

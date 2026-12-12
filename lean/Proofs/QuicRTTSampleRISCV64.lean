@@ -640,9 +640,8 @@ private theorem fetchAt (c : Context) {s : RAMMachine} (i : Nat) (hi : i ∈ off
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base i)) :
     (fetch ()).run s = .ok (if isRVC (halfword i) then .F_RVC (halfword i)
       else .F_Base (highHalf c.map c.p.base i ++ halfword i)) s := by
-  obtain ⟨word, low, upper⟩ := c.codeScope i hi
-  exact fetch_from_initial_frame c.platform frame _ _ _ word low upper
-    (c.code i hi) c.misa pc (c.codeAligned i hi)
+  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame c.misa)
+    (initialFetchGranules_to_fetchGranules (c.fetch s frame i hi))
 
 private theorem landingDisabled (c : Context) {s : RAMMachine}
     (frame : ProtectedFrame c.footprint c.p.entry s) :
@@ -655,25 +654,25 @@ private theorem alignedOffset (pointer : Address) (a : Nat) (p : pointer.toNat %
 
 private theorem readMapped (c : Context) {s : RAMMachine} (reg : regidx)
     (pointer immediate a : Address) (address : pointer + immediate = a)
-    (which : a = c.p.latestPtr ∨ a = c.p.delayPtr ∨ a = c.p.nowPtr ∨ a = c.p.conn + firstOffset ∨
-      a = c.p.conn + minimumOffset ∨ a = c.p.conn + flagsOffset ∨ a = c.p.conn + delayOffset ∨
-      a = c.p.conn + smoothedOffset ∨ a = c.p.conn + varianceOffset)
+    (which : ReadAddress c.p a)
     (aligned : a.toNat % 8 = 0)
     (frame : ProtectedFrame c.footprint c.p.entry s)
+    (memory : WordUnchanged c.p.entry s (c.physicalRead a))
     (source : (rX_bits reg).run s = .ok pointer s) :
     (vmem_read reg immediate 8 (.Load .Data) false false false).run s =
       .ok (.Ok (mappedBytes c.map a 8)) s := by
   obtain ⟨status, atStatus, mprv⟩ := c.mstatus
-  obtain ⟨mode, entryMode⟩ := c.mode
+  obtain ⟨mode, modeRun⟩ := c.mode s frame.1
   have atStatus' : s.regs.get? .mstatus = some status :=
     (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans c.privilege
-  have ram := c.platform.transport _ _ _ _ _ frame.1 frame.2 (c.readScope a which) (c.readable a which)
-  have unm := c.platform.transformLoad _ _ _ frame.1 (c.unmasked a which)
+  have grant := c.load s frame a which memory
+  have ram : OrdinaryRead c.map s a 8 (.Load .Data) :=
+    ⟨c.physicalRead a, grant.translated, grant.data⟩
+  have unm := grant.unmasked
   rw [← address] at ram unm aligned
-  have read := registerWordRead reg source unm status mode atStatus' mprv user
-    (c.platform.userMode _ _ _ frame.1 entryMode) ram aligned
+  have read := registerWordRead reg source unm status mode atStatus' mprv user modeRun ram aligned
   rwa [address] at read
 
 private theorem writeMapped (c : Context) {s : RAMMachine} (reg : BitVec 5)
@@ -688,7 +687,7 @@ private theorem writeMapped (c : Context) {s : RAMMachine} (reg : BitVec 5)
       .ok (.Retire_Success ()) (patchWord s (c.physical off) value) := by
   have rp : (rX_bits (r 14)).run s = .ok (c.p.conn + latestOffset) s := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x14 _ pointer]
-  have lease := c.wordPlatform.transport c.p.entry s _ _ frame (c.writable off which)
+  have lease := c.store s frame off (show WriteOffset off from which)
   have unm := lease.unmasked
   have writes := virtualWordWrite lease aligned value
   rw [← address] at unm writes
@@ -713,6 +712,32 @@ private theorem patchMemCongr {s t : RAMMachine} (ptr value : Address) (same : s
     (patchWord s ptr value).mem = (patchWord t ptr value).mem := by
   simp [patchWord, patchRAM, show List.range 8 = [0,1,2,3,4,5,6,7] by decide, same]
 
+private theorem unchangedReadOnly (c : Context) {s : RAMMachine} {a : Address}
+    (frame : ProtectedFrame c.footprint c.p.entry s) (readOnly : ReadOnlyAddress c.p a) :
+    WordUnchanged c.p.entry s (c.physicalRead a) :=
+  fun i hi => (frame.2 _ (c.protectReadOnly a readOnly i hi)).symm
+
+private theorem unchangedOfMem {entry s t : RAMMachine} {physical : Address}
+    (mem : s.mem = t.mem) (unchanged : WordUnchanged entry t physical) :
+    WordUnchanged entry s physical := by
+  intro i hi
+  rw [mem]
+  exact unchanged i hi
+
+private theorem outsideWord (c : Context) {a b : Address}
+    (readable : WriteOffset a) (written : WriteOffset b) (distinct : a ≠ b)
+    {i : Nat} (hi : i < 8) :
+    ∀ j, j < 8 →
+      (c.physical a + BitVec.ofNat 64 i).toNat ≠ (c.physical b + BitVec.ofNat 64 j).toNat :=
+  fun j hj eq => c.distinctWords a b readable written distinct i hi j hj (BitVec.eq_of_toNat_eq eq)
+
+private theorem unchangedAfterStore (c : Context) {s : RAMMachine} {a b value : Address}
+    (readable : WriteOffset a) (written : WriteOffset b) (distinct : a ≠ b)
+    (unchanged : WordUnchanged c.p.entry s (c.physical a)) :
+    WordUnchanged c.p.entry (patchWord s (c.physical b) value) (c.physical a) :=
+  fun i hi => (patchWord_outside _ _ _ _ (outsideWord c readable written distinct hi)).trans
+    (unchanged i hi)
+
 private theorem relativeDelta (base : Address) (n : Nat) :
     ((relativeAddress base n) - base).toNat = n % 2^64 := by
   rw [relativeAddress, BitVec.add_comm, BitVec.add_sub_cancel]
@@ -732,7 +757,7 @@ private theorem frameStore (c : Context) {s : RAMMachine}
     (h : ProtectedFrame c.footprint c.p.entry s) (off value : Address)
     (which : off = latestOffset ∨ off = firstOffset ∨ off = minimumOffset ∨ off = smoothedOffset ∨ off = varianceOffset) :
     ProtectedFrame c.footprint c.p.entry (patchWord s (c.physical off) value) :=
-  frame_trans h (frame_patchWord _ _ _ _ (c.physicalSeparate off which))
+  frame_trans h (frame_patchWord _ _ _ _ (c.physicalSeparate off (show WriteOffset off from which)))
 
 
 
@@ -762,7 +787,7 @@ theorem initializes (c : Context) (init : (before c).first = unset) :
     have rsrc : (rX_bits (r 11)).run staged0 = .ok (c.p.latestPtr) staged0 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged0 .x11 _ hsrc]
     have access := readMapped c (r 11) (c.p.latestPtr) 0 (c.p.latestPtr) (by simp)
-      (by simp [latestOffset, firstOffset]) (c.latestExtent.1) sf0 rsrc
+      (Or.inl (Or.inl rfl)) (c.latestExtent.1) sf0 (unchangedReadOnly c sf0 (Or.inl rfl)) rsrc
     change (execute_LOAD 0 (r 11) (r 11) false 8).run staged0 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged0 = .ok () staged0 := rfl
@@ -932,7 +957,11 @@ theorem initializes (c : Context) (init : (before c).first = unset) :
     have rsrc : (rX_bits (r 14)).run staged12 = .ok (c.p.conn + latestOffset) staged12 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged12 .x14 _ hsrc]
     have access := readMapped c (r 14) (c.p.conn + latestOffset) 32 (c.p.conn + firstOffset) (by simp [latestOffset, firstOffset, BitVec.add_assoc])
-      (by simp [latestOffset, firstOffset]) (alignedOffset _ 2288 c.stateExtent.1 (by decide)) sf12 rsrc
+      (Or.inr (Or.inl rfl)) (alignedOffset _ 2288 c.stateExtent.1 (by decide)) sf12 (by
+        rw [c.firstBacking]
+        apply unchangedOfMem (t := effect10) rfl
+        exact unchangedAfterStore c (by right; left; rfl) (Or.inl rfl) (by decide)
+          (fun _ _ => rfl)) rsrc
     change (execute_LOAD 32 (r 14) (r 5) false 8).run staged12 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged12 = .ok () staged12 := rfl
@@ -1034,7 +1063,7 @@ theorem initializes (c : Context) (init : (before c).first = unset) :
     have rsrc : (rX_bits (r 13)).run staged22 = .ok (c.p.nowPtr) staged22 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged22 .x13 _ hsrc]
     have access := readMapped c (r 13) (c.p.nowPtr) 0 (c.p.nowPtr) (by simp)
-      (by simp [latestOffset, firstOffset]) (c.nowExtent.1) sf22 rsrc
+      (Or.inl (Or.inr (Or.inr (Or.inl rfl)))) (c.nowExtent.1) sf22 (unchangedReadOnly c sf22 (Or.inr (Or.inr (Or.inl rfl)))) rsrc
     change (execute_LOAD 0 (r 13) (r 5) false 8).run staged22 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged22 = .ok () staged22 := rfl
@@ -1384,7 +1413,7 @@ private theorem repeatedStart (c : Context) (later : (before c).first ≠ unset)
     have rsrc : (rX_bits (r 11)).run staged0 = .ok (c.p.latestPtr) staged0 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged0 .x11 _ hsrc]
     have access := readMapped c (r 11) (c.p.latestPtr) 0 (c.p.latestPtr) (by simp)
-      (by simp [latestOffset, firstOffset]) (c.latestExtent.1) sf0 rsrc
+      (Or.inl (Or.inl rfl)) (c.latestExtent.1) sf0 (unchangedReadOnly c sf0 (Or.inl rfl)) rsrc
     change (execute_LOAD 0 (r 11) (r 11) false 8).run staged0 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged0 = .ok () staged0 := rfl
@@ -1554,7 +1583,11 @@ private theorem repeatedStart (c : Context) (later : (before c).first ≠ unset)
     have rsrc : (rX_bits (r 14)).run staged12 = .ok (c.p.conn + latestOffset) staged12 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged12 .x14 _ hsrc]
     have access := readMapped c (r 14) (c.p.conn + latestOffset) 32 (c.p.conn + firstOffset) (by simp [latestOffset, firstOffset, BitVec.add_assoc])
-      (by simp [latestOffset, firstOffset]) (alignedOffset _ 2288 c.stateExtent.1 (by decide)) sf12 rsrc
+      (Or.inr (Or.inl rfl)) (alignedOffset _ 2288 c.stateExtent.1 (by decide)) sf12 (by
+        rw [c.firstBacking]
+        apply unchangedOfMem (t := effect10) rfl
+        exact unchangedAfterStore c (by right; left; rfl) (Or.inl rfl) (by decide)
+          (fun _ _ => rfl)) rsrc
     change (execute_LOAD 32 (r 14) (r 5) false 8).run staged12 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged12 = .ok () staged12 := rfl
@@ -1711,7 +1744,8 @@ private theorem repeatedMinimum (c : Context) (s : RAMMachine)
     (frame : ProtectedFrame c.footprint c.p.entry s)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base 44))
     (sample : s.regs.get? .x11 = some (latest c))
-    (base : s.regs.get? .x14 = some (c.p.conn + latestOffset)) :
+    (base : s.regs.get? .x14 = some (c.p.conn + latestOffset))
+    (unchanged : WordUnchanged c.p.entry s (c.physical minimumOffset)) :
     let low := minWord (latest c) (before c).minimum
     ∃ t, Fetched c.p.base s ([readEvent c 44 (c.p.conn + minimumOffset), pureEvent c 48] ++
       (if (latest c).toNat < (before c).minimum.toNat then [pureEvent c 52] else []) ++
@@ -1742,8 +1776,9 @@ private theorem repeatedMinimum (c : Context) (s : RAMMachine)
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged44 .x14 _ atReg]
     have address : c.p.conn + latestOffset + 8 = c.p.conn + minimumOffset := by
       simp [latestOffset, minimumOffset, BitVec.add_assoc]
-    have access := readMapped c (r 14) _ 8 _ address (by simp [minimumOffset])
-      (alignedOffset _ 2264 c.stateExtent.1 (by decide)) sf44 read
+    have access := readMapped c (r 14) _ 8 _ address (Or.inr (Or.inr (Or.inl rfl)))
+      (alignedOffset _ 2264 c.stateExtent.1 (by decide)) sf44
+      (by simpa only [c.minimumBacking] using unchangedOfMem (s := staged44) rfl unchanged) read
     change (execute_LOAD 8 (r 14) (r 5) false 8).run staged44 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged44 = .ok () staged44 := rfl
@@ -1899,7 +1934,8 @@ private theorem repeatedWeights (c : Context) (s : RAMMachine) (adjusted delta :
     (ra : s.regs.get? .x1 = some c.p.target)
     (rsAdjust : s.regs.get? .x11 = some adjusted)
     (rsOld : s.regs.get? .x15 = some (before c).smoothed)
-    (rsDelta : s.regs.get? .x16 = some delta) :
+    (rsDelta : s.regs.get? .x16 = some delta)
+    (unchanged : WordUnchanged c.p.entry s (c.physical varianceOffset)) :
     let variance := weighted 2 3 (before c).variance delta
     let smooth := weighted 3 7 (before c).smoothed adjusted
     ∃ t, Fetched c.p.base s ([readEvent c 110 (c.p.conn + varianceOffset)] ++
@@ -1947,7 +1983,9 @@ private theorem repeatedWeights (c : Context) (s : RAMMachine) (adjusted delta :
     have read14 : (rX_bits (r 14)).run staged110 = .ok (c.p.conn + latestOffset) staged110 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged110 .x14 _ src14]
     have access := readMapped c (r 14) (c.p.conn + latestOffset) 24 (c.p.conn + varianceOffset) (by simp [latestOffset, varianceOffset, BitVec.add_assoc])
-      (by simp [varianceOffset, smoothedOffset, flagsOffset, delayOffset]) (alignedOffset _ 2280 c.stateExtent.1 (by decide)) sf110 read14
+      (Or.inr (Or.inr (Or.inr (Or.inr rfl))))
+      (alignedOffset _ 2280 c.stateExtent.1 (by decide)) sf110
+      (by simpa only [c.varianceBacking] using unchangedOfMem (s := staged110) rfl unchanged) read14
     change (execute_LOAD 24 (r 14) (r 17) false 8).run staged110 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged110 = .ok () staged110 := rfl
@@ -3049,7 +3087,7 @@ private theorem repeatedCap (c : Context) (s : RAMMachine)
     have read12 : (rX_bits (r 12)).run staged58 = .ok (c.p.delayPtr) staged58 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged58 .x12 _ src12]
     have access := readMapped c (r 12) (c.p.delayPtr) 0 (c.p.delayPtr) (by simp)
-      (by simp) (c.delayExtent.1) sf58 read12
+      (Or.inl (Or.inr (Or.inl rfl))) (c.delayExtent.1) sf58 (unchangedReadOnly c sf58 (Or.inr (Or.inl rfl))) read12
     change (execute_LOAD 0 (r 12) (r 12) false 8).run staged58 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged58 = .ok () staged58 := rfl
@@ -3091,7 +3129,7 @@ private theorem repeatedCap (c : Context) (s : RAMMachine)
     have read10 : (rX_bits (r 10)).run staged60 = .ok (c.p.conn) staged60 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged60 .x10 _ src10]
     have access := readMapped c (r 10) (c.p.conn) 72 (c.p.conn + flagsOffset) (by rfl)
-      (by simp [varianceOffset, smoothedOffset, flagsOffset, delayOffset]) (alignedOffset _ 72 c.stateExtent.1 (by decide)) sf60 read10
+      (Or.inl (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) (alignedOffset _ 72 c.stateExtent.1 (by decide)) sf60 (unchangedReadOnly c sf60 (Or.inr (Or.inr (Or.inr (Or.inl rfl))))) read10
     change (execute_LOAD 72 (r 10) (r 6) false 8).run staged60 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged60 = .ok () staged60 := rfl
@@ -3266,7 +3304,7 @@ private theorem repeatedCap (c : Context) (s : RAMMachine)
       have read13 : (rX_bits (r 13)).run staged76 = .ok (c.p.conn + 2047) staged76 := by
         simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged76 .x13 _ src13]
       have access := readMapped c (r 13) (c.p.conn + 2047) 49 (c.p.conn + delayOffset) (by simp [delayOffset, BitVec.add_assoc])
-        (by simp [varianceOffset, smoothedOffset, flagsOffset, delayOffset]) (alignedOffset _ 2096 c.stateExtent.1 (by decide)) sf76 read13
+        (Or.inl (Or.inr (Or.inr (Or.inr (Or.inr rfl))))) (alignedOffset _ 2096 c.stateExtent.1 (by decide)) sf76 (unchangedReadOnly c sf76 (Or.inr (Or.inr (Or.inr (Or.inr rfl))))) read13
       change (execute_LOAD 49 (r 13) (r 6) false 8).run staged76 = _
       have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
           "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged76 = .ok () staged76 := rfl
@@ -3581,7 +3619,8 @@ private theorem repeatedDifference (c : Context) (s : RAMMachine) (adjusted : Wo
     (frame : ProtectedFrame c.footprint c.p.entry s)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base 96))
     (base : s.regs.get? .x14 = some (c.p.conn + latestOffset))
-    (sampleReg : s.regs.get? .x11 = some adjusted) :
+    (sampleReg : s.regs.get? .x11 = some adjusted)
+    (unchanged : WordUnchanged c.p.entry s (c.physical smoothedOffset)) :
     let old := (before c).smoothed
     let delta := difference old adjusted
     ∃ t, Fetched c.p.base s ([readEvent c 96 (c.p.conn + smoothedOffset), pureEvent c 98, pureEvent c 102] ++
@@ -3613,7 +3652,9 @@ private theorem repeatedDifference (c : Context) (s : RAMMachine) (adjusted : Wo
     have read14 : (rX_bits (r 14)).run staged96 = .ok (c.p.conn + latestOffset) staged96 := by
       simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged96 .x14 _ src14]
     have access := readMapped c (r 14) (c.p.conn + latestOffset) 16 (c.p.conn + smoothedOffset) (by simp [latestOffset,smoothedOffset,BitVec.add_assoc])
-      (by simp [varianceOffset, smoothedOffset, flagsOffset, delayOffset]) (alignedOffset _ 2272 c.stateExtent.1 (by decide)) sf96 read14
+      (Or.inr (Or.inr (Or.inr (Or.inl rfl))))
+      (alignedOffset _ 2272 c.stateExtent.1 (by decide)) sf96
+      (by simpa only [c.smoothedBacking] using unchangedOfMem (s := staged96) rfl unchanged) read14
     change (execute_LOAD 16 (r 14) (r 15) false 8).run staged96 = _
     have width : ((PreSail.assert (8 ≤b LeanRV64D.Functions.xlen_bytes)
         "extensions/I/base_insts.sail:289.28-289.29") : SailM Unit).run staged96 = .ok () staged96 := rfl
@@ -3828,7 +3869,9 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
   let m148 := patchWord m58 (c.physical varianceOffset) variance
   let m178 := patchWord m148 (c.physical smoothedOffset) smooth
   obtain ⟨q44, trace1, frame1, pc1, conn1, sample1, delay1, base1, mem1, keep1⟩ := repeatedStart c later
-  obtain ⟨q58, trace2, frame2, pc2, low2, mem2, keep2⟩ := repeatedMinimum c q44 frame1 pc1 sample1 base1
+  obtain ⟨q58, trace2, frame2, pc2, low2, mem2, keep2⟩ :=
+    repeatedMinimum c q44 frame1 pc1 sample1 base1 (unchangedOfMem mem1
+      (unchangedAfterStore c (Or.inr (Or.inr (Or.inl rfl))) (Or.inl rfl) (by decide) (fun _ _ => rfl)))
   have conn2 : q58.regs.get? .x10 = some c.p.conn :=
     (keep2 .x10 (by decide) (by decide) (by decide)).trans conn1
   have delay2 : q58.regs.get? .x12 = some c.p.delayPtr :=
@@ -3839,6 +3882,12 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
   have sample3 : q86.regs.get? .x11 = some sample :=
     (keep3 .x11 (by decide) (by decide) (by decide) (by decide) (by decide)).trans
       ((keep2 .x11 (by decide) (by decide) (by decide)).trans sample1)
+  have mem58 : q58.mem = m58.mem := mem2.trans (patchMemCongr _ _ mem1)
+  have unchangedAfterMinimum (off : Address) (field : WriteOffset off)
+      (apartMinimum : off ≠ minimumOffset) (apartLatest : off ≠ latestOffset) :
+      WordUnchanged c.p.entry m58 (c.physical off) :=
+    unchangedAfterStore c field (Or.inr (Or.inr (Or.inl rfl))) apartMinimum
+      (unchangedAfterStore c field (Or.inl rfl) apartLatest (fun _ _ => rfl))
   obtain ⟨q96, trace4, frame4, pc4, adjusted4, mem4, keep4⟩ :=
     repeatedDelayAdjust c q86 low capped frame3 pc3 low3 capped3 sample3
   have base4 : q96.regs.get? .x14 = some (c.p.conn + latestOffset) :=
@@ -3846,7 +3895,9 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
       ((keep3 .x14 (by decide) (by decide) (by decide) (by decide) (by decide)).trans
       ((keep2 .x14 (by decide) (by decide) (by decide)).trans base1))
   obtain ⟨q110, trace5, frame5, pc5, old5, delta5, mem5, keep5⟩ :=
-    repeatedDifference c q96 adjusted frame4 pc4 base4 adjusted4
+    repeatedDifference c q96 adjusted frame4 pc4 base4 adjusted4 (unchangedOfMem
+      (mem4.trans (mem3.trans mem58))
+      (unchangedAfterMinimum smoothedOffset (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (by decide) (by decide)))
   have base5 : q110.regs.get? .x14 = some (c.p.conn + latestOffset) :=
     (keep5 .x14 (by decide) (by decide) (by decide) (by decide)).trans base4
   have adjusted5 : q110.regs.get? .x11 = some adjusted :=
@@ -3854,7 +3905,9 @@ theorem repeats (c : Context) (later : (before c).first ≠ unset) :
   have ra5 : q110.regs.get? .x1 = some c.p.target :=
     (frame5.1 .x1 (by simp [ScratchRegister])).symm.trans c.ra
   obtain ⟨t, trace6, mem6, pc6, status6, keep6⟩ :=
-    repeatedWeights c q110 adjusted delta frame5 pc5 base5 ra5 adjusted5 old5 delta5
+    repeatedWeights c q110 adjusted delta frame5 pc5 base5 ra5 adjusted5 old5 delta5 (unchangedOfMem
+      (mem5.trans (mem4.trans (mem3.trans mem58)))
+      (unchangedAfterMinimum varianceOffset (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) (by decide) (by decide)))
   refine ⟨t, ?_, ?_, ⟨pc6, status6, ?_⟩, ?_⟩
   · simpa only [expectedTrace, later, if_neg, if_false, readEvent, pureEvent, writeEvent, List.append_assoc] using
       pushTrace trace1 (pushTrace trace2 (pushTrace trace3 (pushTrace trace4 (pushTrace trace5 trace6))))
@@ -3887,6 +3940,32 @@ theorem contract : Contract := by
 theorem equal : Expected := by
   constructor <;> exact contract
 
+theorem mutates_latest : LatestMutation := by
+  intro c i hi changed
+  obtain ⟨t, path, memory, returned, _⟩ := contract c
+  refine ⟨t, path, returned, fun unchanged => changed ?_⟩
+  have equal := (unchanged i hi).symm
+  rw [memory] at equal
+  have addrOff (off : Word) : c.p.conn + off - c.p.conn = off := by
+    rw [BitVec.add_comm, BitVec.add_sub_cancel]
+  have storeOther (s : RAMMachine) (off value : Word)
+      (writes : WriteOffset off) (distinct : latestOffset ≠ off) :
+      (patchWord s (c.physical off) value).mem[(c.physical latestOffset + BitVec.ofNat 64 i).toNat]? =
+        s.mem[(c.physical latestOffset + BitVec.ofNat 64 i).toNat]? :=
+    patchWord_outside _ _ _ _ (outsideWord c (Or.inl rfl) writes distinct hi)
+  have first := fun s value => storeOther s firstOffset value (Or.inr (Or.inl rfl)) (by decide)
+  have minimum := fun s value => storeOther s minimumOffset value (Or.inr (Or.inr (Or.inl rfl))) (by decide)
+  have smoothed := fun s value => storeOther s smoothedOffset value (Or.inr (Or.inr (Or.inr (Or.inl rfl)))) (by decide)
+  have variance := fun s value => storeOther s varianceOffset value (Or.inr (Or.inr (Or.inr (Or.inr rfl)))) (by decide)
+  by_cases init : (before c).first = unset
+  · rw [referenceMemory, firstEstimate _ _ _ _ _ _ init] at equal
+    simpa only [writeEstimate, init, decide_true, if_true, addrOff, first, minimum, smoothed, variance,
+      patchWord_byte _ _ _ _ hi] using equal
+  · rw [referenceMemory, laterEstimate _ _ _ _ _ _ init] at equal
+    simpa only [writeEstimate, init, decide_false, Bool.false_eq_true, if_false, addrOff, minimum, smoothed, variance,
+      patchWord_byte _ _ _ _ hi] using equal
+
 #print axioms equal
+#print axioms mutates_latest
 
 end Quic.RTTSample.RISCV64
