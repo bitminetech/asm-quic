@@ -93,4 +93,75 @@ theorem gap_from_entry (base cont : Word) (s : State) (n index : Nat)
   · intro r hr
     exact (keep r (by bv_omega) (by bv_omega) (by bv_omega)).trans (regs _ (Or.inr (by bv_omega)))
 
+set_option maxHeartbeats 2000000 in
+/-- From the selected slot of a full loss list, widen through its last slot and publish the splice. -/
+theorem loss_from_selected (base cont : Word) (s : State) (loan : Region) (first : Nat)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 228)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (valid : loan.Valid) (codeValid : (Region.mk base ARM64.image.length).Valid)
+    (apart : loan.Disjoint ⟨base, ARM64.image.length⟩)
+    (readable : regionAllows s.mem.canRead loan) (writable : regionAllows s.mem.canWrite loan)
+    (fits : 72 ≤ loan.size) (within : first < 4)
+    (header : reg s 0 = loan.base) (link : reg s 30 = cont)
+    (start : reg s 4 = loan.base + BitVec.ofNat 64 (8 + 16 * first))
+    (upper : reg s 5 = loan.base + 72) :
+    let slot := RangesRemove.slotAddress loan.base.toNat first
+    let dst := RangesRemove.slotAddress loan.base.toNat (first+1)
+    let edge := RangesRemove.slotAddress loan.base.toNat 4
+    let lastStart := s.mem.read64 (loan.base + 56)
+    let lastStop := s.mem.read64 (loan.base + 64)
+    let mergedStart := if lastStart < reg s 1 then lastStart else reg s 1
+    let mergedStop := if reg s 2 < lastStop then lastStop else reg s 2
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 57 ∧
+      t.pc = cont ∧ reg t 0 = 0 ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) ∧
+      memoryBytes t.mem = fun a => if a = loan.base.toNat then UInt8.ofNat (first + 1)
+        else if slot ≤ a ∧ a < slot + 8 then
+          (EthLib.Base.ByteOrder.toLE 8 mergedStart.toNat).getD (a-slot) 0
+        else if slot + 8 ≤ a ∧ a < slot + 16 then
+          (EthLib.Base.ByteOrder.toLE 8 mergedStop.toNat).getD (a-slot-8) 0
+        else compactBytes (memoryBytes s.mem) dst edge edge a := by
+  have low : reg s 5 - 16 = loan.base + 56 := by rw [upper]; bv_omega
+  have high : reg s 5 - 8 = loan.base + 64 := by rw [upper]; bv_omega
+  have lowRead : s.mem.canRead (reg s 5 - 16) 8 = true := by
+    rw [low]
+    exact readable 56 8 (by omega)
+  have highRead : s.mem.canRead (reg s 5 - 8) 8 = true := by
+    rw [high]
+    exact readable 64 8 fits
+  obtain ⟨u, front, widen, widenLen, widenPC, widenMem, widenSP, widenLive,
+    widenedStart, widenedStop, widenedSource, widenedCount, regs⟩ :=
+    loss_widen base cont s image running pc separate lowRead highRead
+  have kept (r : BitVec 5) (h1 : r ≠ 1#5) (h2 : r ≠ 2#5) (h3 : r ≠ 3#5)
+      (h6 : r ≠ 6#5) (h7 : r ≠ 7#5) (h8 : r ≠ 8#5) : reg u r = reg s r := regs r h1 h2 h3 h6 h7 h8
+  have uHeader := (kept 0 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans header
+  have uLink := (kept 30 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans link
+  have uSlot := (kept 4 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans start
+  have uUpper := (kept 5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans upper
+  have uLast : reg u 6 = loan.base + 72 := widenedSource.trans upper
+  have countEq : reg u 3 = BitVec.ofNat 64 (first + 1) := by
+    rw [widenedCount, start, header]
+    have values : first = 0 ∨ first = 1 ∨ first = 2 ∨ first = 3 := by omega
+    rcases values with h | h | h | h <;> rw [h] <;> bv_omega
+  obtain ⟨t, tail, compact, compactLen, ended, status, sp, live, finalRegs, bytes⟩ :=
+    compact_finalize base cont u loan first 4 4 (widenMem.symm ▸ image) widenLive widenPC
+      separate valid codeValid apart (widenMem.symm ▸ readable) (widenMem.symm ▸ writable)
+      fits ⟨within, Nat.le_refl _⟩ uHeader uLink uSlot uUpper uLast
+  refine ⟨t, _, chain_append widen compact, ?_, ended, status, sp.trans widenSP, live, ?_, ?_⟩
+  · rw [List.length_append, widenLen]
+    omega
+  · intro r hr
+    exact (finalRegs r hr).trans (kept r (by bv_omega) (by bv_omega) (by bv_omega)
+      (by bv_omega) (by bv_omega) (by bv_omega))
+  · have byte : UInt8.ofBitVec ((BitVec.ofNat 64 (first + 1)).extractLsb' 0 8) =
+        UInt8.ofNat (first + 1) := by
+      apply congrArg UInt8.ofBitVec
+      apply BitVec.eq_of_toNat_eq
+      simp [BitVec.extractLsb'_toNat]
+    have mergedStart : reg u 1 = (if s.mem.read64 (loan.base + 56) < reg s 1 then
+      s.mem.read64 (loan.base + 56) else reg s 1) := by simpa only [low] using widenedStart
+    have mergedStop : reg u 2 = (if reg s 2 < s.mem.read64 (loan.base + 64) then
+      s.mem.read64 (loan.base + 64) else reg s 2) := by simpa only [high] using widenedStop
+    rw [bytes, countEq, byte, mergedStart, mergedStop, widenMem]
+
 end Quic.RangesAdd.ARM64
