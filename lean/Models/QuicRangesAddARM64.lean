@@ -30,7 +30,8 @@ def program (base : Word) : Program := Program.ofWords base words
 
 def reg (s : State) (n : BitVec 5) : Word := s.readReg64 (.gpr n)
 
-def memoryBytes (m : Memory) : ByteMemory := fun a => UInt8.ofBitVec (m.read8 (BitVec.ofNat 64 a))
+def memoryBytes (m : Memory) : ByteMemory := fun a =>
+  if a < 2^64 then UInt8.ofBitVec (m.read8 (BitVec.ofNat 64 a)) else 0
 
 /-- Observations are derived from the instruction fetched at the running PC. -/
 def observe (inst : Instr) (s : State) : Quic.CrxTouches.Registered.Obs :=

@@ -148,7 +148,8 @@ def transition (base continuation : Val) (s : Cpu) (trace : Obs) (t : Cpu) : Pro
   (s.rip - base).toNat ∈ offsets ∧
   ∃ ins, fetch base s = some ins ∧ trace = observe ins s ∧ t = step ins s
 
-def memoryBytes (m : Mem) : ByteMemory := fun a => UInt8.ofBitVec (m.read (BitVec.ofNat 64 a))
+def memoryBytes (m : Mem) : ByteMemory := fun a =>
+  if a < 2^64 then UInt8.ofBitVec (m.read (BitVec.ofNat 64 a)) else 0
 
 def layout {p : Profile} (load : Load p) (s : Cpu) : Layout :=
   ⟨s.regs.rdi, s.regs.rsi, s.regs.rsp, load.actualEntry, load.actualCall + 5⟩

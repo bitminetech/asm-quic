@@ -115,7 +115,9 @@ structure Invocation where
   listPhysical : Word
 
 def bytes (c : Invocation) (s : RAMMachine) : ByteMemory := fun address =>
-  UInt8.ofBitVec (((c.translate (BitVec.ofNat 64 address)).bind fun p => s.mem[p.toNat]?).getD 0)
+  if address < 2^64 then
+    UInt8.ofBitVec (((c.translate (BitVec.ofNat 64 address)).bind fun p => s.mem[p.toNat]?).getD 0)
+  else 0
 
 def layout (load : Load .linuxRV) (c : Invocation) : Layout :=
   ⟨c.list, c.request, (c.state.regs.get? .x2).getD 0, load.actualEntry, continuation load⟩
