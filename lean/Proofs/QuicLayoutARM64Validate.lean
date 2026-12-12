@@ -1247,4 +1247,185 @@ theorem keepAliveBound {base : Address} {s : State}
     rfl
   exact ⟨path.recheck cond⟩
 
+private def badImmediate (lower : Bool) (limit value : Address) : Prop :=
+  if lower then value.toNat < limit.toNat else limit.toNat < value.toNat
+
+private instance (b : Bool) (limit v : Address) : Decidable (badImmediate b limit v) := by
+  unfold badImmediate
+  infer_instance
+
+private theorem eval_immBranch (base : Address) (s : State) (i : Address) (lower : Bool) :
+    (program base).evalInst (.bCond (if lower then .CC else .HI) i) s =
+      if (if lower then !s.pstate.c else s.pstate.c && !s.pstate.z)
+      then s.setPC (s.pc + i) else s.advancePC := by
+  cases lower <;> cases c : s.pstate.c <;> cases z : s.pstate.z <;>
+    simp [Program.evalInst, execInstWithSvc, ConditionHolds, c, z]
+
+private theorem flagsImmediate (v n : Address) (lower : Bool) :
+    let f := (AddWithCarry64 v (~~~n) true).2
+    (if lower then !f.c else f.c && !f.z) = decide (badImmediate lower n v) := by
+  cases lower
+  · simpa only [Bool.false_eq_true, if_false, badImmediate, Bool.not_true, Bool.false_or] using
+      upperFlags v n true
+  · simp only [if_true, badImmediate, compareCarry]
+    by_cases h : n.toNat ≤ v.toNat
+    · rw [decide_eq_true h, decide_eq_false (Nat.not_lt.mpr h)]
+      rfl
+    · rw [decide_eq_false h, decide_eq_true (Nat.lt_of_not_ge h)]
+      rfl
+
+private theorem readImmediate {base : Address} {s : State} (i off jump : Nat)
+    (hi : i + 2 < words.length) (target : 4 * (i + 2) + jump = 384)
+    (lower : Bool) (n : BitVec 12) (code : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + BitVec.ofNat 64 (4 * i))
+    (readable : s.mem.canRead (configPtr s + BitVec.ofNat 64 off) 8 = true)
+    (load : decode (words[i]'(by omega)) = some (.ldr .W64 .X64 false (.gpr 12)
+      (.Offset (.gpr 0) (BitVec.ofNat 64 off))))
+    (cmp : decode (words[i + 1]'(by omega)) =
+      some (.addSubImm .W64 .SUBS .xzr (.gpr 12) n false))
+    (branch : decode words[i + 2] =
+      some (.bCond (if lower then .CC else .HI) (BitVec.ofNat 64 jump))) :
+    let v := s.mem.read64 (configPtr s + BitVec.ofNat 64 off)
+    ∃ p : Guarded base s (4 * (i + 3)) (badImmediate lower (n.zeroExtend 64) v) 3,
+      p.result.readReg64 (.gpr 12) = v := by
+  let addr := configPtr s + BitVec.ofNat 64 off
+  let v := s.mem.read64 addr
+  obtain ⟨trace, start, len⟩ := readCompare (s := s) i (by omega) 0 12 (by decide)
+    (BitVec.ofNat 64 off) n code running pc readable load cmp
+  let a := body s addr 12 n
+  have apc : a.pc = base + BitVec.ofNat 64 (4 * (i + 2)) := by
+    rw [bodyPosition, pc, BitVec.add_assoc]
+    simp [Nat.mul_add, BitVec.ofNat_add]
+  let failed := badImmediate lower (n.zeroExtend 64) v
+  let t := if failed then a.setPC (a.pc + BitVec.ofNat 64 jump) else a.advancePC
+  have flags : (if lower then !a.pstate.c else a.pstate.c && !a.pstate.z) = decide failed :=
+    flagsImmediate v (n.zeroExtend 64) lower
+  have tail : BeforeReturn (program base) a [observe a
+      (.bCond (if lower then .CC else .HI) (BitVec.ofNat 64 jump))] t := by
+    apply BeforeReturn.atWord ⟨i + 2, hi⟩ (by exact code) (by exact running) apc branch
+    · intro r e
+      cases e
+    · rw [eval_immBranch, flags]
+      simp only [t, decide_eq_true_eq]
+  have reg (r : Reg) : t.readReg64 r = a.readReg64 r := by
+    dsimp only [t]; split
+    · exact regPC _ _ _
+    · exact regAdvance _ _
+  refine ⟨⟨_, t, start.join tail, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
+  · change t.pc = base + if failed then 384 else _
+    by_cases bad : failed
+    · rw [if_pos bad]
+      have jp := offsetJump base a (i + 2) jump apc
+      rw [target] at jp
+      simpa only [t, if_pos bad] using jp
+    · rw [if_neg bad]
+      simpa only [t, if_neg bad] using offsetNext base a (i + 2) apc
+  · intro r h _
+    exact (reg (.gpr r)).trans (bodyReg s addr 12 r n h)
+  · dsimp only [t]; split <;> rfl
+  · dsimp only [t]; split <;> rfl
+  · simp [len]
+  · exact (reg (.gpr 12)).trans (loadedWord s 12 v (by decide))
+
+/-- The flag value may consist only of the accept bit. -/
+theorem flagCheck {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 260)
+    (readable : s.mem.canRead (configPtr s + 136) 8 = true) :
+    Nonempty (Guarded base s 272 (1 < readWord (byteAt s (configPtr s)) 136) 3) := by
+  obtain ⟨p, _⟩ := readImmediate (base := base) 65 136 116 (by decide) (by decide) false 1
+    code running pc readable (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  have same : badImmediate false 1#64 (s.mem.read64 (configPtr s + BitVec.ofNat 64 136)) ↔
+      1 < readWord (byteAt s (configPtr s)) 136 := by rw [readWord_at]; rfl
+  exact ⟨p.recheck same⟩
+
+private theorem loadMove {base : Address} {s : State} (i off : Nat) (hi : i + 1 < words.length)
+    (n : BitVec 16) (shift : Nat) (code : HasImage base s.mem) (running : s.status = .Running)
+    (pc : s.pc = base + BitVec.ofNat 64 (4 * i))
+    (readable : s.mem.canRead (configPtr s + BitVec.ofNat 64 off) 8 = true)
+    (load : decode (words[i]'(by omega)) = some (.ldr .W64 .X64 false (.gpr 12)
+      (.Offset (.gpr 0) (BitVec.ofNat 64 off))))
+    (move : decode words[i + 1] = some (.moveWide .W64 .MOVZ (.gpr 13) n shift)) :
+    ∃ p : Guarded base s (4 * (i + 2)) False 2,
+      p.result.readReg64 (.gpr 12) = s.mem.read64 (configPtr s + BitVec.ofNat 64 off) ∧
+      p.result.readReg64 (.gpr 13) = n.zeroExtend 64 <<< shift := by
+  let v := s.mem.read64 (configPtr s + BitVec.ofNat 64 off)
+  let a := (s.writeReg64 (.gpr 12) v).advancePC
+  let t := (a.writeReg64 (.gpr 13) (n.zeroExtend 64 <<< shift)).advancePC
+  have first : BeforeReturn (program base) s
+      [observe s (.ldr .W64 .X64 false (.gpr 12) (.Offset (.gpr 0) (BitVec.ofNat 64 off)))] a :=
+    BeforeReturn.atWord ⟨i, by omega⟩ code running pc load (fun _ e => by cases e)
+      (eval_load base s 0 12 _ readable)
+  have apc : a.pc = base + BitVec.ofNat 64 (4 * (i + 1)) := offsetNext base _ i pc
+  have last : BeforeReturn (program base) a
+      [observe a (.moveWide .W64 .MOVZ (.gpr 13) n shift)] t :=
+    BeforeReturn.atWord ⟨i + 1, hi⟩ (by exact code) (by exact running) apc move
+      (fun _ e => by cases e) (movZero base a 13 n shift)
+  refine ⟨⟨_, t, first.join last, ?_, ?_, rfl, rfl, (by decide : 2 ≤ 2)⟩,
+    ?_, loadedWord a 13 _ (by decide)⟩
+  · simp only [if_false]
+    exact offsetNext base _ (i + 1) apc
+  · intro r h12 h13
+    exact (regWriteOther a 13 r _ h13).trans (regWriteOther s 12 r _ h12)
+  · exact (regWriteOther a 13 12 _ (by decide)).trans (loadedWord s 12 v (by decide))
+
+/-- The key update count is strictly below the 23-bit bound. -/
+theorem keyUpdateCheck {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 272)
+    (readable : s.mem.canRead (configPtr s + 184) 8 = true) :
+    Nonempty (Guarded base s 288 (2^23 ≤ readWord (byteAt s (configPtr s)) 184) 4) := by
+  obtain ⟨setup, value, limit⟩ := loadMove (s := s) 68 184 (by decide) 128 16
+    code running pc readable (by decide +kernel) (by decide +kernel)
+  have pos : setup.result.pc = base + 280 := by simpa only [if_false] using setup.pc
+  obtain ⟨p, _⟩ := cmpUpper (base := base) (s := setup.result) 70 100 (by decide) (by decide) false
+    (by rw [setup.memory]; exact code) (setup.running.trans running) pos (by decide +kernel) (by decide +kernel)
+  have bad : badUpper false (setup.result.readReg64 (.gpr 13))
+      (setup.result.readReg64 (.gpr 12)) ↔ 2^23 ≤ readWord (byteAt s (configPtr s)) 184 := by
+    rw [limit, value, readWord_at]
+    rfl
+  let check := p.recheck bad
+  refine ⟨⟨_, check.result, setup.path.join check.path, check.pc, ?_,
+    check.memory.trans setup.memory, check.running.trans setup.running, ?_⟩⟩
+  · intro r h12 h13
+    exact (check.regs r h12 h13).trans (setup.regs r h12 h13)
+  · rw [List.length_append]
+    exact Nat.add_le_add setup.steps check.steps
+
+/-- Native sent-packet capacity accepts both endpoints of the configured range. -/
+theorem sentCheck {base : Address} {s : State}
+    (code : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 288)
+    (readable : s.mem.canRead (configPtr s + 144) 8 = true) :
+    let sent := (s.mem.read64 (configPtr s + 144)).toNat
+    Nonempty (Guarded base s 312 (sent < 16 ∨ 2^16 < sent) 6) := by
+  let sent := (s.mem.read64 (configPtr s + 144)).toNat
+  obtain ⟨raw, rawValue⟩ := readImmediate (base := base) (s := s) 72 144 88 (by decide) (by decide) true 16
+    code running pc readable (by decide +kernel) (by decide +kernel) (by decide +kernel)
+  have classify : badImmediate true 16#64 (s.mem.read64 (configPtr s + BitVec.ofNat 64 144)) ↔
+      sent < 16 := Iff.rfl
+  let first := raw.recheck classify
+  change Nonempty (Guarded base s 312 (sent < 16 ∨ 2^16 < sent) (3 + 3))
+  apply first.concat (secondLen := 3)
+  intro enough
+  let b := first.result
+  let t := (b.writeReg64 (.gpr 13) 65536#64).advancePC
+  have bPC : b.pc = base + 300 := by simpa only [if_neg enough] using first.pc
+  have loaded : HasImage base b.mem := by rw [first.memory]; exact code
+  have live := first.running.trans running
+  have move : BeforeReturn (program base) b
+      [observe b (.moveWide .W64 .MOVZ (.gpr 13) 1 16)] t :=
+    BeforeReturn.atWord ⟨75, by decide⟩ loaded live bPC (by decide +kernel) (fun _ e => by cases e) rfl
+  have tPC : t.pc = base + 304 := offsetNext base _ 75 bPC
+  obtain ⟨p, _⟩ := cmpUpper (base := base) (s := t) 76 76 (by decide) (by decide) true
+    (by exact loaded) (by exact live) tPC (by decide +kernel) (by decide +kernel)
+  have tv : t.readReg64 (.gpr 12) = s.mem.read64 (configPtr s + 144) :=
+    (regWriteOther b 13 12 _ (by decide)).trans rawValue
+  have lim : t.readReg64 (.gpr 13) = 65536#64 := loadedWord b 13 _ (by decide)
+  have bad : badUpper true (t.readReg64 (.gpr 13)) (t.readReg64 (.gpr 12)) ↔ 2^16 < sent := by
+    rw [tv, lim]
+    rfl
+  let check := p.recheck bad
+  refine ⟨⟨_, check.result, move.join check.path, check.pc, ?_, check.memory, check.running, ?_⟩⟩
+  · intro r hr hs
+    exact (check.regs r hr hs).trans (regWriteOther b 13 r _ hs)
+  · exact Nat.succ_le_succ check.steps
+
 end Quic.Layout.ARM64
