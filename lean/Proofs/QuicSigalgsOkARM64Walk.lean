@@ -63,13 +63,14 @@ open Quic.Put24.Contract (Load)
 
 @[simp] private theorem packed (a b : BitVec 8) :
     ((a.setWidth 64 <<< 8) ||| b.setWidth 64).toNat = uint16 (UInt8.ofBitVec a) (UInt8.ofBitVec b) := by
-  have e : (((a.setWidth 64 <<< 8) ||| b.setWidth 64) : BitVec 64)  = a.setWidth 64 * 256 + b.setWidth 64 := by
-    bv_decide
-  simp only [e, BitVec.toNat_add, BitVec.toNat_mul, BitVec.toNat_ofNat, byteNat]
   have ha := a.isLt
   have hb := b.isLt
-  simp [UInt8.toNat, uint16]
-  omega
+  have hshift : a.toNat <<< 8 < 2 ^ 64 := by
+    rw [Nat.shiftLeft_eq]
+    omega
+  rw [BitVec.toNat_or, BitVec.toNat_shiftLeft, byteNat, byteNat, Nat.mod_eq_of_lt hshift,
+    ← Nat.shiftLeft_add_eq_or_of_lt hb, Nat.shiftLeft_eq]
+  rfl
 
 @[simp] theorem sliceLength (r : Address → BitVec 8) (p : Address) (n : Nat) :
     (slice r p n).length = n := by
