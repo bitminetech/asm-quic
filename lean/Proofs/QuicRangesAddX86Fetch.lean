@@ -220,4 +220,15 @@ theorem unsupported_capacity_return (base cont : Val) (s : Cpu)
     rw [exitRegs r h]
     rcases h with h | h | h | h | h | h <;> subst r <;> rfl
 
+theorem transition_terminal {base cont : Val} {s t : Cpu} {o : Obs}
+    (done : s.rip = cont) : ¬ transition base cont s o t := fun step => step.1 done
+
+theorem fetched_effects_empty {base cont : Val} {s t : Cpu} {trace : List Obs}
+    (run : Chain (transition base cont) s trace t) : trace.flatMap Obs.effects = [] := by
+  induction run with
+  | nil => rfl
+  | next head _ ih =>
+    obtain ⟨_, _, _, _, _, observations, _⟩ := head
+    simp [observations, observe, ih]
+
 end Quic.RangesAdd.X86_64
