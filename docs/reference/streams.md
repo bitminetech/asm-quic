@@ -816,41 +816,65 @@ quic_peer_stream(id) -> (stream, error)
 
 ## Function `quic_rx_limits`
 
-Checks the flow control of the stream and the connection, and the final size rules, for data up to end (RFC 9000 sections 4.1 and 4.5).
+Checks receive credit and final size, then accounts for newly received offsets.
 
 ### Signature
 
 ```
-quic_rx_limits(stream, end) -> error
+quic_rx_limits(stream, connection, receive, transport_error) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
-| `end` | input | u64 |
+| `stream` | state | 352-byte stream slot |
+| `connection` | state | 2520-byte connection slot |
+| `receive` | input | 16 bytes, with the exclusive end at offset 0 and final-size declaration flag at offset 8 |
+| `transport_error` | output | 8-byte unsigned transport error, or zero |
+
+- All request fields and the output are little-endian unsigned 64-bit words.
+- A zero flag describes ordinary data. A nonzero flag declares the end as the final size.
+
+### Returns
+
+- Status 0 with a populated transport outcome.
+- The outcome is 0 for acceptance, 3 for `FLOW_CONTROL_ERROR` or 6 for `FINAL_SIZE_ERROR`.
+
+### Caller must
+
+- Supply aligned, disjoint, valid buffers of the declared sizes under exclusive access for the duration of the call.
+- Pass the stream and its owning connection. Use the pinned slot layout in `include/state.inc`.
+- Calculate a STREAM exclusive end from its offset and length without wrapping. A RESET_STREAM supplies its final size directly.
 
 ### Function does
 
-- Raises the highest offsets seen.
-- Returns 0, or the error code to close the connection with.
+- Rejects an end above the QUIC maximum (2^62 - 1) with `FLOW_CONTROL_ERROR`.
+- Rejects data past the known final size, conflicting final sizes, and final sizes below the highest received offset with `FINAL_SIZE_ERROR`.
+- Rejects an end past the advertised stream maximum or new credit exceeding the connection maximum with `FLOW_CONTROL_ERROR`.
+- Raises the stream high-water mark on acceptance and charges the connection only for the increase.
+- Records the final size on acceptance of a final-size declaration.
 
 ### Function never
 
-- Makes an OS call.
+- Changes either slot on rejection.
+- Modifies the request buffer or retains any pointer.
+- Makes a nested call or an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack use is eight bytes for the x86-64 return address and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_rx_limits`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `stream`, `end`.
+- Role is L0.
+- Symbol is `quic_rx_limits`, local to its object.
+- Uses the standard core ABI with pointers in signature order.
+
+### Reference
+
+- [RFC 9000 §4.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.1), [§4.5](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.5) and [§19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.8).
+- [Lean receive-credit and final-size reference](../../lean/Reference/QuicRxLimits.lean) with the QUIC integer width from [ETHLIB c8ebfeda63e6603abb6e4db4531f2888bc6b49ec](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean).
 
 ## Function `quic_on_stream_frame`
 
