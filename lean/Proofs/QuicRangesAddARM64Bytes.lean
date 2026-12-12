@@ -410,4 +410,8 @@ theorem code_apart_of_loans {code : Word} {buffer : Region}
   have inCode := offset_contains ⟨code, image.length⟩ codeValid j hj
   exact apart _ inBuffer (same.symm ▸ inCode)
 
+theorem read64_extract_byte (m : Memory) (p : Word) (k : Nat) (within : k < 8) :
+    (m.read64 p).extractLsb' (8*k) 8 = m.read8 (p + BitVec.ofNat 64 k) :=
+  read64_byte m p k within
+
 end Quic.RangesAdd.ARM64

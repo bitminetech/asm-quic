@@ -38,6 +38,13 @@ theorem publicReadLimit_valid {memory : ByteMemory} {l : Layout}
   unfold publicReadLimit
   exact if_pos (And.intro cap count)
 
+theorem publicReadLimit_invalid {memory : ByteMemory} {l : Layout}
+    (invalid : ¬ (RangesRemove.supportedCapacity (requestAt memory l.request.toNat).capacity ∧
+      RangesRemove.count memory l.list.toNat ≤ (requestAt memory l.request.toNat).capacity)) :
+    publicReadLimit memory l = 8 := by
+  unfold publicReadLimit
+  exact if_neg invalid
+
 theorem publicReadLimit_bound (memory : ByteMemory) (l : Layout) :
     publicReadLimit memory l ≤ listBytes memory l := by
   unfold publicReadLimit listBytes
