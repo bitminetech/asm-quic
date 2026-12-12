@@ -35,6 +35,7 @@
     "EthLib/Networking/Encoding/Varint.lean": "24c8aeb8d3eb1606fef7c4e574c6ebe6010b7ab622d4a255130b7c2f4df7958f",
     "EthLib/Networking/Quic/Frame.lean": "97342aa3b764a79fe93cfc09aab97b82f89765978b0a6e9c682c947290606e6b",
     "EthLib/Networking/Quic/Packet.lean": "6a3b8e9a3868ff314d321b4895f2efe5b944395c6280d315d476e5c8c71380ac",
+    "EthLib/Networking/Quic/Tls/Extensions.lean": "77540444ba0e06398e66588643e9a6aebd1a3dde75f6f4549761caf1658ef1d1",
     "EthLib/Networking/Quic/Tls/Messages.lean": "1468e4997bc3da2b82dbe5f0f7ed983bc85ef17b9942b7f1ab314c1dfdc4321d",
     "EthLib/Networking/Quic/Tls/Transcript.lean": "0aea4c4d5d860d8622235fe9d9155d993bf7ae28d892a9c87dd1e374130d8f64",
     "EthLib/Networking/Quic/Tls/Wire.lean": "94821e7260d3cd4404dc95238b8d2b79d66d67914ed0f7fed334fadd0fe26e42",
