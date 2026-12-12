@@ -3,20 +3,55 @@
   "commit": "c8ebfeda63e6603abb6e4db4531f2888bc6b49ec",
   "sha256": {
     "EthLib/Base/ByteOrder.lean": "79237e22bd0686015131334e403955e5b2e178dd89d391cb20aeede85fd92cfd",
-    "EthLib/Networking/Quic/Varint.lean": "cf57a2e482e5c9de160293623e8cfdb555f37e9ac769cfe32c9bf4622cfa1636",
-    "LICENSE": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673",
+    "EthLib/Base/Except.lean": "9f822483d018ab018cabffb75e40b0e43e360066f593bdc18be9e7b2df055a60",
+    "EthLib/Base/Hex.lean": "b4b7872971863392879368b8cf51a044cd86ed927db5de2aa1838866ff1392c3",
+    "EthLib/Base/List.lean": "d415370246c4f01b467a5442278731607679c167a89ba9eb0a149de2dc2c78fb",
+    "EthLib/Base/Pow.lean": "d545ace0a2268a5e406ceabf9eb499f159c186a7e09d7456ca85503e70b9337b",
     "EthLib/Cryptography/Aes/Block.lean": "f38580fe8fd9a29b671b3c8357babf40ee00043c4c56f61adb198d6f9fbe0926",
+    "EthLib/Cryptography/Ecdsa/Curve.lean": "e02b9684e02f6485685595c1be76886a64f10b01d98eff61ff6f8d57282dddb6",
+    "EthLib/Cryptography/Hash/Hmac.lean": "52119a59488ae4363c14a837beff02ee68323675b9643f3b64c626c3c788768e",
     "EthLib/Cryptography/Hash/Padding.lean": "7db5e4a1a41ec11545c0a68626ae74dcc874dc93910c5610e6ba32886f4bbaad",
     "EthLib/Cryptography/Hash/Sha256.lean": "9507ce758cf7ec282c379032892b914c603b4c19c5cf61c2d5a299211684eaa4",
-    "EthLib/Base/Except.lean": "9f822483d018ab018cabffb75e40b0e43e360066f593bdc18be9e7b2df055a60"
+    "EthLib/Cryptography/Hash/Sha512.lean": "523ad74af6a694360593fc6554ce4e966487ed0e94d03b6c1d6ff375705ddfc7",
+    "EthLib/Cryptography/Inverse.lean": "be58118aadbfe0051a37aaff0fc686e5df99512922faf0d196f23b29128e9b3c",
+    "EthLib/Cryptography/Jacobian.lean": "79493b86f1d5796271f09af3ea0d37bd6df2e0f16bf2b3369fb0ed40a3ac9a9f",
+    "EthLib/Cryptography/Rfc6979.lean": "60d6ebab0ae610451fc540c02bbdb5b67e976edd9be8e7f4214c5b82a435b0eb",
+    "EthLib/Cryptography/SafeGcd.lean": "e9323ee5c31c01a2ec039ca80d47f0bdd14be3aa21c6da80e141c96289912ae6",
+    "EthLib/Cryptography/ScalarProduct.lean": "fce27f98f4f85a18ca0df6540e948ab56a076c49b4380ab734efa341b5183e46",
+    "EthLib/Cryptography/Sec1.lean": "c4fc3d6ef45bfdfa4a836d5213aa2019a1ac891aae95ea2882c4ee35affbb80c",
+    "EthLib/Cryptography/Secp256k1/Curve.lean": "d7594cbd8b8c2d9aad5f49043dcfdd5034c323ad729d8e386b0e446ab56d6d6b",
+    "EthLib/Cryptography/Secp256k1/Ecdsa.lean": "38e30d83fe38432f64c77cae0840a73fc31fea4ec72e9f1b2efee48b060f3290",
+    "EthLib/Cryptography/Secp256k1/Encoding.lean": "cebb49787518be456a435eeae69a956e2ba20962d104ce5016ee6be9a06673e3",
+    "EthLib/Cryptography/Secp256k1/Errors.lean": "6c08afbb3c338072acbfcb9228e053e0def0f1ce8c67cce8c10c5bb0a8504b8f",
+    "EthLib/Cryptography/Secp256k1/Field.lean": "c0ffd650d030a35beff4f932beb39234b5b89fea5a893b117156a4797df34ca9",
+    "EthLib/Cryptography/Secp256k1/Inverse.lean": "22ecd2150902e714e84729460f27ff831b0adda4dcc5237bba4675eeb5d8536c",
+    "EthLib/Cryptography/Secp256k1/MulAdd.lean": "efce356f591f4fac83c1105614e8d0ef73379339ee4d74121065ab6027b06fed",
+    "EthLib/Cryptography/Secp256k1/Sign.lean": "f5c7abbe06e45486b221d4cc15454c5198c56e945f868ba43c2d64054351ae2c",
+    "EthLib/Cryptography/Secp256k1/Sqrt.lean": "25d6868c9bb31e44eaaed1dfe68a81fb4539fc07014849da043c1fec87b316a6",
+    "EthLib/Cryptography/ShortWeierstrass.lean": "8e9883ec0cd236b0bc08b8ab3625ad0eeb493dd667c049c6120022447f057b59",
+    "EthLib/Cryptography/Word64.lean": "042eb147422c13ff30122708e5cf7e60c7ccb554cc91bc77764a2b96dc149dcc",
+    "EthLib/Networking/Encoding/ByteReader.lean": "194c3fedfeb3ea122144e086bd7e8e87ea1d8d7be6f28ea4fb6584811328f18f",
+    "EthLib/Networking/Encoding/Protobuf.lean": "183bcdaec93c6d18760acf79d342cce2afbd7cb113f053ef130189d710b3a682",
+    "EthLib/Networking/Encoding/Varint.lean": "24c8aeb8d3eb1606fef7c4e574c6ebe6010b7ab622d4a255130b7c2f4df7958f",
+    "EthLib/Networking/Quic/Frame.lean": "97342aa3b764a79fe93cfc09aab97b82f89765978b0a6e9c682c947290606e6b",
+    "EthLib/Networking/Quic/Packet.lean": "6a3b8e9a3868ff314d321b4895f2efe5b944395c6280d315d476e5c8c71380ac",
+    "EthLib/Networking/Quic/Tls/Messages.lean": "1468e4997bc3da2b82dbe5f0f7ed983bc85ef17b9942b7f1ab314c1dfdc4321d",
+    "EthLib/Networking/Quic/Tls/Transcript.lean": "0aea4c4d5d860d8622235fe9d9155d993bf7ae28d892a9c87dd1e374130d8f64",
+    "EthLib/Networking/Quic/Tls/Wire.lean": "94821e7260d3cd4404dc95238b8d2b79d66d67914ed0f7fed334fadd0fe26e42",
+    "EthLib/Networking/Quic/Varint.lean": "cf57a2e482e5c9de160293623e8cfdb555f37e9ac769cfe32c9bf4622cfa1636",
+    "EthLib/Networking/Quic/Wire.lean": "299ad2a2aee0ee145c35b41988e06b537febbf59856eb29616a769c5fd011a17",
+    "LICENSE": "36ffd9dc085d529a7e60e1276d73ae5a030b020313e6c5408593a6ae2af39673"
   },
   "extractions": {
     "EthLib/Base/Bytes.lean": {
       "original_sha256": "2dfdb04016ba5e7516e3740e99ff9f2238c572e3df3896c851376bf35481984b",
-      "sha256": "8c540fee1480d53ca0808435d7345be06263e546b777ba04448e02989c51e254",
+      "sha256": "56f4cb6b2cd7f5901af393bc15ea7ac13bb59a668ca7802beb9307522174a5ef",
       "names": [
-        "EthLib.Base.xorBytes"
-      ]
+        "EthLib.Base.xorBytes",
+        "EthLib.Base.packBytes",
+        "EthLib.Base.xorByteArray"
+      ],
+      "compatibility": "Full module with proof-only dif_pos and dif_neg rewrites for Lean 4.29.1."
     },
     "EthLib/Serialization/Der.lean": {
       "original_sha256": "f7dfec3f817b48b5fdff81e78f46d53b52da31db992a0fd034e9cd65a7af3f28",
@@ -41,6 +76,14 @@
         "EthLib.Serialization.Der.Header",
         "EthLib.Serialization.Der.headerAt"
       ]
+    },
+    "EthLib/Cryptography/Secp256k1/Montgomery.lean": {
+      "original_sha256": "7caa76414cdd7ad75cd85acbbc740f0da88bc930c0176ee9b28030bda8749a24",
+      "sha256": "536391ca0578d042594be189ac20ac2cbbf01eafc229d0fdedf802741aa3b3e7",
+      "names": [
+        "EthLib.Cryptography.Secp256k1.Montgomery"
+      ],
+      "compatibility": "Full module with proof-only dsimp and if_pos, if_neg, dif_pos and dif_neg rewrites for Lean 4.29.1."
     }
   }
 }
