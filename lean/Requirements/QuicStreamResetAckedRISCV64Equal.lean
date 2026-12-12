@@ -22,9 +22,6 @@ structure Context where
   p : CallState
   mapping : LinuxMapping
   footprint : Nat → Prop
-  scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableOrdinaryRAM mapping footprint scope
-  wordPlatform : StableWordRAM footprint
   separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat
   pc : p.entry.regs.get? .PC = some p.pc
   flagsReg : p.entry.regs.get? .x10 = some p.flags
@@ -38,7 +35,8 @@ structure Context where
   machine : p.entry.regs.get? .menvcfg = some 0#64
   privilege : p.entry.regs.get? .cur_privilege = some .User
   mstatus : ∃ status : Address, p.entry.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1
-  mode : ∃ m, (translationMode .User).run p.entry = .ok m p.entry
+  mode : ∀ s, ControlsAgree p.entry s →
+    ∃ m, (translationMode .User).run s = .ok m s
   flagsAligned : p.flags.toNat % 8 = 0
   flagsExtent : (Quic.Baseline.Region.mk p.flags 8).Valid
   physicalExtent : (Quic.Baseline.Region.mk p.physical 8).Valid
@@ -48,20 +46,22 @@ structure Context where
   flagsCode : ∀ i j, i < 8 → j < bytes.length →
     p.flags + BitVec.ofNat 64 i ≠ p.pc + BitVec.ofNat 64 j
   codeAligned : ∀ i, i ∈ offsets → Sail.BitVec.access (p.pc + BitVec.ofNat 64 i) 0 = 0#1
-  codeScope : ∀ i, i ∈ offsets →
-    scope (p.pc + BitVec.ofNat 64 i) 4 (.InstructionFetch ()) ∧
-    scope (p.pc + BitVec.ofNat 64 i) 2 (.InstructionFetch ()) ∧
-    scope ((p.pc + BitVec.ofNat 64 i) + 2) 2 (.InstructionFetch ())
-  code : ∀ i, i ∈ offsets → InitialFetchGranules mapping p.entry (p.pc + BitVec.ofNat 64 i)
-    (imageHalf i) (highHalf mapping p.pc i)
-  loadScope : scope p.flags 8 (.Load .Data)
-  load : OrdinaryRead mapping p.entry p.flags 8 (.Load .Data)
-  readPhysical : (translateAddr (.Virtaddr p.flags) (.Load .Data)).run p.entry =
-    .ok (.Ok (.Physaddr p.physical, .PBMT_PMA, ())) p.entry
-  unmasked : (transform_effective_address (.Virtaddr p.flags) (.Load .Data)).run p.entry =
-      .ok (.Virtaddr p.flags) p.entry
+  fetch : ∀ s, ProtectedFrame footprint p.entry s → ∀ i, i ∈ offsets →
+    InitialFetchGranules mapping s (p.pc + BitVec.ofNat 64 i)
+      (imageHalf i) (highHalf mapping p.pc i)
+  /-- The invocation's input snapshot is available only while all eight
+  physical input bytes still equal their entry values. -/
+  load : ∀ s, ProtectedFrame footprint p.entry s →
+    (∀ i, i < 8 → s.mem[(p.physical + BitVec.ofNat 64 i).toNat]? =
+      p.entry.mem[(p.physical + BitVec.ofNat 64 i).toNat]?) →
+    (transform_effective_address (.Virtaddr p.flags) (.Load .Data)).run s =
+      .ok (.Virtaddr p.flags) s ∧
+    (translateAddr (.Virtaddr p.flags) (.Load .Data)).run s =
+      .ok (.Ok (.Physaddr p.physical, .PBMT_PMA, ())) s ∧
+    (mem_read (.Load .Data) .PBMT_PMA (.Physaddr p.physical) 8 false false false).run s =
+      .ok (.Ok (mappedBytes mapping p.flags 8)) s
   prior : p.prior = mappedBytes mapping p.flags 8
-  output : OrdinaryWordWrite p.entry p.flags p.physical
+  store : ∀ s, ProtectedFrame footprint p.entry s → OrdinaryWordWrite s p.flags p.physical
 
 def referenceWord (c : Context) : Address :=
   Quic.StreamResetAcked.mark (mappedBytes c.mapping c.p.flags 8)
