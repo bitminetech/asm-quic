@@ -103,3 +103,13 @@ int run(void) {
     }
     return (int)check_widened_loss();
 }
+#ifndef __APPLE__
+void *memset(void *p, int c, __SIZE_TYPE__ size) {
+    volatile unsigned char *out=p;
+    for (__SIZE_TYPE__ i=0; i<size; i++) out[i]=(unsigned char)c;
+    return p;
+}
+#endif
+#ifdef __APPLE__
+int main(void) { return run(); }
+#endif

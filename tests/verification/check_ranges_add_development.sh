@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the sealed expectations and check the provisional b994aa4 images.
+# Rebuild the sealed expectations and check the production 8550794 images.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -14,7 +14,7 @@ mkdir -p "$work"/oleans/{Expected,Models,Proofs,Reference,EthLib/Base}
 case "$isa" in
   arm64)
     suffix=ARM64
-    digest=63dfc837bb5121da9cc4aad9d9a399b676b38d5dc676f629655bed85e38d6ba6
+    digest=6a9a7f8a06c229c0b8713f128066000b0f652d6b804a587d440a7c0209cfa16a
     cache=put24-arm64-f237434
     profiles=(linux windows macos)
     target_modules=()
@@ -23,7 +23,7 @@ case "$isa" in
     ;;
   x86_64)
     suffix=X86_64
-    digest=5926e22394fc12b6ff18991343501e834671f0608ddd6c589304b070161b2c8b
+    digest=550ec529a41756072f06a7c768be6c7804e15306e8dbc57a7d48bb5afb131bf6
     cache=put24-x86-3a1ce9d
     profiles=(linux windows macos)
     target_modules=()
@@ -32,7 +32,7 @@ case "$isa" in
     ;;
   riscv64)
     suffix=RISCV64
-    digest=6168abed7ed4cdb24517a2cca9796dcaf93b68f16bc933375b225ab65e25a944
+    digest=ed3e602ab7a51a9b7b90f30351dc2b036a06e646aecd3ce1bdb904a07881bfde
     cache=put24-riscv64-4d891dd
     profiles=(linux)
     target_modules=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM)
@@ -45,7 +45,7 @@ case "$isa" in
     ;;
 esac
 
-sealed="$trusted/ranges-add-$isa-c67cf61/source.tar"
+sealed="$trusted/ranges-add-$isa-c71819d/source.tar"
 printf '%s  %s\n' "$digest" "$sealed" | sha256sum -c
 tar -xf "$sealed" -C "$work"
 export LEAN_PATH="$work/oleans:$trusted/$cache/oleans"
@@ -70,7 +70,7 @@ lean --trust=0 Image.lean
 for os in "${profiles[@]}"; do
   basename="$os-$isa"
   if [[ "$isa" == riscv64 ]]; then basename="$basename-fetch"; fi
-  cmp leaf.bin "$trusted/quic-ranges-add-images-b994aa4/$basename.bin"
+  cmp leaf.bin "$trusted/quic-ranges-add-images-8550794/$basename.bin"
   printf 'PASS exact linked %s %s image\n' "$os" "$isa"
 done
 
@@ -89,8 +89,8 @@ def format (name : String) (profile : Profile) : String :=
   format "linux-riscv64" .linuxRV])
 LEAN
 lean --trust=0 Edges.lean
-receipt="$trusted/../integration/quic-ranges-add-linked-b994aa4.json"
-printf '%s  %s\n' 4a6412a2f983ea688c824a4c5e8b9baf74a64235512653665a0b67c7541f7e45 "$receipt" | sha256sum -c
+receipt="$trusted/../integration/quic-ranges-add-linked-8550794.json"
+printf '%s  %s\n' 4ab8b6d051d8c354cf64b1baa70ce88a327910ee3128e95baeced41fe7294d93 "$receipt" | sha256sum -c
 python3 - "$receipt" <<'PYTHON'
 import json
 import sys
@@ -123,14 +123,15 @@ for row in open("edges.txt"):
     saved = bytes(json.loads(continuation))
     leaf = linked[profile]
     assert leaf["entry"] == entry and not leaf["nested"]
-    assert len(leaf["calls"]) == 3 and {row["caller"] for row in leaf["calls"]} == expected_callers
+    assert len(leaf["calls"]) == 4 and {row["caller"] for row in leaf["calls"]} == expected_callers
+    assert sum(row["caller"] == "quic_stream_acked" for row in leaf["calls"]) == 2
     call, = [item for item in leaf["calls"] if item["site"] == site]
     assert code == bytes.fromhex(call["bytes"])
     assert saved == bytes.fromhex(call["continuation"])
     assert target(profile, site, code) == entry
     seen.add((profile, site))
 assert seen == {(profile, item["site"]) for profile, leaf in linked.items() for item in leaf["calls"]}
-print("PASS all 21 recorded caller edges and continuations")
+print("PASS all 28 recorded caller edges and continuations")
 PYTHON
 
 checked=(QuicRangesAddByteOrder QuicRangesAddReference QuicRangesAddOrder QuicRangesAddDeterministic "${proofs[@]}")

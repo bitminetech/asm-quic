@@ -14,12 +14,16 @@ range and coalesces the covered suffix. A full ACK list returns
 The existing CRYPTO receive guard ensures a full list only accepts a range
 that touches an active interval.
 
-The provisional assembly revision is
-`b994aa418622e374b19b023ec3ebfcf1a9971674`. The helpers are leaves.
-`quic_stream_acked`, `quic_stream_lost` and `quic_on_crypto` each pass
-two buffer pointers using the core ABI. The ACK caller's policy for
-remembering ranges after capacity rejection remains pending. This revision
-is development evidence for the leaf.
+The ACK overflow policy entered assembly in
+`90770d82c7c76786e1c017d1b57f45cdb8d96239`. On exact overflow the ACK
+caller first handles contiguous progress. If seven disjoint ranges
+remain, the caller keeps the six earliest and schedules the omitted
+interval through `quic_stream_lost`. A retry for an incoming earlier range
+passes the same two buffer pointers after dropping the previous latest
+slot. The [independent ACK policy](../../lean/Reference/QuicStreamAcknowledged.lean)
+was sealed from `91823f029924e1bbf0b713f78b4640b7dbb7dc3c`.
+The archive `trusted/stream-ack-policy-91823f0/source.tar` has SHA-256
+`e37308b28171b4e7c28befc60bdb38d3c20b0b10bd307363447d659f2f73ceb7`.
 
 ## Linked images and expected statements
 
@@ -30,13 +34,13 @@ is development evidence for the leaf.
 | Linux RISC-V | [RISC-V](../../lean/Expected/QuicRangesAddRISCV64.lean) | 246, plus two bytes of fetch padding |
 
 The independently extracted runner manifest
-`trusted/artifacts-b994aa4/runners.json` has SHA-256
-`aede2e6bae5c58c98c66a45e3b51fd02a5a7ff11e4fbef8e17fc3e5a1a17cc44`.
-The linked receipt `integration/quic-ranges-add-linked-b994aa4.json`
+`trusted/artifacts-8550794/runners.json` has SHA-256
+`383c3a5e5caebaca6130708cc70b5c12f6f620f7d42bb6b764fc0fa77a63d3cb`.
+The linked receipt `integration/quic-ranges-add-linked-8550794.json`
 has SHA-256
-`4a6412a2f983ea688c824a4c5e8b9baf74a64235512653665a0b67c7541f7e45`.
-It covers all seven leaf images, the three callers per profile and the
-absence of callees.
+`4ab8b6d051d8c354cf64b1baa70ce88a327910ee3128e95baeced41fe7294d93`.
+It covers all seven leaf images, the four direct calls from three functions per profile and
+the absence of callees.
 
 ## Checked development results
 
@@ -50,7 +54,7 @@ absence of callees.
 
 [Development replay](../../tests/verification/check_ranges_add_development.sh)
 rebuilds the independently sealed expected definitions from
-`c67cf611c53f42366a36b78cec6a19a2cb5057a8` using Lean 4.29.1. It checks
+`c71819d52317b065ffc9f95ba7069681bd56e35e` using Lean 4.29.1. It checks
 the linked leaf bytes and recorded caller edges, audits the partial
 theorem axioms and rechecks these lemmas with `leanchecker --fresh`.
 
@@ -65,7 +69,7 @@ record the exact-identity and kernel checks.
 
 ## Focused vectors
 
-The provisional leaf passed 135,339 focused cases on each of Linux
+The leaf passed 135,339 focused cases on each of Linux
 ARM64, Linux x86-64, Linux RISC-V and native macOS ARM64. The
 [C runner](../../tests/runner/ranges_add.c) compares status, all list
 words, the full request and surrounding canaries to a stable-deletion
@@ -74,3 +78,9 @@ oversized count bytes, reversed endpoints, unsigned high-bit endpoints,
 append, insertion, overlap, adjacency, coalescing, loss fallback and
 ACK capacity rejection. The [Lean vector oracle](../../tests/runner/lean/QuicRangesAddVectors.lean)
 matched status and all 160 fixture bytes for the same cases.
+
+The [caller fixture](../../tests/runner/stream_ack_ranges.c) passed 37
+calls on each of the same four profiles in the combined production build
+`8550794ba2cf89e2593d76b11dd50634028e5756`. It covers all seven exact
+insertion positions, both kinds of omitted range, FIN metadata,
+contiguous advancement, unsigned high-bit offsets and loss-only gap filling.
