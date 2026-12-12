@@ -225,9 +225,8 @@ private theorem fetchAt (c : Context) {s : RAMMachine} (i : Nat) (hi : i ∈ off
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base i)) :
     (fetch ()).run s = .ok (if isRVC (halfword i) then .F_RVC (halfword i)
       else .F_Base (highHalf c.map c.p.base i ++ halfword i)) s := by
-  obtain ⟨word, low, upper⟩ := c.codeScope i hi
-  exact fetch_from_initial_frame c.platform frame _ _ _ word low upper
-    (c.code i hi) c.misa pc (c.codeAligned i hi)
+  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame c.misa)
+    (initialFetchGranules_to_fetchGranules (c.fetch s frame i hi))
 
 private theorem landingDisabled (c : Context) {s : RAMMachine}
     (frame : ProtectedFrame c.footprint c.p.entry s) :
@@ -240,24 +239,25 @@ private theorem alignedOffset (pointer : Address) (a : Nat) (p : pointer.toNat %
 
 private theorem readMapped (c : Context) {s : RAMMachine} (reg : regidx)
     (pointer immediate a : Address) (address : pointer + immediate = a)
-    (which : a = c.p.sentPtr ∨ a = c.p.nowPtr ∨
-      a = c.p.conn + recoveryOffset ∨ a = c.p.conn + windowOffset)
+    (which : ReadAddress c.p a)
     (aligned : a.toNat % 8 = 0)
     (frame : ProtectedFrame c.footprint c.p.entry s)
+    (memory : WordUnchanged c.p.entry s (c.physicalRead a))
     (source : (rX_bits reg).run s = .ok pointer s) :
     (vmem_read reg immediate 8 (.Load .Data) false false false).run s =
       .ok (.Ok (mappedBytes c.map a 8)) s := by
   obtain ⟨status, atStatus, mprv⟩ := c.mstatus
-  obtain ⟨mode, entryMode⟩ := c.mode
+  obtain ⟨mode, modeRun⟩ := c.mode s frame.1
   have atStatus' : s.regs.get? .mstatus = some status :=
     (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans c.privilege
-  have ram := c.platform.transport _ _ _ _ _ frame.1 frame.2 (c.readScope a which) (c.readable a which)
-  have unm := c.platform.transformLoad _ _ _ frame.1 (c.unmasked a which)
+  have grant := c.load s frame a which memory
+  have ram : OrdinaryRead c.map s a 8 (.Load .Data) :=
+    ⟨c.physicalRead a, grant.translated, grant.data⟩
+  have unm := grant.unmasked
   rw [← address] at ram unm aligned
-  have read := registerWordRead reg source unm status mode atStatus' mprv user
-    (c.platform.userMode _ _ _ frame.1 entryMode) ram aligned
+  have read := registerWordRead reg source unm status mode atStatus' mprv user modeRun ram aligned
   rwa [address] at read
 
 private theorem writeMapped (c : Context) {s : RAMMachine} (reg : BitVec 5)
@@ -272,7 +272,7 @@ private theorem writeMapped (c : Context) {s : RAMMachine} (reg : BitVec 5)
       .ok (.Retire_Success ()) (patchWord s (c.physical off) value) := by
   have rp : (rX_bits (r 15)).run s = .ok (c.p.conn + 2047) s := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read s .x15 _ pointer]
-  have lease := c.wordPlatform.transport c.p.entry s _ _ frame (c.writable off which)
+  have lease := c.store s frame off which
   have unm := lease.unmasked
   have writes := virtualWordWrite lease aligned value
   rw [← address] at unm writes
@@ -417,7 +417,7 @@ private theorem replayNoReaction (c : Context)
   have execute4 : (executeSite (.C_LD (0, cr 3, cr 3))).run staged4 = .ok (.Retire_Success ()) effect4 := by
     apply execute_load4
     exact readMapped c (r 11) c.p.sentPtr 0 c.p.sentPtr (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inl rfl)
-      (c.sentExtent.1) stagedFrame4 read4
+      (c.sentExtent.1) stagedFrame4 (fun _ _ => rfl) read4
   have next4 : effect4.regs.get? .nextPC = some (relativeAddress c.p.base 6) := by
     simp [effect4, staged4, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step4 : (retireFetched executeSite).run s1 = .ok true s2 :=
@@ -447,7 +447,7 @@ private theorem replayNoReaction (c : Context)
   have execute6 : (executeSite (.LOAD (201, r 15, r 13, false, 8))).run staged6 = .ok (.Retire_Success ()) effect6 := by
     apply execute_load6
     exact readMapped c (r 15) (c.p.conn + 2047) 201 (c.p.conn + recoveryOffset) (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inr (Or.inr (Or.inl rfl)))
-      (alignedOffset c.p.conn 0x8c8 c.stateExtent.1 (by decide)) stagedFrame6 read6
+      (alignedOffset c.p.conn 0x8c8 c.stateExtent.1 (by decide)) stagedFrame6 (fun _ _ => rfl) read6
   have next6 : effect6.regs.get? .nextPC = some (relativeAddress c.p.base 10) := by
     simp [effect6, staged6, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step6 : (retireFetched executeSite).run s2 = .ok true s3 :=
@@ -623,7 +623,7 @@ private theorem replayAboveFloor (c : Context)
   have execute4 : (executeSite (.C_LD (0, cr 3, cr 3))).run staged4 = .ok (.Retire_Success ()) effect4 := by
     apply execute_load4
     exact readMapped c (r 11) c.p.sentPtr 0 c.p.sentPtr (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inl rfl)
-      (c.sentExtent.1) stagedFrame4 read4
+      (c.sentExtent.1) stagedFrame4 (fun _ _ => rfl) read4
   have next4 : effect4.regs.get? .nextPC = some (relativeAddress c.p.base 6) := by
     simp [effect4, staged4, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step4 : (retireFetched executeSite).run s1 = .ok true s2 :=
@@ -653,7 +653,7 @@ private theorem replayAboveFloor (c : Context)
   have execute6 : (executeSite (.LOAD (201, r 15, r 13, false, 8))).run staged6 = .ok (.Retire_Success ()) effect6 := by
     apply execute_load6
     exact readMapped c (r 15) (c.p.conn + 2047) 201 (c.p.conn + recoveryOffset) (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inr (Or.inr (Or.inl rfl)))
-      (alignedOffset c.p.conn 0x8c8 c.stateExtent.1 (by decide)) stagedFrame6 read6
+      (alignedOffset c.p.conn 0x8c8 c.stateExtent.1 (by decide)) stagedFrame6 (fun _ _ => rfl) read6
   have next6 : effect6.regs.get? .nextPC = some (relativeAddress c.p.base 10) := by
     simp [effect6, staged6, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step6 : (retireFetched executeSite).run s2 = .ok true s3 :=
@@ -726,7 +726,7 @@ private theorem replayAboveFloor (c : Context)
   have execute14 : (executeSite (.C_LD (0, cr 4, cr 4))).run staged14 = .ok (.Retire_Success ()) effect14 := by
     apply execute_load14
     exact readMapped c (r 12) c.p.nowPtr 0 c.p.nowPtr (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inr (Or.inl rfl))
-      (c.nowExtent.1) stagedFrame14 read14
+      (c.nowExtent.1) stagedFrame14 (fun _ _ => rfl) read14
   have next14 : effect14.regs.get? .nextPC = some (relativeAddress c.p.base 16) := by
     simp [effect14, staged14, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step14 : (retireFetched executeSite).run s4 = .ok true s5 :=
@@ -786,10 +786,19 @@ private theorem replayAboveFloor (c : Context)
   have read20 : (rX_bits (r 15)).run staged20 = .ok (c.p.conn + 2047) staged20 := by
     have atReg : staged20.regs.get? .x15 = some (c.p.conn + 2047) := by simp [staged20, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra]
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged20 .x15 _ atReg]
+  have unchangedWindow20 : WordUnchanged c.p.entry staged20 (c.physicalRead (c.p.conn + windowOffset)) := by
+    rw [c.windowBacking]
+    intro i hi
+    simp only [staged20, s6, effect16, staged16, putMem]
+    rw [patchWord_outside]
+    · rfl
+    · intro j hj equals
+      exact c.distinctWords windowOffset recoveryOffset (Or.inr (Or.inl rfl)) (Or.inl rfl)
+        (by decide) i hi j hj (BitVec.eq_of_toNat_eq equals)
   have execute20 : (executeSite (.LOAD (185, r 15, r 13, false, 8))).run staged20 = .ok (.Retire_Success ()) effect20 := by
     apply execute_load20
     exact readMapped c (r 15) (c.p.conn + 2047) 185 (c.p.conn + windowOffset) (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inr (Or.inr (Or.inr rfl)))
-      (alignedOffset c.p.conn 0x8b8 c.stateExtent.1 (by decide)) stagedFrame20 read20
+      (alignedOffset c.p.conn 0x8b8 c.stateExtent.1 (by decide)) stagedFrame20 unchangedWindow20 read20
   have next20 : effect20.regs.get? .nextPC = some (relativeAddress c.p.base 24) := by
     simp [effect20, staged20, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step20 : (retireFetched executeSite).run s6 = .ok true s7 :=
@@ -1119,7 +1128,7 @@ private theorem replayBelowFloor (c : Context)
   have execute4 : (executeSite (.C_LD (0, cr 3, cr 3))).run staged4 = .ok (.Retire_Success ()) effect4 := by
     apply execute_load4
     exact readMapped c (r 11) c.p.sentPtr 0 c.p.sentPtr (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inl rfl)
-      (c.sentExtent.1) stagedFrame4 read4
+      (c.sentExtent.1) stagedFrame4 (fun _ _ => rfl) read4
   have next4 : effect4.regs.get? .nextPC = some (relativeAddress c.p.base 6) := by
     simp [effect4, staged4, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step4 : (retireFetched executeSite).run s1 = .ok true s2 :=
@@ -1149,7 +1158,7 @@ private theorem replayBelowFloor (c : Context)
   have execute6 : (executeSite (.LOAD (201, r 15, r 13, false, 8))).run staged6 = .ok (.Retire_Success ()) effect6 := by
     apply execute_load6
     exact readMapped c (r 15) (c.p.conn + 2047) 201 (c.p.conn + recoveryOffset) (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inr (Or.inr (Or.inl rfl)))
-      (alignedOffset c.p.conn 0x8c8 c.stateExtent.1 (by decide)) stagedFrame6 read6
+      (alignedOffset c.p.conn 0x8c8 c.stateExtent.1 (by decide)) stagedFrame6 (fun _ _ => rfl) read6
   have next6 : effect6.regs.get? .nextPC = some (relativeAddress c.p.base 10) := by
     simp [effect6, staged6, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step6 : (retireFetched executeSite).run s2 = .ok true s3 :=
@@ -1222,7 +1231,7 @@ private theorem replayBelowFloor (c : Context)
   have execute14 : (executeSite (.C_LD (0, cr 4, cr 4))).run staged14 = .ok (.Retire_Success ()) effect14 := by
     apply execute_load14
     exact readMapped c (r 12) c.p.nowPtr 0 c.p.nowPtr (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inr (Or.inl rfl))
-      (c.nowExtent.1) stagedFrame14 read14
+      (c.nowExtent.1) stagedFrame14 (fun _ _ => rfl) read14
   have next14 : effect14.regs.get? .nextPC = some (relativeAddress c.p.base 16) := by
     simp [effect14, staged14, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step14 : (retireFetched executeSite).run s4 = .ok true s5 :=
@@ -1282,10 +1291,19 @@ private theorem replayBelowFloor (c : Context)
   have read20 : (rX_bits (r 15)).run staged20 = .ok (c.p.conn + 2047) staged20 := by
     have atReg : staged20.regs.get? .x15 = some (c.p.conn + 2047) := by simp [staged20, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra]
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged20 .x15 _ atReg]
+  have unchangedWindow20 : WordUnchanged c.p.entry staged20 (c.physicalRead (c.p.conn + windowOffset)) := by
+    rw [c.windowBacking]
+    intro i hi
+    simp only [staged20, s6, effect16, staged16, putMem]
+    rw [patchWord_outside]
+    · rfl
+    · intro j hj equals
+      exact c.distinctWords windowOffset recoveryOffset (Or.inr (Or.inl rfl)) (Or.inl rfl)
+        (by decide) i hi j hj (BitVec.eq_of_toNat_eq equals)
   have execute20 : (executeSite (.LOAD (185, r 15, r 13, false, 8))).run staged20 = .ok (.Retire_Success ()) effect20 := by
     apply execute_load20
     exact readMapped c (r 15) (c.p.conn + 2047) 185 (c.p.conn + windowOffset) (by simp [BitVec.add_assoc, recoveryOffset, windowOffset]) (Or.inr (Or.inr (Or.inr rfl)))
-      (alignedOffset c.p.conn 0x8b8 c.stateExtent.1 (by decide)) stagedFrame20 read20
+      (alignedOffset c.p.conn 0x8b8 c.stateExtent.1 (by decide)) stagedFrame20 unchangedWindow20 read20
   have next20 : effect20.regs.get? .nextPC = some (relativeAddress c.p.base 24) := by
     simp [effect20, staged20, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step20 : (retireFetched executeSite).run s6 = .ok true s7 :=
@@ -1592,5 +1610,21 @@ theorem contract : Contract := by
 
 theorem quic_cc_lost.equal : Expected := by
   constructor <;> exact contract
+
+theorem quic_cc_lost.mutates_recovery : RecoveryMutation := by
+  intro c i hi epoch changed
+  obtain ⟨t, path, memory, returned, _⟩ := contract c
+  refine ⟨t, path, returned, fun unchanged => changed ?_⟩
+  have equal := (unchanged i hi).symm
+  rw [memory] at equal
+  simp only [referenceMemory, epoch, if_pos, transition] at equal
+  rw [patchWord_outside, patchWord_outside, patchWord_byte _ _ _ _ hi] at equal
+  · exact equal
+  · intro j hj equals
+    exact c.distinctWords recoveryOffset thresholdOffset (Or.inl rfl) (Or.inr (Or.inr rfl))
+      (by decide) i hi j hj (BitVec.eq_of_toNat_eq equals)
+  · intro j hj equals
+    exact c.distinctWords recoveryOffset windowOffset (Or.inl rfl) (Or.inr (Or.inl rfl))
+      (by decide) i hi j hj (BitVec.eq_of_toNat_eq equals)
 
 end Quic.CCLost.RISCV64

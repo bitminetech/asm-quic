@@ -156,6 +156,14 @@ def replay(args, seal, runners, model):
                     lean, "--run", RUNNER / "lean" / "CheckScoped.lean", proof_module,
                     expected_module, record["theorem"], record["expected"],
                 ])
+            if model == "riscv64":
+                core_proof = "Proofs.QuicCCLostRISCV64"
+                core_expected = "Requirements.QuicCCLostRISCV64"
+                for theorem, expected in (("equal", "Expected"), ("mutates_recovery", "RecoveryMutation")):
+                    kernel_tool(lean, replay_root, [
+                        lean, "--run", RUNNER / "lean" / "CheckScoped.lean", core_proof,
+                        core_expected, f"{prefix}.quic_cc_lost.{theorem}", f"{prefix}.{expected}",
+                    ])
             kernel_tool(lean, replay_root, [lean.with_name("leanchecker"), "--fresh", "-v", proof_module])
         for record in records:
             print(json.dumps({"validated": "development-baseline", **record}, sort_keys=True), flush=True)

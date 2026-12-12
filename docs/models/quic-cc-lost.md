@@ -23,11 +23,10 @@ uses the pinned Sail fetch and decoders and the restricted instruction handlers,
 including the base-instruction expansions for the compressed encodings.
 Correspondence with the full dispatcher remains a separate gate.
 
-## Frozen replay
+## Original core replay
 
-All three candidates passed independent statement and origin checks under
-Lean 4.29.1. Each axiom closure is `propext`, `Quot.sound` and
-`Classical.choice`.
+These logs record the original core statements. The revised RISC-V
+statement and its replay are in the development baseline below.
 
 | ISA | Theorem | Replay log SHA-256 |
 | --- | --- | --- |
@@ -119,12 +118,17 @@ OS operations.
 
 The external loader supplies immutable executable bytes with a common
 slide, fixed at zero for Linux ELF, aligned to 16 KiB on macOS ARM64 and
-4 KiB for the other moving profiles. The RISC-V model requires stable
-ordinary user RAM, a protected translation footprint and accessible
-instruction-fetch granules. The terminal aligned granule covers the
-two-byte compressed return at offset 48 and the real following bytes
-`01 00` at offset 50. The checker verifies the 52-byte fetch extent
-and the distinct 50-byte symbol extent.
+4 KiB for the other moving profiles. The RISC-V caller and platform provide
+fetch, load and store grants relative to the invocation. The protected frame
+covers machine controls and the physical footprint needed for code and
+translation. Writes to recovery, threshold and window preserve this frame
+and use distinct physical words. Each load additionally requires its own
+eight backing bytes to agree with entry. The proof establishes this after
+register-only steps for the sent timestamp, recovery and clock, and uses
+physical disjointness from the preceding recovery store for the window.
+The terminal aligned granule covers the two-byte compressed return at offset
+48 and the real following bytes `01 00` at offset 50. The checker verifies
+the 52-byte fetch extent and the distinct 50-byte symbol extent.
 
 ### Results and observations
 
@@ -136,7 +140,9 @@ to the new window. The threshold records the unfloored half. The execution
 and rewritten words are independent of the old threshold and arbitrary
 scratch and unrelated bytes. The traces are bounded by 14 retirements on
 x86-64 and 16 on ARM64 and RISC-V. The x86-64 return reads the 8-byte stack
-slot. ARM64 and RISC-V use no stack.
+slot. ARM64 and RISC-V use no stack. The RISC-V [mutation statement](../../lean/Requirements/QuicCCLostRISCV64.lean)
+also checks that a new epoch retires to the caller with changed recovery
+bytes whenever the corresponding byte of `now` differs at entry.
 
 The public observations include the code and buffer addresses, the return
 location, the epoch decision and, in a new epoch, the below-floor decision.
@@ -151,17 +157,21 @@ effects and deployment timing require separate evidence.
 ### Development replay
 
 The candidate-free [17-file source roster](../../tests/verification/cc-lost-expected-sources.txt)
-was independently sealed at `75f9b0c723e5342a2d7075c7bd45a7eb1540c811`.
-Its `source.tar` has SHA-256
-`13c5eb2657ff2efeb07a6acf0ba541f937287c73374c7f1043ded563fa06ad47`.
+was independently sealed at `c814810268b05a418706221e93d6af94a29dc268`.
+The archive in `trusted/cc-lost-baseline-expected-c814810/source.tar`
+has SHA-256
+`5f0473df64e83d0b1475b66da1cd4e579b18db9a336bab9269367d199860f1a5`.
 The compact Expected OLeans were independently compiled from that archive
-with the pinned ISA dependencies.
+with the pinned ISA dependencies and sealed in `trusted/cc-lost-replay-c814810`.
 
 | Compact Expected archive | SHA-256 |
 | --- | --- |
-| `arm64-expected.tar.gz` | `bb9d06e3cb1b99ca4fa7e53e8ad02ec56e6b85b7c35f2718d618b1f67e3d99c2` |
-| `x86_64-expected.tar.gz` | `ec0808fe1dbf89b371e63d4bafac53087555c3140b3a680768d3dde117e53878` |
-| `riscv64-expected.tar.gz` | `2a969de1e78bb9431e1e36b898d8ccfdd57f40f82713a782dae3b788a7fc487d` |
+| `arm64-expected.tar.gz` | `3b7175fbe392b42e6c48d948ad8964af65d12edac81032a142ea16c651b03666` |
+| `x86_64-expected.tar.gz` | `22c44eb865633ed8f96c47b8fc791a8999297fbdf952709aeefaee36e853f4b4` |
+| `riscv64-expected.tar.gz` | `1585d2baefdfe78b1e434bb2a2b0d6068004ad80c5e2bb4261f58d28d855aa32` |
+
+The original baseline source and replay are archived in
+`trusted/cc-lost-baseline-expected-75f9b0c`.
 
 The placement manifest SHA-256 is
 `61cab40c0cea99cb3571be579e452e2d1086371a01bb4e2dd3de3c29d59af15f`.
@@ -173,8 +183,8 @@ ISA semantics and fetch models, and the Lean 4.29.1 toolchain. The RISC-V proof
 uses restricted dispatch with the explicit compressed instruction expansions
 described above. Full-dispatcher correspondence remains open.
 
-The replay seal `replay-592b31b.json` has SHA-256
-`592b31b32007013db210c54c1289de687471100e579d1580de4e4fe86cf7558c`.
+The replay seal `replay-9b5a687.json` has SHA-256
+`9b5a68707fa53abeb6b094df6ff861e49b6d310cd270e72ba70c24c0f348679a`.
 For replay, unpack each compact archive into its ISA directory in
 `$expected`. Supply the pinned `Arm64` tree from `put24-arm64-f237434`,
 the `X86` tree from `put24-x86-3a1ce9d` without the optional
@@ -183,19 +193,20 @@ the `X86` tree from `put24-x86-3a1ce9d` without the optional
 
 ```sh
 python3 -B -I tests/verification/check_cc_lost_baseline.py \
-  --seal "$sealed/replay-592b31b.json" \
-  --seal-sha256 592b31b32007013db210c54c1289de687471100e579d1580de4e4fe86cf7558c \
-  --expected-source "$sealed/source.tar" --trusted "$expected" --candidate . \
+  --seal "$sealed/replay-9b5a687.json" \
+  --seal-sha256 9b5a68707fa53abeb6b094df6ff861e49b6d310cd270e72ba70c24c0f348679a \
+  --expected-source "$trusted/cc-lost-baseline-expected-c814810/source.tar" --trusted "$expected" --candidate . \
   --runners "$trusted/artifacts-f3862f3/runners.json" --artifact-root "$artifacts" \
   --lean-bin "$lean_bin/lean" --objdump "$llvm_bin/llvm-objdump"
 ```
 
-The seven registrations passed theorem and Expected provider checks and
-definitional type equality. Their transitive axioms are `propext`,
+The seven linked registrations, RISC-V core baseline and RISC-V mutation
+lemma passed theorem and Expected provider checks and definitional type
+equality. Their transitive axioms are `propext`,
 `Quot.sound`, and `Classical.choice`. Each ISA passed a fresh
 `leanchecker` replay of its proof module and imports. The sealed replay
-log `quic_cc_lost_baseline/replay-592b31b.log` has SHA-256
-`c66f2d216059eaef0a591bdb142f4b6ccde25dd79903710181622e1b4bb6ab80`.
+log `quic_cc_lost_baseline/repaired/replay-9b5a687.log` has SHA-256
+`2eebfd6edb0da83c77f59e8d68cb2eba4278eb48a1f2f967ee12506981048e4b`.
 
 ### Runtime vectors
 
@@ -211,7 +222,7 @@ from a native text section.
 | Linux x86-64 | `eb990e642a53d3fd75c5c01f12df318125e0108c80152bc34f06dd132c671476` |
 | Linux ARM64 | `2c6559581d05fd5a6e40365ad9e78fccef56ffcb214bf8463b25a4e21499cfcc` |
 | Linux RV64GC | `e80cc0779bdfc43c59dc174c4c1be312eb30c81c57f9fdd18cda360dfb762b3f` |
-| macOS ARM64 | `7faf67b2fe42695f2f1f47f160c90d21e4c81126ccadc76bb5de984741c29fa2` |
+| macOS ARM64 | `2663790370d667c904b97e45bae7f91dfff173c9fd364edc6f5983ad2c6da3f7` |
 
 These are development checks for the recorded build. Windows and macOS
 x86-64 have static binding evidence. Open work includes deployment loader
