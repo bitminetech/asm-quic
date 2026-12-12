@@ -1343,39 +1343,66 @@ quic_alpn_libp2p(p, end) -> found
 
 ## Function `quic_sigalgs_ok`
 
-Checks a signature_algorithms list.
+Checks for ecdsa_secp256r1_sha256 in a TLS signature_algorithms extension.
 
 ### Signature
 
 ```
-quic_sigalgs_ok(p, end) -> found
+quic_sigalgs_ok(p, available, found) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the extension data |
-| `end` | input | its end |
+| `p` | input | Extension data bytes, with byte alignment |
+| `available` | input | Accessible extent in bytes, as a little-endian u64 |
+| `found` | output | Little-endian u64 decision |
+
+### Returns
+
+- `0` completes the call and publishes the decision for any supplied wire bytes.
+
+### Caller must
+
+- Loan a readable byte range of the extent independently supplied in `available`.
+- Provide aligned eight-byte buffers for `available` and `found`.
+- Keep `found` disjoint from input, code and stack.
+- Treat the extension, its extent and the call's address geometry as public.
 
 ### Function does
 
-- Returns 1 when the list holds ecdsa_secp256r1_sha256.
+- Writes 1 for a completely valid signature-algorithm list containing `0x0403`.
+- Writes 0 for a malformed list or for a valid list without `0x0403`.
+- Requires an outer extent of at most 65535 bytes and an even list length of at least 2.
+- Checks that the length prefix accounts for every byte after the prefix before searching.
 
 ### Function never
 
+- Reads beyond the accessible extent.
+- Modifies input bytes.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack use is eight bytes on x86-64 for the return address and zero bytes on ARM64 and RISC-V.
+- The scan examines at most 32766 two-byte entries.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_sigalgs_ok`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `p`, `end`.
+- Role is L0.
+- The local symbol is `quic_sigalgs_ok`.
+- Uses the core ABI for each ISA in ARCHITECTURE.md section 6.
+- The argument order is `p`, `available`, `found`.
+
+### Reference
+
+- [Local Lean adapter](../../lean/Reference/QuicSigalgsOk.lean) to [the pinned ETHLIB TLS extension decoder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Extensions.lean).
+- [The Lean agreement theorem](../../lean/Proofs/QuicSigalgsOkReference.lean) proves the byte-list decision against ETHLIB, including malformed inputs.
+
+### Test vectors
+
+- [TLS reader vectors](../../tests/runner/rd16_linux.c) cover exact extent, truncated input and an odd-length list whose first entry is the selected scheme. Expected decisions follow the pinned ETHLIB decoder.
 
 ## Function `quic_on_cr`
 
