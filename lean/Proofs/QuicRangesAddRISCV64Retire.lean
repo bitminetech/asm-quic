@@ -145,6 +145,31 @@ theorem step_load_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} 
   · rw [dst.put_next]
     exact read_put _ _ _
 
+theorem step_load_byte {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
+    (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
+    (live : stable c s) (member : off ∈ offsets)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (imm : BitVec 12) (src dst : ScratchGPR) (v : Address)
+    (listed : expandedAt off = some (width, .LOAD (imm, src.index, dst.index, true, 1)))
+    (known : ScratchGPR.get s src = some v)
+    (grant : readGrant c (stage load s off width) (v + imm.signExtend 64) 1) :
+    transition load s (siteObs load off width [⟨.read, v + imm.signExtend 64, 1⟩])
+      (advance load s off width dst (((bytes c s (v + imm.signExtend 64).toNat).toBitVec.zeroExtend 64))) := by
+  let staged := stage load s off width
+  obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
+  apply fetched_step member (site_apart loans off member) pc decoded
+  · unfold observe
+    rw [expanded, run_bind, src.read s v known]
+    rfl
+  · rw [site_next, execute, expanded]
+    change (execute_LOAD imm src.index dst.index true 1).run staged = _
+    have source := src.read staged v ((src.get_stage _ _).trans known)
+    rw [execute_load_byte imm src.index dst.index source grant, run_bind]
+    rw [byte_mapping admitted (stage_live live off width) _, show bytes c staged = bytes c s from rfl, dst.write]
+    rfl
+  · rw [dst.put_next]
+    exact read_put _ _ _
+
 def branchCond (lhs rhs : Address) : bop → Bool
   | .BGEU => decide (rhs.toNat ≤ lhs.toNat)
   | .BLTU => decide (lhs.toNat < rhs.toNat)
@@ -264,5 +289,48 @@ theorem step_branch {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {of
     · rw [site_next, execute, expanded]
       exact retired
     · exact read_put _ _ _
+
+theorem advance_other (load : Load .linuxRV) (s : RAMMachine) (off width : Nat)
+    (dst other : ScratchGPR) (v : Address) (distinct : other ≠ dst) :
+    ScratchGPR.get (advance load s off width dst v) other = ScratchGPR.get s other := by
+  rw [advance, ScratchGPR.get_pc, ScratchGPR.get_other _ _ _ _ distinct, stage, ScratchGPR.get_stage]
+
+def returnState (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) : RAMMachine :=
+  put (put (stage load s off width) .nextPC (continuation load)) .PC (continuation load)
+
+theorem return_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : stable c s)
+    (off width : Nat) : stable c (returnState load s off width) := by
+  exact stable_put c (stable_put c (stage_live live off width) _ _ (by simp [ScratchRegister]))
+    _ _ (by simp [ScratchRegister])
+
+theorem return_bytes (c : Invocation) (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) :
+    bytes c (returnState load s off width) = bytes c s := rfl
+
+theorem return_pc (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) :
+    (returnState load s off width).regs.get? .PC = some (continuation load) := read_put _ _ _
+
+theorem return_reg (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) (r : ScratchGPR) :
+    ScratchGPR.get (returnState load s off width) r = ScratchGPR.get s r := by
+  rw [returnState, ScratchGPR.get_pc, ScratchGPR.get_stage, stage, ScratchGPR.get_stage]
+
+theorem step_ret {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
+    (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
+    (live : stable c s) (member : off ∈ offsets)
+    (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
+    (listed : expandedAt off = some (width, .JALR (0, .Regidx 1, .Regidx 0))) :
+    transition load s (siteObs load off width) (returnState load s off width) := by
+  obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
+  let u := stage load s off width
+  have uPc : u.regs.get? .PC = some (atOffset load.actualEntry off) := (stage_pc _ _ _ _).trans pc
+  have uLive := stage_live (load := load) live off width
+  obtain ⟨compressed, landing, _⟩ := admitted.fetchGrants u off uLive member uPc
+  have link := (uLive.1 .x1 (by simp [ScratchRegister])).symm.trans admitted.link
+  apply fetched_step member (site_apart loans off member) pc decoded
+  · unfold observe
+    rw [expanded]
+    rfl
+  · rw [site_next, execute, expanded]
+    exact run_link_return u _ _ link (read_put _ _ _) admitted.alignedReturn compressed landing
+  · exact read_put _ _ _
 
 end Quic.RangesAdd.RISCV64
