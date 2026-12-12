@@ -3258,4 +3258,93 @@ theorem merge_from_first (base cont : Word) (s : State) (loan : Region) (first p
     have endValue := (stopRegs 2 (by decide)).trans endState
     rwa [startValue, endValue, wCount, wMem] at output
 
+set_option maxHeartbeats 2600000 in
+/-- The legal entry path finds the first overlapping slot without modifying memory. -/
+theorem choose_first_overlap (base cont : Word) (s : State) (count index : Nat)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base)
+    (separate : ∀ o : Word, o.toNat < 368 → base + o ≠ cont)
+    (headerRead : s.mem.canRead (reg s 0) 1 = true)
+    (startRead : s.mem.canRead (reg s 1) 8 = true) (stopRead : s.mem.canRead (reg s 1 + 8) 8 = true)
+    (capRead : s.mem.canRead (reg s 1 + 16) 8 = true)
+    (supported : s.mem.read64 (reg s 1 + 16) = 4 ∨ s.mem.read64 (reg s 1 + 16) = 6)
+    (ordered : ¬ s.mem.read64 (reg s 1 + 8) < s.mem.read64 (reg s 1))
+    (countWord : (s.mem.read8 (reg s 0)).zeroExtend 64 = BitVec.ofNat 64 count)
+    (fits : ¬ s.mem.read64 (reg s 1 + 16) < BitVec.ofNat 64 count)
+    (earlier : ∀ i < index, let p := prefixPointer i (reg s 0 + 8)
+      p ≠ reg s 0 + 8 + BitVec.ofNat 64 (16 * count) ∧ s.mem.canRead (p + 8) 8 = true ∧
+        s.mem.read64 (p + 8) < s.mem.read64 (reg s 1))
+    (touches : let p := prefixPointer index (reg s 0 + 8)
+      p ≠ reg s 0 + 8 + BitVec.ofNat 64 (16 * count) ∧
+        s.mem.canRead (p + 8) 8 = true ∧ s.mem.canRead p 8 = true ∧
+        (s.mem.read64 (reg s 1)).toNat ≤ (s.mem.read64 (p + 8)).toNat ∧
+        ¬ s.mem.read64 (reg s 1 + 8) < s.mem.read64 p) :
+    let p := prefixPointer index (reg s 0 + 8)
+    ∃ t trace, Chain (transition base cont) s trace t ∧ trace.length ≤ 22 + 7 * index ∧
+      t.pc = base + 96 ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      reg t 0 = reg s 0 ∧ reg t 1 = s.mem.read64 (reg s 1) ∧
+      reg t 2 = s.mem.read64 (reg s 1 + 8) ∧ reg t 3 = BitVec.ofNat 64 count ∧
+      reg t 4 = p ∧ reg t 5 = reg s 0 + 8 + BitVec.ofNat 64 (16 * count) ∧
+      reg t 7 = s.mem.read64 p ∧ reg t 8 = s.mem.read64 (p + 8) ∧
+      (∀ r : BitVec 5, 8#5 < r → reg t r = reg s r) := by
+  have countFits : ¬ s.mem.read64 (reg s 1 + 16) < (s.mem.read8 (reg s 0)).zeroExtend 64 := by rwa [countWord]
+  obtain ⟨u, init, enter, enterLen, enterPC, enterMem, enterSP, enterRun,
+    start, stop, n, pointer, limit, _, enterRegs, _⟩ :=
+    enter_scan base cont s image running pc separate headerRead startRead stopRead capRead supported countFits ordered
+  rw [countWord] at n limit
+  have scale : BitVec.ofNat 64 count <<< (4 : Nat) = BitVec.ofNat 64 (16 * count) := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_shiftLeft]
+    simp [Nat.shiftLeft_eq, Nat.mul_comm 16]
+  rw [scale] at limit
+  have before (i : Nat) (hi : i < index) : let p := prefixPointer i (reg u 4)
+      p ≠ reg u 5 ∧ u.mem.canRead (p + 8) 8 = true ∧ u.mem.read64 (p + 8) < reg u 1 := by
+    rw [pointer, limit, enterMem, start]
+    exact earlier i hi
+  obtain ⟨v, skips, skip, skipsLen, skipPC, skipMem, skipSP, skipRun, skipPtr, skipRegs, _⟩ :=
+    scan_skip_prefix base cont index u (enterMem.symm ▸ image) enterRun enterPC
+      (disjoint_sites separate _ (by decide)) before
+  have vm := skipMem.trans enterMem
+  have vp : reg v 4 = prefixPointer index (reg s 0 + 8) := by rw [skipPtr, pointer, prefixPointer_add]
+  have vl : reg v 5 = reg s 0 + 8 + BitVec.ofNat 64 (16 * count) :=
+    (skipRegs 5 (by decide) (by decide)).trans limit
+  have vs : reg v 1 = s.mem.read64 (reg s 1) := (skipRegs 1 (by decide) (by decide)).trans start
+  have ve : reg v 2 = s.mem.read64 (reg s 1 + 8) := (skipRegs 2 (by decide) (by decide)).trans stop
+  have hit : reg v 4 ≠ reg v 5 ∧
+      v.mem.canRead (reg v 4 + 8) 8 = true ∧ v.mem.canRead (reg v 4) 8 = true ∧
+      (reg v 1).toNat ≤ (v.mem.read64 (reg v 4 + 8)).toNat ∧
+      ¬ reg v 2 < v.mem.read64 (reg v 4) := by
+    rw [vp, vl, vm, vs, ve]
+    exact touches
+  obtain ⟨w, candidate, choose, chooseLen, choosePC, chooseMem, chooseSP, chooseRun,
+    chooseRegs, high, _⟩ := scan_candidate base cont v (vm.symm ▸ image) skipRun (skipPC.trans enterPC)
+      (disjoint_sites separate _ (by decide)) hit.1 hit.2.1 hit.2.2.2.1
+  have wRead : w.mem.canRead (reg w 4) 8 = true := by
+    rw [chooseMem, chooseRegs _ (by decide)]
+    exact hit.2.2.1
+  obtain ⟨t, test, tested, testLen, testPC, testMem, testSP, testRun, testRegs, low, _⟩ :=
+    test_candidate base cont w ((chooseMem.trans vm).symm ▸ image) chooseRun choosePC
+      (disjoint_sites separate _ (by decide)) wRead
+  rw [chooseMem, chooseRegs 2#5 (by decide), chooseRegs 4 (by decide),
+    if_neg (show ¬ reg v 2#5 < v.mem.read64 (reg v 4) from hit.2.2.2.2)] at testPC
+  have rv (r : BitVec 5) (h7 : r ≠ 7#5) (h8 : r ≠ 8#5) : reg t r = reg v r :=
+    (testRegs r h7).trans (chooseRegs r h8)
+  have ru (r : BitVec 5) (h4 : r ≠ 4#5) (h7 : r ≠ 7#5) (h8 : r ≠ 8#5) : reg t r = reg u r :=
+    (rv r h7 h8).trans (skipRegs r h4 h8)
+  refine ⟨t, _, chain_append enter (chain_append skip (chain_append choose tested)), ?_, testPC,
+    testMem.trans (chooseMem.trans vm), testSP.trans (chooseSP.trans (skipSP.trans enterSP)),
+    testRun, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp only [List.length_append, enterLen, skipsLen, chooseLen, testLen]
+    split <;> omega
+  · exact (ru 0 (by decide) (by decide) (by decide)).trans (enterRegs 0 (Or.inl rfl))
+  · exact (rv 1 (by decide) (by decide)).trans vs
+  · exact (rv 2 (by decide) (by decide)).trans ve
+  · exact (ru 3 (by decide) (by decide) (by decide)).trans n
+  · exact (rv 4 (by decide) (by decide)).trans vp
+  · exact (rv 5 (by decide) (by decide)).trans vl
+  · rwa [chooseMem, chooseRegs 4 (by decide), vm, vp] at low
+  · have value := (testRegs 8 (by decide)).trans high
+    rwa [vm, vp] at value
+  · intro r hr
+    exact (ru r (by bv_omega) (by bv_omega) (by bv_omega)).trans (enterRegs r (Or.inr (by bv_omega)))
+
 end Quic.RangesAdd.ARM64
