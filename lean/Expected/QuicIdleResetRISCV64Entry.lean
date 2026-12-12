@@ -55,6 +55,10 @@ def WordUnchanged (c : Invocation) (s : RAMMachine) (a : Word) : Prop :=
   ∀ j < 8, s.mem[(c.physical (address a j)).toNat]? = c.initial.mem[(c.physical (address a j)).toNat]?
 
 structure DataRead (c : Invocation) (s : RAMMachine) (a : Word) : Prop where
+  aligned : a.toNat % 8 = 0
+  user : s.regs.get? .cur_privilege = some .User
+  mstatus : ∃ status : Word, s.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1
+  mode : ∃ mode, (translationMode .User).run s = .ok mode s
   unmasked : (transform_effective_address (.Virtaddr a) (.Load .Data)).run s = .ok (.Virtaddr a) s
   ordinary : OrdinaryRead (liveMap c s) s a 8 (.Load .Data)
 
