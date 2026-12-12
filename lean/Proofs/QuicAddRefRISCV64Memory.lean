@@ -14,20 +14,23 @@ set_option linter.unusedSimpArgs false
 
 theorem readMapped {c : Call} (e : Entry c) {s : RAMMachine} (reg : regidx) (ptr off : Word)
     (source : (rX_bits reg).run s = .ok ptr s)
-    (lease : Lease c.map c.initial e.scope (ptr + off))
-    (frame : ProtectedFrame e.footprint c.initial s) :
+    {physical : Word}
+    (lease : LoadLease c.map c.initial e.footprint (ptr + off) physical)
+    (frame : ProtectedFrame e.footprint c.initial s)
+    (memory : WordUnchanged c.initial s physical) :
     (vmem_read reg off 8 (.Load .Data) false false false).run s =
       .ok (.Ok (mappedBytes c.map (ptr + off) 8)) s := by
   obtain ⟨status, atStatus, mprv⟩ := e.mstatus
-  obtain ⟨mode, entryMode⟩ := e.mode
+  obtain ⟨mode, modeRun⟩ := e.mode s frame.1
   have atStatus' : s.regs.get? .mstatus = some status :=
     (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans e.privilege
-  have ram := e.platform.transport _ _ _ _ _ frame.1 frame.2 lease.scopeRead lease.read
-  have unm := e.platform.transformLoad _ _ _ frame.1 lease.unmasked
-  exact registerWordRead reg source unm status mode atStatus' mprv user
-    (e.platform.userMode _ _ _ frame.1 entryMode) ram lease.aligned
+  have grant := lease.grant s frame memory
+  have ram : OrdinaryRead c.map s (ptr + off) 8 (.Load .Data) :=
+    ⟨physical, grant.translated, grant.data⟩
+  exact registerWordRead reg source grant.unmasked status mode atStatus' mprv user
+    modeRun ram lease.aligned
 
 theorem executeLoad (s t : RAMMachine) (src dst : regidx) (imm : BitVec 12) (data : Word)
     (read : (vmem_read src (sign_extend (m := 64) imm) 8 (.Load .Data) false false false).run s =
@@ -59,17 +62,15 @@ private theorem executeStore (s t : RAMMachine) (src dst : regidx) (imm : BitVec
   erw [low, write]
   rfl
 
-theorem storeMapped {c : Call} (e : Entry c) (s : RAMMachine) (src base : regidx)
+theorem storeMapped (s : RAMMachine) (src base : regidx)
     (imm : BitVec 12) (ptr physical data : Word)
     (pointer : (rX_bits base).run s = .ok ptr s)
     (source : (rX_bits src).run s = .ok data s)
-    (lease : OrdinaryWordWrite c.initial (ptr + sign_extend (m := 64) imm) physical)
-    (aligned : (ptr + sign_extend (m := 64) imm).toNat % 8 = 0)
-    (frame : ProtectedFrame e.footprint c.initial s) :
+    (lease : OrdinaryWordWrite s (ptr + sign_extend (m := 64) imm) physical)
+    (aligned : (ptr + sign_extend (m := 64) imm).toNat % 8 = 0) :
     (execute_STORE imm src base 8).run s = .ok (.Retire_Success ()) (patchWord s physical data) := by
-  have writable := e.wordPlatform.transport _ _ _ _ frame lease
-  have unm := writable.unmasked
-  have writes := virtualWordWrite writable aligned data
+  have unm := lease.unmasked
+  have writes := virtualWordWrite lease aligned data
   have access : (vmem_write base (sign_extend (m := 64) imm) 8 data (.Store .Data) false false false).run s =
       .ok (.Ok true) (patchWord s physical data) := by
     simp only [EStateM.run] at pointer unm writes
@@ -100,9 +101,8 @@ theorem retireAt {c : Call} (e : Entry c) {s u : RAMMachine} (off width : Nat) (
     (target : u.regs.get? .nextPC = some next) :
     (retireFetched executeSite).run s = .ok true (go u next) := by
   have alignment := e.codeAligned off inImage
-  obtain ⟨code32, codeLow, codeHigh⟩ := e.codeScope off inImage
-  have fetched := fetch_from_initial_frame e.platform frame _ _ _ code32 codeLow codeHigh
-    (e.code off inImage) e.misa pc alignment
+  have fetched := fetch_from_mapping _ _ _ pc alignment (zca_of_frame frame e.misa)
+    (initialFetchGranules_to_fetchGranules (e.fetch s frame off inImage))
   have decoded := decode_linked s off inImage (zca_of_frame frame e.misa)
     (landing_disabled_of_frame frame e.misa e.supervisor e.machine e.privilege)
   have atStage : stage c s (off + width) = put s .nextPC (sitePC c off + BitVec.ofNat 64 width) := by

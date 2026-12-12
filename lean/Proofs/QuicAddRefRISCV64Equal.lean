@@ -192,6 +192,21 @@ private theorem rollbackProof : rollback := by
   intro c e t h failure
   exact (failure (statusProof c e t h)).elim
 
+theorem count_mutation : CountMutation := by
+  intro c e
+  refine ⟨returned c, fetched_retirement e, observed_retirement e, ?_⟩
+  intro unchanged
+  have byte := unchanged 0 (by decide)
+  rw [returned_memory, patchWord_byte _ _ _ 0 (by decide), e.readCount.entryBytes 0 (by decide)] at byte
+  have same := Option.some.inj byte
+  change ((used c + 1) >>> (8 * 0 : Nat)).setWidth 8 =
+    (used c >>> (8 * 0 : Nat)).setWidth 8 at same
+  simp only [Nat.mul_zero, BitVec.ushiftRight_zero] at same
+  have old : (used c).toNat < 6 := e.capacity
+  have h := congrArg BitVec.toNat same
+  simp [BitVec.toNat_setWidth, BitVec.toNat_add] at h
+  omega
+
 theorem linux_equal : LinuxExpected := by
   exact ⟨statusProof, statusProof, outputProof, outputProof, rollbackProof,
     ⟨statusProof, outputProof⟩, ⟨footprintProof, frameProof⟩,
