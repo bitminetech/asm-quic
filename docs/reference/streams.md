@@ -1120,28 +1120,48 @@ Gives new flow control credit.
 ### Signature
 
 ```
-quic_stream_credit()
+quic_stream_credit(config, connection, stream) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `config` | Input | 192-byte `Config` |
+| `connection` | State | 2520-byte connection slot |
+| `stream` | State | 352-byte stream slot |
+
+### Returns
+
+- `QUIC_OK` on completion.
+
+### Caller must
+
+- Borrow each slot exclusively and provide the complete eight-byte-aligned buffers. The slot buffers must be disjoint from each other, the configuration, code, constants and callee stack.
+- Provide the live connection and its stream. The delivered byte count for each scope must be at most its advertised limit, and that limit must be at most `2^62 - 1`.
+- Provide the connection and stream receive windows from the configuration. Each window is less than `2^60`.
+- Treat the configuration and slots as public for this operation.
 
 ### Function does
 
-- Asks for MAX_STREAM_DATA when half the window of the stream is used.
-- Asks for MAX_DATA when half that of the connection is used.
+- For each receive scope, replenish credit when the remaining credit is at most half the configured window. Exactly half qualifies. For odd windows, remaining credit must be at most the integer floor of half the window.
+- Use the delivered byte count plus the configured window as the next limit, capped at `2^62 - 1`. Publish an update only if this increases the limit, by storing it and setting `SF_MSD` or `CF_MAX_DATA` in the corresponding slot.
+- Replenish stream credit only while the receive side is open and the final size is unknown. Evaluate connection credit independently.
 
 ### Function never
 
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Changes bytes outside the two receive limits and their flag words.
+- Emits frames, makes calls or transfers ownership.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream_credit`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1; the stream in x20, rbp, s2.
+- Role L0. The symbol `quic_stream_credit` is local to its object.
+- Core ABI for each ISA under ARCHITECTURE.md section 6.
+- Argument order is `config`, `connection`, `stream` followed by the returned status.
+
+### Reference
+
+- Receive-credit policy follows the function requirements and [RFC 9000 §§4.1–4.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.1). The [Lean reference](../../lean/Reference/QuicStreamCredit.lean) uses the QUIC integer capacity from pinned [ETHLIB](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean).
 
 ## Test vectors
 
