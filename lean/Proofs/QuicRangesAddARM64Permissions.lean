@@ -305,7 +305,7 @@ private theorem mask_chain (read write : Word → Bool) (base cont : Word)
   | nil => exact ⟨s, .nil _, initial, by simp⟩
   | next head tail ih =>
     obtain ⟨beforeContinuation, running, i, fetched, observed, evaluated⟩ := head.1
-    have supported := head.2.2 i fetched
+    have supported := head.2.2.1 i fetched
     rw [initial] at fetched observed evaluated
     rw [show (restrictState read write s).pc = s.pc from rfl, mask_fetch] at fetched
     rw [observe_mask] at observed

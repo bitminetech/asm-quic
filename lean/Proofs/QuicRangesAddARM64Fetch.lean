@@ -58,7 +58,9 @@ theorem transition_deterministic {base cont : Word} {s t u : State}
 def locatedTransition (base continuation : Word) (s : State) (o : Obs) (t : State) : Prop :=
   transition base continuation s o t ∧ (∃ offset : Nat,
     offset + 4 ≤ image.length ∧ o.fetch = ⟨.fetch, base + BitVec.ofNat 64 offset, 4⟩) ∧
-    ∀ inst, (program base).fetchMem s.mem s.pc = some inst → ordinary inst = true
+    (∀ inst, (program base).fetchMem s.mem s.pc = some inst → ordinary inst = true) ∧
+    ∃ site : Fin words.length, s.pc = base + BitVec.ofNat 64 (4 * site.val) ∧
+      decode words[site.val] = (program base).fetchMem s.mem s.pc
 
 /-- Path refinements carry fetched code locations without changing the registered machine. -/
 def LocatedRuns (os : OS) (load : Quic.Put24.Contract.Load os.profile) (s : State)
@@ -81,7 +83,7 @@ private theorem at_step {base cont : Word} {s : State} {site : Fin words.length}
     (running : s.status = .Running) (next : s.pc ≠ cont)
     (decodeAt : decode words[site.val] = some inst) :
     locatedTransition base cont s (observe inst s) ((program base).evalInst inst s) := by
-  refine ⟨⟨next, running, inst, ?_, rfl, rfl⟩, ⟨4 * site.val, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨next, running, inst, ?_, rfl, rfl⟩, ⟨4 * site.val, ?_, ?_⟩, ?_, ?_⟩
   · rw [pc, fetch_at loaded site, decodeAt]
   · have count : words.length = 92 := by decide +kernel
     have length : image.length = 368 := by decide +kernel
@@ -92,6 +94,7 @@ private theorem at_step {base cont : Word} {s : State} {site : Fin words.length}
   · intro i fetched
     rw [pc] at fetched
     exact fetched_ordinary loaded site fetched
+  · exact ⟨site, pc, by rw [pc, fetch_at loaded site]⟩
 
 private def statusInstruction (status : BitVec 16) : Instr :=
   .moveWide .W64 .MOVZ (.gpr 0) status 0
