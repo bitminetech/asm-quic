@@ -129,7 +129,7 @@ private theorem located_fetches {base cont : Word} {s t : State} {trace : List O
     intro o seen
     rcases List.mem_cons.mp seen with found | found
     · subst o
-      exact head.2
+      exact head.2.1
     · exact ih o found
 
 /-- Every fetched observation, including all partial executions, lies within the code loan. -/
