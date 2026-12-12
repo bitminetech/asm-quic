@@ -1245,4 +1245,181 @@ theorem fetched_strict_credit (base stop : Word) (s : State)
   exact ⟨t, by simpa [sites, credit, avail] using start.append (second.append last),
     by simp [t, State.setPC, avail], running, rfl, rfl, rfl, keeps⟩
 
+private def StreamFrame (s t : State) : Prop :=
+  t.status = s.status ∧ t.mem = s.mem ∧ t.sp = s.sp ∧ t.vregs = s.vregs ∧
+    ∀ r : BitVec 5, r ≠ 11 → r ≠ 12 → r ≠ 13 →
+      t.readReg64 (.gpr r) = s.readReg64 (.gpr r)
+
+private theorem StreamFrame.trans {a b c : State} (first : StreamFrame a b) (rest : StreamFrame b c) :
+    StreamFrame a c :=
+  ⟨rest.1.trans first.1, rest.2.1.trans first.2.1, rest.2.2.1.trans first.2.2.1,
+    rest.2.2.2.1.trans first.2.2.2.1,
+    fun r p q h => (rest.2.2.2.2 r p q h).trans (first.2.2.2.2 r p q h)⟩
+
+theorem fetched_sendable_work (base stop : Word) (s : State)
+    (loaded : Loaded base s.mem) (running : s.status = .Running)
+    (entry : s.pc = site base 33) (inside : ∀ i < words.length, site base i ≠ stop)
+    (countRead : s.mem.canRead (s.readReg64 (.gpr 10) + 128) 1 = true)
+    (sentRead : s.mem.canRead (s.readReg64 (.gpr 10) + 104) 8 = true)
+    (writtenRead : s.mem.canRead (s.readReg64 (.gpr 10) + 96) 8 = true)
+    (streamLimitRead : s.mem.canRead (s.readReg64 (.gpr 10) + 120) 8 = true)
+    (connSentRead : s.mem.canRead (s.readReg64 .x1 + 2120) 8 = true)
+    (connLimitRead : s.mem.canRead (s.readReg64 .x1 + 2112) 8 = true) :
+    let flags := s.readReg64 (.gpr 11)
+    let lost := s.mem.read8 (s.readReg64 (.gpr 10) + 128)
+    let sent := s.mem.read64 (s.readReg64 (.gpr 10) + 104)
+    let written := s.mem.read64 (s.readReg64 (.gpr 10) + 96)
+    let streamLimit := s.mem.read64 (s.readReg64 (.gpr 10) + 120)
+    let connSent := s.mem.read64 (s.readReg64 .x1 + 2120)
+    let connLimit := s.mem.read64 (s.readReg64 .x1 + 2112)
+    let eligible := flags.getLsbD 12 && !flags.getLsbD 8
+    let reset := flags.getLsbD 11
+    let finish := flags.getLsbD 7 || flags &&& 0x30 == 0x10
+    let pending := eligible || (!reset && (lost != 0 ||
+      (if sent = written then finish else decide (sent < written ∧
+        sent < streamLimit ∧ connSent < connLimit))))
+    ∃ pcs t, Path base stop pcs s t ∧ pcs.length ≤ 18 ∧
+      t.pc = site base (if pending then 65 else 22) ∧ StreamFrame s t := by
+  intro flags lost sent written streamLimit connSent connLimit eligible reset finish pending
+  obtain ⟨q, hQ, pcQ, liveQ, memQ, spQ, regsQ, vecQ⟩ :=
+    fetched_strict_flags base stop s loaded running entry inside
+  change Path base stop ((33 ::
+    ((if flags.getLsbD 12 then [34] else []) ++ if eligible then [] else [35])).map (site base)) s q at hQ
+  change q.pc = site base (if eligible then 65 else if reset then 22 else 36) at pcQ
+  have frameQ : StreamFrame s q :=
+    ⟨liveQ.trans running.symm, memQ, spQ, vecQ, by intro r _ _ _; simp [State.readReg64, regsQ]⟩
+  have fQ : q.readReg64 (.gpr 11) = flags := by simp [State.readReg64, regsQ, flags]
+  have boundQ : (List.map (site base) (33 ::
+      ((if flags.getLsbD 12 then [34] else []) ++ if eligible then [] else [35]))).length ≤ 3 := by
+    simp only [List.length_map, List.length_cons, List.length_append]
+    split <;> split <;> decide
+  cases hEligible : eligible
+  case true =>
+    refine ⟨_, q, hQ, by omega, ?_, frameQ⟩
+    rw [show pending = true by simp only [pending, hEligible, Bool.true_or]]
+    simpa only [hEligible, if_true] using pcQ
+  cases hReset : reset
+  case true =>
+    refine ⟨_, q, hQ, by omega, ?_, frameQ⟩
+    rw [show pending = false by simp only [pending, hEligible, hReset, Bool.not_true,
+      Bool.false_and, Bool.false_or]]
+    simpa only [hEligible, hReset, Bool.false_eq_true, if_false, if_true] using pcQ
+  change q.pc = site base (if eligible then 65 else if reset then 22 else 36) at pcQ
+  have headQ : q.pc = site base 36 := by
+    simpa only [hEligible, hReset, Bool.false_eq_true, if_false] using pcQ
+  have slotQ := frameQ.2.2.2.2 10 (by decide) (by decide) (by decide)
+  have loadQ : Loaded base q.mem := memQ.symm ▸ loaded
+  have readQ : q.mem.canRead (q.readReg64 (.gpr 10) + 128) 1 = true := by rwa [memQ, slotQ]
+  obtain ⟨u, hU, pcU, liveU, memU, spU, vecU, regsU⟩ :=
+    fetched_lost_count base stop q false loadQ liveQ headQ inside readQ
+  rw [memQ, slotQ] at pcU
+  have frameU : StreamFrame s u := frameQ.trans
+    ⟨liveU.trans liveQ.symm, memU, spU, vecU, fun r _ n12 _ => regsU r n12⟩
+  have fU : u.readReg64 (.gpr 11) = flags := (regsU 11 (by decide)).trans fQ
+  have start := hQ.append hU
+  have boundU : (List.map (site base) [lostSite false, lostSite false + 1]).length = 2 := rfl
+  by_cases nz : lost ≠ 0
+  · refine ⟨_, u, start, by rw [List.length_append]; omega, ?_, frameU⟩
+    have bLost : (lost != 0) = true := by
+      change Bool.not (lost == 0#8) = true
+      rw [show (lost == 0#8) = false from beq_eq_false_iff_ne.mpr nz]
+      rfl
+    have one : pending = true := by simp only [pending, hEligible, hReset, bLost,
+      Bool.not_false, Bool.true_or, Bool.true_and, Bool.false_or]
+    rw [one]
+    exact pcU.trans (by rw [if_neg nz]; rfl)
+  have lost0 : lost = 0 := Classical.byContradiction nz
+  have pending_rest : pending =
+      (if sent = written then finish else decide (sent < written ∧
+        sent < streamLimit ∧ connSent < connLimit)) := by
+    have zero : (lost != 0) = false := by rw [lost0]; decide
+    simp only [pending, hEligible, hReset, zero, Bool.not_false, Bool.false_or, Bool.true_and]
+  have headU : u.pc = site base 38 := pcU.trans (by rw [if_pos lost0]; rfl)
+  have loadU : Loaded base u.mem := memU.symm ▸ loadQ
+  have slotU := frameU.2.2.2.2 10 (by decide) (by decide) (by decide)
+  have readU (off : Word) (lease : s.mem.canRead (s.readReg64 (.gpr 10) + off) 8 = true) :
+      u.mem.canRead (u.readReg64 (.gpr 10) + off) 8 = true := by rwa [memU, memQ, slotU]
+  obtain ⟨v, hV, pcV, liveV, memV, spV, vecV, vSent, _, cmpV, regsV⟩ :=
+    fetched_stream_sent base stop u false loadU liveU headU inside (readU 104 sentRead) (readU 96 writtenRead)
+  rw [slotU, memU, memQ] at cmpV vSent
+  have loadV : Loaded base v.mem := memV.symm ▸ loadU
+  have fV : v.readReg64 (.gpr 11) = flags := (regsV 11 (by decide) (by decide)).trans fU
+  have frameV : StreamFrame s v := frameU.trans
+    ⟨liveV.trans liveU.symm, memV, spV, vecV, fun r _ n12 n13 => regsV r n12 n13⟩
+  have boundV : (List.map (site base) [sentSite false, sentSite false + 1, sentSite false + 2]).length = 3 := rfl
+  obtain ⟨w, hW, pcW, liveW, memW, spW, regsW, vecW⟩ :=
+    fetched_strict_sent base stop v sent written loadV liveV pcV inside cmpV
+  have frameW : StreamFrame s w := frameV.trans
+    ⟨liveW.trans liveV.symm, memW, spW, vecW, by intro r _ _ _; simp [State.readReg64, regsW]⟩
+  have boundW : (List.map (site base) (41 :: if sent = written then [] else [42])).length ≤ 2 := by
+    simp only [List.length_map, List.length_cons]
+    split <;> decide
+  have loadW : Loaded base w.mem := memW.symm ▸ loadV
+  have fW : w.readReg64 (.gpr 11) = flags := by simp [State.readReg64, regsW, ← fV]
+  have wSent : w.readReg64 (.gpr 12) = sent := by
+    change w.regs.read 12#5 = sent
+    rw [regsW]
+    exact vSent
+  have comparisons := start.append (hV.append hW)
+  by_cases eq : sent = written
+  · have headW : w.pc = site base 51 := pcW.trans (by rw [if_pos eq])
+    obtain ⟨k, hK, pcK, liveK, memK, spK, regsK, vecK⟩ :=
+      fetched_strict_lost_fin base stop w loadW liveW headW inside
+    rw [fW] at hK pcK
+    have frameK : StreamFrame s k := frameW.trans
+      ⟨liveK.trans liveW.symm, memK, spK, vecK, by intro r _ _ _; simp [State.readReg64, regsK]⟩
+    have boundK : (List.map (site base) (51 :: if flags.getLsbD 7 then [] else [52])).length ≤ 2 := by
+      simp only [List.length_map, List.length_cons]
+      split <;> decide
+    have tails := comparisons.append hK
+    rw [pending_rest, if_pos eq]
+    by_cases h : flags.getLsbD 7 = true
+    · refine ⟨_, k, tails, by simp only [List.length_append]; omega, ?_, frameK⟩
+      simpa only [finish, h, Bool.true_or, if_true] using pcK
+    have h0 : flags.getLsbD 7 = false := Bool.eq_false_iff.mpr h
+    have headK : k.pc = site base 62 := pcK.trans (by rw [h0]; rfl)
+    have loadK : Loaded base k.mem := memK.symm ▸ loadW
+    have fK : k.readReg64 (.gpr 11) = flags := by simp [State.readReg64, regsK, ← fW]
+    obtain ⟨t, hT, pcT, liveT, memT, spT, vecT, regsT⟩ :=
+      fetched_fin base stop k loadK liveK headK inside
+    rw [fK] at pcT
+    have boundT : (List.map (site base) [62, 63, 64]).length = 3 := rfl
+    refine ⟨_, t, tails.append hT, by simp only [List.length_append]; omega, ?_,
+      frameK.trans ⟨liveT.trans liveK.symm, memT, spT, vecT, fun r n11 _ _ => regsT r n11⟩⟩
+    simpa only [finish, h, Bool.false_or] using pcT
+  rw [pending_rest, if_neg eq]
+  by_cases over : written < sent
+  · have noMore : ¬ sent < written := by simp only [BitVec.lt_def] at *; omega
+    refine ⟨_, w, comparisons, by simp only [List.length_append]; omega, ?_, frameW⟩
+    simpa [eq, over, noMore] using pcW
+  have headW : w.pc = site base 43 := by simpa only [eq, over, if_false] using pcW
+  have slotW := frameW.2.2.2.2 10 (by decide) (by decide) (by decide)
+  have connW : w.readReg64 .x1 = s.readReg64 .x1 := frameW.2.2.2.2 1 (by decide) (by decide) (by decide)
+  have memoryW := frameW.2.1
+  have leaseLimit : w.mem.canRead (w.readReg64 (.gpr 10) + 120) 8 = true := by
+    rwa [memoryW, slotW]
+  have leaseSent : w.mem.canRead (w.readReg64 .x1 + 2120) 8 = true := by
+    rwa [memoryW, connW]
+  have leaseConn : w.mem.canRead (w.readReg64 .x1 + 2112) 8 = true := by
+    rwa [memoryW, connW]
+  obtain ⟨t, hT, pcT, liveT, memT, spT, vecT, regsT⟩ :=
+    fetched_strict_credit base stop w loadW liveW headW inside leaseLimit leaseSent leaseConn
+  rw [wSent, memoryW, connW, slotW] at hT pcT
+  change Path base stop (([43, 44, 45] ++ if sent < streamLimit then [46, 47, 48, 49] ++
+    (if connSent < connLimit then [] else [50]) else []).map (site base)) w t at hT
+  have boundT : (List.map (site base) ([43, 44, 45] ++ if sent < streamLimit then [46, 47, 48, 49] ++
+      (if connSent < connLimit then [] else [50]) else [])).length ≤ 8 := by
+    simp only [List.length_map, List.length_append]
+    split
+    · simp only [List.length_append]
+      split <;> decide
+    · decide
+  have more : sent < written := by
+    simp only [BitVec.lt_def] at *
+    have unequal : sent.toNat ≠ written.toNat := fun h => eq (BitVec.eq_of_toNat_eq h)
+    omega
+  refine ⟨_, t, comparisons.append hT, by simp only [List.length_append]; omega, ?_,
+    frameW.trans ⟨liveT.trans liveW.symm, memT, spT, vecT, fun r _ n12 n13 => regsT r n12 n13⟩⟩
+  simpa [more] using pcT
+
 end Quic.AppPending.ARM64
