@@ -9,42 +9,6 @@ open Quic.RISCV64.LinuxRAM
 set_option maxRecDepth 8192
 set_option maxHeartbeats 7000000
 
-structure Environment where
-  entry : RAMMachine
-  base : Address
-  mapping : LinuxMapping
-  footprint : Nat → Prop
-  scope : Address → Nat → MemoryAccessType mem_payload → Prop
-  platform : StableRAM mapping footprint scope
-  status : BitVec 64
-  mode : SATPMode
-  mstatus : entry.regs.get? .mstatus = some status
-  mprv : _get_Mstatus_MPRV status = 0#1
-  user : entry.regs.get? .cur_privilege = some .User
-  modeSet : (translationMode .User).run entry = .ok mode entry
-  misa : entry.regs.get? .misa = some 0x800000000014112d#64
-  senvcfg : entry.regs.get? .senvcfg = some 0#64
-  menvcfg : entry.regs.get? .menvcfg = some 0#64
-  aligned : base.toNat % 2 = 0
-  code : ∀ row ∈ instructions,
-    let pc := base + BitVec.ofNat 64 row.1
-    InitialFetchGranules mapping entry pc (siteHalf row.1) (siteHalf (row.1 + 2))
-  codeScope : ∀ row ∈ instructions,
-    let pc := base + BitVec.ofNat 64 row.1
-    scope pc 4 (.InstructionFetch ()) ∧ scope pc 2 (.InstructionFetch ()) ∧
-      scope (pc + 2#64) 2 (.InstructionFetch ())
-
-def Environment.pc (e : Environment) (offset : Nat) : Address :=
-  e.base + BitVec.ofNat 64 offset
-
-structure WordGrant (e : Environment) (address data : Address) : Prop where
-  allowed : e.scope address 8 (.Load .Data)
-  initial : OrdinaryRead e.mapping e.entry address 8 (.Load .Data)
-  unmasked : (transform_effective_address (.Virtaddr address) (.Load .Data)).run e.entry =
-    .ok (.Virtaddr address) e.entry
-  aligned : address.toNat % 8 = 0
-  contents : mappedBytes e.mapping address 8 = data
-
 private theorem Environment.misaOf {e : Environment} {s : RAMMachine}
     (frame : Frame e.footprint e.entry s) : s.regs.get? .misa = some 0x800000000014112d#64 :=
   (frame.1 .misa (by simp [Scratch])).symm.trans e.misa
@@ -85,26 +49,14 @@ private theorem WordGrant.read {e : Environment} {pointer offset data : Address}
   read_under_frame e.platform frame reg pointer offset data e.status e.mode source grant.allowed
     grant.initial grant.unmasked e.mstatus e.mprv e.user e.modeSet grant.aligned grant.contents
 
-inductive Retired (base : Address) : RAMMachine → List Nat → RAMMachine → Prop
-  | nil (s : RAMMachine) : Retired base s [] s
-  | cons {s t u : RAMMachine} {offset : Nat} {tail : List Nat} :
-    s.regs.get? .PC = some (base + BitVec.ofNat 64 offset) →
-    (retireFetched executeSite).run s = .ok true t →
-    Retired base t tail u → Retired base s (offset :: tail) u
-
-theorem Retired.append {base : Address} {s t u : RAMMachine} {xs ys : List Nat}
+theorem Retired.append {base : Address} {s t u : RAMMachine} {xs ys : List Event}
     (prefixRun : Retired base s xs t) (suffixRun : Retired base t ys u) :
     Retired base s (xs ++ ys) u := by
   induction prefixRun with
   | nil => exact suffixRun
   | cons pc step _ ih => exact .cons pc step (ih suffixRun)
 
-/-- A complete call stops on its first arrival at the supplied continuation. -/
-def Complete (base resume : Address) (s : RAMMachine) (path : List Nat) (t : RAMMachine) : Prop :=
-  Retired base s path t ∧ t.regs.get? .PC = some resume ∧
-  ∀ offset ∈ path, offset < 52 ∧ base + BitVec.ofNat 64 offset ≠ resume
-
-theorem Complete.deterministic {base resume : Address} {s x y : RAMMachine} {xs ys : List Nat}
+theorem Complete.deterministic {base resume : Address} {s x y : RAMMachine} {xs ys : List Event}
     (left : Complete base resume s xs x) (right : Complete base resume s ys y) :
     xs = ys ∧ x = y := by
   obtain ⟨leftRun, leftPC, leftOpen⟩ := left
@@ -114,11 +66,11 @@ theorem Complete.deterministic {base resume : Address} {s x y : RAMMachine} {xs 
     cases rightRun with
     | nil => exact ⟨rfl, rfl⟩
     | @cons _ _ _ offset tail pc _ _ =>
-      exact ((rightOpen offset (by simp)).2 (Option.some.inj (pc.symm.trans leftPC))).elim
+      exact ((rightOpen (observe initial offset) List.mem_cons_self).2 (Option.some.inj (pc.symm.trans leftPC))).elim
   | @cons initial middle final offset tail pc step remaining ih =>
     obtain ⟨rightRun, rightPC, rightOpen⟩ := right
     cases rightRun with
-    | nil => exact ((leftOpen offset (by simp)).2 (Option.some.inj (pc.symm.trans rightPC))).elim
+    | nil => exact ((leftOpen (observe initial offset) List.mem_cons_self).2 (Option.some.inj (pc.symm.trans rightPC))).elim
     | @cons _ other _ offset' tail' pc' step' remaining' =>
       have stateEq := (EStateM.Result.ok.inj (step.symm.trans step')).2
       subst other
@@ -128,8 +80,8 @@ theorem Complete.deterministic {base resume : Address} {s x y : RAMMachine} {xs 
       have modulo : offset % 2 ^ 64 = offset' % 2 ^ 64 := by
         have normalized : BitVec.ofNat 64 offset = BitVec.ofNat 64 offset' := by bv_omega
         simpa using congrArg BitVec.toNat normalized
-      have bound : offset < 2 ^ 64 := Nat.lt_trans (leftOpen offset (by simp)).1 (by decide)
-      have bound' : offset' < 2 ^ 64 := Nat.lt_trans (rightOpen offset' (by simp)).1 (by decide)
+      have bound : offset < 2 ^ 64 := Nat.lt_trans (leftOpen (observe initial offset) List.mem_cons_self).1 (by decide)
+      have bound' : offset' < 2 ^ 64 := Nat.lt_trans (rightOpen (observe initial offset') List.mem_cons_self).1 (by decide)
       rw [Nat.mod_eq_of_lt bound, Nat.mod_eq_of_lt bound'] at modulo
       exact ⟨by rw [modulo, traceEq], finalEq⟩
 
@@ -458,32 +410,6 @@ private theorem retire_jump (e : Environment) (s : RAMMachine)
   exact e.retire (42, .compressed 0xb7dd, .C_J (-13)) (by simp [instructions]) (by decide)
     frame pc exec (read_put _ _ _)
 
-structure Call where
-  env : Environment
-  state : Address
-  headWord : Address
-  queryWord : Address
-  output : Address
-  physical : Address
-  resume : Address
-  tableOffset : Address
-  query : Address
-  entryPC : env.entry.regs.get? .PC = some (env.pc 0)
-  stateReg : env.entry.regs.get? .x10 = some state
-  headReg : env.entry.regs.get? .x11 = some headWord
-  queryReg : env.entry.regs.get? .x12 = some queryWord
-  outputReg : env.entry.regs.get? .x13 = some output
-  resumeReg : env.entry.regs.get? .x1 = some resume
-  resumeAligned : Sail.BitVec.access resume 0 = 0#1
-  tableGrant : WordGrant env (state + 928) tableOffset
-  queryGrant : WordGrant env queryWord query
-  outputGrant : Quic.RISCV64.WordRAM.OrdinaryWordWrite env.entry output physical
-  outputAligned : output.toNat % 8 = 0
-  separate : ∀ i, i < 8 → ¬ env.footprint (physical + BitVec.ofNat 64 i).toNat
-
-def Call.slotAddress (c : Call) (index : Address) : Address :=
-  c.state + StreamAt.result c.tableOffset index
-
 structure LoopEntry (c : Call) (s : RAMMachine) (cursor : Address) : Prop where
   frame : Frame c.env.footprint c.env.entry s
   pc : s.regs.get? .PC = some (c.env.pc 16)
@@ -495,7 +421,8 @@ structure LoopEntry (c : Call) (s : RAMMachine) (cursor : Address) : Prop where
   noneReg : s.regs.get? .x28 = some noneWord
 
 private theorem prologue (c : Call) (headValue : Address) (headGrant : WordGrant c.env c.headWord headValue) :
-    ∃ t, LoopEntry c t headValue ∧ t.mem = c.env.entry.mem ∧ Retired c.env.base c.env.entry [0, 4, 8, 10, 14] t := by
+    ∃ t, LoopEntry c t headValue ∧ t.mem = c.env.entry.mem ∧ Retired c.env.base c.env.entry
+      [reading 0 (c.state + 928), reading 4 c.headWord, reading 8 c.queryWord, idle 10, idle 14] t := by
   let s1 := advance c.env c.env.entry 0 4 .x5 c.tableOffset
   let s2 := advance c.env s1 4 4 .x6 headValue
   let s3 := advance c.env s2 8 2 .x12 c.query
@@ -530,12 +457,24 @@ private theorem prologue (c : Call) (headValue : Address) (headGrant : WordGrant
   · simp [s5, s4, advance, staged, put, Std.ExtDHashMap.get?_insert]
   · simp [s5, s4, s3, s2, s1, advance, staged, put, Std.ExtDHashMap.get?_insert, c.stateReg]
   · simp [s5, s4, s3, advance, staged, put, Std.ExtDHashMap.get?_insert]
-  · exact .cons c.entryPC step0 (.cons h1 step1 (.cons h2 step2 (.cons h3 step3 (.cons h4 step4 (.nil _)))))
+  · have run := Retired.cons c.entryPC step0 (Retired.cons h1 step1 (Retired.cons h2 step2
+      (Retired.cons h3 step3 (Retired.cons h4 step4 (.nil _)))))
+    change Retired _ c.env.entry [observe c.env.entry 0, observe s1 4, observe s2 8,
+      observe s3 10, observe s4 14] s5 at run
+    simpa [observe, reading, idle, c.stateReg, head1, query2] using run
 
 def loopPCs (query : Address) : List Slot → List Nat
   | [] => [16]
   | slot :: tail =>
     [16, 20, 24, 26, 30, 34] ++ if slot.id = query then [] else [38, 42] ++ loopPCs query tail
+
+def slotEvents (c : Call) (slot : Slot) : List Event :=
+  [idle 16, idle 20, idle 24, idle 26, reading 30 (c.slotAddress slot.index + 32), idle 34]
+
+def loopEvents (c : Call) : List Slot → List Event
+  | [] => [idle 16]
+  | slot :: tail => slotEvents c slot ++ if slot.id = c.query then []
+    else [reading 38 (c.slotAddress slot.index + 24), idle 42] ++ loopEvents c tail
 
 private theorem activeSlot (c : Call) (s : RAMMachine) (slot : Slot)
     (entry : LoopEntry c s slot.index) (active : slot.index ≠ noneWord)
@@ -547,7 +486,7 @@ private theorem activeSlot (c : Call) (s : RAMMachine) (slot : Slot)
       t.regs.get? .x5 = some c.tableOffset ∧ t.regs.get? .x7 = some 352 ∧
       t.regs.get? .x10 = some c.state ∧ t.regs.get? .x12 = some c.query ∧
       t.regs.get? .x28 = some noneWord ∧ t.mem = s.mem ∧
-      Retired c.env.base s [16, 20, 24, 26, 30, 34] t := by
+      Retired c.env.base s (slotEvents c slot) t := by
   let s1 := branchAt c.env s 16 false
   let s2 := advance c.env s1 20 4 .x6 (slot.index * 352)
   let s3 := advance c.env s2 24 2 .x6 (StreamAt.result c.tableOffset slot.index)
@@ -606,7 +545,13 @@ private theorem activeSlot (c : Call) (s : RAMMachine) (slot : Slot)
     simp [s5, s4, s3, s2, s1, branchAt, advance, staged, put, Std.ExtDHashMap.get?_insert, entry.noneReg]
   · cases equal : decide (slot.id = c.query) <;>
       simp [s6, equal, s5, s4, s3, s2, s1, branchAt, advance, staged, put]
-  · exact .cons entry.pc step1 (.cons h1 step2 (.cons h2 step3 (.cons h3 step4 (.cons h4 step5 (.cons h5 step6 (.nil _))))))
+  · have address4 : s4.regs.get? .x29 = some (c.slotAddress slot.index) :=
+      advance_read_dest _ _ _ _ _ _ (by decide)
+    have run := Retired.cons entry.pc step1 (Retired.cons h1 step2 (Retired.cons h2 step3
+      (Retired.cons h3 step4 (Retired.cons h4 step5 (Retired.cons h5 step6 (.nil _))))))
+    change Retired _ s [observe s 16, observe s1 20, observe s2 24, observe s3 26,
+      observe s4 30, observe s5 34] s6 at run
+    simpa [observe, slotEvents, idle, reading, address4] using run
 
 private theorem scan (c : Call) (table : Table) (count : Nat) (slots : List Slot)
     (links : Links table count slots)
@@ -617,7 +562,7 @@ private theorem scan (c : Call) (table : Table) (count : Nat) (slots : List Slot
     (s : RAMMachine) (entry : LoopEntry c s (head slots)) :
     ∃ t, Frame c.env.footprint c.env.entry t ∧ t.regs.get? .PC = some (c.env.pc 44) ∧
       t.regs.get? .x6 = some (result c.tableOffset c.query slots) ∧ t.mem = s.mem ∧
-      Retired c.env.base s (loopPCs c.query slots) t := by
+      Retired c.env.base s (loopEvents c slots) t := by
   induction links generalizing s with
   | empty =>
     let t := branchAt c.env s 16 true
@@ -634,7 +579,7 @@ private theorem scan (c : Call) (table : Table) (count : Nat) (slots : List Slot
     · simp only [found, if_true] at pc
       refine ⟨t, framed, pc, ?_, mem, ?_⟩
       · simpa [result, first, found] using cursor
-      · simpa only [loopPCs, found, if_true, List.append_nil] using run
+      · simpa only [loopEvents, found, if_true, List.append_nil] using run
     · simp only [found, if_false] at pc
       let loaded := advance c.env t 38 4 .x6 (head tail)
       let continued := jumpBack c.env loaded
@@ -653,8 +598,9 @@ private theorem scan (c : Call) (table : Table) (count : Nat) (slots : List Slot
       obtain ⟨endState, unchanged, atExit, output, unchangedMem, suffixRun⟩ := ih continued continuedEntry
       refine ⟨endState, unchanged, atExit, ?_, unchangedMem.trans mem, ?_⟩
       · simpa [result, first, found] using output
-      · simp only [loopPCs, found, if_false]
-        exact run.append (.cons pc stepNext (.cons loadedPC stepJump suffixRun))
+      · simp only [loopEvents, found, if_false]
+        have continued := Retired.cons pc stepNext (Retired.cons loadedPC stepJump suffixRun)
+        exact run.append (by simpa [observe, reading, idle, address] using continued)
 
 private theorem epilogue (c : Call) (s : RAMMachine) (value : Address)
     (frame : Frame c.env.footprint c.env.entry s) (pc : s.regs.get? .PC = some (c.env.pc 44))
@@ -662,7 +608,7 @@ private theorem epilogue (c : Call) (s : RAMMachine) (value : Address)
     ∃ t, t.regs.get? .PC = some c.resume ∧ t.regs.get? .x10 = some 0 ∧
       Frame c.env.footprint c.env.entry t ∧
       t.mem = (Quic.RISCV64.WordRAM.patchWord s c.physical value).mem ∧
-      Retired c.env.base s [44, 48, 50] t := by
+      Retired c.env.base s [writing 44 c.output, idle 48, idle 50] t := by
   let stage := staged c.env s 44 4
   let stored := Quic.RISCV64.WordRAM.patchWord stage c.physical value
   let s1 := put stored .PC (c.env.pc 48)
@@ -702,10 +648,48 @@ private theorem epilogue (c : Call) (s : RAMMachine) (value : Address)
   have tFrame : Frame c.env.footprint c.env.entry t :=
     frame_trans (frame_trans retFrame (frame_put _ _ _ _ (by simp [Scratch])))
       (frame_put _ _ _ _ (by simp [Scratch]))
-  refine ⟨t, read_put _ _ _, ?_, tFrame, ?_, .cons pc step1 (.cons s1PC step2 (.cons s2PC step3 (.nil _)))⟩
+  have outReg : s.regs.get? .x13 = some c.output := (frame.1 .x13 (by simp [Scratch])).symm.trans c.outputReg
+  have run := Retired.cons pc step1 (Retired.cons s1PC step2 (Retired.cons s2PC step3 (.nil _)))
+  refine ⟨t, read_put _ _ _, ?_, tFrame, ?_, ?_⟩
   · simp [t, ret, s2, advance, staged, put, Std.ExtDHashMap.get?_insert]
   · simp [t, ret, s2, s1, stored, stage, advance, staged, put, Quic.RISCV64.WordRAM.patchWord, patchRAM,
       show List.range 8 = [0,1,2,3,4,5,6,7] by decide]
+
+  · simpa [observe, writing, idle, outReg] using run
+
+private theorem loopEvents_pcs (c : Call) (slots : List Slot) :
+    (loopEvents c slots).map Prod.fst = loopPCs c.query slots := by
+  induction slots with
+  | nil => rfl
+  | cons slot tail ih =>
+    by_cases hit : slot.id = c.query <;>
+      simp [loopEvents, loopPCs, slotEvents, idle, reading, hit, ih]
+
+private theorem reads_append (left right : List Event) : reads (left ++ right) = reads left ++ reads right :=
+  List.flatMap_append
+
+private theorem writes_append (left right : List Event) : writes (left ++ right) = writes left ++ writes right :=
+  List.flatMap_append
+
+private theorem loopEvents_reads (c : Call) (slots : List Slot) :
+    reads (loopEvents c slots) = scanWords c.state c.tableOffset c.query slots := by
+  induction slots with
+  | nil => rfl
+  | cons slot tail ih =>
+    by_cases hit : slot.id = c.query
+    · simp [loopEvents, slotEvents, scanWords, reads, idle, reading, hit, Call.slotAddress]
+    · rw [loopEvents, if_neg hit, reads_append, reads_append, ih]
+      simp [slotEvents, scanWords, reads, idle, reading, hit, Call.slotAddress]
+
+private theorem loopEvents_writes (c : Call) (slots : List Slot) :
+    writes (loopEvents c slots) = [] := by
+  induction slots with
+  | nil => rfl
+  | cons slot tail ih =>
+    by_cases hit : slot.id = c.query
+    · simp [loopEvents, slotEvents, writes, idle, reading, hit]
+    · rw [loopEvents, if_neg hit, writes_append, writes_append, ih]
+      simp [slotEvents, writes, idle, reading]
 
 private theorem loopPCs_reference (id : Address) (slots : List Slot) :
     loopPCs id slots = (visits id slots).flatMap (fun v => perSlotPCs .linuxRV v.hit) ++
@@ -725,23 +709,34 @@ theorem runLeaf_correct (c : Call) (table : Table) (count : Nat) (slots : List S
     ∃ t path, t.regs.get? .PC = some c.resume ∧ t.regs.get? .x10 = some 0 ∧
       Frame c.env.footprint c.env.entry t ∧
       t.mem = (Quic.RISCV64.WordRAM.patchWord c.env.entry c.physical (result c.tableOffset c.query slots)).mem ∧
-      path = pathPCs .linuxRV c.query slots ∧ path.length ≤ 9 * slots.length + 10 ∧
+      path.map Prod.fst = pathPCs .linuxRV c.query slots ∧ path.length ≤ 9 * slots.length + 10 ∧
+      reads path = [(c.state + 928,8),(c.headWord,8),(c.queryWord,8)] ++
+        scanWords c.state c.tableOffset c.query slots ∧ writes path = [(c.output,8)] ∧
       Retired c.env.base c.env.entry path t := by
   obtain ⟨start, entry, preMem, pre⟩ := prologue c (head slots) headGrant
   obtain ⟨found, frame, pc, cursor, loopMem, loop⟩ := scan c table count slots valid.linked grantID grantNext start entry
   obtain ⟨t, finishPC, status, finishFrame, output, post⟩ := epilogue c found _ frame pc cursor
-  let path := [0, 4, 8, 10, 14] ++ loopPCs c.query slots ++ [44, 48, 50]
-  have pathExact : path = pathPCs .linuxRV c.query slots := by
+  let path := [reading 0 (c.state + 928), reading 4 c.headWord, reading 8 c.queryWord, idle 10, idle 14] ++
+    loopEvents c slots ++ [writing 44 c.output, idle 48, idle 50]
+  have pathExact : path.map Prod.fst = pathPCs .linuxRV c.query slots := by
     unfold path pathPCs
-    rw [loopPCs_reference]
-    simp only [entryPCs, returnPCs, List.append_assoc]
+    rw [List.map_append, List.map_append, loopEvents_pcs, loopPCs_reference]
+    rfl
   have same := loopMem.trans preMem
   have bounded : path.length ≤ 9 * slots.length + 10 := by
-    rw [pathExact]
+    have lengths := congrArg List.length pathExact
+    rw [List.length_map] at lengths
+    rw [lengths]
     exact path_bound .linuxRV _ _
-  refine ⟨t, path, finishPC, status, finishFrame, ?_, pathExact, bounded, (pre.append loop).append post⟩
-  rw [output]
-  simp [Quic.RISCV64.WordRAM.patchWord, patchRAM, same,
-    show List.range 8 = [0,1,2,3,4,5,6,7] by decide]
+  refine ⟨t, path, finishPC, status, finishFrame, ?_, pathExact, bounded, ?_, ?_, (pre.append loop).append post⟩
+  · rw [output]
+    simp [Quic.RISCV64.WordRAM.patchWord, patchRAM, same,
+      show List.range 8 = [0,1,2,3,4,5,6,7] by decide]
+  · unfold path
+    rw [reads_append, reads_append, loopEvents_reads]
+    simp [reads, reading, writing, idle]
+  · unfold path
+    rw [writes_append, writes_append, loopEvents_writes]
+    rfl
 
 end Quic.StreamFind.RISCV64
