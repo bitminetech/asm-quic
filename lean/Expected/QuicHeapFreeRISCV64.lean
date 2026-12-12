@@ -98,6 +98,7 @@ def expand (inst : instruction) : instruction :=
   let result := match inst with
     | .C_LD (imm, src, dst) => execute_C_LD imm src dst
     | .C_SD (imm, src, dst) => execute_C_SD imm src dst
+    | .C_SW (imm, src, dst) => execute_C_SW imm src dst
     | .C_LI (imm, dst) => execute_C_LI imm dst
     | .C_ADDI (imm, dst) => execute_C_ADDI imm dst
     | .C_J offset => execute_C_J offset
