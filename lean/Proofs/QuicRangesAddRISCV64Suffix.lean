@@ -183,4 +183,58 @@ theorem merge_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (firs
   · dsimp only [t, x, w, u]
     rw [branch_bytes, advance_data, advance_data, vMem, advance_data, regs.memory]
 
+
+def mergeFold (c : Invocation) (j : Nat) (acc : Interval) : Nat → Interval
+  | 0 => acc
+  | n+1 => mergeFold c (j+1) (hull acc (row c j)) n
+
+def mergeSuffixTrace (load : Load .linuxRV) (c : Invocation) (j : Nat) (acc : Interval) : Nat → List Obs
+  | 0 => mergeTestTrace load c j
+  | n+1 => (mergeTestTrace load c j ++ mergeRowTrace load c j acc) ++
+      mergeSuffixTrace load c (j+1) (hull acc (row c j)) n
+
+private theorem hull_bounds (a b : Interval) : (hull a b).start ≤ a.start ∧ a.stop ≤ (hull a b).stop := by
+  simp only [hull, BitVec.le_def]
+  split <;> split <;> omega
+
+set_option maxHeartbeats 5000000 in
+theorem merge_suffix (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (first j n : Nat)
+    (acc : Interval) (input : Entered registered load c) (valid : validRequest c)
+    (regs : MergeRegisters load c s first j acc) (bound : j+n ≤ activeCount c)
+    (left : ∀ k, j ≤ k → k < j+n → acc.start ≤ (row c k).start)
+    (right : ∀ k, j ≤ k → k < j+n → (row c k).start ≤ acc.stop)
+    (last : j+n = activeCount c ∨ (mergeFold c j acc n).stop < (row c (j+n)).start) :
+    ∃ t, Chain (transition load) s (mergeSuffixTrace load c j acc n) t ∧
+      SpliceRegisters load c t ⟨first, j+n, mergeFold c j acc n⟩ ∧ bytes c t = bytes c c.state := by
+  induction n generalizing j acc s with
+  | zero =>
+    obtain ⟨t, test, selected⟩ := merge_test load c s first j acc input valid regs bound
+    have stop : j = activeCount c ∨ acc.stop < (row c j).start := last
+    rw [if_pos stop] at selected
+    exact ⟨t, test, ⟨selected.live, selected.pc, selected.list, selected.start, selected.stop,
+      selected.count, selected.firstReg, selected.pastReg, selected.source⟩, selected.memory⟩
+  | succ n ih =>
+    obtain ⟨u, test, selected⟩ := merge_test load c s first j acc input valid regs (by omega)
+    have touching := right j (by omega) (by omega)
+    have go : ¬ (j = activeCount c ∨ acc.stop < (row c j).start) := by
+      intro h
+      rcases h with h | h
+      · omega
+      · exact (Nat.not_lt_of_ge touching) h
+    rw [if_neg go] at selected
+    obtain ⟨v, extended, updated⟩ := merge_row load c u first j acc input valid selected
+      (by omega) (left j (by omega) (by omega))
+    have kEq : j + 1 + n = j + (n+1) := by omega
+    have stop : j+1+n = activeCount c ∨
+        (mergeFold c (j+1) (hull acc (row c j)) n).stop < (row c (j+1+n)).start := by
+      rw [kEq]
+      exact last
+    have edges := hull_bounds acc (row c j)
+    obtain ⟨t, trailing, out, memory⟩ := ih v (j+1) (hull acc (row c j)) updated (by omega)
+      (fun k lo hi => BitVec.le_trans edges.1 (left k (by omega) (by omega)))
+      (fun k lo hi => BitVec.le_trans (right k (by omega) (by omega)) edges.2) stop
+    refine ⟨t, chain_join (chain_join test extended) trailing, ?_, memory⟩
+    rw [kEq] at out
+    exact out
+
 end Quic.RangesAdd.RISCV64
