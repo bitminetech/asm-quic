@@ -28,12 +28,20 @@ def publicKey (l : Load .linuxRV) (s : Guest) : Public :=
     readState (mappedBytes s.mapping · 8) s.buffers,
     readWindows (mappedBytes s.mapping · 8) s.buffers⟩
 
-def Scope (l : Load .linuxRV) (s : Guest) (a : Baseline.Address) (w : Nat)
+def FetchScope (l : Load .linuxRV) (a : Baseline.Address) (w : Nat)
     (kind : MemoryAccessType mem_payload) : Prop :=
-  (kind = .InstructionFetch () ∧
+  kind = .InstructionFetch () ∧
     ((∃ j ∈ sites, a = address l.actualEntry j ∧ (w = 2 ∨ w = 4)) ∨
-     ∃ j ∈ sites, a = address l.actualEntry j + 2 ∧ w = 2)) ∨
-  kind = .Load .Data ∧ a ∈ readAddresses s.buffers ∧ w = 8
+     ∃ j ∈ sites, a = address l.actualEntry j + 2 ∧ w = 2)
+
+/-- Only the word currently being loaded joins the protected footprint.
+Earlier stores may have modified other words in either slot. -/
+def ReadWordFootprint (s : Guest) (a : Baseline.Address) (i : Nat) : Prop :=
+  s.footprint i ∨ ∃ j < 8, i = (s.physicalAt (address a j)).toNat
+
+def ReadWordScope (word : Baseline.Address) (a : Baseline.Address) (w : Nat)
+    (kind : MemoryAccessType mem_payload) : Prop :=
+  a = word ∧ w = 8 ∧ kind = .Load .Data
 
 structure ReadGrant (mapping : LinuxMapping) (s : RAMMachine) (a : Baseline.Address) : Prop where
   unmasked : (transform_effective_address (.Virtaddr a) (.Load .Data)).run s = .ok (.Virtaddr a) s
@@ -63,7 +71,9 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
     (halfword j) (halfword (j + 2))
   dataRead : ∀ a ∈ readAddresses s.buffers, ReadGrant s.mapping s.machine a
   dataWrite : ∀ a ∈ writeAddresses s.buffers, OrdinaryWordWrite s.machine a (s.physicalAt a)
-  stableRead : StableOrdinaryRAM s.mapping s.footprint (Scope l s)
+  stableRead : StableOrdinaryRAM s.mapping s.footprint (FetchScope l)
+  stableData : ∀ a ∈ readAddresses s.buffers,
+    StableOrdinaryRAM s.mapping (ReadWordFootprint s a) (ReadWordScope a)
   stableWrite : StableWordRAM s.footprint
   mappingRead : ∀ a ∈ readAddresses s.buffers, ∀ j < 8,
     s.mapping.byteAt (address a j) = byte s (address a j)
