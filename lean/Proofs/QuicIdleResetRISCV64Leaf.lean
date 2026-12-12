@@ -55,7 +55,7 @@ private def leafContext (c : Invocation) (e : Entry c) (ram : LeafRAM c) (s : RA
   exact {
     p := ⟨s, ptoBase c, c.conn, slot c 5, slot c 6, frameBase c, continuation c⟩
     map := liveMap c s
-    footprint := c.footprint
+    footprint := leafFootprint c
     scope := ram.scope
     platform := ram.stableRead s frame
     pc := args.pc
@@ -110,7 +110,18 @@ private def leafOutput (c : Invocation) (e : Entry c) (ram : LeafRAM c) (s : RAM
   physical := c.physical (slot c 6)
   platform := ram.stableWrite
   writable := e.store s frame (slot c 6) (localSlot c 6 (by decide))
-  separated := fun i hi => e.writableUnprotected (slot c 6) (localSlot c 6 (by decide)) i hi
+  separated := by
+    intro i hi h
+    rcases h with outer | ⟨j,hj,alias⟩
+    · exact e.writableUnprotected (slot c 6) (localSlot c 6 (by decide)) i hi outer
+    · have ne : slot c 5 ≠ slot c 6 := by
+        unfold slot address
+        intro same
+        have bad := (BitVec.add_right_inj (frameBase c)).mp same
+        contradiction
+      have apart := e.distinctLocal (slot c 5) (localSlot c 5 (by decide))
+        (slot c 6) (localSlot c 6 (by decide)) ne
+      exact apart j hj i hi (BitVec.eq_of_toNat_eq alias)
   separateSpace := by
     intro i hi j hj same
     have eq : BitVec.ofNat 64 (40 + i) = BitVec.ofNat 64 (48 + j) := by
