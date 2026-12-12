@@ -554,6 +554,10 @@ The trace depends on the leading zero count and the high bit of the first retain
 
 [Lean reference](../../lean/Reference/QuicDerIntPut.lean) using [ETHLIB DER INTEGER](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean).
 
+### Formal verification
+
+The ARM64 [fetched execution proof](../../lean/Proofs/QuicDerIntPutARM64.lean) establishes `Baseline.Equal` for Linux, Windows and macOS. The [independent replay](../../tests/verification/replay_der_int_put_scoped.sh) builds the sealed expected modules against the pinned full ETHLIB DER implementation before loading the candidate proof. It checks each exact theorem statement and allowed axioms, replays the proof with `leanchecker --fresh`, compares the model image with each linked binary, and checks 262,144 encoded values against the ETHLIB reference.
+
 ## Function `quic_der_sig_put`
 
 Writes a DER ECDSA signature.

@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Rebuild an independently sealed expected closure, then check the candidate.
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+isa=${1:?usage: replay_der_int_put_scoped.sh ISA EVIDENCE_ROOT LEAN_BIN}
+evidence=$(cd -- "${2:?missing evidence root}" && pwd)
+lean_bin=$(cd -- "${3:?missing Lean bin directory}" && pwd)
+trusted="$evidence/trusted"
+
+case "$isa" in
+  arm64)
+    suffix=ARM64
+    archive=der-int-put-expected-b9f5ca7
+    digest=e168528fcf60ae8febece8aed738232281e4063861d23db01b4b68e2c1c6d378
+    isa_oleans="$trusted/put24-arm64-f237434/oleans"
+    isa_modules=(Arm64)
+    proof_os=(linux windows macos)
+    ;;
+  *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
+esac
+
+out=$(mktemp -d "${TMPDIR:-/tmp}/der-int-put-$isa.XXXXXXXX")
+printf 'Evidence directory %s\n' "$out"
+cd "$out"
+export PATH="$lean_bin:$PATH" LEAN_PATH="$out/oleans"
+lean --version
+printf '%s  %s\n' "$digest" "$trusted/$archive/source.tar" | sha256sum -c
+tar -xf "$trusted/$archive/source.tar"
+ethlib="$trusted/der-int-put-ethlib-c8ebfed/source.tar"
+printf '%s  %s\n' 9025e628ee8728bcf727db3d8c57ac66249efbaa133107c7666196f3987cfbbe "$ethlib" | sha256sum -c
+tar -xf "$ethlib"
+mkdir oleans
+for module in "${isa_modules[@]}"; do cp -a "$isa_oleans/$module" oleans/; done
+
+build() {
+  local module=$1 source=${2:-lean/$1.lean}
+  mkdir -p "oleans/${module%/*}"
+  timeout 150 lean -M 6000 -s 131072 -o "oleans/$module.olean" "$source"
+}
+build_candidate() {
+  local module=$1
+  local source="lean/$module.lean"
+  test ! -e "$source"
+  cp "$repo/$source" "$source"
+  build "$module"
+}
+
+for module in EthLib/Base/ByteOrder EthLib/Serialization/Der; do
+  cmp "$module.lean" "$trusted/ethlib-c8ebfed/$module.lean"
+  build "$module" "$module.lean"
+done
+for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicDerIntPut Expected/QuicDerIntPutBaseline; do
+  build "$module"
+done
+build "Models/QuicDerIntPut$suffix"
+build "Expected/QuicDerIntPut${suffix}Baseline"
+find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
+
+for module in Reference Baseline ARM64Steps ARM64Memory ARM64Scan ARM64Header ARM64Copy ARM64Output ARM64Trace ARM64; do
+  build_candidate "Proofs/QuicDerIntPut$module"
+done
+sha256sum -c expected-oleans.sha256 >/dev/null
+printf 'PASS sealed expected artifacts unchanged\n'
+
+cp "$repo/tests/runner/lean/CheckScoped.lean" .
+for os in "${proof_os[@]}"; do
+  lean --run CheckScoped.lean "Proofs.QuicDerIntPut$suffix" "Expected.QuicDerIntPut${suffix}Baseline" \
+    "$suffix.quic_der_int_put.${os}_equal" "Quic.DerIntPut.$suffix.${os^}Expected" | sed -n '/^PASS/p'
+done
+leanchecker --fresh "Proofs.QuicDerIntPut$suffix"
+printf 'PASS kernel replay %s\n' "$isa"
+
+cat > Image.lean <<LEAN
+import Models.QuicDerIntPut$suffix
+
+def main (args : List String) : IO Unit := do
+  IO.FS.writeBinFile args.head! ⟨Quic.DerIntPut.$suffix.image.toArray⟩
+LEAN
+lean --run Image.lean image.bin
+images="$trusted/quic-der-int-put-images-6e472f9"
+for os in "${proof_os[@]}"; do
+  cmp image.bin "$images/$os-$isa.bin"
+  printf 'PASS linked image %s-%s\n' "$os" "$isa"
+done
+cp "$repo/tests/runner/lean/QuicDerIntPutVectors.lean" .
+lean --run QuicDerIntPutVectors.lean
+sha256sum image.bin expected-oleans.sha256
