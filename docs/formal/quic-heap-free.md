@@ -86,3 +86,12 @@ including zero, shuffled releases, mixed-size and cascading merges, full state
 and guards. The fixture is `focused-c8a3318/vectors.c` with SHA-256
 `cd3ee7f309229b45c277a162c70bd41f5a1e449969cb3bd631d63fc143ae309c`. Linux ARM64, Linux x86-64, Linux RV64 and macOS ARM64 passed. The
 macOS x86-64 and both Windows profiles were linked and statically verified.
+
+The [isolated harness](../../tests/verification/check_core_image_vectors.sh)
+ran the [same vectors](../../tests/runner/heap_free_image_vectors.c) on the
+seven sealed function bodies for build `c8a3318`. It compares each body
+with the bytes in the test executable before running the vectors on Linux,
+using native x86-64 or QEMU for ARM64 and RV64. This check covers the local
+core ABI. It does not exercise the Windows or macOS loader or system APIs.
+The SHA-256 of `integration/focused-images-1cf7c52/quic_heap_free.log` is
+`0fc604f6016c8d73014bcdd2b4d0a5fd9c0cae7fe518bf768361c58f64793dc3`.

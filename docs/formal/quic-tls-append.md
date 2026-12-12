@@ -110,3 +110,12 @@ It passed 29,829 in-contract cases and one synthetic out-of-contract
 `UINT64_MAX` incoming-length rejection on each of the seven profiles.
 The linked integration suites and two loop rounds ran on Linux ARM64,
 x86-64 and RV64 and on macOS ARM64.
+
+The [isolated harness](../../tests/verification/check_core_image_vectors.sh)
+ran the [same vectors](../../tests/runner/tls_append_image_vectors.c) on the
+seven sealed function bodies for build `e18de0f`. It compares each body
+with the bytes in the test executable before running the vectors on Linux,
+using native x86-64 or QEMU for ARM64 and RV64. This check covers the local
+core ABI. It does not exercise the Windows or macOS loader or system APIs.
+The SHA-256 of `integration/focused-images-1cf7c52/quic_tls_append.log` is
+`3b12a6c99b1765176143a9cb90a3fa244e4c37d875a9daae6d16348e93a027af`.
