@@ -1674,6 +1674,7 @@ quic_alloc_slot(table, count, stride, offset) -> status
 
 - [Lean slot allocation reference](../../lean/Reference/QuicAllocSlot.lean).
 - [ARM64 baseline equivalence](../../lean/Proofs/QuicAllocSlotARM64Baseline.lean) for Linux, macOS and Windows.
+- [x86-64 baseline equivalence](../../lean/Proofs/QuicAllocSlotX86Baseline.lean) for Linux, macOS and Windows.
 - [Linked executable and replay evidence](../formal/quic-alloc-slot.md).
 
 ### Test vectors

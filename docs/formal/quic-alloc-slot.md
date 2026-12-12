@@ -69,3 +69,23 @@ call and continuation bytes against the independent receipt. Each proof
 depends only on `propext`, `Quot.sound` and `Classical.choice`. The log
 `quic-alloc-slot-agent/replay-arm64.log` has SHA-256
 `b272275f5e5adf5ee51fd446d500d311e8bce07131d663210c6e2bc584d81756`.
+
+## x86-64 equivalence
+
+The [x86-64 baseline proof](../../lean/Proofs/QuicAllocSlotX86Baseline.lean)
+establishes `Baseline.Equal` on Linux, macOS and Windows. It fetches
+and decodes the loaded bytes, executes the decoded instructions in the x86
+model and proves the return, memory effects, status and trace. The proof
+includes the stack read and stack-pointer update on both return paths.
+
+The candidate-independent [x86-64 requirements](../../lean/Expected/QuicAllocSlotX86.lean)
+were sealed at `78b3470195feb008b2952fd2b5222731a6c3c512` in
+`trusted/alloc-slot-x86-78b3470/source.tar`, SHA-256
+`85dd58f450bd661b322f4fe4bc6fe09025a92614b7fb4389cc03330a2d36ad49`.
+
+The replay with architecture argument `x86_64` verified the exact
+statements, Lean axioms, fresh kernel checking and linked leaf, call and
+continuation bytes for all three profiles. Each proof depends only on
+`propext`, `Quot.sound` and `Classical.choice`. The log
+`quic-alloc-slot-agent/replay-x86.log` has SHA-256
+`1200a1ae4c995aed13163a30675d9e77fce77018792c8b18159ecb274c224085`.
