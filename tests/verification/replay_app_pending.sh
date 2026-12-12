@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Replay the sealed requirements, portable model and fetched ARM64 return paths.
+# Replay the sealed requirements, portable model and fetched ARM64 entry and return paths.
 # Usage: replay_app_pending.sh FV_ROOT LEAN_BIN_DIRECTORY
 set -euo pipefail
 root=$(cd "$1" && pwd)
@@ -19,8 +19,10 @@ for module in Reference/QuicAppPending Expected/QuicAppPending; do
   lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
 done
 cd "$candidate/lean"
-for module in Models/QuicAppPending Models/QuicAppPendingLinked Proofs/QuicAppPending   Proofs/QuicAppPendingARM64Exit; do
+for module in Models/QuicAppPending Models/QuicAppPendingLinked Proofs/QuicAppPending \
+  Proofs/QuicAppPendingARM64Exit Proofs/QuicAppPendingARM64Execution; do
   lean -DwarningAsError=true -o "$work/oleans/$module.olean" "$module.lean"
 done
 leanchecker --fresh Proofs.QuicAppPending
 leanchecker --fresh Proofs.QuicAppPendingARM64Exit
+leanchecker --fresh Proofs.QuicAppPendingARM64Execution
