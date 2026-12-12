@@ -76,6 +76,36 @@ theorem append {base integer es fs s u t}
   | stop => exact b
   | next live loaded _ ih => exact .next live loaded (ih b)
 
+theorem observe_pc (inst : Instr) (s : State) : (observe inst s).pc = s.pc := by
+  unfold observe
+  split <;> try rfl
+  unfold Quic.DerIntPut.ARM64.observe
+  split <;> rfl
+
+theorem unique {base integer es fs s t u target}
+    (left : Executes base integer es s t) (right : Executes base integer fs s u)
+    (returned : t.pc = target) (returned' : u.pc = target)
+    (first : ∀ e ∈ es, e.pc ≠ target) (first' : ∀ e ∈ fs, e.pc ≠ target) :
+    es = fs ∧ t = u := by
+  induction left generalizing fs u with
+  | stop =>
+    cases right with
+    | stop => exact ⟨rfl, rfl⟩
+    | @next _ state _ _ instruction _ _ _ =>
+      exfalso
+      apply first' _ (List.mem_cons_self)
+      simpa only [observe_pc] using returned
+  | @next _ state _ _ instruction live loaded tail ih =>
+    cases right with
+    | stop => exact (first (observe instruction state) (by simp) ((observe_pc _ _).trans returned')).elim
+    | next _ loaded' tail' =>
+      injection Option.some.inj (loaded.symm.trans loaded') with hTag hInstr
+      cases hTag
+      cases hInstr
+      obtain ⟨rfl, rfl⟩ := ih tail' returned returned' (fun e he => first e (by simp [he]))
+        (fun e he => first' e (by simp [he]))
+      exact ⟨rfl, rfl⟩
+
 private def pairAccess (i : Option Instr) : Bool :=
   match i with
   | some (.stp .W64 _ _ _) | some (.ldp .W64 _ _ _ _) => true

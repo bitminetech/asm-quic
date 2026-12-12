@@ -143,4 +143,94 @@ theorem secondCall {os : OS} {l a b : Load os.profile} {s u t : State}
   rw [linked.secondEntry] at exec
   exact ⟨z, mid, loaded, k, callee, exec, calleeLive, memory, memoryEq, frameEq⟩
 
+theorem secondKeptWord {os : OS} {l b : Load os.profile} {s t v z : State}
+    (entry : Loaded os l s) (second : SecondCall os l b s t v z)
+    (i : Nat) (bound : i + 8 ≤ 48) :
+    let p := key (os := os) l s
+    let addr := address (p.stackBase os.profile) i
+    z.mem.read64 addr = t.mem.read64 addr := by
+  dsimp only
+  let p := key (os := os) l s
+  let frame := p.stackBase os.profile
+  let q := integerKey os.profile p true 60
+  have valid : (region frame 64).Valid := by cases os <;> exact entry.geometry.stackValid
+  have dstBound : p.r.bytes ≤ 35 := (scalar_size (Quic.DerIntPut.length_slice _ _ 32)).2.2
+  obtain ⟨_, dstInside⟩ := integerDestinationFits entry.geometry dstBound true 60
+  have countEq : q.written = address frame 48 := by cases os <;> rfl
+  rw [← second.middleMem]
+  apply second.calleeMem.readWord
+  intro j hj h
+  rw [address_add] at h
+  have ij : i + j < 64 := by omega
+  rcases h with h | h
+  · have inStack : (p.stack os.profile).Contains (address frame (i+j)) := by
+      cases os <;> exact contains_address valid ij
+    exact entry.geometry.outputDisjoint.2.1 _ (dstInside _ h) inStack
+  · have nat := address_nat valid ij
+    have pos := address_nat valid (show 48 < 64 by decide)
+    change (region q.written 8).Contains (address frame (i+j)) at h
+    rw [countEq] at h
+    change (address frame 48).toNat ≤ (address frame (i+j)).toNat ∧ _ at h
+    rw [pos, nat] at h
+    omega
+
+theorem secondSaved {os : OS} {l a b : Load os.profile} {s u t v z : State}
+    (entry : Loaded os l s) (first : FirstCall os l a s u t) (second : SecondCall os l b s t v z) :
+    let p := key (os := os) l s
+    SavedStack (p.stackBase os.profile) p.src p.dst p.written s z.mem := by
+  have previous := firstSaved entry first
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · have keep := secondKeptWord entry second 0 (by decide)
+    dsimp only at keep
+    rw [Quic.DerIntPut.address_zero] at keep
+    exact keep.trans previous.fp
+  · exact (secondKeptWord entry second 8 (by decide)).trans previous.lr
+  · exact (secondKeptWord entry second 16 (by decide)).trans previous.source
+  · exact (secondKeptWord entry second 24 (by decide)).trans previous.destination
+  · exact (secondKeptWord entry second 32 (by decide)).trans previous.count
+
+theorem twoCallMemory {os : OS} {l a b : Load os.profile} {s u t v z : State}
+    (entry : Loaded os l s) (first : FirstCall os l a s u t) (second : SecondCall os l b s t v z) :
+    MemFrame (CallWritable os (key (os := os) l s)) s.mem z.mem := by
+  let p := key (os := os) l s
+  have bound : p.r.bytes ≤ 35 := (scalar_size (Quic.DerIntPut.length_slice _ _ 32)).2.2
+  have firstFrame := widenCall entry.geometry bound false 28 first.calleeMem
+  have secondFrame := widenCall entry.geometry bound true 60 second.calleeMem
+  have framed : MemFrame (CallWritable os p) u.mem z.mem := by
+    rw [second.middleMem] at secondFrame
+    exact firstFrame.trans secondFrame
+  exact (first.prologueMem.weaken (fun _ h => Or.inr h)).trans framed
+
+theorem secondCount {os : OS} {l a b : Load os.profile} {s u t v z : State}
+    (entry : Loaded os l s) (first : FirstCall os l a s u t) (second : SecondCall os l b s t v z) :
+    let p := key (os := os) l s
+    z.mem.read64 (address (p.stackBase os.profile) 48) = BitVec.ofNat 64 p.s.bytes := by
+  dsimp only
+  let p := key (os := os) l s
+  let q := integerKey os.profile p true 60
+  have nv := first.prologueMem.weaken (after := CallWritable os p) (fun _ h => .inr h)
+  have bound : p.r.bytes ≤ 35 := (scalar_size (Quic.DerIntPut.length_slice _ _ 32)).2.2
+  have memory := nv.trans (widenCall entry.geometry bound false 28 first.calleeMem)
+  have run := second.calleeRun
+  rw [← second.sameKey] at run
+  have result := (Quic.DerIntPut.ARM64.output os b v z _ second.loaded run).2.1
+  have sizeEq := (scalar_size (Quic.DerIntPut.length_slice s.mem.read8 (address p.src 32) 32)).1
+  have sameSource : slice v.mem.read8 q.src 32 = slice s.mem.read8 (address p.src 32) 32 := by
+    change slice v.mem.read8 (address p.src 32) 32 = _
+    rw [second.middleMem]
+    apply Quic.DerIntPut.slice_ext
+    intro i hi
+    apply memory.outside
+    rw [address_add]
+    intro owns
+    have src : p.source.Contains (address p.src (32+i)) :=
+      contains_address entry.geometry.valuesValid.1 (by omega)
+    exact owns.elim (fun h => (geometryValueSources entry.geometry).1 _ h src)
+      (fun h => (geometryValueSources entry.geometry).2.2 _ (stackWritableInside h) src)
+  change z.mem.read64 (Quic.DerIntPut.ARM64.key (os := os) b v).written =
+    BitVec.ofNat 64 (Quic.DerIntPut.reference
+      (slice v.mem.read8 (Quic.DerIntPut.ARM64.key (os := os) b v).src 32)).length at result
+  rw [second.sameKey, sameSource, sizeEq] at result
+  cases os <;> exact result
+
 end Quic.DerSigPut.ARM64
