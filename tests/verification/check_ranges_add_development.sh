@@ -18,8 +18,8 @@ case "$isa" in
     cache=put24-arm64-f237434
     profiles=(linux windows macos)
     target_modules=()
-    proofs=(QuicRangesAddARM64Fetch)
-    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack)
+    proofs=(QuicRangesAddARM64Bytes QuicRangesAddARM64Fetch)
+    audit=(ARM64.words_decode ARM64.fetched_ordinary ARM64.exit_success ARM64.exit_invalid ARM64.exit_no_room ARM64.unsupported_capacity_return ARM64.scan_skip ARM64.scan_exhausted ARM64.scan_candidate ARM64.scan_skip_prefix ARM64.test_candidate ARM64.reject_full_ack ARM64.readWord_machine ARM64.requestAt_machine ARM64.entryAt_machine ARM64.count_machine ARM64.active_machine)
     ;;
   x86_64)
     suffix=X86_64
@@ -27,8 +27,8 @@ case "$isa" in
     cache=put24-x86-3a1ce9d
     profiles=(linux windows macos)
     target_modules=()
-    proofs=(QuicRangesAddX86Fetch)
-    audit=(X86_64.image_decodes X86_64.fetched_return X86_64.fetched_rejection X86_64.unsupported_capacity_return)
+    proofs=(QuicRangesAddX86Bytes QuicRangesAddX86Fetch)
+    audit=(X86_64.image_decodes X86_64.fetched_return X86_64.fetched_rejection X86_64.unsupported_capacity_return X86_64.readWord_machine X86_64.requestAt_machine X86_64.entryAt_machine X86_64.count_machine X86_64.active_machine)
     ;;
   riscv64)
     suffix=RISCV64
@@ -133,7 +133,7 @@ assert seen == {(profile, item["site"]) for profile, leaf in linked.items() for 
 print("PASS all 21 recorded caller edges and continuations")
 PYTHON
 
-checked=(QuicRangesAddReference QuicRangesAddOrder QuicRangesAddDeterministic "${proofs[@]}")
+checked=(QuicRangesAddByteOrder QuicRangesAddReference QuicRangesAddOrder QuicRangesAddDeterministic "${proofs[@]}")
 for module in "${checked[@]}"; do
   cp "$repo/lean/Proofs/$module.lean" "Proofs/$module.lean"
   lean --trust=0 -s 262144 -o "$work/oleans/Proofs/$module.olean" "Proofs/$module.lean"
@@ -145,7 +145,7 @@ done
   printf 'import Proofs.%s\n' "${checked[@]}"
   printf '#print axioms Quic.RangesAdd.%s\n' plan_sound reference_rollback reference_frame \
     exactSplice_ordered lossSplice_ordered plan_approved_ordered \
-    Registered.prefix_of_complete Registered.complete_unique "${audit[@]}"
+    Registered.prefix_of_complete Registered.complete_unique littleEndian64 "${audit[@]}"
 } > Audit.lean
 lean --trust=0 -s 262144 -o "$work/oleans/Audit.olean" Audit.lean | tee "$work/axioms.txt"
 python3 - "$work/axioms.txt" <<'PYTHON'
