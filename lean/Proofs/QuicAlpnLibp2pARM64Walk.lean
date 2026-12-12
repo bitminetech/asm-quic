@@ -277,7 +277,15 @@ theorem rejectRun (p : Public) (s : State) (pc : s.pc = site p.entry 46)
 private theorem compare32NE (a b : BitVec 32) :
     ConditionHolds .NE (compare32 a b) = decide (a ≠ b) := by
   unfold ConditionHolds compare32 AddWithCarry32
-  bv_decide
+  simp [BitVec.truncate, BitVec.zeroExtend, BitVec.setWidth_add, BitVec.setWidth_setWidth_of_le,
+    BitVec.add_comm, BitVec.add_assoc, ← BitVec.neg_eq_not_add, ← BitVec.sub_eq_add_neg]
+  have norm : 1#32 + (a + ~~~b) = a - b := by
+    rw [BitVec.sub_eq_add_neg, BitVec.neg_eq_not_add]
+    bv_omega
+  rw [norm]
+  apply Bool.eq_iff_iff.mpr
+  simp
+  bv_omega
 
 theorem slice_drop (read : Address → BitVec 8) (base : Address) (n k : Nat) :
     (slice read base n).drop k = slice read (address base k) (n-k) := by
@@ -325,7 +333,7 @@ theorem loadCompare (p : Public) (s : State) (off n i : Nat) (acc : Bool)
   have ap (j : Nat) : address (address p.span off) j = address p.span (off+j) :=
     address_add p.span off j
   have reg32 (w : BitVec 8) : ((w.zeroExtend 64).setWidth 32) = w.zeroExtend 32 := by
-    bv_decide
+    simp [BitVec.zeroExtend, BitVec.setWidth_setWidth_of_le]
   have byteEq (w : BitVec 8) (b : UInt8) : (w.setWidth 32 = b.toBitVec.setWidth 32) ↔
       UInt8.ofBitVec w = b := by
     rw [← UInt8.toBitVec_inj]

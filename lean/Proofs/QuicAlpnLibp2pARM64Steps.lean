@@ -204,6 +204,9 @@ theorem evalScalar (base : Address) (s : State) (i : Fin words.length)
   all_goals try congr 1
   all_goals try unfold evalBitfield
   all_goals try (rw [← BitVec.add_assoc]; rfl)
-  all_goals bv_decide
+  all_goals simp [BitVec.truncate, BitVec.zeroExtend, BitVec.setWidth_add,
+    BitVec.setWidth_setWidth_of_le, BitVec.neg_eq_not_add, BitVec.add_comm,
+    BitVec.add_assoc]
+  all_goals bv_omega
 
 end Quic.AlpnLibp2p.ARM64
