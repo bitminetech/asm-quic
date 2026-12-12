@@ -257,6 +257,21 @@ quic_conn_find(dcid, n, node, offset) -> status
 - [Machine-code vectors](../../tests/verification/quic_conn_find_vectors.c) and [Lean vectors](../../tests/runner/lean/QuicConnFindVectors.lean) use the pinned node layout and checked slot conditions.
 - The vectors cover every 16-bit slot index, single-byte mismatches, every wire alignment modulo eight, unused and done slots, and non-eight lengths including the maximum u64.
 
+### Proof obligation
+
+The registered `equal` statements cover functional results, return state,
+bounded execution, the memory footprint and the declared trace for each
+linked profile. The trace may disclose the argument addresses, wire length,
+decoded index, table bounds, and the selected slot's in-use, ID-match and
+done checks. Callers allow those disclosures when preparing the inputs,
+invoking the lookup and using its result.
+
+- x86-64 on Linux, macOS and Windows. [Expected statements](../../lean/Expected/QuicConnFindX86.lean)
+- ARM64 on Linux, macOS and Windows. [Expected statements](../../lean/Expected/QuicConnFindARM64.lean)
+- RV64GC on Linux. [Expected statement](../../lean/Expected/QuicConnFindRV.lean)
+
+[Linked development evidence](../formal/quic-conn-find.md)
+
 ## Function `quic_conn_find_odcid`
 
 Finds a server connection by the first ID of its client.
