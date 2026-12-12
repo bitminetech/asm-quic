@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [ "$#" -ne 3 ]; then
-  echo 'usage: replay_on_vn.sh TRUSTED_ROOT LEAN_BIN_DIR {arm64|x86_64}' >&2
+  echo 'usage: replay_on_vn.sh TRUSTED_ROOT LEAN_BIN_DIR {arm64|x86_64|riscv64}' >&2
   exit 2
 fi
 
@@ -15,6 +15,10 @@ trap 'rm -rf "$replay"' EXIT
 export PATH="$lean_bin:$PATH"
 lean --version | grep -F 'version 4.29.1'
 isa=$3
+expected_support=()
+candidate_support=()
+profiles=(linux:Linux macos:Macos windows:Windows)
+machine_arg=' .linux'
 case "$isa" in
   arm64)
     model="$trusted/put24-arm64-f237434/oleans"
@@ -30,18 +34,37 @@ case "$isa" in
     module_suffix=X86
     namespace_suffix=X86_64
     ;;
+  riscv64)
+    model="$trusted/put24-riscv64-4d891dd/oleans"
+    seal=on-vn-riscv64-9a73ef3
+    seal_sha=e5175916093917a0cdc2d36e7b7955397770c14d43301bd8a8914aeb1d077681
+    module_suffix=RISCV64
+    namespace_suffix=RISCV64
+    profiles=(linux:Linux)
+    machine_arg=
+    expected_support=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM)
+    candidate_support=(
+      Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM Proofs/RISCV64WordRAM
+      Proofs/QuicOnVNRISCV64Decode Proofs/QuicOnVNRISCV64 Proofs/QuicOnVNRISCV64Scan
+      Proofs/QuicOnVNRISCV64Setup Proofs/QuicOnVNRISCV64Run
+    )
+    ;;
   *)
     printf 'invalid ISA: %s\n' "$isa" >&2
     exit 2
     ;;
 esac
 proof=QuicOnVN$module_suffix
+provider=$proof
+if [ "$isa" = riscv64 ]; then
+  provider=${proof}Equal
+fi
 namespace=Quic.OnVN.$namespace_suffix
 expected="$replay/expected"
 eth="$replay/eth"
 candidate="$replay/candidate"
 mkdir -p "$replay"/{expected-source,eth-source,candidate-source} \
-  "$expected"/{Expected,Proofs,Reference} "$candidate/Proofs" "$eth"
+  "$expected"/{Expected,Models,Proofs,Reference} "$candidate/Proofs" "$eth"
 
 check_archive() {
   printf '%s  %s\n' "$1" "$trusted/$2/source.tar" | shasum -a 256 -c
@@ -64,39 +87,43 @@ done
 
 cd "$replay/expected-source/lean"
 export LEAN_PATH="$expected:$eth:$model"
-for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicOnVN Expected/QuicOnVNContract "Expected/$proof"; do
+for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicOnVN Expected/QuicOnVNContract "${expected_support[@]}" "Expected/$proof"; do
   lean -o "$expected/$module.olean" "$module.lean"
 done
 
 cd "$replay/candidate-source"
 mkdir Proofs
-for module in Proofs/QuicOnVNReference "Proofs/$proof"; do
+for module in Proofs/QuicOnVNReference "${candidate_support[@]}" "Proofs/$provider"; do
   cp "$repo/lean/$module.lean" "$module.lean"
 done
 ln -s "$expected/Proofs/Baseline.olean" "$candidate/Proofs/Baseline.olean"
 export LEAN_PATH="$candidate:$LEAN_PATH"
-for module in Proofs/QuicOnVNReference "Proofs/$proof"; do
+for module in Proofs/QuicOnVNReference "${candidate_support[@]}" "Proofs/$provider"; do
   lean -o "$candidate/$module.olean" "$module.lean"
 done
-for pair in linux:Linux macos:Macos windows:Windows; do
+for pair in "${profiles[@]}"; do
   lean --run "$repo/tests/runner/lean/CheckScoped.lean" \
-    "Proofs.$proof" "Expected.$proof" \
+    "Proofs.$provider" "Expected.$proof" \
     "$namespace.${pair%:*}_equal" "$namespace.${pair#*:}Equal" \
     | sed -n '1p'
 done
 lean --run "$repo/tests/runner/lean/QuicOnVNVectors.lean"
-leanchecker --fresh "Proofs.$proof"
-echo "PASS fresh kernel replay of Proofs.$proof"
+leanchecker --fresh "Proofs.$provider"
+echo "PASS fresh kernel replay of Proofs.$provider"
 
 cat > Image.lean <<LEAN
 import Expected.$proof
 
 def main : IO Unit :=
-  IO.FS.writeBinFile "image.bin" (ByteArray.mk ($namespace.machine .linux).image.toArray)
+  IO.FS.writeBinFile "image.bin" (ByteArray.mk ($namespace.machine$machine_arg).image.toArray)
 LEAN
 lean --run Image.lean
-for platform in linux macos windows; do
-  profile=$platform-$isa
-  cmp image.bin "$trusted/quic-on-vn-images-c941c4b/$profile.bin"
+for pair in "${profiles[@]}"; do
+  profile=${pair%:*}-$isa
+  linked_image=$profile
+  if [ "$isa" = riscv64 ]; then
+    linked_image=$profile-fetch
+  fi
+  cmp image.bin "$trusted/quic-on-vn-images-c941c4b/$linked_image.bin"
   echo "PASS exact linked bytes $profile"
 done

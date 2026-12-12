@@ -204,17 +204,18 @@ structure Cursor (l : Load .linuxRV) (s : State) (i : Nat) where
 def Cursor.state {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i) : State :=
   {s with cpu := c.cpu}
 
-def Prefix {l : Load .linuxRV} {s : State} {i j : Nat} (c : Cursor l s i)
-    (d : Cursor l s j) (events : List Observation) : Prop :=
-  ∀ {rest out}, Steps l.actualEntry (returnAddress l) d.state rest out →
+structure Prefix {l : Load .linuxRV} {s : State} {i j : Nat} (c : Cursor l s i)
+    (d : Cursor l s j) (events : List Observation) : Prop where
+  steps : ∀ {rest out}, Steps l.actualEntry (returnAddress l) d.state rest out →
     Steps l.actualEntry (returnAddress l) c.state (events ++ rest) out
 
 theorem Prefix.trans {l : Load .linuxRV} {s : State} {i j k : Nat}
     {a : Cursor l s i} {b : Cursor l s j} {c : Cursor l s k} {xs ys : List Observation}
     (ab : Prefix a b xs) (bc : Prefix b c ys) : Prefix a c (xs ++ ys) := by
+  constructor
   intro rest out h
   rw [List.append_assoc]
-  exact ab (bc h)
+  exact ab.steps (bc.steps h)
 
 def Cursor.stage {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (n : Nat) : RAMMachine := put c.cpu .nextPC (atOffset l.actualEntry (i+n))
@@ -245,6 +246,7 @@ theorem Cursor.step {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
   rw [← sumOffset] at execution
   obtain ⟨raw, fetched, retired⟩ :=
     siteRetires entry c.frame i hi c.pc n ins decoded execution next expanded
+  constructor
   intro _ _ remaining
   exact Steps.step (s := c.state) (live := (c.advance j after h framed).cpu) hi c.pc (siteAway entry i hi) fetched retired remaining
 
