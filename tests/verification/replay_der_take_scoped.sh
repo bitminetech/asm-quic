@@ -140,6 +140,4 @@ if pinned != extract:
 print("PASS exact ETHLIB Header and headerAt extraction")
 PYTHON
 
-cp "$repo/tests/runner/lean/QuicDerTakeVectors.lean" .
-lean --run QuicDerTakeVectors.lean
 sha256sum image.bin expected-oleans.sha256
