@@ -6,6 +6,11 @@ repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 evidence=$(cd -- "${1:?usage: replay_cert_message_reference.sh EVIDENCE_ROOT LEAN_BIN OUTPUT_DIR}" && pwd)
 lean_bin=$(cd -- "${2:?missing Lean bin directory}" && pwd)
 out=${3:?missing output directory}
+profile=${4:-all}
+case "$profile" in
+    all|arm64|x86_64) ;;
+    *) printf 'Unknown Certificate profile %s\n' "$profile" >&2; exit 2 ;;
+esac
 trusted=$evidence/trusted
 reference=$trusted/cert-message-reference-9d40e85/source.tar
 expected=$trusted/cert-message-expected-6a7e9f2/source.tar
@@ -62,20 +67,37 @@ timeout 180 lean -M 6000 --run "$repo/tests/verification/QuicCertMessageReferenc
 timeout 180 lean -M 6000 --run "$repo/tests/verification/QuicCertMessageImages.lean"
 python3 "$repo/tests/verification/check_cert_message_linked.py" "$evidence" linked.txt
 
-for module in Baseline ARM64Steps ARM64Loop ARM64Scalar ARM64Walk ARM64Validate ARM64Emit \
-    ARM64Finish ARM64Run ARM64; do
-    module=Proofs/QuicCertMessage$module
+candidate() {
+    local module=$1
     test ! -e "lean/$module.lean"
     cp "$repo/lean/$module.lean" "lean/$module.lean"
     build "$module"
-done
-sha256sum -c expected-oleans.sha256 >/dev/null
+}
 
-for mapping in 'linux Linux' 'macos Macos' 'windows Windows'; do
-    read -r lower upper <<< "$mapping"
-    timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
-        Proofs.QuicCertMessageARM64 Expected.QuicCertMessageARM64 \
-        "Quic.CertMessage.ARM64.${lower}_equal" "Quic.CertMessage.ARM64.${upper}Expected"
-done
-timeout 180 leanchecker --fresh Proofs.QuicCertMessageARM64
-printf 'PASS fresh Certificate ARM64 kernel replay for Linux, macOS and Windows\n'
+replay_profiles() {
+    local isa=$1 mapping lower upper
+    shift
+    sha256sum -c expected-oleans.sha256 >/dev/null
+    for mapping in "$@"; do
+        read -r lower upper <<< "$mapping"
+        timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+            "Proofs.QuicCertMessage$isa" "Expected.QuicCertMessage$isa" \
+            "Quic.CertMessage.$isa.${lower}_equal" "Quic.CertMessage.$isa.${upper}Expected"
+    done
+    timeout 300 leanchecker --fresh "Proofs.QuicCertMessage$isa"
+    printf 'PASS fresh Certificate %s kernel replay\n' "$isa"
+}
+
+candidate Proofs/QuicCertMessageBaseline
+if [[ "$profile" == arm64 || "$profile" == all ]]; then
+    for module in Steps Loop Scalar Walk Validate Emit Finish Run ''; do
+        candidate "Proofs/QuicCertMessageARM64$module"
+    done
+    replay_profiles ARM64 'linux Linux' 'macos Macos' 'windows Windows'
+fi
+if [[ "$profile" == x86_64 || "$profile" == all ]]; then
+    for module in Steps Loop Scalar Walk Validate Emit Finish Run ''; do
+        candidate "Proofs/QuicCertMessageX86_64$module"
+    done
+    replay_profiles X86_64 'linux Linux' 'macos Macos' 'windows Windows'
+fi

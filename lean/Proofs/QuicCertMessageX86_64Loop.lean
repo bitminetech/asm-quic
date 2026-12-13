@@ -36,6 +36,7 @@ structure CopyResult (base : Address) (n : Nat) (s t : State) : Prop where
   live : t.cpu.ms = none
   transcript : t.cpu.regs.rcx = s.cpu.regs.rcx
   total : t.cpu.regs.r10 = s.cpu.regs.r10
+  destinationEnd : t.cpu.regs.rdx = atOffset s.cpu.regs.rdx n
   core : CoreFrame s.cpu t.cpu
   stack : t.cpu.regs.rsp = s.cpu.regs.rsp
   metadata : {t with cpu := s.cpu} = s
@@ -53,7 +54,7 @@ theorem copyLoop (branchCanonical : canonical (atOffset base 131) = true) (away 
   induction n generalizing s with
   | zero =>
     refine ⟨s, .atEnd _, ?_⟩
-    exact ⟨by simpa using h.pc, h.image, h.live, rfl, rfl, .refl _, rfl, rfl,
+    exact ⟨by simpa using h.pc, h.image, h.live, rfl, rfl, by simp [atOffset], .refl _, rfl, rfl,
       fun i hi => (Nat.not_lt_zero _ hi).elim, fun _ _ => rfl⟩
   | succ n ih =>
     let u : State := {s with cpu := afterByte base s.cpu}
@@ -102,7 +103,7 @@ theorem copyLoop (branchCanonical : canonical (atOffset base 131) = true) (away 
     have trace' := Segment.join step trace
     rw [source, dest] at trace'
     refine ⟨t, trace', facts.pc, facts.image, facts.live, facts.transcript.trans reg₀,
-      facts.total.trans reg₆, (byteFrame base s.cpu).trans facts.core, facts.stack, ?_, ?_, ?_⟩
+      facts.total.trans reg₆, by rw [facts.destinationEnd, dest, nextIndex], (byteFrame base s.cpu).trans facts.core, facts.stack, ?_, ?_, ?_⟩
     · exact congrArg (fun v : State => {v with cpu := s.cpu}) facts.metadata
     · intro i hi
       cases i with
