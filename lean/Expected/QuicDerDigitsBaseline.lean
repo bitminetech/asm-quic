@@ -6,13 +6,22 @@ open Quic.Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a370
-  | .windowsX86 => 0x140015b40
-  | .macosX86 => 0x10000b670
-  | .linuxArm => 0x24a800
-  | .windowsArm => 0x1400143e0
-  | .macosArm => 0x10000b130
-  | .linuxRV => 0x50690
+  | .linuxX86 => 0x239d60
+  | .windowsX86 => 0x140015bb0
+  | .macosX86 => 0x10000b6e0
+  | .linuxArm => 0x24a270
+  | .windowsArm => 0x1400143d0
+  | .macosArm => 0x10000b120
+  | .linuxRV => 0x4ff30
+
+def linkedCalls : Profile → List Address
+  | .linuxX86 => [0x239df6, 0x239e4a, 0x239e99, 0x239ed8, 0x239f17, 0x239f5a, 0x239f9a]
+  | .windowsX86 => [0x140015c46, 0x140015c9a, 0x140015ce9, 0x140015d28, 0x140015d67, 0x140015daa, 0x140015dea]
+  | .macosX86 => [0x10000b776, 0x10000b7ca, 0x10000b819, 0x10000b858, 0x10000b897, 0x10000b8da, 0x10000b91a]
+  | .linuxArm => [0x24a32c, 0x24a384, 0x24a3d0, 0x24a410, 0x24a450, 0x24a490, 0x24a4d0]
+  | .windowsArm => [0x14001448c, 0x1400144e4, 0x140014530, 0x140014570, 0x1400145b0, 0x1400145f0, 0x140014630]
+  | .macosArm => [0x10000b1dc, 0x10000b234, 0x10000b280, 0x10000b2c0, 0x10000b300, 0x10000b340, 0x10000b380]
+  | .linuxRV => [0x4ffc8, 0x50008, 0x50042, 0x50072, 0x500a2, 0x500d6, 0x5010c]
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 54
@@ -43,6 +52,7 @@ structure EntryGeometry (profile : Profile) (p : Public) : Prop where
   outputValid : (region p.output 8).Valid
   stackValid : (region p.stack profile.stack).Valid
   codeValid : (region p.entry (imageExtent profile)).Valid
+  spanAligned : p.span.toNat % 8 = 0
   countAligned : p.countPointer.toNat % 8 = 0
   outputAligned : p.output.toNat % 8 = 0
   separatedSpan : (region p.output 8).Disjoint (region p.span p.bytes.length)
@@ -51,6 +61,14 @@ structure EntryGeometry (profile : Profile) (p : Public) : Prop where
   separatedImage : (region p.output 8).Disjoint (region p.entry (imageExtent profile))
   separatedReturn : (region p.output 8).Disjoint
     (region p.returnPC (if profile.stack = 8 then 1 else 4))
+
+/-- Caller-supplied extent and grants for the complete readable span.
+The count bounds the reads within this existing borrow. -/
+def SpanBorrow (p : Public) (readable : Address → Prop) : Prop :=
+  ∃ accessible : Nat, p.bytes.length ≤ accessible ∧
+    (region p.span accessible).Valid ∧
+    (region p.output 8).Disjoint (region p.span accessible) ∧
+    ∀ j < accessible, readable (address p.span j)
 
 structure Access where
   pc : Address

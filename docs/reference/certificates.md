@@ -348,8 +348,8 @@ quic_der_digits(p, n, number) -> status
 
 ### Caller must
 
-- Establish the readable extent of `p` independently and encode it in the readable length word. The raw byte span may start at an unaligned address.
-- Align the length and result words to eight bytes. Keep the writable result word separate from inputs, code, the return continuation and callee stack.
+- Establish the readable extent of `p` independently of the length word. Set the length to the number of bytes to parse within that extent.
+- Align the span base, length word and result word to eight bytes. Keep the writable result word separate from inputs, code, the return continuation and callee stack.
 
 ### Function does
 
@@ -413,7 +413,8 @@ quic_der_time(tag, p, n) -> time
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack is 96 bytes on x86-64 (including the return address), 128 bytes on ARM64 and 144 bytes on RV64GC. Including the decimal parser call, the maximum is 104 bytes on x86-64, 128 bytes on ARM64 and 144 bytes on RV64GC.
+- Stages each two- or four-byte field in an aligned local buffer before calling the decimal parser. The wire cursor may have any byte alignment.
 
 ### ABI
 

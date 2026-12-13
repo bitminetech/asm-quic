@@ -20,7 +20,9 @@ def key {os : OS} (l : Load os.profile) (s : Cpu) : Public :=
 
 structure Loaded (os : OS) (l : Load os.profile) (s : Cpu) : Prop where
   identity : l.linkedEntry = linkedEntry os.profile
+  callSite : l.linkedCall ∈ linkedCalls os.profile
   geometry : EntryGeometry os.profile (key (os := os) l s)
+  spanBorrow : SpanBorrow (key (os := os) l s) (fun a => X86.canonical a = true)
   pc : s.rip = l.actualEntry
   live : s.ms = none
   image : HasImage l.actualEntry s.mem

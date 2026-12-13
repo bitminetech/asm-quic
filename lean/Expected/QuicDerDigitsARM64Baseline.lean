@@ -23,13 +23,13 @@ def key {os : OS} (l : Load os.profile) (s : State) : Public :=
 
 structure Loaded (os : OS) (l : Load os.profile) (s : State) : Prop where
   identity : l.linkedEntry = linkedEntry os.profile
+  callSite : l.linkedCall ∈ linkedCalls os.profile
   geometry : EntryGeometry os.profile (key (os := os) l s)
   pc : s.pc = l.actualEntry
   live : s.status = .Running
   image : HasImage l.actualEntry s.mem
   countReadable : s.mem.canRead (count s) 8 = true
-  spanReadable : ∀ j, j < (s.mem.read64 (count s)).toNat →
-    s.mem.canRead (address (input s) j) 1 = true
+  spanBorrow : SpanBorrow (key (os := os) l s) (fun a => s.mem.canRead a 1 = true)
   outputWritable : s.mem.canWrite (output s) 8 = true
   stackAligned : s.sp.toNat % 16 = 0
   link : s.readReg64 .lr = callReturn l

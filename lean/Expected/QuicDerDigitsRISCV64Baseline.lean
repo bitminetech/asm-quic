@@ -37,12 +37,13 @@ def Scope (l : Load .linuxRV) (s : Guest) (a : Address) (w : Nat)
   kind = .Load .Data ∧ (a = s.countPointer ∧ w = 8 ∨
     ∃ j < s.count, a = address s.span j ∧ w = 1)
 
-structure ReadGrant (mapping : LinuxMapping) (s : RAMMachine) (a : Address) (w : Nat) : Prop where
+structure ReadGrant (g : Guest) (s : RAMMachine) (a : Address) (w : Nat) : Prop where
   unmasked : (transform_effective_address (.Virtaddr a) (.Load .Data)).run s = .ok (.Virtaddr a) s
-  granted : OrdinaryRead mapping s a w (.Load .Data)
+  granted : OrdinaryRead g.mapping s a w (.Load .Data)
 
 structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   identity : l.linkedEntry = linkedEntry .linuxRV
+  callSite : l.linkedCall ∈ linkedCalls .linuxRV
   geometry : EntryGeometry .linuxRV (key l s)
   atPC : s.machine.regs.get? .PC = some l.actualEntry
   atLink : s.machine.regs.get? .x1 = some (callReturn l)
@@ -63,8 +64,8 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   returnOutside : ¬ (region l.actualEntry 44).Contains (callReturn l)
   fetch : ∀ j ∈ sites, InitialFetchGranules s.mapping s.machine (address l.actualEntry j)
     (halfword j) (halfword (j + 2))
-  countRead : ReadGrant s.mapping s.machine s.countPointer 8
-  spanRead : ∀ j < s.count, ReadGrant s.mapping s.machine (address s.span j) 1
+  countRead : ReadGrant s s.machine s.countPointer 8
+  spanBorrow : SpanBorrow (key l s) (fun a => ReadGrant s s.machine a 1)
   store : OrdinaryWordWrite s.machine s.output (s.physicalAt s.output)
   stableRead : StableOrdinaryRAM s.mapping s.footprint (Scope l s)
   stableWrite : StableWordRAM s.footprint
