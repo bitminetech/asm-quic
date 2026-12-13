@@ -26,7 +26,7 @@ def removeCall (l : Load .linuxRV) (g : Guest) (i : Nat) : Call :=
 
 theorem enterRemove {l : Load .linuxRV} {g : Guest} (loaded : Loaded l g)
     {i : Nat} {s : RAMMachine} (head : RemoveCallHead l g i s) (bound : i ≤ 12) :
-    ∃ t, Fragment l g s [event (addr l.actualEntry 122) 4] [removeCall l g i] t ∧ RemoveEntry l g i t := by
+    ∃ t, Fragment l g s [event (addr l.actualEntry 122) 4] [removeCall l g i] t ∧ RemoveEntry l g i t ∧ bytesAt g t = bytesAt g s := by
   let pc := addr l.actualEntry 122
   let target := Linked.removeEntry l
   let t := afterLinked s pc target 4
@@ -65,6 +65,6 @@ theorem enterRemove {l : Load .linuxRV} {g : Guest} (loaded : Loaded l g)
     rfl
   change Fragment l g s [event pc 4] (callsAt l g (.JAL (198,.Regidx 1)) (event pc 4) t) t at step
   rw [witnessed] at step
-  exact ⟨t, step, ⟨ownSite,link,sp,seen,head.ready.saved,space,index,indexRead,count⟩⟩
+  exact ⟨t, step, ⟨ownSite,link,sp,seen,head.ready.saved,space,index,indexRead,count⟩,rfl⟩
 
 end Quic.RecvPN.RISCV64
