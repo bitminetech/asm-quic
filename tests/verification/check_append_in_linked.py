@@ -101,11 +101,11 @@ def disassemble(objdump, artifact, isa, wrapper, leaf, head, body):
 
 def check(evidence, replay):
     trusted = evidence / "trusted"
-    manifest = json.loads((trusted / "artifacts-a594c90/runners.json").read_text())
-    audited = json.loads((evidence / "integration/quic-append-in-linked-a594c90.json").read_text())
+    manifest = json.loads((trusted / "artifacts-990577e/runners.json").read_text())
+    audited = json.loads((evidence / "integration/quic-append-in-linked-990577e.json").read_text())
     objdump = evidence / "tools/llvm/bin/llvm-objdump"
     require(digest(objdump.read_bytes()) == manifest["tools"]["llvm-objdump"], "objdump identity differs")
-    require(manifest["source_commit"] == "a594c906f1954fc249d73c1a519a6f508c26b8ad",
+    require(manifest["source_commit"] == "990577e03d11a868abdfbbe385223a014e98e429",
             "unexpected runner source revision")
     profiles = {}
     for line in (replay / "sites.txt").read_text().splitlines():
@@ -124,8 +124,8 @@ def check(evidence, replay):
                 f"{profile} runner identity differs")
         head = (replay / f"{profile}-wrapper.bin").read_bytes()
         body = (replay / f"{profile}-leaf.bin").read_bytes()
-        sealed_head = (trusted / f"quic-append-in-images-a594c90/{profile}.bin").read_bytes()
-        sealed_leaf = (trusted / f"quic-tls-append-images-e18de0f/{profile}.bin").read_bytes()
+        sealed_head = (trusted / f"quic-append-in-images-990577e/{profile}.bin").read_bytes()
+        sealed_leaf = (trusted / f"quic-tls-append-images-990577e/{profile}.bin").read_bytes()
         require(head == sealed_head == bytes.fromhex(audit["image"]) and digest(head) == audit["image_sha256"],
                 f"{profile} wrapper bytes differ")
         require(len(audit["nested"]) == 1, f"{profile} unexpected nested roster")
@@ -135,7 +135,7 @@ def check(evidence, replay):
                 nested["offset"] == leaf - wrapper and head == bytes.fromhex(nested["bytes"]),
                 f"{profile} tail transfer coordinates differ")
         require(body == sealed_leaf and digest(body) == nested["image_sha256"] == nested["fetch_sha256"],
-                f"{profile} callee bytes differ from prior verified code")
+                f"{profile} callee bytes differ from the verified aligned image")
         require(incoming == [call["site"] for call in audit["calls"]] and
                 [extra_call] == [call["site"] for call in nested["other_direct_calls"]],
                 f"{profile} call coordinates differ")
@@ -154,7 +154,10 @@ def check(evidence, replay):
             continuation = bytes.fromhex(call["continuation"])
             require(decoded[pc + len(raw)] == continuation, f"{profile} decoded continuation differs")
             protected.extend([(pc, raw), (pc + len(raw), continuation)])
-            protected.extend((site, bytes.fromhex(raw)) for site, raw in call["argument_setup"])
+            for setup_site, setup_hex in call["argument_setup"]:
+                setup = bytes.fromhex(setup_hex)
+                require(decoded.get(setup_site) == setup, f"{profile} decoded argument setup differs")
+                protected.append((setup_site, setup))
         if os_name == "linux":
             regions, relocations = elf_ranges(data, isa)
         elif os_name == "macos":
@@ -162,7 +165,7 @@ def check(evidence, replay):
         else:
             regions, relocations = pe_ranges(data)
         check_ranges(data, regions, relocations, protected, 16384 if profile == "macos-arm64" else 4096)
-        print(f"PASS linked wrapper, callee, seven incoming calls and six inherited continuations {profile}")
+        print(f"PASS linked wrapper, callee, caller setup and six inherited continuations {profile}")
 
 
 if __name__ == "__main__":

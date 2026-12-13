@@ -1,13 +1,13 @@
 import Expected.QuicAppendInRISCV64
 import Proofs.QuicAppendInBaseline
-import Proofs.QuicAppendInLeafRISCV64Equal
+import Proofs.QuicTlsAppendRISCV64Aligned
 
 noncomputable section
 namespace Quic.AppendIn.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
-open Quic.AppendIn.Leaf Quic.RISCV64.LinuxRAM
-open Leaf.RISCV64 (Guest)
+open Quic.TlsAppend Quic.RISCV64.LinuxRAM
+open Quic.TlsAppend.RISCV64 (Guest)
 
 set_option maxRecDepth 20000
 set_option maxHeartbeats 4000000
@@ -41,15 +41,22 @@ private theorem tailView (i : Invocation .linuxRV) (s : Guest) :
   have branchFrame : ProtectedFrame s.footprint s.machine q.machine :=
     frame_trans (frame_put _ _ .nextPC _ (by simp [ScratchRegister]))
       (frame_put _ _ .PC _ (by simp [ScratchRegister]))
-  have frame (t) (h : Leaf.RISCV64.frame q t) : Leaf.RISCV64.frame s t := by
+  have frame (t) (h : TlsAppend.RISCV64.frame q t) : TlsAppend.RISCV64.frame s t := by
     obtain ⟨shared, core, same⟩ := h
     refine ⟨frame_trans branchFrame shared, ?_, ?_⟩
     · exact congrArg (fun m : RAMMachine => {m with regs := s.machine.regs}) core
     · exact congrArg (fun g : Guest => {g with machine := s.machine}) same
   refine ⟨?_, rfl, rfl, frame, ?_⟩
-  · change Leaf.RISCV64.key i.leaf s = Leaf.RISCV64.key i.leaf q
-    unfold Leaf.RISCV64.key Leaf.RISCV64.reg
-    simp (disch := decide) only [q, atLeaf, read_put_other]
+  · change TlsAppend.RISCV64.alignedKey i.leaf s = TlsAppend.RISCV64.alignedKey i.leaf q
+    have offset : TlsAppend.RISCV64.offsetWord q = TlsAppend.RISCV64.offsetWord s := by
+      unfold TlsAppend.RISCV64.offsetWord TlsAppend.RISCV64.offsetAddress TlsAppend.RISCV64.reg
+      simp (disch := decide) only [q, atLeaf, read_put_other]
+      rfl
+    unfold TlsAppend.RISCV64.alignedKey TlsAppend.RISCV64.key TlsAppend.RISCV64.afterPrefix
+      TlsAppend.RISCV64.midway TlsAppend.RISCV64.advance
+    rw [offset]
+    simp (disch := decide) only [q, atLeaf, TlsAppend.RISCV64.reg, read_put, read_put_other,
+      Option.getD_some]
     rfl
   · intro t h
     exact ⟨h.1, frame t h.2⟩
@@ -60,7 +67,7 @@ private theorem checked : CheckedTail target := by
   let q := atLeaf i s
   let pc := i.wrapper.actualEntry
   let dest := i.leaf.actualEntry
-  let inst := instruction.JAL ((-13984 : BitVec 21), .Regidx 0)
+  let inst := instruction.JAL ((-14144 : BitVec 21), .Regidx 0)
   have initial := frame_refl s.footprint s.machine
   have fetch := fetch_from_mapping pc lowHalf highHalf h.pc
     (halfword_aligned_of_toNat pc h.aligned) (zca_of_frame initial h.misa)
@@ -73,8 +80,8 @@ private theorem checked : CheckedTail target := by
     simp (config := {decide := true}) only [↓run_bind, ↓run_pure, pause, landing, ↓reduceIte]
     rfl
   have uncompressed : isRVC lowHalf = false := by decide
-  have parsed : Leaf.RISCV64.fetchDecode.run s.machine = .ok (some inst) s.machine := by
-    simp only [Leaf.RISCV64.fetchDecode, run_bind, fetch, uncompressed, Bool.false_eq_true,
+  have parsed : TlsAppend.RISCV64.fetchDecode.run s.machine = .ok (some inst) s.machine := by
+    simp only [TlsAppend.RISCV64.fetchDecode, run_bind, fetch, uncompressed, Bool.false_eq_true,
       if_false, decoded, run_pure]
   let staged := put s.machine .nextPC (pc + 4#64)
   let after := put staged .nextPC dest
@@ -86,11 +93,11 @@ private theorem checked : CheckedTail target := by
   have staging := frame_put s.footprint s.machine .nextPC (pc + 4#64) (by simp [ScratchRegister])
   have stagedPC : staged.regs.get? .PC = some pc :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc
-  have displacement : pc + (-13984 : BitVec 21).signExtend 64 = dest :=
+  have displacement : pc + (-14144 : BitVec 21).signExtend 64 = dest :=
     destination_of_tail i
   have effect : (execute inst).run staged = .ok (.Retire_Success ()) after := by
-    change (execute_JAL (-13984) (.Regidx 0)).run staged = _
-    have edge := executeJump staged pc (pc + 4#64) (-13984) stagedPC (read_put _ _ _)
+    change (execute_JAL (-14144) (.Regidx 0)).run staged = _
+    have edge := executeJump staged pc (pc + 4#64) (-14144) stagedPC (read_put _ _ _)
       (displacement.symm ▸ aligned) (zca_of_frame staging h.misa)
     rw [displacement] at edge
     exact edge
@@ -100,8 +107,8 @@ private theorem checked : CheckedTail target := by
       put (put s.machine .nextPC dest) .PC dest
     rw [nextPC]
   rw [retiredGuest] at retired
-  have observed : (Leaf.RISCV64.observe inst).run s.machine = .ok (headEvent i) s.machine := by
-    simp only [Leaf.RISCV64.observe, inst, get_arch_pc, run_bind, run_read _ .PC _ h.pc, run_pure]
+  have observed : (TlsAppend.RISCV64.observe inst).run s.machine = .ok (headEvent i) s.machine := by
+    simp only [TlsAppend.RISCV64.observe, inst, get_arch_pc, run_bind, run_read _ .PC _ h.pc, run_pure]
     rfl
   have ran : fetchedStep.run s.machine = .ok (some (headEvent i)) q.machine := by
     simp only [fetchedStep, run_bind, parsed, observed, retired, if_true, run_pure]
@@ -118,6 +125,6 @@ private theorem checked : CheckedTail target := by
     exact ambient
 
 theorem linux_equal : LinuxExpected :=
-  Quic.AppendIn.completed _ Leaf.RISCV64.linux_equal checked
+  Quic.AppendIn.completed _ TlsAppend.RISCV64.linux_aligned_equal checked
 
 end Quic.AppendIn.RISCV64

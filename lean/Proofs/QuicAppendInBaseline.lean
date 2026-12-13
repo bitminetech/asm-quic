@@ -1,10 +1,10 @@
 import Expected.QuicAppendInBaseline
-import Proofs.QuicAppendInLeafBaseline
+import Proofs.QuicTlsAppendReference
 import Proofs.QuicAppendInReference
 
 namespace Quic.AppendIn
 
-open Quic.Baseline Quic.AppendIn.Leaf
+open Quic.Baseline Quic.TlsAppend
 open Quic.Put24.Contract (Profile Load)
 
 theorem loadPreserved (p : Profile) : Quic.Put24.Contract.LoadPreserved p := by
@@ -42,9 +42,9 @@ def CheckedTail {p : Profile} (m : Target p) : Prop :=
     View m i s q ∧ ∀ e u, m.fetched i s e u → e = headEvent i ∧ u = q
 
 private theorem incoming_result {p : Profile} (m : Target p) (i : Invocation p) (s : m.leaf.State) :
-    inResult m i s = Leaf.result m.leaf (m.leaf.key i.leaf s) s := by
-  unfold inResult Leaf.result Quic.AppendIn.reference encoded
-  simp only [List.take_append_drop, snapshot_length]
+    inResult m i s = TlsAppend.result m.leaf (m.leaf.key i.leaf s) s := by
+  unfold inResult TlsAppend.result Quic.AppendIn.reference encoded
+  simp only [List.take_append_drop, snapshot, List.length_map, List.length_range]
 
 private theorem equal_head {p : Profile} {m : Target p}
     {i : Invocation p} {s q : m.leaf.State} (h : View m i s q) :
@@ -61,7 +61,7 @@ private theorem inputs_of_run {p : Profile} {m : Target p} {i : Invocation p}
   obtain ⟨rfl, rfl⟩ := one e u edge
   exact ⟨_, rest, ready, body, rfl, view⟩
 
-theorem completed {p : Profile} (m : Target p) (body : Baseline.Equal (Leaf.requirements m.leaf))
+theorem completed {p : Profile} (m : Target p) (body : Baseline.Equal (TlsAppend.requirements m.leaf))
     (head : CheckedTail m) : Baseline.Equal (requirements m) := by
   have disclosure : Across m fun i s _ t => Disclosure m i s t := by
     intro i s es t initial run
@@ -118,7 +118,7 @@ theorem completed {p : Profile} (m : Target p) (body : Baseline.Equal (Leaf.requ
     · intro i s es t initial run
       obtain ⟨q, rest, ready, tailRun, rfl, view⟩ := inputs_of_run head initial run
       have bound := body.terminationAndBounds.2 i.leaf q rest t ready tailRun
-      change rest.length + 1 ≤ 1 + workBound p (m.leaf.key i.leaf s).count
+      change rest.length + 1 ≤ 1 + m.leaf.stepsBound (m.leaf.key i.leaf s).count
       rw [view.key]
       omega
   have paired : Paired m Eq := by
