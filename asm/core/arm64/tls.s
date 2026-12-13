@@ -666,9 +666,12 @@ LOCAL_FUNCTION quic_cv_message
     mov     x22, x1
     mov     x0, x20
     bl      quic_tls_hash
-    add     x0, sp, #CV_MSG
-    mov     x1, x22
-    add     x2, x20, #T_HASH
+    add     x0, sp, #CV_HASH
+    str     x22, [x0]
+    add     x1, x20, #T_HASH
+    add     x2, sp, #CV_MSG
+    mov     x9, #160
+    str     x9, [x2]
     bl      quic_cv_put
     add     x0, sp, #CV_MSG
     add     x1, sp, #CV_HASH
@@ -704,36 +707,71 @@ LOCAL_FUNCTION quic_cv_message
 END_FUNCTION quic_cv_message
 
 /*
- * quic_cv_put(list, server, hash): the ByteList of the content a
- * CertificateVerify signs (RFC 8446 section 4.4.3).
+ * quic_cv_put(server, hash, list) -> status. Portable u64 role, 32-byte
+ * transcript digest, and a ByteList with its capacity initialized.
+ * The size word and any room after the signed content stay intact.
  */
 LOCAL_FUNCTION quic_cv_put
-    ENTER   COPY_LOCALS
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x9, #130
-    BYTELIST x19, 0, 160, x9
-    add     x0, x19, #24
-    mov     x9, #0x2020
-    movk    x9, #0x2020, lsl #16
-    movk    x9, #0x2020, lsl #32
-    movk    x9, #0x2020, lsl #48
-    mov     x10, #8
-1:  str     x9, [x0], #8
-    subs    x10, x10, #1
-    b.ne    1b
-    adr     x1, 610f
-    adr     x2, 611f
-    cmp     x20, #0
-    csel    x1, x2, x1, eq
-    mov     x2, #33
-    COPY_BYTES 0
-    strb    wzr, [x0], #1
-    mov     x1, x21
-    mov     x2, #32
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    ldr     x3, [x2]
+    cmp     x3, #154
+    b.lo    9f
+    mov     x3, #24
+    str     x3, [x2, #8]
+    mov     x3, #130
+    str     x3, [x2, #16]
+    mov     x3, #0x2020
+    movk    x3, #0x2020, lsl #16
+    movk    x3, #0x2020, lsl #32
+    movk    x3, #0x2020, lsl #48
+    str     x3, [x2, #24]
+    str     x3, [x2, #32]
+    str     x3, [x2, #40]
+    str     x3, [x2, #48]
+    str     x3, [x2, #56]
+    str     x3, [x2, #64]
+    str     x3, [x2, #72]
+    str     x3, [x2, #80]
+    mov     x3, #0x4c54
+    movk    x3, #0x2053, lsl #16
+    movk    x3, #0x2e31, lsl #32
+    movk    x3, #0x2c33, lsl #48
+    str     x3, [x2, #88]
+    ldr     x0, [x0]
+    cbz     x0, 1f
+    mov     x3, #0x7320
+    movk    x3, #0x7265, lsl #16
+    movk    x3, #0x6576, lsl #32
+    movk    x3, #0x2072, lsl #48
+    b       2f
+1:
+    mov     x3, #0x6320
+    movk    x3, #0x696c, lsl #16
+    movk    x3, #0x6e65, lsl #32
+    movk    x3, #0x2074, lsl #48
+2:
+    str     x3, [x2, #96]
+    mov     x3, #0x6543
+    movk    x3, #0x7472, lsl #16
+    movk    x3, #0x6669, lsl #32
+    movk    x3, #0x6369, lsl #48
+    str     x3, [x2, #104]
+    mov     x3, #0x7461
+    movk    x3, #0x5665, lsl #16
+    movk    x3, #0x7265, lsl #32
+    movk    x3, #0x6669, lsl #48
+    str     x3, [x2, #112]
+    mov     w3, #0x0079
+    strh    w3, [x2, #120]
+    add     x2, x2, #122
+    mov     x4, #32
+3:  ldrb    w3, [x1], #1
+    strb    w3, [x2], #1
+    subs    x4, x4, #1
+    b.ne    3b
+    mov     x0, #0
+    ret
+9:  mov     x0, #1
+    ret
 END_FUNCTION quic_cv_put
 
 /* quic_fin_message(dst, secret) -> dst after a Finished message with the MAC of the secret. x20 the TLS block. */
@@ -1694,9 +1732,12 @@ LOCAL_FUNCTION quic_on_cv
     mov     x23, x2
     mov     x0, x20
     bl      quic_tls_hash
-    add     x0, sp, #PV_MSG
-    mov     x1, x23
-    add     x2, x20, #T_HASH
+    add     x0, sp, #PV_HASH
+    str     x23, [x0]
+    add     x1, x20, #T_HASH
+    add     x2, sp, #PV_MSG
+    mov     x9, #160
+    str     x9, [x2]
     bl      quic_cv_put
     mov     x0, x21
     mov     x1, x22
@@ -2562,10 +2603,6 @@ END_FUNCTION quic_crx_compact
     .ascii  "finished"
 609:
     .ascii  "quic ku"
-610:
-    .ascii  "TLS 1.3, server CertificateVerify"
-611:
-    .ascii  "TLS 1.3, client CertificateVerify"
 612:
     .ascii  "libp2p"
 /* ClientHello after the random: an empty session ID, TLS_AES_128_GCM_SHA256, null compression. */

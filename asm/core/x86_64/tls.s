@@ -671,9 +671,11 @@ LOCAL_FUNCTION quic_cv_message
     mov     %rsi, %r13
     mov     %rbp, %rdi
     call    quic_tls_hash
-    lea     (32 + CV_MSG)(%rsp), %rdi
-    mov     %r13, %rsi
-    lea     T_HASH(%rbp), %rdx
+    mov     %r13, (32 + CV_HASH)(%rsp)
+    lea     (32 + CV_HASH)(%rsp), %rdi
+    lea     T_HASH(%rbp), %rsi
+    lea     (32 + CV_MSG)(%rsp), %rdx
+    movq    $160, (%rdx)
     call    quic_cv_put
     lea     (32 + CV_MSG)(%rsp), %rdi
     lea     (32 + CV_HASH)(%rsp), %rsi
@@ -707,35 +709,49 @@ LOCAL_FUNCTION quic_cv_message
 END_FUNCTION quic_cv_message
 
 /*
- * quic_cv_put(list, server, hash): the ByteList of the content a
- * CertificateVerify signs (RFC 8446 section 4.4.3). rbx list, rbp server, r12 hash.
+ * quic_cv_put(server, hash, list) -> status. Portable u64 role, 32-byte
+ * transcript digest, and a ByteList with its capacity initialized.
+ * The size word and any room after the signed content stay intact.
  */
 LOCAL_FUNCTION quic_cv_put
-    ENTER   COPY_LOCALS
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    mov     $130, %eax
-    BYTELIST %rbx, 0, 160, %rax
-    lea     24(%rbx), %rdi
-    movabs  $0x2020202020202020, %rax
-    mov     $8, %ecx
-1:  mov     %rax, (%rdi)
-    add     $8, %rdi
-    dec     %ecx
-    jnz     1b
-    lea     610f(%rip), %rsi
-    test    %rbp, %rbp
-    jnz     2f
-    lea     611f(%rip), %rsi
-2:  mov     $33, %edx
-    COPY_BYTES 0
-    movb    $0, (%rax)
-    lea     1(%rax), %rdi
-    mov     %r12, %rsi
-    mov     $32, %edx
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    cmpq    $154, (%rdx)
+    jb      9f
+    movq    $24, 8(%rdx)
+    movq    $130, 16(%rdx)
+    movabs  $0x2020202020202020, %r8
+    mov     %r8, 24(%rdx)
+    mov     %r8, 32(%rdx)
+    mov     %r8, 40(%rdx)
+    mov     %r8, 48(%rdx)
+    mov     %r8, 56(%rdx)
+    mov     %r8, 64(%rdx)
+    mov     %r8, 72(%rdx)
+    mov     %r8, 80(%rdx)
+    movabs  $0x2c332e3120534c54, %r8
+    mov     %r8, 88(%rdx)
+    cmpq    $0, (%rdi)
+    je      1f
+    movabs  $0x2072657672657320, %r8
+    jmp     2f
+1:
+    movabs  $0x20746e65696c6320, %r8
+2:
+    mov     %r8, 96(%rdx)
+    movabs  $0x6369666974726543, %r8
+    mov     %r8, 104(%rdx)
+    movabs  $0x6669726556657461, %r8
+    mov     %r8, 112(%rdx)
+    movw    $0x0079, 120(%rdx)
+    xor     %ecx, %ecx
+3:  movb    (%rsi,%rcx), %r8b
+    movb    %r8b, 122(%rdx,%rcx)
+    inc     %ecx
+    cmp     $32, %ecx
+    jne     3b
+    xor     %eax, %eax
+    ret
+9:  mov     $1, %eax
+    ret
 END_FUNCTION quic_cv_put
 
 /* quic_fin_message(dst, secret) -> dst after a Finished message with the MAC of the secret. rbp the TLS block. */
@@ -1729,9 +1745,10 @@ LOCAL_FUNCTION quic_on_cv
     mov     %rdx, X23(%rsp)
     mov     %rbp, %rdi
     call    quic_tls_hash
-    lea     (32 + PV_MSG)(%rsp), %rdi
-    mov     X23(%rsp), %rsi
-    lea     T_HASH(%rbp), %rdx
+    lea     X23(%rsp), %rdi
+    lea     T_HASH(%rbp), %rsi
+    lea     (32 + PV_MSG)(%rsp), %rdx
+    movq    $160, (%rdx)
     call    quic_cv_put
     mov     %r12, %rdi
     mov     %r13, %rsi
@@ -2673,10 +2690,6 @@ END_FUNCTION quic_crx_compact
     .ascii  "finished"
 609:
     .ascii  "quic ku"
-610:
-    .ascii  "TLS 1.3, server CertificateVerify"
-611:
-    .ascii  "TLS 1.3, client CertificateVerify"
 612:
     .ascii  "libp2p"
 /* ClientHello after the random: an empty session ID, TLS_AES_128_GCM_SHA256, null compression. */

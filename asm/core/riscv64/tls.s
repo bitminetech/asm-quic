@@ -676,9 +676,12 @@ LOCAL_FUNCTION quic_cv_message
     mv      s4, a1
     mv      a0, s2
     call    quic_tls_hash
-    addi    a0, sp, (FL + CV_MSG)
-    mv      a1, s4
-    addi    a2, s2, T_HASH
+    addi    a0, sp, (FL + CV_HASH)
+    sd      s4, 0(a0)
+    addi    a1, s2, T_HASH
+    addi    a2, sp, (FL + CV_MSG)
+    li      t0, 160
+    sd      t0, 0(a2)
     call    quic_cv_put
     addi    a0, sp, (FL + CV_MSG)
     addi    a1, sp, (FL + CV_HASH)
@@ -714,34 +717,54 @@ LOCAL_FUNCTION quic_cv_message
 END_FUNCTION quic_cv_message
 
 /*
- * quic_cv_put(list, server, hash): the ByteList of the content a
- * CertificateVerify signs (RFC 8446 section 4.4.3).
+ * quic_cv_put(server, hash, list) -> status. Portable u64 role, 32-byte
+ * transcript digest, and a ByteList with its capacity initialized.
+ * The size word and any room after the signed content stay intact.
  */
 LOCAL_FUNCTION quic_cv_put
-    ENTER   COPY_LOCALS
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
+    ld      t0, 0(a2)
+    li      t1, 154
+    bltu    t0, t1, 9f
+    li      t0, 24
+    sd      t0, 8(a2)
     li      t0, 130
-    BYTELIST s1, 0, 160, t0
-    addi    a0, s1, 24
+    sd      t0, 16(a2)
     li      t0, 0x2020202020202020
-    li      t1, 8
-1:  sd      t0, 0(a0)
-    addi    a0, a0, 8
-    addi    t1, t1, -1
-    bnez    t1, 1b
-    lla     a1, 610f
-    bnez    s2, 2f
-    lla     a1, 611f
-2:  li      a2, 33
-    COPY_BYTES 0
-    sb      zero, 0(a0)
-    addi    a0, a0, 1
-    mv      a1, s3
-    li      a2, 32
-    COPY_BYTES 0
-    LEAVE   COPY_LOCALS
+    sd      t0, 24(a2)
+    sd      t0, 32(a2)
+    sd      t0, 40(a2)
+    sd      t0, 48(a2)
+    sd      t0, 56(a2)
+    sd      t0, 64(a2)
+    sd      t0, 72(a2)
+    sd      t0, 80(a2)
+    li      t0, 0x2c332e3120534c54
+    sd      t0, 88(a2)
+    ld      a0, 0(a0)
+    beqz    a0, 1f
+    li      t0, 0x2072657672657320
+    j       2f
+1:
+    li      t0, 0x20746e65696c6320
+2:
+    sd      t0, 96(a2)
+    li      t0, 0x6369666974726543
+    sd      t0, 104(a2)
+    li      t0, 0x6669726556657461
+    sd      t0, 112(a2)
+    li      t0, 0x0079
+    sh      t0, 120(a2)
+    addi    a2, a2, 122
+    addi    t1, a1, 32
+3:  lbu     t0, 0(a1)
+    sb      t0, 0(a2)
+    addi    a1, a1, 1
+    addi    a2, a2, 1
+    bne     a1, t1, 3b
+    li      a0, 0
+    ret
+9:  li      a0, 1
+    ret
 END_FUNCTION quic_cv_put
 
 /* quic_fin_message(dst, secret) -> dst after a Finished message with the MAC of the secret. s2 the TLS block. */
@@ -1678,9 +1701,12 @@ LOCAL_FUNCTION quic_on_cv
     mv      s5, a2
     mv      a0, s2
     call    quic_tls_hash
-    addi    a0, sp, (FL + PV_MSG)
-    mv      a1, s5
-    addi    a2, s2, T_HASH
+    addi    a0, sp, (FL + PV_HASH)
+    sd      s5, 0(a0)
+    addi    a1, s2, T_HASH
+    addi    a2, sp, (FL + PV_MSG)
+    li      t0, 160
+    sd      t0, 0(a2)
     call    quic_cv_put
     mv      a0, s3
     mv      a1, s4
@@ -2531,10 +2557,6 @@ END_FUNCTION quic_crx_compact
     .ascii  "finished"
 609:
     .ascii  "quic ku"
-610:
-    .ascii  "TLS 1.3, server CertificateVerify"
-611:
-    .ascii  "TLS 1.3, client CertificateVerify"
 612:
     .ascii  "libp2p"
 /* ClientHello after the random: an empty session ID, TLS_AES_128_GCM_SHA256, null compression. */
