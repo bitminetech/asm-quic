@@ -193,9 +193,9 @@ private theorem removePreconditions {os : OS} {l : Load os.profile} {g : Guest} 
     (by rw [idxNat, ct]; exact within)
 
 private theorem bodyPreconditions {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
-    {s : Cpu} {m : Mem} {u : Update} {cs : List Call} (fr : FrameOnly g.machine s.mem)
+    {s : Cpu} {m : Mem} {u : Update} {es : List Access} {cs : List Call} (fr : FrameOnly g.machine s.mem)
     (legal : (machineCount g).toNat ≤ 12) (bound : ActionBound (machineCount g).toNat u)
-    (body : BodyMemory g l u s m cs) :
+    (body : BodyMemory g l u s m es cs) :
     ∀ c ∈ cs, CallReady l g.layout g.machine.regs.rsp (view (model os) g) c := by
   cases body with
   | duplicate | lower | raise => simp

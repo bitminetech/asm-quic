@@ -45,12 +45,17 @@ def lowerNext (g : Guest) (i : Nat) (s : Cpu) : Cpu :=
   let b := move a .rdx (BitVec.ofNat 64 (i+1)) 4
   statusAt b (Flags.sub .q b.regs.rdx (machineCount g) b.flags) 5
 
+def lowerEvents (base sp cell : Address) : List Access :=
+  [writeWordEvent base 116 3 cell, instruction base 119 4,
+    readWordEvent base 123 5 (addr sp 8), instruction base 128 2]
+
 theorem lowerNextGuard {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanExit l g (i, 116) s)
     (active : i < (machineCount g).toNat) (legal : (machineCount g).toNat ≤ 12) :
     let t := nextBlock (lowerNext g i s) l.actualEntry ((machineCount g).toNat ≤ i+1) 231 130
     ∃ es, Fragment l s es [] t ∧ BodyReady g t ∧
-      t.rip = addr l.actualEntry (if (machineCount g).toNat ≤ i+1 then 231 else 130) ∧ es.length = 4 := by
+      t.rip = addr l.actualEntry (if (machineCount g).toNat ≤ i+1 then 231 else 130) ∧ es.length = 4 ∧
+      es = lowerEvents l.actualEntry (bodyStack g) (slot g i) := by
   let a := localLower g i s
   let b := move a .rdx (BitVec.ofNat 64 (i+1)) 4
   let q := lowerNext g i s
@@ -88,7 +93,12 @@ theorem lowerNextGuard {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loa
     directPC (s := {q with rip := addr l.actualEntry 128}) rfl rfl
   have f3 := branchAt loaded (i := ⟨35, by decide⟩) rfl rfl qpc qr.live (workingRecv loaded qr.working)
     eval dst (show 128+2 = 130 from rfl) (by decide)
-  exact ⟨_, ((f0.append f1).append f2).append f3, qr.transport rfl rfl rfl, rfl, rfl⟩
+  refine ⟨_, ((f0.append f1).append f2).append f3, qr.transport rfl rfl rfl, rfl, rfl, ?_⟩
+  have cell := (head.active (by decide : 116 ≠ 198)).1
+  unfold lowerEvents
+  observe_word
+  rw [head.pc, apc, bpc, qpc, cell, br.stack]
+  simp [addr]
 
 theorem slotSuccessor (g : Guest) (i : Nat) : addr (slot g i) 16 = slot g (i+1) := by
   unfold slot
@@ -125,13 +135,18 @@ theorem incRegWord (s : Cpu) (dst : GPR) (n : Nat) (live : s.ms = none) :
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.readOperand, Cpu.writeOperand, Cpu.getReg,
     Cpu.setReg, Cpu.setFlags, Cpu.setRip, Value.trunc, Value.writeView, Size.mask, mask, addr, move, statusAt, Flags.addResult]
 
+def checkEvents (base nextCell : Address) : List Access :=
+  [readWordEvent base 130 4 nextCell, readWordEvent base 134 4 (addr nextCell 8),
+    instruction base 138 3, instruction base 141 3, instruction base 144 2]
+
 theorem checkBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanExit l g (i, 116) s)
     (active : i+1 < (machineCount g).toNat) (legal : (machineCount g).toNat ≤ 12)
     (ready : BodyReady g (lowerAtNext l g i s)) :
     let t := lowerBridgeCheck l g i s
     ∃ es, Fragment l (lowerAtNext l g i s) es [] t ∧ BodyReady g t ∧
-      t.rip = addr l.actualEntry (if upperWord g (i+1) + 1 = machinePacket g then 146 else 231) ∧ es.length = 5 := by
+      t.rip = addr l.actualEntry (if upperWord g (i+1) + 1 = machinePacket g then 146 else 231) ∧ es.length = 5 ∧
+      es = checkEvents l.actualEntry (slot g (i+1)) := by
   let q := lowerAtNext l g i s
   let a := move q .r9 (lowerWord g (i+1)) 4
   let b := move a .r10 (upperWord g (i+1)) 4
@@ -179,8 +194,14 @@ theorem checkBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded
     directPC (s := {d with rip := addr l.actualEntry 144}) rfl rfl
   have f4 := branchAt loaded (i := ⟨40, by decide⟩) rfl rfl dpc ar.live (workingRecv loaded ar.working)
     eval dst (show 144+2 = 146 from rfl) (by decide)
-  refine ⟨_, (((f0.append f1).append f2).append f3).append f4, ready.transport rfl rfl rfl, ?_, rfl⟩
-  change addr l.actualEntry (if upperWord g (i+1) + 1 ≠ machinePacket g then 231 else 146) = _
-  simp
+  refine ⟨_, (((f0.append f1).append f2).append f3).append f4, ready.transport rfl rfl rfl, ?_, rfl, ?_⟩
+  · change addr l.actualEntry (if upperWord g (i+1) + 1 ≠ machinePacket g then 231 else 146) = _
+    simp
+  · have cells : q.regs.r8 = slot g i := range
+    have cells' : a.regs.r8 = slot g i := range
+    unfold checkEvents
+    observe_word
+    rw [qpc, apc, bpc, cpc, dpc, cells, cells', ← slotSuccessor]
+    simp [addr, BitVec.add_assoc]
 
 end Quic.RecvPN.X86_64

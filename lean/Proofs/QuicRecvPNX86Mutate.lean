@@ -15,6 +15,10 @@ def bridgeArguments (g : Guest) (i : Nat) (s : Cpu) : Cpu :=
   let c := storeWord b (addr (frame g.machine) 32) (BitVec.ofNat 64 (i+1)) 5
   move c .rsi (addr (frame g.machine) 32) 5
 
+def bridgeArgumentsEvents (base sp cell : Address) : List Access :=
+  [writeWordEvent base 146 3 cell, instruction base 149 3,
+    writeWordEvent base 152 5 (addr sp 24), instruction base 157 5]
+
 theorem marshalBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanExit l g (i, 116) s) (within : i < 12)
     (ready : BodyReady g (lowerBridgeCheck l g i s))
@@ -23,7 +27,8 @@ theorem marshalBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     let t := bridgeArguments g i q
     ∃ es, Fragment l q es [] t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 162 ∧
       t.regs.rdi = g.layout.space.base ∧ t.regs.rsi = addr (frame g.machine) 32 ∧
-      t.mem.readSize .q t.regs.rsi = BitVec.ofNat 64 (i+1) ∧ es.length = 4 := by
+      t.mem.readSize .q t.regs.rsi = BitVec.ofNat 64 (i+1) ∧ es.length = 4 ∧
+      es = bridgeArgumentsEvents l.actualEntry (bodyStack g) (slot g i) := by
   let q := lowerBridgeCheck l g i s
   let a := storeWord q (slot g i) (lowerWord g (i+1)) 3
   let b := move a .rdi g.layout.space.base 3
@@ -57,10 +62,21 @@ theorem marshalBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     have f := leaBody loaded cr (i := ⟨44, by decide⟩) (dst := .rsi) (src := .rsp) (d := 24) (n := 5) rfl cpc
     change Fragment l c [_] [] (move c .rsi (c.regs.rsp + 24#64) 5) at f
     rwa [p] at f
-  exact ⟨_, ((f0.append f1).append f2).append f3, cr.transport rfl rfl rfl, offsetPC cpc rfl, rfl, rfl, wordOn _ _ _, rfl⟩
+  refine ⟨_, ((f0.append f1).append f2).append f3, cr.transport rfl rfl rfl, offsetPC cpc rfl, rfl, rfl, wordOn _ _ _, rfl, ?_⟩
+  have cell : q.regs.r8 = slot g i := range
+  unfold bridgeArgumentsEvents
+  observe_word
+  rw [pc, apc, bpc, cpc, cell, br.stack]
+  simp [addr]
 
 def removeLinked (g : Guest) {os : OS} (l : Load os.profile) (i : Nat) (s : Cpu) : Cpu :=
   callEntered (bridgeArguments g i (lowerBridgeCheck l g i s)) (Linked.removeEntry l)
+
+def removeCallEvents {os : OS} (l : Load os.profile) (g : Guest) (i : Nat) (s : Cpu) : List Access :=
+  bridgeArgumentsEvents l.actualEntry (bodyStack g) (slot g i) ++
+    [writeWordEvent l.actualEntry 162 5 (frame g.machine)] ++
+    (Quic.RangeRemove.X86_64.callTrace (Linked.removeEntry l) (removeLinked g l i s)).map
+      (Remove.traceAccess (Linked.removeEntry l)) ++ [instruction l.actualEntry 167 2]
 
 theorem performBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanExit l g (i, 116) s) (within : i < 12)
@@ -72,11 +88,11 @@ theorem performBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       t.mem = Quic.RangeRemove.X86_64.callMemory c ∧
       cs = callsAt l (row ⟨45, by decide⟩) (bridgeArguments g i q) c ∧
       c.regs.rdi = g.layout.space.base ∧ c.regs.rsi = addr (frame g.machine) 32 ∧
-      Quic.RangeRemove.X86_64.index c = BitVec.ofNat 64 (i+1) ∧ es.length ≤ 152 ∧ cs.length = 1 := by
+      Quic.RangeRemove.X86_64.index c = BitVec.ofNat 64 (i+1) ∧ es.length ≤ 152 ∧ cs.length = 1 ∧ es = removeCallEvents l g i s := by
   let q := lowerBridgeCheck l g i s
   let a := bridgeArguments g i q
   let c := removeLinked g l i s
-  obtain ⟨_, args, ar, aPC, aSpace, aIdx, idx, argLength⟩ := marshalBridge loaded head within ready pc
+  obtain ⟨_, args, ar, aPC, aSpace, aIdx, idx, argLength, argTrace⟩ := marshalBridge loaded head within ready pc
   obtain ⟨jump, working, saved, stack, link⟩ := linkedRemoveCall loaded aPC ar.live ar.working ar.saved ar.stack
   obtain ⟨u, helper, uPC, uStack, uLive, _, memory, uWorking, uSaved, _, helperBound⟩ :=
     Remove.run loaded (s := c) rfl ar.live working saved stack aSpace link
@@ -90,14 +106,21 @@ theorem performBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     (i := ⟨46, by decide⟩) (d := 62) (n := 2) rfl uPC target (by decide)
   have ran := ((args.append jump).append helper).append cont
   rw [List.nil_append, List.append_nil, List.append_nil] at ran
-  refine ⟨_, _, _, ran, vr, rfl, memory, rfl, aSpace, aIdx, idxFrame.trans idx, ?_, rfl⟩
-  simp only [List.length_append, List.length_cons, List.length_nil, List.length_map, argLength]
-  omega
+  refine ⟨_, _, _, ran, vr, rfl, memory, rfl, aSpace, aIdx, idxFrame.trans idx, ?_, rfl, ?_⟩
+  · simp only [List.length_append, List.length_cons, List.length_nil, List.length_map, argLength]
+    omega
+  · unfold removeCallEvents
+    rw [argTrace]
+    observe_word
+    rw [aPC, ar.stack, bodyStackBottom, uPC]
+
+def raiseEvents (base cell : Address) : List Access :=
+  [writeWordEvent base 185 4 (addr cell 8), instruction base 189 2]
 
 theorem raiseEndpoint {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanExit l g (i, 185) s) (within : i < 12) :
     ∃ es t, Fragment l s es [] t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 231 ∧
-      t.mem = s.mem.writeSize .q (addr (slot g i) 8) (machinePacket g) ∧ es.length = 2 := by
+      t.mem = s.mem.writeSize .q (addr (slot g i) 8) (machinePacket g) ∧ es.length = 2 ∧ es = raiseEvents l.actualEntry (slot g i) := by
   have range := (head.active (by change 185 ≠ 198; exact of_decide_eq_true rfl)).1
   have target : s.regs.get .r8 + (8 : Word) = addr (slot g i) 8 := by
     change addr s.regs.r8 8 = _
@@ -110,6 +133,10 @@ theorem raiseEndpoint {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
   have upc : u.rip = addr l.actualEntry 189 := offsetPC head.pc rfl
   obtain ⟨cont, vr⟩ := jumpTo loaded wr (i := ⟨53, by decide⟩) (d := 40) (n := 2) rfl upc
     (directPC upc rfl) (by decide : 231 < Linked.recvX86.bytes.length)
-  exact ⟨_, _, write.append cont, vr, rfl, rfl, rfl⟩
+  refine ⟨_, _, write.append cont, vr, rfl, rfl, rfl, ?_⟩
+  unfold raiseEvents
+  observe_word
+  rw [head.pc, upc, range]
+  simp [addr]
 
 end Quic.RecvPN.X86_64

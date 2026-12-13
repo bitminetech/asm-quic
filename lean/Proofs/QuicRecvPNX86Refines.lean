@@ -34,7 +34,7 @@ theorem rejectedOutcome {os : OS} {l : Load os.profile} {g : Guest} (loaded : Lo
 
 theorem bodyImage {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (legal : (machineCount g).toNat ≤ 12) {s : Cpu} {m : Mem} {u : Update}
-    {cs : List Call} (same : FrameOnly g.machine s.mem) (effect : BodyMemory g l u s m cs)
+    {es : List Access} {cs : List Call} (same : FrameOnly g.machine s.mem) (effect : BodyMemory g l u s m es cs)
     (bounded : ActionBound (machineCount g).toNat u) (a : Address)
     (outside : ¬ (⟨frame g.machine,96⟩ : Region).Contains a) :
     memoryBytes m a.toNat = if actionSeen u then entryBytes g a.toNat
@@ -66,7 +66,7 @@ theorem bodyImage {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded o
       omega
 
 theorem resultRefines {os : OS} {l : Load os.profile} {g t : Guest} (loaded : Loaded os l g)
-    {cs : List Call} (memory : ResultMemory l g cs t.machine) : Refines (model os) g t := by
+    {es : List Access} {cs : List Call} (memory : ResultMemory l g es cs t.machine) : Refines (model os) g t := by
   intro a out
   have outside : ¬ (⟨frame g.machine,96⟩ : Region).Contains a := by cases os <;> exact out
   change t.machine.mem.read a = _
@@ -91,15 +91,15 @@ theorem resultRefines {os : OS} {l : Load os.profile} {g t : Guest} (loaded : Lo
 theorem executionRefines (os : OS) :
     Across (model os) (fun _ s _ _ t => Refines (model os) s t) := by
   intro l s es cs t loaded run
-  obtain ⟨_, actualCalls, _, ran, _, mem, _, _⟩ := executeReceiver loaded
+  obtain ⟨actualEvents, actualCalls, _, ran, _, mem, _, _⟩ := executeReceiver loaded
   exact resultRefines loaded ((deterministic run.2.2 ran).2.2.symm ▸ mem)
 
 
 theorem executionStatus {os : OS} {l : Load os.profile} {g t : Guest} {es cs}
     (loaded : Loaded os l g) (run : (model os).run l g es cs t) :
     (model os).status t = if (view (model os) g).count ≤ capacity then 0 else 2 := by
-  obtain ⟨_, actualCalls, _, ran, _, mem, _, _⟩ := executeReceiver loaded
-  have result : ResultMemory l g actualCalls t.machine := (deterministic run.2.2 ran).2.2.symm ▸ mem
+  obtain ⟨actualEvents, actualCalls, _, ran, _, mem, _, _⟩ := executeReceiver loaded
+  have result : ResultMemory l g actualEvents actualCalls t.machine := (deterministic run.2.2 ran).2.2.symm ▸ mem
   change t.machine.regs.rax =
     if readWord (entryBytes g) (g.layout.space.base.toNat + 72) ≤ capacity then 0 else 2
   rw [actionCount loaded]
