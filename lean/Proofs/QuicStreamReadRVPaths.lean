@@ -97,14 +97,14 @@ theorem statusRet {l : Load .linuxRV} {s : Guest} (e : Loaded l s) {m : RAMMachi
     (info : Stable s m) (i : Nat) (pc : At l.actualEntry m i)
     (which : i = 180 ∨ i = 184 ∨ i = 188) :
     ∃ t, Executes l.actualEntry [plain l.actualEntry i 2, plain l.actualEntry (i+2) 2] m t ∧
-      Stable s t ∧ t.regs.get? .PC = some (continuation l) ∧
+      Stable s t ∧ t.mem = m.mem ∧ t.regs.get? .PC = some (continuation l) ∧
       reg t .x10 = if i = 180 then 2#64 else if i = 184 then 1#64 else 0#64 := by
   have close (start : Nat) (v : Word)
       (first : Executes l.actualEntry [plain l.actualEntry start 2] m (advance l.actualEntry m start 2 .x10 v))
       (ret : start+2 ∈ offsets)
       (dec : decodedAt (start+2) = (2, .JALR (0,rvReg 1,rvReg 0))) :
       ∃ t, Executes l.actualEntry [plain l.actualEntry start 2, plain l.actualEntry (start+2) 2] m t ∧
-        Stable s t ∧ t.regs.get? .PC = some (continuation l) ∧ reg t .x10 = v := by
+        Stable s t ∧ t.mem = m.mem ∧ t.regs.get? .PC = some (continuation l) ∧ reg t .x10 = v := by
     let mid := advance l.actualEntry m start 2 .x10 v
     have stable := info.advance l.actualEntry start 2 .x10 v (by simp [ScratchRegister])
     have tail := retStep e stable.framed ret dec (advancePC _ _ _ _ _ _)
@@ -112,7 +112,7 @@ theorem statusRet {l : Load .linuxRV} {s : Guest} (e : Loaded l s) {m : RAMMachi
     have fr : Framed s t := frame_trans
       (frame_trans stable.framed (frame_put _ mid .nextPC (continuation l) (by simp [ScratchRegister])))
       (frame_put _ _ .PC (continuation l) (by simp [ScratchRegister]))
-    refine ⟨t, append first tail, ⟨fr, stable.model⟩, read_put _ _ _, ?_⟩
+    refine ⟨t, append first tail, ⟨fr, stable.model⟩, rfl, read_put _ _ _, ?_⟩
     unfold reg t retired
     rw [read_put_other _ _ _ _ (by decide : Register.x10 ≠ .PC),
       read_put_other _ _ _ _ (by decide : Register.x10 ≠ .nextPC), advanceRead _ (by decide)]
