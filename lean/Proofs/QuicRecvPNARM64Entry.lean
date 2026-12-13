@@ -310,11 +310,33 @@ def prologueEvents (base fp : Address) : List Access :=
    stackSaveEvent base fp 16 48, stackSaveEvent base fp 20 64,
    stackSaveEvent base fp 24 80]
 
+def frameRegister : Nat → Reg
+  | 0 => .gpr 29
+  | 1 => .lr
+  | i + 2 => .gpr (BitVec.ofNat 5 (i + 19))
+
+def frameSaveWords (s : State) : List (Nat × Word) :=
+  (List.range 12).map fun i => (8 * i, s.readReg64 (frameRegister i))
+
+def frameSavedMemory (s : State) : Memory :=
+  (frameSaveWords s).foldl (fun m (offset, value) =>
+    m.write64 (addr (s.sp - 112) offset) value) s.mem
+
+private theorem initialRegs (s : State) : (firstSaved s).regs = s.regs := rfl
+
+private theorem stageRegs (s : State) (a b : BitVec 5) (off : Word) :
+    (offsetSaved s a b off).regs = s.regs := rfl
+
+private theorem framePointerOther (s : State) (r : BitVec 5) (different : r ≠ 29#5) :
+    ((s.writeReg64 (.gpr 29) s.sp).advancePC).regs.read r = s.regs.read r := by
+  simp [State.writeReg64, State.advancePC, RegFile.read, RegFile.write, different]
+
 theorem prologue {os : OS} {l : Load os.profile} {s : Guest}
     (loaded : Loaded os l s) :
     ∃ q, Fragment l s.machine
       (prologueEvents l.actualEntry (localStack os.profile s.machine.sp).base) [] q ∧
-      FrameReady l s q ∧ q.pc = addr l.actualEntry 28 := by
+      FrameReady l s q ∧ q.pc = addr l.actualEntry 28 ∧ q.mem = frameSavedMemory s.machine ∧
+      (∀ r : BitVec 5, r ≠ 29#5 → q.regs.read r = s.machine.regs.read r) := by
   let q1 := firstSaved s.machine
   have fr1 : FrameReady l s q1 := initialFrameReady loaded
   have pc1 : q1.pc = addr l.actualEntry 4 := by
@@ -374,8 +396,70 @@ theorem prologue {os : OS} {l : Load os.profile} {s : Guest}
     change q6.pc + 4#64 = _
     rw [pc6]
     simp [addr, BitVec.add_assoc]
-  refine ⟨q7, ?_, fr7, pc7⟩
-  have whole := (((((step0.append step1).append step2).append step3).append step4).append step5).append step6
-  simpa [prologueEvents, stackSaveEvent, addr] using whole
+  refine ⟨q7, ?_, fr7, pc7, ?_, ?_⟩
+  · have whole := (((((step0.append step1).append step2).append step3).append step4).append step5).append step6
+    simpa [prologueEvents, stackSaveEvent, addr] using whole
+  · have base : (localStack os.profile s.machine.sp).base = s.machine.sp - 112 := by
+      simp [localStack, stackRegion, frameBytes]
+    have raw (a : State) (r : BitVec 5) (other : r ≠ 29#5) :
+        ((a.writeReg64 (.gpr 29) a.sp).advancePC).readReg64 (.gpr r) = a.readReg64 (.gpr r) := by
+      simp only [State.readReg64, framePointerOther _ _ other]
+    have original (r : BitVec 5) (other : r ≠ 29#5) :
+        q2.readReg64 (.gpr r) = s.machine.readReg64 (.gpr r) :=
+      raw q1 r other
+    have stack (q : State) (hm : FrameReady l s q) : q.sp = s.machine.sp - 112 :=
+      hm.atFrame.trans base
+    have slot (q : State) (a b : BitVec 5) (off : Nat) (hm : FrameReady l s q)
+        (regs : q.regs = q2.regs) (na : a ≠ 29#5) (nb : b ≠ 29#5) :
+        (offsetSaved q a b (BitVec.ofNat 64 off)).mem =
+          (q.mem.write64 (addr (s.machine.sp - 112) off) (s.machine.readReg64 (.gpr a))).write64
+            (addr (s.machine.sp - 112) (off + 8)) (s.machine.readReg64 (.gpr b)) := by
+      have same (r : BitVec 5) : q.readReg64 (.gpr r) = q2.readReg64 (.gpr r) := by
+        simp only [State.readReg64, regs]
+      change (q.mem.write64 (q.sp + BitVec.ofNat 64 off) (q.readReg64 (.gpr a))).write64
+        (q.sp + BitVec.ofNat 64 off + 8#64) (q.readReg64 (.gpr b)) = _
+      rw [stack q hm, same a, same b, original a na, original b nb]
+      simp [addr, BitVec.ofNat_add, BitVec.add_assoc]
+    have m2 : q2.mem =
+        (s.machine.mem.write64 (addr (s.machine.sp - 112) 0) (s.machine.readReg64 (.gpr 29))).write64
+          (addr (s.machine.sp - 112) 8) (s.machine.readReg64 .lr) := by
+      simp only [q2, q1, firstSaved, addr, State.writeReg64, State.advancePC, State.setMem]
+      simp
+    have m3 : q3.mem =
+        (q2.mem.write64 (addr (s.machine.sp - 112) 16) (s.machine.readReg64 (.gpr 19))).write64
+          (addr (s.machine.sp - 112) 24) (s.machine.readReg64 (.gpr 20)) :=
+      slot q2 19 20 16 fr2 rfl (by decide) (by decide)
+    have r3 : q3.regs = q2.regs :=
+      stageRegs q2 19 20 16
+    have m4 : q4.mem =
+        (q3.mem.write64 (addr (s.machine.sp - 112) 32) (s.machine.readReg64 (.gpr 21))).write64
+          (addr (s.machine.sp - 112) 40) (s.machine.readReg64 (.gpr 22)) :=
+      slot q3 21 22 32 fr3 r3 (by decide) (by decide)
+    have r4 : q4.regs = q2.regs :=
+      (stageRegs q3 21 22 32).trans r3
+    have m5 : q5.mem =
+        (q4.mem.write64 (addr (s.machine.sp - 112) 48) (s.machine.readReg64 (.gpr 23))).write64
+          (addr (s.machine.sp - 112) 56) (s.machine.readReg64 (.gpr 24)) :=
+      slot q4 23 24 48 fr4 r4 (by decide) (by decide)
+    have r5 : q5.regs = q2.regs :=
+      (stageRegs q4 23 24 48).trans r4
+    have m6 : q6.mem =
+        (q5.mem.write64 (addr (s.machine.sp - 112) 64) (s.machine.readReg64 (.gpr 25))).write64
+          (addr (s.machine.sp - 112) 72) (s.machine.readReg64 (.gpr 26)) :=
+      slot q5 25 26 64 fr5 r5 (by decide) (by decide)
+    have r6 : q6.regs = q2.regs :=
+      (stageRegs q5 25 26 64).trans r5
+    have m7 : q7.mem =
+        (q6.mem.write64 (addr (s.machine.sp - 112) 80) (s.machine.readReg64 (.gpr 27))).write64
+          (addr (s.machine.sp - 112) 88) (s.machine.readReg64 (.gpr 28)) :=
+      slot q6 27 28 80 fr6 r6 (by decide) (by decide)
+    rw [m7, m6, m5, m4, m3, m2]
+    rfl
+  · intro r h
+    have allRegs : q7.regs = q2.regs :=
+      (stageRegs q6 27 28 80).trans ((stageRegs q5 25 26 64).trans ((stageRegs q4 23 24 48).trans
+        ((stageRegs q3 21 22 32).trans (stageRegs q2 19 20 16))))
+    rw [allRegs]
+    exact (framePointerOther q1 r h).trans (congrArg (fun rf => RegFile.read rf r) (initialRegs _))
 
 end Quic.RecvPN.ARM64
