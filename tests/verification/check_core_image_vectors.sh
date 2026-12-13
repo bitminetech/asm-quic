@@ -42,7 +42,7 @@ case "$symbol" in
   quic_der_digits) tag=9f27bd8; cases=75584 ;;
   quic_der_next) tag=df7a7b7; cases=66016 ;;
   quic_der_take) tag=a1b8ce4; cases=67456 ;;
-  quic_tls_append) tag=e18de0f; cases=29830 ;;
+  quic_tls_append) tag=990577e; cases=29862 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
   quic_crypto_unacked) tag=1cf7c52; cases=30393 ;;
