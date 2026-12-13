@@ -82,6 +82,7 @@ def slices (extent : Nat) (metadata : Nat → Chunk)
   else none
 termination_by remaining
 decreasing_by
+  change remaining - c.length < remaining
   have := h.1
   have := h.2.1
   omega
