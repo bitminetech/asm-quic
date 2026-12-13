@@ -85,6 +85,15 @@ theorem liftInteger {base integer : Address} {s t : Cpu} {es : List Access}
 def integerGuest (g : Invocation) (s : Cpu) : Quic.DerIntGet.X86_64.Guest :=
   ⟨s, ⟨g.extents.input, 8, 32⟩, g.readable, g.writable, g.executable⟩
 
+def IntegerOutput (q : Quic.DerIntGet.Public) (m : Mem) : Prop :=
+  match (Quic.DerIntGet.result q).2 with
+  | none => True
+  | some v => m.readSize .q q.next = BitVec.ofNat 64 v.next ∧
+      match v.magnitude with
+      | none => True
+      | some bytes => Quic.DerIntGet.slice m.read q.magnitude 32 = bytes ∧
+          Quic.DerIntGet.CanonicalPrefix ((q.bytes.take q.count).drop q.start) bytes (v.next-q.start)
+
 theorem invokeInteger {os : OS} {l inner : Load os.profile} {g : Invocation} {s : Cpu}
     {site : Nat} (h : Loaded os l g) (linked : Nested l inner site)
     (loaded : Quic.DerIntGet.X86_64.Loaded os inner (integerGuest g s)) :
@@ -95,7 +104,8 @@ theorem invokeInteger {os : OS} {l inner : Load os.profile} {g : Invocation} {s 
       t.rip = callReturn inner ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧
       Quic.DerIntGet.X86_64.Frame s t ∧
       t.regs.rax.toNat = (Quic.DerIntGet.plannedResult q).1 ∧
-      t.mem = Quic.DerIntGet.X86_64.finalMem q s.mem := by
+      t.mem = Quic.DerIntGet.X86_64.finalMem q s.mem ∧ IntegerOutput q t.mem ∧
+      Quic.DerIntGet.X86_64.ByteFrame (Quic.DerIntGet.Published q) s.mem t.mem := by
   let p := key (os := os) l g.cpu
   let q := Quic.DerIntGet.X86_64.key (os := os) inner s
   obtain ⟨t, witness⟩ := Quic.DerIntGet.X86_64.witness loaded
@@ -110,7 +120,8 @@ theorem invokeInteger {os : OS} {l inner : Load os.profile} {g : Invocation} {s 
   have rebased : (Quic.DerIntGet.X86_64.registered os).run inner (integerGuest g s)
       (Quic.DerIntGet.X86_64.traceX86 q) {integerGuest g s with cpu := t.cpu} :=
     witness.run.2.2.2 ▸ witness.run
+  have outputs := Quic.DerIntGet.X86_64.output os _ _ _ _ loaded witness.run
   exact ⟨t.cpu, ⟨inner, linked, loaded, rebased⟩, combined, witness.run.2.1, witness.live,
-    witness.stack, witness.frame, witness.status, witness.mem⟩
+    witness.stack, witness.frame, witness.status, witness.mem, outputs.1, outputs.2.1⟩
 
 end Quic.DerSigGet.X86_64

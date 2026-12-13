@@ -9,7 +9,7 @@ open Quic.Baseline (Address Region)
 open Quic.DerIntGet (address region add_toNat callReturn)
 open Quic.Put24.Contract (Load)
 
-private theorem containedAt {b a : Address} {offset size limit : Nat}
+theorem containedAt {b a : Address} {offset size limit : Nat}
     (valid : (region b limit).Valid) (fits : offset + size ≤ limit) (nonempty : 0 < size)
     (h : (region (address b offset) size).Contains a) : (region b limit).Contains a := by
   have base := add_toNat b valid (by omega : offset < limit)

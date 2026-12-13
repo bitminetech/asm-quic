@@ -64,7 +64,9 @@ theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {
       t.rip = callReturn inner ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp ∧
       Quic.DerIntGet.X86_64.Frame entry t ∧
       t.regs.rax.toNat = (Quic.DerIntGet.plannedResult q).1 ∧
-      t.mem = Quic.DerIntGet.X86_64.finalMem q entry.mem := by
+      t.mem = Quic.DerIntGet.X86_64.finalMem q entry.mem ∧ IntegerOutput q t.mem ∧
+      ByteFrame (Quic.DerIntGet.Published q) entry.mem t.mem ∧
+      ByteFrame (LocalWrites p g.extents) g.cpu.mem entry.mem := by
   let p := key (os := os) l g.cpu
   let entry := jumpCall s (callReturn inner) inner.actualEntry
   have setup := preparedByPush (callReturn inner) inner.actualEntry setup
@@ -88,9 +90,9 @@ theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {
     (frame.trans push)
   have run := invokeInteger h nested loaded
   rw [preparedKey h nested setup (frame.trans push)] at run
-  obtain ⟨t, innerRun, execution, returned, active, stack, abi, status, mem⟩ := run
+  obtain ⟨t, innerRun, execution, returned, active, stack, abi, status, mem, out, writes⟩ := run
   rw [actual] at stack
   have restored : t.regs.rsp = s.regs.rsp := by rw [stack]; bv_omega
-  exact ⟨t, executed.1, innerRun, execution, returned, active, restored, abi, status, mem⟩
+  exact ⟨t, executed.1, innerRun, execution, returned, active, restored, abi, status, mem, out, writes, frame.trans push⟩
 
 end Quic.DerSigGet.X86_64
