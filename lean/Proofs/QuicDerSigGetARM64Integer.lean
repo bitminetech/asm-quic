@@ -140,7 +140,7 @@ theorem invokeInteger {os : OS} {l inner : Load os.profile} {s : State}
     let q := Quic.DerIntGet.ARM64.key (os := os) inner s
     let trace := Quic.DerIntGet.ARM64.traceArm q
     ∃ t, IntegerRun (os := os) l inputExtent site trace s t ∧
-      Executes l.actualEntry (integerActual l) trace s t ∧
+      StableExecutes l.actualEntry (integerActual l) trace s t ∧
       t.status = .Running ∧ Quic.DerIntGet.ARM64.Frame s t ∧
       (t.readReg64 .x0).toNat = (Quic.DerIntGet.plannedResult q).1 ∧
       t.mem = Quic.DerIntGet.ARM64.finalMem q s.mem ∧
@@ -189,6 +189,15 @@ theorem invokeInteger {os : OS} {l inner : Load os.profile} {s : State}
       change extents = ⟨inputExtent, 8, 32⟩ at ext
       subst extents
       exact run
-  exact ⟨t.state, ⟨inner, linked, loaded, raw⟩, exec, hw.live, hw.frame, hw.status, hw.mem, frame, (Quic.DerIntGet.ARM64.output os _ _ _ _ loaded hw.run).1⟩
+  have stable : Stable s t.state := by
+    refine ⟨?_, ?_⟩
+    · simpa only [ambient] using (congrArg ambient hw.frame.2)
+    · intro i bound _ _
+      apply hw.frame.1
+      simp only [List.mem_cons, List.not_mem_nil, or_false]
+      intro bad
+      rcases bad with e | e | e | e | e | e <;> subst i <;> contradiction
+  exact ⟨t.state, ⟨inner, linked, loaded, raw⟩, ⟨exec, stable⟩, hw.live, hw.frame,
+    hw.status, hw.mem, frame, (Quic.DerIntGet.ARM64.output os _ _ _ _ loaded hw.run).1⟩
 
 end Quic.DerSigGet.ARM64

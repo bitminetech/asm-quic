@@ -31,7 +31,7 @@ structure HeaderRegisters (s t : State) : Prop where
 theorem tagGate {base integer : Address} {s : State} (image : HasImage base s.mem)
     (atStart : s.pc = address base 60) (live : s.status = .Running)
     (read : s.mem.canRead (r64 s .x0) 1 = true) :
-    ∃ t, Executes base integer
+    ∃ t, StableExecutes base integer
       [⟨address base 60, some (r64 s .x0, 1), none⟩, ⟨address base 64, none, none⟩,
         ⟨address base 68, none, none⟩] s t ∧ HeaderRegisters s t ∧
       t.pc = address base (if (s.mem.read8 (r64 s .x0)).toNat = 48 then 72 else 188) := by
@@ -44,8 +44,8 @@ theorem tagGate {base integer : Address} {s : State} (image : HasImage base s.me
   have one := step (integer := integer) image ⟨15, by decide⟩ atStart grant live
   have two := step (integer := integer) (s := a) image ⟨16, by decide⟩ (by rfl) trivial live
   have three := step (integer := integer) (s := b) image ⟨17, by decide⟩ (by rfl) trivial live
-  have run := append one (append two three)
-  change Executes base integer [observe (instructions[15]'(by decide)) s,
+  have run := appendStable one (appendStable two three)
+  change StableExecutes base integer [observe (instructions[15]'(by decide)) s,
     observe (instructions[16]'(by decide)) a, observe (instructions[17]'(by decide)) b] s t at run
   have trace : [observe (instructions[15]'(by decide)) s,
       observe (instructions[16]'(by decide)) a, observe (instructions[17]'(by decide)) b] =
@@ -86,7 +86,7 @@ theorem lengthGate {base integer : Address} {s : State} {count : Nat}
     (image : HasImage base s.mem) (atStart : s.pc = address base 72) (live : s.status = .Running)
     (read : s.mem.canRead (address (r64 s .x0) 1) 1 = true)
     (n : (r64 s .x9).toNat = count) (min : 2 ≤ count) :
-    ∃ t, Executes base integer
+    ∃ t, StableExecutes base integer
       [⟨address base 72, some (address (r64 s .x0) 1, 1), none⟩,
         ⟨address base 76, none, none⟩, ⟨address base 80, none, none⟩, ⟨address base 84, none, none⟩] s t ∧
       HeaderRegisters s t ∧
@@ -100,8 +100,8 @@ theorem lengthGate {base integer : Address} {s : State} {count : Nat}
   have two := step (integer := integer) (s := a) image ⟨19, by decide⟩ (by rfl) trivial live
   have three := step (integer := integer) (s := b) image ⟨20, by decide⟩ (by rfl) trivial live
   have four := step (integer := integer) (s := c) image ⟨21, by decide⟩ (by rfl) trivial live
-  have run := append one (append two (append three four))
-  change Executes base integer [observe (instructions[18]'(by decide)) s,
+  have run := appendStable one (appendStable two (appendStable three four))
+  change StableExecutes base integer [observe (instructions[18]'(by decide)) s,
     observe (instructions[19]'(by decide)) a, observe (instructions[20]'(by decide)) b,
     observe (instructions[21]'(by decide)) c] s t at run
   have trace : [observe (instructions[18]'(by decide)) s, observe (instructions[19]'(by decide)) a,
@@ -168,7 +168,7 @@ theorem sequenceGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     let p := key (os := os) l g.state
     let tagOk := (p.bytes[0]?.getD 0).toBitVec.toNat = 48
     let lengthOk := (p.bytes[1]?.getD 0).toBitVec.toNat = p.count - 2
-    ∃ t, Executes l.actualEntry (integerActual l)
+    ∃ t, StableExecutes l.actualEntry (integerActual l)
       (tagTrace p ++ if tagOk then lengthTrace p else []) s t ∧
       HeaderRegisters s t ∧ t.pc = address p.entry (if tagOk ∧ lengthOk then 88 else 188) := by
   let p := key (os := os) l g.state
@@ -199,8 +199,8 @@ theorem sequenceGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
   have tag := (read 0 (Nat.lt_of_lt_of_le (by decide : 0 < 8) minimum)).2
   rw [Quic.DerIntGet.address_zero] at tag
   rw [tag] at route
-  change Executes l.actualEntry (integerActual l) (tagTrace p) s a at run
-  change ∃ t, Executes l.actualEntry (integerActual l)
+  change StableExecutes l.actualEntry (integerActual l) (tagTrace p) s a at run
+  change ∃ t, StableExecutes l.actualEntry (integerActual l)
     (tagTrace p ++ if (p.bytes[0]?.getD 0).toBitVec.toNat = 48 then lengthTrace p else []) s t ∧
     HeaderRegisters s t ∧ t.pc = address p.entry
       (if (p.bytes[0]?.getD 0).toBitVec.toNat = 48 ∧
@@ -218,11 +218,11 @@ theorem sequenceGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       (by rw [inA, preserved.mem]; exact (read 1 (Nat.lt_of_lt_of_le (by decide : 1 < 8) minimum)).1) countA (Nat.le_trans (by decide : 2 ≤ 8) minimum)
     rw [inA, preserved.mem, (read 1 (Nat.lt_of_lt_of_le (by decide : 1 < 8) minimum)).2] at exit
     rw [inA] at next
-    change Executes l.actualEntry (integerActual l) (lengthTrace p) a t at next
+    change StableExecutes l.actualEntry (integerActual l) (lengthTrace p) a t at next
     refine ⟨t, ?_, ⟨keep.mem.trans preserved.mem, keep.sp.trans preserved.sp,
       keep.live.trans preserved.live, fun i a b => (keep.unchanged i a b).trans
         (preserved.unchanged i a b)⟩, ?_⟩
-    · simpa only [if_pos good] using append run next
+    · simpa only [if_pos good] using appendStable run next
     · simpa only [good, true_and] using exit
   · refine ⟨a, ?_, preserved, ?_⟩
     · simpa only [if_neg good, List.append_nil] using run
@@ -249,7 +249,7 @@ theorem validCapacityHeader {os : OS} {l : Load os.profile} {g : Invocation} (h 
     (found : 8 ≤ (key (os := os) l g.state).foundCapacity)
     (signature : 64 ≤ (key (os := os) l g.state).signatureCapacity) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (headerTrace p) g.state t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (headerTrace p) g.state t ∧
       HeaderReady g.state t p ∧ ByteFrame p.stackWritable.Contains g.state.mem t.mem ∧
       t.pc = address p.entry
         (if p.count < 8 ∨ 72 < p.count then 188 else if sequencePassed p then 88 else 188) := by
@@ -264,9 +264,9 @@ theorem validCapacityHeader {os : OS} {l : Load os.profile} {g : Invocation} (h 
     (by simpa only [capacitySite, if_neg capacity] using pcA) frameA
   obtain ⟨c, runC, readyC, pcC, count, mem⟩ := countGate h readyB pcB frameB
   change c.pc = address p.entry (countEnd p) at pcC
-  have run := append (append runA runB) runC
+  have run := appendStable (appendStable runA runB) runC
   have frameC : ByteFrame p.stackWritable.Contains g.state.mem c.mem := mem.symm ▸ frameB
-  change ∃ t, Executes l.actualEntry (integerActual l) (headerTrace p) g.state t ∧
+  change ∃ t, StableExecutes l.actualEntry (integerActual l) (headerTrace p) g.state t ∧
     HeaderReady g.state t p ∧ ByteFrame p.stackWritable.Contains g.state.mem t.mem ∧
     t.pc = address p.entry
       (if p.count < 8 ∨ 72 < p.count then 188 else if sequencePassed p then 88 else 188)
@@ -282,7 +282,7 @@ theorem validCapacityHeader {os : OS} {l : Load os.profile} {g : Invocation} (h 
       keep.live.trans readyC.live, ?_, fun j n29 n9 n10 n11 =>
         (keep.unchanged j n10 n11).trans (readyC.unchanged j n29 n9)⟩,
       keep.mem.symm ▸ frameC, ?_⟩
-    · simpa only [headerTrace, if_neg bounded] using append run last
+    · simpa only [headerTrace, if_neg bounded] using appendStable run last
     · change (t.regs.read 9).toNat = p.count
       rw [keep.unchanged 9 (by decide) (by decide)]
       exact count

@@ -23,7 +23,7 @@ theorem sizingFailure {os : OS} {l : Load os.profile} {g : Invocation} (loaded :
     ∃ t : Invocation, (registered os).run l g (sizingTrace p) t ∧
       (registered os).mappedCalls l g (sizingTrace p) t ∧
       t.state.readReg64 .x0 = 1 ∧ t.state.sp = g.state.sp ∧ t.state.status = .Running ∧
-      (∀ i : BitVec 5, 18 ≤ i.toNat → t.state.regs.read i = g.state.regs.read i) ∧
+      Frame g.state t.state ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.state.mem := by
   let s := g.state
   let p := key (os := os) l s
@@ -62,8 +62,8 @@ theorem sizingFailure {os : OS} {l : Load os.profile} {g : Invocation} (loaded :
   have two := step (integer := integerActual l) (s := a) img ⟨46, by decide⟩ (by rfl) trivial ready.live
   have three := step (integer := integerActual l) (s := c) img ⟨51, by decide⟩ (by rfl) restoreGrant ready.live
   have four := step (integer := integerActual l) (s := d) img ⟨52, by decide⟩ (by rfl) trivial ready.live
-  have tail := append one (append two (append three four))
-  change Executes b (integerActual l)
+  have tail := appendStable one (appendStable two (appendStable three four))
+  change StableExecutes b (integerActual l)
     [observe (instructions[45]'(by decide)) u, observe (instructions[46]'(by decide)) a,
       observe (instructions[51]'(by decide)) c, observe (instructions[52]'(by decide)) d] u t at tail
   have events : [observe (instructions[45]'(by decide)) u,
@@ -77,7 +77,7 @@ theorem sizingFailure {os : OS} {l : Load os.profile} {g : Invocation} (loaded :
       Access.mk (address b 204) (some (u.sp, 16)) none, Access.mk (address b 208) none none] = _
     rw [ready.sp]
   rw [events] at tail
-  have run : Executes b (integerActual l) (sizingTrace p) s t := append pre tail
+  have run : StableExecutes b (integerActual l) (sizingTrace p) s t := appendStable pre tail
   have cap29 : u.mem.read64 u.sp = r64 s (.gpr 29) := by
     rw [ready.sp, ready.mem]
     change ((s.mem.write64 (address f 0) (r64 s (.gpr 29))).write64
@@ -157,8 +157,8 @@ theorem sizingFailure {os : OS} {l : Load os.profile} {g : Invocation} (loaded :
       · change d.regs.read i = s.regs.read i
         simpa [d, a, c, scalar, State.setPC, State.writeReg64, RegFile.read, RegFile.write,
           h0, h29, h30] using ready.unchanged i h29 h9
-  refine ⟨⟨t, g.extents⟩, ⟨run, ret, outside, rfl⟩, .inl ⟨run, code⟩,
-    ?_, sp, ready.live, nonvolatile, writes⟩
+  refine ⟨⟨t, g.extents⟩, ⟨run.1, ret, outside, rfl⟩, .inl ⟨run.1, code⟩,
+    ?_, sp, ready.live, run.2.abi sp (nonvolatile 29 (by decide)) (nonvolatile 30 (by decide)), writes⟩
   simp [t, d, c, a, scalar, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
 
 theorem allSizingRuns {os : OS} {l : Load os.profile} {g t : Invocation} {es : List Access}
@@ -169,7 +169,7 @@ theorem allSizingRuns {os : OS} {l : Load os.profile} {g t : Invocation} {es : L
     let p := key (os := os) l g.state
     es = sizingTrace p ∧ (registered os).mappedCalls l g es t ∧
       t.state.readReg64 .x0 = 1 ∧ t.state.sp = g.state.sp ∧ t.state.status = .Running ∧
-      (∀ i : BitVec 5, 18 ≤ i.toNat → t.state.regs.read i = g.state.regs.read i) ∧
+      Frame g.state t.state ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.state.mem := by
   obtain ⟨finish, finishRun, claims⟩ := sizingFailure loaded short
   have ⟨trace, state⟩ := unique run.1 finishRun.1 run.2.1 finishRun.2.1 run.2.2.1 finishRun.2.2.1

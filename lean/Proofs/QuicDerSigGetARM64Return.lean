@@ -26,7 +26,7 @@ theorem restoreReturn {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
     {s : State} (atRestore : s.pc = address l.actualEntry 204)
     (setup : RestoreReady g.state s) (image : HasImage l.actualEntry s.mem) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (returnTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (returnTrace p) s t ∧
       t.pc = p.continuation ∧ t.sp = p.sp ∧ t.mem = s.mem ∧ t.status = .Running ∧
       t.regs.read 29 = g.state.regs.read 29 ∧ t.regs.read 30 = g.state.regs.read 30 ∧
       ∀ j : BitVec 5, j ≠ 29 → j ≠ 30 → t.regs.read j = s.regs.read j := by
@@ -45,7 +45,7 @@ theorem restoreReturn {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
     exact ⟨aligned, setup.read0, setup.read8⟩
   have one := step (integer := integerActual l) image ⟨51, by decide⟩ atRestore grant setup.live
   have two := step (integer := integerActual l) (s := a) image ⟨52, by decide⟩ (by rfl) trivial setup.live
-  have run := append one two
+  have run := appendStable one two
   have trace : [observe (instructions[51]'(by decide)) s, observe (instructions[52]'(by decide)) a] =
       returnTrace p := by
     simp only [returnTrace, instructions, List.getElem_cons_succ, List.getElem_cons_zero, observe,
@@ -88,7 +88,7 @@ theorem publishFound {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     (enough : 8 ≤ (key (os := os) l g.state).foundCapacity)
     (scope : ByteFrame (LocalWrites (key (os := os) l g.state) g.extents) g.state.mem s.mem) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (publicationTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (publicationTrace p) s t ∧
       t.pc = address p.entry 204 ∧ RestoreReady g.state t ∧ t.readReg64 .x0 = 0 ∧
       t.mem = s.mem.write64 p.found (r64 s .x9) ∧
       HasImage l.actualEntry t.mem ∧
@@ -141,7 +141,7 @@ theorem publishFound {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     (show allowed s 48 from ⟨aligned, read⟩) restore.live
   have two := step (integer := integerActual l) (s := a) img ⟨49, by decide⟩ (by rfl) write restore.live
   have three := step (integer := integerActual l) (s := b) ib ⟨50, by decide⟩ (by rfl) trivial restore.live
-  have run := append one (append two three)
+  have run := appendStable one (appendStable two three)
   have trace : [observe (instructions[48]'(by decide)) s,
       observe (instructions[49]'(by decide)) a, observe (instructions[50]'(by decide)) b] =
       publicationTrace p := by
@@ -199,14 +199,14 @@ structure Marked (s t : State) (found : Address) : Prop where
 
 theorem rejectMarker {base integer : Address} {s : State} (img : HasImage base s.mem)
     (live : s.status = .Running) (pc : s.pc = address base 188) :
-    ∃ t, Executes base integer [⟨address base 188, none, none⟩] s t ∧
+    ∃ t, StableExecutes base integer [⟨address base 188, none, none⟩] s t ∧
       Marked s t 0 ∧ t.pc = address base 192 := by
   let t := scalar base s 47
   have run := step (integer := integer) img ⟨47, by decide⟩ pc trivial live
   have trace : observe (instructions[47]'(by decide)) s = ⟨address base 188, none, none⟩ := by
     simp only [instructions, List.getElem_cons_succ, List.getElem_cons_zero,
       observe, Quic.DerIntGet.ARM64.observe, pc]
-  change Executes base integer [observe (instructions[47]'(by decide)) s] s t at run
+  change StableExecutes base integer [observe (instructions[47]'(by decide)) s] s t at run
   refine ⟨t, ?_, ⟨rfl, rfl, rfl, rfl, ?_⟩, rfl⟩
   · simpa only [trace] using run
   · intro i apart _
@@ -220,7 +220,7 @@ theorem matchEnd {base integer : Address} {p : Public} {s : State} (img : HasIma
     (countGrant : s.mem.canRead (address s.sp 16) 8 = true) :
     let matched := decide ((s.mem.read64 (address s.sp 48)).toNat =
       (s.mem.read64 (address s.sp 16)).toNat)
-    ∃ t, Executes base integer (finalCheckTrace p matched) s t ∧
+    ∃ t, StableExecutes base integer (finalCheckTrace p matched) s t ∧
       Marked s t (if matched then 1 else 0) ∧ t.pc = address base 192 := by
   let a := scalar base s 39
   let b := scalar base a 40
@@ -250,8 +250,8 @@ theorem matchEnd {base integer : Address} {p : Public} {s : State} (img : HasIma
       Access.mk (address base 160) (some (address s.sp 16, 8)) none,
       Access.mk (address base 164) none none, Access.mk (address base 168) none none] = _
     rw [sp]
-  have execution : Executes base integer first s d :=
-    events ▸ append one (append two (append three four))
+  have execution : StableExecutes base integer first s d :=
+    events ▸ appendStable one (appendStable two (appendStable three four))
   have common (dst : Address) : (c.setPC dst).mem = s.mem ∧
       (c.setPC dst).sp = s.sp ∧ (c.setPC dst).status = s.status ∧
       ∀ i : BitVec 5, i ≠ 9 → i ≠ 10 → (c.setPC dst).regs.read i = s.regs.read i := by
@@ -267,7 +267,7 @@ theorem matchEnd {base integer : Address} {p : Public} {s : State} (img : HasIma
     split <;> apply common
   have imageD : HasImage base d.mem := before.1.symm ▸ img
   have liveD := before.2.2.1.trans live
-  change ∃ t, Executes base integer (finalCheckTrace p (decide (next = count))) s t ∧
+  change ∃ t, StableExecutes base integer (finalCheckTrace p (decide (next = count))) s t ∧
     Marked s t (if decide (next = count) then 1 else 0) ∧ t.pc = address base 192
   by_cases same : next = count
   · let e := scalar base d 43
@@ -280,12 +280,12 @@ theorem matchEnd {base integer : Address} {p : Public} {s : State} (img : HasIma
       simp only [instructions, List.getElem_cons_succ, List.getElem_cons_zero, observe,
         Quic.DerIntGet.ARM64.observe, atD]
       rfl
-    have segment : Executes base integer
+    have segment : StableExecutes base integer
         [observe (instructions[43]'(by decide)) d, observe (instructions[44]'(by decide)) e] d t :=
-      append five six
-    have tail : Executes base integer _ d t := trace ▸ segment
+      appendStable five six
+    have tail : StableExecutes base integer _ d t := trace ▸ segment
     refine ⟨t, ?_, ⟨before.1, before.2.1, before.2.2.1, ?_, ?_⟩, rfl⟩
-    · simpa only [finalCheckTrace, decide_eq_true same, if_true, entry] using append execution tail
+    · simpa only [finalCheckTrace, decide_eq_true same, if_true, entry] using appendStable execution tail
     · simp [same, t, e, scalar, r64, State.readReg64, State.setPC, State.writeReg64,
         RegFile.read, RegFile.write]
     · intro i diff9 diff10
@@ -298,7 +298,7 @@ theorem matchEnd {base integer : Address} {p : Public} {s : State} (img : HasIma
       marked.live.trans before.2.2.1, ?_, fun i n9 n10 =>
         (marked.unchanged i n9 n10).trans (before.2.2.2 i n9 n10)⟩, atT⟩
     · simpa only [finalCheckTrace, decide_eq_false same, Bool.false_eq_true, if_false, entry]
-        using append execution tail
+        using appendStable execution tail
     · simpa [same] using marked.word
 
 end Quic.DerSigGet.ARM64

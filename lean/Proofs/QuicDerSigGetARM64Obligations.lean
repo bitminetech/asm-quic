@@ -291,12 +291,22 @@ theorem noInteraction (reg : RegisteredInteger os) : Interaction (registered os)
 
 theorem mappedCallees (reg : RegisteredInteger os) : Results (registered os) (registered os).mappedCalls := by
   intro l g es t h run
-  obtain ⟨u, witness, _, mapped⟩ := publicationWitness h reg.entry reg.first reg.second
+  obtain ⟨u, witness, _, mapped, _⟩ := publicationWitness h reg.entry reg.first reg.second
   have ⟨trace, machine⟩ := unique run.1 witness.1 run.2.1 witness.2.1 run.2.2.1 witness.2.2.1
   have invocation : t = u := by
     cases t
     cases u
     simp_all only [registered]
   rwa [trace, invocation]
+
+theorem checkedABI (reg : RegisteredInteger os) :
+    Results (registered os) fun l s _ t => (registered os).abi l s t := by
+  intro l g es t h run
+  obtain ⟨u, witness, _, _, frame⟩ := publicationWitness h reg.entry reg.first reg.second
+  have ⟨_, machine⟩ := unique run.1 witness.1 run.2.1 witness.2.1 run.2.2.1 witness.2.2.1
+  have live : u.state.status = .Running := by
+    have same := congrArg State.status frame.2
+    exact same.trans h.live
+  exact ⟨run.2.1, machine.symm ▸ live, machine.symm ▸ frame⟩
 
 end Quic.DerSigGet.ARM64

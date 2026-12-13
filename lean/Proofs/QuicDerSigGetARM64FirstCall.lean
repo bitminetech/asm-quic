@@ -47,7 +47,7 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     (pc : s.pc = address l.actualEntry 88)
     (frame : ByteFrame (key (os := os) l g.state).stackWritable.Contains g.state.mem s.mem) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (firstSetupTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (firstSetupTrace p) s t ∧
       Prepared p t 2 0 ∧ SavedWords g.state p t ∧ t.pc = address p.entry 116 ∧ t.status = .Running ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.mem := by
   let p := key (os := os) l g.state
@@ -107,7 +107,7 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       w (memB.symm ▸ fr2) 5 (by decide)⟩) ready.live
   have six := step (integer := integerActual l) (s := e) ie ⟨27, by decide⟩ (by rfl) trivial ready.live
   have seven := step (integer := integerActual l) (s := v) ie ⟨28, by decide⟩ (by rfl) trivial ready.live
-  have run := append one (append two (append three (append four (append five (append six seven)))))
+  have run := appendStable one (appendStable two (appendStable three (appendStable four (appendStable five (appendStable six seven)))))
   have trace : [observe (instructions[22]'(by decide)) s, observe (instructions[23]'(by decide)) a,
       observe (instructions[24]'(by decide)) b, observe (instructions[25]'(by decide)) c,
       observe (instructions[26]'(by decide)) d, observe (instructions[27]'(by decide)) e,
@@ -120,7 +120,7 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       Access.mk (address base 108) none none, Access.mk (address base 112) none none] = _
     rw [ready.sp]
     rfl
-  change Executes base (integerActual l) _ s t at run
+  change StableExecutes base (integerActual l) _ s t at run
   have readStack (j : Nat) (hj : j < 10) : t.mem.canRead (address t.sp (8*j)) 8 = true := by
     change t.mem.canRead (address s.sp (8*j)) 8 = true
     rw [memT, ready.sp]
@@ -213,10 +213,10 @@ theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     let p := key (os := os) l g.state
     ∃ (inner : Load os.profile) (start entry finish : State) (es : List Access),
       Nested l inner 116 ∧
-      Executes l.actualEntry (integerActual l) (headerTrace p ++ firstSetupTrace p) g.state start ∧
-      Executes l.actualEntry (integerActual l) [⟨address p.entry 116, none, none⟩] start entry ∧
+      StableExecutes l.actualEntry (integerActual l) (headerTrace p ++ firstSetupTrace p) g.state start ∧
+      StableExecutes l.actualEntry (integerActual l) [⟨address p.entry 116, none, none⟩] start entry ∧
       IntegerRun (os := os) l g.extents.input 116 es entry finish ∧
-      Executes l.actualEntry (integerActual l) es entry finish ∧
+      StableExecutes l.actualEntry (integerActual l) es entry finish ∧
       finish.pc = address p.entry 120 ∧ finish.status = .Running ∧
       Quic.DerIntGet.ARM64.Frame entry finish ∧ finish.sp = start.sp ∧
       Prepared p start 2 0 ∧ SavedWords g.state p start ∧ ByteFrame p.stackWritable.Contains g.state.mem start.mem ∧
@@ -248,7 +248,7 @@ theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     rw [Quic.DerIntGet.callReturn, link.2.2.2.2, Quic.DerIntGet.address_add]
     cases os <;> rfl
   rw [returnPC] at integerTrace status outputs footprint published
-  exact ⟨inner, start, entry, finish, es, link, append headerRun setup, bl, mapped, run,
+  exact ⟨inner, start, entry, finish, es, link, appendStable headerRun setup, bl, mapped, run,
     ret.trans returnPC, running, abi, sp, prepared, saved, safe, integerTrace, status, outputs, footprint, published⟩
 
 end Quic.DerSigGet.ARM64

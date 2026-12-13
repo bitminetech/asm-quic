@@ -26,7 +26,7 @@ structure FrameReady (s t : State) : Prop where
 
 theorem savePrologue {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (stackTrace p) g.state t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (stackTrace p) g.state t ∧
       FrameReady g.state t ∧ t.pc = address p.entry 8 ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.mem := by
   let p := key (os := os) l g.state
@@ -65,8 +65,8 @@ theorem savePrologue {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       [Access.mk b none (some (s.sp - 80, 16)), Access.mk (address b 4) none none]
     rw [BitVec.sub_eq_add_neg]
     rfl
-  have run := append first second
-  change Executes b (integerActual l) [observe (instructions[0]'(by decide)) s,
+  have run := appendStable first second
+  change StableExecutes b (integerActual l) [observe (instructions[0]'(by decide)) s,
     observe (instructions[1]'(by decide)) s0] s s1 at run
   rw [trace] at run
   have mem1 : s1.mem = savedFrame s := rfl
@@ -89,7 +89,7 @@ theorem foundCheck {base integer : Address} {s : State}
     (image : HasImage base s.mem) (live : s.status = .Running)
     (pc : s.pc = address base 8)
     (read : s.mem.canRead (address (r64 s .x1) 8) 8 = true) :
-    ∃ t, Executes base integer
+    ∃ t, StableExecutes base integer
       [⟨address base 8, some (address (r64 s .x1) 8, 8), none⟩,
         ⟨address base 12, none, none⟩, ⟨address base 16, none, none⟩] s t ∧
       t.pc = address base (if (s.mem.read64 (address (r64 s .x1) 8)).toNat < 8
@@ -104,8 +104,8 @@ theorem foundCheck {base integer : Address} {s : State}
     (by rfl) trivial live
   have three := step (integer := integer) (s := b) image ⟨4, by decide⟩
     (by rfl) trivial live
-  have run := append one (append two three)
-  change Executes base integer
+  have run := appendStable one (appendStable two three)
+  change StableExecutes base integer
     [observe (instructions[2]'(by decide)) s, observe (instructions[3]'(by decide)) a,
       observe (instructions[4]'(by decide)) b] s c at run
   have events :
@@ -145,7 +145,7 @@ theorem signatureCheck {base integer : Address} {s : State}
     (image : HasImage base s.mem) (live : s.status = .Running)
     (pc : s.pc = address base 20)
     (read : s.mem.canRead (address (r64 s .x1) 16) 8 = true) :
-    ∃ t, Executes base integer
+    ∃ t, StableExecutes base integer
       [⟨address base 20, some (address (r64 s .x1) 16, 8), none⟩,
         ⟨address base 24, none, none⟩, ⟨address base 28, none, none⟩] s t ∧
       t.pc = address base (if (s.mem.read64 (address (r64 s .x1) 16)).toNat < 64
@@ -160,8 +160,8 @@ theorem signatureCheck {base integer : Address} {s : State}
     (by rfl) trivial live
   have three := step (integer := integer) (s := b) image ⟨7, by decide⟩
     (by rfl) trivial live
-  have run := append one (append two three)
-  change Executes base integer
+  have run := appendStable one (appendStable two three)
+  change StableExecutes base integer
     [observe (instructions[5]'(by decide)) s, observe (instructions[6]'(by decide)) a,
       observe (instructions[7]'(by decide)) b] s c at run
   have events :
@@ -212,7 +212,7 @@ private theorem savedReadable {s : State} {a : Address} {w : Nat}
 
 theorem capacityPrefix {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (stackTrace p ++ capacityTrace p) g.state t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (stackTrace p ++ capacityTrace p) g.state t ∧
       CapacityReady g.state t ∧ t.pc = address p.entry (4 * capacitySite p) ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.mem := by
   let p := key (os := os) l g.state
@@ -255,9 +255,9 @@ theorem capacityPrefix {os : OS} {l : Load os.profile} {g : Invocation} (h : Loa
     fun j h29 h9 => (vRegs j h9).trans (frame.unchanged j h29)⟩
   by_cases found : p.foundCapacity < 8
   · have branch : v.pc = address b 180 := by simpa only [if_pos found] using vPc
-    have run := append saved span
+    have run := appendStable saved span
     refine ⟨v, ?_, common, ?_, stable⟩
-    · change Executes b (integerActual l) (stackTrace p ++ capacityTrace p) s v
+    · change StableExecutes b (integerActual l) (stackTrace p ++ capacityTrace p) s v
       simpa only [capacityTrace, if_pos found, List.append_nil] using run
     · change v.pc = address p.entry (4 * capacitySite p)
       simpa only [capacitySite, if_pos (Or.inl found : p.foundCapacity < 8 ∨ p.signatureCapacity < 64)] using branch
@@ -275,8 +275,8 @@ theorem capacityPrefix {os : OS} {l : Load os.profile} {g : Invocation} (h : Loa
     rw [sigVal] at wPC
     refine ⟨w, ?_, ⟨wSp.trans common.sp, wMem.trans common.mem, wLive,
       fun j h29 h9 => (wRegs j h9).trans (common.unchanged j h29 h9)⟩, ?_, wMem.symm ▸ stable⟩
-    · change Executes b (integerActual l) (stackTrace p ++ capacityTrace p) s w
-      simpa only [capacityTrace, if_neg found] using append saved (append span sigSpan)
+    · change StableExecutes b (integerActual l) (stackTrace p ++ capacityTrace p) s w
+      simpa only [capacityTrace, if_neg found] using appendStable saved (appendStable span sigSpan)
     · change w.pc = address p.entry (4 * capacitySite p)
       by_cases sig : p.signatureCapacity < 64
       · simpa only [if_pos sig, capacitySite,

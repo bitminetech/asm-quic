@@ -144,9 +144,9 @@ theorem sizingSites (p : Public) : WrapperSites p (sizingTrace p) := by
     all_goals exact ⟨_, by decide, by decide, rfl⟩
 
 theorem wrapperRunOfSites {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
-    {es : List Access} {s t : State} (run : Executes l.actualEntry (integerActual l) es s t)
+    {es : List Access} {s t : State} (run : StableExecutes l.actualEntry (integerActual l) es s t)
     (sites : WrapperSites (key (os := os) l g.state) es) : WrapperRun (os := os) l es s t := by
-  refine ⟨run, ?_⟩
+  refine ⟨run.1, ?_⟩
   intro e he
   obtain ⟨i, hi, _, eq⟩ := sites e he
   let p := key (os := os) l g.state

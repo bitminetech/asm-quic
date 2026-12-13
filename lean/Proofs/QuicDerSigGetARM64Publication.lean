@@ -94,14 +94,15 @@ theorem finishMarked {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     (enough : 8 ≤ (key (os := os) l g.state).foundCapacity)
     (frame : ByteFrame (LocalWrites (key (os := os) l g.state) g.extents) g.state.mem s.mem) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (publicationTrace p ++ returnTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (publicationTrace p ++ returnTrace p) s t ∧
       t.pc = p.continuation ∧ t.sp = p.sp ∧ t.status = .Running ∧
       t.readReg64 .x0 = 0 ∧ t.mem.read64 p.found = r64 s .x9 ∧
-      ByteFrame (region p.found 8).Contains s.mem t.mem := by
+      ByteFrame (region p.found 8).Contains s.mem t.mem ∧
+      t.regs.read 29 = g.state.regs.read 29 ∧ t.regs.read 30 = g.state.regs.read 30 := by
   let p := key (os := os) l g.state
   obtain ⟨b, publish, atRestore, restore, status, mem, image, _⟩ :=
     publishFound h pc (savedRestore saved entry live) saved.found (saved.readable 8 (by decide)) enough frame
-  obtain ⟨t, tail, pcT, sp, sameMem, running, _, _, other⟩ := restoreReturn h atRestore restore image
+  obtain ⟨t, tail, pcT, sp, sameMem, running, fp, lr, other⟩ := restoreReturn h atRestore restore image
   have frameOut : ByteFrame (region p.found 8).Contains s.mem t.mem := by
     rw [sameMem, mem]
     apply ByteFrame.word
@@ -109,7 +110,7 @@ theorem finishMarked {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     have valid : (region p.found g.extents.found).Valid := h.geometry.valid _ (by simp [p])
     have enoughExtent := Nat.le_trans enough h.geometry.declared.2.1
     exact Quic.DerIntGet.contains_of_index _ (Quic.DerIntGet.valid_mono enoughExtent valid) hi
-  refine ⟨t, append publish tail, pcT, sp, running, ?_, ?_, frameOut⟩
+  refine ⟨t, appendStable publish tail, pcT, sp, running, ?_, ?_, frameOut, fp, lr⟩
   · change t.regs.read 0 = 0
     rw [other 0 (by decide) (by decide)]
     exact status
@@ -206,9 +207,9 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     (bounded : 8 ≤ (key (os := os) l g.state).count ∧ (key (os := os) l g.state).count ≤ 72)
     (passes : sequencePassed (key (os := os) l g.state)) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (acceptedTrace p) g.state t ∧ PublishedResult p t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (acceptedTrace p) g.state t ∧ PublishedResult p t ∧
       ByteFrame (PublicationWrites p) g.state.mem t.mem ∧
-      MappedCalls (os := os) l g (acceptedTrace p) ⟨t, g.extents⟩ := by
+      MappedCalls (os := os) l g (acceptedTrace p) ⟨t, g.extents⟩ ∧ Frame g.state t := by
   let p := key (os := os) l g.state
   let base := l.actualEntry
   let integer := integerActual l
@@ -227,7 +228,7 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
   have safe := integerPostFrame h enoughScalar (Or.inl rfl)
     (localFrame.mono (Q := LocalWrites p g.extents) (fun _ => Or.inl)) footprint
   obtain ⟨after, advance, ready, route⟩ := nextGate h pc firstSp live safe grant
-  have before := append (append (append setup bl) run) advance
+  have before := appendStable (appendStable (appendStable setup bl) run) advance
   rw [firstTraceExact] at before
   have afterSp : after.sp = finish.sp := ready.sp.trans firstSp.symm
   have savedAfter := transportSaved savedOne afterSp ready.mem
@@ -239,13 +240,13 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     have rejectPC : after.pc = address base 188 := by simpa only [if_pos zero] using route
     obtain ⟨marked, marker, mark, atPublish⟩ := rejectMarker
       (integer := integer) (wrapperImageOfFrame h afterSafe) ready.live rejectPC
-    obtain ⟨t, tail, pc', sp', running, status, found, tailFrame⟩ := finishMarked h atPublish
+    obtain ⟨t, tail, pc', sp', running, status, found, tailFrame, fp, lr⟩ := finishMarked h atPublish
       (transportSaved savedAfter mark.sp mark.mem) (mark.sp.trans ready.sp)
       (mark.live.trans ready.live) enoughFound (mark.mem.symm ▸ afterSafe)
     have nextVal : integerNext p 2 = 0 := by simp [integerNext, noR zeroNat]
-    have path := append (append before marker) tail
-    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩, ?_, ?_⟩
-    · change Executes base integer (acceptedTrace p) g.state t
+    have path := appendStable (appendStable before marker) tail
+    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩, ?_, ?_, path.2.abi sp' fp lr⟩
+    · change StableExecutes base integer (acceptedTrace p) g.state t
       simpa only [acceptedTrace, nextVal, if_pos rfl] using path
     · rw [found, mark.word, readback]
       rfl
@@ -266,10 +267,10 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     · let a := headerTrace p ++ firstSetupTrace p ++ [⟨address p.entry 116, none, none⟩]
       let b := nextTrace p ++ [⟨address p.entry 188, none, none⟩] ++ (publicationTrace p ++ returnTrace p)
       have firstWrapper : WrapperRun (os := os) l a g.state entry :=
-        wrapperRunOfSites h (append setup bl) (appendSites (appendSites (headerSites p) (firstSetupSites p))
+        wrapperRunOfSites h (appendStable setup bl) (appendSites (appendSites (headerSites p) (firstSetupSites p))
           (fixedSite p 116 (by decide) (by decide) _ _))
       have lastWrapper : WrapperRun (os := os) l b finish t :=
-        wrapperRunOfSites h (append (append advance marker) tail)
+        wrapperRunOfSites h (appendStable (appendStable advance marker) tail)
           (appendSites (appendSites (nextSites p) (fixedSite p 188 (by decide) (by decide) _ _))
             (publicationSites p))
       refine Or.inr (Or.inl ⟨a, es, b, entry, finish, ?_, firstWrapper, firstMapped, lastWrapper⟩)
@@ -313,7 +314,7 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     obtain ⟨marked, compare, mark, atPublish⟩ := matchEnd (integer := integer)
       (p := p) (wrapperImageOfFrame h finalFrame) liveTwo retTwo rfl finalSp aligned
       (savedTwo.readable 6 (by decide)) (savedTwo.readable 2 (by decide))
-    obtain ⟨t, tail, pc', sp', running, status, found, publicationFrame⟩ :=
+    obtain ⟨t, tail, pc', sp', running, status, found, publicationFrame, fp, lr⟩ :=
       finishMarked h atPublish (transportSaved savedTwo mark.sp mark.mem) (mark.sp.trans finalSp)
         (mark.live.trans liveTwo) enoughFound (mark.mem.symm ▸ finalFrame)
     let last := (finishTwo.mem.read64 (address finishTwo.sp 48)).toNat
@@ -348,10 +349,10 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
       · simp [integerNext, noS empty, empty]
       · obtain ⟨v, secondReference, _⟩ := hasS (Nat.pos_of_ne_zero empty)
         simp [integerNext, secondReference, last]
-    have full := append (append (append (append (append before setupTwo) blTwo) runTwo) compare) tail
+    have full := appendStable (appendStable (appendStable (appendStable (appendStable before setupTwo) blTwo) runTwo) compare) tail
     rw [secondTraceExact, countStable] at full
-    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩, ?_, ?_⟩
-    · change Executes base integer (acceptedTrace p) g.state t
+    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩, ?_, ?_, full.2.abi sp' fp lr⟩
+    · change StableExecutes base integer (acceptedTrace p) g.state t
       simp only [acceptedTrace, nextVal, if_neg (Nat.ne_of_gt posNext), lastVal, List.append_assoc]
       simpa only [List.append_assoc] using full
     · by_cases empty : last = 0
@@ -418,15 +419,15 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
       let b := nextTrace p ++ secondSetupTrace p ++ [⟨address p.entry 152, none, none⟩]
       let c := finalCheckTrace p (decide (last = p.count)) ++ (publicationTrace p ++ returnTrace p)
       have firstWrapper : WrapperRun (os := os) l a g.state entry :=
-        wrapperRunOfSites h (append setup bl) (appendSites (appendSites (headerSites p) (firstSetupSites p))
+        wrapperRunOfSites h (appendStable setup bl) (appendSites (appendSites (headerSites p) (firstSetupSites p))
           (fixedSite p 116 (by decide) (by decide) _ _))
       have midWrapper : WrapperRun (os := os) l b finish entryTwo :=
-        wrapperRunOfSites h (append (append advance setupTwo) blTwo)
+        wrapperRunOfSites h (appendStable (appendStable advance setupTwo) blTwo)
           (appendSites (appendSites (nextSites p) (secondSetupSites p))
             (fixedSite p 152 (by decide) (by decide) _ _))
       have tailWrapper : WrapperRun (os := os) l c finishTwo t := by
         rw [countStable] at compare
-        exact wrapperRunOfSites h (append compare tail)
+        exact wrapperRunOfSites h (appendStable compare tail)
           (appendSites (finalCheckSites p _) (publicationSites p))
       refine Or.inr (Or.inr ⟨a, es, b, secondTrace, c, entry, finish, entryTwo, finishTwo, ?_,
         firstWrapper, firstMapped, midWrapper, secondMapped, tailWrapper⟩)

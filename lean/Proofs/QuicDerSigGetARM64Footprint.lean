@@ -312,4 +312,24 @@ theorem checkedFootprint {os : OS} (reg : RegisteredInteger os) : Footprint (reg
           · exact combined (finalCheckSites p _) (final _) e has
       · exact combined (publicationSites p) (publish found) e (List.mem_append.mpr has)
 
+theorem completed {os : OS} (reg : RegisteredInteger os) :
+    Quic.Baseline.Equal (requirements (registered os)) := by
+  have loading : Quic.Put24.Contract.LoadPreserved os.profile := by
+    intro load
+    rw [load.callIdentity, load.entryIdentity, BitVec.add_assoc,
+      BitVec.add_comm load.slide _, ← BitVec.add_assoc, load.linkedTarget]
+  have output := checkedOutputs reg
+  have rollback := rollbackOnShort reg
+  have footprint := checkedFootprint reg
+  have bounded := boundedReturns reg
+  have trace := exactPublicTrace reg
+  have timing := exactTiming reg
+  have interact := noInteraction reg
+  have mapped := mappedCallees reg
+  exact ⟨resultStatus reg, statusCapacity reg, output, outputsIndependent reg, rollback,
+    statusCommit reg, footprint, ⟨footprint, interact⟩, ⟨bounded, interact⟩, interact,
+    interact, interact, interact, mapped, ⟨loading, checkedABI reg⟩,
+    ⟨footprint, interact⟩, interact, bounded, ⟨bounded, interact⟩, output, trace, trace,
+    timing, output, timing, interact, ⟨rollback, interact⟩, interact, ⟨mapped, interact⟩⟩
+
 end Quic.DerSigGet.ARM64

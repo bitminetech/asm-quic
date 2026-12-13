@@ -20,8 +20,9 @@ case "$isa" in
     isa_modules=(Arm64)
     candidate=(ARM64Steps ARM64Memory ARM64Prefix ARM64Body ARM64Setup ARM64Return ARM64Trace ARM64Witness ARM64)
     machine=(ARM64Execution ARM64Integer ARM64Call ARM64Borrow ARM64Nested ARM64Steps
-      ARM64Memory ARM64Prologue ARM64Sizing ARM64Setup ARM64Header ARM64Sequence ARM64FirstCall ARM64Resume ARM64SecondCall ARM64Return ARM64Results ARM64Reject ARM64Publication)
-    roots=(ARM64Sizing)
+      ARM64Memory ARM64Prologue ARM64Sizing ARM64Setup ARM64Header ARM64Sequence ARM64FirstCall ARM64Resume ARM64SecondCall ARM64Return ARM64Results ARM64Reject ARM64ExactFrame ARM64TraceSites
+      ARM64Publication ARM64FirstReturn ARM64Obligations ARM64Footprint)
+    roots=()
     ;;
   x86_64)
     suffix=X86_64
@@ -42,8 +43,8 @@ case "$isa" in
     platform_models=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM)
     platform_proofs=(Proofs/RISCV64LinuxRAM)
     candidate=()
-    machine=(RISCV64Decode)
-    roots=(RISCV64Decode)
+    machine=(RISCV64Decode RISCV64Call)
+    roots=(RISCV64Call)
     ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
@@ -86,7 +87,7 @@ for module in "${isa_modules[@]}"; do cp -a "$isa_oleans/$module" oleans/; done
 
 build() {
   local module=$1 source=${2:-lean/$1.lean}
-  mkdir -p "oleans/${module%/*}"
+  mkdir -p "$(dirname "oleans/$module")"
   timeout 240 lean -M 6000 -s 131072 -o "oleans/$module.olean" "$source"
 }
 build_candidate() {
@@ -128,7 +129,9 @@ sha256sum -c expected-oleans.sha256 >/dev/null
 for module in "${roots[@]}"; do
   timeout 600 leanchecker --fresh "Proofs.QuicDerSigGet$module"
 done
-printf 'PASS kernel replay for the proved %s components\n' "$isa"
+if (( ${#roots[@]} > 0 )); then
+  printf 'PASS kernel replay for the proved %s components\n' "$isa"
+fi
 
 if [[ $isa == riscv64 ]]; then
   cp "$repo/tests/runner/lean/CheckScoped.lean" .
@@ -138,28 +141,13 @@ if [[ $isa == riscv64 ]]; then
   done
 fi
 if [[ $isa == arm64 ]]; then
-  cat > SealedIntegerPaths.lean <<'LEAN'
-import Proofs.QuicDerSigGetARM64Publication
-
-namespace Quic.DerSigGet.ARM64
-open Quic.DerIntGet (address)
-
-theorem sealedIntegerRegistration (os : OS) :
-    integerEntry os.profile = Quic.DerIntGet.linkedEntry os.profile ∧
-      address (linkedEntry os.profile) 116 ∈ Quic.DerIntGet.linkedCalls os.profile ∧
-      address (linkedEntry os.profile) 152 ∈ Quic.DerIntGet.linkedCalls os.profile := by
-  cases os <;> decide
-
-def executeSealedIntegerPaths (os : OS) (l : Quic.Put24.Contract.Load os.profile) (g : Invocation)
-    (h : Loaded os l g) :=
-  executeIntegerPaths h (sealedIntegerRegistration os).1 (sealedIntegerRegistration os).2.1
-    (sealedIntegerRegistration os).2.2
-
-end Quic.DerSigGet.ARM64
-LEAN
-  timeout 240 lean -M 6000 -s 131072 -o oleans/SealedIntegerPaths.olean SealedIntegerPaths.lean
-  timeout 600 leanchecker --fresh SealedIntegerPaths
-  printf 'PASS rebuilt exact ARM64 call registrations and checked both INTEGER paths\n'
+  cp "$repo/tests/runner/lean/QuicDerSigGetARM64Sealed.lean" "$repo/tests/runner/lean/CheckScoped.lean" .
+  build QuicDerSigGetARM64Sealed QuicDerSigGetARM64Sealed.lean
+  timeout 600 leanchecker --fresh QuicDerSigGetARM64Sealed
+  for pair in linuxEqual:LinuxExpected macosEqual:MacosExpected windowsEqual:WindowsExpected; do
+    lean --run CheckScoped.lean QuicDerSigGetARM64Sealed Expected.QuicDerSigGetARM64Baseline \
+      "Quic.DerSigGet.ARM64.${pair%:*}" "Quic.DerSigGet.ARM64.${pair#*:}" | sed -n '/^PASS/p'
+  done
 fi
 cp "$repo/tests/runner/lean/QuicDerSigGetRegistration.lean" .
 lean --run QuicDerSigGetRegistration.lean > registration.tsv

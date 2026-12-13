@@ -28,7 +28,7 @@ theorem countGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded o
     {s : State} (ready : ArgsSaved g.state s) (pc : s.pc = address l.actualEntry 40)
     (prefixFrame : ByteFrame (key (os := os) l g.state).stackWritable.Contains g.state.mem s.mem) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (countTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (countTrace p) s t ∧
       ArgsSaved g.state t ∧ t.pc = address p.entry (countEnd p) ∧
       (r64 t .x9).toNat = p.count ∧ t.mem = s.mem := by
   let p := key (os := os) l g.state
@@ -64,8 +64,8 @@ theorem countGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded o
     (show allowed s 10 from read) ready.live
   have two := step (integer := integerActual l) (s := a) img ⟨11, by decide⟩ (by rfl) trivial ready.live
   have three := step (integer := integerActual l) (s := c) img ⟨12, by decide⟩ (by rfl) trivial ready.live
-  have start := append one (append two three)
-  change Executes b (integerActual l)
+  have start := appendStable one (appendStable two three)
+  change StableExecutes b (integerActual l)
     [observe (instructions[10]'(by decide)) s, observe (instructions[11]'(by decide)) a,
       observe (instructions[12]'(by decide)) c] s d at start
   have trace : [observe (instructions[10]'(by decide)) s, observe (instructions[11]'(by decide)) a,
@@ -104,7 +104,7 @@ theorem countGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded o
     fun j n29 n9 => (dRegs j n9).trans (ready.unchanged j n29 n9)⟩
   by_cases short : p.count < 8
   · refine ⟨d, ?_, dReady, ?_, dCount, dMem⟩
-    · change Executes b (integerActual l) (countTrace p) s d
+    · change StableExecutes b (integerActual l) (countTrace p) s d
       simpa only [countTrace, if_pos short, List.append_nil] using start
     · change d.pc = address p.entry (countEnd p)
       have yes : ConditionHolds .CC c.pstate = true := by simpa only [short, decide_true] using compared
@@ -115,8 +115,8 @@ theorem countGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded o
     have imgD : HasImage b d.mem := dMem.symm ▸ img
     have four := step (integer := integerActual l) imgD ⟨13, by decide⟩ atD trivial dLive
     have five := step (integer := integerActual l) (s := e) imgD ⟨14, by decide⟩ (by rfl) trivial dLive
-    have resume := append four five
-    change Executes b (integerActual l)
+    have resume := appendStable four five
+    change StableExecutes b (integerActual l)
       [observe (instructions[13]'(by decide)) d, observe (instructions[14]'(by decide)) e] d f at resume
     have events : [observe (instructions[13]'(by decide)) d, observe (instructions[14]'(by decide)) e] =
         [⟨address b 52, none, none⟩, ⟨address b 56, none, none⟩] := by
@@ -146,8 +146,8 @@ theorem countGate {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded o
       split <;> exact dCount
     refine ⟨f, ?_, ⟨fSp.trans dReady.sp, fMem.trans dReady.mem, fLive,
       fun j n29 n9 => (fRegs j).trans (dReady.unchanged j n29 n9)⟩, ?_, fCount, fMem.trans dMem⟩
-    · change Executes b (integerActual l) (countTrace p) s f
-      simpa only [countTrace, if_neg short] using append start resume
+    · change StableExecutes b (integerActual l) (countTrace p) s f
+      simpa only [countTrace, if_neg short] using appendStable start resume
     · change f.pc = address p.entry (countEnd p)
       simp [f, scalar, State.setPC, comparedHigh, countEnd, short]
       split <;> rfl

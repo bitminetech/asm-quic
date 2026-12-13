@@ -104,12 +104,12 @@ theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h :
     (firstRegistered : address (linkedEntry os.profile) 116 ∈ Quic.DerIntGet.linkedCalls os.profile)
     (secondRegistered : address (linkedEntry os.profile) 152 ∈ Quic.DerIntGet.linkedCalls os.profile) :
     let p := key (os := os) l g.state
-    ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state ∧ (registered os).mappedCalls l g (publicTrace p) t := by
+    ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state ∧ (registered os).mappedCalls l g (publicTrace p) t ∧ Frame g.state t.state := by
   let p := key (os := os) l g.state
-  change ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state ∧ (registered os).mappedCalls l g (publicTrace p) t
+  change ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state ∧ (registered os).mappedCalls l g (publicTrace p) t ∧ Frame g.state t.state
   by_cases short : p.foundCapacity < 8 ∨ p.signatureCapacity < 64
-  · obtain ⟨t, run, mapped, status, sp, live, _, frame⟩ := sizingFailure h short
-    refine ⟨t, ?_, ?_, ?_⟩
+  · obtain ⟨t, run, mapped, status, sp, live, abi, frame⟩ := sizingFailure h short
+    refine ⟨t, ?_, ?_, ?_, abi⟩
     · simpa only [publicTrace, if_pos short] using run
     · simpa only [Publication, if_pos short] using
         (show t.state.readReg64 .x0 = 1 ∧ t.state.pc = p.continuation ∧
@@ -119,7 +119,7 @@ theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h :
   · have f : 8 ≤ p.foundCapacity := Nat.le_of_not_gt (fun e => short (Or.inl e))
     have s : 64 ≤ p.signatureCapacity := Nat.le_of_not_gt (fun e => short (Or.inr e))
     by_cases invalid : (p.count < 8 ∨ 72 < p.count) ∨ ¬sequencePassed p
-    · obtain ⟨t, exec, pc, sp, live, status, found, _, frame⟩ := rejectHeader h f s invalid
+    · obtain ⟨t, exec, pc, sp, live, status, found, abi, frame⟩ := rejectHeader h f s invalid
       have readback := rejectedFormula h.geometry.captured invalid
       have output : PublishedResult p t := by
         refine ⟨pc, sp, live, status, ?_, ?_, ?_⟩
@@ -131,9 +131,9 @@ theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h :
         · intro s absent
           rw [readback] at absent
           contradiction
-      refine ⟨⟨t, g.extents⟩, ?_, ?_, ?_⟩
+      refine ⟨⟨t, g.extents⟩, ?_, ?_, ?_, abi⟩
       · rw [publicTrace, if_neg short, if_pos invalid]
-        exact ⟨exec, pc, rejectFirstReturn h, rfl⟩
+        exact ⟨exec.1, pc, rejectFirstReturn h, rfl⟩
       · have preserved := frame.mono (Q := PublicationWrites p) (fun _ allowed => allowed.imp id Or.inl)
         simpa only [Publication, if_neg short] using And.intro output preserved
       · rw [publicTrace, if_neg short, if_pos invalid]
@@ -142,11 +142,11 @@ theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h :
         ⟨Nat.le_of_not_gt (fun e => invalid (Or.inl (Or.inl e))),
          Nat.le_of_not_gt (fun e => invalid (Or.inl (Or.inr e)))⟩
       have header : sequencePassed p := Classical.byContradiction (fun e => invalid (Or.inr e))
-      obtain ⟨t, exec, output, frame, mapped⟩ :=
+      obtain ⟨t, exec, output, frame, mapped, abi⟩ :=
         executePublishedHeader h registeredEntry firstRegistered secondRegistered f s bounded header
-      refine ⟨⟨t, g.extents⟩, ?_, ?_, ?_⟩
+      refine ⟨⟨t, g.extents⟩, ?_, ?_, ?_, abi⟩
       · rw [publicTrace, if_neg short, if_neg invalid]
-        exact ⟨exec, output.pc, acceptedFirstReturn h s, rfl⟩
+        exact ⟨exec.1, output.pc, acceptedFirstReturn h s, rfl⟩
       · simpa only [Publication, if_neg short] using And.intro output frame
       · simpa only [publicTrace, if_neg short, if_neg invalid] using mapped
 
@@ -158,7 +158,7 @@ theorem allPublications {os : OS} {l : Load os.profile} {g t : Invocation} {es :
     (run : (registered os).run l g es t) :
     let p := key (os := os) l g.state
     es = publicTrace p ∧ Publication p g.state.mem t.state := by
-  obtain ⟨u, witness, spec, _⟩ := publicationWitness h registeredEntry firstRegistered secondRegistered
+  obtain ⟨u, witness, spec, _, _⟩ := publicationWitness h registeredEntry firstRegistered secondRegistered
   have ⟨sameTrace, sameState⟩ := unique run.1 witness.1 run.2.1 witness.2.1 run.2.2.1 witness.2.2.1
   exact ⟨sameTrace, sameState.symm ▸ spec⟩
 

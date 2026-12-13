@@ -48,10 +48,10 @@ theorem rejectHeader {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     (invalid : let p := key (os := os) l g.state
       (p.count < 8 ∨ 72 < p.count) ∨ ¬sequencePassed p) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (rejectHeaderTrace p) g.state t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (rejectHeaderTrace p) g.state t ∧
       t.pc = p.continuation ∧ t.sp = p.sp ∧ t.status = .Running ∧
       t.readReg64 .x0 = 0 ∧ t.mem.read64 p.found = 0 ∧
-      (∀ i : BitVec 5, 18 ≤ i.toNat → t.regs.read i = g.state.regs.read i) ∧
+      Frame g.state t ∧
       ByteFrame (fun a => p.stackWritable.Contains a ∨ (region p.found 8).Contains a)
         g.state.mem t.mem := by
   let p := key (os := os) l g.state
@@ -74,7 +74,7 @@ theorem rejectHeader {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       by rw [marked.mem, marked.sp]; exact restored.read0,
       by rw [marked.mem, marked.sp]; exact restored.read8,
       marked.live.trans restored.live⟩
-  obtain ⟨b, publish, atRestore, restoreB, status, mem, imageB, nonvolatile⟩ :=
+  obtain ⟨b, publish, atRestore, restoreB, status, mem, imageB, _⟩ :=
     publishFound h markedPC restore (by rw [marked.mem, marked.sp]; exact pointer)
       (by rw [marked.mem, marked.sp]; exact read) found (marked.mem.symm ▸ scope)
   obtain ⟨t, tail, pcT, sp, sameMem, live, fp, lr, other⟩ := restoreReturn h atRestore restoreB imageB
@@ -88,21 +88,12 @@ theorem rejectHeader {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     have bound := Nat.le_trans found h.geometry.declared.2.1
     have valid : (region p.found g.extents.found).Valid := h.geometry.valid _ (by simp [p])
     exact Or.inr (Quic.DerIntGet.contains_of_index _ (Quic.DerIntGet.valid_mono bound valid) hi)
-  refine ⟨t, append (append (append headRun markerRun) publish) tail, pcT, sp, live, ?_, ?_, ?_, exactFrame⟩
+  have run := appendStable (appendStable (appendStable headRun markerRun) publish) tail
+  refine ⟨t, run, pcT, sp, live, ?_, ?_, run.2.abi sp fp lr, exactFrame⟩
   · change t.regs.read 0 = 0
     rw [other 0 (by decide) (by decide)]
     exact status
   · rw [sameMem, mem, readWordWrite]
     exact marked.word
-  · intro i n
-    by_cases fpReg : i = 29
-    · exact fpReg ▸ fp
-    by_cases lrReg : i = 30
-    · exact lrReg ▸ lr
-    have n9 : i ≠ 9 := by intro eq; subst i; contradiction
-    have n10 : i ≠ 10 := by intro eq; subst i; contradiction
-    have n11 : i ≠ 11 := by intro eq; subst i; contradiction
-    exact (other i fpReg lrReg).trans ((nonvolatile i n).trans
-      ((marked.unchanged i n9 n10).trans (ready.unchanged i fpReg n9 n10 n11)))
 
 end Quic.DerSigGet.ARM64

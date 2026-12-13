@@ -8,6 +8,34 @@ open Arm64
 open Quic.Baseline (Address)
 open Quic.DerIntGet (Access address)
 
+def ambient (s : State) : State :=
+  {s with regs := default, sp := 0, pc := 0, pstate := default, mem := default}
+
+def Stable (s t : State) : Prop :=
+  ambient t = ambient s ∧
+  ∀ i : BitVec 5, 18 ≤ i.toNat → i ≠ 29 → i ≠ 30 → t.regs.read i = s.regs.read i
+
+theorem Stable.trans {s t u : State} (a : Stable s t) (b : Stable t u) : Stable s u :=
+  ⟨b.1.trans a.1, fun i h fp lr => (b.2 i h fp lr).trans (a.2 i h fp lr)⟩
+
+theorem Stable.abi {s t : State} (h : Stable s t) (sp : t.sp = s.sp)
+    (fp : t.regs.read 29 = s.regs.read 29) (lr : t.regs.read 30 = s.regs.read 30) :
+    Frame s t := by
+  refine ⟨?_, ?_⟩
+  · intro i bound
+    by_cases a : i = 29
+    · simpa only [a] using fp
+    by_cases b : i = 30
+    · simpa only [b] using lr
+    exact h.2 i bound a b
+  · have preserved := congrArg (fun u : State =>
+      {u with regs := s.regs, sp := s.sp, pc := s.pc, pstate := s.pstate, mem := s.mem}) h.1
+    cases s
+    cases t
+    simp [ambient] at preserved
+    simp at sp ⊢
+    exact ⟨preserved.1, sp, preserved.2⟩
+
 def instructions : List Instr :=
   [.stp .W64 (.gpr 29) .lr (.PreIndex .sp (-80)),
    .addSubImm .W64 .ADD (.gpr 29) .sp 0 false,
@@ -99,6 +127,14 @@ theorem append {base integer es fs s u t}
   induction a with
   | stop => exact b
   | next live loaded _ ih => exact .next live loaded (ih b)
+
+def StableExecutes (base integer : Address) (es : List Access) (s t : State) : Prop :=
+  Executes base integer es s t ∧ Stable s t
+
+theorem appendStable {base integer es fs s u t}
+    (a : StableExecutes base integer es s u) (b : StableExecutes base integer fs u t) :
+    StableExecutes base integer (es ++ fs) s t :=
+  ⟨append a.1 b.1, a.2.trans b.2⟩
 
 theorem observe_pc (inst : Instr) (s : State) : (observe inst s).pc = s.pc := by
   unfold observe

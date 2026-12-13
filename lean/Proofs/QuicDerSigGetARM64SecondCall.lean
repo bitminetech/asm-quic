@@ -29,7 +29,7 @@ theorem nextGate {os : OS} {l : Load os.profile} {g : Invocation} {s : State}
     (grant : s.mem.canRead (address s.sp 48) 8 = true) :
     let p := key (os := os) l g.state
     let next := s.mem.read64 (address s.sp 48)
-    ∃ t, Executes l.actualEntry (integerActual l) (nextTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (nextTrace p) s t ∧
       NextReady p s t next ∧ t.pc = address p.entry (if next = 0 then 188 else 128) := by
   let p := key (os := os) l g.state
   let b := l.actualEntry
@@ -44,7 +44,7 @@ theorem nextGate {os : OS} {l : Load os.profile} {g : Invocation} {s : State}
   have one := step (integer := integerActual l) img ⟨30, by decide⟩ pc
     (show allowed s 30 from ⟨aligned, grant⟩) live
   have two := step (integer := integerActual l) (s := a) img ⟨31, by decide⟩ (by rfl) trivial live
-  have run := append one two
+  have run := appendStable one two
   have trace : [observe (instructions[30]'(by decide)) s, observe (instructions[31]'(by decide)) a] =
       nextTrace p := by
     simp only [nextTrace, instructions, List.getElem_cons_succ, List.getElem_cons_zero,
@@ -94,7 +94,7 @@ theorem prepareSecond {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
     (args : SecondInputs (key (os := os) l g.state) s)
     (frame : ByteFrame (LocalWrites (key (os := os) l g.state) g.extents) g.state.mem s.mem) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (secondSetupTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (secondSetupTrace p) s t ∧
       Prepared p t next.toNat 32 ∧ t.pc = address p.entry 152 ∧ t.status = .Running ∧
       ByteFrame (LocalWrites p g.extents) g.state.mem t.mem ∧
       ByteFrame p.stackWritable.Contains s.mem t.mem ∧
@@ -153,7 +153,7 @@ theorem prepareSecond {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
   have five := step (integer := integerActual l) (s := d) afterImg ⟨36, by decide⟩ (by rfl)
     (show allowed d 36 from ⟨aligned, r72⟩) ready.live
   have six := step (integer := integerActual l) (s := e) afterImg ⟨37, by decide⟩ (by rfl) trivial ready.live
-  have run := append one (append two (append three (append four (append five six))))
+  have run := appendStable one (appendStable two (appendStable three (appendStable four (appendStable five six))))
   have trace : [observe (instructions[32]'(by decide)) s, observe (instructions[33]'(by decide)) a,
       observe (instructions[34]'(by decide)) b, observe (instructions[35]'(by decide)) c,
       observe (instructions[36]'(by decide)) d, observe (instructions[37]'(by decide)) e] =
@@ -218,10 +218,10 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
     let p := key (os := os) l g.state
     ∃ (inner : Load os.profile) (start entry finish : State) (es : List Access),
       Nested l inner 152 ∧
-      Executes l.actualEntry (integerActual l) (secondSetupTrace p) s start ∧
-      Executes l.actualEntry (integerActual l) [⟨address p.entry 152, none, none⟩] start entry ∧
+      StableExecutes l.actualEntry (integerActual l) (secondSetupTrace p) s start ∧
+      StableExecutes l.actualEntry (integerActual l) [⟨address p.entry 152, none, none⟩] start entry ∧
       IntegerRun (os := os) l g.extents.input 152 es entry finish ∧
-      Executes l.actualEntry (integerActual l) es entry finish ∧
+      StableExecutes l.actualEntry (integerActual l) es entry finish ∧
       finish.pc = address p.entry 156 ∧ finish.status = .Running ∧
       Quic.DerIntGet.ARM64.Frame entry finish ∧ finish.sp = start.sp ∧
       Prepared p start next.toNat 32 ∧
@@ -298,18 +298,18 @@ theorem executeIntegerPaths {os : OS} {l : Load os.profile} {g : Invocation} (h 
     (passes : sequencePassed (key (os := os) l g.state)) :
     let p := key (os := os) l g.state
     ∃ (entry finish after : State) (firstTrace : List Access),
-      Executes l.actualEntry (integerActual l)
+      StableExecutes l.actualEntry (integerActual l)
         (headerTrace p ++ firstSetupTrace p ++ [⟨address p.entry 116, none, none⟩]) g.state entry ∧
       IntegerRun (os := os) l g.extents.input 116 firstTrace entry finish ∧
-      Executes l.actualEntry (integerActual l) firstTrace entry finish ∧
-      Executes l.actualEntry (integerActual l) (nextTrace p) finish after ∧
+      StableExecutes l.actualEntry (integerActual l) firstTrace entry finish ∧
+      StableExecutes l.actualEntry (integerActual l) (nextTrace p) finish after ∧
       let next := finish.mem.read64 (address finish.sp 48)
       (next = 0 ∧ after.pc = address p.entry 188) ∨
         (next ≠ 0 ∧ ∃ (secondEntry secondFinish : State) (secondTrace : List Access),
-          Executes l.actualEntry (integerActual l)
+          StableExecutes l.actualEntry (integerActual l)
             (secondSetupTrace p ++ [⟨address p.entry 152, none, none⟩]) after secondEntry ∧
           IntegerRun (os := os) l g.extents.input 152 secondTrace secondEntry secondFinish ∧
-          Executes l.actualEntry (integerActual l) secondTrace secondEntry secondFinish ∧
+          StableExecutes l.actualEntry (integerActual l) secondTrace secondEntry secondFinish ∧
           secondFinish.pc = address p.entry 156 ∧ secondFinish.status = .Running) := by
   let p := key (os := os) l g.state
   obtain ⟨_, start, entry, finish, es, _, setup, bl, first, run, pc, live, _, sp, prep, saved,
@@ -320,7 +320,7 @@ theorem executeIntegerPaths {os : OS} {l : Load os.profile} {g : Invocation} (h 
     (localFrame.mono (Q := LocalWrites p g.extents) (fun _ => Or.inl)) footprint
   obtain ⟨after, advance, ready, route⟩ := nextGate h pc (sp.trans prep.stack) live safe grant
   let next := finish.mem.read64 (address finish.sp 48)
-  refine ⟨entry, finish, after, es, append setup bl, first, run, advance, ?_⟩
+  refine ⟨entry, finish, after, es, appendStable setup bl, first, run, advance, ?_⟩
   change after.pc = address p.entry (if next = 0 then 188 else 128) at route
   change (_ ∧ _) ∨ (_ ∧ _)
   by_cases zero : next = 0
@@ -337,6 +337,6 @@ theorem executeIntegerPaths {os : OS} {l : Load os.profile} {g : Invocation} (h 
     obtain ⟨_, _, secondEntry, secondExit, secondTrace, _, setup, bl, checked, runTwo, ret, live, _⟩ :=
       executeSecond h ⟨registeredEntry, secondRegistered⟩ enoughScalar ready pcAfter argsAfter
         (ready.mem.symm ▸ safe)
-    exact Or.inr ⟨zero, secondEntry, secondExit, secondTrace, append setup bl, checked, runTwo, ret, live⟩
+    exact Or.inr ⟨zero, secondEntry, secondExit, secondTrace, appendStable setup bl, checked, runTwo, ret, live⟩
 
 end Quic.DerSigGet.ARM64

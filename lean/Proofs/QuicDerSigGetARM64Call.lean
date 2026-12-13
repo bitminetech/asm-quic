@@ -13,7 +13,7 @@ theorem callStep {os : OS} {outer inner : Load os.profile} {s : State} {site : N
     (incoming : Incoming outer) (linked : Nested outer inner site)
     (which : site = 116 ∨ site = 152) (live : s.status = .Running)
     (image : HasImage outer.actualEntry s.mem) (pc : s.pc = address outer.actualEntry site) :
-    ∃ t, Executes outer.actualEntry (integerActual outer) [⟨s.pc, none, none⟩] s t ∧
+    ∃ t, StableExecutes outer.actualEntry (integerActual outer) [⟨s.pc, none, none⟩] s t ∧
       t.pc = inner.actualEntry ∧ t.readReg64 .lr = Quic.DerIntGet.callReturn inner ∧
       t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       ∀ i : BitVec 5, i ≠ 30 → t.regs.read i = s.regs.read i := by
@@ -37,7 +37,12 @@ theorem callStep {os : OS} {outer inner : Load os.profile} {s : State} {site : N
       rw [pc, target]
       simp [address]
       bv_omega
-  refine ⟨_, .next live fetched (.stop _), ?_, ?_, rfl, rfl, live, ?_⟩
+  refine ⟨_, ⟨.next live fetched (.stop _), ?_⟩, ?_, ?_, rfl, rfl, live, ?_⟩
+  · refine ⟨rfl, ?_⟩
+    intro i _ _ hi
+    change i ≠ 30#5 at hi
+    simp [eval, Program.evalInst, execInstWithSvc, State.setPC, State.writeReg64,
+      RegFile.read, RegFile.write, hi]
   · simpa [eval, Program.evalInst, execInstWithSvc, State.setPC, State.writeReg64] using nextPC
   · simp [eval, Program.evalInst, execInstWithSvc, State.setPC, State.writeReg64,
       State.readReg64, RegFile.read, RegFile.write, pc, link, address, BitVec.ofNat_add, BitVec.add_assoc]

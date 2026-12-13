@@ -102,6 +102,47 @@ def scalar (base : Address) (s : State) (i : Nat) : State :=
   | _ => s
 
 set_option linter.unusedSimpArgs false in
+theorem scalarStable (base : Address) (s : State) (i : Nat) (hi : i < 53) :
+    Stable s (scalar base s i) := by
+  have idx : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 ∨
+    i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 ∨ i = 12 ∨ i = 13 ∨ i = 14 ∨ i = 15 ∨
+    i = 16 ∨ i = 17 ∨ i = 18 ∨ i = 19 ∨ i = 20 ∨ i = 21 ∨ i = 22 ∨ i = 23 ∨
+    i = 24 ∨ i = 25 ∨ i = 26 ∨ i = 27 ∨ i = 28 ∨ i = 29 ∨ i = 30 ∨ i = 31 ∨
+    i = 32 ∨ i = 33 ∨ i = 34 ∨ i = 35 ∨ i = 36 ∨ i = 37 ∨ i = 38 ∨ i = 39 ∨
+    i = 40 ∨ i = 41 ∨ i = 42 ∨ i = 43 ∨ i = 44 ∨ i = 45 ∨ i = 46 ∨ i = 47 ∨
+    i = 48 ∨ i = 49 ∨ i = 50 ∨ i = 51 ∨ i = 52 := by omega
+  rcases idx with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl
+  all_goals
+    have regs {r : BitVec 5} (hr : r.toNat < 18) :
+        ∀ n : BitVec 5, 18 ≤ n.toNat → n ≠ r := by
+      intro n hn e
+      rw [e] at hn
+      omega
+    refine ⟨?_, ?_⟩
+    · simp only [scalar]
+      first | rfl | split <;> rfl
+    · intro n hn fp lr
+      have h0 := regs (r := 0#5) (by decide) n hn
+      have h1 := regs (r := 1#5) (by decide) n hn
+      have h2 := regs (r := 2#5) (by decide) n hn
+      have h3 := regs (r := 3#5) (by decide) n hn
+      have h9 := regs (r := 9#5) (by decide) n hn
+      have h10 := regs (r := 10#5) (by decide) n hn
+      have h11 := regs (r := 11#5) (by decide) n hn
+      change n ≠ 29#5 at fp
+      change n ≠ 30#5 at lr
+      simp [scalar, State.setPC, State.setMem, State.setPState, State.writeReg64,
+        RegFile.read, RegFile.write, h0, h1, h2, h3, h9, h10, h11, fp, lr, if_false]
+      try rfl
+      try (split <;> rfl)
+
+set_option linter.unusedSimpArgs false in
 theorem evalScalar (base integer : Address) (s : State) (i : Fin words.length)
     (pc : s.pc = address base (4*i.val)) (grant : allowed s i.val) :
     eval base integer false (instructions[i.val]'(by exact i.isLt)) s = scalar base s i.val := by
@@ -140,8 +181,9 @@ theorem evalScalar (base integer : Address) (s : State) (i : Fin words.length)
 theorem step {base integer : Address} {s : State} (image : HasImage base s.mem)
     (i : Fin words.length) (pc : s.pc = address base (4*i.val))
     (grant : allowed s i.val) (live : s.status = .Running) :
-    Executes base integer [observe (instructions[i.val]'(by exact i.isLt)) s]
+    StableExecutes base integer [observe (instructions[i.val]'(by exact i.isLt)) s]
       s (scalar base s i.val) := by
+  refine ⟨?_, scalarStable base s i (show i.val < 53 from i.isLt)⟩
   rw [← evalScalar base integer s i pc grant]
   exact .next live (fetchImage image i pc) (.stop _)
 

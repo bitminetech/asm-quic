@@ -18,9 +18,9 @@ theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {
     (pc : s.pc = address l.actualEntry site) (live : s.status = .Running)
     (frame : ByteFrame (LocalWrites (key (os := os) l g.state) g.extents) g.state.mem s.mem) :
     ∃ entry finish es,
-      Executes l.actualEntry (integerActual l) [⟨s.pc, none, none⟩] s entry ∧
+      StableExecutes l.actualEntry (integerActual l) [⟨s.pc, none, none⟩] s entry ∧
       IntegerRun (os := os) l g.extents.input site es entry finish ∧
-      Executes l.actualEntry (integerActual l) es entry finish ∧
+      StableExecutes l.actualEntry (integerActual l) es entry finish ∧
       finish.pc = callReturn inner ∧ finish.status = .Running ∧
       Quic.DerIntGet.ARM64.Frame entry finish ∧ finish.sp = s.sp ∧
       let q := integerPublic (key (os := os) l g.state) (callReturn inner) start slot

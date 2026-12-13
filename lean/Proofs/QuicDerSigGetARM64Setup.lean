@@ -31,7 +31,7 @@ theorem saveArgs {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os
     {s : State} (ready : CapacityReady g.state s) (pc : s.pc = address l.actualEntry 32)
     (prefixFrame : ByteFrame (key (os := os) l g.state).stackWritable.Contains g.state.mem s.mem) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (argTrace p) s t ∧
+    ∃ t, StableExecutes l.actualEntry (integerActual l) (argTrace p) s t ∧
       ArgsSaved g.state t ∧ t.pc = address p.entry 40 ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.mem := by
   let p := key (os := os) l g.state
@@ -84,8 +84,8 @@ theorem saveArgs {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os
     (show allowed s 8 from ⟨aligned, write56, write64⟩) ready.live
   have two := step (integer := integerActual l) (s := a) imageA ⟨9, by decide⟩ (by rfl)
     (show allowed a 9 from ⟨aligned, write72⟩) ready.live
-  have run := append one two
-  change Executes b (integerActual l)
+  have run := appendStable one two
+  change StableExecutes b (integerActual l)
     [observe (instructions[8]'(by decide)) s, observe (instructions[9]'(by decide)) a] s t at run
   have trace : [observe (instructions[8]'(by decide)) s, observe (instructions[9]'(by decide)) a] =
       argTrace p := by
