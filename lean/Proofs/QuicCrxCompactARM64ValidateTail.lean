@@ -101,6 +101,7 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
     ∃ t, Chain (step base stop) s (tailTrace base s.cpu) t ∧
       t.cpu.pc = site base (checkedTail s.cpu).2 ∧ t.cpu.mem = s.cpu.mem ∧
       t.cpu.status = s.cpu.status ∧ t.outside = s.outside ∧
+      {t.cpu with regs := s.cpu.regs, pc := s.cpu.pc, pstate := s.cpu.pstate} = s.cpu ∧
       ∀ r : BitVec 5, r ≠ 7#5 → reg t.cpu r = reg s.cpu r := by
   let taken := reg s.cpu 4#5
   let last := reg s.cpu 5#5
@@ -123,7 +124,7 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
         site, offset, BitVec.add_assoc]
     have h25 := atStep (s := {s with cpu := a}) (t := t) (i := ⟨25, by decide⟩)
       img live rfl (away _) br rfl (o := plain base 25) rfl
-    refine ⟨t, ?_, ?_, rfl, rfl, rfl, fun _ _ => rfl⟩
+    refine ⟨t, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), fun _ _ => rfl⟩
     · simpa [tailTrace, checkedTail, taken, last, badTaken, List.range_succ] using chainAppend h24 h25
     · simp [checkedTail, taken, last, badTaken, t, a, State.setPC]
   · let b := a.setPC (site base 26)
@@ -153,7 +154,7 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
           site, offset, BitVec.add_assoc]
       have h27 := atStep (s := {s with cpu := c}) (t := t) (i := ⟨27, by decide⟩)
         img live rfl (away _) brSum rfl (o := plain base 27) rfl
-      refine ⟨t, ?_, ?_, rfl, rfl, rfl, ?_⟩
+      refine ⟨t, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
       · simpa [tailTrace, checkedTail, taken, last, origin, badTaken, overflow, List.range_succ]
           using chainAppend runSoFar h27
       · simp [checkedTail, taken, last, origin, badTaken, overflow, t, c, State.setPC]
@@ -191,7 +192,7 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
         img live rfl (away _) brTop rfl (o := plain base 29) rfl
       have runSoFar := chainAppend runSoFar (chainAppend h27 (chainAppend h28 h29))
       by_cases huge : top ≠ 0#64
-      · refine ⟨{s with cpu := f}, ?_, ?_, rfl, rfl, rfl, ?_⟩
+      · refine ⟨{s with cpu := f}, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
         · simpa [tailTrace, checkedTail, taken, last, origin, top, badTaken, overflow, huge,
             List.range_succ] using runSoFar
         · simp [checkedTail, taken, last, origin, top, badTaken, overflow, huge, f, State.setPC]
@@ -224,7 +225,7 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
           img live rfl (away _) brCap rfl (o := plain base 31) rfl
         have runSoFar := chainAppend runSoFar (chainAppend h30 h31)
         by_cases cap : 4080 < last.toNat
-        · refine ⟨{s with cpu := l}, ?_, ?_, rfl, rfl, rfl, ?_⟩
+        · refine ⟨{s with cpu := l}, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
           · simpa [tailTrace, checkedTail, Quic.Reference.CrxCompact.capacity, taken, last,
               origin, top, badTaken, overflow, huge, cap, List.range_succ] using runSoFar
           · simp [checkedTail, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,
@@ -248,7 +249,7 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
           have h32 := atStep (s := {s with cpu := l}) (t := t) (i := ⟨32, by decide⟩)
             img live pc32 (away _) brTaken rfl (o := plain base 32)
             (by simp [plain, observe, instructions, pc32])
-          refine ⟨t, ?_, ?_, rfl, rfl, rfl, ?_⟩
+          refine ⟨t, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
           · have total : (checkedTail s.cpu).1 = 33 := by
               by_cases zero : reg s.cpu 4#5 = 0#64 <;>
                 simp [checkedTail, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,

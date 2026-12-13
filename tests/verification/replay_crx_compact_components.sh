@@ -50,7 +50,7 @@ for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxComp
     QuicCrxCompactARM64Fetch QuicCrxCompactARM64Memory QuicCrxCompactARM64Count \
     QuicCrxCompactARM64Copy QuicCrxCompactARM64Publish QuicCrxCompactARM64Return \
     QuicCrxCompactARM64Ranges QuicCrxCompactARM64Retire \
-    QuicCrxCompactARM64ValidateTail QuicCrxCompactARM64ValidateHead \
+    QuicCrxCompactARM64ValidateTail QuicCrxCompactARM64ValidateHead QuicCrxCompactARM64Empty \
     QuicCrxCompactX86Fetch QuicCrxCompactRISCV64Fetch; do
     module=Proofs/$name
     source=lean/$module.lean
@@ -61,14 +61,13 @@ done
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
-for name in ARM64Retire ARM64Return ARM64ValidateHead X86Fetch RISCV64Fetch; do
+for name in ARM64Retire ARM64Empty X86Fetch RISCV64Fetch; do
     timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
     printf 'PASS fresh kernel replay %s\n' "$name"
 done
 cat > Axioms.lean <<'LEAN'
 import Proofs.QuicCrxCompactARM64Retire
-import Proofs.QuicCrxCompactARM64Return
-import Proofs.QuicCrxCompactARM64ValidateHead
+import Proofs.QuicCrxCompactARM64Empty
 import Proofs.QuicCrxCompactX86Fetch
 import Proofs.QuicCrxCompactRISCV64Fetch
 
@@ -86,6 +85,7 @@ import Proofs.QuicCrxCompactRISCV64Fetch
 #print axioms Quic.CrxCompact.ARM64.readHeader
 #print axioms Quic.CrxCompact.ARM64.validateTail
 #print axioms Quic.CrxCompact.ARM64.checkTailReference
+#print axioms Quic.CrxCompact.ARM64.emptyCountReturn
 #print axioms Quic.CrxCompact.compactRanges
 #print axioms Quic.CrxCompact.absoluteEndCheck
 #print axioms Quic.CrxCompact.X86_64.fetchImage
@@ -97,7 +97,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 18
+assert len(reports) == 19
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
