@@ -96,7 +96,8 @@ theorem prepareSecond {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
     let p := key (os := os) l g.state
     ∃ t, Executes l.actualEntry (integerActual l) (secondSetupTrace p) s t ∧
       Prepared p t next.toNat 32 ∧ t.pc = address p.entry 152 ∧ t.status = .Running ∧
-      ByteFrame (LocalWrites p g.extents) g.state.mem t.mem := by
+      ByteFrame (LocalWrites p g.extents) g.state.mem t.mem ∧
+      ByteFrame p.stackWritable.Contains s.mem t.mem := by
   let p := key (os := os) l g.state
   let base := l.actualEntry
   let f := s.sp
@@ -169,7 +170,7 @@ theorem prepareSecond {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
       m.read64 (address s.sp j) = s.mem.read64 (address s.sp j) :=
     frameWordOther f s.mem next 24 j apart (by decide) fits validStack
   refine ⟨t, trace ▸ run, ⟨?_, ready.sp, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩,
-    rfl, ready.live, memT.symm ▸ after⟩
+    rfl, ready.live, memT.symm ▸ after, memT.symm ▸ stores⟩
   · have same : r64 t .x0 = r64 b .x0 := rfl
     change r64 t .x0 = p.input
     rw [same]
@@ -221,7 +222,14 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
       IntegerRun (os := os) l g.extents.input 152 es entry finish ∧
       Executes l.actualEntry (integerActual l) es entry finish ∧
       finish.pc = address p.entry 156 ∧ finish.status = .Running ∧
-      Quic.DerIntGet.ARM64.Frame entry finish := by
+      Quic.DerIntGet.ARM64.Frame entry finish ∧ finish.sp = start.sp ∧
+      Prepared p start next.toNat 32 ∧
+      ByteFrame (LocalWrites p g.extents) g.state.mem start.mem ∧
+      ByteFrame p.stackWritable.Contains s.mem start.mem ∧
+      let int := integerPublic p (address p.entry 156) next.toNat 32
+      finish.mem = Quic.DerIntGet.ARM64.finalMem int start.mem ∧
+      ByteFrame (fun a => (region int.next 8).Contains a ∨ (region int.magnitude 32).Contains a)
+        start.mem finish.mem ∧ IntegerOutput int finish := by
   let p := key (os := os) l g.state
   have valid := h.geometry.valid (region p.entry imageARM64.length) (by simp [p])
   obtain ⟨inner, link⟩ := nestedLoad h.linked
@@ -230,14 +238,16 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
       inner.linkedCall ∈ Quic.DerIntGet.linkedCalls os.profile :=
     ⟨link.1.trans registered.1,
       (link.2.2.1.trans (congrArg (fun a => address a 152) h.linked.1)).symm ▸ registered.2⟩
-  obtain ⟨start, setup, prep, atCall, live, safe⟩ := prepareSecond h ready pc args frame
-  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, _⟩ :=
+  obtain ⟨start, setup, prep, atCall, live, safe, frameStack⟩ := prepareSecond h ready pc args frame
+  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, sp, _, outputs, footprint, published⟩ :=
     runPreparedCall h link identity (Or.inr rfl) (Or.inr rfl) enough prep atCall live safe
   rw [atCall] at bl
   have returnPC : Quic.DerIntGet.callReturn inner = address p.entry 156 := by
     rw [Quic.DerIntGet.callReturn, link.2.2.2.2, Quic.DerIntGet.address_add]
     cases os <;> rfl
-  exact ⟨inner, start, entry, finish, es, link, setup, bl, mapped, run, ret.trans returnPC, running, abi⟩
+  rw [returnPC] at outputs footprint published
+  exact ⟨inner, start, entry, finish, es, link, setup, bl, mapped, run, ret.trans returnPC, running, abi,
+    sp, prep, safe, frameStack, outputs, footprint, published⟩
 
 theorem recoverSecondInputs {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     {s t : State} {start : Nat} {ret : Address}
