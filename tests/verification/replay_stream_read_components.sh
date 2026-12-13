@@ -61,7 +61,7 @@ for module in Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM \
     Proofs/QuicStreamReadRVFetch Proofs/QuicStreamReadRVSteps Proofs/QuicStreamReadRVMemory \
     Proofs/QuicStreamReadRVScalar Proofs/QuicStreamReadRVInstructions Proofs/QuicStreamReadRVPaths \
     Proofs/QuicStreamReadRVCapacity Proofs/QuicStreamReadRVSetup Proofs/QuicStreamReadRVHeader \
-    Proofs/QuicStreamReadRVByte; do
+    Proofs/QuicStreamReadRVByte Proofs/QuicStreamReadRVSelect Proofs/QuicStreamReadRVCopyRange; do
   test ! -e "lean/$module.lean"
   cp "$repo/lean/$module.lean" "lean/$module.lean"
   build "$module"
@@ -80,7 +80,7 @@ python3 "$repo/tests/verification/check_stream_read_linked.py" "$audit" linked-s
 
 for module in Proofs.QuicStreamReadARM64Equal Proofs.QuicStreamReadTraversal \
     Proofs.QuicStreamReadX86Setup Proofs.QuicStreamReadX86Return \
-    Proofs.QuicStreamReadX86Equal Proofs.QuicStreamReadRVByte; do
+    Proofs.QuicStreamReadX86Equal Proofs.QuicStreamReadRVCopyRange; do
   timeout 180 leanchecker --fresh "$module"
 done
 
