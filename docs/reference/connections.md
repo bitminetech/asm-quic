@@ -325,6 +325,12 @@ quic_conn_find_odcid(dcid, socket, addr, node, dcid_extent, offset) -> status
 - Changes the node or performs external effects.
 - Reads cryptographic secrets or retains any borrowed buffer.
 
+### Limits
+
+- Eight bytes of stack on x86-64, including the return address.
+- Zero bytes of stack on ARM64 and RV64GC.
+- At most 46 retired instructions per available slot plus 20 for entry, exit and an empty scan.
+
 ### ABI
 
 - Role L0.
@@ -335,6 +341,13 @@ quic_conn_find_odcid(dcid, socket, addr, node, dcid_extent, offset) -> status
 ### Reference
 
 - [Independent Lean lookup](../../lean/Reference/QuicConnFindODCID.lean) based on the connection requirements and portable layout at asm-quic `0cedcf869202e1006d8eac5d5ea04b60e22d1aeb` and the original DCID in [RFC 9000 §7.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-7.2).
+
+### Proof obligation
+
+`equal` covers status, first-match output, memory safety, ABI preservation,
+bounded execution and the permitted trace. See the
+[linked development record](../formal/quic-conn-find-odcid.md) for the
+seven profile statements and their evidence.
 
 ## Function `quic_pto_period`
 
