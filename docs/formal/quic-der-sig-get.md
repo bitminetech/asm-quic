@@ -34,7 +34,18 @@ statements and their axiom closures, and replays their proofs in a fresh kernel.
 
 All three x86-64 profiles pass full baseline equality. The proof fetches the wrapper and the checked INTEGER callee from each linked image. It proves first return, ABI preservation, exact and partial publication, dynamic footprint, and public trace and timing equality. Fresh scope `/tmp/der-sig-get-x86_64.McBmLCLs` checked all three exact expected statements and replayed their proofs in the kernel. [x86-64 baseline equality](../../lean/Proofs/QuicDerSigGetX86_64Footprint.lean)
 
-The RV64 proof checks all 55 Sail instruction decodes and both mapped JAL retirements. Both reachable sites derive the checked INTEGER reader's argument layout and grants from the original guest. The proof composes the actual fetched call with the checked callee's return and exact output and frame. Full RV64 wrapper equality is in progress. [RV64 linked call composition](../../lean/Proofs/QuicDerSigGetRISCV64Nested.lean)
+RV64 Linux passes full baseline equality. The proof checks all 55 Sail
+instruction decodes and both fetched JAL retirements. At each call site it
+derives the checked INTEGER reader's arguments and live memory grants from
+the original guest, then composes the actual callee's return, outputs and
+frame. The wrapper proof covers the first return, ABI preservation, exact and
+partial publication, the dynamic access footprint, and public trace and
+timing equality. Fresh scope `/tmp/der-sig-get-riscv64.eyqZHogH` passed the
+exact expected statement and axiom check and `leanchecker --fresh`. The
+root uses only `propext`, `Quot.sound` and `Classical.choice`.
+[RV64 baseline equality](../../lean/Proofs/QuicDerSigGetRISCV64Footprint.lean) ·
+[RV64 sealed registration](../../tests/runner/lean/QuicDerSigGetRISCV64Sealed.lean) ·
+[RV64 linked call composition](../../lean/Proofs/QuicDerSigGetRISCV64Nested.lean)
 
 ## Sealed evidence
 
