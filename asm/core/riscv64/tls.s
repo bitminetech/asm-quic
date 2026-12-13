@@ -1534,7 +1534,29 @@ LOCAL_FUNCTION quic_alpn_libp2p
     ret
 END_FUNCTION quic_alpn_libp2p
 
-/* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
+/* Copy the checked wire span into the step's idle TLS workspace. */
+.macro TLS_SIGALGS end, malformed
+    sub     t0, \end, a0
+    li      t1, CRYPTO_ROOM
+    bltu    t1, t0, \malformed
+    sd      t0, FL(sp)
+    SCR     t1, SC_TLS
+    mv      t2, t1
+991: beqz   t0, 992f
+    lbu     t3, 0(a0)
+    sb      t3, 0(t2)
+    addi    a0, a0, 1
+    addi    t2, t2, 1
+    addi    t0, t0, -1
+    j       991b
+992: mv     a0, t1
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
+    call    quic_sigalgs_ok
+    ld      a0, (FL + 8)(sp)
+.endm
+
+/* All three argument bases are aligned. found receives a u64 decision. */
 LOCAL_FUNCTION quic_sigalgs_ok
     UNWIND_END_PROLOGUE
     ld      a3, 0(a1)
@@ -1595,12 +1617,7 @@ LOCAL_FUNCTION quic_on_cr
     mv      s3, s7
     li      t0, 0x000D
     bne     s6, t0, 1b
-    sub     t0, s7, a0
-    sd      t0, FL(sp)
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 8)
-    call    quic_sigalgs_ok
-    ld      a0, (FL + 8)(sp)
+    TLS_SIGALGS s7, 80f
     or      s5, s5, a0
     j       1b
 5:  beqz    s5, 82f
@@ -2029,12 +2046,7 @@ LOCAL_FUNCTION quic_on_client_hello
     ori     s5, s5, 128
 72: mv      a0, t1
     j       7b
-34: sub     t0, s3, a0                     # signature_algorithms
-    sd      t0, FL(sp)
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 8)
-    call    quic_sigalgs_ok
-    ld      a0, (FL + 8)(sp)
+34: TLS_SIGALGS s3, 80f
     beqz    a0, 3b
     ori     s5, s5, 4
     j       3b

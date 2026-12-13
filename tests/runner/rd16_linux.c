@@ -22,7 +22,7 @@ int run(void) {
     }
 
     const unsigned char alpn[] = {0, 7, 6, 'l', 'i', 'b', 'p', '2', 'p'};
-    const unsigned char sigalgs[] = {0, 4, 8, 7, 4, 3};
+    _Alignas(8) unsigned char sigalgs[] = {0, 4, 8, 7, 4, 3};
     for (unsigned offset = 0; offset < 8; ++offset) {
         unsigned char storage[16] __attribute__((aligned(8)));
         unsigned char *wire = storage + offset;
@@ -33,18 +33,17 @@ int run(void) {
                 result[1] != (n == sizeof(alpn)) ||
                 result[0] != sentinel || result[2] != sentinel) return 4;
         }
-        for (unsigned i = 0; i < sizeof(sigalgs); ++i) wire[i] = sigalgs[i];
-        for (u64 n = 0; n <= sizeof(sigalgs); ++n) {
-            u64 found = sentinel;
-            if (quic_sigalgs_ok(wire, &n, &found) != 0 || found != (n == sizeof(sigalgs))) return 5;
-        }
-        // A correctly sized vector ending with an incomplete scheme is rejected.
-        wire[1] = 3;
-        wire[2] = 4;
-        wire[3] = 3;
-        const u64 odd_length = 5;
-        u64 found = sentinel;
-        if (quic_sigalgs_ok(wire, &odd_length, &found) != 0 || found != 0) return 6;
     }
+    for (u64 n = 0; n <= sizeof(sigalgs); ++n) {
+        u64 found = sentinel;
+        if (quic_sigalgs_ok(sigalgs, &n, &found) != 0 || found != (n == sizeof(sigalgs))) return 5;
+    }
+    // A correctly sized vector ending with an incomplete scheme is rejected.
+    sigalgs[1] = 3;
+    sigalgs[2] = 4;
+    sigalgs[3] = 3;
+    const u64 odd_length = 5;
+    u64 found = sentinel;
+    if (quic_sigalgs_ok(sigalgs, &odd_length, &found) != 0 || found != 0) return 6;
     return 0;
 }

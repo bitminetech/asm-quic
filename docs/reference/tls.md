@@ -1464,7 +1464,7 @@ quic_sigalgs_ok(p, available, found) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | Extension data bytes, with byte alignment |
+| `p` | input | Extension data bytes with an eight-byte-aligned base |
 | `available` | input | Accessible extent in bytes, as a little-endian u64 |
 | `found` | output | Little-endian u64 decision |
 
@@ -1475,7 +1475,7 @@ quic_sigalgs_ok(p, available, found) -> status
 ### Caller must
 
 - Loan a readable byte range of the extent independently supplied in `available`.
-- Provide aligned eight-byte buffers for `available` and `found`.
+- Align all three buffer bases to eight bytes. A zero extent permits a null wire pointer.
 - Keep `found` disjoint from the wire bytes, the extent word, executable code, and return storage.
 - Treat the extension, its extent and the call's address geometry as public.
 
@@ -1535,7 +1535,14 @@ quic_on_cr(p, end) -> error
 | `p` | input | the message body |
 | `end` | input | its end |
 
+### Caller must
+
+- Supply a nonwrapping message span within the CRYPTO receive block.
+- Loan the aligned 4096-byte TLS work area in step scratch, disjoint from the receive block.
+
 ### Function does
+
+- Stages a signature_algorithms extension in the TLS work area after checking its extent against the CRYPTO block limit of 4080 bytes.
 
 - Requires an empty context and ecdsa_secp256r1_sha256 among the signature algorithms.
 
@@ -1552,7 +1559,7 @@ quic_on_cr(p, end) -> error
 - Role: L0.
 - Symbol: `quic_on_cr`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2.
+- Registers it reads, on ARM64, x86-64, RISC-V: the TLS block in x20, rbp, s2, and the step scratch base in x28, r14, s10.
 - Argument order: `p`, `end`.
 
 ## Function `quic_on_cert`
@@ -1749,7 +1756,14 @@ quic_on_client_hello(p, end) -> result
 | `p` | input | the message body |
 | `end` | input | its end |
 
+### Caller must
+
+- Supply a nonwrapping message span within the CRYPTO receive block.
+- Loan the aligned 4096-byte TLS work area in step scratch, disjoint from the receive block.
+
 ### Function does
+
+- Stages a signature_algorithms extension in the TLS work area after checking its extent against the CRYPTO block limit of 4080 bytes.
 
 - Requires TLS 1.3, TLS_AES_128_GCM_SHA256, ecdsa_secp256r1_sha256, the ALPN "libp2p" and transport parameters.
 - Takes a key share of x25519 or secp256r1.
@@ -1768,7 +1782,7 @@ quic_on_client_hello(p, end) -> result
 - Role: L0.
 - Symbol: `quic_on_client_hello`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2.
+- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2, and the step scratch base in x28, r14, s10.
 - Argument order: `p`, `end`.
 
 ## Function `quic_server_hello`

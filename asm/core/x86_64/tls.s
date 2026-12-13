@@ -1557,7 +1557,23 @@ LOCAL_FUNCTION quic_alpn_libp2p
     ret
 END_FUNCTION quic_alpn_libp2p
 
-/* quic_sigalgs_ok(p, available, found) -> status; writes a u64 decision. */
+/* Copy the checked wire span into the step's idle TLS workspace. */
+.macro TLS_SIGALGS malformed
+    sub     %rax, %rcx
+    cmp     $CRYPTO_ROOM, %rcx
+    ja      \malformed
+    mov     %rcx, 32(%rsp)
+    mov     %rax, %rsi
+    SCR     %rdi, SC_TLS
+    rep movsb
+    SCR     %rdi, SC_TLS
+    lea     32(%rsp), %rsi
+    lea     40(%rsp), %rdx
+    call    quic_sigalgs_ok
+    mov     40(%rsp), %rax
+.endm
+
+/* All three argument bases are aligned. found receives a u64 decision. */
 LOCAL_FUNCTION quic_sigalgs_ok
     UNWIND_END_PROLOGUE
     mov     (%rsi), %r8
@@ -1625,13 +1641,7 @@ LOCAL_FUNCTION quic_on_cr
     mov     %rcx, %r12
     cmpq    $0x000D, X24(%rsp)
     jne     1b
-    mov     %rax, %rdi
-    sub     %rax, %rcx
-    mov     %rcx, 32(%rsp)
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    call    quic_sigalgs_ok
-    mov     40(%rsp), %rax
+    TLS_SIGALGS 80f
     or      %rax, X23(%rsp)
     jmp     1b
 5:  cmpq    $0, X23(%rsp)
@@ -2104,14 +2114,8 @@ LOCAL_FUNCTION quic_on_client_hello
     orq     $128, X23(%rsp)
 72: mov     %rcx, %rax
     jmp     7b
-34: mov     %rax, %rdi                      /* signature_algorithms */
-    mov     %r12, %rcx
-    sub     %rax, %rcx
-    mov     %rcx, 32(%rsp)
-    lea     32(%rsp), %rsi
-    lea     40(%rsp), %rdx
-    call    quic_sigalgs_ok
-    mov     40(%rsp), %rax
+34: mov     %r12, %rcx                      /* signature_algorithms */
+    TLS_SIGALGS 80f
     test    %rax, %rax
     jz      3b
     orq     $4, X23(%rsp)

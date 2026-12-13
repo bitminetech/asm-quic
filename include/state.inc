@@ -472,6 +472,10 @@
 .set SC_ACK_CAP, (SC_ACK_WORK_SIZE - SC_ACK_RANGES) / 16
 .set SC_NEED, SC_OUT + 1776
 
+.if (SC_TLS & 7) || ((SC_OUT - SC_TLS) < CRYPTO_ROOM)
+.error "TLS workspace must align and fit the bounded signature_algorithms input"
+.endif
+
 .if ((SC_ACK_WORK | SC_ACK_RANGES) & 15) || (SC_ACK_RANGES < SC_FRAME + 48) || (SC_ACK_CAP < 753)
 .error "ACK ranges must be aligned and fit the largest plaintext packet"
 .endif
