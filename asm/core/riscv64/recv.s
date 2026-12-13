@@ -660,7 +660,12 @@ LOCAL_FUNCTION quic_on_retry
     COPY_BYTES SPACE_PTR_LOCALS, RY_FRAME
     addi    a0, s1, C_RCID
     call    quic_initial_install
-    li      a0, SPACE_INITIAL               # the Initial packets sent are gone; the ClientHello goes again
+    sub     t0, s1, s9                      # retire the old Initial transmissions before resending
+    li      t1, SPACE_INITIAL
+    sd      t0, (FL + RY_FRAME + QDS_CONN)(sp)
+    sd      t1, (FL + RY_FRAME + QDS_SPACE)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL + RY_FRAME)
     call    quic_drop_space_records
     li      a1, SPACE_INITIAL
     SPACE_PTR 0, RY_FRAME

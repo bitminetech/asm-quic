@@ -450,7 +450,11 @@ LOCAL_FUNCTION quic_discard_space
     b.ne    9f
     mov     x9, #SPF_DISCARDED
     str     x9, [x21, #SP_FLAGS]
-    mov     x0, x20
+    sub     x9, x19, x27
+    str     x9, [sp, #(96 + QDS_CONN)]
+    str     x20, [sp, #(96 + QDS_SPACE)]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      quic_drop_space_records
     ldr     x0, [x21, #SP_CTX]
     HEAP_FREE SPACE_PTR_LOCALS

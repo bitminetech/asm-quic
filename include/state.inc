@@ -288,6 +288,11 @@
 .set QRG_ACKED, 16                     /* 1 for acknowledgment, 0 for loss */
 .set QRG_SIZE, 24
 
+/* quic_drop_space_records(state, request): docs/reference/recovery.md#function-quic_drop_space_records. */
+.set QDS_CONN, 0                       /* state-relative offset of a live connection */
+.set QDS_SPACE, 8                      /* packet number space */
+.set QDS_SIZE, 16
+
 /* quic_detect_loss(state, request): docs/reference/recovery.md#function-quic_detect_loss. */
 .set QDL_CONN, 0                      /* state-relative offset of a live connection */
 .set QDL_SPACE, 8                     /* packet number space */

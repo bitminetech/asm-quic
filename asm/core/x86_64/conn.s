@@ -423,7 +423,12 @@ LOCAL_FUNCTION quic_discard_space
     testq   $SPF_DISCARDED, SP_FLAGS(%r12)
     jnz     9f
     movq    $SPF_DISCARDED, SP_FLAGS(%r12)
-    mov     %rbp, %rdi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, (32 + QDS_CONN)(%rsp)
+    mov     %rbp, (32 + QDS_SPACE)(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    quic_drop_space_records
     mov     SP_CTX(%r12), %rdi
     HEAP_FREE SPACE_PTR_LOCALS

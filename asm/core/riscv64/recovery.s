@@ -328,13 +328,16 @@ END_FUNCTION quic_ring_tidy
     call    quic_ring_tidy
 .endm
 
-/*
- * quic_drop_space_records(space): every live record of the space leaves
- * without being acknowledged or lost (its keys are gone).
+/* quic_drop_space_records(state, request) -> status. Retire one packet number
+ * space without an acknowledgment or loss event. Space and record lookups
+ * borrow the same two local words in separate phases.
  */
 LOCAL_FUNCTION quic_drop_space_records
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    mv      s2, a0
+    ENTER   RECORD_AT_LOCALS
+    mv      s9, a0
+    ld      s1, QDS_CONN(a1)
+    add     s1, s9, s1
+    ld      s2, QDS_SPACE(a1)
     li      s3, 0
 1:  LDX     t0, s1, C_SENT_COUNT
     bgeu    s3, t0, 8f
@@ -363,10 +366,13 @@ LOCAL_FUNCTION quic_drop_space_records
 2:  SDX     t3, s1, C_IN_FLIGHT
     j       1b
 8:  mv      a1, s2
-    SPACE_PTR RECORD_AT_LOCALS
+    SPACE_PTR 0
     sd      zero, SP_ELICIT(a0)
+    LDX     t0, s1, C_SENT_COUNT
+    beqz    t0, 9f
     RING_TIDY
-    LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS
+9:  li      a0, QUIC_OK
+    LEAVE   RECORD_AT_LOCALS
 END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */

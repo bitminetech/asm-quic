@@ -468,7 +468,11 @@ LOCAL_FUNCTION quic_discard_space
     bnez    t0, 9f
     li      t0, SPF_DISCARDED
     sd      t0, SP_FLAGS(s3)
-    mv      a0, s2
+    sub     t0, s1, s9
+    sd      t0, (FL + QDS_CONN)(sp)
+    sd      s2, (FL + QDS_SPACE)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    quic_drop_space_records
     ld      a0, SP_CTX(s3)
     HEAP_FREE SPACE_PTR_LOCALS
