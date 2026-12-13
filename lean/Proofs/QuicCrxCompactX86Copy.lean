@@ -38,7 +38,23 @@ theorem preserveImage {base : Word} {s : State} (img : Image base s) {p : Word}
 private theorem qMask (v : Val) : v &&& 18446744073709551615#64 = v := BitVec.and_allOnes
 
 private theorem loadMask (b : BitVec 8) :
-    b.zeroExtend 64 &&& 255#64 &&& 4294967295#64 = b.zeroExtend 64 := by bv_decide
+    b.zeroExtend 64 &&& 255#64 &&& 4294967295#64 = b.zeroExtend 64 := by
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  rw [BitVec.getLsbD_and, BitVec.getLsbD_and]
+  have first : (255#64).getLsbD i = decide (i < 8) := by
+    change ((BitVec.allOnes 8).setWidth 64).getLsbD i = _
+    simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes, hi, decide_true, Bool.true_and]
+  have second : (4294967295#64).getLsbD i = decide (i < 32) := by
+    change ((BitVec.allOnes 32).setWidth 64).getLsbD i = _
+    simp only [BitVec.getLsbD_setWidth, BitVec.getLsbD_allOnes, hi, decide_true, Bool.true_and]
+  rw [first, second]
+  by_cases small : i < 8
+  · simp [small, show i < 32 by omega]
+  · have zero : (b.zeroExtend 64).getLsbD i = false := by
+      rw [BitVec.getLsbD_setWidth, BitVec.getLsbD_of_ge _ _ (by omega : 8 ≤ i)]
+      simp
+    simp [zero]
 
 private theorem byteMask (b : BitVec 8) : b &&& 255#8 = b := BitVec.and_allOnes
 
