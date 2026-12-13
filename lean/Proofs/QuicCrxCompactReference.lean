@@ -1,0 +1,123 @@
+import Expected.QuicCrxCompactBaseline
+
+namespace Quic.CrxCompact
+
+open Quic.Baseline Quic.Reference.CrxCompact
+
+theorem statusCases (s : State) :
+    status s = 2 ∨ status s = 1 ∨ status s = 0 := by
+  unfold status
+  split
+  · exact Or.inl rfl
+  · split
+    · exact Or.inr (Or.inl rfl)
+    · exact Or.inr (Or.inr rfl)
+
+theorem noCapacityFailure (s : State) (h : endOf s.ranges ≤ capacity) :
+    status s ≠ 1 := by
+  unfold status
+  split <;> simp_all
+
+theorem invalidRollback (s : State) (h : status s ≠ 0) : compact s = (status s, s) := by
+  simp [compact, h]
+
+theorem untakenRollback (s : State) (h : s.taken = 0) : compact s = (status s, s) := by
+  simp [compact, h]
+
+theorem movedBound (m : Bytes) (k : Public) : moved m k ≤ capacity - 1 := by
+  unfold moved
+  dsimp only
+  split
+  · rename_i good
+    have h := good.1
+    unfold status at h
+    split at h
+    · contradiction
+    · split at h
+      · contradiction
+      · rename_i cap
+        have room := Nat.le_of_not_gt cap
+        have consumed := Nat.zero_lt_of_ne_zero good.2
+        omega
+  · simp
+
+theorem absoluteEndpoint (base start taken : Nat) (h : taken ≤ start) :
+    base + taken + (start - taken) = base + start := by omega
+
+theorem validPrefixEnd (s : State) (h : status s = 0) :
+    s.taken = 0 ∨ ∃ first ∈ s.ranges, first.start = 0 ∧ s.taken ≤ first.stop := by
+  have hv : valid s = true := by
+    unfold status at h
+    by_cases a : valid s
+    · exact a
+    · simp [a] at h
+  have hpre : contiguousPrefix s = true := by
+    unfold valid at hv
+    simp only [Bool.and_eq_true] at hv
+    exact hv.1.2
+  by_cases taken : s.taken = 0
+  · exact .inl taken
+  · right
+    unfold contiguousPrefix at hpre
+    cases ranges : s.ranges with
+    | nil => simp [ranges, taken] at hpre
+    | cons first rest =>
+      refine ⟨first, by simp, ?_⟩
+      simpa [ranges, taken] using hpre
+
+/-- An overlapping forward byte loop, indexed by the number of bytes written. -/
+def forward {α : Type} (taken : Nat) (before : Nat → α) : Nat → Nat → α
+  | 0 => before
+  | i + 1 =>
+    let m := forward taken before i
+    fun a => if a = i then m (i + taken) else m a
+
+theorem forwardResult {α : Type} (taken : Nat) (before : Nat → α) (i a : Nat) :
+    forward taken before i a = if a < i then before (a + taken) else before a := by
+  induction i generalizing a with
+  | zero => simp [forward]
+  | succ i ih =>
+    unfold forward
+    by_cases atCursor : a = i
+    · subst a
+      simp only [if_pos rfl, Nat.lt_succ_self]
+      rw [ih]
+      have outside := Nat.not_lt_of_ge (Nat.le_add_right i taken)
+      simp [outside]
+    · have lower : a < i + 1 ↔ a < i := by omega
+      simp [atCursor, lower, ih]
+
+theorem chainAppend {S : Type} {step : S → Observation → S → Prop}
+    {s t u : S} {a b : List Observation} (first : Chain step s a t)
+    (second : Chain step t b u) : Chain step s (a ++ b) u := by
+  induction first with
+  | nil => exact second
+  | next h _ ih => exact .next h (ih second)
+
+def Determinate {S : Type} (step : S → Observation → S → Prop) : Prop :=
+  ∀ {s a b t u}, step s a t → step s b u → a = b ∧ t = u
+
+theorem chainPrefix {S : Type} {step : S → Observation → S → Prop} (det : Determinate step)
+    {s t u : S} {a b : List Observation} (pre : Chain step s a t) (whole : Chain step s b u)
+    (halt : ∀ o v, ¬ step u o v) :
+    ∃ tail, b = a ++ tail ∧ Chain step t tail u := by
+  induction pre generalizing b u with
+  | nil => exact ⟨b, rfl, whole⟩
+  | next head rest ih =>
+    cases whole with
+    | nil => exact False.elim (halt _ _ head)
+    | next head' rest' =>
+      obtain ⟨rfl, rfl⟩ := det head head'
+      obtain ⟨tail, eq, tailRun⟩ := ih rest' halt
+      exact ⟨tail, by simp [eq], tailRun⟩
+
+theorem completedUnique {S : Type} {step : S → Observation → S → Prop} (det : Determinate step)
+    {s t u : S} {a b : List Observation} (first : Chain step s a t) (second : Chain step s b u)
+    (haltFirst : ∀ o v, ¬ step t o v) (haltSecond : ∀ o v, ¬ step u o v) :
+    a = b ∧ t = u := by
+  obtain ⟨tail, eq, remaining⟩ := chainPrefix (step := step) det first second haltSecond
+  cases remaining with
+  | nil => exact ⟨by simpa using eq.symm, rfl⟩
+  | next head _ => exact False.elim (haltFirst _ _ head)
+
+end Quic.CrxCompact
