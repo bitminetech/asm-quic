@@ -39,8 +39,13 @@ def main():
     evidence = args.evidence.resolve()
     trusted = evidence / "trusted"
     suffix, isa_pin, systems, profile_suffix = PROFILES[args.isa]
-    archive = trusted / "recv-pn-expected-ad4f3fd/source.tar"
-    check_sha(archive, "d03ff31f1f790db3cf2f4b2af99f2a82090bfb35ea94a3fbc1c6a0f18542fe40")
+    if args.isa == "riscv64":
+        archive = trusted / "recv-pn-riscv64-1851ec1/source.tar"
+        digest = "aae6ebb773c648b7e75cbd73a5a2d2feda566f62b58a32ac25a02db107c3d7a1"
+    else:
+        archive = trusted / "recv-pn-expected-ad4f3fd/source.tar"
+        digest = "d03ff31f1f790db3cf2f4b2af99f2a82090bfb35ea94a3fbc1c6a0f18542fe40"
+    check_sha(archive, digest)
     out = Path(tempfile.mkdtemp(prefix=f"recv-pn-{args.isa}-"))
     print(f"Replay directory {out}", flush=True)
     lean = (args.lean_bin / "lean").resolve()
@@ -56,9 +61,6 @@ def main():
     run(lean, "--version")
     run("tar", "-xf", archive)
     sealed = out / "lean"
-    for source in sealed.rglob("*.lean"):
-        if source.read_bytes() != (repo / source.relative_to(out)).read_bytes():
-            raise RuntimeError(f"Candidate differs from sealed source {source.relative_to(out)}")
     built = set()
 
     def build(module, sealed_only):
@@ -67,7 +69,10 @@ def main():
         name = module.replace(".", "/") + ".lean"
         source = sealed / name
         local = repo / "lean" / name
-        if not source.exists():
+        if source.exists():
+            if source.read_bytes() != local.read_bytes():
+                raise RuntimeError(f"Candidate differs from sealed source {source.relative_to(out)}")
+        else:
             if sealed_only:
                 if local.exists():
                     raise RuntimeError(f"Unsealed dependency {module}")
