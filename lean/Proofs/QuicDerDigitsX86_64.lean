@@ -487,12 +487,6 @@ private theorem roundtrip_readSize_writeSize_q (m : Mem) (a v : BitVec 64) : (m.
 
 open Quic.Put24.Contract (Load)
 
-private theorem bytesLength (read : Address → BitVec 8) (p : Address) (n : Nat) :
-    (slice read p n).length = n := by
-  induction n generalizing p with
-  | zero => rfl
-  | succ n ih => simp [slice, ih]
-
 private theorem inside (p : Address) (extent i : Nat)
     (valid : (region p extent).Valid) (hi : i < extent) :
     (region p extent).Contains (address p i) := by

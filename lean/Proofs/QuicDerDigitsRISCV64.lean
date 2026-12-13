@@ -254,12 +254,6 @@ private theorem inside (p : Address) (extent i : Nat)
   simp [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show i < 2^64 by omega),
     Nat.mod_eq_of_lt (show p.toNat + i < 2^64 by omega), hi]
 
-private theorem bytesLength (read : Address → BitVec 8) (p : Address) (n : Nat) :
-    (slice read p n).length = n := by
-  induction n generalizing p with
-  | zero => rfl
-  | succ n ih => simp [slice, ih]
-
 private theorem loopBound (base p : Address) (bytes : List UInt8) :
     (loopTrace base p bytes).length ≤ 9 * bytes.length + 1 := by
   induction bytes generalizing p with

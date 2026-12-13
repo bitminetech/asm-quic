@@ -4,6 +4,12 @@ namespace Quic.DerDigits
 open Quic.Baseline
 open Quic.Put24.Contract (Profile Load)
 
+theorem bytesLength (read : Address → BitVec 8) (p : Address) (n : Nat) :
+    (slice read p n).length = n := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih => simp [slice, ih]
+
 theorem completed {profile : Profile} (m : Model profile)
     (status : Results m fun _ _ t => m.status t = 0)
     (output : Output m) (footprint : TraceFootprint m) (abi : Results m m.abi)

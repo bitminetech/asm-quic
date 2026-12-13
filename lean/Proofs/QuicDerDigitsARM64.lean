@@ -454,12 +454,6 @@ private theorem finish (base : Address) (s : State)
 
 open Quic.Put24.Contract (Load)
 
-private theorem bytesLength (read : Address → BitVec 8) (p : Address) (n : Nat) :
-    (slice read p n).length = n := by
-  induction n generalizing p with
-  | zero => rfl
-  | succ n ih => simp [slice, ih]
-
 private theorem spanStep (p : Address) (i : Nat) :
     address p i + 1 = address p (i+1) := by
   simp [address, BitVec.ofNat_add, BitVec.add_assoc]
@@ -602,8 +596,9 @@ private theorem modelExec (os : OS) (l : Load os.profile) (s : State) (h : Loade
     rw [← aLength]
     rfl
   have aRead (i : Nat) (hi : i < p.bytes.length) :
-      a.mem.canRead (address (cursor a) i) 1 = true :=
-    h.spanReadable i (by change i < (count a).toNat; rwa [aLength])
+      a.mem.canRead (address (cursor a) i) 1 = true := by
+    obtain ⟨accessible, fits, _, _, read⟩ := h.spanBorrow
+    exact read i (Nat.lt_of_lt_of_le hi fits)
   obtain ⟨u, ran, pc, mem, live, value, frame⟩ :=
     loop base a p.bytes 0 rfl h.image h.live aLength rfl aContents aRead
   have initFrame : Frame s a := by

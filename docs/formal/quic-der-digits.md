@@ -1,11 +1,11 @@
 # DER decimal field verification
 
-`quic_der_digits` takes a byte-span pointer, an aligned pointer to its
-little-endian 64-bit length, and an aligned pointer to a separate 64-bit
-output word. It returns status zero and writes the decimal value modulo
+`quic_der_digits` takes a byte-span pointer, a pointer to its little-endian
+64-bit length, and a pointer to a separate 64-bit output word. All three
+bases are eight-byte aligned. It returns status zero and writes the decimal value modulo
 2⁶⁴, or the all-ones word at the first malformed byte. An empty span
 produces zero. The caller supplies the readable extent independently of
-the length word, owns the output through return, and maintains separation
+the length word and bounds the length by that extent, owns the output through return, and maintains separation
 from the input, code, stack and return site. Concurrent calls may share
 stable read-only inputs and require separate writable output words.
 [Function contract](../reference/certificates.md#function-quic_der_digits)
@@ -46,41 +46,46 @@ load/store paths. Its platform boundary grants stable translation,
 protected code and input reads, and an eight-byte write lease. The
 loader supplies the contiguous physical output and excludes output
 synonyms in the surrounding virtual memory projection. A caller must
-supply valid borrows until return. The leaf proof consumes those
-conditions, and the linked caller audit checks the argument setup and
-return continuation at each direct call site.
+supply valid borrows until return. The leaf proof uses those conditions. The linked caller audit checks
+the staged argument setup and return continuation at each direct call
+site.
 
 The trace and timing comparison treats the certificate bytes, length,
-addresses and continuation as public. Equality is for the
+addresses and continuation as public. The key excludes prior output
+bytes, surrounding memory and register contents outside the public
+arguments and stack or return addresses. Equality is for the
 architectural instruction and access trace and its modeled charges.
 No physical cycle or microarchitectural claim is registered.
 
 ## Linked executable evidence
 
 The exact assembly revision is
-`9ef7df8a3ce2553045e5bdf8852f0d334cd928dc`. Paths below are relative to
+`9f27bd88a9b0235d0920f6070f4f736f4321d1a3`. Paths below are relative to
 the verification server's evidence root.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `trusted/artifacts-9ef7df8/runners.json` | `6cd6e874acbe4175736d46b6859b69c85137d4b76ab4d5a8ca2fe40bdcce7f7f` |
-| `integration/quic-der-digits-linked-9ef7df8.json` | `149981c87f20d04b0e76bec323652b16a64915f5a1f77181370f0540b14f6537` |
-| `quic-der-digits-agent/linked-check.log` | `a81453485bfa651f3b1a16305d83295a80e09a64b245a238b927793f10576f13` |
+| `trusted/artifacts-9f27bd8/runners.json` | `32d6a8a5e2715206e372e5598544c2d634524c893c934e2f8098246d98082ce8` |
+| `integration/quic-der-digits-staging-linked-9f27bd8.json` | `c0015281a81673d3297f0b16fa9601eecfc2f0126d88fbe6cf0bade92fa9ec9b` |
+| `quic-der-digits-aligned-agent/linked-check.log` | `ef06323bed6e4d1f14323188375cab0c3cd80d34ca8bd769efc6ac99643863ad` |
 
 | Runner | Linked entry | Leaf bytes |
 | --- | --- | ---: |
-| Linux ARM64 | `0x24a800` | 60 |
-| Windows ARM64 | `0x1400143e0` | 60 |
-| macOS ARM64 | `0x10000b130` | 60 |
-| Linux x86-64 | `0x23a370` | 54 |
-| Windows x86-64 | `0x140015b40` | 54 |
-| macOS x86-64 | `0x10000b670` | 54 |
-| Linux RV64GC | `0x50690` | 42 |
+| Linux ARM64 | `0x24a270` | 60 |
+| Windows ARM64 | `0x1400143d0` | 60 |
+| macOS ARM64 | `0x10000b120` | 60 |
+| Linux x86-64 | `0x239d60` | 54 |
+| Windows x86-64 | `0x140015bb0` | 54 |
+| macOS x86-64 | `0x10000b6e0` | 54 |
+| Linux RV64GC | `0x4ff30` | 42 |
 
 Each runner has seven direct calls from `quic_der_time`. The linked
-audit checks the argument instructions, call bytes, targets,
+audit checks the caller prologue, exact 2- or 4-byte staging from the
+wire cursor, three distinct aligned stack buffers, call targets,
 continuations, leaf instruction partition, local branches, executable
-mapping and relocation overlap. The RV64GC fetch extent adds two NOP
+mapping and relocation overlap. The two wire formats check their
+lengths before reading any field. x86-64 stages at `rsp + 24`, ARM64
+at `sp + 112` and RV64GC at `sp + 128`. The RV64GC fetch extent adds two NOP
 bytes beyond the function symbol because the aligned return fetch reads
 four bytes. The independently pinned runner manifest records the linker
 and decoder tool identities. The static checks rely on LLVM objdump and
@@ -89,9 +94,20 @@ and protection remain loader obligations.
 
 ## Replay and vectors
 
+The aligned entry conditions and linked positions are registered at
+`3b5e42b81801036f084ab84760910a97badf4f47`.
+
+| Independent source archive | SHA-256 |
+| --- | --- |
+| `trusted/der-digits-aligned-arm-3b5e42b/source.tar` | `07ee703da1c1eac2f7ac9a3d125a2c311b47629c9558391105d20df52f1866d2` |
+| `trusted/der-digits-aligned-x86-3b5e42b/source.tar` | `627be88d9388fc507c75a9286c604e7308e042379b0dd3e73e9cf7ec235a0443` |
+| `trusted/der-digits-aligned-rv-3b5e42b/source.tar` | `f67c13606035130c9f0c65074db2bcabd23e918bf83f950572e4cd8b65060567` |
+| `trusted/der-digits-reference-b0d4c18/source.tar` | `2dd6b2f907231cc61afc08f7b791b6b95782b4dadf817e53e5ce8138324b96fc` |
+
 The [scoped replay](../../tests/verification/replay_der_digits_scoped.sh)
 rebuilds the expected definitions from independent source archives
-before compiling the candidate proofs. It records hashes of the
+before compiling the candidate proofs, and checks the ETHLIB declarations
+against the pinned upstream snapshot. It records hashes of the
 expected artifacts and checks those artifacts again after the candidate
 build. It runs `CheckScoped`, fresh kernel checking and exact linked
 byte comparisons. All seven `equal` statements passed with only
@@ -107,26 +123,22 @@ for isa in arm64 x86_64 riscv64; do
 done
 ```
 
-| Server log in `quic-der-digits-agent/` | SHA-256 |
+| Server log in `quic-der-digits-aligned-agent/` | SHA-256 |
 | --- | --- |
-| `scoped-arm64.log` | `cb5224b69f18e6c02050c3e3dd4e1df85f25533c4df5e4866814731964a8317e` |
-| `scoped-x86_64.log` | `5f763a48862a7effbdb0275d82a2910a7d66bd60f3b4db40fa906bdaed5999ad` |
-| `scoped-riscv64.log` | `2c45d3a2a1adffe1e95410e9bda41681efce4aee4d41044fb26fb11893461658` |
+| `scoped-arm64.log` | `eb578a7c64621b1c627cca2909d23d3c1d4efecd8a7cbda534a0b6ab4a8b944d` |
+| `scoped-x86_64.log` | `7c2e31531d37f79c02f552a307a49af3b04f2815cb7b6fc677d407da8a0bc` |
+| `scoped-riscv64.log` | `9e79c0f64db938f90c95c4bd1b0b1c1b56c9b0b283f141a5412d7cae8f07d848` |
 
-Each of the three Linux profiles and macOS ARM64 passed the runner
-and loop suites and 75,632 focused calls. The focused fixture checks
-all 65,536 byte pairs, all 10,000 four-digit fields, and 12 boundary
-cases at eight input offsets. It checks status, output canaries,
-input bytes and the length word. The Lean reference passed the same
-numerical oracles. The Windows builds and macOS x86-64 have linked
-artifact and proof evidence for this revision. Native runtime evidence
-recorded here covers the four runnable profiles above.
+The runner and loop suites passed on Linux x86-64, ARM64 and RV64GC,
+and on macOS ARM64. The exact leaf bytes from each of the seven linked
+artifacts passed 75,584 focused calls using the core ABI in the linked
+image harness. The fixture covers all 65,536 byte pairs, all 10,000
+four-digit decimal fields, and 12 boundary cases at four aligned offsets.
+It checks status, output canaries, input bytes and the length word.
+The Lean reference passed the same numerical cases.
 [Run fixture](../../tests/runner/der-digits/vectors.c)
 [Lean reference vectors](../../tests/runner/lean/QuicDerDigitsVectors.lean)
 
-| Focused log in `quic-der-digits-agent/focused-9ef7df8/` | SHA-256 |
+| Focused evidence | SHA-256 |
 | --- | --- |
-| `linux-arm64.log` | `72cf8e64ea8772f0133d32e6b5b80e1a93f726d19087dbb8af89a7aacfad309c` |
-| `linux-x86_64.log` | `8549ed09da06c3c2805718710ce27ce06f596735a079ed159852a25e02d64161` |
-| `linux-riscv64.log` | `6863ad2e9e853228502199d0ae58010f4fec629b8288b3a741fe60e0818b104c` |
-| `macos-arm64.log` | `340c83f6d26979d70263445974ee4e666a7cce250c2e0c7cdf2adbfb9d7133e3` |
+| `integration/focused-images-9f27bd8/quic_der_digits.log` | `2c9d2bf6ddac6080fe553604226a52c9af75c82d9bc0020128a1641b55f752a5` |

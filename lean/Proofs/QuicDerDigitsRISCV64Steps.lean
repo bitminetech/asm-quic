@@ -1,5 +1,6 @@
 import Expected.QuicDerDigitsRISCV64Baseline
 import Proofs.QuicDerDigitsRISCV64Decode
+import Proofs.QuicDerDigitsBaseline
 import Proofs.RISCV64WordRAM
 
 set_option maxRecDepth 1000000
@@ -96,8 +97,8 @@ theorem frameSetPCs (footprint : Nat → Prop) (s : RAMMachine) (pc : Address) :
 
 private theorem readFromFrame {l s} (h : Loaded l s) {t : RAMMachine}
     (frame : ProtectedFrame s.footprint s.machine t) {a w}
-    (inside : Scope l s a w (.Load .Data)) (initial : ReadGrant s.mapping s.machine a w) :
-    ReadGrant s.mapping t a w :=
+    (inside : Scope l s a w (.Load .Data)) (initial : ReadGrant s s.machine a w) :
+    ReadGrant s t a w :=
   ⟨h.stableRead.transformLoad s.machine t a frame.1 initial.unmasked,
    h.stableRead.transport s.machine t a w _ frame.1 frame.2 inside initial.granted⟩
 
@@ -336,7 +337,13 @@ theorem stepByte {l s} (h : Loaded l s) {t : RAMMachine} {j : Nat} (inSpan : j <
   let staged := put t .nextPC (address l.actualEntry 14)
   have f' : ProtectedFrame s.footprint s.machine staged :=
     frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
-  have grant := readFromFrame h f' (Or.inr ⟨rfl, Or.inr ⟨j, inSpan, rfl, rfl⟩⟩) (h.spanRead j inSpan)
+  have inputGrant : ReadGrant s s.machine (address s.span j) 1 := by
+    obtain ⟨accessible, fits, _, _, read⟩ := h.spanBorrow
+    have inside : j < (key l s).bytes.length := by
+      change j < (slice s.mapping.byteAt s.span s.count).length
+      simpa [bytesLength] using inSpan
+    exact read j (Nat.lt_of_lt_of_le inside fits)
+  have grant := readFromFrame h f' (Or.inr ⟨rfl, Or.inr ⟨j, inSpan, rfl, rfl⟩⟩) inputGrant
   obtain ⟨⟨m, hm, mp⟩, user, mode, hmode⟩ := stagesRead h f'
   have src : (rX_bits (r 10)).run staged = .ok (address s.span j) staged := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
