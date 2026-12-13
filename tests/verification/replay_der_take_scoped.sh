@@ -11,8 +11,8 @@ trusted="$evidence/trusted"
 case "$isa" in
   arm64)
     suffix=ARM64
-    archive=der-take-arm64-214f435
-    digest=9e742d59d5e8c5a698bef75816b8fe2df2bf626512fac1c8046c24982446cf9a
+    archive=der-take-aligned-arm64-a4ffe7c
+    digest=a77f33a873b02807505021269a8cee080ba7a9e9848aa93c512c0da682e7cc0e
     isa_oleans="$trusted/put24-arm64-f237434/oleans"
     isa_modules=(Arm64)
     proof_os=(linux windows macos)
@@ -20,8 +20,8 @@ case "$isa" in
     ;;
   x86_64)
     suffix=X86_64
-    archive=der-take-x86_64-214f435
-    digest=85f7903c0b50f60b19bd0ff56054337248ca7283fab7b7ce886e9a066bbbe0a5
+    archive=der-take-aligned-x86_64-a4ffe7c
+    digest=c7f32ca86ac4ab4ec969c5b5f0da30a297ece3b5cb9a588acb739d24dad804df
     isa_oleans="$trusted/put24-x86-3a1ce9d/oleans"
     isa_modules=(X86)
     proof_os=(linux windows macos)
@@ -29,8 +29,8 @@ case "$isa" in
     ;;
   riscv64)
     suffix=RISCV64
-    archive=der-take-riscv64-214f435
-    digest=28b70b0a4857d97a6a203d4943ce91e81f89795450a0b4ca0ea9f2769bd8e60f
+    archive=der-take-aligned-riscv64-a4ffe7c
+    digest=9f243588c45b4d9619a5068d5bf21f0481a7e4b72597d1009e84d37f57bbdace
     isa_oleans="$trusted/put24-riscv64-4d891dd/oleans"
     isa_modules=(LeanRV64D Sail Sail.olean)
     proof_os=(linux)
@@ -48,21 +48,22 @@ export PATH="$lean_bin:$PATH" LEAN_PATH="$out/oleans"
 lean --version
 printf '%s  %s\n' "$digest" "$trusted/$archive/source.tar" | sha256sum -c
 tar -xf "$trusted/$archive/source.tar"
-printf '%s  %s\n' 225a9adb91cf5c6fb46b8f7ee94bbfa9bef96548741105ddf289967aff7a2a57 \
-  "$trusted/der-next-reference-bbc4ced/source.tar" | sha256sum -c
-tar -xf "$trusted/der-next-reference-bbc4ced/source.tar" lean/Expected/QuicDerNextReference.lean
-for source in \
-  lean/Expected/QuicDerTakeReference.lean \
-  lean/Reference/QuicDerTake.lean lean/Requirements/QuicDerTake.lean; do
+for source in lean/Expected/QuicDerTakeReference.lean lean/Reference/QuicDer{Next,Take}.lean \
+  lean/Requirements/QuicDer{Next,Take}.lean \
+  lean/Imports/ethlib/EthLib/{Base/ByteOrder,Serialization/Der,Serialization/DerHeader}.lean; do
   tar -xOf "$trusted/der-take-reference-8fa7505/source.tar" "$source" | cmp - "$source"
 done
+printf 'PASS frozen reference source closure\n'
 mkdir oleans
 for module in "${isa_modules[@]}"; do cp -a "$isa_oleans/$module" oleans/; done
 
 build() {
   local module=$1 source=${2:-lean/$1.lean}
   mkdir -p "oleans/${module%/*}"
-  lean -j2 -M 14000 -s 131072 -o "oleans/$module.olean" "$source"
+  local memory=6000
+  if [[ $module == Proofs/QuicDerTakeX86_64 ]]; then memory=11000; fi
+  printf 'BUILD %s\n' "$module"
+  timeout 1200 lean -j1 -M "$memory" -s 131072 -o "oleans/$module.olean" "$source"
 }
 build_candidate() {
   local module=$1
@@ -76,7 +77,7 @@ for module in EthLib/Base/ByteOrder EthLib/Serialization/Der EthLib/Serializatio
   build "$module" "lean/Imports/ethlib/$module.lean"
 done
 for module in Proofs/Baseline Reference/QuicDerNext Requirements/QuicDerNext Reference/QuicDerTake Requirements/QuicDerTake \
-  Expected/QuicPut24Contract Expected/QuicDerTakeReference Expected/QuicDerTakeBaseline; do
+  Expected/QuicPut24Contract Expected/QuicDerTakeReference Expected/QuicDerTakeBaseline Expected/QuicDerTakeAligned; do
   build "$module"
 done
 if [[ $isa == riscv64 ]]; then
@@ -84,10 +85,14 @@ if [[ $isa == riscv64 ]]; then
 fi
 build "Models/QuicDerTake$suffix"
 build "Expected/QuicDerTake${suffix}Baseline"
+build "Expected/QuicDerTake${suffix}Aligned"
+next_reference="$trusted/der-next-reference-bbc4ced/source.tar"
+printf '%s  %s\n' 225a9adb91cf5c6fb46b8f7ee94bbfa9bef96548741105ddf289967aff7a2a57 "$next_reference" | sha256sum -c
+tar -xf "$next_reference" lean/Expected/QuicDerNextReference.lean
 build Expected/QuicDerNextReference
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
 
-for module in QuicDerNextReference QuicDerTakeReference QuicDerTakeBaseline; do
+for module in QuicDerNextReference QuicDerTakeReference QuicDerTakeBaseline QuicDerTakeAligned; do
   build_candidate "Proofs/$module"
 done
 if [[ $isa == riscv64 ]]; then
@@ -97,6 +102,7 @@ for part in "${parts[@]}"; do
   build_candidate "Proofs/QuicDerTake$suffix$part"
 done
 build_candidate "Proofs/QuicDerTake$suffix"
+build_candidate "Proofs/QuicDerTake${suffix}Aligned"
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
@@ -104,20 +110,27 @@ cp "$repo/tests/runner/lean/CheckScoped.lean" .
 lean --run CheckScoped.lean Proofs.QuicDerTakeReference Expected.QuicDerTakeReference \
   Quic.DerTake.reference_correct Quic.DerTake.ReferenceExpected | sed -n '/^PASS/p'
 for os in "${proof_os[@]}"; do
-  lean --run CheckScoped.lean "Proofs.QuicDerTake$suffix" "Expected.QuicDerTake${suffix}Baseline" \
-    "Quic.DerTake.$suffix.${os}_equal" "Quic.DerTake.$suffix.${os^}Expected" | sed -n '/^PASS/p'
+  lean --run CheckScoped.lean "Proofs.QuicDerTake${suffix}Aligned" "Expected.QuicDerTake${suffix}Aligned" \
+    "Quic.DerTake.$suffix.${os}_aligned_equal" "Quic.DerTake.$suffix.${os^}AlignedExpected" | sed -n '/^PASS/p'
 done
-leanchecker --fresh "Proofs.QuicDerTake$suffix" > kernel.log
+timeout 1200 leanchecker --fresh "Proofs.QuicDerTake${suffix}Aligned" > kernel.log
 printf 'PASS kernel replay %s\n' "$isa"
 
+if [[ $isa == riscv64 ]]; then
+  model=alignedModel
+else
+  model="(alignedModel .linux)"
+fi
 cat > Image.lean <<LEAN
-import Models.QuicDerTake$suffix
+import Expected.QuicDerTake${suffix}Aligned
+
+open Quic.DerTake.$suffix
 
 def main (args : List String) : IO Unit := do
-  IO.FS.writeBinFile args.head! ⟨Quic.DerTake.$suffix.image.toArray⟩
+  IO.FS.writeBinFile args.head! ⟨$model.image.toArray⟩
 LEAN
 lean --run Image.lean image.bin
-images="$trusted/quic-der-take-images-b7eb09b"
+images="$trusted/quic-der-take-images-a1b8ce4"
 for os in "${proof_os[@]}"; do
   cmp image.bin "$images/$os-$isa.bin"
   printf 'PASS linked image %s-%s\n' "$os" "$isa"
