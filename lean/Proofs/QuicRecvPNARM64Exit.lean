@@ -97,11 +97,27 @@ private theorem savedReturn (s : State) :
     (lastRestored s).readReg64 .lr = s.mem.read64 (s.sp + 8#64) := by
   simp [lastRestored, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
 
+private theorem restoreOther (s : State) (a b r : BitVec 5) (off : Word)
+    (ha : r ≠ a) (hb : r ≠ b) :
+    w (offsetRestored s a b off) r = w s r := by
+  have writeOther (q : State) (dst : BitVec 5) (d : Word) (h : r ≠ dst) :
+      w (q.writeReg64 (.gpr dst) d) r = w q r := by
+    by_cases dst31 : dst = 31#5
+    · subst dst
+      rfl
+    · simp [w, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, dst31, h]
+  exact (writeOther _ _ _ hb).trans (writeOther _ _ _ ha)
+
+private theorem lastRestoreZero (s : State) : w (lastRestored s) 0 = w s 0 := by
+  simp [lastRestored, w, State.readReg64, State.writeReg64, State.advancePC, RegFile.read, RegFile.write]
+
+private theorem pcKeepsW (s : State) (pc : Address) (r : BitVec 5) : w (s.setPC pc) r = w s r := rfl
+
 theorem epilogue {os : OS} {l : Load os.profile} {s : State}
     (ready : Ready l s) (pc : s.pc = addr l.actualEntry 252)
     (readable : RestoreReadable s) (link : s.mem.read64 (s.sp + 8#64) = retPC l) :
     ∃ t, Executes l s (epilogueEvents l.actualEntry s.sp) [] t ∧
-      t.sp = s.sp + 112#64 ∧ t.mem = s.mem ∧ t.status = s.status := by
+      t.sp = s.sp + 112#64 ∧ t.mem = s.mem ∧ t.status = s.status ∧ w t 0 = w s 0 := by
   let q1 := offsetRestored s 27 28 80
   have step0 := offsetRestoreExec ⟨63, by decide⟩ ready pc 27 28 80
     frameRestoresDecode.1 readable.1
@@ -172,8 +188,14 @@ theorem epilogue {os : OS} {l : Load os.profile} {s : State}
     rw [pc5]
     simp [addr, BitVec.add_assoc]
   have step6 := returnExecuted ready6 pc6 ((savedReturn q5).trans link)
-  refine ⟨q6.setPC (retPC l), ?_, rfl, rfl, rfl⟩
-  have whole := (((((step0.append step1).append step2).append step3).append step4).append step5).finish step6
-  simpa [epilogueEvents] using whole
+  refine ⟨q6.setPC (retPC l), ?_, rfl, rfl, rfl, ?_⟩
+  · have whole := (((((step0.append step1).append step2).append step3).append step4).append step5).finish step6
+    simpa [epilogueEvents] using whole
+  · have h1 : w q1 0 = w s 0 := restoreOther s 27 28 0 80 (by decide) (by decide)
+    have h2 : w q2 0 = w q1 0 := restoreOther q1 25 26 0 64 (by decide) (by decide)
+    have h3 : w q3 0 = w q2 0 := restoreOther q2 23 24 0 48 (by decide) (by decide)
+    have h4 : w q4 0 = w q3 0 := restoreOther q3 21 22 0 32 (by decide) (by decide)
+    have h5 : w q5 0 = w q4 0 := restoreOther q4 19 20 0 16 (by decide) (by decide)
+    exact (pcKeepsW q6 _ 0).trans ((lastRestoreZero q5).trans (h5.trans (h4.trans (h3.trans (h2.trans h1)))))
 
 end Quic.RecvPN.ARM64
