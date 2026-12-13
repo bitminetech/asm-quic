@@ -10,22 +10,22 @@ abbrev Word := BitVec 64
 abbrev Byte := BitVec 8
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x24cd80
-  | .macosArm => 0x10000d8f0
-  | .windowsArm => 0x140016ba0
-  | .linuxX86 => 0x23ca70
-  | .macosX86 => 0x10000dff0
-  | .windowsX86 => 0x1400184c0
-  | .linuxRV => 0x525c0
+  | .linuxArm => 0x24ce48
+  | .macosArm => 0x10000dcf8
+  | .windowsArm => 0x140016fa8
+  | .linuxX86 => 0x23cca4
+  | .macosX86 => 0x10000e624
+  | .windowsX86 => 0x140018af4
+  | .linuxRV => 0x524b8
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x24d668, 0x2511d0]
-  | .macosArm => [0x10000e1d8, 0x100011d40]
-  | .windowsArm => [0x140017488, 0x14001aff0]
-  | .linuxX86 => [0x23d29a, 0x241067]
-  | .macosX86 => [0x10000e81a, 0x1000125e7]
-  | .windowsX86 => [0x140018cea, 0x14001cab7]
-  | .linuxRV => [0x52d70, 0x55bec]
+  | .linuxArm => [0x24d73c, 0x251090, 0x2510cc, 0x2511e0, 0x25124c, 0x25127c, 0x251308]
+  | .macosArm => [0x10000e5ec, 0x100011f40, 0x100011f7c, 0x100012090, 0x1000120fc, 0x10001212c, 0x1000121b8]
+  | .windowsArm => [0x14001789c, 0x14001b1f0, 0x14001b22c, 0x14001b340, 0x14001b3ac, 0x14001b3dc, 0x14001b468]
+  | .linuxX86 => [0x23d4d7, 0x240ffc, 0x241051, 0x2411b0, 0x24123c, 0x241284, 0x24131f]
+  | .macosX86 => [0x10000ee57, 0x10001297c, 0x1000129d1, 0x100012b30, 0x100012bbc, 0x100012c04, 0x100012c9f]
+  | .windowsX86 => [0x140019327, 0x14001ce4c, 0x14001cea1, 0x14001d000, 0x14001d08c, 0x14001d0d4, 0x14001d16f]
+  | .linuxRV => [0x52c62, 0x559e4, 0x55a14, 0x55ada, 0x55b2c, 0x55b50, 0x55bb6]
 
 def imageLength : Profile → Nat
   | .linuxArm | .macosArm | .windowsArm => 80
@@ -47,6 +47,8 @@ structure Public where
   extent : Nat
   used : Nat
   count : Nat
+  sourceBase : Option Address := none
+  sourceOffset : Nat := 0
   deriving DecidableEq
 
 def stateRegion (k : Public) : Region := ⟨k.state, 8 + capacity⟩
@@ -111,6 +113,9 @@ structure Model (p : Profile) where
   abi : Load p → State → State → Prop
   frame : State → State → Prop
   ordinary : Address → Access → Prop
+  admitsBorrows : Public → List (Region × Bool) → Prop := Borrowed p
+  permitsAccess : Public → Access → Prop := Safe p
+  stepsBound : Nat → Nat := workBound p
 
 def Across {p : Profile} (m : Model p) (Q : Load p → m.State → List Access → m.State → Prop) : Prop :=
   ∀ l s es t, m.entry l s → m.run l s es t → Q l s es t
@@ -159,11 +164,11 @@ def requirements {p : Profile} (m : Model p) : Baseline.Requirements :=
     rollback := Across m fun _ s _ t => Rollback m s t
     commits := Across m fun l s _ t => Disclosure m (m.key l s) s t ∧ Rollback m s t
     footprint := Across m fun l s es t =>
-      Borrowed p (m.key l s) (m.outside s) ∧ Frame m (m.key l s) s t ∧
-        ∀ e ∈ es, Safe p (m.key l s) e
+      m.admitsBorrows (m.key l s) (m.outside s) ∧ Frame m (m.key l s) s t ∧
+        ∀ e ∈ es, m.permitsAccess (m.key l s) e
     abi := Across m fun l s _ t => m.abi l s t
     execution := (∀ l s, m.entry l s → ∃ es t, m.run l s es t) ∧
-      Across m fun l s es _ => es.length ≤ workBound p (m.key l s).count
+      Across m fun l s es _ => es.length ≤ m.stepsBound (m.key l s).count
     trace := Pair m Eq
     disclosure := Across m fun l s _ t => Disclosure m (m.key l s) s t
     timing := ∀ (charge : Access → Nat), Pair m fun x y => (x.map charge).sum = (y.map charge).sum

@@ -84,7 +84,7 @@ def key (l : Load .linuxRV) (s : Guest) : Public :=
   let state := r .x10
   let n := r .x12
   ⟨l.actualEntry, continuation l, state, r .x11, n, r .x2, s.extent,
-    (read64 s state).toNat, (read64 s n).toNat⟩
+    (read64 s state).toNat, (read64 s n).toNat, none, 0⟩
 
 def ReadScope (k : Public) (a : Word) (width : Nat) : Prop :=
   (width = 8 ∧ (a = k.state ∨ a = k.length)) ∨

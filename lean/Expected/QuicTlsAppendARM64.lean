@@ -54,7 +54,7 @@ inductive Steps (base resume : Word) : Arm64.State → List Access → Arm64.Sta
 def key {p : Profile} (l : Load p) (s : State) : Public :=
   let r := reg s.cpu
   ⟨l.actualEntry, continuation l, r 0, r 1, r 2, s.cpu.sp, s.extent,
-    (s.cpu.mem.read64 (r 0)).toNat, (s.cpu.mem.read64 (r 2)).toNat⟩
+    (s.cpu.mem.read64 (r 0)).toNat, (s.cpu.mem.read64 (r 2)).toNat, none, 0⟩
 
 structure Loaded (os : OS) (l : Load os.profile) (s : State) : Prop where
   linkEntry : l.linkedEntry = linkedEntry os.profile

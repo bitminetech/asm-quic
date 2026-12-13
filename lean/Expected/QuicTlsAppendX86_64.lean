@@ -80,7 +80,7 @@ inductive Steps (base resume : Val) : State → List Access → State → Prop w
 def key {p : Profile} (l : Load p) (s : State) : Public :=
   let r := s.cpu.regs
   ⟨l.actualEntry, continuation l, r.rdi, r.rsi, r.rdx, r.rsp, s.extent,
-    (s.cpu.mem.readSize .q r.rdi).toNat, (s.cpu.mem.readSize .q r.rdx).toNat⟩
+    (s.cpu.mem.readSize .q r.rdi).toNat, (s.cpu.mem.readSize .q r.rdx).toNat, none, 0⟩
 
 def Image (base : Val) (s : State) : Prop :=
   ∀ j < image.length, s.cpu.mem.read (atOffset base j) = image[j]!.toBitVec ∧
