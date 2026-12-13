@@ -519,7 +519,11 @@ END_FUNCTION quic_send_vn
 LOCAL_FUNCTION quic_on_vn
     UNWIND_END_PROLOGUE
     ld      t0, 8(a2)
+    /* Keep the scan entry four-byte aligned for the RV64 fetch granules. */
+    .option push
+    .option norvc
     add     a0, a0, t0
+    .option pop
     ld      a2, 0(a2)
     beqz    a2, 9f
     andi    t0, a2, 3
