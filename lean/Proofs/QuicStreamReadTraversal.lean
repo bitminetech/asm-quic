@@ -131,4 +131,51 @@ theorem traversal_success (extent : Nat) (md : Nat → Chunk)
         · simp [last, hdr, fits] at valid
       · simp [last, hdr] at valid
 
+theorem sourceOffsets_contents (parts : List Slice) (payload : Nat → UInt8) :
+    (sourceOffsets parts).map payload = contents parts payload := by
+  induction parts with
+  | nil => rfl
+  | cons p rest ih =>
+    unfold sourceOffsets contents at *
+    simp only [List.flatMap_cons, List.map_append, ih]
+    have rangeShift : List.range' p.start p.length = (List.range p.length).map (p.start + ·) := by
+      rw [List.range_eq_range', List.map_add_range']
+      simp
+    rw [rangeShift, List.map_map]
+    rfl
+
+theorem reference_from_traversal (r : Request) (q : Queue) (md : Nat → Chunk)
+    (payload : Nat → UInt8) (space : destinationFits r) (someBytes : 0 < r.count)
+    (fits : queueFits r q) :
+    let walk := traverse r.arenaExtent md q.head (q.written - q.base) (r.offset - q.base) r.count
+    reference r q md payload =
+      if walk.valid then .copied (walk.sourceOffsets.map payload) else .invalidArgument := by
+  have outside : ¬ (q.base > r.offset ∨ r.offset + r.count > q.written ∨
+      q.written ≥ streamLimit ∨ q.written - q.base > r.arenaExtent) := by
+    unfold queueFits at fits
+    omega
+  let walk := traverse r.arenaExtent md q.head (q.written - q.base) (r.offset - q.base) r.count
+  change reference r q md payload =
+    if walk.valid then .copied (walk.sourceOffsets.map payload) else .invalidArgument
+  have enough : ¬ r.destinationStart + r.count > r.destinationExtent := Nat.not_lt.mpr space
+  have positive : r.count ≠ 0 := Nat.ne_of_gt someBytes
+  unfold reference
+  simp only [enough, if_false, positive, outside]
+  have yes := traversal_validity r.arenaExtent md q.head (q.written - q.base) (r.offset - q.base) r.count
+  change walk.valid = _ at yes
+  cases result : slices r.arenaExtent md q.head (q.written - q.base) with
+  | none =>
+    rw [result] at yes
+    rw [yes]
+    rfl
+  | some parts =>
+    rw [result] at yes
+    rw [yes]
+    have offsets := traversal_success r.arenaExtent md q.head (q.written - q.base)
+      (r.offset - q.base) r.count result
+    change _ = Result.copied (walk.sourceOffsets.map payload)
+    change walk.sourceOffsets = _ at offsets
+    rw [offsets, List.map_take, List.map_drop, sourceOffsets_contents]
+    rfl
+
 end Quic.StreamRead

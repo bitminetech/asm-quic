@@ -203,15 +203,15 @@ theorem stepCBZ {base stop : Address} {s : CPU} {i j : Nat}
     (hi : i < words.length) (op : instructions[i]'(by exact hi) = cbz r delta)
     (dest : BitVec.ofNat 64 (4*i) + delta = BitVec.ofNat 64 (4*j))
     (ready : Ready base stop s) (pc : s.pc = site base i) :
-    Walk base stop [idle base i] s (advanceTo base (if reg s r = 0 then j else i+1) s) := by
+    Walk base stop [idle base i] s (advanceTo base (if reg s r = 0#64 then j else i+1) s) := by
   apply atStep (i := ⟨i,hi⟩) ready pc
   · simp [op, cbz, observe, idle, pc]
   · rw [op, cbz]
     have effect : (program base).evalInst (.cbz .W64 false (g r) delta) s =
-        (if reg s r = 0 then s.setPC (s.pc + delta) else s.advancePC) := by
+        (if reg s r = 0#64 then s.setPC (s.pc + delta) else s.advancePC) := by
       simp [Program.evalInst, execInstWithSvc, State.readReg]
     rw [effect]
-    by_cases branch : reg s r = 0
+    by_cases branch : reg s r = 0#64
     · simpa only [branch, if_true] using jumpTo base i j s pc delta dest
     · simpa only [branch, if_false] using advance base i s pc
 

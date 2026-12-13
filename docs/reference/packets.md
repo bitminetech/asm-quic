@@ -1711,6 +1711,10 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 - [RFC 9000 §19.8](https://www.rfc-editor.org/rfc/rfc9000#section-19.8).
 - [ETHLIB STREAM frame validity at c8ebfeda63e6603abb6e4db4531f2888bc6b49ec](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Frame.lean).
 
+### Proofs
+
+- The expected `equal` statements cover the seven linked profiles. [ARM64](../../lean/Expected/QuicStreamReadARM64.lean) · [x86-64](../../lean/Expected/QuicStreamReadX86_64.lean) · [RV64](../../lean/Expected/QuicStreamReadRISCV64.lean) · [Development evidence](../formal/quic-stream-read.md)
+
 ## Test vectors
 
 - Scenarios
