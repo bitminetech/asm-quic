@@ -45,11 +45,14 @@ theorem rebind {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l
     (img : Quic.RecvPN.X86_64.HasImage s.mem (Linked.insertEntry l) Linked.insertX86.bytes)
     (tags : ∀ e ∈ es, Tagged (Linked.insertEntry l) e)
     (apart : ∀ e ∈ es, ∀ a, (traceAccess (Linked.insertEntry l) e).write = some (a, 8) →
-      ∀ k < Linked.insertX86.bytes.length, ∀ j < 8, Linked.addr (Linked.insertEntry l) k ≠ Linked.addr a j) :
+      ∀ k < Linked.insertX86.bytes.length, ∀ j < 8, Linked.addr (Linked.insertEntry l) k ≠ Linked.addr a j)
+    {P : Mem → Prop} (inv : P s.mem)
+    (keeps : ∀ e ∈ es, ∀ a, (traceAccess (Linked.insertEntry l) e).write = some (a, 8) →
+      ∀ m v, P m → P (m.writeSize .q a v)) :
     Fragment l s (es.map (traceAccess (Linked.insertEntry l))) [] t ∧
-      Quic.RecvPN.X86_64.HasImage t.mem (Linked.insertEntry l) Linked.insertX86.bytes := by
+      Quic.RecvPN.X86_64.HasImage t.mem (Linked.insertEntry l) Linked.insertX86.bytes ∧ P t.mem := by
   induction run with
-  | nil => exact ⟨Fragment.done _, img⟩
+  | nil => exact ⟨Fragment.done _, img, inv⟩
   | @next q t i old e es pc seen live fetch tail ih =>
     let base := Linked.insertEntry l
     obtain ⟨off, site, wherePC, tagged⟩ := tags e List.mem_cons_self
@@ -61,11 +64,18 @@ theorem rebind {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l
     obtain ⟨allowed, event⟩ := scalar site fetch base q address
     rw [now] at event
     have retained := codeImageStable rfl img live allowed (by rw [event]; exact apart e List.mem_cons_self)
-    obtain ⟨rest, final⟩ := ih retained (fun e h => tags e (List.mem_cons_of_mem _ h))
-      (fun e h => apart e (List.mem_cons_of_mem _ h))
+    have updated : P (step i q).mem := by
+      rcases leafEffect live allowed with unchanged | ⟨a, v, store, changed⟩
+      · rwa [unchanged]
+      · rw [event] at store
+        rw [changed]
+        exact keeps e List.mem_cons_self a store _ v inv
+    obtain ⟨rest, final, invariant⟩ := ih retained (fun e h => tags e (List.mem_cons_of_mem _ h))
+      (fun e h => apart e (List.mem_cons_of_mem _ h)) updated
+      (fun e h => keeps e (List.mem_cons_of_mem _ h))
     have step := Fragment.next live nonreturn fetched rest
     rw [event, leafNoCall allowed, List.nil_append] at step
-    exact ⟨step, final⟩
+    exact ⟨step, final, invariant⟩
 
 end Insert
 
@@ -89,11 +99,14 @@ theorem rebind {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l
     (img : Quic.RecvPN.X86_64.HasImage s.mem (Linked.removeEntry l) Linked.removeX86.bytes)
     (tags : ∀ e ∈ es, Tagged (Linked.removeEntry l) e)
     (apart : ∀ e ∈ es, ∀ a, (traceAccess (Linked.removeEntry l) e).write = some (a, 8) →
-      ∀ k < Linked.removeX86.bytes.length, ∀ j < 8, Linked.addr (Linked.removeEntry l) k ≠ Linked.addr a j) :
+      ∀ k < Linked.removeX86.bytes.length, ∀ j < 8, Linked.addr (Linked.removeEntry l) k ≠ Linked.addr a j)
+    {P : Mem → Prop} (inv : P s.mem)
+    (keeps : ∀ e ∈ es, ∀ a, (traceAccess (Linked.removeEntry l) e).write = some (a, 8) →
+      ∀ m v, P m → P (m.writeSize .q a v)) :
     Fragment l s (es.map (traceAccess (Linked.removeEntry l))) [] t ∧
-      Quic.RecvPN.X86_64.HasImage t.mem (Linked.removeEntry l) Linked.removeX86.bytes := by
+      Quic.RecvPN.X86_64.HasImage t.mem (Linked.removeEntry l) Linked.removeX86.bytes ∧ P t.mem := by
   induction run with
-  | nil => exact ⟨Fragment.done _, img⟩
+  | nil => exact ⟨Fragment.done _, img, inv⟩
   | @next q t i old e es pc seen live fetch tail ih =>
     let base := Linked.removeEntry l
     obtain ⟨off, site, wherePC, tagged⟩ := tags e List.mem_cons_self
@@ -105,11 +118,18 @@ theorem rebind {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l
     obtain ⟨allowed, event⟩ := scalar site fetch base q address
     rw [now] at event
     have retained := codeImageStable rfl img live allowed (by rw [event]; exact apart e List.mem_cons_self)
-    obtain ⟨rest, final⟩ := ih retained (fun e h => tags e (List.mem_cons_of_mem _ h))
-      (fun e h => apart e (List.mem_cons_of_mem _ h))
+    have updated : P (step i q).mem := by
+      rcases leafEffect live allowed with unchanged | ⟨a, v, store, changed⟩
+      · rwa [unchanged]
+      · rw [event] at store
+        rw [changed]
+        exact keeps e List.mem_cons_self a store _ v inv
+    obtain ⟨rest, final, invariant⟩ := ih retained (fun e h => tags e (List.mem_cons_of_mem _ h))
+      (fun e h => apart e (List.mem_cons_of_mem _ h)) updated
+      (fun e h => keeps e (List.mem_cons_of_mem _ h))
     have step := Fragment.next live nonreturn fetched rest
     rw [event, leafNoCall allowed, List.nil_append] at step
-    exact ⟨step, final⟩
+    exact ⟨step, final, invariant⟩
 
 end Remove
 
