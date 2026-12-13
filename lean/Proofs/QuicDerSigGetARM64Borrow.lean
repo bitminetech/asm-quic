@@ -1,5 +1,7 @@
 import Proofs.QuicDerSigGetARM64Call
 
+set_option maxRecDepth 10000
+
 namespace Quic.DerSigGet.ARM64
 
 open Arm64
@@ -139,5 +141,139 @@ theorem integerGeometry {os : OS} {p : Public} {e : Extents} {ret : Address}
     apply g.separateCode ret _ h
     rw [returned]
     exact Quic.DerIntGet.contains_of_index _ wrapperValid (by omega)
+
+open Quic.DerIntGet.ARM64 (ByteFrame)
+
+def LocalWrites (p : Public) (e : Extents) (a : Address) : Prop :=
+  p.stackWritable.Contains a ∨ (region p.signature e.signature).Contains a
+
+structure Prepared (p : Public) (s : State) (start slot : Nat) : Prop where
+  input : s.readReg64 .x0 = p.input
+  stack : s.sp = p.sp - 80
+  bounds : s.readReg64 .x1 = address s.sp 16
+  next : s.readReg64 .x2 = address s.sp 48
+  magnitude : s.readReg64 .x3 = address p.signature slot
+  count : (s.mem.read64 (address s.sp 16)).toNat = p.count
+  offset : (s.mem.read64 (address s.sp 24)).toNat = start
+  nextCapacity : (s.mem.read64 (address s.sp 32)).toNat = 8
+  magnitudeCapacity : (s.mem.read64 (address s.sp 40)).toNat = 32
+  readable : ∀ j < 4, s.mem.canRead (address s.sp (16 + 8*j)) 8 = true
+
+theorem callerFrameOutside {os : OS} {p : Public} {e : Extents}
+    (g : Geometry os.profile 212 256 p e) {b : Region}
+    (hb : b = region p.input e.input ∨ b = region p.entry 212 ∨
+      b = region p.integerEntry 256) {a : Address} (ha : b.Contains a) :
+    ¬ LocalWrites p e a := by
+  have stackSize : os.profile.stack = 0 := by cases os <;> rfl
+  have stack : p.stack os.profile = p.stackWritable := by
+    simp [Public.stack, Public.stackWritable, stackSize]
+  have borrow : b ∈ [region p.input e.input, p.boundsRegion, region p.entry 212,
+      region p.integerEntry 256, region p.continuation (Quic.DerIntGet.returnWidth os.profile)] := by
+    rcases hb with rfl | rfl | rfl <;> simp
+  intro hw
+  exact hw.elim (fun h => g.exclusive _ (by simp) b borrow a (stack.symm ▸ h) ha)
+    (fun h => g.exclusive _ (by simp) b borrow a h ha)
+
+theorem wrapperImageOfFrame {os : OS} {l : Load os.profile} {g : Invocation} {m : Memory}
+    (loaded : Loaded os l g)
+    (frame : ByteFrame (LocalWrites (key (os := os) l g.state) g.extents) g.state.mem m) :
+    HasImage l.actualEntry m := by
+  let p := key (os := os) l g.state
+  have geom : Geometry os.profile 212 256 p g.extents := loaded.geometry
+  have valid : (region p.entry 212).Valid := geom.valid _ (by simp)
+  intro j
+  obtain ⟨aligned, exec, word⟩ := loaded.image j
+  refine ⟨aligned, ?_, ?_⟩
+  · simpa [Memory.canExec, Memory.allPerm, frame.1] using exec
+  · rw [← word]
+    apply Quic.DerIntGet.ARM64.agreeRead32
+    intro k hk
+    rw [Quic.DerIntGet.address_add]
+    apply frame.2
+    have inside : 4 * j.val + k < 212 := by
+      have bound : j.val < 53 := j.isLt
+      omega
+    exact callerFrameOutside geom (Or.inr (Or.inl rfl))
+      (Quic.DerIntGet.contains_of_index p.entry valid inside)
+
+theorem loadPreparedInteger {os : OS} {l inner : Load os.profile} {g : Invocation} {s : State}
+    {site start slot : Nat} (loaded : Loaded os l g) (linked : Nested l inner site)
+    (identity : inner.linkedEntry = Quic.DerIntGet.linkedEntry os.profile ∧
+      inner.linkedCall ∈ Quic.DerIntGet.linkedCalls os.profile)
+    (which : site = 116 ∨ site = 152) (offset : slot = 0 ∨ slot = 32)
+    (enough : 64 ≤ (key (os := os) l g.state).signatureCapacity)
+    (setup : Prepared (key (os := os) l g.state) s start slot)
+    (pc : s.pc = inner.actualEntry) (link : s.readReg64 .lr = callReturn inner)
+    (live : s.status = .Running)
+    (frame : ByteFrame (LocalWrites (key (os := os) l g.state) g.extents) g.state.mem s.mem) :
+    Quic.DerIntGet.ARM64.Loaded os inner ⟨s, ⟨g.extents.input, 8, 32⟩⟩ := by
+  let p := key (os := os) l g.state
+  let f := p.sp - 80
+  have geom : Geometry os.profile 212 256 p g.extents := loaded.geometry
+  have width : os.profile.callLength = 4 := by cases os <;> rfl
+  have ret : callReturn inner = address p.entry (site+4) := by
+    rw [callReturn, linked.2.2.2.2, width, Quic.DerIntGet.address_add]
+    rfl
+  have siteBound : site+4 = 120 ∨ site+4 = 156 := by
+    rcases which with rfl | rfl <;> decide
+  have rangeCode : (region p.integerEntry 256).Valid := geom.valid _ (by simp)
+  have rangeInput : (region p.input g.extents.input).Valid := geom.valid _ (by simp)
+  have apart (j : Nat) (hj : j < g.extents.input) : ¬ LocalWrites p g.extents (address p.input j) :=
+    callerFrameOutside geom (Or.inl rfl) (Quic.DerIntGet.contains_of_index _ rangeInput hj)
+  have bytes : Quic.DerIntGet.slice s.mem.read8 p.input p.count = p.bytes := by
+    unfold Quic.DerIntGet.slice
+    change ((List.range p.count).map _) = ((List.range p.count).map _)
+    apply List.map_congr_left
+    intro j hj
+    rw [frame.read8 (apart j (Nat.lt_of_lt_of_le (List.mem_range.mp hj) geom.declared.1))]
+    rfl
+  have q : Quic.DerIntGet.ARM64.key (os := os) inner s = integerPublic p (callReturn inner) start slot := by
+    unfold Quic.DerIntGet.ARM64.key integerPublic
+    simp only [setup.input, setup.bounds, setup.next, setup.magnitude,
+      Quic.DerIntGet.address_add, Nat.reduceAdd, linked.2.2.2.1]
+    rw [setup.count, setup.offset, setup.nextCapacity, setup.magnitudeCapacity, setup.stack]
+    have same : Quic.DerIntGet.slice s.mem.read8 (key (os := os) l g.state).input
+        (key (os := os) l g.state).count = p.bytes := bytes
+    rw [same]
+    rfl
+  have wrapper := wrapperImageOfFrame loaded frame
+  have indexBound : (site+4)/4 < words.length := by
+    rcases which with rfl | rfl <;> decide
+  have back : 4 * ((site+4)/4) = site+4 := by rcases which with rfl | rfl <;> decide
+  have resume := wrapper ⟨(site+4)/4, indexBound⟩
+  change (address p.entry (4*((site+4)/4))).toNat % 4 = 0 ∧
+    s.mem.canExec (address p.entry (4*((site+4)/4))) 4 = true ∧ _ at resume
+  rw [back, ← ret] at resume
+  have enoughExt : 64 ≤ g.extents.signature := Nat.le_trans enough geom.declared.2.2
+  refine ⟨identity, ?_, pc, live, ?_, ?_, ?_, ?_, ?_, ?_, link, resume.1, resume.2.1⟩
+  · change Quic.DerIntGet.Geometry os.profile 256 (Quic.DerIntGet.ARM64.key inner s) _
+    rw [q]
+    exact integerGeometry geom loaded.stackAligned enough offset siteBound ret
+  · rw [linked.2.2.2.1]
+    apply Quic.DerIntGet.ARM64.image_of_agrees _ _ _ loaded.integerImage frame.1
+    intro j hj
+    exact frame.2 _ (callerFrameOutside geom (Or.inr (Or.inr rfl))
+      (Quic.DerIntGet.contains_of_index _ rangeCode hj))
+  · intro j hj
+    change s.mem.canRead (address (s.readReg64 .x0) j) 1 = true
+    rw [setup.input, frame.canRead (apart j hj)]
+    exact loaded.inputReadable j hj
+  · intro j hj
+    change s.mem.canRead (address (s.readReg64 .x1) (8*j)) 8 = true
+    rw [setup.bounds, Quic.DerIntGet.address_add]
+    exact setup.readable j hj
+  · intro _
+    change s.mem.canWrite (s.readReg64 .x2) 8 = true
+    rw [setup.next, setup.stack, frame.canWrite]
+    exact (loaded.stackWord 6 (by decide)).2
+  · intro j hj
+    change j < 32 at hj
+    change s.mem.canWrite (address (s.readReg64 .x3) j) 1 = true
+    rw [setup.magnitude, Quic.DerIntGet.address_add, frame.canWrite]
+    apply loaded.signatureWritable
+    rcases offset with rfl | rfl <;> omega
+  · change s.sp.toNat % 16 = 0
+    rw [setup.stack]
+    exact frameBaseAligned loaded.stackAligned
 
 end Quic.DerSigGet.ARM64
