@@ -184,12 +184,26 @@ LOCAL_FUNCTION quic_on_datagram
     bnez    a0, 3f
     ld      t0, (FL + DG_TYPE)(sp)
     bnez    t0, 48f
+    /* Reuse the varint workspace for an aligned, zero-padded ID. */
     ld      a0, (FL + DG_DCID)(sp)
-    ld      a1, (FL + DG_DCID_LEN)(sp)
-    ld      a2, QUIC_EV_SOCKET(s5)
-    addi    a3, s5, QUIC_EV_ADDR
+    addi    a1, sp, (FL + DG_DCID_LEN)
+    addi    a2, sp, (FL + DG_FRAME)
+    call    quic_cid_put
+    addi    a0, sp, (FL + DG_FRAME)
+    addi    a1, s5, QUIC_EV_SOCKET
+    addi    a2, s5, QUIC_EV_ADDR
+    mv      a3, s9
+    li      t0, QUIC_CID_SIZE
+    sd      t0, (FL + DG_FRAME + QUIC_CID_SIZE)(sp)
+    addi    a4, sp, (FL + DG_FRAME + QUIC_CID_SIZE)
+    addi    a5, sp, (FL + DG_CONN_OFF)
     call    quic_conn_find_odcid
-    bnez    a0, 3f
+    bnez    a0, 9f
+    ld      a0, (FL + DG_CONN_OFF)(sp)
+    beqz    a0, 20f
+    add     a0, s9, a0
+    j       3f
+20:
     addi    a0, sp, (FL + DG_DCID)
     call    quic_accept
     beqz    a0, 9f

@@ -182,14 +182,28 @@ LOCAL_FUNCTION quic_on_datagram
     jnz     3f
     cmpq    $0, (32 + DG_TYPE)(%rsp)
     jne     48f
+    /* Reuse the varint workspace for an aligned, zero-padded ID. */
     mov     (32 + DG_DCID)(%rsp), %rdi
-    mov     (32 + DG_DCID_LEN)(%rsp), %rsi
-    mov     X23(%rsp), %rcx
-    mov     QUIC_EV_SOCKET(%rcx), %rdx
-    add     $QUIC_EV_ADDR, %rcx
+    lea     (32 + DG_DCID_LEN)(%rsp), %rsi
+    lea     (32 + DG_FRAME)(%rsp), %rdx
+    call    quic_cid_put
+    mov     X23(%rsp), %rax
+    lea     (32 + DG_FRAME)(%rsp), %rdi
+    lea     QUIC_EV_SOCKET(%rax), %rsi
+    lea     QUIC_EV_ADDR(%rax), %rdx
+    mov     %r15, %rcx
+    movq    $QUIC_CID_SIZE, (32 + DG_FRAME + QUIC_CID_SIZE)(%rsp)
+    lea     (32 + DG_FRAME + QUIC_CID_SIZE)(%rsp), %r8
+    lea     (32 + DG_CONN_OFF)(%rsp), %r9
     call    quic_conn_find_odcid
     test    %rax, %rax
-    jnz     3f
+    jnz     9f
+    mov     (32 + DG_CONN_OFF)(%rsp), %rax
+    test    %rax, %rax
+    jz      20f
+    add     %r15, %rax
+    jmp     3f
+20:
     lea     (32 + DG_DCID)(%rsp), %rdi
     mov     X23(%rsp), %rsi
     call    quic_accept

@@ -231,51 +231,73 @@ LOCAL_FUNCTION quic_conn_find
     ret
 END_FUNCTION quic_conn_find
 
-/*
- * quic_conn_find_odcid(dcid, n, socket, addr) -> the server connection still in
- * its handshake that the client began with this DCID from this address, or 0.
- * x19 dcid, x20 n, x21 socket, x22 addr, x23 index, x24 the connection.
- */
+/* Lookup by original destination ID, socket and address. Output is a
+ * node-relative slot offset or zero. All arguments are buffer pointers. */
 LOCAL_FUNCTION quic_conn_find_odcid
-    ENTER   CONN_PTR_LOCALS + 16
-    mov     x19, x0
-    mov     x20, x1
-    mov     x21, x2
-    mov     x22, x3
-    mov     x23, #0
-1:  ldr     x9, [x27, #ST_CONN_COUNT]
-    cmp     x23, x9
-    b.hs    8f
-    mov     x0, x23
-    CONN_PTR
-    mov     x24, x0
-    add     x23, x23, #1
-    ldr     w9, [x24, #C_USED]
-    cbz     w9, 1b
-    ldr     x9, [x24, #C_ROLE]
-    cbz     x9, 1b
-    ldr     x9, [x24, #C_STATE]
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x4]
+    cmp     x9, #QUIC_CID_SIZE
+    b.lo    7f
+    ldr     x10, [x0, #QUIC_CID_LENGTH]
+    cmp     x10, #QUIC_CID_MAX
+    b.hi    8f
+    ldr     x11, [x3, #ST_CONN_COUNT]
+    ldr     x12, [x3, #ST_CONN_OFF]
+    add     x12, x3, x12
+    ldr     x1, [x1]
+1:  cbz     x11, 8f
+    ldr     w9, [x12, #C_USED]
+    cbz     w9, 2f
+    ldr     x9, [x12, #C_ROLE]
+    cbz     x9, 2f
+    ldr     x9, [x12, #C_STATE]
     cmp     x9, #CS_HANDSHAKE
-    b.ne    1b
-    ldr     x9, [x24, #C_SOCKET]
-    cmp     x9, x21
-    b.ne    1b
-    mov     x0, x19
-    str     x20, [sp, #(96 + CONN_PTR_LOCALS)]
-    add     x1, sp, #(96 + CONN_PTR_LOCALS)
-    add     x2, x24, #C_ODCID
-    add     x3, sp, #(104 + CONN_PTR_LOCALS)
-    bl      quic_cid_is
-    ldr     x0, [sp, #(104 + CONN_PTR_LOCALS)]
-    cbz     x0, 1b
-    add     x0, x24, #C_ADDR
-    mov     x1, x22
-    EQUAL_BYTES QUIC_ADDR_SIZE, (96 + CONN_PTR_LOCALS)
-    cbz     x0, 1b
-    mov     x0, x24
+    b.ne    2f
+    ldr     x9, [x12, #C_SOCKET]
+    cmp     x9, x1
+    b.ne    2f
+    ldr     x9, [x12, #(C_ODCID + QUIC_CID_LENGTH)]
+    cmp     x9, x10
+    b.ne    2f
+    ldr     x9, [x0, #QUIC_CID_ID]
+    ldr     x13, [x12, #(C_ODCID + QUIC_CID_ID)]
+    cmp     x9, x13
+    b.ne    2f
+    ldr     x9, [x0, #(QUIC_CID_ID + 8)]
+    ldr     x13, [x12, #(C_ODCID + QUIC_CID_ID + 8)]
+    cmp     x9, x13
+    b.ne    2f
+    ldr     x9, [x0, #(QUIC_CID_ID + 16)]
+    ldr     x13, [x12, #(C_ODCID + QUIC_CID_ID + 16)]
+    cmp     x9, x13
+    b.ne    2f
+    ldr     x9, [x2, #0]
+    ldr     x13, [x12, #C_ADDR]
+    cmp     x9, x13
+    b.ne    2f
+    ldr     x9, [x2, #8]
+    ldr     x13, [x12, #(C_ADDR + 8)]
+    cmp     x9, x13
+    b.ne    2f
+    ldr     x9, [x2, #16]
+    ldr     x13, [x12, #(C_ADDR + 16)]
+    cmp     x9, x13
+    b.ne    2f
+    ldr     x9, [x2, #24]
+    ldr     x13, [x12, #(C_ADDR + 24)]
+    cmp     x9, x13
+    b.ne    2f
+    sub     x12, x12, x3
     b       9f
-8:  mov     x0, #0
-9:  LEAVE   CONN_PTR_LOCALS + 16
+2:  add     x12, x12, #C_SIZE
+    sub     x11, x11, #1
+    b       1b
+7:  mov     x0, #1
+    ret
+8:  mov     x12, #0
+9:  str     x12, [x5]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_conn_find_odcid
 
 /* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */

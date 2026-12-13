@@ -245,50 +245,70 @@ LOCAL_FUNCTION quic_conn_find
     ret
 END_FUNCTION quic_conn_find
 
-/*
- * quic_conn_find_odcid(dcid, n, socket, addr) -> the server connection still in
- * its handshake that the client began with this DCID from this address, or 0.
- * s1 dcid, s2 n, s3 socket, s4 addr, s5 index, s6 the connection.
- */
+/* Lookup by original destination ID, socket and address. Output is a
+ * node-relative slot offset or zero. All arguments are buffer pointers. */
+    .option push
+    .option norvc
+    .p2align 2
 LOCAL_FUNCTION quic_conn_find_odcid
-    ENTER   CONN_PTR_LOCALS + 16
-    mv      s1, a0
-    mv      s2, a1
-    mv      s3, a2
-    mv      s4, a3
-    li      s5, 0
-1:  ld      t0, ST_CONN_COUNT(s9)
-    bgeu    s5, t0, 8f
-    mv      a0, s5
-    CONN_PTR
-    mv      s6, a0
-    addi    s5, s5, 1
-    lwu     t0, C_USED(s6)
-    beqz    t0, 1b
-    ld      t0, C_ROLE(s6)
-    beqz    t0, 1b
-    ld      t0, C_STATE(s6)
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a4)
+    li      t1, QUIC_CID_SIZE
+    bltu    t0, t1, 7f
+    ld      a4, QUIC_CID_LENGTH(a0)
+    li      t1, QUIC_CID_MAX
+    bltu    t1, a4, 8f
+    ld      a6, ST_CONN_COUNT(a3)
+    ld      a7, ST_CONN_OFF(a3)
+    add     a7, a3, a7
+    ld      a1, 0(a1)
+    li      t2, C_SIZE
+1:  beqz    a6, 8f
+    lwu     t0, C_USED(a7)
+    beqz    t0, 2f
+    ld      t0, C_ROLE(a7)
+    beqz    t0, 2f
+    ld      t0, C_STATE(a7)
     li      t1, CS_HANDSHAKE
-    bne     t0, t1, 1b
-    ld      t0, C_SOCKET(s6)
-    bne     t0, s3, 1b
-    mv      a0, s1
-    sd      s2, (FL + CONN_PTR_LOCALS)(sp)
-    addi    a1, sp, (FL + CONN_PTR_LOCALS)
-    addi    a2, s6, C_ODCID
-    addi    a3, sp, (FL + CONN_PTR_LOCALS + 8)
-    call    quic_cid_is
-    ld      a0, (FL + CONN_PTR_LOCALS + 8)(sp)
-    beqz    a0, 1b
-    addi    a0, s6, C_ADDR
-    mv      a1, s4
-    EQUAL_BYTES QUIC_ADDR_SIZE, CONN_PTR_LOCALS
-    beqz    a0, 1b
-    mv      a0, s6
+    bne     t0, t1, 2f
+    ld      t0, C_SOCKET(a7)
+    bne     t0, a1, 2f
+    ld      t0, (C_ODCID + QUIC_CID_LENGTH)(a7)
+    bne     t0, a4, 2f
+    ld      t0, QUIC_CID_ID(a0)
+    ld      t1, (C_ODCID + QUIC_CID_ID)(a7)
+    bne     t0, t1, 2f
+    ld      t0, (QUIC_CID_ID + 8)(a0)
+    ld      t1, (C_ODCID + QUIC_CID_ID + 8)(a7)
+    bne     t0, t1, 2f
+    ld      t0, (QUIC_CID_ID + 16)(a0)
+    ld      t1, (C_ODCID + QUIC_CID_ID + 16)(a7)
+    bne     t0, t1, 2f
+    ld      t0, 0(a2)
+    ld      t1, C_ADDR(a7)
+    bne     t0, t1, 2f
+    ld      t0, 8(a2)
+    ld      t1, (C_ADDR + 8)(a7)
+    bne     t0, t1, 2f
+    ld      t0, 16(a2)
+    ld      t1, (C_ADDR + 16)(a7)
+    bne     t0, t1, 2f
+    ld      t0, 24(a2)
+    ld      t1, (C_ADDR + 24)(a7)
+    bne     t0, t1, 2f
+    sub     a7, a7, a3
     j       9f
-8:  li      a0, 0
-9:  LEAVE   CONN_PTR_LOCALS + 16
+2:  add     a7, a7, t2
+    addi    a6, a6, -1
+    j       1b
+7:  li      a0, 1
+    ret
+8:  li      a7, 0
+9:  sd      a7, 0(a5)
+    li      a0, 0
+    ret
 END_FUNCTION quic_conn_find_odcid
+    .option pop
 
 /* RFC 9002 §6.2.1. Arguments: connection slot, space word, period output word. */
 LOCAL_FUNCTION quic_pto_period

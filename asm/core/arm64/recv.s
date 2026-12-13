@@ -181,12 +181,26 @@ LOCAL_FUNCTION quic_on_datagram
     cbnz    x0, 3f
     ldr     x9, [sp, #DG_TYPE]
     cbnz    x9, 48f
+    /* Reuse the varint workspace for an aligned, zero-padded ID. */
     ldr     x0, [sp, #DG_DCID]
-    ldr     x1, [sp, #DG_DCID_LEN]
-    ldr     x2, [x23, #QUIC_EV_SOCKET]
-    add     x3, x23, #QUIC_EV_ADDR
+    add     x1, sp, #DG_DCID_LEN
+    add     x2, sp, #DG_FRAME
+    bl      quic_cid_put
+    add     x0, sp, #DG_FRAME
+    add     x1, x23, #QUIC_EV_SOCKET
+    add     x2, x23, #QUIC_EV_ADDR
+    mov     x3, x27
+    mov     x9, #QUIC_CID_SIZE
+    str     x9, [sp, #(DG_FRAME + QUIC_CID_SIZE)]
+    add     x4, sp, #(DG_FRAME + QUIC_CID_SIZE)
+    add     x5, sp, #DG_CONN_OFF
     bl      quic_conn_find_odcid
-    cbnz    x0, 3f
+    cbnz    x0, 9f
+    ldr     x0, [sp, #DG_CONN_OFF]
+    cbz     x0, 20f
+    add     x0, x27, x0
+    b       3f
+20:
     mov     x0, sp
     bl      quic_accept
     cbz     x0, 9f
