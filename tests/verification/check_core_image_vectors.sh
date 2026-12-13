@@ -28,6 +28,7 @@ case "$symbol" in
     receipt=b8a1cbcbd203fa2f366aeb1883b66635dfa11ebcd8751d0caf2d130b510519b4 ;;
   quic_conn_find_odcid) tag=d7ceae1; cases=124252 ;;
   quic_cv_put) tag=8daaf9a; cases=155312 ;;
+  quic_cert_message) tag=f855a0d; cases=16392 ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
