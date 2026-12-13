@@ -9,6 +9,7 @@ if [ "$#" -ne 6 ]; then
   exit 2
 fi
 symbol=$1
+fixture_name=${symbol#quic_}
 shift
 callee=
 case "$symbol" in
@@ -31,6 +32,8 @@ case "$symbol" in
   quic_cert_message) tag=f855a0d; cases=16392 ;;
   quic_recv_pn) tag=7e5a728; cases=199110; callee=quic-range-insert-images-7e5a728,quic-range-remove-images-7e5a728
     receipt=9f94c6c7c15c0ce0e7b4fe356df44db98515f87b13c8dee6198ecaa25b0f2605 ;;
+  quic_cert_alg) tag=baad264; cases=3880 ;;
+  quic_cert_alg_extended) tag=baad264; cases=195232; symbol=quic_cert_alg ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
@@ -45,7 +48,7 @@ qemu_rv=$5
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-fixture="$repo/tests/runner/${symbol#quic_}_image_vectors.c"
+fixture="$repo/tests/runner/${fixture_name}_image_vectors.c"
 
 for profile in linux-x86_64 linux-arm64 linux-riscv64 macos-x86_64 macos-arm64 windows-x86_64 windows-arm64; do
   runner=()
