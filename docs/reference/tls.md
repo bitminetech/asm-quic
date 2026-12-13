@@ -1961,7 +1961,7 @@ quic_append_in(transcript, source_base, input) -> status
 
 ### Proof claims
 
-- The [aligned callee replay](../formal/quic-tls-append.md) verifies the tail target and the six call sites. The [previous wrapper ABI replay](../formal/quic-append-in.md) records its own linked build and proof assumptions.
+- `equal` covers first-return execution of the wrapper and the aligned callee for all seven profiles. The [proof registration](../formal/quic-append-in.md#registered-statements) lists the expected statements and matching theorems.
 
 ## Function `quic_handshake_complete`
 
