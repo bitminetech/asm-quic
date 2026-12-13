@@ -1365,6 +1365,7 @@ quic_alpn_libp2p(p, available, found) -> status
 
 - [Local Lean adapter](../../lean/Reference/QuicAlpnLibp2p.lean) to [the pinned ETHLIB ALPN decoder](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Extensions.lean).
 - [The Lean agreement theorem](../../lean/Proofs/QuicAlpnLibp2pReference.lean) proves the byte-list decision against ETHLIB over all input lists.
+- [Linked execution verification](../formal/quic-alpn-libp2p.md) lists the profile theorems, artifact digests, and replay commands.
 
 ### Test vectors
 
