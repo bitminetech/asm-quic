@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Replay a core body with no external data relocations, optionally including
-# one leaf callee at its original displacement.
+# leaf callees at their original displacements.
 # This exercises the function's own ABI, not native loaders or OS adapters.
 if [ "$#" -ne 6 ]; then
   echo 'usage: check_core_image_vectors.sh FUNCTION EVIDENCE_ROOT LLVM_BIN LLVM_OBJCOPY QEMU_AARCH64 QEMU_RISCV64' >&2
@@ -29,6 +29,8 @@ case "$symbol" in
   quic_conn_find_odcid) tag=d7ceae1; cases=124252 ;;
   quic_cv_put) tag=8daaf9a; cases=155312 ;;
   quic_cert_message) tag=f855a0d; cases=16392 ;;
+  quic_recv_pn) tag=7e5a728; cases=199110; callee=quic-range-insert-images-7e5a728,quic-range-remove-images-7e5a728
+    receipt=9f94c6c7c15c0ce0e7b4fe356df44db98515f87b13c8dee6198ecaa25b0f2605 ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
@@ -66,35 +68,49 @@ for profile in linux-x86_64 linux-arm64 linux-riscv64 macos-x86_64 macos-arm64 w
   top="$images/$profile.bin"
   if [ -n "$callee" ]; then
     audit="$1/integration/${symbol//_/-}-linked-$tag.json"
-    python3 - "$audit" "$receipt" "$profile" "$top" "$1/trusted/$callee" "$tmp" <<'PY'
+    python3 - "$audit" "$receipt" "$profile" "$top" "$1/trusted" "$callee" "$tmp" <<'PY'
 import hashlib
 import json
 from pathlib import Path
 import sys
 
-_, audit, receipt, profile, top, callee, tmp = sys.argv
+_, audit, receipt, profile, top, trusted, callee, tmp = sys.argv
 raw = Path(audit).read_bytes()
 if hashlib.sha256(raw).hexdigest() != receipt:
     raise SystemExit("Linked audit digest mismatch")
 row = json.loads(raw)[profile]
 edges = row["nested"]
-targets = {edge["target"] for edge in edges}
-if len(targets) != 1:
-    raise SystemExit("Expected a single leaf target")
-leaf = Path(callee) / (profile + "-fetch.bin")
-if not leaf.exists():
-    leaf = Path(callee) / (profile + ".bin")
-data = leaf.read_bytes()
-distance = row["entry"] - targets.pop()
-if distance < len(data) or distance > 65536:
-    raise SystemExit("Invalid callee displacement")
-if any(hashlib.sha256(data).hexdigest() != edge["fetch_sha256"] for edge in edges):
-    raise SystemExit("Callee image or padding mismatch")
 body = Path(top).read_bytes()
 if body.hex() != row["image"]:
     raise SystemExit("Wrapper image mismatch")
-Path(tmp, "prefix.bin").write_bytes(data.ljust(distance, bytes(1)))
-Path(tmp, "wrapper.bin").write_bytes(body + bytes.fromhex(row["padding"]))
+entry = row["entry"]
+blocks = {entry: body + bytes.fromhex(row["padding"])}
+paths = {name.rsplit("-images-", 1)[0]: Path(trusted) / name for name in callee.split(",")}
+if {edge["callee"].replace("_", "-") for edge in edges} != set(paths):
+    raise SystemExit("Unexpected set of callees")
+for edge in edges:
+    base = paths[edge["callee"].replace("_", "-")]
+    leaf = base / (profile + "-fetch.bin")
+    if not leaf.exists():
+        leaf = base / (profile + ".bin")
+    data = leaf.read_bytes()
+    if hashlib.sha256(data).hexdigest() != edge["fetch_sha256"]:
+        raise SystemExit("Callee image or padding mismatch")
+    addr = edge["target"]
+    if addr == entry or abs(addr - entry) > 65536 or blocks.setdefault(addr, data) != data:
+        raise SystemExit("Invalid callee binding")
+
+# A callee can precede or follow the entry. Keep every linked displacement.
+start = min(blocks)
+image = bytearray()
+for addr, data in sorted(blocks.items()):
+    gap = addr - start - len(image)
+    if gap < 0:
+        raise SystemExit("Overlapping linked bodies")
+    image.extend(bytes(gap))
+    image.extend(data)
+Path(tmp, "prefix.bin").write_bytes(image[:entry-start])
+Path(tmp, "wrapper.bin").write_bytes(image[entry-start:])
 PY
     top="$tmp/wrapper.bin"
   else
