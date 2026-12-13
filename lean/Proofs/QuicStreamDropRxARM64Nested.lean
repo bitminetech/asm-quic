@@ -1,6 +1,5 @@
 import Proofs.QuicStreamDropRxARM64Geometry
 import Proofs.QuicHeapFreeARM64
-import Std.Tactic.BVDecide
 
 namespace Quic.StreamDropRx.ARM64
 
@@ -16,7 +15,16 @@ private theorem unlink_word (a b c d : BitVec 8) (w : BitVec 32)
     (h : d ++ c ++ b ++ a = w) :
     a = w.extractLsb' 0 8 ∧ b = w.extractLsb' 8 8 ∧
     c = w.extractLsb' 16 8 ∧ d = w.extractLsb' 24 8 := by
-  bv_decide
+  subst w
+  refine ⟨BitVec.extractLsb'_append_eq_right.symm, ?_, ?_, ?_⟩
+  · rw [BitVec.extractLsb'_append_eq_of_le (by decide : 8 ≤ 8)]
+    exact BitVec.extractLsb'_append_eq_right.symm
+  · rw [BitVec.extractLsb'_append_eq_of_le (by decide : 8 ≤ 16),
+      BitVec.extractLsb'_append_eq_of_le (by decide : 8 ≤ 16 - 8)]
+    exact BitVec.extractLsb'_append_eq_right.symm
+  · rw [BitVec.extractLsb'_append_eq_of_le (by decide : 8 ≤ 24),
+      BitVec.extractLsb'_append_eq_of_le (by decide : 8 ≤ 24 - 8)]
+    exact BitVec.extractLsb'_append_eq_left.symm
 
 theorem release_text {m : Memory} {base : Address} (image : HasImage base m) :
     readsImage m.read8 (base + 56) [0x62, 0xd2, 0xff, 0x97, 0xf6, 0xff, 0xff, 0x17] := by
