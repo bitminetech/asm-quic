@@ -136,7 +136,7 @@ quic_range_insert(space, index, pn) -> status
 
 ### Reference
 
-- The received-packet bookkeeping context is specified by [RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2).
+- For tracking received packets, see [RFC 9000 Section 13.2](https://www.rfc-editor.org/rfc/rfc9000#section-13.2).
 - The fixed-array behavior is specified by the [Lean reference](../../lean/Reference/QuicRangeInsert.lean) and [byte result](../../lean/Expected/QuicRangeInsertContract.lean).
 
 ### Development verification
@@ -189,7 +189,7 @@ in `quic_recv_pn`.
 The development evidence records the build identity, linked call and return
 addresses, and assumptions. [Development evidence](../formal/quic-range-remove.md)
 
-## Function does
+### Function does
 
 - Copies each active slot after the index one position toward the head, preserving range order and endpoint bytes.
 - Decrements the count. The vacated slot, previously unused slots, and all bytes outside the count and shifted destinations retain their previous contents.
@@ -215,7 +215,7 @@ addresses, and assumptions. [Development evidence](../formal/quic-range-remove.m
 ### Reference
 
 - [Lean range deletion](../../lean/Reference/QuicRangeRemove.lean)
-- [RFC 9002 Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.2)
+- [RFC 9000 Section 13.2](https://www.rfc-editor.org/rfc/rfc9000#section-13.2)
 
 ### Proof evidence
 
