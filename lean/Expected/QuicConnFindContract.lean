@@ -53,6 +53,7 @@ def fetchExtent (p : Profile) : Nat :=
 /-- The fixed header and complete table occupy caller-owned readable bytes.
 Connection contents have no logical restriction relevant to lookup. -/
 structure Layout (p : Profile) (k : Public) : Prop where
+  cidAligned : k.cid.toNat % 8 = 0
   nodeAligned : k.node.toNat % 8 = 0
   lengthAligned : k.length.toNat % 8 = 0
   outputAligned : k.output.toNat % 8 = 0
