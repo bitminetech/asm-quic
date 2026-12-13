@@ -28,7 +28,7 @@ static void set_slot(unsigned index, const word *cid) {
 
 static word hash_node(void) {
     word result = 0;
-    for (unsigned i = 0; i < sizeof node / sizeof word; ++i)
+    for (unsigned i = 0; i < sizeof node / sizeof(word); ++i)
         result = (result << 1 | result >> 63) ^ node[i];
     return result;
 }
