@@ -21,14 +21,17 @@ runtime fixture passed 241,664 cases for each profile. [Linked checker](../../te
 [Exact-image fixture](../../tests/runner/der_sig_get_image_vectors.c) ·
 [Reference vectors](../../tests/runner/lean/QuicDerSigGetVectors.lean)
 
-The ARM64 machine model fetches from executable memory. Its candidate
-proof derives live fetch from the linked wrapper bytes and embeds the
-checked INTEGER execution at either registered call given the callee
-entry conditions. The wrapper still needs to establish those conditions
-from its own fetched instructions and prove the full machine
-`Baseline.Equal` obligations. The x86-64 and RV64 wrapper proofs are
-also pending. [ARM64 expected statements](../../lean/Expected/QuicDerSigGetARM64Baseline.lean) ·
-[ARM64 callee composition](../../lean/Proofs/QuicDerSigGetARM64Integer.lean)
+The ARM64 proof covers exact live instruction fetch, early return on
+either output shortage, and the fetched capacity, count, tag and length
+checks. It also establishes a checked INTEGER entry from prepared caller
+state at either registered call and embeds the checked execution. The
+x86-64 proof checks live fetch, coverage of the linked wrapper image, and
+determinism. The RV64 proof checks all 55 Sail decodes and live fetch
+under the original guest's mapped grants. The seven complete machine
+`Baseline.Equal` results are pending. [Machine replay](../../tests/verification/replay_der_sig_get_machine_scoped.sh) ·
+[ARM64 callee composition](../../lean/Proofs/QuicDerSigGetARM64Nested.lean) ·
+[x86-64 fetch](../../lean/Proofs/QuicDerSigGetX86_64Execution.lean) ·
+[RV64 fetch](../../lean/Proofs/QuicDerSigGetRISCV64Decode.lean)
 
 ## Sealed evidence
 
@@ -36,6 +39,8 @@ also pending. [ARM64 expected statements](../../lean/Expected/QuicDerSigGetARM64
 |---|---|
 | Independent reference and expected statements `trusted/der-sig-get-reference-expected-1e82a08/source.tar` | `bd539fc1ee75fceecd6a20a53082edd71a1cb1c74450812bc2056b55d1a8576e` |
 | Candidate-free ARM64 closure `trusted/der-sig-get-expected-23d3f66/source.tar` | `5ce468b93ba80b6f64d0c931dba0d0b52bc0f554c35630f8f547ad5dc3d1ee30` |
+| Candidate-free x86-64 closure `trusted/der-sig-get-expected-764f6cc/source.tar` | `8018dbf44accf119ac764d274cc9540cb84a388537587b17a3fa762dd138d78e` |
+| Candidate-free RV64 closure `trusted/der-sig-get-expected-f788b54/source.tar` | `4687e08fe056bf604fdda135a151266f1acee395c8200a3b9ab7bf586a3c06be` |
 | Full ETHLIB DER and ByteOrder sources `trusted/der-int-put-ethlib-c8ebfed/source.tar` | `9025e628ee8728bcf727db3d8c57ac66249efbaa133107c7666196f3987cfbbe` |
 | Checked INTEGER with linked-address overlay `trusted/der-sig-get-callee-f5d6609/source.tar` | `618f85ef2329e69ed50040065a4b110ae26beb83c05495833ff6bbb541d35dd5` |
 | Runner manifest `trusted/artifacts-f5d6609/runners.json` | `1b1fe14cb335062b9c0c7d43ce3e235c9db3c653028410c82489304f5849d2a8` |
