@@ -627,33 +627,85 @@ LOCAL_FUNCTION quic_shared
 END_FUNCTION quic_shared
 
 /*
- * quic_cert_message(dst) -> dst after a Certificate message with our
- * certificate and an empty context. r15 the state. rbx dst, rbp the length.
+ * quic_cert_message(cert, request, dst, written) -> status.
+ * Request words: certificate count, source extent, destination offset, destination extent.
+ * The aligned destination is written at its byte offset; written is the wire length.
  */
 LOCAL_FUNCTION quic_cert_message
-    ENTER   COPY_LOCALS, 32
-    mov     %rdi, %rbx
-    mov     ST_CERT_LEN(%r15), %rbp
-    movb    $11, (%rbx)
-    lea     1(%rbx), %rdi
-    lea     9(%rbp), %rsi                   /* context, list length, entry length, extensions */
-    PUT24_TO_PACKET
-    movb    $0, (%rax)
-    lea     1(%rax), %rdi
-    lea     5(%rbp), %rsi
-    PUT24_TO_PACKET
-    mov     %rax, %rdi
-    mov     %rbp, %rsi
-    PUT24_TO_PACKET
-    mov     %rax, %rdi
-    lea     ST_CERT(%r15), %rsi
-    mov     %rbp, %rdx
-    COPY_BYTES 0, 32
-    movb    $0, (%rax)
-    movb    $0, 1(%rax)
-    add     $2, %rax
-    LEAVE   COPY_LOCALS, 32
+    mov     (%rsi), %rax
+    test    %rax, %rax
+    jz      8f
+    cmp     $CERT_ROOM, %rax
+    ja      8f
+    cmp     8(%rsi), %rax
+    ja      8f
+    mov     16(%rsi), %r8
+    mov     24(%rsi), %r9
+    cmp     %r9, %r8
+    ja      8f
+    sub     %r8, %r9
+    lea     13(%rax), %r10
+    cmp     %r10, %r9
+    jb      7f
+    add     %r8, %rdx
+    movb    $11, 0(%rdx)
+    movb    $0, 1(%rdx)
+    lea     9(%rax), %r8
+    movb    %r8b, 3(%rdx)
+    shr     $8, %r8
+    movb    %r8b, 2(%rdx)
+    movb    $0, 4(%rdx)
+    movb    $0, 5(%rdx)
+    lea     5(%rax), %r8
+    movb    %r8b, 7(%rdx)
+    shr     $8, %r8
+    movb    %r8b, 6(%rdx)
+    movb    $0, 8(%rdx)
+    movb    %al, 10(%rdx)
+    mov     %rax, %r8
+    shr     $8, %r8
+    movb    %r8b, 9(%rdx)
+    add     $11, %rdx
+1:  movb    (%rdi), %r8b
+    movb    %r8b, (%rdx)
+    inc     %rdi
+    inc     %rdx
+    dec     %rax
+    jnz     1b
+    movb    $0, (%rdx)
+    movb    $0, 1(%rdx)
+    mov     %r10, (%rcx)
+    xor     %eax, %eax
+    ret
+7:  mov     $1, %eax
+    ret
+8:  mov     $2, %eax
+    ret
 END_FUNCTION quic_cert_message
+
+/* Build the request for the aligned TLS workspace and return its wire length. */
+.macro CERT_MESSAGE_TO_TLS
+    sub     $80, %rsp
+    mov     ST_CERT_LEN(%r15), %rax
+    mov     %rax, 32(%rsp)
+    movq    $CERT_ROOM, 40(%rsp)
+    movq    $0, 48(%rsp)
+    movq    $(SC_OUT - SC_TLS), 56(%rsp)
+    lea     ST_CERT(%r15), %rdi
+    lea     32(%rsp), %rsi
+    mov     %r12, %rdx
+    lea     64(%rsp), %rcx
+    call    quic_cert_message
+    test    %eax, %eax
+    jnz     88f
+    mov     64(%rsp), %rdx
+    add     $80, %rsp
+    jmp     89f
+88: add     $80, %rsp
+    mov     $(TLS_ERR + ALERT_INTERNAL), %eax
+    jmp     9f
+89:
+.endm
 
 /*
  * quic_cv_message(dst, server) -> dst after our CertificateVerify: ECDSA P-256
@@ -1859,10 +1911,7 @@ LOCAL_FUNCTION quic_client_finish
     cmpq    $0, T_CERT_REQ(%rbp)
     je      1f
     SCR     %r12, SC_TLS
-    mov     %r12, %rdi
-    call    quic_cert_message
-    mov     %rax, %rdx
-    sub     %r12, %rdx
+    CERT_MESSAGE_TO_TLS
     mov     %r12, %rsi
     mov     $SPACE_HANDSHAKE, %edi
     call    quic_crypto_out
@@ -2286,10 +2335,7 @@ LOCAL_FUNCTION quic_server_flight
     call    quic_crypto_out
     test    %rax, %rax
     jnz     9f
-    mov     %r12, %rdi
-    call    quic_cert_message
-    mov     %rax, %rdx
-    sub     %r12, %rdx
+    CERT_MESSAGE_TO_TLS
     mov     %r12, %rsi
     mov     $SPACE_HANDSHAKE, %edi
     call    quic_crypto_out

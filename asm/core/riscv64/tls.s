@@ -634,32 +634,86 @@ LOCAL_FUNCTION quic_shared
 END_FUNCTION quic_shared
 
 /*
- * quic_cert_message(dst) -> dst after a Certificate message with our
- * certificate and an empty context. s9 the state.
+ * quic_cert_message(cert, request, dst, written) -> status.
+ * Request words: certificate count, source extent, destination offset, destination extent.
+ * The aligned destination is written at its byte offset; written is the wire length.
  */
 LOCAL_FUNCTION quic_cert_message
-    ENTER   COPY_LOCALS, 32
-    mv      s1, a0
-    ld      s2, ST_CERT_LEN(s9)
-    li      t0, 11
-    sb      t0, 0(s1)
-    addi    a0, s1, 1
-    addi    a1, s2, 9                       # context, list length, entry length, extensions
-    PUT24_TO_PACKET
-    sb      zero, 0(a0)
+    .option push
+    .option norvc
+    ld      a4, 0(a1)
+    beqz    a4, 8f
+    li      a5, CERT_ROOM
+    bgtu    a4, a5, 8f
+    ld      a5, 8(a1)
+    bgtu    a4, a5, 8f
+    ld      a5, 16(a1)
+    ld      a6, 24(a1)
+    bgtu    a5, a6, 8f
+    sub     a6, a6, a5
+    addi    a7, a4, 13
+    bltu    a6, a7, 7f
+    add     a2, a2, a5
+    li      a5, 11
+    sb      a5, 0(a2)
+    sb      zero, 1(a2)
+    addi    a5, a4, 9
+    sb      a5, 3(a2)
+    srli    a5, a5, 8
+    sb      a5, 2(a2)
+    sb      zero, 4(a2)
+    sb      zero, 5(a2)
+    addi    a5, a4, 5
+    sb      a5, 7(a2)
+    srli    a5, a5, 8
+    sb      a5, 6(a2)
+    sb      zero, 8(a2)
+    sb      a4, 10(a2)
+    srli    a5, a4, 8
+    sb      a5, 9(a2)
+    addi    a2, a2, 11
+1:  lbu     a5, 0(a0)
+    sb      a5, 0(a2)
     addi    a0, a0, 1
-    addi    a1, s2, 5
-    PUT24_TO_PACKET
-    mv      a1, s2
-    PUT24_TO_PACKET
-    addi    a1, s9, ST_CERT
-    mv      a2, s2
-    COPY_BYTES 0, 32
-    sb      zero, 0(a0)
-    sb      zero, 1(a0)
-    addi    a0, a0, 2
-    LEAVE   COPY_LOCALS, 32
+    addi    a2, a2, 1
+    addi    a4, a4, -1
+    bnez    a4, 1b
+    sb      zero, 0(a2)
+    sb      zero, 1(a2)
+    sd      a7, 0(a3)
+    li      a0, 0
+    ret
+7:  li      a0, 1
+    ret
+8:  li      a0, 2
+    ret
+    .option pop
 END_FUNCTION quic_cert_message
+
+/* Build the request for the aligned TLS workspace and return its wire length. */
+.macro CERT_MESSAGE_TO_TLS
+    addi    sp, sp, -48
+    ld      t0, ST_CERT_LEN(s9)
+    sd      t0, 0(sp)
+    li      t0, CERT_ROOM
+    sd      t0, 8(sp)
+    sd      zero, 16(sp)
+    li      t0, (SC_OUT - SC_TLS)
+    sd      t0, 24(sp)
+    addi    a0, s9, ST_CERT
+    mv      a1, sp
+    mv      a2, s3
+    addi    a3, sp, 32
+    call    quic_cert_message
+    bnez    a0, 88f
+    ld      a2, 32(sp)
+    addi    sp, sp, 48
+    j       89f
+88: addi    sp, sp, 48
+    li      a0, (TLS_ERR + ALERT_INTERNAL)
+    j       9f
+89:
+.endm
 
 /*
  * quic_cv_message(dst, server) -> dst after our CertificateVerify: ECDSA P-256
@@ -1816,9 +1870,7 @@ LOCAL_FUNCTION quic_client_finish
     ld      t0, T_CERT_REQ(s2)
     beqz    t0, 1f
     SCR     s3, SC_TLS
-    mv      a0, s3
-    call    quic_cert_message
-    sub     a2, a0, s3
+    CERT_MESSAGE_TO_TLS
     mv      a1, s3
     li      a0, SPACE_HANDSHAKE
     call    quic_crypto_out
@@ -2180,9 +2232,7 @@ LOCAL_FUNCTION quic_server_flight
     li      a2, 17
     call    quic_crypto_out
     bnez    a0, 9f
-    mv      a0, s3
-    call    quic_cert_message
-    sub     a2, a0, s3
+    CERT_MESSAGE_TO_TLS
     mv      a1, s3
     li      a0, SPACE_HANDSHAKE
     call    quic_crypto_out
