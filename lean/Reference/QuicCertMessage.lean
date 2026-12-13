@@ -8,7 +8,7 @@ open EthLib.Networking.Quic.Tls
 def maxCertificate : Nat := 512
 
 /-- The TLS 1.3 wire encoder for one X.509 certificate and no request context or extensions. -/
-def reference (cert : List UInt8) : Except Error (List UInt8) :=
+def reference (cert : List UInt8) : Except Wire.Error (List UInt8) :=
   encodeList 32 (.certificate ⟨ByteArray.empty, [⟨cert.toByteArray, []⟩]⟩)
 
 def messageSize (count : Nat) : Nat := 13 + count
