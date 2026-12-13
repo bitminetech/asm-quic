@@ -5,7 +5,7 @@ noncomputable section
 namespace Quic.DerNext.RISCV64
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
-open Quic.Baseline Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
+open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.Put24.Contract (Load)
 
 def prefixBytes : List (BitVec 8) := [0x83, 0xb2, 0x85, 0x00, 0x33, 0x05, 0x55, 0x00]
@@ -62,6 +62,6 @@ def alignedModel : Model .linuxRV :=
   withPrefix registered (prefixBytes.map UInt8.ofBitVec) AlignedLoaded alignedKey AlignedRun
     registered.abi
 
-def LinuxAlignedExpected : Prop := Equal (requirements alignedModel)
+def LinuxAlignedExpected : Prop := Baseline.Equal (requirements alignedModel)
 
 end Quic.DerNext.RISCV64
