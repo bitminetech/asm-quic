@@ -300,7 +300,7 @@ theorem executeIntegerPaths {os : OS} {l : Load os.profile} {g : Invocation} (h 
           secondFinish.pc = address p.entry 156 ∧ secondFinish.status = .Running) := by
   let p := key (os := os) l g.state
   obtain ⟨_, start, entry, finish, es, _, setup, bl, first, run, pc, live, _, sp, prep, saved,
-    localFrame, _, outputs, footprint⟩ :=
+    localFrame, _, outputs, footprint, _⟩ :=
     executeFirst h ⟨registeredEntry, firstRegistered⟩ enoughFound enoughScalar bounded passes
   obtain ⟨args, grant⟩ := recoverSecondInputs h enoughScalar prep saved sp outputs footprint
   have safe := integerPostFrame h enoughScalar (Or.inl rfl)

@@ -20,8 +20,8 @@ case "$isa" in
     isa_modules=(Arm64)
     candidate=(ARM64Steps ARM64Memory ARM64Prefix ARM64Body ARM64Setup ARM64Return ARM64Trace ARM64Witness ARM64)
     machine=(ARM64Execution ARM64Integer ARM64Call ARM64Borrow ARM64Nested ARM64Steps
-      ARM64Memory ARM64Prologue ARM64Sizing ARM64Setup ARM64Header ARM64Sequence ARM64FirstCall)
-    roots=(ARM64Sizing ARM64FirstCall)
+      ARM64Memory ARM64Prologue ARM64Sizing ARM64Setup ARM64Header ARM64Sequence ARM64FirstCall ARM64Resume ARM64SecondCall ARM64Return)
+    roots=(ARM64Sizing)
     ;;
   x86_64)
     suffix=X86_64
@@ -138,8 +138,8 @@ if [[ $isa == riscv64 ]]; then
   done
 fi
 if [[ $isa == arm64 ]]; then
-  cat > SealedFirstCall.lean <<'LEAN'
-import Proofs.QuicDerSigGetARM64FirstCall
+  cat > SealedIntegerPaths.lean <<'LEAN'
+import Proofs.QuicDerSigGetARM64Return
 
 namespace Quic.DerSigGet.ARM64
 open Quic.DerIntGet (address)
@@ -150,14 +150,16 @@ theorem sealedIntegerRegistration (os : OS) :
       address (linkedEntry os.profile) 152 ∈ Quic.DerIntGet.linkedCalls os.profile := by
   cases os <;> decide
 
-def executeSealedFirst (os : OS) (l : Quic.Put24.Contract.Load os.profile) (g : Invocation)
+def executeSealedIntegerPaths (os : OS) (l : Quic.Put24.Contract.Load os.profile) (g : Invocation)
     (h : Loaded os l g) :=
-  executeFirst h ⟨(sealedIntegerRegistration os).1, (sealedIntegerRegistration os).2.1⟩
+  executeIntegerPaths h (sealedIntegerRegistration os).1 (sealedIntegerRegistration os).2.1
+    (sealedIntegerRegistration os).2.2
 
 end Quic.DerSigGet.ARM64
 LEAN
-  timeout 240 lean -M 6000 -s 131072 -o oleans/SealedFirstCall.olean SealedFirstCall.lean
-  timeout 600 leanchecker --fresh SealedFirstCall
+  timeout 240 lean -M 6000 -s 131072 -o oleans/SealedIntegerPaths.olean SealedIntegerPaths.lean
+  timeout 600 leanchecker --fresh SealedIntegerPaths
+  printf 'PASS rebuilt exact ARM64 call registrations and checked both INTEGER paths\n'
 fi
 cp "$repo/tests/runner/lean/QuicDerSigGetRegistration.lean" .
 lean --run QuicDerSigGetRegistration.lean > registration.tsv

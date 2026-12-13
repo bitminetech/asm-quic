@@ -125,6 +125,15 @@ private theorem insideByte {b a : Address} {len width : Nat}
   change b.toNat ≤ a.toNat + j ∧ a.toNat + j < b.toNat + len
   omega
 
+def IntegerOutput (q : Quic.DerIntGet.Public) (t : State) : Prop :=
+  match (Quic.DerIntGet.result q).2 with
+  | none => True
+  | some v => t.mem.read64 q.next = BitVec.ofNat 64 v.next ∧
+      match v.magnitude with
+      | none => True
+      | some bytes => Quic.DerIntGet.slice t.mem.read8 q.magnitude 32 = bytes ∧
+          Quic.DerIntGet.CanonicalPrefix ((q.bytes.take q.count).drop q.start) bytes (v.next - q.start)
+
 theorem invokeInteger {os : OS} {l inner : Load os.profile} {s : State}
     {inputExtent site : Nat} (linked : Nested l inner site)
     (loaded : Quic.DerIntGet.ARM64.Loaded os inner ⟨s, ⟨inputExtent, 8, 32⟩⟩) :
@@ -135,7 +144,8 @@ theorem invokeInteger {os : OS} {l inner : Load os.profile} {s : State}
       t.status = .Running ∧ Quic.DerIntGet.ARM64.Frame s t ∧
       (t.readReg64 .x0).toNat = (Quic.DerIntGet.plannedResult q).1 ∧
       t.mem = Quic.DerIntGet.ARM64.finalMem q s.mem ∧
-      ByteFrame (fun a => (region q.next 8).Contains a ∨ (region q.magnitude 32).Contains a) s.mem t.mem := by
+      ByteFrame (fun a => (region q.next 8).Contains a ∨ (region q.magnitude 32).Contains a) s.mem t.mem ∧
+      IntegerOutput q t := by
   dsimp only
   let q := Quic.DerIntGet.ARM64.key (os := os) inner s
   obtain ⟨t, hw⟩ := Quic.DerIntGet.ARM64.witness loaded
@@ -179,6 +189,6 @@ theorem invokeInteger {os : OS} {l inner : Load os.profile} {s : State}
       change extents = ⟨inputExtent, 8, 32⟩ at ext
       subst extents
       exact run
-  exact ⟨t.state, ⟨inner, linked, loaded, raw⟩, exec, hw.live, hw.frame, hw.status, hw.mem, frame⟩
+  exact ⟨t.state, ⟨inner, linked, loaded, raw⟩, exec, hw.live, hw.frame, hw.status, hw.mem, frame, (Quic.DerIntGet.ARM64.output os _ _ _ _ loaded hw.run).1⟩
 
 end Quic.DerSigGet.ARM64

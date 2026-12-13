@@ -23,15 +23,18 @@ runtime fixture passed 241,664 cases for each profile. [Linked checker](../../te
 
 The ARM64 proof covers exact live instruction fetch, early return on
 either output shortage, and the fetched capacity, count, tag and length
-checks. For an accepted sequence header, the proof reaches the first
-INTEGER return by executing the wrapper's stack stores, the fetched
-branch, and the checked linked INTEGER reader. The machine replay also
-checks the INTEGER registration at both ARM64 calls. The
+checks. For an accepted sequence header, the proof executes the
+wrapper's stack stores, both fetched calls to the checked INTEGER
+reader, and the first reader's rejection branch. The second call
+uses the stack offset returned by the first. The ARM64 proof also
+checks the final comparison, found-word store and epilogue when
+entered with the required state. The machine replay checks the INTEGER
+registration at both ARM64 sites. The
 x86-64 proof checks live fetch, coverage of the linked wrapper image, and
 determinism. The RV64 proof checks all 55 Sail decodes and live fetch
 under the original guest's mapped grants. The seven complete machine
 `Baseline.Equal` results are pending. [Machine replay](../../tests/verification/replay_der_sig_get_machine_scoped.sh) ·
-[ARM64 callee composition](../../lean/Proofs/QuicDerSigGetARM64Nested.lean) ·
+[ARM64 callee composition](../../lean/Proofs/QuicDerSigGetARM64SecondCall.lean) ·
 [x86-64 fetch](../../lean/Proofs/QuicDerSigGetX86_64Execution.lean) ·
 [RV64 fetch](../../lean/Proofs/QuicDerSigGetRISCV64Decode.lean)
 

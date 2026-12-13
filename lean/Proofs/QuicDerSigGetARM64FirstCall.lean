@@ -193,7 +193,7 @@ theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       (finish.readReg64 .x0).toNat = (Quic.DerIntGet.plannedResult int).1 ∧
       finish.mem = Quic.DerIntGet.ARM64.finalMem int start.mem ∧
       ByteFrame (fun a => (region int.next 8).Contains a ∨ (region int.magnitude 32).Contains a)
-        start.mem finish.mem := by
+        start.mem finish.mem ∧ IntegerOutput int finish := by
   let p := key (os := os) l g.state
   have valid := h.geometry.valid (Quic.DerIntGet.region p.entry imageARM64.length) (by simp [p])
   obtain ⟨inner, link⟩ := nestedLoad h.linked
@@ -208,15 +208,15 @@ theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     (if p.count < 8 ∨ 72 < p.count then 188 else if sequencePassed p then 88 else 188) at pc
   obtain ⟨start, setup, prepared, saved, atCall, live, safe⟩ := prepareFirst h ready
     (by have good : sequencePassed p := passes; simpa only [if_neg countOk, if_pos good] using pc) frame
-  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, sp, status, outputs, footprint⟩ :=
+  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, sp, status, outputs, footprint, published⟩ :=
     runPreparedCall h link identity (Or.inl rfl) (Or.inl rfl) enoughScalar prepared atCall live
       (safe.mono (Q := LocalWrites p g.extents) (fun _ => Or.inl))
   rw [atCall] at bl
   have returnPC : Quic.DerIntGet.callReturn inner = address p.entry 120 := by
     rw [Quic.DerIntGet.callReturn, link.2.2.2.2, Quic.DerIntGet.address_add]
     cases os <;> rfl
-  rw [returnPC] at status outputs footprint
+  rw [returnPC] at status outputs footprint published
   exact ⟨inner, start, entry, finish, es, link, append headerRun setup, bl, mapped, run,
-    ret.trans returnPC, running, abi, sp, prepared, saved, safe, status, outputs, footprint⟩
+    ret.trans returnPC, running, abi, sp, prepared, saved, safe, status, outputs, footprint, published⟩
 
 end Quic.DerSigGet.ARM64
