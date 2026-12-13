@@ -49,7 +49,7 @@ done
 find oleans -type f -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
 
 for part in Reference Geometry Traversal ARM64Fetch ARM64Steps ARM64Memory ARM64Branches ARM64Byte ARM64Copy \
-    ARM64Capacity ARM64Setup ARM64Chunk ARM64Select ARM64State ARM64Entry; do
+    ARM64Capacity ARM64Setup ARM64Chunk ARM64Select ARM64State ARM64Entry ARM64Arithmetic ARM64Cursor; do
   module="Proofs/QuicStreamRead$part"
   test ! -e "lean/$module.lean"
   cp "$repo/lean/$module.lean" "lean/$module.lean"
@@ -67,6 +67,6 @@ cmp stream-read-riscv64.bin "$images/linux-riscv64.bin"
 cmp stream-read-riscv64-fetch.bin "$images/linux-riscv64-fetch.bin"
 python3 "$repo/tests/verification/check_stream_read_linked.py" "$audit" linked-sites.txt
 
-for module in Proofs.QuicStreamReadARM64{Copy,Entry} Proofs.QuicStreamReadTraversal; do
+for module in Proofs.QuicStreamReadARM64{Copy,Cursor} Proofs.QuicStreamReadTraversal; do
   timeout 180 leanchecker --fresh "$module"
 done
