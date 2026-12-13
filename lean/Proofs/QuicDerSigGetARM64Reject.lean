@@ -11,22 +11,6 @@ open Quic.DerIntGet (Access address address_zero region)
 open Quic.DerIntGet.ARM64 (ByteFrame r64 readWordWrite)
 open Quic.Put24.Contract (Load)
 
-theorem savedWordAt {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
-    (i : Nat) (fits : i + 8 ≤ 56) :
-    let f := g.state.sp - 80
-    (savedArgs g.state).read64 (address f i) = (savedFrame g.state).read64 (address f i) := by
-  let p := key (os := os) l g.state
-  let f := g.state.sp - 80
-  have size : os.profile.stack = 0 := by cases os <;> rfl
-  have valid : (region f 80).Valid := by
-    simpa [f, Public.stack, size] using h.geometry.valid (p.stack os.profile) (by simp [p])
-  change ((((savedFrame g.state).write64 (address f 56) (r64 g.state .x0)).write64
-    (address f 64) (r64 g.state .x2)).write64 (address f 72) (r64 g.state .x3)).read64
-      (address f i) = _
-  rw [frameWordOther f _ _ 72 i (Or.inr (by omega)) (by decide) (by omega) valid,
-    frameWordOther f _ _ 64 i (Or.inr (by omega)) (by decide) (by omega) valid,
-    frameWordOther f _ _ 56 i (Or.inr (by omega)) (by decide) (by omega) valid]
-
 theorem headerRestore {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     {s : State} (ready : HeaderReady g.state s (key (os := os) l g.state)) :
     let p := key (os := os) l g.state

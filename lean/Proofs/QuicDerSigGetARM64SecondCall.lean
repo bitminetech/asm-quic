@@ -97,7 +97,8 @@ theorem prepareSecond {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
     ∃ t, Executes l.actualEntry (integerActual l) (secondSetupTrace p) s t ∧
       Prepared p t next.toNat 32 ∧ t.pc = address p.entry 152 ∧ t.status = .Running ∧
       ByteFrame (LocalWrites p g.extents) g.state.mem t.mem ∧
-      ByteFrame p.stackWritable.Contains s.mem t.mem := by
+      ByteFrame p.stackWritable.Contains s.mem t.mem ∧
+      t.mem = s.mem.write64 (address s.sp 24) next := by
   let p := key (os := os) l g.state
   let base := l.actualEntry
   let f := s.sp
@@ -170,7 +171,7 @@ theorem prepareSecond {os : OS} {l : Load os.profile} {g : Invocation} (h : Load
       m.read64 (address s.sp j) = s.mem.read64 (address s.sp j) :=
     frameWordOther f s.mem next 24 j apart (by decide) fits validStack
   refine ⟨t, trace ▸ run, ⟨?_, ready.sp, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩,
-    rfl, ready.live, memT.symm ▸ after, memT.symm ▸ stores⟩
+    rfl, ready.live, memT.symm ▸ after, memT.symm ▸ stores, memT⟩
   · have same : r64 t .x0 = r64 b .x0 := rfl
     change r64 t .x0 = p.input
     rw [same]
@@ -226,6 +227,7 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
       Prepared p start next.toNat 32 ∧
       ByteFrame (LocalWrites p g.extents) g.state.mem start.mem ∧
       ByteFrame p.stackWritable.Contains s.mem start.mem ∧
+      start.mem = s.mem.write64 (address s.sp 24) next ∧
       let int := integerPublic p (address p.entry 156) next.toNat 32
       finish.mem = Quic.DerIntGet.ARM64.finalMem int start.mem ∧
       ByteFrame (fun a => (region int.next 8).Contains a ∨ (region int.magnitude 32).Contains a)
@@ -238,7 +240,7 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
       inner.linkedCall ∈ Quic.DerIntGet.linkedCalls os.profile :=
     ⟨link.1.trans registered.1,
       (link.2.2.1.trans (congrArg (fun a => address a 152) h.linked.1)).symm ▸ registered.2⟩
-  obtain ⟨start, setup, prep, atCall, live, safe, frameStack⟩ := prepareSecond h ready pc args frame
+  obtain ⟨start, setup, prep, atCall, live, safe, frameStack, writes⟩ := prepareSecond h ready pc args frame
   obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, sp, _, outputs, footprint, published⟩ :=
     runPreparedCall h link identity (Or.inr rfl) (Or.inr rfl) enough prep atCall live safe
   rw [atCall] at bl
@@ -247,13 +249,13 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
     cases os <;> rfl
   rw [returnPC] at outputs footprint published
   exact ⟨inner, start, entry, finish, es, link, setup, bl, mapped, run, ret.trans returnPC, running, abi,
-    sp, prep, safe, frameStack, outputs, footprint, published⟩
+    sp, prep, safe, frameStack, writes, outputs, footprint, published⟩
 
 theorem recoverSecondInputs {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     {s t : State} {start : Nat} {ret : Address}
     (enough : 64 ≤ (key (os := os) l g.state).signatureCapacity)
     (prep : Prepared (key (os := os) l g.state) s start 0)
-    (saved : SavedWords (key (os := os) l g.state) s)
+    (saved : SavedWords g.state (key (os := os) l g.state) s)
     (sp : t.sp = s.sp)
     (final : t.mem = Quic.DerIntGet.ARM64.finalMem
       (integerPublic (key (os := os) l g.state) ret start 0) s.mem)
@@ -269,7 +271,7 @@ theorem recoverSecondInputs {os : OS} {l : Load os.profile} {g : Invocation} (h 
     apply footprint.read64
     intro i hi
     rw [prep.stack]
-    exact integerAvoidsStackWord h (start := start) (ret := ret) enough off i fits beside hi
+    exact integerAvoidsStackWord h (start := start) (ret := ret) enough (Or.inl rfl) off i fits beside hi
   have read (j : Nat) (hj : j < 10) : t.mem.canRead (address t.sp (8*j)) 8 = true := by
     rw [sp, final]
     exact integerFinalReadable _ _ _ _ (saved.readable j hj)

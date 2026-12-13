@@ -18,7 +18,25 @@ def firstSetupTrace (p : Public) : List Access :=
    ⟨address p.entry 104, none, some (address f 32, 16)⟩,
    ⟨address p.entry 108, none, none⟩, ⟨address p.entry 112, none, none⟩]
 
-structure SavedWords (p : Public) (s : State) : Prop where
+theorem savedWordAt {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
+    (i : Nat) (fits : i + 8 ≤ 56) :
+    let f := g.state.sp - 80
+    (savedArgs g.state).read64 (address f i) = (savedFrame g.state).read64 (address f i) := by
+  let p := key (os := os) l g.state
+  let f := g.state.sp - 80
+  have size : os.profile.stack = 0 := by cases os <;> rfl
+  have valid : (region f 80).Valid := by
+    simpa [f, Public.stack, size] using h.geometry.valid (p.stack os.profile) (by simp [p])
+  change ((((savedFrame g.state).write64 (address f 56) (r64 g.state .x0)).write64
+    (address f 64) (r64 g.state .x2)).write64 (address f 72) (r64 g.state .x3)).read64
+      (address f i) = _
+  rw [frameWordOther f _ _ 72 i (Or.inr (by omega)) (by decide) (by omega) valid,
+    frameWordOther f _ _ 64 i (Or.inr (by omega)) (by decide) (by omega) valid,
+    frameWordOther f _ _ 56 i (Or.inr (by omega)) (by decide) (by omega) valid]
+
+structure SavedWords (initial : State) (p : Public) (s : State) : Prop where
+  fp : s.mem.read64 s.sp = r64 initial (.gpr 29)
+  lr : s.mem.read64 (address s.sp 8) = r64 initial .lr
   input : s.mem.read64 (address s.sp 56) = p.input
   found : s.mem.read64 (address s.sp 64) = p.found
   signature : s.mem.read64 (address s.sp 72) = p.signature
@@ -30,7 +48,7 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     (frame : ByteFrame (key (os := os) l g.state).stackWritable.Contains g.state.mem s.mem) :
     let p := key (os := os) l g.state
     ∃ t, Executes l.actualEntry (integerActual l) (firstSetupTrace p) s t ∧
-      Prepared p t 2 0 ∧ SavedWords p t ∧ t.pc = address p.entry 116 ∧ t.status = .Running ∧
+      Prepared p t 2 0 ∧ SavedWords g.state p t ∧ t.pc = address p.entry 116 ∧ t.status = .Running ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.mem := by
   let p := key (os := os) l g.state
   let base := l.actualEntry
@@ -110,18 +128,18 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     repeat apply writeWordReadable
     rw [ready.mem]
     exact savedArgsReadable _ (h.stackWord j hj).1
-  have saved (j : Nat) (minimum : 56 ≤ j) (fits : j + 8 ≤ 80) :
+  have saved (j : Nat) (outside : j+8 ≤ 16 ∨ 48 ≤ j) (fits : j + 8 ≤ 80) :
       t.mem.read64 (address t.sp j) = (savedArgs g.state).read64 (address f j) := by
     change t.mem.read64 (address s.sp j) = _
     rw [memT, ready.sp]
     change m4.read64 (address f j) = _
     unfold m4 m3 m2 m1
-    rw [frameWordOther f _ _ 40 j (Or.inl (by omega)) (by decide) fits valid,
-      frameWordOther f _ _ 32 j (Or.inl (by omega)) (by decide) fits valid,
-      frameWordOther f _ _ 24 j (Or.inl (by omega)) (by decide) fits valid,
-      frameWordOther f _ _ 16 j (Or.inl (by omega)) (by decide) fits valid, ready.mem]
+    rw [frameWordOther f _ _ 40 j (by omega) (by decide) fits valid,
+      frameWordOther f _ _ 32 j (by omega) (by decide) fits valid,
+      frameWordOther f _ _ 24 j (by omega) (by decide) fits valid,
+      frameWordOther f _ _ 16 j (by omega) (by decide) fits valid, ready.mem]
   refine ⟨t, ?_, ⟨?_, ready.sp, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩,
-    ⟨?_, ?_, ?_, readStack⟩, rfl, ready.live, memT.symm ▸ fr4⟩
+    ⟨?_, ?_, ?_, ?_, ?_, readStack⟩, rfl, ready.live, memT.symm ▸ fr4⟩
   · exact trace ▸ run
   · exact ready.unchanged 0 (by decide) (by decide) (by decide) (by decide)
   · rw [address_zero]
@@ -158,6 +176,19 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
   · intro j hj
     rw [show 16 + 8*j = 8*(2+j) by omega]
     exact readStack (2+j) (by omega)
+  · have word0 : (savedArgs g.state).read64 (address f 0) =
+        (savedFrame g.state).read64 (address f 0) := savedWordAt h 0 (by decide)
+    change t.mem.read64 s.sp = _
+    rw [← address_zero s.sp]
+    change t.mem.read64 (address t.sp 0) = _
+    rw [saved 0 (by decide) (by decide), word0]
+    change ((g.state.mem.write64 (address f 0) (r64 g.state (.gpr 29))).write64
+      (address f 8) (r64 g.state .lr)).read64 (address f 0) = _
+    rw [frameWordOther f _ _ 8 0 (by decide) (by decide) (by decide) valid, readWordWrite]
+  · have word8 : (savedArgs g.state).read64 (address f 8) =
+        (savedFrame g.state).read64 (address f 8) := savedWordAt h 8 (by decide)
+    rw [saved 8 (by decide) (by decide), word8]
+    exact readWordWrite _ _ _
   · rw [saved 56 (by decide) (by decide)]
     change (((savedFrame g.state).write64 (address f 56) p.input).write64
       (address f 64) p.found |>.write64 (address f 72) p.signature).read64 (address f 56) = _
@@ -188,7 +219,7 @@ theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       Executes l.actualEntry (integerActual l) es entry finish ∧
       finish.pc = address p.entry 120 ∧ finish.status = .Running ∧
       Quic.DerIntGet.ARM64.Frame entry finish ∧ finish.sp = start.sp ∧
-      Prepared p start 2 0 ∧ SavedWords p start ∧ ByteFrame p.stackWritable.Contains g.state.mem start.mem ∧
+      Prepared p start 2 0 ∧ SavedWords g.state p start ∧ ByteFrame p.stackWritable.Contains g.state.mem start.mem ∧
       let int := integerPublic p (address p.entry 120) 2 0
       (finish.readReg64 .x0).toNat = (Quic.DerIntGet.plannedResult int).1 ∧
       finish.mem = Quic.DerIntGet.ARM64.finalMem int start.mem ∧

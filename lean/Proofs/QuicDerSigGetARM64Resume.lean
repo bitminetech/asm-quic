@@ -40,11 +40,12 @@ theorem integerPostFrame {os : OS} {l : Load os.profile} {g : Invocation} (h : L
     omega
 
 theorem integerAvoidsStackWord {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
-    {start : Nat} {ret : Address}
+    {start slot : Nat} {ret : Address}
     (enough : 64 ≤ (key (os := os) l g.state).signatureCapacity)
+    (slotAllowed : slot = 0 ∨ slot = 32)
     (off i : Nat) (fits : off + 8 ≤ 80) (beside : off + 8 ≤ 48 ∨ 56 ≤ off) (small : i < 8) :
     let p := key (os := os) l g.state
-    let q := integerPublic p ret start 0
+    let q := integerPublic p ret start slot
     let a := address (address (p.sp - 80) off) i
     ¬((region q.next 8).Contains a ∨ (region q.magnitude 32).Contains a) := by
   let p := key (os := os) l g.state
@@ -58,19 +59,23 @@ theorem integerAvoidsStackWord {os : OS} {l : Load os.profile} {g : Invocation} 
   have below := Quic.DerIntGet.add_toNat f valid (by omega : off+i < 80)
   have next := Quic.DerIntGet.add_toNat f valid (by decide : 48 < 80)
   change ¬((region (address f 48) 8).Contains (address (address f off) i) ∨
-    (region (address p.signature 0) 32).Contains (address (address f off) i))
+    (region (address p.signature slot) 32).Contains (address (address f off) i))
   intro hp
   rw [addr] at hp
   rcases hp with hn | hs
   · change (address f 48).toNat ≤ a.toNat ∧ a.toNat < (address f 48).toNat + 8 at hn
     change a.toNat = f.toNat + (off+i) at below
     omega
-  · have cap : 32 ≤ g.extents.signature := by
-      have bound := Nat.le_trans enough h.geometry.declared.2.2
+  · have extent := Nat.le_trans enough h.geometry.declared.2.2
+    have cap : slot + 32 ≤ g.extents.signature := by
+      rcases slotAllowed with rfl | rfl <;> omega
+    have validSig : (region p.signature g.extents.signature).Valid := h.geometry.valid _ (by simp [p])
+    have offset := Quic.DerIntGet.add_toNat p.signature validSig (by omega : slot < g.extents.signature)
+    change (address p.signature slot).toNat ≤ a.toNat ∧
+      a.toNat < (address p.signature slot).toNat + 32 at hs
+    have out : (region p.signature g.extents.signature).Contains a := by
+      change p.signature.toNat ≤ a.toNat ∧ a.toNat < p.signature.toNat + g.extents.signature
       omega
-    change (region (address p.signature 0) 32).Contains a at hs
-    rw [Quic.DerIntGet.address_zero] at hs
-    have out := Quic.DerIntGet.contains_mono cap hs
     exact h.geometry.writableDisjoint.2.2 _ out (stack.symm ▸ within)
 
 theorem integerFinalReadable (q : Quic.DerIntGet.Public) (m : Memory) (a : Address) (n : Nat)

@@ -20,7 +20,7 @@ case "$isa" in
     isa_modules=(Arm64)
     candidate=(ARM64Steps ARM64Memory ARM64Prefix ARM64Body ARM64Setup ARM64Return ARM64Trace ARM64Witness ARM64)
     machine=(ARM64Execution ARM64Integer ARM64Call ARM64Borrow ARM64Nested ARM64Steps
-      ARM64Memory ARM64Prologue ARM64Sizing ARM64Setup ARM64Header ARM64Sequence ARM64FirstCall ARM64Resume ARM64SecondCall ARM64Return ARM64Results ARM64Reject)
+      ARM64Memory ARM64Prologue ARM64Sizing ARM64Setup ARM64Header ARM64Sequence ARM64FirstCall ARM64Resume ARM64SecondCall ARM64Return ARM64Results ARM64Reject ARM64Publication)
     roots=(ARM64Sizing)
     ;;
   x86_64)
@@ -139,8 +139,7 @@ if [[ $isa == riscv64 ]]; then
 fi
 if [[ $isa == arm64 ]]; then
   cat > SealedIntegerPaths.lean <<'LEAN'
-import Proofs.QuicDerSigGetARM64Results
-import Proofs.QuicDerSigGetARM64Reject
+import Proofs.QuicDerSigGetARM64Publication
 
 namespace Quic.DerSigGet.ARM64
 open Quic.DerIntGet (address)

@@ -26,9 +26,10 @@ either output shortage, and the fetched capacity, count, tag and length
 checks. For an accepted sequence header, the proof executes the
 wrapper's stack stores, both fetched calls to the checked INTEGER
 reader, and the first reader's rejection branch. The second call
-uses the stack offset returned by the first. The ARM64 proof also
-checks the final comparison, found-word store and epilogue when
-entered with the required state. The machine replay checks the INTEGER
+uses the stack offset returned by the first. Fetched executions reach the
+original caller continuation with the reference status, found word and
+published scalar values. This covers independent output shortages,
+malformed headers, either INTEGER rejection and exact consumption. The machine replay checks the INTEGER
 registration at both ARM64 sites. The
 x86-64 proof checks live fetch, coverage of the linked wrapper image, and
 determinism. The RV64 proof checks all 55 Sail decodes and live fetch
