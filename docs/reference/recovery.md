@@ -62,7 +62,7 @@ quic_recv_pn(space, pn, seen) -> status
 - Provide exclusive writable access to the state and output. Keep the buffers disjoint from the function's code, constants and stack.
 - Initialize the packet number to a value below 2⁶² and initialize the count. If the count is at most twelve, initialize all active endpoints to values below 2⁶².
 - Keep active ranges in descending order, with the low endpoint at most the high endpoint and a gap of at least one missing number between consecutive ranges.
-- Treat the addresses, count, authenticated packet number and active ACK range endpoints as public for architectural traces. The observer may learn the membership, adjacency and placement decisions derived from that metadata.
+- Treat the addresses, count, authenticated packet number and active ACK range endpoints as public for architectural traces. The permitted trace disclosure is limited to authenticated packet membership and the count, adjacency, placement and address information needed to explain the executed trace.
 - Protect all other packet-number-space fields, including traffic keys, and any private caller state. The result exposes only the duplicate flag and the updated ACK representation.
 
 ### Function does
