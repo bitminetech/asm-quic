@@ -45,8 +45,10 @@ case "$isa" in
     isa_oleans="$trusted/put24-riscv64-4d891dd/oleans"
     isa_modules=(LeanRV64D Sail Sail.olean)
     platform_models=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM)
-    platform_proofs=(Proofs/RISCV64LinuxRAM)
-    candidate=()
+    platform_proofs=(Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM Proofs/RISCV64WordRAM)
+    candidate=(RISCV64Decode RISCV64Scalar RISCV64Access RISCV64Core RISCV64Values
+      RISCV64Memory RISCV64Setup RISCV64Loops RISCV64Trace RISCV64Return RISCV64Witness
+      RISCV64Output RISCV64Prefix RISCV64)
     machine=(RISCV64Decode RISCV64Call)
     roots=(RISCV64Call)
     ;;
