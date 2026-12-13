@@ -18,13 +18,12 @@ The two failure statuses preserve both output buffers.
 | ISA | Profiles | Frozen statement | Candidate evidence |
 | --- | --- | --- | --- |
 | ARM64 | Linux, macOS, Windows | [Expected](../../lean/Expected/QuicCertMessageARM64.lean) | [Fetched equality](../../lean/Proofs/QuicCertMessageARM64.lean) |
-| x86-64 | Linux, macOS, Windows | [Expected](../../lean/Expected/QuicCertMessageX86_64.lean) | [Fetched byte-copy loop](../../lean/Proofs/QuicCertMessageX86_64Loop.lean) |
+| x86-64 | Linux, macOS, Windows | [Expected](../../lean/Expected/QuicCertMessageX86_64.lean) | [Fetched equality](../../lean/Proofs/QuicCertMessageX86_64.lean) |
 | RV64GC | Linux | [Expected](../../lean/Expected/QuicCertMessageRISCV64.lean) | [Sail decode and fetch](../../lean/Proofs/QuicCertMessageRISCV64Decode.lean) |
 
-The ARM64 proof checks the leaf ABI, memory frame, rollback, safety, instruction
-bound, independent prior output and paired public observations. Certificate
-bytes may differ between paired input states. The verified work bound is
-64 instructions plus four per certificate byte.
+The ARM64 and x86-64 proofs check the leaf ABI, memory frame, rollback, safety,
+instruction bound, independent prior output and paired public observations.
+Certificate bytes may differ between paired input states.
 
 ## Linked executable evidence
 
@@ -45,6 +44,7 @@ section 6 of the architecture standard at
 | `integration/quic-cert-message-linked-f855a0d.json` | `dd84cdd966afe863c01f7aa2304e6c24941449c9aa2ede31e048db23fa64209e` |
 | `integration/focused-images-f855a0d/quic_cert_message.log` | `75f379a9a4f002dc5a7f9840a5261745475bd31684110a9d487b4c293f5f5c4e` |
 | `quic-cert-message-agent/replay-arm64.log` | `c685d433616d30be29dbb0ca473f2913e3d79616dae3e4847c7e670f44f83d22` |
+| `quic-cert-message-agent/replay-x86.log` | `3fbc48d08704ffba6807fca6af32c9db77ab0f1378a09007636d98ad9b887999` |
 
 The focused fixture exercised 16,392 cases per linked image, covering capacity,
 source extent, invalid count and offset, unaligned packet cursors, and
@@ -56,9 +56,9 @@ status matrix.
 
 Run the scoped replay with the evidence root, the Lean 4.29.1 bin directory
 and a new output directory. It builds the candidate-free source closure
-first, checks each ARM64 theorem against the sealed statement and axiom
-allowlist, replays with `leanchecker --fresh`, and compares the exact linked
-bytes and call sites for all seven images. The checked reference and ARM64
-theorems use `propext`, `Quot.sound` and `Classical.choice`.
+first, checks each selected profile theorem against the sealed statement and
+axiom allowlist, replays with `leanchecker --fresh`, and compares the exact
+linked bytes and call sites for all seven images. The optional fourth argument
+selects `arm64`, `x86_64` or `all`.
 [Scoped replay](../../tests/verification/replay_cert_message_reference.sh) ·
 [Artifact checker](../../tests/verification/check_cert_message_linked.py)
