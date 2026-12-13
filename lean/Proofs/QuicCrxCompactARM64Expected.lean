@@ -128,6 +128,22 @@ theorem encodeRangesComm (m : Bytes) (k : Public) (valid : (spaceLoan k).Valid)
   rw [encodeWordDisjoint _ _ a8b0, encodeWordDisjoint _ _ a0b0,
     encodeWordDisjoint _ _ a8b8, encodeWordDisjoint _ _ a0b8]
 
+theorem wordExtract (m : Bytes) (a : Word) (i : Nat) (bound : i < 8) :
+    (word m a >>> (8*i)).truncate 8 = m (offset a i) := by
+  have positions : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases positions with h0 | h1 | h2 | h3 | h4 | h5 | h6 | h7 <;>
+    rw [‹i = _›] <;>
+    simp only [word, show List.range 8 = [0,1,2,3,4,5,6,7] from rfl, List.foldl_cons, List.foldl_nil] <;>
+    (apply BitVec.eq_of_getLsbD_eq
+     intro k hk
+     have pos : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
+     rcases pos with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+       simp (config := {decide := true}) only [show (0 : Word) = 0#64 from rfl, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight,
+         BitVec.getLsbD_shiftLeft, BitVec.getLsbD_or, BitVec.getLsbD_zero, BitVec.getLsbD_of_ge,
+         Nat.reduceMul, Nat.reduceSub, Nat.reduceAdd, Bool.true_and,
+         Bool.not_true, Bool.not_false, Bool.false_and, Bool.false_or, Bool.or_false,
+         decide_true, decide_false])
+
 theorem countStays (m : Bytes) (space : Word) (count : Nat)
     (input : word m (offset space countOffset) = BitVec.ofNat 64 count) :
     encodeWord m (offset space countOffset) (BitVec.ofNat 64 count) = m := by
@@ -145,20 +161,7 @@ theorem countStays (m : Bytes) (space : Word) (count : Nat)
       bv_omega
     calc
       _ = m (offset (offset space countOffset) i) := by
-        have bound : i < 8 := h
-        have positions : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
-        rcases positions with h0 | h1 | h2 | h3 | h4 | h5 | h6 | h7 <;>
-          rw [‹i = _›] <;>
-          simp only [word, show List.range 8 = [0,1,2,3,4,5,6,7] from rfl, List.foldl_cons, List.foldl_nil] <;>
-          (apply BitVec.eq_of_getLsbD_eq
-           intro k hk
-           have pos : k = 0 ∨ k = 1 ∨ k = 2 ∨ k = 3 ∨ k = 4 ∨ k = 5 ∨ k = 6 ∨ k = 7 := by omega
-           rcases pos with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-             simp (config := {decide := true}) only [show (0 : Word) = 0#64 from rfl, BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight,
-               BitVec.getLsbD_shiftLeft, BitVec.getLsbD_or, BitVec.getLsbD_zero, BitVec.getLsbD_of_ge,
-               Nat.reduceMul, Nat.reduceSub, Nat.reduceAdd, Bool.true_and,
-               Bool.not_true, Bool.not_false, Bool.false_and, Bool.false_or, Bool.or_false,
-               decide_true, decide_false])
+        exact wordExtract m (offset space countOffset) i h
       _ = m p := congrArg m address.symm
   · rfl
 
