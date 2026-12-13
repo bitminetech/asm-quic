@@ -1,4 +1,5 @@
 import Proofs.QuicStreamReadX86Select
+import Proofs.QuicStreamReadX86Frame
 
 namespace Quic.StreamRead.X86_64
 
@@ -61,6 +62,10 @@ structure CopyResult (base stop : Address) (s t : State) (n : Nat) : Prop where
   src : t.cpu.regs.rax = address s.cpu.regs.rax n
   dst : t.cpu.regs.r8 = address s.cpu.regs.r8 n
   count : t.cpu.regs.r9.toNat + n = s.cpu.regs.r9.toNat
+  frame : frame s t
+  stable : let r := t.cpu.regs
+    r.rcx = s.cpu.regs.rcx ∧ r.rdi = s.cpu.regs.rdi ∧ r.rsi = s.cpu.regs.rsi ∧
+      r.r11 = s.cpu.regs.r11 ∧ r.rsp = s.cpu.regs.rsp
   bytes : ∀ i < n, t.cpu.mem.read (address s.cpu.regs.r8 i) = s.cpu.mem.read (address s.cpu.regs.rax i)
   untouched : ∀ a, (∀ i < n, a ≠ address s.cpu.regs.r8 i) → t.cpu.mem.read a = s.cpu.mem.read a
 
@@ -82,7 +87,8 @@ theorem copyRange {base stop : Address} {s : State} {n : Nat} (h : CopyLoan base
   induction n generalizing s with
   | zero =>
     exact ⟨s, .nil s, h.ready, by simpa using h.pc, by simp, by simp, by simp,
-      fun i hi => (Nat.not_lt_zero _ hi).elim, fun _ _ => rfl⟩
+      ⟨rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl, rfl⟩, fun i hi => (Nat.not_lt_zero _ hi).elim,
+      fun _ _ => rfl⟩
   | succ n ih =>
     let u := {s with cpu := afterByte base s.cpu}
     have mem : u.cpu.mem = s.cpu.mem.write s.cpu.regs.r8 (s.cpu.mem.read s.cpu.regs.rax) :=
@@ -135,13 +141,17 @@ theorem copyRange {base stop : Address} {s : State} {n : Nat} (h : CopyLoan base
         have same := h.distinct _ (by omega) _ (by omega) eq
         omega
     obtain ⟨t, tail, result⟩ := ih loan
-    refine ⟨t, ?_, result.ready, result.pc, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨t, ?_, result.ready, result.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [src, dst, afterCount] at tail
       simpa only [copyEvents, wordOne, byteTrace, List.append_assoc] using walk.append tail
     · rw [result.src, src, increment, Nat.add_comm]
     · rw [result.dst, dst, increment, Nat.add_comm]
     · have counted := result.count
       omega
+    · exact frameTrans (afterByteFrame base s) result.frame
+    · obtain ⟨a, b, c, d, e⟩ := afterByteStable base s.cpu
+      obtain ⟨f, g, h, i, j⟩ := result.stable
+      exact ⟨f.trans a, g.trans b, h.trans c, i.trans d, j.trans e⟩
     · intro i hi
       cases i with
       | zero =>
