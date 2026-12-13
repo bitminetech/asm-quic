@@ -2520,62 +2520,110 @@ LOCAL_FUNCTION quic_tls_feed
     add     a3, a2, s8
     call    quic_tls_message
     bnez    a0, 9f
+    ld      a1, SP_CRX(s3)                 # TLS may discard this space.
+    beqz    a1, 8f
+    add     a1, s9, a1
+    mv      a0, s3
     call    quic_crx_compact
-    j       1b
+    beqz    a0, 1b
+    li      t0, 1
+    beq     a0, t0, 7f
+    li      a0, ERR_INTERNAL
+    j       9f
 7:  li      a0, ERR_CRYPTO_BUFFER
     j       9f
 8:  li      a0, 0
 9:  LEAVE   0, 16
 END_FUNCTION quic_tls_feed
 
-/*
- * quic_crx_compact(): moves the CRYPTO data not yet taken to the start of the
- * block. s3 the space.
- */
+/* quic_crx_compact(space, block) -> status. A leaf. */
 LOCAL_FUNCTION quic_crx_compact
-    ENTER   0
-    ld      s4, SP_CRX(s3)
-    add     s4, s9, s4
-    ld      s5, SP_CRX_DONE(s3)
-    beqz    s5, 9f
-    ld      s6, SP_CRX_NR(s3)
-    addi    t0, s6, -1                      # the end of the last range
-    slli    t0, t0, 4
-    addi    t1, s3, SP_CRX_RANGES
-    add     t1, t1, t0
-    ld      s7, 8(t1)
-    mv      a0, s4
-    add     a1, s4, s5
-    sub     a2, s7, s5
-    MOVE_BYTES_FORWARD
-    addi    t1, s3, SP_CRX_RANGES           # shift the ranges
-    li      t2, 0
-1:  bgeu    t2, s6, 2f
-    ld      t3, 0(t1)
-    ld      t4, 8(t1)
-    sub     t5, t3, s5
-    bgeu    t3, s5, 3f
-    li      t5, 0
-3:  sub     t4, t4, s5
-    sd      t5, 0(t1)
-    sd      t4, 8(t1)
-    addi    t1, t1, 16
-    addi    t2, t2, 1
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      a2, SP_CRX_NR(a0)
+    li      t0, 4
+    bltu    t0, a2, 8f
+    ld      a3, SP_CRX_BASE(a0)
+    ld      a4, SP_CRX_DONE(a0)
+    li      a5, 0
+    beqz    a2, 3f
+    addi    a6, a0, SP_CRX_RANGES
+    ld      t0, 0(a6)
+    ld      a5, 8(a6)
+    bgeu    t0, a5, 8f
+    beqz    a4, 1f
+    bnez    t0, 8f
+    bltu    a5, a4, 8f
+1:  mv      a7, a2
+2:  addi    a7, a7, -1
+    beqz    a7, 3f
+    addi    a6, a6, 16
+    ld      t0, 0(a6)
+    bgeu    a5, t0, 8f
+    ld      a5, 8(a6)
+    bltu    t0, a5, 2b
+    j       8f
+3:  bltu    a5, a4, 8f
+    add     t0, a3, a5
+    bltu    t0, a3, 8f
+    srli    t0, t0, 62
+    bnez    t0, 8f
+    li      t0, CRYPTO_ROOM
+    bltu    t0, a5, 7f
+    beqz    a4, 9f
+
+    /* All validation is complete. Move bytes forward within the same block. */
+    add     a3, a3, a4
+    sd      a3, SP_CRX_BASE(a0)
+    sd      zero, SP_CRX_DONE(a0)
+    sub     a5, a5, a4
+    add     a6, a1, a4
+4:  beqz    a5, 5f
+    lbu     t0, 0(a6)
+    sb      t0, 0(a1)
+    addi    a6, a6, 1
+    addi    a1, a1, 1
+    addi    a5, a5, -1
+    j       4b
+
+    /* Shift every active interval. Only the first can become empty. */
+5:  addi    a6, a0, SP_CRX_RANGES
+    mv      a7, a2
+    ld      t1, 8(a6)
+    sub     t1, t1, a4
+    sd      zero, 0(a6)
+    sd      t1, 8(a6)
+1:  addi    a7, a7, -1
+    beqz    a7, 2f
+    addi    a6, a6, 16
+    ld      t0, 0(a6)
+    ld      t1, 8(a6)
+    sub     t0, t0, a4
+    sub     t1, t1, a4
+    sd      t0, 0(a6)
+    sd      t1, 8(a6)
     j       1b
-2:  ld      t0, SP_CRX_BASE(s3)
-    add     t0, t0, s5
-    sd      t0, SP_CRX_BASE(s3)
-    sd      zero, SP_CRX_DONE(s3)
-    ld      t3, SP_CRX_RANGES(s3)           # an empty first range goes
-    ld      t4, (SP_CRX_RANGES + 8)(s3)
-    bltu    t3, t4, 9f
-    addi    s6, s6, -1
-    sd      s6, SP_CRX_NR(s3)
-    addi    a0, s3, SP_CRX_RANGES
-    addi    a1, a0, 16
-    slli    a2, s6, 4
-    MOVE_BYTES_FORWARD
-9:  LEAVE   0
+2:  ld      t1, (SP_CRX_RANGES + 8)(a0)
+    bnez    t1, 9f
+    addi    a2, a2, -1
+    sd      a2, SP_CRX_NR(a0)
+    addi    a6, a0, SP_CRX_RANGES
+6:  beqz    a2, 9f
+    ld      t0, 16(a6)
+    ld      t1, 24(a6)
+    sd      t0, 0(a6)
+    sd      t1, 8(a6)
+    addi    a6, a6, 16
+    addi    a2, a2, -1
+    j       6b
+7:  li      a0, 1
+    ret
+8:  li      a0, 2
+    ret
+9:  li      a0, 0
+    ret
+    .option pop
 END_FUNCTION quic_crx_compact
 
 /* ---------------------------------------------------------------- Constants */

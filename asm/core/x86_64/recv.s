@@ -1001,6 +1001,9 @@ LOCAL_FUNCTION quic_frames
     mov     %rax, %rdx
     mov     %r13, %rdi
     mov     56(%rsp), %rsi
+    lea     (%rsi,%rcx), %r8               /* RFC 9000 section 19.6 */
+    shr     $62, %r8
+    jnz     81f
     call    quic_on_crypto
     jmp     61f
 24: cmpq    $0, C_ROLE(%rbx)                /* NEW_TOKEN: for a client, not used */

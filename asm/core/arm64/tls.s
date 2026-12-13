@@ -2563,58 +2563,101 @@ LOCAL_FUNCTION quic_tls_feed
     add     x3, x2, x26
     bl      quic_tls_message
     cbnz    x0, 9f
+    ldr     x1, [x21, #SP_CRX]             /* TLS may discard this space. */
+    cbz     x1, 8f
+    add     x1, x27, x1
+    mov     x0, x21
     bl      quic_crx_compact
-    b       1b
+    cbz     x0, 1b
+    cmp     x0, #1
+    b.eq    7f
+    mov     x0, #ERR_INTERNAL
+    b       9f
 7:  mov     x0, #ERR_CRYPTO_BUFFER
     b       9f
 8:  mov     x0, #0
 9:  LEAVE   0, 16
 END_FUNCTION quic_tls_feed
 
-/*
- * quic_crx_compact(): moves the CRYPTO data not yet taken to the start of the
- * block. x21 the space.
- */
+/* quic_crx_compact(space, block) -> status. A leaf. */
 LOCAL_FUNCTION quic_crx_compact
-    ENTER   0
-    ldr     x22, [x21, #SP_CRX]
-    add     x22, x27, x22
-    ldr     x23, [x21, #SP_CRX_DONE]
-    cbz     x23, 9f
-    ldr     x24, [x21, #SP_CRX_NR]
-    sub     x9, x24, #1                     /* the end of the last range */
-    add     x10, x21, #SP_CRX_RANGES
-    add     x10, x10, x9, lsl #4
-    ldr     x25, [x10, #8]
-    mov     x0, x22
-    add     x1, x22, x23
-    sub     x2, x25, x23
-    MOVE_BYTES_FORWARD
-    add     x10, x21, #SP_CRX_RANGES        /* shift the ranges */
-    mov     x11, #0
-1:  cmp     x11, x24
-    b.hs    2f
-    ldp     x12, x13, [x10]
-    subs    x12, x12, x23
-    csel    x12, xzr, x12, lo
-    sub     x13, x13, x23
-    stp     x12, x13, [x10], #16
-    add     x11, x11, #1
+    UNWIND_END_PROLOGUE
+    ldr     x2, [x0, #SP_CRX_NR]
+    cmp     x2, #4
+    b.hi    8f
+    ldp     x3, x4, [x0, #SP_CRX_BASE]
+    mov     x5, #0
+    cbz     x2, 3f
+    add     x6, x0, #SP_CRX_RANGES
+    ldp     x7, x5, [x6]
+    cmp     x7, x5
+    b.hs    8f
+    cbz     x4, 1f
+    cbnz    x7, 8f
+    cmp     x4, x5
+    b.hi    8f
+1:  mov     x8, x2
+2:  subs    x8, x8, #1
+    b.eq    3f
+    ldp     x7, x9, [x6, #16]!
+    cmp     x5, x7
+    b.hs    8f
+    cmp     x7, x9
+    b.hs    8f
+    mov     x5, x9
+    b       2b
+3:  cmp     x4, x5
+    b.hi    8f
+    adds    x7, x3, x5
+    b.cs    8f
+    lsr     x7, x7, #62
+    cbnz    x7, 8f
+    cmp     x5, #CRYPTO_ROOM
+    b.hi    7f
+    cbz     x4, 9f
+
+    /* All validation is complete. Move bytes forward within the same block. */
+    add     x3, x3, x4
+    stp     x3, xzr, [x0, #SP_CRX_BASE]
+    sub     x5, x5, x4
+    add     x6, x1, x4
+    mov     x8, #0
+4:  cmp     x8, x5
+    b.hs    5f
+    ldrb    w7, [x6, x8]
+    strb    w7, [x1, x8]
+    add     x8, x8, #1
+    b       4b
+
+    /* Shift every active interval. Only the first can become empty. */
+5:  add     x6, x0, #SP_CRX_RANGES
+    mov     x8, x2
+    ldr     x9, [x6, #8]
+    sub     x9, x9, x4
+    stp     xzr, x9, [x6]
+1:  subs    x8, x8, #1
+    b.eq    2f
+    ldp     x7, x9, [x6, #16]!
+    sub     x7, x7, x4
+    sub     x9, x9, x4
+    stp     x7, x9, [x6]
     b       1b
-2:  ldr     x9, [x21, #SP_CRX_BASE]
-    add     x9, x9, x23
-    str     x9, [x21, #SP_CRX_BASE]
-    str     xzr, [x21, #SP_CRX_DONE]
-    ldp     x12, x13, [x21, #SP_CRX_RANGES] /* an empty first range goes */
-    cmp     x12, x13
-    b.lo    9f
-    sub     x24, x24, #1
-    str     x24, [x21, #SP_CRX_NR]
-    add     x0, x21, #SP_CRX_RANGES
-    add     x1, x0, #16
-    lsl     x2, x24, #4
-    MOVE_BYTES_FORWARD
-9:  LEAVE   0
+2:  ldr     x9, [x0, #(SP_CRX_RANGES + 8)]
+    cbnz    x9, 9f
+    sub     x2, x2, #1
+    str     x2, [x0, #SP_CRX_NR]
+    add     x6, x0, #SP_CRX_RANGES
+6:  cbz     x2, 9f
+    ldp     x7, x9, [x6, #16]
+    stp     x7, x9, [x6], #16
+    sub     x2, x2, #1
+    b       6b
+7:  mov     x0, #1
+    ret
+8:  mov     x0, #2
+    ret
+9:  mov     x0, #0
+    ret
 END_FUNCTION quic_crx_compact
 
 /* ---------------------------------------------------------------- Constants */

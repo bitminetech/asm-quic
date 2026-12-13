@@ -989,6 +989,9 @@ LOCAL_FUNCTION quic_frames
     mov     x2, x0
     mov     x0, x22
     ldr     x1, [sp, #120]
+    add     x10, x1, x9                     /* RFC 9000 section 19.6 */
+    lsr     x10, x10, #62
+    cbnz    x10, 81f
     mov     x3, x9
     bl      quic_on_crypto
     b       61f

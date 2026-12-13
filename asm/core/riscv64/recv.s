@@ -1012,6 +1012,9 @@ LOCAL_FUNCTION quic_frames
     mv      a2, a0
     mv      a0, s4
     ld      a1, (FL + 24)(sp)
+    add     t1, a1, t0                     # RFC 9000 section 19.6
+    srli    t1, t1, 62
+    bnez    t1, 81f
     mv      a3, t0
     call    quic_on_crypto
     j       61f

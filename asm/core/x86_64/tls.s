@@ -2641,66 +2641,114 @@ LOCAL_FUNCTION quic_tls_feed
     call    quic_tls_message
     test    %rax, %rax
     jnz     9f
+    mov     SP_CRX(%r12), %rsi             /* TLS may discard this space. */
+    test    %rsi, %rsi
+    jz      8f
+    add     %r15, %rsi
+    mov     %r12, %rdi
     call    quic_crx_compact
-    jmp     1b
+    test    %rax, %rax
+    jz      1b
+    cmp     $1, %rax
+    je      7f
+    mov     $ERR_INTERNAL, %eax
+    jmp     9f
 7:  mov     $ERR_CRYPTO_BUFFER, %eax
     jmp     9f
 8:  xor     %eax, %eax
 9:  LEAVE   0, 16
 END_FUNCTION quic_tls_feed
 
-/*
- * quic_crx_compact(): moves the CRYPTO data not yet taken to the start of the
- * block. r12 the space. r13 the block, X23 the bytes taken, X24 the ranges.
- */
+/* quic_crx_compact(space, block) -> status. A leaf. */
 LOCAL_FUNCTION quic_crx_compact
-    ENTER   0
-    mov     SP_CRX(%r12), %r13
-    add     %r15, %r13
-    mov     SP_CRX_DONE(%r12), %rax
-    test    %rax, %rax
+    UNWIND_END_PROLOGUE
+    mov     SP_CRX_NR(%rdi), %r8
+    cmp     $4, %r8
+    ja      8f
+    mov     SP_CRX_BASE(%rdi), %rax
+    mov     SP_CRX_DONE(%rdi), %r9
+    xor     %edx, %edx
+    test    %r8, %r8
+    jz      3f
+    lea     SP_CRX_RANGES(%rdi), %r10
+    mov     (%r10), %r11
+    mov     8(%r10), %rdx
+    cmp     %rdx, %r11
+    jae     8f
+    test    %r9, %r9
+    jz      1f
+    test    %r11, %r11
+    jnz     8f
+    cmp     %rdx, %r9
+    ja      8f
+1:  mov     %r8, %rcx
+2:  dec     %rcx
+    jz      3f
+    add     $16, %r10
+    mov     (%r10), %r11
+    cmp     %r11, %rdx
+    jae     8f
+    mov     8(%r10), %rdx
+    cmp     %rdx, %r11
+    jb      2b
+    jmp     8f
+3:  cmp     %rdx, %r9
+    ja      8f
+    mov     %rax, %r11
+    add     %rdx, %r11
+    jc      8f
+    shr     $62, %r11
+    jnz     8f
+    cmp     $CRYPTO_ROOM, %rdx
+    ja      7f
+    test    %r9, %r9
     jz      9f
-    mov     %rax, X23(%rsp)
-    mov     SP_CRX_NR(%r12), %rcx
-    mov     %rcx, X24(%rsp)
-    dec     %rcx                            /* the end of the last range */
-    shl     $4, %rcx
-    mov     (SP_CRX_RANGES + 8)(%r12,%rcx), %rdx
-    mov     %r13, %rdi
-    lea     (%r13,%rax), %rsi
-    sub     %rax, %rdx
-    MOVE_BYTES_FORWARD
-    lea     SP_CRX_RANGES(%r12), %r8        /* shift the ranges */
-    xor     %r9d, %r9d
-    mov     X23(%rsp), %r10
-1:  cmp     X24(%rsp), %r9
-    jae     2f
-    mov     (%r8), %rax
-    mov     8(%r8), %rcx
-    sub     %r10, %rax
-    jae     3f
-    xor     %eax, %eax
-3:  sub     %r10, %rcx
-    mov     %rax, (%r8)
-    mov     %rcx, 8(%r8)
-    add     $16, %r8
-    inc     %r9
+
+    /* All validation is complete. Move bytes forward within the same block. */
+    add     %r9, %rax
+    mov     %rax, SP_CRX_BASE(%rdi)
+    movq    $0, SP_CRX_DONE(%rdi)
+    sub     %r9, %rdx
+    xor     %ecx, %ecx
+    lea     (%rsi,%r9), %r11
+4:  cmp     %rdx, %rcx
+    jae     5f
+    movzbl  (%r11,%rcx), %eax
+    mov     %al, (%rsi,%rcx)
+    inc     %rcx
+    jmp     4b
+
+    /* Shift every active interval. Only the first can become empty. */
+5:  lea     SP_CRX_RANGES(%rdi), %r10
+    mov     %r8, %rcx
+    movq    $0, (%r10)
+    sub     %r9, 8(%r10)
+1:  dec     %rcx
+    jz      2f
+    add     $16, %r10
+    sub     %r9, (%r10)
+    sub     %r9, 8(%r10)
     jmp     1b
-2:  mov     X23(%rsp), %rax
-    add     %rax, SP_CRX_BASE(%r12)
-    movq    $0, SP_CRX_DONE(%r12)
-    mov     SP_CRX_RANGES(%r12), %rax       /* an empty first range goes */
-    cmp     (SP_CRX_RANGES + 8)(%r12), %rax
-    jb      9f
-    mov     X24(%rsp), %rcx
-    dec     %rcx
-    mov     %rcx, SP_CRX_NR(%r12)
-    lea     SP_CRX_RANGES(%r12), %rdi
-    lea     16(%rdi), %rsi
-    mov     %rcx, %rdx
-    shl     $4, %rdx
-    MOVE_BYTES_FORWARD
-9:  LEAVE   0
+2:  cmpq    $0, (SP_CRX_RANGES + 8)(%rdi)
+    jne     9f
+    dec     %r8
+    mov     %r8, SP_CRX_NR(%rdi)
+    lea     SP_CRX_RANGES(%rdi), %r10
+6:  test    %r8, %r8
+    jz      9f
+    mov     16(%r10), %rax
+    mov     24(%r10), %rcx
+    mov     %rax, (%r10)
+    mov     %rcx, 8(%r10)
+    add     $16, %r10
+    dec     %r8
+    jmp     6b
+7:  mov     $1, %eax
+    ret
+8:  mov     $2, %eax
+    ret
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_crx_compact
 
 /* ---------------------------------------------------------------- Constants */
