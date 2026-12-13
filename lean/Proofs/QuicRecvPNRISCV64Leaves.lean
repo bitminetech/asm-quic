@@ -1,6 +1,7 @@
 import Expected.QuicRangeInsertRISCV64Decode
 import Expected.QuicRangeRemoveRISCV64Decode
 import Models.QuicRecvPNRISCV64
+import Proofs.RISCV64LinuxRAM
 
 noncomputable section
 namespace Quic.RecvPN.RISCV64
@@ -79,5 +80,63 @@ theorem removeDispatch (m : RAMMachine) (off : Nat)
      simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, run_decode_register,
        pause_enabled, compressed, landingPads, ↓reduceIte]
      rfl)
+
+theorem fetchedImageDispatch {g : Guest} {m : RAMMachine} {base : Address}
+    {code : Linked.Code} (text : TextGrant g m base code) (off : Nat)
+    (inImage : off ∈ code.starts) (atPC : m.regs.get? .PC = some (Linked.addr base off))
+    (aligned : Sail.BitVec.access (Linked.addr base off) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
+    (inst : Nat × instruction) (decoded : (decodeImageAt code off).run m = .ok inst m) :
+    fetchDecode.run m = .ok (some inst) m := by
+  have image := text off inImage
+  have fetched := fetch_from_mapping (Linked.addr base off) (halfword code off)
+    (halfword code (off + 2)) atPC aligned compressed ⟨image.word, image.low, image.upper⟩
+  unfold fetchDecode
+  rw [run_bind, fetched]
+  have lifted : ((some <$> decodeImageAt code off).run m) = .ok (some inst) m := by
+    simp only [run_map, decoded]
+  rw [← lifted]
+  unfold decodeImageAt
+  by_cases hc : isRVC (halfword code off) = true
+  · simp only [hc, if_pos, run_map, run_bind]
+    cases (encdec_compressed_backwards (halfword code off)).run m <;> rfl
+  · simp only [hc, Bool.false_eq_true, if_false, run_map, run_bind]
+    cases (encdec_backwards (halfword code (off + 2) ++ halfword code off)).run m <;> rfl
+
+private theorem insertInstructionPresent (off : Nat) (inImage : off ∈ Linked.insertRV.starts) :
+    some (Quic.RangeInsert.RISCV64.expandedAt off).get! = Quic.RangeInsert.RISCV64.expandedAt off := by
+  rw [insertSites] at inImage
+  simp only [Quic.RangeInsert.RISCV64.sites, List.mem_cons, List.not_mem_nil, or_false] at inImage
+  rcases inImage with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+theorem fetchedInsert {l : Quic.Put24.Contract.Load .linuxRV} {g : Guest} {m : RAMMachine}
+    (loaded : Loaded l g) (frame : CallFrame g m) (off : Nat)
+    (inImage : off ∈ Linked.insertRV.starts)
+    (atPC : m.regs.get? .PC = some (Linked.addr (Linked.insertEntry l) off))
+    (aligned : Sail.BitVec.access (Linked.addr (Linked.insertEntry l) off) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m) :
+    fetchDecode.run m = .ok (Quic.RangeInsert.RISCV64.expandedAt off) m := by
+  rw [← insertInstructionPresent off inImage]
+  exact fetchedImageDispatch (loaded.insertText m frame) off inImage atPC aligned compressed _
+    (insertDispatch m off inImage compressed landingPads)
+
+private theorem removeInstructionPresent (off : Nat) (inImage : off ∈ Linked.removeRV.starts) :
+    some (Quic.RangeRemove.RISCV64.expandedAt off).get! = Quic.RangeRemove.RISCV64.expandedAt off := by
+  rw [removeSites] at inImage
+  simp only [Quic.RangeRemove.RISCV64.sites, List.mem_cons, List.not_mem_nil, or_false] at inImage
+  rcases inImage with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+
+theorem fetchedRemove {l : Quic.Put24.Contract.Load .linuxRV} {g : Guest} {m : RAMMachine}
+    (loaded : Loaded l g) (frame : CallFrame g m) (off : Nat)
+    (inImage : off ∈ Linked.removeRV.starts)
+    (atPC : m.regs.get? .PC = some (Linked.addr (Linked.removeEntry l) off))
+    (aligned : Sail.BitVec.access (Linked.addr (Linked.removeEntry l) off) 0 = 0#1)
+    (compressed : (currentlyEnabled .Ext_Zca).run m = .ok true m)
+    (landingPads : (currentlyEnabled .Ext_Zicfilp).run m = .ok false m) :
+    fetchDecode.run m = .ok (Quic.RangeRemove.RISCV64.expandedAt off) m := by
+  rw [← removeInstructionPresent off inImage]
+  exact fetchedImageDispatch (loaded.removeText m frame) off inImage atPC aligned compressed _
+    (removeDispatch m off inImage compressed landingPads)
 
 end Quic.RecvPN.RISCV64
