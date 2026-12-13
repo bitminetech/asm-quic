@@ -51,11 +51,31 @@ theorem state_inside {p : Buffers} (valid : p.stateRegion.Valid)
     inside p.stateRegion (p.state + BitVec.ofNat 64 off) width :=
   inside_offset valid fit positive
 
+theorem write_is_readable_stack (os : OS) (p : Buffers) (v : Address)
+    (write : (p.stackWrite os.profile).Contains v) : (p.stackRead os.profile).Contains v := by
+  rw [stackRead_x86]
+  rw [stackWrite_x86] at write
+  rcases write with ⟨low, high⟩
+  exact ⟨low, Nat.lt_of_lt_of_le high (Nat.add_le_add_left (by decide : 32 ≤ 40) _)⟩
+
+theorem writable_stack_mem {os : OS} {p : Buffers} (geo : Geometry os.profile p)
+    {off width : Nat} (fit : off + width ≤ 32) (positive : 0 < width)
+    (i : Nat) (hi : i < width) :
+    (p.stackWrite os.profile).Contains (frame p + BitVec.ofNat 64 off + BitVec.ofNat 64 i) := by
+  have read := geo.stackValid
+  rw [stackRead_x86] at read
+  rw [stackWrite_x86]
+  have valid : (⟨frame p, 32⟩ : Region).Valid := by
+    change (frame p).toNat + 32 ≤ 2^64
+    change (frame p).toNat + 40 ≤ 2^64 at read
+    omega
+  exact offset_in valid (inside_offset valid fit positive) hi
+
 theorem stack_store {os : OS} {p : Buffers} (geo : Geometry os.profile p)
     (m : Mem) (off : Nat) (fit : off + 8 ≤ 32) (value : Address) :
-    MemoryFrame (p.stackRead os.profile).Contains m
+    MemoryFrame (p.stackWrite os.profile).Contains m
       (m.writeSize .q (frame p + BitVec.ofNat 64 off) value) :=
-  MemoryFrame.word _ _ _ (stack_mem geo (by omega) (by decide))
+  MemoryFrame.word _ _ _ (writable_stack_mem geo fit (by decide))
 
 theorem stack_keep {os : OS} {p : Buffers} (geo : Geometry os.profile p)
     (m : Mem) (rd wr : Nat) (readFits : rd + 8 ≤ 40) (writeFits : wr + 8 ≤ 32)
