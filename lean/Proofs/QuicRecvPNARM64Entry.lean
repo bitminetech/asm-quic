@@ -1,4 +1,4 @@
-import Proofs.QuicRecvPNARM64Scan
+import Proofs.QuicRecvPNARM64Branch
 import Proofs.QuicRecvPNGeometry
 
 namespace Quic.RecvPN.ARM64
@@ -139,5 +139,93 @@ theorem frameSavesDecode :
     instAt ⟨4, by decide⟩ = some (offsetSave 23 24 48) ∧
     instAt ⟨5, by decide⟩ = some (offsetSave 25 26 64) ∧
     instAt ⟨6, by decide⟩ = some (offsetSave 27 28 80) := by decide +kernel
+
+def setFramePointer : Instr := .addSubImm .W64 .ADD (.gpr 29) .sp 0 false
+
+theorem framePointerExecuted {os : OS} {l : Load os.profile} {s : State}
+    (ready : Ready l s) (pc : s.pc = addr l.actualEntry 4) :
+    Fragment l s [plain l.actualEntry 4] [] ((s.writeReg64 (.gpr 29) s.sp).advancePC) := by
+  apply neutralStep ⟨1, by decide⟩ ready pc (i := setFramePointer) (by decide +kernel)
+  · simp [setFramePointer, Program.evalInst, execInstWithSvc, State.readReg,
+      State.readReg64, State.writeReg, evalAddSub, AddWithCarry64]
+  · simp [setFramePointer, observe, plain, pc]
+  · rfl
+
+private theorem write8Permission (m : Memory) (p a : Address) (v : BitVec 8) :
+    (m.write8 p v).perm a = m.perm a := by
+  by_cases same : a = p
+  · subst a
+    cases h : m.cells p with
+    | none => simp [Memory.perm, Memory.write8, Memory.rawPerm, h]
+    | some c =>
+      cases c with
+      | mk permission byte =>
+        cases permission <;> simp [Memory.perm, Memory.write8, Memory.rawPerm, Perm.rwx, h]
+  · simp [Memory.perm, Memory.write8, same]
+
+theorem write64Permission (m : Memory) (p a : Address) (v : Word) :
+    (m.write64 p v).perm a = m.perm a := by
+  simp only [Memory.write64, write8Permission]
+
+theorem write64Permissions (m : Memory) (p a : Address) (v : Word) (len : Nat)
+    (accepts : Option Perm → Bool) :
+    (m.write64 p v).allPerm accepts a len = m.allPerm accepts a len := by
+  induction len generalizing a with
+  | zero => rfl
+  | succ n ih => simp only [Memory.allPerm, write64Permission, ih]
+
+theorem write64StableCell (m : Memory) (p a : Address) (v : Word)
+    (apart : ∀ k < 8, a ≠ addr p k) : (m.write64 p v).cells a = m.cells a := by
+  have h0 := apart 0 (by decide)
+  have h1 := apart 1 (by decide)
+  have h2 := apart 2 (by decide)
+  have h3 := apart 3 (by decide)
+  have h4 := apart 4 (by decide)
+  have h5 := apart 5 (by decide)
+  have h6 := apart 6 (by decide)
+  have h7 := apart 7 (by decide)
+  change a ≠ p + 0#64 at h0
+  change a ≠ p + 1#64 at h1
+  change a ≠ p + 2#64 at h2
+  change a ≠ p + 3#64 at h3
+  change a ≠ p + 4#64 at h4
+  change a ≠ p + 5#64 at h5
+  change a ≠ p + 6#64 at h6
+  change a ≠ p + 7#64 at h7
+  simp only [Memory.write64, Memory.write8, h0, h1, h2, h3, h4, h5, h6, h7, if_false]
+
+theorem wordBytes (code : Linked.Code) : (words code).length = code.bytes.length / 4 := by
+  simp [words]
+
+theorem writeStackKeepsImage {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) (code : Linked.Code) (base : Address)
+    (member : (⟨base, code.bytes.length⟩ : Region) ∈ codeRegions l)
+    {m : Memory} (image : HasImage base code m) {off : Nat}
+    (bound : off + 8 ≤ privateStackSize os.profile) (value : Word) :
+    HasImage base code (m.write64 (addr (localStack os.profile s.machine.sp).base off) value) := by
+  intro i
+  obtain ⟨aligned, executable, word⟩ := image i
+  refine ⟨aligned, ?_, ?_⟩
+  · simpa only [Memory.canExec, write64Permissions] using executable
+  · let p := addr base (4 * i.val)
+    let fp := (localStack os.profile s.machine.sp).base
+    have same (k : Nat) (hk : k < 4) :
+        (m.write64 (addr fp off) value).cells (addr p k) = m.cells (addr p k) := by
+      apply write64StableCell
+      intro j hj
+      rw [adjacentAdd, adjacentAdd]
+      have iLt : i.val < code.bytes.length / 4 := Nat.lt_of_lt_of_eq i.isLt (wordBytes code)
+      exact stackByteApart loaded.geom member bound (show 4 * i.val + k < code.bytes.length by omega) j hj
+    change (m.write64 (addr fp off) value).read32 p = (words code)[i]
+    have c0 := same 0 (by decide)
+    have c1 := same 1 (by decide)
+    have c2 := same 2 (by decide)
+    have c3 := same 3 (by decide)
+    change (m.write64 (addr fp off) value).cells (p + 0#64) = m.cells (p + 0#64) at c0
+    change (m.write64 (addr fp off) value).cells (p + 1#64) = m.cells (p + 1#64) at c1
+    change (m.write64 (addr fp off) value).cells (p + 2#64) = m.cells (p + 2#64) at c2
+    change (m.write64 (addr fp off) value).cells (p + 3#64) = m.cells (p + 3#64) at c3
+    change m.read32 p = (words code)[i] at word
+    simpa only [Memory.read32, Memory.read8, c0, c1, c2, c3] using word
 
 end Quic.RecvPN.ARM64
