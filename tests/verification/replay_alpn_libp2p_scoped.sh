@@ -44,7 +44,8 @@ export PATH="$lean_bin:$PATH" LEAN_PATH="$out/oleans"
 lean --version
 for archived in \
   "$digest $archive" \
-  "a77a3f7ba5bc5ced4e79c1297d3064db5622e1ffedf490581f94f37ae76efe89 alpn-libp2p-reference-77edc0c"; do
+  "a77a3f7ba5bc5ced4e79c1297d3064db5622e1ffedf490581f94f37ae76efe89 alpn-libp2p-reference-77edc0c" \
+  "5ea1425a21e547d0890a922d917569e8412ca367f3f6a35ea8d28f59b8904473 sigalgs-ok-ethlib-c8ebfed"; do
   read -r checksum directory <<< "$archived"
   printf '%s  %s\n' "$checksum" "$trusted/$directory/source.tar" | sha256sum -c
 done
@@ -74,8 +75,14 @@ build_candidate() {
 for module in EthLib/Base/{List,ByteOrder,Except,Bytes} EthLib/Networking/Encoding/ByteReader \
   EthLib/Networking/Quic/Tls/{Wire,Messages,Extensions}; do
   mkdir -p "${module%/*}"
-  cp "$ethlib/$module.lean" "$module.lean"
-  git -C "$ethlib" show "$ethlib_commit:$module.lean" | cmp - "$module.lean"
+  tar -xOf "$trusted/sigalgs-ok-ethlib-c8ebfed/source.tar" "$module.lean" > "$module.lean"
+  if [[ $module == EthLib/Base/Bytes ]]; then
+    # Lean 4.29.1 renamed these proof lemmas. The definitions are unchanged.
+    git -C "$ethlib" show "$ethlib_commit:$module.lean" |
+      sed -e 's/dite_eq_left h/dif_pos h/' -e 's/dite_eq_right h/dif_neg h/' | cmp - "$module.lean"
+  else
+    git -C "$ethlib" show "$ethlib_commit:$module.lean" | cmp - "$module.lean"
+  fi
   build "$module" "$module.lean"
 done
 for module in Proofs/Baseline Reference/QuicAlpnLibp2p Requirements/QuicAlpnLibp2p \
