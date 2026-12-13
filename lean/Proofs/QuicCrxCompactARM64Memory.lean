@@ -57,6 +57,63 @@ theorem permUnchanged (m : Memory) (p : Address) (b : BitVec 8) (q : Address) :
       cases perm <;> simp [Memory.write8, Memory.perm, Memory.rawPerm, Perm.rwx, h]
   · simp [Memory.write8, Memory.perm, h]
 
+theorem write64ByteView (m : Memory) (p v : Word) :
+    (m.write64 p v).read8 = encodeWord m.read8 p v := by
+  funext q
+  unfold encodeWord
+  by_cases bound : (q - p).toNat < 8
+  · rw [if_pos bound]
+    have address : q = offset p (q - p).toNat := by
+      unfold offset
+      rw [BitVec.ofNat_toNat]
+      bv_omega
+    have casesI : (q-p).toNat = 0 ∨ (q-p).toNat = 1 ∨ (q-p).toNat = 2 ∨
+        (q-p).toNat = 3 ∨ (q-p).toNat = 4 ∨ (q-p).toNat = 5 ∨
+        (q-p).toNat = 6 ∨ (q-p).toNat = 7 := by omega
+    rcases casesI with eq | eq | eq | eq | eq | eq | eq | eq
+    all_goals
+      rw [eq] at address ⊢
+      rw [address]
+      simp only [Memory.write64, BitVec.add_zero, offset]
+      first
+      | rw [readWritten]
+      | (
+        repeat first
+        | rw [readWritten]
+        | rw [readUnchanged _ _ _ _ (by bv_omega)])
+      rfl
+  · rw [if_neg bound]
+    have apart (i : Nat) (hi : i < 8) : q ≠ p + BitVec.ofNat 64 i := by
+      intro eq
+      subst q
+      have sub : p + BitVec.ofNat 64 i - p = BitVec.ofNat 64 i := by bv_omega
+      rw [sub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show i < 2^64 by omega)] at bound
+      exact bound hi
+    simp only [Memory.write64, BitVec.add_zero]
+    repeat first
+    | rw [readUnchanged _ _ _ _ (apart _ (by decide))]
+    | rw [readUnchanged _ _ _ _ (by simpa using apart 0 (by decide))]
+
+theorem write64PermUnchanged (m : Memory) (p v : Word) :
+    (m.write64 p v).perm = m.perm := by
+  funext q
+  simp only [Memory.write64, permUnchanged]
+
+theorem write64Image {base pointer : Word} {m : Memory}
+    (loaded : Image base m)
+    (apart : ∀ i j, i < 8 → j < 288 → offset pointer i ≠ offset base j)
+    (v : Word) : Image base (m.write64 pointer v) := by
+  simp only [Memory.write64, BitVec.add_zero]
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 7 j (by decide) hj) _
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 6 j (by decide) hj) _
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 5 j (by decide) hj) _
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 4 j (by decide) hj) _
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 3 j (by decide) hj) _
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 2 j (by decide) hj) _
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 1 j (by decide) hj) _
+  refine preserveImage ?_ (fun j hj => by simpa [offset] using apart 0 j (by decide) hj) _
+  exact loaded
+
 theorem allPermUnchanged {m m' : Memory} (h : m'.perm = m.perm)
     (p : Address) (test : Option Perm → Bool) (n : Nat) :
     m'.allPerm test p n = m.allPerm test p n := by

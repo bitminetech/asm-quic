@@ -22,7 +22,7 @@ private theorem cmpCarry (a b : Word) : (cmp a b).c = decide (b.toNat ≤ a.toNa
   simp only [decide_eq_true_eq]
   omega
 
-private theorem addNoCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
+theorem addNoCarry (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
   apply BitVec.eq_of_toNat_eq
   simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
     Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
