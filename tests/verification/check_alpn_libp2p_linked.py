@@ -12,9 +12,9 @@ import sys
 
 from check_linked_leaf import check_callers, direct_target, require
 
-COMMIT = "b1ecfee386b6f88a5bb0b08e6c63de234b899dfd"
-MANIFEST_SHA = "073d8d57f79fd040d0264c9aa9fa80690569897d75425c0e0aaf1009fc1962fc"
-RECEIPT_SHA = "7cdd69b44651400cba9a926ed7015eb67b6b58b5f690916a411b237ee3cf38e4"
+COMMIT = "9d0dccf806858d745a6e432c00c4039941c31887"
+MANIFEST_SHA = "f0fa87ac573120662dd9d666cf07132e3b685859db2f9c4c57a68fe8cdeb2b3b"
+RECEIPT_SHA = "fabdbf61ed44fd6ef0456a0f9c5bd552429e1d5a7c10b154660d2d503a6219e1"
 CALLERS = {"quic_on_ee": 1, "quic_on_client_hello": 1}
 INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+([0-9a-f ]+)\t(.+)$", re.MULTILINE)
 BRANCH = re.compile(r"0x([0-9a-f]+) <quic_alpn_libp2p(?:\+0x[0-9a-f]+)?>")
@@ -59,14 +59,14 @@ def check_profile(root, objdump, profile, manifest, receipt):
                                   if call["caller"] == caller], f"{profile} {caller} sites")
 
     instructions = decoded(objdump, artifact, "quic_alpn_libp2p", arch)
-    image_dir = root / "trusted/quic-alpn-libp2p-images-b1ecfee"
+    image_dir = root / "trusted/quic-alpn-libp2p-images-9d0dccf"
     image_path = image_dir / f"{profile}.bin"
     image = image_path.read_bytes()
     require(image.hex() == receipt["image"] and hashlib.sha256(image).hexdigest() == receipt["image_sha256"],
             f"{profile} image identity")
     subprocess.run(
         [sys.executable, "-B", "-E", str(Path(__file__).with_name("check_linked_leaf.py")),
-         "--manifest", str(root / "trusted/artifacts-b1ecfee/runners.json"),
+         "--manifest", str(root / "trusted/artifacts-9d0dccf/runners.json"),
          "--manifest-sha256", MANIFEST_SHA, "--artifact-root", str(root), "--target", profile,
          "--image", str(image_path), "--image-sha256", receipt["image_sha256"],
          "--symbol", "quic_alpn_libp2p", "--objdump", str(objdump)],
@@ -118,7 +118,11 @@ def check_profile(root, objdump, profile, manifest, receipt):
         require(raw.hex() == call["bytes"], f"{profile} call bytes at {site:#x}")
         call_bits = raw.hex() if arch == "x86_64" else raw[::-1].hex()
         require(direct_target(arch, site, call_bits) == base, f"{profile} call target at {site:#x}")
-        for offset, encoding in call["argument_setup"]:
+        setup = call["argument_setup"]
+        predecessors = sorted(offset for offset in caller if offset < site)[-32:]
+        require(len(predecessors) == 32 and [offset for offset, _ in setup] == predecessors,
+                f"{profile} 32 predecessor instructions at {site:#x}")
+        for offset, encoding in setup:
             require(caller[offset][0].hex() == encoding, f"{profile} caller arguments at {offset:#x}")
         require(caller[site + len(raw)][0].hex() == call["continuation"],
                 f"{profile} caller continuation at {site:#x}")
@@ -177,11 +181,11 @@ def main():
     args = parser.parse_args()
     root = args.evidence_root.resolve()
     objdump = args.objdump.resolve()
-    manifest = pinned_json(root / "trusted/artifacts-b1ecfee/runners.json", MANIFEST_SHA)
+    manifest = pinned_json(root / "trusted/artifacts-9d0dccf/runners.json", MANIFEST_SHA)
     require(manifest["source_commit"] == COMMIT, "unexpected source commit")
     require(hashlib.sha256(objdump.read_bytes()).hexdigest() == manifest["tools"]["llvm-objdump"],
             "unexpected objdump digest")
-    receipt = pinned_json(root / "integration/quic-alpn-libp2p-linked-b1ecfee.json", RECEIPT_SHA)
+    receipt = pinned_json(root / "integration/quic-alpn-libp2p-staging-linked-9d0dccf.json", RECEIPT_SHA)
     require(set(receipt) == set(manifest["artifacts"]), "unexpected profile coverage")
     formal = expected_links()
     images = formal_images()

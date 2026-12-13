@@ -4,14 +4,14 @@ set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
 isa=${1:?usage: replay_alpn_libp2p_scoped.sh ISA EVIDENCE_ROOT LEAN_BIN}
-archive=alpn-libp2p-expected-a7ce2be
-digest=76d687f4a6e0a2740435466e2df57cef139648848c2341c12d4234b2fd004a2e
+archive="alpn-libp2p-aligned-$isa-edf40e4"
 evidence=$(cd -- "${2:?missing evidence root}" && pwd)
 lean_bin=$(cd -- "${3:?missing Lean bin directory}" && pwd)
 trusted="$evidence/trusted"
 
 case "$isa" in
   arm64)
+    digest=fab8a8c1aeb3ffd0de45c68bdde1ff29b7975dc09f9cae0685dea9cb0909fb32
     suffix=ARM64
     isa_oleans="$trusted/put24-arm64-f237434/oleans"
     isa_modules=(Arm64)
@@ -19,6 +19,7 @@ case "$isa" in
     parts=(Steps Walk Result Safety Execution)
     ;;
   x86_64)
+    digest=20c8eefa49eedd874abd3d8bb88cca952eb39c0733038cd6306949b3be4b4888
     suffix=X86_64
     isa_oleans="$trusted/put24-x86-3a1ce9d/oleans"
     isa_modules=(X86)
@@ -26,8 +27,7 @@ case "$isa" in
     parts=(Steps Walk Result Safety Execution)
     ;;
   riscv64)
-    archive=alpn-libp2p-expected-12c3aef
-    digest=492d11b58f0bd6e6570a7293924f9fdbd3b826fd5341c79def2184093fac2be5
+    digest=2553d7ef32eded513f45269d34586be17aa11b6a15e811fc33d00f3dd81085cd
     suffix=RISCV64
     isa_oleans="$trusted/put24-riscv64-4d891dd/oleans"
     isa_modules=(LeanRV64D Sail Sail.olean)
@@ -44,13 +44,14 @@ export PATH="$lean_bin:$PATH" LEAN_PATH="$out/oleans"
 lean --version
 for archived in \
   "$digest $archive" \
-  "a77a3f7ba5bc5ced4e79c1297d3064db5622e1ffedf490581f94f37ae76efe89 alpn-libp2p-reference-77edc0c" \
-  "5ea1425a21e547d0890a922d917569e8412ca367f3f6a35ea8d28f59b8904473 sigalgs-ok-ethlib-c8ebfed"; do
+  "a77a3f7ba5bc5ced4e79c1297d3064db5622e1ffedf490581f94f37ae76efe89 alpn-libp2p-reference-77edc0c"; do
   read -r checksum directory <<< "$archived"
   printf '%s  %s\n' "$checksum" "$trusted/$directory/source.tar" | sha256sum -c
 done
 tar -xf "$trusted/$archive/source.tar"
-tar -xf "$trusted/sigalgs-ok-ethlib-c8ebfed/source.tar"
+ethlib="$trusted/ethlib-c8ebfed"
+ethlib_commit=c8ebfeda63e6603abb6e4db4531f2888bc6b49ec
+test "$(git -C "$ethlib" rev-parse HEAD)" = "$ethlib_commit"
 source=lean/Reference/QuicAlpnLibp2p.lean
 tar -xOf "$trusted/alpn-libp2p-reference-77edc0c/source.tar" "$source" | cmp - "$source"
 cmp "$repo/$source" "$source"
@@ -72,6 +73,9 @@ build_candidate() {
 
 for module in EthLib/Base/{List,ByteOrder,Except,Bytes} EthLib/Networking/Encoding/ByteReader \
   EthLib/Networking/Quic/Tls/{Wire,Messages,Extensions}; do
+  mkdir -p "${module%/*}"
+  cp "$ethlib/$module.lean" "$module.lean"
+  git -C "$ethlib" show "$ethlib_commit:$module.lean" | cmp - "$module.lean"
   build "$module" "$module.lean"
 done
 for module in Proofs/Baseline Reference/QuicAlpnLibp2p Requirements/QuicAlpnLibp2p \
@@ -117,7 +121,7 @@ def main (args : List String) : IO Unit := do
   IO.FS.writeBinFile args.head! ⟨$image.toArray⟩
 LEAN
 lean --run Image.lean image.bin
-images="$trusted/quic-alpn-libp2p-images-b1ecfee"
+images="$trusted/quic-alpn-libp2p-images-9d0dccf"
 if [[ $isa == riscv64 ]]; then
   cmp image.bin "$images/linux-riscv64-fetch.bin"
   head -c 150 image.bin | cmp - "$images/linux-riscv64.bin"
@@ -129,7 +133,6 @@ else
     printf 'PASS linked image %s-%s\n' "$os" "$isa"
   done
 fi
-test "$(git -C "$trusted/ethlib-c8ebfed" rev-parse HEAD)" = c8ebfeda63e6603abb6e4db4531f2888bc6b49ec
 if [[ $isa == x86_64 ]]; then
   cp "$repo/tests/runner/lean/QuicAlpnLibp2pVectors.lean" .
   timeout 180 lean --run QuicAlpnLibp2pVectors.lean
