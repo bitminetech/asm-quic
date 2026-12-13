@@ -327,62 +327,89 @@ END_FUNCTION quic_der_time
 /* ---------------------------------------------------------------- ECDSA signatures in DER */
 
 /*
- * quic_der_int_get(dst, p, end) -> the position after a DER INTEGER at p, its
- * value written as 32 bytes big endian at dst; 0 when it is not a positive
- * INTEGER of at most 32 bytes of value.
+ * quic_der_int_get(input, bounds, next, magnitude) -> status.
+ * Bounds words are input count, start offset, next capacity and magnitude capacity.
+ * A zero next offset reports invalid DER. Validate all fields before publication.
  */
 LOCAL_FUNCTION quic_der_int_get
-    ENTER   COPY_LOCALS
-    mov     x19, x0
-    sub     x9, x2, x1
-    cmp     x9, #2
-    b.lo    8f
-    ldrb    w10, [x1]
-    cmp     w10, #2
-    b.ne    8f
-    ldrb    w11, [x1, #1]
-    add     x20, x1, #2
-    sub     x9, x9, #2
-    cmp     x11, x9
+    ldr     x9, [x1, #16]
+    cmp     x9, #8
+    b.lo    9f
+    ldr     x9, [x1, #24]
+    cmp     x9, #32
+    b.lo    9f
+    ldr     x8, [x1, #8]
+    ldr     x9, [x1]
+    cmp     x8, x9
     b.hi    8f
-    cbz     x11, 8f
-    ldrb    w12, [x20]
-    tbnz    w12, #7, 8f
-    add     x21, x20, x11
-1:  cmp     x11, #32
-    b.ls    2f
-    ldrb    w12, [x20]
-    cbnz    w12, 8f
-    add     x20, x20, #1
-    sub     x11, x11, #1
-    b       1b
-2:  mov     x22, x11
-    mov     x0, x19
-    mov     x1, #32
-    ZERO_BYTES 0, 0, 1
-    mov     x9, #32
-    sub     x9, x9, x22
-    add     x0, x19, x9
-    mov     x1, x20
-    mov     x2, x22
-    COPY_BYTES 0
-    mov     x0, x21
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS
+    sub     x9, x9, x8
+    cmp     x9, #3
+    b.lo    8f
+    add     x0, x0, x8
+    ldrb    w10, [x0]
+    cmp     x10, #2
+    b.ne    8f
+    ldrb    w10, [x0, #1]
+    cbz     x10, 8f
+    cmp     x10, #33
+    b.hi    8f
+    sub     x9, x9, #2
+    cmp     x10, x9
+    b.hi    8f
+    add     x0, x0, #2
+    ldrb    w11, [x0]
+    cmp     x11, #128
+    b.hs    8f
+    cbnz    x11, 1f
+    cmp     x10, #1
+    b.eq    8f
+    ldrb    w11, [x0, #1]
+    cmp     x11, #128
+    b.lo    8f
+    b       2f
+1:  cmp     x10, #32
+    b.hi    8f
+2:  add     x8, x8, x10
+    add     x8, x8, #2
+    str     x8, [x2]
+    cmp     x10, #33
+    b.ne    3f
+    add     x0, x0, #1
+    sub     x10, x10, #1
+3:  mov     x9, #32
+    sub     x9, x9, x10
+    cbz     x9, 5f
+4:  strb    wzr, [x3]
+    add     x3, x3, #1
+    sub     x9, x9, #1
+    cbnz    x9, 4b
+5:  ldrb    w11, [x0]
+    strb    w11, [x3]
+    add     x0, x0, #1
+    add     x3, x3, #1
+    sub     x10, x10, #1
+    cbnz    x10, 5b
+    mov     x0, #0
+    ret
+8:  str     xzr, [x2]
+    mov     x0, #0
+    ret
+9:  mov     x0, #1
+    ret
 END_FUNCTION quic_der_int_get
 
 /*
  * quic_der_sig_get(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
  * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0. The length of the SEQUENCE is at most 127.
+ * else 0. The complete SEQUENCE is at most 72 bytes.
  */
 LOCAL_FUNCTION quic_der_sig_get
-    ENTER   0
+    ENTER   112
     mov     x19, x0
-    add     x20, x1, x2
     cmp     x2, #8
     b.lo    8f
+    cmp     x2, #72
+    b.hi    8f
     ldrb    w9, [x1]
     cmp     w9, #0x30
     b.ne    8f
@@ -390,21 +417,41 @@ LOCAL_FUNCTION quic_der_sig_get
     sub     x11, x2, #2
     cmp     x10, x11
     b.ne    8f
-    add     x1, x1, #2
-    mov     x0, x19
-    mov     x2, x20
+    mov     x9, #2
+    stp     x2, x9, [sp, #96]
+    mov     x9, #8
+    mov     x10, #32
+    stp     x9, x10, [sp, #112]
+    /* Stage the legacy input, whose original base can be unaligned. */
+    add     x0, sp, #136
+    mov     x9, #0
+1:  ldrb    w10, [x1, x9]
+    strb    w10, [x0, x9]
+    add     x9, x9, #1
+    cmp     x9, x2
+    b.lo    1b
+    add     x1, sp, #96
+    add     x2, sp, #128
+    mov     x3, x19
     bl      quic_der_int_get
-    cbz     x0, 8f
-    mov     x1, x0
-    add     x0, x19, #32
-    mov     x2, x20
+    cbnz    x0, 8f
+    ldr     x9, [sp, #128]
+    cbz     x9, 8f
+    str     x9, [sp, #104]
+    add     x0, sp, #136
+    add     x1, sp, #96
+    add     x2, sp, #128
+    add     x3, x19, #32
     bl      quic_der_int_get
-    cmp     x0, x20
+    cbnz    x0, 8f
+    ldr     x9, [sp, #128]
+    ldr     x10, [sp, #96]
+    cmp     x9, x10
     b.ne    8f
     mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   0
+9:  LEAVE   112
 END_FUNCTION quic_der_sig_get
 
 /* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */

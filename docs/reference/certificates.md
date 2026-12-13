@@ -507,9 +507,13 @@ quic_der_sig_get(sig, p, n) -> found
 | `p` | input | `n` bytes |
 | `n` | input | u64 |
 
+### Caller must
+
+- Provide an 8-byte-aligned signature output.
+
 ### Function does
 
-- Returns 1 when the bytes are a SEQUENCE of two positive INTEGERs of at most 127 bytes, else 0.
+- Returns 1 when the bytes are a canonical SEQUENCE of two positive INTEGERs with magnitudes up to 32 bytes, else 0.
 
 ### Function never
 
@@ -517,7 +521,7 @@ quic_der_sig_get(sig, p, n) -> found
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
 
 ### ABI
 

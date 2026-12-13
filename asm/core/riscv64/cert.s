@@ -350,82 +350,132 @@ END_FUNCTION quic_der_time
 /* ---------------------------------------------------------------- ECDSA signatures in DER */
 
 /*
- * quic_der_int_get(dst, p, end) -> the position after a DER INTEGER at p, its
- * value written as 32 bytes big endian at dst; 0 when it is not a positive
- * INTEGER of at most 32 bytes of value.
+ * quic_der_int_get(input, bounds, next, magnitude) -> status.
+ * Bounds words are input count, start offset, next capacity and magnitude capacity.
+ * A zero next offset reports invalid DER. Validate all fields before publication.
  */
 LOCAL_FUNCTION quic_der_int_get
-    ENTER   COPY_LOCALS
-    mv      s1, a0
-    sub     t0, a2, a1
+    .option push
+    .option norvc
+    ld      t0, 16(a1)
+    li      t1, 8
+    bltu    t0, t1, 9f
+    ld      t0, 24(a1)
+    li      t1, 32
+    bltu    t0, t1, 9f
+    ld      a4, 8(a1)
+    ld      a5, 0(a1)
+    bltu    a5, a4, 8f
+    sub     a5, a5, a4
+    li      t0, 3
+    bltu    a5, t0, 8f
+    add     a0, a0, a4
+    lbu     t0, 0(a0)
     li      t1, 2
+    bne     t0, t1, 8f
+    lbu     a6, 1(a0)
+    beqz    a6, 8f
+    li      t0, 33
+    bltu    t0, a6, 8f
+    addi    a5, a5, -2
+    bltu    a5, a6, 8f
+    addi    a0, a0, 2
+    lbu     t0, 0(a0)
+    li      t1, 128
+    bgeu    t0, t1, 8f
+    bnez    t0, 1f
+    li      t2, 1
+    beq     a6, t2, 8f
+    lbu     t0, 1(a0)
     bltu    t0, t1, 8f
-    lbu     t2, 0(a1)
-    li      t1, 2
-    bne     t2, t1, 8f
-    lbu     t3, 1(a1)
-    addi    s2, a1, 2
-    addi    t0, t0, -2
-    bltu    t0, t3, 8f
-    beqz    t3, 8f
-    lbu     t4, 0(s2)
-    andi    t4, t4, 0x80
-    bnez    t4, 8f
-    add     s3, s2, t3
-1:  li      t1, 32
-    bgeu    t1, t3, 2f
-    lbu     t4, 0(s2)
-    bnez    t4, 8f
-    addi    s2, s2, 1
-    addi    t3, t3, -1
-    j       1b
-2:  mv      s4, t3
-    mv      a0, s1
-    li      a1, 32
-    ZERO_BYTES 0, 0, 1
-    li      t0, 32
-    sub     t0, t0, s4
-    add     a0, s1, t0
-    mv      a1, s2
-    mv      a2, s4
-    COPY_BYTES 0
-    mv      a0, s3
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   COPY_LOCALS
+    j       2f
+1:  li      t0, 32
+    bltu    t0, a6, 8f
+2:  add     a4, a4, a6
+    addi    a4, a4, 2
+    sd      a4, 0(a2)
+    li      t0, 33
+    bne     a6, t0, 3f
+    addi    a0, a0, 1
+    addi    a6, a6, -1
+3:  li      a5, 32
+    sub     a5, a5, a6
+    beqz    a5, 5f
+4:  sb      zero, 0(a3)
+    addi    a3, a3, 1
+    addi    a5, a5, -1
+    bnez    a5, 4b
+5:  lbu     t0, 0(a0)
+    sb      t0, 0(a3)
+    addi    a0, a0, 1
+    addi    a3, a3, 1
+    addi    a6, a6, -1
+    bnez    a6, 5b
+    li      a0, 0
+    ret
+8:  sd      zero, 0(a2)
+    li      a0, 0
+    ret
+9:  li      a0, 1
+    ret
+    .option pop
 END_FUNCTION quic_der_int_get
 
 /*
  * quic_der_sig_get(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
  * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0. The length of the SEQUENCE is at most 127.
+ * else 0. The complete SEQUENCE is at most 72 bytes.
  */
 LOCAL_FUNCTION quic_der_sig_get
-    ENTER   0
+    ENTER   112
     mv      s1, a0
-    add     s2, a1, a2
     li      t0, 8
     bltu    a2, t0, 8f
+    li      t0, 72
+    bltu    t0, a2, 8f
     lbu     t1, 0(a1)
     li      t0, 0x30
     bne     t1, t0, 8f
     lbu     t2, 1(a1)
     addi    t3, a2, -2
     bne     t2, t3, 8f
-    addi    a1, a1, 2
-    mv      a0, s1
-    mv      a2, s2
+    sd      a2, FL(sp)
+    li      t0, 2
+    sd      t0, (FL + 8)(sp)
+    li      t0, 8
+    sd      t0, (FL + 16)(sp)
+    li      t0, 32
+    sd      t0, (FL + 24)(sp)
+    /* Stage the legacy input, whose original base can be unaligned. */
+    addi    a0, sp, (FL + 40)
+    mv      t0, a0
+    add     t1, a1, a2
+1:  lbu     t2, 0(a1)
+    sb      t2, 0(t0)
+    addi    a1, a1, 1
+    addi    t0, t0, 1
+    bltu    a1, t1, 1b
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 32)
+    mv      a3, s1
     call    quic_der_int_get
-    beqz    a0, 8f
-    mv      a1, a0
-    addi    a0, s1, 32
-    mv      a2, s2
+    bnez    a0, 8f
+    ld      t0, (FL + 32)(sp)
+    beqz    t0, 8f
+    sd      t0, (FL + 8)(sp)
+    addi    a0, sp, (FL + 40)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 32)
+    addi    a3, s1, 32
     call    quic_der_int_get
-    bne     a0, s2, 8f
+    bnez    a0, 8f
+    ld      t0, (FL + 32)(sp)
+    ld      t1, FL(sp)
+    bne     t0, t1, 8f
     li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   112
 END_FUNCTION quic_der_sig_get
 
 /* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */

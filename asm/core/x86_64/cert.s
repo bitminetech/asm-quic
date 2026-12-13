@@ -352,85 +352,129 @@ END_FUNCTION quic_der_time
 /* ---------------------------------------------------------------- ECDSA signatures in DER */
 
 /*
- * quic_der_int_get(dst, p, end) -> the position after a DER INTEGER at p, its
- * value written as 32 bytes big endian at dst; 0 when it is not a positive
- * INTEGER of at most 32 bytes of value. rbx dst, rbp the value, r12 the end, r13 its length.
+ * quic_der_int_get(input, bounds, next, magnitude) -> status.
+ * Bounds words are input count, start offset, next capacity and magnitude capacity.
+ * A zero next offset reports invalid DER. Validate all fields before publication.
  */
 LOCAL_FUNCTION quic_der_int_get
-    ENTER   COPY_LOCALS
-    mov     %rdi, %rbx
-    mov     %rdx, %rax
-    sub     %rsi, %rax
-    cmp     $2, %rax
-    jb      8f
-    cmpb    $2, (%rsi)
-    jne     8f
-    movzbl  1(%rsi), %ecx
-    lea     2(%rsi), %rbp
-    sub     $2, %rax
-    cmp     %rax, %rcx
+    cmpq    $8, 16(%rsi)
+    jb      9f
+    cmpq    $32, 24(%rsi)
+    jb      9f
+    mov     8(%rsi), %r8
+    mov     (%rsi), %r9
+    cmp     %r9, %r8
     ja      8f
-    test    %rcx, %rcx
-    jz      8f
-    testb   $0x80, (%rbp)
-    jnz     8f
-    lea     (%rbp,%rcx), %r12
-1:  cmp     $32, %rcx
-    jbe     2f
-    cmpb    $0, (%rbp)
+    sub     %r8, %r9
+    cmp     $3, %r9
+    jb      8f
+    add     %r8, %rdi
+    cmpb    $2, (%rdi)
     jne     8f
-    inc     %rbp
-    dec     %rcx
-    jmp     1b
-2:  mov     %rcx, %r13
-    mov     %rbx, %rdi
-    mov     $32, %esi
-    ZERO_BYTES 0, 0, 1
-    mov     $32, %edi
-    sub     %r13, %rdi
-    add     %rbx, %rdi
-    mov     %rbp, %rsi
-    mov     %r13, %rdx
-    COPY_BYTES 0
-    mov     %r12, %rax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS
+    movzbl  1(%rdi), %r10d
+    test    %r10, %r10
+    jz      8f
+    cmp     $33, %r10
+    ja      8f
+    sub     $2, %r9
+    cmp     %r9, %r10
+    ja      8f
+    add     $2, %rdi
+    movzbl  (%rdi), %r11d
+    cmp     $128, %r11
+    jae     8f
+    test    %r11, %r11
+    jnz     1f
+    cmp     $1, %r10
+    je      8f
+    movzbl  1(%rdi), %r11d
+    cmp     $128, %r11
+    jb      8f
+    jmp     2f
+1:  cmp     $32, %r10
+    ja      8f
+2:  lea     2(%r8,%r10), %rax
+    mov     %rax, (%rdx)
+    cmp     $33, %r10
+    jne     3f
+    inc     %rdi
+    dec     %r10
+3:  mov     $32, %r9d
+    sub     %r10, %r9
+    jz      5f
+4:  movb    $0, (%rcx)
+    inc     %rcx
+    dec     %r9
+    jnz     4b
+5:  movzbl  (%rdi), %eax
+    movb    %al, (%rcx)
+    inc     %rdi
+    inc     %rcx
+    dec     %r10
+    jnz     5b
+    xor     %eax, %eax
+    ret
+8:  movq    $0, (%rdx)
+    xor     %eax, %eax
+    ret
+9:  mov     $1, %eax
+    ret
 END_FUNCTION quic_der_int_get
 
 /*
  * quic_der_sig_get(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
  * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0. The length of the SEQUENCE is at most 127.
+ * else 0. The complete SEQUENCE is at most 72 bytes.
  */
 LOCAL_FUNCTION quic_der_sig_get
-    ENTER   0
+    ENTER   112
     mov     %rdi, %rbx
-    lea     (%rsi,%rdx), %rbp
     cmp     $8, %rdx
     jb      8f
+    cmp     $72, %rdx
+    ja      8f
     cmpb    $0x30, (%rsi)
     jne     8f
     movzbl  1(%rsi), %eax
     lea     -2(%rdx), %rcx
     cmp     %rcx, %rax
     jne     8f
-    add     $2, %rsi
-    mov     %rbx, %rdi
-    mov     %rbp, %rdx
+    mov     %rdx, 32(%rsp)
+    movq    $2, 40(%rsp)
+    movq    $8, 48(%rsp)
+    movq    $32, 56(%rsp)
+    /* Stage the legacy input, whose original base can be unaligned. */
+    xor     %eax, %eax
+1:  movzbl  (%rsi,%rax), %ecx
+    movb    %cl, 72(%rsp,%rax)
+    inc     %rax
+    cmp     %rdx, %rax
+    jb      1b
+    lea     72(%rsp), %rdi
+    lea     32(%rsp), %rsi
+    lea     64(%rsp), %rdx
+    mov     %rbx, %rcx
     call    quic_der_int_get
     test    %rax, %rax
+    jnz     8f
+    mov     64(%rsp), %rax
+    test    %rax, %rax
     jz      8f
-    mov     %rax, %rsi
-    lea     32(%rbx), %rdi
-    mov     %rbp, %rdx
+    mov     %rax, 40(%rsp)
+    lea     72(%rsp), %rdi
+    lea     32(%rsp), %rsi
+    lea     64(%rsp), %rdx
+    lea     32(%rbx), %rcx
     call    quic_der_int_get
-    cmp     %rbp, %rax
+    test    %rax, %rax
+    jnz     8f
+    mov     64(%rsp), %rax
+    cmp     32(%rsp), %rax
     jne     8f
     mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+9:  LEAVE   112
 END_FUNCTION quic_der_sig_get
 
 /* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */
