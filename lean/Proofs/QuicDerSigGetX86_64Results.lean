@@ -122,4 +122,78 @@ theorem pushKeepsStackWord (p : Public) (s : Cpu) (link dest : Address)
     (readOtherWord s.mem (p.sp - 80) link (a := 0) (b := 8+i)
       (Or.inl (by omega)) (by decide) (by omega))
 
+structure RegisteredInteger (os : OS) : Prop where
+  entry : integerEntry os.profile = Quic.DerIntGet.linkedEntry os.profile
+  first : address (linkedEntry os.profile) 121 ∈ Quic.DerIntGet.linkedCalls os.profile
+  second : address (linkedEntry os.profile) 163 ∈ Quic.DerIntGet.linkedCalls os.profile
+
+theorem integerFrame {s t : Cpu} (h : Quic.DerIntGet.X86_64.Frame s t) : Frame s t := by
+  refine ⟨?_, h.2⟩
+  intro r kept
+  apply h.1
+  intro clobbered
+  apply kept
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at clobbered ⊢
+  rcases clobbered with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
+
+theorem mappedInteger {os : OS} {l : Load os.profile} {g : Invocation}
+    (h : Loaded os l g) (reg : RegisteredInteger os) {s : Cpu} {site start slot : Nat}
+    (which : site = 121 ∨ site = 163) (offset : slot = 0 ∨ slot = 32)
+    (enough : 64 ≤ (key (os := os) l g.cpu).signatureCapacity)
+    (pc : s.rip = address l.actualEntry site) (live : s.ms = none)
+    (rsp : s.regs.rsp = frameAddress (key (os := os) l g.cpu))
+    (frame : ByteFrame (LocalWrites (key (os := os) l g.cpu) g.extents) g.cpu.mem s.mem)
+    (setup : Prepared (key (os := os) l g.cpu) {s with regs := s.regs.set .rsp (s.regs.rsp - 8)} start slot) :
+    let p := key (os := os) l g.cpu
+    let q := integerPublic p (address p.entry (site+5)) start slot
+    let es := Quic.DerIntGet.X86_64.traceX86 q
+    ∃ u t, Executes l.actualEntry (integerActual l)
+      [⟨address p.entry site, none, some (p.sp - 80, 8)⟩] s u ∧
+      IntegerRun (os := os) l g site es u t ∧ Executes l.actualEntry (integerActual l) es u t ∧
+      t.rip = q.continuation ∧ t.ms = none ∧ t.regs.rsp = frameAddress p ∧ Frame s t ∧
+      IntegerOutput q t.mem ∧ ByteFrame (Quic.DerIntGet.Published q) u.mem t.mem ∧
+      ByteFrame (LocalWrites p g.extents) g.cpu.mem u.mem ∧
+      ByteFrame (LocalWrites p g.extents) g.cpu.mem t.mem ∧
+      (∀ i, i+8 ≤ 72 → i+8 ≤ 32 ∨ 40 ≤ i →
+        t.mem.readSize .q (address (frameAddress p) i) = s.mem.readSize .q (address (frameAddress p) i)) := by
+  let p := key (os := os) l g.cpu
+  have measure : site < imageX86_64.length := by rcases which with rfl | rfl <;> decide
+  have registeredSite : site ∈ integerSites os.profile := by
+    rcases which with rfl | rfl <;> cases os <;> decide
+  obtain ⟨inner, linked⟩ := nestedLoad h.linked registeredSite measure
+    (h.geometry.valid (region p.entry imageX86_64.length) (by simp [p]))
+  have identity : inner.linkedEntry = Quic.DerIntGet.linkedEntry os.profile ∧
+      inner.linkedCall ∈ Quic.DerIntGet.linkedCalls os.profile := by
+    refine ⟨linked.1.trans reg.entry, ?_⟩
+    rw [linked.2.2.1, h.linked.1]
+    exact which.elim (fun a => a.symm ▸ reg.first) (fun a => a.symm ▸ reg.second)
+  let entry := jumpCall s (callReturn inner) inner.actualEntry
+  have wordSite : s.regs.rsp - 8 = p.sp - 80 := by
+    rw [rsp]
+    change p.sp - 72#64 - 8#64 = p.sp - 80#64
+    bv_omega
+  have width : os.profile.callLength = 5 := by cases os <;> rfl
+  have ret : callReturn inner = address p.entry (site+5) := by
+    rw [callReturn, linked.2.2.2.2, width, address_add]
+    rfl
+  obtain ⟨t, call, mapped, steps, atRet, remains, stack, abi, _, _, output, writes, through⟩ :=
+    runPreparedCall h linked identity which offset enough pc live rsp frame setup
+  change Executes l.actualEntry (integerActual l) [⟨s.rip, none, some (s.regs.rsp - 8, 8)⟩] s entry at call
+  have callerABI : Frame s entry := by
+    refine ⟨?_, rfl, rfl, rfl⟩
+    intro r kept
+    cases r <;> simp_all [entry, jumpCall, Regs.get, Regs.set]
+  have effects := through.trans (writes.mono (fun a changed => integerScope h.geometry enough offset changed))
+  have keep i (bound : i+8 ≤ 72) (apart : i+8 ≤ 32 ∨ 40 ≤ i) :
+      t.mem.readSize .q (address (frameAddress p) i) = s.mem.readSize .q (address (frameAddress p) i) :=
+    (calleeKeepsStackWord h.geometry enough offset bound apart writes).trans
+      (pushKeepsStackWord p s _ _ rsp bound)
+  rw [pc, wordSite] at call
+  have entryRet : jumpCall s (address p.entry (site+5)) inner.actualEntry = entry := by
+    rw [← ret]
+  rw [ret, entryRet] at mapped steps writes
+  rw [ret] at output
+  exact ⟨entry, t, call, mapped, steps, atRet.trans ret, remains, stack.trans rsp,
+    callerABI.trans (integerFrame abi), output, writes, through, effects, keep⟩
+
 end Quic.DerSigGet.X86_64
