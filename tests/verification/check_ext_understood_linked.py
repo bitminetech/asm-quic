@@ -11,24 +11,24 @@ import sys
 
 from check_linked_leaf import check_callers, direct_target, require
 
-COMMIT = "f967530b8d69a13bec49aa800aadd2ed3ff64088"
-MANIFEST_SHA = "84973d8ee483812cb74419990419192ba3c465d430ddfcb04ea62f2d397f1076"
-RECEIPT_SHA = "7d43c7eeed3cf4513a415dc709cd0094399f7d1b6b375d75f4ae1a506917a10d"
+COMMIT = "4250719ade72c15b4b3b8d4218e14d74ea63dbff"
+MANIFEST_SHA = "557805edccfec6bdbf05a29d80d4f7b5bb5b028813339f27903d73ba0c9a3bd4"
+RECEIPT_SHA = "b1b7b18b1cf0c4a180429e7c9c6879fa479e5ab0822d15317aacdafd4bdb0167"
 ENTRY = {
-    "linux-arm64": 0x24B1E0,
-    "linux-riscv64": 0x50CF0,
-    "linux-x86_64": 0x23AB20,
-    "macos-arm64": 0x10000BB90,
-    "macos-x86_64": 0x10000BEA0,
-    "windows-arm64": 0x140014E40,
-    "windows-x86_64": 0x140016370,
+    "linux-arm64": 0x24AF20,
+    "linux-riscv64": 0x50720,
+    "linux-x86_64": 0x23A710,
+    "macos-arm64": 0x10000BDD0,
+    "macos-x86_64": 0x10000C090,
+    "windows-arm64": 0x140015080,
+    "windows-x86_64": 0x140016560,
 }
 
-# Count-word store, count pointer, output pointer, then output consumption.
+# Count-word store, OID pointer, count pointer, output pointer, and output consumption.
 ARGUMENTS = {
-    "arm64": (("e13300f9", "e1830191", "e2a30191"), "e93740f9"),
-    "riscv64": (("aef8", "8c18", "b018"), "e672"),
-    "x86_64": (("4889742410", "488d742410", "488d542418"), "48837c241800"),
+    "arm64": (("e13300f9", "e0c30191", "e1830191", "e2a30191"), "e93740f9"),
+    "riscv64": (("aef8", "0801", "8c18", "b018"), "e672"),
+    "x86_64": (("4889742410", "488d7c2420", "488d742410", "488d542418"), "48837c241800"),
 }
 INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+([0-9a-f ]+)\t(.+)$", re.MULTILINE)
 BRANCH = re.compile(r"0x([0-9a-f]+) <quic_ext_understood(?:\+0x[0-9a-f]+)?>")
@@ -72,14 +72,14 @@ def check_profile(root, objdump, profile, manifest, receipt):
             f"{profile} caller sites")
 
     instructions = decoded(objdump, artifact, "quic_ext_understood", arch)
-    image_dir = root / "trusted/quic-ext-understood-images-f967530"
+    image_dir = root / "trusted/quic-ext-understood-images-4250719"
     image_path = image_dir / f"{profile}.bin"
     image = image_path.read_bytes()
     require(image.hex() == receipt["image"] and hashlib.sha256(image).hexdigest() == receipt["image_sha256"],
             f"{profile} image identity")
     subprocess.run(
         [sys.executable, "-B", "-E", str(Path(__file__).with_name("check_linked_leaf.py")),
-         "--manifest", str(root / "trusted/artifacts-f967530/runners.json"),
+         "--manifest", str(root / "trusted/artifacts-4250719/runners.json"),
          "--manifest-sha256", MANIFEST_SHA, "--artifact-root", str(root), "--target", profile,
          "--image", str(image_path), "--image-sha256", receipt["image_sha256"],
          "--symbol", "quic_ext_understood", "--objdump", str(objdump)],
@@ -115,6 +115,9 @@ def check_profile(root, objdump, profile, manifest, receipt):
         require(raw.hex() == call["bytes"], f"{profile} call bytes at {site:#x}")
         call_bits = raw.hex() if arch == "x86_64" else raw[::-1].hex()
         require(direct_target(arch, site, call_bits) == base, f"{profile} call target at {site:#x}")
+        preceding = sorted(address for address in caller if address < site)[-32:]
+        require(len(preceding) == 32 and [row[0] for row in call["argument_setup"]] == preceding,
+                f"{profile} staging receipt predecessor coverage")
         for offset, encoding in call["argument_setup"]:
             require(caller[offset][0].hex() == encoding, f"{profile} caller setup at {offset:#x}")
         tail = call["argument_setup"][-len(setup):]
@@ -135,11 +138,11 @@ def main():
     args = parser.parse_args()
     root = args.evidence_root.resolve()
     objdump = args.objdump.resolve()
-    manifest = pinned_json(root / "trusted/artifacts-f967530/runners.json", MANIFEST_SHA)
+    manifest = pinned_json(root / "trusted/artifacts-4250719/runners.json", MANIFEST_SHA)
     require(manifest["source_commit"] == COMMIT, "unexpected source commit")
     require(hashlib.sha256(objdump.read_bytes()).hexdigest() == manifest["tools"]["llvm-objdump"],
             "unexpected objdump digest")
-    receipt = pinned_json(root / "integration/quic-ext-understood-linked-f967530.json", RECEIPT_SHA)
+    receipt = pinned_json(root / "integration/quic-ext-understood-staging-linked-4250719.json", RECEIPT_SHA)
     require(set(receipt) == set(ENTRY) == set(manifest["artifacts"]), "unexpected profile coverage")
     for profile, evidence in receipt.items():
         check_profile(root, objdump, profile, manifest, evidence)

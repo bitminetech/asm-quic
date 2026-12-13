@@ -1,7 +1,7 @@
 # Formal verification of quic_ext_understood
 
-The core ABI passes pointers to the DER OID content, an aligned little-endian
-u64 byte count, and an aligned little-endian u64 result. The predicate
+The core ABI passes three eight-byte-aligned buffer pointers to the DER OID
+content, a little-endian u64 byte count, and a little-endian u64 result. The predicate
 returns `QUIC_OK` and writes one flag. The flag is 1 exactly for
 2.5.29.{14,15,17,19,35,37}. The scanner handles the libp2p extension itself.
 [Certificate ABI and policy](../reference/certificates.md#function-quic_ext_understood)
@@ -24,35 +24,45 @@ behavior. [Local reference](../../lean/Reference/QuicExtUnderstood.lean)
 
 The proofs use fetched ISA execution and establish return status, result
 word, frame, input preservation, read and write footprints, bounded
-termination and exact public traces. They cover every u64 extent and
-every byte alignment of the OID. When the extent is 3, short-circuit
+termination and exact public traces. They cover all u64 extents with accessible, nonwrapping buffers and
+eight-byte-aligned bases. When the extent is 3, short-circuit
 branches read one to three bytes. The extent and OID bytes are public
 certificate data. x86-64 reads the stack return word. ARM64 and RV64
 return through their link registers. The last RV64 fetch requires two
 padding bytes beyond the function symbol because the aligned return
 fetch uses a four-byte granule.
 
+The sole production caller, `quic_cert_exts`, gets the OID content start
+and end from a successful DER parse bounded by the enclosing Extension.
+It checks their unsigned order and requires a three-byte difference
+before reading the contents. Only three-byte OIDs can match the six-OID
+policy. For that case the caller reads three individual bytes from the
+wire cursor and copies them into an aligned slot in its existing frame.
+Separate aligned frame slots hold the byte count and outcome.
+
 ## Linked artifacts and replay
 
-The source built for the linked runners was
-`f967530b8d69a13bec49aa800aadd2ed3ff64088`. The audit checks artifact
+The linked runners use source commit
+`4250719ade72c15b4b3b8d4218e14d74ea63dbff`. Commit
+`bf88a07d00c85e51115c7e2598919b3b6e605c16` pins the revised entry
+geometry and linked addresses in the candidate-free expected closures. The audit checks artifact
 hashes, executable mappings, overlapping relocations, the exact leaf
 image and branch targets, and the sole caller `quic_cert_exts` on each
-profile. It checks the caller's instructions around the three ABI
-arguments, direct call and continuation. Each sealed model's entry and call addresses
+profile. It checks the 32 instructions preceding the direct call and the
+first instruction after it. Each sealed model's entry and call addresses
 match the linked receipt. The leaf has zero callees and
 does not perform OS calls.
 
 | Artifact relative to the evidence root | SHA-256 |
 | --- | --- |
-| `trusted/artifacts-f967530/runners.json` | `84973d8ee483812cb74419990419192ba3c465d430ddfcb04ea62f2d397f1076` |
-| `integration/quic-ext-understood-linked-f967530.json` | `7d43c7eeed3cf4513a415dc709cd0094399f7d1b6b375d75f4ae1a506917a10d` |
-| `quic-ext-understood-agent/linked-audit.log` | `437cd01bb28a104c1e736c3023806b47661b8ad77d3c0501df657b19b78a5d6c` |
-| `quic-ext-understood-agent/binding-audit.log` | `c682a43ab02b1b170269212c271a6d6f1c675dc9b7d9152e65cec9cc39af5ef9` |
+| `trusted/artifacts-4250719/runners.json` | `557805edccfec6bdbf05a29d80d4f7b5bb5b028813339f27903d73ba0c9a3bd4` |
+| `integration/quic-ext-understood-linked-4250719.json` | `a8703251f5c2a5bcb1c4f11f336e8b5d98f40d66b2adb1c1c7f9bb1013157589` |
+| `integration/quic-ext-understood-staging-linked-4250719.json` | `b1b7b18b1cf0c4a180429e7c9c6879fa479e5ab0822d15317aacdafd4bdb0167` |
+| `quic-ext-understood-aligned-agent/linked-audit.log` | `3eff88e95d82da1feba0eb6c9e53edb6529fb29d6c9bbb859f9d7971113665b2` |
 | `trusted/ext-understood-reference-a8b771f/source.tar` | `1be280f200839b293faf1b642b3602124ef58746051faedd9fd068535e50b268` |
-| `trusted/ext-understood-arm64-4ea2588/source.tar` | `b0c0cd2c436a304c80b3a3036398f1f3868833ac008b2dfa9c56fadd05e98898` |
-| `trusted/ext-understood-x86_64-4ea2588/source.tar` | `9a39c7c1c47c40b267e834107a491615dc4580590eb66e231500e9737f7286d8` |
-| `trusted/ext-understood-riscv64-4ea2588/source.tar` | `a288c1bffa3b2e11b493185b19226902213b5754d1d4439822c618b00f48fda5` |
+| `trusted/ext-understood-aligned-arm64-bf88a07/source.tar` | `eba42b513e3adcb1aa93b384930db8585d110c90ff536797be94dbba6e7ffd03` |
+| `trusted/ext-understood-aligned-x86_64-bf88a07/source.tar` | `ea79a7225f3b3eeb84725f81b1b732de0053d6f14a0897bd71099fa1774efd56` |
+| `trusted/ext-understood-aligned-riscv64-bf88a07/source.tar` | `ee9dcb2d0b86a67cecdb750d8c06cbbb6af94db657b3feb81ee9948227c7d7f6` |
 
 The scoped replay rebuilds each sealed source closure independently,
 checks the expected object hashes after the candidate build and then runs
@@ -68,28 +78,26 @@ for isa in arm64 x86_64 riscv64; do
 done
 ```
 
-| Scoped log under `quic-ext-understood-agent/` | SHA-256 |
+| Scoped log under `quic-ext-understood-aligned-agent/` | SHA-256 |
 | --- | --- |
-| `scoped-arm64.log` | `230acc8be6c7906b4382c1f545330565c8f3b09b02c753a77531d7d4ef27733f` |
-| `scoped-x86_64.log` | `d1a13ab3528d020c55af6589abb50a51f26dd6133a38d9568ecd85fa5b1fb19a` |
-| `scoped-riscv64.log` | `90f0d0b2fb081db059c7ff3f99ec59e8fafe9dfd36223470019f3164b3003073` |
+| `scoped-arm64.log` | `6370aae25585df789f226bbe220db17a192da8f2276a5bf950fc7b66cd74f8fc` |
+| `scoped-x86_64.log` | `8c17b27b3580f0ccd60d205e6db76111dd62a6f0eb45dd4dcdb37d2b805ff528` |
+| `scoped-riscv64.log` | `9310e70e406872adace916cf477fb58621a8003f380c3a96edb5caa98636a4e8` |
 
 ## Runtime vectors
 
-All three Linux profiles and macOS ARM64 passed 16,777,216 three-byte
-values and 17 length cases. The fixture checks status, input
-preservation and output canaries across eight input offsets. macOS
-ARM64 also passed 257 read-only guard-page cases. The Lean reference
-passed 256 suffix values, six wrong-prefix cases and 17 lengths. The
-`fixture_correspondence` theorem equates the reference with the C
-fixture's numeric oracle for every three-byte value.
+The aligned fixture passes all 16,777,216 three-byte values and 17
+length cases using the exact leaf bytes from each of the seven linked
+profiles. It checks status, input preservation and output canaries. On
+macOS the fixture also includes read-only guard-page cases using an
+aligned staging address. The Lean reference passes 256 suffix values,
+six wrong-prefix cases and 17 lengths. The `fixture_correspondence`
+theorem equates the reference with the C fixture's numeric oracle for
+every three-byte value.
 [C fixture](../../tests/runner/ext_understood_vectors.c)
 [Lean vectors](../../tests/runner/lean/QuicExtUnderstoodVectors.lean)
 [Oracle correspondence](../../lean/Proofs/QuicExtUnderstoodReference.lean)
 
-| Focused log under `quic-ext-understood-agent/focused-f967530/` | SHA-256 |
-| --- | --- |
-| `linux-arm64.log` | `b75c9876632ab04efae5667b46c958c797e368b41232e91785145a53d2b749ea` |
-| `linux-riscv64.log` | `71f93e2a10a24b90a1ed6eb4fc8eb8c3f7858eee69b3e655ae51ab0458e8c455` |
-| `linux-x86_64.log` | `5b2b578c11691537a46c6d70347ef5e73ddfada90e3f44ff9e3571b648d5a47a` |
-| `macos-arm64.log` | `cf3f5567b0ad3920e93de52d4a891928273459c7602950ec52439fca3da324d0` |
+The focused result is recorded at
+`integration/focused-images-4250719/quic_ext_understood.log`
+(SHA-256 `5b2511c47650fa62438229d53c951899bc5c752dd15237a14b389aa047fffa8d`).
