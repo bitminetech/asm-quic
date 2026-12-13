@@ -127,4 +127,145 @@ theorem accepted_agrees {bytes r s : List UInt8} (h : read bytes = ⟨true, some
             partTake, sizeS, ← valueR, ← valueS, rp, ru', sp, su', recon]
     · simp at h
 
+private theorem fitScalar {bytes : List UInt8}
+    (positive : 0 < ofBE bytes) (width : ofBE bytes < 2 ^ 256) :
+    ∃ (b : UInt8) (tail : List UInt8), b ≠ 0 ∧ tail.length < 32 ∧
+      ofBE (List.replicate (31 - tail.length) 0 ++ b :: tail) = ofBE bytes := by
+  induction bytes with
+  | nil => cases positive
+  | cons b tail ih =>
+    by_cases z : b = 0
+    · subst b
+      have e : ofBE (0 :: tail) = ofBE tail := ofBE_zeros 1 tail
+      rw [e] at positive width ⊢
+      exact ih positive width
+    · refine ⟨b, tail, z, ?_, ofBE_zeros _ _⟩
+      have hn : 1 ≤ b.toNat := by
+        exact Nat.pos_of_ne_zero (fun h => z (UInt8.toNat.inj h))
+      have lead := Nat.mul_le_mul_left (256 ^ tail.length) hn
+      rw [ofBE_eq_foldl, List.foldl_cons, EthLib.Base.ByteOrder.foldl_ofBE] at width
+      simp only [Nat.mul_zero, Nat.zero_add, Nat.mul_one] at lead width
+      apply Classical.byContradiction
+      intro h
+      have bound : 256 ^ 32 ≤ 256 ^ tail.length :=
+        Nat.pow_le_pow_right (by decide) (Nat.le_of_not_gt h)
+      change 256 ^ tail.length * b.toNat + ofBE tail < 256 ^ 32 at width
+      omega
+
+private theorem parse_kept (b : UInt8) (tail more : List UInt8)
+    (nonzero : b ≠ 0) (width : tail.length < 32) :
+    let encoding := Quic.DerIntPut.encodeKept b tail
+    let magnitude := List.replicate (31 - tail.length) 0 ++ b :: tail
+    Quic.DerIntGet.parse (encoding ++ more) = some (encoding.length, magnitude) := by
+  let contents := if 128 ≤ b.toNat then 0 :: b :: tail else b :: tail
+  let n := contents.length
+  have hn : n < 256 := by
+    dsimp [n, contents]
+    split <;> simp only [List.length_cons] <;> omega
+  have len : (UInt8.ofNat n).toNat = n := by
+    simp [UInt8.toNat_ofNat', Nat.mod_eq_of_lt hn]
+  have take : (contents ++ more).take n = contents := List.take_left
+  have enough : ¬(contents ++ more).length < n := by
+    change ¬(contents ++ more).length < contents.length
+    simp
+  change Quic.DerIntGet.parse (2 :: UInt8.ofNat n :: (contents ++ more)) =
+    some (n + 2, _)
+  unfold Quic.DerIntGet.parse
+  simp only [len, take]
+  by_cases wide : 128 ≤ b.toNat
+  · have hc : contents = 0 :: b :: tail := if_pos wide
+    have hlen : n = tail.length + 2 := by simp [n, hc]
+    have okWidth : ¬33 < n := by omega
+    have noSmall : ¬b.toNat < 128 := by omega
+    have padding : 33 - n = 31 - tail.length := by omega
+    simp [hc, okWidth, noSmall, padding]
+    omega
+  · have hc : contents = b :: tail := if_neg wide
+    have hlen : n = tail.length + 1 := by simp [n, hc]
+    have okWidth : ¬33 < n := by omega
+    have okWidth' : ¬32 < n := by omega
+    have padding : 32 - n = 31 - tail.length := by omega
+    simp [hc, okWidth, okWidth', wide, nonzero, padding]
+    omega
+
+private theorem canonicalPair (r s : UInt8) (rs ss : List UInt8)
+    (rnz : r ≠ 0) (snz : s ≠ 0) (rwidth : rs.length < 32) (swidth : ss.length < 32) :
+    let rm := List.replicate (31 - rs.length) 0 ++ r :: rs
+    let sm := List.replicate (31 - ss.length) 0 ++ s :: ss
+    read (encodeEcdsaSignature (ofBE rm) (ofBE sm)).data.toList = ⟨true, some rm, some sm⟩ := by
+  dsimp only
+  let rm := List.replicate (31 - rs.length) 0 ++ r :: rs
+  let sm := List.replicate (31 - ss.length) 0 ++ s :: ss
+  have rmLen : rm.length = 32 := by simp [rm]; omega
+  have smLen : sm.length = 32 := by simp [sm]; omega
+  let rEnc := Quic.DerIntPut.encodeKept r rs
+  let sEnc := Quic.DerIntPut.encodeKept s ss
+  have er : EthLib.Serialization.Der.ecdsaInteger (ofBE rm) = rEnc :=
+    Quic.DerIntPut.reference_eq_kept _ _ _ rmLen (.inl rnz)
+  have es : EthLib.Serialization.Der.ecdsaInteger (ofBE sm) = sEnc :=
+    Quic.DerIntPut.reference_eq_kept _ _ _ smLen (.inl snz)
+  have bounds (b : UInt8) (tail : List UInt8) (w : tail.length < 32) :
+      3 ≤ (Quic.DerIntPut.encodeKept b tail).length ∧
+        (Quic.DerIntPut.encodeKept b tail).length ≤ 35 := by
+    unfold Quic.DerIntPut.encodeKept
+    simp only [List.length_append, List.length_cons, List.length_nil]
+    split <;> simp only [List.length_cons] <;> omega
+  have hr : 3 ≤ rEnc.length ∧ rEnc.length ≤ 35 := bounds r rs rwidth
+  have hs : 3 ≤ sEnc.length ∧ sEnc.length ≤ 35 := bounds s ss swidth
+  let n := (rEnc ++ sEnc).length
+  have lengthEq : (UInt8.ofNat n).toNat = (rEnc ++ sEnc).length := by
+    have bound : n < 256 := by simp [n]; omega
+    simp only [UInt8.toNat_ofNat', Nat.mod_eq_of_lt bound]
+    rfl
+  have inside : 8 ≤ (48 :: UInt8.ofNat n :: (rEnc ++ sEnc)).length ∧
+      (48 :: UInt8.ofNat n :: (rEnc ++ sEnc)).length ≤ 72 := by
+    simp only [List.length_append, List.length_cons]
+    omega
+  have rp : Quic.DerIntGet.parse (rEnc ++ sEnc) = some (rEnc.length, rm) :=
+    parse_kept r rs sEnc rnz rwidth
+  have sp : Quic.DerIntGet.parse sEnc = some (sEnc.length, sm) := by
+    simpa using parse_kept s ss [] snz swidth
+  change read (encodeEcdsaSignature (ofBE rm) (ofBE sm)).data.toList = _
+  rw [encodeEcdsaSignature, er, es]
+  change read (48 :: UInt8.ofNat n :: (rEnc ++ sEnc)) = ⟨true, some rm, some sm⟩
+  unfold read
+  simp only [lengthEq, inside.1, inside.2, true_and, if_true, rp, List.drop_left, sp, beq_self_eq_true]
+
+private theorem decodeCanonical {bytes : List UInt8} {r s : Nat}
+    (h : ethlibDecode bytes = some (r, s)) :
+    ∃ rs ss : List UInt8, r = ofBE rs ∧ s = ofBE ss ∧ 0 < r ∧ r < 2 ^ 256 ∧
+      0 < s ∧ s < 2 ^ 256 ∧ encodeEcdsaSignature r s = ⟨bytes.toArray⟩ := by
+  unfold ethlibDecode decodeEcdsaScalars at h
+  generalize hh : (ByteArray.mk bytes.toArray).data.toList = encoded at h
+  split at h
+  next =>
+    split at h
+    · contradiction
+    split at h
+    next =>
+      split at h
+      · contradiction
+      dsimp only at h
+      split at h
+      next good =>
+        simp only [Option.some.injEq, Prod.mk.injEq] at h
+        rcases h with ⟨rfl, rfl⟩
+        exact ⟨_, _, rfl, rfl, good⟩
+      · contradiction
+    · contradiction
+  · contradiction
+
+theorem ethlib_accepted {bytes : List UInt8} {r s : Nat}
+    (h : ethlibDecode bytes = some (r, s)) :
+    ∃ rBytes sBytes : List UInt8,
+      read bytes = ⟨true, some rBytes, some sBytes⟩ ∧
+      ofBE rBytes = r ∧ ofBE sBytes = s := by
+  obtain ⟨rs, ss, rv, sv, rp, rw, sp, sw, encoding⟩ := decodeCanonical h
+  obtain ⟨rHead, rTail, hr, wr, vr⟩ := fitScalar (rv ▸ rp) (rv ▸ rw)
+  obtain ⟨sHead, sTail, hs, ws, vs⟩ := fitScalar (sv ▸ sp) (sv ▸ sw)
+  have accepted := canonicalPair rHead sHead rTail sTail hr hs wr ws
+  dsimp only at accepted
+  rw [vr, vs, ← rv, ← sv, encoding] at accepted
+  exact ⟨_, _, accepted, vr.trans rv.symm, vs.trans sv.symm⟩
+
 end Quic.DerSigGet
