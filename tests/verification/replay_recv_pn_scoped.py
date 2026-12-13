@@ -48,7 +48,7 @@ def main():
     libraries = trusted / isa_pin / "oleans"
     oleans = out / "oleans"
     oleans.mkdir()
-    env = dict(os.environ, LEAN_PATH=f"{oleans}:{libraries}")
+    env = dict(os.environ, LEAN_PATH=f"{oleans}:{libraries}", PATH=f"{lean.parent}:{os.environ.get('PATH', '')}")
 
     def run(*command, timeout=240):
         return subprocess.run(command, cwd=out, env=env, timeout=timeout, check=True)
