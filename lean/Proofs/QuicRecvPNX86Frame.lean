@@ -89,7 +89,7 @@ def afterPush {os : OS} (l : Load os.profile) (s : Cpu) (n : Nat) : Cpu :=
     mem := spillMemory s n
     rip := addr l.actualEntry receiverEncodings[n]!.1}
 
-private theorem spillLocation (s : Cpu) {n : Nat} (limit : n ≤ 12) :
+theorem spillLocation (s : Cpu) {n : Nat} (limit : n ≤ 12) :
     spill s n = addr (frame s) (96 - 8*n) := by
   unfold spill frame addr
   have h : (BitVec.ofNat 64 (96 - 8*n)) + BitVec.ofNat 64 (8*n) = 96 := by

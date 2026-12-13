@@ -78,4 +78,47 @@ theorem frameWordsApart {os : OS} {l : Load os.profile} {g : Guest}
   rw [addrValue _ _ (by omega), addrValue _ _ (by omega)] at n
   omega
 
+theorem spillRead {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
+    {n j : Nat} (bound : n ≤ 6) (read : j < n) :
+    (spillMemory g.machine n).readSize .q (spill g.machine (j+1)) = g.machine.regs.get (savedReg j) := by
+  induction n with
+  | zero => omega
+  | succ n ih =>
+    change ((spillMemory g.machine n).writeSize .q (spill g.machine (n+1)) _).readSize .q
+      (spill g.machine (j+1)) = _
+    by_cases same : j = n
+    · subst j
+      exact wordOn _ _ _
+    · have first := spillLocation g.machine (n := j+1) (by omega)
+      have last := spillLocation g.machine (n := n+1) (by omega)
+      rw [first, last, wordOutside _ _ _ _ (frameWordsApart loaded (by omega) (by omega) (by omega))]
+      rw [← first]
+      exact ih (by omega) (by omega)
+
+def SavedWords (g : Guest) (memory : Mem) : Prop :=
+  memory.readSize .q (addr (frame g.machine) 40) = g.layout.seen.base ∧
+  ∀ j < 6, memory.readSize .q (spill g.machine (j+1)) = g.machine.regs.get (savedReg j)
+
+theorem savedAfterStore {os : OS} {l : Load os.profile} {g : Guest}
+    (loaded : Loaded os l g) {m : Mem} (saved : SavedWords g m) {off : Nat} (bound : off + 8 ≤ 40)
+    (v : Word) : SavedWords g (m.writeSize .q (addr (frame g.machine) off) v) := by
+  refine ⟨?_, ?_⟩
+  · rw [wordOutside _ _ _ _ (frameWordsApart loaded (by decide) (by omega) (by omega))]
+    exact saved.1
+  · intro j hj
+    have location := spillLocation g.machine (n := j+1) (by omega)
+    rw [location, wordOutside _ _ _ _ (frameWordsApart loaded (by omega) (by omega) (by omega)), ← location]
+    exact saved.2 j hj
+
+theorem savedAtEntry {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g) :
+    SavedWords g (localPointers g) := by
+  unfold localPointers
+  simp only [address_add]
+  apply savedAfterStore loaded (off := 8) _ (by decide)
+  refine ⟨wordOn _ _ _, ?_⟩
+  intro j hj
+  have location := spillLocation g.machine (n := j+1) (by omega)
+  rw [location, wordOutside _ _ _ _ (frameWordsApart loaded (by omega) (by decide) (by omega)), ← location]
+  exact spillRead loaded (by decide) hj
+
 end Quic.RecvPN.X86_64

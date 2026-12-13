@@ -56,7 +56,7 @@ theorem advanceCursor {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     one loaded ⟨48, by decide⟩ (frameImage loaded aBounded) live apc (by
       rw [show row ⟨48, by decide⟩ = ⟨.jmp (.rel (-113)), 2⟩ from rfl,
         jumpAt a _ _ (show a.ms = none from live) (jump.symm ▸ receiverCanonical loaded (off := 63) (by decide)), jump])
-  refine ⟨_, u, f0.append f1, rfl, ⟨live, rfl, aBounded, stack, space, packet, ?_, ?_, ?_⟩⟩
+  refine ⟨_, u, f0.append f1, rfl, ⟨live, rfl, aBounded, savedAfterStore loaded (memory.symm ▸ head.saved) (by decide) _, stack, space, packet, ?_, ?_, ?_⟩⟩
   · change (t.mem.writeSize .q p _).readSize .q (addr (frame g.machine) 8) = _
     rw [wordOutside _ _ _ _ (frameWordsApart loaded (by decide) (by decide) (by decide)), memory]
     exact head.slotBase
@@ -82,6 +82,7 @@ structure ScanExit {os : OS} (l : Load os.profile) (g : Guest) (route : Nat × N
   pc : t.rip = addr l.actualEntry route.2
   live : t.ms = none
   bounded : FrameOnly g.machine t.mem
+  saved : SavedWords g t.mem
   stack : t.regs.rsp = bodyStack g
   space : t.regs.r12 = g.layout.space.base
   packet : t.regs.r13 = machinePacket g
@@ -102,7 +103,7 @@ theorem walk {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g
   | zero =>
     obtain ⟨es, run, len⟩ := scanIndex loaded head (by omega)
     have done : (machineCount g).toNat ≤ i := by omega
-    refine ⟨es, _, run, by omega, ⟨?_, head.live, head.bounded, head.stack,
+    refine ⟨es, _, run, by omega, ⟨?_, head.live, head.bounded, head.saved, head.stack,
       head.space, head.packet, rfl, head.index, head.count, head.slotBase, ?_⟩⟩
     · simp [select, nextBlock, done]
     · intro h
@@ -131,7 +132,7 @@ theorem walk {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g
         omega
       · simpa only [select, if_pos again] using result
     · simp only [select, if_neg again]
-      refine ⟨_, t, run, ?_, ⟨pc, tl, tm.symm ▸ head.bounded, ts, tb, tp,
+      refine ⟨_, t, run, ?_, ⟨pc, tl, tm.symm ▸ head.bounded, tm.symm ▸ head.saved, ts, tb, tp,
         same.idx.trans cursor, tm.symm ▸ head.index, tm.symm ▸ head.count,
         tm.symm ▸ head.slotBase, fun _ => ⟨same.range.trans range, same.low.trans low, same.high.trans high⟩⟩⟩
       simp only [List.length_append, guardLen, readLen]

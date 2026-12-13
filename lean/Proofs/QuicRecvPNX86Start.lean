@@ -54,6 +54,7 @@ structure ScanHead {os : OS} (l : Load os.profile) (g : Guest) (i : Nat) (q : Cp
   live : q.ms = none
   pc : q.rip = addr l.actualEntry 63
   bounded : FrameOnly g.machine q.mem
+  saved : SavedWords g q.mem
   stack : q.regs.rsp = bodyStack g
   space : q.regs.r12 = g.layout.space.base
   packet : q.regs.r13 = machinePacket g
@@ -143,7 +144,15 @@ theorem startScan {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded o
     rw [wordOutside _ _ _ _ (frameWordsApart loaded (a := 16) (b := 24) (by decide) (by decide) (by decide))]
     exact wordOn _ _ _
   have cursor : b.mem.readSize .q (addr (bodyStack g) 16) = 0#64 := wordOn _ _ _
+  have aSaved : SavedWords g a.mem := by
+    change SavedWords g (q.mem.writeSize .q (addr (bodyStack g) 8) _)
+    rw [bodyStack, address_add]
+    exact savedAfterStore loaded (memory.symm ▸ savedAtEntry loaded) (by decide) _
+  have bSaved : SavedWords g b.mem := by
+    change SavedWords g (a.mem.writeSize .q (addr (bodyStack g) 16) _)
+    rw [bodyStack, address_add]
+    exact savedAfterStore loaded aSaved (by decide) _
   exact ⟨_, b, (check.append stepA).append stepB, by simp [size],
-    ⟨live, bPC, bFrame, rsp, space, packet, slots, countWord, cursor⟩⟩
+    ⟨live, bPC, bFrame, bSaved, rsp, space, packet, slots, countWord, cursor⟩⟩
 
 end Quic.RecvPN.X86_64
