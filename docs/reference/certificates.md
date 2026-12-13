@@ -18,7 +18,7 @@ The libp2p TLS certificate and DER.
 - [`quic_der_int_put`](#function-quic_der_int_put): writes a DER INTEGER.
 - [`quic_der_sig_put`](#function-quic_der_sig_put): writes a DER ECDSA signature.
 - [`quic_low_s`](#function-quic_low_s): normalises a secp256k1 signature.
-- [`quic_cert_alg`](#function-quic_cert_alg): reads a signature AlgorithmIdentifier.
+- [`quic_cert_alg`](#function-quic_cert_alg): classifies a certificate signature AlgorithmIdentifier.
 - [`quic_cert_spki`](#function-quic_cert_spki): reads the SubjectPublicKeyInfo of a certificate.
 - [`quic_cert_exts`](#function-quic_cert_exts): reads the extensions of a certificate.
 - [`quic_ext_understood`](#function-quic_ext_understood): tells whether a critical extension may be present.
@@ -768,40 +768,50 @@ The [Lean reference](../../lean/Reference/QuicLowS.lean) applies the pinned ETHL
 
 ## Function `quic_cert_alg`
 
-Reads a signature AlgorithmIdentifier.
+Classifies the DER content of a certificate signature AlgorithmIdentifier.
 
 ### Signature
 
 ```
-quic_cert_alg(p, end) -> kind
+quic_cert_alg(content, extent, kind) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the AlgorithmIdentifier content |
-| `end` | input | its end |
+| `content` | input | pointer to AlgorithmIdentifier content bytes |
+| `extent` | input | pointer to the little-endian unsigned 64-bit content length |
+| `kind` | output | pointer to one little-endian unsigned 64-bit result |
+
+### Caller must
+
+- Supply 8-byte-aligned bases for all three buffers and a readable content span of the declared length.
+- Supply a writable 8-byte result buffer disjoint from the inputs, active stack slot, and code including the return site.
+- Pass the content bytes inside the enclosing SEQUENCE. The certificate parser checks the enclosing DER structure. Its immediate caller stages recognized lengths into an aligned stack buffer.
 
 ### Function does
 
-- Returns `QUIC_CERT_P256` for ecdsa-with-SHA256 with no parameters, `QUIC_CERT_ED25519` for Ed25519, else 0.
+- Stores `QUIC_CERT_P256` (1) for exact ecdsa-with-SHA256 content, `QUIC_CERT_ED25519` (2) for exact Ed25519 content, and zero otherwise.
+- Requires absent parameters for both recognized algorithms. Rejects malformed, truncated, overlong, and unsupported identifiers.
+- Returns unsigned 64-bit status zero. The caller uses the stored kind to decide whether the identifier is supported.
 
 ### Function never
 
-- Makes an OS call.
+- Reads past the declared content length, changes either input, or calls another function or the OS.
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- Own stack footprint is 8 bytes including the return address on x86-64. ARM64 and RV64 use link registers and no stack space.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_cert_alg`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the context of the check in x24, r13, s6.
-- Argument order: `p`, `end`.
+- L0, local symbol, core ABI for each ISA under ARCHITECTURE.md §6.
+- The three integer argument registers carry buffer pointers. The integer return register carries status.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/QuicCertAlg.lean) uses the pinned [ETHLIB AlgorithmIdentifier parser and ECDSA OID](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean) and the Ed25519 OID from [RFC 8410 §6](https://www.rfc-editor.org/rfc/rfc8410#section-6). The [formal verification record](../formal/quic-cert-alg.md) describes the scope and replay procedure.
 
 ## Function `quic_cert_spki`
 
