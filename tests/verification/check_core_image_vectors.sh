@@ -42,6 +42,8 @@ case "$symbol" in
   quic_der_digits) tag=9f27bd8; cases=75584 ;;
   quic_der_next) tag=df7a7b7; cases=66016 ;;
   quic_der_take) tag=a1b8ce4; cases=67456 ;;
+  quic_drop_space_records) tag=9a50a21; cases=7464; callee=quic-record-at-images-9a50a21,quic-space-images-9a50a21,quic-ring-tidy-images-9a50a21
+    receipt=a184bf138fa2e1f9642cc4ac6f4db70c91f811a32a37cfc4dfab22c6f0448f1c ;;
   quic_tls_append) tag=990577e; cases=29862 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
