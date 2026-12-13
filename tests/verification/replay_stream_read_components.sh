@@ -57,6 +57,12 @@ for part in Reference Geometry Traversal ARM64Fetch ARM64Steps ARM64Memory ARM64
   cp "$repo/lean/$module.lean" "lean/$module.lean"
   build "$module"
 done
+for module in Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM \
+    Proofs/QuicStreamReadRVFetch Proofs/QuicStreamReadRVSteps Proofs/QuicStreamReadRVMemory; do
+  test ! -e "lean/$module.lean"
+  cp "$repo/lean/$module.lean" "lean/$module.lean"
+  build "$module"
+done
 sha256sum -c expected-oleans.sha256 >/dev/null
 
 timeout 180 lean -M 6000 "$repo/tests/verification/QuicStreamReadReferenceVectors.lean"
@@ -71,7 +77,7 @@ python3 "$repo/tests/verification/check_stream_read_linked.py" "$audit" linked-s
 
 for module in Proofs.QuicStreamReadARM64Equal Proofs.QuicStreamReadTraversal \
     Proofs.QuicStreamReadX86Setup Proofs.QuicStreamReadX86Return \
-    Proofs.QuicStreamReadX86Equal; do
+    Proofs.QuicStreamReadX86Equal Proofs.QuicStreamReadRVMemory; do
   timeout 180 leanchecker --fresh "$module"
 done
 
