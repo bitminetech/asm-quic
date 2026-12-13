@@ -784,6 +784,10 @@ quic_cert_alg(content, extent, kind) -> status
 | `extent` | input | pointer to the little-endian unsigned 64-bit content length |
 | `kind` | output | pointer to one little-endian unsigned 64-bit result |
 
+### Returns
+
+- Status is the unsigned 64-bit value zero for a completed classification. The caller determines support from the stored kind.
+
 ### Caller must
 
 - Supply 8-byte-aligned bases for all three buffers and a readable content span of the declared length.
@@ -794,24 +798,33 @@ quic_cert_alg(content, extent, kind) -> status
 
 - Stores `QUIC_CERT_P256` (1) for exact ecdsa-with-SHA256 content, `QUIC_CERT_ED25519` (2) for exact Ed25519 content, and zero otherwise.
 - Requires absent parameters for both recognized algorithms. Rejects malformed, truncated, overlong, and unsupported identifiers.
-- Returns unsigned 64-bit status zero. The caller uses the stored kind to decide whether the identifier is supported.
 
 ### Function never
 
 - Reads past the declared content length, changes either input, or calls another function or the OS.
 
+### Effects
+
+- Writes one 8-byte result to `kind` for every classification.
+
 ### Limits
 
 - Own stack footprint is 8 bytes including the return address on x86-64. ARM64 and RV64 use link registers and no stack space.
+- Executes at most 20 instructions on x86-64, 24 on ARM64, and 23 on RV64.
 
 ### ABI
 
 - L0, local symbol, core ABI for each ISA under ARCHITECTURE.md §6.
-- The three integer argument registers carry buffer pointers. The integer return register carries status.
+- The argument registers carry `content`, `extent`, and `kind` in that order. The integer return register carries status.
 
 ### Reference
 
-The [Lean reference](../../lean/Reference/QuicCertAlg.lean) uses the pinned [ETHLIB AlgorithmIdentifier parser and ECDSA OID](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean) and the Ed25519 OID from [RFC 8410 §6](https://www.rfc-editor.org/rfc/rfc8410#section-6). The [formal verification record](../formal/quic-cert-alg.md) describes the scope and replay procedure.
+The [Lean reference](../../lean/Reference/QuicCertAlg.lean) uses the pinned [ETHLIB AlgorithmIdentifier parser and ECDSA OID](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean) and the Ed25519 OID from [RFC 8410 §6](https://www.rfc-editor.org/rfc/rfc8410#section-6).
+
+### Proofs
+
+- `equal` covers the exact result, bounded execution, memory safety, ABI preservation, and the public trace at the linked L0 entry. Expected statements for [x86-64 Linux, macOS, and Windows](../../lean/Expected/QuicCertAlgX86_64Baseline.lean), [ARM64 Linux, macOS, and Windows](../../lean/Expected/QuicCertAlgARM64Baseline.lean), and [RV64 Linux](../../lean/Expected/QuicCertAlgRISCV64Baseline.lean).
+- The [formal verification record](../formal/quic-cert-alg.md) describes the scope and replay procedure.
 
 ## Function `quic_cert_spki`
 
