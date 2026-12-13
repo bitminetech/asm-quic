@@ -58,6 +58,20 @@ def run : IO Unit := do
   let maxWord := 18446744073709551615
   check (reference maxWord 2 pad [1,2] == (1, maxWord, pad)) "existing count overflow guard"
   check (reference 2 maxWord pad [] == (1, 2, pad)) "incoming count overflow guard"
+  let initial := (List.range capacity).map fun i => UInt8.ofNat (17*i+53+i/128)
+  let window := (List.range (capacity + 32)).map fun i => UInt8.ofNat (103*i+97+i/8)
+  let initialBytes := initial.toArray
+  let windowBytes := window.toArray
+  for offset in [8:16] do
+    let payload := window.drop offset
+    for (used, count) in [(capacity-1,1), (capacity-1,2), (0,capacity), (capacity,0)] do
+      let room := used ≤ capacity && count ≤ capacity - used
+      let expected := (List.range capacity).map fun i =>
+        if room && used ≤ i && i - used < count then windowBytes[offset + i - used]! else initialBytes[i]!
+      let status := if room then 0 else 1
+      let finalCount := if room then used + count else used
+      check (reference used count initial (payload.take count) == (status, finalCount, expected))
+        "aligned window offset and transcript capacity"
   let .ok original := Transcript.append {} clientHello
     | throw (IO.userError "ClientHello does not decode")
   let .ok result := original.append retry

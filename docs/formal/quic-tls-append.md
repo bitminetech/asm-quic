@@ -1,121 +1,50 @@
 # quic_tls_append verification
 
-The [TLS append contract](../reference/tls.md#function-quic_tls_append)
-describes the bounded transcript operation used by `quic_append_in` and
-`quic_crypto_out`. The helper takes the transcript, message and address of
-its little-endian length word in the core ABI argument registers and returns
-status 0 or 1. It checks the old count against 7,440 and the requested count
-against the difference before computing the new count. It copies the
-requested bytes and then publishes the length. Rejection preserves the
-transcript and every other memory byte.
+The [TLS append contract](../reference/tls.md#function-quic_tls_append) describes the bounded transcript operation used by `quic_crypto_out` and `quic_append_in`. The three core ABI arguments are the transcript, the aligned source base and the aligned 16-byte descriptor. The descriptor gives a little-endian byte count and an offset relative to the source base. The caller establishes the full readable extent independently of these two words. The callee forms the cursor, checks the old count against 7,440 and the requested count against the remaining room, then copies the message and publishes the new length. Rejection preserves every memory byte.
 
-The [reference](../../lean/Reference/QuicTlsAppend.lean) and
-[bridge](../../lean/Proofs/QuicTlsAppendReference.lean) cover ordinary
-`EthLib.Transcript.append` and appending after a caller-installed
-HelloRetryRequest `message_hash` prefix. The caller validates handshake
-framing, ordering and retry before invoking the helper. The caller
-supplies the accessible span, separation, alignment and stable ownership.
-The isolated function proof assumes the caller provides these conditions.
-Both direct callers inspect status and map shortage to the TLS internal
-alert. Neither caller's complete handshake state machine is part of the
-`equal` claim.
+The [Lean reference](../../lean/Reference/QuicTlsAppend.lean) and [bridge](../../lean/Proofs/QuicTlsAppendReference.lean) cover ordinary `EthLib.Transcript.append` and append after a caller-installed HelloRetryRequest `message_hash` prefix. The caller validates handshake framing, order and retry state before invoking the helper. The call borrows stable readable memory and requires exclusive ownership of the entire transcript.
+
+The outbound call uses a zero cursor offset. Its callers use the aligned TLS construction buffer or the aligned CertificateRequest constant. The six inbound calls use the aligned window containing the current handshake message of an independently bounded CRYPTO receive block. Rounding the validated cursor down to a multiple of eight stays within that aligned allocation. The descriptor carries the exact offset to the original four-byte header and the validated header-inclusive count. The wrapper tail jumps with the existing continuation, and both dispatch paths translate shortage to the TLS internal alert.
 
 ## Statements and assumptions
 
-- [ARM64](../../lean/Proofs/QuicTlsAppendARM64Equal.lean) and
-  [x86-64](../../lean/Proofs/QuicTlsAppendX86_64Equal.lean) each provide
-  `linux_equal`, `macos_equal` and `windows_equal`.
-  [RV64](../../lean/Proofs/QuicTlsAppendRISCV64Equal.lean) provides
-  `linux_equal`. Each proves the [shared baseline](../../lean/Proofs/Baseline.lean)
-  with the independently sealed target model.
-- Each theorem covers first-return execution from live instruction bytes,
-  the exact updated transcript, the rollback and register frame, memory
-  bounds, admitted concurrent borrows, the public trace and the absence of
-  external effects. The leaf has no callees. The bound is 14 instructions
-  plus four per byte on ARM64 or six per byte on x86-64 and RV64.
-- The stack footprint consists of the 8-byte x86-64 return address.
-  The proof assumes the common core calling convention and a mapped,
-  executable return address. RV64 fetches and reads use the current
-  guest RAM. The invocation's ordinary RAM grants require agreement on
-  protected physical memory and every nonscratch register. The environment
-  supplies the virtual-to-physical mapping, mapped permissions and
-  exclusion of output aliases.
-- Public controls are the entry and return addresses, argument addresses,
-  stack address, usable extent and the two count words. Payload bytes are
-  secret and the architectural access trace contains only instruction and
-  access addresses and widths. The permitted disclosure is the copied
-  payload to the owned transcript and the success or shortage result. The
-  caller controls preparation, invocation and use of the result. The
-  timing claim uses the baseline's ordinary instruction model.
+- [ARM64](../../lean/Proofs/QuicTlsAppendARM64Aligned.lean) and [x86-64](../../lean/Proofs/QuicTlsAppendX86_64Aligned.lean) provide `linux_aligned_equal`, `macos_aligned_equal` and `windows_aligned_equal`. [RV64](../../lean/Proofs/QuicTlsAppendRISCV64Aligned.lean) provides `linux_aligned_equal`. They prove the [shared baseline](../../lean/Proofs/Baseline.lean) for the independently sealed models.
+- The proofs cover fetched execution to first return, transcript contents, rollback, the register frame, memory bounds, borrows, the public trace and absence of external effects. The verified fetched prefix combines base and offset before the unchanged copy body. The bounds are 16 plus four instructions per byte on ARM64, 15 plus six per byte on x86-64, and 16 plus six per byte on RV64.
+- The stack footprint is an eight-byte return address on x86-64. The models assume the common core calling convention and a mapped executable continuation. In RV64, instruction fetches and reads use the current guest RAM. Grants are anchored to the invocation's mapped memory, protected physical footprint and nonscratch controls. The platform supplies the mappings, permissions and exclusion of output aliases.
+- Public controls include entry and return addresses, the argument and stack addresses, the caller's extent, the cursor offset and both count words. Message bytes and existing transcript bytes stay secret. Observations record instruction and data addresses and widths. The authorized disclosure is the copied payload to the owned transcript and the status. The timing model uses the baseline's ordinary instruction cost.
 
 ## Sealed inputs and replay
 
 | Artifact | SHA-256 |
 |---|---|
 | Independent reference `trusted/tls-append-reference-72fa4b7/source.tar` | `c78791a8f9d72dc4fa1747776057271ec63b39ccc69ea0f0efa74d5c0a572293` |
-| Candidate-free expectations `trusted/tls-append-expected-507f0f3/source.tar` | `a9ff29250dd30edee96b5936e7bbe86bdfff63b912d895f57cd44f45e1ddb7d6` |
+| Candidate-free expectations `trusted/tls-append-aligned-9235c57/source.tar` | `6f01bfb03a470ceb5f9ff93c6c0787f45e4051ef199b661831c3f2f1d9ff8384` |
 | EthLib overlay `trusted/tls-append-ethlib-c8ebfed/source.tar` | `14c8a5523ebaff0dbb5701c357611ede83e1b2ce20cfc119075d35c2664c4aff` |
-| Runner manifest `trusted/artifacts-e18de0f/runners.json` | `6884a660b4d7b345308b021491c70b5c4eeef57ea9dfe4c15b3ed813f3732879` |
-| Linked audit `integration/quic-tls-append-linked-e18de0f.json` | `f4b98c1bbfde1932e6db52ab6b2f0caf9f7b6b9ebcdd617314747a9dae583a7c` |
+| Runner manifest `trusted/artifacts-990577e/runners.json` | `41f6cd20ffcbbd8b55d339b35eb5aa1a71aee6944c080b66e44f51fe89db8fe2` |
+| Linked audit `integration/quic-tls-append-linked-990577e.json` | `94260da2551c7845470506161f4cea3e8e49da3602092de733d46a40c75d19a5` |
 
-The development runners were linked from
-`e18de0f84c38d34ffd7a0448a90c454b10dcb55d`. The assembly on this branch,
-`a4912a826f3bde958eaaab8099c9669f091cb760`, has identical assembly,
-includes, platform sources and tests at those two revisions. The loader
-contract fixes the relation between linked and live code and continuation
-addresses. Extraction and mapping checks rely on the pinned LLVM objdump
-and the linked format parsers.
+The development runners were linked from `990577e03d11a868abdfbbe385223a014e98e429`. The loader contract fixes the relation between linked and live code and continuation addresses. Extraction and mapping checks use pinned LLVM objdump and executable format parsers.
 
 | ISA | Bytes | Function SHA-256 |
 |---|---:|---|
-| ARM64 | 80 | `9037e5248d8537826f4cdc6149cac9f367dfc29abca7502a90caf4044d364172` |
-| x86-64 | 68 | `e0d8437b5d44b4f95d66bc9c3b798620fe527c639fedd258a4713f5d0cb02e9d` |
-| RV64 | 88 | `8f641c06c6103bf2a89c66505882d002151cfbfd0b6e81c5b9bf3a2893936f2f` |
+| ARM64 | 88 | `181f13d4ef4617b2d9b7952c0a96d74fd608366aeadf43bf9d72ed3d7dbabe80` |
+| x86-64 | 72 | `57004dce0483d163778a01194e2c5711b3bb27af940017c554baf50363168eb5` |
+| RV64 | 96 | `e8f1b4356186502f4b9ebdc44cb2d21671805fe221f53f51dec853dcc0ce6aa9` |
 
-The sealed ten-module overlay builds the
-[EthLib transcript](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean)
-at commit `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. The proof of
-`xorByteArray_size` in its copied `EthLib/Base/Bytes.lean` uses
-`dif_pos` and `dif_neg` in place of `dite_eq_left` and `dite_eq_right`
-for Lean 4.29.1. These substitutions preserve the theorem statement and
-all executable definitions. The compatible file SHA-256 is
-`56f4cb6b2cd7f5901af393bc15ea7ac13bb59a668ca7802beb9307522174a5ef`.
+The sealed ten-module overlay builds the [EthLib transcript](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean) at commit `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. The copied `EthLib/Base/Bytes.lean` has a Lean 4.29.1 compatibility edit that uses `dif_pos` and `dif_neg` in the `xorByteArray_size` proof and preserves its statement and executable definitions. The compatible file SHA-256 is `56f4cb6b2cd7f5901af393bc15ea7ac13bb59a668ca7802beb9307522174a5ef`.
 
-Run the [scoped replay](../../tests/verification/replay_tls_append_scoped.sh)
-with an independent evidence root and an empty destination path.
+Run the [scoped replay](../../tests/verification/replay_tls_append_scoped.sh) with an independent evidence root and an empty destination.
 
 ```sh
 tests/verification/replay_tls_append_scoped.sh "$evidence" "$lean_bin" "$output"
 ```
 
-The replay builds the reference and Expected closure before the candidates,
-checks the exact theorem types and permitted axioms with `CheckScoped`,
-rechecks proof dependencies with `leanchecker --fresh`, and binds the
-instruction and incoming call bytes to the sealed linked runners.
-The [reference vectors](../../tests/verification/QuicTlsAppendReferenceVectors.lean)
-cover the ordinary and retry transcript paths and capacity boundaries.
+The replay builds the reference and Expected closure before the candidates, checks the exact theorem types and permitted axioms with `CheckScoped`, rechecks proof dependencies with `leanchecker --fresh`, and binds the function, direct call, six incoming calls and tail transfer to the sealed linked runners. The [reference vectors](../../tests/verification/QuicTlsAppendReferenceVectors.lean) cover the ordinary and retry paths and exercise the added offset cases against the bounded reference.
 
-The replay at `dec7bf6d` passed on Lean 4.29.1 for all seven profiles.
-The `quic-tls-append-agent/replay-seven.log` SHA-256 is
-`ab68f7a048083b5493c06beab143cb354b91506c91d36e86c0198ac670a2e43b`.
-The seven baseline theorems and both bridge theorems use only
-`propext`, `Quot.sound` and `Classical.choice`.
+The fresh source replay on Lean 4.29.1 passed all seven theorem checks and both EthLib bridge checks. All nine use only `propext`, `Quot.sound` and `Classical.choice`. Kernel replay passed on all three ISAs. The RV64 binding includes both halfwords of the final fetched return instruction. The log at `quic-tls-append-aligned-agent/fresh-seven.log` has SHA-256 `566e5d642f4ef596e970ab6fdebe59e00968a5673f26af8348509901dd1bb794`.
 
 ## Runtime coverage
 
-The focused native or exact-byte harness fixture at
-`quic-tls-append-agent/focused-e18de0f/vectors.c` has SHA-256
-`83f6b780588a3e016780e587bbf7de08cf3475fe435d8477d0d2dad30e0156d2`.
-It passed 29,829 in-contract cases and one synthetic out-of-contract
-`UINT64_MAX` incoming-length rejection on each of the seven profiles.
-The linked integration suites and two loop rounds ran on Linux ARM64,
-x86-64 and RV64 and on macOS ARM64.
+The [isolated harness](../../tests/verification/check_core_image_vectors.sh) ran [29,861 in-contract cases and one synthetic `UINT64_MAX` length rejection](../../tests/runner/tls_append_image_vectors.c) on each of the seven exact linked function images. The new cases use offsets 8 through 15 and exercise empty append, one-byte exact fill, a two-byte shortage and maximum-size copy. The isolated runs use native Linux x86-64 and Linux QEMU for ARM64 and RV64. Linked integration suites ran on Linux x86-64, ARM64 and RV64 and on macOS ARM64.
 
-The [isolated harness](../../tests/verification/check_core_image_vectors.sh)
-ran the [same vectors](../../tests/runner/tls_append_image_vectors.c) on the
-seven sealed function bodies for build `e18de0f`. It compares each body
-with the bytes in the test executable before running the vectors on Linux,
-using native x86-64 or QEMU for ARM64 and RV64. This check covers the local
-core ABI. It does not exercise the Windows or macOS loader or system APIs.
-The SHA-256 of `integration/focused-images-1cf7c52/quic_tls_append.log` is
-`3b12a6c99b1765176143a9cb90a3fa244e4c37d875a9daae6d16348e93a027af`.
+The SHA-256 of `integration/focused-images-990577e/quic_tls_append.log` is `15885ffa01db4fbe8f8adca99471fbbde61758deb7a8a13625b35ee995d43301`.

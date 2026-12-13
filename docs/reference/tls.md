@@ -260,7 +260,7 @@ Adds complete handshake message bytes to the bounded transcript.
 ### Signature
 
 ```
-quic_tls_append(transcript, msg, n) -> status
+quic_tls_append(transcript, source_base, input) -> status
 ```
 
 ### Arguments
@@ -268,8 +268,8 @@ quic_tls_append(transcript, msg, n) -> status
 | Name | Role | Type |
 |---|---|---|
 | `transcript` | state | Aligned 8-byte little-endian used count followed by 7,440 bytes |
-| `msg` | input | Contiguous readable span of at least `n` bytes |
-| `n` | input extent | Pointer to an aligned little-endian u64 |
+| `source_base` | input | Base of an independently established readable byte window, aligned to 8 bytes |
+| `input` | input extent and cursor | Aligned 16-byte descriptor with the little-endian message byte count at byte 0 and the little-endian source offset at byte 8 |
 
 ### Returns
 
@@ -278,11 +278,11 @@ quic_tls_append(transcript, msg, n) -> status
 
 ### Caller must
 
-- Provide the complete readable length word and the complete readable and writable transcript extent.
-- Keep the entire transcript extent disjoint from the message, the length word, code, constants and the callee stack.
+- Provide the complete readable descriptor and the complete readable and writable transcript extent.
+- Keep the entire transcript extent disjoint from the full source window, the descriptor, code, constants and the callee stack.
 - Keep the input spans stable and give the callee exclusive transcript access until return.
 - Validate message framing and check handshake ordering before calling. For HelloRetryRequest, validate the retry and replace the transcript prefix with the synthetic `message_hash` first.
-- Use ordinary readable memory for the message bytes. The span may start at an unaligned address within a caller-validated message buffer.
+- Establish the complete accessible window from the caller-owned allocation or constant. Prove the offset plus count fits that extent and the cursor calculation has no address wrap. The resulting cursor may be unaligned.
 
 ### Function does
 
@@ -303,13 +303,13 @@ quic_tls_append(transcript, msg, n) -> status
 ### Limits
 
 - Own stack is 8 bytes on x86-64 including the return address and 0 bytes on ARM64 and RISC-V.
-- The instruction bound is 14 plus four instructions per byte on ARM64 or six per byte on x86-64 and RISC-V.
+- The instruction bound is 16 plus four instructions per byte on ARM64, 15 plus six per byte on x86-64, and 16 plus six per byte on RISC-V.
 
 ### ABI
 
 - Role L0.
 - Symbol `quic_tls_append` is local to its object.
-- Argument order is `transcript`, `msg`, `n`, using the common core ABI.
+- Argument order is `transcript`, `source_base`, `input`, using the common core ABI.
 
 ### Reference
 
@@ -324,9 +324,9 @@ assumptions and replay are recorded in the
 
 | Targets | Expected `equal` statement |
 |---|---|
-| ARM64 Linux, macOS and Windows | [`ARM64.{Linux,Macos,Windows}Expected`](../../lean/Expected/QuicTlsAppendARM64.lean) |
-| x86-64 Linux, macOS and Windows | [`X86_64.{Linux,Macos,Windows}Expected`](../../lean/Expected/QuicTlsAppendX86_64.lean) |
-| RV64 Linux | [`RISCV64.LinuxExpected`](../../lean/Expected/QuicTlsAppendRISCV64.lean) |
+| ARM64 Linux, macOS and Windows | [`ARM64.{Linux,Macos,Windows}AlignedExpected`](../../lean/Expected/QuicTlsAppendARM64Aligned.lean) |
+| x86-64 Linux, macOS and Windows | [`X86_64.{Linux,Macos,Windows}AlignedExpected`](../../lean/Expected/QuicTlsAppendX86_64Aligned.lean) |
+| RV64 Linux | [`RISCV64.LinuxAlignedExpected`](../../lean/Expected/QuicTlsAppendRISCV64Aligned.lean) |
 
 ## Function `quic_tls_hash`
 
@@ -668,7 +668,7 @@ quic_crypto_out(space, msg, n) -> error
 | Name | Role | Type |
 |---|---|---|
 | `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
-| `msg` | input | `n` bytes |
+| `msg` | input | 8-byte-aligned source with at least `n` readable bytes |
 | `n` | input | u64 |
 
 ### Function does
@@ -1873,6 +1873,10 @@ quic_tls_message(space, type, p, end) -> error
 | `p` | input | the message body |
 | `end` | input | its end |
 
+### Caller must
+
+- Supply the complete validated message in the half-open range `[p - 4, end)` within the aligned CRYPTO receive allocation, including its four-byte handshake header.
+
 ### Function does
 
 - Takes the message in the order of the stage, in the space the stage expects.
@@ -1901,7 +1905,7 @@ Adds a peer handshake message to the transcript.
 ### Signature
 
 ```
-quic_append_in(transcript, message, n) -> status
+quic_append_in(transcript, source_base, input) -> status
 ```
 
 ### Arguments
@@ -1909,8 +1913,8 @@ quic_append_in(transcript, message, n) -> status
 | Name | Role | Type |
 |---|---|---|
 | `transcript` | state | Aligned little-endian u64 used count followed by 7,440 bytes |
-| `message` | input | Readable byte buffer beginning at the four-byte handshake header |
-| `n` | input extent | Pointer to an aligned little-endian u64 giving the header-inclusive message byte count |
+| `source_base` | input | Base of a readable CRYPTO receive window, aligned to 8 bytes |
+| `input` | input extent and cursor | Aligned 16-byte descriptor with the header-inclusive little-endian byte count at byte 0 and the little-endian offset to the four-byte header at byte 8 |
 
 ### Returns
 
@@ -1919,8 +1923,8 @@ quic_append_in(transcript, message, n) -> status
 
 ### Caller must
 
-- Supply a readable message extent of at least `n` bytes, including all four header bytes, and a complete readable length word.
-- Supply the complete readable and writable transcript extent, disjoint from the message, length word, reachable code and return stack.
+- Supply the complete descriptor and establish the full readable window within the caller-owned CRYPTO receive block. The offset plus the header-inclusive count must fit the window, and the cursor calculation must have no address wrap.
+- Supply the complete readable and writable transcript extent, disjoint from the window, descriptor, reachable code and return stack.
 - Give the call exclusive transcript access and keep the input and executable bytes stable until return.
 - Validate the message framing and handshake order. For HelloRetryRequest, validate the retry and first install the synthetic `message_hash` prefix.
 - Interpret status 1 as `TLS_ERR + ALERT_INTERNAL` at the handshake dispatcher.
@@ -1943,13 +1947,13 @@ quic_append_in(transcript, message, n) -> status
 ### Limits
 
 - The enclosing call uses an eight-byte return address on x86-64 and no stack on ARM64 and RV64.
-- The instruction bound is 15 plus four instructions per message byte on ARM64 or six per byte on x86-64 and RV64.
+- The instruction bound is 17 plus four instructions per byte on ARM64, 16 plus six per byte on x86-64, and 17 plus six per byte on RV64.
 
 ### ABI
 
 - Role L0.
 - Symbol `quic_append_in` is local to its object.
-- Argument order is `transcript`, `message`, `n`, using the common core ABI.
+- Argument order is `transcript`, `source_base`, `input`, using the common core ABI.
 
 ### Reference
 
@@ -1957,7 +1961,7 @@ quic_append_in(transcript, message, n) -> status
 
 ### Proof claims
 
-- `equal` covers the exact linked wrapper and its tail-reached callee on all seven profiles. The [registered statements and replay](../formal/quic-append-in.md) record the linked builds, assumptions and runtime coverage.
+- The [aligned callee replay](../formal/quic-tls-append.md) verifies the tail target and the six call sites. The [previous wrapper ABI replay](../formal/quic-append-in.md) records its own linked build and proof assumptions.
 
 ## Function `quic_handshake_complete`
 
