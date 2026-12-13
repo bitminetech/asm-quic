@@ -1,4 +1,4 @@
-import Proofs.QuicRecvPNARM64Effects
+import Proofs.QuicRecvPNARM64CallWords
 
 namespace Quic.RecvPN.ARM64
 
@@ -19,11 +19,44 @@ private theorem stackBase (os : OS) (s : Guest) :
     (localStack os.profile s.machine.sp).base = s.machine.sp - 112 := by
   simp [localStack, stackRegion, frameBytes]
 
+structure InsertArguments {os : OS} (l : Load os.profile) (s : Guest)
+    (q a : State) : Prop where
+  callPC : a.pc = addr l.actualEntry 220
+  stack : a.sp = (localStack os.profile s.machine.sp).base
+  space : w a 0 = s.layout.space.base
+  index : w a 1 = addr (localStack os.profile s.machine.sp).base 96
+  packet : w a 2 = addr (localStack os.profile s.machine.sp).base 104
+  memory : a.mem = (q.mem.write64 (addr (localStack os.profile s.machine.sp).base 96) (w q 13)).write64
+    (addr (localStack os.profile s.machine.sp).base 104) (w q 22)
+
+structure RemoveArguments {os : OS} (l : Load os.profile) (s : Guest)
+    (q a : State) : Prop where
+  callPC : a.pc = addr l.actualEntry 152
+  stack : a.sp = (localStack os.profile s.machine.sp).base
+  space : w a 0 = s.layout.space.base
+  index : w a 1 = addr (localStack os.profile s.machine.sp).base 96
+  memory : a.mem = q.mem.write64 (addr (localStack os.profile s.machine.sp).base 96) (w q 13)
+
+def insertEvents {os : OS} (l : Load os.profile) (fp : Address) (a : State) : List Access :=
+  let linked := branchLink a (Linked.insertEntry l)
+  insertMarshalEvents l.actualEntry fp ++
+    plain l.actualEntry 220 :: (Quic.RangeInsert.ARM64.callTrace (Linked.insertEntry l) linked).map insertAccess
+
+def removeEvents {os : OS} (l : Load os.profile) (fp : Address) (a : State) : List Access :=
+  let linked := branchLink a (Linked.removeEntry l)
+  (removeMarshalEvents l.actualEntry fp ++
+    plain l.actualEntry 152 :: (Quic.RangeRemove.ARM64.callTrace (Linked.removeEntry l) linked).map removeAccess) ++
+      [plain l.actualEntry 156]
+
 theorem bodyInsert {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded os l s)
     {q : State} (body : InBody l s q) (pc : q.pc = addr l.actualEntry 200)
     (space : w q 21 = s.layout.space.base) :
     ∃ es cs t, Fragment l q es cs t ∧ InBody l s t ∧
-      t.pc = addr l.actualEntry 224 ∧ cs.length = 1 ∧ es.length ≤ 129 := by
+      t.pc = addr l.actualEntry 224 ∧ cs.length = 1 ∧ es.length ≤ 129 ∧
+      ∃ a, InsertArguments l s q a ∧
+        es = insertEvents l (localStack os.profile s.machine.sp).base a ∧
+        cs = callsAt l (.bl 68) a (branchLink a (Linked.insertEntry l)) ∧
+        t.mem = Quic.RangeInsert.ARM64.callMemory (branchLink a (Linked.insertEntry l)) := by
   let fp := (localStack os.profile s.machine.sp).base
   have ready := body.memory.frameReady loaded body.stack body.live
   obtain ⟨a, marshalled, af, atCall, a0, a1, a2, am, a26⟩ := insertArguments loaded ready pc
@@ -48,7 +81,7 @@ theorem bodyInsert {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded 
   have finalUpd : Updates s (frameSavedMemory s.machine) t.mem :=
     tm.symm ▸ linkedUpdates.insertMemory linkedSpace
   refine ⟨_, _, t, marshalled.append ran, ⟨finalUpd, tsp.trans af.atFrame, live, seen.trans (a26.trans body.output)⟩,
-    back, rfl, ?_⟩
+    back, rfl, ?_, ⟨a, ⟨atCall, af.atFrame, argSpace, a1, a2, am⟩, rfl, rfl, tm⟩⟩
   simp only [List.length_map] at bound
   simp [insertMarshalEvents]
   omega
@@ -57,7 +90,11 @@ theorem bodyRemove {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded 
     {q : State} (body : InBody l s q) (pc : q.pc = addr l.actualEntry 140)
     (space : w q 21 = s.layout.space.base) :
     ∃ es cs t, Fragment l q es cs t ∧ InBody l s t ∧
-      t.pc = addr l.actualEntry 224 ∧ cs.length = 1 ∧ es.length ≤ 129 := by
+      t.pc = addr l.actualEntry 224 ∧ cs.length = 1 ∧ es.length ≤ 129 ∧
+      ∃ a, RemoveArguments l s q a ∧
+        es = removeEvents l (localStack os.profile s.machine.sp).base a ∧
+        cs = callsAt l (.bl 264) a (branchLink a (Linked.removeEntry l)) ∧
+        t.mem = Quic.RangeRemove.ARM64.callMemory (branchLink a (Linked.removeEntry l)) := by
   let fp := (localStack os.profile s.machine.sp).base
   have ready := body.memory.frameReady loaded body.stack body.live
   obtain ⟨a, marshalled, af, atCall, a0, a1, am, a26⟩ := removeArguments loaded ready pc
@@ -79,7 +116,8 @@ theorem bodyRemove {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded 
   have atFrame := tsp.trans af.atFrame
   have jump := removeReturnJump (finalUpd.frameReady loaded atFrame live).text back
   refine ⟨_, _, t.setPC (addr l.actualEntry 224), (marshalled.append ran).append jump,
-    ⟨finalUpd, atFrame, live, seen.trans (a26.trans body.output)⟩, rfl, rfl, ?_⟩
+    ⟨finalUpd, atFrame, live, seen.trans (a26.trans body.output)⟩, rfl, rfl, ?_,
+    ⟨a, ⟨atCall, af.atFrame, argSpace, a1, am⟩, rfl, rfl, tm⟩⟩
   simp only [List.length_map] at bound
   simp [removeMarshalEvents]
   omega
@@ -195,7 +233,7 @@ theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded o
     have cf : InBody l s c := ⟨bf.memory.helperStore writable _, bf.stack, cr.2.1, bf.output⟩
     have cspace : w c 21 = s.layout.space.base :=
       (bkeep 21 (by decide) (by decide)).trans ((keep 21 (by decide)).trans space)
-    obtain ⟨_, _, t, called, tf, tp, one, bound⟩ := bodyRemove loaded cf cp cspace
+    obtain ⟨_, _, t, called, tf, tp, one, bound, _⟩ := bodyRemove loaded cf cp cspace
     exact ⟨_, _, t, ((ran.append tested).append store).append called, tf, tp,
       by simp [one], by simp; omega⟩
   · rw [if_neg merge] at bp
@@ -268,7 +306,7 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
     have ap : a.pc = addr l.actualEntry 200 := advanceAt pc
     have af : InBody l s a := ⟨body.memory, body.stack, body.live,
       (movedOther q 13 26 (by decide) _).trans body.output⟩
-    obtain ⟨_, _, t, called, tf, tp, one, length⟩ :=
+    obtain ⟨_, _, t, called, tf, tp, one, length, _⟩ :=
       bodyInsert loaded af ap ((movedOther q 13 21 (by decide) _).trans space)
     exact ⟨_, _, t, false, step.append called, tf, tp, by simp [one], by simp; omega⟩
   | insert =>
@@ -277,7 +315,7 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
     let a := (moved q 13 (w q 25)).setPC (addr l.actualEntry 200)
     have af : InBody l s a := ⟨body.memory, body.stack, body.live,
       (movedOther q 13 26 (by decide) _).trans body.output⟩
-    obtain ⟨_, _, t, called, tf, tp, one, length⟩ :=
+    obtain ⟨_, _, t, called, tf, tp, one, length, _⟩ :=
       bodyInsert loaded af rfl ((movedOther q 13 21 (by decide) _).trans space)
     exact ⟨_, _, t, false, step.append called, tf, tp, by simp [one], by simp; omega⟩
   | raise =>
