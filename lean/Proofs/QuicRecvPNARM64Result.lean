@@ -124,7 +124,7 @@ theorem executionCalleePreconditions {os : OS} {l : Load os.profile} {s : Guest}
 theorem executionABI (os : OS) : Across (model os) (fun l s _ _ t => (model os).abi l s t) := by
   intro l s es cs t loaded run
   by_cases legal : (machineCount s).toNat ≤ 12
-  · obtain ⟨_, _, _, ran, _, _, _, _, _, _, _, pc, state, preserve⟩ := legalExecution loaded legal
+  · obtain ⟨_, _, _, ran, _, _, _, _, _, _, _, pc, state, preserve, _⟩ := legalExecution loaded legal
     have eq := (deterministic run.2.2 ran).2.2
     exact ⟨eq ▸ pc, eq ▸ state, eq ▸ preserve⟩
   · obtain ⟨_, ran, _, _, _, pc, state, preserve⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
