@@ -30,9 +30,10 @@ case "$isa" in
     digest=8018dbf44accf119ac764d274cc9540cb84a388537587b17a3fa762dd138d78e
     isa_oleans="$trusted/put24-x86-3a1ce9d/oleans"
     isa_modules=(X86)
-    candidate=()
-    machine=(X86_64Execution X86_64Call)
-    roots=(X86_64Call)
+    candidate=(X86_64Fetch X86_64Steps X86_64Memory X86_64Prefix X86_64Blocks X86_64Body
+      X86_64Return X86_64Setup X86_64Trace X86_64Witness X86_64)
+    machine=(X86_64Execution X86_64Call X86_64Integer X86_64Borrow X86_64Nested)
+    roots=(X86_64Nested)
     ;;
   riscv64)
     suffix=RISCV64

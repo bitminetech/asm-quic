@@ -21,23 +21,24 @@ runtime fixture passed 241,664 cases for each profile. [Linked checker](../../te
 [Exact-image fixture](../../tests/runner/der_sig_get_image_vectors.c) ·
 [Reference vectors](../../tests/runner/lean/QuicDerSigGetVectors.lean)
 
-The ARM64 proof covers exact live instruction fetch, early return on
-either output shortage, and the fetched capacity, count, tag and length
-checks. For an accepted sequence header, the proof executes the
-wrapper's stack stores, both fetched calls to the checked INTEGER
-reader, and the first reader's rejection branch. The second call
-uses the stack offset returned by the first. Fetched executions reach the
-original caller continuation with the reference status, found word and
-published scalar values. This covers independent output shortages,
-malformed headers, either INTEGER rejection and exact consumption. The machine replay checks the INTEGER
-registration at both ARM64 sites. The
-x86-64 proof checks live fetch, coverage of the linked wrapper image, and
-determinism. The RV64 proof checks all 55 Sail decodes and live fetch
-under the original guest's mapped grants. The seven complete machine
-`Baseline.Equal` results are pending. [Machine replay](../../tests/verification/replay_der_sig_get_machine_scoped.sh) ·
-[ARM64 callee composition](../../lean/Proofs/QuicDerSigGetARM64SecondCall.lean) ·
-[x86-64 fetch](../../lean/Proofs/QuicDerSigGetX86_64Execution.lean) ·
-[RV64 fetch](../../lean/Proofs/QuicDerSigGetRISCV64Decode.lean)
+ARM64 Linux, macOS and Windows passed full `Quic.Baseline.Equal`.
+The proof covers the first return for every loaded caller state, including
+both fetched calls to the checked INTEGER reader, exact consumption, partial
+scalar publication, the ABI frame, the dynamic access footprint, and public
+control flow and timing. The machine replay rebuilds the independently
+sealed sources and the linked INTEGER registration, checks all three expected
+statements and their axiom closures, and replays their proofs in a fresh kernel.
+[Machine replay](../../tests/verification/replay_der_sig_get_machine_scoped.sh) ·
+[ARM64 full proof](../../lean/Proofs/QuicDerSigGetARM64Footprint.lean) ·
+[ARM64 sealed registrations](../../tests/runner/lean/QuicDerSigGetARM64Sealed.lean)
+
+The x86-64 proof checks exact fetch, first-return determinism, both call
+instructions, and checked INTEGER execution from prepared caller frames.
+The RV64 proof checks all 55 Sail instruction decodes and both mapped JAL
+retirements under the original guest's grants. Full x86-64 and RV64 wrapper
+equality remains open.
+[x86-64 call composition](../../lean/Proofs/QuicDerSigGetX86_64Nested.lean) ·
+[RV64 calls](../../lean/Proofs/QuicDerSigGetRISCV64Call.lean)
 
 ## Sealed evidence
 
