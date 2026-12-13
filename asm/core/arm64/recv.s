@@ -42,7 +42,7 @@ LOCAL_FUNCTION quic_initial_install
     LEAVE   COPY_LOCALS, II_FRAME
 END_FUNCTION quic_initial_install
 
-/* quic_cid_put(p, n, cid) -> status: n points to a u64 at most 20. */
+/* quic_cid_put(p, n, cid) -> status: p is aligned; n points to a u64 at most 20. */
 LOCAL_FUNCTION quic_cid_put
     ldr     x3, [x1]
     str     x3, [x2, #QUIC_CID_LENGTH]
@@ -58,6 +58,26 @@ LOCAL_FUNCTION quic_cid_put
 2:  mov     x0, #0
     ret
 END_FUNCTION quic_cid_put
+
+/* Stage the validated wire extent in a dedicated aligned caller stack slot.
+ * The count and output pointers already refer to independent extents.
+ */
+.set CID_PUT_LOCALS, 32
+.macro CID_PUT_FROM_WIRE slot
+    ldr     x9, [x1]
+    add     x10, sp, #\slot
+    cbz     x9, 91f
+90:
+    ldrb    w11, [x0], #1
+    strb    w11, [x10], #1
+    subs    x9, x9, #1
+    b.ne    90b
+91:
+    add     x0, sp, #\slot
+    bl      quic_cid_put
+    stp     xzr, xzr, [sp, #\slot]
+    str     xzr, [sp, #(\slot + 16)]
+.endm
 
 /* ---------------------------------------------------------------- Datagrams */
 
@@ -104,7 +124,7 @@ END_FUNCTION quic_cid_put
 .endm
 
 LOCAL_FUNCTION quic_on_datagram
-    ENTER   VGET_FRAME, DG_FRAME
+    ENTER   VGET_FRAME + CID_PUT_LOCALS, DG_FRAME
     ldr     x9, [x2, #SC_SIZE]
     mov     x10, #QUIC_SCRATCH_SIZE
     cmp     x9, x10
@@ -257,11 +277,11 @@ LOCAL_FUNCTION quic_on_datagram
     add     x2, x19, #C_RCID
     ldr     x0, [sp, #DG_SCID]
     add     x1, sp, #DG_SCID_LEN
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + DG_FRAME + VGET_FRAME)
     add     x2, x19, #C_ISCID
     ldr     x0, [sp, #DG_SCID]
     add     x1, sp, #DG_SCID_LEN
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + DG_FRAME + VGET_FRAME)
 32: ldr     x9, [sp, #DG_TYPE]
     mov     x1, #SPACE_INITIAL
     cmp     x9, #2
@@ -356,7 +376,7 @@ LOCAL_FUNCTION quic_on_datagram
 61: mov     x0, #QUIC_OK
     b       63f
 62: mov     x0, #QUIC_BUFFER_TOO_SMALL
-63: LEAVE   VGET_FRAME, DG_FRAME
+63: LEAVE   VGET_FRAME + CID_PUT_LOCALS, DG_FRAME
 END_FUNCTION quic_on_datagram
 
 /*
@@ -366,7 +386,7 @@ END_FUNCTION quic_on_datagram
  * header: the DG_* fields. x23 the event.
  */
 LOCAL_FUNCTION quic_accept
-    ENTER   COPY_LOCALS
+    ENTER   COPY_LOCALS + CID_PUT_LOCALS
     mov     x20, x0
     ldr     x9, [x27, #(ST_CONFIG + QUIC_CFG_FLAGS)]
     tst     x9, #QUIC_CFG_ACCEPT
@@ -395,15 +415,15 @@ LOCAL_FUNCTION quic_accept
     add     x2, x19, #C_ODCID
     ldr     x0, [x20, #DG_DCID]
     add     x1, x20, #DG_DCID_LEN
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + COPY_LOCALS)
     add     x2, x19, #C_RCID
     ldr     x0, [x20, #DG_SCID]
     add     x1, x20, #DG_SCID_LEN
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + COPY_LOCALS)
     add     x2, x19, #C_ISCID
     ldr     x0, [x20, #DG_SCID]
     add     x1, x20, #DG_SCID_LEN
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + COPY_LOCALS)
     add     x0, x19, #C_ODCID
     bl      quic_initial_install
     ldr     x9, [x19, #C_TLS]
@@ -417,7 +437,7 @@ LOCAL_FUNCTION quic_accept
     mov     x0, x19
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   COPY_LOCALS + CID_PUT_LOCALS
 END_FUNCTION quic_accept
 
 /*
@@ -527,7 +547,7 @@ END_FUNCTION quic_on_vn
 .set RY_EQUAL, 96
 .set RY_FRAME, 112
 LOCAL_FUNCTION quic_on_retry
-    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS, RY_FRAME
+    ENTER   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS + CID_PUT_LOCALS, RY_FRAME
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
@@ -586,11 +606,11 @@ LOCAL_FUNCTION quic_on_retry
     add     x2, x19, #C_RSCID
     mov     x0, x22
     add     x1, sp, #RY_EQUAL
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + RY_FRAME + SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS)
     add     x2, x19, #C_RCID
     mov     x0, x22
     add     x1, sp, #RY_EQUAL
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + RY_FRAME + SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS)
     add     x24, x22, x23                   /* the token */
     add     x25, x20, x21
     sub     x25, x25, #16
@@ -615,7 +635,7 @@ LOCAL_FUNCTION quic_on_retry
     mov     x0, x19
     add     x1, x27, #ST_NOW
     bl      quic_set_loss_timer
-9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS, RY_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS + CID_PUT_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry
 
 /* ---------------------------------------------------------------- Packets */
@@ -1361,7 +1381,7 @@ END_FUNCTION quic_frame_close
  * x20 end, x21 seq, x22 retire_prior_to, x23 the ID, x24 its length, x25 the token.
  */
 LOCAL_FUNCTION quic_frame_new_cid
-    ENTER   V2_CALL_FRAME + COPY_LOCALS
+    ENTER   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
     mov     x20, x1
     QUIC_V2_WIRE
     cbz     x0, 8f
@@ -1405,7 +1425,7 @@ LOCAL_FUNCTION quic_frame_new_cid
     add     x2, x19, #C_NCID
     mov     x0, x23
     add     x1, sp, #V2_CALL_FRAME
-    bl      quic_cid_put
+    CID_PUT_FROM_WIRE (96 + V2_CALL_FRAME + COPY_LOCALS)
     str     x21, [x19, #C_NCID_SEQ]
     ldp     x9, x10, [x25]
     add     x11, x19, #C_NCID_TOKEN
@@ -1448,7 +1468,7 @@ LOCAL_FUNCTION quic_frame_new_cid
     b       9f
 8:  mov     x0, #0
     mov     x1, #0
-9:  LEAVE   V2_CALL_FRAME + COPY_LOCALS
+9:  LEAVE   V2_CALL_FRAME + COPY_LOCALS + CID_PUT_LOCALS
 END_FUNCTION quic_frame_new_cid
 
 /*

@@ -38,6 +38,7 @@ structure EntryGeometry (profile : Profile) (p : Public) : Prop where
   stackValid : (region p.stack profile.stack).Valid
   codeValid : (region p.entry (imageSize profile + if profile = .linuxRV then 2 else 0)).Valid
   countBound : p.count ≤ wireLimit
+  srcAligned : p.src.toNat % 8 = 0
   dstAligned : p.dst.toNat % 8 = 0
   countAligned : p.countPointer.toNat % 8 = 0
   separatedSource : (region p.dst 32).Disjoint (region p.src p.count)

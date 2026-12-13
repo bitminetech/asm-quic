@@ -96,7 +96,7 @@ quic_cid_put(p, n, cid) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | Pointer to the connection ID bytes in wire order. |
+| `p` | input | Pointer to an eight-byte-aligned buffer containing the connection ID bytes in wire order. |
 | `n` | input | Pointer to an eight-byte-aligned little-endian u64 length from 0 through 20. |
 | `cid` | output | Pointer to an eight-byte-aligned 32-byte [`ConnectionId`](packet-protection.md#type-connectionid) record. |
 
@@ -106,7 +106,8 @@ quic_cid_put(p, n, cid) -> status
 
 ### Caller must
 
-- Validate the length before calling and keep the count word and the first `*n` source bytes readable and stable through return. The byte source has no alignment requirement. A zero length requires no readable source bytes.
+- Validate the length before calling and keep the count word and an independently established extent of at least `*n` initialized source bytes readable and stable through return. A zero length requires no readable source bytes.
+- Stage bytes from a packet cursor in a dedicated aligned caller stack slot. Copy only the validated wire extent and clear the slot after return.
 - Grant an exclusive write loan for the full destination record, disjoint from the source extent, count word, executable code, and ABI stack and return storage. Use valid, nonwrapping ordinary RAM extents and prevent interfering accesses until the loan returns.
 - Supply the target core ABI entry state and its valid return continuation. For RV64GC, the memory mappings must also satisfy the ordinary RAM and physical separation conditions in the proof record.
 
