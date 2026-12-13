@@ -18,6 +18,16 @@ case "$isa" in
     proof_os=(linux windows macos)
     candidate=(ARM64Steps ARM64Memory ARM64Prefix ARM64Body ARM64Setup ARM64Return ARM64Trace ARM64Witness ARM64)
     ;;
+  x86_64)
+    suffix=X86_64
+    archive=der-int-get-expected-2844573
+    digest=eed24937290395ee48fa18c8c65dbc480b111d3844b25fa2f342d4c12a205e16
+    isa_oleans="$trusted/put24-x86-3a1ce9d/oleans"
+    isa_modules=(X86)
+    proof_os=(linux windows macos)
+    candidate=(X86_64Fetch X86_64Steps X86_64Memory X86_64Prefix X86_64Blocks X86_64Body
+      X86_64Setup X86_64Return X86_64Trace X86_64Witness X86_64)
+    ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
 
