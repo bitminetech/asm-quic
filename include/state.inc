@@ -75,6 +75,7 @@
 .set SP_CTX_LEN, SP_CTX + 8             /* bytes written by TLS */
 .set SP_CTX_SENT, SP_CTX_LEN + 8        /* the next offset to send */
 .set SP_CRX, SP_CTX_SENT + 8            /* CRYPTO receive: heap block, or 0 */
+/* quic_crx_compact callable contract: docs/reference/tls.md#function-quic_crx_compact. */
 .set SP_CRX_BASE, SP_CRX + 8            /* the stream offset of the first byte of the block */
 .set SP_CRX_DONE, SP_CRX_BASE + 8       /* bytes of the block TLS has taken */
 /* quic_crx_touches callable contract: docs/reference/packets.md#function-quic_crx_touches. */

@@ -2012,28 +2012,53 @@ quic_tls_feed(space) -> error
 
 ## Function `quic_crx_compact`
 
-Moves untaken CRYPTO data to the start of its block.
+Compacts the CRYPTO receive block after TLS takes a contiguous prefix. [RFC 9000 §7.5 and §19.6](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.6) define the CRYPTO stream and its offset limit.
 
 ### Signature
 
 ```
-quic_crx_compact()
+quic_crx_compact(space, block) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type and accessible extent |
+|---|---|---|
+| `space` | state | 496-byte packet number space as defined in `include/state.inc` |
+| `block` | state | 4,080-byte CRYPTO receive payload, excluding the allocator header |
+
+### Caller must
+
+- Supply both complete extents independently from the argument bytes. Both bases are 8-byte aligned. Exclusively lend the disjoint regions for the call, separated from code and the stack.
+- Supply the live receive block for the given space. The TLS feed reloads the heap offset after TLS returns and exits if TLS discarded the space and freed the block.
+- Treat the active endpoints, base, bytes taken, count and argument addresses as public control data. Keep packet keys, payload bytes, gap bytes and inactive interval slots private.
+
+### Function does
+
+- Checks the active count (at most four), nonempty intervals with a strict gap between consecutive intervals, and the absolute last end (at most 2^62 − 1). A nonzero taken count must fit in the first interval, which must start at zero.
+- Returns 2 for invalid metadata. Otherwise returns 1 (`BUFFER_TOO_SMALL`) when the last end exceeds the block capacity. Both failure statuses preserve both buffers byte-for-byte.
+- Returns zero without writing when no bytes were taken. Otherwise moves the bytes from the taken offset up to the last active end down to the start, including any gap bytes. The copy proceeds forward and permits overlap inside the block.
+- Adds the taken count to the stream base, clears the taken count and shifts the active endpoints down. When the first interval becomes empty, removes it and retains the shifted final interval in the newly inactive slot.
+- Preserves payload bytes outside the moved destination and space bytes outside the metadata and originally active interval slots.
 
 ### Function never
 
-- Makes an OS call.
+- Reads packet keys or initially inactive interval slots.
+- Calls another function or performs an external action.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 8 bytes on x86-64 (return address), zero on ARM64 and RISC-V.
+- At most 4,079 payload bytes are moved. Every interval scan or shift is bounded by four entries.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_crx_compact`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the space in x21, r12, s3.
+- Convention: core ABI for each ISA (ARCHITECTURE.md section 6).
+- Argument order: `space`, `block`. Status is an unsigned 64-bit return value.
+
+The receive path rejects an absolute end above 2^62 − 1 before inserting the frame, admits only block-relative ends at most 4,080, and merges touching receive intervals. The TLS feed invokes compaction only after establishing that the consumed message ends inside the first zero-based interval. These invariants keep compaction's status zero after a successful TLS call on a live block.
 
 ## Function `quic_maybe_key_update`
 
