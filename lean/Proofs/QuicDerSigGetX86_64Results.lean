@@ -152,7 +152,7 @@ theorem mappedInteger {os : OS} {l : Load os.profile} {g : Invocation}
       IntegerRun (os := os) l g site es u t ∧ Executes l.actualEntry (integerActual l) es u t ∧
       t.rip = q.continuation ∧ t.ms = none ∧ t.regs.rsp = frameAddress p ∧ Frame s t ∧
       IntegerOutput q t.mem ∧ ByteFrame (Quic.DerIntGet.Published q) u.mem t.mem ∧
-      ByteFrame (LocalWrites p g.extents) g.cpu.mem u.mem ∧
+      ByteFrame p.stackWritable.Contains s.mem u.mem ∧ ByteFrame (LocalWrites p g.extents) g.cpu.mem u.mem ∧
       ByteFrame (LocalWrites p g.extents) g.cpu.mem t.mem ∧
       (∀ i, i+8 ≤ 72 → i+8 ≤ 32 ∨ 40 ≤ i →
         t.mem.readSize .q (address (frameAddress p) i) = s.mem.readSize .q (address (frameAddress p) i)) := by
@@ -188,12 +188,18 @@ theorem mappedInteger {os : OS} {l : Load os.profile} {g : Invocation}
       t.mem.readSize .q (address (frameAddress p) i) = s.mem.readSize .q (address (frameAddress p) i) :=
     (calleeKeepsStackWord h.geometry enough offset bound apart writes).trans
       (pushKeepsStackWord p s _ _ rsp bound)
+  have push : ByteFrame p.stackWritable.Contains s.mem entry.mem := by
+    apply ByteFrame.word
+    intro i hi
+    change p.stackWritable.Contains (address (s.regs.rsp - 8) i)
+    rw [wordSite]
+    exact Quic.DerIntGet.contains_of_index _ (stackWritableValid h.geometry) (show i < 80 by omega)
   rw [pc, wordSite] at call
   have entryRet : jumpCall s (address p.entry (site+5)) inner.actualEntry = entry := by
     rw [← ret]
   rw [ret, entryRet] at mapped steps writes
   rw [ret] at output
   exact ⟨entry, t, call, mapped, steps, atRet.trans ret, remains, stack.trans rsp,
-    callerABI.trans (integerFrame abi), output, writes, through, effects, keep⟩
+    callerABI.trans (integerFrame abi), output, writes, push, through, effects, keep⟩
 
 end Quic.DerSigGet.X86_64
