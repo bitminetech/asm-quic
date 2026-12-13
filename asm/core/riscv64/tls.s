@@ -163,13 +163,16 @@ END_FUNCTION quic_rd24
 
 /* ---------------------------------------------------------------- Transcript and key schedule */
 
-/* quic_tls_append(transcript, msg, n) -> status.
+/* quic_tls_append(transcript, source_base, input) -> status.
+ * input is two little-endian words: byte count, then offset from source_base.
  * transcript points at the byte count followed by TRANSCRIPT_ROOM bytes.
  */
 LOCAL_FUNCTION quic_tls_append
     UNWIND_END_PROLOGUE
     .option push
     .option norvc
+    ld      t0, 8(a2)
+    add     a1, a1, t0
     ld      t0, 0(a0)
     ld      t1, 0(a2)
     li      t2, TRANSCRIPT_ROOM
@@ -537,6 +540,7 @@ LOCAL_FUNCTION quic_crypto_out
     sd      s5, FL(sp)
     addi    a0, s2, T_LEN
     mv      a1, s4
+    sd      zero, FL+8(sp)
     addi    a2, sp, FL
     call    quic_tls_append
     bnez    a0, 8f
@@ -2307,6 +2311,9 @@ END_FUNCTION quic_server_flight
     addi    a1, s5, -4
     sub     t0, s6, a1
     sd      t0, FL(sp)
+    andi    t0, a1, 7
+    sd      t0, FL+8(sp)
+    andi    a1, a1, -8
     addi    a0, s2, T_LEN
     addi    a2, sp, FL
     call    quic_append_in
@@ -2474,8 +2481,8 @@ LOCAL_FUNCTION quic_tls_message
 99: LEAVE   16
 END_FUNCTION quic_tls_message
 
-/* quic_append_in(transcript, message, n) -> status.
- * n points to the validated handshake's byte count including its header.
+/* quic_append_in(transcript, source_base, input) -> status.
+ * input holds the header-inclusive count and the offset from source_base.
  */
 LOCAL_FUNCTION quic_append_in
     UNWIND_END_PROLOGUE
@@ -2719,6 +2726,7 @@ END_FUNCTION quic_crx_compact
     .byte   0x00, 0x10, 0x00, 0x09, 0x00, 0x07, 0x06
     .ascii  "libp2p"
 /* CertificateRequest: an empty context, signature_algorithms ecdsa_secp256r1_sha256 and ed25519. */
+    .p2align 3
 617:
     .byte   13, 0x00, 0x00, 0x0d, 0x00, 0x00, 0x0a, 0x00, 0x0d, 0x00, 0x06, 0x00, 0x04, 0x04, 0x03, 0x08, 0x07
     .p2align 2
