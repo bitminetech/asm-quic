@@ -138,7 +138,7 @@ theorem pairLoadExec {os : OS} {l : Load os.profile} {s : State}
     rw [lo, hi]
     rfl
   have executed := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site)
-    (fetchRecv ready site pc decoded) (Fragment.done ((slice l .recv).evalInst i s))
+    (fetchRecv ready site pc decoded) (recvScalar site decoded) (Fragment.done ((slice l .recv).evalInst i s))
   rw [eval] at executed
   simpa [i, callsAt, observe, pairReadAt, evalAddrMode, pairRead, pc, w] using executed
 

@@ -70,7 +70,7 @@ theorem readWordExec {os : OS} {l : Load os.profile} {s : State}
     simp [readWordAt, moved, Program.evalInst, execInstWithSvc, evalAddrMode, checkAddrSPAligned,
       checkRegSPAligned, AddrMode.baseReg, Memory.readSized, allowed, State.writeReg, w]
   have executed := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site)
-    (fetchRecv ready site pc decoded) (Fragment.done ((slice l .recv).evalInst (readWordAt dst src off) s))
+    (fetchRecv ready site pc decoded) (recvScalar site decoded) (Fragment.done ((slice l .recv).evalInst (readWordAt dst src off) s))
   rw [eval] at executed
   simpa [callsAt, observe, readWordAt, evalAddrMode, wordRead, pc, w] using executed
 
@@ -117,7 +117,7 @@ theorem storeWordExec {os : OS} {l : Load os.profile} {s : State}
     rw [allowed]
     rfl
   have executed := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site)
-    (fetchRecv ready site pc decoded) (Fragment.done ((slice l .recv).evalInst inst s))
+    (fetchRecv ready site pc decoded) (recvScalar site decoded) (Fragment.done ((slice l .recv).evalInst inst s))
   rw [eval] at executed
   simpa [inst, callsAt, observe, evalAddrMode] using executed
 

@@ -212,7 +212,7 @@ theorem executionDataBounds {os : OS} {l : Load os.profile} {s : Guest}
     (loaded : Loaded os l s) {es cs t} (run : (model os).run l s es cs t) :
     DataAllowedOn os s es := by
   by_cases legal : (machineCount s).toNat ≤ 12
-  · obtain ⟨_, _, _, actual, _, _, _, _, _, _, suffix⟩ := legalExecution loaded legal
+  · obtain ⟨_, _, _, actual, _, _, _, _, _, _, suffix, _⟩ := legalExecution loaded legal
     rw [(deterministic run.2.2 actual).1, suffix, legalSuffix]
     simp only [dataAppend]
     exact ⟨⟨startAllowed loaded, scanningAllowed loaded legal⟩,

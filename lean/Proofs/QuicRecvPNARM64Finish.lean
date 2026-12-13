@@ -381,7 +381,7 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
       ((entryEvents l.actualEntry (localStack os.profile s.machine.sp).base
         s.layout.space.base s.layout.packet.base (machineCount s).toNat ++ recvWalkEvents l s) ++ es).length ≤ 512 ∧
       (∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c) ∧
-      es = legalSuffix l s := by
+      es = legalSuffix l s ∧ actual.pc = retPC l ∧ actual.status = .Running ∧ preserved s.machine actual := by
   obtain ⟨q, head, ready, pc, mem, stack, inv, space, output, cursor⟩ := legalWalk loaded legal
   have body : InBody l s q := ⟨mem.symm ▸ .nil _, stack, ready.2.1, output⟩
   suffices route : ∃ es cs t, ∃ duplicate : Bool, Fragment l q es cs t ∧ InBody l s t ∧
@@ -390,14 +390,24 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
       es = routeTrace l s ∧ duplicate = decide ((recvPlan s).2 = .duplicate) by
     obtain ⟨es, cs, t, duplicate, ran, body, tp, bound, length, callees, trace, dup⟩ := route
     obtain ⟨out, p, written, op, upd, osp, live, ok, outLen, outEvents⟩ := bodyPublish loaded body duplicate tp
-    obtain ⟨actual, returned, asp, am, _, az⟩ :=
+    obtain ⟨actual, returned, asp, am, live', az, atReturn, epDormant, restores⟩ :=
       epilogue (upd.frameReady loaded osp live).text op
         (upd.returnFrame loaded osp).1 (upd.returnFrame loaded osp).2
-    refine ⟨es ++ out ++ epilogueEvents l.actualEntry p.sp, cs, actual, ?_, bound, az.trans ok, ?_, am.symm ▸ upd, ?_, callees, by rw [trace, outEvents, dup, osp, legalSuffix]⟩
+    have actualSP : actual.sp = s.machine.sp := by
+      rw [asp, osp, stackBase]
+      bv_omega
+    have restored (i : Nat) (hi : i < 12) :
+        actual.readReg64 (frameRegister i) = s.machine.readReg64 (frameRegister i) := by
+      rw [restores i hi, osp, stackBase]
+      exact (upd.preserveSavedWord loaded i hi).trans (savedRegisterWord s.machine i hi)
+    have dormant := ((head.append ran).append written).keepsDormant.trans epDormant
+    have state := live'.trans live
+    have abi := restoredPreserves dormant actualSP (state.trans loaded.running.symm) restored
+    refine ⟨es ++ out ++ epilogueEvents l.actualEntry p.sp, cs, actual, ?_, bound, az.trans ok,
+      actualSP, am.symm ▸ upd, ?_, callees, (by rw [trace, outEvents, dup, osp, legalSuffix]),
+      atReturn, state, abi⟩
     · simpa only [List.append_assoc, List.nil_append, List.append_nil] using
         ((head.append ran).append written).finish returned
-    · rw [asp, osp, stackBase]
-      bv_omega
     · have walk := walkEventsLength l.actualEntry (s.layout.space.base + 80) (machinePacket s)
           0 ((machineRanges s).map rangeWords)
       rw [List.length_map, rangeLength] at walk

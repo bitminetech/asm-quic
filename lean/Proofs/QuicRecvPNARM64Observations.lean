@@ -152,8 +152,8 @@ theorem executionConfidentialTrace (os : OS) : ConfidentialTrace (model os) := b
   intro l l' s s' es es' cs cs' t t' loaded loaded' run run' same
   by_cases legal : (machineCount s).toNat ≤ 12
   · obtain ⟨legal', _, walk⟩ := publicWalk same legal
-    obtain ⟨_, _, _, r, _, _, _, _, _, _, suffix⟩ := legalExecution loaded legal
-    obtain ⟨_, _, _, r', _, _, _, _, _, _, suffix'⟩ := legalExecution loaded' legal'
+    obtain ⟨_, _, _, r, _, _, _, _, _, _, suffix, _⟩ := legalExecution loaded legal
+    obtain ⟨_, _, _, r', _, _, _, _, _, _, suffix', _⟩ := legalExecution loaded' legal'
     have base := (publicBaseEvents same).1
     have rest := publicLegalSuffix loaded.identity loaded'.identity same legal
     rw [(deterministic run.2.2 r).1, (deterministic run'.2.2 r').1, suffix, suffix', walk, rest]

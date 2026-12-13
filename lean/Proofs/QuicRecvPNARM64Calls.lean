@@ -37,7 +37,7 @@ theorem receiverBranchLink {os : OS} {l : Load os.profile} {s : State}
     Fragment l s [plain l.actualEntry (4 * site.val)]
       (callsAt l (.bl offset) s (branchLink s (s.pc + offset))) (branchLink s (s.pc + offset)) := by
   have f := fetchRecv ready site pc inst
-  have r := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site) f (Fragment.done _)
+  have r := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site) f (recvScalar site inst) (Fragment.done _)
   simpa only [blEval, observe, plain, pc, List.append_nil] using r
 
 theorem insertTarget {os : OS} {l : Load os.profile} {s : State}

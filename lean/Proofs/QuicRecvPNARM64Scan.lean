@@ -1,4 +1,4 @@
-import Proofs.QuicRecvPNARM64Fetch
+import Proofs.QuicRecvPNARM64Registers
 
 namespace Quic.RecvPN.ARM64
 
@@ -14,6 +14,7 @@ inductive Fragment {os : OS} (l : Load os.profile) : State → List Access → L
   | step {s t : State} {i : Instr} {text : Slice} {es : List Access} {cs : List Call}
       (live : s.status = .Running) (nonreturn : s.pc ≠ retPC l)
       (loaded : fetch l s = some (text, i))
+      (scalar : ScalarFrame i)
       (tail : Fragment l ((slice l text).evalInst i s) es cs t) :
       Fragment l s (observe i s :: es) (callsAt l i s ((slice l text).evalInst i s) ++ cs) t
 
@@ -23,8 +24,8 @@ theorem Fragment.append {os : OS} {l : Load os.profile} {s t u : State}
     Fragment l s (es ++ fs) (cs ++ ds) u := by
   induction first with
   | done => exact last
-  | step live nonreturn fetched _ ih =>
-    simpa only [List.cons_append, List.append_assoc] using Fragment.step live nonreturn fetched (ih last)
+  | step live nonreturn fetched scalar _ ih =>
+    simpa only [List.cons_append, List.append_assoc] using Fragment.step live nonreturn fetched scalar (ih last)
 
 theorem Fragment.finish {os : OS} {l : Load os.profile} {s t u : State}
     {es fs : List Access} {cs ds : List Call}
@@ -32,8 +33,14 @@ theorem Fragment.finish {os : OS} {l : Load os.profile} {s t u : State}
     Executes l s (es ++ fs) (cs ++ ds) u := by
   induction first with
   | done => exact last
-  | step live nonreturn fetched _ ih =>
+  | step live nonreturn fetched _ _ ih =>
     simpa only [List.cons_append, List.append_assoc] using Executes.step live nonreturn fetched (ih last)
+
+theorem Fragment.keepsDormant {os : OS} {l : Load os.profile} {s t : State}
+    {es cs} (run : Fragment l s es cs t) : KeepsDormant s t := by
+  induction run with
+  | done => exact KeepsDormant.refl _
+  | @step s t i text es cs _ _ _ scalar _ ih => exact (scalarKeepsDormant (slice l text) i s scalar).trans ih
 
 def Ready {os : OS} (l : Load os.profile) (s : State) : Prop :=
   HasImage l.actualEntry (Linked.recvCode os.profile) s.mem ∧ s.status = .Running ∧
@@ -45,6 +52,14 @@ theorem readyTransport {os : OS} {l : Load os.profile} {s t : State}
 
 def instAt (i : Fin 70) : Option Instr :=
   Arm64.decode (words Linked.recvARM)[i]
+
+theorem recvScalar (site : Fin 70) {i : Instr} (decoded : instAt site = some i) :
+    ScalarFrame i := by
+  have certificate : ∀ j : Fin 70, ((instAt j).map fun instr => decide (ScalarFrame instr)) = some true := by
+    decide +kernel
+  have h := certificate site
+  rw [decoded] at h
+  exact of_decide_eq_true (Option.some.inj h)
 
 theorem fetchRecv {os : OS} {l : Load os.profile} {s : State}
     (ready : Ready l s) (i : Fin 70) (pc : s.pc = addr l.actualEntry (4 * i.val))
@@ -145,10 +160,11 @@ theorem exhausted {os : OS} {l : Load os.profile} {s : State}
   have atBranch : fetch l (scanChecked s) = some (.recv, headBranch) :=
     fetchRecv readyQ ⟨16, by decide⟩ cmpPC (by decide +kernel)
   have first := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 ⟨15, by decide⟩) atCmp
+    (recvScalar ⟨15, by decide⟩ (by decide +kernel))
     (by rw [show (slice l .recv).evalInst headCmp s = scanChecked s from evalCmp _ _]
         exact Fragment.done _)
   have second := Fragment.step readyQ.2.1 (cmpPC.symm ▸ readyQ.2.2 ⟨16, by decide⟩)
-    atBranch (Fragment.done _)
+    atBranch (recvScalar ⟨16, by decide⟩ (by decide +kernel)) (Fragment.done _)
   have execBranch : (slice l .recv).evalInst headBranch (scanChecked s) =
       (scanChecked s).setPC (addr l.actualEntry 196) := by
     rw [evalBranch, if_pos endOfRanges, cmpPC]
@@ -198,13 +214,13 @@ theorem present {os : OS} {l : Load os.profile} {s : State}
   have atAddr := fetchRecv kReady ⟨17, by decide⟩ kPC (by decide +kernel : instAt _ = some headAddr)
   have atLoad := fetchRecv aReady ⟨18, by decide⟩ aPC (by decide +kernel : instAt _ = some headLoad)
   have f1 : Fragment l s [observe headCmp s] [] c :=
-    .step ready.2.1 (pc.symm ▸ ready.2.2 ⟨15, by decide⟩) atCmp (by rw [cStep]; exact .done _)
+    .step ready.2.1 (pc.symm ▸ ready.2.2 ⟨15, by decide⟩) atCmp (by decide) (by rw [cStep]; exact .done _)
   have f2 : Fragment l c [observe headBranch c] [] k :=
-    .step cReady.2.1 (cPC.symm ▸ cReady.2.2 ⟨16, by decide⟩) atBr (by rw [kStep]; exact .done _)
+    .step cReady.2.1 (cPC.symm ▸ cReady.2.2 ⟨16, by decide⟩) atBr (by decide) (by rw [kStep]; exact .done _)
   have f3 : Fragment l k [observe headAddr k] [] a :=
-    .step kReady.2.1 (kPC.symm ▸ kReady.2.2 ⟨17, by decide⟩) atAddr (by rw [aStep]; exact .done _)
+    .step kReady.2.1 (kPC.symm ▸ kReady.2.2 ⟨17, by decide⟩) atAddr (by decide) (by rw [aStep]; exact .done _)
   have f4 : Fragment l a [observe headLoad a] [] t :=
-    .step aReady.2.1 (aPC.symm ▸ aReady.2.2 ⟨18, by decide⟩) atLoad (by rw [tStep]; exact .done _)
+    .step aReady.2.1 (aPC.symm ▸ aReady.2.2 ⟨18, by decide⟩) atLoad (by decide) (by rw [tStep]; exact .done _)
   refine ⟨t, ?_, tPC, rfl, rfl, rfl, ?_, ?_, ?_, ?_⟩
   · have atSlot : a.readReg64 (.gpr 9#5) = slotPointer s := ptr
     simpa [plain, pairRead, observe, headCmp, headBranch, headAddr, headLoad,

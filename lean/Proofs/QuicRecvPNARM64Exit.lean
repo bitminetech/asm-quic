@@ -31,7 +31,7 @@ theorem offsetRestoreExec {os : OS} {l : Load os.profile} {s : State}
     rw [lo, hi]
     rfl
   have executed := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site)
-    (fetchRecv ready site pc decoded) (Fragment.done ((slice l .recv).evalInst (offsetRestore a b off) s))
+    (fetchRecv ready site pc decoded) (recvScalar site decoded) (Fragment.done ((slice l .recv).evalInst (offsetRestore a b off) s))
   rw [eval] at executed
   simpa [callsAt, observe, offsetRestore, evalAddrMode, State.readReg64, pairRead, pc] using executed
 
@@ -55,7 +55,7 @@ theorem lastRestoreExec {os : OS} {l : Load os.profile} {s : State}
   let site : Fin 70 := ⟨68, by decide⟩
   have executed := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site)
     (fetchRecv ready site pc (by decide +kernel : instAt site = some lastRestore))
-    (Fragment.done ((slice l .recv).evalInst lastRestore s))
+    (recvScalar site (by decide +kernel : instAt site = some lastRestore)) (Fragment.done ((slice l .recv).evalInst lastRestore s))
   rw [eval] at executed
   simpa [callsAt, observe, lastRestore, evalAddrMode, State.readReg64, pairRead, pc] using executed
 
@@ -113,11 +113,26 @@ private theorem lastRestoreZero (s : State) : w (lastRestored s) 0 = w s 0 := by
 
 private theorem pcKeepsW (s : State) (pc : Address) (r : BitVec 5) : w (s.setPC pc) r = w s r := rfl
 
+private def restoreFrame (s : State) : State :=
+  lastRestored (offsetRestored (offsetRestored (offsetRestored
+    (offsetRestored (offsetRestored s 27 28 80) 25 26 64) 23 24 48) 21 22 32) 19 20 16)
+
+private theorem restoresRead (s : State) (i : Nat) (inside : i < 12) :
+    (restoreFrame s).readReg64 (frameRegister i) = s.mem.read64 (addr s.sp (8*i)) := by
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨
+      i = 6 ∨ i = 7 ∨ i = 8 ∨ i = 9 ∨ i = 10 ∨ i = 11 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    simp [restoreFrame, frameRegister, lastRestored, offsetRestored, State.readReg64,
+      State.writeReg64, State.advancePC, RegFile.read, RegFile.write, addr, BitVec.add_assoc]
+
+set_option maxHeartbeats 1000000 in
 theorem epilogue {os : OS} {l : Load os.profile} {s : State}
     (ready : Ready l s) (pc : s.pc = addr l.actualEntry 252)
     (readable : RestoreReadable s) (link : s.mem.read64 (s.sp + 8#64) = retPC l) :
     ∃ t, Executes l s (epilogueEvents l.actualEntry s.sp) [] t ∧
-      t.sp = s.sp + 112#64 ∧ t.mem = s.mem ∧ t.status = s.status ∧ w t 0 = w s 0 := by
+      t.sp = s.sp + 112#64 ∧ t.mem = s.mem ∧ t.status = s.status ∧ w t 0 = w s 0 ∧
+      t.pc = retPC l ∧ KeepsDormant s t ∧
+      (∀ i < 12, t.readReg64 (frameRegister i) = s.mem.read64 (addr s.sp (8*i))) := by
   let q1 := offsetRestored s 27 28 80
   have step0 := offsetRestoreExec ⟨63, by decide⟩ ready pc 27 28 80
     frameRestoresDecode.1 readable.1
@@ -188,7 +203,7 @@ theorem epilogue {os : OS} {l : Load os.profile} {s : State}
     rw [pc5]
     simp [addr, BitVec.add_assoc]
   have step6 := returnExecuted ready6 pc6 ((savedReturn q5).trans link)
-  refine ⟨q6.setPC (retPC l), ?_, rfl, rfl, rfl, ?_⟩
+  refine ⟨q6.setPC (retPC l), ?_, rfl, rfl, rfl, ?_, rfl, ?_, ?_⟩
   · have whole := (((((step0.append step1).append step2).append step3).append step4).append step5).finish step6
     simpa [epilogueEvents] using whole
   · have h1 : w q1 0 = w s 0 := restoreOther s 27 28 0 80 (by decide) (by decide)
@@ -197,5 +212,10 @@ theorem epilogue {os : OS} {l : Load os.profile} {s : State}
     have h4 : w q4 0 = w q3 0 := restoreOther q3 21 22 0 32 (by decide) (by decide)
     have h5 : w q5 0 = w q4 0 := restoreOther q4 19 20 0 16 (by decide) (by decide)
     exact (pcKeepsW q6 _ 0).trans ((lastRestoreZero q5).trans (h5.trans (h4.trans (h3.trans (h2.trans h1)))))
+  · have retKeeps : KeepsDormant q6 (q6.setPC (retPC l)) := ⟨rfl, rfl, rfl⟩
+    have prefixKeeps : KeepsDormant s q6 :=
+      (((((step0.append step1).append step2).append step3).append step4).append step5).keepsDormant
+    exact prefixKeeps.trans retKeeps
+  · exact restoresRead s
 
 end Quic.RecvPN.ARM64

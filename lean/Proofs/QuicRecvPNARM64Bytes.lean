@@ -97,7 +97,7 @@ theorem duplicateExecution {os : OS} {l : Load os.profile} {s : Guest}
   have upd : Updates s (frameSavedMemory s.machine) p.mem :=
     pm.symm ▸ body.memory.store _ _ (Or.inr (Or.inl rfl))
   have atFrame := psp.trans stack
-  obtain ⟨actual, returned, _, am, _, _⟩ := epilogue
+  obtain ⟨actual, returned, _, am, _, _, _, _, _⟩ := epilogue
     (upd.frameReady loaded atFrame (live.trans ready.2.1)).text atExit (upd.returnFrame loaded atFrame).1
     (upd.returnFrame loaded atFrame).2
   rw [atFrame] at returned

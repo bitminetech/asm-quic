@@ -73,13 +73,61 @@ theorem preparation {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded
     exact ⟨⟨h.2.2.1, h.2.1, h.2.2.2.2.1, congrArg BitVec.toNat h.2.2.2.1⟩,
       h.1, h.2.2.2.2.2⟩
 
+theorem restoredPreserves {s t : State} (kept : KeepsDormant s t)
+    (stack : t.sp = s.sp) (running : t.status = s.status)
+    (restored : ∀ i < 12, t.readReg64 (frameRegister i) = s.readReg64 (frameRegister i)) :
+    preserved s t := by
+  constructor
+  · intro r saved
+    have register (i : Nat) (inside : i < 12) (r : BitVec 5) (eq : frameRegister i = .gpr r) :
+        t.regs.read r = s.regs.read r := by
+      have value := restored i inside
+      rw [eq] at value
+      have reg31 : r ≠ 31#5 := by
+        intro same
+        subst r
+        have possible : ∀ j : Fin 12, frameRegister j.val ≠ .gpr 31 := by decide
+        exact possible ⟨i, inside⟩ eq
+      simpa [State.readReg64, reg31] using value
+    by_cases p : r = 18#5
+    · subst r
+      exact kept.1
+    by_cases q : r = 29#5
+    · subst r
+      exact register 0 (by decide) _ rfl
+    by_cases e : r = 30#5
+    · subst r
+      exact register 1 (by decide) _ rfl
+    by_cases z : r = 31#5
+    · subst r
+      exact kept.2.1
+    have lower : 19 ≤ r.toNat := by
+      have ne : r.toNat ≠ 18 := fun eq => p (BitVec.eq_of_toNat_eq eq)
+      omega
+    have upper : r.toNat ≤ 28 := by
+      have n29 : r.toNat ≠ 29 := fun eq => q (BitVec.eq_of_toNat_eq eq)
+      have n30 : r.toNat ≠ 30 := fun eq => e (BitVec.eq_of_toNat_eq eq)
+      have n31 : r.toNat ≠ 31 := fun eq => z (BitVec.eq_of_toNat_eq eq)
+      have bound := r.isLt
+      omega
+    apply register (r.toNat - 19 + 2) (by omega)
+    change Reg.gpr (BitVec.ofNat 5 (r.toNat - 19 + 19)) = .gpr r
+    rw [Nat.sub_add_cancel lower]
+    exact congrArg Reg.gpr (BitVec.eq_of_toNat_eq (by simp))
+  · have eq := kept.2.2
+    cases s
+    cases t
+    simp only [dormant, State.mk.injEq] at eq ⊢
+    simp_all
+
 theorem invalidExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded os l s)
     (bad : 12 < (machineCount s).toNat) :
     ∃ actual, Executes l s.machine
       (entryEvents l.actualEntry (localStack os.profile s.machine.sp).base
         s.layout.space.base s.layout.packet.base (machineCount s).toNat ++
         [plain l.actualEntry 248] ++ epilogueEvents l.actualEntry (localStack os.profile s.machine.sp).base)
-      [] actual ∧ w actual 0 = 2 ∧ actual.sp = s.machine.sp ∧ actual.mem = frameSavedMemory s.machine := by
+      [] actual ∧ w actual 0 = 2 ∧ actual.sp = s.machine.sp ∧ actual.mem = frameSavedMemory s.machine ∧
+      actual.pc = retPC l ∧ actual.status = .Running ∧ preserved s.machine actual := by
   obtain ⟨q, p⟩ := preparation loaded
   have qpc := p.pc
   rw [if_pos bad] at qpc
@@ -105,14 +153,22 @@ theorem invalidExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : L
   have link : t.mem.read64 (t.sp + 8#64) = retPC l := by
     rw [mem, base]
     exact (savedRegisterWord s.machine 1 (by decide)).trans loaded.link
-  obtain ⟨actual, returned, sp', ram', _, zero⟩ := epilogue ready tp readable link
-  refine ⟨actual, ?_, zero.trans val, ?_, ram'.trans mem⟩
+  obtain ⟨actual, returned, sp', ram', running, zero, pc', keeps, registers⟩ :=
+    epilogue ready tp readable link
+  have actualSP : actual.sp = s.machine.sp := by
+    rw [sp', base]
+    bv_omega
+  have state : actual.status = .Running := running.trans ready.2.1
+  have initialState : actual.status = s.machine.status := state.trans loaded.running.symm
+  have dormant := (p.fragment.append part).keepsDormant.trans keeps
+  have restored (i : Nat) (hi : i < 12) :
+      actual.readReg64 (frameRegister i) = s.machine.readReg64 (frameRegister i) := by
+    rw [registers i hi, base, mem]
+    exact savedRegisterWord s.machine i hi
+  refine ⟨actual, ?_, zero.trans val, actualSP, ram'.trans mem, pc', state,
+    restoredPreserves dormant actualSP initialState restored⟩
   · rw [stack] at returned
     exact (p.fragment.append part).finish returned
-  · rw [sp', base]
-    have constant : (112 : Word) = 112#64 := rfl
-    rw [constant]
-    bv_omega
 
 theorem slotAtEq (space : Address) (i : Nat) :
     slotAt (space + 80) i = Quic.RangeInsert.ARM64.rangeAddr space i := by

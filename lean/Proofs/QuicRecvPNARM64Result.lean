@@ -91,7 +91,7 @@ theorem executionRollback {os : OS} {l : Load os.profile} {s : Guest}
   rw [resultCount] at observed
   by_cases legal : (machineCount s).toNat ≤ 12
   · exact (nonzero (by simpa [capacity, legal] using observed)).elim
-  · obtain ⟨actual, ran, _, _, mem⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
+  · obtain ⟨actual, ran, _, _, mem, _⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
     change t.machine.mem.read8 a = s.machine.mem.read8 a
     rw [(deterministic run.2.2 ran).2.2, mem]
     exact frameRead8Outside loaded a outside
@@ -100,7 +100,7 @@ theorem terminationAndBounds (os : OS) : Terminates (model os) := by
   refine ⟨fun _ _ => resultExistence, ?_⟩
   intro l s es cs t loaded run
   by_cases legal : (machineCount s).toNat ≤ 12
-  · obtain ⟨_, _, _, ran, calls, _, _, _, events, _, _⟩ := legalExecution loaded legal
+  · obtain ⟨_, _, _, ran, calls, _, _, _, events, _, _, _⟩ := legalExecution loaded legal
     obtain ⟨trace, nested, _⟩ := deterministic run.2.2 ran
     exact ⟨trace.symm ▸ events, nested.symm ▸ calls⟩
   · obtain ⟨_, ran, _⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
@@ -113,12 +113,22 @@ theorem executionCalleePreconditions {os : OS} {l : Load os.profile} {s : Guest}
     (loaded : Loaded os l s) {es cs t} (run : (model os).run l s es cs t) :
     ∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c := by
   by_cases legal : (machineCount s).toNat ≤ 12
-  · obtain ⟨_, _, _, ran, _, _, _, _, _, callees, _⟩ := legalExecution loaded legal
+  · obtain ⟨_, _, _, ran, _, _, _, _, _, callees, _, _⟩ := legalExecution loaded legal
     have calls := (deterministic run.2.2 ran).2.1
     rw [calls]
     exact callees
   · obtain ⟨_, ran, _⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
     rw [(deterministic run.2.2 ran).2.1]
     simp
+
+theorem executionABI (os : OS) : Across (model os) (fun l s _ _ t => (model os).abi l s t) := by
+  intro l s es cs t loaded run
+  by_cases legal : (machineCount s).toNat ≤ 12
+  · obtain ⟨_, _, _, ran, _, _, _, _, _, _, _, pc, state, preserve⟩ := legalExecution loaded legal
+    have eq := (deterministic run.2.2 ran).2.2
+    exact ⟨eq ▸ pc, eq ▸ state, eq ▸ preserve⟩
+  · obtain ⟨_, ran, _, _, _, pc, state, preserve⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
+    have eq := (deterministic run.2.2 ran).2.2
+    exact ⟨eq ▸ pc, eq ▸ state, eq ▸ preserve⟩
 
 end Quic.RecvPN.ARM64

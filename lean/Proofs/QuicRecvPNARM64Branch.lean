@@ -16,7 +16,7 @@ theorem neutralStep {os : OS} {l : Load os.profile} {s t : State}
     (noCall : callsAt l i s t = []) :
     Fragment l s [plain l.actualEntry (4 * site.val)] [] t := by
   have edge := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site) (fetchRecv ready site pc decodes)
-    (Fragment.done ((slice l .recv).evalInst i s))
+    (recvScalar site decodes) (Fragment.done ((slice l .recv).evalInst i s))
   simpa only [eval, obs, noCall, List.nil_append] using edge
 
 theorem advanceAt {s : State} {base : Address} {off : Nat} (pc : s.pc = addr base off) :

@@ -225,6 +225,12 @@ private theorem removeInstruction (base : Address) (s : State) (site : Fin Quic.
       Quic.RangeRemove.ARM64.instructions, pc, addr, evalAddrMode, MemWidth.bytes, State.readReg64,
       BitVec.sub_eq_add_neg]
 
+private theorem insertScalar (site : Fin Quic.RangeInsert.ARM64.words.length) :
+    ScalarFrame (Quic.RangeInsert.ARM64.instructions[site.val]'(by exact site.isLt)) := by
+  have h : ∀ j : Fin Quic.RangeInsert.ARM64.words.length,
+      ScalarFrame (Quic.RangeInsert.ARM64.instructions[j.val]'(by exact j.isLt)) := by decide +kernel
+  exact h site
+
 theorem insertTraceFragment {os : OS} {l : Load os.profile} {b : Layout} {sp : Address}
     (g : Geometry l b sp) {s t : State} {events : List Quic.RangeInsert.ARM64.Event}
     (trace : Quic.RangeInsert.ARM64.Traced (Linked.insertEntry l) events s t)
@@ -256,9 +262,15 @@ theorem insertTraceFragment {os : OS} {l : Load os.profile} {b : Layout} {sp : A
         exact write64KeepsImage image v (apart _ (List.mem_cons_self) a access)
     obtain ⟨rest, finalImage⟩ := ih nextImage (fun e he => apart e (List.mem_cons_of_mem _ he))
     rw [eval] at rest
-    have start := Fragment.step step₁.1 nonreturn loaded rest
+    have start := Fragment.step step₁.1 nonreturn loaded (insertScalar site) rest
     rw [event, leafNoCall permitted, List.nil_append] at start
     exact ⟨start, finalImage⟩
+
+private theorem removeScalar (site : Fin Quic.RangeRemove.ARM64.words.length) :
+    ScalarFrame (Quic.RangeRemove.ARM64.instructions[site.val]'(by exact site.isLt)) := by
+  have h : ∀ j : Fin Quic.RangeRemove.ARM64.words.length,
+      ScalarFrame (Quic.RangeRemove.ARM64.instructions[j.val]'(by exact j.isLt)) := by decide +kernel
+  exact h site
 
 theorem removeTraceFragment {os : OS} {l : Load os.profile} {b : Layout} {sp : Address}
     (g : Geometry l b sp) {s t : State} {events : List Quic.RangeRemove.ARM64.Event}
@@ -291,7 +303,7 @@ theorem removeTraceFragment {os : OS} {l : Load os.profile} {b : Layout} {sp : A
         exact write64KeepsImage image v (apart _ (List.mem_cons_self) a access)
     obtain ⟨rest, finalImage⟩ := ih nextImage (fun e he => apart e (List.mem_cons_of_mem _ he))
     rw [eval] at rest
-    have start := Fragment.step step₁.1 nonreturn loaded rest
+    have start := Fragment.step step₁.1 nonreturn loaded (removeScalar site) rest
     rw [event, leafNoCall permitted, List.nil_append] at start
     exact ⟨start, finalImage⟩
 
