@@ -59,7 +59,30 @@ for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxComp
     QuicCrxCompactARM64Expected QuicCrxCompactARM64Metadata QuicCrxCompactARM64Output \
     QuicCrxCompactARM64Trace QuicCrxCompactARM64Bounds QuicCrxCompactARM64Public \
     QuicCrxCompactARM64Observation QuicCrxCompactARM64Equal \
-    QuicCrxCompactX86Fetch QuicCrxCompactRISCV64Fetch; do
+    QuicCrxCompactX86Fetch QuicCrxCompactX86Count \
+    QuicCrxCompactX86Copy QuicCrxCompactX86Memory \
+    QuicCrxCompactX86Scalar QuicCrxCompactX86Compare \
+    QuicCrxCompactX86Test QuicCrxCompactX86FirstGuard \
+    QuicCrxCompactX86TailArith QuicCrxCompactX86Arithmetic \
+    QuicCrxCompactX86Absolute QuicCrxCompactX86Tail \
+    QuicCrxCompactX86ReadOnly QuicCrxCompactX86Stores \
+    QuicCrxCompactX86Publish QuicCrxCompactX86CopyPhase \
+    QuicCrxCompactX86ShiftHead QuicCrxCompactX86ShiftLoop \
+    QuicCrxCompactX86RetireHead QuicCrxCompactX86Slide \
+    QuicCrxCompactX86Rewrite QuicCrxCompactX86Stack \
+    QuicCrxCompactX86ScanNext QuicCrxCompactX86ScanLoop \
+    QuicCrxCompactX86ScanReference QuicCrxCompactX86Head \
+    QuicCrxCompactX86Return QuicCrxCompactX86ScanStart \
+    QuicCrxCompactX86RangeHead QuicCrxCompactX86Validation \
+    QuicCrxCompactX86ValidationReference QuicCrxCompactX86Prepared \
+    QuicCrxCompactX86CompactRun QuicCrxCompactX86Outside \
+    QuicCrxCompactMemoryAlgebra QuicCrxCompactX86MemBridge \
+    QuicCrxCompactX86Metadata QuicCrxCompactPositive \
+    QuicCrxCompactX86Footprint QuicCrxCompactX86Run \
+    QuicCrxCompactX86Output QuicCrxCompactX86Public \
+    QuicCrxCompactX86Observation QuicCrxCompactX86Trace \
+    QuicCrxCompactX86CountResult QuicCrxCompactX86Equal \
+    QuicCrxCompactRISCV64Fetch; do
     module=Proofs/$name
     source=lean/$module.lean
     test ! -e "$source"
@@ -69,20 +92,24 @@ done
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
-for profile in linux macos windows; do
-    timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
-        Proofs.QuicCrxCompactARM64Equal Expected.QuicCrxCompactARM64 \
-        "Quic.CrxCompact.ARM64.${profile}Equal" "Quic.CrxCompact.ARM64.${profile^}Expected"
+for isacase in ARM64:ARM64 X86:X86_64; do
+    proof=${isacase%%:*}
+    subject=${isacase#*:}
+    for profile in linux macos windows; do
+        timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+            "Proofs.QuicCrxCompact${proof}Equal" "Expected.QuicCrxCompact${subject}" \
+            "Quic.CrxCompact.${subject}.${profile}Equal" "Quic.CrxCompact.${subject}.${profile^}Expected"
+    done
 done
 
-for name in ARM64Equal ARM64Empty X86Fetch RISCV64Fetch; do
+for name in ARM64Equal ARM64Empty X86Equal RISCV64Fetch; do
     timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
     printf 'PASS fresh kernel replay %s\n' "$name"
 done
 cat > Axioms.lean <<'LEAN'
 import Proofs.QuicCrxCompactARM64Equal
 import Proofs.QuicCrxCompactARM64Empty
-import Proofs.QuicCrxCompactX86Fetch
+import Proofs.QuicCrxCompactX86Equal
 import Proofs.QuicCrxCompactRISCV64Fetch
 
 #print axioms Quic.CrxCompact.ARM64.linuxEqual
@@ -106,6 +133,9 @@ import Proofs.QuicCrxCompactRISCV64Fetch
 #print axioms Quic.CrxCompact.compactRanges
 #print axioms Quic.CrxCompact.absoluteEndCheck
 #print axioms Quic.CrxCompact.X86_64.fetchImage
+#print axioms Quic.CrxCompact.X86_64.linuxEqual
+#print axioms Quic.CrxCompact.X86_64.macosEqual
+#print axioms Quic.CrxCompact.X86_64.windowsEqual
 #print axioms Quic.CrxCompact.RISCV64.decodeFetched
 LEAN
 timeout 90 lean -M 6000 Axioms.lean > axioms.txt
@@ -114,7 +144,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 22
+assert len(reports) == 25
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
