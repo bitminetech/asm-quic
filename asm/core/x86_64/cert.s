@@ -95,11 +95,13 @@ END_FUNCTION quic_der_next
 91:
 .endm
 
-/* quic_der_take(p, tag, n, tlv) reads one canonical DER header of tag.
- * tag and n point to u64 words. The output uses offsets relative to p.
+/* quic_der_take(base, tag, extent, tlv) reads a canonical DER header of tag.
+ * extent holds the byte count and byte offset from the aligned base.
+ * The output uses offsets relative to the DER cursor.
  */
 LOCAL_FUNCTION quic_der_take
     UNWIND_END_PROLOGUE
+    add     8(%rdx), %rdi
     mov     %rcx, %r11
     mov     (%rdx), %rcx
     mov     %r11, %rdx
@@ -150,26 +152,31 @@ LOCAL_FUNCTION quic_der_take
     ret
 END_FUNCTION quic_der_take
 
-/* Translate borrowed positions using a 64-byte slot in the caller frame. */
+/* Borrow the aligned window through end as with DER_NEXT_LEGACY.
+ * The 64-byte caller slot holds extent, cursor, output pointer, tag and TLV.
+ */
 .macro DER_TAKE_LEGACY slot
-    xor     %eax, %eax
     sub     %rdi, %rsi
-    cmovb   %rax, %rsi
+    jb      90f
     mov     %rsi, \slot(%rsp)
-    mov     %rcx, (\slot + 8)(%rsp)
     mov     %rdi, (\slot + 16)(%rsp)
     mov     %rdx, (\slot + 24)(%rsp)
-    lea     (\slot + 8)(%rsp), %rsi
+    mov     %rcx, (\slot + 32)(%rsp)
+    mov     %rdi, %rax
+    and     $7, %eax
+    mov     %rax, (\slot + 8)(%rsp)
+    sub     %rax, %rdi
+    lea     (\slot + 32)(%rsp), %rsi
     lea     \slot(%rsp), %rdx
-    lea     (\slot + 32)(%rsp), %rcx
+    lea     (\slot + 40)(%rsp), %rcx
     call    quic_der_take
     test    %rax, %rax
     jnz     90f
     mov     (\slot + 16)(%rsp), %rdi
     mov     (\slot + 24)(%rsp), %rdx
-    mov     (\slot + 32)(%rsp), %r8
-    mov     (\slot + 40)(%rsp), %r9
-    mov     (\slot + 48)(%rsp), %rax
+    mov     (\slot + 40)(%rsp), %r8
+    mov     (\slot + 48)(%rsp), %r9
+    mov     (\slot + 56)(%rsp), %rax
     add     %rdi, %r9
     add     %rdi, %rax
     mov     %r8, (%rdx)

@@ -85,11 +85,14 @@ END_FUNCTION quic_der_next
 91:
 .endm
 
-/* quic_der_take(p, tag, n, tlv) reads one canonical DER header of tag.
- * tag and n point to u64 words. The output uses offsets relative to p.
+/* quic_der_take(base, tag, extent, tlv) reads a canonical DER header of tag.
+ * extent holds the byte count and byte offset from the aligned base.
+ * The output uses offsets relative to the DER cursor.
  */
 LOCAL_FUNCTION quic_der_take
     UNWIND_END_PROLOGUE
+    ldr     x9, [x2, #8]
+    add     x0, x0, x9
     mov     x9, x3
     ldr     x3, [x2]
     mov     x2, x9
@@ -137,20 +140,25 @@ LOCAL_FUNCTION quic_der_take
     ret
 END_FUNCTION quic_der_take
 
-/* Translate borrowed positions using a 64-byte slot in the caller frame. */
+/* Borrow the aligned window through end as with DER_NEXT_LEGACY.
+ * The 64-byte caller slot holds extent, cursor, output pointer, tag and TLV.
+ */
 .macro DER_TAKE_LEGACY slot
     subs    x4, x1, x0
-    csel    x4, x4, xzr, hs
-    stp     x4, x3, [sp, #\slot]
+    b.lo    90f
+    and     x5, x0, #7
+    stp     x4, x5, [sp, #\slot]
     stp     x0, x2, [sp, #(\slot + 16)]
-    add     x1, sp, #(\slot + 8)
+    str     x3, [sp, #(\slot + 32)]
+    sub     x0, x0, x5
+    add     x1, sp, #(\slot + 32)
     add     x2, sp, #\slot
-    add     x3, sp, #(\slot + 32)
+    add     x3, sp, #(\slot + 40)
     bl      quic_der_take
     cbnz    x0, 90f
     ldp     x3, x2, [sp, #(\slot + 16)]
-    ldp     x4, x5, [sp, #(\slot + 32)]
-    ldr     x0, [sp, #(\slot + 48)]
+    ldp     x4, x5, [sp, #(\slot + 40)]
+    ldr     x0, [sp, #(\slot + 56)]
     add     x5, x3, x5
     add     x0, x3, x0
     stp     x4, x5, [x2]
