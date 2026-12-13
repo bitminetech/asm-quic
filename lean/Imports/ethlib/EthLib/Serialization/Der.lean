@@ -48,4 +48,35 @@ def encodeEcdsaSignature (r s : Nat) : ByteArray :=
   -- The identifier 0x30, then the short form length, since the two INTEGERs take at most 70 octets.
   ⟨([0x30, UInt8.ofNat integers.length] ++ integers).toArray⟩
 
+/-- The two positive scalars below `2 ^ 256` of a strict DER ECDSA signature.
+
+It serves every curve whose group order is at most `2 ^ 256`.
+
+Each curve checks its own scalar ranges after this read. -/
+def decodeEcdsaScalars (signature : ByteArray) : Option (Nat × Nat) :=
+  match signature.data.toList with
+  -- RFC 3279 §2.2.3: a SEQUENCE (0x30) whose first component is the INTEGER r (0x02).
+  | 0x30 :: total :: 0x02 :: rLength :: rest =>
+    -- The SEQUENCE spans the whole input, so no octet trails it.
+    if total.toNat + 2 != signature.size then none
+    else
+      -- After the contents of r, the INTEGER s ends the SEQUENCE.
+      match rest.drop rLength.toNat with
+      | 0x02 :: sLength :: sBytes =>
+        if sLength.toNat != sBytes.length then none
+        else
+          -- The contents read as unsigned numbers; the encoding below rejects any other reading.
+          let r := EthLib.Base.ByteOrder.ofBE (rest.take rLength.toNat)
+          let s := EthLib.Base.ByteOrder.ofBE sBytes
+          -- EthLib's checks: `0 < r, s < 2^256`, as no ECDSA scalar is zero.
+          --
+          -- The input must be the DER encoding of `(r, s)`.
+          --
+          -- So a long form length, a redundant octet and a negative INTEGER are rejected.
+          if 0 < r ∧ r < 2 ^ 256 ∧ 0 < s ∧ s < 2 ^ 256 ∧ encodeEcdsaSignature r s = signature then
+            some (r, s)
+          else none
+      | _ => none
+  | _ => none
+
 end EthLib.Serialization.Der
