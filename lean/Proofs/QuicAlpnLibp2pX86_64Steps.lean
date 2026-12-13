@@ -120,10 +120,20 @@ def scalar (base : Address) (s : Cpu) (i : Nat) : Cpu :=
   | _ => s
 
 theorem mask32 (w : Val) : w &&& 4294967295#64 = (w.setWidth 32).setWidth 64 := by
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hm : (4294967295#64).getLsbD i = decide (i < 32) :=
+    Nat.testBit_two_pow_sub_one 32 i
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_setWidth, hm]
+  simp [hi, Bool.and_comm]
 
 theorem mask8 (w : Val) : w &&& 255#64 = (w.setWidth 8).setWidth 64 := by
-  bv_decide
+  apply BitVec.eq_of_getLsbD_eq
+  intro i hi
+  have hm : (255#64).getLsbD i = decide (i < 8) :=
+    Nat.testBit_two_pow_sub_one 8 i
+  simp only [BitVec.getLsbD_and, BitVec.getLsbD_setWidth, hm]
+  simp [hi, Bool.and_comm]
 
 theorem evalScalar (base : Address) (s : Cpu) (i : Fin 50)
     (live : s.ms = none) (pc : s.rip = site base i.val) (sitesOK : CanonicalSites base)
@@ -150,7 +160,7 @@ theorem evalScalar (base : Address) (s : Cpu) (i : Fin 50)
   all_goals try congr 1
   all_goals try (simp [BitVec.setWidth_or, BitVec.setWidth_shiftLeft,
     BitVec.setWidth_setWidth_of_le])
-  all_goals try bv_decide
+  all_goals try solve | bv_normalize
   have hret := ret rfl
   simp [Mem.readSize, Mem.readN, Size.bytes] at hret
   simp [BitVec.add_assoc] at hret

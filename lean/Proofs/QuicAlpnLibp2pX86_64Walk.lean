@@ -41,8 +41,20 @@ open Quic.Put24.Contract (Load)
   simp only [Bool.not_eq_true', beq_iff_eq, decide_eq_true_eq, ne_eq]
   rw [← Bool.not_eq_true, beq_iff_eq]
   change ¬ (((a-b) &&& 4294967295#64 &&& 4294967295#64) = 0) ↔ ¬ (a.setWidth 32 = b.setWidth 32)
-  simp only [BitVec.sub_eq_add_neg]
-  bv_decide
+  have once : (a-b) &&& 4294967295#64 &&& 4294967295#64 = ((a-b).setWidth 32).setWidth 64 := by
+    rw [BitVec.and_assoc, BitVec.and_self, mask32]
+  have sub : (a-b).setWidth 32 = a.setWidth 32 - b.setWidth 32 := by
+    simp only [BitVec.sub_eq_add_neg]
+    rw [BitVec.setWidth_add _ _ (by decide), BitVec.neg_eq_not_add b,
+      BitVec.setWidth_add _ _ (by decide), BitVec.setWidth_not (by decide),
+      BitVec.neg_eq_not_add (b.setWidth 32)]
+    rfl
+  rw [once, sub]
+  have nz (x : BitVec 32) : x.setWidth 64 = 0 ↔ x = 0 := by
+    rw [← BitVec.toNat_inj, ← BitVec.toNat_inj (x := x)]
+    simp [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by have := x.isLt; omega : x.toNat < 2^64)]
+  rw [nz]
+  bv_omega
 
 @[simp] theorem testE (w : Val) (u : Bool) (f : Flags) :
     Cc.eval .e (Flags.logic .d w u f) = decide (w.setWidth 32 = 0) := by
@@ -50,16 +62,53 @@ open Quic.Put24.Contract (Load)
   apply Bool.eq_iff_iff.mpr
   simp only [beq_iff_eq, decide_eq_true_eq]
   change (w &&& 4294967295#64 = 0) ↔ w.setWidth 32 = 0
-  bv_decide
+  rw [mask32]
+  constructor
+  · intro h
+    have reduced := congrArg (BitVec.setWidth 32) h
+    simpa using reduced
+  · intro h
+    rw [h]
+    rfl
 
 @[simp] theorem byteVal32 (a : BitVec 8) : ((a.setWidth 64).setWidth 32) = a.setWidth 32 := by
-  bv_decide
+  simp [BitVec.setWidth_setWidth_of_le]
+
+private theorem shortShift (a : BitVec 8) :
+    (a.setWidth 32 <<< 8).setWidth 64 = (a.setWidth 64 <<< 8) := by
+  have h : a.toNat <<< 8 < 2^32 := by
+    have := a.isLt
+    rw [Nat.shiftLeft_eq]
+    omega
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth, BitVec.toNat_shiftLeft]
+  rw [Nat.mod_eq_of_lt (by have := a.isLt; omega : a.toNat < 2^32),
+    Nat.mod_eq_of_lt (by have := a.isLt; omega : a.toNat < 2^64),
+    Nat.mod_eq_of_lt h, Nat.mod_eq_of_lt (by omega : a.toNat <<< 8 < 2^64)]
 
 @[simp] theorem widthShift (a b : BitVec 8) :
     ((((((a.setWidth 64).setWidth 32).setWidth 64 <<< 8).setWidth 32).setWidth 64 |||
       b.setWidth 64).setWidth 32).setWidth 64 =
       (a.setWidth 64 <<< 8) ||| b.setWidth 64 := by
-  bv_decide
+  rw [byteVal32, BitVec.setWidth_shiftLeft_of_le (by decide : 32 ≤ 64),
+    BitVec.setWidth_setWidth_of_le _ (by decide : 32 ≤ 64), BitVec.setWidth_eq, shortShift]
+  let v := (a.setWidth 64 <<< 8) ||| b.setWidth 64
+  change (v.setWidth 32).setWidth 64 = v
+  apply BitVec.eq_of_toNat_eq
+  simp only [BitVec.toNat_setWidth]
+  have ha : (a.setWidth 64 <<< 8).toNat < 2^32 := by
+    rw [← shortShift a, BitVec.toNat_setWidth]
+    have := (a.setWidth 32 <<< 8).isLt
+    omega
+  have hb : (b.setWidth 64).toNat < 2^32 := by
+    simp only [BitVec.toNat_setWidth]
+    have := b.isLt
+    omega
+  have hv : v.toNat < 2^32 := by
+    dsimp only [v]
+    rw [BitVec.toNat_or]
+    exact Nat.or_lt_two_pow ha hb
+  rw [Nat.mod_eq_of_lt hv, Nat.mod_eq_of_lt (by omega : v.toNat < 2^64)]
 
 @[simp] private theorem byteNat (a : BitVec 8) : (a.setWidth 64).toNat = a.toNat := by
   have h := a.isLt
@@ -585,8 +634,8 @@ theorem checkValidation (p : Public) (s : Cpu)
     rw [hsub, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hLen]
   have he : p.span + 1#64 = address p.span 1 := rfl
   have h0 : address p.span 0 = p.span := by simp [address]
-  have shortShift (a b : BitVec 8) : (a.setWidth 32 <<< 8).setWidth 64 ||| b.setWidth 64 =
-      (a.setWidth 64 <<< 8) ||| b.setWidth 64 := by bv_decide
+  have shiftOr (a b : BitVec 8) : (a.setWidth 32 <<< 8).setWidth 64 ||| b.setWidth 64 =
+      (a.setWidth 64 <<< 8) ||| b.setWidth 64 := by rw [shortShift]
   have hsn : (s.regs.r8 - 2#64).toNat = p.extent-2 := hsubNat
   by_cases same : uint16 (UInt8.ofBitVec (s.mem.read (address p.span 0)))
       (UInt8.ofBitVec (s.mem.read (address p.span 1))) = p.extent - 2
@@ -597,7 +646,7 @@ theorem checkValidation (p : Public) (s : Cpu)
       pc, input, out, stk, zero, extentEq, hsubNat, widthShift, packed, he, h0, same,
       -BitVec.toNat_setWidth, -BitVec.toNat_sub, -BitVec.toNat_or, -BitVec.toNat_shiftLeft]
   all_goals
-    simp [shortShift, packed, hsn, same, -BitVec.toNat_setWidth, -BitVec.toNat_or, -BitVec.toNat_shiftLeft]
+    simp [shiftOr, packed, hsn, same, -BitVec.toNat_setWidth, -BitVec.toNat_or, -BitVec.toNat_shiftLeft]
     exact hsub
 
 end Quic.AlpnLibp2p.X86_64
