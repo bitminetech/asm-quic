@@ -278,6 +278,7 @@ def BridgeAt (s : Guest) (i : Nat) : Prop :=
 def LowerResult {os : OS} (l : Load os.profile) (s : Guest) (i : Nat) (memory : Memory) : Prop :=
   (¬ BridgeAt s i ∧ memory = lowerWordMemory s i) ∨
   (BridgeAt s i ∧ ∃ q a, RemoveArguments l s q a ∧ q.mem = bridgeWordMemory s i ∧
+    q.mem.read64 (s.layout.space.base + 72) = machineCount s ∧
     (w q 13).toNat = i+1 ∧ memory = Quic.RangeRemove.ARM64.callMemory (branchLink a (Linked.removeEntry l)))
 
 theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded os l s)
@@ -363,7 +364,7 @@ theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded o
     · unfold lowerTrace
       rw [if_neg hasNext, if_pos (publicCondition.mp merge), events, removeEvents_public loaded args,
         ccount, cslot, cursor, addrNext, baddr]
-    · refine Or.inr ⟨⟨by omega, publicCondition.mp merge⟩, c, a', args, ?_, cslot, callMem⟩
+    · refine Or.inr ⟨⟨by omega, publicCondition.mp merge⟩, c, a', args, ?_, ccount, cslot, callMem⟩
       change b.mem.write64 (w b 9) (w b 14) = _
       rw [baddr, bword, addrNext, bm, qm, cursor, originalMemory, originalPacket, bridgeWordMemory, lowerWordMemory]
       apply congrArg ((lowerWordMemory s i).write64 (Quic.RangeInsert.ARM64.rangeAddr s.layout.space.base i))
