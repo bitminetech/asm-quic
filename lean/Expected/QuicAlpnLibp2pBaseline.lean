@@ -68,6 +68,7 @@ structure EntryGeometry (profile : Profile) (p : Public) : Prop where
   outputValid : (region p.output 8).Valid
   stackValid : (region p.stack profile.stack).Valid
   codeValid : (region p.entry (imageExtent profile)).Valid
+  spanAligned : p.span.toNat % 8 = 0
   countAligned : p.countPointer.toNat % 8 = 0
   outputAligned : p.output.toNat % 8 = 0
   separatedSpan : (region p.output 8).Disjoint (region p.span p.extent)

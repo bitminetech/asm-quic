@@ -1,7 +1,7 @@
 typedef unsigned long long word;
 typedef unsigned char byte;
 extern word quic_alpn_libp2p(const byte *,const word *,word *);
-static volatile byte input[65560];
+_Alignas(8) static volatile byte input[65560];
 static byte expected[65560];
 static const byte token[7]={6,'l','i','b','p','2','p'};
 static int valid(const byte *s,unsigned n){
@@ -21,12 +21,15 @@ static int valid(const byte *s,unsigned n){
 }
 static int exercise(unsigned n,unsigned sh){
     word arg[]={98765,n,76543},out[]={54321,~0ULL,4321};
-    for(unsigned i=0;i<n+16;i++)input[i]=expected[i];
-    word found=valid(expected+sh,n);
-    word status=quic_alpn_libp2p((const byte*)input+sh,arg+1,out+1);
+    const byte *wire=expected+sh;
+    for(unsigned i=0;i<8;i++)input[i]=input[8+n+i]=0xa5;
+    for(unsigned i=0;i<n;i++)input[8+i]=wire[i];
+    word found=valid(wire,n);
+    word status=quic_alpn_libp2p((const byte*)input+8,arg+1,out+1);
     if(status || out[1]!=found)return 1;
     if(out[0]!=54321||out[2]!=4321||arg[0]!=98765||arg[1]!=n||arg[2]!=76543)return 2;
-    for(unsigned i=0;i<n+16;i++)if(input[i]!=expected[i])return 3;
+    for(unsigned i=0;i<8;i++)if(input[i]!=0xa5||input[8+n+i]!=0xa5)return 3;
+    for(unsigned i=0;i<n;i++)if(input[8+i]!=wire[i])return 3;
     return 0;
 }
 static void header(byte *p,unsigned n){p[0]=n>>8;p[1]=n;}

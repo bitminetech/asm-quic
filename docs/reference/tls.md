@@ -1397,7 +1397,7 @@ quic_alpn_libp2p(p, available, found) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | ALPN extension data bytes, with byte alignment |
+| `p` | input | ALPN extension data bytes |
 | `available` | input | Accessible extent in bytes, as a little-endian u64 |
 | `found` | output | Little-endian u64 decision |
 
@@ -1408,6 +1408,7 @@ quic_alpn_libp2p(p, available, found) -> status
 ### Caller must
 
 - Loan a readable byte range of the extent independently supplied in `available`.
+- Provide an eight-byte-aligned base for `p`.
 - Provide aligned eight-byte buffers for `available` and `found`.
 - Keep `found` disjoint from both inputs, code and the stack.
 - Treat the wire bytes, accessible extent and address geometry as public.
@@ -1419,6 +1420,7 @@ quic_alpn_libp2p(p, available, found) -> status
 - Checks that the length prefix covers exactly the bytes after the prefix.
 - Validates every name length, including names after a match.
 - Handles lists of offers in ClientHello. The EncryptedExtensions caller also requires the extension extent to be nine bytes, which together with a successful match fixes the selected list to a singleton.
+- Both callers stage the validated extension in aligned TLS scratch. ClientHello bounds this copy by the CRYPTO receive capacity.
 
 ### Function never
 

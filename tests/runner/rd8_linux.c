@@ -84,9 +84,9 @@ int run(void) {
             if (parse_with_tls(test->parse, wire, wire + test->len, tls) != test->status) return (int)(4 + i);
         }
         for (unsigned i = 0; i < sizeof(alpn_cases) / sizeof(alpn_cases[0]); ++i) {
-            for (unsigned j = 0; j < alpn_cases[i].len; ++j) wire[j] = alpn_cases[i].bytes[j];
+            for (unsigned j = 0; j < alpn_cases[i].len; ++j) storage[j] = alpn_cases[i].bytes[j];
             u64 found = 0xa5a5a5a5a5a5a5a5ULL;
-            if (quic_alpn_libp2p(wire, &alpn_cases[i].len, &found) != 0 ||
+            if (quic_alpn_libp2p(storage, &alpn_cases[i].len, &found) != 0 ||
                 found != alpn_cases[i].found) return (int)(4 + sizeof(cases) / sizeof(cases[0]) + i);
         }
     }

@@ -23,16 +23,13 @@ int run(void) {
 
     const unsigned char alpn[] = {0, 7, 6, 'l', 'i', 'b', 'p', '2', 'p'};
     _Alignas(8) unsigned char sigalgs[] = {0, 4, 8, 7, 4, 3};
-    for (unsigned offset = 0; offset < 8; ++offset) {
-        unsigned char storage[16] __attribute__((aligned(8)));
-        unsigned char *wire = storage + offset;
-        for (unsigned i = 0; i < sizeof(alpn); ++i) wire[i] = alpn[i];
-        for (u64 n = 0; n <= sizeof(alpn); ++n) {
-            u64 result[] = {sentinel, sentinel, sentinel};
-            if (quic_alpn_libp2p(wire, &n, &result[1]) != 0 ||
-                result[1] != (n == sizeof(alpn)) ||
-                result[0] != sentinel || result[2] != sentinel) return 4;
-        }
+    _Alignas(8) unsigned char wire[sizeof(alpn)];
+    for (unsigned i = 0; i < sizeof(alpn); ++i) wire[i] = alpn[i];
+    for (u64 n = 0; n <= sizeof(alpn); ++n) {
+        u64 result[] = {sentinel, sentinel, sentinel};
+        if (quic_alpn_libp2p(wire, &n, &result[1]) != 0 ||
+            result[1] != (n == sizeof(alpn)) ||
+            result[0] != sentinel || result[2] != sentinel) return 4;
     }
     for (u64 n = 0; n <= sizeof(sigalgs); ++n) {
         u64 found = sentinel;
