@@ -51,19 +51,22 @@ def bodyAction (g : Guest) : Update :=
   let j := select g 0 (machineCount g).toNat
   actionAt g j.1 j.2
 
-inductive BodyMemory (g : Guest) {os : OS} (l : Load os.profile) : Update → Cpu → Mem → Prop where
-  | duplicate (s : Cpu) : BodyMemory g l .duplicate s s.mem
+inductive BodyMemory (g : Guest) {os : OS} (l : Load os.profile) : Update → Cpu → Mem → List Call → Prop where
+  | duplicate (s : Cpu) : BodyMemory g l .duplicate s s.mem []
   | lower (i : Nat) (s : Cpu) : BodyMemory g l (.lower i) s
-      (s.mem.writeSize .q (slot g i) (machinePacket g))
+      (s.mem.writeSize .q (slot g i) (machinePacket g)) []
   | raise (i : Nat) (s : Cpu) : BodyMemory g l (.raise i) s
-      (s.mem.writeSize .q (addr (slot g i) 8) (machinePacket g))
+      (s.mem.writeSize .q (addr (slot g i) 8) (machinePacket g)) []
   | insert (i : Nat) (s pre : Cpu) (orig : pre.mem = s.mem)
       (space : pre.regs.r12 = g.layout.space.base) (packet : pre.regs.r13 = machinePacket g)
       (cursor : pre.regs.rsi = BitVec.ofNat 64 i) (stack : pre.regs.rsp = bodyStack g)
       (site : pre.rip = addr l.actualEntry 203) :
       BodyMemory g l (.insert i) s (Quic.RangeInsert.X86_64.callMemory (insertLinked g l pre))
-  | bridge (i : Nat) (s : Cpu) (stack : s.regs.rsp = bodyStack g) :
+        (callsAt l (row ⟨62, by decide⟩) (insertArguments g pre) (insertLinked g l pre))
+  | bridge (i : Nat) (s : Cpu) (stack : s.regs.rsp = bodyStack g)
+      (site : (lowerBridgeCheck l g i s).rip = addr l.actualEntry 146) :
       BodyMemory g l (.bridge i) s (Quic.RangeRemove.X86_64.callMemory (removeLinked g l i s))
+        (callsAt l (row ⟨45, by decide⟩) (bridgeArguments g i (lowerBridgeCheck l g i s)) (removeLinked g l i s))
 
 def actionSeen : Update → Bool
   | .duplicate => true
@@ -73,7 +76,7 @@ theorem executeLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
     {i : Nat} {s : Cpu} (head : ScanExit l g (i,116) s)
     (within : i < (machineCount g).toNat) (legal : (machineCount g).toNat ≤ 12) :
     ∃ es cs t, Fragment l s es cs t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 231 ∧
-      BodyMemory g l (actionAt g i 116) s t.mem ∧ es.length ≤ 161 ∧ cs.length ≤ 1 := by
+      BodyMemory g l (actionAt g i 116) s t.mem cs ∧ es.length ≤ 161 ∧ cs.length ≤ 1 := by
   obtain ⟨_, guard, state, cont, guardLength⟩ := lowerNextGuard loaded head within legal
   by_cases hasNext : i+1 < (machineCount g).toNat
   · obtain ⟨_, check, next, pc, checkLength⟩ := checkBridge loaded head hasNext legal state
@@ -82,9 +85,9 @@ theorem executeLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
       obtain ⟨_, _, t, bridge, ready, endPC, bytes, call, _, _, _, bridgeLength, callsLength⟩ :=
         performBridge loaded head (by omega) next pc
       refine ⟨_, _, t, (guard.append check).append bridge, ready, endPC, ?_, ?_, by simp [callsLength]⟩
-      · change BodyMemory g l (actionAt g i 116) s t.mem
-        rw [actionAt, if_pos rfl, if_pos ⟨hasNext, adjacent⟩, bytes]
-        exact .bridge _ _ head.stack
+      · change BodyMemory g l (actionAt g i 116) s t.mem ([] ++ [] ++ _)
+        rw [List.nil_append, List.nil_append, actionAt, if_pos rfl, if_pos ⟨hasNext, adjacent⟩, bytes, call]
+        exact .bridge _ _ head.stack pc
       · simp only [List.length_append, guardLength, checkLength]; omega
     · rw [if_neg adjacent] at pc
       refine ⟨_, [], _, guard.append check, next, pc, ?_, by simp [guardLength, checkLength], by decide⟩
@@ -104,16 +107,16 @@ theorem executeRoute {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
     (scan : ScanExit l g p s) :
     ∃ es cs t, Fragment l s es cs t ∧ BodyReady g t ∧
       t.rip = addr l.actualEntry (if actionSeen (actionAt g p.1 p.2) then 235 else 231) ∧
-      BodyMemory g l (actionAt g p.1 p.2) s t.mem ∧ es.length ≤ 161 ∧ cs.length ≤ 1 := by
+      BodyMemory g l (actionAt g p.1 p.2) s t.mem cs ∧ es.length ≤ 161 ∧ cs.length ≤ 1 := by
   have eq : p = (p.1, p.2) := rfl
   by_cases endOfList : p.2 = 198
   · rw [if_pos endOfList] at routes
     have scan' : ScanExit l g (p.1,198) s := (show p = (p.1,198) by rw [← endOfList]) ▸ scan
     obtain ⟨pre, a, prep, aPC, aReady, orig, index, space, packet, prepBound⟩ := insertEndPrepared loaded scan'
-    obtain ⟨_, _, t, body, ready, pc, mem, _, _, _, _, _, _, bodyBound, callsBound⟩ := performInsert loaded aReady aPC space packet
+    obtain ⟨_, _, t, body, ready, pc, mem, call, _, _, _, _, _, bodyBound, callsBound⟩ := performInsert loaded aReady aPC space packet
     rw [endOfList]
     refine ⟨_, _, t, prep.append body, ready, pc, ?_, by simp only [List.length_append]; omega, by simp [callsBound]⟩
-    rw [mem]
+    rw [mem, List.nil_append, call]
     exact BodyMemory.insert p.1 s a orig space packet (by rw [index, routes, BitVec.ofNat_toNat]; simp)
       aReady.stack aPC
   · rw [if_neg endOfList] at routes
@@ -134,10 +137,10 @@ theorem executeRoute {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
       exact .raise _ _
     · have scan' : ScanExit l g (p.1,191) s := (show p = (p.1,191) by rw [← insert]) ▸ scan
       obtain ⟨_, a, prep, aPC, aReady, orig, index, space, packet, prepBound⟩ := insertIndexPrepared loaded scan'
-      obtain ⟨_, _, t, body, ready, pc, mem, _, _, _, _, _, _, bodyBound, callsBound⟩ := performInsert loaded aReady aPC space packet
+      obtain ⟨_, _, t, body, ready, pc, mem, call, _, _, _, _, _, bodyBound, callsBound⟩ := performInsert loaded aReady aPC space packet
       rw [insert]
       refine ⟨_, _, t, prep.append body, ready, pc, ?_, by simp only [List.length_append]; omega, by simp [callsBound]⟩
-      rw [mem]
+      rw [mem, List.nil_append, call]
       exact .insert _ _ _ orig space packet index aReady.stack aPC
     · have scan' : ScanExit l g (p.1,235) s := (show p = (p.1,235) by rw [← dup]) ▸ scan
       rw [dup]
@@ -148,7 +151,7 @@ theorem executeAction {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     (scan : ScanExit l g (select g 0 (machineCount g).toNat) s) :
     ∃ es cs t, Fragment l s es cs t ∧ BodyReady g t ∧
       t.rip = addr l.actualEntry (if actionSeen (bodyAction g) then 235 else 231) ∧
-      BodyMemory g l (bodyAction g) s t.mem ∧ es.length ≤ 161 ∧ cs.length ≤ 1 :=
+      BodyMemory g l (bodyAction g) s t.mem cs ∧ es.length ≤ 161 ∧ cs.length ≤ 1 :=
   executeRoute loaded legal (by simpa only [Nat.zero_add] using (selectRoutes g 0 (machineCount g).toNat).2.2) scan
 
 end Quic.RecvPN.X86_64

@@ -15,18 +15,18 @@ structure ReturnABI {os : OS} (l : Load os.profile) (g : Guest) (t : Cpu) : Prop
   stack : t.regs.rsp = g.machine.regs.rsp + 8
   saved : ∀ r ∈ [GPR.rbx, .rbp, .r12, .r13, .r14, .r15], t.regs.get r = g.machine.regs.get r
 
-inductive ResultMemory {os : OS} (l : Load os.profile) (g : Guest) : Cpu → Prop where
+inductive ResultMemory {os : OS} (l : Load os.profile) (g : Guest) : List Call → Cpu → Prop where
   | rejected {s : Cpu} (count : 12 < (machineCount g).toNat)
-      (status : s.regs.rax = 2) (memory : s.mem = localPointers g) : ResultMemory l g s
-  | recorded {s prep : Cpu} {core : Mem} (legal : (machineCount g).toNat ≤ 12)
-      (prepared : FrameOnly g.machine prep.mem) (action : BodyMemory g l (bodyAction g) prep core)
+      (status : s.regs.rax = 2) (memory : s.mem = localPointers g) : ResultMemory l g [] s
+  | recorded {s prep : Cpu} {core : Mem} {cs : List Call} (legal : (machineCount g).toNat ≤ 12)
+      (prepared : FrameOnly g.machine prep.mem) (action : BodyMemory g l (bodyAction g) prep core cs)
       (status : s.regs.rax = 0)
       (mem : s.mem = core.writeSize .q g.layout.seen.base (if actionSeen (bodyAction g) then 1 else 0)) :
-      ResultMemory l g s
+      ResultMemory l g cs s
 
 theorem rejectExecution {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (rejected : 12 < (machineCount g).toNat) :
-    ∃ es t, Executes l g.machine es [] t ∧ ReturnABI l g t ∧ ResultMemory l g t ∧ es.length ≤ 512 := by
+    ∃ es t, Executes l g.machine es [] t ∧ ReturnABI l g t ∧ ResultMemory l g [] t ∧ es.length ≤ 512 := by
   obtain ⟨_, q, entry, entryLen, qpc, live, stack, _, _, _, mem⟩ := checkedCount loaded
   rw [if_pos rejected] at qpc
   have ready : BodyReady g q := ⟨live, (FrameOnly.working (mem.symm ▸ localPointersFrame loaded)),
@@ -38,7 +38,7 @@ theorem rejectExecution {os : OS} {l : Load os.profile} {g : Guest} (loaded : Lo
 
 theorem recordExecution {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (legal : (machineCount g).toNat ≤ 12) :
-    ∃ es cs t, Executes l g.machine es cs t ∧ ReturnABI l g t ∧ ResultMemory l g t ∧ es.length ≤ 512 ∧ cs.length ≤ 1 := by
+    ∃ es cs t, Executes l g.machine es cs t ∧ ReturnABI l g t ∧ ResultMemory l g cs t ∧ es.length ≤ 512 ∧ cs.length ≤ 1 := by
   obtain ⟨_, s, prologue, proLen, head⟩ := startScan loaded legal
   obtain ⟨_, q, scanned, scanLen, result⟩ := walk loaded legal (i := 0) (fuel := (machineCount g).toNat) (by simp) head
   obtain ⟨_, calls, u, body, ready, pc, mem, bodyLen, callLen⟩ := executeAction loaded legal result
@@ -52,7 +52,7 @@ theorem recordExecution {os : OS} {l : Load os.profile} {g : Guest} (loaded : Lo
   omega
 
 theorem executeReceiver {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g) :
-    ∃ es cs t, Executes l g.machine es cs t ∧ ReturnABI l g t ∧ ResultMemory l g t ∧ es.length ≤ 512 ∧ cs.length ≤ 1 := by
+    ∃ es cs t, Executes l g.machine es cs t ∧ ReturnABI l g t ∧ ResultMemory l g cs t ∧ es.length ≤ 512 ∧ cs.length ≤ 1 := by
   by_cases legal : (machineCount g).toNat ≤ 12
   · exact recordExecution loaded legal
   · obtain ⟨es, t, ran, abi, mem, bound⟩ := rejectExecution loaded (by omega)
