@@ -708,39 +708,60 @@ records exact build identities, model and caller premises, and replay scope.
 
 ## Function `quic_drop_space_records`
 
-Drops the records of a space whose keys are gone.
+Retires sent records during key discard or Retry.
+[RFC 9002 §§6.3–6.4](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.3)
+and [RFC 9000 §17.2.5](https://www.rfc-editor.org/rfc/rfc9000.html#section-17.2.5).
 
 ### Signature
 
 ```
-quic_drop_space_records(space)
+quic_drop_space_records(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `state` | state | 8-byte-aligned portable state containing the connection table and sent-ring allocations |
+| `request` | input | Disjoint, 8-byte-aligned `QDS_SIZE` bytes containing two little-endian u64 values. The first is a state-relative offset of a live connection. The second is 0 for Initial, 1 for Handshake, or 2 for Application Data. |
+
+### Caller must
+
+- Provide a live connection at a slot boundary in the initialized connection table, entirely within the accessible state extent.
+- Provide initialized sent-ring metadata and exclusive access to the connection's record allocation. The count is at most capacity and capacity is at most 131071. The head is below positive capacity. A ring with zero capacity has zero head and count.
+- Provide an accessible, aligned ring allocation covering the full capacity, within state and disjoint from the connection table.
+- Keep the sum of the sizes of live in-flight records consistent with `C_IN_FLIGHT`, and the outstanding ack-eliciting count of each space consistent with its live records. Order the ring from oldest to newest from its head.
+- Maintain any persistent congestion history in the initialized trailer and separate allocated buffer, disjoint from the connection and record extent.
+- Hold the exclusive state borrow throughout the call. Keep both buffers separate from the callee stack and loaded code.
+- Treat the request fields, ring geometry, record liveness, packet number space, in-flight flag, packet sizes and in-flight accounting as public. Packet numbers, send timestamps, frame references, keys and persistent-congestion history are private.
 
 ### Function does
 
-- Retires every live record of the space as neither acknowledged nor lost.
+- Returns `QUIC_OK`.
+- Clears the live bit of every live record of the selected space and clears that space's outstanding ack-eliciting count.
+- Subtracts the sizes of the selected records that contributed to bytes in flight. Trims the retired ring prefix, retaining the suffix in order.
+- Applies the same retirement after the caller sets the discarded flag and when Retry keeps Initial active.
 
 ### Function never
 
-- Makes an OS call.
+- Reports retired records to the acknowledgement, loss or frame handlers.
+- Changes the discarded flag, congestion window, recovery epoch, packet number counters or persistent-congestion history.
+- Makes OS calls or queues external effects.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Scans at most the original occupied count for retirement and at most that count again to trim the retired prefix.
+- Uses at most 120 bytes of stack on x86-64 including both active return addresses, 112 bytes on ARM64, and 128 bytes on RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_drop_space_records`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `space`.
+- Role is L0. Symbol is `quic_drop_space_records`, local to the linked core.
+- Uses the core ABI for each ISA. Argument order is `state`, `request`.
+- Calls `quic_record_at`, `quic_space` and `quic_ring_tidy`.
+
+### Reference
+
+- [Lean retirement transition](../../lean/Reference/QuicDropSpaceRecords.lean).
 
 ## Function `quic_ref_acked`
 
