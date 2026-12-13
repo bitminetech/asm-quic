@@ -69,10 +69,23 @@ theorem duplicateOutcome {os : OS} {l : Load os.profile} {s : Guest}
   rw [← rangeLength s, receive_selected (show Canonical (machineRanges s) from canon),
     if_neg (by rw [rangeLength]; exact Nat.not_lt.mpr legal), if_pos selected]
 
-theorem duplicateRefines {os : OS} {l : Load os.profile} {s : Guest}
-    (loaded : Loaded os l s) {es cs t} (run : (model os).run l s es cs t)
-    (legal : (machineCount s).toNat ≤ 12)
-    (duplicate : (recvPlan s).2 = .duplicate) : Refines (model os) s t := by
+def baseEvents {os : OS} (l : Load os.profile) (s : Guest) : List Access :=
+  entryEvents l.actualEntry (localStack os.profile s.machine.sp).base
+    s.layout.space.base s.layout.packet.base (machineCount s).toNat
+
+def returnEvents {os : OS} (l : Load os.profile) (s : Guest) : List Access :=
+  epilogueEvents l.actualEntry (localStack os.profile s.machine.sp).base
+
+def duplicateStoreEvents (base seen : Address) : List Access :=
+  [plain base 232, storedWord (addr base 236) seen, plain base 240, plain base 244]
+
+theorem duplicateExecution {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) (legal : (machineCount s).toNat ≤ 12)
+    (duplicate : (recvPlan s).2 = .duplicate) :
+    ∃ actual, Executes l s.machine
+        (((baseEvents l s ++ recvWalkEvents l s) ++ duplicateStoreEvents l.actualEntry s.layout.seen.base) ++
+          returnEvents l s) [] actual ∧
+      actual.mem = (frameSavedMemory s.machine).write64 s.layout.seen.base 1 := by
   obtain ⟨q, head, ready, pc, mem, stack, _, _, output, _⟩ := legalWalk loaded legal
   rw [duplicate] at pc
   have body : InBody l s q := ⟨mem.symm ▸ .nil _, stack, ready.2.1, output⟩
@@ -87,13 +100,21 @@ theorem duplicateRefines {os : OS} {l : Load os.profile} {s : Guest}
   obtain ⟨actual, returned, _, am, _, _⟩ := epilogue
     (upd.frameReady loaded atFrame (live.trans ready.2.1)).text atExit (upd.returnFrame loaded atFrame).1
     (upd.returnFrame loaded atFrame).2
-  have eq := (deterministic run.2.2 ((head.append outputRun).finish returned)).2.2
+  rw [atFrame] at returned
+  exact ⟨actual, (head.append outputRun).finish returned, am.trans (pm.trans (by rw [mem]))⟩
+
+theorem duplicateRefines {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {es cs t} (run : (model os).run l s es cs t)
+    (legal : (machineCount s).toNat ≤ 12)
+    (duplicate : (recvPlan s).2 = .duplicate) : Refines (model os) s t := by
+  obtain ⟨actual, ran, ram⟩ := duplicateExecution loaded legal duplicate
+  have eq := (deterministic run.2.2 ran).2.2
   intro a outside
   rw [duplicateOutcome loaded legal duplicate]
   change t.machine.mem.read8 a =
     (if s.layout.seen.base.toNat ≤ a.toNat ∧ a.toNat < s.layout.seen.base.toNat + 8 then
       byteOf 1 (a.toNat - s.layout.seen.base.toNat) else entryBytes s a.toNat).toBitVec
-  rw [eq, am, pm, mem, writeWordByte]
+  rw [eq, ram, writeWordByte]
   · split <;> simp [entryBytes, frameRead8Outside loaded a outside]
   · have full := loaded.geom.valid s.layout.seen (by simp)
     have part := loaded.geom.extent.2.2
