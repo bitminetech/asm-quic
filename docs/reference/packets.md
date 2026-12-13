@@ -309,7 +309,7 @@ quic_on_vn(datagram, conn, extent) -> status
 
 ### Function never
 
-- Reads beyond the list extent.
+- Reads datagram bytes outside the Supported Version field.
 - Changes state for ignored inputs.
 - Modifies any other connection field.
 - Sends a packet or makes an OS call.
@@ -317,6 +317,7 @@ quic_on_vn(datagram, conn, extent) -> status
 ### Limits
 
 - Examines at most one 32-bit version per four input bytes.
+- Uses at most `42 + 12 * listBytes / 4` modeled instructions. The leaf uses only the eight-byte return address on x86-64 as stack space.
 
 ### ABI
 
@@ -329,6 +330,10 @@ quic_on_vn(datagram, conn, extent) -> status
 
 - [Lean reference](../../lean/Reference/QuicOnVN.lean).
 - [EthLib version-list decoder at c8ebfeda63e6603abb6e4db4531f2888bc6b49ec](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Packet.lean).
+
+### Proofs
+
+- `equal` covers fetched alignment, reference equality, the ABI frame, the memory footprint and public observations on Linux, macOS and Windows for x86-64 and ARM64 and on Linux for RV64. [x86-64 expected statements](../../lean/Expected/QuicOnVNX86Aligned.lean) · [ARM64 expected statements](../../lean/Expected/QuicOnVNARM64Aligned.lean) · [RV64 expected statement](../../lean/Expected/QuicOnVNRISCV64Aligned.lean) · [Replay evidence](../formal/quic-on-vn.md)
 
 ## Function `quic_on_retry`
 

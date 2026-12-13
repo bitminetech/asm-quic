@@ -36,8 +36,8 @@ case "$isa" in
     ;;
   riscv64)
     model="$trusted/put24-riscv64-4d891dd/oleans"
-    seal=on-vn-aligned-riscv64-d552356
-    seal_sha=3cdedbe1398597cfa8e636d37703e4c8beaf6ef32e4805959c6e3de08ec7436a
+    seal=on-vn-aligned-riscv64-00a0ef1
+    seal_sha=a7b5cfcb4acffa3a9869110f9faf37601cf81bec7303abe6c9f77aee70ff18c5
     module_suffix=RISCV64
     namespace_suffix=RISCV64
     profiles=(linux:Linux)
