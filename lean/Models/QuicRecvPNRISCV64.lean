@@ -149,6 +149,14 @@ def TextGrant (g : Guest) (t : RAMMachine) (base : Address) (code : Linked.Code)
   ∀ i ∈ code.starts,
     InitialFetchGranules (liveMapping g t) t (addr base i) (halfword code i) (halfword code (i+2))
 
+/-- The complete RV64 register file supplies values for every saved GPR.
+Sail represents the register file by a partial dependent map, so the modeled
+call requires bindings for the callee-saved registers it spills on entry.
+Their values are arbitrary and may be private. -/
+def SavedRegistersPresent (m : RAMMachine) : Prop :=
+  ∀ r ∈ [Register.x8, .x9, .x18, .x19, .x20, .x21, .x22, .x23, .x24, .x25, .x26, .x27],
+    ∃ v : RegisterType r, m.regs.get? r = some v
+
 structure Loaded (l : Load .linuxRV) (g : Guest) : Prop where
   identity : Linked.identity l
   geom : Geometry l g.layout g.stack
@@ -160,6 +168,7 @@ structure Loaded (l : Load .linuxRV) (g : Guest) : Prop where
   stateArg : g.machine.regs.get? .x10 = some g.layout.space.base
   pnArg : g.machine.regs.get? .x11 = some g.layout.packet.base
   seenArg : g.machine.regs.get? .x12 = some g.layout.seen.base
+  savedRegisters : SavedRegistersPresent g.machine
   mode : g.machine.regs.get? .cur_privilege = some .User
   mstatus : ∃ x : Address, g.machine.regs.get? .mstatus = some x ∧ _get_Mstatus_MPRV x = 0#1
   misa : g.machine.regs.get? .misa = some 0x800000000014112d#64
