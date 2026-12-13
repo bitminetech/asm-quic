@@ -926,7 +926,7 @@ quic_ext_understood(oid, n, understood) -> status
 
 ### Caller must
 
-- Provide an accessible extent of `n` bytes at `oid`, with any byte alignment. Zero length requires no accessible OID bytes.
+- Provide an accessible extent of `n` bytes at `oid`, with an eight-byte-aligned base and a nonwrapping extent. Zero length requires no accessible OID bytes.
 - Provide aligned eight-byte buffers for `n` and `understood`.
 - Keep the output disjoint from both input regions, executable code and constants, and the callee's stack. Keep both inputs stable through the call.
 

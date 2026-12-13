@@ -17,9 +17,9 @@ static int check(const byte *oid,word n,word expected) {
     return 0;
 }
 int run(void) {
-    byte buf[16];
+    _Alignas(8) byte buf[16];
     for(unsigned x=0;x<0x1000000;x++){
-        byte *p=buf+1+((x>>8)&7);
+        byte *p=buf+8;
         p[-1]=0x3a; p[0]=x>>16; p[1]=x>>8; p[2]=x; p[3]=0xa3;
         int rc=check(p,3,allowed(x));
         if(rc) return rc;
@@ -42,7 +42,7 @@ static int guard(void){
     byte *m=mmap(0,size*2,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON,-1,0);
     if(m==MAP_FAILED || mprotect(m+size,size,PROT_NONE)) return 22;
     for(unsigned i=0;i<256;i++){
-        byte *p=m+size-3;
+        byte *p=m+size-8;
         p[0]=0x55; p[1]=0x1d; p[2]=i;
         if(mprotect(m,size,PROT_READ)) return 23;
         if(check(p,3,allowed(0x551d00+i))) return 24;

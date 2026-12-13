@@ -809,7 +809,8 @@ END_FUNCTION quic_cert_spki
 /*
  * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
  * critical extension OIDs in the local policy (2.5.29.14, 15, 17, 19, 35,
- * 37) and returns status 0. n points to the u64 OID extent.
+ * 37) and returns status 0. All three buffers start at 8-byte aligned
+ * addresses. n points to the independently accessible u64 OID extent.
  */
 LOCAL_FUNCTION quic_ext_understood
     UNWIND_END_PROLOGUE
@@ -910,8 +911,19 @@ LOCAL_FUNCTION quic_cert_exts
 3:  beqz    s4, 4f                          # a critical extension: check the six-OID policy
     ld      a0, (X_TLV2 + 8)(s6)
     ld      a1, (X_TLV2 + 16)(s6)
+    bltu    a1, a0, 8f
     sub     a1, a1, a0
+    li      t0, 3
+    bne     a1, t0, 8f
+    # The parsed OID spans three bytes. Stage it at an aligned base.
+    lbu     t0, 0(a0)
+    lbu     t1, 1(a0)
+    lbu     t2, 2(a0)
+    sb      t0, (FL + 16)(sp)
+    sb      t1, (FL + 17)(sp)
+    sb      t2, (FL + 18)(sp)
     sd      a1, FL(sp)
+    addi    a0, sp, (FL + 16)
     addi    a1, sp, FL
     addi    a2, sp, (FL + 8)
     call    quic_ext_understood

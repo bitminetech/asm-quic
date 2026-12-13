@@ -854,8 +854,19 @@ LOCAL_FUNCTION quic_cert_exts
 3:  cbz     x22, 4f                         /* a critical extension: check the six-OID policy */
     ldr     x0, [x24, #X_TLV2 + 8]
     ldr     x1, [x24, #X_TLV2 + 16]
-    sub     x1, x1, x0
+    subs    x1, x1, x0
+    b.lo    8f
+    cmp     x1, #3
+    b.ne    8f
+    /* The parsed OID spans three bytes. Stage it at an aligned base. */
+    ldrb    w9, [x0]
+    ldrb    w10, [x0, #1]
+    ldrb    w11, [x0, #2]
+    strb    w9, [sp, #112]
+    strb    w10, [sp, #113]
+    strb    w11, [sp, #114]
     str     x1, [sp, #96]
+    add     x0, sp, #112
     add     x1, sp, #96
     add     x2, sp, #104
     bl      quic_ext_understood
@@ -872,7 +883,8 @@ END_FUNCTION quic_cert_exts
 /*
  * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
  * critical extension OIDs in the local policy (2.5.29.14, 15, 17, 19, 35,
- * 37) and returns status 0. n points to the u64 OID extent.
+ * 37) and returns status 0. All three buffers start at 8-byte aligned
+ * addresses. n points to the independently accessible u64 OID extent.
  */
 LOCAL_FUNCTION quic_ext_understood
     UNWIND_END_PROLOGUE
