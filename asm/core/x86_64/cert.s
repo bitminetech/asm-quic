@@ -671,42 +671,33 @@ END_FUNCTION quic_low_s
 .set X_SIZE, 224
 
 /*
- * quic_cert_alg(p, end) -> QUIC_CERT_P256 when the AlgorithmIdentifier content
- * at p is ecdsa-with-SHA256 with no parameters, QUIC_CERT_ED25519 when it is
- * Ed25519, else 0. r13 the context; rbx the result, rbp the end.
+ * quic_cert_alg(content, n, kind) writes the signature-algorithm kind, or
+ * zero on rejection, and returns status zero. n points to the accessible
+ * extent of the aligned AlgorithmIdentifier contents.
  */
 LOCAL_FUNCTION quic_cert_alg
-    ENTER   (32 + 64)
-    mov     %rsi, %rbp
-    lea     X_TLV2(%r13), %rdx
-    mov     $0x06, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    cmp     %rbp, %rax
-    jne     8f
-    mov     (X_TLV2 + 8)(%r13), %rdi
-    mov     %rbp, %rsi
-    sub     %rdi, %rsi
-    lea     410f(%rip), %rdx
-    mov     $8, %ecx
-    BYTES_IS (32)
-    mov     $QUIC_CERT_P256, %ebx
-    test    %rax, %rax
-    jnz     7f
-    mov     (X_TLV2 + 8)(%r13), %rdi
-    mov     %rbp, %rsi
-    sub     %rdi, %rsi
-    lea     411f(%rip), %rdx
-    mov     $3, %ecx
-    BYTES_IS (32)
-    mov     $QUIC_CERT_ED25519, %ebx
-    test    %rax, %rax
-    jnz     7f
-8:  xor     %eax, %eax
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rcx
+    xor     %eax, %eax
+    cmp     $10, %rcx
+    jne     7f
+    movabs  $0x043dce48862a0806, %r8
+    cmp     %r8, (%rdi)
+    jne     9f
+    cmpw    $0x0203, 8(%rdi)
+    jne     9f
+    mov     $QUIC_CERT_P256, %eax
     jmp     9f
-7:  mov     %rbx, %rax
-9:  LEAVE   (32 + 64)
+7:  cmp     $5, %rcx
+    jne     9f
+    cmpl    $0x652b0306, (%rdi)
+    jne     9f
+    cmpb    $0x70, 4(%rdi)
+    jne     9f
+    mov     $QUIC_CERT_ED25519, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_cert_alg
 
 /*
@@ -1240,12 +1231,29 @@ LOCAL_FUNCTION quic_cert_check
     test    %rax, %rax
     jz      8f
     mov     %rax, X25(%rsp)
-    mov     (X_TLV + 8)(%r13), %rdi
-    mov     (X_TLV + 16)(%r13), %rsi
+    /* Stage the bounded DER contents in an aligned caller-owned extent. */
+    mov     (X_TLV + 8)(%r13), %r8
+    mov     (X_TLV + 16)(%r13), %rcx
+    sub     %r8, %rcx
+    cmp     $10, %rcx
+    je      6f
+    cmp     $5, %rcx
+    jne     8f
+6:  lea     X_TLV2(%r13), %rdi
+    mov     %rcx, 16(%rdi)
+    xor     %eax, %eax
+7:  movb    (%r8,%rax), %r9b
+    movb    %r9b, (%rdi,%rax)
+    inc     %rax
+    cmp     %rcx, %rax
+    jb      7b
+    lea     16(%rdi), %rsi
+    lea     X_SIGALG(%r13), %rdx
     call    quic_cert_alg
     test    %rax, %rax
-    jz      8f
-    mov     %rax, X_SIGALG(%r13)
+    jnz     8f
+    cmpq    $0, X_SIGALG(%r13)
+    je      8f
     mov     X25(%rsp), %rdi
     mov     %rbp, %rsi
     lea     X_TLV(%r13), %rdx
@@ -1724,9 +1732,6 @@ END_FUNCTION quic_cert_build
 /* ---------------------------------------------------------------- Constants of the certificate */
 
     .p2align 3
-/* ecdsa-with-SHA256: 1.2.840.10045.4.3.2 */
-410:
-    .byte   0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02
 /* Ed25519: 1.3.101.112 */
 411:
     .byte   0x2B, 0x65, 0x70

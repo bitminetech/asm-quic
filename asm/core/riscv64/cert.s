@@ -690,36 +690,39 @@ END_FUNCTION quic_low_s
 .set X_SIZE, 224
 
 /*
- * quic_cert_alg(p, end) -> QUIC_CERT_P256 when the AlgorithmIdentifier content
- * at p is ecdsa-with-SHA256 with no parameters, QUIC_CERT_ED25519 when it is
- * Ed25519, else 0. s6 the context.
+ * quic_cert_alg(content, n, kind) writes the signature-algorithm kind, or
+ * zero on rejection, and returns status zero. n points to the accessible
+ * extent of the aligned AlgorithmIdentifier contents.
  */
 LOCAL_FUNCTION quic_cert_alg
-    ENTER   (32 + 64)
-    mv      s2, a1
-    addi    a2, s6, X_TLV2
-    li      a3, 0x06
-    DER_TAKE_LEGACY (FL + 32)
-    beqz    a0, 8f
-    bne     a0, s2, 8f
-    ld      a0, (X_TLV2 + 8)(s6)
-    sub     a1, s2, a0
-    lla     a2, 410f
-    li      a3, 8
-    BYTES_IS (FL)
-    li      s1, QUIC_CERT_P256
-    bnez    a0, 7f
-    ld      a0, (X_TLV2 + 8)(s6)
-    sub     a1, s2, a0
-    lla     a2, 411f
-    li      a3, 3
-    BYTES_IS (FL)
-    li      s1, QUIC_CERT_ED25519
-    bnez    a0, 7f
-8:  li      a0, 0
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      t0, 0(a1)
+    li      a3, 0
+    li      t1, 10
+    bne     t0, t1, 7f
+    ld      t2, 0(a0)
+    li      t1, 0x043dce48862a0806
+    bne     t2, t1, 9f
+    lhu     t2, 8(a0)
+    li      t1, 0x0203
+    bne     t2, t1, 9f
+    li      a3, QUIC_CERT_P256
     j       9f
-7:  mv      a0, s1
-9:  LEAVE   (32 + 64)
+7:  li      t1, 5
+    bne     t0, t1, 9f
+    lwu     t2, 0(a0)
+    li      t1, 0x652b0306
+    bne     t2, t1, 9f
+    lbu     t2, 4(a0)
+    li      t1, 0x70
+    bne     t2, t1, 9f
+    li      a3, QUIC_CERT_ED25519
+9:  sd      a3, 0(a2)
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION quic_cert_alg
 
 /*
@@ -1275,11 +1278,29 @@ LOCAL_FUNCTION quic_cert_check
     DER_TAKE_LEGACY (FL + COPY_LOCALS)
     beqz    a0, 8f
     mv      s7, a0
-    ld      a0, (X_TLV + 8)(s6)
-    ld      a1, (X_TLV + 16)(s6)
+    /* Stage the bounded DER contents in an aligned caller-owned extent. */
+    ld      t0, (X_TLV + 8)(s6)
+    ld      t1, (X_TLV + 16)(s6)
+    sub     t1, t1, t0
+    li      t2, 10
+    beq     t1, t2, 6f
+    li      t2, 5
+    bne     t1, t2, 8f
+6:  addi    a0, s6, X_TLV2
+    sd      t1, 16(a0)
+    mv      a1, a0
+    add     t1, t1, t0
+7:  lbu     t2, 0(t0)
+    sb      t2, 0(a1)
+    addi    t0, t0, 1
+    addi    a1, a1, 1
+    bne     t0, t1, 7b
+    addi    a1, a0, 16
+    addi    a2, s6, X_SIGALG
     call    quic_cert_alg
-    beqz    a0, 8f
-    sd      a0, X_SIGALG(s6)
+    bnez    a0, 8f
+    ld      t0, X_SIGALG(s6)
+    beqz    t0, 8f
     mv      a0, s7
     mv      a1, s2
     addi    a2, s6, X_TLV
@@ -1722,9 +1743,6 @@ END_FUNCTION quic_cert_build
 /* ---------------------------------------------------------------- Constants of the certificate */
 
     .p2align 3
-/* ecdsa-with-SHA256: 1.2.840.10045.4.3.2 */
-410:
-    .byte   0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x04, 0x03, 0x02
 /* Ed25519: 1.3.101.112 */
 411:
     .byte   0x2B, 0x65, 0x70
