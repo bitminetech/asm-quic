@@ -19,11 +19,13 @@ The two failure statuses preserve both output buffers.
 | --- | --- | --- | --- |
 | ARM64 | Linux, macOS, Windows | [Expected](../../lean/Expected/QuicCertMessageARM64.lean) | [Fetched equality](../../lean/Proofs/QuicCertMessageARM64.lean) |
 | x86-64 | Linux, macOS, Windows | [Expected](../../lean/Expected/QuicCertMessageX86_64.lean) | [Fetched equality](../../lean/Proofs/QuicCertMessageX86_64.lean) |
-| RV64GC | Linux | [Expected](../../lean/Expected/QuicCertMessageRISCV64.lean) | [Sail decode and fetch](../../lean/Proofs/QuicCertMessageRISCV64Decode.lean) |
+| RV64GC | Linux | [Expected](../../lean/Expected/QuicCertMessageRISCV64.lean) | [Fetched equality](../../lean/Proofs/QuicCertMessageRISCV64.lean) |
 
-The ARM64 and x86-64 proofs check the leaf ABI, memory frame, rollback, safety,
-instruction bound, independent prior output and paired public observations.
-Certificate bytes may differ between paired input states.
+The proofs check the leaf ABI, memory frame, rollback, safety, instruction
+bound, independent prior output and paired public observations. Certificate
+bytes may differ between paired input states. The RV64GC proof uses Sail
+instruction fetch and retirement, with guest-anchored mapped RAM grants for
+request, certificate, destination and count accesses.
 
 ## Linked executable evidence
 
@@ -59,6 +61,6 @@ and a new output directory. It builds the candidate-free source closure
 first, checks each selected profile theorem against the sealed statement and
 axiom allowlist, replays with `leanchecker --fresh`, and compares the exact
 linked bytes and call sites for all seven images. The optional fourth argument
-selects `arm64`, `x86_64` or `all`.
+selects `arm64`, `x86_64`, `riscv64` or `all`. The default is `all`.
 [Scoped replay](../../tests/verification/replay_cert_message_reference.sh) ·
 [Artifact checker](../../tests/verification/check_cert_message_linked.py)

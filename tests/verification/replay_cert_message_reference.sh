@@ -8,7 +8,7 @@ lean_bin=$(cd -- "${2:?missing Lean bin directory}" && pwd)
 out=${3:?missing output directory}
 profile=${4:-all}
 case "$profile" in
-    all|arm64|x86_64) ;;
+    all|arm64|x86_64|riscv64) ;;
     *) printf 'Unknown Certificate profile %s\n' "$profile" >&2; exit 2 ;;
 esac
 trusted=$evidence/trusted
@@ -100,4 +100,13 @@ if [[ "$profile" == x86_64 || "$profile" == all ]]; then
         candidate "Proofs/QuicCertMessageX86_64$module"
     done
     replay_profiles X86_64 'linux Linux' 'macos Macos' 'windows Windows'
+fi
+if [[ "$profile" == riscv64 || "$profile" == all ]]; then
+    for module in LinuxRAM StableRAM WordRAM; do
+        candidate "Proofs/RISCV64$module"
+    done
+    for module in Decode Steps Body Validate Memory Output Finish Header Run ''; do
+        candidate "Proofs/QuicCertMessageRISCV64$module"
+    done
+    replay_profiles RISCV64 'linux Linux'
 fi
