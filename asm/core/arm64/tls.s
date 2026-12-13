@@ -1442,8 +1442,8 @@ LOCAL_FUNCTION quic_on_ee
     mov     x22, x1
     mov     x23, #0
     TLS_RD16 80f
-    add     x9, x0, x1
-    cmp     x9, x22
+    sub     x9, x22, x0
+    cmp     x9, x1
     b.ne    80f
     mov     x21, x0
 1:  cmp     x21, x22
@@ -1454,15 +1454,26 @@ LOCAL_FUNCTION quic_on_ee
     mov     x24, x1
     mov     x1, x22
     TLS_RD16 80f
-    add     x25, x0, x1
-    cmp     x25, x22
+    sub     x9, x22, x0
+    cmp     x1, x9
     b.hi    80f
+    add     x25, x0, x1
     mov     x21, x25
     cmp     x24, #0x0010
     b.ne    2f
     cmp     x1, #9                          /* Only the singleton "libp2p" fits. */
     b.ne    81f
     str     x1, [sp]
+    mov     x9, x1
+    /* The current message is in CRYPTO receive storage. SC_TLS is idle here. */
+    SCR     x10, SC_TLS
+    mov     x11, x10
+991: cbz    x9, 992f
+    ldrb    w12, [x0], #1
+    strb    w12, [x11], #1
+    sub     x9, x9, #1
+    b       991b
+992: mov    x0, x10
     mov     x1, sp
     add     x2, sp, #8
     bl      quic_alpn_libp2p
@@ -1495,6 +1506,7 @@ END_FUNCTION quic_on_ee
 
 /*
  * quic_alpn_libp2p(p, available, found) -> status.
+ * All three buffer bases are aligned to eight bytes.
  * Validate the whole list, then publish its "libp2p" membership as u64.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
@@ -1990,8 +2002,8 @@ LOCAL_FUNCTION quic_on_client_hello
     cbnz    x1, 81f
     mov     x1, x22
     TLS_RD16 80f
-    add     x9, x0, x1
-    cmp     x9, x22
+    sub     x9, x22, x0
+    cmp     x9, x1
     b.ne    80f
     mov     x21, x0
 3:  cmp     x21, x22
@@ -2002,9 +2014,10 @@ LOCAL_FUNCTION quic_on_client_hello
     str     x1, [x20, #(T_HASH + 8)]
     mov     x1, x22
     TLS_RD16 80f
-    add     x9, x0, x1
-    cmp     x9, x22
+    sub     x9, x22, x0
+    cmp     x1, x9
     b.hi    80f
+    add     x9, x0, x1
     mov     x21, x9                         /* the next extension */
     str     x9, [x20, #(T_HASH + 16)]
     ldr     x10, [x20, #(T_HASH + 8)]
@@ -2091,7 +2104,18 @@ LOCAL_FUNCTION quic_on_client_hello
     orr     x23, x23, #4
     b       3b
 35: sub     x9, x21, x0                    /* ALPN */
+    cmp     x9, #CRYPTO_ROOM
+    b.hi    80f
     str     x9, [sp]
+    /* The current message is in CRYPTO receive storage. SC_TLS is idle here. */
+    SCR     x10, SC_TLS
+    mov     x11, x10
+991: cbz    x9, 992f
+    ldrb    w12, [x0], #1
+    strb    w12, [x11], #1
+    sub     x9, x9, #1
+    b       991b
+992: mov    x0, x10
     mov     x1, sp
     add     x2, sp, #8
     bl      quic_alpn_libp2p

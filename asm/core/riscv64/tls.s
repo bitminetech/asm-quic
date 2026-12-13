@@ -1431,8 +1431,8 @@ LOCAL_FUNCTION quic_on_ee
     mv      s4, a1
     li      s5, 0
     TLS_RD16 80f
-    add     t0, a0, a1
-    bne     t0, s4, 80f
+    sub     t0, s4, a0
+    bne     t0, a1, 80f
     mv      s3, a0
 1:  bgeu    s3, s4, 5f
     mv      a0, s3
@@ -1441,14 +1441,27 @@ LOCAL_FUNCTION quic_on_ee
     mv      s6, a1
     mv      a1, s4
     TLS_RD16 80f
+    sub     t0, s4, a0
+    bltu    t0, a1, 80f
     add     s7, a0, a1
-    bltu    s4, s7, 80f
     mv      s3, s7
     li      t0, 0x0010
     bne     s6, t0, 2f
     li      t0, 9                           # Only the singleton "libp2p" fits.
     bne     a1, t0, 81f
     sd      a1, FL(sp)
+    mv      t0, a1
+    # The current message is in CRYPTO receive storage. SC_TLS is idle here.
+    SCR     t1, SC_TLS
+    mv      t2, t1
+991: beqz   t0, 992f
+    lbu     t3, 0(a0)
+    sb      t3, 0(t2)
+    addi    a0, a0, 1
+    addi    t2, t2, 1
+    addi    t0, t0, -1
+    j       991b
+992: mv     a0, t1
     addi    a1, sp, FL
     addi    a2, sp, (FL + 8)
     call    quic_alpn_libp2p
@@ -1481,6 +1494,7 @@ END_FUNCTION quic_on_ee
 
 /*
  * quic_alpn_libp2p(p, available, found) -> status.
+ * All three buffer bases are aligned to eight bytes.
  * Validate the whole list, then publish its "libp2p" membership as u64.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
@@ -1961,8 +1975,8 @@ LOCAL_FUNCTION quic_on_client_hello
     bnez    a1, 81f
     mv      a1, s4
     TLS_RD16 80f
-    add     t0, a0, a1
-    bne     t0, s4, 80f
+    sub     t0, s4, a0
+    bne     t0, a1, 80f
     mv      s3, a0
 3:  bgeu    s3, s4, 6f
     mv      a0, s3
@@ -1971,8 +1985,9 @@ LOCAL_FUNCTION quic_on_client_hello
     sd      a1, (T_HASH + 8)(s2)
     mv      a1, s4
     TLS_RD16 80f
+    sub     t0, s4, a0
+    bltu    t0, a1, 80f
     add     t0, a0, a1
-    bltu    s4, t0, 80f
     mv      s3, t0                          # the next extension
     sd      t0, (T_HASH + 16)(s2)
     ld      t1, (T_HASH + 8)(s2)
@@ -2052,7 +2067,20 @@ LOCAL_FUNCTION quic_on_client_hello
     ori     s5, s5, 4
     j       3b
 35: sub     t0, s3, a0                     # ALPN
+    li      t1, CRYPTO_ROOM
+    bltu    t1, t0, 80f
     sd      t0, FL(sp)
+    # The current message is in CRYPTO receive storage. SC_TLS is idle here.
+    SCR     t1, SC_TLS
+    mv      t2, t1
+991: beqz   t0, 992f
+    lbu     t3, 0(a0)
+    sb      t3, 0(t2)
+    addi    a0, a0, 1
+    addi    t2, t2, 1
+    addi    t0, t0, -1
+    j       991b
+992: mv     a0, t1
     addi    a1, sp, FL
     addi    a2, sp, (FL + 8)
     call    quic_alpn_libp2p

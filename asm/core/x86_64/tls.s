@@ -1444,8 +1444,9 @@ LOCAL_FUNCTION quic_on_ee
     mov     %rsi, %r13
     movq    $0, X23(%rsp)
     TLS_RD16 80f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
+    mov     %r13, %rcx
+    sub     %rax, %rcx
+    cmp     %rdx, %rcx
     jne     80f
     mov     %rax, %r12
 1:  cmp     %r13, %r12
@@ -1457,16 +1458,23 @@ LOCAL_FUNCTION quic_on_ee
     mov     %rax, %rdi
     mov     %r13, %rsi
     TLS_RD16 80f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
+    mov     %r13, %rcx
+    sub     %rax, %rcx
+    cmp     %rcx, %rdx
     ja      80f
+    lea     (%rax,%rdx), %rcx
     mov     %rcx, %r12
     cmpq    $0x0010, X24(%rsp)
     jne     2f
     cmp     $9, %rdx                        /* Only the singleton "libp2p" fits. */
     jne     81f
-    mov     %rax, %rdi
     mov     %rdx, 32(%rsp)
+    mov     %rdx, %rcx
+    /* The current message is in CRYPTO receive storage. SC_TLS is idle here. */
+    mov     %rax, %rsi
+    SCR     %rdi, SC_TLS
+    rep movsb
+    SCR     %rdi, SC_TLS
     lea     32(%rsp), %rsi
     lea     40(%rsp), %rdx
     call    quic_alpn_libp2p
@@ -1501,6 +1509,7 @@ END_FUNCTION quic_on_ee
 
 /*
  * quic_alpn_libp2p(p, available, found) -> status.
+ * All three buffer bases are aligned to eight bytes.
  * Validate the whole list, then publish its "libp2p" membership as u64.
  */
 LOCAL_FUNCTION quic_alpn_libp2p
@@ -2010,8 +2019,9 @@ LOCAL_FUNCTION quic_on_client_hello
     mov     %rax, %rdi
     mov     %r13, %rsi
     TLS_RD16 80f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
+    mov     %r13, %rcx
+    sub     %rax, %rcx
+    cmp     %rdx, %rcx
     jne     80f
     mov     %rax, %r12
 3:  cmp     %r13, %r12
@@ -2023,9 +2033,11 @@ LOCAL_FUNCTION quic_on_client_hello
     mov     %rax, %rdi
     mov     %r13, %rsi
     TLS_RD16 80f
-    lea     (%rax,%rdx), %rcx
-    cmp     %r13, %rcx
+    mov     %r13, %rcx
+    sub     %rax, %rcx
+    cmp     %rcx, %rdx
     ja      80f
+    lea     (%rax,%rdx), %rcx
     mov     %rcx, %r12                      /* the next extension */
     mov     %rcx, (T_HASH + 16)(%rbp)
     mov     (T_HASH + 8)(%rbp), %r8
@@ -2122,10 +2134,16 @@ LOCAL_FUNCTION quic_on_client_hello
     jz      3b
     orq     $4, X23(%rsp)
     jmp     3b
-35: mov     %rax, %rdi                      /* ALPN */
-    mov     %r12, %rcx
+35: mov     %r12, %rcx                      /* ALPN */
     sub     %rax, %rcx
+    cmp     $CRYPTO_ROOM, %rcx
+    ja      80f
     mov     %rcx, 32(%rsp)
+    /* The current message is in CRYPTO receive storage. SC_TLS is idle here. */
+    mov     %rax, %rsi
+    SCR     %rdi, SC_TLS
+    rep movsb
+    SCR     %rdi, SC_TLS
     lea     32(%rsp), %rsi
     lea     40(%rsp), %rdx
     call    quic_alpn_libp2p
