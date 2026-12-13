@@ -1,6 +1,7 @@
 import Proofs.QuicDerSigGetARM64Results
 import Proofs.QuicDerSigGetARM64Reject
 import Proofs.QuicDerSigGetARM64Sizing
+import Proofs.QuicDerSigGetARM64ExactFrame
 import Proofs.QuicDerSigGetComposition
 
 set_option maxRecDepth 10000
@@ -206,7 +207,8 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     (bounded : 8 ≤ (key (os := os) l g.state).count ∧ (key (os := os) l g.state).count ≤ 72)
     (passes : sequencePassed (key (os := os) l g.state)) :
     let p := key (os := os) l g.state
-    ∃ t, Executes l.actualEntry (integerActual l) (acceptedTrace p) g.state t ∧ PublishedResult p t := by
+    ∃ t, Executes l.actualEntry (integerActual l) (acceptedTrace p) g.state t ∧ PublishedResult p t ∧
+      ByteFrame (PublicationWrites p) g.state.mem t.mem := by
   let p := key (os := os) l g.state
   let base := l.actualEntry
   let integer := integerActual l
@@ -237,12 +239,12 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     have rejectPC : after.pc = address base 188 := by simpa only [if_pos zero] using route
     obtain ⟨marked, marker, mark, atPublish⟩ := rejectMarker
       (integer := integer) (wrapperImageOfFrame h afterSafe) ready.live rejectPC
-    obtain ⟨t, tail, pc', sp', running, status, found, _⟩ := finishMarked h atPublish
+    obtain ⟨t, tail, pc', sp', running, status, found, tailFrame⟩ := finishMarked h atPublish
       (transportSaved savedAfter mark.sp mark.mem) (mark.sp.trans ready.sp)
       (mark.live.trans ready.live) enoughFound (mark.mem.symm ▸ afterSafe)
     have nextVal : integerNext p 2 = 0 := by simp [integerNext, noR zeroNat]
     have path := append (append before marker) tail
-    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩⟩
+    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩, ?_⟩
     · change Executes base integer (acceptedTrace p) g.state t
       simpa only [acceptedTrace, nextVal, if_pos rfl] using path
     · rw [found, mark.word, readback]
@@ -251,6 +253,16 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
       simp [readback]
     · change ∀ s, (read p.bytes).s = some s → _
       simp [readback]
+    · have firstFrame := exactScalarFrame h (start := 2) enoughScalar (Or.inl rfl)
+        (Or.inl rfl) outputs (by
+          intro v outcome someScalar
+          have eq := (Option.some.inj ((noR zeroNat).symm.trans outcome)).symm
+          rw [eq] at someScalar
+          contradiction)
+      have through : ByteFrame (PublicationWrites p) g.state.mem finish.mem :=
+        (localFrame.mono (fun _ => Or.inl)).trans firstFrame
+      have upToMark : marked.mem = finish.mem := mark.mem.trans ready.mem
+      exact (upToMark.symm ▸ through).trans (tailFrame.mono (fun _ a => Or.inr (Or.inl a)))
   · have posNext : 0 < next.toNat := by
       apply Nat.pos_of_ne_zero
       intro empty
@@ -325,7 +337,7 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
         simp [integerNext, secondReference, last]
     have full := append (append (append (append (append before setupTwo) blTwo) runTwo) compare) tail
     rw [secondTraceExact, countStable] at full
-    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩⟩
+    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩, ?_⟩
     · change Executes base integer (acceptedTrace p) g.state t
       simp only [acceptedTrace, nextVal, if_neg (Nat.ne_of_gt posNext), lastVal, List.append_assoc]
       simpa only [List.append_assoc] using full
@@ -365,5 +377,28 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
           slice marked.mem.read8 (address p.signature 32) 32 at stable
         change slice t.mem.read8 (address p.signature 32) 32 = value
         rw [stable, mark.mem, scalarBytes, eq]
+    · have rSome : (read p.bytes).r.isSome = true := by
+        rw [secondFormula]
+        cases h : (Quic.DerIntGet.reference p.bytes p.count next.toNat 8 32).2 with
+        | none => rfl
+        | some v => cases v with | mk last opt => cases opt <;> rfl
+      have firstFrame := exactScalarFrame h (start := 2) enoughScalar (Or.inl rfl) (Or.inl rfl)
+        outputs (fun _ _ _ => rSome)
+      have secondFrame := exactScalarFrame h (start := next.toNat) enoughScalar (Or.inr rfl)
+        (Or.inr rfl) outputsTwo (by
+          intro v same someScalar
+          change (read p.bytes).s.isSome = true
+          rw [secondFormula, same]
+          cases option : v.magnitude with
+          | none => rw [option] at someScalar; contradiction
+          | some bytes => cases v with | mk k opt => simp_all)
+      have throughFirst : ByteFrame (PublicationWrites p) g.state.mem finish.mem :=
+        (localFrame.mono (fun _ => Or.inl)).trans firstFrame
+      have throughAdvance : ByteFrame (PublicationWrites p) g.state.mem after.mem :=
+        ready.mem.symm ▸ throughFirst
+      have throughSetup := throughAdvance.trans (stackOnly.mono (fun _ => Or.inl))
+      have throughSecond := throughSetup.trans secondFrame
+      exact (mark.mem.symm ▸ throughSecond).trans
+        (publicationFrame.mono (fun _ a => Or.inr (Or.inl a)))
 
 end Quic.DerSigGet.ARM64

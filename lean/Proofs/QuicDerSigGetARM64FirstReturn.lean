@@ -8,6 +8,7 @@ namespace Quic.DerSigGet.ARM64
 open Arm64
 open Quic.Baseline (Address)
 open Quic.DerIntGet (Access address callReturn region)
+open Quic.DerIntGet.ARM64 (ByteFrame)
 open Quic.Put24.Contract (Load)
 
 def WrapperSites (p : Public) (es : List Access) : Prop :=
@@ -206,30 +207,32 @@ def publicTrace (p : Public) : List Access :=
   else if (p.count < 8 ∨ 72 < p.count) ∨ ¬sequencePassed p then rejectHeaderTrace p
   else acceptedTrace p
 
-def Publication (p : Public) (t : State) : Prop :=
+def Publication (p : Public) (before : Memory) (t : State) : Prop :=
   if p.foundCapacity < 8 ∨ p.signatureCapacity < 64
-  then t.readReg64 .x0 = 1 ∧ t.pc = p.continuation ∧ t.sp = p.sp ∧ t.status = .Running
-  else PublishedResult p t
+  then t.readReg64 .x0 = 1 ∧ t.pc = p.continuation ∧ t.sp = p.sp ∧ t.status = .Running ∧
+      ByteFrame p.stackWritable.Contains before t.mem
+  else PublishedResult p t ∧ ByteFrame (PublicationWrites p) before t.mem
 
 theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     (registeredEntry : integerEntry os.profile = Quic.DerIntGet.linkedEntry os.profile)
     (firstRegistered : address (linkedEntry os.profile) 116 ∈ Quic.DerIntGet.linkedCalls os.profile)
     (secondRegistered : address (linkedEntry os.profile) 152 ∈ Quic.DerIntGet.linkedCalls os.profile) :
     let p := key (os := os) l g.state
-    ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p t.state := by
+    ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state := by
   let p := key (os := os) l g.state
-  change ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p t.state
+  change ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state
   by_cases short : p.foundCapacity < 8 ∨ p.signatureCapacity < 64
-  · obtain ⟨t, run, _, status, sp, live, _, _⟩ := sizingFailure h short
+  · obtain ⟨t, run, _, status, sp, live, _, frame⟩ := sizingFailure h short
     refine ⟨t, ?_, ?_⟩
     · simpa only [publicTrace, if_pos short] using run
     · simpa only [Publication, if_pos short] using
         (show t.state.readReg64 .x0 = 1 ∧ t.state.pc = p.continuation ∧
-          t.state.sp = p.sp ∧ t.state.status = .Running from ⟨status, run.2.1, sp, live⟩)
+          t.state.sp = p.sp ∧ t.state.status = .Running ∧
+          ByteFrame p.stackWritable.Contains g.state.mem t.state.mem from ⟨status, run.2.1, sp, live, frame⟩)
   · have f : 8 ≤ p.foundCapacity := Nat.le_of_not_gt (fun e => short (Or.inl e))
     have s : 64 ≤ p.signatureCapacity := Nat.le_of_not_gt (fun e => short (Or.inr e))
     by_cases invalid : (p.count < 8 ∨ 72 < p.count) ∨ ¬sequencePassed p
-    · obtain ⟨t, exec, pc, sp, live, status, found, _, _⟩ := rejectHeader h f s invalid
+    · obtain ⟨t, exec, pc, sp, live, status, found, _, frame⟩ := rejectHeader h f s invalid
       have readback := rejectedFormula h.geometry.captured invalid
       have output : PublishedResult p t := by
         refine ⟨pc, sp, live, status, ?_, ?_, ?_⟩
@@ -244,17 +247,18 @@ theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h :
       refine ⟨⟨t, g.extents⟩, ?_, ?_⟩
       · rw [publicTrace, if_neg short, if_pos invalid]
         exact ⟨exec, pc, rejectFirstReturn h, rfl⟩
-      · simpa only [Publication, if_neg short] using output
+      · have preserved := frame.mono (Q := PublicationWrites p) (fun _ allowed => allowed.imp id Or.inl)
+        simpa only [Publication, if_neg short] using And.intro output preserved
     · have bounded : 8 ≤ p.count ∧ p.count ≤ 72 :=
         ⟨Nat.le_of_not_gt (fun e => invalid (Or.inl (Or.inl e))),
          Nat.le_of_not_gt (fun e => invalid (Or.inl (Or.inr e)))⟩
       have header : sequencePassed p := Classical.byContradiction (fun e => invalid (Or.inr e))
-      obtain ⟨t, exec, output⟩ :=
+      obtain ⟨t, exec, output, frame⟩ :=
         executePublishedHeader h registeredEntry firstRegistered secondRegistered f s bounded header
       refine ⟨⟨t, g.extents⟩, ?_, ?_⟩
       · rw [publicTrace, if_neg short, if_neg invalid]
         exact ⟨exec, output.pc, acceptedFirstReturn h s, rfl⟩
-      · simpa only [Publication, if_neg short] using output
+      · simpa only [Publication, if_neg short] using And.intro output frame
 
 theorem allPublications {os : OS} {l : Load os.profile} {g t : Invocation} {es : List Access}
     (h : Loaded os l g)
@@ -263,7 +267,7 @@ theorem allPublications {os : OS} {l : Load os.profile} {g t : Invocation} {es :
     (secondRegistered : address (linkedEntry os.profile) 152 ∈ Quic.DerIntGet.linkedCalls os.profile)
     (run : (registered os).run l g es t) :
     let p := key (os := os) l g.state
-    es = publicTrace p ∧ Publication p t.state := by
+    es = publicTrace p ∧ Publication p g.state.mem t.state := by
   obtain ⟨u, witness, spec⟩ := publicationWitness h registeredEntry firstRegistered secondRegistered
   have ⟨sameTrace, sameState⟩ := unique run.1 witness.1 run.2.1 witness.2.1 run.2.2.1 witness.2.2.1
   exact ⟨sameTrace, sameState.symm ▸ spec⟩
