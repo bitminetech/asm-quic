@@ -40,8 +40,9 @@ LOCAL_FUNCTION quic_zero
     ret
 END_FUNCTION quic_zero
 
-/* quic_equal(a, b, count, equal) -> status. Count and equal point to
- * aligned u64 words. Read both byte spans in full and write a 0 or 1. */
+/* quic_equal(a, b, count, equal) -> status. All four pointers are eight-byte
+ * aligned. Count and equal point to u64 words. Read both byte spans in full
+ * and write a 0 or 1. */
 LOCAL_FUNCTION quic_equal
     UNWIND_END_PROLOGUE
     mov     (%rdx), %rdx
@@ -75,6 +76,27 @@ END_FUNCTION quic_equal
     lea     (40 + \slot)(%rsp), %rcx
     call    quic_equal
     mov     (40 + \slot)(%rsp), %rax
+.endm
+
+/* Copy a fixed-length wire slice into an aligned caller slot. */
+.macro STAGE_EQUAL source, count, slot
+    xor     %ecx, %ecx
+.Lstage_equal_\@:
+    movzbl  (\source,%rcx), %r10d
+    movb    %r10b, (32 + \slot)(%rsp,%rcx)
+    inc     %rcx
+    cmp     $(\count), %rcx
+    jb      .Lstage_equal_\@
+    xor     %r10d, %r10d
+    lea     (32 + \slot)(%rsp), \source
+.endm
+
+.macro CLEAR_EQUAL count, slot
+    .irp offset,0,8,16,24,32,40,48,56
+    .if \offset < \count
+    movq    $(0), (32 + \slot + \offset)(%rsp)
+    .endif
+    .endr
 .endm
 
 .include "util.s"

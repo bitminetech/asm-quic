@@ -535,7 +535,8 @@ END_FUNCTION quic_on_vn
 .set RY_SEALED, 40                      /* ByteList: 24 + 16 */
 .set RY_NONCE, 80
 .set RY_EQUAL, 96
-.set RY_FRAME, 112
+.set RY_WIRE, 112
+.set RY_FRAME, 128
 LOCAL_FUNCTION quic_on_retry
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS + CID_PUT_LOCALS, RY_FRAME
     mov     %rdi, %rbp
@@ -586,8 +587,11 @@ LOCAL_FUNCTION quic_on_retry
     lea     (32 + RY_SEALED + 24)(%rsp), %rdi
     mov     X25(%rsp), %rsi
     add     %rbp, %rsi
+    STAGE_EQUAL %rsi, 16, RY_WIRE
     EQUAL_BYTES 16, RY_EQUAL
     test    %rax, %rax
+    CLEAR_EQUAL 16, RY_WIRE
+    CLEAR_EQUAL 16, (RY_SEALED + 24)
     jz      9f
     /* Valid: the new connection ID, the token, new Initial keys. */
     orq     $CF_RETRIED, C_FLAGS(%rbx)
@@ -645,15 +649,17 @@ END_FUNCTION quic_on_retry
  * a stateless reset.
  * rbx conn, rbp space, r12 packet, r13 pn offset then pn, X23 n, X24 the space record.
  */
+.set PK_WIRE, 16
+.set PK_FRAME, 32
 LOCAL_FUNCTION quic_packet_in
-    ENTER   SPACE_PTR_LOCALS, 16
+    ENTER   SPACE_PTR_LOCALS, PK_FRAME
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
     mov     %rcx, %r13
     mov     %r8, X23(%rsp)
     mov     %rbp, %rsi
-    SPACE_PTR 0, 16
+    SPACE_PTR 0, PK_FRAME
     mov     %rax, X24(%rsp)
     cmpq    $CS_DRAINING, C_STATE(%rbx)
     jae     9f
@@ -714,8 +720,10 @@ LOCAL_FUNCTION quic_packet_in
     mov     X23(%rsp), %rdi
     lea     -16(%r12,%rdi), %rdi
     lea     C_RCID_TOKEN(%rbx), %rsi
+    STAGE_EQUAL %rdi, 16, PK_WIRE
     EQUAL_BYTES 16
     test    %rax, %rax
+    CLEAR_EQUAL 16, PK_WIRE
     jz      9f
     movq    $QUIC_ERR_RESET, C_REASON(%rbx)
     mov     %rbx, %rdi
@@ -811,7 +819,7 @@ LOCAL_FUNCTION quic_packet_in
     orq     $CF_VALIDATED, C_FLAGS(%rbx)
     mov     $SPACE_INITIAL, %edi
     call    quic_discard_space
-9:  LEAVE   SPACE_PTR_LOCALS, 16
+9:  LEAVE   SPACE_PTR_LOCALS, PK_FRAME
 END_FUNCTION quic_packet_in
 
 /*

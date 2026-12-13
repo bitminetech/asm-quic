@@ -580,7 +580,8 @@ END_FUNCTION quic_on_vn
 .set RY_SEALED, 40                      /* ByteList: 24 + 16 */
 .set RY_NONCE, 80
 .set RY_EQUAL, 96
-.set RY_FRAME, 112
+.set RY_WIRE, 112
+.set RY_FRAME, 128
 LOCAL_FUNCTION quic_on_retry
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS + CID_PUT_LOCALS, RY_FRAME
     mv      s2, a0
@@ -630,8 +631,11 @@ LOCAL_FUNCTION quic_on_retry
     CALL_GLOBAL crypto_aes128_gcm_ae
     addi    a0, sp, (FL + RY_SEALED + 24)
     add     a1, s2, s7
+    STAGE_EQUAL a1, 16, RY_WIRE
     EQUAL_BYTES 16, RY_EQUAL
-    beqz    a0, 9f
+    beqz    a0, 8f
+    CLEAR_EQUAL 16, RY_WIRE
+    CLEAR_EQUAL 16, (RY_SEALED + 24)
     /* Valid: the new connection ID, the token, new Initial keys. */
     ld      t0, C_FLAGS(s1)
     ORV     t0, CF_RETRIED
@@ -674,6 +678,10 @@ LOCAL_FUNCTION quic_on_retry
     mv      a0, s1
     addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
+    j       9f
+8:
+    CLEAR_EQUAL 16, RY_WIRE
+    CLEAR_EQUAL 16, (RY_SEALED + 24)
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS + CID_PUT_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry
 
@@ -687,15 +695,17 @@ END_FUNCTION quic_on_retry
  * a stateless reset.
  * s1 conn, s2 space, s3 packet, s4 pn offset, s5 n, s6 the space record.
  */
+.set PK_WIRE, 16
+.set PK_FRAME, 32
 LOCAL_FUNCTION quic_packet_in
-    ENTER   SPACE_PTR_LOCALS, 16
+    ENTER   SPACE_PTR_LOCALS, PK_FRAME
     mv      s1, a0
     mv      s2, a1
     mv      s3, a2
     mv      s4, a3
     mv      s5, a4
     mv      a1, s2
-    SPACE_PTR 0, 16
+    SPACE_PTR 0, PK_FRAME
     mv      s6, a0
     ld      t0, C_STATE(s1)
     li      t1, CS_DRAINING
@@ -748,8 +758,10 @@ LOCAL_FUNCTION quic_packet_in
     add     a0, s3, s5
     addi    a0, a0, -16
     addi    a1, s1, C_RCID_TOKEN
+    STAGE_EQUAL a0, 16, PK_WIRE
     EQUAL_BYTES 16
-    beqz    a0, 9f
+    beqz    a0, 8f
+    CLEAR_EQUAL 16, PK_WIRE
     li      t0, QUIC_ERR_RESET
     sd      t0, C_REASON(s1)
     mv      a0, s1
@@ -853,7 +865,10 @@ LOCAL_FUNCTION quic_packet_in
     sd      t0, C_FLAGS(s1)
     li      a0, SPACE_INITIAL
     call    quic_discard_space
-9:  LEAVE   SPACE_PTR_LOCALS, 16
+    j       9f
+8:
+    CLEAR_EQUAL 16, PK_WIRE
+9:  LEAVE   SPACE_PTR_LOCALS, PK_FRAME
 END_FUNCTION quic_packet_in
 
 /*

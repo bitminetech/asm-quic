@@ -1897,8 +1897,9 @@ END_FUNCTION quic_on_cv
  * rbp the TLS block. r12 p.
  */
 .set PF_MAC, 0
-.set PF_EQUAL, 32
-.set PF_FRAME, 48
+.set PF_WIRE, 32
+.set PF_EQUAL, 64
+.set PF_FRAME, 80
 LOCAL_FUNCTION quic_on_fin
     ENTER   0, PF_FRAME
     mov     %rdi, %r12
@@ -1911,8 +1912,10 @@ LOCAL_FUNCTION quic_on_fin
     call    quic_finished_mac
     mov     %r12, %rdi
     lea     (32 + PF_MAC)(%rsp), %rsi
+    STAGE_EQUAL %rdi, 32, PF_WIRE
     EQUAL_BYTES 32, PF_EQUAL
     test    %rax, %rax
+    CLEAR_EQUAL 64, PF_MAC
     jz      82f
     xor     %eax, %eax
     jmp     9f

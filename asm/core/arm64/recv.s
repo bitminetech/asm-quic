@@ -549,7 +549,8 @@ END_FUNCTION quic_on_vn
 .set RY_SEALED, 40                      /* ByteList: 24 + 16 */
 .set RY_NONCE, 80
 .set RY_EQUAL, 96
-.set RY_FRAME, 112
+.set RY_WIRE, 112
+.set RY_FRAME, 128
 LOCAL_FUNCTION quic_on_retry
     ENTER   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS + CID_PUT_LOCALS, RY_FRAME
     mov     x20, x0
@@ -600,8 +601,11 @@ LOCAL_FUNCTION quic_on_retry
     CALL_GLOBAL crypto_aes128_gcm_ae
     add     x0, sp, #(RY_SEALED + 24)
     add     x1, x20, x25
+    STAGE_EQUAL x1, 16, RY_WIRE
     EQUAL_BYTES 16, RY_EQUAL
-    cbz     x0, 9f
+    cbz     x0, 8f
+    CLEAR_EQUAL 16, RY_WIRE
+    CLEAR_EQUAL 16, (RY_SEALED + 24)
     /* Valid: the new connection ID, the token, new Initial keys. */
     ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, #CF_RETRIED
@@ -644,6 +648,10 @@ LOCAL_FUNCTION quic_on_retry
     mov     x0, x19
     add     x1, x27, #ST_NOW
     bl      quic_set_loss_timer
+    b       9f
+8:
+    CLEAR_EQUAL 16, RY_WIRE
+    CLEAR_EQUAL 16, (RY_SEALED + 24)
 9:  LEAVE   SPACE_PTR_LOCALS + COPY_LOCALS + HEAP_ALLOC_LOCALS + CID_PUT_LOCALS, RY_FRAME
 END_FUNCTION quic_on_retry
 
@@ -657,15 +665,17 @@ END_FUNCTION quic_on_retry
  * a stateless reset.
  * x19 conn, x20 space, x21 packet, x22 pn offset, x23 n, x24 the space record.
  */
+.set PK_WIRE, 16
+.set PK_FRAME, 32
 LOCAL_FUNCTION quic_packet_in
-    ENTER   SPACE_PTR_LOCALS, 16
+    ENTER   SPACE_PTR_LOCALS, PK_FRAME
     mov     x19, x0
     mov     x20, x1
     mov     x21, x2
     mov     x22, x3
     mov     x23, x4
     mov     x1, x20
-    SPACE_PTR 0, 16
+    SPACE_PTR 0, PK_FRAME
     mov     x24, x0
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_DRAINING
@@ -720,8 +730,10 @@ LOCAL_FUNCTION quic_packet_in
     add     x0, x21, x23
     sub     x0, x0, #16
     add     x1, x19, #C_RCID_TOKEN
+    STAGE_EQUAL x0, 16, PK_WIRE
     EQUAL_BYTES 16
-    cbz     x0, 9f
+    cbz     x0, 8f
+    CLEAR_EQUAL 16, PK_WIRE
     mov     x9, #QUIC_ERR_RESET
     str     x9, [x19, #C_REASON]
     mov     x0, x19
@@ -823,7 +835,10 @@ LOCAL_FUNCTION quic_packet_in
     str     x9, [x19, #C_FLAGS]
     mov     x0, #SPACE_INITIAL
     bl      quic_discard_space
-9:  LEAVE   SPACE_PTR_LOCALS, 16
+    b       9f
+8:
+    CLEAR_EQUAL 16, PK_WIRE
+9:  LEAVE   SPACE_PTR_LOCALS, PK_FRAME
 END_FUNCTION quic_packet_in
 
 /*
