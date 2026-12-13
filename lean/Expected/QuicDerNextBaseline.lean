@@ -6,22 +6,22 @@ open Quic.Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a190
-  | .windowsX86 => 0x140015a20
+  | .linuxArm => 0x24a0e0
+  | .linuxRV => 0x4fdb0
+  | .linuxX86 => 0x239bd0
+  | .macosArm => 0x10000af90
   | .macosX86 => 0x10000b550
-  | .linuxArm => 0x24a5d0
-  | .windowsArm => 0x140014270
-  | .macosArm => 0x10000afc0
-  | .linuxRV => 0x50490
+  | .windowsArm => 0x140014240
+  | .windowsX86 => 0x140015a20
 
 def linkedCalls : Profile → List Address
-  | .linuxX86 => [0x23a276, 0x23ac51, 0x23acf5, 0x23b6be, 0x23b7d1, 0x23b870, 0x23b9a1]
-  | .windowsX86 => [0x140015b06, 0x1400164e1, 0x140016585, 0x140016f4e, 0x140017061, 0x140017100, 0x140017231]
-  | .macosX86 => [0x10000b636, 0x10000c011, 0x10000c0b5, 0x10000ca7e, 0x10000cb91, 0x10000cc30, 0x10000cd61]
-  | .linuxArm => [0x24a6ac, 0x24b100, 0x24b184, 0x24bbe0, 0x24bca4, 0x24bd24, 0x24be08]
-  | .windowsArm => [0x14001434c, 0x140014da0, 0x140014e24, 0x140015880, 0x140015944, 0x1400159c4, 0x140015aa8]
-  | .macosArm => [0x10000b09c, 0x10000baf0, 0x10000bb74, 0x10000c5d0, 0x10000c694, 0x10000c714, 0x10000c7f8]
-  | .linuxRV => [0x50564, 0x50dcc, 0x50e2c, 0x51746, 0x517de, 0x5183e, 0x518ec]
+  | .linuxArm => [0x24ae34, 0x24aec0, 0x24bc38, 0x24be14, 0x24be9c, 0x24c010]
+  | .linuxRV => [0x50928, 0x50990, 0x5151c, 0x51682, 0x516e8, 0x51800]
+  | .linuxX86 => [0x23a98b, 0x23aa39, 0x23b823, 0x23babc, 0x23bb65, 0x23bd5e]
+  | .macosArm => [0x10000bce4, 0x10000bd70, 0x10000cae8, 0x10000ccc4, 0x10000cd4c, 0x10000cec0]
+  | .macosX86 => [0x10000c30b, 0x10000c3b9, 0x10000d1a3, 0x10000d43c, 0x10000d4e5, 0x10000d6de]
+  | .windowsArm => [0x140014f94, 0x140015020, 0x140015d98, 0x140015f74, 0x140015ffc, 0x140016170]
+  | .windowsX86 => [0x1400167db, 0x140016889, 0x140017673, 0x14001790c, 0x1400179b5, 0x140017bae]
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 165
@@ -133,6 +133,10 @@ def AllowsWrite (p : Public) : Option (Address × Nat) → Prop
   | none => True
   | some (a, w) => Inside (region p.output 24) a w
 
+def Safe (profile : Profile) (p : Public) (e : Access) : Prop :=
+  (region p.entry (imageExtent profile)).Contains e.pc ∧
+    AllowsRead profile p e.read ∧ AllowsWrite p e.write
+
 structure Model (profile : Profile) where
   State : Type
   image : List UInt8
@@ -147,6 +151,7 @@ structure Model (profile : Profile) where
   permissions : State → State → Prop
   bound : Nat → Nat
   ordinary : Address → List Address
+  safe : Public → Access → Prop
 
 def Results {profile : Profile} (m : Model profile)
     (P : Load profile → m.State → m.State → Prop) : Prop :=
@@ -175,9 +180,7 @@ def Independent {profile : Profile} (m : Model profile) : Prop :=
         m.word t' (address (m.key l' s').output (8 * j))
 
 def TraceFootprint {profile : Profile} (m : Model profile) : Prop :=
-  Entries m fun p => ∀ e ∈ m.trace p,
-    (region p.entry (imageExtent profile)).Contains e.pc ∧
-    AllowsRead profile p e.read ∧ AllowsWrite p e.write
+  Entries m fun p => ∀ e ∈ m.trace p, m.safe p e
 
 def Bounded {profile : Profile} (m : Model profile) : Prop :=
   (∀ load s, m.entry load s → ∃ t, m.run load s (m.trace (m.key load s)) t) ∧
