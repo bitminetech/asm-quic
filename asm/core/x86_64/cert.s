@@ -7,12 +7,13 @@
 
 /* ---------------------------------------------------------------- DER */
 
-/* quic_der_next(p, n, tlv) reads a canonical DER header.
- * n points to the accessible byte count. tlv holds the tag and two relative
- * offsets on success and stays untouched on malformed or truncated input.
+/* quic_der_next(base, extent, tlv) reads a canonical DER header.
+ * extent holds the byte count and byte offset from the aligned base. tlv
+ * holds the tag and offsets relative to the DER cursor on success.
  */
 LOCAL_FUNCTION quic_der_next
     UNWIND_END_PROLOGUE
+    add     8(%rsi), %rdi
     mov     (%rsi), %rcx
     cmp     $2, %rcx
     jb      8f
@@ -59,27 +60,30 @@ LOCAL_FUNCTION quic_der_next
     ret
 END_FUNCTION quic_der_next
 
-/* Legacy certificate code still uses borrowed native positions. Build the
- * portable ABI arguments in the caller frame and expand the offsets only
- * after success. The portable output at slot + 24 holds no native pointers.
+/* The cursor and end lie in the enclosing certificate buffer. Its
+ * aligned backing range also covers the bytes before the certificate cursor
+ * in TLS. Borrow the aligned window through end and store its DER offset.
  */
 .macro DER_NEXT_LEGACY slot
-    xor     %eax, %eax
     sub     %rdi, %rsi
-    cmovb   %rax, %rsi
+    jb      90f
     mov     %rsi, \slot(%rsp)
-    mov     %rdi, (\slot + 8)(%rsp)
-    mov     %rdx, (\slot + 16)(%rsp)
+    mov     %rdi, (\slot + 16)(%rsp)
+    mov     %rdx, (\slot + 24)(%rsp)
+    mov     %rdi, %rax
+    and     $7, %eax
+    mov     %rax, (\slot + 8)(%rsp)
+    sub     %rax, %rdi
     lea     \slot(%rsp), %rsi
-    lea     (\slot + 24)(%rsp), %rdx
+    lea     (\slot + 32)(%rsp), %rdx
     call    quic_der_next
     test    %rax, %rax
     jnz     90f
-    mov     (\slot + 8)(%rsp), %rdi
-    mov     (\slot + 16)(%rsp), %rdx
-    mov     (\slot + 24 + QUIC_DER_TLV_TAG)(%rsp), %r8
-    mov     (\slot + 24 + QUIC_DER_TLV_START)(%rsp), %r9
-    mov     (\slot + 24 + QUIC_DER_TLV_STOP)(%rsp), %r10
+    mov     (\slot + 16)(%rsp), %rdi
+    mov     (\slot + 24)(%rsp), %rdx
+    mov     (\slot + 32 + QUIC_DER_TLV_TAG)(%rsp), %r8
+    mov     (\slot + 32 + QUIC_DER_TLV_START)(%rsp), %r9
+    mov     (\slot + 32 + QUIC_DER_TLV_STOP)(%rsp), %r10
     add     %rdi, %r9
     add     %rdi, %r10
     mov     %r8, (%rdx)
@@ -837,7 +841,7 @@ END_FUNCTION quic_ext_understood
  * one Extension, X24 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 64)
+    ENTER   (32 + 80)
     lea     X_TLV(%r13), %rdx
     mov     $0x30, %ecx
     DER_TAKE_LEGACY (32 + 32)
@@ -936,7 +940,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  mov     $1, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   (32 + 64)
+9:  LEAVE   (32 + 80)
 END_FUNCTION quic_cert_exts
 
 /* quic_pb_key(p, n, out): canonical Type then Data, with one-byte varints.

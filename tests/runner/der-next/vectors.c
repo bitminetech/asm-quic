@@ -3,13 +3,14 @@ typedef unsigned char byte;
 
 extern word quic_der_next(const byte *, const word *, word *);
 
-static byte buffer[65560];
+_Alignas(8) static byte buffer[65568];
 
-static int check(const byte *input, word n, word status, word start, word stop)
+static int check(const byte *base, word offset, word n, word status, word start, word stop)
 {
-    word extent[3] = {9, n, 11};
+    word extent[4] = {9, n, offset, 11};
+    const byte *input = base + offset;
     word output[5] = {0x5a, ~0ULL, ~0ULL, ~0ULL, 0xa5};
-    if (quic_der_next(input, extent + 1, output + 1) != status)
+    if (quic_der_next(base, extent + 1, output + 1) != status)
         return 1;
     if (output[0] != 0x5a || output[4] != 0xa5)
         return 2;
@@ -19,7 +20,7 @@ static int check(const byte *input, word n, word status, word start, word stop)
     } else if (output[1] != ~0ULL || output[2] != ~0ULL || output[3] != ~0ULL) {
         return 4;
     }
-    if (extent[0] != 9 || extent[1] != n || extent[2] != 11)
+    if (extent[0] != 9 || extent[1] != n || extent[2] != offset || extent[3] != 11)
         return 5;
     return 0;
 }
@@ -56,16 +57,16 @@ int run(void)
         p[0] = (byte)(pair >> 8);
         p[1] = (byte)pair;
         word status = p[0] != 0 && (p[0] & 31) != 31 && p[1] == 0 ? 0 : 2;
-        int failure = check(p, 2, status, 2, 2);
+        int failure = check(buffer, pair % 8, 2, status, 2, 2);
         if (failure)
             return failure;
     }
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
-        for (unsigned align = 0; align < 8; ++align) {
-            byte *p = buffer + align;
+        for (unsigned offset = 0; offset < 24; ++offset) {
+            byte *p = buffer + offset;
             for (unsigned j = 0; j < 5; ++j)
                 p[j] = cases[i].prefix[j];
-            int failure = check(p, cases[i].extent, cases[i].status,
+            int failure = check(buffer, offset, cases[i].extent, cases[i].status,
                 cases[i].start, cases[i].stop);
             if (failure)
                 return 10 + failure;
@@ -74,6 +75,9 @@ int run(void)
     return 0;
 }
 
+/* 65,536 initial byte pairs and 480 boundary cases. */
+#ifdef __APPLE__
 int main(void) {
     return run();
 }
+#endif

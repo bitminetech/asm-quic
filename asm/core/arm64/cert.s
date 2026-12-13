@@ -6,12 +6,14 @@
 
 /* ---------------------------------------------------------------- DER */
 
-/* quic_der_next(p, n, tlv) reads a canonical DER header.
- * n points to the accessible byte count. tlv holds the tag and two relative
- * offsets on success and stays untouched on malformed or truncated input.
+/* quic_der_next(base, extent, tlv) reads a canonical DER header.
+ * extent holds the byte count and byte offset from the aligned base. tlv
+ * holds the tag and offsets relative to the DER cursor on success.
  */
 LOCAL_FUNCTION quic_der_next
     UNWIND_END_PROLOGUE
+    ldr     x9, [x1, #8]
+    add     x0, x0, x9
     ldr     x3, [x1]
     cmp     x3, #2
     b.lo    8f
@@ -54,23 +56,25 @@ LOCAL_FUNCTION quic_der_next
     ret
 END_FUNCTION quic_der_next
 
-/* Legacy certificate code still uses borrowed native positions. Build the
- * portable ABI arguments in the caller frame and expand the offsets only
- * after success. The portable output at slot + 24 holds no native pointers.
+/* The cursor and end lie in the enclosing certificate buffer. Its
+ * aligned backing range also covers the bytes before the certificate cursor
+ * in TLS. Borrow the aligned window through end and store its DER offset.
  */
 .macro DER_NEXT_LEGACY slot
     subs    x3, x1, x0
-    csel    x3, x3, xzr, hs
-    str     x3, [sp, #\slot]
-    stp     x0, x2, [sp, #(\slot + 8)]
+    b.lo    90f
+    and     x4, x0, #7
+    stp     x3, x4, [sp, #\slot]
+    stp     x0, x2, [sp, #(\slot + 16)]
+    sub     x0, x0, x4
     add     x1, sp, #\slot
-    add     x2, sp, #(\slot + 24)
+    add     x2, sp, #(\slot + 32)
     bl      quic_der_next
     cbnz    x0, 90f
-    ldp     x3, x2, [sp, #(\slot + 8)]
-    ldr     x4, [sp, #(\slot + 24 + QUIC_DER_TLV_TAG)]
-    ldr     x5, [sp, #(\slot + 24 + QUIC_DER_TLV_START)]
-    ldr     x6, [sp, #(\slot + 24 + QUIC_DER_TLV_STOP)]
+    ldp     x3, x2, [sp, #(\slot + 16)]
+    ldr     x4, [sp, #(\slot + 32 + QUIC_DER_TLV_TAG)]
+    ldr     x5, [sp, #(\slot + 32 + QUIC_DER_TLV_START)]
+    ldr     x6, [sp, #(\slot + 32 + QUIC_DER_TLV_STOP)]
     add     x5, x3, x5
     add     x6, x3, x6
     stp     x4, x5, [x2]
@@ -797,7 +801,7 @@ END_FUNCTION quic_cert_spki
  * x22 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 64)
+    ENTER   (32 + 80)
     mov     x9, x1
     add     x2, x24, #X_TLV
     mov     x3, #0x30
@@ -888,7 +892,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  mov     x0, #1
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   (32 + 64)
+9:  LEAVE   (32 + 80)
 END_FUNCTION quic_cert_exts
 
 /*

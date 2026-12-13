@@ -6,14 +6,16 @@
 
 /* ---------------------------------------------------------------- DER */
 
-/* quic_der_next(p, n, tlv) reads a canonical DER header.
- * n points to the accessible byte count. tlv holds the tag and two relative
- * offsets on success and stays untouched on malformed or truncated input.
+/* quic_der_next(base, extent, tlv) reads a canonical DER header.
+ * extent holds the byte count and byte offset from the aligned base. tlv
+ * holds the tag and offsets relative to the DER cursor on success.
  */
 LOCAL_FUNCTION quic_der_next
     UNWIND_END_PROLOGUE
     .option push
     .option norvc
+    ld      t0, 8(a1)
+    add     a0, a0, t0
     ld      a3, 0(a1)
     li      a7, 2
     bltu    a3, a7, 8f
@@ -57,26 +59,28 @@ LOCAL_FUNCTION quic_der_next
     .option pop
 END_FUNCTION quic_der_next
 
-/* Legacy certificate code still uses borrowed native positions. Build the
- * portable ABI arguments in the caller frame and expand the offsets only
- * after success. The portable output at slot + 24 holds no native pointers.
+/* The cursor and end lie in the enclosing certificate buffer. Its
+ * aligned backing range also covers the bytes before the certificate cursor
+ * in TLS. Borrow the aligned window through end and store its DER offset.
  */
 .macro DER_NEXT_LEGACY slot
+    bltu    a1, a0, 91f
     sub     a3, a1, a0
-    bgeu    a1, a0, 90f
-    li      a3, 0
-90: sd      a3, \slot(sp)
-    sd      a0, (\slot + 8)(sp)
-    sd      a2, (\slot + 16)(sp)
+    andi    a4, a0, 7
+    sd      a3, \slot(sp)
+    sd      a4, (\slot + 8)(sp)
+    sd      a0, (\slot + 16)(sp)
+    sd      a2, (\slot + 24)(sp)
+    sub     a0, a0, a4
     addi    a1, sp, \slot
-    addi    a2, sp, (\slot + 24)
+    addi    a2, sp, (\slot + 32)
     call    quic_der_next
     bnez    a0, 91f
-    ld      a3, (\slot + 8)(sp)
-    ld      a2, (\slot + 16)(sp)
-    ld      a4, (\slot + 24 + QUIC_DER_TLV_TAG)(sp)
-    ld      a5, (\slot + 24 + QUIC_DER_TLV_START)(sp)
-    ld      a6, (\slot + 24 + QUIC_DER_TLV_STOP)(sp)
+    ld      a3, (\slot + 16)(sp)
+    ld      a2, (\slot + 24)(sp)
+    ld      a4, (\slot + 32 + QUIC_DER_TLV_TAG)(sp)
+    ld      a5, (\slot + 32 + QUIC_DER_TLV_START)(sp)
+    ld      a6, (\slot + 32 + QUIC_DER_TLV_STOP)(sp)
     add     a5, a3, a5
     add     a6, a3, a6
     sd      a4, 0(a2)
@@ -857,7 +861,7 @@ END_FUNCTION quic_ext_understood
  * Extension, s4 critical.
  */
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 64)
+    ENTER   (32 + 80)
     addi    a2, s6, X_TLV
     li      a3, 0x30
     DER_TAKE_LEGACY (FL + 32)
@@ -945,7 +949,7 @@ LOCAL_FUNCTION quic_cert_exts
 5:  li      a0, 1
     j       9f
 8:  li      a0, 0
-9:  LEAVE   (32 + 64)
+9:  LEAVE   (32 + 80)
 END_FUNCTION quic_cert_exts
 
 /* quic_pb_key(p, n, out): canonical Type then Data, with one-byte varints.
