@@ -770,39 +770,89 @@ quic_shared(key, n) -> error
 
 ## Function `quic_cert_message`
 
-Writes our Certificate message.
+Writes a TLS 1.3 Certificate message containing one certificate, an empty request context and no extensions.
 
 ### Signature
 
 ```
-quic_cert_message(dst) -> next
+quic_cert_message(cert, request, dst, written) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | the message |
+| `cert` | input | Opaque certificate bytes |
+| `request` | input | Certificate message request |
+| `dst` | output | Packet byte buffer |
+| `written` | output | 8-byte unsigned wire length |
+
+### Returns
+
+- `0` when the complete message fits and was written.
+- `1` (`BUFFER_TOO_SMALL`) when a valid request needs more space after the destination offset.
+- `2` when the count is zero, exceeds 512, exceeds the source extent, or the offset exceeds the destination extent.
+
+### Caller must
+
+- Provide four 8-byte aligned buffer bases, a 32-byte request and an 8-byte length result.
+- Provide accessible source and destination extents established independently of the requested certificate count and destination offset.
+- Keep both output regions disjoint from each other, the input regions, code and stack.
+- Keep the input bytes stable and lend exclusive output access until return.
 
 ### Function does
 
-- Writes an empty context and our certificate, and returns `dst` after them.
+- Writes exactly `13 + count` bytes at the destination offset and publishes that length on success.
+- Preserves packet bytes outside the message.
+- Preserves both outputs byte-for-byte on failure.
 
 ### Function never
 
-- Makes an OS call.
+- Interprets the certificate bytes or validates their DER structure.
+- Reads the pre-call outputs.
+- Calls another function or retains borrowed pointers.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- The certificate count is 1–512 bytes.
+- The sufficient capacity is the destination offset plus the certificate count plus 13 bytes.
+- The leaf uses 8 bytes of stack for the x86-64 return address and zero stack bytes on ARM64 and RV64.
+- The instruction bound is 64 plus 4 instructions per certificate byte on ARM64 and 64 plus 6 per byte on x86-64 and RV64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_cert_message`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `dst`.
+- Role is L0.
+- Symbol is `quic_cert_message`, local to its object.
+- Convention is the core ABI for each ISA.
+- Argument order is `cert`, `request`, `dst`, `written`.
+
+### Reference
+
+- [ETHLIB Certificate wire encoder bridge](../../lean/Reference/QuicCertMessage.lean).
+
+### Proofs
+
+- The ARM64 `equal` proofs compare the linked leaf with the ETHLIB encoder and establish the stack, memory, ABI and public-trace requirements for Linux, macOS and Windows. [ARM64 proofs](../../lean/Proofs/QuicCertMessageARM64.lean).
+- The registered x86-64 and RV64 statements specify the same requirements for their linked images. [x86-64 statements](../../lean/Expected/QuicCertMessageX86_64.lean) · [RV64 statements](../../lean/Expected/QuicCertMessageRISCV64.lean).
+
+## Type `Certificate message request`
+
+The fixed-size input record holds four unsigned little-endian 8-byte words.
+
+### Layout
+
+| Offset | Field | Meaning |
+|---|---|---|
+| 0 | `count` | Number of certificate bytes from the source base |
+| 8 | `source_extent` | Accessible bytes from the source base |
+| 16 | `destination_offset` | Byte offset within the aligned packet base |
+| 24 | `destination_extent` | Accessible bytes from the packet base |
+
+### Rules
+
+- The record's alignment is 8 bytes and its extent is 32 bytes.
+- The destination offset permits any byte alignment inside the packet extent.
+- Counts, extents, offsets and addresses are public. The certificate bytes do not affect control flow or accessed addresses.
 
 ## Function `quic_cv_message`
 
@@ -1673,7 +1723,7 @@ quic_client_finish() -> error
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 
@@ -1779,7 +1829,7 @@ quic_server_flight() -> error
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
 
 ### ABI
 
