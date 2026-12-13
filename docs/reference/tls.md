@@ -849,31 +849,59 @@ Builds the content a CertificateVerify signs (RFC 8446 section 4.4.3).
 ### Signature
 
 ```
-quic_cv_put(list, server, hash)
+quic_cv_put(server, hash, list) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
+| `server` | input | Little-endian u64, zero for client and nonzero for server |
+| `hash` | input | 32-byte transcript digest in wire order |
 | `list` | output | [`ByteList`](node.md#type-bytelist) |
-| `server` | input | u64: 1 for the server context string |
-| `hash` | input | 32 bytes |
+
+### Returns
+
+- `0` when the ByteList is complete.
+- `BUFFER_TOO_SMALL` (`1`) when the initialized size is below 154 bytes.
+
+### Caller must
+
+- Pass 8-byte aligned pointers to the role, digest and output buffers.
+- Provide 8 readable role bytes and 32 readable digest bytes.
+- Establish an accessible output extent independently of its size header and initialize that header to a capacity between 8 bytes and the accessible extent.
+- Keep the full accessible output extent disjoint from the inputs, code and stack.
+- Grant exclusive access to the writable output during the call.
+
+### Function does
+
+- On success, writes ByteList part offset 24 and live byte count 130.
+- Writes 64 spaces, the 33-byte TLS 1.3 context string selected by the role, one zero separator byte and the 32-byte transcript digest.
+- Preserves the caller-initialized size header and all bytes beyond the signed content.
+- Leaves the entire output untouched on insufficient capacity.
+- Uses buffer addresses, capacity and role as public controls. The live result discloses the supplied digest to the caller.
 
 ### Function never
 
+- Reads the previous contents of the output beyond its size header.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Sufficient capacity is 154 bytes.
+- The x86-64 return address occupies 8 stack bytes. ARM64 and RISC-V use no stack bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_cv_put`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `list`, `server`, `hash`.
+- Argument order: `server`, `hash`, `list`.
+
+### Reference
+
+- [CertificateVerify input and ByteList construction](../../lean/Reference/QuicCvPut.lean).
+- [ETHLIB transcript input at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean).
 
 ## Function `quic_fin_message`
 
