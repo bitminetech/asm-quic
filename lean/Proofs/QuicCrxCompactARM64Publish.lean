@@ -45,6 +45,12 @@ theorem publishImage {base : Word} {s : CPU} (img : Image base s.mem)
     rw [offsetAdd, offsetAdd]
     simpa only [Nat.add_assoc] using apart (8+i) j (by omega) hj
 
+theorem subWord (x y : Word) : (AddWithCarry64 x (~~~y) true).1 = x-y := by
+  apply BitVec.eq_of_toNat_eq
+  simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_not, BitVec.toNat_setWidth,
+    Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65)]
+  omega
+
 theorem publishStep {base stop : Word} {s : State}
     (pc : s.cpu.pc = site base 33) (live : s.cpu.status = .Running)
     (img : Image base s.cpu.mem) (away : ∀ i : Fin words.length, site base i.val ≠ stop)
@@ -70,11 +76,6 @@ theorem publishStep {base stop : Word} {s : State}
       AddrMode.baseReg, evalAddrMode, a, b, publishedMemory, Memory.writeSized, wrBase, wrTaken,
       State.setMem, State.writeReg64, State.readReg64, State.setPC, State.advancePC,
       RegFile.read, RegFile.write, site, offset, baseOffset, BitVec.add_assoc]
-  have subWord (x y : Word) : (AddWithCarry64 x (~~~y) true).1 = x-y := by
-    apply BitVec.eq_of_toNat_eq
-    simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_not, BitVec.toNat_setWidth,
-      Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65)]
-    omega
   have setLen : (program base).evalInst instructions[35] b = c := by
     change (program base).evalInst (.addSubShift .W64 .SUB (g 5) (g 5) (g 4) .LSL 0) b = c
     simp [Program.evalInst, execInstWithSvc, execAddSubShift, evalAddSub, shiftVal, shift64,

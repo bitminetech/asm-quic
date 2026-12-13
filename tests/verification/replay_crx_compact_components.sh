@@ -49,6 +49,7 @@ find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.
 for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxCompactGeometry \
     QuicCrxCompactARM64Fetch QuicCrxCompactARM64Memory QuicCrxCompactARM64Count \
     QuicCrxCompactARM64Copy QuicCrxCompactARM64Publish QuicCrxCompactARM64Return \
+    QuicCrxCompactARM64Ranges QuicCrxCompactARM64Retire \
     QuicCrxCompactX86Fetch QuicCrxCompactRISCV64Fetch; do
     module=Proofs/$name
     source=lean/$module.lean
@@ -59,12 +60,12 @@ done
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
-for name in ARM64Publish ARM64Return X86Fetch RISCV64Fetch; do
+for name in ARM64Retire ARM64Return X86Fetch RISCV64Fetch; do
     timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
     printf 'PASS fresh kernel replay %s\n' "$name"
 done
 cat > Axioms.lean <<'LEAN'
-import Proofs.QuicCrxCompactARM64Publish
+import Proofs.QuicCrxCompactARM64Retire
 import Proofs.QuicCrxCompactARM64Return
 import Proofs.QuicCrxCompactX86Fetch
 import Proofs.QuicCrxCompactRISCV64Fetch
@@ -73,6 +74,13 @@ import Proofs.QuicCrxCompactRISCV64Fetch
 #print axioms Quic.CrxCompact.ARM64.copyLoop
 #print axioms Quic.CrxCompact.ARM64.publishStep
 #print axioms Quic.CrxCompact.ARM64.returnStep
+#print axioms Quic.CrxCompact.ARM64.shiftFirstRange
+#print axioms Quic.CrxCompact.ARM64.shiftCurrentRange
+#print axioms Quic.CrxCompact.ARM64.rangeCounterStep
+#print axioms Quic.CrxCompact.ARM64.readNextRange
+#print axioms Quic.CrxCompact.ARM64.retireEntry
+#print axioms Quic.CrxCompact.ARM64.slideOne
+#print axioms Quic.CrxCompact.ARM64.slideExit
 #print axioms Quic.CrxCompact.compactRanges
 #print axioms Quic.CrxCompact.absoluteEndCheck
 #print axioms Quic.CrxCompact.X86_64.fetchImage
@@ -84,7 +92,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 8
+assert len(reports) == 15
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
