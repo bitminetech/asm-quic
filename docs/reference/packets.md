@@ -222,7 +222,6 @@ quic_accept(header) -> conn
 ### Limits
 
 - Stack of its own: 144 bytes on x86-64 (including the return address), 144 bytes on ARM64, and 160 bytes on RISC-V.
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
 
 ### ABI
 
@@ -362,7 +361,6 @@ quic_on_retry(packet, n, scid, scid_len)
 ### Limits
 
 - Stack of its own: 288 bytes on x86-64 (including the return address), 288 bytes on ARM64, and 304 bytes on RISC-V.
-- Stack of its own: 224 bytes on x86-64 (return address included), 224 bytes on ARM64, 240 bytes on RISC-V.
 
 ### ABI
 
@@ -859,7 +857,6 @@ quic_frame_new_cid(p, end) -> (next, error)
 ### Limits
 
 - Stack of its own: 208 bytes on x86-64 (including the return address), 208 bytes on ARM64, and 224 bytes on RISC-V.
-- Stack of its own: 176 bytes on x86-64 (return address included), 176 bytes on ARM64, 192 bytes on RISC-V.
 
 ### ABI
 
