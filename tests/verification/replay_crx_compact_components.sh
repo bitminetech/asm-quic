@@ -8,6 +8,7 @@ lean_bin=$(cd -- "${2:?missing Lean bin directory}" && pwd)
 out=${3:?missing output directory}
 trusted=$evidence/trusted
 expected=$trusted/crx-compact-expected-7c1737b/source.tar
+rv_expected=$trusted/crx-compact-rv-505e7d0/source.tar
 reference=$trusted/crx-compact-reference-b46e0e6/source.tar
 manifest=$trusted/artifacts-16382f3/runners.json
 linked=$evidence/integration/quic-crx-compact-linked-16382f3.json
@@ -18,12 +19,23 @@ export PATH="$lean_bin:$PATH" LEAN_PATH="$PWD/oleans"
 lean --version
 printf '%s  %s\n' \
     6f2a5f359dc316c76a4b72fb92e90da88451827501e3b16928a50e4bf090d7ce "$expected" \
+    1e6c76e0ef932b738afbb1e7c30934bf3d9586494d57f348d21ff2ebb504506c "$rv_expected" \
     75af53d8b4e304fff69e7828361feedbaba48a48f5426a5795202190b3f2f595 "$reference" \
     d16208fc86cd9d64d885cddde70dbda3f12d1cead101abea156fea7cda65ef7c "$manifest" \
     ea4180ce898b90f4662d49904a62bf1767cb27bbcecc01f73011043188fa3123 "$linked" | sha256sum -c
 tar -xf "$expected"
-mkdir reference oleans
+mkdir reference rv-expected oleans
 tar -xf "$reference" -C reference
+tar -xf "$rv_expected" -C rv-expected
+rv_source=lean/Expected/QuicCrxCompactRISCV64.lean
+find rv-expected -type f | LC_ALL=C sort | while IFS= read -r file; do
+    original=${file#rv-expected/}
+    if [[ "$original" != "$rv_source" ]]; then
+        cmp "$file" "$original"
+    fi
+done
+cmp "rv-expected/$rv_source" "$repo/$rv_source"
+cp "rv-expected/$rv_source" "$rv_source"
 for file in lean/Reference/QuicCrxCompact.lean lean/Expected/QuicCrxCompactContract.lean; do
     cmp "$file" "reference/$file"
 done
@@ -82,7 +94,8 @@ for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxComp
     QuicCrxCompactX86Output QuicCrxCompactX86Public \
     QuicCrxCompactX86Observation QuicCrxCompactX86Trace \
     QuicCrxCompactX86CountResult QuicCrxCompactX86Equal \
-    QuicCrxCompactRISCV64Fetch; do
+    QuicCrxCompactRISCV64Fetch RISCV64WordRAM QuicCrxCompactRISCV64Steps \
+    QuicCrxCompactRISCV64Scalar QuicCrxCompactRISCV64Memory; do
     module=Proofs/$name
     source=lean/$module.lean
     test ! -e "$source"
@@ -102,7 +115,7 @@ for isacase in ARM64:ARM64 X86:X86_64; do
     done
 done
 
-for name in ARM64Equal ARM64Empty X86Equal RISCV64Fetch; do
+for name in ARM64Equal ARM64Empty X86Equal RISCV64Memory; do
     timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
     printf 'PASS fresh kernel replay %s\n' "$name"
 done
@@ -110,7 +123,7 @@ cat > Axioms.lean <<'LEAN'
 import Proofs.QuicCrxCompactARM64Equal
 import Proofs.QuicCrxCompactARM64Empty
 import Proofs.QuicCrxCompactX86Equal
-import Proofs.QuicCrxCompactRISCV64Fetch
+import Proofs.QuicCrxCompactRISCV64Memory
 
 #print axioms Quic.CrxCompact.ARM64.linuxEqual
 #print axioms Quic.CrxCompact.ARM64.macosEqual
@@ -137,6 +150,7 @@ import Proofs.QuicCrxCompactRISCV64Fetch
 #print axioms Quic.CrxCompact.X86_64.macosEqual
 #print axioms Quic.CrxCompact.X86_64.windowsEqual
 #print axioms Quic.CrxCompact.RISCV64.decodeFetched
+#print axioms Quic.CrxCompact.RISCV64.storeObserverDistinct
 LEAN
 timeout 90 lean -M 6000 Axioms.lean > axioms.txt
 cat axioms.txt
@@ -144,7 +158,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 25
+assert len(reports) == 26
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
