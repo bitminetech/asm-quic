@@ -50,7 +50,8 @@ find oleans -type f -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected
 
 for part in Reference Geometry Traversal ARM64Fetch ARM64Steps ARM64Memory ARM64Branches ARM64Byte ARM64Copy \
     ARM64Capacity ARM64Setup ARM64Chunk ARM64Select ARM64State ARM64Entry ARM64Arithmetic ARM64Cursor \
-    ARM64Loans ARM64ChunkCopy ARM64LoopStep ARM64Loop ARM64Run; do
+    ARM64Loans ARM64ChunkCopy ARM64Events ARM64TraceSpec ARM64EntryTrace \
+    ARM64LoopStep ARM64Loop ARM64Run ARM64Equal; do
   module="Proofs/QuicStreamRead$part"
   test ! -e "lean/$module.lean"
   cp "$repo/lean/$module.lean" "lean/$module.lean"
@@ -68,6 +69,19 @@ cmp stream-read-riscv64.bin "$images/linux-riscv64.bin"
 cmp stream-read-riscv64-fetch.bin "$images/linux-riscv64-fetch.bin"
 python3 "$repo/tests/verification/check_stream_read_linked.py" "$audit" linked-sites.txt
 
-for module in Proofs.QuicStreamReadARM64Run Proofs.QuicStreamReadTraversal; do
+for module in Proofs.QuicStreamReadARM64Equal Proofs.QuicStreamReadTraversal; do
   timeout 180 leanchecker --fresh "$module"
+done
+
+for os in linux macos windows; do
+  case "$os" in
+    linux) expected_name=LinuxExpected ;;
+    macos) expected_name=MacosExpected ;;
+    windows) expected_name=WindowsExpected ;;
+  esac
+  timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+    Proofs.QuicStreamReadARM64Equal Expected.QuicStreamReadARM64 \
+    "Quic.StreamRead.ARM64.${os}_equal" "Quic.StreamRead.ARM64.$expected_name" \
+    > "scoped-$os-arm64.log"
+  head -1 "scoped-$os-arm64.log"
 done

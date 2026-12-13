@@ -117,17 +117,29 @@ theorem runTraversal {os : OS} {base resume : Address} {k : Public} {original : 
       (reg s 6 = 0#64 → reg s 5 = 0#64) →
       let work := traverse k.values.arenaExtent (metadata original.read64 k.arena)
         (reg s 7).toNat remaining (reg s 5).toNat (reg s 6).toNat
-      ∃ es t, Walk base resume es s t ∧ CursorRun k resume written s t original work := by
+      ∃ es t, Walk base resume es s t ∧ CursorRun k resume written s t original work ∧
+        Events os k es ∧ es.length ≤ 16 + 24 * remaining + 8 * (reg s 6).toNat ∧
+        es = loopEventsOf k (metadata original.read64 k.arena) (reg s 7).toNat remaining
+          (reg s 5).toNat (reg s 6).toNat written := by
   intro remaining
   induction remaining using Nat.strongRecOn with
   | ind remaining ih =>
     intro written s remains cursor loans ready ret same skipEmpty
     let md := metadata original.read64 k.arena
     let work := traverse k.values.arenaExtent md (reg s 7).toNat remaining (reg s 5).toNat (reg s 6).toNat
-    change ∃ es t, Walk base resume es s t ∧ CursorRun k resume written s t original work
+    change ∃ es t, Walk base resume es s t ∧ CursorRun k resume written s t original work ∧
+      Events os k es ∧ es.length ≤ 16 + 24 * remaining + 8 * (reg s 6).toNat ∧
+      es = loopEventsOf k md (reg s 7).toNat remaining (reg s 5).toNat (reg s 6).toNat written
     let mid := (headerTest base s).cpu
     have head := cursorHeaderWalk geometry cursor loans ready
     have readonly : ReadOnly s mid := headerReadOnly _ _
+    obtain ⟨headEvents, headBound⟩ := headerEvents geometry (baseEq ▸ cursor)
+    replace headEvents : Events os k (headerTest base s).events := by rwa [baseEq]
+    replace headBound : (headerTest base s).events.length ≤ 13 := by rwa [baseEq]
+    have headTrace : (headerTest base s).events =
+        headerEventsOf k (reg s 7).toNat remaining (chunkLength s).toNat := by
+      rw [baseEq, ← remains]
+      exact headerEventsMatch (baseEq ▸ cursor)
     by_cases nil : reg s 7 = 0#64
     · have midCPU : mid = advanceTo base 59 s := headerTerminal _ _ nil
       have tail := terminalWalk (readonly.ready ready) (show mid.pc = site base 59 from
@@ -141,7 +153,18 @@ theorem runTraversal {os : OS} {base resume : Address} {k : Public} {original : 
         rw [traverse]
         exact if_pos (congrArg BitVec.toNat nil)
       rw [eqn]
-      refine ⟨_, out, head.append tail, terminalCursor readonlyTail ready rfl ?_⟩
+      have exitBound : exit ≤ 64 := by
+        unfold exit
+        split <;> decide
+      have exits : Events os k [idle base 59, idle base exit, idle base (exit+1)] := by
+        rw [baseEq]
+        exact safeIdleTrace geometry (is := [59,exit,exit+1]) (by simp; omega)
+      have time : ((headerTest base s).events ++ [idle base 59, idle base exit,
+          idle base (exit+1)]).length ≤ 16 + 24 * remaining + 8 * (reg s 6).toNat := by
+        simp only [List.length_append, List.length_cons, List.length_nil]
+        omega
+      refine ⟨_, out, head.append tail, terminalCursor readonlyTail ready rfl ?_,
+        headEvents.append exits, time, ?_⟩
       have budget : reg mid 0 = 0#64 ↔ remaining = 0 := by
         rw [midCPU, reg_advanceTo, ← remains]
         exact BitVec.toNat_inj.symm
@@ -152,15 +175,40 @@ theorem runTraversal {os : OS} {base resume : Address} {k : Public} {original : 
         simp [e, zero]
       · have e : exit = 60 := if_neg (fun yes => zero (budget.mp yes))
         simp [e, zero]
-    have badEnd (invalid : ¬ (HeaderChecks s ∧ ChunkChecks s)) (badWork : work = ⟨false, []⟩) :
-        ∃ es t, Walk base resume es s t ∧ CursorRun k resume written s t original work := by
+      · have none : (reg s 7).toNat = 0 := congrArg BitVec.toNat nil
+        have bad : ¬ headerFits k.values.arenaExtent (reg s 7).toNat := by
+          intro h
+          have := h.1
+          omega
+        have budget : reg mid 0 = 0#64 ↔ remaining = 0 := by
+          rw [midCPU, reg_advanceTo, ← remains]
+          exact BitVec.toNat_inj.symm
+        rw [loopEventsOf, if_pos none, headTrace,
+          headerEventsIrrelevant _ _ _ _ (md (reg s 7).toNat).length bad]
+        have tailEq : [idle base 59, idle base exit, idle base (exit+1)] =
+            terminalEventsOf k.entry remaining := by
+          unfold terminalEventsOf exit
+          simp only [baseEq, budget]
+        exact congrArg (fun es => _ ++ es) tailEq
+    have badEnd (invalid : ¬ (HeaderChecks s ∧ ChunkChecks s)) (badWork : work = ⟨false, []⟩)
+        (badTrace : (headerTest base s).events ++ [idle base 60, idle base 61] =
+          loopEventsOf k md (reg s 7).toNat remaining (reg s 5).toNat (reg s 6).toNat written) :
+        ∃ es t, Walk base resume es s t ∧ CursorRun k resume written s t original work ∧
+        Events os k es ∧ es.length ≤ 16 + 24 * remaining + 8 * (reg s 6).toNat ∧
+        es = loopEventsOf k (metadata original.read64 k.arena) (reg s 7).toNat remaining
+          (reg s 5).toNat (reg s 6).toNat written := by
       let out := statusTail resume 60 mid
       have tail := returnAt (Or.inl rfl) (readonly.ready ready) (headerReject _ _ nil invalid)
         (readonly.core.link.trans ret)
       rw [badWork]
+      have exits : Events os k [idle base 60, idle base 61] := by
+        rw [baseEq]
+        exact safeIdleTrace geometry (is := [60,61]) (by simp)
       refine ⟨_, out, head.append tail,
-        terminalCursor (readonly.trans (statusTailReadOnly resume 60 mid)) ready rfl ?_⟩
-      exact statusTailResult _ _ _
+        terminalCursor (readonly.trans (statusTailReadOnly resume 60 mid)) ready rfl
+          (statusTailResult _ _ _), headEvents.append exits, ?_, badTrace⟩
+      simp only [List.length_append, List.length_cons, List.length_nil]
+      omega
     have nonnull : (reg s 7).toNat ≠ 0 := fun yes => nil (BitVec.eq_of_toNat_eq yes)
     by_cases bounded : HeaderChecks s
     · have header := (cursorHeaderFits cursor).mpr bounded
@@ -184,7 +232,7 @@ theorem runTraversal {os : OS} {base resume : Address} {k : Public} {original : 
           rw [mdEq] at good
           rw [mdEq, dif_pos good]
           rfl
-        obtain ⟨es, t, step, facts⟩ := validCursorStep geometry fits baseEq cursor loans ready bounded chunk skipEmpty
+        obtain ⟨es, t, step, facts, stepEvents, stepBound, stepTrace⟩ := validCursorStep geometry fits baseEq cursor loans ready bounded chunk skipEmpty
         have smaller : remaining - (chunkLength s).toNat < remaining := by
           have nonzero := chunk.1
           have positive : 0 < (chunkLength s).toNat := by
@@ -211,7 +259,7 @@ theorem runTraversal {os : OS} {base resume : Address} {k : Public} {original : 
           · have positive : (reg s 6).toNat ≠ 0 := fun e => old (BitVec.eq_of_toNat_eq e)
             unfold copies at nextCount
             omega
-        obtain ⟨fs, u, tail, result⟩ := ih _ smaller _ t nextRem facts.cursor facts.loans facts.ready
+        obtain ⟨fs, u, tail, result, tailEvents, tailBound, tailTrace⟩ := ih _ smaller _ t nextRem facts.cursor facts.loans facts.ready
           (facts.frame.link.trans ret) (fun i h => (stepArena geometry fits facts i h).trans (same i h)) skips
         have sameWork : traverse k.values.arenaExtent md (reg t 7).toNat
             (remaining - (chunkLength s).toNat) (reg t 5).toNat (reg t 6).toNat = rest := by
@@ -227,14 +275,34 @@ theorem runTraversal {os : OS} {base resume : Address} {k : Public} {original : 
         have bound : rest.sourceOffsets.length ≤ (reg t 6).toNat := by
           rw [nextCount]
           exact traversal_write_bound _ _ _ _ _ _
-        exact ⟨_, u, step.append tail, expand ▸ mergeCursor geometry fits same facts result sources bound⟩
+        refine ⟨_, u, step.append tail, expand ▸ mergeCursor geometry fits same facts result sources bound,
+          stepEvents.append tailEvents, ?_, ?_⟩
+        · rw [List.length_append]
+          rw [nextCount] at tailBound
+          have room : copies ≤ (reg s 6).toNat := Nat.min_le_left _ _
+          omega
+        · conv => rhs; rw [loopEventsOf]
+          rw [stepTrace, tailTrace, remains, facts.link, facts.skip, nextCount, if_neg nonnull, if_pos header]
+          have good := chunkIff.mpr chunk
+          rw [mdEq] at good
+          rw [mdEq, dif_pos good]
+          simp only [checkedEventsOf, List.append_assoc]
+          rfl
       · apply badEnd (fun h => chunk h.2)
-        unfold work
+        · unfold work
+          rw [traverse]
+          simp only [nonnull, if_false, if_pos header, dif_neg (fun h => chunk (chunkIff.mp h))]
+        · rw [loopEventsOf, if_neg nonnull, if_pos header, headTrace, baseEq, mdEq]
+          have bad := fun h => chunk (chunkIff.mp h)
+          rw [mdEq] at bad
+          rw [dif_neg bad]
+    · have badHeader : ¬ headerFits k.values.arenaExtent (reg s 7).toNat :=
+        fun h => bounded ((cursorHeaderFits cursor).mp h)
+      apply badEnd (fun h => bounded h.1)
+      · unfold work
         rw [traverse]
-        simp only [nonnull, if_false, if_pos header, dif_neg (fun h => chunk (chunkIff.mp h))]
-    · apply badEnd (fun h => bounded h.1)
-      unfold work
-      rw [traverse]
-      simp only [nonnull, if_false, if_neg (fun h => bounded ((cursorHeaderFits cursor).mp h))]
+        simp only [nonnull, if_false, if_neg badHeader]
+      · rw [loopEventsOf, if_neg nonnull, if_neg badHeader, headTrace, baseEq,
+          headerEventsIrrelevant _ _ _ _ (md (reg s 7).toNat).length badHeader]
 
 end Quic.StreamRead.ARM64

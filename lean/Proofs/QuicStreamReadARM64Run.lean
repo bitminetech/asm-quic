@@ -1,4 +1,5 @@
 import Proofs.QuicStreamReadARM64Loop
+import Proofs.QuicStreamReadARM64EntryTrace
 
 namespace Quic.StreamRead.ARM64
 
@@ -58,13 +59,59 @@ theorem setupErrorReference (k : Public) (fit : destinationFits k.values) (posit
 
 theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Loaded os l s) :
     ∃ es t, (machine os).run l s es t ∧ (machine os).abi l s t ∧
-      Disclosure (machine os) (key l s) s t := by
+      Disclosure (machine os) (key l s) s t ∧ Events os (key l s) es ∧
+      es.length ≤ workBound (key l s) ∧
+      (∀ e ∈ es, (machine os).ordinary l.actualEntry e) ∧
+      es = invocationEventsOf (key l s) (metadata s.cpu.mem.read64 (key l s).arena) := by
   let k := key l s
   let base := l.actualEntry
   let resume := continuation l
+  have ⟨capEvents, capBound⟩ := capacityEvents h.geometry (s := s.cpu) rfl rfl
+  change (capacityTrace l.actualEntry s.cpu).length ≤ 8 at capBound
   by_cases early : ¬ destinationFits k.values ∨ k.values.count = 0
-  · obtain ⟨es, t, run, abi, status, same⟩ := h.runCapacityExit early
-    exact ⟨es,t,run,abi,status,earlyOutput early,fun a _ => congrArg (fun m : Memory => m.read8 a) same⟩
+  · obtain ⟨es, t, run, abi, status, same, events⟩ := h.runCapacityExit early
+    let tail := if destinationFits k.values then [idle base 64, idle base 65]
+      else [idle base 62, idle base 63]
+    have tailSafe : Events os k tail := by
+      unfold tail
+      split
+      · exact safeIdleTrace h.geometry (is := [64,65]) (by simp)
+      · exact safeIdleTrace h.geometry (is := [62,63]) (by simp)
+    have bound : tail.length = 2 := by unfold tail; split <;> rfl
+    refine ⟨es,t,run,abi,⟨status,earlyOutput early,fun a _ =>
+      congrArg (fun m : Memory => m.read8 a) same⟩, ?_, ?_, ?_, ?_⟩
+    · exact events ▸ capEvents.append tailSafe
+    · change es = capacityTrace base s.cpu ++ tail at events
+      rw [events, List.length_append, bound]
+      change (capacityTrace l.actualEntry s.cpu).length + 2 ≤ workBound k
+      unfold workBound
+      omega
+    · intro e mem
+      rw [events] at mem
+      rcases List.mem_append.mp mem with pre | post
+      · obtain ⟨a,b,c⟩ := h.capacityRead
+        exact (capacityWalk h.ready (show s.cpu.pc = site base 0 by simpa [site] using h.pc)
+          a b c).ordinary e pre
+      · by_cases fit : destinationFits k.values
+        · rw [if_pos fit] at post
+          rcases List.mem_cons.mp post with rfl | post
+          · exact ⟨rfl, 64, by decide, rfl⟩
+          · rcases List.mem_cons.mp post with rfl | impossible
+            · exact ⟨rfl, 65, by decide, rfl⟩
+            · exact (List.not_mem_nil impossible).elim
+        · rw [if_neg fit] at post
+          rcases List.mem_cons.mp post with rfl | post
+          · exact ⟨rfl, 62, by decide, rfl⟩
+          · rcases List.mem_cons.mp post with rfl | impossible
+            · exact ⟨rfl, 63, by decide, rfl⟩
+            · exact (List.not_mem_nil impossible).elim
+    · rw [events, capacityEventsMatch, invocationEventsOf]
+      by_cases fit : destinationFits k.values
+      · have zero := early.resolve_left (fun bad => bad fit)
+        rw [if_pos fit, if_neg (not_not_intro fit), if_pos zero]
+        rfl
+      · rw [if_neg fit, if_pos fit]
+        rfl
   have fit : destinationFits k.values := Classical.not_not.mp (fun bad => early (Or.inl bad))
   have positive : 0 < k.values.count := Nat.pos_of_ne_zero (fun h => early (Or.inr h))
   let checkedCapacity := afterCapacity base s.cpu
@@ -84,6 +131,8 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
     readStart readExtent readCount
   have setupWalked := setupWalk (cap.ready h.ready) capacityPC (h.setupRead cap.memory keep0 keep2 keep3)
   have begin := capWalk.append setupWalked
+  have ⟨setupSafe, setupBound⟩ := setupEvents h.geometry keep3 keep2 keep0
+  change (setupTrace l.actualEntry (afterCapacity base s.cpu)).length ≤ 20 at setupBound
   have writtenValue : k.queue.written = (queueEnd checkedCapacity).toNat := by
     unfold queueEnd
     rw [cap.memory, keep0]
@@ -105,6 +154,8 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
     unfold queueLink
     rw [cap.memory, keep0]
     rfl
+  have setupTraceEq : setupTrace l.actualEntry checkedCapacity = setupEventsOf k :=
+    setupEventsMatch k checkedCapacity keep0 keep2 keep3 writtenValue baseValue offValue countValue extentValue
   have checked := setupMatchesQueue checkedCapacity k.queue k.values
     writtenValue baseValue offValue countValue extentValue
   have finish {es : List Access} {out : CPU} (walk : Walk base resume es s.cpu out)
@@ -137,7 +188,7 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
     have skipEmpty (empty : reg checkedSetup 6 = 0#64) : reg checkedSetup 5 = 0#64 := by
       have zero : k.values.count = 0 := countValue.trans (congrArg BitVec.toNat (amount.symm.trans empty))
       omega
-    obtain ⟨es, out, tail, outcome⟩ := runTraversal h.geometry fit rfl _ _ _ remain cursor
+    obtain ⟨es, out, tail, outcome, tailSafe, tailBound, tailTrace⟩ := runTraversal h.geometry fit rfl _ _ _ remain cursor
       (loans.readOnly readonly) (readonly.ready h.ready) (readonly.core.link.trans h.link) same skipEmpty
     let work := traverse k.values.arenaExtent (metadata s.cpu.mem.read64 k.arena)
       k.queue.head (k.queue.written - k.queue.base) (k.values.offset - k.queue.base) k.values.count
@@ -157,7 +208,8 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
     have resultEq : result (machine os) k s = if work.valid then
         .copied (work.sourceOffsets.map fun i => UInt8.ofBitVec (s.cpu.mem.read8 (address k.arena i)))
         else .invalidArgument := ref
-    refine ⟨_,t,run,abi,?_,?_ ,?_⟩
+    refine ⟨_,t,run,abi,⟨?_,?_,?_⟩,(capEvents.append setupSafe).append tailSafe, ?_,
+      (begin.append tail).ordinary, ?_⟩
     · change reg out 0 = (result (machine os) k s).status.toBitVec
       rw [outcome.status, resultEq]
       cases work.valid <;> rfl
@@ -192,6 +244,21 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
       change work.sourceOffsets.length ≤ k.values.count at w
       exact outOfBounds (eq.symm ▸ (fits_output_address h.geometry fit (show i < k.values.count by omega)).contains
         (by decide))
+    · simp only [List.length_append]
+      rw [amount, ← countValue] at tailBound
+      change es.length ≤ 16 + 24 * (k.queue.written - k.queue.base) + 8 * k.values.count at tailBound
+      have queuedBound : k.queue.written - k.queue.base ≤ (key l s).values.arenaExtent :=
+        (checked.mp good).1.2.2.2
+      change _ ≤ workBound k
+      change _ ≤ k.values.arenaExtent at queuedBound
+      unfold workBound
+      omega
+    · change (capacityTrace l.actualEntry s.cpu ++ setupTrace l.actualEntry checkedCapacity) ++ es =
+        invocationEventsOf k _
+      rw [invocationEventsOf, if_neg (not_not_intro fit), if_neg (Nat.ne_of_gt positive),
+        if_pos (checked.mp good), capacityEventsMatch, setupTraceEq, List.append_assoc, tailTrace,
+        head, skip, amount, ← headValue, ← countValue, skipBytes, BitVec.toNat_sub_of_le skipWord,
+        ← offValue, ← baseValue]
   · let out := statusTail resume 60 checkedSetup
     let t := {s with cpu := out}
     have tail := returnAt (Or.inl rfl) (readonly.ready h.ready) (setupReject _ _ good)
@@ -201,7 +268,10 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
       (congrArg (·.perm) preserved.memory)
     have bad : result (machine os) k s = .invalidArgument := setupErrorReference k fit positive
       (fun valid => good (checked.mpr valid)) _ _
-    refine ⟨_, t, run, abi, ?_, ?_, fun a _ => congrArg (fun m : Memory => m.read8 a) preserved.memory⟩
+    have exitEvents : Events os k [idle base 60, idle base 61] :=
+      safeIdleTrace h.geometry (is := [60,61]) (by simp)
+    refine ⟨_, t, run, abi, ⟨?_, ?_, fun a _ => congrArg (fun m : Memory => m.read8 a) preserved.memory⟩,
+      (capEvents.append setupSafe).append exitEvents, ?_, (begin.append tail).ordinary, ?_⟩
     · change reg (statusTail resume 60 checkedSetup) 0 = (result (machine os) k s).status.toBitVec
       rw [statusTailResult, bad]
       rfl
@@ -209,5 +279,49 @@ theorem Loaded.runFunctional {os : OS} {l : Load os.profile} {s : State} (h : Lo
       change result (machine os) k s = .copied bytes at eq
       rw [bad] at eq
       cases eq
+    · simp only [List.length_append, List.length_cons, List.length_nil]
+      change _ ≤ workBound k
+      unfold workBound
+      omega
+    · change (capacityTrace l.actualEntry s.cpu ++ setupTrace l.actualEntry checkedCapacity) ++
+          [idle base 60, idle base 61] = invocationEventsOf k _
+      rw [invocationEventsOf, if_neg (not_not_intro fit), if_neg (Nat.ne_of_gt positive),
+        if_neg (fun checks => good (checked.mpr checks)), capacityEventsMatch, setupTraceEq, List.append_assoc]
+      rfl
+
+theorem runDeterministic {os : OS} {l : Load os.profile} {s t t' : State} {es es' : List Access}
+    (run : (machine os).run l s es t) (run' : (machine os).run l s es' t') :
+    es = es' ∧ t = t' := by
+  obtain ⟨traces, cpus⟩ := run.1.deterministic run'.1
+  refine ⟨traces, ?_⟩
+  have guests := run.2.trans run'.2.symm
+  have restore := congrArg (fun u : State => {u with cpu := t.cpu}) guests
+  calc
+    t = {t with cpu := t.cpu} := by cases t; rfl
+    _ = {t' with cpu := t.cpu} := restore
+    _ = {t' with cpu := t'.cpu} := congrArg (fun cpu => {t' with cpu := cpu}) cpus
+    _ = t' := by cases t'; rfl
+
+theorem Loaded.certified {os : OS} {l : Load os.profile} {s t : State} {es : List Access}
+    (h : Loaded os l s) (run : (machine os).run l s es t) :
+    (machine os).abi l s t ∧ Disclosure (machine os) (key l s) s t ∧ Events os (key l s) es ∧
+    es.length ≤ workBound (key l s) ∧
+    (∀ e ∈ es, (machine os).ordinary l.actualEntry e) ∧
+    es = invocationEventsOf (key l s) (metadata s.cpu.mem.read64 (key l s).arena) := by
+  obtain ⟨es', t', known, facts⟩ := h.runFunctional
+  obtain ⟨rfl, rfl⟩ := runDeterministic run known
+  exact facts
+
+theorem traceAgree {os : OS} : Pair (machine os) Eq := by
+  intro l s es t l' s' es' t' loaded loaded' run run' agreement
+  have left := (loaded.certified run).2.2.2.2.2
+  have right := (loaded'.certified run').2.2.2.2.2
+  change key l s = key l' s' ∧
+    (∀ link, s.publicHeader link → metadata s.cpu.mem.read64 (key l s).arena link =
+      metadata s'.cpu.mem.read64 (key l s).arena link) at agreement
+  rw [left, right, ← agreement.1]
+  apply invocationEventsPublic
+  intro fit positive queue link remaining visit header
+  exact agreement.2 link (loaded.provenance.metadataPublic fit positive queue link remaining visit header)
 
 end Quic.StreamRead.ARM64

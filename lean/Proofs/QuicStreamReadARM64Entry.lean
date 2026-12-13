@@ -7,6 +7,10 @@ open Arm64 Quic.Baseline Quic.Put24.Contract
 set_option maxRecDepth 4096
 set_option maxHeartbeats 3000000
 
+instance (r : Request) : Decidable (destinationFits r) := by
+  unfold destinationFits
+  infer_instance
+
 theorem Loaded.ready {os : OS} {l : Load os.profile} {s : State} (h : Loaded os l s) :
     Ready l.actualEntry (continuation l) s.cpu := by
   refine ⟨h.image, h.live, ?_⟩
@@ -160,7 +164,10 @@ theorem Loaded.runCapacityExit {os : OS} {l : Load os.profile} {s : State}
     (h : Loaded os l s)
     (early : ¬ destinationFits (key l s).values ∨ (key l s).values.count = 0) :
     ∃ es t, (machine os).run l s es t ∧ (machine os).abi l s t ∧
-      StatusAgrees (machine os) (key l s) s t ∧ t.cpu.mem = s.cpu.mem := by
+      StatusAgrees (machine os) (key l s) s t ∧ t.cpu.mem = s.cpu.mem ∧
+      es = capacityTrace l.actualEntry s.cpu ++
+        (if destinationFits (key l s).values then [idle l.actualEntry 64, idle l.actualEntry 65]
+          else [idle l.actualEntry 62, idle l.actualEntry 63]) := by
   let base := l.actualEntry
   let resume := continuation l
   let initial := s.cpu
@@ -184,7 +191,7 @@ theorem Loaded.runCapacityExit {os : OS} {l : Load os.profile} {s : State}
   have preservation := mid.trans (statusTailReadOnly resume exit middle)
   have term : t.cpu.pc = resume := rfl
   have live : t.cpu.status = .Running := (preservation.ready h.ready).live
-  refine ⟨_, t, ⟨(beginWalk.append tailWalk).execute term live, rfl⟩, ?_, ?_, preservation.memory⟩
+  refine ⟨_, t, ⟨(beginWalk.append tailWalk).execute term live, rfl⟩, ?_, ?_, preservation.memory, ?_⟩
   · exact ⟨term, live, congrArg (·.sp) preservation.core.2, preservation.core.1, preservation.core.2,
       congrArg (·.perm) preservation.memory, rfl⟩
   · change reg t.cpu 0 = (result (machine os) (key l s) s).status.toBitVec
@@ -200,5 +207,10 @@ theorem Loaded.runCapacityExit {os : OS} {l : Load os.profile} {s : State}
     · have bad : ¬ destinationFits (key l s).values := fun yes => ok (cap.mp yes)
       unfold destinationFits at bad
       simp [exit, ok, result, reference, Nat.lt_of_not_ge bad, Result.status]
+  · by_cases ok : fit
+    · have x : exit = 64 := if_pos ok
+      rw [x, if_pos (cap.mpr ok)]
+    · have x : exit = 62 := if_neg ok
+      rw [x, if_neg (fun yes => ok (cap.mp yes))]
 
 end Quic.StreamRead.ARM64
