@@ -51,7 +51,7 @@ find oleans -type f -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected
 for part in Reference Geometry Traversal ARM64Fetch ARM64Steps ARM64Memory ARM64Branches ARM64Byte ARM64Copy \
     ARM64Capacity ARM64Setup ARM64Chunk ARM64Select ARM64State ARM64Entry ARM64Arithmetic ARM64Cursor \
     ARM64Loans ARM64ChunkCopy ARM64Events ARM64TraceSpec ARM64EntryTrace \
-    ARM64LoopStep ARM64Loop ARM64Run ARM64Equal X86Fetch X86Steps X86Capacity X86Setup X86Return X86Header X86Copy X86Select; do
+    ARM64LoopStep ARM64Loop ARM64Run ARM64Equal X86Fetch X86Steps X86Capacity X86Setup X86Return X86Header X86Copy X86Select X86CopyRange; do
   module="Proofs/QuicStreamRead$part"
   test ! -e "lean/$module.lean"
   cp "$repo/lean/$module.lean" "lean/$module.lean"
@@ -71,7 +71,7 @@ python3 "$repo/tests/verification/check_stream_read_linked.py" "$audit" linked-s
 
 for module in Proofs.QuicStreamReadARM64Equal Proofs.QuicStreamReadTraversal \
     Proofs.QuicStreamReadX86Setup Proofs.QuicStreamReadX86Return \
-    Proofs.QuicStreamReadX86Header Proofs.QuicStreamReadX86Select; do
+    Proofs.QuicStreamReadX86Header Proofs.QuicStreamReadX86CopyRange; do
   timeout 180 leanchecker --fresh "$module"
 done
 
