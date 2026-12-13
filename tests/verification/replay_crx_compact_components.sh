@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the sealed CRYPTO compaction statements and check their proved components.
+# Rebuild the sealed CRYPTO compaction statements and check their completed proofs.
 set -euo pipefail
 
 repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
@@ -51,6 +51,14 @@ for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxComp
     QuicCrxCompactARM64Copy QuicCrxCompactARM64Publish QuicCrxCompactARM64Return \
     QuicCrxCompactARM64Ranges QuicCrxCompactARM64Retire \
     QuicCrxCompactARM64ValidateTail QuicCrxCompactARM64ValidateHead QuicCrxCompactARM64Empty \
+    QuicCrxCompactSlotView QuicCrxCompactARM64Frame QuicCrxCompactARM64Scan \
+    QuicCrxCompactARM64ScanLoop QuicCrxCompactARM64ScanReference QuicCrxCompactARM64Guard \
+    QuicCrxCompactARM64Validation QuicCrxCompactARM64ShiftLoop QuicCrxCompactARM64SlideLoop \
+    QuicCrxCompactARM64SlotMemory QuicCrxCompactARM64ShiftRanges QuicCrxCompactARM64RetireRanges \
+    QuicCrxCompactARM64CopyPhase QuicCrxCompactARM64CompactPhase QuicCrxCompactARM64Run \
+    QuicCrxCompactARM64Expected QuicCrxCompactARM64Metadata QuicCrxCompactARM64Output \
+    QuicCrxCompactARM64Trace QuicCrxCompactARM64Bounds QuicCrxCompactARM64Public \
+    QuicCrxCompactARM64Observation QuicCrxCompactARM64Equal \
     QuicCrxCompactX86Fetch QuicCrxCompactRISCV64Fetch; do
     module=Proofs/$name
     source=lean/$module.lean
@@ -61,16 +69,25 @@ done
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
-for name in ARM64Retire ARM64Empty X86Fetch RISCV64Fetch; do
+for profile in linux macos windows; do
+    timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+        Proofs.QuicCrxCompactARM64Equal Expected.QuicCrxCompactARM64 \
+        "Quic.CrxCompact.ARM64.${profile}Equal" "Quic.CrxCompact.ARM64.${profile^}Expected"
+done
+
+for name in ARM64Equal ARM64Empty X86Fetch RISCV64Fetch; do
     timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
     printf 'PASS fresh kernel replay %s\n' "$name"
 done
 cat > Axioms.lean <<'LEAN'
-import Proofs.QuicCrxCompactARM64Retire
+import Proofs.QuicCrxCompactARM64Equal
 import Proofs.QuicCrxCompactARM64Empty
 import Proofs.QuicCrxCompactX86Fetch
 import Proofs.QuicCrxCompactRISCV64Fetch
 
+#print axioms Quic.CrxCompact.ARM64.linuxEqual
+#print axioms Quic.CrxCompact.ARM64.macosEqual
+#print axioms Quic.CrxCompact.ARM64.windowsEqual
 #print axioms Quic.CrxCompact.ARM64.excessiveCountAll
 #print axioms Quic.CrxCompact.ARM64.copyLoop
 #print axioms Quic.CrxCompact.ARM64.publishStep
@@ -97,7 +114,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 19
+assert len(reports) == 22
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
