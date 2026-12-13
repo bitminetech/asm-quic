@@ -2403,9 +2403,9 @@ END_FUNCTION quic_server_flight
     sub     %rsi, %rax
     mov     %rax, X25(%rsp)
     mov     %rsi, %rax
-    and     $7, %eax
+    and     $(7), %eax
     mov     %rax, X26(%rsp)
-    and     $-8, %rsi
+    and     $(-8), %rsi
     lea     T_LEN(%rbp), %rdi
     lea     X25(%rsp), %rdx
     call    quic_append_in
