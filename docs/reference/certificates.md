@@ -497,6 +497,8 @@ The replay rebuilds the independently sealed expected modules and the full pinne
 
 The Lean vectors exercise 65,280 positive ETHLIB encodings, including truncation and independent output shortages. The isolated ELF harness exercised each of the seven exact linked bodies with 286,770 cases. [Lean vectors](../../tests/runner/lean/QuicDerIntGetVectors.lean) · [Runtime fixture](../../tests/runner/der_int_get_image_vectors.c)
 
+[Verification evidence](../formal/quic-der-int-get.md)
+
 ## Function `quic_der_sig_get`
 
 Reads a DER ECDSA signature.
