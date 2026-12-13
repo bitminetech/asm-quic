@@ -1536,6 +1536,7 @@ END_FUNCTION quic_alpn_libp2p
 
 /* Copy the checked wire span into the step's idle TLS workspace. */
 .macro TLS_SIGALGS end, malformed
+    bltu    \end, a0, \malformed
     sub     t0, \end, a0
     li      t1, CRYPTO_ROOM
     bltu    t1, t0, \malformed

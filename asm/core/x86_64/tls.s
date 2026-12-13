@@ -1559,6 +1559,8 @@ END_FUNCTION quic_alpn_libp2p
 
 /* Copy the checked wire span into the step's idle TLS workspace. */
 .macro TLS_SIGALGS malformed
+    cmp     %rax, %rcx
+    jb      \malformed
     sub     %rax, %rcx
     cmp     $CRYPTO_ROOM, %rcx
     ja      \malformed
