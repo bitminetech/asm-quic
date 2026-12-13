@@ -50,8 +50,10 @@ case "$isa" in
       RISCV64Memory RISCV64Setup RISCV64Loops RISCV64Trace RISCV64Return RISCV64Witness
       RISCV64Output RISCV64Prefix RISCV64)
     machine=(RISCV64Decode RISCV64Call RISCV64Geometry RISCV64State RISCV64Borrow
-      RISCV64Resolved RISCV64Nested)
-    roots=(RISCV64Nested)
+      RISCV64Resolved RISCV64Nested RISCV64Scalar RISCV64Memory RISCV64Blocks RISCV64Stack
+      RISCV64Capacity RISCV64Finish RISCV64Header RISCV64Setup RISCV64Publication RISCV64Formula
+      RISCV64Path RISCV64Sites RISCV64Output RISCV64FirstReturn RISCV64Obligations RISCV64Footprint)
+    roots=()
     ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
@@ -147,16 +149,20 @@ if [[ $isa == riscv64 ]]; then
       "Quic.DerSigGet.RISCV64.${pair%:*}" "Quic.DerSigGet.RISCV64.${pair#*:}" | sed -n '/^PASS/p'
   done
 fi
-if [[ $isa == arm64 || $isa == x86_64 ]]; then
+pairs=(linuxEqual:LinuxExpected)
+if [[ $isa != riscv64 ]]; then
+  pairs+=(macosEqual:MacosExpected windowsEqual:WindowsExpected)
+fi
+(
   sealed="QuicDerSigGet${suffix}Sealed"
   cp "$repo/tests/runner/lean/$sealed.lean" "$repo/tests/runner/lean/CheckScoped.lean" .
   build "$sealed" "$sealed.lean"
   timeout 600 leanchecker --fresh "$sealed"
-  for pair in linuxEqual:LinuxExpected macosEqual:MacosExpected windowsEqual:WindowsExpected; do
+  for pair in "${pairs[@]}"; do
     lean --run CheckScoped.lean "$sealed" "Expected.QuicDerSigGet${suffix}Baseline" \
       "Quic.DerSigGet.$suffix.${pair%:*}" "Quic.DerSigGet.$suffix.${pair#*:}" | sed -n '/^PASS/p'
   done
-fi
+)
 cp "$repo/tests/runner/lean/QuicDerSigGetRegistration.lean" .
 lean --run QuicDerSigGetRegistration.lean > registration.tsv
 python3 "$repo/tests/verification/check_der_sig_get_linked.py" "$evidence" registration.tsv
