@@ -735,9 +735,12 @@ LOCAL_FUNCTION quic_packet_in
     j       9f
 61: ld      s4, SC_PKT_RESULT(s10)          # the packet number
     mv      a0, s6
-    mv      a1, s4
+    addi    a1, s10, SC_PKT_RESULT
+    addi    a2, sp, FL
     call    quic_recv_pn
     bnez    a0, 9f
+    ld      t0, FL(sp)
+    bnez    t0, 9f
     ld      t0, SP_LARGEST_RECV(s6)
     li      t1, -1
     beq     t0, t1, 7f

@@ -11,18 +11,20 @@
 /* ---------------------------------------------------------------- Packet numbers received */
 
 /*
- * quic_recv_pn(space, pn) -> 1 when pn was received before, else 0 after it
- * is added to the ranges of the space (largest first, at most SP_MAX_RANGES;
- * the smallest range goes when they are full). r12 the space, r13 pn,
- * X23 the ranges, X24 their count, X25 the index.
+ * quic_recv_pn(space, pn, seen) -> status. On success, write a u64
+ * duplicate flag and record any newly received packet number that fits
+ * among the largest SP_MAX_RANGES ranges.
  */
 LOCAL_FUNCTION quic_recv_pn
     ENTER   0
     mov     %rdi, %r12
-    mov     %rsi, %r13
+    mov     (%rsi), %r13
+    mov     %rdx, 32(%rsp)                 /* seen output */
     lea     SP_RANGES(%r12), %rax
     mov     %rax, X23(%rsp)
     mov     SP_NRANGES(%r12), %rax
+    cmp     $SP_MAX_RANGES, %rax
+    ja      91f
     mov     %rax, X24(%rsp)
     movq    $0, X25(%rsp)                   /* index */
 1:  mov     X25(%rsp), %rcx
@@ -72,8 +74,13 @@ LOCAL_FUNCTION quic_recv_pn
     lea     X26(%rsp), %rdx
     call    quic_range_insert
 80: xor     %eax, %eax
-    jmp     9f
+    jmp     8f
 90: mov     $1, %eax
+8:  mov     32(%rsp), %rcx
+    mov     %rax, (%rcx)
+    xor     %eax, %eax
+    jmp     9f
+91: mov     $QUIC_INVALID_ARGUMENT, %eax
 9:  LEAVE   0
 END_FUNCTION quic_recv_pn
 

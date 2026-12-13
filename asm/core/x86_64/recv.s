@@ -711,10 +711,13 @@ LOCAL_FUNCTION quic_packet_in
     jmp     9f
 61: mov     SC_PKT_RESULT(%r14), %r13       /* the packet number */
     mov     X24(%rsp), %rdi
-    mov     %r13, %rsi
+    lea     SC_PKT_RESULT(%r14), %rsi
+    lea     32(%rsp), %rdx
     call    quic_recv_pn
     test    %rax, %rax
     jnz     9f
+    cmpq    $0, 32(%rsp)
+    jne     9f
     mov     X24(%rsp), %rax
     mov     SP_LARGEST_RECV(%rax), %rcx
     cmp     $-1, %rcx

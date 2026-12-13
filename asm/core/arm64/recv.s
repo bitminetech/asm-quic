@@ -716,9 +716,12 @@ LOCAL_FUNCTION quic_packet_in
     b       9f
 61: ldr     x22, [x28, #SC_PKT_RESULT]      /* the packet number */
     mov     x0, x24
-    mov     x1, x22
+    add     x1, x28, #SC_PKT_RESULT
+    mov     x2, sp
     bl      quic_recv_pn
     cbnz    x0, 9f
+    ldr     x9, [sp]
+    cbnz    x9, 9f
     ldr     x9, [x24, #SP_LARGEST_RECV]
     cmn     x9, #1
     b.eq    7f

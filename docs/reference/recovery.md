@@ -35,42 +35,64 @@ Acks, timers, loss and NewReno.
 
 ## Function `quic_recv_pn`
 
-Records a received packet number.
+Records an authenticated packet number in its ACK ranges. [RFC 9000 §13.2.3](https://www.rfc-editor.org/rfc/rfc9000.html#section-13.2.3)
 
 ### Signature
 
 ```
-quic_recv_pn(space, pn) -> seen
+quic_recv_pn(space, pn, seen) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | the space record |
-| `pn` | input | u64 |
+| `space` | state | 496-byte packet number space. The little-endian u64 range count is at byte 72. Twelve 16-byte slots start at byte 80. A slot holds its inclusive low and high endpoints as little-endian u64 words. |
+| `pn` | input | 8-byte little-endian unsigned authenticated packet number. |
+| `seen` | output | 8-byte little-endian unsigned duplicate indicator. |
+
+### Returns
+
+- `QUIC_OK` (0) after recording a new packet number or detecting a duplicate.
+- `QUIC_INVALID_ARGUMENT` (2) if the count exceeds twelve.
+
+### Caller must
+
+- Align all three bases to eight bytes and provide nonwrapping, mutually disjoint buffers of their declared sizes.
+- Provide exclusive writable access to the state and output. Keep the buffers disjoint from the function's code, constants and stack.
+- Initialize the packet number to a value below 2⁶² and initialize the count. If the count is at most twelve, initialize all active endpoints to values below 2⁶².
+- Keep active ranges in descending order, with the low endpoint at most the high endpoint and a gap of at least one missing number between consecutive ranges.
+- Treat the addresses, count, authenticated packet number and active ACK range endpoints as public for architectural traces. The observer may learn the membership, adjacency and placement decisions derived from that metadata.
+- Protect all other packet-number-space fields, including traffic keys, and any private caller state. The result exposes only the duplicate flag and the updated ACK representation.
 
 ### Function does
 
-- Returns 1 when pn was received before.
-- Else adds it to the ranges of the space, largest first, and returns 0.
-- Drops the smallest range when the ranges are full.
+- On a duplicate in the retained ranges, write one to `seen` and preserve the entire state.
+- For a new packet number, write zero to `seen`, coalesce any adjacent ranges, and retain up to twelve ranges with the largest endpoint first.
+- Preserve unrelated bytes and all inactive slots, including the vacated slot after a merge.
+- Preserve the state, input and output on nonzero status.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains a buffer.
+- Reads space fields outside the count and active range slots.
+- Reads the output's entry contents.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Examines at most twelve active ranges and shifts at most eleven pairs through one range helper.
+- Uses at most 104 stack bytes on x86-64 including both return words, 112 bytes on ARM64, and 128 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_recv_pn`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `space`, `pn`.
+- Convention: the core ABI for each ISA.
+- Argument order: `space`, `pn`, `seen`.
+
+### Reference
+
+- [Packet range reference](../../lean/Reference/QuicRecvPN.lean) and [byte contract](../../lean/Expected/QuicRecvPNContract.lean).
 
 ## Function `quic_range_insert`
 
@@ -131,7 +153,7 @@ quic_range_insert(space, index, pn) -> status
 - On the insertion-before-current path, pass the scan index while it is smaller than the active count.
 - On the append path, pass the active count as the index. Both paths enter one common call site.
 - Store the index and packet number in separate aligned words in the receiver frame. The offsets from the receiver's stack pointer are 16 and 24 on x86-64, 96 and 104 on ARM64, and 112 and 120 on RISC-V.
-- Maintain the space borrow and require a count at most 12. The selected index is then accepted, including the full-array discard, so the receiver can return its own unseen value of 0.
+- Maintain the space borrow and require a count at most 12. The selected index is then accepted, including the full-array discard, so the receiver can publish its unseen output of 0.
 - The enclosing caller's range updates and delivery ordering remain subject to its own verification.
 
 ### Reference

@@ -65,6 +65,7 @@
 .set SP_ACK_AT, 48                      /* when an ACK is due, or NONE */
 .set SP_LOSS_TIME, 56                   /* the time threshold loss timer, or NONE */
 .set SP_LAST_ELICIT, 64                 /* when the last ack-eliciting packet was sent, or NONE */
+/* quic_recv_pn(space, pn, seen): docs/reference/recovery.md#function-quic_recv_pn. */
 .set SP_NRANGES, 72                     /* received packet number ranges, largest first */
 .set SP_RANGES, 80                      /* SP_MAX_RANGES pairs: smallest, largest */
 .set SP_MAX_RANGES, 12
