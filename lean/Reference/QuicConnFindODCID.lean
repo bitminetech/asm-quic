@@ -35,13 +35,13 @@ structure Slot where
     association key, table order and lifecycle gates come from the
     connection requirements and portable layout at asm-quic
     0cedcf869202e1006d8eac5d5ea04b60e22d1aeb. -/
-def matches (q : Query) (s : Slot) : Bool :=
+def slotMatches (q : Query) (s : Slot) : Bool :=
   s.used != 0 && s.role != 0 && s.state == 1 &&
     s.socket == q.socket && s.originalId == q.id && s.address == q.address
 
 /-- Slots are in increasing allocation index order, including empty slots. -/
 def first (q : Query) (slots : List Slot) : Option Nat :=
-  (slots.zipIdx.find? fun (slot, _) => matches q slot).map Prod.snd
+  (slots.zipIdx.find? fun (slot, _) => slotMatches q slot).map Prod.snd
 
 /-- A shortage leaves the output untouched. A miss publishes offset zero. -/
 def result (capacity table : Nat) (q : Query) (slots : List Slot) : Word × Option Word :=

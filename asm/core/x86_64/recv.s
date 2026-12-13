@@ -182,11 +182,15 @@ LOCAL_FUNCTION quic_on_datagram
     jnz     3f
     cmpq    $0, (32 + DG_TYPE)(%rsp)
     jne     48f
-    /* Reuse the varint workspace for an aligned, zero-padded ID. */
-    mov     (32 + DG_DCID)(%rsp), %rdi
-    lea     (32 + DG_DCID_LEN)(%rsp), %rsi
-    lea     (32 + DG_FRAME)(%rsp), %rdx
-    call    quic_cid_put
+    /* The parsed wire extent has already been checked. */
+    mov     (32 + DG_DCID)(%rsp), %rsi
+    mov     (32 + DG_DCID_LEN)(%rsp), %rcx
+    mov     %rcx, (32 + DG_FRAME)(%rsp)
+    movq    $0, (32 + DG_FRAME + 8)(%rsp)
+    movq    $0, (32 + DG_FRAME + 16)(%rsp)
+    movq    $0, (32 + DG_FRAME + 24)(%rsp)
+    lea     (32 + DG_FRAME + 8)(%rsp), %rdi
+    rep movsb
     mov     X23(%rsp), %rax
     lea     (32 + DG_FRAME)(%rsp), %rdi
     lea     QUIC_EV_SOCKET(%rax), %rsi

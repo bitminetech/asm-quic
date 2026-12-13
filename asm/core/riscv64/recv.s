@@ -184,12 +184,23 @@ LOCAL_FUNCTION quic_on_datagram
     bnez    a0, 3f
     ld      t0, (FL + DG_TYPE)(sp)
     bnez    t0, 48f
-    /* Reuse the varint workspace for an aligned, zero-padded ID. */
-    ld      a0, (FL + DG_DCID)(sp)
-    addi    a1, sp, (FL + DG_DCID_LEN)
-    addi    a2, sp, (FL + DG_FRAME)
-    call    quic_cid_put
+    /* The parsed wire extent has already been checked. */
+    ld      t0, (FL + DG_DCID)(sp)
+    ld      t1, (FL + DG_DCID_LEN)(sp)
     addi    a0, sp, (FL + DG_FRAME)
+    sd      t1, 0(a0)
+    sd      zero, 8(a0)
+    sd      zero, 16(a0)
+    sd      zero, 24(a0)
+    addi    t2, a0, 8
+21: beqz    t1, 22f
+    lbu     a1, 0(t0)
+    sb      a1, 0(t2)
+    addi    t0, t0, 1
+    addi    t2, t2, 1
+    addi    t1, t1, -1
+    j       21b
+22:
     addi    a1, s5, QUIC_EV_SOCKET
     addi    a2, s5, QUIC_EV_ADDR
     mv      a3, s9
