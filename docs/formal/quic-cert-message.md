@@ -9,7 +9,7 @@ The two failure statuses preserve both output buffers.
 [Function contract](../reference/tls.md#function-quic_cert_message)
 
 `Quic.CertMessage.wireAgrees` establishes agreement between the specification and
-`EthLib.Networking.Quic.Tls.Messages.encodeList` for every certificate through
+`EthLib.Networking.Quic.Tls.Messages.encodeList` for certificates of 1 to
 512 bytes. The replay rebuilds the ETHLIB source closure pinned at
 `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 [Reference](../../lean/Reference/QuicCertMessage.lean) ·
@@ -47,6 +47,7 @@ section 6 of the architecture standard at
 | `integration/focused-images-f855a0d/quic_cert_message.log` | `75f379a9a4f002dc5a7f9840a5261745475bd31684110a9d487b4c293f5f5c4e` |
 | `quic-cert-message-agent/replay-arm64.log` | `c685d433616d30be29dbb0ca473f2913e3d79616dae3e4847c7e670f44f83d22` |
 | `quic-cert-message-agent/replay-x86.log` | `3fbc48d08704ffba6807fca6af32c9db77ab0f1378a09007636d98ad9b887999` |
+| `quic-cert-message-agent/replay-rv.log` | `e27b059c87a36b7024ada1b93c7afac7b4863b8d9bedcb8461c5207a8ea8ec65` |
 
 The focused fixture exercised 16,392 cases per linked image, covering capacity,
 source extent, invalid count and offset, unaligned packet cursors, and
@@ -60,7 +61,8 @@ Run the scoped replay with the evidence root, the Lean 4.29.1 bin directory
 and a new output directory. It builds the candidate-free source closure
 first, checks each selected profile theorem against the sealed statement and
 axiom allowlist, replays with `leanchecker --fresh`, and compares the exact
-linked bytes and call sites for all seven images. The optional fourth argument
+linked bytes and call sites for all seven images. All checked theorems use
+`propext`, `Quot.sound` and `Classical.choice`. The optional fourth argument
 selects `arm64`, `x86_64`, `riscv64` or `all`. The default is `all`.
 [Scoped replay](../../tests/verification/replay_cert_message_reference.sh) ·
 [Artifact checker](../../tests/verification/check_cert_message_linked.py)
