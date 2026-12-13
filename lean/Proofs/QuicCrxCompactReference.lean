@@ -103,7 +103,7 @@ theorem validPrefixEnd (s : State) (h : status s = 0) :
       refine ⟨first, by simp, ?_⟩
       simpa [ranges, taken] using hpre
 
-private theorem laterRanges {taken : Nat} {first : Range} {rest : List Range}
+theorem laterRanges {taken : Nat} {first : Range} {rest : List Range}
     (before : taken ≤ first.stop)
     (gaps : separated (first :: rest) = true)
     (widths : rest.all (fun r => r.start < r.stop) = true) :
