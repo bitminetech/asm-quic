@@ -90,4 +90,56 @@ theorem viewChain {original actual : Bytes} {extent stream : Nat} {h : Heap orig
     rw [view_read view (by simpa [nextOffset] using within)]
     exact chain.links index off hit
 
+theorem apply_view {original actual : Bytes} {extent : Nat}
+    (view : ∀ i < extent, actual i = original i) (w : Write) :
+    ∀ i < extent, w.apply actual i = w.apply original i := by
+  intro i hi
+  unfold Write.apply
+  split
+  · rfl
+  · exact view i hi
+
+theorem fold_view {original actual : Bytes} {extent : Nat}
+    (view : ∀ i < extent, actual i = original i) (writes : List Write) :
+    ∀ i < extent, Quic.HeapFree.applyWrites writes actual i =
+      Quic.HeapFree.applyWrites writes original i := by
+  induction writes generalizing original actual with
+  | nil => exact view
+  | cons w ws ih => exact ih (apply_view view w)
+
+theorem viewCoalesce {original actual : Bytes} {extent : Nat} (h : Heap original extent)
+    (view : ∀ i < extent, actual i = original i) (fuel offset order : Nat) :
+    Quic.HeapFree.coalesce (viewHeap h view) fuel offset order =
+      Quic.HeapFree.coalesce h fuel offset order := by
+  induction fuel generalizing offset order with
+  | zero => rfl
+  | succ k ih =>
+    unfold Quic.HeapFree.coalesce
+    change (if h.blocks.contains _ then _ else _) = (if h.blocks.contains _ then _ else _)
+    split
+    · rw [ih]
+    · rfl
+
+theorem viewWrites {original actual : Bytes} {extent : Nat} (h : Heap original extent)
+    (view : ∀ i < extent, actual i = original i) (off : Nat) :
+    Quic.HeapFree.writes (viewHeap h view) off = Quic.HeapFree.writes h off := by
+  unfold Quic.HeapFree.writes
+  simp only [view_allocated, viewCoalesce]
+  split
+  · rfl
+  · split
+    · rfl
+    · have fixed := h.containsHeap
+      rw [view_read view (at_ := heapUsedField) (width := 8) (by
+        unfold fixedBytes heapUsedField at *
+        omega)]
+      rfl
+
+theorem viewAfter {original actual : Bytes} {extent : Nat} (h : Heap original extent)
+    (view : ∀ i < extent, actual i = original i) (off : Nat) :
+    ∀ i < extent, Quic.HeapFree.after (viewHeap h view) off i = Quic.HeapFree.after h off i := by
+  unfold Quic.HeapFree.after
+  rw [viewWrites]
+  exact fold_view view _
+
 end Quic.StreamDropRx
