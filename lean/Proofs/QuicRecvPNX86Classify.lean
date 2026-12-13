@@ -31,7 +31,7 @@ def classifyExit (packet lo hi : Word) : Nat :=
   else if lo.toNat ≤ packet.toNat then 235
   else if packet = lo - 1 then 116 else 169
 
-private def upperEvents (base : Address) : List Access :=
+def upperEvents (base : Address) : List Access :=
   [instruction base 93 3, instruction base 96 2]
 
 theorem classifyUpper {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
@@ -59,14 +59,14 @@ theorem classifyUpper {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
   rw [pc, apc]
   rfl
 
-private def lowerEvents (base : Address) : List Access :=
+def compareLowerEvents (base : Address) : List Access :=
   [instruction base 98 3, instruction base 101 6]
 
 theorem classifyLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (pc : s.rip = addr l.actualEntry 98) (live : s.ms = none)
     (img : HasImage s.mem l.actualEntry Linked.recvX86.bytes) :
     ∃ es t, Fragment l s es [] t ∧ es.length = 2 ∧ SameInputs s t ∧
-      t.rip = addr l.actualEntry (if s.regs.r9.toNat ≤ s.regs.r13.toNat then 235 else 107) ∧ es = lowerEvents l.actualEntry := by
+      t.rip = addr l.actualEntry (if s.regs.r9.toNat ≤ s.regs.r13.toNat then 235 else 107) ∧ es = compareLowerEvents l.actualEntry := by
   let a := compareRegisters s .r13 .r9 3
   let t := nextBlock a l.actualEntry (s.regs.r9.toNat ≤ s.regs.r13.toNat) 235 107
   have f0 : Fragment l s [observe (row ⟨27, by decide⟩) s] [] a :=
@@ -82,12 +82,12 @@ theorem classifyLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       rw [address_add, address_add])
     (show 101+6 = 107 by decide) (by decide)
   refine ⟨_, t, f0.append f1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_⟩
-  unfold lowerEvents
+  unfold compareLowerEvents
   observe_word
   rw [pc, apc]
   rfl
 
-private def adjacentLowEvents (base : Address) : List Access :=
+def adjacentLowEvents (base : Address) : List Access :=
   [instruction base 107 4, instruction base 111 3, instruction base 114 2]
 
 theorem classifyAdjacentLow {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
@@ -131,7 +131,7 @@ theorem classifyAdjacentLow {os : OS} {l : Load os.profile} {g : Guest} (loaded 
     rw [pc, apc, bpc]
     rfl
 
-private def adjacentHighEvents (base : Address) : List Access :=
+def adjacentHighEvents (base : Address) : List Access :=
   [instruction base 176 4, instruction base 180 3, instruction base 183 2]
 
 theorem classifyAdjacentHigh {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
@@ -177,7 +177,7 @@ theorem SameInputs.trans {s t u : Cpu} (a : SameInputs s t) (b : SameInputs t u)
 def classificationEvents (base : Address) (pn lo hi : Word) : List Access :=
   upperEvents base ++
     if hi.toNat < pn.toNat then adjacentHighEvents base
-    else lowerEvents base ++ if lo.toNat ≤ pn.toNat then [] else adjacentLowEvents base
+    else compareLowerEvents base ++ if lo.toNat ≤ pn.toNat then [] else adjacentLowEvents base
 
 theorem classifySlot {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (pc : s.rip = addr l.actualEntry 93) (live : s.ms = none)
