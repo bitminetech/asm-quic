@@ -1,4 +1,4 @@
-import Proofs.QuicCrxCompactARM64Fetch
+import Proofs.QuicCrxCompactARM64Memory
 import Proofs.QuicCrxCompactGeometry
 
 namespace Quic.CrxCompact.ARM64
@@ -10,24 +10,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
 abbrev CPU := Arm64.State
-
-private theorem readSubset (m : Memory) (base : Word) (total i w : Nat)
-    (extent : i + w ≤ total) (canRead : m.canRead base total = true) :
-    m.canRead (offset base i) w = true := by
-  have split (a : Word) (j k : Nat) :
-      m.canRead a (j + k) = (m.canRead a j && m.canRead (offset a j) k) := by
-    induction j generalizing a with
-    | zero => simp [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree]
-    | succ j ih =>
-      rw [show j+1+k = (j+k)+1 by omega]
-      have next (n : Nat) : m.canRead a (n+1) =
-          (((m.perm a).r && !m.isLazyFree a) && m.canRead (a+1) n) := by
-        simp [Memory.canRead, Memory.allPerm, Memory.allNoLazyFree, Bool.and_assoc,
-          Bool.and_left_comm, Bool.and_comm]
-      rw [next, next, ih, show a+1 = offset a 1 from rfl, offsetAdd]
-      simp [Nat.add_comm 1 j, Bool.and_assoc]
-  rw [show total = i + (w + (total - (i+w))) by omega, split, split] at canRead
-  exact (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp canRead).2).1
 
 private theorem nextSite (base : Word) (j : Nat) (s : CPU) (pc : s.pc = site base j) :
     s.advancePC = s.setPC (site base (j+1)) := by
