@@ -229,6 +229,7 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
       ByteFrame p.stackWritable.Contains s.mem start.mem ∧
       start.mem = s.mem.write64 (address s.sp 24) next ∧
       let int := integerPublic p (address p.entry 156) next.toNat 32
+      es = Quic.DerIntGet.ARM64.traceArm int ∧
       finish.mem = Quic.DerIntGet.ARM64.finalMem int start.mem ∧
       ByteFrame (fun a => (region int.next 8).Contains a ∨ (region int.magnitude 32).Contains a)
         start.mem finish.mem ∧ IntegerOutput int finish := by
@@ -241,15 +242,15 @@ theorem executeSecond {os : OS} {l : Load os.profile} {g : Invocation} {s previo
     ⟨link.1.trans registered.1,
       (link.2.2.1.trans (congrArg (fun a => address a 152) h.linked.1)).symm ▸ registered.2⟩
   obtain ⟨start, setup, prep, atCall, live, safe, frameStack, writes⟩ := prepareSecond h ready pc args frame
-  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, sp, _, outputs, footprint, published⟩ :=
+  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, sp, integerTrace, _, outputs, footprint, published⟩ :=
     runPreparedCall h link identity (Or.inr rfl) (Or.inr rfl) enough prep atCall live safe
   rw [atCall] at bl
   have returnPC : Quic.DerIntGet.callReturn inner = address p.entry 156 := by
     rw [Quic.DerIntGet.callReturn, link.2.2.2.2, Quic.DerIntGet.address_add]
     cases os <;> rfl
-  rw [returnPC] at outputs footprint published
+  rw [returnPC] at integerTrace outputs footprint published
   exact ⟨inner, start, entry, finish, es, link, setup, bl, mapped, run, ret.trans returnPC, running, abi,
-    sp, prep, safe, frameStack, writes, outputs, footprint, published⟩
+    sp, prep, safe, frameStack, writes, integerTrace, outputs, footprint, published⟩
 
 theorem recoverSecondInputs {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     {s t : State} {start : Nat} {ret : Address}
@@ -312,7 +313,7 @@ theorem executeIntegerPaths {os : OS} {l : Load os.profile} {g : Invocation} (h 
           secondFinish.pc = address p.entry 156 ∧ secondFinish.status = .Running) := by
   let p := key (os := os) l g.state
   obtain ⟨_, start, entry, finish, es, _, setup, bl, first, run, pc, live, _, sp, prep, saved,
-    localFrame, _, outputs, footprint, _⟩ :=
+    localFrame, _, _, outputs, footprint, _⟩ :=
     executeFirst h ⟨registeredEntry, firstRegistered⟩ enoughFound enoughScalar bounded passes
   obtain ⟨args, grant⟩ := recoverSecondInputs h enoughScalar prep saved sp outputs footprint
   have safe := integerPostFrame h enoughScalar (Or.inl rfl)

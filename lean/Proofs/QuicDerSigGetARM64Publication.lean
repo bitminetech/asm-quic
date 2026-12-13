@@ -176,6 +176,18 @@ theorem acceptedFormula {p : Public} (count : p.bytes.length = p.count)
   | none => rfl
   | some v => cases v with | mk next opt => cases opt <;> rfl
 
+def integerNext (p : Public) (start : Nat) : Nat :=
+  ((Quic.DerIntGet.reference p.bytes p.count start 8 32).2.map (·.next)).getD 0
+
+def acceptedTrace (p : Public) : List Access :=
+  let next := integerNext p 2
+  headerTrace p ++ firstSetupTrace p ++ [⟨address p.entry 116, none, none⟩] ++
+  Quic.DerIntGet.ARM64.traceArm (integerPublic p (address p.entry 120) 2 0) ++ nextTrace p ++
+  (if next = 0 then [⟨address p.entry 188, none, none⟩] else
+    secondSetupTrace p ++ [⟨address p.entry 152, none, none⟩] ++
+    Quic.DerIntGet.ARM64.traceArm (integerPublic p (address p.entry 156) next 32) ++
+    finalCheckTrace p (decide (integerNext p next = p.count))) ++ (publicationTrace p ++ returnTrace p)
+
 structure PublishedResult (p : Public) (t : State) : Prop where
   pc : t.pc = p.continuation
   sp : t.sp = p.sp
@@ -194,14 +206,14 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     (bounded : 8 ≤ (key (os := os) l g.state).count ∧ (key (os := os) l g.state).count ≤ 72)
     (passes : sequencePassed (key (os := os) l g.state)) :
     let p := key (os := os) l g.state
-    ∃ t es, Executes l.actualEntry (integerActual l) es g.state t ∧ PublishedResult p t := by
+    ∃ t, Executes l.actualEntry (integerActual l) (acceptedTrace p) g.state t ∧ PublishedResult p t := by
   let p := key (os := os) l g.state
   let base := l.actualEntry
   let integer := integerActual l
   have captured : p.bytes.length = p.count := h.geometry.captured
   have formula := acceptedFormula captured bounded passes
   obtain ⟨_, start, entry, finish, es, _, setup, bl, _, run, pc, live, _, sp, prep, saved,
-    localFrame, _, outputs, footprint, published⟩ :=
+    localFrame, firstTraceExact, _, outputs, footprint, published⟩ :=
     executeFirst h ⟨registeredEntry, firstRegistered⟩ enoughFound enoughScalar bounded passes
   let next := finish.mem.read64 (address finish.sp 48)
   have maxCount : p.count ≤ 72 := bounded.2
@@ -214,6 +226,7 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     (localFrame.mono (Q := LocalWrites p g.extents) (fun _ => Or.inl)) footprint
   obtain ⟨after, advance, ready, route⟩ := nextGate h pc firstSp live safe grant
   have before := append (append (append setup bl) run) advance
+  rw [firstTraceExact] at before
   have afterSp : after.sp = finish.sp := ready.sp.trans firstSp.symm
   have savedAfter := transportSaved savedOne afterSp ready.mem
   have afterSafe : ByteFrame (LocalWrites p g.extents) g.state.mem after.mem := ready.mem.symm ▸ safe
@@ -227,7 +240,11 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
     obtain ⟨t, tail, pc', sp', running, status, found, _⟩ := finishMarked h atPublish
       (transportSaved savedAfter mark.sp mark.mem) (mark.sp.trans ready.sp)
       (mark.live.trans ready.live) enoughFound (mark.mem.symm ▸ afterSafe)
-    refine ⟨t, _, append (append before marker) tail, ⟨pc', sp', running, status, ?_, ?_, ?_⟩⟩
+    have nextVal : integerNext p 2 = 0 := by simp [integerNext, noR zeroNat]
+    have path := append (append before marker) tail
+    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩⟩
+    · change Executes base integer (acceptedTrace p) g.state t
+      simpa only [acceptedTrace, nextVal, if_pos rfl] using path
     · rw [found, mark.word, readback]
       rfl
     · change ∀ r, (read p.bytes).r = some r → _
@@ -248,7 +265,7 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
         by rw [ready.mem, afterSp]; exact args.signature,
         by intro j hj apart; rw [ready.mem, afterSp]; exact args.readable j hj apart⟩
     obtain ⟨_, startTwo, entryTwo, finishTwo, secondTrace, _, setupTwo, blTwo, _, runTwo, retTwo, liveTwo,
-      _, spTwo, prepTwo, beforeTwo, stackOnly, offsetStore, outputsTwo, writesTwo, outputTwo⟩ :=
+      _, spTwo, prepTwo, beforeTwo, stackOnly, offsetStore, secondTraceExact, outputsTwo, writesTwo, outputTwo⟩ :=
       executeSecond h ⟨registeredEntry, secondRegistered⟩ enoughScalar ready pcAfter argsAfter afterSafe
     have argsStill := keepOffsetStoreSaved h savedAfter ready.sp (prepTwo.stack.trans ready.sp.symm) offsetStore
     have savedTwo := keepIntegerSaved h enoughScalar (Or.inr rfl) argsStill prepTwo.stack spTwo outputsTwo writesTwo
@@ -300,8 +317,18 @@ theorem executePublishedHeader {os : OS} {l : Load os.profile} {g : Invocation} 
         | _ => ⟨false, some r, none⟩ := by
       rw [formula, firstReference]
     have countPositive : 0 < p.count := Nat.lt_of_lt_of_le (by decide : 0 < 8) bounded.1
+    have nextVal : integerNext p 2 = next.toNat := by simp [integerNext, firstReference, next]
+    have lastVal : integerNext p next.toNat = last := by
+      by_cases empty : last = 0
+      · simp [integerNext, noS empty, empty]
+      · obtain ⟨v, secondReference, _⟩ := hasS (Nat.pos_of_ne_zero empty)
+        simp [integerNext, secondReference, last]
     have full := append (append (append (append (append before setupTwo) blTwo) runTwo) compare) tail
-    refine ⟨t, _, full, ⟨pc', sp', running, status, ?_, ?_, ?_⟩⟩
+    rw [secondTraceExact, countStable] at full
+    refine ⟨t, ?_, ⟨pc', sp', running, status, ?_, ?_, ?_⟩⟩
+    · change Executes base integer (acceptedTrace p) g.state t
+      simp only [acceptedTrace, nextVal, if_neg (Nat.ne_of_gt posNext), lastVal, List.append_assoc]
+      simpa only [List.append_assoc] using full
     · by_cases empty : last = 0
       · have rr : read p.bytes = ⟨false, some r, none⟩ := by
           rw [secondFormula, noS empty]
