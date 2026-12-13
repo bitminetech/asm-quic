@@ -49,8 +49,9 @@ case "$isa" in
     candidate=(RISCV64Decode RISCV64Scalar RISCV64Access RISCV64Core RISCV64Values
       RISCV64Memory RISCV64Setup RISCV64Loops RISCV64Trace RISCV64Return RISCV64Witness
       RISCV64Output RISCV64Prefix RISCV64)
-    machine=(RISCV64Decode RISCV64Call)
-    roots=(RISCV64Call)
+    machine=(RISCV64Decode RISCV64Call RISCV64Geometry RISCV64State RISCV64Borrow
+      RISCV64Resolved RISCV64Nested)
+    roots=(RISCV64Nested)
     ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
