@@ -689,7 +689,7 @@ END_FUNCTION quic_cert_message
     mov     ST_CERT_LEN(%r15), %rax
     mov     %rax, 32(%rsp)
     movq    $CERT_ROOM, 40(%rsp)
-    movq    $0, 48(%rsp)
+    movq    $(0), 48(%rsp)
     movq    $(SC_OUT - SC_TLS), 56(%rsp)
     lea     ST_CERT(%r15), %rdi
     lea     32(%rsp), %rsi
