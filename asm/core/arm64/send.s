@@ -1300,7 +1300,8 @@ LOCAL_FUNCTION quic_stream_frame
     str     x1, [sp, #8]
     cbnz    x26, 1f
     cbz     x1, 8f
-1:  mov     w9, #0x0E                       /* OFF and LEN */
+1:  str     x21, [sp, #56]                  /* frame start, until payload succeeds */
+    mov     w9, #0x0E                       /* OFF and LEN */
     orr     w9, w9, w1
     strb    w9, [x21], #1
     mov     x0, x21
@@ -1321,9 +1322,20 @@ LOCAL_FUNCTION quic_stream_frame
     strb    w2, [x0, #1]
     add     x0, x0, #2
     mov     x21, x0
-    ldr     x1, [sp]
-    mov     x2, x26
+    ldr     x9, [sp]
+    stp     x9, x26, [sp, #80]
+    ldr     x9, [x27, #ST_SIZE]
+    and     x4, x21, #-8                    /* align the output buffer base */
+    sub     x10, x22, x4
+    sub     x11, x21, x4
+    stp     x9, x10, [sp, #96]
+    str     x11, [sp, #112]
+    mov     x0, x20
+    mov     x1, x27
+    add     x2, sp, #80
+    add     x3, sp, #96
     bl      quic_stream_read
+    cbnz    x0, 7f
     add     x21, x21, x26
     ldr     x9, [sp]
     orr     x4, x9, x26, lsl #48
@@ -1341,46 +1353,83 @@ LOCAL_FUNCTION quic_stream_frame
     bl      quic_elicit
     mov     x0, x26
     b       9f
+7:  ldr     x21, [sp, #56]
 8:  mov     x0, #-1
 9:  mov     x1, x21                         /* the position after */
     LEAVE   0, 128
 END_FUNCTION quic_stream_frame
 
 /*
- * quic_stream_read(dst, offset, n): copies n queued bytes of the stream from
- * offset to dst, across chunks. x20 the stream.
- * x21 dst, x22 offset, x23 n, x24 the chunk, x25 its start.
+ * Validate the linked send queue against the caller's arena extent. A positive
+ * chunk length consumes the logical byte budget, even if it is not copied.
+ * See the pointer-buffer contract in docs/reference/packets.md.
  */
 LOCAL_FUNCTION quic_stream_read
-    ENTER   COPY_LOCALS
-    mov     x21, x0
-    mov     x22, x1
-    mov     x23, x2
-    ldr     x24, [x20, #S_Q_HEAD]
-    ldr     x25, [x20, #S_Q_BASE]
-1:  cbz     x23, 9f
-    cbz     x24, 9f
-    add     x9, x27, x24
-    ldr     x10, [x9, #Q_LEN]
-    add     x11, x25, x10                   /* the chunk end */
-    cmp     x22, x11
-    b.lo    2f
-    mov     x25, x11
-    ldr     x24, [x9, #Q_NEXT]
+    UNWIND_END_PROLOGUE
+    ldr     x5, [x3, #Q_READ_DST_START]
+    ldr     x9, [x3, #Q_READ_DST_EXTENT]
+    subs    x9, x9, x5
+    b.lo    8f
+    ldr     x6, [x2, #Q_READ_COUNT]
+    cmp     x9, x6
+    b.lo    8f
+    cbz     x6, 9f
+    add     x4, x4, x5
+    ldr     x5, [x2, #Q_READ_OFFSET]
+    ldr     x3, [x3, #Q_READ_ARENA_EXTENT]
+    ldr     x9, [x0, #S_WRITTEN]
+    lsr     x10, x9, #62
+    cbnz    x10, 7f
+    subs    x9, x9, x5
+    b.lo    7f
+    cmp     x9, x6
+    b.lo    7f
+    ldr     x10, [x0, #S_Q_BASE]
+    subs    x5, x5, x10
+    b.lo    7f
+    add     x9, x9, x5                     /* retained byte count */
+    cmp     x3, x9
+    b.lo    7f
+    subs    x3, x3, #Q_DATA
+    b.lo    7f
+    ldr     x7, [x0, #S_Q_HEAD]
+    mov     x0, x9
+1:  cbz     x7, 6f
+    tst     x7, #7
+    b.ne    7f
+    subs    x9, x3, x7                     /* room after the chunk header */
+    b.lo    7f
+    add     x10, x1, x7
+    ldr     x2, [x10, #Q_LEN]
+    cbz     x2, 7f
+    cmp     x9, x2
+    b.lo    7f
+    subs    x0, x0, x2
+    b.lo    7f
+    ldr     x7, [x10, #Q_NEXT]
+    cmp     x5, x2
+    b.hs    5f
+    cbz     x6, 1b
+    add     x10, x10, #Q_DATA
+    add     x10, x10, x5
+    sub     x2, x2, x5
+2:  ldrb    w9, [x10]
+    strb    w9, [x4]
+    add     x10, x10, #1
+    add     x4, x4, #1
+    subs    x6, x6, #1
+    b.eq    3f
+    subs    x2, x2, #1
+    b.ne    2b
+3:  mov     x5, xzr
     b       1b
-2:  sub     x12, x22, x25                   /* the place in the chunk */
-    sub     x13, x10, x12
-    cmp     x13, x23
-    csel    x13, x13, x23, ls
-    add     x1, x9, #Q_DATA
-    add     x1, x1, x12
-    mov     x0, x21
-    mov     x2, x13
-    mov     x26, x13
-    COPY_BYTES 0
-    add     x21, x21, x26
-    add     x22, x22, x26
-    sub     x23, x23, x26
+5:  sub     x5, x5, x2
     b       1b
-9:  LEAVE   COPY_LOCALS
+6:  cbz     x0, 9f
+7:  mov     x0, #QUIC_INVALID_ARGUMENT
+    ret
+8:  mov     x0, #QUIC_BUFFER_TOO_SMALL
+    ret
+9:  mov     x0, #QUIC_OK
+    ret
 END_FUNCTION quic_stream_read

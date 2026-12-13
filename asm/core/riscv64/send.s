@@ -1350,7 +1350,8 @@ LOCAL_FUNCTION quic_stream_frame
 12: sd      a1, (FL + 8)(sp)
     bnez    s8, 1f
     beqz    a1, 8f
-1:  li      t0, 0x0E                        # OFF and LEN
+1:  sd      s3, (FL + 56)(sp)                # frame start, until payload succeeds
+    li      t0, 0x0E                        # OFF and LEN
     or      t0, t0, a1
     sb      t0, 0(s3)
     addi    a0, s3, 1
@@ -1371,9 +1372,22 @@ LOCAL_FUNCTION quic_stream_frame
     sb      a2, 1(a0)
     addi    a0, a0, 2
     mv      s3, a0
-    ld      a1, (FL + 0)(sp)
-    mv      a2, s8
+    ld      t0, (FL + 0)(sp)
+    sd      t0, (FL + 80)(sp)
+    sd      s8, (FL + 88)(sp)
+    ld      t0, ST_SIZE(s9)
+    andi    a4, s3, -8                     # align the output buffer base
+    sub     t1, s4, a4
+    sub     t2, s3, a4
+    sd      t0, (FL + 96)(sp)
+    sd      t1, (FL + 104)(sp)
+    sd      t2, (FL + 112)(sp)
+    mv      a0, s2
+    mv      a1, s9
+    addi    a2, sp, (FL + 80)
+    addi    a3, sp, (FL + 96)
     call    quic_stream_read
+    bnez    a0, 7f
     add     s3, s3, s8
     ld      t0, (FL + 0)(sp)
     slli    a4, s8, 48
@@ -1392,45 +1406,79 @@ LOCAL_FUNCTION quic_stream_frame
     call    quic_elicit
     mv      a0, s8
     j       9f
+7:  ld      s3, (FL + 56)(sp)
 8:  li      a0, -1
 9:  mv      a1, s3                          # the position after
     LEAVE   0, 128
 END_FUNCTION quic_stream_frame
 
 /*
- * quic_stream_read(dst, offset, n): copies n queued bytes of the stream from
- * offset to dst, across chunks. s2 the stream.
- * s3 dst, s4 offset, s5 n, s6 the chunk, s7 its start.
+ * Validate the linked send queue against the caller's arena extent. A positive
+ * chunk length consumes the logical byte budget, even if it is not copied.
+ * See the pointer-buffer contract in docs/reference/packets.md.
  */
 LOCAL_FUNCTION quic_stream_read
-    ENTER   COPY_LOCALS
-    mv      s3, a0
-    mv      s4, a1
-    mv      s5, a2
-    ld      s6, S_Q_HEAD(s2)
-    ld      s7, S_Q_BASE(s2)
-1:  beqz    s5, 9f
-    beqz    s6, 9f
-    add     t0, s9, s6
-    ld      t1, Q_LEN(t0)
-    add     t2, s7, t1                      # the chunk end
-    bltu    s4, t2, 2f
-    mv      s7, t2
-    ld      s6, Q_NEXT(t0)
+    UNWIND_END_PROLOGUE
+    ld      a5, Q_READ_DST_START(a3)
+    ld      t0, Q_READ_DST_EXTENT(a3)
+    bltu    t0, a5, 8f
+    sub     t0, t0, a5
+    ld      a6, Q_READ_COUNT(a2)
+    bltu    t0, a6, 8f
+    beqz    a6, 9f
+    add     a4, a4, a5
+    ld      a5, Q_READ_OFFSET(a2)
+    ld      a3, Q_READ_ARENA_EXTENT(a3)
+    ld      t0, S_WRITTEN(a0)
+    srli    t1, t0, 62
+    bnez    t1, 7f
+    bltu    t0, a5, 7f
+    sub     t0, t0, a5
+    bltu    t0, a6, 7f
+    ld      t1, S_Q_BASE(a0)
+    bltu    a5, t1, 7f
+    sub     a5, a5, t1
+    add     t0, t0, a5                    # retained byte count
+    bltu    a3, t0, 7f
+    addi    t1, zero, Q_DATA
+    bltu    a3, t1, 7f
+    sub     a3, a3, t1
+    ld      a7, S_Q_HEAD(a0)
+    mv      a0, t0
+1:  beqz    a7, 6f
+    andi    t0, a7, 7
+    bnez    t0, 7f
+    bltu    a3, a7, 7f
+    sub     t0, a3, a7                    # room after the chunk header
+    add     t1, a1, a7
+    ld      a2, Q_LEN(t1)
+    beqz    a2, 7f
+    bltu    t0, a2, 7f
+    bltu    a0, a2, 7f
+    sub     a0, a0, a2
+    ld      a7, Q_NEXT(t1)
+    bgeu    a5, a2, 5f
+    beqz    a6, 1b
+    addi    t1, t1, Q_DATA
+    add     t1, t1, a5
+    sub     a2, a2, a5
+2:  lbu     t0, 0(t1)
+    sb      t0, 0(a4)
+    addi    t1, t1, 1
+    addi    a4, a4, 1
+    addi    a6, a6, -1
+    beqz    a6, 3f
+    addi    a2, a2, -1
+    bnez    a2, 2b
+3:  mv      a5, zero
     j       1b
-2:  sub     t3, s4, s7                      # the place in the chunk
-    sub     t4, t1, t3
-    bgeu    s5, t4, 21f
-    mv      t4, s5
-21: addi    a1, t0, Q_DATA
-    add     a1, a1, t3
-    mv      a0, s3
-    mv      a2, t4
-    mv      s8, t4
-    COPY_BYTES 0
-    add     s3, s3, s8
-    add     s4, s4, s8
-    sub     s5, s5, s8
+5:  sub     a5, a5, a2
     j       1b
-9:  LEAVE   COPY_LOCALS
+6:  beqz    a0, 9f
+7:  li      a0, QUIC_INVALID_ARGUMENT
+    ret
+8:  li      a0, QUIC_BUFFER_TOO_SMALL
+    ret
+9:  li      a0, QUIC_OK
+    ret
 END_FUNCTION quic_stream_read

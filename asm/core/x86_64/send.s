@@ -1316,7 +1316,8 @@ LOCAL_FUNCTION quic_stream_frame
     jne     1f
     test    %rsi, %rsi
     jz      8f
-1:  mov     %esi, %eax                      /* OFF and LEN */
+1:  mov     %r12, 128(%rsp)                /* frame start, until payload succeeds */
+    mov     %esi, %eax                      /* OFF and LEN */
     or      $0x0E, %eax
     movb    %al, (%r12)
     lea     1(%r12), %rdi
@@ -1339,10 +1340,27 @@ LOCAL_FUNCTION quic_stream_frame
     mov     %cl, 1(%rax)
     add     $2, %rax
     mov     %rax, %r12
-    mov     %rax, %rdi
-    mov     (32 + 0)(%rsp), %rsi
-    mov     X26(%rsp), %rdx
+    mov     (32 + 0)(%rsp), %rax
+    mov     %rax, 88(%rsp)
+    mov     X26(%rsp), %rax
+    mov     %rax, 96(%rsp)
+    mov     ST_SIZE(%r15), %rax
+    mov     %rax, 104(%rsp)
+    mov     %r12, %r8
+    and     $-8, %r8                        /* align the output buffer base */
+    mov     %r13, %rax
+    sub     %r8, %rax
+    mov     %rax, 112(%rsp)
+    mov     %r12, %rax
+    sub     %r8, %rax
+    mov     %rax, 120(%rsp)
+    mov     %rbp, %rdi
+    mov     %r15, %rsi
+    lea     88(%rsp), %rdx
+    lea     104(%rsp), %rcx
     call    quic_stream_read
+    test    %rax, %rax
+    jnz     7f
     add     X26(%rsp), %r12
     mov     X26(%rsp), %r8
     shl     $48, %r8
@@ -1362,55 +1380,88 @@ LOCAL_FUNCTION quic_stream_frame
     call    quic_elicit
     mov     X26(%rsp), %rax
     jmp     9f
+7:  mov     128(%rsp), %r12
 8:  mov     $-1, %rax
 9:  mov     %r12, %rdx                      /* the position after */
     LEAVE   0, 128
 END_FUNCTION quic_stream_frame
 
 /*
- * quic_stream_read(dst, offset, n): copies n queued bytes of the stream from
- * offset to dst, across chunks. rbp the stream.
- * r12 dst, r13 offset, X23 n, X24 the chunk, X25 its start, X26 the bytes.
+ * Validate the linked send queue against the caller's arena extent. A positive
+ * chunk length consumes the logical byte budget, even if it is not copied.
+ * See the pointer-buffer contract in docs/reference/packets.md.
  */
 LOCAL_FUNCTION quic_stream_read
-    ENTER   COPY_LOCALS
-    mov     %rdi, %r12
-    mov     %rsi, %r13
-    mov     %rdx, X23(%rsp)
-    mov     S_Q_HEAD(%rbp), %rax
-    mov     %rax, X24(%rsp)
-    mov     S_Q_BASE(%rbp), %rax
-    mov     %rax, X25(%rsp)
-1:  cmpq    $0, X23(%rsp)
-    je      9f
-    mov     X24(%rsp), %rax
-    test    %rax, %rax
+    UNWIND_END_PROLOGUE
+    mov     Q_READ_DST_START(%rcx), %rax
+    mov     Q_READ_DST_EXTENT(%rcx), %r10
+    sub     %rax, %r10
+    jb      8f
+    mov     Q_READ_COUNT(%rdx), %r9
+    cmp     %r9, %r10
+    jb      8f
+    test    %r9, %r9
     jz      9f
-    lea     (%r15,%rax), %rax
-    mov     Q_LEN(%rax), %rcx
-    mov     X25(%rsp), %rdx
-    add     %rcx, %rdx                      /* the chunk end */
-    cmp     %rdx, %r13
-    jb      2f
-    mov     %rdx, X25(%rsp)
-    mov     Q_NEXT(%rax), %rdx
-    mov     %rdx, X24(%rsp)
+    add     %rax, %r8
+    mov     Q_READ_OFFSET(%rdx), %r10
+    mov     Q_READ_ARENA_EXTENT(%rcx), %rcx
+    mov     S_WRITTEN(%rdi), %rax
+    mov     %rax, %rdx
+    shr     $62, %rdx
+    jnz     7f
+    sub     %r10, %rax
+    jb      7f
+    cmp     %r9, %rax
+    jb      7f
+    sub     S_Q_BASE(%rdi), %r10
+    jb      7f
+    add     %r10, %rax                      /* retained byte count */
+    cmp     %rax, %rcx
+    jb      7f
+    sub     $Q_DATA, %rcx
+    jb      7f
+    mov     S_Q_HEAD(%rdi), %r11
+    mov     %rax, %rdi
+1:  test    %r11, %r11
+    jz      6f
+    test    $7, %r11
+    jnz     7f
+    mov     %rcx, %rax
+    sub     %r11, %rax                     /* room after the chunk header */
+    jb      7f
+    mov     Q_LEN(%rsi,%r11), %rdx
+    test    %rdx, %rdx
+    jz      7f
+    cmp     %rdx, %rax
+    jb      7f
+    sub     %rdx, %rdi
+    jb      7f
+    lea     Q_DATA(%rsi,%r11), %rax
+    mov     Q_NEXT(%rsi,%r11), %r11
+    cmp     %rdx, %r10
+    jae     5f
+    test    %r9, %r9
+    jz      1b
+    add     %r10, %rax
+    sub     %r10, %rdx
+2:  movb    (%rax), %r10b
+    movb    %r10b, (%r8)
+    add     $1, %rax
+    add     $1, %r8
+    sub     $1, %r9
+    jz      3f
+    sub     $1, %rdx
+    jnz     2b
+3:  xor     %r10d, %r10d
     jmp     1b
-2:  mov     %r13, %rsi                      /* the place in the chunk */
-    sub     X25(%rsp), %rsi
-    sub     %rsi, %rcx
-    cmp     X23(%rsp), %rcx
-    jbe     21f
-    mov     X23(%rsp), %rcx
-21: mov     %rcx, X26(%rsp)
-    lea     Q_DATA(%rax,%rsi), %rsi
-    mov     %r12, %rdi
-    mov     %rcx, %rdx
-    COPY_BYTES 0
-    mov     X26(%rsp), %rcx
-    add     %rcx, %r12
-    add     %rcx, %r13
-    sub     %rcx, X23(%rsp)
+5:  sub     %rdx, %r10
     jmp     1b
-9:  LEAVE   COPY_LOCALS
+6:  test    %rdi, %rdi
+    jz      9f
+7:  mov     $QUIC_INVALID_ARGUMENT, %eax
+    ret
+8:  mov     $QUIC_BUFFER_TOO_SMALL, %eax
+    ret
+9:  xor     %eax, %eax
+    ret
 END_FUNCTION quic_stream_read
