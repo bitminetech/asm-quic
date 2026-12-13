@@ -22,22 +22,22 @@ machine_arg=' .linux'
 case "$isa" in
   arm64)
     model="$trusted/put24-arm64-f237434/oleans"
-    seal=on-vn-arm64-40313f1
-    seal_sha=2d47b8c9ac5bb44884d3258edd427bf66f31697d2fe3c01292bd74301c0ed67e
+    seal=on-vn-aligned-arm64-d552356
+    seal_sha=b9836adba5df9ded737e646a1e9becd92e015a53a21e8714c66cdf50678b67ce
     module_suffix=ARM64
     namespace_suffix=ARM64
     ;;
   x86_64)
     model="$trusted/put24-x86-3a1ce9d/oleans"
-    seal=on-vn-x86-2b3df18
-    seal_sha=cc7cd190163b83821907d15ac113b6b624f3d724a733cca79a79e766885f7790
+    seal=on-vn-aligned-x86-d552356
+    seal_sha=83c03be4af9d61d67e4244e8b8dd0675f4dde9d8d79ef1d1df528e1ff340b4f9
     module_suffix=X86
     namespace_suffix=X86_64
     ;;
   riscv64)
     model="$trusted/put24-riscv64-4d891dd/oleans"
-    seal=on-vn-riscv64-9a73ef3
-    seal_sha=e5175916093917a0cdc2d36e7b7955397770c14d43301bd8a8914aeb1d077681
+    seal=on-vn-aligned-riscv64-d552356
+    seal_sha=3cdedbe1398597cfa8e636d37703e4c8beaf6ef32e4805959c6e3de08ec7436a
     module_suffix=RISCV64
     namespace_suffix=RISCV64
     profiles=(linux:Linux)
@@ -55,9 +55,10 @@ case "$isa" in
     ;;
 esac
 proof=QuicOnVN$module_suffix
-provider=$proof
+provider=${proof}Aligned
+body_proof=$proof
 if [ "$isa" = riscv64 ]; then
-  provider=${proof}Equal
+  body_proof=${proof}Equal
 fi
 namespace=Quic.OnVN.$namespace_suffix
 expected="$replay/expected"
@@ -82,40 +83,44 @@ export LEAN_PATH="$eth:$model"
 for mod in Base/ByteOrder Base/Bytes Networking/Encoding/ByteReader Networking/Quic/Varint Networking/Quic/Wire Networking/Quic/Packet; do
   module="EthLib/$mod"
   mkdir -p "$eth/$(dirname "$module")"
-  lean -o "$eth/$module.olean" "$module.lean"
+  timeout 380 lean -M 6000 -o "$eth/$module.olean" "$module.lean"
 done
 
 cd "$replay/expected-source/lean"
 export LEAN_PATH="$expected:$eth:$model"
-for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicOnVN Expected/QuicOnVNContract "${expected_support[@]}" "Expected/$proof"; do
-  lean -o "$expected/$module.olean" "$module.lean"
+for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicOnVN Expected/QuicOnVNContract "${expected_support[@]}" "Expected/$proof" "Expected/$provider"; do
+  timeout 380 lean -M 6000 -o "$expected/$module.olean" "$module.lean"
 done
 
 cd "$replay/candidate-source"
 mkdir Proofs
-for module in Proofs/QuicOnVNReference "${candidate_support[@]}" "Proofs/$provider"; do
+for module in Proofs/QuicOnVNReference Proofs/QuicOnVNAligned "${candidate_support[@]}" "Proofs/$body_proof" "Proofs/$provider"; do
   cp "$repo/lean/$module.lean" "$module.lean"
 done
 ln -s "$expected/Proofs/Baseline.olean" "$candidate/Proofs/Baseline.olean"
 export LEAN_PATH="$candidate:$LEAN_PATH"
-for module in Proofs/QuicOnVNReference "${candidate_support[@]}" "Proofs/$provider"; do
-  lean -o "$candidate/$module.olean" "$module.lean"
+for module in Proofs/QuicOnVNReference Proofs/QuicOnVNAligned "${candidate_support[@]}" "Proofs/$body_proof" "Proofs/$provider"; do
+  timeout 380 lean -M 6000 -o "$candidate/$module.olean" "$module.lean"
 done
 for pair in "${profiles[@]}"; do
   lean --run "$repo/tests/runner/lean/CheckScoped.lean" \
-    "Proofs.$provider" "Expected.$proof" \
-    "$namespace.${pair%:*}_equal" "$namespace.${pair#*:}Equal" \
+    "Proofs.$provider" "Expected.$provider" \
+    "$namespace.${pair%:*}_aligned_equal" "$namespace.${pair#*:}AlignedEqual" \
     | sed -n '1p'
 done
-lean --run "$repo/tests/runner/lean/QuicOnVNVectors.lean"
-leanchecker --fresh "Proofs.$provider"
+(
+  # The pinned decoder recursively traverses large version lists.
+  ulimit -s 65536
+  timeout 85 lean -M 6000 --tstack=65536 --run "$repo/tests/runner/lean/QuicOnVNVectors.lean"
+)
+timeout 380 leanchecker --fresh "Proofs.$provider"
 echo "PASS fresh kernel replay of Proofs.$provider"
 
 cat > Image.lean <<LEAN
-import Expected.$proof
+import Expected.$provider
 
 def main : IO Unit :=
-  IO.FS.writeBinFile "image.bin" (ByteArray.mk ($namespace.machine$machine_arg).image.toArray)
+  IO.FS.writeBinFile "image.bin" (ByteArray.mk ($namespace.alignedMachine$machine_arg).image.toArray)
 LEAN
 lean --run Image.lean
 for pair in "${profiles[@]}"; do
@@ -124,6 +129,6 @@ for pair in "${profiles[@]}"; do
   if [ "$isa" = riscv64 ]; then
     linked_image=$profile-fetch
   fi
-  cmp image.bin "$trusted/quic-on-vn-images-c941c4b/$linked_image.bin"
+  cmp image.bin "$trusted/quic-on-vn-images-3e5ab10/$linked_image.bin"
   echo "PASS exact linked bytes $profile"
 done

@@ -125,12 +125,12 @@ private theorem frameSelf (s : State) : frame s s := by
   cases s
   rfl
 
-private theorem frameTrans {s t u : State} (a : frame s t) (b : frame t u) : frame s u := by
+theorem frameTrans {s t u : State} (a : frame s t) (b : frame t u) : frame s u := by
   refine ⟨fun r h => (b.1 r h).trans (a.1 r h), ?_⟩
   have copied := congrArg (fun x : State => {x with regs := s.regs, pc := s.pc, pstate := s.pstate, mem := s.mem}) b.2
   exact copied.trans a.2
 
-private theorem framePC (s : State) (pc : Word) : frame s (s.setPC pc) := by
+theorem framePC (s : State) (pc : Word) : frame s (s.setPC pc) := by
   refine ⟨fun _ _ => rfl, ?_⟩
   cases s
   rfl
@@ -145,7 +145,7 @@ private theorem framePS (s : State) (p : PState) : frame s (s.setPState p) := by
   cases s
   rfl
 
-private theorem frameReg (s : State) (r : BitVec 5) (v : Word) (h : r.toNat ≤ 5) :
+theorem frameReg (s : State) (r : BitVec 5) (v : Word) (h : r.toNat ≤ 5) :
     frame s (s.writeReg64 (g r) v) := by
   have low : r ≠ 31#5 := by
     intro re

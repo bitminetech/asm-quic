@@ -19,8 +19,11 @@ private def connection (kind : Nat) : Connection :=
 
 def runVectors : IO Unit := do
   let mut cases := 0
-  for n in [0:129] do
+  let large := #[65524, 65528, 65532, 65535]
+  for i in [0:129 + large.size] do
+    let n := if i < 129 then i else large[i-129]!
     for form in [0:6] do
+      let versions := wire n form
       for kind in [0:8] do
         let before := connection kind
         let expected := if kind < 2 ∧ n ≠ 0 ∧ n % 4 = 0 ∧ (form = 0 ∨ form ≥ 4) then
@@ -34,7 +37,7 @@ def runVectors : IO Unit := do
             closeAt := 0
             pingAt := -1 }
           else before
-        let actual := reference (wire n form) before
+        let actual := reference versions before
         if actual ≠ (0, expected) then
           throw (IO.userError s!"length={n} form={form} connection={kind}: {repr actual}")
         cases := cases + 1

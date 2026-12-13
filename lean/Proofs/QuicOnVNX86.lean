@@ -782,7 +782,7 @@ private theorem scanAdvance {os : OS} {l : Quic.Put24.Contract.Load os.profile} 
 
 private theorem frameRefl (s : State) : frame s s := ⟨rfl, rfl, rfl, rfl, rfl⟩
 
-private theorem frameTrans {s t u : State} (a : frame s t) (b : frame t u) : frame s u := by
+theorem frameTrans {s t u : State} (a : frame s t) (b : frame t u) : frame s u := by
   refine ⟨?_, b.2.1.trans a.2.1, b.2.2.1.trans a.2.2.1,
     b.2.2.2.1.trans a.2.2.2.1, b.2.2.2.2.trans a.2.2.2.2⟩
   let restore (c : Cpu) : Cpu :=

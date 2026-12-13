@@ -48,5 +48,5 @@ ASM
   "$objcopy" --dump-section ".vntest=$tmp/body.bin" "$tmp/test"
   cmp "$tmp/body.bin" "$images/$profile.bin"
   "${runner[@]}" "$tmp/test"
-  printf 'PASS %s exact function bytes and 49536 cases\n' "$profile"
+  printf 'PASS %s exact function bytes and 51072 cases\n' "$profile"
 done
