@@ -413,6 +413,16 @@
 .set SF_TOLD_FIN, 8192                  /* the application has STREAM_FIN */
 .set SF_TOLD_RESET, 16384               /* the application has STREAM_RESET */
 
+/* quic_stream_read borrows a 352-byte stream, state arena, 16-byte
+ * request, 24-byte independent extents record and exclusive output.
+ * Contract: docs/reference/packets.md#function-quic_stream_read.
+ */
+.set Q_READ_OFFSET, 0
+.set Q_READ_COUNT, 8
+.set Q_READ_ARENA_EXTENT, 0
+.set Q_READ_DST_EXTENT, 8
+.set Q_READ_DST_START, 16
+
 /* A send chunk: heap block. */
 .set Q_NEXT, 0                          /* the next chunk, or 0 */
 .set Q_LEN, 8

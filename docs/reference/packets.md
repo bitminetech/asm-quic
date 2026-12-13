@@ -1642,41 +1642,74 @@ quic_stream_frame(offset, fin, n) -> (bytes, next)
 
 ## Function `quic_stream_read`
 
-Copies queued bytes of a stream.
+Copies a range from the retained send queue into a packet buffer.
 
 ### Signature
 
 ```
-quic_stream_read(dst, offset, n)
+quic_stream_read(stream, arena, request, extents, dst) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | `n` bytes |
-| `offset` | input | u64 |
-| `n` | input | u64 |
+| `stream` | input | 352-byte stream record from `include/state.inc` |
+| `arena` | input | State arena containing the chunks at state-relative byte offsets |
+| `request` | input | Aligned 16-byte record: stream offset, byte count |
+| `extents` | input | Aligned 24-byte record: arena extent, destination extent, destination start |
+| `dst` | output | Byte buffer with the accessible destination extent |
+
+The request and extent fields are little-endian unsigned 64-bit words. Destination start is a byte offset from `dst`.
+
+### Returns
+
+- `QUIC_OK` restores the logical order across all requested bytes, or completes a zero-byte read.
+- `QUIC_BUFFER_TOO_SMALL` means the destination start or requested range exceeds the independent destination extent.
+- `QUIC_INVALID_ARGUMENT` means the nonempty request or send-queue metadata fails validation.
+
+### Caller must
+
+- Supply the fixed-size buffers, the independently accessible arena and destination byte extents, and 8-byte-aligned buffer bases.
+- Keep the entire destination exclusive and disjoint from inputs, code, constants and the callee's stack. The stream record may be part of the read-only arena.
+- Keep the inputs stable during the call.
+- Supply a send arena whose eligible chunk bytes belong to this stream or may be read under the sender's disclosure policy. Arena bounds establish memory accessibility. Heap allocation provenance is a transport-state obligation.
+- Treat the request, extents, queue metadata, addresses and resulting status as public. Treat payload bytes as secret and publish copied bytes only under the sender's packet protection policy.
+- Discard the provisional destination on failure.
 
 ### Function does
 
-- Copies across chunks.
+- Checks destination capacity first, including for zero-byte requests.
+- Accepts a zero-byte request without inspecting the stream or arena.
+- For a nonempty request, checks that the range fits in the retained interval `[S_Q_BASE, S_WRITTEN)` and that its end is within the RFC 9000 stream offset bound.
+- Follows the queue from `S_Q_HEAD`, checking each aligned, nonzero chunk offset and its positive length before reading any payload. The zero link must coincide with exhaustion of the retained interval.
+- Copies only the requested bytes from the validated chunks. On success it writes exactly the requested destination subrange. A malformed later chunk can leave a provisional prefix in the destination.
+- Preserves inputs and the bytes outside the requested destination subrange on every return.
+- Uses public metadata for all decisions and access addresses.
 
 ### Function never
 
-- Makes an OS call.
+- Reads a pre-call destination byte.
+- Retains ownership or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Traversal has at most as many successful chunk checks as there are bytes in the independently accessible arena plus one terminal or failing check.
+- Each requested byte causes at most one payload load and one destination store.
+- Owned stack use is the 8-byte return slot on x86-64 and zero bytes on ARM64 and RISC-V.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream_read`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the stream in x20, rbp, s2.
-- Argument order: `dst`, `offset`, `n`.
+- Role L0.
+- Symbol `quic_stream_read`, local to its object.
+- Convention is the section 6 core ABI.
+- Argument order is `stream`, `arena`, `request`, `extents`, `dst`.
+
+### Reference
+
+- [Queue slice and validation](../../lean/Reference/QuicStreamRead.lean).
+- [RFC 9000 §19.8](https://www.rfc-editor.org/rfc/rfc9000#section-19.8).
+- [ETHLIB STREAM frame validity at c8ebfeda63e6603abb6e4db4531f2888bc6b49ec](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Frame.lean).
 
 ## Test vectors
 
