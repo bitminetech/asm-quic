@@ -1,0 +1,12 @@
+import Proofs.QuicDerSigGetX86_64Footprint
+
+namespace Quic.DerSigGet.X86_64
+
+theorem sealedIntegerRegistration (os : OS) : RegisteredInteger os := by
+  cases os <;> exact ⟨by decide, by decide, by decide⟩
+
+theorem linuxEqual : LinuxExpected := completed (sealedIntegerRegistration .linux)
+theorem macosEqual : MacosExpected := completed (sealedIntegerRegistration .macos)
+theorem windowsEqual : WindowsExpected := completed (sealedIntegerRegistration .windows)
+
+end Quic.DerSigGet.X86_64

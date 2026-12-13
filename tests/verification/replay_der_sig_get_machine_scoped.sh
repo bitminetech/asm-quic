@@ -33,8 +33,10 @@ case "$isa" in
     candidate=(X86_64Fetch X86_64Steps X86_64Memory X86_64Prefix X86_64Blocks X86_64Body
       X86_64Return X86_64Setup X86_64Trace X86_64Witness X86_64)
     machine=(X86_64Execution X86_64Call X86_64Integer X86_64Borrow X86_64Nested
-      X86_64Steps X86_64Blocks X86_64Capacity X86_64Sizing)
-    roots=(X86_64Nested X86_64Sizing)
+      X86_64Steps X86_64Blocks X86_64Capacity X86_64Sizing X86_64Memory X86_64Header
+      X86_64Setup X86_64Return X86_64Results X86_64Second X86_64Formula X86_64Sites X86_64Path
+      X86_64Publication X86_64FirstReturn X86_64Obligations X86_64Footprint)
+    roots=()
     ;;
   riscv64)
     suffix=RISCV64
@@ -142,13 +144,14 @@ if [[ $isa == riscv64 ]]; then
       "Quic.DerSigGet.RISCV64.${pair%:*}" "Quic.DerSigGet.RISCV64.${pair#*:}" | sed -n '/^PASS/p'
   done
 fi
-if [[ $isa == arm64 ]]; then
-  cp "$repo/tests/runner/lean/QuicDerSigGetARM64Sealed.lean" "$repo/tests/runner/lean/CheckScoped.lean" .
-  build QuicDerSigGetARM64Sealed QuicDerSigGetARM64Sealed.lean
-  timeout 600 leanchecker --fresh QuicDerSigGetARM64Sealed
+if [[ $isa == arm64 || $isa == x86_64 ]]; then
+  sealed="QuicDerSigGet${suffix}Sealed"
+  cp "$repo/tests/runner/lean/$sealed.lean" "$repo/tests/runner/lean/CheckScoped.lean" .
+  build "$sealed" "$sealed.lean"
+  timeout 600 leanchecker --fresh "$sealed"
   for pair in linuxEqual:LinuxExpected macosEqual:MacosExpected windowsEqual:WindowsExpected; do
-    lean --run CheckScoped.lean QuicDerSigGetARM64Sealed Expected.QuicDerSigGetARM64Baseline \
-      "Quic.DerSigGet.ARM64.${pair%:*}" "Quic.DerSigGet.ARM64.${pair#*:}" | sed -n '/^PASS/p'
+    lean --run CheckScoped.lean "$sealed" "Expected.QuicDerSigGet${suffix}Baseline" \
+      "Quic.DerSigGet.$suffix.${pair%:*}" "Quic.DerSigGet.$suffix.${pair#*:}" | sed -n '/^PASS/p'
   done
 fi
 cp "$repo/tests/runner/lean/QuicDerSigGetRegistration.lean" .
