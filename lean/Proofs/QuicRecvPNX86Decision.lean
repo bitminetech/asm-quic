@@ -62,7 +62,7 @@ inductive BodyMemory (g : Guest) {os : OS} (l : Load os.profile) : Update → Cp
       (cursor : pre.regs.rsi = BitVec.ofNat 64 i) (stack : pre.regs.rsp = bodyStack g)
       (site : pre.rip = addr l.actualEntry 203) :
       BodyMemory g l (.insert i) s (Quic.RangeInsert.X86_64.callMemory (insertLinked g l pre))
-  | bridge (i : Nat) (s : Cpu) :
+  | bridge (i : Nat) (s : Cpu) (stack : s.regs.rsp = bodyStack g) :
       BodyMemory g l (.bridge i) s (Quic.RangeRemove.X86_64.callMemory (removeLinked g l i s))
 
 def actionSeen : Update → Bool
@@ -84,7 +84,7 @@ theorem executeLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
       refine ⟨_, _, t, (guard.append check).append bridge, ready, endPC, ?_⟩
       change BodyMemory g l (actionAt g i 116) s t.mem
       rw [actionAt, if_pos rfl, if_pos ⟨hasNext, adjacent⟩, bytes]
-      exact .bridge _ _
+      exact .bridge _ _ head.stack
     · rw [if_neg adjacent] at pc
       refine ⟨_, [], _, guard.append check, next, pc, ?_⟩
       simp only [actionAt, if_neg (show ¬ (i+1 < (machineCount g).toNat ∧
