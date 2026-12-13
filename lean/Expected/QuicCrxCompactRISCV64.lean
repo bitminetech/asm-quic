@@ -35,8 +35,8 @@ def observe (inst : instruction) : SailM Observation := do
     | .LOAD (imm, src, _, _, size) => do
       let a ← rX_bits src
       pure [Event.mk .read (a + sign_extend (m := 64) imm) size]
-    | .STORE (imm, src, _, size) => do
-      let a ← rX_bits src
+    | .STORE (imm, _, base, size) => do
+      let a ← rX_bits base
       pure [Event.mk .write (a + sign_extend (m := 64) imm) size]
     | _ => pure []
   return ⟨⟨.fetch, pc, 4⟩, data, []⟩
