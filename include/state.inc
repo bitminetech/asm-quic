@@ -111,6 +111,8 @@
 .set C_NCID_TOKEN, C_NCID_SEQ + 8
 .set C_RETIRE_PRIOR, C_NCID_TOKEN + 16  /* the largest retire_prior_to received */
 .set C_RETIRE_SEQ, C_RETIRE_PRIOR + 8   /* a sequence number to retire, or NONE */
+/* quic_conn_find_odcid (L0):
+ * docs/reference/connections.md#function-quic_conn_find_odcid */
 .set C_ODCID, C_RETIRE_SEQ + 8          /* the first DCID of the client: ConnectionId */
 .set C_ISCID, C_ODCID + QUIC_CID_SIZE   /* the SCID of the first packet of the peer */
 .set C_RSCID, C_ISCID + QUIC_CID_SIZE   /* the SCID of a Retry, or length NONE */

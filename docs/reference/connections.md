@@ -274,42 +274,67 @@ invoking the lookup and using its result.
 
 ## Function `quic_conn_find_odcid`
 
-Finds a server connection by the first ID of its client.
+Finds the first server connection whose handshake began with the original
+destination connection ID on the supplied socket and address.
 
 ### Signature
 
 ```
-quic_conn_find_odcid(dcid, n, socket, addr) -> conn
+quic_conn_find_odcid(dcid, socket, addr, node, dcid_extent, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dcid` | input | `n` bytes |
-| `n` | input | u64 |
+| `dcid` | input | [`ConnectionId`](node.md#type-connectionid) |
 | `socket` | input | u64 |
 | `addr` | input | [`Address`](node.md#type-address) |
+| `node` | input | Node state |
+| `dcid_extent` | input (boundary) | u64 accessible byte count |
+| `offset` | output | u64 node-relative byte offset |
+
+### Returns
+
+- `0` for a completed lookup.
+- `BUFFER_TOO_SMALL` when `dcid_extent` is below 32 bytes.
+
+### Caller must
+
+- Supply eight-byte-aligned buffers whose accessible ranges do not wrap.
+- Supply the independently established accessible byte count for `dcid`.
+- Supply eight readable bytes for each scalar input and 32 readable bytes for `addr`.
+- Supply the stable, readable node header and its complete connection table.
+- Keep the table at the portable layout's connection offset with fewer than 65536 slots.
+- Supply canonical original connection IDs for live server handshake slots, with zeroes after the logical ID.
+- Supply eight writable bytes for `offset`, disjoint from inputs, code and stack.
+- Allow disclosure of the lookup arguments, slot liveness, role, handshake state, and match outcomes, including the first matching slot and work required to find it.
 
 ### Function does
 
-- Returns the server connection still in its handshake that the client began with this ID from this address, or 0.
+- Leaves the output untouched when the query extent is below 32 bytes.
+- Writes zero for a query length above 20 bytes.
+- Scans slots in increasing index order.
+- Skips unused slots, client slots and slots outside `CS_HANDSHAKE`.
+- Writes the first matching slot's node-relative offset when the original ID, socket and full address match.
+- Writes zero when no slot matches, including a noncanonical query ID.
 
 ### Function never
 
-- Makes an OS call.
-
-### Limits
-
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Reads the query on the capacity failure path.
+- Changes the node or performs external effects.
+- Reads cryptographic secrets or retains any borrowed buffer.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_conn_find_odcid`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `dcid`, `n`, `socket`, `addr`.
+- Role L0.
+- Internal symbol `quic_conn_find_odcid`.
+- Core ABI for each ISA.
+- Argument order `dcid`, `socket`, `addr`, `node`, `dcid_extent`, `offset`.
+
+### Reference
+
+- [Independent Lean lookup](../../lean/Reference/QuicConnFindODCID.lean) based on the connection requirements and portable layout at asm-quic `0cedcf869202e1006d8eac5d5ea04b60e22d1aeb` and the original DCID in [RFC 9000 §7.2](https://www.rfc-editor.org/rfc/rfc9000.html#section-7.2).
 
 ## Function `quic_pto_period`
 
