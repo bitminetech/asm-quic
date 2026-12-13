@@ -95,7 +95,8 @@ for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxComp
     QuicCrxCompactX86Observation QuicCrxCompactX86Trace \
     QuicCrxCompactX86CountResult QuicCrxCompactX86Equal \
     QuicCrxCompactRISCV64Fetch RISCV64WordRAM QuicCrxCompactRISCV64Steps \
-    QuicCrxCompactRISCV64Scalar QuicCrxCompactRISCV64Memory; do
+    QuicCrxCompactRISCV64Scalar QuicCrxCompactRISCV64Memory QuicCrxCompactRISCV64Cursor \
+    QuicCrxCompactRISCV64Header QuicCrxCompactRISCV64CountResult; do
     module=Proofs/$name
     source=lean/$module.lean
     test ! -e "$source"
@@ -115,7 +116,7 @@ for isacase in ARM64:ARM64 X86:X86_64; do
     done
 done
 
-for name in ARM64Equal ARM64Empty X86Equal RISCV64Memory; do
+for name in ARM64Equal ARM64Empty X86Equal RISCV64CountResult; do
     timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
     printf 'PASS fresh kernel replay %s\n' "$name"
 done
@@ -123,7 +124,7 @@ cat > Axioms.lean <<'LEAN'
 import Proofs.QuicCrxCompactARM64Equal
 import Proofs.QuicCrxCompactARM64Empty
 import Proofs.QuicCrxCompactX86Equal
-import Proofs.QuicCrxCompactRISCV64Memory
+import Proofs.QuicCrxCompactRISCV64CountResult
 
 #print axioms Quic.CrxCompact.ARM64.linuxEqual
 #print axioms Quic.CrxCompact.ARM64.macosEqual
@@ -151,6 +152,7 @@ import Proofs.QuicCrxCompactRISCV64Memory
 #print axioms Quic.CrxCompact.X86_64.windowsEqual
 #print axioms Quic.CrxCompact.RISCV64.decodeFetched
 #print axioms Quic.CrxCompact.RISCV64.storeObserverDistinct
+#print axioms Quic.CrxCompact.RISCV64.excessiveCountAll
 LEAN
 timeout 90 lean -M 6000 Axioms.lean > axioms.txt
 cat axioms.txt
@@ -158,7 +160,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 26
+assert len(reports) == 27
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue

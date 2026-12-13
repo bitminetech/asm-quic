@@ -155,7 +155,7 @@ theorem branchStep {l : Load .linuxRV} {s : Guest} (entry : Entered machine l s)
     (ha : (rX_bits left).run (staged l.actualEntry m i) = .ok a (staged l.actualEntry m i))
     (hb : (rX_bits right).run (staged l.actualEntry m i) = .ok b (staged l.actualEntry m i)) :
     let next := offset l.actualEntry (if branchCond a b op then j else i+4)
-    ∃ t, Executes l s [plain l.actualEntry i] m t ∧ Jumped s m t next := by
+    Executes l s [plain l.actualEntry i] m (jumpTo m next) := by
   let q := staged l.actualEntry m i
   have fq : Framed s q := afterStaging fr
   have aligned : Sail.BitVec.access (offset l.actualEntry i + sign_extend (m := 64) imm) 0 = 0#1 := by
@@ -172,16 +172,16 @@ theorem branchStep {l : Load .linuxRV} {s : Guest} (entry : Entered machine l s)
   · simp only [if_pos go] at act ⊢
     have run := stepOne entry fr i site pc _ dec _ _ obs act (read_put _ _ _)
     rw [actual] at run
-    exact ⟨_, run, jumpFrame fr _⟩
+    exact run
   · simp only [if_neg go] at act ⊢
-    exact ⟨_, stepOne entry fr i site pc _ dec _ _ obs act (read_put _ _ _), jumpFrame fr _⟩
+    exact stepOne entry fr i site pc _ dec _ _ obs act (read_put _ _ _)
 
 theorem jumpStep {l : Load .linuxRV} {s : Guest} (entry : Entered machine l s)
     {m : RAMMachine} (fr : Framed s m) (i j : Nat)
     (site : i ∈ offsets) (targetEven : j % 2 = 0) (pc : At l.actualEntry m i)
     (imm : BitVec 21) (target : offset l.actualEntry i + sign_extend (m := 64) imm = offset l.actualEntry j)
     (dec : decodedAt i = .JAL (imm,r 0)) :
-    ∃ t, Executes l s [plain l.actualEntry i] m t ∧ Jumped s m t (offset l.actualEntry j) := by
+    Executes l s [plain l.actualEntry i] m (jumpTo m (offset l.actualEntry j)) := by
   let q := staged l.actualEntry m i
   have fq : Framed s q := afterStaging fr
   have aligned : Sail.BitVec.access (offset l.actualEntry i + sign_extend (m := 64) imm) 0 = 0#1 := by
@@ -191,12 +191,12 @@ theorem jumpStep {l : Load .linuxRV} {s : Guest} (entry : Entered machine l s)
     (stagedPC pc) (read_put _ _ _) aligned (zca_of_frame fq entry.1.misa)
   rw [target] at act
   have run := stepOne entry fr i site pc _ dec _ _ (observePlain pc (.JAL (imm,r 0)) rfl) act (read_put _ _ _)
-  exact ⟨_, by simpa only [q, staged, putPut, jumpTo] using run, jumpFrame fr _⟩
+  simpa only [q, staged, putPut, jumpTo] using run
 
 theorem retStep {l : Load .linuxRV} {s : Guest} (entry : Entered machine l s)
     {m : RAMMachine} (fr : Framed s m) (i : Nat) (site : i ∈ offsets)
     (pc : At l.actualEntry m i) (dec : decodedAt i = .JALR (0,r 1,r 0)) :
-    ∃ t, Executes l s [plain l.actualEntry i] m t ∧ Jumped s m t (resume l) := by
+    Executes l s [plain l.actualEntry i] m (jumpTo m (resume l)) := by
   let q := staged l.actualEntry m i
   have fq : Framed s q := afterStaging fr
   have link : q.regs.get? .x1 = some (resume l) :=
@@ -206,6 +206,6 @@ theorem retStep {l : Load .linuxRV} {s : Guest} (entry : Entered machine l s)
     (landing_disabled_of_frame fq entry.1.misa entry.1.senvcfg entry.1.menvcfg entry.1.user)
   have run := stepOne entry fr i site pc _ dec _ _ (observePlain pc (.JALR (0,r 1,r 0)) rfl)
     exec (read_put _ _ _)
-  exact ⟨_, by simpa only [q, staged, putPut, jumpTo] using run, jumpFrame fr _⟩
+  simpa only [q, staged, putPut, jumpTo] using run
 
 end Quic.CrxCompact.RISCV64
