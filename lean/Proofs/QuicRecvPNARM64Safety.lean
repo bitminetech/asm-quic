@@ -94,4 +94,87 @@ theorem executionFetchBounds {os : OS} {l : Load os.profile} {b : Layout} {sp : 
       exact fetchBound geom fetched
     · exact ih e tail
 
+private theorem traceSimdLoad (sz : SimdMemSize) (m : Memory) (n : Nat)
+    (vt : BitVec 5) (ea : Address) (s : State) :
+    (simdLoadRegs sz m n vt ea s).trace = s.trace := by
+  induction n generalizing vt ea s with
+  | zero => rfl
+  | succ n ih => simp only [simdLoadRegs, ih]; rfl
+
+private theorem traceAdvance (s : State) : s.advancePC.trace = s.trace := rfl
+private theorem traceWrite (s : State) (r : Reg) (v : Word) : (s.writeReg64 r v).trace = s.trace := by
+  cases r <;> rfl
+
+private theorem traceSimdResult (s : State) (rd : BitVec 5) (r : Except String (BitVec 128)) :
+    (applySimdResult s rd r).trace = s.trace := by
+  cases r <;> rfl
+
+private theorem traceSimdSatResult (s : State) (rd : BitVec 5)
+    (r : Except String (BitVec 128)) (flags : Option (BitVec 32)) :
+    (applySimdSatResult s rd r flags).trace = s.trace := by
+  cases r <;> cases flags <;> rfl
+
+private theorem traceWidthWrite (s : State) (width : Width) (r : Reg) (v : Word) :
+    (s.writeReg width r v).trace = s.trace := by
+  cases width <;> cases r <;> rfl
+
+private theorem traceVectorWrite (s : State) (r : BitVec 5) (v : BitVec 128) :
+    (s.writeVReg128 r v).trace = s.trace := rfl
+
+private theorem traceIte (p : Prop) [Decidable p] (s t : State) :
+    (if p then s else t).trace = if p then s.trace else t.trace := by
+  split <;> rfl
+
+set_option maxHeartbeats 1000000 in
+private theorem evalTrace (base : Address) (image : Linked.Code) (i : Instr) (s : State) :
+    ((program base image).evalInst i s).trace = s.trace := by
+  cases i <;>
+    simp only [program, Program.ofWords, Program.evalInst, execInstWithSvc, evalSvc,
+      noSyscalls, execAddSubImm, execAddSubExt, execAddSubShift, execAddSubCarry, execLogicalImm,
+      execLogicalShift, execMoveWide, execBitfield, execCondSelect, execCondCompare, execDataProc1,
+      execDataProc2, execDataProc3, execLdr, execLdrLit, execStr, execLdp, execStp] <;>
+    repeat' first | rfl | simp (config := {failIfUnchanged := true}) only
+      [traceAdvance, traceWrite, traceWidthWrite, traceVectorWrite, traceSimdLoad, traceSimdResult, traceSimdSatResult, traceIte, ite_self] | split
+
+theorem executionTraceStable {os : OS} {l : Load os.profile} {s t : State} {es cs}
+    (run : Executes l s es cs t) : t.trace = s.trace := by
+  induction run with
+  | done => rfl
+  | @step s t i text es cs _ _ _ _ ih =>
+    refine ih.trans ?_
+    cases text <;> exact evalTrace _ _ i s
+
+private theorem framePermissions (s : State) (a : Address) :
+    (frameSavedMemory s).perm a = s.mem.perm a := by
+  have keeps (base : Address) (m : Memory) (xs : List (Nat × Word)) :
+      (writeFrame base m xs).perm a = m.perm a := by
+    induction xs generalizing m with
+    | nil => rfl
+    | cons slot rest ih =>
+      rcases slot with ⟨offset, value⟩
+      change (writeFrame base (m.write64 (addr base offset) value) rest).perm a = _
+      rw [ih, write64Permission]
+  exact keeps _ _ _
+
+private theorem updatesPermissions {s : Guest} {m n : Memory}
+    (upd : Updates s m n) (a : Address) : n.perm a = m.perm a := by
+  induction upd with
+  | nil => rfl
+  | store _ _ _ _ ih => rw [write64Permission, ih]
+
+theorem executionPermissions {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {es cs t} (run : (model os).run l s es cs t) :
+    ∀ a, t.machine.mem.perm a = s.machine.mem.perm a := by
+  intro a
+  by_cases legal : (machineCount s).toNat ≤ 12
+  · obtain ⟨_, _, _, ran, _, _, _, upd, _⟩ := legalExecution loaded legal
+    rw [(deterministic run.2.2 ran).2.2, updatesPermissions upd a, framePermissions]
+  · obtain ⟨_, ran, _, _, mem⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
+    rw [(deterministic run.2.2 ran).2.2, mem, framePermissions]
+
+theorem executionStable {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {es cs t} (run : (model os).run l s es cs t) :
+    (model os).stable s t :=
+  ⟨executionPermissions loaded run, executionTraceStable run.2.2⟩
+
 end Quic.RecvPN.ARM64
