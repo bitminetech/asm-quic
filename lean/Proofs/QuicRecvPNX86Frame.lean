@@ -1,4 +1,4 @@
-import Proofs.QuicRecvPNX86Steps
+import Proofs.QuicRecvPNX86TraceEvent
 
 namespace Quic.RecvPN.X86_64
 
@@ -114,9 +114,16 @@ private theorem pushRow (i : Nat) (inside : i < 6) :
   have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 := by omega
   rcases cases with rfl | rfl | rfl | rfl | rfl | rfl <;> decide
 
+def pushEvents (entry : Address) (s : Cpu) : Nat → List Access
+  | 0 => []
+  | n+1 => pushEvents entry s n ++
+    [writeWordEvent entry receiverEncodings[n]!.1 (if n < 2 then 1 else 2) (spill s (n+1))]
+
 theorem pushStep {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (n : Nat) (within : n < 6) :
-    ∃ es, Fragment l (afterPush l g.machine n) es [] (afterPush l g.machine (n+1)) ∧ es.length = 1 := by
+    ∃ es, Fragment l (afterPush l g.machine n) es [] (afterPush l g.machine (n+1)) ∧ es.length = 1 ∧ es =
+      [writeWordEvent l.actualEntry receiverEncodings[n]!.1 (if n < 2 then 1 else 2)
+        (spill g.machine (n+1))] := by
   have tableSize : 6 ≤ receiverEncodings.length := by decide
   let i : Fin receiverEncodings.length := ⟨n, by omega⟩
   let s := afterPush l g.machine n
@@ -143,11 +150,16 @@ theorem pushStep {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os
   have fetched := one loaded i (frameImage loaded (spillFrame loaded n (by omega))) live
     (show s.rip = _ by rw [show s.rip = addr l.actualEntry receiverEncodings[n]!.1 from rfl]; congr 2; simp [i, List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem i.isLt]) stepEq
   rw [count] at fetched
-  exact ⟨_, fetched, rfl⟩
+  refine ⟨_, fetched, rfl, ?_⟩
+  rw [enc, op]
+  change [(⟨s.rip, s.rip, (if n < 2 then 1 else 2), none, some (s.regs.rsp - (8 : Word),8)⟩ : Access)] = _
+  rw [nextSP]
+  rfl
 
 theorem pushed {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (n : Nat) (within : n ≤ 6) :
-    ∃ es, Fragment l g.machine es [] (afterPush l g.machine n) ∧ es.length = n := by
+    ∃ es, Fragment l g.machine es [] (afterPush l g.machine n) ∧ es.length = n ∧
+      es = pushEvents l.actualEntry g.machine n := by
   induction n with
   | zero =>
     have initial : afterPush l g.machine 0 = g.machine := by
@@ -157,10 +169,10 @@ theorem pushed {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l
         rw [BitVec.add_zero, loaded.start]
       simp only [Nat.mul_zero, BitVec.sub_zero, pc]
     rw [initial]
-    exact ⟨[], .done _, rfl⟩
+    exact ⟨[], .done _, rfl, rfl⟩
   | succ n ih =>
-    obtain ⟨a, h, na⟩ := ih (by omega)
-    obtain ⟨b, k, nb⟩ := pushStep loaded n (by omega)
-    exact ⟨_, h.append k, by simp [na, nb]⟩
+    obtain ⟨a, h, na, prev⟩ := ih (by omega)
+    obtain ⟨b, k, nb, next⟩ := pushStep loaded n (by omega)
+    exact ⟨_, h.append k, by simp [na, nb], by rw [prev, next]; rfl⟩
 
 end Quic.RecvPN.X86_64

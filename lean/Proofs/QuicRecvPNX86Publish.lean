@@ -131,21 +131,29 @@ theorem xorStatus (s : Cpu) (live : s.ms = none) :
     Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.setRip, Cpu.undefBit, Oracle.draw,
     Value.trunc, Value.writeView, Size.mask, zeroStatus, putStatus, move, statusAt, addr]
 
+def rejectedEvents (base : Address) : List Access := [instruction base 252 5]
+
 theorem rejectReady {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (ready : BodyReady g s) (pc : s.rip = addr l.actualEntry 252) :
-    ∃ es t, Fragment l s es [] t ∧ ExitReady l g t ∧ t.regs.rax = 2 ∧ t.mem = s.mem ∧ es.length = 1 := by
+    ∃ es t, Fragment l s es [] t ∧ ExitReady l g t ∧ t.regs.rax = 2 ∧ t.mem = s.mem ∧ es.length = 1 ∧ es = rejectedEvents l.actualEntry := by
   let t := putStatus s 5 2
   have ran : Fragment l s [observe (row ⟨70, by decide⟩) s] [] t := by
     apply one loaded ⟨70, by decide⟩ (workingRecv loaded ready.working) ready.live pc
     exact movStatus _ _ _ ready.live
-  exact ⟨_, t, ran, ⟨offsetPC pc rfl, ready.live, workingRecv loaded ready.working, ready.saved,
-    ready.stack, returnWordWorking loaded ready.working⟩, rfl, rfl, rfl⟩
+  refine ⟨_, t, ran, ⟨offsetPC pc rfl, ready.live, workingRecv loaded ready.working, ready.saved,
+    ready.stack, returnWordWorking loaded ready.working⟩, rfl, rfl, rfl, ?_⟩
+  unfold rejectedEvents
+  observe_word
+  rw [pc]
+
+def resultEvents (base : Address) (seen : Bool) : List Access :=
+  if seen then [instruction base 235 5] else [instruction base 231 2, instruction base 233 2]
 
 theorem prepareSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (seen : Bool) (ready : BodyReady g s)
     (pc : s.rip = addr l.actualEntry (if seen then 235 else 231)) :
     ∃ es t, Fragment l s es [] t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 240 ∧
-      t.regs.rax = (if seen then 1 else 0) ∧ t.mem = s.mem ∧ es.length ≤ 2 := by
+      t.regs.rax = (if seen then 1 else 0) ∧ t.mem = s.mem ∧ es.length ≤ 2 ∧ es = resultEvents l.actualEntry seen := by
   cases seen
   · let a := zeroStatus s
     have f0 : Fragment l s [observe (row ⟨63, by decide⟩) s] [] a :=
@@ -157,19 +165,33 @@ theorem prepareSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded
     obtain ⟨f1, tr⟩ := jumpTo loaded (ready.transport (t := a) rfl rfl rfl)
       (i := ⟨64, by decide⟩) (d := 5) (n := 2) rfl apc (directPC apc rfl)
       (by decide : 240 < Linked.recvX86.bytes.length)
-    exact ⟨_, _, f0.append f1, tr, rfl, rfl, rfl, by simp⟩
+    refine ⟨_, _, f0.append f1, tr, rfl, rfl, rfl, by simp, ?_⟩
+    have src : s.rip = addr l.actualEntry 231 := pc
+    simp only [resultEvents, Bool.false_eq_true, if_false]
+    observe_word
+    rw [src, apc]
+    rfl
   · let t := putStatus s 5 1
     have ran : Fragment l s [observe (row ⟨65, by decide⟩) s] [] t := by
       apply one loaded ⟨65, by decide⟩ (workingRecv loaded ready.working) ready.live pc
       exact movStatus _ _ _ ready.live
-    exact ⟨_, t, ran, ready.transport rfl rfl rfl, offsetPC pc rfl, rfl, rfl, by simp⟩
+    refine ⟨_, t, ran, ready.transport rfl rfl rfl, offsetPC pc rfl, rfl, rfl, by simp, ?_⟩
+    have src : s.rip = addr l.actualEntry 235 := pc
+    simp only [resultEvents, if_true]
+    observe_word
+    rw [src]
+
+def publishEvents (base sp p : Address) (seen : Bool) : List Access :=
+  resultEvents base seen ++ [readWordEvent base 240 5 (addr sp 32), writeWordEvent base 245 3 p,
+    instruction base 248 2, instruction base 250 2]
 
 theorem publishSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (seen : Bool) (ready : BodyReady g s)
     (pc : s.rip = addr l.actualEntry (if seen then 235 else 231)) :
     ∃ es t, Fragment l s es [] t ∧ ExitReady l g t ∧ t.regs.rax = 0 ∧
-      t.mem = s.mem.writeSize .q g.layout.seen.base (if seen then 1 else 0) ∧ es.length ≤ 6 := by
-  obtain ⟨_, a, prelude, ar, apc, status, mem, preLength⟩ := prepareSeen loaded seen ready pc
+      t.mem = s.mem.writeSize .q g.layout.seen.base (if seen then 1 else 0) ∧ es.length ≤ 6 ∧
+        es = publishEvents l.actualEntry (bodyStack g) g.layout.seen.base seen := by
+  obtain ⟨_, a, prelude, ar, apc, status, mem, preLength, preTrace⟩ := prepareSeen loaded seen ready pc
   let b := move a .rcx g.layout.seen.base 5
   let c := storeWord b g.layout.seen.base (if seen then 1 else 0) 3
   let d := zeroStatus c
@@ -204,10 +226,16 @@ theorem publishSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded
     rw [jumpAt d _ _ (show d.ms = none from ar.live) (dst.symm ▸ receiverCanonical loaded (off := 257) (by decide)), dst]
   refine ⟨_, u, (((prelude.append f0).append f1).append f2).append f3,
     ⟨rfl, ar.live, img, seenRetainsSaved loaded ar.saved _, ar.stack,
-      seenRetainsLink loaded (returnWordWorking loaded ar.working) _⟩, rfl, ?_, ?_⟩
+      seenRetainsLink loaded (returnWordWorking loaded ar.working) _⟩, rfl, ?_, ?_, ?_⟩
   · change a.mem.writeSize .q _ _ = _
     rw [mem]
   · simp only [List.length_append, List.length_cons, List.length_nil]
     omega
+  · have ptr : b.regs.rcx = g.layout.seen.base := rfl
+    unfold publishEvents
+    rw [preTrace]
+    observe_word
+    rw [apc, bpc, cpc, dpc, ar.stack, ptr]
+    simp [addr, List.append_assoc]
 
 end Quic.RecvPN.X86_64

@@ -27,23 +27,23 @@ inductive ResultMemory {os : OS} (l : Load os.profile) (g : Guest) : List Call �
 theorem rejectExecution {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (rejected : 12 < (machineCount g).toNat) :
     ∃ es t, Executes l g.machine es [] t ∧ ReturnABI l g t ∧ ResultMemory l g [] t ∧ es.length ≤ 512 := by
-  obtain ⟨_, q, entry, entryLen, qpc, live, stack, _, _, _, mem⟩ := checkedCount loaded
+  obtain ⟨_, q, entry, entryLen, qpc, live, stack, _, _, _, mem, _⟩ := checkedCount loaded
   rw [if_pos rejected] at qpc
   have ready : BodyReady g q := ⟨live, (FrameOnly.working (mem.symm ▸ localPointersFrame loaded)),
     mem.symm ▸ savedAtEntry loaded, stack⟩
-  obtain ⟨_, b, check, exit, status, bmem, checkLen⟩ := rejectReady loaded ready qpc
-  obtain ⟨_, t, tail, tailLen, pc, running, sp, saved, code, bytes⟩ := finishExit loaded exit
+  obtain ⟨_, b, check, exit, status, bmem, checkLen, _⟩ := rejectReady loaded ready qpc
+  obtain ⟨_, t, tail, tailLen, pc, running, sp, saved, code, bytes, _⟩ := finishExit loaded exit
   exact ⟨_, t, ((entry.append check).append tail).finish pc, ⟨pc, running, sp, saved⟩,
     .rejected rejected (code.trans status) (bytes.trans (bmem.trans mem)), by simp [List.length_append, entryLen, checkLen, tailLen]⟩
 
 theorem recordExecution {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (legal : (machineCount g).toNat ≤ 12) :
     ∃ es cs t, Executes l g.machine es cs t ∧ ReturnABI l g t ∧ ResultMemory l g cs t ∧ es.length ≤ 512 ∧ cs.length ≤ 1 := by
-  obtain ⟨_, s, prologue, proLen, head⟩ := startScan loaded legal
-  obtain ⟨_, q, scanned, scanLen, result⟩ := walk loaded legal (i := 0) (fuel := (machineCount g).toNat) (by simp) head
+  obtain ⟨_, s, prologue, proLen, head, _⟩ := startScan loaded legal
+  obtain ⟨_, q, scanned, scanLen, result, _⟩ := walk loaded legal (i := 0) (fuel := (machineCount g).toNat) (by simp) head
   obtain ⟨_, calls, u, body, ready, pc, mem, bodyLen, callLen⟩ := executeAction loaded legal result
-  obtain ⟨_, v, tail, exit, status, bytes, tailLen⟩ := publishSeen loaded (actionSeen (bodyAction g)) ready pc
-  obtain ⟨_, t, epilogue, epiLen, ret, running, sp, saved, code, final⟩ := finishExit loaded exit
+  obtain ⟨_, v, tail, exit, status, bytes, tailLen, _⟩ := publishSeen loaded (actionSeen (bodyAction g)) ready pc
+  obtain ⟨_, t, epilogue, epiLen, ret, running, sp, saved, code, final, _⟩ := finishExit loaded exit
   have whole := ((((prologue.append scanned).append body).append tail).append epilogue).finish ret
   simp only [List.nil_append, List.append_nil] at whole
   refine ⟨_, calls, t, whole, ⟨ret, running, sp, saved⟩,

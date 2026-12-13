@@ -54,10 +54,15 @@ theorem stackAtPop {os : OS} {l : Load os.profile} {g : Guest} {s : Cpu} (ready 
   rw [ready.stack, bodyStack, spillLocation _ (by decide)]
   exact address_add _ _ _
 
+def popEvents (base : Address) (s : Cpu) : Nat → List Access
+  | 0 => [instruction base 257 4]
+  | n+1 => popEvents base s n ++ [readWordEvent base (popOffset n) (popWidth n) (spill s (6-n))]
+
 theorem popOne {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s q : Cpu} (ready : ExitReady l g s) {k : Nat} (n : k < 6) (h : Popping l g s q k) :
     let t := popSaved q (savedReg (5-k)) (popWidth k)
-    ∃ es, Fragment l q es [] t ∧ es.length = 1 ∧ Popping l g s t (k+1) := by
+    ∃ es, Fragment l q es [] t ∧ es.length = 1 ∧ Popping l g s t (k+1) ∧ es =
+      [readWordEvent l.actualEntry (popOffset k) (popWidth k) (spill g.machine (6-k))] := by
   let t := popSaved q (savedReg (5-k)) (popWidth k)
   let i : Fin receiverEncodings.length := ⟨72+k, by have lim : receiverEncodings.length = 79 := rfl; omega⟩
   have lookup : receiverEncodings[i] = receiverEncodings[72+k]! := by
@@ -75,7 +80,7 @@ theorem popOne {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l
   have loadWord : q.mem.readSize .q q.regs.rsp = g.machine.regs.get (savedReg (5-k)) := by
     rw [h.memory, h.stack, show 6-k = 5-k+1 by omega]
     exact ready.saved.2 _ (by omega)
-  refine ⟨_, ran, rfl, ⟨offsetPC h.pc next, h.live, h.memory, ?_, ?_, ?_⟩⟩
+  refine ⟨_, ran, rfl, ⟨offsetPC h.pc next, h.live, h.memory, ?_, ?_, ?_⟩, ?_⟩
   · have diff : 6-k = (6-(k+1))+1 := by omega
     have noRsp : savedReg (5-k) ≠ .rsp := by
       unfold savedReg
@@ -120,23 +125,30 @@ theorem popOne {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l
       rcases finite (5-k) (by omega) with h0 | h0 | h0 | h0 | h0 | h0 <;>
         rcases finite j hj with rfl | rfl | rfl | rfl | rfl | rfl <;>
         first | (exfalso; omega) | (rw [h0]; exact known)
+  · rw [eq]
+    change [(⟨q.rip, q.rip, popWidth k, some (q.regs.rsp,8), none⟩ : Access)] = _
+    rw [h.pc, h.stack]
+    rfl
 
 theorem restoreAll {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (ready : ExitReady l g s) (n : Nat) (within : n ≤ 6) :
-    ∃ es, Fragment l s es [] (popThrough s n) ∧ es.length = n+1 ∧ Popping l g s (popThrough s n) n := by
+    ∃ es, Fragment l s es [] (popThrough s n) ∧ es.length = n+1 ∧ Popping l g s (popThrough s n) n ∧ es = popEvents l.actualEntry g.machine n := by
   induction n with
   | zero =>
     have f : Fragment l s [observe (row ⟨71, by decide⟩) s] [] (restoreStack s) :=
       one loaded ⟨71, by decide⟩ ready.image ready.live ready.pc (addFrameSize _ ready.live)
-    refine ⟨_, f, rfl, ⟨offsetPC ready.pc rfl, ready.live, rfl, stackAtPop ready, rfl, ?_⟩⟩
-    intro j hj
-    rw [if_neg (by omega)]
-    have finite : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 := by omega
-    rcases finite with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    refine ⟨_, f, rfl, ⟨offsetPC ready.pc rfl, ready.live, rfl, stackAtPop ready, rfl, ?_⟩, ?_⟩
+    · intro j hj
+      rw [if_neg (by omega)]
+      have finite : j = 0 ∨ j = 1 ∨ j = 2 ∨ j = 3 ∨ j = 4 ∨ j = 5 := by omega
+      rcases finite with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+    · simp only [popEvents]
+      observe_word
+      rw [ready.pc]
   | succ n ih =>
-    obtain ⟨es, first, size, popping⟩ := ih (by omega)
-    obtain ⟨fs, last, inc, done⟩ := popOne loaded ready (by omega) popping
-    exact ⟨es++fs, first.append last, by simp [size, inc, Nat.add_assoc], done⟩
+    obtain ⟨es, first, size, popping, prevTrace⟩ := ih (by omega)
+    obtain ⟨fs, last, inc, done, nextTrace⟩ := popOne loaded ready (by omega) popping
+    exact ⟨es++fs, first.append last, by simp [size, inc, Nat.add_assoc], done, by rw [prevTrace, nextTrace]; rfl⟩
 
 def returning (s : Cpu) : Cpu :=
   {s with regs := {s.regs with rsp := s.regs.rsp+8}, rip := s.mem.readSize .q s.regs.rsp}
@@ -151,7 +163,8 @@ theorem finalizePops {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
     ∃ es t, Fragment l q es [] t ∧ es.length = 1 ∧ t.rip = retPC l ∧ t.ms = none ∧
       t.regs.rsp = g.machine.regs.rsp + 8 ∧
       (∀ r ∈ [GPR.rbx, .rbp, .r12, .r13, .r14, .r15], t.regs.get r = g.machine.regs.get r) ∧
-      t.regs.rax = s.regs.rax ∧ t.mem = s.mem := by
+      t.regs.rax = s.regs.rax ∧ t.mem = s.mem ∧
+      es = [readWordEvent l.actualEntry 271 1 g.machine.regs.rsp] := by
   let t := returning q
   have sp : q.regs.rsp = g.machine.regs.rsp := by
     have h := restored.stack
@@ -162,25 +175,31 @@ theorem finalizePops {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
   have last : Fragment l q [observe (row ⟨78, by decide⟩) q] [] t :=
     one loaded (q := q) (t := t) ⟨78, by decide⟩ img restored.live restored.pc (retWord q restored.live canon)
   refine ⟨_, t, last, rfl, link, restored.live,
-    congrArg (· + (8 : Word)) sp, ?_, restored.status, restored.memory⟩
-  intro r h
-  simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl
-  · exact restored.registers 0 (by decide)
-  · exact restored.registers 1 (by decide)
-  · exact restored.registers 2 (by decide)
-  · exact restored.registers 3 (by decide)
-  · exact restored.registers 4 (by decide)
-  · exact restored.registers 5 (by decide)
+    congrArg (· + (8 : Word)) sp, ?_, restored.status, restored.memory, ?_⟩
+  · intro r h
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl
+    · exact restored.registers 0 (by decide)
+    · exact restored.registers 1 (by decide)
+    · exact restored.registers 2 (by decide)
+    · exact restored.registers 3 (by decide)
+    · exact restored.registers 4 (by decide)
+    · exact restored.registers 5 (by decide)
+  · have endPC : q.rip = addr l.actualEntry 271 := restored.pc
+    observe_word
+    rw [endPC, sp]
+
+def exitEvents (base : Address) (s : Cpu) : List Access :=
+  popEvents base s 6 ++ [readWordEvent base 271 1 s.regs.rsp]
 
 theorem finishExit {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (ready : ExitReady l g s) :
     ∃ es t, Fragment l s es [] t ∧ es.length = 8 ∧ t.rip = retPC l ∧ t.ms = none ∧
       t.regs.rsp = g.machine.regs.rsp + 8 ∧
       (∀ r ∈ [GPR.rbx, .rbp, .r12, .r13, .r14, .r15], t.regs.get r = g.machine.regs.get r) ∧
-      t.regs.rax = s.regs.rax ∧ t.mem = s.mem := by
-  obtain ⟨es, first, len, restored⟩ := restoreAll loaded ready 6 (by decide)
-  obtain ⟨fs, t, last, size, pc, live, sp, saved, status, mem⟩ := finalizePops loaded ready restored
-  exact ⟨es++fs, t, first.append last, by simp [len, size], pc, live, sp, saved, status, mem⟩
+      t.regs.rax = s.regs.rax ∧ t.mem = s.mem ∧ es = exitEvents l.actualEntry g.machine := by
+  obtain ⟨es, first, len, restored, popsTrace⟩ := restoreAll loaded ready 6 (by decide)
+  obtain ⟨fs, t, last, size, pc, live, sp, saved, status, mem, returnTrace⟩ := finalizePops loaded ready restored
+  exact ⟨es++fs, t, first.append last, by simp [len, size], pc, live, sp, saved, status, mem, by rw [popsTrace, returnTrace]; rfl⟩
 
 end Quic.RecvPN.X86_64

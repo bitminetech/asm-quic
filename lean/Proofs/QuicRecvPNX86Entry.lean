@@ -75,14 +75,22 @@ theorem localPointersFrame {os : OS} {l : Load os.profile} {g : Guest} (loaded :
     (frameStore loaded (spillFrame loaded 6 (by decide)) (frameWordAddress loaded 40 (by decide)))
     (frameWordAddress loaded 8 (by decide))
 
+def entryEvents (base : Address) (g : Guest) : List Access :=
+  let sp := addr (frame g.machine) 8
+  pushEvents base g.machine 6 ++
+    [instruction base 10 4, instruction base 14 3,
+      readWordEvent base 17 3 g.layout.packet.base, writeWordEvent base 20 5 (addr sp 32),
+      instruction base 25 5, writeWordEvent base 30 4 sp,
+      readWordEvent base 34 5 (addr g.layout.space.base 72), instruction base 39 4]
+
 theorem entryPrepared {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g) :
     ∃ es s, Fragment l g.machine es [] s ∧ es.length = 14 ∧
       s.rip = addr l.actualEntry 43 ∧ s.ms = none ∧ s.regs.rsp = addr (frame g.machine) 8 ∧
       s.regs.r12 = g.layout.space.base ∧ s.regs.r13 = machinePacket g ∧ s.regs.rax = machineCount g ∧
       s.flags = Flags.sub .q (machineCount g) 12
         (Flags.sub .q (g.machine.regs.rsp - 48) 40 g.machine.flags) ∧
-      s.mem = localPointers g := by
-  obtain ⟨before, ran, size⟩ := pushed loaded 6 (by decide)
+      s.mem = localPointers g ∧ es = entryEvents l.actualEntry g := by
+  obtain ⟨before, ran, size, pushTrace⟩ := pushed loaded 6 (by decide)
   let q0 := afterPush l g.machine 6
   let q1 := {q0 with
     regs := {q0.regs with rsp := q0.regs.rsp - 40}
@@ -179,11 +187,20 @@ theorem entryPrepared {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       exact h
     exact one loaded ⟨13, by decide⟩ (frameImage loaded (mem6.symm ▸ localPointersFrame loaded)) loaded.running pc7 effect
   let all := (((((((ran.append step0).append step1).append step2).append step3).append step4).append step5).append step6).append step7
-  refine ⟨_, q8, all, by simp [size], ?_, loaded.running, rsp, space, packet, count, ?_, mem6⟩
+  refine ⟨_, q8, all, by simp [size], ?_, loaded.running, rsp, space, packet, count, ?_, mem6, ?_⟩
   · change addr q7.rip 4 = _
     rw [pc7, address_add]
   · change Flags.sub .q q7.regs.rax 12 _ = _
     rw [count]
     rfl
+  · have arg : q2.regs.rsi = g.layout.packet.base := loaded.pnArg
+    have sp3 : q3.regs.rsp = addr (frame g.machine) 8 := rsp
+    have sp5 : q5.regs.rsp = addr (frame g.machine) 8 := rsp
+    have base6 : q6.regs.r12 = g.layout.space.base := space
+    unfold entryEvents
+    rw [pushTrace]
+    observe_word
+    rw [pc0, pc1, pc2, pc3, pc4, pc5, pc6, pc7, arg, sp3, sp5, base6]
+    simp [addr, List.append_assoc]
 
 end Quic.RecvPN.X86_64

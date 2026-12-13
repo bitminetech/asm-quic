@@ -31,11 +31,14 @@ def classifyExit (packet lo hi : Word) : Nat :=
   else if lo.toNat ≤ packet.toNat then 235
   else if packet = lo - 1 then 116 else 169
 
+private def upperEvents (base : Address) : List Access :=
+  [instruction base 93 3, instruction base 96 2]
+
 theorem classifyUpper {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (pc : s.rip = addr l.actualEntry 93) (live : s.ms = none)
     (img : HasImage s.mem l.actualEntry Linked.recvX86.bytes) :
     ∃ es t, Fragment l s es [] t ∧ es.length = 2 ∧ SameInputs s t ∧
-      t.rip = addr l.actualEntry (if s.regs.r10.toNat < s.regs.r13.toNat then 176 else 98) := by
+      t.rip = addr l.actualEntry (if s.regs.r10.toNat < s.regs.r13.toNat then 176 else 98) ∧ es = upperEvents l.actualEntry := by
   let a := compareRegisters s .r10 .r13 3
   let t := nextBlock a l.actualEntry (s.regs.r10.toNat < s.regs.r13.toNat) 176 98
   have f0 : Fragment l s [observe (row ⟨25, by decide⟩) s] [] a :=
@@ -50,13 +53,20 @@ theorem classifyUpper {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       change addr (addr (addr l.actualEntry 96) 2) 78 = _
       rw [address_add, address_add])
     (show 96+2 = 98 by decide) (by decide)
-  exact ⟨_, t, f0.append f1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  refine ⟨_, t, f0.append f1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_⟩
+  unfold upperEvents
+  observe_word
+  rw [pc, apc]
+  rfl
+
+private def lowerEvents (base : Address) : List Access :=
+  [instruction base 98 3, instruction base 101 6]
 
 theorem classifyLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (pc : s.rip = addr l.actualEntry 98) (live : s.ms = none)
     (img : HasImage s.mem l.actualEntry Linked.recvX86.bytes) :
     ∃ es t, Fragment l s es [] t ∧ es.length = 2 ∧ SameInputs s t ∧
-      t.rip = addr l.actualEntry (if s.regs.r9.toNat ≤ s.regs.r13.toNat then 235 else 107) := by
+      t.rip = addr l.actualEntry (if s.regs.r9.toNat ≤ s.regs.r13.toNat then 235 else 107) ∧ es = lowerEvents l.actualEntry := by
   let a := compareRegisters s .r13 .r9 3
   let t := nextBlock a l.actualEntry (s.regs.r9.toNat ≤ s.regs.r13.toNat) 235 107
   have f0 : Fragment l s [observe (row ⟨27, by decide⟩) s] [] a :=
@@ -71,13 +81,20 @@ theorem classifyLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       change addr (addr (addr l.actualEntry 101) 6) 128 = _
       rw [address_add, address_add])
     (show 101+6 = 107 by decide) (by decide)
-  exact ⟨_, t, f0.append f1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+  refine ⟨_, t, f0.append f1, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, ?_⟩
+  unfold lowerEvents
+  observe_word
+  rw [pc, apc]
+  rfl
+
+private def adjacentLowEvents (base : Address) : List Access :=
+  [instruction base 107 4, instruction base 111 3, instruction base 114 2]
 
 theorem classifyAdjacentLow {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (pc : s.rip = addr l.actualEntry 107) (live : s.ms = none)
     (img : HasImage s.mem l.actualEntry Linked.recvX86.bytes) :
     ∃ es t, Fragment l s es [] t ∧ es.length = 3 ∧ SameInputs s t ∧
-      t.rip = addr l.actualEntry (if s.regs.r13 = s.regs.r9 - 1 then 116 else 169) := by
+      t.rip = addr l.actualEntry (if s.regs.r13 = s.regs.r9 - 1 then 116 else 169) ∧ es = adjacentLowEvents l.actualEntry := by
   let a := move s .r11 (s.regs.r9 - 1) 4
   let b := compareRegisters a .r13 .r11 3
   let t := nextBlock b l.actualEntry (s.regs.r13 ≠ s.regs.r9 - 1) 169 116
@@ -107,14 +124,21 @@ theorem classifyAdjacentLow {os : OS} {l : Load os.profile} {g : Guest} (loaded 
       change addr (addr (addr l.actualEntry 114) 2) 53 = _
       rw [address_add, address_add])
     (show 114+2 = 116 by decide) (by decide)
-  refine ⟨_, t, (f0.append f1).append f2, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
-  by_cases h : s.regs.r13 = s.regs.r9 - 1 <;> simp [t, nextBlock, h]
+  refine ⟨_, t, (f0.append f1).append f2, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
+  · by_cases h : s.regs.r13 = s.regs.r9 - 1 <;> simp [t, nextBlock, h]
+  · unfold adjacentLowEvents
+    observe_word
+    rw [pc, apc, bpc]
+    rfl
+
+private def adjacentHighEvents (base : Address) : List Access :=
+  [instruction base 176 4, instruction base 180 3, instruction base 183 2]
 
 theorem classifyAdjacentHigh {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (pc : s.rip = addr l.actualEntry 176) (live : s.ms = none)
     (img : HasImage s.mem l.actualEntry Linked.recvX86.bytes) :
     ∃ es t, Fragment l s es [] t ∧ es.length = 3 ∧ SameInputs s t ∧
-      t.rip = addr l.actualEntry (if s.regs.r13 = s.regs.r10 + 1 then 185 else 191) := by
+      t.rip = addr l.actualEntry (if s.regs.r13 = s.regs.r10 + 1 then 185 else 191) ∧ es = adjacentHighEvents l.actualEntry := by
   let a := move s .r11 (s.regs.r10 + 1) 4
   let b := compareRegisters a .r13 .r11 3
   let t := nextBlock b l.actualEntry (s.regs.r13 ≠ s.regs.r10 + 1) 191 185
@@ -138,35 +162,46 @@ theorem classifyAdjacentHigh {os : OS} {l : Load os.profile} {g : Guest} (loaded
       change addr (addr (addr l.actualEntry 183) 2) 6 = _
       rw [address_add, address_add])
     (show 183+2 = 185 by decide) (by decide)
-  refine ⟨_, t, (f0.append f1).append f2, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
-  by_cases h : s.regs.r13 = s.regs.r10 + 1 <;> simp [t, nextBlock, h]
+  refine ⟨_, t, (f0.append f1).append f2, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_, ?_⟩
+  · by_cases h : s.regs.r13 = s.regs.r10 + 1 <;> simp [t, nextBlock, h]
+  · unfold adjacentHighEvents
+    observe_word
+    rw [pc, apc, bpc]
+    rfl
 
 theorem SameInputs.trans {s t u : Cpu} (a : SameInputs s t) (b : SameInputs t u) :
     SameInputs s u :=
   ⟨b.mem.trans a.mem, b.live.trans a.live, b.stack.trans a.stack, b.space.trans a.space,
     b.packet.trans a.packet, b.idx.trans a.idx, b.range.trans a.range, b.low.trans a.low, b.high.trans a.high⟩
 
+def classificationEvents (base : Address) (pn lo hi : Word) : List Access :=
+  upperEvents base ++
+    if hi.toNat < pn.toNat then adjacentHighEvents base
+    else lowerEvents base ++ if lo.toNat ≤ pn.toNat then [] else adjacentLowEvents base
+
 theorem classifySlot {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (pc : s.rip = addr l.actualEntry 93) (live : s.ms = none)
     (img : HasImage s.mem l.actualEntry Linked.recvX86.bytes) :
     ∃ es t, Fragment l s es [] t ∧ es.length ≤ 7 ∧ SameInputs s t ∧
-      t.rip = addr l.actualEntry (classifyExit s.regs.r13 s.regs.r9 s.regs.r10) := by
-  obtain ⟨_, a, upper, size, sa, apc⟩ := classifyUpper loaded pc live img
+      t.rip = addr l.actualEntry (classifyExit s.regs.r13 s.regs.r9 s.regs.r10) ∧
+      es = classificationEvents l.actualEntry s.regs.r13 s.regs.r9 s.regs.r10 := by
+  obtain ⟨_, a, upper, size, sa, apc, upTrace⟩ := classifyUpper loaded pc live img
   by_cases ahead : s.regs.r10.toNat < s.regs.r13.toNat
   · rw [if_pos ahead] at apc
-    obtain ⟨_, b, adj, len, sb, bpc⟩ := classifyAdjacentHigh loaded apc (sa.live.trans live) (sa.mem.symm ▸ img)
-    refine ⟨_, b, upper.append adj, by simp [size, len], sa.trans sb, ?_⟩
+    obtain ⟨_, b, adj, len, sb, bpc, adjTrace⟩ := classifyAdjacentHigh loaded apc (sa.live.trans live) (sa.mem.symm ▸ img)
+    refine ⟨_, b, upper.append adj, by simp [size, len], sa.trans sb, ?_, by simp [classificationEvents, ahead, upTrace, adjTrace]⟩
     simpa only [classifyExit, if_pos ahead, sa.packet, sa.high] using bpc
   · rw [if_neg ahead] at apc
-    obtain ⟨_, b, lower, len, sb, bpc⟩ := classifyLower loaded apc (sa.live.trans live) (sa.mem.symm ▸ img)
+    obtain ⟨_, b, lower, len, sb, bpc, loTrace⟩ := classifyLower loaded apc (sa.live.trans live) (sa.mem.symm ▸ img)
     rw [sa.low, sa.packet] at bpc
     by_cases duplicate : s.regs.r9.toNat ≤ s.regs.r13.toNat
     · exact ⟨_, b, upper.append lower, by simp [size, len], sa.trans sb,
-        by simpa only [classifyExit, if_neg ahead, if_pos duplicate] using bpc⟩
+        by simpa only [classifyExit, if_neg ahead, if_pos duplicate] using bpc, by simp [classificationEvents, ahead, duplicate, upTrace, loTrace]⟩
     · rw [if_neg duplicate] at bpc
       have eq := sa.trans sb
-      obtain ⟨_, c, adj, alen, sc, cpc⟩ := classifyAdjacentLow loaded bpc (eq.live.trans live) (eq.mem.symm ▸ img)
-      refine ⟨_, c, (upper.append lower).append adj, by simp [size, len, alen], eq.trans sc, ?_⟩
+      obtain ⟨_, c, adj, alen, sc, cpc, adjTrace⟩ := classifyAdjacentLow loaded bpc (eq.live.trans live) (eq.mem.symm ▸ img)
+      refine ⟨_, c, (upper.append lower).append adj, by simp [size, len, alen], eq.trans sc, ?_,
+        by simp [classificationEvents, ahead, duplicate, upTrace, loTrace, adjTrace, List.append_assoc]⟩
       simpa only [classifyExit, if_neg ahead, if_neg duplicate, eq.packet, eq.low] using cpc
 
 end Quic.RecvPN.X86_64

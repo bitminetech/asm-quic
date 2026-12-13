@@ -65,13 +65,16 @@ structure ScanHead {os : OS} (l : Load os.profile) (g : Guest) (i : Nat) (q : Cp
 def countCheck {os : OS} (l : Load os.profile) (g : Guest) (s : Cpu) : Cpu :=
   {s with rip := addr l.actualEntry (if 12 < (machineCount g).toNat then 252 else 49)}
 
+def countEvents (base : Address) (g : Guest) : List Access :=
+  entryEvents base g ++ [instruction base 43 6]
+
 theorem checkedCount {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g) :
     ∃ es s, Fragment l g.machine es [] s ∧ es.length = 15 ∧
       s.rip = addr l.actualEntry (if 12 < (machineCount g).toNat then 252 else 49) ∧
       s.ms = none ∧ s.regs.rsp = bodyStack g ∧
       s.regs.r12 = g.layout.space.base ∧ s.regs.r13 = machinePacket g ∧ s.regs.rax = machineCount g ∧
-      s.mem = localPointers g := by
-  obtain ⟨es, q, ran, size, pc, live, rsp, space, packet, count, flags, mem⟩ := entryPrepared loaded
+      s.mem = localPointers g ∧ es = countEvents l.actualEntry g := by
+  obtain ⟨es, q, ran, size, pc, live, rsp, space, packet, count, flags, mem, entryTrace⟩ := entryPrepared loaded
   have dst : addr q.rip 6 + 203#64 = addr l.actualEntry 252 := by
     change addr (addr q.rip 6) 203 = _
     rw [pc, address_add, address_add]
@@ -90,13 +93,23 @@ theorem checkedCount {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
     by_cases bad : 12 < (machineCount g).toNat <;> simp [countCheck, bad]
   have step := one loaded ⟨14, by decide⟩
     (frameImage loaded (mem.symm ▸ localPointersFrame loaded)) live pc eq
-  exact ⟨_, countCheck l g q, ran.append step, by simp [size],
-    rfl, live, rsp, space, packet, count, mem⟩
+  refine ⟨_, countCheck l g q, ran.append step, by simp [size],
+    rfl, live, rsp, space, packet, count, mem, ?_⟩
+  unfold countEvents
+  rw [entryTrace]
+  observe_word
+  rw [pc]
+
+def startEvents (base : Address) (g : Guest) : List Access :=
+  countEvents base g ++
+    [writeWordEvent base 49 5 (addr (bodyStack g) 8),
+      writeWordEvent base 54 9 (addr (bodyStack g) 16)]
 
 theorem startScan {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     (legal : (machineCount g).toNat ≤ 12) :
-    ∃ es q, Fragment l g.machine es [] q ∧ es.length = 17 ∧ ScanHead l g 0 q := by
-  obtain ⟨es, q, check, size, pc, live, rsp, space, packet, count, memory⟩ := checkedCount loaded
+    ∃ es q, Fragment l g.machine es [] q ∧ es.length = 17 ∧ ScanHead l g 0 q ∧
+      es = startEvents l.actualEntry g := by
+  obtain ⟨es, q, check, size, pc, live, rsp, space, packet, count, memory, countTrace⟩ := checkedCount loaded
   rw [if_neg (Nat.not_lt.mpr legal)] at pc
   let a := storeWord q (addr (bodyStack g) 8) (machineCount g) 5
   let b := storeWord a (addr (bodyStack g) 16) 0 9
@@ -152,7 +165,13 @@ theorem startScan {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded o
     change SavedWords g (a.mem.writeSize .q (addr (bodyStack g) 16) _)
     rw [bodyStack, address_add]
     exact savedAfterStore loaded aSaved (by decide) _
-  exact ⟨_, b, (check.append stepA).append stepB, by simp [size],
-    ⟨live, bPC, bFrame, bSaved, rsp, space, packet, slots, countWord, cursor⟩⟩
+  refine ⟨_, b, (check.append stepA).append stepB, by simp [size],
+    ⟨live, bPC, bFrame, bSaved, rsp, space, packet, slots, countWord, cursor⟩, ?_⟩
+  have aSP : a.regs.rsp = bodyStack g := rsp
+  unfold startEvents
+  rw [countTrace]
+  observe_word
+  rw [pc, aPC, rsp, aSP]
+  simp [addr, List.append_assoc]
 
 end Quic.RecvPN.X86_64

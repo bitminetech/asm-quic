@@ -26,12 +26,15 @@ theorem jumpAt (s : Cpu) (d : Word) (n : Nat) (live : s.ms = none)
   simp [step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRipChecked, Cpu.setRip, addr] at target ⊢
   simp [target]
 
+def cursorEvents (base sp : Address) : List Access :=
+  [updateWordEvent base 169 5 (addr sp 16), instruction base 174 2]
+
 theorem advanceCursor {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanHead l g i s) {t : Cpu}
     (pc : t.rip = addr l.actualEntry 169) (live : t.ms = none) (memory : t.mem = s.mem)
     (stack : t.regs.rsp = bodyStack g) (space : t.regs.r12 = g.layout.space.base)
     (packet : t.regs.r13 = machinePacket g) :
-    ∃ es u, Fragment l t es [] u ∧ es.length = 2 ∧ ScanHead l g (i+1) u := by
+    ∃ es u, Fragment l t es [] u ∧ es.length = 2 ∧ ScanHead l g (i+1) u ∧ es = cursorEvents l.actualEntry (bodyStack g) := by
   let p := addr (frame g.machine) 24
   have addrIndex : addr t.regs.rsp 16 = p := by rw [stack, bodyStack, address_add]
   have cursor : t.mem.readSize .q p = BitVec.ofNat 64 i := by
@@ -56,7 +59,7 @@ theorem advanceCursor {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     one loaded ⟨48, by decide⟩ (frameImage loaded aBounded) live apc (by
       rw [show row ⟨48, by decide⟩ = ⟨.jmp (.rel (-113)), 2⟩ from rfl,
         jumpAt a _ _ (show a.ms = none from live) (jump.symm ▸ receiverCanonical loaded (off := 63) (by decide)), jump])
-  refine ⟨_, u, f0.append f1, rfl, ⟨live, rfl, aBounded, savedAfterStore loaded (memory.symm ▸ head.saved) (by decide) _, stack, space, packet, ?_, ?_, ?_⟩⟩
+  refine ⟨_, u, f0.append f1, rfl, ⟨live, rfl, aBounded, savedAfterStore loaded (memory.symm ▸ head.saved) (by decide) _, stack, space, packet, ?_, ?_, ?_⟩, ?_⟩
   · change (t.mem.writeSize .q p _).readSize .q (addr (frame g.machine) 8) = _
     rw [wordOutside _ _ _ _ (frameWordsApart loaded (by decide) (by decide) (by decide)), memory]
     exact head.slotBase
@@ -67,6 +70,10 @@ theorem advanceCursor {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     rw [show addr (bodyStack g) 16 = p by simp only [p, bodyStack, address_add], wordOn, cursor,
       BitVec.ofNat_add]
     rfl
+  · unfold cursorEvents
+    observe_word
+    rw [pc, apc, stack]
+    simp [addr]
 
 def lowerWord (g : Guest) (i : Nat) : Word := g.machine.mem.readSize .q (slot g i)
 
@@ -77,6 +84,18 @@ def select (g : Guest) (i : Nat) : Nat → Nat × Nat
   | fuel+1 =>
     let target := classifyExit (machinePacket g) (lowerWord g i) (upperWord g i)
     if target = 169 then select g (i+1) fuel else (i, target)
+
+def scanEvents (base : Address) (g : Guest) (i : Nat) : Nat → List Access
+  | 0 => guardEvents base (bodyStack g)
+  | fuel+1 =>
+    let sp := bodyStack g
+    let pn := machinePacket g
+    let lo := lowerWord g i
+    let hi := upperWord g i
+    guardEvents base sp ++ endpointEvents base sp (slot g i) ++ classificationEvents base pn lo hi ++
+      if classifyExit pn lo hi = 169 then
+        cursorEvents base sp ++ scanEvents base g (i+1) fuel
+      else []
 
 structure ScanExit {os : OS} (l : Load os.profile) (g : Guest) (route : Nat × Nat) (t : Cpu) : Prop where
   pc : t.rip = addr l.actualEntry route.2
@@ -98,44 +117,49 @@ theorem walk {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g
     (legal : (machineCount g).toNat ≤ 12) {fuel i : Nat} (bound : i + fuel = (machineCount g).toNat)
     {q : Cpu} (head : ScanHead l g i q) :
     ∃ es t, Fragment l q es [] t ∧ es.length ≤ 17 * fuel + 3 ∧
-      ScanExit l g (select g i fuel) t := by
+      ScanExit l g (select g i fuel) t ∧ es = scanEvents l.actualEntry g i fuel := by
   induction fuel generalizing i q with
   | zero =>
-    obtain ⟨es, run, len⟩ := scanIndex loaded head (by omega)
+    obtain ⟨es, run, len, guardTrace⟩ := scanIndex loaded head (by omega)
     have done : (machineCount g).toNat ≤ i := by omega
     refine ⟨es, _, run, by omega, ⟨?_, head.live, head.bounded, head.saved, head.stack,
-      head.space, head.packet, rfl, head.index, head.count, head.slotBase, ?_⟩⟩
+      head.space, head.packet, rfl, head.index, head.count, head.slotBase, ?_⟩, guardTrace⟩
     · simp [select, nextBlock, done]
     · intro h
       exact (h rfl).elim
   | succ fuel ih =>
     have active : i < (machineCount g).toNat := by omega
-    obtain ⟨_, guard, guardLen⟩ := scanIndex loaded head (by omega)
-    obtain ⟨_, s, reads, readLen, start, live, mem, stack, space, packet, cursor, range, low, high⟩ :=
+    obtain ⟨_, guard, guardLen, guardTrace⟩ := scanIndex loaded head (by omega)
+    obtain ⟨_, s, reads, readLen, start, live, mem, stack, space, packet, cursor, range, low, high, endpointTrace⟩ :=
       readEndpoints loaded head legal active
     have image := frameImage loaded (mem.symm ▸ head.bounded)
-    obtain ⟨_, t, classify, size, same, pc⟩ := classifySlot loaded start live image
+    obtain ⟨_, t, classify, size, same, pc, classTrace⟩ := classifySlot loaded start live image
     have run := (guard.append reads).append classify
     have tm := same.mem.trans mem
     have tl := same.live.trans live
     have ts := same.stack.trans stack
     have tp := same.packet.trans packet
     have tb := same.space.trans space
-    rw [packet, low, high] at pc
+    rw [packet, low, high] at pc classTrace
     change t.rip = addr l.actualEntry (classifyExit (machinePacket g) (lowerWord g i) (upperWord g i)) at pc
     by_cases again : classifyExit (machinePacket g) (lowerWord g i) (upperWord g i) = 169
     · rw [again] at pc
-      obtain ⟨_, u, bump, blen, next⟩ := advanceCursor loaded head pc tl tm ts tb tp
-      obtain ⟨_, v, tail, tlen, result⟩ := ih (i := i+1) (by omega) next
-      refine ⟨_, v, (run.append bump).append tail, ?_, ?_⟩
+      obtain ⟨_, u, bump, blen, next, cursorTrace⟩ := advanceCursor loaded head pc tl tm ts tb tp
+      obtain ⟨_, v, tail, tlen, result, tailTrace⟩ := ih (i := i+1) (by omega) next
+      refine ⟨_, v, (run.append bump).append tail, ?_, ?_, ?_⟩
       · simp only [List.length_append, guardLen, readLen, blen]
         omega
       · simpa only [select, if_pos again] using result
+      · simp only [guardTrace, endpointTrace, classTrace, cursorTrace, tailTrace, scanEvents,
+          if_pos again, List.append_assoc]
+        rfl
     · simp only [select, if_neg again]
       refine ⟨_, t, run, ?_, ⟨pc, tl, tm.symm ▸ head.bounded, tm.symm ▸ head.saved, ts, tb, tp,
         same.idx.trans cursor, tm.symm ▸ head.index, tm.symm ▸ head.count,
-        tm.symm ▸ head.slotBase, fun _ => ⟨same.range.trans range, same.low.trans low, same.high.trans high⟩⟩⟩
-      simp only [List.length_append, guardLen, readLen]
-      omega
+        tm.symm ▸ head.slotBase, fun _ => ⟨same.range.trans range, same.low.trans low, same.high.trans high⟩⟩, ?_⟩
+      · simp only [List.length_append, guardLen, readLen]
+        omega
+      · simp only [guardTrace, endpointTrace, classTrace, scanEvents, if_neg again, List.append_nil]
+        rfl
 
 end Quic.RecvPN.X86_64

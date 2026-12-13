@@ -77,10 +77,14 @@ def indexTest (s : Cpu) (g : Guest) (i : Nat) : Cpu :=
   let a := move s .rcx (BitVec.ofNat 64 i) 5
   statusAt a (Flags.sub .q (BitVec.ofNat 64 i) (machineCount g) a.flags) 5
 
+def guardEvents (base sp : Address) : List Access :=
+  [readWordEvent base 63 5 (addr sp 16), readWordEvent base 68 5 (addr sp 8),
+    instruction base 73 2]
+
 theorem scanIndex {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanHead l g i s) (fits : i ≤ 12) :
     ∃ es, Fragment l s es []
-      (nextBlock (indexTest s g i) l.actualEntry ((machineCount g).toNat ≤ i) 198 75) ∧ es.length = 3 := by
+      (nextBlock (indexTest s g i) l.actualEntry ((machineCount g).toNat ≤ i) 198 75) ∧ es.length = 3 ∧ es = guardEvents l.actualEntry (bodyStack g) := by
   let a := move s .rcx (BitVec.ofNat 64 i) 5
   let b := indexTest s g i
   have img := frameImage loaded head.bounded
@@ -113,7 +117,16 @@ theorem scanIndex {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded o
       change addr (addr (addr l.actualEntry 73) 2) 123 = _
       rw [address_add, address_add])
     (show 73+2 = 75 by decide) (by decide)
-  exact ⟨_, (f0.append f1).append f2, rfl⟩
+  refine ⟨_, (f0.append f1).append f2, rfl, ?_⟩
+  have stackA : a.regs.rsp = bodyStack g := head.stack
+  unfold guardEvents
+  observe_word
+  rw [head.pc, apc, bpc, head.stack, stackA]
+  simp [addr]
+
+def endpointEvents (base sp p : Address) : List Access :=
+  [instruction base 75 3, instruction base 78 4, readWordEvent base 82 4 sp,
+    readWordEvent base 86 3 p, readWordEvent base 89 4 (addr p 8)]
 
 theorem readEndpoints {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {q : Cpu} (head : ScanHead l g i q) (legal : (machineCount g).toNat ≤ 12)
@@ -123,7 +136,8 @@ theorem readEndpoints {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       t.mem = q.mem ∧ t.regs.rsp = bodyStack g ∧ t.regs.r12 = g.layout.space.base ∧
       t.regs.r13 = machinePacket g ∧ t.regs.rcx = BitVec.ofNat 64 i ∧ t.regs.r8 = slot g i ∧
       t.regs.r9 = g.machine.mem.readSize .q (slot g i) ∧
-      t.regs.r10 = g.machine.mem.readSize .q (addr (slot g i) 8) := by
+      t.regs.r10 = g.machine.mem.readSize .q (addr (slot g i) 8) ∧
+      es = endpointEvents l.actualEntry (bodyStack g) (slot g i) := by
   let s := nextBlock (indexTest q g i) l.actualEntry ((machineCount g).toNat ≤ i) 198 75
   let a := move s .r8 s.regs.rcx 3
   let b := shiftedReg a .r8 4
@@ -178,7 +192,13 @@ theorem readEndpoints {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     change q.mem.readSize .q (addr c.regs.r8 8) = _
     rw [atSlot]
     exact frameRead head.bounded _ (slotsDisjointStack loaded (i := i) (h := 8) (by omega) (by decide))
-  exact ⟨_, t, (((f0.append f1).append f2).append f3).append f4, rfl, tpc, live,
-    rfl, head.stack, head.space, head.packet, rfl, atSlot, low, high⟩
+  refine ⟨_, t, (((f0.append f1).append f2).append f3).append f4, rfl, tpc, live,
+    rfl, head.stack, head.space, head.packet, rfl, atSlot, low, high, ?_⟩
+  have bs : b.regs.rsp = bodyStack g := head.stack
+  have ds : d.regs.r8 = slot g i := atSlot
+  unfold endpointEvents
+  observe_word
+  rw [spc, apc, bpc, cpc, dpc, bs, atSlot, ds]
+  simp [addr]
 
 end Quic.RecvPN.X86_64
