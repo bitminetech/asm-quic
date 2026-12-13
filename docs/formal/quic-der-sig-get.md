@@ -23,8 +23,10 @@ runtime fixture passed 241,664 cases for each profile. [Linked checker](../../te
 
 The ARM64 proof covers exact live instruction fetch, early return on
 either output shortage, and the fetched capacity, count, tag and length
-checks. It also establishes a checked INTEGER entry from prepared caller
-state at either registered call and embeds the checked execution. The
+checks. For an accepted sequence header, the proof reaches the first
+INTEGER return by executing the wrapper's stack stores, the fetched
+branch, and the checked linked INTEGER reader. The machine replay also
+checks the INTEGER registration at both ARM64 calls. The
 x86-64 proof checks live fetch, coverage of the linked wrapper image, and
 determinism. The RV64 proof checks all 55 Sail decodes and live fetch
 under the original guest's mapped grants. The seven complete machine

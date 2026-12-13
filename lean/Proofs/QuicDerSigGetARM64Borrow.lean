@@ -196,6 +196,33 @@ theorem wrapperImageOfFrame {os : OS} {l : Load os.profile} {g : Invocation} {m 
     exact callerFrameOutside geom (Or.inr (Or.inl rfl))
       (Quic.DerIntGet.contains_of_index p.entry valid inside)
 
+theorem preparedKey {os : OS} {l inner : Load os.profile} {g : Invocation} {s : State}
+    {site start slot : Nat} (loaded : Loaded os l g) (linked : Nested l inner site)
+    (setup : Prepared (key (os := os) l g.state) s start slot)
+    (frame : ByteFrame (LocalWrites (key (os := os) l g.state) g.extents) g.state.mem s.mem) :
+    Quic.DerIntGet.ARM64.key (os := os) inner s =
+      integerPublic (key (os := os) l g.state) (callReturn inner) start slot := by
+  let p := key (os := os) l g.state
+  have geom : Geometry os.profile 212 256 p g.extents := loaded.geometry
+  have rangeInput : (region p.input g.extents.input).Valid := geom.valid _ (by simp)
+  have apart (j : Nat) (hj : j < g.extents.input) : ¬ LocalWrites p g.extents (address p.input j) :=
+    callerFrameOutside geom (Or.inl rfl) (Quic.DerIntGet.contains_of_index _ rangeInput hj)
+  have bytes : Quic.DerIntGet.slice s.mem.read8 p.input p.count = p.bytes := by
+    unfold Quic.DerIntGet.slice
+    change ((List.range p.count).map _) = ((List.range p.count).map _)
+    apply List.map_congr_left
+    intro j hj
+    rw [frame.read8 (apart j (Nat.lt_of_lt_of_le (List.mem_range.mp hj) geom.declared.1))]
+    rfl
+  unfold Quic.DerIntGet.ARM64.key integerPublic
+  simp only [setup.input, setup.bounds, setup.next, setup.magnitude,
+    Quic.DerIntGet.address_add, Nat.reduceAdd, linked.2.2.2.1]
+  rw [setup.count, setup.offset, setup.nextCapacity, setup.magnitudeCapacity, setup.stack]
+  have same : Quic.DerIntGet.slice s.mem.read8 (key (os := os) l g.state).input
+      (key (os := os) l g.state).count = p.bytes := bytes
+  rw [same]
+  rfl
+
 theorem loadPreparedInteger {os : OS} {l inner : Load os.profile} {g : Invocation} {s : State}
     {site start slot : Nat} (loaded : Loaded os l g) (linked : Nested l inner site)
     (identity : inner.linkedEntry = Quic.DerIntGet.linkedEntry os.profile ∧
@@ -220,22 +247,7 @@ theorem loadPreparedInteger {os : OS} {l inner : Load os.profile} {g : Invocatio
   have rangeInput : (region p.input g.extents.input).Valid := geom.valid _ (by simp)
   have apart (j : Nat) (hj : j < g.extents.input) : ¬ LocalWrites p g.extents (address p.input j) :=
     callerFrameOutside geom (Or.inl rfl) (Quic.DerIntGet.contains_of_index _ rangeInput hj)
-  have bytes : Quic.DerIntGet.slice s.mem.read8 p.input p.count = p.bytes := by
-    unfold Quic.DerIntGet.slice
-    change ((List.range p.count).map _) = ((List.range p.count).map _)
-    apply List.map_congr_left
-    intro j hj
-    rw [frame.read8 (apart j (Nat.lt_of_lt_of_le (List.mem_range.mp hj) geom.declared.1))]
-    rfl
-  have q : Quic.DerIntGet.ARM64.key (os := os) inner s = integerPublic p (callReturn inner) start slot := by
-    unfold Quic.DerIntGet.ARM64.key integerPublic
-    simp only [setup.input, setup.bounds, setup.next, setup.magnitude,
-      Quic.DerIntGet.address_add, Nat.reduceAdd, linked.2.2.2.1]
-    rw [setup.count, setup.offset, setup.nextCapacity, setup.magnitudeCapacity, setup.stack]
-    have same : Quic.DerIntGet.slice s.mem.read8 (key (os := os) l g.state).input
-        (key (os := os) l g.state).count = p.bytes := bytes
-    rw [same]
-    rfl
+  have q := preparedKey loaded linked setup frame
   have wrapper := wrapperImageOfFrame loaded frame
   have indexBound : (site+4)/4 < words.length := by
     rcases which with rfl | rfl <;> decide
