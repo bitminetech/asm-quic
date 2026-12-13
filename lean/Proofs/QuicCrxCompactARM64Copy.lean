@@ -153,6 +153,8 @@ structure CopyResult (base : Word) (i n : Nat) (s t : State) : Prop where
   core : {t.cpu with regs := s.cpu.regs, pc := s.cpu.pc, pstate := s.cpu.pstate, mem := s.cpu.mem} = s.cpu
   outside : t.outside = s.outside
   permissions : t.cpu.mem.perm = s.cpu.mem.perm
+  saved : ∀ r : BitVec 5, 9 < r.toNat → t.cpu.regs.read r = s.cpu.regs.read r
+  readGrants : ∀ q n, s.cpu.mem.canRead q n = true → t.cpu.mem.canRead q n = true
   copied : ∀ j, i ≤ j → j < i+n →
     t.cpu.mem.read8 (offset (reg s.cpu 1) j) = s.cpu.mem.read8 (offset (reg s.cpu 6) j)
   unchanged : ∀ a, (∀ j, i ≤ j → j < i+n → a ≠ offset (reg s.cpu 1) j) →
@@ -183,7 +185,7 @@ private theorem copyExit {base stop : Word} {i : Nat} {s : State}
     (by simp [observe, instructions, plain, loan.pc])
   have next := atStep (s := {s with cpu := a}) (t := t) (i := ⟨39, by decide⟩)
     loan.image loan.live rfl (away _) jump rfl (o := plain base 39) rfl
-  refine ⟨t, chainAppend first next, rfl, loan.live, loan.image, ?_, ?_, ?_, rfl, rfl, ?_, ?_⟩
+  refine ⟨t, chainAppend first next, rfl, loan.live, loan.image, ?_, ?_, ?_, rfl, rfl, (fun _ _ => rfl), (fun _ _ h => h), ?_, ?_⟩
   · simpa using loan.index
   · intro _ _ _
     rfl
@@ -272,7 +274,7 @@ theorem copyLoop {base stop : Word} {i n : Nat} {s : State}
     obtain ⟨t, remaining, facts⟩ := ih nextLoan
     rw [sameSource, sameTarget] at remaining
     refine ⟨t, chainAppend iterate remaining, facts.pc, facts.live, facts.image, ?_, ?_, ?_,
-      facts.outside, facts.permissions.trans perms, ?_, ?_⟩
+      facts.outside, facts.permissions.trans perms, ?_, ?_, ?_, ?_⟩
     · rw [facts.index]
       omega
     · intro r ha hb
@@ -280,6 +282,16 @@ theorem copyLoop {base stop : Word} {i n : Nat} {s : State}
     · have shell := congrArg (fun cpu : CPU =>
         {cpu with regs := s.cpu.regs, pc := s.cpu.pc, pstate := s.cpu.pstate, mem := s.cpu.mem}) facts.core
       exact shell.trans (by cases s; rfl)
+    · intro r h
+      have n7 : r ≠ 7#5 := by rintro rfl; contradiction
+      have n8 : r ≠ 8#5 := by rintro rfl; contradiction
+      rw [facts.saved r h]
+      simp [u, copiedOne, State.setPC, State.setMem, State.setPState, State.writeReg64,
+        RegFile.read, RegFile.write, n7, n8]
+    · intro q n allowed
+      apply facts.readGrants
+      rw [memory]
+      exact readPermPreserved _ _ _ _ _ allowed
     · intro j lower upper
       by_cases h : j = i
       · subst j

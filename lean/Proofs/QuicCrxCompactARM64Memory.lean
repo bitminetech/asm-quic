@@ -94,6 +94,29 @@ theorem write64ByteView (m : Memory) (p v : Word) :
     | rw [readUnchanged _ _ _ _ (apart _ (by decide))]
     | rw [readUnchanged _ _ _ _ (by simpa using apart 0 (by decide))]
 
+theorem read64Written (m : Memory) (a v : Word) : (m.write64 a v).read64 a = v := by
+  simp [Memory.write64, Memory.read64, Memory.write8, Memory.read8]
+  simp only [BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 56 = 48 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 48 = 40 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 40 = 32 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 32 = 24 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 24 = 16 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 16 = 8 + 8),
+    BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 8 = 0 + 8), BitVec.extractLsb'_eq_self]
+
+theorem read8WordUnchanged (m : Memory) (p q v : Word)
+    (outside : ∀ i < 8, q ≠ offset p i) : (m.write64 p v).read8 q = m.read8 q := by
+  have h₀ := outside 0 (by decide)
+  have h₁ := outside 1 (by decide)
+  have h₂ := outside 2 (by decide)
+  have h₃ := outside 3 (by decide)
+  have h₄ := outside 4 (by decide)
+  have h₅ := outside 5 (by decide)
+  have h₆ := outside 6 (by decide)
+  have h₇ := outside 7 (by decide)
+  simp [offset] at h₀ h₁ h₂ h₃ h₄ h₅ h₆ h₇
+  simp [Memory.write64, Memory.write8, Memory.read8, h₀,h₁,h₂,h₃,h₄,h₅,h₆,h₇]
+
 theorem write64PermUnchanged (m : Memory) (p v : Word) :
     (m.write64 p v).perm = m.perm := by
   funext q
@@ -138,6 +161,23 @@ theorem readPermPreserved (m : Memory) (p : Address) (b : BitVec 8) (q : Address
   simp only [Memory.canRead, Bool.and_eq_true] at h ⊢
   exact ⟨(allPermUnchanged (funext (permUnchanged m p b)) q _ n).trans h.1,
     writeNoLazy m p b q n h.2⟩
+
+theorem read64Unchanged (m : Memory) (p q v : Word)
+    (apart : ∀ i j, i < 8 → j < 8 → offset q i ≠ offset p j) :
+    (m.write64 p v).read64 q = m.read64 q := by
+  have eq (i : Nat) (hi : i < 8) :
+      (m.write64 p v).read8 (offset q i) = m.read8 (offset q i) :=
+    read8WordUnchanged m p (offset q i) v (fun j hj => apart i j hi hj)
+  simp only [Memory.read64]
+  simp only [offset] at eq
+  rw [eq 0 (by decide), eq 1 (by decide), eq 2 (by decide), eq 3 (by decide),
+    eq 4 (by decide), eq 5 (by decide), eq 6 (by decide), eq 7 (by decide)]
+
+theorem wordReadPermPreserved (m : Memory) (p v q : Word) (n : Nat)
+    (granted : m.canRead q n = true) : (m.write64 p v).canRead q n = true := by
+  unfold Memory.write64
+  repeat apply readPermPreserved
+  exact granted
 
 theorem writePermUnchanged {m m' : Memory} (h : m'.perm = m.perm) (p : Address) (n : Nat) :
     m'.canWrite p n = m.canWrite p n := allPermUnchanged h p _ n

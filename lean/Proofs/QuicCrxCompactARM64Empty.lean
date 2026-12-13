@@ -67,8 +67,10 @@ theorem emptyCountReturn {os : OS} {l : Load os.profile} {s : State}
     rw [fpc, checkTailReference, baseReg, takenReg, endReg]
     by_cases zero : taken = 0#64 <;> by_cases large : Quic.Reference.CrxCompact.maxCryptoOffset < origin.toNat <;>
       simp [path, emptyPath, ReturnPath.index, zero, large, takenPos]
-  have fLink : reg final.cpu 30#5 = resume l :=
-    (fregs 30#5 (by decide)).trans mlink
+  have fLink : reg final.cpu 30#5 = resume l := by
+    change final.cpu.regs.read 30#5 = _
+    rw [fregs 30#5 (by decide)]
+    exact mlink
   have image : Image base final.cpu.mem := by rw [fmem, unchanged]; exact entry.1.image
   obtain ⟨h2, hpc, _, hstatus, hmem, _⟩ :=
     returnStep path endPC (flive.trans entry.1.live) image (bodyAway entry) fLink
@@ -104,8 +106,7 @@ theorem emptyCountReturn {os : OS} {l : Load os.profile} {s : State}
   · simp only [List.length_append, headerTrace, List.length_cons, List.length_nil, returnTrace,
       tailTrace, List.length_map, List.length_range]
     have total : (checkedTail mid.cpu).1 ≤ 33 := by
-      unfold checkedTail
-      dsimp only
+      unfold checkedTail tailPlan
       repeat first | split | omega
     omega
 

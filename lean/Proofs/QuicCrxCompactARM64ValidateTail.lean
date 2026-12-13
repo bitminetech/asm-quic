@@ -7,16 +7,15 @@ open Arm64 Quic.Baseline
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3000000
 
-def checkedTail (s : CPU) : Nat × Nat :=
-  let taken := reg s 4#5
-  let last := reg s 5#5
-  let base := reg s 3#5
+def tailPlan (base taken last : Word) : Nat × Nat :=
   if last.toNat < taken.toNat then (26, 68)
   else if 2^64 ≤ base.toNat + last.toNat then (28, 68)
   else if (base + last) >>> (62 : Nat) ≠ 0#64 then (30, 68)
   else if Quic.Reference.CrxCompact.capacity < last.toNat then (32, 66)
   else if taken = 0#64 then (33, 70)
   else (33, 33)
+
+def checkedTail (s : CPU) : Nat × Nat := tailPlan (reg s 3#5) (reg s 4#5) (reg s 5#5)
 
 theorem checkTailReference (s : CPU) :
     (checkedTail s).2 =
@@ -27,8 +26,7 @@ theorem checkTailReference (s : CPU) :
       else if reg s 4#5 = 0#64 then 70 else 33 := by
   have b := (reg s 3#5).isLt
   have e := (reg s 5#5).isLt
-  unfold checkedTail
-  dsimp only
+  unfold checkedTail tailPlan
   split <;> rename_i ht
   · simp [ht]
   · simp only [ht, false_or]
@@ -102,7 +100,7 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
       t.cpu.pc = site base (checkedTail s.cpu).2 ∧ t.cpu.mem = s.cpu.mem ∧
       t.cpu.status = s.cpu.status ∧ t.outside = s.outside ∧
       {t.cpu with regs := s.cpu.regs, pc := s.cpu.pc, pstate := s.cpu.pstate} = s.cpu ∧
-      ∀ r : BitVec 5, r ≠ 7#5 → reg t.cpu r = reg s.cpu r := by
+      ∀ r : BitVec 5, r ≠ 7#5 → t.cpu.regs.read r = s.cpu.regs.read r := by
   let taken := reg s.cpu 4#5
   let last := reg s.cpu 5#5
   let origin := reg s.cpu 3#5
@@ -125,8 +123,8 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
     have h25 := atStep (s := {s with cpu := a}) (t := t) (i := ⟨25, by decide⟩)
       img live rfl (away _) br rfl (o := plain base 25) rfl
     refine ⟨t, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), fun _ _ => rfl⟩
-    · simpa [tailTrace, checkedTail, taken, last, badTaken, List.range_succ] using chainAppend h24 h25
-    · simp [checkedTail, taken, last, badTaken, t, a, State.setPC]
+    · simpa [tailTrace, checkedTail, tailPlan, taken, last, badTaken, List.range_succ] using chainAppend h24 h25
+    · simp [checkedTail, tailPlan, taken, last, badTaken, t, a, State.setPC]
   · let b := a.setPC (site base 26)
     have br : (program base).evalInst instructions[25] a = b := by
       change (program base).evalInst (.bCond .HI 172) a = _
@@ -155,9 +153,9 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
       have h27 := atStep (s := {s with cpu := c}) (t := t) (i := ⟨27, by decide⟩)
         img live rfl (away _) brSum rfl (o := plain base 27) rfl
       refine ⟨t, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
-      · simpa [tailTrace, checkedTail, taken, last, origin, badTaken, overflow, List.range_succ]
+      · simpa [tailTrace, checkedTail, tailPlan, taken, last, origin, badTaken, overflow, List.range_succ]
           using chainAppend runSoFar h27
-      · simp [checkedTail, taken, last, origin, badTaken, overflow, t, c, State.setPC]
+      · simp [checkedTail, tailPlan, taken, last, origin, badTaken, overflow, t, c, State.setPC]
       · intro r nr
         simp [t, a, b, c, State.setPC, State.setPState, State.readReg64, State.writeReg64,
           RegFile.read, RegFile.write, nr]
@@ -193,9 +191,9 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
       have runSoFar := chainAppend runSoFar (chainAppend h27 (chainAppend h28 h29))
       by_cases huge : top ≠ 0#64
       · refine ⟨{s with cpu := f}, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
-        · simpa [tailTrace, checkedTail, taken, last, origin, top, badTaken, overflow, huge,
+        · simpa [tailTrace, checkedTail, tailPlan, taken, last, origin, top, badTaken, overflow, huge,
             List.range_succ] using runSoFar
-        · simp [checkedTail, taken, last, origin, top, badTaken, overflow, huge, f, State.setPC]
+        · simp [checkedTail, tailPlan, taken, last, origin, top, badTaken, overflow, huge, f, State.setPC]
         · intro r nr
           simp [f, e, d, c, a, b, State.setPC, State.setPState, State.readReg64,
             State.writeReg64, RegFile.read, RegFile.write, nr]
@@ -226,9 +224,9 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
         have runSoFar := chainAppend runSoFar (chainAppend h30 h31)
         by_cases cap : 4080 < last.toNat
         · refine ⟨{s with cpu := l}, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
-          · simpa [tailTrace, checkedTail, Quic.Reference.CrxCompact.capacity, taken, last,
+          · simpa [tailTrace, checkedTail, tailPlan, Quic.Reference.CrxCompact.capacity, taken, last,
               origin, top, badTaken, overflow, huge, cap, List.range_succ] using runSoFar
-          · simp [checkedTail, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,
+          · simp [checkedTail, tailPlan, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,
               badTaken, overflow, huge, cap, l, State.setPC]
           · intro r nr
             simp [l, k, f, e, d, c, a, b, State.setPC, State.setPState, State.readReg64,
@@ -252,11 +250,11 @@ theorem validateTail {base stop : Word} {s : State} (pc : s.cpu.pc = site base 2
           refine ⟨t, ?_, ?_, rfl, rfl, rfl, (by cases s; rfl), ?_⟩
           · have total : (checkedTail s.cpu).1 = 33 := by
               by_cases zero : reg s.cpu 4#5 = 0#64 <;>
-                simp [checkedTail, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,
+                simp [checkedTail, tailPlan, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,
                   badTaken, overflow, huge, cap, zero]
             simpa [tailTrace, total, List.range_succ] using chainAppend runSoFar h32
           · by_cases zero : reg s.cpu 4#5 = 0#64 <;>
-              simp [checkedTail, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,
+              simp [checkedTail, tailPlan, Quic.Reference.CrxCompact.capacity, taken, last, origin, top,
                 badTaken, overflow, huge, cap, t, State.setPC, zero]
           · intro r nr
             simp [t, l, k, f, e, d, c, a, b, State.setPC, State.setPState, State.readReg64,
