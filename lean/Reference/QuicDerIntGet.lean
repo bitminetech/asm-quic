@@ -9,7 +9,7 @@ structure Result where
   deriving Repr, DecidableEq
 
 /-- Interpret the first single-octet-length INTEGER in the supplied suffix.
-Keep the sign octet as padding when it fits, and drop it at width 33. -/
+Reject zero as an ECDSA scalar. Keep the sign octet as padding when it fits, and drop it at width 33. -/
 def parse (suffix : List UInt8) : Option (Nat × List UInt8) := do
   let tag :: len :: rest := suffix | none
   let n := len.toNat
@@ -18,7 +18,7 @@ def parse (suffix : List UInt8) : Option (Nat × List UInt8) := do
   if tag ≠ 2 ∨ rest.length < n ∨ 33 < n ∨ 128 ≤ lead.toNat then none
   else if lead = 0 then
     match tail with
-    | [] => some (n + 2, List.replicate 32 0)
+    | [] => none
     | b :: _ =>
       if b.toNat < 128 then none
       else some (n + 2, List.replicate (33 - n) 0 ++ tail)

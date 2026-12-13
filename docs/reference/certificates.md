@@ -424,7 +424,7 @@ quic_der_time(tag, p, n) -> time
 
 ## Function `quic_der_int_get`
 
-Reads the canonical DER encoding of an unsigned 256-bit integer.
+Reads the canonical DER encoding of a positive 256-bit integer.
 
 ### Signature
 
@@ -448,8 +448,9 @@ quic_der_int_get(input, bounds, next, magnitude) -> status
 
 ### Caller must
 
-- Provide the 32-byte, 8-byte-aligned bounds record and readable input for the declared count.
-- Provide writable regions for the declared output capacities, with `next` 8-byte aligned.
+- Provide the 32-byte bounds record and readable input for the declared count.
+- Provide writable regions for the declared output capacities.
+- Align each buffer base to 8 bytes. Use the start offset for an INTEGER at an unaligned position.
 - Keep both outputs disjoint from each other, the input, the bounds record, executable code and the callee's return frame.
 - Keep the input and bounds stable during the call.
 
@@ -457,7 +458,7 @@ quic_der_int_get(input, bounds, next, magnitude) -> status
 
 - Checks both output capacities before examining the input position or content.
 - Accepts tag 2 with a short-form length between 1 and 33 and complete content at the supplied offset.
-- Accepts the canonical zero encoding and nonnegative values through 2^256 − 1. ECDSA scalar validity is checked by signature verification.
+- Accepts positive values from 1 through 2^256 − 1. Rejects zero.
 - Requires a leading zero exactly when the first magnitude octet has its high bit set. Rejects redundant sign octets, negative encodings and values above 256 bits.
 - Allows trailing input and reports the offset immediately after the INTEGER, relative to the original input base.
 - Publishes a zero next offset when the offset is outside the input or the encoding is rejected.
@@ -485,7 +486,7 @@ quic_der_int_get(input, bounds, next, magnitude) -> status
 ### Reference
 
 - [Lean reference](../../lean/Reference/QuicDerIntGet.lean).
-- [Canonical prefix requirements](../../lean/Requirements/QuicDerIntGet.lean) use [ETHLIB DER](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean), pinned at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
+- [Canonical prefix requirements](../../lean/Requirements/QuicDerIntGet.lean) use [ETHLIB DER](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean), pinned at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 - Encoding follows ITU-T X.690 (02/2021) sections 8.1.3 and 8.3, as pinned by the [DER INTEGER writer](#function-quic_der_int_put).
 
 ## Function `quic_der_sig_get`
