@@ -31,6 +31,7 @@ structure CopyResult (base resume : Word) (s t : CPU) (n : Nat) : Prop where
     reg t r = reg s r
   frame : CoreFrame s t
   permiss : t.mem.perm = s.mem.perm
+  readable : ∀ a w, s.mem.canRead a w = true → t.mem.canRead a w = true
   bytes : ∀ i < n, t.mem.read8 (address (reg s 4) i) = s.mem.read8 (address (reg s 10) i)
   untouched : ∀ a, (∀ i < n, a ≠ address (reg s 4) i) → t.mem.read8 a = s.mem.read8 a
 
@@ -57,7 +58,7 @@ theorem copySegment {base resume : Word} {s : CPU} {n : Nat} (h : CopyLoan base 
   induction n generalizing s with
   | zero =>
     refine ⟨s, .nil s, h.ready, by simpa using h.pc, by simp, by simp, by simp,
-      fun _ _ _ _ _ _ => rfl, .refl _, rfl, fun i hi => (Nat.not_lt_zero _ hi).elim, fun _ _ => rfl⟩
+      fun _ _ _ _ _ _ => rfl, .refl _, rfl, fun _ _ h => h, fun i hi => (Nat.not_lt_zero _ hi).elim, fun _ _ => rfl⟩
   | succ n ih =>
     let u := afterByte base s
     have mem : u.mem = s.mem.write8 (reg s 4) (s.mem.read8 (reg s 10)) :=
@@ -119,7 +120,7 @@ theorem copySegment {base resume : Word} {s : CPU} {n : Nat} (h : CopyLoan base 
         exact fun yes => (beq_eq_false_iff_ne.mp b) ((word_one _).mp yes)
       · apply beq_iff_eq.mpr
         exact (word_one _).mpr (beq_iff_eq.mp b)
-    refine ⟨t, ?_, result.ready, result.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨t, ?_, result.ready, result.pc, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [copyTrace, sameBranch]
       rw [src, dst, afterCount] at tail
       exact walk.append tail
@@ -131,6 +132,10 @@ theorem copySegment {base resume : Word} {s : CPU} {n : Nat} (h : CopyLoan base 
       exact (result.preserved r a b c d e).trans (afterByteUnchanged _ _ a b c d e)
     · exact (afterByteFrame _ _).trans result.frame
     · exact result.permiss.trans permiss
+    · intro a w read
+      apply result.readable
+      rw [mem]
+      exact readPermPreserved _ _ _ _ _ read
     · intro i hi
       cases i with
       | zero =>
