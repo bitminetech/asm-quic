@@ -345,21 +345,41 @@ LOCAL_FUNCTION quic_stream_drop
     movq    $0, S_NLOST(%rbp)
     testq   $SF_RX_DONE, S_FLAGS(%rbp)
     jz      9f
+    mov     %rbp, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    quic_stream_drop_rx
 9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_drop
 
-/* quic_stream_drop_rx(): the segments of the stream at rbp are freed. */
+/* quic_stream_drop_rx(state, stream_offset) -> status. */
 LOCAL_FUNCTION quic_stream_drop_rx
-    ENTER   HEAP_FREE_LOCALS
-1:  mov     S_RX_HEAD(%rbp), %rdi
-    test    %rdi, %rdi
-    jz      9f
-    mov     R_NEXT(%r15,%rdi), %rax
-    mov     %rax, S_RX_HEAD(%rbp)
-    HEAP_FREE 0
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    add     %rdi, %rax
+    mov     %rdi, 0(%rsp)
+    mov     %rax, 8(%rsp)
+1:  mov     8(%rsp), %rcx
+    mov     S_RX_HEAD(%rcx), %rdx
+    test    %rdx, %rdx
+    jz      2f
+    mov     0(%rsp), %rdi
+    mov     R_NEXT(%rdi,%rdx), %rax
+    mov     %rax, S_RX_HEAD(%rcx)
+    mov     %rdx, 16(%rsp)
+    lea     16(%rsp), %rsi
+    call    quic_heap_free
     jmp     1b
-9:  LEAVE   HEAP_FREE_LOCALS
+2:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_drop_rx
 
 /* ---------------------------------------------------------------- Acknowledged and lost data */
@@ -952,6 +972,11 @@ LOCAL_FUNCTION quic_on_reset_stream
     or      $(SF_RX_DONE | SF_TELL_RESET), %rax
     and     $~SF_TELL_FIN, %rax
     mov     %rax, S_FLAGS(%rbp)
+    mov     %rbp, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    quic_stream_drop_rx
     jmp     9f
 8:  mov     %rdx, %rax

@@ -387,6 +387,9 @@
 .set S_ACKS, 208                        /* 6 pairs: start, end */
 .set S_LOST_CAP, (S_NACKS - S_LOST) / 16
 /* Receiving. */
+/* quic_stream_drop_rx(state, stream_offset): exclusively borrows the aligned
+ * state arena and reads one independent aligned LE u64 stream slot offset.
+ * See docs/reference/streams.md#function-quic_stream_drop_rx. */
 .set S_RX_HEAD, 304                     /* the first buffered segment, or 0 */
 .set S_ACKS_CAP, (S_RX_HEAD - S_ACKS) / 16
 .set S_RX_DONE, 312                     /* bytes delivered to the application */

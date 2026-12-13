@@ -482,23 +482,52 @@ Frees the received segments of a stream.
 ### Signature
 
 ```
-quic_stream_drop_rx()
+quic_stream_drop_rx(state, stream_offset) -> status
 ```
 
-### Function never
+### Arguments
 
-- Makes an OS call.
+| Name | Role | Type |
+|---|---|---|
+| `state` | State | Aligned state arena with an independently accessible extent covering `ST_SIZE` bytes |
+| `stream_offset` | Input | Aligned little-endian 8-byte state-relative offset of a live stream slot |
+
+### Returns
+
+- `QUIC_OK` for every permitted call.
+
+### Caller must
+
+- Borrow the state arena exclusively. Its accessible extent, the stream offset word, code and stack obey the separation rules of section 6.
+- Provide the live stream slot in the stream table before the heap.
+- Provide a valid buddy heap and a finite, zero-terminated chain of distinct allocated receive segments, each owned exclusively by the stream.
+
+### Function does
+
+- For each segment in chain order, load its `R_NEXT`, advance `S_RX_HEAD`, and release the detached allocation via `quic_heap_free`.
+- Finish with a zero receive head. An initially empty chain leaves the entire state unchanged.
+- Preserve the input, unrelated state and allocated data, subject to the allocator metadata writes required for returning each detached block to the heap.
+- Return without issuing OS actions. Stream flags, receive offsets, flow control, and reset notifications belong to the caller.
+
+### Effects
+
+- Each detached segment transfers from the stream to the arena allocator. The allocator may coalesce free buddies.
+- The receive data discard follows [RFC 9000 §§3.2 and 19.4](https://www.rfc-editor.org/rfc/rfc9000.html#section-3.2).
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 32 bytes on x86-64 including the entry return slot, 48 bytes on ARM64, and 32 bytes on RV64. The x86-64 callee return slot uses eight additional bytes.
+- Each iteration releases one segment, with at most one segment per 64 bytes of heap capacity.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream_drop_rx`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the stream in x20, rbp, s2.
+- Role is L0.
+- The symbol `quic_stream_drop_rx` is local to its object.
+- Argument order follows the signature and uses the core ABI of section 6.
+
+### Reference
+
+- [Receive segment release relation](../../lean/Reference/QuicStreamDropRx.lean).
 
 ## Function `quic_stream_acked`
 

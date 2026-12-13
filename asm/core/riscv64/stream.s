@@ -332,21 +332,44 @@ LOCAL_FUNCTION quic_stream_drop
     ld      t0, S_FLAGS(s2)
     andi    t0, t0, SF_RX_DONE
     beqz    t0, 9f
+    sub     t0, s2, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    quic_stream_drop_rx
 9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_drop
 
-/* quic_stream_drop_rx(): the segments of the stream at s2 are freed. */
+/* quic_stream_drop_rx(state, stream_offset) -> status. */
 LOCAL_FUNCTION quic_stream_drop_rx
-    ENTER   HEAP_FREE_LOCALS
-1:  ld      a0, S_RX_HEAD(s2)
-    beqz    a0, 9f
-    add     t0, s9, a0
-    ld      t0, R_NEXT(t0)
-    sd      t0, S_RX_HEAD(s2)
-    HEAP_FREE 0
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    add     t0, a0, t0
+    sd      a0, 0(sp)
+    sd      t0, 8(sp)
+1:  ld      t0, 8(sp)
+    ld      t1, S_RX_HEAD(t0)
+    beqz    t1, 2f
+    ld      a0, 0(sp)
+    add     t2, a0, t1
+    ld      t2, R_NEXT(t2)
+    sd      t2, S_RX_HEAD(t0)
+    sd      t1, 16(sp)
+    addi    a1, sp, 16
+    call    quic_heap_free
     j       1b
-9:  LEAVE   HEAP_FREE_LOCALS
+2:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_drop_rx
 
 /* ---------------------------------------------------------------- Acknowledged and lost data */
@@ -881,6 +904,10 @@ LOCAL_FUNCTION quic_on_reset_stream
     ORV     t0, (SF_RX_DONE | SF_TELL_RESET)
     BICV    t0, SF_TELL_FIN
     sd      t0, S_FLAGS(s2)
+    sub     t0, s2, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    quic_stream_drop_rx
     j       9f
 8:  mv      a0, a1
