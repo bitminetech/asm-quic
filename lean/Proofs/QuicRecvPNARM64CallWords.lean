@@ -7,6 +7,24 @@ open Quic.Put24.Contract (Load)
 open Linked (addr)
 open Quic.RangeInsert Quic.RangeRemove
 
+structure InsertArguments {os : OS} (l : Load os.profile) (s : Guest)
+    (q a : State) : Prop where
+  callPC : a.pc = addr l.actualEntry 220
+  stack : a.sp = (localStack os.profile s.machine.sp).base
+  space : w a 0 = s.layout.space.base
+  index : w a 1 = addr (localStack os.profile s.machine.sp).base 96
+  packet : w a 2 = addr (localStack os.profile s.machine.sp).base 104
+  memory : a.mem = (q.mem.write64 (addr (localStack os.profile s.machine.sp).base 96) (w q 13)).write64
+    (addr (localStack os.profile s.machine.sp).base 104) (w q 22)
+
+structure RemoveArguments {os : OS} (l : Load os.profile) (s : Guest)
+    (q a : State) : Prop where
+  callPC : a.pc = addr l.actualEntry 152
+  stack : a.sp = (localStack os.profile s.machine.sp).base
+  space : w a 0 = s.layout.space.base
+  index : w a 1 = addr (localStack os.profile s.machine.sp).base 96
+  memory : a.mem = q.mem.write64 (addr (localStack os.profile s.machine.sp).base 96) (w q 13)
+
 theorem insertTraceParameters (entry : Address) (s t : State)
     (space : w s 0 = w t 0) (index : w s 1 = w t 1) (packet : w s 2 = w t 2)
     (countWord : Quic.RangeInsert.ARM64.entryCount s = Quic.RangeInsert.ARM64.entryCount t)

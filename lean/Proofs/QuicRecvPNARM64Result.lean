@@ -100,7 +100,7 @@ theorem terminationAndBounds (os : OS) : Terminates (model os) := by
   refine ⟨fun _ _ => resultExistence, ?_⟩
   intro l s es cs t loaded run
   by_cases legal : (machineCount s).toNat ≤ 12
-  · obtain ⟨_, _, _, ran, calls, _, _, _, events⟩ := legalExecution loaded legal
+  · obtain ⟨_, _, _, ran, calls, _, _, _, events, _⟩ := legalExecution loaded legal
     obtain ⟨trace, nested, _⟩ := deterministic run.2.2 ran
     exact ⟨trace.symm ▸ events, nested.symm ▸ calls⟩
   · obtain ⟨_, ran, _⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
@@ -108,5 +108,17 @@ theorem terminationAndBounds (os : OS) : Terminates (model os) := by
     rw [trace, nested]
     have bad : 12 < (machineCount s).toNat := Nat.lt_of_not_ge legal
     simp [entryEvents, bad, prologueEvents, bodyStartEvents, epilogueEvents]
+
+theorem executionCalleePreconditions {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {es cs t} (run : (model os).run l s es cs t) :
+    ∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c := by
+  by_cases legal : (machineCount s).toNat ≤ 12
+  · obtain ⟨_, _, _, ran, _, _, _, _, _, callees⟩ := legalExecution loaded legal
+    have calls := (deterministic run.2.2 ran).2.1
+    rw [calls]
+    exact callees
+  · obtain ⟨_, ran, _⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
+    rw [(deterministic run.2.2 ran).2.1]
+    simp
 
 end Quic.RecvPN.ARM64
