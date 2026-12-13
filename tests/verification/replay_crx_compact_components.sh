@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Rebuild the sealed CRYPTO compaction statements and check their proved components.
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "$0")/../.." && pwd)
+evidence=$(cd -- "${1:?usage: replay_crx_compact_components.sh EVIDENCE_ROOT LEAN_BIN OUTPUT_DIR}" && pwd)
+lean_bin=$(cd -- "${2:?missing Lean bin directory}" && pwd)
+out=${3:?missing output directory}
+trusted=$evidence/trusted
+expected=$trusted/crx-compact-expected-7c1737b/source.tar
+reference=$trusted/crx-compact-reference-b46e0e6/source.tar
+manifest=$trusted/artifacts-16382f3/runners.json
+linked=$evidence/integration/quic-crx-compact-linked-16382f3.json
+
+mkdir -- "$out"
+cd -- "$out"
+export PATH="$lean_bin:$PATH" LEAN_PATH="$PWD/oleans"
+lean --version
+printf '%s  %s\n' \
+    6f2a5f359dc316c76a4b72fb92e90da88451827501e3b16928a50e4bf090d7ce "$expected" \
+    75af53d8b4e304fff69e7828361feedbaba48a48f5426a5795202190b3f2f595 "$reference" \
+    d16208fc86cd9d64d885cddde70dbda3f12d1cead101abea156fea7cda65ef7c "$manifest" \
+    ea4180ce898b90f4662d49904a62bf1767cb27bbcecc01f73011043188fa3123 "$linked" | sha256sum -c
+tar -xf "$expected"
+mkdir reference oleans
+tar -xf "$reference" -C reference
+for file in lean/Reference/QuicCrxCompact.lean lean/Expected/QuicCrxCompactContract.lean; do
+    cmp "$file" "reference/$file"
+done
+cp -a "$trusted/put24-arm64-f237434/oleans/Arm64" oleans/
+cp -a "$trusted/put24-x86-3a1ce9d/oleans/X86" oleans/
+rv=$trusted/put24-riscv64-4d891dd/oleans
+cp -a "$rv/LeanRV64D" "$rv/Sail" "$rv/Sail.olean" oleans/
+
+build() {
+    local module=$1
+    mkdir -p "oleans/${module%/*}"
+    timeout 180 lean -M 6000 -o "oleans/$module.olean" "lean/$module.lean"
+}
+
+for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicCrxCompact \
+    Expected/QuicCrxCompactContract Expected/QuicCrxCompactBaseline Expected/QuicCrxCompactLinked \
+    Expected/QuicCrxCompactARM64 Expected/QuicCrxCompactX86_64 Models/RISCV64LinuxRAM \
+    Models/RISCV64StableRAM Models/RISCV64WordRAM Expected/QuicCrxCompactRISCV64; do
+    build "$module"
+done
+find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
+
+for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxCompactGeometry \
+    QuicCrxCompactARM64Fetch QuicCrxCompactARM64Memory QuicCrxCompactARM64Count \
+    QuicCrxCompactARM64Copy QuicCrxCompactARM64Publish QuicCrxCompactARM64Return \
+    QuicCrxCompactX86Fetch QuicCrxCompactRISCV64Fetch; do
+    module=Proofs/$name
+    source=lean/$module.lean
+    test ! -e "$source"
+    cp "$repo/$source" "$source"
+    build "$module"
+done
+sha256sum -c expected-oleans.sha256 >/dev/null
+printf 'PASS sealed expected artifacts unchanged\n'
+
+for name in ARM64Publish ARM64Return X86Fetch RISCV64Fetch; do
+    timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
+    printf 'PASS fresh kernel replay %s\n' "$name"
+done
+cat > Axioms.lean <<'LEAN'
+import Proofs.QuicCrxCompactARM64Publish
+import Proofs.QuicCrxCompactARM64Return
+import Proofs.QuicCrxCompactX86Fetch
+import Proofs.QuicCrxCompactRISCV64Fetch
+
+#print axioms Quic.CrxCompact.ARM64.excessiveCountAll
+#print axioms Quic.CrxCompact.ARM64.copyLoop
+#print axioms Quic.CrxCompact.ARM64.publishStep
+#print axioms Quic.CrxCompact.ARM64.returnStep
+#print axioms Quic.CrxCompact.compactRanges
+#print axioms Quic.CrxCompact.absoluteEndCheck
+#print axioms Quic.CrxCompact.X86_64.fetchImage
+#print axioms Quic.CrxCompact.RISCV64.decodeFetched
+LEAN
+timeout 90 lean -M 6000 Axioms.lean > axioms.txt
+cat axioms.txt
+python3 - <<'PY'
+import re
+from pathlib import Path
+reports = Path("axioms.txt").read_text().splitlines()
+assert len(reports) == 8
+for report in reports:
+    if report.endswith("does not depend on any axioms"):
+        continue
+    match = re.fullmatch(r"'.+' depends on axioms: \[(.*)\]", report)
+    assert match and set(match[1].split(", ")) <= {"Classical.choice", "propext", "Quot.sound"}, report
+PY
+
+cat > Image.lean <<'LEAN'
+import Expected.QuicCrxCompactLinked
+
+open Quic.CrxCompact
+open Quic.Put24.Contract (Profile)
+
+def main : IO Unit := do
+  let profiles : List (String × Profile) :=
+    [("linux-arm64", .linuxArm), ("macos-arm64", .macosArm), ("windows-arm64", .windowsArm),
+     ("linux-x86_64", .linuxX86), ("macos-x86_64", .macosX86), ("windows-x86_64", .windowsX86),
+     ("linux-riscv64", .linuxRV)]
+  for (name, profile) in profiles do
+    let i := linkedImage profile
+    IO.FS.writeBinFile (name ++ ".bin") ⟨i.bytes.toArray⟩
+    IO.FS.writeBinFile (name ++ ".call") ⟨i.callBytes.toArray⟩
+    IO.FS.writeBinFile (name ++ ".resume") ⟨i.resumeBytes.toArray⟩
+    IO.println s!"{name} {i.entry.toNat} {i.call.toNat}"
+LEAN
+timeout 90 lean -M 6000 --run Image.lean > sites.txt
+python3 "$repo/tests/verification/check_crx_compact_linked.py" "$evidence" "$PWD"
+timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CrxCompactVectors.lean"
