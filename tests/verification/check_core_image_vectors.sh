@@ -24,6 +24,8 @@ case "$symbol" in
   quic_der_int_get) tag=f0cbbfc; cases=286770 ;;
   quic_stream_drop_rx) tag=3050f92; cases=2736; callee=quic-heap-free-images-3050f92
     receipt=3e99b9549b82d7ea8d43fc7ffe4b63ce43c075ee1cfdb7609a9901d53d3d230c ;;
+  quic_der_sig_get) tag=f5d6609; cases=241664; callee=quic-der-int-get-images-f5d6609
+    receipt=b8a1cbcbd203fa2f366aeb1883b66635dfa11ebcd8751d0caf2d130b510519b4 ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
