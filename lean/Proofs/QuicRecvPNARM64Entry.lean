@@ -228,4 +228,146 @@ theorem writeStackKeepsImage {os : OS} {l : Load os.profile} {s : Guest}
     change m.read32 p = (words code)[i] at word
     simpa only [Memory.read32, Memory.read8, c0, c1, c2, c3] using word
 
+structure FrameReady {os : OS} (l : Load os.profile) (initial : Guest) (q : State) : Prop where
+  text : Ready l q
+  atFrame : q.sp = (localStack os.profile initial.machine.sp).base
+  write : ∀ a, q.mem.canWrite a 8 = initial.machine.mem.canWrite a 8
+
+private theorem initialFrameReady {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) : FrameReady l s (firstSaved s.machine) := by
+  let fp := (localStack os.profile s.machine.sp).base
+  have same : fp = s.machine.sp - 112 := by simp [fp, localStack, stackRegion, frameBytes]
+  let m := (s.machine.mem.write64 (addr fp 0) (s.machine.readReg64 (.gpr 29))).write64
+    (addr fp 8) (s.machine.readReg64 .lr)
+  have memEq : (firstSaved s.machine).mem = m := by
+    simp [firstSaved, m, same, addr, State.setMem, State.writeReg64, State.advancePC]
+  refine ⟨⟨?_, loaded.running, (loadedReady loaded).2.2⟩, same.symm, ?_⟩
+  · rw [memEq]
+    have member : (⟨l.actualEntry, (Linked.recvCode os.profile).bytes.length⟩ : Region) ∈
+        codeRegions l := by simp [codeRegions]
+    exact writeStackKeepsImage loaded _ _ member
+      (writeStackKeepsImage loaded _ _ member loaded.recvText (by rw [frameBytes]; decide) _)
+      (by rw [frameBytes]; decide) _
+  · intro a
+    rw [memEq]
+    simp only [m, Memory.canWrite, write64Permissions]
+
+private theorem savedFrameReady {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {q : State} (fr : FrameReady l s q) (a b : BitVec 5)
+    {off : Nat} (bound : off + 16 ≤ 112) :
+    FrameReady l s (offsetSaved q a b (BitVec.ofNat 64 off)) := by
+  let fp := (localStack os.profile s.machine.sp).base
+  let m := (q.mem.write64 (addr fp off) (q.readReg64 (.gpr a))).write64
+    (addr fp (off + 8)) (q.readReg64 (.gpr b))
+  have memEq : (offsetSaved q a b (BitVec.ofNat 64 off)).mem = m := by
+    change ((q.mem.write64 (q.sp + BitVec.ofNat 64 off) (q.readReg64 (.gpr a))).write64
+      (q.sp + BitVec.ofNat 64 off + 8#64) (q.readReg64 (.gpr b))) = m
+    simp [m, addr, fr.atFrame, fp, BitVec.ofNat_add, BitVec.add_assoc]
+  refine ⟨⟨?_, fr.text.2.1, fr.text.2.2⟩, fr.atFrame, ?_⟩
+  · rw [memEq]
+    have member : (⟨l.actualEntry, (Linked.recvCode os.profile).bytes.length⟩ : Region) ∈
+        codeRegions l := by simp [codeRegions]
+    exact writeStackKeepsImage loaded _ _ member
+      (writeStackKeepsImage loaded _ _ member fr.text.1 (by rw [frameBytes]; omega) _)
+      (by rw [frameBytes]; omega) _
+  · intro p
+    rw [memEq]
+    simpa only [m, Memory.canWrite, write64Permissions] using fr.write p
+
+def stackSaveEvent (base fp : Address) (atCode atFrame : Nat) : Access :=
+  let pc := addr base atCode
+  ⟨pc, pc, 4, none, some (addr fp atFrame, 16)⟩
+
+private theorem frameSave {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {q : State} (fr : FrameReady l s q)
+    (site : Fin 70) (pc : q.pc = addr l.actualEntry (4 * site.val))
+    (a b : BitVec 5) (off : Nat) (bound : off + 16 ≤ 112)
+    (decoded : instAt site = some (offsetSave a b (BitVec.ofNat 64 off))) :
+    Fragment l q [stackSaveEvent l.actualEntry (localStack os.profile s.machine.sp).base
+      (4 * site.val) off] [] (offsetSaved q a b (BitVec.ofNat 64 off)) := by
+  have aligned : q.spAligned = true := spAlignedOfMod q (fr.atFrame.symm ▸ frameAligned loaded)
+  have lo : q.mem.canWrite (q.sp + BitVec.ofNat 64 off) 8 = true := by
+    rw [fr.write, fr.atFrame]
+    exact frameWritable loaded (by omega)
+  have hi : q.mem.canWrite (q.sp + BitVec.ofNat 64 off + 8#64) 8 = true := by
+    rw [fr.write, fr.atFrame]
+    simpa only [addr, BitVec.ofNat_add, BitVec.add_assoc] using frameWritable loaded
+      (off := off + 8) (by omega)
+  simpa [stackSaveEvent, addr, pc, fr.atFrame] using
+    offsetSaveExec site fr.text pc a b (BitVec.ofNat 64 off) decoded aligned lo hi
+
+def prologueEvents (base fp : Address) : List Access :=
+  [stackSaveEvent base fp 0 0, plain base 4,
+   stackSaveEvent base fp 8 16, stackSaveEvent base fp 12 32,
+   stackSaveEvent base fp 16 48, stackSaveEvent base fp 20 64,
+   stackSaveEvent base fp 24 80]
+
+theorem prologue {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) :
+    ∃ q, Fragment l s.machine
+      (prologueEvents l.actualEntry (localStack os.profile s.machine.sp).base) [] q ∧
+      FrameReady l s q ∧ q.pc = addr l.actualEntry 28 := by
+  let q1 := firstSaved s.machine
+  have fr1 : FrameReady l s q1 := initialFrameReady loaded
+  have pc1 : q1.pc = addr l.actualEntry 4 := by
+    change s.machine.pc + 4#64 = _
+    rw [loaded.start]
+    rfl
+  let q2 := (q1.writeReg64 (.gpr 29) q1.sp).advancePC
+  have fr2 : FrameReady l s q2 := ⟨readyTransport fr1.text rfl rfl, fr1.atFrame, fr1.write⟩
+  have pc2 : q2.pc = addr l.actualEntry 8 := by
+    change q1.pc + 4#64 = _
+    rw [pc1]
+    simp [addr, BitVec.add_assoc]
+  have step0 := firstSaveExecuted loaded
+  have step1 := framePointerExecuted fr1.text pc1
+  let q3 := offsetSaved q2 19 20 16
+  have step2 := frameSave loaded fr2 ⟨2, by decide⟩ pc2 19 20 16 (by decide)
+    frameSavesDecode.1
+  have fr3 : FrameReady l s q3 := savedFrameReady loaded fr2 19 20
+    (off := 16) (by decide)
+  have pc3 : q3.pc = addr l.actualEntry 12 := by
+    change q2.pc + 4#64 = _
+    rw [pc2]
+    simp [addr, BitVec.add_assoc]
+  let q4 := offsetSaved q3 21 22 32
+  have step3 := frameSave loaded fr3 ⟨3, by decide⟩ pc3 21 22 32 (by decide)
+    frameSavesDecode.2.1
+  have fr4 : FrameReady l s q4 := savedFrameReady loaded fr3 21 22
+    (off := 32) (by decide)
+  have pc4 : q4.pc = addr l.actualEntry 16 := by
+    change q3.pc + 4#64 = _
+    rw [pc3]
+    simp [addr, BitVec.add_assoc]
+  let q5 := offsetSaved q4 23 24 48
+  have step4 := frameSave loaded fr4 ⟨4, by decide⟩ pc4 23 24 48 (by decide)
+    frameSavesDecode.2.2.1
+  have fr5 : FrameReady l s q5 := savedFrameReady loaded fr4 23 24
+    (off := 48) (by decide)
+  have pc5 : q5.pc = addr l.actualEntry 20 := by
+    change q4.pc + 4#64 = _
+    rw [pc4]
+    simp [addr, BitVec.add_assoc]
+  let q6 := offsetSaved q5 25 26 64
+  have step5 := frameSave loaded fr5 ⟨5, by decide⟩ pc5 25 26 64 (by decide)
+    frameSavesDecode.2.2.2.1
+  have fr6 : FrameReady l s q6 := savedFrameReady loaded fr5 25 26
+    (off := 64) (by decide)
+  have pc6 : q6.pc = addr l.actualEntry 24 := by
+    change q5.pc + 4#64 = _
+    rw [pc5]
+    simp [addr, BitVec.add_assoc]
+  let q7 := offsetSaved q6 27 28 80
+  have step6 := frameSave loaded fr6 ⟨6, by decide⟩ pc6 27 28 80 (by decide)
+    frameSavesDecode.2.2.2.2
+  have fr7 : FrameReady l s q7 := savedFrameReady loaded fr6 27 28
+    (off := 80) (by decide)
+  have pc7 : q7.pc = addr l.actualEntry 28 := by
+    change q6.pc + 4#64 = _
+    rw [pc6]
+    simp [addr, BitVec.add_assoc]
+  refine ⟨q7, ?_, fr7, pc7⟩
+  have whole := (((((step0.append step1).append step2).append step3).append step4).append step5).append step6
+  simpa [prologueEvents, stackSaveEvent, addr] using whole
+
 end Quic.RecvPN.ARM64
