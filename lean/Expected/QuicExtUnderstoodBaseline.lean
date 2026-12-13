@@ -6,22 +6,22 @@ open Quic.Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23ab20
-  | .windowsX86 => 0x140016370
-  | .macosX86 => 0x10000bea0
-  | .linuxArm => 0x24b1e0
-  | .windowsArm => 0x140014e40
-  | .macosArm => 0x10000bb90
-  | .linuxRV => 0x50cf0
+  | .linuxX86 => 0x23a710
+  | .windowsX86 => 0x140016560
+  | .macosX86 => 0x10000c090
+  | .linuxArm => 0x24af20
+  | .windowsArm => 0x140015080
+  | .macosArm => 0x10000bdd0
+  | .linuxRV => 0x50720
 
 def linkedCall : Profile → Address
-  | .linuxX86 => 0x23ace5
-  | .windowsX86 => 0x140016535
-  | .macosX86 => 0x10000c065
-  | .linuxArm => 0x24b19c
-  | .windowsArm => 0x140014dfc
-  | .macosArm => 0x10000bb4c
-  | .linuxRV => 0x50e3e
+  | .linuxX86 => 0x23aace
+  | .windowsX86 => 0x14001691e
+  | .macosX86 => 0x10000c44e
+  | .linuxArm => 0x24aee0
+  | .windowsArm => 0x140015040
+  | .macosArm => 0x10000bd90
+  | .linuxRV => 0x50992
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 63
@@ -33,7 +33,7 @@ def callReturn {p : Profile} (l : Load p) : Address :=
 
 def address (p : Address) (off : Nat) : Address := p + BitVec.ofNat 64 off
 
-/-- DER time fields and their extents are public peer-certificate data. -/
+/-- DER OID contents and their extents are public peer-certificate data. -/
 structure Public where
   entry : Address
   span : Address
@@ -52,6 +52,7 @@ structure EntryGeometry (profile : Profile) (p : Public) : Prop where
   outputValid : (region p.output 8).Valid
   stackValid : (region p.stack profile.stack).Valid
   codeValid : (region p.entry (imageExtent profile)).Valid
+  spanAligned : p.span.toNat % 8 = 0
   countAligned : p.countPointer.toNat % 8 = 0
   outputAligned : p.output.toNat % 8 = 0
   separatedSpan : (region p.output 8).Disjoint (region p.span p.bytes.length)
