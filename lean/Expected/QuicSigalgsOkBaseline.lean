@@ -11,29 +11,29 @@ inductive Caller where
   deriving DecidableEq
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23f060
-  | .windowsX86 => 0x14001ac30
-  | .macosX86 => 0x100010760
-  | .linuxArm => 0x24f460
-  | .windowsArm => 0x1400193c0
-  | .macosArm => 0x100010110
-  | .linuxRV => 0x54500
+  | .linuxX86 => 0x23f120
+  | .windowsX86 => 0x14001af70
+  | .macosX86 => 0x100010aa0
+  | .linuxArm => 0x24f380
+  | .windowsArm => 0x1400194e0
+  | .macosArm => 0x100010230
+  | .linuxRV => 0x54450
 
 def linkedCall : Profile → Caller → Address
-  | .linuxX86, .certificateRequest => 0x23f2b5
-  | .linuxX86, .clientHello => 0x2403d0
-  | .windowsX86, .certificateRequest => 0x14001ae85
-  | .windowsX86, .clientHello => 0x14001bfa0
-  | .macosX86, .certificateRequest => 0x1000109b5
-  | .macosX86, .clientHello => 0x100011ad0
-  | .linuxArm, .certificateRequest => 0x24f680
-  | .linuxArm, .clientHello => 0x25059c
-  | .windowsArm, .certificateRequest => 0x1400195e0
-  | .windowsArm, .clientHello => 0x14001a4fc
-  | .macosArm, .certificateRequest => 0x100010330
-  | .macosArm, .clientHello => 0x10001124c
-  | .linuxRV, .certificateRequest => 0x54668
-  | .linuxRV, .clientHello => 0x55176
+  | .linuxX86, .certificateRequest => 0x23f393
+  | .linuxX86, .clientHello => 0x240596
+  | .windowsX86, .certificateRequest => 0x14001b1e3
+  | .windowsX86, .clientHello => 0x14001c3e6
+  | .macosX86, .certificateRequest => 0x100010d13
+  | .macosX86, .clientHello => 0x100011f16
+  | .linuxArm, .certificateRequest => 0x24f5e0
+  | .linuxArm, .clientHello => 0x2505ac
+  | .windowsArm, .certificateRequest => 0x140019740
+  | .windowsArm, .clientHello => 0x14001a70c
+  | .macosArm, .certificateRequest => 0x100010490
+  | .macosArm, .clientHello => 0x10001145c
+  | .linuxRV, .certificateRequest => 0x545e4
+  | .linuxRV, .clientHello => 0x55192
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 90
@@ -69,6 +69,7 @@ structure EntryGeometry (profile : Profile) (p : Public) : Prop where
   outputValid : (region p.output 8).Valid
   stackValid : (region p.stack profile.stack).Valid
   codeValid : (region p.entry (imageExtent profile)).Valid
+  spanAligned : p.span.toNat % 8 = 0
   countAligned : p.countPointer.toNat % 8 = 0
   outputAligned : p.output.toNat % 8 = 0
   separatedSpan : (region p.output 8).Disjoint (region p.span p.extent)
