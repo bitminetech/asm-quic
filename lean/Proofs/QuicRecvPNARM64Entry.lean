@@ -54,4 +54,56 @@ theorem frameReadable {os : OS} {l : Load os.profile} {s : Guest}
   rw [frameBytes]
   omega
 
+def firstSave : Instr := .stp .W64 (.gpr 29) .lr (.PreIndex .sp (-112))
+
+def firstSaved (s : State) : State :=
+  let frame := s.sp - 112
+  ((s.setMem ((s.mem.write64 frame (s.readReg64 (.gpr 29))).write64
+    (frame + 8) (s.readReg64 .lr))).writeReg64 .sp frame).advancePC
+
+private theorem spAlignedOfMod (s : State) (h : s.sp.toNat % 16 = 0) :
+    s.spAligned = true := by
+  change (s.sp &&& 15#64 == 0#64) = true
+  apply beq_iff_eq.mpr
+  apply BitVec.eq_of_toNat_eq
+  change s.sp.toNat &&& 15 = 0
+  rw [Nat.and_two_pow_sub_one_eq_mod s.sp.toNat 4]
+  exact h
+
+private theorem firstSaveEval (p : Program) (s : State)
+    (aligned : s.spAligned = true) (lo : s.mem.canWrite (s.sp - 112) 8 = true)
+    (hi : s.mem.canWrite (s.sp - 112 + 8) 8 = true) :
+    p.evalInst firstSave s = firstSaved s := by
+  change (if !s.spAligned then _ else _) = _
+  rw [aligned]
+  change (if !(s.mem.canWrite (s.sp + (-112#64)) 8 &&
+    s.mem.canWrite (s.sp + (-112#64) + 8#64) 8) then _ else _) = _
+  change s.mem.canWrite (s.sp - 112#64) 8 = true at lo
+  change s.mem.canWrite (s.sp - 112#64 + 8#64) 8 = true at hi
+  rw [← BitVec.sub_eq_add_neg, lo, hi]
+  simp only [Bool.and_self, Bool.not_true, Bool.false_eq_true, if_false]
+  simp only [firstSaved, Memory.writeSized, BitVec.sub_eq_add_neg, State.readReg64]
+  rfl
+
+theorem firstSaveExecuted {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) :
+    Fragment l s.machine [⟨l.actualEntry, l.actualEntry, 4, none,
+      some ((localStack os.profile s.machine.sp).base, 16)⟩] [] (firstSaved s.machine) := by
+  have ready := loadedReady loaded
+  let site : Fin 70 := ⟨0, by decide⟩
+  have pc : s.machine.pc = addr l.actualEntry (4 * site.val) := by
+    simpa [site, addr] using loaded.start
+  have aligned := loaded.geom.stackAligned
+  have notX86 : x86Profile os.profile = false := by cases os <;> rfl
+  rw [notX86] at aligned
+  have lo := frameWritable loaded (off := 0) (by decide)
+  have hi := frameWritable loaded (off := 8) (by decide)
+  simp [localStack, stackRegion, frameBytes, addr] at lo hi
+  have executed := Fragment.step loaded.running (pc.symm ▸ ready.2.2 site)
+    (fetchRecv ready site pc (by decide +kernel : instAt site = some firstSave))
+    (Fragment.done ((slice l .recv).evalInst firstSave s.machine))
+  rw [firstSaveEval _ _ (spAlignedOfMod _ aligned) lo hi] at executed
+  simpa [callsAt, observe, firstSave, evalAddrMode, loaded.start, localStack, stackRegion, frameBytes,
+    BitVec.sub_eq_add_neg] using executed
+
 end Quic.RecvPN.ARM64
