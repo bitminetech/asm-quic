@@ -336,6 +336,9 @@ LOCAL_FUNCTION quic_on_datagram
     ld      a0, (FL + DG_END)(sp)
     sub     t0, s3, a0
     sd      t0, (FL + DG_PN_OFF)(sp)
+    andi    t1, a0, 7
+    sd      t1, (FL + DG_END)(sp)
+    andi    a0, a0, -8
     addi    a2, sp, (FL + DG_PN_OFF)
     call    quic_on_vn
     j       9f
@@ -509,12 +512,14 @@ LOCAL_FUNCTION quic_send_vn
 END_FUNCTION quic_send_vn
 
 /*
- * quic_on_vn(versions, conn, extent) -> status. Process a complete Supported
- * Version field for the routed v1 connection. Abandon an eligible dial
- * immediately when a well-formed list omits v1.
+ * quic_on_vn(datagram, conn, extent) -> status. The two extent words are
+ * the list byte count and the byte offset from the aligned datagram slice.
+ * Abandon an eligible dial when the complete list omits v1.
  */
 LOCAL_FUNCTION quic_on_vn
     UNWIND_END_PROLOGUE
+    ld      t0, 8(a2)
+    add     a0, a0, t0
     ld      a2, 0(a2)
     beqz    a2, 9f
     andi    t0, a2, 3

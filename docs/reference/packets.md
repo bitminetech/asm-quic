@@ -176,7 +176,7 @@ quic_on_datagram(state, event, scratch, actions) -> status
 ### Effects and limits
 
 - Receives into the caller's existing state and queues provisional actions in the existing action list. It makes no OS call and retains no borrowed address after the step.
-- Stack of its own includes the aligned DCID and CID copy staging buffers and totals 288 bytes on x86-64 (including the return address), 288 bytes on ARM64, and 304 bytes on RISC-V. The enclosing step uses the runner's 16384-byte stack limit.
+- Stack of its own includes the aligned DCID and CID staging buffers and totals 288 bytes on x86-64 (including the return address), 288 bytes on ARM64, and 304 bytes on RISC-V. The enclosing step uses the runner's 16384-byte stack limit.
 
 ### ABI
 
@@ -277,16 +277,16 @@ Handles Version Negotiation for a QUIC v1 client. [RFC 9000 §6.2](https://www.r
 ### Signature
 
 ```
-quic_on_vn(versions, conn, extent) -> status
+quic_on_vn(datagram, conn, extent) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `versions` | input | Complete Supported Version field in network byte order, unaligned. |
+| `datagram` | input | Eight-byte-aligned datagram slice containing the complete Supported Version field in network byte order. |
 | `conn` | state | Eight-byte-aligned `C_SIZE` connection record. |
-| `extent` | input | Eight-byte-aligned little-endian u64 byte count of `versions`. |
+| `extent` | input | Eight-byte-aligned pair of little-endian u64 words giving the field's byte count at offset 0 and its byte offset within `datagram` at offset 8. |
 
 ### Returns
 
@@ -295,6 +295,7 @@ quic_on_vn(versions, conn, extent) -> status
 ### Caller must
 
 - Parse the invariant header, identify a Version Negotiation packet and route its destination connection ID to `conn`.
+- Establish the actual accessible datagram extent from the validated enclosing event. The field's offset is at most seven and its byte count fits within that extent after the offset.
 - Provide readable input buffers and an initialized writable connection record.
 - Keep the buffers and executable code disjoint, with no address wrapping.
 
@@ -322,7 +323,7 @@ quic_on_vn(versions, conn, extent) -> status
 - Role L0.
 - Symbol `quic_on_vn`, local to its object.
 - Core ABI from ARCHITECTURE.md section 6.
-- Argument order `versions`, `conn`, `extent`.
+- Argument order `datagram`, `conn`, `extent`.
 
 ### Reference
 
