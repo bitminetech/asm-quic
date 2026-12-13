@@ -133,27 +133,16 @@ private theorem wordSlice {m t : Memory} {a : Address} (same : m.read64 a = t.re
   have bound : i < 8 := List.mem_range.mp hi
   have options : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
   change m.read8 (a + BitVec.ofNat 64 i) = t.read8 (a + BitVec.ofNat 64 i)
+  apply BitVec.eq_of_getLsbD_eq_iff.mpr
+  intro j hj
+  have joined := congrArg (fun w : BitVec 64 => w.getLsbD (8*i+j)) same
   rcases options with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   all_goals
-    unfold Memory.read64 at same
-    dsimp only at same
-    generalize m.read8 (a + 0#64) = m0 at same ⊢
-    generalize m.read8 (a + 1#64) = m1 at same ⊢
-    generalize m.read8 (a + 2#64) = m2 at same ⊢
-    generalize m.read8 (a + 3#64) = m3 at same ⊢
-    generalize m.read8 (a + 4#64) = m4 at same ⊢
-    generalize m.read8 (a + 5#64) = m5 at same ⊢
-    generalize m.read8 (a + 6#64) = m6 at same ⊢
-    generalize m.read8 (a + 7#64) = m7 at same ⊢
-    generalize t.read8 (a + 0#64) = t0 at same ⊢
-    generalize t.read8 (a + 1#64) = t1 at same ⊢
-    generalize t.read8 (a + 2#64) = t2 at same ⊢
-    generalize t.read8 (a + 3#64) = t3 at same ⊢
-    generalize t.read8 (a + 4#64) = t4 at same ⊢
-    generalize t.read8 (a + 5#64) = t5 at same ⊢
-    generalize t.read8 (a + 6#64) = t6 at same ⊢
-    generalize t.read8 (a + 7#64) = t7 at same ⊢
-    bv_decide
+    simp only [Memory.read64, BitVec.getLsbD_append, Nat.reduceMul, Nat.zero_add] at joined
+    repeat first
+      | rw [if_pos (by omega)] at joined
+      | rw [if_neg (by omega)] at joined
+    simpa only [Nat.sub_sub, Nat.reduceAdd, Nat.add_sub_cancel_left] using joined
 
 theorem outputsIndependent (reg : RegisteredInteger os) : Independent (registered os) := by
   intro l g es t l' g' es' t' h h' same run run'

@@ -12,15 +12,16 @@ open Quic.DerIntGet.ARM64 (compare32 compare64 ne64 r32 r64)
 
 private theorem tagCompare (octet : BitVec 8) :
     ConditionHolds .NE (compare32 (octet.zeroExtend 32) 48) = decide (octet.toNat ≠ 48) := by
-  have same : ConditionHolds .NE (compare32 (octet.zeroExtend 32) 48) =
-      (octet != 48#8) := by
-    simp [ConditionHolds, compare32, AddWithCarry32]
-    bv_decide
-  rw [same]
-  by_cases eq : octet = 48#8
-  · simp [eq]
-  · have natNe : octet.toNat ≠ 48 := fun h => eq (BitVec.eq_of_toNat_eq h)
-    simp [eq, natNe]
+  have eq : ConditionHolds .EQ (compare32 (octet.zeroExtend 32) 48) =
+      decide (octet.toNat = 48) := by
+    apply Bool.eq_iff_iff.mpr
+    simp [ConditionHolds, compare32, AddWithCarry32, ← BitVec.toNat_inj,
+      BitVec.toNat_setWidth]
+    have bound := octet.isLt
+    omega
+  change (!ConditionHolds .EQ (compare32 (octet.zeroExtend 32) 48)) = _
+  rw [eq]
+  by_cases h : octet.toNat = 48 <;> simp [h]
 
 structure HeaderRegisters (s t : State) : Prop where
   mem : t.mem = s.mem
