@@ -307,6 +307,9 @@
 .set QUIC_DER_TLV_STOP, 16
 .set QUIC_DER_TLV_SIZE, 24
 
+/* quic_der_sig_get(input, bounds, found, signature): L0.
+ * See docs/reference/certificates.md#function-quic_der_sig_get.
+ */
 /* quic_der_int_put(src, dst, written): L0; see docs/reference/certificates.md#function-quic_der_int_put. */
 /* quic_der_sig_put(src, dst, written): L0; see docs/reference/certificates.md#function-quic_der_sig_put. */
 /* quic_pb_key(p, n, out): L0; see docs/reference/certificates.md#function-quic_pb_key. */

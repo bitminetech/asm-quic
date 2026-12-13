@@ -79,7 +79,7 @@ quic_cert_verify(cert, now, scratch, info) -> status
 
 ### Limits
 
-- Stack: 2288 bytes on x86-64 (return address included), 2368 bytes on ARM64, 2496 bytes on RISC-V, callees included, the most the test runner measured.
+- Stack: 2288 bytes on x86-64 (return address included), 2464 bytes on ARM64, 2496 bytes on RISC-V, callees included, the most the test runner measured.
 
 ### ABI
 
@@ -506,39 +506,62 @@ Reads a DER ECDSA signature.
 ### Signature
 
 ```
-quic_der_sig_get(sig, p, n) -> found
+quic_der_sig_get(input, bounds, found, signature) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `sig` | output | 64 bytes: r then s, big endian |
-| `p` | input | `n` bytes |
-| `n` | input | u64 |
+| `input` | input | Public peer DER bytes |
+| `bounds` | input | Three little-endian u64 words containing the input count, found capacity and signature capacity |
+| `found` | output | Little-endian u64 word holding 1 on acceptance and 0 on protocol rejection |
+| `signature` | output | Two 32-byte big-endian magnitudes in order, r and s |
+
+### Returns
+
+- `QUIC_OK` publishes acceptance or protocol rejection through `found`.
+- `QUIC_BUFFER_TOO_SMALL` means the found capacity is below 8 bytes or the signature capacity is below 64 bytes.
 
 ### Caller must
 
-- Provide an 8-byte-aligned signature output.
+- Provide the 24-byte bounds record and a readable input region covering the count from an independently known extent.
+- Provide writable output regions covering the capacities from independently known extents.
+- Align all four buffer bases to 8 bytes.
+- Keep the outputs disjoint from each other, the input, the bounds record, executable code and the stack.
+- Keep both inputs stable during the call.
 
 ### Function does
 
-- Returns 1 when the bytes are a canonical SEQUENCE of two positive INTEGERs with magnitudes up to 32 bytes, else 0.
+- Checks output capacities before examining the input length or contents.
+- Accepts one complete canonical short-form SEQUENCE of exactly two positive DER INTEGERs with magnitudes at most 256 bits.
+- Calls `quic_der_int_get` at offset 2 after validating the SEQUENCE header, then at the returned offset if the first INTEGER succeeded.
+- Publishes each successfully parsed magnitude in its corresponding slot even if a later check rejects the signature.
+- Treats the peer DER and its bounds as public data.
 
 ### Function never
 
+- Reads beyond the declared input count or reads the outputs' entry contents.
+- Changes either output on sizing failure.
+- Changes a magnitude slot whose INTEGER was unparsed or rejected.
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
+- Stack including callees and return words is 88 bytes on x86-64 and 80 bytes on ARM64 and RISC-V.
+- The three callers stage up to 72 bytes of potentially unaligned wire data in a separate aligned buffer.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_der_sig_get`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `sig`, `p`, `n`.
+- Role L0.
+- Symbol `quic_der_sig_get`, local to its object.
+- Core ABI for each ISA under section 6 of the architecture standard.
+- Argument order `input`, `bounds`, `found`, `signature`.
+
+### Reference
+
+[Lean reader](../../lean/Reference/QuicDerSigGet.lean) ·
+[ETHLIB DER at c8ebfed](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean)
 
 ## Function `quic_der_int_put`
 
