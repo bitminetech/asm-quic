@@ -11,121 +11,6 @@ open Quic.DerIntGet (Access address callReturn region)
 open Quic.DerIntGet.ARM64 (ByteFrame)
 open Quic.Put24.Contract (Load)
 
-def WrapperSites (p : Public) (es : List Access) : Prop :=
-  ∀ e ∈ es, ∃ i < 212, e.pc = address p.entry i
-
-theorem appendSites {p : Public} {es fs : List Access}
-    (a : WrapperSites p es) (b : WrapperSites p fs) : WrapperSites p (es ++ fs) :=
-  fun e h => (List.mem_append.mp h).elim (a e) (b e)
-
-theorem fixedSite (p : Public) (i : Nat) (bound : i < 212) (read write : Option (Address × Nat)) :
-    WrapperSites p [⟨address p.entry i, read, write⟩] := by
-  intro e he
-  have eq := List.mem_singleton.mp he
-  subst e
-  exact ⟨i, bound, rfl⟩
-
-theorem headerSites (p : Public) : WrapperSites p (headerTrace p) := by
-  unfold headerTrace
-  repeat apply appendSites
-  · intro e he
-    simp [stackTrace] at he
-    rcases he with rfl | rfl
-    · exact ⟨0, by decide, (Quic.DerIntGet.address_zero _).symm⟩
-    · exact ⟨4, by decide, rfl⟩
-  · unfold capacityTrace
-    apply appendSites
-    · intro e he
-      simp at he
-      rcases he with rfl | rfl | rfl
-      all_goals exact ⟨_, by decide, rfl⟩
-    · split
-      · simp [WrapperSites]
-      · intro e he
-        simp at he
-        rcases he with rfl | rfl | rfl
-        all_goals exact ⟨_, by decide, rfl⟩
-  · intro e he
-    simp [argTrace] at he
-    rcases he with rfl | rfl
-    all_goals exact ⟨_, by decide, rfl⟩
-  · unfold countTrace
-    apply appendSites
-    · intro e he
-      simp at he
-      rcases he with rfl | rfl | rfl
-      all_goals exact ⟨_, by decide, rfl⟩
-    · split
-      · simp [WrapperSites]
-      · intro e he
-        simp at he
-        rcases he with rfl | rfl
-        all_goals exact ⟨_, by decide, rfl⟩
-  · split
-    · simp [WrapperSites]
-    · apply appendSites
-      · intro e he
-        simp [tagTrace] at he
-        rcases he with rfl | rfl | rfl
-        all_goals exact ⟨_, by decide, rfl⟩
-      · split
-        · intro e he
-          simp [lengthTrace] at he
-          rcases he with rfl | rfl | rfl | rfl
-          all_goals exact ⟨_, by decide, rfl⟩
-        · simp [WrapperSites]
-
-theorem firstSetupSites (p : Public) : WrapperSites p (firstSetupTrace p) := by
-  intro e he
-  simp [firstSetupTrace] at he
-  rcases he with rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals exact ⟨_, by decide, rfl⟩
-
-theorem nextSites (p : Public) : WrapperSites p (nextTrace p) := by
-  intro e he
-  simp [nextTrace] at he
-  rcases he with rfl | rfl
-  all_goals exact ⟨_, by decide, rfl⟩
-
-theorem secondSetupSites (p : Public) : WrapperSites p (secondSetupTrace p) := by
-  intro e he
-  simp [secondSetupTrace] at he
-  rcases he with rfl | rfl | rfl | rfl | rfl | rfl
-  all_goals exact ⟨_, by decide, rfl⟩
-
-theorem finalCheckSites (p : Public) (matched : Bool) : WrapperSites p (finalCheckTrace p matched) := by
-  unfold finalCheckTrace
-  apply appendSites
-  · intro e he
-    simp at he
-    rcases he with rfl | rfl | rfl | rfl
-    all_goals exact ⟨_, by decide, rfl⟩
-  · split
-    · intro e he
-      simp at he
-      rcases he with rfl | rfl
-      all_goals exact ⟨_, by decide, rfl⟩
-    · exact fixedSite p 188 (by decide) _ _
-
-theorem publicationSites (p : Public) : WrapperSites p (publicationTrace p ++ returnTrace p) := by
-  intro e he
-  simp [publicationTrace, returnTrace] at he
-  rcases he with rfl | rfl | rfl | rfl | rfl
-  all_goals exact ⟨_, by decide, rfl⟩
-
-theorem wrapperNoEarlier {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
-    {es : List Access} (sites : WrapperSites (key (os := os) l g.state) es) :
-    ∀ e ∈ es, e.pc ≠ callReturn l := by
-  let p := key (os := os) l g.state
-  have valid : (region p.entry imageARM64.length).Valid := h.geometry.valid _ (by simp [p])
-  intro e he ret
-  obtain ⟨i, hi, pc⟩ := sites e he
-  have inside : (region p.entry imageARM64.length).Contains e.pc := by
-    rw [pc]
-    exact Quic.DerIntGet.contains_of_index _ valid hi
-  rw [ret] at inside
-  exact h.geometry.returnOutside.1 inside
-
 theorem integerNoEarlier {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     {start slot resume : Nat}
     (enough : 64 ≤ (key (os := os) l g.state).signatureCapacity)
@@ -145,31 +30,37 @@ theorem integerNoEarlier {os : OS} {l : Load os.profile} {g : Invocation} (h : L
   rw [← eq, atSite]
   exact Quic.DerIntGet.contains_of_index _ callee.codeValid (by omega : 4*i < 256)
 
-theorem acceptedFirstReturn {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
-    (enough : 64 ≤ (key (os := os) l g.state).signatureCapacity) :
-    ∀ e ∈ acceptedTrace (key (os := os) l g.state), e.pc ≠ callReturn l := by
-  let p := key (os := os) l g.state
-  change ∀ e ∈ acceptedTrace p, e.pc ≠ callReturn l
+theorem acceptedTraceAll {p : Public} {P : Access → Prop}
+    (wrapper : ∀ es, WrapperSites p es → ∀ e ∈ es, P e)
+    (first : ∀ e ∈ Quic.DerIntGet.ARM64.traceArm (integerPublic p (address p.entry 120) 2 0), P e)
+    (second : ∀ e ∈ Quic.DerIntGet.ARM64.traceArm
+      (integerPublic p (address p.entry 156) (integerNext p 2) 32), P e) :
+    ∀ e ∈ acceptedTrace p, P e := by
   unfold acceptedTrace
   intro e he
-  have place {es} (accepted : WrapperSites p es) (he : e ∈ es) : e.pc ≠ callReturn l :=
-    wrapperNoEarlier h accepted e he
+  have place {es} (accepted : WrapperSites p es) (he : e ∈ es) : P e := wrapper es accepted e he
   simp only [List.mem_append] at he
   rcases he with (((((has | has) | has) | has) | has) | has) | has
   · exact place (headerSites p) has
   · exact place (firstSetupSites p) has
-  · exact place (fixedSite p 116 (by decide) _ _) has
-  · exact integerNoEarlier h (start := 2) enough (Or.inl rfl) (Or.inl rfl) e has
+  · exact place (fixedSite p 116 (by decide) (by decide) _ _) has
+  · exact first e has
   · exact place (nextSites p) has
   · split at has
-    · exact place (fixedSite p 188 (by decide) _ _) has
+    · exact place (fixedSite p 188 (by decide) (by decide) _ _) has
     · simp only [List.mem_append] at has
       rcases has with ((has | has) | has) | has
       · exact place (secondSetupSites p) has
-      · exact place (fixedSite p 152 (by decide) _ _) has
-      · exact integerNoEarlier h enough (Or.inr rfl) (Or.inr rfl) e has
+      · exact place (fixedSite p 152 (by decide) (by decide) _ _) has
+      · exact second e has
       · exact place (finalCheckSites p _) has
   · exact place (publicationSites p) (List.mem_append.mpr has)
+theorem acceptedFirstReturn {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
+    (enough : 64 ≤ (key (os := os) l g.state).signatureCapacity) :
+    ∀ e ∈ acceptedTrace (key (os := os) l g.state), e.pc ≠ callReturn l :=
+  acceptedTraceAll (fun _ => wrapperNoEarlier h)
+    (integerNoEarlier h enough (Or.inl rfl) (Or.inl rfl))
+    (integerNoEarlier h enough (Or.inr rfl) (Or.inr rfl))
 
 theorem rejectedFormula {p : Public} (count : p.bytes.length = p.count)
     (invalid : (p.count < 8 ∨ 72 < p.count) ∨ ¬sequencePassed p) :
@@ -194,13 +85,8 @@ theorem rejectedFormula {p : Public} (count : p.bytes.length = p.count)
     rw [if_neg within, if_pos bad]
 
 theorem rejectFirstReturn {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g) :
-    ∀ e ∈ rejectHeaderTrace (key (os := os) l g.state), e.pc ≠ callReturn l := by
-  let p := key (os := os) l g.state
-  apply wrapperNoEarlier h
-  change WrapperSites p (rejectHeaderTrace p)
-  unfold rejectHeaderTrace
-  rw [List.append_assoc (headerTrace p ++ _) (publicationTrace p) (returnTrace p)]
-  exact appendSites (appendSites (headerSites p) (fixedSite p 188 (by decide) _ _)) (publicationSites p)
+    ∀ e ∈ rejectHeaderTrace (key (os := os) l g.state), e.pc ≠ callReturn l :=
+  wrapperNoEarlier h (rejectionSites _)
 
 def publicTrace (p : Public) : List Access :=
   if p.foundCapacity < 8 ∨ p.signatureCapacity < 64 then sizingTrace p
@@ -218,17 +104,18 @@ theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h :
     (firstRegistered : address (linkedEntry os.profile) 116 ∈ Quic.DerIntGet.linkedCalls os.profile)
     (secondRegistered : address (linkedEntry os.profile) 152 ∈ Quic.DerIntGet.linkedCalls os.profile) :
     let p := key (os := os) l g.state
-    ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state := by
+    ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state ∧ (registered os).mappedCalls l g (publicTrace p) t := by
   let p := key (os := os) l g.state
-  change ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state
+  change ∃ t, (registered os).run l g (publicTrace p) t ∧ Publication p g.state.mem t.state ∧ (registered os).mappedCalls l g (publicTrace p) t
   by_cases short : p.foundCapacity < 8 ∨ p.signatureCapacity < 64
-  · obtain ⟨t, run, _, status, sp, live, _, frame⟩ := sizingFailure h short
-    refine ⟨t, ?_, ?_⟩
+  · obtain ⟨t, run, mapped, status, sp, live, _, frame⟩ := sizingFailure h short
+    refine ⟨t, ?_, ?_, ?_⟩
     · simpa only [publicTrace, if_pos short] using run
     · simpa only [Publication, if_pos short] using
         (show t.state.readReg64 .x0 = 1 ∧ t.state.pc = p.continuation ∧
           t.state.sp = p.sp ∧ t.state.status = .Running ∧
           ByteFrame p.stackWritable.Contains g.state.mem t.state.mem from ⟨status, run.2.1, sp, live, frame⟩)
+    · simpa only [publicTrace, if_pos short] using mapped
   · have f : 8 ≤ p.foundCapacity := Nat.le_of_not_gt (fun e => short (Or.inl e))
     have s : 64 ≤ p.signatureCapacity := Nat.le_of_not_gt (fun e => short (Or.inr e))
     by_cases invalid : (p.count < 8 ∨ 72 < p.count) ∨ ¬sequencePassed p
@@ -244,21 +131,24 @@ theorem publicationWitness {os : OS} {l : Load os.profile} {g : Invocation} (h :
         · intro s absent
           rw [readback] at absent
           contradiction
-      refine ⟨⟨t, g.extents⟩, ?_, ?_⟩
+      refine ⟨⟨t, g.extents⟩, ?_, ?_, ?_⟩
       · rw [publicTrace, if_neg short, if_pos invalid]
         exact ⟨exec, pc, rejectFirstReturn h, rfl⟩
       · have preserved := frame.mono (Q := PublicationWrites p) (fun _ allowed => allowed.imp id Or.inl)
         simpa only [Publication, if_neg short] using And.intro output preserved
+      · rw [publicTrace, if_neg short, if_pos invalid]
+        exact Or.inl (wrapperRunOfSites h exec (rejectionSites p))
     · have bounded : 8 ≤ p.count ∧ p.count ≤ 72 :=
         ⟨Nat.le_of_not_gt (fun e => invalid (Or.inl (Or.inl e))),
          Nat.le_of_not_gt (fun e => invalid (Or.inl (Or.inr e)))⟩
       have header : sequencePassed p := Classical.byContradiction (fun e => invalid (Or.inr e))
-      obtain ⟨t, exec, output, frame⟩ :=
+      obtain ⟨t, exec, output, frame, mapped⟩ :=
         executePublishedHeader h registeredEntry firstRegistered secondRegistered f s bounded header
-      refine ⟨⟨t, g.extents⟩, ?_, ?_⟩
+      refine ⟨⟨t, g.extents⟩, ?_, ?_, ?_⟩
       · rw [publicTrace, if_neg short, if_neg invalid]
         exact ⟨exec, output.pc, acceptedFirstReturn h s, rfl⟩
       · simpa only [Publication, if_neg short] using And.intro output frame
+      · simpa only [publicTrace, if_neg short, if_neg invalid] using mapped
 
 theorem allPublications {os : OS} {l : Load os.profile} {g t : Invocation} {es : List Access}
     (h : Loaded os l g)
@@ -268,7 +158,7 @@ theorem allPublications {os : OS} {l : Load os.profile} {g t : Invocation} {es :
     (run : (registered os).run l g es t) :
     let p := key (os := os) l g.state
     es = publicTrace p ∧ Publication p g.state.mem t.state := by
-  obtain ⟨u, witness, spec⟩ := publicationWitness h registeredEntry firstRegistered secondRegistered
+  obtain ⟨u, witness, spec, _⟩ := publicationWitness h registeredEntry firstRegistered secondRegistered
   have ⟨sameTrace, sameState⟩ := unique run.1 witness.1 run.2.1 witness.2.1 run.2.2.1 witness.2.2.1
   exact ⟨sameTrace, sameState.symm ▸ spec⟩
 
