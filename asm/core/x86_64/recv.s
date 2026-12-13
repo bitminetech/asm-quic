@@ -78,9 +78,16 @@ END_FUNCTION quic_cid_put
 .set DG_TOKEN_LEN, 72
 .set DG_WAS_BLOCKED, 80
 .set DG_CONN_OFF, 88
-.set DG_FRAME, 96
+.set DG_LOOKUP_CID, 96
+.set DG_FRAME, 112
 .macro FIND_DATAGRAM_CONNECTION
+    /* Stage the eight-byte wire ID in an aligned core input buffer. */
     lea     (32 + DG_DCID_LEN)(%rsp), %rsi
+    cmpq    $(8), (%rsi)
+    jne     98f
+    mov     (%rdi), %rax
+    mov     %rax, (32 + DG_LOOKUP_CID)(%rsp)
+98: lea     (32 + DG_LOOKUP_CID)(%rsp), %rdi
     mov     %r15, %rdx
     lea     (32 + DG_CONN_OFF)(%rsp), %rcx
     call    quic_conn_find

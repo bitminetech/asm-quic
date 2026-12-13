@@ -208,7 +208,7 @@ quic_conn_find(dcid, n, node, offset) -> status
 
 | Name | Role | Type |
 |---|---|---|
-| `dcid` | input | Wire bytes, which may start at an unaligned address |
+| `dcid` | input | Eight-byte-aligned buffer for the destination connection ID |
 | `n` | input | Little-endian u64 containing the wire length |
 | `node` | input | Node state with a well-formed connection table |
 | `offset` | output | Little-endian u64 node-relative offset |
@@ -219,8 +219,8 @@ quic_conn_find(dcid, n, node, offset) -> status
 
 ### Caller must
 
-- Supply aligned, accessible `n` and `offset` words and a readable node state.
-- Supply eight readable bytes at `dcid` when `n` is eight.
+- Supply eight-byte-aligned bases for `dcid`, `n`, `node` and `offset`. Establish the readable node and length extents and the writable output extent independently.
+- Establish eight readable bytes at `dcid` when `n` is eight. `quic_on_datagram` stages this input in a dedicated stack buffer after validating the packet extent and checking that the length is eight.
 - Keep the output word disjoint from the inputs, code and return stack.
 - Keep the borrowed inputs stable through the return.
 
@@ -255,7 +255,7 @@ quic_conn_find(dcid, n, node, offset) -> status
 ### Test vectors
 
 - [Machine-code vectors](../../tests/verification/quic_conn_find_vectors.c) and [Lean vectors](../../tests/runner/lean/QuicConnFindVectors.lean) use the pinned node layout and checked slot conditions.
-- The vectors cover every 16-bit slot index, single-byte mismatches, every wire alignment modulo eight, unused and done slots, and non-eight lengths including the maximum u64.
+- The vectors cover every 16-bit slot index, single-byte mismatches, unused and done slots, and non-eight lengths including the maximum u64.
 
 ### Proof obligation
 

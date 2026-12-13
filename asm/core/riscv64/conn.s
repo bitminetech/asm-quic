@@ -203,6 +203,7 @@ END_FUNCTION quic_space
 
 /*
  * quic_conn_find(dcid, n, node, offset) -> status.
+ * dcid is an aligned eight-byte input, read only when *n is eight.
  * The result is the node-relative slot offset, or zero on a miss.
  */
 LOCAL_FUNCTION quic_conn_find
