@@ -13,8 +13,8 @@ fixture_name=${symbol#quic_}
 shift
 callee=
 case "$symbol" in
-  quic_append_in) tag=a594c90; cases=29796; callee=quic-tls-append-images-e18de0f
-    receipt=548a507b257aecf0178b35805c558ee06420c0584bc7e2d227b0625a0ed74b99 ;;
+  quic_append_in) tag=990577e; cases=29828; callee=quic-tls-append-images-990577e
+    receipt=71d11381830d3803f406f6e73c8990fcc5fb30fd2958b851c433a7c9f0dcae3e ;;
   quic_der_sig_put) tag=a594c90; cases=524288; callee=quic-der-int-put-images-6e472f9
     receipt=3d67017533e0f33f15961209c9b3b4da67d9bd17aeba9fae2767782b87dd989f ;;
   quic_action) tag=a6bfe93; cases=105799 ;;
