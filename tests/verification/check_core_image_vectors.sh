@@ -36,6 +36,7 @@ case "$symbol" in
   quic_cert_alg_extended) tag=baad264; cases=195232; symbol=quic_cert_alg ;;
   quic_crx_compact) tag=16382f3; cases=19114 ;;
   quic_ext_understood) tag=4250719; cases=16777233 ;;
+  quic_conn_find) tag=350a0a5; cases=589832 ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
@@ -51,6 +52,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fixture="$repo/tests/runner/${fixture_name}_image_vectors.c"
+if [ "$symbol" = quic_conn_find ]; then fixture="$repo/tests/verification/quic_conn_find_vectors.c"; fi
 if [ "$symbol" = quic_ext_understood ]; then fixture="$repo/tests/runner/ext_understood_vectors.c"; fi
 
 for profile in linux-x86_64 linux-arm64 linux-riscv64 macos-x86_64 macos-arm64 windows-x86_64 windows-arm64; do
