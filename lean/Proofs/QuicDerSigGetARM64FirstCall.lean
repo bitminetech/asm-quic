@@ -7,7 +7,7 @@ namespace Quic.DerSigGet.ARM64
 
 open Arm64
 open Quic.Baseline (Address)
-open Quic.DerIntGet (Access address address_zero)
+open Quic.DerIntGet (Access address address_zero region)
 open Quic.DerIntGet.ARM64 (ByteFrame r64 readWordWrite)
 open Quic.Put24.Contract (Load)
 
@@ -18,13 +18,19 @@ def firstSetupTrace (p : Public) : List Access :=
    ⟨address p.entry 104, none, some (address f 32, 16)⟩,
    ⟨address p.entry 108, none, none⟩, ⟨address p.entry 112, none, none⟩]
 
+structure SavedWords (p : Public) (s : State) : Prop where
+  input : s.mem.read64 (address s.sp 56) = p.input
+  found : s.mem.read64 (address s.sp 64) = p.found
+  signature : s.mem.read64 (address s.sp 72) = p.signature
+  readable : ∀ j < 10, s.mem.canRead (address s.sp (8*j)) 8 = true
+
 theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     {s : State} (ready : HeaderReady g.state s (key (os := os) l g.state))
     (pc : s.pc = address l.actualEntry 88)
     (frame : ByteFrame (key (os := os) l g.state).stackWritable.Contains g.state.mem s.mem) :
     let p := key (os := os) l g.state
     ∃ t, Executes l.actualEntry (integerActual l) (firstSetupTrace p) s t ∧
-      Prepared p t 2 0 ∧ t.pc = address p.entry 116 ∧ t.status = .Running ∧
+      Prepared p t 2 0 ∧ SavedWords p t ∧ t.pc = address p.entry 116 ∧ t.status = .Running ∧
       ByteFrame p.stackWritable.Contains g.state.mem t.mem := by
   let p := key (os := os) l g.state
   let base := l.actualEntry
@@ -97,7 +103,25 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     rw [ready.sp]
     rfl
   change Executes base (integerActual l) _ s t at run
-  refine ⟨t, ?_, ⟨?_, ready.sp, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩, rfl, ready.live, memT.symm ▸ fr4⟩
+  have readStack (j : Nat) (hj : j < 10) : t.mem.canRead (address t.sp (8*j)) 8 = true := by
+    change t.mem.canRead (address s.sp (8*j)) 8 = true
+    rw [memT, ready.sp]
+    unfold m4 m3 m2 m1
+    repeat apply writeWordReadable
+    rw [ready.mem]
+    exact savedArgsReadable _ (h.stackWord j hj).1
+  have saved (j : Nat) (minimum : 56 ≤ j) (fits : j + 8 ≤ 80) :
+      t.mem.read64 (address t.sp j) = (savedArgs g.state).read64 (address f j) := by
+    change t.mem.read64 (address s.sp j) = _
+    rw [memT, ready.sp]
+    change m4.read64 (address f j) = _
+    unfold m4 m3 m2 m1
+    rw [frameWordOther f _ _ 40 j (Or.inl (by omega)) (by decide) fits valid,
+      frameWordOther f _ _ 32 j (Or.inl (by omega)) (by decide) fits valid,
+      frameWordOther f _ _ 24 j (Or.inl (by omega)) (by decide) fits valid,
+      frameWordOther f _ _ 16 j (Or.inl (by omega)) (by decide) fits valid, ready.mem]
+  refine ⟨t, ?_, ⟨?_, ready.sp, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_⟩,
+    ⟨?_, ?_, ?_, readStack⟩, rfl, ready.live, memT.symm ▸ fr4⟩
   · exact trace ▸ run
   · exact ready.unchanged 0 (by decide) (by decide) (by decide) (by decide)
   · rw [address_zero]
@@ -132,14 +156,21 @@ theorem prepareFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     rw [readWordWrite]
     rfl
   · intro j hj
-    change t.mem.canRead (address s.sp (16 + 8*j)) 8 = true
-    rw [memT, ready.sp]
-    unfold m4 m3 m2 m1
-    repeat apply writeWordReadable
-    rw [ready.mem]
-    apply savedArgsReadable
     rw [show 16 + 8*j = 8*(2+j) by omega]
-    exact (h.stackWord (2+j) (by omega)).1
+    exact readStack (2+j) (by omega)
+  · rw [saved 56 (by decide) (by decide)]
+    change (((savedFrame g.state).write64 (address f 56) p.input).write64
+      (address f 64) p.found |>.write64 (address f 72) p.signature).read64 (address f 56) = _
+    rw [frameWordOther f _ _ 72 56 (by decide) (by decide) (by decide) valid,
+      frameWordOther f _ _ 64 56 (by decide) (by decide) (by decide) valid, readWordWrite]
+  · rw [saved 64 (by decide) (by decide)]
+    change (((savedFrame g.state).write64 (address f 56) p.input).write64
+      (address f 64) p.found |>.write64 (address f 72) p.signature).read64 (address f 64) = _
+    rw [frameWordOther f _ _ 72 64 (by decide) (by decide) (by decide) valid, readWordWrite]
+  · rw [saved 72 (by decide) (by decide)]
+    change ((savedFrame g.state).write64 (address f 56) p.input |>.write64
+      (address f 64) p.found |>.write64 (address f 72) p.signature).read64 (address f 72) = _
+    rw [readWordWrite]
 
 theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loaded os l g)
     (registered : integerEntry os.profile = Quic.DerIntGet.linkedEntry os.profile ∧
@@ -156,7 +187,13 @@ theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
       IntegerRun (os := os) l g.extents.input 116 es entry finish ∧
       Executes l.actualEntry (integerActual l) es entry finish ∧
       finish.pc = address p.entry 120 ∧ finish.status = .Running ∧
-      Quic.DerIntGet.ARM64.Frame entry finish := by
+      Quic.DerIntGet.ARM64.Frame entry finish ∧ finish.sp = start.sp ∧
+      Prepared p start 2 0 ∧ SavedWords p start ∧ ByteFrame p.stackWritable.Contains g.state.mem start.mem ∧
+      let int := integerPublic p (address p.entry 120) 2 0
+      (finish.readReg64 .x0).toNat = (Quic.DerIntGet.plannedResult int).1 ∧
+      finish.mem = Quic.DerIntGet.ARM64.finalMem int start.mem ∧
+      ByteFrame (fun a => (region int.next 8).Contains a ∨ (region int.magnitude 32).Contains a)
+        start.mem finish.mem := by
   let p := key (os := os) l g.state
   have valid := h.geometry.valid (Quic.DerIntGet.region p.entry imageARM64.length) (by simp [p])
   obtain ⟨inner, link⟩ := nestedLoad h.linked
@@ -169,16 +206,17 @@ theorem executeFirst {os : OS} {l : Load os.profile} {g : Invocation} (h : Loade
     fun failed => failed.elim (Nat.not_lt_of_ge bounded.1) (Nat.not_lt_of_ge bounded.2)
   change u.pc = address p.entry
     (if p.count < 8 ∨ 72 < p.count then 188 else if sequencePassed p then 88 else 188) at pc
-  obtain ⟨start, setup, prepared, atCall, live, safe⟩ := prepareFirst h ready
+  obtain ⟨start, setup, prepared, saved, atCall, live, safe⟩ := prepareFirst h ready
     (by have good : sequencePassed p := passes; simpa only [if_neg countOk, if_pos good] using pc) frame
-  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, _⟩ :=
+  obtain ⟨entry, finish, es, bl, mapped, run, ret, running, abi, sp, status, outputs, footprint⟩ :=
     runPreparedCall h link identity (Or.inl rfl) (Or.inl rfl) enoughScalar prepared atCall live
       (safe.mono (Q := LocalWrites p g.extents) (fun _ => Or.inl))
   rw [atCall] at bl
   have returnPC : Quic.DerIntGet.callReturn inner = address p.entry 120 := by
     rw [Quic.DerIntGet.callReturn, link.2.2.2.2, Quic.DerIntGet.address_add]
     cases os <;> rfl
+  rw [returnPC] at status outputs footprint
   exact ⟨inner, start, entry, finish, es, link, append headerRun setup, bl, mapped, run,
-    ret.trans returnPC, running, abi⟩
+    ret.trans returnPC, running, abi, sp, prepared, saved, safe, status, outputs, footprint⟩
 
 end Quic.DerSigGet.ARM64

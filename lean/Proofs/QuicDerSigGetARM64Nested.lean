@@ -4,7 +4,7 @@ namespace Quic.DerSigGet.ARM64
 
 open Arm64
 open Quic.Baseline (Address)
-open Quic.DerIntGet (Access address callReturn)
+open Quic.DerIntGet (Access address callReturn region)
 open Quic.DerIntGet.ARM64 (ByteFrame)
 open Quic.Put24.Contract (Load)
 
@@ -22,10 +22,12 @@ theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {
       IntegerRun (os := os) l g.extents.input site es entry finish ∧
       Executes l.actualEntry (integerActual l) es entry finish ∧
       finish.pc = callReturn inner ∧ finish.status = .Running ∧
-      Quic.DerIntGet.ARM64.Frame entry finish ∧
-      let q := Quic.DerIntGet.ARM64.key (os := os) inner entry
+      Quic.DerIntGet.ARM64.Frame entry finish ∧ finish.sp = s.sp ∧
+      let q := integerPublic (key (os := os) l g.state) (callReturn inner) start slot
       (finish.readReg64 .x0).toNat = (Quic.DerIntGet.plannedResult q).1 ∧
-      finish.mem = Quic.DerIntGet.ARM64.finalMem q s.mem := by
+      finish.mem = Quic.DerIntGet.ARM64.finalMem q s.mem ∧
+      ByteFrame (fun a => (region q.next 8).Contains a ∨ (region q.magnitude 32).Contains a)
+        s.mem finish.mem := by
   obtain ⟨entry, call, target, link, mem, sp, running, regs⟩ :=
     callStep loaded.linked linked which live (wrapperImageOfFrame loaded frame) pc
   have read (r : Reg) (i : BitVec 5) (expected : r = .gpr i) (apart : i ≠ 30) :
@@ -51,16 +53,21 @@ theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {
       exact setup.magnitudeCapacity
     · rw [mem, sp]
       exact setup.readable
-  have h := loadPreparedInteger loaded linked identity which offset enough prep target link running
-    (mem.symm ▸ frame)
+  have entryFrame : ByteFrame _ g.state.mem entry.mem := mem.symm ▸ frame
+  have exactKey := preparedKey loaded linked prep entryFrame
+  have h := loadPreparedInteger loaded linked identity which offset enough prep target link running entryFrame
   have next := invokeInteger linked h
-  obtain ⟨finish, embedded, lifted, alive, abi, status, final, _⟩ := next
+  obtain ⟨finish, embedded, lifted, alive, abi, status, final, footprint⟩ := next
   obtain ⟨checked, mapping, checkedLoaded, run⟩ := embedded
   have sameReturn : callReturn checked = callReturn inner := by
     rw [callReturn, callReturn, mapping.2.2.2.2, linked.2.2.2.2]
   refine ⟨entry, finish, _, call, ⟨checked, mapping, checkedLoaded, run⟩, lifted,
-    run.2.1.trans sameReturn, alive, abi, status, ?_⟩
-  · rw [← mem]
+    run.2.1.trans sameReturn, alive, abi, (congrArg State.sp abi.2).trans sp, ?_, ?_, ?_⟩
+  · rw [← exactKey]
+    exact status
+  · rw [← mem, ← exactKey]
     exact final
+  · rw [← mem, ← exactKey]
+    exact footprint
 
 end Quic.DerSigGet.ARM64

@@ -39,6 +39,11 @@ theorem readable {m t : Memory}
   exact Bool.and_eq_true_iff.mpr
     ⟨by rwa [permissions], live width base noLazy⟩
 
+theorem writeByteReadable (m : Memory) (base : Address) (v : BitVec 8) {a : Address} {w : Nat}
+    (h : m.canRead a w = true) : (m.write8 base v).canRead a w = true :=
+  readable (fun p => Quic.DerIntGet.ARM64.permWrite8 m base p v)
+    (fun p => writeNoLazy m base p v) a w h
+
 theorem writeWordReadable (m : Memory) (base : Address) (v : Address) {a : Address} {w : Nat}
     (h : m.canRead a w = true) : (m.write64 base v).canRead a w = true := by
   apply readable (fun p => Quic.DerIntGet.ARM64.permWrite m base p v) _ a w h
