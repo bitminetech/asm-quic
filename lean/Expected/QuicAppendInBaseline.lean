@@ -1,9 +1,9 @@
-import Expected.QuicAppendInLeafBaseline
+import Expected.QuicAppendInLinked
 import Reference.QuicAppendIn
 
 namespace Quic.AppendIn
 
-open Quic.Baseline Quic.AppendIn.Leaf
+open Quic.Baseline Quic.TlsAppend
 open Quic.Put24.Contract (Profile Load AllowsConcurrent)
 
 structure Invocation (p : Profile) where
@@ -29,7 +29,7 @@ def headEvent {p : Profile} (i : Invocation p) : Access :=
 def Safe {p : Profile} (m : Target p) (i : Invocation p) (s : m.leaf.State)
     (e : Access) : Prop :=
   (e = headEvent i ∧ 0 < e.width ∧ Within (headRegion i) e.pc e.width) ∨
-    Leaf.Safe p (m.leaf.key i.leaf s) e
+    m.leaf.permitsAccess (m.leaf.key i.leaf s) e
 
 def Ordinary {p : Profile} (m : Target p) (i : Invocation p) (e : Access) : Prop :=
   e = headEvent i ∨ m.leaf.ordinary i.leaf.actualEntry e
@@ -95,12 +95,12 @@ def requirements {p : Profile} (m : Target p) : Requirements :=
     rollback := Across m fun _ s _ t => Rollback m.leaf s t
     commits := Across m fun i s _ t => Disclosure m i s t ∧ Rollback m.leaf s t
     footprint := Across m fun i s es t =>
-      Borrowed p (m.leaf.key i.leaf s) (m.leaf.outside s) ∧
+      m.leaf.admitsBorrows (m.leaf.key i.leaf s) (m.leaf.outside s) ∧
       (∀ r ∈ m.leaf.outside s, AllowsConcurrent (headRegion i) r.1 false r.2) ∧
       Frame m.leaf (m.leaf.key i.leaf s) s t ∧ ∀ e ∈ es, Safe m i s e
     abi := Across m fun i s _ t => m.leaf.abi i.leaf s t
     execution := (∀ i s, Entry m i s → ∃ es t, Run m i s es t) ∧
-      Across m fun i s es _ => es.length ≤ 1 + workBound p (m.leaf.key i.leaf s).count
+      Across m fun i s es _ => es.length ≤ 1 + m.leaf.stepsBound (m.leaf.key i.leaf s).count
     trace := Paired m Eq
     disclosure := Across m fun i s _ t => Disclosure m i s t
     timing := ∀ (charge : Access → Nat), Paired m fun es fs => (es.map charge).sum = (fs.map charge).sum
