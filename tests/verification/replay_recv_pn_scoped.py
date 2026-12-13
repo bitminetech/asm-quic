@@ -85,7 +85,7 @@ def main():
             shutil.copy2(source, copied)
             source = copied
         print(f"Building {module}", flush=True)
-        run(lean, "-M", "6000", "-s", "262144", "-o", destination, source.relative_to(out))
+        run(lean, "-M", "6000", "-s", "262144", "-DmaxHeartbeats=8000000", "-o", destination, source.relative_to(out))
         built.add(module)
 
     expected = f"Expected.QuicRecvPN{suffix}"
