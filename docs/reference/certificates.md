@@ -31,6 +31,8 @@ The libp2p TLS certificate and DER.
 ### Types
 
 - [`CertInfo`](#type-certinfo): what a checked certificate holds.
+- [`DerExtent`](#type-derextent): locates a DER cursor inside an aligned input buffer.
+- [`DerTlv`](#type-dertlv): outputs the tag and content extents.
 
 ### Constants
 
@@ -113,6 +115,11 @@ quic_cert_check(cert, len, now, info, work) -> status
 - `QUIC_OK`: Every check passes; `info` is filled.
 - `QUIC_INVALID_CERT`: A check fails.
 
+### Caller must
+
+- Provide a readable enclosing buffer from the eight-byte-aligned address at or below `cert` up to `cert + len`, exclusive. The verification entry supplies an aligned byte-list part. The TLS Certificate message supplies seven bytes before `cert`.
+- Keep the writable work and result extents disjoint from that buffer.
+
 ### Function does
 
 - Checks for one Certificate with nothing after it.
@@ -144,15 +151,15 @@ Reads one canonical DER header with content of at most 65,535 bytes.
 ### Signature
 
 ```
-quic_der_next(p, n, tlv) -> status
+quic_der_next(base, extent, tlv) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | raw DER bytes |
-| `n` | input | little-endian u64 accessible byte count |
+| `base` | input | aligned backing buffer containing DER bytes |
+| `extent` | input | [DerExtent](#type-derextent) |
 | `tlv` | output | [DerTlv](#type-dertlv) |
 
 ### Returns
@@ -162,20 +169,26 @@ quic_der_next(p, n, tlv) -> status
 
 ### Caller must
 
-- Independently establish the readable extent of `p` and provide it in `n`. The raw DER span may start at an unaligned address.
-- Provide a readable aligned length word and a writable 24-byte output aligned to eight bytes. Keep the output disjoint from the input spans, code, return continuation and callee stack.
+- Provide a readable, eight-byte-aligned backing buffer with an independently established accessible extent. The DER cursor is `base + extent.offset` and may have any byte alignment.
+- Ensure that computing the cursor and the complete DER span stays within the backing buffer without address overflow.
+- Provide a readable 16-byte extent and a writable 24-byte output, both eight-byte aligned. Keep the output disjoint from the complete backing buffer, extent, code, return continuation and callee stack.
 
 ### Function does
 
 - Rejects tag byte zero and high-number tags.
 - Requires a definite length in its shortest encoding. A one-octet long-form length must be at least 128. A two-octet long-form length must start with a nonzero octet.
 - Reads at most four DER bytes and checks that the content fits within the accessible extent. Trailing bytes may follow the element.
-- Writes the tag and relative offsets on success. Leaves all output bytes unchanged on rejection.
+- Writes the tag and offsets relative to the DER cursor on success. Leaves all output bytes unchanged on rejection.
+
+### Function never
+
+- Reads DER content bytes or the backing bytes before the DER cursor.
+- Calls another function or makes an OS call.
 
 ### Limits
 
 - The x86-64 return address uses eight stack bytes. ARM64 and RV64GC use zero stack bytes.
-- Retires at most 42 instructions per call.
+- Retires at most 44 instructions per call.
 
 ### ABI
 
@@ -187,9 +200,22 @@ quic_der_next(p, n, tlv) -> status
 - The [Lean reference](../../lean/Reference/QuicDerNext.lean) uses [ETHLIB `headerAt`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean). The adapter adds the QUIC content limit and maps ETHLIB errors into the ABI status.
 - The [formal proof and executable evidence](../formal/quic-der-next.md) record the verified contracts and how to replay them.
 
+### Proofs
+
+- `equal` covers fetched execution, memory and ABI safety, public traces and equality to the reference. [Expected statements](../formal/quic-der-next.md#equal)
+
 ### Test vectors
 
 - [DER header vectors](../../tests/runner/der-next/vectors.c) derive expected results from the pinned reader and the QUIC content limit.
+
+## Type `DerExtent`
+
+Two little-endian u64 fields in a 16-byte input aligned to eight bytes.
+
+| Offset | Field | Type | Meaning |
+|---|---|---|---|
+| 0 | `count` | u64 | Accessible byte count from the DER cursor |
+| 8 | `offset` | u64 | Byte offset from the aligned backing buffer base to the DER cursor |
 
 ## Type `DerTlv`
 
@@ -198,8 +224,8 @@ Three little-endian u64 fields in a 24-byte output aligned to eight bytes.
 | Offset | Field | Type | Meaning |
 |---|---|---|---|
 | 0 | `tag` | u64 | Tag octet extended with zeros |
-| 8 | `start` | u64 | Offset of the first content byte from `p` |
-| 16 | `stop` | u64 | Exclusive end offset of the content from `p` |
+| 8 | `start` | u64 | Offset of the first content byte from the DER cursor |
+| 16 | `stop` | u64 | Exclusive end offset of the content from the DER cursor |
 
 ## Function `quic_der_take`
 
@@ -883,6 +909,10 @@ quic_cert_exts(p, end) -> found
 | `p` | input | the Extensions content |
 | `end` | input | its end |
 
+### Caller must
+
+- Provide `p` and `end` within the readable enclosing buffer established by `quic_cert_check`.
+
 ### Function does
 
 - Returns 1 when the content is a SEQUENCE of Extension elements with one libp2p extension (1.3.6.1.4.1.53594.1.1) and every other critical extension is allowed by [the local extension policy](#function-quic_ext_understood), else 0.
@@ -893,7 +923,7 @@ quic_cert_exts(p, end) -> found
 
 ### Limits
 
-- Stack of its own: 192 bytes on x86-64 (return address included), 192 bytes on ARM64, 208 bytes on RISC-V.
+- Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
 
 ### ABI
 

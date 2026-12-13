@@ -1,98 +1,105 @@
 # DER header verification
 
-`quic_der_next` reads a raw DER byte span and an aligned little-endian u64
-extent. It returns status zero and writes an aligned 24-byte record with
-the tag, content start offset and content stop offset. Both offsets are
-relative to the input pointer. Status two leaves the output unchanged.
-The caller supplies independent borrowed input and output spans and keeps
-the writable record disjoint from the leaf code and caller frame.
-[Function contract](../reference/certificates.md#function-quic_der_next)
+`quic_der_next` reads a DER span backed by an eight-byte-aligned buffer.
+A separate descriptor supplies the readable byte count and the DER cursor
+offset. The caller establishes that the complete backing span is readable,
+the cursor calculation cannot wrap, and the output is disjoint from the
+input buffers and execution regions. The function writes a tag, content
+start and content stop to a 24-byte aligned output on success. Both output
+offsets are relative to the DER cursor. Status two leaves the output
+unchanged. [Function contract](../reference/certificates.md#function-quic_der_next)
 
-The independent reference adapts `EthLib.Serialization.Der.headerAt`
-from ETHLIB `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. The extraction
-preserves zero-tag and high-tag rejection, definite shortest-form lengths
-and truncation checks. The adapter caps content at 65,535 bytes and
-collapses the error variants to status two. The independent theorem
-`Quic.DerNext.reference_correct` proves that this adapter satisfies the
-requirements for every byte array.
-[Reference](../../lean/Reference/QuicDerNext.lean)
-[ETHLIB lock](../../lean/Imports/ethlib.lock.json)
-[Reference theorem](../../lean/Proofs/QuicDerNextReference.lean)
+The reference adapts `EthLib.Serialization.Der.headerAt` from ETHLIB
+`c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. It preserves zero-tag and
+high-tag rejection, definite shortest-form lengths and truncation checks.
+The adapter caps content at 65,535 bytes and maps rejection to status two.
+`Quic.DerNext.reference_correct` proves agreement with the requirements
+for every byte array.
+[Reference](../../lean/Reference/QuicDerNext.lean) ·
+[ETHLIB lock](../../lean/Imports/ethlib.lock.json) ·
+[Bridge proof](../../lean/Proofs/QuicDerNextReference.lean)
 
-| ISA | Profiles | Expected type | Proof status |
+## Equal
+
+| ISA | Profiles | Expected statement | Fetched proof |
 | --- | --- | --- | --- |
-| ARM64 | Linux, Windows, macOS | [ARM64 baseline](../../lean/Expected/QuicDerNextARM64Baseline.lean) | [Fetched equality](../../lean/Proofs/QuicDerNextARM64.lean) |
-| x86-64 | Linux, Windows, macOS | [x86-64 baseline](../../lean/Expected/QuicDerNextX86_64Baseline.lean) | [Fetched equality](../../lean/Proofs/QuicDerNextX86_64.lean) |
-| RV64GC | Linux | [RV64GC baseline](../../lean/Expected/QuicDerNextRISCV64Baseline.lean) | [Fetched equality](../../lean/Proofs/QuicDerNextRISCV64.lean) |
+| ARM64 | Linux, Windows, macOS | [ARM64](../../lean/Expected/QuicDerNextARM64Aligned.lean) | [ARM64](../../lean/Proofs/QuicDerNextARM64Aligned.lean) |
+| x86-64 | Linux, Windows, macOS | [x86-64](../../lean/Expected/QuicDerNextX86_64Aligned.lean) | [x86-64](../../lean/Proofs/QuicDerNextX86_64Aligned.lean) |
+| RV64GC | Linux | [RV64GC](../../lean/Expected/QuicDerNextRISCV64Aligned.lean) | [RV64GC](../../lean/Proofs/QuicDerNextRISCV64Aligned.lean) |
 
-The seven run proofs follow fetched instructions through return and bound
-each run by 42 retired instructions. They account for reads from the length
-and DER spans and confine stores to the output record. ARM64 and RV64GC
-preserve permissions and return through the link register. The x86-64
-proof uses the pinned flat-memory model and accounts for the return word
-and stack advance. The comparison treats certificate bytes, length,
-addresses and the continuation as public.
+The fetched cursor setup composes with the fetched header parser. The
+x86-64 bound is 43 retired instructions and the ARM64 and RV64GC bound is
+44. The x86-64 flat-memory model accounts for the return word and stack
+advance. ARM64 and RV64GC use link-register returns and preserve memory
+permissions and translation controls under their target models. RV64GC
+uses guest-anchored ordinary RAM grants for the descriptor and each mapped
+fetch. The public key contains the peer-certificate bytes in the DER span,
+its bounds, the access addresses and the continuation. The backing prefix
+and previous output bytes are outside the reference and public observation.
 
 ## Linked executable evidence
 
-The exact assembly revision is `8ed16542c32ab98db847cb4ff118ac2851830bbd`.
-Paths are relative to the verification server's evidence root.
+The assembly revision is `df7a7b74faaa1f8ed13a65cab1d87f1ce8f7e8d7`.
+Paths below are relative to the verification server's evidence root.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| `trusted/artifacts-8ed1654/runners.json` | `52a1915d7e52da795a065923ecc74d782915d75f4743bb899a335fd31de042f5` |
-| `integration/quic-der-next-linked-8ed1654.json` | `ebcdccd4882538906161335877e08c2258a97e688ab6b50f9f93c498eaf6acd1` |
-| `quic-der-next-agent/quic-der-next-linked-check-v3.log` | `afa3f7ad0d6a54b2bb07c322a47d9cae2a9aaff644d42466aab7175265210755` |
-| `quic-der-next-agent/quic-der-next-arm-replay-v2.log` | `ef8a5742bc52263b3f6cb4ae6683d589b50c5db37be22ef7435f9c62a662b1dc` |
-| `quic-der-next-agent/quic-der-next-x86-replay-final.log` | `5656993e8548de57437f2379373ec1efdf249935a584d2c5d3cb719d5e9bc564` |
-| `quic-der-next-agent/quic-der-next-rv-replay.log` | `7ac337a3b58ef8d3f4374f4cb7e3fad4e50ca2bff0f472ff1a5829e78ad38e16` |
+| `trusted/artifacts-df7a7b7/runners.json` | `bd4f9bab0c3d1805bf5fc3f3f12a0c62e9435274dac8f184c4cff90d5bf206fb` |
+| `integration/quic-der-next-linked-df7a7b7.json` | `0054fe32bd3c5d7f13530954a4355519b52b6b955aad9d0aeede7f01e7f0e9d6` |
+| `integration/quic-der-next-staging-linked-df7a7b7.json` | `77e291efe99a2b2d35658faff68f084b46bf2486c20c24229aefdbb64488fd9e` |
 | `trusted/der-next-reference-bbc4ced/source.tar` | `225a9adb91cf5c6fb46b8f7ee94bbfa9bef96548741105ddf289967aff7a2a57` |
-| `trusted/der-next-arm64-07324d9/source.tar` | `00080eb048f7a6e5ff071ca331405b75f2501357aa458db6fa40e30d4ab7c1c2` |
-| `trusted/der-next-x86_64-4ad150f/source.tar` | `f07266f1e36d186254b1c2116a3adbb210b306f33e2ed06f78fa68de6c901486` |
-| `trusted/der-next-riscv64-4ad150f/source.tar` | `172f4a271ebc56dba03031268754e1676cb1f7417ada1e59017e14b1c0b00ca0` |
+| `trusted/der-next-aligned-arm64-ba53bbb/source.tar` | `1fc4f80e15875554f1e733728c195f9ff532475f79ca96f56c49cce39ef8d84f` |
+| `trusted/der-next-aligned-x86_64-ba53bbb/source.tar` | `d88945beb65c683b7b935f3b7f4b40c214078bbad2936f3a476506a92361fb97` |
+| `trusted/der-next-aligned-riscv64-987e2a8/source.tar` | `6af35c0c3a841228962b554f651d98fb7e7498bbac6d6c715c1594646614e754` |
+| `quic-der-next-aligned-agent/linked-audit.log` | `868375440e6b1d5e86c4b0a94c80941b59c2e40a9905b6bdf80046849d118188` |
+| `quic-der-next-aligned-agent/arm64-replay.log` | `73b4e09e1d9764f0b8a3baed46cff6aa89ead4f4620e5ab3bfebe809666d2929` |
+| `quic-der-next-aligned-agent/x86_64-replay.log` | `6d0668fb248c5ff08fe710636e24857ff275493b93a37b66ddeec71ce76b7f79` |
+| `quic-der-next-aligned-agent/riscv64-replay.log` | `ecc53d121a4d0eba787d38d8b4aab282c704ffe9933e915e7891de779a89515b` |
+| `integration/focused-images-df7a7b7/quic_der_next.log` | `d91249adfc15771ff56cc52456c0fc707633b5cf53de445974cf9c6b9d85a4de` |
 
 | Runner | Linked entry | Leaf bytes |
 | --- | --- | ---: |
-| linux-arm64 | `0x24a5d0` | 160 |
-| linux-riscv64 | `0x50490` | 160 |
-| linux-x86_64 | `0x23a190` | 165 |
-| macos-arm64 | `0x10000afc0` | 160 |
-| macos-x86_64 | `0x10000b550` | 165 |
-| windows-arm64 | `0x140014270` | 160 |
-| windows-x86_64 | `0x140015a20` | 165 |
+| linux-arm64 | `0x24a0e0` | 168 |
+| linux-riscv64 | `0x4fdb0` | 168 |
+| linux-x86_64 | `0x239bd0` | 169 |
+| macos-arm64 | `0x10000af90` | 168 |
+| macos-x86_64 | `0x10000b550` | 169 |
+| windows-arm64 | `0x140014240` | 168 |
+| windows-x86_64 | `0x140015a20` | 169 |
 
-Each runner has one direct call from `quic_der_take`, two from
-`quic_cert_exts` and four from `quic_cert_check`. The leaf has no
-callees. The linked check verifies the argument setup, direct targets,
-continuation bytes, branch sites, image, and executable mapping. The
-x86-64 inline label strings following `quic_retry_tag` contain three
-byte sequences that linear disassembly renders as incoming branches.
-The receipt identifies those exact bytes.
+Each image contains two direct calls from `quic_cert_exts` and four
+from `quic_cert_check`. The certificate verifier supplies an aligned
+byte-list part. The TLS Certificate parser supplies seven preceding bytes
+inside the message extent. Each legacy caller forms an aligned window
+through its checked end and stores the cursor's byte displacement in the
+descriptor. Nested DER end positions remain within that window. The leaf
+reads only the descriptor and the guarded DER header bytes, with the
+platform return word read on x86-64.
+
+The leaf has no callees. The linked check verifies the call argument
+setup, direct targets, continuation bytes, branches and executable image
+mapping. It identifies the inline QUIC label bytes that x86-64 linear
+disassembly interprets as three incoming branches. The last RV64GC fetch
+is the four-byte return and fits entirely inside the leaf image. The
+pinned manifest identifies the LLVM disassembler used by the check. The
+execution contracts assume the loader maps that image and its caller
+continuations at the registered slide.
 [Linked executable checker](../../tests/verification/check_der_next_linked.py)
 
 ## Replay and vectors
 
-The scoped replay rebuilds each expected closure from its sealed archive,
-checks its hashes after the candidate build, compares the exact expected
-theorem statements and axiom closures, rechecks the proof with a fresh
-kernel, and compares the seven proof images to the linked bytes. The seven
-statements and the reference have only `propext`, `Quot.sound` and
-`Classical.choice` in their axiom closures.
-[Scoped replay](../../tests/verification/replay_der_next_scoped.sh)
+The scoped replay rebuilds the sealed candidate-free source closures
+using Lean 4.29.1 and the pinned ISA models. It compares the exact
+statement and axioms, runs a fresh kernel replay, and compares the proof
+image to the linked bytes for each profile. It also compares the ETHLIB
+`headerAt` extraction to the read-only snapshot and checks the reference
+vectors. The statement audit permits `propext`, `Quot.sound` and
+`Classical.choice`. [Scoped replay](../../tests/verification/replay_der_next_scoped.sh)
 
-The C fixture passed 65,696 calls per profile on Linux ARM64, Linux
-x86-64, Linux RV64GC and macOS ARM64. It covers all 65,536 initial byte
-pairs and 20 boundary inputs at eight alignments. The matching Lean
-fixture checks the same inputs against the reference. The SHA-256 of the
-C fixture is `10c0de6f5703a1a4b4ab8ad2b2f54567d0eae9659e393b6362d8dbe09f2a2842`.
-[C fixture](../../tests/runner/der-next/vectors.c)
+The C fixture checks 65,536 initial byte pairs and 20 boundary inputs at
+24 cursor offsets. All seven isolated linked bodies passed 66,016 calls.
+The matching Lean fixture checks the DER span against the frozen reference. The C fixture
+SHA-256 is
+`b9f93ac94629021929757bb1398062f232546fd76da6d18fbe76bf5c574f2844`.
+[C fixture](../../tests/runner/der-next/vectors.c) ·
 [Lean fixture](../../tests/runner/lean/QuicDerNextVectors.lean)
-
-Runtime logs are under `quic-der-next-agent/focused-counted-8ed1654/`.
-
-| Log | SHA-256 |
-| --- | --- |
-| `linux-arm64.log` | `ef5173da8157972ac131b8445cc9cee046c10df842b146f1f42089b3c1822066` |
-| `linux-x86_64.log` | `de0994410fca29b1f0bc3c3fc52bb7a067f476cb3e7d1041161a03e2db3899a5` |
-| `linux-riscv64.log` | `54be0841d4818dfa131b1d60cdc80f50e6ea53f3c4be03f5cd5a16caaa145946` |
-| `macos-arm64.log` | `1eb7c70386047e882a3cd14e41d9cdfb1627520ba215b0acc8c0ac74d4d58e58` |
