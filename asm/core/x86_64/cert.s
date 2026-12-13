@@ -421,61 +421,84 @@ LOCAL_FUNCTION quic_der_int_get
     ret
 END_FUNCTION quic_der_int_get
 
-/*
- * quic_der_sig_get(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
- * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0. The complete SEQUENCE is at most 72 bytes.
- */
+/* input, bounds (count, found capacity, signature capacity), found, signature */
 LOCAL_FUNCTION quic_der_sig_get
-    ENTER   112
-    mov     %rdi, %rbx
-    cmp     $8, %rdx
+    sub     $72, %rsp
+    UNWIND_ALLOC 72
+    UNWIND_END_PROLOGUE
+    cmpq    $8, 8(%rsi)
+    jb      7f
+    cmpq    $64, 16(%rsi)
+    jb      7f
+    mov     %rdi, 40(%rsp)
+    mov     %rdx, 48(%rsp)
+    mov     %rcx, 56(%rsp)
+    mov     (%rsi), %r8
+    cmp     $8, %r8
     jb      8f
-    cmp     $72, %rdx
+    cmp     $72, %r8
     ja      8f
-    cmpb    $0x30, (%rsi)
+    cmpb    $0x30, (%rdi)
     jne     8f
-    movzbl  1(%rsi), %eax
-    lea     -2(%rdx), %rcx
-    cmp     %rcx, %rax
+    movzbl  1(%rdi), %eax
+    lea     -2(%r8), %r9
+    cmp     %r9, %rax
     jne     8f
-    mov     %rdx, 32(%rsp)
-    movq    $2, 40(%rsp)
-    movq    $8, 48(%rsp)
-    movq    $32, 56(%rsp)
-    /* Stage the legacy input, whose original base can be unaligned. */
-    xor     %eax, %eax
-1:  movzbl  (%rsi,%rax), %ecx
-    movb    %cl, 72(%rsp,%rax)
-    inc     %rax
-    cmp     %rdx, %rax
-    jb      1b
-    lea     72(%rsp), %rdi
-    lea     32(%rsp), %rsi
-    lea     64(%rsp), %rdx
-    mov     %rbx, %rcx
+    mov     %r8, (%rsp)
+    movq    $2, 8(%rsp)
+    movq    $8, 16(%rsp)
+    movq    $32, 24(%rsp)
+    mov     %rsp, %rsi
+    lea     32(%rsp), %rdx
     call    quic_der_int_get
-    test    %rax, %rax
-    jnz     8f
-    mov     64(%rsp), %rax
+    mov     32(%rsp), %rax
     test    %rax, %rax
     jz      8f
-    mov     %rax, 40(%rsp)
-    lea     72(%rsp), %rdi
-    lea     32(%rsp), %rsi
-    lea     64(%rsp), %rdx
-    lea     32(%rbx), %rcx
+    mov     %rax, 8(%rsp)
+    mov     40(%rsp), %rdi
+    mov     %rsp, %rsi
+    lea     32(%rsp), %rdx
+    mov     56(%rsp), %rcx
+    add     $32, %rcx
     call    quic_der_int_get
-    test    %rax, %rax
-    jnz     8f
-    mov     64(%rsp), %rax
-    cmp     32(%rsp), %rax
+    mov     32(%rsp), %rax
+    cmp     (%rsp), %rax
     jne     8f
     mov     $1, %eax
     jmp     9f
+7:  mov     $1, %eax
+    jmp     6f
 8:  xor     %eax, %eax
-9:  LEAVE   112
+9:  mov     48(%rsp), %rdx
+    mov     %rax, (%rdx)
+    xor     %eax, %eax
+6:  UNWIND_BEGIN_EPILOGUE
+    add     $72, %rsp
+    UNWIND_FREE 72
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_der_sig_get
+
+/* Stage a possibly unaligned wire slice for the aligned DER reader. */
+.set DER_SIG_WIRE_LOCALS, 96
+.macro DER_SIG_GET_WIRE reject, offset
+    cmp     $(8), %rsi
+    jb      \reject
+    cmp     $(72), %rsi
+    ja      \reject
+    mov     %rsi, \offset(%rsp)
+    movq    $(8), (\offset + 8)(%rsp)
+    movq    $(64), (\offset + 16)(%rsp)
+    xor     %r8d, %r8d
+1:  movzbl  (%rdi,%r8), %r9d
+    movb    %r9b, (\offset + 24)(%rsp,%r8)
+    inc     %r8
+    cmp     %rsi, %r8
+    jb      1b
+    lea     (\offset + 24)(%rsp), %rdi
+    lea     \offset(%rsp), %rsi
+    call    quic_der_sig_get
+.endm
 
 /* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */
 LOCAL_FUNCTION quic_der_int_put
@@ -944,7 +967,7 @@ END_FUNCTION quic_pb_key
  * Ed25519 over tbsCertificate. r12 the work area, r13 the context; rbx the length.
  */
 LOCAL_FUNCTION quic_cert_selfsig
-    ENTER   COPY_LOCALS
+    ENTER   (COPY_LOCALS + DER_SIG_WIRE_LOCALS)
     mov     X_TBS(%r13), %rsi
     mov     X_TBS_END(%r13), %rbx
     sub     %rsi, %rbx
@@ -970,12 +993,15 @@ LOCAL_FUNCTION quic_cert_selfsig
     lea     CW_VALID(%r12), %rcx
     CALL_GLOBAL crypto_ed25519_verify
     jmp     2f
-1:  lea     CW_SIG(%r12), %rdi
-    mov     X_SIG(%r13), %rsi
-    mov     X_SIG_LEN(%r13), %rdx
-    call    quic_der_sig_get
+1:  mov     X_SIG(%r13), %rdi
+    mov     X_SIG_LEN(%r13), %rsi
+    lea     CW_VALID(%r12), %rdx
+    lea     CW_SIG(%r12), %rcx
+    DER_SIG_GET_WIRE 8f, (32 + COPY_LOCALS)
     test    %rax, %rax
-    jz      8f
+    jnz     8f
+    cmpq    $0, CW_VALID(%r12)
+    je      8f
     lea     CW_TBS(%r12), %rdi
     lea     CW_HASH(%r12), %rsi
     CALL_GLOBAL crypto_sha256
@@ -993,7 +1019,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     mov     CW_VALID(%r12), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   (COPY_LOCALS + DER_SIG_WIRE_LOCALS)
 END_FUNCTION quic_cert_selfsig
 
 /*
@@ -1005,7 +1031,7 @@ END_FUNCTION quic_cert_selfsig
  * r13 the context. rbx the SignedKey end, rbp the message length, X23 the SPKI length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   (COPY_LOCALS + 64)
+    ENTER   ((COPY_LOCALS + 64) + DER_SIG_WIRE_LOCALS)
     mov     X_EXT(%r13), %rdi
     mov     X_EXT_END(%r13), %rsi
     lea     X_TLV(%r13), %rdx
@@ -1084,12 +1110,15 @@ LOCAL_FUNCTION quic_host_verify
     lea     CW_VALID(%r12), %rcx
     CALL_GLOBAL crypto_ed25519_verify
     jmp     5f
-1:  lea     CW_SIG(%r12), %rdi              /* ECDSA: the DER signature */
-    mov     X_HSIG(%r13), %rsi
-    mov     X_HSIG_LEN(%r13), %rdx
-    call    quic_der_sig_get
+1:  mov     X_HSIG(%r13), %rdi
+    mov     X_HSIG_LEN(%r13), %rsi
+    lea     CW_VALID(%r12), %rdx
+    lea     CW_SIG(%r12), %rcx
+    DER_SIG_GET_WIRE 8f, (32 + (COPY_LOCALS + 64))
     test    %rax, %rax
-    jz      8f
+    jnz     8f
+    cmpq    $0, CW_VALID(%r12)
+    je      8f
     lea     CW_MSG(%r12), %rdi
     lea     CW_HASH(%r12), %rsi
     CALL_GLOBAL crypto_sha256
@@ -1159,7 +1188,7 @@ LOCAL_FUNCTION quic_host_verify
     mov     CW_VALID(%r12), %rax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   (COPY_LOCALS + 64)
+9:  LEAVE   ((COPY_LOCALS + 64) + DER_SIG_WIRE_LOCALS)
 END_FUNCTION quic_host_verify
 
 /*

@@ -398,61 +398,91 @@ LOCAL_FUNCTION quic_der_int_get
     ret
 END_FUNCTION quic_der_int_get
 
-/*
- * quic_der_sig_get(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
- * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0. The complete SEQUENCE is at most 72 bytes.
- */
+/* input, bounds (count, found capacity, signature capacity), found, signature */
 LOCAL_FUNCTION quic_der_sig_get
-    ENTER   112
-    mov     x19, x0
-    cmp     x2, #8
+    stp     x29, x30, [sp, #-80]!
+    UNWIND_SAVE_FPLR_X 80
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x1, #8]
+    cmp     x9, #8
+    b.lo    7f
+    ldr     x9, [x1, #16]
+    cmp     x9, #64
+    b.lo    7f
+    stp     x0, x2, [sp, #56]
+    str     x3, [sp, #72]
+    ldr     x9, [x1]
+    cmp     x9, #8
     b.lo    8f
-    cmp     x2, #72
+    cmp     x9, #72
     b.hi    8f
-    ldrb    w9, [x1]
-    cmp     w9, #0x30
+    ldrb    w10, [x0]
+    cmp     w10, #0x30
     b.ne    8f
-    ldrb    w10, [x1, #1]
-    sub     x11, x2, #2
+    ldrb    w10, [x0, #1]
+    sub     x11, x9, #2
     cmp     x10, x11
     b.ne    8f
-    mov     x9, #2
-    stp     x2, x9, [sp, #96]
+    mov     x10, #2
+    stp     x9, x10, [sp, #16]
     mov     x9, #8
     mov     x10, #32
-    stp     x9, x10, [sp, #112]
-    /* Stage the legacy input, whose original base can be unaligned. */
-    add     x0, sp, #136
-    mov     x9, #0
-1:  ldrb    w10, [x1, x9]
-    strb    w10, [x0, x9]
-    add     x9, x9, #1
-    cmp     x9, x2
-    b.lo    1b
-    add     x1, sp, #96
-    add     x2, sp, #128
-    mov     x3, x19
+    stp     x9, x10, [sp, #32]
+    add     x1, sp, #16
+    add     x2, sp, #48
     bl      quic_der_int_get
-    cbnz    x0, 8f
-    ldr     x9, [sp, #128]
+    ldr     x9, [sp, #48]
     cbz     x9, 8f
-    str     x9, [sp, #104]
-    add     x0, sp, #136
-    add     x1, sp, #96
-    add     x2, sp, #128
-    add     x3, x19, #32
+    str     x9, [sp, #24]
+    ldr     x0, [sp, #56]
+    add     x1, sp, #16
+    add     x2, sp, #48
+    ldr     x3, [sp, #72]
+    add     x3, x3, #32
     bl      quic_der_int_get
-    cbnz    x0, 8f
-    ldr     x9, [sp, #128]
-    ldr     x10, [sp, #96]
+    ldr     x9, [sp, #48]
+    ldr     x10, [sp, #16]
     cmp     x9, x10
     b.ne    8f
-    mov     x0, #1
+    mov     x9, #1
     b       9f
-8:  mov     x0, #0
-9:  LEAVE   112
+7:  mov     x0, #1
+    b       6f
+8:  mov     x9, #0
+9:  ldr     x2, [sp, #64]
+    str     x9, [x2]
+    mov     x0, #0
+6:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #80
+    UNWIND_RESTORE_FPLR_X 80
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_der_sig_get
+
+/* Stage a possibly unaligned wire slice for the aligned DER reader. */
+.set DER_SIG_WIRE_LOCALS, 96
+.macro DER_SIG_GET_WIRE reject, offset
+    cmp     x1, #8
+    b.lo    \reject
+    cmp     x1, #72
+    b.hi    \reject
+    mov     x9, #8
+    mov     x10, #64
+    stp     x1, x9, [sp, #\offset]
+    str     x10, [sp, #(\offset + 16)]
+    add     x9, sp, #(\offset + 24)
+    mov     x10, #0
+1:  ldrb    w11, [x0, x10]
+    strb    w11, [x9, x10]
+    add     x10, x10, #1
+    cmp     x10, x1
+    b.lo    1b
+    mov     x0, x9
+    add     x1, sp, #\offset
+    bl      quic_der_sig_get
+.endm
 
 /* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */
 LOCAL_FUNCTION quic_der_int_put
@@ -905,7 +935,7 @@ END_FUNCTION quic_pb_key
  * Ed25519 over tbsCertificate. x23 the work area, x24 the context.
  */
 LOCAL_FUNCTION quic_cert_selfsig
-    ENTER   COPY_LOCALS
+    ENTER   (COPY_LOCALS + DER_SIG_WIRE_LOCALS)
     ldr     x1, [x24, #X_TBS]
     ldr     x2, [x24, #X_TBS_END]
     sub     x19, x2, x1
@@ -934,11 +964,14 @@ LOCAL_FUNCTION quic_cert_selfsig
     add     x3, x23, #CW_VALID
     CALL_GLOBAL crypto_ed25519_verify
     b       2f
-1:  add     x0, x23, #CW_SIG
-    ldr     x1, [x24, #X_SIG]
-    ldr     x2, [x24, #X_SIG_LEN]
-    bl      quic_der_sig_get
-    cbz     x0, 8f
+1:  ldr     x0, [x24, #X_SIG]
+    ldr     x1, [x24, #X_SIG_LEN]
+    add     x2, x23, #CW_VALID
+    add     x3, x23, #CW_SIG
+    DER_SIG_GET_WIRE 8f, (96 + COPY_LOCALS)
+    cbnz    x0, 8f
+    ldr     x9, [x23, #CW_VALID]
+    cbz     x9, 8f
     add     x0, x23, #CW_TBS
     add     x1, x23, #CW_HASH
     CALL_GLOBAL crypto_sha256
@@ -955,7 +988,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     ldr     x0, [x23, #CW_VALID]
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   (COPY_LOCALS + DER_SIG_WIRE_LOCALS)
 END_FUNCTION quic_cert_selfsig
 
 /*
@@ -967,7 +1000,7 @@ END_FUNCTION quic_cert_selfsig
  * x24 the context. x19 the SignedKey end, x20 the message length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   (COPY_LOCALS + 64)
+    ENTER   ((COPY_LOCALS + 64) + DER_SIG_WIRE_LOCALS)
     ldr     x0, [x24, #X_EXT]
     ldr     x1, [x24, #X_EXT_END]
     add     x2, x24, #X_TLV
@@ -1048,11 +1081,14 @@ LOCAL_FUNCTION quic_host_verify
     add     x3, x23, #CW_VALID
     CALL_GLOBAL crypto_ed25519_verify
     b       5f
-1:  add     x0, x23, #CW_SIG                /* ECDSA: the DER signature */
-    ldr     x1, [x24, #X_HSIG]
-    ldr     x2, [x24, #X_HSIG_LEN]
-    bl      quic_der_sig_get
-    cbz     x0, 8f
+1:  ldr     x0, [x24, #X_HSIG]
+    ldr     x1, [x24, #X_HSIG_LEN]
+    add     x2, x23, #CW_VALID
+    add     x3, x23, #CW_SIG
+    DER_SIG_GET_WIRE 8f, (96 + (COPY_LOCALS + 64))
+    cbnz    x0, 8f
+    ldr     x9, [x23, #CW_VALID]
+    cbz     x9, 8f
     add     x0, x23, #CW_MSG
     add     x1, x23, #CW_HASH
     CALL_GLOBAL crypto_sha256
@@ -1123,7 +1159,7 @@ LOCAL_FUNCTION quic_host_verify
     ldr     x0, [x23, #CW_VALID]
     b       9f
 8:  mov     x0, #0
-9:  LEAVE   (COPY_LOCALS + 64)
+9:  LEAVE   ((COPY_LOCALS + 64) + DER_SIG_WIRE_LOCALS)
 END_FUNCTION quic_host_verify
 
 /*

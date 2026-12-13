@@ -421,62 +421,98 @@ LOCAL_FUNCTION quic_der_int_get
     .option pop
 END_FUNCTION quic_der_int_get
 
-/*
- * quic_der_sig_get(sig, p, n) -> 1 when the n bytes at p are a DER SEQUENCE of
- * two positive INTEGERs r and s, written as 64 bytes big endian at sig;
- * else 0. The complete SEQUENCE is at most 72 bytes.
- */
+/* input, bounds (count, found capacity, signature capacity), found, signature */
 LOCAL_FUNCTION quic_der_sig_get
-    ENTER   112
-    mv      s1, a0
-    li      t0, 8
-    bltu    a2, t0, 8f
-    li      t0, 72
-    bltu    t0, a2, 8f
-    lbu     t1, 0(a1)
-    li      t0, 0x30
-    bne     t1, t0, 8f
-    lbu     t2, 1(a1)
-    addi    t3, a2, -2
-    bne     t2, t3, 8f
-    sd      a2, FL(sp)
+    .option push
+    .option norvc
+    addi    sp, sp, -80
+    UNWIND_ALLOC 80
+    sd      ra, 64(sp)
+    UNWIND_SAVE ra, 64
+    UNWIND_END_PROLOGUE
+    ld      t0, 8(a1)
+    li      t1, 8
+    bltu    t0, t1, 7f
+    ld      t0, 16(a1)
+    li      t1, 64
+    bltu    t0, t1, 7f
+    sd      a0, 40(sp)
+    sd      a2, 48(sp)
+    sd      a3, 56(sp)
+    ld      t0, 0(a1)
+    li      t1, 8
+    bltu    t0, t1, 8f
+    li      t1, 72
+    bltu    t1, t0, 8f
+    lbu     t1, 0(a0)
+    li      t2, 0x30
+    bne     t1, t2, 8f
+    lbu     t1, 1(a0)
+    addi    t2, t0, -2
+    bne     t1, t2, 8f
+    sd      t0, 0(sp)
     li      t0, 2
-    sd      t0, (FL + 8)(sp)
+    sd      t0, 8(sp)
     li      t0, 8
-    sd      t0, (FL + 16)(sp)
+    sd      t0, 16(sp)
     li      t0, 32
-    sd      t0, (FL + 24)(sp)
-    /* Stage the legacy input, whose original base can be unaligned. */
-    addi    a0, sp, (FL + 40)
-    mv      t0, a0
-    add     t1, a1, a2
-1:  lbu     t2, 0(a1)
-    sb      t2, 0(t0)
-    addi    a1, a1, 1
-    addi    t0, t0, 1
-    bltu    a1, t1, 1b
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 32)
-    mv      a3, s1
+    sd      t0, 24(sp)
+    mv      a1, sp
+    addi    a2, sp, 32
     call    quic_der_int_get
-    bnez    a0, 8f
-    ld      t0, (FL + 32)(sp)
+    ld      t0, 32(sp)
     beqz    t0, 8f
-    sd      t0, (FL + 8)(sp)
-    addi    a0, sp, (FL + 40)
-    addi    a1, sp, FL
-    addi    a2, sp, (FL + 32)
-    addi    a3, s1, 32
+    sd      t0, 8(sp)
+    ld      a0, 40(sp)
+    mv      a1, sp
+    addi    a2, sp, 32
+    ld      a3, 56(sp)
+    addi    a3, a3, 32
     call    quic_der_int_get
-    bnez    a0, 8f
-    ld      t0, (FL + 32)(sp)
-    ld      t1, FL(sp)
+    ld      t0, 32(sp)
+    ld      t1, 0(sp)
     bne     t0, t1, 8f
-    li      a0, 1
+    li      t0, 1
     j       9f
-8:  li      a0, 0
-9:  LEAVE   112
+7:  li      a0, 1
+    j       6f
+8:  li      t0, 0
+9:  ld      a2, 48(sp)
+    sd      t0, 0(a2)
+    li      a0, 0
+6:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 64(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 80
+    UNWIND_FREE 80
+    UNWIND_END_EPILOGUE
+    ret
+    .option pop
 END_FUNCTION quic_der_sig_get
+
+/* Stage a possibly unaligned wire slice for the aligned DER reader. */
+.set DER_SIG_WIRE_LOCALS, 96
+.macro DER_SIG_GET_WIRE reject, offset
+    li      t0, 8
+    bltu    a1, t0, \reject
+    li      t1, 72
+    bltu    t1, a1, \reject
+    sd      a1, \offset(sp)
+    sd      t0, (\offset + 8)(sp)
+    li      t0, 64
+    sd      t0, (\offset + 16)(sp)
+    addi    t0, sp, (\offset + 24)
+    addi    t1, a0, 0
+    add     t2, a0, a1
+1:  lbu     t3, 0(t1)
+    sb      t3, 0(t0)
+    addi    t1, t1, 1
+    addi    t0, t0, 1
+    bltu    t1, t2, 1b
+    addi    a0, sp, (\offset + 24)
+    addi    a1, sp, \offset
+    call    quic_der_sig_get
+.endm
 
 /* quic_der_int_put(src, dst, written) -> status. The three extents are 32, 35 and 8 bytes. */
 LOCAL_FUNCTION quic_der_int_put
@@ -923,7 +959,7 @@ END_FUNCTION quic_pb_key
  * Ed25519 over tbsCertificate. s5 the work area, s6 the context.
  */
 LOCAL_FUNCTION quic_cert_selfsig
-    ENTER   COPY_LOCALS
+    ENTER   (COPY_LOCALS + DER_SIG_WIRE_LOCALS)
     ld      a1, X_TBS(s6)
     ld      a2, X_TBS_END(s6)
     sub     s1, a2, a1
@@ -956,12 +992,18 @@ LOCAL_FUNCTION quic_cert_selfsig
     add     a3, s5, t2
     CALL_GLOBAL crypto_ed25519_verify
     j       2f
-1:  li      t2, CW_SIG
-    add     a0, s5, t2
-    ld      a1, X_SIG(s6)
-    ld      a2, X_SIG_LEN(s6)
-    call    quic_der_sig_get
-    beqz    a0, 8f
+1:  ld      a0, X_SIG(s6)
+    ld      a1, X_SIG_LEN(s6)
+    li      t2, CW_VALID
+    add     a2, s5, t2
+    li      t2, CW_SIG
+    add     a3, s5, t2
+    DER_SIG_GET_WIRE 8f, (FL + COPY_LOCALS)
+    bnez    a0, 8f
+    li      t2, CW_VALID
+    add     t2, s5, t2
+    ld      t2, 0(t2)
+    beqz    t2, 8f
     mv      a0, s5
     li      t2, CW_HASH
     add     a1, s5, t2
@@ -986,7 +1028,7 @@ LOCAL_FUNCTION quic_cert_selfsig
     ld      a0, 0(t2)
     j       9f
 8:  li      a0, 0
-9:  LEAVE   COPY_LOCALS
+9:  LEAVE   (COPY_LOCALS + DER_SIG_WIRE_LOCALS)
 END_FUNCTION quic_cert_selfsig
 
 /*
@@ -998,7 +1040,7 @@ END_FUNCTION quic_cert_selfsig
  * s6 the context. s1 the SignedKey end, s2 the message length, s3 the SPKI length.
  */
 LOCAL_FUNCTION quic_host_verify
-    ENTER   (COPY_LOCALS + 64)
+    ENTER   ((COPY_LOCALS + 64) + DER_SIG_WIRE_LOCALS)
     ld      a0, X_EXT(s6)
     ld      a1, X_EXT_END(s6)
     addi    a2, s6, X_TLV
@@ -1086,12 +1128,18 @@ LOCAL_FUNCTION quic_host_verify
     add     a3, s5, t2
     CALL_GLOBAL crypto_ed25519_verify
     j       5f
-1:  li      t2, CW_SIG                      # ECDSA: the DER signature
-    add     a0, s5, t2
-    ld      a1, X_HSIG(s6)
-    ld      a2, X_HSIG_LEN(s6)
-    call    quic_der_sig_get
-    beqz    a0, 8f
+1:  ld      a0, X_HSIG(s6)
+    ld      a1, X_HSIG_LEN(s6)
+    li      t2, CW_VALID
+    add     a2, s5, t2
+    li      t2, CW_SIG
+    add     a3, s5, t2
+    DER_SIG_GET_WIRE 8f, (FL + (COPY_LOCALS + 64))
+    bnez    a0, 8f
+    li      t2, CW_VALID
+    add     t2, s5, t2
+    ld      t2, 0(t2)
+    beqz    t2, 8f
     li      t2, CW_MSG
     add     a0, s5, t2
     li      t2, CW_HASH
@@ -1176,7 +1224,7 @@ LOCAL_FUNCTION quic_host_verify
     ld      a0, 0(t2)
     j       9f
 8:  li      a0, 0
-9:  LEAVE   (COPY_LOCALS + 64)
+9:  LEAVE   ((COPY_LOCALS + 64) + DER_SIG_WIRE_LOCALS)
 END_FUNCTION quic_host_verify
 
 /*

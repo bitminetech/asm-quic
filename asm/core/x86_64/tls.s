@@ -1723,7 +1723,7 @@ END_FUNCTION quic_peer_id_ok
 .set PV_VALID, 328
 .set PV_FRAME, 336
 LOCAL_FUNCTION quic_on_cv
-    ENTER   COPY_LOCALS, (PV_FRAME + 48)
+    ENTER   (COPY_LOCALS + DER_SIG_WIRE_LOCALS), (PV_FRAME + 48)
     mov     %rdi, %r12
     mov     %rsi, %r13
     mov     %rdx, X23(%rsp)
@@ -1767,12 +1767,15 @@ LOCAL_FUNCTION quic_on_cv
     jmp     2f
 1:  cmpq    $0x0403, X24(%rsp)
     jne     81f
-    lea     (32 + PV_SIG)(%rsp), %rdi
-    mov     %r12, %rsi
-    mov     X25(%rsp), %rdx
-    call    quic_der_sig_get
+    mov     %r12, %rdi
+    mov     X25(%rsp), %rsi
+    lea     (32 + PV_VALID)(%rsp), %rdx
+    lea     (32 + PV_SIG)(%rsp), %rcx
+    DER_SIG_GET_WIRE 82f, (32 + (PV_FRAME + 48) + COPY_LOCALS)
     test    %rax, %rax
-    jz      82f
+    jnz     82f
+    cmpq    $0, (32 + PV_VALID)(%rsp)
+    je      82f
     lea     (32 + PV_MSG)(%rsp), %rdi
     lea     (32 + PV_HASH)(%rsp), %rsi
     CALL_GLOBAL crypto_sha256
@@ -1792,7 +1795,7 @@ LOCAL_FUNCTION quic_on_cv
 81: mov     $(TLS_ERR + ALERT_ILLEGAL), %eax
     jmp     9f
 82: mov     $(TLS_ERR + ALERT_DECRYPT), %eax
-9:  LEAVE   COPY_LOCALS, (PV_FRAME + 48)
+9:  LEAVE   (COPY_LOCALS + DER_SIG_WIRE_LOCALS), (PV_FRAME + 48)
 END_FUNCTION quic_on_cv
 
 /*
