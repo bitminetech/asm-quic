@@ -489,6 +489,14 @@ quic_der_int_get(input, bounds, next, magnitude) -> status
 - [Canonical prefix requirements](../../lean/Requirements/QuicDerIntGet.lean) use [ETHLIB DER](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean), pinned at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 - Encoding follows ITU-T X.690 (02/2021) sections 8.1.3 and 8.3, as pinned by the [DER INTEGER writer](#function-quic_der_int_put).
 
+### Formal verification
+
+Fetched execution is proved against the pinned DER semantics for the linked x86-64 and ARM64 bodies on Linux, macOS and Windows, and the linked RV64 body on Linux. The `Baseline.Equal` theorems cover publication, output independence, ABI preservation, readable and writable footprints, and public traces within 256 retirements. [x86-64 proof](../../lean/Proofs/QuicDerIntGetX86_64.lean) · [ARM64 proof](../../lean/Proofs/QuicDerIntGetARM64.lean) · [RV64 proof](../../lean/Proofs/QuicDerIntGetRISCV64.lean)
+
+The replay rebuilds the independently sealed expected modules and the full pinned ETHLIB DER and ByteOrder sources before loading candidate proofs. It checks the exact theorem statements and axiom dependencies, then replays the kernel with `leanchecker --fresh`. The linked-image audit checks each exact function image, the two incoming calls from `quic_der_sig_get`, and the absence of nested calls. The RV64 replay also checks Sail decoding for all 61 linked instructions. [Replay](../../tests/verification/replay_der_int_get_scoped.sh) · [Linked-image audit](../../tests/verification/check_der_int_get_linked.py)
+
+The Lean vectors exercise 65,280 positive ETHLIB encodings, including truncation and independent output shortages. The isolated ELF harness exercised each of the seven exact linked bodies with 286,770 cases. [Lean vectors](../../tests/runner/lean/QuicDerIntGetVectors.lean) · [Runtime fixture](../../tests/runner/der_int_get_image_vectors.c)
+
 ## Function `quic_der_sig_get`
 
 Reads a DER ECDSA signature.

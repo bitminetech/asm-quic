@@ -8,6 +8,9 @@ evidence=$(cd -- "${2:?missing evidence root}" && pwd)
 lean_bin=$(cd -- "${3:?missing Lean bin directory}" && pwd)
 trusted="$evidence/trusted"
 
+platform_models=()
+platform_proofs=()
+
 case "$isa" in
   arm64)
     suffix=ARM64
@@ -27,6 +30,18 @@ case "$isa" in
     proof_os=(linux windows macos)
     candidate=(X86_64Fetch X86_64Steps X86_64Memory X86_64Prefix X86_64Blocks X86_64Body
       X86_64Setup X86_64Return X86_64Trace X86_64Witness X86_64)
+    ;;
+  riscv64)
+    suffix=RISCV64
+    archive=der-int-get-expected-2844573
+    digest=eed24937290395ee48fa18c8c65dbc480b111d3844b25fa2f342d4c12a205e16
+    isa_oleans="$trusted/put24-riscv64-4d891dd/oleans"
+    isa_modules=(LeanRV64D Sail Sail.olean)
+    platform_models=(Models/RISCV64LinuxRAM Models/RISCV64StableRAM Models/RISCV64WordRAM)
+    platform_proofs=(Proofs/RISCV64LinuxRAM Proofs/RISCV64StableRAM Proofs/RISCV64WordRAM)
+    proof_os=(linux)
+    candidate=(RISCV64Decode RISCV64Scalar RISCV64Access RISCV64Core RISCV64Values
+      RISCV64Memory RISCV64Setup RISCV64Loops RISCV64Trace RISCV64Prefix RISCV64Return RISCV64Witness RISCV64Output RISCV64)
     ;;
   *) printf 'Unsupported ISA %s\n' "$isa" >&2; exit 2 ;;
 esac
@@ -64,10 +79,12 @@ done
 for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicDerIntPut Reference/QuicDerIntGet Requirements/QuicDerIntGet Expected/QuicDerIntGetBaseline; do
   build "$module"
 done
+for module in "${platform_models[@]}"; do build "$module"; done
 build "Models/QuicDerIntGet$suffix"
 build "Expected/QuicDerIntGet${suffix}Baseline"
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
 
+for module in "${platform_proofs[@]}"; do build_candidate "$module"; done
 build_candidate Proofs/QuicDerIntPutReference
 for module in Reference Baseline Control "${candidate[@]}"; do
   build_candidate "Proofs/QuicDerIntGet$module"
@@ -80,6 +97,14 @@ for os in "${proof_os[@]}"; do
   lean --run CheckScoped.lean "Proofs.QuicDerIntGet$suffix" "Expected.QuicDerIntGet${suffix}Baseline" \
     "Quic.DerIntGet.$suffix.${os}_equal" "Quic.DerIntGet.$suffix.${os^}Expected" | sed -n '/^PASS/p'
 done
+if [[ $isa == riscv64 ]]; then
+  decode=(image_partition decode_image fetch_extent fetch_decode)
+  expected=(ImagePartitionExpected DecodeExpected FetchExtentExpected FetchDecodeExpected)
+  for i in "${!decode[@]}"; do
+    lean --run CheckScoped.lean Proofs.QuicDerIntGetRISCV64Decode Models.QuicDerIntGetRISCV64 \
+      "Quic.DerIntGet.RISCV64.${decode[$i]}" "Quic.DerIntGet.RISCV64.${expected[$i]}" | sed -n '/^PASS/p'
+  done
+fi
 timeout 600 leanchecker --fresh "Proofs.QuicDerIntGet$suffix"
 printf 'PASS kernel replay %s\n' "$isa"
 
