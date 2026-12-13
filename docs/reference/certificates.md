@@ -424,40 +424,69 @@ quic_der_time(tag, p, n) -> time
 
 ## Function `quic_der_int_get`
 
-Reads a DER INTEGER as 32 bytes.
+Reads the canonical DER encoding of an unsigned 256-bit integer.
 
 ### Signature
 
 ```
-quic_der_int_get(dst, p, end) -> next
+quic_der_int_get(input, bounds, next, magnitude) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | 32 bytes big endian |
-| `p` | input | the INTEGER |
-| `end` | input | the end of the data |
+| `input` | input | DER octets |
+| `bounds` | input | Four little-endian u64 words containing input count, start offset, next capacity, and magnitude capacity |
+| `next` | output | Little-endian u64 end offset or zero on rejection |
+| `magnitude` | output | 32 big-endian bytes on acceptance |
+
+### Returns
+
+- `QUIC_OK`: Publishes the end offset and magnitude on acceptance, or the zero end offset on rejection.
+- `QUIC_BUFFER_TOO_SMALL`: The next capacity is below 8 or the magnitude capacity is below 32.
+
+### Caller must
+
+- Provide the 32-byte, 8-byte-aligned bounds record and readable input for the declared count.
+- Provide writable regions for the declared output capacities, with `next` 8-byte aligned.
+- Keep both outputs disjoint from each other, the input, the bounds record, executable code and the callee's return frame.
+- Keep the input and bounds stable during the call.
 
 ### Function does
 
-- Returns the position after the INTEGER, or 0 when it is not a positive INTEGER of at most 32 bytes of value.
+- Checks both output capacities before examining the input position or content.
+- Accepts tag 2 with a short-form length between 1 and 33 and complete content at the supplied offset.
+- Accepts the canonical zero encoding and nonnegative values through 2^256 − 1. ECDSA scalar validity is checked by signature verification.
+- Requires a leading zero exactly when the first magnitude octet has its high bit set. Rejects redundant sign octets, negative encodings and values above 256 bits.
+- Allows trailing input and reports the offset immediately after the INTEGER, relative to the original input base.
+- Publishes a zero next offset when the offset is outside the input or the encoding is rejected.
+- Treats the peer DER and bounds as public data, including lengths, tag and sign information.
 
 ### Function never
 
-- Makes an OS call.
+- Reads past the declared input count.
+- Writes the magnitude on protocol rejection or either output on sizing failure.
+- Reads the entry contents of either output.
+- Makes an OS call or invokes a callee.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack: 8 bytes on x86-64 including the return word, zero on ARM64 and RISC-V.
+- On acceptance writes one next word and exactly 32 magnitude bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_der_int_get`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `p`, `end`.
+- Argument order: `input`, `bounds`, `next`, `magnitude`.
+
+### Reference
+
+- [Lean reference](../../lean/Reference/QuicDerIntGet.lean).
+- [Canonical prefix requirements](../../lean/Requirements/QuicDerIntGet.lean) use [ETHLIB DER](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean), pinned at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
+- Encoding follows ITU-T X.690 (02/2021) sections 8.1.3 and 8.3, as pinned by the [DER INTEGER writer](#function-quic_der_int_put).
 
 ## Function `quic_der_sig_get`
 
