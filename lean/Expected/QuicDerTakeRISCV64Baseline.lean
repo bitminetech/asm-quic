@@ -43,7 +43,7 @@ structure ReadGrant (mapping : LinuxMapping) (s : RAMMachine) (a : Address) (w :
   granted : OrdinaryRead mapping s a w (.Load .Data)
 
 structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
-  identity : l.linkedEntry = linkedEntry .linuxRV ∧ l.linkedCall ∈ linkedCalls .linuxRV
+  identity : l.linkedEntry = address (linkedEntry .linuxRV) 8 ∧ l.linkedCall ∈ linkedCalls .linuxRV
   geometry : EntryGeometry .linuxRV (key l s)
   atPC : s.machine.regs.get? .PC = some l.actualEntry
   atLink : s.machine.regs.get? .x1 = some (callReturn l)
@@ -178,6 +178,8 @@ def registered : Model .linuxRV where
     ∀ i, s.footprint i → s.machine.mem[i]? = t.machine.mem[i]?
   bound := fun _ => 44
   ordinary := fun base => sites.map (address base)
+
+  safe := Safe .linuxRV
 
 def LinuxExpected : Prop := Quic.Baseline.Equal (requirements registered)
 

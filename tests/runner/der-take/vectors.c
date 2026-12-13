@@ -3,14 +3,15 @@ typedef unsigned char byte;
 
 extern word quic_der_take(const byte *, const word *, const word *, word *);
 
-static byte buffer[65560];
+_Alignas(8) static byte buffer[65576];
 
-static int check(const byte *input, word tag, word n, word status, word start, word stop)
+static int check(word offset, word tag, word n, word status, word start, word stop)
 {
-    word extent[3] = {9, n, 11};
+    const byte *input = buffer + offset;
+    word extent[4] = {9, n, offset, 11};
     word expected[3] = {12, tag, 13};
     word output[5] = {0x5a, ~0ULL, ~0ULL, ~0ULL, 0xa5};
-    if (quic_der_take(input, expected + 1, extent + 1, output + 1) != status)
+    if (quic_der_take(buffer, expected + 1, extent + 1, output + 1) != status)
         return 1;
     if (output[0] != 0x5a || output[4] != 0xa5)
         return 2;
@@ -20,7 +21,7 @@ static int check(const byte *input, word tag, word n, word status, word start, w
     } else if (output[1] != ~0ULL || output[2] != ~0ULL || output[3] != ~0ULL) {
         return 4;
     }
-    if (extent[0] != 9 || extent[1] != n || extent[2] != 11)
+    if (extent[0] != 9 || extent[1] != n || extent[2] != offset || extent[3] != 11)
         return 5;
     if (expected[0] != 12 || expected[1] != tag || expected[2] != 13)
         return 6;
@@ -55,27 +56,28 @@ int run(void)
         {{4, 0xff, 1, 1, 1}, 65000, 2, 0, 0},
     };
     for (unsigned pair = 0; pair < 65536; ++pair) {
-        byte *p = buffer + (pair % 8);
+        word offset = pair % 32;
+        byte *p = buffer + offset;
         p[0] = (byte)(pair >> 8);
         p[1] = (byte)pair;
         word status = p[0] != 0 && (p[0] & 31) != 31 && p[1] == 0 ? 0 : 2;
-        int failure = check(p, p[0], 2, status, 2, 2);
+        int failure = check(offset, p[0], 2, status, 2, 2);
         if (failure)
             return failure;
     }
     for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
-        for (unsigned align = 0; align < 8; ++align) {
-            byte *p = buffer + align;
+        for (unsigned offset = 0; offset < 32; ++offset) {
+            byte *p = buffer + offset;
             for (unsigned j = 0; j < 5; ++j)
                 p[j] = cases[i].prefix[j];
-            int failure = check(p, p[0], cases[i].extent, cases[i].status,
+            int failure = check(offset, p[0], cases[i].extent, cases[i].status,
                 cases[i].start, cases[i].stop);
             if (failure)
                 return 10 + failure;
-            failure = check(p, (p[0] + 1) & 255, cases[i].extent, 2, 0, 0);
+            failure = check(offset, (p[0] + 1) & 255, cases[i].extent, 2, 0, 0);
             if (failure)
                 return 20 + failure;
-            failure = check(p, 256 + p[0], cases[i].extent, 2, 0, 0);
+            failure = check(offset, 256 + p[0], cases[i].extent, 2, 0, 0);
             if (failure)
                 return 30 + failure;
         }

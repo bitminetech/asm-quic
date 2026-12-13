@@ -39,11 +39,11 @@ def main : IO Unit := do
      ([4, 0xff, 1, 1, 1], 65000, 2, 0, 0)]
   for (headBytes, extent, status, start, stop) in vectors do
     let tag := headBytes.head!.toNat
-    for _ in [0:8] do
+    for _ in [0:32] do
       unless check headBytes tag extent status start stop do
         throw (IO.userError s!"reference boundary {headBytes} with extent {extent} failed")
       unless check headBytes ((tag + 1) % 256) extent 2 0 0 do
         throw (IO.userError s!"reference mismatched tag for {headBytes} with extent {extent}")
       unless check headBytes (tag + 256) extent 2 0 0 do
         throw (IO.userError s!"reference wide tag for {headBytes} with extent {extent}")
-  IO.println "PASS reference 66016 tagged DER vectors"
+  IO.println "PASS reference 67456 tagged DER vectors"

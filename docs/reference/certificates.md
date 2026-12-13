@@ -234,16 +234,16 @@ Reads one DER element of a given tag.
 ### Signature
 
 ```
-quic_der_take(p, tag, n, tlv) -> status
+quic_der_take(base, tag, extent, tlv) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | DER bytes |
+| `base` | input | Aligned backing buffer for the DER span |
 | `tag` | input | little-endian u64 expected tag |
-| `n` | input | little-endian u64 accessible byte count |
+| `extent` | input | Two little-endian u64 words for readable byte count from the cursor and cursor byte offset from `base` |
 | `tlv` | output | [`DerTlv`](#type-dertlv) |
 
 ### Returns
@@ -253,13 +253,14 @@ quic_der_take(p, tag, n, tlv) -> status
 
 ### Caller must
 
-- Supply the full independently known readable extent at `p` and aligned readable words for `tag` and `n`.
+- Supply an independently known readable backing buffer at `base` and align all four argument buffers to eight bytes.
+- Ensure the cursor address and the complete span described by `extent` fit in the backing buffer without address wraparound.
 - Supply an aligned writable 24-byte record disjoint from inputs, code, constants and the callee stack.
 
 ### Function does
 
 - Parses one header and limits its content to 65,535 bytes.
-- On success, writes the tag and two offsets from `p`. The stop offset excludes any trailing bytes.
+- On success, writes the tag and two offsets from the DER cursor. The stop offset excludes any trailing bytes.
 
 ### Function never
 
@@ -269,14 +270,14 @@ quic_der_take(p, tag, n, tlv) -> status
 ### Limits
 
 - Leaf with zero bytes of local stack. The x86-64 return address occupies eight bytes.
-- Retires at most 48 instructions on x86-64, 45 on ARM64, and 44 on RV64GC.
+- Retires at most 49 instructions on x86-64, 47 on ARM64, and 46 on RV64GC.
 
 ### ABI
 
 - Role L0, local to its object.
 - Uses the core ABI.
-- Argument order is `p`, `tag`, `n`, `tlv`.
-- Certificate code that uses absolute positions builds portable arguments in its stack frame and resolves offsets against the borrowed span after a successful call.
+- Argument order is `base`, `tag`, `extent`, `tlv`.
+- Certificate code that uses absolute positions builds portable arguments in its stack frame and resolves offsets against the DER cursor after a successful call.
 
 ### Reference
 
@@ -284,9 +285,9 @@ quic_der_take(p, tag, n, tlv) -> status
 
 ### Proof claims
 
-- `equal` for Linux, Windows and macOS on ARM64. [Expected statements](../../lean/Expected/QuicDerTakeARM64Baseline.lean)
-- `equal` for Linux, Windows and macOS on x86-64. [Expected statements](../../lean/Expected/QuicDerTakeX86_64Baseline.lean)
-- `equal` for Linux on RV64GC. [Expected statement](../../lean/Expected/QuicDerTakeRISCV64Baseline.lean)
+- `equal` for Linux, Windows and macOS on ARM64. [Expected statements](../../lean/Expected/QuicDerTakeARM64Aligned.lean)
+- `equal` for Linux, Windows and macOS on x86-64. [Expected statements](../../lean/Expected/QuicDerTakeX86_64Aligned.lean)
+- `equal` for Linux on RV64GC. [Expected statement](../../lean/Expected/QuicDerTakeRISCV64Aligned.lean)
 
 [Verification scope and artifact checks](../formal/quic-der-take.md)
 

@@ -23,7 +23,7 @@ def key {os : OS} (l : Load os.profile) (s : State) : Public :=
     slice s.mem.read8 (input s) (s.mem.read64 (count s)).toNat⟩
 
 structure Loaded (os : OS) (l : Load os.profile) (s : State) : Prop where
-  identity : l.linkedEntry = linkedEntry os.profile ∧ l.linkedCall ∈ linkedCalls os.profile
+  identity : l.linkedEntry = address (linkedEntry os.profile) 8 ∧ l.linkedCall ∈ linkedCalls os.profile
   geometry : EntryGeometry os.profile (key (os := os) l s)
   pc : s.pc = l.actualEntry
   live : s.status = .Running
@@ -142,6 +142,8 @@ def registered (os : OS) : Model os.profile where
   permissions := fun s t => ∀ a, t.mem.perm a = s.mem.perm a
   bound := fun _ => 45
   ordinary := ordinary
+
+  safe := Safe os.profile
 
 def LinuxExpected : Prop := Quic.Baseline.Equal (requirements (registered .linux))
 def WindowsExpected : Prop := Quic.Baseline.Equal (requirements (registered .windows))
