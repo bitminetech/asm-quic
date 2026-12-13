@@ -80,6 +80,20 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
   let avail := high - off
   let skip := off - low
   let remaining := avail + skip
+  have traceShape : setupTrace l s =
+      [plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
+      if high >>> 62 ≠ 0 then [] else
+      [plain l.actualEntry 44 4] ++
+      if high < off then [] else
+      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
+      if avail < count then [] else
+      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
+      if off < low then [] else
+      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
+      if arena < remaining then [] else
+      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
+      if arena < 16 then [] else
+      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2] := rfl
   have f26 := cap.info
   have pc26 : At l.actualEntry m26 26 := by
     simpa only [if_neg (not_not_intro fit), if_neg positive] using cap.pc
@@ -158,19 +172,7 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
       intro valid
       exact valid.1 bad40
     refine ⟨jump l.actualEntry m40 180, ?_, f40.jump _ _, cap.mem, ?_, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim⟩
-    · change Executes l.actualEntry ([plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
-      if high >>> 62 ≠ 0 then [] else
-      [plain l.actualEntry 44 4] ++
-      if high < off then [] else
-      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
-      if avail < count then [] else
-      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
-      if off < low then [] else
-      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
-      if arena < remaining then [] else
-      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
-      if arena < 16 then [] else
-      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2]) m26 _
+    · rw [traceShape]
       simpa only [if_pos bad40, List.append_nil, List.append_assoc] using (append pref40 w40)
     · rw [if_neg fail]
       exact jumpPC _ _ _
@@ -196,19 +198,7 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
       intro valid
       exact valid.2.1 bad44
     refine ⟨jump l.actualEntry m44 180, ?_, f44.jump _ _, cap.mem, ?_, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim⟩
-    · change Executes l.actualEntry ([plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
-      if high >>> 62 ≠ 0 then [] else
-      [plain l.actualEntry 44 4] ++
-      if high < off then [] else
-      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
-      if avail < count then [] else
-      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
-      if off < low then [] else
-      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
-      if arena < remaining then [] else
-      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
-      if arena < 16 then [] else
-      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2]) m26 _
+    · rw [traceShape]
       simpa only [if_neg bad40, if_pos bad44, List.append_nil, List.append_assoc] using (append pref44 w44)
     · rw [if_neg fail]
       exact jumpPC _ _ _
@@ -243,19 +233,7 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
       intro valid
       exact valid.2.2.1 bad52
     refine ⟨jump l.actualEntry m52 180, ?_, f52.jump _ _, cap.mem, ?_, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim⟩
-    · change Executes l.actualEntry ([plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
-      if high >>> 62 ≠ 0 then [] else
-      [plain l.actualEntry 44 4] ++
-      if high < off then [] else
-      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
-      if avail < count then [] else
-      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
-      if off < low then [] else
-      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
-      if arena < remaining then [] else
-      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
-      if arena < 16 then [] else
-      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2]) m26 _
+    · rw [traceShape]
       simpa only [if_neg bad40, if_neg bad44, if_pos bad52, List.append_nil, List.append_assoc] using (append pref52 w52)
     · rw [if_neg fail]
       exact jumpPC _ _ _
@@ -297,19 +275,7 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
       intro valid
       exact valid.2.2.2.1 bad60
     refine ⟨jump l.actualEntry m60 180, ?_, f60.jump _ _, cap.mem, ?_, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim⟩
-    · change Executes l.actualEntry ([plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
-      if high >>> 62 ≠ 0 then [] else
-      [plain l.actualEntry 44 4] ++
-      if high < off then [] else
-      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
-      if avail < count then [] else
-      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
-      if off < low then [] else
-      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
-      if arena < remaining then [] else
-      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
-      if arena < 16 then [] else
-      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2]) m26 _
+    · rw [traceShape]
       simpa only [if_neg bad40, if_neg bad44, if_neg bad52, if_pos bad60, List.append_nil, List.append_assoc] using (append pref60 w60)
     · rw [if_neg fail]
       exact jumpPC _ _ _
@@ -357,19 +323,7 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
       intro valid
       exact valid.2.2.2.2.1 bad70
     refine ⟨jump l.actualEntry m70 180, ?_, f70.jump _ _, cap.mem, ?_, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim⟩
-    · change Executes l.actualEntry ([plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
-      if high >>> 62 ≠ 0 then [] else
-      [plain l.actualEntry 44 4] ++
-      if high < off then [] else
-      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
-      if avail < count then [] else
-      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
-      if off < low then [] else
-      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
-      if arena < remaining then [] else
-      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
-      if arena < 16 then [] else
-      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2]) m26 _
+    · rw [traceShape]
       simpa only [if_neg bad40, if_neg bad44, if_neg bad52, if_neg bad60, if_pos bad70, List.append_nil, List.append_assoc] using (append pref70 w70)
     · rw [if_neg fail]
       exact jumpPC _ _ _
@@ -396,19 +350,7 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
       intro valid
       exact valid.2.2.2.2.2 bad76
     refine ⟨jump l.actualEntry m76 180, ?_, f76.jump _ _, cap.mem, ?_, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim, fun good => (fail good).elim⟩
-    · change Executes l.actualEntry ([plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
-      if high >>> 62 ≠ 0 then [] else
-      [plain l.actualEntry 44 4] ++
-      if high < off then [] else
-      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
-      if avail < count then [] else
-      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
-      if off < low then [] else
-      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
-      if arena < remaining then [] else
-      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
-      if arena < 16 then [] else
-      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2]) m26 _
+    · rw [traceShape]
       simpa only [if_neg bad40, if_neg bad44, if_neg bad52, if_neg bad60, if_neg bad70, if_pos bad76, List.append_nil, List.append_assoc] using (append pref76 w76)
     · rw [if_neg fail]
       exact jumpPC _ _ _
@@ -522,19 +464,7 @@ theorem setupWalk {l : Load .linuxRV} {s : Guest} {m26 : RAMMachine} (h : Loaded
     change ¬ (high >>> 62 ≠ 0) ∧ ¬ (high < off) ∧ ¬ (avail < count) ∧ ¬ (off < low) ∧ ¬ (arena < remaining) ∧ ¬ (arena < 16)
     exact ⟨bad40, bad44, bad52, bad60, bad70, bad76⟩
   refine ⟨m90, ?_, f90, cap.mem, ?_, fun _ => r90x10, fun _ => r90x11, fun _ => r90x13, fun _ => r90x14, fun _ => r90x15, fun _ => r90x16, fun _ => r90x17⟩
-  · change Executes l.actualEntry ([plain l.actualEntry 26 2, readAt l.actualEntry 28 2 (address k.request 0), readAt l.actualEntry 30 2 (address k.extents 0), readAt l.actualEntry 32 4 (address k.stream 96), plain l.actualEntry 36 4, plain l.actualEntry 40 4] ++
-      if high >>> 62 ≠ 0 then [] else
-      [plain l.actualEntry 44 4] ++
-      if high < off then [] else
-      [plain l.actualEntry 48 4, plain l.actualEntry 52 4] ++
-      if avail < count then [] else
-      [readAt l.actualEntry 56 4 (address k.stream 88), plain l.actualEntry 60 4] ++
-      if off < low then [] else
-      [plain l.actualEntry 64 4, plain l.actualEntry 68 2, plain l.actualEntry 70 4] ++
-      if arena < remaining then [] else
-      [plain l.actualEntry 74 2, plain l.actualEntry 76 4] ++
-      if arena < 16 then [] else
-      [plain l.actualEntry 80 4, readAt l.actualEntry 84 4 (address k.stream 72), plain l.actualEntry 88 2]) m26 _
+  · rw [traceShape]
     simpa only [if_neg bad40, if_neg bad44, if_neg bad52, if_neg bad60, if_neg bad70, if_neg bad76, List.append_assoc] using pref90
   · rw [if_pos good]
     exact pc90
