@@ -174,4 +174,12 @@ theorem outsideDataWord {l : Load .linuxRV} {g : Guest} (loaded : Loaded l g) {a
     ([stackRegion .linuxRV g.stack,callerRegion l] ++ codeRegions l) data))
   exact stackDisjoint loaded r data _ (fitMember valid fit i lane)
 
+theorem frameDataApart {l : Load .linuxRV} {g : Guest} (loaded : Loaded l g)
+    {r : Region} {data : Address} (fit : Fits r data 8)
+    (dataRegion : r ∈ [g.layout.space,g.layout.packet,g.layout.seen])
+    (off : Nat) (bound : off + 8 ≤ 128) :
+    ∀ i < 8, ∀ j < 8, addr (frameSlot g off) i ≠ addr data j := by
+  intro i hi j hj eq
+  exact outsideDataWord loaded fit dataRegion j hj (eq ▸ frameSlotMember loaded off bound i hi)
+
 end Quic.RecvPN.RISCV64
