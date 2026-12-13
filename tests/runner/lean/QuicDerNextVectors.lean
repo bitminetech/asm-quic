@@ -2,8 +2,10 @@ import Reference.QuicDerNext
 
 open Quic.DerNext
 
-private def check (headBytes : List UInt8) (extent status start stop : Nat) : Bool :=
-  let input : ByteArray := ⟨((headBytes ++ List.replicate (extent - headBytes.length) 0).take extent).toArray⟩
+private def check (headBytes : List UInt8) (offset extent status start stop : Nat) : Bool :=
+  let der := (headBytes ++ List.replicate (extent - headBytes.length) 0).take extent
+  let backing := (List.replicate offset 0xff ++ der).toArray
+  let input : ByteArray := ⟨(backing.extract offset (offset + extent))⟩
   let expected := if status = 0 then
     some (BitVec.ofNat 64 headBytes.head!.toNat, BitVec.ofNat 64 start, BitVec.ofNat 64 stop)
   else none
@@ -14,7 +16,7 @@ def main : IO Unit := do
     let a := pair / 256
     let b := pair % 256
     let status := if a != 0 && a % 32 != 31 && b == 0 then 0 else 2
-    unless check [UInt8.ofNat a, UInt8.ofNat b] 2 status 2 2 do
+    unless check [UInt8.ofNat a, UInt8.ofNat b] (pair % 8) 2 status 2 2 do
       throw (IO.userError s!"reference byte pair {pair} failed")
   let vectors : List (List UInt8 × Nat × Nat × Nat × Nat) :=
     [([4, 0], 0, 2, 0, 0),
@@ -38,6 +40,7 @@ def main : IO Unit := do
      ([4, 0x83, 1, 0, 0], 65541, 2, 0, 0),
      ([4, 0xff, 1, 1, 1], 65000, 2, 0, 0)]
   for (headBytes, extent, status, start, stop) in vectors do
-    unless check headBytes extent status start stop do
-      throw (IO.userError s!"reference boundary {headBytes} with extent {extent} failed")
-  IO.println "PASS reference 65536 byte pairs and 20 boundary inputs"
+    for offset in [0:24] do
+      unless check headBytes offset extent status start stop do
+        throw (IO.userError s!"reference boundary {headBytes} with offset {offset}, extent {extent} failed")
+  IO.println "PASS reference 65536 byte pairs and 480 aligned-buffer boundary inputs"

@@ -11,10 +11,10 @@ import sys
 
 from check_linked_leaf import check_callers, direct_target, require
 
-COMMIT = "8ed16542c32ab98db847cb4ff118ac2851830bbd"
-MANIFEST_SHA = "52a1915d7e52da795a065923ecc74d782915d75f4743bb899a335fd31de042f5"
-RECEIPT_SHA = "ebcdccd4882538906161335877e08c2258a97e688ab6b50f9f93c498eaf6acd1"
-CALLERS = {"quic_der_take": 1, "quic_cert_exts": 2, "quic_cert_check": 4}
+COMMIT = "df7a7b74faaa1f8ed13a65cab1d87f1ce8f7e8d7"
+MANIFEST_SHA = "bd4f9bab0c3d1805bf5fc3f3f12a0c62e9435274dac8f184c4cff90d5bf206fb"
+RECEIPT_SHA = "0054fe32bd3c5d7f13530954a4355519b52b6b955aad9d0aeede7f01e7f0e9d6"
+CALLERS = {"quic_cert_exts": 2, "quic_cert_check": 4}
 INSTRUCTION = re.compile(r"^\s*([0-9a-f]+):\s+([0-9a-f ]+)\t(.+)$", re.MULTILINE)
 BRANCH = re.compile(r"0x([0-9a-f]+) <quic_der_next(?:\+0x[0-9a-f]+)?>")
 
@@ -58,14 +58,14 @@ def check_profile(root, objdump, profile, manifest, receipt):
                                   if call["caller"] == caller], f"{profile} {caller} sites")
 
     instructions = decoded(objdump, artifact, "quic_der_next", arch)
-    image_dir = root / "trusted/quic-der-next-images-8ed1654"
+    image_dir = root / "trusted/quic-der-next-images-df7a7b7"
     image_path = image_dir / f"{profile}.bin"
     image = image_path.read_bytes()
     require(image.hex() == receipt["image"] and hashlib.sha256(image).hexdigest() == receipt["image_sha256"],
             f"{profile} image identity")
     subprocess.run(
         [sys.executable, "-B", "-E", str(Path(__file__).with_name("check_linked_leaf.py")),
-         "--manifest", str(root / "trusted/artifacts-8ed1654/runners.json"),
+         "--manifest", str(root / "trusted/artifacts-df7a7b7/runners.json"),
          "--manifest-sha256", MANIFEST_SHA, "--artifact-root", str(root), "--target", profile,
          "--image", str(image_path), "--image-sha256", receipt["image_sha256"],
          "--symbol", "quic_der_next", "--objdump", str(objdump)],
@@ -87,6 +87,13 @@ def check_profile(root, objdump, profile, manifest, receipt):
     require(index == len(image) and offsets == receipt["offsets"] and branches == receipt["branches"],
             f"{profile} partition and branch targets")
     require(not receipt["padding"], f"{profile} unexpected fetch padding")
+    if arch == "riscv64":
+        require(base % 4 == 0 and len(image) == 168, f"{profile} RV fetch alignment")
+        for offset in offsets:
+            require(offset % 4 == 0 and offset + 4 <= len(image)
+                    and image[offset] & 3 == 3, f"{profile} RV fetch granule at {offset}")
+        require(image[-4:] == bytes.fromhex("67800000"), f"{profile} final RV return fetch")
+
 
     caller_code = {name: decoded(objdump, artifact, name, arch) for name in CALLERS}
     for call in receipt["calls"]:
@@ -105,17 +112,19 @@ def check_profile(root, objdump, profile, manifest, receipt):
     incoming = {int(site, 16) for site, _, op in INSTRUCTION.findall(all_code)
                 if (match := BRANCH.search(op)) and base <= int(match[1], 16) < base + len(image)
                 and not base <= int(site, 16) < base + len(image)}
-    inline = receipt["inline_label_bytes"]
-    if inline:
-        require(arch == "x86_64", f"{profile} unexpected inline label bytes")
-        code_bytes = {int(site, 16): bytes.fromhex(raw) for site, raw, _ in INSTRUCTION.findall(all_code)}
-        for row in inline:
-            require(row["site"] == row["base"] + row["offset"]
-                    and code_bytes[row["site"]].hex() == row["bytes"],
-                    f"{profile} inline QUIC label bytes")
-    require(incoming == {call["site"] for call in receipt["calls"]} | {row["site"] for row in inline},
+    inline = set()
+    if arch == "x86_64":
+        labels = b"client inserver inquic keyquic ivquic hp"
+        labels_base = base - 76
+        code_bytes = {int(site, 16) + index: value
+                      for site, raw, _ in INSTRUCTION.findall(all_code)
+                      for index, value in enumerate(bytes.fromhex(raw))}
+        require(bytes(code_bytes[labels_base + i] for i in range(len(labels))) == labels,
+                f"{profile} mapped inline QUIC label bytes")
+        inline = {labels_base + offset for offset in (9, 11, 27)}
+    require(incoming == {call["site"] for call in receipt["calls"]} | inline,
             f"{profile} incoming branch sites")
-    print(f"PASS {profile} image, control flow and seven calls")
+    print(f"PASS {profile} image, control flow and six calls")
 
 
 def expected_links():
@@ -139,11 +148,11 @@ def main():
     args = parser.parse_args()
     root = args.evidence_root.resolve()
     objdump = args.objdump.resolve()
-    manifest = pinned_json(root / "trusted/artifacts-8ed1654/runners.json", MANIFEST_SHA)
+    manifest = pinned_json(root / "trusted/artifacts-df7a7b7/runners.json", MANIFEST_SHA)
     require(manifest["source_commit"] == COMMIT, "unexpected source commit")
     require(hashlib.sha256(objdump.read_bytes()).hexdigest() == manifest["tools"]["llvm-objdump"],
             "unexpected objdump digest")
-    receipt = pinned_json(root / "integration/quic-der-next-linked-8ed1654.json", RECEIPT_SHA)
+    receipt = pinned_json(root / "integration/quic-der-next-linked-df7a7b7.json", RECEIPT_SHA)
     require(set(receipt) == set(manifest["artifacts"]), "unexpected profile coverage")
     formal = expected_links()
     for profile, evidence in receipt.items():
