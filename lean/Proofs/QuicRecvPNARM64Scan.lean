@@ -71,9 +71,9 @@ def pairRead (base : Address) (off : Nat) (p : Address) : Access :=
   let pc := addr base off
   ⟨pc, pc, 4, some (p,16), none⟩
 
-private def flags (a b : Word) : PState := (AddWithCarry64 a (~~~b) true).2
+def flags (a b : Word) : PState := (AddWithCarry64 a (~~~b) true).2
 
-private theorem carry (a b : Word) : (flags a b).c = decide (b.toNat ≤ a.toNat) := by
+theorem carry (a b : Word) : (flags a b).c = decide (b.toNat ≤ a.toNat) := by
   have maxA := a.isLt
   have maxB := b.isLt
   let sum := 1#65 + ((~~~b).setWidth 65 + a.setWidth 65)
@@ -86,7 +86,7 @@ private theorem carry (a b : Word) : (flags a b).c = decide (b.toNat ≤ a.toNat
   simp only [decide_eq_true_eq]
   omega
 
-private theorem addWord (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
+theorem addWord (a b : Word) : (AddWithCarry64 a b false).1 = a + b := by
   apply BitVec.eq_of_toNat_eq
   simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
     Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
@@ -178,16 +178,16 @@ theorem present {os : OS} {l : Load os.profile} {s : State}
   have cPC : c.pc = addr l.actualEntry 64 := by
     simp [c, scanChecked, State.advancePC, State.setPState, pc, addr, BitVec.add_assoc]
   have kPC : k.pc = addr l.actualEntry 68 := by
-    simp [k, State.advancePC, State.setPC, cPC, addr, BitVec.add_assoc]
+    simp [k, State.advancePC, cPC, addr, BitVec.add_assoc]
   have aPC : a.pc = addr l.actualEntry 72 := by
-    simp [a, State.advancePC, State.setPC, State.writeReg64, kPC, addr, BitVec.add_assoc]
+    simp [a, State.advancePC, State.writeReg64, kPC, addr, BitVec.add_assoc]
   have tPC : t.pc = addr l.actualEntry 76 := by
-    simp [t, State.advancePC, State.setPC, State.writeReg64, aPC, addr, BitVec.add_assoc]
+    simp [t, State.advancePC, State.writeReg64, aPC, addr, BitVec.add_assoc]
   have cReady : Ready l c := readyTransport ready rfl rfl
   have kReady : Ready l k := readyTransport ready rfl rfl
   have aReady : Ready l a := readyTransport ready rfl rfl
   have ptr : a.readReg64 (.gpr 9) = slotPointer s := by
-    simp [a, State.advancePC, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+    simp [a, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
   have cStep : (slice l .recv).evalInst headCmp s = c := evalCmp _ _
   have kStep : (slice l .recv).evalInst headBranch c = k := by
     rw [evalBranch, if_neg (by omega : ¬ (s.readReg64 (.gpr 24)).toNat ≤ (s.readReg64 (.gpr 25)).toNat)]
@@ -209,14 +209,14 @@ theorem present {os : OS} {l : Load os.profile} {s : State}
   · have atSlot : a.readReg64 (.gpr 9#5) = slotPointer s := ptr
     simpa [plain, pairRead, observe, headCmp, headBranch, headAddr, headLoad,
       evalAddrMode, pc, cPC, kPC, aPC, atSlot] using f1.append (f2.append (f3.append f4))
-  · simp [t, a, State.advancePC, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
-  · simp [t, State.advancePC, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
-  · simp [t, State.advancePC, State.setPC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [t, a, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [t, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+  · simp [t, State.advancePC, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
   · intro reg h9 h10 h11
     change reg ≠ 9#5 at h9
     change reg ≠ 10#5 at h10
     change reg ≠ 11#5 at h11
-    simp [t, a, k, c, scanChecked, State.advancePC, State.setPC, State.setPState,
+    simp [t, a, k, c, scanChecked, State.advancePC, State.setPState,
       State.writeReg64, RegFile.read, RegFile.write, h9, h10, h11]
 
 end Quic.RecvPN.ARM64
