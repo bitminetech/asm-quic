@@ -40,7 +40,7 @@ int run(void) {
         u64 status;
         unsigned char bytes[64];
     };
-    const struct parser_case cases[] = {
+    static const struct parser_case cases[] = {
         {quic_on_server_hello, 34, DECODE, {3, 3}},
         {quic_on_server_hello, 35, ILLEGAL, {3, 3, [34] = 1}},
         {quic_on_server_hello, 37, DECODE, {3, 3, [35] = 0x13, 1}},
@@ -61,7 +61,7 @@ int run(void) {
         {quic_on_client_hello, 47, DECODE, {3, 3, [36] = 2, 0x13, 1, 1, 0, 0, 4, 0, 0x2b, 0, 0}},
         {quic_on_client_hello, 48, DECODE, {3, 3, [36] = 2, 0x13, 1, 1, 0, 0, 5, 0, 0x2b, 0, 1, 2}},
     };
-    const struct {
+    static const struct {
         u64 len;
         u64 found;
         unsigned char bytes[12];
