@@ -32,8 +32,9 @@ case "$isa" in
     isa_modules=(X86)
     candidate=(X86_64Fetch X86_64Steps X86_64Memory X86_64Prefix X86_64Blocks X86_64Body
       X86_64Return X86_64Setup X86_64Trace X86_64Witness X86_64)
-    machine=(X86_64Execution X86_64Call X86_64Integer X86_64Borrow X86_64Nested)
-    roots=(X86_64Nested)
+    machine=(X86_64Execution X86_64Call X86_64Integer X86_64Borrow X86_64Nested
+      X86_64Steps X86_64Blocks X86_64Capacity X86_64Sizing)
+    roots=(X86_64Nested X86_64Sizing)
     ;;
   riscv64)
     suffix=RISCV64

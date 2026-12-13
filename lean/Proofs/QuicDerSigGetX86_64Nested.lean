@@ -10,6 +10,40 @@ open Quic.DerIntGet (Access address callReturn region)
 open Quic.DerIntGet.X86_64 (ByteFrame)
 open Quic.Put24.Contract (Load)
 
+theorem preparedByPush {p : Public} {s : Cpu} {start slot : Nat} (ret dest : Address)
+    (setup : Prepared p {s with regs := s.regs.set .rsp (s.regs.rsp - 8)} start slot) :
+    Prepared p (jumpCall s ret dest) start slot := by
+  let f := s.regs.rsp - 8
+  have word (delta : Nat) (low : 8 ≤ delta) (high : delta ≤ 32) :
+      (s.mem.writeSize .q f ret).readSize .q (address f delta) =
+        s.mem.readSize .q (address f delta) := by
+    change (s.mem.writeN f ret 8).readN (address f delta) 8 =
+      s.mem.readN (address f delta) 8
+    apply Quic.DerIntGet.X86_64.agreeReadN
+    intro j hj
+    apply Quic.DerIntGet.X86_64.storeOther
+    intro i hi
+    rw [Quic.DerIntGet.address_add]
+    intro equal
+    have small : delta+j < 2^64 := by omega
+    have tiny : i < 2^64 := by omega
+    have equalIndex : BitVec.ofNat 64 (delta+j) = BitVec.ofNat 64 i := by
+      change f + BitVec.ofNat 64 (delta+j) = f + BitVec.ofNat 64 i at equal
+      bv_omega
+    have eq := congrArg BitVec.toNat equalIndex
+    simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt small, Nat.mod_eq_of_lt tiny] at eq
+    omega
+  constructor
+  · exact setup.input
+  · exact setup.stack
+  · exact setup.bounds
+  · exact setup.next
+  · exact setup.magnitude
+  · exact (congrArg BitVec.toNat (word 8 (by decide) (by decide))).trans setup.count
+  · exact (congrArg BitVec.toNat (word 16 (by decide) (by decide))).trans setup.offset
+  · exact (congrArg BitVec.toNat (word 24 (by decide) (by decide))).trans setup.nextCapacity
+  · exact (congrArg BitVec.toNat (word 32 (by decide) (by decide))).trans setup.magnitudeCapacity
+
 theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {s : Cpu}
     {site start slot : Nat} (h : Loaded os l g) (nested : Nested l inner site)
     (identity : inner.linkedEntry = Quic.DerIntGet.linkedEntry os.profile ∧
@@ -19,7 +53,8 @@ theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {
     (pc : s.rip = address l.actualEntry site) (live : s.ms = none)
     (sp : s.regs.rsp = g.cpu.regs.rsp - 72)
     (frame : ByteFrame (LocalWrites (key (os := os) l g.cpu) g.extents) g.cpu.mem s.mem)
-    (setup : Prepared (key (os := os) l g.cpu) (jumpCall s (callReturn inner) inner.actualEntry) start slot) :
+    (setup : Prepared (key (os := os) l g.cpu)
+      {s with regs := s.regs.set .rsp (s.regs.rsp - 8)} start slot) :
     let p := key (os := os) l g.cpu
     let entry := jumpCall s (callReturn inner) inner.actualEntry
     let q := integerPublic p (callReturn inner) start slot
@@ -32,6 +67,7 @@ theorem runPreparedCall {os : OS} {l inner : Load os.profile} {g : Invocation} {
       t.mem = Quic.DerIntGet.X86_64.finalMem q entry.mem := by
   let p := key (os := os) l g.cpu
   let entry := jumpCall s (callReturn inner) inner.actualEntry
+  have setup := preparedByPush (callReturn inner) inner.actualEntry setup
   have actual : entry.regs.rsp = s.regs.rsp - 8 := rfl
   have executed := callStep h nested which (wrapperImageOfFrame h frame) pc live sp
   have stackSize : os.profile.stack = 8 := by cases os <;> rfl
