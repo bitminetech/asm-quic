@@ -33,7 +33,7 @@ def sites : List Nat := [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56
 def halfword (offset : Nat) : BitVec 16 :=
   fetchBytes[offset + 1]! ++ fetchBytes[offset]!
 
-/-- The generated Sail expansions of the compressed forms reached in this leaf. -/
+/-- The Sail expansion cases for decoding a fetched compressed instruction. -/
 def expand (inst : instruction) : instruction :=
   let result := match inst with
     | .C_MV (src, dst) => execute_C_MV src dst
@@ -54,36 +54,67 @@ def expand (inst : instruction) : instruction :=
 abbrev r : BitVec 5 → regidx := .Regidx
 
 def expandedAt : Nat → Option (Nat × instruction)
-  | 0 => some (4, .ITYPE (32, r 0, r 13, .ADDI))
-  | 4 => some (2, .ITYPE (1, r 0, r 16, .ADDI))
-  | 6 => some (4, .LOAD (0, r 10, r 14, true, 1))
-  | 10 => some (4, .BTYPE (12, r 16, r 13, .BEQ))
-  | 14 => some (2, .BTYPE (8, r 0, r 14, .BNE))
-  | 16 => some (2, .ITYPE (1, r 10, r 10, .ADDI))
-  | 18 => some (2, .ITYPE (-1, r 13, r 13, .ADDI))
-  | 20 => some (2, .JAL (-14, r 0))
-  | 22 => some (2, .ITYPE (2, r 0, r 15, .ADDI))
-  | 24 => some (4, .STORE (0, r 15, r 11, 1))
-  | 28 => some (2, .RTYPE (r 13, r 0, r 15, .ADD))
-  | 30 => some (4, .ITYPE (128, r 0, r 16, .ADDI))
-  | 34 => some (4, .BTYPE (18, r 16, r 14, .BLTU))
-  | 38 => some (4, .STORE (2, r 0, r 11, 1))
-  | 42 => some (2, .ITYPE (1, r 15, r 15, .ADDI))
-  | 44 => some (4, .STORE (1, r 15, r 11, 1))
-  | 48 => some (2, .ITYPE (3, r 11, r 11, .ADDI))
-  | 50 => some (2, .JAL (8, r 0))
-  | 52 => some (4, .STORE (1, r 15, r 11, 1))
-  | 56 => some (2, .ITYPE (2, r 11, r 11, .ADDI))
-  | 58 => some (2, .ITYPE (2, r 15, r 15, .ADDI))
-  | 60 => some (2, .STORE (0, r 15, r 12, 8))
-  | 62 => some (4, .LOAD (0, r 10, r 14, true, 1))
-  | 66 => some (4, .STORE (0, r 14, r 11, 1))
-  | 70 => some (2, .ITYPE (1, r 10, r 10, .ADDI))
-  | 72 => some (2, .ITYPE (1, r 11, r 11, .ADDI))
-  | 74 => some (2, .ITYPE (-1, r 13, r 13, .ADDI))
-  | 76 => some (2, .BTYPE (-14, r 0, r 13, .BNE))
-  | 78 => some (2, .ITYPE (0, r 0, r 10, .ADDI))
-  | 80 => some (2, .JALR (0, r 1, r 0))
+  | 0 => some (4, .LOAD (16, r 11, r 5, false, 8))
+  | 4 => some (4, .ITYPE (8, r 0, r 6, .ADDI))
+  | 8 => some (4, .BTYPE (228, r 6, r 5, .BLTU))
+  | 12 => some (4, .LOAD (24, r 11, r 5, false, 8))
+  | 16 => some (4, .ITYPE (32, r 0, r 6, .ADDI))
+  | 20 => some (4, .BTYPE (216, r 6, r 5, .BLTU))
+  | 24 => some (4, .LOAD (8, r 11, r 14, false, 8))
+  | 28 => some (4, .LOAD (0, r 11, r 15, false, 8))
+  | 32 => some (4, .BTYPE (192, r 14, r 15, .BLTU))
+  | 36 => some (4, .RTYPE (r 14, r 15, r 15, .SUB))
+  | 40 => some (4, .ITYPE (3, r 0, r 5, .ADDI))
+  | 44 => some (4, .BTYPE (180, r 5, r 15, .BLTU))
+  | 48 => some (4, .RTYPE (r 14, r 10, r 10, .ADD))
+  | 52 => some (4, .LOAD (0, r 10, r 5, true, 1))
+  | 56 => some (4, .ITYPE (2, r 0, r 6, .ADDI))
+  | 60 => some (4, .BTYPE (164, r 6, r 5, .BNE))
+  | 64 => some (4, .LOAD (1, r 10, r 16, true, 1))
+  | 68 => some (4, .BTYPE (156, r 0, r 16, .BEQ))
+  | 72 => some (4, .ITYPE (33, r 0, r 5, .ADDI))
+  | 76 => some (4, .BTYPE (148, r 16, r 5, .BLTU))
+  | 80 => some (4, .ITYPE ((-2), r 15, r 15, .ADDI))
+  | 84 => some (4, .BTYPE (140, r 16, r 15, .BLTU))
+  | 88 => some (4, .ITYPE (2, r 10, r 10, .ADDI))
+  | 92 => some (4, .LOAD (0, r 10, r 5, true, 1))
+  | 96 => some (4, .ITYPE (128, r 0, r 6, .ADDI))
+  | 100 => some (4, .BTYPE (124, r 6, r 5, .BGEU))
+  | 104 => some (4, .BTYPE (24, r 0, r 5, .BNE))
+  | 108 => some (4, .ITYPE (1, r 0, r 7, .ADDI))
+  | 112 => some (4, .BTYPE (112, r 7, r 16, .BEQ))
+  | 116 => some (4, .LOAD (1, r 10, r 5, true, 1))
+  | 120 => some (4, .BTYPE (104, r 6, r 5, .BLTU))
+  | 124 => some (4, .JAL (12, r 0))
+  | 128 => some (4, .ITYPE (32, r 0, r 5, .ADDI))
+  | 132 => some (4, .BTYPE (92, r 16, r 5, .BLTU))
+  | 136 => some (4, .RTYPE (r 16, r 14, r 14, .ADD))
+  | 140 => some (4, .ITYPE (2, r 14, r 14, .ADDI))
+  | 144 => some (4, .STORE (0, r 14, r 12, 8))
+  | 148 => some (4, .ITYPE (33, r 0, r 5, .ADDI))
+  | 152 => some (4, .BTYPE (12, r 5, r 16, .BNE))
+  | 156 => some (4, .ITYPE (1, r 10, r 10, .ADDI))
+  | 160 => some (4, .ITYPE ((-1), r 16, r 16, .ADDI))
+  | 164 => some (4, .ITYPE (32, r 0, r 15, .ADDI))
+  | 168 => some (4, .RTYPE (r 16, r 15, r 15, .SUB))
+  | 172 => some (4, .BTYPE (20, r 0, r 15, .BEQ))
+  | 176 => some (4, .STORE (0, r 0, r 13, 1))
+  | 180 => some (4, .ITYPE (1, r 13, r 13, .ADDI))
+  | 184 => some (4, .ITYPE ((-1), r 15, r 15, .ADDI))
+  | 188 => some (4, .BTYPE ((-12), r 0, r 15, .BNE))
+  | 192 => some (4, .LOAD (0, r 10, r 5, true, 1))
+  | 196 => some (4, .STORE (0, r 5, r 13, 1))
+  | 200 => some (4, .ITYPE (1, r 10, r 10, .ADDI))
+  | 204 => some (4, .ITYPE (1, r 13, r 13, .ADDI))
+  | 208 => some (4, .ITYPE ((-1), r 16, r 16, .ADDI))
+  | 212 => some (4, .BTYPE ((-20), r 0, r 16, .BNE))
+  | 216 => some (4, .ITYPE (0, r 0, r 10, .ADDI))
+  | 220 => some (4, .JALR (0, r 1, r 0))
+  | 224 => some (4, .STORE (0, r 0, r 12, 8))
+  | 228 => some (4, .ITYPE (0, r 0, r 10, .ADDI))
+  | 232 => some (4, .JALR (0, r 1, r 0))
+  | 236 => some (4, .ITYPE (1, r 0, r 10, .ADDI))
+  | 240 => some (4, .JALR (0, r 1, r 0))
   | _ => none
 
 def decodeAt (offset : Nat) : SailM (Nat × instruction) := do
@@ -103,8 +134,7 @@ def DecodeExpected : Prop :=
     m.regs.get? .misa = some 0x800000000014112d#64 →
     (decodeAt offset).run m = .ok (expandedAt offset).get! m
 
-/-- Aligned targets fetch a word. A compressed instruction at offset 2
-within a word needs only its own halfword. The linked entry is word-aligned. -/
+/-- The linked entry and every instruction site are word-aligned. -/
 def FetchExtentExpected : Prop :=
   ∀ offset ∈ sites,
     let width := if offset % 4 = 0 ∨ isRVC (halfword offset) = false then 4 else 2
