@@ -34,6 +34,7 @@ case "$symbol" in
     receipt=9f94c6c7c15c0ce0e7b4fe356df44db98515f87b13c8dee6198ecaa25b0f2605 ;;
   quic_cert_alg) tag=baad264; cases=3880 ;;
   quic_cert_alg_extended) tag=baad264; cases=195232; symbol=quic_cert_alg ;;
+  quic_crx_compact) tag=16382f3; cases=19114 ;;
   quic_tls_append) tag=e18de0f; cases=29830 ;;
   quic_heap_free) tag=c8a3318; cases=16785 ;;
   quic_der_int_put) tag=6e472f9; cases=262144 ;;
