@@ -185,9 +185,9 @@ structure Facts {p} (m : Model p) (l : Quic.Put24.Contract.Load p) (s : m.State)
   copied : fits (m.key l s).used (m.key l s).count →
     ∀ i < (m.key l s).count, m.byte t (atOffset (dst (m.key l s)) i) = m.byte s (atOffset (m.key l s).src i)
   abi : m.abi l s t
-  borrowed : Borrowed p (m.key l s) (m.outside s)
-  safe : ∀ e ∈ es, Safe p (m.key l s) e
-  size : es.length ≤ workBound p (m.key l s).count
+  borrowed : m.admitsBorrows (m.key l s) (m.outside s)
+  safe : ∀ e ∈ es, m.permitsAccess (m.key l s) e
+  size : es.length ≤ m.stepsBound (m.key l s).count
   ordinary : ∀ e ∈ es, m.ordinary l.actualEntry e
 
 theorem completed {p} (m : Model p)
