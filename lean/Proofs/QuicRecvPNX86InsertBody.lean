@@ -13,7 +13,7 @@ theorem insertIndexPrepared {os : OS} {l : Load os.profile} {g : Guest} (loaded 
     {i : Nat} {s : Cpu} (ready : ScanExit l g (i, 191) s) :
     ∃ es t, Fragment l s es [] t ∧ t.rip = addr l.actualEntry 203 ∧
       BodyReady g t ∧ t.mem = s.mem ∧ t.regs.rsi = BitVec.ofNat 64 i ∧
-      t.regs.r12 = g.layout.space.base ∧ t.regs.r13 = machinePacket g := by
+      t.regs.r12 = g.layout.space.base ∧ t.regs.r13 = machinePacket g ∧ es.length ≤ 2 := by
   let t := move s .rsi (s.mem.readSize .q (s.regs.rsp + 16)) 5
   have first : Fragment l s [observe (row ⟨54, by decide⟩) s] [] t :=
     loadBody loaded ready.ready (i := ⟨54, by decide⟩) (dst := .rsi) (src := .rsp) (d := 16) (n := 5) rfl ready.pc
@@ -21,7 +21,7 @@ theorem insertIndexPrepared {os : OS} {l : Load os.profile} {g : Guest} (loaded 
   have target : addr t.rip 2 + (5 : Word) = addr l.actualEntry 203 := directPC pc rfl
   obtain ⟨tail, next⟩ := jumpTo loaded (ready.ready.transport (t := t) rfl rfl rfl)
     (i := ⟨55, by decide⟩) (d := 5) (n := 2) (off := 203) rfl pc target (by decide)
-  refine ⟨_, _, first.append tail, rfl, next, rfl, ?_, ready.space, ready.packet⟩
+  refine ⟨_, _, first.append tail, rfl, next, rfl, ?_, ready.space, ready.packet, by simp⟩
   change s.mem.readSize .q (s.regs.rsp + 16#64) = _
   rw [ready.stack]
   exact ready.index
@@ -30,12 +30,12 @@ theorem insertEndPrepared {os : OS} {l : Load os.profile} {g : Guest} (loaded : 
     {i : Nat} {s : Cpu} (ready : ScanExit l g (i, 198) s) :
     ∃ es t, Fragment l s es [] t ∧ t.rip = addr l.actualEntry 203 ∧
       BodyReady g t ∧ t.mem = s.mem ∧ t.regs.rsi = machineCount g ∧
-      t.regs.r12 = g.layout.space.base ∧ t.regs.r13 = machinePacket g := by
+      t.regs.r12 = g.layout.space.base ∧ t.regs.r13 = machinePacket g ∧ es.length ≤ 2 := by
   let t := move s .rsi (s.mem.readSize .q (s.regs.rsp + 8)) 5
   have run : Fragment l s [observe (row ⟨56, by decide⟩) s] [] t :=
     loadBody loaded ready.ready (i := ⟨56, by decide⟩) (dst := .rsi) (src := .rsp) (d := 8) (n := 5) rfl ready.pc
   refine ⟨_, t, run, offsetPC ready.pc rfl, ready.ready.transport rfl rfl rfl,
-    rfl, ?_, ready.space, ready.packet⟩
+    rfl, ?_, ready.space, ready.packet, by simp⟩
   change s.mem.readSize .q (s.regs.rsp + 8#64) = _
   rw [ready.stack]
   exact ready.count
@@ -54,7 +54,7 @@ theorem marshalInsert {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     ∃ es, Fragment l s es [] t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 226 ∧
       t.regs.rdi = g.layout.space.base ∧ t.regs.rsi = addr (frame g.machine) 24 ∧
       t.regs.rdx = addr (frame g.machine) 32 ∧
-      t.mem.readSize .q t.regs.rsi = s.regs.rsi ∧ t.mem.readSize .q t.regs.rdx = machinePacket g := by
+      t.mem.readSize .q t.regs.rsi = s.regs.rsi ∧ t.mem.readSize .q t.regs.rdx = machinePacket g ∧ es.length = 5 := by
   let a := storeWord s (addr (frame g.machine) 24) s.regs.rsi 5
   let b := storeWord a (addr (frame g.machine) 32) s.regs.r13 5
   let c := move b .rdi s.regs.r12 3
@@ -87,7 +87,7 @@ theorem marshalInsert {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     change Fragment l d [_] [] (move d .rdx (d.regs.rsp + 24#64) 5) at effect
     rwa [pn] at effect
   refine ⟨_, (((f0.append f1).append f2).append f3).append f4, dReady.transport rfl rfl rfl,
-    offsetPC dPC rfl, space, rfl, rfl, ?_, ?_⟩
+    offsetPC dPC rfl, space, rfl, rfl, ?_, ?_, rfl⟩
   · change (a.mem.writeSize .q (addr (frame g.machine) 32) s.regs.r13).readSize .q (addr (frame g.machine) 24) = _
     rw [wordOutside _ _ _ _ (frameWordsApart loaded (by decide) (by decide) (by decide))]
     exact wordOn _ _ _
@@ -107,13 +107,13 @@ theorem performInsert {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       c.regs.rdi = g.layout.space.base ∧ c.regs.rsi = addr (frame g.machine) 24 ∧
       c.regs.rdx = addr (frame g.machine) 32 ∧
       Quic.RangeInsert.X86_64.index c = s.regs.rsi ∧
-      Quic.RangeInsert.X86_64.packet c = machinePacket g := by
+      Quic.RangeInsert.X86_64.packet c = machinePacket g ∧ es.length ≤ 150 ∧ cs.length = 1 := by
   let a := insertArguments g s
   let c := insertLinked g l s
-  obtain ⟨_, args, aReady, aPC, aSpace, aIdx, aPn, idx, pn⟩ := marshalInsert loaded ready pc space packet
+  obtain ⟨_, args, aReady, aPC, aSpace, aIdx, aPn, idx, pn, argLength⟩ := marshalInsert loaded ready pc space packet
   obtain ⟨jump, working, saved, stack, link⟩ :=
     linkedInsertCall loaded aPC aReady.live aReady.working aReady.saved aReady.stack
-  obtain ⟨t, helper, tPC, tStack, tLive, status, mem, tWorking, tSaved, _⟩ :=
+  obtain ⟨t, helper, tPC, tStack, tLive, status, mem, tWorking, tSaved, _, helperBound⟩ :=
     Insert.run loaded (s := c) rfl aReady.live working saved stack aSpace link
   have idxFrame : c.mem.readSize .q c.regs.rsi = a.mem.readSize .q a.regs.rsi := by
     change (a.mem.writeSize .q (a.regs.rsp - 8) _).readSize .q a.regs.rsi = _
@@ -127,7 +127,9 @@ theorem performInsert {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       simpa only [zeroAddress] using frameWordsApart loaded (a := 32) (b := 0) (by decide) (by decide) (by decide))
   have ran := (args.append jump).append helper
   rw [List.nil_append, List.append_nil] at ran
-  exact ⟨_, _, t, ran, ⟨tLive, tWorking, tSaved, tStack⟩, tPC, mem, rfl, aSpace, aIdx, aPn,
-    idxFrame.trans idx, pnFrame.trans pn⟩
+  refine ⟨_, _, t, ran, ⟨tLive, tWorking, tSaved, tStack⟩, tPC, mem, rfl, aSpace, aIdx, aPn,
+    idxFrame.trans idx, pnFrame.trans pn, ?_, rfl⟩
+  simp only [List.length_append, List.length_cons, List.length_nil, List.length_map, argLength]
+  omega
 
 end Quic.RecvPN.X86_64

@@ -73,25 +73,26 @@ theorem executeLower {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
     {i : Nat} {s : Cpu} (head : ScanExit l g (i,116) s)
     (within : i < (machineCount g).toNat) (legal : (machineCount g).toNat ≤ 12) :
     ∃ es cs t, Fragment l s es cs t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 231 ∧
-      BodyMemory g l (actionAt g i 116) s t.mem := by
-  obtain ⟨_, guard, state, cont⟩ := lowerNextGuard loaded head within legal
+      BodyMemory g l (actionAt g i 116) s t.mem ∧ es.length ≤ 161 ∧ cs.length ≤ 1 := by
+  obtain ⟨_, guard, state, cont, guardLength⟩ := lowerNextGuard loaded head within legal
   by_cases hasNext : i+1 < (machineCount g).toNat
-  · obtain ⟨_, check, next, pc⟩ := checkBridge loaded head hasNext legal state
+  · obtain ⟨_, check, next, pc, checkLength⟩ := checkBridge loaded head hasNext legal state
     by_cases adjacent : upperWord g (i+1) + 1 = machinePacket g
     · rw [if_pos adjacent] at pc
-      obtain ⟨_, _, t, bridge, ready, endPC, bytes, call, _, _, _⟩ :=
+      obtain ⟨_, _, t, bridge, ready, endPC, bytes, call, _, _, _, bridgeLength, callsLength⟩ :=
         performBridge loaded head (by omega) next pc
-      refine ⟨_, _, t, (guard.append check).append bridge, ready, endPC, ?_⟩
-      change BodyMemory g l (actionAt g i 116) s t.mem
-      rw [actionAt, if_pos rfl, if_pos ⟨hasNext, adjacent⟩, bytes]
-      exact .bridge _ _ head.stack
+      refine ⟨_, _, t, (guard.append check).append bridge, ready, endPC, ?_, ?_, by simp [callsLength]⟩
+      · change BodyMemory g l (actionAt g i 116) s t.mem
+        rw [actionAt, if_pos rfl, if_pos ⟨hasNext, adjacent⟩, bytes]
+        exact .bridge _ _ head.stack
+      · simp only [List.length_append, guardLength, checkLength]; omega
     · rw [if_neg adjacent] at pc
-      refine ⟨_, [], _, guard.append check, next, pc, ?_⟩
+      refine ⟨_, [], _, guard.append check, next, pc, ?_, by simp [guardLength, checkLength], by decide⟩
       simp only [actionAt, if_neg (show ¬ (i+1 < (machineCount g).toNat ∧
         upperWord g (i+1) + 1 = machinePacket g) from fun h => adjacent h.2)]
       exact .lower _ _
   · rw [if_pos (Nat.le_of_not_gt hasNext)] at cont
-    refine ⟨_, [], _, guard, state, cont, ?_⟩
+    refine ⟨_, [], _, guard, state, cont, ?_, by simp [guardLength], by decide⟩
     simp only [actionAt, if_neg (show ¬ (i+1 < (machineCount g).toNat ∧
       upperWord g (i+1) + 1 = machinePacket g) from fun h => hasNext h.1)]
     exact .lower _ _
@@ -103,15 +104,15 @@ theorem executeRoute {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
     (scan : ScanExit l g p s) :
     ∃ es cs t, Fragment l s es cs t ∧ BodyReady g t ∧
       t.rip = addr l.actualEntry (if actionSeen (actionAt g p.1 p.2) then 235 else 231) ∧
-      BodyMemory g l (actionAt g p.1 p.2) s t.mem := by
+      BodyMemory g l (actionAt g p.1 p.2) s t.mem ∧ es.length ≤ 161 ∧ cs.length ≤ 1 := by
   have eq : p = (p.1, p.2) := rfl
   by_cases endOfList : p.2 = 198
   · rw [if_pos endOfList] at routes
     have scan' : ScanExit l g (p.1,198) s := (show p = (p.1,198) by rw [← endOfList]) ▸ scan
-    obtain ⟨pre, a, prep, aPC, aReady, orig, index, space, packet⟩ := insertEndPrepared loaded scan'
-    obtain ⟨_, _, t, body, ready, pc, mem, _, _, _, _, _, _⟩ := performInsert loaded aReady aPC space packet
+    obtain ⟨pre, a, prep, aPC, aReady, orig, index, space, packet, prepBound⟩ := insertEndPrepared loaded scan'
+    obtain ⟨_, _, t, body, ready, pc, mem, _, _, _, _, _, _, bodyBound, callsBound⟩ := performInsert loaded aReady aPC space packet
     rw [endOfList]
-    refine ⟨_, _, t, prep.append body, ready, pc, ?_⟩
+    refine ⟨_, _, t, prep.append body, ready, pc, ?_, by simp only [List.length_append]; omega, by simp [callsBound]⟩
     rw [mem]
     exact BodyMemory.insert p.1 s a orig space packet (by rw [index, routes, BitVec.ofNat_toNat]; simp)
       aReady.stack aPC
@@ -120,34 +121,34 @@ theorem executeRoute {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loade
     simp only [List.mem_cons, List.not_mem_nil, or_false] at cases
     rcases cases with low | high | insert | dup
     · have scan' : ScanExit l g (p.1,116) s := (show p = (p.1,116) by rw [← low]) ▸ scan
-      obtain ⟨es, cs, t, frag, ready, pc, mem⟩ := executeLower loaded scan' inside legal
-      refine ⟨es, cs, t, frag, ready, ?_, ?_⟩
+      obtain ⟨es, cs, t, frag, ready, pc, mem, eventsBound, callsBound⟩ := executeLower loaded scan' inside legal
+      refine ⟨es, cs, t, frag, ready, ?_, ?_, eventsBound, callsBound⟩
       · rw [low, actionAt, if_pos rfl]
         split <;> exact pc
       · rwa [low]
     · have scan' : ScanExit l g (p.1,185) s := (show p = (p.1,185) by rw [← high]) ▸ scan
-      obtain ⟨es, t, frag, ready, pc, mem⟩ := raiseEndpoint loaded scan' (by omega)
+      obtain ⟨es, t, frag, ready, pc, mem, eventsBound⟩ := raiseEndpoint loaded scan' (by omega)
       rw [high]
-      refine ⟨es, [], t, frag, ready, pc, ?_⟩
+      refine ⟨es, [], t, frag, ready, pc, ?_, by omega, by decide⟩
       rw [mem]
       exact .raise _ _
     · have scan' : ScanExit l g (p.1,191) s := (show p = (p.1,191) by rw [← insert]) ▸ scan
-      obtain ⟨_, a, prep, aPC, aReady, orig, index, space, packet⟩ := insertIndexPrepared loaded scan'
-      obtain ⟨_, _, t, body, ready, pc, mem, _, _, _, _, _, _⟩ := performInsert loaded aReady aPC space packet
+      obtain ⟨_, a, prep, aPC, aReady, orig, index, space, packet, prepBound⟩ := insertIndexPrepared loaded scan'
+      obtain ⟨_, _, t, body, ready, pc, mem, _, _, _, _, _, _, bodyBound, callsBound⟩ := performInsert loaded aReady aPC space packet
       rw [insert]
-      refine ⟨_, _, t, prep.append body, ready, pc, ?_⟩
+      refine ⟨_, _, t, prep.append body, ready, pc, ?_, by simp only [List.length_append]; omega, by simp [callsBound]⟩
       rw [mem]
       exact .insert _ _ _ orig space packet index aReady.stack aPC
     · have scan' : ScanExit l g (p.1,235) s := (show p = (p.1,235) by rw [← dup]) ▸ scan
       rw [dup]
-      exact ⟨[], [], s, .done _, scan'.ready, scan'.pc, .duplicate _⟩
+      exact ⟨[], [], s, .done _, scan'.ready, scan'.pc, .duplicate _, by decide, by decide⟩
 
 theorem executeAction {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (legal : (machineCount g).toNat ≤ 12)
     (scan : ScanExit l g (select g 0 (machineCount g).toNat) s) :
     ∃ es cs t, Fragment l s es cs t ∧ BodyReady g t ∧
       t.rip = addr l.actualEntry (if actionSeen (bodyAction g) then 235 else 231) ∧
-      BodyMemory g l (bodyAction g) s t.mem :=
+      BodyMemory g l (bodyAction g) s t.mem ∧ es.length ≤ 161 ∧ cs.length ≤ 1 :=
   executeRoute loaded legal (by simpa only [Nat.zero_add] using (selectRoutes g 0 (machineCount g).toNat).2.2) scan
 
 end Quic.RecvPN.X86_64

@@ -91,14 +91,14 @@ theorem resultRefines {os : OS} {l : Load os.profile} {g t : Guest} (loaded : Lo
 theorem executionRefines (os : OS) :
     Across (model os) (fun _ s _ _ t => Refines (model os) s t) := by
   intro l s es cs t loaded run
-  obtain ⟨_, _, _, ran, _, mem⟩ := executeReceiver loaded
+  obtain ⟨_, _, _, ran, _, mem, _, _⟩ := executeReceiver loaded
   exact resultRefines loaded ((deterministic run.2.2 ran).2.2.symm ▸ mem)
 
 
 theorem executionStatus {os : OS} {l : Load os.profile} {g t : Guest} {es cs}
     (loaded : Loaded os l g) (run : (model os).run l g es cs t) :
     (model os).status t = if (view (model os) g).count ≤ capacity then 0 else 2 := by
-  obtain ⟨_, _, _, ran, _, mem⟩ := executeReceiver loaded
+  obtain ⟨_, _, _, ran, _, mem, _, _⟩ := executeReceiver loaded
   have result : ResultMemory l g t.machine := (deterministic run.2.2 ran).2.2.symm ▸ mem
   change t.machine.regs.rax =
     if readWord (entryBytes g) (g.layout.space.base.toNat + 72) ≤ capacity then 0 else 2
@@ -135,7 +135,15 @@ theorem executionRollback {os : OS} {l : Load os.profile} {g t : Guest} {es cs}
 
 theorem executionExists (os : OS) (l : Load os.profile) (g : Guest) (loaded : Loaded os l g) :
     ∃ es cs t, (model os).run l g es cs t := by
-  obtain ⟨es, cs, t, run, _, _⟩ := executeReceiver loaded
+  obtain ⟨es, cs, t, run, _, _, _, _⟩ := executeReceiver loaded
   exact ⟨es, cs, ⟨t, g.layout, g.outside⟩, rfl, rfl, run⟩
+
+
+theorem terminationAndBounds (os : OS) : Terminates (model os) := by
+  refine ⟨executionExists os, ?_⟩
+  intro l s es cs t loaded run
+  obtain ⟨_, _, _, actual, _, _, esLen, csLen⟩ := executeReceiver loaded
+  obtain ⟨accesses, calls, _⟩ := deterministic run.2.2 actual
+  exact ⟨accesses.symm ▸ esLen, calls.symm ▸ csLen⟩
 
 end Quic.RecvPN.X86_64

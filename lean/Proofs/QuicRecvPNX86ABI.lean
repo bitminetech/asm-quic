@@ -134,7 +134,7 @@ theorem executionStable {os : OS} {l : Load os.profile} {g t : Guest} {es cs}
 theorem executionABI (os : OS) :
     Across (model os) (fun l s _ _ t => (model os).abi l s t) := by
   intro l g es cs t loaded run
-  obtain ⟨_, _, _, ran, abi, _⟩ := executeReceiver loaded
+  obtain ⟨_, _, _, ran, abi, _, _, _⟩ := executeReceiver loaded
   have final : ReturnABI l g t.machine := (deterministic run.2.2 ran).2.2.symm ▸ abi
   have quiet := quietExecution run.2.2
   refine ⟨final.atCaller, final.live, final.stack, final.saved, quiet.1, ?_⟩

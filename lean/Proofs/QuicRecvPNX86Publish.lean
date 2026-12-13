@@ -133,19 +133,19 @@ theorem xorStatus (s : Cpu) (live : s.ms = none) :
 
 theorem rejectReady {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (ready : BodyReady g s) (pc : s.rip = addr l.actualEntry 252) :
-    ∃ es t, Fragment l s es [] t ∧ ExitReady l g t ∧ t.regs.rax = 2 ∧ t.mem = s.mem := by
+    ∃ es t, Fragment l s es [] t ∧ ExitReady l g t ∧ t.regs.rax = 2 ∧ t.mem = s.mem ∧ es.length = 1 := by
   let t := putStatus s 5 2
   have ran : Fragment l s [observe (row ⟨70, by decide⟩) s] [] t := by
     apply one loaded ⟨70, by decide⟩ (workingRecv loaded ready.working) ready.live pc
     exact movStatus _ _ _ ready.live
   exact ⟨_, t, ran, ⟨offsetPC pc rfl, ready.live, workingRecv loaded ready.working, ready.saved,
-    ready.stack, returnWordWorking loaded ready.working⟩, rfl, rfl⟩
+    ready.stack, returnWordWorking loaded ready.working⟩, rfl, rfl, rfl⟩
 
 theorem prepareSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (seen : Bool) (ready : BodyReady g s)
     (pc : s.rip = addr l.actualEntry (if seen then 235 else 231)) :
     ∃ es t, Fragment l s es [] t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 240 ∧
-      t.regs.rax = (if seen then 1 else 0) ∧ t.mem = s.mem := by
+      t.regs.rax = (if seen then 1 else 0) ∧ t.mem = s.mem ∧ es.length ≤ 2 := by
   cases seen
   · let a := zeroStatus s
     have f0 : Fragment l s [observe (row ⟨63, by decide⟩) s] [] a :=
@@ -157,19 +157,19 @@ theorem prepareSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded
     obtain ⟨f1, tr⟩ := jumpTo loaded (ready.transport (t := a) rfl rfl rfl)
       (i := ⟨64, by decide⟩) (d := 5) (n := 2) rfl apc (directPC apc rfl)
       (by decide : 240 < Linked.recvX86.bytes.length)
-    exact ⟨_, _, f0.append f1, tr, rfl, rfl, rfl⟩
+    exact ⟨_, _, f0.append f1, tr, rfl, rfl, rfl, by simp⟩
   · let t := putStatus s 5 1
     have ran : Fragment l s [observe (row ⟨65, by decide⟩) s] [] t := by
       apply one loaded ⟨65, by decide⟩ (workingRecv loaded ready.working) ready.live pc
       exact movStatus _ _ _ ready.live
-    exact ⟨_, t, ran, ready.transport rfl rfl rfl, offsetPC pc rfl, rfl, rfl⟩
+    exact ⟨_, t, ran, ready.transport rfl rfl rfl, offsetPC pc rfl, rfl, rfl, by simp⟩
 
 theorem publishSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {s : Cpu} (seen : Bool) (ready : BodyReady g s)
     (pc : s.rip = addr l.actualEntry (if seen then 235 else 231)) :
     ∃ es t, Fragment l s es [] t ∧ ExitReady l g t ∧ t.regs.rax = 0 ∧
-      t.mem = s.mem.writeSize .q g.layout.seen.base (if seen then 1 else 0) := by
-  obtain ⟨_, a, prelude, ar, apc, status, mem⟩ := prepareSeen loaded seen ready pc
+      t.mem = s.mem.writeSize .q g.layout.seen.base (if seen then 1 else 0) ∧ es.length ≤ 6 := by
+  obtain ⟨_, a, prelude, ar, apc, status, mem, preLength⟩ := prepareSeen loaded seen ready pc
   let b := move a .rcx g.layout.seen.base 5
   let c := storeWord b g.layout.seen.base (if seen then 1 else 0) 3
   let d := zeroStatus c
@@ -204,8 +204,10 @@ theorem publishSeen {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded
     rw [jumpAt d _ _ (show d.ms = none from ar.live) (dst.symm ▸ receiverCanonical loaded (off := 257) (by decide)), dst]
   refine ⟨_, u, (((prelude.append f0).append f1).append f2).append f3,
     ⟨rfl, ar.live, img, seenRetainsSaved loaded ar.saved _, ar.stack,
-      seenRetainsLink loaded (returnWordWorking loaded ar.working) _⟩, rfl, ?_⟩
-  change a.mem.writeSize .q _ _ = _
-  rw [mem]
+      seenRetainsLink loaded (returnWordWorking loaded ar.working) _⟩, rfl, ?_, ?_⟩
+  · change a.mem.writeSize .q _ _ = _
+    rw [mem]
+  · simp only [List.length_append, List.length_cons, List.length_nil]
+    omega
 
 end Quic.RecvPN.X86_64

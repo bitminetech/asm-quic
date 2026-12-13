@@ -50,7 +50,7 @@ theorem lowerNextGuard {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loa
     (active : i < (machineCount g).toNat) (legal : (machineCount g).toNat ≤ 12) :
     let t := nextBlock (lowerNext g i s) l.actualEntry ((machineCount g).toNat ≤ i+1) 231 130
     ∃ es, Fragment l s es [] t ∧ BodyReady g t ∧
-      t.rip = addr l.actualEntry (if (machineCount g).toNat ≤ i+1 then 231 else 130) := by
+      t.rip = addr l.actualEntry (if (machineCount g).toNat ≤ i+1 then 231 else 130) ∧ es.length = 4 := by
   let a := localLower g i s
   let b := move a .rdx (BitVec.ofNat 64 (i+1)) 4
   let q := lowerNext g i s
@@ -88,7 +88,7 @@ theorem lowerNextGuard {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loa
     directPC (s := {q with rip := addr l.actualEntry 128}) rfl rfl
   have f3 := branchAt loaded (i := ⟨35, by decide⟩) rfl rfl qpc qr.live (workingRecv loaded qr.working)
     eval dst (show 128+2 = 130 from rfl) (by decide)
-  exact ⟨_, ((f0.append f1).append f2).append f3, qr.transport rfl rfl rfl, rfl⟩
+  exact ⟨_, ((f0.append f1).append f2).append f3, qr.transport rfl rfl rfl, rfl, rfl⟩
 
 theorem slotSuccessor (g : Guest) (i : Nat) : addr (slot g i) 16 = slot g (i+1) := by
   unfold slot
@@ -131,7 +131,7 @@ theorem checkBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded
     (ready : BodyReady g (lowerAtNext l g i s)) :
     let t := lowerBridgeCheck l g i s
     ∃ es, Fragment l (lowerAtNext l g i s) es [] t ∧ BodyReady g t ∧
-      t.rip = addr l.actualEntry (if upperWord g (i+1) + 1 = machinePacket g then 146 else 231) := by
+      t.rip = addr l.actualEntry (if upperWord g (i+1) + 1 = machinePacket g then 146 else 231) ∧ es.length = 5 := by
   let q := lowerAtNext l g i s
   let a := move q .r9 (lowerWord g (i+1)) 4
   let b := move a .r10 (upperWord g (i+1)) 4
@@ -179,7 +179,7 @@ theorem checkBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded
     directPC (s := {d with rip := addr l.actualEntry 144}) rfl rfl
   have f4 := branchAt loaded (i := ⟨40, by decide⟩) rfl rfl dpc ar.live (workingRecv loaded ar.working)
     eval dst (show 144+2 = 146 from rfl) (by decide)
-  refine ⟨_, (((f0.append f1).append f2).append f3).append f4, ready.transport rfl rfl rfl, ?_⟩
+  refine ⟨_, (((f0.append f1).append f2).append f3).append f4, ready.transport rfl rfl rfl, ?_, rfl⟩
   change addr l.actualEntry (if upperWord g (i+1) + 1 ≠ machinePacket g then 231 else 146) = _
   simp
 

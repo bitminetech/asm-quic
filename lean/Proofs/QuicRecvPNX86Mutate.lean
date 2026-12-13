@@ -23,7 +23,7 @@ theorem marshalBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     let t := bridgeArguments g i q
     ∃ es, Fragment l q es [] t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 162 ∧
       t.regs.rdi = g.layout.space.base ∧ t.regs.rsi = addr (frame g.machine) 32 ∧
-      t.mem.readSize .q t.regs.rsi = BitVec.ofNat 64 (i+1) := by
+      t.mem.readSize .q t.regs.rsi = BitVec.ofNat 64 (i+1) ∧ es.length = 4 := by
   let q := lowerBridgeCheck l g i s
   let a := storeWord q (slot g i) (lowerWord g (i+1)) 3
   let b := move a .rdi g.layout.space.base 3
@@ -57,7 +57,7 @@ theorem marshalBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     have f := leaBody loaded cr (i := ⟨44, by decide⟩) (dst := .rsi) (src := .rsp) (d := 24) (n := 5) rfl cpc
     change Fragment l c [_] [] (move c .rsi (c.regs.rsp + 24#64) 5) at f
     rwa [p] at f
-  exact ⟨_, ((f0.append f1).append f2).append f3, cr.transport rfl rfl rfl, offsetPC cpc rfl, rfl, rfl, wordOn _ _ _⟩
+  exact ⟨_, ((f0.append f1).append f2).append f3, cr.transport rfl rfl rfl, offsetPC cpc rfl, rfl, rfl, wordOn _ _ _, rfl⟩
 
 def removeLinked (g : Guest) {os : OS} (l : Load os.profile) (i : Nat) (s : Cpu) : Cpu :=
   callEntered (bridgeArguments g i (lowerBridgeCheck l g i s)) (Linked.removeEntry l)
@@ -72,13 +72,13 @@ theorem performBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
       t.mem = Quic.RangeRemove.X86_64.callMemory c ∧
       cs = callsAt l (row ⟨45, by decide⟩) (bridgeArguments g i q) c ∧
       c.regs.rdi = g.layout.space.base ∧ c.regs.rsi = addr (frame g.machine) 32 ∧
-      Quic.RangeRemove.X86_64.index c = BitVec.ofNat 64 (i+1) := by
+      Quic.RangeRemove.X86_64.index c = BitVec.ofNat 64 (i+1) ∧ es.length ≤ 152 ∧ cs.length = 1 := by
   let q := lowerBridgeCheck l g i s
   let a := bridgeArguments g i q
   let c := removeLinked g l i s
-  obtain ⟨_, args, ar, aPC, aSpace, aIdx, idx⟩ := marshalBridge loaded head within ready pc
+  obtain ⟨_, args, ar, aPC, aSpace, aIdx, idx, argLength⟩ := marshalBridge loaded head within ready pc
   obtain ⟨jump, working, saved, stack, link⟩ := linkedRemoveCall loaded aPC ar.live ar.working ar.saved ar.stack
-  obtain ⟨u, helper, uPC, uStack, uLive, _, memory, uWorking, uSaved, _⟩ :=
+  obtain ⟨u, helper, uPC, uStack, uLive, _, memory, uWorking, uSaved, _, helperBound⟩ :=
     Remove.run loaded (s := c) rfl ar.live working saved stack aSpace link
   have idxFrame : c.mem.readSize .q c.regs.rsi = a.mem.readSize .q a.regs.rsi := by
     change (a.mem.writeSize .q (a.regs.rsp - 8) _).readSize .q a.regs.rsi = _
@@ -90,12 +90,14 @@ theorem performBridge {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
     (i := ⟨46, by decide⟩) (d := 62) (n := 2) rfl uPC target (by decide)
   have ran := ((args.append jump).append helper).append cont
   rw [List.nil_append, List.append_nil, List.append_nil] at ran
-  exact ⟨_, _, _, ran, vr, rfl, memory, rfl, aSpace, aIdx, idxFrame.trans idx⟩
+  refine ⟨_, _, _, ran, vr, rfl, memory, rfl, aSpace, aIdx, idxFrame.trans idx, ?_, rfl⟩
+  simp only [List.length_append, List.length_cons, List.length_nil, List.length_map, argLength]
+  omega
 
 theorem raiseEndpoint {os : OS} {l : Load os.profile} {g : Guest} (loaded : Loaded os l g)
     {i : Nat} {s : Cpu} (head : ScanExit l g (i, 185) s) (within : i < 12) :
     ∃ es t, Fragment l s es [] t ∧ BodyReady g t ∧ t.rip = addr l.actualEntry 231 ∧
-      t.mem = s.mem.writeSize .q (addr (slot g i) 8) (machinePacket g) := by
+      t.mem = s.mem.writeSize .q (addr (slot g i) 8) (machinePacket g) ∧ es.length = 2 := by
   have range := (head.active (by change 185 ≠ 198; exact of_decide_eq_true rfl)).1
   have target : s.regs.get .r8 + (8 : Word) = addr (slot g i) 8 := by
     change addr s.regs.r8 8 = _
@@ -108,6 +110,6 @@ theorem raiseEndpoint {os : OS} {l : Load os.profile} {g : Guest} (loaded : Load
   have upc : u.rip = addr l.actualEntry 189 := offsetPC head.pc rfl
   obtain ⟨cont, vr⟩ := jumpTo loaded wr (i := ⟨53, by decide⟩) (d := 40) (n := 2) rfl upc
     (directPC upc rfl) (by decide : 231 < Linked.recvX86.bytes.length)
-  exact ⟨_, _, write.append cont, vr, rfl, rfl⟩
+  exact ⟨_, _, write.append cont, vr, rfl, rfl, rfl⟩
 
 end Quic.RecvPN.X86_64
