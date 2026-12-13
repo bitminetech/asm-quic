@@ -2557,6 +2557,7 @@ END_FUNCTION quic_crx_compact
     .ascii  "finished"
 609:
     .ascii  "quic ku"
+    .zero   2                          /* Preserve the terminal code alignment. */
 612:
     .ascii  "libp2p"
 /* ClientHello after the random: an empty session ID, TLS_AES_128_GCM_SHA256, null compression. */
