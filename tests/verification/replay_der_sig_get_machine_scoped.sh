@@ -30,8 +30,8 @@ case "$isa" in
     isa_oleans="$trusted/put24-x86-3a1ce9d/oleans"
     isa_modules=(X86)
     candidate=()
-    machine=(X86_64Execution)
-    roots=(X86_64Execution)
+    machine=(X86_64Execution X86_64Call)
+    roots=(X86_64Call)
     ;;
   riscv64)
     suffix=RISCV64
