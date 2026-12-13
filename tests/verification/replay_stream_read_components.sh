@@ -51,7 +51,7 @@ find oleans -type f -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected
 for part in Reference Geometry Traversal ARM64Fetch ARM64Steps ARM64Memory ARM64Branches ARM64Byte ARM64Copy \
     ARM64Capacity ARM64Setup ARM64Chunk ARM64Select ARM64State ARM64Entry ARM64Arithmetic ARM64Cursor \
     ARM64Loans ARM64ChunkCopy ARM64Events ARM64TraceSpec ARM64EntryTrace \
-    ARM64LoopStep ARM64Loop ARM64Run ARM64Equal X86Fetch X86Steps X86Capacity X86Setup X86Return X86Header X86Copy X86Select X86Frame X86CopyRange X86Cursor X86LoopStep X86TraceSpec X86Loop; do
+    ARM64LoopStep ARM64Loop ARM64Run ARM64Equal X86Fetch X86Steps X86Capacity X86Setup X86Return X86Header X86Copy X86Select X86Frame X86CopyRange X86Cursor X86LoopStep X86TraceSpec X86Loop X86Entry X86Run X86Safety X86Equal; do
   module="Proofs/QuicStreamRead$part"
   test ! -e "lean/$module.lean"
   cp "$repo/lean/$module.lean" "lean/$module.lean"
@@ -71,7 +71,7 @@ python3 "$repo/tests/verification/check_stream_read_linked.py" "$audit" linked-s
 
 for module in Proofs.QuicStreamReadARM64Equal Proofs.QuicStreamReadTraversal \
     Proofs.QuicStreamReadX86Setup Proofs.QuicStreamReadX86Return \
-    Proofs.QuicStreamReadX86Loop; do
+    Proofs.QuicStreamReadX86Equal; do
   timeout 180 leanchecker --fresh "$module"
 done
 
@@ -81,9 +81,15 @@ for os in linux macos windows; do
     macos) expected_name=MacosExpected ;;
     windows) expected_name=WindowsExpected ;;
   esac
-  timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
-    Proofs.QuicStreamReadARM64Equal Expected.QuicStreamReadARM64 \
-    "Quic.StreamRead.ARM64.${os}_equal" "Quic.StreamRead.ARM64.$expected_name" \
-    > "scoped-$os-arm64.log"
-  head -1 "scoped-$os-arm64.log"
+  for arch in ARM64 X86_64; do
+    case "$arch" in
+      ARM64) proof=ARM64 ;;
+      X86_64) proof=X86 ;;
+    esac
+    timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+      "Proofs.QuicStreamRead${proof}Equal" "Expected.QuicStreamRead$arch" \
+      "Quic.StreamRead.$arch.${os}_equal" "Quic.StreamRead.$arch.$expected_name" \
+      > "scoped-$os-$arch.log"
+    head -1 "scoped-$os-$arch.log"
+  done
 done
