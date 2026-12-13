@@ -175,7 +175,7 @@ quic_on_datagram(state, event, scratch, actions) -> status
 ### Effects and limits
 
 - Receives into the caller's existing state and queues provisional actions in the existing action list. It makes no OS call and retains no borrowed address after the step.
-- Stack of its own: 240 bytes on x86-64 (including the return address), 240 bytes on ARM64, and 256 bytes on RISC-V. The enclosing step uses the runner's 16384-byte stack limit.
+- Stack of its own includes the aligned DCID staging buffer and totals 256 bytes on x86-64 (including the return address), 256 bytes on ARM64, and 272 bytes on RISC-V. The enclosing step uses the runner's 16384-byte stack limit.
 
 ### ABI
 

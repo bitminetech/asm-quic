@@ -95,11 +95,22 @@ def check(objdump, artifact, target, reg, data):
         callers.append((function, pc, raw))
     require(Counter(name for name, _, _ in callers) == {"quic_on_datagram": 5}, "unexpected callers")
 
+    caller_instructions = [pc for pc, instruction in instructions.items()
+                           if instruction[0] == "quic_on_datagram"]
     protected = [(entry, body + padding)]
     for (_, pc, raw), (delta, setup, call, continuation) in zip(callers, incoming, strict=True):
         require(pc == entry + delta and raw == bytes(call), f"call differs at {pc:#x}")
         caller_bytes = bytes(setup + call + continuation)
+        position = caller_instructions.index(pc)
+        require(position >= 32, f"missing caller predecessors at {pc:#x}")
+        predecessor = caller_instructions[position - 32:position]
         caller_start = pc - len(setup)
+        require(predecessor[0] == caller_start and
+                b"".join(instructions[address][1] for address in predecessor) == bytes(setup),
+                f"caller predecessors differ at {pc:#x}")
+        require(instructions.get(pc + len(raw), (None, None))[:2] ==
+                ("quic_on_datagram", bytes(continuation)),
+                f"continuation differs at {pc:#x}")
         require(caller_start >= expect_end + len(padding) or caller_start + len(caller_bytes) <= entry,
                 f"caller window overlaps the leaf at {pc:#x}")
         protected.append((caller_start, caller_bytes))
