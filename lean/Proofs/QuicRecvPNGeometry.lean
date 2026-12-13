@@ -95,4 +95,55 @@ theorem stackByteApart {p : Profile} {l : Load p} {b : Layout} {sp : Address}
   apply stackDisjointCode g member _ within
   exact eq ▸ atCode
 
+theorem relativeOffset (base : Address) {off : Nat} (bound : off < 2^64) :
+    (addr base off - base).toNat = off := by
+  unfold addr
+  have h : base + BitVec.ofNat 64 off - base = BitVec.ofNat 64 off := by bv_omega
+  rw [h, BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound]
+
+theorem recoverAddress (base p : Address) : addr base (p - base).toNat = p := by
+  unfold addr
+  rw [BitVec.ofNat_toNat]
+  bv_omega
+
+theorem addressOutside {r : Region} (valid : r.Valid) {p : Address} (away : ¬ r.Contains p) :
+    r.size ≤ (p - r.base).toNat := by
+  apply Nat.le_of_not_gt
+  intro small
+  exact away ((recoverAddress r.base p) ▸ regionAt valid small)
+
+theorem recvInsertDisjoint {p : Profile} {l : Load p} {b : Layout} {sp : Address}
+    (g : Geometry l b sp) :
+    (⟨l.actualEntry, (Linked.recvCode p).bytes.length⟩ : Region).Disjoint
+      ⟨Linked.insertEntry l, (Linked.insertCode p).bytes.length⟩ := by
+  have rest := (List.pairwise_cons.mp g.separate).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  exact (List.pairwise_cons.mp rest).1 _ (by simp)
+
+theorem recvRemoveDisjoint {p : Profile} {l : Load p} {b : Layout} {sp : Address}
+    (g : Geometry l b sp) :
+    (⟨l.actualEntry, (Linked.recvCode p).bytes.length⟩ : Region).Disjoint
+      ⟨Linked.removeEntry l, (Linked.removeCode p).bytes.length⟩ := by
+  have rest := (List.pairwise_cons.mp g.separate).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  exact (List.pairwise_cons.mp rest).1 _ (by simp)
+
+theorem insertRemoveDisjoint {p : Profile} {l : Load p} {b : Layout} {sp : Address}
+    (g : Geometry l b sp) :
+    (⟨Linked.insertEntry l, (Linked.insertCode p).bytes.length⟩ : Region).Disjoint
+      ⟨Linked.removeEntry l, (Linked.removeCode p).bytes.length⟩ := by
+  have rest := (List.pairwise_cons.mp g.separate).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  have rest := (List.pairwise_cons.mp rest).2
+  exact (List.pairwise_cons.mp rest).1 _ (by simp)
+
 end Quic.RecvPN

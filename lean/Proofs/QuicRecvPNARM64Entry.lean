@@ -197,36 +197,44 @@ theorem write64StableCell (m : Memory) (p a : Address) (v : Word)
 theorem wordBytes (code : Linked.Code) : (words code).length = code.bytes.length / 4 := by
   simp [words]
 
+theorem write64KeepsImage {base : Address} {code : Linked.Code} {m : Memory}
+    (image : HasImage base code m) {p : Address} (value : Word)
+    (apart : ∀ i < code.bytes.length, ∀ j < 8, addr base i ≠ addr p j) :
+    HasImage base code (m.write64 p value) := by
+  intro i
+  obtain ⟨aligned, executable, word⟩ := image i
+  refine ⟨aligned, ?_, ?_⟩
+  · simpa only [Memory.canExec, write64Permissions] using executable
+  · let q := addr base (4 * i.val)
+    have same (k : Nat) (hk : k < 4) :
+        (m.write64 p value).cells (addr q k) = m.cells (addr q k) := by
+      apply write64StableCell
+      intro j hj
+      rw [adjacentAdd]
+      have iLt : i.val < code.bytes.length / 4 := Nat.lt_of_lt_of_eq i.isLt (wordBytes code)
+      exact apart _ (by omega) j hj
+    change (m.write64 p value).read32 q = (words code)[i]
+    have c0 := same 0 (by decide)
+    have c1 := same 1 (by decide)
+    have c2 := same 2 (by decide)
+    have c3 := same 3 (by decide)
+    change (m.write64 p value).cells (q + 0#64) = m.cells (q + 0#64) at c0
+    change (m.write64 p value).cells (q + 1#64) = m.cells (q + 1#64) at c1
+    change (m.write64 p value).cells (q + 2#64) = m.cells (q + 2#64) at c2
+    change (m.write64 p value).cells (q + 3#64) = m.cells (q + 3#64) at c3
+    change m.read32 q = (words code)[i] at word
+    simpa only [Memory.read32, Memory.read8, c0, c1, c2, c3] using word
+
 theorem writeStackKeepsImage {os : OS} {l : Load os.profile} {s : Guest}
     (loaded : Loaded os l s) (code : Linked.Code) (base : Address)
     (member : (⟨base, code.bytes.length⟩ : Region) ∈ codeRegions l)
     {m : Memory} (image : HasImage base code m) {off : Nat}
     (bound : off + 8 ≤ privateStackSize os.profile) (value : Word) :
     HasImage base code (m.write64 (addr (localStack os.profile s.machine.sp).base off) value) := by
-  intro i
-  obtain ⟨aligned, executable, word⟩ := image i
-  refine ⟨aligned, ?_, ?_⟩
-  · simpa only [Memory.canExec, write64Permissions] using executable
-  · let p := addr base (4 * i.val)
-    let fp := (localStack os.profile s.machine.sp).base
-    have same (k : Nat) (hk : k < 4) :
-        (m.write64 (addr fp off) value).cells (addr p k) = m.cells (addr p k) := by
-      apply write64StableCell
-      intro j hj
-      rw [adjacentAdd, adjacentAdd]
-      have iLt : i.val < code.bytes.length / 4 := Nat.lt_of_lt_of_eq i.isLt (wordBytes code)
-      exact stackByteApart loaded.geom member bound (show 4 * i.val + k < code.bytes.length by omega) j hj
-    change (m.write64 (addr fp off) value).read32 p = (words code)[i]
-    have c0 := same 0 (by decide)
-    have c1 := same 1 (by decide)
-    have c2 := same 2 (by decide)
-    have c3 := same 3 (by decide)
-    change (m.write64 (addr fp off) value).cells (p + 0#64) = m.cells (p + 0#64) at c0
-    change (m.write64 (addr fp off) value).cells (p + 1#64) = m.cells (p + 1#64) at c1
-    change (m.write64 (addr fp off) value).cells (p + 2#64) = m.cells (p + 2#64) at c2
-    change (m.write64 (addr fp off) value).cells (p + 3#64) = m.cells (p + 3#64) at c3
-    change m.read32 p = (words code)[i] at word
-    simpa only [Memory.read32, Memory.read8, c0, c1, c2, c3] using word
+  apply write64KeepsImage image value
+  intro i inside j hj
+  rw [adjacentAdd]
+  exact stackByteApart loaded.geom member bound inside j hj
 
 structure FrameReady {os : OS} (l : Load os.profile) (initial : Guest) (q : State) : Prop where
   text : Ready l q
