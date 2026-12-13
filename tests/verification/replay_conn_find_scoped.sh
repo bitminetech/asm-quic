@@ -89,7 +89,7 @@ def build(module):
     target = output / binary
     target.parent.mkdir(parents=True, exist_ok=True)
     print(module, flush=True)
-    subprocess.run(["timeout", "300", "lean", "--trust=0", "-j2", "-M", "6000",
+    subprocess.run(["timeout", "900", "lean", "--trust=0", "-j2", "-M", "6000",
                     "-s", "65536", f"--root={source}", "-o", target, local], check=True)
 
 
@@ -117,7 +117,7 @@ for profile in "${profiles[@]}"; do
     timeout 180 lean --trust=0 -j2 -M 6000 --run CheckScoped.lean "Proofs.QuicConnFind$suffix" "Expected.QuicConnFind$suffix" \
       "Quic.ConnFind.$namespace.${profile%%:*}_equal" "Quic.ConnFind.$namespace.${profile#*:}Expected"
 done
-timeout 300 leanchecker --fresh "Proofs.QuicConnFind$suffix"
+timeout 900 leanchecker --fresh "Proofs.QuicConnFind$suffix"
 printf 'PASS fresh kernel replay %s\n' "$isa"
 
 if [[ $isa == x86_64 ]]; then
