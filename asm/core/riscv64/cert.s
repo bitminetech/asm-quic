@@ -228,8 +228,19 @@ LOCAL_FUNCTION quic_der_digits
     ret
 END_FUNCTION quic_der_digits
 
-/* Pass distinct length and result words from the time reader's frame. */
+/* Stage exactly one wire field and pass three separate aligned buffers. */
 .macro DER_TIME_DIGITS count
+    lbu     t0, 0(a0)
+    sb      t0, FL + 16(sp)
+    lbu     t0, 1(a0)
+    sb      t0, FL + 17(sp)
+    .if \count == 4
+    lbu     t0, 2(a0)
+    sb      t0, FL + 18(sp)
+    lbu     t0, 3(a0)
+    sb      t0, FL + 19(sp)
+    .endif
+    addi    a0, sp, FL + 16
     li      a1, \count
     sd      a1, FL(sp)
     addi    a1, sp, FL
@@ -246,7 +257,7 @@ END_FUNCTION quic_der_digits
  * s1 p, s2 the year, s3 month, s4 day, s5 seconds of the day.
  */
 LOCAL_FUNCTION quic_der_time
-    ENTER   16
+    ENTER   32
     mv      s1, a1
     li      t0, 0x17
     beq     a0, t0, 1f
@@ -344,7 +355,7 @@ LOCAL_FUNCTION quic_der_time
     add     a0, a0, s5
     j       9f
 8:  li      a0, -1
-9:  LEAVE   16
+9:  LEAVE   32
 END_FUNCTION quic_der_time
 
 /* ---------------------------------------------------------------- ECDSA signatures in DER */

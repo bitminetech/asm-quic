@@ -231,8 +231,16 @@ LOCAL_FUNCTION quic_der_digits
     ret
 END_FUNCTION quic_der_digits
 
-/* Pass distinct length and result words from the time reader's frame. */
+/* Stage exactly one wire field and pass three separate aligned buffers. */
 .macro DER_TIME_DIGITS count
+    .if \count == 4
+    movl    (%rdi), %eax
+    movl    %eax, X26(%rsp)
+    .else
+    movw    (%rdi), %ax
+    movw    %ax, X26(%rsp)
+    .endif
+    lea     X26(%rsp), %rdi
     movq    $\count, X24(%rsp)
     lea     X24(%rsp), %rsi
     lea     X25(%rsp), %rdx
