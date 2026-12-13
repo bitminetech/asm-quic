@@ -25,12 +25,15 @@ theorem noCompactSite (s : State) (skip : validationSite (inputState s) ≠ 175)
     · exact nz
     · exact False.elim (skip (by simp [validationSite, good, nz]))
   rcases statusCases (inputState s) with bad | room | good
-  · simp only [validationSite, returnPath, bad, if_pos rfl]
-    rfl
-  · simp only [validationSite, returnPath, room, if_pos rfl, Nat.one_ne_ofNat, if_false]
-    rfl
-  · simp only [validationSite, returnPath, good, h good, if_pos rfl, Nat.zero_ne_one, Nat.zero_ne_ofNat, if_false]
-    rfl
+  · have path : returnPath s = .malformed := by simp [returnPath, bad]
+    have site : validationSite (inputState s) = 324 := by simp [validationSite, bad]
+    exact site.trans ((congrArg (fun p : ReturnPath => rows[p.first].1) path).symm)
+  · have path : returnPath s = .shortage := by simp [returnPath, room]
+    have site : validationSite (inputState s) = 318 := by simp [validationSite, room]
+    exact site.trans ((congrArg (fun p : ReturnPath => rows[p.first].1) path).symm)
+  · have path : returnPath s = .success := by simp [returnPath, good]
+    have site : validationSite (inputState s) = 330 := by simp [validationSite, good, h good]
+    exact site.trans ((congrArg (fun p : ReturnPath => rows[p.first].1) path).symm)
 
 theorem compactSite (s : State) (go : validationSite (inputState s) = 175) : Writing s := by
   rcases statusCases (inputState s) with bad | room | good
