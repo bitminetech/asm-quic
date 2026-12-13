@@ -714,6 +714,7 @@ END_FUNCTION quic_cv_message
  * The size word and any room after the signed content stay intact.
  */
 LOCAL_FUNCTION quic_cv_put
+    UNWIND_END_PROLOGUE
     cmpq    $154, (%rdx)
     jb      9f
     movq    $24, 8(%rdx)

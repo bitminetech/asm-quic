@@ -712,6 +712,7 @@ END_FUNCTION quic_cv_message
  * The size word and any room after the signed content stay intact.
  */
 LOCAL_FUNCTION quic_cv_put
+    UNWIND_END_PROLOGUE
     ldr     x3, [x2]
     cmp     x3, #154
     b.lo    9f

@@ -722,6 +722,9 @@ END_FUNCTION quic_cv_message
  * The size word and any room after the signed content stay intact.
  */
 LOCAL_FUNCTION quic_cv_put
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
     ld      t0, 0(a2)
     li      t1, 154
     bltu    t0, t1, 9f
@@ -753,7 +756,8 @@ LOCAL_FUNCTION quic_cv_put
     li      t0, 0x6669726556657461
     sd      t0, 112(a2)
     li      t0, 0x0079
-    sh      t0, 120(a2)
+    sb      t0, 120(a2)
+    sb      zero, 121(a2)
     addi    a2, a2, 122
     addi    t1, a1, 32
 3:  lbu     t0, 0(a1)
@@ -765,6 +769,7 @@ LOCAL_FUNCTION quic_cv_put
     ret
 9:  li      a0, 1
     ret
+    .option pop
 END_FUNCTION quic_cv_put
 
 /* quic_fin_message(dst, secret) -> dst after a Finished message with the MAC of the secret. s2 the TLS block. */
