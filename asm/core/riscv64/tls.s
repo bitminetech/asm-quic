@@ -691,28 +691,27 @@ LOCAL_FUNCTION quic_cert_message
 END_FUNCTION quic_cert_message
 
 /* Build the request for the aligned TLS workspace and return its wire length. */
-.macro CERT_MESSAGE_TO_TLS
-    addi    sp, sp, -48
+.set CM_WRITTEN, 32
+.set CM_LOCALS, 48
+.set CM_CLIENT_REQUEST, FL
+.set CM_SERVER_REQUEST, FL + 32 + COPY_LOCALS
+.macro CERT_MESSAGE_TO_TLS base
     ld      t0, ST_CERT_LEN(s9)
-    sd      t0, 0(sp)
+    sd      t0, (\base + 0)(sp)
     li      t0, CERT_ROOM
-    sd      t0, 8(sp)
-    sd      zero, 16(sp)
+    sd      t0, (\base + 8)(sp)
+    sd      zero, (\base + 16)(sp)
     li      t0, (SC_OUT - SC_TLS)
-    sd      t0, 24(sp)
+    sd      t0, (\base + 24)(sp)
     addi    a0, s9, ST_CERT
-    mv      a1, sp
+    addi    a1, sp, \base
     mv      a2, s3
-    addi    a3, sp, 32
+    addi    a3, sp, (\base + CM_WRITTEN)
     call    quic_cert_message
-    bnez    a0, 88f
-    ld      a2, 32(sp)
-    addi    sp, sp, 48
-    j       89f
-88: addi    sp, sp, 48
+    beqz    a0, 88f
     li      a0, (TLS_ERR + ALERT_INTERNAL)
     j       9f
-89:
+88: ld      a2, (\base + CM_WRITTEN)(sp)
 .endm
 
 /*
@@ -1865,12 +1864,12 @@ END_FUNCTION quic_on_fin
  * s1 the connection, s2 the TLS block.
  */
 LOCAL_FUNCTION quic_client_finish
-    ENTER   0
+    ENTER   CM_LOCALS
     call    quic_app_keys
     ld      t0, T_CERT_REQ(s2)
     beqz    t0, 1f
     SCR     s3, SC_TLS
-    CERT_MESSAGE_TO_TLS
+    CERT_MESSAGE_TO_TLS CM_CLIENT_REQUEST
     mv      a1, s3
     li      a0, SPACE_HANDSHAKE
     call    quic_crypto_out
@@ -1894,7 +1893,7 @@ LOCAL_FUNCTION quic_client_finish
     bnez    a0, 9f
     call    quic_handshake_complete
     li      a0, 0
-9:  LEAVE   0
+9:  LEAVE   CM_LOCALS
 END_FUNCTION quic_client_finish
 
 /* ---------------------------------------------------------------- Server */
@@ -2186,7 +2185,7 @@ END_FUNCTION quic_server_hello
  * 1-RTT keys. s1 the connection, s2 the TLS block. s3 the message.
  */
 LOCAL_FUNCTION quic_server_flight
-    ENTER   COPY_LOCALS, 32
+    ENTER   (COPY_LOCALS + CM_LOCALS), 32
     li      a0, 0                           # ServerHello draws our key share first
     call    quic_server_hello
     bnez    a0, 9f
@@ -2232,7 +2231,7 @@ LOCAL_FUNCTION quic_server_flight
     li      a2, 17
     call    quic_crypto_out
     bnez    a0, 9f
-    CERT_MESSAGE_TO_TLS
+    CERT_MESSAGE_TO_TLS CM_SERVER_REQUEST
     mv      a1, s3
     li      a0, SPACE_HANDSHAKE
     call    quic_crypto_out
@@ -2257,7 +2256,7 @@ LOCAL_FUNCTION quic_server_flight
     li      t0, TS_WAIT_CCERT
     sd      t0, T_STAGE(s2)
     li      a0, 0
-9:  LEAVE   COPY_LOCALS, 32
+9:  LEAVE   (COPY_LOCALS + CM_LOCALS), 32
 END_FUNCTION quic_server_flight
 
 /* ---------------------------------------------------------------- Messages in */
