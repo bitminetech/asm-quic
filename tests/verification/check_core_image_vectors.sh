@@ -18,7 +18,7 @@ case "$symbol" in
   quic_der_sig_put) tag=a594c90; cases=524288; callee=quic-der-int-put-images-6e472f9
     receipt=3d67017533e0f33f15961209c9b3b4da67d9bd17aeba9fae2767782b87dd989f ;;
   quic_action) tag=a6bfe93; cases=105799 ;;
-  quic_sigalgs_ok) tag=adf8c5f; cases=134929 ;;
+  quic_sigalgs_ok) tag=d7925c4; cases=134929 ;;
   quic_alpn_libp2p) tag=b1ecfee; cases=546952 ;;
   quic_der_wrap) tag=36c6742; cases=15416 ;;
   quic_stream_read) tag=0a73adf; cases=40420 ;;
