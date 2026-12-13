@@ -1,4 +1,4 @@
-import Proofs.QuicRecvPNARM64Callee
+import Proofs.QuicRecvPNARM64CallTrace
 
 namespace Quic.RecvPN.ARM64
 
@@ -29,6 +29,30 @@ def removeEvents {os : OS} (l : Load os.profile) (fp : Address) (a : State) : Li
   (removeMarshalEvents l.actualEntry fp ++
     plain l.actualEntry 152 :: (Quic.RangeRemove.ARM64.callTrace (Linked.removeEntry l) linked).map removeAccess) ++
       [plain l.actualEntry 156]
+
+private theorem insertEvents_public {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {q a : State} (args : InsertArguments l s q a) :
+    insertEvents l (localStack os.profile s.machine.sp).base a =
+      insertTrace l (localStack os.profile s.machine.sp).base s.layout.space.base
+        (q.mem.read64 (s.layout.space.base + 72)) (w q 13).toNat := by
+  unfold insertEvents insertTrace
+  dsimp only
+  rw [Insert.trace_actual]
+  change _ ++ _ :: (Insert.trace _ (w a 0) (w a 1) (w a 2) _ _).map insertAccess = _
+  obtain ⟨count, index, _⟩ := insertMarshalledWords loaded args.space args.index args.packet args.memory
+  rw [count, index, args.space, args.index, args.packet]
+
+private theorem removeEvents_public {os : OS} {l : Load os.profile} {s : Guest}
+    (loaded : Loaded os l s) {q a : State} (args : RemoveArguments l s q a) :
+    removeEvents l (localStack os.profile s.machine.sp).base a =
+      removeTrace l (localStack os.profile s.machine.sp).base s.layout.space.base
+        (q.mem.read64 (s.layout.space.base + 72)).toNat (w q 13).toNat := by
+  unfold removeEvents removeTrace
+  dsimp only
+  rw [Remove.trace_actual]
+  change (_ ++ _ :: (Remove.trace _ (w a 0) (w a 1) _ _).map removeAccess) ++ _ = _
+  obtain ⟨count, index⟩ := removeMarshalledWords loaded args.space args.index args.memory
+  rw [count, index, args.space, args.index]
 
 theorem bodyInsert {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded os l s)
     {q : State} (body : InBody l s q) (pc : q.pc = addr l.actualEntry 200)
@@ -104,12 +128,19 @@ theorem bodyRemove {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded 
   simp [removeMarshalEvents]
   omega
 
+def publishEvents (base seen : Address) (duplicate : Bool) : List Access :=
+  if duplicate then
+    [plain base 232, storedWord (addr base 236) seen, plain base 240, plain base 244]
+  else
+    [storedWord (addr base 224) seen, plain base 228, plain base 240, plain base 244]
+
 theorem bodyPublish {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded os l s)
     {q : State} (body : InBody l s q) (duplicate : Bool)
     (pc : q.pc = addr l.actualEntry (if duplicate then 232 else 224)) :
     ∃ es t, Fragment l q es [] t ∧ t.pc = addr l.actualEntry 252 ∧
       Updates s (frameSavedMemory s.machine) t.mem ∧
-      t.sp = (localStack os.profile s.machine.sp).base ∧ t.status = .Running ∧ w t 0 = 0 ∧ es.length = 4 := by
+      t.sp = (localStack os.profile s.machine.sp).base ∧ t.status = .Running ∧ w t 0 = 0 ∧ es.length = 4 ∧
+      es = publishEvents l.actualEntry s.layout.seen.base duplicate := by
   have frame := body.memory.frameReady loaded body.stack body.live
   have canWrite : q.mem.canWrite s.layout.seen.base 8 = true := by
     rw [frame.write]
@@ -118,10 +149,10 @@ theorem bodyPublish {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded
   cases duplicate
   · obtain ⟨t, run, tp, tm, tsp, ts, status⟩ := publishFresh loaded.geom frame.text pc body.output canWrite
     exact ⟨_, t, run, tp, tm.symm ▸ body.memory.store _ _ (Or.inr (Or.inl rfl)),
-      tsp.trans body.stack, ts.trans body.live, status, rfl⟩
+      tsp.trans body.stack, ts.trans body.live, status, rfl, rfl⟩
   · obtain ⟨t, run, tp, tm, tsp, ts, status⟩ := publishDuplicate loaded.geom frame.text pc body.output canWrite
     exact ⟨_, t, run, tp, tm.symm ▸ body.memory.store _ _ (Or.inr (Or.inl rfl)),
-      tsp.trans body.stack, ts.trans body.live, status, rfl⟩
+      tsp.trans body.stack, ts.trans body.live, status, rfl, rfl⟩
 
 theorem walkPlanBounds (packet : Word) (i : Nat) (pairs : List (Word × Word)) :
     let goal := walkPlan packet i pairs
@@ -166,23 +197,56 @@ private theorem rangeNext (space : Address) (i : Nat) :
   simp only [BitVec.shiftLeft_eq_mul_twoPow, BitVec.ofNat_add, BitVec.add_mul, BitVec.add_assoc]
   rfl
 
+private theorem rangeAddressAt (space : Address) (i : Nat) :
+    Quic.RangeInsert.ARM64.rangeAddr space i = addr space (80 + 16*i) := by
+  rw [rangeAddrNat]
+  unfold slotAddress rangesOffset
+  rw [Nat.add_assoc, BitVec.ofNat_add, BitVec.ofNat_toNat]
+  rfl
+
+private theorem followingUpperOutsideLow (m : Memory) (space : Address) (v : Word) (i : Nat) (bound : i < 12) :
+    (m.write64 (Quic.RangeInsert.ARM64.rangeAddr space i) v).read64
+        (Quic.RangeInsert.ARM64.rangeAddr space (i+1) + 8#64) =
+      m.read64 (Quic.RangeInsert.ARM64.rangeAddr space (i+1) + 8#64) := by
+  apply wordOutsideWrite64
+  intro j hj k hk same
+  rw [rangeAddressAt, rangeAddressAt] at same
+  change addr (addr (addr space (80 + 16 * (i+1))) 8) j =
+    addr (addr space (80 + 16*i)) k at same
+  rw [adjacentAdd, adjacentAdd, adjacentAdd] at same
+  have relative := congrArg (fun p : Address => (p - space).toNat) same
+  dsimp only at relative
+  rw [relativeOffset space (show 80+16*(i+1)+(8+j) < 2^64 by omega),
+    relativeOffset space (show 80+16*i+k < 2^64 by omega)] at relative
+  omega
+
 private theorem countOutsideLow (m : Memory) (space : Address) (v : Word) (i : Nat) (bound : i < 12) :
     (m.write64 (Quic.RangeInsert.ARM64.rangeAddr space i) v).read64 (space + 72) =
       m.read64 (space + 72) := by
   apply wordOutsideWrite64
   intro j hj k hk same
-  have low : Quic.RangeInsert.ARM64.rangeAddr space i = addr space (80 + 16*i) := by
-    rw [rangeAddrNat]
-    unfold slotAddress rangesOffset
-    rw [Nat.add_assoc, BitVec.ofNat_add, BitVec.ofNat_toNat]
-    rfl
   change addr (addr space 72) j = _ at same
-  rw [low, adjacentAdd, adjacentAdd] at same
+  rw [rangeAddressAt, adjacentAdd, adjacentAdd] at same
   have relative := congrArg (fun p : Address => (p - space).toNat) same
   dsimp only at relative
   rw [relativeOffset space (show 72+j < 2^64 by omega),
     relativeOffset space (show 80+16*i+k < 2^64 by omega)] at relative
   omega
+
+def lowerTrace {os : OS} (l : Load os.profile) (s : Guest) (i : Nat) : List Access :=
+  let base := l.actualEntry
+  let space := s.layout.space.base
+  let slot := Quic.RangeInsert.ARM64.rangeAddr space i
+  let next := Quic.RangeInsert.ARM64.rangeAddr space (i+1)
+  let start := [storedWord (addr base 104) slot, plain base 108, plain base 112, plain base 116]
+  if (machineCount s).toNat ≤ i+1 then start
+  else
+    let probe := [pairRead base 120 next, plain base 124, plain base 128, plain base 132]
+    let extend := start ++ probe
+    if s.machine.mem.read64 (next + 8#64) + 1 = machinePacket s then
+      (extend ++ [storedWord (addr base 136) slot]) ++
+        removeTrace l (localStack os.profile s.machine.sp).base space (machineCount s).toNat (i+1)
+    else extend
 
 theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded os l s)
     {q : State} (body : InBody l s q) (ready : Ready l q) (pc : q.pc = addr l.actualEntry 104)
@@ -191,10 +255,11 @@ theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded o
     (index : w q 25 = BitVec.ofNat 64 i)
     (count : (w q 24).toNat = (machineCount s).toNat)
     (legal : (machineCount s).toNat ≤ 12)
-    (countWord : q.mem.read64 (s.layout.space.base + 72) = machineCount s) :
+    (countWord : q.mem.read64 (s.layout.space.base + 72) = machineCount s)
+    (originalMemory : q.mem = frameSavedMemory s.machine) (originalPacket : w q 22 = machinePacket s) :
     ∃ es cs t, Fragment l q es cs t ∧ InBody l s t ∧
       t.pc = addr l.actualEntry 224 ∧ cs.length ≤ 1 ∧ es.length ≤ 138 ∧
-      (∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c) := by
+      (∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c) ∧ es = lowerTrace l s i := by
   have lo : HelperWrites s.layout.space.base (w q 9) := cursor.symm ▸ rangeLow _ inside
   obtain ⟨ran, qp, qm, qr, nextIndex, keep⟩ := lowerRange loaded.geom ready pc lo (bodyWritable loaded body lo)
   let a := lowerChecked q
@@ -202,16 +267,18 @@ theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded o
     (cmpBranchKeeps (moved (loweredWord q) 13 (w q 25 + 1)) 13 24 .atLeast 108).sp
   have f : InBody l s a := ⟨qm.symm ▸ body.memory.helperStore lo _, asp.trans body.stack, qr.2.1,
     (keep 26 (by decide)).trans body.output⟩
-  by_cases finish : (w q 24).toNat ≤ (w q 25 + 1).toNat
-  · rw [if_pos finish] at qp
-    exact ⟨_, [], a, ran, f, qp, by decide, (by change 4 ≤ 138; decide), by simp⟩
-  rw [if_neg finish] at qp
   have val : (w q 25 + 1).toNat = i + 1 := by
     rw [index, BitVec.toNat_add]
     have bound : i < 2^64 := by omega
     rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt bound]
     change (i + 1) % (2^64) = i + 1
     exact Nat.mod_eq_of_lt (by omega)
+  by_cases finish : (w q 24).toNat ≤ (w q 25 + 1).toNat
+  · rw [if_pos finish] at qp
+    refine ⟨_, [], a, ran, f, qp, by decide, (by change 4 ≤ 138; decide), by simp, ?_⟩
+    unfold lowerTrace
+    rw [if_pos (count ▸ val ▸ finish), cursor]
+  rw [if_neg finish] at qp
   have next : i + 1 < 12 := by omega
   have addrNext : w a 9 + 16#64 = Quic.RangeInsert.ARM64.rangeAddr s.layout.space.base (i+1) := by
     rw [keep 9 (by decide), cursor, rangeNext]
@@ -225,6 +292,18 @@ theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded o
       (a.mem.read64 (w a 9 + 16 + 8#64) + 1)) 15 22 .unequal 92).sp
   have bf : InBody l s b := ⟨bm.symm ▸ f.memory, bsp.trans f.stack, br.2.1,
     (bkeep 26 (by decide) (by decide)).trans f.output⟩
+  have bridgeWord : a.mem.read64 (w a 9 + 16 + 8#64) =
+      s.machine.mem.read64 (Quic.RangeInsert.ARM64.rangeAddr s.layout.space.base (i+1) + 8#64) := by
+    change a.mem.read64 (w a 9 + 16#64 + 8#64) = _
+    rw [addrNext, qm, cursor, followingUpperOutsideLow _ _ _ _ inside, originalMemory]
+    have fit := helperWriteFits loaded.geom (rangeHigh s.layout.space.base next)
+    exact frameSavedReadOutside _ _ (fun i hi j hj => spaceApartFrame loaded _ fit i hi j (by omega))
+  have packet := (keep 22 (by decide)).trans originalPacket
+  have publicCondition : (a.mem.read64 (w a 9 + 16 + 8#64) + 1 = w a 22) ↔
+      (s.machine.mem.read64 (Quic.RangeInsert.ARM64.rangeAddr s.layout.space.base (i+1) + 8#64) +
+        1 = machinePacket s) := by rw [bridgeWord, packet]
+  have hasNext : ¬ (machineCount s).toNat ≤ i+1 := by omega
+  change w (lowerChecked q) 9 + (16 : Word) = _ at addrNext
   by_cases merge : a.mem.read64 (w a 9 + 16 + 8#64) + 1 = w a 22
   · rw [if_pos merge] at bp
     have writable : HelperWrites s.layout.space.base (w b 9) := by
@@ -235,20 +314,25 @@ theorem bodyLower {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded o
     have cf : InBody l s c := ⟨bf.memory.helperStore writable _, bf.stack, cr.2.1, bf.output⟩
     have cspace : w c 21 = s.layout.space.base :=
       (bkeep 21 (by decide) (by decide)).trans ((keep 21 (by decide)).trans space)
-    obtain ⟨_, _, t, called, tf, tp, one, bound, ⟨a', args, _, calls, _⟩⟩ := bodyRemove loaded cf cp cspace
+    obtain ⟨_, _, t, called, tf, tp, one, bound, ⟨a', args, events, calls, _⟩⟩ := bodyRemove loaded cf cp cspace
     have baddr := (bkeep 9 (by decide) (by decide)).trans ((keep 9 (by decide)).trans cursor)
     have ccount : c.mem.read64 (s.layout.space.base + 72) = machineCount s := by
       change (b.mem.write64 (w b 9) (w b 14)).read64 _ = _
       rw [baddr, countOutsideLow _ _ _ _ inside, bm, qm, cursor, countOutsideLow _ _ _ _ inside, countWord]
-    have cindex : (w c 13).toNat < (machineCount s).toNat := by
-      change (w b 13).toNat < _
+    have cslot : (w c 13).toNat = i+1 := by
+      change (w b 13).toNat = _
       rw [bkeep 13 (by decide) (by decide), nextIndex, val]
-      omega
+    have cindex : (w c 13).toNat < (machineCount s).toNat := by omega
     refine ⟨_, _, t, ((ran.append tested).append store).append called, tf, tp,
-      by simp [one], (by simp; omega), ?_⟩
-    simpa only [List.nil_append, calls] using removeCallReady loaded args ccount legal cindex
+      by simp [one], (by simp; omega), ?_, ?_⟩
+    · simpa only [List.nil_append, calls] using removeCallReady loaded args ccount legal cindex
+    · unfold lowerTrace
+      rw [if_neg hasNext, if_pos (publicCondition.mp merge), events, removeEvents_public loaded args,
+        ccount, cslot, cursor, addrNext, baddr]
   · rw [if_neg merge] at bp
-    exact ⟨_, [], b, ran.append tested, bf, bp, by decide, (by change 8 ≤ 138; decide), by simp⟩
+    refine ⟨_, [], b, ran.append tested, bf, bp, by decide, (by change 8 ≤ 138; decide), by simp, ?_⟩
+    unfold lowerTrace
+    rw [if_neg hasNext, if_neg (fun eq => merge (publicCondition.mpr eq)), cursor, addrNext]
 
 theorem walkEventsLength (base slots : Address) (packet : Word) (i : Nat)
     (pairs : List (Word × Word)) :
@@ -271,6 +355,22 @@ theorem walkEventsLength (base slots : Address) (packet : Word) (i : Nat)
     · simp only [List.length_nil]
       omega
 
+def routeTrace {os : OS} (l : Load os.profile) (s : Guest) : List Access :=
+  let base := l.actualEntry
+  let fp := (localStack os.profile s.machine.sp).base
+  let space := s.layout.space.base
+  let i := (recvPlan s).1
+  match (recvPlan s).2 with
+  | .last => [plain base 196] ++ insertTrace l fp space (machineCount s) (machineCount s).toNat
+  | .insert => [plain base 188, plain base 192] ++ insertTrace l fp space (machineCount s) i
+  | .raise => [storedWord (addr base 180) (Quic.RangeInsert.ARM64.rangeAddr space i + 8), plain base 184]
+  | .lower => lowerTrace l s i
+  | .duplicate | .advance => []
+
+def legalSuffix {os : OS} (l : Load os.profile) (s : Guest) : List Access :=
+  (routeTrace l s ++ publishEvents l.actualEntry s.layout.seen.base (decide ((recvPlan s).2 = .duplicate))) ++
+    epilogueEvents l.actualEntry (localStack os.profile s.machine.sp).base
+
 theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loaded os l s)
     (legal : (machineCount s).toNat ≤ 12) :
     ∃ es cs actual, Executes l s.machine
@@ -280,18 +380,20 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
       Updates s (frameSavedMemory s.machine) actual.mem ∧
       ((entryEvents l.actualEntry (localStack os.profile s.machine.sp).base
         s.layout.space.base s.layout.packet.base (machineCount s).toNat ++ recvWalkEvents l s) ++ es).length ≤ 512 ∧
-      (∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c) := by
+      (∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c) ∧
+      es = legalSuffix l s := by
   obtain ⟨q, head, ready, pc, mem, stack, inv, space, output, cursor⟩ := legalWalk loaded legal
   have body : InBody l s q := ⟨mem.symm ▸ .nil _, stack, ready.2.1, output⟩
   suffices route : ∃ es cs t, ∃ duplicate : Bool, Fragment l q es cs t ∧ InBody l s t ∧
       t.pc = addr l.actualEntry (if duplicate then 232 else 224) ∧ cs.length ≤ 1 ∧ es.length ≤ 138 ∧
-      (∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c) by
-    obtain ⟨es, cs, t, duplicate, ran, body, tp, bound, length, callees⟩ := route
-    obtain ⟨out, p, written, op, upd, osp, live, ok, outLen⟩ := bodyPublish loaded body duplicate tp
+      (∀ c ∈ cs, CallReady l s.layout s.machine.sp (view (model os) s) c) ∧
+      es = routeTrace l s ∧ duplicate = decide ((recvPlan s).2 = .duplicate) by
+    obtain ⟨es, cs, t, duplicate, ran, body, tp, bound, length, callees, trace, dup⟩ := route
+    obtain ⟨out, p, written, op, upd, osp, live, ok, outLen, outEvents⟩ := bodyPublish loaded body duplicate tp
     obtain ⟨actual, returned, asp, am, _, az⟩ :=
       epilogue (upd.frameReady loaded osp live).text op
         (upd.returnFrame loaded osp).1 (upd.returnFrame loaded osp).2
-    refine ⟨es ++ out ++ epilogueEvents l.actualEntry p.sp, cs, actual, ?_, bound, az.trans ok, ?_, am.symm ▸ upd, ?_, callees⟩
+    refine ⟨es ++ out ++ epilogueEvents l.actualEntry p.sp, cs, actual, ?_, bound, az.trans ok, ?_, am.symm ▸ upd, ?_, callees, by rw [trace, outEvents, dup, osp, legalSuffix]⟩
     · simpa only [List.append_assoc, List.nil_append, List.append_nil] using
         ((head.append ran).append written).finish returned
     · rw [asp, osp, stackBase]
@@ -316,7 +418,7 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
   | advance => exact False.elim (bounds.1 action)
   | duplicate =>
     rw [action] at pc
-    exact ⟨[], [], q, true, .done _, body, pc, by decide, by decide, by simp⟩
+    exact ⟨[], [], q, true, .done _, body, pc, by decide, by decide, by simp, by simp [routeTrace, action], rfl⟩
   | last =>
     rw [action] at pc
     have step := insertFromEnd ready pc
@@ -324,33 +426,46 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
     have ap : a.pc = addr l.actualEntry 200 := advanceAt pc
     have af : InBody l s a := ⟨body.memory, body.stack, body.live,
       (movedOther q 13 26 (by decide) _).trans body.output⟩
-    obtain ⟨_, _, t, called, tf, tp, one, length, ⟨a', args, _, calls, _⟩⟩ :=
+    obtain ⟨_, _, t, called, tf, tp, one, length, ⟨a', args, events, calls, _⟩⟩ :=
       bodyInsert loaded af ap ((movedOther q 13 21 (by decide) _).trans space)
-    refine ⟨_, _, t, false, step.append called, tf, tp, by simp [one], (by simp; omega), ?_⟩
-    have pn : w a 22 = machinePacket s :=
-      (movedOther q 13 22 (by decide) _).trans pnAt
-    have index : (w a 13).toNat ≤ (machineCount s).toNat := by
-      rw [show w a 13 = w q 24 from movedSelf q 13 (by decide) _, inv.count]
-      exact Nat.le_refl _
-    simpa only [List.nil_append, calls] using insertCallReady loaded args countAt pn legal index
+    refine ⟨_, _, t, false, step.append called, tf, tp, by simp [one], (by simp; omega), ?_, ?_, rfl⟩
+    · have pn : w a 22 = machinePacket s :=
+        (movedOther q 13 22 (by decide) _).trans pnAt
+      have index : (w a 13).toNat ≤ (machineCount s).toNat := by
+        rw [show w a 13 = w q 24 from movedSelf q 13 (by decide) _, inv.count]
+        exact Nat.le_refl _
+      simpa only [List.nil_append, calls] using insertCallReady loaded args countAt pn legal index
+    · unfold routeTrace
+      rw [action, events, insertEvents_public loaded args]
+      have indexEq : (w a 13).toNat = (machineCount s).toNat := by
+        rw [show w a 13 = w q 24 from movedSelf q 13 (by decide) _, inv.count]
+      rw [show a.mem = q.mem from rfl, countAt, indexEq]
   | insert =>
     rw [action] at pc
     have step := insertFromAbove ready pc
     let a := (moved q 13 (w q 25)).setPC (addr l.actualEntry 200)
     have af : InBody l s a := ⟨body.memory, body.stack, body.live,
       (movedOther q 13 26 (by decide) _).trans body.output⟩
-    obtain ⟨_, _, t, called, tf, tp, one, length, ⟨a', args, _, calls, _⟩⟩ :=
+    obtain ⟨_, _, t, called, tf, tp, one, length, ⟨a', args, events, calls, _⟩⟩ :=
       bodyInsert loaded af rfl ((movedOther q 13 21 (by decide) _).trans space)
-    refine ⟨_, _, t, false, step.append called, tf, tp, by simp [one], (by simp; omega), ?_⟩
-    have pn : w a 22 = machinePacket s :=
-      (movedOther q 13 22 (by decide) _).trans pnAt
-    have active := bounds.2 (by rw [action]; decide)
-    have index : (w a 13).toNat ≤ (machineCount s).toNat := by
-      change (w (moved q 13 (w q 25)) 13).toNat ≤ _
-      rw [movedSelf q 13 (by decide) _, inv.cursor, BitVec.toNat_ofNat,
-        Nat.mod_eq_of_lt (show (recvPlan s).1 < 2^64 by omega)]
-      omega
-    simpa only [List.nil_append, calls] using insertCallReady loaded args countAt pn legal index
+    refine ⟨_, _, t, false, step.append called, tf, tp, by simp [one], (by simp; omega), ?_, ?_, rfl⟩
+    · have pn : w a 22 = machinePacket s :=
+        (movedOther q 13 22 (by decide) _).trans pnAt
+      have active := bounds.2 (by rw [action]; decide)
+      have index : (w a 13).toNat ≤ (machineCount s).toNat := by
+        change (w (moved q 13 (w q 25)) 13).toNat ≤ _
+        rw [movedSelf q 13 (by decide) _, inv.cursor, BitVec.toNat_ofNat,
+          Nat.mod_eq_of_lt (show (recvPlan s).1 < 2^64 by omega)]
+        omega
+      simpa only [List.nil_append, calls] using insertCallReady loaded args countAt pn legal index
+    · unfold routeTrace
+      rw [action, events, insertEvents_public loaded args]
+      have indexEq : (w a 13).toNat = (recvPlan s).1 := by
+        change (w (moved q 13 (w q 25)) 13).toNat = _
+        have active := bounds.2 (by rw [action]; decide)
+        rw [movedSelf q 13 (by decide) _, inv.cursor, BitVec.toNat_ofNat,
+          Nat.mod_eq_of_lt (show (recvPlan s).1 < 2^64 by omega)]
+      rw [show a.mem = q.mem from rfl, countAt, indexEq]
   | raise =>
     have liveIndex : (recvPlan s).1 < 12 := by
       have bound := bounds.2 (by rw [action]; decide)
@@ -362,7 +477,8 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
     rw [action] at pc
     obtain ⟨ran, tr⟩ := raiseRange loaded.geom ready pc within (bodyWritable loaded body within)
     exact ⟨_, [], _, false, ran, ⟨body.memory.helperStore within _, body.stack,
-      tr.2.1, body.output⟩, rfl, by decide, (by change 2 ≤ 138; decide), by simp⟩
+      tr.2.1, body.output⟩, rfl, by decide, (by change 2 ≤ 138; decide), by simp,
+      (by rw [routeTrace, action, cursor]), rfl⟩
   | lower =>
     have liveIndex : (recvPlan s).1 < 12 := by
       have bound := bounds.2 (by rw [action]; decide)
@@ -370,8 +486,8 @@ theorem legalExecution {os : OS} {l : Load os.profile} {s : Guest} (loaded : Loa
     have cursor := cursor (by rw [action]; decide)
     rw [slotAtEq] at cursor
     rw [action] at pc
-    obtain ⟨_, _, t, ran, tf, tp, bound, length, callees⟩ :=
-      bodyLower loaded body ready pc space liveIndex cursor inv.cursor inv.count legal countAt
-    exact ⟨_, _, t, false, ran, tf, tp, bound, length, callees⟩
+    obtain ⟨_, _, t, ran, tf, tp, bound, length, callees, trace⟩ :=
+      bodyLower loaded body ready pc space liveIndex cursor inv.cursor inv.count legal countAt mem pnAt
+    exact ⟨_, _, t, false, ran, tf, tp, bound, length, callees, by simpa [routeTrace, action] using trace, rfl⟩
 
 end Quic.RecvPN.ARM64

@@ -167,7 +167,7 @@ theorem executionPermissions {os : OS} {l : Load os.profile} {s : Guest}
     ∀ a, t.machine.mem.perm a = s.machine.mem.perm a := by
   intro a
   by_cases legal : (machineCount s).toNat ≤ 12
-  · obtain ⟨_, _, _, ran, _, _, _, upd, _, _⟩ := legalExecution loaded legal
+  · obtain ⟨_, _, _, ran, _, _, _, upd, _, _, _⟩ := legalExecution loaded legal
     rw [(deterministic run.2.2 ran).2.2, updatesPermissions upd a, framePermissions]
   · obtain ⟨_, ran, _, _, mem⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
     rw [(deterministic run.2.2 ran).2.2, mem, framePermissions]
