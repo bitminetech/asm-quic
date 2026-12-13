@@ -106,4 +106,38 @@ theorem firstSaveExecuted {os : OS} {l : Load os.profile} {s : Guest}
   simpa [callsAt, observe, firstSave, evalAddrMode, loaded.start, localStack, stackRegion, frameBytes,
     BitVec.sub_eq_add_neg] using executed
 
+def offsetSave (a b : BitVec 5) (off : Word) : Instr :=
+  .stp .W64 (.gpr a) (.gpr b) (.Offset .sp off)
+
+def offsetSaved (s : State) (a b : BitVec 5) (off : Word) : State :=
+  let p := s.sp + off
+  (s.setMem ((s.mem.write64 p (s.readReg64 (.gpr a))).write64
+    (p + 8#64) (s.readReg64 (.gpr b)))).advancePC
+
+theorem offsetSaveExec {os : OS} {l : Load os.profile} {s : State}
+    (site : Fin 70) (ready : Ready l s) (pc : s.pc = addr l.actualEntry (4 * site.val))
+    (a b : BitVec 5) (off : Word) (decoded : instAt site = some (offsetSave a b off))
+    (aligned : s.spAligned = true) (lo : s.mem.canWrite (s.sp + off) 8 = true)
+    (hi : s.mem.canWrite (s.sp + off + 8#64) 8 = true) :
+    Fragment l s [⟨s.pc, s.pc, 4, none, some (s.sp + off, 16)⟩] []
+      (offsetSaved s a b off) := by
+  have eval : (slice l .recv).evalInst (offsetSave a b off) s = offsetSaved s a b off := by
+    change (if !s.spAligned then _ else _) = _
+    rw [aligned]
+    change (if !(s.mem.canWrite (s.sp + off) 8 && s.mem.canWrite (s.sp + off + 8#64) 8)
+      then _ else _) = _
+    rw [lo, hi]
+    rfl
+  have executed := Fragment.step ready.2.1 (pc.symm ▸ ready.2.2 site)
+    (fetchRecv ready site pc decoded) (Fragment.done ((slice l .recv).evalInst (offsetSave a b off) s))
+  rw [eval] at executed
+  simpa [callsAt, observe, offsetSave, evalAddrMode, State.readReg64] using executed
+
+theorem frameSavesDecode :
+    instAt ⟨2, by decide⟩ = some (offsetSave 19 20 16) ∧
+    instAt ⟨3, by decide⟩ = some (offsetSave 21 22 32) ∧
+    instAt ⟨4, by decide⟩ = some (offsetSave 23 24 48) ∧
+    instAt ⟨5, by decide⟩ = some (offsetSave 25 26 64) ∧
+    instAt ⟨6, by decide⟩ = some (offsetSave 27 28 80) := by decide +kernel
+
 end Quic.RecvPN.ARM64
