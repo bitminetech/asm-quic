@@ -171,7 +171,7 @@ theorem receiverInsertCall {os : OS} {l : Load os.profile} {b : Layout} {sp : Ad
     let events := (Quic.RangeInsert.ARM64.callTrace (Linked.insertEntry l) linked).map insertAccess
     ∃ t, Fragment l s (plain l.actualEntry 220 :: events) (callsAt l (.bl 68) s linked) t ∧
       t.pc = addr l.actualEntry 224 ∧ t.sp = s.sp ∧ t.status = .Running ∧
-      t.mem = Quic.RangeInsert.ARM64.callMemory linked ∧ w t 26 = w s 26 := by
+      t.mem = Quic.RangeInsert.ARM64.callMemory linked ∧ w t 26 = w s 26 ∧ events.length ≤ 122 := by
   let linked := branchLink s (Linked.insertEntry l)
   obtain ⟨call, link, atLinked, memory, stack, running⟩ := insertTarget ready id pc
   have nextSpace : linked.readReg64 .x0 = b.space.base :=
@@ -193,13 +193,13 @@ theorem receiverInsertCall {os : OS} {l : Load os.profile} {b : Layout} {sp : Ad
     · decide
   have live : linked.status = .Running := running.trans ready.2.1
   have entry := insertBoundEntry g memArgs (memory.symm ▸ image) live atLinked nextPN
-  obtain ⟨t, execution, _, tp, tsp, ts, _, tm, regs⟩ := linkedInsertCall g linked entry
+  obtain ⟨t, execution, bound, tp, tsp, ts, _, tm, regs⟩ := linkedInsertCall g linked entry
   have callAt : Linked.insertCall l = addr l.actualEntry 220 := by
     have off : Linked.insertOffset os.profile = 220 := by cases os <;> decide
     simpa only [off] using Linked.insertCallAt l id
   have returnAt : t.pc = addr l.actualEntry 224 := by
     rw [tp, link, callAt, adjacentAdd]
-  refine ⟨t, ?_, returnAt, tsp.trans stack, ts, tm, ?_⟩
+  refine ⟨t, ?_, returnAt, tsp.trans stack, ts, tm, ?_, bound⟩
   · simpa only [List.cons_append, List.nil_append, List.append_nil] using call.append execution
   · have same := regs 26 (by decide)
     have read : w t 26 = w linked 26 := by simp only [w, State.readReg64, same]
@@ -213,7 +213,7 @@ theorem receiverRemoveCall {os : OS} {l : Load os.profile} {b : Layout} {sp : Ad
     let events := (Quic.RangeRemove.ARM64.callTrace (Linked.removeEntry l) linked).map removeAccess
     ∃ t, Fragment l s (plain l.actualEntry 152 :: events) (callsAt l (.bl 264) s linked) t ∧
       t.pc = addr l.actualEntry 156 ∧ t.sp = s.sp ∧ t.status = .Running ∧
-      t.mem = Quic.RangeRemove.ARM64.callMemory linked ∧ w t 26 = w s 26 := by
+      t.mem = Quic.RangeRemove.ARM64.callMemory linked ∧ w t 26 = w s 26 ∧ events.length ≤ 124 := by
   let linked := branchLink s (Linked.removeEntry l)
   obtain ⟨call, link, atLinked, memory, stack, running⟩ := removeTarget ready id pc
   have nextSpace : linked.readReg64 .x0 = b.space.base :=
@@ -229,13 +229,13 @@ theorem receiverRemoveCall {os : OS} {l : Load os.profile} {b : Layout} {sp : Ad
       fun a fits => memory.symm ▸ args.writable a fits, index⟩
   have live : linked.status = .Running := running.trans ready.2.1
   have entry := removeBoundEntry g memArgs (memory.symm ▸ image) live atLinked
-  obtain ⟨t, execution, _, tp, tsp, ts, _, tm, regs⟩ := linkedRemoveCall g linked entry
+  obtain ⟨t, execution, bound, tp, tsp, ts, _, tm, regs⟩ := linkedRemoveCall g linked entry
   have callAt : Linked.removeCall l = addr l.actualEntry 152 := by
     have off : Linked.removeOffset os.profile = 152 := by cases os <;> decide
     simpa only [off] using Linked.removeCallAt l id
   have returnAt : t.pc = addr l.actualEntry 156 := by
     rw [tp, link, callAt, adjacentAdd]
-  refine ⟨t, ?_, returnAt, tsp.trans stack, ts, tm, ?_⟩
+  refine ⟨t, ?_, returnAt, tsp.trans stack, ts, tm, ?_, bound⟩
   · simpa only [List.cons_append, List.nil_append, List.append_nil] using call.append execution
   · have same := regs 26 (by decide)
     have read : w t 26 = w linked 26 := by simp only [w, State.readReg64, same]

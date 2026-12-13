@@ -96,4 +96,17 @@ theorem executionRollback {os : OS} {l : Load os.profile} {s : Guest}
     rw [(deterministic run.2.2 ran).2.2, mem]
     exact frameRead8Outside loaded a outside
 
+theorem terminationAndBounds (os : OS) : Terminates (model os) := by
+  refine ⟨fun _ _ => resultExistence, ?_⟩
+  intro l s es cs t loaded run
+  by_cases legal : (machineCount s).toNat ≤ 12
+  · obtain ⟨_, _, _, ran, calls, _, _, _, events⟩ := legalExecution loaded legal
+    obtain ⟨trace, nested, _⟩ := deterministic run.2.2 ran
+    exact ⟨trace.symm ▸ events, nested.symm ▸ calls⟩
+  · obtain ⟨_, ran, _⟩ := invalidExecution loaded (Nat.lt_of_not_ge legal)
+    obtain ⟨trace, nested, _⟩ := deterministic run.2.2 ran
+    rw [trace, nested]
+    have bad : 12 < (machineCount s).toNat := Nat.lt_of_not_ge legal
+    simp [entryEvents, bad, prologueEvents, bodyStartEvents, epilogueEvents]
+
 end Quic.RecvPN.ARM64
