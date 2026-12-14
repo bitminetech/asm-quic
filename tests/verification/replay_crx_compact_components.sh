@@ -47,7 +47,7 @@ cp -a "$rv/LeanRV64D" "$rv/Sail" "$rv/Sail.olean" oleans/
 build() {
     local module=$1
     mkdir -p "oleans/${module%/*}"
-    timeout 480 lean -M 6000 -o "oleans/$module.olean" "lean/$module.lean"
+    timeout 900 lean -M 6000 -s 262144 -o "oleans/$module.olean" "lean/$module.lean"
 }
 
 for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicCrxCompact \
@@ -74,7 +74,7 @@ build_proofs RISCV64LinuxRAM RISCV64StableRAM \
     RISCV64WordRAM QuicCrxCompactReference \
     QuicCrxCompactGeometry QuicCrxCompactSlotView \
     QuicCrxCompactMemoryAlgebra QuicCrxCompactPositive \
-    QuicCrxCompactTable
+    QuicCrxCompactTable QuicCrxCompactFormat
 pids=()
 build_proofs QuicCrxCompactARM64Fetch QuicCrxCompactARM64Memory \
     QuicCrxCompactARM64Count QuicCrxCompactARM64Copy \
@@ -130,7 +130,15 @@ build_proofs QuicCrxCompactRISCV64Fetch QuicCrxCompactRISCV64Steps \
     QuicCrxCompactRISCV64Rollback QuicCrxCompactRISCV64Store \
     QuicCrxCompactRISCV64Byte QuicCrxCompactRISCV64CopyByte \
     QuicCrxCompactRISCV64CopyLoop QuicCrxCompactRISCV64Publish \
-    QuicCrxCompactRISCV64CopySafe > rv64-build.log 2>&1 &
+    QuicCrxCompactRISCV64CopySafe QuicCrxCompactRISCV64ShiftHead \
+    QuicCrxCompactRISCV64ShiftCounter QuicCrxCompactRISCV64ShiftNext \
+    QuicCrxCompactRISCV64ShiftLoop QuicCrxCompactRISCV64Retire \
+    QuicCrxCompactRISCV64SlidePair QuicCrxCompactRISCV64SlideLoop \
+    QuicCrxCompactRISCV64Rewrite QuicCrxCompactRISCV64Output \
+    QuicCrxCompactRISCV64Execution QuicCrxCompactRISCV64Run \
+    QuicCrxCompactRISCV64Public QuicCrxCompactRISCV64Observation \
+    QuicCrxCompactRISCV64Effects QuicCrxCompactRISCV64Trace \
+    QuicCrxCompactRISCV64Equal > rv64-build.log 2>&1 &
 pids+=($!)
 status=0
 for pid in "${pids[@]}"; do wait "$pid" || status=1; done
@@ -139,10 +147,12 @@ if ((status)); then exit "$status"; fi
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
-for isacase in ARM64:ARM64 X86:X86_64; do
+for isacase in ARM64:ARM64 X86:X86_64 RISCV64:RISCV64; do
     proof=${isacase%%:*}
     subject=${isacase#*:}
-    for profile in linux macos windows; do
+    profiles=(linux)
+    if [[ $subject != RISCV64 ]]; then profiles+=(macos windows); fi
+    for profile in "${profiles[@]}"; do
         timeout 480 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
             "Proofs.QuicCrxCompact${proof}Equal" "Expected.QuicCrxCompact${subject}" \
             "Quic.CrxCompact.${subject}.${profile}Equal" "Quic.CrxCompact.${subject}.${profile^}Expected"
@@ -150,9 +160,9 @@ for isacase in ARM64:ARM64 X86:X86_64; do
 done
 
 pids=()
-for name in ARM64Equal ARM64Empty X86Equal RISCV64CountResult RISCV64Rollback RISCV64CopySafe; do
+for name in ARM64Equal ARM64Empty X86Equal RISCV64Equal; do
     (
-        timeout 600 leanchecker --fresh "Proofs.QuicCrxCompact$name"
+        timeout 1200 leanchecker --fresh "Proofs.QuicCrxCompact$name"
         printf 'PASS fresh kernel replay %s\n' "$name"
     ) > "$name-check.log" 2>&1 &
     pids+=($!)
@@ -165,7 +175,7 @@ cat > Axioms.lean <<'LEAN'
 import Proofs.QuicCrxCompactARM64Equal
 import Proofs.QuicCrxCompactARM64Empty
 import Proofs.QuicCrxCompactX86Equal
-import Proofs.QuicCrxCompactRISCV64CopySafe
+import Proofs.QuicCrxCompactRISCV64Equal
 
 #print axioms Quic.CrxCompact.ARM64.linuxEqual
 #print axioms Quic.CrxCompact.ARM64.macosEqual
@@ -201,6 +211,11 @@ import Proofs.QuicCrxCompactRISCV64CopySafe
 #print axioms Quic.CrxCompact.RISCV64.unchangedAll
 #print axioms Quic.CrxCompact.RISCV64.transfer
 #print axioms Quic.CrxCompact.RISCV64.transferSafe
+#print axioms Quic.CrxCompact.RISCV64.rewriteRanges
+#print axioms Quic.CrxCompact.RISCV64.outputExpected
+#print axioms Quic.CrxCompact.RISCV64.allPaths
+#print axioms Quic.CrxCompact.RISCV64.canonicalTracePublic
+#print axioms Quic.CrxCompact.RISCV64.linuxEqual
 LEAN
 timeout 90 lean -M 6000 Axioms.lean > axioms.txt
 cat axioms.txt
@@ -208,7 +223,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 34
+assert len(reports) == 39
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
