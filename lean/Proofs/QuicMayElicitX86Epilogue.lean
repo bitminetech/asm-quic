@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitX86Trace
 import Expected.QuicMayElicitX86Exit
 import Proofs.QuicRingFreeX86_64
 
@@ -172,5 +173,40 @@ theorem fetched_exit : ExitExpected := by
     rfl
   all_goals simp [afterReturn, addAfter, clearAfter, storeAfter, andAfter, Cpu.setRip, Cpu.undefBit,
     Cpu.setFlags, Cpu.setReg, Regs.set, Value.writeView, Value.trunc]
+
+open Resources
+
+theorem exit_trace {base : Val} {s : Cpu} (e : ExitEntry (base + 38 + 109) s)
+    (initial : Cpu) (ring : Val) (hsp : s.regs.rsp = frame initial)
+    (hout : s.regs.r8 = initial.regs.r8) :
+    block (exitFetched (base + 38 + 109)) (exitFetch (base + 38 + 109)) s 5 =
+      expectedBlock (gateKey initial base ring) (x86Suffix.drop 24) := by
+  have path (i : Nat) (hi : i ≤ 5) (fuel : Nat) :
+      exitFetched (base + 38 + 109) s (fuel + i) = exitFetched (base + 38 + 109) (stages s i) fuel := by
+    induction i generalizing fuel with
+    | zero => rfl
+    | succ i ih =>
+      rw [show fuel + i.succ = fuel + 1 + i by omega, ih (by omega)]
+      exact advance e i fuel hi
+  unfold block expectedBlock
+  apply List.ext_getElem
+  · rfl
+  intro i hi hj
+  rw [List.getElem_map, List.getElem_range, List.getElem_map]
+  simp only [List.length_map, List.length_range] at hi
+  have run : exitFetched (base + 38 + 109) s i = some (stages s i) := by
+    simpa only [Nat.zero_add] using path i (by omega) 0
+  unfold sample
+  rw [run]
+  change (do let inst ← exitFetch (base + 38 + 109) (stages s i)
+             pure (observeGate (stages s i) inst)) = _
+  rw [fetchAt e i hi]
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp [observeGate, instructions, exitByteInstructions, stages, andAfter, storeAfter, clearAfter, addAfter, x86Suffix, hsp, hout,
+      Cpu.setReg, Cpu.setRip, Cpu.undefBit, Cpu.setFlags, Regs.set, Regs.get, Value.writeView,
+      Value.trunc, Row.spans, Span.event, gateKey, addresses, link, frame, e.ip, Size.bytes, Size.bits,
+      rd, wr, Ea.offset, Ea.addr, Cpu.getReg] <;> bv_omega
 
 end Quic.MayElicit.X86Frame

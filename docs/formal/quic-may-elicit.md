@@ -159,8 +159,15 @@ The RV64GC proof preserves every register outside the listed scratch set,
 with the stack and link registers checked separately. All seven strengthened
 statements passed fresh kernel replay and the axiom audit.
 
-The full baseline also requires resource bounds, memory framing and the
-complete observed trace on each target.
+The [x86-64 observation theorem](../../lean/Proofs/QuicMayElicitX86Execution.lean)
+matches all 44 retirements to the resource schedule. At each gate step the
+[observer](../../lean/Expected/QuicMayElicitX86Trace.lean) refetches the
+instruction and evaluates its memory operands on the actual pre-step CPU.
+The nested segment uses the checked ring trace. All three x86-64
+[statements](../../lean/Expected/QuicMayElicitX86Observed.lean) passed the
+axiom audit and fresh replay. The full baseline still needs the trace
+correspondence on ARM64 and RV64GC and integration of the resource and
+execution results on all profiles.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.

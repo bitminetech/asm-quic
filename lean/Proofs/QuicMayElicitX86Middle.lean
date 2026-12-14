@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitX86Trace
 import Expected.QuicMayElicitX86Middle
 import Proofs.QuicMayElicit
 import Proofs.QuicMayElicitX86Epilogue
@@ -6,6 +7,7 @@ namespace Quic.MayElicit.X86Frame
 
 open X86
 
+set_option linter.unusedSimpArgs false
 set_option maxRecDepth 12000
 set_option maxHeartbeats 4000000
 
@@ -171,5 +173,62 @@ theorem fetched_suffix : SuffixExpected := by
   refine ⟨u, t, steps, last, done, ?_, pc.trans target, ?_, status, tailABI.trans kept⟩
   · rw [stack, sp]
   · rw [store, exitMemory, result ring, mem, out]
+
+open Resources
+
+theorem middle_trace {base : Val} {s initial : Cpu} (e : MiddleEntry (base + 38) s)
+    (ring : Val) (stack : s.regs.rsp = frame initial)
+    (conn : saved s 0 = initial.regs.rdi) (packet : saved s 8 = initial.regs.rsi)
+    (space : saved s 16 = initial.regs.rdx) (needs : saved s 24 = initial.regs.rcx) :
+    block (middleFetched (base + 38)) (middleFetch (base + 38)) s 24 =
+      expectedBlock (gateKey initial base ring) (x86Suffix.take 24) := by
+  have fetchAt {base : Val} (e : MiddleEntry base s) (i : Nat) (hi : i < 24) :
+      middleFetch base (atStep s i) = some (op i) := by
+    obtain ⟨_, mem, _, ip, _⟩ := trace e i (by omega)
+    have image : (List.range middleBytes.length).map (fun j =>
+        UInt8.ofBitVec (s.mem.read (base + BitVec.ofNat 64 j))) = middleBytes := by
+      apply List.ext_getElem
+      · simp
+      · intro j left right
+        rw [List.getElem_map, List.getElem_range]
+        simpa using congrArg UInt8.ofBitVec (e.image ⟨j, right⟩)
+    have small : offs[i]! < 2^64 := by
+      rcases indexCases i hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    unfold middleFetch
+    rw [mem, image, ip, show ∀ v : Val, base + v - base = v from fun v => by bv_omega, BitVec.toNat_ofNat, Nat.mod_eq_of_lt small]
+    exact decodeAt i hi
+  unfold block expectedBlock
+  apply List.ext_getElem
+  · rfl
+  intro i hi hj
+  rw [List.getElem_map, List.getElem_range, List.getElem_map]
+  simp only [List.length_map, List.length_range] at hi
+  obtain ⟨_, _, sp, ip, path⟩ := trace e i (by omega)
+  have run : middleFetched (base + 38) s i = some (atStep s i) := by
+    simpa only [Nat.zero_add] using path 0
+  unfold sample
+  rw [run]
+  change (do let inst ← middleFetch (base + 38) (atStep s i)
+             pure (observeGate (atStep s i) inst)) = _
+  rw [fetchAt e i hi]
+  have rdi (j : Nat) (hj : j = 15 ∨ j = 18) : (atStep s j).regs.rdi = initial.regs.rdi := by
+    rw [← conn]
+    rcases hj with rfl | rfl <;> change load64 s s.regs.rsp 0 = _ <;> simp [load64, saved]
+  have rsi (j : Nat) (hj : j = 5 ∨ j = 10) : (atStep s j).regs.rsi = initial.regs.rsi := by
+    rw [← packet]
+    rcases hj with rfl | rfl <;> change load64 s s.regs.rsp 8 = _ <;> simp [load64, saved]
+  have rcx : (atStep s 7).regs.rcx = initial.regs.rcx := by
+    rw [← needs]
+    change load64 s s.regs.rsp 24 = _
+    simp [load64, saved]
+  have rdx : (atStep s 12).regs.rdx = initial.regs.rdx := by
+    rw [← space]
+    change load64 s s.regs.rsp 16 = _
+    simp [load64, saved]
+  rcases indexCases i hi with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp (disch := decide) [observeGate, op, middleByteInstructions, x86Suffix, offs,
+      Row.spans, Span.event, gateKey, addresses, link, frame, ip, Size.bytes, Size.bits,
+      rd, wr, Ea.offset, Ea.addr, Regs.get, sp, stack, rdi, rsi, rdx, rcx] <;> bv_omega
 
 end Quic.MayElicit.X86Frame

@@ -58,8 +58,8 @@ def Span.ok (p : Profile) (s : Span) : Bool :=
     decide (s.off + s.width ≤ size p s.area) &&
     (s.mode != .write || s.area != .stack || decide (s.off + s.width ≤ 64))
 
-private def rd (a : Area) (off : Nat) : Span := ⟨a, .read, off, 8⟩
-private def wr (a : Area) (off : Nat) : Span := ⟨a, .write, off, 8⟩
+def rd (a : Area) (off : Nat) : Span := ⟨a, .read, off, 8⟩
+def wr (a : Area) (off : Nat) : Span := ⟨a, .write, off, 8⟩
 
 /-- One row per retired instruction. Paired operations have two data events.
 RV64 fetch widths include the extra halfword fetched at aligned compressed

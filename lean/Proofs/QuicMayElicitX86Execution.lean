@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitX86Observed
 import Expected.QuicMayElicitX86Execution
 import Proofs.QuicMayElicitX86Prefix
 import Proofs.QuicMayElicitX86Middle
@@ -181,5 +182,72 @@ private theorem execute (os : OS) (certificate : Baseline.Equal (registered os).
 theorem linux_execution : LinuxExecution := execute .linux linux_equal
 theorem windows_execution : WindowsExecution := execute .windows windows_equal
 theorem macos_execution : MacosExecution := execute .macos macos_equal
+
+open Resources
+
+private theorem observed_call (os : OS) (load : Load os.profile) (c s : Cpu) (base : Val)
+    (sp : c.regs.rsp = link s) (conn : c.regs.rdi = s.regs.rdi) (out : c.regs.rsi = slot s)
+    (h : modeledTrace c = Quic.RingFree.Registered.trace os.profile
+      ((registered os).publicKey load c)) :
+    observedRing os.profile (modeledTrace c) =
+      (ringRows os.profile).map (fun row =>
+        some ((row.spans os.profile .ring).map (Span.event (gateKey s base load.actualEntry)))) := by
+  rw [h]
+  cases os <;>
+    simp [registered, OS.profile, Quic.RingFree.Registered.trace, Quic.RingFree.Registered.fetchSites,
+      observedRing, ringRows, Row.spans, Span.event, gateKey, addresses, rd, wr,
+      Profile.stack, sp, conn, out, slotOffset]
+
+private theorem trace_from_execution (os : OS)
+    (certificate : Baseline.Equal (registered os).Requirements) : TraceExpected os := by
+  intro load base g s e c' r' u' f1 f2 f3
+  obtain ⟨c, prefixPath, live, sp, pc, mem, conn, out, df, prefixABI⟩ := fetched_prefix base s e.toEntry
+  have nested := admit e live sp pc mem conn out df
+  obtain ⟨r, run⟩ := certificate.terminationAndBounds.1 load c nested
+  have returned := certificate.callingConvention.2 load c _ r nested run
+  have output := certificate.referenceOutput load c _ r nested run
+  change r.rip = load.actualCall + 5 ∧ r.regs.rsp = c.regs.rsp + 8 ∧ r.ms = none ∧ _ at returned
+  have actual : r.rip = base + 38 := by rw [returned.1, e.branch]; bv_omega
+  have stack : r.regs.rsp = frame s := by rw [returned.2.1, sp, frame]; bv_omega
+  have ring : r.mem = afterRing s := by
+    have h := output.1
+    change r.mem = c.mem.writeSize .q c.regs.rsi (Quic.RingFree.Registered.result
+      (c.mem.readSize .q (c.regs.rdi + 0x8a8)) (c.mem.readSize .q (c.regs.rdi + 0x898))) at h
+    have data (p : Val) (hp : p ∈ inputs s) := (stableWord e p hp).1
+    rw [h, conn, out, mem, data _ (by simp [inputs]), data _ (by simp [inputs])]
+    rfl
+  obtain ⟨entry, eq, arg, cut, target⟩ := postEntry e actual returned.2.2.1 ring stack
+  have seen := certificate.publicControlAndAddresses.1 load c _ r nested run
+  have measured := observed_call os load c s base sp conn out (run.2.symm.trans seen)
+  have ceq := Option.some.inj (f1.symm.trans prefixPath)
+  subst c'
+  have req := Option.some.inj (f2.symm.trans run.1)
+  subst r'
+  obtain ⟨u, path, live', pc', mem', sp', out', _, _⟩ := fetched_middle _ _ entry.toMiddleEntry
+  have ueq := Option.some.inj (f3.symm.trans path)
+  subst u'
+  have ret' : returnTarget u = returnTarget r := by rw [returnTarget, mem', sp', returnTarget]
+  have exit : ExitEntry (base + 38 + 109) u :=
+    ⟨pc', live', by rw [mem']; exact entry.exitImage,
+     by rw [out']; exact entry.codeSeparate,
+     by rw [out', sp']; exact entry.returnSeparate,
+     by rw [ret']; exact entry.returnCanonical⟩
+  obtain ⟨a, b, d, f, _⟩ := restored s
+  have mid := middle_trace entry.toMiddleEntry load.actualEntry stack
+    (by rw [saved, ring, stack, a]) (by rw [saved, ring, stack, b])
+    (by rw [saved, ring, stack, d]) (by rw [saved, ring, stack, f])
+  have last := exit_trace exit s load.actualEntry (sp'.trans stack) (out'.trans arg)
+  dsimp only [observed]
+  rw [prefix_trace e.toEntry load.actualEntry, measured, mid, last]
+  constructor
+  · simp only [expectedBlock, List.length_append, List.length_map]
+    cases os <;> rfl
+  · rw [List.append_assoc, expectedBlock, expectedBlock, expectedBlock,
+      ← List.map_append, List.take_append_drop]
+    cases os <;> rfl
+
+theorem linux_trace : LinuxTrace := trace_from_execution .linux linux_equal
+theorem windows_trace : WindowsTrace := trace_from_execution .windows windows_equal
+theorem macos_trace : MacosTrace := trace_from_execution .macos macos_equal
 
 end Quic.MayElicit.X86Frame

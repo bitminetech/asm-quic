@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitX86Trace
 import Expected.QuicMayElicitX86Frame
 import Proofs.QuicRingFreeX86_64
 
@@ -176,5 +177,39 @@ theorem fetched_prefix : PrefixExpected := by
     rfl
   all_goals simp [stateAt, frame, offsets, Cpu.setReg, Cpu.setFlags, Regs.set, Regs.get,
       Value.writeView, Value.trunc, e.ip]
+
+open Resources
+
+theorem prefix_trace {base : Val} {s : Cpu} (e : Entry base s)
+    (ring : Val) :
+    block (fetched base) (fetch base) s 8 =
+      expectedBlock (gateKey s base ring) x86Prefix := by
+  have path (i : Nat) (hi : i ≤ 8) (fuel : Nat) :
+      fetched base s (fuel + i) = fetched base (stateAt s i) fuel := by
+    induction i generalizing fuel with
+    | zero => rfl
+    | succ i ih =>
+      rw [show fuel + i.succ = fuel + 1 + i by omega, ih (by omega)]
+      exact fetchBlock e i hi fuel
+  unfold block expectedBlock
+  apply List.ext_getElem
+  · rfl
+  intro i hi hj
+  rw [List.getElem_map, List.getElem_range, List.getElem_map]
+  simp only [List.length_map, List.length_range] at hi
+  have run : fetched base s i = some (stateAt s i) := by
+    simpa only [Nat.zero_add] using path i (by omega) 0
+  unfold sample
+  rw [run]
+  change (do let inst ← fetch base (stateAt s i)
+             pure (observeGate (stateAt s i) inst)) = _
+  rw [fetchAt e i hi]
+  have cases : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+  rcases cases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp [observeGate, instruction, byteInstructions, stateAt, spill, offsets, x86Prefix,
+      Cpu.setReg, Cpu.setRip, Cpu.undefBit, Cpu.setFlags, Regs.set, Regs.get, Value.writeView,
+      Value.trunc, Row.spans, Span.event, gateKey, addresses, link, frame, e.ip, Size.bytes, Size.bits,
+      rd, wr, Ea.offset, Ea.addr, Cpu.getReg] <;> bv_omega
 
 end Quic.MayElicit.X86Frame
