@@ -164,8 +164,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The pinned RV64 platform hooks fail the section 8 axiom audit.
-        isa: [x86_64, arm64]
+        isa: [x86_64, arm64, riscv64]
     env:
       SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       REVIEW_SHA: ${{ vars.ASM_QUIC_EQUAL_REVIEW }}
@@ -185,7 +184,8 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with: { name: build, path: build }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - if: matrix.isa != 'riscv64'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: linked-macos-${{ matrix.isa }}
           path: build/macos-${{ matrix.isa }}
