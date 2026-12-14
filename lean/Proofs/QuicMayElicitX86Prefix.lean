@@ -168,7 +168,7 @@ private theorem fetchBlock {base : Val} {s : Cpu} (e : Entry base s) (i : Nat) (
 
 theorem fetched_prefix : PrefixExpected := by
   intro base s e
-  refine ⟨stateAt s 8, ?_, e.running, ?_, ?_, rfl, ?_, ?_⟩
+  refine ⟨stateAt s 8, ?_, e.running, ?_, ?_, rfl, ?_, ?_, rfl⟩
   · change fetched base (stateAt s 0) 8 = _
     rw [fetchBlock e 0 (by decide) 7, fetchBlock e 1 (by decide) 6, fetchBlock e 2 (by decide) 5,
       fetchBlock e 3 (by decide) 4, fetchBlock e 4 (by decide) 3, fetchBlock e 5 (by decide) 2,

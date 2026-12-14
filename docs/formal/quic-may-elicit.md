@@ -100,6 +100,14 @@ cover the recovered arguments, byte writes to partially preserved registers,
 carry and comparison conditions, reference decision, store and return.
 Both passed fresh kernel replay and the three-axiom audit.
 
+The [x86-64 execution proof](../../lean/Proofs/QuicMayElicitX86Execution.lean)
+starts with the [gate entry grants](../../lean/Expected/QuicMayElicitX86Execution.lean).
+It proves the callee preconditions after eight steps, applies the corresponding
+OS's seven-step ring theorem and recovers the input record from the actual
+stack and input buffers. After 29 further steps the full decision is stored,
+the status is zero and the machine has returned to the original caller.
+All three statements passed the axiom audit and fresh kernel replay.
+
 The RV64GC instructions surrounding the nested call still need execution
 proofs. The full baseline also requires the ABI frame,
 resource bounds and complete observed trace on each target.
