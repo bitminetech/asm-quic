@@ -41,7 +41,7 @@ class Evidence(unittest.TestCase):
             self.assertIn((f, "x86_64"), valid)
             self.assertIn((f, "riscv64"), valid)
             self.assertEqual(table(f, {}, valid).count("✅"), 3)
-        self.assertNotIn("✅", table("quic_may_elicit", {}, valid))
+        self.assertNotIn("✅", table("quic_frames_out", {}, valid))
 
     def test_reject_stale_or_incomplete(self):
         for change in (
@@ -67,6 +67,17 @@ class Evidence(unittest.TestCase):
                 row["placement"]["tail"][key] = "00"
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
+
+    def test_admission_callee(self):
+        for isa in PROFILES:
+            for key in ("site", "caller", "bytes", "displacement", "continuation", "continuation_bytes",
+                        "ring_entry", "ring_sha256"):
+                def change(data):
+                    gate = next(r for r in data["records"] if r["function"] == "quic_may_elicit")
+                    placement = gate["placement"]
+                    (placement if key.startswith("ring_") else placement["ring_call"])[key] = "00"
+                with self.subTest(isa=isa, key=key), self.changed(change, isa), self.assertRaises(ValueError):
+                    self.verify()
 
     def test_rv64_registration(self):
         for change in (

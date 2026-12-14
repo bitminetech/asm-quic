@@ -24,6 +24,7 @@ import check_rd24_baseline as rd24
 import check_vlen_baseline as vlen
 import check_vput2_baseline as vput2
 import check_ring_free_baseline as ring_free
+import check_may_elicit_baseline as admission
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
@@ -148,6 +149,11 @@ IMAGES = {
         "riscv64": "d46628110ebe4a14991dc5c69cc0c0c72f8f6553816a71520736c869aac558bd",
         "x86_64": "151663fd13b9dd343df779d25417a263c7d2efb29de9f09597b516e0a96e5142"
     },
+    "MayElicit": {
+        "arm64": "159409b1e7cd421c85e0d62b32b407c5d63600540414a88202b31743dc5ddb65",
+        "riscv64": "1c41c68ff539b6ac8f11f22e2104763bb3cc024ad0c33f9055986461620fa4dc",
+        "x86_64": "a1b2beb6e23499d8e620a48a9cefc9327aa79cb86f956e74b10d5ae9040a08d8",
+    },
     "RingFree": {
         "arm64": "6e5c3527ad5c302a05fb18205ecd873769f00329cc8bd4a02195b85d0ca097ee",
         "riscv64": "34333c397464887f78bf3cda74062c8bc5388c1a8864531a34a288ca3749be93",
@@ -169,6 +175,7 @@ LEAVES = {
     "Vlen": (vlen, "node", False),
     "Vput2": (vput2, "node", False),
     "RingFree": (ring_free, "recovery", True),
+    "MayElicit": (admission, "packets", False),
 }
 
 
@@ -261,7 +268,7 @@ def validate(job, args, manifest, name):
     doc = {"CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
-    if driver in (ring_free, elicit, reset_acked) or name in REGISTERED:
+    if driver in (ring_free, elicit, reset_acked, admission) or name in REGISTERED:
         inputs.append("include/state.inc")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
@@ -271,7 +278,10 @@ def validate(job, args, manifest, name):
     if vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
     placements = None
-    if name in REGISTERED and driver is not nonce:
+    if driver is admission:
+        model = admission.extract(job, expected, prefix, manifest, isa)
+        placements = admission.placements(args, manifest, model)
+    elif name in REGISTERED and driver is not nonce:
         extracted = extract_sites(job, driver, expected, prefix, image_name, isa)
         model = extracted[0]
         placements = check_sites(args, manifest, driver, prefix, extracted)
@@ -337,6 +347,9 @@ def main():
                 if entry["function"] in WRAPPERS:
                     callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
                     check_callee(entry, callee)
+                elif entry["function"] == admission.GATE:
+                    callee, = [r for r in records if r["function"] == admission.RING and r["os"] == entry["os"]]
+                    admission.check_callee(entry, callee)
             records.extend(targets)
         # Replay the union in one empty kernel. The ISA dependencies are
         # shared, while each theorem's provider and type were checked above.

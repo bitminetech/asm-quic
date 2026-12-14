@@ -1,4 +1,4 @@
-# QUIC admission development evidence
+# QUIC admission verification
 
 [`quic_may_elicit`](../reference/packets.md#function-quic_may_elicit)
 requires a free sent-packet record, a free frame reference when the frame needs
@@ -9,6 +9,42 @@ writes an eight-byte Boolean with success status. The <code>SP_FLAGS</code>
 word may be contained within the connection input. The output and callee stack
 require exclusive writable storage and must be disjoint from every input and
 executable image.
+
+## Registered Section 8 baseline
+
+The proof ID is `equal`. Every theorem has the namespace prefix
+`Quic.MayElicit.` and every statement applies `Quic.Baseline.Equal` to
+the [admission contract](../../lean/Expected/QuicMayElicitContract.lean).
+
+| Core target | Theorem | Expected statement |
+|---|---|---|
+| Linux x86-64 | `X86Frame.linux_equal` | [X86Frame.LinuxExpected](../../lean/Expected/QuicMayElicitX86Baseline.lean) |
+| Windows x86-64 | `X86Frame.windows_equal` | [X86Frame.WindowsExpected](../../lean/Expected/QuicMayElicitX86Baseline.lean) |
+| macOS x86-64 | `X86Frame.macos_equal` | [X86Frame.MacosExpected](../../lean/Expected/QuicMayElicitX86Baseline.lean) |
+| Linux ARM64 | `ARM64Frame.linux_equal` | [ARM64Frame.LinuxExpected](../../lean/Expected/QuicMayElicitARM64Baseline.lean) |
+| Windows ARM64 | `ARM64Frame.windows_equal` | [ARM64Frame.WindowsExpected](../../lean/Expected/QuicMayElicitARM64Baseline.lean) |
+| macOS ARM64 | `ARM64Frame.macos_equal` | [ARM64Frame.MacosExpected](../../lean/Expected/QuicMayElicitARM64Baseline.lean) |
+| Linux RV64GC | `RVImage.linux_equal` | [RVImage.LinuxExpected](../../lean/Expected/QuicMayElicitRVBaseline.lean) |
+
+The trusted external caller establishes the core ABI, stack, aligned
+extents, live immutable inputs and exclusive frame and output. The platform
+supplies ordinary RAM, stable translation without conflicting aliases,
+instruction availability and a fixed public timing environment for these
+instructions. The scheduler protects the leases against concurrent writes,
+including callbacks and DMA. The loader preserves the reviewed entry, direct
+transfer and return coordinates under one permitted slide. The gate itself
+establishes the nested ring entry. It performs no external operation,
+publishes no work and retains no borrowed buffer. The caller protects
+scratch values and controls preparation, invocation and use of the disclosed
+Boolean. The timing model covers architectural events under fixed public
+history. It makes no physical side-channel or cycle-count claim.
+
+The [CI verifier](../../tests/verification/check_may_elicit_baseline.py)
+compares each complete gate image and instruction partition with the
+reviewed Lean machine, checks the eleven incoming adapters and verifies the
+call displacement, continuation, relocations and padding. Both proof replay
+and the results reader join the nested call to the checked `quic_ring_free`
+entry for the same artifact, OS, ISA and source revision.
 
 ## Checked scope
 
@@ -173,8 +209,7 @@ relates observed timing and memory permissions to the actual trace.
 The [x86-64 baseline](../../lean/Expected/QuicMayElicitX86Baseline.lean)
 and its [proof](../../lean/Proofs/QuicMayElicitX86Baseline.lean) passed
 the three target statement checks, axiom audit and fresh replay in the
-development environment. Registration still requires the independent CI
-binding.
+development environment.
 
 The [ARM64 observer](../../lean/Expected/QuicMayElicitARM64Trace.lean)
 records the instruction fetched by each step. Paired operations record
@@ -182,11 +217,18 @@ both addresses, including the pre-index frame allocation and post-index
 restore. The [baseline](../../lean/Expected/QuicMayElicitARM64Baseline.lean)
 and [proof](../../lean/Proofs/QuicMayElicitARM64Baseline.lean) passed
 the three development statement checks, axiom audit and fresh replay.
-RV64GC still needs the corresponding trace and baseline proof.
+
+The [RV64GC observer](../../lean/Expected/QuicMayElicitRVTrace.lean)
+uses the fetched prefix and suffix states, including x31 for the two
+connection loads, and separates the two halfword reads at unaligned
+32-bit instructions. The [baseline](../../lean/Expected/QuicMayElicitRVBaseline.lean)
+and [proof](../../lean/Proofs/QuicMayElicitRVBaseline.lean) passed the
+development statement check, axiom audit and fresh kernel replay.
+
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.
-The `equal` status remains open.
+CI publishes proof cells only for the current checked build.
 
 ## Current development binding
 
