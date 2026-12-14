@@ -110,7 +110,7 @@ local macro "advance_scope" n:num : tactic => `(tactic| (
       State.setPState, State.setMem]
     simp only [pc, site, BitVec.add_assoc]
     apply congrArg (fun offset : Word => p.entry + offset)
-    bv_decide
+    decide +kernel
   · try rw [registersSetPC]
     simp (config := {decide := true}) only [Registers, and_true, true_and,
       true_implies, false_implies, false_or, or_false, and_false, false_and]

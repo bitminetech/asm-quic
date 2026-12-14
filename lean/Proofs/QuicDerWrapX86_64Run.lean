@@ -164,6 +164,11 @@ private theorem tailFrame (base resume : Val) (s : Cpu) :
   cases s
   exact ⟨rfl,rfl⟩
 
+private theorem byteView (v : Val) (x : Byte) :
+    (Value.writeView .b v (x.zeroExtend 64)).setWidth 8 = x := by
+  simp [Value.writeView, Value.trunc, Size.mask]
+  bv_decide
+
 theorem execute (entry : Loaded os l s) : Nonempty (Execution os l s) := by
   let k := key l s
   let b := l.actualEntry
@@ -216,10 +221,6 @@ theorem execute (entry : Loaded os l s) : Nonempty (Execution os l s) := by
   have aCount : a.cpu.regs.r8.toNat = n := rfl
   have aTag : a.cpu.regs.r9.setWidth 8 = s.cpu.mem.read k.args := by
     change (Value.writeView .b s.cpu.regs.r9 (tagWord s.cpu)).setWidth 8 = _
-    have byteView (v : Val) (x : Byte) :
-        (Value.writeView .b v (x.zeroExtend 64)).setWidth 8 = x := by
-      simp [Value.writeView, Value.trunc, Size.mask]
-      bv_decide
     exact byteView _ _
   have aWritten : a.cpu.regs.rcx = w := rfl
   have aMem : a.cpu.mem = s.cpu.mem := rfl
