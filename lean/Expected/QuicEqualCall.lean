@@ -10,6 +10,11 @@ def littleEndian (bytes : List UInt8) : Nat :=
 private def signed (width value : Nat) : Int :=
   if value < 2 ^ (width - 1) then value else (value : Int) - 2 ^ width
 
+private def jalDisplacement (word : Nat) : Int :=
+  let immediate := ((word >>> 31) <<< 20) ||| (((word >>> 12) &&& 255) <<< 12) |||
+    (((word >>> 20) &&& 1) <<< 11) ||| (((word >>> 21) &&& 1023) <<< 1)
+  signed 21 immediate
+
 def directDisplacement (p : Profile) (bytes : List UInt8) : Option Int :=
   match p with
   | .linuxX86 | .windowsX86 | .macosX86 =>
@@ -21,9 +26,21 @@ def directDisplacement (p : Profile) (bytes : List UInt8) : Option Int :=
       some (4 * signed 26 (word &&& 0x3ffffff)) else none
   | .linuxRV =>
     let word := littleEndian bytes
-    let immediate := ((word >>> 31) <<< 20) ||| (((word >>> 12) &&& 255) <<< 12) |||
-      (((word >>> 20) &&& 1) <<< 11) ||| (((word >>> 21) &&& 1023) <<< 1)
-    if bytes.length = 4 && word &&& 0xfff == 0xef then some (signed 21 immediate) else none
+    if bytes.length = 4 && word &&& 0xfff == 0xef then some (jalDisplacement word) else none
+
+/-- Decode the unconditional transfer forms used by the two tail callers. -/
+def tailDisplacement (p : Profile) (bytes : List UInt8) : Option Int :=
+  match p with
+  | .linuxX86 | .windowsX86 | .macosX86 =>
+    if bytes.length = 5 && bytes.head! == 0xe9 then
+      some (5 + signed 32 (littleEndian bytes.tail)) else none
+  | .linuxArm | .windowsArm | .macosArm =>
+    let word := littleEndian bytes
+    if bytes.length = 4 && word >>> 26 == 5 then
+      some (4 * signed 26 (word &&& 0x3ffffff)) else none
+  | .linuxRV =>
+    let word := littleEndian bytes
+    if bytes.length = 4 && word &&& 0xfff == 0x6f then some (jalDisplacement word) else none
 
 /-- Recover the result-word displacement from the caller's continuation.
 The following instruction tests that result in the calling convention's return register. -/
@@ -69,6 +86,14 @@ def Linked (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (Region.mk output 8).Disjoint ⟨load.actualCall, bytes.length⟩ ∧
     ∀ i (h : i < bytes.length),
       byte (load.actualCall + BitVec.ofNat 64 i) = bytes[i].toBitVec
+
+/-- Both wrappers branch to the current image without changing the return address. -/
+def TailRosterExpected : Prop :=
+  ∀ p, (tailIncoming p).map TailSite.caller = [.bytesIs, .cidIs] ∧
+    ∀ site ∈ tailIncoming p,
+      tailDisplacement p site.jump = some (-(Int.ofNat site.offset)) ∧
+      ∀ slide : Address, linkedEntry p + BitVec.ofNat 64 site.offset + slide +
+        BitVec.ofInt 64 (-(Int.ofNat site.offset)) = linkedEntry p + slide
 
 def RosterExpected : Prop :=
   ∀ p site, site ∈ incoming p →

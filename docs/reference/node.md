@@ -803,7 +803,7 @@ quic_equal(a, b, count, equal) -> status
 
 ### Limits
 
-- The caller supplies the accessible extents of both byte spans. Their addresses and the count are public. Byte span addresses may be unaligned and the read-only inputs may overlap.
+- The caller supplies the accessible extents of both byte spans. Their addresses and the count are public. Both span bases are eight-byte aligned. The read-only inputs may overlap.
 - The count and result words are eight-byte aligned. The result word is disjoint from all inputs, code, constants, and the callee's stack. Only the result word is writable.
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64, 0 bytes on RISC-V.
 

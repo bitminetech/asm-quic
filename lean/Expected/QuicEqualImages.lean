@@ -3,43 +3,67 @@ import Expected.QuicPut24Contract
 namespace Quic.Equal.Registered
 open Quic.Baseline Quic.Put24.Contract
 
+inductive DirectCaller where
+  | onFin
+  | onRetry
+  | packetIn
+  deriving DecidableEq
+
 /-- Direct incoming call and the first two continuation instructions for
-each linked runner from assembly revision 9cbb4d5dc8be037edd467c6d1676f2b3247967cc. -/
+each linked runner from assembly revision a9e70b6d91d8ad93ff56689f778dd22e27629100. -/
 structure Site where
+  caller : DirectCaller
   offset : Nat
   call : List UInt8
   first : List UInt8
   second : List UInt8
 
+inductive TailCaller where
+  | cidIs
+  | bytesIs
+  deriving DecidableEq
+
+structure TailSite where
+  caller : TailCaller
+  offset : Nat
+  jump : List UInt8
+
 private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x237880
-  | .windowsX86 => 0x1400132c0
-  | .macosX86 => 0x100008fd0
-  | .linuxArm => 0x2478e0
-  | .windowsArm => 0x140011570
-  | .macosArm => 0x100008680
-  | .linuxRV => 0x4dab0
+  | .linuxX86 => 0x238060
+  | .linuxArm => 0x248240
+  | .linuxRV => 0x4e310
+  | .windowsX86 => 0x140013eb0
+  | .windowsArm => 0x1400123a0
+  | .macosX86 => 0x1000099e0
+  | .macosArm => 0x1000090f0
 
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    [⟨0x6a05, le 5 0xffff95f6e8, le 5 0x4824448b48, le 3 0xc08548⟩,
-     ⟨0x8610, le 5 0xffff79ebe8, le 5 0x3824448b48, le 3 0xc08548⟩,
-     ⟨0xb8d7, le 5 0xffff4724e8, le 8 0x8824848b48, le 3 0xc08548⟩,
-     ⟨0xbb9f, le 5 0xffff445ce8, le 5 0x2824448b48, le 3 0xc08548⟩]
+    [⟨.onFin, 0x7d76, le 5 0xffff8285e8, le 5 0x6824448b48, le 3 0xc08548⟩,
+     ⟨.onRetry, 0xda0a, le 5 0xffff25f1e8, le 8 0x8824848b48, le 3 0xc08548⟩,
+     ⟨.packetIn, 0xddea, le 5 0xffff2211e8, le 5 0x2824448b48, le 3 0xc08548⟩]
   | .linuxArm | .windowsArm | .macosArm =>
-    [⟨0x7114, le 4 0x97ffe3bb, le 4 0xf94017e0, le 4 0xb40000a0⟩,
-     ⟨0x8b38, le 4 0x97ffdd32, le 4 0xf9403fe0, le 4 0xb4fffb80⟩,
-     ⟨0xc0ac, le 4 0x97ffcfd5, le 4 0xf94037e0, le 4 0xb40007c0⟩,
-     ⟨0xc300, le 4 0x97ffcf40, le 4 0xf94007e0, le 4 0xb4000ac0⟩]
+    [⟨.onFin, 0x7db4, le 4 0x97ffe093, le 4 0xf94027e0, le 4 0xb4000120⟩,
+     ⟨.onRetry, 0xd91c, le 4 0x97ffc9b9, le 4 0xf94037e0, le 4 0xb4000c00⟩,
+     ⟨.packetIn, 0xdc28, le 4 0x97ffc8f6, le 4 0xf94007e0, le 4 0xb4000ce0⟩]
   | .linuxRV =>
-    [⟨0x5f20, le 4 0x8e0fa0ef, le 2 0x656a, le 2 0xc511⟩,
-     ⟨0x7386, le 4 0xc7bf80ef, le 2 0x652a, le 2 0xc901⟩,
-     ⟨0x7446, le 4 0xbbbf80ef, le 2 0x652a, le 2 0xdd49⟩,
-     ⟨0xa31c, le 4 0xce5f50ef, le 2 0x656e, le 2 0xc561⟩,
-     ⟨0xa502, le 4 0xafff50ef, le 2 0x7566, le 4 0x12050063⟩]
+    [⟨.onFin, 0x6a8e, le 4 0xd72f90ef, le 2 0x756a, le 2 0xcd11⟩,
+     ⟨.onRetry, 0xb778, le 4 0x889f40ef, le 2 0x656e, le 4 0x12050c63⟩,
+     ⟨.packetIn, 0xb9f4, le 4 0xe0cf40ef, le 2 0x7566, le 4 0x14050b63⟩]
+
+def tailIncoming : Profile → List TailSite
+  | .linuxX86 | .windowsX86 | .macosX86 =>
+    [⟨.bytesIs, 0x1cf6, le 5 0xffffe305e9⟩,
+     ⟨.cidIs, 0x5e18, le 5 0xffffa1e3e9⟩]
+  | .linuxArm | .windowsArm | .macosArm =>
+    [⟨.bytesIs, 0x2030, le 4 0x17fff7f4⟩,
+     ⟨.cidIs, 0x6064, le 4 0x17ffe7e7⟩]
+  | .linuxRV =>
+    [⟨.bytesIs, 0x1c2c, le 4 0xbd4fe06f⟩,
+     ⟨.cidIs, 0x53d0, le 4 0xc31fa06f⟩]
 
 def textSize : Profile → Nat
   | .linuxRV => 44

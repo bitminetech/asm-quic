@@ -13,6 +13,7 @@ fixture_name=${symbol#quic_}
 shift
 callee=
 case "$symbol" in
+  quic_equal) tag=a9e70b6; cases=2407 ;;
   quic_append_in) tag=990577e; cases=29828; callee=quic-tls-append-images-990577e
     receipt=71d11381830d3803f406f6e73c8990fcc5fb30fd2958b851c433a7c9f0dcae3e ;;
   quic_der_sig_put) tag=a594c90; cases=524288; callee=quic-der-int-put-images-6e472f9

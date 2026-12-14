@@ -15,24 +15,30 @@ structure PlatformState where
 def view (s : PlatformState) : ByteMemory :=
   fun a => (s.cpu.mem[(s.physical a).toNat]?).getD 0
 
+/-- Bind board permission metadata to the entry guest's live RAM. -/
+def guestMapping (s : PlatformState) : LinuxMapping :=
+  {s.mapping with byteAt := view s}
+
 def word (s : PlatformState) (p : Address) : Address :=
-  mappedBytes {s.mapping with byteAt := view s} p 8
+  mappedBytes (guestMapping s) p 8
 
 def key (load : Load .linuxRV) (s : PlatformState) : Registered.Public :=
   let regs := s.cpu.regs
   ⟨load.actualEntry, (regs.get? .x10).getD 0, (regs.get? .x11).getD 0,
     (regs.get? .x12).getD 0, (regs.get? .x13).getD 0, (regs.get? .x2).getD 0,
-    continuation load, (mappedBytes s.mapping ((regs.get? .x12).getD 0) 8).toNat⟩
+    continuation load, (word s ((regs.get? .x12).getD 0)).toNat⟩
 
 structure Admitted (load : Load .linuxRV) (s : PlatformState) : Prop where
-  entry : Entry (key load s) s.mapping s.physical s.footprint s.cpu
+  entry : Entry (key load s) (guestMapping s) s.physical s.footprint s.cpu
+  firstAligned : (key load s).a.toNat % 8 = 0
+  secondAligned : (key load s).b.toNat % 8 = 0
   stackAligned : (key load s).stack.toNat % 16 = 0
   resumedOutside : ((key load s).resume - (key load s).entry).toNat ≥ 44
   linked : Linked .linuxRV load (view s)
     (fun p n => ∀ j, j < n → s.mapping.executable (address p j))
     (key load s).countPointer (key load s).output (key load s).stack
-  inputs : ∀ r ∈ dataReads .linuxRV (key load s), ∀ i, i < r.size →
-    view s (address r.base i) = s.mapping.byteAt (address r.base i)
+  protectedBacking : ∀ r ∈ code .linuxRV (key load s) :: dataReads .linuxRV (key load s),
+    ∀ i, i < r.size → s.footprint (s.physical (address r.base i)).toNat
   placement : ∀ i, i < 8 → s.physical (address (key load s).output i) =
     address (s.physical (key load s).output) i
   outside : ∀ a, (∀ i, i < 8 → a ≠ address (key load s).output i) →

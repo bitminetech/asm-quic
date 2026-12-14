@@ -30,6 +30,8 @@ structure Admitted (os : OS) (load : Load os.profile) (s : PlatformState) : Prop
   pc : s.cpu.rip = load.actualEntry
   live : s.cpu.ms = none
   imageLoaded : HasImage load.actualEntry s.cpu.mem
+  firstAligned : s.cpu.regs.rdi.toNat % 8 = 0
+  secondAligned : s.cpu.regs.rsi.toNat % 8 = 0
   loopTarget : canonical (address load.actualEntry 9) = true
   exitTarget : canonical (address load.actualEntry 38) = true
   returnTarget : canonical (continuation load) = true

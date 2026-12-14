@@ -19,6 +19,8 @@ structure Admitted (os : OS) (load : Load os.profile) (s : State) : Prop where
   pc : s.pc = load.actualEntry
   running : s.status = .Running
   image : HasImage load.actualEntry s.mem
+  firstAligned : (getA s).toNat % 8 = 0
+  secondAligned : (getB s).toNat % 8 = 0
   countRead : s.mem.canRead (getCount s) 8 = true
   firstRead : ∀ i, i < (key (os := os) load s).count →
     s.mem.canRead (address (getA s) i) 1 = true
