@@ -33,15 +33,27 @@ jobs:
           docker build -t asm-quic-build -f platform/linux/Dockerfile platform/linux
           docker run --rm -v "$PWD:/src" -w /src asm-quic-build platform/build-all.sh
       - name: Check quic_get24 on x86-64 Linux
-        run: docker run --rm -v "$PWD:/src" -w /src asm-quic-build tests/runner/get24-linux-x86_64.sh build/linux-x86_64/quic.o /opt/llvm/bin
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src asm-quic-build tests/runner/get24-linux-x86_64.sh build/linux-x86_64/quic.o /opt/llvm/bin > "$RUNNER_TEMP/helpers.txt"
       - name: Check quic_put16 on x86-64 Linux
-        run: docker run --rm -v "$PWD:/src" -w /src asm-quic-build tests/runner/put16-linux-x86_64.sh build/linux-x86_64/quic.o /opt/llvm/bin
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src asm-quic-build tests/runner/put16-linux-x86_64.sh build/linux-x86_64/quic.o /opt/llvm/bin >> "$RUNNER_TEMP/helpers.txt"
       - name: Check pinned EthLib source
         run: python3 tests/runner/check_ethlib.py
+      - name: Export the pinned disassembler and symbol reader
+        run: |
+          mkdir llvm
+          docker run --rm -v "$PWD/llvm:/out" asm-quic-build cp /opt/llvm/bin/llvm-nm /opt/llvm/bin/llvm-objdump /out/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: llvm-proof-tools
+          path: llvm/
+          if-no-files-found: error
       - name: Generate the vectors
         run: |
           tests/generator/run.sh "$RUNNER_TEMP/vectors"
           sudo chown -R "$(id -u):$(id -g)" build
+          cp "$RUNNER_TEMP/helpers.txt" build/linux-x86_64/helpers.txt
           mkdir -p build/vectors
           cp "$RUNNER_TEMP"/vectors/*.bin build/vectors/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
@@ -72,8 +84,10 @@ jobs:
           chmod +x build/linux-${{ matrix.isa }}/runner build/linux-${{ matrix.isa }}/loop
           ${{ matrix.qemu }} build/linux-${{ matrix.isa }}/runner build/vectors | tee results-linux-${{ matrix.isa }}.txt
           ${{ matrix.qemu }} build/linux-${{ matrix.isa }}/loop | tee -a results-linux-${{ matrix.isa }}.txt
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+          if [[ "${{ matrix.isa }}" == x86_64 ]]; then
+            cat build/linux-x86_64/helpers.txt | tee -a results-linux-x86_64.txt
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: results-linux-${{ matrix.isa }}
           path: results-linux-${{ matrix.isa }}.txt
@@ -97,8 +111,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & "build/windows-${{ matrix.isa }}/loop.exe" | Tee-Object -Append results-windows-${{ matrix.isa }}.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: results-windows-${{ matrix.isa }}
           path: results-windows-${{ matrix.isa }}.txt
@@ -131,10 +144,75 @@ jobs:
           set -o pipefail
           tests/runner/macos.sh build/vectors | tee results-macos-${{ matrix.isa }}.txt
       - if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: linked-macos-${{ matrix.isa }}
+          path: build/macos-${{ matrix.isa }}/runner
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: results-macos-${{ matrix.isa }}
           path: results-macos-${{ matrix.isa }}.txt
+
+  # Use a separately configured, immutable review revision for the checker,
+  # statements, proof sources, reference and semantic dependencies.
+  equal:
+    needs: [build, macos]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    strategy:
+      fail-fast: false
+      matrix:
+        # The pinned RV64 platform hooks fail the section 8 axiom audit.
+        isa: [x86_64, arm64]
+    env:
+      SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      REVIEW_SHA: ${{ vars.ASM_QUIC_EQUAL_REVIEW }}
+      ISA: ${{ matrix.isa }}
+    steps:
+      - name: Require a reviewed commit
+        run: '[[ $REVIEW_SHA =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.REVIEW_SHA }}
+          path: reviewed
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          path: proposed
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: build, path: build }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: linked-macos-${{ matrix.isa }}
+          path: build/macos-${{ matrix.isa }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: llvm-proof-tools, path: llvm }
+      - name: Install pinned Lean and ISA sources
+        run: |
+          set -euo pipefail
+          test "$(git -C reviewed rev-parse HEAD)" = "$REVIEW_SHA"
+          test "$(git -C proposed rev-parse HEAD)" = "$SOURCE_SHA"
+          chmod +x llvm/llvm-nm llvm/llvm-objdump
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.29.1/lean-4.29.1-linux.tar.zst -o lean.tar.zst
+          echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf lean.tar.zst
+          bash reviewed/tests/verification/ci_models.sh "$ISA" imports
+      - name: Check exact statements, axioms, fresh kernels and linked code
+        run: |
+          python3 -B -I reviewed/tests/verification/ci_replay.py \
+            --current proposed --imports imports --lean-bin lean-4.29.1-linux/bin \
+            --llvm llvm --artifact-root build --source "$SOURCE_SHA" --review "$REVIEW_SHA" \
+            --isa "$ISA" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --output "equal-$ISA.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: equal-${{ matrix.isa }}-${{ github.run_attempt }}
+          path: equal-${{ matrix.isa }}.json
+          if-no-files-found: error
 
   # transport-interop of libp2p/test-plans over quic-v1: the node of each Linux
   # ISA against each of the 12 implementations, both directions, one job per
@@ -202,7 +280,7 @@ jobs:
   # On a push to main, commit them when they changed. When main has moved on,
   # the push is skipped: the newer run writes the tables then.
   results:
-    needs: [build, linux, windows, macos, interop, interop-results]
+    needs: [build, linux, windows, macos, equal, interop, interop-results]
     if: always()
     runs-on: ubuntu-24.04
     permissions:
@@ -226,8 +304,37 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         continue-on-error: true
         with: { name: build, path: build }
+      - if: needs.equal.result == 'success'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ vars.ASM_QUIC_EQUAL_REVIEW }}
+          path: reviewed
+          persist-credentials: false
+      - if: needs.equal.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: equal-*-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/evidence
+          merge-multiple: true
+      - if: needs.equal.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: linked-macos-arm64, path: build/macos-arm64 }
+      - if: needs.equal.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with: { name: linked-macos-x86_64, path: build/macos-x86_64 }
       - name: Write the tick tables
-        run: python3 -I tests/runner/tick_tables.py results build
+        env:
+          PROOFS: ${{ needs.equal.result }}
+          REVIEW_SHA: ${{ vars.ASM_QUIC_EQUAL_REVIEW }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$PROOFS" == success ]]; then
+            test "$(git -C reviewed rev-parse HEAD)" = "$REVIEW_SHA"
+            python3 -B -I reviewed/tests/verification/test_ci_evidence.py "$RUNNER_TEMP/evidence" build
+            python3 -B -I reviewed/tests/runner/tick_tables.py results build "$RUNNER_TEMP/evidence"
+          else
+            python3 -B -I tests/runner/tick_tables.py results build
+          fi
       - name: Write the verification heatmap
         run: python3 -I tests/runner/heatmap.py
       - name: Write the README panels
