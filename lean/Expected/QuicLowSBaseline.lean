@@ -16,22 +16,22 @@ def imageExtent : Profile → Nat
   | .linuxRV => 196
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 2336736
-  | .macosX86 => 4295015392
-  | .windowsX86 => 5368799408
-  | .linuxArm => 2403648
-  | .macosArm => 4295014192
-  | .windowsArm => 5368793568
-  | .linuxRV => 330384
+  | .linuxX86 => 0x23a300
+  | .macosX86 => 0x10000bc80
+  | .windowsX86 => 0x140016150
+  | .linuxArm => 0x24a890
+  | .macosArm => 0x10000b740
+  | .windowsArm => 0x1400149f0
+  | .linuxRV => 0x50470
 
 def linkedCall : Profile → Address
-  | .linuxX86 => 2340793
-  | .macosX86 => 4295019449
-  | .windowsX86 => 5368803465
-  | .linuxArm => 2407464
-  | .macosArm => 4295018008
-  | .windowsArm => 5368797384
-  | .linuxRV => 333548
+  | .linuxX86 => 0x23b329
+  | .macosX86 => 0x10000cca9
+  | .windowsX86 => 0x140017179
+  | .linuxArm => 0x24b820
+  | .macosArm => 0x10000c6d0
+  | .windowsArm => 0x140015980
+  | .linuxRV => 0x51180
 
 def callReturn {profile : Profile} (load : Load profile) : Address :=
   address load.actualCall profile.callLength
@@ -47,9 +47,9 @@ structure Public where
 def snapshot (read : Address → BitVec 8) (p : Address) : Vector UInt8 32 :=
   Vector.ofFn fun i => UInt8.ofBitVec (read (address p i.val))
 
-def halfOffset : Nat := 7242
+def halfOffset : Nat := 8074
 
-def orderOffset : Nat := 7274
+def orderOffset : Nat := 8106
 
 def constantExtent : Profile → Nat
   | .linuxRV => 64

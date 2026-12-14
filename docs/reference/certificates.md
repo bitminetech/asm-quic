@@ -794,6 +794,13 @@ Writes only the state buffer. The scalar is part of a public signature, so scala
 
 The [Lean reference](../../lean/Reference/QuicLowS.lean) applies the pinned ETHLIB low-s predicate and scalar negation used when [signing](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Cryptography/Secp256k1/Sign.lean).
 
+### Proofs
+
+The registered `equal` statements cover [ARM64](../../lean/Expected/QuicLowSARM64Baseline.lean),
+[x86-64](../../lean/Expected/QuicLowSX86_64Baseline.lean) and
+[RV64](../../lean/Expected/QuicLowSRISCV64Baseline.lean).
+The linked runner check binds the entry, argument setup, call and continuation.
+
 ## Function `quic_cert_alg`
 
 Classifies the DER content of a certificate signature AlgorithmIdentifier.
@@ -992,6 +999,13 @@ quic_ext_understood(oid, n, understood) -> status
 - [ETHLIB's pinned certificate policy](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Libp2p/Tls.lean#L446-L461) allows only the libp2p OID to be critical. QUIC additionally allows these six OIDs. ETHLIB remains the reference for certificate behavior outside this policy difference.
 
 [Formal verification and replay](../formal/quic-ext-understood.md)
+
+### Proofs
+
+The registered `equal` statements cover [ARM64](../../lean/Expected/QuicExtUnderstoodARM64Baseline.lean),
+[x86-64](../../lean/Expected/QuicExtUnderstoodX86_64Baseline.lean) and
+[RV64](../../lean/Expected/QuicExtUnderstoodRISCV64Baseline.lean).
+The linked runner check binds the entry, argument setup, call and continuation.
 
 ## Function `quic_pb_key`
 

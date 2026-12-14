@@ -13,6 +13,10 @@ from check_vput2_linked import BRANCHES, INSTRUCTION, LABEL, TARGET_ADDRESS
 from ci_modules import digest, require
 
 NAMES = {
+    "DerDigits": ("quic_der_digits", ["quic_der_time"] * 7),
+    "CertAlg": ("quic_cert_alg", ["quic_cert_check"]),
+    "ExtUnderstood": ("quic_ext_understood", ["quic_cert_exts"]),
+    "LowS": ("quic_low_s", ["quic_host_verify"]),
     "Handle": ("quic_handle", ["quic_stream_handle"]),
     "ConnHandle": ("quic_conn_handle", ["quic_stream_tell", "quic_conn_tell", "quic_conn_tell"]),
     "RangeInsert": ("quic_range_insert", ["quic_recv_pn"]),
@@ -79,10 +83,10 @@ def extract(job, expected, prefix, isa):
     return model, name, {k: ast.literal_eval((job.out / f"{k}.txt").read_text()) for k in targets}
 
 
-def measure(objdump, path, target, image, sha, name, sites, reg):
+def measure(objdump, path, target, image, sha, name, sites, reg, *, setups=None, fetch_tail=b''):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
-    setups = {}
+    setups = setups or {}
     if name in ("Handle", "ConnHandle"):
         entry, edges = reg
         setups = {entry + d: bytes(setup) for d, _, _, setup in edges}
@@ -91,7 +95,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg):
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0][0]
-    padding = 2 if isa == "riscv64" and name == "SigalgsOk" else 0
+    padding = 2 if isa == "riscv64" and name in ("SigalgsOk", "ExtUnderstood") else 0
     size = len(image) - padding
     end = entry + size
     entries, calls, code = [], [], {}
@@ -125,7 +129,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg):
     require([(entry, pc, list(raw), list(code[pc + len(raw)])) for _, pc, raw in calls] == reg,
             f"call site or continuation differs for {target} {symbol}")
     data, regions, relocs, fmt, page = ranges(objdump, path, target, image[:size], entry, symbol=symbol)
-    protected, incoming = [(entry, image)], []
+    protected, incoming = [(entry, image + fetch_tail)], []
     for caller, pc, raw in calls:
         resume = pc + len(raw)
         protected.extend([(pc, raw), (resume, code[resume])])
@@ -140,7 +144,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg):
             incoming[-1].update(setup=hex(first), setup_bytes=span.hex())
     check_ranges(data, regions, relocs, protected, page)
     return dict(entry=hex(entry), format=fmt, calls=incoming, image_sha256=sha, retire_sites=sites,
-                fetch_padding=image[size:].hex())
+                fetch_padding=(image[size:] + fetch_tail).hex())
 
 
 def check(args, manifest, model, name, registrations):

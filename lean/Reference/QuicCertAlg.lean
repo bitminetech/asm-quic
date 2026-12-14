@@ -1,4 +1,4 @@
-import EthLib.Networking.Libp2p.Tls
+import EthLib.Networking.Libp2p.TlsAlgorithm
 
 namespace Quic.CertAlg
 

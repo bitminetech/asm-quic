@@ -1,5 +1,10 @@
 # QUIC secp256k1 low-s normalization
 
+The current RV64 registration checks the 196-byte body and the two read-only
+32-byte tables at offsets 8074 and 8106. Both PC-relative address calculations
+are rechecked against the linked runner. The sealed development evidence below
+uses an earlier layout.
+
 `quic_low_s` accepts the 32-byte big-endian signature scalar through a state pointer and returns an unsigned 64-bit status. On success the state contains the original scalar if it was at most half the curve order or the curve order minus the scalar otherwise. Zero and values at least the curve order fail with status 2 and preserve the state byte for byte. The immediate caller, `quic_host_verify`, takes its existing rejection path on nonzero status before calling `crypto_secp256k1_verify`.
 
 ## Reference

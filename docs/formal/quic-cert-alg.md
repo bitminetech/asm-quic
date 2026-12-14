@@ -1,5 +1,11 @@
 # Certificate signature AlgorithmIdentifier verification
 
+The registered reference imports the pinned ETHLIB `readAlgorithm` parser
+and its DER reader from the [TLS](../../lean/Imports/ethlib/EthLib/Networking/Libp2p/TlsAlgorithm.lean)
+and [DER](../../lean/Imports/ethlib/EthLib/Serialization/DerValues.lean) extractions.
+The [lock](../../lean/Imports/ethlib.lock.json) records the revision, original
+source hashes, extracted hashes and declarations.
+
 The [L0 contract](../reference/certificates.md#function-quic_cert_alg) classifies the full DER content of a signature AlgorithmIdentifier. It accepts ecdsa-with-SHA256 and Ed25519 with absent parameters. The [independent requirements](../../lean/Requirements/QuicCertAlg.lean) specify the exact canonical content. The [reference theorem](../../lean/Proofs/QuicCertAlgReference.lean) equates the pinned ETHLIB parser and OID-based reference with those requirements for all byte lists. [RFC 8410 §6](https://www.rfc-editor.org/rfc/rfc8410#section-6) specifies the Ed25519 AlgorithmIdentifier. [RFC 5758 §3.2](https://www.rfc-editor.org/rfc/rfc5758#section-3.2) specifies the ecdsa-with-SHA256 parameter rule.
 
 | ISA | Profiles | Expected statements | Candidate proofs |

@@ -32,10 +32,30 @@ import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
-from ci_registered import slots, REGISTERED, alpn, check_sites, copy, extract_sites, model_info, nonce, statements, zero
+from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, copy, extract_sites, model_info, nonce, statements, zero
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "CertAlg": {
+        "arm64": "eb79a37d5e993aebc6747d7b34041dc4fe4625eff85e8b4e89be46a17968042c",
+        "riscv64": "3d8585f80dadda46b18e4c1b4905f7bc4fa6c4c7893a755098b989ca35bfc445",
+        "x86_64": "1df8390acc0f48db624c81fd36228e8e77ecc2fbe1e8314f0ec4adccda2064de"
+    },
+    "DerDigits": {
+        "arm64": "b069f231ed1b6f489738b7590d9ff3dc978df36b929c9768b8906391728c6afc",
+        "riscv64": "d674729a45e1a0f83334c0fc7d2d77421f7616b3f2acb0c076f85c5bfc06df68",
+        "x86_64": "2df2d7bb4aabde62a021e845b0d30f48923489ba55b37f94b9e042b827601130"
+    },
+    "ExtUnderstood": {
+        "arm64": "c86b27db4e29d6c901a5c0218e2b42220969da4e583c9e9060e89414cda80046",
+        "riscv64": "c462a01decb9693ee2955d4c6bf34d9efe3df5279998035db84a60f0a724b1da",
+        "x86_64": "8f2df33ef653c29ac8e2330f7994d9d258cdb706e18d7d64055a2a23c55d67fb"
+    },
+    "LowS": {
+        "arm64": "e81ac773a185885a1f394eee409009649b94af5df5337c2e566ecd35a3e97f80",
+        "riscv64": "6ee4a92d757ebfe2e25edfe9dff940d42aca4742a3dbd29ed0b191e4a8fdd72e",
+        "x86_64": "57d60068e5fd50b2b06ebb45903cd13d7f579d30d0da8edcd7071f7313de11dd"
+    },
     "ConnHandle": {
         "arm64": "af6934591933004d8e12358ee7b1a14dfa36cda7ba25fb2415dcc421c291f6ca",
         "riscv64": "48047c30a93103219526aa30bb91b116e461465676498f9e9c5ca2ee33b2747c",
@@ -281,6 +301,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name in certificates.CALLS:
+        return f"Quic{name}{suffix}"
     if name in slots.CHECKS or name in ("ConnHandle", "Handle"):
         return "Quic" + name + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix]
     if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
@@ -290,6 +312,8 @@ def module_name(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name in certificates.CALLS:
+        return f"Quic{name}{suffix}Baseline"
     provider = module_name(name, suffix)
     return provider.removesuffix("Baseline") if name in ("AllocSlot", "RecvPN") else provider
 
@@ -404,7 +428,9 @@ def validate(job, args, manifest, name):
         job.run("lean", "--run", HERE / "QuicIdleResetVectors.lean")
     if name in slots.CHECKS:
         job.run("lean", "--run", REVIEW / f"tests/runner/lean/Quic{name}Vectors.lean")
-    if vectors:
+    if vectors and driver is certificates:
+        job.run("lean", "--run", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
+    elif vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
     placements = None
     if driver is space:
