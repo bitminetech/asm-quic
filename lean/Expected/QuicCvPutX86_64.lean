@@ -104,6 +104,8 @@ def Image (base : Val) (s : State) : Prop :=
 structure Loaded (os : OS) (l : Load os.profile) (s : State) : Prop where
   linkEntry : l.linkedEntry = linkedEntry os.profile
   linkCall : l.linkedCall ∈ linkedCalls os.profile
+  linked : Linked l (key l s) s.cpu.mem.read s.executable
+  direction : s.cpu.flags.df = false
   pc : s.cpu.rip = l.actualEntry
   live : s.cpu.ms = none
   link : s.cpu.mem.readSize .q s.cpu.regs.rsp = continuation l

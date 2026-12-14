@@ -44,6 +44,7 @@ REGISTERED = {
     "RangesAdd": (transport, "streams", False),
     "RingTidy": (transport, "recovery", False),
     "StreamRead": (buffers, "packets", False),
+    "CvPut": (buffers, "tls", False),
     "CertMessage": (buffers, "tls", False),
     "OnVN": (buffers, "packets", False),
     "CrxCompact": (buffers, "tls", False),

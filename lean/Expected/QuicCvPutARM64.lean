@@ -65,6 +65,7 @@ def key {p : Profile} (l : Load p) (s : State) : Public :=
 structure Loaded (os : OS) (l : Load os.profile) (s : State) : Prop where
   linkEntry : l.linkedEntry = linkedEntry os.profile
   linkCall : l.linkedCall ∈ linkedCalls os.profile
+  linked : Linked l (key l s) s.cpu.mem.read8 (fun a => s.cpu.mem.canExec a 1 = true)
   pc : s.cpu.pc = l.actualEntry
   live : s.cpu.status = .Running
   link : reg s.cpu 30 = continuation l

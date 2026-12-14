@@ -42,6 +42,7 @@ NAMES = {
     "StreamHandle": ("quic_stream_handle", ["quic_stream_tell"] * 5),
     "DerSigPut": ("quic_der_sig_put", ["quic_cert_build"] * 2 + ["quic_cv_message"]),
     "StreamRead": ("quic_stream_read", ["quic_stream_frame"]),
+    "CvPut": ("quic_cv_put", ["quic_cv_message", "quic_on_cv"]),
     "CertMessage": ("quic_cert_message", ["quic_client_finish", "quic_server_flight"]),
     "CrxCompact": ("quic_crx_compact", ["quic_tls_feed"]),
     "OnVN": ("quic_on_vn", ["quic_on_datagram"]),

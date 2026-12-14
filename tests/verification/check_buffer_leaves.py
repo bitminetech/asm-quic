@@ -98,6 +98,10 @@ def registration(name, prefix, isa, target, profile):
                   else "([] : List Nat)")
         return (f"{machine}.image", offsets,
                 f"(({root}.linkedEntry .{profile}).toNat, [({root}.linkedCall .{profile}).toNat], {suffix})")
+    if name == "CvPut":
+        return (f"{machine}.image", offsets,
+                f"(({root}.linkedEntry .{profile}).toNat, ({root}.incoming .{profile}).map fun s => "
+                "(s.site.toNat, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.resume.map UInt8.toNat))")
     if name == "CertMessage":
         return (f"{machine}.image", f"{prefix}.sites" if isa == "riscv64" else offsets,
                 f"(({root}.linkedEntry .{profile}).toNat, ({root}.linkedCalls .{profile}).map BitVec.toNat)")
@@ -199,6 +203,10 @@ def check(args, manifest, model, name, registrations):
             opts["window_hash"] = WINDOWS[name][args.isa]
             if name == "StreamRead":
                 opts["fetch_tail"] = bytes(row[2])
+        elif name == "CvPut":
+            entry, calls = row
+            reg = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
+            opts["setups"] = {pc: bytes(buf) for pc, buf, _, _ in calls}
         elif name == "ConnFind":
             entry, calls, suffix = row
             reg = [(entry, entry + off, raw, ret) for off, _, raw, ret in calls]

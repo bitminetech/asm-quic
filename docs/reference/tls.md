@@ -951,7 +951,13 @@ quic_cv_put(server, hash, list) -> status
 ### Reference
 
 - [CertificateVerify input and ByteList construction](../../lean/Reference/QuicCvPut.lean).
-- [ETHLIB transcript input at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean).
+- [ETHLIB transcript input at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Tls/Transcript.lean).
+
+### Proofs
+
+- `equal` establishes the full ByteList result, rollback on shortage, return and frame, and a digest-independent instruction and memory trace. The caller keeps preparation, timing and use of the result independent of private data.
+- [x86-64 statements](../../lean/Expected/QuicCvPutX86_64.lean), [ARM64 statements](../../lean/Expected/QuicCvPutARM64.lean) and [RV64 statement](../../lean/Expected/QuicCvPutRISCV64.lean) instantiate the [shared requirements](../../lean/Expected/QuicCvPutBaseline.lean).
+- [Verification details](../formal/quic-cv-put.md).
 
 ## Function `quic_fin_message`
 

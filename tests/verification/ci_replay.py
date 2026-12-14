@@ -159,6 +159,11 @@ IMAGES = {
         "riscv64": "7395f5623a937c08ff5b48f8aa182c3ffbdcaadc6af5d1ed2d3e18116f05c329",
         "x86_64": "80ca5bdd0796dffe8af26ed2053db6c5df3df86ff463e03e08cb09052a7d6d98"
     },
+    "CvPut": {
+        "arm64": "dbd15124757825ce70a43cd01ddb6cd46fbd8264a87e1cd8ce8a7098dfe2cdd1",
+        "riscv64": "bd07da881878b6d696a3d6f1645ef72ce4ba6ca74897874e89b46d183e325240",
+        "x86_64": "8f1b74e346d743ba633e35cca6b0cccf1b9da18007a8224e23c2cc330942c9f8"
+    },
     "CertMessage": {
         "arm64": "e6d29723a16d73449c1c0bb66c279bc45df3e315557f0437dbf33be732b60aab",
         "riscv64": "a66cfc8876a4b975edddce59917406957e28502050a39d1b051c25a035e67b45",
@@ -605,7 +610,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name == "StreamRead":
         return "QuicStreamRead" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Equal"
-    if name in ("CertMessage", "AppendIn"):
+    if name in ("CvPut", "CertMessage", "AppendIn"):
         return f"Quic{name}{suffix}"
     if name == "HeapAlloc" and suffix == "ARM64":
         return "QuicHeapAllocARM64Baseline"
@@ -773,6 +778,8 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "CvPut":
+        inputs.append("tests/runner/cv_put_image_vectors.c")
     if name == "TPInt":
         inputs.extend(["tests/runner/tp_int_linux.c", "tests/generator/tp_int.py", "tests/runner/tp-int-linux.sh"])
     if name == "SetLossTimer":

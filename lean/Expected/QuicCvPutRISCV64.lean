@@ -116,6 +116,7 @@ reused only while its protected physical footprint and controls agree. -/
 structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   linkEntry : l.linkedEntry = linkedEntry .linuxRV
   linkCall : l.linkedCall ∈ linkedCalls .linuxRV
+  linked : Linked l (key l s) (liveByte s s.machine) s.mapping.executable
   pc : s.machine.regs.get? .PC = some l.actualEntry
   link : s.machine.regs.get? .x1 = some (continuation l)
   registers : ∀ r ∈ [.x2,.x5,.x6,.x10,.x11,.x12],
@@ -155,7 +156,7 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   wordContiguous : ∀ i ∈ wordOffsets, ∀ j < 8,
     let a := atOffset (key l s).output i
     s.physicalAt (atOffset a j) = atOffset (s.physicalAt a) j
-  writeUnprotected : ∀ a, (outputRegion (key l s)).Contains a → ¬ s.footprint (s.physicalAt a).toNat
+  writeUnprotected : requiredSize ≤ (key l s).capacity → ∀ a, (liveOutput (key l s)).Contains a → ¬ s.footprint (s.physicalAt a).toNat
   noSynonym : ∀ a, (outputRegion (key l s)).Contains a → ∀ other,
     s.physicalAt a = s.physicalAt other → a = other
 
