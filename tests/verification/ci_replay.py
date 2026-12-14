@@ -149,6 +149,11 @@ IMAGES = {
         "riscv64": "a66cfc8876a4b975edddce59917406957e28502050a39d1b051c25a035e67b45",
         "x86_64": "3bb3abc65b681424238cd0fbde04ed33484157f61a52c18604384e265127c016"
     },
+    "ConnFindODCID": {
+        "arm64": "173f68fbe16d4ae106313ef742634d9859a1883e026cc4f12c06b589dc1bfaa1",
+        "riscv64": "66fcdf079320e211a95cd4108ecaa32234e221230ebdc755b1673a5e1ec7b8f1",
+        "x86_64": "b4402791cb3f8c0699a2ff40ead29c01add3eeb47ec96aa9edbd18a57f9e35d1"
+    },
     "ConnFind": {
         "arm64": "d78ff6ace7f58b8319f7d77f4056f600da258c393312a15100b82f6d86873110",
         "riscv64": "8693080d213bc8df043d50f36c0641c42377ad2c92622045914c2f617e0e984d",
@@ -592,7 +597,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name in certificates.CALLS or name in certificates.WINDOWS:
         return f"Quic{name}{suffix}"
-    if name in slots.CHECKS or name in ("ConnHandle", "Handle", "RefStream", "ConnFind"):
+    if name in slots.CHECKS or name in ("ConnHandle", "Handle", "RefStream", "ConnFind", "ConnFindODCID"):
         return "Quic" + name + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix]
     if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
         suffix = "X86"
@@ -634,7 +639,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -732,7 +737,7 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
-    if name in slots.CHECKS:
+    if name in slots.CHECKS or name == "ConnFindODCID":
         inputs.append(f"tests/runner/lean/Quic{name}Vectors.lean")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
@@ -743,6 +748,8 @@ def validate(job, args, manifest, name):
     job.build(expected, expected=True)
     if name == "IdleReset":
         job.run("lean", "--run", HERE / "QuicIdleResetVectors.lean")
+    if name == "ConnFindODCID":
+        job.run("lean", REVIEW / "tests/runner/lean/QuicConnFindODCIDVectors.lean")
     if name in slots.CHECKS:
         job.run("lean", "--run", REVIEW / f"tests/runner/lean/Quic{name}Vectors.lean")
     if vectors and driver is certificates:

@@ -39,6 +39,7 @@ NAMES = {
     "CertMessage": ("quic_cert_message", ["quic_client_finish", "quic_server_flight"]),
     "CrxCompact": ("quic_crx_compact", ["quic_tls_feed"]),
     "OnVN": ("quic_on_vn", ["quic_on_datagram"]),
+    "ConnFindODCID": ("quic_conn_find_odcid", ["quic_on_datagram"]),
     "ConnFind": ("quic_conn_find", ["quic_on_datagram"] * 5),
     "HeapFree": ("quic_heap_free", ["quic_conn_free"] * 6 + ["quic_discard_space"] * 2 +
                  ["quic_confirm", "quic_stream_free", "quic_stream_free", "quic_stream_drop",

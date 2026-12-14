@@ -46,6 +46,7 @@ REGISTERED = {
     "CrxCompact": (buffers, "tls", False),
     "TlsAppend": (buffers, "tls", False),
     "AppendIn": (buffers, "tls", False),
+    "ConnFindODCID": (transport, "connections", False),
     "ConnFind": (buffers, "connections", False),
     "HeapFree": (buffers, "node", False),
     "CidPut": (transport, "packets", False),
