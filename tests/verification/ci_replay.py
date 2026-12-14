@@ -546,7 +546,9 @@ IMAGES = {
 
 # Driver, requirements document, and separately executable reference vectors.
 LEAVES = {
-    **REGISTERED,
+    # Nested callers consume already checked records, including the separate
+    # Vlen and Space drivers below. Keep the registered order within each group.
+    **{k: v for k, v in REGISTERED.items() if v[0] is not nested},
     "Elicit": (elicit, "packets", True),
     "StreamResetAcked": (reset_acked, "streams", True),
     "Put16": (put16, "node", True),
@@ -560,6 +562,7 @@ LEAVES = {
     "RingFree": (ring_free, "recovery", True),
     "MayElicit": (admission, "packets", False),
     "Space": (space, "connections", False),
+    **{k: v for k, v in REGISTERED.items() if v[0] is nested},
 }
 
 

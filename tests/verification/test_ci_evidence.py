@@ -11,12 +11,20 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "runner"))
 from ci_evidence import checked, PROFILES
-from ci_replay import LEAVES, symbol
+from ci_replay import LEAVES, nested, symbol
 from check_x86_llvm_binding import linked_asm
 from tick_tables import table
 
 
 class Evidence(unittest.TestCase):
+    def test_nested_replay_order(self):
+        order = [symbol(key) for key in LEAVES]
+        for caller, spec in nested.CALLEES.items():
+            children = [spec] if isinstance(spec[0], str) else spec
+            for child, _ in children:
+                self.assertLess(order.index(child), order.index(caller), (child, caller))
+
+
     @contextmanager
     def changed(self, change, isa="arm64"):
         path = self.directory / f"equal-{isa}.json"
