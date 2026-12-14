@@ -133,7 +133,9 @@ def development_note():
     alignment = complete.count("Alignment recheck pending")
     return (f'<p><a href="{path}"><strong>Development replays · {len(complete)} of {len(rows)} functions'
             f'</strong></a> across all seven profiles. Of these, {conditional} depend on asm-crypto and '
-            f'{alignment} need alignment rechecks. CI counts only checks for the current build.</p>')
+            f'{alignment} need alignment rechecks. '
+            '<a href="docs/models/isa.md#rv64-source-audit-on-14-december-2026">RV64 cache discrepancy</a> '
+            'excludes historical RV64 replays from CI proof ticks.</p>')
 
 
 def block(repo, funcs, sections):

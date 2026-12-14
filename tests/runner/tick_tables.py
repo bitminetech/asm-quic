@@ -2,28 +2,19 @@
 Write the tick table of every documented function into the Results section
 of its document (ARCHITECTURE.md section 10).
 
-Usage: python3 -I tests/runner/tick_tables.py RESULTS_DIR BUILD_DIR
-Runs from the repo root.
+Usage: python3 -I tests/runner/tick_tables.py RESULTS_DIR BUILD_DIR [EVIDENCE_DIR]
 
-- RESULTS_DIR holds results-<os>-<isa>.txt: the test output of each target.
-  Its "FUNCTION <name> PASS" lines give the functions whose tests all passed:
-  the runner prints them for the core, the shell loop test for the shell.
-- BUILD_DIR holds <os>-<isa>/calls.txt from platform/check.py: the calls
-  each function makes on that target.
-
-An OS cell gets a tick when that target's tests printed PASS for the
-function. A function with no tests of its own (an L0 helper) is tested
-through the functions that call it: it gets a tick when every L2 function
-that reaches it on that target passed there. A function documented for
-some OSes ("- OS:" line) gets ticks on those OSes only. A missing results
-file leaves the cells of its target empty. The proof cells stay empty: CI checks no
-proofs.
+OS ticks require a completed target suite and a function-specific PASS.
+A call graph does not establish coverage. Proof ticks require the pinned
+CI replay results for the current build and every supported OS of the ISA.
+Without a successful proof job, all proof cells are cleared.
 """
 
 import glob
 import os
 import re
 import sys
+from pathlib import Path
 
 OSES = ("linux", "windows", "macos")
 ISAS = (("x86_64", "x86-64"), ("arm64", "ARM64"), ("riscv64", "RISC-V"))
@@ -38,6 +29,7 @@ os_of = {}
 
 def documented():
     """[(path, [(function, role)])] in document order; os_of gets the "- OS:" lines."""
+    os_of.clear()
     docs = []
     for path in sorted(glob.glob("docs/reference/*.md")):
         functions, current = [], None
@@ -69,56 +61,25 @@ def passed(results_dir, os_name, isa):
         return {m.group(1) for m in re.finditer(r"^FUNCTION (\S+) PASS\s*$", f.read(), re.M)}
 
 
-def callers(build_dir, os_name, isa):
-    """{callee: {callers}} from the calls.txt of a target."""
-    graph = {}
-    path = os.path.join(build_dir, f"{os_name}-{isa}", "calls.txt")
-    if os.path.exists(path):
-        with open(path, encoding="utf-8") as f:
-            for line in f:
-                caller, callee = line.split()
-                graph.setdefault(callee, set()).add(caller)
-    return graph
-
-
-def reaching_l2(function, graph, roles):
-    """The L2 functions that call function, directly or through others."""
-    seen, todo, found = set(), [function], set()
-    while todo:
-        for caller in graph.get(todo.pop(), ()):
-            if caller in seen:
-                continue
-            seen.add(caller)
-            if roles.get(caller) == "L2":
-                found.add(caller)
-            todo.append(caller)
-    return found
-
-
-def tick(function, role, os_name, isa, results_dir, graph, roles):
-    if (os_name, isa) not in SUPPORTED or os_name not in os_of.get(function, {os_name}):
-        return False
-    ok = passed(results_dir, os_name, isa)
-    if function in ok:
-        return True
-    if role == "L2":
-        return False
-    tested_by = reaching_l2(function, graph, roles)
-    return bool(tested_by) and tested_by <= ok
-
-
-def table(function, role, results_dir, graphs, roles):
+def table(function, results, verified):
     lines = [f"### `{function}`", "", "| ISA | Linux | Windows | macOS | `equal` |", "|---|---|---|---|---|"]
     for isa, label in ISAS:
-        cells = [TICK if tick(function, role, o, isa, results_dir, graphs[(o, isa)], roles) else "" for o in OSES]
-        lines.append("| " + " | ".join([label] + cells + [""]) + " |")
+        cells = [TICK if (o, isa) in SUPPORTED and o in os_of.get(function, {o})
+                 and function in results.get((o, isa), set()) else "" for o in OSES]
+        proof = TICK if (function, isa) in verified else ""
+        lines.append("| " + " | ".join([label] + cells + [proof]) + " |")
     return "\n".join(lines)
 
 
-def main(results_dir, build_dir):
+def main(results_dir, build_dir, evidence=None):
     docs = documented()
-    roles = {f: r for _, functions in docs for f, r in functions}
-    graphs = {(o, isa): callers(build_dir, o, isa) for o in OSES for isa, _ in ISAS}
+    verified = set()
+    if evidence:
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "verification"))
+        from ci_evidence import checked
+        verified = checked(evidence, build_dir, os.environ["SOURCE_SHA"], os.environ["REVIEW_SHA"],
+                           os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"])
+    results = {target: passed(results_dir, *target) for target in SUPPORTED}
     for path, functions in docs:
         with open(path, encoding="utf-8") as f:
             text = f.read()
@@ -127,7 +88,7 @@ def main(results_dir, build_dir):
             sys.exit(f"{path}: no Results section")
         end = re.search(r"^## ", text[m.end():], re.M)
         rest = text[m.end() + end.start():] if end else ""
-        tables = "\n\n".join(table(f, r, results_dir, graphs, roles) for f, r in functions)
+        tables = "\n\n".join(table(f, results, verified) for f, _ in functions)
         new = text[: m.end()] + "\n" + MARKER + "\n\n" + tables + "\n" + ("\n" + rest if rest else "")
         if new != text:
             with open(path, "w", encoding="utf-8") as f:
@@ -136,6 +97,6 @@ def main(results_dir, build_dir):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: tick_tables.py RESULTS_DIR BUILD_DIR")
-    main(sys.argv[1], sys.argv[2])
+    if len(sys.argv) not in (3, 4):
+        sys.exit("usage: tick_tables.py RESULTS_DIR BUILD_DIR [EVIDENCE_DIR]")
+    main(*sys.argv[1:])

@@ -4,6 +4,14 @@ This snapshot records successful development replays through 14 December 2026. E
 
 The [CI heatmap](../../README.md) counts proof cells from the generated tick tables. A development replay here does not award a tick. [Section 8 of the pinned standard](https://github.com/bitminetech/asm-standard/blob/0db3e07f58a9ba89c5b6a46925b179de265ee7e8/ARCHITECTURE.md#8-proofs) defines the proof obligations.
 
+## RV64 model qualification
+
+The historical seven-profile totals include RV64 replays against cached modules.
+The [source audit](../models/isa.md#rv64-source-audit-on-14-december-2026)
+found a difference in four platform hook definitions. CI excludes these RV64
+results. The official heatmap counts only current-build checks for registered
+targets. [CI verification procedure](ci-verification.md)
+
 ## Reading the results
 
 - Each function counts once when all seven profiles have replayed. The profiles cover Linux, Windows and macOS on x86-64 and ARM64, plus Linux on RV64.

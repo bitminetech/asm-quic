@@ -12,3 +12,4 @@ objcopy --globalize-symbol=quic_get24 "$object" "$tmp/quic.o"
 # The test invokes only this local helper. Other core references are never reached.
 "$llvm/ld.lld" --unresolved-symbols=ignore-all -e _start "$tmp/harness.o" "$tmp/quic.o" -o "$tmp/test"
 "$tmp/test"
+printf 'FUNCTION quic_get24 PASS\n'

@@ -21,7 +21,7 @@ LABEL = re.compile(r"^([a-f0-9]+) <([^>]+)>:$")
 DIRECT = re.compile(r"^(\S+)\s+0x([a-f0-9]+)(?:\s|$)")
 
 
-def disassemble(objdump, artifact, isa, image):
+def disassemble(objdump, artifact, isa, image, callers=CALLERS):
     text = subprocess.check_output([objdump, "-d", artifact], text=True)
     labels = [m for line in text.splitlines() if (m := LABEL.fullmatch(line)) and m[2] == SYMBOL]
     require(len(labels) == 1, "expected one Put24 entry")
@@ -54,13 +54,13 @@ def disassemble(objdump, artifact, isa, image):
             encoding = bytes.fromhex(raw) if isa == "x86_64" else int(raw, 16).to_bytes(len(raw) // 2, "little")
             reached.extend(encoding)
     require(reached == image[:size], "decoded instruction bytes differ from Lean image")
-    require(Counter(caller for caller, _, _ in edges) == CALLERS, "unexpected Put24 caller roster")
+    require(Counter(caller for caller, _, _ in edges) == callers, "unexpected Put24 caller roster")
     return entry, size, edges
 
 
-def check(objdump, artifact, target, image, digest):
+def check(objdump, artifact, target, image, digest, callers=CALLERS):
     os_name, isa = target.split("-")
-    entry, size, edges = disassemble(objdump, artifact, isa, image)
+    entry, size, edges = disassemble(objdump, artifact, isa, image, callers)
     root = Path(__file__).resolve().parents[1] / "runner"
     data = artifact.read_bytes()
     if os_name == "macos":

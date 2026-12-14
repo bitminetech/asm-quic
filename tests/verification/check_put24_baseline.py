@@ -18,7 +18,7 @@ sys.path.insert(0, str(HERE))
 from check_get24_baseline import (  # noqa: E402
     RUNNER, TARGETS, digest_file, digest_tree, kernel_tool, link_expected, require,
 )
-from check_put24_linked import check  # noqa: E402
+from check_put24_linked import CALLERS, check  # noqa: E402
 
 
 MODELS = {
@@ -43,7 +43,7 @@ CHECKERS = (
 )
 
 
-def bind(args, runners, model, prefix, image):
+def bind(args, runners, model, prefix, image, *, callers=CALLERS):
     digest = digest_file(image)
     placements, records = {}, []
     for target in sorted(TARGETS):
@@ -54,7 +54,7 @@ def bind(args, runners, model, prefix, image):
         path = args.artifact_root / artifact["path"]
         require(path.stat().st_size == artifact["size"] and digest_file(path) == artifact["sha256"],
                 f"runner digest differs for {target}")
-        placement = check(args.objdump, path, target, image.read_bytes(), digest)
+        placement = check(args.objdump, path, target, image.read_bytes(), digest, callers)
         placements[target] = placement
         records.append({
             "function": "quic_put24", "proof": "equal", "isa": model, "os": os_name,

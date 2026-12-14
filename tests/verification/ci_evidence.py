@@ -1,0 +1,52 @@
+"""Consume only the proof job's per-run evidence in the results job."""
+from pathlib import Path
+import json
+import re
+
+from ci_modules import BINARIES, MODELS, digest, require
+from ci_replay import IMAGES
+
+# RV64 cannot receive a tick until its pinned model passes the axiom audit.
+PROFILES = {
+    "arm64": ("ARM64", ("linux", "windows", "macos")),
+    "x86_64": ("X86_64", ("linux", "windows", "macos")),
+}
+BOUNDARIES = {"linux": "ELF/core", "windows": "PE/core", "macos": "Mach-O/core"}
+
+
+def checked(directory, build, source, review, run, attempt):
+    """Only called for successful verification jobs downloaded from this run."""
+    require(re.fullmatch("[0-9a-f]{40}", source) and re.fullmatch("[0-9a-f]{40}", review),
+            "invalid build or review identity")
+    verified = set()
+    for isa, (namespace, systems) in PROFILES.items():
+        path = Path(directory) / f"equal-{isa}.json"
+        require(path.is_file() and not path.is_symlink(), f"missing {isa} proof evidence")
+        report = json.loads(path.read_text())
+        for key, value in dict(source=source, review=review, run=run, attempt=attempt,
+                               isa=isa, tools=BINARIES, models=json.loads(json.dumps(MODELS))).items():
+            require(report[key] == value, f"wrong {key} in {path}")
+        entries = {(r["function"], r["os"]): r for r in report["records"]}
+        require(len(entries) == len(report["records"]) == len(IMAGES) * len(systems),
+                f"incomplete or duplicate proof records in {path}")
+        for name in IMAGES:
+            function = "quic_" + name.lower()
+            prefix = f"Quic.{name}.{namespace}."
+            for system in systems:
+                key = (function, system)
+                require(key in entries, f"missing {isa} record for {key}")
+                r = entries[key]
+                runner = Path(build) / f"{system}-{isa}" / ("runner.exe" if system == "windows" else "runner")
+                require(runner.is_file() and not runner.is_symlink(), f"missing {runner}")
+                required = dict(proof="equal", isa=isa, source_commit=source,
+                                boundary=BOUNDARIES[system], theorem=prefix + system + "_equal",
+                                expected=prefix + system.capitalize() + "Expected",
+                                image_sha256=IMAGES[name][isa], artifact_sha256=digest(runner))
+                for field, value in required.items():
+                    require(r[field] == value, f"invalid {field} for {key} on {isa}")
+                placement = r["placement"]
+                require(placement["entry"] == r["linked_entry"] and
+                        placement["image_sha256"] == r["image_sha256"] and
+                        len(placement["calls"]) == r["call_count"] > 0, f"bad binding for {key}")
+            verified.add((function, isa))
+    return verified

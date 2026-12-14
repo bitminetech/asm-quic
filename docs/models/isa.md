@@ -13,6 +13,22 @@ These imported Lean models describe x86-64 and RISC-V instruction semantics.
 - Model correspondence to target hardware: trusted until separately established.
 - Loading and executable-image correspondence: requires a separate artifact check for each claimed build.
 
+## RV64 source audit on 14 December 2026
+
+The upstream [Sail platform hooks](https://github.com/opencompl/sail-riscv-lean/blob/51c635c460125ac87955d061fcd902ce03b8011f/LeanRV64D/RiscvExtras.lean)
+declare four axioms that reach the `quic_put16` and `quic_put24` Linux RV64
+theorems. They are `sys_enable_experimental_extensions`, `plat_term_write`,
+`load_reservation` and `match_reservation`. Recompiling the pinned sources
+with Lean 4.29.1 and running the [statement and axiom checker](../../tests/runner/lean/CheckScoped.lean)
+rejects both theorems. The development cache used concrete definitions
+for these names. That cache cannot establish correspondence with the
+unmodified source revision. This finding qualifies the historical results
+below and all other replays using the same cached model.
+
+The [CI verifier](../../tests/verification/ci_replay.py) uses fresh builds from
+the pinned sources. The RV64 replay remains available for diagnosis. RV64
+receives no proof ticks until its full dependency closure passes section 8.
+
 ## `quic_put16` development checkpoint
 
 The scoped checkpoint below precedes the [seven-profile `quic_put16`

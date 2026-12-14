@@ -1,0 +1,79 @@
+"""Regression tests for publishing only complete, current-build proof records."""
+from contextlib import contextmanager
+from copy import deepcopy
+from pathlib import Path
+import json
+import sys
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "runner"))
+from ci_evidence import checked
+from tick_tables import table
+
+
+class Evidence(unittest.TestCase):
+    @contextmanager
+    def changed(self, change):
+        path = self.directory / "equal-arm64.json"
+        data = path.read_bytes()
+        report = json.loads(data)
+        change(report)
+        path.write_text(json.dumps(report))
+        try:
+            yield
+        finally:
+            path.write_bytes(data)
+
+    def verify(self):
+        return checked(self.directory, self.build, *self.identity)
+
+    def test_current_run(self):
+        valid = self.verify()
+        for f in ("quic_put16", "quic_put24"):
+            self.assertIn((f, "arm64"), valid)
+            self.assertIn((f, "x86_64"), valid)
+            self.assertNotIn((f, "riscv64"), valid)
+            self.assertEqual(table(f, {}, valid).count("✅"), 2)
+        self.assertNotIn("✅", table("quic_cid_is", {}, valid))
+
+    def test_reject_stale_or_incomplete(self):
+        for change in (
+            lambda data: data.update(source="wrong-commit"),
+            lambda data: data.update(run="stale"),
+            lambda data: data.update(attempt="stale"),
+            lambda data: data.update(review="not-reviewed"),
+            lambda data: data["records"].pop(),
+            lambda data: data["records"].append(deepcopy(data["records"][0])),
+            lambda data: data["records"][0].update(proof="scoped"),
+            lambda data: data["records"][0].update(theorem="other_target"),
+            lambda data: data["records"][0].update(expected="different"),
+            lambda data: data["records"][0].update(artifact_sha256="0" * 64),
+            lambda data: data["records"][0].update(os="wrong-platform"),
+        ):
+            with self.changed(change), self.assertRaises(ValueError):
+                self.verify()
+
+    def test_vector_cells_are_separate(self):
+        results = {(o, i): {"quic_put16"} for i in ("x86_64", "arm64", "riscv64")
+                   for o in ("linux", "windows", "macos")}
+        text = table("quic_put16", results, set())
+        self.assertEqual(text.count("✅"), 7)
+        self.assertIn("| RISC-V | ✅ |  |  |  |", text)
+        self.assertNotIn("✅", table("quic_put24", results, set()))
+
+
+if __name__ == "__main__":
+    source, build = map(Path, sys.argv[1:])
+    with tempfile.TemporaryDirectory() as temp:
+        Evidence.directory = Path(temp)
+        Evidence.build = build
+        for isa in ("arm64", "x86_64"):
+            name = f"equal-{isa}.json"
+            data = (source / name).read_bytes()
+            (Evidence.directory / name).write_bytes(data)
+        report = json.loads(data)
+        Evidence.identity = tuple(report[k] for k in ("source", "review", "run", "attempt"))
+        unittest.main(argv=[sys.argv[0]])
