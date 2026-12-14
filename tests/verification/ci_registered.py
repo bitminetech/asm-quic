@@ -29,6 +29,7 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "RingTidy": (transport, "recovery", False),
     "StreamRead": (buffers, "packets", False),
     "CertMessage": (buffers, "tls", False),
     "OnVN": (buffers, "packets", False),
@@ -115,6 +116,10 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "RingTidy":
+        arch = {"ARM64": "Arm64", "X86_64": "X86", "RISCV64": "RV64"}[prefix.rsplit(".", 1)[1]]
+        root = "Quic.RingTidy.Registered"
+        return f"{root}.{system.capitalize()}{arch}Expected", f"{root}.{system}{arch}_equal"
     if name == "CrxCompact":
         return f"{prefix}.{system.capitalize()}Expected", f"{prefix}.{system}Equal"
     if name == "OnVN":

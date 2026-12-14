@@ -38,6 +38,11 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "RingTidy": {
+        "arm64": "b289c75b6b1071a33cbe22b0cc732cee6b9a318004f69506668bca873e40b471",
+        "riscv64": "1fa93899270d59d705eaa5de3f74b5389e35170f419f97230f74091f4004d83f",
+        "x86_64": "a251c4cf05d0e9cac934fd88c179b91f360acdd1e1ccbb3efb1285fe5f69fbff"
+    },
     "DerSigPut": {
         "arm64": "cecf43ab3e884991cda03597c60475713434dcb169834cab59e281f0c4f9209d",
         "riscv64": "80b533cc95b8968335a10b80322fa556ed617aa7ea14403afcb233d4b9b524b8",
@@ -448,6 +453,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "RingTidy":
+        return "QuicRingTidy" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Registered"
     if name == "StreamHandle":
         return "QuicStreamHandle" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Call"
     if name == "DerSigPut":

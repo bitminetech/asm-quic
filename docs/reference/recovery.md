@@ -717,11 +717,13 @@ quic_ring_tidy(metadata, records) -> status
 
 ### Proofs
 
-The standalone development baseline uses proof ID `equal`. Its
-[target-qualified Lean statements](../../lean/Expected/QuicRingTidyRegistered.lean)
-cover Linux x86-64, ARM64 and RV64GC, macOS x86-64 and ARM64, and Windows
-x86-64 and ARM64. The [development evidence](../formal/quic-ring-tidy.md)
-records exact build identities, model and caller premises, and replay scope.
+The `equal` statements cover Linux, Windows and macOS on
+[ARM64](../../lean/Expected/QuicRingTidyARM64Registered.lean) and
+[x86-64](../../lean/Expected/QuicRingTidyX86Registered.lean), and Linux on
+[RV64](../../lean/Expected/QuicRingTidyRVRegistered.lean).
+The [linked registration](../../lean/Expected/QuicRingTidyLinked.lean)
+includes calls from space discard, ACK processing and the loss timer.
+The [development evidence](../formal/quic-ring-tidy.md) records earlier checks.
 
 ## Function `quic_drop_space_records`
 

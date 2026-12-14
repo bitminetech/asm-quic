@@ -31,7 +31,7 @@ def storesAndReturn : SailM Bool := do
 structure SuffixFetchGrant (mapping : LinuxMapping) (s : RAMMachine)
     (pc : Address) (half high : BitVec 16) : Prop where
   atPC : s.regs.get? .PC = some pc
-  executable : FetchGranules mapping s pc half high
+  executable : InitialFetchGranules mapping s pc half high
   aligned : Sail.BitVec.access pc 0 = 0#1
   compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s
 

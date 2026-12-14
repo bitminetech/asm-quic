@@ -21,6 +21,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
     "StreamHandle": ("quic_stream_handle", ["quic_stream_tell"] * 5),
     "DerSigPut": ("quic_der_sig_put", ["quic_cert_build"] * 2 + ["quic_cv_message"]),
     "StreamRead": ("quic_stream_read", ["quic_stream_frame"]),
