@@ -164,7 +164,7 @@ theorem restore_equal : RestoreExpected := by
             (step live (fetchRestore 5 (s := q4) rfl image) a5
               (step live (fetchRestore 6 (s := q5) rfl image) a6
                 (step live (fetchRestore 7 (s := q6) rfl image) a7 (Fetched.done (base := base) t))))))))
-  refine ⟨t, ?_, rfl, live, ?_, rfl, rfl, ?_⟩
+  refine ⟨t, ?_, rfl, live, ?_, rfl, rfl, rfl, ?_⟩
   · simpa [restoreTrace, restoreInst, observe, pc, q6, q5, q4, q3, q2, q1, q, restorePair,
       State.setPC, State.writeReg64, State.readReg64, BitVec.add_assoc] using walk
   · simp [t, q6, q5, q4, q3, q2, q1, q, restorePair, State.setPC, State.writeReg64,

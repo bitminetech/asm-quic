@@ -40,7 +40,7 @@ def CallExecution (base : Word) (s : State) (e : CallEntry base s)
     Fetched base d (bridgeTrace base 2 d) f ∧ StagedCall base 2 f g wv ∧
     Fetched base g (bridgeTrace base 3 g) h ∧ Fetched base h finishTrace t ∧
     t.pc = ptr s 30 ∧ t.status = .Running ∧ t.sp = s.sp ∧
-    (∀ i : BitVec 5, 19 ≤ i.toNat → i.toNat ≤ 30 → ptr t i = ptr s i) ∧
+    (∀ i : BitVec 5, 18 ≤ i.toNat → i.toNat ≤ 30 → ptr t i = ptr s i) ∧
     (if available.toNat < wire.length then
       finishTrace = capacityTrace base ++ restoreTrace base h ∧ ptr t 0 = 1 ∧
       (∀ p, ¬ InSpan p (stackBase s) 176 → t.mem.cells p = s.mem.cells p)

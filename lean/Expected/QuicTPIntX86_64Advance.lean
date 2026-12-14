@@ -1,3 +1,6 @@
+import Expected.QuicTPIntX86_64BridgeTrace
+import Expected.QuicTPIntX86_64ObservedStage
+import Expected.QuicTPIntX86_64WriterTrace
 import Expected.QuicTPIntX86_64Bridge
 import Expected.QuicTPIntX86_64Stage
 
@@ -20,6 +23,15 @@ structure StageMap (base sp : Val) : Prop where
   writerOutput : (Region.mk (writerBase base) Quic.Vput.X86_64.bytes.length).Disjoint (Region.mk (sp+80) 16)
 
 structure StageRun (base : Val) (stage : Fin 3) (s t : Cpu) (n : Nat) : Prop where
+  addresses : ∃ src leaf,
+    AddressFetched base s (bridgeEvents base stage s.regs.rsp) src ∧
+    src = {s with rip := address base (writerSetupOffset stage), regs := bridgeRegs stage s} ∧
+    src.regs.rsp = s.regs.rsp ∧ WriterCallEntry base stage src ∧
+    Quic.Vput.widthClass src.regs.rsi = n ∧ WriterObserved base stage src leaf ∧
+    ObservedStage base stage src t n leaf ∧
+    (∃ prior : Nat, prior+n ≤ 24 ∧ src.regs.rdi = address (s.regs.rsp+32) prior ∧
+      t.regs.rdi = address (s.regs.rsp+32) (prior+n)) ∧
+    t.regs.rsp = s.regs.rsp
   execution : ∃ (source initial ret start : Cpu) (trace : List Quic.Vput.X86_64.Observation),
     Fetched base s (bridgePCs base stage) source ∧
     source = {s with rip := address base (writerSetupOffset stage), regs := bridgeRegs stage s} ∧

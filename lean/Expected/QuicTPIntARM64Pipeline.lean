@@ -39,7 +39,7 @@ def StagingCallExpected : Prop :=
       t.pc = addr base (copyHead stage + 4) ∧ t.status = .Running ∧ t.sp = s.sp ∧
       ptr t 0 = copyAt s.sp (cursor + wire.length) ∧
       ScratchFrame base t.sp t.mem ∧ t.mem = stageMem s wire ∧
-      (∀ i : BitVec 5, 19 ≤ i.toNat → i.toNat < 30 → ptr t i = ptr s i)
+      (∀ i : BitVec 5, 18 ≤ i.toNat → i.toNat < 30 → ptr t i = ptr s i)
 
 def StagingExpected : Prop :=
   ∀ (base : Word) (s : State) (idBound : (ptr s 20).toNat < 2^62)
@@ -57,7 +57,7 @@ def StagingExpected : Prop :=
       Fetched base d (bridgeTrace base 2 d) e ∧ StagedCall base 2 e f wireValue ∧
       Fetched base f (bridgeTrace base 3 f) t ∧
       t.pc = addr base 74 ∧ t.status = .Running ∧ t.sp = s.sp ∧ ScratchFrame base t.sp t.mem ∧
-      ptr t 21 = ptr s 21 ∧ ptr t 22 = ptr s 22 ∧ ptr t 1 = s.sp ∧
+      ptr t 18 = ptr s 18 ∧ ptr t 21 = ptr s 21 ∧ ptr t 22 = ptr s 22 ∧ ptr t 1 = s.sp ∧
       ptr t 0 - ptr t 1 = BitVec.ofNat 64 wire.length ∧
       (∀ i (h : i < wire.length), t.mem.read8 (copyAt s.sp i) = wire[i].toBitVec) ∧
       (∀ a, ¬ InSpan a s.sp 24 → ¬ InSpan a (s.sp + 32) 40 → t.mem.cells a = s.mem.cells a) ∧

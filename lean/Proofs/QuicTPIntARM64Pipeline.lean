@@ -253,13 +253,13 @@ theorem staging_equal : StagingExpected := by
   have se := esp.trans (dsp.trans sc)
   have sf := fsp.trans se
   have tf : ScratchFrame base t.sp t.mem := by rw [tsp, tm]; exact ff
-  have nonvolatile (i : BitVec 5) (lo : 19 ≤ i.toNat) (hi' : i.toNat < 30) :
+  have nonvolatile (i : BitVec 5) (lo : 18 ≤ i.toNat) (hi' : i.toNat < 30) :
       ptr t i = ptr s i := by
     have two : 2 ≤ i.toNat := by omega
     rw [tr i two, fr i lo hi', er i two, dr i lo hi', cr i two, br i lo hi', ar i two]
   change ptr t 1 = f.sp at tx1
   refine ⟨t, a, b, c, d, e, f, bridge0, call0, bridge1, call1, bridge2, call2, bridge3,
-    tpc, tl, tsp.trans sf, tf, nonvolatile 21 (by decide) (by decide),
+    tpc, tl, tsp.trans sf, tf, nonvolatile 18 (by decide) (by decide), nonvolatile 21 (by decide) (by decide),
     nonvolatile 22 (by decide) (by decide), tx1.trans sf, ?_, ?_, ?_, asp, sc, se, bsp.trans asp, ?_, ?_, ?_⟩
   · change ptr t 0 = ptr f 0 at tx0
     rw [tx0, tx1, fx0, fsp]

@@ -95,7 +95,8 @@ class Replay:
         require(not dest.exists(), f"duplicate module {module}")
         print("Building", module, flush=True)
         # Generating the x86 decoder equation lemmas needs the scoped receiver budget.
-        equations = ("Proofs.QuicRecvPNX86ABI", "Proofs.QuicRecvPNX86FetchBounds")
+        equations = ("Proofs.QuicRecvPNX86ABI", "Proofs.QuicRecvPNX86FetchBounds",
+                     "Proofs.QuicTPIntX86_64LeafFlags")
         opts = ["-DmaxHeartbeats=8000000"] if module in equations else []
         # Match the DER reader replay budget for its large case split.
         limits = ("-j1", "-M11000") if module == "Proofs.QuicDerTakeX86_64" else ("-j2", "-M6000")

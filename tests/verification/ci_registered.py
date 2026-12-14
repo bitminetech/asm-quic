@@ -38,6 +38,7 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "TPInt": (nested, "tls", False),
     "SetLossTimer": (nested, "recovery", False),
     "StateSize": (nested, "node", False),
     "RangesAdd": (transport, "streams", False),
@@ -132,6 +133,9 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "TPInt":
+        root = prefix + ".RegisteredTarget"
+        return f"{root}.{system.capitalize()}Baseline", f"{root}.{system}_baseline_equal"
     if name == "SetLossTimer":
         root = "Quic.SetLossTimer.RFC9002." + prefix.rsplit(".", 1)[1]
         return f"{root}.{system.capitalize()}Baseline", f"{root}.{system}_baseline_equal"

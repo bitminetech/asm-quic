@@ -21,6 +21,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "TPInt": ("quic_tp_int", ["quic_tp_write"] * 6),
     "SetLossTimer": ("quic_set_loss_timer", ["quic_discard_space", "quic_record_sent", "quic_on_ack",
                      "quic_on_loss_timer", "quic_on_loss_timer", "quic_on_datagram", "quic_on_retry",
                      "quic_conn_output"]),

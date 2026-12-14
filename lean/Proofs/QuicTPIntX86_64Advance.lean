@@ -63,8 +63,8 @@ theorem stage_advance_equal : StageAdvanceExpected := by
     · exact e.aligned
     · exact e.writerOutput
   have dest : a.regs.rdi = address (a.regs.rsp+32) prior := ptr.trans (by rw [lower])
-  obtain ⟨initial,ret,start,t,trace,stg,leaf,run,csetup,cpy,rip,tlive,df,rsp,rdi,r12,r13,r14,r15,value,frame⟩ :=
-    stage_equal base stage a e' prior room dest clear (e.guardCanonical stage)
+  obtain ⟨initial,ret,start,t,trace,stg,leaf,run,csetup,cpy,events,rip,tlive,df,rsp,rdi,r12,r13,r14,r15,value,frame⟩ :=
+    stage_runs base stage a e' prior room dest clear (e.guardCanonical stage)
   rw [lower] at rsp rdi frame
   rw [show a.regs.rdi = address (s.regs.rsp+32) prior from ptr] at value
   have bounded (q : Val) (out : ∀ j < 112, q ≠ address (s.regs.rsp - 8) j) : t.mem.read q = s.mem.read q := by
@@ -87,7 +87,12 @@ theorem stage_advance_equal : StageAdvanceExpected := by
     apply congrArg UInt8.ofBitVec
     exact bounded _ (e.writerStack i (List.mem_range.mp hi))
   obtain ⟨x12,x13,x14,x15⟩ := bridgePreserved stage s
-  refine ⟨t,⟨a,initial,ret,start,trace,setup,rfl,stg,leaf,run,csetup,cpy⟩,rip,tlive,df,rsp,rdi,
+  have width : Quic.Vput.widthClass a.regs.rsi = wire.length := by
+    unfold wire
+    rw [Quic.Vput.encode_loopBytes, Quic.Vput.loopBytes_length]
+  have seen := bridge_trace_equal base stage s pc live image
+  refine ⟨t,⟨⟨a,trace,seen,rfl,lower,e',width,⟨initial,ret,stg,leaf,run⟩,events,
+    ⟨prior,room,ptr,rdi⟩,rsp⟩,a,initial,ret,start,trace,setup,rfl,stg,leaf,run,csetup,cpy⟩,rip,tlive,df,rsp,rdi,
     r12.trans x12,r13.trans x13,r14.trans x14,r15.trans x15,codeLoaded,writerLoaded,value,?_⟩
   intro q scratch out
   exact frame q scratch (by rwa [ptr])

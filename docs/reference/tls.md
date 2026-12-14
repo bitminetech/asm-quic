@@ -1050,7 +1050,11 @@ quic_tp_int(id, value, available, out) -> status
 ### Reference
 
 - [`Quic.TPInt.result`](../../lean/Reference/QuicTPInt.lean) composes the shortest encodings from pinned [ETHLIB Varint](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean) and applies the logical capacity check.
-- The [direct-edge statement](../../lean/Expected/QuicTPIntLinked.lean) records six incoming calls and four nested calls for each development profile.
+- The [direct-edge statement](../../lean/Expected/QuicTPIntLinked.lean) records six incoming calls and four nested calls for each linked profile.
+
+### Proofs
+
+- [`equal`](../formal/quic-tp-int.md) covers the status, encoded prefix and unchanged suffix, capacity failure, nested calls, ABI, memory frame, bounds and public control and address traces. Expected statements for [ARM64](../../lean/Expected/QuicTPIntARM64Baseline.lean) and [x86-64](../../lean/Expected/QuicTPIntX86_64Baseline.lean) cover Linux, macOS and Windows. The [RV64 statement](../../lean/Expected/QuicTPIntRISCV64Baseline.lean) covers Linux.
 
 ### Test vectors
 

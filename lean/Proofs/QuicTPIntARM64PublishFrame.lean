@@ -1,6 +1,5 @@
 import Expected.QuicTPIntARM64PublishFrame
 import Proofs.QuicTPIntARM64StageFrame
-import Std.Tactic.BVDecide
 
 namespace Quic.TPInt.ARM64
 
@@ -8,7 +7,7 @@ open Arm64
 open Linked (Word)
 
 set_option maxRecDepth 4096
-set_option maxHeartbeats 1000000
+set_option maxHeartbeats 2500000
 
 private def chunk (m : Memory) (src dst : Word) (wide : Bool) : Memory :=
   if wide then m.write64 dst (m.read64 src) else m.write8 dst (m.read8 src)
@@ -49,7 +48,16 @@ private theorem chunkRead (m : Memory) (src dst : Word) (wide : Bool)
       generalize m.read8 (src + 5#64) = b5
       generalize m.read8 (src + 6#64) = b6
       generalize m.read8 (src + 7#64) = b7
-      bv_decide
+      apply BitVec.eq_of_getLsbD_eq
+      intro i hi
+      simp only [BitVec.truncate, BitVec.getLsbD_extractLsb', BitVec.getLsbD_setWidth, BitVec.getLsbD_ushiftRight, BitVec.getLsbD_append,
+        BitVec.getLsbD_or, BitVec.getLsbD_shiftLeft, BitVec.getLsbD_zero]
+      repeat first
+        | rw [BitVec.getLsbD_append]
+        | rw [if_pos (by omega)]
+        | rw [if_neg (by omega)]
+      have pos : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 ∨ i = 7 := by omega
+      rcases pos with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 private theorem publicationFrame (src dst : Word) (wide : Bool) (n : Nat) (m : Memory)
     (bound : n ≤ 24) (separate : ∀ i, i < n → ¬ InSpan (copyAt src i) dst n) :

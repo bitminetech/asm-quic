@@ -29,7 +29,7 @@ private def inst : Nat → Instr
   | 11 => .logicalShift .W64 .ORR (.gpr 22) .xzr (.gpr 3) .LSL 0
   | 12 => .logicalShift .W64 .ORR .x0 .xzr .x1 .LSL 0
   | 13 => .addSubImm .W64 .ADD .x1 .sp 24 false
-  | _ => .bl (-0x47a8)
+  | _ => .bl (-0x53a8)
 
 private theorem instDecodes (i : Nat) (bound : i < 15) :
     Arm64.decode words[i]! = some (inst i) := by
@@ -394,7 +394,7 @@ private theorem evalPrefix13 (base : Word) (s : State) (e : PrefixEntry base s) 
 private theorem evalPrefix14 (base : Word) (s : State) (e : PrefixEntry base s) :
     (program base).evalInst (inst 14) (stateAt base s 14) = stateAt base s 15 := by
   change (((stateAt base s 14).writeReg64 .lr ((stateAt base s 14).pc + 4)).setPC
-      ((stateAt base s 14).pc + (-0x47a8))) = _
+      ((stateAt base s 14).pc + (-0x53a8))) = _
   simp [stateAt, State.writeReg64, State.setPC, RegFile.write, addr, widthBase, stores, saveWords, BitVec.sub_eq_add_neg, BitVec.add_assoc]
   all_goals first | rfl | bv_omega | (congr 1 <;> simp [State.setMem, BitVec.add_assoc] <;> first | rfl | bv_omega)
 private theorem evalPrefix (base : Word) (s : State) (e : PrefixEntry base s)
@@ -485,7 +485,7 @@ theorem prefix_equal : PrefixExpected := by
   let t := stateAt base s 15
   have fetched := fetchedPrefix base s e 0 15 (by decide)
   rw [explicitTrace base s e] at fetched
-  refine ⟨t, fetched, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  refine ⟨t, fetched, ?_, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have frameImg : Quic.Vlen.ARM64.HasImage (widthBase base) t.mem :=
     frameImage s.mem (stores s 15) e.widthImage (frameSeparated e.widthStack)
   have inputImage : t.mem.read64 (ptr s 1) = s.mem.read64 (ptr s 1) :=
@@ -528,7 +528,7 @@ theorem prefix_equal : PrefixExpected := by
 
 theorem through_width_equal : ThroughWidthExpected := by
   intro base s entry
-  obtain ⟨initial, execution, pre, memory, sp, input, output, link, v, identifier, capacity, result⟩ :=
+  obtain ⟨initial, execution, pre, memory, sp, input, output, link, ambient, v, identifier, capacity, result⟩ :=
     prefix_equal base s entry
   have termination := Quic.Vlen.ARM64.equal.sufficientCapacity (widthBase base) initial pre
   obtain ⟨⟨ret, trace⟩, leaf⟩ := Option.isSome_iff_exists.mp termination
@@ -539,6 +539,7 @@ theorem through_width_equal : ThroughWidthExpected := by
     rw [memory, input]
     exact readOutside s.mem (stores s 15) (ptr s 1) (frameSeparated (entry.inputStack ⟨1, by decide⟩))
   refine ⟨initial, ret, trace, execution, leaf, ?_, status, pc.trans link, stack.trans sp, life,
+    (keeps 18 (by decide) (by decide) (by decide)).trans ambient,
     (keeps 19 (by decide) (by decide) (by decide)).trans v,
     (keeps 20 (by decide) (by decide) (by decide)).trans identifier,
     (keeps 21 (by decide) (by decide) (by decide)).trans capacity,

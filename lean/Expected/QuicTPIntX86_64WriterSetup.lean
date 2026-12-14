@@ -4,7 +4,7 @@ namespace Quic.TPInt.X86_64
 
 open X86
 
-def writerBase (base : Val) : Val := base - 0x4070
+def writerBase (base : Val) : Val := base - 0x52a0
 
 def writerSetupOffset (stage : Fin 3) : Nat := if stage.val = 2 then 197 else 47 + 76 * stage.val
 

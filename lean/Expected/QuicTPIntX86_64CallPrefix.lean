@@ -1,3 +1,4 @@
+import Expected.QuicTPIntX86_64PrefixTrace
 import Expected.QuicTPIntX86_64WidthFetch
 import Expected.QuicTPIntX86_64Staging
 import Expected.QuicTPIntX86_64Restore
@@ -37,6 +38,14 @@ def widthReturnMem (base : Val) (s : Cpu) (h : (s.mem.readSize .q s.regs.rsi).to
     (widthPointer s) (entryWidth s h)
 
 structure PrefixRun (base : Val) (s t : Cpu) : Prop where
+  addresses : ∃ initial, AddressFetched base s (prefixEvents base s) initial ∧
+    Quic.Vlen.X86_64.Entry (widthBase base) initial ∧
+    widthImage (widthBase base) initial.mem = Quic.Vlen.X86_64.bytes ∧
+    initial.regs.rdi = s.regs.rsi ∧ initial.regs.rsi = stackBase s + 64 ∧
+    initial.regs.rsp = stackBase s ∧ initial.mem.readSize .q initial.regs.rsp = address base 39 ∧
+    initial.mem.readSize .q initial.regs.rdi = s.mem.readSize .q s.regs.rsi ∧
+    widthRun (widthBase base) (Quic.Vlen.X86_64.fuel initial) initial =
+      some (t,(Quic.Vlen.X86_64.observations (widthBase base) initial).1)
   steps : ∃ (initial : Cpu) (trace : List Val),
     Fetched base s (prefixPCs base) initial ∧
     Quic.Vlen.X86_64.Entry (widthBase base) initial ∧

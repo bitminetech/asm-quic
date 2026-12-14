@@ -38,6 +38,6 @@ def WriterMemoryReferenceExpected : Prop :=
       ret.pc = writerResume base stage ∧ ret.sp = s.sp ∧ ret.status = .Running ∧
       ret.mem.read64 (s.sp + 48) = BitVec.ofNat 64 wire.length ∧
       (∀ i (h : i < wire.length), ret.mem.read8 (s.sp + 56 + BitVec.ofNat 64 i) = wire[i].toBitVec) ∧
-      (∀ i : BitVec 5, 19 ≤ i.toNat → i.toNat < 30 → ptr ret i = ptr s i)
+      (∀ i : BitVec 5, 18 ≤ i.toNat → i.toNat < 30 → ptr ret i = ptr s i)
 
 end Quic.TPInt.ARM64

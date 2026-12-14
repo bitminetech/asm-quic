@@ -23,7 +23,7 @@ private theorem stageDet {base : Val} {stage : Fin 3} {s t t' : Cpu} {n : Nat}
   cases copy.unique copy'
   exact ⟨loop.unique loop',lines.trans lines'.symm⟩
 
-private theorem widthFuel (s : Cpu) :
+theorem widthFuel (s : Cpu) :
     Quic.Vlen.X86_64.fuel s =
       let n := Quic.Vput.widthClass (s.mem.readSize .q s.regs.rdi)
       if n = 1 then 7 else if n = 2 then 10 else if n = 4 then 13 else 14 := by

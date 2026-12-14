@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_tp_int": (("quic_vlen", 1), ("quic_vput", 3)),
     "quic_set_loss_timer": (("quic_space", 2), ("quic_pto_period", 2)),
     "quic_state_size": ("quic_layout", 1),
     "quic_stream_drop_rx": ("quic_heap_free", 1),
@@ -82,18 +83,45 @@ def loss_registration(prefix, isa, profile):
     return image, sites, reg
 
 
-def loss_placement(args, target, path, model, registration):
-    sites, entry, calls, inner, space, period, lookup, pto, body = registration
+def tp_registration(prefix, isa, profile):
+    root = "Quic.TPInt"
+    suffix = prefix.rsplit(".", 1)[1]
+    image = f"{prefix}.RegisteredTarget.body" if isa != "x86_64" else f"{prefix}.bytes"
+    if isa == "arm64":
+        sites = f"((List.range {prefix}.words.length).map (· * 4))"
+    else:
+        sites = f"({prefix}.sites.map {prefix}.Site.offset)"
+    def child(leaf):
+        ns = f"Quic.{leaf}.{suffix}"
+        if isa == "riscv64":
+            return f"({ns}.imageBytes.map UInt8.ofBitVec)"
+        return ns + (".bytes" if isa == "x86_64" else ".imageBytes")
+    reg = (f"let p := {root}.Linked.Profile.{profile}; let l := {root}.Linked.sites p; "
+           f"(l.entry.toNat, (l.incoming.zip ({root}.Registered.setups p)).map (fun (e,s) => "
+           f"(e.site.toNat, s.map UInt8.toNat, e.bytes.map UInt8.toNat, e.resumeBytes.map UInt8.toNat)), "
+           f"l.nested.map (fun e => (e.site.toNat, e.dest.toNat, e.bytes.map UInt8.toNat, "
+           f"e.resumeBytes.map UInt8.toNat)), l.widthEntry.toNat, l.writerEntry.toNat, "
+           f"{child('Vlen')}.map UInt8.toNat, {child('Vput')}.map UInt8.toNat, {image}.map UInt8.toNat)")
+    return image, sites, reg
+
+
+PAIRED = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8)}
+
+
+def paired_placement(args, target, path, model, registration, parent):
+    sites, entry, calls, inner, left, right, first, second, body = registration
+    symbol, count = PAIRED[parent]
+    children_spec = CALLEES[symbol]
     image = model.read_bytes()
-    require(bytes(body) == image, "timer execution bytes differ")
-    require(len(calls) == 8 and len(inner) == 4 and space != period, "wrong timer call counts")
+    require(bytes(body) == image, f"{symbol} execution bytes differ")
+    require(len(calls) == count and len(inner) == 4 and left != right, f"wrong {symbol} call counts")
     incoming = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
     outgoing = {pc: dest for pc, dest, _, _ in inner}
-    require(len(outgoing) == 4, "duplicate timer call")
-    result = measure(args.objdump, path, target, image, digest(model), "SetLossTimer", sites, incoming,
+    require(len(outgoing) == 4, f"duplicate {symbol} call")
+    result = measure(args.objdump, path, target, image, digest(model), parent, sites, incoming,
                      setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing)
     children = {}
-    for name, dest, data in (("quic_space", space, lookup), ("quic_pto_period", period, pto)):
+    for (name, expected), dest, data in zip(children_spec, (left, right), (first, second), strict=True):
         edges = []
         for pc, address, raw, after in inner:
             if address != dest:
@@ -104,27 +132,28 @@ def loss_placement(args, target, path, model, registration):
                     f"incorrect nested edge or continuation for {name}")
             edges.append(dict(site=hex(pc), bytes=bytes(raw).hex(), continuation=hex(entry+resume),
                               continuation_bytes=bytes(after).hex()))
-        require(len(edges) == 2, f"wrong number of timer calls to {name}")
+        require(len(edges) == expected, f"wrong number of {symbol} calls to {name}")
         children[name] = dict(entry=hex(dest), image_sha256=hashlib.sha256(bytes(data)).hexdigest(),
                               calls=edges)
     result["children"] = children
     return result
 
 
-def check_loss_callees(entry, records):
+def check_paired_callees(entry, records):
+    spec = dict(CALLEES[entry["function"]])
     children = entry["placement"]["children"]
-    require(set(children) == {"quic_space", "quic_pto_period"}, "missing timer child")
+    require(set(children) == set(spec), "incorrect callee roster")
     for name, child in children.items():
         found = [r for r in records if r["function"] == name and r["os"] == entry["os"]]
         require(len(found) == 1 and found[0]["proof"] == "equal", f"missing unique {name} proof")
         callee, = found
         for key in ("os", "isa", "boundary", "source_commit", "artifact_sha256"):
-            require(entry[key] == callee[key], f"timer child differs at {key}")
+            require(entry[key] == callee[key], f"callee differs at {key}")
         address = callee["linked_entry"]
         if name == "quic_space":
             address = hex(address)
         require(child["entry"] == address and child["image_sha256"] == callee["image_sha256"],
-                f"timer child implementation differs for {name}")
+                f"callee implementation differs for {name}")
         incoming = []
         for edge in callee["placement"]["calls"]:
             if edge["caller"] != entry["function"]:
@@ -136,10 +165,12 @@ def check_loss_callees(entry, records):
                                      continuation_bytes=edge["continuation"]))
             else:
                 incoming.append({key: edge[key] for key in ("site", "bytes", "continuation", "continuation_bytes")})
-        require(len(incoming) == 2 and child["calls"] == incoming, f"unmatched timer edges to {name}")
+        require(len(incoming) == spec[name] and child["calls"] == incoming, f"unmatched call edges to {name}")
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "TPInt":
+        return tp_registration(prefix, isa, profile)
     if name == "SetLossTimer":
         return loss_registration(prefix, isa, profile)
     if name == "StateSize":
@@ -199,9 +230,9 @@ def check(args, manifest, model, name, registrations):
     placements = {}
     image = model.read_bytes()
     for target, info in manifest["artifacts"].items():
-        if name == "SetLossTimer":
-            placements[target] = loss_placement(args, target, args.artifact_root / info["path"], model,
-                                                registrations[target])
+        if name in PAIRED:
+            placements[target] = paired_placement(args, target, args.artifact_root / info["path"], model,
+                                                  registrations[target], name)
             continue
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
         if name == "StateSize":
@@ -242,8 +273,8 @@ def check(args, manifest, model, name, registrations):
 
 
 def check_callee(entry, records):
-    if entry["function"] == "quic_set_loss_timer":
-        return check_loss_callees(entry, records)
+    if entry["function"] in {symbol for symbol, _ in PAIRED.values()}:
+        return check_paired_callees(entry, records)
     symbol, count = CALLEES[entry["function"]]
     candidates = [r for r in records if r["function"] == symbol and r["os"] == entry["os"]]
     require(len(candidates) == 1 and candidates[0]["proof"] == "equal", f"missing unique {symbol} proof")

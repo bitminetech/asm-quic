@@ -11,10 +11,10 @@ def callOffset (stage : Fin 4) : Nat :=
   ([44,66,140,214] : List Nat)[stage.val]
 
 def callDelta (stage : Fin 4) : BitVec 21 :=
-  ([-15980,-15954,-16028,-16102] : List (BitVec 21))[stage.val]
+  ([-18652,-18626,-18700,-18774] : List (BitVec 21))[stage.val]
 
 def callTarget (base : Address) (stage : Fin 4) : Address :=
-  if stage = 0 then base-0x3e40 else base-0x3e10
+  if stage = 0 then base-0x48b0 else base-0x4880
 
 def callPC (base : Address) (stage : Fin 4) : Address := linkedAddress base (callOffset stage)
 

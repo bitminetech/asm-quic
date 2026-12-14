@@ -114,6 +114,11 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "TPInt": {
+        "riscv64": "16669b60dc32f6951aa1081b3c1ac4d4f577b69d3bb4b0914582f7d4bdd43466",
+        "arm64": "9e6e8314abfe321b754aeaa7b5083005455181eba9ee7efc18bc85a2bb4ccd5e",
+        "x86_64": "87c7974102497d82fcd3f5081a412e944d519e1647fde76efe5a4b8bd8defcba"
+    },
     "SetLossTimer": {
         "x86_64": "c69abdbf7994889d4f4d3c477f46a6f63123d9e3f33abe074770ba7b9c605e6a",
         "riscv64": "e204b07229fdcdd819da3af945129d2a3384cb79a509a9c9c9ed89ea7b951f33",
@@ -573,6 +578,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "TPInt":
+        return f"Quic{name}{suffix}Baseline"
     if name == "SetLossTimer":
         return f"QuicSetLossTimerRFC{suffix}Baseline"
     if name == "StateSize":
@@ -665,7 +672,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -763,6 +770,8 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "TPInt":
+        inputs.extend(["tests/runner/tp_int_linux.c", "tests/generator/tp_int.py", "tests/runner/tp-int-linux.sh"])
     if name == "SetLossTimer":
         inputs.append("tests/runner/set_loss_timer_linux.c")
     if name == "StateSize":

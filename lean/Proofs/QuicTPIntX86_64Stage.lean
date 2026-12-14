@@ -88,7 +88,7 @@ private theorem writerTraceDet (base : Val) {s a b : Cpu} (pcs : List Val)
       subst j
       exact ih next
 
-private theorem stage_runs :
+theorem stage_runs :
   ∀ base stage s (e : WriterCallEntry base stage s),
     let wire := Quic.Vput.encode (UInt64.ofBitVec s.regs.rsi) e.valueBound
     ∀ prior : Nat, prior+wire.length ≤ 24 →

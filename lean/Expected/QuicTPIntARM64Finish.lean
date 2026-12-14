@@ -23,6 +23,7 @@ def FinishExpected : Prop :=
   ∀ base s wire, FinishEntry base s wire →
     ∃ (t : State) (trace : List Observation), Fetched base s trace t ∧
       t.pc = s.mem.read64 (s.sp + 88) ∧ t.status = .Running ∧ t.sp = s.sp + 176 ∧
+      ptr t 18 = ptr s 18 ∧
       (∀ i : BitVec 5, 19 ≤ i.toNat → i.toNat ≤ 30 →
         ptr t i = s.mem.read64 (s.sp + BitVec.ofNat 64 (restoreOffset i.toNat))) ∧
       if (ptr s 21).toNat < wire.length then

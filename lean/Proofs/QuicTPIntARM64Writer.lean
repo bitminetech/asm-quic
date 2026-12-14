@@ -51,7 +51,7 @@ private theorem addr_next (base : Word) (i : Nat) : addr base i + 4#64 = addr ba
 private theorem writerDest (base : Word) (stage : Fin 3) :
     addr base (writerSetup stage + 7) + writerDisp stage = writerBase base := by
   let off := BitVec.ofNat 64 (4 * (writerSetup stage + 7))
-  change (base + off) + ((0#64 - 0x4720) - (0#64 + off)) = base - 0x4720
+  change (base + off) + ((0#64 - 0x5320) - (0#64 + off)) = base - 0x5320
   rw [BitVec.zero_add, BitVec.zero_sub]
   bv_omega
 

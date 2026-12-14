@@ -1,3 +1,5 @@
+import Proofs.QuicTPIntX86_64WriterTrace
+import Proofs.QuicTPIntX86_64CopyTrace
 import Expected.QuicTPIntX86_64Finish
 import Proofs.QuicTPIntX86_64Capacity
 import Proofs.QuicTPIntX86_64Copy
@@ -24,6 +26,8 @@ theorem finish_equal : FinishExpected := by
     unfold address
     bv_omega
   obtain ⟨q,gate,qPC,qLive,qMem,qFlag,qRegs⟩ := capacity_equal base s pc live image canon
+  obtain ⟨g,gate',seenGate⟩ := capacity_trace_equal base s pc live image canon
+  cases gate.unique gate'
   have qAddr := congrArg Regs.r15 qRegs
   have qOut : q.regs.r15 = out := qAddr
   have qSource : q.regs.rsi = stage :=
@@ -38,7 +42,7 @@ theorem finish_equal : FinishExpected := by
   by_cases short : s.regs.r14.toNat < wire.length
   · have isShort : s.regs.r14.toNat < n := short
     rw [if_pos isShort] at qPC
-    have run : FinishRun base s q wire.length := ⟨q,gate,by simp [short]⟩
+    have run : FinishRun base s q wire.length := ⟨⟨q,seenGate,by simp [short]⟩,q,gate,by simp [short]⟩
     refine ⟨q,run,qPC,qLive,qDf,qImage,qSP,?_⟩
     rw [if_pos short]
     exact ⟨congrArg Regs.rax qRegs,qMem⟩
@@ -85,7 +89,18 @@ theorem finish_equal : FinishExpected := by
       apply congrArg UInt8.ofBitVec
       exact frame _ (dstCode i (List.mem_range.mp hi))
     obtain ⟨t, suffix,tPC,tLive,tDf,tMem,tRegs⟩ := publication_finish_equal base b bPC bLive copyImage
-    have run : FinishRun base s t wire.length := ⟨q,gate,by
+    have head := publication_trace_equal.1 base q qPC qLive qImage cover
+    change AddressFetched base q (publicationEvents base q.regs.r15) a at head
+    rw [qOut] at head
+    have loop := copy_trace_equal base 296 n a (by decide) rfl qLive qDf writeImage bound aCount dstCode b copied
+    rw [aDest,aSrc] at loop
+    obtain ⟨u,post,seenPost⟩ := publication_trace_equal.2 base b bPC bLive copyImage
+    cases suffix.unique post
+    have seen : FinishObserved base s t wire.length := by
+      refine ⟨q,seenGate,?_⟩
+      rw [if_neg short]
+      exact ⟨a,b,head,loop,seenPost⟩
+    have run : FinishRun base s t wire.length := ⟨seen,q,gate,by
       rw [if_neg short]
       exact ⟨a,b,beginCopy,copied,suffix⟩⟩
     have bsp := congrArg Regs.rsp bRegs

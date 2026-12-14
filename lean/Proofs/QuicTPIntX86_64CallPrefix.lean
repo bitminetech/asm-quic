@@ -56,7 +56,7 @@ theorem call_prefix_equal : CallPrefixExpected := by
   intro base s e
   obtain ⟨a,t,pre,leaf,loaded,result,pc,live,sp,_,value,id,cap,out,mem⟩ :=
     through_width_equal base s e.width
-  obtain ⟨u,pre',_,_,_,_,_,_,_,_,_,flags⟩ := prefix_equal base s e.width.wrapper
+  obtain ⟨u,pre',_,_,initialMem,initialSP,input,output,_,_,_,flags⟩ := prefix_equal base s e.width.wrapper
   have aDF : a.flags.df = false := by
     rw [fetchedUnique base _ pre pre']
     exact flags.2.trans e.callerDirection
@@ -69,7 +69,19 @@ theorem call_prefix_equal : CallPrefixExpected := by
   have outside (p : Val) (h : ∀ j < 160, p ≠ address (stackBase s) j) : t.mem.read p = s.mem.read p := by
     rw [exactMem]
     exact widthReturnFrame base s e.width.valueBound p h
-  refine ⟨t,⟨a,_,pre,leaf,run⟩,pc,live,tDF,sp,exactMem,id,value,cap,out,?_,?_,?_,outside⟩
+  obtain ⟨aa,preA,events⟩ := prefix_trace_equal base s e.width.wrapper
+  cases fetchedUnique base _ pre preA
+  cases fetchedUnique base _ pre pre'
+  have back : a.mem.readSize .q a.regs.rsp = address base 39 := by
+    rw [initialMem,initialSP,read_write_word]
+  have arg : a.mem.readSize .q a.regs.rdi = s.mem.readSize .q s.regs.rsi := by
+    rw [input,initialMem]
+    apply Mem.readN_congr
+    intro j hj
+    change j < 8 at hj
+    exact (writeOutside _ _ _ _ 8 (fun k hk => e.width.wrapper.valueStack j hj k (by omega))).trans
+      (foldOutside _ _ _ (fun k hk => savesInside s k hk s.regs.rsi 8 e.width.wrapper.valueStack j hj))
+  refine ⟨t,⟨⟨a,events,leaf,loaded,input,output,initialSP,back,arg,run⟩,a,_,pre,leaf,run⟩,pc,live,tDF,sp,exactMem,id,value,cap,out,?_,?_,?_,outside⟩
   · rw [← e.width.wrapper.image]
     unfold memoryImage
     apply List.map_congr_left
