@@ -121,6 +121,21 @@ def images(repo, funcs, sections):
     return files
 
 
+def development_note():
+    """Summarize historical replays separately from CI proof cells."""
+    path = "docs/formal/progress.md"
+    with open(path, encoding="utf-8") as source:
+        rows = re.findall(r"^\| \[`(quic_\w+)`\]\([^)]+\) \| ([^|]+?) \| ([^|]+?) \|", source.read(), re.M)
+    if not rows or len(rows) != len({name for name, _, _ in rows}):
+        sys.exit(f"{path}: empty or duplicate development records")
+    complete = [status for _, profiles, status in rows if profiles == "7/7"]
+    conditional = complete.count("Conditional on asm-crypto")
+    alignment = complete.count("Alignment recheck pending")
+    return (f'<p><a href="{path}"><strong>Development replays · {len(complete)} of {len(rows)} functions'
+            f'</strong></a> across all seven profiles. Of these, {conditional} depend on asm-crypto and '
+            f'{alignment} need alignment rechecks. CI counts only checks for the current build.</p>')
+
+
 def block(repo, funcs, sections):
     proved = sum(1 for f in funcs if f[2])
     rows = []
@@ -136,6 +151,7 @@ def block(repo, funcs, sections):
     return (f"{MARK_START}\n<table><tr><td>\n\n"
             + picture("header", f"{repo} formal verification: {proved} of {len(funcs)} functions proved")
             + "\n\n" + "<br>\n".join(rows) + "\n\n" + picture("legend", "Legend")
+            + "\n\n" + development_note()
             + f"\n\n</td></tr></table>\n{MARK_END}")
 
 

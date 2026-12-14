@@ -924,15 +924,55 @@ Each range contains two little-endian u64 words for the inclusive smallest
 and largest packet numbers. The request and range array are separate
 borrowed regions and disjoint from writable state and the callee frame.
 
+### Caller must
+
+- Provide the aligned request with a live connection offset and a valid space,
+  plus independently accessible aligned ranges covering the accepted frame in
+  descending order. Validate the ranges against sent packet numbers and decode
+  the delay in microseconds.
+- Own the writable connection, ring, history and callee state for the call.
+  Supply the chronological packet history independently of the sent ring,
+  including ACK-only packets and retired records. History may represent
+  an ACK-only packet without an active ring record. Matching history and
+  ring entries use the same packet number, space, and send time.
+- Publish `QPH_NONELICITING` only for a finalized non-eliciting packet.
+  Preserve rows required for RTT sampling at or after the oldest live
+  ACK-eliciting send time, including ties and the period before first RTT.
+- Supply a finite receive clock and send times no later than that clock. Set
+  `CF_CWND_UNDERUSED` from the sender's congestion-window assessment before
+  processing the ACK. Action capacity, amplification limits, ring exhaustion
+  and pacing do not provide this evidence.
+
 ### Function does
 
-- Retires the records the ranges cover as acknowledged.
-- Takes an RTT sample when the largest is newly acknowledged and an
-  ACK-eliciting packet is among the newly acknowledged live records. The
-  send time of a fresh, known non-eliciting largest packet may come from
-  retained history.
-- Detects loss before congestion-window growth, then updates the timer as needed.
-- Returns `QUIC_OK`.
+- Advance the largest acknowledged number and update the space-qualified
+  history for every accepted range, including late acknowledgements after
+  ring retirement. Detach newly acknowledged records and account for their
+  frame references and flight counters.
+- Count an unacknowledged, positively non-eliciting covered history row
+  as newly acknowledged. History contributes no frame retirement or flight
+  accounting. Read the send time of the frame's largest such packet before
+  setting `QPH_ACKED`. Eligibility also requires an ACK-eliciting packet
+  newly acknowledged in the live ring. Initial and Handshake ignore ACK
+  delay. A backwards or sentinel clock skips the sample.
+- Detect and account loss using the updated RTT and history before publishing
+  congestion-window growth. Pass the same pre-ACK underuse assessment to
+  every growth call and then retire the processed ring prefix.
+- Reset PTO backoff after new acknowledgements if the endpoint is a server,
+  the client has received a Handshake ACK, or the handshake is confirmed.
+  The first accepted Handshake ACK also retimes for an unconfirmed client
+  when the packet has left the ring, preserving the backoff in that case.
+  The Handshake largest-ACK word retains this evidence, including packet
+  number zero.
+- Return `QUIC_OK`.
+
+### Function never
+
+- Reads or writes beyond its borrowed ranges and recovery state, publishes
+  an action, invokes the OS, or retains the range pointer.
+- Mutates the sender's underuse assessment. The transport profile sends no
+  ECN markings and has no ECN validation or congestion accounting state.
+  The parser reads the wire counters of ACK_ECN for frame traversal.
 
 ### Limits
 
@@ -943,6 +983,29 @@ borrowed regions and disjoint from writable state and the callee frame.
 - Role is L0. The symbol is local to its object.
 - Uses the core ABI for the target ISA (ARCHITECTURE.md section 6).
 - Argument order is `state`, `request`, `ranges`.
+
+### Reference
+
+[Lean reference](../../lean/Reference/QuicOnAck.lean)
+
+The handler uses the `quic_space` and `quic_record_at` layout lookups,
+`quic_record_gone` for retirement and frame accounting, `quic_rtt_sample`
+for the estimator, `quic_detect_loss` for threshold and persistent loss,
+`quic_cc_acked` for window growth, `quic_ring_tidy` for prefix retirement,
+and `quic_set_loss_timer` for scheduling. Frame accounting may change
+connection and stream bookkeeping and must preserve the sent-ring indices
+and the pending batch bits until the growth pass consumes them. The range
+array, clock, and recovery metadata used for branches and addresses are
+public. Callers serialize recovery state and keep the live state and its
+owned extents exclusively borrowed through completion.
+
+The [verification receipt](../formal/quic-on-ack.md) describes the projection
+from retained history and the revised linked-image checks.
+
+The [ACK parser](packets.md#function-quic_frame_ack) supplies every range
+from the validated frame and saturates unrepresentable ACK delays at
+`UINT64_MAX`. The entry contract also depends on send-side history,
+ring and underuse production.
 
 ## Function `quic_rtt_sample`
 
@@ -1518,6 +1581,14 @@ quic_crypto_unacked(state, request, result) -> status
 | ARM64 | ✅ | ✅ | ✅ |  |
 | RISC-V | ✅ |  |  |  |
 
+### `quic_history_reserve`
+
+| ISA | Linux | Windows | macOS | `equal` |
+|---|---|---|---|---|
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
+
 ### `quic_record_sent`
 
 | ISA | Linux | Windows | macOS | `equal` |
@@ -1576,81 +1647,6 @@ quic_crypto_unacked(state, request, result) -> status
 
 ### `quic_on_ack`
 
-`quic_on_ack(state, request, ranges) -> QUIC_OK` processes one accepted ACK
-in a single packet number space. It resolves the live connection from the
-state-relative offset in the request and borrows a separate read-only array
-of inclusive packet-number pairs. A zero count is a successful no-op.
-
-Caller must
-
-- Provide the aligned request with a live connection offset and a valid space,
-  plus independently accessible aligned ranges covering the accepted frame in
-  descending order. Validate the ranges against sent packet numbers and decode
-  the delay in microseconds.
-- Own the writable connection, ring, history and callee state for the call.
-  Supply the chronological packet history independently of the sent ring,
-  including ACK-only packets and retired records. History may represent
-  an ACK-only packet without an active ring record. Matching history and
-  ring entries use the same packet number, space, and send time.
-- Publish `QPH_NONELICITING` only for a finalized non-eliciting packet.
-  Preserve rows required for RTT sampling at or after the oldest live
-  ACK-eliciting send time, including ties and the period before first RTT.
-- Supply a finite receive clock and send times no later than that clock. Set
-  `CF_CWND_UNDERUSED` from the sender's congestion-window assessment before
-  processing the ACK. Action capacity, amplification limits, ring exhaustion
-  and pacing do not provide this evidence.
-
-Function does
-
-- Advance the largest acknowledged number and update the space-qualified
-  history for every accepted range, including late acknowledgements after
-  ring retirement. Detach newly acknowledged records and account for their
-  frame references and flight counters.
-- Count an unacknowledged, positively non-eliciting covered history row
-  as newly acknowledged. History contributes no frame retirement or flight
-  accounting. Read the send time of the frame's largest such packet before
-  setting `QPH_ACKED`. Eligibility also requires an ACK-eliciting packet
-  newly acknowledged in the live ring. Initial and Handshake ignore ACK
-  delay. A backwards or sentinel clock skips the sample.
-- Detect and account loss using the updated RTT and history before publishing
-  congestion-window growth. Pass the same pre-ACK underuse assessment to
-  every growth call and then retire the processed ring prefix.
-- Reset PTO backoff after new acknowledgements if the endpoint is a server,
-  the client has received a Handshake ACK, or the handshake is confirmed.
-  The first accepted Handshake ACK also retimes for an unconfirmed client
-  when the packet has left the ring, preserving the backoff in that case.
-  The Handshake largest-ACK word retains this evidence, including packet
-  number zero.
-
-Function never
-
-- Reads or writes beyond its borrowed ranges and recovery state, publishes
-  an action, invokes the OS, or retains the range pointer.
-- Mutates the sender's underuse assessment. The transport profile sends no
-  ECN markings and has no ECN validation or congestion accounting state.
-  The parser reads the wire counters of ACK_ECN for frame traversal.
-
-[Lean reference](../../lean/Reference/QuicOnAck.lean)
-
-The handler uses the `quic_space` and `quic_record_at` layout lookups,
-`quic_record_gone` for retirement and frame accounting, `quic_rtt_sample`
-for the estimator, `quic_detect_loss` for threshold and persistent loss,
-`quic_cc_acked` for window growth, `quic_ring_tidy` for prefix retirement,
-and `quic_set_loss_timer` for scheduling. Frame accounting may change
-connection and stream bookkeeping and must preserve the sent-ring indices
-and the pending batch bits until the growth pass consumes them. The range
-array, clock, and recovery metadata used for branches and addresses are
-public. Callers serialize recovery state and keep the live state and its
-owned extents exclusively borrowed through completion.
-
-The [verification receipt](../formal/quic-on-ack.md) describes the projection
-from retained history and the revised linked-image checks.
-
-The [ACK parser](packets.md#function-quic_frame_ack) supplies every range
-from the validated frame and saturates unrepresentable ACK delays at
-`UINT64_MAX`. The entry contract also depends on send-side history,
-ring and underuse production.
-
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
 | x86-64 | ✅ | ✅ | ✅ |  |
@@ -1688,6 +1684,14 @@ ring and underuse production.
 | x86-64 | ✅ | ✅ | ✅ |  |
 | ARM64 | ✅ | ✅ | ✅ |  |
 | RISC-V | ✅ |  |  |  |
+
+### `quic_persistent_congestion`
+
+| ISA | Linux | Windows | macOS | `equal` |
+|---|---|---|---|---|
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_set_loss_timer`
 
