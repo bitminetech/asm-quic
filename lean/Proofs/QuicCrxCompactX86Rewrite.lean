@@ -17,21 +17,6 @@ theorem frameRegs {s t : State} (h : frame s t) :
   · have q := congrArg (fun c : Cpu => c.regs.rsi) h.1
     exact q
 
-def shiftedView (space taken : Word) (n : Nat) (m : Bytes) : Bytes :=
-  shiftRest space taken n 0 (shiftPair m (slotAt space 0) taken true)
-
-def shouldRetire (space : Word) (m : Bytes) : Prop :=
-  word m (offset (slotAt space 0) 8) = 0#64
-
-instance (space : Word) (m : Bytes) : Decidable (shouldRetire space m) :=
-  inferInstanceAs (Decidable (word m (offset (slotAt space 0) 8) = 0#64))
-
-def rewriteView (space taken : Word) (n : Nat) (m : Bytes) : Bytes :=
-  let adjusted := shiftedView space taken n m
-  if shouldRetire space adjusted then
-    slideRest space n 0 (encodeWord adjusted (offset space countOffset) (BitVec.ofNat 64 n))
-  else adjusted
-
 def rewriteTrace (base space taken : Word) (n : Nat) (m : Bytes) : List Observation :=
   shiftHeadTrace base (slotAt space 0) ++ shiftRestTrace base space n 0 ++
     retireTestTrace base space ++

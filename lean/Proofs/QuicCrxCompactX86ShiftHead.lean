@@ -1,3 +1,4 @@
+import Proofs.QuicCrxCompactTable
 import Proofs.QuicCrxCompactX86CopyPhase
 
 namespace Quic.CrxCompact.X86_64
@@ -30,36 +31,6 @@ theorem leaRanges {os : OS} {l : Load os.profile} {s u : State}
 
 def shiftHeadTrace (base p : Word) : List Observation :=
   [idle base 223 7, idle base 230 3, writeAt base 233 7 p 8, readWriteAt base 240 4 (offset p 8) 8]
-
-def shiftPair (m : Bytes) (p taken : Word) (first : Bool) : Bytes :=
-  encodeWord (encodeWord m p (if first then 0 else word m p - taken))
-    (offset p 8) (word m (offset p 8) - taken)
-
-theorem adjacentWords (p : Word) (i j : Nat) (hi : i < 8) (hj : j < 8) :
-    offset (offset p 8) i ≠ offset p j := by
-  rw [offsetAdd]
-  intro eq
-  have bits : BitVec.ofNat 64 (8+i) = BitVec.ofNat 64 j := by
-    unfold offset at eq
-    bv_omega
-  have nat := congrArg BitVec.toNat bits
-  rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega), BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)] at nat
-  omega
-
-theorem readWordAfterOther (m : Bytes) (p q v : Word)
-    (apart : ∀ i j, i < 8 → j < 8 → offset q i ≠ offset p j) :
-    word (encodeWord m p v) q = word m q := by
-  unfold word
-  rw [show List.range 8 = [0,1,2,3,4,5,6,7] from rfl]
-  simp only [List.foldl_cons, List.foldl_nil,
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 0 j (by decide) hj),
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 1 j (by decide) hj),
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 2 j (by decide) hj),
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 3 j (by decide) hj),
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 4 j (by decide) hj),
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 5 j (by decide) hj),
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 6 j (by decide) hj),
-    encodeWordUnchanged _ _ _ _ (fun j hj => apart 7 j (by decide) hj)]
 
 theorem shiftHead {os : OS} {l : Load os.profile} {s u : State}
     (entry : Entered (machine os) l s) (live : u.cpu.ms = none)

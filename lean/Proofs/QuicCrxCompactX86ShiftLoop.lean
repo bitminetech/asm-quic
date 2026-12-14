@@ -67,10 +67,6 @@ theorem shiftNext {os : OS} {l : Load os.profile} {s u : State}
     readWordAfterOther _ _ _ _ (adjacentWords p)]
   rfl
 
-def shiftRest (space taken : Word) : Nat → Nat → Bytes → Bytes
-  | 0, _, mem => mem
-  | n+1, i, mem => shiftRest space taken n (i+1) (shiftPair mem (slotAt space (i+1)) taken false)
-
 def shiftRestTrace (base space : Word) : Nat → Nat → List Observation
   | 0, _ => shiftDecTrace base
   | n+1, i => shiftDecTrace base ++ shiftNextTrace base (slotAt space (i+1)) ++ shiftRestTrace base space n (i+1)

@@ -9,9 +9,6 @@ set_option maxRecDepth 8192
 set_option maxHeartbeats 2400000
 set_option linter.unusedSimpArgs false
 
-def slidePair (m : Bytes) (p q : Word) : Bytes :=
-  encodeWord (encodeWord m p (word m q)) (offset p 8) (word m (offset q 8))
-
 def slideTestTrace (base : Word) : List Observation := [idle base 289 3, idle base 292 2]
 
 def slideStepTrace (base p q : Word) : List Observation :=
@@ -85,10 +82,6 @@ theorem slideStep {os : OS} {l : Load os.profile} {s u : State}
     rw [fmem, emem, dmem, cmem]
     simp [Source.read, Regs.get, Regs.set, cregs, bregs, aregs, amem, bmem', slidePair]
     rfl
-
-def slideRest (space : Word) : Nat → Nat → Bytes → Bytes
-  | 0, _, mem => mem
-  | n+1, i, mem => slideRest space n (i+1) (slidePair mem (slotAt space i) (slotAt space (i+1)))
 
 def slideRestTrace (base space : Word) : Nat → Nat → List Observation
   | 0, _ => slideTestTrace base

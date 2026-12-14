@@ -47,7 +47,7 @@ cp -a "$rv/LeanRV64D" "$rv/Sail" "$rv/Sail.olean" oleans/
 build() {
     local module=$1
     mkdir -p "oleans/${module%/*}"
-    timeout 180 lean -M 6000 -o "oleans/$module.olean" "lean/$module.lean"
+    timeout 480 lean -M 6000 -o "oleans/$module.olean" "lean/$module.lean"
 }
 
 for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicCrxCompact \
@@ -58,20 +58,43 @@ for module in Proofs/Baseline Expected/QuicPut24Contract Reference/QuicCrxCompac
 done
 find oleans -name '*.olean' | LC_ALL=C sort | xargs sha256sum > expected-oleans.sha256
 
-for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxCompactGeometry \
-    QuicCrxCompactARM64Fetch QuicCrxCompactARM64Memory QuicCrxCompactARM64Count \
-    QuicCrxCompactARM64Copy QuicCrxCompactARM64Publish QuicCrxCompactARM64Return \
+build_proofs() {
+    local name module source
+    for name in "$@"; do
+        module=Proofs/$name
+        source=lean/$module.lean
+        test ! -e "$source"
+        cp "$repo/$source" "$source"
+        build "$module"
+    done
+}
+
+# Each lane imports only the sealed roots, shared lemmas and its own ISA.
+build_proofs RISCV64LinuxRAM RISCV64StableRAM \
+    RISCV64WordRAM QuicCrxCompactReference \
+    QuicCrxCompactGeometry QuicCrxCompactSlotView \
+    QuicCrxCompactMemoryAlgebra QuicCrxCompactPositive \
+    QuicCrxCompactTable
+pids=()
+build_proofs QuicCrxCompactARM64Fetch QuicCrxCompactARM64Memory \
+    QuicCrxCompactARM64Count QuicCrxCompactARM64Copy \
+    QuicCrxCompactARM64Publish QuicCrxCompactARM64Return \
     QuicCrxCompactARM64Ranges QuicCrxCompactARM64Retire \
-    QuicCrxCompactARM64ValidateTail QuicCrxCompactARM64ValidateHead QuicCrxCompactARM64Empty \
-    QuicCrxCompactSlotView QuicCrxCompactARM64Frame QuicCrxCompactARM64Scan \
-    QuicCrxCompactARM64ScanLoop QuicCrxCompactARM64ScanReference QuicCrxCompactARM64Guard \
-    QuicCrxCompactARM64Validation QuicCrxCompactARM64ShiftLoop QuicCrxCompactARM64SlideLoop \
-    QuicCrxCompactARM64SlotMemory QuicCrxCompactARM64ShiftRanges QuicCrxCompactARM64RetireRanges \
-    QuicCrxCompactARM64CopyPhase QuicCrxCompactARM64CompactPhase QuicCrxCompactARM64Run \
-    QuicCrxCompactARM64Expected QuicCrxCompactARM64Metadata QuicCrxCompactARM64Output \
-    QuicCrxCompactARM64Trace QuicCrxCompactARM64Bounds QuicCrxCompactARM64Public \
-    QuicCrxCompactARM64Observation QuicCrxCompactARM64Equal \
-    QuicCrxCompactX86Fetch QuicCrxCompactX86Count \
+    QuicCrxCompactARM64ValidateTail QuicCrxCompactARM64ValidateHead \
+    QuicCrxCompactARM64Empty QuicCrxCompactARM64Frame \
+    QuicCrxCompactARM64Scan QuicCrxCompactARM64ScanLoop \
+    QuicCrxCompactARM64ScanReference QuicCrxCompactARM64Guard \
+    QuicCrxCompactARM64Validation QuicCrxCompactARM64ShiftLoop \
+    QuicCrxCompactARM64SlideLoop QuicCrxCompactARM64SlotMemory \
+    QuicCrxCompactARM64ShiftRanges QuicCrxCompactARM64RetireRanges \
+    QuicCrxCompactARM64CopyPhase QuicCrxCompactARM64CompactPhase \
+    QuicCrxCompactARM64Run QuicCrxCompactARM64Expected \
+    QuicCrxCompactARM64Metadata QuicCrxCompactARM64Output \
+    QuicCrxCompactARM64Trace QuicCrxCompactARM64Bounds \
+    QuicCrxCompactARM64Public QuicCrxCompactARM64Observation \
+    QuicCrxCompactARM64Equal > arm64-build.log 2>&1 &
+pids+=($!)
+build_proofs QuicCrxCompactX86Fetch QuicCrxCompactX86Count \
     QuicCrxCompactX86Copy QuicCrxCompactX86Memory \
     QuicCrxCompactX86Scalar QuicCrxCompactX86Compare \
     QuicCrxCompactX86Test QuicCrxCompactX86FirstGuard \
@@ -88,28 +111,31 @@ for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxComp
     QuicCrxCompactX86RangeHead QuicCrxCompactX86Validation \
     QuicCrxCompactX86ValidationReference QuicCrxCompactX86Prepared \
     QuicCrxCompactX86CompactRun QuicCrxCompactX86Outside \
-    QuicCrxCompactMemoryAlgebra QuicCrxCompactX86MemBridge \
-    QuicCrxCompactX86Metadata QuicCrxCompactPositive \
-    QuicCrxCompactX86Footprint QuicCrxCompactX86Run \
-    QuicCrxCompactX86Output QuicCrxCompactX86Public \
-    QuicCrxCompactX86Observation QuicCrxCompactX86Trace \
-    QuicCrxCompactX86CountResult QuicCrxCompactX86Equal \
-    QuicCrxCompactRISCV64Fetch RISCV64WordRAM QuicCrxCompactRISCV64Steps \
-    QuicCrxCompactRISCV64Scalar QuicCrxCompactRISCV64Memory QuicCrxCompactRISCV64Cursor \
-    QuicCrxCompactRISCV64Header QuicCrxCompactRISCV64CountResult \
-    QuicCrxCompactRISCV64Start QuicCrxCompactRISCV64Bounds \
-    QuicCrxCompactRISCV64BoundsResult QuicCrxCompactRISCV64Empty \
-    QuicCrxCompactRISCV64First QuicCrxCompactRISCV64FirstGuard \
-    QuicCrxCompactRISCV64ReadSafety QuicCrxCompactRISCV64ScanReference \
-    QuicCrxCompactRISCV64ScanCounter QuicCrxCompactRISCV64ScanNext \
-    QuicCrxCompactRISCV64ScanLoop QuicCrxCompactRISCV64Validate \
-    QuicCrxCompactRISCV64Decision QuicCrxCompactRISCV64Rollback; do
-    module=Proofs/$name
-    source=lean/$module.lean
-    test ! -e "$source"
-    cp "$repo/$source" "$source"
-    build "$module"
-done
+    QuicCrxCompactX86MemBridge QuicCrxCompactX86Metadata QuicCrxCompactX86Footprint \
+    QuicCrxCompactX86Run QuicCrxCompactX86Output \
+    QuicCrxCompactX86Public QuicCrxCompactX86Observation \
+    QuicCrxCompactX86Trace QuicCrxCompactX86CountResult \
+    QuicCrxCompactX86Equal > x86-build.log 2>&1 &
+pids+=($!)
+build_proofs QuicCrxCompactRISCV64Fetch QuicCrxCompactRISCV64Steps \
+    QuicCrxCompactRISCV64Scalar QuicCrxCompactRISCV64Memory \
+    QuicCrxCompactRISCV64Cursor QuicCrxCompactRISCV64Header \
+    QuicCrxCompactRISCV64CountResult QuicCrxCompactRISCV64Start \
+    QuicCrxCompactRISCV64Bounds QuicCrxCompactRISCV64BoundsResult \
+    QuicCrxCompactRISCV64Empty QuicCrxCompactRISCV64First \
+    QuicCrxCompactRISCV64FirstGuard QuicCrxCompactRISCV64ReadSafety \
+    QuicCrxCompactRISCV64ScanReference QuicCrxCompactRISCV64ScanCounter \
+    QuicCrxCompactRISCV64ScanNext QuicCrxCompactRISCV64ScanLoop \
+    QuicCrxCompactRISCV64Validate QuicCrxCompactRISCV64Decision \
+    QuicCrxCompactRISCV64Rollback QuicCrxCompactRISCV64Store \
+    QuicCrxCompactRISCV64Byte QuicCrxCompactRISCV64CopyByte \
+    QuicCrxCompactRISCV64CopyLoop QuicCrxCompactRISCV64Publish \
+    QuicCrxCompactRISCV64CopySafe > rv64-build.log 2>&1 &
+pids+=($!)
+status=0
+for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+cat arm64-build.log x86-build.log rv64-build.log
+if ((status)); then exit "$status"; fi
 sha256sum -c expected-oleans.sha256 >/dev/null
 printf 'PASS sealed expected artifacts unchanged\n'
 
@@ -117,21 +143,29 @@ for isacase in ARM64:ARM64 X86:X86_64; do
     proof=${isacase%%:*}
     subject=${isacase#*:}
     for profile in linux macos windows; do
-        timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
+        timeout 480 lean -M 6000 --run "$repo/tests/runner/lean/CheckScoped.lean" \
             "Proofs.QuicCrxCompact${proof}Equal" "Expected.QuicCrxCompact${subject}" \
             "Quic.CrxCompact.${subject}.${profile}Equal" "Quic.CrxCompact.${subject}.${profile^}Expected"
     done
 done
 
-for name in ARM64Equal ARM64Empty X86Equal RISCV64CountResult RISCV64Rollback; do
-    timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
-    printf 'PASS fresh kernel replay %s\n' "$name"
+pids=()
+for name in ARM64Equal ARM64Empty X86Equal RISCV64CountResult RISCV64Rollback RISCV64CopySafe; do
+    (
+        timeout 600 leanchecker --fresh "Proofs.QuicCrxCompact$name"
+        printf 'PASS fresh kernel replay %s\n' "$name"
+    ) > "$name-check.log" 2>&1 &
+    pids+=($!)
 done
+status=0
+for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+cat *-check.log
+if ((status)); then exit "$status"; fi
 cat > Axioms.lean <<'LEAN'
 import Proofs.QuicCrxCompactARM64Equal
 import Proofs.QuicCrxCompactARM64Empty
 import Proofs.QuicCrxCompactX86Equal
-import Proofs.QuicCrxCompactRISCV64Rollback
+import Proofs.QuicCrxCompactRISCV64CopySafe
 
 #print axioms Quic.CrxCompact.ARM64.linuxEqual
 #print axioms Quic.CrxCompact.ARM64.macosEqual
@@ -165,6 +199,8 @@ import Proofs.QuicCrxCompactRISCV64Rollback
 #print axioms Quic.CrxCompact.RISCV64.scanAll
 #print axioms Quic.CrxCompact.RISCV64.validate
 #print axioms Quic.CrxCompact.RISCV64.unchangedAll
+#print axioms Quic.CrxCompact.RISCV64.transfer
+#print axioms Quic.CrxCompact.RISCV64.transferSafe
 LEAN
 timeout 90 lean -M 6000 Axioms.lean > axioms.txt
 cat axioms.txt
@@ -172,7 +208,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 32
+assert len(reports) == 34
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
@@ -200,4 +236,4 @@ def main : IO Unit := do
 LEAN
 timeout 90 lean -M 6000 --run Image.lean > sites.txt
 python3 "$repo/tests/verification/check_crx_compact_linked.py" "$evidence" "$PWD"
-timeout 180 lean -M 6000 --run "$repo/tests/runner/lean/CrxCompactVectors.lean"
+timeout 480 lean -M 6000 --run "$repo/tests/runner/lean/CrxCompactVectors.lean"
