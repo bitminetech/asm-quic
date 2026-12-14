@@ -62,7 +62,7 @@ class Evidence(unittest.TestCase):
 
     def test_nested_returns(self):
         for isa in PROFILES:
-            for symbol in ("quic_stream_handle", "quic_der_sig_put"):
+            for symbol in ("quic_stream_handle", "quic_der_sig_put", "quic_der_sig_get"):
                 def change(data):
                     row = next(r for r in data["records"] if r["function"] == symbol)
                     row["placement"]["nested"][-1]["continuation_bytes"] = "00"

@@ -38,6 +38,11 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "DerSigGet": {
+        "arm64": "f02b829141fba6e1e14cce4e7499f89f269052c63674b39c32a5eef8a20393ee",
+        "riscv64": "af408825161954896d874bcf24bc9fc9a647b0628e80c2f25a0dd0bec19d7fb5",
+        "x86_64": "831cc06c1431bbd0f614ee331f33c6a2b6a49c06fbb7a3078d1b6d46056e6d30"
+    },
     "Slot": {
         "arm64": "85b7c5a2adbfb3682f8f863af6587d84016e3f31b78c02df2146b15bf364584d",
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
@@ -478,8 +483,8 @@ def module_name(name, suffix):
         return "QuicRingTidy" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Registered"
     if name == "StreamHandle":
         return "QuicStreamHandle" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Call"
-    if name == "DerSigPut":
-        return f"QuicDerSigPut{suffix}"
+    if name in ("DerSigPut", "DerSigGet"):
+        return f"Quic{name}{suffix}"
     if name == "StreamRead":
         return "QuicStreamRead" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Equal"
     if name in ("CertMessage", "AppendIn"):
@@ -529,7 +534,7 @@ def expected_module_name(name, suffix):
         return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
-    if name in ("DerSigPut", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")

@@ -66,6 +66,7 @@ REGISTERED = {
     "PbKey": (certificates, "certificates", False),
     "Handle": (leaves, "node", False),
     "StreamHandle": (nested, "node", False),
+    "DerSigGet": (nested, "certificates", False),
     "DerSigPut": (nested, "certificates", False),
     "ConnHandle": (leaves, "node", False),
     "ConnAt": (slots, "node", False),
