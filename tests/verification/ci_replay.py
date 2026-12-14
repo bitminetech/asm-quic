@@ -164,6 +164,11 @@ IMAGES = {
         "riscv64": "3c126ce170d15390fcd6fa6c8777927fcbe41e027e8c888cd263c1c386a0afb5",
         "x86_64": "89d337750f4a6f5a329f29075ed096124ba5e11baee5382d3dcbe259913f684f"
     },
+    "StreamDropRx": {
+        "arm64": "e6fb21d86a6d1ad9144fe803cca6c45b2139aa07f5c1213f116b6013a71aa4e9",
+        "riscv64": "7ec86a860bc16dac779d641e6e4f5e3f3ce9d496c455d40decf013a6310e89ce",
+        "x86_64": "e404bffc3cf189954711ef2825b6d133f70b6f16f9f7ba55336970b5232b6622"
+    },
     "HeapAlloc": {
         "arm64": "05cc9637c266a9644e2988ab6e8eccb608cc73bcc75ff5078314fc4894be71a0",
         "riscv64": "05bff68a0fff8a2bc304df378f7812a9d2a64e6aaf5651acaf276ceb17645cb1",
@@ -580,7 +585,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name == "HeapAlloc" and suffix == "ARM64":
         return "QuicHeapAllocARM64Baseline"
-    if name in ("HeapFree", "HeapAlloc"):
+    if name in ("HeapFree", "HeapAlloc", "StreamDropRx"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"

@@ -1,4 +1,4 @@
-"""Check the linked callee and every return site for straight-line callers."""
+"""Check the linked callee and every return site for registered callers."""
 import hashlib
 
 import check_packet_leaves as packets
@@ -6,9 +6,26 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_stream_drop_rx": ("quic_heap_free", 1),
     "quic_stream_handle": ("quic_handle", 1),
     "quic_der_sig_put": ("quic_der_int_put", 2),
     "quic_der_sig_get": ("quic_der_int_get", 2),
+}
+
+# Setup bytes for quic_stream_drop and quic_on_reset_stream, in address order.
+DROP_RX_SETUP = {
+    "arm64": [
+        "9f4200f9891a40f93f0178f2c000005489021bcbe93300f9e0031baae1830191",
+        "0a2180d229010aaa29f97d92891a00f989021bcbe93300f9e0031baae1830191"
+    ],
+    "riscv64": [
+        "233009088332090393f2021063890200b302994196f866858c18",
+        "8332090393e2821093f2b2ff23385902b302994196f866858c18"
+    ],
+    "x86_64": [
+        "48c785800000000000000048f745300001000074184889e84c29f848894424204c89ff488d742420",
+        "480d080100004883e0fb488945304889e84c29f848894424204c89ff488d742420"
+    ]
 }
 
 # Eight instructions of setup, the direct call and the first continuation.
@@ -34,6 +51,18 @@ DER_PUT_WINDOWS = {
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "StreamDropRx":
+        root = "Quic.StreamDropRx.Registered"
+        table = f"({root}.linkMap .{profile})"
+        sites = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+        os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+        machine = prefix.rsplit(".", 1)[1]
+        return (f"({root}.fetchImage .{profile})", f"{root}.{sites}",
+                f"({table}.entry.toNat, {table}.incoming.map (fun e => "
+                "(e.site.toNat, e.call.map UInt8.toNat, e.next.map UInt8.toNat)), "
+                f"{table}.heapEntry.toNat, [({table}.release.site - {table}.entry).toNat], "
+                f"(Quic.HeapFree.{machine}.registered{os}).image.map UInt8.toNat, "
+                f"{table}.release.call.map UInt8.toNat, {table}.release.next.map UInt8.toNat)")
     if name == "StreamHandle":
         root = "Quic.StreamHandle.Linked"
         return (f"({root}.image .{profile})", f"{root}.offsets .{profile}",
@@ -68,7 +97,16 @@ def check(args, manifest, model, name, registrations):
     image = model.read_bytes()
     for target, info in manifest["artifacts"].items():
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
-        if name == "StreamHandle":
+        if name == "StreamDropRx":
+            reg = [(entry, pc, raw, ret) for pc, raw, ret in calls]
+            spans = DROP_RX_SETUP[target.split("-")[1]]
+            require(len(calls) == len(spans) and len(offsets) == 1, "wrong stream release roster")
+            opts = dict(setups={pc: bytes.fromhex(buf) for (pc, _, _), buf in zip(calls, spans)})
+            i = sites.index(offsets[0])
+            start, resume, end = sites[i:i+3]
+            require(extra == [list(image[start:resume]), list(image[resume:end])],
+                    "heap release edge differs from wrapper code")
+        elif name == "StreamHandle":
             reg = [(entry, entry + off, raw, ret) for off, _, raw, ret in calls]
             opts = dict(setups={entry + off: bytes(buf) for off, buf, _, _ in calls})
         else:

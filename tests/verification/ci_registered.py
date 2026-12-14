@@ -74,6 +74,7 @@ REGISTERED = {
     "DerWrap": (certificates, "certificates", False),
     "PbKey": (certificates, "certificates", False),
     "Handle": (leaves, "node", False),
+    "StreamDropRx": (nested, "streams", False),
     "StreamHandle": (nested, "node", False),
     "DerSigGet": (nested, "certificates", False),
     "DerSigPut": (nested, "certificates", False),

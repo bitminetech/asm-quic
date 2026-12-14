@@ -27,10 +27,10 @@ private theorem unlink_word (a b c d : BitVec 8) (w : BitVec 32)
     exact BitVec.extractLsb'_append_eq_left.symm
 
 theorem release_text {m : Memory} {base : Address} (image : HasImage base m) :
-    readsImage m.read8 (base + 56) [0x62, 0xd2, 0xff, 0x97, 0xf6, 0xff, 0xff, 0x17] := by
+    readsImage m.read8 (base + 56) [0x66, 0xd1, 0xff, 0x97, 0xf6, 0xff, 0xff, 0x17] := by
   have call := (image ⟨14, by decide⟩).2.2
   have ret := (image ⟨15, by decide⟩).2.2
-  change m.read32 (base + 56) = 0x97ffd262 at call
+  change m.read32 (base + 56) = 0x97ffd166 at call
   change m.read32 (base + 60) = 0x17fffff6 at ret
   have read (off : Address) (w : BitVec 32) (h : m.read32 (base + off) = w) :=
     unlink_word (m.read8 (base + off + 0#64)) (m.read8 (base + off + 1#64))
@@ -110,7 +110,7 @@ theorem nestedLink {os : OS} {a : Invocation os} {load : Load os.profile}
     exact entry.geometry.stackApart (p.code os.profile) (by simp [p]) v contained fit
   · change readsImage s.mem.read8 a.callee.actualCall (edge.call ++ edge.next)
     rw [eqCall]
-    have text : edge.call ++ edge.next = [0x62, 0xd2, 0xff, 0x97, 0xf6, 0xff, 0xff, 0x17] := by
+    have text : edge.call ++ edge.next = [0x66, 0xd1, 0xff, 0x97, 0xf6, 0xff, 0xff, 0x17] := by
       cases os <;> rfl
     rw [text]
     exact release_text image

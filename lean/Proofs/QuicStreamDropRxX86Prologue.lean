@@ -40,7 +40,7 @@ theorem canonical_code {os : OS} {l : Load os.profile} {a : Invocation os} (entr
     omega)))).2
 
 theorem canonical_release {os : OS} {l : Load os.profile} {a : Invocation os} (entry : Loaded l a) :
-    canonical ((buffers a).entry + 66 - 47090) = true := by
+    canonical ((buffers a).entry + 66 - 48274) = true := by
   have target := (actual_release entry).2.1
   have base : (buffers a).entry = l.actualEntry := by simp [buffers, entry.caller]
   rw [base, ← target]

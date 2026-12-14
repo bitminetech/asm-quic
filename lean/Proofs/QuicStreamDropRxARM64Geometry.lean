@@ -102,7 +102,7 @@ theorem stack_written {os : OS} {p : Buffers} (geo : Geometry os.profile p)
 theorem actual_release {os : OS} {load : Load os.profile} {a : Invocation os}
     (entry : Loaded load a) :
     a.callee.actualCall = load.actualEntry + 56 ∧
-    a.callee.actualEntry = load.actualEntry + 56 + 0xffffffffffff4988 ∧
+    a.callee.actualEntry = load.actualEntry + 56 + 0xffffffffffff4598 ∧
     returnPC a.callee = load.actualEntry + 60 := by
   obtain ⟨linked, _⟩ := entry.incoming
   obtain ⟨heap, site, slide⟩ := entry.link
