@@ -32,7 +32,7 @@ Standard: [asm-standard@0db3e07](https://github.com/bitminetech/asm-standard/blo
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/heatmap/legend-dark.svg"><img src="docs/heatmap/legend-light.svg" alt="Legend"></picture>
 
-<p><a href="docs/formal/progress.md"><strong>Development replays · 82 of 230 functions</strong></a> across all seven profiles. Of these, 2 depend on asm-crypto and 3 need alignment rechecks. CI counts only checks for the current build.</p>
+<p><a href="docs/formal/progress.md"><strong>Development replays · 83 of 230 functions</strong></a> across all seven profiles. Of these, 2 depend on asm-crypto and 2 need alignment rechecks. CI counts only checks for the current build.</p>
 
 </td></tr></table>
 <!-- End of the verification heatmap. -->

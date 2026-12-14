@@ -8,7 +8,7 @@ The [CI heatmap](../../README.md) counts proof cells from the generated tick tab
 
 - Each function counts once when all seven profiles have replayed. The profiles cover Linux, Windows and macOS on x86-64 and ARM64, plus Linux on RV64.
 - Two replays assume the stated asm-crypto callee guarantees. Those dependencies still need independent proof.
-- Three historical results need a caller alignment recheck. The table keeps those results visible to distinguish prior coverage from readiness for the next build.
+- Two historical results need a caller alignment recheck. The table keeps those results visible to distinguish prior coverage from readiness for the next build.
 - Partial results and runtime tests do not contribute to the seven-profile count. A dash means this index has no completed replay count for that function.
 - Function links open the requirements. Evidence links open the corresponding proof notes when available.
 
@@ -243,10 +243,10 @@ The [CI heatmap](../../README.md) counts proof cells from the generated tick tab
 | [`quic_app_keys`](../reference/tls.md#function-quic_app_keys) | — | Open | — |
 | [`quic_append_in`](../reference/tls.md#function-quic_append_in) | 7/7 | Replayed | [Notes](quic-append-in.md) |
 | [`quic_cert_message`](../reference/tls.md#function-quic_cert_message) | 7/7 | Replayed | [Notes](quic-cert-message.md) |
-| [`quic_cid_is`](../reference/tls.md#function-quic_cid_is) | 7/7 | Alignment recheck pending | [Notes](quic-cid-is.md) |
+| [`quic_cid_is`](../reference/tls.md#function-quic_cid_is) | 7/7 | Replayed | [Notes](quic-cid-is.md) |
 | [`quic_client_finish`](../reference/tls.md#function-quic_client_finish) | — | Open | — |
 | [`quic_client_hello`](../reference/tls.md#function-quic_client_hello) | — | Open | — |
-| [`quic_crx_compact`](../reference/tls.md#function-quic_crx_compact) | 6/7 | RV64 in progress | [Notes](quic-crx-compact.md) |
+| [`quic_crx_compact`](../reference/tls.md#function-quic_crx_compact) | 7/7 | Replayed | [Notes](quic-crx-compact.md) |
 | [`quic_crypto_out`](../reference/tls.md#function-quic_crypto_out) | — | Open | — |
 | [`quic_cv_message`](../reference/tls.md#function-quic_cv_message) | — | Open | — |
 | [`quic_cv_put`](../reference/tls.md#function-quic_cv_put) | Partial | Recheck required | — |

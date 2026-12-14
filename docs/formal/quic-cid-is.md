@@ -49,7 +49,33 @@ protected bytes. The loader must preserve the audited executable regions and
 the direct transfer under the common load slide. Hardware correspondence,
 the loader, instruction-byte extraction and the Lean kernel remain trusted.
 
-## Linked images
+## Aligned replay
+
+The three `quic_tp_read` call sites copy the checked wire span to the aligned
+varint scratch area. A length over 20 takes the transport parameter error
+path. A zero length skips the copy. The caller clears 32 scratch bytes after
+the comparison without disturbing the length or output. The registered
+statement requires the first span to be aligned. The [common proof](../../lean/Proofs/QuicCidIsBaseline.lean)
+establishes alignment for both tail arguments from the first span and the
+eight-byte offset of the payload in the aligned ID record.
+
+The seven baselines replayed against the linked runner manifest for `ea1925aa`
+(SHA-256 `241fd1048f44dc1d386d147e3340f3999cd2dd11d9196dcbb31146d169767c33`).
+The [scoped replay](../../tests/verification/replay_cid_is_scoped.py) used
+the independent expected-source archive at `0c891d9b` (SHA-256
+`e842f311e4b264ecb728b8a05725ad94964524b0beaac419f23ba920b7997965`).
+It checked statement identity, axiom dependencies, fresh kernel replay
+and the exact entry and callee bytes. The full runner and loop suites
+passed on Linux on all three ISAs and on macOS ARM64.
+
+| Replay in `cid-aligned-ea1925a/` | SHA-256 |
+|---|---|
+| `aligned1-reference.log` | `e302a76924a19d2dd1d14a9e88ca5e8b9c6120c387003cdcfefbfcc493eea1b5` |
+| `aligned1-arm.log` | `000958f2926d841d9040dabc086cf9b0cd9473dc375fbe2303d6ac61c0df64cd` |
+| `aligned1-rv.log` | `fd16ef82d8051e427c683e462317fe12c6c36fce47238b32bb92ea47b3c8a189` |
+| `aligned2-x86.log` | `2316e9a8bc62d8e6db554722e1278cf99e44af1064d4bf3f2109113337e6f98d` |
+
+## Earlier linked images
 
 All seven runners were linked from assembly and caller revision
 `39764f77edd4296da196297b65c9f9622a610006`. The static audit covers the four
