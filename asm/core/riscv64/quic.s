@@ -90,13 +90,13 @@ END_FUNCTION quic_equal
 .macro STAGE_EQUAL source, count, slot
     addi    t0, sp, (FL + \slot)
     li      t1, \count
-.Lstage_equal_\@:
+991:
     lbu     t2, 0(\source)
     sb      t2, 0(t0)
     addi    \source, \source, 1
     addi    t0, t0, 1
     addi    t1, t1, -1
-    bnez    t1, .Lstage_equal_\@
+    bnez    t1, 991b
     li      t2, 0
     addi    \source, sp, (FL + \slot)
 .endm

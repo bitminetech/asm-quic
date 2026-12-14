@@ -81,12 +81,12 @@ END_FUNCTION quic_equal
 /* Copy a fixed-length wire slice into an aligned caller slot. */
 .macro STAGE_EQUAL source, count, slot
     xor     %ecx, %ecx
-.Lstage_equal_\@:
+991:
     movzbl  (\source,%rcx), %r10d
     movb    %r10b, (32 + \slot)(%rsp,%rcx)
     inc     %rcx
     cmp     $(\count), %rcx
-    jb      .Lstage_equal_\@
+    jb      991b
     xor     %r10d, %r10d
     lea     (32 + \slot)(%rsp), \source
 .endm

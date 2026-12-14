@@ -84,11 +84,11 @@ END_FUNCTION quic_equal
 .macro STAGE_EQUAL source, count, slot
     add     x9, sp, #\slot
     mov     x10, #\count
-.Lstage_equal_\@:
+991:
     ldrb    w11, [\source], #1
     strb    w11, [x9], #1
     subs    x10, x10, #1
-    b.ne    .Lstage_equal_\@
+    b.ne    991b
     mov     w11, wzr
     add     \source, sp, #\slot
 .endm
