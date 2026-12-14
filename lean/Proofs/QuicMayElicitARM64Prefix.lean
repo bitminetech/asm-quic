@@ -62,7 +62,7 @@ private def atStep (base : Word) (s : State) : Nat → State
   | 5 => { framed s with mem := memAt s 7, pc := pcAt base 5 }
   | 6 => { (framed s).writeReg64 .x1 (frameBase s + 56) with mem := memAt s 7, pc := pcAt base 6 }
   | _ => { ((framed s).writeReg64 .x1 (frameBase s + 56)).writeReg64 .lr (pcAt base 7)
-             with mem := memAt s 7, pc := base - 0x4530 }
+             with mem := memAt s 7, pc := base - 0x5c70 }
 
 private theorem aligned (s : State) (h : s.spAligned = true) : (frame s).spAligned = true := by
   simp only [State.spAligned, frame, State.writeReg64, beq_iff_eq] at *
@@ -171,10 +171,10 @@ private theorem eval5 {base : Word} {s : State}  :
 private theorem eval6 {base : Word} {s : State}  :
     (program base).evalInst insts[6]! (atStep base s 6) = atStep base s 7 := by
   change (((atStep base s 6).writeReg64 .lr ((atStep base s 6).pc + 4)).setPC
-    ((atStep base s 6).pc + (-0x4548))) = _
+    ((atStep base s 6).pc + (-0x5c88))) = _
   simp [atStep, pcAt, State.setPC, State.writeReg64, RegFile.write, BitVec.add_assoc,
     BitVec.sub_eq_add_neg, show 24#64 + 4#64 = 28#64 by decide,
-    show 24#64 + (-0x4548 : Word) = -0x4530#64 by decide]
+    show 24#64 + (-0x5c88 : Word) = -0x5c70#64 by decide]
 
 private theorem evalStep {base : Word} {s : State} (e : Prefix base s) (i : Nat) (hi : i < 7) :
     (program base).evalInst insts[i]! (atStep base s i) = atStep base s (i + 1) := by

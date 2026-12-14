@@ -68,8 +68,17 @@ checks the last five fetched instructions under its
 establishes the full output store, zero status, stack restoration, and
 return to the saved continuation while preserving the return slot and code.
 
-The ARM64 and x86-64 middle instructions, the RV64GC prefix and
-suffix, and the enclosing callers
+The [RV64GC call and composition proofs](../../lean/Proofs/QuicMayElicitRVCall.lean)
+start at the aligned JAL at `0x5b980`. The [expected statements](../../lean/Expected/QuicMayElicitRVCall.lean)
+require the user-mode RV64GC configuration, an executable ordinary RAM grant
+and the four linked bytes. The first theorem proves fetch, decode and retirement,
+including the jump to `0x56b20`, link register `0x5b984` and unchanged memory.
+The second applies the checked Linux ring theorem to the exact state produced
+by JAL. Given the ring entry grants, it proves seven more retirements, return
+to the continuation, zero status and the eight bytes of the reference result.
+
+The ARM64 and x86-64 middle instructions, the RV64GC instructions before and
+after the nested call, and the enclosing callers
 still need fetched-execution proofs. Full composition must establish the
 ring entry premises from the gate's ABI entry, source the decision words
 from the declared buffers, preserve the ABI and prove the complete trace. The linked checks cover the assembly bytes and direct transfers.
@@ -77,7 +86,23 @@ They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.
 The `equal` status remains open.
 
-## Linked development runners
+## Current development binding
+
+The [fragment checker](../../tests/verification/check_may_elicit_fragments.py)
+binds the refreshed fragments to the seven runners from
+`e854886a71aec46ffaa57647002ddd622e8b82cf`. It compares the coordinates extracted
+from Lean with the linked symbols and the complete caller and ring image hashes.
+It also checks the ARM64 words, x86-64 prefix and epilogue, RV64 JAL and all
+eleven incoming calls per target. The [ISA model audit](../models/isa.md#rv64-source-audit-on-14-december-2026)
+applies to the Linux RV64 run. The caller checks are development evidence only.
+
+| ISA | Gate to ring entry displacement | Offset of call in gate | Ring return offset in gate |
+|---|---:|---:|---:|
+| x86-64 | `-0x5dc0` | 33 | 38 |
+| ARM64 | `-0x5c70` | 24 | 28 |
+| RV64GC | `-0x4e50` | 16 | 20 |
+
+## Earlier linked development runners
 
 Assembly revision `f3862f3819d8560c271b80f29018b490581d7037` is bound to
 seven development runners. The sealed manifest SHA-256 is

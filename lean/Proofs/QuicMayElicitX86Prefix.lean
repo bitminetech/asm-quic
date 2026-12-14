@@ -20,7 +20,7 @@ private def stateAt (s : Cpu) (i : Nat) : Cpu :=
   else
     let d := c.setReg .q .rsi (frame s + 40)
     if i = 7 then { d with rip := s.rip + 33, mem := memAt s 5 }
-    else { d.setReg .q .rsp (s.regs.rsp - 64) with rip := s.rip - 0x4500, mem := memAt s 6 }
+    else { d.setReg .q .rsp (s.regs.rsp - 64) with rip := s.rip - 0x5dc0, mem := memAt s 6 }
 
 private def instruction (i : Nat) : Instr := (byteInstructions[i]!).2
 
@@ -84,14 +84,14 @@ private theorem eval {base : Val} {s : Cpu} (e : Entry base s) (i : Nat) (hi : i
   · rw [leaStep (stateAt s 6) (show (stateAt s 6).ms = none from live)]
     simp [stateAt, frame, offsets, memAt, spilled, Cpu.setRip, Cpu.setFlags, Cpu.setReg, Regs.set, Regs.get,
       Value.writeView, Value.trunc, BitVec.add_assoc]
-  · have target : (stateAt s 7).rip + 5#64 + (-0x4526 : Val) = s.rip - 0x4500 := by
+  · have target : (stateAt s 7).rip + 5#64 + (-0x5de6 : Val) = s.rip - 0x5dc0 := by
       simp only [stateAt, show ¬ (7 = 0) by decide, if_false, show ¬ 7 < 7 by decide,
-        if_true, BitVec.add_assoc, show (33 : Val) + (5#64 + (-0x4526 : Val)) = -0x4500 by decide,
+        if_true, BitVec.add_assoc, show (33 : Val) + (5#64 + (-0x5de6 : Val)) = -0x5dc0 by decide,
         BitVec.sub_eq_add_neg]
-    have canon : canonical ((stateAt s 7).rip + 5#64 + (-0x4526 : Val)) = true := by
+    have canon : canonical ((stateAt s 7).rip + 5#64 + (-0x5de6 : Val)) = true := by
       rw [target, e.ip]
       exact e.destinationCanonical
-    change step ⟨.call (.rel (-0x4526)), 5⟩ (stateAt s 7) = _
+    change step ⟨.call (.rel (-0x5de6)), 5⟩ (stateAt s 7) = _
     rw [callStep (stateAt s 7) _ (show (stateAt s 7).ms = none from live) canon, target]
     simp [stateAt, frame, offsets, memAt, spilled, Cpu.push, Cpu.setRip, Cpu.setFlags, Cpu.setReg,
       Regs.set, Regs.get, Cpu.writeMem, Value.writeView, Value.trunc, Size.bytes, BitVec.add_assoc]

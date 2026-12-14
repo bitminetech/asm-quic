@@ -15,7 +15,7 @@ def byteInstructions : List (List UInt8 × Instr) :=
    ([0x48,0x89,0x4c,0x24,0x18], spill .rcx 24 5),
    ([0x4c,0x89,0x44,0x24,0x20], spill .r8 32 5),
    ([0x48,0x8d,0x74,0x24,0x28], ⟨.lea .q .rsi { base := some .rsp, disp := 40 }, 5⟩),
-   ([0xe8,0xda,0xba,0xff,0xff], ⟨.call (.rel (-0x4526)), 5⟩)]
+   ([0xe8,0x1a,0xa2,0xff,0xff], ⟨.call (.rel (-0x5de6)), 5⟩)]
 
 def prefixBytes : List UInt8 := byteInstructions.flatMap Prod.fst
 
@@ -49,12 +49,12 @@ structure Entry (base : Val) (s : Cpu) : Prop where
     s.mem.read (base + BitVec.ofNat 64 i.val) = prefixBytes[i.val].toBitVec
   separated : ∀ i j, i < 64 → j < prefixBytes.length →
     s.regs.rsp - 64 + BitVec.ofNat 64 i ≠ base + BitVec.ofNat 64 j
-  destinationCanonical : canonical (base - 0x4500) = true
+  destinationCanonical : canonical (base - 0x5dc0) = true
 
 def PrefixExpected : Prop :=
   ∀ base s, Entry base s →
     ∃ t, fetched base s 8 = some t ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp - 64 ∧
-      t.rip = base - 0x4500 ∧ t.mem = expectedMem s ∧
+      t.rip = base - 0x5dc0 ∧ t.mem = expectedMem s ∧
       t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = frame s + 40
 
 end Quic.MayElicit.X86Frame

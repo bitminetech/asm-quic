@@ -12,13 +12,13 @@ structure Coordinates where
 
 /-- Linked virtual addresses from the independently extracted development runners. -/
 def coordinates : Profile → Coordinates
-  | .linuxX86 => ⟨0x2435f0, 0x23f0f0, 0x243611⟩
-  | .windowsX86 => ⟨0x14001efb0, 0x14001aab0, 0x14001efd1⟩
-  | .macosX86 => ⟨0x100014cc0, 0x1000107c0, 0x100014ce1⟩
-  | .linuxArm => ⟨0x253340, 0x24ee10, 0x253358⟩
-  | .windowsArm => ⟨0x14001cf50, 0x140018a20, 0x14001cf68⟩
-  | .macosArm => ⟨0x100014060, 0x10000fb30, 0x100014078⟩
-  | .linuxRV => ⟨0x577d0, 0x53c90, 0x577e0⟩
+  | .linuxX86 => ⟨0x248220, 0x242460, 0x248241⟩
+  | .windowsX86 => ⟨0x140024070, 0x14001e2b0, 0x140024091⟩
+  | .macosX86 => ⟨0x100019ba0, 0x100013de0, 0x100019bc1⟩
+  | .linuxArm => ⟨0x258050, 0x2523e0, 0x258068⟩
+  | .windowsArm => ⟨0x1400221b0, 0x14001c540, 0x1400221c8⟩
+  | .macosArm => ⟨0x100018f00, 0x100013290, 0x100018f18⟩
+  | .linuxRV => ⟨0x5b970, 0x56b20, 0x5b980⟩
 
 def callOffset : Profile → Word
   | .linuxX86 | .windowsX86 | .macosX86 => 33
