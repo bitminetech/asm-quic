@@ -1,5 +1,4 @@
 import Models.QuicRingTidyRISCV64
-import Proofs.RISCV64LinuxRAM
 
 noncomputable section
 namespace Quic.RingTidy.RISCV64
@@ -25,7 +24,7 @@ def prefixNext (s : RAMMachine) (pc : Address) (dest : Register)
 structure PrefixLoadGrant (mapping : LinuxMapping) (s : RAMMachine) (pc metadata off : Address)
     (half high : BitVec 16) : Prop where
   atPC : s.regs.get? .PC = some pc
-  executable : FetchGranules mapping s pc half high
+  executable : InitialFetchGranules mapping s pc half high
   pcAligned : Sail.BitVec.access pc 0 = 0#1
   compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s
   source : (rX_bits (r 10)).run (prefixStage s pc) = .ok metadata (prefixStage s pc)

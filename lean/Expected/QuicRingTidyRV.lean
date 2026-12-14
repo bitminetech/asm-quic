@@ -1,5 +1,4 @@
 import Models.QuicRingTidyRISCV64
-import Proofs.RISCV64LinuxRAM
 
 noncomputable section
 namespace Quic.RingTidy.RISCV64
@@ -22,7 +21,7 @@ def FetchExpected : Prop :=
     s.regs.get? .PC = some pc →
     Sail.BitVec.access pc 0 = 0#1 →
     (currentlyEnabled .Ext_Zca).run s = .ok true s →
-    FetchGranules mapping s pc sites[i.val].1.low (siteHigh i) →
+    InitialFetchGranules mapping s pc sites[i.val].1.low (siteHigh i) →
     (fetch ()).run s = .ok sites[i.val].1.fetchResult s
 
 end Quic.RingTidy.RISCV64

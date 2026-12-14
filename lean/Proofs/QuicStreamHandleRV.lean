@@ -300,16 +300,16 @@ private theorem execute9 {c : Call} {m : LinuxMapping} (_e : SetupEntry c m) :
 private theorem execute10 {c : Call} {m : LinuxMapping} (e : SetupEntry c m) :
     (Quic.Handle.RISCV64.executeSite (instruction 10)).run (beforeEffect c 10) =
       .ok (.Retire_Success ()) (effect c 10 (beforeEffect c 10)) := by
-  have branch : site c 10 + (-392#21).signExtend 64 = c.base - 352 := by
+  have branch : site c 10 + (-360#21).signExtend 64 = c.base - 320 := by
     unfold site
-    rw [show (-392#21).signExtend 64 = -392#64 by decide +kernel]
+    rw [show (-360#21).signExtend 64 = -360#64 by decide +kernel]
     bv_omega
-  have aligned : Sail.BitVec.access (site c 10 + (-392#21).signExtend 64) 0 = 0#1 := branch ▸ e.callAligned
+  have aligned : Sail.BitVec.access (site c 10 + (-360#21).signExtend 64) 0 = 0#1 := branch ▸ e.callAligned
   have pc : (beforeEffect c 10).regs.get? .PC = some (site c 10) := by
     simpa [beforeEffect, put, Std.ExtDHashMap.get?_insert] using initialPC e 10 (by decide)
   have next : (beforeEffect c 10).regs.get? .nextPC = some (site c 10 + 4#64) := by
     simp [beforeEffect, put, Std.ExtDHashMap.get?_insert]
-  have jump := jump_link (-392#21) (site c 10) (site c 10 + 4#64) pc next aligned e.callCompressed
+  have jump := jump_link (-360#21) (site c 10) (site c 10 + 4#64) pc next aligned e.callCompressed
   rw [branch] at jump
   exact jump
 

@@ -713,6 +713,9 @@ quic_der_sig_put(src, dst, written) -> status
 
 ### Formal verification
 
+The [registered `equal` statements](../formal/quic-der-sig-put.md) bind both
+calls to the same target's checked INTEGER encoder.
+
 The [ARM64 proof](../../lean/Proofs/QuicDerSigPutARM64.lean) and
 [x86-64 proof](../../lean/Proofs/QuicDerSigPutX86_64.lean) establish
 `Baseline.Equal` for Linux, Windows and macOS. The

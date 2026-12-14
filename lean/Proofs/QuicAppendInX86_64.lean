@@ -27,14 +27,14 @@ private theorem checked (os : OS) : CheckedTail (target os) := by
     exact body.live
   have canonicalTarget : canonical i.leaf.actualEntry = true := by
     simpa [atOffset] using (h.leaf.image 0 (by decide)).2.2
-  let inst : Instr := ⟨.jmp (.rel (-18101)), 5⟩
+  let inst : Instr := ⟨.jmp (.rel (-18453)), 5⟩
   have parse : decode (snapshot s.cpu.mem.read s.cpu.rip 5) = some inst := by
     rw [h.pc, h.bytes]
     cases os <;> rfl
-  have dest : s.cpu.rip + 5#64 + (-18101#64) = i.leaf.actualEntry := by
+  have dest : s.cpu.rip + 5#64 + (-18453#64) = i.leaf.actualEntry := by
     rw [h.pc, ← destination_of_tail i]
     cases os <;> simp only [OS.profile, tailDisplacement] <;> bv_omega
-  have destNormalized : s.cpu.rip + 5#64 + 18446744073709533515#64 = i.leaf.actualEntry := dest
+  have destNormalized : s.cpu.rip + 5#64 + 18446744073709533163#64 = i.leaf.actualEntry := dest
   have stepped : {s with cpu := X86.step inst s.cpu} = q := by
     simp [inst, step, Cpu.stopped, live, Op.lockIllegal, Cpu.setRipChecked, destNormalized, canonicalTarget, q, atLeaf]
   have ev : TlsAppend.X86_64.observe inst s.cpu = headEvent i := by

@@ -1518,13 +1518,24 @@ quic_stream_handle(state, stream, handle) -> status
 | `stream` | input | aligned address of a valid 352-byte slot from that state's stream table |
 | `handle` | output | separately owned, eight-byte aligned, writable word |
 
-### Requirements
+### Caller must
 
 - The state and slot obey the initialized layout from `include/state.inc`. The state region and the slot address do not wrap. The stream table offset and the slot's first four bytes are readable and stable for the call. The output is disjoint from the state, instruction spans and live stack.
-- The call returns status 0 and writes the slot index to bits 0–31 and the slot's full unsigned generation to bits 32–63 in little-endian order. All other caller-owned memory and the state are preserved. The result's ownership stays with the caller.
 - The caller supplies the fixed accessible output extent. This interface has no detectable capacity shortage or additional error status.
+
+### Function does
+
+- The call returns status 0 and writes the slot index to bits 0–31 and the slot's full unsigned generation to bits 32–63 in little-endian order. All other caller-owned memory and the state are preserved. The result's ownership stays with the caller.
 - Read, write, fetch and retirement observations depend on public addresses and the admitted stream call profile. The stream stride is a public constant. Only the returned handle discloses the generation.
-- The wrapper calls the linked local `quic_handle` with the projected table address, fixed stream stride word, computed state-relative slot offset word and the caller's output. The linked callee completes the handle store and returns status 0. There are no OS operations, queued effects, or external commit points.
+- The wrapper calls the linked local `quic_handle` with the projected table address, fixed stream stride word, computed state-relative slot offset word and the caller's output. The linked callee completes the handle store and returns status 0.
+
+### Function never
+
+- Changes state or caller-owned memory outside the output, issues OS operations, queues effects or retains pointers.
+
+### Proofs
+
+The [registered `equal` statements](../formal/quic-stream-handle.md) cover all seven targets and the return from the linked `quic_handle` call.
 
 ### Limits
 
@@ -1557,7 +1568,7 @@ The five sites in `quic_stream_tell` call after reserving and allocating their a
 
 The focused vectors cover every supported stream index from 0 through 1,048,575 with generations 0, 1, 65,535, 2³¹ and 2³²−1. The machine fixture checks zero status, the output word, the adjacent canaries and representative state and slot words. The Linux x86-64 runner, Linux ARM64 runner, Linux RISC-V runner and macOS ARM64 runner each passed all 5,242,880 focused cases. The Lean fixture in `tests/verification/QuicStreamHandleVectors.lean` checked the same inputs and expected status and value.
 
-The seven linked artifacts are recorded in `integration/quic-stream-handle-linked-620a609.json` in the verification workspace, with SHA-256 `3900e8bcce78392c88b4d86c07a0554ef7cc7d641be48af74b2c0ddf14252405`. `lean/Expected/QuicStreamHandleImages.lean` records the exact wrapper image and the five incoming argument, call and rejoin windows for each profile. The proofs in `lean/Proofs/QuicStreamHandleReference.lean` check the linked call destinations, byte equality with the existing checked `quic_handle` body, and the arithmetic connection to the independent reference.
+The earlier development artifacts are recorded in `integration/quic-stream-handle-linked-620a609.json` in the verification workspace, with SHA-256 `3900e8bcce78392c88b4d86c07a0554ef7cc7d641be48af74b2c0ddf14252405`. `lean/Expected/QuicStreamHandleImages.lean` records the exact wrapper image and the five incoming argument, call and rejoin windows for each profile. The proofs in `lean/Proofs/QuicStreamHandleReference.lean` check the linked call destinations, byte equality with the existing checked `quic_handle` body, and the arithmetic connection to the independent reference.
 
 ### Verification
 

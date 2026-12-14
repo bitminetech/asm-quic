@@ -72,6 +72,25 @@ def registration(name, prefix, isa, target, profile):
     system = "" if isa == "riscv64" else " ." + target.split("-")[0]
     image = f"({prefix}.registered{system}).image"
     root = f"Quic.{name}"
+    if name == "RangesAdd":
+        sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        linked = root + ".Registered"
+        return (image, sites,
+                f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.linkedEdges .{profile}).map (fun s => "
+                "(s.address.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
+    if name == "RingTidy":
+        kind = {"x86_64": "x86", "arm64": "arm", "riscv64": "rv64"}[isa]
+        scope = f"({root}.Registered.{kind}{system})"
+        sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        linked = root + ".Linked"
+        suffix = "([] : List Nat)"
+        if isa == "riscv64":
+            suffix = (f"let h := {prefix}.siteHigh ⟨18, by decide⟩; "
+                      "[h.toNat % 256, h.toNat / 256]")
+        return (f"{scope}.image", sites,
+                f"(({linked}.entry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
+                f"(s.offset, ({linked}.callBytes .{profile} s).map UInt8.toNat, "
+                f"s.continuation.map UInt8.toNat)), ({suffix}))")
     if name == "CidPut":
         model = f"({prefix}.model{system})"
         receipt = f"(Quic.CidPut.Linked.receipt .{profile})"
@@ -112,6 +131,9 @@ def check(args, manifest, model, name, registrations):
         else:
             entry, calls, *extra = row
             reg = [(entry, pc, raw, ret) for pc, raw, ret in calls]
+            if name == "RingTidy":
+                reg = [(entry, entry + off, raw, ret) for off, raw, ret in calls]
+                opts["fetch_tail"] = bytes(extra[0])
             if name == "CidPut":
                 padding, image = extra
                 require(bytes(image) == model.read_bytes(), "CID image disagrees with linked receipt")

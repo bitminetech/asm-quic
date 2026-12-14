@@ -29,7 +29,7 @@ private theorem retirePrefixLoad
     (retireFetched executePrefix).run s =
       .ok true (prefixNext s pc dest (value (mappedBytes mapping (metadata + off) 8))) := by
   have fetched := fetch_from_mapping pc half high grant.atPC grant.pcAligned
-    grant.compressed grant.executable
+    grant.compressed (initialFetchGranules_to_fetchGranules grant.executable)
   simp only [encoded, if_true] at fetched
   obtain ⟨status, atStatus, mprv⟩ := grant.mstatus
   obtain ⟨mode, translation⟩ := grant.mode

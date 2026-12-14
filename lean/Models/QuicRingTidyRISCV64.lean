@@ -1,4 +1,4 @@
-import Models.RISCV64LinuxRAM
+import Models.RISCV64StableRAM
 
 noncomputable section
 namespace Quic.RingTidy.RISCV64

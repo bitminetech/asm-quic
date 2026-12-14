@@ -29,7 +29,7 @@ structure Entry (os : OS) (outer inner : Load os.profile) (s : Cpu)
   nestedEntry : inner.linkedEntry = Linked.calleeEntry os.profile
   nestedCall : inner.linkedCall = Linked.entry os.profile + BitVec.ofNat 64 (Linked.calleeCall os.profile)
   nestedSlide : inner.slide = outer.slide
-  nestedActualEntry : inner.actualEntry = outer.actualEntry - 272
+  nestedActualEntry : inner.actualEntry = outer.actualEntry - 240
   nestedActualCall : inner.actualCall = outer.actualEntry + 38
   nestedCode : Quic.Handle.X86_64.memoryImage inner.actualEntry s.mem = Linked.calleeImage os.profile
   layout : StateLayout (outerInput s) s.regs.rdi (s.regs.rdi + 928) s.regs.rdx

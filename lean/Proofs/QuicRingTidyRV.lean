@@ -1,5 +1,5 @@
 import Expected.QuicRingTidyRV
-import Proofs.RISCV64LinuxRAM
+import Proofs.RISCV64StableRAM
 
 noncomputable section
 namespace Quic.RingTidy.RISCV64
@@ -336,6 +336,6 @@ theorem fetch_image : FetchExpected := by
   have kind := fetch_kind i
   unfold fetchKind at kind
   rw [← kind]
-  exact fetch_from_mapping _ _ _ atPC aligned compressed grant
+  exact fetch_from_mapping _ _ _ atPC aligned compressed (initialFetchGranules_to_fetchGranules grant)
 
 end Quic.RingTidy.RISCV64

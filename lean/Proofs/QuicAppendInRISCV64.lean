@@ -67,7 +67,7 @@ private theorem checked : CheckedTail target := by
   let q := atLeaf i s
   let pc := i.wrapper.actualEntry
   let dest := i.leaf.actualEntry
-  let inst := instruction.JAL ((-14144 : BitVec 21), .Regidx 0)
+  let inst := instruction.JAL ((-14336 : BitVec 21), .Regidx 0)
   have initial := frame_refl s.footprint s.machine
   have fetch := fetch_from_mapping pc lowHalf highHalf h.pc
     (halfword_aligned_of_toNat pc h.aligned) (zca_of_frame initial h.misa)
@@ -93,11 +93,11 @@ private theorem checked : CheckedTail target := by
   have staging := frame_put s.footprint s.machine .nextPC (pc + 4#64) (by simp [ScratchRegister])
   have stagedPC : staged.regs.get? .PC = some pc :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc
-  have displacement : pc + (-14144 : BitVec 21).signExtend 64 = dest :=
+  have displacement : pc + (-14336 : BitVec 21).signExtend 64 = dest :=
     destination_of_tail i
   have effect : (execute inst).run staged = .ok (.Retire_Success ()) after := by
-    change (execute_JAL (-14144) (.Regidx 0)).run staged = _
-    have edge := executeJump staged pc (pc + 4#64) (-14144) stagedPC (read_put _ _ _)
+    change (execute_JAL (-14336) (.Regidx 0)).run staged = _
+    have edge := executeJump staged pc (pc + 4#64) (-14336) stagedPC (read_put _ _ _)
       (displacement.symm ▸ aligned) (zca_of_frame staging h.misa)
     rw [displacement] at edge
     exact edge

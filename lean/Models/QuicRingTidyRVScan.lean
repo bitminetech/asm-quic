@@ -41,7 +41,7 @@ structure ScanPlatform (mapping : LinuxMapping) (initial : RAMMachine)
   fetchAt : ∀ s : RAMMachine, ScanFrame initial s → ∀ i : Fin sites.length,
     (let address := scanPC base offsets[i.val]!
      s.regs.get? .PC = some address →
-     FetchGranules mapping s address sites[i.val].1.low (siteHigh i))
+     InitialFetchGranules mapping s address sites[i.val].1.low (siteHigh i))
   pcAligned : ∀ i : Nat, i % 2 = 0 → Sail.BitVec.access (scanPC base i) 0 = 0#1
   compressed : ∀ s : RAMMachine, ScanFrame initial s →
     (currentlyEnabled .Ext_Zca).run s = .ok true s

@@ -36,7 +36,7 @@ private def atStage (base : Address) (s : Cpu) (i : Nat) : Cpu :=
     let u := if i ≥ 9 then u.setReg .q .rsp (s.regs.rsp - 32) else u
     {u with
       mem := partialMemory base s i
-      rip := if i = 9 then base - 272 else base + BitVec.ofNat 64 offsets[i]! }
+      rip := if i = 9 then base - 240 else base + BitVec.ofNat 64 offsets[i]! }
 
 private theorem eval (base : Address) (s : Cpu) (e : SetupEntry base s) (i : Fin 9) :
     step (op i) (atStage base s i) = atStage base s (i.val + 1) := by
@@ -50,9 +50,9 @@ private theorem eval (base : Address) (s : Cpu) (e : SetupEntry base s) (i : Fin
       Ea.addr, Ea.offset, Regs.get, Regs.set, Value.trunc, Value.writeView, Size.mask, Size.bytes,
       Size.bits, allOnes, Flags.subResult, BitVec.add_assoc]
   · rfl
-  · have dst : base + 18446744073709551344#64 = base - 272 := by bv_omega
+  · have dst : base + 18446744073709551376#64 = base - 240 := by bv_omega
     have stk : frame s - 8 = s.regs.rsp - 32 := by unfold frame; bv_omega
-    have canon : canonical (base - 272#64) = true := e.targetCanonical
+    have canon : canonical (base - 240#64) = true := e.targetCanonical
     have stk' : frame s - 8#64 = s.regs.rsp - 32#64 := stk
     simp [dst, stk', canon, Cpu.push, Cpu.setReg, Cpu.setRip, Cpu.writeMem, Regs.set,
       Regs.get, Value.writeView, Value.trunc, Size.mask, Size.bytes, Size.bits, allOnes, BitVec.add_assoc]

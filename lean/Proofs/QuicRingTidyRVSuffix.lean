@@ -16,7 +16,7 @@ private theorem fetchCompressed {mapping : LinuxMapping} {s : RAMMachine}
     {pc : Address} {half high : BitVec 16} (g : SuffixFetchGrant mapping s pc half high)
     (compressed : isRVC half = true) : (fetch ()).run s = .ok (.F_RVC half) s := by
   simpa only [compressed, if_true] using
-    fetch_from_mapping pc half high g.atPC g.aligned g.compressed g.executable
+    fetch_from_mapping pc half high g.atPC g.aligned g.compressed (initialFetchGranules_to_fetchGranules g.executable)
 
 private theorem retireStore {mapping : LinuxMapping} {s : RAMMachine}
     {pc metadata off physical value : Address} {reg : regidx} {half high : BitVec 16}

@@ -7,40 +7,40 @@ open Quic.DerIntPut (Access address event readAt writeAt sites)
 open Quic.Put24.Contract (Load Profile)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a490
-  | .windowsX86 => 0x140016020
-  | .macosX86 => 0x10000bb50
-  | .linuxArm => 0x24a9b0
-  | .windowsArm => 0x1400148d0
-  | .macosArm => 0x10000b620
-  | .linuxRV => 0x50670
+  | .linuxX86 => 0x23a290
+  | .windowsX86 => 0x1400160e0
+  | .macosX86 => 0x10000bc10
+  | .linuxArm => 0x24a820
+  | .windowsArm => 0x140014980
+  | .macosArm => 0x10000b6d0
+  | .linuxRV => 0x50420
 
 def linkedCalls : Profile → List Address
-  | .linuxX86 => [0x23c3b3, 0x23c6cc, 0x23d593]
-  | .windowsX86 => [0x140017f43, 0x14001825c, 0x140019123]
-  | .macosX86 => [0x10000da73, 0x10000dd8c, 0x10000ec53]
-  | .linuxArm => [0x24c64c, 0x24c968, 0x24d9b0]
-  | .windowsArm => [0x14001656c, 0x140016888, 0x1400178d0]
-  | .macosArm => [0x10000d2bc, 0x10000d5d8, 0x10000e620]
-  | .linuxRV => [0x51e52, 0x52120, 0x52f8e]
+  | .linuxX86 => [0x23c2d3, 0x23c98b, 0x23d897]
+  | .windowsX86 => [0x140018123, 0x1400187db, 0x1400196e7]
+  | .macosX86 => [0x10000dc53, 0x10000e30b, 0x10000f217]
+  | .linuxArm => [0x24c5fc, 0x24cb34, 0x24db3c]
+  | .windowsArm => [0x14001675c, 0x140016c94, 0x140017c9c]
+  | .macosArm => [0x10000d4ac, 0x10000d9e4, 0x10000e9ec]
+  | .linuxRV => [0x51cf2, 0x521b8, 0x5301a]
 
 def integerEntry : Profile → Address
-  | .linuxX86 => 0x23a430
-  | .windowsX86 => 0x140015fc0
-  | .macosX86 => 0x10000baf0
-  | .linuxArm => 0x24a930
-  | .windowsArm => 0x140014850
-  | .macosArm => 0x10000b5a0
-  | .linuxRV => 0x50610
+  | .linuxX86 => 0x23a230
+  | .windowsX86 => 0x140016080
+  | .macosX86 => 0x10000bbb0
+  | .linuxArm => 0x24a7a0
+  | .windowsArm => 0x140014900
+  | .macosArm => 0x10000b650
+  | .linuxRV => 0x503c0
 
 def integerCalls : Profile → List Address
-  | .linuxX86 => [0x23a4ab, 0x23a4cc]
-  | .windowsX86 => [0x14001603b, 0x14001605c]
-  | .macosX86 => [0x10000bb6b, 0x10000bb8c]
-  | .linuxArm => [0x24a9c8, 0x24a9e8]
-  | .windowsArm => [0x1400148e8, 0x140014908]
-  | .macosArm => [0x10000b638, 0x10000b658]
-  | .linuxRV => [0x5067e, 0x50692]
+  | .linuxX86 => [0x23a2ab, 0x23a2cc]
+  | .windowsX86 => [0x1400160fb, 0x14001611c]
+  | .macosX86 => [0x10000bc2b, 0x10000bc4c]
+  | .linuxArm => [0x24a838, 0x24a858]
+  | .windowsArm => [0x140014998, 0x1400149b8]
+  | .macosArm => [0x10000b6e8, 0x10000b708]
+  | .linuxRV => [0x5042e, 0x50442]
 
 def imageX86_64 : List UInt8 :=
   [

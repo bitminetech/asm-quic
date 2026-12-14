@@ -36,22 +36,22 @@ def keyOf {p : Profile} (l : Load p) (sp stream arena request extents dst : Addr
       (read (address stream 96)).toNat⟩⟩
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x259000
-  | .macosArm => 0x100019d30
-  | .windowsArm => 0x140022fe0
-  | .linuxX86 => 0x249130
-  | .macosX86 => 0x10001a8f0
-  | .windowsX86 => 0x140024dc0
-  | .linuxRV => 0x5c7a0
+  | .linuxArm => 0x259550
+  | .macosArm => 0x10001a400
+  | .windowsArm => 0x1400236b0
+  | .linuxX86 => 0x249840
+  | .macosX86 => 0x10001b1c0
+  | .windowsX86 => 0x140025690
+  | .linuxRV => 0x5cc80
 
 def linkedCall : Profile → Address
-  | .linuxArm => 0x258f84
-  | .macosArm => 0x100019cb4
-  | .windowsArm => 0x140022f64
-  | .linuxX86 => 0x2490ac
-  | .macosX86 => 0x10001a86c
-  | .windowsX86 => 0x140024d3c
-  | .linuxRV => 0x5c730
+  | .linuxArm => 0x2594d4
+  | .macosArm => 0x10001a384
+  | .windowsArm => 0x140023634
+  | .linuxX86 => 0x2497bc
+  | .macosX86 => 0x10001b13c
+  | .windowsX86 => 0x14002560c
+  | .linuxRV => 0x5cc10
 
 def streamRegion (k : Public) : Region := ⟨k.stream, 352⟩
 def requestRegion (k : Public) : Region := ⟨k.request, 16⟩

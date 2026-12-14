@@ -784,6 +784,7 @@ quic_ranges_add(list, request) -> status
 ### Reference
 
 - [Quic.RangesAdd.reference](../../lean/Reference/QuicRangesAdd.lean) implements the fixed layouts from the stream and CRYPTO state and uses the pinned ETHLIB little-endian integer codec.
+- The [`equal` proofs](../formal/quic-ranges-add.md) cover all seven linked targets, including exact ACK overflow rollback and loss range coalescing.
 
 ## Function `quic_ranges_remove`
 

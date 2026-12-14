@@ -21,6 +21,18 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
+    "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
+    "StreamHandle": ("quic_stream_handle", ["quic_stream_tell"] * 5),
+    "DerSigPut": ("quic_der_sig_put", ["quic_cert_build"] * 2 + ["quic_cv_message"]),
+    "StreamRead": ("quic_stream_read", ["quic_stream_frame"]),
+    "CertMessage": ("quic_cert_message", ["quic_client_finish", "quic_server_flight"]),
+    "CrxCompact": ("quic_crx_compact", ["quic_tls_feed"]),
+    "OnVN": ("quic_on_vn", ["quic_on_datagram"]),
+    "ConnFind": ("quic_conn_find", ["quic_on_datagram"] * 5),
+    "HeapFree": ("quic_heap_free", ["quic_conn_free"] * 6 + ["quic_discard_space"] * 2 +
+                 ["quic_confirm", "quic_stream_free", "quic_stream_free", "quic_stream_drop",
+                  "quic_stream_drop_rx", "quic_stream_advance", "quic_stream_tell", "quic_history_reserve"]),
     "CheckAddr": ("quic_check_addr", ["quic_check_event"] * 2),
     "Room": ("quic_room", ["quic_stream_tell"] * 5 + ["quic_conn_output", "quic_step"] +
              ["quic_conn_tell"] * 3),
@@ -114,7 +126,7 @@ def extract(job, expected, prefix, isa):
 
 
 def measure(objdump, path, target, image, sha, name, sites, reg, *,
-            setups=None, fetch_tail=b"", window_hash=None):
+            setups=None, fetch_tail=b"", window_hash=None, nested=None):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
     if name == "Room" and target.startswith("macos-"):
@@ -128,7 +140,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
@@ -136,6 +148,8 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
     pool = RETRY_POOL if name == "DerNext" and isa == "x86_64" else b""
     pool_start = entry - len(pool)
     entries, calls, code = [], [], {}
+    nested = nested or {}
+    outgoing = {}
     label, labels = "", {}
     for line in subprocess.check_output([objdump, "-d", path], text=True).splitlines():
         if m := LABEL.fullmatch(line):
@@ -158,13 +172,19 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         match = TARGET_ADDRESS.search(args)
         dest = int(match[1], 16) if match else None
         require(dest is None or not pool_start < dest < entry, "branch into RFC 9001 constants")
-        if entry <= pc < end:
+        if entry <= pc < end and op == CALL[isa]:
+            require(pc in nested and dest == nested[pc] == direct_target(isa, pc, raw) and
+                    entry <= pc + len(raw) < end and pc + len(raw) - entry in sites,
+                    f"unexpected callee or return site at {pc:#x}")
+            outgoing[pc] = dest
+        elif entry <= pc < end:
             require(op != CALL[isa] and dest is not None and dest - entry in sites,
                     f"unexpected branch at {pc:#x}")
         elif dest is not None and entry <= dest < end:
             require(op == CALL[isa] and direct_target(isa, pc, raw) == dest == entry,
                     f"unexpected incoming branch at {pc:#x}")
             calls.append((label, pc, raw))
+    require(outgoing == nested, f"missing calls from {symbol}")
     require(entries == [entry] and Counter(c for c, _, _ in calls) == Counter(callers),
             f"unexpected {symbol} caller roster or entry")
     require([pc - entry for pc in code if entry <= pc < end] == sites and

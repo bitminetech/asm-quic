@@ -2089,6 +2089,13 @@ quic_crx_compact(space, block) -> status
 
 The receive path rejects an absolute end above 2^62 − 1 before inserting the frame, admits only block-relative ends at most 4,080, and merges touching receive intervals. The TLS feed invokes compaction only after establishing that the consumed message ends inside the first zero-based interval. These invariants keep compaction's status zero after a successful TLS call on a live block.
 
+### Proofs
+
+The `equal` statements cover Linux, Windows and macOS on
+[ARM64](../../lean/Expected/QuicCrxCompactARM64.lean) and
+[x86-64](../../lean/Expected/QuicCrxCompactX86_64.lean), and Linux on
+[RV64](../../lean/Expected/QuicCrxCompactRISCV64.lean).
+
 ## Function `quic_maybe_key_update`
 
 Starts a key update (RFC 9001 section 6) when one is due.

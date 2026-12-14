@@ -249,7 +249,7 @@ private theorem inputAt {os : OS} {outer inner : Load os.profile} {s t : Cpu}
 
 private def nestedReady {os : OS} {outer inner : Load os.profile} {s t : Cpu}
     (e : Entry os outer inner s) (live : t.ms = none) (stack : t.regs.rsp = protectedStack s)
-    (pc : t.rip = outer.actualEntry - 272) (mem : t.mem = savedMemory s outer.actualEntry)
+    (pc : t.rip = outer.actualEntry - 240) (mem : t.mem = savedMemory s outer.actualEntry)
     (base : t.regs.rdi = s.regs.rdi) (table : t.regs.rsi = s.regs.rdi + 928)
     (stride : t.regs.rdx = frame s + 8) (slot : t.regs.rcx = frame s)
     (output : t.regs.r8 = s.regs.rdx) (amb : Quic.Handle.X86_64.ambient t = Quic.Handle.X86_64.ambient s) :
