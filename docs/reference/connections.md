@@ -835,8 +835,8 @@ quic_idle_reset(conn, now, keep_alive) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ | ✅ | ✅ |  |
-| ARM64 | ✅ | ✅ | ✅ |  |
+| x86-64 | ✅ |  |  |  |
+| ARM64 | ✅ |  |  |  |
 | RISC-V | ✅ |  |  |  |
 
 ### `quic_discard_space`
