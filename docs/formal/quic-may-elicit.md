@@ -123,7 +123,11 @@ mapping and extent grants](../../lean/Expected/QuicMayElicitRVRing.lean).
 It proves all seven callee steps with the checked Linux theorem and
 establishes the exact physical memory, all eight slot bytes, stack pointer
 and continuation. It also passed the axiom audit and fresh replay.
-Retirement after the callee returns remains open. The full baseline also requires the ABI frame,
+The [RV64GC middle proof](../../lean/Proofs/QuicMayElicitRVMiddle.lean)
+uses the [post-call mapping](../../lean/Expected/QuicMayElicitRVMiddle.lean).
+It checks 29 retirements at offsets 20 through 120, recovers the saved
+arguments, and establishes the output pointer and decision word. It passed
+the axiom audit and fresh replay. The last five instructions remain open. The full baseline also requires the ABI frame,
 resource bounds and complete observed trace on each target.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
