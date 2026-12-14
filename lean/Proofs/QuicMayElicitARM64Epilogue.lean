@@ -158,11 +158,16 @@ private theorem restoreEffect {base : Word} {s : State} (e : ExitEntry base s) :
 
 private theorem fetchedStep {base : Word} {s t : State} {i : Instr}
     (running : s.status = .Running) (fetch : (program base).fetchMem s.mem s.pc = some i)
-    (effect : (program base).evalInst i s = t) : Step (program base) s t :=
-  effect ▸ Step.exec running fetch
+    (effect : (program base).evalInst i s = t) : Retired base i s t :=
+  ⟨effect ▸ Step.exec running fetch, fetch⟩
 
-theorem fetched_exit : ExitExpected := by
-  intro base s e
+private theorem path {base : Word} {s : State} (e : ExitEntry base s) :
+    Retired base exitInsts[0]! s (loaded s) ∧
+    Retired base exitInsts[1]! (loaded s) (combined s) ∧
+    Retired base exitInsts[2]! (combined s) (stored s) ∧
+    Retired base exitInsts[3]! (stored s) (statusSet s) ∧
+    Retired base exitInsts[4]! (statusSet s) (restored s) ∧
+    Retired base exitInsts[5]! (restored s) (finished s) := by
   have f0 : (program base).fetchMem s.mem s.pc = some exitInsts[0]! := by
     rw [e.pc]
     simpa using fetchExit e ⟨0, by decide⟩ false
@@ -182,11 +187,31 @@ theorem fetched_exit : ExitExpected := by
       e.pc, BitVec.add_assoc] using fetchExit e ⟨5, by decide⟩ true
   have effect3 : (program base).evalInst exitInsts[3]! (stored s) = statusSet s := rfl
   have effect5 : (program base).evalInst exitInsts[5]! (restored s) = finished s := rfl
+  exact ⟨fetchedStep e.running f0 (loadEffect e), fetchedStep e.running f1 (andEffect base s),
+      fetchedStep e.running f2 (storeEffect e), fetchedStep e.running f3 effect3,
+      fetchedStep e.running f4 (restoreEffect e), fetchedStep e.running f5 effect5⟩
+
+theorem fetched_exit : ExitExpected := by
+  intro base s e
+  obtain ⟨a, b, c, d, f, g⟩ := path e
   refine ⟨finished s, ?_, e.running, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
-  · exact .next (fetchedStep e.running f0 (loadEffect e)) <| .next (fetchedStep e.running f1 (andEffect base s)) <|
-      .next (fetchedStep e.running f2 (storeEffect e)) <| .next (fetchedStep e.running f3 effect3) <|
-      .next (fetchedStep e.running f4 (restoreEffect e)) <| .next (fetchedStep e.running f5 effect5) <| .zero _
+  · exact .next a.1 <| .next b.1 <| .next c.1 <| .next d.1 <| .next f.1 <| .next g.1 <| .zero _
   all_goals simp [finished, restored, statusSet, stored, combined, loaded, reg, State.readReg64,
     State.writeReg64, RegFile.read, RegFile.write, State.advancePC, State.setPC, State.setMem]
+
+open Resources
+
+theorem exit_trace {base : Word} {s initial : State} (e : ExitEntry base s)
+    (ring : Word) (sp : s.sp = frameBase initial) (out : reg s 4 = reg initial 4) :
+    ∃ t, Logged base s (expectedBlock (gateKey initial base ring) (armSuffix.drop 25)) t := by
+  obtain ⟨a, b, c, d, f, g⟩ := path e
+  have log := Logged.next a <| Logged.next b <| Logged.next c <| Logged.next d <|
+    Logged.next f <| Logged.next g <| Logged.done _
+  refine ⟨finished s, ?_⟩
+  simp [reg, State.readReg64, RegFile.read] at out
+  simpa [observeGate, exitInsts, reg, State.readReg64, State.writeReg64, RegFile.read,
+    RegFile.write, loaded, combined, stored, statusSet, restored, State.advancePC, State.setPC,
+    State.setMem, BitVec.add_assoc, e.pc, sp, out, expectedBlock, gateKey, armSuffix,
+    Row.spans, Span.event, rd, wr] using log
 
 end Quic.MayElicit.ARM64Frame

@@ -174,8 +174,15 @@ The [x86-64 baseline](../../lean/Expected/QuicMayElicitX86Baseline.lean)
 and its [proof](../../lean/Proofs/QuicMayElicitX86Baseline.lean) passed
 the three target statement checks, axiom audit and fresh replay in the
 development environment. Registration still requires the independent CI
-binding. ARM64 and RV64GC still need their corresponding trace and baseline
-proofs.
+binding.
+
+The [ARM64 observer](../../lean/Expected/QuicMayElicitARM64Trace.lean)
+records the instruction fetched by each step. Paired operations record
+both addresses, including the pre-index frame allocation and post-index
+restore. The [baseline](../../lean/Expected/QuicMayElicitARM64Baseline.lean)
+and [proof](../../lean/Proofs/QuicMayElicitARM64Baseline.lean) passed
+the three development statement checks, axiom audit and fresh replay.
+RV64GC still needs the corresponding trace and baseline proof.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.

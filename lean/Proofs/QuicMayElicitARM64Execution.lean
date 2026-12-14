@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitARM64Baseline
 import Expected.QuicMayElicitARM64Execution
 import Proofs.QuicMayElicitARM64Middle
 import Proofs.QuicRingFreeARM64Baseline
@@ -304,5 +305,55 @@ private theorem execute (os : OS) (certificate : Baseline.Equal (registered os).
 theorem linux_execution : LinuxExecution := execute .linux Quic.RingFree.ARM64.linux_equal
 theorem windows_execution : WindowsExecution := execute .windows Quic.RingFree.ARM64.windows_equal
 theorem macos_execution : MacosExecution := execute .macos Quic.RingFree.ARM64.macos_equal
+
+open Resources Contract
+
+private theorem observed_call (os : OS) (load : Load os.profile) (c s : State) (base : Word)
+    (conn : reg c 0 = reg s 0) (out : reg c 1 = frameBase s + 56)
+    (h : Quic.RingFree.ARM64.modeledTrace load.actualEntry c =
+      Quic.RingFree.Registered.trace os.profile ((registered os).publicKey load c)) :
+    observedRing os.profile (Quic.RingFree.ARM64.modeledTrace load.actualEntry c) =
+      (ringRows os.profile).map (fun row =>
+        some ((row.spans os.profile .ring).map (Span.event (gateKey s base load.actualEntry)))) := by
+  unfold reg at conn out
+  cases os <;> rw [h] <;>
+    simp [registered, OS.profile, Quic.RingFree.Registered.trace, Quic.RingFree.Registered.fetchSites,
+      observedRing, ringRows, Row.spans, Span.event, gateKey, reg, rd, wr, Profile.stack] <;> exact ⟨conn, out⟩
+
+theorem trace_execution (os : OS) (certificate : Baseline.Equal (registered os).Requirements)
+    (a : Invocation os) (e : ExecutionEntry os a.load a.base a.cpu) :
+    ∃ t, run a (planned os.profile (gateKey a.cpu a.base a.load.actualEntry)) t := by
+  obtain ⟨load, base, s⟩ := a
+  change ExecutionEntry os load base s at e
+  obtain ⟨c, prefixPath, mem, live, sp, x, o, _, lr, pc, prefixABI⟩ := fetched_prefix base s e.toEntry
+  have nested := admit e mem live sp x o lr pc
+  obtain ⟨r, run⟩ := certificate.terminationAndBounds.1 load c nested
+  have returned := certificate.callingConvention.2 load c _ r nested run
+  have output := certificate.referenceOutput load c _ r nested run
+  change r.pc = load.actualCall + 4 ∧ r.sp = c.sp ∧ r.status = .Running ∧ _ at returned
+  have actual : r.pc = base + 28 := by
+    rw [returned.1, e.branch, BitVec.add_assoc]
+    rfl
+  have ring : r.mem = afterRing s := by
+    have h := output.1
+    change r.mem = c.mem.write64 (reg c 1) (Quic.RingFree.Registered.result
+      (c.mem.read64 (reg c 0 + 0x8a8)) (c.mem.read64 (reg c 0 + 0x898))) at h
+    rw [h, x, o, mem, spillWord e _ (by simp [inputs]), spillWord e _ (by simp [inputs])]
+    rfl
+  have frame := returned.2.1.trans sp
+  obtain ⟨suffixEntry, _, out, _⟩ := postEntry e actual returned.2.2.1 ring frame
+  have seen := certificate.publicControlAndAddresses.1 load c _ r nested run
+  have measured := observed_call os load c s base x o (run.2.symm.trans seen)
+  have head := prefix_trace e.toEntry load.actualEntry
+  have same := counted_unique (fun _ => rfl) head.counted prefixPath
+  rw [same] at head
+  obtain ⟨_, _, conn, packet, space, needs, _⟩ := restoredSlots s
+  obtain ⟨t, tail⟩ := suffix_trace suffixEntry load.actualEntry frame
+    (by rw [saved, ring, frame, conn]) (by rw [saved, ring, frame, packet])
+    (by rw [saved, ring, frame, space]) (by rw [saved, ring, frame, needs]) out
+  refine ⟨t, c, r, _, _, head, rfl, run.1, tail, rfl, ?_⟩
+  dsimp only
+  rw [measured]
+  cases os <;> rfl
 
 end Quic.MayElicit.ARM64Frame

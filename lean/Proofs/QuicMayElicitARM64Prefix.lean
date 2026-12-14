@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitARM64Trace
 import Expected.QuicMayElicitARM64Frame
 
 namespace Quic.MayElicit.ARM64Frame
@@ -189,9 +190,12 @@ private theorem evalStep {base : Word} {s : State} (e : Prefix base s) (i : Nat)
   · exact eval6
 
 private theorem fetchedStep {base : Word} {s : State} (e : Prefix base s)
-    (i : Nat) (hi : i < 7) : Step (program base) (atStep base s i) (atStep base s (i + 1)) := by
+    (i : Nat) (hi : i < 7) : Retired base insts[i]! (atStep base s i) (atStep base s (i + 1)) := by
   rw [← evalStep e i hi]
-  apply Step.exec
+  have go {s : State} {i : Instr} (live : s.status = .Running)
+      (read : (program base).fetchMem s.mem s.pc = some i) :
+      Retired base i s ((program base).evalInst i s) := ⟨.exec live read, read⟩
+  apply go
   · have choices : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 ∨ i = 5 ∨ i = 6 := by omega
     rcases choices with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> exact e.2.1
   · have pc := e.1
@@ -291,10 +295,51 @@ theorem fetched_prefix : PrefixExpected := by
   intro base s entry
   have e := prepare entry
   refine ⟨atStep base s 7, ?_, rfl, e.2.1, rfl, ?_, ?_, ?_, ?_, rfl, rfl⟩
-  · exact .next (fetchedStep e 0 (by decide)) <| .next (fetchedStep e 1 (by decide)) <|
-      .next (fetchedStep e 2 (by decide)) <| .next (fetchedStep e 3 (by decide)) <|
-      .next (fetchedStep e 4 (by decide)) <| .next (fetchedStep e 5 (by decide)) <|
-      .next (fetchedStep e 6 (by decide)) <| .zero _
+  · exact .next (fetchedStep e 0 (by decide)).1 <| .next (fetchedStep e 1 (by decide)).1 <|
+      .next (fetchedStep e 2 (by decide)).1 <| .next (fetchedStep e 3 (by decide)).1 <|
+      .next (fetchedStep e 4 (by decide)).1 <| .next (fetchedStep e 5 (by decide)).1 <|
+      .next (fetchedStep e 6 (by decide)).1 <| .zero _
   all_goals simp [atStep, frame, framed, pcAt, reg, State.readReg64, State.writeReg64, RegFile.read, RegFile.write]
+
+open Resources Contract
+
+theorem prefix_trace {base : Word} {s : State} (entry : Entry base s) (ring : Word) :
+    Logged base s (expectedBlock (gateKey s base ring) armPrefix) (atStep base s 7) := by
+  have e := prepare entry
+  have log := Logged.next (fetchedStep e 0 (by decide)) <|
+      Logged.next (fetchedStep e 1 (by decide)) <| Logged.next (fetchedStep e 2 (by decide)) <|
+      Logged.next (fetchedStep e 3 (by decide)) <| Logged.next (fetchedStep e 4 (by decide)) <|
+      Logged.next (fetchedStep e 5 (by decide)) <| Logged.next (fetchedStep e 6 (by decide)) <|
+      Logged.done _
+  have pc := entry.pc
+  simp [atStep, frame, framed, frameBase, pcAt, pc, insts, observeGate, State.readReg64,
+    State.writeReg64, BitVec.add_assoc] at log
+  simpa [atStep, frame, framed, frameBase, pcAt, pc, State.writeReg64, expectedBlock, gateKey,
+    armPrefix, Row.spans, Span.event, wr, BitVec.sub_eq_add_neg, BitVec.add_assoc] using log
+
+theorem Logged.counted {base : Word} {s t : State} {obs : Observations}
+    (logged : Logged base s obs t) : CountedSteps (program base) obs.length s t := by
+  induction logged with
+  | done => exact .zero _
+  | next one _ ih => exact .next one.1 ih
+
+theorem step_deterministic {p : Program} (internal : ∀ a, p.externAt? a = none)
+    {s a b : State} (first : Step p s a) (second : Step p s b) : a = b := by
+  have unhooked := internal s.pc
+  cases first <;> cases second <;> simp_all
+
+theorem Logged.unique {base : Word} {s t u : State} {xs ys : Observations}
+    (l : Logged base s xs t) (r : Logged base s ys u) (len : xs.length = ys.length) :
+    xs = ys ∧ t = u := by
+  induction l generalizing ys u with
+  | done => cases r <;> simp_all
+  | next one _ ih =>
+    cases r with
+    | done => simp at len
+    | next other rest =>
+      cases step_deterministic (fun _ => rfl) one.1 other.1
+      cases Option.some.inj (one.2.symm.trans other.2)
+      obtain ⟨rfl, rfl⟩ := ih rest (Nat.succ.inj len)
+      exact ⟨rfl, rfl⟩
 
 end Quic.MayElicit.ARM64Frame
