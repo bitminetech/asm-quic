@@ -16,45 +16,30 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x237e60
-  | .windowsX86 => 0x1400138a0
-  | .macosX86 => 0x1000095b0
-  | .linuxArm => 0x247f80
-  | .windowsArm => 0x140011c10
-  | .macosArm => 0x100008d20
-  | .linuxRV => 0x4e060
+  | .linuxX86 => 0x238740
+  | .windowsX86 => 0x140014590
+  | .macosX86 => 0x10000a0c0
+  | .linuxArm => 0x248940
+  | .windowsArm => 0x140012aa0
+  | .macosArm => 0x1000097f0
+  | .linuxRV => 0x4e980
 
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    [⟨0x7caf, le 5 0xffff834ce8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x8980, le 5 0xffff767be8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x9488, le 5 0xffff6b73e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x9507, le 5 0xffff6af4e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x957b, le 5 0xffff6a80e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x95c8, le 5 0xffff6a33e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0xd9b8, le 5 0xffff2643e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0xddcd, le 5 0xffff222ee8, le 9 0x7048d496824448b48, 104⟩,
-     ⟨0xf3c8, le 5 0xffff0c33e8, le 9 0x7048d493824448b48, 56⟩]
+    [⟨0x9567, le 5 0xffff6a94e8, le 9 0x7048d492824448b48, 40⟩,
+     ⟨0xb26c, le 5 0xffff4d8fe8, le 9 0x7048d492824448b48, 40⟩,
+     ⟨0x1084b, le 5 0xfffef7b0e8, le 9 0x7048d496824448b48, 104⟩,
+     ⟨0x120c5, le 5 0xfffedf36e8, le 9 0x7048d493824448b48, 56⟩]
   | .linuxArm | .windowsArm | .macosArm =>
-    [⟨0x8040, le 4 0x97ffdff0, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x8dd0, le 4 0x97ffdc8c, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x98d4, le 4 0x97ffd9cb, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x9960, le 4 0x97ffd9a8, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x99e0, le 4 0x97ffd988, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x9a2c, le 4 0x97ffd975, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0xdff8, le 4 0x97ffc802, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0xe3e8, le 4 0x97ffc706, le 8 0x8b000360f94057e0, 168⟩,
-     ⟨0xfbe4, le 4 0x97ffc107, le 8 0x8b000360f9403fe0, 120⟩]
+    [⟨0x9240, le 4 0x97ffdb70, le 8 0x8b000360f94037e0, 104⟩,
+     ⟨0xaf94, le 4 0x97ffd41b, le 8 0x8b000360f94037e0, 104⟩,
+     ⟨0x103dc, le 4 0x97ffbf09, le 8 0x8b000360f94057e0, 168⟩,
+     ⟨0x11d7c, le 4 0x97ffb8a1, le 8 0x8b000360f9403fe0, 120⟩]
   | .linuxRV =>
-    [⟨0x6b0a, le 4 0xcf6f90ef, le 4 0x95667566, 120⟩,
-     ⟨0x7704, le 4 0x8fdf80ef, le 4 0x95667566, 120⟩,
-     ⟨0x803c, le 4 0xfc5f70ef, le 4 0x95667566, 120⟩,
-     ⟨0x80b8, le 4 0xf49f70ef, le 4 0x95667566, 120⟩,
-     ⟨0x8128, le 4 0xed9f70ef, le 4 0x95667566, 120⟩,
-     ⟨0x8168, le 4 0xe99f70ef, le 4 0x95667566, 120⟩,
-     ⟨0xbd42, le 4 0xabef40ef, le 4 0x95667566, 120⟩,
-     ⟨0xc0e2, le 4 0xf1ff30ef, le 4 0x9566652e, 200⟩,
-     ⟨0xd5a8, le 4 0xa59f20ef, le 4 0x9566652a, 136⟩]
+    [⟨0x7a22, le 4 0xddef80ef, le 4 0x95667566, 120⟩,
+     ⟨0x93c2, le 4 0xc3ff60ef, le 4 0x95667566, 120⟩,
+     ⟨0xdb9e, le 4 0xc62f20ef, le 4 0x9566652e, 200⟩,
+     ⟨0xf1d2, le 4 0xe2ff00ef, le 4 0x9566652a, 136⟩]
 
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (executable : Address → Nat → Prop) (output callerStack : Address) : Prop :=

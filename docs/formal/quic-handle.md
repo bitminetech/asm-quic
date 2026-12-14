@@ -40,7 +40,15 @@ cover the QUIC protocol. The slot tables and handles belong to asm-quic.
   configuration and ordinary RAM mapping. Its output physical word
   is disjoint from the mapped inputs, code and translation structures.
 
-## Linked development evidence
+## Current linked caller
+
+The only direct call now comes from `quic_stream_handle`. The registration
+checks the wrapper setup, the call to this leaf and the first instruction
+after return. The wrapper forwards the output pointer. The leaf proof starts
+at entry and allows arbitrary valid argument locations for either table.
+The enclosing caller establishes the input layout and ownership.
+
+## Historical development evidence
 
 - Assembly revision `3821a26489aae3d1c7f606771c0d1ef12811d69a`.
 - Seven-runner manifest SHA-256

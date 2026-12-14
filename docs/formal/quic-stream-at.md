@@ -45,7 +45,8 @@ ABI follows Section 6 of asm-standard
 
 ## Caller boundary and public observations
 
-The linked registrations contain nine incoming calls per profile.
+The linked registrations contain four incoming calls per profile from `quic_conn_free`,
+`quic_stream_free`, `quic_app_frames` and `quic_conn_tell`.
 The scoped continuation proof decodes each real direct displacement,
 proves it survives the slide and decodes both post-return instructions.
 At every site it shows that the stack loading instruction addresses the

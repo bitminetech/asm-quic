@@ -19,11 +19,7 @@ from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 
 SYMBOL = "quic_stream_at"
 SIZES = {"x86_64": 24, "arm64": 32, "riscv64": 20}
-CALLERS = [
-    "quic_conn_free", "quic_ref_stream", "quic_stream_free",
-    "quic_stream_find", "quic_assign_ids", "quic_assign_ids",
-    "quic_app_pending", "quic_app_frames", "quic_conn_tell",
-]
+CALLERS = ["quic_conn_free", "quic_stream_free", "quic_app_frames", "quic_conn_tell"]
 CALL_LENGTH = {"x86_64": 5, "arm64": 4, "riscv64": 4}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 

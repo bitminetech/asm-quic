@@ -88,6 +88,46 @@
         "EthLib.Cryptography.Secp256k1.Montgomery"
       ],
       "compatibility": "Full module with proof-only dsimp and if_pos, if_neg, dif_pos and dif_neg rewrites for Lean 4.29.1."
+    },
+    "EthLib/Serialization/DerValues.lean": {
+      "original_source": "EthLib/Serialization/Der.lean",
+      "original_sha256": "f7dfec3f817b48b5fdff81e78f46d53b52da31db992a0fd034e9cd65a7af3f28",
+      "sha256": "1d7da2d71876549cc00dd933d0c7b95f033ba17933149215dced54ea5374dc2d",
+      "names": [
+        "EthLib.Serialization.Der.Value",
+        "EthLib.Serialization.Der.Header.value",
+        "EthLib.Serialization.Der.readAt",
+        "EthLib.Serialization.Der.read",
+        "EthLib.Serialization.Der.readTag",
+        "EthLib.Serialization.Der.exact",
+        "EthLib.Serialization.Der.headers",
+        "EthLib.Serialization.Der.children",
+        "EthLib.Serialization.Der.encodingLe",
+        "EthLib.Serialization.Der.ascending",
+        "EthLib.Serialization.Der.integer",
+        "EthLib.Serialization.Der.natural",
+        "EthLib.Serialization.Der.boolean",
+        "EthLib.Serialization.Der.bitString",
+        "EthLib.Serialization.Der.oid",
+        "EthLib.Serialization.Der.validBits",
+        "EthLib.Serialization.Der.unicodeScalar",
+        "EthLib.Serialization.Der.fixedString",
+        "EthLib.Serialization.Der.primitive",
+        "EthLib.Serialization.Der.components",
+        "EthLib.Serialization.Der.validate"
+      ]
+    },
+    "EthLib/Networking/Libp2p/TlsAlgorithm.lean": {
+      "original_source": "EthLib/Networking/Libp2p/Tls.lean",
+      "original_sha256": "ef9fc0914cd42e029c391d3c85694eb8e13a8c9e6d3b728108cec6e2ec5009cf",
+      "sha256": "0896e067e359c1f6bc437ec81d4d905f4cf8ce209eaa1a943238c5caeca8558d",
+      "names": [
+        "EthLib.Networking.Libp2p.Tls.Oid",
+        "EthLib.Networking.Libp2p.Tls.der",
+        "EthLib.Networking.Libp2p.Tls.fields",
+        "EthLib.Networking.Libp2p.Tls.readAlgorithm",
+        "EthLib.Networking.Libp2p.Tls.ecdsaSha256Oid"
+      ]
     }
   }
 }

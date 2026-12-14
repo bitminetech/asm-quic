@@ -13,6 +13,12 @@ from check_vput2_linked import BRANCHES, INSTRUCTION, LABEL, TARGET_ADDRESS
 from ci_modules import digest, require
 
 NAMES = {
+    "DerDigits": ("quic_der_digits", ["quic_der_time"] * 7),
+    "CertAlg": ("quic_cert_alg", ["quic_cert_check"]),
+    "ExtUnderstood": ("quic_ext_understood", ["quic_cert_exts"]),
+    "LowS": ("quic_low_s", ["quic_host_verify"]),
+    "Handle": ("quic_handle", ["quic_stream_handle"]),
+    "ConnHandle": ("quic_conn_handle", ["quic_stream_tell", "quic_conn_tell", "quic_conn_tell"]),
     "RangeInsert": ("quic_range_insert", ["quic_recv_pn"]),
     "RangeRemove": ("quic_range_remove", ["quic_recv_pn"]),
     "RangesRemove": ("quic_ranges_remove", ["quic_stream_advance", "quic_stream_out"]),
@@ -36,6 +42,15 @@ def registration(name, prefix, profile, os, isa):
             edges = f"[{root}.site .{profile} .advance, {root}.site .{profile} .send]"
         reg = (f"(({root}.linkedEntry .{profile}).toNat, {edges}.map fun s => "
                "(s.displacement, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat))")
+    elif name in ("Handle", "ConnHandle"):
+        image = f"({root}.image .{profile})"
+        if name == "Handle":
+            sites = (f"(({root}.instructionSites .{profile} true ++ {root}.instructionSites .{profile} false)"
+                     ".eraseDups.mergeSort (· ≤ ·))")
+        else:
+            sites = f"({root}.widths .{profile}).map Prod.fst"
+        reg = (f"(({root}.linkedEntry .{profile}).toNat, ({root}.incoming .{profile}).map fun s => "
+               "(s.offset, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat, s.setup.map UInt8.toNat))")
     elif name == "AllocSlot":
         sites = f"{prefix}.sites" if isa != "arm64" else f"(List.range {prefix}.words.length).map (· * 4)"
         reg = (f"({root}.edges .{profile}).map fun e => (e.linkedEntry.toNat, e.linkedCall.toNat, "
@@ -68,14 +83,19 @@ def extract(job, expected, prefix, isa):
     return model, name, {k: ast.literal_eval((job.out / f"{k}.txt").read_text()) for k in targets}
 
 
-def measure(objdump, path, target, image, sha, name, sites, reg):
+def measure(objdump, path, target, image, sha, name, sites, reg, *, setups=None, fetch_tail=b''):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
+    setups = setups or {}
+    if name in ("Handle", "ConnHandle"):
+        entry, edges = reg
+        setups = {entry + d: bytes(setup) for d, _, _, setup in edges}
+        reg = [(entry, entry + d, op, resume) for d, op, resume, _ in edges]
     if name == "RangesRemove":
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0][0]
-    padding = 2 if isa == "riscv64" and name == "SigalgsOk" else 0
+    padding = 2 if isa == "riscv64" and name in ("SigalgsOk", "ExtUnderstood") else 0
     size = len(image) - padding
     end = entry + size
     entries, calls, code = [], [], {}
@@ -109,15 +129,22 @@ def measure(objdump, path, target, image, sha, name, sites, reg):
     require([(entry, pc, list(raw), list(code[pc + len(raw)])) for _, pc, raw in calls] == reg,
             f"call site or continuation differs for {target} {symbol}")
     data, regions, relocs, fmt, page = ranges(objdump, path, target, image[:size], entry, symbol=symbol)
-    protected, incoming = [(entry, image)], []
+    protected, incoming = [(entry, image + fetch_tail)], []
     for caller, pc, raw in calls:
         resume = pc + len(raw)
         protected.extend([(pc, raw), (resume, code[resume])])
         incoming.append(dict(caller=caller, site=hex(pc), bytes=raw.hex(), continuation=hex(resume),
                              continuation_bytes=code[resume].hex()))
+        if pc in setups:
+            span = setups[pc]
+            first = pc - len(span)
+            require(first in code and span and b"".join(code[p] for p in code if first <= p < pc) == span,
+                    f"incorrect caller setup for {symbol}")
+            protected.append((first, span))
+            incoming[-1].update(setup=hex(first), setup_bytes=span.hex())
     check_ranges(data, regions, relocs, protected, page)
     return dict(entry=hex(entry), format=fmt, calls=incoming, image_sha256=sha, retire_sites=sites,
-                fetch_padding=image[size:].hex())
+                fetch_padding=(image[size:] + fetch_tail).hex())
 
 
 def check(args, manifest, model, name, registrations):
@@ -125,7 +152,7 @@ def check(args, manifest, model, name, registrations):
     for target, info in manifest["artifacts"].items():
         inputs = args.objdump, args.artifact_root / info["path"], target, model.read_bytes(), digest(model)
         # Lean prints a right-associated product as a flat tuple.
-        if name in ("RangeInsert", "RangeRemove", "RangesRemove"):
+        if name in ("RangeInsert", "RangeRemove", "RangesRemove", "ConnHandle", "Handle"):
             sites, entry, details = registrations[target]
             reg = entry, details
         else:

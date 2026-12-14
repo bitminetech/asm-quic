@@ -43,8 +43,7 @@ Its pointer arguments and status follow Section 6 of asm-standard
 
 ## Linked caller boundary
 
-Each profile links four direct calls from `quic_conn_find`,
-`quic_conn_find_odcid`, `quic_stream_free` and `quic_connections`.
+Each profile links two direct calls from `quic_stream_free` and `quic_connections`.
 The integration clause in `Baseline.Equal` decodes each direct displacement,
 proves the target under the image slide and decodes both instructions after
 return. The load addresses the borrowed output word and the next instruction

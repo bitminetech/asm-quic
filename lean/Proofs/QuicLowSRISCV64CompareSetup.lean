@@ -45,15 +45,15 @@ theorem comparisonSetup {l s t c} (h : Loaded l s)
         a + sign_extend (m := 64) off = table := by
       cases c with
       | half =>
-        refine ⟨-982, rfl, ?_⟩
-        change ((base + 32#64) + 8192#64) + (-982#64) = base + 7242#64
+        refine ⟨-150, rfl, ?_⟩
+        change ((base + 32#64) + 8192#64) + (-150#64) = base + 8074#64
         simp only [BitVec.add_assoc]
-        rw [show 32#64 + (8192#64 + (-982#64)) = 7242#64 by decide]
+        rw [show 32#64 + (8192#64 + (-150#64)) = 8074#64 by decide]
       | order =>
-        refine ⟨-1002, rfl, ?_⟩
-        change ((base + 84#64) + 8192#64) + (-1002#64) = base + 7274#64
+        refine ⟨-170, rfl, ?_⟩
+        change ((base + 84#64) + 8192#64) + (-170#64) = base + 8106#64
         simp only [BitVec.add_assoc]
-        rw [show 84#64 + (8192#64 + (-1002#64)) = 7274#64 by decide]
+        rw [show 84#64 + (8192#64 + (-170#64)) = 8106#64 by decide]
     obtain ⟨off, ins, addr⟩ := branch
     have run := stepAdd h UsedReg.x11 ⟨f1.1, fun p _ => f1.2 p trivial⟩
       (by cases c <;> decide) (atAdvance _ _ _ _) ins a

@@ -82,8 +82,7 @@ structure Entry (os : OS) (load : Load os.profile) (s : State) : Prop where
   outputCode : ∀ i j, i < 80 → j < 8 →
     load.actualEntry + BitVec.ofNat 64 i ≠ outputPtr s + BitVec.ofNat 64 j
   linked : LinkedCall os.profile load s.mem.read8
-    (fun address n => s.mem.canExec address n = true) (slotPtr s) (stridePtr s) (outputPtr s)
-    s.sp ((input s).stride == 352)
+    (fun address n => s.mem.canExec address n = true) (outputPtr s)
 
 def ambient (s : State) : State :=
   {s with regs := RegFile.empty, pc := 0, mem := Memory.empty, pstate := PState.zero}
