@@ -77,8 +77,16 @@ The second applies the checked Linux ring theorem to the exact state produced
 by JAL. Given the ring entry grants, it proves seven more retirements, return
 to the continuation, zero status and the eight bytes of the reference result.
 
-The ARM64 and x86-64 middle instructions, the RV64GC instructions before and
-after the nested call, and the enclosing callers
+The [ARM64 middle and suffix proofs](../../lean/Proofs/QuicMayElicitARM64Middle.lean)
+use the [ring return state](../../lean/Expected/QuicMayElicitARM64Middle.lean).
+They fetch and retire all 25 instructions at offsets 28 through 124, recover the
+five saved arguments and evaluate the admission tests from memory. Given the
+ring result in the private slot, the suffix proof composes those steps with
+the six-instruction epilogue. It establishes the exact store of the reference
+decision, zero status and restoration of SP, FP, LR and the return PC.
+Both statements passed fresh kernel replay and the three-axiom audit.
+
+The x86-64 middle instructions and the RV64GC instructions before and after the nested call
 still need fetched-execution proofs. Full composition must establish the
 ring entry premises from the gate's ABI entry, source the decision words
 from the declared buffers, preserve the ABI and prove the complete trace. The linked checks cover the assembly bytes and direct transfers.
