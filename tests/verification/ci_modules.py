@@ -56,7 +56,9 @@ class Replay:
                 resource.setrlimit(resource.RLIMIT_STACK, (budget if hard == resource.RLIM_INFINITY
                                                            else min(hard, budget), hard))
         try:
-            subprocess.run([self.bin / tool, *args], cwd=self.out, env=env, check=True, timeout=2400)
+            # Fresh replay checks the union of all registered proofs for this ISA.
+            timeout = 7200 if tool == "leanchecker" else 2400
+            subprocess.run([self.bin / tool, *args], cwd=self.out, env=env, check=True, timeout=timeout)
         finally:
             if stack is not None:
                 resource.setrlimit(resource.RLIMIT_STACK, stack)
