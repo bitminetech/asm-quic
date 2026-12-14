@@ -156,7 +156,7 @@ quic_stream_find(state, head, id, offset) -> status
 
 ### ABI
 
-- Role is L0. The symbol `quic_stream_find` is local to its object.
+- Role: L0. The symbol `quic_stream_find` is local to its object.
 - Section 6 core ABI. Pointer registers are `rdi, rsi, rdx, rcx` on x86-64, `x0–x3` on ARM64 and `a0–a3` on RISC-V. Status returns in `rax`, `x0` or `a0`.
 - Both call sites in `quic_peer_stream` borrow the projected head and pass separate stack words for query and output. The caller converts a match offset to a transient pointer and maps the sentinel to a null pointer.
 
@@ -255,7 +255,7 @@ quic_assign_ids(state, connection_offset) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_assign_ids`, local to the linked core.
 - Uses the core ABI on all targets.
 - Argument order is `state`, `connection_offset`.
@@ -521,7 +521,7 @@ quic_stream_drop_rx(state, stream_offset) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - The symbol `quic_stream_drop_rx` is local to its object.
 - Argument order follows the signature and uses the core ABI of section 6.
 
@@ -823,7 +823,7 @@ quic_ranges_remove(list, selection) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_ranges_remove`, local to the core.
 - Convention is the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order is the list pointer followed by the selection pointer.
@@ -925,7 +925,7 @@ quic_rx_limits(stream, connection, receive, transport_error) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_rx_limits`, local to its object.
 - Uses the standard core ABI with pointers in signature order.
 
@@ -1217,7 +1217,7 @@ quic_stream_credit(config, connection, stream) -> status
 
 ### ABI
 
-- Role L0. The symbol `quic_stream_credit` is local to its object.
+- Role: L0. The symbol `quic_stream_credit` is local to its object.
 - Core ABI for each ISA under ARCHITECTURE.md section 6.
 - Argument order is `config`, `connection`, `stream` followed by the returned status.
 

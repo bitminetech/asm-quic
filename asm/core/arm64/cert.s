@@ -355,6 +355,7 @@ END_FUNCTION quic_der_time
  * A zero next offset reports invalid DER. Validate all fields before publication.
  */
 LOCAL_FUNCTION quic_der_int_get
+    UNWIND_END_PROLOGUE
     ldr     x9, [x1, #16]
     cmp     x9, #8
     b.lo    9f

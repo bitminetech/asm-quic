@@ -243,7 +243,7 @@ quic_conn_find(dcid, n, node, offset) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Internal symbol `quic_conn_find`.
 - Core ABI for each ISA.
 - Argument order `dcid`, `n`, `node`, `offset`.
@@ -333,7 +333,7 @@ quic_conn_find_odcid(dcid, socket, addr, node, dcid_extent, offset) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Internal symbol `quic_conn_find_odcid`.
 - Core ABI for each ISA.
 - Argument order `dcid`, `socket`, `addr`, `node`, `dcid_extent`, `offset`.

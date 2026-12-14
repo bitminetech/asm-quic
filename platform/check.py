@@ -25,6 +25,8 @@ Checks on the instructions, once for each ISA, on its Linux object. The core
 uses the same instruction sequence on every OS (section 7).
 - Calls: every call goes straight to a function of the library or to a
   declared dependency function. No indirect calls or jumps.
+- Tail calls: only declared direct, unconditional transfers to exact function
+  entries may reuse the caller's return address. Record them in the call graph.
 - Branches: every other branch stays inside its function.
 - Stack: no load or store below the stack pointer.
 - ARM64: no use of x18. A function that calls keeps an x29 frame record:
@@ -252,7 +254,11 @@ def disassemble(obj):
             continue
         if m and functions[current]:
             a, mn, ops, _ = functions[current][-1]
-            functions[current][-1] = (a, mn, ops, re.sub(r"[-+]0x[0-9a-f]+$", "", m.group(3)))
+            # Only the x86-64 PC-relative operand needs its linker bias removed.
+            symbol = m.group(3)
+            if m.group(2) in ("R_X86_64_PLT32", "R_X86_64_PC32"):
+                symbol = re.sub(r"-0x4$", "", symbol)
+            functions[current][-1] = (a, mn, ops, symbol)
             continue
         m = INSTRUCTION.match(line)
         if m and not m.group(2).startswith("R_"):
@@ -307,18 +313,30 @@ def target_address(operands):
     return int(m.group(1), 16) if m else None
 
 
+TAIL_OP = {"x86_64": "jmp", "arm64": "b", "riscv64": "j"}
+
+
+def declared_tails():
+    with open("include/quic.inc", encoding="utf-8") as f:
+        return set(re.findall(r"^ \* tail (\w+) (\w+)$", f.read(), re.MULTILINE))
+
+
 def check_instructions(isa, library, roles, deps):
     target = f"linux-{isa}"
     calls = []
+    tails = declared_tails()
+    seen = set()
     with tempfile.TemporaryDirectory() as directory:
         for obj in members(f"build/{target}/libasm-{library}.a", directory):
-            check_object(target, isa, obj, roles, deps, calls)
+            check_object(target, isa, obj, roles, deps, calls, tails, seen)
+    for caller, callee in sorted(tails - seen):
+        fail(target, f"missing declared tail call {caller} to {callee}")
     with open(f"build/{target}/calls.txt", "w") as f:
         for caller, callee in sorted(set(calls)):
             f.write(f"{caller} {callee}\n")
 
 
-def check_object(target, isa, obj, roles, deps, calls):
+def check_object(target, isa, obj, roles, deps, calls, tails, seen):
     """The instruction checks on one object. Appends its calls to calls."""
     if isa == "riscv64":
         # RISC-V branches carry relocations to .Ltmp labels: resolve them by address.
@@ -382,14 +400,25 @@ def check_object(target, isa, obj, roles, deps, calls):
                 if not (mnemonic == "jalr" and previous and previous[1] == "auipc" and previous[3]):
                     fail(target, f"{where}: indirect jump")
 
-            # Branches stay inside the function.
+            # A direct RV64 jal writes ra (objdump omits the implicit rd).
+            # An unconditional tail transfer leaves the return address intact.
+            # Both must land on a function entry, never an interior label.
             if BRANCHES[isa].match(mnemonic):
                 if isa == "riscv64" and reloc:
                     destination = addresses.get(reloc)
                 else:
                     destination = target_address(operands)
                 if destination is None or not lo <= destination < hi:
-                    fail(target, f"{where}: branch out of the function: {mnemonic} {operands}")
+                    callee = start_of.get(destination)
+                    edge = (name, callee)
+                    if callee in roles and mnemonic == TAIL_OP[isa] and edge in tails:
+                        calls.append(edge)
+                        seen.add(edge)
+                    elif (isa == "riscv64" and mnemonic == "jal" and callee in roles
+                          and re.match(r"^(?:ra,\s*)?0x[0-9a-f]+ <", operands)):
+                        calls.append(edge)
+                    else:
+                        fail(target, f"{where}: branch out of the function: {mnemonic} {operands}")
 
             if isa == "arm64" and re.search(r"\b[xw]18\b", operands):
                 fail(target, f"{where}: uses x18")

@@ -128,7 +128,7 @@ quic_cid_put(p, n, cid) -> status
 
 ### ABI
 
-- Role L0, with the symbol `quic_cid_put` local to its object.
+- Role: L0. The symbol `quic_cid_put` is local to its object.
 - Uses the core ABI for each ISA. Pass `p`, `n`, and `cid` in RDI, RSI, and RDX on x86-64, X0, X1, and X2 on ARM64, or A0, A1, and A2 on RV64GC. Status returns in RAX, X0, or A0, respectively.
 
 ### Proofs
@@ -321,7 +321,7 @@ quic_on_vn(datagram, conn, extent) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Symbol `quic_on_vn`, local to its object.
 - Core ABI from ARCHITECTURE.md section 6.
 - Argument order `datagram`, `conn`, `extent`.
@@ -1481,7 +1481,7 @@ quic_app_pending(state, connection_offset, mode, pending) -> status
 
 ### ABI
 
-- Role L0. Symbol `quic_app_pending`, local to its object.
+- Role: L0. Symbol `quic_app_pending`, local to its object.
 - Core ABI for each ISA under ARCHITECTURE.md section 6. The four pointers are
   passed in signature order. The status uses the integer return register.
 
@@ -1592,7 +1592,7 @@ quic_stream_ref(kind, generation, slot, packet) -> status
 
 ### ABI
 
-- Role L0. Symbol `quic_stream_ref`, local to its object.
+- Role: L0. Symbol `quic_stream_ref`, local to its object.
 - Uses the core ABI for each ISA (ARCHITECTURE.md section 6). All four arguments pass by pointer.
 
 ### Lean reference
@@ -1707,7 +1707,7 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Symbol `quic_stream_read`, local to its object.
 - Convention is the section 6 core ABI.
 - Argument order is `stream`, `arena`, `request`, `extents`, `dst`.

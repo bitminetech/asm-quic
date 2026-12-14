@@ -635,6 +635,7 @@ END_FUNCTION quic_shared
  * The aligned destination is written at its byte offset; written is the wire length.
  */
 LOCAL_FUNCTION quic_cert_message
+    UNWIND_END_PROLOGUE
     ldr     x4, [x1]
     cbz     x4, 8f
     cmp     x4, #CERT_ROOM

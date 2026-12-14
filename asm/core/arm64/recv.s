@@ -44,6 +44,7 @@ END_FUNCTION quic_initial_install
 
 /* quic_cid_put(p, n, cid) -> status: p is aligned; n points to a u64 at most 20. */
 LOCAL_FUNCTION quic_cid_put
+    UNWIND_END_PROLOGUE
     ldr     x3, [x1]
     str     x3, [x2, #QUIC_CID_LENGTH]
     str     xzr, [x2, #QUIC_CID_ID]

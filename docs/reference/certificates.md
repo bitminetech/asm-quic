@@ -192,7 +192,7 @@ quic_der_next(base, extent, tlv) -> status
 
 ### ABI
 
-- Role is L0. The symbol `quic_der_next` is local to the core object.
+- Role: L0. The symbol `quic_der_next` is local to the core object.
 - Uses the core ABI for each ISA and passes arguments in the order shown.
 
 ### Reference
@@ -274,7 +274,7 @@ quic_der_take(base, tag, extent, tlv) -> status
 
 ### ABI
 
-- Role L0, local to its object.
+- Role: L0. Local to its object.
 - Uses the core ABI.
 - Argument order is `base`, `tag`, `extent`, `tlv`.
 - Certificate code that uses absolute positions builds portable arguments in its stack frame and resolves offsets against the DER cursor after a successful call.
@@ -338,7 +338,7 @@ quic_bytes_is(p, n, q, m, equal) -> status
 
 ### ABI
 
-- Role is L0. The symbol `quic_bytes_is` is local to the core object.
+- Role: L0. The symbol `quic_bytes_is` is local to the core object.
 - Uses the core ABI for each ISA and passes arguments in the order shown.
 - Equal lengths tail-call [`quic_equal`](node.md#function-quic_equal) with the same return continuation.
 
@@ -395,7 +395,7 @@ quic_der_digits(p, n, number) -> status
 
 ### ABI
 
-- Role is L0. The symbol `quic_der_digits` is local to the core object.
+- Role: L0. The symbol `quic_der_digits` is local to the core object.
 - Uses the core ABI for each ISA and passes arguments in the order shown.
 
 ### Reference
@@ -581,7 +581,7 @@ quic_der_sig_get(input, bounds, found, signature) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Symbol `quic_der_sig_get`, local to its object.
 - Core ABI for each ISA under section 6 of the architecture standard.
 - Argument order `input`, `bounds`, `found`, `signature`.
@@ -640,7 +640,7 @@ The trace depends on the leading zero count and the high bit of the first retain
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Symbol `quic_der_int_put`, local to its object.
 - Core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order `src`, `dst`, `written`.
@@ -786,7 +786,7 @@ Writes only the state buffer. The scalar is part of a public signature, so scala
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - The symbol `quic_low_s` is local to its object.
 - Each target uses its core ABI. The first integer argument holds the state buffer pointer and the integer return register holds the unsigned 64-bit status.
 
@@ -842,7 +842,7 @@ quic_cert_alg(content, extent, kind) -> status
 
 ### ABI
 
-- L0, local symbol, core ABI for each ISA under ARCHITECTURE.md §6.
+- Role: L0. Local symbol, core ABI for each ISA under ARCHITECTURE.md §6.
 - The argument registers carry `content`, `extent`, and `kind` in that order. The integer return register carries status.
 
 ### Reference
@@ -1040,7 +1040,7 @@ quic_pb_key(p, n, out) -> status
 
 ### ABI
 
-- Role L0, local to its object.
+- Role: L0. Local to its object.
 - Core argument order is `p`, `n`, `out`.
 
 ### Reference
@@ -1191,7 +1191,7 @@ The count, addresses and offsets determine the control flow and accessed address
 
 ### ABI
 
-- Role L0. The symbol is local to its object.
+- Role: L0. The symbol is local to its object.
 - Argument order `src`, `args`, `dst`, `written`. The status is returned in the core ABI integer return register.
 
 ### Reference

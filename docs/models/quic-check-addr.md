@@ -1,5 +1,7 @@
 # quic_check_addr fetched models
 
+Validate a portable address family and UDP port on all three ISAs.
+
 ## Reference and execution
 
 The portable Address layout stores the address family and UDP port as two little-endian u64 words. The reference accepts only families 4 and 6 and ports below 65536. The assembly reads both metadata words, stores one u64 validity word, and returns status 0. [Requirements](../reference/node.md#function-quic_check_addr) · [Lean reference](../../lean/Reference/QuicCheckAddr.lean)

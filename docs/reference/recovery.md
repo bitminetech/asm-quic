@@ -480,7 +480,7 @@ quic_history_reserve(state, request) -> status
   copies at most the retained history, and needs at most one new heap allocation.
   Its own stack is 96 bytes on x86-64 (including the return address), 96 bytes on
   ARM64, and 112 bytes on RISC-V. It takes no scratch argument.
-- Local core function. Argument order is `state`, `request`. Allowed calls are
+- Role: L0. Argument order is `state`, `request`. Allowed calls are
   `quic_heap_alloc` and `quic_heap_free`, which use the supplied state as their heap
   base.
 
@@ -696,7 +696,7 @@ quic_ring_tidy(metadata, records) -> status
 
 ### ABI
 
-- Role L0 with local symbol `quic_ring_tidy`. Core argument registers are rdi/rsi, x0/x1 and a0/a1, respectively. Status uses rax, x0 or a0.
+- Role: L0. Local symbol `quic_ring_tidy`. Core argument registers are rdi/rsi, x0/x1 and a0/a1, respectively. Status uses rax, x0 or a0.
 
 ### Proofs
 
@@ -755,7 +755,7 @@ quic_drop_space_records(state, request) -> status
 
 ### ABI
 
-- Role is L0. Symbol is `quic_drop_space_records`, local to the linked core.
+- Role: L0. Symbol is `quic_drop_space_records`, local to the linked core.
 - Uses the core ABI for each ISA. Argument order is `state`, `request`.
 - Calls `quic_record_at`, `quic_space` and `quic_ring_tidy`.
 
@@ -980,7 +980,7 @@ borrowed regions and disjoint from writable state and the callee frame.
 
 ### ABI
 
-- Role is L0. The symbol is local to its object.
+- Role: L0. The symbol is local to its object.
 - Uses the core ABI for the target ISA (ARCHITECTURE.md section 6).
 - Argument order is `state`, `request`, `ranges`.
 
@@ -1226,7 +1226,7 @@ in-flight packets. The transition applies the library's integer-byte policy.
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_cc_acked`, local to the linked core.
 - Convention is the core ABI per ARCHITECTURE.md section 6.
 - Argument order is `cc`, `sent_time`, `size`, `window_underused`.
@@ -1519,7 +1519,7 @@ quic_crypto_unacked(state, request, result) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local symbol `quic_crypto_unacked`.
 - Core ABI under the pinned architecture standard, section 6.
 - Argument order is `state`, `request`, `result`.

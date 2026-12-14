@@ -478,6 +478,7 @@ END_FUNCTION quic_ref_lost
 .error "quic_ref_stream scaling must match the slot stride"
 .endif
 LOCAL_FUNCTION quic_ref_stream
+    UNWIND_END_PROLOGUE
     ldr     x1, [x1]
     add     x1, x0, x1
     ldr     w3, [x1, #4]

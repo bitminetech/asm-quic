@@ -3,6 +3,15 @@
  * The requirement entry for each function is in docs/reference/.
  */
 
+/* Direct core tail calls. Each transfers the caller's return address unchanged.
+ * The build checks each ISA's branch destinations against these declarations.
+ * tail quic_bytes_is quic_equal
+ * tail quic_cid_is quic_equal
+ * tail quic_append_in quic_tls_append
+ * tail quic_conn_close quic_close_timer
+ * tail quic_conn_drain quic_close_timer
+ */
+
 /* ---------------------------------------------------------------- Status codes */
 
 .set QUIC_OK, 0

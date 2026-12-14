@@ -107,7 +107,7 @@ quic_rd8(p, available, out) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol `quic_rd8` is local to its object.
 - Follow the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order is `p`, `available`, `out`.
@@ -172,7 +172,7 @@ quic_rd16(p, available, out) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol `quic_rd16` is local to its object.
 - Follow the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order is `p`, `available`, `out`.
@@ -234,7 +234,7 @@ quic_rd24(p, available, out) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol `quic_rd24` is local to its object.
 - Follow the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order is `p`, `available`, `out`.
@@ -307,7 +307,7 @@ quic_tls_append(transcript, source_base, input) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Symbol `quic_tls_append` is local to its object.
 - Argument order is `transcript`, `source_base`, `input`, using the common core ABI.
 
@@ -821,7 +821,7 @@ quic_cert_message(cert, request, dst, written) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_cert_message`, local to its object.
 - Convention is the core ABI for each ISA.
 - Argument order is `cert`, `request`, `dst`, `written`.
@@ -1042,7 +1042,7 @@ quic_tp_int(id, value, available, out) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_tp_int`, local to its object.
 - Convention is the core ABI for each ISA.
 - Argument order is `id`, `value`, `available`, `out`.
@@ -1436,7 +1436,7 @@ quic_alpn_libp2p(p, available, found) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - The local symbol is `quic_alpn_libp2p`.
 - Uses the core ABI for each ISA in ARCHITECTURE.md section 6.
 - The argument order is `p`, `available`, `found`.
@@ -1501,7 +1501,7 @@ quic_sigalgs_ok(p, available, found) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - The local symbol is `quic_sigalgs_ok`.
 - Uses the core ABI for each ISA in ARCHITECTURE.md section 6.
 - The argument order is `p`, `available`, `found`.
@@ -1951,7 +1951,7 @@ quic_append_in(transcript, source_base, input) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Symbol `quic_append_in` is local to its object.
 - Argument order is `transcript`, `source_base`, `input`, using the common core ABI.
 
@@ -2157,7 +2157,7 @@ quic_phase_start(conn, now) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_phase_start`, local to its object.
 - Uses the core ABI for each ISA.
 - Argument order is `conn`, then `now`.

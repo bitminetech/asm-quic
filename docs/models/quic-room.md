@@ -1,5 +1,7 @@
 # quic_room fetched models
 
+Compute the remaining byte-list capacity after reserving space for wakeups.
+
 ## Source
 
 The local ByteList layout defines the subtraction of its 24-byte header, the bytes already published, and the step's wakeup reserve. The Lean reference uses natural-number subtraction, which gives zero when the reserve exceeds the available room. [Requirements](../reference/node.md#function-quic_room) · [Lean reference](../../lean/Reference/QuicRoom.lean)

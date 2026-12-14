@@ -935,7 +935,7 @@ quic_heap_free(state, offset) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Symbol `quic_heap_free`, internal to the library.
 - Core ABI for each ISA.
 - Argument order `state`, `offset`.
@@ -1178,7 +1178,7 @@ quic_room(actions, reserve, result) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_room`.
 - Uses the core ABI in the argument order above.
 
@@ -1240,7 +1240,7 @@ quic_wake_at(time, wake) -> status
 
 ### ABI
 
-- Role is L0.
+- Role: L0.
 - Symbol is `quic_wake_at`, local to its object.
 - Uses the core ABI in ARCHITECTURE.md section 6.
 - Argument order is `time`, `wake`.
@@ -1296,7 +1296,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 
 ### ABI
 
-- Role L0. Local symbol `quic_slot`.
+- Role: L0. Local symbol `quic_slot`.
 - Uses the core ABI in Section 6 of ARCHITECTURE.md. Receives pointers in signature order and returns status in the integer return register.
 - `quic_conn` and `quic_stream` preserve their existing lookup results by adding the state base to a nonzero output offset.
 
@@ -1592,7 +1592,7 @@ quic_conn_index(table_offset, slot_offset, index) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local symbol `quic_conn_index`.
 - Uses the core ABI in Section 6 of ARCHITECTURE.md.
 - Receives `table_offset`, `slot_offset`, and `index` as pointers in that order.
@@ -1645,7 +1645,7 @@ quic_conn_at(table_offset, index, slot_offset) -> status
 
 ### ABI
 
-- Role L0.
+- Role: L0.
 - Local symbol `quic_conn_at`.
 - Uses the core ABI in Section 6 of ARCHITECTURE.md.
 - Receives `table_offset`, `index` and `slot_offset` as pointers in that order.
