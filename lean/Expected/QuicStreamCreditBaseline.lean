@@ -7,22 +7,22 @@ open Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved)
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x254a10
-  | .macosArm => 0x1000154c0
-  | .windowsArm => 0x14001e770
-  | .linuxX86 => 0x244660
-  | .macosX86 => 0x100015b20
-  | .windowsX86 => 0x14001fff0
-  | .linuxRV => 0x58d80
+  | .linuxArm => 0x254d20
+  | .macosArm => 0x100015bd0
+  | .windowsArm => 0x14001ee80
+  | .linuxX86 => 0x244c60
+  | .macosX86 => 0x1000165e0
+  | .windowsX86 => 0x140020ab0
+  | .linuxRV => 0x58e70
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x25497c]
-  | .macosArm => [0x10001542c]
-  | .windowsArm => [0x14001dfec, 0x14001e228]
-  | .linuxX86 => [0x2445ce]
-  | .macosX86 => [0x100015a8e]
-  | .windowsX86 => [0x14001ff5e]
-  | .linuxRV => [0x58ce2]
+  | .linuxArm => [0x254c8c]
+  | .macosArm => [0x100015b3c]
+  | .windowsArm => [0x14001edec]
+  | .linuxX86 => [0x244bd1]
+  | .macosX86 => [0x100016551]
+  | .windowsX86 => [0x140020a21]
+  | .linuxRV => [0x58dce]
 
 /-- RV64 fetches four bytes at the final compressed instruction. -/
 def imageExtent : Profile → Nat

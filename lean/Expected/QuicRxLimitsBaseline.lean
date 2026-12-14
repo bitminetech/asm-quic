@@ -7,22 +7,22 @@ open Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved)
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x2541b0
-  | .macosArm => 0x100014c20
-  | .windowsArm => 0x14001ded0
-  | .linuxX86 => 0x243e90
-  | .macosX86 => 0x100015310
-  | .windowsX86 => 0x14001f7e0
-  | .linuxRV => 0x58660
+  | .linuxArm => 0x2543a0
+  | .macosArm => 0x100015250
+  | .windowsArm => 0x14001e500
+  | .linuxX86 => 0x244330
+  | .macosX86 => 0x100015cb0
+  | .windowsX86 => 0x140020180
+  | .linuxRV => 0x58670
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x2542cc, 0x254508]
-  | .macosArm => [0x100014d3c, 0x100014f78]
-  | .windowsArm => [0x14001dfec, 0x14001e228]
-  | .linuxX86 => [0x243fc3, 0x2441de]
-  | .macosX86 => [0x100015443, 0x10001565e]
-  | .windowsX86 => [0x14001f913, 0x14001fb2e]
-  | .linuxRV => [0x5872a, 0x588e4]
+  | .linuxArm => [0x2544bc, 0x254708]
+  | .macosArm => [0x10001536c, 0x1000155b8]
+  | .windowsArm => [0x14001e61c, 0x14001e868]
+  | .linuxX86 => [0x244463, 0x2446a2]
+  | .macosX86 => [0x100015de3, 0x100016022]
+  | .windowsX86 => [0x1400202b3, 0x1400204f2]
+  | .linuxRV => [0x5873a, 0x58904]
 
 /-- RV64 fetches four bytes at the final compressed instruction. -/
 def imageExtent : Profile → Nat

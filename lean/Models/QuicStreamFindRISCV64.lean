@@ -41,7 +41,7 @@ noncomputable def decode : Encoding → SailM instruction
   | .full word => encdec_backwards word
   | .compressed half => encdec_compressed_backwards half
 
-def executeSite : instruction → SailM ExecutionResult
+noncomputable def executeSite : instruction → SailM ExecutionResult
   | .LOAD (offset, src, dst, false, 8) => execute_LOAD offset src dst false 8
   | .C_LD (0, .Cregidx 4, .Cregidx 4) => execute_LOAD 0 (r 12) (r 12) false 8
   | .ITYPE (imm, src, dst, .ADDI) => execute_ITYPE imm src dst .ADDI

@@ -74,12 +74,12 @@ def registration(name, prefix, isa, target, profile):
     return f"({root}.image .{profile})", sites, reg
 
 
-def extract(job, expected, prefix, isa):
+def extract(job, expected, prefix, isa, reader=registration):
     name = prefix.split(".")[1]
     lines = [f"import {expected}"]
     targets = {k: v for k, v in PROFILES.items() if k.endswith("-" + isa)}
     for target, profile in targets.items():
-        image, sites, reg = registration(name, prefix, isa, target, profile)
+        image, sites, reg = reader(name, prefix, isa, target, profile)
         lines.extend([f'#eval IO.FS.writeBinFile "{target}.packet" ⟨{image}.toArray⟩',
                       f'#eval IO.FS.writeFile "{target}.sites" (reprStr (({sites}), ({reg})))'])
     src = job.out / "PacketRegistration.lean"

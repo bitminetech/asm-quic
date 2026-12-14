@@ -1,0 +1,121 @@
+"""Check the registered images, calls and fetch suffixes of transport helpers."""
+
+import check_packet_leaves as packets
+from check_registered_leaves import measure
+from ci_modules import digest, require
+
+# These two statements quantify over a relocated function and its caller.
+POSITIONS = {
+    "CheckAddr": {
+        "linux-arm64": (0x259af0, [0x259bd4, 0x259bfc]),
+        "linux-riscv64": (0x5d150, [0x5d20a, 0x5d22c]),
+        "linux-x86_64": (0x249db0, [0x249e83, 0x249ea3]),
+        "macos-arm64": (0x10001a9a0, [0x10001aa84, 0x10001aaac]),
+        "macos-x86_64": (0x10001b730, [0x10001b803, 0x10001b823]),
+        "windows-arm64": (0x140023c50, [0x140023d34, 0x140023d5c]),
+        "windows-x86_64": (0x140025c00, [0x140025cd3, 0x140025cf3]),
+    },
+    "Room": {
+        "linux-arm64": (0x2486a0, [
+                               0x2548e0, 0x25498c, 0x254b14, 0x254b90, 0x254c18,
+                               0x2576e4, 0x259db4, 0x25a538, 0x25a708, 0x25a764]),
+        "linux-riscv64": (0x4e6c0, [
+                               0x58abc, 0x58b4c, 0x58c9c, 0x58d02, 0x58d74,
+                               0x5b0ce, 0x5d382, 0x5da06, 0x5db96, 0x5dbde]),
+        "linux-x86_64": (0x2384b0, [
+                               0x244820, 0x2448dc, 0x244a36, 0x244ab7, 0x244b4e,
+                               0x2478e5, 0x24a036, 0x24a6b1, 0x24a85b, 0x24a8c0]),
+        "macos-arm64": (0x100009550, [
+                               0x100015790, 0x10001583c, 0x1000159c4, 0x100015a40, 0x100015ac8,
+                               0x100018594, 0x10001ac64, 0x10001b3e8, 0x10001b5b8, 0x10001b614]),
+        "macos-x86_64": (0x100009e30, [
+                               0x1000161a0, 0x10001625c, 0x1000163b6, 0x100016437, 0x1000164ce,
+                               0x100019265, 0x10001b9b6, 0x10001c031, 0x10001c1db, 0x10001c240]),
+        "windows-arm64": (0x140012800, [
+                               0x14001ea40, 0x14001eaec, 0x14001ec74, 0x14001ecf0, 0x14001ed78,
+                               0x140021844, 0x140023f14, 0x140024698, 0x140024868, 0x1400248c4]),
+        "windows-x86_64": (0x140014300, [
+                               0x140020670, 0x14002072c, 0x140020886, 0x140020907, 0x14002099e,
+                               0x140023735, 0x140025e86, 0x140026501, 0x1400266ab, 0x140026710]),
+    },
+}
+WINDOWS = {
+    "Room": {
+        "arm64": "22e150f44850d58b564e06ca59da00e7f54f94d1acb0ee2e41109b9595cbf907",
+        "x86_64": "6e82ac9469c6965a7a5a2010d01d71f41eb53f773ee88c10faa8b49f39cd8a43",
+        "riscv64": "ebd8ea5e3ac9252b00bb515173010f20656790895733c46ef57ed6b68239a726"
+    },
+    "CheckAddr": {
+        "arm64": "4d02792ad12199dc57fbf3823b46f6c55463eddad9475ba737b9da61231067ce",
+        "x86_64": "6d825c4567704b2e9e2afc2dc7eeb473dd8a98685f4f99444239e0171c430ec9",
+        "riscv64": "6e79dd6686899525423632867f594c7bb6363319dfffab42130535acb73c0dcb"
+    },
+    "RxLimits": {
+        "arm64": "78449ef385765612110167a9b45511917d1a3f56f1767aab5fa7c60d54d16ad4",
+        "x86_64": "bcf53ddf80486da80d2d197d8e15acd0361d4549d4d88b5292d1015f3cf01e94",
+        "riscv64": "ed581c20f69fbb813e83ce6824c44526eda16c0c4097643017542310f32caed0"
+    },
+    "StreamCredit": {
+        "arm64": "408ae07296a733ba5a2628f9886366899fcc2b60560e4f544774dc7f8d7bf196",
+        "x86_64": "f33d67467ddb87b92e9f0555a37b316d42a47149c24acf2d23707195a47ac68b",
+        "riscv64": "642f2ee488f42a6b34ed776719b129d3ec2acef3e30c3b5d6f0ebcb73f050c2b"
+    },
+    "AssignIDs": {
+        "arm64": "e6922bdfc7bea201a19e87d9b12c9df189141878b70c7d48b73dd0828e526d4d",
+        "x86_64": "d40251c9ae69dbc629a486f5cab14f74145505d74a8aba2a63dcaf39f8f94a11",
+        "riscv64": "2196417bd51df18315037eea02898e48e22ed7911e6b75f73095ac21783dcb80"
+    }
+}
+
+
+def registration(name, prefix, isa, target, profile):
+    system = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    image = f"({prefix}.registered{system}).image"
+    root = f"Quic.{name}"
+    if name == "CidPut":
+        model = f"({prefix}.model{system})"
+        receipt = f"(Quic.CidPut.Linked.receipt .{profile})"
+        return (f"{model}.image", f"({model}.ordinary 0).map BitVec.toNat",
+                f"({receipt}.entry, {receipt}.calls.map (fun s => "
+                f"(s.site, s.call.map UInt8.toNat, s.next.map UInt8.toNat)), "
+                f"{receipt}.fetchSuffix.map UInt8.toNat, {receipt}.image.map UInt8.toNat)")
+    if name == "StreamFind":
+        return (f"({root}.fetchImage .{profile})", f"({root}.instructions .{profile}).map Prod.fst",
+                f"({root}.linkedEntry .{profile}, ({root}.inbound .{profile}).map fun s => "
+                "(s.address, s.instruction.map UInt8.toNat, s.resumeLoad.map UInt8.toNat))")
+    if name == "CryptoUnacked":
+        key = {"arm64": "arm", "riscv64": "rv", "x86_64": "x86"}[isa]
+        return (image, f"{root}.{key}Sites",
+                f"let s := {root}.linkedSite .{profile}; (s.entry.toNat, "
+                "[(s.call.toNat, s.callBytes.map UInt8.toNat, s.continuationBytes.map UInt8.toNat)])")
+    sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+    if name in POSITIONS:
+        return image, sites, "([] : List Nat)"
+    if isa == "riscv64":
+        sites = f"{prefix}.sites"
+    return (image, sites,
+            f"(({root}.linkedEntry .{profile}).toNat, ({root}.linkedCalls .{profile}).map BitVec.toNat)")
+
+
+def extract(job, expected, prefix, isa):
+    return packets.extract(job, expected, prefix, isa, registration)
+
+
+def check(args, manifest, model, name, registrations):
+    placements = {}
+    for target, info in manifest["artifacts"].items():
+        sites, *row = registrations[target]
+        opts = {}
+        if name in WINDOWS:
+            reg = POSITIONS[name][target] if name in POSITIONS else row
+            opts["window_hash"] = WINDOWS[name][args.isa]
+        else:
+            entry, calls, *extra = row
+            reg = [(entry, pc, raw, ret) for pc, raw, ret in calls]
+            if name == "CidPut":
+                padding, image = extra
+                require(bytes(image) == model.read_bytes(), "CID image disagrees with linked receipt")
+                opts["fetch_tail"] = bytes(padding)
+        placements[target] = measure(args.objdump, args.artifact_root / info["path"], target, model.read_bytes(),
+                                     digest(model), name, sites, reg, **opts)
+    return placements

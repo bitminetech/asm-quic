@@ -21,6 +21,16 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "CheckAddr": ("quic_check_addr", ["quic_check_event"] * 2),
+    "Room": ("quic_room", ["quic_stream_tell"] * 5 + ["quic_conn_output", "quic_step"] +
+             ["quic_conn_tell"] * 3),
+    "CidPut": ("quic_cid_put", ["quic_on_datagram"] * 2 + ["quic_accept"] * 3 +
+               ["quic_on_retry"] * 2 + ["quic_frame_new_cid"]),
+    "StreamFind": ("quic_stream_find", ["quic_peer_stream"] * 2),
+    "RxLimits": ("quic_rx_limits", ["quic_on_stream_frame", "quic_on_reset_stream"]),
+    "StreamCredit": ("quic_stream_credit", ["quic_stream_tell"]),
+    "AssignIDs": ("quic_assign_ids", ["quic_on_open_stream", "quic_frames"]),
+    "CryptoUnacked": ("quic_crypto_unacked", ["quic_on_loss_timer"]),
     "AddRef": ("quic_add_ref", ["quic_frames_out"] + ["quic_app_frames"] * 4 + ["quic_stream_frame"]),
     "StreamRef": ("quic_stream_ref", ["quic_stream_out"] * 3),
     "AppPending": ("quic_app_pending", ["quic_conn_output", "quic_frames_out"]),
@@ -107,6 +117,8 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             setups=None, fetch_tail=b"", window_hash=None):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
+    if name == "Room" and target.startswith("macos-"):
+        callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     setups = setups or {}
     if name in ("Handle", "ConnHandle"):
         entry, edges = reg
@@ -116,7 +128,8 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
+    padded = ("StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+              "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
     end = entry + size

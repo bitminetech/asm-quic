@@ -16,6 +16,7 @@ import check_pto_period_baseline as pto
 import check_record_at_baseline as record
 import check_registered_leaves as leaves
 import check_packet_leaves as packets
+import check_transport_leaves as transport
 import check_table_slots as slots
 import check_certificate_leaves as certificates
 import check_rtt_sample_baseline as rtt
@@ -26,6 +27,14 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "CidPut": (transport, "packets", False),
+    "CheckAddr": (transport, "node", True),
+    "Room": (transport, "node", True),
+    "RxLimits": (transport, "streams", False),
+    "StreamFind": (transport, "streams", False),
+    "StreamCredit": (transport, "streams", False),
+    "AssignIDs": (transport, "streams", False),
+    "CryptoUnacked": (transport, "recovery", False),
     "AddRef": (packets, "packets", False),
     "AppPending": (packets, "packets", False),
     "CrxTouches": (packets, "packets", False),
@@ -82,7 +91,7 @@ def model_info(driver, isa):
         return {"arm64": ("ARM64", "ARM64", "image"),
                 "x86_64": ("X86", "X86_64", "image"),
                 "riscv64": ("RISCV64", "RISCV64", "imageBytes")}[isa]
-    if driver in (acked, equal, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets):
+    if driver in (acked, equal, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport):
         suffix = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}[isa]
         return suffix, suffix, "equalRequirements.image" if driver is acked else "registered"
     parts = driver.MODELS[isa]
@@ -94,6 +103,10 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "CidPut":
+        arch = {"ARM64": "Arm", "X86_64": "X86", "RISCV64": "RV"}[prefix.rsplit(".", 1)[1]]
+        root = "Quic.CidPut.Linked"
+        return f"{root}.{system.capitalize()}{arch}Expected", f"{root}.{system}_{arch.lower()}_equal"
     if name == "AppPending":
         expected = prefix.replace("Quic.", "Quic.Expected.", 1)
         return f"{expected}.{system.capitalize()}Expected", f"{prefix}.{system}_equal"
@@ -204,7 +217,7 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
-    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport):
         return driver.extract(job, expected, prefix, isa)
     if driver is equal:
         return extract_equal(job, expected, prefix, isa)
@@ -222,7 +235,7 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
-    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport):
         return driver.check(args, manifest, image, *data)
     if driver is equal:
         return check_equal(args, manifest, image, data[0])
