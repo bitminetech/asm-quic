@@ -17,7 +17,9 @@ to pointwise byte equality at every index below the count. [Function requirement
 
 - The code, input and output addresses, count, stack and continuation
   are public. The byte contents are private and the result discloses
-  their equality. The two read-only spans may overlap and need no alignment.
+  their equality. The two read-only spans may overlap. Both bases must
+  be eight-byte aligned. The three direct callers stage arbitrary wire
+  cursors in aligned stack slots and clear the copies after use.
   The caller supplies the accessible extents, an eight-byte aligned count
   word and an exclusive eight-byte aligned output word. The output is
   separate from the inputs, leaf code and linked call and continuation.
@@ -35,9 +37,12 @@ to pointwise byte equality at every index below the count. [Function requirement
   and comparison scratch cleanup. x86-64 clears the comparison-dependent
   flags and preserves DF. ARM64 clears NZCV. The RV64GC frame includes
   preserved registers, Sail choice state, tags, cycle counter and output.
-- The linked proof checks all 29 direct calls and the first two instructions
+- The linked proof checks all 21 direct calls and the first two instructions
   after each return. The continuation reads the result from the caller's
-  stack and tests it. The modeled trace records retired PCs, fetch extents
+  stack and tests it. A separate theorem checks the displacements of the
+  14 tail jumps from `quic_cid_is` and `quic_bytes_is` under any common slide.
+  Those jumps inherit the wrapper return address. Their argument staging
+  and return paths are obligations of each wrapper's proof. The modeled trace records retired PCs, fetch extents
   and each data access's address and width. Equal public inputs give
   identical traces. Timing equality uses fixed public history and
   value-independent costs for those events. [Linked sites](../../lean/Expected/QuicEqualImages.lean) · [Continuation proof](../../lean/Proofs/QuicEqualCall.lean)
@@ -45,7 +50,7 @@ to pointwise byte equality at every index below the count. [Function requirement
 ## Linked development evidence
 
 The seven runner artifacts use assembly revision
-`9cbb4d5dc8be037edd467c6d1676f2b3247967cc`. The earlier ABI revision
+`a9e70b6d91d8ad93ff56689f778dd22e27629100`. The earlier ABI revision
 `2ec30697547f0e6793ce0d4bb44fd3bdac24c605` exposed an ARM64
 `quic_conn_find_odcid` caller-frame collision between connection lookup
 locals and saved registers. The corrected revision reserves the equality
@@ -58,28 +63,35 @@ runtime evidence use the corrected revision.
 | ARM64 | 68 | `b88f424681fe7f44b755f61dd3588f938df9bb5ac7e88ff8cf2d2c76d35ea19f` |
 | RV64GC | 44 | `647a64c5e9bae005839b394ab23d59972c5e1f5d379777686bfa2be30523791b` |
 
-The server replay in `quic_equal/final-replay.pygxkK/` uses proof revision
-`4431f04cedb51e3af4b64cc95d767d1b4cb632aa`. Lean 4.29.1 matched all
+The server replay in `quic-equal-aligned-agent/solo/replay.uHpAhkJd/` uses proof revision
+`5b0886301237968b0ae11f1d354d9126dfd55b63`. Lean 4.29.1 matched all
 seven theorem types against independently sealed Expected sources. The
 axiom audit reported `propext`, `Quot.sound` and `Classical.choice`.
 Fresh kernel replay passed on all three ISA modules. The cross-profile
 binding compared the Lean image, entry, retired instruction sites and
-call and continuation bytes against independent extraction from the
+direct call, continuation and tail jump bytes against independent extraction from the
 runners.
 
 | Evidence | SHA-256 |
 |---|---|
-| Seven-runner manifest | `16b53491c0cc959588d8319573b15677b9e22abcf9f4dc9ae2df6908af8166b0` |
-| Independent linked measurement | `84a6e7c25acc708ab84764d691df839dab17988430aebc5e1c7452ccb0aa2447` |
-| Cross-profile binding log | `eab808ffd5f8c307d349d3ea2de90e680f38339fbba848532f3070cf78ba7973` |
-| Evaluated model images and sites | `d5cb1c45f9d779c70d9ce900512a98e212c4346d97812bc958ad6b01edb5a387` |
-| Candidate source archive | `5ca2bb7df22c0207a35c0e75e31303cbbe3687a24ddf7b575e62d95edf8a8426` |
-| Exact-body shared Expected archive | `37ed8fff9329495bd52dc99472cbe7d5320170abe94db43e49be1417598dc5c1` |
-| Final scoped and fresh-kernel replay | `7ef9975ee8c37cf6935d62f438db13d8c3603fce67f68f9fbfd996887acf1b9e` |
+| Seven-runner manifest | `c18a7cd9f94064bf7e9d3feacec693bde0794b4aecbba99a8ac699b8f3210de9` |
+| Independent linked measurement | `a51891376dd7633c2a9164f320dc680c4f38cbfb1b57eb2f6157d22d95167c76` |
+| Evaluated model images and sites | `dccc2d7f7bf4186908ab364d38dbd5141d22eece4798313405523e4291f93fa1` |
+| Candidate source archive | `8ecad8eeee417ae65043e6b08a14493568030cc21190258e251297b7f086d097` |
+| Expected source archive | `f0c1d207e47d423cef66c81cfce634f88185450dcc9c49246285bbb203df4b1f` |
+| Scoped and fresh-kernel replay | `23e3109d5b5f96e5556e6e068b7b7760c802f2102abf8cbced9721bc526b3fc9` |
+| Seven isolated body runs | `ae1da04597132ff5c477099827510232c99f10b832dcd672773bbb99d7fa7114` |
 
-The replay log records the complete Expected archive digests and the
-sealed ETHLIB compatibility patch, SHA-256
-`86b7a222cee197e20e60e6127ef5d40fb189c490b34d443d8112242ef1fc306a`.
+The [link checker](../../tests/verification/check_equal_linked.py) compares
+[Lean's image export](../../tests/runner/lean/QuicEqualImages.lean) against
+all seven runners. The [Lean vectors](../../tests/runner/lean/QuicEqualVectors.lean)
+and [C fixture](../../tests/runner/equal_image_vectors.c) cover 2,407 cases,
+including empty and overlapping inputs and a difference at each index.
+Each linked body passed in an isolated Linux harness for its ISA. The
+macOS ARM64 body also passed natively.
+
+The replay checked the ETHLIB compatibility copy of `Base/Bytes.lean`,
+SHA-256 `56f4cb6b2cd7f5901af393bc15ea7ac13bb59a668ca7802beb9307522174a5ef`.
 The patch updates two theorem names used by an unrelated xor proof for
 Lean 4.29.1. The reference uses the pinned byte helper definitions.
 The ISA sources are x86lean `2a32a6ec0b5ddfe625f3720ac647082830390917`,
