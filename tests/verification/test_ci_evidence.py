@@ -10,14 +10,16 @@ import unittest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "runner"))
-from ci_evidence import checked
+from ci_evidence import checked, PROFILES
+from ci_replay import LEAVES, symbol
+from check_x86_llvm_binding import linked_asm
 from tick_tables import table
 
 
 class Evidence(unittest.TestCase):
     @contextmanager
-    def changed(self, change):
-        path = self.directory / "equal-arm64.json"
+    def changed(self, change, isa="arm64"):
+        path = self.directory / f"equal-{isa}.json"
         data = path.read_bytes()
         report = json.loads(data)
         change(report)
@@ -32,11 +34,13 @@ class Evidence(unittest.TestCase):
 
     def test_current_run(self):
         valid = self.verify()
-        for f in ("quic_put16", "quic_put24"):
+        self.assertEqual(valid, {(symbol(n), isa) for n in LEAVES for isa in PROFILES})
+        for n in LEAVES:
+            f = symbol(n)
             self.assertIn((f, "arm64"), valid)
             self.assertIn((f, "x86_64"), valid)
-            self.assertNotIn((f, "riscv64"), valid)
-            self.assertEqual(table(f, {}, valid).count("✅"), 2)
+            self.assertIn((f, "riscv64"), valid)
+            self.assertEqual(table(f, {}, valid).count("✅"), 3)
         self.assertNotIn("✅", table("quic_cid_is", {}, valid))
 
     def test_reject_stale_or_incomplete(self):
@@ -56,6 +60,27 @@ class Evidence(unittest.TestCase):
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
 
+    def test_rv64_registration(self):
+        for change in (
+            lambda data: data["records"].pop(),
+            lambda data: data["modules"].pop("Models.RISCV64Platform"),
+            lambda data: data["records"][0].update(os="windows"),
+            lambda data: data["records"][0].update(isa="arm64"),
+            lambda data: data["records"][0].update(image_sha256="0" * 64),
+        ):
+            with self.changed(change, "riscv64"), self.assertRaises(ValueError):
+                self.verify()
+
+    def test_short_branch_target(self):
+        entry = dict(offset=4, bytes="7209", asm="jb {target} <quic_rd8+0xf>")
+        self.assertEqual(linked_asm(entry, "quic_rd8", 0x120, {15}), "jb 0x12f <quic_rd8+0xf>")
+        for changes in (dict(bytes="7309"), dict(bytes="720a"), dict(offset=5),
+                        dict(asm="jb {target} <quic_rd8+0xe>")):
+            with self.assertRaises(ValueError):
+                linked_asm(dict(entry, **changes), "quic_rd8", 0x120, {15, 16})
+        with self.assertRaises(ValueError):
+            linked_asm(entry, "quic_rd8", 0x120, {14, 16})
+
     def test_vector_cells_are_separate(self):
         results = {(o, i): {"quic_put16"} for i in ("x86_64", "arm64", "riscv64")
                    for o in ("linux", "windows", "macos")}
@@ -70,7 +95,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         Evidence.directory = Path(temp)
         Evidence.build = build
-        for isa in ("arm64", "x86_64"):
+        for isa in PROFILES:
             name = f"equal-{isa}.json"
             data = (source / name).read_bytes()
             (Evidence.directory / name).write_bytes(data)

@@ -11,7 +11,7 @@
     {
       "offset": 4,
       "bytes": "7209",
-      "asm": "jb 0x23a5cf <quic_rd8+0xf>",
+      "asm": "jb {target} <quic_rd8+0xf>",
       "model": "skipShort: jcc b +9"
     },
     {

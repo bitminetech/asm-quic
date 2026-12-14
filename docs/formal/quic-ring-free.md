@@ -78,6 +78,14 @@ return and any required data-independent timing configuration. Equal traces
 give equal modeled duration under that contract. Physical leakage and
 application-level timing are outside this model.
 
+## Current CI binding
+
+The x86-64 call in `quic_may_elicit` is followed by the four-byte
+`mov rdi, [rsp]` encoded as `48 8b 3c 24`. The current entry obligation
+protects the full nine bytes of call and continuation. The linked checker
+validates that instruction on all three systems. The historical addresses
+below belong to the earlier build.
+
 ## Linked development builds
 
 The [linked checker](../../tests/verification/check_ring_free_baseline_linked.py)

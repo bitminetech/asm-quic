@@ -17,7 +17,7 @@ from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 SYMBOL = "quic_ring_free"
 SIZES = {"x86_64": 26, "arm64": 28, "riscv64": 22}
 CALLER = "quic_may_elicit"
-CALL_AND_RESUME = {"x86_64": (5, 6), "arm64": (4, 4), "riscv64": (4, 2)}
+CALL_AND_RESUME = {"x86_64": (5, 4), "arm64": (4, 4), "riscv64": (4, 2)}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 
 
@@ -93,6 +93,8 @@ def check(objdump, artifact, target, image, digest):
         resumed = instructions[continuation]
         require((len(raw), len(resumed)) == CALL_AND_RESUME[isa],
                 f"unexpected call or continuation size at {pc:#x}")
+        if isa == "x86_64":
+            require(resumed == bytes.fromhex("488b3c24"), "expected mov rdi, [rsp] after call")
         require(continuation + len(resumed) <= entry or pc >= entry + len(image),
                 f"call or continuation overlaps the ring-free image at {pc:#x}")
         protected.extend([(pc, raw), (continuation, resumed)])

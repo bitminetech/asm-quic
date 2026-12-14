@@ -18,9 +18,9 @@ structure LoadedEntry (os : OS) (load : Load os.profile) (s : Cpu) : Type where
   executable : Val → Prop
   core : EqualEntry s load.actualEntry readable writable executable
   link : s.mem.readSize .q s.regs.rsp = load.actualCall + 5
-  continuationExtent : (Baseline.Region.mk load.actualCall 11).Valid
-  executableContinuation : ∀ i, i < 6 → executable (load.actualCall + 5 + BitVec.ofNat 64 i)
-  protectedCall : (Baseline.Region.mk s.regs.rsi 8).Disjoint ⟨load.actualCall, 11⟩
+  continuationExtent : (Baseline.Region.mk load.actualCall 9).Valid
+  executableContinuation : ∀ i, i < 4 → executable (load.actualCall + 5 + BitVec.ofNat 64 i)
+  protectedCall : (Baseline.Region.mk s.regs.rsi 8).Disjoint ⟨load.actualCall, 9⟩
 
 def registered (os : OS) : Machine os.profile where
   State := Cpu

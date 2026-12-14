@@ -82,6 +82,20 @@ def linked_placement(data, base, image):
     return start, relocations
 
 
+def linked_asm(entry, symbol, base, starts):
+    """Resolve a reviewed in-leaf short JB against this symbol's linked VA."""
+    asm = entry["asm"]
+    if "{target}" not in asm:
+        return asm
+    raw = bytes.fromhex(entry["bytes"])
+    if len(raw) != 2 or raw[0] != 0x72:
+        raise ValueError("expected short JB encoding")
+    dest = entry["offset"] + 2 + int.from_bytes(raw[1:], "little", signed=True)
+    if dest not in starts or asm != f"jb {{target}} <{symbol}+{dest:#x}>":
+        raise ValueError("branch destination disagrees with reviewed instruction boundaries")
+    return asm.format(target=hex(base + dest))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("object", "image", "mapping", "objdump", "nm"):
@@ -121,12 +135,13 @@ def main():
     if len(decoded) != len(expected):
         raise ValueError(f"instruction count mismatch: {len(decoded)} != {len(expected)}")
     offset = 0
+    starts = {entry["offset"] for entry in expected}
     all_bytes = bytearray()
     for (actual_offset, raw, asm), entry in zip(decoded, expected, strict=True):
         if not entry.get("model"):
             raise ValueError("missing reviewed Lean constructor mapping")
         if (actual_offset != offset or actual_offset != entry["offset"] or
-                raw != bytes.fromhex(entry["bytes"]) or asm != entry["asm"]):
+                raw != bytes.fromhex(entry["bytes"]) or asm != linked_asm(entry, symbol, base, starts)):
             raise ValueError(f"instruction mismatch at {offset}: {(actual_offset, raw.hex(), asm)} vs {entry}")
         all_bytes.extend(raw)
         offset += len(raw)

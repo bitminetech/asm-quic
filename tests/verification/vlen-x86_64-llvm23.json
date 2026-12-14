@@ -23,7 +23,7 @@
     {
       "offset": 12,
       "bytes": "7221",
-      "asm": "jb 0x237f8f <quic_vlen+0x2f>",
+      "asm": "jb {target} <quic_vlen+0x2f>",
       "model": "jcc b 33"
     },
     {
@@ -41,7 +41,7 @@
     {
       "offset": 26,
       "bytes": "7213",
-      "asm": "jb 0x237f8f <quic_vlen+0x2f>",
+      "asm": "jb {target} <quic_vlen+0x2f>",
       "model": "jcc b 19"
     },
     {
@@ -59,7 +59,7 @@
     {
       "offset": 40,
       "bytes": "7205",
-      "asm": "jb 0x237f8f <quic_vlen+0x2f>",
+      "asm": "jb {target} <quic_vlen+0x2f>",
       "model": "jcc b 5"
     },
     {

@@ -4,12 +4,12 @@ import json
 import re
 
 from ci_modules import BINARIES, MODELS, digest, require
-from ci_replay import IMAGES
+from ci_replay import IMAGES, LEAVES, symbol
 
-# RV64 cannot receive a tick until its pinned model passes the axiom audit.
 PROFILES = {
-    "arm64": ("ARM64", ("linux", "windows", "macos")),
-    "x86_64": ("X86_64", ("linux", "windows", "macos")),
+    "arm64": ("linux", "windows", "macos"),
+    "x86_64": ("linux", "windows", "macos"),
+    "riscv64": ("linux",),
 }
 BOUNDARIES = {"linux": "ELF/core", "windows": "PE/core", "macos": "Mach-O/core"}
 
@@ -19,7 +19,7 @@ def checked(directory, build, source, review, run, attempt):
     require(re.fullmatch("[0-9a-f]{40}", source) and re.fullmatch("[0-9a-f]{40}", review),
             "invalid build or review identity")
     verified = set()
-    for isa, (namespace, systems) in PROFILES.items():
+    for isa, systems in PROFILES.items():
         path = Path(directory) / f"equal-{isa}.json"
         require(path.is_file() and not path.is_symlink(), f"missing {isa} proof evidence")
         report = json.loads(path.read_text())
@@ -30,8 +30,14 @@ def checked(directory, build, source, review, run, attempt):
         require(len(entries) == len(report["records"]) == len(IMAGES) * len(systems),
                 f"incomplete or duplicate proof records in {path}")
         for name in IMAGES:
-            function = "quic_" + name.lower()
+            function = symbol(name)
+            suffix, namespace, _, _ = LEAVES[name][0].MODELS[isa]
             prefix = f"Quic.{name}.{namespace}."
+            for module in ("Expected", "Proofs"):
+                proof_module = f"{module}.Quic{name}{suffix}Baseline"
+                require(proof_module in report["modules"], f"missing {proof_module}")
+            if isa == "riscv64":
+                require("Models.RISCV64Platform" in report["modules"], "missing RV64 platform")
             for system in systems:
                 key = (function, system)
                 require(key in entries, f"missing {isa} record for {key}")

@@ -4,20 +4,31 @@ The [workflow](../../.github/workflows/ci.yml) keeps runtime vectors, developmen
 
 ## Registered targets
 
-| Function | Claims and expected statements | Proof targets |
-|---|---|---|
-| [`quic_put16`](../reference/node.md#function-quic_put16) | [Registration](quic-put16.md#quic_put16-baseline-registration) | x86-64 and ARM64 on Linux, Windows and macOS |
-| [`quic_put24`](../reference/node.md#function-quic_put24) | [Registration](quic-put24.md) | x86-64 and ARM64 on Linux, Windows and macOS |
+Each leaf below has three x86-64 and three ARM64 profiles for Linux, Windows and macOS, plus the Linux RV64GC profile. No external callee guarantee is assumed.
 
-Both are leaf functions. No external callee guarantee is assumed. All other functions remain outside this CI proof registration. The [RV64 audit](../models/isa.md#rv64-source-audit-on-14-december-2026) explains why cached RV64 results cannot supply ticks.
+| Function | Claims and expected statements | Linked artifact check |
+|---|---|---|
+| [`quic_put16`](../reference/node.md#function-quic_put16) | [Registration](quic-put16.md) | [Checker](../../tests/verification/check_put16_linked.py) |
+| [`quic_put24`](../reference/node.md#function-quic_put24) | [Registration](quic-put24.md) | [Checker](../../tests/verification/check_put24_linked.py) |
+| [`quic_get24`](../reference/node.md#function-quic_get24) | [Registration](quic-get24.md) | [Checker](../../tests/verification/check_put24_linked.py) |
+| [`quic_rd8`](../reference/tls.md#function-quic_rd8) | [Registration](quic-rd8.md) | [Checker](../../tests/verification/check_rd8_linked.py) |
+| [`quic_rd16`](../reference/tls.md#function-quic_rd16) | [Registration](quic-rd16.md) | [Checker](../../tests/verification/check_rd16_linked.py) |
+| [`quic_rd24`](../reference/tls.md#function-quic_rd24) | [Registration](quic-rd24.md) | [Checker](../../tests/verification/check_rd24_baseline_linked.py) |
+| [`quic_vlen`](../reference/node.md#function-quic_vlen) | [Registration](quic-vlen.md) | [Checker](../../tests/verification/check_vlen_baseline_linked.py) |
+| [`quic_vput2`](../reference/node.md#function-quic_vput2) | [Registration](quic-vput2.md) | [Checker](../../tests/verification/check_vput2_linked.py) |
+| [`quic_ring_free`](../reference/recovery.md#function-quic_ring_free) | [Registration](quic-ring-free.md) | [Checker](../../tests/verification/check_ring_free_baseline_linked.py) |
+
+The [RV64 model audit](../models/isa.md#rv64-source-audit-on-14-december-2026) explains the Linux platform interpretation and the rejection of historical cached results. Each checked target must use the same reviewed baseline and applicable layout, requirements, reference, model, proof and build as its registration.
 
 ## Trust boundary
 
 The repository variable `ASM_QUIC_EQUAL_REVIEW` identifies a full Git commit independently of the proposed change. The workflow checks out that revision in a separate directory with no persisted credentials. It supplies the verifier, registration, expected statements, shared baseline, model imports, reference, requirements and approved proofs. A changed input in the proposed checkout fails comparison and needs a new reviewed pin. The workflow never advances the pin. Generated Results tables lie outside the compared function entries.
 
-The [module builder](../../tests/verification/ci_modules.py) starts from an empty directory and compiles the expected graph before any implementation proof. It checks the model revisions, Lean 4.29.1 and tool digests. The [verifier](../../tests/verification/ci_replay.py) checks the pinned ETHLIB reference vectors, runs [CheckScoped](../../tests/runner/lean/CheckScoped.lean) on each registered pair and invokes `leanchecker --fresh`. Only `propext`, `Classical.choice` and `Quot.sound` are permitted.
+The [module builder](../../tests/verification/ci_modules.py) starts from an empty directory and compiles each expected graph before its implementation proof. It checks the model revisions, Lean 4.29.1 and tool digests. The [verifier](../../tests/verification/ci_replay.py) checks the registered reference vector suites, runs [CheckScoped](../../tests/runner/lean/CheckScoped.lean) on each registered pair and invokes `leanchecker --fresh` once per ISA on a module importing every registered proof. This replays all proof dependencies together and avoids repeatedly checking the same ISA model. Only `propext`, `Classical.choice` and `Quot.sound` are permitted.
 
-The trusted components include the runner and artifact service, reviewed source and verifier, Lean kernel, Git, Python, LLVM 23.1.5 reader and disassembler, the reviewed x86 decoding maps and the ELF, PE and Mach-O parsers. Each [Put16](../../tests/verification/check_put16_linked.py) and [Put24](../../tests/verification/check_put24_linked.py) check compares the encoded entry and direct calls with the linked runner, verifies file mappings, and excludes overlapping loader fixups. The macOS jobs supply the executables after native linking. Runtime mapping, loader and platform assumptions are recorded in each registration.
+The trusted components include the runner and artifact service, reviewed source and verifier, Lean kernel, Git, Python, LLVM 23.1.5 reader and disassembler, the reviewed x86 decoding maps and the ELF, PE and Mach-O parsers. Each linked artifact check compares the encoded entry and direct calls with the linked runner, verifies file mappings, and excludes overlapping loader fixups. The macOS jobs supply the executables after native linking. Runtime mapping, loader and platform assumptions are recorded in each registration.
+
+For the x86-64 readers and varint length helper the binding checks the short branch opcode, signed displacement, symbol-relative offset, destination instruction boundary and the address printed by LLVM for this linked executable. The expected bytes and mnemonic remain fixed across relinks.
 
 ## Publication
 
