@@ -21,6 +21,9 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "SetLossTimer": ("quic_set_loss_timer", ["quic_discard_space", "quic_record_sent", "quic_on_ack",
+                     "quic_on_loss_timer", "quic_on_loss_timer", "quic_on_datagram", "quic_on_retry",
+                     "quic_conn_output"]),
     "ShellInit": ("quic_shell_init", ["make_node"]),
     "ShellAddress": ("quic_shell_address", ["quic_shell_bind", "quic_shell_bind", "quic_shell_receive"]),
     "ShellSockaddr": ("quic_shell_sockaddr", ["quic_shell_bind", "quic_shell_send"]),
@@ -161,7 +164,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("StateSize", "StreamDropRx", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding

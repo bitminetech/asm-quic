@@ -38,6 +38,7 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "SetLossTimer": (nested, "recovery", False),
     "StateSize": (nested, "node", False),
     "RangesAdd": (transport, "streams", False),
     "RingTidy": (transport, "recovery", False),
@@ -131,6 +132,9 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "SetLossTimer":
+        root = "Quic.SetLossTimer.RFC9002." + prefix.rsplit(".", 1)[1]
+        return f"{root}.{system.capitalize()}Baseline", f"{root}.{system}_baseline_equal"
     if name == "PersistentCongestion":
         arch = {"ARM64": "ARM", "X86_64": "X86", "RISCV64": "RV"}[prefix.rsplit(".", 1)[1]]
         root = "Quic.PersistentCongestion.Baseline"

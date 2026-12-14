@@ -114,6 +114,11 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "SetLossTimer": {
+        "x86_64": "c69abdbf7994889d4f4d3c477f46a6f63123d9e3f33abe074770ba7b9c605e6a",
+        "riscv64": "e204b07229fdcdd819da3af945129d2a3384cb79a509a9c9c9ed89ea7b951f33",
+        "arm64": "699c6743025d64e9d0dabd7d6e9fcc037e2e34fccd478784927ba7bf2d372a53"
+    },
     "StateSize": {
         "arm64": "f874e91183bca8660151eb0872a3a6cd3aa48a95398db995dc798e51454f6b01",
         "riscv64": "d4e9d42c79ed5a37d6d63e188e378110a54c247a4041f5ebb1bbc0022bc18d4d",
@@ -568,6 +573,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "SetLossTimer":
+        return f"QuicSetLossTimerRFC{suffix}Baseline"
     if name == "StateSize":
         return expected_module_name(name, suffix) + "Equal"
     if name in ("Action", "PersistentCongestion", "ShellInit", "ShellAddress", "ShellSockaddr"):
@@ -756,6 +763,8 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "SetLossTimer":
+        inputs.append("tests/runner/set_loss_timer_linux.c")
     if name == "StateSize":
         inputs.append("tests/runner/state_size_image_vectors.c")
     if name == "HeapAlloc":
