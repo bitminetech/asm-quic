@@ -33,8 +33,8 @@ def extract(lean, isa, targets):
         fragment = ("(X86Frame.prefixBytes ++ X86Frame.middleBytes ++ X86Frame.exitBytes)"
                     ".map UInt8.toNat")
     else:
-        modules = ["RVCall"]
-        fragment = "RVCall.encoded.toNat"
+        modules = ["RVCall", "RVFetch"]
+        fragment = "(RVImage.bytes.map BitVec.toNat, RVCall.encoded.toNat)"
     source = "import Expected.QuicMayElicitLinked\n"
     source += "".join(f"import Expected.QuicMayElicit{m}\n" for m in modules)
     source += "open Quic.MayElicit\n"
@@ -73,7 +73,8 @@ def main(isa, root, objdump, lean):
         elif isa == "arm64":
             require(gate == b"".join(w.to_bytes(4, "little") for w in fragment), "wrong ARM64 words")
         else:
-            require(instructions[call] == fragment.to_bytes(4, "little"), "wrong RV64 call")
+            require(gate == bytes(fragment[0]), "wrong RV64 instruction bytes")
+            require(instructions[call] == fragment[1].to_bytes(4, "little"), "wrong RV64 call")
         print(f"PASS fragments {t} {len(result['incoming'])} callers {digest(runner)}")
 
 

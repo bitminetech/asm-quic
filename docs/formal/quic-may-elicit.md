@@ -108,8 +108,12 @@ stack and input buffers. After 29 further steps the full decision is stored,
 the status is zero and the machine has returned to the original caller.
 All three statements passed the axiom audit and fresh kernel replay.
 
-The RV64GC instructions surrounding the nested call still need execution
-proofs. The full baseline also requires the ABI frame,
+The [RV64GC fetch proof](../../lean/Proofs/QuicMayElicitRVFetch.lean)
+checks the [43 instruction sites](../../lean/Expected/QuicMayElicitRVFetch.lean)
+partition the 136-byte gate. It proves fetch and Sail decode at each site,
+including the 16-bit stack instructions and the 32-bit call. The three
+statements passed fresh kernel replay and the axiom audit. Retirement of
+the instructions surrounding the nested call remains open. The full baseline also requires the ABI frame,
 resource bounds and complete observed trace on each target.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
@@ -122,7 +126,7 @@ The [fragment checker](../../tests/verification/check_may_elicit_fragments.py)
 binds the refreshed fragments to the seven runners from
 `e854886a71aec46ffaa57647002ddd622e8b82cf`. It compares the coordinates extracted
 from Lean with the linked symbols and the complete caller and ring image hashes.
-It also checks the ARM64 words, complete x86-64 gate, RV64 JAL and all
+It also checks the ARM64 words, complete x86-64 and RV64GC gates, RV64 JAL and all
 eleven incoming calls per target. The [ISA model audit](../models/isa.md#rv64-source-audit-on-14-december-2026)
 applies to the Linux RV64 run. The caller checks are development evidence only.
 
