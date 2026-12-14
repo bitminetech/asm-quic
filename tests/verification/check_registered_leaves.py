@@ -21,6 +21,14 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "StreamRead": ("quic_stream_read", ["quic_stream_frame"]),
+    "CertMessage": ("quic_cert_message", ["quic_client_finish", "quic_server_flight"]),
+    "CrxCompact": ("quic_crx_compact", ["quic_tls_feed"]),
+    "OnVN": ("quic_on_vn", ["quic_on_datagram"]),
+    "ConnFind": ("quic_conn_find", ["quic_on_datagram"] * 5),
+    "HeapFree": ("quic_heap_free", ["quic_conn_free"] * 6 + ["quic_discard_space"] * 2 +
+                 ["quic_confirm", "quic_stream_free", "quic_stream_free", "quic_stream_drop",
+                  "quic_stream_drop_rx", "quic_stream_advance", "quic_stream_tell", "quic_history_reserve"]),
     "CheckAddr": ("quic_check_addr", ["quic_check_event"] * 2),
     "Room": ("quic_room", ["quic_stream_tell"] * 5 + ["quic_conn_output", "quic_step"] +
              ["quic_conn_tell"] * 3),
@@ -128,7 +136,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding

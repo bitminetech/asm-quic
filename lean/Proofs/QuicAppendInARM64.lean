@@ -24,18 +24,18 @@ private theorem checked (os : OS) : CheckedTail (target os) := by
   have live : s.cpu.status = .Running := by
     obtain ⟨_, _, _, body⟩ := h.leaf.body
     exact body.live
-  let inst : Instr := .b (-17680)
+  let inst : Instr := .b (-17888)
   have parse : (program i.wrapper.actualEntry).fetchMem s.cpu.mem s.cpu.pc = some inst := by
     rw [h.pc]
     unfold Program.fetchMem
     change (if false then none else if _ then none else if !_ then none else _) = _
     simp only [Bool.false_eq_true, if_false, h.aligned, h.exec, Bool.not_true, h.word]
     decide +kernel
-  have dest : s.cpu.pc + (-17680#64) = i.leaf.actualEntry := by
+  have dest : s.cpu.pc + (-17888#64) = i.leaf.actualEntry := by
     rw [h.pc, ← destination_of_tail i]
     cases os <;> rfl
   have stepped : {s with cpu := (program i.wrapper.actualEntry).evalInst inst s.cpu} = q := by
-    change {s with cpu := s.cpu.setPC (s.cpu.pc + (-17680#64))} = _
+    change {s with cpu := s.cpu.setPC (s.cpu.pc + (-17888#64))} = _
     rw [dest]
     rfl
   have ev : TlsAppend.ARM64.observe inst s.cpu = headEvent i := by

@@ -59,14 +59,19 @@ transfer into the owned transcript. The timing result uses the ordinary
 instruction cost model. The caller controls preparation, invocation and use
 of the result.
 
-## Build and evidence
+## Linked code and inherited returns
 
-The [linked coordinates](../../lean/Expected/QuicAppendInLinked.lean) refer
-to development runners built from
-`990577e03d11a868abdfbbe385223a014e98e429`. The wrapper imports the actual
-aligned callee theorems proved at
-`37397b6b185f66b2f0fda44f038a727bf03bfba3`. The callee's exact reachable image includes the descriptor
-offset prefix.
+The [linked coordinates](../../lean/Expected/QuicAppendInLinked.lean) bind
+each direct call from `quic_tls_message`, the wrapper jump and the aligned
+`quic_tls_append` entry. The [binding check](../../tests/verification/check_buffer_leaves.py)
+matches all six inherited return sites against the leaf evidence from the
+same linked runner. It also checks the separate call from `quic_crypto_out`.
+The leaf proof includes the descriptor offset prefix.
+
+## Historical development evidence
+
+The following records describe the earlier build at
+`990577e03d11a868abdfbbe385223a014e98e429`.
 
 | Artifact | SHA-256 |
 |---|---|

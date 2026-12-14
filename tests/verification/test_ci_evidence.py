@@ -60,6 +60,21 @@ class Evidence(unittest.TestCase):
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
 
+    def test_transcript_callee(self):
+        for isa in PROFILES:
+            for key in ("leaf_sha256", "branch", "return"):
+                def change(data):
+                    row = next(r for r in data["records"] if r["function"] == "quic_append_in")
+                    placement = row["placement"]
+                    if key == "leaf_sha256":
+                        placement[key] = "0" * 64
+                    elif key == "branch":
+                        placement["nested"]["bytes"] = "00"
+                    else:
+                        placement["calls"][0]["continuation"] = "0x0"
+                with self.subTest(isa=isa, key=key), self.changed(change, isa), self.assertRaises(ValueError):
+                    self.verify()
+
     def test_comparison_callee(self):
         for key in ("target", "site", "bytes"):
             def change(data):

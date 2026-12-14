@@ -6,7 +6,7 @@ namespace Quic.AppendIn.ARM64
 open Arm64 Quic.Baseline Quic.TlsAppend
 open Quic.TlsAppend.ARM64 (OS)
 
-def tailWord : BitVec 32 := 0x17ffeebc
+def tailWord : BitVec 32 := 0x17ffee88
 
 def program (base : Address) : Program := Program.ofWords base [tailWord]
 

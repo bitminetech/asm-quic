@@ -9,7 +9,7 @@ open Quic.Baseline Quic.TlsAppend Quic.RISCV64.LinuxRAM
 open Quic.TlsAppend.RISCV64 (Guest view)
 
 def lowHalf : BitVec 16 := 0xc06f
-def highHalf : BitVec 16 := 0x8c1f
+def highHalf : BitVec 16 := 0x801f
 
 def atLeaf (i : Invocation .linuxRV) (s : Guest) : Guest :=
   {s with machine := put (put s.machine .nextPC i.leaf.actualEntry) .PC i.leaf.actualEntry}

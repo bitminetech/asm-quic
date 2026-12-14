@@ -27,6 +27,7 @@ import check_ring_free_baseline as ring_free
 import check_may_elicit_baseline as admission
 import check_space_linked as space
 import check_timer_calls as timers
+import check_buffer_leaves as buffers
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
@@ -36,6 +37,46 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "AppendIn": {
+        "arm64": "799d81290a4b5c1fdcc6af71e3cfc7f25845d08346887c328ee3954e5d9e8d32",
+        "riscv64": "7395f5623a937c08ff5b48f8aa182c3ffbdcaadc6af5d1ed2d3e18116f05c329",
+        "x86_64": "80ca5bdd0796dffe8af26ed2053db6c5df3df86ff463e03e08cb09052a7d6d98"
+    },
+    "CertMessage": {
+        "arm64": "e6d29723a16d73449c1c0bb66c279bc45df3e315557f0437dbf33be732b60aab",
+        "riscv64": "a66cfc8876a4b975edddce59917406957e28502050a39d1b051c25a035e67b45",
+        "x86_64": "3bb3abc65b681424238cd0fbde04ed33484157f61a52c18604384e265127c016"
+    },
+    "ConnFind": {
+        "arm64": "d78ff6ace7f58b8319f7d77f4056f600da258c393312a15100b82f6d86873110",
+        "riscv64": "8693080d213bc8df043d50f36c0641c42377ad2c92622045914c2f617e0e984d",
+        "x86_64": "7bb400a23c1f93f4c99c55308554b53d4312c15769d60ea5d58e393694308e39"
+    },
+    "CrxCompact": {
+        "arm64": "82b937ad2813798a44bf9b3ca80501cd8899580a591f417535fb8169c9cb584f",
+        "riscv64": "3c126ce170d15390fcd6fa6c8777927fcbe41e027e8c888cd263c1c386a0afb5",
+        "x86_64": "89d337750f4a6f5a329f29075ed096124ba5e11baee5382d3dcbe259913f684f"
+    },
+    "HeapFree": {
+        "arm64": "2b7ae0bbe6c94d07a608ea02c91b8e61aee56123656e8a73729e4a8688613934",
+        "riscv64": "af04aec9df06a9c69a18cd3f2b0d6e8449be26283a84502b8a30e12ada1b9ba9",
+        "x86_64": "cdc2c1d5f9f35385ceea7fa35601bf1a314d4ff431f41bab73af968d3e3257f5"
+    },
+    "OnVN": {
+        "arm64": "141aa944b354f8236d80fc5b27339ffab968170f3e798e5da45f02356ee2fb4f",
+        "riscv64": "1a289f68dcec5720031971438a76b56029258451d9af516d08d614a6daca1694",
+        "x86_64": "d175545226e6d8699781b0fbbea2b2a72e51b42a3fa1d618e7a2f2889257a167"
+    },
+    "StreamRead": {
+        "arm64": "d23ad3aa614e4b79251cc5d10b73137c1c5c775cf7edff88ecf53ca5537566a0",
+        "riscv64": "b34a1d9d43abe8b522ccd5eb41ba60bb44c7098b03ca08f7c2e5fbb1ff818e1e",
+        "x86_64": "560e6a25821d26202c3ae1e1317f1e61ffa70dc41a94ac3810e4dbee852e1528"
+    },
+    "TlsAppend": {
+        "arm64": "181f13d4ef4617b2d9b7952c0a96d74fd608366aeadf43bf9d72ed3d7dbabe80",
+        "riscv64": "e8f1b4356186502f4b9ebdc44cb2d21671805fe221f53f51dec853dcc0ce6aa9",
+        "x86_64": "57004dce0483d163778a01194e2c5711b3bb27af940017c554baf50363168eb5"
+    },
     "AssignIDs": {
         "arm64": "d3949e26f4a0774b9c9c714b263db6628b84987f347158829c413d60e6eb32bb",
         "riscv64": "d43c13a440ab9e3b8766a0e0df8a821bdb414d05298515d17399052d11d90468",
@@ -396,11 +437,21 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "StreamRead":
+        return "QuicStreamRead" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Equal"
+    if name in ("CertMessage", "AppendIn"):
+        return f"Quic{name}{suffix}"
+    if name == "HeapFree":
+        return "QuicHeapFree" + suffix.replace("X86_64", "X86")
+    if name == "TlsAppend":
+        return f"QuicTlsAppend{suffix}Aligned"
+    if name == "OnVN":
+        return "QuicOnVN" + suffix.replace("X86_64", "X86") + "Aligned"
     if name == "CidPut":
         return f"QuicCidPut{suffix}Linked"
     if name in ("Room", "CheckAddr", "RxLimits"):
         return f"Quic{name}{suffix}"
-    if name in ("CryptoUnacked", "StreamFind"):
+    if name in ("CryptoUnacked", "StreamFind", "CrxCompact"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
     if name in ("AssignIDs", "StreamCredit"):
         return f"Quic{name}{suffix}Equal"
@@ -414,7 +465,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name in certificates.CALLS or name in certificates.WINDOWS:
         return f"Quic{name}{suffix}"
-    if name in slots.CHECKS or name in ("ConnHandle", "Handle", "RefStream"):
+    if name in slots.CHECKS or name in ("ConnHandle", "Handle", "RefStream", "ConnFind"):
         return "Quic" + name + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix]
     if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
         suffix = "X86"
@@ -429,6 +480,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name in ("StreamRead", "CrxCompact"):
+        return f"Quic{name}{suffix}"
     if name in ("RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
@@ -448,7 +501,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -643,6 +696,9 @@ def main():
                 if entry["function"] in WRAPPERS:
                     callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
                     check_callee(entry, callee)
+                elif entry["function"] == buffers.WRAPPER:
+                    leaf, = [r for r in records if r["function"] == buffers.LEAF and r["os"] == entry["os"]]
+                    buffers.check_callee(entry, leaf)
                 elif entry["function"] == receiver.SYMBOL:
                     receiver.check_callees(entry, records)
                 elif entry["function"] in transitions.CALLERS:

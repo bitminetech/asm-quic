@@ -9,24 +9,24 @@ open Quic.Put24.Contract (Profile Load LoadPreserved AllowsConcurrent)
 abbrev Word := BitVec 64
 abbrev Byte := BitVec 8
 
-/-- Entries in the seven linked builds of f855a0d8fecb61f12df96dab9695ad3050dcacc8. -/
+/-- Entries in the seven linked builds of e854886a71aec46ffaa57647002ddd622e8b82cf. -/
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x24d870
-  | .linuxRV => 0x52e30
-  | .linuxX86 => 0x23d6e0
-  | .macosArm => 0x10000e6e0
-  | .macosX86 => 0x10000efe0
-  | .windowsArm => 0x140017990
-  | .windowsX86 => 0x1400194b0
+  | .linuxArm => 0x24d9f0
+  | .linuxRV => 0x52ef0
+  | .linuxX86 => 0x23d750
+  | .macosArm => 0x10000e8a0
+  | .macosX86 => 0x10000f0d0
+  | .windowsArm => 0x140017b50
+  | .windowsX86 => 0x1400195a0
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x24fe90, 0x250cc4]
-  | .linuxRV => [0x54cec, 0x55768]
-  | .linuxX86 => [0x23fd93, 0x240d7b]
-  | .macosArm => [0x100010d00, 0x100011b34]
-  | .macosX86 => [0x100011693, 0x10001267b]
-  | .windowsArm => [0x140019fb0, 0x14001ade4]
-  | .windowsX86 => [0x14001bb63, 0x14001cb4b]
+  | .linuxArm => [0x250150, 0x251004]
+  | .linuxRV => [0x54ecc, 0x55998]
+  | .linuxX86 => [0x23ffb3, 0x240feb]
+  | .macosArm => [0x100011000, 0x100011eb4]
+  | .macosX86 => [0x100011933, 0x10001296b]
+  | .windowsArm => [0x14001a2b0, 0x14001b164]
+  | .windowsX86 => [0x14001be03, 0x14001ce3b]
 
 def atOffset (a : Address) (i : Nat) : Address := a + BitVec.ofNat 64 i
 

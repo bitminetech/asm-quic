@@ -59,24 +59,24 @@ def prefixLength : Profile → Nat
   | _ => 8
 
 def alignedLinkedEntry : Profile → Word
-  | .linuxArm => 0x255640
-  | .macosArm => 0x1000164f0
-  | .windowsArm => 0x14001f7a0
-  | .linuxX86 => 0x245580
-  | .macosX86 => 0x100016f00
-  | .windowsX86 => 0x1400213d0
-  | .linuxRV => 0x59650
+  | .linuxArm => 0x255970
+  | .macosArm => 0x100016820
+  | .windowsArm => 0x14001fad0
+  | .linuxX86 => 0x2458f0
+  | .macosX86 => 0x100017270
+  | .windowsX86 => 0x140021740
+  | .linuxRV => 0x598c0
 
 def linkedEntry (p : Profile) : Word := atOffset (alignedLinkedEntry p) (prefixLength p)
 
 def linkedCall : Profile → Word
-  | .linuxArm => 0x255104
-  | .macosArm => 0x100015fb4
-  | .windowsArm => 0x14001f264
-  | .linuxX86 => 0x2450d0
-  | .macosX86 => 0x100016a50
-  | .windowsX86 => 0x140020f20
-  | .linuxRV => 0x591b6
+  | .linuxArm => 0x255434
+  | .macosArm => 0x1000162e4
+  | .windowsArm => 0x14001f594
+  | .linuxX86 => 0x245440
+  | .macosX86 => 0x100016dc0
+  | .windowsX86 => 0x140021290
+  | .linuxRV => 0x59426
 
 def bodyLength : Profile → Nat
   | .linuxArm | .macosArm | .windowsArm => 136
