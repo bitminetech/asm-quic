@@ -54,6 +54,7 @@ structure Leases (p : Profile) (k : Public) (external : List (Region × Bool)) :
   concurrentOutput : ∀ loan ∈ external, AllowsConcurrent (output k) loan.1 true loan.2
   separateCode : (ownCode p k).Disjoint (calleeCode p k)
   callerOutside : ¬ (ownCode p k).Contains k.resume ∧ ¬ (calleeCode p k).Contains k.resume
+  spanAligned : k.p.toNat % 8 = 0
   countAligned : k.n.toNat % 8 = 0
   extentAligned : k.m.toNat % 8 = 0
   outputAligned : k.output.toNat % 8 = 0
@@ -122,6 +123,9 @@ def requirements {p} (m : Machine p) : Requirements :=
     disclosure := Results m fun load s _ t => m.disclosure load s t
     timing := ∀ cost, Paired m fun a b => timing cost a = timing cost b
     interaction := NoInteraction m }
-  { r with calleePreconditions := Results m m.transferred }
+  { r with calleePreconditions := Results m m.transferred ∧
+      ∀ load s, m.admitted load s →
+        let k := (m.publicKey load s).calleeKey
+        k.a.toNat % 8 = 0 ∧ k.b.toNat % 8 = 0 }
 
 end Quic.CidIs.Registered

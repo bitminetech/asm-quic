@@ -22,7 +22,7 @@ def Site.word : Site → BitVec 32
   | .readN => 0x0005b283 | .readM => 0x00063303 | .compare => 0x00629e63
   | .limit => 0x01400313 | .guard => 0x00536a63
   | .saveN => 0x00058293 | .moveQ => 0x00860593 | .moveN => 0x00028613
-  | .tail => 0xdf0fb06f | .store => 0x0006b023 | .status => 0x00000513 | .finish => 0x00008067
+  | .tail => 0xc31fa06f | .store => 0x0006b023 | .status => 0x00000513 | .finish => 0x00008067
 
 def Site.lo (s : Site) : BitVec 16 := s.word.setWidth 16
 def Site.hi (s : Site) : BitVec 16 := (s.word >>> 16).setWidth 16
@@ -36,7 +36,7 @@ def Site.instr : Site → instruction
   | .saveN => .ITYPE (0, reg 11, reg 5, .ADDI)
   | .moveQ => .ITYPE (8, reg 12, reg 11, .ADDI)
   | .moveN => .ITYPE (0, reg 5, reg 12, .ADDI)
-  | .tail => .JAL (-18960, reg 0)
+  | .tail => .JAL (-21456, reg 0)
   | .store => .STORE (0, reg 0, reg 13, 8)
   | .status => .ITYPE (0, reg 0, reg 10, .ADDI)
   | .finish => .JALR (0, reg 1, reg 0)
@@ -96,8 +96,8 @@ def GuardExpected : Prop :=
 
 def JumpExpected : Prop :=
   ∀ mapping s pc, Live mapping s pc .tail →
-    Sail.BitVec.access (pc - 18960#64) 0 = 0#1 →
-    Equal.RISCV64.fetchedStep.run s = .ok true (Equal.RISCV64.setPCs s (pc - 18960#64))
+    Sail.BitVec.access (pc - 21456#64) 0 = 0#1 →
+    Equal.RISCV64.fetchedStep.run s = .ok true (Equal.RISCV64.setPCs s (pc - 21456#64))
 
 def ReturnExpected : Prop :=
   ∀ mapping s pc target, Live mapping s pc .finish → s.regs.get? .x1 = some target →

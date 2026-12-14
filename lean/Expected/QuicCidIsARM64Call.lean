@@ -13,14 +13,14 @@ def OS.profile : OS → Profile
   | .macos => .macosArm
 
 def OS.linkedEntries : OS → Word × Word
-  | .linux => (0x24dd00, 0x248780)
-  | .windows => (0x140017920, 0x1400123a0)
-  | .macos => (0x10000e670, 0x1000090f0)
+  | .linux => (0x24e280, 0x248240)
+  | .windows => (0x1400183e0, 0x1400123a0)
+  | .macos => (0x10000f130, 0x1000090f0)
 
 /-- Exact direct tail-branch word from the three independently measured linked images. -/
-def jumpWord : BitVec 32 := 0x17ffea97
+def jumpWord : BitVec 32 := 0x17ffe7e7
 
-def jumpDelta : Word := -21924
+def jumpDelta : Word := -24676
 
 def destination {os : OS} (load : Load os.profile) : Word :=
   os.linkedEntries.2 + load.slide

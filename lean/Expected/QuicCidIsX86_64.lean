@@ -16,7 +16,7 @@ def rows : List (Nat × List UInt8 × Instr) :=
    (14, [0x48,0x89,0xf0], ⟨.mov .q (.reg .rax) (.reg .rsi), 3⟩),
    (17, [0x48,0x8d,0x72,0x08], ⟨.lea .q .rsi {base := some .rdx, disp := 8}, 4⟩),
    (21, [0x48,0x89,0xc2], ⟨.mov .q (.reg .rdx) (.reg .rax), 3⟩),
-   (24, [0xe9,0x93,0xb2,0xff,0xff], ⟨.jmp (.rel (-19821)), 5⟩),
+   (24, [0xe9,0xe3,0xa1,0xff,0xff], ⟨.jmp (.rel (-24093)), 5⟩),
    (29, [0x31,0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
    (31, [0x48,0x89,0x01], ⟨.mov .q (.mem {base := some .rcx}) (.reg .rax), 3⟩),
    (34, [0xc3], ⟨.ret, 1⟩)]
@@ -48,7 +48,7 @@ def extent (s : Cpu) := s.mem.readSize .q s.regs.rdx
 def payload (s : Cpu) := address s.regs.rdx payloadOffset
 def compares (s : Cpu) : Prop := count s = extent s ∧ (count s).toNat ≤ CidPut.wireLimit
 instance (s : Cpu) : Decidable (compares s) := inferInstanceAs (Decidable (_ ∧ _))
-def tailPC (base : Address) := base - 19792
+def tailPC (base : Address) := base - 24064
 
 structure Entry (base : Address) (s : Cpu) : Prop where
   pc : s.rip = base

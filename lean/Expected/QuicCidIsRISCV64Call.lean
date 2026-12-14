@@ -41,9 +41,9 @@ def scope (k : Public) (a : Address) (w : Nat) : MemoryAccessType mem_payload �
 
 structure Entry (load : Load .linuxRV) (k : Public) (mapping : LinuxMapping)
     (physicalAt : Address → Address) (footprint : Nat → Prop) (s : RAMMachine) : Prop where
-  linked : load.linkedEntry = 0x53450
+  linked : load.linkedEntry = 0x536c0
   placed : k.entry = load.actualEntry
-  placedTail : k.tailEntry = 0x4ea60 + load.slide
+  placedTail : k.tailEntry = 0x4e310 + load.slide
   continuation : k.resume = load.actualCall + 4
   pc : s.regs.get? .PC = some k.entry
   first : s.regs.get? .x10 = some k.p
