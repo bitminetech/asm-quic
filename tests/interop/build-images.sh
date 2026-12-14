@@ -58,6 +58,18 @@ for d in go/v0.46 go/v0.47 go/v0.48 rust/v0.53 rust/v0.54 rust/v0.55 rust/v0.56 
         sed -i.orig -e "s|^FROM lukemathwalker/cargo-chef:0.1.68-rust-bullseye as chef|FROM $chef as chef|" \
             -e 's|^FROM debian:bullseye$|FROM debian:bookworm|' "$src/interop-tests/Dockerfile.native"
         docker build -q -t "$name" -f "$src/interop-tests/Dockerfile.native" "$src" >/dev/null
+    elif [ "$d" = nim/v2.4 ]; then
+        # The old resolver fails on the current package index. Keep the
+        # test-plans peer and Nim 2.2.10, pin only Nimble to v0.28.1.
+        nimble=9d01187fd7f350e91e108b5e4ad9373dfe3c8f6e
+        sha=$(sed -n 's/^commitSha := //p' "$impl/$d/Makefile")
+        (cd "$impl/$d" && make "nim-libp2p-$sha" > build.log 2>&1) || {
+            tail -n 60 "$impl/$d/build.log" >&2
+            exit 1
+        }
+        src=$impl/$d/nim-libp2p-$sha
+        docker build --build-arg NIMBLE_COMMIT="$nimble" -t "$name" \
+            -f "$src/interop/transport/Dockerfile" "$src"
     elif [ "$d" = eth-p2p-z/v0.0.1 ]; then
         sha=$(sed -n 's/^commitSha := //p' "$impl/$d/Makefile")
         src=$impl/$d/eth-p2p-z-$sha
@@ -69,7 +81,11 @@ for d in go/v0.46 go/v0.47 go/v0.48 rust/v0.53 rust/v0.54 rust/v0.55 rust/v0.56 
             -e "s/zig-x86_64-linux/zig-$zarch-linux/g" "$src/interop/transport/Dockerfile"
         docker build -q -t "$name" -f "$src/interop/transport/Dockerfile" --build-arg ZIG_LOG_LEVEL=warn "$src" >/dev/null
     else
-        (cd "$impl/$d" && make image.json > build.log 2>&1) || { echo "FAIL $name: see $impl/$d/build.log"; exit 1; }
+        (cd "$impl/$d" && make image.json > build.log 2>&1) || {
+            echo "FAIL $name" >&2
+            tail -n 60 "$impl/$d/build.log" >&2
+            exit 1
+        }
     fi
     echo "built $name"
 done

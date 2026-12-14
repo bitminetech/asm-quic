@@ -51,6 +51,7 @@ tests/interop/run.sh arm64
 |---|---|
 | test-plans | `12e2ff491db21115b8e775e0eb7ee51056d203fb` |
 | Redis | `redis:7-alpine` |
+| nim-v2.4 | The original resolver fails to resolve dependencies from the current package index. The Docker build uses [Nimble 0.28.1](https://github.com/nim-lang/nimble/commit/9d01187fd7f350e91e108b5e4ad9373dfe3c8f6e) with the test-plans peer `8768d4da` and Nim 2.2.10. |
 | c-v0.0.1 | Its Makefile moves `WjCryptLib-master`; GitHub now names the archive folder after its commit, so `build-images.sh` matches `WjCryptLib-*` |
 | rust-v0.56 | rust-libp2p `70082df` needs a newer rustc than the pinned cargo-chef 0.1.68 image: `build-images.sh` builds with a cargo-chef image pinned by digest, on `debian:bookworm` |
 | eth-p2p-z-v0.0.1 | Its Dockerfile fetches an x86-64 zig and test-plans pins `-Dcpu=x86_64`, which fail on an ARM64 host: `build-images.sh` uses the zig of the host ISA with `-Dcpu=baseline` |
