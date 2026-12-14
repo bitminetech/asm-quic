@@ -264,6 +264,13 @@ quic_assign_ids(state, connection_offset) -> status
 
 - [Lean reference](../../lean/Reference/QuicAssignIDs.lean), based on RFC 9000 sections 2.1, 4.6 and 19.11 and the pinned [ETHLIB frame validity rule](https://github.com/bitminetech/ETHLIB/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Frame.lean).
 
+### Proofs
+
+The `equal` statements cover Linux, Windows and macOS on
+[ARM64](../../lean/Expected/QuicAssignIDsARM64Baseline.lean) and
+[x86-64](../../lean/Expected/QuicAssignIDsX86_64Baseline.lean), and Linux on
+[RV64](../../lean/Expected/QuicAssignIDsRISCV64Baseline.lean).
+
 ## Function `quic_on_open_stream`
 
 Opens a stream for the application.
@@ -941,6 +948,13 @@ quic_rx_limits(stream, connection, receive, transport_error) -> status
 
 - [RFC 9000 §4.1](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.1), [§4.5](https://www.rfc-editor.org/rfc/rfc9000.html#section-4.5) and [§19.8](https://www.rfc-editor.org/rfc/rfc9000.html#section-19.8).
 - [Lean receive-credit and final-size reference](../../lean/Reference/QuicRxLimits.lean) with the QUIC integer width from [ETHLIB c8ebfeda63e6603abb6e4db4531f2888bc6b49ec](https://github.com/bitminetech/ethlib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean).
+
+### Proofs
+
+The `equal` statements cover Linux, Windows and macOS on
+[ARM64](../../lean/Expected/QuicRxLimitsARM64Baseline.lean) and
+[x86-64](../../lean/Expected/QuicRxLimitsX86_64Baseline.lean), and Linux on
+[RV64](../../lean/Expected/QuicRxLimitsRISCV64Baseline.lean).
 
 ## Function `quic_on_stream_frame`
 

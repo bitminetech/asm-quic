@@ -33,7 +33,19 @@ length and addresses. Each caller preserves the count and output argument
 pointers across staging and clears the 24-byte slot after return. The remaining
 eight bytes in the 32-byte frame addition preserve the caller's stack alignment.
 
-## Linked registration and replay
+## Registered linked images
+
+The [call roster](../../lean/Expected/QuicCidPutRoster.lean) binds the entry,
+eight call sites, continuation instructions and fetch suffix for each target.
+The registered `equal` statements use the linked requirements for
+[x86-64](../../lean/Expected/QuicCidPutX86_64Linked.lean),
+[ARM64](../../lean/Expected/QuicCidPutARM64Linked.lean) and
+[RV64](../../lean/Expected/QuicCidPutRISCV64Linked.lean).
+Each proof preserves the first instruction at the caller's return address.
+The verifier compares the roster against the linked images and checks the
+entire instruction sequence and all direct incoming branches.
+
+## Historical development replay
 
 All seven rows use the linked image from assembly revision
 `6daaf54c17b85e38bd4da67dc7ed0808ce12dfdf`. The [Expected module](../../lean/Expected/QuicCidPutLinked.lean)

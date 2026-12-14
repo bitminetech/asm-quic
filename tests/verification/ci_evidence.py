@@ -6,7 +6,7 @@ import re
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
 from ci_modules import BINARIES, MODELS, digest, require
 from ci_registered import model_info, statements
-from ci_replay import IMAGES, LEAVES, admission, expected_module_name, image_digest, module_name, symbol, timers, transitions, receiver
+from ci_replay import IMAGES, LEAVES, admission, expected_module, image_digest, module_name, symbol, timers, transitions, receiver
 
 PROFILES = {
     "arm64": ("linux", "windows", "macos"),
@@ -35,9 +35,7 @@ def checked(directory, build, source, review, run, attempt):
             function = symbol(name)
             suffix, namespace, _ = model_info(LEAVES[name][0], isa)
             prefix = f"Quic.{name}.{namespace}"
-            for module in ("Expected", "Proofs"):
-                stem = expected_module_name if module == "Expected" else module_name
-                proof_module = f"{module}.{stem(name, suffix)}"
+            for proof_module in (expected_module(name, suffix), "Proofs." + module_name(name, suffix)):
                 require(proof_module in report["modules"], f"missing {proof_module}")
             if isa == "riscv64":
                 require("Models.RISCV64Platform" in report["modules"], "missing RV64 platform")

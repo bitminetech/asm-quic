@@ -36,6 +36,46 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "AssignIDs": {
+        "arm64": "d3949e26f4a0774b9c9c714b263db6628b84987f347158829c413d60e6eb32bb",
+        "riscv64": "d43c13a440ab9e3b8766a0e0df8a821bdb414d05298515d17399052d11d90468",
+        "x86_64": "08ff0739ec4a2c8a14c2cc48c9dd83207acab7b48e438b26150fcfd8415d7096"
+    },
+    "CheckAddr": {
+        "arm64": "89d05ed6eed5304cb855bfc32e12ae1362c589850a7702a817a28a4141436292",
+        "riscv64": "8962e7ad08b35fb2a11cbbbba896c09aa9cacd0bcf84d9b3954d9c0c47c614dc",
+        "x86_64": "ee70df0150a48838b969c50a8b9b2eb5f924dd1939944d5f09150db16ac279dd"
+    },
+    "CidPut": {
+        "arm64": "d586c492c6b4f952dd441b1fc4e3bd3626e113b38021b9b1169080b4a28bb087",
+        "riscv64": "e711d1a7f67acbf8642704919dc342d65a7e713730e2ad6d9e0189dc4734c151",
+        "x86_64": "c9d3d896da928c36c8c850e55da9aeebd2910cb47266e35d84a4153d9cc2fad8"
+    },
+    "CryptoUnacked": {
+        "arm64": "b8aae5e5406b59e2efc126eaef1ba1a7b2afbea5ec30b278270fb922be6f2beb",
+        "riscv64": "29ddfa5d87cc0d31ac0b895a17e2801c05a4f162a483cad4c9eda871af56aa9f",
+        "x86_64": "cdb332de47178146786bf54a6c084dd476e6cc3d593b96c4b8ad315a8d335139"
+    },
+    "Room": {
+        "arm64": "9b583eeb08fdb1373b1e4976b952bfd1dfc6ed858f2e504e95207295690f558b",
+        "riscv64": "f6be5f6e8242521b6cff1d93857202bb7640391f06b4bf4049f9e235ae445afa",
+        "x86_64": "2191b315ee0c74f19d4827b018f316a71a38248c0716b2b25766249b121575a0"
+    },
+    "RxLimits": {
+        "arm64": "630d0470bb2ca0e8b5b1ad87b6fd7ade7e8c8ec8f703452b988b5a7b600e69cd",
+        "riscv64": "c21d6698dcb339931ed6f76646f73a829a17716311c44b9e61506fc51078790e",
+        "x86_64": "17f9c78387067400556a70fdf3335e02d2ab229150371406ba220faf48377da6"
+    },
+    "StreamCredit": {
+        "arm64": "05e6ccb3768b886c4b3cfcd899999199e5dad96abfaaf78d3b8ee79d6be454ac",
+        "riscv64": "1f73a16b91e27adc1776d43fdf00103a4b58a551bd2a36e621dd0d9e44debdaf",
+        "x86_64": "e67edd5c56c99d4c3b753b46793dfd95e724dcfa0804fef1a76386bc4291f056"
+    },
+    "StreamFind": {
+        "arm64": "25f5135a69ef6773f538d6946679b64a83ad40bd0a0db3d2a41dcf991ec81d97",
+        "riscv64": "cc3a0ac12efaff0c9b1e5d8a18859033c72b124d108cfcd1bf65f0af04e06352",
+        "x86_64": "61f2533340a2f6b38f9f0396024e8b20a765947bf1b4147355643647c366471c"
+    },
     "AddRef": {
         "arm64": "fe75560bead4ac9460f5aaef89a3c60635773e12f6a3e455ae4f4aacd2c7cf52",
         "riscv64": "f2f1004cfe3dbbe0b8fb4ebe4328106bc6dbe3ec03daaa5ddddb3caa9806eed8",
@@ -356,6 +396,14 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "CidPut":
+        return f"QuicCidPut{suffix}Linked"
+    if name in ("Room", "CheckAddr", "RxLimits"):
+        return f"Quic{name}{suffix}"
+    if name in ("CryptoUnacked", "StreamFind"):
+        return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
+    if name in ("AssignIDs", "StreamCredit"):
+        return f"Quic{name}{suffix}Equal"
     if name in ("AddRef", "StreamRef", "AppPending"):
         return f"Quic{name}{suffix}Equal"
     if name == "CrxTouches":
@@ -374,7 +422,17 @@ def module_name(name, suffix):
     return stem if name == "Space" else stem + "Baseline"
 
 
+def expected_module(name, suffix):
+    if name in ("CheckAddr", "Room"):
+        return f"Requirements.Quic{name}{suffix}Equal"
+    return "Expected." + expected_module_name(name, suffix)
+
+
 def expected_module_name(name, suffix):
+    if name in ("RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+        return f"Quic{name}{suffix}Baseline"
+    if name == "StreamFind":
+        return "QuicStreamFind" + suffix.replace("X86_64", "X86")
     if name in ("AddRef", "StreamRef"):
         return f"Quic{name}{suffix}"
     if name == "AppPending":
@@ -390,7 +448,7 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"RecvPN": "quic_recv_pn",
+    special = {"AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -477,11 +535,12 @@ def validate(job, args, manifest, name):
     suffix, namespace, image_name = model_info(driver, isa)
     prefix = f"Quic.{name}.{namespace}"
     module = module_name(name, suffix)
-    expected, proof = "Expected." + expected_module_name(name, suffix), "Proofs." + module
+    expected, proof = expected_module(name, suffix), "Proofs." + module
     function = symbol(name)
     require(requirements(REVIEW, function, section) == requirements(args.current, function, section),
             f"changed requirements for {function}")
-    doc = {"AppPending": "models/quic-app-pending",
+    doc = {"Room": "models/quic-room", "CheckAddr": "models/quic-check-addr",
+           "AppPending": "models/quic-app-pending",
            "CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
