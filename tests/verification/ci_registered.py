@@ -18,6 +18,7 @@ import check_registered_leaves as leaves
 import check_packet_leaves as packets
 import check_transport_leaves as transport
 import check_buffer_leaves as buffers
+import check_nested_calls as nested
 import check_table_slots as slots
 import check_certificate_leaves as certificates
 import check_rtt_sample_baseline as rtt
@@ -60,6 +61,8 @@ REGISTERED = {
     "DerWrap": (certificates, "certificates", False),
     "PbKey": (certificates, "certificates", False),
     "Handle": (leaves, "node", False),
+    "StreamHandle": (nested, "node", False),
+    "DerSigPut": (nested, "certificates", False),
     "ConnHandle": (leaves, "node", False),
     "ConnAt": (slots, "node", False),
     "ConnIndex": (slots, "node", False),
@@ -100,7 +103,7 @@ def model_info(driver, isa):
         return {"arm64": ("ARM64", "ARM64", "image"),
                 "x86_64": ("X86", "X86_64", "image"),
                 "riscv64": ("RISCV64", "RISCV64", "imageBytes")}[isa]
-    if driver in (acked, equal, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport, buffers):
+    if driver in (acked, equal, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport, buffers, nested):
         suffix = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}[isa]
         return suffix, suffix, "equalRequirements.image" if driver is acked else "registered"
     parts = driver.MODELS[isa]
@@ -230,7 +233,7 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
-    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport, buffers):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport, buffers, nested):
         return driver.extract(job, expected, prefix, isa)
     if driver is equal:
         return extract_equal(job, expected, prefix, isa)
@@ -248,7 +251,7 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
-    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport, buffers):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets, transport, buffers, nested):
         return driver.check(args, manifest, image, *data)
     if driver is equal:
         return check_equal(args, manifest, image, data[0])

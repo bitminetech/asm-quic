@@ -26,7 +26,7 @@ def table (c : Call) : Address := c.state + 928
   ⟨mappedBytes m (table c) 8, 352, c.stream - c.state, mappedBytes m c.stream 4⟩
 
 def nestedState (c : Call) (p : LinuxMapping) : CallState :=
-  ⟨stage c 11, c.base - 352, c.state, table c, frame c + 8, frame c, c.output,
+  ⟨stage c 11, c.base - 320, c.state, table c, frame c + 8, frame c, c.output,
     c.physical c.output, (outerInput c p).table, 352, c.stream - c.state,
     (outerInput c p).generation, site c 11⟩
 
@@ -147,9 +147,9 @@ structure Entry (outer inner : Load .linuxRV) (c : Call) where
   nestedEntry : inner.linkedEntry = Linked.calleeEntry .linuxRV
   nestedCall : inner.linkedCall = Linked.entry .linuxRV + BitVec.ofNat 64 (Linked.calleeCall .linuxRV)
   nestedSlide : inner.slide = outer.slide
-  nestedActualEntry : inner.actualEntry = c.base - 352
+  nestedActualEntry : inner.actualEntry = c.base - 320
   nestedActualCall : inner.actualCall = site c 10
-  alignNested : (c.base - 352).toNat % 4 = 0
+  alignNested : (c.base - 320).toNat % 4 = 0
   layout : StateLayout (outerInput c mapping) c.state (table c) c.output
 
 def CallTrace (inner : Load .linuxRV) (c : Call) : List TraceEvent :=

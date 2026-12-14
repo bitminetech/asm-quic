@@ -60,6 +60,15 @@ class Evidence(unittest.TestCase):
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
 
+    def test_nested_returns(self):
+        for isa in PROFILES:
+            for symbol in ("quic_stream_handle", "quic_der_sig_put"):
+                def change(data):
+                    row = next(r for r in data["records"] if r["function"] == symbol)
+                    row["placement"]["nested"][-1]["continuation_bytes"] = "00"
+                with self.subTest(isa=isa, symbol=symbol), self.changed(change, isa), self.assertRaises(ValueError):
+                    self.verify()
+
     def test_transcript_callee(self):
         for isa in PROFILES:
             for key in ("leaf_sha256", "branch", "return"):

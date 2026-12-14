@@ -28,6 +28,7 @@ import check_may_elicit_baseline as admission
 import check_space_linked as space
 import check_timer_calls as timers
 import check_buffer_leaves as buffers
+import check_nested_calls as nested
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
@@ -37,6 +38,16 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "DerSigPut": {
+        "arm64": "cecf43ab3e884991cda03597c60475713434dcb169834cab59e281f0c4f9209d",
+        "riscv64": "80b533cc95b8968335a10b80322fa556ed617aa7ea14403afcb233d4b9b524b8",
+        "x86_64": "c894acff2992c38b44cb156db974114d610ece27550ecc0dc3436af2a289b0fd"
+    },
+    "StreamHandle": {
+        "arm64": "2d65c772e7c6297ea97666ee54fe45a093da09095d85b9b95649421c67844626",
+        "riscv64": "d2af36b2f5665aa9fa6be1abb1505e4f363a641085ec64132a2c6c37fc4973ed",
+        "x86_64": "30cac46de3101de70fddf170d148e225657172559626b00ab015ed155f6b6715"
+    },
     "AppendIn": {
         "arm64": "799d81290a4b5c1fdcc6af71e3cfc7f25845d08346887c328ee3954e5d9e8d32",
         "riscv64": "7395f5623a937c08ff5b48f8aa182c3ffbdcaadc6af5d1ed2d3e18116f05c329",
@@ -437,6 +448,10 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "StreamHandle":
+        return "QuicStreamHandle" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Call"
+    if name == "DerSigPut":
+        return f"QuicDerSigPut{suffix}"
     if name == "StreamRead":
         return "QuicStreamRead" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Equal"
     if name in ("CertMessage", "AppendIn"):
@@ -482,7 +497,7 @@ def expected_module(name, suffix):
 def expected_module_name(name, suffix):
     if name in ("StreamRead", "CrxCompact"):
         return f"Quic{name}{suffix}"
-    if name in ("RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("DerSigPut", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")
@@ -696,6 +711,8 @@ def main():
                 if entry["function"] in WRAPPERS:
                     callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
                     check_callee(entry, callee)
+                elif entry["function"] in nested.CALLEES:
+                    nested.check_callee(entry, records)
                 elif entry["function"] == buffers.WRAPPER:
                     leaf, = [r for r in records if r["function"] == buffers.LEAF and r["os"] == entry["os"]]
                     buffers.check_callee(entry, leaf)

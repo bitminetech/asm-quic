@@ -15,7 +15,7 @@ def wrapperRows : List (List UInt8 × Instr) :=
    ([0x48,0x8d,0xb7,0xa0,0x03,0x00,0x00], ⟨.lea .q .rsi {base := some .rdi, disp := 928},7⟩),
    ([0x48,0x8d,0x54,0x24,0x08], ⟨.lea .q .rdx {base := some .rsp, disp := 8},5⟩),
    ([0x48,0x89,0xe1], ⟨.mov .q (.reg .rcx) (.reg .rsp),3⟩),
-   ([0xe8,0xc5,0xfe,0xff,0xff], ⟨.call (.rel (-315)),5⟩),
+   ([0xe8,0xe5,0xfe,0xff,0xff], ⟨.call (.rel (-283)),5⟩),
    ([0x48,0x83,0xc4,0x18], ⟨.bin .add .q (.reg .rsp) (.imm 24),4⟩),
    ([0xc3], ⟨.ret,1⟩)]
 
@@ -59,12 +59,12 @@ structure SetupEntry (base : Address) (s : Cpu) : Prop where
   image : code base s.mem = wrapperImage
   stackCodeApart : ∀ i < 48, ∀ j < 32,
     base + BitVec.ofNat 64 i ≠ s.regs.rsp - 32 + BitVec.ofNat 64 j
-  targetCanonical : canonical (base - 272) = true
+  targetCanonical : canonical (base - 240) = true
 
 def SetupExpected : Prop :=
   ∀ base s, SetupEntry base s → ∃ t,
     Fetched base s (setupTrace base s) t ∧
-    t.ms = none ∧ t.regs.rsp = s.regs.rsp - 32 ∧ t.rip = base - 272 ∧ t.mem = savedMemory s base ∧
+    t.ms = none ∧ t.regs.rsp = s.regs.rsp - 32 ∧ t.rip = base - 240 ∧ t.mem = savedMemory s base ∧
     t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = s.regs.rdi + 928 ∧
     t.regs.rdx = frame s + 8 ∧ t.regs.rcx = frame s ∧ t.regs.r8 = s.regs.rdx ∧
     Quic.Handle.X86_64.nonvolatile t = Quic.Handle.X86_64.nonvolatile s ∧

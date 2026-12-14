@@ -12,7 +12,7 @@ private abbrev r : BitVec 5 → regidx := .Regidx
 
 def words : List (BitVec 32) :=
   [0xfe010113, 0x00113c23, 0x40a582b3, 0x00513023, 0x16000293, 0x00513423,
-   0x00060713, 0x3a050593, 0x00810613, 0x00010693, 0xe79ff0ef, 0x01813083,
+   0x00060713, 0x3a050593, 0x00810613, 0x00010693, 0xe99ff0ef, 0x01813083,
    0x02010113, 0x00008067]
 
 def instruction : Nat → instruction
@@ -26,7 +26,7 @@ def instruction : Nat → instruction
   | 7 => .ITYPE (928, r 10, r 11, .ADDI)
   | 8 => .ITYPE (8, r 2, r 12, .ADDI)
   | 9 => .ITYPE (0, r 2, r 13, .ADDI)
-  | 10 => .JAL (-392, r 1)
+  | 10 => .JAL (-360, r 1)
   | 11 => .LOAD (24, r 2, r 1, false, 8)
   | 12 => .ITYPE (32, r 2, r 2, .ADDI)
   | _ => .JALR (0, r 1, r 0)
@@ -60,7 +60,7 @@ def frame (c : Call) : Address := c.stack - 32
 def site (c : Call) (i : Nat) : Address := c.base + BitVec.ofNat 64 (4 * i)
 
 def retireDestination (c : Call) (i : Nat) : Address :=
-  if i = 10 then c.base - 352 else site c (i + 1)
+  if i = 10 then c.base - 320 else site c (i + 1)
 
 def effect (c : Call) (i : Nat) (s : RAMMachine) : RAMMachine :=
   match i with
@@ -74,7 +74,7 @@ def effect (c : Call) (i : Nat) (s : RAMMachine) : RAMMachine :=
   | 7 => put s .x11 (c.state + 928)
   | 8 => put s .x12 (frame c + 8)
   | 9 => put s .x13 (frame c)
-  | _ => put (put s .nextPC (c.base - 352)) .x1 (site c 10 + 4#64)
+  | _ => put (put s .nextPC (c.base - 320)) .x1 (site c 10 + 4#64)
 
 def stage (c : Call) : Nat → RAMMachine
   | 0 => c.initial
@@ -99,7 +99,7 @@ structure SetupEntry (c : Call) (mapping : LinuxMapping) : Prop where
   codeAligned : ∀ i < 11, Sail.BitVec.access (site c i) 0 = 0#1
   landingDisabled : ∀ i < 11, (currentlyEnabled .Ext_Zicfilp).run (stage c i) = .ok false (stage c i)
   compressedEnabled : ∀ i < 11, (currentlyEnabled .Ext_Zca).run (stage c i) = .ok true (stage c i)
-  callAligned : Sail.BitVec.access (c.base - 352) 0 = 0#1
+  callAligned : Sail.BitVec.access (c.base - 320) 0 = 0#1
   callCompressed : (currentlyEnabled .Ext_Zca).run (beforeEffect c 10) = .ok true (beforeEffect c 10)
   linkStore : OrdinaryWordWrite (beforeEffect c 1) (frame c + 24) (c.physical (frame c + 24))
   slotStore : OrdinaryWordWrite (beforeEffect c 3) (frame c) (c.physical (frame c))
@@ -108,7 +108,7 @@ structure SetupEntry (c : Call) (mapping : LinuxMapping) : Prop where
 def SetupExpected : Prop :=
   ∀ c mapping, SetupEntry c mapping →
     (Quic.Handle.RISCV64.retireSteps 11).run c.initial = .ok true (stage c 11) ∧
-    (stage c 11).regs.get? .PC = some (c.base - 352) ∧
+    (stage c 11).regs.get? .PC = some (c.base - 320) ∧
     (stage c 11).regs.get? .x1 = some (site c 11) ∧
     (stage c 11).regs.get? .x2 = some (frame c) ∧
     (stage c 11).regs.get? .x10 = some c.state ∧

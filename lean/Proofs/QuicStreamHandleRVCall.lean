@@ -137,7 +137,7 @@ private theorem stagedReady {outer inner : Load .linuxRV} {c : Call} (e : Entry 
   have initial : call.first.machine = call.first.context.p.entry := by
     rw [call.start, call.context]
     rfl
-  have reflpc : call.first.context.p.pc = c.base - 352 := by rw [call.context]; rfl
+  have reflpc : call.first.context.p.pc = c.base - 320 := by rw [call.context]; rfl
   have areg : site c 11 = inner.actualCall + 4 := by
     rw [e.nestedActualCall]
     unfold site
