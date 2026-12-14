@@ -96,7 +96,14 @@ for name in RISCV64LinuxRAM RISCV64StableRAM QuicCrxCompactReference QuicCrxComp
     QuicCrxCompactX86CountResult QuicCrxCompactX86Equal \
     QuicCrxCompactRISCV64Fetch RISCV64WordRAM QuicCrxCompactRISCV64Steps \
     QuicCrxCompactRISCV64Scalar QuicCrxCompactRISCV64Memory QuicCrxCompactRISCV64Cursor \
-    QuicCrxCompactRISCV64Header QuicCrxCompactRISCV64CountResult; do
+    QuicCrxCompactRISCV64Header QuicCrxCompactRISCV64CountResult \
+    QuicCrxCompactRISCV64Start QuicCrxCompactRISCV64Bounds \
+    QuicCrxCompactRISCV64BoundsResult QuicCrxCompactRISCV64Empty \
+    QuicCrxCompactRISCV64First QuicCrxCompactRISCV64FirstGuard \
+    QuicCrxCompactRISCV64ReadSafety QuicCrxCompactRISCV64ScanReference \
+    QuicCrxCompactRISCV64ScanCounter QuicCrxCompactRISCV64ScanNext \
+    QuicCrxCompactRISCV64ScanLoop QuicCrxCompactRISCV64Validate \
+    QuicCrxCompactRISCV64Decision QuicCrxCompactRISCV64Rollback; do
     module=Proofs/$name
     source=lean/$module.lean
     test ! -e "$source"
@@ -116,7 +123,7 @@ for isacase in ARM64:ARM64 X86:X86_64; do
     done
 done
 
-for name in ARM64Equal ARM64Empty X86Equal RISCV64CountResult; do
+for name in ARM64Equal ARM64Empty X86Equal RISCV64CountResult RISCV64Rollback; do
     timeout 180 leanchecker --fresh "Proofs.QuicCrxCompact$name"
     printf 'PASS fresh kernel replay %s\n' "$name"
 done
@@ -124,7 +131,7 @@ cat > Axioms.lean <<'LEAN'
 import Proofs.QuicCrxCompactARM64Equal
 import Proofs.QuicCrxCompactARM64Empty
 import Proofs.QuicCrxCompactX86Equal
-import Proofs.QuicCrxCompactRISCV64CountResult
+import Proofs.QuicCrxCompactRISCV64Rollback
 
 #print axioms Quic.CrxCompact.ARM64.linuxEqual
 #print axioms Quic.CrxCompact.ARM64.macosEqual
@@ -153,6 +160,11 @@ import Proofs.QuicCrxCompactRISCV64CountResult
 #print axioms Quic.CrxCompact.RISCV64.decodeFetched
 #print axioms Quic.CrxCompact.RISCV64.storeObserverDistinct
 #print axioms Quic.CrxCompact.RISCV64.excessiveCountAll
+#print axioms Quic.CrxCompact.RISCV64.emptyAll
+#print axioms Quic.CrxCompact.RISCV64.checkBounds
+#print axioms Quic.CrxCompact.RISCV64.scanAll
+#print axioms Quic.CrxCompact.RISCV64.validate
+#print axioms Quic.CrxCompact.RISCV64.unchangedAll
 LEAN
 timeout 90 lean -M 6000 Axioms.lean > axioms.txt
 cat axioms.txt
@@ -160,7 +172,7 @@ python3 - <<'PY'
 import re
 from pathlib import Path
 reports = Path("axioms.txt").read_text().splitlines()
-assert len(reports) == 27
+assert len(reports) == 32
 for report in reports:
     if report.endswith("does not depend on any axioms"):
         continue
