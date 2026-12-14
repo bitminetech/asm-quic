@@ -20,6 +20,9 @@ isa, cache_name, seal_name, seal_sha = {
     'x86': ('X86_64', 'x86-3a1ce9d', 'x86-equal-b47523d', '9f861d9568fff461ceee84c9a7e0e3262ec85e8e8df04fa5ce90e75905c8495d'),
     'rv': ('RISCV64', 'riscv64-4d891dd', 'rv-equal-b47523d', '0edf45af4f16b4efdef12af7b467025dd3fad7c68f7585800aa8d72a0dbcbc5e'),
 }[profile]
+if profile != 'reference':
+    seal_name = 'aligned-ea1925a'
+    seal_sha = 'e842f311e4b264ecb728b8a05725ad94964524b0beaac419f23ba920b7997965'
 suffix = isa if profile == 'reference' else f'{isa}Baseline'
 expected_module = f'Expected.QuicCidIs{suffix}'
 proof_module = f'Proofs.QuicCidIs{suffix}'
@@ -78,7 +81,7 @@ def build(module, pinned):
     out = oleans / relative.with_suffix('.olean')
     out.parent.mkdir(parents=True, exist_ok=True)
     print(f'Build {module}', flush=True)
-    run('lean', '-j', 1, '-t', 0, '-R', source, '-o', out, src)
+    run('lean', '-j', 2, '-M', 6000, '-s', 262144, '-t', 0, '-R', source, '-o', out, src)
 
 run('lean', '--version')
 build(expected_module, pinned=True)
@@ -115,8 +118,8 @@ def main : IO Unit := do
   let expected := (Quic.CidIs.{isa}.{unit}).image
   let expectedTail : List UInt8 := {image_expr}
   for name in {inputs} do
-    let bytes ← IO.FS.readBinFile ("{trusted / 'quic-cid-is-images-39764f7'}/" ++ name ++ ".bin")
-    let callee ← IO.FS.readBinFile ("{trusted / 'quic-cid-is-images-39764f7'}/" ++ name ++ "-equal.bin")
+    let bytes ← IO.FS.readBinFile ("{trusted / 'quic-cid-is-images-ea1925a'}/" ++ name ++ ".bin")
+    let callee ← IO.FS.readBinFile ("{trusted / 'quic-cid-is-images-ea1925a'}/" ++ name ++ "-equal.bin")
     unless bytes.data.toList == expected && callee.data.toList == expectedTail do
       throw (IO.userError s!"linked image mismatch at {{name}}")
     IO.println s!"PASS exact modeled entry and callee bytes {{name}}"

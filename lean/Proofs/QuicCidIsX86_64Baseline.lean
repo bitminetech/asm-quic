@@ -448,6 +448,7 @@ private theorem baseline (os : OS) : Equal (Registered.requirements (registered 
     exact if_pos ⟨(safeTrace os l s h e he).1, fetchBound _ _ _ e he⟩
   · intro l s trace t h run
     exact (observedFacts os l s t trace h run).2.2.2.2.2.2.2.2
+  · exact fun _ _ => rfl
 
 theorem linux_equal : LinuxEqual := baseline .linux
 theorem windows_equal : WindowsEqual := baseline .windows

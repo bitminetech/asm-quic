@@ -184,17 +184,17 @@ theorem bounded : GuardExpected := by
 
 theorem jumped : JumpExpected := by
   intro mapping s pc live even
-  have sign : sign_extend (m := 64) (-18960 : BitVec 21) = -18960#64 := by decide +kernel
-  have target : pc + (-18960#64) = pc - 18960#64 := by bv_omega
+  have sign : sign_extend (m := 64) (-21456 : BitVec 21) = -21456#64 := by decide +kernel
+  have target : pc + (-21456#64) = pc - 21456#64 := by bv_omega
   let staged := stage s pc
   have atPC : staged.regs.get? .PC = some pc :=
     (read_put_other _ _ _ _ (by decide)).trans live.atPC
   have atNext : staged.regs.get? .nextPC = some (pc + 4#64) := read_put _ _ _
-  have permit := permit_jump staged (pc - 18960#64) even (zca_after_nextPC s _ live.misa)
+  have permit := permit_jump staged (pc - 21456#64) even (zca_after_nextPC s _ live.misa)
   have zeroWrite (t : RAMMachine) : (wX_bits (reg 0) (pc + 4#64)).run t = .ok () t := rfl
-  apply retire live (after := put s .nextPC (pc - 18960#64))
+  apply retire live (after := put s .nextPC (pc - 21456#64))
   · have getNext : (get_next_pc ()).run staged = .ok (pc + 4#64) staged := run_read _ _ _ atNext
-    change (execute_JAL (-18960) (reg 0)).run staged = _
+    change (execute_JAL (-21456) (reg 0)).run staged = _
     simp only [execute_JAL, run_bind, run_pure, getNext, run_read _ _ _ atPC, sign, target, permit, zeroWrite]
     simp only [staged, stage, twiceNext]
   · exact read_put _ _ _

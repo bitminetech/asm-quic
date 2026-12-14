@@ -415,5 +415,6 @@ theorem linux_equal : LinuxEqual := by
     exact if_pos (safeTrace l s h e he).1
   · intro l s trace t h run
     exact (observedFacts l s t trace h run).2.2.2.2.2.2.2.2
+  · exact fun _ _ => rfl
 
 end Quic.CidIs.RISCV64
