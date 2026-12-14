@@ -44,7 +44,7 @@ def extentTrace (c : Context) (output : Bool) : List Observation :=
   if output then [readEvent c 0 c.extentPtr 8, plain c 1, plain c 2]
   else [readEvent c 3 c.extentPtr 0, plain c 4, plain c 5]
 
-private theorem outExtentStage {entry : State} {load : Load .linuxRV} (h : Entry load entry) :
+theorem outExtentStage {entry : State} {load : Load .linuxRV} (h : Entry load entry) :
     let room := BitVec.ofNat 64 (readWord (byteAt entry.context entry.context.extentPtr) 8)
     ∃ t, BeforeReturn entry.machine (extentTrace entry.context true) t ∧
       AtSite entry.context t (if Test.below.taken room 32 then 286 else 12) ∧
@@ -88,7 +88,7 @@ private theorem outExtentStage {entry : State} {load : Load .linuxRV} (h : Entry
     rw [h.initial]
     exact h.outputReg
 
-private theorem inExtentStage {entry : State} {load : Load .linuxRV} (h : Entry load entry)
+theorem inExtentStage {entry : State} {load : Load .linuxRV} (h : Entry load entry)
     {s : RAMMachine} (start : AtSite entry.context s 12)
     (cfg : Arg.a0.read s = some entry.context.configPtr)
     (ptr : Arg.a1.read s = some entry.context.extentPtr)

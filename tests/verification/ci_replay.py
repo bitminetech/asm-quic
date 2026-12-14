@@ -38,6 +38,11 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "Layout": {
+        "arm64": "1dda80a17556f41ea723baedb94df1f705b7b63d3eeb5ad89091093a8baf8942",
+        "riscv64": "833d51afc9b23a5ae4077019d40d721c9e3c7e0d38fe9377fdf2ee8fd1d3010f",
+        "x86_64": "5e6c0727450f18bb862a9fc0b73168d6ee9cec47ac94a88766bea68c8b24e6dd"
+    },
     "RangesAdd": {
         "arm64": "051ae23d5b7cc3503c2e4e8bb7c792379957839e6134be1a91074f9ffba5d6be",
         "riscv64": "9a9bd70c455720b9a98f7fc7a8024c2c0fbbe20b2e8d09f4b3bd22e17e9a1562",
@@ -458,6 +463,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "Layout":
+        return expected_module_name(name, suffix) + "Replay"
     if name == "RangesAdd":
         return "QuicRangesAdd" + {"ARM64": "ARM64Public", "X86_64": "X86Equal", "RISCV64": "RISCV64Equal"}[suffix]
     if name == "RingTidy":
@@ -509,6 +516,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name == "Layout":
+        return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
     if name in ("DerSigPut", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):

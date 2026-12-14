@@ -72,6 +72,18 @@ def registration(name, prefix, isa, target, profile):
     system = "" if isa == "riscv64" else " ." + target.split("-")[0]
     image = f"({prefix}.registered{system}).image"
     root = f"Quic.{name}"
+    if name == "Layout":
+        if isa == "x86_64":
+            sites = (f"let code := {image}; "
+                     "((List.range code.length).foldl (fun (acc : Nat × List Nat) _ => "
+                     f"match {prefix}.decode (code.drop acc.1) with "
+                     "| none => acc | some i => (acc.1 + i.len, acc.1 :: acc.2)) (0, [])).2.reverse")
+        else:
+            sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        linked = root + ".Registered"
+        return (image, sites,
+                f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
+                "(s.offset, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
     if name == "RangesAdd":
         sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
         linked = root + ".Registered"
@@ -125,7 +137,11 @@ def check(args, manifest, model, name, registrations):
     for target, info in manifest["artifacts"].items():
         sites, *row = registrations[target]
         opts = {}
-        if name in WINDOWS:
+        if name == "Layout":
+            entry, calls = row
+            reg = [(entry, entry + off, raw, ret) for off, _, raw, ret in calls]
+            opts["setups"] = {entry + off: bytes(buf) for off, buf, _, _ in calls}
+        elif name in WINDOWS:
             reg = POSITIONS[name][target] if name in POSITIONS else row
             opts["window_hash"] = WINDOWS[name][args.isa]
         else:
