@@ -21,6 +21,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "ShellInit": ("quic_shell_init", ["make_node"]),
     "ShellAddress": ("quic_shell_address", ["quic_shell_bind", "quic_shell_bind", "quic_shell_receive"]),
     "ShellSockaddr": ("quic_shell_sockaddr", ["quic_shell_bind", "quic_shell_send"]),
     "Action": ("quic_action", ["quic_on_open_stream"] + ["quic_stream_tell"] * 5 +
@@ -139,8 +140,10 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
-    if name in ("Layout", "ShellSockaddr", "ShellAddress") and target.startswith("macos-"):
+    if name in ("Layout", "ShellSockaddr", "ShellAddress", "ShellInit") and target.startswith("macos-"):
         callers = ["_" + c for c in callers]
+        if name == "ShellInit":
+            symbol = "_" + symbol
     if name in ("Room", "WakeAt", "Action") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     setups = setups or {}

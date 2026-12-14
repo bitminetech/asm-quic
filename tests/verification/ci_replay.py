@@ -39,6 +39,21 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ShellInit": {
+        "arm64": {
+            "linux": "57f354dd4d217100032e0aaf08b846d9bf03a31091ea6e119abeea513fe64bc3",
+            "macos": "57f354dd4d217100032e0aaf08b846d9bf03a31091ea6e119abeea513fe64bc3",
+            "windows": "57f354dd4d217100032e0aaf08b846d9bf03a31091ea6e119abeea513fe64bc3"
+        },
+        "riscv64": {
+            "linux": "e71c71ce574a9617d6bcc36d95e350a0f142c2514bb73de57064169bd15c02ab"
+        },
+        "x86_64": {
+            "linux": "7a4dd790e5f58ceca610e5c3093261b80959a43067cc22a8461b88e06839e82f",
+            "macos": "7a4dd790e5f58ceca610e5c3093261b80959a43067cc22a8461b88e06839e82f",
+            "windows": "7a4dd790e5f58ceca610e5c3093261b80959a43067cc22a8461b88e06839e82f"
+        }
+    },
     "ShellAddress": {
         "arm64": {
             "linux": "9e5b380ea99269c85a8a2053c5c6cd081508d4da2afd097e389f1737212ddc16",
@@ -519,7 +534,7 @@ LEAVES = {
 
 
 def boundary(name):
-    return "shell" if name in ("ShellAddress", "ShellSockaddr") else "core"
+    return "shell" if name in ("ShellInit", "ShellAddress", "ShellSockaddr") else "core"
 
 
 def artifact_name(name, system):
@@ -533,7 +548,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("Action", "PersistentCongestion", "ShellAddress", "ShellSockaddr"):
+    if name in ("Action", "PersistentCongestion", "ShellInit", "ShellAddress", "ShellSockaddr"):
         return f"Quic{name}{suffix}Equal"
     if name in ("WakeAt", "HeapRoom"):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
@@ -600,7 +615,7 @@ def expected_module_name(name, suffix):
         return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("Action", "StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
-    if name in ("ShellAddress", "ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("ShellInit", "ShellAddress", "ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")
@@ -744,7 +759,7 @@ def validate(job, args, manifest, name):
     elif driver is admission:
         model = admission.extract(job, expected, prefix, manifest, isa)
         placements = admission.placements(args, manifest, model)
-    elif name in ("ShellAddress", "ShellSockaddr"):
+    elif name in ("ShellInit", "ShellAddress", "ShellSockaddr"):
         model, placements = shell.extract_check(job, args, manifest, expected, prefix, name)
     elif name in REGISTERED and driver is not nonce:
         extracted = extract_sites(job, driver, expected, prefix, image_name, isa)

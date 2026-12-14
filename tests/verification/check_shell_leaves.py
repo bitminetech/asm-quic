@@ -7,6 +7,30 @@ from ci_modules import digest, require
 
 # Direct call, first continuation instruction, and the four instructions
 # immediately preceding the call, in the registered call-site order.
+INIT = {
+    "linux-arm64": [
+        ("3e4c0094", "c00600b5", "888e02f808008092e00314aa89a210a9"),
+    ],
+    "linux-riscv64": [
+        ("ef000136", "61e1", "1305000b9304840208f42685"),
+    ],
+    "linux-x86_64": [
+        ("e8f7340100", "4885c0", "48c78338010000ffffffff4c8d732848c74328b00000004c89f7"),
+    ],
+    "macos-arm64": [
+        ("144c0094", "e00400b5", "898e02f80900809288a610a9e00314aa"),
+    ],
+    "macos-x86_64": [
+        ("e87e340100", "4885c0", "48c78338010000ffffffff4c8d732848c74328b00000004c89f7"),
+    ],
+    "windows-arm64": [
+        ("226c0094", "e00600b5", "888e02f808008092e00314aa89a210a9"),
+    ],
+    "windows-x86_64": [
+        ("e8e1d70100", "4885c0", "48c78338010000ffffffff4c8d732848c74328b00000004c89f7"),
+    ],
+}
+
 ADDRESS = {
     "linux-arm64": [
         ("82ffff97", "690640f9", "f7420091f60200f9e1220091e0830191"),
@@ -78,7 +102,8 @@ SOCKADDR = {
 
 
 def extract_check(job, args, manifest, expected, prefix, name):
-    windows = {"ShellSockaddr": SOCKADDR, "ShellAddress": ADDRESS}[name]
+    windows = {"ShellSockaddr": SOCKADDR, "ShellAddress": ADDRESS, "ShellInit": INIT}[name]
+    cases = ("true", "false") if name == "ShellInit" else (".ipv4", ".ipv6")
     source = job.out / f"Extract{name}.lean"
     code = [f"import {expected}", f"open Quic.{name}.Registered",
             "set_option maxRecDepth 9000"]
@@ -90,7 +115,7 @@ def extract_check(job, args, manifest, expected, prefix, name):
             f'#eval IO.FS.writeBinFile "{target}.bin" ⟨({reg}).image.toArray⟩',
             f'#eval IO.FS.writeFile "{target}.txt" (reprStr ((linkedEntry .{profile}).toNat, '
             f'(linkedCalls .{profile}).map BitVec.toNat, '
-            f'(({reg}).plan .ipv4 ++ ({reg}).plan .ipv6).map Site.offset))',
+            f'(({reg}).plan {cases[0]} ++ ({reg}).plan {cases[1]}).map Site.offset))',
         ])
     source.write_text("\n".join(code) + "\n")
     job.run("lean", source)
