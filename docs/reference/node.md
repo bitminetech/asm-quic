@@ -2935,17 +2935,17 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_vput2`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_vget`
 
@@ -2959,22 +2959,22 @@ Kind STREAM_ACKED: the peer acknowledged bytes of a stream.
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 | ✅ |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_put24`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_get24`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 | ✅ |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 | ✅ |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
