@@ -93,8 +93,15 @@ It composes seven prefix steps, the seven steps of the corresponding OS's
 checked ring theorem, and 31 suffix steps. All three OS statements passed
 the axiom audit and fresh kernel replay.
 
-The x86-64 middle and the RV64GC instructions surrounding the nested call
-still need execution proofs. The full baseline also requires the ABI frame,
+The [x86-64 middle and suffix proofs](../../lean/Proofs/QuicMayElicitX86Middle.lean)
+fetch the 24 instructions starting at offset 38 and then the five epilogue
+instructions. The [statements](../../lean/Expected/QuicMayElicitX86Middle.lean)
+cover the recovered arguments, byte writes to partially preserved registers,
+carry and comparison conditions, reference decision, store and return.
+Both passed fresh kernel replay and the three-axiom audit.
+
+The RV64GC instructions surrounding the nested call still need execution
+proofs. The full baseline also requires the ABI frame,
 resource bounds and complete observed trace on each target.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
@@ -107,7 +114,7 @@ The [fragment checker](../../tests/verification/check_may_elicit_fragments.py)
 binds the refreshed fragments to the seven runners from
 `e854886a71aec46ffaa57647002ddd622e8b82cf`. It compares the coordinates extracted
 from Lean with the linked symbols and the complete caller and ring image hashes.
-It also checks the ARM64 words, x86-64 prefix and epilogue, RV64 JAL and all
+It also checks the ARM64 words, complete x86-64 gate, RV64 JAL and all
 eleven incoming calls per target. The [ISA model audit](../models/isa.md#rv64-source-audit-on-14-december-2026)
 applies to the Linux RV64 run. The caller checks are development evidence only.
 

@@ -29,8 +29,9 @@ def extract(lean, isa, targets):
         modules = ["ARM64Frame"]
         fragment = "ARM64Frame.words.map BitVec.toNat"
     elif isa == "x86_64":
-        modules = ["X86Frame", "X86Exit"]
-        fragment = "(X86Frame.prefixBytes.map UInt8.toNat, X86Frame.exitBytes.map UInt8.toNat)"
+        modules = ["X86Frame", "X86Middle", "X86Exit"]
+        fragment = ("(X86Frame.prefixBytes ++ X86Frame.middleBytes ++ X86Frame.exitBytes)"
+                    ".map UInt8.toNat")
     else:
         modules = ["RVCall"]
         fragment = "RVCall.encoded.toNat"
@@ -68,8 +69,7 @@ def main(isa, root, objdump, lean):
         require(result["body_sha256"] == sha and result["ring_call"]["site"] == hex(call),
                 "caller body or call changed")
         if isa == "x86_64":
-            require(gate.startswith(bytes(fragment[0])) and gate.endswith(bytes(fragment[1])),
-                    "modeled prefix or suffix differs")
+            require(gate == bytes(fragment), "wrong x86-64 instruction bytes")
         elif isa == "arm64":
             require(gate == b"".join(w.to_bytes(4, "little") for w in fragment), "wrong ARM64 words")
         else:
