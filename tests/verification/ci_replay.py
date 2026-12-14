@@ -26,6 +26,7 @@ import check_vput2_baseline as vput2
 import check_ring_free_baseline as ring_free
 import check_may_elicit_baseline as admission
 import check_space_linked as space
+import check_timer_calls as timers
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
@@ -33,6 +34,16 @@ from ci_registered import REGISTERED, alpn, check_sites, copy, extract_sites, mo
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "CloseTimer": {
+        "x86_64": "88a754a02ef41fb6a9fccf9ae1e413cec6f1f9288a9b7841cef4fa75fdbdd62e",
+        "arm64": "9a38fef55b0fa38ba2a0a58b830a7c2cb7e8641d28596629d68bad2b67edb505",
+        "riscv64": "5c83a20183043167e4713865a3258b6246553391cc56a8795f785978907ee1a4",
+    },
+    "IdleReset": {
+        "x86_64": "c0429e9eff3142b33a3dae5ccf2bea0fdcb3f5a96f98ff2213a6ac4e33ae29b9",
+        "arm64": "b644c5d249e486a243bf2ca09f9bf537e545a1d0ba7aeb515104b63fbdc7424d",
+        "riscv64": "1a64e2398b94f814d53174d5f64178e0d1a6372681baaeed176491984a0192dd",
+    },
     "AlpnLibp2p": alpn.IMAGES,
     "CidIs": {
         "arm64": "96684ed4e4a0acc31385bce6b23049e39b7243f6abe6900f582f7035ac3e48dd",
@@ -284,9 +295,13 @@ def validate(job, args, manifest, name):
         inputs.append("include/state.inc")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
+    if name == "IdleReset":
+        inputs.append("tests/verification/QuicIdleResetVectors.lean")
     for rel in inputs:
         require(digest(REVIEW / rel) == digest(args.current / rel), f"changed {rel}")
     job.build(expected, expected=True)
+    if name == "IdleReset":
+        job.run("lean", "--run", HERE / "QuicIdleResetVectors.lean")
     if vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
     placements = None
@@ -369,6 +384,9 @@ def main():
                 if entry["function"] in WRAPPERS:
                     callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
                     check_callee(entry, callee)
+                elif entry["function"] in timers.SYMBOLS:
+                    callee, = [r for r in records if r["function"] == timers.PTO and r["os"] == entry["os"]]
+                    timers.check_callee(entry, callee)
                 elif entry["function"] == admission.GATE:
                     callee, = [r for r in records if r["function"] == admission.RING and r["os"] == entry["os"]]
                     admission.check_callee(entry, callee)

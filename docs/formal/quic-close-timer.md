@@ -1,5 +1,21 @@
 # quic_close_timer verification
 
+## Current linked proof
+
+The [timer checker](../../tests/verification/check_timer_calls.py) extracts
+each registered image and its call sites from the expected Lean module.
+The nested PTO call must match the checked callee on the same runner,
+including its target, instruction bytes and continuation. The baseline
+constructs a bounded execution and proves that repeating the fetched
+steps for that instruction count yields the same trace, reference memory
+and ABI result.
+
+Both incoming branches are tail transfers. The caller supplies the
+inherited return address on the stack or in the link register. Linux
+x86-64 uses a short jump from the drain path. Windows and macOS use
+a near jump. The [placement definitions](../../lean/Expected/QuicCloseTimerLinked.lean)
+give the linked addresses for all seven profiles.
+
 The timer takes a connection and a pointer to an aligned, readable 64-bit
 clock snapshot in microseconds. It resets the PTO backoff count and calls
 `quic_pto_period` in the Application Data packet-number space. The [arithmetic proof](../../lean/Proofs/QuicCloseTimerArithmetic.lean)
@@ -40,7 +56,7 @@ the pinned ISA models with Lean 4.29.1 at trust level 0. The seven linked
 declarations depend only on `propext`, `Classical.choice`, and `Quot.sound`.
 
 
-## Linked development runners
+## Historical development runners
 
 The runner source commit was `81f00468a488228a213a9a9c9402c399d1350b00`.
 The runner manifest SHA-256 is
@@ -89,8 +105,8 @@ timers, using the last finite deadline.
 The exact runners contain two immediate callers, `quic_conn_close` and
 `quic_conn_drain`. Each registered entry starts after the caller has supplied
 the internal ABI frame, clock pointer, and return address. The file-backed
-loader premise preserves both code images, the registered incoming call and
-continuation bytes, and their relative placement under a common page-aligned
+loader premise preserves both code images, the registered incoming branch and
+nested call and continuation bytes, and their relative placement under a common page-aligned
 slide. The Linux ELF profiles use fixed placement.
 
 The caller supplies a stable, readable, 8-byte-aligned clock word, initialized

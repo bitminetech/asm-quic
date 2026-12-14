@@ -95,7 +95,11 @@ def check(objdump, path, target, registration, leaf_path):
             and int(nested[0]["site"], 16) == call_pc and int(nested[0]["continuation"], 16) == resume,
             "PTO registration disagrees with idle-reset binding")
     return {"target": target, "entry": hex(base), "image_bytes": len(image),
-            "callers": [caller for caller, _, _ in incoming], "nested": nested[0]}
+            "callers": [caller for caller, _, _ in incoming], "nested": nested[0],
+            "calls": [{"caller": caller, "site": hex(pc), "bytes": raw.hex(),
+                       "continuation": hex(pc + len(raw)), "continuation_bytes": insns[pc + len(raw)].hex()}
+                      for caller, pc, raw in incoming],
+            "pto_entry": hex(leaf), "pto_image_sha256": digest_file(leaf_path)}
 
 
 def main():

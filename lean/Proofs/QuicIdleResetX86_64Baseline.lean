@@ -11,6 +11,54 @@ open Quic.PTOPeriodUncapped.X86_64 (address)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 500000
 
+private theorem localUnique {base : Word} {s t u : Cpu} {a b}
+    (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem leafUnique {base : Word} {s t u : Cpu} {a b}
+    (x : Quic.PTOPeriodUncapped.X86_64.FetchedFull base s a t) (y : Quic.PTOPeriodUncapped.X86_64.FetchedFull base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem replay (p : Quic.PTOPeriodUncapped.Linked.Profile) : Registered.Replay (model p) := by
+  intro s t a ran b u observed len
+  have first := ran.2.1
+  obtain ⟨x, path, ha⟩ := first
+  obtain ⟨y, path₂, hb⟩ := observed
+  have pair : t = u ∧ y = x := by
+    unfold fetchedInvocation at path path₂
+    split at path <;> rename_i h <;> simp only [h, if_true, if_false] at path₂
+    · exact ⟨localUnique path.1 path₂.1 rfl, path₂.2.trans path.2.symm⟩
+    · obtain ⟨i, j, _, pre, _, _, leaf, _, tail, tx⟩ := path
+      obtain ⟨k, l, _, pre₂, _, _, leaf₂, _, tail₂, ty⟩ := path₂
+      have start := localUnique pre pre₂ rfl
+      subst k
+      have middle := leafUnique leaf leaf₂ rfl
+      subst l
+      exact ⟨localUnique tail tail₂ rfl, ty.trans tx.symm⟩
+  obtain ⟨stop, rfl⟩ := pair
+  have same := hb.trans ha.symm
+  subst u
+  rw [same]
+  exact ⟨rfl, ran⟩
+
 private theorem nativeSchedule {s t : Cpu} {a b : List Quic.PTOPeriodUncapped.Event}
     (key : publicView s = publicView t) (sa : schedule s a) (sb : schedule t b) : a = b := by
   have base : s.rip = t.rip := congrArg Registered.Public.base key
@@ -296,7 +344,7 @@ private theorem bounded (p : Profile) (kind : p = .linuxX86 ∨ p = .macosX86 �
 
 private theorem baselineFor (p : Profile) (kind : p = .linuxX86 ∨ p = .macosX86 ∨ p = .windowsX86) :
     Quic.Baseline.Equal (Registered.requirements p (model p)) := by
-  refine Registered.baseline (model p) ?_ (sameSchedule p) (bounded p kind) ?_ ?_ ?_
+  refine Registered.baseline (model p) (replay p) ?_ (sameSchedule p) (bounded p kind) ?_ ?_ ?_
   · intro l s trace t _ run
     exact run.2.2.2.2.2.1
   · intro l s trace t ent run

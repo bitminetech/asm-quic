@@ -12,7 +12,7 @@ def idleOffset : Word := 0x908
 def pingOffset : Word := 0x928
 
 def frameBase (s : State) : Word := s.sp - 64
-def ptoBase (base : Word) : Word := base - 800
+def ptoBase (base : Word) : Word := base - 864
 def resume (base : Word) : Word := addr base 27
 
 def inputs (s : State) : Inputs :=

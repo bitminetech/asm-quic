@@ -76,7 +76,7 @@ theorem join {s q t : RAMMachine} {a b : List Quic.PTOPeriodUncapped.Event}
     (head : Fetched s a q) (tail : Fetched q b t) : Fetched s (a ++ b) t := by
   induction head with
   | done => exact tail
-  | next obs step _ ih => exact .next obs step (ih tail)
+  | next decoded obs step _ ih => exact .next decoded obs step (ih tail)
 
 theorem registerWordWrite {s : RAMMachine} {address base offset physical : Address}
     (ram : OrdinaryWordWrite s address physical) (aligned : address.toNat % 8 = 0)

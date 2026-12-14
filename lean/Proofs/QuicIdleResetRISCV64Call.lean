@@ -20,10 +20,10 @@ theorem restoreStoreReg (c : Invocation) (s : RAMMachine) (j : Nat) (a v : Word)
   rw [wordRegs]
   exact read_put_other _ _ _ _ next
 
-theorem evenSub720 (c : Invocation) (e : Entry c) : Sail.BitVec.access (ptoBase c) 0 = 0#1 := by
+theorem evenSub736 (c : Invocation) (e : Entry c) : Sail.BitVec.access (ptoBase c) 0 = 0#1 := by
   apply halfword_aligned_of_toNat
   have h := e.codeAlign
-  change (c.base - 720#64).toNat % 2 = 0
+  change (c.base - 736#64).toNat % 2 = 0
   simp only [BitVec.toNat_sub, BitVec.toNat_ofNat]
   omega
 
@@ -104,16 +104,16 @@ theorem prepare_call_equal : PrepareCallExpected := by
     have step28 := addImmediateStep c e g step27.2 28 0x03010613 48 (r 2) (r 12) .x12
       f (slot c 6) rfl pcG (readX2 _ _ sp28) rfl (by decide) (by simp [preserved,ScratchRegister])
     have pcK : k.regs.get? .PC = some (address c.base 116) := read_put _ _ _
-    have dest : address c.base 116 + (-836 : BitVec 21).signExtend 64 = ptoBase c := by
-      change c.base + 116#64 + (-836#64) = c.base - 720#64
+    have dest : address c.base 116 + (-852 : BitVec 21).signExtend 64 = ptoBase c := by
+      change c.base + 116#64 + (-852#64) = c.base - 736#64
       bv_omega
-    have jumpOK : Sail.BitVec.access (address c.base (4 * 29) + (-836 : BitVec 21).signExtend 64) 0 = 0#1 := by
-      change Sail.BitVec.access (address c.base 116 + (-836 : BitVec 21).signExtend 64) 0 = 0#1
+    have jumpOK : Sail.BitVec.access (address c.base (4 * 29) + (-852 : BitVec 21).signExtend 64) 0 = 0#1 := by
+      change Sail.BitVec.access (address c.base 116 + (-852 : BitVec 21).signExtend 64) 0 = 0#1
       rw [dest]
-      exact evenSub720 c e
-    have step29 := jump_equal c e k step28.2 29 0xcbdff0ef (-836) true rfl pcK jumpOK
+      exact evenSub736 c e
+    have step29 := jump_equal c e k step28.2 29 0xcadff0ef (-852) true rfl pcK jumpOK
     change Fetched k [plain c 116] (jumped c k 29
-      (address c.base 116 + (-836 : BitVec 21).signExtend 64) true) ∧ _ at step29
+      (address c.base 116 + (-852 : BitVec 21).signExtend 64) true) ∧ _ at step29
     rw [dest] at step29
     let t := jumped c k 29 (ptoBase c) true
     refine ⟨t, ?_, step29.2, ?_⟩

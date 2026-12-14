@@ -12,6 +12,55 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 5000
 set_option maxHeartbeats 5000000
 
+private theorem localUnique {base : Program} {s t u : State} {a b}
+    (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step frame _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ frame₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem leafUnique {base : Program} {s t u : State} {a b}
+    (x : Quic.PTOPeriodUncapped.ARM64.Fetched base s a t) (y : Quic.PTOPeriodUncapped.ARM64.Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem replay (p : Quic.PTOPeriodUncapped.Linked.Profile) : Registered.Replay (model p) := by
+  intro s t a ran b u observed len
+  have first := ran.2.1
+  obtain ⟨i, pre, tail, path⟩ := first
+  obtain ⟨j, pre₂, tail₂, path₂⟩ := observed
+  have pair : i = j ∧ b = a := by
+    by_cases h : waitWord s = 0
+    · simp only [InitialTrace, h, if_true] at pre pre₂ path path₂
+      exact ⟨localUnique pre pre₂ rfl, path₂.trans path.symm⟩
+    · simp only [h, if_false] at path path₂
+      obtain ⟨k, l, front, leaf, _, back, ha⟩ := path
+      obtain ⟨m, n, front₂, leaf₂, _, back₂, hb⟩ := path₂
+      have start := localUnique front.1 front₂.1 rfl
+      subst m
+      have middle := leafUnique leaf leaf₂ rfl
+      subst n
+      exact ⟨localUnique back back₂ rfl, hb.trans ha.symm⟩
+  obtain ⟨rfl, same⟩ := pair
+  have stop := localUnique tail tail₂ rfl
+  subst u
+  rw [same]
+  exact ⟨rfl, ran⟩
+
 private theorem publicSchedule (p : Profile) : Registered.sameTrace (model p) := by
   intro s t a b eq sa sb
   have base : s.pc = t.pc := congrArg Registered.Public.base eq
@@ -207,7 +256,7 @@ private theorem leafBound (base : Word) (s : State) (e : Quic.PTOPeriodUncapped.
 private theorem baselineFor (p : Profile)
     (kind : p = .linuxArm ∨ p = .macosArm ∨ p = .windowsArm) :
     Quic.Baseline.Equal (Registered.requirements p (model p)) := by
-  refine Registered.baseline (model p) ?_ (publicSchedule p) (bounded p kind) ?_ ?_ ?_
+  refine Registered.baseline (model p) (replay p) ?_ (publicSchedule p) (bounded p kind) ?_ ?_ ?_
   · intro l s trace t ent run
     exact run.2.2.2.2.2.2.1
   · intro l s trace t ent run

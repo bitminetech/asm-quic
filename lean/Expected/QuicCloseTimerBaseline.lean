@@ -5,24 +5,23 @@ import Requirements.QuicPTOPeriodUncapped
 
 namespace Quic.CloseTimer.Registered
 
-open Quic.PTOPeriod.Linked (Profile pageSize fixed callLength)
+open Quic.PTOPeriod.Linked (Profile pageSize fixed)
 open Quic.PTOPeriodUncapped (PublicWords smoothOffset varianceOffset delayOffset countOffset)
 
 structure Site where
   distance : Nat
-  call : List UInt8
-  continuation : List UInt8
+  branch : List UInt8
 
+/-- Both callers restore the enclosing ABI return address before the tail transfer. -/
 def incoming : Profile → List Site
-  | .linuxX86 | .macosX86 | .windowsX86 =>
-    [⟨0x7f, [0xe8, 0x7a, 0, 0, 0], [0x48, 0x83, 0xc4, 0x28]⟩,
-     ⟨0x17, [0xe8, 0x12, 0, 0, 0], [0x48, 0x83, 0xc4, 0x28]⟩]
+  | .linuxX86 =>
+    [⟨0x8e, [0xe9, 0x89, 0, 0, 0]⟩, ⟨0x2f, [0xeb, 0x2d]⟩]
+  | .macosX86 | .windowsX86 =>
+    [⟨0x8e, [0xe9, 0x89, 0, 0, 0]⟩, ⟨0x2f, [0xe9, 0x2a, 0, 0, 0]⟩]
   | .linuxArm | .macosArm | .windowsArm =>
-    [⟨0xa4, [0x29, 0, 0, 0x94], [0xfb, 0x73, 0x45, 0xa9]⟩,
-     ⟨0x28, [0x0a, 0, 0, 0x94], [0xfb, 0x73, 0x45, 0xa9]⟩]
+    [⟨0xc4, [0x31, 0, 0, 0x14]⟩, ⟨0x4c, [0x13, 0, 0, 0x14]⟩]
   | .linuxRV =>
-    [⟨0x94, [0xef, 0, 0x40, 0x09], [0x82, 0x60]⟩,
-     ⟨0x24, [0xef, 0, 0x40, 0x02], [0x82, 0x60]⟩]
+    [⟨0xa8, [0x6f, 0, 0x80, 0x0a]⟩, ⟨0x3c, [0x6f, 0, 0xc0, 0x03]⟩]
 
 structure Load (p : Profile) where
   site : Site
@@ -30,17 +29,20 @@ structure Load (p : Profile) where
   slide : Word
   aligned : slide.toNat % pageSize p = 0
   fixedELF : fixed p = true → slide = 0
+  inheritedReturn : Word
+  entryNoWrap : ((Linked.sites p).timer + slide).toNat = ((Linked.sites p).timer.toNat : Int) + slide.toInt
+  ptoNoWrap : ((Linked.sites p).pto + slide).toNat = ((Linked.sites p).pto.toNat : Int) + slide.toInt
   lower : site.distance ≤ ((Linked.sites p).timer + slide).toNat
 
 def Load.base {p} (l : Load p) : Word := (Linked.sites p).timer + l.slide
 def Load.callPC {p} (l : Load p) : Word := l.base - BitVec.ofNat 64 l.site.distance
-def Load.returnPC {p} (l : Load p) : Word := l.callPC + callLength p
+def Load.returnPC {p} (l : Load p) : Word := l.inheritedReturn
 def Load.pto {p} (l : Load p) : Word := (Linked.sites p).pto + l.slide
 def Load.continuation {p} (l : Load p) : Word := (Linked.sites p).continuation + l.slide
 
 def LoadedCall {p} (load : Load p) (byte : Word → BitVec 8) : Prop :=
-  ∀ i (hi : i < (load.site.call ++ load.site.continuation).length),
-    byte (load.callPC + BitVec.ofNat 64 i) = (load.site.call ++ load.site.continuation)[i].toBitVec
+  ∀ i (hi : i < load.site.branch.length),
+    byte (load.callPC + BitVec.ofNat 64 i) = load.site.branch[i].toBitVec
 
 def fetchTail : Profile → List UInt8
   | .linuxRV => [0x13, 0]
@@ -116,6 +118,12 @@ structure Target (p : Profile) where
 def Run (m : Target p) (s t : m.State) (trace : List Event) : Prop :=
   m.schedule s trace ∧ m.fetched s trace t ∧ m.memory t = m.referenceMemory s ∧ m.abi s t
 
+/-- Every replay for the proved instruction count must give the same observations
+and the full output and ABI guarantees. The second execution assumes only fetch. -/
+def Replay (m : Target p) : Prop :=
+  ∀ s t a, Run m s t a → ∀ b u, m.fetched s b u → b.length = a.length →
+    b = a ∧ Run m s u b
+
 def Executes (m : Target p) (P : Load p → m.State → List Event → m.State → Prop) : Prop :=
   ∀ l s trace t, m.entry l s → Run m s t trace → P l s trace t
 
@@ -147,7 +155,7 @@ def requirements (p : Profile) (m : Target p) : Quic.Baseline.Requirements where
   image := m.image ++ fetchTail p
   referenceStatus := statusCorrect m
   sufficientCapacity := statusOutOfRange m
-  referenceOutput := ∀ l s, m.entry l s → ∃ trace t, Run m s t trace
+  referenceOutput := Replay m ∧ ∀ l s, m.entry l s → ∃ trace t, Run m s t trace
   priorContentsIndependent := sameTrace m
   rollback := rollback m
   commitPropagation := statusCorrect m ∧ effects m

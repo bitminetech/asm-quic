@@ -13,6 +13,64 @@ open Quic.PTOPeriodUncapped (Event)
 set_option maxRecDepth 15000
 set_option maxHeartbeats 7000000
 
+private theorem localUnique  {s t u : RAMMachine} {a b}
+    (x : Fetched s a t) (y : Fetched s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next decoded obs step _ ih =>
+    cases y with
+    | done => simp at len
+    | next decoded₂ obs₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem leafUnique {base : Word} {s t u : RAMMachine} {a b}
+    (x : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s a t) (y : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next obs step _ ih =>
+    cases y with
+    | done => simp at len
+    | next obs₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem replay : Registered.Replay model := by
+  intro s t a ran b u observed len
+  have first := ran.2.1
+  obtain ⟨_, x, path, ha⟩ := first
+  obtain ⟨_, y, path₂, hb⟩ := observed
+  have pair : t.machine = u.machine ∧ y = x := by
+    unfold invocationFetched at path path₂
+    split at path <;> rename_i h <;> simp only [h, if_true, if_false] at path₂
+    · exact ⟨localUnique path.1 path₂.1 rfl, path₂.2.trans path.2.symm⟩
+    · obtain ⟨i, j, ai, pre, _, leaf, _, tail, tx⟩ := path
+      obtain ⟨k, l, ak, pre₂, _, leaf₂, _, tail₂, ty⟩ := path₂
+      have start := localUnique pre pre₂ rfl
+      have events := Quic.PTOPeriodUncapped.RISCV64.public_trace i k
+        (ai.2.2.2.2.2.trans ak.2.2.2.2.2.symm) (ai.1.trans ak.1.symm)
+        (ai.2.2.1.trans ak.2.2.1.symm) (ai.2.2.2.1.trans ak.2.2.2.1.symm)
+        (ai.2.2.2.2.1.trans ak.2.2.2.2.1.symm)
+      rw [← start, ← events] at leaf₂
+      have middle := leafUnique leaf leaf₂ rfl
+      subst l
+      exact ⟨localUnique tail tail₂ rfl, by rw [ty, tx]; simp only [invocationTrace, events]⟩
+  obtain ⟨stop, rfl⟩ := pair
+  have same := hb.trans ha.symm
+  rw [same]
+  cases t
+  cases u
+  simp only at stop
+  subst_vars
+  refine ⟨rfl, ran.1, ?_, ?_, ?_⟩
+  · exact ran.2.1
+  · exact ran.2.2.1
+  · exact ran.2.2.2
+
 private theorem sameSchedule : Registered.sameTrace model := by
   intro s t a b key sa sb
   obtain ⟨as',ha,rfl⟩ := sa
@@ -250,7 +308,7 @@ private theorem bounded :
     exact combine (combine localAccess leaf) (combine (firstIdle (ptoResult c)) finish) e he
 
 theorem linux_baseline_equal : LinuxBaseline := by
-  refine Registered.baseline model ?_ sameSchedule bounded ?_ ?_ ?_
+  refine Registered.baseline model replay ?_ sameSchedule bounded ?_ ?_ ?_
   · intro l s trace t e run
     exact congrArg (fun w : Option Word => w.getD 0) run.2.2.2.2.2.2.2
   · intro l s trace t e run

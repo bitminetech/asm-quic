@@ -40,7 +40,7 @@ def words : List (BitVec 32 × instruction) :=
    (0x02513423, .STORE (40, r 5, r 2, 8)),
    (0x02810593, .ITYPE (40, r 2, r 11, .ADDI)),
    (0x03010613, .ITYPE (48, r 2, r 12, .ADDI)),
-   (0xcbdff0ef, .JAL (-836, r 1)),
+   (0xcadff0ef, .JAL (-852, r 1)),
    (0x02051e63, .BTYPE (60, r 0, r 10, .BNE)),
    (0x03013303, .LOAD (48, r 2, r 6, false, 8)),
    (0x02013383, .LOAD (32, r 2, r 7, false, 8)),

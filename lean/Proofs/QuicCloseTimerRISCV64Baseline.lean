@@ -8,6 +8,76 @@ open LeanRV64D
 open Quic.RISCV64.LinuxRAM
 open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
+private theorem localUnique {base : Word} {s t u : RAMMachine} {a b}
+    (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next obs step _ ih =>
+    cases y with
+    | done => simp at len
+    | next obs₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem leafUnique {base : Word} {s t u : RAMMachine} {a b}
+    (x : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s a t) (y : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next obs step _ ih =>
+    cases y with
+    | done => simp at len
+    | next obs₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem leafEvents {base : Word} {s t u : RAMMachine} {a b}
+    (x : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s a t)
+    (y : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s b u)
+    (len : a.length = b.length) : a = b := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next obs step _ ih =>
+    cases y with
+    | done => simp at len
+    | next obs₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      have head := Option.some.inj (obs.symm.trans obs₂)
+      injection eq
+      subst_vars
+      rw [ih rest (Nat.succ.inj len)]
+
+private theorem replay : Registered.Replay model := by
+  intro s t a ran b u observed len
+  have first := ran.2.1
+  obtain ⟨i, j, pre, leaf, tail, ha⟩ := first
+  obtain ⟨k, l, pre₂, leaf₂, tail₂, hb⟩ := observed
+  have start := localUnique pre pre₂ rfl
+  rw [← start] at leaf₂
+  rw [ha, hb] at len
+  simp only [scheduleTrace, List.length_map, List.length_append] at len
+  have middle := leafUnique leaf leaf₂ (by omega)
+  subst l
+  have stop := localUnique tail tail₂ rfl
+  have same : b = a := by
+    have leafTrace : Quic.PTOPeriodUncapped.RISCV64.fullTrace i =
+        Quic.PTOPeriodUncapped.RISCV64.fullTrace k := by
+      exact leafEvents leaf leaf₂ (by omega)
+    rw [ha, hb]
+    simp only [scheduleTrace, leafTrace]
+  rw [same]
+  cases t
+  cases u
+  simp only at stop
+  subst_vars
+  refine ⟨rfl, ran.1, ?_, ?_, ?_⟩
+  · exact ran.2.1
+  · exact ran.2.2.1
+  · exact ran.2.2.2
+
 private theorem publicSchedule : Registered.sameTrace model := by
   intro s t a b same sa sb
   obtain ⟨i, ⟨iv, ib, ic, ia, io, _⟩, ha⟩ := sa
@@ -79,7 +149,7 @@ private theorem bounded :
           slot, frameBase, relativeAddress, BitVec.add_zero]
 
 theorem linux_baseline_equal : LinuxBaseline := by
-  refine Registered.baseline model ?_ publicSchedule bounded ?_ ?_ ?_
+  refine Registered.baseline model replay ?_ publicSchedule bounded ?_ ?_ ?_
   · intro l s trace t ent run
     exact congrArg (fun w : Option Word => w.getD 0) run.2.2.2.2.2.2.2
   · intro l s trace t ent run

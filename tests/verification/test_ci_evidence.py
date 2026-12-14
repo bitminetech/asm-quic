@@ -68,6 +68,17 @@ class Evidence(unittest.TestCase):
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
 
+    def test_timer_callee(self):
+        for isa in PROFILES:
+            for symbol in ("quic_close_timer", "quic_idle_reset"):
+                for field in ("site", "bytes", "continuation", "continuation_bytes", "pto_entry", "pto_image_sha256"):
+                    def change(data):
+                        timer = next(r for r in data["records"] if r["function"] == symbol)
+                        binding = timer["placement"]
+                        (binding if field.startswith("pto_") else binding["nested"])[field] = "00"
+                    with self.subTest(isa=isa, function=symbol, field=field), self.changed(change, isa), self.assertRaises(ValueError):
+                        self.verify()
+
     def test_admission_callee(self):
         for isa in PROFILES:
             for key in ("site", "caller", "bytes", "displacement", "continuation", "continuation_bytes",

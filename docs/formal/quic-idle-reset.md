@@ -1,5 +1,20 @@
 # quic_idle_reset verification
 
+## Current linked proof
+
+The [timer checker](../../tests/verification/check_timer_calls.py) extracts
+each registered image and its call sites from the expected Lean module.
+The nested PTO call must match the checked callee on the same runner,
+including its target, instruction bytes and continuation. The baseline
+constructs a bounded execution and proves that repeating the fetched
+steps for that instruction count yields the same trace, reference memory
+and ABI result.
+
+The [linked placements](../../lean/Expected/QuicIdleResetLinked.lean)
+cover all four incoming calls. RV64 observations carry the fetch and
+decode equations for the instruction that produced the memory event.
+The vector check evaluates all 65,543 cases against the local reference.
+
 The core ABI takes pointers to a 2520-byte connection, an aligned 8-byte clock
 word in microseconds, and an aligned 8-byte keep-alive word in milliseconds.
 The routine returns status zero. It writes the idle and ping deadlines at
@@ -100,7 +115,7 @@ The `leanchecker --fresh` replay passed. The evidence directory is
 | `fresh.log` | `c2754bc79a05a10aed45266ff9eb70fbb3b52f7f9745c12f0e2d0ce62d81e04a` |
 | `linked-pto.log` | `c05b75aedaa7125e1eac3f8c4204e94ca19563a781930ca8ed2c57319c754cc1` |
 
-## Linked development runners
+## Historical development runners
 
 The runner source commit was `36f9ad3c834b1f6ca45c659c62b98a2126137dbe`.
 The runner manifest SHA-256 is

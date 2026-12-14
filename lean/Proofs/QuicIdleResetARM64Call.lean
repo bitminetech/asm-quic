@@ -146,8 +146,8 @@ theorem prepare_call : CallExpected := by
     change (q25.writeReg64 .x2 (u.sp+56)).setPC _ = _
     rw [usp]
   have step26 : Fetched (program base) q26 [plain base 26] t := by
-    refine step1 base 26 (by decide) q26 t (.bl (-904)) (by decide +kernel) rfl ulive img1 ?_ rfl
-    change (q26.writeReg64 .lr (addr base 26+4)).setPC (addr base 26 + (-904)) = _
+    refine step1 base 26 (by decide) q26 t (.bl (-968)) (by decide +kernel) rfl ulive img1 ?_ rfl
+    change (q26.writeReg64 .lr (addr base 26+4)).setPC (addr base 26 + (-968)) = _
     change _ = (q26.writeReg64 .lr (resume base)).setPC (ptoBase base)
     unfold resume ptoBase addr
     simp only [BitVec.add_assoc, BitVec.sub_eq_add_neg]

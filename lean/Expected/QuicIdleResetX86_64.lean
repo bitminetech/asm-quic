@@ -35,7 +35,7 @@ def decode : List UInt8 → Option Instr
   | 0x48 :: 0xc7 :: 0x44 :: 0x24 :: 0x20 :: 0x02 :: 0x00 :: 0x00 :: 0x00 :: _ => some ⟨.mov .q (.mem { base := some .rsp, disp := 32 }) (.imm 2), 9⟩
   | 0x48 :: 0x8d :: 0x74 :: 0x24 :: 0x20 :: _ => some ⟨.lea .q .rsi { base := some .rsp, disp := 32 }, 5⟩
   | 0x48 :: 0x8d :: 0x54 :: 0x24 :: 0x28 :: _ => some ⟨.lea .q .rdx { base := some .rsp, disp := 40 }, 5⟩
-  | 0xe8 :: 0x8c :: 0xfc :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-884)), 5⟩
+  | 0xe8 :: 0x5c :: 0xfc :: 0xff :: 0xff :: _ => some ⟨.call (.rel (-932)), 5⟩
   | 0x75 :: 0x2e :: _ => some ⟨.jcc .ne 46, 2⟩
   | 0x48 :: 0x8b :: 0x44 :: 0x24 :: 0x28 :: _ => some ⟨.mov .q (.reg .rax) (.mem { base := some .rsp, disp := 40 }), 5⟩
   | 0x49 :: 0x89 :: 0xc0 :: _ => some ⟨.mov .q (.reg .r8) (.reg .rax), 3⟩
@@ -79,7 +79,7 @@ inductive Fetched (base : Word) : Cpu → List Event → Cpu → Prop where
       (decoded : fetch base s = some i) (tail : Fetched base (step i s) tr t) :
       Fetched base s (observe i s :: tr) t
 
-def ptoBase (base : Word) : Word := base-768
+def ptoBase (base : Word) : Word := base-816
 
 def continuation (base : Word) : Word := base+116
 
@@ -166,6 +166,6 @@ def SaveExpected : Prop :=
 def DecoderExpected : Prop :=
   (offsets.map fun i => ((decode (byteImage.drop i)).map (fun ins => i+ins.len)).getD 0) =
     offsets.drop 1 ++ [byteImage.length] ∧
-  decode (byteImage.drop 111) = some ⟨.call (.rel (-884)), 5⟩
+  decode (byteImage.drop 111) = some ⟨.call (.rel (-932)), 5⟩
 
 end Quic.IdleReset.X86_64

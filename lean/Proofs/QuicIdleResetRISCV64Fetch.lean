@@ -30,6 +30,6 @@ theorem fetched_word : FetchExpected := by
     unfold address
     rw [BitVec.ofNat_add, BitVec.add_assoc]
   rw [advance] at retired
-  exact .next obs (retired effect next) (.done _)
+  exact .next ⟨row.1, fetchRun, decodeRun⟩ obs (retired effect next) (.done _)
 
 end Quic.IdleReset.RISCV64

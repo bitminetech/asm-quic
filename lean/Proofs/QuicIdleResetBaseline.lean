@@ -33,6 +33,7 @@ theorem pto_access {p : Quic.PTOPeriodUncapped.Linked.Profile} {a : Public}
     exact List.mem_append_right _ out
 
 theorem baseline {p} (m : Target p)
+    (replay : Replay m)
     (status : statusOutOfRange m)
     (deterministic : sameTrace m)
     (bounded : ∀ s trace, m.schedule s trace → ∀ e ∈ trace, BoundedAccess p (m.publicView s) e)
@@ -54,9 +55,9 @@ theorem baseline {p} (m : Target p)
   exact {
     referenceStatus := refStatus
     sufficientCapacity := status
-    referenceOutput := fun l s entered => by
+    referenceOutput := ⟨replay, fun l s entered => by
       obtain ⟨trace, t, ran, _, _⟩ := run l s entered
-      exact ⟨trace, t, ran⟩
+      exact ⟨trace, t, ran⟩⟩
     priorContentsIndependent := deterministic
     rollback := rolled
     commitPropagation := ⟨refStatus, effect⟩

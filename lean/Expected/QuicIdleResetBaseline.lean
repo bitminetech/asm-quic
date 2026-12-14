@@ -14,6 +14,8 @@ structure Load (p : Profile) where
   slide : Word
   aligned : slide.toNat % pageSize p = 0
   fixedELF : fixed p = true → slide = 0
+  entryNoWrap : (Linked.entry p + slide).toNat = ((Linked.entry p).toNat : Int) + slide.toInt
+  lower : (Linked.ptoDistance p).toNat ≤ (Linked.entry p + slide).toNat
   upper : (Linked.entry p + slide).toNat + site.offset + 16 ≤ 2^64
 
 def Load.base {p} (l : Load p) : Word := Linked.entry p + l.slide
@@ -104,6 +106,12 @@ structure Target (p : Profile) where
 def Run (m : Target p) (s t : m.State) (trace : List Event) : Prop :=
   m.schedule s trace ∧ m.fetched s trace t ∧ m.memory t = m.referenceMemory s ∧ m.abi s t
 
+/-- Every replay for the proved instruction count must give the same observations
+and the full output and ABI guarantees. The second execution assumes only fetch. -/
+def Replay (m : Target p) : Prop :=
+  ∀ s t a, Run m s t a → ∀ b u, m.fetched s b u → b.length = a.length →
+    b = a ∧ Run m s u b
+
 def Executes (m : Target p) (P : Load p → m.State → List Event → m.State → Prop) : Prop :=
   ∀ l s trace t, m.entry l s → Run m s t trace → P l s trace t
 
@@ -133,7 +141,7 @@ def requirements (p : Profile) (m : Target p) : Quic.Baseline.Requirements where
   image := m.image ++ fetchTail p
   referenceStatus := statusCorrect m
   sufficientCapacity := statusOutOfRange m
-  referenceOutput := ∀ l s, m.entry l s → ∃ trace t, Run m s t trace
+  referenceOutput := Replay m ∧ ∀ l s, m.entry l s → ∃ trace t, Run m s t trace
   priorContentsIndependent := sameTrace m
   rollback := rollback m
   commitPropagation := statusCorrect m ∧ effects m

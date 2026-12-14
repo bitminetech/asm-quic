@@ -26,7 +26,7 @@ def liveMap (c : Invocation) (s : RAMMachine) : LinuxMapping :=
 
 def frameBase (c : Invocation) : Word := c.stack - 64
 def slot (c : Invocation) (n : Nat) : Word := address (frameBase c) (8 * n)
-def ptoBase (c : Invocation) : Word := c.base - 720
+def ptoBase (c : Invocation) : Word := c.base - 736
 def continuation (c : Invocation) : Word := address c.base 120
 
 def idleOffset : Word := 0x908

@@ -42,6 +42,8 @@ def observe (s : RAMMachine) (inst : instruction) : Option Event := do
 inductive Fetched : RAMMachine → List Event → RAMMachine → Prop where
   | done (s : RAMMachine) : Fetched s [] s
   | next {s q t : RAMMachine} {inst : instruction} {event : Event} {events : List Event}
+      (decoded : ∃ word, (fetch ()).run s = .ok (.F_Base word) s ∧
+        (encdec_backwards word).run s = .ok inst s)
       (obs : observe s inst = some event)
       (step : (retireFetched execute).run s = .ok true q)
       (tail : Fetched q events t) : Fetched s (event::events) t

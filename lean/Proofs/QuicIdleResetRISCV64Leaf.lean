@@ -31,8 +31,8 @@ private theorem leafAligned (c : Invocation) (e : Entry c) (ram : LeafRAM c)
   obtain ⟨_,even⟩ := bounds i hi
   have low := ram.ptoLow
   have algn := e.codeAlign
-  have h : (ptoBase c).toNat = c.base.toNat - 720 :=
-    BitVec.toNat_sub_of_le (x := c.base) (y := 720#64) low
+  have h : (ptoBase c).toNat = c.base.toNat - 736 :=
+    BitVec.toNat_sub_of_le (x := c.base) (y := 736#64) low
   apply halfword_aligned_of_toNat
   simp only [address,BitVec.toNat_add,BitVec.toNat_ofNat,h]
   omega
@@ -84,8 +84,8 @@ private def leafContext (c : Invocation) (e : Entry c) (ram : LeafRAM c) (s : RA
     codeExtent := by
       change (ptoBase c).toNat + 100 ≤ 2^64
       have h := ram.ptoLow
-      rw [show (ptoBase c).toNat = c.base.toNat - 720 from
-        BitVec.toNat_sub_of_le (x := c.base) (y := 720#64) h]
+      rw [show (ptoBase c).toNat = c.base.toNat - 736 from
+        BitVec.toNat_sub_of_le (x := c.base) (y := 736#64) h]
       have hf := c.base.isLt
       omega
     separateCode := ram.connCode

@@ -146,7 +146,7 @@ private theorem decoded_03010613 (s : RAMMachine) (feature : DecodeFeatures s) :
   decode_idle
 
 private theorem decoded_cbdff0ef (s : RAMMachine) (feature : DecodeFeatures s) :
-    (encdec_backwards 0xcbdff0ef).run s = .ok (.JAL (-836, r 1)) s := by
+    (encdec_backwards 0xcadff0ef).run s = .ok (.JAL (-852, r 1)) s := by
   decode_idle
 
 private theorem decoded_02051e63 (s : RAMMachine) (feature : DecodeFeatures s) :

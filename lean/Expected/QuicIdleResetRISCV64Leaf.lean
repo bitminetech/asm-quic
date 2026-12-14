@@ -27,7 +27,7 @@ structure LeafRAM (c : Invocation) where
   connSpace : apart c.conn connectionSize (slot c 5) 8
   connOutput : apart c.conn connectionSize (slot c 6) 8
   outputCode : apart (ptoBase c) 100 (slot c 6) 8
-  ptoLow : 720 ≤ c.base.toNat
+  ptoLow : 736 ≤ c.base.toNat
   stableRead : ∀ s, Frame c s → StableOrdinaryRAM (liveMap c s) (leafFootprint c) scope
   stableWrite : StableWordRAM (leafFootprint c)
   fetchScope : ∀ i ∈ Quic.PTOPeriodUncapped.RISCV64.allOffsets,

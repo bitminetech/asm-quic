@@ -113,20 +113,20 @@ theorem call_equal : CallExpected := by
       change move q106 .rdx (t.regs.rsp+40) (address base 106+BitVec.ofNat 64 5) = _
       rw [p48, sumAddr]
     have step111 : Fetched base q111 [(address base 111, none, some (f,8))] u := by
-      refine fetched base 111 _ _ ⟨.call (.rel (-884)), 5⟩ _
+      refine fetched base 111 _ _ ⟨.call (.rel (-932)), 5⟩ _
         (code 2) live rfl rfl (by decide) ?_ ?_
       · change (address base 111, none, some (t.regs.rsp-8,8)) = _
         rw [p0]
-      · have target : address base 111 + 5 + (-884 : Word) = ptoBase base := by unfold address ptoBase; bv_omega
-        have ok : canonical (q111.rip + 5 + (-884 : Word)) = true := by
-          change canonical (address base 111 + 5 + (-884 : Word)) = true
+      · have target : address base 111 + 5 + (-932 : Word) = ptoBase base := by unfold address ptoBase; bv_omega
+        have ok : canonical (q111.rip + 5 + (-932 : Word)) = true := by
+          change canonical (address base 111 + 5 + (-932 : Word)) = true
           rw [target]
           simpa only [address, show BitVec.ofNat 64 0 = (0#64) from rfl, BitVec.add_zero] using e.ptoCanonical 0 (by decide)
-        refine (call_effect q111 (-884 : Word) live ok).trans ?_
+        refine (call_effect q111 (-932 : Word) live ok).trans ?_
         change {q111 with
           regs := q111.regs.set .rsp (t.regs.rsp-8)
           mem := q111.mem.writeSize .q (t.regs.rsp-8) (address base 111+5)
-          rip := address base 111+5+(-884 : Word)} = _
+          rip := address base 111+5+(-932 : Word)} = _
         rw [p0, target, show address base 111+5 = continuation base by unfold address continuation; bv_omega]
         rfl
     exact ⟨u, by
