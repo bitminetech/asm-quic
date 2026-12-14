@@ -368,15 +368,33 @@ Reads a native socket address.
 ### Signature
 
 ```
-quic_shell_address(dst, sockaddr)
+quic_shell_address(sockaddr, dst) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | [`Address`](node.md#type-address) |
-| `sockaddr` | input | sockaddr_in or sockaddr_in6 |
+| `sockaddr` | input | native IPv4 (16 bytes) or IPv6 (28 bytes) socket address |
+| `dst` | output | [`Address`](node.md#type-address) (32 bytes) |
+
+### Caller must
+
+Supply a valid native family and matching address. Keep the input stable and the output exclusively writable through return. The buffers must be disjoint, live and 8-byte aligned.
+
+### Function does
+
+- Writes family 4 or 6 and the decoded UDP port as little-endian 64-bit integers.
+- Copies the four or sixteen IP bytes in network order and zeroes the remaining IPv4 padding.
+- Returns status 0.
+
+### Function never
+
+Reads prior output contents, retains pointers, calls the OS or copies flow information or scope IDs.
+
+### Proof
+
+[`equal` covers the seven shell targets](../formal/quic-shell-address.md).
 
 ### Limits
 
@@ -387,7 +405,8 @@ quic_shell_address(dst, sockaddr)
 - Role: L0.
 - Symbol: `quic_shell_address`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `sockaddr`.
+- Argument order: `sockaddr`, `dst`.
+- Outputs: `dst`.
 
 ## Function `quic_shell_fcntl`
 

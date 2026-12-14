@@ -161,33 +161,34 @@ LOCAL_FUNCTION quic_shell_sockaddr
     ret
 END_FUNCTION quic_shell_sockaddr
 
-/* quic_shell_address(dst, sockaddr): the Address of a native socket address. A leaf. */
+/* quic_shell_address(sockaddr, dst) -> status: the Address of a native socket address. A leaf. */
 LOCAL_FUNCTION quic_shell_address
     UNWIND_END_PROLOGUE
-    sd      zero, 0(a0)
-    sd      zero, 8(a0)
-    sd      zero, 16(a0)
-    sd      zero, 24(a0)
-    lhu     a2, 2(a1)
+    sd      zero, 8(a1)
+    sd      zero, 16(a1)
+    sd      zero, 24(a1)
+    lhu     a2, 2(a0)
     srli    a3, a2, 8
     andi    a4, a2, 0xFF
     slli    a4, a4, 8
     or      a2, a3, a4
-    sd      a2, QUIC_ADDR_PORT(a0)
-    lhu     a3, 0(a1)
+    sd      a2, QUIC_ADDR_PORT(a1)
+    lhu     a3, 0(a0)
     li      a4, OS_AF_INET6
     beq     a3, a4, 1f
     li      a3, 4
-    sd      a3, QUIC_ADDR_FAMILY(a0)
-    lwu     a4, 4(a1)
-    sw      a4, QUIC_ADDR_IP(a0)
+    sd      a3, QUIC_ADDR_FAMILY(a1)
+    lwu     a4, 4(a0)
+    sw      a4, QUIC_ADDR_IP(a1)
+    li      a0, 0
     ret
 1:  li      a3, 6
-    sd      a3, QUIC_ADDR_FAMILY(a0)
-    ld      a4, 8(a1)
-    ld      a5, 16(a1)
-    sd      a4, QUIC_ADDR_IP(a0)
-    sd      a5, (QUIC_ADDR_IP + 8)(a0)
+    sd      a3, QUIC_ADDR_FAMILY(a1)
+    ld      a4, 8(a0)
+    ld      a5, 16(a0)
+    sd      a4, QUIC_ADDR_IP(a1)
+    sd      a5, (QUIC_ADDR_IP + 8)(a1)
+    li      a0, 0
     ret
 END_FUNCTION quic_shell_address
 
@@ -282,15 +283,15 @@ FUNCTION quic_shell_bind
     add     s5, s5, s1
     addi    s5, s5, QUIC_SH_SOCKETS
     sd      s4, QUIC_SH_FD(s5)
-    addi    a0, s5, QUIC_SH_LOCAL
-    addi    a1, sp, (FL + SB_SA)
+    addi    a1, s5, QUIC_SH_LOCAL
+    addi    a0, sp, (FL + SB_SA)
     call    quic_shell_address
     ld      t0, QUIC_SH_COUNT(s1)
     sd      t0, QUIC_BR_SOCKET(s3)
     addi    t0, t0, 1
     sd      t0, QUIC_SH_COUNT(s1)
-    addi    a0, s3, QUIC_BR_LOCAL
-    addi    a1, sp, (FL + SB_SA)
+    addi    a1, s3, QUIC_BR_LOCAL
+    addi    a0, sp, (FL + SB_SA)
     call    quic_shell_address
     li      a0, QUIC_OK
     j       9f
@@ -393,8 +394,8 @@ FUNCTION quic_shell_receive
     ld      t1, QUIC_BL_COUNT(s2)
     add     t1, t1, t0
     sd      t1, QUIC_BL_COUNT(s2)
-    addi    a0, s5, QUIC_EV_ADDR
-    addi    a1, sp, (FL + SR_SA)
+    addi    a1, s5, QUIC_EV_ADDR
+    addi    a0, sp, (FL + SR_SA)
     call    quic_shell_address
     j       2b
 3:  addi    s3, s3, 1                       # EAGAIN or an error: the next socket

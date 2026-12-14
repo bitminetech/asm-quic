@@ -29,6 +29,7 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "ShellAddress": (transport, "shell", False),
     "ShellSockaddr": (transport, "shell", False),
     "Action": (transport, "node", False),
     "PersistentCongestion": (transport, "recovery", False),

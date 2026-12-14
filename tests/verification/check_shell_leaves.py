@@ -7,6 +7,44 @@ from ci_modules import digest, require
 
 # Direct call, first continuation instruction, and the four instructions
 # immediately preceding the call, in the registered call-site order.
+ADDRESS = {
+    "linux-arm64": [
+        ("82ffff97", "690640f9", "f7420091f60200f9e1220091e0830191"),
+        ("7bffff97", "000080d2", "29050091690600f9a1220091e0830191"),
+        ("0bffff97", "deffff17", "4a01098b8a0a00f9e1620091e0830191"),
+    ],
+    "linux-riscv64": [
+        ("eff07fe6", "83b28400", "c10a23b04a0193858a008818"),
+        ("eff0ffe4", "0145", "850223b45400938589008818"),
+        ("eff09fcb", "71b7", "16932338690093858a018818"),
+    ],
+    "linux-x86_64": [
+        ("e85afeffff", "488b4308", "4e8d7433104d892e498d7608488d3c24"),
+        ("e83dfeffff", "b800000000", "48ffc048894308498d742408488d3c24"),
+        ("e8dcfcffff", "eb84", "4d89661048014510498d7618488d3c24"),
+    ],
+    "macos-arm64": [
+        ("81ffff97", "690640f9", "f7420091f60200f9e1220091e0830191"),
+        ("7affff97", "000080d2", "29050091690600f9a1220091e0830191"),
+        ("0dffff97", "e0ffff17", "4a01098b8a0a00f9e1620091e0830191"),
+    ],
+    "macos-x86_64": [
+        ("e83ffeffff", "488b4308", "4e8d7433104d892e498d7608488d3c24"),
+        ("e822feffff", "b800000000", "48ffc048894308498d742408488d3c24"),
+        ("e8c2fcffff", "eb8a", "4d89661048014510498d7618488d3c24"),
+    ],
+    "windows-arm64": [
+        ("63ffff97", "690640f9", "f7420091f60200f9e1220091e0830191"),
+        ("5cffff97", "000080d2", "29050091690600f9a1220091e0830191"),
+        ("ebfeff97", "deffff17", "4a01098b8a0a00f9e1620091e0830191"),
+    ],
+    "windows-x86_64": [
+        ("e8d5fdffff", "488b4308", "4e8d7433104d892e498d7608488d7c2430"),
+        ("e8b7fdffff", "b800000000", "48ffc048894308498d742408488d7c2430"),
+        ("e845fcffff", "e97affffff", "4d89661048014510498d7618488d7c2430"),
+    ],
+}
+
 SOCKADDR = {
     "linux-arm64": [
         ("7effff97", "e24340f9", "010000d4e00314aae1830191e2030291"),
@@ -39,9 +77,10 @@ SOCKADDR = {
 }
 
 
-def extract_check(job, args, manifest, expected, prefix):
-    source = job.out / "ExtractSockaddr.lean"
-    code = [f"import {expected}", "open Quic.ShellSockaddr.Registered",
+def extract_check(job, args, manifest, expected, prefix, name):
+    windows = {"ShellSockaddr": SOCKADDR, "ShellAddress": ADDRESS}[name]
+    source = job.out / f"Extract{name}.lean"
+    code = [f"import {expected}", f"open Quic.{name}.Registered",
             "set_option maxRecDepth 9000"]
     for target in manifest["artifacts"]:
         system, isa = target.split("-")
@@ -60,11 +99,11 @@ def extract_check(job, args, manifest, expected, prefix):
         model = job.out / f"{target}.bin"
         entry, calls, offsets = ast.literal_eval((job.out / f"{target}.txt").read_text())
         reg, setups = [], {}
-        for pc, (op, ret, setup) in zip(calls, SOCKADDR[target], strict=True):
+        for pc, (op, ret, setup) in zip(calls, windows[target], strict=True):
             reg.append((entry, pc, list(bytes.fromhex(op)), list(bytes.fromhex(ret))))
             setups[pc] = bytes.fromhex(setup)
         require(len(setups) == len(calls), f"duplicate shell caller on {target}")
         placements[target] = leaves.measure(
             args.objdump, args.artifact_root / artifact["path"], target, model.read_bytes(),
-            digest(model), "ShellSockaddr", sorted(set(offsets)), reg, setups=setups)
+            digest(model), name, sorted(set(offsets)), reg, setups=setups)
     return job.out / f"linux-{args.isa}.bin", placements

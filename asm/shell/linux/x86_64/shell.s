@@ -127,28 +127,28 @@ LOCAL_FUNCTION quic_shell_sockaddr
     ret
 END_FUNCTION quic_shell_sockaddr
 
-/* quic_shell_address(dst, sockaddr): the Address of a native socket address. A leaf. */
+/* quic_shell_address(sockaddr, dst) -> status: the Address of a native socket address. A leaf. */
 LOCAL_FUNCTION quic_shell_address
     UNWIND_END_PROLOGUE
     xor     %eax, %eax
-    mov     %rax, (%rdi)
-    mov     %rax, 8(%rdi)
-    mov     %rax, 16(%rdi)
-    mov     %rax, 24(%rdi)
-    movzwl  2(%rsi), %edx
+    mov     %rax, (%rsi)
+    mov     %rax, 8(%rsi)
+    mov     %rax, 16(%rsi)
+    mov     %rax, 24(%rsi)
+    movzwl  2(%rdi), %edx
     rolw    $8, %dx
-    mov     %rdx, QUIC_ADDR_PORT(%rdi)
-    cmpw    $OS_AF_INET6, (%rsi)
+    mov     %rdx, QUIC_ADDR_PORT(%rsi)
+    cmpw    $OS_AF_INET6, (%rdi)
     je      1f
-    movq    $4, QUIC_ADDR_FAMILY(%rdi)
-    movl    4(%rsi), %eax
-    movl    %eax, QUIC_ADDR_IP(%rdi)
+    movq    $4, QUIC_ADDR_FAMILY(%rsi)
+    movl    4(%rdi), %ecx
+    movl    %ecx, QUIC_ADDR_IP(%rsi)
     ret
-1:  movq    $6, QUIC_ADDR_FAMILY(%rdi)
-    mov     8(%rsi), %rax
-    mov     %rax, QUIC_ADDR_IP(%rdi)
-    mov     16(%rsi), %rax
-    mov     %rax, (QUIC_ADDR_IP + 8)(%rdi)
+1:  movq    $6, QUIC_ADDR_FAMILY(%rsi)
+    mov     8(%rdi), %rcx
+    mov     %rcx, QUIC_ADDR_IP(%rsi)
+    mov     16(%rdi), %rcx
+    mov     %rcx, (QUIC_ADDR_IP + 8)(%rsi)
     ret
 END_FUNCTION quic_shell_address
 
@@ -233,15 +233,15 @@ FUNCTION quic_shell_bind
     imul    $QUIC_SH_STRIDE, %rax, %r14
     lea     QUIC_SH_SOCKETS(%rbx,%r14), %r14
     mov     %r13, QUIC_SH_FD(%r14)
-    lea     QUIC_SH_LOCAL(%r14), %rdi
-    lea     SB_SA(%rsp), %rsi
+    lea     QUIC_SH_LOCAL(%r14), %rsi
+    lea     SB_SA(%rsp), %rdi
     call    quic_shell_address
     mov     QUIC_SH_COUNT(%rbx), %rax
     mov     %rax, QUIC_BR_SOCKET(%r12)
     inc     %rax
     mov     %rax, QUIC_SH_COUNT(%rbx)
-    lea     QUIC_BR_LOCAL(%r12), %rdi
-    lea     SB_SA(%rsp), %rsi
+    lea     QUIC_BR_LOCAL(%r12), %rsi
+    lea     SB_SA(%rsp), %rdi
     call    quic_shell_address
     mov     $QUIC_OK, %eax
     jmp     9f
@@ -334,8 +334,8 @@ FUNCTION quic_shell_receive
     movq    $QUIC_EVENT_DATAGRAM, QUIC_EV_KIND(%r14)
     mov     %r12, QUIC_EV_SOCKET(%r14)
     add     %rax, QUIC_BL_COUNT(%rbp)
-    lea     QUIC_EV_ADDR(%r14), %rdi
-    lea     SR_SA(%rsp), %rsi
+    lea     QUIC_EV_ADDR(%r14), %rsi
+    lea     SR_SA(%rsp), %rdi
     call    quic_shell_address
     jmp     2b
 3:  inc     %r12                            /* EAGAIN or an error: the next socket */
