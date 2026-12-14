@@ -38,6 +38,11 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "Slot": {
+        "arm64": "85b7c5a2adbfb3682f8f863af6587d84016e3f31b78c02df2146b15bf364584d",
+        "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
+        "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
+    },
     "Layout": {
         "arm64": "1dda80a17556f41ea723baedb94df1f705b7b63d3eeb5ad89091093a8baf8942",
         "riscv64": "833d51afc9b23a5ae4077019d40d721c9e3c7e0d38fe9377fdf2ee8fd1d3010f",
@@ -463,6 +468,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "Slot":
+        return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
     if name == "Layout":
         return expected_module_name(name, suffix) + "Replay"
     if name == "RangesAdd":
@@ -516,6 +523,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name == "Slot":
+        return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
     if name == "Layout":
         return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("StreamRead", "CrxCompact", "RangesAdd"):

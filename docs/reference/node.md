@@ -1286,6 +1286,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 - Supply the table offset and count from the same well-formed connection or stream table in the state and the corresponding slot stride.
 - Supply an independently established readable state extent containing the complete table. The table starts at a positive offset.
 - Lend readable input buffers and an exclusive eight-byte output buffer disjoint from the inputs, code and the callee's stack.
+- Keep the state and caller frame separate. Lend aligned words and maintain exclusive ownership of the result until return. Treat the argument addresses, table offset, count, stride, handle, selected generation and matching occupancy as public. The caller controls preparation, invocation timing and use of the returned offset.
 
 ### Function does
 
@@ -1300,6 +1301,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 ### Limits
 
 - Stack of its own is 8 bytes on x86-64 including the return address, and 0 bytes on ARM64 and RISC-V.
+- Retires at most 16 instructions on x86-64 and 19 on ARM64 and RV64.
 
 ### ABI
 
@@ -1313,7 +1315,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 
 ### Proofs
 
-- [Linked development checks and scoped Lean evidence](../formal/quic-slot.md).
+- [`equal` for all seven target profiles](../formal/quic-slot.md).
 
 ## Function `quic_conn`
 

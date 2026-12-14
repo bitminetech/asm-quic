@@ -72,6 +72,12 @@ def registration(name, prefix, isa, target, profile):
     system = "" if isa == "riscv64" else " ." + target.split("-")[0]
     image = f"({prefix}.registered{system}).image"
     root = f"Quic.{name}"
+    if name == "Slot":
+        linked = root + ".Registered"
+        sites = f"({linked}.retireSites .{profile}).map Prod.fst"
+        return (f"({linked}.image .{profile})", sites,
+                f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
+                "(s.offset, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
     if name == "Layout":
         if isa == "x86_64":
             sites = (f"let code := {image}; "
@@ -137,9 +143,12 @@ def check(args, manifest, model, name, registrations):
     for target, info in manifest["artifacts"].items():
         sites, *row = registrations[target]
         opts = {}
-        if name == "Layout":
+        if name in ("Layout", "Slot"):
             entry, calls = row
-            reg = [(entry, entry + off, raw, ret) for off, _, raw, ret in calls]
+            width = {"arm64": 4, "riscv64": 2, "x86_64": 5}[args.isa] if name == "Slot" else None
+            reg = [(entry, entry + off, raw, ret[:width]) for off, _, raw, ret in calls]
+            if name == "Slot":
+                opts["continuations"] = {entry + off: bytes(ret) for off, _, _, ret in calls}
             opts["setups"] = {entry + off: bytes(buf) for off, buf, _, _ in calls}
         elif name in WINDOWS:
             reg = POSITIONS[name][target] if name in POSITIONS else row

@@ -21,6 +21,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "Slot": ("quic_slot", ["quic_conn", "quic_stream"]),
     "Layout": ("quic_layout", ["quic_state_size", "quic_init"]),
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
     "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
@@ -127,7 +128,7 @@ def extract(job, expected, prefix, isa):
 
 
 def measure(objdump, path, target, image, sha, name, sites, reg, *,
-            setups=None, fetch_tail=b"", window_hash=None, nested=None):
+            setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
     if name == "Layout" and target.startswith("macos-"):
@@ -220,6 +221,13 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         protected.extend([(pc, raw), (resume, code[resume])])
         incoming.append(dict(caller=caller, site=hex(pc), bytes=raw.hex(), continuation=hex(resume),
                              continuation_bytes=code[resume].hex()))
+        if continuations is not None:
+            following = continuations[pc]
+            limit = resume + len(following)
+            require(following and b"".join(code[p] for p in code if resume <= p < limit) == following,
+                    f"wrong full continuation of {caller}")
+            protected.append((resume, following))
+            incoming[-1]["continuation_span"] = following.hex()
         if pc in setups:
             span = setups[pc]
             first = pc - len(span)
