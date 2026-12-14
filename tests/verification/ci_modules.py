@@ -77,5 +77,8 @@ class Replay:
         dest.parent.mkdir(parents=True, exist_ok=True)
         require(not dest.exists(), f"duplicate module {module}")
         print("Building", module, flush=True)
-        self.run("lean", "-j2", "-s400000", "-M6000", "-R", root, "-o", dest, src)
+        # Generating the x86 decoder equation lemmas needs the scoped receiver budget.
+        equations = ("Proofs.QuicRecvPNX86ABI", "Proofs.QuicRecvPNX86FetchBounds")
+        opts = ["-DmaxHeartbeats=8000000"] if module in equations else []
+        self.run("lean", "-j2", "-s400000", "-M6000", *opts, "-R", root, "-o", dest, src)
         self.sources[module] = digest(src)

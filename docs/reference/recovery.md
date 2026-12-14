@@ -94,6 +94,15 @@ quic_recv_pn(space, pn, seen) -> status
 
 - [Packet range reference](../../lean/Reference/QuicRecvPN.lean) and [byte contract](../../lean/Expected/QuicRecvPNContract.lean).
 
+### Proofs
+
+The registered `equal` statements cover
+[ARM64](../../lean/Expected/QuicRecvPNARM64.lean),
+[x86-64](../../lean/Expected/QuicRecvPNX86_64.lean) and
+[RV64](../../lean/Expected/QuicRecvPNRISCV64.lean).
+The [linked receiver](../formal/quic-recv-pn.md) uses both range helpers
+checked against the same runner and the same target.
+
 ## Function `quic_range_insert`
 
 Inserts a singleton range in a packet number space.

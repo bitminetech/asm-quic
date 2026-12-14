@@ -77,6 +77,15 @@ class Evidence(unittest.TestCase):
                 with self.changed(change, isa), self.assertRaises(ValueError):
                     self.verify()
 
+    def test_receiver_helpers(self):
+        for isa in PROFILES:
+            for name in ("quic_range_insert", "quic_range_remove"):
+                def change(data):
+                    row = next(r for r in data["records"] if r["function"] == "quic_recv_pn")
+                    row["placement"]["nested"][name]["calls"][0]["continuation_bytes"] = "00"
+                with self.changed(change, isa), self.assertRaises(ValueError):
+                    self.verify()
+
     def test_drain_image_by_os(self):
         def change(data):
             rows = {r["os"]: r for r in data["records"] if r["function"] == "quic_conn_drain"}

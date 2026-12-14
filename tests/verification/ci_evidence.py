@@ -6,7 +6,7 @@ import re
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
 from ci_modules import BINARIES, MODELS, digest, require
 from ci_registered import model_info, statements
-from ci_replay import IMAGES, LEAVES, admission, expected_module_name, image_digest, module_name, symbol, timers, transitions
+from ci_replay import IMAGES, LEAVES, admission, expected_module_name, image_digest, module_name, symbol, timers, transitions, receiver
 
 PROFILES = {
     "arm64": ("linux", "windows", "macos"),
@@ -59,6 +59,8 @@ def checked(directory, build, source, review, run, attempt):
                 if function in WRAPPERS:
                     require(("quic_equal", system) in entries, "missing comparison callee")
                     check_callee(r, entries["quic_equal", system])
+                elif function == receiver.SYMBOL:
+                    receiver.check_callees(r, entries.values())
                 elif function in transitions.CALLERS:
                     require((transitions.TIMER, system) in entries, "missing close timer")
                     transitions.check_callee(r, entries[transitions.TIMER, system])

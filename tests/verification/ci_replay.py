@@ -28,6 +28,7 @@ import check_may_elicit_baseline as admission
 import check_space_linked as space
 import check_timer_calls as timers
 import check_connection_transitions as transitions
+import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
@@ -35,6 +36,11 @@ from ci_registered import REGISTERED, alpn, check_sites, copy, extract_sites, mo
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "RecvPN": {
+        "arm64": "148171bd4b16f4b4ddec1c7c175fff195eb3f253a44b1f7ade2dccd74518a09e",
+        "riscv64": "f18ff95b5da50e20143bee751c5a246d4156027d7d24a4cd905b87ef25dd788c",
+        "x86_64": "41c0d725153767fee6f4381304ada3a68e8f67c07c2f1e9a59b3d1de3135bbca"
+    },
     "AllocSlot": {
         "arm64": "38e224a4e23f35f4e89ec40f5a41f33dc1106a8cc7b00011e09222110952216b",
         "riscv64": "f7d1e8f2f36d34e4b99d55616c57cb4a00f4fe6cad8588177826fbc65ef004d4",
@@ -257,7 +263,8 @@ def expected_module_name(name, suffix):
 
 
 def symbol(name):
-    special = {"PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
+    special = {"RecvPN": "quic_recv_pn",
+               "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
         return special[name]
@@ -443,6 +450,8 @@ def main():
                 if entry["function"] in WRAPPERS:
                     callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
                     check_callee(entry, callee)
+                elif entry["function"] == receiver.SYMBOL:
+                    receiver.check_callees(entry, records)
                 elif entry["function"] in transitions.CALLERS:
                     callee, = [r for r in records if r["function"] == transitions.TIMER and r["os"] == entry["os"]]
                     transitions.check_callee(entry, callee)

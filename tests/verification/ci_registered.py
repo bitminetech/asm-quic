@@ -6,6 +6,7 @@ import check_cc_acked_baseline_linked as acked
 import check_cc_lost_baseline as lost
 import check_comparison_wrappers as wrappers
 import check_connection_transitions as transitions
+import check_recv_pn_calls as receiver
 import check_copy_linked as copy
 import check_equal_linked as equal
 import check_mask_header_baseline as mask
@@ -24,6 +25,7 @@ from ci_modules import digest, require
 REGISTERED = {
     "RangeRemove": (leaves, "recovery", False),
     "RangeInsert": (leaves, "recovery", False),
+    "RecvPN": (receiver, "recovery", False),
     "RangesRemove": (leaves, "streams", False),
     "SigalgsOk": (leaves, "tls", False),
     "AllocSlot": (leaves, "node", False),
@@ -56,7 +58,7 @@ def model_info(driver, isa):
         return {"arm64": ("ARM64", "ARM64", "image"),
                 "x86_64": ("X86", "X86_64", "image"),
                 "riscv64": ("RISCV64", "RISCV64", "imageBytes")}[isa]
-    if driver in (acked, equal, wrappers, timers, transitions, leaves):
+    if driver in (acked, equal, wrappers, timers, transitions, leaves, receiver):
         suffix = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}[isa]
         return suffix, suffix, "equalRequirements.image" if driver is acked else "registered"
     parts = driver.MODELS[isa]
@@ -170,7 +172,7 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
-    if driver in (alpn, wrappers, timers, transitions, leaves):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver):
         return driver.extract(job, expected, prefix, isa)
     if driver is equal:
         return extract_equal(job, expected, prefix, isa)
@@ -188,7 +190,7 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
-    if driver in (alpn, wrappers, timers, transitions, leaves):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver):
         return driver.check(args, manifest, image, *data)
     if driver is equal:
         return check_equal(args, manifest, image, data[0])
