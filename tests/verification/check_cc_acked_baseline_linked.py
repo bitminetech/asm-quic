@@ -17,19 +17,22 @@ from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 
 SYMBOL = "quic_cc_acked"
 SIZES = {"x86_64": 97, "arm64": 132, "riscv64": 120}
+# The four-argument implementation prefixes the complete earlier leaf
+# with a load and an early return for an underused window.
+RFC_SIZES = {"x86_64": 108, "arm64": 148, "riscv64": 136}
 CALLERS = {"quic_on_ack": 1}
 CALL_LENGTH = {"x86_64": 5, "arm64": 4, "riscv64": 4}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 
 
-def disassemble(objdump, artifact, isa, image):
+def disassemble(objdump, artifact, isa, image, sizes):
     code = subprocess.check_output([objdump, "-d", artifact], text=True)
     lines = code.splitlines()
     entries = [int(m[1], 16) for line in lines if (m := LABEL.fullmatch(line)) and m[2] == SYMBOL]
     require(len(entries) == 1, "expected exactly one congestion ACK leaf entry")
     entry = entries[0]
     require(isa == "x86_64" or entry % 4 == 0, "misaligned congestion ACK leaf entry")
-    size = SIZES[isa]
+    size = sizes[isa]
     require(len(image) == size, "unexpected fetch image size")
     caller = ""
     edges, reached, retired, instructions = [], bytearray(), [], {}
@@ -67,10 +70,10 @@ def disassemble(objdump, artifact, isa, image):
     return entry, edges, instructions, retired, branches
 
 
-def check(objdump, artifact, target, image, digest, padding):
+def check(objdump, artifact, target, image, digest, padding, *, sizes=SIZES):
     os_name, isa = target.split("-")
-    entry, edges, instructions, retired, branches = disassemble(objdump, artifact, isa, image)
-    size = SIZES[isa]
+    entry, edges, instructions, retired, branches = disassemble(objdump, artifact, isa, image, sizes)
+    size = sizes[isa]
     data = artifact.read_bytes()
     if os_name == "macos":
         info = macho(artifact, image, SYMBOL, {"x86_64": 0x01000007, "arm64": 0x0100000c}[isa], objdump)
@@ -103,7 +106,7 @@ def check(objdump, artifact, target, image, digest, padding):
                 decoded_fetches.append((offset, 2))
                 if width == 4:
                     decoded_fetches.append((offset + 2, 2))
-        require(retired[-1] == (116, 4), "unexpected terminal return encoding width")
+        require(retired[-1] == (size - 4, 4), "unexpected terminal return encoding width")
     else:
         decoded_fetches = retired
     require(not padding, "unexpected terminal fetch padding")

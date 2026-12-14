@@ -14,7 +14,7 @@ REV = "a9e70b6d91d8ad93ff56689f778dd22e27629100"
 HASH = "c18a7cd9f94064bf7e9d3feacec693bde0794b4aecbba99a8ac699b8f3210de9"
 
 
-def measure(root, profile, record, objdump):
+def measure(root, profile, record, objdump, *, expected=None):
     os, isa = profile.split("-")
     path = root / record["path"]
     data = path.read_bytes()
@@ -43,8 +43,9 @@ def measure(root, profile, record, objdump):
             require(target == entry, "unexpected interior entry")
             edges.append((label, pc, raw))
     image = b"".join(code[entry + i] for i, _ in sites)
-    require(len(image) == end - entry and image == (root / f"trusted/equal-images-2ec3069/{isa}.bin").read_bytes(),
-            "previously checked body differs")
+    if expected is None:
+        expected = (root / f"trusted/equal-images-2ec3069/{isa}.bin").read_bytes()
+    require(len(image) == end - entry and image == expected, "checked equality image differs")
     protected.append((entry, image))
     require(Counter(label for label, _, _ in edges) ==
             Counter(["quic_on_fin", "quic_on_retry", "quic_packet_in", "quic_cid_is", "quic_bytes_is"]),

@@ -744,12 +744,10 @@ quic_zero(dst, count) -> status
 | `dst` | output | Exactly `*count` bytes |
 | `count` | input | little-endian u64 byte count |
 
-### Entry
+### Caller must
 
-The caller provides eight-byte-aligned pointers and an independently accessible
-writable extent covering the requested destination span. The destination span
-does not wrap and is disjoint from the count word, executable code, constants
-and the callee’s stack. The count word must be readable, including for zero bytes.
+- Supply eight-byte-aligned pointers and a readable count word, including for zero bytes.
+- Establish the writable destination extent independently and keep the span free of wrap and disjoint from the count word, code, constants and callee stack.
 
 ### Function does
 
@@ -795,11 +793,21 @@ quic_equal(a, b, count, equal) -> status
 | `count` | input | u64 |
 | `equal` | output | u64 |
 
+### Caller must
+
+- Provide eight-byte-aligned input bases with independent readable extents covering the public count. The two spans may overlap.
+- Provide an aligned readable count word and an aligned exclusive output word disjoint from inputs, executable code, constants and callee stack.
+
 ### Function does
 
 - Reads both spans in full, writes the little-endian word 1 if they are equal or 0 otherwise, and returns status 0.
 - For a zero count, writes 1 without accessing either byte span.
 - Erases the comparison temporaries in registers and condition flags before return.
+
+### Function never
+
+- Changes the input bytes or the count.
+- Selects an address or a branch based on the contents of the spans, or stops at the first mismatch.
 
 ### Limits
 
@@ -817,8 +825,7 @@ quic_equal(a, b, count, equal) -> status
 
 ### Verification
 
-The linked development proofs cover Linux x86-64, ARM64 and RV64GC,
-and Windows and macOS x86-64 and ARM64. [Equality proof evidence](../formal/quic-equal.md)
+The `equal` proof covers the result, ABI, memory footprint, termination and public trace on all seven core targets. See the [target-qualified expected statements](../formal/quic-equal.md).
 
 ## Function `quic_heap_alloc`
 

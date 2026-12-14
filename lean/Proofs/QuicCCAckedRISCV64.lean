@@ -1,3 +1,4 @@
+import Models.RISCV64Dispatch
 import Requirements.QuicCCAckedRISCV64
 import Proofs.QuicCCAckedDivision
 import Proofs.RISCV64StableRAM
@@ -1598,11 +1599,27 @@ theorem quic_cc_acked.mutates_window (c : Context) (i : Nat) (byte : i < 8)
 #print axioms quic_cc_acked.equal
 #print axioms quic_cc_acked.mutates_window
 
-/-- The full generated dispatcher reduces to these handlers at every index
-in the independently decoded linked image. This check is separate from the
-integer theorem's axiom closure. -/
+/-- The pinned Sail dispatcher reduced at each decoded PC, with the Linux
+ordinary-memory interpretation applied only to the selected handler. -/
+private def selectedHandlers : List (SailM ExecutionResult) :=
+  [rvDispatch[instructionAt 0], rvDispatch[instructionAt 4],
+   rvDispatch[instructionAt 8], rvDispatch[instructionAt 12],
+   rvDispatch[instructionAt 16], rvDispatch[instructionAt 20],
+   rvDispatch[instructionAt 24], rvDispatch[instructionAt 28],
+   rvDispatch[instructionAt 32], rvDispatch[instructionAt 36],
+   rvDispatch[instructionAt 40], rvDispatch[instructionAt 44],
+   rvDispatch[instructionAt 48], rvDispatch[instructionAt 52],
+   rvDispatch[instructionAt 56], rvDispatch[instructionAt 60],
+   rvDispatch[instructionAt 64], rvDispatch[instructionAt 68],
+   rvDispatch[instructionAt 72], rvDispatch[instructionAt 76],
+   rvDispatch[instructionAt 80], rvDispatch[instructionAt 84],
+   rvDispatch[instructionAt 88], rvDispatch[instructionAt 92],
+   rvDispatch[instructionAt 96], rvDispatch[instructionAt 100],
+   rvDispatch[instructionAt 104], rvDispatch[instructionAt 108],
+   rvDispatch[instructionAt 112], rvDispatch[instructionAt 116]]
+
 theorem executeAt_agrees (off : Nat) (inImage : off ∈ offsets) :
-    executeSite (instructionAt off) = LeanRV64D.Functions.execute (instructionAt off) := by
+    executeSite (instructionAt off) = selectedHandlers[off / 4]?.getD (pure (.Illegal_Instruction ())) := by
   rcases siteCases off inImage with
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |

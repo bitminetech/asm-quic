@@ -39,6 +39,8 @@ def checked(directory, build, source, review, run, attempt):
                 require(proof_module in report["modules"], f"missing {proof_module}")
             if isa == "riscv64":
                 require("Models.RISCV64Platform" in report["modules"], "missing RV64 platform")
+                if name == "CCAckedRFC":
+                    require("Models.RISCV64Dispatch" in report["modules"], "missing RV64 dispatcher check")
             for system in systems:
                 key = (function, system)
                 require(key in entries, f"missing {isa} record for {key}")

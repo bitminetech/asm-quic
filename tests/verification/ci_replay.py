@@ -30,6 +30,16 @@ from ci_registered import REGISTERED, check_sites, copy, extract_sites, model_in
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "Equal": {
+        "arm64": "b88f424681fe7f44b755f61dd3588f938df9bb5ac7e88ff8cf2d2c76d35ea19f",
+        "x86_64": "d8891bf6b1e6ea72a1fafca41c8cff700e43779b8707be5541efa61aef5e9857",
+        "riscv64": "647a64c5e9bae005839b394ab23d59972c5e1f5d379777686bfa2be30523791b",
+    },
+    "CCAckedRFC": {
+        "arm64": "b13d0d66a1f8f5f8d3dd2dec4632e4f144004f2a3fd90930c159391c4002fbcf",
+        "x86_64": "167327b260d97540c19d5f219150d868cdadd137de663f3f4cc2b8ca8bee31ae",
+        "riscv64": "8d674e1fb555bc9c718efb7d4c6f246c151ca42368fe0967b3136d09e1a60a9e"
+    },
     "Copy": copy.IMAGE_DIGEST,
     "Zero": zero.IMAGE_DIGEST,
     "RecordAt": {
@@ -152,7 +162,7 @@ LEAVES = {
 
 
 def symbol(name):
-    special = {"PTOPeriodUncapped": "quic_pto_period",
+    special = {"PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
         return special[name]
@@ -170,7 +180,11 @@ def requirements(root, function, section):
     label = "## Function " + chr(96) + function + chr(96) + "\n"
     require(text.count(label) == 1, f"missing/duplicate requirements for {function}")
     entry = text.split(label)[1].split("\n## ")[0]
-    return entry.split("\n### Results\n")[0].rstrip()
+    claim = entry.split("\n### Results\n")[0].rstrip()
+    for heading in ("Caller must", "Function does", "Function never"):
+        require(claim.count("\n### " + heading + "\n") == 1, f"unregistered {heading} for {function}")
+    require("`equal`" in claim and "](" in claim, f"missing equal claim or statement link for {function}")
+    return claim
 
 
 def bind(args, manifest, name, driver, prefix, model, placements=None):
@@ -233,7 +247,7 @@ def validate(job, args, manifest, name):
     function = symbol(name)
     require(requirements(REVIEW, function, section) == requirements(args.current, function, section),
             f"changed requirements for {function}")
-    doc = {"CCLost": "models/quic-cc-lost"}.get(
+    doc = {"CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked) or name in REGISTERED:

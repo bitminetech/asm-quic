@@ -1,3 +1,4 @@
+import Models.RISCV64Dispatch
 import Requirements.QuicCCAckedRFCRISCV64
 import Proofs.QuicCCAckedRISCV64
 import Proofs.RISCV64StableRAM
@@ -21,6 +22,17 @@ private def instructionAt : Nat → instruction
   | 4 => .BTYPE (12, r 0, r 13, .BEQ)
   | 8 => .ITYPE (0, r 0, r 10, .ADDI)
   | _ => .JALR (0, r 1, r 0)
+
+/-- The pinned Sail dispatcher reduced at each decoded PC, with the Linux
+ordinary-memory interpretation applied only to the selected handler. -/
+private def selectedHandlers : List (SailM ExecutionResult) :=
+  [rvDispatch[instructionAt 0], rvDispatch[instructionAt 4],
+   rvDispatch[instructionAt 8], rvDispatch[instructionAt 12]]
+
+theorem executeGate_agrees (off : Nat) (inImage : off ∈ offsets) :
+    CCAcked.RISCV64.executeSite (instructionAt off) = selectedHandlers[off / 4]?.getD (pure (.Illegal_Instruction ())) := by
+  simp only [offsets, List.mem_cons, List.not_mem_nil, or_false] at inImage
+  rcases inImage with rfl | rfl | rfl | rfl <;> rfl
 
 private theorem decodeRegister (word : BitVec 5) (s : RAMMachine) :
     (encdec_reg_backwards word).run s =

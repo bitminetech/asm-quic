@@ -30,10 +30,14 @@ Each leaf below has three x86-64 and three ARM64 profiles for Linux, Windows and
 | [`quic_rtt_sample`](../reference/recovery.md#function-quic_rtt_sample) | [Registration](quic-rtt-sample.md) | [Checker](../../tests/verification/check_rtt_sample_baseline_linked.py) |
 | [`quic_copy`](../reference/node.md#function-quic_copy) | [Registration](quic-copy.md) | [Checker](../../tests/verification/check_copy_linked.py) |
 | [`quic_zero`](../reference/node.md#function-quic_zero) | [Registration](quic-zero.md) | [Checker](../../tests/verification/check_zero_linked.py) |
+| [`quic_equal`](../reference/node.md#function-quic_equal) | [Registration](quic-equal.md) | [Checker](../../tests/verification/check_equal_linked.py) |
+| [`quic_cc_acked`](../reference/recovery.md#function-quic_cc_acked) | [Registration](../models/quic-cc-acked-rfc.md) | [Checker](../../tests/verification/check_cc_acked_baseline_linked.py) |
 
 The [RV64 model audit](../models/isa.md#rv64-source-audit-on-14-december-2026) explains the Linux platform interpretation and the rejection of historical cached results. Each checked target must use the same reviewed baseline and applicable layout, requirements, reference, model, proof and build as its registration.
 
 The [site checks](../../tests/verification/ci_registered.py) use the linked entry in the artifact as the file address parameter. A common slide preserves the displacement to the entry. For helpers with a fixed caller list, the checker compares the full list of offsets, call encodings and continuation bytes exported by Lean. The copy and zero checks compare call counts and caller multisets with the reviewed assembly and validate branch targets, instruction starts and final RV64 fetch padding. The nonce check expands the RV64 loop into its complete fetch schedule.
+
+For `quic_equal`, the checker compares three direct call encodings, the two instructions after each call and two tail jumps per target. The direct-call guarantees do not establish wrapper entry or return obligations. The `quic_cc_acked` registration selects the four-argument, underuse-aware implementation. Its linked image includes both the guard and the growth path.
 
 ## Trust boundary
 

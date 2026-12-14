@@ -21,7 +21,7 @@ theorem tailRoster : TailRosterExpected := by
         tailDisplacement p s.jump == some (-(Int.ofNat s.offset))) = true := by
       cases p <;> decide +kernel
     exact eq_of_beq (List.all_eq_true.mp checked site member)
-  · intro slide
+  · intro entry slide
     have positive : BitVec.ofInt 64 (Int.ofNat site.offset) = BitVec.ofNat 64 site.offset :=
       BitVec.ofInt_natCast 64 site.offset
     rw [BitVec.ofInt_neg, positive]
@@ -41,7 +41,7 @@ theorem roster : RosterExpected := by
 
 theorem continueEqual : ContinueExpected := by
   intro p load byte executable countPointer output stack readWord linked
-  obtain ⟨entry, site, membership, offset, decode, call, _, out, _⟩ := linked
+  obtain ⟨site, membership, offset, decode, call, _, out, _⟩ := linked
   obtain ⟨width, _, observed, tested, lower⟩ := roster p site membership
   rw [decode] at tested
   have same := Option.some.inj tested
@@ -49,7 +49,7 @@ theorem continueEqual : ContinueExpected := by
   refine ⟨site, membership, offset, lower, ?_, ?_, decode, by rw [← out]⟩
   · have positive : BitVec.ofInt 64 (Int.ofNat site.offset) = BitVec.ofNat 64 site.offset :=
       BitVec.ofInt_natCast 64 site.offset
-    rw [load.callIdentity, load.entryIdentity, call, entry, BitVec.ofInt_neg, positive]
+    rw [load.callIdentity, load.entryIdentity, call, BitVec.ofInt_neg, positive]
     bv_omega
   · simp [continuation, width]
 

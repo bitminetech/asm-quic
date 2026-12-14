@@ -10,7 +10,7 @@ inductive DirectCaller where
   deriving DecidableEq
 
 /-- Direct incoming call and the first two continuation instructions for
-each linked runner from assembly revision a9e70b6d91d8ad93ff56689f778dd22e27629100. -/
+each linked runner, relative to the checked symbol address. -/
 structure Site where
   caller : DirectCaller
   offset : Nat
@@ -31,28 +31,19 @@ structure TailSite where
 private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
-def linkedEntry : Profile → Address
-  | .linuxX86 => 0x238060
-  | .linuxArm => 0x248240
-  | .linuxRV => 0x4e310
-  | .windowsX86 => 0x140013eb0
-  | .windowsArm => 0x1400123a0
-  | .macosX86 => 0x1000099e0
-  | .macosArm => 0x1000090f0
-
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    [⟨.onFin, 0x7d76, le 5 0xffff8285e8, le 5 0x6824448b48, le 3 0xc08548⟩,
-     ⟨.onRetry, 0xda0a, le 5 0xffff25f1e8, le 8 0x8824848b48, le 3 0xc08548⟩,
-     ⟨.packetIn, 0xddea, le 5 0xffff2211e8, le 5 0x2824448b48, le 3 0xc08548⟩]
+    [⟨.onFin, 0x7e76, le 5 0xffff8185e8, le 5 0x6824448b48, le 3 0xc08548⟩,
+     ⟨.onRetry, 0xdb0a, le 5 0xffff24f1e8, le 8 0x0000008824848b48, le 3 0xc08548⟩,
+     ⟨.packetIn, 0xdeea, le 5 0xffff2111e8, le 5 0x2824448b48, le 3 0xc08548⟩]
   | .linuxArm | .windowsArm | .macosArm =>
-    [⟨.onFin, 0x7db4, le 4 0x97ffe093, le 4 0xf94027e0, le 4 0xb4000120⟩,
-     ⟨.onRetry, 0xd91c, le 4 0x97ffc9b9, le 4 0xf94037e0, le 4 0xb4000c00⟩,
-     ⟨.packetIn, 0xdc28, le 4 0x97ffc8f6, le 4 0xf94007e0, le 4 0xb4000ce0⟩]
+    [⟨.onFin, 0x7e44, le 4 0x97ffe06f, le 4 0xf94027e0, le 4 0xb4000120⟩,
+     ⟨.onRetry, 0xd9ac, le 4 0x97ffc995, le 4 0xf94037e0, le 4 0xb4000c00⟩,
+     ⟨.packetIn, 0xdcb8, le 4 0x97ffc8d2, le 4 0xf94007e0, le 4 0xb4000ce0⟩]
   | .linuxRV =>
-    [⟨.onFin, 0x6a8e, le 4 0xd72f90ef, le 2 0x756a, le 2 0xcd11⟩,
-     ⟨.onRetry, 0xb778, le 4 0x889f40ef, le 2 0x656e, le 4 0x12050c63⟩,
-     ⟨.packetIn, 0xb9f4, le 4 0xe0cf40ef, le 2 0x7566, le 4 0x14050b63⟩]
+    [⟨.onFin, 0x6b0e, le 4 0xcf2f90ef, le 2 0x756a, le 2 0xcd11⟩,
+     ⟨.onRetry, 0xb7f8, le 4 0x809f40ef, le 2 0x656e, le 4 0x12050c63⟩,
+     ⟨.packetIn, 0xba74, le 4 0xd8cf40ef, le 2 0x7566, le 4 0x14050b63⟩]
 
 def tailIncoming : Profile → List TailSite
   | .linuxX86 | .windowsX86 | .macosX86 =>

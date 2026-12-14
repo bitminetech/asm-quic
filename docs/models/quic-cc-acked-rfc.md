@@ -9,6 +9,8 @@ before changing bytes in flight and pass the resulting word to every
 invocation in the batch. [RFC 9002 §7.8](https://www.rfc-editor.org/rfc/rfc9002.html#section-7.8)
 and [Appendix B.5](https://www.rfc-editor.org/rfc/rfc9002.html#name-on-packets-acknowledged)
 
+The [CI registration](../formal/ci-verification.md) checks the current runner's linked address, the relative call from `quic_on_ack`, the continuation and all instruction boundaries. The [RV64 dispatcher check](../../lean/Models/RISCV64Dispatch.lean) reduces the pinned Sail dispatcher at each of the four guard instructions and 30 body instructions. Lean checks definitional equality to the imported application before selecting the ordinary-RAM versions of the memory and control-transfer handlers. The remaining handlers retain their imported definitions. The kernel checks the two resulting site agreement theorems during fresh replay. The addresses and seals below identify earlier development builds.
+
 The assembly checkpoint `84fe9a96615c3641253e70e4f898a72b45ea215a`
 passes an initialized zero from the ACK caller's otherwise idle RTT-delay
 slot. This preserves the previous caller behavior while the sender

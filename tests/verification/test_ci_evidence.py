@@ -64,6 +64,7 @@ class Evidence(unittest.TestCase):
         for change in (
             lambda data: data["records"].pop(),
             lambda data: data["modules"].pop("Models.RISCV64Platform"),
+            lambda data: data["modules"].pop("Models.RISCV64Dispatch"),
             lambda data: data["records"][0].update(os="windows"),
             lambda data: data["records"][0].update(isa="arm64"),
             lambda data: data["records"][0].update(image_sha256="0" * 64),

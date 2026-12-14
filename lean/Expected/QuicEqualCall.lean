@@ -75,9 +75,8 @@ def continuation {p : Profile} (load : Load p) : Address :=
 
 def Linked (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (executable : Address → Nat → Prop) (countPointer output callerStack : Address) : Prop :=
-  load.linkedEntry = linkedEntry p ∧
   ∃ site ∈ incoming p, ∃ offset, decodeResume p site.first site.second = some offset ∧
-    load.linkedCall = linkedEntry p + BitVec.ofNat 64 site.offset ∧
+    load.linkedCall = load.linkedEntry + BitVec.ofNat 64 site.offset ∧
     countPointer = callerStack + BitVec.ofNat 64 (offset - 8) ∧
     output = callerStack + BitVec.ofNat 64 offset ∧
     let bytes := site.call ++ site.first ++ site.second
@@ -92,8 +91,8 @@ def TailRosterExpected : Prop :=
   ∀ p, (tailIncoming p).map TailSite.caller = [.bytesIs, .cidIs] ∧
     ∀ site ∈ tailIncoming p,
       tailDisplacement p site.jump = some (-(Int.ofNat site.offset)) ∧
-      ∀ slide : Address, linkedEntry p + BitVec.ofNat 64 site.offset + slide +
-        BitVec.ofInt 64 (-(Int.ofNat site.offset)) = linkedEntry p + slide
+      ∀ entry slide : Address, entry + BitVec.ofNat 64 site.offset + slide +
+        BitVec.ofInt 64 (-(Int.ofNat site.offset)) = entry + slide
 
 def RosterExpected : Prop :=
   ∀ p site, site ∈ incoming p →

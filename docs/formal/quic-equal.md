@@ -47,6 +47,10 @@ to pointwise byte equality at every index below the count. [Function requirement
   identical traces. Timing equality uses fixed public history and
   value-independent costs for those events. [Linked sites](../../lean/Expected/QuicEqualImages.lean) · [Continuation proof](../../lean/Proofs/QuicEqualCall.lean)
 
+## Current registration
+
+The [CI verifier](ci-verification.md) checks the same model bytes for every OS on an ISA. It compares each runner's decoded instruction boundaries, incoming calls, continuations and tail jumps with the Lean declarations relative to the checked symbol. Both displacement theorems quantify over the linked base and the loader's common slide.
+
 ## Linked development evidence
 
 The seven runner artifacts use assembly revision

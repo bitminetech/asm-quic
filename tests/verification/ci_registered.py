@@ -1,9 +1,10 @@
 """Model images and linked-site witnesses exported from reviewed Expected modules."""
 import ast
 
+import check_cc_acked_baseline_linked as acked
 import check_cc_lost_baseline as lost
 import check_copy_linked as copy
-import check_zero_linked as zero
+import check_equal_linked as equal
 import check_mask_header_baseline as mask
 import check_nonce_baseline as nonce
 import check_pn_decode_baseline as pn
@@ -12,6 +13,7 @@ import check_record_at_baseline as record
 import check_rtt_sample_baseline as rtt
 import check_vget_baseline as vget
 import check_vput_baseline as vput
+import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
@@ -24,8 +26,10 @@ REGISTERED = {
     "PTOPeriodUncapped": (pto, "connections", False),
     "CCLost": (lost, "recovery", False),
     "RTTSample": (rtt, "recovery", False),
+    "Equal": (equal, "node", False),
     "Copy": (copy, "node", False),
     "Zero": (zero, "node", False),
+    "CCAckedRFC": (acked, "recovery", False),
 }
 
 
@@ -34,6 +38,9 @@ def model_info(driver, isa):
         return {"arm64": ("ARM64", "ARM64", "image"),
                 "x86_64": ("X86", "X86_64", "image"),
                 "riscv64": ("RISCV64", "RISCV64", "imageBytes")}[isa]
+    if driver in (acked, equal):
+        suffix = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}[isa]
+        return suffix, suffix, "equalRequirements.image" if driver is acked else "registered"
     parts = driver.MODELS[isa]
     if driver in (lost, rtt):
         return parts[0], parts[0], "equalRequirements.image"
@@ -46,6 +53,78 @@ def statements(name, prefix, system):
     if name == "PTOPeriodUncapped":
         return f"{prefix}.{system.capitalize()}Baseline", f"{prefix}.{system}_baseline_equal"
     return f"{prefix}.{system.capitalize()}Expected", f"{prefix}.{system}_equal"
+
+
+def extract_ack(job, expected, prefix, isa):
+    # Use both decoders. The legacy body begins immediately after the new gate.
+    code = f"import {expected}\n"
+    if isa == "x86_64":
+        code += """
+def starts (decode : List UInt8 → Option X86.Instr) : Nat → Nat → List UInt8 → List Nat
+  | 0, _, _ => []
+  | fuel + 1, off, bytes => match decode bytes with
+    | none => []
+    | some i => off :: starts decode fuel (off + i.len) (bytes.drop i.len)
+"""
+        sites = (f"(starts {prefix}.decodeGate {prefix}.gate.length 0 {prefix}.gate ++ "
+                 f"starts Quic.CCAcked.X86_64.decode Quic.CCAcked.X86_64.bytes.length "
+                 f"{prefix}.gate.length Quic.CCAcked.X86_64.bytes)")
+    elif isa == "arm64":
+        sites = f"((List.range {prefix}.words.length).map (· * 4))"
+    else:
+        sites = f"({prefix}.offsets ++ Quic.CCAcked.RISCV64.offsets.map (· + {prefix}.gate.length))"
+    code += f'#eval IO.FS.writeBinFile "model.bin" ⟨{prefix}.equalRequirements.image.toArray⟩\n'
+    code += '#eval IO.FS.writeBinFile "padding.bin" ⟨Quic.CCAckedRFC.Registered.terminalPadding.toArray⟩\n'
+    targets = {k: v for k, v in lost.PROFILE.items() if k.endswith("-" + isa)}
+    for target, profile in targets.items():
+        code += (f'#eval IO.FS.writeFile "{target}.txt" (reprStr ('
+                 f'(let s := Quic.CCAckedRFC.Registered.incoming .{profile}; '
+                 f'(s.distance, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), {sites}))\n')
+    extract = job.out / "Ack.lean"
+    extract.write_text(code)
+    job.run("lean", extract)
+    registrations = {k: ast.literal_eval((job.out / f"{k}.txt").read_text()) for k in targets}
+    return job.out / "model.bin", (job.out / "padding.bin").read_bytes(), registrations
+
+
+def extract_equal(job, expected, prefix, isa):
+    code = (f"import {expected}\nopen Quic.Equal.Registered\n"
+            "def caller : DirectCaller → String\n"
+            '  | .onFin => "quic_on_fin"\n  | .onRetry => "quic_on_retry"\n  | .packetIn => "quic_packet_in"\n'
+            'def tailCaller : TailCaller → String\n  | .cidIs => "quic_cid_is"\n  | .bytesIs => "quic_bytes_is"\n')
+    targets = {k: v for k, v in record.PROFILE.items() if k.endswith("-" + isa)}
+    for target, profile in targets.items():
+        model = f"{prefix}.registered"
+        if isa != "riscv64":
+            model = f"({model} .{target.split('-')[0]})"
+        code += (f'#eval IO.FS.writeBinFile "{target}.bin" ⟨{model}.image.toArray⟩\n'
+                 f'#eval IO.FS.writeFile "{target}.txt" (reprStr (sites .{profile}, '
+                 f'(incoming .{profile}).map (fun s => (caller s.caller, s.offset, s.call.map UInt8.toNat, '
+                 's.first.map UInt8.toNat, s.second.map UInt8.toNat)), '
+                 f'(tailIncoming .{profile}).map (fun s => (tailCaller s.caller, s.offset, s.jump.map UInt8.toNat))))\n')
+    extract = job.out / "EqualSites.lean"
+    extract.write_text(code)
+    job.run("lean", extract)
+    image = job.out / f"linux-{isa}.bin"
+    for target in targets:
+        require(image.read_bytes() == (job.out / f"{target}.bin").read_bytes(), "equality image differs by OS")
+    return image, {k: ast.literal_eval((job.out / f"{k}.txt").read_text()) for k in targets}
+
+
+def check_equal(args, manifest, image, registrations):
+    placements = {}
+    for target, info in manifest["artifacts"].items():
+        row = equal.measure(args.artifact_root, target, info, args.objdump, expected=image.read_bytes())
+        sites, direct, tails = registrations[target]
+        require(row["sites"] == [list(site) for site in sites], f"instruction sites differ for {target}")
+        require(direct == [(c["caller"], c["offset"], c["call"], c["first"], c["second"])
+                           for c in row["calls"]], f"call or continuation differs for {target}")
+        require(tails == [(c["caller"], c["offset"], c["call"]) for c in row["tails"]],
+                f"tail transfer differs for {target}")
+        system = target.split("-")[0]
+        placements[target] = dict(row, entry=hex(row["entry"]), image_sha256=digest(image),
+                                  format={"linux": "ELF", "windows": "PE", "macos": "Mach-O"}[system])
+    return placements
 
 
 def extract_memory(job, expected, prefix, isa):
@@ -71,9 +150,13 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
+    if driver is equal:
+        return extract_equal(job, expected, prefix, isa)
     if driver in (copy, zero):
         return extract_memory(job, expected, prefix, isa)
     args = job.bin / "lean", job.out, expected, prefix
+    if driver is acked:
+        return extract_ack(job, expected, prefix, isa)
     if driver in (lost, rtt):
         return driver.extract_registration(*args, isa, driver.MODELS[isa][-1])
     if driver in (vget, vput, pto):
@@ -83,6 +166,8 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
+    if driver is equal:
+        return check_equal(args, manifest, image, data[0])
     if driver in (copy, zero):
         placements = {}
         for target, info in manifest["artifacts"].items():
@@ -99,6 +184,21 @@ def check_sites(args, manifest, driver, prefix, extracted):
                         and c["continuation_bytes"] for c in calls), f"invalid call or return site for {target}")
             placements[target] = dict(placement, image_sha256=digest(image), retire_sites=sites,
                                       format={"linux": "ELF", "windows": "PE", "macos": "Mach-O"}[system])
+        return placements
+    if driver is acked:
+        padding, registrations = data
+        placements = {}
+        for target, info in manifest["artifacts"].items():
+            path = args.artifact_root / info["path"]
+            incoming, sites = registrations[target]
+            placement = acked.check(args.objdump, path, target, image.read_bytes(), digest(image),
+                                    padding, sizes=acked.RFC_SIZES)
+            require(placement["retire_sites"] == sites, "different ACK instruction sites")
+            entry = int(placement["entry"], 16)
+            calls = [(entry - int(c["site"], 16), list(bytes.fromhex(c["bytes"])),
+                      list(bytes.fromhex(c["continuation_bytes"]))) for c in placement["calls"]]
+            require(calls == [incoming], "different ACK caller or continuation")
+            placements[target] = placement
         return placements
     if driver is record:
         key = "verification/record-at-x86_64-llvm23.json"
