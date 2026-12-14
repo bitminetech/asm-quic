@@ -6,6 +6,7 @@ import re
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
 from ci_modules import BINARIES, MODELS, digest, require
 from ci_registered import buffers, model_info, nested, statements
+from ci_replay import artifact_name, boundary
 from ci_replay import IMAGES, LEAVES, admission, expected_module, image_digest, module_name, symbol, timers, transitions, receiver
 
 PROFILES = {
@@ -13,7 +14,7 @@ PROFILES = {
     "x86_64": ("linux", "windows", "macos"),
     "riscv64": ("linux",),
 }
-BOUNDARIES = {"linux": "ELF/core", "windows": "PE/core", "macos": "Mach-O/core"}
+BOUNDARIES = {"linux": "ELF", "windows": "PE", "macos": "Mach-O"}
 
 
 def checked(directory, build, source, review, run, attempt):
@@ -45,11 +46,11 @@ def checked(directory, build, source, review, run, attempt):
                 key = (function, system)
                 require(key in entries, f"missing {isa} record for {key}")
                 r = entries[key]
-                runner = Path(build) / f"{system}-{isa}" / ("runner.exe" if system == "windows" else "runner")
+                runner = Path(build) / f"{system}-{isa}" / artifact_name(name, system)
                 require(runner.is_file() and not runner.is_symlink(), f"missing {runner}")
                 expected, theorem = statements(name, prefix, system)
                 required = dict(proof="equal", isa=isa, source_commit=source,
-                                boundary=BOUNDARIES[system], theorem=theorem,
+                                boundary=BOUNDARIES[system] + "/" + boundary(name), theorem=theorem,
                                 expected=expected,
                                 image_sha256=image_digest(name, isa, system), artifact_sha256=digest(runner))
                 for field, value in required.items():

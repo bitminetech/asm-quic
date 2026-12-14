@@ -28,6 +28,7 @@ import check_may_elicit_baseline as admission
 import check_space_linked as space
 import check_timer_calls as timers
 import check_buffer_leaves as buffers
+import check_shell_leaves as shell
 import check_nested_calls as nested
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
@@ -38,6 +39,21 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ShellSockaddr": {
+        "arm64": {
+            "linux": "309057b2509c9ff7cdcdca0995298b58ff84d3a12d4ef53abb4d23c043c1d866",
+            "macos": "72d28264b4bcfd51aceaea7e74600e28fc52f559647767d2a7ec751adb1db684",
+            "windows": "a0a391178b679a79e03a92e2f54be0cfc5c905d7fe4103114557197864486308"
+        },
+        "riscv64": {
+            "linux": "9e3c71cbf2e460a67081520f2aa005498f9d988245a836c2e67462c08259be9e"
+        },
+        "x86_64": {
+            "linux": "db3e9582675f31f740dfd3c332af3ae50bdece817d336011190096203427630e",
+            "macos": "02afef7cbf95b45dfa3e217333e95b297d6183292afed0446ef8deb2f29f04da",
+            "windows": "a127189e39caa8e420413c411019ca137fd8d319459bed1551ac60f7127193ff"
+        }
+    },
     "Action": {
         "arm64": "a7d9077fe98140175261d817b8b491f427fedd3c01a0f51fd1131b659be91660",
         "riscv64": "a9671b352bb479804573a8acc4bd8d4e358a720d911b15b2ed749e105bd9700c",
@@ -487,13 +503,22 @@ LEAVES = {
 }
 
 
+def boundary(name):
+    return "shell" if name == "ShellSockaddr" else "core"
+
+
+def artifact_name(name, system):
+    binary = "loop" if boundary(name) == "shell" else "runner"
+    return binary + (".exe" if system == "windows" else "")
+
+
 def image_digest(name, isa, system):
     pin = IMAGES[name][isa]
     return pin[system] if isinstance(pin, dict) else pin
 
 
 def module_name(name, suffix):
-    if name in ("Action", "PersistentCongestion"):
+    if name in ("Action", "PersistentCongestion", "ShellSockaddr"):
         return f"Quic{name}{suffix}Equal"
     if name in ("WakeAt", "HeapRoom"):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
@@ -560,7 +585,7 @@ def expected_module_name(name, suffix):
         return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("Action", "StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
-    if name in ("PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")
@@ -637,7 +662,7 @@ def bind(args, manifest, name, driver, prefix, model, placements=None):
         require(placement["image_sha256"] == target_sha, f"wrong reviewed image for {function} on {target}")
         expected, theorem = statements(name, prefix, system)
         records.append(dict(function=function, proof="equal", isa=isa, os=system,
-                            boundary=placement["format"] + "/core", source_commit=args.source,
+                            boundary=placement["format"] + "/" + boundary(name), source_commit=args.source,
                             artifact_sha256=artifact["sha256"], linked_entry=placement["entry"],
                             call_count=len(placement["calls"]), image_sha256=target_sha, placement=placement,
                             expected=expected, theorem=theorem))
@@ -704,6 +729,8 @@ def validate(job, args, manifest, name):
     elif driver is admission:
         model = admission.extract(job, expected, prefix, manifest, isa)
         placements = admission.placements(args, manifest, model)
+    elif name == "ShellSockaddr":
+        model, placements = shell.extract_check(job, args, manifest, expected, prefix)
     elif name in REGISTERED and driver is not nonce:
         extracted = extract_sites(job, driver, expected, prefix, image_name, isa)
         model = extracted[0]
@@ -753,22 +780,27 @@ def main():
     args.objdump, args.nm = args.llvm / "llvm-objdump", args.llvm / "llvm-nm"
     for tool in (args.objdump, args.nm):
         require(digest(tool) == BINARIES[tool.name], "unexpected LLVM binary")
-    artifacts = {}
-    for target in sorted(put24.TARGETS):
-        if target.split("-")[1] != args.isa:
+    manifests = {}
+    for name in LEAVES:
+        if boundary(name) in manifests:
             continue
-        name = "runner.exe" if target.startswith("windows-") else "runner"
-        path = args.artifact_root / target / name
-        require(path.is_file() and not path.is_symlink(), f"missing linked artifact {target}")
-        artifacts[target] = dict(path=f"{target}/{name}", sha256=digest(path), size=path.stat().st_size)
-    manifest = dict(source_commit=args.source, artifacts=artifacts, tools=BINARIES)
+        artifacts = {}
+        for target in sorted(put24.TARGETS):
+            system, isa = target.split("-")
+            if isa != args.isa:
+                continue
+            binary = artifact_name(name, system)
+            path = args.artifact_root / target / binary
+            require(path.is_file() and not path.is_symlink(), f"missing linked artifact {path}")
+            artifacts[target] = dict(path=f"{target}/{binary}", sha256=digest(path), size=path.stat().st_size)
+        manifests[boundary(name)] = dict(source_commit=args.source, artifacts=artifacts, tools=BINARIES)
     with tempfile.TemporaryDirectory() as temp:
         job = Replay(Path(temp), REVIEW, args.current, args.imports, args.lean_bin)
         records = []
         proofs = []
         require(LEAVES.keys() == IMAGES.keys(), "inconsistent registration")
         for name in LEAVES:
-            proof, targets = validate(job, args, manifest, name)
+            proof, targets = validate(job, args, manifests[boundary(name)], name)
             proofs.append(proof)
             for entry in targets:
                 if entry["function"] in WRAPPERS:

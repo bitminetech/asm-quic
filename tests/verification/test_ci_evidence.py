@@ -60,6 +60,17 @@ class Evidence(unittest.TestCase):
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
 
+    def test_shell_boundary(self):
+        for isa in PROFILES:
+            for key in ("boundary", "artifact_sha256"):
+                def change(data):
+                    records = data["records"]
+                    row = next(r for r in records if r["function"] == "quic_shell_sockaddr")
+                    core = next(r for r in records if r["function"] == "quic_action" and r["os"] == row["os"])
+                    row[key] = core[key]
+                with self.subTest(isa=isa, key=key), self.changed(change, isa), self.assertRaises(ValueError):
+                    self.verify()
+
     def test_nested_returns(self):
         for isa in PROFILES:
             for symbol in ("quic_stream_handle", "quic_der_sig_put", "quic_der_sig_get"):

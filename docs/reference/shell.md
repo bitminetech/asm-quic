@@ -327,6 +327,12 @@ quic_shell_sockaddr(addr, dst, length) -> status
 | `dst` | output | 32 bytes |
 | `length` | output | u64 |
 
+### Caller must
+
+Supply a well-formed address and independently accessible, disjoint,
+8-byte aligned buffers with the extents above. Keep the input stable and
+both outputs exclusively writable until return.
+
 ### Function does
 
 - Writes the native IPv4 `sockaddr_in` or IPv6 `sockaddr_in6` at the start of `dst`. The UDP port and IP bytes are in network order.
@@ -334,6 +340,14 @@ quic_shell_sockaddr(addr, dst, length) -> status
 - Zeroes IPv4 padding, IPv6 flow information and scope ID, and the bytes after the native structure through byte 31.
 - Writes 16 (IPv4) or 28 (IPv6) to `length` and returns status 0.
 - All buffers must be 8-byte aligned and disjoint with the fixed extents above. The function does not make OS calls.
+
+### Function never
+
+Reads prior output contents, calls the OS or retains any pointer.
+
+### Proof
+
+[`equal` covers the seven shell targets](../formal/quic-shell-sockaddr.md).
 
 ### Limits
 
