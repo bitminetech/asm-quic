@@ -41,6 +41,9 @@ NAMES = {
     "OnVN": ("quic_on_vn", ["quic_on_datagram"]),
     "ConnFindODCID": ("quic_conn_find_odcid", ["quic_on_datagram"]),
     "ConnFind": ("quic_conn_find", ["quic_on_datagram"] * 5),
+    "HeapAlloc": ("quic_heap_alloc", ["quic_crypto_out", "quic_conn_new", "quic_conn_new",
+                                      "quic_on_stream_write", "quic_segment_add", "quic_on_retry",
+                                      "quic_on_crypto", "quic_history_reserve"]),
     "HeapFree": ("quic_heap_free", ["quic_conn_free"] * 6 + ["quic_discard_space"] * 2 +
                  ["quic_confirm", "quic_stream_free", "quic_stream_free", "quic_stream_drop",
                   "quic_stream_drop_rx", "quic_stream_advance", "quic_stream_tell", "quic_history_reserve"]),

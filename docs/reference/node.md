@@ -845,18 +845,19 @@ quic_heap_alloc(state, requested, payload) -> status
 | `requested` | input | Little-endian u64 usable byte count |
 | `payload` | output | Little-endian u64 state-relative payload offset |
 
-### Entry
+### Caller must
 
-All buffers are eight-byte aligned. The caller owns the writable state and
-output ranges and borrows the request word as read-only until return. The
-caller establishes the accessible state extent independently of its size
-word. The size word agrees with the extent, and the full heap fits within
-that extent.
-The state, request word, output word, code and callee's stack occupy
-disjoint, nonwrapping ranges. The caller supplies a heap partition into
-aligned power-of-two blocks of order 6 or greater. Each free list contains
-precisely the free blocks of its order in its current linked order. The heap
-used count equals the sum of allocated block sizes.
+- Supply an eight-byte-aligned, writable state buffer. Its independently
+  accessible extent must match its size word and contain the entire heap.
+- Lend an eight-byte-aligned, read-only request word and an eight-byte-aligned,
+  writable result word until return.
+- Keep state, request, result, code and callee stack in disjoint, nonwrapping ranges.
+- Supply a complete heap partition into aligned power-of-two blocks of order
+  6 or greater. Each free list must contain precisely the free blocks of its
+  order, with consistent forward and backward links.
+- Set the heap used count to the sum of allocated block sizes.
+- Treat buffer addresses, request size, heap size and start, free-list heads
+  and the selected head's successor as public.
 
 ### Function does
 
@@ -872,6 +873,8 @@ used count equals the sum of allocated block sizes.
 
 ### Function never
 
+- Modifies the request word.
+- Writes outside the affected state fields and the result word.
 - Calls another function or makes an OS call.
 
 ### Limits
@@ -887,12 +890,21 @@ used count equals the sum of allocated block sizes.
 - Argument order: `state`, `requested`, `payload`.
 - Outputs: `payload`.
 
-### Lean reference
+### Reference
 
 The independent reference uses the buddy heap requirements and encoding in
 asm-quic `a68c538af15739ed52b7bf5d74852c918cf6937e`, and the little-endian
 byte conversion definitions from ETHLIB `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`.
 [Reference](../../lean/Reference/QuicHeapAlloc.lean)
+
+### Proofs
+
+The `equal` statements specify the payload and state bytes, permitted
+accesses, ABI and memory frames, bounded termination and public observations
+on all seven targets. [ARM64](../../lean/Expected/QuicHeapAllocARM64.lean) ·
+[x86-64](../../lean/Expected/QuicHeapAllocX86.lean) ·
+[RISC-V](../../lean/Expected/QuicHeapAllocRISCV64.lean).
+The [verification report](../formal/quic-heap-alloc.md) links the proofs.
 
 ## Function `quic_heap_free`
 

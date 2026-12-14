@@ -164,6 +164,11 @@ IMAGES = {
         "riscv64": "3c126ce170d15390fcd6fa6c8777927fcbe41e027e8c888cd263c1c386a0afb5",
         "x86_64": "89d337750f4a6f5a329f29075ed096124ba5e11baee5382d3dcbe259913f684f"
     },
+    "HeapAlloc": {
+        "arm64": "05cc9637c266a9644e2988ab6e8eccb608cc73bcc75ff5078314fc4894be71a0",
+        "riscv64": "05bff68a0fff8a2bc304df378f7812a9d2a64e6aaf5651acaf276ceb17645cb1",
+        "x86_64": "5bdddcaed8b01a91f139829a40c9aca697d0bc57d781bc135349c48e81bee14a"
+    },
     "HeapFree": {
         "arm64": "2b7ae0bbe6c94d07a608ea02c91b8e61aee56123656e8a73729e4a8688613934",
         "riscv64": "af04aec9df06a9c69a18cd3f2b0d6e8449be26283a84502b8a30e12ada1b9ba9",
@@ -573,8 +578,10 @@ def module_name(name, suffix):
         return "QuicStreamRead" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Equal"
     if name in ("CertMessage", "AppendIn"):
         return f"Quic{name}{suffix}"
-    if name == "HeapFree":
-        return "QuicHeapFree" + suffix.replace("X86_64", "X86")
+    if name == "HeapAlloc" and suffix == "ARM64":
+        return "QuicHeapAllocARM64Baseline"
+    if name in ("HeapFree", "HeapAlloc"):
+        return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"
     if name == "OnVN":
@@ -635,7 +642,7 @@ def expected_module_name(name, suffix):
     if name in certificates.CALLS or name in certificates.WINDOWS:
         return f"Quic{name}{suffix}Baseline"
     provider = module_name(name, suffix)
-    return provider.removesuffix("Baseline") if name in ("AllocSlot", "RecvPN") else provider
+    return provider.removesuffix("Baseline") if name in ("AllocSlot", "RecvPN", "HeapAlloc") else provider
 
 
 def symbol(name):
@@ -737,6 +744,8 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "HeapAlloc":
+        inputs.extend(["tests/verification/QuicHeapAllocVectors.lean", "tests/runner/heap_alloc_image_vectors.c"])
     if name in slots.CHECKS or name == "ConnFindODCID":
         inputs.append(f"tests/runner/lean/Quic{name}Vectors.lean")
     if vectors:

@@ -48,6 +48,7 @@ REGISTERED = {
     "AppendIn": (buffers, "tls", False),
     "ConnFindODCID": (transport, "connections", False),
     "ConnFind": (buffers, "connections", False),
+    "HeapAlloc": (buffers, "node", False),
     "HeapFree": (buffers, "node", False),
     "CidPut": (transport, "packets", False),
     "CheckAddr": (transport, "node", True),

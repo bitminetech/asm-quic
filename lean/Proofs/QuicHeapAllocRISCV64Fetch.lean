@@ -1,3 +1,4 @@
+import Models.RISCV64Dispatch
 import Expected.QuicHeapAllocRISCV64
 import Proofs.RISCV64LinuxRAM
 
@@ -101,10 +102,42 @@ theorem image_extent (off : Nat) (site : off ∈ sites) :
   rcases site with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     decide +kernel
 
-/-- The scoped dispatcher is definitionally equal to the complete Sail
-dispatcher on every instruction decoded from the linked image. -/
+/-- The pinned Sail dispatcher reduced at each decoded PC, with the Linux
+ordinary-memory interpretation applied only to the selected handler. -/
+private def selectedHandlers : List (SailM ExecutionResult) :=
+  [rvDispatch[instructionAt 0], rvDispatch[instructionAt 4],
+   rvDispatch[instructionAt 8], rvDispatch[instructionAt 12],
+   rvDispatch[instructionAt 16], rvDispatch[instructionAt 20],
+   rvDispatch[instructionAt 24], rvDispatch[instructionAt 28],
+   rvDispatch[instructionAt 32], rvDispatch[instructionAt 36],
+   rvDispatch[instructionAt 40], rvDispatch[instructionAt 44],
+   rvDispatch[instructionAt 48], rvDispatch[instructionAt 52],
+   rvDispatch[instructionAt 56], rvDispatch[instructionAt 60],
+   rvDispatch[instructionAt 64], rvDispatch[instructionAt 68],
+   rvDispatch[instructionAt 72], rvDispatch[instructionAt 76],
+   rvDispatch[instructionAt 80], rvDispatch[instructionAt 84],
+   rvDispatch[instructionAt 88], rvDispatch[instructionAt 92],
+   rvDispatch[instructionAt 96], rvDispatch[instructionAt 100],
+   rvDispatch[instructionAt 104], rvDispatch[instructionAt 108],
+   rvDispatch[instructionAt 112], rvDispatch[instructionAt 116],
+   rvDispatch[instructionAt 120], rvDispatch[instructionAt 124],
+   rvDispatch[instructionAt 128], rvDispatch[instructionAt 132],
+   rvDispatch[instructionAt 136], rvDispatch[instructionAt 140],
+   rvDispatch[instructionAt 144], rvDispatch[instructionAt 148],
+   rvDispatch[instructionAt 152], rvDispatch[instructionAt 156],
+   rvDispatch[instructionAt 160], rvDispatch[instructionAt 164],
+   rvDispatch[instructionAt 168], rvDispatch[instructionAt 172],
+   rvDispatch[instructionAt 176], rvDispatch[instructionAt 180],
+   rvDispatch[instructionAt 184], rvDispatch[instructionAt 188],
+   rvDispatch[instructionAt 192], rvDispatch[instructionAt 196],
+   rvDispatch[instructionAt 200], rvDispatch[instructionAt 204],
+   rvDispatch[instructionAt 208], rvDispatch[instructionAt 212],
+   rvDispatch[instructionAt 216], rvDispatch[instructionAt 220],
+   rvDispatch[instructionAt 224], rvDispatch[instructionAt 228]]
+
+set_option maxHeartbeats 3000000 in
 theorem execute_agrees (off : Nat) (site : off ∈ sites) :
-    executeLeaf (instructionAt off) = LeanRV64D.Functions.execute (instructionAt off) := by
+    executeLeaf (instructionAt off) = selectedHandlers[off / 4]?.getD (pure (.Illegal_Instruction ())) := by
   change off ∈ [0, 4, 8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84, 88, 92, 96, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 148, 152, 156, 160, 164, 168, 172, 176, 180, 184, 188, 192, 196, 200, 204, 208, 212, 216, 220, 224, 228] at site
   simp only [List.mem_cons, List.not_mem_nil, or_false] at site
   rcases site with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
@@ -130,8 +163,11 @@ theorem retire_at {load : Load .linuxRV} {a : Invocation} {s after : RAMMachine}
     pc (halfword_aligned_of_toNat address even) compressed ⟨grant.word, grant.low, grant.upper⟩
   have base : (fetch ()).run s = .ok (.F_Base (imageWord off)) s := by
     simpa only [(image_extent off site).2.2, Bool.false_eq_true, if_false, imageWord] using fetched
-  exact retire_base executeLeaf _ _ address next pc base
-    (decode_image s off site landing) effect atNext
+  rw [execute_agrees off site] at effect
+  refine retire_base executeLeaf _ _ address next pc base
+    (decode_image s off site landing) ?_ atNext
+  rw [execute_agrees off site]
+  exact effect
 
 theorem site_bound {off : Nat} (h : off ∈ sites) : off < 232 := by
   obtain ⟨i, hi, rfl⟩ := List.mem_map.mp h

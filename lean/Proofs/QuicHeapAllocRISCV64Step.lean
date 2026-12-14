@@ -196,17 +196,21 @@ theorem one_addi {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
 theorem one_load8 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off src dst : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
     (known : ReadableReg src) (writes : WritesReg dst) (v : Address) (has : HasWord s src v)
-    (imm : BitVec 12)
+    (imm : BitVec 12) (dest : Address)
     (encoding : instructionAt off = .LOAD (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), false, 8))
-    (scope : siteRead (buffers load.actualEntry a) (v + sign_extend (m := 64) imm) 8) :
+    (addr : v + sign_extend (m := 64) imm = dest)
+    (scope : siteRead (buffers load.actualEntry a) dest 8) :
     let next := regStep load.actualEntry off s dst
-      (mappedBytes (mapping a s) (v + sign_extend (m := 64) imm) 8)
+      (mappedBytes (mapping a s) dest 8)
     Steps load.actualEntry [observe (address load.actualEntry off) off s] s next ∧
       At (a := a) load next (off+4) := by
   apply one_reg entry h site writes
   rw [encoding]
   have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
-  exact load_word entry f imm _ dst v (stage_reads _ _ _ _ known has) writes scope scope.2.1
+  have ex := load_word entry f imm _ dst v (stage_reads _ _ _ _ known has) writes
+    (addr.symm ▸ scope) (addr.symm ▸ scope.2.1)
+  rw [addr] at ex
+  exact ex
 
 theorem address_aligned {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     (off : Nat) (even : off % 2 = 0) :

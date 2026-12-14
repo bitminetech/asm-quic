@@ -24,11 +24,10 @@ leases the return slot. RV64 scope predicates restrict loads and stores to the
 caller's virtual leases and tie each physical grant to the invocation and
 current Sail machine.
 
-The frozen reference is commit `3d7f8416a0b1e5883c799c40826e376066ae6283`.
-The independently sealed expected interfaces are commit
-`92761568e72fd9ab65a1329588caabced54e58a8`. They fix the linked leaf images, eight
-incoming call sites in seven callers, and all seven profile statements. The
-linked assembly source is commit `499aa35b39ffde9db8b6a81348b0622026f526f0`.
+The algorithm and expected interfaces use the original specification with
+the current runner addresses, call bytes, and continuation bytes. The verifier
+checks all eight incoming call sites from seven callers. It binds the eight
+preceding instructions, the call and the continuation at each site.
 
 [QuicHeapAllocARM64Baseline.lean](../../lean/Proofs/QuicHeapAllocARM64Baseline.lean)
 exports `Quic.HeapAlloc.ARM64.linux_equal`, `macos_equal`, and `windows_equal`.
@@ -39,20 +38,24 @@ for invocations with the same public key. The runtime key includes pointers,
 request size, heap size and start, public free-list heads, and the selected
 head's successor.
 
-The leaf images contain 232 bytes on ARM64 and RV64 and 226 bytes on x86-64.
-The linked-artifact audit records their exact bytes and call displacements.
-Independent runtime vectors cover 79,715 cases per runnable profile on ARM64
-Linux and macOS, x86-64 Linux, and RV64 Linux, including sequential requests,
-split and successor paths, and oversized sizes. The vectors compare the full
-state image and guards.
+[QuicHeapAllocX86.lean](../../lean/Proofs/QuicHeapAllocX86.lean) and
+[QuicHeapAllocRISCV64.lean](../../lean/Proofs/QuicHeapAllocRISCV64.lean)
+prove the corresponding x86-64 and RV64 statements. The
+[route proof](../../lean/Proofs/QuicHeapAllocRoute.lean) derives a bounded
+sequence of allocation phases from the heap partition and public inputs.
+Each ISA simulates those phases with fetched instructions, including the
+successor update and all buddy splits. The
+[simulation proof](../../lean/Proofs/QuicHeapAllocSimulation.lean) uses
+first-return uniqueness to cover every execution and proves the byte result,
+bounds, frames and observation properties.
 
-The ARM64 source replay in
-[replay_heap_alloc_arm64_scoped.sh](../../tests/verification/replay_heap_alloc_arm64_scoped.sh)
-checks the sealed inputs, rebuilds the proof layers with Lean 4.29.1 at trust
-level zero, checks the exact theorem statements and their allowed axioms, and
-runs `leanchecker --fresh`. It compares bytes from the registered ARM64 image
-and direct call edges with the independent linked artifacts for the three
-profiles. The independent ARM64 replay passed all of these checks.
+The leaf images contain 232 bytes on ARM64 and RV64 and 226 bytes on x86-64.
+[CI replay](../../tests/verification/ci_replay.py) extracts the expected image
+and edges for each target, checks them against its linked runner, checks the
+exact theorem statement and axiom set, and runs fresh kernel replay.
+[Runtime vectors](../../tests/runner/heap_alloc_image_vectors.c) compare the
+full state and guards in 79,715 cases per Linux ISA. They include sequential
+requests, split and successor paths, and oversized sizes.
 
 [QuicHeapAllocVectors.lean](../../tests/verification/QuicHeapAllocVectors.lean)
 compared the reference against 496 independently exported oracle cases with
