@@ -1,3 +1,4 @@
+import Proofs.QuicMayElicitRVPrefix
 import Expected.QuicMayElicitRVMiddle
 import Proofs.QuicMayElicitRVFetch
 import Proofs.QuicMayElicit
@@ -279,7 +280,10 @@ private def raw (m : Resume) : Address :=
   let room := (toWord sum flight ||| toWord window sum) ^^^ 1
   (refs &&& (toWord 0 flags ||| room)) &&& spill m 40
 
+open Resources Contract
+
 private theorem compute (e : MiddleEntry m) :
+    (suffixObs m.start).take 29 = expectedBlock (resumeKey m) (rvSuffix.take 29) ∧
     ∃ t, (suffixSteps 29).run m.start = .ok true t ∧ Preserved m t ∧
       t.regs.get? .PC = some (atOffset 124) ∧ t.regs.get? .x14 = some (spill m 32) ∧
       t.regs.get? .x5 = some (raw m) := by
@@ -337,8 +341,146 @@ private theorem compute (e : MiddleEntry m) :
     .x2 .x6 40 rfl (by decide) m.sp (m.sp + 40) rfl rfl
     (by simp [readSites])
   have h29 := binStep e h28 124 .AND .x5 .x6 .x5 (by at_site 37) (by simp) (by decide) _ _ rfl rfl
-  obtain ⟨t, run, preserved, pc, matchesFile⟩ := h29
-  exact ⟨t, run, preserved, pc, matchesFile .x14 (spill m 32) rfl, matchesFile .x5 (raw m) rfl⟩
+  constructor
+  case right =>
+    obtain ⟨t, run, preserved, pc, matchesFile⟩ := h29
+    exact ⟨t, run, preserved, pc, matchesFile .x14 (spill m 32) rfl, matchesFile .x5 (raw m) rfl⟩
+  have atSite {n off : Nat} {f : File} (p : StateAt m n off f) (site : Site)
+      (data : List Quic.Put24.Contract.Event)
+      (access : ∀ s, Matches s f → operand s site.offset = some data) :
+      sample suffixSteps m.start n site = some (
+        if (atOffset off).toNat % 4 = 0 then ⟨.fetch, atOffset off, 4⟩ :: data
+        else if site.encoding.bytes.length = 4 then
+          ⟨.fetch, atOffset off, 2⟩ :: ⟨.fetch, atOffset off + 2, 2⟩ :: data
+        else ⟨.fetch, atOffset off, 2⟩ :: data) := by
+    obtain ⟨s, path, _, ip, file⟩ := p
+    exact sample_at (run := suffixSteps) (n := n) path ip site (access s file)
+  have v0 := atSite h0 sites[9] [⟨.read, m.sp + 0, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x2 = some (m.sp) := file .x2 _ rfl
+    change (s.regs.get? .x2).map _ = _
+    rw [reg]
+    rfl)
+  have v1 := atSite h1 sites[10] [⟨.read, m.sp + 8, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x2 = some (m.sp) := file .x2 _ rfl
+    change (s.regs.get? .x2).map _ = _
+    rw [reg]
+    rfl)
+  have v2 := atSite h2 sites[11] [⟨.read, m.sp + 16, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x2 = some (m.sp) := file .x2 _ rfl
+    change (s.regs.get? .x2).map _ = _
+    rw [reg]
+    rfl)
+  have v3 := atSite h3 sites[12] [⟨.read, m.sp + 24, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x2 = some (m.sp) := file .x2 _ rfl
+    change (s.regs.get? .x2).map _ = _
+    rw [reg]
+    rfl)
+  have v4 := atSite h4 sites[13] [⟨.read, m.sp + 32, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x2 = some (m.sp) := file .x2 _ rfl
+    change (s.regs.get? .x2).map _ = _
+    rw [reg]
+    rfl)
+  have v5 := atSite h5 sites[14] [⟨.read, spill m 8 + 8, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x11 = some (spill m 8) := file .x11 _ rfl
+    change (s.regs.get? .x11).map _ = _
+    rw [reg]
+    rfl)
+  have v6 := atSite h6 sites[15] [] (fun _ _ => rfl)
+  have v7 := atSite h7 sites[16] [⟨.read, spill m 24 + 0, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x13 = some (spill m 24) := file .x13 _ rfl
+    change (s.regs.get? .x13).map _ = _
+    rw [reg]
+    rfl)
+  have v8 := atSite h8 sites[17] [] (fun _ _ => rfl)
+  have v9 := atSite h9 sites[18] [] (fun _ _ => rfl)
+  have v10 := atSite h10 sites[19] [⟨.read, spill m 8 + 0, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x11 = some (spill m 8) := file .x11 _ rfl
+    change (s.regs.get? .x11).map _ = _
+    rw [reg]
+    rfl)
+  have v11 := atSite h11 sites[20] [] (fun _ _ => rfl)
+  have v12 := atSite h12 sites[21] [⟨.read, spill m 16 + 0, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x12 = some (spill m 16) := file .x12 _ rfl
+    change (s.regs.get? .x12).map _ = _
+    rw [reg]
+    rfl)
+  have v13 := atSite h13 sites[22] [] (fun _ _ => rfl)
+  have v14 := atSite h14 sites[23] [] (fun _ _ => rfl)
+  have v15 := atSite h15 sites[24] [] (fun _ _ => rfl)
+  have v16 := atSite h16 sites[25] [] (fun _ _ => rfl)
+  have v17 := atSite h17 sites[26] [⟨.read, spill m 0 + 2224, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x31 = some (spill m 0 + 2047) := file .x31 _ rfl
+    change (s.regs.get? .x31).map _ = _
+    rw [reg]
+    change some [Quic.Put24.Contract.Event.mk .read (spill m 0 + 2047 + 177) 8] = _
+    rw [BitVec.add_assoc]
+    rfl)
+  have v18 := atSite h18 sites[27] [] (fun _ _ => rfl)
+  have v19 := atSite h19 sites[28] [⟨.read, spill m 0 + 2232, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x31 = some (spill m 0 + 2047) := file .x31 _ rfl
+    change (s.regs.get? .x31).map _ = _
+    rw [reg]
+    change some [Quic.Put24.Contract.Event.mk .read (spill m 0 + 2047 + 185) 8] = _
+    rw [BitVec.add_assoc]
+    rfl)
+  have v20 := atSite h20 sites[29] [] (fun _ _ => rfl)
+  have v21 := atSite h21 sites[30] [] (fun _ _ => rfl)
+  have v22 := atSite h22 sites[31] [] (fun _ _ => rfl)
+  have v23 := atSite h23 sites[32] [] (fun _ _ => rfl)
+  have v24 := atSite h24 sites[33] [] (fun _ _ => rfl)
+  have v25 := atSite h25 sites[34] [] (fun _ _ => rfl)
+  have v26 := atSite h26 sites[35] [] (fun _ _ => rfl)
+  have v27 := atSite h27 sites[36] [⟨.read, m.sp + 40, 8⟩] (by
+    intro s file
+    have reg : s.regs.get? .x2 = some (m.sp) := file .x2 _ rfl
+    change (s.regs.get? .x2).map _ = _
+    rw [reg]
+    rfl)
+  have v28 := atSite h28 sites[37] [] (fun _ _ => rfl)
+  exact cons_eq v0 <|
+    cons_eq v1 <|
+    cons_eq v2 <|
+    cons_eq v3 <|
+    cons_eq v4 <|
+    cons_eq v5 <|
+    cons_eq v6 <|
+    cons_eq v7 <|
+    cons_eq v8 <|
+    cons_eq v9 <|
+    cons_eq v10 <|
+    cons_eq v11 <|
+    cons_eq v12 <|
+    cons_eq v13 <|
+    cons_eq v14 <|
+    cons_eq v15 <|
+    cons_eq v16 <|
+    cons_eq v17 <|
+    cons_eq v18 <|
+    cons_eq v19 <|
+    cons_eq v20 <|
+    cons_eq v21 <|
+    cons_eq v22 <|
+    cons_eq v23 <|
+    cons_eq v24 <|
+    cons_eq v25 <|
+    cons_eq v26 <|
+    cons_eq v27 <|
+    cons_eq v28 <| rfl
+
+theorem middle_trace (e : MiddleEntry m) :
+    (suffixObs m.start).take 29 = expectedBlock (resumeKey m) (rvSuffix.take 29) :=
+  (compute e).1
 
 private theorem zero (x : Address) : toWord x 1 = flagWord (x == 0) := by
   have eq : x.ult 1 = (x == 0) := by
@@ -369,7 +511,7 @@ private theorem agreement (m : Resume) :
 
 theorem fetched_middle : MiddleExpected := by
   intro m e
-  obtain ⟨t, run, preserved, pc, out, result⟩ := compute e
+  obtain ⟨t, run, preserved, pc, out, result⟩ := (compute e).2
   refine ⟨t, run, preserved, pc, out, ?_⟩
   intro ring
   rw [result, agreement, riscv_dataflow _ _ ring]

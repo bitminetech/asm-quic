@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitRVTrace
 import Expected.QuicMayElicitRVPrefix
 import Proofs.QuicMayElicitRVFetch
 import Proofs.QuicMayElicitRVCall
@@ -11,7 +12,7 @@ open Sail.ConcurrencyInterfaceV1.PreSail
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 
 set_option maxRecDepth 100000
-set_option maxHeartbeats 8000000
+set_option maxHeartbeats 1800000
 
 variable {a : Args} {s t : RAMMachine}
 
@@ -186,7 +187,25 @@ private theorem save (e : PrefixEntry a) (i : Nat) (hi : i < 8) (src : regidx)
   · rw [read_put_other _ .PC .x11 _ (by decide), regs]; exact pk
   · exact wordMem (s := stage) (t := mem) _ _ ram
 
-private theorem saveAll (e : PrefixEntry a) : Progress a 7 (saved a) := by
+open Resources Contract
+
+theorem cons_eq {α : Type} {a b : α} {xs ys : List α} (h : a = b) (k : xs = ys) :
+    a :: xs = b :: ys := by rw [h, k]
+
+theorem sample_at {run : Nat → SailM Bool} {start s : RAMMachine} {n : Nat} {pc : Address}
+    (path : (run n).run start = .ok true s) (ip : s.regs.get? .PC = some pc) (site : Site)
+    {data : List Quic.Put24.Contract.Event} (access : operand s site.offset = some data) :
+    sample run start n site = some (
+      if pc.toNat % 4 = 0 then ⟨.fetch, pc, 4⟩ :: data
+      else if site.encoding.bytes.length = 4 then
+        ⟨.fetch, pc, 2⟩ :: ⟨.fetch, pc + 2, 2⟩ :: data
+      else ⟨.fetch, pc, 2⟩ :: data) := by
+  rw [sample, path]
+  simp only [ip, access, Option.bind_eq_bind, Option.bind_some]
+  split <;> first | rfl | split <;> rfl
+
+private theorem saveAllTrace (e : PrefixEntry a) :
+    Progress a 7 (saved a) ∧ (prefixObs a).take 8 = expectedBlock (gateKey a) (rvPrefix.take 8) := by
   have step1 := allocate e
   have step2 := save e 1 (by decide) (.Regidx 1) 6 48 a.ra (by decide) (by decide +kernel)
     (List.getElem_mem (l := sites) (n := 1) (by decide)) (by
@@ -223,14 +242,65 @@ private theorem saveAll (e : PrefixEntry a) : Progress a 7 (saved a) := by
       have pk := (h.1 .x14 (by decide) (by decide) (by decide) (by decide)).trans e.out
       simpa [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg] using run_read s .x14 a.out pk)
     step6
-  simp only [saved, List.foldl]
-  exact step7
+  constructor
+  · simp only [saved, List.foldl]
+    exact step7
+  have h0 : (prefixSteps 0).run a.initial = .ok true a.initial := rfl
+  have v0 := sample_at (run := prefixSteps) (n := 0) h0 e.pc sites[0]
+    (data := []) rfl
+  obtain ⟨s1, h1, _, pc1, sp1, _, _⟩ := step1
+  have v1 := sample_at (run := prefixSteps) (n := 1) h1 pc1 sites[1]
+    (data := [⟨.write, stack a + 48, 8⟩]) (by
+      change (s1.regs.get? .x2).map _ = _
+      rw [sp1]
+      rfl)
+  obtain ⟨s2, h2, _, pc2, sp2, _, _⟩ := step2
+  have v2 := sample_at (run := prefixSteps) (n := 2) h2 pc2 sites[2]
+    (data := [⟨.write, stack a + 0, 8⟩]) (by
+      change (s2.regs.get? .x2).map _ = _
+      rw [sp2]
+      rfl)
+  obtain ⟨s3, h3, _, pc3, sp3, _, _⟩ := step3
+  have v3 := sample_at (run := prefixSteps) (n := 3) h3 pc3 sites[3]
+    (data := [⟨.write, stack a + 8, 8⟩]) (by
+      change (s3.regs.get? .x2).map _ = _
+      rw [sp3]
+      rfl)
+  obtain ⟨s4, h4, _, pc4, sp4, _, _⟩ := step4
+  have v4 := sample_at (run := prefixSteps) (n := 4) h4 pc4 sites[4]
+    (data := [⟨.write, stack a + 16, 8⟩]) (by
+      change (s4.regs.get? .x2).map _ = _
+      rw [sp4]
+      rfl)
+  obtain ⟨s5, h5, _, pc5, sp5, _, _⟩ := step5
+  have v5 := sample_at (run := prefixSteps) (n := 5) h5 pc5 sites[5]
+    (data := [⟨.write, stack a + 24, 8⟩]) (by
+      change (s5.regs.get? .x2).map _ = _
+      rw [sp5]
+      rfl)
+  obtain ⟨s6, h6, _, pc6, sp6, _, _⟩ := step6
+  have v6 := sample_at (run := prefixSteps) (n := 6) h6 pc6 sites[6]
+    (data := [⟨.write, stack a + 32, 8⟩]) (by
+      change (s6.regs.get? .x2).map _ = _
+      rw [sp6]
+      rfl)
+  obtain ⟨s7, h7, _, pc7, sp7, _, _⟩ := step7
+  have v7 := sample_at (run := prefixSteps) (n := 7) h7 pc7 sites[7]
+    (data := []) rfl
+  exact cons_eq v0 <|
+    cons_eq v1 <|
+    cons_eq v2 <|
+    cons_eq v3 <|
+    cons_eq v4 <|
+    cons_eq v5 <|
+    cons_eq v6 <|
+    cons_eq v7 <| rfl
 
 private theorem ready (e : PrefixEntry a) :
     ∃ c : RAMMachine, (prefixSteps 8).run a.initial = .ok true c ∧ Frame a c ∧
       c.regs.get? .PC = some RVCall.pc ∧ c.regs.get? .x2 = some (stack a) ∧
       c.regs.get? .x11 = some (stack a + 40) ∧ c.mem = (saved a).mem := by
-  obtain ⟨s, run, frame, pc, sp, _, mem⟩ := saveAll e
+  obtain ⟨s, run, frame, pc, sp, _, mem⟩ := (saveAllTrace e).1
   let p := atIndex 8
   let stage := put s .nextPC p
   let t := put stage .x11 (stack a + 40)
@@ -273,5 +343,13 @@ theorem fetched_prefix : PrefixExpected := by
   all_goals
     unfold RVCall.afterCall
     simp (disch := decide) only [read_put_other] <;> assumption
+
+theorem prefix_trace (a : Args) (e : PrefixEntry a) :
+    prefixObs a = expectedBlock (gateKey a) rvPrefix := by
+  obtain ⟨c, run, _, pc, _⟩ := ready e
+  have v := sample_at (run := prefixSteps) (n := 8) run pc sites[8] (data := []) rfl
+  change (prefixObs a).take 8 ++ [sample prefixSteps a.initial 8 sites[8]] = _
+  rw [(saveAllTrace e).2]
+  exact congrArg (fun x => expectedBlock (gateKey a) (rvPrefix.take 8) ++ [x]) v
 
 end Quic.MayElicit.RVImage

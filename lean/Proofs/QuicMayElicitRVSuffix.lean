@@ -103,7 +103,11 @@ private theorem store (e : SuffixEntry m phys) (cut : RingCutpoint (resumeInput 
   · rw [read_put_other _ .PC .x2 _ (by decide), regs]
     exact (read_put_other _ .nextPC .x2 _ (by decide)).trans sp
 
+open Resources Contract
+
 private theorem restore (e : SuffixEntry m phys) (cut : RingCutpoint (resumeInput m) (spill m 40)) :
+    sample suffixSteps m.start 31 sites[40] =
+      some [⟨.fetch, atOffset 130, 2⟩, ⟨.read, m.sp + 48, 8⟩] ∧
     ∃ t, (suffixSteps 32).run m.start = .ok true t ∧ ExitFrame m phys t ∧
       t.regs.get? .PC = some (atOffset 132) ∧ t.regs.get? .x2 = some m.sp ∧
       t.regs.get? .x1 = some (spill m 48) ∧ t.regs.get? .x10 = some 0 ∧
@@ -152,13 +156,25 @@ private theorem restore (e : SuffixEntry m phys) (cut : RingCutpoint (resumeInpu
   have ip : u.regs.get? .PC = some (atOffset 130) := read_put _ _ _
   have done := short e hu cleared ip (by decide) (.compressed 0x70c2) (.C_LDSP (6, .Regidx 1))
     (List.getElem_mem (l := sites) (n := 40) (by decide)) _ eff next
+  constructor
+  · have reg : u.regs.get? .x2 = some m.sp := by
+      simp (disch := decide) only [u, zeroed, stage, read_put_other, sp]
+    exact sample_at (run := suffixSteps) (n := 31) cleared ip sites[40]
+      (data := [⟨.read, m.sp + 48, 8⟩]) (by
+        change (u.regs.get? .x2).map _ = _
+        rw [reg]
+        rfl)
   refine ⟨_, done, regFrame (regFrame frame _ _ (by decide)) _ _ (by decide),
     read_put _ _ _, ?_, ?_, ?_, mem⟩
   all_goals simp (disch := decide) only [loaded, staged, u, zeroed, stage, read_put_other, read_put, sp]
 
-theorem fetched_suffix : SuffixExpected := by
-  intro m phys e cut
-  obtain ⟨s, run, h, pc, sp, lr, status, mem⟩ := restore e cut
+private theorem final_steps (e : SuffixEntry m phys) (cut : RingCutpoint (resumeInput m) (spill m 40)) :
+    suffixObs m.start = expectedBlock (resumeKey m) rvSuffix ∧
+    ∃ t, (suffixSteps 34).run m.start = .ok true t ∧ ExitFrame m phys t ∧
+      t.regs.get? .PC = some (spill m 48) ∧ t.regs.get? .x1 = some (spill m 48) ∧
+      t.regs.get? .x2 = some (m.sp + 64) ∧ t.regs.get? .x10 = some 0 ∧
+      t.mem = (patchWord m.start phys (decisionWord (resumeInput m)).toBitVec).mem := by
+  obtain ⟨v31, s, run, h, pc, sp, lr, status, mem⟩ := restore e cut
   let stage := put s .nextPC (atOffset 134)
   let popped := put stage .x2 (m.sp + 64)
   let u := put popped .PC (atOffset 134)
@@ -186,8 +202,29 @@ theorem fetched_suffix : SuffixExpected := by
   have ip : u.regs.get? .PC = some (atOffset 134) := read_put _ _ _
   have done := short e hu released ip (by decide) (.compressed 0x8082) (.C_JR (.Regidx 1))
     (List.getElem_mem (l := sites) (n := 42) (by decide)) _ eff (read_put _ _ _)
+  constructor
+  · obtain ⟨w, mid, _, pm, out, _⟩ := fetched_middle m e.toMiddleEntry
+    have v29 := sample_at (run := suffixSteps) (n := 29) mid pm sites[38]
+      (data := [⟨.write, spill m 32 + 0, 8⟩]) (by
+        change (w.regs.get? .x14).map _ = _
+        rw [out]
+        rfl)
+    obtain ⟨z, st, _, pz, _⟩ := store e cut
+    have v30 := sample_at (run := suffixSteps) (n := 30) st pz sites[39] (data := []) rfl
+    have v32 := sample_at (run := suffixSteps) (n := 32) run pc sites[41] (data := []) rfl
+    have v33 := sample_at (run := suffixSteps) (n := 33) released ip sites[42] (data := []) rfl
+    have tail : (suffixObs m.start).drop 29 = expectedBlock (resumeKey m) (rvSuffix.drop 29) :=
+      cons_eq v29 <| cons_eq v30 <| cons_eq v31 <| cons_eq v32 <| cons_eq v33 rfl
+    rw [← List.take_append_drop 29 (suffixObs m.start), middle_trace e.toMiddleEntry, tail,
+      expectedBlock, expectedBlock, ← List.map_append, List.take_append_drop]
+    rfl
   refine ⟨_, done, regFrame (regFrame frame _ _ (by decide)) _ _ (by decide),
     read_put _ _ _, ?_, ?_, ?_, mem⟩
   all_goals simp (disch := decide) only [staged, u, popped, stage, read_put_other, read_put, lr, status]
+
+theorem fetched_suffix : SuffixExpected := fun _ _ e cut => (final_steps e cut).2
+
+theorem suffix_trace (e : SuffixEntry m phys) (cut : RingCutpoint (resumeInput m) (spill m 40)) :
+    suffixObs m.start = expectedBlock (resumeKey m) rvSuffix := (final_steps e cut).1
 
 end Quic.MayElicit.RVImage

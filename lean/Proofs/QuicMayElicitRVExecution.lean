@@ -1,3 +1,4 @@
+import Expected.QuicMayElicitRVBaseline
 import Expected.QuicMayElicitRVExecution
 import Proofs.QuicMayElicitRVRing
 import Proofs.QuicMayElicitRVSuffix
@@ -124,5 +125,39 @@ theorem fetched_execution : ExecutionExpected := by
     rcases bad with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
   · rw [wrote, eq]
     exact wordMem (s := r) (t := afterRing a) _ _ mem
+
+open Resources Contract
+
+theorem trace_execution (e : ExecutionEntry load a) :
+    ∃ c u r, (prefixSteps 8).run a.initial = .ok true c ∧
+      (retireFetched RVCall.dispatch).run c = .ok true u ∧
+      (Quic.RingFree.RISCV64.retireSteps 7).run u = .ok true r ∧
+      prefixObs a ++ observedRing (ringArgs a u) ++ suffixObs r = planned .linuxRV (gateKey a) := by
+  obtain ⟨g⟩ := e.ram
+  obtain ⟨c, u, ctx, r, start, branch, loaded, inputs, run, pc, sp, _, frame, mem, _⟩ :=
+    fetched_ring load a e.toRingGrants g
+  have stable : StackOnly a r := by
+    intro i outside
+    rw [mem]
+    exact confined a i outside
+  obtain ⟨v⟩ := e.platform r frame stable
+  obtain ⟨entry, cut, _, _⟩ := resume e v frame mem pc sp
+  have head := prefix_trace a e.toPrefixEntry
+  have tail := suffix_trace entry cut
+  obtain ⟨conn, packet, space, needs, out, _, link⟩ := stored e v mem
+  have same : resumeKey ⟨r, v.mapping, stack a⟩ = gateKey a := by
+    rw [resumeKey, conn, packet, space, needs, out, link]
+    rfl
+  rw [same] at tail
+  have ring : observedRing (ringArgs a u) =
+      (ringRows .linuxRV).map (fun row =>
+        some ((row.spans .linuxRV .ring).map (Span.event (gateKey a)))) := by
+    obtain ⟨pcs, addresses⟩ := Quic.RingFree.RISCV64.observations ctx
+    rw [← inputs, observedRing, pcs, addresses, inputs]
+    rfl
+  refine ⟨c, u, r, start, branch, run, ?_⟩
+  change suffixObs r = _ at tail
+  rw [head, ring, tail]
+  rfl
 
 end Quic.MayElicit.RVImage
