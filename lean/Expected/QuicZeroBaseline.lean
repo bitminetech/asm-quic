@@ -6,19 +6,10 @@ namespace Quic.Zero.Registered
 open Quic.Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction Timing)
 
-def linkedEntry : Profile → Address
-  | .linuxX86 => 0x237870
-  | .windowsX86 => 0x1400132b0
-  | .macosX86 => 0x100008fc0
-  | .linuxArm => 0x2478b0
-  | .windowsArm => 0x140011540
-  | .macosArm => 0x100008650
-  | .linuxRV => 0x4da80
-
 def callCount : Profile → Nat
-  | .linuxX86 | .windowsX86 | .macosX86 => 12
-  | .linuxArm | .windowsArm | .macosArm => 12
-  | .linuxRV => 12
+  | .linuxX86 | .windowsX86 | .macosX86 => 8
+  | .linuxArm | .windowsArm | .macosArm => 8
+  | .linuxRV => 8
 
 def imageSize : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 11

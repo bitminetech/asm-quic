@@ -26,9 +26,57 @@ import check_vput2_baseline as vput2
 import check_ring_free_baseline as ring_free
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
+from ci_registered import REGISTERED, check_sites, copy, extract_sites, model_info, nonce, statements, zero
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "Copy": copy.IMAGE_DIGEST,
+    "Zero": zero.IMAGE_DIGEST,
+    "RecordAt": {
+        "arm64": "d204aa340d3aac47b64045b04ecfb2e57370c5bd4d565825eb5ae19119965882",
+        "x86_64": "9367e228b26230e0ec4c99f134ac31630815bcdde2be2d6eeb347cb8e049890a",
+        "riscv64": "7d0d629c8d34f50ab613593af130a192878f56b8a5d800c96ac6e25f87265019"
+    },
+    "Nonce": {
+        "arm64": "5dde7f8b4361e24db004ceacbec1def5e383f2779fabaef560c3c388ba5b3bd2",
+        "x86_64": "7793b5ea7dfb2e462a9c814f0b246087aabf4c15e63ccb60683e0e790ade5d02",
+        "riscv64": "2f311697905b039888fa8f737b504adba13fc2d7b507177e4e11649269f01beb"
+    },
+    "PNDecode": {
+        "arm64": "6356f18ad1fe182bb7cb4817ee70ddda9a3b876ea8f62e71c4aec6b4026cdbf9",
+        "x86_64": "a07968ddd9852e47e88a93a024522c7c9f42a43aa915786cb6ff492e840d97bf",
+        "riscv64": "95357a1ebba1c73353e1d08cbf58e28fd1d8c6622d9c069b6b14a944811a8e10"
+    },
+    "MaskHeader": {
+        "arm64": "094d7a7afe6c6bd3e7d11e24ae35e36d8662a110968fd0e6797c932c7a4f1b67",
+        "x86_64": "1346eae901dfb5d5d86da7760f313ff30f9c9fa8c6eb68e428297d6244650f05",
+        "riscv64": "b737a644aa0d07900dd7e493dfb8b7cb6e0a31b99a99b0c17fb7334aa1e21b0c"
+    },
+    "Vget": {
+        "arm64": "74bf87cd4180ba65869f42538451661eea83a93fa5e02ad3b3220d9ab439fce8",
+        "x86_64": "73c5113b5e13d5832e91bcd25c5b7c4aa352d0e231b42d17e539c7d8fc5faebb",
+        "riscv64": "23e639e512b337141731c7eefcee836e4241b7add679a4339d82a7feedee647d"
+    },
+    "Vput": {
+        "arm64": "d18f8a422fa54dfc178d03bef5b5dfbb707b5f4379a4b1f4c5a816557469bcc5",
+        "x86_64": "12fd56695e7fe540305d93975e62b655c491972825016adf2815d917ebfbb09b",
+        "riscv64": "f19bef28c74c0dcd61f42395535a4c834830a287b863aff5edf8af7f18e38e35"
+    },
+    "PTOPeriodUncapped": {
+        "arm64": "3951c80aa6510cd7e01f2c360d3d01fc6956726d7ebe4a3858365dc09ff48a98",
+        "x86_64": "c25c10c967346ce1dd472dde4449b08cca2821d90b8483b90ee2cc93bd149384",
+        "riscv64": "4630f698043106b36f27959225d8be81c816f7c799b79e694285d494e53ecd39"
+    },
+    "CCLost": {
+        "arm64": "cec947a3d7060a975a0844278149f4cbb489cb9e0e43fb9659ba9407c43a532a",
+        "x86_64": "3e8681add333ee83a488cbb38107539b8e218da2f7b084a8f14223459b27d263",
+        "riscv64": "e357ee61b7321f302e2a996f19b269e142627d4d21eee1730180a152bd323d1a"
+    },
+    "RTTSample": {
+        "arm64": "6ca1204cf5f3ae6098fd9268af53547bd724112b0fee21e3e4d1b041385cd388",
+        "x86_64": "af68ae75a92d40bb363207101a48d5c05b115d30e3178c527592541120ced44b",
+        "riscv64": "729dc77f1c292242559e8dd49e86873bd00f751c6a1b41fb48829c3eacd6ec12"
+    },
     "Elicit": {
         "arm64": "7b58eac0955cf60c7ba6e85f06c673866fbc1bfb36a5a69984895b898e604f2f",
         "riscv64": "7bd2b56ac60b2e17ec4f8736d88202455df0a844ef1d6cbd95b6f863a626f9b9",
@@ -88,6 +136,7 @@ IMAGES = {
 
 # Driver, requirements document, and separately executable reference vectors.
 LEAVES = {
+    **REGISTERED,
     "Elicit": (elicit, "packets", True),
     "StreamResetAcked": (reset_acked, "streams", True),
     "Put16": (put16, "node", True),
@@ -103,6 +152,10 @@ LEAVES = {
 
 
 def symbol(name):
+    special = {"PTOPeriodUncapped": "quic_pto_period",
+               "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
+    if name in special:
+        return special[name]
     return "quic_" + re.sub(r"(?<!^)[A-Z]", r"_\g<0>", name).lower()
 
 
@@ -116,10 +169,11 @@ def requirements(root, function, section):
     text = (root / f"docs/reference/{section}.md").read_text()
     label = "## Function " + chr(96) + function + chr(96) + "\n"
     require(text.count(label) == 1, f"missing/duplicate requirements for {function}")
-    return text.split(label)[1].split("\n## ")[0]
+    entry = text.split(label)[1].split("\n## ")[0]
+    return entry.split("\n### Results\n")[0].rstrip()
 
 
-def bind(args, manifest, name, driver, prefix, model):
+def bind(args, manifest, name, driver, prefix, model, placements=None):
     # All readers check loaded bytes, mappings, relocations and incoming branches.
     function = symbol(name)
     sha = digest(model)
@@ -130,7 +184,12 @@ def bind(args, manifest, name, driver, prefix, model):
         require(path.stat().st_size == artifact["size"] and digest(path) == artifact["sha256"],
                 f"changed artifact {target}")
         inputs = args.objdump, path, target, model.read_bytes(), sha
-        if driver in (elicit, reset_acked):
+        if placements is not None:
+            placement = placements[target]
+        elif driver is nonce:
+            sites = ast.literal_eval((model.parent / f"{name}-{target}.txt").read_text())
+            placement = driver.check(*inputs, sites)
+        elif driver in (elicit, reset_acked):
             incoming = ast.literal_eval((model.parent / f"{name}-{target}.txt").read_text())
             placement = driver.check(*inputs, incoming)
         elif driver is get24:
@@ -139,13 +198,13 @@ def bind(args, manifest, name, driver, prefix, model):
             placement = put24.check(*inputs, callers=PUT24_CALLERS)
         else:
             placement = driver.check(*inputs)
+        expected, theorem = statements(name, prefix, system)
         records.append(dict(function=function, proof="equal", isa=isa, os=system,
                             boundary=placement["format"] + "/core", source_commit=args.source,
                             artifact_sha256=artifact["sha256"], linked_entry=placement["entry"],
                             call_count=len(placement["calls"]), image_sha256=sha, placement=placement,
-                            expected=f"{prefix}.{system.capitalize()}Expected",
-                            theorem=f"{prefix}.{system}_equal"))
-    if args.isa == "x86_64":
+                            expected=expected, theorem=theorem))
+    if args.isa == "x86_64" and placements is None:
         artifact = manifest["artifacts"]["linux-x86_64"]
         stem = function.removeprefix("quic_")
         if driver is reset_acked:
@@ -167,16 +226,17 @@ def bind(args, manifest, name, driver, prefix, model):
 def validate(job, args, manifest, name):
     driver, section, vectors = LEAVES[name]
     isa = args.isa
-    suffix, namespace, image_name, _ = driver.MODELS[isa]
+    suffix, namespace, image_name = model_info(driver, isa)
     prefix = f"Quic.{name}.{namespace}"
     module = f"Quic{name}{suffix}Baseline"
     expected, proof = "Expected." + module, "Proofs." + module
     function = symbol(name)
     require(requirements(REVIEW, function, section) == requirements(args.current, function, section),
             f"changed requirements for {function}")
-    inputs = [f"docs/formal/{function.replace('_', '-')}.md", "include/quic.inc",
-              "lean/Imports/ethlib.lock.json"]
-    if driver in (ring_free, elicit, reset_acked):
+    doc = {"CCLost": "models/quic-cc-lost"}.get(
+        name, "formal/" + function.replace("_", "-"))
+    inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
+    if driver in (ring_free, elicit, reset_acked) or name in REGISTERED:
         inputs.append("include/state.inc")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
@@ -185,19 +245,30 @@ def validate(job, args, manifest, name):
     job.build(expected, expected=True)
     if vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
-    model = job.out / f"{name}.bin"
-    extract = job.out / "Extract.lean"
-    extract.write_text(f'import {expected}\n#eval IO.FS.writeBinFile "{model.name}" '
-                       f'⟨{prefix}.{image_name}.toArray⟩\n')
-    if driver in (elicit, reset_acked):
-        with extract.open("a") as f:
-            for target in manifest["artifacts"]:
-                profile = driver.PROFILE[target]
-                f.write(f'#eval IO.FS.writeFile "{name}-{target}.txt" (reprStr '
-                        f'(Quic.{name}.Registered.incoming .{profile}))\n')
-    job.run("lean", extract)
+    placements = None
+    if name in REGISTERED and driver is not nonce:
+        extracted = extract_sites(job, driver, expected, prefix, image_name, isa)
+        model = extracted[0]
+        placements = check_sites(args, manifest, driver, prefix, extracted)
+    else:
+        model = job.out / f"{name}.bin"
+        extract = job.out / "Extract.lean"
+        extract.write_text(f'import {expected}\n#eval IO.FS.writeBinFile "{model.name}" '
+                           f'⟨{prefix}.{image_name}.toArray⟩\n')
+        if driver in (elicit, reset_acked):
+            with extract.open("a") as f:
+                for target in manifest["artifacts"]:
+                    profile = driver.PROFILE[target]
+                    f.write(f'#eval IO.FS.writeFile "{name}-{target}.txt" (reprStr '
+                            f'(Quic.{name}.Registered.incoming .{profile}))\n')
+        if driver is nonce:
+            with extract.open("a") as f:
+                for target in manifest["artifacts"]:
+                    f.write(f'#eval IO.FS.writeFile "{name}-{target}.txt" (reprStr '
+                            f'(Quic.Nonce.Registered.fetchSites .{driver.MODELS[isa][3]}))\n')
+        job.run("lean", extract)
     require(digest(model) == IMAGES[name][isa], "reviewed model image mismatch")
-    records = bind(args, manifest, name, driver, prefix, model)
+    records = bind(args, manifest, name, driver, prefix, model, placements)
     require(len(records) == (1 if isa == "riscv64" else 3), "incomplete target set")
     job.build(proof)
     for record in records:

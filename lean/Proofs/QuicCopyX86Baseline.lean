@@ -49,7 +49,7 @@ private theorem provenRun (os : OS) (load : Load os.profile) (s : Sigma (Loaded 
       out.regs.rax = 0 ∧ Copied s.2.cpu.mem.read out.mem.read (key s.2).dst (key s.2).src (key s.2).count ∧
       (registered os).abi load s out ∧ (registered os).frame load s out := by
   rcases s with ⟨stored, input⟩
-  obtain ⟨same, _, _, ret⟩ := ready
+  obtain ⟨same, _, ret⟩ := ready
   change stored = load at same
   subst stored
   let s : Sigma (Loaded os) := ⟨load, input⟩
@@ -81,12 +81,12 @@ private theorem baseline (os : OS) : Quic.Baseline.Equal (requirements (register
     · intro l s _
       exact Nat.le_of_eq (traceLength (key s.2))
   · intro l s ready e member
-    obtain ⟨same, _, geom, _⟩ := ready
+    obtain ⟨same, geom, _⟩ := ready
     cases same
     obtain ⟨pc, read, write, _⟩ := traceFacts os (key s.2) geom e member
     exact ⟨pc, read, write⟩
   · intro l s ready
-    obtain ⟨same, _, geom, _⟩ := ready
+    obtain ⟨same, geom, _⟩ := ready
     cases same
     exact ordinaryActions _ _ fun e member => (traceFacts os (key s.2) geom e member).2.2.2
 

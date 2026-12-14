@@ -1,5 +1,7 @@
 # QUIC header masking verification
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds.
+
 `quic_mask_header` takes three aligned eight-byte buffers. The writable state
 contains the first byte of the packet, four candidate packet-number bytes and
 three bytes of padding. The width input is a little-endian integer from 1 to 4.

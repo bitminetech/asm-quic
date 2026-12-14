@@ -1,5 +1,7 @@
 # quic_pto_period verification
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds.
+
 [The function contract](../reference/connections.md#function-quic_pto_period)
 uses integer microseconds and the full consecutive PTO count from
 [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1).

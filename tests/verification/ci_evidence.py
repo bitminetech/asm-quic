@@ -4,6 +4,7 @@ import json
 import re
 
 from ci_modules import BINARIES, MODELS, digest, require
+from ci_registered import model_info, statements
 from ci_replay import IMAGES, LEAVES, symbol
 
 PROFILES = {
@@ -31,8 +32,8 @@ def checked(directory, build, source, review, run, attempt):
                 f"incomplete or duplicate proof records in {path}")
         for name in IMAGES:
             function = symbol(name)
-            suffix, namespace, _, _ = LEAVES[name][0].MODELS[isa]
-            prefix = f"Quic.{name}.{namespace}."
+            suffix, namespace, _ = model_info(LEAVES[name][0], isa)
+            prefix = f"Quic.{name}.{namespace}"
             for module in ("Expected", "Proofs"):
                 proof_module = f"{module}.Quic{name}{suffix}Baseline"
                 require(proof_module in report["modules"], f"missing {proof_module}")
@@ -44,9 +45,10 @@ def checked(directory, build, source, review, run, attempt):
                 r = entries[key]
                 runner = Path(build) / f"{system}-{isa}" / ("runner.exe" if system == "windows" else "runner")
                 require(runner.is_file() and not runner.is_symlink(), f"missing {runner}")
+                expected, theorem = statements(name, prefix, system)
                 required = dict(proof="equal", isa=isa, source_commit=source,
-                                boundary=BOUNDARIES[system], theorem=prefix + system + "_equal",
-                                expected=prefix + system.capitalize() + "Expected",
+                                boundary=BOUNDARIES[system], theorem=theorem,
+                                expected=expected,
                                 image_sha256=IMAGES[name][isa], artifact_sha256=digest(runner))
                 for field, value in required.items():
                     require(r[field] == value, f"invalid {field} for {key} on {isa}")

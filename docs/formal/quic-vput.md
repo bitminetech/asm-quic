@@ -1,5 +1,7 @@
 # quic_vput development baseline
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds.
+
 The L0 boundary begins at the linked core entry and ends at the original
 caller continuation. The [function contract](../reference/packets.md#function-quic_vput)
 registers the `equal` claim against the [section 8 baseline](https://github.com/bitminetech/asm-standard/blob/0db3e07f58a9ba89c5b6a46925b179de265ee7e8/ARCHITECTURE.md#8-proofs).

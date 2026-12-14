@@ -1,5 +1,7 @@
 # `quic_nonce` development baseline
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds.
+
 The [packet protection contract](../reference/packet-protection.md#function-quic_nonce)
 registers proof ID `equal` for the L0 core leaf from entry through return to
 the caller's continuation. The [requirements](../../lean/Expected/QuicNonceContract.lean)

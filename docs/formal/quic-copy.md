@@ -1,5 +1,7 @@
 # Copy development evidence
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds. The current registration requires 102 direct calls on x86-64, 98 on ARM64 and 108 on RV64GC.
+
 [`quic_copy`](../reference/node.md#function-quic_copy) consumes three
 eight-byte-aligned pointers. The count word is public and little-endian.
 The function returns status zero and writes exactly the requested entry

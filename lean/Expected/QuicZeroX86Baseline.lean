@@ -22,7 +22,7 @@ def key {os : OS} {load : Load os.profile} (s : Loaded os load) : Public :=
 
 def permittedEntry (os : OS) (load : Load os.profile) (s : Sigma (Loaded os)) : Prop :=
   ∃ same : s.1 = load, let image := same ▸ s.2
-    load.linkedEntry = linkedEntry os.profile ∧ EntryGeometry os.profile (key image) ∧
+    EntryGeometry os.profile (key image) ∧
       image.cpu.mem.readSize .q image.cpu.regs.rsp = continuation load
 
 def registeredAccess (e : Event) : Registered.Access :=

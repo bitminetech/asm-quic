@@ -66,8 +66,7 @@ def extract_registration(lean, temp, expected_module, prefix, image_name, model,
         if target.endswith(f"-{model}"):
             roster += (
                 f'#eval IO.FS.writeFile "{target}.txt" (reprStr '
-                f'((Quic.PTOPeriodUncapped.Registered.entry .{profile}).toNat, '
-                f'(Quic.PTOPeriodUncapped.Registered.incoming .{profile}).map (fun s => '
+                f'((Quic.PTOPeriodUncapped.Registered.incoming .{profile}).map (fun s => '
                 f'(s.offset, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), '
                 f'({sites}), (Quic.PTOPeriodUncapped.Registered.fetchTail .{profile}).map UInt8.toNat))\n'
             )
@@ -93,10 +92,11 @@ def bind(args, seal, runners, model, prefix, image, registrations):
         path = args.artifact_root / artifact["path"]
         require(path.stat().st_size == artifact["size"] and digest_file(path) == artifact["sha256"],
                 f"runner digest differs for {target}")
-        linked_entry, incoming, sites, padding = registrations[target]
+        incoming, sites, padding = registrations[target]
         placement = check(args.objdump, path, target, image.read_bytes(), digest, padding)
-        require(int(placement["entry"], 16) == linked_entry and placement["retire_sites"] == sites,
-                f"linked entry or covered instruction sites differ from the Lean registration for {target}")
+        linked_entry = int(placement["entry"], 16)
+        require(placement["retire_sites"] == sites,
+                f"covered instruction sites differ from the Lean registration for {target}")
         linked_calls = [(int(call["site"], 16) - linked_entry, list(bytes.fromhex(call["bytes"])),
                          list(bytes.fromhex(call["continuation_bytes"]))) for call in placement["calls"]]
         require(linked_calls == incoming, f"direct calls or continuation bytes differ from the Lean registration for {target}")

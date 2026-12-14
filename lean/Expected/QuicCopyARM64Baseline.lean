@@ -17,7 +17,6 @@ def key {os : OS} (load : Load os.profile) (s : State) : Public :=
     (s.mem.read64 (getCount s)).toNat⟩
 
 structure Loaded (os : OS) (load : Load os.profile) (s : State) : Prop where
-  identity : load.linkedEntry = linkedEntry os.profile
   geometry : EntryGeometry os.profile (key (os := os) load s)
   pc : s.pc = load.actualEntry
   live : s.status = .Running

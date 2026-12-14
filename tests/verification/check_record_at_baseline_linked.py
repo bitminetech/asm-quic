@@ -17,8 +17,8 @@ from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 SYMBOL = "quic_record_at"
 SIZES = {"x86_64": 41, "arm64": 48, "riscv64": 42}
 CALLERS = [
-    "quic_record_sent", "quic_ring_tidy", "quic_drop_space_records",
-    "quic_on_ack", "quic_detect_loss", "quic_crypto_unacked",
+    "quic_record_sent", "quic_drop_space_records",
+    "quic_on_ack", "quic_on_ack", "quic_detect_loss",
 ]
 CALL_LENGTH = {"x86_64": 5, "arm64": 4, "riscv64": 4}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
@@ -61,10 +61,9 @@ def disassemble(objdump, artifact, isa, image, retire_sites):
     return entry, edges, instructions
 
 
-def check(objdump, artifact, target, image, digest, linked_entry, incoming, retire_sites, fetch_sites):
+def check(objdump, artifact, target, image, digest, incoming, retire_sites, fetch_sites):
     os_name, isa = target.split("-")
     entry, edges, instructions = disassemble(objdump, artifact, isa, image, retire_sites)
-    require(entry == linked_entry, "linked entry differs from the Lean registration")
     size = SIZES[isa]
     data = artifact.read_bytes()
     if os_name == "macos":

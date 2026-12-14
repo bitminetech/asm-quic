@@ -58,10 +58,9 @@ def disassemble(objdump, artifact, isa, image, retire_sites):
     return entry, edges, instructions, retired
 
 
-def check(objdump, artifact, target, image, digest, linked_entry, incoming, retire_sites, fetch_sites, padding):
+def check(objdump, artifact, target, image, digest, incoming, retire_sites, fetch_sites, padding):
     os_name, isa = target.split("-")
     entry, edges, instructions, retired = disassemble(objdump, artifact, isa, image, retire_sites)
-    require(entry == linked_entry, "linked entry differs from the Lean registration")
     size = SIZES[isa]
     data = artifact.read_bytes()
     if os_name == "macos":

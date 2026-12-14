@@ -19,8 +19,21 @@ Each leaf below has three x86-64 and three ARM64 profiles for Linux, Windows and
 | [`quic_vlen`](../reference/node.md#function-quic_vlen) | [Registration](quic-vlen.md) | [Checker](../../tests/verification/check_vlen_baseline_linked.py) |
 | [`quic_vput2`](../reference/node.md#function-quic_vput2) | [Registration](quic-vput2.md) | [Checker](../../tests/verification/check_vput2_linked.py) |
 | [`quic_ring_free`](../reference/recovery.md#function-quic_ring_free) | [Registration](quic-ring-free.md) | [Checker](../../tests/verification/check_ring_free_baseline_linked.py) |
+| [`quic_record_at`](../reference/recovery.md#function-quic_record_at) | [Registration](quic-record-at.md) | [Checker](../../tests/verification/check_record_at_baseline_linked.py) |
+| [`quic_nonce`](../reference/packet-protection.md#function-quic_nonce) | [Registration](quic-nonce.md) | [Checker](../../tests/verification/check_nonce_baseline_linked.py) |
+| [`quic_pn_decode`](../reference/packet-protection.md#function-quic_pn_decode) | [Registration](quic-pn-decode.md) | [Checker](../../tests/verification/check_pn_decode_baseline_linked.py) |
+| [`quic_mask_header`](../reference/packet-protection.md#function-quic_mask_header) | [Registration](quic-mask-header.md) | [Checker](../../tests/verification/check_mask_header_baseline_linked.py) |
+| [`quic_vget`](../reference/node.md#function-quic_vget) | [Registration](quic-vget.md) | [Checker](../../tests/verification/check_vget_baseline_linked.py) |
+| [`quic_vput`](../reference/packets.md#function-quic_vput) | [Registration](quic-vput.md) | [Checker](../../tests/verification/check_vput_baseline_linked.py) |
+| [`quic_pto_period`](../reference/connections.md#function-quic_pto_period) | [Registration](quic-pto-period.md) | [Checker](../../tests/verification/check_pto_period_baseline_linked.py) |
+| [`quic_cc_lost`](../reference/recovery.md#function-quic_cc_lost) | [Registration](../models/quic-cc-lost.md) | [Checker](../../tests/verification/check_cc_lost_baseline_linked.py) |
+| [`quic_rtt_sample`](../reference/recovery.md#function-quic_rtt_sample) | [Registration](quic-rtt-sample.md) | [Checker](../../tests/verification/check_rtt_sample_baseline_linked.py) |
+| [`quic_copy`](../reference/node.md#function-quic_copy) | [Registration](quic-copy.md) | [Checker](../../tests/verification/check_copy_linked.py) |
+| [`quic_zero`](../reference/node.md#function-quic_zero) | [Registration](quic-zero.md) | [Checker](../../tests/verification/check_zero_linked.py) |
 
 The [RV64 model audit](../models/isa.md#rv64-source-audit-on-14-december-2026) explains the Linux platform interpretation and the rejection of historical cached results. Each checked target must use the same reviewed baseline and applicable layout, requirements, reference, model, proof and build as its registration.
+
+The [site checks](../../tests/verification/ci_registered.py) use the linked entry in the artifact as the file address parameter. A common slide preserves the displacement to the entry. For helpers with a fixed caller list, the checker compares the full list of offsets, call encodings and continuation bytes exported by Lean. The copy and zero checks compare call counts and caller multisets with the reviewed assembly and validate branch targets, instruction starts and final RV64 fetch padding. The nonce check expands the RV64 loop into its complete fetch schedule.
 
 ## Trust boundary
 

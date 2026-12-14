@@ -1,5 +1,7 @@
 # `quic_cc_lost` development evidence
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds.
+
 The [Lean reference](../../lean/Reference/QuicCCLost.lean) implements the
 [recovery transition](../reference/recovery.md#function-quic_cc_lost).
 The unsigned recovery-epoch comparison determines whether the state changes.

@@ -1,5 +1,7 @@
 # quic_rtt_sample verification
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds.
+
 The private helper accepts an aligned connection record and pointers to three
 eight-byte inputs. It stores the raw sample, initializes the estimator when the
 sentinel is present, and otherwise updates the minimum before applying the

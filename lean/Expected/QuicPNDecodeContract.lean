@@ -28,15 +28,6 @@ structure Public where
   stack : Address
   continuation : Address
 
-def linkedEntry : Profile → Address
-  | .linuxX86 => 0x238510
-  | .windowsX86 => 0x140013e50
-  | .macosX86 => 0x100009b60
-  | .linuxArm => 0x2486c0
-  | .windowsArm => 0x140012290
-  | .macosArm => 0x1000093a0
-  | .linuxRV => 0x4e650
-
 structure Site where
   offset : Nat
   call : List UInt8
@@ -44,21 +35,20 @@ structure Site where
 
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    [⟨0x43d, [0xe8, 0xbe, 0xfb, 0xff, 0xff], [0x48, 0x85, 0xc0]⟩]
+    [⟨0x53d, [0xe8, 0xbe, 0xfa, 0xff, 0xff], [0x48, 0x85, 0xc0]⟩]
   | .linuxArm | .windowsArm | .macosArm =>
-    [⟨0x450, [0xec, 0xfe, 0xff, 0x97], [0x80, 0x07, 0x00, 0xb5]⟩]
-  | .linuxRV => [⟨0x45c, [0xef, 0xf0, 0x5f, 0xba], [0x71, 0xe9]⟩]
+    [⟨0x600, [0x80, 0xfe, 0xff, 0x97], [0x60, 0x0f, 0x00, 0xb5]⟩]
+  | .linuxRV =>
+    [⟨0x59c, [0xef, 0xf0, 0x5f, 0xa6], [0x63, 0x1e, 0x05, 0x18]⟩]
 
 def continuationLength : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 3
-  | .linuxRV => 2
   | _ => 4
 
 def callExtent (p : Profile) : Nat := p.callLength + continuationLength p
 
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8) : Prop :=
-  load.linkedEntry = linkedEntry p ∧
-    ∃ site ∈ incoming p, load.linkedCall = linkedEntry p + BitVec.ofNat 64 site.offset ∧
+    ∃ site ∈ incoming p, load.linkedCall = load.linkedEntry + BitVec.ofNat 64 site.offset ∧
       load.displacement = -BitVec.ofNat 64 site.offset ∧
       ∀ i (hi : i < (site.call ++ site.continuation).length),
         byte (load.actualCall + BitVec.ofNat 64 i) = (site.call ++ site.continuation)[i].toBitVec

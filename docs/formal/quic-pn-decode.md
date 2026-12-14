@@ -1,5 +1,7 @@
 # `quic_pn_decode` development verification
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds. The RV64 continuation in `quic_open` occupies four bytes. The call and continuation together occupy eight bytes.
+
 ## Registered Section 8 baseline
 
 The [packet protection contract](../reference/packet-protection.md#function-quic_pn_decode)

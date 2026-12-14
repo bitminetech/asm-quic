@@ -24,7 +24,6 @@ def key (load : Load .linuxRV) (s : Input) : Public :=
     (s.call.remaining s.map).toNat⟩
 
 structure Loaded (load : Load .linuxRV) (s : Input) : Prop where
-  identity : load.linkedEntry = linkedEntry .linuxRV
   actual : s.call.entry = load.actualEntry
   geometry : EntryGeometry .linuxRV (key load s)
   ready : EntryReady s.call s.map

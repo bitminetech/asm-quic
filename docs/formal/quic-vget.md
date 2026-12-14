@@ -1,5 +1,7 @@
 # quic_vget development baseline
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds.
+
 The registered `equal` claim covers the private core ABI from the first
 instruction of `quic_vget` through its return to the registered caller
 continuation. It instantiates the shared Section 8 baseline at asm-standard

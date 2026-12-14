@@ -65,7 +65,6 @@ def extract_registration(lean, temp, expected_module, prefix, model, sites):
         '#eval IO.FS.writeBinFile "padding.bin" ⟨Quic.RTTSample.Registered.terminalPadding.toArray⟩\n'
         + "".join(
             f'#eval IO.FS.writeFile "{target}.txt" (reprStr ('
-            f'(Quic.RTTSample.Registered.linkedEntry .{profile}).toNat, '
             f'(let s := Quic.RTTSample.Registered.incoming .{profile}; '
             f'(s.distance, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), '
             f'({sites})))\n'
@@ -91,11 +90,12 @@ def bind(args, runners, model, prefix, image, terminal_padding, registrations):
         path = args.artifact_root / artifact["path"]
         require(path.stat().st_size == artifact["size"] and digest_file(path) == artifact["sha256"],
                 f"runner digest differs for {target}")
-        linked_entry, incoming, sites = registrations[target]
+        incoming, sites = registrations[target]
         padding = terminal_padding if isa == "riscv64" else b""
         placement = check(args.objdump, path, target, image.read_bytes(), digest, padding)
-        require(int(placement["entry"], 16) == linked_entry and placement["retire_sites"] == sites,
-                f"linked entry or covered instruction sites differ from the Lean registration for {target}")
+        linked_entry = int(placement["entry"], 16)
+        require(placement["retire_sites"] == sites,
+                f"covered instruction sites differ from the Lean registration for {target}")
         linked_calls = [(linked_entry - int(call["site"], 16), list(bytes.fromhex(call["bytes"])),
                          list(bytes.fromhex(call["continuation_bytes"]))) for call in placement["calls"]]
         require(linked_calls == [incoming], f"direct calls or continuation bytes differ from the Lean registration for {target}")

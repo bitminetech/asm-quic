@@ -1,5 +1,7 @@
 # `quic_record_at` development verification
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds. There are five current call sites. The callers are `quic_record_sent`, `quic_drop_space_records`, `quic_on_ack` twice and `quic_detect_loss`.
+
 ## Registered Section 8 baseline
 
 The [recovery contract](../reference/recovery.md#function-quic_record_at)

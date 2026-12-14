@@ -1,5 +1,7 @@
 # Zeroing development proofs
 
+The [current CI registration](../formal/ci-verification.md#registered-targets) binds each proof to the linked executable for that run. Addresses, counts and seals from earlier development runners below describe only those builds. The current registration requires eight direct calls on each ISA.
+
 [`quic_zero`](../reference/node.md#function-quic_zero) reads an aligned
 little-endian count word, zeroes exactly that many bytes at the aligned
 destination and returns status zero. Every other byte is preserved. The

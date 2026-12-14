@@ -74,8 +74,7 @@ def extract_registration(lean, temp, expected_module, prefix, image_name, model)
         if target.endswith(f"-{model}"):
             roster += (
                 f'#eval IO.FS.writeFile "{target}.txt" (reprStr '
-                f'((Quic.RecordAt.Registered.linkedEntry .{profile}).toNat, '
-                f'(Quic.RecordAt.Registered.incoming .{profile}).map (fun s => '
+                f'((Quic.RecordAt.Registered.incoming .{profile}).map (fun s => '
                 f'(s.offset, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), '
                 f'Quic.RecordAt.Registered.retireSites .{profile}, '
                 f'Quic.RecordAt.Registered.fetchSites .{profile}))\n'

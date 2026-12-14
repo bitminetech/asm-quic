@@ -10,21 +10,13 @@ structure Site where
   call : List UInt8
   continuation : List UInt8
 
-def linkedEntry : Profile → Word
-  | .linuxX86 => 0x23fb80
-  | .windowsX86 => 0x14001b540
-  | .macosX86 => 0x100011250
-  | .linuxArm => 0x24f8b0
-  | .windowsArm => 0x1400194c0
-  | .macosArm => 0x1000105d0
-  | .linuxRV => 0x54650
-
 def incoming : Profile → Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    ⟨139, [0xe8, 0x86, 0x00, 0x00, 0x00], [0x48, 0x83, 0xc4, 0x48]⟩
+    ⟨0xad, [0xe8, 0xa8, 0x00, 0x00, 0x00], [0x48, 0x83, 0x7c, 0x24, 0x60, 0x00]⟩
   | .linuxArm | .windowsArm | .macosArm =>
-    ⟨188, [0x2f, 0x00, 0x00, 0x94], [0xfb, 0x73, 0x45, 0xa9]⟩
-  | .linuxRV => ⟨166, [0xef, 0x00, 0x60, 0x0a], [0x82, 0x60]⟩
+    ⟨0xe0, [0x38, 0x00, 0x00, 0x94], [0xe9, 0x53, 0x40, 0xf9]⟩
+  | .linuxRV =>
+    ⟨0xd2, [0xef, 0x00, 0x20, 0x0d], [0xca, 0x72]⟩
 
 def terminalPadding : List UInt8 := [0x01, 0x00]
 
@@ -35,8 +27,7 @@ def LinkedCall (profile : Profile) (load : Load profile) (byte : Word → BitVec
     (conn : Word) : Prop :=
   let site := incoming profile
   let text := site.call ++ site.continuation
-  load.linkedEntry = linkedEntry profile ∧
-  load.linkedCall = linkedEntry profile - BitVec.ofNat 64 site.distance ∧
+  load.linkedCall = load.linkedEntry - BitVec.ofNat 64 site.distance ∧
   load.displacement = BitVec.ofNat 64 site.distance ∧
   (Quic.Baseline.Region.mk load.actualCall text.length).Valid ∧
   Apart conn connectionSize load.actualCall text.length ∧
