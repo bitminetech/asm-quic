@@ -38,6 +38,11 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "Action": {
+        "arm64": "a7d9077fe98140175261d817b8b491f427fedd3c01a0f51fd1131b659be91660",
+        "riscv64": "a9671b352bb479804573a8acc4bd8d4e358a720d911b15b2ed749e105bd9700c",
+        "x86_64": "e1056601a9f5e381628adda512aed5dcc4189b046c645de4f61889dfb79d7abc"
+    },
     "PersistentCongestion": {
         "arm64": "d7a558539bf053cc465fa5a38068961487ede10fb57319594ba941f1eb5a412b",
         "riscv64": "d866f413a72245b0e54ca03e8da796a199ed34748e400cd3d721a35543bb864a",
@@ -488,7 +493,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name == "PersistentCongestion":
+    if name in ("Action", "PersistentCongestion"):
         return f"Quic{name}{suffix}Equal"
     if name in ("WakeAt", "HeapRoom"):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
@@ -553,7 +558,7 @@ def expected_module_name(name, suffix):
         return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
     if name == "Layout":
         return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
-    if name in ("StreamRead", "CrxCompact", "RangesAdd"):
+    if name in ("Action", "StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
     if name in ("PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"

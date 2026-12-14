@@ -21,6 +21,8 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "Action": ("quic_action", ["quic_on_open_stream"] + ["quic_stream_tell"] * 5 +
+               ["quic_send_vn", "quic_conn_output", "quic_step", "quic_on_dial"] + ["quic_conn_tell"] * 3),
     "PersistentCongestion": ("quic_persistent_congestion", ["quic_detect_loss"]),
     "WakeAt": ("quic_wake_at", ["quic_step"] + ["quic_conn_deadline"] * 8),
     "HeapRoom": ("quic_heap_room", ["quic_conn_new"]),
@@ -137,7 +139,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
     symbol, callers = NAMES[name]
     if name == "Layout" and target.startswith("macos-"):
         callers = ["_" + c for c in callers]
-    if name in ("Room", "WakeAt") and target.startswith("macos-"):
+    if name in ("Room", "WakeAt", "Action") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     setups = setups or {}
     if name in ("Handle", "ConnHandle"):
@@ -148,7 +150,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding

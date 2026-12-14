@@ -29,6 +29,7 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "Action": (transport, "node", False),
     "PersistentCongestion": (transport, "recovery", False),
     "WakeAt": (transport, "node", False),
     "HeapRoom": (transport, "node", False),

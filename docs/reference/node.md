@@ -1146,6 +1146,7 @@ quic_action(actions, request, offset) -> status
 ### Reference
 
 - [Lean action append and rollback](../../lean/Reference/QuicAction.lean), derived from the internal Action and ByteList layouts and the queued append requirement at asm-quic commit `94b23442fcb323bf6cc313ec8747717f15780d4a`.
+- [`equal` expected statements and assumptions for all seven builds](../formal/quic-action.md).
 
 ## Function `quic_room`
 
