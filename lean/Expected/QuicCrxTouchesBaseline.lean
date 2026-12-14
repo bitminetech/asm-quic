@@ -10,18 +10,18 @@ abbrev Word := BitVec 64
 attribute [local instance] Classical.propDecidable
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x2567e0
-  | .linuxX86 => 0x246390
-  | .linuxRV => 0x5a830
-  | .macosArm => 0x1000170d0
-  | .macosX86 => 0x100017610
-  | .windowsArm => 0x140020380
-  | .windowsX86 => 0x140021ae0
+  | .linuxArm => 0x257620
+  | .linuxX86 => 0x247840
+  | .linuxRV => 0x5b020
+  | .macosArm => 0x1000184d0
+  | .macosX86 => 0x1000191c0
+  | .windowsArm => 0x140021780
+  | .windowsX86 => 0x140023690
 
 def edge : Profile → Nat × List UInt8 × List UInt8
-  | .linuxArm | .macosArm | .windowsArm => (200, [0x32,0,0,0x94], [0xe9,0x3b,0x40,0xf9])
-  | .linuxX86 | .macosX86 | .windowsX86 => (169, [0xe8,0xa4,0,0,0], [0x48,0x83,0x7c,0x24,0x30,0])
-  | .linuxRV => (156, [0xef,0,0xc0,0x09], [0x8a,0x62])
+  | .linuxArm | .macosArm | .windowsArm => (212, [0x35, 0x00, 0x00, 0x94], [0xe9, 0x3b, 0x40, 0xf9])
+  | .linuxX86 | .macosX86 | .windowsX86 => (178, [0xe8, 0xad, 0x00, 0x00, 0x00], [0x48, 0x83, 0x7c, 0x24, 0x30, 0x00])
+  | .linuxRV => (162, [0xef, 0x00, 0x20, 0x0a], [0x8a, 0x62])
 
 def returnPC {p : Profile} (load : Load p) : Address :=
   load.actualCall + BitVec.ofNat 64 p.callLength

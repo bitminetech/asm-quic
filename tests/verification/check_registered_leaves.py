@@ -21,6 +21,11 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "AddRef": ("quic_add_ref", ["quic_frames_out"] + ["quic_app_frames"] * 4 + ["quic_stream_frame"]),
+    "StreamRef": ("quic_stream_ref", ["quic_stream_out"] * 3),
+    "AppPending": ("quic_app_pending", ["quic_conn_output", "quic_frames_out"]),
+    "CrxTouches": ("quic_crx_touches", ["quic_on_crypto"]),
+    "RefStream": ("quic_ref_stream", ["quic_ref_acked"] * 2 + ["quic_ref_lost"] * 2),
     "DerIntGet": ("quic_der_int_get", ["quic_der_sig_get"] * 2),
     "DerIntPut": ("quic_der_int_put", ["quic_der_sig_put"] * 2),
     "DerNext": ("quic_der_next", ["quic_cert_exts"] * 2 + ["quic_cert_check"] * 4),
@@ -111,7 +116,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
+    padded = ("AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
     end = entry + size

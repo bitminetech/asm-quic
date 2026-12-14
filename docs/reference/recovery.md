@@ -910,6 +910,13 @@ quic_ref_stream(state, ref_offset, stream_offset) -> status
 - [Lean lookup](../../lean/Reference/QuicRefStream.lean) derived from this
   requirement and the asm-quic layout at `eb1d1a9e`.
 
+### Lean equality
+
+The `equal` statements cover all seven targets across
+[ARM64](../../lean/Expected/QuicRefStreamARM64.lean),
+[x86-64](../../lean/Expected/QuicRefStreamX86.lean) and
+[RV64](../../lean/Expected/QuicRefStreamRV.lean).
+
 ## Function `quic_on_ack`
 
 Handles an ACK frame under RFC 9002 sections 5, 6 and 7.

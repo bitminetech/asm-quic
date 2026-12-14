@@ -973,6 +973,13 @@ All integer fields are little-endian. Only the first `count` received pairs are 
 
 [Baseline proof registration and replay](../formal/quic-crx-touches.md) records seven linked profiles, their caller and platform assumptions, and the Section 3 comparison against the frozen reference.
 
+### Lean equality
+
+The `equal` statements cover all seven targets across
+[ARM64](../../lean/Expected/QuicCrxTouchesARM64Equal.lean),
+[x86-64](../../lean/Expected/QuicCrxTouchesX86Equal.lean) and
+[RV64](../../lean/Expected/QuicCrxTouchesRISCV64Equal.lean).
+
 ## Function `quic_conn_output`
 
 Sends the datagrams of a connection.
@@ -1367,6 +1374,11 @@ The [local Lean reference](../../lean/Reference/QuicAddRef.lean) uses the packet
 
 ### Lean equality
 
+The `equal` statements cover all seven targets across
+[ARM64](../../lean/Expected/QuicAddRefARM64.lean),
+[x86-64](../../lean/Expected/QuicAddRefX86_64.lean) and
+[RV64](../../lean/Expected/QuicAddRefRISCV64.lean).
+
 The seven profiles prove that the linked instruction bytes return zero, append the reference, increment the count, and preserve memory outside the count and selected slot. The statements also cover the return state and establish that the access trace depends only on public inputs. The [ARM64 proofs](../../lean/Proofs/QuicAddRefARM64Equal.lean) and [x86-64 proofs](../../lean/Proofs/QuicAddRefX86_64Equal.lean) cover Linux, Windows and macOS. The [RISC-V proof](../../lean/Proofs/QuicAddRefRISCV64Equal.lean) covers Linux with stable ordinary RAM and exclusive contiguous backing for the packet window.
 
 ## Function `quic_frames_out`
@@ -1467,6 +1479,12 @@ quic_app_pending(state, connection_offset, mode, pending) -> status
 | `mode` | input | Aligned little-endian u64 selector. Zero uses the delayed ACK heuristic. A nonzero value checks sendability. |
 | `pending` | output | Disjoint, exclusively writable, aligned little-endian u64 Boolean. |
 
+### Caller must
+
+- Synchronize access to the state and supply an in-bounds, acyclic list of
+  streams owned by the live connection, with valid slot indices.
+- Supply the aligned inputs and exclusive, disjoint output described above.
+
 ### Function does
 
 - In delayed ACK mode, reports queued connection frames or pending work on a
@@ -1479,6 +1497,10 @@ quic_app_pending(state, connection_offset, mode, pending) -> status
   flow-control underuse. The sender accounts for CRYPTO, PTO and the separate
   packet admission checks.
 - Writes 0 or 1 and returns `QUIC_OK`. All inputs are read-only.
+
+### Function never
+
+- Modifies the state or selectors, retains pointers or makes OS calls.
 
 ### Limits
 
@@ -1495,6 +1517,13 @@ quic_app_pending(state, connection_offset, mode, pending) -> status
 
 - [Frame eligibility, caller obligations, and layout requirements](../models/quic-app-pending.md).
 - [Lean reference](../../lean/Reference/QuicAppPending.lean).
+
+### Lean equality
+
+The `equal` statements cover all seven targets across
+[ARM64](../../lean/Expected/QuicAppPendingARM64Baseline.lean),
+[x86-64](../../lean/Expected/QuicAppPendingX86_64Baseline.lean) and
+[RV64](../../lean/Expected/QuicAppPendingRISCV64Baseline.lean).
 
 ## Function `quic_app_frames`
 
@@ -1591,6 +1620,11 @@ quic_stream_ref(kind, generation, slot, packet) -> status
 - Increments the reference count and returns `QUIC_OK` (zero). All other packet bytes and memory are preserved.
 - Uses only public argument addresses and the public count for control flow and memory access. The appended reference discloses the packed fields to the packet owner.
 
+### Function never
+
+- Changes the inputs or writes outside the count and the selected packet
+  reference slot. It makes no calls and retains no argument pointers.
+
 ### Limits
 
 - Appends one reference. A full packet is outside the trusted packet-construction entry contract.
@@ -1606,6 +1640,11 @@ quic_stream_ref(kind, generation, slot, packet) -> status
 The [Lean reference](../../lean/Reference/QuicStreamRef.lean) uses the stream generation and packet reference layouts at asm-quic commit `32bb65744bf20f135a0dfeaef89d4cd7278254d6`. ETHLIB QUIC at `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` provides QUIC frame semantics. This packet-construction record is internal to asm-quic.
 
 ### Lean equality
+
+The `equal` statements cover all seven targets across
+[ARM64](../../lean/Expected/QuicStreamRefARM64.lean),
+[x86-64](../../lean/Expected/QuicStreamRefX86_64.lean) and
+[RV64](../../lean/Expected/QuicStreamRefRISCV64.lean).
 
 The [linked development proof](../formal/quic-stream-ref.md) covers
 Linux, macOS and Windows on x86-64 and ARM64, plus Linux on RV64GC.
