@@ -196,7 +196,7 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
     · apply readAtLoad (mapping := mapping) (allow := allow) (base := base) (off := 0) (imm := 0) (dst := r 11) (unsigned := false) (width := 8) (by rfl) (source11 offsetReg)
       have zero : offset + (sign_extend (0 : BitVec 12) : Address) = offset := by
         change _ + (0 : Address) = _
-        bv_decide
+        exact BitVec.add_zero _
       rw [zero]
       exact (readOffset q0 frame0)
   have q1pc : q1.regs.get? .PC = some (address base 2) := by
@@ -269,7 +269,7 @@ theorem enter_arguments {mapping : LinuxMapping} {base state offset mode : Addre
       apply readAtLoad (mapping := mapping) (allow := allow) (base := base) (off := 4) (imm := 0) (dst := r 12) (unsigned := false) (width := 8) (by rfl) (source12 source)
       have zero : mode + (sign_extend (0 : BitVec 12) : Address) = mode := by
         change _ + (0 : Address) = _
-        bv_decide
+        exact BitVec.add_zero _
       rw [zero]
       exact (readMode q4 frame4)
   have q5pc : q5.regs.get? .PC = some (address base 6) := by
