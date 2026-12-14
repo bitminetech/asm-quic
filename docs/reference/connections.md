@@ -176,6 +176,10 @@ quic_space(space, offset) -> status
 - Reads the input as little-endian and writes the little-endian offset `C_SPACES + SP_SIZE × space`.
 - Preserves the input and caller memory outside the output.
 
+### Function never
+
+- Reads prior output contents, writes outside the output, allocates, or calls the OS.
+
 ### Limits
 
 - Stack of its own: 8 bytes on x86-64 (return address included), 0 bytes on ARM64 and RISC-V.
@@ -192,7 +196,16 @@ quic_space(space, offset) -> status
 - [RFC 9002 §4.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-4.1) defines separate recovery spaces and puts 0-RTT and 1-RTT in the same space. [Appendix A.2](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.2) lists the three categories.
 - [Connection layout](../../include/state.inc) assigns indices 0 through 2, with `C_SPACES` at byte 344 and `SP_SIZE` equal to 496.
 - [Lean reference](../../lean/Reference/QuicSpace.lean) maps these categories to byte offsets. The pinned ETHLIB source, [c8ebfeda](https://github.com/bitminetech/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic), models packet number handling within a space. The category-to-record mapping is defined here.
-- [Development verification](../formal/quic-space.md) records the seven linked profiles and entry premises.
+
+### Proofs
+
+The `equal` claim for [all seven core profiles](../formal/quic-space.md)
+uses the statements for [x86-64](../../lean/Expected/QuicSpaceX86.lean),
+[ARM64](../../lean/Expected/QuicSpaceARM64.lean) and
+[RV64GC](../../lean/Expected/QuicSpaceRV.lean). The caller establishes
+the index range, ABI, memory protection and public addresses. Only the
+offset and success status are disclosed. The caller controls use of the
+result and invocation timing.
 
 ## Function `quic_conn_find`
 

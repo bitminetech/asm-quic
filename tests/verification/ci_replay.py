@@ -25,6 +25,7 @@ import check_vlen_baseline as vlen
 import check_vput2_baseline as vput2
 import check_ring_free_baseline as ring_free
 import check_may_elicit_baseline as admission
+import check_space_linked as space
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
@@ -149,6 +150,7 @@ IMAGES = {
         "riscv64": "d46628110ebe4a14991dc5c69cc0c0c72f8f6553816a71520736c869aac558bd",
         "x86_64": "151663fd13b9dd343df779d25417a263c7d2efb29de9f09597b516e0a96e5142"
     },
+    "Space": {isa: spec[0] for isa, spec in space.IMAGES.items()},
     "MayElicit": {
         "arm64": "159409b1e7cd421c85e0d62b32b407c5d63600540414a88202b31743dc5ddb65",
         "riscv64": "1c41c68ff539b6ac8f11f22e2104763bb3cc024ad0c33f9055986461620fa4dc",
@@ -176,7 +178,13 @@ LEAVES = {
     "Vput2": (vput2, "node", False),
     "RingFree": (ring_free, "recovery", True),
     "MayElicit": (admission, "packets", False),
+    "Space": (space, "connections", False),
 }
+
+
+def module_name(name, suffix):
+    stem = f"Quic{name}{suffix}"
+    return stem if name == "Space" else stem + "Baseline"
 
 
 def symbol(name):
@@ -218,6 +226,9 @@ def bind(args, manifest, name, driver, prefix, model, placements=None):
         inputs = args.objdump, path, target, model.read_bytes(), sha
         if placements is not None:
             placement = placements[target]
+        elif driver is space:
+            placement = space.check(args.objdump, path, target, model, callers=space.CURRENT_CALLERS)
+            placement.update(format=admission.FORMATS[system], image_sha256=sha)
         elif driver is nonce:
             sites = ast.literal_eval((model.parent / f"{name}-{target}.txt").read_text())
             placement = driver.check(*inputs, sites)
@@ -260,7 +271,7 @@ def validate(job, args, manifest, name):
     isa = args.isa
     suffix, namespace, image_name = model_info(driver, isa)
     prefix = f"Quic.{name}.{namespace}"
-    module = f"Quic{name}{suffix}Baseline"
+    module = module_name(name, suffix)
     expected, proof = "Expected." + module, "Proofs." + module
     function = symbol(name)
     require(requirements(REVIEW, function, section) == requirements(args.current, function, section),
@@ -268,7 +279,7 @@ def validate(job, args, manifest, name):
     doc = {"CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
-    if driver in (ring_free, elicit, reset_acked, admission) or name in REGISTERED:
+    if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
@@ -278,7 +289,13 @@ def validate(job, args, manifest, name):
     if vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
     placements = None
-    if driver is admission:
+    if driver is space:
+        model = job.out / "Space.bin"
+        extract = job.out / "SpaceImage.lean"
+        extract.write_text(f'import {expected}\n#eval IO.FS.writeBinFile "{model.name}" '
+                           f'⟨(Quic.Space.Registered.image .{image_name}).toArray⟩\n')
+        job.run("lean", extract)
+    elif driver is admission:
         model = admission.extract(job, expected, prefix, manifest, isa)
         placements = admission.placements(args, manifest, model)
     elif name in REGISTERED and driver is not nonce:
@@ -305,6 +322,10 @@ def validate(job, args, manifest, name):
     require(digest(model) == IMAGES[name][isa], "reviewed model image mismatch")
     records = bind(args, manifest, name, driver, prefix, model, placements)
     require(len(records) == (1 if isa == "riscv64" else 3), "incomplete target set")
+    if driver is space:
+        witness = job.out / "SpaceCalls.lean"
+        witness.write_text(space.lean_binding({r["os"] + "-" + isa: r["placement"] for r in records}))
+        job.run("lean", witness)
     job.build(proof)
     for record in records:
         job.run("lean", "--run", REVIEW / "tests/runner/lean/CheckScoped.lean", proof, expected,

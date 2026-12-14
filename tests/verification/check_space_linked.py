@@ -26,6 +26,20 @@ IMAGES = {
     "riscv64": ("978da4a4c86dbf83a607976f1c1c837f34d53fb1cc6cfe817ccd446e6bff462f",
                 [0, 2, 6, 10, 14, 16, 18], 20),
 }
+MODELS = {
+    "x86_64": ("X86", "X86_64", "linuxX86"),
+    "arm64": ("ARM64", "ARM64", "linuxArm"),
+    "riscv64": ("RV", "RISCV64", "linuxRV"),
+}
+CURRENT_CALLERS = {
+    "quic_discard_space": 1, "quic_record_sent": 1, "quic_record_gone": 1,
+    "quic_drop_space_records": 1, "quic_ref_lost": 1, "quic_on_ack": 2,
+    "quic_detect_loss": 1, "quic_set_loss_timer": 2, "quic_on_loss_timer": 4,
+    "quic_on_retry": 1, "quic_packet_in": 1,
+    "quic_frame_ack": 1, "quic_on_crypto": 1, "quic_datagram": 1,
+    "quic_packet_finish": 1, "quic_packet_build": 1, "quic_frames_out": 2,
+}
+# Original roster retained for replay of the sealed historical build.
 CALLERS = {
     "quic_discard_space": 1, "quic_record_sent": 1, "quic_record_gone": 1,
     "quic_drop_space_records": 1, "quic_ref_lost": 1, "quic_on_ack": 1,
@@ -46,7 +60,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def check(objdump, artifact, target, image_path):
+def check(objdump, artifact, target, image_path, *, callers=CALLERS):
     os_name, isa = target.split("-")
     expected_digest, expected_sites, size = IMAGES[isa]
     image = image_path.read_bytes()
@@ -76,7 +90,7 @@ def check(objdump, artifact, target, image_path):
             edges.append((caller, pc, raw))
     require(actual_sites == expected_sites, "unexpected instruction offsets")
     require(b"".join(instructions[entry + off] for off in actual_sites) == image, "disassembled bytes differ")
-    require([caller for caller, _, _ in edges] == [caller for caller, n in CALLERS.items() for _ in range(n)],
+    require([caller for caller, _, _ in edges] == [caller for caller, n in callers.items() for _ in range(n)],
             "unexpected direct call roster")
     calls = []
     protected = [(entry, image)]

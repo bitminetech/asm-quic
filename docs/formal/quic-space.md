@@ -1,4 +1,4 @@
-# `quic_space` development verification
+# `quic_space` verification
 
 ## Contract
 
@@ -14,7 +14,7 @@ covers packet number handling within a space. The
 [Lean recovery reference](../../lean/Reference/QuicSpace.lean) combines the
 RFC categories with the repository's connection layout.
 
-| ISA | Development profiles | Expected statement | Proof |
+| ISA | Core profiles | Expected statement | Proof |
 |---|---|---|---|
 | x86-64 | Linux, Windows, macOS | [QuicSpaceX86](../../lean/Expected/QuicSpaceX86.lean) | [QuicSpaceX86](../../lean/Proofs/QuicSpaceX86.lean) |
 | ARM64 | Linux, Windows, macOS | [QuicSpaceARM64](../../lean/Expected/QuicSpaceARM64.lean) | [QuicSpaceARM64](../../lean/Proofs/QuicSpaceARM64.lean) |
@@ -75,7 +75,24 @@ different offsets. The cost equation is conditional on the modeled
 public-event costs. Hardware latency, speculation and cache behavior
 remain outside this result.
 
-## Linked builds and runtime evidence
+## Registered Section 8 baseline
+
+The `equal` proof uses namespaces `Quic.Space.X86_64`,
+`Quic.Space.ARM64` and `Quic.Space.RISCV64` in the linked modules above.
+Within each namespace `linux_equal` has statement `LinuxExpected`.
+The x86-64 and ARM64 namespaces additionally bind `windows_equal` to
+`WindowsExpected` and `macos_equal` to `MacosExpected`.
+
+The [current image definitions](../../lean/Expected/QuicSpaceImages.lean)
+record 23 direct calls per target, including both paths from `quic_on_ack`.
+The [linked checker](../../tests/verification/check_space_linked.py)
+reconstructs the offsets, encoded calls and complete first continuation
+instructions from the current artifact. CI checks their equality with the
+Lean definitions and the leaf address and bytes on each target. This binding
+also checks executable mappings, relocations and the x86-64 decoding map.
+The time and address claims use the platform and caller premises above.
+
+## Historical linked builds and runtime evidence
 
 The [linked checker](../../tests/verification/check_space_linked.py)
 used development assembly commit `47b596923ef6bf136e0a09ae2b6845a770a0a670`
@@ -106,7 +123,7 @@ that each site executed in those runs. The
 records the six disassembled instructions and the reviewed Lean
 constructor correspondence.
 
-## Replay inputs
+## Historical replay inputs
 
 The independently frozen candidate-free source closure at
 `352057c7c6a29a42ec3b2519ea9d229baa25196b` has SHA-256
@@ -139,4 +156,4 @@ Each axiom audit reported only `propext`, `Quot.sound` and
 The placement report SHA-256 is
 `124b36b7afa084fee9d1130f0fa8131c9345cbe226d38cfa27697dbe637bffc3`.
 
-The Section 8 checked mark remains open for official CI registration.
+The historical runs supply no proof cells. CI uses the registered statements and the current linked build.
