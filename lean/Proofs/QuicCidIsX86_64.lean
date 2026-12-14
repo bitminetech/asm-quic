@@ -196,8 +196,8 @@ theorem checkedPrefix : PrefixExpected := by
         Regs.get, Regs.set, Value.writeView, Value.trunc, Size.mask, allOnes, Cpu.setFlags, address, BitVec.add_assoc]
     refine stepAt (s := g) 24 [0xe9,0xe3,0xa1,0xff,0xff] _ entry.image entry.live rfl
       (by decide) rfl rfl (t := t) ?_ rfl (.stop _)
-    have target : g.rip + 5#64 + 18446744073709531795#64 = tailPC base := by
-      change address base 24 + 5#64 + 18446744073709531795#64 = tailPC base
+    have target : g.rip + 5#64 + 18446744073709527523#64 = tailPC base := by
+      change address base 24 + 5#64 + 18446744073709527523#64 = tailPC base
       unfold address tailPC
       bv_omega
     simp [t, step, Cpu.stopped, show g.ms = none from entry.live, Cpu.setRipChecked, Cpu.setRip,
