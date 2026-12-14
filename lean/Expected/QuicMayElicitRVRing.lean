@@ -70,6 +70,10 @@ structure RingGrants (load : Load .linuxRV) (a : Args) : Prop extends PrefixEntr
   outputCode : ∀ i j, i < 8 → j < Quic.RingFree.RISCV64.bytes.length →
     stack a + 40 + BitVec.ofNat 64 i ≠ RVCall.target + BitVec.ofNat 64 j
 
+def RingFrame (a : Args) (s : RAMMachine) : Prop :=
+  ∀ r ∉ [Register.PC, .nextPC, .x1, .x2, .x10, .x11, .x12, .x13, .x14],
+    s.regs.get? r = a.initial.regs.get? r
+
 def RingExpected : Prop :=
   ∀ (load : Load .linuxRV) (a : Args), RingGrants load a → RingMapping a →
     ∃ c u ctx t, (prefixSteps 8).run a.initial = .ok true c ∧
@@ -77,7 +81,7 @@ def RingExpected : Prop :=
       LoadedEntry load ⟨ctx, u⟩ ∧ ctx.p = ringArgs a u ∧
       (retireSteps 7).run u = .ok true t ∧ t.regs.get? .PC = some (RVCall.pc + 4) ∧
       t.regs.get? .x2 = some (stack a) ∧ t.regs.get? .x10 = some 0 ∧
-      t.mem = (patchWord (saved a) (dest a 40) (ringWord a)).mem ∧
+      RingFrame a t ∧ t.mem = (patchWord (saved a) (dest a 40) (ringWord a)).mem ∧
       (∀ i, i < 8 → t.mem[(dest a 40 + BitVec.ofNat 64 i).toNat]? =
         some ((ringWord a >>> (8 * i)).setWidth 8))
 

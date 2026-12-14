@@ -131,7 +131,18 @@ the axiom audit and fresh replay. The [suffix proof](../../lean/Proofs/QuicMayEl
 uses the [output and return grants](../../lean/Expected/QuicMayElicitRVSuffix.lean)
 to retire five more steps. It proves the output store, status, restored
 stack, saved return address and return PC, and passed fresh replay and the
-axiom audit. The full baseline also requires the ABI frame,
+axiom audit.
+
+The [RV64GC execution theorem](../../lean/Proofs/QuicMayElicitRVExecution.lean)
+joins the prefix, direct call, checked callee and suffix for 50 retirements.
+The [entry statement](../../lean/Expected/QuicMayElicitRVExecution.lean)
+requires stable input mappings, physically disjoint slots and a live view of
+the current stack bytes. The proof reconstructs the seven words from the
+physical stores, establishes the ring cutpoint and proves the exact memory,
+status, link, stack pointer and return PC. It passed fresh replay and the
+axiom audit.
+
+The full baseline also requires the ABI frame,
 resource bounds and complete observed trace on each target.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted

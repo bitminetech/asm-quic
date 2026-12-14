@@ -65,9 +65,17 @@ theorem fetched_ring : RingExpected := by
     rw [args, mapping]
     rfl
   refine ⟨c, start, ctx, t.machine, run, jump, loaded, args, steps.2.1,
-    ?_, ?_, ok, ?_, ?_⟩
+    ?_, ?_, ok, ?_, ?_, ?_⟩
   · rw [← e.atBranch]; exact ret.1
   · exact (ret.2 .x2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).trans sp
+  · intro r hr
+    simp only [List.mem_cons, List.not_mem_nil, or_false, not_or] at hr
+    obtain ⟨p, np, x1, x2, x10, x11, x12, x13, x14⟩ := hr
+    have stable := ret.2 r p np x10 x12 x13 x14
+    change t.machine.regs.get? r = (RVCall.afterCall c RVCall.pc RVCall.target).regs.get? r at stable
+    rw [stable, RVCall.afterCall, read_put_other _ _ _ _ p, read_put_other _ _ _ _ x1,
+      read_put_other _ _ _ _ np, read_put_other _ _ _ _ np]
+    exact frame.1 r p np x2 x11
   · have write := result.1
     change t.machine.mem = (patchWord start ctx.p.physical (registered.word s)).mem at write
     rw [write, args, current]
