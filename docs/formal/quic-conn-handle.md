@@ -36,7 +36,7 @@ setup, and their continuations. CONNECTED and CLOSED write into action
 byte 16. STREAM_OPENED writes into action byte 24. The Lean execution
 starts at the helper entry under the specified caller conditions.
 
-## Evidence
+## Historical development evidence
 
 - Assembly and immediate callers at `073d0bb588fc12df066412e5b9fbc96f4fd651a1`.
 - Seven-runner manifest SHA-256

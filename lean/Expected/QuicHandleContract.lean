@@ -73,22 +73,13 @@ def fetchesAt (p : Profile) (k : Public) (off : Nat) : List Event :=
 def fetches (p : Profile) (k : Public) : List Event :=
   (instructionSites p k.stream).flatMap (fetchesAt p k)
 
-def stackSlot (p : Profile) : Nat :=
-  match p with
-  | .linuxX86 | .windowsX86 | .macosX86 => 32
-  | .linuxRV => 112
-  | _ => 96
-
+/-- Bind the actual incoming call without restricting the leaf to the wrapper's
+    particular argument locations or excluding either valid table layout. -/
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
-    (executable : Address → Nat → Prop) (slot stride output callerStack : Address)
-    (stream : Bool) : Prop :=
+    (executable : Address → Nat → Prop) (output : Address) : Prop :=
   load.linkedEntry = linkedEntry p ∧
     ∃ site ∈ incoming p,
-      (site.caller = .stream ↔ stream = true) ∧
       load.linkedCall = linkedEntry p + BitVec.ofNat 64 site.offset ∧
-      slot = callerStack + BitVec.ofNat 64 (stackSlot p) ∧
-      stride = callerStack + BitVec.ofNat 64 (stackSlot p + 8) ∧
-      output = callerStack + BitVec.ofNat 64 (stackSlot p + 16) ∧
       let bytes := site.setup ++ site.call ++ site.continuation
       let base := load.actualCall - BitVec.ofNat 64 site.setup.length
       (Region.mk base bytes.length).Valid ∧ executable base bytes.length ∧

@@ -148,8 +148,7 @@ structure Entry (load : Load .linuxRV) (s : State) : Prop where
   link : s.context.p.target = load.actualCall + 4
   linked : LinkedCall .linuxRV load s.context.mapping.byteAt
     (fun address n => ∀ i, i < n → s.context.mapping.executable (address + BitVec.ofNat 64 i))
-    s.context.p.slotPtr s.context.p.stridePtr s.context.p.output s.context.stack
-    ((input s.context).stride == 352)
+    s.context.p.output
 
 def observedReg (steps : Nat) (s : RAMMachine) (reg : Register) : Option (RegisterType reg) :=
   match (retireSteps steps).run s with

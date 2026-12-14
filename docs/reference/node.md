@@ -1466,11 +1466,15 @@ quic_conn_handle(state, conn, handle) -> status
 | `conn` | input | pointer to a connection slot in that state |
 | `handle` | output | pointer to a little-endian u64 |
 
-The state and slot must satisfy the connection-table layout produced by
-`quic_layout`. The caller supplies a writable, eight-byte aligned output
-outside the state. The low 32 bits of the output hold the connection index.
-The high 32 bits hold the unsigned generation from the first four bytes of
-the slot. The function returns status 0 for every admitted call.
+### Caller must
+
+- Supply a state and slot that satisfy the connection-table layout produced by `quic_layout`.
+- Lend readable state and generation bytes and an eight-byte aligned, writable output word disjoint from state, code and the return address.
+
+### Function does
+
+- Writes the connection index in the low 32 bits and the unsigned generation from the first four slot bytes in the high 32 bits.
+- Preserves all other memory and returns status 0.
 
 ### Function never
 
@@ -1487,6 +1491,14 @@ the slot. The function returns status 0 for every admitted call.
 - Symbol: `quic_conn_handle`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `state`, `conn`, `handle`.
+
+### Reference
+
+- [Connection handle reference](../../lean/Reference/QuicConnHandle.lean).
+
+### Proofs
+
+- The [registered `equal` statements](../formal/quic-conn-handle.md) bind all three action sites on the seven targets.
 
 ## Function `quic_stream_handle`
 

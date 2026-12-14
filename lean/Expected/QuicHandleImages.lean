@@ -4,11 +4,7 @@ namespace Quic.Handle.Registered
 
 open Quic.Baseline Quic.Put24.Contract
 
-inductive Caller where | connection | stream
-  deriving DecidableEq
-
 structure Site where
-  caller : Caller
   offset : Nat
   setup : List UInt8
   call : List UInt8
@@ -18,64 +14,43 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x238e30
+  | .linuxX86 => 0x2385b0
   | .windowsX86 => 0x140014400
   | .macosX86 => 0x100009f30
-  | .linuxArm => 0x248f30
-  | .windowsArm => 0x140012950
-  | .macosArm => 0x1000096a0
-  | .linuxRV => 0x4f1b0
+  | .linuxArm => 0x2487c0
+  | .windowsArm => 0x140012920
+  | .macosArm => 0x100009670
+  | .linuxRV => 0x4e7a0
 
 def incoming : Profile → List Site
   | .linuxX86 =>
-    [⟨.connection, 232,
-      le 48 0x3024448d4c20244c8d482824548d4800000390b78d49ff894c000009d8282444c74820247c8948ff294c48ec83485741,
-      le 5 0xffffff13e8, le 5 0x3024448b48⟩,
-     ⟨.stream, 328,
-      le 48 0x3024448d4c20244c8d482824548d48000003a0b78d49ff894c00000160282444c74820247c8948ff294c48ec83485741,
-      le 5 0xfffffeb3e8, le 5 0x3024448b48⟩]
+    [⟨278,
+      le 38 0xe189480824548d48000003a0b78d48d0894900000160082444c74824348948fe294818ec8348,
+      le 5 0xfffffee5e8, le 4 0x18c48348⟩]
   | .windowsX86 =>
-    [⟨.connection, 232,
-      le 48 0x3024448d4c20244c8d482824548d4800000390b78d49ff894c000009d8282444c74820247c8948ff294c48ec83485741,
-      le 5 0xffffff13e8, le 5 0x3024448b48⟩,
-     ⟨.stream, 328,
-      le 48 0x3024448d4c20244c8d482824548d48000003a0b78d49ff894c00000160282444c74820247c8948ff294c48ec83485741,
-      le 5 0xfffffeb3e8, le 5 0x3024448b48⟩]
+    [⟨278,
+      le 38 0xe189480824548d48000003a0b78d48d0894900000160082444c74824348948fe294818ec8348,
+      le 5 0xfffffee5e8, le 4 0x18c48348⟩]
   | .macosX86 =>
-    [⟨.connection, 232,
-      le 48 0x3024448d4c20244c8d482824548d4800000390b78d49ff894c000009d8282444c74820247c8948ff294c48ec83485741,
-      le 5 0xffffff13e8, le 5 0x3024448b48⟩,
-     ⟨.stream, 328,
-      le 48 0x3024448d4c20244c8d482824548d48000003a0b78d49ff894c00000160282444c74820247c8948ff294c48ec83485741,
-      le 5 0xfffffeb3e8, le 5 0x3024448b48⟩]
+    [⟨278,
+      le 38 0xe189480824548d48000003a0b78d48d0894900000160082444c74824348948fe294818ec8348,
+      le 5 0xfffffee5e8, le 4 0x18c48348⟩]
   | .linuxArm =>
-    [⟨.connection, 144,
-      le 40 0x9101c3e4910183e39101a3e2910e4361aa1b03e0f90037e9d2813b09f90033e9cb1b0009a90573fb,
-      le 4 0x97ffffdc, le 4 0xf9403be0⟩,
-     ⟨.stream, 256,
-      le 40 0x9101c3e4910183e39101a3e2910e8361aa1b03e0f90037e9d2802c09f90033e9cb1b0009a90573fb,
-      le 4 0x97ffffc0, le 4 0xf9403be0⟩]
+    [⟨232,
+      le 40 0x910043e3910063e2910e8001aa0203e4f9000fe9d2802c09f9000be9cb000029910003fda9be7bfd,
+      le 4 0x97ffffc6, le 4 0xa8c27bfd⟩]
   | .windowsArm =>
-    [⟨.connection, 144,
-      le 40 0x9101c3e4910183e39101a3e2910e4361aa1b03e0f90037e9d2813b09f90033e9cb1b0009a90573fb,
-      le 4 0x97ffffdc, le 4 0xf9403be0⟩,
-     ⟨.stream, 256,
-      le 40 0x9101c3e4910183e39101a3e2910e8361aa1b03e0f90037e9d2802c09f90033e9cb1b0009a90573fb,
-      le 4 0x97ffffc0, le 4 0xf9403be0⟩]
+    [⟨232,
+      le 40 0x910043e3910063e2910e8001aa0203e4f9000fe9d2802c09f9000be9cb000029910003fda9be7bfd,
+      le 4 0x97ffffc6, le 4 0xa8c27bfd⟩]
   | .macosArm =>
-    [⟨.connection, 144,
-      le 40 0x9101c3e4910183e39101a3e2910e4361aa1b03e0f90037e9d2813b09f90033e9cb1b0009a90573fb,
-      le 4 0x97ffffdc, le 4 0xf9403be0⟩,
-     ⟨.stream, 256,
-      le 40 0x9101c3e4910183e39101a3e2910e8361aa1b03e0f90037e9d2802c09f90033e9cb1b0009a90573fb,
-      le 4 0x97ffffc0, le 4 0xf9403be0⟩]
+    [⟨232,
+      le 40 0x910043e3910063e2910e8001aa0203e4f9000fe9d2802c09f9000be9cb000029910003fda9be7bfd,
+      le 4 0x97ffffc6, le 4 0xa8c27bfd⟩]
   | .linuxRV =>
-    [⟨.connection, 310,
-      le 26 0x0118189418b0390c85938566fc969d8282936285f896419502b3,
-      le 4 0xecbff0ef, le 2 0x650a⟩,
-     ⟨.stream, 404,
-      le 26 0x0118189418b03a0c85938566fc9616000293f896419502b3f0ee,
-      le 4 0xe6dff0ef, le 2 0x650a⟩]
+    [⟨360,
+      le 40 0x00010693008106133a0505930006071300513423160002930051302340a582b300113c23fe010113,
+      le 4 0xe99ff0ef, le 4 0x01813083⟩]
 
 def image : Profile → List UInt8
   | .linuxX86 | .windowsX86 | .macosX86 =>

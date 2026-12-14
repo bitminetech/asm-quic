@@ -106,7 +106,7 @@ structure Entry (os : OS) (load : Load os.profile) (s : Cpu) where
     load.actualEntry + BitVec.ofNat 64 i ≠ s.regs.r8 + BitVec.ofNat 64 j
   linked : LinkedCall os.profile load s.mem.read
     (fun address n => ∀ i, i < n → executable (address + BitVec.ofNat 64 i))
-    s.regs.rcx s.regs.rdx s.regs.r8 (s.regs.rsp + 8) ((input s).stride == 352)
+    s.regs.r8
 
 def nonvolatile (s : Cpu) := (s.regs.rbx, s.regs.rbp, s.regs.r12, s.regs.r13, s.regs.r14, s.regs.r15)
 def ambient (s : Cpu) := (s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx, s.flags.df)

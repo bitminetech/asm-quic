@@ -36,6 +36,16 @@ from ci_registered import slots, REGISTERED, alpn, check_sites, copy, extract_si
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ConnHandle": {
+        "arm64": "af6934591933004d8e12358ee7b1a14dfa36cda7ba25fb2415dcc421c291f6ca",
+        "riscv64": "48047c30a93103219526aa30bb91b116e461465676498f9e9c5ca2ee33b2747c",
+        "x86_64": "f67f7797cb1c2f3c3f64222c3c91e857a77e8cba18b6392a4b7894732252a326"
+    },
+    "Handle": {
+        "arm64": "09356d45a9d14b138f9dd85b6e7bf93f16b22cc2767445d43438cdf77dbd23d3",
+        "riscv64": "ff0b5784404d96fc85d69de24103f2f87eb46a6696395de4875d2ad1fff07b5d",
+        "x86_64": "09640821be38c1d973d813bf1e876ad397c737fc289684ea0d488a5a18dde501"
+    },
     "ConnAt": {
         "arm64": "4f518bd96b88eaefeeecd22f5512a9b33c87e2fc732c33705d599d5425ab8f5f",
         "riscv64": "597e9a13994d0039401fbb680fd63509def8c3cb93b4ee57d3ba73bc9c819df7",
@@ -271,7 +281,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in slots.CHECKS:
+    if name in slots.CHECKS or name in ("ConnHandle", "Handle"):
         return "Quic" + name + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix]
     if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
         suffix = "X86"

@@ -24,6 +24,8 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "Handle": (leaves, "node", False),
+    "ConnHandle": (leaves, "node", False),
     "ConnAt": (slots, "node", False),
     "ConnIndex": (slots, "node", False),
     "StreamAt": (slots, "node", False),
