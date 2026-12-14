@@ -457,6 +457,11 @@ theorem stepUpper {l s} (h : Loaded l s) {t : RAMMachine} {i : Nat}
     rw [d.write]
     rfl
 
+private theorem storedByte (data : Address) :
+    BitVec.setWidth 8 (Sail.BitVec.extractLsb data 7 0) = data.setWidth 8 := by
+  dsimp [Sail.BitVec.extractLsb]
+  bv_normalize
+
 theorem stepByteStore {l s} (h : Loaded l s) {t : RAMMachine}
     {i : Nat} {src dst : BitVec 5}
     (fr : ProtectedFrame s.footprint s.machine t) (site : i ∈ sites)
@@ -486,9 +491,7 @@ theorem stepByteStore {l s} (h : Loaded l s) {t : RAMMachine}
     change (execute_STORE 0 (r src) (r dst) 1).run q = _
     have source : (rX_bits (r src)).run q = .ok data q := dataStaged
     simp only [execute_STORE, run_bind, width, source, run_pure]
-    have bits : BitVec.setWidth 8 (Sail.BitVec.extractLsb data 7 0) = b := by
-      dsimp [b, Sail.BitVec.extractLsb]
-      bv_normalize
+    have bits : BitVec.setWidth 8 (Sail.BitVec.extractLsb data 7 0) = b := storedByte data
     have write' : (vmem_write (r dst) (sign_extend (m := 64) (0 : BitVec 12)) 1
         (BitVec.setWidth (8 * 1) (Sail.BitVec.extractLsb data (Int.toNat ((Int.ofNat 1)*8-1)) 0))
         (.Store .Data) false false false).run q =
