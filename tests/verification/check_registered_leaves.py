@@ -30,6 +30,7 @@ NAMES = {
     "WakeAt": ("quic_wake_at", ["quic_step"] + ["quic_conn_deadline"] * 8),
     "HeapRoom": ("quic_heap_room", ["quic_conn_new"]),
     "Slot": ("quic_slot", ["quic_conn", "quic_stream"]),
+    "StateSize": ("quic_state_size", ["abi_call"]),
     "Layout": ("quic_layout", ["quic_state_size", "quic_init"]),
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
     "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
@@ -145,9 +146,9 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
-    if name in ("Layout", "ShellSockaddr", "ShellAddress", "ShellInit") and target.startswith("macos-"):
+    if name in ("Layout", "StateSize", "ShellSockaddr", "ShellAddress", "ShellInit") and target.startswith("macos-"):
         callers = ["_" + c for c in callers]
-        if name == "ShellInit":
+        if name in ("ShellInit", "StateSize"):
             symbol = "_" + symbol
     if name in ("Room", "WakeAt", "Action") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
@@ -160,7 +161,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("StreamDropRx", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("StateSize", "StreamDropRx", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
@@ -187,6 +188,14 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             require(label in ("quic_retry_tag", "_quic_retry_tag"), "unexpected constant pool owner")
             continue
         op, _, args = m[3].strip().partition("\t")
+        if name == "StateSize" and pc == reg[0][1]:
+            # The public runner dispatches the selected API through a register.
+            # Check the exact register call separately from direct-target edges.
+            indirect = {"arm64": "00023fd6", "riscv64": "8292", "x86_64": "41ffd3"}[isa]
+            require(label == callers[0] and raw == bytes.fromhex(indirect),
+                    f"incorrect state-size dispatcher at {pc:#x}")
+            calls.append((label, pc, raw))
+            continue
         if not BRANCHES[isa].fullmatch(op):
             continue
         match = TARGET_ADDRESS.search(args)

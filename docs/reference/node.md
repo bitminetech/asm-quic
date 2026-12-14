@@ -168,6 +168,18 @@ quic_state_size(config, size) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `config`, `size`.
 
+### Reference
+
+- [State size from the configuration layout](../../lean/Reference/QuicStateSize.lean).
+
+### Proofs
+
+The `equal` statements include the nested `quic_layout` call and the return
+through the public ABI. [ARM64](../../lean/Expected/QuicStateSizeARM64.lean) ·
+[x86-64](../../lean/Expected/QuicStateSizeX86.lean) ·
+[RV64](../../lean/Expected/QuicStateSizeRV.lean).
+[Proof notes](../formal/quic-state-size.md)
+
 ## Function `quic_init`
 
 Builds a node with no connections.

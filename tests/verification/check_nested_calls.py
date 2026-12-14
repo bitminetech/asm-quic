@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_state_size": ("quic_layout", 1),
     "quic_stream_drop_rx": ("quic_heap_free", 1),
     "quic_stream_handle": ("quic_handle", 1),
     "quic_der_sig_put": ("quic_der_int_put", 2),
@@ -51,6 +52,18 @@ DER_PUT_WINDOWS = {
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "StateSize":
+        root = "Quic.StateSize.Registered"
+        dispatch = f"({root}.dispatch .{profile})"
+        table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+        layout = "Quic.Layout.Registered"
+        image = f"({root}.image .{profile})"
+        executable = f"({prefix}.serialized .{target.split('-')[0]})" if isa == "arm64" else image
+        return (executable, f"{root}.{table}",
+                f"({dispatch}.entry.toNat, [({dispatch}.call.toNat, {dispatch}.setup.map UInt8.toNat, "
+                f"{dispatch}.instruction.map UInt8.toNat, {dispatch}.continuation.map UInt8.toNat)], "
+                f"({layout}.linkedEntry .{profile}).toNat, [{root}.childSite .{profile}], "
+                f"({layout}.fetchImage .{profile}).map UInt8.toNat, {image}.map UInt8.toNat)")
     if name == "StreamDropRx":
         root = "Quic.StreamDropRx.Registered"
         table = f"({root}.linkMap .{profile})"
@@ -97,7 +110,12 @@ def check(args, manifest, model, name, registrations):
     image = model.read_bytes()
     for target, info in manifest["artifacts"].items():
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
-        if name == "StreamDropRx":
+        if name == "StateSize":
+            require(extra == [list(image)], "registered state-size image differs from execution")
+            require(len(calls) == len(offsets) == 1, "wrong state-size call roster")
+            reg = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
+            opts = dict(setups={pc: bytes(buf) for pc, buf, _, _ in calls})
+        elif name == "StreamDropRx":
             reg = [(entry, pc, raw, ret) for pc, raw, ret in calls]
             spans = DROP_RX_SETUP[target.split("-")[1]]
             require(len(calls) == len(spans) and len(offsets) == 1, "wrong stream release roster")
@@ -140,6 +158,9 @@ def check_callee(entry, records):
     require(binding["callee_entry"] == callee["linked_entry"] and
             binding["callee_sha256"] == callee["image_sha256"], "wrong linked callee")
     keys = ("site", "bytes", "continuation", "continuation_bytes")
+    caller = entry["function"]
+    if caller == "quic_state_size" and entry["os"] == "macos":
+        caller = "_" + caller
     incoming = [{k: edge[k] for k in keys} for edge in callee["placement"]["calls"]
-                if edge["caller"] == entry["function"]]
+                if edge["caller"] == caller]
     require(len(incoming) == count and incoming == binding["nested"], "callee call or continuation differs")

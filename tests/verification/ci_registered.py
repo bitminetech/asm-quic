@@ -38,6 +38,7 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "StateSize": (nested, "node", False),
     "RangesAdd": (transport, "streams", False),
     "RingTidy": (transport, "recovery", False),
     "StreamRead": (buffers, "packets", False),

@@ -114,6 +114,11 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "StateSize": {
+        "arm64": "f874e91183bca8660151eb0872a3a6cd3aa48a95398db995dc798e51454f6b01",
+        "riscv64": "d4e9d42c79ed5a37d6d63e188e378110a54c247a4041f5ebb1bbc0022bc18d4d",
+        "x86_64": "177f81f2478f313a7b3843f7dde19ed583295bcc6448541ca18826a7796c5781"
+    },
     "Layout": {
         "arm64": "1dda80a17556f41ea723baedb94df1f705b7b63d3eeb5ad89091093a8baf8942",
         "riscv64": "833d51afc9b23a5ae4077019d40d721c9e3c7e0d38fe9377fdf2ee8fd1d3010f",
@@ -563,6 +568,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "StateSize":
+        return expected_module_name(name, suffix) + "Equal"
     if name in ("Action", "PersistentCongestion", "ShellInit", "ShellAddress", "ShellSockaddr"):
         return f"Quic{name}{suffix}Equal"
     if name in ("WakeAt", "HeapRoom"):
@@ -628,8 +635,8 @@ def expected_module_name(name, suffix):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name == "Slot":
         return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
-    if name == "Layout":
-        return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
+    if name in ("Layout", "StateSize"):
+        return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("Action", "StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
     if name in ("ShellInit", "ShellAddress", "ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
@@ -749,6 +756,8 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "StateSize":
+        inputs.append("tests/runner/state_size_image_vectors.c")
     if name == "HeapAlloc":
         inputs.extend(["tests/verification/QuicHeapAllocVectors.lean", "tests/runner/heap_alloc_image_vectors.c"])
     if name in slots.CHECKS or name == "ConnFindODCID":
