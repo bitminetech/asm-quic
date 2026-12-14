@@ -29,6 +29,7 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "RangesAdd": (transport, "streams", False),
     "RingTidy": (transport, "recovery", False),
     "StreamRead": (buffers, "packets", False),
     "CertMessage": (buffers, "tls", False),

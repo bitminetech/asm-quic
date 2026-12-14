@@ -72,6 +72,12 @@ def registration(name, prefix, isa, target, profile):
     system = "" if isa == "riscv64" else " ." + target.split("-")[0]
     image = f"({prefix}.registered{system}).image"
     root = f"Quic.{name}"
+    if name == "RangesAdd":
+        sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        linked = root + ".Registered"
+        return (image, sites,
+                f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.linkedEdges .{profile}).map (fun s => "
+                "(s.address.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
     if name == "RingTidy":
         kind = {"x86_64": "x86", "arm64": "arm", "riscv64": "rv64"}[isa]
         scope = f"({root}.Registered.{kind}{system})"

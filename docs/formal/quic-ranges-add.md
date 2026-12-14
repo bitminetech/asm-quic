@@ -1,4 +1,4 @@
-# Stream range insertion development evidence
+# Stream range insertion verification
 
 The [stream range insertion contract](../reference/streams.md#function-quic_ranges_add)
 loans a fixed-capacity list and a separate 24-byte request. The request holds
@@ -33,7 +33,14 @@ The archive `trusted/stream-ack-policy-91823f0/source.tar` has SHA-256
 | Linux, Windows and macOS x86-64 | [x86-64](../../lean/Expected/QuicRangesAddX86_64.lean) | 298 |
 | Linux RISC-V | [RISC-V](../../lean/Expected/QuicRangesAddRISCV64.lean) | 246, plus two bytes of fetch padding |
 
-The independently extracted runner manifest
+[The registered checker](../../tests/verification/check_transport_leaves.py)
+compares each image and its instruction boundaries with the linked runner.
+It checks all four [direct calls](../../lean/Expected/QuicRangesAddImages.lean)
+and their continuations, including both calls from `quic_stream_acked`.
+The RV64 image includes the two bytes fetched beyond the last compressed
+return. Those bytes do not supply another retirement site.
+
+The earlier independently extracted runner manifest
 `trusted/artifacts-8550794/runners.json` has SHA-256
 `383c3a5e5caebaca6130708cc70b5c12f6f620f7d42bb6b764fc0fa77a63d3cb`.
 The linked receipt `integration/quic-ranges-add-linked-8550794.json`
@@ -53,7 +60,10 @@ the absence of callees.
 - [RISC-V fetched execution lemmas](../../lean/Proofs/QuicRangesAddRISCV64Fetch.lean) cover deterministic Sail retirement, instruction-fetch extent, and retirement of all compressed status writes and returns.
 - [ARM64 end-to-end equality](../../lean/Proofs/QuicRangesAddARM64Public.lean) proves the Linux, Windows and macOS registrations over actual fetched execution. The proofs cover exact output bytes, ABI preservation and termination, per-loan trace safety and paired observation equality.
 
-- [x86-64 end-to-end equality](../../lean/Proofs/QuicRangesAddX86Equal.lean) proves the Linux, Windows and macOS registrations over actual fetched execution. It relates the fetched instruction sequence and each data address to the public request, count and active ranges. The Linux RISC-V equality remains open.
+- [x86-64 end-to-end equality](../../lean/Proofs/QuicRangesAddX86Equal.lean) proves the Linux, Windows and macOS registrations over actual fetched execution. It relates the fetched instruction sequence and each data address to the public request, count and active ranges.
+- [RV64 end-to-end equality](../../lean/Proofs/QuicRangesAddRISCV64Equal.lean) connects the fetched Sail execution to the same reference. The [trace bounds](../../lean/Proofs/QuicRangesAddRISCV64TraceSafety.lean) cover all branches in 256 instructions and the [paired proof](../../lean/Proofs/QuicRangesAddRISCV64Public.lean) compares active rows only after validating capacity and count.
+
+## Earlier development evidence
 
 [Development replay](../../tests/verification/check_ranges_add_development.sh)
 rebuilds the independently sealed expected definitions from

@@ -38,6 +38,11 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "RangesAdd": {
+        "arm64": "051ae23d5b7cc3503c2e4e8bb7c792379957839e6134be1a91074f9ffba5d6be",
+        "riscv64": "9a9bd70c455720b9a98f7fc7a8024c2c0fbbe20b2e8d09f4b3bd22e17e9a1562",
+        "x86_64": "8453124f4325ef4374f58ec142c32da45a7475b7638aa724e126568f6728545f"
+    },
     "RingTidy": {
         "arm64": "b289c75b6b1071a33cbe22b0cc732cee6b9a318004f69506668bca873e40b471",
         "riscv64": "1fa93899270d59d705eaa5de3f74b5389e35170f419f97230f74091f4004d83f",
@@ -453,6 +458,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "RangesAdd":
+        return "QuicRangesAdd" + {"ARM64": "ARM64Public", "X86_64": "X86Equal", "RISCV64": "RISCV64Equal"}[suffix]
     if name == "RingTidy":
         return "QuicRingTidy" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Registered"
     if name == "StreamHandle":
@@ -502,7 +509,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("StreamRead", "CrxCompact"):
+    if name in ("StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
     if name in ("DerSigPut", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
