@@ -11,6 +11,7 @@ private def platformHandler (n : Name) : Name :=
   | `LeanRV64D.Functions.execute_LOAD => `Quic.RVPlatform.execute_LOAD
   | `LeanRV64D.Functions.execute_STORE => `Quic.RVPlatform.execute_STORE
   | `LeanRV64D.Functions.execute_BTYPE => `Quic.RVPlatform.execute_BTYPE
+  | `LeanRV64D.Functions.execute_JAL => `Quic.RVPlatform.execute_JAL
   | `LeanRV64D.Functions.execute_JALR => `Quic.RVPlatform.execute_JALR
   | _ => n
 
@@ -23,7 +24,7 @@ elab "rvDispatch[" instr:term "]" : term => do
   let selected ← withReducible (whnf body)
   let .const handler us := selected.getAppFn | throwError "expected a direct Sail handler"
   let allowed := [`execute_LOAD, `execute_STORE, `execute_BTYPE, `execute_JALR,
-                  `execute_ITYPE, `execute_RTYPE, `execute_SHIFTIOP, `execute_MUL]
+                  `execute_JAL, `execute_ADDIW, `execute_ITYPE, `execute_RTYPE, `execute_SHIFTIOP, `execute_MUL]
   unless allowed.any (fun n => handler == `LeanRV64D.Functions ++ n) do
     throwError "unexpected Sail handler {handler}"
   let .ok true := Kernel.isDefEq (← getEnv) (← getLCtx) original selected

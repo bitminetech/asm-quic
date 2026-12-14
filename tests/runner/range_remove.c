@@ -8,7 +8,12 @@ typedef __SIZE_TYPE__ size_t;
 #endif
 
 extern u64 quic_range_remove(void *space, const u64 *index) LOCAL_ASM_NAME(quic_range_remove);
-extern u64 quic_recv_pn(void *space, u64 pn) LOCAL_ASM_NAME(quic_recv_pn);
+extern u64 quic_recv_pn(void *space, const u64 *pn, u64 *seen) LOCAL_ASM_NAME(quic_recv_pn);
+
+static int receive(void *space, u64 number, u64 expected_seen) {
+    u64 pn = number, seen = ~(u64)0;
+    return quic_recv_pn(space, &pn, &seen) == 0 && pn == number && seen == expected_seen;
+}
 
 enum { count_word = 9, first_word = 10, capacity = 12 };
 
@@ -58,11 +63,11 @@ int run(void) {
     space[first_word + 3] = 8;
     space[first_word + 4] = 1;
     space[first_word + 5] = 2;
-    if (quic_recv_pn(space, 9) != 0 || space[count_word] != 2 ||
+    if (!receive(space, 9, 0) || space[count_word] != 2 ||
         space[first_word] != 5 || space[first_word + 1] != 12 ||
         space[first_word + 2] != 1 || space[first_word + 3] != 2 ||
         space[first_word + 4] != 1 || space[first_word + 5] != 2 ||
-        quic_recv_pn(space, 9) != 1) return 4;
+        !receive(space, 9, 1)) return 4;
     return 0;
 }
 

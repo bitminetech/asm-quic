@@ -833,6 +833,14 @@ quic_ranges_remove(list, selection) -> status
 - [Stream range deletion](../../lean/Reference/QuicRangesRemove.lean).
 - [Linked verification and runtime evidence](../formal/quic-ranges-remove.md).
 
+### Proofs
+
+The registered `equal` statements cover
+[ARM64](../../lean/Expected/QuicRangesRemoveARM64Baseline.lean),
+[x86-64](../../lean/Expected/QuicRangesRemoveX86Baseline.lean) and
+[RV64](../../lean/Expected/QuicRangesRemoveRISCV64Baseline.lean).
+The checked runner supplies the linked entry and caller bytes for each profile.
+
 ## Function `quic_peer_stream`
 
 Finds the stream of a frame of the peer.

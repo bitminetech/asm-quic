@@ -167,6 +167,14 @@ quic_range_insert(space, index, pn) -> status
 - The decoder and linked checks cover the exact leaf instructions, both incoming setup paths in the caller suffix, and their shared continuation for the seven development executables. The deployer supplies the runtime load map and executable-byte integrity.
 - The linked development `equal` theorems cover ARM64 and x86-64 on Linux, Windows and macOS, and RV64GC on Linux. They establish whole-call byte refinement, the ABI return, the whole-memory frame, and public architectural trace dependence. Official CI results remain unchecked. [Development evidence](../formal/quic-range-insert.md)
 
+### Proofs
+
+The registered `equal` statements cover
+[ARM64](../../lean/Expected/QuicRangeInsertARM64Baseline.lean),
+[x86-64](../../lean/Expected/QuicRangeInsertX86Baseline.lean) and
+[RV64](../../lean/Expected/QuicRangeInsertRISCV64Baseline.lean).
+The checked runner supplies the linked entry and caller bytes for each profile.
+
 ## Function `quic_range_remove`
 
 Removes a received range.

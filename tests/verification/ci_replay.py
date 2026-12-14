@@ -35,6 +35,31 @@ from ci_registered import REGISTERED, alpn, check_sites, copy, extract_sites, mo
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "AllocSlot": {
+        "arm64": "38e224a4e23f35f4e89ec40f5a41f33dc1106a8cc7b00011e09222110952216b",
+        "riscv64": "f7d1e8f2f36d34e4b99d55616c57cb4a00f4fe6cad8588177826fbc65ef004d4",
+        "x86_64": "147a244aa13d9b90e69abd6deb375d374c9073a1c7560407df2123d52e26c4b2"
+    },
+    "RangeInsert": {
+        "arm64": "48c07707e945ad9f5d49f42b11e362357ab039f4c20a34dca5092b3c5f05e5e3",
+        "riscv64": "c2184cbe158d03cd6bc12000a3542f46d029fc095695ca9b8732d3c51a71580d",
+        "x86_64": "4badcfb6819c841a74fc3c03deeb2b535090b549f705b9c2f0d4d0d1a47efb95"
+    },
+    "RangeRemove": {
+        "arm64": "97bdd0a14424b26b42afe569ea485eb11b0d6e5a91685d5aaf38d935cfa35c3c",
+        "riscv64": "543b04c9aac2320e47e966c0cfde930369f5a74d2f123aaf40b5b76aa919ce25",
+        "x86_64": "11099a41543f8e9af11ab77325227ea1dba7a3bfa419a0f83018c8032b5c20d7"
+    },
+    "RangesRemove": {
+        "arm64": "f89ec5759334aed13878bc861d575343647c6c0b888cf103a1fbc88dc944522b",
+        "riscv64": "c4d76d07d6d3981adb38d4eacaa9925dfc872adcb6f64112a88173bdbab17b75",
+        "x86_64": "1c85130518cd61e5d7dd090f88c6946fd07078ee8591fc95be072c3ad1f0ffb7"
+    },
+    "SigalgsOk": {
+        "arm64": "ba673f87ee98e8856b5f6da56a2edb8110294c3f9087db5bc031aa58b57af8eb",
+        "riscv64": "1939f805bf886de4374293e840f75e6b7e15fe1e6daf66dfee5ee88fffce8b71",
+        "x86_64": "d4158adebced2ff2b6ccea5962efde9b1ab0a028a829bd934b2ae673b05961d4"
+    },
     "PhaseStart": {
         "arm64": "901011af6e213c11b76853a63f60529423222a3a26b567c4f56fa8b78d6e86f5",
         "x86_64": "ff1a65c903f02bed89282b0751f2ac2a976c48d07e1253c4aafc11e7cee0a24a",
@@ -220,8 +245,15 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
+        suffix = "X86"
     stem = f"Quic{name}{suffix}"
     return stem if name == "Space" else stem + "Baseline"
+
+
+def expected_module_name(name, suffix):
+    provider = module_name(name, suffix)
+    return provider.removesuffix("Baseline") if name in ("AllocSlot", "RecvPN") else provider
 
 
 def symbol(name):
@@ -311,7 +343,7 @@ def validate(job, args, manifest, name):
     suffix, namespace, image_name = model_info(driver, isa)
     prefix = f"Quic.{name}.{namespace}"
     module = module_name(name, suffix)
-    expected, proof = "Expected." + module, "Proofs." + module
+    expected, proof = "Expected." + expected_module_name(name, suffix), "Proofs." + module
     function = symbol(name)
     require(requirements(REVIEW, function, section) == requirements(args.current, function, section),
             f"changed requirements for {function}")

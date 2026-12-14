@@ -1808,6 +1808,14 @@ quic_alloc_slot(table, count, stride, offset) -> status
 
 - [Runtime fixture](../../tests/runner/alloc_slot.c) derives expected results from the pinned slot layout and the first-free selection rule. It covers both layouts, all free-slot patterns through six slots and six generation patterns.
 
+### Proofs
+
+The registered `equal` statements cover
+[ARM64](../../lean/Expected/QuicAllocSlotARM64.lean),
+[x86-64](../../lean/Expected/QuicAllocSlotX86.lean) and
+[RV64](../../lean/Expected/QuicAllocSlotRISCV64.lean).
+The checked runner supplies the linked entry and caller bytes for each profile.
+
 ## Function `quic_vlen`
 
 Gives the bytes of the shortest variable-length integer of v: 1, 2, 4 or 8 (RFC 9000 section 16).

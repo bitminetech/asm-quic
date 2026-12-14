@@ -42,6 +42,7 @@ structure ReadGrant (s : Guest) (m : RAMMachine) (a : Address) (w : Nat) : Prop 
 
 structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   identity : l.linkedEntry = linkedEntry .linuxRV ∧ ∃ caller, l.linkedCall = linkedCall .linuxRV caller
+  callerBytes : LoadedCaller l (before s)
   geometry : EntryGeometry .linuxRV (key l s)
   atPC : s.machine.regs.get? .PC = some l.actualEntry
   atLink : s.machine.regs.get? .x1 = some (callReturn l)

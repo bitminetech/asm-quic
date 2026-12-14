@@ -13,6 +13,7 @@ import check_nonce_baseline as nonce
 import check_pn_decode_baseline as pn
 import check_pto_period_baseline as pto
 import check_record_at_baseline as record
+import check_registered_leaves as leaves
 import check_rtt_sample_baseline as rtt
 import check_timer_calls as timers
 import check_vget_baseline as vget
@@ -21,6 +22,11 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "RangeRemove": (leaves, "recovery", False),
+    "RangeInsert": (leaves, "recovery", False),
+    "RangesRemove": (leaves, "streams", False),
+    "SigalgsOk": (leaves, "tls", False),
+    "AllocSlot": (leaves, "node", False),
     "AlpnLibp2p": (alpn, "tls", False),
     "RecordAt": (record, "recovery", False),
     "Nonce": (nonce, "packet-protection", False),
@@ -50,7 +56,7 @@ def model_info(driver, isa):
         return {"arm64": ("ARM64", "ARM64", "image"),
                 "x86_64": ("X86", "X86_64", "image"),
                 "riscv64": ("RISCV64", "RISCV64", "imageBytes")}[isa]
-    if driver in (acked, equal, wrappers, timers, transitions):
+    if driver in (acked, equal, wrappers, timers, transitions, leaves):
         suffix = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}[isa]
         return suffix, suffix, "equalRequirements.image" if driver is acked else "registered"
     parts = driver.MODELS[isa]
@@ -164,7 +170,7 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
-    if driver in (alpn, wrappers, timers, transitions):
+    if driver in (alpn, wrappers, timers, transitions, leaves):
         return driver.extract(job, expected, prefix, isa)
     if driver is equal:
         return extract_equal(job, expected, prefix, isa)
@@ -182,7 +188,7 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
-    if driver in (alpn, wrappers, timers, transitions):
+    if driver in (alpn, wrappers, timers, transitions, leaves):
         return driver.check(args, manifest, image, *data)
     if driver is equal:
         return check_equal(args, manifest, image, data[0])

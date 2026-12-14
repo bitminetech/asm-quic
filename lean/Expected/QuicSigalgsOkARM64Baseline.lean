@@ -24,6 +24,7 @@ def key {os : OS} (l : Load os.profile) (s : State) : Public :=
 
 structure Loaded (os : OS) (l : Load os.profile) (s : State) : Prop where
   identity : l.linkedEntry = linkedEntry os.profile ∧ ∃ c, l.linkedCall = linkedCall os.profile c
+  callerBytes : LoadedCaller l s.mem.read8
   geometry : EntryGeometry os.profile (key (os := os) l s)
   pc : s.pc = l.actualEntry
   live : s.status = .Running

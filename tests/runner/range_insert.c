@@ -9,7 +9,12 @@ typedef __SIZE_TYPE__ size_t;
 
 extern u64 quic_range_insert(void *space, const u64 *index, const u64 *pn)
     LOCAL_ASM_NAME(quic_range_insert);
-extern u64 quic_recv_pn(void *space, u64 pn) LOCAL_ASM_NAME(quic_recv_pn);
+extern u64 quic_recv_pn(void *space, const u64 *pn, u64 *seen) LOCAL_ASM_NAME(quic_recv_pn);
+
+static int receive(void *space, u64 number, u64 expected_seen) {
+    u64 pn = number, seen = ~(u64)0;
+    return quic_recv_pn(space, &pn, &seen) == 0 && pn == number && seen == expected_seen;
+}
 
 enum { count_word = 9, ranges = 10, capacity = 12, words = 128 };
 
@@ -59,10 +64,10 @@ int run(void) {
     expected[count_word] = 2;
     expected[ranges] = expected[ranges + 1] = 20;
     expected[ranges + 2] = expected[ranges + 3] = 10;
-    if (quic_recv_pn(space, 20) != 0 || !matches(space, expected)) return 3;
+    if (!receive(space, 20, 0) || !matches(space, expected)) return 3;
     expected[count_word] = 3;
     expected[ranges + 4] = expected[ranges + 5] = 4;
-    if (quic_recv_pn(space, 4) != 0 || !matches(space, expected)) return 4;
+    if (!receive(space, 4, 0) || !matches(space, expected)) return 4;
 
     space[count_word] = expected[count_word] = capacity;
     for (u64 i = 0; i < capacity; ++i) {
@@ -70,7 +75,7 @@ int run(void) {
         space[ranges + 2 * i] = expected[ranges + 2 * i] = endpoint;
         space[ranges + 2 * i + 1] = expected[ranges + 2 * i + 1] = endpoint;
     }
-    if (quic_recv_pn(space, 40) != 0 || !matches(space, expected)) return 5;
+    if (!receive(space, 40, 0) || !matches(space, expected)) return 5;
     return 0;
 }
 

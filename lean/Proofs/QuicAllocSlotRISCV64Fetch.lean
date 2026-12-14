@@ -1,3 +1,4 @@
+import Models.RISCV64Dispatch
 import Expected.QuicAllocSlotRISCV64
 import Proofs.RISCV64LinuxRAM
 
@@ -69,10 +70,25 @@ theorem image_extent (off : Nat) (site : off ∈ sites) :
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     decide +kernel
 
-/-- The scoped dispatcher is definitionally equal to the complete Sail
-dispatcher on every instruction decoded from the linked image. -/
+/-- The pinned Sail dispatcher reduced at each decoded PC, with the Linux
+ordinary-memory interpretation applied only to the selected handler. -/
+private def selectedHandlers : List (SailM ExecutionResult) :=
+  [rvDispatch[instructionAt 0], rvDispatch[instructionAt 4],
+   rvDispatch[instructionAt 8], rvDispatch[instructionAt 12],
+   rvDispatch[instructionAt 16], rvDispatch[instructionAt 20],
+   rvDispatch[instructionAt 24], rvDispatch[instructionAt 28],
+   rvDispatch[instructionAt 32], rvDispatch[instructionAt 36],
+   rvDispatch[instructionAt 40], rvDispatch[instructionAt 44],
+   rvDispatch[instructionAt 48], rvDispatch[instructionAt 52],
+   rvDispatch[instructionAt 56], rvDispatch[instructionAt 60],
+   rvDispatch[instructionAt 64], rvDispatch[instructionAt 68],
+   rvDispatch[instructionAt 72], rvDispatch[instructionAt 76],
+   rvDispatch[instructionAt 80], rvDispatch[instructionAt 84],
+   rvDispatch[instructionAt 88], rvDispatch[instructionAt 92],
+   rvDispatch[instructionAt 96]]
+
 theorem execute_agrees (off : Nat) (site : off ∈ sites) :
-    executeLeaf (instructionAt off) = LeanRV64D.Functions.execute (instructionAt off) := by
+    executeLeaf (instructionAt off) = selectedHandlers[off / 4]?.getD (pure (.Illegal_Instruction ())) := by
   change off ∈ [0,4,8,12,16,20,24,28,32,36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96] at site
   simp only [List.mem_cons, List.not_mem_nil, or_false] at site
   rcases site with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
@@ -99,7 +115,10 @@ theorem retire_at {load : Load .linuxRV} {a : Invocation} {s after : RAMMachine}
     pc (halfword_aligned_of_toNat address even) compressed ⟨grant.word, grant.low, grant.upper⟩
   have base : (fetch ()).run s = .ok (.F_Base (imageWord off)) s := by
     simpa only [(image_extent off site).2.2, Bool.false_eq_true, if_false, imageWord] using fetched
-  exact retire_base executeLeaf _ _ address next pc base
-    (decode_image s off site landing) effect atNext
+  rw [execute_agrees off site] at effect
+  refine retire_base executeLeaf _ _ address next pc base
+    (decode_image s off site landing) ?_ atNext
+  rw [execute_agrees off site]
+  exact effect
 
 end Quic.AllocSlot.RISCV64

@@ -15,12 +15,12 @@ structure Invocation where
 def stack (a : Invocation) : BitVec 64 := (a.context.initial.regs.get? .x2).getD 0
 def statusWord (t : RAMMachine) : BitVec 64 := (t.regs.get? .x10).getD 0
 
-def linkedEntry : BitVec 64 := 0x55140
+def linkedEntry : BitVec 64 := 0x56a80
 
 def callerSuffix : List UInt8 :=
-  [0xde, 0x8e, 0x11, 0xa0, 0xda, 0x8e, 0xf6, 0xf8,
-   0xd2, 0xfc, 0x4e, 0x85, 0x8c, 0x18, 0xb0, 0x18,
-   0xef, 0x00, 0x80, 0x02, 0x01, 0x45, 0x11, 0xa0]
+  [0xde, 0x8e, 0x11, 0xa0, 0xda, 0x8e, 0xf6, 0xf8, 0xd2, 0xfc,
+   0x4e, 0x85, 0x8c, 0x18, 0xb0, 0x18, 0xef, 0x00, 0xe0, 0x03,
+   0x23, 0x30, 0x0c, 0x00, 0x21, 0xa0]
 
 def continuation (load : Load .linuxRV) : BitVec 64 := load.actualCall + 4
 
@@ -28,7 +28,7 @@ structure LoadedEntry (load : Load .linuxRV) (a : Invocation) : Prop where
   core : CallEntry a.context a.inputs
   base : a.context.base = load.actualEntry
   linked : load.linkedEntry = linkedEntry
-  displacement : load.displacement = 40
+  displacement : load.displacement = 62
   codeExtent : (Region.mk load.actualEntry 88).Valid
   callerExtent : (Region.mk (load.actualCall - 16) callerSuffix.length).Valid
   callerBytes : ∀ i (h : i < callerSuffix.length),

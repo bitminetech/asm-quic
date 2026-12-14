@@ -12,21 +12,21 @@ structure Site where
   continuation : List UInt8
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23f0c0
-  | .windowsX86 => 0x14001aa80
-  | .macosX86 => 0x100010790
-  | .linuxArm => 0x24edd0
-  | .windowsArm => 0x1400189e0
-  | .macosArm => 0x10000faf0
-  | .linuxRV => 0x53c70
+  | .linuxX86 => 0x242410
+  | .windowsX86 => 0x14001e260
+  | .macosX86 => 0x100013d90
+  | .linuxArm => 0x252380
+  | .windowsArm => 0x14001c4e0
+  | .macosArm => 0x100013230
+  | .linuxRV => 0x56ae0
 
 def site : Profile → Site
-  | .linuxX86 | .windowsX86 | .macosX86 =>
-    ⟨221, [0xe8, 0xd8, 0, 0, 0], [0xeb, 0x38]⟩
-  | .linuxArm | .windowsArm | .macosArm =>
-    ⟨276, [0x45, 0, 0, 0x94], [0x11, 0, 0, 0x14]⟩
+  | .linuxX86 | .macosX86 | .windowsX86 =>
+    ⟨222, [0xe8, 0xd9, 0x00, 0x00, 0x00], [0xeb, 0x3e]⟩
+  | .linuxArm | .macosArm | .windowsArm =>
+    ⟨264, [0x42, 0x00, 0x00, 0x94], [0x11, 0x00, 0x00, 0x14]⟩
   | .linuxRV =>
-    ⟨240, [0xef, 0, 0, 0x0f], [0x2d, 0xa0]⟩
+    ⟨198, [0xef, 0x00, 0x60, 0x0c], [0x25, 0xa0]⟩
 
 def returnPC {profile : Profile} (load : Load profile) : Address :=
   load.actualCall + BitVec.ofNat 64 profile.callLength

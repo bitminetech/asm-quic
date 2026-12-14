@@ -11,29 +11,49 @@ inductive Caller where
   deriving DecidableEq
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23f120
-  | .windowsX86 => 0x14001af70
-  | .macosX86 => 0x100010aa0
-  | .linuxArm => 0x24f380
-  | .windowsArm => 0x1400194e0
-  | .macosArm => 0x100010230
-  | .linuxRV => 0x54450
+  | .linuxX86 => 0x23f400
+  | .windowsX86 => 0x14001b250
+  | .macosX86 => 0x100010d80
+  | .linuxArm => 0x24f650
+  | .windowsArm => 0x1400197b0
+  | .macosArm => 0x100010500
+  | .linuxRV => 0x54680
 
 def linkedCall : Profile → Caller → Address
-  | .linuxX86, .certificateRequest => 0x23f393
-  | .linuxX86, .clientHello => 0x240596
-  | .windowsX86, .certificateRequest => 0x14001b1e3
-  | .windowsX86, .clientHello => 0x14001c3e6
-  | .macosX86, .certificateRequest => 0x100010d13
-  | .macosX86, .clientHello => 0x100011f16
-  | .linuxArm, .certificateRequest => 0x24f5e0
-  | .linuxArm, .clientHello => 0x2505ac
-  | .windowsArm, .certificateRequest => 0x140019740
-  | .windowsArm, .clientHello => 0x14001a70c
-  | .macosArm, .certificateRequest => 0x100010490
-  | .macosArm, .clientHello => 0x10001145c
-  | .linuxRV, .certificateRequest => 0x545e4
-  | .linuxRV, .clientHello => 0x55192
+  | .linuxX86, .certificateRequest => 0x23f673
+  | .linuxX86, .clientHello => 0x2408de
+  | .windowsX86, .certificateRequest => 0x14001b4c3
+  | .windowsX86, .clientHello => 0x14001c72e
+  | .macosX86, .certificateRequest => 0x100010ff3
+  | .macosX86, .clientHello => 0x10001225e
+  | .linuxArm, .certificateRequest => 0x24f8b0
+  | .linuxArm, .clientHello => 0x2508c0
+  | .windowsArm, .certificateRequest => 0x140019a10
+  | .windowsArm, .clientHello => 0x14001aa20
+  | .macosArm, .certificateRequest => 0x100010760
+  | .macosArm, .clientHello => 0x100011770
+  | .linuxRV, .certificateRequest => 0x54814
+  | .linuxRV, .clientHello => 0x55406
+
+def incoming : Profile → Caller → List UInt8 × List UInt8
+  | .linuxX86, .certificateRequest | .macosX86, .certificateRequest | .windowsX86, .certificateRequest =>
+    ([0xe8, 0x88, 0xfd, 0xff, 0xff], [0x48, 0x8b, 0x44, 0x24, 0x28])
+  | .linuxX86, .clientHello | .macosX86, .clientHello | .windowsX86, .clientHello =>
+    ([0xe8, 0x1d, 0xeb, 0xff, 0xff], [0x48, 0x8b, 0x44, 0x24, 0x28])
+  | .linuxArm, .certificateRequest | .macosArm, .certificateRequest | .windowsArm, .certificateRequest =>
+    ([0x68, 0xff, 0xff, 0x97], [0xe0, 0x07, 0x40, 0xf9])
+  | .linuxArm, .clientHello | .macosArm, .clientHello | .windowsArm, .clientHello =>
+    ([0x64, 0xfb, 0xff, 0x97], [0xe0, 0x07, 0x40, 0xf9])
+  | .linuxRV, .certificateRequest =>
+    ([0xef, 0xf0, 0xdf, 0xe6], [0x66, 0x75])
+  | .linuxRV, .clientHello =>
+    ([0xef, 0xf0, 0xaf, 0xa7], [0x66, 0x75])
+
+def LoadedCaller {p : Profile} (l : Load p) (read : Address → BitVec 8) : Prop :=
+  ∃ c, l.linkedCall = linkedCall p c ∧
+    let bytes := (incoming p c).1 ++ (incoming p c).2
+    (Region.mk l.actualCall bytes.length).Valid ∧
+      ∀ i (h : i < bytes.length), read (l.actualCall + BitVec.ofNat 64 i) = bytes[i].toBitVec
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 90
