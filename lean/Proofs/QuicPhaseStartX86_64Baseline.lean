@@ -7,6 +7,53 @@ namespace Quic.PhaseStart.X86_64
 open X86
 open Quic.PTOPeriodUncapped.X86_64 (address)
 
+private theorem localUnique {base : Word} {s t u : Cpu} {a b}
+    (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem leafUnique {base : Word} {s t u : Cpu} {a b}
+    (x : Quic.PTOPeriodUncapped.X86_64.FetchedFull base s a t) (y : Quic.PTOPeriodUncapped.X86_64.FetchedFull base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem replay (p : Quic.PTOPeriod.Linked.Profile) : Registered.Replay (model p) := by
+  intro s t a ran b u observed len
+  have first := ran.2.1
+  obtain ⟨i, j, pre, leaf, tail, ha⟩ := first
+  obtain ⟨k, l, pre₂, leaf₂, tail₂, hb⟩ := observed
+  have start := localUnique pre pre₂ rfl
+  subst k
+  have middle := leafUnique leaf leaf₂ rfl
+  subst l
+  have stop := localUnique tail tail₂ rfl
+  have same := hb.trans ha.symm
+  rw [same]
+  cases t
+  cases u
+  simp only at stop
+  subst_vars
+  refine ⟨rfl, ran.1, ?_, ?_, ?_⟩
+  · exact ran.2.1
+  · exact ran.2.2.1
+  · exact ran.2.2.2
+
 private theorem publicSchedule (p : Quic.PTOPeriod.Linked.Profile) : Registered.sameTrace (model p) := by
   intro s t a b same sa sb
   obtain ⟨i, ⟨iv, ic, ia, io, isp⟩, ha⟩ := sa
@@ -83,7 +130,7 @@ private theorem bounded (p : Quic.PTOPeriod.Linked.Profile)
 private theorem baselineFor (p : Quic.PTOPeriod.Linked.Profile)
     (kind : p = .linuxX86 ∨ p = .macosX86 ∨ p = .windowsX86) :
     Quic.Baseline.Equal (Registered.requirements p (model p)) := by
-  refine Registered.baseline (model p) ?_ (publicSchedule p) (bounded p kind) ?_ ?_ ?_
+  refine Registered.baseline (model p) (replay p) ?_ (publicSchedule p) (bounded p kind) ?_ ?_ ?_
   · intro l s trace t ent run
     exact run.2.2.2.2.2.1
   · intro l s trace t ent run

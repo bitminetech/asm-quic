@@ -11,14 +11,14 @@ open Quic.PTOPeriodUncapped.ARM64 (ptr addr)
 
 def words : List (BitVec 32) :=
   [0xa9bd7bfd, 0x910003fd, 0xa90107e0, 0xd2800049, 0xf90013e9, 0xf942a00a,
-   0xf903f40a, 0x910083e1, 0x9100a3e2, 0x97ffe00b, 0xb5000180, 0xf94017ea,
+   0xf903f40a, 0x910083e1, 0x9100a3e2, 0x97ffde2f, 0xb5000180, 0xf94017ea,
    0xf9400fe1, 0xf9400029, 0xab0a0129, 0x540000e2, 0xab0a0129, 0x540000a2,
    0xab0a0129, 0x54000062, 0xb100053f, 0x54000041, 0x92800029, 0xf9400be1,
    0xf903ec29, 0xd2800000, 0xa8c37bfd, 0xd65f03c0]
 
 def program (base : Word) : Program := Program.ofWords base words
 
-def ptoBase (base : Word) : Word := base - 0x7fb0
+def ptoBase (base : Word) : Word := base - 0x8720
 
 def continuation (base : Word) : Word := addr base 10
 

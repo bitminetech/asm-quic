@@ -87,7 +87,7 @@ class Evidence(unittest.TestCase):
 
     def test_timer_callee(self):
         for isa in PROFILES:
-            for symbol in ("quic_close_timer", "quic_idle_reset"):
+            for symbol in ("quic_close_timer", "quic_idle_reset", "quic_phase_start"):
                 for field in ("site", "bytes", "continuation", "continuation_bytes", "pto_entry", "pto_image_sha256"):
                     def change(data):
                         timer = next(r for r in data["records"] if r["function"] == symbol)

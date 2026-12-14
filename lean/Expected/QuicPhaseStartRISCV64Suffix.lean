@@ -83,6 +83,6 @@ def LinuxExpected : Prop :=
   ∀ slide : Word,
     let loaded := Linked.sites .linuxRV
     let base := loaded.timer + slide
-    base - 0x6f30 = loaded.pto + slide ∧ relativeAddress base 28 = loaded.continuation + slide ∧ WholeExpected base
+    base - 0x73f0 = loaded.pto + slide ∧ relativeAddress base 28 = loaded.continuation + slide ∧ WholeExpected base
 
 end Quic.PhaseStart.RISCV64

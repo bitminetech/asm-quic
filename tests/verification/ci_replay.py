@@ -35,6 +35,11 @@ from ci_registered import REGISTERED, alpn, check_sites, copy, extract_sites, mo
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "PhaseStart": {
+        "arm64": "901011af6e213c11b76853a63f60529423222a3a26b567c4f56fa8b78d6e86f5",
+        "x86_64": "ff1a65c903f02bed89282b0751f2ac2a976c48d07e1253c4aafc11e7cee0a24a",
+        "riscv64": "6bd8068f83fba025fdcaa7c5772210b9f544acf0223fa3b96faf7665ced8ba52",
+    },
     "ConnClose": {
         "x86_64": "2faead3fd9b03c3d7516430b4ed793150c1c437cd7b2780ccee5e698d766da5e",
         "arm64": "ddd8e3bf6068a935f39580db8358fc758d2ae5ed7a7ced97db4439317559d2af",

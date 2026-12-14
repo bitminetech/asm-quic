@@ -5,7 +5,7 @@ import check_close_timer_baseline as timer
 import check_idle_reset_linked as idle
 from ci_modules import digest, require
 
-SYMBOLS = {"quic_close_timer", "quic_idle_reset"}
+SYMBOLS = {"quic_close_timer", "quic_idle_reset", "quic_phase_start"}
 PTO = "quic_pto_period"
 FORMATS = {"linux": "ELF", "macos": "Mach-O", "windows": "PE"}
 
@@ -18,16 +18,19 @@ def extract(job, expected, prefix, isa):
     src = job.out / "TimerRegistration.lean"
     lines = [f"import {expected}", f'#eval IO.FS.writeBinFile "TimerPTO.bin" ⟨({leaf_bytes}).toArray⟩']
     targets = {k: v for k, v in timer.PROFILES.items() if k.endswith("-" + isa)}
-    close = prefix.split(".")[1] == "CloseTimer"
+    function = prefix.split(".")[1]
+    retire = retire.replace("Quic.CloseTimer.", f"Quic.{function}.")
+    site = ("(c.distance, c.branch.map UInt8.toNat)" if function == "CloseTimer" else
+            "(c.distance, c.call.map UInt8.toNat, c.continuation.map UInt8.toNat)")
     for target, profile in targets.items():
         model = f"{prefix}.model" if isa == "riscv64" else f"({prefix}.model .{profile})"
         lines.append(f'#eval IO.FS.writeBinFile "{target}.timer" ⟨{model}.image.toArray⟩')
-        if close:
-            value = (f"let s := Quic.CloseTimer.Linked.sites .{profile}; "
-                     f"(s.timer.toNat, (Quic.CloseTimer.Registered.incoming .{profile}).map "
-                     f"(fun c => (c.distance, c.branch.map UInt8.toNat)), "
+        if function != "IdleReset":
+            value = (f"let s := Quic.{function}.Linked.sites .{profile}; "
+                     f"(s.timer.toNat, (Quic.{function}.Registered.incoming .{profile}).map "
+                     f"(fun c => {site}), "
                      f"s.call.toNat, s.continuation.toNat, s.pto.toNat, ({retire}), "
-                     f"(Quic.CloseTimer.Registered.fetchTail .{profile}).map UInt8.toNat)")
+                     f"(Quic.{function}.Registered.fetchTail .{profile}).map UInt8.toNat)")
         else:
             value = (f"let p := Quic.PTOPeriodUncapped.Linked.Profile.{profile}; "
                      "let base := Quic.IdleReset.Linked.entry p; "
@@ -42,18 +45,19 @@ def extract(job, expected, prefix, isa):
     model = job.out / f"linux-{isa}.timer"
     for target in targets:
         require(digest(model) == digest(job.out / f"{target}.timer"), f"timer bytes differ for {target}")
-    return (model, job.out / "TimerPTO.bin", close,
+    return (model, job.out / "TimerPTO.bin", function,
             {k: ast.literal_eval((job.out / f"{k}.txt").read_text()) for k in targets})
 
 
-def check(args, manifest, image, leaf, close, registrations):
+def check(args, manifest, image, leaf, function, registrations):
     placements = {}
     for target, info in manifest["artifacts"].items():
         path = args.artifact_root / info["path"]
         registration = registrations[target]
-        if close:
+        if function != "IdleReset":
             row = timer.check(args.objdump, path, target, image.read_bytes(), leaf.read_bytes(),
-                              digest(leaf), registration, tails=True)
+                              digest(leaf), registration, tails=function == "CloseTimer",
+                              symbol="quic_close_timer" if function == "CloseTimer" else "quic_phase_start")
         else:
             row = idle.check(args.objdump, path, target, registration, leaf)
         row.update(image_sha256=digest(image), format=FORMATS[target.split("-")[0]])

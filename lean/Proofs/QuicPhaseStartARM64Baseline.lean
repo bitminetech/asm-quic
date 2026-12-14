@@ -7,6 +7,47 @@ open Quic.CloseTimer (checkedDeadline checkedAdd)
 open Arm64
 open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
 
+private theorem localUnique {base : Program} {s t u : State} {a b}
+    (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem leafUnique {base : Program} {s t u : State} {a b}
+    (x : Quic.PTOPeriodUncapped.ARM64.Fetched base s a t) (y : Quic.PTOPeriodUncapped.ARM64.Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem replay (p : Quic.PTOPeriod.Linked.Profile) : Registered.Replay (model p) := by
+  intro s t a ran b u observed len
+  have first := ran.2.1
+  obtain ⟨i, j, pre, leaf, tail, ha⟩ := first
+  obtain ⟨k, l, pre₂, leaf₂, tail₂, hb⟩ := observed
+  have start := localUnique pre pre₂ rfl
+  subst k
+  have middle := leafUnique leaf leaf₂ rfl
+  subst l
+  have stop := localUnique tail tail₂ rfl
+  have same := hb.trans ha.symm
+  subst u
+  rw [same]
+  exact ⟨rfl, ran⟩
+
 private theorem publicSchedule (p : Quic.PTOPeriod.Linked.Profile) : Registered.sameTrace (model p) := by
   intro s t a b same sa sb
   obtain ⟨i, ⟨iv, ic, ia, io⟩, ha⟩ := sa
@@ -82,7 +123,7 @@ private theorem bounded (p : Quic.PTOPeriod.Linked.Profile)
 private theorem baselineFor (p : Quic.PTOPeriod.Linked.Profile)
     (kind : p = .linuxArm ∨ p = .macosArm ∨ p = .windowsArm) :
     Quic.Baseline.Equal (Registered.requirements p (model p)) := by
-  refine Registered.baseline (model p) ?_ (publicSchedule p) (bounded p kind) ?_ ?_ ?_
+  refine Registered.baseline (model p) (replay p) ?_ (publicSchedule p) (bounded p kind) ?_ ?_ ?_
   · intro l s trace t ent run
     exact run.2.2.2.2.2.2.1
   · intro l s trace t ent run

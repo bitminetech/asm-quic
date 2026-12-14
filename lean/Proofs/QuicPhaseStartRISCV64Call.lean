@@ -94,8 +94,8 @@ private structure Prepared (p : Placement) (c : Call) (s : RAMMachine) : Prop wh
   out : s.regs.get? .x12 = some (slot c 4)
 
 private theorem ptoNat (p : Placement) (c : Call) (e : Entry p c) :
-    (ptoBase c).toNat = c.base.toNat - 28464 :=
-  BitVec.toNat_sub_of_le (x := c.base) (y := 28464#64) e.ptoLow
+    (ptoBase c).toNat = c.base.toNat - 29680 :=
+  BitVec.toNat_sub_of_le (x := c.base) (y := 29680#64) e.ptoLow
 
 private theorem leafAligned (p : Placement) (c : Call) (e : Entry p c)
     (i : Nat) (hi : i ∈ Quic.PTOPeriodUncapped.RISCV64.allOffsets) :

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run independent boundary vectors against a Linux quic.o, natively or in QEMU.
-# Usage: close-timer-linux.sh ISA OBJECT LLVM_BIN OBJCOPY [QEMU] [timer|connection|idle]
+# Usage: close-timer-linux.sh ISA OBJECT LLVM_BIN OBJCOPY [QEMU] [timer|connection|idle|phase]
 set -eu
 isa=$1
 object=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
@@ -24,6 +24,7 @@ case $isa in
 esac
 case ${6-timer} in
   timer) fixture=close_timer_linux; set -- --globalize-symbol=quic_close_timer ;;
+  phase) fixture=phase_start_linux; set -- --globalize-symbol=quic_phase_start ;;
   idle) fixture=idle_reset_linux; set -- --globalize-symbol=quic_idle_reset ;;
   connection)
     fixture=connection_timers_linux

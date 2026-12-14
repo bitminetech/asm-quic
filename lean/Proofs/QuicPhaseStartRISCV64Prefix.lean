@@ -204,7 +204,7 @@ private theorem decode22 (s : RAMMachine) (feature : (currentlyEnabled .Ext_Zca)
   rfl
 
 private theorem decode24 (s : RAMMachine) (feature : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
-    (encdec_backwards (halfword 26 ++ halfword 24)).run s = .ok (.JAL (-0x6f48, r 1)) s := by
+    (encdec_backwards (halfword 26 ++ halfword 24)).run s = .ok (.JAL (-0x7408, r 1)) s := by
   unfold encdec_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, decodeRegister,
     pauseEnabled, feature, ↓reduceIte]
@@ -744,27 +744,27 @@ private theorem callLeaf (p : Placement) (c : Call) (e : Entry p c) (s20 : RAMMa
     (.C_ADDI4SPN (.Cregidx 4, 8)) pc22 (decode22 s22 (e.platform.cpu s22 fr22).1) observe22
     exec22 ((read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x12)).trans (nextAlong c s22 22 2))
   let z24 := stage c s24 24 4
-  let jump := relativeAddress c.base 24 + (-0x6f48 : BitVec 21).signExtend 64
+  let jump := relativeAddress c.base 24 + (-0x7408 : BitVec 21).signExtend 64
   have dest : jump = ptoBase c := by
     unfold jump relativeAddress ptoBase
-    change c.base + 24#64 + (-0x6f48 : Word) = _
+    change c.base + 24#64 + (-0x7408 : Word) = _
     bv_omega
   have ptoEven : Sail.BitVec.access jump 0 = 0#1 := by
     rw [dest]
     apply halfword_aligned_of_toNat
-    have h := BitVec.toNat_sub_of_le (x := c.base) (y := 0x6f30#64) e.ptoLow
+    have h := BitVec.toNat_sub_of_le (x := c.base) (y := 0x73f0#64) e.ptoLow
     have a := e.codeAlign
-    change (c.base - 0x6f30#64).toNat % 2 = 0
+    change (c.base - 0x73f0#64).toNat % 2 = 0
     rw [h]
-    change (c.base.toNat - 28464) % 2 = 0
+    change (c.base.toNat - 29680) % 2 = 0
     have low := e.ptoLow
     omega
   have fz24 : Frame p c z24 := frameReg fr24 .nextPC _ (by simp [maintained])
   let y24 := put (put z24 .nextPC jump) .x1 (continuation c)
   have fy24 : Frame p c y24 :=
     frameReg (frameReg fz24 .nextPC _ (by simp [maintained])) .x1 _ (by simp [maintained])
-  have exec24 : (execute (.JAL (-0x6f48, r 1))).run z24 = .ok (.Retire_Success ()) y24 :=
-    jump_link (-0x6f48) (relativeAddress c.base 24) (continuation c)
+  have exec24 : (execute (.JAL (-0x7408, r 1))).run z24 = .ok (.Retire_Success ()) y24 :=
+    jump_link (-0x7408) (relativeAddress c.base 24) (continuation c)
       ((read_put_other _ _ _ _ (by decide)).trans pc24) (read_put _ _ _) ptoEven (e.platform.cpu z24 fz24).1
   have observe24 := plainAt c.base s24 24 pc24 (by decide) (by decide)
   have terminal : y24.regs.get? .nextPC = some (ptoBase c) :=
@@ -772,7 +772,7 @@ private theorem callLeaf (p : Placement) (c : Call) (e : Entry p c) (s20 : RAMMa
   let final := put y24 .PC (ptoBase c)
   have step24 : Fetched c.base s24 [(relativeAddress c.base 24, none, none)] final := by
     have fetched := fetchAt p c s24 e fr24 24 (by decide) pc24
-    have exec : (execute (.JAL (-0x6f48, r 1))).run (put s24 .nextPC (relativeAddress c.base 24 + 4#64)) =
+    have exec : (execute (.JAL (-0x7408, r 1))).run (put s24 .nextPC (relativeAddress c.base 24 + 4#64)) =
         .ok (.Retire_Success ()) y24 := by
       rw [show relativeAddress c.base 24 + 4#64 = relativeAddress c.base 28 from advance _ _ _]
       exact exec24

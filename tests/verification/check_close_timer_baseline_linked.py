@@ -19,7 +19,10 @@ sys.path.insert(0, str(RUNNER))
 from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 
 SYMBOL = "quic_close_timer"
-CALLERS = {"quic_conn_close": 1, "quic_conn_drain": 1}
+CALLERS = {
+    SYMBOL: {"quic_conn_close": 1, "quic_conn_drain": 1},
+    "quic_phase_start": {"quic_packet_in": 1, "quic_maybe_key_update": 1},
+}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}
 
 
@@ -29,9 +32,9 @@ def tail_target(isa, pc, raw):
     return jump_target(isa, pc, raw)
 
 
-def disassemble(objdump, artifact, isa, image, entry, callee, tails=False):
+def disassemble(objdump, artifact, isa, image, entry, callee, tails=False, symbol=SYMBOL):
     lines = subprocess.check_output([objdump, "-d", artifact], text=True).splitlines()
-    entries = [int(m[1], 16) for line in lines if (m := LABEL.fullmatch(line)) and m[2] == SYMBOL]
+    entries = [int(m[1], 16) for line in lines if (m := LABEL.fullmatch(line)) and m[2] == symbol]
     require(entries == [entry], "timer symbol differs from registered entry")
     caller = ""
     instructions, edges, nested, offsets = {}, [], [], []
@@ -66,7 +69,7 @@ def disassemble(objdump, artifact, isa, image, entry, callee, tails=False):
                 require(target is not None and entry <= target < entry + len(image),
                         f"timer branch leaves the registered image at {site:#x}")
     require(reached == image, "linked timer bytes differ from the Lean image")
-    require(Counter(caller for caller, _, _ in edges) == CALLERS, "unexpected close timer caller roster")
+    require(Counter(caller for caller, _, _ in edges) == CALLERS[symbol], "unexpected timer caller roster")
     require(len(nested) == 1, "expected exactly one nested PTO call")
     return instructions, sorted(edges, key=lambda edge: edge[1]), nested[0], offsets
 
@@ -95,10 +98,10 @@ def ranges(objdump, artifact, target, image, entry, *, symbol=SYMBOL):
         return data, regions, relocations, "PE", 4096
 
 
-def check(objdump, artifact, target, image, pto_image, pto_digest, registration, *, tails=False):
+def check(objdump, artifact, target, image, pto_image, pto_digest, registration, *, tails=False, symbol=SYMBOL):
     entry, sites, callpc, continuation, pto, retired, tail = registration
     isa = target.split("-")[1]
-    instructions, edges, (actual_call, raw), offsets = disassemble(objdump, artifact, isa, image, entry, pto, tails)
+    instructions, edges, (actual_call, raw), offsets = disassemble(objdump, artifact, isa, image, entry, pto, tails, symbol)
     require(offsets == retired, "decoded retirement offsets differ from Lean")
     require(actual_call == callpc and callpc + len(raw) == continuation, "nested continuation differs from Lean")
     require(continuation in instructions, "missing nested continuation instruction")
@@ -106,7 +109,7 @@ def check(objdump, artifact, target, image, pto_image, pto_digest, registration,
     if tails:
         incoming = [(entry - pc, list(code)) for _, pc, code in edges]
     require(incoming == sites, "incoming call or continuation bytes differ from Lean")
-    data, regions, relocations, boundary, page = ranges(objdump, artifact, target, image, entry)
+    data, regions, relocations, boundary, page = ranges(objdump, artifact, target, image, entry, symbol=symbol)
     protected = [(entry, image + bytes(tail))]
     calls = []
     for caller, pc, code in edges:
@@ -123,7 +126,7 @@ def check(objdump, artifact, target, image, pto_image, pto_digest, registration,
     check_ranges(data, regions, relocations, protected, page)
     pto_binding = check_pto(objdump, artifact, target, pto_image, pto_digest, iso_padding(isa))
     require(int(pto_binding["entry"], 16) == pto, "PTO linked symbol differs from Lean")
-    nested = [site for site in pto_binding["calls"] if site["caller"] == SYMBOL]
+    nested = [site for site in pto_binding["calls"] if site["caller"] == symbol]
     require(len(nested) == 1 and int(nested[0]["site"], 16) == callpc and
             int(nested[0]["continuation"], 16) == continuation, "PTO checker disagrees on nested binding")
     return {"entry": hex(entry), "format": boundary, "page_size": page, "calls": calls,

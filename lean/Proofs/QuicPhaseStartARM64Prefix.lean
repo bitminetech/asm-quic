@@ -213,7 +213,7 @@ private def inst : Nat → Instr
   | 6 => .str .X64 (.gpr 10) (.Offset .x0 0x7e8)
   | 7 => .addSubImm .W64 .ADD .x1 .sp 32 false
   | 8 => .addSubImm .W64 .ADD .x2 .sp 40 false
-  | _ => .bl (-0x7fd4)
+  | _ => .bl (-0x8744)
 
 def writes (s : State) (n : Nat) : List (Word × Word) :=
   let f := stackBase s
@@ -358,7 +358,7 @@ private theorem evalPrefix (base : Word) (s : State) (e : Entry base s) (i : Nat
     simp [stateAt, frameMemory, writes, State.advancePC, State.setPC, State.writeReg64,
       State.readReg64, RegFile.write, addr]
     bv_omega
-  · change (((stateAt base s 9).writeReg64 .lr ((stateAt base s 9).pc + 4)).setPC ((stateAt base s 9).pc + (-0x7fd4))) = _
+  · change (((stateAt base s 9).writeReg64 .lr ((stateAt base s 9).pc + 4)).setPC ((stateAt base s 9).pc + (-0x8744))) = _
     simp [stateAt, State.writeReg64, State.setPC, RegFile.write, addr, continuation, ptoBase]
     simp only [show frameMemory s 9 = frameMemory s 10 from rfl, BitVec.add_assoc]
     constructor <;> first | rfl | simp <;> bv_omega

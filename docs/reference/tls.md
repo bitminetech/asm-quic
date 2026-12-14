@@ -2154,9 +2154,13 @@ quic_phase_start(conn, now) -> status
 - Sets the previous receive-key deadline to the snapshot plus three current Application Data PTO periods using the existing backoff count.
 - Clamps the deadline to `2^64 - 2`, including when the checked PTO helper reports an unrepresentable duration.
 
+### Function never
+
+- Writes outside private stack storage and the first packet number and previous receive-key deadline fields.
+- Makes OS calls or retains any borrowed argument.
+
 ### Effects
 
-- The only writes outside private stack storage are the first packet number and previous receive-key deadline.
 - The control and data-access trace depends on public addresses, timestamp and PTO inputs.
 - The implementation calls the checked `quic_pto_period` once and makes no OS calls.
 

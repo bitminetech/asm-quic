@@ -1,5 +1,15 @@
 # quic_phase_start verification
 
+## Current linked execution
+
+The [expected placements](../../lean/Expected/QuicPhaseStartLinked.lean)
+and [entry requirements](../../lean/Expected/QuicPhaseStartBaseline.lean)
+cover the calls from packet processing and key update. The
+[timer verifier](../../tests/verification/check_timer_calls.py) compares
+both continuations and the exact nested call with the checked uncapped
+PTO in the same linked runner. The proof establishes the unique trace and
+output for the bounded number of fetched instructions.
+
 The [local reference](../../lean/Reference/QuicPhaseStart.lean) copies the Application Data space's next packet number and records the previous receive-key deadline. The deadline is the monotonic clock snapshot plus three Application Data PTO periods using the connection's current backoff count. The last finite timestamp is `2^64 - 2`. The [arithmetic proof](../../lean/Proofs/QuicPhaseStartArithmetic.lean) covers an unrepresentable uncapped PTO, overflow while adding the three periods and the reserved timestamp. [RFC 9001 §6.5](https://www.rfc-editor.org/rfc/rfc9001.html#section-6.5) covers previous receive-key retention. [RFC 9002 §6.2.1](https://www.rfc-editor.org/rfc/rfc9002.html#section-6.2.1) defines the PTO.
 
 The [function requirements](../reference/tls.md#function-quic_phase_start) and [registered contract](../../lean/Expected/QuicPhaseStartContract.lean) describe the connection layout and the two published words. The EthLib pin is `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec`. The internal layout and recovery timer use a local reference.

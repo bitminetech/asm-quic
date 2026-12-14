@@ -31,6 +31,7 @@ REGISTERED = {
     "PTOPeriodUncapped": (pto, "connections", False),
     "CloseTimer": (timers, "connections", False),
     "IdleReset": (timers, "connections", False),
+    "PhaseStart": (timers, "tls", False),
     "ConnClose": (transitions, "connections", False),
     "ConnDrain": (transitions, "connections", False),
     "CCLost": (lost, "recovery", False),
@@ -63,7 +64,7 @@ def model_info(driver, isa):
 def statements(name, prefix, system):
     if name in ("CidIs", "BytesIs"):
         return f"{prefix}.{system.capitalize()}Equal", f"{prefix}.{system}_equal"
-    if name in ("PTOPeriodUncapped", "CloseTimer", "IdleReset", "ConnClose", "ConnDrain"):
+    if name in ("PTOPeriodUncapped", "CloseTimer", "IdleReset", "PhaseStart", "ConnClose", "ConnDrain"):
         return f"{prefix}.{system.capitalize()}Baseline", f"{prefix}.{system}_baseline_equal"
     return f"{prefix}.{system.capitalize()}Expected", f"{prefix}.{system}_equal"
 
