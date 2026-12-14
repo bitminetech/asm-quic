@@ -177,6 +177,7 @@ private theorem tailGrant {k : Equal.Registered.Public} {mapping phy f s t}
 private theorem linkedTarget {load k mapping phy f s} (e : Entry load k mapping phy f s) :
     address k.entry 32 - 21456#64 = k.tailEntry := by
   rw [e.placed, load.entryIdentity, e.linked, e.placedTail]
+  simp only [linkedEntries]
   unfold address
   bv_omega
 

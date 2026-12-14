@@ -12,7 +12,7 @@ private theorem tailAddress (os : OS) (load : Load os.profile)
     (identity : load.linkedEntry = os.linkedEntries.1) :
     tailPC load.actualEntry = destination load := by
   rw [load.entryIdentity, identity]
-  have constant : os.linkedEntries.1 - 7104 = os.linkedEntries.2 := by
+  have constant : os.linkedEntries.1 - 7392 = os.linkedEntries.2 := by
     cases os <;> decide +kernel
   unfold tailPC destination
   rw [← constant]

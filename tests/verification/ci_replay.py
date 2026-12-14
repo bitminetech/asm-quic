@@ -1,4 +1,4 @@
-"""Recheck registered leaf proofs on the linked runners of one CI build.
+"""Recheck registered proofs on the linked runners of one CI build.
 
 Run from the independently pinned checkout. Only the reviewed source and
 model commits are elaborated. Proposed changes are inputs to byte comparisons.
@@ -26,10 +26,21 @@ import check_vput2_baseline as vput2
 import check_ring_free_baseline as ring_free
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
+from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
 from ci_registered import REGISTERED, check_sites, copy, extract_sites, model_info, nonce, statements, zero
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "CidIs": {
+        "arm64": "96684ed4e4a0acc31385bce6b23049e39b7243f6abe6900f582f7035ac3e48dd",
+        "x86_64": "9612d0f8a5612a3cc38775fe81dc3712b28f94474a3b1eefc73ec0e0a7d4d447",
+        "riscv64": "c68242c8ecf94826f359bade8bf90365ebd11ffab7b9b154d639e0dcc49d4c31",
+    },
+    "BytesIs": {
+        "arm64": "2cc965587ed82b5ec38e80716b70a843d94ac2e34366760691ee5a5a887276f6",
+        "x86_64": "aae37861fd9d4e3fefb2ab2ee5f686e5ae37e2d35d3da340f769295df6a64458",
+        "riscv64": "60972ab82f8a8a1c7a364990af5a8ba4979677651b80066f6ee3a12b68825eb0",
+    },
     "Equal": {
         "arm64": "b88f424681fe7f44b755f61dd3588f938df9bb5ac7e88ff8cf2d2c76d35ea19f",
         "x86_64": "d8891bf6b1e6ea72a1fafca41c8cff700e43779b8707be5541efa61aef5e9857",
@@ -322,6 +333,10 @@ def main():
         for name in LEAVES:
             proof, targets = validate(job, args, manifest, name)
             proofs.append(proof)
+            for entry in targets:
+                if entry["function"] in WRAPPERS:
+                    callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
+                    check_callee(entry, callee)
             records.extend(targets)
         # Replay the union in one empty kernel. The ISA dependencies are
         # shared, while each theorem's provider and type were checked above.

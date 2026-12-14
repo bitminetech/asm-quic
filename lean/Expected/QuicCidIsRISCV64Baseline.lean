@@ -12,7 +12,7 @@ open Equal.RISCV64 (PlatformState view word samePlatform)
 
 def nativeKey (load : Load .linuxRV) (s : PlatformState) : Public :=
   let regs := s.cpu.regs
-  ⟨load.actualEntry, 0x4e310 + load.slide, (regs.get? .x10).getD 0, (regs.get? .x11).getD 0,
+  ⟨load.actualEntry, linkedEntries.2 + load.slide, (regs.get? .x10).getD 0, (regs.get? .x11).getD 0,
     (regs.get? .x12).getD 0, (regs.get? .x13).getD 0,
     (regs.get? .x2).getD 0, load.actualCall + 4⟩
 

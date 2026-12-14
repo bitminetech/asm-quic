@@ -41,7 +41,7 @@ class Evidence(unittest.TestCase):
             self.assertIn((f, "x86_64"), valid)
             self.assertIn((f, "riscv64"), valid)
             self.assertEqual(table(f, {}, valid).count("✅"), 3)
-        self.assertNotIn("✅", table("quic_cid_is", {}, valid))
+        self.assertNotIn("✅", table("quic_may_elicit", {}, valid))
 
     def test_reject_stale_or_incomplete(self):
         for change in (
@@ -57,6 +57,14 @@ class Evidence(unittest.TestCase):
             lambda data: data["records"][0].update(artifact_sha256="0" * 64),
             lambda data: data["records"][0].update(os="wrong-platform"),
         ):
+            with self.changed(change), self.assertRaises(ValueError):
+                self.verify()
+
+    def test_comparison_callee(self):
+        for key in ("target", "site", "bytes"):
+            def change(data):
+                row = next(r for r in data["records"] if r["function"] == "quic_cid_is")
+                row["placement"]["tail"][key] = "00"
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
 

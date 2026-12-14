@@ -16,7 +16,7 @@ def rows : List (Nat × List UInt8 × Instr) :=
    (14, [0x48,0x89,0xc2], ⟨.mov .q (.reg .rdx) (.reg .rax), 3⟩),
    (17, [0x4c,0x89,0xc1], ⟨.mov .q (.reg .rcx) (.reg .r8), 3⟩),
    (20, [0x31,0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
-   (22, [0xe9,0x25,0xe4,0xff,0xff], ⟨.jmp (.rel (-7131)), 5⟩),
+   (22, [0xe9,0x05,0xe3,0xff,0xff], ⟨.jmp (.rel (-7419)), 5⟩),
    (27, [0x31,0xc0], ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩),
    (29, [0x49,0x89,0x00], ⟨.mov .q (.mem {base := some .r8}) (.reg .rax), 3⟩),
    (32, [0xc3], ⟨.ret, 1⟩)]
@@ -45,7 +45,7 @@ inductive Executes (base : Address) : List Event → Cpu → Cpu → Prop where
 
 def count (s : Cpu) := s.mem.readSize .q s.regs.rsi
 def extent (s : Cpu) := s.mem.readSize .q s.regs.rcx
-def tailPC (base : Address) := base - 7104
+def tailPC (base : Address) := base - 7392
 
 structure Entry (base : Address) (s : Cpu) : Prop where
   pc : s.rip = base

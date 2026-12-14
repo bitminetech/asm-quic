@@ -39,11 +39,13 @@ def scope (k : Public) (a : Address) (w : Nat) : MemoryAccessType mem_payload �
   | .Load .Data => w = 8 ∧ (a = k.n ∨ a = k.m)
   | _ => False
 
+def linkedEntries : Address × Address := (0x536c0, 0x4e310)
+
 structure Entry (load : Load .linuxRV) (k : Public) (mapping : LinuxMapping)
     (physicalAt : Address → Address) (footprint : Nat → Prop) (s : RAMMachine) : Prop where
-  linked : load.linkedEntry = 0x536c0
+  linked : load.linkedEntry = linkedEntries.1
   placed : k.entry = load.actualEntry
-  placedTail : k.tailEntry = 0x4e310 + load.slide
+  placedTail : k.tailEntry = linkedEntries.2 + load.slide
   continuation : k.resume = load.actualCall + 4
   pc : s.regs.get? .PC = some k.entry
   first : s.regs.get? .x10 = some k.p

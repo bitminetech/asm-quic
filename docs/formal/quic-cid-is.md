@@ -49,7 +49,18 @@ protected bytes. The loader must preserve the audited executable regions and
 the direct transfer under the common load slide. Hardware correspondence,
 the loader, instruction-byte extraction and the Lean kernel remain trusted.
 
-## Aligned replay
+## Current CI binding
+
+The [wrapper checker](../../tests/verification/check_comparison_wrappers.py)
+extracts both entry addresses and the wrapper image from the reviewed Lean
+definitions. It compares three calls from `quic_tp_read`,
+their inherited return addresses and the next two instructions. It also
+checks the wrapper instruction boundaries, the tail transfer and the file
+mappings and fixups under the common slide. Replay requires the matching
+`quic_equal` proof on the same executable and target. CI rejects a missing
+callee or disagreement about the tail site, encoding or destination.
+
+## Earlier aligned replay
 
 The three `quic_tp_read` call sites copy the checked wire span to the aligned
 varint scratch area. A length over 20 takes the transport parameter error

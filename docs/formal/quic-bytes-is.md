@@ -28,7 +28,18 @@ callee suffix. The timing statement uses value-independent costs under fixed
 public machine history. The RV64GC proof assumes ordinary user-mode RAM under
 stable translation and the platform's physical non-aliasing guarantees.
 
-## Linked development evidence
+## Current CI binding
+
+The [wrapper checker](../../tests/verification/check_comparison_wrappers.py)
+extracts both entry addresses and the wrapper image from the reviewed Lean
+definitions. It compares six calls across the certificate and handshake paths,
+their inherited return addresses and the next two instructions. It also
+checks the wrapper instruction boundaries, the tail transfer and the file
+mappings and fixups under the common slide. Replay requires the matching
+`quic_equal` proof on the same executable and target. CI rejects a missing
+callee or disagreement about the tail site, encoding or destination.
+
+## Earlier linked development evidence
 
 All seven runners were linked from assembly and caller revision
 `54ea25a5a300683b6a8ec244e2d3f28cd96f1eb4`. The artifact inspection

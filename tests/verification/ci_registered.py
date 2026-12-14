@@ -3,6 +3,7 @@ import ast
 
 import check_cc_acked_baseline_linked as acked
 import check_cc_lost_baseline as lost
+import check_comparison_wrappers as wrappers
 import check_copy_linked as copy
 import check_equal_linked as equal
 import check_mask_header_baseline as mask
@@ -27,6 +28,8 @@ REGISTERED = {
     "CCLost": (lost, "recovery", False),
     "RTTSample": (rtt, "recovery", False),
     "Equal": (equal, "node", False),
+    "CidIs": (wrappers, "tls", False),
+    "BytesIs": (wrappers, "certificates", False),
     "Copy": (copy, "node", False),
     "Zero": (zero, "node", False),
     "CCAckedRFC": (acked, "recovery", False),
@@ -38,7 +41,7 @@ def model_info(driver, isa):
         return {"arm64": ("ARM64", "ARM64", "image"),
                 "x86_64": ("X86", "X86_64", "image"),
                 "riscv64": ("RISCV64", "RISCV64", "imageBytes")}[isa]
-    if driver in (acked, equal):
+    if driver in (acked, equal, wrappers):
         suffix = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}[isa]
         return suffix, suffix, "equalRequirements.image" if driver is acked else "registered"
     parts = driver.MODELS[isa]
@@ -50,6 +53,8 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name in ("CidIs", "BytesIs"):
+        return f"{prefix}.{system.capitalize()}Equal", f"{prefix}.{system}_equal"
     if name == "PTOPeriodUncapped":
         return f"{prefix}.{system.capitalize()}Baseline", f"{prefix}.{system}_baseline_equal"
     return f"{prefix}.{system.capitalize()}Expected", f"{prefix}.{system}_equal"
@@ -150,6 +155,8 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
+    if driver is wrappers:
+        return wrappers.extract(job, expected, prefix, isa)
     if driver is equal:
         return extract_equal(job, expected, prefix, isa)
     if driver in (copy, zero):
@@ -166,6 +173,8 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
+    if driver is wrappers:
+        return wrappers.check(args, manifest, image, *data)
     if driver is equal:
         return check_equal(args, manifest, image, data[0])
     if driver in (copy, zero):

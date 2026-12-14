@@ -174,8 +174,9 @@ private theorem tailGrant {k : Equal.Registered.Public} {mapping phy f s t}
       ⟨_, listed, within _ _ _ _ (lease.readsValid _ listed) hi (by omega)⟩ (grant.secondRead i hi)
 
 private theorem linkedTarget {load k mapping phy f s} (e : Entry load k mapping phy f s) :
-    address k.entry 28 - 6940#64 = k.tailEntry := by
+    address k.entry 28 - 7212#64 = k.tailEntry := by
   rw [e.placed, load.entryIdentity, e.linked, e.placedTail]
+  simp only [linkedEntries]
   unfold address
   bv_omega
 
@@ -346,8 +347,8 @@ theorem checkedTransfer (load : Load .linuxRV) (k : Public) (mapping : LinuxMapp
       apply liveAt entry frameG .tail
       simpa only [Site.off, addOff 24 4] using atAdvance f (atOff 24) .x13 k.output
     have tailLease := entry.equalGrant same
-    have jumpAddress : atOff 28 - 6940#64 = k.tailEntry := linkedTarget entry
-    have jumpEven : Sail.BitVec.access (atOff 28 - 6940#64) 0 = 0#1 := by
+    have jumpAddress : atOff 28 - 7212#64 = k.tailEntry := linkedTarget entry
+    have jumpEven : Sail.BitVec.access (atOff 28 - 7212#64) 0 = 0#1 := by
       rw [jumpAddress]
       simpa [address] using evenOffset k.tailEntry 0 tailLease.entryEven (by decide)
     have jumpRun : Equal.RISCV64.fetchedStep.run g = .ok true mid := by

@@ -168,10 +168,10 @@ theorem checkedPrefix : PrefixExpected := by
         simp [address, BitVec.add_assoc]
       rw [xorStep h entry.live, nextPC]
       rfl
-    refine stepAt (s := k) 22 [0xe9,0x25,0xe4,0xff,0xff] _ entry.image entry.live rfl
+    refine stepAt (s := k) 22 [0xe9,0x05,0xe3,0xff,0xff] _ entry.image entry.live rfl
       (by decide) rfl rfl (t := t) ?_ rfl (.stop _)
-    have target : k.rip + 5#64 + 18446744073709544485#64 = tailPC base := by
-      change address base 22 + 5#64 + 18446744073709544485#64 = tailPC base
+    have target : k.rip + 5#64 + 18446744073709544197#64 = tailPC base := by
+      change address base 22 + 5#64 + 18446744073709544197#64 = tailPC base
       unfold address tailPC
       bv_omega
     simp [t, step, Cpu.stopped, show k.ms = none from entry.live, Cpu.setRipChecked, Cpu.setRip,

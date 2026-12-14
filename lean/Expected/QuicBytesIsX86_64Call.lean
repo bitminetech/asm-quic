@@ -14,9 +14,9 @@ def OS.profile : OS → Profile
   | .macos => .macosX86
 
 def OS.linkedEntries : OS → Address × Address
-  | .linux => (0x23a420, 0x238860)
-  | .windows => (0x140015a70, 0x140013eb0)
-  | .macos => (0x10000b5a0, 0x1000099e0)
+  | .linux => (0x239d40, 0x238060)
+  | .windows => (0x140015b90, 0x140013eb0)
+  | .macos => (0x10000b6c0, 0x1000099e0)
 
 def destination {os : OS} (load : Load os.profile) : Address :=
   os.linkedEntries.2 + load.slide
