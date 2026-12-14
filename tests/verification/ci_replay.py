@@ -4,6 +4,7 @@ Run from the independently pinned checkout. Only the reviewed source and
 model commits are elaborated. Proposed changes are inputs to byte comparisons.
 """
 import argparse
+import ast
 import json
 from pathlib import Path
 import re
@@ -23,9 +24,21 @@ import check_rd24_baseline as rd24
 import check_vlen_baseline as vlen
 import check_vput2_baseline as vput2
 import check_ring_free_baseline as ring_free
+import check_elicit_baseline as elicit
+import check_stream_reset_acked_baseline as reset_acked
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "Elicit": {
+        "arm64": "7b58eac0955cf60c7ba6e85f06c673866fbc1bfb36a5a69984895b898e604f2f",
+        "riscv64": "7bd2b56ac60b2e17ec4f8736d88202455df0a844ef1d6cbd95b6f863a626f9b9",
+        "x86_64": "702f47b76cbaf10e262c67f4f2d925f8526489c34b8d7cefca45413c7f3ee49e",
+    },
+    "StreamResetAcked": {
+        "arm64": "6763a639702dd06f4f900a5a12a61088333562b548a9c9d8445b3be47353867b",
+        "riscv64": "2ed1f47e4f3933b66e02ce46d7bea92d07bf8ca3c46fa883652078a36eb51660",
+        "x86_64": "1eb9efde72f44ec771e69a7b3cd3f580cd843a745137dbe5467db41f5d4a1ee7",
+    },
     "Put16": {
         "arm64": "61e7b0b25f15afd6d73a2e97a379c8e13aa09d3fcd777430eb62a1d12a7ebed4",
         "riscv64": "b61cb8cf53b73bba5199827e073e422378f8fa5b1f77b0308c354ac1f288653a",
@@ -75,6 +88,8 @@ IMAGES = {
 
 # Driver, requirements document, and separately executable reference vectors.
 LEAVES = {
+    "Elicit": (elicit, "packets", True),
+    "StreamResetAcked": (reset_acked, "streams", True),
     "Put16": (put16, "node", True),
     "Put24": (put24, "node", True),
     "Get24": (get24, "node", False),
@@ -115,7 +130,10 @@ def bind(args, manifest, name, driver, prefix, model):
         require(path.stat().st_size == artifact["size"] and digest(path) == artifact["sha256"],
                 f"changed artifact {target}")
         inputs = args.objdump, path, target, model.read_bytes(), sha
-        if driver is get24:
+        if driver in (elicit, reset_acked):
+            incoming = ast.literal_eval((model.parent / f"{name}-{target}.txt").read_text())
+            placement = driver.check(*inputs, incoming)
+        elif driver is get24:
             placement = put24.check(*inputs, callers={"quic_tls_feed": 1}, symbol_name=function)
         elif driver is put24:
             placement = put24.check(*inputs, callers=PUT24_CALLERS)
@@ -129,7 +147,10 @@ def bind(args, manifest, name, driver, prefix, model):
                             theorem=f"{prefix}.{system}_equal"))
     if args.isa == "x86_64":
         artifact = manifest["artifacts"]["linux-x86_64"]
-        mapping = HERE / (function.removeprefix("quic_") + "-x86_64-llvm23.json")
+        stem = function.removeprefix("quic_")
+        if driver is reset_acked:
+            stem = stem.replace("_", "-")
+        mapping = HERE / (stem + "-x86_64-llvm23.json")
         command = [sys.executable, "-I", HERE / "check_x86_llvm_binding.py", "--linked"]
         for label, path, pin in (
             ("object", args.artifact_root / artifact["path"], artifact["sha256"]),
@@ -155,7 +176,7 @@ def validate(job, args, manifest, name):
             f"changed requirements for {function}")
     inputs = [f"docs/formal/{function.replace('_', '-')}.md", "include/quic.inc",
               "lean/Imports/ethlib.lock.json"]
-    if driver is ring_free:
+    if driver in (ring_free, elicit, reset_acked):
         inputs.append("include/state.inc")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
@@ -168,6 +189,12 @@ def validate(job, args, manifest, name):
     extract = job.out / "Extract.lean"
     extract.write_text(f'import {expected}\n#eval IO.FS.writeBinFile "{model.name}" '
                        f'⟨{prefix}.{image_name}.toArray⟩\n')
+    if driver in (elicit, reset_acked):
+        with extract.open("a") as f:
+            for target in manifest["artifacts"]:
+                profile = driver.PROFILE[target]
+                f.write(f'#eval IO.FS.writeFile "{name}-{target}.txt" (reprStr '
+                        f'(Quic.{name}.Registered.incoming .{profile}))\n')
     job.run("lean", extract)
     require(digest(model) == IMAGES[name][isa], "reviewed model image mismatch")
     records = bind(args, manifest, name, driver, prefix, model)

@@ -8,6 +8,8 @@ Each leaf below has three x86-64 and three ARM64 profiles for Linux, Windows and
 
 | Function | Claims and expected statements | Linked artifact check |
 |---|---|---|
+| [`quic_elicit`](../reference/packets.md#function-quic_elicit) | [Registration](quic-elicit.md) | [Checker](../../tests/verification/check_elicit_baseline_linked.py) |
+| [`quic_stream_reset_acked`](../reference/streams.md#function-quic_stream_reset_acked) | [Registration](quic-stream-reset-acked.md) | [Checker](../../tests/verification/check_stream_reset_acked_baseline_linked.py) |
 | [`quic_put16`](../reference/node.md#function-quic_put16) | [Registration](quic-put16.md) | [Checker](../../tests/verification/check_put16_linked.py) |
 | [`quic_put24`](../reference/node.md#function-quic_put24) | [Registration](quic-put24.md) | [Checker](../../tests/verification/check_put24_linked.py) |
 | [`quic_get24`](../reference/node.md#function-quic_get24) | [Registration](quic-get24.md) | [Checker](../../tests/verification/check_put24_linked.py) |

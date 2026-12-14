@@ -72,8 +72,7 @@ def extract_registration(lean, temp, expected_module, prefix, image_name, model)
         if target.endswith(f"-{model}"):
             roster += (
                 f'#eval IO.FS.writeFile "{target}.txt" (reprStr '
-                f'((Quic.Elicit.Registered.linkedEntry .{profile}).toNat, '
-                f'Quic.Elicit.Registered.incoming .{profile}))\n'
+                f'(Quic.Elicit.Registered.incoming .{profile}))\n'
             )
     extract.write_text(f'import {expected_module}\n'
                        f'#eval IO.FS.writeBinFile "model.bin" ⟨{prefix}.{image_name}.toArray⟩\n'
@@ -97,7 +96,7 @@ def bind(args, seal, runners, model, prefix, image, registrations):
         path = args.artifact_root / artifact["path"]
         require(path.stat().st_size == artifact["size"] and digest_file(path) == artifact["sha256"],
                 f"runner digest differs for {target}")
-        placement = check(args.objdump, path, target, image.read_bytes(), digest, *registrations[target])
+        placement = check(args.objdump, path, target, image.read_bytes(), digest, registrations[target])
         placements[target] = placement
         records.append({
             "function": "quic_elicit", "proof": "equal", "isa": model, "os": os_name,

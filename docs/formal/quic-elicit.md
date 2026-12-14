@@ -85,6 +85,16 @@ and instruction retirement under fixed public history, including the memory
 read-modify-write, return and any required data-independent timing setup.
 Physical leakage and application-level timing are outside that model.
 
+## Current linked registration
+
+The theorem quantifies over the linked entry address. Its registered list fixes
+the signed displacement from that entry to each call and the width of the
+first continuation instruction. CI extracts this list from the expected Lean
+module, checks the symbol in the linked image, decodes the direct targets and
+compares every caller, displacement and continuation width. The evidence
+records the exact addresses and binary hash per target. The coordinates
+below describe an earlier development build.
+
 ## Linked development builds
 
 The [linked checker](../../tests/verification/check_elicit_baseline_linked.py)

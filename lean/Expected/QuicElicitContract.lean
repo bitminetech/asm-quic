@@ -7,30 +7,20 @@ open Quic.Baseline Quic.Put24.Contract
 
 abbrev TraceEvent := Address × Option (Address × Nat) × Option (Address × Nat)
 
-def linkedEntry : Profile → Address
-  | .linuxX86 => 0x243520
-  | .windowsX86 => 0x14001ee60
-  | .macosX86 => 0x100014b70
-  | .linuxArm => 0x2532f0
-  | .windowsArm => 0x14001cec0
-  | .macosArm => 0x100013fd0
-  | .linuxRV => 0x57830
-
 /-- Call offsets relative to the leaf and decoded continuation lengths. -/
 def incoming : Profile → List (Nat × Nat)
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    [(0x35c,4),(0x3c2,8),(0x774,8),(0x7c0,7),(0x873,8),(0x91d,8),
-      (0x9c7,7),(0xb67,8),(0xc51,4),(0xd44,8),(0x10c6,5)]
+    [(0x44c,4),(0x4db,8),(0x964,8),(0x9d9,7),(0xac9,8),(0xbaa,8),
+      (0xc8b,7),(0xeaa,8),(0xfd3,4),(0x1105,8),(0x1540,5)]
   | .linuxRV =>
-    [(0x28e,2),(0x2ec,4),(0x5fa,4),(0x64c,4),(0x6b2,4),(0x726,4),
-      (0x79a,4),(0x8c0,4),(0x94c,4),(0x9d8,4),(0xcae,2)]
+    [(0x374,2),(0x3e2,4),(0x850,4),(0x8f4,4),(0x99c,4),(0xa4e,4),
+      (0xb00,4),(0xcdc,4),(0xddc,4),(0xedc,4),(0x124c,2)]
   | _ =>
-    [(0x370,4),(0x3dc,4),(0x820,4),(0x868,4),(0x910,4),(0x9bc,4),
-      (0xa68,4),(0xc1c,4),(0xd04,4),(0xde8,4),(0x1174,4)]
+    [(0x41c,4),(0x4a4,4),(0x958,4),(0x9bc,4),(0xa80,4),(0xb44,4),
+      (0xc08,4),(0xe20,4),(0xf38,4),(0x104c,4),(0x1428,4)]
 
 def LinkedCall (p : Profile) (load : Load p) (width : Nat) : Prop :=
-  load.linkedEntry = linkedEntry p ∧
-    ∃ off, (off, width) ∈ incoming p ∧ load.linkedCall = linkedEntry p + BitVec.ofNat 64 off
+  ∃ off, (off, width) ∈ incoming p ∧ load.linkedCall = load.linkedEntry + BitVec.ofNat 64 off
 
 def textSize : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 7

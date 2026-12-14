@@ -7,24 +7,14 @@ open Quic.Baseline Quic.Put24.Contract
 
 abbrev TraceEvent := Address × Option (Address × Nat) × Option (Address × Nat)
 
-def linkedEntry : Profile → Address
-  | .linuxX86 => 0x240610
-  | .windowsX86 => 0x14001bf50
-  | .macosX86 => 0x100011c60
-  | .linuxArm => 0x2504c0
-  | .windowsArm => 0x14001a090
-  | .macosArm => 0x1000111a0
-  | .linuxRV => 0x551d0
-
 /-- Signed call offsets relative to the leaf and decoded continuation lengths. -/
 def incoming : Profile → List (Int × Nat)
-  | .linuxX86 | .windowsX86 | .macosX86 => [(-0x10e6, 4)]
-  | .linuxArm | .windowsArm | .macosArm => [(-0x1278, 4)]
-  | .linuxRV => [(-0x10c8, 2)]
+  | .linuxX86 | .windowsX86 | .macosX86 => [(-0x1776, 4)]
+  | .linuxArm | .windowsArm | .macosArm => [(-0x1810, 4)]
+  | .linuxRV => [(-0x14b8, 2)]
 
 def LinkedCall (p : Profile) (load : Load p) (width : Nat) : Prop :=
-  load.linkedEntry = linkedEntry p ∧
-    ∃ off, (off, width) ∈ incoming p ∧ load.linkedCall = linkedEntry p + BitVec.ofInt 64 off
+  ∃ off, (off, width) ∈ incoming p ∧ load.linkedCall = load.linkedEntry + BitVec.ofInt 64 off
 
 def textSize : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 7
