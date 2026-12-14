@@ -58,6 +58,28 @@ for d in go/v0.46 go/v0.47 go/v0.48 rust/v0.53 rust/v0.54 rust/v0.55 rust/v0.56 
         sed -i.orig -e "s|^FROM lukemathwalker/cargo-chef:0.1.68-rust-bullseye as chef|FROM $chef as chef|" \
             -e 's|^FROM debian:bullseye$|FROM debian:bookworm|' "$src/interop-tests/Dockerfile.native"
         docker build -q -t "$name" -f "$src/interop-tests/Dockerfile.native" "$src" >/dev/null
+    elif [ "$d" = jvm/v1.3 ]; then
+        # Keep Gradle downloads across Maven Central rate-limit retries.
+        sha=$(sed -n 's/^commitSha := //p' "$impl/$d/Makefile")
+        src=$impl/$d/jvm-libp2p-$sha
+        if [ ! -d "$src" ]; then
+            curl -fsSL --retry 3 -o "$src.zip" "https://github.com/libp2p/jvm-libp2p/archive/$sha.zip"
+            (cd "$impl/$d" && unzip -q -o "$src.zip")
+        fi
+        grep -qxF 'RUN ./gradlew build -x test --no-daemon' "$src/Dockerfile"
+        sed 's|^RUN ./gradlew build -x test --no-daemon$|RUN --mount=type=cache,target=/root/.gradle,sharing=locked ./gradlew build -x test --no-daemon --max-workers=2|' \
+            "$src/Dockerfile" > "$impl/$d/Dockerfile.ci"
+        for delay in 60 180 0; do
+            if docker build --progress=plain -t "$name" -f "$impl/$d/Dockerfile.ci" "$src" > "$impl/$d/build.log" 2>&1; then
+                break
+            fi
+            tail -n 60 "$impl/$d/build.log" >&2
+            if [ "$delay" = 0 ] || ! grep -Eiq 'repo[.]maven[.]apache[.]org.*status code 429' "$impl/$d/build.log"; then
+                exit 1
+            fi
+            echo "Maven Central rate limit. Retrying in $delay seconds." >&2
+            sleep "$delay"
+        done
     elif [ "$d" = nim/v2.4 ]; then
         # The old resolver fails on the current package index. Keep the
         # test-plans peer and Nim 2.2.10, pin only Nimble to v0.28.1.
