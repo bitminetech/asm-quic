@@ -38,6 +38,16 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "HeapRoom": {
+        "arm64": "b2c1091addd161ebd1ad05a64d615872d8164b094994da9ae8644db88fb4864e",
+        "riscv64": "1ba6c12cf9773bfa289f6e1791955ebd1867aac205232f6118b396bdd8f29825",
+        "x86_64": "f1c165f3827571a5d60628cf936cda86c413fc86772dfb1f40a092d5f52a5154"
+    },
+    "WakeAt": {
+        "arm64": "deeee5de1faece63340397eb3d9459593d61979c89c53d9f6149ad830adb21a6",
+        "riscv64": "2a12a2fb5750c3ece23aad56eea5f922e2f4c0fdbfc51f5aba979fc6528df755",
+        "x86_64": "a768f449ae81875c05de89e2eb2e4ff009bc6ac5f6f43c67313b3083c1d51c03"
+    },
     "DerSigGet": {
         "arm64": "f02b829141fba6e1e14cce4e7499f89f269052c63674b39c32a5eef8a20393ee",
         "riscv64": "af408825161954896d874bcf24bc9fc9a647b0628e80c2f25a0dd0bec19d7fb5",
@@ -473,6 +483,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name in ("WakeAt", "HeapRoom"):
+        return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name == "Slot":
         return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
     if name == "Layout":
@@ -528,6 +540,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name in ("WakeAt", "HeapRoom"):
+        return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name == "Slot":
         return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
     if name == "Layout":

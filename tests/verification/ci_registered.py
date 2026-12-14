@@ -29,6 +29,8 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "WakeAt": (transport, "node", False),
+    "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
     "RangesAdd": (transport, "streams", False),

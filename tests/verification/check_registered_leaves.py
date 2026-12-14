@@ -21,6 +21,8 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "WakeAt": ("quic_wake_at", ["quic_step"] + ["quic_conn_deadline"] * 8),
+    "HeapRoom": ("quic_heap_room", ["quic_conn_new"]),
     "Slot": ("quic_slot", ["quic_conn", "quic_stream"]),
     "Layout": ("quic_layout", ["quic_state_size", "quic_init"]),
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
@@ -134,7 +136,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
     symbol, callers = NAMES[name]
     if name == "Layout" and target.startswith("macos-"):
         callers = ["_" + c for c in callers]
-    if name == "Room" and target.startswith("macos-"):
+    if name in ("Room", "WakeAt") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     setups = setups or {}
     if name in ("Handle", "ConnHandle"):

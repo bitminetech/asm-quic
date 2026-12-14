@@ -1013,6 +1013,14 @@ quic_heap_room(order, room) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `order`, `room`.
 
+### Reference
+
+- [Lean heap capacity](../../lean/Reference/QuicHeapRoom.lean) follows the order bounds and block header in the internal heap layout.
+
+### Proofs
+
+- [`equal` for the seven target profiles](../formal/quic-heap-room.md), including the capacity conversion in `quic_conn_new`.
+
 ## Function `quic_random`
 
 Draws random bytes from the generator of the state: SHA-256(key || counter) for each 32 bytes, the counter one higher each time.
@@ -1235,6 +1243,11 @@ quic_wake_at(time, wake) -> status
 - Stores `time` to `wake` exactly when `time` is strictly earlier in unsigned order. An absent requested deadline leaves the current wake unchanged.
 - Preserves all memory outside the wake word.
 
+### Function never
+
+- Increases the current deadline or stores a word on an equal-time comparison.
+- Makes a call or starts pending work.
+
 ### Effects
 
 - Borrows both pointers until return.
@@ -1255,6 +1268,10 @@ quic_wake_at(time, wake) -> status
 ### Reference
 
 - Appendix A.8 selects the earliest loss time across packet number spaces and uses a strict earlier-time test when computing the PTO time. This node uses the same earliest-time operation to combine the resulting recovery deadline with its other eligible timers. The pinned EthLib QUIC modules cover wire encoding, packets, keys, protection and TLS. [RFC 9002 Appendix A.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.8) · [Pinned EthLib QUIC modules](https://github.com/ethereum/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic) · [Local Lean reference](../../lean/Reference/QuicWakeAt.lean)
+
+### Proofs
+
+- [`equal` for the seven target profiles](../formal/quic-wake-at.md).
 
 ## Function `quic_slot`
 

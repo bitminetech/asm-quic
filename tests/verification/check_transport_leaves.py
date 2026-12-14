@@ -78,7 +78,9 @@ def registration(name, prefix, isa, target, profile):
         return (f"({linked}.image .{profile})", sites,
                 f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
                 "(s.offset, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
-    if name == "Layout":
+    if name in ("WakeAt", "HeapRoom"):
+        image = f"({root}.Registered.image .{profile})"
+    if name in ("WakeAt", "HeapRoom", "Layout"):
         if isa == "x86_64":
             sites = (f"let code := {image}; "
                      "((List.range code.length).foldl (fun (acc : Nat × List Nat) _ => "
@@ -86,6 +88,16 @@ def registration(name, prefix, isa, target, profile):
                      "| none => acc | some i => (acc.1 + i.len, acc.1 :: acc.2)) (0, [])).2.reverse")
         else:
             sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        if name != "Layout":
+            linked = root + ".Registered"
+            setup = "s.setup.map UInt8.toNat" if name == "HeapRoom" else "([] : List Nat)"
+            padding = "([] : List Nat)"
+            if isa == "riscv64":
+                padding = (f"({linked}.fetchPadding .linuxRV).map UInt8.toNat" if name == "HeapRoom" else
+                           f"({linked}.rvFetchImage.drop ({image}).length).map UInt8.toNat")
+            return (image, sites,
+                    f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
+                    f"(s.offset, {setup}, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), {padding})")
         linked = root + ".Registered"
         return (image, sites,
                 f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
@@ -143,13 +155,17 @@ def check(args, manifest, model, name, registrations):
     for target, info in manifest["artifacts"].items():
         sites, *row = registrations[target]
         opts = {}
-        if name in ("Layout", "Slot"):
-            entry, calls = row
+        if name in ("Layout", "Slot", "WakeAt", "HeapRoom"):
+            entry, calls, *extra = row
             width = {"arm64": 4, "riscv64": 2, "x86_64": 5}[args.isa] if name == "Slot" else None
+            if name == "HeapRoom":
+                width = {"arm64": 4, "riscv64": 4, "x86_64": 7}[args.isa]
+            if name in ("WakeAt", "HeapRoom"):
+                opts["fetch_tail"] = bytes(extra[0])
             reg = [(entry, entry + off, raw, ret[:width]) for off, _, raw, ret in calls]
-            if name == "Slot":
+            if name in ("Slot", "HeapRoom"):
                 opts["continuations"] = {entry + off: bytes(ret) for off, _, _, ret in calls}
-            opts["setups"] = {entry + off: bytes(buf) for off, buf, _, _ in calls}
+            opts["setups"] = {entry + off: bytes(buf) for off, buf, _, _ in calls if buf}
         elif name in WINDOWS:
             reg = POSITIONS[name][target] if name in POSITIONS else row
             opts["window_hash"] = WINDOWS[name][args.isa]
