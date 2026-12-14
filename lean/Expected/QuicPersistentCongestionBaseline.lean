@@ -114,94 +114,10 @@ def IndependenceExpected : Prop :=
     s₁.latestRTT = s₂.latestRTT →
     plannedWrites a s₁ span₁ = plannedWrites a s₂ span₂
 
-def ARMFrame : Prop :=
-  ∀ base (s t : Arm64.State), ARM64.Entry base s → t.mem = ARM64.referenceMemory s →
-    ∀ addr, untouched (ARM64.conn s) addr → t.mem.cells addr = s.mem.cells addr
-
-def X86Frame : Prop :=
-  ∀ base (s t : X86.Cpu), X86_64.Entry base s → t.mem = X86_64.referenceMemory s →
-    ∀ addr, untouched (X86_64.conn s) addr → t.mem.read addr = s.mem.read addr
-
-open Quic.RISCV64.LinuxRAM in
-def RVFrame : Prop :=
-  ∀ (e : RISCV64.Entry) (t : RAMMachine), t.mem = RISCV64.referenceMemory e →
-    ∀ addr, (∀ off, RISCV64.WriteField off → ¬ byteOf (e.physical off) 8 addr) →
-      t.mem[addr.toNat]? = e.initial.mem[addr.toNat]?
-
-def X86Determinism : Prop :=
-  ∀ base s a b t u, X86_64.Fetched base s a t → X86_64.Fetched base s b u →
-    a.length = b.length → a = b ∧ t = u
-
-def ARMDeterminism : Prop :=
-  ∀ base s a b t u, ARM64.Fetched (ARM64.program base) s a t →
-    ARM64.Fetched (ARM64.program base) s b u → a.length = b.length → a = b ∧ t = u
-
-def RVDeterminism : Prop :=
-  ∀ base s a b t u, RISCV64.Fetched base s a t → RISCV64.Fetched base s b u →
-    a.length = b.length → a = b ∧ t = u
-
 def ExpectedWrites : Prop :=
   ∀ isa a s span,
     ((trace isa a (controls s span)).filterMap fun event => event.2.2).map Prod.fst =
       (plannedWrites a s span).map Prod.fst
-
-def X86Capacity : Prop :=
-  ∀ base s, X86_64.Entry base s → validExtents .x86 (X86_64.addresses base s) ∧
-    Partition .x86 (X86_64.addresses base s)
-
-def ARMCapacity : Prop :=
-  ∀ base s, ARM64.Entry base s → validExtents .arm (ARM64.addresses base s) ∧
-    Partition .arm (ARM64.addresses base s)
-
-def RVCapacity : Prop :=
-  ∀ e : RISCV64.Entry, validExtents .rv (RISCV64.addresses e) ∧ Partition .rv (RISCV64.addresses e)
-
-def X86Result : Prop :=
-  ∀ base s t, X86_64.Entry base s → X86_64.Fetched base s (X86_64.observations base s) t →
-    t.mem = X86_64.referenceMemory s ∧ X86_64.NormalReturn s t
-
-def ARMResult : Prop :=
-  ∀ base s t, ARM64.Entry base s → ARM64.Fetched (ARM64.program base) s (ARM64.observations base s) t →
-    t.mem = ARM64.referenceMemory s ∧ ARM64.NormalReturn s t
-
-def RVResult : Prop :=
-  ∀ (e : RISCV64.Entry) t, RISCV64.Fetched e.base e.initial (RISCV64.observations e) t →
-    t.mem = RISCV64.referenceMemory e ∧ RISCV64.NormalReturn e t
-
-def X86Rollback : Prop :=
-  ∀ base s t, X86_64.Entry base s → X86_64.Fetched base s (X86_64.observations base s) t →
-    ¬ (X86_64.before s).duration < (s.mem.readSize .q (X86_64.spanPtr s)).toNat → t.mem = s.mem
-
-def ARMRollback : Prop :=
-  ∀ base s t, ARM64.Entry base s → ARM64.Fetched (ARM64.program base) s (ARM64.observations base s) t →
-    ¬ (ARM64.before s).duration < (s.mem.read64 (ARM64.spanPtr s)).toNat → t.mem = s.mem
-
-def RVRollback : Prop :=
-  ∀ (e : RISCV64.Entry) t, RISCV64.Fetched e.base e.initial (RISCV64.observations e) t →
-    ¬ (RISCV64.before e).duration < (RISCV64.spanValue e).toNat → t.mem = e.initial.mem
-
-/-- The images have no outgoing transfer instruction apart from return.
-This is a static obligation on all reachable modeled instruction rows. -/
-def X86Effects : Prop :=
-  ∀ off ∈ sites .x86 ⟨true,false,true,true,true,true,true⟩, ∃ instr,
-    X86_64.decode (X86_64.bytes.drop off) = some instr ∧
-    match instr.op with
-    | .mov .. | .shift .. | .bin .. | .jcc .. | .ret => True
-    | _ => False
-
-def ARMEffects : Prop :=
-  ∀ instr ∈ ARM64.instructions,
-    match instr with
-    | .ldr .. | .str .. | .bitfield .. | .moveWide .. | .addSubShift .. | .condSelect ..
-    | .bCond .. | .cbz .. | .ret .. => True
-    | _ => False
-
-def RVEffects : Prop :=
-  ∀ row ∈ RISCV64.instructions,
-    match row.2.2 with
-    | .C_LUI .. | .C_ADD .. | .C_SLLI .. | .C_MV .. | .C_LI .. | .C_JR ..
-    | .ITYPE .. | .RTYPE .. | .SHIFTIOP .. | .LOAD .. | .STORE .. | .BTYPE .. => True
-    | _ => False
 
 /-- Every model uses its own machine state, complete byte frame and return
 representation. The generic layer registers the complete requirement record
@@ -248,26 +164,5 @@ def requirements (r : CoreClaims) : Quic.Baseline.Requirements where
   effectPaths := r.effects ∧ ExpectedWrites
   queuedOwnership := r.effects
   integrationClaims := r.integration
-
-def x86Claims (p : Profile) : CoreClaims :=
-  ⟨X86_64.bytes, X86Result, X86Capacity, X86Rollback, X86Frame, X86_64.ObservedExecution,
-    X86Determinism, X86Effects, Linked.X86Expected p⟩
-
-def armClaims (p : Profile) : CoreClaims :=
-  ⟨ARM64.words.flatMap fun w => (Arm64.Program.wordToBytesLE w).map (UInt8.ofNat ∘ BitVec.toNat),
-    ARMResult, ARMCapacity, ARMRollback, ARMFrame, ARM64.ObservedExecution,
-    ARMDeterminism, ARMEffects, Linked.ARMExpected p⟩
-
-def rvClaims : CoreClaims :=
-  ⟨RISCV64.image, RVResult, RVCapacity, RVRollback, RVFrame, RISCV64.ObservedExecution,
-    RVDeterminism, RVEffects, Linked.LinuxRVExpected⟩
-
-def LinuxX86Expected : Prop := Quic.Baseline.Equal (requirements (x86Claims .linuxX86))
-def WindowsX86Expected : Prop := Quic.Baseline.Equal (requirements (x86Claims .windowsX86))
-def MacosX86Expected : Prop := Quic.Baseline.Equal (requirements (x86Claims .macosX86))
-def LinuxARMExpected : Prop := Quic.Baseline.Equal (requirements (armClaims .linuxArm))
-def WindowsARMExpected : Prop := Quic.Baseline.Equal (requirements (armClaims .windowsArm))
-def MacosARMExpected : Prop := Quic.Baseline.Equal (requirements (armClaims .macosArm))
-def LinuxRVExpected : Prop := Quic.Baseline.Equal (requirements rvClaims)
 
 end Quic.PersistentCongestion.Baseline

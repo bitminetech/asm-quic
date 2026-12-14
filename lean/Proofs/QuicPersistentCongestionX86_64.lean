@@ -1,4 +1,4 @@
-import Expected.QuicPersistentCongestionBaseline
+import Expected.QuicPersistentCongestionX86_64Baseline
 import Proofs.QuicPersistentCongestionArithmetic
 
 namespace Quic.PersistentCongestion.X86_64

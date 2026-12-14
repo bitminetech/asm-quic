@@ -90,32 +90,4 @@ def trace (isa : ISA) (a : Addresses) (control : PublicControls) : List TraceEve
 def duration (retireCost : Nat) (eventCost : TraceEvent → Nat) (observed : List TraceEvent) : Nat :=
   observed.length * retireCost + (observed.map eventCost).sum
 
-def ARM64.addresses (base : Word) (s : Arm64.State) : Addresses := ⟨base, conn s, spanPtr s, 0⟩
-def X86_64.addresses (base : Word) (s : X86.Cpu) : Addresses := ⟨base, conn s, spanPtr s, s.regs.rsp⟩
-def RISCV64.addresses (e : RISCV64.Entry) : Addresses := ⟨e.base, e.conn, e.span, 0⟩
-
-def ARM64.observations (base : Word) (s : Arm64.State) : List TraceEvent :=
-  trace .arm (addresses base s) (controls (before s) (s.mem.read64 (spanPtr s)))
-
-def X86_64.observations (base : Word) (s : X86.Cpu) : List TraceEvent :=
-  trace .x86 (addresses base s) (controls (before s) (s.mem.readSize .q (spanPtr s)))
-
-def RISCV64.observations (e : RISCV64.Entry) : List TraceEvent :=
-  trace .rv (addresses e) (controls (before e) (spanValue e))
-
-def ARM64.ObservedExecution : Prop :=
-  ∀ base s, Entry base s →
-    ∃ t, Fetched (program base) s (observations base s) t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t ∧ (observations base s).length ≤ 27
-
-def X86_64.ObservedExecution : Prop :=
-  ∀ base s, Entry base s →
-    ∃ t, Fetched base s (observations base s) t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t ∧ (observations base s).length ≤ 25
-
-def RISCV64.ObservedExecution : Prop :=
-  ∀ e : RISCV64.Entry,
-    ∃ t, Fetched e.base e.initial (observations e) t ∧ t.mem = referenceMemory e ∧
-      NormalReturn e t ∧ (observations e).length ≤ 39
-
 end Quic.PersistentCongestion

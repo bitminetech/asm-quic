@@ -21,6 +21,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "PersistentCongestion": ("quic_persistent_congestion", ["quic_detect_loss"]),
     "WakeAt": ("quic_wake_at", ["quic_step"] + ["quic_conn_deadline"] * 8),
     "HeapRoom": ("quic_heap_room", ["quic_conn_new"]),
     "Slot": ("quic_slot", ["quic_conn", "quic_stream"]),

@@ -80,7 +80,10 @@ def registration(name, prefix, isa, target, profile):
                 "(s.offset, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
     if name in ("WakeAt", "HeapRoom"):
         image = f"({root}.Registered.image .{profile})"
-    if name in ("WakeAt", "HeapRoom", "Layout"):
+    if name == "PersistentCongestion":
+        claims = {"arm64": f"armClaims .{profile}", "riscv64": "rvClaims", "x86_64": f"x86Claims .{profile}"}
+        image = f"({root}.Baseline.{claims[isa]}).image"
+    if name in ("WakeAt", "HeapRoom", "Layout", "PersistentCongestion"):
         if isa == "x86_64":
             sites = (f"let code := {image}; "
                      "((List.range code.length).foldl (fun (acc : Nat × List Nat) _ => "
@@ -88,6 +91,14 @@ def registration(name, prefix, isa, target, profile):
                      "| none => acc | some i => (acc.1 + i.len, acc.1 :: acc.2)) (0, [])).2.reverse")
         else:
             sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        if name == "PersistentCongestion":
+            linked = root + ".Linked"
+            padding = (f"({prefix}.fetchImage.drop ({image}).length).map UInt8.toNat"
+                       if isa == "riscv64" else "([] : List Nat)")
+            return (image, sites,
+                    f"let s := {linked}.incoming .{profile}; (({linked}.linkedEntry .{profile}).toNat,"
+                    " s.distance, s.setup.map UInt8.toNat, s.call.map UInt8.toNat,"
+                    f" s.continuation.map UInt8.toNat, {padding})")
         if name != "Layout":
             linked = root + ".Registered"
             setup = "s.setup.map UInt8.toNat" if name == "HeapRoom" else "([] : List Nat)"
@@ -155,7 +166,12 @@ def check(args, manifest, model, name, registrations):
     for target, info in manifest["artifacts"].items():
         sites, *row = registrations[target]
         opts = {}
-        if name in ("Layout", "Slot", "WakeAt", "HeapRoom"):
+        if name == "PersistentCongestion":
+            entry, distance, setup, call, resume, padding = row
+            pc = entry - distance
+            reg = [(entry, pc, call, resume)]
+            opts = dict(setups={pc: bytes(setup)}, fetch_tail=bytes(padding))
+        elif name in ("Layout", "Slot", "WakeAt", "HeapRoom"):
             entry, calls, *extra = row
             width = {"arm64": 4, "riscv64": 2, "x86_64": 5}[args.isa] if name == "Slot" else None
             if name == "HeapRoom":

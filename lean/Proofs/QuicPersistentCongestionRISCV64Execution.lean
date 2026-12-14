@@ -1,4 +1,4 @@
-import Expected.QuicPersistentCongestionTrace
+import Expected.QuicPersistentCongestionRISCV64Baseline
 import Proofs.QuicPersistentCongestionRISCV64Decode
 import Proofs.QuicPersistentCongestionArithmetic
 import Proofs.RISCV64StableRAM
@@ -35,7 +35,6 @@ private theorem execute_store64 (s t : RAMMachine) (reg baseReg : BitVec 5) (imm
   simp only [execute_STORE, run_bind, run_pure, width, read]
   erw [low, write]
   rfl
-
 
 private theorem executeLoad (s t : RAMMachine) (rs rd : regidx) (imm : BitVec 12) (data : Word)
     (read : (vmem_read rs (sign_extend (m := 64) imm) 8 (.Load .Data) false false false).run s =
@@ -85,7 +84,6 @@ private theorem executeBranch (s : RAMMachine) (pc : Address) (imm : BitVec 13) 
       | change ¬ decide ((lhs.toNat : Int) < (rhs.toNat : Int)) = true at h
         simp only [decide_eq_true_eq] at h
         omega
-
 
 private theorem patchRegs (s : RAMMachine) (ptr value : Address) :
     (patchWord s ptr value).regs = s.regs := by

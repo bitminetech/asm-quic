@@ -29,6 +29,7 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "PersistentCongestion": (transport, "recovery", False),
     "WakeAt": (transport, "node", False),
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
@@ -122,6 +123,10 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "PersistentCongestion":
+        arch = {"ARM64": "ARM", "X86_64": "X86", "RISCV64": "RV"}[prefix.rsplit(".", 1)[1]]
+        root = "Quic.PersistentCongestion.Baseline"
+        return f"{root}.{system.capitalize()}{arch}Expected", f"{root}.{system}_{arch.lower()}_equal"
     if name == "RingTidy":
         arch = {"ARM64": "Arm64", "X86_64": "X86", "RISCV64": "RV64"}[prefix.rsplit(".", 1)[1]]
         root = "Quic.RingTidy.Registered"

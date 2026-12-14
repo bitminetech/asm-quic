@@ -38,6 +38,11 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "PersistentCongestion": {
+        "arm64": "d7a558539bf053cc465fa5a38068961487ede10fb57319594ba941f1eb5a412b",
+        "riscv64": "d866f413a72245b0e54ca03e8da796a199ed34748e400cd3d721a35543bb864a",
+        "x86_64": "81a4742a750ca77dd37a764456f66627b664c3a40801695150b12eddbb9c4e8b"
+    },
     "HeapRoom": {
         "arm64": "b2c1091addd161ebd1ad05a64d615872d8164b094994da9ae8644db88fb4864e",
         "riscv64": "1ba6c12cf9773bfa289f6e1791955ebd1867aac205232f6118b396bdd8f29825",
@@ -483,6 +488,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "PersistentCongestion":
+        return f"Quic{name}{suffix}Equal"
     if name in ("WakeAt", "HeapRoom"):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name == "Slot":
@@ -548,7 +555,7 @@ def expected_module_name(name, suffix):
         return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
-    if name in ("DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")
