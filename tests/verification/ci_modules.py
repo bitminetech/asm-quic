@@ -95,5 +95,7 @@ class Replay:
         # Generating the x86 decoder equation lemmas needs the scoped receiver budget.
         equations = ("Proofs.QuicRecvPNX86ABI", "Proofs.QuicRecvPNX86FetchBounds")
         opts = ["-DmaxHeartbeats=8000000"] if module in equations else []
-        self.run("lean", "-j2", "-s400000", "-M6000", *opts, "-R", root, "-o", dest, src)
+        # Match the DER reader replay budget for its large case split.
+        limits = ("-j1", "-M11000") if module == "Proofs.QuicDerTakeX86_64" else ("-j2", "-M6000")
+        self.run("lean", *limits, "-s400000", *opts, "-R", root, "-o", dest, src)
         self.sources[module] = digest(src)

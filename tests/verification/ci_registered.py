@@ -29,6 +29,12 @@ REGISTERED = {
     "ExtUnderstood": (certificates, "certificates", False),
     "CertAlg": (certificates, "certificates", True),
     "LowS": (certificates, "certificates", True),
+    "DerIntGet": (certificates, "certificates", False),
+    "DerIntPut": (certificates, "certificates", False),
+    "DerNext": (certificates, "certificates", False),
+    "DerTake": (certificates, "certificates", False),
+    "DerWrap": (certificates, "certificates", False),
+    "PbKey": (certificates, "certificates", False),
     "Handle": (leaves, "node", False),
     "ConnHandle": (leaves, "node", False),
     "ConnAt": (slots, "node", False),
@@ -82,6 +88,11 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "DerIntPut":
+        arch = prefix.rsplit(".", 1)[1]
+        return f"{prefix}.{system.capitalize()}Expected", f"{arch}.quic_der_int_put.{system}_equal"
+    if name in certificates.ALIGNED:
+        return f"{prefix}.{system.capitalize()}AlignedExpected", f"{prefix}.{system}_aligned_equal"
     if name in ("CidIs", "BytesIs"):
         return f"{prefix}.{system.capitalize()}Equal", f"{prefix}.{system}_equal"
     if name in ("PTOPeriodUncapped", "CloseTimer", "IdleReset", "PhaseStart", "ConnClose", "ConnDrain"):

@@ -1,6 +1,8 @@
 """Check the exact registered caller sites and all leaf instruction boundaries."""
 import ast
 from collections import Counter
+import hashlib
+import json
 import subprocess
 
 import check_range_insert_linked as insert
@@ -12,7 +14,20 @@ from check_put16_linked import check_ranges
 from check_vput2_linked import BRANCHES, INSTRUCTION, LABEL, TARGET_ADDRESS
 from ci_modules import digest, require
 
+# keys.s emits RFC 9001 constants in .text after quic_retry_tag's return.
+# Pin the complete pool, including the leading return and both alignment NOPs.
+RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0a")
+              + b"client inserver inquic keyquic ivquic hp"
+              + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
+
 NAMES = {
+    "DerIntGet": ("quic_der_int_get", ["quic_der_sig_get"] * 2),
+    "DerIntPut": ("quic_der_int_put", ["quic_der_sig_put"] * 2),
+    "DerNext": ("quic_der_next", ["quic_cert_exts"] * 2 + ["quic_cert_check"] * 4),
+    "DerTake": ("quic_der_take", ["quic_cert_spki"] * 4 + ["quic_cert_exts"] * 3 +
+                ["quic_host_verify"] * 4 + ["quic_cert_check"] * 10),
+    "DerWrap": ("quic_der_wrap", ["quic_cert_build"] * 11),
+    "PbKey": ("quic_pb_key", ["quic_host_verify"]),
     "DerDigits": ("quic_der_digits", ["quic_der_time"] * 7),
     "CertAlg": ("quic_cert_alg", ["quic_cert_check"]),
     "ExtUnderstood": ("quic_ext_understood", ["quic_cert_exts"]),
@@ -83,7 +98,8 @@ def extract(job, expected, prefix, isa):
     return model, name, {k: ast.literal_eval((job.out / f"{k}.txt").read_text()) for k in targets}
 
 
-def measure(objdump, path, target, image, sha, name, sites, reg, *, setups=None, fetch_tail=b''):
+def measure(objdump, path, target, image, sha, name, sites, reg, *,
+            setups=None, fetch_tail=b"", window_hash=None):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
     setups = setups or {}
@@ -94,12 +110,15 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *, setups=None,
     if name == "RangesRemove":
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
-    entry = reg[0][0]
-    padding = 2 if isa == "riscv64" and name in ("SigalgsOk", "ExtUnderstood") else 0
+    entry = reg[0] if window_hash else reg[0][0]
+    padded = ("SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
+    padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
     end = entry + size
+    pool = RETRY_POOL if name == "DerNext" and isa == "x86_64" else b""
+    pool_start = entry - len(pool)
     entries, calls, code = [], [], {}
-    label = ""
+    label, labels = "", {}
     for line in subprocess.check_output([objdump, "-d", path], text=True).splitlines():
         if m := LABEL.fullmatch(line):
             label = m[2]
@@ -109,12 +128,18 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *, setups=None,
         if not (m := INSTRUCTION.fullmatch(line)):
             continue
         pc = int(m[1], 16)
+        labels[pc] = label
         raw = code[pc] = instruction_bytes(m[2].strip(), isa)
+        if pool_start < pc < entry:
+            # Disassembling the literal strings as instructions produces spurious jumps.
+            require(label in ("quic_retry_tag", "_quic_retry_tag"), "unexpected constant pool owner")
+            continue
         op, _, args = m[3].strip().partition("\t")
         if not BRANCHES[isa].fullmatch(op):
             continue
         match = TARGET_ADDRESS.search(args)
         dest = int(match[1], 16) if match else None
+        require(dest is None or not pool_start < dest < entry, "branch into RFC 9001 constants")
         if entry <= pc < end:
             require(op != CALL[isa] and dest is not None and dest - entry in sites,
                     f"unexpected branch at {pc:#x}")
@@ -126,10 +151,29 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *, setups=None,
             f"unexpected {symbol} caller roster or entry")
     require([pc - entry for pc in code if entry <= pc < end] == sites and
             b"".join(code[entry + i] for i in sites) == image[:size], f"wrong instructions for {symbol}")
-    require([(entry, pc, list(raw), list(code[pc + len(raw)])) for _, pc, raw in calls] == reg,
-            f"call site or continuation differs for {target} {symbol}")
+    if window_hash:
+        require([pc for _, pc, _ in calls] == reg[1], "wrong linked call coordinates")
+        pcs = sorted(code)
+        positions = {pc: i for i, pc in enumerate(pcs)}
+        windows = []
+        for caller, pc, raw in calls:
+            i = positions[pc]
+            head = [a for a in pcs[max(0, i-8):i] if labels[a] == caller]
+            span = head + [pc, pc + len(raw)]
+            require(head and all(a + len(code[a]) == b for a, b in zip(span, span[1:])),
+                    "discontinuous caller setup")
+            setups[pc] = b"".join(code[a] for a in head)
+            windows.append([code[a].hex() for a in span])
+        encoded = json.dumps(windows, separators=(",", ":")).encode()
+        require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
+    else:
+        require([(entry, pc, list(raw), list(code[pc + len(raw)])) for _, pc, raw in calls] == reg,
+                f"call site or continuation differs for {target} {symbol}")
     data, regions, relocs, fmt, page = ranges(objdump, path, target, image[:size], entry, symbol=symbol)
     protected, incoming = [(entry, image + fetch_tail)], []
+    if pool:
+        require(code.get(pool_start) == b"\xc3", "missing retry return before constants")
+        protected.append((pool_start, pool))
     for caller, pc, raw in calls:
         resume = pc + len(raw)
         protected.extend([(pc, raw), (resume, code[resume])])

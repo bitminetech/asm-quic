@@ -7,22 +7,22 @@ open Quic.Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a540
-  | .windowsX86 => 0x140015fd0
-  | .macosX86 => 0x10000bb00
-  | .linuxArm => 0x24aa10
-  | .windowsArm => 0x140014870
-  | .macosArm => 0x10000b5c0
-  | .linuxRV => 0x50750
+  | .linuxX86 => 0x23a230
+  | .windowsX86 => 0x140016080
+  | .macosX86 => 0x10000bbb0
+  | .linuxArm => 0x24a7a0
+  | .windowsArm => 0x140014900
+  | .macosArm => 0x10000b650
+  | .linuxRV => 0x503c0
 
 def linkedCalls : Profile → List Address
-  | .linuxX86 => [0x23a5c0, 0x23a5d8]
-  | .windowsX86 => [0x140016050, 0x140016068]
-  | .macosX86 => [0x10000bb80, 0x10000bb98]
-  | .linuxArm => [0x24aac0, 0x24aad8]
-  | .windowsArm => [0x140014920, 0x140014938]
-  | .macosArm => [0x10000b670, 0x10000b688]
-  | .linuxRV => [0x507d8, 0x507ea]
+  | .linuxX86 => [0x23a2ab, 0x23a2cc]
+  | .windowsX86 => [0x1400160fb, 0x14001611c]
+  | .macosX86 => [0x10000bc2b, 0x10000bc4c]
+  | .linuxArm => [0x24a838, 0x24a858]
+  | .windowsArm => [0x140014998, 0x1400149b8]
+  | .macosArm => [0x10000b6e8, 0x10000b708]
+  | .linuxRV => [0x5042e, 0x50442]
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 95
