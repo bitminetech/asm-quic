@@ -1,5 +1,6 @@
 -- Adapted from asm-discv5 9ae6457308711f096d360a57705fbfb555f45f87.
 -- Ordinary-RAM translation and permissions are explicit caller premises.
+import Models.RISCV64Platform
 import LeanRV64D.InstsEnd
 import LeanRV64D.Fetch
 import LeanRV64D.VmemUtils

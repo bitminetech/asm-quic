@@ -16,18 +16,37 @@ These imported Lean models describe x86-64 and RISC-V instruction semantics.
 ## RV64 source audit on 14 December 2026
 
 The upstream [Sail platform hooks](https://github.com/opencompl/sail-riscv-lean/blob/51c635c460125ac87955d061fcd902ce03b8011f/LeanRV64D/RiscvExtras.lean)
-declare four axioms that reach the `quic_put16` and `quic_put24` Linux RV64
+declare four axioms that reached the original `quic_put16` and `quic_put24` Linux RV64
 theorems. They are `sys_enable_experimental_extensions`, `plat_term_write`,
 `load_reservation` and `match_reservation`. Recompiling the pinned sources
 with Lean 4.29.1 and running the [statement and axiom checker](../../tests/runner/lean/CheckScoped.lean)
-rejects both theorems. The development cache used concrete definitions
+rejects both original theorems. The development cache used concrete definitions
 for these names. That cache cannot establish correspondence with the
 unmodified source revision. This finding qualifies the historical results
 below and all other replays using the same cached model.
 
 The [CI verifier](../../tests/verification/ci_replay.py) uses fresh builds from
-the pinned sources. The RV64 replay remains available for diagnosis. RV64
-receives no proof ticks until its full dependency closure passes section 8.
+the pinned sources. The [local Linux platform adapter](../../lean/Models/RISCV64Platform.lean)
+imports those sources unchanged. It interprets four abstract Sail operations
+for the registered user-mode RV64GC profile. Experimental extensions are
+disabled, terminal writes and reservation loads exit without retirement, and
+no address has a matching reservation. No verified leaf relies on completing
+an I/O or atomic operation. The caller must provide stable, ordinary RAM and
+the mapping, permission, privilege and extension grants in each registered
+entry. This interpretation does not cover arbitrary devices, atomics or other
+platform configurations.
+
+The adapter derives separate `Quic.RVPlatform` declarations from the pinned
+kernel terms. It checks the hook types and reverses the name mapping on every
+derived type and body, rejecting differences from the imported expressions.
+Unchanged definitions are reused directly. The adapted functions are exported
+inside `Quic` for the shared RAM model. The original `LeanRV64D.Functions`
+declarations retain their upstream meanings. The adapter and the correspondence
+check are reviewed model inputs. The correspondence check is structural and
+does not prove that a particular hardware platform supplies these conditions.
+
+CI applies the same exact statement, transitive axiom, fresh kernel and linked
+artifact checks to each new Linux RV64 proof. No prior replay is carried over.
 
 ## `quic_put16` development checkpoint
 

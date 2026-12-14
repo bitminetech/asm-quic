@@ -43,11 +43,11 @@ theorem run_read (m : RAMMachine) (r : Register) (v : RegisterType r)
 theorem zca_enabled (s : RAMMachine) (misa : s.regs.get? .misa = some 0x800000000014112d#64) :
     (currentlyEnabled .Ext_Zca).run s = .ok true s := by
   have cEnabled : (currentlyEnabled .Ext_C).run s = .ok true s := by
-    rw [currentlyEnabled.eq_def]
+    rw [Quic.RVPlatform.currentlyEnabled.eq_def]
     have cBit : _get_Misa_C 0x800000000014112d#64 = 1#1 := rfl
     simp [run_map, run_read s .misa _ misa, cBit, hartSupports,
       LeanRV64D.Functions.xlen, LeanRV64D.Functions.not]
-  rw [currentlyEnabled.eq_def]
+  rw [Quic.RVPlatform.currentlyEnabled.eq_def]
   simp [run_map, cEnabled, hartSupports]
 
 /-- A zero environment configuration disables user landing-pad enforcement. -/
@@ -67,9 +67,9 @@ theorem landing_pads_disabled (s : RAMMachine)
     (userLanding : (get_xLPE .User).run s = .ok false s) :
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s := by
   have csr : (currentlyEnabled .Ext_Zicsr).run s = .ok true s := by
-    rw [currentlyEnabled.eq_def]
+    rw [Quic.RVPlatform.currentlyEnabled.eq_def]
     simp [hartSupports]
-  rw [currentlyEnabled.eq_def]
+  rw [Quic.RVPlatform.currentlyEnabled.eq_def]
   simp [run_map, csr, userLanding, run_read s .cur_privilege .User privilege, hartSupports]
 
 theorem read_put (m : RAMMachine) (r : Register) (v : RegisterType r) :
