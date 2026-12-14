@@ -117,7 +117,13 @@ statements passed fresh kernel replay and the axiom audit. The
 derives all six word spills and both ring arguments from the [entry
 registers and Linux grants](../../lean/Expected/QuicMayElicitRVPrefix.lean).
 The eight compressed instructions and the JAL passed fresh kernel replay and
-the axiom audit. Retirement after the callee returns remains open. The full baseline also requires the ABI frame,
+the axiom audit. The [RV64GC ring composition](../../lean/Proofs/QuicMayElicitRVRing.lean)
+constructs the complete callee entry from those results and the [Linux
+mapping and extent grants](../../lean/Expected/QuicMayElicitRVRing.lean).
+It proves all seven callee steps with the checked Linux theorem and
+establishes the exact physical memory, all eight slot bytes, stack pointer
+and continuation. It also passed the axiom audit and fresh replay.
+Retirement after the callee returns remains open. The full baseline also requires the ABI frame,
 resource bounds and complete observed trace on each target.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted

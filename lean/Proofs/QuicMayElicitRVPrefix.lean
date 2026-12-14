@@ -30,7 +30,7 @@ private theorem wordRegs (s : RAMMachine) (addr v : Address) :
   | nil => rfl
   | cons i tail step => exact step _
 
-private theorem wordMem (p v : Address) (h : s.mem = t.mem) :
+theorem wordMem (p v : Address) (h : s.mem = t.mem) :
     (patchWord s p v).mem = (patchWord t p v).mem := by
   unfold patchWord
   generalize List.range 8 = bytes
