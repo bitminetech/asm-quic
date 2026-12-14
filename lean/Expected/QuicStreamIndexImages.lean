@@ -20,45 +20,45 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x237ea0
-  | .windowsX86 => 0x1400138e0
-  | .macosX86 => 0x1000095f0
-  | .linuxArm => 0x247fd0
-  | .windowsArm => 0x140011c60
-  | .macosArm => 0x100008d70
-  | .linuxRV => 0x4e090
+  | .linuxX86 => 0x238760
+  | .windowsX86 => 0x1400145b0
+  | .macosX86 => 0x10000a0e0
+  | .linuxArm => 0x248960
+  | .windowsArm => 0x140012ac0
+  | .macosArm => 0x100009810
+  | .linuxRV => 0x4e9a0
 
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    [⟨.create, 38432,
+    [⟨.create, 45372,
       le 28 0x2824548d482024748d48000003a0bf8d492024448948f8294ce8894c,
-      le 5 0xffff69dbe8, le 12 0x000008888389482824448b48, 32, 40⟩,
-     ⟨.free, 38622,
+      le 5 0xffff4ebfe8, le 12 0x000008888389482824448b48, 32, 40⟩,
+     ⟨.free, 45576,
       le 28 0x2824548d482024748d48000003a0bf8d492024448948f8294ce88948,
-      le 5 0xffff691de8, le 5 0x28246c8b4c, 32, 40⟩,
-     ⟨.send, 57597,
+      le 5 0xffff4df3e8, le 5 0x28246c8b4c, 32, 40⟩,
+     ⟨.send, 67741,
       le 28 0x2824548d482024748d48000003a0bf8d492024448948f8294ce88948,
-      le 5 0xffff1efee8, le 9 0x284689492824448b48, 32, 40⟩]
+      le 5 0xfffef75ee8, le 9 0x284689492824448b48, 32, 40⟩]
   | .linuxArm | .windowsArm | .macosArm =>
-    [⟨.create, 39672,
+    [⟨.create, 44632,
       le 20 0x9101a3e2910183e1910e8360f90033e9cb1b02c9,
-      le 4 0x97ffd942, le 8 0xf9044660f94037e0, 96, 104⟩,
-     ⟨.free, 39872,
+      le 4 0x97ffd46a, le 8 0xf9044660f94037e0, 96, 104⟩,
+     ⟨.free, 44856,
       le 20 0x9101a3e2910183e1910e8360f90033e9cb1b0289,
-      le 4 0x97ffd910, le 4 0xf94037f6, 96, 104⟩,
-     ⟨.send, 59320,
+      le 4 0x97ffd432, le 4 0xf94037f6, 96, 104⟩,
+     ⟨.send, 66632,
       le 20 0x910023e2910003e1910e8360f90003e9cb1b0289,
-      le 4 0x97ffc612, le 4 0xf94007f9, 0, 8⟩]
+      le 4 0x97ffbeee, le 4 0xf94007f9, 0, 8⟩]
   | .linuxRV =>
-    [⟨.create, 33206,
+    [⟨.create, 37560,
       le 14 0x18b0188c3a0c8513f896419a02b3,
-      le 4 0xe4bf70ef, le 10 0x08afb4a37ff48f937566, 112, 120⟩,
-     ⟨.free, 33380,
+      le 4 0xd49f60ef, le 10 0x08afb4a37ff48f937566, 112, 120⟩,
+     ⟨.free, 37744,
       le 14 0x18b0188c3a0c8513f896419902b3,
-      le 4 0xd9df70ef, le 2 0x7a66, 112, 120⟩,
-     ⟨.send, 50108,
+      le 4 0xc91f60ef, le 2 0x7a66, 112, 120⟩,
+     ⟨.send, 56300,
       le 14 0x18b0188c3a0c8513f896419902b3,
-      le 4 0xc45f30ef, le 2 0x7be6, 112, 120⟩]
+      le 4 0xc14f20ef, le 2 0x7be6, 112, 120⟩]
 
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (executable : Address → Nat → Prop) (slot output callerStack : Address) : Prop :=

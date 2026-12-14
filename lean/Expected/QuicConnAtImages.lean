@@ -16,30 +16,24 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x237e40
-  | .windowsX86 => 0x140013880
-  | .macosX86 => 0x100009590
-  | .linuxArm => 0x247f60
-  | .windowsArm => 0x140011bf0
-  | .macosArm => 0x100008d00
-  | .linuxRV => 0x4e040
+  | .linuxX86 => 0x238720
+  | .windowsX86 => 0x140014570
+  | .macosX86 => 0x10000a0a0
+  | .linuxArm => 0x248920
+  | .windowsArm => 0x140012a80
+  | .macosArm => 0x1000097d0
+  | .linuxRV => 0x4e960
 
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    [⟨0x7f19, le 5 0xffff80e2e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x7fa9, le 5 0xffff8052e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x961b, le 5 0xffff69e0e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0xf272, le 5 0xffff0d89e8, le 9 0x7048d492824448b48, 40⟩]
+    [⟨0xb1cb, le 5 0xffff4e30e8, le 9 0x7048d492824448b48, 40⟩,
+     ⟨0x11d02, le 5 0xfffee2f9e8, le 9 0x7048d492824448b48, 40⟩]
   | .linuxArm | .windowsArm | .macosArm =>
-    [⟨0x837c, le 4 0x97ffdf21, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x8420, le 4 0x97ffdef8, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x9b14, le 4 0x97ffd93b, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0xfa40, le 4 0x97ffc170, le 8 0x8b000360f94037e0, 104⟩]
+    [⟨0xaf04, le 4 0x97ffd43f, le 8 0x8b000360f94037e0, 104⟩,
+     ⟨0x11910, le 4 0x97ffb9bc, le 8 0x8b000360f94037e0, 104⟩]
   | .linuxRV =>
-    [⟨0x6db6, le 4 0xa4af90ef, le 4 0x95667566, 120⟩,
-     ⟨0x6e4a, le 4 0x9b6f90ef, le 4 0x95667566, 120⟩,
-     ⟨0x81fc, le 4 0xe05f70ef, le 4 0x95667566, 120⟩,
-     ⟨0xd3f2, le 4 0xc0ff20ef, le 4 0x95667566, 120⟩]
+    [⟨0x935c, le 4 0xca5f60ef, le 4 0x95667566, 120⟩,
+     ⟨0xedf2, le 4 0xa0ef10ef, le 4 0x95667566, 120⟩]
 
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (executable : Address → Nat → Prop) (output callerStack : Address) : Prop :=

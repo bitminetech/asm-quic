@@ -44,7 +44,22 @@ class Replay:
 
     def run(self, tool, *args):
         env = {"PATH": str(self.bin) + ":/usr/bin:/bin", "LEAN_PATH": str(self.out), "LANG": "C.UTF-8"}
-        subprocess.run([self.bin / tool, *args], cwd=self.out, env=env, check=True, timeout=2400)
+        # The fresh kernel replays large instruction proofs on its main thread.
+        # Give it the same stack headroom as the elaborator's worker threads.
+        stack = None
+        if tool == "leanchecker":
+            import resource
+            soft, hard = resource.getrlimit(resource.RLIMIT_STACK)
+            budget = 512 * 1024 * 1024
+            if soft != resource.RLIM_INFINITY and soft < budget:
+                stack = soft, hard
+                resource.setrlimit(resource.RLIMIT_STACK, (budget if hard == resource.RLIM_INFINITY
+                                                           else min(hard, budget), hard))
+        try:
+            subprocess.run([self.bin / tool, *args], cwd=self.out, env=env, check=True, timeout=2400)
+        finally:
+            if stack is not None:
+                resource.setrlimit(resource.RLIMIT_STACK, stack)
 
     def build(self, module, expected=False):
         ns = module.split(".")[0]

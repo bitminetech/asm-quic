@@ -1593,6 +1593,10 @@ quic_conn_index(table_offset, slot_offset, index) -> status
 - Preserves memory outside the output word.
 - Returns after a fixed instruction sequence.
 
+### Function never
+
+- Changes the state or either input, retains a pointer or calls the OS.
+
 ### Limits
 
 - Uses 8 stack bytes on x86-64 including the return address, and 0 on ARM64 and RISC-V.
@@ -1646,6 +1650,10 @@ quic_conn_at(table_offset, index, slot_offset) -> status
 - Preserves memory outside the output word.
 - Returns after a fixed instruction sequence.
 
+### Function never
+
+- Changes the state or either input, retains a pointer or calls the OS.
+
 ### Limits
 
 - Stack of its own is 8 bytes on x86-64 including the return address, and 0 bytes on ARM64 and RISC-V.
@@ -1684,16 +1692,23 @@ quic_stream_at(table_offset, index, slot_offset) -> status
 | `index` | input | Aligned little-endian u64 below the configured stream-slot count |
 | `slot_offset` | output | Aligned little-endian u64 |
 
-The output word is `table_offset + 352 * index`. The caller establishes
-the layout, index bounds and the three eight-byte extents before the call.
-The entire selected slot fits within the stream table. The output word is
-separate from the state, index, code and callee stack. The caller adds the
-state base after loading the output word.
+### Caller must
 
-Every admitted call returns status 0 and writes exactly one output word.
-The function makes no OS calls and changes no protocol state. It uses
-eight stack bytes on x86-64 for the return address, and zero stack bytes
-on ARM64 and RISC-V.
+- Supply the stream table offset and an index below the configured count. The selected 352-byte slot must fit in the state.
+- Establish the state layout and a positive stream count at most 1,048,576.
+- Lend two readable words and an exclusive writable word disjoint from the state, inputs, code and callee stack.
+
+### Function does
+
+- Writes `table_offset + 352 * index` to the output word, preserves all other memory and returns status 0.
+
+### Function never
+
+- Changes the state or either input, retains a pointer or calls the OS.
+
+### Limits
+
+- Uses eight stack bytes on x86-64 for the return address and zero on ARM64 and RISC-V.
 
 ### ABI
 
@@ -1702,7 +1717,13 @@ on ARM64 and RISC-V.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `table_offset`, `index`, `slot_offset`.
 
-[Linked development proof and runtime premises](../formal/quic-stream-at.md).
+### Reference
+
+[Stream slot reference](../../lean/Reference/QuicStreamAt.lean).
+
+### Proofs
+
+[Linked `equal` statements and runtime premises](../formal/quic-stream-at.md).
 
 ## Function `quic_stream_index`
 
@@ -1722,15 +1743,23 @@ quic_stream_index(table_offset, slot_offset, index) -> status
 | `slot_offset` | input | Aligned little-endian u64 holding the state-relative offset of the start of a stream slot |
 | `index` | output | Aligned little-endian u64 |
 
-The output word is `(slot_offset - table_offset) / 352`. The caller
-establishes that the slot starts on a 352-byte stride in the stream table
-and that its index is below the configured stream count, at most 1,048,576.
-The caller lends both inputs and an exclusive output word, disjoint from
-the state, inputs, code and callee stack.
+### Caller must
 
-Every admitted call returns status 0 and writes exactly one output word.
-The function makes no OS calls. It uses eight stack bytes on x86-64 for
-the return address and zero stack bytes on ARM64 and RISC-V.
+- Supply the stream table offset and the start of an existing slot at a multiple of 352 bytes from the table. Its index must be below the configured count.
+- Establish the state layout and a positive stream count at most 1,048,576.
+- Lend two readable words and an exclusive writable word disjoint from the state, inputs, code and callee stack.
+
+### Function does
+
+- Writes `(slot_offset - table_offset) / 352` to the output word, preserves all other memory and returns status 0.
+
+### Function never
+
+- Changes the state or either input, retains a pointer or calls the OS.
+
+### Limits
+
+- Uses eight stack bytes on x86-64 for the return address and zero on ARM64 and RISC-V.
 
 ### ABI
 
@@ -1739,7 +1768,13 @@ the return address and zero stack bytes on ARM64 and RISC-V.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `table_offset`, `slot_offset`, `index`.
 
-[Linked development proof and runtime premises](../formal/quic-stream-index.md).
+### Reference
+
+[Stream slot reference](../../lean/Reference/QuicStreamIndex.lean).
+
+### Proofs
+
+[Linked `equal` statements and runtime premises](../formal/quic-stream-index.md).
 
 ## Function `quic_alloc_slot`
 

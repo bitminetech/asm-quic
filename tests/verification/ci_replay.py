@@ -32,10 +32,30 @@ import check_recv_pn_calls as receiver
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
-from ci_registered import REGISTERED, alpn, check_sites, copy, extract_sites, model_info, nonce, statements, zero
+from ci_registered import slots, REGISTERED, alpn, check_sites, copy, extract_sites, model_info, nonce, statements, zero
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ConnAt": {
+        "arm64": "4f518bd96b88eaefeeecd22f5512a9b33c87e2fc732c33705d599d5425ab8f5f",
+        "riscv64": "597e9a13994d0039401fbb680fd63509def8c3cb93b4ee57d3ba73bc9c819df7",
+        "x86_64": "d9e0b119f3a74a4457b75119744f20e032da7946654d6b3915fb77b109f82bab"
+    },
+    "ConnIndex": {
+        "arm64": "1a37f8890716ff1c9edaa9a501905c173e4341012dd6e247c91a48cfcb09101e",
+        "riscv64": "6b05c246a0f8e0dfc2870d60f40aa1a31b2a3a9dd2700b7adf6a12d095cc044d",
+        "x86_64": "067eee924d918c00e845691be0528a6fe4029fad5a427426742c95329dff429c"
+    },
+    "StreamAt": {
+        "arm64": "06a2c98ae3fcf1bf42b224c961f29a196ec04e6018386fa0c3822388442fa5d1",
+        "riscv64": "98f2e5f0458d807af712fc1185a0b8f05d58c96f7ce5b32dfd5f910dbeeb5fe3",
+        "x86_64": "c64d7d3c73e5bdb9e91e52ea5b66d064509b7ba99111de406329d1c436456c19"
+    },
+    "StreamIndex": {
+        "arm64": "b92a0b8f7706c6d7922c47274fabcbb27cbee9daa2a419b24d0574b52c327667",
+        "riscv64": "17903258dd8d795fa5f937eb30e0ac6ea10f3bfdc780a3c07411c2f8e2e7fe1c",
+        "x86_64": "8ff7d2f108e6ad81797c577817b7a9b01f3b820fabe354e315f0ed008ca537a0"
+    },
     "RecvPN": {
         "arm64": "148171bd4b16f4b4ddec1c7c175fff195eb3f253a44b1f7ade2dccd74518a09e",
         "riscv64": "f18ff95b5da50e20143bee751c5a246d4156027d7d24a4cd905b87ef25dd788c",
@@ -251,6 +271,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name in slots.CHECKS:
+        return "Quic" + name + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix]
     if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
         suffix = "X86"
     stem = f"Quic{name}{suffix}"
@@ -359,6 +381,8 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name in slots.CHECKS:
+        inputs.append(f"tests/runner/lean/Quic{name}Vectors.lean")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
     if name == "IdleReset":
@@ -368,6 +392,8 @@ def validate(job, args, manifest, name):
     job.build(expected, expected=True)
     if name == "IdleReset":
         job.run("lean", "--run", HERE / "QuicIdleResetVectors.lean")
+    if name in slots.CHECKS:
+        job.run("lean", "--run", REVIEW / f"tests/runner/lean/Quic{name}Vectors.lean")
     if vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
     placements = None
