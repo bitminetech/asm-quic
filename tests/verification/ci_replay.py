@@ -36,6 +36,61 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "AddRef": {
+        "arm64": "fe75560bead4ac9460f5aaef89a3c60635773e12f6a3e455ae4f4aacd2c7cf52",
+        "riscv64": "f2f1004cfe3dbbe0b8fb4ebe4328106bc6dbe3ec03daaa5ddddb3caa9806eed8",
+        "x86_64": "70bb81a018df16ff0c3814a68e26453d3998e718d70c009905db443535c9eab5"
+    },
+    "AppPending": {
+        "arm64": "e908df3df579ec778ca5c20c9c0a20171662c9c9d371a5339a3978b89591188e",
+        "riscv64": "1ab5d7a06719d477b0855172f8427f4fdca1124bd517f8cde70f851eee635c75",
+        "x86_64": "c1d748827b67074a4d24534736770ef493c436cf02c89d359176c4715041f644"
+    },
+    "CrxTouches": {
+        "arm64": "c0dea2791ebdb9c83577db95da0d5efdbc19fce74ab3689728adf269bf04bce7",
+        "riscv64": "9a2b469f5c4c3f92317b5ab95252733217285f7c0aa4687b15b95fb98be6f414",
+        "x86_64": "f6692569ddbc5df0e741624078160638ba04d7ba91d47cd641273bab29a23910"
+    },
+    "RefStream": {
+        "arm64": "c0df9d694c206ce8341665de34463158de5981fdc3fefea98f636ed241231329",
+        "riscv64": "b5ad9c03e447e3627cd1f2c15c38ba4ad0fd4f92f663019e022ab5492e168ee7",
+        "x86_64": "94b3c753593383e3732f16197bcc08708204f83771af26e2825a77d4f59db3ad"
+    },
+    "StreamRef": {
+        "arm64": "92043994e23c752644216aff6a2df22731f14b982772f693aa11696b8817a248",
+        "riscv64": "6db258de35c53caafc6df7c15428bf9e6e84388a68db8e3013dd666aa9159ca4",
+        "x86_64": "5ab0beac4beb2f43e2981be13b051a1654c0a1ef73a69b2696c5c90a580fd312"
+    },
+    "DerIntGet": {
+        "arm64": "23520cfb0b0c10aecc893c80687dc745cca811f573ffdbe09ef4d43efc20be4d",
+        "riscv64": "e4389f459c5682a9a252f7cbfc5512f8dd673ff3c4f1af98b8d5acd0ae8322b5",
+        "x86_64": "5d0eec73820690e9e830d7a1c67c3da1153af32adafb66c1fcaac4bbdf8f3ece"
+    },
+    "DerIntPut": {
+        "arm64": "4e4a1720dcc8fcc8f2e949aa9f61cac7d59d3044f41bf9d6c90a28e4da57557d",
+        "riscv64": "ff772895ba7a05616463f2f18aa997698314cba298ffbc329e790dca5566b944",
+        "x86_64": "dcc7551e630c03f87c2c743a8c489975488ef263e46d63005161897059835f36"
+    },
+    "DerNext": {
+        "arm64": "c0a36fd8ed69a547b5d76e5d349b19a9ca312805244929475408cb821ba1d58a",
+        "riscv64": "fb019d49c154806aa43cbe1bb23ccb9edf69f5464fe4439f480c4e2af881b824",
+        "x86_64": "dce9ac0485b909234d572854bbc662f38a97e4abe178583f31823490cc6c7d25"
+    },
+    "DerTake": {
+        "arm64": "808fda3dbc51cfd8b7c4603a68809513942c4b9dcabd7b57a08fe034f25883f4",
+        "riscv64": "698f0b97b06a43049e847b61b9aa8609b758cf3008bb87658541592a4a8c29b1",
+        "x86_64": "b4c4554218ae1d563e9b184f74bb09dd6939d9b7eab546e3a4bfe80210289afa"
+    },
+    "DerWrap": {
+        "arm64": "bc73a54732b8b45deb963bc7d206cfc8f704afc9d2025f759dbafeeeb2e3dd63",
+        "riscv64": "4b7cb296d991f996472f3bde86cf0ab0a4e6950f23e9e1c92c4e91ef91722eb6",
+        "x86_64": "c0567c42fa333de1df34857c9d8aa2cd5a1f0b38a8f43c98d80ff36c9294508d"
+    },
+    "PbKey": {
+        "arm64": "98d6058ef4455a44b4f0cb039a8e4ab1f9daffa1cb2d6e484d0ffd164984e1be",
+        "riscv64": "f3636d50e7bb82b2d47acc4d67a8f973b16c5b0b9bece524006256efb71e6747",
+        "x86_64": "8ca815bd40f859875eee82beab641d8640c1e7455a53178e176b48bba75c57d4"
+    },
     "CertAlg": {
         "arm64": "eb79a37d5e993aebc6747d7b34041dc4fe4625eff85e8b4e89be46a17968042c",
         "riscv64": "3d8585f80dadda46b18e4c1b4905f7bc4fa6c4c7893a755098b989ca35bfc445",
@@ -301,9 +356,17 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in certificates.CALLS:
+    if name in ("AddRef", "StreamRef", "AppPending"):
+        return f"Quic{name}{suffix}Equal"
+    if name == "CrxTouches":
+        return "QuicCrxTouches" + suffix.replace("X86_64", "X86") + "Equal"
+    if name in certificates.ALIGNED:
+        return f"Quic{name}{suffix}Aligned"
+    if name == "DerWrap":
         return f"Quic{name}{suffix}"
-    if name in slots.CHECKS or name in ("ConnHandle", "Handle"):
+    if name in certificates.CALLS or name in certificates.WINDOWS:
+        return f"Quic{name}{suffix}"
+    if name in slots.CHECKS or name in ("ConnHandle", "Handle", "RefStream"):
         return "Quic" + name + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix]
     if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
         suffix = "X86"
@@ -312,7 +375,15 @@ def module_name(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in certificates.CALLS:
+    if name in ("AddRef", "StreamRef"):
+        return f"Quic{name}{suffix}"
+    if name == "AppPending":
+        return f"Quic{name}{suffix}Baseline"
+    if name in certificates.ALIGNED:
+        return f"Quic{name}{suffix}Aligned"
+    if name == "DerWrap":
+        return f"Quic{name}{suffix}"
+    if name in certificates.CALLS or name in certificates.WINDOWS:
         return f"Quic{name}{suffix}Baseline"
     provider = module_name(name, suffix)
     return provider.removesuffix("Baseline") if name in ("AllocSlot", "RecvPN") else provider
@@ -410,7 +481,8 @@ def validate(job, args, manifest, name):
     function = symbol(name)
     require(requirements(REVIEW, function, section) == requirements(args.current, function, section),
             f"changed requirements for {function}")
-    doc = {"CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
+    doc = {"AppPending": "models/quic-app-pending",
+           "CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:

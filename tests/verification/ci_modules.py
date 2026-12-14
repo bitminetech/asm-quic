@@ -56,7 +56,9 @@ class Replay:
                 resource.setrlimit(resource.RLIMIT_STACK, (budget if hard == resource.RLIM_INFINITY
                                                            else min(hard, budget), hard))
         try:
-            subprocess.run([self.bin / tool, *args], cwd=self.out, env=env, check=True, timeout=2400)
+            # Fresh replay checks the union of all registered proofs for this ISA.
+            timeout = 7200 if tool == "leanchecker" else 2400
+            subprocess.run([self.bin / tool, *args], cwd=self.out, env=env, check=True, timeout=timeout)
         finally:
             if stack is not None:
                 resource.setrlimit(resource.RLIMIT_STACK, stack)
@@ -95,5 +97,7 @@ class Replay:
         # Generating the x86 decoder equation lemmas needs the scoped receiver budget.
         equations = ("Proofs.QuicRecvPNX86ABI", "Proofs.QuicRecvPNX86FetchBounds")
         opts = ["-DmaxHeartbeats=8000000"] if module in equations else []
-        self.run("lean", "-j2", "-s400000", "-M6000", *opts, "-R", root, "-o", dest, src)
+        # Match the DER reader replay budget for its large case split.
+        limits = ("-j1", "-M11000") if module == "Proofs.QuicDerTakeX86_64" else ("-j2", "-M6000")
+        self.run("lean", *limits, "-s400000", *opts, "-R", root, "-o", dest, src)
         self.sources[module] = digest(src)

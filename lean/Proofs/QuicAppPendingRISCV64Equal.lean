@@ -13,6 +13,9 @@ open Quic.Put24.Contract (Load)
 set_option maxRecDepth 100000
 set_option maxHeartbeats 3000000
 
+private theorem trimByte (b : BitVec 8) : (b.zeroExtend 64).setWidth 8 = b := by
+  bv_decide
+
 private theorem sameOffset {base : Address} {i j : Nat} (left : i ∈ sites) (right : j ∈ sites)
     (eq : address base i = address base j) : i = j := by
   have bound : sites.all (fun n => decide (n < 272)) = true := by decide +kernel
@@ -84,8 +87,7 @@ private theorem registered_pair_read {l l' : Load .linuxRV} {a a' : Arguments}
     simp only [datum, if_true] at equal
     have low := congrArg (fun word : Address => word.setWidth 8) equal
     change ((bytes s addr).zeroExtend 64).setWidth 8 = ((bytes t addr).zeroExtend 64).setWidth 8 at low
-    have trim (b : BitVec 8) : (b.zeroExtend 64).setWidth 8 = b := by bv_decide
-    simp only [trim] at low
+    simp only [trimByte] at low
     exact low
 
 private theorem entryLive {l l' : Load .linuxRV} {a : Arguments} {slots slots' : List Address}

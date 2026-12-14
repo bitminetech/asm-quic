@@ -15,6 +15,7 @@ import check_pn_decode_baseline as pn
 import check_pto_period_baseline as pto
 import check_record_at_baseline as record
 import check_registered_leaves as leaves
+import check_packet_leaves as packets
 import check_table_slots as slots
 import check_certificate_leaves as certificates
 import check_rtt_sample_baseline as rtt
@@ -25,10 +26,21 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "AddRef": (packets, "packets", False),
+    "AppPending": (packets, "packets", False),
+    "CrxTouches": (packets, "packets", False),
+    "RefStream": (packets, "recovery", False),
+    "StreamRef": (packets, "packets", False),
     "DerDigits": (certificates, "certificates", False),
     "ExtUnderstood": (certificates, "certificates", False),
     "CertAlg": (certificates, "certificates", True),
     "LowS": (certificates, "certificates", True),
+    "DerIntGet": (certificates, "certificates", False),
+    "DerIntPut": (certificates, "certificates", False),
+    "DerNext": (certificates, "certificates", False),
+    "DerTake": (certificates, "certificates", False),
+    "DerWrap": (certificates, "certificates", False),
+    "PbKey": (certificates, "certificates", False),
     "Handle": (leaves, "node", False),
     "ConnHandle": (leaves, "node", False),
     "ConnAt": (slots, "node", False),
@@ -70,7 +82,7 @@ def model_info(driver, isa):
         return {"arm64": ("ARM64", "ARM64", "image"),
                 "x86_64": ("X86", "X86_64", "image"),
                 "riscv64": ("RISCV64", "RISCV64", "imageBytes")}[isa]
-    if driver in (acked, equal, wrappers, timers, transitions, leaves, receiver, slots, certificates):
+    if driver in (acked, equal, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets):
         suffix = {"arm64": "ARM64", "x86_64": "X86_64", "riscv64": "RISCV64"}[isa]
         return suffix, suffix, "equalRequirements.image" if driver is acked else "registered"
     parts = driver.MODELS[isa]
@@ -82,6 +94,14 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "AppPending":
+        expected = prefix.replace("Quic.", "Quic.Expected.", 1)
+        return f"{expected}.{system.capitalize()}Expected", f"{prefix}.{system}_equal"
+    if name == "DerIntPut":
+        arch = prefix.rsplit(".", 1)[1]
+        return f"{prefix}.{system.capitalize()}Expected", f"{arch}.quic_der_int_put.{system}_equal"
+    if name in certificates.ALIGNED:
+        return f"{prefix}.{system.capitalize()}AlignedExpected", f"{prefix}.{system}_aligned_equal"
     if name in ("CidIs", "BytesIs"):
         return f"{prefix}.{system.capitalize()}Equal", f"{prefix}.{system}_equal"
     if name in ("PTOPeriodUncapped", "CloseTimer", "IdleReset", "PhaseStart", "ConnClose", "ConnDrain"):
@@ -184,7 +204,7 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
-    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets):
         return driver.extract(job, expected, prefix, isa)
     if driver is equal:
         return extract_equal(job, expected, prefix, isa)
@@ -202,7 +222,7 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
-    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates):
+    if driver in (alpn, wrappers, timers, transitions, leaves, receiver, slots, certificates, packets):
         return driver.check(args, manifest, image, *data)
     if driver is equal:
         return check_equal(args, manifest, image, data[0])

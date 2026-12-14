@@ -519,6 +519,10 @@ quic_der_int_get(input, bounds, next, magnitude) -> status
 
 ### Formal verification
 
+The registered `equal` statements cover [x86-64](../../lean/Expected/QuicDerIntGetX86_64Baseline.lean),
+[ARM64](../../lean/Expected/QuicDerIntGetARM64Baseline.lean) and
+[RV64](../../lean/Expected/QuicDerIntGetRISCV64Baseline.lean).
+
 Fetched execution is proved against the pinned DER semantics for the linked x86-64 and ARM64 bodies on Linux, macOS and Windows, and the linked RV64 body on Linux. The `Baseline.Equal` theorems cover publication, output independence, ABI preservation, readable and writable footprints, and public traces within 256 retirements. [x86-64 proof](../../lean/Proofs/QuicDerIntGetX86_64.lean) · [ARM64 proof](../../lean/Proofs/QuicDerIntGetARM64.lean) · [RV64 proof](../../lean/Proofs/QuicDerIntGetRISCV64.lean)
 
 The replay rebuilds the independently sealed expected modules and the full pinned ETHLIB DER and ByteOrder sources before loading candidate proofs. It checks the exact theorem statements and axiom dependencies, then replays the kernel with `leanchecker --fresh`. The linked-image audit checks each exact function image, the two incoming calls from `quic_der_sig_get`, and the absence of nested calls. The RV64 replay also checks Sail decoding for all 61 linked instructions. [Replay](../../tests/verification/replay_der_int_get_scoped.sh) · [Linked-image audit](../../tests/verification/check_der_int_get_linked.py)
@@ -650,6 +654,10 @@ The trace depends on the leading zero count and the high bit of the first retain
 [Lean reference](../../lean/Reference/QuicDerIntPut.lean) using [ETHLIB DER INTEGER](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean).
 
 ### Formal verification
+
+The registered `equal` statements cover [x86-64](../../lean/Expected/QuicDerIntPutX86_64Baseline.lean),
+[ARM64](../../lean/Expected/QuicDerIntPutARM64Baseline.lean) and
+[RV64](../../lean/Expected/QuicDerIntPutRISCV64Baseline.lean).
 
 The fetched execution proofs establish `Baseline.Equal` on x86-64 and ARM64 Linux, Windows and macOS, and on RV64 Linux. The x86-64 retirement bound is 273, reached by the input with 31 zero bytes followed by 0x80. ARM64 and RV64 use a bound of 272. The RV64 linked body is 82 bytes. Its final compressed return fetch uses a full aligned word, including two bytes of linked padding. [ARM64 proof](../../lean/Proofs/QuicDerIntPutARM64.lean) · [x86-64 proof](../../lean/Proofs/QuicDerIntPutX86_64.lean) · [RV64 proof](../../lean/Proofs/QuicDerIntPutRISCV64.lean)
 
@@ -1063,6 +1071,12 @@ quic_pb_key(p, n, out) -> status
 
 - The [formal verification and replay evidence](../formal/quic-pb-key.md) covers all seven supported profiles.
 
+### Proofs
+
+The registered `equal` statements cover [x86-64](../../lean/Expected/QuicPbKeyX86_64Baseline.lean),
+[ARM64](../../lean/Expected/QuicPbKeyARM64Baseline.lean) and
+[RV64](../../lean/Expected/QuicPbKeyRISCV64Baseline.lean).
+
 ## Type `PbKeyView`
 
 Identifies the Data field within the caller's protobuf span.
@@ -1211,6 +1225,12 @@ The count, addresses and offsets determine the control flow and accessed address
 ### Reference
 
 The [Lean encoder](../../lean/Reference/QuicDerWrap.lean) follows [ITU-T X.690 §§8.1.2, 8.1.3 and 10.1](https://www.itu.int/rec/T-REC-X.690-202102-I/en). For every permitted identifier and content length, the [round-trip theorem](../../lean/Requirements/QuicDerWrap.lean) proves that the [pinned ETHLIB header reader](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean) accepts the encoding and recovers the identifier and content bounds.
+
+### Proofs
+
+The registered `equal` statements cover [x86-64](../../lean/Expected/QuicDerWrapX86_64.lean),
+[ARM64](../../lean/Expected/QuicDerWrapARM64.lean) and
+[RV64](../../lean/Expected/QuicDerWrapRISCV64.lean).
 
 ## Function `quic_cert_build`
 
