@@ -969,6 +969,33 @@ LOCAL_FUNCTION quic_cid_is
     ret
 END_FUNCTION quic_cid_is
 
+/* The value extent has already been checked against the packet end.
+ * Reuse the idle varint scratch for up to 20 bytes at an aligned base.
+ * Length and comparison output live outside the cleared 32 bytes. */
+.macro TP_COMPARE_CID cid
+    cmp     x25, #QUIC_CID_MAX
+    b.hi    8f
+    add     x0, sp, #96
+    mov     x9, #0
+    cbz     x25, 993f
+992:
+    ldrb    w10, [x21, x9]
+    strb    w10, [x0, x9]
+    add     x9, x9, #1
+    cmp     x9, x25
+    b.lo    992b
+993:
+    mov     w10, wzr
+    str     x25, [sp, #(96 + VGET_FRAME)]
+    add     x1, sp, #(96 + VGET_FRAME)
+    add     x2, x19, #\cid
+    add     x3, sp, #(104 + VGET_FRAME)
+    bl      quic_cid_is
+    CLEAR_EQUAL 32, 96
+    ldr     x0, [sp, #(104 + VGET_FRAME)]
+    cbz     x0, 8f
+.endm
+
 /*
  * quic_tp_read(p, end) -> 0 when the transport parameters of the peer are
  * valid, with their values in the C_P_* fields; else TRANSPORT_PARAMETER_ERROR.
@@ -1095,14 +1122,7 @@ LOCAL_FUNCTION quic_tp_read
     b       6f
 10: ldr     x9, [x19, #C_ROLE]              /* original_destination_connection_id: from a server */
     cbnz    x9, 8f
-    mov     x0, x21
-    str     x25, [sp, #(96 + VGET_FRAME)]
-    add     x1, sp, #(96 + VGET_FRAME)
-    add     x2, x19, #C_ODCID
-    add     x3, sp, #(104 + VGET_FRAME)
-    bl      quic_cid_is
-    ldr     x0, [sp, #(104 + VGET_FRAME)]
-    cbz     x0, 8f
+    TP_COMPARE_CID C_ODCID
     b       6f
 12: ldr     x9, [x19, #C_ROLE]              /* stateless_reset_token: from a server */
     cbnz    x9, 8f
@@ -1120,28 +1140,14 @@ LOCAL_FUNCTION quic_tp_read
 14: ldr     x9, [x19, #C_ROLE]              /* preferred_address: from a server, not used */
     cbnz    x9, 8f
     b       6f
-15: mov     x0, x21                         /* initial_source_connection_id */
-    str     x25, [sp, #(96 + VGET_FRAME)]
-    add     x1, sp, #(96 + VGET_FRAME)
-    add     x2, x19, #C_ISCID
-    add     x3, sp, #(104 + VGET_FRAME)
-    bl      quic_cid_is
-    ldr     x0, [sp, #(104 + VGET_FRAME)]
-    cbz     x0, 8f
+15: TP_COMPARE_CID C_ISCID             /* initial_source_connection_id */
     b       6f
 16: ldr     x9, [x19, #C_ROLE]              /* retry_source_connection_id: from a server after a Retry */
     cbnz    x9, 8f
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_RETRIED
     b.eq    8f
-    mov     x0, x21
-    str     x25, [sp, #(96 + VGET_FRAME)]
-    add     x1, sp, #(96 + VGET_FRAME)
-    add     x2, x19, #C_RSCID
-    add     x3, sp, #(104 + VGET_FRAME)
-    bl      quic_cid_is
-    ldr     x0, [sp, #(104 + VGET_FRAME)]
-    cbz     x0, 8f
+    TP_COMPARE_CID C_RSCID
 6:  mov     x21, x26
     b       1b
 7:  tst     x23, #(1 << 0x0F)               /* initial_source_connection_id is required */

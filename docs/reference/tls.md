@@ -1140,7 +1140,7 @@ quic_cid_is(p, n, cid, equal) -> status
 ### Caller must
 
 - Provide a readable, 8-byte-aligned length word and a readable, 8-byte-aligned connection ID record.
-- Provide `n` readable bytes at `p` when both lengths agree and are at most 20. An empty span needs no readable byte at `p`.
+- Pass an 8-byte-aligned base at `p` and provide `n` readable bytes there when both lengths agree and are at most 20. An empty span needs no readable byte at `p`.
 - Keep the 8-byte-aligned writable output separate from the inputs, code and callee stack.
 - Keep borrowed memory and linked code stable throughout the call.
 - Treat the input addresses and lengths as public and use the result in accordance with the caller's disclosure policy.

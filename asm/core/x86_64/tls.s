@@ -953,6 +953,34 @@ LOCAL_FUNCTION quic_cid_is
     ret
 END_FUNCTION quic_cid_is
 
+/* The value extent has already been checked against the packet end.
+ * Reuse the idle varint scratch for up to 20 bytes at an aligned base.
+ * Length and comparison output live outside the cleared 32 bytes. */
+.macro TP_COMPARE_CID cid
+    mov     X25(%rsp), %r8
+    cmp     $QUIC_CID_MAX, %r8
+    ja      8f
+    lea     32(%rsp), %rdi
+    xor     %r9d, %r9d
+    test    %r8, %r8
+    jz      993f
+992:
+    movb    (%r12,%r9), %al
+    movb    %al, (%rdi,%r9)
+    inc     %r9
+    cmp     %r8, %r9
+    jb      992b
+993:
+    xor     %eax, %eax
+    lea     X25(%rsp), %rsi
+    lea     \cid(%rbx), %rdx
+    lea     (32 + VGET_FRAME)(%rsp), %rcx
+    call    quic_cid_is
+    CLEAR_EQUAL 32, 0
+    cmpq    $0, (32 + VGET_FRAME)(%rsp)
+    jz      8f
+.endm
+
 /*
  * quic_tp_read(p, end) -> 0 when the transport parameters of the peer are
  * valid, with their values in the C_P_* fields; else TRANSPORT_PARAMETER_ERROR.
@@ -1078,13 +1106,7 @@ LOCAL_FUNCTION quic_tp_read
     jmp     6f
 10: cmpq    $0, C_ROLE(%rbx)                /* original_destination_connection_id: from a server */
     jne     8f
-    mov     %r12, %rdi
-    lea     X25(%rsp), %rsi
-    lea     C_ODCID(%rbx), %rdx
-    lea     (32 + VGET_FRAME)(%rsp), %rcx
-    call    quic_cid_is
-    cmpq    $0, (32 + VGET_FRAME)(%rsp)
-    jz      8f
+    TP_COMPARE_CID C_ODCID
     jmp     6f
 12: cmpq    $0, C_ROLE(%rbx)                /* stateless_reset_token: from a server */
     jne     8f
@@ -1102,25 +1124,13 @@ LOCAL_FUNCTION quic_tp_read
 14: cmpq    $0, C_ROLE(%rbx)                /* preferred_address: from a server, not used */
     jne     8f
     jmp     6f
-15: mov     %r12, %rdi                      /* initial_source_connection_id */
-    lea     X25(%rsp), %rsi
-    lea     C_ISCID(%rbx), %rdx
-    lea     (32 + VGET_FRAME)(%rsp), %rcx
-    call    quic_cid_is
-    cmpq    $0, (32 + VGET_FRAME)(%rsp)
-    jz      8f
+15: TP_COMPARE_CID C_ISCID             /* initial_source_connection_id */
     jmp     6f
 16: cmpq    $0, C_ROLE(%rbx)                /* retry_source_connection_id: from a server after a Retry */
     jne     8f
     testq   $CF_RETRIED, C_FLAGS(%rbx)
     jz      8f
-    mov     %r12, %rdi
-    lea     X25(%rsp), %rsi
-    lea     C_RSCID(%rbx), %rdx
-    lea     (32 + VGET_FRAME)(%rsp), %rcx
-    call    quic_cid_is
-    cmpq    $0, (32 + VGET_FRAME)(%rsp)
-    jz      8f
+    TP_COMPARE_CID C_RSCID
 6:  mov     X26(%rsp), %r12
     jmp     1b
 7:  testq   $(1 << 0x0F), X23(%rsp)         /* initial_source_connection_id is required */
