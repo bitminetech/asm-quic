@@ -22,6 +22,15 @@ wrapped sum with the first operand and combines it with the window test.
 The proof also establishes the equivalence of RV64GC's combined flags test
 and the two separate flag comparisons used on ARM64 and x86-64.
 
+The [resource schedule](../../lean/Expected/QuicMayElicitResources.lean)
+specifies the fetch and data spans of the gate and its nested call. Its
+[bounds proof](../../lean/Proofs/QuicMayElicitResources.lean) checks every
+byte against the caller's grants, excludes writes to the incoming return
+slot, and shows that the sole access to the output is a full eight-byte
+store. The counts are 44 instructions on x86-64, 45 on ARM64 and 50 on
+RV64GC. This result concerns the schedule. Connecting each event to the
+machine state at that step is a separate obligation.
+
 The [linked composition statement](../../lean/Expected/QuicMayElicitLinked.lean)
 starts at an admitted entry to the real fetched `quic_ring_free`. It relates
 the nested call's stack and private result slot to the gate's entry stack
