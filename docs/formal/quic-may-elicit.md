@@ -127,7 +127,11 @@ The [RV64GC middle proof](../../lean/Proofs/QuicMayElicitRVMiddle.lean)
 uses the [post-call mapping](../../lean/Expected/QuicMayElicitRVMiddle.lean).
 It checks 29 retirements at offsets 20 through 120, recovers the saved
 arguments, and establishes the output pointer and decision word. It passed
-the axiom audit and fresh replay. The last five instructions remain open. The full baseline also requires the ABI frame,
+the axiom audit and fresh replay. The [suffix proof](../../lean/Proofs/QuicMayElicitRVSuffix.lean)
+uses the [output and return grants](../../lean/Expected/QuicMayElicitRVSuffix.lean)
+to retire five more steps. It proves the output store, status, restored
+stack, saved return address and return PC, and passed fresh replay and the
+axiom audit. The full baseline also requires the ABI frame,
 resource bounds and complete observed trace on each target.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted

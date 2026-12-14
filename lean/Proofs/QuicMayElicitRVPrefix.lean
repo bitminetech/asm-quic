@@ -22,7 +22,7 @@ private theorem unchanged (h : Frame a s) (r : Register) (v : RegisterType r)
   have ne : q ≠ r := by rcases ok with rfl | rfl | rfl | rfl <;> assumption
   exact (read_put_other _ _ _ _ ne).trans (h.1 q p n sp packet)
 
-private theorem wordRegs (s : RAMMachine) (addr v : Address) :
+theorem wordRegs (s : RAMMachine) (addr v : Address) :
     (patchWord s addr v).regs = s.regs := by
   unfold patchWord
   generalize List.range 8 = bytes
@@ -99,7 +99,7 @@ private theorem registerWordWrite {s : RAMMachine} {address base offset physical
     ExceptT.pure, ExceptT.lift, liftM, MonadLiftT.monadLift, MonadLift.monadLift,
     Functor.map, EStateM.map, EStateM.run, bind, EStateM.bind, pure, EStateM.pure]
 
-private theorem run_store_word {s : RAMMachine} {address base physical word : Address} (reg : regidx)
+theorem run_store_word {s : RAMMachine} {address base physical word : Address} (reg : regidx)
     (imm : BitVec 12) (ram : OrdinaryWordWrite s address physical) (aligned : address.toNat % 8 = 0)
     (baseReg : regidx) (pointer : (rX_bits baseReg).run s = .ok base s) (addressAt : base + sign_extend (m := 64) imm = address)
     (source : (rX_bits reg).run s = .ok word s) :
@@ -114,7 +114,7 @@ private theorem run_store_word {s : RAMMachine} {address base physical word : Ad
   erw [low, writes]
   rfl
 
-private theorem add_immediate {s t : RAMMachine} (imm : BitVec 12) (src dst : regidx) (value : Address)
+theorem add_immediate {s t : RAMMachine} (imm : BitVec 12) (src dst : regidx) (value : Address)
     (read : (rX_bits src).run s = .ok value s)
     (written : (wX_bits dst (value + imm.signExtend 64)).run s = .ok () t) :
     (execute_ITYPE imm src dst .ADDI).run s = .ok (.Retire_Success ()) t := by
@@ -128,7 +128,7 @@ private def Progress (a : Args) (n : Nat) (mem : RAMMachine) : Prop :=
     s.regs.get? .PC = some (atIndex n) ∧ s.regs.get? .x2 = some (stack a) ∧
     s.regs.get? .x11 = some a.packet ∧ s.mem = mem.mem
 
-private theorem readStack (s : RAMMachine) (v : Address) (sp : s.regs.get? .x2 = some v) :
+theorem readStack (s : RAMMachine) (v : Address) (sp : s.regs.get? .x2 = some v) :
     (rX_bits (.Regidx 2)).run s = .ok v s := by
   simpa [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg] using run_read s .x2 v sp
 
