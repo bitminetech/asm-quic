@@ -29,10 +29,11 @@ import check_space_linked as space
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
-from ci_registered import REGISTERED, check_sites, copy, extract_sites, model_info, nonce, statements, zero
+from ci_registered import REGISTERED, alpn, check_sites, copy, extract_sites, model_info, nonce, statements, zero
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "AlpnLibp2p": alpn.IMAGES,
     "CidIs": {
         "arm64": "96684ed4e4a0acc31385bce6b23049e39b7243f6abe6900f582f7035ac3e48dd",
         "x86_64": "9612d0f8a5612a3cc38775fe81dc3712b28f94474a3b1eefc73ec0e0a7d4d447",

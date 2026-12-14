@@ -1447,6 +1447,15 @@ quic_alpn_libp2p(p, available, found) -> status
 - [The Lean agreement theorem](../../lean/Proofs/QuicAlpnLibp2pReference.lean) proves the byte-list decision against ETHLIB over all input lists.
 - [Linked execution verification](../formal/quic-alpn-libp2p.md) lists the profile theorems, artifact digests, and replay commands.
 
+### Proofs
+
+The `equal` claim covers seven core targets. The statements for
+[ARM64](../../lean/Expected/QuicAlpnLibp2pARM64Baseline.lean) and
+[x86-64](../../lean/Expected/QuicAlpnLibp2pX86_64Baseline.lean) cover Linux,
+macOS and Windows. The [RV64GC statement](../../lean/Expected/QuicAlpnLibp2pRISCV64Baseline.lean)
+covers Linux. The caller protects the previous output contents, keeps
+the input stable, controls invocation timing and treats the result as public.
+
 ### Test vectors
 
 - [TLS reader vectors](../../tests/runner/rd8_linux.c) cover empty, truncated, singleton and multiple-name vectors, including malformed suffixes after a match.

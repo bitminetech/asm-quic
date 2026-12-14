@@ -35,6 +35,7 @@ Each function below has three x86-64 and three ARM64 profiles for Linux, Windows
 | [`quic_bytes_is`](../reference/certificates.md#function-quic_bytes_is) | [Registration](quic-bytes-is.md) | [Checker](../../tests/verification/check_comparison_wrappers.py) |
 | [`quic_may_elicit`](../reference/packets.md#function-quic_may_elicit) | [Registration](quic-may-elicit.md) | [Checker](../../tests/verification/check_may_elicit_baseline.py) |
 | [`quic_space`](../reference/connections.md#function-quic_space) | [Registration](quic-space.md) | [Checker](../../tests/verification/check_space_linked.py) |
+| [`quic_alpn_libp2p`](../reference/tls.md#function-quic_alpn_libp2p) | [Registration](quic-alpn-libp2p.md) | [Checker](../../tests/verification/check_alpn_baseline.py) |
 | [`quic_cc_acked`](../reference/recovery.md#function-quic_cc_acked) | [Registration](../models/quic-cc-acked-rfc.md) | [Checker](../../tests/verification/check_cc_acked_baseline_linked.py) |
 
 The [RV64 model audit](../models/isa.md#rv64-source-audit-on-14-december-2026) explains the Linux platform interpretation and the rejection of historical cached results. Each checked target must use the same reviewed baseline and applicable layout, requirements, reference, model, proof and build as its registration.

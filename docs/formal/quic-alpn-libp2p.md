@@ -47,7 +47,26 @@ mapped reads and a protected physical footprint. Its output grant also
 rules out physical synonyms outside the eight-byte result, so the store
 preserves both the input lease and the framed guest memory.
 
-## Linked executables
+## Current linked verification
+
+The [CI checker](../../tests/verification/check_alpn_baseline.py) extracts
+the registered image, entry, both call addresses and instruction offsets
+from the reviewed Lean modules. It compares the complete instruction bytes
+and internal branch destinations with the linked image. At each of the
+two callers it checks the 32 instructions before the call, the encoded
+destination and the return continuation. File mappings and relocation
+checks cover those intervals and the leaf, including the final two RV64GC
+fetch bytes. The loader supplies the same mapped image and a common slide.
+The external caller supplies the aligned extents, stable inputs, exclusive
+output, ABI and return continuation. The target platform supplies ordinary
+memory, ISA features and the public timing environment. The caller controls
+when the public message is processed and how it uses the decision.
+
+The registered `equal` statements have names `LinuxExpected`,
+`MacosExpected` and `WindowsExpected` in the corresponding theorem
+namespaces above. Linux is the sole RV64GC target.
+
+## Historical linked executables
 
 The seven runners at assembly revision
 `9d0dccf806858d745a6e432c00c4039941c31887` each contain two calls into the leaf,

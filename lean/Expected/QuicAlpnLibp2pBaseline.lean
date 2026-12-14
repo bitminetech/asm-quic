@@ -11,29 +11,30 @@ inductive Caller where
   deriving DecidableEq
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x24f2e0
-  | .linuxRV => 0x543e0
-  | .linuxX86 => 0x23f0c0
-  | .macosArm => 0x100010190
-  | .macosX86 => 0x100010a40
-  | .windowsArm => 0x140019440
-  | .windowsX86 => 0x14001af10
+  | .linuxArm => 0x24f580
+  | .linuxRV => 0x545e0
+  | .linuxX86 => 0x23f370
+  | .macosArm => 0x100010430
+  | .macosX86 => 0x100010cf0
+  | .windowsArm => 0x1400196e0
+  | .windowsX86 => 0x14001b1c0
 
 def linkedCall : Profile → Caller → Address
-  | .linuxArm, .encryptedExtensions => 0x24f258
-  | .linuxArm, .clientHello => 0x25063c
-  | .linuxRV, .encryptedExtensions => 0x54366
-  | .linuxRV, .clientHello => 0x55208
-  | .linuxX86, .encryptedExtensions => 0x23f034
-  | .linuxX86, .clientHello => 0x240620
-  | .macosArm, .encryptedExtensions => 0x100010108
-  | .macosArm, .clientHello => 0x1000114ec
-  | .macosX86, .encryptedExtensions => 0x1000109b4
-  | .macosX86, .clientHello => 0x100011fa0
-  | .windowsArm, .encryptedExtensions => 0x1400193b8
-  | .windowsArm, .clientHello => 0x14001a79c
-  | .windowsX86, .encryptedExtensions => 0x14001ae84
-  | .windowsX86, .clientHello => 0x14001c470
+  | .linuxArm, .encryptedExtensions => 0x24f4f8
+  | .linuxArm, .clientHello => 0x25091c
+  | .linuxRV, .encryptedExtensions => 0x54566
+  | .linuxRV, .clientHello => 0x55448
+  | .linuxX86, .encryptedExtensions => 0x23f2e4
+  | .linuxX86, .clientHello => 0x240930
+  | .macosArm, .encryptedExtensions => 0x1000103a8
+  | .macosArm, .clientHello => 0x1000117cc
+  | .macosX86, .encryptedExtensions => 0x100010c64
+  | .macosX86, .clientHello => 0x1000122b0
+  | .windowsArm, .encryptedExtensions => 0x140019658
+  | .windowsArm, .clientHello => 0x14001aa7c
+  | .windowsX86, .encryptedExtensions => 0x14001b134
+  | .windowsX86, .clientHello => 0x14001c780
+
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 144
   | .linuxRV => 152

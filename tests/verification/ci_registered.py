@@ -1,6 +1,7 @@
 """Model images and linked-site witnesses exported from reviewed Expected modules."""
 import ast
 
+import check_alpn_baseline as alpn
 import check_cc_acked_baseline_linked as acked
 import check_cc_lost_baseline as lost
 import check_comparison_wrappers as wrappers
@@ -18,6 +19,7 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "AlpnLibp2p": (alpn, "tls", False),
     "RecordAt": (record, "recovery", False),
     "Nonce": (nonce, "packet-protection", False),
     "PNDecode": (pn, "packet-protection", False),
@@ -155,8 +157,8 @@ def extract_memory(job, expected, prefix, isa):
 
 
 def extract_sites(job, driver, expected, prefix, image_name, isa):
-    if driver is wrappers:
-        return wrappers.extract(job, expected, prefix, isa)
+    if driver in (alpn, wrappers):
+        return driver.extract(job, expected, prefix, isa)
     if driver is equal:
         return extract_equal(job, expected, prefix, isa)
     if driver in (copy, zero):
@@ -173,8 +175,8 @@ def extract_sites(job, driver, expected, prefix, image_name, isa):
 
 def check_sites(args, manifest, driver, prefix, extracted):
     image, *data = extracted
-    if driver is wrappers:
-        return wrappers.check(args, manifest, image, *data)
+    if driver in (alpn, wrappers):
+        return driver.check(args, manifest, image, *data)
     if driver is equal:
         return check_equal(args, manifest, image, data[0])
     if driver in (copy, zero):
