@@ -8,7 +8,7 @@ open LeanRV64D
 open Quic.RISCV64.LinuxRAM
 open Quic.PTOPeriodUncapped.RISCV64 (relativeAddress)
 
-private theorem localUnique {base : Word} {s t u : RAMMachine} {a b}
+theorem localUnique {base : Word} {s t u : RAMMachine} {a b}
     (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
   induction x generalizing b u with
   | done => cases y <;> simp_all
@@ -21,7 +21,7 @@ private theorem localUnique {base : Word} {s t u : RAMMachine} {a b}
       subst_vars
       exact ih rest (Nat.succ.inj len)
 
-private theorem leafUnique {base : Word} {s t u : RAMMachine} {a b}
+theorem leafUnique {base : Word} {s t u : RAMMachine} {a b}
     (x : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s a t) (y : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s b u) (len : a.length = b.length) : t = u := by
   induction x generalizing b u with
   | done => cases y <;> simp_all
@@ -34,7 +34,7 @@ private theorem leafUnique {base : Word} {s t u : RAMMachine} {a b}
       subst_vars
       exact ih rest (Nat.succ.inj len)
 
-private theorem leafEvents {base : Word} {s t u : RAMMachine} {a b}
+theorem leafEvents {base : Word} {s t u : RAMMachine} {a b}
     (x : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s a t)
     (y : Quic.PTOPeriodUncapped.RISCV64.FetchedFull base s b u)
     (len : a.length = b.length) : a = b := by

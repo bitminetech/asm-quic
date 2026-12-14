@@ -69,6 +69,10 @@ structure Target (p : Profile) where
 def Run (m : Target p) (l : Load p) (s t : m.State) (trace : List Event) : Prop :=
   m.schedule s trace ∧ m.fetched l s trace t ∧ m.memory t = m.referenceMemory s ∧ m.abi s t
 
+/-- The complete fetched execution is unique, including the optional timer tail. -/
+def Replay (m : Target p) : Prop :=
+  ∀ l s t a, Run m l s t a → ∀ b u, m.fetched l s b u → b = a ∧ Run m l s u b
+
 def Executes (m : Target p) (P : Load p → m.State → List Event → m.State → Prop) : Prop :=
   ∀ l s trace t, m.entry l s → Run m l s t trace → P l s trace t
 
@@ -98,7 +102,7 @@ def requirements (p : Profile) (m : Target p) : Quic.Baseline.Requirements where
   image := m.image
   referenceStatus := statusCorrect m
   sufficientCapacity := statusOutOfRange m
-  referenceOutput := ∀ l s, m.entry l s → ∃ trace t, Run m l s t trace
+  referenceOutput := Replay m ∧ ∀ l s, m.entry l s → ∃ trace t, Run m l s t trace
   priorContentsIndependent := sameTrace m
   rollback := rollback m
   commitPropagation := statusCorrect m ∧ effects m

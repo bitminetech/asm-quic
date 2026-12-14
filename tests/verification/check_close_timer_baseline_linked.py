@@ -71,26 +71,26 @@ def disassemble(objdump, artifact, isa, image, entry, callee, tails=False):
     return instructions, sorted(edges, key=lambda edge: edge[1]), nested[0], offsets
 
 
-def ranges(objdump, artifact, target, image, entry):
+def ranges(objdump, artifact, target, image, entry, *, symbol=SYMBOL):
     os_name, isa = target.split("-")
     data = artifact.read_bytes()
     if os_name == "macos":
-        info = macho(artifact, image, SYMBOL, {"x86_64": 0x01000007, "arm64": 0x0100000c}[isa], objdump)
+        info = macho(artifact, image, symbol, {"x86_64": 0x01000007, "arm64": 0x0100000c}[isa], objdump)
         require(int(info["address"], 16) == entry, "Mach-O entry differs from disassembler")
         regions, relocations = macho_ranges(data, objdump, artifact)
         return data, regions, relocations, "Mach-O", 16384 if isa == "arm64" else 4096
-    with tempfile.TemporaryDirectory(prefix="close-timer-symbol-") as scratch:
-        symbol = Path(scratch) / "timer.bin"
-        symbol.write_bytes(image)
+    with tempfile.TemporaryDirectory(prefix="close-timer-blob-") as scratch:
+        blob = Path(scratch) / "timer.bin"
+        blob.write_bytes(image)
         digest = hashlib.sha256(image).hexdigest()
         if os_name == "linux":
             elf = module(RUNNER / "check_put16_arm64_image.py", "timer_elf")
-            elf.check(artifact, symbol, digest, SYMBOL, len(image), 0, len(image),
+            elf.check(artifact, blob, digest, symbol, len(image), 0, len(image),
                       {"x86_64": 62, "arm64": 183, "riscv64": 243}[isa])
             regions, relocations = elf_ranges(data, isa)
             return data, regions, relocations, "ELF", 4096
         pe = module(RUNNER / "check_put16_arm64_pe.py", "timer_pe")
-        pe.check_image(artifact, symbol, digest, SYMBOL, {"x86_64": 0x8664, "arm64": 0xaa64}[isa])
+        pe.check_image(artifact, blob, digest, symbol, {"x86_64": 0x8664, "arm64": 0xaa64}[isa])
         regions, relocations = pe_ranges(data)
         return data, regions, relocations, "PE", 4096
 

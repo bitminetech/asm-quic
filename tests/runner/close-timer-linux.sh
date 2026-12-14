@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run independent boundary vectors against a Linux quic.o, natively or in QEMU.
-# Usage: close-timer-linux.sh ISA OBJECT LLVM_BIN OBJCOPY [QEMU]
+# Usage: close-timer-linux.sh ISA OBJECT LLVM_BIN OBJCOPY [QEMU] [timer|connection|idle]
 set -eu
 isa=$1
 object=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
@@ -22,8 +22,16 @@ case $isa in
     printf '.globl _start\n_start:\n call run\n li a7, 93\n ecall\n' > "$tmp/start.s" ;;
   *) echo "unsupported ISA: $isa" >&2; exit 2 ;;
 esac
-"$objcopy" --globalize-symbol=quic_close_timer "$object" "$tmp/quic.o"
+case ${6-timer} in
+  timer) fixture=close_timer_linux; set -- --globalize-symbol=quic_close_timer ;;
+  idle) fixture=idle_reset_linux; set -- --globalize-symbol=quic_idle_reset ;;
+  connection)
+    fixture=connection_timers_linux
+    set -- --globalize-symbol=quic_conn_close --globalize-symbol=quic_conn_drain ;;
+  *) echo "unknown timer fixture" >&2; exit 2 ;;
+esac
+"$objcopy" "$@" "$object" "$tmp/quic.o"
 "$llvm/clang" --target="$target" -O2 -fno-builtin -ffreestanding -nostdlib -static \
   -fuse-ld=lld -Wl,--unresolved-symbols=ignore-all -Wl,-e,_start \
-  "$tmp/start.s" "$root/tests/runner/close_timer_linux.c" "$tmp/quic.o" -o "$tmp/test"
+  "$tmp/start.s" "$root/tests/runner/$fixture.c" "$tmp/quic.o" -o "$tmp/test"
 ${qemu:+"$qemu"} "$tmp/test"

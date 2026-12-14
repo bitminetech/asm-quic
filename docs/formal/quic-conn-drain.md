@@ -19,6 +19,17 @@ modeled cost depend on the public addresses, lifecycle state, clock and
 timing inputs. The RISC-V statement uses its ordinary Linux RAM grants and
 proves the modeled register and physical-memory frame.
 
+## Linked execution
+
+The [connection checker](../../tests/verification/check_connection_transitions.py)
+checks the two incoming calls from packet processing and close-frame handling.
+It compares the entry address, each instruction, call and continuation
+to the registered bytes, checks executable mappings and excludes fixups.
+The timer inherits the original return address. The timer branch and its
+nested PTO call must match the checked proofs in the same target build.
+The baseline also proves uniqueness of the fetched trace and result for
+both an immediate return and a transfer through the timer.
+
 ## Development baseline
 
 The registered proof ID is `equal`. Each theorem uses the library core ABI

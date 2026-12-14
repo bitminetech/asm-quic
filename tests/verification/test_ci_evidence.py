@@ -68,6 +68,23 @@ class Evidence(unittest.TestCase):
             with self.changed(change), self.assertRaises(ValueError):
                 self.verify()
 
+    def test_connection_tail(self):
+        for isa in PROFILES:
+            for symbol in ("quic_conn_close", "quic_conn_drain"):
+                def change(data):
+                    row = next(r for r in data["records"] if r["function"] == symbol)
+                    row["placement"]["tail"]["bytes"] = "00"
+                with self.changed(change, isa), self.assertRaises(ValueError):
+                    self.verify()
+
+    def test_drain_image_by_os(self):
+        def change(data):
+            rows = {r["os"]: r for r in data["records"] if r["function"] == "quic_conn_drain"}
+            linux = rows["linux"]
+            linux["image_sha256"] = linux["placement"]["image_sha256"] = rows["macos"]["image_sha256"]
+        with self.changed(change, "x86_64"), self.assertRaises(ValueError):
+            self.verify()
+
     def test_timer_callee(self):
         for isa in PROFILES:
             for symbol in ("quic_close_timer", "quic_idle_reset"):

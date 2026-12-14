@@ -3,6 +3,7 @@ import Expected.QuicConnCloseBaseline
 namespace Quic.ConnClose.Registered
 
 theorem baseline {p} (m : Target p)
+    (replay : Replay m)
     (referenceZero : ∀ s, m.referenceStatus s = 0)
     (status : statusOutOfRange m)
     (deterministic : sameTrace m)
@@ -27,9 +28,9 @@ theorem baseline {p} (m : Target p)
   exact {
     referenceStatus := refStatus
     sufficientCapacity := status
-    referenceOutput := fun l s entered => by
+    referenceOutput := ⟨replay, fun l s entered => by
       obtain ⟨trace, t, ran, _, _⟩ := run l s entered
-      exact ⟨trace, t, ran⟩
+      exact ⟨trace, t, ran⟩⟩
     priorContentsIndependent := deterministic
     rollback := rolled
     commitPropagation := ⟨refStatus, effect⟩

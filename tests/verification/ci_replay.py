@@ -27,6 +27,7 @@ import check_ring_free_baseline as ring_free
 import check_may_elicit_baseline as admission
 import check_space_linked as space
 import check_timer_calls as timers
+import check_connection_transitions as transitions
 import check_elicit_baseline as elicit
 import check_stream_reset_acked_baseline as reset_acked
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
@@ -34,6 +35,20 @@ from ci_registered import REGISTERED, alpn, check_sites, copy, extract_sites, mo
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ConnClose": {
+        "x86_64": "2faead3fd9b03c3d7516430b4ed793150c1c437cd7b2780ccee5e698d766da5e",
+        "arm64": "ddd8e3bf6068a935f39580db8358fc758d2ae5ed7a7ced97db4439317559d2af",
+        "riscv64": "92d4f25af616b029f1d66976d25e52cf49ecab31d623398c539358e5d159be53",
+    },
+    "ConnDrain": {
+        "x86_64": {
+            "linux": "f0b17a76fbefc99e8e7a25591b1fa90d2ee1c8763c87e5870f385e5cca631ccf",
+            "macos": "84b511e6f4cffae4bfdd2287d9dfbbefcf1406e00e59cdb00c2b6767e4fefa46",
+            "windows": "84b511e6f4cffae4bfdd2287d9dfbbefcf1406e00e59cdb00c2b6767e4fefa46",
+        },
+        "arm64": "a9e0992a9c5dde44736159524d071a3114138b0c00269dc2320d41c91363cc0c",
+        "riscv64": "86fe2bca638034a7f4d9564d46e743f0b967e1750825bd48107acf94a30cf5d3",
+    },
     "CloseTimer": {
         "x86_64": "88a754a02ef41fb6a9fccf9ae1e413cec6f1f9288a9b7841cef4fa75fdbdd62e",
         "arm64": "9a38fef55b0fa38ba2a0a58b830a7c2cb7e8641d28596629d68bad2b67edb505",
@@ -194,6 +209,11 @@ LEAVES = {
 }
 
 
+def image_digest(name, isa, system):
+    pin = IMAGES[name][isa]
+    return pin[system] if isinstance(pin, dict) else pin
+
+
 def module_name(name, suffix):
     stem = f"Quic{name}{suffix}"
     return stem if name == "Space" else stem + "Baseline"
@@ -253,11 +273,13 @@ def bind(args, manifest, name, driver, prefix, model, placements=None):
             placement = put24.check(*inputs, callers=PUT24_CALLERS)
         else:
             placement = driver.check(*inputs)
+        target_sha = image_digest(name, isa, system)
+        require(placement["image_sha256"] == target_sha, f"wrong reviewed image for {function} on {target}")
         expected, theorem = statements(name, prefix, system)
         records.append(dict(function=function, proof="equal", isa=isa, os=system,
                             boundary=placement["format"] + "/core", source_commit=args.source,
                             artifact_sha256=artifact["sha256"], linked_entry=placement["entry"],
-                            call_count=len(placement["calls"]), image_sha256=sha, placement=placement,
+                            call_count=len(placement["calls"]), image_sha256=target_sha, placement=placement,
                             expected=expected, theorem=theorem))
     if args.isa == "x86_64" and placements is None:
         artifact = manifest["artifacts"]["linux-x86_64"]
@@ -335,7 +357,7 @@ def validate(job, args, manifest, name):
                     f.write(f'#eval IO.FS.writeFile "{name}-{target}.txt" (reprStr '
                             f'(Quic.Nonce.Registered.fetchSites .{driver.MODELS[isa][3]}))\n')
         job.run("lean", extract)
-    require(digest(model) == IMAGES[name][isa], "reviewed model image mismatch")
+    require(digest(model) == image_digest(name, isa, "linux"), "reviewed model image mismatch")
     records = bind(args, manifest, name, driver, prefix, model, placements)
     require(len(records) == (1 if isa == "riscv64" else 3), "incomplete target set")
     if driver is space:
@@ -384,6 +406,9 @@ def main():
                 if entry["function"] in WRAPPERS:
                     callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
                     check_callee(entry, callee)
+                elif entry["function"] in transitions.CALLERS:
+                    callee, = [r for r in records if r["function"] == transitions.TIMER and r["os"] == entry["os"]]
+                    transitions.check_callee(entry, callee)
                 elif entry["function"] in timers.SYMBOLS:
                     callee, = [r for r in records if r["function"] == timers.PTO and r["os"] == entry["os"]]
                     timers.check_callee(entry, callee)

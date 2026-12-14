@@ -28,6 +28,17 @@ incoming link identifies each caller continuation. The caller is trusted to
 establish the entry assumptions. The timing result concerns architectural
 traces and their modeled costs.
 
+## Linked execution
+
+The [connection checker](../../tests/verification/check_connection_transitions.py)
+checks the four incoming calls from packet processing, dial and local close.
+It compares the entry address, each instruction, call and continuation
+to the registered bytes, checks executable mappings and excludes fixups.
+The timer inherits the original return address. The timer branch and its
+nested PTO call must match the checked proofs in the same target build.
+The baseline also proves uniqueness of the fetched trace and result for
+both an immediate return and a transfer through the timer.
+
 ## Development baseline
 
 The registered proof ID is `equal`. The runner profiles use the core ABI.

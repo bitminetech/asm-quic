@@ -13,6 +13,48 @@ open Quic.CloseTimer.RISCV64 (view)
 
 set_option linter.unusedSimpArgs false
 
+private theorem frontUnique {base : Word} {s t u : RAMMachine} {a b}
+    (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next obs step _ ih =>
+    cases y with
+    | done => simp at len
+    | next obs₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem replay : Registered.Replay model := by
+  intro l s t a ran b u observed
+  obtain ⟨i, x, pre, ha, path⟩ := ran.2.1
+  obtain ⟨j, y, pre₂, hb, path₂⟩ := observed
+  have start := frontUnique pre pre₂ rfl
+  subst j
+  have pair : t.machine = u.machine ∧ y = x := by
+    split at path <;> rename_i h <;> simp only [h, if_true, if_false] at path₂
+    · exact ⟨path.1.trans path₂.1.symm, path₂.2.trans path.2.symm⟩
+    · obtain ⟨m, _, n, am, begin₁, _, leaf, tail, tx⟩ := path
+      obtain ⟨o, _, q, ao, begin₂, _, leaf₂, tail₂, ty⟩ := path₂
+      have atLeaf := Quic.CloseTimer.RISCV64.localUnique begin₁ begin₂ rfl
+      have events := Quic.PTOPeriodUncapped.RISCV64.public_trace m o
+        (am.1.trans ao.1.symm) (am.2.1.trans ao.2.1.symm) (am.2.2.1.trans ao.2.2.1.symm)
+        (am.2.2.2.1.trans ao.2.2.2.1.symm) (am.2.2.2.2.1.trans ao.2.2.2.2.1.symm)
+      rw [← atLeaf, ← events] at leaf₂
+      have resumed := Quic.CloseTimer.RISCV64.leafUnique leaf leaf₂ rfl
+      subst q
+      exact ⟨Quic.CloseTimer.RISCV64.localUnique tail tail₂ rfl,
+        by rw [ty, tx]; simp only [Quic.CloseTimer.RISCV64.scheduleTrace, events]⟩
+  have same : b = a := by rw [hb, ha, pair.2]
+  have stop := pair.1
+  rw [same]
+  cases t
+  cases u
+  simp only at stop
+  subst_vars
+  exact ⟨rfl, ran.1, ran.2.1, ran.2.2.1, ran.2.2.2⟩
+
 private theorem sameFront (s t : State) (same : publicView s = publicView t) : front s = front t := by
   have base : s.call.base = t.call.base := congrArg Registered.Public.base same
   have conn : s.call.timer.conn = t.call.timer.conn := congrArg (·.timer.conn) same
@@ -77,7 +119,7 @@ private theorem transportSchedule (e : Entry p c) (frame : FrontFrame p c m)
   rfl
 
 theorem linux_baseline_equal : LinuxBaseline := by
-  refine Registered.baseline model ?_ ?_ deterministic bounded ?_ ?_ ?_
+  refine Registered.baseline model replay ?_ ?_ deterministic bounded ?_ ?_ ?_
   · intro s
     change (outcome (fun a => mappedBytes (view s.placement s.call.timer.initial) a 8)
       s.call.timer.conn s.call.error s.call.timer.clock).1 = 0

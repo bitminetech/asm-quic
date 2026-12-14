@@ -11,6 +11,44 @@ open Quic.PTOPeriodUncapped.X86_64 (address ambient)
 
 set_option linter.unusedSimpArgs false
 
+private theorem frontUnique {base : Word} {s t u : Cpu} {a b}
+    (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
+  induction x generalizing b u with
+  | done => cases y <;> simp_all
+  | next live step _ ih =>
+    cases y with
+    | done => simp at len
+    | next live₂ step₂ rest =>
+      have eq := step.symm.trans step₂
+      injection eq
+      subst_vars
+      exact ih rest (Nat.succ.inj len)
+
+private theorem replay (p : Profile) : Registered.Replay (model p) := by
+  intro l s t a ran b u observed
+  obtain ⟨i, x, pre, ha, path⟩ := ran.2.1
+  obtain ⟨j, y, pre₂, hb, path₂⟩ := observed
+  have start := frontUnique pre pre₂ rfl
+  subst j
+  have pair : t.machine = u.machine ∧ y = x := by
+    split at path <;> rename_i h <;> simp only [h, if_true, if_false] at path₂
+    · exact ⟨path.1.trans path₂.1.symm, path₂.2.trans path.2.symm⟩
+    · obtain ⟨m, n, _, begin₁, leaf, tail, tx⟩ := path
+      obtain ⟨o, q, _, begin₂, leaf₂, tail₂, ty⟩ := path₂
+      have atLeaf := Quic.CloseTimer.X86_64.localUnique begin₁ begin₂ rfl
+      subst o
+      have resumed := Quic.CloseTimer.X86_64.leafUnique leaf leaf₂ rfl
+      subst q
+      exact ⟨Quic.CloseTimer.X86_64.localUnique tail tail₂ rfl, ty.trans tx.symm⟩
+  have same : b = a := by rw [hb, ha, pair.2]
+  have stop := pair.1
+  rw [same]
+  cases t
+  cases u
+  simp only at stop
+  subst_vars
+  exact ⟨rfl, ran.1, ran.2.1, ran.2.2.1, ran.2.2.2⟩
+
 private theorem sameFront (s t : State) (same : publicView s = publicView t) :
     frontTrace s.machine.rip s.machine = frontTrace t.machine.rip t.machine := by
   have base : s.machine.rip = t.machine.rip := congrArg Registered.Public.base same
@@ -119,7 +157,7 @@ private theorem baselineFor (p : Profile) (kind : p = .linuxX86 ∨ p = .macosX8
     (timer : Quic.Baseline.Equal (Quic.CloseTimer.Registered.requirements p
       (Quic.CloseTimer.X86_64.model p))) :
     Quic.Baseline.Equal (Registered.requirements p (model p)) := by
-  refine Registered.baseline (model p) ?_ ?_ (deterministic p timer) (bounded p kind timer) ?_ ?_ ?_
+  refine Registered.baseline (model p) (replay p) ?_ ?_ (deterministic p timer) (bounded p kind timer) ?_ ?_ ?_
   · intro s
     change (outcome (s.machine.mem.readSize .q) s.machine.regs.rdi s.machine.regs.rsi s.machine.regs.rdx s.machine.regs.rcx).1 = 0
     simp [outcome, reference, Quic.CloseTimer.reference]

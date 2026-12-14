@@ -502,8 +502,12 @@ quic_conn_close(conn, now, error, reason) -> status
 ### Reference
 
 - [Local close transition reference](../../lean/Reference/QuicConnClose.lean).
-- [Development baseline `equal`](../formal/quic-conn-close.md#development-baseline)
-  records the expected statements and linked runner identities for the seven profiles.
+
+### Proofs
+
+- The `equal` claim covers all seven targets. See the
+  [registered expected statements](../formal/quic-conn-close.md#development-baseline)
+  and [shared requirements](../../lean/Expected/QuicConnCloseBaseline.lean).
 
 ## Function `quic_conn_drain`
 

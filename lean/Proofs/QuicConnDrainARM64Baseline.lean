@@ -12,6 +12,28 @@ open Quic.CloseTimer.ARM64 (Event)
 
 set_option linter.unusedSimpArgs false
 
+private theorem replay (p : Profile) : Registered.Replay (model p) := by
+  intro l s t a ran b u observed
+  obtain ⟨i, x, pre, ha, path⟩ := ran.2.1
+  obtain ⟨j, y, pre₂, hb, path₂⟩ := observed
+  have start := Quic.CloseTimer.ARM64.localUnique pre pre₂ rfl
+  subst j
+  have pair : t = u ∧ y = x := by
+    split at path <;> rename_i h <;> simp only [h, if_true, if_false] at path₂
+    · exact ⟨path.1.trans path₂.1.symm, path₂.2.trans path.2.symm⟩
+    · obtain ⟨m, n, _, begin₁, leaf, tail, tx⟩ := path
+      obtain ⟨o, q, _, begin₂, leaf₂, tail₂, ty⟩ := path₂
+      have atLeaf := Quic.CloseTimer.ARM64.localUnique begin₁.history begin₂.history rfl
+      subst o
+      have resumed := Quic.CloseTimer.ARM64.leafUnique leaf leaf₂ rfl
+      subst q
+      exact ⟨Quic.CloseTimer.ARM64.localUnique tail tail₂ rfl, ty.trans tx.symm⟩
+  have same : b = a := by rw [hb, ha, pair.2]
+  have stop := pair.1
+  rw [same]
+  subst u
+  exact ⟨rfl, ran⟩
+
 private theorem sameFront (s t : State) (same : publicView s = publicView t) :
     frontTrace s.pc s = frontTrace t.pc t := by
   have base : s.pc = t.pc := congrArg Registered.Public.base same
@@ -96,7 +118,7 @@ private theorem baselineFor (p : Profile) (kind : p = .linuxArm ∨ p = .macosAr
     (timer : Quic.Baseline.Equal (Quic.CloseTimer.Registered.requirements p
       (Quic.CloseTimer.ARM64.model p))) :
     Quic.Baseline.Equal (Registered.requirements p (model p)) := by
-  refine Registered.baseline (model p) ?_ ?_ (deterministic p timer) (bounded p timer) ?_ ?_ ?_
+  refine Registered.baseline (model p) (replay p) ?_ ?_ (deterministic p timer) (bounded p timer) ?_ ?_ ?_
   · intro s
     change (outcome s.mem.read64 (ptr s 0) (ptr s 2) (ptr s 1)).1 = 0
     simp [outcome, reference, Quic.CloseTimer.reference]

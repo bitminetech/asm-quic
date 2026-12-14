@@ -6,7 +6,7 @@ namespace Quic.CloseTimer.ARM64
 open Arm64
 open Quic.PTOPeriodUncapped.ARM64 (addr ptr)
 
-private theorem localUnique {base : Program} {s t u : State} {a b}
+theorem localUnique {base : Program} {s t u : State} {a b}
     (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
   induction x generalizing b u with
   | done => cases y <;> simp_all
@@ -19,7 +19,7 @@ private theorem localUnique {base : Program} {s t u : State} {a b}
       subst_vars
       exact ih rest (Nat.succ.inj len)
 
-private theorem leafUnique {base : Program} {s t u : State} {a b}
+theorem leafUnique {base : Program} {s t u : State} {a b}
     (x : Quic.PTOPeriodUncapped.ARM64.Fetched base s a t) (y : Quic.PTOPeriodUncapped.ARM64.Fetched base s b u) (len : a.length = b.length) : t = u := by
   induction x generalizing b u with
   | done => cases y <;> simp_all

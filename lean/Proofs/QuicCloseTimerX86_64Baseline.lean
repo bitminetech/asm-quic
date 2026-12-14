@@ -7,7 +7,7 @@ namespace Quic.CloseTimer.X86_64
 open X86
 open Quic.PTOPeriodUncapped.X86_64 (address)
 
-private theorem localUnique {base : Word} {s t u : Cpu} {a b}
+theorem localUnique {base : Word} {s t u : Cpu} {a b}
     (x : Fetched base s a t) (y : Fetched base s b u) (len : a.length = b.length) : t = u := by
   induction x generalizing b u with
   | done => cases y <;> simp_all
@@ -20,7 +20,7 @@ private theorem localUnique {base : Word} {s t u : Cpu} {a b}
       subst_vars
       exact ih rest (Nat.succ.inj len)
 
-private theorem leafUnique {base : Word} {s t u : Cpu} {a b}
+theorem leafUnique {base : Word} {s t u : Cpu} {a b}
     (x : Quic.PTOPeriodUncapped.X86_64.FetchedFull base s a t) (y : Quic.PTOPeriodUncapped.X86_64.FetchedFull base s b u) (len : a.length = b.length) : t = u := by
   induction x generalizing b u with
   | done => cases y <;> simp_all
