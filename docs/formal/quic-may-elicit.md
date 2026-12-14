@@ -165,9 +165,17 @@ matches all 44 retirements to the resource schedule. At each gate step the
 instruction and evaluates its memory operands on the actual pre-step CPU.
 The nested segment uses the checked ring trace. All three x86-64
 [statements](../../lean/Expected/QuicMayElicitX86Observed.lean) passed the
-axiom audit and fresh replay. The full baseline still needs the trace
-correspondence on ARM64 and RV64GC and integration of the resource and
-execution results on all profiles.
+axiom audit and fresh replay.
+
+The [common contract](../../lean/Expected/QuicMayElicitContract.lean)
+quantifies over every admitted execution, checks the callee entry, and
+relates observed timing and memory permissions to the actual trace.
+The [x86-64 baseline](../../lean/Expected/QuicMayElicitX86Baseline.lean)
+and its [proof](../../lean/Proofs/QuicMayElicitX86Baseline.lean) passed
+the three target statement checks, axiom audit and fresh replay in the
+development environment. Registration still requires the independent CI
+binding. ARM64 and RV64GC still need their corresponding trace and baseline
+proofs.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.
