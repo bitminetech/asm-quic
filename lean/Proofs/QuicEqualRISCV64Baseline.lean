@@ -141,14 +141,6 @@ private theorem wholeRun {s t u : RAMMachine} {events other : List Registered.Ev
         (fun event hm => apart' event (List.mem_cons_of_mem _ hm))
       exact ⟨rfl, rfl⟩
 
-private theorem spanView (l : Load .linuxRV) (s : PlatformState) (ready : Admitted l s)
-    (base : Address) (mem : region base (key l s).count ∈ dataReads .linuxRV (key l s)) :
-    span s.mapping.byteAt base (key l s).count = span (view s) base (key l s).count := by
-  apply Vector.ext
-  intro i inside
-  rw [spanRead, spanRead]
-  exact congrArg UInt8.ofBitVec (ready.inputs _ mem i inside).symm
-
 private theorem executed (l : Load .linuxRV) (s : PlatformState) (h : Admitted l s) :
     ∃ out, Observes l s (traceAt (key l s)) out ∧
       (traceAt (key l s)).length = 9*(key l s).count + 10 ∧
@@ -156,16 +148,10 @@ private theorem executed (l : Load .linuxRV) (s : PlatformState) (h : Admitted l
       sameRegisters s.cpu out.cpu ∧ sameAux s.cpu out.cpu ∧ outputOnly l s out := by
   let k := key l s
   obtain ⟨out, ran, len, ret, next, status, b, count, acc, first, second, regs, aux, memory⟩ :=
-    fetchedCall k s.mapping s.physical s.footprint s.cpu h.entry
+    fetchedCall k (guestMapping s) s.physical s.footprint s.cpu h.entry
   obtain ⟨loans, held⟩ := h.entry.grant.input
-  have sameA := spanView l s h k.a (by simp [dataReads, k])
-  have sameB := spanView l s h k.b (by simp [dataReads, k])
-  change span s.mapping.byteAt k.a k.count = span (view s) k.a k.count at sameA
-  change span s.mapping.byteAt k.b k.count = span (view s) k.b k.count at sameB
-  have mem : out.mem = (patchWord s.cpu (s.physical k.output) (reference (view s) k.a k.b k.count).2).mem := by
-    simpa only [reference, sameA, sameB] using memory
   refine ⟨{s with cpu := out}, ⟨ran, ret, ⟨rfl, rfl, rfl⟩, ?_⟩, len, next, regs, aux,
-    status, b, count, acc, first, second, mem⟩
+    status, b, count, acc, first, second, memory⟩
   intro event hm equal
   have inside := (traceSafe k held h.entry.grant.entryEven event hm).2.2.2
   rw [equal] at inside

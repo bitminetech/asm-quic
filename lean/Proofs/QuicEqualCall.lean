@@ -11,6 +11,22 @@ private def validSite (p : Profile) (site : Site) : Bool :=
   | none => false
   | some offset => decide (8 ≤ offset)
 
+theorem tailRoster : TailRosterExpected := by
+  intro p
+  constructor
+  · cases p <;> rfl
+  intro site member
+  constructor
+  · have checked : (tailIncoming p).all (fun s =>
+        tailDisplacement p s.jump == some (-(Int.ofNat s.offset))) = true := by
+      cases p <;> decide +kernel
+    exact eq_of_beq (List.all_eq_true.mp checked site member)
+  · intro slide
+    have positive : BitVec.ofInt 64 (Int.ofNat site.offset) = BitVec.ofNat 64 site.offset :=
+      BitVec.ofInt_natCast 64 site.offset
+    rw [BitVec.ofInt_neg, positive]
+    bv_omega
+
 theorem roster : RosterExpected := by
   intro p site h
   have all : (incoming p).all (validSite p) = true := by
