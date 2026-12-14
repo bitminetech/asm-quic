@@ -58,7 +58,7 @@ private theorem sameCanRead (m : Memory) (p a x : Word) (n : Nat)
       simp only [Memory.allNoLazyFree, Memory.isLazyFree, head, rest]
   simp only [Memory.canRead, perms, lazy a n apart]
 
-private theorem sameRead64 (m : Memory) (p a x : Word)
+theorem sameRead64 (m : Memory) (p a x : Word)
     (apart : ∀ i j, i < 8 → j < 8 → a + BitVec.ofNat 64 i ≠ p + BitVec.ofNat 64 j) :
     (m.write64 p x).read64 a = m.read64 a := by
   have each (i : Nat) (hi : i < 8) :

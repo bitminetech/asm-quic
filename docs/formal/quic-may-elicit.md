@@ -86,10 +86,17 @@ the six-instruction epilogue. It establishes the exact store of the reference
 decision, zero status and restoration of SP, FP, LR and the return PC.
 Both statements passed fresh kernel replay and the three-axiom audit.
 
-The x86-64 middle instructions and the RV64GC instructions before and after the nested call
-still need fetched-execution proofs. Full composition must establish the
-ring entry premises from the gate's ABI entry, source the decision words
-from the declared buffers, preserve the ABI and prove the complete trace. The linked checks cover the assembly bytes and direct transfers.
+The [ARM64 execution proof](../../lean/Proofs/QuicMayElicitARM64Execution.lean)
+derives the callee's entry grants and input values from the
+[gate entry state](../../lean/Expected/QuicMayElicitARM64Execution.lean).
+It composes seven prefix steps, the seven steps of the corresponding OS's
+checked ring theorem, and 31 suffix steps. All three OS statements passed
+the axiom audit and fresh kernel replay.
+
+The x86-64 middle and the RV64GC instructions surrounding the nested call
+still need execution proofs. The full baseline also requires the ABI frame,
+resource bounds and complete observed trace on each target.
+The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.
 The `equal` status remains open.

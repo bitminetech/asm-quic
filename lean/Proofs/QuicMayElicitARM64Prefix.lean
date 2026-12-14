@@ -27,7 +27,7 @@ theorem samePerm64 (m : Memory) (p a x : Word) :
     (m.write64 p x).perm a = m.perm a := by
   simp only [Memory.write64, samePerm8]
 
-private theorem sameCanWrite (m : Memory) (p a x : Word) (n : Nat) :
+theorem sameCanWrite (m : Memory) (p a x : Word) (n : Nat) :
     (m.write64 p x).canWrite a n = m.canWrite a n := by
   unfold Memory.canWrite
   induction n generalizing a with
@@ -35,7 +35,7 @@ private theorem sameCanWrite (m : Memory) (p a x : Word) (n : Nat) :
   | succ n ih =>
     simp only [Memory.allPerm, samePerm64, ih]
 
-private theorem stableWrite (m : Memory) (a : Word) (n : Nat) (slots : List (Word × Word)) :
+theorem stableWrite (m : Memory) (a : Word) (n : Nat) (slots : List (Word × Word)) :
     (slots.foldl (fun m (p, v) => m.write64 p v) m).canWrite a n = m.canWrite a n := by
   induction slots generalizing m with
   | nil => rfl
@@ -231,7 +231,7 @@ theorem sameRead32 (m : Memory) (p a x : Word)
       show (m.write64 p x).cells (a + 3#64) = m.cells (a + 3#64) from each 3 (by decide)]
 
 
-private theorem stableRead32 (m : Memory) (a : Word) (slots : List (Word × Word))
+theorem stableRead32 (m : Memory) (a : Word) (slots : List (Word × Word))
     (apart : ∀ w ∈ slots, ∀ i j, i < 4 → j < 8 →
       a + BitVec.ofNat 64 i ≠ w.1 + BitVec.ofNat 64 j) :
     let t := slots.foldl (fun m (p, v) => m.write64 p v) m
@@ -243,7 +243,7 @@ private theorem stableRead32 (m : Memory) (a : Word) (slots : List (Word × Word
     exact ⟨tail.1.trans (sameRead32 _ _ _ _ (apart w (by simp))),
       tail.2.trans (sameCanExec _ _ _ _ _)⟩
 
-private theorem spillOffset (s : State) (w : Word × Word) (member : w ∈ spills s) :
+theorem spillOffset (s : State) (w : Word × Word) (member : w ∈ spills s) :
     ∃ k : Nat, k ≤ 48 ∧ w.1 = frameBase s + BitVec.ofNat 64 k := by
   simp only [spills, List.mem_cons, List.not_mem_nil, or_false] at member
   rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl
