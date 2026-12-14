@@ -77,7 +77,8 @@ def ExecutionExpected (os : OS) : Prop :=
       runFetched load.actualEntry c 7 = some r ∧ middleFetched (base + 38) r 24 = some u ∧
       exitFetched (base + 38 + 109) u 5 = some t ∧ t.ms = none ∧
       t.mem = (afterRing s).writeSize .q s.regs.r8 (decisionWord (entryInput s)).toBitVec ∧
-      t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rax = 0 ∧ t.rip = s.mem.readSize .q s.regs.rsp
+      t.regs.rsp = s.regs.rsp + 8 ∧ t.regs.rax = 0 ∧ t.rip = s.mem.readSize .q s.regs.rsp ∧
+      abi t = abi s
 
 def LinuxExecution := ExecutionExpected .linux
 def WindowsExecution := ExecutionExpected .windows

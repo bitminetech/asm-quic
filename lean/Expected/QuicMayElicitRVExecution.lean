@@ -67,6 +67,9 @@ structure ExecutionEntry (load : Load .linuxRV) (a : Args) : Prop extends RingGr
 
 def afterRing (a : Args) := patchWord (saved a) (dest a 40) (ringWord a)
 
+def ABI (a : Args) (t : RAMMachine) : Prop :=
+  ∀ r ∉ Register.x1 :: Register.x2 :: scratch, t.regs.get? r = a.initial.regs.get? r
+
 def ExecutionExpected : Prop :=
   ∀ load a, ExecutionEntry load a →
     ∃ c u ctx r t, (prefixSteps 8).run a.initial = .ok true c ∧
@@ -74,7 +77,7 @@ def ExecutionExpected : Prop :=
       LoadedEntry load ⟨ctx, u⟩ ∧ ctx.p = ringArgs a u ∧
       (retireSteps 7).run u = .ok true r ∧ (suffixSteps 34).run r = .ok true t ∧
       t.regs.get? .PC = some a.ra ∧ t.regs.get? .x1 = some a.ra ∧
-      t.regs.get? .x2 = some a.sp ∧ t.regs.get? .x10 = some 0 ∧
+      t.regs.get? .x2 = some a.sp ∧ t.regs.get? .x10 = some 0 ∧ ABI a t ∧
       t.mem = (patchWord (afterRing a) (a.physical a.out) (decisionWord (entryInput a)).toBitVec).mem
 
 end Quic.MayElicit.RVImage

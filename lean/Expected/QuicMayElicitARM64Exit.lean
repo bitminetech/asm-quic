@@ -36,6 +36,6 @@ def ExitExpected : Prop :=
     ∃ t, Quic.RingFree.ARM64.CountedSteps (program base) 6 s t ∧
       t.status = .Running ∧ t.mem = exitMemory s ∧ t.sp = s.sp + 64 ∧
       reg t 29 = s.mem.read64 s.sp ∧ reg t 30 = s.mem.read64 (s.sp + 8) ∧
-      reg t 0 = 0 ∧ t.pc = s.mem.read64 (s.sp + 8)
+      reg t 0 = 0 ∧ t.pc = s.mem.read64 (s.sp + 8) ∧ abi t = abi s
 
 end Quic.MayElicit.ARM64Frame

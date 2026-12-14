@@ -1,4 +1,4 @@
-import X86.Semantics
+import Expected.QuicMayElicitX86Exit
 
 namespace Quic.MayElicit.X86Frame
 
@@ -55,6 +55,6 @@ def PrefixExpected : Prop :=
   ∀ base s, Entry base s →
     ∃ t, fetched base s 8 = some t ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp - 64 ∧
       t.rip = base - 0x5dc0 ∧ t.mem = expectedMem s ∧
-      t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = frame s + 40 ∧ t.flags.df = s.flags.df
+      t.regs.rdi = s.regs.rdi ∧ t.regs.rsi = frame s + 40 ∧ t.flags.df = s.flags.df ∧ abi t = abi s
 
 end Quic.MayElicit.X86Frame

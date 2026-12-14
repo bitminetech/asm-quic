@@ -142,8 +142,16 @@ physical stores, establishes the ring cutpoint and proves the exact memory,
 status, link, stack pointer and return PC. It passed fresh replay and the
 axiom audit.
 
-The full baseline also requires the ABI frame,
-resource bounds and complete observed trace on each target.
+The execution theorems also establish preservation of the core ABI
+registers. On x86-64 this includes the direction flag, segment bases and
+modeled vector state. ARM64 preserves x18 through x28 and ambient state
+including all vector registers, and restores the frame and link registers.
+The RV64GC proof preserves every register outside the listed scratch set,
+with the stack and link registers checked separately. All seven strengthened
+statements passed fresh kernel replay and the axiom audit.
+
+The full baseline also requires resource bounds, memory framing and the
+complete observed trace on each target.
 The linked checks cover the assembly bytes and direct transfers.
 They rely on the loader supplying the checked image with its permitted
 common slide. Runtime evidence covers the listed development runners.

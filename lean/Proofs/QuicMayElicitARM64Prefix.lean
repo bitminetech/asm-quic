@@ -290,7 +290,7 @@ private theorem prepare {base : Word} {s : State} (e : Entry base s) : Prefix ba
 theorem fetched_prefix : PrefixExpected := by
   intro base s entry
   have e := prepare entry
-  refine ⟨atStep base s 7, ?_, rfl, e.2.1, rfl, ?_, ?_, ?_, ?_, rfl⟩
+  refine ⟨atStep base s 7, ?_, rfl, e.2.1, rfl, ?_, ?_, ?_, ?_, rfl, rfl⟩
   · exact .next (fetchedStep e 0 (by decide)) <| .next (fetchedStep e 1 (by decide)) <|
       .next (fetchedStep e 2 (by decide)) <| .next (fetchedStep e 3 (by decide)) <|
       .next (fetchedStep e 4 (by decide)) <| .next (fetchedStep e 5 (by decide)) <|

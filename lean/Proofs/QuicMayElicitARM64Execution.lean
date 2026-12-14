@@ -268,7 +268,7 @@ private theorem postEntry (e : ExecutionEntry os load base s) {r : State}
 private theorem execute (os : OS) (certificate : Baseline.Equal (registered os).Requirements) :
     ExecutionExpected os := by
   intro load base s e
-  obtain ⟨c, prefixPath, mem, live, sp, x, o, _, lr, pc⟩ := fetched_prefix base s e.toEntry
+  obtain ⟨c, prefixPath, mem, live, sp, x, o, _, lr, pc, prefixABI⟩ := fetched_prefix base s e.toEntry
   have nested := admit e mem live sp x o lr pc
   obtain ⟨r, run⟩ := certificate.terminationAndBounds.1 load c nested
   have returned := certificate.callingConvention.2 load c _ r nested run
@@ -285,10 +285,16 @@ private theorem execute (os : OS) (certificate : Baseline.Equal (registered os).
     rfl
   have frame := returned.2.1.trans sp
   obtain ⟨suffixEntry, input, out, word⟩ := postEntry e actual returned.2.2.1 ring frame
-  obtain ⟨t, suffixPath, ok, written, restored, fp, link, status, ret⟩ :=
+  obtain ⟨t, suffixPath, ok, written, restored, fp, link, status, ret, suffixABI⟩ :=
     fetched_suffix base r suffixEntry word
   obtain ⟨oldFP, oldLR, _⟩ := restoredSlots s
-  refine ⟨c, r, t, prefixPath, nested, run.1, suffixPath, ok, ?_, ?_, ?_, ?_, status, ?_⟩
+  have ringABI : abi r = abi c := by
+    unfold abi
+    have same := returned.2.2.2.1
+    have ambient : Quic.RingFree.ARM64.ambient r = Quic.RingFree.ARM64.ambient c := returned.2.2.2.2
+    simp (disch := decide) only [same, ambient]
+  refine ⟨c, r, t, prefixPath, nested, run.1, suffixPath, ok, ?_, ?_, ?_, ?_, status, ?_,
+    suffixABI.trans (ringABI.trans prefixABI)⟩
   · rw [written, input, out, ring]
   · rw [restored, frame, frameBase, BitVec.sub_add_cancel]
   · rw [fp, ring, frame, oldFP]

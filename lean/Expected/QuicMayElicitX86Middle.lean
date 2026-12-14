@@ -70,7 +70,7 @@ def MiddleExpected : Prop :=
   ∀ base s, MiddleEntry base s →
     ∃ t, middleFetched base s 24 = some t ∧ t.ms = none ∧
       t.rip = base + 109 ∧ t.mem = s.mem ∧ t.regs.rsp = s.regs.rsp ∧
-      t.regs.r8 = saved s 32 ∧
+      t.regs.r8 = saved s 32 ∧ abi t = abi s ∧
       (RingCutpoint (resumeInput s) (saved s 40) →
         exitResult t = (decisionWord (resumeInput s)).toBitVec)
 
@@ -89,6 +89,6 @@ def SuffixExpected : Prop :=
     ∃ u t, middleFetched base s 24 = some u ∧ exitFetched (base + 109) u 5 = some t ∧
       t.ms = none ∧ t.regs.rsp = s.regs.rsp + 64 ∧ t.rip = returnTarget s ∧
       t.mem = s.mem.writeSize .q (saved s 32) (decisionWord (resumeInput s)).toBitVec ∧
-      t.regs.rax = 0
+      t.regs.rax = 0 ∧ abi t = abi s
 
 end Quic.MayElicit.X86Frame

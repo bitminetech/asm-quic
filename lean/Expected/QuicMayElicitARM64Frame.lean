@@ -1,10 +1,19 @@
-import Models.QuicRingFreeARM64
+import Requirements.QuicRingFreeARM64Equal
 
 namespace Quic.MayElicit.ARM64Frame
 
 open Arm64
 
 abbrev Word := BitVec 64
+
+/-- SP, FP and LR are tracked separately at the call and return.
+Keep the reserved platform register, the other nonvolatile integer
+registers, and the complete vector and system state. -/
+def abi (s : State) :=
+  ([s.regs.read 18, s.regs.read 19, s.regs.read 20, s.regs.read 21,
+    s.regs.read 22, s.regs.read 23, s.regs.read 24, s.regs.read 25,
+    s.regs.read 26, s.regs.read 27, s.regs.read 28],
+   { Quic.RingFree.ARM64.ambient s with sp := 0 })
 
 def words : List (BitVec 32) :=
   [0xa9bc7bfd, 0x910003fd, 0xa90107e0, 0xa9020fe2, 0xf9001be4, 0x9100e3e1,
@@ -63,6 +72,6 @@ def PrefixExpected : Prop :=
     ∃ t, Quic.RingFree.ARM64.CountedSteps (program base) 7 s t ∧
       t.mem = memAt s 7 ∧ t.status = .Running ∧ t.sp = frameBase s ∧
       reg t 0 = reg s 0 ∧ reg t 1 = frameBase s + 56 ∧
-      reg t 29 = frameBase s ∧ reg t 30 = base + 28 ∧ t.pc = base - 0x5c70
+      reg t 29 = frameBase s ∧ reg t 30 = base + 28 ∧ t.pc = base - 0x5c70 ∧ abi t = abi s
 
 end Quic.MayElicit.ARM64Frame

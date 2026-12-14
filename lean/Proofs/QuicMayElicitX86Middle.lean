@@ -152,7 +152,7 @@ private theorem agreement (s : Cpu) (ring : Val) :
 theorem fetched_middle : MiddleExpected := by
   intro base s e
   obtain ⟨live, mem, sp, ip, run⟩ := trace e 24 (by decide)
-  refine ⟨atStep s 24, ?_, live, ip, mem, sp, outputReg s, ?_⟩
+  refine ⟨atStep s 24, ?_, live, ip, mem, sp, outputReg s, rfl, ?_⟩
   · exact run 0
   · intro cut
     rw [exitResult, evalReg, mem, sp, agreement]
@@ -160,15 +160,15 @@ theorem fetched_middle : MiddleExpected := by
 
 theorem fetched_suffix : SuffixExpected := by
   intro base s e ring
-  obtain ⟨u, steps, live, ip, mem, sp, out, result⟩ := fetched_middle base s e.toMiddleEntry
+  obtain ⟨u, steps, live, ip, mem, sp, out, kept, result⟩ := fetched_middle base s e.toMiddleEntry
   have target : returnTarget u = returnTarget s := by rw [returnTarget, mem, sp, returnTarget]
   have entry : ExitEntry (base + 109) u :=
     ⟨ip, live, by rw [mem]; exact e.exitImage,
      by rw [out]; exact e.codeSeparate,
      by rw [out, sp]; exact e.returnSeparate,
      by rw [target]; exact e.returnCanonical⟩
-  obtain ⟨t, last, done, stack, pc, store, status⟩ := fetched_exit _ _ entry
-  refine ⟨u, t, steps, last, done, ?_, pc.trans target, ?_, status⟩
+  obtain ⟨t, last, done, stack, pc, store, status, tailABI⟩ := fetched_exit _ _ entry
+  refine ⟨u, t, steps, last, done, ?_, pc.trans target, ?_, status, tailABI.trans kept⟩
   · rw [stack, sp]
   · rw [store, exitMemory, result ring, mem, out]
 

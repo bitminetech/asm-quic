@@ -165,7 +165,7 @@ private theorem advance {base : Val} {s : Cpu} (e : ExitEntry base s) (i fuel : 
 
 theorem fetched_exit : ExitExpected := by
   intro base s e
-  refine ⟨afterReturn s, ?_, e.running, ?_, rfl, rfl, ?_⟩
+  refine ⟨afterReturn s, ?_, e.running, ?_, rfl, rfl, ?_, rfl⟩
   · change exitFetched base (stages s 0) 5 = _
     rw [advance e 0 4 (by decide), advance e 1 3 (by decide), advance e 2 2 (by decide),
       advance e 3 1 (by decide), advance e 4 0 (by decide)]

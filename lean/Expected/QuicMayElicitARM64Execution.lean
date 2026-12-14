@@ -65,7 +65,7 @@ def ExecutionExpected (os : OS) : Prop :=
       CountedSteps (program base) 31 r t ∧ t.status = .Running ∧
       t.mem = (afterRing s).write64 (reg s 4) (decisionWord (entryInput s)).toBitVec ∧
       t.sp = s.sp ∧ reg t 29 = reg s 29 ∧ reg t 30 = reg s 30 ∧
-      reg t 0 = 0 ∧ t.pc = reg s 30
+      reg t 0 = 0 ∧ t.pc = reg s 30 ∧ abi t = abi s
 
 def LinuxExecution := ExecutionExpected .linux
 def WindowsExecution := ExecutionExpected .windows

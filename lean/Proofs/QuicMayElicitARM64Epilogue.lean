@@ -182,7 +182,7 @@ theorem fetched_exit : ExitExpected := by
       e.pc, BitVec.add_assoc] using fetchExit e ⟨5, by decide⟩ true
   have effect3 : (program base).evalInst exitInsts[3]! (stored s) = statusSet s := rfl
   have effect5 : (program base).evalInst exitInsts[5]! (restored s) = finished s := rfl
-  refine ⟨finished s, ?_, e.running, rfl, rfl, ?_, ?_, ?_, rfl⟩
+  refine ⟨finished s, ?_, e.running, rfl, rfl, ?_, ?_, ?_, rfl, rfl⟩
   · exact .next (fetchedStep e.running f0 (loadEffect e)) <| .next (fetchedStep e.running f1 (andEffect base s)) <|
       .next (fetchedStep e.running f2 (storeEffect e)) <| .next (fetchedStep e.running f3 effect3) <|
       .next (fetchedStep e.running f4 (restoreEffect e)) <| .next (fetchedStep e.running f5 effect5) <| .zero _

@@ -154,7 +154,7 @@ private theorem postEntry (e : ExecutionEntry os load base g s) {r : Cpu}
 private theorem execute (os : OS) (certificate : Baseline.Equal (registered os).Requirements) :
     ExecutionExpected os := by
   intro load base g s e
-  obtain ⟨c, prefixPath, live, sp, pc, mem, conn, out, df⟩ := fetched_prefix base s e.toEntry
+  obtain ⟨c, prefixPath, live, sp, pc, mem, conn, out, df, prefixABI⟩ := fetched_prefix base s e.toEntry
   have nested := admit e live sp pc mem conn out df
   obtain ⟨r, run⟩ := certificate.terminationAndBounds.1 load c nested
   have returned := certificate.callingConvention.2 load c _ r nested run
@@ -170,8 +170,11 @@ private theorem execute (os : OS) (certificate : Baseline.Equal (registered os).
     rw [h, conn, out, mem, data _ (by simp [inputs]), data _ (by simp [inputs])]
     rfl
   obtain ⟨entry, eq, arg, cut, target⟩ := postEntry e actual returned.2.2.1 ring stack
-  obtain ⟨u, t, middle, last, ok, rsp, ret, written, status⟩ := fetched_suffix _ _ entry cut
-  refine ⟨c, r, u, t, prefixPath, nested, run.1, middle, last, ok, ?_, ?_, status, ret.trans target⟩
+  obtain ⟨u, t, middle, last, ok, rsp, ret, written, status, suffixABI⟩ := fetched_suffix _ _ entry cut
+  have ringABI : abi r = abi c :=
+    Prod.ext returned.2.2.2.1 returned.2.2.2.2
+  refine ⟨c, r, u, t, prefixPath, nested, run.1, middle, last, ok, ?_, ?_, status, ret.trans target,
+    suffixABI.trans (ringABI.trans prefixABI)⟩
   · rw [written, eq, arg, ring]
   · rw [rsp, stack, frame]; bv_omega
 

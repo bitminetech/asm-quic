@@ -109,13 +109,19 @@ theorem fetched_execution : ExecutionExpected := by
     exact confined a i outside
   obtain ⟨v⟩ := e.platform r frame stable
   obtain ⟨entry, cut, eq, ra⟩ := resume e v frame mem pc sp
-  obtain ⟨t, suffix, _, finalPC, finalRA, finalSP, status, wrote⟩ := fetched_suffix _ _ entry cut
-  refine ⟨c, u, ctx, r, t, start, branch, loaded, inputs, run, suffix, ?_, ?_, ?_, status, ?_⟩
+  obtain ⟨t, suffix, finalFrame, finalPC, finalRA, finalSP, status, wrote⟩ := fetched_suffix _ _ entry cut
+  refine ⟨c, u, ctx, r, t, start, branch, loaded, inputs, run, suffix, ?_, ?_, ?_, status, ?_, ?_⟩
   · rw [finalPC, ra]
   · rw [finalRA, ra]
   · rw [finalSP]
     change some (a.sp - 64 + 64) = some a.sp
     rw [BitVec.sub_add_cancel]
+  · intro q hq
+    refine (finalFrame.1 q hq).trans (frame q ?_)
+    intro bad
+    apply hq
+    simp only [scratch, List.mem_cons, List.not_mem_nil, or_false] at *
+    rcases bad with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp
   · rw [wrote, eq]
     exact wordMem (s := r) (t := afterRing a) _ _ mem
 

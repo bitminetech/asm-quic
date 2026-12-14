@@ -1,8 +1,11 @@
-import X86.Semantics
+import Models.QuicRingFreeX86_64
 
 namespace Quic.MayElicit.X86Frame
 
 open X86
+
+def abi (s : Cpu) :=
+  (Quic.RingFree.X86_64.nonvolatile s, Quic.RingFree.X86_64.ambient s)
 
 def exitByteInstructions : List (List UInt8 × Instr) :=
   [([0x48,0x23,0x44,0x24,0x28], ⟨.bin .and .q (.reg .rax) (.mem { base := some .rsp, disp := 40 }), 5⟩),
@@ -47,6 +50,6 @@ def ExitExpected : Prop :=
   ∀ base s, ExitEntry base s →
     ∃ t, exitFetched base s 5 = some t ∧ t.ms = none ∧
       t.regs.rsp = s.regs.rsp + 64 ∧ t.rip = returnTarget s ∧
-      t.mem = exitMemory s ∧ t.regs.rax = 0
+      t.mem = exitMemory s ∧ t.regs.rax = 0 ∧ abi t = abi s
 
 end Quic.MayElicit.X86Frame

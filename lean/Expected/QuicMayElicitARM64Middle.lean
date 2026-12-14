@@ -39,7 +39,7 @@ The dataflow implication consumes the ring result at the private stack slot. -/
 def MiddleExpected : Prop :=
   ∀ base s, Resume base s →
     ∃ t, CountedSteps (program base) 25 s t ∧ t.status = .Running ∧
-      t.pc = base + 128 ∧ t.sp = s.sp ∧ t.mem = s.mem ∧ reg t 4 = saved s 48 ∧
+      t.pc = base + 128 ∧ t.sp = s.sp ∧ t.mem = s.mem ∧ reg t 4 = saved s 48 ∧ abi t = abi s ∧
       (RingCutpoint (resumeInput s) (saved s 56) →
         exitWord t = (decisionWord (resumeInput s)).toBitVec)
 
@@ -62,6 +62,6 @@ def SuffixExpected : Prop :=
     ∃ t, CountedSteps (program base) 31 s t ∧ t.status = .Running ∧
       t.mem = s.mem.write64 (saved s 48) (decisionWord (resumeInput s)).toBitVec ∧
       t.sp = s.sp + 64 ∧ reg t 29 = s.mem.read64 s.sp ∧ reg t 30 = s.mem.read64 (s.sp + 8) ∧
-      reg t 0 = 0 ∧ t.pc = s.mem.read64 (s.sp + 8)
+      reg t 0 = 0 ∧ t.pc = s.mem.read64 (s.sp + 8) ∧ abi t = abi s
 
 end Quic.MayElicit.ARM64Frame

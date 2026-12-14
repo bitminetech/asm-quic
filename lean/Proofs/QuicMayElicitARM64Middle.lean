@@ -411,7 +411,7 @@ theorem fetched_middle : MiddleExpected := by
     refine step ⟨24, by decide⟩ (q24 s) (q25 s) e.running rfl pc24 ?_
     exact andEffect' base (q24 s) 9 10
   have pc25 : (q25 s).pc = s.pc + 100 := nextPC (q24 s) (q25 s) 96 pc24 rfl
-  refine ⟨q25 s, ?_, e.running, ?_, rfl, rfl, rfl, result (resumeInput s) (saved s 56)⟩
+  refine ⟨q25 s, ?_, e.running, ?_, rfl, rfl, rfl, rfl, result (resumeInput s) (saved s 56)⟩
   · exact .next h0 <| .next h1 <| .next h2 <| .next h3 <| .next h4 <|
       .next h5 <| .next h6 <| .next h7 <| .next h8 <| .next h9 <|
       .next h10 <| .next h11 <| .next h12 <| .next h13 <| .next h14 <|
@@ -429,7 +429,7 @@ private theorem appendSteps {p : Program} {s t u : State} {n m : Nat}
 
 theorem fetched_suffix : SuffixExpected := by
   intro base s e ring
-  obtain ⟨t, mid, live, pc, sp, mem, out, value⟩ := fetched_middle base s e.toResume
+  obtain ⟨t, mid, live, pc, sp, mem, out, kept, value⟩ := fetched_middle base s e.toResume
   have exit : ExitEntry base t := by
     refine ⟨pc, live, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · simpa only [State.spAligned, sp] using e.aligned
@@ -440,8 +440,8 @@ theorem fetched_suffix : SuffixExpected := by
     · rw [out, sp]; exact e.frameSeparate
     · rw [out]; exact e.codeSeparate
     · rw [mem]; exact e.tailImage
-  obtain ⟨u, tail, running, store, stack, fp, lr, status, ret⟩ := fetched_exit base t exit
-  refine ⟨u, appendSteps mid tail, running, ?_, ?_, ?_, ?_, status, ?_⟩
+  obtain ⟨u, tail, running, store, stack, fp, lr, status, ret, tailABI⟩ := fetched_exit base t exit
+  refine ⟨u, appendSteps mid tail, running, ?_, ?_, ?_, ?_, status, ?_, tailABI.trans kept⟩
   · rw [store, exitMemory, value ring, mem, out]
   · rw [stack, sp]
   · rw [fp, mem, sp]
