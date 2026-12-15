@@ -7,18 +7,18 @@ open Quic.Put24.Contract
 open Quic.ShellSockaddr hiding Buffers EntryBuffers ByteResult
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x252470
-  | .linuxRV => 0x53fe0
-  | .linuxX86 => 0x242560
+  | .linuxArm => 0x2523f0
+  | .linuxRV => 0x53f60
+  | .linuxX86 => 0x2424e0
   | .macosArm => 0x100013e40
   | .macosX86 => 0x100014380
   | .windowsArm => 0x14001cc90
   | .windowsX86 => 0x14001f600
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x252668, 0x252684, 0x252844]
-  | .linuxRV => [0x5417a, 0x54192, 0x54328]
-  | .linuxX86 => [0x242701, 0x24271e, 0x24287f]
+  | .linuxArm => [0x2525e8, 0x252604, 0x2527c4]
+  | .linuxRV => [0x540fa, 0x54112, 0x542a8]
+  | .linuxX86 => [0x242681, 0x24269e, 0x2427ff]
   | .macosArm => [0x10001403c, 0x100014058, 0x10001420c]
   | .macosX86 => [0x10001453c, 0x100014559, 0x1000146b9]
   | .windowsArm => [0x14001cf04, 0x14001cf20, 0x14001d0e4]

@@ -7,18 +7,18 @@ open Quic.Put24.Contract
 open Quic.ShellSockaddr (Address TraceEvent OS Span Within Apart)
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x2524c0
-  | .linuxRV => 0x54030
-  | .linuxX86 => 0x2425b0
+  | .linuxArm => 0x252440
+  | .linuxRV => 0x53fb0
+  | .linuxX86 => 0x242530
   | .macosArm => 0x100013e90
   | .macosX86 => 0x1000143d0
   | .windowsArm => 0x14001cd50
   | .windowsX86 => 0x14001f6a0
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x23f3c8]
-  | .linuxRV => [0x43cd0]
-  | .linuxX86 => [0x22f0b4]
+  | .linuxArm => [0x23f348]
+  | .linuxRV => [0x43c50]
+  | .linuxX86 => [0x22f034]
   | .macosArm => [0x100000e40]
   | .macosX86 => [0x100000f4d]
   | .windowsArm => [0x140001cc8]
