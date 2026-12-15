@@ -69,7 +69,9 @@ private theorem storeWord (p : Program) (s : State) (dst src : BitVec 5)
   simp [Program.evalInst, execInstWithSvc, execStr, evalAddrMode, MemWidth.bytes,
     checkAddrSPAligned, checkRegSPAligned, AddrMode.baseReg, Memory.writeSized, allowed]
 
-theorem run : RunExpected := by
+theorem runPreserving : ∀ base s, Entry base s →
+    ∃ trace t, Fetched (program base) s trace t ∧ trace = expectedTrace base s ∧
+      t.vregs = s.vregs ∧ ReturnEffects s t := by
   intro base s e
   let p := program base
   let handle := readInput s 3
@@ -381,7 +383,11 @@ theorem run : RunExpected := by
             inside] <;> (repeat' constructor)
 
   obtain ⟨trace, fetched, traceEq⟩ := execution
-  refine ⟨trace, t, fetched, traceEq, rfl, rfl, rfl, ?_, readyState.2.1, ?_⟩
+  refine ⟨trace, t, fetched, traceEq, ?_, rfl, rfl, rfl, ?_, readyState.2.1, ?_⟩
+  · by_cases inside : InRange s <;> by_cases same : Current s <;> by_cases empty : Vacant s <;>
+      simp [t, status, postStore, ready, cleared, s15, s14, s13, s12, s11, s10, s9, s8, s7,
+        s6, s5, s4, s3, s2, s1, State.setPC, State.setMem, State.setPState, State.writeReg64,
+        inside, same, empty]
   · by_cases inside : InRange s <;> by_cases same : Current s <;> by_cases empty : Vacant s <;>
       simp [t, status, postStore, ready, cleared, s15, s14, s13, s12, s11, s10, s9, s8, s7,
         s6, s5, s4, s3, s2, s1, State.setPC, State.setMem, State.setPState, State.writeReg64,
@@ -397,7 +403,12 @@ theorem run : RunExpected := by
         s6, s5, s4, s3, s2, s1, State.setPC, State.setMem, State.setPState, State.writeReg64,
         RegFile.read, RegFile.write, inside, same, empty, h0, h3, h6, h7, h8]
 
-private theorem fetched_unique {base : Word} {s a b : State} {left right : List Observation}
+theorem run : RunExpected := by
+  intro base s e
+  obtain ⟨tr,t,r,h,_,post⟩ := runPreserving base s e
+  exact ⟨tr,t,r,h,post⟩
+
+theorem fetched_unique {base : Word} {s a b : State} {left right : List Observation}
     (ha : Fetched (program base) s left a) (hb : Fetched (program base) s right b)
     (len : left.length = right.length) : a = b ∧ left = right := by
   induction ha generalizing right b with

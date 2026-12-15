@@ -187,7 +187,10 @@ private theorem retireStep {base : Word} {s t u : Cpu} {events : List Observatio
   apply retire n bounded loaded running pc decoded _ tail
   simpa [prefixStep, decoded] using next
 
-theorem run : RunExpected := by
+def untouched (s : Cpu) := (s.flags.df, s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx)
+
+theorem runPreserving : ∀ base s, Entry base s →
+    ∃ t, Fetched base s (expectedTrace base s) t ∧ untouched t = untouched s ∧ ReturnEffects s t := by
   intro base s e
   let low := BitVec.ofNat 64 (index (handle s))
   let s1 : Cpu := {s with regs := {s.regs with rcx := handle s}, rip := base + 3}
@@ -299,7 +302,7 @@ theorem run : RunExpected := by
   have tail := retireStep 39 (by decide) (readyEffects.2.1 ▸ e.loaded) readyEffects.2.2.2.2.1 readyEffects.1 d39 hs39
     (retireStep 42 (by decide) loaded readyEffects.2.2.2.2.1 rfl d42 hs42
       (retireStep 44 (by decide) loaded readyEffects.2.2.2.2.1 (by simp [returned, cleared, stored, Cpu.undefBit, BitVec.add_assoc]) d44 hs44 (.done t)))
-  refine ⟨t, ?_, rfl, rfl, rfl, rfl, readyEffects.2.2.2.2.1, ?_⟩
+  refine ⟨t, ?_, ?_, rfl, rfl, rfl, rfl, readyEffects.2.2.2.2.1, ?_⟩
   · by_cases inside : InRange s
     · by_cases same : Current s
       · by_cases empty : Vacant s
@@ -379,12 +382,19 @@ theorem run : RunExpected := by
       simpa [expectedTrace, executionPath, expectedObservation, observe, hr, inside,
         s1, s2, s3, s4, stored, returned, cleared, Cpu.undefBit, e.pc, Ea.addr, Ea.offset,
         Regs.get, BitVec.add_assoc, Size.bytes] using suffix
+  · by_cases inside : InRange s <;> by_cases same : Current s <;> by_cases empty : Vacant s <;>
+      simp only [t,returned,stored,ready,inside,same,empty,↓reduceIte] <;> rfl
   · intro r hr0 hr1 hr2 hr3
     by_cases inside : InRange s <;> by_cases same : Current s <;> by_cases empty : Vacant s <;>
       cases r <;> simp_all [t, returned, stored, ready, cleared, s12, s11, s10, s9, s8, shifted,
         s7, s6, s5, scaled, s4, s3, s2, s1, Cpu.undefBit, Regs.get]
 
-private theorem fetched_unique {base : Word} {s a b : Cpu} {left right : List Observation}
+theorem run : RunExpected := by
+  intro base s e
+  obtain ⟨t,r,_,post⟩ := runPreserving base s e
+  exact ⟨t,r,post⟩
+
+theorem fetched_unique {base : Word} {s a b : Cpu} {left right : List Observation}
     (ha : Fetched base s left a) (hb : Fetched base s right b)
     (len : left.length = right.length) : a = b ∧ left = right := by
   induction ha generalizing right b with
