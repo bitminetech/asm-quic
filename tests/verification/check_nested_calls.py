@@ -8,6 +8,7 @@ from ci_modules import digest, require
 CALLEES = {
     "quic_conn": (("quic_slot", 1),),
     "quic_stream": (("quic_slot", 1),),
+    "quic_on_stream_close": (("quic_stream", 1),),
     "quic_stream_lost": (("quic_ranges_add", 1),),
     "quic_history_reserve": (("quic_heap_alloc", 1), ("quic_heap_free", 1)),
     "quic_drop_space_records": (("quic_record_at", 1), ("quic_space", 1), ("quic_ring_tidy", 1)),
@@ -114,6 +115,7 @@ def tp_registration(prefix, isa, profile):
 MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8),
             "DropSpaceRecords": ("quic_drop_space_records", 2),
             "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
+            "OnStreamClose": ("quic_on_stream_close", 1),
             "StreamLost": ("quic_stream_lost", 2),
             "HistoryReserve": ("quic_history_reserve", 1)}
 
@@ -138,6 +140,27 @@ def lookup_registration(name, isa, profile):
         f"e.op.map UInt8.toNat, e.next.map UInt8.toNat)), "
         f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat), "
         f"(Quic.Slot.Registered.image p).map UInt8.toNat)")
+
+
+def stream_close_registration(prefix, isa, profile):
+    ns = prefix.rsplit(".", 1)[1]
+    root = "Quic.StreamClose." + ("RVBody" if isa == "riscv64" else ns)
+    if isa == "arm64":
+        image = f"({root}.words.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
+        sites = f"(List.range {root}.words.length).map (· * 4)"
+    elif isa == "riscv64":
+        image, sites = f"({root}.bytes.map UInt8.ofBitVec)", f"{root}.sites.map (fun s => s.offset)"
+    else:
+        image, sites = f"{root}.body", f"{root}.offsets"
+    link = "Quic.StreamClose.Linked"
+    return image, sites, (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let b := {link}.branch p; "
+        f"let entry := ({link}.entry p).toNat; "
+        f"(entry, ({link}.image p).map UInt8.toNat, ({link}.tail p).map UInt8.toNat, "
+        f"[{link}.source p].map (fun e => (e.pc, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+        f"e.op.map UInt8.toNat, e.next.map UInt8.toNat)), "
+        f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat), "
+        f"(Quic.Lookup.Linked.image p .stream).map UInt8.toNat)")
 
 
 def stream_loss_registration(prefix, isa, target, profile):
@@ -165,6 +188,8 @@ def stream_loss_registration(prefix, isa, target, profile):
 def single_call_edges(parent, isa, registration):
     sites, entry, body, tail, windows, branch, callee = registration
     suffix = [0x13, 0] if isa == "riscv64" and parent in ("StreamLost", "Conn") else []
+    if isa == "riscv64" and parent == "OnStreamClose":
+        suffix = [0, 0]
     require(tail == suffix, f"wrong {parent} fetch suffix")
     calls = []
     widths = [8] * MULTIPLE[parent][1]
@@ -253,7 +278,7 @@ def retirement_edges(isa, registration):
 
 
 def multiple_placement(args, target, path, model, registration, parent):
-    if parent in ("StreamLost", "Conn", "Stream"):
+    if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
     elif parent == "HistoryReserve":
         sites, entry, calls, inner, leaves, body, tail = history_edges(args.isa, registration)
@@ -276,7 +301,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                      setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing,
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
-                                                              "Conn", "Stream")])
+                                                              "Conn", "Stream", "OnStreamClose")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -335,6 +360,8 @@ def check_multiple_callees(entry, records):
 def registration(name, prefix, isa, target, profile):
     if name in ("Conn", "Stream"):
         return lookup_registration(name, isa, profile)
+    if name == "OnStreamClose":
+        return stream_close_registration(prefix, isa, profile)
     if name == "StreamLost":
         return stream_loss_registration(prefix, isa, target, profile)
     if name == "HistoryReserve":

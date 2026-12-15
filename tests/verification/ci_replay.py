@@ -124,6 +124,11 @@ IMAGES = {
         "riscv64": "5b2eca3ed83b20b38b49f2d2334d368df5473671dc6d5df885e4e4181aa91721",
         "x86_64": "5188b69a1bce8b97451562a7a78c66106bc8c4e1480046a87669e158c9f6f3a4"
     },
+    "OnStreamClose": {
+        "arm64": "f337d93cf207f8f03cfaf1b9f5fe0b54468073efa89f5e505248506937f02820",
+        "riscv64": "8215b93fc3654599b3669fead3611ac3ea689293cd18dfecdafd000ef8d6c7d3",
+        "x86_64": "f9cc08fdf0a1d4df9f3f01fb29edea8a17a86e1be0b6a41f472b767d8b37345b"
+    },
     "StreamLost": {
         "arm64": "60856bed847509e6a448591ca43adf31935ab677a800e1e28b435a83cbbfafb0",
         "riscv64": "b094e47666f1f29083da3bd053bda491fa03f351360cc8f0f13d996a2f1ab489",
@@ -618,6 +623,8 @@ def image_digest(name, isa, system):
 def module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Equal"
+    if name == "OnStreamClose":
+        return f"QuicStreamClose{suffix}Equal"
     if name in ("DropSpaceRecords", "HistoryReserve"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86") + "Equal"
     if name == "TPInt":
@@ -689,6 +696,8 @@ def expected_module(name, suffix):
 def expected_module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Targets"
+    if name == "OnStreamClose":
+        return f"QuicStreamClose{suffix}Targets"
     if name in ("HistoryReserve", "StreamLost"):
         return f"Quic{name}{suffix}"
     if name == "DropSpaceRecords":
@@ -821,6 +830,8 @@ def validate(job, args, manifest, name):
         inputs.append("include/state.inc")
     if name in ("Conn", "Stream"):
         inputs.extend(["tests/runner/slot.c", "tests/verification/check_lookup_linux.sh"])
+    if name == "OnStreamClose":
+        inputs.extend(["tests/runner/stream_close.c", "tests/verification/check_stream_close_linux.sh"])
     if name == "StreamLost":
         inputs.extend(["tests/verification/QuicStreamLostVectors.lean",
                        "tests/verification/quic_stream_lost_vectors.c",

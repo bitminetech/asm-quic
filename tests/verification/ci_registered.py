@@ -40,6 +40,7 @@ REGISTERED = {
     "Layout": (transport, "node", False),
     "Conn": (nested, "node", False),
     "Stream": (nested, "node", False),
+    "OnStreamClose": (nested, "streams", False),
     "StreamLost": (nested, "streams", False),
     "HistoryReserve": (nested, "recovery", False),
     "DropSpaceRecords": (nested, "recovery", False),
@@ -144,6 +145,8 @@ def statements(name, prefix, system):
         arch = prefix.rsplit(".", 1)[1]
         root = "Quic.Lookup." + ("RVBody" if arch == "RISCV64" else arch)
         return f"{root}.{name}{system.capitalize()}Expected", f"{root}.{name.lower()}_{system}_equal"
+    if name == "OnStreamClose":
+        prefix = prefix.replace(".OnStreamClose.", ".StreamClose.").replace(".RISCV64", ".RVBody")
     if name == "StreamLost":
         prefix = prefix.replace(".StreamLost.", ".StreamLoss.").replace(".RISCV64", ".RVBody")
     if name == "HistoryReserve" and prefix.endswith(".RISCV64"):

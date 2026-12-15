@@ -23,6 +23,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
 NAMES = {
     "Conn": ("quic_conn", ["quic_on_close", "quic_on_open_stream"]),
     "Stream": ("quic_stream", ["quic_on_stream_write", "quic_on_stream_close", "quic_on_stream_reset"]),
+    "OnStreamClose": ("quic_on_stream_close", ["quic_event"]),
     "StreamLost": ("quic_stream_lost", ["quic_ref_lost", "quic_stream_acked"]),
     "HistoryReserve": ("quic_history_reserve", ["quic_datagram"]),
     "DropSpaceRecords": ("quic_drop_space_records", ["quic_discard_space", "quic_on_retry"]),

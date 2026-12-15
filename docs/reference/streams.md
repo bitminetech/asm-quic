@@ -396,6 +396,11 @@ quic_on_stream_close(event, state) -> status
 
 - [Local FIN request](../../lean/Reference/QuicStreamClose.lean) and [slot layout](../../include/state.inc). The transition follows RFC 9000 section 3.1. The event and flags representation are internal.
 
+### Proofs
+
+The [`equal` proof](../formal/quic-on-stream-close.md) covers the lookup,
+the conditional flag update and the return to the event dispatcher.
+
 ## Function `quic_on_stream_reset`
 
 Resets a stream for the application.
