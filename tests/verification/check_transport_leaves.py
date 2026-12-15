@@ -56,13 +56,13 @@ ACTION_WINDOWS = {
 # These two statements quantify over a relocated function and its caller.
 POSITIONS = {
     "CheckAddr": {
-        "linux-arm64": (0x259af0, [0x259bd4, 0x259bfc]),
-        "linux-riscv64": (0x5d150, [0x5d20a, 0x5d22c]),
-        "linux-x86_64": (0x249db0, [0x249e83, 0x249ea3]),
-        "macos-arm64": (0x10001a9a0, [0x10001aa84, 0x10001aaac]),
-        "macos-x86_64": (0x10001b730, [0x10001b803, 0x10001b823]),
-        "windows-arm64": (0x140023c50, [0x140023d34, 0x140023d5c]),
-        "windows-x86_64": (0x140025c00, [0x140025cd3, 0x140025cf3]),
+        "linux-arm64": (0x259af0, [0x259bbc, 0x259be0]),
+        "linux-riscv64": (0x5d150, [0x5d1f0, 0x5d210]),
+        "linux-x86_64": (0x249db0, [0x249e69, 0x249e87]),
+        "macos-arm64": (0x10001a9a0, [0x10001aa6c, 0x10001aa90]),
+        "macos-x86_64": (0x10001b730, [0x10001b7e9, 0x10001b807]),
+        "windows-arm64": (0x140023c50, [0x140023d1c, 0x140023d40]),
+        "windows-x86_64": (0x140025c00, [0x140025cb9, 0x140025cd7]),
     },
     "Room": {
         "linux-arm64": (0x2486a0, [
@@ -95,9 +95,9 @@ WINDOWS = {
         "riscv64": "ebd8ea5e3ac9252b00bb515173010f20656790895733c46ef57ed6b68239a726"
     },
     "CheckAddr": {
-        "arm64": "4d02792ad12199dc57fbf3823b46f6c55463eddad9475ba737b9da61231067ce",
-        "x86_64": "6d825c4567704b2e9e2afc2dc7eeb473dd8a98685f4f99444239e0171c430ec9",
-        "riscv64": "6e79dd6686899525423632867f594c7bb6363319dfffab42130535acb73c0dcb"
+        "arm64": "31a5fbeb653aade6fd4da616c438c1cc1b8ebcce9ad1b762718b7fecd7bb3b60",
+        "x86_64": "0c368460123c138a3a901a4ba1d18c03dabc84156d75706732671d195c85453d",
+        "riscv64": "a241557b7ad4f18be9265fb204f6cad04cb1cc870aa44cc9c0bf02e963cf8fcd"
     },
     "RxLimits": {
         "arm64": "78449ef385765612110167a9b45511917d1a3f56f1767aab5fa7c60d54d16ad4",

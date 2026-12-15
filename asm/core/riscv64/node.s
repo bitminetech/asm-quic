@@ -263,23 +263,23 @@ LOCAL_FUNCTION quic_check_addr
     .option pop
 END_FUNCTION quic_check_addr
 
-/*
- * quic_check_event(event, room) -> 1 when the event is well formed within
- * room bytes: its size a multiple of 8 within room, a known kind, and the
- * fields of its kind.
- */
+/* quic_check_event(event, room, valid) -> status. Pass the output directly
+ * to the address validator for DATAGRAM and DIAL. */
 LOCAL_FUNCTION quic_check_event
-    ENTER   16
-    mv      s1, a0
-    mv      s2, a1
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      t2, 0(a1)
     li      t0, 16
-    bltu    s2, t0, 8f
-    ld      s3, QUIC_EV_SIZE(s1)
-    bltu    s3, t0, 8f
-    andi    t1, s3, 7
+    bltu    t2, t0, 8f
+    ld      t3, QUIC_EV_SIZE(a0)
+    bltu    t3, t0, 8f
+    andi    t1, t3, 7
     bnez    t1, 8f
-    bltu    s2, s3, 8f
-    ld      t0, QUIC_EV_KIND(s1)
+    bltu    t2, t3, 8f
+    ld      t0, QUIC_EV_KIND(a0)
     li      t1, QUIC_EVENT_DATAGRAM
     beq     t0, t1, 1f
     li      t1, QUIC_EVENT_DIAL
@@ -296,49 +296,56 @@ LOCAL_FUNCTION quic_check_event
     beq     t0, t1, 6f
     j       8f
 1:  li      t1, QUIC_EV_DATA                # DATAGRAM
-    bltu    s3, t1, 8f
-    ld      t0, QUIC_EV_COUNT(s1)
+    bltu    t3, t1, 8f
+    ld      t0, QUIC_EV_COUNT(a0)
     li      t1, 65536
     bgeu    t0, t1, 8f
     addi    t0, t0, QUIC_EV_DATA
-    bltu    s3, t0, 8f
-    addi    a0, s1, QUIC_EV_ADDR
-    addi    a1, sp, FL
+    bltu    t3, t0, 8f
+    addi    a0, a0, QUIC_EV_ADDR
+    mv      a1, a2
     call    quic_check_addr
-    ld      a0, FL(sp)
     j       9f
 2:  li      t1, QUIC_EV_DIAL_SIZE           # DIAL
-    bne     s3, t1, 8f
-    ld      t0, QUIC_EV_PEER_LEN(s1)
+    bne     t3, t1, 8f
+    ld      t0, QUIC_EV_PEER_LEN(a0)
     li      t1, QUIC_PEER_MAX
     bltu    t1, t0, 8f
-    addi    a0, s1, QUIC_EV_DIAL_ADDR
-    addi    a1, sp, FL
+    addi    a0, a0, QUIC_EV_DIAL_ADDR
+    mv      a1, a2
     call    quic_check_addr
-    ld      a0, FL(sp)
     j       9f
 3:  li      t1, QUIC_EV_OPEN_SIZE
-    bne     s3, t1, 8f
+    bne     t3, t1, 8f
     j       7f
 4:  li      t1, QUIC_EV_WRITE_DATA          # STREAM_WRITE
-    bltu    s3, t1, 8f
-    ld      t0, QUIC_EV_WRITE_COUNT(s1)
-    sub     t1, s3, t1
+    bltu    t3, t1, 8f
+    ld      t0, QUIC_EV_WRITE_COUNT(a0)
+    sub     t1, t3, t1
     bltu    t1, t0, 8f
     j       7f
 5:  li      t1, QUIC_EV_STREAM_SIZE
-    bne     s3, t1, 8f
+    bne     t3, t1, 8f
     j       7f
 6:  li      t1, QUIC_EV_CLOSE_SIZE          # STREAM_RESET, CLOSE: a code below 2^62
-    bne     s3, t1, 8f
-    ld      t0, QUIC_EV_CODE(s1)
+    bne     t3, t1, 8f
+    ld      t0, QUIC_EV_CODE(a0)
     srli    t0, t0, 62
     bnez    t0, 8f
-7:  li      a0, 1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   16
+7:  li      t0, 1
+    j       10f
+8:  li      t0, 0
+10: sd      t0, 0(a2)
+    li      a0, 0
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_check_event
+.space 32
 
 /* ---------------------------------------------------------------- The step */
 
@@ -381,7 +388,14 @@ FUNCTION quic_step
 1:  bgeu    s5, s6, 2f
     mv      a0, s5
     sub     a1, s6, s5
+    .option push
+    .option norvc
+    sd      a1, FL(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 8)
     call    quic_check_event
+    ld      a0, (FL + 8)(sp)
+    .option pop
     beqz    a0, 8f
     ld      t0, QUIC_EV_SIZE(s5)
     add     s5, s5, t0

@@ -263,87 +263,92 @@ LOCAL_FUNCTION quic_check_addr
     ret
 END_FUNCTION quic_check_addr
 
-/*
- * quic_check_event(event, room) -> 1 when the event is well formed within
- * room bytes: its size a multiple of 8 within room, a known kind, and the
- * fields of its kind.
- */
+/* quic_check_event(event, room, valid) -> status. Pass the output directly
+ * to the address validator for DATAGRAM and DIAL. */
 LOCAL_FUNCTION quic_check_event
-    ENTER   16
-    mov     x19, x0
-    mov     x20, x1
-    cmp     x20, #16
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    cmp     x3, #16
     b.lo    8f
-    ldr     x21, [x19, #QUIC_EV_SIZE]
-    cmp     x21, #16
+    ldr     x4, [x0, #QUIC_EV_SIZE]
+    cmp     x4, #16
     b.lo    8f
-    tst     x21, #7
+    tst     x4, #7
     b.ne    8f
-    cmp     x21, x20
+    cmp     x4, x3
     b.hi    8f
-    ldr     x9, [x19, #QUIC_EV_KIND]
-    cmp     x9, #QUIC_EVENT_DATAGRAM
+    ldr     x5, [x0, #QUIC_EV_KIND]
+    cmp     x5, #QUIC_EVENT_DATAGRAM
     b.eq    1f
-    cmp     x9, #QUIC_EVENT_DIAL
+    cmp     x5, #QUIC_EVENT_DIAL
     b.eq    2f
-    cmp     x9, #QUIC_EVENT_OPEN_STREAM
+    cmp     x5, #QUIC_EVENT_OPEN_STREAM
     b.eq    3f
-    cmp     x9, #QUIC_EVENT_STREAM_WRITE
+    cmp     x5, #QUIC_EVENT_STREAM_WRITE
     b.eq    4f
-    cmp     x9, #QUIC_EVENT_STREAM_CLOSE
+    cmp     x5, #QUIC_EVENT_STREAM_CLOSE
     b.eq    5f
-    cmp     x9, #QUIC_EVENT_STREAM_RESET
+    cmp     x5, #QUIC_EVENT_STREAM_RESET
     b.eq    6f
-    cmp     x9, #QUIC_EVENT_CLOSE
+    cmp     x5, #QUIC_EVENT_CLOSE
     b.eq    6f
     b       8f
-1:  cmp     x21, #QUIC_EV_DATA              /* DATAGRAM */
+1:  cmp     x4, #QUIC_EV_DATA              /* DATAGRAM */
     b.lo    8f
-    ldr     x9, [x19, #QUIC_EV_COUNT]
-    mov     x10, #65536
-    cmp     x9, x10
+    ldr     x5, [x0, #QUIC_EV_COUNT]
+    mov     x6, #65536
+    cmp     x5, x6
     b.hs    8f
-    add     x9, x9, #QUIC_EV_DATA
-    cmp     x9, x21
+    add     x5, x5, #QUIC_EV_DATA
+    cmp     x5, x4
     b.hi    8f
-    add     x0, x19, #QUIC_EV_ADDR
-    add     x1, sp, #96
+    add     x0, x0, #QUIC_EV_ADDR
+    mov     x1, x2
     bl      quic_check_addr
-    ldr     x0, [sp, #96]
     b       9f
-2:  cmp     x21, #QUIC_EV_DIAL_SIZE         /* DIAL */
+2:  cmp     x4, #QUIC_EV_DIAL_SIZE         /* DIAL */
     b.ne    8f
-    ldr     x9, [x19, #QUIC_EV_PEER_LEN]
-    cmp     x9, #QUIC_PEER_MAX
+    ldr     x5, [x0, #QUIC_EV_PEER_LEN]
+    cmp     x5, #QUIC_PEER_MAX
     b.hi    8f
-    add     x0, x19, #QUIC_EV_DIAL_ADDR
-    add     x1, sp, #96
+    add     x0, x0, #QUIC_EV_DIAL_ADDR
+    mov     x1, x2
     bl      quic_check_addr
-    ldr     x0, [sp, #96]
     b       9f
-3:  cmp     x21, #QUIC_EV_OPEN_SIZE
+3:  cmp     x4, #QUIC_EV_OPEN_SIZE
     b.ne    8f
     b       7f
-4:  cmp     x21, #QUIC_EV_WRITE_DATA        /* STREAM_WRITE */
+4:  cmp     x4, #QUIC_EV_WRITE_DATA        /* STREAM_WRITE */
     b.lo    8f
-    ldr     x9, [x19, #QUIC_EV_WRITE_COUNT]
-    sub     x10, x21, #QUIC_EV_WRITE_DATA
-    cmp     x9, x10
+    ldr     x5, [x0, #QUIC_EV_WRITE_COUNT]
+    sub     x6, x4, #QUIC_EV_WRITE_DATA
+    cmp     x5, x6
     b.hi    8f
     b       7f
-5:  cmp     x21, #QUIC_EV_STREAM_SIZE
+5:  cmp     x4, #QUIC_EV_STREAM_SIZE
     b.ne    8f
     b       7f
-6:  cmp     x21, #QUIC_EV_CLOSE_SIZE        /* STREAM_RESET, CLOSE: a code below 2^62 */
+6:  cmp     x4, #QUIC_EV_CLOSE_SIZE        /* STREAM_RESET, CLOSE: a code below 2^62 */
     b.ne    8f
-    ldr     x9, [x19, #QUIC_EV_CODE]
-    lsr     x9, x9, #62
-    cbnz    x9, 8f
-7:  mov     x0, #1
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   16
+    ldr     x5, [x0, #QUIC_EV_CODE]
+    lsr     x5, x5, #62
+    cbnz    x5, 8f
+7:  mov     x5, #1
+    b       10f
+8:  mov     x5, #0
+10: str     x5, [x2]
+    mov     x0, #0
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_check_event
+.space 32
 
 /* ---------------------------------------------------------------- The step */
 
@@ -391,7 +396,11 @@ FUNCTION quic_step
     b.hs    2f
     mov     x0, x23
     sub     x1, x24, x23
+    str     x1, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #104
     bl      quic_check_event
+    ldr     x0, [sp, #104]
     cbz     x0, 8f
     ldr     x9, [x23, #QUIC_EV_SIZE]
     add     x23, x23, x9

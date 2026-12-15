@@ -413,39 +413,52 @@ The target-qualified `equal` theorems are registered for Linux, Windows and macO
 
 ## Function `quic_check_event`
 
-Checks one event.
+Checks the leading portable event in an unvalidated byte range.
 
 ### Signature
 
 ```
-quic_check_event(event, room) -> valid
+quic_check_event(event, room, valid) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`Event`](#type-event) |
-| `room` | input | u64: the bytes left in the list |
+| `event` | Input | Aligned storage containing at least `room` readable bytes, possibly malformed |
+| `room` | Input | Aligned u64 byte count |
+| `valid` | Output | Aligned u64 Boolean |
+
+### Returns
+
+- Returns `QUIC_OK` on every permitted input. Malformed events produce zero in `valid`.
+
+### Caller must
+
+- Supply stable, accessible inputs and an exclusive output, with the separation and stack requirements of section 6. A zero byte count requires no event data.
 
 ### Function does
 
-- Returns 1 when the size is a multiple of 8 within `room`, the kind is known, and the fields keep the rules of the kind.
+- Writes one exactly when the leading [Event](#type-event) has a known kind, an eight-byte multiple size between 16 and the supplied extent and the required kind-specific sizes and field bounds.
+- Checks both embedded address families and ports through [quic_check_addr](#function-quic_check_addr) for DATAGRAM and DIAL. Accepts unused room after a variable-length payload.
+- Treats the size, kind, address family, port, byte counts, peer length and close or reset code as public metadata. Payload and peer identity bytes remain private.
 
 ### Function never
 
-- Makes an OS call.
+- Reads a field beyond the supplied range, reads payload bytes, changes input or retains a pointer.
+
+### Effects
+
+- Writes the validity word and uses temporary stack space. No state changes, resource transfers or external actions.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Uses 16 bytes of stack on ARM64 and RISC-V, and 24 bytes including both return addresses on x86-64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_check_event`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `event`, `room`.
+- Role L0, local symbol `quic_check_event`, core ABI on each target.
+- Pass pointers in the order `event`, `room`, `valid`.
 
 ## Function `quic_event`
 

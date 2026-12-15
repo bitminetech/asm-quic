@@ -239,25 +239,23 @@ LOCAL_FUNCTION quic_check_addr
     ret
 END_FUNCTION quic_check_addr
 
-/*
- * quic_check_event(event, room) -> 1 when the event is well formed within
- * room bytes: its size a multiple of 8 within room, a known kind, and the
- * fields of its kind. rbx event, rbp room, r12 size.
- */
+/* quic_check_event(event, room, valid) -> status. Pass the output directly
+ * to the address validator for DATAGRAM and DIAL. */
 LOCAL_FUNCTION quic_check_event
-    ENTER   0
-    mov     %rdi, %rbx
-    mov     %rsi, %rbp
-    cmp     $16, %rbp
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rcx
+    cmp     $16, %rcx
     jb      8f
-    mov     QUIC_EV_SIZE(%rbx), %r12
-    cmp     $16, %r12
+    mov     QUIC_EV_SIZE(%rdi), %r8
+    cmp     $16, %r8
     jb      8f
-    test    $7, %r12
+    test    $7, %r8
     jnz     8f
-    cmp     %r12, %rbp
+    cmp     %r8, %rcx
     jb      8f
-    mov     QUIC_EV_KIND(%rbx), %rax
+    mov     QUIC_EV_KIND(%rdi), %rax
     cmp     $QUIC_EVENT_DATAGRAM, %rax
     je      1f
     cmp     $QUIC_EVENT_DIAL, %rax
@@ -273,51 +271,57 @@ LOCAL_FUNCTION quic_check_event
     cmp     $QUIC_EVENT_CLOSE, %rax
     je      6f
     jmp     8f
-1:  cmp     $QUIC_EV_DATA, %r12             /* DATAGRAM */
+1:  cmp     $QUIC_EV_DATA, %r8             /* DATAGRAM */
     jb      8f
-    mov     QUIC_EV_COUNT(%rbx), %rax
+    mov     QUIC_EV_COUNT(%rdi), %rax
     cmp     $65536, %rax
     jae     8f
     add     $QUIC_EV_DATA, %rax
-    cmp     %rax, %r12
+    cmp     %rax, %r8
     jb      8f
-    lea     QUIC_EV_ADDR(%rbx), %rdi
-    lea     X23(%rsp), %rsi
+    lea     QUIC_EV_ADDR(%rdi), %rdi
+    mov     %rdx, %rsi
     call    quic_check_addr
-    mov     X23(%rsp), %rax
     jmp     9f
-2:  cmp     $QUIC_EV_DIAL_SIZE, %r12        /* DIAL */
+2:  cmp     $QUIC_EV_DIAL_SIZE, %r8        /* DIAL */
     jne     8f
-    cmpq    $QUIC_PEER_MAX, QUIC_EV_PEER_LEN(%rbx)
+    mov     QUIC_EV_PEER_LEN(%rdi), %rax
+    cmp     $QUIC_PEER_MAX, %rax
     ja      8f
-    lea     QUIC_EV_DIAL_ADDR(%rbx), %rdi
-    lea     X23(%rsp), %rsi
+    lea     QUIC_EV_DIAL_ADDR(%rdi), %rdi
+    mov     %rdx, %rsi
     call    quic_check_addr
-    mov     X23(%rsp), %rax
     jmp     9f
-3:  cmp     $QUIC_EV_OPEN_SIZE, %r12
+3:  cmp     $QUIC_EV_OPEN_SIZE, %r8
     jne     8f
     jmp     7f
-4:  cmp     $QUIC_EV_WRITE_DATA, %r12       /* STREAM_WRITE */
+4:  cmp     $QUIC_EV_WRITE_DATA, %r8       /* STREAM_WRITE */
     jb      8f
-    mov     %r12, %rax
-    sub     $QUIC_EV_WRITE_DATA, %rax
-    cmp     QUIC_EV_WRITE_COUNT(%rbx), %rax
+    mov     QUIC_EV_WRITE_COUNT(%rdi), %rax
+    sub     $QUIC_EV_WRITE_DATA, %r8
+    cmp     %rax, %r8
     jb      8f
     jmp     7f
-5:  cmp     $QUIC_EV_STREAM_SIZE, %r12
+5:  cmp     $QUIC_EV_STREAM_SIZE, %r8
     jne     8f
     jmp     7f
-6:  cmp     $QUIC_EV_CLOSE_SIZE, %r12       /* STREAM_RESET, CLOSE: a code below 2^62 */
+6:  cmp     $QUIC_EV_CLOSE_SIZE, %r8       /* STREAM_RESET, CLOSE: a code below 2^62 */
     jne     8f
-    mov     QUIC_EV_CODE(%rbx), %rax
+    mov     QUIC_EV_CODE(%rdi), %rax
     shr     $62, %rax
     jnz     8f
 7:  mov     $1, %eax
-    jmp     9f
+    jmp     10f
 8:  xor     %eax, %eax
-9:  LEAVE   0
+10: mov     %rax, (%rdx)
+    xor     %eax, %eax
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_check_event
+.space 16
 
 /* ---------------------------------------------------------------- The step */
 
@@ -364,8 +368,11 @@ FUNCTION quic_step
     cmp     %rsi, %rdi
     jae     2f
     sub     %rdi, %rsi
+    mov     %rsi, X25(%rsp)
+    lea     X25(%rsp), %rsi
+    lea     8(%rsi), %rdx
     call    quic_check_event
-    test    %rax, %rax
+    cmpl    $0, X26(%rsp)
     jz      8f
     mov     X23(%rsp), %rdi
     mov     QUIC_EV_SIZE(%rdi), %rax
