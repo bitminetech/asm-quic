@@ -26,15 +26,15 @@
 #include "quic.h"
 
 /* The Linux linker puts unwind tables before executable text. Reserve the
- * bytes saved by the smaller lookup caller records in this test binary so
+ * bytes saved by the smaller lookup and deadline frames in this test binary so
  * unrelated verified entry points retain their existing addresses. */
 #if defined(__linux__)
 #if defined(__x86_64__)
-#define UNWIND_RESERVE 120
+#define UNWIND_RESERVE 128
 #elif defined(__aarch64__)
-#define UNWIND_RESERVE 144
+#define UNWIND_RESERVE 184
 #elif defined(__riscv)
-#define UNWIND_RESERVE 104
+#define UNWIND_RESERVE 168
 #endif
 static const uint8_t unwind_reserve[UNWIND_RESERVE] __attribute__((used, aligned(8))) = {0};
 #endif

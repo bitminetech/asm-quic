@@ -573,7 +573,7 @@ END_FUNCTION quic_on_close
  * rbp index, rbx the connection.
  */
 LOCAL_FUNCTION quic_connections
-    ENTER   CONN_PTR_LOCALS
+    ENTER   CONN_PTR_LOCALS, 0, 1
     xor     %ebp, %ebp
 1:  cmp     ST_CONN_COUNT(%r15), %rbp
     jae     9f
@@ -597,9 +597,12 @@ LOCAL_FUNCTION quic_connections
     lea     40(%rsp), %rsi
     mov     %r14, %rdx
     call    quic_conn_output
-3:  call    quic_conn_deadline
+3:  mov     %rbx, %rdi
+    mov     %r15, %rsi
+    lea     SC_WAKE(%r14), %rdx
+    call    quic_conn_deadline
     jmp     1b
-9:  LEAVE   CONN_PTR_LOCALS
+9:  LEAVE   CONN_PTR_LOCALS, 0, 1
 END_FUNCTION quic_connections
 
 /*
@@ -834,44 +837,65 @@ LOCAL_FUNCTION quic_conn_tell
 END_FUNCTION quic_conn_tell
 
 /*
- * quic_conn_deadline(): the earliest timer of the connection becomes a
- * wakeup: loss detection, idle, closing, keep-alive, a delayed ACK, the
- * handshake deadline, and the end of the previous keys. rbx the connection.
+ * quic_conn_deadline(conn, node, wake) -> status
+ * Preserve the three buffer pointers across calls. The handshake candidate
+ * is a temporary word in this frame. All other times are borrowed inputs.
  */
 LOCAL_FUNCTION quic_conn_deadline
-    FRAME
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    sub     $16, %rsp
+    UNWIND_ALLOC 16
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     %rdx, %r12
     cmpq    $CS_DONE, C_STATE(%rbx)
     jne     1f
-    lea     ST_NOW(%r15), %rdi              /* over, waiting to be heard */
-    lea     SC_WAKE(%r14), %rsi
+    lea     ST_NOW(%rbp), %rdi              /* over, waiting to be heard */
+    mov     %r12, %rsi
     call    quic_wake_at
     jmp     9f
 1:  lea     C_LOSS_AT(%rbx), %rdi
-    lea     SC_WAKE(%r14), %rsi
+    mov     %r12, %rsi
     call    quic_wake_at
     lea     C_IDLE_AT(%rbx), %rdi
-    lea     SC_WAKE(%r14), %rsi
+    mov     %r12, %rsi
     call    quic_wake_at
     lea     C_CLOSE_AT(%rbx), %rdi
-    lea     SC_WAKE(%r14), %rsi
+    mov     %r12, %rsi
     call    quic_wake_at
     lea     C_PING_AT(%rbx), %rdi
-    lea     SC_WAKE(%r14), %rsi
+    mov     %r12, %rsi
     call    quic_wake_at
     lea     C_PREV_UNTIL(%rbx), %rdi
-    lea     SC_WAKE(%r14), %rsi
+    mov     %r12, %rsi
     call    quic_wake_at
     lea     (C_SPACES + 2 * SP_SIZE + SP_ACK_AT)(%rbx), %rdi
-    lea     SC_WAKE(%r14), %rsi
+    mov     %r12, %rsi
     call    quic_wake_at
     testq   $CF_COMPLETE, C_FLAGS(%rbx)
     jnz     9f
-    CFG     %rdi, QUIC_CFG_HANDSHAKE
+    mov     (ST_CONFIG + QUIC_CFG_HANDSHAKE)(%rbp), %rdi
     imul    $1000, %rdi, %rdi
     add     C_START(%rbx), %rdi
     mov     %rdi, 0(%rsp)
     lea     0(%rsp), %rdi
-    lea     SC_WAKE(%r14), %rsi
+    mov     %r12, %rsi
     call    quic_wake_at
-9:  UNFRAME
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $16, %rsp
+    UNWIND_FREE 16
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_conn_deadline

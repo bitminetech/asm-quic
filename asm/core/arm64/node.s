@@ -596,7 +596,7 @@ END_FUNCTION quic_on_close
  * x20 index, x19 the connection.
  */
 LOCAL_FUNCTION quic_connections
-    ENTER   CONN_PTR_LOCALS
+    ENTER   CONN_PTR_LOCALS, 0, 1
     mov     x20, #0
 1:  ldr     x9, [x27, #ST_CONN_COUNT]
     cmp     x20, x9
@@ -623,9 +623,12 @@ LOCAL_FUNCTION quic_connections
     add     x1, sp, #104
     mov     x2, x28
     bl      quic_conn_output
-3:  bl      quic_conn_deadline
+3:  mov     x0, x19
+    mov     x1, x27
+    add     x2, x28, #SC_WAKE
+    bl      quic_conn_deadline
     b       1b
-9:  LEAVE   CONN_PTR_LOCALS
+9:  LEAVE   CONN_PTR_LOCALS, 0, 1
 END_FUNCTION quic_connections
 
 /*
@@ -887,48 +890,70 @@ LOCAL_FUNCTION quic_conn_tell
 END_FUNCTION quic_conn_tell
 
 /*
- * quic_conn_deadline(): the earliest timer of the connection becomes a
- * wakeup: loss detection, idle, closing, keep-alive, a delayed ACK, the
- * handshake deadline, and the end of the previous keys. x19 the connection.
+ * quic_conn_deadline(conn, node, wake) -> status
+ * Preserve the three buffer pointers across calls. The handshake candidate
+ * is a temporary word in this frame. All other times are borrowed inputs.
  */
 LOCAL_FUNCTION quic_conn_deadline
-    ENTER   16
+    stp     x29, x30, [sp, #-64]!
+    UNWIND_SAVE_FPLR_X 64
+    mov     x29, sp
+    UNWIND_SET_FP
+    stp     x19, x20, [sp, #16]
+    UNWIND_SAVE_REGP x19, x20, 16, 64
+    stp     x21, x22, [sp, #32]
+    UNWIND_SAVE_REGP x21, x22, 32, 64
+    UNWIND_END_PROLOGUE
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_DONE
     b.ne    1f
-    add     x0, x27, #ST_NOW                /* over, waiting to be heard */
-    add     x1, x28, #SC_WAKE
+    add     x0, x20, #ST_NOW                /* over, waiting to be heard */
+    mov     x1, x21
     bl      quic_wake_at
     b       9f
 1:  add     x0, x19, #C_LOSS_AT
-    add     x1, x28, #SC_WAKE
+    mov     x1, x21
     bl      quic_wake_at
     add     x0, x19, #C_IDLE_AT
-    add     x1, x28, #SC_WAKE
+    mov     x1, x21
     bl      quic_wake_at
     add     x0, x19, #C_CLOSE_AT
-    add     x1, x28, #SC_WAKE
+    mov     x1, x21
     bl      quic_wake_at
     add     x0, x19, #C_PING_AT
-    add     x1, x28, #SC_WAKE
+    mov     x1, x21
     bl      quic_wake_at
     add     x0, x19, #C_PREV_UNTIL
-    add     x1, x28, #SC_WAKE
+    mov     x1, x21
     bl      quic_wake_at
     add     x0, x19, #(C_SPACES + 2 * SP_SIZE + SP_ACK_AT)
-    add     x1, x28, #SC_WAKE
+    mov     x1, x21
     bl      quic_wake_at
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_COMPLETE
     b.ne    9f
-    ldr     x10, [x27, #(ST_CONFIG + QUIC_CFG_HANDSHAKE)]
+    ldr     x10, [x20, #(ST_CONFIG + QUIC_CFG_HANDSHAKE)]
     mov     x11, #1000
     mul     x10, x10, x11
     ldr     x11, [x19, #C_START]
     add     x0, x10, x11
-    str     x0, [sp, #96]
-    add     x0, sp, #96
-    add     x1, x28, #SC_WAKE
+    str     x0, [sp, #48]
+    add     x0, sp, #48
+    mov     x1, x21
     bl      quic_wake_at
-9:  LEAVE   16
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x21, x22, [sp, #32]
+    UNWIND_RESTORE_REGP x21, x22, 32
+    ldp     x19, x20, [sp, #16]
+    UNWIND_RESTORE_REGP x19, x20, 16
+    ldp     x29, x30, [sp], #64
+    UNWIND_RESTORE_FPLR_X 64
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_conn_deadline
+
+/* Preserve the next linked entry after shrinking the deadline frame. */
+.space 12

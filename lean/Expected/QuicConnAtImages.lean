@@ -27,13 +27,13 @@ def linkedEntry : Profile → Address
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
     [⟨0xb1cb, le 5 0xffff4e30e8, le 9 0x7048d492824448b48, 40⟩,
-     ⟨0x11d02, le 5 0xfffee2f9e8, le 9 0x7048d492824448b48, 40⟩]
+     ⟨0x11cfe, le 5 0xfffee2fde8, le 9 0x7048d492824448b48, 40⟩]
   | .linuxArm | .windowsArm | .macosArm =>
     [⟨0xaf04, le 4 0x97ffd43f, le 8 0x8b000360f94037e0, 104⟩,
-     ⟨0x11910, le 4 0x97ffb9bc, le 8 0x8b000360f94037e0, 104⟩]
+     ⟨0x11908, le 4 0x97ffb9be, le 8 0x8b000360f94037e0, 104⟩]
   | .linuxRV =>
     [⟨0x935c, le 4 0xca5f60ef, le 4 0x95667566, 120⟩,
-     ⟨0xedf2, le 4 0xa0ef10ef, le 4 0x95667566, 120⟩]
+     ⟨0xedec, le 4 0xa14f10ef, le 4 0x95667566, 120⟩]
 
 def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
     (executable : Address → Nat → Prop) (output callerStack : Address) : Prop :=

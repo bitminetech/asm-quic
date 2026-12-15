@@ -650,32 +650,55 @@ quic_conn_tell()
 
 ## Function `quic_conn_deadline`
 
-Adds the deadlines of a connection to the wakeup.
+Accumulates the earliest wakeup for one connection.
 
 ### Signature
 
 ```
-quic_conn_deadline()
+quic_conn_deadline(conn, node, wake) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+| --- | --- | --- |
+| `conn` | input | One 2520-byte connection record |
+| `node` | input | The first 216 bytes of node state, through the current clock |
+| `wake` | state | One initialized unsigned 64-bit wake time in microseconds |
+
+### Returns
+
+- Status zero on every path. The updated wake time is the unsigned minimum of the prior wake and all eligible times.
+
+### Caller must
+
+- Supply independently bounded, 8-byte aligned buffers and a valid return site. Keep the input bytes stable and the wake word exclusive through return. Separate the wake word from both inputs, the stack and code.
+- Treat the addresses, lifecycle, handshake completion, clock, timeout and eligible deadlines as public scheduling data. Keep call timing and use of the result independent of unrelated private fields.
 
 ### Function does
 
-- Takes the loss detection timer, the idle timeout, the end of closing, the keep-alive, the end of the previous keys, a delayed ACK and the handshake deadline.
+- For a finished connection (state 5), consider only the node clock at byte 208.
+- Otherwise consider loss, idle, closing, ping, previous-key expiry and the application packet space ACK time, in that order. All ones represents an absent time.
+- If the connection is unfinished and bit 4 of the flags is clear, also consider the start time plus 1000 times the configured handshake timeout in milliseconds. Arithmetic uses the low 64 bits.
+- Pass each eligible time and the same wake pointer to [`quic_wake_at`](#function-quic_wake_at).
 
 ### Function never
 
-- Makes an OS call.
+- Changes the connection or node inputs, retains a pointer, makes an OS call or accesses unrelated private fields.
 
 ### Limits
 
-- Stack of its own: 16 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- At most seven calls to `quic_wake_at`. Including callees and return addresses, the stack bounds are 56 bytes on x86-64, 64 bytes on ARM64 and 48 bytes on RV64.
+- At most 128 retired instructions including callees on each ISA.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_conn_deadline`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Role: L0. Local symbol `quic_conn_deadline` uses the core ABI in section 6.
+- The caller supplies pointers to the connection, node header and wake word in that order. The integer result register holds the status.
+
+### Reference
+
+- The node wakeup policy uses the timer fields in [the internal layout](../../include/state.inc) and [the handshake timeout](../../include/quic.inc). The loss timer is set separately by [loss recovery](recovery.md#function-quic_set_loss_timer).
 
 ## Function `quic_copy`
 

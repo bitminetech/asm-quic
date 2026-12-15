@@ -588,7 +588,7 @@ END_FUNCTION quic_on_close
  * s2 index, s1 the connection.
  */
 LOCAL_FUNCTION quic_connections
-    ENTER   CONN_PTR_LOCALS
+    ENTER   CONN_PTR_LOCALS, 0, 1
     li      s2, 0
 1:  ld      t0, ST_CONN_COUNT(s9)
     bgeu    s2, t0, 9f
@@ -614,9 +614,12 @@ LOCAL_FUNCTION quic_connections
     addi    a1, sp, (FL + 8)
     mv      a2, s10
     call    quic_conn_output
-3:  call    quic_conn_deadline
+3:  mv      a0, s1
+    mv      a1, s9
+    addi    a2, s10, SC_WAKE
+    call    quic_conn_deadline
     j       1b
-9:  LEAVE   CONN_PTR_LOCALS
+9:  LEAVE   CONN_PTR_LOCALS, 0, 1
 END_FUNCTION quic_connections
 
 /*
@@ -872,48 +875,76 @@ LOCAL_FUNCTION quic_conn_tell
 END_FUNCTION quic_conn_tell
 
 /*
- * quic_conn_deadline(): the earliest timer of the connection becomes a
- * wakeup: loss detection, idle, closing, keep-alive, a delayed ACK, the
- * handshake deadline, and the end of the previous keys. s1 the connection.
+ * quic_conn_deadline(conn, node, wake) -> status
+ * Preserve the three buffer pointers across calls. The handshake candidate
+ * is a temporary word in this frame. All other times are borrowed inputs.
  */
 LOCAL_FUNCTION quic_conn_deadline
-    ENTER   16
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 0(sp)
+    UNWIND_SAVE ra, 0
+    sd      s1, 8(sp)
+    UNWIND_SAVE s1, 8
+    sd      s2, 16(sp)
+    UNWIND_SAVE s2, 16
+    sd      s3, 24(sp)
+    UNWIND_SAVE s3, 24
+    UNWIND_END_PROLOGUE
+    mv      s1, a0
+    mv      s2, a1
+    mv      s3, a2
     ld      t0, C_STATE(s1)
     li      t1, CS_DONE
     bne     t0, t1, 1f
-    addi    a0, s9, ST_NOW                  # over, waiting to be heard
-    addi    a1, s10, SC_WAKE
+    addi    a0, s2, ST_NOW                  # over, waiting to be heard
+    mv      a1, s3
     call    quic_wake_at
     j       9f
 1:  ADDX    a0, s1, C_LOSS_AT
-    addi    a1, s10, SC_WAKE
+    mv      a1, s3
     call    quic_wake_at
     ADDX    a0, s1, C_IDLE_AT
-    addi    a1, s10, SC_WAKE
+    mv      a1, s3
     call    quic_wake_at
     ADDX    a0, s1, C_CLOSE_AT
-    addi    a1, s10, SC_WAKE
+    mv      a1, s3
     call    quic_wake_at
     ADDX    a0, s1, C_PING_AT
-    addi    a1, s10, SC_WAKE
+    mv      a1, s3
     call    quic_wake_at
     ADDX    a0, s1, C_PREV_UNTIL
-    addi    a1, s10, SC_WAKE
+    mv      a1, s3
     call    quic_wake_at
     ADDX    a0, s1, (C_SPACES + 2 * SP_SIZE + SP_ACK_AT)
-    addi    a1, s10, SC_WAKE
+    mv      a1, s3
     call    quic_wake_at
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_COMPLETE
     bnez    t0, 9f
-    CFG     t1, QUIC_CFG_HANDSHAKE
+    ld      t1, (ST_CONFIG + QUIC_CFG_HANDSHAKE)(s2)
     li      t2, 1000
     mul     t1, t1, t2
     LDX     t2, s1, C_START
     add     a0, t1, t2
-    sd      a0, FL(sp)
-    addi    a0, sp, FL
-    addi    a1, s10, SC_WAKE
+    sd      a0, 32(sp)
+    addi    a0, sp, 32
+    mv      a1, s3
     call    quic_wake_at
-9:  LEAVE   16
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 0(sp)
+    UNWIND_RESTORE ra
+    ld      s1, 8(sp)
+    UNWIND_RESTORE s1
+    ld      s2, 16(sp)
+    UNWIND_RESTORE s2
+    ld      s3, 24(sp)
+    UNWIND_RESTORE s3
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_conn_deadline
+
+/* Preserve the next linked entry after shrinking the deadline frame. */
+.space 46
