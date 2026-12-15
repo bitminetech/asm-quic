@@ -442,13 +442,18 @@ LOCAL_FUNCTION quic_ref_lost
     bne     t0, t1, 2f
     LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     beqz    a0, 9f
-    add     a0, s9, a0
+    add     a0, a0, s9
     ld      a1, 8(s2)
     slli    a1, a1, 16
     srli    a1, a1, 16
     lhu     a2, 14(s2)
+    add     a2, a2, a1
     lbu     a3, 1(s2)
     andi    a3, a3, 1
+    sd      a1, (FL + QSL_START)(sp)
+    sd      a2, (FL + QSL_END)(sp)
+    sd      a3, (FL + QSL_FIN)(sp)
+    addi    a1, sp, FL
     call    quic_stream_lost
     j       9f
 2:  li      t1, CF_MAX_DATA
@@ -465,26 +470,25 @@ LOCAL_FUNCTION quic_ref_lost
     lwu     t1, 4(s2)
     sd      t1, C_RETIRE_SEQ(s1)
     j       9f
-3:  li      t2, SF_MSD
+3:  li      s3, SF_MSD
     li      t3, FR_MAX_STREAM_DATA
     beq     t0, t3, 4f
-    li      t2, SF_RESET_SEND
+    li      s3, SF_RESET_SEND
     li      t3, FR_RESET
     beq     t0, t3, 4f
-    li      t2, SF_STOP_SEND
+    li      s3, SF_STOP_SEND
     li      t3, FR_STOP
     bne     t0, t3, 9f
-4:  mv      s3, t2
-    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
+4:  LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     beqz    a0, 9f
-    add     a0, s9, a0
-    ld      t0, S_FLAGS(a0)
-    or      t0, t0, s3
-    sd      t0, S_FLAGS(a0)
+    add     a0, a0, s9
+    ld      a4, S_FLAGS(a0)
+    or      a4, a4, s3
+    sd      a4, S_FLAGS(a0)
     j       9f
-7:  ld      t0, C_FLAGS(s1)
-    or      t0, t0, t1
-    sd      t0, C_FLAGS(s1)
+7:  ld      a4, C_FLAGS(s1)
+    or      a4, a4, t1
+    sd      a4, C_FLAGS(s1)
 9:  LEAVE   (SPACE_PTR_LOCALS + 16)
 END_FUNCTION quic_ref_lost
 

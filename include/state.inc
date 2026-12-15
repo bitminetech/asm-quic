@@ -372,6 +372,13 @@
 .set S_NEXT, 24                         /* the next stream of the connection, or NONE */
 .set S_ID, 32                           /* the stream ID, or NONE while it waits for MAX_STREAMS */
 .set S_TAG, 40
+/* quic_stream_lost(stream, request) -> status. See docs/reference/streams.md.
+ * request is three aligned little-endian words describing a half-open interval. */
+.set QSL_START, 0
+.set QSL_END, 8
+.set QSL_FIN, 16
+.set QSL_SIZE, 24
+
 /* quic_stream_reset_acked (L0): pass the aligned LE u64 S_FLAGS word as
  * the sole state pointer using the core ABI, for a live stream whose sent
  * RESET_STREAM was acknowledged. Borrow exactly 8 readable/writable bytes

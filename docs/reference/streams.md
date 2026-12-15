@@ -582,7 +582,7 @@ quic_stream_acked(stream, offset, len, fin)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -625,43 +625,76 @@ quic_stream_advance()
 
 ## Function `quic_stream_lost`
 
-Handles a lost STREAM frame.
+Schedules the unacknowledged part of a STREAM range for retransmission.
 
 ### Signature
 
 ```
-quic_stream_lost(stream, offset, len, fin)
+quic_stream_lost(stream, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
-| `offset` | input | u64 |
-| `len` | input | u64 |
-| `fin` | input | u64: 1 with the FIN |
+| `stream` | state | An aligned, writable 352-byte stream slot |
+| `request` | input | An aligned, read-only 24-byte request |
+
+The request contains three little-endian u64 words. `QSL_START` and
+`QSL_END` give the inclusive start and exclusive end. `QSL_FIN` is 1
+for a lost FIN and 0 otherwise. See [the layout](../../include/state.inc).
+
+### Returns
+
+- `QUIC_OK` on every valid call, including when no retry is needed.
+
+### Caller must
+
+- Supply a well-formed stream with at most four sorted, disjoint, coalesced
+  lost ranges. Supply an ordered interval, possibly empty. All endpoints
+  and the contiguous acknowledgement frontier are unsigned byte offsets.
+- Lend the stream exclusively through return. Keep the request stable and
+  separate the stream, request, caller and callee stack frames, and code.
+- Treat addresses, range bounds, active lost ranges, count, the reset bit,
+  contiguous acknowledgement frontier and FIN indicators as public.
+  The caller controls invocation timing and subsequent use of the list.
 
 ### Function does
 
-- Adds the part not yet acknowledged to the lost ranges.
-- Sends a lost FIN again.
+- Leaves a reset stream unchanged.
+- Sets `SF_FIN_LOST` for a lost FIN unless bit 63 of `S_NACKS` already
+  records its acknowledgement. Preserves all other flag bits.
+- Clips the lower endpoint to `S_ACKED`. Inserts a nonempty remainder
+  with [quic_ranges_add](#function-quic_ranges_add) at capacity four.
+  A full loss list may cover gaps for retransmission. The ACK list stays
+  exact. The ACK overflow caller supplies the omitted interval without FIN.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the acknowledgement frontier, ACK ranges, or the request.
+- Makes an OS call, publishes effects, or transfers ownership.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The ARM64 frame uses 128 bytes and the RISC-V frame uses 144 bytes.
+  On x86-64 the frame includes the incoming return word and uses 128 bytes.
+  The nested call brings the peak to 136 bytes.
+- The stream retains at most four lost ranges. There is at most one call
+  to `quic_ranges_add`.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream_lost`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `stream`, `offset`, `len`, `fin`.
+- Role L0. Local symbol `quic_stream_lost` uses the core ABI in section 6.
+- Pass pointers in the order `stream`, `request`. Return an unsigned
+  64-bit status in the ABI integer return register.
+
+### Reference
+
+The [Lean reference](../../lean/Reference/QuicStreamLost.lean) uses
+ETHLIB byte order and the local stream and loss-list layouts. The
+[reference vectors](../../tests/verification/QuicStreamLostVectors.lean)
+and [assembly vectors](../../tests/verification/quic_stream_lost_vectors.c)
+exercise reset, FIN acknowledgement, clipping, merging and loss-list overflow.
 
 ## Function `quic_stream_reset_acked`
 

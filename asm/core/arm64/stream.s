@@ -425,9 +425,9 @@ LOCAL_FUNCTION quic_stream_acked
     bl      quic_ranges_add
 3:  bl      quic_stream_advance
     mov     x0, x20
-    mov     x1, x21
-    sub     x2, x22, x21
-    mov     x3, xzr                        /* FIN is acknowledged independently */
+    add     x1, sp, #96
+    stp     x21, x22, [x1, #QSL_START]
+    str     xzr, [x1, #QSL_FIN]            /* FIN is acknowledged independently */
     bl      quic_stream_lost
     b       9f
 5:  bl      quic_stream_advance
@@ -485,17 +485,17 @@ LOCAL_FUNCTION quic_stream_advance
 END_FUNCTION quic_stream_advance
 
 /*
- * quic_stream_lost(stream, offset, len, fin): a STREAM frame of ours was lost:
+ * quic_stream_lost(stream, request) -> status. A STREAM frame was lost.
  * the part not yet acknowledged joins the lost ranges, and a FIN goes out again.
  */
 LOCAL_FUNCTION quic_stream_lost
     ENTER   32
     mov     x20, x0
-    mov     x21, x1
-    add     x22, x1, x2
+    ldp     x21, x22, [x1, #QSL_START]
+    ldr     x3, [x1, #QSL_FIN]
     ldr     x9, [x20, #S_FLAGS]
-    tst     x9, #SF_RESET
-    b.ne    9f
+    mov     x0, xzr
+    tbnz    x9, #11, 9f                    /* SF_RESET */
     cbz     x3, 1f
     ldr     x10, [x20, #S_NACKS]
     tbnz    x10, #63, 1f

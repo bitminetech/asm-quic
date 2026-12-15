@@ -468,45 +468,47 @@ LOCAL_FUNCTION quic_ref_lost
     LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    mov     %rax, %rdi
-    mov     8(%rbp), %rsi
-    shl     $16, %rsi
-    shr     $16, %rsi
+    lea     (%r15,%rax), %rdi
+    mov     8(%rbp), %rax
+    shl     $16, %rax
+    shr     $16, %rax
     movzwl  14(%rbp), %edx
+    add     %rax, %rdx
     movzbl  1(%rbp), %ecx
     and     $1, %ecx
+    mov     %rsp, %rsi
+    mov     %rax, QSL_START(%rsi)
+    mov     %rdx, QSL_END(%rsi)
+    mov     %rcx, QSL_FIN(%rsi)
     call    quic_stream_lost
     jmp     9f
 2:  mov     $CF_MAX_DATA, %ecx
-    cmp     $FR_MAX_DATA, %eax
+    cmp     $FR_MAX_DATA, %al
     je      7f
     mov     $CF_MAX_STREAMS, %ecx
-    cmp     $FR_MAX_STREAMS, %eax
+    cmp     $FR_MAX_STREAMS, %al
     je      7f
     mov     $CF_DONE_FRAME, %ecx
-    cmp     $FR_DONE, %eax
+    cmp     $FR_DONE, %al
     je      7f
-    cmp     $FR_RETIRE, %eax
+    cmp     $FR_RETIRE, %al
     jne     3f
     movl    4(%rbp), %ecx
     mov     %rcx, C_RETIRE_SEQ(%rbx)
     jmp     9f
-3:  mov     $SF_MSD, %ecx
-    cmp     $FR_MAX_STREAM_DATA, %eax
+3:  mov     $SF_MSD, %r12d
+    cmp     $FR_MAX_STREAM_DATA, %al
     je      4f
-    mov     $SF_RESET_SEND, %ecx
-    cmp     $FR_RESET, %eax
+    mov     $SF_RESET_SEND, %r12d
+    cmp     $FR_RESET, %al
     je      4f
-    mov     $SF_STOP_SEND, %ecx
-    cmp     $FR_STOP, %eax
+    mov     $SF_STOP_SEND, %r12d
+    cmp     $FR_STOP, %al
     jne     9f
-4:  mov     %rcx, %r12
-    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
+4:  LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    or      %r12, S_FLAGS(%rax)
+    or      %r12, S_FLAGS(%r15,%rax)
     jmp     9f
 7:  or      %rcx, C_FLAGS(%rbx)
 9:  LEAVE   (SPACE_PTR_LOCALS + 16)

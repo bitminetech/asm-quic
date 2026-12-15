@@ -429,11 +429,13 @@ LOCAL_FUNCTION quic_ref_lost
     LOOKUP_REF_STREAM SPACE_PTR_LOCALS
     cbz     x0, 9f
     add     x0, x27, x0
-    ldr     x1, [x20, #8]
-    and     x1, x1, #0xFFFFFFFFFFFF
-    ldrh    w2, [x20, #14]
-    ldrb    w3, [x20, #1]
-    and     w3, w3, #1
+    ldp     x9, x10, [x20]
+    and     x11, x10, #0xFFFFFFFFFFFF
+    add     x10, x11, x10, lsr #48
+    ubfx    x9, x9, #8, #1
+    add     x1, sp, #96
+    stp     x11, x10, [x1, #QSL_START]
+    str     x9, [x1, #QSL_FIN]
     bl      quic_stream_lost
     b       9f
 2:  mov     x10, #CF_MAX_DATA

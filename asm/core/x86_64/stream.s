@@ -428,10 +428,11 @@ LOCAL_FUNCTION quic_stream_acked
     call    quic_ranges_add
 3:  call    quic_stream_advance
     mov     %rbp, %rdi
-    mov     %r12, %rsi
-    mov     %r13, %rdx
-    sub     %r12, %rdx
-    xor     %ecx, %ecx                     /* FIN is acknowledged independently */
+    mov     %rsp, %rsi
+    mov     %r12, QSL_START(%rsi)
+    mov     %r13, QSL_END(%rsi)
+    xor     %eax, %eax                     /* FIN is acknowledged independently */
+    mov     %rax, QSL_FIN(%rsi)
     call    quic_stream_lost
     jmp     9f
 5:  call    quic_stream_advance
@@ -489,28 +490,27 @@ LOCAL_FUNCTION quic_stream_advance
 END_FUNCTION quic_stream_advance
 
 /*
- * quic_stream_lost(stream, offset, len, fin): a STREAM frame of ours was lost:
+ * quic_stream_lost(stream, request) -> status. A STREAM frame was lost.
  * the part not yet acknowledged joins the lost ranges, and a FIN goes out again.
  * rbp stream, r12 start, r13 end.
  */
 LOCAL_FUNCTION quic_stream_lost
     ENTER   32
     mov     %rdi, %rbp
-    mov     %rsi, %r12
-    lea     (%rsi,%rdx), %r13
-    mov     S_FLAGS(%rbp), %rax
-    test    $SF_RESET, %rax
+    mov     QSL_START(%rsi), %r12
+    mov     QSL_END(%rsi), %r13
+    xor     %eax, %eax
+    testl   $SF_RESET, S_FLAGS(%rbp)
     jnz     9f
-    test    %rcx, %rcx
+    cmpq    $0, QSL_FIN(%rsi)
     jz      1f
     cmpq    $0, S_NACKS(%rbp)
     js      1f
     orq     $SF_FIN_LOST, S_FLAGS(%rbp)
-1:  mov     S_ACKED(%rbp), %rax
-    cmp     %rax, %r12
-    jae     2f
-    mov     %rax, %r12
-2:  cmp     %r13, %r12
+1:  mov     S_ACKED(%rbp), %rcx
+    cmp     %rcx, %r12
+    cmovb   %rcx, %r12
+    cmp     %r13, %r12
     jae     9f
     lea     S_NLOST(%rbp), %rdi
     mov     %r12, 32(%rsp)
