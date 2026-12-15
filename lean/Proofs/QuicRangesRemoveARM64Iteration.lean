@@ -91,9 +91,20 @@ theorem appendTrace {base : Word} {es fs : List Event} {s t u : State}
   | nil => exact rest
   | next pc seen step _ ih => exact Traced.next pc seen step (ih rest)
 
+def stableState (s : State) := s.vregs
+
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem iteration_traced : IterationTraceExpected := by
+theorem iteration_framed :
+  ∀ (base : Word) (s : State),
+    HasImage base s.mem → s.status = .Running → s.pc = base + 28 →
+    (s.readReg64 (.gpr 2) + 1).toNat < (s.readReg64 (.gpr 4)).toNat →
+    ShiftAvailable s → DisjointCode base s →
+    ∃ t, stableState t = stableState s ∧ Traced base (iterationTrace base (rangeSource s)) s t ∧
+      t.pc = base + 28 ∧ t.status = .Running ∧ t.mem = shiftedRAM s ∧
+      t.sp = s.sp ∧ t.readReg64 (.gpr 2) = s.readReg64 (.gpr 2) + 1 ∧
+      (∀ reg : BitVec 5, reg ≠ 2 → reg ≠ 6 → reg ≠ 7 → reg ≠ 3 → reg ≠ 8 →
+        t.regs.read reg = s.regs.read reg) := by
   intro base s image running pc more permits apart
   let next := w s 2 + 1
   let src := rangeSource s
@@ -112,7 +123,7 @@ theorem iteration_traced : IterationTraceExpected := by
   have im1 : HasImage base m1 := preserveImage64 image (fun i hi j hj => (apart i hi j hj).1) first
   have im2 : HasImage base m2 := preserveImage64 im1 (fun i hi j hj => (apart i hi j hj).2) second
   obtain ⟨r0, r8, w0, w8⟩ := permits
-  refine ⟨t, ?_, rfl, running, rfl, rfl, ?_, ?_⟩
+  refine ⟨t, rfl, ?_, rfl, running, rfl, rfl, ?_, ?_⟩
   · refine nextTraceAt ⟨7, by decide⟩ image running pc (t := p1) rfl ?_ ?_
     · change (program base).evalInst (.addSubImm .W64 .ADD (.gpr 6) (.gpr 2) 1 false) s = _
       rw [increment]
@@ -175,6 +186,11 @@ theorem iteration_traced : IterationTraceExpected := by
     change reg ≠ 8#5 at e
     simp [t, p7, p6, p5, p4, p3, p2, p1, regAt, memAt, State.setPC, State.setMem,
       State.setPState, State.writeReg64, RegFile.read, RegFile.write, a, b, c, d, e]
+
+theorem iteration_traced : IterationTraceExpected := by
+  intro base s image live pc more perms apart
+  obtain ⟨t, _, rest⟩ := iteration_framed base s image live pc more perms apart
+  exact ⟨t, rest⟩
 
 theorem iteration : IterationExpected := by
   intro base s image live pc more perms apart

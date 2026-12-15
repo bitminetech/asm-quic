@@ -57,7 +57,15 @@ private theorem storeByte (s : Cpu) (live : s.ms = none) :
 
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem exit_traced : ExitTraceExpected := by
+theorem exit_framed :
+  ∀ base s, HasImage base s.mem → s.ms = none → s.rip = addr base 21 →
+    canonical (addr base 60) = true → canonical (returnAddress s) = true →
+    s.regs.rcx.toNat ≤ (s.regs.rdx+1).toNat → ByteApart base s.regs.rdi →
+    StackByteApart s s.regs.rdi →
+    ∃ t, stableState t = stableState s ∧ Traced base (exitTrace base s.regs.rdi s.regs.rsp) s t ∧ t.rip = returnAddress s ∧ t.ms = none ∧
+      t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp+8 ∧
+      t.mem = s.mem.writeSize .b s.regs.rdi (Value.trunc .b (Value.trunc .d (Value.trunc .d s.regs.rcx-1))) ∧
+      (∀ r : GPR, r ≠ .rax → r ≠ .rsp → r ≠ .rcx → r ≠ .r10 → t.regs.get r = s.regs.get r) := by
   intro base s image live pc canon dest done apart stackApart
   let i := s.regs.rdx+1
   let value := Value.trunc .d (Value.trunc .d s.regs.rcx-1)
@@ -73,7 +81,7 @@ theorem exit_traced : ExitTraceExpected := by
   have image' := keepImageByte base p (Value.trunc .b value) s.mem image apart
   have p6Live : p6.ms = none := by
     simpa [p6, clear, Cpu.undefBit, p5, p4, p3, p2, p1, move, flagsAt, memAt] using live
-  refine ⟨t, ?_, rfl, p6Live, rfl, rfl, rfl, ?_⟩
+  refine ⟨t, rfl, ?_, rfl, p6Live, rfl, rfl, rfl, ?_⟩
   · refine nextTraceAt 21 ⟨.lea .q .r10 {base := some .rdx, disp := 1}, 4⟩ image live pc (by decide)
       (by decide +kernel) (t := p1) rfl ?_ ?_
     · erw [lea s .r10 .rdx 1 4 live, pc]
@@ -112,6 +120,11 @@ theorem exit_traced : ExitTraceExpected := by
     rfl
   · intro r h0 h1 h2 h3
     cases r <;> first | contradiction | rfl
+
+theorem exit_traced : ExitTraceExpected := by
+  intro base s image live pc canon dest done apart stackApart
+  obtain ⟨t, _, rest⟩ := exit_framed base s image live pc canon dest done apart stackApart
+  exact ⟨t, rest⟩
 
 theorem exit : ExitExpected := by
   intro base s image live pc canon dest done apart stackApart

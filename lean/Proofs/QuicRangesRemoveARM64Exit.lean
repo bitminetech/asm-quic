@@ -27,7 +27,17 @@ private theorem byteStore (base : Word) (s : State)
 
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem exit_traced : ExitTraceExpected := by
+theorem exit_framed :
+  ∀ (base : Word) (s : State),
+    HasImage base s.mem → s.status = .Running → s.pc = base + 28 →
+    (s.readReg64 (.gpr 4)).toNat ≤ (s.readReg64 (.gpr 2) + 1).toNat →
+    s.mem.canWrite (s.readReg64 (.gpr 0)) 1 = true →
+    (∀ j, j < 84 →
+      s.readReg64 (.gpr 0) ≠ base + BitVec.ofNat 64 j) →
+    ∃ t, stableState t = stableState s ∧ Traced base (exitTrace base (s.readReg64 (.gpr 0))) s t ∧ t.readReg64 (.gpr 0) = 0 ∧
+      t.pc = s.readReg64 (.gpr 30) ∧ t.status = .Running ∧ t.sp = s.sp ∧
+      t.mem = s.mem.write8 (s.readReg64 (.gpr 0)) ((s.readReg64 (.gpr 4) - 1).setWidth 8) ∧
+      (∀ reg : BitVec 5, reg ≠ 0 → reg ≠ 4 → reg ≠ 6 → t.regs.read reg = s.regs.read reg) := by
   intro base s image running pc done writable apart
   let next := w s 2 + 1
   let dec := w s 4 - 1
@@ -40,7 +50,7 @@ theorem exit_traced : ExitTraceExpected := by
   let p6 := regAt p5 0 0 (base + 72)
   let t := p6.setPC (w s 30)
   have im : HasImage base m := preserveImage image apart (dec.setWidth 8)
-  refine ⟨t, ?_, ?_, rfl, running, rfl, rfl, ?_⟩
+  refine ⟨t, rfl, ?_, ?_, rfl, running, rfl, rfl, ?_⟩
   · refine nextTraceAt ⟨7, by decide⟩ image running pc (t := p1) rfl ?_ ?_
     · change (program base).evalInst (.addSubImm .W64 .ADD (.gpr 6) (.gpr 2) 1 false) s = _
       rw [increment]
@@ -85,6 +95,11 @@ theorem exit_traced : ExitTraceExpected := by
     change reg ≠ 6#5 at c
     simp [t, p6, p5, p4, p3, p2, p1, regAt, memAt, State.setPC, State.setMem,
       State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, a, b, c]
+
+theorem exit_traced : ExitTraceExpected := by
+  intro base s image live pc done writable apart
+  obtain ⟨t, _, rest⟩ := exit_framed base s image live pc done writable apart
+  exact ⟨t, rest⟩
 
 theorem exit : ExitExpected := by
   intro base s image live pc done writable apart

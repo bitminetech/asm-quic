@@ -127,7 +127,7 @@ private structure LoopHead (base space n : Word) (cap cursor : Nat) (s : State) 
 private theorem copyStep {base space n : Word} {cap cursor : Nat} {s : State}
     (state : LoopHead base space n cap cursor s) (small : n.toNat ≤ 12) (enough : n.toNat ≤ cap)
     (before : cursor + 1 < n.toNat) :
-    ∃ t, Traced base (iterationTrace base (rangeAddr space (cursor+1))) s t ∧ LoopHead base space n cap (cursor+1) t ∧
+    ∃ t, stableState t = stableState s ∧ Traced base (iterationTrace base (rangeAddr space (cursor+1))) s t ∧ LoopHead base space n cap (cursor+1) t ∧
       t.mem = copyRange s.mem space cursor ∧ t.sp = s.sp ∧
       (∀ reg : BitVec 5, 9 ≤ reg.toNat → t.regs.read reg = s.regs.read reg) := by
   have bound : cursor < 12 := by omega
@@ -148,8 +148,8 @@ private theorem copyStep {base space n : Word} {cap cursor : Nat} {s : State}
     simp only [DisjointCode, src, dst, dstHi]
     intro i hi j hj
     exact ⟨by simpa using dstApart i hi j hj, dstHiApart i hi j hj⟩
-  obtain ⟨t, steps, pc, live, mem, stack, incr, reg⟩ :=
-    iteration_traced base s state.image state.running state.pc more canShift apart
+  obtain ⟨t, stable, steps, pc, live, mem, stack, incr, reg⟩ :=
+    iteration_framed base s state.image state.running state.pc more canShift apart
   rw [src] at steps
   have memEq : t.mem = copyRange s.mem space cursor := by
     simp only [mem, shiftedRAM, copyRange, src, dst, dstHi]
@@ -162,7 +162,7 @@ private theorem copyStep {base space n : Word} {cap cursor : Nat} {s : State}
   have same0 : w t 0 = w s 0 := reg 0 (by decide) (by decide) (by decide) (by decide) (by decide)
   have same2 : w t 4 = w s 4 := reg 4 (by decide) (by decide) (by decide) (by decide) (by decide)
   have same3 : w t 5 = w s 5 := reg 5 (by decide) (by decide) (by decide) (by decide) (by decide)
-  refine ⟨t, steps, ⟨image', live, pc, ?_, ?_, ?_, ?_, ?_, ?_⟩, memEq, stack, ?_⟩
+  refine ⟨t, stable, steps, ⟨image', live, pc, ?_, ?_, ?_, ?_, ?_, ?_⟩, memEq, stack, ?_⟩
   · exact same0.trans state.spaceReg
   · change (t.readReg64 (.gpr 2)).toNat = _
     rw [incr]
@@ -178,16 +178,16 @@ private theorem copyStep {base space n : Word} {cap cursor : Nat} {s : State}
 private theorem allCopies {base space n : Word} {cap : Nat} (fuel cursor : Nat) (s : State)
     (state : LoopHead base space n cap cursor s) (small : n.toNat ≤ 12) (enough : n.toNat ≤ cap)
     (last : cursor + fuel < n.toNat) :
-    ∃ t, Traced base (loopTrace base space cursor fuel) s t ∧
+    ∃ t, stableState t = stableState s ∧ Traced base (loopTrace base space cursor fuel) s t ∧
       LoopHead base space n cap (cursor + fuel) t ∧
       t.mem = copyRanges space cursor s.mem fuel ∧ t.sp = s.sp ∧
       (∀ reg : BitVec 5, 9 ≤ reg.toNat → t.regs.read reg = s.regs.read reg) := by
   induction fuel generalizing cursor s with
-  | zero => exact ⟨s, .nil s, state, rfl, rfl, fun _ _ => rfl⟩
+  | zero => exact ⟨s, rfl, .nil s, state, rfl, rfl, fun _ _ => rfl⟩
   | succ fuel ih =>
-    obtain ⟨stepState, one, st, mem, stack, reg⟩ := copyStep state small enough (by omega)
-    obtain ⟨t, steps, st', mem', stack', reg'⟩ := ih (cursor+1) stepState st (by omega)
-    refine ⟨t, appendTrace one steps, ?_, ?_, stack'.trans stack, fun r h => (reg' r h).trans (reg r h)⟩
+    obtain ⟨stepState, stable, one, st, mem, stack, reg⟩ := copyStep state small enough (by omega)
+    obtain ⟨t, preservedState, steps, st', mem', stack', reg'⟩ := ih (cursor+1) stepState st (by omega)
+    refine ⟨t, preservedState.trans stable, appendTrace one steps, ?_, ?_, stack'.trans stack, fun r h => (reg' r h).trans (reg r h)⟩
     · simpa only [show cursor + (fuel+1) = cursor+1+fuel by omega] using st'
     · rw [copyRanges, ← mem]
       exact mem'
@@ -198,10 +198,16 @@ private theorem protected_ne (reg : BitVec 5) (h : 9 ≤ reg.toNat)
   rw [eq] at h
   omega
 
-theorem call_traced : CallTraceExpected := by
+theorem call_framed :
+  ∀ base s, CallEntry base s →
+    ∃ t, stableState t = stableState s ∧ Traced base (callTrace base s) s t ∧
+      t.pc = s.readReg64 (.gpr 30) ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      t.readReg64 (.gpr 0) = (Quic.RangesRemove.status (count s).toNat (index s).toNat (capacity s).toNat).toBitVec ∧
+      t.mem = callMemory s ∧
+      (∀ reg : BitVec 5, 9 ≤ reg.toNat → t.regs.read reg = s.regs.read reg) := by
   intro base s initial
-  obtain ⟨head, entrySteps, entryMem, entrySP, entryRunning, entryRegs, okay, denied⟩ :=
-    entry_traced base s initial.image initial.live initial.pc initial.countReadable initial.indexReadable initial.capacityReadable
+  obtain ⟨head, initStable, entrySteps, entryMem, entrySP, entryRunning, entryRegs, okay, denied⟩ :=
+    entry_framed base s initial.image initial.live initial.pc initial.countReadable initial.indexReadable initial.capacityReadable
   let space := w s 0
   let i := (index s).toNat
   let n := count s
@@ -224,7 +230,7 @@ theorem call_traced : CallTraceExpected := by
     let fuel := n.toNat - 1 - i
     have last : i + fuel < n.toNat := by dsimp [fuel]; omega
     have sourceLast : i + fuel < 12 := by omega
-    obtain ⟨done, loopSteps, loopState', loopMem, loopSP, loopRegs⟩ :=
+    obtain ⟨done, loopStable, loopSteps, loopState', loopMem, loopSP, loopRegs⟩ :=
       allCopies fuel i head loopState small accepted.1 last
     have exitTaken : (w done 4).toNat ≤ (w done 2 + 1).toNat := by
       rw [loopState'.countReg, cursor_inc sourceLast loopState'.indexReg]
@@ -236,14 +242,14 @@ theorem call_traced : CallTraceExpected := by
     have exitApart : ∀ j, j < 84 → w done 0 ≠ base + BitVec.ofNat 64 j := by
       rw [loopState'.spaceReg]
       exact initial.countApart
-    obtain ⟨result, epilogue, status, ret, live, stack, mem, regs⟩ :=
-      exit_traced base done loopState'.image loopState'.running loopState'.pc exitTaken exitPermit exitApart
+    obtain ⟨result, exitStable, epilogue, status, ret, live, stack, mem, regs⟩ :=
+      exit_framed base done loopState'.image loopState'.running loopState'.pc exitTaken exitPermit exitApart
     have full : Traced base (callTrace base s) s result := by
       simp only [callTrace, if_pos (show (count s).toNat ≤ (capacity s).toNat ∧ (index s).toNat < (count s).toNat from accepted), List.append_assoc]
       change Traced base (exitTrace base (w done 0)) done result at epilogue
       rw [loopState'.spaceReg] at epilogue
       exact appendTrace entrySteps (appendTrace loopSteps epilogue)
-    refine ⟨result, full, ?_, stack.trans (loopSP.trans entrySP), live, ?_, ?_, ?_⟩
+    refine ⟨result, exitStable.trans (loopStable.trans initStable), full, ?_, stack.trans (loopSP.trans entrySP), live, ?_, ?_, ?_⟩
     · have returnReg := (loopRegs 30 (by decide)).trans (ambient 30 (by decide))
       exact ret.trans returnReg
     · rw [status]
@@ -260,11 +266,16 @@ theorem call_traced : CallTraceExpected := by
     have run : Traced base (callTrace base s) s head := by
       simp only [callTrace, if_neg (show ¬ ((count s).toNat ≤ (capacity s).toNat ∧ (index s).toNat < (count s).toNat) from accepted)]
       exact entrySteps
-    refine ⟨head, run, pc, entrySP, entryRunning, ?_, ?_, ambient⟩
+    refine ⟨head, initStable, run, pc, entrySP, entryRunning, ?_, ?_, ambient⟩
     · rw [err]
       have impossible : ¬ ((count s).toNat ≤ (capacity s).toNat ∧ (index s).toNat < (count s).toNat) := accepted
       simp [Quic.RangesRemove.status, impossible]
     · exact entryMem.trans (if_neg accepted).symm
+
+theorem call_traced : CallTraceExpected := by
+  intro base s initial
+  obtain ⟨t, _, rest⟩ := call_framed base s initial
+  exact ⟨t, rest⟩
 
 private theorem loopTrace_length (base space : Word) (cursor fuel : Nat) :
     (loopTrace base space cursor fuel).length = 8 * fuel := by

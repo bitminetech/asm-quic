@@ -53,7 +53,21 @@ private theorem successAdd (base : Word) (s : State) :
 
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem entry_traced : EntryTraceExpected := by
+theorem entry_framed :
+  ∀ (base : Word) (s : State),
+    HasImage base s.mem → s.status = .Running → s.pc = base →
+    s.mem.canRead (s.readReg64 (.gpr 0)) 1 = true →
+    s.mem.canRead (s.readReg64 (.gpr 1)) 8 = true →
+    s.mem.canRead (s.readReg64 (.gpr 1) + 8) 8 = true →
+    ∃ t, stableState t = stableState s ∧
+      Traced base (entryTrace base s) s t ∧
+      t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
+      (∀ reg : BitVec 5, reg ≠ 0 → reg ≠ 3 → reg ≠ 2 → reg ≠ 4 → reg ≠ 5 →
+        t.regs.read reg = s.regs.read reg) ∧
+      (accepted s → t.pc = base + 28 ∧ t.readReg64 (.gpr 0) = s.readReg64 (.gpr 0) ∧
+        t.readReg64 (.gpr 2) = index s ∧ t.readReg64 (.gpr 4) = count s ∧
+        t.readReg64 (.gpr 5) = s.readReg64 (.gpr 0) + 8) ∧
+      (¬ accepted s → t.pc = s.readReg64 (.gpr 30) ∧ t.readReg64 (.gpr 0) = 2) := by
   intro base s image running pc countRead indexRead capRead
   let n := count s
   let i := index s
@@ -117,7 +131,7 @@ theorem entry_traced : EntryTraceExpected := by
       change (program base).evalInst (.bCond .HI 64) p3 = _
       rw [countBranch base p3 n cap rfl, if_pos badCount]
       simp [q, p3, State.setPC, BitVec.add_assoc]
-    refine ⟨t, ?_, rfl, rfl, running, ?_, ?_, ?_⟩
+    refine ⟨t, rfl, ?_, rfl, rfl, running, ?_, ?_, ?_⟩
     · unfold entryTrace
       rw [if_pos badCount]
       exact preload run
@@ -141,7 +155,7 @@ theorem entry_traced : EntryTraceExpected := by
         change (program base).evalInst (.bCond .CS 56) p5 = _
         rw [indexBranch base p5 i n rfl, if_pos badIndex]
         simp [q, p5, State.setPC, BitVec.add_assoc]
-      refine ⟨t, ?_, rfl, rfl, running, ?_, ?_, ?_⟩
+      refine ⟨t, rfl, ?_, rfl, rfl, running, ?_, ?_, ?_⟩
       · unfold entryTrace
         rw [if_neg badCount, if_pos badIndex]
         exact preload (safe badCount run)
@@ -167,7 +181,7 @@ theorem entry_traced : EntryTraceExpected := by
         rw [successAdd]
         simp [good, p6, p5, p4, p3, p2, p1, w, regAt, State.advancePC, State.setPC,
           State.setPState, State.readReg64, State.writeReg64, RegFile.read, RegFile.write, BitVec.add_assoc]
-      refine ⟨good, ?_, rfl, rfl, running, ?_, ?_, ?_⟩
+      refine ⟨good, rfl, ?_, rfl, rfl, running, ?_, ?_, ?_⟩
       · unfold entryTrace
         rw [if_neg badCount, if_neg badIndex]
         exact preload (safe badCount run)
@@ -184,6 +198,11 @@ theorem entry_traced : EntryTraceExpected := by
             State.readReg64, State.writeReg64, RegFile.read, RegFile.write, i, n]
       · intro denied
         exact False.elim (denied ⟨Nat.le_of_not_gt badCount, Nat.lt_of_not_ge badIndex⟩)
+
+theorem entry_traced : EntryTraceExpected := by
+  intro base s image live pc countRead indexRead capRead
+  obtain ⟨t, _, rest⟩ := entry_framed base s image live pc countRead indexRead capRead
+  exact ⟨t, rest⟩
 
 theorem entry : EntryExpected := by
   intro base s image live pc countRead indexRead capRead

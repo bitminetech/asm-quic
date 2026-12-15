@@ -138,9 +138,19 @@ private theorem aluShl (s : Cpu) (live : s.ms = none) :
     Cpu.readOperand, Cpu.writeOperand, Cpu.setReg, Cpu.getReg, Cpu.setFlags, Cpu.setRip,
     Value.writeView, Regs.get, Regs.set, Value.trunc, Size.mask, allOnes, Flags.shiftCount]
 
+def stableState (s : Cpu) := (s.flags.df, s.fsBase, s.gsBase, s.xmm, s.mxcsr, s.mmx)
+
 set_option maxHeartbeats 5000000 in
 set_option linter.unusedSimpArgs false in
-theorem iteration_traced : IterationTraceExpected := by
+theorem iteration_framed :
+  ∀ (base : Val) (s : Cpu),
+    HasImage base s.mem → s.ms = none → s.rip = addr base 21 →
+    canonical (addr base 21) = true →
+    (s.regs.rdx + 1).toNat < s.regs.rcx.toNat →
+    Apart base (rangeSource s - 16) → Apart base (rangeSource s - 8) →
+    ∃ t, stableState t = stableState s ∧ Traced base (iterationTrace base (rangeSource s)) s t ∧ t.rip = addr base 21 ∧ t.ms = none ∧
+      t.mem = shiftRAM s ∧ t.regs.rdx = s.regs.rdx + 1 ∧
+      (∀ r : GPR, r ≠ .rax → r ≠ .r10 → r ≠ .r11 → r ≠ .rdx → t.regs.get r = s.regs.get r) := by
   intro base s image live pc canon more apartLo apartHi
   let i := s.regs.rdx + 1
   let a := rangeSource s
@@ -165,7 +175,7 @@ theorem iteration_traced : IterationTraceExpected := by
   have p5live : p5.ms = none := by
     simpa [p5, p4, shifted, Cpu.undefBit, move, flagsAt, p3, p2, p1] using live
   have p5pc : p5.rip = addr base 37 := addr_add base 33 4
-  refine ⟨t, ?_, rfl, p5live, rfl, rfl, ?_⟩
+  refine ⟨t, rfl, ?_, rfl, p5live, rfl, rfl, ?_⟩
   · refine nextTraceAt 21 ⟨.lea .q .r10 {base := some .rdx, disp := 1}, 4⟩ image live pc (by decide)
       (by decide +kernel) (t := p1) rfl ?_ ?_
     · erw [lea s .r10 .rdx 1 4 live, pc]
@@ -228,6 +238,11 @@ theorem iteration_traced : IterationTraceExpected := by
     simp [step, Cpu.stopped, show p11.ms = none from p5live, Op.lockIllegal, Cpu.setRipChecked, target, t, canon]
   · intro r h0 h1 h2 h3
     cases r <;> first | contradiction | rfl
+
+theorem iteration_traced : IterationTraceExpected := by
+  intro base s image live pc canon more apartLo apartHi
+  obtain ⟨t, _, rest⟩ := iteration_framed base s image live pc canon more apartLo apartHi
+  exact ⟨t, rest⟩
 
 theorem iteration : IterationExpected := by
   intro base s image live pc canon more apartLo apartHi

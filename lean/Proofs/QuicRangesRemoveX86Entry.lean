@@ -77,7 +77,16 @@ private theorem jumpSkipped (s : Cpu) (live : s.ms = none) (c : Cc) (disp : Val)
 
 set_option maxHeartbeats 1800000 in
 set_option linter.unusedSimpArgs false in
-theorem entry_traced : EntryTraceExpected := by
+theorem entry_framed :
+  ∀ base s, HasImage base s.mem → s.ms = none → s.rip = base →
+    canonical (addr base 67) = true → canonical (returnAddress s) = true →
+    ∃ t, stableState t = stableState s ∧
+      Traced base (entryTrace base s) s t ∧
+      t.mem = s.mem ∧ t.ms = none ∧
+      (∀ r : GPR, r ≠ .rax → r ≠ .rsp → r ≠ .r9 → r ≠ .rcx → r ≠ .rdx → t.regs.get r = s.regs.get r) ∧
+      (accepted s → t.rip = addr base 21 ∧ t.regs.rdi = s.regs.rdi ∧ t.regs.rsp = s.regs.rsp ∧
+        t.regs.rdx = index s ∧ t.regs.rcx = count s ∧ t.regs.r9 = s.regs.rdi + 8) ∧
+      (¬ accepted s → t.rip = returnAddress s ∧ t.regs.rsp = s.regs.rsp+8 ∧ t.regs.rax = 2) := by
   intro base s loaded live pc canon dest
   let n := count s
   let i := index s
@@ -142,7 +151,7 @@ theorem entry_traced : EntryTraceExpected := by
         bv_omega
       exact jumpTaken p3 live .a 55 (addr base 67) c target canon
       exact reject (q := q) loaded live rfl dest
-    refine ⟨t, ?_, rfl, live, ?_, ?_, fun _ => ⟨rfl, rfl, rfl⟩⟩
+    refine ⟨t, rfl, ?_, rfl, live, ?_, ?_, fun _ => ⟨rfl, rfl, rfl⟩⟩
     · unfold entryTrace
       rw [if_pos high]
       exact preload run
@@ -168,7 +177,7 @@ theorem entry_traced : EntryTraceExpected := by
           bv_omega
         exact jumpTaken p5 live .ae 50 (addr base 67) (by change Bool.not p5.flags.cf = true; simp [cf]) target canon
         exact reject (q := q) loaded live rfl dest
-      refine ⟨t, ?_, rfl, live, ?_, ?_, fun _ => ⟨rfl, rfl, rfl⟩⟩
+      refine ⟨t, rfl, ?_, rfl, live, ?_, ?_, fun _ => ⟨rfl, rfl, rfl⟩⟩
       · unfold entryTrace
         rw [if_neg high, if_pos past]
         exact preload (safe high run)
@@ -190,7 +199,7 @@ theorem entry_traced : EntryTraceExpected := by
           (by decide +kernel) (t := good) rfl ?_ (.nil _)
         erw [lea p6 .r9 .rdi 8 4 live]
         exact congrArg (move p6 .r9 (s.regs.rdi+8)) (addr_add base 17 4)
-      refine ⟨good, ?_, rfl, live, ?_, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
+      refine ⟨good, rfl, ?_, rfl, live, ?_, fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ?_⟩
       · unfold entryTrace
         rw [if_neg high, if_neg past]
         exact preload (safe high run)
@@ -199,6 +208,11 @@ theorem entry_traced : EntryTraceExpected := by
         simp only [Regs.get_set_ne _ _ _ _ (Ne.symm h2), Regs.get_set_ne _ _ _ _ (Ne.symm h3), Regs.get_set_ne _ _ _ _ (Ne.symm h4)]
       · intro impossible
         exact False.elim (impossible ⟨Nat.le_of_not_gt high, Nat.lt_of_not_ge past⟩)
+
+theorem entry_traced : EntryTraceExpected := by
+  intro base s image live pc canon dest
+  obtain ⟨t, _, rest⟩ := entry_framed base s image live pc canon dest
+  exact ⟨t, rest⟩
 
 theorem entry : EntryExpected := by
   intro base s image live pc canon dest
