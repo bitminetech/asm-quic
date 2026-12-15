@@ -495,8 +495,9 @@ quic_history_reserve(state, request) -> status
   keeps the entry count, byte multiplication and allocator header addition in u64.
 - The pressure path scans at most the live ring extent and the occupied history,
   copies at most the retained history, and needs at most one new heap allocation.
-  Its own stack is 96 bytes on x86-64 (including the return address), 96 bytes on
-  ARM64, and 112 bytes on RISC-V. It takes no scratch argument.
+  The ARM64 frame uses 128 bytes and the RISC-V frame uses 144 bytes. On x86-64
+  the caller uses 128 bytes including the incoming return address. A nested call
+  adds another 8 bytes for a peak of 136 bytes. No scratch argument is required.
 - Role: L0. Argument order is `state`, `request`. Allowed calls are
   `quic_heap_alloc` and `quic_heap_free`, which use the supplied state as their heap
   base.
@@ -511,7 +512,7 @@ qualifying RTT timestamp and every acknowledged entry strictly inside a
 possible persistent congestion interval.
 
 The [linked images](../../lean/Models/QuicHistoryReserveImages.lean) pin
-assembly commit `1bf96bd4fcd83636d284ad519db25e6c1527e99a` across ARM64 and
+assembly commit `ba439b5b0792a190abaaf87244f2754e0076a667` across ARM64 and
 x86-64 on Linux, Windows and macOS and RV64GC on Linux. The linked audit
 identified the incoming call from `quic_datagram` and the two outgoing
 calls to `quic_heap_alloc` and `quic_heap_free`.
@@ -522,19 +523,23 @@ calls to `quic_heap_alloc` and `quic_heap_free`.
 | x86-64 | Fetched inclusive cutoff, copy count guard and one entry transfer with executable image preservation. [Scan](../../lean/Proofs/QuicHistoryReserveX86Scan.lean), [copy](../../lean/Proofs/QuicHistoryReserveX86Copy.lean). |
 | RV64GC | Fetched inclusive cutoff retirement and allocator call fetch, decode and destinations in the pinned Sail ordinary-RAM model. [Fetch](../../lean/Proofs/QuicHistoryReserveRISCV64Fetch.lean). |
 
-Lean 4.29.1 checked these scopes with the pinned ISA libraries. The
-scoped axiom audit reports only `propext`, `Classical.choice` and
-`Quot.sound`. Its SHA-256 is
-`b26dbbf2ce4cf62329df1fab63885252b71dfc8e6cb706102752cc32822ce9ee`.
+The [link checks](../../lean/Proofs/QuicHistoryReserveEdges.lean) decode the
+incoming call and both outgoing branches on all seven targets, check the setup
+sequence for contiguity, and match each outgoing call and continuation against
+the callee's registration. The [reservation proofs](../../lean/Proofs/QuicHistoryReserveOutcome.lean)
+establish the decoded descriptor and entries, byte rollback on failure, and the
+set of allocated payloads after replacement. The [copy proof](../../lean/Proofs/QuicHistoryReserveProgress.lean)
+shows why reading three words before advancing the destination preserves
+unread bytes, including when compaction overlaps its source.
+
 The [focused vectors](../../tests/verification/quic_history_reserve_vectors.c)
 exercise unset and later first RTT timestamps, equal send times in different
-spaces, stable in-place compaction, replacement, and byte-for-byte failure
-rollback. They passed on macOS ARM64 with the exact core text.
+spaces, stable in-place compaction, replacement and byte-for-byte failure
+rollback. They passed on the Linux core images for all three ISAs.
 
-The seven-profile Section 8 `equal` proof remains open. It still needs
-whole-entry execution, admitted memory and ownership obligations,
-callee proofs for the exact linked heap routines, and integrated
-termination, confidentiality and caller commit propagation.
+The seven-profile Section 8 `equal` proof remains open. The outstanding work
+includes connecting the instruction paths to the reservation proofs, establishing
+both callee entries and proving the complete execution, resource and trace bounds.
 
 ## Function `quic_record_sent`
 

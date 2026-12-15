@@ -14,13 +14,13 @@ private def pairs : List (Reg × Reg × W) :=
 
 private def loadPair (r : Reg × Reg × W) : Instr := .ldp .W64 false r.1 r.2.1 (.Offset .sp r.2.2)
 
-private def lastPair : Instr := .ldp .W64 false (.gpr 29) .lr (.PostIndex .sp 96)
+private def lastPair : Instr := .ldp .W64 false (.gpr 29) .lr (.PostIndex .sp 128)
 
 def failureInstructions : List Instr :=
   [.moveWide .W64 .MOVZ (.gpr 0) 1 0] ++ pairs.map loadPair ++ [lastPair, .ret .lr]
 
 theorem failure_decodes :
-    (words.drop 87).map decode = failureInstructions.map some := by
+    (words.drop 95).map decode = failureInstructions.map some := by
   decide +kernel
 
 private theorem offsetLoad (base : W) (s : State) (a b : Reg) (off : W)
@@ -39,7 +39,7 @@ private theorem lastLoad (base : W) (s : State)
     (aligned : s.spAligned = true) (first : s.mem.canRead s.sp 8 = true)
     (second : s.mem.canRead (s.sp + 8) 8 = true) :
     (program base).evalInst lastPair s =
-      (((s.writeReg64 .sp (s.sp + 96)).writeReg64 (.gpr 29) (s.mem.read64 s.sp)).writeReg64 .lr
+      (((s.writeReg64 .sp (s.sp + 128)).writeReg64 (.gpr 29) (s.mem.read64 s.sp)).writeReg64 .lr
         (s.mem.read64 (s.sp + 8))).advancePC := by
   change (if !s.spAligned then _ else _) = _
   rw [aligned]
@@ -49,18 +49,18 @@ private theorem lastLoad (base : W) (s : State)
 
 theorem alloc_failure_gate (base : W) (s : State)
     (image : HasImage base s.mem) (running : s.status = .Running)
-    (pc : s.pc = base + 228) (failed : s.readReg64 (.gpr 0) = 0) :
-    Step (program base) s (s.setPC (base + 348)) := by
-  let gate := Instr.cbz .W64 false (.gpr 0) 120
-  have exactWord : decode words[57]! = some gate := by decide +kernel
-  have exec : (program base).evalInst gate s = s.setPC (base + 348) := by
-    change (if s.readReg64 (.gpr 0) == 0 then s.setPC (s.pc + 120) else s.advancePC) = _
+    (pc : s.pc = base + 248) (failed : s.readReg64 (.gpr 0) = 0) :
+    Step (program base) s (s.setPC (base + 380)) := by
+  let gate := Instr.cbz .W64 false (.gpr 0) 132
+  have exactWord : decode words[62]! = some gate := by decide +kernel
+  have exec : (program base).evalInst gate s = s.setPC (base + 380) := by
+    change (if s.readReg64 (.gpr 0) == 0 then s.setPC (s.pc + 132) else s.advancePC) = _
     simp only [failed, beq_self_eq_true, if_true, pc, BitVec.add_assoc]
     rfl
   rw [← exec]
   apply Step.exec running
   rw [pc]
-  let i : Fin words.length := ⟨57, by decide +kernel⟩
+  let i : Fin words.length := ⟨62, by decide +kernel⟩
   change (program base).fetchMem s.mem (base + BitVec.ofNat 64 (4 * i.val)) = some gate
   rw [fetch_instruction image i]
   exact exactWord
@@ -68,13 +68,13 @@ theorem alloc_failure_gate (base : W) (s : State)
 /-- The common fetched epilogue reloads the frame and returns to its saved
 continuation, preserving memory and the preselected result code. -/
 theorem fetched_return (base : W) (s : State)
-    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 352)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 384)
     (aligned : s.spAligned = true)
     (readFrame : ∀ i : Nat, i < 12 →
       s.mem.canRead (s.sp + BitVec.ofNat 64 (8 * i)) 8 = true) :
     ∃ after, ScanSteps (program base) s after ∧ after.mem = s.mem ∧
       after.readReg64 (.gpr 0) = s.readReg64 (.gpr 0) ∧
-      after.pc = s.mem.read64 (s.sp + 8) ∧ after.sp = s.sp + 96 ∧
+      after.pc = s.mem.read64 (s.sp + 8) ∧ after.sp = s.sp + 128 ∧
       after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
   let p0 := s
   let p1 := ((p0.writeReg64 (.gpr 27) (s.mem.read64 (s.sp + 80#64))).writeReg64
@@ -87,7 +87,7 @@ theorem fetched_return (base : W) (s : State)
     (.gpr 22) (s.mem.read64 (s.sp + 40#64))).advancePC
   let p5 := ((p4.writeReg64 (.gpr 19) (s.mem.read64 (s.sp + 16#64))).writeReg64
     (.gpr 20) (s.mem.read64 (s.sp + 24#64))).advancePC
-  let p6 := (((p5.writeReg64 .sp (s.sp + 96)).writeReg64 (.gpr 29) (s.mem.read64 s.sp)).writeReg64
+  let p6 := (((p5.writeReg64 .sp (s.sp + 128)).writeReg64 (.gpr 29) (s.mem.read64 s.sp)).writeReg64
     .lr (s.mem.read64 (s.sp + 8))).advancePC
   have effect1 : (program base).evalInst (loadPair (.gpr 27, .gpr 28, 80)) p0 = p1 := by
     have word0 : p0.mem.canRead (p0.sp + 80) 8 = true := readFrame 10 (by decide)
@@ -166,42 +166,42 @@ theorem fetched_return (base : W) (s : State)
       Step (program base) state ((program base).evalInst inst state) := by
     apply Step.exec run
     rw [atPC, memory, fetch_instruction image i, decoded]
-  have q1 : p1.pc = base + 356 := by
+  have q1 : p1.pc = base + 388 := by
     change s.pc + 4 = _
     rw [pc, BitVec.add_assoc]
     rfl
-  have q2 : p2.pc = base + 360 := by
+  have q2 : p2.pc = base + 392 := by
     change p1.pc + 4 = _
     rw [q1, BitVec.add_assoc]
     rfl
-  have q3 : p3.pc = base + 364 := by
+  have q3 : p3.pc = base + 396 := by
     change p2.pc + 4 = _
     rw [q2, BitVec.add_assoc]
     rfl
-  have q4 : p4.pc = base + 368 := by
+  have q4 : p4.pc = base + 400 := by
     change p3.pc + 4 = _
     rw [q3, BitVec.add_assoc]
     rfl
-  have q5 : p5.pc = base + 372 := by
+  have q5 : p5.pc = base + 404 := by
     change p4.pc + 4 = _
     rw [q4, BitVec.add_assoc]
     rfl
-  have q6 : p6.pc = base + 376 := by
+  have q6 : p6.pc = base + 408 := by
     change p5.pc + 4 = _
     rw [q5, BitVec.add_assoc]
     rfl
-  have a := fetched s ⟨88, by decide +kernel⟩ rfl running pc _ (by decide +kernel :
-    decode words[88]! = some (loadPair (.gpr 27, .gpr 28, 80)))
-  have b := fetched p1 ⟨89, by decide +kernel⟩ rfl running q1 _ (by decide +kernel :
-    decode words[89]! = some (loadPair (.gpr 25, .gpr 26, 64)))
-  have c := fetched p2 ⟨90, by decide +kernel⟩ rfl running q2 _ (by decide +kernel :
-    decode words[90]! = some (loadPair (.gpr 23, .gpr 24, 48)))
-  have d := fetched p3 ⟨91, by decide +kernel⟩ rfl running q3 _ (by decide +kernel :
-    decode words[91]! = some (loadPair (.gpr 21, .gpr 22, 32)))
-  have e := fetched p4 ⟨92, by decide +kernel⟩ rfl running q4 _ (by decide +kernel :
-    decode words[92]! = some (loadPair (.gpr 19, .gpr 20, 16)))
-  have f := fetched p5 ⟨93, by decide +kernel⟩ rfl running q5 lastPair (by decide +kernel)
-  have g := fetched p6 ⟨94, by decide +kernel⟩ rfl running q6 (.ret .lr) (by decide +kernel)
+  have a := fetched s ⟨96, by decide +kernel⟩ rfl running pc _ (by decide +kernel :
+    decode words[96]! = some (loadPair (.gpr 27, .gpr 28, 80)))
+  have b := fetched p1 ⟨97, by decide +kernel⟩ rfl running q1 _ (by decide +kernel :
+    decode words[97]! = some (loadPair (.gpr 25, .gpr 26, 64)))
+  have c := fetched p2 ⟨98, by decide +kernel⟩ rfl running q2 _ (by decide +kernel :
+    decode words[98]! = some (loadPair (.gpr 23, .gpr 24, 48)))
+  have d := fetched p3 ⟨99, by decide +kernel⟩ rfl running q3 _ (by decide +kernel :
+    decode words[99]! = some (loadPair (.gpr 21, .gpr 22, 32)))
+  have e := fetched p4 ⟨100, by decide +kernel⟩ rfl running q4 _ (by decide +kernel :
+    decode words[100]! = some (loadPair (.gpr 19, .gpr 20, 16)))
+  have f := fetched p5 ⟨101, by decide +kernel⟩ rfl running q5 lastPair (by decide +kernel)
+  have g := fetched p6 ⟨102, by decide +kernel⟩ rfl running q6 (.ret .lr) (by decide +kernel)
   rw [effect1] at a
   rw [effect2] at b
   rw [effect3] at c
@@ -216,24 +216,24 @@ theorem fetched_return (base : W) (s : State)
 /-- From the linked failure label, setting the result and reloading the
 stack are both fetched from the exact image. -/
 theorem failure_return (base : W) (s : State)
-    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 348)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 380)
     (aligned : s.spAligned = true)
     (readFrame : ∀ i : Nat, i < 12 →
       s.mem.canRead (s.sp + BitVec.ofNat 64 (8 * i)) 8 = true) :
     ∃ after, ScanSteps (program base) s after ∧ after.mem = s.mem ∧
       after.readReg64 (.gpr 0) = 1 ∧ after.pc = s.mem.read64 (s.sp + 8) ∧
-      after.sp = s.sp + 96 ∧ after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
+      after.sp = s.sp + 128 ∧ after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
   let setStatus : Instr := .moveWide .W64 .MOVZ (.gpr 0) 1 0
   let mid := (s.writeReg64 (.gpr 0) 1).advancePC
   have edge : Step (program base) s mid := by
     change Step (program base) s ((program base).evalInst setStatus s)
     apply Step.exec running
     rw [pc]
-    let i : Fin words.length := ⟨87, by decide +kernel⟩
+    let i : Fin words.length := ⟨95, by decide +kernel⟩
     change (program base).fetchMem s.mem (base + BitVec.ofNat 64 (4 * i.val)) = some setStatus
     rw [fetch_instruction image i]
     decide +kernel
-  have nextPC : mid.pc = base + 352 := by
+  have nextPC : mid.pc = base + 384 := by
     change s.pc + 4 = _
     rw [pc, BitVec.add_assoc]
     rfl
@@ -244,25 +244,25 @@ theorem failure_return (base : W) (s : State)
 /-- The linked success label selects zero and branches to the common
 epilogue. The branch bypasses the failure result instruction. -/
 theorem success_return (base : W) (s : State)
-    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 340)
+    (image : HasImage base s.mem) (running : s.status = .Running) (pc : s.pc = base + 372)
     (aligned : s.spAligned = true)
     (readFrame : ∀ i : Nat, i < 12 →
       s.mem.canRead (s.sp + BitVec.ofNat 64 (8 * i)) 8 = true) :
     ∃ after, ScanSteps (program base) s after ∧ after.mem = s.mem ∧
       after.readReg64 (.gpr 0) = 0 ∧ after.pc = s.mem.read64 (s.sp + 8) ∧
-      after.sp = s.sp + 96 ∧ after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
+      after.sp = s.sp + 128 ∧ after.readReg64 (.gpr 27) = s.mem.read64 (s.sp + 80) := by
   let setStatus : Instr := .moveWide .W64 .MOVZ (.gpr 0) 0 0
   let wrote := (s.writeReg64 (.gpr 0) 0).advancePC
-  let mid := wrote.setPC (base + 352)
+  let mid := wrote.setPC (base + 384)
   have edge : Step (program base) s wrote := by
     change Step (program base) s ((program base).evalInst setStatus s)
     apply Step.exec running
     rw [pc]
-    let i : Fin words.length := ⟨85, by decide +kernel⟩
+    let i : Fin words.length := ⟨93, by decide +kernel⟩
     change (program base).fetchMem s.mem (base + BitVec.ofNat 64 (4 * i.val)) = some setStatus
     rw [fetch_instruction image i]
     decide +kernel
-  have nextPC : wrote.pc = base + 344 := by
+  have nextPC : wrote.pc = base + 376 := by
     change s.pc + 4 = _
     rw [pc, BitVec.add_assoc]
     rfl
@@ -270,7 +270,7 @@ theorem success_return (base : W) (s : State)
     have run : wrote.status = .Running := running
     apply Step.exec run
     rw [nextPC]
-    let i : Fin words.length := ⟨86, by decide +kernel⟩
+    let i : Fin words.length := ⟨94, by decide +kernel⟩
     change (program base).fetchMem s.mem (base + BitVec.ofNat 64 (4 * i.val)) = some (.b 8)
     rw [fetch_instruction image i]
     decide +kernel

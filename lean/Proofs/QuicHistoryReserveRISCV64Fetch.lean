@@ -25,8 +25,8 @@ def word (site : Site) : BitVec 32 :=
   halfword ((call site).offset + 2) ++ halfword (call site).offset
 
 def immediate : Site → BitVec 21
-  | .alloc => -59094
-  | .free => -58980
+  | .alloc => -64206
+  | .free => -64068
 
 def sitePC (site : Site) : Address :=
   Linked.entry .linuxRV + BitVec.ofNat 64 (call site).offset
@@ -47,9 +47,9 @@ theorem linked_decode (site : Site) (s : RAMMachine)
     (noLanding : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
     (encdec_backwards (word site)).run s =
       .ok (.JAL (immediate site, .Regidx 1)) s := by
-  have allocWord : word .alloc = 0x92bf10ef#32 := by
+  have allocWord : word .alloc = 0xd32f00ef#32 := by
     decide +kernel
-  have freeWord : word .free = 0x99df10ef#32 := by
+  have freeWord : word .free = 0xdbcf00ef#32 := by
     decide +kernel
   cases site
   · rw [allocWord]
@@ -84,7 +84,10 @@ private def executeCutoff : instruction → SailM ExecutionResult
   | .BTYPE (imm, rhs, lhs, .BGEU) => execute_BTYPE imm rhs lhs .BGEU
   | _ => pure (.Illegal_Instruction ())
 
-theorem cutoff_dispatch_agrees : executeCutoff cutoffBranch = execute cutoffBranch := rfl
+/-- The branch uses the pinned ordinary-RAM handler, whose generated body is
+checked against the Sail source in Models.RISCV64Platform. -/
+theorem cutoff_dispatch_agrees :
+    executeCutoff cutoffBranch = Quic.RVPlatform.execute_BTYPE 10 (.Regidx 30) (.Regidx 5) .BGEU := rfl
 
 private theorem cutoff_decode (s : RAMMachine)
     (noLanding : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
@@ -131,7 +134,7 @@ theorem fetched_cutoff {mapping : LinuxMapping} (s : RAMMachine) (time cutoff : 
   have effect : (executeCutoff cutoffBranch).run staged =
       .ok (.Retire_Success ())
         (if cutoff.toNat ≤ time.toNat then put staged .nextPC keepPC else staged) := by
-    change (execute_BTYPE 10 (.Regidx 30) (.Regidx 5) .BGEU).run staged = _
+    rw [cutoff_dispatch_agrees]
     simp only [execute_BTYPE, run_bind, readTime, readCutoff, run_pure]
     by_cases h : cutoff.toNat ≤ time.toNat <;>
       simp [zopz0zKzJ_u, Sail.BitVec.toNatInt, h,
