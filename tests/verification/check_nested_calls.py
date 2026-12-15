@@ -13,6 +13,7 @@ CALLEES = {
     "quic_stream": (("quic_slot", 1),),
     "quic_conn_deadline": (("quic_wake_at", 8),),
     "quic_on_close": (("quic_conn", 1), ("quic_conn_close", 1)),
+    "quic_on_stream_reset": (("quic_stream", 1), ("quic_stream_reset_local", 1)),
     "quic_on_stream_close": (("quic_stream", 1),),
     "quic_stream_lost": (("quic_ranges_add", 1),),
     "quic_history_reserve": (("quic_heap_alloc", 1), ("quic_heap_free", 1)),
@@ -125,6 +126,7 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "StreamDrop": ("quic_stream_drop", 2),
             "CheckEvent": ("quic_check_event", 1),
             "OnClose": ("quic_on_close", 1),
+            "OnStreamReset": ("quic_on_stream_reset", 1),
             "OnStreamClose": ("quic_on_stream_close", 1),
             "StreamLost": ("quic_stream_lost", 2),
             "HistoryReserve": ("quic_history_reserve", 1)}
@@ -265,7 +267,7 @@ def deadline_edges(isa, registration):
 
 def close_registration(name, prefix, isa, profile):
     ns = prefix.rsplit(".", 1)[1]
-    handler = "OnClose" if name == "OnClose" else "StreamClose"
+    handler = "StreamClose" if name == "OnStreamClose" else name
     root = f"Quic.{handler}." + ("RVBody" if isa == "riscv64" else ns)
     if isa == "arm64":
         image = f"({root}.words.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
@@ -275,6 +277,20 @@ def close_registration(name, prefix, isa, profile):
     else:
         image, sites = f"{root}.body", f"{root}.offsets"
     link = f"Quic.{handler}.Linked"
+    if name == "OnStreamReset":
+        reset = "Quic.StreamResetLocal.Registered"
+        return image, sites, (
+            f"let p := Quic.Put24.Contract.Profile.{profile}; let e := {link}.source p; "
+            f"let entry := ({link}.entry p).toNat; "
+            f"(entry, ({link}.image p).map UInt8.toNat, ([] : List Nat), "
+            f"(e.pc, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+            f"e.op.map UInt8.toNat, e.next.map UInt8.toNat), "
+            f"[{link}.branch p, {link}.cleanup p].map (fun b => "
+            f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat)), "
+            f"(Quic.Lookup.Linked.entry p .stream).toNat, "
+            f"(Quic.Lookup.Linked.image p .stream).map UInt8.toNat, "
+            f"(Quic.Lookup.Linked.tail p .stream).map UInt8.toNat, "
+            f"({reset}.linkMap p).entry.toNat, ({reset}.image p).map UInt8.toNat)")
     if name == "OnClose":
         close = f"Quic.ConnClose.{ns}." + ("bytes" if isa == "riscv64" else "image")
         return image, sites, (
@@ -322,14 +338,14 @@ def stream_loss_registration(prefix, isa, target, profile):
         f"(Quic.RangesAdd.{ns}.registered{os}).image.map UInt8.toNat)")
 
 
-def on_close_edges(isa, registration):
+def event_handler_edges(parent, isa, registration):
     sites, entry, body, tail, window, edges, lookup, first, suffix, close, second = registration
-    require(tail == [] and suffix == ([0x13, 0] if isa == "riscv64" else []),
-            "unexpected close or lookup fetch padding")
-    require([edge[1] for edge in edges] == [lookup, close], "incorrect close handler targets")
+    require(tail == [] and suffix == ([0x13, 0] if parent == "OnClose" and isa == "riscv64" else []),
+            "unexpected handler or lookup fetch padding")
+    require([edge[1] for edge in edges] == [lookup, close], "incorrect event handler targets")
     pc, setup, raw, ret = window
     require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
-            zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous close handler setup")
+            zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous event handler setup")
     calls = [(pc, [b for _, data in setup for b in data], raw, ret)]
     return sites, entry, calls, edges, [(lookup, first, suffix), (close, second, [])], body, bytes(tail)
 
@@ -433,8 +449,8 @@ def multiple_placement(args, target, path, model, registration, parent):
         sites, entry, calls, inner, leaves, body, tail = stream_cleanup_edges(parent, registration)
     elif parent == "CheckEvent":
         sites, entry, calls, inner, leaves, body, tail = event_edges(registration)
-    elif parent == "OnClose":
-        sites, entry, calls, inner, leaves, body, tail = on_close_edges(args.isa, registration)
+    elif parent in ("OnClose", "OnStreamReset"):
+        sites, entry, calls, inner, leaves, body, tail = event_handler_edges(parent, args.isa, registration)
     elif parent == "ConnDeadline":
         sites, entry, calls, inner, leaves, body, tail = deadline_edges(args.isa, registration)
     elif parent == "HistoryReserve":
@@ -460,7 +476,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
                                                               "ConnDeadline", "CheckEvent", "StreamDrop",
-                                                              "StreamResetLocal")])
+                                                              "StreamResetLocal", "OnStreamReset")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -523,7 +539,7 @@ def registration(name, prefix, isa, target, profile):
         return event_registration(prefix, isa, profile)
     if name == "ConnDeadline":
         return deadline_registration(prefix, isa, profile)
-    if name in ("OnClose", "OnStreamClose"):
+    if name in ("OnClose", "OnStreamClose", "OnStreamReset"):
         return close_registration(name, prefix, isa, profile)
     if name == "StreamLost":
         return stream_loss_registration(prefix, isa, target, profile)

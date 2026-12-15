@@ -453,6 +453,14 @@ quic_on_stream_reset(event, state) -> status
 - The symbol `quic_on_stream_reset` is local to its object.
 - Arguments follow signature order and the core ABI of section 6.
 
+### Reference
+
+The [Lean reference](../../lean/Reference/QuicOnStreamReset.lean) combines handle resolution with the local reset transition.
+
+### Proofs
+
+The [`equal` proofs](../formal/quic-on-stream-reset.md) cover stale and live handles, the conditional reset, allocation ownership and the return to the event dispatcher.
+
 ## Function `quic_stream_reset_local`
 
 Records a local stream reset.

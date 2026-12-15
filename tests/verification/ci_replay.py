@@ -134,6 +134,11 @@ IMAGES = {
         "riscv64": "7ac9019d52eb0f41d747f8ae0c2efda09b6cca0b750285fb7d6eb11212f239b1",
         "x86_64": "8d44d035f1c7645b98f458d20023a4d9d43a37fcca350c3d443e9f37a37ead6a"
     },
+    "OnStreamReset": {
+        "arm64": "d4f5bc65786eb5b2222c1f7b00f639c62aad8ca9eced4d0a283de40c60987901",
+        "x86_64": "7e5969b6538a72a70e2e8ab5df50ce1ba79adb9b6a17c1ebab236ca5099a1530",
+        "riscv64": "edb1eb6f115a1e11c29f30bf4740ea716d1066e5b30bfbc0d8a340d261c6531f"
+    },
     "OnStreamClose": {
         "arm64": "f337d93cf207f8f03cfaf1b9f5fe0b54468073efa89f5e505248506937f02820",
         "riscv64": "8215b93fc3654599b3669fead3611ac3ea689293cd18dfecdafd000ef8d6c7d3",
@@ -653,7 +658,7 @@ def image_digest(name, isa, system):
 def module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Equal"
-    if name in ("ConnDeadline", "OnClose", "V3", "CheckEvent"):
+    if name in ("ConnDeadline", "OnClose", "OnStreamReset", "V3", "CheckEvent"):
         return f"Quic{name}{suffix}Equal"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Equal"
@@ -730,7 +735,7 @@ def expected_module_name(name, suffix):
         return module_name(name, suffix) + "Complete"
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Targets"
-    if name in ("ConnDeadline", "OnClose", "V3", "CheckEvent"):
+    if name in ("ConnDeadline", "OnClose", "OnStreamReset", "V3", "CheckEvent"):
         return f"Quic{name}{suffix}Targets"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Targets"
@@ -883,7 +888,7 @@ def validate(job, args, manifest, name):
     if name == "DropSpaceRecords":
         inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
                        "tests/runner/drop_space_records_image_vectors.c"])
-    if name in ("StreamDrop", "StreamResetLocal"):
+    if name in ("StreamDrop", "StreamResetLocal", "OnStreamReset"):
         inputs.extend(["tests/runner/stream_drop.c", "tests/verification/stream_drop_linux.sh"])
     if name == "CheckEvent":
         inputs.extend(["tests/runner/check_event.c", "tests/verification/check_event_linux.sh"])
