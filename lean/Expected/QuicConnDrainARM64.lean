@@ -69,7 +69,7 @@ structure Entry (base : Word) (s : State) : Prop where
 def Saved (s t : State) : Prop :=
   t.sp = s.sp ∧ t.status = .Running ∧
   ptr t 29 = ptr s 29 ∧ ptr t 30 = ptr s 30 ∧
-  (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧
+  (∀ r : BitVec 5, 18 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧
   Quic.PTOPeriodUncapped.ARM64.ambient t = Quic.PTOPeriodUncapped.ARM64.ambient s
 
 def PrefixExpected : Prop :=
