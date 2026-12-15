@@ -38,6 +38,7 @@ structure Returned (c : RunContext) (s : RAMMachine) (target status : Address) :
   code : s.regs.get? .x10 = some status
   live : ProtectedFrame c.footprint c.initial s
   link : s.regs.get? .x1 = some target
+  registers : ∃ q, ScalarRegisters q s
 
 def ExitExpected : Prop :=
   ∀ c p s n, Platform c → LoopHead c p s (n-1) n → 0 < n → n ≤ (capacity c).toNat →

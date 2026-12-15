@@ -77,7 +77,7 @@ private theorem reject (c : RunContext) (plat : Platform c) (s : RAMMachine) (p 
     exact h
   have r2 : retire.run s1 = .ok true t :=
     returnScalar c plat s1 q 66 l1 k1 (read_put _ _ _) (Or.inr rfl) linkAligned
-  refine ⟨t, ?_, ⟨read_put _ _ _, k2.space, pcLive c (stagedLive c (stagedLive c l1 _) _) _, k2.link⟩, rfl⟩
+  refine ⟨t, ?_, ⟨read_put _ _ _, k2.space, pcLive c (stagedLive c (stagedLive c l1 _) _) _, k2.link, ⟨q,k2⟩⟩, rfl⟩
   exact trace_cons 64 _ (by decide) r1 atPC rfl
     (trace_cons 66 _ (by decide) r2 (read_put _ _ _) rfl (Traced.nil _))
 
@@ -155,7 +155,7 @@ theorem exit_traced : ExitTraceExpected := by
     exact h
   have r6 : retire.run s5 = .ok true t :=
     returnScalar c plat s5 p5 62 l5 k5 (read_put _ _ _) (Or.inl rfl) before.linkAligned
-  refine ⟨t, ?_, ⟨read_put _ _ _, kt.space, lt, kt.link⟩, rfl⟩
+  refine ⟨t, ?_, ⟨read_put _ _ _, kt.space, lt, kt.link, ⟨p5,kt⟩⟩, rfl⟩
   have selector : s3.regs.get? .x10 = some c.space := by
     rw [k3.space, show p3.space = p.space from rfl, before.space]
   have writeCount : observe c s3 56 = event c 56 (.some (.write c.space 1)) := by
