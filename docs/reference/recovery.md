@@ -502,44 +502,21 @@ quic_history_reserve(state, request) -> status
   `quic_heap_alloc` and `quic_heap_free`, which use the supplied state as their heap
   base.
 
-### Development verification
+### Reference
 
-The [portable contract](../../lean/Expected/QuicHistoryReserveContract.lean)
-states the capacity, allocator and rollback requirements. The
-[reference proofs](../../lean/Proofs/QuicHistoryReserveReference.lean) show
-that the sorted scan keeps the required stable suffix, including every
-qualifying RTT timestamp and every acknowledged entry strictly inside a
-possible persistent congestion interval.
+The [local Lean reference](../../lean/Reference/QuicHistoryReserve.lean)
+defines the stable history suffix and capacity policy for this ring layout.
+The [reference proofs](../../lean/Proofs/QuicHistoryReserveReference.lean)
+cover RTT timestamps and acknowledgement barriers across packet spaces.
 
-The [linked images](../../lean/Models/QuicHistoryReserveImages.lean) pin
-assembly commit `ba439b5b0792a190abaaf87244f2754e0076a667` across ARM64 and
-x86-64 on Linux, Windows and macOS and RV64GC on Linux. The linked audit
-identified the incoming call from `quic_datagram` and the two outgoing
-calls to `quic_heap_alloc` and `quic_heap_free`.
+### Proofs
 
-| ISA | Checked execution scope |
-|---|---|
-| ARM64 | The linked flag gate, timestamp load, wrapped ring step and inclusive history scan. Compaction, descriptor stores and both return epilogues under their memory and ABI premises. [Scan](../../lean/Proofs/QuicHistoryReserveARM64Scan.lean), [compaction and publication](../../lean/Proofs/QuicHistoryReserveARM64Copy.lean), [returns](../../lean/Proofs/QuicHistoryReserveARM64Failure.lean). |
-| x86-64 | Fetched inclusive cutoff, copy count guard and one entry transfer with executable image preservation. [Scan](../../lean/Proofs/QuicHistoryReserveX86Scan.lean), [copy](../../lean/Proofs/QuicHistoryReserveX86Copy.lean). |
-| RV64GC | Fetched inclusive cutoff retirement and allocator call fetch, decode and destinations in the pinned Sail ordinary-RAM model. [Fetch](../../lean/Proofs/QuicHistoryReserveRISCV64Fetch.lean). |
-
-The [link checks](../../lean/Proofs/QuicHistoryReserveEdges.lean) decode the
-incoming call and both outgoing branches on all seven targets, check the setup
-sequence for contiguity, and match each outgoing call and continuation against
-the callee's registration. The [reservation proofs](../../lean/Proofs/QuicHistoryReserveOutcome.lean)
-establish the decoded descriptor and entries, byte rollback on failure, and the
-set of allocated payloads after replacement. The [copy proof](../../lean/Proofs/QuicHistoryReserveProgress.lean)
-shows why reading three words before advancing the destination preserves
-unread bytes, including when compaction overlaps its source.
-
-The [focused vectors](../../tests/verification/quic_history_reserve_vectors.c)
-exercise unset and later first RTT timestamps, equal send times in different
-spaces, stable in-place compaction, replacement and byte-for-byte failure
-rollback. They passed on the Linux core images for all three ISAs.
-
-The seven-profile Section 8 `equal` proof remains open. The outstanding work
-includes connecting the instruction paths to the reservation proofs, establishing
-both callee entries and proving the complete execution, resource and trace bounds.
+The `equal` proofs cover the first return through both heap calls, stable
+compaction, replacement, ownership and byte rollback. See the
+[proof scope and vectors](../formal/quic-history-reserve.md) and the
+[ARM64](../../lean/Expected/QuicHistoryReserveARM64.lean),
+[x86-64](../../lean/Expected/QuicHistoryReserveX86_64.lean) and
+[RV64GC](../../lean/Expected/QuicHistoryReserveRISCV64.lean) statements.
 
 ## Function `quic_record_sent`
 

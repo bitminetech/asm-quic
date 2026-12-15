@@ -21,6 +21,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "HistoryReserve": ("quic_history_reserve", ["quic_datagram"]),
     "DropSpaceRecords": ("quic_drop_space_records", ["quic_discard_space", "quic_on_retry"]),
     "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_v3", "quic_frame_ack", "quic_frame_new_cid"]),
     "TPInt": ("quic_tp_int", ["quic_tp_write"] * 6),

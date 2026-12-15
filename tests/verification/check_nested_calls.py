@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_history_reserve": (("quic_heap_alloc", 1), ("quic_heap_free", 1)),
     "quic_drop_space_records": (("quic_record_at", 1), ("quic_space", 1), ("quic_ring_tidy", 1)),
     "quic_v2": ("quic_vget", 2),
     "quic_tp_int": (("quic_vlen", 1), ("quic_vput", 3)),
@@ -108,7 +109,44 @@ def tp_registration(prefix, isa, profile):
 
 
 MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8),
-            "DropSpaceRecords": ("quic_drop_space_records", 2)}
+            "DropSpaceRecords": ("quic_drop_space_records", 2),
+            "HistoryReserve": ("quic_history_reserve", 1)}
+
+
+def history_registration(prefix, isa, target, profile):
+    if isa == "arm64":
+        image = f"({prefix}.words.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
+        sites = f"(List.range {prefix}.words.length).map (· * 4)"
+    elif isa == "riscv64":
+        image, sites = "(Quic.HistoryReserve.RVBody.bytes.map UInt8.ofBitVec)", (
+            "Quic.HistoryReserve.RVBody.sites.map Quic.HistoryReserve.RVBody.Site.offset")
+    else:
+        image, sites = f"{prefix}.body", f"{prefix}.offsets"
+    os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    ns = prefix.rsplit(".", 1)[1]
+    link = "Quic.HistoryReserve.Linked"
+    return image, sites, (
+        f"let p := {link}.Profile.{profile}; let e := {link}.incoming p; "
+        f"let entry := ({link}.entry p).toNat; "
+        f"(entry, ({link}.image p).map UInt8.toNat, ({link}.fetchPadding p).map UInt8.toNat, "
+        f"(e.site, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+        f"e.encoding.map UInt8.toNat, e.continuation.map UInt8.toNat), "
+        f"({link}.nested p).map (fun s => (entry + s.offset, s.destination.toNat, "
+        f"s.instruction.map UInt8.toNat, s.continuation.map UInt8.toNat)), "
+        f"(Quic.HeapAlloc.{ns}.registered{os}).image.map UInt8.toNat, "
+        f"(Quic.HeapFree.{ns}.registered{os}).image.map UInt8.toNat)")
+
+
+def history_edges(isa, registration):
+    sites, entry, body, tail, window, inner, alloc, free = registration
+    require(tail == ([0, 0] if isa == "riscv64" else []) and len(inner) == 2,
+            "wrong reservation fetch suffix or nested call count")
+    pc, setup, raw, ret = window
+    require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
+            zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous history setup")
+    calls = [(pc, [b for _, data in setup for b in data], raw, ret)]
+    leaves = [(edge[1], data, []) for edge, data in zip(inner, (alloc, free), strict=True)]
+    return sites, entry, calls, inner, leaves, body, bytes(tail)
 
 
 def retirement_registration(prefix, isa, profile):
@@ -149,7 +187,9 @@ def retirement_edges(isa, registration):
 
 
 def multiple_placement(args, target, path, model, registration, parent):
-    if parent == "DropSpaceRecords":
+    if parent == "HistoryReserve":
+        sites, entry, calls, inner, leaves, body, tail = history_edges(args.isa, registration)
+    elif parent == "DropSpaceRecords":
         sites, entry, calls, inner, leaves, body, tail = retirement_edges(args.isa, registration)
     else:
         sites, entry, calls, inner, left, right, first, second, body = registration
@@ -167,7 +207,7 @@ def multiple_placement(args, target, path, model, registration, parent):
     result = measure(args.objdump, path, target, image, digest(model), parent, sites, incoming,
                      setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing,
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
-                                                if parent == "DropSpaceRecords"])
+                                                if parent in ("DropSpaceRecords", "HistoryReserve")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -217,6 +257,8 @@ def check_multiple_callees(entry, records):
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "HistoryReserve":
+        return history_registration(prefix, isa, target, profile)
     if name == "DropSpaceRecords":
         return retirement_registration(prefix, isa, profile)
     if name == "V2":

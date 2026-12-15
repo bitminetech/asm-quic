@@ -114,6 +114,11 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "HistoryReserve": {
+        "arm64": "d228686110b6d3b93d7f90a67a149613eeda1399901783ebb3dee4f7d5cb7167",
+        "riscv64": "17e0313ec5f70706c937f2a0eff6ea4b355209b11dcfe1aa9f250e17cdc95ae3",
+        "x86_64": "ef609b29f27808b3673efc66e14dab4cf1191b4cfdd2d61ea08fac77458dc498"
+    },
     "DropSpaceRecords": {
         "arm64": "2aba6e811c4ac7072e3409f53e6f74ade7b9b48cf475db03430a6d0e26ca218d",
         "riscv64": "14da6c27c2d03564639ea76ff6dff7911611a15c2635091cfb67b91539a9c36a",
@@ -596,7 +601,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name == "DropSpaceRecords":
+    if name in ("DropSpaceRecords", "HistoryReserve"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86") + "Equal"
     if name == "TPInt":
         return f"Quic{name}{suffix}Baseline"
@@ -665,6 +670,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name == "HistoryReserve":
+        return f"Quic{name}{suffix}"
     if name == "DropSpaceRecords":
         return f"Quic{name}" + suffix.replace("X86_64", "X86") + "Baseline"
     if name in ("WakeAt", "HeapRoom"):
@@ -792,6 +799,10 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "HistoryReserve":
+        inputs.extend(["tests/verification/QuicHistoryReserveVectors.lean",
+                       "tests/verification/quic_history_reserve_vectors.c",
+                       "tests/verification/check_history_reserve_linux.sh"])
     if name == "DropSpaceRecords":
         inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
                        "tests/runner/drop_space_records_image_vectors.c"])

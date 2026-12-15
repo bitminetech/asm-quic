@@ -38,6 +38,7 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "HistoryReserve": (nested, "recovery", False),
     "DropSpaceRecords": (nested, "recovery", False),
     "V2": (nested, "packets", False),
     "TPInt": (nested, "tls", False),
@@ -136,6 +137,8 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "HistoryReserve" and prefix.endswith(".RISCV64"):
+        prefix = "Quic.HistoryReserve.RVBody"
     if name == "TPInt":
         root = prefix + ".RegisteredTarget"
         return f"{root}.{system.capitalize()}Baseline", f"{root}.{system}_baseline_equal"
