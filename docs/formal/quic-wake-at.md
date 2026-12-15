@@ -12,7 +12,9 @@ addresses and linkage are public. The caller controls invocation timing
 and disclosure of the resulting schedule. The environment grants stable
 ordinary RAM and executable bytes under the target loader. The RV64 grant
 separates writable physical memory from translations, code and input
-and permits the wake read before the conditional store.
+and permits the wake read before the conditional store. Transport of that
+load requires equality of the full RAM image. Only the input and instruction
+reads need to remain valid across changes to the wake word.
 
 The [ARM64](../../lean/Proofs/QuicWakeAtARM64.lean),
 [x86-64](../../lean/Proofs/QuicWakeAtX86.lean) and
