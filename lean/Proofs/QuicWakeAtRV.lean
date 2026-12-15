@@ -257,7 +257,7 @@ private theorem wake_word (c : Context) {s : RAMMachine}
     (frame.1 .mstatus (by simp [ScratchRegister])).symm.trans atStatus
   have user : s.regs.get? .cur_privilege = some .User :=
     (frame.1 .cur_privilege (by simp [ScratchRegister])).symm.trans c.privilege
-  have ram := c.wakePlatform.transport _ _ _ _ _ frame.1 frame.2 c.wakeScope c.wakeLoad
+  have ram := c.wakePlatform.transport _ _ _ _ _ frame.1 frame.2 ⟨rfl,rfl,rfl⟩ c.wakeLoad
   have unm := c.wakePlatform.transformLoad _ _ _ frame.1 c.wakeUnmasked
   have read := registerWordRead (r 11) source (off := 0)
     (by simpa using unm) status mode atStatus' mprv user

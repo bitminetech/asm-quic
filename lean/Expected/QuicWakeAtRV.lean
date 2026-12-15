@@ -52,6 +52,12 @@ structure CallState where
   wake : Address
   target : Address
 
+/-- The mutable word is read only before the store. The transport
+    premise for this load requires equality of the complete RAM image. -/
+def wakeAccess (output : Address) (v : Address) (n : Nat)
+    (op : MemoryAccessType mem_payload) : Prop :=
+  v = output ∧ n = 8 ∧ op = .Load .Data
+
 /-- The initial physical footprint includes the page tables and all bytes
 backing the mapped reads. The output lease is disjoint in physical storage. -/
 structure Context where
@@ -60,7 +66,7 @@ structure Context where
   footprint : Nat → Prop
   scope : Address → Nat → MemoryAccessType mem_payload → Prop
   platform : StableOrdinaryRAM mapping footprint scope
-  wakePlatform : StableOrdinaryRAM mapping (fun _ => True) scope
+  wakePlatform : StableOrdinaryRAM mapping (fun _ => True) (wakeAccess p.output)
   wordPlatform : StableWordRAM footprint
   separate : ∀ i, i < 8 → ¬ footprint (p.physical + BitVec.ofNat 64 i).toNat
   pc : p.entry.regs.get? .PC = some p.pc
@@ -98,7 +104,6 @@ structure Context where
   unmasked : (transform_effective_address (.Virtaddr p.input) (.Load .Data)).run p.entry = .ok (.Virtaddr p.input) p.entry
   time : p.time = mappedBytes mapping p.input 8
   wakeReadable : ∀ i, i < 8 → mapping.readable (p.output + BitVec.ofNat 64 i)
-  wakeScope : scope p.output 8 (.Load .Data)
   wakeLoad : OrdinaryRead mapping p.entry p.output 8 (.Load .Data)
   wakeUnmasked : (transform_effective_address (.Virtaddr p.output) (.Load .Data)).run p.entry =
     .ok (.Virtaddr p.output) p.entry
