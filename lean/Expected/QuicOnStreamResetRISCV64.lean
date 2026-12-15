@@ -90,8 +90,9 @@ structure Platform (g : Guest) : Prop where
     (split_on_page_boundary v n).run s = .ok (n, 0) s
   stores : ∀ s, stable g s → ∀ v, canWrite g v → OrdinaryWordWrite s v (g.physical v)
   ordinary : ∀ s, stable g s → StableOrdinaryRAM (mapping g s) (Lookup.RVBody.childFootprint (resident g)) (Lookup.RVBody.scope g.d.d.b)
+  resetCode : ∀ r ∈ g.d.resetTexts, ∀ v, r.Contains v → g.footprint (g.physical v).toNat
   services : ∀ t, stable g t →
-    (∀ v, ¬ g.d.frame.Contains v → mappedRead g.physical t v = mappedRead g.physical g.s v) →
+    (∀ i, frozen g i → g.s.mem[i]? = t.mem[i]?) →
     ∃ links, StreamResetLocal.RISCV64.Services g.d t g.physical (resetSeal g) links
   protectedWrite : StableWordRAM (Lookup.RVBody.childFootprint (resident g))
 
