@@ -14,6 +14,8 @@ open Quic.SetLossTimer.RFC9002 (First)
 set_option maxRecDepth 16000
 set_option maxHeartbeats 1400000
 
+def Offset (x : Address) (i : Nat) := x + BitVec.ofNat 64 i
+
 structure Buffers where
   entry : Address
   target : Address

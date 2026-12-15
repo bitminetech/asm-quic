@@ -19,8 +19,6 @@ open Quic.HistoryReserve.Registered (put putApart putRead putOther readAgree Cov
 attribute [local irreducible] Write.apply
 variable {p : Profile} {d : Data p} {i j n x : Nat} {m data : Bytes} {values : Nat → Address}
 
-def Offset (x : Address) (i : Nat) := x + BitVec.ofNat 64 i
-
 def argumentOffset : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 40
   | .linuxRV => 112
@@ -106,18 +104,19 @@ structure MemoryView (d : Data p) (saved : Nat → Address) (data : Bytes) (n : 
     (m : Bytes) : Prop where
   bound : n ≤ saveCount p
   bytes : ∀ i, d.outside i → m i = data i
+  clean : ∀ a : Address, ¬ d.b.ram.Contains a → data a.toNat = d.m a.toNat
   stack : ∀ i < n, readLE m (savedAt d i).toNat 8 = (saved i).toNat
 
 namespace MemoryView
 
 theorem init (h : m = d.m) : MemoryView d values d.m 0 m :=
-  ⟨Nat.zero_le _,fun i _ => congrFun h i,fun _ h => by omega⟩
+  ⟨Nat.zero_le _,fun i _ => congrFun h i,fun _ _ => rfl,fun _ h => by omega⟩
 
 theorem spill (h : MemoryView d values data n m) (fit : j+8 ≤ frameSize p)
     (away : ∀ i < n, Separate j (savePos p i)) :
     MemoryView d values data n (put m (slot d.b p j) x) := by
   have stackBound : j+8 ≤ stackLimit p := Nat.le_trans fit (Nat.sub_le _ _)
-  refine ⟨h.bound,?_,?_⟩
+  refine ⟨h.bound,?_,h.clean,?_⟩
   · intro z hz
     rw [putOther, h.bytes z hz]
     have r := d.stackBase
@@ -136,7 +135,7 @@ theorem save (h : MemoryView d values data n m) (lt : n < saveCount p) :
     MemoryView d values data (n+1) (put m (savedAt d n) (values n).toNat) := by
   have old := h.spill (x := (values n).toNat) (saveBound lt).1
     (fun _ hi => Or.symm (saveApart hi lt))
-  refine ⟨lt,old.bytes,?_⟩
+  refine ⟨lt,old.bytes,old.clean,?_⟩
   intro i hi
   by_cases eq : i = n
   · subst i;exact putRead (values n).isLt
@@ -150,6 +149,29 @@ theorem argument (h : MemoryView d values data n m) (fit : j ≤ 16) :
   · intro i hi
     have lt := Nat.lt_of_lt_of_le hi h.bound
     cases p <;> simp only [argumentOffset,savePos,saveCount,Separate] at lt ⊢ <;> omega
+
+theorem frame (h : MemoryView d values data n m) (a : Address)
+    (ram : ¬ d.b.ram.Contains a) (st : ¬ (d.b.frame p).Contains a) :
+    m a.toNat = d.m a.toNat := by
+  rw [h.bytes _ _,h.clean a ram]
+  have b := d.stackBase
+  change ¬ ((d.b.frame p).base.toNat ≤ a.toNat ∧ a.toNat < (d.b.frame p).base.toNat+frameSize p) at st
+  unfold Data.outside
+  omega
+
+theorem code (h : MemoryView d values data n m) : d.unchangedCode m := by
+  intro i hi
+  have valid := d.valid.loaded (d.b.code p) (by simp)
+  have inCode := HeapAlloc.Registered.offset_in valid.1 (a := d.b.entry)
+    (w := (d.b.code p).size) ⟨Nat.le_refl _,Nat.le_refl _⟩ hi
+  have fr (x) (hit : (d.b.frame p).Contains x) : (d.b.stack p).Contains x :=
+    ⟨hit.1,Nat.lt_of_lt_of_le hit.2 (Nat.add_le_add_left (Nat.sub_le _ _) _)⟩
+  have eq := h.frame _ (fun ram => valid.2.1 _ ram inCode)
+    (fun st => valid.2.2.2.1 _ (fr _ st) inCode)
+  have nat : (d.b.entry+BitVec.ofNat 64 i).toNat = d.b.entry.toNat + i :=
+    offset_nat valid.1 (d := i) (w := 1) hi (by decide)
+  rw [nat] at eq
+  exact eq
 
 theorem stateWord (h : MemoryView d values data n m) (fit : i+8 ≤ 352) :
     RangesAdd.readWord m (d.b.state.toNat+i) = RangesAdd.readWord data (d.b.state.toNat+i) :=
@@ -174,9 +196,13 @@ theorem flags (h : MemoryView d values d.m n m) (yes : retryFin d.s d.q = true) 
       (put m (Offset d.b.state 48) (d.s.flags ||| 128).toNat) := by
   have base : (Offset d.b.state 48).toNat = d.b.state.toNat+48 :=
     offset_nat d.valid.state (w := 8) (by decide : 48+8 ≤ 352) (by decide)
-  refine ⟨h.bound,?_,?_⟩
+  refine ⟨h.bound,?_,?_,?_⟩
   · intro a ha
     simp only [put,Write.apply,base,h.bytes a ha,StreamLost.mark,yes,if_true,StreamLost.writeWord]
+  · intro a ha
+    apply StreamLost.markOutside
+    change ¬ (d.b.state.toNat ≤ a.toNat ∧ a.toNat < d.b.state.toNat+352) at ha
+    omega
   · intro j hj
     have fit := saveBound (Nat.lt_of_lt_of_le hj h.bound)
     have apart := d.separate
