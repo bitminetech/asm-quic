@@ -143,4 +143,24 @@ theorem result_width (wire : List UInt8) (used first second : Nat)
 #print axioms staged_eq_reference
 #print axioms frame_eq_reference
 
+
+theorem one_fits (wire : List UInt8) (enough : 8 ≤ wire.length) :
+    ∃ w v rest, Vget.reference wire = .ok (w,v,rest) := by
+  cases wire with
+  | nil => contradiction
+  | cons x xs =>
+    have h := tail_bound x
+    simp only [List.length_cons] at enough
+    rw [decode_cons,if_pos (by omega)]
+    exact ⟨_,_,_,rfl⟩
+
+theorem both_fit (wire : List UInt8) (enough : 16 ≤ wire.length) :
+    ∃ fields, result wire = .ok fields := by
+  obtain ⟨w,v,rest,h⟩ := one_fits wire (by omega)
+  have width := first_width _ _ _ _ h
+  have len : 8 ≤ rest.length := by rw [width.2.2.2,List.length_drop]; omega
+  obtain ⟨w',v',tail,g⟩ := one_fits rest len
+  refine ⟨(w+w',v,v'),?_⟩
+  simp [result,reference,h,bind,Except.bind,g,Except.map,pure,Except.pure]
+
 end Quic.V2

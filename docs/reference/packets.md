@@ -640,7 +640,15 @@ quic_v2(wire, available, out) -> status
 ### Reference
 
 - [`Quic.V2.reference`](../../lean/Reference/QuicV2.lean) composes two [ETHLIB varint decodes at `c8ebfeda`](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic/Varint.lean). The reference returns the unconsumed suffix.
-- [Development evidence and proof scope](../formal/quic-v2.md).
+- [Execution, runtime premises and linked evidence](../formal/quic-v2.md).
+
+### Proofs
+
+The `equal` statements cover the first return, both nested decoder calls,
+the published words, failure rollback, and the public trace. See the
+[x86-64](../../lean/Expected/QuicV2X86_64Baseline.lean),
+[ARM64](../../lean/Expected/QuicV2ARM64Baseline.lean) and
+[RV64GC](../../lean/Expected/QuicV2RISCV64Baseline.lean) statements.
 
 ## Function `quic_v3`
 

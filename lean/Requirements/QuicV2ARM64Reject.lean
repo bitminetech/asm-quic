@@ -43,7 +43,7 @@ def Returned (s t : State) (result : Word) : Prop :=
 
 def EpilogueExpected : Prop :=
   ∀ (base : Word) (s : State), RejectEntry base s → s.pc = base + 200 →
-    ∃ t, FetchedReturn (program base) s (epilogueTrace base s.sp) t ∧
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (epilogueTrace base s.sp) t ∧
       Returned s t (s.readReg64 (.gpr 0))
 
 def rejectTrace (base sp : Word) : List Quic.Vget.TraceEvent :=
@@ -52,7 +52,7 @@ def rejectTrace (base sp : Word) : List Quic.Vget.TraceEvent :=
 def RejectExpected : Prop :=
   ∀ (base : Word) (s : State), RejectEntry base s →
     s.pc = base + 52 → s.readReg64 (.gpr 0) = 2 →
-    ∃ t, FetchedReturn (program base) s (rejectTrace base s.sp) t ∧ Returned s t 2
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (rejectTrace base s.sp) t ∧ Returned s t 2
 
 def secondRejectTrace (base sp : Word) : List Quic.Vget.TraceEvent :=
   [(base + 144, none, none), (base + 164, none, none), (base + 168, none, none),
@@ -61,6 +61,6 @@ def secondRejectTrace (base sp : Word) : List Quic.Vget.TraceEvent :=
 def SecondRejectExpected : Prop :=
   ∀ (base : Word) (s : State), RejectEntry base s →
     s.pc = base + 144 → s.readReg64 (.gpr 0) = 2 →
-    ∃ t, FetchedReturn (program base) s (secondRejectTrace base s.sp) t ∧ Returned s t 2
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (secondRejectTrace base s.sp) t ∧ Returned s t 2
 
 end Quic.V2.ARM64

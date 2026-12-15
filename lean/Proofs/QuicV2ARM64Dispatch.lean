@@ -118,7 +118,7 @@ theorem dispatch_fetched : DispatchExpected := by
       simp [no, h, done, BitVec.add_assoc]
     · have yes : (wireEnd s).toNat ≤ (secondCursor s).toNat := Nat.le_of_not_gt h
       simp [yes, h, done, BitVec.add_assoc]
-  refine ⟨done, ?_, rfl, e.running, rfl, rfl, ?_, ?_, ?_, ?_⟩
+  refine ⟨done, rfl, ?_, rfl, e.running, rfl, rfl, ?_, ?_, ?_, ?_⟩
   · unfold dispatchTrace
     refine fetchedAt (q := s) (t := s1) e ⟨13, by decide⟩ (by decide +kernel) rfl e.running e.pc
       (by simp [observeReturn, Quic.Vget.ARM64.observeStep, e.pc]) step1 ?_

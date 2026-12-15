@@ -114,6 +114,11 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "V2": {
+        "arm64": "46bfe8701e7cdf3b1d185a7fe85974e46e71f9754f0ed0a841aeb654c36e6b7f",
+        "riscv64": "880b573a8cfbf1118ecc5191ad0c34a666fdc44ce1733777bbd142f90d4d0d91",
+        "x86_64": "a204865e6b686d4e4da43207a37309cbd341d16eda779b59f991622576d00782"
+    },
     "TPInt": {
         "riscv64": "16669b60dc32f6951aa1081b3c1ac4d4f577b69d3bb4b0914582f7d4bdd43466",
         "arm64": "9e6e8314abfe321b754aeaa7b5083005455181eba9ee7efc18bc85a2bb4ccd5e",
@@ -592,7 +597,7 @@ def module_name(name, suffix):
         return f"QuicSetLossTimerRFC{suffix}Baseline"
     if name == "StateSize":
         return expected_module_name(name, suffix) + "Equal"
-    if name in ("Action", "PersistentCongestion", "ShellInit", "ShellAddress", "ShellSockaddr"):
+    if name in ("V2", "Action", "PersistentCongestion", "ShellInit", "ShellAddress", "ShellSockaddr"):
         return f"Quic{name}{suffix}Equal"
     if name in ("WakeAt", "HeapRoom"):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
@@ -661,7 +666,7 @@ def expected_module_name(name, suffix):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("Action", "StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
-    if name in ("ShellInit", "ShellAddress", "ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("V2", "ShellInit", "ShellAddress", "ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")
@@ -778,6 +783,8 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "V2":
+        inputs.append("tests/runner/v2_image_vectors.c")
     if name == "CvPut":
         inputs.append("tests/runner/cv_put_image_vectors.c")
     if name == "TPInt":

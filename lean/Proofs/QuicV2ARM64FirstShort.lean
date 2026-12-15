@@ -34,14 +34,14 @@ theorem frameOutside (s : State) (a : Word)
   have far := outside (p.toNat + j) (by omega)
   simpa only [Quic.Vget.relativeAddress, BitVec.ofNat_add, BitVec.ofNat_toNat, BitVec.add_assoc] using far
 
-private theorem equalRead64 {m n : Memory} (p : Word)
+theorem equalRead64 {m n : Memory} (p : Word)
     (stable : ∀ i < 8, m.cells (p + BitVec.ofNat 64 i) = n.cells (p + BitVec.ofNat 64 i)) :
     m.read64 p = n.read64 p := by
   simp only [Memory.read64, Memory.read8, stable 0 (by decide), stable 1 (by decide),
     stable 2 (by decide), stable 3 (by decide), stable 4 (by decide), stable 5 (by decide),
     stable 6 (by decide), stable 7 (by decide)]
 
-private theorem relativeWordApart (base : Word) (p q : Nat)
+theorem relativeWordApart (base : Word) (p q : Nat)
     (hp : p ≤ 136) (hq : q ≤ 136) (dist : p + 8 ≤ q ∨ q + 8 ≤ p) :
     Quic.Vget.Apart (base + BitVec.ofNat 64 p) 8 (base + BitVec.ofNat 64 q) 8 := by
   intro i hi j hj eq
@@ -57,7 +57,7 @@ private theorem relativeWordApart (base : Word) (p q : Nat)
     Nat.mod_eq_of_lt (by omega : q + j < 2^64)] at n
   omega
 
-private theorem read64_write64 (m : Memory) (p v : BitVec 64) : (m.write64 p v).read64 p = v := by
+theorem read64_write64 (m : Memory) (p v : BitVec 64) : (m.write64 p v).read64 p = v := by
   simp only [Memory.read64, Memory.write64, Memory.read8, Memory.write8]
   simp
   apply BitVec.eq_of_getLsbD_eq
@@ -108,7 +108,7 @@ theorem frameRestore (s : State) (r : BitVec 5) (off : Word) (present : (r, off)
   rcases present with h | h | h | h | h | h | h | h | h | h | h | h <;>
     simp only [h] <;> decide
 
-private theorem frameSpan (s : State) (ptr : Word) (n : Nat)
+theorem frameSpan (s : State) (ptr : Word) (n : Nat)
     (apart : Quic.Vget.Apart ptr n (frameBase s) 144) :
     ∀ i < n, (frameMemory s).cells (Quic.Vget.relativeAddress ptr i) =
       s.mem.cells (Quic.Vget.relativeAddress ptr i) := by
@@ -117,7 +117,7 @@ private theorem frameSpan (s : State) (ptr : Word) (n : Nat)
   intro j hj
   exact apart i hi j (by omega)
 
-private theorem frameImage (s : State) (base : Word) (image : List (BitVec 32))
+theorem frameImage (s : State) (base : Word) (image : List (BitVec 32))
     (loaded : ∀ i : Fin image.length,
       let p := base + BitVec.ofNat 64 (4 * i.val)
       p.toNat % 4 = 0 ∧ s.mem.canExec p 4 = true ∧ s.mem.read32 p = image[i.val])
@@ -170,16 +170,20 @@ private theorem apartScratch (s : State) (a : Word) (n : Nat)
   apply separate j hj (112 + i) (by omega)
   simpa only [Quic.Vget.relativeAddress, BitVec.ofNat_add, BitVec.add_assoc] using eq.symm
 
-private theorem alignedNat (s : State) (h : s.sp.toNat % 16 = 0) : s.spAligned = true := by
+theorem alignedNat (s : State) (h : s.sp.toNat % 16 = 0) : s.spAligned = true := by
   unfold State.spAligned
   apply beq_iff_eq.mpr
   apply BitVec.eq_of_toNat_eq
   have mask (n : Nat) : n &&& 15 = n % 16 := Nat.and_two_pow_sub_one_eq_mod n 4
   simpa only [BitVec.toNat_and, BitVec.toNat_ofNat, mask] using h
 
-theorem first_short_fetched : FirstShortExpected := by
-  intro base s e short
-  obtain ⟨p, prologue, pc, running, sp, _, memory, regs⟩ := prologue_fetched base s e.toPrologueEntry
+theorem start_frame (base : Word) (s : State) (e : FirstShortEntry base s) :
+    ∃ p, platform p = platform s ∧ FetchedReturn (program base) s (prologueTrace base s) p ∧
+      p.sp = frameBase s ∧ p.mem = frameMemory s ∧
+      p.readReg64 (.gpr 0) = entryWire s ∧ p.readReg64 (.gpr 1) = entryCount s ∧
+      p.readReg64 (.gpr 2) = entryOut s ∧ p.mem.read64 (p.readReg64 (.gpr 1)) = wireExtent s ∧
+      FirstLeafEntry base p := by
+  obtain ⟨p, kept, prologue, pc, running, sp, _, memory, regs⟩ := prologue_fetched base s e.toPrologueEntry
   have wire : p.readReg64 (.gpr 0) = entryWire s := regs 0 (by decide)
   have count : p.readReg64 (.gpr 1) = entryCount s := regs 1 (by decide)
   have originalCount : p.mem.read64 (p.readReg64 (.gpr 1)) = wireExtent s := by
@@ -197,7 +201,7 @@ theorem first_short_fetched : FirstShortExpected := by
     · intro i
       simpa only [memory] using frameImage s base words e.image e.separate i
     · intro i
-      apply (show p.mem = frameMemory s from memory) ▸ frameImage s (base - 41616)
+      apply (show p.mem = frameMemory s from memory) ▸ frameImage s (base - 57008)
         Quic.Vget.ARM64.words e.leafImage ?_ i
       intro j hj k hk
       exact e.frameCode j (by simpa [Quic.Vget.ARM64.imageBytes, Quic.Vget.ARM64.words,
@@ -234,6 +238,11 @@ theorem first_short_fetched : FirstShortExpected := by
         simp [Quic.Vget.relativeAddress, BitVec.add_assoc]
       rw [atSlot]
       simpa only [Memory.canWrite, perm] using e.writeValue
+  exact ⟨p, kept, prologue, sp, memory, wire, count, regs 2 (by decide), originalCount, leaf⟩
+
+theorem first_short_fetched : FirstShortExpected := by
+  intro base s e short
+  obtain ⟨p, _, prologue, sp, memory, wire, count, _, originalCount, leaf⟩ := start_frame base s e
   have shortHere : ¬ (p.mem.read64 (p.readReg64 (.gpr 1)) ≠ 0 ∧
       Quic.Vget.width (p.mem.read64 (p.readReg64 (.gpr 1))) p.mem.read8
         (p.readReg64 (.gpr 0)) ≤ (p.mem.read64 (p.readReg64 (.gpr 1))).toNat) := by

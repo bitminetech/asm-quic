@@ -238,7 +238,7 @@ theorem publish_fetched : PublishExpected := by
       first 8 (by decide) (secondValue s)
   have finalMem : SameCode base (publishMemory s) s.mem :=
     sameAfterStore base s e partialMemory half 16 (by decide) _
-  refine ⟨done, ?_, rfl, e.running, rfl, rfl, rfl⟩
+  refine ⟨done, rfl, ?_, rfl, e.running, rfl, rfl, rfl⟩
   unfold publishTrace
   refine fetchedAt e ⟨36, by decide⟩ (instruction := .cbz .W64 true (.gpr 0) 20)
     (by decide +kernel) unchanged e.running e.pc ?_ st1 ?_

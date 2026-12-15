@@ -38,9 +38,12 @@ def CopyLoopExpected : Prop :=
     let count := (copyCount s).toNat
     let src := copySource s
     let dst := copyDestination s
-    ∃ t, Quic.Vget.ARM64.Fetched (program base) s (copyEvents base src dst start (count - start)) t ∧
+    ∃ t, platform t = platform s ∧ Quic.Vget.ARM64.Fetched (program base) s (copyEvents base src dst start (count - start)) t ∧
       t.pc = base + 128 ∧ t.status = .Running ∧ t.sp = s.sp ∧ copySource t = src ∧
       copyDestination t = dst ∧ copyCount t = copyCount s ∧ copyIndex t = copyCount s ∧
+      t.readReg64 (.gpr 19) = s.readReg64 (.gpr 19) ∧
+      t.readReg64 (.gpr 21) = s.readReg64 (.gpr 21) ∧
+      t.readReg64 (.gpr 22) = s.readReg64 (.gpr 22) ∧
       t.mem = copyEffect s.mem src dst start (count - start) s.mem
 
 end Quic.V2.ARM64

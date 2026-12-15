@@ -93,7 +93,7 @@ theorem epilogue_fetched : EpilogueExpected := by
   let done := s7.setPC (s.mem.read64 (s.sp + 8))
   have saved (r : BitVec 5) (off : Word) (h : (r, off) ∈ savedRegisters) :
       s.mem.canRead (s.sp + off) 8 = true := e.saves r off h
-  refine ⟨done, ?_, ?_⟩
+  refine ⟨done, rfl, ?_, ?_⟩
   · unfold epilogueTrace
     refine fetchedAt e ⟨50, by decide⟩ (by decide +kernel) rfl e.running pc ?_
       (loadOffset base s1 80 27 28 e.stackAligned (saved 27 80 (by decide)) (by simpa [BitVec.add_assoc] using saved 28 88 (by decide))) ?_
@@ -144,8 +144,8 @@ theorem reject_fetched : RejectExpected := by
     have value : s.regs.read 0#5 = 2 := status
     simp [program, Program.evalInst, execInstWithSvc, s1, State.readReg, State.readReg64,
       value, pc, BitVec.add_assoc]
-  obtain ⟨u, trace, result⟩ := epilogue_fetched base s1 ⟨e.running, e.stackAligned, e.image, e.saves⟩ rfl
-  refine ⟨u, ?_, ?_⟩
+  obtain ⟨u, stable, trace, result⟩ := epilogue_fetched base s1 ⟨e.running, e.stackAligned, e.image, e.saves⟩ rfl
+  refine ⟨u, stable, ?_, ?_⟩
   · exact fetchedAt e ⟨13, by decide⟩ (by decide +kernel) rfl e.running pc
       (by simp [observeReturn, Quic.Vget.ARM64.observeStep, pc]) branch trace
   · have resultCode : s1.readReg64 (.gpr 0) = 2 := status
@@ -174,8 +174,8 @@ theorem second_reject_fetched : SecondRejectExpected := by
   have step5 : (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 0) 2 0) s4 = s5 := rfl
   have pc5 : s5.pc = base + 200 := by
     simp [s5, s4, State.advancePC, State.writeReg64, State.setPC, BitVec.add_assoc]
-  obtain ⟨u, trace, result⟩ := epilogue_fetched base s5 ⟨e.running, e.stackAligned, e.image, e.saves⟩ pc5
-  refine ⟨u, ?_, ?_⟩
+  obtain ⟨u, stable, trace, result⟩ := epilogue_fetched base s5 ⟨e.running, e.stackAligned, e.image, e.saves⟩ pc5
+  refine ⟨u, stable, ?_, ?_⟩
   · unfold secondRejectTrace
     refine fetchedAt e ⟨36, by decide⟩ (by decide +kernel) rfl e.running pc
       (by simp [observeReturn, Quic.Vget.ARM64.observeStep, pc]) step1 ?_

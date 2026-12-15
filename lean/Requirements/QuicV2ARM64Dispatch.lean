@@ -27,7 +27,7 @@ def dispatchTrace (base : Word) (s : State) : List Quic.Vget.TraceEvent :=
 
 def DispatchExpected : Prop :=
   ∀ (base : Word) (s : State), DispatchEntry base s →
-    ∃ t, FetchedReturn (program base) s (dispatchTrace base s) t ∧
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (dispatchTrace base s) t ∧
       t.pc = (if (secondCursor s).toNat < (wireEnd s).toNat then base + 76 else base + 164) ∧
       t.status = .Running ∧ t.sp = s.sp ∧ t.mem = s.mem ∧
       t.readReg64 (.gpr 0) = secondCursor s ∧ t.readReg64 (.gpr 1) = wireEnd s ∧

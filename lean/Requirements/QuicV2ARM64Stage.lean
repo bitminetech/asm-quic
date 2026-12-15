@@ -32,7 +32,7 @@ def stageMemory (s : State) : Memory :=
 
 def StageExpected : Prop :=
   ∀ (base : Word) (s : State), StageEntry base s →
-    ∃ t, FetchedReturn (program base) s (stageTrace base s) t ∧
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (stageTrace base s) t ∧
       t.pc = base + 108 ∧ t.status = .Running ∧ t.sp = s.sp ∧ t.mem = stageMemory s ∧
       copySource t = copySource s ∧ copyDestination t = s.sp + 96 ∧
       copyCount t = boundedCount s ∧ copyIndex t = 0 ∧

@@ -21,14 +21,14 @@ theorem join {p : Program} {s q t : State} {a b : List Quic.Vget.TraceEvent}
 
 theorem first_leaf_fetched : FirstLeafExpected := by
   intro base s e
-  obtain ⟨q, pre, target, running, memory, stack, link, r0, r1, r2, r19, r20, r21⟩ :=
+  obtain ⟨q, kept, pre, target, running, memory, stack, link, r0, r1, r2, r19, r20, r21⟩ :=
     first_call_fetched base s e.toFirstCallEntry
   have input : Quic.Vget.ARM64.input q = s.readReg64 (.gpr 0) := r0
   have countPtr : Quic.Vget.ARM64.availablePtr q = s.readReg64 (.gpr 1) := r1
   have out : Quic.Vget.ARM64.output q = s.sp + 112 := r2
   have count : Quic.Vget.ARM64.available q = s.mem.read64 (s.readReg64 (.gpr 1)) := by
     simp only [Quic.Vget.ARM64.available, memory, countPtr]
-  have entered : Quic.Vget.ARM64.Entry (base - 41616) q := by
+  have entered : Quic.Vget.ARM64.Entry (base - 57008) q := by
     constructor
     · simpa only [memory] using e.leafImage
     · exact target
@@ -47,9 +47,13 @@ theorem first_leaf_fetched : FirstLeafExpected := by
     · simpa only [memory, out] using e.writeWidth
     · simpa only [memory, out] using e.writeValue
   obtain ⟨t, trace, changed, resumed, _⟩ :=
-    Quic.Vget.ARM64.equal.referenceStatus (base - 41616) q entered
+    Quic.Vget.ARM64.equal.referenceStatus (base - 57008) q entered
   obtain ⟨pc, active, ambient, status, preserved⟩ := resumed
-  refine ⟨q, t, join pre (reuseLeaf trace), pc.trans link, active, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  have same : platform t = platform q := Prod.ext
+    (congrArg (fun st : State => {st with sp := 0}) ambient)
+    (preserved 18 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
+  refine ⟨q, t, same.trans kept, entered, pre, trace, memory, link, input, countPtr, out,
+    join pre (reuseLeaf trace), pc.trans link, active, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact (congrArg State.sp ambient).trans stack
   · simpa only [input, count, memory] using status
   · simpa only [Quic.Vget.ARM64.referenceMemory, input, count, out, memory] using changed

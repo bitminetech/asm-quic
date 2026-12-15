@@ -86,7 +86,7 @@ private theorem publishImage (base : Word) (s : State) (e : PublishEntry base s)
 
 theorem publish_return_fetched : PublishReturnExpected := by
   intro base s e
-  obtain ⟨t, first, pc, running, stack, ok, memory⟩ := publish_fetched base s e.toPublishEntry
+  obtain ⟨t, kept, first, pc, running, stack, ok, memory⟩ := publish_fetched base s e.toPublishEntry
   have entry : RejectEntry base t := by
     refine ⟨running, ?_, ?_, ?_⟩
     · simpa only [State.spAligned, stack] using e.stackAligned
@@ -95,8 +95,8 @@ theorem publish_return_fetched : PublishReturnExpected := by
     · intro r off member
       rw [memory, stack, (publishFrame base s e off (offsetBound r off member)).1]
       exact e.saves r off member
-  obtain ⟨u, second, ret, run, mem, sp, status, saves⟩ := epilogue_fetched base t entry pc
-  refine ⟨u, first.append (by simpa only [stack] using second), ?_, run, mem.trans memory,
+  obtain ⟨u, preserved, second, ret, run, mem, sp, status, saves⟩ := epilogue_fetched base t entry pc
+  refine ⟨u, preserved.trans kept, first.append (by simpa only [stack] using second), ?_, run, mem.trans memory,
     by simpa only [stack] using sp, status.trans ok, ?_⟩
   · rw [ret, stack, memory, (publishFrame base s e 8 (by decide)).2]
   · intro r off member
@@ -104,15 +104,15 @@ theorem publish_return_fetched : PublishReturnExpected := by
 
 theorem dispatch_empty_fetched : DispatchEmptyExpected := by
   intro base s e empty readable
-  obtain ⟨t, first, pc, running, stack, memory, _, _, _, _⟩ := dispatch_fetched base s e
+  obtain ⟨t, kept, first, pc, running, stack, memory, _, _, _, _⟩ := dispatch_fetched base s e
   rw [if_neg (Nat.not_lt.mpr empty)] at pc
   have entry : RejectEntry base t := by
     refine ⟨running, ?_, ?_, ?_⟩
     · simpa only [State.spAligned, stack] using e.stackAligned
     · simpa only [memory] using e.image
     · simpa only [memory, stack] using readable
-  obtain ⟨u, second, returned⟩ := empty_reject_fetched base t entry pc
-  exact ⟨u, first.append (by simpa only [stack] using second),
+  obtain ⟨u, preserved, second, returned⟩ := empty_reject_fetched base t entry pc
+  exact ⟨u, preserved.trans kept, first.append (by simpa only [stack] using second),
     by simpa only [Returned, memory, stack] using returned⟩
 
 #print axioms publish_return_fetched

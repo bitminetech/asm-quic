@@ -6,14 +6,14 @@ open Arm64
 
 theorem second_leaf_fetched : SecondLeafExpected := by
   intro base s e
-  obtain ⟨q, pre, target, running, memory, stack, link, r0, r1, r2, saved⟩ :=
+  obtain ⟨q, kept, pre, target, running, memory, stack, link, r0, r1, r2, saved⟩ :=
     second_call_fetched base s e.toSecondCallEntry
   have input : Quic.Vget.ARM64.input q = stagedPointer s := r0
   have countPtr : Quic.Vget.ARM64.availablePtr q = stagedPointer s + 8 := r1
   have out : Quic.Vget.ARM64.output q = stagedPointer s + 16 := r2
   have count : Quic.Vget.ARM64.available q = stagedCount s := by
     simp only [Quic.Vget.ARM64.available, memory, countPtr, stagedCount]
-  have entered : Quic.Vget.ARM64.Entry (base - 41616) q := by
+  have entered : Quic.Vget.ARM64.Entry (base - 57008) q := by
     constructor
     · simpa only [memory] using e.leafImage
     · exact target
@@ -32,9 +32,13 @@ theorem second_leaf_fetched : SecondLeafExpected := by
     · simpa only [memory, out] using e.writeWidth
     · simpa only [memory, out] using e.writeValue
   obtain ⟨t, trace, changed, resumed, _⟩ :=
-    Quic.Vget.ARM64.equal.referenceStatus (base - 41616) q entered
+    Quic.Vget.ARM64.equal.referenceStatus (base - 57008) q entered
   obtain ⟨pc, active, ambient, status, preserved⟩ := resumed
-  refine ⟨q, t, join pre (reuseLeaf trace), pc.trans link, active, ?_, ?_, ?_, ?_⟩
+  have same : platform t = platform q := Prod.ext
+    (congrArg (fun st : State => {st with sp := 0}) ambient)
+    (preserved 18 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide))
+  refine ⟨q, t, same.trans kept, entered, pre, trace, memory, link, input, countPtr, out,
+    join pre (reuseLeaf trace), pc.trans link, active, ?_, ?_, ?_, ?_⟩
   · exact (congrArg State.sp ambient).trans stack
   · simpa only [input, count, memory] using status
   · simpa only [Quic.Vget.ARM64.referenceMemory, input, count, out, memory] using changed

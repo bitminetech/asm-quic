@@ -5,19 +5,22 @@ open Arm64
 
 abbrev Word := BitVec 64
 
-/-- The pair-reader body sealed from the seven-profile development manifest. -/
+/-- The pair-reader body sealed from the current seven-profile runner set. -/
 def words : List (BitVec 32) :=
   [0xa9b77bfd, 0x910003fd, 0xa90153f3, 0xa9025bf5, 0xa90363f7, 0xa9046bf9, 0xa90573fb,
-   0xaa0003f3, 0xf9400034, 0x8b140274, 0xaa0203f5, 0x9101c3e2, 0x97ffd750, 0xb50004a0,
+   0xaa0003f3, 0xf9400034, 0x8b140274, 0xaa0203f5, 0x9101c3e2, 0x97ffc848, 0xb50004a0,
    0xa9475be9, 0x8b090260, 0xaa1403e1, 0xeb01001f, 0x540002e2, 0xf90043e0, 0xcb000023,
    0xf100207f, 0xd2800104, 0x9a849063, 0xf90037e3, 0x910183e4, 0xd2800005, 0x38656806,
    0x38256886, 0x910004a5, 0xeb0300bf, 0x54ffff83, 0xaa0403e0, 0x91002081, 0x91004082,
-   0x97ffd739, 0xb50000a0, 0xa94707e2, 0xf94043e0, 0x8b020000, 0x14000003, 0xd2800000,
+   0x97ffc831, 0xb50000a0, 0xa94707e2, 0xf94043e0, 0x8b020000, 0x14000003, 0xd2800000,
    0xd2800001, 0xb40000c0, 0xcb130009, 0xa90006b6, 0xf9000aa9, 0xd2800000, 0x14000002,
    0xd2800040, 0xa94573fb, 0xa9446bf9, 0xa94363f7, 0xa9425bf5, 0xa94153f3, 0xa8c97bfd,
    0xd65f03c0]
 
 def program (base : Word) : Program := Program.ofWords base words [] noSyscalls
+
+def platform (s : State) : State × Word :=
+  ({ Quic.Vget.ARM64.ambient s with sp := 0 },s.readReg64 (.gpr 18))
 
 def firstCallSites : List Nat := [28, 32, 36, 40, 44, 48]
 
@@ -37,8 +40,8 @@ structure FirstCallEntry (base : Word) (s : State) : Prop where
 
 def FirstCallExpected : Prop :=
   ∀ (base : Word) (s : State), FirstCallEntry base s →
-    ∃ q, Quic.Vget.ARM64.Fetched (program base) s (firstCallTrace base s) q ∧
-      q.pc = base - 41616 ∧ q.status = .Running ∧ q.mem = s.mem ∧ q.sp = s.sp ∧
+    ∃ q, platform q = platform s ∧ Quic.Vget.ARM64.Fetched (program base) s (firstCallTrace base s) q ∧
+      q.pc = base - 57008 ∧ q.status = .Running ∧ q.mem = s.mem ∧ q.sp = s.sp ∧
       q.readReg64 .lr = base + 52 ∧
       q.readReg64 (.gpr 0) = s.readReg64 (.gpr 0) ∧
       q.readReg64 (.gpr 1) = s.readReg64 (.gpr 1) ∧
@@ -50,14 +53,14 @@ def FirstCallExpected : Prop :=
 /-- Proof premises for the first checked leaf call. The image of the leaf
 and private result permissions are established in the caller's frame. -/
 structure FirstLeafEntry (base : Word) (s : State) : Prop extends FirstCallEntry base s where
-  leafImage : Quic.Vget.ARM64.HasImage (base - 41616) s.mem
-  leafCode : (Quic.Baseline.Region.mk (base - 41616) Quic.Vget.ARM64.imageBytes.length).Valid
+  leafImage : Quic.Vget.ARM64.HasImage (base - 57008) s.mem
+  leafCode : (Quic.Baseline.Region.mk (base - 57008) Quic.Vget.ARM64.imageBytes.length).Valid
   stackAligned : s.sp.toNat % 16 = 0
   linkAligned : (base + 52).toNat % 4 = 0
   wire : Quic.Vget.AlignedExtent (s.readReg64 (.gpr 0)) (s.mem.read64 (s.readReg64 (.gpr 1))).toNat
   count : Quic.Vget.AlignedExtent (s.readReg64 (.gpr 1)) 8
   scratch : Quic.Vget.AlignedExtent (s.sp + 112) 16
-  separateCode : Quic.Vget.Apart (s.sp + 112) 16 (base - 41616) Quic.Vget.ARM64.imageBytes.length
+  separateCode : Quic.Vget.Apart (s.sp + 112) 16 (base - 57008) Quic.Vget.ARM64.imageBytes.length
   separateWire : Quic.Vget.Apart (s.sp + 112) 16 (s.readReg64 (.gpr 0))
     (s.mem.read64 (s.readReg64 (.gpr 1))).toNat
   separateCount : Quic.Vget.Apart (s.sp + 112) 16 (s.readReg64 (.gpr 1)) 8
@@ -68,8 +71,15 @@ structure FirstLeafEntry (base : Word) (s : State) : Prop extends FirstCallEntry
 
 def FirstLeafExpected : Prop :=
   ∀ (base : Word) (s : State), FirstLeafEntry base s →
-    ∃ q t, Quic.Vget.ARM64.Fetched (program base) s
-      (firstCallTrace base s ++ Quic.Vget.ARM64.expectedTrace (base - 41616) q) t ∧
+    ∃ q t, platform t = platform s ∧ Quic.Vget.ARM64.Entry (base - 57008) q ∧
+      Quic.Vget.ARM64.Fetched (program base) s (firstCallTrace base s) q ∧
+      Quic.Vget.ARM64.Fetched (Quic.Vget.ARM64.program (base - 57008)) q
+        (Quic.Vget.ARM64.expectedTrace (base - 57008) q) t ∧
+      q.mem = s.mem ∧ q.readReg64 .lr = base + 52 ∧
+      Quic.Vget.ARM64.input q = s.readReg64 (.gpr 0) ∧ Quic.Vget.ARM64.availablePtr q = s.readReg64 (.gpr 1) ∧
+      Quic.Vget.ARM64.output q = s.sp + 112 ∧
+      Quic.Vget.ARM64.Fetched (program base) s
+      (firstCallTrace base s ++ Quic.Vget.ARM64.expectedTrace (base - 57008) q) t ∧
       t.pc = base + 52 ∧ t.status = .Running ∧ t.sp = s.sp ∧
       t.readReg64 (.gpr 0) = Quic.Vget.statusWord
         (s.mem.read64 (s.readReg64 (.gpr 1))) s.mem.read8 (s.readReg64 (.gpr 0)) ∧

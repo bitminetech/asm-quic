@@ -33,7 +33,7 @@ def prologueTrace (base : Word) (s : State) : List Quic.Vget.TraceEvent :=
 
 def PrologueExpected : Prop :=
   ∀ (base : Word) (s : State), PrologueEntry base s →
-    ∃ t, FetchedReturn (program base) s (prologueTrace base s) t ∧
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (prologueTrace base s) t ∧
       t.pc = base + 28 ∧ t.status = .Running ∧ t.sp = frameBase s ∧
       t.readReg64 (.gpr 29) = frameBase s ∧ t.mem = frameMemory s ∧
       (∀ r, r ≠ 29 → t.readReg64 (.gpr r) = s.readReg64 (.gpr r))

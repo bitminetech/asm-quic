@@ -13,7 +13,7 @@ private def setupInst : List Instr :=
    .addSubShift .W64 .ADD (.gpr 20) (.gpr 19) (.gpr 20) .LSL 0,
    .logicalShift .W64 .ORR (.gpr 21) .xzr (.gpr 2) .LSL 0,
    .addSubImm .W64 .ADD (.gpr 2) .sp 112 false,
-   .bl (-41664)]
+   .bl (-57056)]
 
 theorem first_call_decodes :
     ((words.drop 7).take 6).map decode = setupInst.map some := by decide +kernel
@@ -53,7 +53,7 @@ theorem first_call_fetched : FirstCallExpected := by
   let s3 := (s2.writeReg64 (.gpr 20) (read 0 + count)).advancePC
   let s4 := (s3.writeReg64 (.gpr 21) (read 2)).advancePC
   let s5 := (s4.writeReg64 (.gpr 2) (s.sp + 112)).advancePC
-  let done := (s5.writeReg64 .lr (base + 52)).setPC (base - 41616)
+  let done := (s5.writeReg64 .lr (base + 52)).setPC (base - 57008)
   have h1 : (program base).evalInst setupInst[0] s = s1 := by
     simp [setupInst, program, s1, read, Program.evalInst, execInstWithSvc, shiftVal, shift64, evalLogical,
       State.readReg64, State.readReg, State.writeReg, State.writeReg64]
@@ -82,7 +82,7 @@ theorem first_call_fetched : FirstCallExpected := by
     simp [setupInst, program, s1, s2, s3, s4, s5, done, Program.evalInst, execInstWithSvc,
       State.readReg64, State.readReg, State.writeReg, State.writeReg64, State.advancePC, State.setPC,
       e.pc, BitVec.add_assoc, BitVec.sub_eq_add_neg]
-  refine ⟨done, ?_, ?_⟩
+  refine ⟨done, rfl, ?_, ?_⟩
   · change Quic.Vget.ARM64.Fetched (program base) s
       [(base + 28, none, none), (base + 32, some (read 1, 8), none),
        (base + 36, none, none), (base + 40, none, none),

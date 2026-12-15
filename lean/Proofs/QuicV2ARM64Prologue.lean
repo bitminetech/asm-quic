@@ -181,7 +181,7 @@ theorem prologue_fetched : PrologueExpected := by
       s2.readReg64 (.gpr r) = s.readReg64 (.gpr r) := by
     simp [s2, s1, State.readReg64, State.advancePC, State.writeReg64, State.setMem,
       RegFile.read, RegFile.write, hr]
-  refine ⟨s7, ?_, ?_, e.running, rfl, ?_, ?_, ?_⟩
+  refine ⟨s7, rfl, ?_, ?_, e.running, rfl, ?_, ?_, ?_⟩
   · unfold prologueTrace
     have entryPC : s.pc = base + BitVec.ofNat 64 0 := by simpa using e.pc
     refine fetchedAt e ⟨0, by decide⟩ (by decide +kernel) initial e.running entryPC ?_

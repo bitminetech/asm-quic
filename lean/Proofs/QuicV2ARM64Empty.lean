@@ -38,8 +38,8 @@ theorem empty_reject_fetched : EmptyExpected := by
   have step5 : (program base).evalInst (.moveWide .W64 .MOVZ (.gpr 0) 2 0) s4 = s5 := rfl
   have pc5 : s5.pc = base + 200 := by
     simp [s5, s4, State.advancePC, State.writeReg64, State.setPC, BitVec.add_assoc]
-  obtain ⟨u, trace, result⟩ := epilogue_fetched base s5 ⟨e.running, e.stackAligned, e.image, e.saves⟩ pc5
-  refine ⟨u, ?_, ?_⟩
+  obtain ⟨u, stable, trace, result⟩ := epilogue_fetched base s5 ⟨e.running, e.stackAligned, e.image, e.saves⟩ pc5
+  refine ⟨u, stable, ?_, ?_⟩
   · unfold emptyTrace
     refine fetchedAt e ⟨41, by decide⟩ (by decide +kernel) rfl e.running pc
       (by simp [observeReturn, Quic.Vget.ARM64.observeStep, pc]) step2 ?_

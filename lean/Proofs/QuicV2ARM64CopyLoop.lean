@@ -39,10 +39,13 @@ private theorem writeRetains (m : Memory) (addr : Word) (v : BitVec 8) :
 
 private theorem copyRun (base : Word) (remaining : Nat) (s : State) (e : CopyLoopEntry base s)
     (hr : (copyCount s).toNat - (copyIndex s).toNat = remaining) :
-    ∃ t, Quic.Vget.ARM64.Fetched (program base) s
+    ∃ t, platform t = platform s ∧ Quic.Vget.ARM64.Fetched (program base) s
         (copyEvents base (copySource s) (copyDestination s) (copyIndex s).toNat remaining) t ∧
       t.pc = base + 128 ∧ t.status = .Running ∧ t.sp = s.sp ∧ copySource t = copySource s ∧
       copyDestination t = copyDestination s ∧ copyCount t = copyCount s ∧ copyIndex t = copyCount s ∧
+      t.readReg64 (.gpr 19) = s.readReg64 (.gpr 19) ∧
+      t.readReg64 (.gpr 21) = s.readReg64 (.gpr 21) ∧
+      t.readReg64 (.gpr 22) = s.readReg64 (.gpr 22) ∧
       t.mem = copyEffect s.mem (copySource s) (copyDestination s) (copyIndex s).toNat remaining s.mem := by
   induction remaining generalizing s with
   | zero =>
@@ -57,7 +60,7 @@ private theorem copyRun (base : Word) (remaining : Nat) (s : State) (e : CopyLoo
       · simpa [copyWrite, idxWord] using e.staging (copyIndex s).toNat idx
       · intro i hi
         simpa [copyWrite, Quic.Vget.relativeAddress, idxWord] using e.apartCode i hi (copyIndex s).toNat idx
-    obtain ⟨q, walk, running, stack, source, dest, count, index, mem, position⟩ :=
+    obtain ⟨q, kept, walk, running, stack, source, dest, count, index, mem, r19, r21, r22, position⟩ :=
       copy_iteration_fetched base s copied
     have nextIndex : (copyIndex q).toNat = (copyIndex s).toNat + 1 := by
       rw [index]
@@ -118,9 +121,9 @@ private theorem copyRun (base : Word) (remaining : Nat) (s : State) (e : CopyLoo
       have rem : (copyCount q).toNat - (copyIndex q).toNat = k := by
         rw [count, nextIndex]
         omega
-      obtain ⟨t, rest, tpc, trun, tsp, tsrc, tdst, tcount, tidx, tmem⟩ := ih q next rem
-      refine ⟨t, ?_, tpc, trun, tsp.trans stack, tsrc.trans source, tdst.trans dest,
-        tcount.trans count, tidx.trans count, ?_⟩
+      obtain ⟨t, more, rest, tpc, trun, tsp, tsrc, tdst, tcount, tidx, rr19, rr21, rr22, tmem⟩ := ih q next rem
+      refine ⟨t, more.trans kept, ?_, tpc, trun, tsp.trans stack, tsrc.trans source, tdst.trans dest,
+        tcount.trans count, tidx.trans count, rr19.trans r19, rr21.trans r21, rr22.trans r22, ?_⟩
       · rw [source, dest, nextIndex] at rest
         rw [iterationEvents]
         exact fetchedAppend walk rest
@@ -136,7 +139,7 @@ private theorem copyRun (base : Word) (remaining : Nat) (s : State) (e : CopyLoo
       have exactly : copyIndex q = copyCount s := by
         apply BitVec.eq_of_toNat_eq
         omega
-      refine ⟨q, ?_, final, running, stack, source, dest, count, exactly, ?_⟩
+      refine ⟨q, kept, ?_, final, running, stack, source, dest, count, exactly, r19, r21, r22, ?_⟩
       · rw [iterationEvents]
         simpa [copyEvents] using walk
       · rw [iterationEffect]

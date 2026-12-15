@@ -10,13 +10,13 @@ def wireExtent (s : State) : Word := s.mem.read64 (entryCount s)
 
 structure FirstShortEntry (base : Word) (s : State) : Prop extends PrologueEntry base s where
   frameAligned : (frameBase s).toNat % 16 = 0
-  leafImage : Quic.Vget.ARM64.HasImage (base - 41616) s.mem
-  leafCode : (Quic.Baseline.Region.mk (base - 41616) Quic.Vget.ARM64.imageBytes.length).Valid
+  leafImage : Quic.Vget.ARM64.HasImage (base - 57008) s.mem
+  leafCode : (Quic.Baseline.Region.mk (base - 57008) Quic.Vget.ARM64.imageBytes.length).Valid
   linkAligned : (base + 52).toNat % 4 = 0
   wire : Quic.Vget.AlignedExtent (entryWire s) (wireExtent s).toNat
   count : Quic.Vget.AlignedExtent (entryCount s) 8
   scratch : Quic.Vget.AlignedExtent (frameBase s + 112) 16
-  frameCode : Quic.Vget.Apart (base - 41616) Quic.Vget.ARM64.imageBytes.length (frameBase s) 144
+  frameCode : Quic.Vget.Apart (base - 57008) Quic.Vget.ARM64.imageBytes.length (frameBase s) 144
   frameWire : Quic.Vget.Apart (entryWire s) (wireExtent s).toNat (frameBase s) 144
   frameCount : Quic.Vget.Apart (entryCount s) 8 (frameBase s) 144
   frameOut : Quic.Vget.Apart (entryOut s) 24 (frameBase s) 144
@@ -35,7 +35,7 @@ def FirstShortExpected : Prop :=
     ∃ q leaf t u,
       FetchedReturn (program base) s (prologueTrace base s) q ∧
       Quic.Vget.ARM64.Fetched (program base) q
-        (firstCallTrace base q ++ Quic.Vget.ARM64.expectedTrace (base - 41616) leaf) t ∧
+        (firstCallTrace base q ++ Quic.Vget.ARM64.expectedTrace (base - 57008) leaf) t ∧
       FetchedReturn (program base) t (rejectTrace base (frameBase s)) u ∧
       u.pc = s.readReg64 .lr ∧ u.status = .Running ∧ u.mem = frameMemory s ∧ u.sp = s.sp ∧
       u.readReg64 (.gpr 0) = 2 ∧

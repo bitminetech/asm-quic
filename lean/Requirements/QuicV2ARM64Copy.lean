@@ -28,10 +28,13 @@ def copyTrace (base : Word) (s : State) : List Quic.Vget.TraceEvent :=
 
 def CopyIterationExpected : Prop :=
   ∀ (base : Word) (s : State), CopyEntry base s →
-    ∃ t, Quic.Vget.ARM64.Fetched (program base) s (copyTrace base s) t ∧
+    ∃ t, platform t = platform s ∧ Quic.Vget.ARM64.Fetched (program base) s (copyTrace base s) t ∧
       t.status = .Running ∧ t.sp = s.sp ∧ copySource t = copySource s ∧
       copyDestination t = copyDestination s ∧ copyCount t = copyCount s ∧
       copyIndex t = copyIndex s + 1 ∧ t.mem = s.mem.write8 (copyWrite s) (s.mem.read8 (copyRead s)) ∧
+      t.readReg64 (.gpr 19) = s.readReg64 (.gpr 19) ∧
+      t.readReg64 (.gpr 21) = s.readReg64 (.gpr 21) ∧
+      t.readReg64 (.gpr 22) = s.readReg64 (.gpr 22) ∧
       t.pc = if (copyIndex s).toNat + 1 < (copyCount s).toNat then base + 108 else base + 128
 
 end Quic.V2.ARM64

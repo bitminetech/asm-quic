@@ -112,7 +112,7 @@ theorem copy_iteration_fetched : CopyIterationExpected := by
     simp [loopInst, Program.evalInst, execInstWithSvc, ConditionHolds, Quic.Vget.ARM64.compareCarry,
       order, s1, s2, s3, s4, done, State.setPState, State.writeReg64, State.advancePC,
       State.setMem, State.setPC, e.pc, BitVec.add_assoc]
-  refine ⟨done, ?_, ?_⟩
+  refine ⟨done, by unfold done; split <;> rfl, ?_, ?_⟩
   · unfold copyTrace
     refine fetchedAt e ⟨0, by decide⟩ (.inl rfl) e.running e.pc ?_ ?_
     · simp [Quic.Vget.ARM64.observeStep, loopInst, evalAddrMode, extendVal, MemWidth.bytes,

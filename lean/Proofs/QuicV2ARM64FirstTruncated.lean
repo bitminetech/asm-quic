@@ -14,12 +14,12 @@ theorem first_truncated (base : Word) (s : State) (e : FirstLeafEntry base s)
         (s.readReg64 (.gpr 0)) ≤ (s.mem.read64 (s.readReg64 (.gpr 1))).toNat)) :
     ∃ q t u,
       Quic.Vget.ARM64.Fetched (program base) s
-        (firstCallTrace base s ++ Quic.Vget.ARM64.expectedTrace (base - 41616) q) t ∧
+        (firstCallTrace base s ++ Quic.Vget.ARM64.expectedTrace (base - 57008) q) t ∧
       FetchedReturn (program base) t (rejectTrace base s.sp) u ∧
       u.pc = s.mem.read64 (s.sp + 8) ∧ u.status = .Running ∧ u.mem = s.mem ∧
       u.sp = s.sp + 144 ∧ u.readReg64 (.gpr 0) = 2 ∧
       (∀ r off, (r, off) ∈ savedRegisters → u.readReg64 (.gpr r) = s.mem.read64 (s.sp + off)) := by
-  obtain ⟨q, t, steps, resume, running, stack, status, mem, _, _, _⟩ :=
+  obtain ⟨q, t, _, _, _, _, _, _, _, _, _, steps, resume, running, stack, status, mem, _, _, _⟩ :=
     first_leaf_fetched base s e
   have cases := Quic.Vget.reference_cases
     (s.mem.read64 (s.readReg64 (.gpr 1))) s.mem.read8 (s.readReg64 (.gpr 0)) s.mem
@@ -33,7 +33,7 @@ theorem first_truncated (base : Word) (s : State) (e : FirstLeafEntry base s)
     · simpa only [State.spAligned, stack] using aligned
     · simpa only [mem] using e.image
     · simpa only [mem, stack] using saves
-  obtain ⟨u, finish, pc, running', restoredMem, restoredSP, rejection, saved⟩ :=
+  obtain ⟨u, _, finish, pc, running', restoredMem, restoredSP, rejection, saved⟩ :=
     reject_fetched base t reject resume status
   refine ⟨q, t, u, steps, ?_, ?_, running', restoredMem.trans mem, ?_, rejection, ?_⟩
   · simpa only [stack] using finish

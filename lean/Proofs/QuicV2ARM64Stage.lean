@@ -205,7 +205,7 @@ theorem stage_fetched : StageExpected := by
       BitVec.le_def.mpr (Nat.le_of_lt e.nonempty)
     rw [BitVec.toNat_sub_of_le bounded]
     exact Nat.sub_pos_of_lt e.nonempty
-  refine ⟨s8, ?_, ?_, e.running, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨s8, rfl, ?_, ?_, e.running, rfl, rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · unfold stageTrace
     refine fetchedAt (q := s) (t := s1) e ⟨19, by decide⟩ (by decide +kernel) initial e.running
       (by simp [e.pc]) ?_ step1 ?_

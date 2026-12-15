@@ -10,6 +10,6 @@ def emptyTrace (base sp : Word) : List Quic.Vget.TraceEvent :=
 def EmptyExpected : Prop :=
   ∀ (base : Word) (s : State), RejectEntry base s →
     s.pc = base + 164 →
-    ∃ t, FetchedReturn (program base) s (emptyTrace base s.sp) t ∧ Returned s t 2
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (emptyTrace base s.sp) t ∧ Returned s t 2
 
 end Quic.V2.ARM64

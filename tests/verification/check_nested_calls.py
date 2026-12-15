@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_v2": ("quic_vget", 2),
     "quic_tp_int": (("quic_vlen", 1), ("quic_vput", 3)),
     "quic_set_loss_timer": (("quic_space", 2), ("quic_pto_period", 2)),
     "quic_state_size": ("quic_layout", 1),
@@ -169,6 +170,23 @@ def check_paired_callees(entry, records):
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "V2":
+        ns = prefix.rsplit(".", 1)[1]
+        if isa == "arm64":
+            image, sites = f"{prefix}.imageBytes", f"((List.range {prefix}.words.length).map (· * 4))"
+            decoder = f"Quic.Vget.{ns}.imageBytes"
+        elif isa == "riscv64":
+            image, sites = f"({prefix}.bytes.map UInt8.ofBitVec)", f"({prefix}.sites.map {prefix}.Site.offset)"
+            decoder = f"(Quic.Vget.{ns}.imageBytes.map UInt8.ofBitVec)"
+        else:
+            image, sites = f"{prefix}.image", f"{prefix}.offsets"
+            decoder = f"Quic.Vget.{ns}.bytes"
+        return image, sites, (
+            f"let l := Quic.V2.Linked.sites .{profile}; "
+            f"(l.entry.toNat, l.incoming.map (fun e => (e.site.toNat, e.setup.map UInt8.toNat, "
+            f"e.bytes.map UInt8.toNat, e.resumeBytes.map UInt8.toNat)), l.leaf.toNat, "
+            f"l.nested.map (fun e => (e.site - l.entry).toNat), {decoder}.map UInt8.toNat, "
+            f"l.nested.map (fun e => (e.dest.toNat, e.bytes.map UInt8.toNat, e.resumeBytes.map UInt8.toNat)))")
     if name == "TPInt":
         return tp_registration(prefix, isa, profile)
     if name == "SetLossTimer":
@@ -235,7 +253,18 @@ def check(args, manifest, model, name, registrations):
                                                   registrations[target], name)
             continue
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
-        if name == "StateSize":
+        if name == "V2":
+            require(len(calls) == 7 and len(set(offsets)) == len(offsets) == 2, "wrong varint call roster")
+            reg = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
+            tail = bytes.fromhex("1300") if target.endswith("-riscv64") else b""
+            opts = dict(setups={pc: bytes(buf) for pc, buf, _, _ in calls}, fetch_tail=tail)
+            expected = []
+            for off in offsets:
+                i = sites.index(off)
+                ret, end = sites[i+1:i+3]
+                expected.append((callee, list(image[off:ret]), list(image[ret:end])))
+            require(extra == [expected], "varint nested call or continuation differs")
+        elif name == "StateSize":
             require(extra == [list(image)], "registered state-size image differs from execution")
             require(len(calls) == len(offsets) == 1, "wrong state-size call roster")
             reg = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]

@@ -31,7 +31,7 @@ theorem second_call_fetched : SecondCallExpected := by
   let s1 := (s.writeReg64 (.gpr 0) src).advancePC
   let s2 := (s1.writeReg64 (.gpr 1) (src + 8)).advancePC
   let s3 := (s2.writeReg64 (.gpr 2) (src + 16)).advancePC
-  let done := (s3.writeReg64 .lr (base + 144)).setPC (base - 41616)
+  let done := (s3.writeReg64 .lr (base + 144)).setPC (base - 57008)
   have move : (program base).evalInst (.logicalShift .W64 .ORR (.gpr 0) .xzr (.gpr 4) .LSL 0) s = s1 := by
     simp [program, s1, src, stagedPointer, Program.evalInst, execInstWithSvc, shiftVal, shift64,
       evalLogical, State.readReg64, State.readReg, State.writeReg, State.writeReg64]
@@ -43,10 +43,10 @@ theorem second_call_fetched : SecondCallExpected := by
     simp [program, s1, s2, s3, src, stagedPointer, Program.evalInst, execInstWithSvc, execAddSubImm,
       evalAddSub, addCarry, State.readReg64, State.readReg, State.writeReg, State.writeReg64,
       State.advancePC, RegFile.read, RegFile.write]
-  have call : (program base).evalInst (.bl (-41756)) s3 = done := by
+  have call : (program base).evalInst (.bl (-57148)) s3 = done := by
     simp [program, s1, s2, s3, done, Program.evalInst, execInstWithSvc,
       State.writeReg64, State.advancePC, State.setPC, e.pc, BitVec.add_assoc, BitVec.sub_eq_add_neg]
-  refine ⟨done, ?_, ?_⟩
+  refine ⟨done, rfl, ?_, ?_⟩
   · unfold secondCallTrace
     refine fetchedAt e ⟨32, by decide⟩ (instruction := .logicalShift .W64 .ORR (.gpr 0) .xzr (.gpr 4) .LSL 0)
       (by decide +kernel) rfl e.running e.pc ?_ ?_
@@ -62,7 +62,7 @@ theorem second_call_fetched : SecondCallExpected := by
     · simp [s1, s2, State.advancePC, State.writeReg64, e.pc, BitVec.add_assoc]
     · simp [Quic.Vget.ARM64.observeStep, s1, s2, State.advancePC, State.writeReg64, e.pc, BitVec.add_assoc]
     rw [output]
-    refine fetchedAt e ⟨35, by decide⟩ (instruction := .bl (-41756))
+    refine fetchedAt e ⟨35, by decide⟩ (instruction := .bl (-57148))
       (by decide +kernel) rfl e.running ?_ ?_ ?_
     · simp [s1, s2, s3, State.advancePC, State.writeReg64, e.pc, BitVec.add_assoc]
     · simp [Quic.Vget.ARM64.observeStep, s1, s2, s3, State.advancePC, State.writeReg64, e.pc, BitVec.add_assoc]

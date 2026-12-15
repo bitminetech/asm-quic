@@ -41,7 +41,7 @@ def publishMemory (s : State) : Memory :=
 
 def PublishExpected : Prop :=
   ∀ (base : Word) (s : State), PublishEntry base s →
-    ∃ t, FetchedReturn (program base) s (publishTrace base s) t ∧
+    ∃ t, platform t = platform s ∧ FetchedReturn (program base) s (publishTrace base s) t ∧
       t.pc = base + 200 ∧ t.status = .Running ∧ t.sp = s.sp ∧
       t.readReg64 (.gpr 0) = 0 ∧ t.mem = publishMemory s
 
