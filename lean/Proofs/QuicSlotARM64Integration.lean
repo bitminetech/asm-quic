@@ -74,7 +74,7 @@ theorem byte_effects : BytesExpected := by
   · intro address apart
     simp only [Memory.read8, Quic.Rd8.ARM64.stableCell _ _ _ _ apart]
 
-private theorem word_roundtrip (m : Memory) (a x : Word) : (m.write64 a x).read64 a = x := by
+theorem word_roundtrip (m : Memory) (a x : Word) : (m.write64 a x).read64 a = x := by
   simp [Memory.write64, Memory.read64, Memory.write8, Memory.read8]
   simp only [BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 56 = 48 + 8),
     BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide : 48 = 40 + 8),

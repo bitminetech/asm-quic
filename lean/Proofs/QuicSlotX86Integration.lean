@@ -122,7 +122,7 @@ private theorem roundtrip_readN_bytes (m : Mem) : ∀ (n : Nat) (a v : BitVec 64
       · simp [hi, h64, BitVec.getLsbD_of_ge v i (by omega)]
 
 /-- **THE ROUND TRIP.** A quadword written at `a` reads back at `a`. -/
-private theorem roundtrip_readSize_writeSize_q (m : Mem) (a v : BitVec 64) : (m.writeSize .q a v).readSize .q a = v := by
+theorem roundtrip_readSize_writeSize_q (m : Mem) (a v : BitVec 64) : (m.writeSize .q a v).readSize .q a = v := by
   show (m.writeN a v 8).readN a 8 = v
   apply BitVec.eq_of_getLsbD_eq
   intro i hi
