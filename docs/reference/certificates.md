@@ -595,6 +595,10 @@ quic_der_sig_get(input, bounds, found, signature) -> status
 [Lean reader](../../lean/Reference/QuicDerSigGet.lean) ·
 [ETHLIB DER at c8ebfed](https://github.com/ethereum/EthLib/blob/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Serialization/Der.lean)
 
+### Proofs
+
+- [`equal` for all seven linked targets](../formal/quic-der-sig-get.md), including both calls to `quic_der_int_get`.
+
 ## Function `quic_der_int_put`
 
 Writes the canonical DER INTEGER for an unsigned 256-bit value.

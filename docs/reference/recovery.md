@@ -1399,6 +1399,10 @@ quic_persistent_congestion(conn, span) -> status
 [Appendix B.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-B.8), and
 [§5.2](https://www.rfc-editor.org/rfc/rfc9002.html#section-5.2).
 
+### Proofs
+
+- [`equal` for all seven targets](../formal/quic-persistent-congestion.md), with the qualifying send-time span supplied by the loss detector.
+
 ## Function `quic_set_loss_timer`
 
 Sets the loss detection timer. [RFC 9002 §6.2 and Appendix A.8](https://datatracker.ietf.org/doc/html/rfc9002#appendix-A.8)

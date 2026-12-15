@@ -1,4 +1,4 @@
-import Expected.QuicSlotRVRun
+import Expected.QuicSlotRVAudit
 import Proofs.QuicSlotRVFetch
 import Proofs.RISCV64WordRAM
 import Proofs.RISCV64StableRAM
@@ -732,7 +732,7 @@ private theorem retirePath_step {initial next : RAMMachine} (base : Word) (off :
     run_read _ .PC _ pc
   simp only [retirePath, run_bind, atPC, if_pos rfl, ↓reduceIte, step]
 
-theorem run : RunExpected := by
+theorem audited : AuditedExpected := by
   intro m initial a footprint scope ctx
   let replay : Replay := ⟨m, initial, a⟩
   let ground : Grounded replay := ⟨footprint, scope, ctx⟩
@@ -900,7 +900,7 @@ theorem run : RunExpected := by
       (pc : u.regs.get? .PC = some (addr 54)) :
       (retireFetched executeSite).run u = .ok true (writeAt u (addr 56) .x17 0) :=
     writeSite ctx.code u ⟨15, by decide⟩ (addr 56) frame pc (toAddress _ 54 2) .x17 0 (by decide) rfl
-  refine ⟨finished, ?_, ?_, ?_, ?_, read_put _ _ _, ?_⟩
+  refine ⟨finished, ?_, ?_, ?_, ?_, ?_, read_put _ _ _, ?_⟩
   · change (retireSteps (executionPath replay.mapping replay.args).length).run (Replay.s0 replay) = .ok true finished
     by_cases inside : InRange replay.mapping replay.args
     · by_cases same : Current replay.mapping replay.args
@@ -989,6 +989,73 @@ theorem run : RunExpected := by
       rw [start]
       exact clear f5 (by simpa [inside] using p5)
         (by simp [ready, Replay.ready, Replay.rejected, Replay.accepted, inside] <;> rfl)
+  · change Audited replay.mapping replay.args (Replay.s0 replay)
+      (executionPath replay.mapping replay.args) finished
+    have at0 : (Replay.s0 replay).regs.get? .PC = some (Replay.addr replay 0) := by
+      simpa [Replay.addr, sitePC, Replay.s0] using ctx.pc
+    have countPtr : (Replay.s1 replay).regs.get? .x11 = some a.countPtr := by
+      simp [Replay.s1, Replay.s0, writeAt, stage, put, Std.ExtDHashMap.get?_insert]
+      exact ctx.countReg
+    have stridePtr : (Replay.s5 replay).regs.get? .x12 = some a.stridePtr := by
+      simp [Replay.s5, Replay.s4, Replay.s3, Replay.s2, Replay.s1, Replay.s0, takeAt, writeAt,
+        stage, put, Std.ExtDHashMap.get?_insert]
+      exact ctx.strideReg
+    have tablePtr : (Replay.s7 replay).regs.get? .x10 = some a.tablePtr := by
+      simp [Replay.s7, Replay.s6, Replay.s5, Replay.s4, Replay.s3, Replay.s2, Replay.s1, Replay.s0,
+        takeAt, writeAt, stage, put, Std.ExtDHashMap.get?_insert]
+      exact ctx.tableReg
+    have generationPtr : (Replay.s10 replay).regs.get? .x16 = some (Replay.projected replay) := by
+      simp [Replay.s10, writeAt, put, Std.ExtDHashMap.get?_insert]
+    have livePtr : (Replay.s13 replay).regs.get? .x16 = some (Replay.projected replay) := by
+      simp [Replay.s13, Replay.s12, Replay.s11, takeAt, writeAt, stage, put,
+        Std.ExtDHashMap.get?_insert, generationPtr]
+    have first {tail} (rest : Audited replay.mapping replay.args (Replay.s5 replay) tail finished) :
+        Audited replay.mapping replay.args (Replay.s0 replay) (0::2::6::10::14::tail) finished :=
+      .next at0 ⟨_,ctx.handleReg,rfl,rfl⟩ h1
+        (.next p1 ⟨_,countPtr,rfl,rfl⟩ h2
+          (.next p2 ⟨rfl,rfl⟩ h3 (.next p3 ⟨rfl,rfl⟩ h4 (.next p4 ⟨rfl,rfl⟩ h5 rest))))
+    have checked (inside : InRange replay.mapping replay.args) {tail}
+        (rest : Audited replay.mapping replay.args (Replay.s13 replay) tail finished) :
+        Audited replay.mapping replay.args (Replay.s5 replay)
+          (18::22::26::30::32::36::40::42::tail) finished := by
+      have next : (Replay.s5 replay).regs.get? .PC = some (Replay.addr replay 18) := by
+        simpa [inside] using p5
+      exact .next next ⟨_,stridePtr,rfl,rfl⟩ (h6 inside)
+        (.next p6 ⟨rfl,rfl⟩ h7 (.next p7 ⟨_,tablePtr,rfl,rfl⟩ h8
+          (.next p8 ⟨rfl,rfl⟩ h9 (.next p9 ⟨rfl,rfl⟩ h10
+            (.next p10 ⟨_,generationPtr,rfl,rfl⟩ (h11 inside)
+              (.next p11 ⟨rfl,rfl⟩ h12 (.next p12 ⟨rfl,rfl⟩ h13 rest)))))))
+    have finish : Audited replay.mapping replay.args ready [56,60,62] finished :=
+      .next readyPC ⟨_,readyDest,rfl,rfl⟩ hStore
+        (.next (read_put _ _ _) ⟨rfl,rfl⟩ hStatus
+          (.next (read_put _ _ _) ⟨rfl,rfl⟩ hReturn (.done _)))
+    have clear {s : RAMMachine} (frame : ProtectedFrame footprint initial s)
+        (pc : s.regs.get? .PC = some (Replay.addr replay 54))
+        (next : ready = writeAt s (Replay.addr replay 56) .x17 0) :
+        Audited replay.mapping replay.args s [54,56,60,62] finished :=
+      .next pc ⟨rfl,rfl⟩ (hclear s frame pc) (by rw [← next]; exact finish)
+    by_cases inside : InRange replay.mapping replay.args
+    · by_cases same : Current replay.mapping replay.args
+      · have at46 : (Replay.s13 replay).regs.get? .PC = some (Replay.addr replay 46) := by
+          simpa [same] using p13
+        by_cases empty : Vacant replay.mapping replay.args
+        · simp only [executionPath, inside, same, empty, ↓reduceIte, List.cons_append, List.nil_append]
+          refine first (checked inside (.next at46 ⟨_,livePtr,rfl,rfl⟩ (h14 same inside)
+            (.next p14 ⟨rfl,rfl⟩ h15 ?_)))
+          exact clear f15 (by simpa [empty] using p15)
+            (by simp [ready, Replay.ready, Replay.rejected, Replay.accepted, inside, same, empty] <;> rfl)
+        · simp only [executionPath, inside, same, empty, ↓reduceIte, List.cons_append, List.nil_append]
+          refine first (checked inside (.next at46 ⟨_,livePtr,rfl,rfl⟩ (h14 same inside)
+            (.next p14 ⟨rfl,rfl⟩ h15 ?_)))
+          have eq : ready = Replay.s15 replay := by simp [ready, Replay.ready, Replay.accepted, inside, same, empty]
+          rw [← eq]
+          exact finish
+      · simp only [executionPath, inside, same, ↓reduceIte, List.cons_append, List.nil_append]
+        exact first (checked inside (clear f13 (by simpa [same] using p13)
+          (by simp [ready, Replay.ready, Replay.rejected, Replay.accepted, inside, same] <;> rfl)))
+    · simp only [executionPath, inside, ↓reduceIte, List.cons_append, List.nil_append]
+      exact first (clear f5 (by simpa [inside] using p5)
+        (by simp [ready, Replay.ready, Replay.rejected, Replay.accepted, inside] <;> rfl))
   · change (Replay.finished replay).mem =
       (patchWord replay.initial replay.args.physical (desired replay.mapping replay.args)).mem
     by_cases ok : Replay.accepted replay <;> by_cases inside : InRange replay.mapping replay.args <;>
@@ -1011,5 +1078,10 @@ theorem run : RunExpected := by
         read_put_other _ _ _ _ h10reg, read_put_other _ _ _ _ h13reg, read_put_other _ _ _ _ h16reg,
         read_put_other _ _ _ _ h17reg] <;> rfl
 
+
+theorem run : RunExpected := by
+  intro m s a footprint scope h
+  obtain ⟨t, steps, path, _, mem, status, pc, regs⟩ := audited m s a footprint scope h
+  exact ⟨t, steps, path, mem, status, pc, regs⟩
 
 end Quic.Slot.RISCV64

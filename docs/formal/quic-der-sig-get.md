@@ -14,6 +14,23 @@ partial scalar publication. [Independent reference](../../lean/Reference/QuicDer
 [Expected statements](../../lean/Expected/QuicDerSigGetReference.lean) ·
 [Reference replay](../../tests/verification/replay_der_sig_get_reference_scoped.sh)
 
+## Current registration
+
+The [linked coordinates](../../lean/Expected/QuicDerSigGetLinked.lean)
+select each of the three incoming calls and both INTEGER calls for each
+target. The [binding check](../../tests/verification/check_nested_calls.py)
+compares the caller setup and continuation, verifies both direct call
+destinations and matches the callee image and both return sites to the
+checked `quic_der_int_get` record from the same artifact. The
+[ARM64](../../lean/Proofs/QuicDerSigGetARM64.lean),
+[x86-64](../../lean/Proofs/QuicDerSigGetX86_64.lean) and
+[RV64](../../lean/Proofs/QuicDerSigGetRISCV64.lean) declarations close the
+INTEGER registration with the current coordinates. The caller supplies
+aligned, disjoint output loans and public peer data. Previously written
+output bytes and unused capacity remain private.
+
+## Earlier development evidence
+
 The linked checker passed on all seven profiles. It checked the physical
 function bytes, three incoming direct calls, both direct calls to the
 sealed INTEGER reader, and the reader's linked body. The exact-image

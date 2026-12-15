@@ -4,6 +4,55 @@ import check_packet_leaves as packets
 from check_registered_leaves import measure
 from ci_modules import digest, require
 
+# Three setup instructions, the call, and the first instruction at each return PC.
+ACTION_WINDOWS = {
+    "arm64": [
+        ("800740f9e10309aa22410091", "f2d2ff97", "000100b5"),
+        ("800740f9e10309aa22410091", "49cfff97", "801f00b5"),
+        ("800740f9e10309aa22410091", "1acfff97", "a01900b5"),
+        ("800740f9e10309aa22410091", "bcceff97", "e00d00b5"),
+        ("800740f9e10309aa22410091", "9dceff97", "000a00b5"),
+        ("800740f9e10309aa22410091", "7bceff97", "c00500b5"),
+        ("800740f9e10309aa22410091", "9ccbff97", "200c00b5"),
+        ("800740f9e10309aa22410091", "b6c3ff97", "200f00b5"),
+        ("800740f9e10309aa22410091", "06baff97", "c00100b5"),
+        ("800740f9e10309aa22410091", "41b9ff97", "000100b5"),
+        ("800740f9e10309aa22410091", "33b8ff97", "a01300b5"),
+        ("800740f9e10309aa22410091", "bfb7ff97", "200500b5"),
+        ("800740f9e10309aa22410091", "a8b7ff97", "400200b5"),
+    ],
+    "x86_64": [
+        ("498b7e08488d742420488d542430", "e82349ffff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e8f63bffff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e8223bffff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e8e039ffff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e85f39ffff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e8c838ffff", "4885c0"),
+        ("498b7e08488d742430488d542440", "e8962cffff", "4885c0"),
+        ("498b7e08488db42400050000488d942410050000", "e8c00affff", "4885c0"),
+        ("498b7e08488d742420488d542430", "e896e3feff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e802e1feff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e863ddfeff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e8bbdbfeff", "4885c0"),
+        ("498b7e08488d742440488d542450", "e85adbfeff", "4885c0"),
+    ],
+    "riscv64": [
+        ("03358d000c011009", "ef608ffe", "09ed"),
+        ("03358d000c091011", "ef503fb9", "63110536"),
+        ("03358d000c091011", "ef503faf", "6311052c"),
+        ("03358d000c091011", "ef507f9b", "63130518"),
+        ("03358d000c091011", "ef50df94", "631e0510"),
+        ("03358d000c091011", "ef50bf8d", "4de5"),
+        ("03358d000c011009", "ef401ff3", "63180514"),
+        ("03358d009305015513060156", "ef300fd3", "6315051c"),
+        ("03358d008c181001", "ef102faa", "1de1"),
+        ("03358d000c091011", "ef106f81", "01ed"),
+        ("03358d000c091011", "ef009fc4", "631a0520"),
+        ("03358d000c091011", "ef009fab", "51e1"),
+        ("03358d000c091011", "ef001fa7", "15ed"),
+    ],
+}
+
 # These two statements quantify over a relocated function and its caller.
 POSITIONS = {
     "CheckAddr": {
@@ -72,6 +121,52 @@ def registration(name, prefix, isa, target, profile):
     system = "" if isa == "riscv64" else " ." + target.split("-")[0]
     image = f"({prefix}.registered{system}).image"
     root = f"Quic.{name}"
+    if name == "Action":
+        linked = root + ".Registered"
+        sites = f"(List.range {linked}.armWords.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        return (image, sites, f"(({linked}.linkedEntry .{profile}).toNat, "
+                f"({linked}.linkedCalls .{profile}).map BitVec.toNat)")
+    if name == "Slot":
+        linked = root + ".Registered"
+        sites = f"({linked}.retireSites .{profile}).map Prod.fst"
+        return (f"({linked}.image .{profile})", sites,
+                f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
+                "(s.offset, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
+    if name in ("WakeAt", "HeapRoom"):
+        image = f"({root}.Registered.image .{profile})"
+    if name == "PersistentCongestion":
+        claims = {"arm64": f"armClaims .{profile}", "riscv64": "rvClaims", "x86_64": f"x86Claims .{profile}"}
+        image = f"({root}.Baseline.{claims[isa]}).image"
+    if name in ("WakeAt", "HeapRoom", "Layout", "PersistentCongestion"):
+        if isa == "x86_64":
+            sites = (f"let code := {image}; "
+                     "((List.range code.length).foldl (fun (acc : Nat × List Nat) _ => "
+                     f"match {prefix}.decode (code.drop acc.1) with "
+                     "| none => acc | some i => (acc.1 + i.len, acc.1 :: acc.2)) (0, [])).2.reverse")
+        else:
+            sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
+        if name == "PersistentCongestion":
+            linked = root + ".Linked"
+            padding = (f"({prefix}.fetchImage.drop ({image}).length).map UInt8.toNat"
+                       if isa == "riscv64" else "([] : List Nat)")
+            return (image, sites,
+                    f"let s := {linked}.incoming .{profile}; (({linked}.linkedEntry .{profile}).toNat,"
+                    " s.distance, s.setup.map UInt8.toNat, s.call.map UInt8.toNat,"
+                    f" s.continuation.map UInt8.toNat, {padding})")
+        if name != "Layout":
+            linked = root + ".Registered"
+            setup = "s.setup.map UInt8.toNat" if name == "HeapRoom" else "([] : List Nat)"
+            padding = "([] : List Nat)"
+            if isa == "riscv64":
+                padding = (f"({linked}.fetchPadding .linuxRV).map UInt8.toNat" if name == "HeapRoom" else
+                           f"({linked}.rvFetchImage.drop ({image}).length).map UInt8.toNat")
+            return (image, sites,
+                    f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
+                    f"(s.offset, {setup}, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), {padding})")
+        linked = root + ".Registered"
+        return (image, sites,
+                f"(({linked}.linkedEntry .{profile}).toNat, ({linked}.incoming .{profile}).map (fun s => "
+                "(s.offset, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)))")
     if name == "RangesAdd":
         sites = f"(List.range {prefix}.words.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
         linked = root + ".Registered"
@@ -125,7 +220,28 @@ def check(args, manifest, model, name, registrations):
     for target, info in manifest["artifacts"].items():
         sites, *row = registrations[target]
         opts = {}
-        if name in WINDOWS:
+        if name == "Action":
+            entry, calls = row
+            edges = list(zip(calls, ACTION_WINDOWS[args.isa], strict=True))
+            reg = [(entry, pc, list(bytes.fromhex(raw)), list(bytes.fromhex(ret))) for pc, (_, raw, ret) in edges]
+            opts["setups"] = {pc: bytes.fromhex(buf) for pc, (buf, _, _) in edges}
+        elif name == "PersistentCongestion":
+            entry, distance, setup, call, resume, padding = row
+            pc = entry - distance
+            reg = [(entry, pc, call, resume)]
+            opts = dict(setups={pc: bytes(setup)}, fetch_tail=bytes(padding))
+        elif name in ("Layout", "Slot", "WakeAt", "HeapRoom"):
+            entry, calls, *extra = row
+            width = {"arm64": 4, "riscv64": 2, "x86_64": 5}[args.isa] if name == "Slot" else None
+            if name == "HeapRoom":
+                width = {"arm64": 4, "riscv64": 4, "x86_64": 7}[args.isa]
+            if name in ("WakeAt", "HeapRoom"):
+                opts["fetch_tail"] = bytes(extra[0])
+            reg = [(entry, entry + off, raw, ret[:width]) for off, _, raw, ret in calls]
+            if name in ("Slot", "HeapRoom"):
+                opts["continuations"] = {entry + off: bytes(ret) for off, _, _, ret in calls}
+            opts["setups"] = {entry + off: bytes(buf) for off, buf, _, _ in calls if buf}
+        elif name in WINDOWS:
             reg = POSITIONS[name][target] if name in POSITIONS else row
             opts["window_hash"] = WINDOWS[name][args.isa]
         else:

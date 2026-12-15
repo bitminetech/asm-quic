@@ -1013,6 +1013,14 @@ quic_heap_room(order, room) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `order`, `room`.
 
+### Reference
+
+- [Lean heap capacity](../../lean/Reference/QuicHeapRoom.lean) follows the order bounds and block header in the internal heap layout.
+
+### Proofs
+
+- [`equal` for the seven target profiles](../formal/quic-heap-room.md), including the capacity conversion in `quic_conn_new`.
+
 ## Function `quic_random`
 
 Draws random bytes from the generator of the state: SHA-256(key || counter) for each 32 bytes, the counter one higher each time.
@@ -1138,6 +1146,7 @@ quic_action(actions, request, offset) -> status
 ### Reference
 
 - [Lean action append and rollback](../../lean/Reference/QuicAction.lean), derived from the internal Action and ByteList layouts and the queued append requirement at asm-quic commit `94b23442fcb323bf6cc313ec8747717f15780d4a`.
+- [`equal` expected statements and assumptions for all seven builds](../formal/quic-action.md).
 
 ## Function `quic_room`
 
@@ -1235,6 +1244,11 @@ quic_wake_at(time, wake) -> status
 - Stores `time` to `wake` exactly when `time` is strictly earlier in unsigned order. An absent requested deadline leaves the current wake unchanged.
 - Preserves all memory outside the wake word.
 
+### Function never
+
+- Increases the current deadline or stores a word on an equal-time comparison.
+- Makes a call or starts pending work.
+
 ### Effects
 
 - Borrows both pointers until return.
@@ -1255,6 +1269,10 @@ quic_wake_at(time, wake) -> status
 ### Reference
 
 - Appendix A.8 selects the earliest loss time across packet number spaces and uses a strict earlier-time test when computing the PTO time. This node uses the same earliest-time operation to combine the resulting recovery deadline with its other eligible timers. The pinned EthLib QUIC modules cover wire encoding, packets, keys, protection and TLS. [RFC 9002 Appendix A.8](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.8) · [Pinned EthLib QUIC modules](https://github.com/ethereum/EthLib/tree/c8ebfeda63e6603abb6e4db4531f2888bc6b49ec/EthLib/Networking/Quic) · [Local Lean reference](../../lean/Reference/QuicWakeAt.lean)
+
+### Proofs
+
+- [`equal` for the seven target profiles](../formal/quic-wake-at.md).
 
 ## Function `quic_slot`
 
@@ -1286,6 +1304,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 - Supply the table offset and count from the same well-formed connection or stream table in the state and the corresponding slot stride.
 - Supply an independently established readable state extent containing the complete table. The table starts at a positive offset.
 - Lend readable input buffers and an exclusive eight-byte output buffer disjoint from the inputs, code and the callee's stack.
+- Keep the state and caller frame separate. Lend aligned words and maintain exclusive ownership of the result until return. Treat the argument addresses, table offset, count, stride, handle, selected generation and matching occupancy as public. The caller controls preparation, invocation timing and use of the returned offset.
 
 ### Function does
 
@@ -1300,6 +1319,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 ### Limits
 
 - Stack of its own is 8 bytes on x86-64 including the return address, and 0 bytes on ARM64 and RISC-V.
+- Retires at most 16 instructions on x86-64 and 19 on ARM64 and RV64.
 
 ### ABI
 
@@ -1313,7 +1333,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 
 ### Proofs
 
-- [Linked development checks and scoped Lean evidence](../formal/quic-slot.md).
+- [`equal` for all seven target profiles](../formal/quic-slot.md).
 
 ## Function `quic_conn`
 

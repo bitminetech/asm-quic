@@ -28,6 +28,7 @@ import check_may_elicit_baseline as admission
 import check_space_linked as space
 import check_timer_calls as timers
 import check_buffer_leaves as buffers
+import check_shell_leaves as shell
 import check_nested_calls as nested
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
@@ -38,6 +39,56 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ShellSockaddr": {
+        "arm64": {
+            "linux": "309057b2509c9ff7cdcdca0995298b58ff84d3a12d4ef53abb4d23c043c1d866",
+            "macos": "72d28264b4bcfd51aceaea7e74600e28fc52f559647767d2a7ec751adb1db684",
+            "windows": "a0a391178b679a79e03a92e2f54be0cfc5c905d7fe4103114557197864486308"
+        },
+        "riscv64": {
+            "linux": "9e3c71cbf2e460a67081520f2aa005498f9d988245a836c2e67462c08259be9e"
+        },
+        "x86_64": {
+            "linux": "db3e9582675f31f740dfd3c332af3ae50bdece817d336011190096203427630e",
+            "macos": "02afef7cbf95b45dfa3e217333e95b297d6183292afed0446ef8deb2f29f04da",
+            "windows": "a127189e39caa8e420413c411019ca137fd8d319459bed1551ac60f7127193ff"
+        }
+    },
+    "Action": {
+        "arm64": "a7d9077fe98140175261d817b8b491f427fedd3c01a0f51fd1131b659be91660",
+        "riscv64": "a9671b352bb479804573a8acc4bd8d4e358a720d911b15b2ed749e105bd9700c",
+        "x86_64": "e1056601a9f5e381628adda512aed5dcc4189b046c645de4f61889dfb79d7abc"
+    },
+    "PersistentCongestion": {
+        "arm64": "d7a558539bf053cc465fa5a38068961487ede10fb57319594ba941f1eb5a412b",
+        "riscv64": "d866f413a72245b0e54ca03e8da796a199ed34748e400cd3d721a35543bb864a",
+        "x86_64": "81a4742a750ca77dd37a764456f66627b664c3a40801695150b12eddbb9c4e8b"
+    },
+    "HeapRoom": {
+        "arm64": "b2c1091addd161ebd1ad05a64d615872d8164b094994da9ae8644db88fb4864e",
+        "riscv64": "1ba6c12cf9773bfa289f6e1791955ebd1867aac205232f6118b396bdd8f29825",
+        "x86_64": "f1c165f3827571a5d60628cf936cda86c413fc86772dfb1f40a092d5f52a5154"
+    },
+    "WakeAt": {
+        "arm64": "deeee5de1faece63340397eb3d9459593d61979c89c53d9f6149ad830adb21a6",
+        "riscv64": "2a12a2fb5750c3ece23aad56eea5f922e2f4c0fdbfc51f5aba979fc6528df755",
+        "x86_64": "a768f449ae81875c05de89e2eb2e4ff009bc6ac5f6f43c67313b3083c1d51c03"
+    },
+    "DerSigGet": {
+        "arm64": "f02b829141fba6e1e14cce4e7499f89f269052c63674b39c32a5eef8a20393ee",
+        "riscv64": "af408825161954896d874bcf24bc9fc9a647b0628e80c2f25a0dd0bec19d7fb5",
+        "x86_64": "831cc06c1431bbd0f614ee331f33c6a2b6a49c06fbb7a3078d1b6d46056e6d30"
+    },
+    "Slot": {
+        "arm64": "85b7c5a2adbfb3682f8f863af6587d84016e3f31b78c02df2146b15bf364584d",
+        "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
+        "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
+    },
+    "Layout": {
+        "arm64": "1dda80a17556f41ea723baedb94df1f705b7b63d3eeb5ad89091093a8baf8942",
+        "riscv64": "833d51afc9b23a5ae4077019d40d721c9e3c7e0d38fe9377fdf2ee8fd1d3010f",
+        "x86_64": "5e6c0727450f18bb862a9fc0b73168d6ee9cec47ac94a88766bea68c8b24e6dd"
+    },
     "RangesAdd": {
         "arm64": "051ae23d5b7cc3503c2e4e8bb7c792379957839e6134be1a91074f9ffba5d6be",
         "riscv64": "9a9bd70c455720b9a98f7fc7a8024c2c0fbbe20b2e8d09f4b3bd22e17e9a1562",
@@ -452,20 +503,37 @@ LEAVES = {
 }
 
 
+def boundary(name):
+    return "shell" if name == "ShellSockaddr" else "core"
+
+
+def artifact_name(name, system):
+    binary = "loop" if boundary(name) == "shell" else "runner"
+    return binary + (".exe" if system == "windows" else "")
+
+
 def image_digest(name, isa, system):
     pin = IMAGES[name][isa]
     return pin[system] if isinstance(pin, dict) else pin
 
 
 def module_name(name, suffix):
+    if name in ("Action", "PersistentCongestion", "ShellSockaddr"):
+        return f"Quic{name}{suffix}Equal"
+    if name in ("WakeAt", "HeapRoom"):
+        return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
+    if name == "Slot":
+        return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
+    if name == "Layout":
+        return expected_module_name(name, suffix) + "Replay"
     if name == "RangesAdd":
         return "QuicRangesAdd" + {"ARM64": "ARM64Public", "X86_64": "X86Equal", "RISCV64": "RISCV64Equal"}[suffix]
     if name == "RingTidy":
         return "QuicRingTidy" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Registered"
     if name == "StreamHandle":
         return "QuicStreamHandle" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Call"
-    if name == "DerSigPut":
-        return f"QuicDerSigPut{suffix}"
+    if name in ("DerSigPut", "DerSigGet"):
+        return f"Quic{name}{suffix}"
     if name == "StreamRead":
         return "QuicStreamRead" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Equal"
     if name in ("CertMessage", "AppendIn"):
@@ -509,9 +577,15 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("StreamRead", "CrxCompact", "RangesAdd"):
+    if name in ("WakeAt", "HeapRoom"):
+        return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
+    if name == "Slot":
+        return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
+    if name == "Layout":
+        return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
+    if name in ("Action", "StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
-    if name in ("DerSigPut", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")
@@ -588,7 +662,7 @@ def bind(args, manifest, name, driver, prefix, model, placements=None):
         require(placement["image_sha256"] == target_sha, f"wrong reviewed image for {function} on {target}")
         expected, theorem = statements(name, prefix, system)
         records.append(dict(function=function, proof="equal", isa=isa, os=system,
-                            boundary=placement["format"] + "/core", source_commit=args.source,
+                            boundary=placement["format"] + "/" + boundary(name), source_commit=args.source,
                             artifact_sha256=artifact["sha256"], linked_entry=placement["entry"],
                             call_count=len(placement["calls"]), image_sha256=target_sha, placement=placement,
                             expected=expected, theorem=theorem))
@@ -655,6 +729,8 @@ def validate(job, args, manifest, name):
     elif driver is admission:
         model = admission.extract(job, expected, prefix, manifest, isa)
         placements = admission.placements(args, manifest, model)
+    elif name == "ShellSockaddr":
+        model, placements = shell.extract_check(job, args, manifest, expected, prefix)
     elif name in REGISTERED and driver is not nonce:
         extracted = extract_sites(job, driver, expected, prefix, image_name, isa)
         model = extracted[0]
@@ -704,22 +780,27 @@ def main():
     args.objdump, args.nm = args.llvm / "llvm-objdump", args.llvm / "llvm-nm"
     for tool in (args.objdump, args.nm):
         require(digest(tool) == BINARIES[tool.name], "unexpected LLVM binary")
-    artifacts = {}
-    for target in sorted(put24.TARGETS):
-        if target.split("-")[1] != args.isa:
+    manifests = {}
+    for name in LEAVES:
+        if boundary(name) in manifests:
             continue
-        name = "runner.exe" if target.startswith("windows-") else "runner"
-        path = args.artifact_root / target / name
-        require(path.is_file() and not path.is_symlink(), f"missing linked artifact {target}")
-        artifacts[target] = dict(path=f"{target}/{name}", sha256=digest(path), size=path.stat().st_size)
-    manifest = dict(source_commit=args.source, artifacts=artifacts, tools=BINARIES)
+        artifacts = {}
+        for target in sorted(put24.TARGETS):
+            system, isa = target.split("-")
+            if isa != args.isa:
+                continue
+            binary = artifact_name(name, system)
+            path = args.artifact_root / target / binary
+            require(path.is_file() and not path.is_symlink(), f"missing linked artifact {path}")
+            artifacts[target] = dict(path=f"{target}/{binary}", sha256=digest(path), size=path.stat().st_size)
+        manifests[boundary(name)] = dict(source_commit=args.source, artifacts=artifacts, tools=BINARIES)
     with tempfile.TemporaryDirectory() as temp:
         job = Replay(Path(temp), REVIEW, args.current, args.imports, args.lean_bin)
         records = []
         proofs = []
         require(LEAVES.keys() == IMAGES.keys(), "inconsistent registration")
         for name in LEAVES:
-            proof, targets = validate(job, args, manifest, name)
+            proof, targets = validate(job, args, manifests[boundary(name)], name)
             proofs.append(proof)
             for entry in targets:
                 if entry["function"] in WRAPPERS:

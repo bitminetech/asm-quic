@@ -5,10 +5,24 @@ import check_packet_leaves as packets
 from check_registered_leaves import measure
 from ci_modules import digest, require
 
-CALLEES = {"quic_stream_handle": ("quic_handle", 1), "quic_der_sig_put": ("quic_der_int_put", 2)}
+CALLEES = {
+    "quic_stream_handle": ("quic_handle", 1),
+    "quic_der_sig_put": ("quic_der_int_put", 2),
+    "quic_der_sig_get": ("quic_der_int_get", 2),
+}
 
 # Eight instructions of setup, the direct call and the first continuation.
-DER_WINDOWS = {
+DER_GET_WINDOWS = {
+    "linux-arm64": "1637fc12e1df38e7d4b64ef49a4594be1d2a0e0286654036ac0b25448105c969",
+    "linux-riscv64": "e6cae35cc565295d294387ccf55b516d7258d22cc4a2d493d18068fda48c9979",
+    "linux-x86_64": "51b0240ada8bacd67a31289704306230db51373ea802727ba1c202dbaa3713af",
+    "macos-arm64": "1637fc12e1df38e7d4b64ef49a4594be1d2a0e0286654036ac0b25448105c969",
+    "macos-x86_64": "51b0240ada8bacd67a31289704306230db51373ea802727ba1c202dbaa3713af",
+    "windows-arm64": "1637fc12e1df38e7d4b64ef49a4594be1d2a0e0286654036ac0b25448105c969",
+    "windows-x86_64": "51b0240ada8bacd67a31289704306230db51373ea802727ba1c202dbaa3713af"
+}
+
+DER_PUT_WINDOWS = {
     "linux-arm64": "8e9f960b97e4c567fcc1d3a0cd912eb0f7e6958bf003d97c26dea8aaacff3c74",
     "linux-riscv64": "763faedd379e5b24aecfb52a371300c003b675e4151768fbf2a45c0403183424",
     "linux-x86_64": "4b69089653f86fc0446d0af485b728ae227fa23feff08a91b6ffa6f3ef6ceda4",
@@ -27,9 +41,16 @@ def registration(name, prefix, isa, target, profile):
                 "(s.offset, s.setup.map UInt8.toNat, s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), "
                 f"({root}.calleeEntry .{profile}).toNat, [{root}.calleeCall .{profile}], "
                 f"({root}.calleeImage .{profile}).map UInt8.toNat)")
-    require(name == "DerSigPut", "unregistered caller")
+    require(name in ("DerSigPut", "DerSigGet"), "unregistered caller")
     os = "" if isa == "riscv64" else " ." + target.split("-")[0]
     ns = prefix.split(".")[-1]
+    if name == "DerSigGet":
+        root = "Quic.DerSigGet"
+        return (f"({prefix}.registered{os}).image", f"{root}.offsets{ns}",
+                f"(({root}.linkedEntry .{profile}).toNat, ({root}.linkedCalls .{profile}).map BitVec.toNat, "
+                f"({root}.integerEntry .{profile}).toNat, {root}.integerSites .{profile}, "
+                f"(Quic.DerIntGet.{ns}.registered{os}).image.map UInt8.toNat, "
+                f"(Quic.DerIntGet.linkedCalls .{profile}).map BitVec.toNat)")
     root = "Quic.DerSigPut"
     return (f"({prefix}.registered{os}).image", f"{root}.offsets{ns}",
             f"(({root}.linkedEntry .{profile}).toNat, ({root}.linkedCalls .{profile}).map BitVec.toNat, "
@@ -52,7 +73,8 @@ def check(args, manifest, model, name, registrations):
             opts = dict(setups={entry + off: bytes(buf) for off, buf, _, _ in calls})
         else:
             reg = entry, calls
-            opts = dict(window_hash=DER_WINDOWS[target])
+            windows = DER_GET_WINDOWS if name == "DerSigGet" else DER_PUT_WINDOWS
+            opts = dict(window_hash=windows[target])
             require(extra == [[entry + off for off in offsets]], "wrong integer call coordinates")
         nested = {entry + off: callee for off in offsets}
         result = measure(args.objdump, args.artifact_root / info["path"], target, image, digest(model),
