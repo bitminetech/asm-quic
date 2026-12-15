@@ -95,7 +95,7 @@ theorem insert_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (earlier : ∀ r ∈ front, r.stop < requestWord c 0)
     (gap : ∀ r, rest.head? = some r → ¬ r.stop < requestWord c 0 ∧ requestWord c 8 < r.start) :
     ∃ t, Chain (transition load) s (insertTrace load c i) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧
+      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   let incoming : Interval := ⟨requestWord c 0, requestWord c 8⟩
   obtain ⟨u, setup, uRegs, uList, uStart, uStop, uCount, uBytes⟩ := insert_setup load c s i input sel room
@@ -109,9 +109,9 @@ theorem insert_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
       (vRegs .a2 (by decide) (by decide) (by decide)).trans uStop,
       (vRegs .a3 (by decide) (by decide) (by decide)).trans uCount, ?_⟩
     exact (vRegs .a4 (by decide) (by decide) (by decide)).trans uRegs.firstReg
-  obtain ⟨t, finish, done, abi, statusEq, out⟩ :=
+  obtain ⟨t, finish, done, abi, statusEq, present, out⟩ :=
     finish_success load c v input valid i (activeCount c+1) incoming known (by omega)
-  refine ⟨t, chain_join (chain_join setup shift) finish, done, abi, ?_⟩
+  refine ⟨t, chain_join (chain_join setup shift) finish, done, abi, present, ?_⟩
   rw [statusEq]
   have ordered : ¬ (requestAt (bytes c c.state) c.request.toNat).incoming.stop <
       (requestAt (bytes c c.state) c.request.toNat).incoming.start := by
@@ -162,7 +162,7 @@ theorem reject_ack_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMach
     (earlier : ∀ r ∈ front, r.stop < requestWord c 0)
     (gap : ∀ r, rest.head? = some r → ¬ r.stop < requestWord c 0 ∧ requestWord c 8 < r.start) :
     ∃ t, Chain (transition load) s (rejectAckTrace load) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧
+      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   let count := BitVec.ofNat 64 (activeCount c)
   let capWord := requestWord c 16
@@ -199,7 +199,7 @@ theorem reject_ack_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMach
     exact h
   obtain ⟨t, tail, done, abi, statusEq, out⟩ := finish_ack_reject load c w input
     (branch_live (load := load) vLive 144 4 242 reject) wPc
-  refine ⟨t, .next step110 (.next step142 (.next step144 tail)), done, abi, ?_⟩
+  refine ⟨t, .next step110 (.next step142 (.next step144 tail)), done, abi, status_present statusEq (by decide), ?_⟩
   have ref := reference_full_ack_gap (bytes c c.state) c.list.toNat c.request.toNat full
     (show (requestWord c 16).toNat = 6 by rw [cap]; rfl)
     (Nat.not_lt_of_ge valid.2.2) front rest split earlier gap

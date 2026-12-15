@@ -314,7 +314,7 @@ theorem loss_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
     (earlier : ∀ r ∈ front, r.stop < requestWord c 0)
     (gap : ∀ r, rest.head? = some r → ¬ r.stop < requestWord c 0 ∧ requestWord c 8 < r.start) :
     ∃ t, Chain (transition load) s (lossTrace load c i) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧
+      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   obtain ⟨u, dispatch, uRegs⟩ := loss_dispatch load c s i input sel full cap bound
   obtain ⟨v, span, vRegs⟩ := loss_endpoints load c u (min i 3) input valid full uRegs
@@ -323,9 +323,9 @@ theorem loss_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
     change min i 3 < 4
     omega
   have pastBound : (lossSplice c i).past ≤ activeCount c := by change 4 ≤ activeCount c; omega
-  obtain ⟨t, tail, done, abi, statusEq, out⟩ :=
+  obtain ⟨t, tail, done, abi, statusEq, present, out⟩ :=
     splice_complete load c w (lossSplice c i) input valid wRegs firstPast pastBound
-  refine ⟨t, chain_join (chain_join (chain_join dispatch span) count) tail, done, abi, ?_⟩
+  refine ⟨t, chain_join (chain_join (chain_join dispatch span) count) tail, done, abi, present, ?_⟩
   have last : (active (bytes c c.state) c.list.toNat).getLast? = some (row c 3) := by
     unfold active
     change ((List.range (activeCount c)).map

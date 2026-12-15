@@ -115,14 +115,14 @@ theorem splice_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (input : Entered registered load c) (valid : validRequest c) (regs : SpliceRegisters load c s splice)
     (firstPast : splice.first < splice.past) (pastBound : splice.past ≤ activeCount c) :
     ∃ t, Chain (transition load) s (spliceTrace load c splice) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ registered.status t = 0 ∧
+      registered.abi load c t ∧ registered.status t = 0 ∧ (t.regs.get? .x10).isSome ∧
       bytes c t = splice.byteAfter (bytes c s) c.list.toNat (activeCount c) := by
   obtain ⟨u, compaction, ready, uBytes⟩ :=
     compact_setup load c s splice input valid regs firstPast pastBound
   have inside : splice.first < (requestWord c 16).toNat := by have h := valid.2.1; omega
-  obtain ⟨t, finish, done, abi, statusEq, out⟩ :=
+  obtain ⟨t, finish, done, abi, statusEq, present, out⟩ :=
     finish_success load c u input valid _ _ _ ready inside
-  refine ⟨t, chain_join compaction finish, done, abi, statusEq, ?_⟩
+  refine ⟨t, chain_join compaction finish, done, abi, statusEq, present, ?_⟩
   rw [out, uBytes, byteAfter_compact _ _ _ _ ⟨firstPast, pastBound⟩]
   let slot := RangesRemove.slotAddress c.list.toNat splice.first
   funext q

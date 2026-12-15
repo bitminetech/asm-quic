@@ -114,6 +114,11 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "StreamLost": {
+        "arm64": "60856bed847509e6a448591ca43adf31935ab677a800e1e28b435a83cbbfafb0",
+        "riscv64": "b094e47666f1f29083da3bd053bda491fa03f351360cc8f0f13d996a2f1ab489",
+        "x86_64": "ce822ea6263521c56e686d74f645facfb0a4c2987dd68f15de83e290ff86de52"
+    },
     "HistoryReserve": {
         "arm64": "d228686110b6d3b93d7f90a67a149613eeda1399901783ebb3dee4f7d5cb7167",
         "riscv64": "17e0313ec5f70706c937f2a0eff6ea4b355209b11dcfe1aa9f250e17cdc95ae3",
@@ -643,7 +648,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name in ("CryptoUnacked", "StreamFind", "CrxCompact"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Equal"
-    if name in ("AssignIDs", "StreamCredit"):
+    if name in ("AssignIDs", "StreamCredit", "StreamLost"):
         return f"Quic{name}{suffix}Equal"
     if name in ("AddRef", "StreamRef", "AppPending"):
         return f"Quic{name}{suffix}Equal"
@@ -670,7 +675,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name == "HistoryReserve":
+    if name in ("HistoryReserve", "StreamLost"):
         return f"Quic{name}{suffix}"
     if name == "DropSpaceRecords":
         return f"Quic{name}" + suffix.replace("X86_64", "X86") + "Baseline"
@@ -799,6 +804,10 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "StreamLost":
+        inputs.extend(["tests/verification/QuicStreamLostVectors.lean",
+                       "tests/verification/quic_stream_lost_vectors.c",
+                       "tests/verification/check_stream_lost_linux.sh"])
     if name == "HistoryReserve":
         inputs.extend(["tests/verification/QuicHistoryReserveVectors.lean",
                        "tests/verification/quic_history_reserve_vectors.c",

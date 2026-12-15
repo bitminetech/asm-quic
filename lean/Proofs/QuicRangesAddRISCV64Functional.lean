@@ -124,9 +124,9 @@ theorem invalid_reference (c : Invocation) (invalid : ¬ validRequest c) :
 
 
 set_option maxHeartbeats 6000000 in
-theorem registered_functional (load : Load .linuxRV) (c : Invocation) (input : Entered registered load c) :
+theorem registered_with_status (load : Load .linuxRV) (c : Invocation) (input : Entered registered load c) :
     ∃ t, Runs registered load c (canonicalTrace load c) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧
+      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   have validation := validate_request load c input
   by_cases valid : validRequest c
@@ -173,22 +173,22 @@ theorem registered_functional (load : Load .linuxRV) (c : Invocation) (input : E
       rw [if_pos toGap] at vRegs
       by_cases room : activeCount c < (requestWord c 16).toNat
       · rw [if_pos room]
-        obtain ⟨t, suffix, done, abi, out⟩ :=
+        obtain ⟨t, suffix, done, abi, present, out⟩ :=
           insert_complete load c v i input valid vRegs room indexBound front rest joined rfl earlier gap
-        exact ⟨t, chain_join prefixChain suffix, done, abi, out⟩
+        exact ⟨t, chain_join prefixChain suffix, done, abi, present, out⟩
       · rw [if_neg room]
         have full : activeCount c = (requestWord c 16).toNat := Nat.le_antisymm valid.2.1 (Nat.le_of_not_gt room)
         rcases valid.1 with cap | cap
         · have capWord : requestWord c 16 = 4 := BitVec.eq_of_toNat_eq cap
           rw [if_pos capWord]
-          obtain ⟨t, suffix, done, abi, out⟩ := loss_complete load c v i input valid vRegs
+          obtain ⟨t, suffix, done, abi, present, out⟩ := loss_complete load c v i input valid vRegs
             (full.trans cap) capWord (by omega) front rest joined rfl earlier gap
-          exact ⟨t, chain_join prefixChain suffix, done, abi, out⟩
+          exact ⟨t, chain_join prefixChain suffix, done, abi, present, out⟩
         · have capWord : requestWord c 16 = 6 := BitVec.eq_of_toNat_eq cap
           rw [if_neg (show requestWord c 16 ≠ 4 by rw [capWord]; decide)]
-          obtain ⟨t, suffix, done, abi, out⟩ := reject_ack_complete load c v i input valid vRegs
+          obtain ⟨t, suffix, done, abi, present, out⟩ := reject_ack_complete load c v i input valid vRegs
             (full.trans cap) capWord front rest joined earlier gap
-          exact ⟨t, chain_join prefixChain suffix, done, abi, out⟩
+          exact ⟨t, chain_join prefixChain suffix, done, abi, present, out⟩
     | cons head suffix =>
       have inside : i < activeCount c := by
         dsimp only [i]
@@ -208,14 +208,21 @@ theorem registered_functional (load : Load .linuxRV) (c : Invocation) (input : E
         simp only [List.length_cons]
         omega
       rw [if_pos overlap]
-      obtain ⟨t, finish, done, abi, out⟩ :=
+      obtain ⟨t, finish, done, abi, present, out⟩ :=
         overlap_complete load c v input valid front head suffix rest split ordered touching after splice vRegs a7 t0
-      exact ⟨t, chain_join prefixChain finish, done, abi, out⟩
+      exact ⟨t, chain_join prefixChain finish, done, abi, present, out⟩
   · rw [canonicalTrace, if_neg valid]
     obtain ⟨t, runs, _, done, abi, status, out⟩ := validation.2 valid
-    refine ⟨t, runs, done, abi, ?_⟩
+    refine ⟨t, runs, done, abi, status_present status (by decide), ?_⟩
     change bytes c t = bytes c c.state at out
     rw [invalid_reference c valid, status, out]
     rfl
+
+theorem registered_functional (load : Load .linuxRV) (c : Invocation) (input : Entered registered load c) :
+    ∃ t, Runs registered load c (canonicalTrace load c) t ∧ registered.complete load c t ∧
+      registered.abi load c t ∧
+      (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
+  obtain ⟨t, run, done, abi, _, result⟩ := registered_with_status load c input
+  exact ⟨t, run, done, abi, result⟩
 
 end Quic.RangesAdd.RISCV64

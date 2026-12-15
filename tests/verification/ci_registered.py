@@ -38,6 +38,7 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "StreamLost": (nested, "streams", False),
     "HistoryReserve": (nested, "recovery", False),
     "DropSpaceRecords": (nested, "recovery", False),
     "V2": (nested, "packets", False),
@@ -137,6 +138,8 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "StreamLost":
+        prefix = prefix.replace(".StreamLost.", ".StreamLoss.").replace(".RISCV64", ".RVBody")
     if name == "HistoryReserve" and prefix.endswith(".RISCV64"):
         prefix = "Quic.HistoryReserve.RVBody"
     if name == "TPInt":

@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_stream_lost": (("quic_ranges_add", 1),),
     "quic_history_reserve": (("quic_heap_alloc", 1), ("quic_heap_free", 1)),
     "quic_drop_space_records": (("quic_record_at", 1), ("quic_space", 1), ("quic_ring_tidy", 1)),
     "quic_v2": ("quic_vget", 2),
@@ -110,7 +111,41 @@ def tp_registration(prefix, isa, profile):
 
 MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8),
             "DropSpaceRecords": ("quic_drop_space_records", 2),
+            "StreamLost": ("quic_stream_lost", 2),
             "HistoryReserve": ("quic_history_reserve", 1)}
+
+
+def stream_loss_registration(prefix, isa, target, profile):
+    ns = prefix.rsplit(".", 1)[1]
+    root = "Quic.StreamLoss." + ("RVBody" if isa == "riscv64" else ns)
+    if isa == "arm64":
+        image = f"({root}.words.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
+        sites = f"(List.range {root}.words.length).map (· * 4)"
+    elif isa == "riscv64":
+        image, sites = f"({root}.bytes.map UInt8.ofBitVec)", f"{root}.sites.map {root}.Site.offset"
+    else:
+        image, sites = f"{root}.body", f"{root}.offsets"
+    os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    link = "Quic.StreamLost.Linked"
+    return image, sites, (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let b := {link}.branch p; "
+        f"let entry := ({link}.entry p).toNat; "
+        f"(entry, ({link}.image p).map UInt8.toNat, ({link}.tail p).map UInt8.toNat, "
+        f"({link}.sites p).map (fun e => (e.pc, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+        f"e.op.map UInt8.toNat, e.next.map UInt8.toNat)), "
+        f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat), "
+        f"(Quic.RangesAdd.{ns}.registered{os}).image.map UInt8.toNat)")
+
+
+def stream_loss_edges(isa, registration):
+    sites, entry, body, tail, windows, branch, callee = registration
+    require(tail == ([0x13, 0] if isa == "riscv64" else []), "wrong stream loss fetch suffix")
+    calls = []
+    for pc, setup, raw, ret in windows:
+        require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
+                zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous stream loss setup")
+        calls.append((pc, [b for _, data in setup for b in data], raw, ret))
+    return sites, entry, calls, [branch], [(branch[1], callee, [])], body, bytes(tail)
 
 
 def history_registration(prefix, isa, target, profile):
@@ -187,7 +222,9 @@ def retirement_edges(isa, registration):
 
 
 def multiple_placement(args, target, path, model, registration, parent):
-    if parent == "HistoryReserve":
+    if parent == "StreamLost":
+        sites, entry, calls, inner, leaves, body, tail = stream_loss_edges(args.isa, registration)
+    elif parent == "HistoryReserve":
         sites, entry, calls, inner, leaves, body, tail = history_edges(args.isa, registration)
     elif parent == "DropSpaceRecords":
         sites, entry, calls, inner, leaves, body, tail = retirement_edges(args.isa, registration)
@@ -207,7 +244,7 @@ def multiple_placement(args, target, path, model, registration, parent):
     result = measure(args.objdump, path, target, image, digest(model), parent, sites, incoming,
                      setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing,
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
-                                                if parent in ("DropSpaceRecords", "HistoryReserve")])
+                                                if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -257,6 +294,8 @@ def check_multiple_callees(entry, records):
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "StreamLost":
+        return stream_loss_registration(prefix, isa, target, profile)
     if name == "HistoryReserve":
         return history_registration(prefix, isa, target, profile)
     if name == "DropSpaceRecords":

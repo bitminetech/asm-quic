@@ -696,6 +696,15 @@ ETHLIB byte order and the local stream and loss-list layouts. The
 and [assembly vectors](../../tests/verification/quic_stream_lost_vectors.c)
 exercise reset, FIN acknowledgement, clipping, merging and loss-list overflow.
 
+### Proof claim
+
+The `equal` claim covers the [common baseline](../../lean/Expected/QuicStreamLostBaseline.lean)
+and the linked [ARM64](../../lean/Expected/QuicStreamLostARM64.lean),
+[x86-64](../../lean/Expected/QuicStreamLostX86_64.lean) and
+[RV64GC](../../lean/Expected/QuicStreamLostRISCV64.lean) statements.
+The [proof notes](../formal/quic-stream-lost.md) describe the caller and
+platform obligations, public observations and nested range insertion.
+
 ## Function `quic_stream_reset_acked`
 
 Marks the sending half of the stream terminal when a packet carrying its

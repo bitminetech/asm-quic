@@ -27,6 +27,14 @@ def successTrace (load : Load .linuxRV) (c : Invocation) (index : Nat) : List Ob
     siteObs load 228 2 [⟨.write, slotPtr c index+8#64, 8⟩],
     siteObs load 230 4 [⟨.write, c.list, 1⟩], siteObs load 234 2, siteObs load 236 2]
 
+/-- Nonzero return values cannot be supplied by the missing-register default. -/
+theorem status_present {t : RAMMachine} {v : Address} (eq : registered.status t = v) (nz : v ≠ 0) :
+    (t.regs.get? .x10).isSome := by
+  change (t.regs.get? .x10).getD 0 = v at eq
+  cases hit : t.regs.get? .x10 with
+  | none => rw [hit] at eq;exact (nz eq.symm).elim
+  | some => rfl
+
 private theorem count_byte (count : Nat) : UInt8.ofBitVec ((BitVec.ofNat 64 count).setWidth 8) =
     UInt8.ofNat count := by
   apply UInt8.eq_of_toBitVec_eq
@@ -40,7 +48,7 @@ theorem finish_success (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (inside : index < (requestWord c 16).toNat) :
     let first := RangesRemove.slotAddress c.list.toNat index
     ∃ t, Chain (transition load) s (successTrace load c index) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ registered.status t = 0 ∧
+      registered.abi load c t ∧ registered.status t = 0 ∧ (t.regs.get? .x10).isSome ∧
       bytes c t = fun q => if q = c.list.toNat then UInt8.ofNat count else
         writeWord (writeWord (bytes c s) first interval.start) (first+8) interval.stop q := by
   let offs := 8 + 16 * index
@@ -83,8 +91,11 @@ theorem finish_success (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     step_ret input.1 input.2 xLive (by decide +kernel) (advance_pc _ _ _ _ _ _) rfl
   have done : registered.complete load c t := return_pc _ _ _ _
   refine ⟨t, .next step226 (.next step228 (.next step230 (.next step234 (.next step236 (.nil _))))),
-    done, ⟨done, return_live xLive _ _⟩, ?_, ?_⟩
+    done, ⟨done, return_live xLive _ _⟩, ?_, ?_, ?_⟩
   · change (ScratchGPR.get t .a0).getD 0 = 0
+    rw [return_reg, advance_reg]
+    rfl
+  · change (ScratchGPR.get t .a0).isSome = true
     rw [return_reg, advance_reg]
     rfl
   · have loc : c.list.toNat+offs = RangesRemove.slotAddress c.list.toNat index := by

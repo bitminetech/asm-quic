@@ -65,7 +65,7 @@ theorem overlap_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine
     (startReg : ScratchGPR.get s .a7 = some (row c front.length).start)
     (stopReg : ScratchGPR.get s .t0 = some (row c front.length).stop) :
     ∃ t, Chain (transition load) s (overlapTrace load c front.length (front.length + (first :: middle).length)) t ∧
-      registered.complete load c t ∧ registered.abi load c t ∧
+      registered.complete load c t ∧ registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   let i := front.length
   let acc := hull (incoming c) (row c i)
@@ -134,9 +134,9 @@ theorem overlap_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine
   let splice : Splice := ⟨i, past, mergeFold c (i+1) acc middle.length⟩
   rw [pastEq] at vRegs
   have firstPast : splice.first < splice.past := by dsimp only [splice, past, List.length_cons]; omega
-  obtain ⟨t, finish, done, abi, statusEq, out⟩ :=
+  obtain ⟨t, finish, done, abi, statusEq, present, out⟩ :=
     splice_complete load c v splice input valid vRegs firstPast bound
-  refine ⟨t, ?_, done, abi, ?_⟩
+  refine ⟨t, ?_, done, abi, present, ?_⟩
   · have eq : past - (i+1) = middle.length := by omega
     have chain := chain_join (chain_join setup loop) finish
     change Chain (transition load) s (overlapTrace load c i past) t

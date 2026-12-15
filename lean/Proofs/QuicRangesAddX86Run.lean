@@ -201,6 +201,24 @@ theorem decode_length {code : List UInt8} {ins : Instr} (h : decode code = some 
   split at h
   all_goals first | contradiction | (injection h with eq; subst ins; simp only [List.length_cons]; omega)
 
+def scalarOp : Op → Bool
+  | .mov _ (.reg _) (.reg _) | .mov _ (.mem _) (.reg _) | .mov _ (.reg _) (.mem _)
+  | .mov _ (.reg _) (.imm _) | .movx .zero .d .b _ (.mem _)
+  | .jcc .. | .lea .. | .cmov _ .q _ (.reg _) | .ret | .jmp (.rel _)
+  | .shift .shl .q (.reg _) (.imm8 4) | .shift .shr .q (.reg _) (.imm8 4)
+  | .un .dec .d (.reg _) | .un .inc .d (.reg _)
+  | .bin .add _ (.reg _) (.reg _) | .bin .add _ (.reg _) (.imm _)
+  | .bin .sub _ (.reg _) (.reg _) | .bin .sub _ (.reg _) (.imm _)
+  | .bin .cmp _ (.reg _) (.reg _) | .bin .cmp _ (.reg _) (.imm _)
+  | .bin .cmp _ (.mem _) (.reg _) | .bin .xor _ (.reg _) (.reg _) => true
+  | _ => false
+
+theorem decode_scalar {code : List UInt8} {ins : Instr} (h : decode code = some ins) :
+    scalarOp ins.op = true := by
+  change checkedDecode code = some ins at h
+  unfold checkedDecode at h
+  split at h <;> cases h <;> rfl
+
 end DecodeWidth
 
 /-- The observed instruction bytes stay inside the linked text loan on every prefix. -/
