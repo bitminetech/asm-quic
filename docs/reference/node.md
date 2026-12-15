@@ -1414,6 +1414,10 @@ quic_conn(state, handle, slot_offset) -> status
 
 - [Handle lookup](../../lean/Reference/QuicSlot.lean) with the connection table layout from [state.inc](../../include/state.inc).
 
+### Proofs
+
+- [`equal` for handle lookup across all seven target profiles](../formal/quic-lookups.md).
+
 ## Function `quic_stream`
 
 Finds the state-relative offset of a live stream.
@@ -1468,6 +1472,10 @@ quic_stream(state, handle, slot_offset) -> status
 ### Reference
 
 - [Handle lookup](../../lean/Reference/QuicSlot.lean) with the stream table layout from [state.inc](../../include/state.inc).
+
+### Proofs
+
+- [`equal` for handle lookup across all seven target profiles](../formal/quic-lookups.md).
 
 ## Function `quic_handle`
 

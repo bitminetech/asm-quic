@@ -114,6 +114,16 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "Conn": {
+        "arm64": "a49a4d677a0672b2eb79015f54950f6a1f9bd9694027c614df4776b2353c74f4",
+        "riscv64": "afbe4b2eccf8b7704759a4f26d5c3449b0ca4a2cdeb4871c4954537841c2f0de",
+        "x86_64": "07f0a806004c227d21a4fa3619576f5430c3870545a9b90a2e9e57e44e5dca78"
+    },
+    "Stream": {
+        "arm64": "70adb44321ed26ffe3f531c3230508d669a8aa7506765c1faef7135ae02cc331",
+        "riscv64": "5b2eca3ed83b20b38b49f2d2334d368df5473671dc6d5df885e4e4181aa91721",
+        "x86_64": "5188b69a1bce8b97451562a7a78c66106bc8c4e1480046a87669e158c9f6f3a4"
+    },
     "StreamLost": {
         "arm64": "60856bed847509e6a448591ca43adf31935ab677a800e1e28b435a83cbbfafb0",
         "riscv64": "b094e47666f1f29083da3bd053bda491fa03f351360cc8f0f13d996a2f1ab489",
@@ -606,6 +616,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name in ("Conn", "Stream"):
+        return f"QuicLookup{suffix}Equal"
     if name in ("DropSpaceRecords", "HistoryReserve"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86") + "Equal"
     if name == "TPInt":
@@ -675,6 +687,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name in ("Conn", "Stream"):
+        return f"QuicLookup{suffix}Targets"
     if name in ("HistoryReserve", "StreamLost"):
         return f"Quic{name}{suffix}"
     if name == "DropSpaceRecords":
@@ -798,12 +812,15 @@ def validate(job, args, manifest, name):
     require(requirements(REVIEW, function, section) == requirements(args.current, function, section),
             f"changed requirements for {function}")
     doc = {"Room": "models/quic-room", "CheckAddr": "models/quic-check-addr",
+           "Conn": "formal/quic-lookups", "Stream": "formal/quic-lookups",
            "AppPending": "models/quic-app-pending",
            "CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name in ("Conn", "Stream"):
+        inputs.extend(["tests/runner/slot.c", "tests/verification/check_lookup_linux.sh"])
     if name == "StreamLost":
         inputs.extend(["tests/verification/QuicStreamLostVectors.lean",
                        "tests/verification/quic_stream_lost_vectors.c",

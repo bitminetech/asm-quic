@@ -6,6 +6,8 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_conn": (("quic_slot", 1),),
+    "quic_stream": (("quic_slot", 1),),
     "quic_stream_lost": (("quic_ranges_add", 1),),
     "quic_history_reserve": (("quic_heap_alloc", 1), ("quic_heap_free", 1)),
     "quic_drop_space_records": (("quic_record_at", 1), ("quic_space", 1), ("quic_ring_tidy", 1)),
@@ -111,8 +113,31 @@ def tp_registration(prefix, isa, profile):
 
 MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8),
             "DropSpaceRecords": ("quic_drop_space_records", 2),
+            "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
             "StreamLost": ("quic_stream_lost", 2),
             "HistoryReserve": ("quic_history_reserve", 1)}
+
+
+def lookup_registration(name, isa, profile):
+    kind = ".connection" if name == "Conn" else ".stream"
+    if isa == "arm64":
+        words = f"(Quic.Lookup.ARM64.words {kind})"
+        image = f"({words}.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
+        sites = f"(List.range {words}.length).map (· * 4)"
+    elif isa == "riscv64":
+        image = f"((Quic.Lookup.RVBody.bytes {kind}).map UInt8.ofBitVec)"
+        sites = f"(Quic.Lookup.RVBody.sites {kind}).map (fun s => s.offset)"
+    else:
+        image, sites = f"(Quic.Lookup.X86_64.body {kind})", "Quic.Lookup.X86_64.offsets"
+    link = "Quic.Lookup.Linked"
+    return image, sites, (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let k := Quic.Slot.TableKind{kind}; "
+        f"let b := {link}.branch p k; let entry := ({link}.entry p k).toNat; "
+        f"(entry, ({link}.image p k).map UInt8.toNat, ({link}.tail p k).map UInt8.toNat, "
+        f"({link}.sites p k).map (fun e => (e.pc, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+        f"e.op.map UInt8.toNat, e.next.map UInt8.toNat)), "
+        f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat), "
+        f"(Quic.Slot.Registered.image p).map UInt8.toNat)")
 
 
 def stream_loss_registration(prefix, isa, target, profile):
@@ -137,13 +162,17 @@ def stream_loss_registration(prefix, isa, target, profile):
         f"(Quic.RangesAdd.{ns}.registered{os}).image.map UInt8.toNat)")
 
 
-def stream_loss_edges(isa, registration):
+def single_call_edges(parent, isa, registration):
     sites, entry, body, tail, windows, branch, callee = registration
-    require(tail == ([0x13, 0] if isa == "riscv64" else []), "wrong stream loss fetch suffix")
+    suffix = [0x13, 0] if isa == "riscv64" and parent in ("StreamLost", "Conn") else []
+    require(tail == suffix, f"wrong {parent} fetch suffix")
     calls = []
-    for pc, setup, raw, ret in windows:
-        require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
-                zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous stream loss setup")
+    widths = [8] * MULTIPLE[parent][1]
+    if isa == "x86_64":
+        widths = {"Conn": [7, 8], "Stream": [8, 6, 7]}.get(parent, widths)
+    for (pc, setup, raw, ret), width in zip(windows, widths, strict=True):
+        require(len(setup) == width and all(a + len(data) == b for (a, data), (b, _) in
+                zip(setup, setup[1:] + [(pc, raw)], strict=True)), f"discontinuous {parent} setup")
         calls.append((pc, [b for _, data in setup for b in data], raw, ret))
     return sites, entry, calls, [branch], [(branch[1], callee, [])], body, bytes(tail)
 
@@ -222,8 +251,8 @@ def retirement_edges(isa, registration):
 
 
 def multiple_placement(args, target, path, model, registration, parent):
-    if parent == "StreamLost":
-        sites, entry, calls, inner, leaves, body, tail = stream_loss_edges(args.isa, registration)
+    if parent in ("StreamLost", "Conn", "Stream"):
+        sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
     elif parent == "HistoryReserve":
         sites, entry, calls, inner, leaves, body, tail = history_edges(args.isa, registration)
     elif parent == "DropSpaceRecords":
@@ -244,7 +273,8 @@ def multiple_placement(args, target, path, model, registration, parent):
     result = measure(args.objdump, path, target, image, digest(model), parent, sites, incoming,
                      setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing,
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
-                                                if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost")])
+                                                if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
+                                                              "Conn", "Stream")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -283,6 +313,13 @@ def check_multiple_callees(entry, records):
         for edge in callee["placement"]["calls"]:
             if edge["caller"] != entry["function"]:
                 continue
+            if name == "quic_slot":
+                start = int(entry["linked_entry"], 16)
+                setup = bytes.fromhex(edge["setup_bytes"])
+                body = setup + bytes.fromhex(edge["bytes"] + edge["continuation_span"])
+                require(int(edge["setup"], 16) == start and start + len(setup) == int(edge["site"], 16)
+                        and hashlib.sha256(body).hexdigest() == entry["image_sha256"],
+                        "slot setup and full continuation differ from the wrapper")
             if name == "quic_space":
                 pc = callee["linked_entry"] + edge["offset"]
                 incoming.append(dict(site=hex(pc), bytes=edge["bytes"],
@@ -294,6 +331,8 @@ def check_multiple_callees(entry, records):
 
 
 def registration(name, prefix, isa, target, profile):
+    if name in ("Conn", "Stream"):
+        return lookup_registration(name, isa, profile)
     if name == "StreamLost":
         return stream_loss_registration(prefix, isa, target, profile)
     if name == "HistoryReserve":

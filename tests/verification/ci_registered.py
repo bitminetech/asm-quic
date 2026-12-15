@@ -38,6 +38,8 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "Conn": (nested, "node", False),
+    "Stream": (nested, "node", False),
     "StreamLost": (nested, "streams", False),
     "HistoryReserve": (nested, "recovery", False),
     "DropSpaceRecords": (nested, "recovery", False),
@@ -138,6 +140,10 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name in ("Conn", "Stream"):
+        arch = prefix.rsplit(".", 1)[1]
+        root = "Quic.Lookup." + ("RVBody" if arch == "RISCV64" else arch)
+        return f"{root}.{name}{system.capitalize()}Expected", f"{root}.{name.lower()}_{system}_equal"
     if name == "StreamLost":
         prefix = prefix.replace(".StreamLost.", ".StreamLoss.").replace(".RISCV64", ".RVBody")
     if name == "HistoryReserve" and prefix.endswith(".RISCV64"):
