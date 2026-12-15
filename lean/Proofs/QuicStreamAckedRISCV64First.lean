@@ -23,7 +23,41 @@ set_option linter.unusedSimpArgs false
 variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine} {p : Buffers}
 
 
+def Scratch (s : RAMMachine) : Prop :=
+  ∀ r ∈ [.x12, .x13, .x14, .x15, .x16, .x17], (s.regs.get? r).isSome
+
+theorem Scratch.putReg (h : Scratch s) (r : Register) (v : RegisterType r) :
+    Scratch (put s r v) := by
+  intro q member
+  by_cases test : q = r
+  · subst q
+    rw [read_put];rfl
+  · rw [read_put_other _ _ _ _ test]
+    exact h q member
+
+theorem Scratch.regStep {base : Address} {off n : Nat} {v : Address} (h : Scratch s) :
+    Scratch (regStep base off s n v) :=
+  ((h.putReg _ _).putReg _ _).putReg _ _
+
+theorem Scratch.storeStep {base dest : Address} {off w : Nat} {v : BitVec (8*w)} (h : Scratch s) :
+    Scratch (storeStep base off s dest w v) := by
+  unfold Quic.StreamAcked.RISCV64.storeStep
+  apply Scratch.putReg
+  intro q member
+  rw [patch_regs]
+  exact h.putReg .nextPC _ q member
+
+theorem Scratch.jumpStep {base dest : Address} {off : Nat} (h : Scratch s) :
+    Scratch (jumpStep base off s dest) := ((h.putReg _ _).putReg _ _).putReg _ _
+
+theorem Scratch.skipStep {base : Address} {off : Nat} (h : Scratch s) :
+    Scratch (skipStep base off s) := (h.putReg _ _).putReg _ _
+
+theorem HasWord.revalue {n : Nat} {v w : Address} (h : HasWord s n v)
+    (eq : v = w) : HasWord s n w := eq ▸ h
+
 structure Bank (a : Invocation) (s : RAMMachine) : Prop where
+  scratch : Scratch s
   sp : HasWord s 2 (frame (buffers a))
   r1 : HasWord s 1 (reg a.initial .x1)
   r8 : HasWord s 8 (reg a.initial .x8)
@@ -48,7 +82,8 @@ theorem buffer_return (e : Loaded l a) : (buffers a).ret = continuation l := by
 
 theorem Bank.store {off w : Nat} {b dest : Address} {data : BitVec (8*w)} (h : Bank a s) :
     Bank a (storeStep b off s dest w data) :=
-  ⟨store_keeps h.sp (by decide) (by decide),
+  ⟨h.scratch.storeStep,
+   store_keeps h.sp (by decide) (by decide),
    store_keeps h.r1 (by decide) (by decide),
    store_keeps h.r8 (by decide) (by decide),
    store_keeps h.r9 (by decide) (by decide),
@@ -106,7 +141,7 @@ def firstTrace (p : Buffers) :=
    event p 18 [(.write,slot p 64,8)],
    event p 20 [(.write,slot p 72,8)]]
 
-theorem first_run (e : Loaded l a) :
+theorem first_run (e : Loaded l a) (present : Scratch a.initial) :
     let p := buffers a
     ∃ u, Steps l.actualEntry (firstTrace p) a.initial u ∧ At (a := a) l u 22 ∧
       Bank a u ∧ bytes a u = save p a.initial (bytes a a.initial) := by
@@ -122,6 +157,7 @@ theorem first_run (e : Loaded l a) :
     rw [obs] at path
     refine ⟨_,path,pc,?_,rfl⟩
     constructor
+    · exact present.regStep
     · have adj : p.sp + sign_extend (m := 64) (-112 : BitVec 12) = frame p := by
         rw [frame,BitVec.sub_eq_add_neg]; rfl
       rw [show frame (buffers a) = p.sp + sign_extend (m := 64) (-112 : BitVec 12) from adj.symm]
