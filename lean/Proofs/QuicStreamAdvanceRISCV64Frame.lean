@@ -116,6 +116,8 @@ def xreg : Nat → Register
   | 7 => .x7
   | 10 => .x10
   | 11 => .x11
+  | 12 => .x12
+  | 13 => .x13
   | _ => .x1
 
 private theorem xreg_word (n : Nat) : RegisterType (xreg n) = Address := by
@@ -127,20 +129,20 @@ def word (n : Nat) (v : Address) : RegisterType (xreg n) := cast (xreg_word n).s
 set_option linter.unusedSimpArgs false
 
 theorem xregRead (s : RAMMachine) (n : Nat)
-    (known : n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11)
+    (known : n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13)
     (v : Address) (h : s.regs.get? (xreg n) = some (word n v)) :
     (rX_bits (r (BitVec.ofNat 5 n))).run s = .ok v s := by
-  rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     (simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg]; exact run_read _ _ _ h)
 
 theorem xregWrite (s : RAMMachine) (n : Nat)
-    (known : n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11)
+    (known : n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13)
     (v : Address) :
     (wX_bits (r (BitVec.ofNat 5 n)) v).run s = .ok () (put s (xreg n) (word n v)) := by
-  rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+  rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 theorem addi (s : RAMMachine) (imm : BitVec 12) (rs : regidx) (rd : Nat) (v : Address)
-    (known : rd = 1 ∨ rd = 2 ∨ rd = 5 ∨ rd = 6 ∨ rd = 7 ∨ rd = 10 ∨ rd = 11)
+    (known : rd = 1 ∨ rd = 2 ∨ rd = 5 ∨ rd = 6 ∨ rd = 7 ∨ rd = 10 ∨ rd = 11 ∨ rd = 12 ∨ rd = 13)
     (source : (rX_bits rs).run s = .ok v s) :
     (execute_ITYPE imm rs (r (BitVec.ofNat 5 rd)) .ADDI).run s =
       .ok (.Retire_Success ()) (put s (xreg rd) (word rd (v + sign_extend (m := 64) imm))) := by
@@ -149,7 +151,7 @@ theorem addi (s : RAMMachine) (imm : BitVec 12) (rs : regidx) (rd : Nat) (v : Ad
   rfl
 
 theorem addReg (s : RAMMachine) (lhs rhs : regidx) (rd : Nat) (x y : Address)
-    (known : rd = 1 ∨ rd = 2 ∨ rd = 5 ∨ rd = 6 ∨ rd = 7 ∨ rd = 10 ∨ rd = 11)
+    (known : rd = 1 ∨ rd = 2 ∨ rd = 5 ∨ rd = 6 ∨ rd = 7 ∨ rd = 10 ∨ rd = 11 ∨ rd = 12 ∨ rd = 13)
     (left : (rX_bits lhs).run s = .ok x s) (right : (rX_bits rhs).run s = .ok y s) :
     (execute_RTYPE rhs lhs (r (BitVec.ofNat 5 rd)) .ADD).run s =
       .ok (.Retire_Success ()) (put s (xreg rd) (word rd (x+y))) := by
@@ -159,9 +161,9 @@ theorem addReg (s : RAMMachine) (lhs rhs : regidx) (rd : Nat) (x y : Address)
 
 
 theorem CallFrame.regWrite {a : Invocation} {s : RAMMachine} (h : CallFrame a s)
-    (n : Nat) (known : n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11)
+    (n : Nat) (known : n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13)
     (v : Address) : CallFrame a (put s (xreg n) (word n v)) := by
-  rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact h.bookkeeping _ _ (Or.inl rfl) h.present.1 h.present.2
   · exact h.bookkeeping _ _ (Or.inr rfl) h.present.1 h.present.2
   all_goals exact h.scratch _ _ (by simp [xreg,ScratchRegister]) h.present.1 h.present.2

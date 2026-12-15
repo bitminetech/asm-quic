@@ -21,7 +21,7 @@ theorem load_word {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
     (entry : Loaded load a) (frame : CallFrame a s)
     (imm : BitVec 12) (rs : regidx) (rd : Nat) (pointer : Address)
     (source : (rX_bits rs).run s = .ok pointer s)
-    (known : rd = 1 ∨ rd = 2 ∨ rd = 5 ∨ rd = 6 ∨ rd = 7 ∨ rd = 10 ∨ rd = 11)
+    (known : rd = 1 ∨ rd = 2 ∨ rd = 5 ∨ rd = 6 ∨ rd = 7 ∨ rd = 10 ∨ rd = 11 ∨ rd = 12 ∨ rd = 13)
     (scope : canRead (buffers a) (pointer+sign_extend (m := 64) imm) 8)
     (align : (pointer+sign_extend (m := 64) imm).toNat % 8 = 0) :
     (execute_LOAD imm rs (r (BitVec.ofNat 5 rd)) false 8).run s =

@@ -26,9 +26,6 @@ set_option maxHeartbeats 2800000
 variable {a : Invocation} {l d : Load .linuxRV} {s : RAMMachine}
 
 
-def Scratch (s : RAMMachine) : Prop :=
-  ∀ r ∈ [.x12, .x13, .x14, .x15, .x16, .x17], (s.regs.get? r).isSome
-
 def inputs (a : Invocation) (d : Load .linuxRV) (s : RAMMachine) : R.ScalarInputs :=
   ⟨Remove.returnPC d, listAddress a, reg s .x13, reg s .x12, reg s .x14,
     reg s .x15, reg s .x16, reg s .x17⟩

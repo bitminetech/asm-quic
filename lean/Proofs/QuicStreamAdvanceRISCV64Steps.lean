@@ -53,9 +53,9 @@ structure At {a : Invocation} (load : Load .linuxRV) (s : RAMMachine) (off : Nat
   frame : CallFrame a s
 
 abbrev ReadableReg (n : Nat) : Prop :=
-  n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11
+  n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13
 
-abbrev WritesReg (n : Nat) : Prop := n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11
+abbrev WritesReg (n : Nat) : Prop := n = 1 ∨ n = 2 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13
 
 def HasWord (s : RAMMachine) (n : Nat) (v : Address) : Prop :=
   if n = 0 then v = 0 else s.regs.get? (xreg n) = some (word n v)
@@ -72,9 +72,9 @@ theorem stage_reads {s : RAMMachine} (base : Address) (off n : Nat) (v : Address
     subst v
     rfl
   · apply xregRead _ _ hknown
-    have nonzero : n ≠ 0 := by rcases hknown with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    have nonzero : n ≠ 0 := by rcases hknown with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
     have diff : xreg n ≠ .nextPC := by
-      rcases hknown with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+      rcases hknown with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
     simpa only [HasWord, if_neg nonzero, stage, read_put_other _ _ _ _ diff] using h
 
 theorem retire_linked_at {load : Load .linuxRV} {a : Invocation} {s after : RAMMachine} {off : Nat}
@@ -95,7 +95,7 @@ theorem one_reg {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
         (regStep load.actualEntry off s n v) ∧
       At (a := a) load (regStep load.actualEntry off s n v) (off + instructionWidth off) := by
   have different : Register.nextPC ≠ xreg n := by
-    rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
   have next : (put (stage load.actualEntry off s) (xreg n) (word n v)).regs.get? .nextPC =
       some (address load.actualEntry off + BitVec.ofNat 64 (instructionWidth off)) :=
     (read_put_other _ _ _ _ different).trans (read_put _ _ _)
@@ -165,7 +165,7 @@ theorem word_seen {s : RAMMachine} {n : Nat} {v : Address} (h : HasWord s n v)
 
 theorem word_set {s : RAMMachine} {base : Address} {off n : Nat} (h : WritesReg n) (v : Address) :
     HasWord (regStep base off s n v) n v := by
-  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+  rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
     (unfold HasWord regStep; rw [read_put_other _ _ _ _ (by decide), read_put]; simp)
 
 theorem regStep_keeps {base : Address} {off n k : Nat} {s : RAMMachine} {v w : Address}
