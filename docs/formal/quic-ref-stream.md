@@ -42,7 +42,11 @@ environment.
 
 ## Linked and native evidence
 
-The seven exact runners were linked from assembly revision
+The current [image registration](../../lean/Expected/QuicRefStreamImages.lean)
+covers three incoming calls per target. Acknowledged STREAM and RESET_STREAM
+share one lookup. Loss processing has two distinct lookup sites.
+
+The earlier seven exact runners were linked from assembly revision
 `7d2d98f360a52aa60b4c5eedaca642aa0e9fc3c1`.
 The sealed runner manifest `trusted/artifacts-7d2d98f/runners.json` has
 SHA-256 `a2cc7e18903bc18c2af9e9e8479e838549890aa28e47b775c8f92f66814e2ee3`.

@@ -378,30 +378,33 @@ END_FUNCTION quic_drop_space_records
 .endm
 
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   16
+    ENTER   48
     mov     x20, x0
     ldrb    w9, [x20]
     cmp     w9, #FR_STREAM
     b.eq    1f
     cmp     w9, #FR_RESET
-    b.eq    2f
-    b       9f
+    b.ne    9f
 1:  LOOKUP_REF_STREAM 0
     cbz     x0, 9f
-    add     x0, x27, x0
+    ldrb    w9, [x20]
+    cmp     w9, #FR_RESET
+    b.eq    2f
     ldr     x1, [x20, #8]
     and     x1, x1, #0xFFFFFFFFFFFF
     ldrh    w2, [x20, #14]
     ldrb    w3, [x20, #1]
     and     w3, w3, #1
+    stp     x1, x2, [sp, #(104 + QSA_START)]
+    str     x3, [sp, #(104 + QSA_FIN)]
+    mov     x0, x27
+    add     x1, sp, #104
     bl      quic_stream_acked
     b       9f
-2:  LOOKUP_REF_STREAM 0
-    cbz     x0, 9f
-    add     x0, x27, x0
+2:  add     x0, x27, x0
     add     x0, x0, #S_FLAGS
     bl      quic_stream_reset_acked
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION quic_ref_acked
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */

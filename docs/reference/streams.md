@@ -645,46 +645,65 @@ The `equal` statements cover the entire chain and every nested call to
 
 ## Function `quic_stream_acked`
 
-Handles an acknowledged STREAM frame.
+Apply an acknowledgment of a sent STREAM frame.
 
 ### Signature
 
 ```
-quic_stream_acked(stream, offset, len, fin)
+quic_stream_acked(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
-| `offset` | input | u64 |
-| `len` | input | u64 |
-| `fin` | input | u64: 1 with the FIN |
+| `state` | State | Aligned state arena with independent accessible extent covering `ST_SIZE` |
+| `request` | Input | Four aligned little-endian u64 words, 32 bytes in total |
+
+The request holds a state-relative stream slot offset at byte 0, the first
+acknowledged byte offset at byte 8, the byte count at byte 16 and the FIN
+indicator (0 or 1) at byte 24.
+
+### Returns
+
+Every permitted call returns `QUIC_OK`.
+
+### Caller must
+
+- Supply disjoint buffers and exclusive ownership of the arena. Meet the live stream, heap and send queue conditions of [stream advance](#function-quic_stream_advance).
+- Ensure the acknowledged start plus length fits in a u64.
+- Supply sorted, coalesced intervals, with at most four loss intervals and six ACK intervals. Each pending ACK interval starts strictly above the current contiguous frontier.
 
 ### Function does
 
-- Adds the exact acknowledged interval, merging adjacent or overlapping acknowledged intervals.
-- Moves the acknowledged offset over contiguous acknowledged bytes and frees the chunks below it.
-- Retains the six earliest intervals still pending above the acknowledged offset. If seven separate intervals remain, schedules the last one for retransmission through the lost-range list.
-- Keeps FIN acknowledgment in the header when its data interval is scheduled for retransmission.
+- Ignore the ACK if the send side has already been reset.
+- Record the FIN acknowledgment separately from the byte interval.
+- Merge overlapping and adjacent ACK intervals. Move the acknowledged offset over contiguous acknowledged bytes and free the fully covered chunks.
+- Retain the earliest six pending intervals. If a seventh remains, schedule the latest one for retransmission through the loss list. Keep its FIN acknowledgment.
 
 ### Function never
 
-- Advances the acknowledged offset across an unacknowledged byte.
-- Makes an OS call.
+- Advance the acknowledged offset across an unacknowledged byte.
+- Make an OS call.
+
+### Effects
+
+- Only the ACK, loss, FIN and send queue fields and the corresponding heap state may change. The request remains unchanged.
+- The request, reset bit, active loss intervals and the public inputs of [stream advance](#function-quic_stream_advance) are public. Payloads, keys and unrelated flags remain private.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The function's own stack frame is 80 bytes on x86-64 including the return address, 96 bytes on ARM64 and 112 bytes on RV64.
+- At most two direct calls to `quic_ranges_add`, one call to `quic_stream_advance` and one call to `quic_stream_lost`.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream_acked`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `stream`, `offset`, `len`, `fin`.
+- Role L0. The symbol `quic_stream_acked` is local to its object.
+- Arguments follow signature order under the core ABI in section 6.
+
+### Reference
+
+- The [byte-level reference](../../lean/Reference/QuicStreamAcked.lean) implements the [exact interval policy](../../lean/Reference/QuicStreamAcknowledged.lean).
 
 ## Function `quic_stream_advance`
 

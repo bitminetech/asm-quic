@@ -447,30 +447,30 @@ END_FUNCTION quic_stream_drop_rx
 /* ---------------------------------------------------------------- Acknowledged and lost data */
 
 /*
- * quic_stream_acked(stream, offset, len, fin): a STREAM frame of ours is
- * acknowledged: the range joins the acknowledged ranges, S_ACKED moves over
- * every range that touches it, and the chunks below it are freed.
- * rbp stream, r12 start, r13 end, X23 fin.
+ * quic_stream_acked(state, request) -> status. Add the exact ACK interval,
+ * advance the contiguous prefix, and reschedule any omitted data range.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   32, 0, 2
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    lea     (%rsi,%rdx), %r13
-    sub     %r15, %rdi
-    mov     %rdi, X23(%rsp)
+    ENTER   0, 0, 2
+    mov     %rdi, 32(%rsp)
+    mov     QSA_STREAM(%rsi), %rax
+    mov     %rax, 24(%rsp)
+    lea     (%rdi,%rax), %rbp
+    mov     QSA_START(%rsi), %r12
+    mov     QSA_LENGTH(%rsi), %r13
+    add     %r12, %r13
     testb   $(SF_RESET >> 8), (S_FLAGS + 1)(%rbp)
     jnz     9f
-    test    %rcx, %rcx
+    lea     S_NACKS(%rbp), %rbx
+    cmpb    $0, QSA_FIN(%rsi)
     je      1f
-    orq     $SF_FIN_SENT, S_FLAGS(%rbp)
-    btsq    $63, S_NACKS(%rbp)              /* the FIN is acknowledged: kept in S_NACKS bit 63 */
-1:  lea     S_NACKS(%rbp), %rbx
-    mov     %rbx, %rdi
-    mov     %r12, 32(%rsp)
-    mov     %r13, 40(%rsp)
-    movq    $S_ACKS_CAP, 48(%rsp)
-    lea     32(%rsp), %rsi
+    orb     $SF_FIN_SENT, S_FLAGS(%rbp)
+    orb     $128, 7(%rbx)                    /* the FIN is acknowledged: kept in S_NACKS bit 63 */
+1:  mov     %rbx, %rdi
+    mov     %r12, (%rsp)
+    mov     %r13, 8(%rsp)
+    movq    $S_ACKS_CAP, 16(%rsp)
+    mov     %rsp, %rsi
     call    quic_ranges_add
     cmp     $QUIC_BUFFER_TOO_SMALL, %rax
     jne     5f
@@ -488,23 +488,23 @@ LOCAL_FUNCTION quic_stream_acked
     mov     (S_ACKS - S_NACKS + 16 * (S_ACKS_CAP - 1) + 8)(%rbx), %r13
     movb    $(S_ACKS_CAP - 1), (%rbx)
     mov     %rbx, %rdi
-    lea     32(%rsp), %rsi
-    call    quic_ranges_add
-3:  mov     %r15, %rdi
     mov     %rsp, %rsi
+    call    quic_ranges_add
+3:  mov     32(%rsp), %rdi
+    lea     24(%rsp), %rsi
     call    quic_stream_advance
     mov     %rbp, %rdi
     mov     %rsp, %rsi
     mov     %r12, QSL_START(%rsi)
     mov     %r13, QSL_END(%rsi)
-    xor     %eax, %eax                     /* FIN is acknowledged independently */
-    mov     %rax, QSL_FIN(%rsi)
+    mov     %rax, QSL_FIN(%rsi)            /* advance returned zero, FIN is already acknowledged */
     call    quic_stream_lost
     jmp     9f
-5:  mov     %r15, %rdi
-    mov     %rsp, %rsi
+5:  mov     32(%rsp), %rdi
+    lea     24(%rsp), %rsi
     call    quic_stream_advance
-9:  LEAVE   32, 0, 2
+9:  xor     %eax, %eax
+    LEAVE   0, 0, 2
 END_FUNCTION quic_stream_acked
 
 /*

@@ -414,35 +414,37 @@ END_FUNCTION quic_drop_space_records
 .endm
 
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   16
+    ENTER   48
     mov     %rdi, %rbp
     movzbl  (%rbp), %eax
     cmp     $FR_STREAM, %eax
     je      1f
     cmp     $FR_RESET, %eax
-    je      2f
-    jmp     9f
+    jne     9f
 1:  LOOKUP_REF_STREAM 0
     test    %rax, %rax
     jz      9f
-    add     %r15, %rax
-    mov     %rax, %rdi
+    cmpb    $FR_RESET, (%rbp)
+    je      2f
     mov     8(%rbp), %rsi
     shl     $16, %rsi
     shr     $16, %rsi
     movzwl  14(%rbp), %edx
     movzbl  1(%rbp), %ecx
     and     $1, %ecx
+    mov     %rsi, (40 + QSA_START)(%rsp)
+    mov     %rdx, (40 + QSA_LENGTH)(%rsp)
+    mov     %rcx, (40 + QSA_FIN)(%rsp)
+    mov     %r15, %rdi
+    lea     40(%rsp), %rsi
     call    quic_stream_acked
     jmp     9f
-2:  LOOKUP_REF_STREAM 0
-    test    %rax, %rax
-    jz      9f
-    add     %r15, %rax
+2:  add     %r15, %rax
     lea     S_FLAGS(%rax), %rdi
     call    quic_stream_reset_acked
-9:  LEAVE   16
+9:  LEAVE   48
 END_FUNCTION quic_ref_acked
+.space 16
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. rbp the ref, r12 the space, then a flag. */
 LOCAL_FUNCTION quic_ref_lost

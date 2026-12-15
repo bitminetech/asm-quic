@@ -372,6 +372,13 @@
 .set S_NEXT, 24                         /* the next stream of the connection, or NONE */
 .set S_ID, 32                           /* the stream ID, or NONE while it waits for MAX_STREAMS */
 .set S_TAG, 40
+/* quic_stream_acked(state, request) -> status. Four aligned LE u64s. */
+.set QSA_STREAM, 0                       /* state-relative stream slot offset */
+.set QSA_START, 8
+.set QSA_LENGTH, 16
+.set QSA_FIN, 24
+.set QSA_SIZE, 32
+
 /* quic_stream_lost(stream, request) -> status. See docs/reference/streams.md.
  * request is three aligned little-endian words describing a half-open interval. */
 .set QSL_START, 0

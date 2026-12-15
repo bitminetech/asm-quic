@@ -462,67 +462,69 @@ END_FUNCTION quic_stream_drop_rx
 /* ---------------------------------------------------------------- Acknowledged and lost data */
 
 /*
- * quic_stream_acked(stream, offset, len, fin): a STREAM frame of ours is
- * acknowledged: the range joins the acknowledged ranges, S_ACKED moves over
- * every range that touches it, and the chunks below it are freed.
- * s2 stream, s3 start, s4 end, s5 fin.
+ * quic_stream_acked(state, request) -> status. Add the exact ACK interval,
+ * advance the contiguous prefix, and reschedule any omitted data range.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   32, 0, 2
-    mv      s2, a0
-    mv      s3, a1
-    add     s4, a1, a2
-    sub     t0, s2, s9
-    sd      t0, (FL + 24)(sp)
-    ld      t0, S_FLAGS(s2)
-    mv      t1, t0
-    ANDV    t1, SF_RESET
-    bnez    t1, 9f
+    ENTER   0, 0, 2
+    mv      s1, a0
+    ld      a2, QSA_STREAM(a1)
+    sd      a2, 104(sp)
+    add     s0, s1, a2
+    ld      s3, QSA_START(a1)
+    ld      s4, QSA_LENGTH(a1)
+    add     s4, s4, s3
+    ld      a3, QSA_FIN(a1)
+    ld      a2, S_FLAGS(s0)
+    mv      a4, a2
+    ANDV    a4, SF_RESET
+    bnez    a4, 9f
     beqz    a3, 1f
-    ori     t0, t0, SF_FIN_SENT
-    sd      t0, S_FLAGS(s2)
-    li      t0, 1                           # the FIN is acknowledged: kept in S_NACKS bit 63
-    slli    t0, t0, 63
-    ld      t1, S_NACKS(s2)
-    or      t1, t1, t0
-    sd      t1, S_NACKS(s2)
-1:  addi    a0, s2, S_NACKS
-    sd      s3, FL(sp)
-    sd      s4, (FL + 8)(sp)
-    li      t0, S_ACKS_CAP
-    sd      t0, (FL + 16)(sp)
-    addi    a1, sp, FL
+    ori     a2, a2, SF_FIN_SENT
+    sd      a2, S_FLAGS(s0)
+    li      a2, 1                           # the FIN is acknowledged: kept in S_NACKS bit 63
+    slli    a2, a2, 63
+    ld      a4, S_NACKS(s0)
+    or      a4, a4, a2
+    sd      a4, S_NACKS(s0)
+1:  addi    a0, s0, S_NACKS
+    sd      s3, 80(sp)
+    sd      s4, (80 + 8)(sp)
+    li      a2, S_ACKS_CAP
+    sd      a2, (80 + 16)(sp)
+    addi    a1, sp, 80
     call    quic_ranges_add
-    li      t0, QUIC_BUFFER_TOO_SMALL
-    bne     a0, t0, 5f
-    ld      t0, S_ACKED(s2)
-    bltu    t0, s3, 2f
-    bgeu    t0, s4, 5f                     # a contiguous ACK consumes no slot
-    sd      s4, S_ACKED(s2)
+    li      a2, QUIC_BUFFER_TOO_SMALL
+    bne     a0, a2, 5f
+    ld      a2, S_ACKED(s0)
+    bltu    a2, s3, 2f
+    bgeu    a2, s4, 5f                     # a contiguous ACK consumes no slot
+    sd      s4, S_ACKED(s0)
     j       5f
-2:  ld      t0, (S_ACKS + 16 * (S_ACKS_CAP - 1))(s2)
-    bgeu    s3, t0, 3f                     # omit the incoming latest range
-    mv      s3, t0                         # retain the incoming range, omit the old latest
-    ld      s4, (S_ACKS + 16 * (S_ACKS_CAP - 1) + 8)(s2)
-    li      t0, (S_ACKS_CAP - 1)
-    sb      t0, S_NACKS(s2)
-    addi    a0, s2, S_NACKS
-    addi    a1, sp, FL
+2:  ld      a2, (S_ACKS + 16 * (S_ACKS_CAP - 1))(s0)
+    bgeu    s3, a2, 3f                     # omit the incoming latest range
+    mv      s3, a2                         # retain the incoming range, omit the old latest
+    ld      s4, (S_ACKS + 16 * (S_ACKS_CAP - 1) + 8)(s0)
+    li      a2, (S_ACKS_CAP - 1)
+    sb      a2, S_NACKS(s0)
+    addi    a0, s0, S_NACKS
+    addi    a1, sp, 80
     call    quic_ranges_add
-3:  mv      a0, s9
-    addi    a1, sp, (FL + 24)
+3:  mv      a0, s1
+    addi    a1, sp, (80 + 24)
     call    quic_stream_advance
-    mv      a0, s2
-    sd      s3, (FL + QSL_START)(sp)
-    sd      s4, (FL + QSL_END)(sp)
-    sd      zero, (FL + QSL_FIN)(sp)       # FIN is acknowledged independently
-    addi    a1, sp, FL
+    mv      a0, s0
+    sd      s3, (80 + QSL_START)(sp)
+    sd      s4, (80 + QSL_END)(sp)
+    sd      zero, (80 + QSL_FIN)(sp)       # FIN is acknowledged independently
+    addi    a1, sp, 80
     call    quic_stream_lost
     j       9f
-5:  mv      a0, s9
-    addi    a1, sp, (FL + 24)
+5:  mv      a0, s1
+    addi    a1, sp, (80 + 24)
     call    quic_stream_advance
-9:  LEAVE   32, 0, 2
+9:  li      a0, QUIC_OK
+    LEAVE   0, 0, 2
 END_FUNCTION quic_stream_acked
 
 /*

@@ -1,5 +1,5 @@
 typedef unsigned long long word;
-extern void quic_stream_acked(word *, word, word, word);
+extern word quic_stream_acked(word *, const word *);
 
 enum {
     flags = 48 / 8,
@@ -19,6 +19,40 @@ enum {
 static const word metadata = 0x554433221100ff00ULL;
 static const word fin_bit = 1ULL << 63;
 
+/* The offset is nonzero and the caller's request is a distinct read-only
+ * value. Supply a live slot and an empty send queue with a free buddy arena. */
+static unsigned acknowledge(word stream[slot_words], word start, word length, word fin) {
+    enum { slot = 1536, heap = 4352, extent = heap + 4096, n = extent / 8 };
+    word guarded[n + 2] = {0}, before[n + 2];
+    word *state = guarded + 1;
+    word req[] = {0x1122334455667788ULL, slot, start, length, fin, ~0ULL};
+    guarded[0] = ~0ULL;
+    guarded[n+1] = 0xbbaa88776655ULL;
+    state[0] = extent;
+    state[928/8] = slot;
+    state[936/8] = 8;
+    state[944/8] = heap;
+    state[952/8] = 4096;
+    for (unsigned j = 0; j < 64; ++j)
+        state[968/8+j] = j == 12 ? 0 : ~0ULL;
+    state[heap/8] = (1ULL << 32) | 12;
+    state[heap/8+1] = state[heap/8+2] = ~0ULL;
+    for (unsigned i = 0; i < slot_words; ++i)
+        state[slot/8+i] = stream[i];
+    state[slot/8] = (1ULL << 32) | 1;
+    for (unsigned i = 0; i < n + 2; ++i)
+        before[i] = guarded[i];
+    if (quic_stream_acked(state, req + 1) || req[0] != 0x1122334455667788ULL ||
+        req[1] != slot || req[2] != start || req[3] != length || req[4] != fin || req[5] != ~0ULL)
+        return 1;
+    for (unsigned i = 0; i < n + 2; ++i)
+        if ((i < 1 + slot/8 || i >= 1 + slot/8 + slot_words) && before[i] != guarded[i])
+            return 2;
+    for (unsigned i = 0; i < slot_words; ++i)
+        stream[i] = state[slot/8+i];
+    return 0;
+}
+
 static void setup(word stream[slot_words], word origin) {
     stream[written] = origin + 120;
     stream[frontier] = origin;
@@ -36,7 +70,7 @@ static unsigned check_position(word origin, unsigned position) {
     word incoming = origin + 8 + 16 * position;
     word omitted = position == 6 ? incoming : stream[ack + 10];
 
-    quic_stream_acked(stream, incoming, 3, position == 6);
+    if (acknowledge(stream, incoming, 3, position == 6)) return 8;
 
     if (stream[frontier] != origin || stream[lost_count] != 1 ||
         stream[lost] != omitted || stream[lost + 1] != omitted + 3)
@@ -57,12 +91,12 @@ static unsigned check_position(word origin, unsigned position) {
 static unsigned check_contiguous(word origin) {
     word stream[slot_words] = {0};
     setup(stream, origin);
-    quic_stream_acked(stream, origin, 12, 0);
+    if (acknowledge(stream, origin, 12, 0)) return 8;
     if (stream[frontier] != origin + 12 || stream[ack_count] != (metadata | 6) ||
         stream[lost_count] != 0 || stream[ack + 10] != origin + 96)
         return 4;
 
-    quic_stream_acked(stream, origin + 12, 4, 0);
+    if (acknowledge(stream, origin + 12, 4, 0)) return 8;
     if (stream[frontier] != origin + 19 || stream[ack_count] != (metadata | 5) ||
         stream[lost_count] != 0 || stream[ack] != origin + 32)
         return 5;
@@ -77,7 +111,7 @@ static unsigned check_widened_loss(void) {
         stream[lost + 2 * i] = 112 + 8 * i;
         stream[lost + 2 * i + 1] = 114 + 8 * i;
     }
-    quic_stream_acked(stream, 8, 3, 0);
+    if (acknowledge(stream, 8, 3, 0)) return 8;
     if (stream[ack_count] != (metadata | 6) || stream[frontier] != 0 ||
         stream[lost_count] != 1 || stream[lost] != 96 || stream[lost + 1] != 138)
         return 6;
@@ -101,9 +135,25 @@ int run(void) {
         if (result)
             return (int)result;
     }
+    word stream[slot_words] = {0};
+    stream[flags] = 2048; /* SF_RESET */
+    stream[ack_count] = metadata;
+    if (acknowledge(stream, 0, 5, 1) || stream[flags] != 2048 ||
+        stream[ack_count] != metadata || stream[frontier] != 0)
+        return 9;
+    stream[flags] = 0;
+    if (acknowledge(stream, 0, 0, 1) || stream[flags] != (fin_sent | fin_acked) ||
+        stream[ack_count] != (metadata | fin_bit) || stream[frontier] != 0)
+        return 10;
     return (int)check_widened_loss();
 }
 #ifndef __APPLE__
+void *memcpy(void *dst, const void *src, __SIZE_TYPE__ n) {
+    volatile unsigned char *out = dst;
+    const unsigned char *in = src;
+    for (__SIZE_TYPE__ i = 0; i < n; ++i) out[i] = in[i];
+    return dst;
+}
 void *memset(void *p, int c, __SIZE_TYPE__ size) {
     volatile unsigned char *out=p;
     for (__SIZE_TYPE__ i=0; i<size; i++) out[i]=(unsigned char)c;

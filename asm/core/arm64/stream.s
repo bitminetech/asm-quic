@@ -451,18 +451,17 @@ END_FUNCTION quic_stream_drop_rx
 /* ---------------------------------------------------------------- Acknowledged and lost data */
 
 /*
- * quic_stream_acked(stream, offset, len, fin): a STREAM frame of ours is
- * acknowledged: the range joins the acknowledged ranges, S_ACKED moves over
- * every range that touches it, and the chunks below it are freed.
- * x20 stream, x21 start, x22 end, x23 fin.
+ * quic_stream_acked(state, request) -> status. Add the exact ACK interval,
+ * advance the contiguous prefix, and reschedule any omitted data range.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   32, 0, 2
-    mov     x20, x0
-    mov     x21, x1
-    add     x22, x1, x2
-    sub     x9, x20, x27
-    str     x9, [sp, #120]
+    ENTER   0, 0, 2
+    mov     x19, x0
+    ldp     x9, x21, [x1, #QSA_STREAM]
+    ldp     x22, x3, [x1, #QSA_LENGTH]
+    add     x20, x19, x9
+    add     x22, x21, x22
+    str     x9, [sp, #88]
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RESET
     b.ne    9f
@@ -473,10 +472,10 @@ LOCAL_FUNCTION quic_stream_acked
     orr     x10, x10, #(1 << 63)
     str     x10, [x20, #S_NACKS]
 1:  add     x0, x20, #S_NACKS
-    stp     x21, x22, [sp, #96]
+    stp     x21, x22, [sp, #64]
     mov     x9, #S_ACKS_CAP
-    str     x9, [sp, #112]
-    add     x1, sp, #96
+    str     x9, [sp, #80]
+    add     x1, sp, #64
     bl      quic_ranges_add
     cmp     x0, #QUIC_BUFFER_TOO_SMALL
     b.ne    5f
@@ -495,21 +494,22 @@ LOCAL_FUNCTION quic_stream_acked
     mov     w9, #(S_ACKS_CAP - 1)
     strb    w9, [x20, #S_NACKS]
     add     x0, x20, #S_NACKS
-    add     x1, sp, #96
+    add     x1, sp, #64
     bl      quic_ranges_add
-3:  mov     x0, x27
-    add     x1, sp, #120
+3:  mov     x0, x19
+    add     x1, sp, #88
     bl      quic_stream_advance
     mov     x0, x20
-    add     x1, sp, #96
+    add     x1, sp, #64
     stp     x21, x22, [x1, #QSL_START]
     str     xzr, [x1, #QSL_FIN]            /* FIN is acknowledged independently */
     bl      quic_stream_lost
     b       9f
-5:  mov     x0, x27
-    add     x1, sp, #120
+5:  mov     x0, x19
+    add     x1, sp, #88
     bl      quic_stream_advance
-9:  LEAVE   32, 0, 2
+9:  mov     x0, #QUIC_OK
+    LEAVE   0, 0, 2
 END_FUNCTION quic_stream_acked
 
 /*

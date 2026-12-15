@@ -788,13 +788,18 @@ quic_ref_acked(ref, space)
 | `ref` | input | a frame ref of a record: 16 bytes |
 | `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
 
+### Function does
+
+- Resolve the referenced stream once for STREAM or RESET_STREAM. Ignore stale references.
+- Pass the state and a separate 32-byte request to `quic_stream_acked` for STREAM. For RESET_STREAM, pass the live slot's flag word to `quic_stream_reset_acked`.
+
 ### Function never
 
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
 
 ### ABI
 

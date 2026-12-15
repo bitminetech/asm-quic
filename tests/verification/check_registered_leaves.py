@@ -83,7 +83,7 @@ NAMES = {
     "StreamRef": ("quic_stream_ref", ["quic_stream_out"] * 3),
     "AppPending": ("quic_app_pending", ["quic_conn_output", "quic_frames_out"]),
     "CrxTouches": ("quic_crx_touches", ["quic_on_crypto"]),
-    "RefStream": ("quic_ref_stream", ["quic_ref_acked"] * 2 + ["quic_ref_lost"] * 2),
+    "RefStream": ("quic_ref_stream", ["quic_ref_acked"] + ["quic_ref_lost"] * 2),
     "DerSigGet": ("quic_der_sig_get", ["quic_cert_selfsig", "quic_host_verify", "quic_on_cv"]),
     "DerIntGet": ("quic_der_int_get", ["quic_der_sig_get"] * 2),
     "DerIntPut": ("quic_der_int_put", ["quic_der_sig_put"] * 2),
