@@ -543,12 +543,12 @@ LOCAL_FUNCTION quic_stream_advance
     lbu     t1, S_NACKS(t0)
     beqz    t1, 3f
     ld      t2, S_ACKS(t0)
-    ld      t3, (S_ACKS + 8)(t0)
-    ld      t4, S_ACKED(t0)
-    bltu    t4, t2, 3f
-    bgeu    t4, t3, 11f
-    mv      t4, t3
-11: sd      t4, S_ACKED(t0)
+    ld      a2, (S_ACKS + 8)(t0)
+    ld      a3, S_ACKED(t0)
+    bltu    a3, t2, 3f
+    bgeu    a3, a2, 11f
+    mv      a3, a2
+11: sd      a3, S_ACKED(t0)
     addi    a0, t0, S_NACKS
     li      a1, S_ACKS_CAP
     sd      zero, 16(sp)
@@ -561,12 +561,12 @@ LOCAL_FUNCTION quic_stream_advance
     beqz    t1, 5f
     ld      a0, 0(sp)
     add     t2, a0, t1
-    ld      t3, Q_LEN(t2)
-    ld      t4, S_Q_BASE(t0)
-    add     t3, t4, t3
-    ld      t4, S_ACKED(t0)
-    bltu    t4, t3, 5f
-    sd      t3, S_Q_BASE(t0)
+    ld      a2, Q_LEN(t2)
+    ld      a3, S_Q_BASE(t0)
+    add     a2, a3, a2
+    ld      a3, S_ACKED(t0)
+    bltu    a3, a2, 5f
+    sd      a2, S_Q_BASE(t0)
     ld      t2, Q_NEXT(t2)
     sd      t2, S_Q_HEAD(t0)
     bnez    t2, 4f
