@@ -234,7 +234,7 @@ def single_call_edges(parent, isa, registration):
     if parent == "Stream" and isa != "x86_64":
         widths = [8, 7, 8]
     if isa == "x86_64":
-        widths = {"Conn": [7, 8], "Stream": [8, 6, 7]}.get(parent, widths)
+        widths = {"Conn": [7, 7], "Stream": [8, 6, 7]}.get(parent, widths)
     for (pc, setup, raw, ret), width in zip(windows, widths, strict=True):
         require(len(setup) == width and all(a + len(data) == b for (a, data), (b, _) in
                 zip(setup, setup[1:] + [(pc, raw)], strict=True)), f"discontinuous {parent} setup")

@@ -458,9 +458,9 @@ LOCAL_FUNCTION quic_event
     jne     4f
     call    quic_on_stream_write
     jmp     9f
-4:  cmp     $QUIC_EVENT_STREAM_CLOSE, %rax
+4:  mov     %r15, %rsi
+    cmp     $QUIC_EVENT_STREAM_CLOSE, %rax
     jne     5f
-    mov     %r15, %rsi
     call    quic_on_stream_close
     jmp     9f
 5:  cmp     $QUIC_EVENT_STREAM_RESET, %rax
@@ -540,29 +540,43 @@ LOCAL_FUNCTION quic_on_dial
 9:  LEAVE   COPY_LOCALS + 16 + 32
 END_FUNCTION quic_on_dial
 
-/* quic_on_close(event): the application closes the connection with its code. rbx the connection, rbp the event. */
+/* quic_on_close(event, state) -> status. Reuse the lookup output for
+ * the local reason after resolving a live, pre-closing connection. */
 LOCAL_FUNCTION quic_on_close
-    ENTER   16
-    mov     %rdi, %rbp
-    lea     QUIC_EV_CONN(%rbp), %rsi
-    mov     %r15, %rdi
-    lea     X24(%rsp), %rdx
-    call    quic_conn
-    mov     X24(%rsp), %rax
-    test    %rax, %rax
-    jz      9f
-    lea     (%r15,%rax), %rbx
-    cmpq    $CS_CLOSING, C_STATE(%rbx)
-    jae     9f
-    orq     $CF_APP_CLOSE, C_FLAGS(%rbx)
-    movq    $QUIC_ERR_LOCAL, 32(%rsp)
+    push    %rbx
+    UNWIND_PUSH %rbx
+    sub     $16, %rsp
+    UNWIND_ALLOC 16
+    UNWIND_END_PROLOGUE
+    mov     %rsi, %rbx
+    mov     %rdi, 8(%rsp)
+    lea     QUIC_EV_CONN(%rdi), %rsi
     mov     %rbx, %rdi
-    lea     ST_NOW(%r15), %rsi
-    lea     QUIC_EV_CODE(%rbp), %rdx
-    lea     32(%rsp), %rcx
+    mov     %rsp, %rdx
+    call    quic_conn
+    mov     (%rsp), %rcx
+    test    %rcx, %rcx
+    jz      9f
+    lea     (%rbx,%rcx), %rdi
+    cmpq    $CS_CLOSING, C_STATE(%rdi)
+    jae     9f
+    orq     $CF_APP_CLOSE, C_FLAGS(%rdi)
+    movq    $QUIC_ERR_LOCAL, (%rsp)
+    lea     ST_NOW(%rbx), %rsi
+    mov     8(%rsp), %rdx
+    add     $QUIC_EV_CODE, %rdx
+    mov     %rsp, %rcx
     call    quic_conn_close
-9:  LEAVE   16
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $16, %rsp
+    UNWIND_FREE 16
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_close
+/* Retain the following scheduler's linked entry after reducing the frame. */
+.space 16
 
 /* ---------------------------------------------------------------- Connections each step */
 

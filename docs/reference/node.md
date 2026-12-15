@@ -519,40 +519,54 @@ quic_on_dial(event)
 
 ## Function `quic_on_close`
 
-Closes a connection for the application.
+Processes a local request to close a connection (RFC 9000 section 10.2.1).
 
 ### Signature
 
 ```
-quic_on_close(event)
+quic_on_close(event, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`CloseEvent`](#type-closeevent) |
+| `event` | input | 32-byte [CloseEvent](#type-closeevent) |
+| `state` | state | Portable node state with a connection table |
+
+### Returns
+
+- Status zero, including stale handles and repeated requests.
+
+### Caller must
+
+- Supply stable, 8-byte aligned event bytes and exclusive, aligned node state with the independently established table extent required by [connection lookup](#function-quic_conn).
+- Separate the event and state from each other, the stack and linked code. Maintain access through return. Use ordinary RAM with stable translation on Linux RV64.
+- Treat the addresses, clock snapshot, handle, lookup fields, lifecycle, timing fields and whether the old reason is zero as public. Keep invocation timing independent of the application code and unrelated state.
 
 ### Function does
 
-- Starts closing with the application code (RFC 9000 section 10.2).
-- Ignores a stale handle or a connection already closing.
+- Resolves the handle at event offset 16 with [`quic_conn`](#function-quic_conn). A missing connection or lifecycle at least 3 leaves state unchanged.
+- Sets the application-close flag and invokes [`quic_conn_close`](connections.md#function-quic_conn_close) with the selected slot, clock at node offset 208, application error at event offset 24 and a private word holding `QUIC_ERR_LOCAL`.
+- Preserves a nonzero existing reason. The closing transition queues the close frame, sets the closing deadline and cancels the loss and ping timers.
 
 ### Function never
 
-- Makes an OS call.
+- Changes event bytes, retains a pointer, accesses unrelated slots for writing or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Including nested calls and return addresses, at most 88 bytes of stack on x86-64, 96 on ARM64 and 80 on RV64.
+- At most 160 retired instructions including callees.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_on_close`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `event`.
+- Role: L0. Local symbol `quic_on_close` uses the core ABI in section 6.
+- Pass pointers in signature order. The integer result register holds the status.
+
+### Reference
+
+- [Application close policy](../../lean/Reference/QuicOnClose.lean), [handle resolution](../../lean/Reference/QuicSlot.lean) and [local closing transition](../../lean/Reference/QuicConnClose.lean).
 
 ## Function `quic_connections`
 

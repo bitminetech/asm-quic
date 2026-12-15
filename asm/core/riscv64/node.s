@@ -468,9 +468,9 @@ LOCAL_FUNCTION quic_event
     bne     t0, t1, 4f
     call    quic_on_stream_write
     j       9f
-4:  li      t1, QUIC_EVENT_STREAM_CLOSE
+4:  mv      a1, s9
+    li      t1, QUIC_EVENT_STREAM_CLOSE
     bne     t0, t1, 5f
-    mv      a1, s9
     call    quic_on_stream_close
     j       9f
 5:  li      t1, QUIC_EVENT_STREAM_RESET
@@ -549,32 +549,49 @@ LOCAL_FUNCTION quic_on_dial
 9:  LEAVE   COPY_LOCALS + 16 + 32
 END_FUNCTION quic_on_dial
 
-/* quic_on_close(event): the application closes the connection with its code. */
+/* quic_on_close(event, state) -> status. Reuse the lookup output for
+ * the local reason after resolving a live, pre-closing connection. */
 LOCAL_FUNCTION quic_on_close
-    ENTER   16, 0, 1
-    mv      s2, a0
-    addi    a1, a0, QUIC_EV_CONN
-    mv      a0, s9
-    addi    a2, sp, 80
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    mv      a2, a0
+    mv      a0, a1
+    sd      a0, 8(sp)
+    sd      a2, 16(sp)
+    addi    a1, a2, QUIC_EV_CONN
+    mv      a2, sp
     call    quic_conn
-    ld      a0, 80(sp)
-    beqz    a0, 9f
-    add     s1, s9, a0
-    ld      t0, C_STATE(s1)
+    ld      a1, 0(sp)
+    beqz    a1, 9f
+    ld      a2, 8(sp)
+    add     t2, a2, a1
+    ld      t0, C_STATE(t2)
     li      t1, CS_CLOSING
     bgeu    t0, t1, 9f
-    ld      t0, C_FLAGS(s1)
+    ld      t0, C_FLAGS(t2)
     ori     t0, t0, CF_APP_CLOSE
-    sd      t0, C_FLAGS(s1)
+    sd      t0, C_FLAGS(t2)
     li      t0, QUIC_ERR_LOCAL
-    sd      t0, FL(sp)
-    mv      a0, s1
-    addi    a1, s9, ST_NOW
-    addi    a2, s2, QUIC_EV_CODE
-    addi    a3, sp, FL
+    sd      t0, 0(sp)
+    mv      a0, t2
+    addi    a1, a2, ST_NOW
+    ld      a2, 16(sp)
+    addi    a2, a2, QUIC_EV_CODE
+    mv      a3, sp
     call    quic_conn_close
-9:  LEAVE   16, 0, 1
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_close
+/* Retain the following scheduler's linked entry after reducing the frame. */
+.space 32
 
 /* Retain the next linked entry after shortening the save sequence. */
 .space 4

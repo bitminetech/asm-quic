@@ -480,9 +480,9 @@ LOCAL_FUNCTION quic_event
     b.ne    4f
     bl      quic_on_stream_write
     b       9f
-4:  cmp     x9, #QUIC_EVENT_STREAM_CLOSE
+4:  mov     x1, x27
+    cmp     x9, #QUIC_EVENT_STREAM_CLOSE
     b.ne    5f
-    mov     x1, x27
     bl      quic_on_stream_close
     b       9f
 5:  cmp     x9, #QUIC_EVENT_STREAM_RESET
@@ -560,32 +560,46 @@ LOCAL_FUNCTION quic_on_dial
 9:  LEAVE   COPY_LOCALS + 16 + 32
 END_FUNCTION quic_on_dial
 
-/* quic_on_close(event): the application closes the connection with its code. */
+/* quic_on_close(event, state) -> status. Reuse the lookup output for
+ * the local reason after resolving a live, pre-closing connection. */
 LOCAL_FUNCTION quic_on_close
-    ENTER   16, 0, 1
-    mov     x20, x0
-    add     x1, x0, #QUIC_EV_CONN
-    mov     x0, x27
-    add     x2, sp, #64
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    mov     x9, x0
+    mov     x0, x1
+    str     x0, [sp, #24]
+    str     x9, [sp, #32]
+    add     x1, x9, #QUIC_EV_CONN
+    add     x2, sp, #16
     bl      quic_conn
-    ldr     x0, [sp, #64]
-    cbz     x0, 9f
-    add     x19, x27, x0
-    ldr     x9, [x19, #C_STATE]
+    ldp     x9, x10, [sp, #16]
+    cbz     x9, 9f
+    add     x11, x10, x9
+    ldr     x9, [x11, #C_STATE]
     cmp     x9, #CS_CLOSING
     b.hs    9f
-    ldr     x9, [x19, #C_FLAGS]
+    ldr     x9, [x11, #C_FLAGS]
     orr     x9, x9, #CF_APP_CLOSE
-    str     x9, [x19, #C_FLAGS]
+    str     x9, [x11, #C_FLAGS]
     mov     x9, #QUIC_ERR_LOCAL
-    str     x9, [sp, #96]
-    mov     x0, x19
-    add     x1, x27, #ST_NOW
-    add     x2, x20, #QUIC_EV_CODE
-    add     x3, sp, #96
+    str     x9, [sp, #16]
+    mov     x0, x11
+    add     x1, x10, #ST_NOW
+    ldr     x2, [sp, #32]
+    add     x2, x2, #QUIC_EV_CODE
+    add     x3, sp, #16
     bl      quic_conn_close
-9:  LEAVE   16, 0, 1
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_close
+/* Retain the following scheduler's linked entry after reducing the frame. */
+.space 16
 
 /* ---------------------------------------------------------------- Connections each step */
 
