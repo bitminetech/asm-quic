@@ -1,0 +1,71 @@
+import Proofs.QuicV3ARM64Memory
+
+namespace Quic.V3.ARM64
+open Arm64
+open Quic.Baseline (Address Region)
+open Quic.Lookup (atByte Holds Within disp member)
+open Quic.Slot.Registered (Obs)
+open Quic.HeapAlloc.Registered (inside)
+open Quic.SetLossTimer.RFC9002 (Prefix First)
+set_option maxRecDepth 20000
+set_option maxHeartbeats 2200000
+variable {os : OS} {s t u : State} {es : List Obs} {c : Call os}
+
+open Quic.StreamDropRx.ARM64 (MemoryFrame)
+open Quic.Lookup.ARM64 (header reg)
+
+
+def blocks (a : Args) : Blocks where
+  enter := [load a 0 a.bounds 8, load a 4 (a.bounds+8) 8, ev a 8]
+  empty := [ev a 12, ev a 16, ev a 112, ev a 116]
+  short := fun i => [ev a 12, ev a 16, load a 20 (a.byte i) 1, ev a 24, ev a 28, ev a 32, ev a 36, ev a 40, ev a 44, ev a 112, ev a 116]
+  lead := fun i => [ev a 12, ev a 16, load a 20 (a.byte i) 1, ev a 24, ev a 28, ev a 32, ev a 36, ev a 40, ev a 44, ev a 48, ev a 52, ev a 56]
+  more := fun i => [ev a 60, ev a 64, load a 68 (a.byte i) 1, ev a 72, ev a 76, ev a 80]
+  store := fun j => [ev a 60, ev a 64, putWord a 84 j, ev a 88, ev a 92, ev a 96]
+  finish := [putWord a 100 3, ev a 104, ev a 108]
+  setupBound := by simp
+  failBound := by simp
+  shortBound := by intro;simp
+  leadBound := by intro;simp
+  moreBound := by intro;simp
+  storeBound := by intro;simp
+  finishBound := by simp
+
+abbrev width (c : Call os) (i : Nat) := span c.s.mem.read8 c.d.a.packet i
+abbrev acc (c : Call os) (i j : Nat) := Vget.accumulator c.s.mem.read8 (c.d.a.byte i) j
+
+structure Live (c : Call os) (s : State) (vs : List Address) : Prop where
+  kept : Kept c s
+  written : Published c.d.a (s.mem.read64) vs
+  running : s.status = .Running
+  sp : s.sp = c.s.sp
+  vec : s.vregs = c.s.vregs
+  saved : ∀ i : BitVec 5, 18 ≤ i.toNat → i.toNat < 31 → s.regs.read i = c.s.regs.read i
+
+structure Loop (c : Call os) (s : State) (vs : List Address) (k i : Nat) : Prop extends Live c s vs where
+  len : vs.length + k = 3
+  low : c.d.a.first ≤ i
+  high : i ≤ c.d.a.stop
+  packet : reg s 0 = c.d.a.packet
+  stop : reg s 1 = num c.d.a.stop
+  output : reg s 2 = c.d.a.slot vs.length
+  left : reg s 10 = num k
+  pos : reg s 9 = num i
+
+structure Ready (c : Call os) (s : State) (vs : List Address) (k i : Nat) : Prop extends Loop c s vs k i where
+  pc : s.pc = atByte c.d.a.entry (if k = 0 then 100 else 12)
+
+structure Copying (c : Call os) (s : State) (vs : List Address) (k i j : Nat) : Prop
+    extends Loop c s vs (k+1) (i+(j+1)) where
+  pc : s.pc = atByte c.d.a.entry 60
+  beginAt : c.d.a.first ≤ i
+  fits : i + width c i ≤ c.d.a.stop
+  endAt : reg s 4 = num (i+width c i)
+  payload : reg s 6 = acc c i j
+
+variable {vs : List Address} {i k j : Nat}
+
+theorem initial (c : Call os) : Live c c.s [] :=
+  ⟨MemoryFrame.refl _ _,(by intro i h;cases h),c.live,rfl,rfl,fun _ _ _ => rfl⟩
+
+end Quic.V3.ARM64
