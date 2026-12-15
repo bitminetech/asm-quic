@@ -50,7 +50,7 @@ private theorem writable_write64 (m : Memory) (a q v : Word) (n : Nat) :
     (m.write64 a v).canWrite q n = m.canWrite q n := by
   simp [Memory.canWrite, Memory.write64, allPerm_write8]
 
-private theorem readable_write8 (m : Memory) (a q : Word) (v : BitVec 8) (n : Nat)
+theorem readable_write8 (m : Memory) (a q : Word) (v : BitVec 8) (n : Nat)
     (h : m.canRead q n = true) : (m.write8 a v).canRead q n = true := by
   simp only [Memory.canRead, Bool.and_eq_true, allPerm_write8] at ⊢ h
   exact ⟨h.1, nonLazy_write8 _ _ _ _ _ h.2⟩
