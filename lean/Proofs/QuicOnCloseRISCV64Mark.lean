@@ -75,7 +75,7 @@ theorem flagWrite (yes : c.g.d.d.v.answer ≠ 0) : canWrite c.g c.g.d.flagAddr :
 theorem writeFlagRun (k : Kept c s) (pc : s.regs.get? .PC = some (atByte c.g.d.entry 50))
     (addr : s.regs.get? .x7 = some (c.g.d.d.b.state+c.g.d.d.v.answer))
     (val : s.regs.get? .x5 = some (mark (c.g.d.flags c.g.d.d.v.answer)))
-    (yes : c.g.d.d.v.answer ≠ 0) :
+    (yes : c.g.d.d.v.answer ≠ 0) (active : c.g.d.active) :
     Route c s [ev c.g.d 50] (writeFlag c s) ∧ Kept c (writeFlag c s) := by
   let q := phase c s 54
   let ptr := c.g.d.d.b.state+c.g.d.d.v.answer
@@ -98,7 +98,11 @@ theorem writeFlagRun (k : Kept c s) (pc : s.regs.get? .PC = some (atByte c.g.d.e
   · exact run_store_word (.Regidx 5) 72 (c.grants.stores _ good.st _ ok) ok.1
       (.Regidx 7) (base := ptr) base rfl rd
   · rw [wordRegs];exact read_put _ _ _
-  · exact (good.patch _ x ok (fun i hi => .inr ⟨yes,member (r := c.g.d.changed)
-      (flagsFit c.g.d yes).1.1 hi⟩)).set .PC _ (by simp [scratch])
+  · exact (good.patch _ x ok (fun i hi => .inr ⟨active,.inr (by
+      have valid := (slotFit c.g.d yes).1.1
+      change c.g.d.targetSlot.Contains (atByte (atByte c.g.d.conn 72) i)
+      unfold atByte
+      rw [BitVec.add_assoc,← BitVec.ofNat_add]
+      exact member (r := c.g.d.targetSlot) valid (i := 72 + i) (by change 72 + i < 2520;omega))⟩)).set .PC _ (by simp [scratch])
 
 end Quic.OnClose.RVBody

@@ -13,7 +13,7 @@ open Quic.HeapFree.RISCV64 (reg mappedRead)
 open Quic.StreamLoss.RVBody (executeBody)
 open Quic.Lookup (atByte)
 def scratch (r : Register) : Prop :=
-  r ∈ [.PC,.nextPC,.x5,.x6,.x7,.x10,.x11,.x12,.x13,.x14,.x15,.x16,.x17]
+  r ∈ [.PC,.nextPC,.x5,.x6,.x7,.x10,.x11,.x12,.x13,.x14,.x15,.x16,.x17,.x31]
 
 abbrev Child := Lookup.RVBody.Call .connection
 abbrev lookup := Lookup.RVBody.model .connection
@@ -36,7 +36,7 @@ def adjusted (g : Guest) (s : RAMMachine) : Lookup.RVBody.Guest .connection :=
   ⟨g.d.adjusted (Slot.RISCV64.project (mapping g s) (slotArgs g)),s,g.physical,frozen g⟩
 
 def stable (g : Guest) (s : RAMMachine) :=
-  (∀ r, ¬ ScratchRegister r → r ≠ .x1 → r ≠ .x2 → g.s.regs.get? r = s.regs.get? r) ∧
+  (∀ r, ¬ ScratchRegister r → r ≠ .x31 → r ≠ .x1 → r ≠ .x2 → g.s.regs.get? r = s.regs.get? r) ∧
   ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
 
 def canRead (g : Guest) (v : Address) (n : Nat) :=
@@ -142,6 +142,6 @@ def ABI (c : Call) (t : RAMMachine) :=
   t.regs.get? .PC = some c.g.d.ret ∧ ∀ r, ¬ scratch r → t.regs.get? r = c.g.s.regs.get? r
 
 def Frame (c : Call) (t : RAMMachine) :=
-  ∀ i, (∀ v, c.g.d.writable v → i ≠ (c.g.physical v).toNat) → t.mem[i]? = c.g.s.mem[i]?
+  ∀ i, (∀ v, c.g.d.touched v → i ≠ (c.g.physical v).toNat) → t.mem[i]? = c.g.s.mem[i]?
 
 end Quic.OnClose.RVBody

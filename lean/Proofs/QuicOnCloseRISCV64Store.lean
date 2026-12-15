@@ -88,7 +88,7 @@ structure Kept (c : Call) (s : RAMMachine) : Prop where
 
 theorem Kept.st (h : Kept c s) : stable c.g s := by
   refine ⟨?_,h.footprint⟩
-  intro r no x y
+  intro r no temp x y
   exact (h.regs r (by simp [ScratchRegister,scratch] at no ⊢; grind) x y).symm
 
 theorem Kept.set (h : Kept c s) (r : Register) (v : RegisterType r)
@@ -102,7 +102,7 @@ theorem Kept.phaseAt (h : Kept c s) (i : Nat) : Kept c (phase c s i) :=
   h.set .nextPC _ (by simp [scratch])
 
 theorem Kept.patch (h : Kept c s) (loc v : Address) (ok : canWrite c.g loc)
-    (inside : ∀ i < 8, c.g.d.writable (atByte loc i)) :
+    (inside : ∀ i < 8, c.g.d.touched (atByte loc i)) :
     Kept c (patchWord s (c.g.physical loc) v) := by
   refine ⟨by rw [wordRegs];exact h.regs,?_,?_⟩
   · intro i protectedByte
