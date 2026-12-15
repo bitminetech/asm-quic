@@ -106,6 +106,9 @@ def slotInfoAddress (s : State) (i : Nat) : Word :=
 def slotLive (s : State) (i : Nat) : Bool :=
   (s.mem.read64 (slotInfoAddress s i)).getLsbD 24
 
+def platformState (s : State) : State :=
+  {s with regs := RegFile.empty, pc := 0, mem := Memory.empty, pstate := PState.zero}
+
 structure ScanFrame (s t : State) : Prop where
   memory : t.mem = s.mem
   running : t.status = s.status
@@ -116,6 +119,7 @@ structure ScanFrame (s t : State) : Prop where
   nonvolatile : ∀ r : BitVec 5, 6 ≤ r.toNat → reg t r = reg s r
   vector : t.vregs = s.vregs
   syscallTrace : t.trace = s.trace
+  platform : platformState t = platformState s
 
 def LoopExpected : Prop :=
   ∀ (base : Word) (s : State), s.pc = atSite base 3 → s.status = .Running →

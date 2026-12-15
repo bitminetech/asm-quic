@@ -15,13 +15,6 @@ private abbrev recordWords := Quic.RecordAt.ARM64.words
 private abbrev tidyWords := Quic.RingTidy.ARM64.words
 private abbrev spaceWords := Quic.Space.ARM64.words
 
-inductive OS where | linux | macos | windows
-
-def OS.profile : OS → Profile
-  | .linux => .linuxArm
-  | .macos => .macosArm
-  | .windows => .windowsArm
-
 theorem linkedCalleeBodies (os : OS) :
     words (Linked.recordAt os.profile) = recordWords ∧
     words (Linked.ringTidy os.profile) = tidyWords ∧

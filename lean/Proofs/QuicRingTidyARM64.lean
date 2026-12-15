@@ -376,15 +376,15 @@ private theorem scanFrameTrans {a b c : State} (ab : ScanFrame a b) (bc : ScanFr
   ⟨bc.memory.trans ab.memory, bc.running.trans ab.running, bc.metadata.trans ab.metadata,
     bc.records.trans ab.records, bc.capacity.trans ab.capacity, bc.stack.trans ab.stack,
     fun r hr => (bc.nonvolatile r hr).trans (ab.nonvolatile r hr), bc.vector.trans ab.vector,
-    bc.syscallTrace.trans ab.syscallTrace⟩
+    bc.syscallTrace.trans ab.syscallTrace, bc.platform.trans ab.platform⟩
 
 private theorem probeFrame (base : Word) (s : State) :
     ScanFrame s (probe base s) ∧ reg (probe base s) 3 = reg s 3 ∧
       reg (probe base s) 4 = reg s 4 := by
   unfold probe
   split
-  · exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, rfl, rfl⟩, rfl, rfl⟩
-  · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl⟩, rfl, rfl⟩
+  · exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  · refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩, rfl, rfl⟩
     intro r h
     have apart : r ≠ 5#5 := by
       intro e
@@ -396,7 +396,7 @@ private theorem probeFrame (base : Word) (s : State) :
 private theorem retireFrame (base : Word) (s : State) :
     ScanFrame s (retire base s) ∧ reg (retire base s) 3 = wrappedHead (reg s 3) (reg s 2) ∧
       reg (retire base s) 4 = reg s 4 - 1 := by
-  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl⟩, rfl, rfl⟩
+  refine ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, ?_, rfl, rfl, rfl⟩, rfl, rfl⟩
   intro r h
   have apart3 : r ≠ 3#5 := by intro e; simp [e] at h
   have apart4 : r ≠ 4#5 := by intro e; simp [e] at h
@@ -615,7 +615,18 @@ private theorem finishedRegister (s : State) (r : BitVec 5) (h0 : r ≠ 0#5) :
       RegFile.read, RegFile.write, zero, h0]
 
 set_option maxHeartbeats 2500000 in
-theorem trace_scratch : TraceScratchExpected := by
+theorem trace_platform :
+  ∀ (base : Word) (s : State), ExecutionEntry base s →
+    ∃ events t, Fetched (program base) events s t ∧
+      t.pc = reg s 30 ∧ t.status = .Running ∧ reg t 0 = 0 ∧
+      t.mem = referenceMemory s ∧ t.sp = s.sp ∧
+      (∀ r : BitVec 5, 6 ≤ r.toNat → reg t r = reg s r) ∧
+      t.vregs = s.vregs ∧ t.trace = s.trace ∧
+      events.length ≤ 11 * (word s 16).toNat + 13 ∧
+      events.filterMap (·.2.1) = readTrace s ∧
+      events.filterMap (·.2.2) = [(metadata s + 8, 8), (metadata s + 16, 8)] ∧
+      events = publicTrace base s ∧
+      platformState t = platformState s ∧ PublicScratch (word s 16) (reg s 5) (reg t 5) := by
   intro base s h
   have entryPath := enter_reads base s h.entry h.running h.image h.metadataReads
   have cap : reg (enter s) 2 = word s 0 := rfl
@@ -662,7 +673,7 @@ theorem trace_scratch : TraceScratchExpected := by
     (base + 4, some (metadata s + 8, 8), none), (base + 8, some (metadata s + 16, 8), none)]
   refine ⟨pre ++ (es ++ finishTrace base tail), finish tail,
     fetchedAppend entryPath (fetchedAppend loop suffix), ?_, safeFrame.running.trans h.running,
-    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_, ?_, ?_⟩
+    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_, ?_, safeFrame.platform, ?_⟩
   · exact (safeFrame.nonvolatile 30 (by decide)).trans (enteredRegister s 30 (by decide) (by decide) (by decide))
   · change (tail.mem.write64 (metadata tail + 8) (reg tail 3)).write64
         (metadata tail + 16) (reg tail 4) = _
@@ -694,6 +705,12 @@ theorem trace_scratch : TraceScratchExpected := by
   · rw [finishedRegister tail 5 (by decide)]
     rw [oldCount, enteredRegister s 5 (by decide) (by decide) (by decide)] at scratch
     exact scratch
+
+theorem trace_scratch : TraceScratchExpected := by
+  intro base s entry
+  obtain ⟨es,t,f,pc,running,status,mem,sp,regs,vec,tr,bound,reads,writes,pub,_,scratch⟩ :=
+    trace_platform base s entry
+  exact ⟨es,t,f,pc,running,status,mem,sp,regs,vec,tr,bound,reads,writes,pub,scratch⟩
 
 theorem trace_execution : TraceExecutionExpected := by
   intro base s entry

@@ -21,7 +21,7 @@ private theorem packedWord (b : Nat → BitVec 8) : packed b = wordBytes b := by
   rw [zero, show (0 : Val) ||| (b 7).setWidth 64 = (b 7).setWidth 64 from BitVec.zero_or]
   simp only [← BitVec.setWidth_append_eq_shiftLeft_setWidth_or, BitVec.setWidth_eq]
 
-private theorem readWord (m : Mem) (a : Val) : m.readSize .q a = machineWord m.read a := by
+theorem readWord (m : Mem) (a : Val) : m.readSize .q a = machineWord m.read a := by
   have normal : m.readSize .q a = packed (fun i => m.read (a + BitVec.ofNat 64 i)) := by
     simp only [Mem.readSize, Size.bytes, Mem.readN, packed, BitVec.add_zero, BitVec.add_assoc]
     rfl
@@ -41,7 +41,7 @@ private theorem addrBeqZero (a b : Val) : (a + b == a) = (b == 0) := by
   have same := addrBeq a b (0#64)
   simpa only [BitVec.add_zero] using same
 
-private theorem writeWord (m : Mem) (address value : Val) :
+theorem writeWord (m : Mem) (address value : Val) :
     (m.writeSize .q address value).read = machineStore m.read address value := by
   apply machineStore_agrees
   · intro i hi

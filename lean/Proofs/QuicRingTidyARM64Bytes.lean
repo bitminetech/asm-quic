@@ -11,7 +11,7 @@ set_option maxHeartbeats 650000
 
 private theorem readWord (m : Memory) (a : Word) : m.read64 a = machineWord m.read8 a := rfl
 
-private theorem writeWord (m : Memory) (address value : Word) :
+theorem writeWord (m : Memory) (address value : Word) :
     (m.write64 address value).read8 = machineStore m.read8 address value := by
   apply machineStore_agrees
   · intro i hi

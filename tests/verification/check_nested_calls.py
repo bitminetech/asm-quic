@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_drop_space_records": (("quic_record_at", 1), ("quic_space", 1), ("quic_ring_tidy", 1)),
     "quic_v2": ("quic_vget", 2),
     "quic_tp_int": (("quic_vlen", 1), ("quic_vput", 3)),
     "quic_set_loss_timer": (("quic_space", 2), ("quic_pto_period", 2)),
@@ -106,23 +107,69 @@ def tp_registration(prefix, isa, profile):
     return image, sites, reg
 
 
-PAIRED = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8)}
+MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8),
+            "DropSpaceRecords": ("quic_drop_space_records", 2)}
 
 
-def paired_placement(args, target, path, model, registration, parent):
-    sites, entry, calls, inner, left, right, first, second, body = registration
-    symbol, count = PAIRED[parent]
+def retirement_registration(prefix, isa, profile):
+    if isa == "arm64":
+        image = f"({prefix}.body.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
+        sites = f"(List.range {prefix}.body.length).map (· * 4)"
+    elif isa == "riscv64":
+        image = f"({prefix}.bytes.map UInt8.ofBitVec)"
+        sites = f"({prefix}.sites.map {prefix}.Site.offset)"
+    else:
+        image, sites = f"{prefix}.body", f"{prefix}.offsets"
+    link = "Quic.DropSpaceRecords.Linked"
+    return image, sites, (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; "
+        f"(({link}.images p).map (fun x => (x.entry, x.bytes.map UInt8.toNat, x.fetchSuffix.map UInt8.toNat)), "
+        f"({link}.incoming p).map (fun e => (e.site, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+        f"e.encoding.map UInt8.toNat, e.continuation.map UInt8.toNat)))")
+
+
+def retirement_edges(isa, registration):
+    sites, images, windows = registration
+    (entry, body, tail), *leaves = images
+    padding = [0x13, 0] if isa == "riscv64" else []
+    require(len(leaves) == 3 and all(suffix == padding for _, _, suffix in images),
+            "wrong retirement images or fetch padding")
+    calls = []
+    for pc, setup, raw, ret in windows:
+        require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
+                zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous retirement setup")
+        calls.append((pc, [b for _, data in setup for b in data], raw, ret))
+    offsets = {"arm64": (80, 180, 216), "x86_64": (60, 181, 233), "riscv64": (62, 172, 210)}[isa]
+    inner = []
+    for offset, (dest, _, _) in zip(offsets, leaves, strict=True):
+        i = sites.index(offset)
+        start, resume, end = sites[i:i+3]
+        inner.append((entry+start, dest, body[start:resume], body[resume:end]))
+    return sites, entry, calls, inner, leaves, body, bytes(tail)
+
+
+def multiple_placement(args, target, path, model, registration, parent):
+    if parent == "DropSpaceRecords":
+        sites, entry, calls, inner, leaves, body, tail = retirement_edges(args.isa, registration)
+    else:
+        sites, entry, calls, inner, left, right, first, second, body = registration
+        leaves, tail = [(left, first, []), (right, second, [])], b""
+    symbol, count = MULTIPLE[parent]
     children_spec = CALLEES[symbol]
     image = model.read_bytes()
     require(bytes(body) == image, f"{symbol} execution bytes differ")
-    require(len(calls) == count and len(inner) == 4 and left != right, f"wrong {symbol} call counts")
+    total = sum(n for _, n in children_spec)
+    require(len(calls) == count and len(inner) == total and
+            len({dest for dest, _, _ in leaves}) == len(children_spec), f"wrong {symbol} call counts")
     incoming = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
     outgoing = {pc: dest for pc, dest, _, _ in inner}
-    require(len(outgoing) == 4, f"duplicate {symbol} call")
+    require(len(outgoing) == total, f"duplicate {symbol} call")
     result = measure(args.objdump, path, target, image, digest(model), parent, sites, incoming,
-                     setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing)
+                     setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing,
+                     fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
+                                                if parent == "DropSpaceRecords"])
     children = {}
-    for (name, expected), dest, data in zip(children_spec, (left, right), (first, second), strict=True):
+    for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
         for pc, address, raw, after in inner:
             if address != dest:
@@ -140,7 +187,7 @@ def paired_placement(args, target, path, model, registration, parent):
     return result
 
 
-def check_paired_callees(entry, records):
+def check_multiple_callees(entry, records):
     spec = dict(CALLEES[entry["function"]])
     children = entry["placement"]["children"]
     require(set(children) == set(spec), "incorrect callee roster")
@@ -170,6 +217,8 @@ def check_paired_callees(entry, records):
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "DropSpaceRecords":
+        return retirement_registration(prefix, isa, profile)
     if name == "V2":
         ns = prefix.rsplit(".", 1)[1]
         if isa == "arm64":
@@ -248,8 +297,8 @@ def check(args, manifest, model, name, registrations):
     placements = {}
     image = model.read_bytes()
     for target, info in manifest["artifacts"].items():
-        if name in PAIRED:
-            placements[target] = paired_placement(args, target, args.artifact_root / info["path"], model,
+        if name in MULTIPLE:
+            placements[target] = multiple_placement(args, target, args.artifact_root / info["path"], model,
                                                   registrations[target], name)
             continue
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
@@ -302,8 +351,8 @@ def check(args, manifest, model, name, registrations):
 
 
 def check_callee(entry, records):
-    if entry["function"] in {symbol for symbol, _ in PAIRED.values()}:
-        return check_paired_callees(entry, records)
+    if entry["function"] in {symbol for symbol, _ in MULTIPLE.values()}:
+        return check_multiple_callees(entry, records)
     symbol, count = CALLEES[entry["function"]]
     candidates = [r for r in records if r["function"] == symbol and r["os"] == entry["os"]]
     require(len(candidates) == 1 and candidates[0]["proof"] == "equal", f"missing unique {symbol} proof")

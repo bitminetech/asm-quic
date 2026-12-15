@@ -188,7 +188,7 @@ private theorem prefixSeven_reference (s : Cpu) (base : Val) (r w x : Val → Pr
 private theorem shift_preserves_direction (a res : Val) (c o af : Bool) (f : Flags) :
     (Flags.shiftFlags .shl .q a res 7 c o af f).df = f.df := rfl
 
-private theorem prefix_before_store (s : Cpu) (live : s.ms = none) (n : Nat) (hn : n < 8) :
+theorem prefix_before_store (s : Cpu) (live : s.ms = none) (n : Nat) (hn : n < 8) :
     (executePrefix n s).ms = none ∧ (executePrefix n s).mem = s.mem ∧
     (executePrefix n s).regs.rdi = s.regs.rdi ∧
     (executePrefix n s).regs.rsi = s.regs.rsi ∧
@@ -243,7 +243,7 @@ theorem call_effect (s : Cpu) (base : Val) (r w x : Val → Prop)
 
 
 
-private theorem prefix_late (s : Cpu) (base : Val) (r w x : Val → Prop)
+theorem prefix_late (s : Cpu) (base : Val) (r w x : Val → Prop)
     (e : EqualEntry s base r w x) (n : Nat) (hn : n = 8 ∨ n = 9) :
     (executePrefix n s).ms = none ∧
     (executePrefix n s).mem = s.mem.writeSize .q s.regs.rdx (referenceValue s) ∧

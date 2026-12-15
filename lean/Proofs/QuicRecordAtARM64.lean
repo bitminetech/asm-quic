@@ -363,7 +363,7 @@ private theorem written_reference (s : State) {base : Word} (e : EqualEntry base
     ringWord s 0x890 + (slotWord s <<< (7 : Nat)) = referenceValue s :=
   offset_oneWrap _ _ _ _ e.fields
 
-private theorem prefixFacts (base : Word) (s : State) (e : EqualEntry base s)
+theorem prefixFacts (base : Word) (s : State) (e : EqualEntry base s)
     (i : Fin words.length) :
     let t := executePrefix base s i.val
     HasImage base t.mem ∧ t.status = .Running ∧

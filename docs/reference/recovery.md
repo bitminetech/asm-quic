@@ -781,6 +781,13 @@ quic_drop_space_records(state, request) -> status
 ### Reference
 
 - [Lean retirement transition](../../lean/Reference/QuicDropSpaceRecords.lean).
+### Proofs
+
+The `equal` statements cover all occupied records, the optional prefix trim and
+the first return. See the [proof scope](../formal/quic-drop-space-records.md)
+and the [x86-64](../../lean/Expected/QuicDropSpaceRecordsX86Baseline.lean),
+[ARM64](../../lean/Expected/QuicDropSpaceRecordsARM64Baseline.lean) and
+[RV64GC](../../lean/Expected/QuicDropSpaceRecordsRISCV64Baseline.lean) statements.
 
 ## Function `quic_ref_acked`
 

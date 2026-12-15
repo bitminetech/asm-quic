@@ -114,6 +114,11 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "DropSpaceRecords": {
+        "arm64": "2aba6e811c4ac7072e3409f53e6f74ade7b9b48cf475db03430a6d0e26ca218d",
+        "riscv64": "14da6c27c2d03564639ea76ff6dff7911611a15c2635091cfb67b91539a9c36a",
+        "x86_64": "3126f802e5a404ed50b91570bc8c84687c3a4cef16a89a07d2cab92a854874b5"
+    },
     "V2": {
         "arm64": "46bfe8701e7cdf3b1d185a7fe85974e46e71f9754f0ed0a841aeb654c36e6b7f",
         "riscv64": "880b573a8cfbf1118ecc5191ad0c34a666fdc44ce1733777bbd142f90d4d0d91",
@@ -591,6 +596,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name == "DropSpaceRecords":
+        return f"Quic{name}" + suffix.replace("X86_64", "X86") + "Equal"
     if name == "TPInt":
         return f"Quic{name}{suffix}Baseline"
     if name == "SetLossTimer":
@@ -658,6 +665,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name == "DropSpaceRecords":
+        return f"Quic{name}" + suffix.replace("X86_64", "X86") + "Baseline"
     if name in ("WakeAt", "HeapRoom"):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name == "Slot":
@@ -783,6 +792,9 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
+    if name == "DropSpaceRecords":
+        inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
+                       "tests/runner/drop_space_records_image_vectors.c"])
     if name == "V2":
         inputs.append("tests/runner/v2_image_vectors.c")
     if name == "CvPut":

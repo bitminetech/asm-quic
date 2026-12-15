@@ -94,20 +94,8 @@ def fetchBody (base : Val) (s : Cpu) : Option Instr :=
   | some (_, bytes, inst) =>
     if liveBytes s.mem s.rip inst.len == bytes then some inst else none
 
-def relative (p : Profile) (base : Val) (image : Linked.Image) : Val :=
-  base - BitVec.ofNat 64 ((Linked.retirement p).entry - image.entry)
-
-private def fetchLeaf (base : Val) (starts : List Nat)
-    (decode : Val → Cpu → Option Instr) (s : Cpu) : Option Instr :=
-  if (s.rip - base).toNat ∈ starts then decode base s else none
-
-def fetch (p : Profile) (base : Val) (s : Cpu) : Option Instr :=
-  (fetchBody base s).orElse fun _ =>
-    (fetchLeaf (relative p base (Linked.recordAt p))
-      [0, 7, 10, 13, 20, 24, 28, 35, 38, 40] Quic.RecordAt.X86_64.fetch s).orElse fun _ =>
-    (fetchLeaf (relative p base (Linked.ringTidy p))
-      Quic.RingTidy.X86_64.offsets Quic.RingTidy.X86_64.fetch s).orElse fun _ =>
-    fetchLeaf (relative p base (Linked.space p)) [0, 3, 10, 16, 19, 21] Quic.Space.X86_64.fetch s
+def offsets : List Nat := [0,1,2,4,6,8,10,14,17,20,23,27,30,37,39,42,47,50,55,60,65,70,73,76,80,87,89,92,96,102,105,107,110,117,121,124,128,131,133,137,144,147,149,151,158,163,166,171,176,181,186,191,195,206,214,216,223,230,233,238,240,244,246,248,250,252,253,254]
+def Image (b : Val) (m : Mem) := ∀ j < body.length, m.read (addr b j) = body[j]!.toBitVec
 
 abbrev Access := Val × Nat × Option (Val × Nat) × Option (Val × Nat)
 
@@ -121,14 +109,6 @@ def observe (s : Cpu) (i : Instr) : Access :=
     atPC (some (ea.addr s next, 8)) none
   | .mov .q (.mem ea) _ => atPC none (some (ea.addr s next, 8))
   | _ => atPC none none
-
-inductive Fetched (p : Profile) (base continuation : Val) : Cpu → List Access → Cpu → Prop where
-  | done (s : Cpu) (ret : s.rip = continuation) : Fetched p base continuation s [] s
-  | next {s t : Cpu} {i : Instr} {events : List Access}
-      (running : s.ms = none) (notReturned : s.rip ≠ continuation)
-      (load : fetch p base s = some i)
-      (tail : Fetched p base continuation (step i s) events t) :
-      Fetched p base continuation s (observe s i :: events) t
 
 theorem linkedBytes : (Linked.retirement .linuxX86).bytes = body ∧
     (Linked.retirement .macosX86).bytes = body ∧

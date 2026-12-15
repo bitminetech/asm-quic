@@ -163,18 +163,18 @@ private theorem store64_mapped (s : RAMMachine) (address physical data : BitVec 
 
 
 
-private def advance (s : RAMMachine) (pc : Address) (reg : Register) (value : RegisterType reg) : RAMMachine :=
+def advance (s : RAMMachine) (pc : Address) (reg : Register) (value : RegisterType reg) : RAMMachine :=
   put (put (put s .nextPC pc) reg value) .PC pc
 
-private def value (p : CallState) : Address := p.index * 496 + 344
-private def call1 (p : CallState) := advance p.entry (p.pc + 2) .x10 p.index
-private def call2 (p : CallState) := advance (call1 p) (p.pc + 6) .x12 496
-private def call3 (p : CallState) := advance (call2 p) (p.pc + 10) .x12 (p.index * 496)
-private def call4 (p : CallState) := advance (call3 p) (p.pc + 14) .x12 (value p)
-private def call5 (p : CallState) := put (patchWord
+def value (p : CallState) : Address := p.index * 496 + 344
+def call1 (p : CallState) := advance p.entry (p.pc + 2) .x10 p.index
+def call2 (p : CallState) := advance (call1 p) (p.pc + 6) .x12 496
+def call3 (p : CallState) := advance (call2 p) (p.pc + 10) .x12 (p.index * 496)
+def call4 (p : CallState) := advance (call3 p) (p.pc + 14) .x12 (value p)
+def call5 (p : CallState) := put (patchWord
   (put (call4 p) .nextPC (p.pc + 16)) p.physical (value p)) .PC (p.pc + 16)
-private def call6 (p : CallState) := advance (call5 p) (p.pc + 18) .x10 0
-private def call7 (p : CallState) := put (put (put (call6 p) .nextPC (p.pc + 20))
+def call6 (p : CallState) := advance (call5 p) (p.pc + 18) .x10 0
+def call7 (p : CallState) := put (put (put (call6 p) .nextPC (p.pc + 20))
   .nextPC p.target) .PC p.target
 
 private theorem frame_advance (footprint : Nat → Prop) (s : RAMMachine) (pc : Address)
@@ -246,7 +246,7 @@ private theorem input_word (c : Context) {s : RAMMachine}
     (by simpa using c.inputAligned)
   simpa using read
 
-private theorem step1 (c : Context) :
+theorem step1 (c : Context) :
     (retireFetched executeSite).run c.p.entry = .ok true (call1 c.p) := by
   have fetched : (fetch ()).run c.p.entry = .ok (.F_RVC 0x6108) c.p.entry := by
     rw [fetch_at c 0 (by decide) (frame_refl _ _) (by simpa using c.pc)]
@@ -262,7 +262,7 @@ private theorem step1 (c : Context) :
     (execute_load0 _ _ read) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   exact step
 
-private theorem step2 (c : Context) :
+theorem step2 (c : Context) :
     (retireFetched executeSite).run (call1 c.p) = .ok true (call2 c.p) := by
   have pc : (call1 c.p).regs.get? .PC = some (c.p.pc + 2) := by
     simp [call1, advance, put, Std.ExtDHashMap.get?_insert]
@@ -277,7 +277,7 @@ private theorem step2 (c : Context) :
     (by rfl) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call2, advance, next] using step
 
-private theorem step3 (c : Context) (valid : validIndex c.p.index) :
+theorem step3 (c : Context) (valid : validIndex c.p.index) :
     (retireFetched executeSite).run (call2 c.p) = .ok true (call3 c.p) := by
   have pc : (call2 c.p).regs.get? .PC = some (c.p.pc + 6) := by
     simp [call2, advance, put, Std.ExtDHashMap.get?_insert]
@@ -310,7 +310,7 @@ private theorem step3 (c : Context) (valid : validIndex c.p.index) :
     (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call3, advance, next] using step
 
-private theorem step4 (c : Context) :
+theorem step4 (c : Context) :
     (retireFetched executeSite).run (call3 c.p) = .ok true (call4 c.p) := by
   have pc : (call3 c.p).regs.get? .PC = some (c.p.pc + 10) := by
     simp [call3, advance, put, Std.ExtDHashMap.get?_insert]
@@ -332,7 +332,7 @@ private theorem step4 (c : Context) :
     (decode10 _ (landing_disabled c (frame3 c))) exec (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call4, advance, next] using step
 
-private theorem step5 (c : Context) :
+theorem step5 (c : Context) :
     (retireFetched executeSite).run (call4 c.p) = .ok true (call5 c.p) := by
   have pc : (call4 c.p).regs.get? .PC = some (c.p.pc + 14) := by
     simp [call4, advance, put, Std.ExtDHashMap.get?_insert]
@@ -353,7 +353,7 @@ private theorem step5 (c : Context) :
     (store64_mapped staged _ _ _ lease c.outputAligned reg11 reg12) (by simp [patchWord, patchRAM, show List.range 8 = [0,1,2,3,4,5,6,7] by decide, staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call5, advance, next] using step
 
-private theorem step6 (c : Context) :
+theorem step6 (c : Context) :
     (retireFetched executeSite).run (call5 c.p) = .ok true (call6 c.p) := by
   have pc : (call5 c.p).regs.get? .PC = some (c.p.pc + 16) := by
     simp [call5, advance, put, Std.ExtDHashMap.get?_insert]
@@ -368,7 +368,7 @@ private theorem step6 (c : Context) :
     (by rfl) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call6, advance, next] using step
 
-private theorem step7 (c : Context) :
+theorem step7 (c : Context) :
     (retireFetched executeSite).run (call6 c.p) = .ok true (call7 c.p) := by
   have pc : (call6 c.p).regs.get? .PC = some (c.p.pc + 18) := by
     simp [call6, advance, put, Std.ExtDHashMap.get?_insert]
@@ -389,7 +389,7 @@ private theorem step7 (c : Context) :
     (run_link_return staged _ _ link atNext c.targetAligned (zca_of_frame frame c.misa) (landing_disabled c frame)) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call7, advance, next] using step
 
-private theorem retirement_prefixes (c : Context) (valid : validIndex c.p.index) :
+theorem retirement_prefixes (c : Context) (valid : validIndex c.p.index) :
     (retireSteps 1).run c.p.entry = .ok true (call1 c.p) ∧
     (retireSteps 2).run c.p.entry = .ok true (call2 c.p) ∧
     (retireSteps 3).run c.p.entry = .ok true (call3 c.p) ∧

@@ -39,7 +39,7 @@ private theorem storeOther (s : RAMMachine) (pc phys v : Address) (q : Register)
   rw [read_put_other _ .PC q _ notPC, patchRegs]
   exact read_put_other _ .nextPC q _ notNext
 
-private theorem full_with_trace (c : Call) (entry : FullEntry c) :
+theorem full_with_trace (c : Call) (entry : FullEntry c) :
     ∃ steps afterScan after, c.run.run c.entry = .ok (some steps) after ∧
       steps ≤ 13 * c.count.toNat + 15 ∧
       after.regs.get? .PC = some c.target ∧

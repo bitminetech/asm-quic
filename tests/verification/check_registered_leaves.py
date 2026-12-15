@@ -21,6 +21,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "DropSpaceRecords": ("quic_drop_space_records", ["quic_discard_space", "quic_on_retry"]),
     "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_v3", "quic_frame_ack", "quic_frame_new_cid"]),
     "TPInt": ("quic_tp_int", ["quic_tp_write"] * 6),
     "SetLossTimer": ("quic_set_loss_timer", ["quic_discard_space", "quic_record_sent", "quic_on_ack",
@@ -149,7 +150,7 @@ def extract(job, expected, prefix, isa):
 
 
 def measure(objdump, path, target, image, sha, name, sites, reg, *,
-            setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None):
+            setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None, children=()):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
     if name in ("Layout", "StateSize", "ShellSockaddr", "ShellAddress", "ShellInit") and target.startswith("macos-"):
@@ -243,7 +244,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         require([(entry, pc, list(raw), list(code[pc + len(raw)])) for _, pc, raw in calls] == reg,
                 f"call site or continuation differs for {target} {symbol}")
     data, regions, relocs, fmt, page = ranges(objdump, path, target, image[:size], entry, symbol=symbol)
-    protected, incoming = [(entry, image + fetch_tail)], []
+    protected, incoming = [(entry, image + fetch_tail), *children], []
     if pool:
         require(code.get(pool_start) == b"\xc3", "missing retry return before constants")
         protected.append((pool_start, pool))

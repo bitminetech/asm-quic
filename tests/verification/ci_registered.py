@@ -38,6 +38,7 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "DropSpaceRecords": (nested, "recovery", False),
     "V2": (nested, "packets", False),
     "TPInt": (nested, "tls", False),
     "SetLossTimer": (nested, "recovery", False),

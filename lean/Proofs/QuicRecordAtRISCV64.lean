@@ -350,7 +350,7 @@ private theorem index_word (c : Context) {s : RAMMachine}
     (by simpa using c.indexAligned)
   simpa using read
 
-private theorem step1 (c : Context) :
+theorem step1 (c : Context) :
     (retireFetched executeSite).run c.p.entry = .ok true (call1 c.p) := by
   have pc : c.p.entry.regs.get? .PC = some (c.p.pc) := by
     exact c.pc
@@ -378,7 +378,7 @@ private theorem step1 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call1, advance, next] using step
 
-private theorem step2 (c : Context) :
+theorem step2 (c : Context) :
     (retireFetched executeSite).run (call1 c.p) = .ok true (call2 c.p) := by
   have pc : (call1 c.p).regs.get? .PC = some (c.p.pc + 4) := by
     simp [call1, advance, put, Std.ExtDHashMap.get?_insert]
@@ -403,7 +403,7 @@ private theorem step2 (c : Context) :
     (execute_load14 _ _ read) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call2, advance, next] using step
 
-private theorem step3 (c : Context) :
+theorem step3 (c : Context) :
     (retireFetched executeSite).run (call2 c.p) = .ok true (call3 c.p) := by
   have pc : (call2 c.p).regs.get? .PC = some (c.p.pc + 8) := by
     simp [call2, advance, put, Std.ExtDHashMap.get?_insert]
@@ -422,7 +422,7 @@ private theorem step3 (c : Context) :
     (execute_load0 _ _ read) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call3, advance, next] using step
 
-private theorem step4 (c : Context) :
+theorem step4 (c : Context) :
     (retireFetched executeSite).run (call3 c.p) = .ok true (call4 c.p) := by
   have pc : (call3 c.p).regs.get? .PC = some (c.p.pc + 10) := by
     simp [call3, advance, put, Std.ExtDHashMap.get?_insert]
@@ -449,7 +449,7 @@ private theorem step4 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call4, advance, next] using step
 
-private theorem step5 (c : Context) :
+theorem step5 (c : Context) :
     (retireFetched executeSite).run (call4 c.p) = .ok true (call5 c.p) := by
   have pc : (call4 c.p).regs.get? .PC = some (c.p.pc + 12) := by
     simp [call4, advance, put, Std.ExtDHashMap.get?_insert]
@@ -474,7 +474,7 @@ private theorem step5 (c : Context) :
     (execute_load153 _ _ read) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call5, advance, next] using step
 
-private theorem step6 (c : Context) :
+theorem step6 (c : Context) :
     (retireFetched executeSite).run (call5 c.p) = .ok true (call6 c.p) := by
   have pc : (call5 c.p).regs.get? .PC = some (c.p.pc + 16) := by
     simp [call5, advance, put, Std.ExtDHashMap.get?_insert]
@@ -507,7 +507,7 @@ private theorem step6 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call6, advance, next] using step
 
-private theorem step7 (c : Context) :
+theorem step7 (c : Context) :
     (retireFetched executeSite).run (call6 c.p) = .ok true (call7 c.p) := by
   have pc : (call6 c.p).regs.get? .PC = some (c.p.pc + 20) := by
     simp [call6, advance, put, Std.ExtDHashMap.get?_insert]
@@ -531,7 +531,7 @@ private theorem step7 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call7, advance, next] using step
 
-private theorem step8 (c : Context) :
+theorem step8 (c : Context) :
     (retireFetched executeSite).run (call7 c.p) = .ok true (call8 c.p) := by
   have pc : (call7 c.p).regs.get? .PC = some (c.p.pc + 22) := by
     simp [call7, advance, put, Std.ExtDHashMap.get?_insert]
@@ -563,7 +563,7 @@ private theorem step8 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call8, advance, next] using step
 
-private theorem step9 (c : Context) :
+theorem step9 (c : Context) :
     (retireFetched executeSite).run (call8 c.p) = .ok true (call9 c.p) := by
   have pc : (call8 c.p).regs.get? .PC = some (c.p.pc + 26) := by
     simp [call8, advance, put, Std.ExtDHashMap.get?_insert]
@@ -591,7 +591,7 @@ private theorem step9 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call9, advance, next] using step
 
-private theorem step10 (c : Context) :
+theorem step10 (c : Context) :
     (retireFetched executeSite).run (call9 c.p) = .ok true (call10 c.p) := by
   have pc : (call9 c.p).regs.get? .PC = some (c.p.pc + 28) := by
     simp [call9, advance, put, Std.ExtDHashMap.get?_insert]
@@ -614,7 +614,7 @@ private theorem step10 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call10, advance, next] using step
 
-private theorem step11 (c : Context) :
+theorem step11 (c : Context) :
     (retireFetched executeSite).run (call10 c.p) = .ok true (call11 c.p) := by
   have pc : (call10 c.p).regs.get? .PC = some (c.p.pc + 30) := by
     simp [call10, advance, put, Std.ExtDHashMap.get?_insert]
@@ -639,7 +639,7 @@ private theorem step11 (c : Context) :
     (execute_load145 _ _ read) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call11, advance, next] using step
 
-private theorem step12 (c : Context) :
+theorem step12 (c : Context) :
     (retireFetched executeSite).run (call11 c.p) = .ok true (call12 c.p) := by
   have pc : (call11 c.p).regs.get? .PC = some (c.p.pc + 34) := by
     simp [call11, advance, put, Std.ExtDHashMap.get?_insert]
@@ -667,7 +667,7 @@ private theorem step12 (c : Context) :
     (exec) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call12, advance, next] using step
 
-private theorem step13 (c : Context) :
+theorem step13 (c : Context) :
     (retireFetched executeSite).run (call12 c.p) = .ok true (call13 c.p) := by
   have pc : (call12 c.p).regs.get? .PC = some (c.p.pc + 36) := by
     simp [call12, advance, put, Std.ExtDHashMap.get?_insert]
@@ -688,7 +688,7 @@ private theorem step13 (c : Context) :
     (store64_mapped staged _ _ _ lease c.outputAligned reg12 reg14) (by simp [patchWord, patchRAM, show List.range 8 = [0,1,2,3,4,5,6,7] by decide, staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call13, advance, next] using step
 
-private theorem step14 (c : Context) :
+theorem step14 (c : Context) :
     (retireFetched executeSite).run (call13 c.p) = .ok true (call14 c.p) := by
   have pc : (call13 c.p).regs.get? .PC = some (c.p.pc + 38) := by
     simp [call13, advance, put, Std.ExtDHashMap.get?_insert]
@@ -703,7 +703,7 @@ private theorem step14 (c : Context) :
     (by rfl) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call14, advance, next] using step
 
-private theorem step15 (c : Context) :
+theorem step15 (c : Context) :
     (retireFetched executeSite).run (call14 c.p) = .ok true (call15 c.p) := by
   have pc : (call14 c.p).regs.get? .PC = some (c.p.pc + 40) := by
     simp [call14, advance, put, Std.ExtDHashMap.get?_insert]

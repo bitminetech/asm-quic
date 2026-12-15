@@ -8,6 +8,13 @@ open Quic.Put24.Contract (Profile)
 
 abbrev Word := BitVec 64
 
+inductive OS where | linux | macos | windows
+
+def OS.profile : OS → Profile
+  | .linux => .linuxArm
+  | .macos => .macosArm
+  | .windows => .windowsArm
+
 def program : Program := Program.ofWords 0 []
 
 def words (image : Linked.Image) : List (BitVec 32) :=
@@ -27,6 +34,7 @@ def ImageAt (base : Word) (memory : Memory) (image : List (BitVec 32)) : Prop :=
     location.toNat % 4 = 0 ∧ memory.canExec location 4 = true ∧ memory.read32 location = image[i.val]
 
 inductive Event where
+  | nested (e : Word × Option (Word × Nat) × Option (Word × Nat))
   | fetch (address : Word)
   | read (address : Word) (length : Nat)
   | write (address : Word) (length : Nat)
