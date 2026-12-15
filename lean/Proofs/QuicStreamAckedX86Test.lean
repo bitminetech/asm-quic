@@ -35,7 +35,7 @@ structure Tested (a : Invocation os) (s : Cpu) : Prop extends Control a s where
 
   stackOnly : MemoryFrame ((buffers a).stackWrite os.profile).Contains a.initial.mem s.mem
 
-private theorem readN_bit (m : Mem) (a : Address) (n byte i : Nat)
+theorem readN_bit (m : Mem) (a : Address) (n byte i : Nat)
     (within : byte < n) (bit : i < 8) (word : 8 * byte + i < 64) :
     (m.readN a n).getLsbD (8 * byte + i) = (m.read (a + BitVec.ofNat 64 byte)).getLsbD i := by
   induction n generalizing a byte with
