@@ -548,9 +548,9 @@ theorem prepared_ready (base : Word) (s : State) (e : Entry base s) :
   intro r low high
   have disjoint : r ≠ 1#5 ∧ r ≠ 2#5 ∧ r ≠ 9#5 ∧ r ≠ 29#5 ∧ r ≠ 30#5 := by
     refine ⟨?_, ?_, ?_, ?_, ?_⟩
-    · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
-    · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
-    · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
+    · intro eq; subst r; exact (by decide : ¬18 ≤ _) low
+    · intro eq; subst r; exact (by decide : ¬18 ≤ _) low
+    · intro eq; subst r; exact (by decide : ¬18 ≤ _) low
     · intro eq; subst r; exact (by decide : ¬_ < 29) high
     · intro eq; subst r; exact (by decide : ¬_ < 29) high
   simp [stateAt, ptr, State.readReg64, State.setPC, State.setMem, State.writeReg64, RegFile.read,

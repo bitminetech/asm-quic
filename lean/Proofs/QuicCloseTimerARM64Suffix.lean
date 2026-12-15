@@ -425,7 +425,7 @@ private theorem calculate (base : Word) (entry s : State) (e : Entry base entry)
     ∃ t, Fetched (program base) s (startTrace base entry) t ∧
       t.pc = addr base 22 ∧ t.mem = s.mem ∧ t.status = .Running ∧ t.sp = s.sp ∧
       ptr t 9 = checkedDeadline (snapshot entry) (postPeriod entry) ∧
-      (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧ ambient t = ambient s := by
+      (∀ r : BitVec 5, 18 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧ ambient t = ambient s := by
   have code : HasImage base s.mem := mem ▸ continueImage base entry e
   rcases postResult entry with failure | ⟨p, success⟩
   · have result : postPeriod entry = none := congrArg Prod.snd failure
@@ -505,7 +505,7 @@ private theorem calculate (base : Word) (entry s : State) (e : Entry base entry)
       rw [← regs r different]
       simp [z, w, v, u, ptr, State.readReg64, State.setPC, State.writeReg64, RegFile.read, RegFile.write]
       have boundaries : r ≠ 1#5 ∧ r ≠ 9#5 ∧ r ≠ 10#5 := by
-        refine ⟨?_, different, ?_⟩ <;> intro eq <;> subst r <;> exact (by decide : ¬19 ≤ _) h
+        refine ⟨?_, different, ?_⟩ <;> intro eq <;> subst r <;> exact (by decide : ¬18 ≤ _) h
       simp only [boundaries.1, boundaries.2.1, boundaries.2.2, if_false]
     · exact (mathAmbient frame).symm
 
@@ -543,7 +543,7 @@ private theorem finish (base : Word) (entry s : State) (e : Entry base entry)
     ∃ t, Fetched (program base) s (finishTrace base entry) t ∧
       t.pc = ptr entry 30 ∧ t.sp = entry.sp ∧ t.status = .Running ∧
       ptr t 0 = 0 ∧ ptr t 29 = ptr entry 29 ∧ ptr t 30 = ptr entry 30 ∧
-      (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧
+      (∀ r : BitVec 5, 18 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧
       (ambient t).writeReg64 .sp s.sp = ambient s ∧ t.mem = finalMemory entry := by
   let f := stackBase entry
   let conn := ptr entry 0
@@ -672,9 +672,9 @@ private theorem finish (base : Word) (entry s : State) (e : Entry base entry)
   · intro r low high
     have disjoint : r ≠ 0#5 ∧ r ≠ 1#5 ∧ r ≠ 9#5 ∧ r ≠ 29#5 ∧ r ≠ 30#5 := by
       refine ⟨?_, ?_, ?_, ?_, ?_⟩
-      · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
-      · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
-      · intro eq; subst r; exact (by decide : ¬19 ≤ _) low
+      · intro eq; subst r; exact (by decide : ¬18 ≤ _) low
+      · intro eq; subst r; exact (by decide : ¬18 ≤ _) low
+      · intro eq; subst r; exact (by decide : ¬18 ≤ _) low
       · intro eq; subst r; exact (by decide : ¬_ < 29) high
       · intro eq; subst r; exact (by decide : ¬_ < 29) high
     simp [t, zz, z, y, x, w, v, u, ptr, State.readReg64, State.setPC, State.setMem, State.writeReg64,

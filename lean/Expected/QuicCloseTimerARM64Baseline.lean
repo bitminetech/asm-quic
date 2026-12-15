@@ -34,7 +34,7 @@ def fetched (s : State) (trace : List Registered.Event) (t : State) : Prop :=
 def Abi (s t : State) : Prop :=
   t.pc = ptr s 30 ∧ t.sp = s.sp ∧ t.status = .Running ∧
     ptr t 0 = 0 ∧ ptr t 29 = ptr s 29 ∧ ptr t 30 = ptr s 30 ∧
-    (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧
+    (∀ r : BitVec 5, 18 ≤ r.toNat → r.toNat < 29 → ptr t r = ptr s r) ∧
     Quic.PTOPeriodUncapped.ARM64.ambient t = Quic.PTOPeriodUncapped.ARM64.ambient s
 
 def Calls {p} (l : Load p) (s : State) (trace : List Registered.Event) (t : State) : Prop :=

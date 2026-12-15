@@ -64,7 +64,7 @@ def SuffixExpected : Prop :=
     ∃ final, Fetched (program base) ret (suffixTrace base entry) final ∧
       final.pc = ptr entry 30 ∧ final.sp = entry.sp ∧ final.status = .Running ∧
       ptr final 0 = 0 ∧ ptr final 29 = ptr entry 29 ∧ ptr final 30 = ptr entry 30 ∧
-      (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr final r = ptr ret r) ∧
+      (∀ r : BitVec 5, 18 ≤ r.toNat → r.toNat < 29 → ptr final r = ptr ret r) ∧
       (Quic.PTOPeriodUncapped.ARM64.ambient final).writeReg64 .sp ret.sp = Quic.PTOPeriodUncapped.ARM64.ambient ret ∧
       final.mem = finalMemory entry ∧ (suffixTrace base entry).length ≤ 21
 
@@ -85,7 +85,7 @@ structure PreparedPrefix (base : Word) (entry initial : State) : Prop where
   link : ptr initial 30 = continuation base
   callEntry : Quic.PTOPeriodUncapped.ARM64.Entry (ptoBase base) initial
   inputs : Quic.PTOPeriodUncapped.ARM64.inputs initial = ptoInputs entry
-  registers : ∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr initial r = ptr entry r
+  registers : ∀ r : BitVec 5, 18 ≤ r.toNat → r.toNat < 29 → ptr initial r = ptr entry r
   ambient : (Quic.PTOPeriodUncapped.ARM64.ambient initial).writeReg64 .sp entry.sp = Quic.PTOPeriodUncapped.ARM64.ambient entry
 
 /-- Execution from the timer's first fetch to its caller's continuation. The
@@ -99,7 +99,7 @@ def WholeExpected (base : Word) : Prop :=
       Fetched (program base) resumed (suffixTrace base entry) final ∧
       final.pc = ptr entry 30 ∧ final.sp = entry.sp ∧ final.status = .Running ∧
       ptr final 0 = 0 ∧ ptr final 29 = ptr entry 29 ∧ ptr final 30 = ptr entry 30 ∧
-      (∀ r : BitVec 5, 19 ≤ r.toNat → r.toNat < 29 → ptr final r = ptr entry r) ∧
+      (∀ r : BitVec 5, 18 ≤ r.toNat → r.toNat < 29 → ptr final r = ptr entry r) ∧
       Quic.PTOPeriodUncapped.ARM64.ambient final = Quic.PTOPeriodUncapped.ARM64.ambient entry ∧
       final.mem = expectedMemory entry ∧
       (prefixTrace base entry ++ (Quic.PTOPeriodUncapped.ARM64.fullTrace (ptoBase base) initial).map embed ++
