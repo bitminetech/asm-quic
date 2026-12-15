@@ -62,7 +62,7 @@ theorem wakeBytes (r : Ready c j time prior s) (i : Nat) (hi : i < 8) :
   rw [c.grants.writeLinear _ (wakeWritable c) i hi,hb]
   rfl
 
-theorem fixedTarget (c : Call) : c.g.d.target = 0x4e6f0 := by
+theorem fixedTarget (c : Call) : c.g.d.target = 0x4c290 := by
   rw [← c.g.d.dest 0,(c.g.d.ch 0).entryIdentity,c.g.d.callee,
     (c.g.d.ch 0).elfFixed (by simp)]
   rfl
@@ -138,7 +138,7 @@ noncomputable def context (r : Ready c j time prior s) : Context := by
     rw [fixedTarget]
     intro i hi
     have ok : WakeAt.RISCV64.offsets.all (fun k =>
-        decide (Sail.BitVec.access (atByte 0x4e6f0 k) 0 = 0#1)) = true := by decide +kernel
+        decide (Sail.BitVec.access (atByte 0x4c290 k) 0 = 0#1)) = true := by decide +kernel
     exact of_decide_eq_true (List.all_eq_true.mp ok i hi)
   · intro i hi
     exact ⟨⟨i,hi,.inl rfl,.inr rfl⟩,⟨i,hi,.inl rfl,.inl rfl⟩,⟨i,hi,.inr rfl,.inl rfl⟩⟩

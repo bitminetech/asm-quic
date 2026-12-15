@@ -6,13 +6,13 @@ open Quic.Baseline
 open Quic.Put24.Contract (Profile Load AllowsConcurrent)
 
 def alignedEntry : Profile → Address
-  | .linuxArm => 0x24ce40
-  | .macosArm => 0x10000dcf0
+  | .linuxArm => 0x24caa0
+  | .macosArm => 0x10000d9c0
   | .windowsArm => 0x140016fa0
-  | .linuxX86 => 0x23cca0
-  | .macosX86 => 0x10000e620
+  | .linuxX86 => 0x23e420
+  | .macosX86 => 0x10000e2a0
   | .windowsX86 => 0x140018af0
-  | .linuxRV => 0x524b0
+  | .linuxRV => 0x50050
 
 def prefixSize : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 4

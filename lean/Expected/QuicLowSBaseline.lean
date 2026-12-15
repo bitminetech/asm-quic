@@ -16,22 +16,22 @@ def imageExtent : Profile → Nat
   | .linuxRV => 196
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a300
-  | .macosX86 => 0x10000bc80
+  | .linuxX86 => 0x23ba80
+  | .macosX86 => 0x10000b900
   | .windowsX86 => 0x140016150
-  | .linuxArm => 0x24a890
-  | .macosArm => 0x10000b740
+  | .linuxArm => 0x24a4f0
+  | .macosArm => 0x10000b410
   | .windowsArm => 0x1400149f0
-  | .linuxRV => 0x50470
+  | .linuxRV => 0x4e010
 
 def linkedCall : Profile → Address
-  | .linuxX86 => 0x23b329
-  | .macosX86 => 0x10000cca9
+  | .linuxX86 => 0x23caa9
+  | .macosX86 => 0x10000c929
   | .windowsX86 => 0x140017179
-  | .linuxArm => 0x24b820
-  | .macosArm => 0x10000c6d0
+  | .linuxArm => 0x24b480
+  | .macosArm => 0x10000c3a0
   | .windowsArm => 0x140015980
-  | .linuxRV => 0x51180
+  | .linuxRV => 0x4ed20
 
 def callReturn {profile : Profile} (load : Load profile) : Address :=
   address load.actualCall profile.callLength

@@ -11,29 +11,29 @@ inductive Caller where
   deriving DecidableEq
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23f400
+  | .linuxX86 => 0x240b80
   | .windowsX86 => 0x14001b250
-  | .macosX86 => 0x100010d80
-  | .linuxArm => 0x24f650
+  | .macosX86 => 0x100010a00
+  | .linuxArm => 0x24f2b0
   | .windowsArm => 0x1400197b0
-  | .macosArm => 0x100010500
-  | .linuxRV => 0x54680
+  | .macosArm => 0x1000101d0
+  | .linuxRV => 0x52220
 
 def linkedCall : Profile → Caller → Address
-  | .linuxX86, .certificateRequest => 0x23f673
-  | .linuxX86, .clientHello => 0x2408de
+  | .linuxX86, .certificateRequest => 0x240df3
+  | .linuxX86, .clientHello => 0x24205e
   | .windowsX86, .certificateRequest => 0x14001b4c3
   | .windowsX86, .clientHello => 0x14001c72e
-  | .macosX86, .certificateRequest => 0x100010ff3
-  | .macosX86, .clientHello => 0x10001225e
-  | .linuxArm, .certificateRequest => 0x24f8b0
-  | .linuxArm, .clientHello => 0x2508c0
+  | .macosX86, .certificateRequest => 0x100010c73
+  | .macosX86, .clientHello => 0x100011ede
+  | .linuxArm, .certificateRequest => 0x24f510
+  | .linuxArm, .clientHello => 0x250520
   | .windowsArm, .certificateRequest => 0x140019a10
   | .windowsArm, .clientHello => 0x14001aa20
-  | .macosArm, .certificateRequest => 0x100010760
-  | .macosArm, .clientHello => 0x100011770
-  | .linuxRV, .certificateRequest => 0x54814
-  | .linuxRV, .clientHello => 0x55406
+  | .macosArm, .certificateRequest => 0x100010430
+  | .macosArm, .clientHello => 0x100011440
+  | .linuxRV, .certificateRequest => 0x523b4
+  | .linuxRV, .clientHello => 0x52fa6
 
 def incoming : Profile → Caller → List UInt8 × List UInt8
   | .linuxX86, .certificateRequest | .macosX86, .certificateRequest | .windowsX86, .certificateRequest =>

@@ -7,31 +7,31 @@ open Quic.DerIntGet (address callReturn)
 open Quic.Put24.Contract (Load Profile)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a150
+  | .linuxX86 => 0x23b8d0
   | .windowsX86 => 0x140015fa0
-  | .macosX86 => 0x10000bad0
-  | .linuxArm => 0x24a6c0
+  | .macosX86 => 0x10000b750
+  | .linuxArm => 0x24a320
   | .windowsArm => 0x140014820
-  | .macosArm => 0x10000b570
-  | .linuxRV => 0x502e0
+  | .macosArm => 0x10000b240
+  | .linuxRV => 0x4de80
 
 def linkedCalls : Profile → List Address
-  | .linuxX86 => [0x23adcf, 0x23b2d3, 0x23fde6]
+  | .linuxX86 => [0x23c54f, 0x23ca53, 0x241566]
   | .windowsX86 => [0x140016c1f, 0x140017123, 0x14001bc36]
-  | .macosX86 => [0x10000c74f, 0x10000cc53, 0x100011766]
-  | .linuxArm => [0x24b314, 0x24b7e8, 0x24ff98]
+  | .macosX86 => [0x10000c3cf, 0x10000c8d3, 0x1000113e6]
+  | .linuxArm => [0x24af74, 0x24b448, 0x24fbf8]
   | .windowsArm => [0x140015474, 0x140015948, 0x14001a0f8]
-  | .macosArm => [0x10000c1c4, 0x10000c698, 0x100010e48]
-  | .linuxRV => [0x50cd6, 0x51130, 0x54d62]
+  | .macosArm => [0x10000be94, 0x10000c368, 0x100010b18]
+  | .linuxRV => [0x4e876, 0x4ecd0, 0x52902]
 
 def integerEntry : Profile → Address
-  | .linuxX86 => 0x23a070
+  | .linuxX86 => 0x23b7f0
   | .windowsX86 => 0x140015ec0
-  | .macosX86 => 0x10000b9f0
-  | .linuxArm => 0x24a5c0
+  | .macosX86 => 0x10000b670
+  | .linuxArm => 0x24a220
   | .windowsArm => 0x140014720
-  | .macosArm => 0x10000b470
-  | .linuxRV => 0x501e0
+  | .macosArm => 0x10000b140
+  | .linuxRV => 0x4dd80
 
 def integerSites : Profile → List Nat
   | .linuxX86 => [121, 163]

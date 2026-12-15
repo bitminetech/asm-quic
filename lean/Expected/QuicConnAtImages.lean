@@ -5,7 +5,7 @@ namespace Quic.ConnAt.Registered
 open Quic.Baseline Quic.Put24.Contract
 
 /-- Direct incoming edges and the two instructions that materialize the
-    caller's connection pointer in the independently linked development runners. -/
+    caller's connection pointer in the CI runners. -/
 structure Site where
   offset : Nat
   call : List UInt8
@@ -16,13 +16,13 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x238720
+  | .linuxX86 => 0x239ea0
   | .windowsX86 => 0x140014570
-  | .macosX86 => 0x10000a0a0
-  | .linuxArm => 0x248920
+  | .macosX86 => 0x100009d20
+  | .linuxArm => 0x248580
   | .windowsArm => 0x140012a80
-  | .macosArm => 0x1000097d0
-  | .linuxRV => 0x4e960
+  | .macosArm => 0x1000094a0
+  | .linuxRV => 0x4c500
 
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>

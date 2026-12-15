@@ -5,7 +5,7 @@ namespace Quic.StreamAt.Registered
 open Quic.Baseline Quic.Put24.Contract
 
 /-- Direct incoming edges and the two instructions that materialize the
-    caller's stream pointer in the independently linked development runners. -/
+    caller's stream pointer in the CI runners. -/
 structure Site where
   offset : Nat
   call : List UInt8
@@ -16,13 +16,13 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x238740
+  | .linuxX86 => 0x239ec0
   | .windowsX86 => 0x140014590
-  | .macosX86 => 0x10000a0c0
-  | .linuxArm => 0x248940
+  | .macosX86 => 0x100009d40
+  | .linuxArm => 0x2485a0
   | .windowsArm => 0x140012aa0
-  | .macosArm => 0x1000097f0
-  | .linuxRV => 0x4e980
+  | .macosArm => 0x1000094c0
+  | .linuxRV => 0x4c520
 
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>

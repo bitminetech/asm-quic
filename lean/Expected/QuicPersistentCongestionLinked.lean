@@ -16,13 +16,13 @@ structure Site where
   continuation : List UInt8
 
 def linkedEntry : Profile → Word
-  | .linuxX86 => 0x243740
+  | .linuxX86 => 0x244ec0
   | .windowsX86 => 0x14001f590
-  | .macosX86 => 0x1000150c0
-  | .linuxArm => 0x253670
+  | .macosX86 => 0x100014d40
+  | .linuxArm => 0x2532d0
   | .windowsArm => 0x14001d7d0
-  | .macosArm => 0x100014520
-  | .linuxRV => 0x57b10
+  | .macosArm => 0x1000141f0
+  | .linuxRV => 0x556b0
 
 def incoming : Profile → Site
   | .linuxX86 | .windowsX86 | .macosX86 =>

@@ -37,7 +37,7 @@ theorem childPath (c : Call) (n : Nat)
     cases ran
     exact .done _
   | succ n ih =>
-    have target : c.g.d.target = 0x4e6f0 := by
+    have target : c.g.d.target = 0x4c290 := by
       rw [← c.g.d.dest 0,(c.g.d.ch 0).entryIdentity,c.g.d.callee,
         (c.g.d.ch 0).elfFixed (by simp)]
       rfl

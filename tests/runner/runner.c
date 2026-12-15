@@ -34,7 +34,7 @@
 #elif defined(__aarch64__)
 #define UNWIND_RESERVE 184
 #elif defined(__riscv)
-#define UNWIND_RESERVE 216
+#define UNWIND_RESERVE 232
 #endif
 static const uint8_t unwind_reserve[UNWIND_RESERVE] __attribute__((used, aligned(8))) = {0};
 #endif
