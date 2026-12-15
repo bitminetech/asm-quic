@@ -90,8 +90,8 @@ theorem caller_continuation : CallerExpected := by
   have output : t.mem.read64 (s.readReg64 (.gpr 5)) = desired s := by
     rw [effects.1]
     exact word_roundtrip _ _ _
-  obtain ⟨site, member, edgeKind, target, decoded, continued⟩ :=
-    Registered.continued p load _ _ kind _ _ _ _ _ _ _ t.mem.read64 (desired s) linked output
-  exact ⟨site, member, edgeKind, effects.2.2.1.trans link, target, decoded, continued⟩
+  obtain ⟨site, member, edgeKind, target, decoded⟩ :=
+    Registered.continued p load _ _ kind _ _ _ _ _ _ _ linked
+  exact ⟨site, member, edgeKind, effects.2.2.1.trans link, target, decoded, output⟩
 
 end Quic.Slot.ARM64

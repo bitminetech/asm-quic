@@ -8,15 +8,13 @@ open Quic.ConnAt.Registered (directDisplacement littleEndian)
 
 structure Frame where
   size : Nat
-  handle : Nat
   stride : Nat
-  output : Nat
   deriving DecidableEq
 
 def Frame.forProfile : Profile → Frame
-  | .linuxX86 | .windowsX86 | .macosX86 => ⟨24, 0, 8, 16⟩
-  | .linuxArm | .windowsArm | .macosArm => ⟨48, 16, 24, 32⟩
-  | .linuxRV => ⟨32, 0, 8, 16⟩
+  | .linuxX86 | .windowsX86 | .macosX86 => ⟨8, 0⟩
+  | .linuxArm | .windowsArm | .macosArm => ⟨32, 16⟩
+  | .linuxRV => ⟨16, 0⟩
 
 structure Setup where
   frame : Frame
@@ -32,51 +30,45 @@ def decodeSetup (p : Profile) (site : Site) : Option Setup :=
   let b := site.setup
   match p with
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    if b.length = 47 ∧ readLE b 0 3 = 0xec8348 ∧ readLE b 4 9 = 0x082444c748243c8948 ∧
-        readLE b 17 3 = 0xbf8d49 ∧ readLE b 24 3 = 0xb78d49 ∧
-        b.drop 31 = [0x48, 0x8d, 0x54, 0x24, 0x08, 0x48, 0x89, 0xe1,
-          0x4d, 0x89, 0xf8, 0x4c, 0x8d, 0x4c, 0x24, 0x10] then
-      some ⟨⟨readLE b 3 1, 0, 8, 16⟩, readLE b 20 4, readLE b 27 4, readLE b 13 4⟩
+    if b.length = 38 ∧ readLE b 0 4 = 0x08ec8348 ∧
+        readLE b 4 9 = 0xf88949f18948d18949 ∧ readLE b 13 4 = 0x2404c748 ∧
+        readLE b 21 6 = 0xb08d49e28948 ∧ readLE b 31 3 = 0xb88d49 then
+      some ⟨⟨8, 0⟩, readLE b 34 4, readLE b 27 4, readLE b 17 4⟩
     else none
   | .linuxArm | .windowsArm | .macosArm =>
-    let stride := readLE b 8 4
-    let table := readLE b 16 4
-    let count := readLE b 20 4
-    if b.length = 40 ∧ readLE b 0 8 = 0x910003fda9bd7bfd ∧
-        stride &&& 0xffe0001f = 0xd2800006 ∧ readLE b 12 4 = 0xa9011be0 ∧
-        table &&& 0xffc003ff = 0x91000360 ∧ count &&& 0xffc003ff = 0x91000361 ∧
-        b.drop 24 = [0xe2, 0x63, 0x00, 0x91, 0xe3, 0x43, 0x00, 0x91,
-          0xe4, 0x03, 0x1b, 0xaa, 0xe5, 0x83, 0x00, 0x91] then
-      some ⟨⟨48, 16, 24, 32⟩, (table >>> 10) &&& 4095, (count >>> 10) &&& 4095,
+    let stride := readLE b 20 4
+    let count := readLE b 32 4
+    let table := readLE b 36 4
+    if b.length = 40 ∧ readLE b 0 8 = 0x910003fda9be7bfd ∧
+        readLE b 8 12 = 0xaa0003e4aa0103e3aa0203e5 ∧
+        stride &&& 0xffe0001f = 0xd2800006 ∧ readLE b 24 8 = 0x910043e2f9000be6 ∧
+        table &&& 0xffc003ff = 0x91000080 ∧ count &&& 0xffc003ff = 0x91000081 then
+      some ⟨⟨32, 16⟩, (table >>> 10) &&& 4095, (count >>> 10) &&& 4095,
         (stride >>> 5) &&& 65535⟩
     else none
   | .linuxRV =>
     let extra := if site.kind = .connection then 2 else 0
-    let stride := readLE b (4 + extra) 4
-    let table := readLE b (12 + extra) 4
-    let count := readLE b (16 + extra) 4
-    if b.length = 28 + extra ∧ readLE b 0 4 = 0xec061101 ∧
-        (if extra = 2 then readLE b 4 2 = 0x6805 ∧ stride &&& 0xfffff = 0x80813
-         else stride &&& 0xfffff = 0x813) ∧
-        readLE b (8 + extra) 4 = 0xe442e02a ∧
-        table &&& 0xfffff = 0xc8513 ∧ count &&& 0xfffff = 0xc8593 ∧
-        b.drop (20 + extra) = [0x30, 0x00, 0x8a, 0x86, 0x66, 0x87, 0x1c, 0x08] then
-      let scale := stride >>> 20
-      some ⟨⟨32, 0, 8, 16⟩, table >>> 20, count >>> 20, scale⟩
+    let stride := readLE b (10 + extra) 4
+    let count := readLE b (18 + extra) 4
+    let table := readLE b (22 + extra) 4
+    if b.length = 26 + extra ∧ readLE b 0 10 = 0x872a86ae87b2e4061141 ∧
+        (if extra = 2 then readLE b 10 2 = 0x6805 ∧ stride &&& 0xfffff = 0x80813 ∧
+          stride >>> 31 = 1
+         else stride &&& 0xfffff = 0x813 ∧ stride >>> 31 = 0) ∧
+        readLE b (14 + extra) 4 = 0x860ae042 ∧
+        table &&& 0x800fffff = 0x70513 ∧ count &&& 0x800fffff = 0x70593 then
+      some ⟨⟨16, 0⟩, table >>> 20, count >>> 20, stride >>> 20⟩
     else none
 
 def decodeContinuation (p : Profile) (bytes : List UInt8) : Option Frame :=
   match p with
   | .linuxX86 | .windowsX86 | .macosX86 =>
-    if bytes = [0x48, 0x8b, 0x44, 0x24, 0x10, 0x48, 0x85, 0xc0, 0x74, 0x03,
-        0x4c, 0x01, 0xf8, 0x48, 0x83, 0xc4, 0x18, 0xc3] then some ⟨24, 0, 8, 16⟩ else none
+    if bytes = [0x48, 0x83, 0xc4, 0x08, 0xc3] then some ⟨8, 0⟩ else none
   | .linuxArm | .windowsArm | .macosArm =>
-    if bytes = [0xe0, 0x13, 0x40, 0xf9, 0x40, 0x00, 0x00, 0xb4, 0x60, 0x03,
-        0x00, 0x8b, 0xfd, 0x7b, 0xc3, 0xa8, 0xc0, 0x03, 0x5f, 0xd6] then
-      some ⟨48, 16, 24, 32⟩ else none
+    if bytes = [0xfd, 0x7b, 0xc2, 0xa8, 0xc0, 0x03, 0x5f, 0xd6] then
+      some ⟨32, 16⟩ else none
   | .linuxRV =>
-    if bytes = [0x42, 0x65, 0x11, 0xc1, 0x66, 0x95, 0xe2, 0x60,
-        0x05, 0x61, 0x82, 0x80] then some ⟨32, 0, 8, 16⟩ else none
+    if bytes = [0xa2, 0x60, 0x41, 0x01, 0x82, 0x80] then some ⟨16, 0⟩ else none
 
 def Site.bytes (site : Site) := site.setup ++ site.call ++ site.continuation
 
@@ -86,8 +78,8 @@ def LinkedCall (p : Profile) (load : Load p) (byte : Address → BitVec 8)
   table = state + BitVec.ofNat 64 kind.tableField ∧
   count = state + BitVec.ofNat 64 kind.countField ∧
   stride = stack + BitVec.ofNat 64 (Frame.forProfile p).stride ∧
-  handle = stack + BitVec.ofNat 64 (Frame.forProfile p).handle ∧
-  output = stack + BitVec.ofNat 64 (Frame.forProfile p).output ∧
+  (Region.mk handle 8).Disjoint ⟨stack, (Frame.forProfile p).size⟩ ∧
+  (Region.mk output 8).Disjoint ⟨stack, (Frame.forProfile p).size⟩ ∧
   ∃ site ∈ incoming p, site.kind = kind ∧
     load.linkedCall = linkedEntry p + BitVec.ofNat 64 site.offset ∧
     let start := load.actualCall - BitVec.ofNat 64 site.setup.length
@@ -102,18 +94,11 @@ def RosterExpected : Prop :=
       site.kind.countField, site.kind.stride⟩ ∧
     decodeContinuation p site.continuation = some (Frame.forProfile p)
 
-def continueAt (frame : Frame) (state stack : Word) (readWord : Word → Word) : Word :=
-  let offset := readWord (stack + BitVec.ofNat 64 frame.output)
-  if offset = 0 then 0 else state + offset
-
 def ContinueExpected : Prop :=
-  ∀ (p : Profile) (load : Load p) byte executable kind state stack table count stride handle output readWord
-    (offset : Word),
+  ∀ (p : Profile) (load : Load p) byte executable kind state stack table count stride handle output,
     LinkedCall p load byte executable kind state stack table count stride handle output →
-    readWord output = offset →
     ∃ site ∈ incoming p, site.kind = kind ∧
       load.actualCall + BitVec.ofInt 64 (-(Int.ofNat site.offset)) = load.actualEntry ∧
-      decodeContinuation p site.continuation = some (Frame.forProfile p) ∧
-      continueAt (Frame.forProfile p) state stack readWord = pointer state offset
+      decodeContinuation p site.continuation = some (Frame.forProfile p)
 
 end Quic.Slot.Registered

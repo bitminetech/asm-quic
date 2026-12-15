@@ -7,7 +7,7 @@ from ci_modules import digest, require
 # Three setup instructions, the call, and the first instruction at each return PC.
 ACTION_WINDOWS = {
     "arm64": [
-        ("800740f9e10309aa22410091", "f2d2ff97", "000100b5"),
+        ("800740f9e10309aa22410091", "f1d2ff97", "000100b5"),
         ("800740f9e10309aa22410091", "49cfff97", "801f00b5"),
         ("800740f9e10309aa22410091", "1acfff97", "a01900b5"),
         ("800740f9e10309aa22410091", "bcceff97", "e00d00b5"),
@@ -22,7 +22,7 @@ ACTION_WINDOWS = {
         ("800740f9e10309aa22410091", "a8b7ff97", "400200b5"),
     ],
     "x86_64": [
-        ("498b7e08488d742420488d542430", "e82349ffff", "4885c0"),
+        ("498b7e08488d742420488d542430", "e81d49ffff", "4885c0"),
         ("498b7e08488d742440488d542450", "e8f63bffff", "4885c0"),
         ("498b7e08488d742440488d542450", "e8223bffff", "4885c0"),
         ("498b7e08488d742440488d542450", "e8e039ffff", "4885c0"),
@@ -37,7 +37,7 @@ ACTION_WINDOWS = {
         ("498b7e08488d742440488d542450", "e85adbfeff", "4885c0"),
     ],
     "riscv64": [
-        ("03358d000c011009", "ef608ffe", "09ed"),
+        ("03358d000c011009", "ef606ffe", "09ed"),
         ("03358d000c091011", "ef503fb9", "63110536"),
         ("03358d000c091011", "ef503faf", "6311052c"),
         ("03358d000c091011", "ef507f9b", "63130518"),
@@ -110,9 +110,9 @@ WINDOWS = {
         "riscv64": "642f2ee488f42a6b34ed776719b129d3ec2acef3e30c3b5d6f0ebcb73f050c2b"
     },
     "AssignIDs": {
-        "arm64": "e6922bdfc7bea201a19e87d9b12c9df189141878b70c7d48b73dd0828e526d4d",
-        "x86_64": "d40251c9ae69dbc629a486f5cab14f74145505d74a8aba2a63dcaf39f8f94a11",
-        "riscv64": "2196417bd51df18315037eea02898e48e22ed7911e6b75f73095ac21783dcb80"
+        "arm64": "cb8964fd75e8accf72a3afb479ede284b204003d595b408f016d5c29536ab5aa",
+        "x86_64": "eac3982e60c80d8bd4f1cf174cf1744bb85dc4bc85e5bb0c0e54cc0f19b80cc5",
+        "riscv64": "09218fd8284021929d3929d7170c6d08992b00e47ab92c48ed8704433eac7101"
     }
 }
 
@@ -242,7 +242,7 @@ def check(args, manifest, model, name, registrations):
             opts = dict(setups={pc: bytes(setup)}, fetch_tail=bytes(padding))
         elif name in ("Layout", "Slot", "WakeAt", "HeapRoom"):
             entry, calls, *extra = row
-            width = {"arm64": 4, "riscv64": 2, "x86_64": 5}[args.isa] if name == "Slot" else None
+            width = {"arm64": 4, "riscv64": 2, "x86_64": 4}[args.isa] if name == "Slot" else None
             if name == "HeapRoom":
                 width = {"arm64": 4, "riscv64": 4, "x86_64": 7}[args.isa]
             if name in ("WakeAt", "HeapRoom"):

@@ -41,7 +41,6 @@ def CallerExpected : Prop := ∀ (p : Profile) (load : Load p) s kind trace t,
     t.pc = load.actualCall + 4 ∧
     load.actualCall + BitVec.ofInt 64 (-(Int.ofNat site.offset)) = load.actualEntry ∧
     Registered.decodeContinuation p site.continuation = some (Registered.Frame.forProfile p) ∧
-    Registered.continueAt (Registered.Frame.forProfile p) (s.readReg64 (.gpr 4)) s.sp
-      t.mem.read64 = pointer (s.readReg64 (.gpr 4)) (desired s)
+    t.mem.read64 (s.readReg64 (.gpr 5)) = desired s
 
 end Quic.Slot.ARM64

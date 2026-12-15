@@ -36,10 +36,9 @@ theorem caller_continuation : CallerExpected := by
     exact word_from_bytes _ _ _ (byte_effects m s a footprint scope t admitted complete).1
   obtain ⟨result, executed, _, _, _, returned, _⟩ := run m s a footprint scope admitted
   have equal : t = result := (EStateM.Result.ok.inj (complete.symm.trans executed)).2
-  obtain ⟨site, member, edgeKind, edge, decoded, continued⟩ :=
-    Registered.continued .linuxRV load _ _ kind _ _ _ _ _ _ _
-      (fun virtual => physicalWord t (physicalOf virtual)) _ linked output
+  obtain ⟨site, member, edgeKind, edge, decoded⟩ :=
+    Registered.continued .linuxRV load _ _ kind _ _ _ _ _ _ _ linked
   exact ⟨site, member, edgeKind, (congrArg (fun u : RAMMachine => u.regs.get? .PC) equal).trans
-    (returned.trans (congrArg some target)), edge, decoded, continued⟩
+    (returned.trans (congrArg some target)), edge, decoded, output⟩
 
 end Quic.Slot.RISCV64

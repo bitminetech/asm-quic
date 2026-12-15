@@ -37,7 +37,6 @@ def CallerExpected : Prop := ∀ (p : Profile) (load : Load p) s kind trace t ex
     t.rip = load.actualCall + 5 ∧
     load.actualCall + BitVec.ofInt 64 (-(Int.ofNat site.offset)) = load.actualEntry ∧
     Registered.decodeContinuation p site.continuation = some (Registered.Frame.forProfile p) ∧
-    Registered.continueAt (Registered.Frame.forProfile p) s.regs.r8 t.regs.rsp
-      (t.mem.readSize .q) = pointer s.regs.r8 (desired s)
+    t.mem.readSize .q s.regs.r9 = desired s
 
 end Quic.Slot.X86_64

@@ -136,9 +136,8 @@ theorem caller_continuation : CallerExpected := by
   have output : t.mem.readSize .q s.regs.r9 = desired s := by
     rw [effects.1]
     exact roundtrip_readSize_writeSize_q _ _ _
-  obtain ⟨site, member, edgeKind, target, decoded, continued⟩ :=
-    Registered.continued p load _ _ kind _ _ _ _ _ _ _ (t.mem.readSize .q) (desired s) linked output
-  rw [effects.2.2.2.1]
-  exact ⟨site, member, edgeKind, effects.2.2.1.trans link, target, decoded, continued⟩
+  obtain ⟨site, member, edgeKind, target, decoded⟩ :=
+    Registered.continued p load _ _ kind _ _ _ _ _ _ _ linked
+  exact ⟨site, member, edgeKind, effects.2.2.1.trans link, target, decoded, output⟩
 
 end Quic.Slot.X86_64

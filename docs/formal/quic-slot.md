@@ -30,7 +30,7 @@ The [binding checker](../../tests/verification/check_transport_leaves.py)
 compares the image and instruction boundaries with the current linked
 runner. It measures both wrappers from setup through continuation.
 The [call proof](../../lean/Proofs/QuicSlotCall.lean) checks argument setup,
-displacement under the loader slide and conditional pointer reconstruction.
+displacement under the loader slide and the frame restoration instructions.
 Each ISA integration theorem uses the executed store and return to justify
 the continuation. This establishes the lookup contract at these call sites.
 The wrappers retain their own separate entry and return obligations.
@@ -38,7 +38,7 @@ The wrappers retain their own separate entry and return obligations.
 ## Entry and disclosure
 
 The trusted caller supplies the declared table layout, aligned readable
-words, a live state loan and exclusive output in the separate caller frame.
+words, a live state loan and an exclusive output word outside the wrapper frame.
 The environment supplies the linked executable mapping and ordinary memory
 with no races, callbacks, device effects or pending accesses. On RV64 the
 stable RAM grant covers the scoped fetches, input mappings and translation

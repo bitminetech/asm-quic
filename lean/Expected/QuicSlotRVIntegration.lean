@@ -38,7 +38,6 @@ def CallerExpected : Prop := ∀ (load : Load .linuxRV) m s a footprint (scope :
     t.regs.get? .PC = some (load.actualCall + 4) ∧
     load.actualCall + BitVec.ofInt 64 (-(Int.ofNat site.offset)) = load.actualEntry ∧
     Registered.decodeContinuation .linuxRV site.continuation = some (Registered.Frame.forProfile .linuxRV) ∧
-    Registered.continueAt (Registered.Frame.forProfile .linuxRV) a.state stack
-      (fun virtual => physicalWord t (physicalOf virtual)) = pointer a.state (desired m a)
+    physicalWord t (physicalOf a.output) = desired m a
 
 end Quic.Slot.RISCV64
