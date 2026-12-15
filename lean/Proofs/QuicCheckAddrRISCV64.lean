@@ -685,6 +685,14 @@ private theorem deterministic {load : Load .linuxRV} {s t : State} {events : Lis
   cases t
   simp_all [finalState, registered]
 
+/-- The fetched trace and the postcondition refer to the same final state. -/
+theorem fixedRun {load : Load .linuxRV} {s : State}
+    (h : LoadedEntry load s) :
+    ∃ t, registered.fetched load s (fixedTrace (registered.publicKey load s)) t ∧
+      registered.Output s t ∧ registered.returned load s t ∧
+      registered.status t = some 0 := by
+  exact ⟨finalState s,⟨rfl,replay h,(trace_fixed h).symm⟩,finalMem h,finalReturn h,finalStatus s⟩
+
 theorem linux_equal : LinuxExpected := by
   apply equal_of_execution
   · constructor

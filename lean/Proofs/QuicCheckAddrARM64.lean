@@ -357,6 +357,14 @@ private theorem target (os : OS) : Equal (registered os).Requirements := by
       rw [run.2, alternateRun.2, trace_fixed h, trace_fixed ha, key]
     exact ⟨same, congrArg ((registered os).fetches load) same⟩
 
+/-- The fetched trace and the postcondition refer to the same final state. -/
+theorem fixedRun {os : OS} {load : Load os.profile} {s : State}
+    (h : Entry os load s) :
+    ∃ t, (registered os).fetched load s (fixedTrace ((registered os).publicKey load s)) t ∧
+      (registered os).Output s t ∧ (registered os).returned load s t ∧
+      (registered os).status t = some 0 := by
+  exact ⟨_,⟨replay h,(trace_fixed h).symm⟩,finish h⟩
+
 theorem linux_equal : LinuxExpected := target .linux
 theorem windows_equal : WindowsExpected := target .windows
 theorem macos_equal : MacosExpected := target .macos

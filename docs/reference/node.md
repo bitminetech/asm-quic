@@ -460,6 +460,14 @@ quic_check_event(event, room, valid) -> status
 - Role L0, local symbol `quic_check_event`, core ABI on each target.
 - Pass pointers in the order `event`, `room`, `valid`.
 
+### Proofs
+
+The `equal` statements for [ARM64](../../lean/Expected/QuicCheckEventARM64Targets.lean),
+[x86-64](../../lean/Expected/QuicCheckEventX86_64Targets.lean) and
+[RV64GC](../../lean/Expected/QuicCheckEventRISCV64Targets.lean) cover all seven
+event kinds, malformed input and both nested address checks. See the
+[verification scope](../formal/quic-check-event.md).
+
 ## Function `quic_event`
 
 Hands an event to the function of its kind.

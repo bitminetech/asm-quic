@@ -64,6 +64,7 @@ NAMES = {
     "HeapFree": ("quic_heap_free", ["quic_conn_free"] * 6 + ["quic_discard_space"] * 2 +
                  ["quic_confirm", "quic_stream_free", "quic_stream_free", "quic_stream_drop",
                   "quic_stream_drop_rx", "quic_stream_advance", "quic_stream_tell", "quic_history_reserve"]),
+    "CheckEvent": ("quic_check_event", ["quic_step"]),
     "CheckAddr": ("quic_check_addr", ["quic_check_event"] * 2),
     "Room": ("quic_room", ["quic_stream_tell"] * 5 + ["quic_conn_output", "quic_step"] +
              ["quic_conn_tell"] * 3),
@@ -165,7 +166,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         callers = ["_" + c for c in callers]
         if name in ("ShellInit", "StateSize"):
             symbol = "_" + symbol
-    if name in ("Room", "WakeAt", "Action") and target.startswith("macos-"):
+    if name in ("Room", "WakeAt", "Action", "CheckEvent") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     setups = setups or {}
     if name in ("Handle", "ConnHandle"):
