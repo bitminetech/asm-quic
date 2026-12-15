@@ -453,18 +453,20 @@ END_FUNCTION quic_stream_drop_rx
  * rbp stream, r12 start, r13 end, X23 fin.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   32
+    ENTER   32, 0, 2
     mov     %rdi, %rbp
     mov     %rsi, %r12
     lea     (%rsi,%rdx), %r13
-    mov     %rcx, X23(%rsp)
-    testq   $SF_RESET, S_FLAGS(%rbp)
+    sub     %r15, %rdi
+    mov     %rdi, X23(%rsp)
+    testb   $(SF_RESET >> 8), (S_FLAGS + 1)(%rbp)
     jnz     9f
-    cmpq    $0, X23(%rsp)
+    test    %rcx, %rcx
     je      1f
     orq     $SF_FIN_SENT, S_FLAGS(%rbp)
     btsq    $63, S_NACKS(%rbp)              /* the FIN is acknowledged: kept in S_NACKS bit 63 */
-1:  lea     S_NACKS(%rbp), %rdi
+1:  lea     S_NACKS(%rbp), %rbx
+    mov     %rbx, %rdi
     mov     %r12, 32(%rsp)
     mov     %r13, 40(%rsp)
     movq    $S_ACKS_CAP, 48(%rsp)
@@ -479,16 +481,18 @@ LOCAL_FUNCTION quic_stream_acked
     cmova   %r13, %rax
     mov     %rax, S_ACKED(%rbp)
     jmp     5f
-2:  mov     (S_ACKS + 16 * (S_ACKS_CAP - 1))(%rbp), %rax
+2:  mov     (S_ACKS - S_NACKS + 16 * (S_ACKS_CAP - 1))(%rbx), %rax
     cmp     %rax, %r12
     jae     3f                             /* omit the incoming latest range */
     mov     %rax, %r12                     /* retain the incoming range, omit the old latest */
-    mov     (S_ACKS + 16 * (S_ACKS_CAP - 1) + 8)(%rbp), %r13
-    movb    $(S_ACKS_CAP - 1), S_NACKS(%rbp)
-    lea     S_NACKS(%rbp), %rdi
+    mov     (S_ACKS - S_NACKS + 16 * (S_ACKS_CAP - 1) + 8)(%rbx), %r13
+    movb    $(S_ACKS_CAP - 1), (%rbx)
+    mov     %rbx, %rdi
     lea     32(%rsp), %rsi
     call    quic_ranges_add
-3:  call    quic_stream_advance
+3:  mov     %r15, %rdi
+    mov     %rsp, %rsi
+    call    quic_stream_advance
     mov     %rbp, %rdi
     mov     %rsp, %rsi
     mov     %r12, QSL_START(%rsi)
@@ -497,58 +501,72 @@ LOCAL_FUNCTION quic_stream_acked
     mov     %rax, QSL_FIN(%rsi)
     call    quic_stream_lost
     jmp     9f
-5:  call    quic_stream_advance
-9:  LEAVE   32
+5:  mov     %r15, %rdi
+    mov     %rsp, %rsi
+    call    quic_stream_advance
+9:  LEAVE   32, 0, 2
 END_FUNCTION quic_stream_acked
 
 /*
- * quic_stream_advance(): S_ACKED moves over the acknowledged ranges that touch
- * it; chunks wholly below it are freed; a stream whose FIN and data are all
- * acknowledged gets SF_FIN_ACKED. rbp the stream. r12 S_ACKED.
+ * quic_stream_advance(state, streamOffset) -> status. Consume the contiguous
+ * ACK prefix, release fully acknowledged chunks and mark completed FINs.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   16 + HEAP_FREE_LOCALS
-1:  mov     S_NACKS(%rbp), %rax
-    test    $0xFF, %al
-    jz      3f
-    mov     S_ACKS(%rbp), %rcx
-    mov     (S_ACKS + 8)(%rbp), %rdx
-    mov     S_ACKED(%rbp), %r8
-    cmp     %rcx, %r8
+    sub     $40, %rsp
+    UNWIND_ALLOC 40
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    add     %rdi, %rax
+    mov     %rdi, 0(%rsp)
+    mov     %rax, 8(%rsp)
+1:  mov     8(%rsp), %rcx
+    cmpb    $0, S_NACKS(%rcx)
+    je      3f
+    mov     S_ACKED(%rcx), %rax
+    cmp     S_ACKS(%rcx), %rax
     jb      3f
-    cmp     %rdx, %r8
-    jae     11f
-    mov     %rdx, %r8
-11: mov     %r8, S_ACKED(%rbp)
-    lea     S_NACKS(%rbp), %rdi             /* the first range goes */
-    movq    $0, 32(%rsp)
-    movq    $S_ACKS_CAP, 40(%rsp)
-    lea     32(%rsp), %rsi
+    mov     (S_ACKS + 8)(%rcx), %rdx
+    cmp     %rdx, %rax
+    cmovb   %rdx, %rax
+    mov     %rax, S_ACKED(%rcx)
+    lea     S_NACKS(%rcx), %rdi
+    xor     %eax, %eax
+    mov     %rax, 16(%rsp)
+    movq    $S_ACKS_CAP, 24(%rsp)
+    lea     16(%rsp), %rsi
     call    quic_ranges_remove
     jmp     1b
-3:  mov     S_ACKED(%rbp), %r12             /* free the chunks below */
-4:  mov     S_Q_HEAD(%rbp), %rdi
-    test    %rdi, %rdi
+3:  mov     8(%rsp), %rcx
+    mov     S_Q_HEAD(%rcx), %rdx
+    test    %rdx, %rdx
     jz      5f
-    lea     (%r15,%rdi), %rax
-    mov     Q_LEN(%rax), %rcx
-    add     S_Q_BASE(%rbp), %rcx
-    cmp     %rcx, %r12
-    jb      5f
-    mov     %rcx, S_Q_BASE(%rbp)
-    mov     Q_NEXT(%rax), %rcx
-    mov     %rcx, S_Q_HEAD(%rbp)
-    test    %rcx, %rcx
-    jnz     41f
-    movq    $0, S_Q_TAIL(%rbp)
-41: HEAP_FREE 16
-    jmp     4b
-5:  cmpq    $0, S_NACKS(%rbp)               /* FIN acknowledged and all data */
+    mov     0(%rsp), %rdi
+    mov     Q_LEN(%rdi,%rdx), %rax
+    add     S_Q_BASE(%rcx), %rax
+    cmp     S_ACKED(%rcx), %rax
+    ja      5f
+    mov     %rax, S_Q_BASE(%rcx)
+    mov     Q_NEXT(%rdi,%rdx), %rax
+    mov     %rax, S_Q_HEAD(%rcx)
+    test    %rax, %rax
+    jnz     4f
+    mov     %rax, S_Q_TAIL(%rcx)
+4:  mov     %rdx, 16(%rsp)
+    lea     16(%rsp), %rsi
+    call    quic_heap_free
+    jmp     3b
+5:  cmpq    $0, S_NACKS(%rcx)
     jns     9f
-    cmp     S_WRITTEN(%rbp), %r12
+    mov     S_ACKED(%rcx), %rax
+    cmp     S_WRITTEN(%rcx), %rax
     jb      9f
-    orq     $SF_FIN_ACKED, S_FLAGS(%rbp)
-9:  LEAVE   16 + HEAP_FREE_LOCALS
+    orq     $SF_FIN_ACKED, S_FLAGS(%rcx)
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $40, %rsp
+    UNWIND_FREE 40
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_advance
 
 /*

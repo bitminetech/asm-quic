@@ -468,16 +468,17 @@ END_FUNCTION quic_stream_drop_rx
  * s2 stream, s3 start, s4 end, s5 fin.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   32
+    ENTER   32, 0, 2
     mv      s2, a0
     mv      s3, a1
     add     s4, a1, a2
-    mv      s5, a3
+    sub     t0, s2, s9
+    sd      t0, (FL + 24)(sp)
     ld      t0, S_FLAGS(s2)
     mv      t1, t0
     ANDV    t1, SF_RESET
     bnez    t1, 9f
-    beqz    s5, 1f
+    beqz    a3, 1f
     ori     t0, t0, SF_FIN_SENT
     sd      t0, S_FLAGS(s2)
     li      t0, 1                           # the FIN is acknowledged: kept in S_NACKS bit 63
@@ -508,7 +509,9 @@ LOCAL_FUNCTION quic_stream_acked
     addi    a0, s2, S_NACKS
     addi    a1, sp, FL
     call    quic_ranges_add
-3:  call    quic_stream_advance
+3:  mv      a0, s9
+    addi    a1, sp, (FL + 24)
+    call    quic_stream_advance
     mv      a0, s2
     sd      s3, (FL + QSL_START)(sp)
     sd      s4, (FL + QSL_END)(sp)
@@ -516,58 +519,80 @@ LOCAL_FUNCTION quic_stream_acked
     addi    a1, sp, FL
     call    quic_stream_lost
     j       9f
-5:  call    quic_stream_advance
-9:  LEAVE   32
+5:  mv      a0, s9
+    addi    a1, sp, (FL + 24)
+    call    quic_stream_advance
+9:  LEAVE   32, 0, 2
 END_FUNCTION quic_stream_acked
 
 /*
- * quic_stream_advance(): S_ACKED moves over the acknowledged ranges that touch
- * it; chunks wholly below it are freed; a stream whose FIN and data are all
- * acknowledged gets SF_FIN_ACKED. s2 the stream.
+ * quic_stream_advance(state, streamOffset) -> status. Consume the contiguous
+ * ACK prefix, release fully acknowledged chunks and mark completed FINs.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   16 + HEAP_FREE_LOCALS
-1:  ld      t0, S_NACKS(s2)
-    andi    t1, t0, 0xFF
+    addi    sp, sp, -48
+    UNWIND_ALLOC 48
+    sd      ra, 40(sp)
+    UNWIND_SAVE ra, 40
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    add     t0, a0, t0
+    sd      a0, 0(sp)
+    sd      t0, 8(sp)
+1:  ld      t0, 8(sp)
+    lbu     t1, S_NACKS(t0)
     beqz    t1, 3f
-    ld      t2, S_ACKS(s2)
-    ld      t3, (S_ACKS + 8)(s2)
-    ld      t4, S_ACKED(s2)
+    ld      t2, S_ACKS(t0)
+    ld      t3, (S_ACKS + 8)(t0)
+    ld      t4, S_ACKED(t0)
     bltu    t4, t2, 3f
     bgeu    t4, t3, 11f
     mv      t4, t3
-11: sd      t4, S_ACKED(s2)
-    addi    a0, s2, S_NACKS                # the first range goes
+11: sd      t4, S_ACKED(t0)
+    addi    a0, t0, S_NACKS
     li      a1, S_ACKS_CAP
-    sd      zero, FL(sp)
-    sd      a1, (FL + 8)(sp)
-    addi    a1, sp, FL
+    sd      zero, 16(sp)
+    sd      a1, 24(sp)
+    addi    a1, sp, 16
     call    quic_ranges_remove
     j       1b
-3:  ld      s3, S_ACKED(s2)                 # free the chunks below
-4:  ld      a0, S_Q_HEAD(s2)
-    beqz    a0, 5f
-    add     t0, s9, a0
-    ld      t1, Q_LEN(t0)
-    ld      t2, S_Q_BASE(s2)
-    add     t3, t2, t1
-    bltu    s3, t3, 5f
-    sd      t3, S_Q_BASE(s2)
-    ld      t1, Q_NEXT(t0)
-    sd      t1, S_Q_HEAD(s2)
-    bnez    t1, 41f
-    sd      zero, S_Q_TAIL(s2)
-41: HEAP_FREE 16
-    j       4b
-5:  ld      t0, S_NACKS(s2)                 # FIN acknowledged and all data
-    bgez    t0, 9f
-    ld      t1, S_WRITTEN(s2)
-    bltu    s3, t1, 9f
-    ld      t0, S_FLAGS(s2)
-    ori     t0, t0, SF_FIN_ACKED
-    sd      t0, S_FLAGS(s2)
-9:  LEAVE   16 + HEAP_FREE_LOCALS
+3:  ld      t0, 8(sp)
+    ld      t1, S_Q_HEAD(t0)
+    beqz    t1, 5f
+    ld      a0, 0(sp)
+    add     t2, a0, t1
+    ld      t3, Q_LEN(t2)
+    ld      t4, S_Q_BASE(t0)
+    add     t3, t4, t3
+    ld      t4, S_ACKED(t0)
+    bltu    t4, t3, 5f
+    sd      t3, S_Q_BASE(t0)
+    ld      t2, Q_NEXT(t2)
+    sd      t2, S_Q_HEAD(t0)
+    bnez    t2, 4f
+    sd      zero, S_Q_TAIL(t0)
+4:  sd      t1, 16(sp)
+    addi    a1, sp, 16
+    call    quic_heap_free
+    j       3b
+5:  ld      t1, S_NACKS(t0)
+    bgez    t1, 9f
+    ld      t1, S_ACKED(t0)
+    ld      t2, S_WRITTEN(t0)
+    bltu    t1, t2, 9f
+    ld      t1, S_FLAGS(t0)
+    ori     t1, t1, SF_FIN_ACKED
+    sd      t1, S_FLAGS(t0)
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 40(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 48
+    UNWIND_FREE 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_advance
+.space 48
 
 /*
  * quic_stream_lost(stream, request) -> status. A STREAM frame was lost.

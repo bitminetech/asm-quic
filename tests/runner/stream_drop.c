@@ -101,6 +101,62 @@ static int exercise(unsigned split,word flags,unsigned op){
     for(unsigned i=0;i<words;i++)if(mem[i]!=oracle[i])return 4;
     return 0;
 }
+extern word quic_stream_advance(word *,const word *);
+enum { BASE=(STREAM+88)/8, WRITTEN=(STREAM+96)/8, ACKED=(STREAM+112)/8,
+       NACKS=(STREAM+200)/8, ACKS=(STREAM+208)/8 };
+
+/* Vary the number of touching, stale and separated intervals independently
+ * of the number of chunks. Include exact and partial final chunks. */
+static int advance(unsigned split,unsigned scenario,unsigned fin) {
+    word req[]={0x12345678abcdef00ULL,STREAM,0x7654321ULL};
+    word origin=(scenario&1)?(1ULL<<48)-65536:0;
+    spec[928/8]=STREAM;spec[936/8]=8;
+    spec[FLAGS]=0x310020ULL;
+    chain(HEAD,0,split);
+    chain(RX,split,count);
+    spec[TAIL]=split?payload(split-1):0;
+    spec[BASE]=origin;
+    word end=origin;
+    for(unsigned i=0;i<split;i++)end+=spec[payload(i)/8+1];
+    spec[WRITTEN]=end;
+    word progress=scenario==0?origin:scenario==1?end:
+        scenario==2&&split?end-1:origin+(end-origin)/2;
+    spec[ACKED]=progress;
+    unsigned n=0;
+    if(scenario>=3){
+        word cursor=origin+(scenario==3?progress-origin+1:0);
+        while(n<6 && cursor<end) {
+            word limit=(scenario==4 || n==5)?end:cursor+1+(end-origin)/9;
+            if(limit>end)limit=end;
+            spec[ACKS+2*n]=cursor;
+            spec[ACKS+2*n+1]=limit;
+            cursor=limit+1;
+            n++;
+        }
+    }
+    spec[NACKS]=((word)fin<<63)|0x2233445566778800ULL|n;
+    for(unsigned i=0;i<words;i++)mem[i]=oracle[i];
+    while(n && spec[ACKS]<=progress){
+        if(spec[ACKS+1]>progress)progress=spec[ACKS+1];
+        n--;
+        for(unsigned j=0;j<2*n;j++)spec[ACKS+j]=spec[ACKS+j+2];
+        spec[NACKS]--;
+    }
+    spec[ACKED]=progress;
+    for(unsigned i=0;i<split;i++){
+        word pos=payload(i)/8, stop=spec[BASE]+spec[pos+1];
+        if(stop>progress)break;
+        spec[BASE]=stop;
+        spec[HEAD]=spec[pos];
+        if(!spec[HEAD])spec[TAIL]=0;
+        release(offsets[sequence[i]],orders[sequence[i]]);
+    }
+    if(fin && progress==end)spec[FLAGS]|=64;
+    if(quic_stream_advance((word*)st,&req[1]))return 1;
+    if(req[0]!=0x12345678abcdef00ULL || req[1]!=STREAM || req[2]!=0x7654321ULL)return 2;
+    for(unsigned i=0;i<words;i++)if(mem[i]!=oracle[i])return 3;
+    return 0;
+}
 static int check(void) {
     unsigned saved=words;
     static word start[NW+2*G];
@@ -113,6 +169,13 @@ static int check(void) {
                 for(unsigned i=0;i<saved;i++)oracle[i]=start[i];
                 int r=exercise(splits[k],masks[f],op);
                 if(r)return 10*op+r;
+            }
+    for(unsigned k=0;k<3;k++)
+        for(unsigned f=0;f<2;f++)
+            for(unsigned a=0;a<6;a++){
+                for(unsigned i=0;i<saved;i++)oracle[i]=start[i];
+                int r=advance(splits[k],a,f);
+                if(r)return 50+r;
             }
     return 0;
 }

@@ -688,34 +688,52 @@ quic_stream_acked(stream, offset, len, fin)
 
 ## Function `quic_stream_advance`
 
-Moves the acknowledged offset of a stream.
+Advance the contiguous acknowledged prefix and retire the send allocations it covers.
 
 ### Signature
 
 ```
-quic_stream_advance()
+quic_stream_advance(state, stream_offset) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | State | Aligned state arena with an independently accessible extent covering `ST_SIZE` bytes |
+| `stream_offset` | Input | Aligned little-endian 8-byte state-relative offset of a live stream slot |
+
+### Returns
+
+Every permitted call returns `QUIC_OK`.
+
+### Caller must
+
+- Provide disjoint buffers and exclusive state ownership under section 6.
+- Supply a valid buddy heap and a live stream slot in the stream table before that heap.
+- Supply at most six exact ACK intervals in sorted order and a finite, zero-terminated send queue of distinct allocated chunks owned by this stream.
+- Ensure the queue base plus the sum of the chunk lengths fits in an unsigned 64-bit word.
 
 ### Function does
 
-- Moves it over the acknowledged ranges that touch it.
-- Frees the chunks wholly below it.
-- Marks the stream when its data and FIN are all acknowledged.
+- Remove each leading interval starting at or below `S_ACKED`, retaining the larger of its end and the old frontier. Preserve the seven metadata bytes in the range header.
+- Advance `S_Q_BASE` and `S_Q_HEAD` and free each completely acknowledged chunk in order. Clear `S_Q_TAIL` on removing the last chunk.
+- Set `SF_FIN_ACKED` if bit 63 of `S_NACKS` records a FIN acknowledgment and the frontier has reached `S_WRITTEN`.
 
 ### Function never
 
-- Makes an OS call.
+- Cross a gap in the acknowledged prefix, release a partially acknowledged chunk, or make an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The local frame uses 40 bytes on x86-64 and 48 bytes on ARM64 and RV64. On x86-64 the caller's return slot and a nested return slot each use another eight bytes.
+- At most six calls to `quic_ranges_remove` and one call to `quic_heap_free` per owned send allocation.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `quic_stream_advance`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the stream in x20, rbp, s2.
+- The symbol `quic_stream_advance` is local to its object.
+- Arguments follow signature order and the core ABI of section 6.
 
 ## Function `quic_stream_lost`
 

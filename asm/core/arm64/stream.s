@@ -457,21 +457,20 @@ END_FUNCTION quic_stream_drop_rx
  * x20 stream, x21 start, x22 end, x23 fin.
  */
 LOCAL_FUNCTION quic_stream_acked
-    ENTER   32
+    ENTER   32, 0, 2
     mov     x20, x0
     mov     x21, x1
     add     x22, x1, x2
-    mov     x23, x3
+    sub     x9, x20, x27
+    str     x9, [sp, #120]
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RESET
     b.ne    9f
-    cbz     x23, 1f
+    cbz     x3, 1f
     orr     x9, x9, #SF_FIN_SENT
     str     x9, [x20, #S_FLAGS]
-    mov     x9, #1                          /* the FIN is acknowledged: kept in S_NACKS bit 63 */
-    lsl     x9, x9, #63
     ldr     x10, [x20, #S_NACKS]
-    orr     x10, x10, x9
+    orr     x10, x10, #(1 << 63)
     str     x10, [x20, #S_NACKS]
 1:  add     x0, x20, #S_NACKS
     stp     x21, x22, [sp, #96]
@@ -498,66 +497,87 @@ LOCAL_FUNCTION quic_stream_acked
     add     x0, x20, #S_NACKS
     add     x1, sp, #96
     bl      quic_ranges_add
-3:  bl      quic_stream_advance
+3:  mov     x0, x27
+    add     x1, sp, #120
+    bl      quic_stream_advance
     mov     x0, x20
     add     x1, sp, #96
     stp     x21, x22, [x1, #QSL_START]
     str     xzr, [x1, #QSL_FIN]            /* FIN is acknowledged independently */
     bl      quic_stream_lost
     b       9f
-5:  bl      quic_stream_advance
-9:  LEAVE   32
+5:  mov     x0, x27
+    add     x1, sp, #120
+    bl      quic_stream_advance
+9:  LEAVE   32, 0, 2
 END_FUNCTION quic_stream_acked
 
 /*
- * quic_stream_advance(): S_ACKED moves over the acknowledged ranges that touch
- * it; chunks wholly below it are freed; a stream whose FIN and data are all
- * acknowledged gets SF_FIN_ACKED. x20 the stream.
+ * quic_stream_advance(state, streamOffset) -> status. Consume the contiguous
+ * ACK prefix, release fully acknowledged chunks and mark completed FINs.
  */
 LOCAL_FUNCTION quic_stream_advance
-    ENTER   16 + HEAP_FREE_LOCALS
-1:  ldr     x9, [x20, #S_NACKS]
-    and     x10, x9, #0xFF
-    cbz     x10, 3f
-    ldp     x11, x12, [x20, #S_ACKS]
-    ldr     x13, [x20, #S_ACKED]
+    stp     x29, x30, [sp, #-48]!
+    UNWIND_SAVE_FPLR_X 48
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x1]
+    add     x9, x0, x9
+    stp     x0, x9, [sp, #16]
+1:  ldr     x9, [sp, #24]
+    ldrb    w10, [x9, #S_NACKS]
+    cbz     w10, 3f
+    ldp     x11, x12, [x9, #S_ACKS]
+    ldr     x13, [x9, #S_ACKED]
     cmp     x11, x13
     b.hi    3f
     cmp     x12, x13
     csel    x13, x12, x13, hi
-    str     x13, [x20, #S_ACKED]
-    add     x0, x20, #S_NACKS               /* the first range goes */
+    str     x13, [x9, #S_ACKED]
+    add     x0, x9, #S_NACKS
     mov     x1, #S_ACKS_CAP
-    stp     xzr, x1, [sp, #96]
-    add     x1, sp, #96
+    stp     xzr, x1, [sp, #32]
+    add     x1, sp, #32
     bl      quic_ranges_remove
     b       1b
-3:  ldr     x21, [x20, #S_ACKED]            /* free the chunks below */
-4:  ldr     x0, [x20, #S_Q_HEAD]
-    cbz     x0, 5f
-    add     x9, x27, x0
-    ldr     x10, [x9, #Q_LEN]
-    ldr     x11, [x20, #S_Q_BASE]
-    add     x12, x11, x10
-    cmp     x12, x21
+3:  ldr     x9, [sp, #24]
+    ldr     x10, [x9, #S_Q_HEAD]
+    cbz     x10, 5f
+    ldr     x0, [sp, #16]
+    add     x11, x0, x10
+    ldr     x12, [x11, #Q_LEN]
+    ldr     x13, [x9, #S_Q_BASE]
+    add     x12, x13, x12
+    ldr     x13, [x9, #S_ACKED]
+    cmp     x12, x13
     b.hi    5f
-    str     x12, [x20, #S_Q_BASE]
-    ldr     x10, [x9, #Q_NEXT]
-    str     x10, [x20, #S_Q_HEAD]
-    cbnz    x10, 41f
-    str     xzr, [x20, #S_Q_TAIL]
-41: HEAP_FREE 16
-    b       4b
-5:  ldr     x9, [x20, #S_NACKS]             /* FIN acknowledged and all data */
-    tbz     x9, #63, 9f
-    ldr     x10, [x20, #S_WRITTEN]
-    cmp     x21, x10
+    str     x12, [x9, #S_Q_BASE]
+    ldr     x11, [x11, #Q_NEXT]
+    str     x11, [x9, #S_Q_HEAD]
+    cbnz    x11, 4f
+    str     xzr, [x9, #S_Q_TAIL]
+4:  str     x10, [sp, #32]
+    add     x1, sp, #32
+    bl      quic_heap_free
+    b       3b
+5:  ldr     x10, [x9, #S_NACKS]
+    tbz     x10, #63, 9f
+    ldr     x10, [x9, #S_ACKED]
+    ldr     x11, [x9, #S_WRITTEN]
+    cmp     x10, x11
     b.lo    9f
-    ldr     x9, [x20, #S_FLAGS]
-    orr     x9, x9, #SF_FIN_ACKED
-    str     x9, [x20, #S_FLAGS]
-9:  LEAVE   16 + HEAP_FREE_LOCALS
+    ldr     x10, [x9, #S_FLAGS]
+    orr     x10, x10, #SF_FIN_ACKED
+    str     x10, [x9, #S_FLAGS]
+9:  mov     x0, #0
+    UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #48
+    UNWIND_RESTORE_FPLR_X 48
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_advance
+.space 16
 
 /*
  * quic_stream_lost(stream, request) -> status. A STREAM frame was lost.

@@ -21,7 +21,7 @@ case $isa in
     printf '.globl _start\n_start:\n call run\n li a7, 93\n ecall\n' > "$tmp/start.s" ;;
   *) echo "Unsupported ISA $isa" >&2; exit 2 ;;
 esac
-"$objcopy" --globalize-symbol=quic_stream_drop --globalize-symbol=quic_stream_reset_local --globalize-symbol=quic_on_stream_reset \
+"$objcopy" --globalize-symbol=quic_stream_advance --globalize-symbol=quic_stream_drop --globalize-symbol=quic_stream_reset_local --globalize-symbol=quic_on_stream_reset \
     "$artifact/quic.o" "$tmp/quic.o"
 "$llvm/clang" --target="$target" -O2 -Wall -Wextra -Werror -fno-builtin \
     -ffreestanding -nostdlib -static -fuse-ld=lld -Wl,-e,_start \
