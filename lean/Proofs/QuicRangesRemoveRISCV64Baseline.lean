@@ -56,7 +56,7 @@ private theorem same_trace : PublicTrace registered := by
   exact callTrace_public a.context b.context (ea.base.trans (base.trans eb.base.symm)) space indexPtr
     (BitVec.eq_of_toNat_eq n) (BitVec.eq_of_toNat_eq i) (BitVec.eq_of_toNat_eq cap)
 
-private def data (e : Event) : Option Data :=
+def data (e : Event) : Option Data :=
   e.data.map fun
     | .read a w => .read a w
     | .write a w => .write a w
@@ -99,7 +99,7 @@ private theorem loopTrace_data (c : RunContext) (key : Public) (cursor fuel : Na
       · trivial
     · exact ih _ (by omega) member
 
-private theorem callTrace_data (load : Load .linuxRV) (a : Invocation)
+theorem callTrace_data (load : Load .linuxRV) (a : Invocation)
     (en : LoadedEntry load a) (e : Event) (member : e ∈ callTrace a.context) :
     permitted (registered.publicKey load a) false (data e) := by
   let c := a.context

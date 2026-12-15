@@ -143,7 +143,7 @@ private theorem same_trace (os : OS) : PublicTrace (registered os) := by
   change callTrace load.actualEntry s = callTrace other.actualEntry t
   simp only [callTrace, entryTrace, preloadTrace, base, space, indexPtr, n, i, cap]
 
-private def data (e : Event) : Option Data :=
+def data (e : Event) : Option Data :=
   e.data.map fun
     | .read a => .read a 8
     | .write a => .write a 8
@@ -204,7 +204,7 @@ private theorem exitTrace_data (base : BitVec 64) (key : Public)
   · exact trivial
   · exact trivial
 
-private theorem callTrace_data (os : OS) (load : Load os.profile) (s : State)
+theorem callTrace_data (os : OS) (load : Load os.profile) (s : State)
     (en : LoadedEntry os load s) (e : Event) (member : e ∈ callTrace load.actualEntry s) :
     permitted ((registered os).publicKey load s) false (data e) := by
   let base := load.actualEntry

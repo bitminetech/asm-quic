@@ -12,9 +12,9 @@ private theorem trace_det {base : BitVec 64} {events : List Event} {s t u : Cpu}
     (run : Traced base events s t) (other : Traced base events s u) : t = u := by
   induction run generalizing u with
   | nil => cases other; rfl
-  | next _ _ _ loaded _ ih =>
+  | next _ _ _ _ loaded _ ih =>
     cases other with
-    | next _ _ _ loaded' rest =>
+    | next _ _ _ _ loaded' rest =>
       cases Option.some.inj (loaded.symm.trans loaded')
       exact ih rest
 
@@ -141,7 +141,7 @@ private theorem same_trace (os : OS) : PublicTrace (registered os) := by
   change callTrace load.actualEntry s = callTrace other.actualEntry t
   simp only [callTrace, entryTrace, preloadTrace, base, space, indexPtr, stack, n, i, cap]
 
-private def data (e : Event) : Option Data :=
+def data (e : Event) : Option Data :=
   e.data.map fun
     | .read a => .read a 8
     | .write a => .write a 8
@@ -204,7 +204,7 @@ private theorem exitTrace_data (base : BitVec 64) (key : Public)
   · exact trivial
   · exact readStack
 
-private theorem callTrace_data (os : OS) (load : Load os.profile) (s : Cpu)
+theorem callTrace_data (os : OS) (load : Load os.profile) (s : Cpu)
     (en : LoadedEntry os load s) (e : Event) (member : e ∈ callTrace load.actualEntry s) :
     permitted ((registered os).publicKey load s) true (data e) := by
   let base := load.actualEntry

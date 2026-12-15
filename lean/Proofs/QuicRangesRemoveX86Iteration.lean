@@ -43,22 +43,23 @@ private theorem fetchAt (base : Val) (s : Cpu) (off : Nat) (i : Instr)
   exact decoded
 
 theorem nextTraceAt {base : Val} {s t u : Cpu} {es : List Event} {e : Event} (off : Nat) (i : Instr)
-    (img : HasImage base s.mem) (live : s.ms = none) (pc : s.rip = addr base off) (bound : off < 2^64)
+    (img : HasImage base s.mem) (live : s.ms = none) (pc : s.rip = addr base off) (site : off ∈ offsets)
     (decoded : decode (image.drop off) = some i) (seen : observe base s off = e)
     (exec : step i s = t) (tail : Traced base es t u) : Traced base (e::es) s u :=
-  .next pc seen live (fetchAt base s off i img pc bound decoded) (exec.symm ▸ tail)
+  .next site pc seen live (fetchAt base s off i img pc
+    ((show ∀ j ∈ offsets, j < 2^64 by decide +kernel) off site) decoded) (exec.symm ▸ tail)
 
 theorem traced_steps {base : Val} {es : List Event} {s t : Cpu}
     (trace : Traced base es s t) : CountedSteps base es.length s t := by
   induction trace with
   | nil => exact .zero _
-  | next _ _ live loaded _ ih => exact .next live loaded ih
+  | next _ _ _ live loaded _ ih => exact .next live loaded ih
 
 theorem appendTrace {base : Val} {es fs : List Event} {s t u : Cpu}
     (first : Traced base es s t) (rest : Traced base fs t u) : Traced base (es++fs) s u := by
   induction first with
   | nil => exact rest
-  | next pc seen live loaded _ ih => exact .next pc seen live loaded (ih rest)
+  | next site pc seen live loaded _ ih => exact .next site pc seen live loaded (ih rest)
 
 def move (s : Cpu) (r : GPR) (v pc : Val) : Cpu :=
   {s with regs := s.regs.set r v, rip := pc}

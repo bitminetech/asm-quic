@@ -34,7 +34,7 @@ def observe (base : Val) (s : Cpu) (off : Nat) : Event :=
 inductive Traced (base : Val) : List Event → Cpu → Cpu → Prop where
   | nil (s : Cpu) : Traced base [] s s
   | next {s t : Cpu} {i : Instr} {off : Nat} {e : Event} {es : List Event}
-      (pc : s.rip = addr base off) (seen : observe base s off = e)
+      (site : off ∈ offsets) (pc : s.rip = addr base off) (seen : observe base s off = e)
       (live : s.ms = none) (loaded : fetch base s = some i)
       (tail : Traced base es (step i s) t) : Traced base (e::es) s t
 
