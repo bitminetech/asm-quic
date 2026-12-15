@@ -100,7 +100,7 @@ structure Loaded (load : Load .linuxRV) (a : Invocation) : Prop where
   caller : a.caller = load
   pc : a.initial.regs.get? .PC = some load.actualEntry
   returning : a.initial.regs.get? .x1 = some (continuation load)
-  registers : ∀ r ∈ [.x2, .x5, .x6, .x7, .x10, .x11, .x12, .x13, .x14, .x15, .x16, .x17],
+  registers : ∀ r ∈ [.x2, .x10, .x11],
     (a.initial.regs.get? r).isSome
   link : releaseLoad load a.callee
   incoming : callerBinding load (buffers a) (mappedRead a.physical a.initial)
