@@ -50,6 +50,7 @@ theorem nextWord (a : Input) (m : Bytes) (d n : Nat) :
     split <;> split <;> first | rfl | omega
 
 structure CopyPlan (a : Input) (m : Bytes) (d : Nat) : Prop where
+  aligned : d % 8 = 0
   within : d + 24*(retained a).length ≤ a.bytes
   source : keptStart a + 24*(retained a).length ≤ a.bytes
   safe : d ≤ keptStart a ∨ keptStart a + 24*(retained a).length ≤ d
@@ -62,18 +63,43 @@ theorem sourceEnd (a : Input) :
   have := retainedLength a
   omega
 
+theorem ownedAligned (r : Resources a) {x : Extent}
+    (hx : x ∈ a.sentBlock :: a.historyBlock.toList) : x.start % 8 = 0 := by
+  obtain ⟨b,hb,_,rfl⟩ := r.owned x hx
+  obtain ⟨lo,_,alignment,_⟩ := r.heap.headers _ hb
+  have block : b.offset % 8 = 0 := by
+    rw [← Nat.mod_mod_of_dvd b.offset (Nat.dvd_of_mod_eq_zero (block_aligned lo)),alignment]
+  have start := r.heap.startAligned
+  change (r.heap.start + b.offset) % 8 = 0
+  omega
+
+theorem oldAligned (r : Resources a) : payload a.historyBlock % 8 = 0 := by
+  cases eq : a.historyBlock with
+  | none => rfl
+  | some x =>
+    have h := ownedAligned r (x := x) (by simp [eq])
+    change (x.start + 16) % 8 = 0
+    omega
+
 theorem inPlace (l : Layout a) : CopyPlan a a.readByte (payload a.historyBlock) := by
   have bound := (oldBounds l).1
   have := (historySpace l).1
   have := retainedLength a
-  refine ⟨by omega,by rw [sourceEnd];omega,.inl (Nat.le_add_right _ _),fun _ _ _ => rfl⟩
+  refine ⟨oldAligned l.resources,by omega,by rw [sourceEnd];omega,.inl (Nat.le_add_right _ _),fun _ _ _ => rfl⟩
 
 theorem moved (l : Layout a) (ok : selection l.resources = some (want,order,base)) :
     CopyPlan a ((result a.readByte (requestBytes a)).after a.readByte)
       (payload (some (blockFor a base want))) := by
   have bound := (newBounds l ok).1
   have := selectedCapacity _ ok
-  refine ⟨by omega,(inPlace l).source,?_,?_⟩
+  refine ⟨?_,by omega,(inPlace l).source,?_,?_⟩
+  · have chosen := Carve.choose (h := l.resources.heap) ok
+    have align := (offset_free_bounds l.resources.heap chosen.found).1
+    have start := l.resources.heap.startAligned
+    change (a.heap.start + base + 16) % 8 = 0
+    rw [l.resources.region]
+    dsimp only
+    omega
   · have al := allocation l.resources ok
     rw [show blockExtent l.resources.heap.start (Carve.lower base want) = blockFor a base want by
       unfold blockFor;rw [l.resources.region];rfl] at al
