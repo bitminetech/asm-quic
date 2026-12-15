@@ -936,12 +936,8 @@ LOCAL_FUNCTION quic_frames
     b.eq    1b                              /* PADDING */
     cmp     x22, #SPACE_APP
     b.eq    2f
-    cmp     x24, #0x01
-    b.eq    2f
-    cmp     x24, #0x02
-    b.eq    2f
     cmp     x24, #0x03
-    b.eq    2f
+    b.ls    2f
     cmp     x24, #0x06
     b.eq    2f
     cmp     x24, #0x1C
@@ -976,10 +972,8 @@ LOCAL_FUNCTION quic_frames
     b.eq    31f
     cmp     x24, #0x12
     b.eq    32f
-    cmp     x24, #0x13
-    b.eq    33f
     cmp     x24, #0x14
-    b.eq    33f
+    b.ls    33f
     cmp     x24, #0x15
     b.eq    34f
     cmp     x24, #0x16
@@ -1016,11 +1010,17 @@ LOCAL_FUNCTION quic_frames
     add     x20, x28, #SC_PKT_BUF
     add     x20, x20, x9
     b       1b
-21: mov     x0, x20                         /* RESET_STREAM */
-    mov     x1, x21
+21: add     x0, x28, #SC_PKT_BUF             /* RESET_STREAM */
+    sub     x9, x20, x0
+    sub     x10, x21, x0
+    stp     x9, x10, [sp, #96]
+    add     x1, sp, #96
+    add     x2, x28, #SC_FRAME
     bl      quic_v3
-    cbz     x0, 81f
-    mov     x20, x0
+    cbnz    x0, 81f
+    ldr     x9, [x28, #(SC_FRAME + 24)]
+    add     x20, x28, #SC_PKT_BUF
+    add     x20, x20, x9
     ldp     x0, x1, [x28, #SC_FRAME]
     ldr     x2, [x28, #(SC_FRAME + 16)]
     bl      quic_on_reset_stream
@@ -1198,20 +1198,41 @@ LOCAL_FUNCTION quic_v2
 9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v2
 
-/* quic_v3(p, end) -> the position after three varints, their values at SC_FRAME, or 0. */
+/* quic_v3(packet, bounds, out) -> status. See docs/reference/packets.md#function-quic_v3. */
 LOCAL_FUNCTION quic_v3
-    ENTER   V2_CALL_FRAME
-    mov     x19, x1
-    QUIC_V2_WIRE
-    cbz     x0, 9f
-    ldp     x9, x10, [sp, #120]
-    stp     x9, x10, [x28, #SC_FRAME]
-    mov     x1, x19
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 9f
-    str     x1, [x28, #(SC_FRAME + 16)]
-9:  LEAVE   V2_CALL_FRAME
+    UNWIND_END_PROLOGUE
+    ldr     x9, [x1]
+    ldr     x1, [x1, #8]
+    mov     x10, #3
+1:  cmp     x9, x1
+    b.hs    8f
+    ldrb    w3, [x0, x9]
+    lsr     x6, x3, #6
+    mov     x4, #1
+    lsl     x4, x4, x6
+    sub     x5, x1, x9
+    cmp     x5, x4
+    b.lo    8f
+    add     x4, x9, x4
+    and     x6, x3, #0x3f
+    add     x9, x9, #1
+2:  cmp     x9, x4
+    b.hs    3f
+    ldrb    w3, [x0, x9]
+    orr     x6, x3, x6, lsl #8
+    add     x9, x9, #1
+    b       2b
+3:  str     x6, [x2]
+    add     x2, x2, #8
+    subs    x10, x10, #1
+    b.ne    1b
+    str     x9, [x2]
+    mov     x0, #0
+    ret
+8:  mov     x0, #2
+    ret
 END_FUNCTION quic_v3
+.space 144
 
 /* quic_frame_ack(state, request, packet, scratch, result) -> status.
  * See docs/reference/packets.md#function-quic_frame_ack.
@@ -1227,15 +1248,17 @@ LOCAL_FUNCTION quic_frame_ack
     ldp     x9, x10, [x1, #QFA_TYPE]
     stp     x9, xzr, [x28, #(SC_FRAME + 32)]
     ldr     x11, [x1, #QFA_END]
-    add     x20, x2, x10
     add     x21, x2, x11
     stp     x4, x2, [sp, #QFA_OUT_SLOT]
-    SCR     x23, SC_ACK_RANGES
-    mov     x0, x20
-    mov     x1, x21
+    add     x23, x28, #SC_ACK_RANGES
+    mov     x0, x2
+    add     x1, x1, #QFA_FIRST
+    add     x2, x28, #SC_FRAME
     bl      quic_v3                         /* largest, delay, range count */
-    cbz     x0, 8f
-    mov     x20, x0
+    cbnz    x0, 8f
+    ldr     x20, [sp, #QFA_PACKET_SLOT]
+    ldr     x9, [x28, #(SC_FRAME + 24)]
+    add     x20, x20, x9
     /* The largest must be below the next packet number. */
     mov     x1, x22
     SPACE_PTR V2_CALL_FRAME
@@ -1286,11 +1309,17 @@ LOCAL_FUNCTION quic_frame_ack
 3:  ldr     x9, [x28, #(SC_FRAME + 32)]
     cmp     x9, #0x03
     b.ne    4f
-    mov     x0, x20                         /* ECN counts */
-    mov     x1, x21
+    ldr     x0, [sp, #QFA_PACKET_SLOT]      /* ECN counts */
+    sub     x9, x20, x0
+    sub     x10, x21, x0
+    stp     x9, x10, [sp, #96]
+    add     x1, sp, #96
+    add     x2, sp, #112
     bl      quic_v3
-    cbz     x0, 8f
-    mov     x20, x0
+    cbnz    x0, 8f
+    ldr     x20, [sp, #QFA_PACKET_SLOT]
+    ldr     x9, [sp, #136]
+    add     x20, x20, x9
 4:  add     x1, sp, #(96 + V2_CALL_FRAME + SPACE_PTR_LOCALS)
     sub     x9, x19, x27
     stp     x9, x22, [x1, #QOA_CONN]

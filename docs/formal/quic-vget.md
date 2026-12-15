@@ -44,12 +44,12 @@ statement is `Quic.Vget.<Lean ISA>.<OS>Expected` in the linked Expected module.
 | ARM64 | 58 | 0 | 88 | `74bf87cd4180ba65869f42538451661eea83a93fa5e02ad3b3220d9ab439fce8` |
 | RV64GC | 62 | 0 | 60 | `23e639e512b337141731c7eefcee836e4241b7add679a4339d82a7feedee647d` |
 
-Each runner contains 21 direct incoming calls. The checker compares the
+Each runner contains 20 direct incoming calls. The checker compares the
 exact call and following instruction, decodes the branch target, matches
 it to the registered symbol, checks executable mapping and excludes
 loader relocations over the protected bytes. The leaf has no internal
 callee or dispatch. Calls come from `quic_on_datagram` (2), `quic_frames`
-(6), `quic_v2` (2), `quic_v3` (1), `quic_frame_ack` (1),
+(6), `quic_v2` (2), `quic_frame_ack` (1),
 `quic_frame_close` (3), `quic_frame_stream` (3) and `quic_tp_read` (3).
 [Registered call bytes](../../lean/Expected/QuicVgetContract.lean)
 

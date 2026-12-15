@@ -310,6 +310,8 @@
 
 /* quic_v2(wire, available, out): L0; see docs/reference/packets.md#function-quic_v2. */
 
+/* quic_v3(packet, bounds, out): L0; see docs/reference/packets.md#function-quic_v3. */
+
 /* DerTlv: the fixed-size, little-endian output of quic_der_next and quic_der_take. */
 .set QUIC_DER_TLV_TAG, 0
 .set QUIC_DER_TLV_START, 8

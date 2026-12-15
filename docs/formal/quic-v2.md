@@ -50,9 +50,9 @@ either decode preserves every output byte. Success writes the first value,
 second value and total consumed length in that order.
 
 The [registered edges](../../lean/Expected/QuicV2Linked.lean) cover four
-calls from `quic_frames` and one each from `quic_v3`, `quic_frame_ack` and
+calls from `quic_frames` and one each from `quic_frame_ack` and
 `quic_frame_new_cid`. The [linked verifier](../../tests/verification/check_nested_calls.py)
-checks all seven setups, direct calls and continuations, the two outgoing
+checks all six setups, direct calls and continuations, the two outgoing
 calls and the matching `quic_vget` proof record in the same artifact.
 The RV64 image has 186 bytes plus the checked two-byte fetch tail.
 

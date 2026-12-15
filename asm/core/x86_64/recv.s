@@ -923,12 +923,8 @@ LOCAL_FUNCTION quic_frames
     jz      1b                              /* PADDING */
     cmp     $SPACE_APP, %r13
     je      2f
-    cmp     $0x01, %rdx
-    je      2f
-    cmp     $0x02, %rdx
-    je      2f
     cmp     $0x03, %rdx
-    je      2f
+    jbe     2f
     cmp     $0x06, %rdx
     je      2f
     cmp     $0x1C, %rdx
@@ -963,16 +959,12 @@ LOCAL_FUNCTION quic_frames
     je      31f
     cmp     $0x12, %rdx
     je      32f
-    cmp     $0x13, %rdx
-    je      33f
     cmp     $0x14, %rdx
-    je      33f
+    jbe     33f
     cmp     $0x15, %rdx
     je      34f
-    cmp     $0x16, %rdx
-    je      33f
     cmp     $0x17, %rdx
-    je      33f
+    jbe     33f
     cmp     $0x18, %rdx
     je      35f
     cmp     $0x19, %rdx
@@ -989,8 +981,7 @@ LOCAL_FUNCTION quic_frames
     sub     %r15, %rax
     mov     %rax, QFA_CONN(%rsi)
     mov     %r13, QFA_SPACE(%rsi)
-    mov     X24(%rsp), %rax
-    mov     %rax, QFA_TYPE(%rsi)
+    mov     %rdx, QFA_TYPE(%rsi)
     lea     SC_PKT_BUF(%r14), %rdx
     mov     %rbp, %rax
     sub     %rdx, %rax
@@ -1009,12 +1000,19 @@ LOCAL_FUNCTION quic_frames
     mov     (QFA_CALL + QFA_SIZE + QFA_NEXT)(%rsp), %rbp
     lea     SC_PKT_BUF(%r14,%rbp), %rbp
     jmp     1b
-21: mov     %rbp, %rdi                      /* RESET_STREAM */
-    mov     %r12, %rsi
+21: lea     SC_PKT_BUF(%r14), %rdi          /* RESET_STREAM */
+    lea     32(%rsp), %rsi
+    sub     %rdi, %rbp
+    mov     %rbp, 32(%rsp)
+    mov     %r12, %rax
+    sub     %rdi, %rax
+    mov     %rax, 8(%rsi)
+    lea     SC_FRAME(%r14), %rdx
     call    quic_v3
     test    %rax, %rax
-    jz      81f
-    mov     %rax, %rbp
+    jnz     81f
+    mov     (SC_FRAME + 24)(%r14), %rbp
+    lea     SC_PKT_BUF(%r14,%rbp), %rbp
     mov     SC_FRAME(%r14), %rdi
     mov     (SC_FRAME + 8)(%r14), %rsi
     mov     (SC_FRAME + 16)(%r14), %rdx
@@ -1212,25 +1210,44 @@ LOCAL_FUNCTION quic_v2
 9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v2
 
-/* quic_v3(p, end) -> the position after three varints, their values at SC_FRAME, or 0. rbx end. */
+/* quic_v3(packet, bounds, out) -> status. See docs/reference/packets.md#function-quic_v3. */
 LOCAL_FUNCTION quic_v3
-    ENTER   V2_CALL_FRAME
-    mov     %rsi, %rbx
-    QUIC_V2_WIRE
-    test    %rax, %rax
-    jz      9f
-    mov     56(%rsp), %rcx
-    mov     64(%rsp), %rdx
-    mov     %rcx, SC_FRAME(%r14)
-    mov     %rdx, (SC_FRAME + 8)(%r14)
-    mov     %rax, %rdi
-    mov     %rbx, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      9f
-    mov     %rdx, (SC_FRAME + 16)(%r14)
-9:  LEAVE   V2_CALL_FRAME
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %r10                   /* packet-relative cursor */
+    mov     8(%rsi), %rsi                  /* exclusive end */
+    mov     $3, %r11d
+1:  cmp     %rsi, %r10
+    jae     8f
+    movzbl  (%rdi,%r10), %ecx
+    mov     %ecx, %r9d
+    shr     $6, %ecx
+    mov     $1, %r8d
+    shl     %cl, %r8
+    mov     %rsi, %rax
+    sub     %r10, %rax
+    cmp     %r8, %rax
+    jb      8f
+    add     %r10, %r8
+    and     $0x3f, %r9d
+    inc     %r10
+2:  cmp     %r8, %r10
+    jae     3f
+    shl     $8, %r9
+    movzbl  (%rdi,%r10), %ecx
+    or      %rcx, %r9
+    inc     %r10
+    jmp     2b
+3:  mov     %r9, (%rdx)
+    add     $8, %rdx
+    dec     %r11
+    jnz     1b
+    mov     %r10, (%rdx)
+    xor     %eax, %eax
+    ret
+8:  mov     $2, %eax
+    ret
 END_FUNCTION quic_v3
+.space 128
 
 /* quic_frame_ack(state, request, packet, scratch, result) -> status.
  * See docs/reference/packets.md#function-quic_frame_ack.
@@ -1247,20 +1264,20 @@ LOCAL_FUNCTION quic_frame_ack
     mov     QFA_TYPE(%rsi), %rax
     mov     %rax, (SC_FRAME + 32)(%r14)
     movq    $0, (SC_FRAME + 40)(%r14)
-    mov     QFA_FIRST(%rsi), %rbp
-    add     %rdx, %rbp
     mov     QFA_END(%rsi), %r12
     add     %rdx, %r12
     mov     %r8, QFA_OUT_SLOT(%rsp)
     mov     %rdx, QFA_PACKET_SLOT(%rsp)
     lea     SC_ACK_RANGES(%r14), %rax
     mov     %rax, X23(%rsp)
-    mov     %rbp, %rdi
-    mov     %r12, %rsi
+    mov     %rdx, %rdi
+    add     $QFA_FIRST, %rsi
+    lea     SC_FRAME(%r14), %rdx
     call    quic_v3                         /* largest, delay, range count */
     test    %rax, %rax
-    jz      8f
-    mov     %rax, %rbp
+    jnz     8f
+    mov     QFA_PACKET_SLOT(%rsp), %rbp
+    add     (SC_FRAME + 24)(%r14), %rbp
     mov     %r13, %rsi                       /* the largest: below the next packet number */
     SPACE_PTR V2_CALL_FRAME
     mov     SC_FRAME(%r14), %rcx
@@ -1326,12 +1343,18 @@ LOCAL_FUNCTION quic_frame_ack
     jmp     1b
 3:  cmpq    $0x03, (SC_FRAME + 32)(%r14)
     jne     4f
-    mov     %rbp, %rdi                      /* ECN counts */
-    mov     %r12, %rsi
+    mov     QFA_PACKET_SLOT(%rsp), %rdi     /* ECN counts */
+    lea     32(%rsp), %rsi
+    sub     %rdi, %rbp
+    mov     %rbp, (%rsi)
+    sub     %rdi, %r12
+    mov     %r12, 8(%rsi)
+    lea     48(%rsp), %rdx
     call    quic_v3
     test    %rax, %rax
-    jz      8f
-    mov     %rax, %rbp
+    jnz     8f
+    mov     QFA_PACKET_SLOT(%rsp), %rbp
+    add     72(%rsp), %rbp
 4:  lea     (32 + V2_CALL_FRAME + SPACE_PTR_LOCALS)(%rsp), %rsi
     mov     %rbx, %rax
     sub     %r15, %rax

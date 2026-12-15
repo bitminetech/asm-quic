@@ -964,12 +964,8 @@ LOCAL_FUNCTION quic_frames
     beqz    s6, 1b                          # PADDING
     li      t0, SPACE_APP
     beq     s4, t0, 2f
-    li      t0, 0x01
-    beq     s6, t0, 2f
-    li      t0, 0x02
-    beq     s6, t0, 2f
     li      t0, 0x03
-    beq     s6, t0, 2f
+    bgeu    t0, s6, 2f
     li      t0, 0x06
     beq     s6, t0, 2f
     li      t0, 0x1C
@@ -994,8 +990,6 @@ LOCAL_FUNCTION quic_frames
     beq     s6, t0, 23f
     li      t0, 0x07
     beq     s6, t0, 24f
-    li      t0, 0x08
-    bltu    s6, t0, 81f
     li      t0, 0x0F
     bgeu    t0, s6, 25f
     li      t0, 0x10
@@ -1004,16 +998,12 @@ LOCAL_FUNCTION quic_frames
     beq     s6, t0, 31f
     li      t0, 0x12
     beq     s6, t0, 32f
-    li      t0, 0x13
-    beq     s6, t0, 33f
     li      t0, 0x14
-    beq     s6, t0, 33f
+    bgeu    t0, s6, 33f
     li      t0, 0x15
     beq     s6, t0, 34f
-    li      t0, 0x16
-    beq     s6, t0, 33f
     li      t0, 0x17
-    beq     s6, t0, 33f
+    bgeu    t0, s6, 33f
     li      t0, 0x18
     beq     s6, t0, 35f
     li      t0, 0x19
@@ -1047,11 +1037,18 @@ LOCAL_FUNCTION quic_frames
     add     s2, s2, s10
     addi    s2, s2, SC_PKT_BUF
     j       1b
-21: mv      a0, s2                          # RESET_STREAM
-    mv      a1, s3
+21: addi    a0, s10, SC_PKT_BUF             # RESET_STREAM
+    sub     t0, s2, a0
+    sub     t1, s3, a0
+    addi    a1, sp, FL
+    sd      t0, 0(a1)
+    sd      t1, 8(a1)
+    addi    a2, s10, SC_FRAME
     call    quic_v3
-    beqz    a0, 81f
-    mv      s2, a0
+    bnez    a0, 81f
+    ld      s2, (SC_FRAME + 24)(s10)
+    add     s2, s2, s10
+    addi    s2, s2, SC_PKT_BUF
     ld      a0, SC_FRAME(s10)
     ld      a1, (SC_FRAME + 8)(s10)
     ld      a2, (SC_FRAME + 16)(s10)
@@ -1232,22 +1229,41 @@ LOCAL_FUNCTION quic_v2
 9:  LEAVE   VGET_FRAME
 END_FUNCTION quic_v2
 
-/* quic_v3(p, end) -> the position after three varints, their values at SC_FRAME, or 0. */
+/* quic_v3(packet, bounds, out) -> status. See docs/reference/packets.md#function-quic_v3. */
 LOCAL_FUNCTION quic_v3
-    ENTER   V2_CALL_FRAME
-    mv      s1, a1
-    QUIC_V2_WIRE
-    beqz    a0, 9f
-    ld      t0, (FL + 24)(sp)
-    ld      t1, (FL + 32)(sp)
-    sd      t0, SC_FRAME(s10)
-    sd      t1, (SC_FRAME + 8)(s10)
-    mv      a1, s1
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 9f
-    sd      a1, (SC_FRAME + 16)(s10)
-9:  LEAVE   V2_CALL_FRAME
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    ld      a1, 8(a1)
+    li      t1, 3
+1:  bgeu    t0, a1, 8f
+    add     a7, a0, t0
+    lbu     a3, 0(a7)
+    srli    a4, a3, 6
+    li      a6, 1
+    sll     a4, a6, a4
+    sub     a5, a1, t0
+    bltu    a5, a4, 8f
+    add     a4, a4, t0
+    andi    a5, a3, 0x3f
+    addi    t0, t0, 1
+2:  bgeu    t0, a4, 3f
+    add     a7, a0, t0
+    lbu     a7, 0(a7)
+    slli    a5, a5, 8
+    or      a5, a5, a7
+    addi    t0, t0, 1
+    j       2b
+3:  sd      a5, 0(a2)
+    addi    a2, a2, 8
+    addi    t1, t1, -1
+    bnez    t1, 1b
+    sd      t0, 0(a2)
+    li      a0, 0
+    ret
+8:  li      a0, 2
+    ret
 END_FUNCTION quic_v3
+.space 112
 
 /* quic_frame_ack(state, request, packet, scratch, result) -> status.
  * See docs/reference/packets.md#function-quic_frame_ack.
@@ -1264,18 +1280,19 @@ LOCAL_FUNCTION quic_frame_ack
     ld      t0, QFA_TYPE(a1)
     sd      t0, (SC_FRAME + 32)(s10)
     sd      zero, (SC_FRAME + 40)(s10)
-    ld      s2, QFA_FIRST(a1)
-    add     s2, s2, a2
     ld      s3, QFA_END(a1)
     add     s3, s3, a2
     sd      a4, QFA_OUT_SLOT(sp)
     sd      a2, QFA_PACKET_SLOT(sp)
     SCR     s5, SC_ACK_RANGES
-    mv      a0, s2
-    mv      a1, s3
+    mv      a0, a2
+    addi    a1, a1, QFA_FIRST
+    addi    a2, s10, SC_FRAME
     call    quic_v3                         # largest, delay, range count
-    beqz    a0, 8f
-    mv      s2, a0
+    bnez    a0, 8f
+    ld      s2, QFA_PACKET_SLOT(sp)
+    ld      t0, (SC_FRAME + 24)(s10)
+    add     s2, s2, t0
     mv      a1, s4                           # the largest: below the next packet number
     SPACE_PTR V2_CALL_FRAME
     ld      t1, SP_NEXT_PN(a0)
@@ -1325,11 +1342,18 @@ LOCAL_FUNCTION quic_frame_ack
 3:  ld      t0, (SC_FRAME + 32)(s10)
     li      t1, 0x03
     bne     t0, t1, 4f
-    mv      a0, s2                          # ECN counts
-    mv      a1, s3
+    ld      a0, QFA_PACKET_SLOT(sp)         # ECN counts
+    sub     t0, s2, a0
+    sub     t1, s3, a0
+    sd      t0, FL(sp)
+    sd      t1, (FL + 8)(sp)
+    addi    a1, sp, FL
+    addi    a2, sp, (FL + 16)
     call    quic_v3
-    beqz    a0, 8f
-    mv      s2, a0
+    bnez    a0, 8f
+    ld      s2, QFA_PACKET_SLOT(sp)
+    ld      t0, (FL + 40)(sp)
+    add     s2, s2, t0
 4:  addi    a1, sp, (FL + V2_CALL_FRAME + SPACE_PTR_LOCALS)
     sub     t0, s1, s9
     sd      t0, QOA_CONN(a1)

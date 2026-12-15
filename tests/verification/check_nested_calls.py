@@ -526,7 +526,7 @@ def check(args, manifest, model, name, registrations):
             continue
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
         if name == "V2":
-            require(len(calls) == 7 and len(set(offsets)) == len(offsets) == 2, "wrong varint call roster")
+            require(len(calls) == 6 and len(set(offsets)) == len(offsets) == 2, "wrong varint call roster")
             reg = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
             tail = bytes.fromhex("1300") if target.endswith("-riscv64") else b""
             opts = dict(setups={pc: bytes(buf) for pc, buf, _, _ in calls}, fetch_tail=tail)

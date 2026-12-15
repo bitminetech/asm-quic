@@ -652,40 +652,56 @@ the published words, failure rollback, and the public trace. See the
 
 ## Function `quic_v3`
 
-Reads three varints.
+Reads three consecutive variable-length integers (RFC 9000 section 16).
 
 ### Signature
 
 ```
-quic_v3(p, end) -> next
+quic_v3(packet, bounds, out) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the varints |
-| `end` | input | their end |
+| `packet` | input | Unvalidated packet bytes |
+| `bounds` | input | Two little-endian u64 values, the first byte offset and the independently established exclusive end offset |
+| `out` | output | Four little-endian u64 values, the three integers and the next packet-relative offset |
+
+### Returns
+
+- Zero for three complete integers, including longer encodings of small values.
+- Status 2 if any integer is absent or truncated. Discard the output on failure. It can contain the completed prefix.
+
+### Caller must
+
+- Provide stable, 8-byte-aligned buffers of the declared extents. The first offset must be at most the end offset. The packet has at least the end offset in accessible bytes. Establish this bound independently of the wire contents.
+- Keep the output exclusive and disjoint from both inputs, code and stack through return. The inputs may overlap each other.
+- Classify addresses, offsets and each reached two-bit width selector as public. Payload bits can be secret. Control when the helper runs and how later code discloses decoded values.
 
 ### Function does
 
-- Puts their values in the scratch, and returns the position after them, or 0.
+- Starts at the first offset. Checks that a byte remains before reading the selector, then checks the selected width against the remaining extent before reading any tail byte.
+- Publishes each complete integer in order. On success the last output word identifies the first unconsumed byte, possibly at the end.
 
 ### Function never
 
-- Makes an OS call.
+- Writes either input, accesses packet bytes outside the indicated interval, retains a pointer, allocates storage or makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Reads at most 24 packet bytes and writes at most 32 output bytes.
+- No stack frame. The x86-64 return address uses 8 bytes. At most 320 instructions including the return.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_v3`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `p`, `end`.
+- Role: L0. Local symbol `quic_v3` uses the core ABI in section 6.
+- Pass pointers in signature order. The integer result register holds the status.
+
+### Reference
+
+- [Three ETHLIB decodes](../../lean/Reference/QuicV3.lean) consume the unparsed suffix after each integer.
+- The [Linux vectors](../../tests/runner/v3.c) combine all 64 width triples, eight starting offsets, eight payload patterns and byte counts zero through 25.
 
 ## Function `quic_frame_ack`
 

@@ -12,7 +12,7 @@ from check_put16_linked import check_ranges, elf_ranges, macho_ranges, pe_ranges
 from check_vget_baseline_linked import CALL, CALL_LENGTH, direct_target, encoded_bytes
 from check_vput2_linked import BRANCHES, INSTRUCTION, LABEL, TARGET_ADDRESS
 
-CALLERS = {"quic_frames": 4, "quic_v3": 1, "quic_frame_ack": 1, "quic_frame_new_cid": 1}
+CALLERS = {"quic_frames": 4, "quic_frame_ack": 1, "quic_frame_new_cid": 1}
 
 
 def sha(data):
