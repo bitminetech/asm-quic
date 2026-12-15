@@ -9,6 +9,7 @@ CALLEES = {
     "quic_conn": (("quic_slot", 1),),
     "quic_stream": (("quic_slot", 1),),
     "quic_conn_deadline": (("quic_wake_at", 8),),
+    "quic_on_close": (("quic_conn", 1), ("quic_conn_close", 1)),
     "quic_on_stream_close": (("quic_stream", 1),),
     "quic_stream_lost": (("quic_ranges_add", 1),),
     "quic_history_reserve": (("quic_heap_alloc", 1), ("quic_heap_free", 1)),
@@ -117,6 +118,7 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "DropSpaceRecords": ("quic_drop_space_records", 2),
             "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
             "ConnDeadline": ("quic_conn_deadline", 1),
+            "OnClose": ("quic_on_close", 1),
             "OnStreamClose": ("quic_on_stream_close", 1),
             "StreamLost": ("quic_stream_lost", 2),
             "HistoryReserve": ("quic_history_reserve", 1)}
@@ -180,9 +182,10 @@ def deadline_edges(isa, registration):
     return sites, entry, calls, branches, [(dest, callee, suffix)], body, b""
 
 
-def stream_close_registration(prefix, isa, profile):
+def close_registration(name, prefix, isa, profile):
     ns = prefix.rsplit(".", 1)[1]
-    root = "Quic.StreamClose." + ("RVBody" if isa == "riscv64" else ns)
+    handler = "OnClose" if name == "OnClose" else "StreamClose"
+    root = f"Quic.{handler}." + ("RVBody" if isa == "riscv64" else ns)
     if isa == "arm64":
         image = f"({root}.words.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
         sites = f"(List.range {root}.words.length).map (· * 4)"
@@ -190,7 +193,22 @@ def stream_close_registration(prefix, isa, profile):
         image, sites = f"({root}.bytes.map UInt8.ofBitVec)", f"{root}.sites.map (fun s => s.offset)"
     else:
         image, sites = f"{root}.body", f"{root}.offsets"
-    link = "Quic.StreamClose.Linked"
+    link = f"Quic.{handler}.Linked"
+    if name == "OnClose":
+        close = f"Quic.ConnClose.{ns}." + ("bytes" if isa == "riscv64" else "image")
+        return image, sites, (
+            f"let p := Quic.Put24.Contract.Profile.{profile}; let e := {link}.source p; "
+            f"let entry := ({link}.entry p).toNat; "
+            f"(entry, ({link}.image p).map UInt8.toNat, ({link}.tail p).map UInt8.toNat, "
+            f"(e.pc, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+            f"e.op.map UInt8.toNat, e.next.map UInt8.toNat), "
+            f"[{link}.branch p, {link}.transition p].map (fun b => "
+            f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat)), "
+            f"(Quic.Lookup.Linked.entry p .connection).toNat, "
+            f"(Quic.Lookup.Linked.image p .connection).map UInt8.toNat, "
+            f"(Quic.Lookup.Linked.tail p .connection).map UInt8.toNat, "
+            f"(Quic.ConnClose.Linked.combinedSites ({link}.profile p)).close.toNat, "
+            f"{close}.map UInt8.toNat)")
     return image, sites, (
         f"let p := Quic.Put24.Contract.Profile.{profile}; let b := {link}.branch p; "
         f"let entry := ({link}.entry p).toNat; "
@@ -221,6 +239,18 @@ def stream_loss_registration(prefix, isa, target, profile):
         f"e.op.map UInt8.toNat, e.next.map UInt8.toNat)), "
         f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat), "
         f"(Quic.RangesAdd.{ns}.registered{os}).image.map UInt8.toNat)")
+
+
+def on_close_edges(isa, registration):
+    sites, entry, body, tail, window, edges, lookup, first, suffix, close, second = registration
+    require(tail == [] and suffix == ([0x13, 0] if isa == "riscv64" else []),
+            "unexpected close or lookup fetch padding")
+    require([edge[1] for edge in edges] == [lookup, close], "incorrect close handler targets")
+    pc, setup, raw, ret = window
+    require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
+            zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous close handler setup")
+    calls = [(pc, [b for _, data in setup for b in data], raw, ret)]
+    return sites, entry, calls, edges, [(lookup, first, suffix), (close, second, [])], body, bytes(tail)
 
 
 def single_call_edges(parent, isa, registration):
@@ -318,6 +348,8 @@ def retirement_edges(isa, registration):
 def multiple_placement(args, target, path, model, registration, parent):
     if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
+    elif parent == "OnClose":
+        sites, entry, calls, inner, leaves, body, tail = on_close_edges(args.isa, registration)
     elif parent == "ConnDeadline":
         sites, entry, calls, inner, leaves, body, tail = deadline_edges(args.isa, registration)
     elif parent == "HistoryReserve":
@@ -341,7 +373,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                      setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing,
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
-                                                              "Conn", "Stream", "OnStreamClose", "ConnDeadline")])
+                                                              "Conn", "Stream", "OnStreamClose", "OnClose", "ConnDeadline")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -402,8 +434,8 @@ def registration(name, prefix, isa, target, profile):
         return lookup_registration(name, isa, profile)
     if name == "ConnDeadline":
         return deadline_registration(prefix, isa, profile)
-    if name == "OnStreamClose":
-        return stream_close_registration(prefix, isa, profile)
+    if name in ("OnClose", "OnStreamClose"):
+        return close_registration(name, prefix, isa, profile)
     if name == "StreamLost":
         return stream_loss_registration(prefix, isa, target, profile)
     if name == "HistoryReserve":

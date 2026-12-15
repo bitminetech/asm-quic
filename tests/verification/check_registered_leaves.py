@@ -24,6 +24,7 @@ NAMES = {
     "Conn": ("quic_conn", ["quic_on_close", "quic_on_open_stream"]),
     "Stream": ("quic_stream", ["quic_on_stream_write", "quic_on_stream_close", "quic_on_stream_reset"]),
     "ConnDeadline": ("quic_conn_deadline", ["quic_connections"]),
+    "OnClose": ("quic_on_close", ["quic_event"]),
     "OnStreamClose": ("quic_on_stream_close", ["quic_event"]),
     "StreamLost": ("quic_stream_lost", ["quic_ref_lost", "quic_stream_acked"]),
     "HistoryReserve": ("quic_history_reserve", ["quic_datagram"]),

@@ -568,6 +568,10 @@ quic_on_close(event, state) -> status
 
 - [Application close policy](../../lean/Reference/QuicOnClose.lean), [handle resolution](../../lean/Reference/QuicSlot.lean) and [local closing transition](../../lean/Reference/QuicConnClose.lean).
 
+### Proofs
+
+- `equal` — [Application close and nested calls](../formal/quic-on-close.md).
+
 ## Function `quic_connections`
 
 Runs every connection for the step.

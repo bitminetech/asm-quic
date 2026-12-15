@@ -129,6 +129,11 @@ IMAGES = {
         "riscv64": "b08309185eaf5709ec6a7e74da912bfbed470054a020a3fa504b140907c7927a",
         "x86_64": "429151cbca6a4d465b21ed9b1d1261dddcab4d75104d645c2b0057a1cdd12513"
     },
+    "OnClose": {
+        "arm64": "5f6a2d7542ae630480b07035a5402d06f29b2588e382928a5cc4192b8869465e",
+        "riscv64": "7ac9019d52eb0f41d747f8ae0c2efda09b6cca0b750285fb7d6eb11212f239b1",
+        "x86_64": "8d44d035f1c7645b98f458d20023a4d9d43a37fcca350c3d443e9f37a37ead6a"
+    },
     "OnStreamClose": {
         "arm64": "f337d93cf207f8f03cfaf1b9f5fe0b54468073efa89f5e505248506937f02820",
         "riscv64": "8215b93fc3654599b3669fead3611ac3ea689293cd18dfecdafd000ef8d6c7d3",
@@ -628,8 +633,8 @@ def image_digest(name, isa, system):
 def module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Equal"
-    if name == "ConnDeadline":
-        return f"QuicConnDeadline{suffix}Equal"
+    if name in ("ConnDeadline", "OnClose"):
+        return f"Quic{name}{suffix}Equal"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Equal"
     if name in ("DropSpaceRecords", "HistoryReserve"):
@@ -703,8 +708,8 @@ def expected_module(name, suffix):
 def expected_module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Targets"
-    if name == "ConnDeadline":
-        return f"QuicConnDeadline{suffix}Targets"
+    if name in ("ConnDeadline", "OnClose"):
+        return f"Quic{name}{suffix}Targets"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Targets"
     if name in ("HistoryReserve", "StreamLost"):
@@ -841,6 +846,8 @@ def validate(job, args, manifest, name):
         inputs.extend(["tests/runner/slot.c", "tests/verification/check_lookup_linux.sh"])
     if name == "ConnDeadline":
         inputs.extend(["tests/runner/conn_deadline.c", "tests/verification/check_conn_deadline_linux.sh"])
+    if name == "OnClose":
+        inputs.extend(["tests/runner/on_close.c", "tests/verification/check_on_close_linux.sh"])
     if name == "OnStreamClose":
         inputs.extend(["tests/runner/stream_close.c", "tests/verification/check_stream_close_linux.sh"])
     if name == "StreamLost":
