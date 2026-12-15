@@ -239,6 +239,11 @@ IMAGES = {
         "riscv64": "3c126ce170d15390fcd6fa6c8777927fcbe41e027e8c888cd263c1c386a0afb5",
         "x86_64": "89d337750f4a6f5a329f29075ed096124ba5e11baee5382d3dcbe259913f684f"
     },
+    "StreamDrop": {
+        "arm64": "d57df63315c9ff9331ffc64374676d4c4075f25dfe16125399e839f99cc60f38",
+        "riscv64": "a67b66451b91fa58c7eacc1439a89d27d90a217628bb76e49f06f8a492c12628",
+        "x86_64": "2806b1991ff0adbb14dc1e0219e64c520c180015fec1faaedd8a272a43c65a81"
+    },
     "StreamDropRx": {
         "arm64": "e6fb21d86a6d1ad9144fe803cca6c45b2139aa07f5c1213f116b6013a71aa4e9",
         "riscv64": "7ec86a860bc16dac779d641e6e4f5e3f3ce9d496c455d40decf013a6310e89ce",
@@ -677,7 +682,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name == "HeapAlloc" and suffix == "ARM64":
         return "QuicHeapAllocARM64Baseline"
-    if name in ("HeapFree", "HeapAlloc", "StreamDropRx"):
+    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "StreamDrop"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"
@@ -716,6 +721,8 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name == "StreamDrop":
+        return module_name(name, suffix) + "Complete"
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Targets"
     if name in ("ConnDeadline", "OnClose", "V3", "CheckEvent"):
@@ -871,6 +878,8 @@ def validate(job, args, manifest, name):
     if name == "DropSpaceRecords":
         inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
                        "tests/runner/drop_space_records_image_vectors.c"])
+    if name == "StreamDrop":
+        inputs.extend(["tests/runner/stream_drop.c", "tests/verification/stream_drop_linux.sh"])
     if name == "CheckEvent":
         inputs.extend(["tests/runner/check_event.c", "tests/verification/check_event_linux.sh"])
     if name == "V3":

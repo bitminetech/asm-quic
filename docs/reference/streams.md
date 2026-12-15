@@ -509,7 +509,7 @@ quic_stream_reset_local(state, stream_offset, code) -> status
 
 ## Function `quic_stream_drop`
 
-Frees the send queue of a stream.
+Frees the send queue and, when receive processing has finished, the receive queue. See the [formal contract](../formal/quic-stream-drop.md).
 
 ### Signature
 
@@ -559,6 +559,10 @@ quic_stream_drop(state, stream_offset) -> status
 - Role: L0.
 - The symbol `quic_stream_drop` is local to its object.
 - Arguments follow signature order and the core ABI of section 6.
+
+### Proofs
+
+The `equal` statements cover both queues, including the conditional receive cleanup and every allocator call. See the [reference](../../lean/Reference/QuicStreamDrop.lean) and the expected statements for [ARM64](../../lean/Expected/QuicStreamDropARM64Complete.lean), [x86-64](../../lean/Expected/QuicStreamDropX86Complete.lean) and [RV64](../../lean/Expected/QuicStreamDropRISCV64Complete.lean).
 
 ## Function `quic_stream_drop_rx`
 
