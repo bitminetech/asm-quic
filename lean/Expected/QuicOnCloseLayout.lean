@@ -94,6 +94,8 @@ structure Loans (c : Data p) : Prop where
   text : ∀ r ∈ c.texts, r.Valid ∧ c.stack.Disjoint r ∧ c.input.Disjoint r ∧ c.d.b.ram.Disjoint r ∧
     ∀ a, r.Contains a → c.d.w.executable a
   separate : c.code.Disjoint (c.d.b.code p .connection) ∧ c.code.Disjoint (c.d.b.callee p)
+  closePC : ¬ c.code.Contains c.close.base ∧ ¬ (c.d.b.code p .connection).Contains c.close.base ∧
+    ¬ (c.d.b.callee p).Contains c.close.base ∧ c.close.base ≠ c.ret
   ret : ¬ c.code.Contains c.ret ∧ ¬ (c.d.b.code p .connection).Contains c.ret ∧
     ¬ (c.d.b.callee p).Contains c.ret
   read : ∀ r ∈ [c.input,c.stack,c.d.b.ram], ∀ a, r.Contains a → c.d.w.readable a ∧ c.d.w.ordinary a
@@ -106,6 +108,17 @@ structure Loaded (c : Data p) (m : Address → BitVec 8) : Prop where
   code : Holds m c.entry (Linked.text p)
   child : Holds m c.d.b.entry (Lookup.Linked.text p .connection)
   slot : Holds m c.d.b.target (Slot.Registered.image p)
+
+def Nested {p} (child : Lookup.Model p .connection) (c : Data p) (es : List Slot.Registered.Obs) :=
+  ∃ s t, Lookup.Public c.d (child.data s) ∧ c.d.l = (child.data s).l ∧
+    Lookup.Witness child s t es
+
+def project (read : Address → Address) (conn : Address) : Fields :=
+  ⟨read (conn+8),read (conn+72),read (conn+88),read (conn+0x8e0),read (conn+0x8e8),read (conn+0x830)⟩
+
+def Projection (c : Data p) (read : Address → Address) :=
+  c.now = read c.clock ∧ c.error = read c.codeWord ∧
+    (c.d.v.answer ≠ 0 → c.selected = project read c.conn)
 
 def Reference (c : Data p) :=
   update c.d.v.table c.d.v.count c.d.v.handle c.d.v.header c.fields c.error c.now
