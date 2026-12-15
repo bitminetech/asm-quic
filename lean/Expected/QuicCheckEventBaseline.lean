@@ -35,10 +35,26 @@ def source (p : Profile) (e : Incoming) : Region :=
 def fields (word : Address → Address) : Fields := fun off => word (atByte a.event off)
 end Args
 
+/-- The loader maps both direct calls and the address checker with the
+same slide. The register and memory state at either transfer is a proof
+obligation, separate from these relocation coordinates. -/
+structure Link (p : Profile) (a : Args) (caller : Load p) where
+  nested : Load p
+  site : Incoming
+  member : site ∈ Linked.outgoing p
+  origin : nested.linkedEntry = Linked.entry p - 48
+  callee : nested.actualEntry = a.entry - 48
+  call : nested.linkedCall = BitVec.ofNat 64 site.pc
+  slide : nested.slide = caller.slide
+  address : nested.actualCall = atByte a.entry (site.pc - (Linked.entry p).toNat)
+
 structure Data (p : Profile) where
   a : Args
   l : Load p
   e : Incoming
+  datagram : Link p a l
+  dial : Link p a l
+  sites : Linked.outgoing p = [datagram.site,dial.site]
   loan : Loan
   site : e ∈ Linked.sites p
   origin : l.linkedEntry = Linked.entry p
