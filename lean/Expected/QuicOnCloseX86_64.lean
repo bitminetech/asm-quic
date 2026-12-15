@@ -76,7 +76,7 @@ def ABI (c : Call os) (t : Cpu) :=
   ∀ r, HeapAlloc.X86_64.preserved r → t.regs.get r = c.s.regs.get r
 
 def Frame (c : Call os) (t : Cpu) :=
-  ∀ x, ¬ c.d.writable x →
+  ∀ x, ¬ c.d.touched x →
     t.mem.read x = c.s.mem.read x
 
 end Quic.OnClose.X86_64

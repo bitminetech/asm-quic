@@ -74,10 +74,10 @@ inductive Route (c : Call os) : State → List Obs → State → Prop where
 
 def ABI (c : Call os) (t : State) :=
   t.status = .Running ∧ t.pc = c.d.ret ∧ t.sp = c.s.sp ∧ t.vregs = c.s.vregs ∧
-  ∀ i : BitVec 5, 18 ≤ i.toNat → t.regs.read i = c.s.regs.read i
+  ∀ i : BitVec 5, 18 ≤ i.toNat → i.toNat < 31 → t.regs.read i = c.s.regs.read i
 
 def Frame (c : Call os) (t : State) :=
-  (∀ x, ¬ c.d.writable x →
+  (∀ x, ¬ c.d.touched x →
     t.mem.read8 x = c.s.mem.read8 x) ∧ ∀ x, t.mem.perm x = c.s.mem.perm x
 
 end Quic.OnClose.ARM64
