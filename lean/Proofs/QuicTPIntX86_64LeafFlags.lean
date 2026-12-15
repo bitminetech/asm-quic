@@ -98,9 +98,8 @@ private theorem widthDirection (base : Val) (s : Cpu) (e : Quic.Vlen.X86_64.Entr
 
 private theorem writerDecodedDf (bs : List UInt8) (i : Instr)
     (h : Quic.Vput.X86_64.decode bs = some i) : DirectionPreserving i := by
-  fun_cases Quic.Vput.X86_64.decode bs <;>
-    simp_all only [Quic.Vput.X86_64.decode, Option.some.injEq, reduceCtorEq] <;>
-    subst i
+  unfold Quic.Vput.X86_64.decode at h
+  split at h <;> cases h
   · exact moveDf .q (.reg .rax) (.mem {base := some .rdi}) 3
   · exact moveDf .d (.reg .rcx) (.imm 1) 5
   · exact cmpDf .q (.reg .rax) (.imm 64) 4

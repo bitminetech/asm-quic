@@ -12,7 +12,7 @@ def stackBase (s : State) : Word := s.sp - 176
 
 def saveBase (s : State) : Word := s.sp - 96
 
-def widthBase (base : Word) : Word := base - 0x4770
+def widthBase (base : Word) : Word := base - 0x5370
 
 def apart (a : Word) (n : Nat) (b : Word) (m : Nat) : Prop :=
   ∀ i < n, ∀ j < m, a + BitVec.ofNat 64 i ≠ b + BitVec.ofNat 64 j
@@ -60,7 +60,7 @@ def PrefixExpected : Prop :=
       Quic.Vlen.ARM64.Entry (widthBase base) t ∧
       t.mem = writeWords s.mem (saveWords s) ∧ t.sp = stackBase s ∧
       ptr t 0 = ptr s 1 ∧ ptr t 1 = stackBase s + 24 ∧ ptr t 30 = addr base 15 ∧
-      ptr t 19 = s.mem.read64 (ptr s 1) ∧ ptr t 20 = s.mem.read64 (ptr s 0) ∧
+      ptr t 18 = ptr s 18 ∧ ptr t 19 = s.mem.read64 (ptr s 1) ∧ ptr t 20 = s.mem.read64 (ptr s 0) ∧
       ptr t 21 = s.mem.read64 (ptr s 2) ∧ ptr t 22 = ptr s 3
 
 def ThroughWidthExpected : Prop :=
@@ -71,7 +71,7 @@ def ThroughWidthExpected : Prop :=
       ret.mem = (writeWords s.mem (saveWords s)).write64 (stackBase s + 24)
         (BitVec.ofNat 64 (Quic.Vlen.width (UInt64.ofBitVec (s.mem.read64 (ptr s 1))) entry.valueBound)) ∧
       ptr ret 0 = 0 ∧ ret.pc = addr base 15 ∧ ret.sp = stackBase s ∧ ret.status = .Running ∧
-      ptr ret 19 = s.mem.read64 (ptr s 1) ∧ ptr ret 20 = s.mem.read64 (ptr s 0) ∧
+      ptr ret 18 = ptr s 18 ∧ ptr ret 19 = s.mem.read64 (ptr s 1) ∧ ptr ret 20 = s.mem.read64 (ptr s 0) ∧
       ptr ret 21 = s.mem.read64 (ptr s 2) ∧ ptr ret 22 = ptr s 3 ∧
       Quic.Vlen.ARM64.Entry (widthBase base) initial ∧
       ptr initial 0 = ptr s 1 ∧ ptr initial 1 = stackBase s + 24 ∧

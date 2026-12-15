@@ -1,3 +1,4 @@
+import Proofs.QuicTPIntX86_64WriterTrace
 import Expected.QuicTPIntX86_64Call
 import Proofs.QuicTPIntX86_64Saved
 import Proofs.QuicTPIntX86_64Finish
@@ -127,6 +128,9 @@ theorem call_equal : CallExpected := by
       ((sameSlots 160 (by decide) (by decide)).trans backedUp)
   obtain ⟨t,exit,tPC,tLive,tMem,tRegs,tDF⟩ :=
     restore_equal base f ret fPC fLive fCode returnAt e.continuation
+  obtain ⟨endState,last,events⟩ := restore_trace_equal base f ret fPC fLive fCode returnAt e.continuation
+  cases exit.unique last
+  rw [fsp] at events
   have status := congrArg Regs.rax tRegs
   change t.regs.rax = f.regs.rax at status
   have spFinal : t.regs.rsp = s.regs.rsp+8 := by
@@ -161,7 +165,7 @@ theorem call_equal : CallExpected := by
   rw [show f.regs.rsp+(120 : Val) = address sp 128 from offset 120,hold 128 (by decide) (by decide)] at r13
   rw [show f.regs.rsp+(112 : Val) = address sp 120 from offset 112,hold 120 (by decide) (by decide)] at r14
   rw [show f.regs.rsp+(104 : Val) = address sp 112 from offset 104,hold 112 (by decide) (by decide)] at r15
-  refine ⟨t,⟨p,a,b,z,f,idValid,valValid,pr,r0,r1,r2,reference.symm,run,exit⟩,
+  refine ⟨t,⟨p,a,b,z,f,idValid,valValid,pSP,pID,pVal,zsp,zcap,zout,events,pr,r0,r1,r2,reference.symm,run,exit⟩,
     tPC,spFinal,tLive,tDF.trans fDF,bx.trans sx,bp.trans sy,r12.trans s12,r13.trans s13,
     r14.trans s14,r15.trans s15,?_,?_⟩
   · by_cases short : cap.toNat < wire.length

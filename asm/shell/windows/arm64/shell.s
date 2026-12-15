@@ -168,28 +168,28 @@ LOCAL_FUNCTION quic_shell_sockaddr
     ret
 END_FUNCTION quic_shell_sockaddr
 
-/* quic_shell_address(dst, sockaddr): the Address of a native socket address. A leaf. */
+/* quic_shell_address(sockaddr, dst) -> status: the Address of a native socket address. A leaf. */
 LOCAL_FUNCTION quic_shell_address
     UNWIND_END_PROLOGUE
-    stp     xzr, xzr, [x0]
-    stp     xzr, xzr, [x0, #16]
-    ldrh    w2, [x1, #2]
+    stp     xzr, xzr, [x1, #16]
+    ldrh    w2, [x0, #2]
     rev16   w2, w2
-    str     x2, [x0, #QUIC_ADDR_PORT]
-    ldrh    w3, [x1]
+    str     x2, [x1, #QUIC_ADDR_PORT]
+    ldrh    w3, [x0]
     cmp     w3, #OS_AF_INET6
     b.eq    1f
     mov     x3, #4
-    str     x3, [x0, #QUIC_ADDR_FAMILY]
-    ldr     w4, [x1, #4]
-    str     w4, [x0, #QUIC_ADDR_IP]
+    str     x3, [x1, #QUIC_ADDR_FAMILY]
+    ldr     w4, [x0, #4]
+    str     w4, [x1, #QUIC_ADDR_IP]
+    mov     x0, xzr
     ret
 1:  mov     x3, #6
-    str     x3, [x0, #QUIC_ADDR_FAMILY]
-    ldr     x4, [x1, #8]
-    ldr     x5, [x1, #16]
-    str     x4, [x0, #QUIC_ADDR_IP]
-    str     x5, [x0, #(QUIC_ADDR_IP + 8)]
+    str     x3, [x1, #QUIC_ADDR_FAMILY]
+    ldr     x4, [x0, #8]
+    ldr     x5, [x0, #16]
+    stp     x4, x5, [x1, #QUIC_ADDR_IP]
+    mov     x0, xzr
     ret
 END_FUNCTION quic_shell_address
 
@@ -320,15 +320,15 @@ FUNCTION quic_shell_bind
     madd    x23, x9, x10, x19
     add     x23, x23, #QUIC_SH_SOCKETS
     str     x22, [x23, #QUIC_SH_FD]
-    add     x0, x23, #QUIC_SH_LOCAL
-    add     x1, sp, #(96 + SB_SA)
+    add     x1, x23, #QUIC_SH_LOCAL
+    add     x0, sp, #(96 + SB_SA)
     bl      quic_shell_address
     ldr     x9, [x19, #QUIC_SH_COUNT]
     str     x9, [x21, #QUIC_BR_SOCKET]
     add     x9, x9, #1
     str     x9, [x19, #QUIC_SH_COUNT]
-    add     x0, x21, #QUIC_BR_LOCAL
-    add     x1, sp, #(96 + SB_SA)
+    add     x1, x21, #QUIC_BR_LOCAL
+    add     x0, sp, #(96 + SB_SA)
     bl      quic_shell_address
     mov     x0, #QUIC_OK
     b       9f
@@ -436,8 +436,8 @@ FUNCTION quic_shell_receive
     ldr     x10, [x20, #QUIC_BL_COUNT]
     add     x10, x10, x9
     str     x10, [x20, #QUIC_BL_COUNT]
-    add     x0, x23, #QUIC_EV_ADDR
-    add     x1, sp, #(96 + SR_SA)
+    add     x1, x23, #QUIC_EV_ADDR
+    add     x0, sp, #(96 + SR_SA)
     bl      quic_shell_address
     b       2b
 3:  add     x21, x21, #1                    /* WSAEWOULDBLOCK or an error: the next socket */

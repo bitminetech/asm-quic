@@ -1452,8 +1452,8 @@ quic_set_loss_timer(conn, now) -> status
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 including the return address, 80 bytes
-  on ARM64, and 64 bytes on RISC-V.
+- Allow 64 bytes below entry RSP plus the incoming eight-byte return slot
+  on x86-64, 80 bytes on ARM64 and 64 bytes on RISC-V, including callees.
 
 ### ABI
 
@@ -1467,7 +1467,11 @@ quic_set_loss_timer(conn, now) -> status
   defines the uncapped duration and scheduler. The
   [arithmetic proof](../../lean/Proofs/QuicSetLossTimerAmplification.lean)
   shows that comparing the widened words implements the credit test.
-  Whole-function equality for the corrected timer is pending.
+- The [`equal` contract](../../lean/Expected/QuicSetLossTimerRFCBaseline.lean)
+  covers [ARM64](../../lean/Expected/QuicSetLossTimerRFCARM64Baseline.lean),
+  [x86-64](../../lean/Expected/QuicSetLossTimerRFCX86_64Baseline.lean) and
+  [RV64GC](../../lean/Expected/QuicSetLossTimerRFCRISCV64Baseline.lean).
+  See the [entry assumptions and verification scope](../formal/quic-set-loss-timer.md).
 
 ## Function `quic_on_loss_timer`
 

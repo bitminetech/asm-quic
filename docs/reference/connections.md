@@ -359,7 +359,7 @@ quic_conn_find_odcid(dcid, socket, addr, node, dcid_extent, offset) -> status
 
 `equal` covers status, first-match output, memory safety, ABI preservation,
 bounded execution and the permitted trace. See the
-[linked development record](../formal/quic-conn-find-odcid.md) for the
+[linked proof](../formal/quic-conn-find-odcid.md) for the
 seven profile statements and their evidence.
 
 ## Function `quic_pto_period`

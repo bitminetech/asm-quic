@@ -23,7 +23,7 @@ def instructions : List Instr :=
    .str .X64 (x 11) (offset (x 9) 304),
    .str .X64 (x 10) (offset .sp 32),
    .addSubImm .W64 .ADD (x 1) .sp 32 false,
-   .bl 0xffffffffffff4988,
+   .bl 0xffffffffffff4598,
    .b (-40),
    .moveWide .W64 .MOVZ (x 0) 0 0,
    .ldp .W64 false (x 29) (x 30) (.PostIndex .sp 48),

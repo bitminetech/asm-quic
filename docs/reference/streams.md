@@ -516,6 +516,11 @@ quic_stream_drop_rx(state, stream_offset) -> status
 - Preserve the input, unrelated state and allocated data, subject to the allocator metadata writes required for returning each detached block to the heap.
 - Return without issuing OS actions. Stream flags, receive offsets, flow control, and reset notifications belong to the caller.
 
+### Function never
+
+- Release an allocation outside the receive chain or release a segment twice.
+- Write to the input offset, change unrelated stream fields or issue an OS action.
+
 ### Effects
 
 - Each detached segment transfers from the stream to the arena allocator. The allocator may coalesce free buddies.
@@ -535,6 +540,14 @@ quic_stream_drop_rx(state, stream_offset) -> status
 ### Reference
 
 - [Receive segment release relation](../../lean/Reference/QuicStreamDropRx.lean).
+
+### Proofs
+
+The `equal` statements cover the entire chain and every nested call to
+`quic_heap_free`. [ARM64](../../lean/Expected/QuicStreamDropRxARM64.lean) ·
+[x86-64](../../lean/Expected/QuicStreamDropRxX86.lean) ·
+[RV64](../../lean/Expected/QuicStreamDropRxRISCV64.lean) ·
+[Proof notes](../formal/quic-stream-drop-rx.md)
 
 ## Function `quic_stream_acked`
 

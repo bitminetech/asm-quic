@@ -9,6 +9,40 @@ from check_put16_linked import check_ranges
 from check_registered_leaves import measure
 from ci_modules import digest, require
 
+# Eight setup instructions before each call, in linked address order.
+ALLOC_SETUPS = {
+    "arm64": [
+        "28070054b8ba40f9b80100b500fe81d2e03b00f9e0031baae1c30191e2e30191",
+        "c4daff97695340f90a1080d2207d0a9be03b00f9e0031baae1c30191e2e30191",
+        "00fd83d20000a0f20000c0f20000e0f2e03b00f9e0031baae1c30191e2e30191",
+        "6a4b40f93f010aeb6806005400430091e03b00f9e0031baae1c30191e2e30191",
+        "ebffff17fa0317aa400315cb00600091e03b00f9e0031baae1c30191e2e30191",
+        "9902158b394300d1390318cbe00319aae08300f9e0031baae1030491e2230491",
+        "f40300aa98c640f9d80100b500fe81d2e04300f9e0031baae1030291e2230291",
+        "5f0117eb49020054090380d2407d099be03300f9e0031baae1830191e2a30191"
+    ],
+    "riscv64": [
+        "03bb091763130b02056541152ae166850c013001",
+        "ef808faf83b20c0a13030008338562022ae166850c013001",
+        "23b4020023b80200096521152ae166850c013001",
+        "da9203b30c096361530a13050b012ae166850c013001",
+        "d9b7568c33053c4161052ae166850c013001",
+        "b30b3901c11bb38b6b415e852aea66850c0a300a",
+        "033b891863150b02056541152ae966850c093009",
+        "528c63f96a02e14233055302aaf866858c18b018"
+    ],
+    "x86_64": [
+        "498b8424700100004885c0754abff00f000048897c24304c89ff488d742430488d542438",
+        "be04000000e81d68ffff498b87a00000004869f88000000048897c24304c89ff488d742430488d542438",
+        "48c7000000000048c740080000000048c7401000000000bfe81f000048897c24304c89ff488d742430488d542438",
+        "498b97900000004839d10f87b3000000488d781048897c24304c89ff488d742430488d542438",
+        "4889442418488b7c24184c29e74883c71848897c24304c89ff488d742430488d542438",
+        "4a8d4c25f04829c148894c24104889cf4889bc24c00000004c89ff488db424c0000000488d9424c8000000",
+        "488b85880100004885c07552bff00f000048897c24404c89ff488d742440488d542448",
+        "4c896c2418483b3c24764d486bff1848897c24204c89ff488d742420488d542428"
+    ]
+}
+
 WRAPPER = "quic_append_in"
 LEAF = "quic_tls_append"
 WINDOWS = {
@@ -67,7 +101,7 @@ def registration(name, prefix, isa, target, profile):
     if name == "CertMessage":
         return (f"{machine}.image", f"{prefix}.sites" if isa == "riscv64" else offsets,
                 f"(({root}.linkedEntry .{profile}).toNat, ({root}.linkedCalls .{profile}).map BitVec.toNat)")
-    if name == "HeapFree":
+    if name in ("HeapFree", "HeapAlloc"):
         return (f"({prefix}.registered{os}).image", offsets if isa == "arm64" else f"{prefix}.sites",
                 f"({root}.Registered.edges .{profile}).map fun s => (s.linkedEntry.toNat, s.linkedCall.toNat, "
                 "s.bytes.map UInt8.toNat, s.continuation.map UInt8.toNat)")
@@ -171,6 +205,11 @@ def check(args, manifest, model, name, registrations):
             opts = dict(setups={entry + off: bytes(buf) for off, buf, _, _ in calls}, fetch_tail=bytes(suffix))
         else:
             reg, = row
+            if name == "HeapAlloc":
+                spans = ALLOC_SETUPS[args.isa]
+                require(len(reg) == len(spans), "missing heap allocation setup")
+                opts["setups"] = {site: bytes.fromhex(span)
+                                  for (_, site, _, _), span in zip(reg, spans, strict=True)}
         placements[target] = measure(args.objdump, path, target, model.read_bytes(), digest(model),
                                      name, sites, reg, **opts)
     return placements

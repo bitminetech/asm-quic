@@ -39,6 +39,36 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ShellInit": {
+        "arm64": {
+            "linux": "57f354dd4d217100032e0aaf08b846d9bf03a31091ea6e119abeea513fe64bc3",
+            "macos": "57f354dd4d217100032e0aaf08b846d9bf03a31091ea6e119abeea513fe64bc3",
+            "windows": "57f354dd4d217100032e0aaf08b846d9bf03a31091ea6e119abeea513fe64bc3"
+        },
+        "riscv64": {
+            "linux": "e71c71ce574a9617d6bcc36d95e350a0f142c2514bb73de57064169bd15c02ab"
+        },
+        "x86_64": {
+            "linux": "7a4dd790e5f58ceca610e5c3093261b80959a43067cc22a8461b88e06839e82f",
+            "macos": "7a4dd790e5f58ceca610e5c3093261b80959a43067cc22a8461b88e06839e82f",
+            "windows": "7a4dd790e5f58ceca610e5c3093261b80959a43067cc22a8461b88e06839e82f"
+        }
+    },
+    "ShellAddress": {
+        "arm64": {
+            "linux": "9e5b380ea99269c85a8a2053c5c6cd081508d4da2afd097e389f1737212ddc16",
+            "macos": "519ec0f255634e1c100edd0c33edf060528bfc843dcea6f68cd3fd691d795c18",
+            "windows": "b459759e3d0a2814939e851988e39305f0a17c520e8b1f79e68fbe240b073022"
+        },
+        "riscv64": {
+            "linux": "41eade3c1ec01d3d4504eada52892b4aae69707251e75fd9fed942883b8a46d7"
+        },
+        "x86_64": {
+            "linux": "b1e407b99793f3604458eff83abc2ff0dfa8bac6856c328cc4503c91a6351516",
+            "macos": "8a14320c497229fe75b67f3645b20cb7f34eff222acc2e2aa8c8af988ed7b6b0",
+            "windows": "41a1ab49de3aff6d4fced597df8738d49e96f1b1a7f586978272ea7c2dd05638"
+        }
+    },
     "ShellSockaddr": {
         "arm64": {
             "linux": "309057b2509c9ff7cdcdca0995298b58ff84d3a12d4ef53abb4d23c043c1d866",
@@ -84,6 +114,21 @@ IMAGES = {
         "riscv64": "462a7478b7bf8251374f8fcb641f67aa85a53e8af284ae2a50a38df3acd14ed6",
         "x86_64": "8988529e842191a9b4fc2cbcccf048e57fda2010410de6f0d2f143e40a7e31d4"
     },
+    "TPInt": {
+        "riscv64": "16669b60dc32f6951aa1081b3c1ac4d4f577b69d3bb4b0914582f7d4bdd43466",
+        "arm64": "9e6e8314abfe321b754aeaa7b5083005455181eba9ee7efc18bc85a2bb4ccd5e",
+        "x86_64": "87c7974102497d82fcd3f5081a412e944d519e1647fde76efe5a4b8bd8defcba"
+    },
+    "SetLossTimer": {
+        "x86_64": "c69abdbf7994889d4f4d3c477f46a6f63123d9e3f33abe074770ba7b9c605e6a",
+        "riscv64": "e204b07229fdcdd819da3af945129d2a3384cb79a509a9c9c9ed89ea7b951f33",
+        "arm64": "699c6743025d64e9d0dabd7d6e9fcc037e2e34fccd478784927ba7bf2d372a53"
+    },
+    "StateSize": {
+        "arm64": "f874e91183bca8660151eb0872a3a6cd3aa48a95398db995dc798e51454f6b01",
+        "riscv64": "d4e9d42c79ed5a37d6d63e188e378110a54c247a4041f5ebb1bbc0022bc18d4d",
+        "x86_64": "177f81f2478f313a7b3843f7dde19ed583295bcc6448541ca18826a7796c5781"
+    },
     "Layout": {
         "arm64": "1dda80a17556f41ea723baedb94df1f705b7b63d3eeb5ad89091093a8baf8942",
         "riscv64": "833d51afc9b23a5ae4077019d40d721c9e3c7e0d38fe9377fdf2ee8fd1d3010f",
@@ -119,6 +164,11 @@ IMAGES = {
         "riscv64": "a66cfc8876a4b975edddce59917406957e28502050a39d1b051c25a035e67b45",
         "x86_64": "3bb3abc65b681424238cd0fbde04ed33484157f61a52c18604384e265127c016"
     },
+    "ConnFindODCID": {
+        "arm64": "173f68fbe16d4ae106313ef742634d9859a1883e026cc4f12c06b589dc1bfaa1",
+        "riscv64": "66fcdf079320e211a95cd4108ecaa32234e221230ebdc755b1673a5e1ec7b8f1",
+        "x86_64": "b4402791cb3f8c0699a2ff40ead29c01add3eeb47ec96aa9edbd18a57f9e35d1"
+    },
     "ConnFind": {
         "arm64": "d78ff6ace7f58b8319f7d77f4056f600da258c393312a15100b82f6d86873110",
         "riscv64": "8693080d213bc8df043d50f36c0641c42377ad2c92622045914c2f617e0e984d",
@@ -128,6 +178,16 @@ IMAGES = {
         "arm64": "82b937ad2813798a44bf9b3ca80501cd8899580a591f417535fb8169c9cb584f",
         "riscv64": "3c126ce170d15390fcd6fa6c8777927fcbe41e027e8c888cd263c1c386a0afb5",
         "x86_64": "89d337750f4a6f5a329f29075ed096124ba5e11baee5382d3dcbe259913f684f"
+    },
+    "StreamDropRx": {
+        "arm64": "e6fb21d86a6d1ad9144fe803cca6c45b2139aa07f5c1213f116b6013a71aa4e9",
+        "riscv64": "7ec86a860bc16dac779d641e6e4f5e3f3ce9d496c455d40decf013a6310e89ce",
+        "x86_64": "e404bffc3cf189954711ef2825b6d133f70b6f16f9f7ba55336970b5232b6622"
+    },
+    "HeapAlloc": {
+        "arm64": "05cc9637c266a9644e2988ab6e8eccb608cc73bcc75ff5078314fc4894be71a0",
+        "riscv64": "05bff68a0fff8a2bc304df378f7812a9d2a64e6aaf5651acaf276ceb17645cb1",
+        "x86_64": "5bdddcaed8b01a91f139829a40c9aca697d0bc57d781bc135349c48e81bee14a"
     },
     "HeapFree": {
         "arm64": "2b7ae0bbe6c94d07a608ea02c91b8e61aee56123656e8a73729e4a8688613934",
@@ -486,7 +546,9 @@ IMAGES = {
 
 # Driver, requirements document, and separately executable reference vectors.
 LEAVES = {
-    **REGISTERED,
+    # Nested callers consume already checked records, including the separate
+    # Vlen and Space drivers below. Keep the registered order within each group.
+    **{k: v for k, v in REGISTERED.items() if v[0] is not nested},
     "Elicit": (elicit, "packets", True),
     "StreamResetAcked": (reset_acked, "streams", True),
     "Put16": (put16, "node", True),
@@ -500,11 +562,12 @@ LEAVES = {
     "RingFree": (ring_free, "recovery", True),
     "MayElicit": (admission, "packets", False),
     "Space": (space, "connections", False),
+    **{k: v for k, v in REGISTERED.items() if v[0] is nested},
 }
 
 
 def boundary(name):
-    return "shell" if name == "ShellSockaddr" else "core"
+    return "shell" if name in ("ShellInit", "ShellAddress", "ShellSockaddr") else "core"
 
 
 def artifact_name(name, system):
@@ -518,7 +581,13 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("Action", "PersistentCongestion", "ShellSockaddr"):
+    if name == "TPInt":
+        return f"Quic{name}{suffix}Baseline"
+    if name == "SetLossTimer":
+        return f"QuicSetLossTimerRFC{suffix}Baseline"
+    if name == "StateSize":
+        return expected_module_name(name, suffix) + "Equal"
+    if name in ("Action", "PersistentCongestion", "ShellInit", "ShellAddress", "ShellSockaddr"):
         return f"Quic{name}{suffix}Equal"
     if name in ("WakeAt", "HeapRoom"):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
@@ -538,8 +607,10 @@ def module_name(name, suffix):
         return "QuicStreamRead" + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix] + "Equal"
     if name in ("CertMessage", "AppendIn"):
         return f"Quic{name}{suffix}"
-    if name == "HeapFree":
-        return "QuicHeapFree" + suffix.replace("X86_64", "X86")
+    if name == "HeapAlloc" and suffix == "ARM64":
+        return "QuicHeapAllocARM64Baseline"
+    if name in ("HeapFree", "HeapAlloc", "StreamDropRx"):
+        return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"
     if name == "OnVN":
@@ -562,7 +633,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name in certificates.CALLS or name in certificates.WINDOWS:
         return f"Quic{name}{suffix}"
-    if name in slots.CHECKS or name in ("ConnHandle", "Handle", "RefStream", "ConnFind"):
+    if name in slots.CHECKS or name in ("ConnHandle", "Handle", "RefStream", "ConnFind", "ConnFindODCID"):
         return "Quic" + name + {"X86_64": "X86", "ARM64": "ARM64", "RISCV64": "RV"}[suffix]
     if suffix == "X86_64" and name in ("RangeRemove", "RangeInsert", "RangesRemove", "AllocSlot"):
         suffix = "X86"
@@ -581,11 +652,11 @@ def expected_module_name(name, suffix):
         return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name == "Slot":
         return "QuicSlot" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix] + "Baseline"
-    if name == "Layout":
-        return "QuicLayout" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
+    if name in ("Layout", "StateSize"):
+        return f"Quic{name}" + {"ARM64": "ARM64", "X86_64": "X86", "RISCV64": "RV"}[suffix]
     if name in ("Action", "StreamRead", "CrxCompact", "RangesAdd"):
         return f"Quic{name}{suffix}"
-    if name in ("ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
+    if name in ("ShellInit", "ShellAddress", "ShellSockaddr", "PersistentCongestion", "DerSigPut", "DerSigGet", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked"):
         return f"Quic{name}{suffix}Baseline"
     if name == "StreamFind":
         return "QuicStreamFind" + suffix.replace("X86_64", "X86")
@@ -600,11 +671,11 @@ def expected_module_name(name, suffix):
     if name in certificates.CALLS or name in certificates.WINDOWS:
         return f"Quic{name}{suffix}Baseline"
     provider = module_name(name, suffix)
-    return provider.removesuffix("Baseline") if name in ("AllocSlot", "RecvPN") else provider
+    return provider.removesuffix("Baseline") if name in ("AllocSlot", "RecvPN", "HeapAlloc") else provider
 
 
 def symbol(name):
-    special = {"OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
+    special = {"TPInt": "quic_tp_int", "ConnFindODCID": "quic_conn_find_odcid", "OnVN": "quic_on_vn", "AssignIDs": "quic_assign_ids", "RecvPN": "quic_recv_pn",
                "PTOPeriodUncapped": "quic_pto_period", "CCAckedRFC": "quic_cc_acked",
                "CCLost": "quic_cc_lost", "PNDecode": "quic_pn_decode", "RTTSample": "quic_rtt_sample"}
     if name in special:
@@ -702,7 +773,15 @@ def validate(job, args, manifest, name):
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
-    if name in slots.CHECKS:
+    if name == "TPInt":
+        inputs.extend(["tests/runner/tp_int_linux.c", "tests/generator/tp_int.py", "tests/runner/tp-int-linux.sh"])
+    if name == "SetLossTimer":
+        inputs.append("tests/runner/set_loss_timer_linux.c")
+    if name == "StateSize":
+        inputs.append("tests/runner/state_size_image_vectors.c")
+    if name == "HeapAlloc":
+        inputs.extend(["tests/verification/QuicHeapAllocVectors.lean", "tests/runner/heap_alloc_image_vectors.c"])
+    if name in slots.CHECKS or name == "ConnFindODCID":
         inputs.append(f"tests/runner/lean/Quic{name}Vectors.lean")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
@@ -713,6 +792,8 @@ def validate(job, args, manifest, name):
     job.build(expected, expected=True)
     if name == "IdleReset":
         job.run("lean", "--run", HERE / "QuicIdleResetVectors.lean")
+    if name == "ConnFindODCID":
+        job.run("lean", REVIEW / "tests/runner/lean/QuicConnFindODCIDVectors.lean")
     if name in slots.CHECKS:
         job.run("lean", "--run", REVIEW / f"tests/runner/lean/Quic{name}Vectors.lean")
     if vectors and driver is certificates:
@@ -729,8 +810,8 @@ def validate(job, args, manifest, name):
     elif driver is admission:
         model = admission.extract(job, expected, prefix, manifest, isa)
         placements = admission.placements(args, manifest, model)
-    elif name == "ShellSockaddr":
-        model, placements = shell.extract_check(job, args, manifest, expected, prefix)
+    elif name in ("ShellInit", "ShellAddress", "ShellSockaddr"):
+        model, placements = shell.extract_check(job, args, manifest, expected, prefix, name)
     elif name in REGISTERED and driver is not nonce:
         extracted = extract_sites(job, driver, expected, prefix, image_name, isa)
         model = extracted[0]

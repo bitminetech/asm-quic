@@ -133,9 +133,9 @@ theorem store_next {os : OS} {load : Quic.Put24.Contract.Load os.profile} {a : I
     change p.entry + 52 + 4 = p.entry + 56
     bv_omega
   have pc14 : s14.pc = a.callee.actualEntry := by
-    change s13.pc + 0xffffffffffff4988 = _
+    change s13.pc + 0xffffffffffff4598 = _
     rw [pc13, (actual_release entry).2.1]
-    change a.caller.actualEntry + 56 + 0xffffffffffff4988 = _
+    change a.caller.actualEntry + 56 + 0xffffffffffff4598 = _
     rw [entry.caller]
   have lr14 : reg s14 30 = p.entry + 60 := by
     change s13.pc + 4 = _

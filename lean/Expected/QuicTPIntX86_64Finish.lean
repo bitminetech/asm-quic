@@ -1,3 +1,4 @@
+import Expected.QuicTPIntX86_64CopyTrace
 import Expected.QuicTPIntX86_64Capacity
 import Expected.QuicTPIntX86_64Publication
 
@@ -5,7 +6,24 @@ namespace Quic.TPInt.X86_64
 
 open X86
 
+def capacityEvents (base : Val) : List Observation :=
+  (capacityPCs base).map Quic.Vput.X86_64.Observation.fetch
+
+def publicationEvents (base dst : Val) : List Observation :=
+  [.fetch (address base 286), .write dst 8, .fetch (address base 289), .fetch (address base 293)]
+
+def suffixEvents (base : Val) : List Observation :=
+  [.fetch (address base 298), .fetch (address base 301)]
+
+def FinishObserved (base : Val) (s t : Cpu) (n : Nat) : Prop :=
+  ∃ gate, AddressFetched base s (capacityEvents base) gate ∧
+    if s.regs.r14.toNat < n then t = gate
+    else ∃ a b, AddressFetched base gate (publicationEvents base s.regs.r15) a ∧
+      AddressFetched base a (copyEvents (address base 296) (s.regs.rsp+32) (s.regs.r15+8) n) b ∧
+      AddressFetched base b (suffixEvents base) t
+
 structure FinishRun (base : Val) (s t : Cpu) (n : Nat) : Prop where
+  addresses : FinishObserved base s t n
   steps : ∃ gate : Cpu, Fetched base s (capacityPCs base) gate ∧
     if s.regs.r14.toNat < n then t = gate
     else ∃ start copied : Cpu,

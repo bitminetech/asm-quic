@@ -68,6 +68,29 @@ quic_shell_init(ctx) -> status
 - `QUIC_OK`: The context is ready.
 - `QUIC_BUFFER_TOO_SMALL`: The size field of the context is below `QUIC_SHELL_SIZE`.
 
+### Caller must
+
+- Supply a live, exclusively owned, 8-byte aligned region of at least eight bytes. Establish the extent independently and write its actual size to the first word.
+- Supply writable count storage at offset 8 when the context fits. Keep it separate from code and stack.
+- Ensure the context owns no live descriptors and has no pending operations. Treat the extent, placement and invocation timing as public and protect any inactive storage when using the result.
+
+### Function does
+
+- Checks the size against the 176 bytes required for the header, count and four socket records.
+- Clears the count on success and leaves every context byte unchanged on failure.
+- Reveals whether the context fits through the status and execution path.
+
+### Function never
+
+- Reads the old count or inactive slots, changes the header or writes a socket record.
+- Opens or closes sockets, calls the OS, retains a pointer or starts pending work.
+
+### Proof
+
+[`equal` covers the seven shell targets](../formal/quic-shell-init.md).
+The expected statements are registered for [ARM64](../../lean/Expected/QuicShellInitARM64Baseline.lean),
+[x86-64](../../lean/Expected/QuicShellInitX86_64Baseline.lean) and [RV64](../../lean/Expected/QuicShellInitRISCV64Baseline.lean).
+
 ### Limits
 
 - Stack of its own: 8 bytes on Linux x86-64, 96 bytes on Linux ARM64, 112 bytes on Linux RISC-V, 8 bytes on macOS x86-64, 96 bytes on macOS ARM64, 8 bytes on Windows x86-64, 96 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
@@ -368,15 +391,33 @@ Reads a native socket address.
 ### Signature
 
 ```
-quic_shell_address(dst, sockaddr)
+quic_shell_address(sockaddr, dst) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `dst` | output | [`Address`](node.md#type-address) |
-| `sockaddr` | input | sockaddr_in or sockaddr_in6 |
+| `sockaddr` | input | native IPv4 (16 bytes) or IPv6 (28 bytes) socket address |
+| `dst` | output | [`Address`](node.md#type-address) (32 bytes) |
+
+### Caller must
+
+Supply a valid native family and matching address. Keep the input stable and the output exclusively writable through return. The buffers must be disjoint, live and 8-byte aligned.
+
+### Function does
+
+- Writes family 4 or 6 and the decoded UDP port as little-endian 64-bit integers.
+- Copies the four or sixteen IP bytes in network order and zeroes the remaining IPv4 padding.
+- Returns status 0.
+
+### Function never
+
+Reads prior output contents, retains pointers, calls the OS or copies flow information or scope IDs.
+
+### Proof
+
+[`equal` covers the seven shell targets](../formal/quic-shell-address.md).
 
 ### Limits
 
@@ -387,7 +428,8 @@ quic_shell_address(dst, sockaddr)
 - Role: L0.
 - Symbol: `quic_shell_address`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `dst`, `sockaddr`.
+- Argument order: `sockaddr`, `dst`.
+- Outputs: `dst`.
 
 ## Function `quic_shell_fcntl`
 

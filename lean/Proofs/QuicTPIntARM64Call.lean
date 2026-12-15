@@ -134,7 +134,7 @@ private theorem validCongr {α : Type} (f : (x : Word) → x.toNat < 2^62 → α
 
 theorem call_equal : CallExpected := by
   intro base s e
-  obtain ⟨v, u, widthTrace, prefixExec, widthCall, um, _, upc, usp, ulive, u19, u20, u21, u22, vpre, v0, v1, v30, vinput⟩ :=
+  obtain ⟨v, u, widthTrace, prefixExec, widthCall, um, _, upc, usp, ulive, u18, u19, u20, u21, u22, vpre, v0, v1, v30, vinput⟩ :=
     through_width_equal base s e.toPrefixEntry
   let id := UInt64.ofBitVec (s.mem.read64 (ptr s 0))
   let value := UInt64.ofBitVec (s.mem.read64 (ptr s 1))
@@ -169,7 +169,7 @@ theorem call_equal : CallExpected := by
       have := s.sp.isLt
       omega
   obtain ⟨h, a, b, c, d, f, g, bridge0, call0, bridge1, call1, bridge2, call2, bridge3,
-    hpc, hlive, hsp, hf, h21, h22, h1, hlen, hbytes, hframe, asp, csp, fsp, bsp, acur, ccur, fcur⟩ :=
+    hpc, hlive, hsp, hf, h18, h21, h22, h1, hlen, hbytes, hframe, asp, csp, fsp, bsp, acur, ccur, fcur⟩ :=
       staging_equal base u ud uv uf upc ulive uw
   have ei : Quic.Vput.encode (UInt64.ofBitVec (ptr u 20)) ud = wi :=
     validCongr (fun x h => Quic.Vput.encode (UInt64.ofBitVec x) h) u20 ud e.idBound
@@ -220,7 +220,7 @@ theorem call_equal : CallExpected := by
   have ent : FinishEntry base h wire :=
     ⟨hf.image, hpc, hlive, hlen, wb, h1.trans hsp.symm, hbytes', hwrite, hf.read, stackMask,
       by rw [hs, ho]; exact e.stackOutput, by rw [ho]; exact e.codeOutput⟩
-  obtain ⟨t, finishTrace, finish, tpc, tlive, tsp, regs, outcome⟩ := finish_equal base h wire ent
+  obtain ⟨t, finishTrace, finish, tpc, tlive, tsp, t18, regs, outcome⟩ := finish_equal base h wire ent
   have keep (i : Nat) (lo : 80 ≤ i) (hi : i+8 ≤ 176) :
       h.mem.read64 (copyAt (stackBase s) i) = u.mem.read64 (copyAt (stackBase s) i) := by
     apply read64Cells
@@ -248,7 +248,11 @@ theorem call_equal : CallExpected := by
       prologueSave s _ 1 (by decide)]
     rfl
   have spback : t.sp = s.sp := by rw [tsp]; unfold stackBase; bv_omega
-  have regsback (i : BitVec 5) (lo : 19 ≤ i.toNat) (hi : i.toNat ≤ 30) : ptr t i = ptr s i := by
+  have regsback (i : BitVec 5) (lo : 18 ≤ i.toNat) (hi : i.toNat ≤ 30) : ptr t i = ptr s i := by
+    by_cases ambient : i = 18#5
+    · subst i
+      exact t18.trans (h18.trans u18)
+    have lo : 19 ≤ i.toNat := by bv_omega
     let j := if i.toNat < 29 then i.toNat-17 else i.toNat-29
     have jb : j < 12 := by dsimp [j]; split <;> omega
     have off : restoreOffset i.toNat = 80+8*j := by unfold restoreOffset j; split <;> omega

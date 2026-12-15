@@ -1,4 +1,4 @@
-"""Check the linked callee and every return site for straight-line callers."""
+"""Check the linked callee and every return site for registered callers."""
 import hashlib
 
 import check_packet_leaves as packets
@@ -6,9 +6,29 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_tp_int": (("quic_vlen", 1), ("quic_vput", 3)),
+    "quic_set_loss_timer": (("quic_space", 2), ("quic_pto_period", 2)),
+    "quic_state_size": ("quic_layout", 1),
+    "quic_stream_drop_rx": ("quic_heap_free", 1),
     "quic_stream_handle": ("quic_handle", 1),
     "quic_der_sig_put": ("quic_der_int_put", 2),
     "quic_der_sig_get": ("quic_der_int_get", 2),
+}
+
+# Setup bytes for quic_stream_drop and quic_on_reset_stream, in address order.
+DROP_RX_SETUP = {
+    "arm64": [
+        "9f4200f9891a40f93f0178f2c000005489021bcbe93300f9e0031baae1830191",
+        "0a2180d229010aaa29f97d92891a00f989021bcbe93300f9e0031baae1830191"
+    ],
+    "riscv64": [
+        "233009088332090393f2021063890200b302994196f866858c18",
+        "8332090393e2821093f2b2ff23385902b302994196f866858c18"
+    ],
+    "x86_64": [
+        "48c785800000000000000048f745300001000074184889e84c29f848894424204c89ff488d742420",
+        "480d080100004883e0fb488945304889e84c29f848894424204c89ff488d742420"
+    ]
 }
 
 # Eight instructions of setup, the direct call and the first continuation.
@@ -33,7 +53,150 @@ DER_PUT_WINDOWS = {
 }
 
 
+def loss_registration(prefix, isa, profile):
+    root = "Quic.SetLossTimer.RFC9002"
+    machine = root + "." + prefix.split(".")[-1]
+    link = root + ".Artifact"
+    image = f"({root}.Registered.fetchImage .{profile})"
+    if isa == "arm64":
+        def serialize(ns):
+            return f"({ns}.words.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
+        sites = f"((List.range {machine}.words.length).map (· * 4))"
+        body, period = serialize(machine), serialize("Quic.PTOPeriodUncapped.ARM64")
+    elif isa == "riscv64":
+        sites, body = f"{machine}.offsets", f"({machine}.bytes ++ [0x13,0])"
+        period = "Quic.PTOPeriodUncapped.RISCV64.bytes"
+    else:
+        sites, body = f"{machine}.offsets", f"{machine}.image"
+        period = "Quic.PTOPeriodUncapped.X86_64.byteImage"
+    reg = (f"let p := Quic.PTOPeriod.Linked.Profile.{profile}; "
+           f"let entry := {link}.entry p; (entry.toNat, "
+           f"({link}.incoming p).map (fun s => (({link}.callPC p 0 s).toNat, "
+           f"({root}.Registered.setup p s).map UInt8.toNat, s.call.map UInt8.toNat, "
+           f"s.continuation.map UInt8.toNat)), ({link}.nested p).map (fun s => "
+           f"(({link}.callPC p 0 s).toNat, ({link}.destination p 0 s).toNat, "
+           f"s.call.map UInt8.toNat, s.continuation.map UInt8.toNat)), "
+           f"(entry + {link}.calleeOffset p .space).toNat, "
+           f"(entry + {link}.calleeOffset p .pto).toNat, "
+           f"(Quic.Space.Registered.image .{profile}).map UInt8.toNat, "
+           f"{period}.map UInt8.toNat, {body}.map UInt8.toNat)")
+    return image, sites, reg
+
+
+def tp_registration(prefix, isa, profile):
+    root = "Quic.TPInt"
+    suffix = prefix.rsplit(".", 1)[1]
+    image = f"{prefix}.RegisteredTarget.body" if isa != "x86_64" else f"{prefix}.bytes"
+    if isa == "arm64":
+        sites = f"((List.range {prefix}.words.length).map (· * 4))"
+    else:
+        sites = f"({prefix}.sites.map {prefix}.Site.offset)"
+    def child(leaf):
+        ns = f"Quic.{leaf}.{suffix}"
+        if isa == "riscv64":
+            return f"({ns}.imageBytes.map UInt8.ofBitVec)"
+        return ns + (".bytes" if isa == "x86_64" else ".imageBytes")
+    reg = (f"let p := {root}.Linked.Profile.{profile}; let l := {root}.Linked.sites p; "
+           f"(l.entry.toNat, (l.incoming.zip ({root}.Registered.setups p)).map (fun (e,s) => "
+           f"(e.site.toNat, s.map UInt8.toNat, e.bytes.map UInt8.toNat, e.resumeBytes.map UInt8.toNat)), "
+           f"l.nested.map (fun e => (e.site.toNat, e.dest.toNat, e.bytes.map UInt8.toNat, "
+           f"e.resumeBytes.map UInt8.toNat)), l.widthEntry.toNat, l.writerEntry.toNat, "
+           f"{child('Vlen')}.map UInt8.toNat, {child('Vput')}.map UInt8.toNat, {image}.map UInt8.toNat)")
+    return image, sites, reg
+
+
+PAIRED = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8)}
+
+
+def paired_placement(args, target, path, model, registration, parent):
+    sites, entry, calls, inner, left, right, first, second, body = registration
+    symbol, count = PAIRED[parent]
+    children_spec = CALLEES[symbol]
+    image = model.read_bytes()
+    require(bytes(body) == image, f"{symbol} execution bytes differ")
+    require(len(calls) == count and len(inner) == 4 and left != right, f"wrong {symbol} call counts")
+    incoming = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
+    outgoing = {pc: dest for pc, dest, _, _ in inner}
+    require(len(outgoing) == 4, f"duplicate {symbol} call")
+    result = measure(args.objdump, path, target, image, digest(model), parent, sites, incoming,
+                     setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing)
+    children = {}
+    for (name, expected), dest, data in zip(children_spec, (left, right), (first, second), strict=True):
+        edges = []
+        for pc, address, raw, after in inner:
+            if address != dest:
+                continue
+            i = sites.index(pc - entry)
+            start, resume, end = sites[i:i+3]
+            require(bytes(raw) == image[start:resume] and bytes(after) == image[resume:end],
+                    f"incorrect nested edge or continuation for {name}")
+            edges.append(dict(site=hex(pc), bytes=bytes(raw).hex(), continuation=hex(entry+resume),
+                              continuation_bytes=bytes(after).hex()))
+        require(len(edges) == expected, f"wrong number of {symbol} calls to {name}")
+        children[name] = dict(entry=hex(dest), image_sha256=hashlib.sha256(bytes(data)).hexdigest(),
+                              calls=edges)
+    result["children"] = children
+    return result
+
+
+def check_paired_callees(entry, records):
+    spec = dict(CALLEES[entry["function"]])
+    children = entry["placement"]["children"]
+    require(set(children) == set(spec), "incorrect callee roster")
+    for name, child in children.items():
+        found = [r for r in records if r["function"] == name and r["os"] == entry["os"]]
+        require(len(found) == 1 and found[0]["proof"] == "equal", f"missing unique {name} proof")
+        callee, = found
+        for key in ("os", "isa", "boundary", "source_commit", "artifact_sha256"):
+            require(entry[key] == callee[key], f"callee differs at {key}")
+        address = callee["linked_entry"]
+        if name == "quic_space":
+            address = hex(address)
+        require(child["entry"] == address and child["image_sha256"] == callee["image_sha256"],
+                f"callee implementation differs for {name}")
+        incoming = []
+        for edge in callee["placement"]["calls"]:
+            if edge["caller"] != entry["function"]:
+                continue
+            if name == "quic_space":
+                pc = callee["linked_entry"] + edge["offset"]
+                incoming.append(dict(site=hex(pc), bytes=edge["bytes"],
+                                     continuation=hex(pc + len(bytes.fromhex(edge["bytes"]))),
+                                     continuation_bytes=edge["continuation"]))
+            else:
+                incoming.append({key: edge[key] for key in ("site", "bytes", "continuation", "continuation_bytes")})
+        require(len(incoming) == spec[name] and child["calls"] == incoming, f"unmatched call edges to {name}")
+
+
 def registration(name, prefix, isa, target, profile):
+    if name == "TPInt":
+        return tp_registration(prefix, isa, profile)
+    if name == "SetLossTimer":
+        return loss_registration(prefix, isa, profile)
+    if name == "StateSize":
+        root = "Quic.StateSize.Registered"
+        dispatch = f"({root}.dispatch .{profile})"
+        table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+        layout = "Quic.Layout.Registered"
+        image = f"({root}.image .{profile})"
+        executable = f"({prefix}.serialized .{target.split('-')[0]})" if isa == "arm64" else image
+        return (executable, f"{root}.{table}",
+                f"({dispatch}.entry.toNat, [({dispatch}.call.toNat, {dispatch}.setup.map UInt8.toNat, "
+                f"{dispatch}.instruction.map UInt8.toNat, {dispatch}.continuation.map UInt8.toNat)], "
+                f"({layout}.linkedEntry .{profile}).toNat, [{root}.childSite .{profile}], "
+                f"({layout}.fetchImage .{profile}).map UInt8.toNat, {image}.map UInt8.toNat)")
+    if name == "StreamDropRx":
+        root = "Quic.StreamDropRx.Registered"
+        table = f"({root}.linkMap .{profile})"
+        sites = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+        os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+        machine = prefix.rsplit(".", 1)[1]
+        return (f"({root}.fetchImage .{profile})", f"{root}.{sites}",
+                f"({table}.entry.toNat, {table}.incoming.map (fun e => "
+                "(e.site.toNat, e.call.map UInt8.toNat, e.next.map UInt8.toNat)), "
+                f"{table}.heapEntry.toNat, [({table}.release.site - {table}.entry).toNat], "
+                f"(Quic.HeapFree.{machine}.registered{os}).image.map UInt8.toNat, "
+                f"{table}.release.call.map UInt8.toNat, {table}.release.next.map UInt8.toNat)")
     if name == "StreamHandle":
         root = "Quic.StreamHandle.Linked"
         return (f"({root}.image .{profile})", f"{root}.offsets .{profile}",
@@ -67,8 +230,26 @@ def check(args, manifest, model, name, registrations):
     placements = {}
     image = model.read_bytes()
     for target, info in manifest["artifacts"].items():
+        if name in PAIRED:
+            placements[target] = paired_placement(args, target, args.artifact_root / info["path"], model,
+                                                  registrations[target], name)
+            continue
         sites, entry, calls, callee, offsets, body, *extra = registrations[target]
-        if name == "StreamHandle":
+        if name == "StateSize":
+            require(extra == [list(image)], "registered state-size image differs from execution")
+            require(len(calls) == len(offsets) == 1, "wrong state-size call roster")
+            reg = [(entry, pc, raw, ret) for pc, _, raw, ret in calls]
+            opts = dict(setups={pc: bytes(buf) for pc, buf, _, _ in calls})
+        elif name == "StreamDropRx":
+            reg = [(entry, pc, raw, ret) for pc, raw, ret in calls]
+            spans = DROP_RX_SETUP[target.split("-")[1]]
+            require(len(calls) == len(spans) and len(offsets) == 1, "wrong stream release roster")
+            opts = dict(setups={pc: bytes.fromhex(buf) for (pc, _, _), buf in zip(calls, spans)})
+            i = sites.index(offsets[0])
+            start, resume, end = sites[i:i+3]
+            require(extra == [list(image[start:resume]), list(image[resume:end])],
+                    "heap release edge differs from wrapper code")
+        elif name == "StreamHandle":
             reg = [(entry, entry + off, raw, ret) for off, _, raw, ret in calls]
             opts = dict(setups={entry + off: bytes(buf) for off, buf, _, _ in calls})
         else:
@@ -92,6 +273,8 @@ def check(args, manifest, model, name, registrations):
 
 
 def check_callee(entry, records):
+    if entry["function"] in {symbol for symbol, _ in PAIRED.values()}:
+        return check_paired_callees(entry, records)
     symbol, count = CALLEES[entry["function"]]
     candidates = [r for r in records if r["function"] == symbol and r["os"] == entry["os"]]
     require(len(candidates) == 1 and candidates[0]["proof"] == "equal", f"missing unique {symbol} proof")
@@ -102,6 +285,9 @@ def check_callee(entry, records):
     require(binding["callee_entry"] == callee["linked_entry"] and
             binding["callee_sha256"] == callee["image_sha256"], "wrong linked callee")
     keys = ("site", "bytes", "continuation", "continuation_bytes")
+    caller = entry["function"]
+    if caller == "quic_state_size" and entry["os"] == "macos":
+        caller = "_" + caller
     incoming = [{k: edge[k] for k in keys} for edge in callee["placement"]["calls"]
-                if edge["caller"] == entry["function"]]
+                if edge["caller"] == caller]
     require(len(incoming) == count and incoming == binding["nested"], "callee call or continuation differs")

@@ -21,6 +21,12 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "TPInt": ("quic_tp_int", ["quic_tp_write"] * 6),
+    "SetLossTimer": ("quic_set_loss_timer", ["quic_discard_space", "quic_record_sent", "quic_on_ack",
+                     "quic_on_loss_timer", "quic_on_loss_timer", "quic_on_datagram", "quic_on_retry",
+                     "quic_conn_output"]),
+    "ShellInit": ("quic_shell_init", ["make_node"]),
+    "ShellAddress": ("quic_shell_address", ["quic_shell_bind", "quic_shell_bind", "quic_shell_receive"]),
     "ShellSockaddr": ("quic_shell_sockaddr", ["quic_shell_bind", "quic_shell_send"]),
     "Action": ("quic_action", ["quic_on_open_stream"] + ["quic_stream_tell"] * 5 +
                ["quic_send_vn", "quic_conn_output", "quic_step", "quic_on_dial"] + ["quic_conn_tell"] * 3),
@@ -28,16 +34,22 @@ NAMES = {
     "WakeAt": ("quic_wake_at", ["quic_step"] + ["quic_conn_deadline"] * 8),
     "HeapRoom": ("quic_heap_room", ["quic_conn_new"]),
     "Slot": ("quic_slot", ["quic_conn", "quic_stream"]),
+    "StateSize": ("quic_state_size", ["abi_call"]),
     "Layout": ("quic_layout", ["quic_state_size", "quic_init"]),
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
     "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
+    "StreamDropRx": ("quic_stream_drop_rx", ["quic_stream_drop", "quic_on_reset_stream"]),
     "StreamHandle": ("quic_stream_handle", ["quic_stream_tell"] * 5),
     "DerSigPut": ("quic_der_sig_put", ["quic_cert_build"] * 2 + ["quic_cv_message"]),
     "StreamRead": ("quic_stream_read", ["quic_stream_frame"]),
     "CertMessage": ("quic_cert_message", ["quic_client_finish", "quic_server_flight"]),
     "CrxCompact": ("quic_crx_compact", ["quic_tls_feed"]),
     "OnVN": ("quic_on_vn", ["quic_on_datagram"]),
+    "ConnFindODCID": ("quic_conn_find_odcid", ["quic_on_datagram"]),
     "ConnFind": ("quic_conn_find", ["quic_on_datagram"] * 5),
+    "HeapAlloc": ("quic_heap_alloc", ["quic_crypto_out", "quic_conn_new", "quic_conn_new",
+                                      "quic_on_stream_write", "quic_segment_add", "quic_on_retry",
+                                      "quic_on_crypto", "quic_history_reserve"]),
     "HeapFree": ("quic_heap_free", ["quic_conn_free"] * 6 + ["quic_discard_space"] * 2 +
                  ["quic_confirm", "quic_stream_free", "quic_stream_free", "quic_stream_drop",
                   "quic_stream_drop_rx", "quic_stream_advance", "quic_stream_tell", "quic_history_reserve"]),
@@ -138,8 +150,10 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
-    if name in ("Layout", "ShellSockaddr") and target.startswith("macos-"):
+    if name in ("Layout", "StateSize", "ShellSockaddr", "ShellAddress", "ShellInit") and target.startswith("macos-"):
         callers = ["_" + c for c in callers]
+        if name in ("ShellInit", "StateSize"):
+            symbol = "_" + symbol
     if name in ("Room", "WakeAt", "Action") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
     setups = setups or {}
@@ -151,7 +165,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
@@ -178,6 +192,14 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             require(label in ("quic_retry_tag", "_quic_retry_tag"), "unexpected constant pool owner")
             continue
         op, _, args = m[3].strip().partition("\t")
+        if name == "StateSize" and pc == reg[0][1]:
+            # The public runner dispatches the selected API through a register.
+            # Check the exact register call separately from direct-target edges.
+            indirect = {"arm64": "00023fd6", "riscv64": "8292", "x86_64": "41ffd3"}[isa]
+            require(label == callers[0] and raw == bytes.fromhex(indirect),
+                    f"incorrect state-size dispatcher at {pc:#x}")
+            calls.append((label, pc, raw))
+            continue
         if not BRANCHES[isa].fullmatch(op):
             continue
         match = TARGET_ADDRESS.search(args)

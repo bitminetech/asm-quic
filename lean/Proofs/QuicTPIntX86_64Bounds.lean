@@ -95,7 +95,7 @@ private theorem finishControl (base : Val) (s t : Cpu) (n : Nat)
 
 theorem bounds_equal : BoundsExpected := by
   intro base s t wire run
-  obtain ⟨p,a,b,z,f,hi,hv,first,r0,r1,r2,wireDef,last,close⟩ := run.execution
+  obtain ⟨p,a,b,z,f,hi,hv,_,_,_,_,_,_,_,first,r0,r1,r2,wireDef,last,close⟩ := run.execution
   obtain ⟨i,w,start,widthEntry,width⟩ := first.steps
   obtain ⟨c0,h0,k0⟩ := stageControl _ _ _ _ _ r0
   obtain ⟨c1,h1,k1⟩ := stageControl _ _ _ _ _ r1

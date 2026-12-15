@@ -1,3 +1,4 @@
+import Expected.QuicTPIntX86_64RestoreTrace
 import Expected.QuicTPIntX86_64CallPrefix
 import Expected.QuicTPIntX86_64Finish
 
@@ -12,6 +13,10 @@ def expectedWire (s : Cpu) (e : CallEntry base s) : List UInt8 :=
 structure CallRun (base : Val) (s out : Cpu) (wire : List UInt8) : Prop where
   execution : ∃ (pref a b stage finish : Cpu) (idBound : pref.regs.r13.toNat < 2^62)
     (valueBound : pref.regs.r12.toNat < 2^62),
+    pref.regs.rsp = stackBase s+8 ∧ pref.regs.r13 = s.mem.readSize .q s.regs.rdi ∧
+    pref.regs.r12 = s.mem.readSize .q s.regs.rsi ∧ stage.regs.rsp = stackBase s+8 ∧
+    stage.regs.r14 = s.mem.readSize .q s.regs.rdx ∧ stage.regs.r15 = s.regs.rcx ∧
+    AddressFetched base finish (restoreEvents base (stackBase s+8) (s.mem.readSize .q s.regs.rsp)) out ∧
     PrefixRun base s pref ∧
     StageRun base 0 pref a (stagedID pref idBound).length ∧
     StageRun base 1 a b (stagedValueLength pref valueBound).length ∧

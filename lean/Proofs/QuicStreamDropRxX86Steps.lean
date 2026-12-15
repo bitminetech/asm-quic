@@ -24,7 +24,7 @@ def scalar (base : Address) (s : Cpu) : Nat → Cpu
   | 61 =>
     { s with
       regs := s.regs.set .rsp (s.regs.rsp - 8)
-      rip := base + 66 - 47090
+      rip := base + 66 - 48274
       mem := s.mem.writeSize .q (s.regs.rsp - 8) (addr base 66) }
   | 66 => atPC base 19 s
   | 68 => atPC base 70 (write (logic s .d 0) .rax 0)
@@ -47,7 +47,7 @@ private def listedInstr : Nat → Instr
   | 44 => ⟨.mov .q (.mem {base := some .rcx, disp := 304}) (.reg .rax), 7⟩
   | 51 => ⟨.mov .q (.mem {base := some .rsp, disp := 16}) (.reg .rdx), 5⟩
   | 56 => ⟨.lea .q .rsi {base := some .rsp, disp := 16}, 5⟩
-  | 61 => ⟨.call (.rel (-47090)), 5⟩
+  | 61 => ⟨.call (.rel (-48274)), 5⟩
   | 66 => ⟨.jmp (.rel (-49)), 2⟩
   | 68 => ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
   | 70 => ⟨.bin .add .q (.reg .rsp) (.imm 24), 4⟩
@@ -69,7 +69,7 @@ set_option linter.unusedSimpArgs false
 theorem retire_effect (base : Address) (s : Cpu) (off : Nat) (member : off ∈ x86Sites)
     (pc : s.rip = addr base off) (live : s.ms = none)
     (code : ∀ j ∈ x86Sites, canonical (addr base j) = true)
-    (call : off = 61 → canonical (base + 66 - 47090) = true)
+    (call : off = 61 → canonical (base + 66 - 48274) = true)
     (returning : off = 74 → canonical (s.mem.readSize .q s.regs.rsp) = true) :
     step (listedInstr off) s = scalar base s off := by
   have c68 := code 68 (by decide)
@@ -78,8 +78,8 @@ theorem retire_effect (base : Address) (s : Cpu) (off : Nat) (member : off ∈ x
       Quic.HeapFree.X86_64.addr base 68 := by unfold Quic.HeapFree.X86_64.addr; bv_omega
   have jumpAddr : Quic.HeapFree.X86_64.addr base 66 + 18446744073709551569#64 =
       Quic.HeapFree.X86_64.addr base 19 := by unfold Quic.HeapFree.X86_64.addr; bv_omega
-  have callAddr : Quic.HeapFree.X86_64.addr base 61 + 18446744073709504531#64 =
-      base + 66#64 - 47090#64 := by unfold Quic.HeapFree.X86_64.addr; bv_omega
+  have callAddr : Quic.HeapFree.X86_64.addr base 61 + 18446744073709503347#64 =
+      base + 66#64 - 48274#64 := by unfold Quic.HeapFree.X86_64.addr; bv_omega
   change canonical (Quic.HeapFree.X86_64.addr base 68) = true at c68
   change canonical (Quic.HeapFree.X86_64.addr base 19) = true at c19
   simp only [x86Sites, List.mem_cons, List.not_mem_nil, or_false] at member
@@ -104,7 +104,7 @@ theorem retire_effect (base : Address) (s : Cpu) (off : Nat) (member : off ∈ x
 theorem scalarStep {base callee : Address} {s t : Cpu} {events} (off : Nat) (site : off ∈ x86Sites)
     (image : readsImage s.mem.read base x86Image) (pc : s.rip = addr base off) (live : s.ms = none)
     (code : ∀ j ∈ x86Sites, canonical (addr base j) = true)
-    (call : off = 61 → canonical (base + 66 - 47090) = true)
+    (call : off = 61 → canonical (base + 66 - 48274) = true)
     (returning : off = 74 → canonical (s.mem.readSize .q s.regs.rsp) = true)
     (tail : Steps base callee events (scalar base s off) t) :
     Steps base callee (observe base off s :: events) s t :=

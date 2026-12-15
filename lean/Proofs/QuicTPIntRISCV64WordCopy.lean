@@ -50,7 +50,7 @@ private theorem nextAt (base : Address) (stage : Fin 4) (i : Fin 7) :
       (if isRVC (halfword (wordSite j k).offset) then (2 : Address) else 4) =
         BitVec.ofNat 64 (wordOffset j (k.val+1)) from by decide +kernel) stage i
 
-private theorem wordAtPC (s : RAMMachine) (base : Address) (stage : Fin 4) (v : WordCopyData)
+theorem wordAtPCStep (s : RAMMachine) (base : Address) (stage : Fin 4) (v : WordCopyData)
     (e : WordCopyEntry s base stage v) (i : Fin 7) :
     (wordState s base stage v i.val).regs.get? .PC = some (wordPC base stage i.val) := by
   rcases i with ⟨n,lt⟩
@@ -80,7 +80,7 @@ private theorem retiredWord (s : RAMMachine) (base : Address) (stage : Fin 4) (v
     exact effect
   rw [finish]
   exact retire_mapped executeWordCopy mapping _ after _ dest _ (List.getElem_mem (wordIndexBound stage i))
-    (wordAtPC s base stage v e i) even zca landing grant exec atNext
+    (wordAtPCStep s base stage v e i) even zca landing grant exec atNext
 
 private theorem keep_at_least_word (q : RAMMachine) (n : Address)
     (count : q.regs.get? .x12 = some n) (limit : q.regs.get? .x14 = some 8)
@@ -178,7 +178,7 @@ theorem copy_word_equal : WordStepExpected := by
         ((read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x12)).trans (read_put _ _ _))
     · let q := wordBefore (wordState s base stage v 6) base stage 6
       have atPC : q.regs.get? .PC = some (wordPC base stage 6) :=
-        (read_put_other _ _ _ _ (by decide : Register.PC ≠ .nextPC)).trans (wordAtPC s base stage v e 6)
+        (read_put_other _ _ _ _ (by decide : Register.PC ≠ .nextPC)).trans (wordAtPCStep s base stage v e 6)
       have atNext : q.regs.get? .nextPC = some (wordPC base stage 7) := read_put _ _ _
       have jump := execute_direct_jump q (-14) (wordPC base stage 6) (wordPC base stage 7) atPC atNext e.jumpZca
         (by rw [wordJump]; exact e.headAligned)

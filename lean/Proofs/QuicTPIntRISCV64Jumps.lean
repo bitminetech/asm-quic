@@ -31,7 +31,7 @@ private theorem decodeCall (stage : Fin 4) :
 private theorem targetCall (base : Address) (stage : Fin 4) :
     callPC base stage + (callDelta stage).signExtend 64 = callTarget base stage := by
   have all : ∀ i : Fin 4, BitVec.ofNat 64 (callOffset i) + (callDelta i).signExtend 64 =
-      (if i = 0 then (-0x3e40 : Address) else -0x3e10) := by decide +kernel
+      (if i = 0 then (-0x48b0 : Address) else -0x4880) := by decide +kernel
   unfold callPC linkedAddress callTarget
   rw [BitVec.add_assoc,all]
   split <;> bv_omega

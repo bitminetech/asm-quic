@@ -96,13 +96,13 @@ theorem finish_equal : FinishExpected := by
     simp [restoreTrace, sp]
   by_cases short : (ptr s 21).toNat < wire.length
   · rw [if_pos short] at apc
-    obtain ⟨t, tr, pc, live, sp, mem, stat, regs⟩ :=
+    obtain ⟨t, tr, pc, live, sp, mem, stat, ambient, regs⟩ :=
       restore_equal base a (am.symm ▸ e.image) apc alive (align a asp)
         (readSaved a asp (fun p _ => congrArg (fun m : Memory => m.cells p) am))
     rw [asp, am] at pc regs
     rw [asp] at sp
     rw [traceRestore a asp] at tr
-    exact ⟨t, _, appendFetched guard tr, pc, live, sp, regs, by
+    exact ⟨t, _, appendFetched guard tr, pc, live, sp, ambient.trans (ar 18 (by decide) (by decide)), regs, by
       rw [if_pos short]; exact ⟨rfl, stat.trans ax0, mem.trans am⟩⟩
   · rw [if_neg short] at apc
     have w : a.mem.canWrite (ptr a 22) 8 = true := by
@@ -136,7 +136,7 @@ theorem finish_equal : FinishExpected := by
         intro i hi j hj
         have h := e.codeSeparate i hi (8+j) (by have := e.bound; omega)
         simpa [BitVec.ofNat_add, BitVec.add_assoc] using h
-    obtain ⟨c, loop, cpc, clive, csp, cx0, cm, _⟩ := publish_loop_equal base b true wire.length loopEntry
+    obtain ⟨c, loop, cpc, clive, csp, cx0, cm, cr⟩ := publish_loop_equal base b true wire.length loopEntry
     rw [bx0, bx1] at cm loop
     have fullSp := csp.trans (bsp.trans asp)
     have sourceSeparate (i : Nat) (hi : i < wire.length) :
@@ -164,7 +164,7 @@ theorem finish_equal : FinishExpected := by
       apply frame
       intro ⟨i, hi, eq⟩
       exact e.codeSeparate j (by simpa using hj) i (by have := e.bound; omega) eq
-    obtain ⟨t, tr, pc, live, sp, mem, stat, regs⟩ :=
+    obtain ⟨t, tr, pc, live, sp, mem, stat, ambient, regs⟩ :=
       restore_equal base c imageC cpc clive (align c fullSp) (readSaved c fullSp preserve)
     rw [fullSp] at pc regs sp
     have savedValue (i : Nat) (ib : i+8 ≤ 176) :
@@ -183,7 +183,8 @@ theorem finish_equal : FinishExpected := by
       exact congrArg (fun p : Word => ([⟨addr base 78, [], [(p, 8)]⟩, ⟨addr base 79, [], []⟩] : List Observation)) ax22
     rw [headerTrace] at header
     refine ⟨t, _, appendFetched (appendFetched (appendFetched guard header) loop) tr,
-      pc, live, sp, restored, ?_⟩
+      pc, live, sp, ambient.trans ((cr 18 (by decide)).trans
+        ((br 18 (by decide)).trans (ar 18 (by decide) (by decide)))), restored, ?_⟩
     rw [if_neg short]
     refine ⟨by simp only [List.append_assoc], stat.trans cx0, ?_, ?_, ?_⟩
     · rw [mem, read64Cells (m := b.mem), bm, word_roundtrip]

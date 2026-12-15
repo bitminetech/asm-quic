@@ -1,106 +1,79 @@
 # quic_set_loss_timer verification
 
-The [function requirements](../reference/recovery.md#function-quic_set_loss_timer)
-specify explicit connection and clock buffer arguments. The timer reads the
-packet-space loss times first, applies the repository's probe policy when
-needed, and stores the selected deadline in the connection. The
-[Lean reference](../../lean/Reference/QuicSetLossTimer.lean) follows RFC 9002
-section 6.2 and Appendix A.8 under that policy. It uses the checked repository
-PTO reference for unbounded duration arithmetic. The
-[arithmetic proof](../../lean/Proofs/QuicSetLossTimerArithmetic.lean) connects
-the PTO leaf's overflow sentinel and the assembly's checked word addition
-with saturation in the reference.
+The [requirements](../reference/recovery.md#function-quic_set_loss_timer)
+specify the connection and clock buffers. The
+[Lean reference](../../lean/Reference/QuicSetLossTimerRFC9002.lean) implements
+[RFC 9002 Appendix A.8](https://www.rfc-editor.org/rfc/rfc9002#appendix-A.8)
+with the local 1200-byte admission rule. The pinned ETHLIB transport scope
+does not define loss recovery. [The layout](../../lean/Requirements/QuicSetLossTimerRFC9002.lean)
+projects the three spaces, clock, peer validation state and byte counters
+from little-endian words. Arithmetic uses uncapped backoff and saturates
+armed timestamps below the reserved unset value.
 
-## Linked development runners
+## Registered equal statements
 
-The initial development source commit is
-`1ecb6973c863197fb937b420b7ba2d233106cc46`. The independently built seven-target
-runner manifest has SHA-256
-`c65cd9701927803794ef64e861f5cb1dcfa8be11c2116236a1224c592eaea5d0`.
-The [linked checker](../../tests/verification/check_set_loss_timer_linked.py)
-checks manifest and artifact hashes, function bytes, executable placement,
-relocations, six incoming calls and their continuations, and two call sites
-each to `quic_space` and `quic_pto_period`. It uses the existing leaf checkers
-to check the callees' linked images. The checker generates independent Lean
-comparisons to the [recorded placements](../../lean/Expected/QuicSetLossTimerLinked.lean).
-The [call encoding proof](../../lean/Proofs/QuicSetLossTimerLinked.lean)
-checks direct destinations and continuation positions under a common slide.
-The static boundary trusts the pinned LLVM decoder and object-format parsing.
-At runtime the loader and caller must establish the recorded executable
-mapping and return address.
+The [shared statement](../../lean/Expected/QuicSetLossTimerRFCBaseline.lean)
+specializes the repository baseline for each target. The ISA modules declare
+`LinuxBaseline`, and on ARM64 and x86-64 also `MacosBaseline` and
+`WindowsBaseline`. The corresponding theorems have names of the form
+`Quic.SetLossTimer.RFC9002.ARM64.linux_baseline_equal`.
 
-The linked receipt `quic_set_loss_timer/linked.json` has SHA-256
-`888c0f7a0ec78cf5fcca322ef964d840a13c2439fb6056170488acc98dfb82a2`.
-The generated comparison `quic_set_loss_timer/MeasuredBinding.lean` has
-SHA-256 `154d1f33bb7c6dec34da247a6790f19ff9ee2dad7eaf30b18ae4e4ce7fb4a30b`.
+| Target | Expected | Proof | Maximum retired instructions | Stack bytes below entry |
+| --- | --- | --- | ---: | ---: |
+| ARM64 Linux, macOS, Windows | [Statement](../../lean/Expected/QuicSetLossTimerRFCARM64Baseline.lean) | [Proof](../../lean/Proofs/QuicSetLossTimerRFCARM64Baseline.lean) | 365 | 80 |
+| x86-64 Linux, macOS, Windows | [Statement](../../lean/Expected/QuicSetLossTimerRFCX86_64Baseline.lean) | [Proof](../../lean/Proofs/QuicSetLossTimerRFCX86_64Baseline.lean) | 370 | 64 |
+| RV64GC Linux | [Statement](../../lean/Expected/QuicSetLossTimerRFCRISCV64Baseline.lean) | [Proof](../../lean/Proofs/QuicSetLossTimerRFCRISCV64Baseline.lean) | 390 | 64 |
 
-The final development source commit is `b1163d0`. Its seven-target manifest
-has SHA-256 `679fc48b795537be1dad601ea6686f88a447edfd84f14b683cf53c77b9b39504`.
-The independent linked placement receipt has SHA-256
-`dc8f6ab0b8b1e3dc7ddf5f696d6656346f8d52361482fdb80dfa38482767654d`.
-The final timer models incorporate the measured displacement changes
-and use the same callee bodies. The [final call encoding proof](../../lean/Proofs/QuicSetLossTimerRelinked.lean)
-checks the six incoming and four nested calls and their continuation
-addresses on all seven profiles.
+The bounds include nested calls. On x86-64 the caller also supplies the
+eight-byte return slot at entry RSP. The deepest nested call uses the word
+at RSP minus 64. The [first-return rule](../../lean/Expected/QuicSetLossTimerRFCPath.lean)
+takes a native transition function and a continuation test. Each target
+constructs a fetched path to that continuation and excludes an earlier
+visit. Determinism gives the same final state for every such execution,
+without a supplied trace length or result. The frame covers every byte
+outside private stack and timer storage. The final status is zero, so
+there is no nonzero path after the commit.
 
-## Fetched ARM64 execution
+## Trust and ownership
 
-The ARM64 [execution theorem](../../lean/Proofs/QuicSetLossTimerARM64Execution.lean)
-composes the fetched timer with the linked `quic_space` and
-`quic_pto_period` leaves through the caller return. It checks both
-three-space scans, the closing and handshake gates, overflow saturation,
-the optional anti-deadlock probe, and the deadline store. The timer writes
-the reference deadline, returns status zero, restores its six saved
-registers and the stack pointer, and retires at most 346 instructions
-including the callees. The fetch relation records each retired instruction
-address and each observed memory access address and width. The
-[ordered commit statement](../../lean/Expected/QuicSetLossTimerARM64CommitOrder.lean)
-fixes the terminal six events, beginning with the timer write and ending
-with the caller return.
+The trusted external caller supplies aligned accessible extents, stable
+input fields, a private ABI stack, exclusive ownership of the timer word
+and a valid incoming return link. The isolated claim does not certify the
+surrounding callers. The runtime loader supplies the checked executable
+mappings, the platform feature state and a common nonwrapping page slide,
+zero on fixed ELF images. It keeps code immutable. Linux RV64GC assumes
+ordinary user RAM translation, stable PMA and permissions, no page-table
+side effects and coherent virtual projections at the reached accesses.
+The proof connects the scratch reads to bytes of the stores made by the
+caller and by the two leaves. The ISA models assume uninterrupted execution
+with no concurrent mutation of the borrowed regions. All stores have
+exclusive leases. No callback, OS operation, queue, cancellation, ownership
+transfer or pending access occurs. Independent calls must use disjoint
+writable regions. The platform and caller keep all leases valid until return.
 
-The [byte-frame theorem](../../lean/Proofs/QuicSetLossTimerARM64Bytes.lean)
-checks the stored timer's readback, all bytes outside the timer's own
-frame and deadline word, and the eight bytes of the leased clock word.
+Only the public recovery fields, timestamp, addresses and invocation
+geometry may influence the schedule. The caller keeps these data and
+invocation timing independent of secrets. The proofs compare control flow,
+accesses and costs under any fixed per-event charge and instruction cost.
+They make no cycle or wall-clock guarantee. Initial stack scratch, the old
+timer and other unrelated bytes are unrestricted.
 
-## Fetched x86-64 and RV64GC execution
+## Linked builds and vectors
 
-The Linux x86-64 [execution theorem](../../lean/Proofs/QuicSetLossTimerX86_64Execution.lean)
-composes all caller paths with both fetched callee models. It checks the
-reference deadline and status, the saved registers and stack pointer, and
-the byte frame. The [observation theorem](../../lean/Proofs/QuicSetLossTimerX86_64Observation.lean)
-bounds the run by 351 retired instructions, accounts for the widths of
-observed data accesses, and orders the deadline write before the stack
-and register restores and return.
+The [artifact declarations](../../lean/Expected/QuicSetLossTimerRFCArtifact.lean)
+and [call proof](../../lean/Proofs/QuicSetLossTimerRFCArtifact.lean) cover all
+eight incoming calls and four nested calls under relocation. The
+[checker](../../tests/verification/check_nested_calls.py) extracts the
+execution images and instruction boundaries, checks the two argument setup
+instructions at each incoming site, compares all branches and continuations,
+and joins both calls to each of `quic_space` and `quic_pto_period` with
+that callee's checked evidence for the same runner. RV64GC includes the
+two trailing fetch bytes. The trust boundary includes the pinned LLVM
+disassembler, executable mapping and relocation readers, ISA models,
+Lean kernel and the pinned review closure. CI checks the target statements,
+audits the axiom closure and replays dependencies in a fresh kernel.
 
-The Linux RV64GC [execution theorem](../../lean/Proofs/QuicSetLossTimerRISCV64Execution.lean)
-connects fetched entry and return to both three-iteration scans and both
-registered callees. The [trace theorem](../../lean/Proofs/QuicSetLossTimerRISCV64Trace.lean)
-records the retired PCs and data accesses in order, including callee
-observations, with a bound of 360 instructions. The
-[physical byte-frame theorem](../../lean/Proofs/QuicSetLossTimerRISCV64Bytes.lean)
-checks the little-endian output bytes and preserves bytes outside the stack
-and output leases. The [ABI theorem](../../lean/Proofs/QuicSetLossTimerRISCV64ABI.lean)
-derives restoration of the saved registers from their entry values and
-the physical stack layout, using word separation and the platform's
-physical-to-mapped byte readback.
-
-The x86-64 [image proof](../../lean/Proofs/QuicSetLossTimerX86_64Image.lean)
-checks that the pinned instruction decoder covers each recorded
-instruction boundary with the measured byte length. The RV64GC
-[image proof](../../lean/Proofs/QuicSetLossTimerRISCV64Image.lean)
-checks each instruction's compressed or base width against the linked
-boundaries.
-
-The fetched theorems use the final development images. The three x86-64
-profiles share one instruction image and relative callee placement, as
-do the three ARM64 profiles. Section 8 registration is pending for the
-complete ABI, lease and observation obligations.
-
-## Runtime checks
-
-The exact runners and shell loops passed on Linux x86-64 natively and
-Linux ARM64 and RV64GC under QEMU. The runner and shell loop also passed
-on macOS ARM64. The focused [Linux differential cases](../../tests/runner/set_loss_timer_linux.c)
-passed on all three Linux ISAs. They compare the stored value with a
-128-bit arithmetic reference and check the return code, both buffers,
-and guard words across 4,096 cases.
+The [Linux vectors](../../tests/runner/set_loss_timer_linux.c) exercise
+32,768 cases per ISA against the assembled object, including the exact
+amplification threshold, large counters, Handshake ACKs, application
+eligibility, uncapped shifts, saturation and preservation of other storage.

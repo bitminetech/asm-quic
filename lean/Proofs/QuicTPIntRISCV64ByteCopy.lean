@@ -50,7 +50,7 @@ private theorem nextAt (base : Address) (stage : Fin 4) (i : Fin 7) :
       (if isRVC (halfword (byteSite j k).offset) then (2 : Address) else 4) =
         BitVec.ofNat 64 (byteOffset j (k.val+1)) from by decide +kernel) stage i
 
-private theorem byteAtPC (s : RAMMachine) (base : Address) (stage : Fin 4) (v : ByteCopyData)
+theorem byteAtPCStep (s : RAMMachine) (base : Address) (stage : Fin 4) (v : ByteCopyData)
     (e : ByteCopyEntry s base stage v) (i : Fin 7) :
     (byteState s base stage v i.val).regs.get? .PC = some (bytePC base stage i.val) := by
   rcases i with ⟨n,lt⟩
@@ -80,7 +80,7 @@ private theorem retiredByte (s : RAMMachine) (base : Address) (stage : Fin 4) (v
     exact effect
   rw [finish]
   exact retire_mapped executeByteCopy mapping _ after _ dest _ (List.getElem_mem (byteIndexBound stage i))
-    (byteAtPC s base stage v e i) even zca landing grant exec atNext
+    (byteAtPCStep s base stage v e i) even zca landing grant exec atNext
 
 private theorem skip_zero_test (q : RAMMachine) (n : Address)
     (count : q.regs.get? .x12 = some n) (nonzero : n ≠ 0) :
@@ -189,7 +189,7 @@ theorem copy_byte_equal : ByteStepExpected := by
         ((read_put_other _ _ _ _ (by decide : Register.nextPC ≠ .x12)).trans (read_put _ _ _))
     · let q := byteBefore (byteState s base stage v 6) base stage 6
       have atPC : q.regs.get? .PC = some (bytePC base stage 6) :=
-        (read_put_other _ _ _ _ (by decide : Register.PC ≠ .nextPC)).trans (byteAtPC s base stage v e 6)
+        (read_put_other _ _ _ _ (by decide : Register.PC ≠ .nextPC)).trans (byteAtPCStep s base stage v e 6)
       have atNext : q.regs.get? .nextPC = some (bytePC base stage 7) := read_put _ _ _
       have jump := execute_direct_jump q (-16) (bytePC base stage 6) (bytePC base stage 7) atPC atNext e.jumpZca
         (by rw [byteJump]; exact e.headAligned)

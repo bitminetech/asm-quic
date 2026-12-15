@@ -22,7 +22,7 @@ private theorem contains_within {r : Region} {a v : Address} {w : Nat} (sub : in
   ⟨Nat.le_trans sub.1 here.1, Nat.lt_of_lt_of_le here.2 sub.2⟩
 
 theorem release_text {m : Mem} {base : Address} (image : readsImage m.read base x86Image) :
-    readsImage m.read (base + 61) [0xe8, 0x0e, 0x48, 0xff, 0xff, 0xeb, 0xcf] := by
+    readsImage m.read (base + 61) [0xe8, 0x6e, 0x43, 0xff, 0xff, 0xeb, 0xcf] := by
   intro i fit
   have fit' : 61+i < x86Image.length := by
     change i < 7 at fit
@@ -32,7 +32,7 @@ theorem release_text {m : Mem} {base : Address} (image : readsImage m.read base 
     rw [BitVec.ofNat_add]; bv_omega
   rw [location, image _ fit']
   have checked : ∀ k : Fin 7,
-      x86Image[61+k.val]!.toBitVec = ([0xe8, 0x0e, 0x48, 0xff, 0xff, 0xeb, 0xcf] : List UInt8)[k.val]!.toBitVec :=
+      x86Image[61+k.val]!.toBitVec = ([0xe8, 0x6e, 0x43, 0xff, 0xff, 0xeb, 0xcf] : List UInt8)[k.val]!.toBitVec :=
     by decide +kernel
   simpa only [getElem!_pos, fit', fit] using checked ⟨i, fit⟩
 
@@ -57,7 +57,7 @@ theorem nestedLink {os : OS} {a : Invocation os} {l : Load os.profile}
       rw [code_size]
       decide
     · decide
-  have text : edge.call ++ edge.next = [0xe8, 0x0e, 0x48, 0xff, 0xff, 0xeb, 0xcf] := by
+  have text : edge.call ++ edge.next = [0xe8, 0x6e, 0x43, 0xff, 0xff, 0xeb, 0xcf] := by
     cases os <;> rfl
   have region (v : Address) (here : (Region.mk a.callee.actualCall (edge.call ++ edge.next).length).Contains v) :
       (p.code os.profile).Contains v := by

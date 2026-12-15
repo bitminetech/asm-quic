@@ -28,7 +28,7 @@ private theorem lea (s : Cpu) (g : GPR) (disp : Val) (live : s.ms = none) :
   simp [step, Cpu.stopped, live, Ea.offset, Regs.get]
 
 private def relative (stage : Fin 3) : Val :=
-  if stage.val = 0 then -16582 else if stage.val = 1 then -16658 else -16732
+  if stage.val = 0 then -21238 else if stage.val = 1 then -21314 else -21388
 
 private theorem stageValues (i : Fin 3) : i = 0 ∨ i = 1 ∨ i = 2 := by
   have bound := i.isLt
@@ -101,9 +101,9 @@ private theorem writer_setup_runs :
   have m3Image := cached words (fun _ h => h)
   have delta : address base (off+39) + relative stage = writerBase base := by
     exact stageCases (p := fun i => address base (writerSetupOffset i+39) + relative i = writerBase base)
-      (by change base+86+(-16582 : Val) = base-0x4070; bv_omega)
-      (by change base+162+(-16658 : Val) = base-0x4070; bv_omega)
-      (by change base+236+(-16732 : Val) = base-0x4070; bv_omega) stage
+      (by change base+86+(-21238 : Val) = base-0x52a0; bv_omega)
+      (by change base+162+(-21314 : Val) = base-0x52a0; bv_omega)
+      (by change base+236+(-21388 : Val) = base-0x52a0; bv_omega) stage
   have ex0 : step ⟨.mov .q (.mem {base := some .rsp, disp := 64}) (.reg .rsi), 5⟩ s = a := by
     rw [store s 64 (.reg .rsi) s.regs.rsi 5 live rfl rfl
       (by exact BitVec.and_allOnes), pc]

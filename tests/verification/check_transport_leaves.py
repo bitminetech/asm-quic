@@ -121,6 +121,11 @@ def registration(name, prefix, isa, target, profile):
     system = "" if isa == "riscv64" else " ." + target.split("-")[0]
     image = f"({prefix}.registered{system}).image"
     root = f"Quic.{name}"
+    if name == "ConnFindODCID":
+        linked = root + ".Registered"
+        return (f"({linked}.image .{profile})", f"({linked}.offsets .{profile})",
+                f"let s := {linked}.inbound .{profile}; (s.entry.toNat, s.call.toNat, "
+                "s.setup.map UInt8.toNat, s.opcode.map UInt8.toNat, s.successors.map UInt8.toNat)")
     if name == "Action":
         linked = root + ".Registered"
         sites = f"(List.range {linked}.armWords.length).map (· * 4)" if isa == "arm64" else f"{prefix}.offsets"
@@ -220,7 +225,12 @@ def check(args, manifest, model, name, registrations):
     for target, info in manifest["artifacts"].items():
         sites, *row = registrations[target]
         opts = {}
-        if name == "Action":
+        if name == "ConnFindODCID":
+            entry, pc, setup, call, successors = row
+            width = 3 if args.isa == "x86_64" else 4
+            reg = [(entry, pc, call, successors[:width])]
+            opts = dict(setups={pc: bytes(setup)}, continuations={pc: bytes(successors)})
+        elif name == "Action":
             entry, calls = row
             edges = list(zip(calls, ACTION_WINDOWS[args.isa], strict=True))
             reg = [(entry, pc, list(bytes.fromhex(raw)), list(bytes.fromhex(ret))) for pc, (_, raw, ret) in edges]

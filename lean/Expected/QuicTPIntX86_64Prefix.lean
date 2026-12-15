@@ -8,7 +8,7 @@ def address (base : Val) (offset : Nat) : Val := base + BitVec.ofNat 64 offset
 
 def stackBase (s : Cpu) : Val := s.regs.rsp - 160
 
-def widthBase (base : Val) : Val := base - 0x40b0
+def widthBase (base : Val) : Val := base - 0x52e0
 
 def apart (a : Val) (k : Nat) (b : Val) (n : Nat) : Prop :=
   ∀ i < k, ∀ j < n, address a i ≠ address b j

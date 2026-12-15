@@ -57,7 +57,7 @@ theorem embed_callee {base callee : Address} {s t : Cpu} {events}
 
 theorem actual_release {os : OS} {l : Load os.profile} {a : Invocation os} (h : Loaded l a) :
     a.callee.actualCall = l.actualEntry + 61 ∧
-    a.callee.actualEntry = l.actualEntry + 66 - 47090 ∧
+    a.callee.actualEntry = l.actualEntry + 66 - 48274 ∧
     Quic.HeapFree.Registered.returnPC a.callee = l.actualEntry + 66 := by
   have entry := h.incoming.1
   obtain ⟨target, site, slide⟩ := h.link

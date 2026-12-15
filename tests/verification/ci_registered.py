@@ -29,6 +29,8 @@ import check_zero_linked as zero
 from ci_modules import digest, require
 
 REGISTERED = {
+    "ShellInit": (transport, "shell", False),
+    "ShellAddress": (transport, "shell", False),
     "ShellSockaddr": (transport, "shell", False),
     "Action": (transport, "node", False),
     "PersistentCongestion": (transport, "recovery", False),
@@ -36,6 +38,9 @@ REGISTERED = {
     "HeapRoom": (transport, "node", False),
     "Slot": (transport, "node", False),
     "Layout": (transport, "node", False),
+    "TPInt": (nested, "tls", False),
+    "SetLossTimer": (nested, "recovery", False),
+    "StateSize": (nested, "node", False),
     "RangesAdd": (transport, "streams", False),
     "RingTidy": (transport, "recovery", False),
     "StreamRead": (buffers, "packets", False),
@@ -44,7 +49,9 @@ REGISTERED = {
     "CrxCompact": (buffers, "tls", False),
     "TlsAppend": (buffers, "tls", False),
     "AppendIn": (buffers, "tls", False),
+    "ConnFindODCID": (transport, "connections", False),
     "ConnFind": (buffers, "connections", False),
+    "HeapAlloc": (buffers, "node", False),
     "HeapFree": (buffers, "node", False),
     "CidPut": (transport, "packets", False),
     "CheckAddr": (transport, "node", True),
@@ -70,6 +77,7 @@ REGISTERED = {
     "DerWrap": (certificates, "certificates", False),
     "PbKey": (certificates, "certificates", False),
     "Handle": (leaves, "node", False),
+    "StreamDropRx": (nested, "streams", False),
     "StreamHandle": (nested, "node", False),
     "DerSigGet": (nested, "certificates", False),
     "DerSigPut": (nested, "certificates", False),
@@ -125,6 +133,12 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "TPInt":
+        root = prefix + ".RegisteredTarget"
+        return f"{root}.{system.capitalize()}Baseline", f"{root}.{system}_baseline_equal"
+    if name == "SetLossTimer":
+        root = "Quic.SetLossTimer.RFC9002." + prefix.rsplit(".", 1)[1]
+        return f"{root}.{system.capitalize()}Baseline", f"{root}.{system}_baseline_equal"
     if name == "PersistentCongestion":
         arch = {"ARM64": "ARM", "X86_64": "X86", "RISCV64": "RV"}[prefix.rsplit(".", 1)[1]]
         root = "Quic.PersistentCongestion.Baseline"

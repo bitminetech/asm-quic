@@ -4,15 +4,6 @@ import Expected.QuicTPIntX86_64Finish
 namespace Quic.TPInt.X86_64
 open X86
 
-def capacityEvents (base : Val) : List Observation :=
-  (capacityPCs base).map Quic.Vput.X86_64.Observation.fetch
-
-def publicationEvents (base dst : Val) : List Observation :=
-  [.fetch (address base 286), .write dst 8, .fetch (address base 289), .fetch (address base 293)]
-
-def suffixEvents (base : Val) : List Observation :=
-  [.fetch (address base 298), .fetch (address base 301)]
-
 def CapacityTraceExpected : Prop :=
   ∀ base s, s.rip = address base 262 → s.ms = none →
     memoryImage base s.mem = bytes → canonical (address base 303) = true →

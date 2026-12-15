@@ -230,16 +230,16 @@ private theorem prefix_runs (base : Val) (s : Cpu) (e : PrefixEntry base s) :
     have rsp : s.regs.rsp - 152 + 56 = stackBase s + 64 := by unfold stackBase; bv_omega
     rw [rsp]
     rfl
-  have destination : address base 34 + 5 - 0x40d7 = widthBase base := by
+  have destination : address base 34 + 5 - 0x5307 = widthBase base := by
     unfold address widthBase
     bv_omega
-  have jump : address base 34 + 5#64 + (-0x40d7 : Val) = widthBase base := by
+  have jump : address base 34 + 5#64 + (-0x5307 : Val) = widthBase base := by
     unfold address widthBase
     bv_omega
-  have ex13 : step ⟨.call (.rel (-0x40d7)), 5⟩ st13 = t := by
-    rw [callStep st13 _ e.live (by change canonical (address base 34+5#64+(-0x40d7 : Val)) = true; rw [jump]; exact e.widthTarget)]
+  have ex13 : step ⟨.call (.rel (-0x5307)), 5⟩ st13 = t := by
+    rw [callStep st13 _ e.live (by change canonical (address base 34+5#64+(-0x5307 : Val)) = true; rw [jump]; exact e.widthTarget)]
     have returnPC : address base 34 + 5#64 = address base 39 := by unfold address; bv_omega
-    have jumpReturn : address base 39 + (-0x40d7 : Val) = widthBase base := by
+    have jumpReturn : address base 39 + (-0x5307 : Val) = widthBase base := by
       rw [← returnPC]
       exact jump
     have allocated : (152 : Val) + BitVec.ofNat 64 Size.q.bytes = 160 := by decide
