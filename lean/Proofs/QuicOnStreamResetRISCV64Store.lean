@@ -82,20 +82,27 @@ theorem mappedOther (c : Call) (s : RAMMachine) (loc other v : Address)
   exact BitVec.eq_of_toNat_eq eq.symm
 
 structure Kept (c : Call) (s : RAMMachine) : Prop where
-  regs : ∀ r, ¬ (scratch r ∨ r = .x31) → r ≠ .x1 → r ≠ .x2 → s.regs.get? r = c.g.s.regs.get? r
+  regs : ∀ r, ¬ StreamResetLocal.RISCV64.LocalScratch r → r ≠ .x1 → r ≠ .x2 → s.regs.get? r = c.g.s.regs.get? r
   footprint : ∀ i, c.g.footprint i → c.g.s.mem[i]? = s.mem[i]?
   outside : Frame c s
 
 theorem Kept.st (h : Kept c s) : stable c.g s := by
   refine ⟨?_,h.footprint⟩
   intro r no x y
-  exact (h.regs r (by simp [StreamResetLocal.RISCV64.LocalScratch,ScratchRegister,scratch] at no ⊢; grind) x y).symm
+  exact (h.regs r no x y).symm
 
 theorem Kept.set (h : Kept c s) (r : Register) (v : RegisterType r)
     (ok : scratch r ∨ r = .x1 ∨ r = .x2) : Kept c (setReg s r v) := by
   refine ⟨?_,h.footprint,h.outside⟩
   intro a na x y
-  have ne : a ≠ r := by rintro rfl;exact ok.elim (fun h => na (.inl h)) (fun bad => bad.elim x y)
+  have ne : a ≠ r := by
+    rintro rfl
+    rcases ok with h | h | h
+    · apply na
+      simp [StreamResetLocal.RISCV64.LocalScratch,ScratchRegister,scratch] at h ⊢
+      grind
+    · exact x h
+    · exact y h
   exact (read_put_other _ _ _ _ ne).trans (h.regs a na x y)
 
 theorem Kept.phaseAt (h : Kept c s) (i : Nat) : Kept c (phase c s i) :=

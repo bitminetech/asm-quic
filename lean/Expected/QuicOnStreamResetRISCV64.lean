@@ -13,7 +13,6 @@ open Quic.HeapAlloc.Registered (inside)
 open Quic.HeapFree.RISCV64 (reg mappedRead)
 open Quic.StreamLoss.RVBody (executeBody)
 open Quic.Lookup (atByte)
-open Quic.Lookup.RVBody (scratch)
 
 abbrev Child := Lookup.RVBody.Call .stream
 abbrev lookup := Lookup.RVBody.model .stream
@@ -142,7 +141,7 @@ inductive Route (c : Call) : RAMMachine → List Obs → RAMMachine → Prop whe
       Route c s (xs++ys) u
 
 def ABI (c : Call) (t : RAMMachine) :=
-  t.regs.get? .PC = some c.g.d.ret ∧ ∀ r, ¬ scratch r → r ≠ .x31 → t.regs.get? r = c.g.s.regs.get? r
+  t.regs.get? .PC = some c.g.d.ret ∧ ∀ r, ¬ StreamResetLocal.RISCV64.LocalScratch r → t.regs.get? r = c.g.s.regs.get? r
 
 def Frame (c : Call) (t : RAMMachine) :=
   ∀ i, (∀ v, c.g.d.writable v → i ≠ (c.g.physical v).toNat) → t.mem[i]? = c.g.s.mem[i]?

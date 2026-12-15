@@ -35,7 +35,7 @@ theorem lookupKept {k} (a : Lookup.RVBody.Call k)
 theorem after (h : Back c t es) : Kept c t := by
   have pre := (setupRun c).2
   have k := lookupKept (child c) h.run
-  refine ⟨fun r no x y => (k.regs r (fun q => no (.inl q)) x y).trans (pre.regs r no x y),
+  refine ⟨fun r no x y => (k.regs r (by simp [StreamResetLocal.RISCV64.LocalScratch,ScratchRegister,scratch] at no ⊢;grind) x y).trans (pre.regs r no x y),
     fun i hi => (pre.footprint i hi).trans (k.footprint i (.inl hi)),?_⟩
   intro i out
   refine (k.outside i ?_).trans (pre.outside i out)
