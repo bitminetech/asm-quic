@@ -550,12 +550,15 @@ END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. */
 LOCAL_FUNCTION quic_on_close
-    ENTER   16
+    ENTER   16, 0, 1
     mv      s2, a0
-    ld      a0, QUIC_EV_CONN(s2)
+    addi    a1, a0, QUIC_EV_CONN
+    mv      a0, s9
+    addi    a2, sp, 80
     call    quic_conn
+    ld      a0, 80(sp)
     beqz    a0, 9f
-    mv      s1, a0
+    add     s1, s9, a0
     ld      t0, C_STATE(s1)
     li      t1, CS_CLOSING
     bgeu    t0, t1, 9f
@@ -569,8 +572,11 @@ LOCAL_FUNCTION quic_on_close
     addi    a2, s2, QUIC_EV_CODE
     addi    a3, sp, FL
     call    quic_conn_close
-9:  LEAVE   16
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_on_close
+
+/* Retain the next linked entry after shortening the save sequence. */
+.space 4
 
 /* ---------------------------------------------------------------- Connections each step */
 

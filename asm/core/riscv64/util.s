@@ -304,41 +304,37 @@ LOCAL_FUNCTION quic_slot
     ret
 END_FUNCTION quic_slot
 
-/* Adapt the local handle lookup callers to the explicit buffer ABI. */
+/* Forward the handle and output words. Only the fixed stride needs a local word. */
 .macro SLOT_LOOKUP table, count, stride
-    addi    sp, sp, -32
-    UNWIND_ALLOC 32
-    sd      ra, 24(sp)
-    UNWIND_SAVE ra, 24
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
     UNWIND_END_PROLOGUE
+    mv      a5, a2
+    mv      a3, a1
+    mv      a4, a0
     li      a6, \stride
-    sd      a0, 0(sp)
-    sd      a6, 8(sp)
-    addi    a0, s9, \table
-    addi    a1, s9, \count
-    addi    a2, sp, 8
-    mv      a3, sp
-    mv      a4, s9
-    addi    a5, sp, 16
+    sd      a6, 0(sp)
+    mv      a2, sp
+    addi    a1, a4, \count
+    addi    a0, a4, \table
     call    quic_slot
-    ld      a0, 16(sp)
-    beqz    a0, 1f
-    add     a0, s9, a0
-1:  UNWIND_BEGIN_EPILOGUE
-    ld      ra, 24(sp)
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
     UNWIND_RESTORE ra
-    addi    sp, sp, 32
-    UNWIND_FREE 32
+    addi    sp, sp, 16
+    UNWIND_FREE 16
     UNWIND_END_EPILOGUE
     ret
 .endm
 
-/* quic_conn(handle) -> the connection slot, or 0. */
+/* quic_conn(state, handle, offset) -> status. Write zero for a stale handle. */
 LOCAL_FUNCTION quic_conn
     SLOT_LOOKUP ST_CONN_OFF, ST_CONN_COUNT, C_SIZE
 END_FUNCTION quic_conn
 
-/* quic_stream(handle) -> the stream slot, or 0. */
+/* quic_stream(state, handle, offset) -> status. Write zero for a stale handle. */
 LOCAL_FUNCTION quic_stream
     SLOT_LOOKUP ST_STREAM_OFF, ST_STREAM_COUNT, S_SIZE
 END_FUNCTION quic_stream

@@ -1349,7 +1349,7 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 
 - Role: L0. Local symbol `quic_slot`.
 - Uses the core ABI in Section 6 of ARCHITECTURE.md. Receives pointers in signature order and returns status in the integer return register.
-- `quic_conn` and `quic_stream` preserve their existing lookup results by adding the state base to a nonzero output offset.
+- `quic_conn` and `quic_stream` forward the handle and output pointers. Event handlers add the state base only to a nonzero result.
 
 ### Reference
 
@@ -1361,75 +1361,113 @@ quic_slot(table_offset, count, stride, handle, state, slot_offset) -> status
 
 ## Function `quic_conn`
 
-Finds the connection of a handle.
+Finds the state-relative offset of a live connection.
 
 ### Signature
 
 ```
-quic_conn(handle) -> conn
+quic_conn(state, handle, slot_offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: a [`Handle`](#type-handle) |
+| `state` | input | Read-only, 8-byte-aligned node state |
+| `handle` | input | Aligned little-endian u64 [handle](#type-handle) |
+| `slot_offset` | output | Aligned little-endian u64 slot offset from the start of state |
+
+### Returns
+
+- Status zero for every call, including stale handles.
+
+### Caller must
+
+- Establish the readable extent of state independently. Its connection table starts at an aligned offset of at least 1480 and contains the declared number of 2520-byte slots.
+- Lend a readable handle word and an exclusive writable output word disjoint from each other, state, code and stack. Keep these loans live through return.
+- Treat the argument addresses, table location, count, handle, selected generation and matching occupancy as public as in [`quic_slot`](#function-quic_slot).
 
 ### Function does
 
-- Returns the connection slot, or 0 for a stale handle.
+- Passes the table offset and count at state bytes 912 and 920, a private stride word of 2520, and the supplied handle, state and output pointers to `quic_slot`.
+- Writes the slot offset for an in-range index with matching generation and nonzero occupancy. Writes zero in every other case.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the handle or state, retains a loan or makes an OS call.
+
+### Effects
+
+- Overwrites the entire output word. The caller adds the state base only for a nonzero result.
 
 ### Limits
 
-- Stack of its own: 32 bytes on x86-64 (return address included), 48 bytes on ARM64, 32 bytes on RISC-V.
+- Including `quic_slot` and return addresses, stack use is at most 24 bytes on x86-64, 32 on ARM64 and 16 on RV64.
+- Retires at most 27 instructions on x86-64, 32 on ARM64 and 34 on RV64, including the lookup.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_conn`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `handle`.
+- Role: L0. Local symbol `quic_conn`.
+- Pass pointers in signature order. Return status in the core ABI integer return register.
+
+### Reference
+
+- [Handle lookup](../../lean/Reference/QuicSlot.lean) with the connection table layout from [state.inc](../../include/state.inc).
 
 ## Function `quic_stream`
 
-Finds the stream of a handle.
+Finds the state-relative offset of a live stream.
 
 ### Signature
 
 ```
-quic_stream(handle) -> stream
+quic_stream(state, handle, slot_offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `handle` | input | u64: a [`Handle`](#type-handle) |
+| `state` | input | Read-only, 8-byte-aligned node state |
+| `handle` | input | Aligned little-endian u64 [handle](#type-handle) |
+| `slot_offset` | output | Aligned little-endian u64 slot offset from the start of state |
+
+### Returns
+
+- Status zero for every call, including stale handles.
+
+### Caller must
+
+- Establish the readable extent of state independently. Its stream table starts at an aligned offset of at least 1480 and contains the declared number of 352-byte slots.
+- Lend a readable handle word and an exclusive writable output word disjoint from each other, state, code and stack. Keep these loans live through return.
+- Treat the argument addresses, table location, count, handle, selected generation and matching occupancy as public as in [`quic_slot`](#function-quic_slot).
 
 ### Function does
 
-- Returns the stream slot, or 0 for a stale handle.
+- Passes the table offset and count at state bytes 928 and 936, a private stride word of 352, and the supplied handle, state and output pointers to `quic_slot`.
+- Writes the slot offset for an in-range index with matching generation and nonzero occupancy. Writes zero in every other case.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the handle or state, retains a loan or makes an OS call.
+
+### Effects
+
+- Overwrites the entire output word. The caller adds the state base only for a nonzero result.
 
 ### Limits
 
-- Stack of its own: 32 bytes on x86-64 (return address included), 48 bytes on ARM64, 32 bytes on RISC-V.
+- Including `quic_slot` and return addresses, stack use is at most 24 bytes on x86-64, 32 on ARM64 and 16 on RV64.
+- Retires at most 27 instructions on x86-64, 32 on ARM64 and 33 on RV64, including the lookup.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_stream`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9.
-- Argument order: `handle`.
+- Role: L0. Local symbol `quic_stream`.
+- Pass pointers in signature order. Return status in the core ABI integer return register.
+
+### Reference
+
+- [Handle lookup](../../lean/Reference/QuicSlot.lean) with the stream table layout from [state.inc](../../include/state.inc).
 
 ## Function `quic_handle`
 

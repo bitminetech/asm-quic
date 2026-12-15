@@ -185,12 +185,15 @@ END_FUNCTION quic_assign_ids
  * handle; a handle 0 means no slot was free or the connection is gone.
  */
 LOCAL_FUNCTION quic_on_open_stream
-    ENTER   16 + 32
+    ENTER   16 + 32, 0, 1
     mv      s5, a0
-    ld      a0, QUIC_EV_CONN(s5)
+    addi    a1, a0, QUIC_EV_CONN
+    mv      a0, s9
+    addi    a2, sp, 80
     call    quic_conn
+    ld      a0, 80(sp)
     beqz    a0, 7f
-    mv      s1, a0
+    add     s1, s9, a0
     ld      t0, C_STATE(s1)
     li      t1, CS_ACTIVE
     bne     t0, t1, 7f
@@ -213,8 +216,11 @@ LOCAL_FUNCTION quic_on_open_stream
     sd      t0, QUIC_ACT_S_CONN(a0)
     ld      t0, QUIC_EV_OPEN_TAG(s5)
     sd      t0, QUIC_ACT_S_TAG(a0)
-9:  LEAVE   16 + 32
+9:  LEAVE   16 + 32, 0, 1
 END_FUNCTION quic_on_open_stream
+
+/* Retain the next linked entry after shortening the save sequence. */
+.space 4
 
 /*
  * quic_on_stream_write(event): the bytes join the send queue of the stream as
@@ -223,12 +229,15 @@ END_FUNCTION quic_on_open_stream
  * reset ignores it.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 1
     mv      s5, a0
-    ld      a0, QUIC_EV_STREAM(s5)
+    addi    a1, a0, QUIC_EV_STREAM
+    mv      a0, s9
+    addi    a2, sp, 80
     call    quic_stream
+    ld      a0, 80(sp)
     beqz    a0, 9f
-    mv      s2, a0
+    add     s2, s9, a0
     ld      t0, S_FLAGS(s2)
     ANDV    t0, (SF_FIN_WANT | SF_RESET)
     bnez    t0, 9f
@@ -267,31 +276,39 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  mv      a0, s2
     li      a1, 0
     call    quic_stream_reset_local
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 1
 END_FUNCTION quic_on_stream_write
 
 /* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
 LOCAL_FUNCTION quic_on_stream_close
-    ENTER   0
-    ld      a0, QUIC_EV_STREAM(a0)
+    ENTER   0, 0, 1
+    addi    a1, a0, QUIC_EV_STREAM
+    mv      a0, s9
+    addi    a2, sp, 80
     call    quic_stream
+    ld      a0, 80(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      t0, S_FLAGS(a0)
     ori     t0, t0, SF_FIN_WANT
     sd      t0, S_FLAGS(a0)
-9:  LEAVE   0
+9:  LEAVE   0, 0, 1
 END_FUNCTION quic_on_stream_close
 
 /* quic_on_stream_reset(event): the application resets the stream both ways with its code. */
 LOCAL_FUNCTION quic_on_stream_reset
-    ENTER   0
+    ENTER   0, 0, 1
     mv      s2, a0
-    ld      a0, QUIC_EV_STREAM(s2)
+    addi    a1, a0, QUIC_EV_STREAM
+    mv      a0, s9
+    addi    a2, sp, 80
     call    quic_stream
+    ld      a0, 80(sp)
     beqz    a0, 9f
+    add     a0, s9, a0
     ld      a1, QUIC_EV_CODE(s2)
     call    quic_stream_reset_local
-9:  LEAVE   0
+9:  LEAVE   0, 0, 1
 END_FUNCTION quic_on_stream_reset
 
 /*

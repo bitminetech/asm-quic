@@ -189,13 +189,16 @@ END_FUNCTION quic_assign_ids
  * X23 the event.
  */
 LOCAL_FUNCTION quic_on_open_stream
-    ENTER   32
+    ENTER   32, 0, 1
     mov     %rdi, X23(%rsp)
-    mov     QUIC_EV_CONN(%rdi), %rdi
+    lea     QUIC_EV_CONN(%rdi), %rsi
+    mov     %r15, %rdi
+    lea     X24(%rsp), %rdx
     call    quic_conn
+    mov     X24(%rsp), %rax
     test    %rax, %rax
     jz      7f
-    mov     %rax, %rbx
+    lea     (%r15,%rax), %rbx
     cmpq    $CS_ACTIVE, C_STATE(%rbx)
     jne     7f
     mov     $NONE, %rdi
@@ -221,7 +224,7 @@ LOCAL_FUNCTION quic_on_open_stream
     mov     %rdx, QUIC_ACT_S_CONN(%rax)
     mov     QUIC_EV_OPEN_TAG(%rcx), %rdx
     mov     %rdx, QUIC_ACT_S_TAG(%rax)
-9:  LEAVE   32
+9:  LEAVE   32, 0, 1
 END_FUNCTION quic_on_open_stream
 
 /*
@@ -232,13 +235,16 @@ END_FUNCTION quic_on_open_stream
  * X23 the event, X24 the count.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
+    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 2
     mov     %rdi, X23(%rsp)
-    mov     QUIC_EV_STREAM(%rdi), %rdi
+    lea     QUIC_EV_STREAM(%rdi), %rsi
+    mov     %r15, %rdi
+    lea     X24(%rsp), %rdx
     call    quic_stream
+    mov     X24(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rbp
+    lea     (%r15,%rax), %rbp
     testq   $(SF_FIN_WANT | SF_RESET), S_FLAGS(%rbp)
     jnz     9f
     mov     X23(%rsp), %rcx
@@ -281,32 +287,39 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  mov     %rbp, %rdi
     xor     %esi, %esi
     call    quic_stream_reset_local
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
+9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 2
 END_FUNCTION quic_on_stream_write
 
 /* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
 LOCAL_FUNCTION quic_on_stream_close
-    ENTER   0
-    mov     QUIC_EV_STREAM(%rdi), %rdi
+    ENTER   0, 0, 1
+    lea     QUIC_EV_STREAM(%rdi), %rsi
+    mov     %r15, %rdi
+    mov     %rsp, %rdx
     call    quic_stream
+    mov     (%rsp), %rax
     test    %rax, %rax
     jz      9f
+    lea     (%r15,%rax), %rax
     orq     $SF_FIN_WANT, S_FLAGS(%rax)
-9:  LEAVE   0
+9:  LEAVE   0, 0, 1
 END_FUNCTION quic_on_stream_close
 
 /* quic_on_stream_reset(event): the application resets the stream both ways with its code. */
 LOCAL_FUNCTION quic_on_stream_reset
-    ENTER   0
+    ENTER   0, 0, 1
     mov     %rdi, %rbp
-    mov     QUIC_EV_STREAM(%rbp), %rdi
+    lea     QUIC_EV_STREAM(%rbp), %rsi
+    mov     %r15, %rdi
+    lea     X24(%rsp), %rdx
     call    quic_stream
+    mov     X24(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rdi
+    lea     (%r15,%rax), %rdi
     mov     QUIC_EV_CODE(%rbp), %rsi
     call    quic_stream_reset_local
-9:  LEAVE   0
+9:  LEAVE   0, 0, 1
 END_FUNCTION quic_on_stream_reset
 
 /*

@@ -8,6 +8,9 @@ typedef uint64_t word;
 #endif
 extern word CORE quic_slot(const word *, const word *, const word *, const word *, const word *, word *);
 
+extern word CORE quic_conn(const word *, const word *, word *);
+extern word CORE quic_stream(const word *, const word *, word *);
+
 static int table_cases(word field, word stride, word offset)
 {
     static word state[1536];
@@ -33,6 +36,12 @@ static int table_cases(word field, word stride, word offset)
                             output[1] != expected || output[0] != guard || output[2] != guard ||
                             id != ((generations[h] << 32) | i) || *table != offset || table[1] != n ||
                             stride != before) return 1;
+                        output[1] = ~expected;
+                        word status = field == 912 ? quic_conn(state, &id, output + 1)
+                                                   : quic_stream(state, &id, output + 1);
+                        if (status || output[1] != expected || output[0] != guard || output[2] != guard ||
+                            id != ((generations[h] << 32) | i) || *table != offset || table[1] != n)
+                            return 3;
                         for (word j = 0; j < n; ++j)
                             if (state[(offset + j * stride) / 8] !=
                                 ((flag << 32) | generations[(g + j) % 4])) return 2;

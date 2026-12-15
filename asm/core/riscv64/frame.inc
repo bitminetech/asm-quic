@@ -13,7 +13,8 @@
  * at sp + FL (ARM64 [sp, k] for k below extra), then locals at
  * sp + FL + extra (ARM64 [sp, extra + 96 + k]). Both are multiples of 16.
  */
-.macro ENTER locals, extra=0
+/* Lookup callers leave s9-s11 untouched. Use the first unused save word for the result. */
+.macro ENTER locals, extra=0, lookup=0
     addi    sp, sp, -(FL + \extra + \locals)
     UNWIND_ALLOC (FL + \extra + \locals)
     sd      ra, 0(sp)
@@ -36,16 +37,18 @@
     UNWIND_SAVE s7, 64
     sd      s8, 72(sp)
     UNWIND_SAVE s8, 72
+    .if \lookup == 0
     sd      s9, 80(sp)
     UNWIND_SAVE s9, 80
     sd      s10, 88(sp)
     UNWIND_SAVE s10, 88
     sd      s11, 96(sp)
     UNWIND_SAVE s11, 96
+    .endif
     UNWIND_END_PROLOGUE
 .endm
 
-.macro LEAVE locals, extra=0
+.macro LEAVE locals, extra=0, lookup=0
     UNWIND_BEGIN_EPILOGUE
     ld      ra, 0(sp)
     UNWIND_RESTORE ra
@@ -67,12 +70,14 @@
     UNWIND_RESTORE s7
     ld      s8, 72(sp)
     UNWIND_RESTORE s8
+    .if \lookup == 0
     ld      s9, 80(sp)
     UNWIND_RESTORE s9
     ld      s10, 88(sp)
     UNWIND_RESTORE s10
     ld      s11, 96(sp)
     UNWIND_RESTORE s11
+    .endif
     addi    sp, sp, (FL + \extra + \locals)
     UNWIND_FREE (FL + \extra + \locals)
     UNWIND_END_EPILOGUE

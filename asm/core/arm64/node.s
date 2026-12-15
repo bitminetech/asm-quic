@@ -561,12 +561,15 @@ END_FUNCTION quic_on_dial
 
 /* quic_on_close(event): the application closes the connection with its code. */
 LOCAL_FUNCTION quic_on_close
-    ENTER   16
+    ENTER   16, 0, 1
     mov     x20, x0
-    ldr     x0, [x20, #QUIC_EV_CONN]
+    add     x1, x0, #QUIC_EV_CONN
+    mov     x0, x27
+    add     x2, sp, #64
     bl      quic_conn
+    ldr     x0, [sp, #64]
     cbz     x0, 9f
-    mov     x19, x0
+    add     x19, x27, x0
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_CLOSING
     b.hs    9f
@@ -580,7 +583,7 @@ LOCAL_FUNCTION quic_on_close
     add     x2, x20, #QUIC_EV_CODE
     add     x3, sp, #96
     bl      quic_conn_close
-9:  LEAVE   16
+9:  LEAVE   16, 0, 1
 END_FUNCTION quic_on_close
 
 /* ---------------------------------------------------------------- Connections each step */

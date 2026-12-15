@@ -25,6 +25,20 @@
 
 #include "quic.h"
 
+/* The Linux linker puts unwind tables before executable text. Reserve the
+ * bytes saved by the smaller lookup caller records in this test binary so
+ * unrelated verified entry points retain their existing addresses. */
+#if defined(__linux__)
+#if defined(__x86_64__)
+#define UNWIND_RESERVE 120
+#elif defined(__aarch64__)
+#define UNWIND_RESERVE 80
+#elif defined(__riscv)
+#define UNWIND_RESERVE 56
+#endif
+static const uint8_t unwind_reserve[UNWIND_RESERVE] __attribute__((used, aligned(8))) = {0};
+#endif
+
 #define STACK_CAP 16384 /* the stack limit (ARCHITECTURE.md section 6) */
 #define PAINT_BYTES (STACK_CAP + 4096)
 

@@ -543,11 +543,14 @@ END_FUNCTION quic_on_dial
 LOCAL_FUNCTION quic_on_close
     ENTER   16
     mov     %rdi, %rbp
-    mov     QUIC_EV_CONN(%rbp), %rdi
+    lea     QUIC_EV_CONN(%rbp), %rsi
+    mov     %r15, %rdi
+    lea     X24(%rsp), %rdx
     call    quic_conn
+    mov     X24(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    mov     %rax, %rbx
+    lea     (%r15,%rax), %rbx
     cmpq    $CS_CLOSING, C_STATE(%rbx)
     jae     9f
     orq     $CF_APP_CLOSE, C_FLAGS(%rbx)

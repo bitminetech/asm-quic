@@ -21,36 +21,45 @@
  * k below extra), then locals at 32 + extra (ARM64 [sp, extra + 96 + k]),
  * then 8 bytes so that rsp is 16-byte aligned at each call.
  */
-.macro ENTER locals, extra=0
+/* Lookup callers preserve r14 and r15 without spilling them. Mode 1 also leaves r12 and r13 untouched. */
+.macro ENTER locals, extra=0, lookup=0
     push    %rbx
     UNWIND_PUSH %rbx
     push    %rbp
     UNWIND_PUSH %rbp
+    .if \lookup != 1
     push    %r12
     UNWIND_PUSH %r12
     push    %r13
     UNWIND_PUSH %r13
+    .endif
+    .if \lookup == 0
     push    %r14
     UNWIND_PUSH %r14
     push    %r15
     UNWIND_PUSH %r15
+    .endif
     sub     $(40 + \extra + \locals), %rsp
     UNWIND_ALLOC (40 + \extra + \locals)
     UNWIND_END_PROLOGUE
 .endm
 
-.macro LEAVE locals, extra=0
+.macro LEAVE locals, extra=0, lookup=0
     UNWIND_BEGIN_EPILOGUE
     add     $(40 + \extra + \locals), %rsp
     UNWIND_FREE (40 + \extra + \locals)
+    .if \lookup == 0
     pop     %r15
     UNWIND_POP %r15
     pop     %r14
     UNWIND_POP %r14
+    .endif
+    .if \lookup != 1
     pop     %r13
     UNWIND_POP %r13
     pop     %r12
     UNWIND_POP %r12
+    .endif
     pop     %rbp
     UNWIND_POP %rbp
     pop     %rbx

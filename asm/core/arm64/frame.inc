@@ -10,7 +10,8 @@
  * Frame of a non-leaf function: x29, x30, x19-x28 at sp + extra, then
  * locals at sp + extra + 96. extra bytes of locals sit below at sp.
  */
-.macro ENTER locals, extra=0
+/* Lookup callers leave x25-x28 untouched. Use the first unused save word for the result. */
+.macro ENTER locals, extra=0, lookup=0
     stp     x29, x30, [sp, #-(96 + \locals)]!
     UNWIND_SAVE_FPLR_X (96 + \locals)
     mov     x29, sp
@@ -21,10 +22,12 @@
     UNWIND_SAVE_REGP x21, x22, 32, (96 + \locals)
     stp     x23, x24, [sp, #48]
     UNWIND_SAVE_REGP x23, x24, 48, (96 + \locals)
+    .if \lookup == 0
     stp     x25, x26, [sp, #64]
     UNWIND_SAVE_REGP x25, x26, 64, (96 + \locals)
     stp     x27, x28, [sp, #80]
     UNWIND_SAVE_REGP x27, x28, 80, (96 + \locals)
+    .endif
     .if \extra
     sub     sp, sp, #\extra
     UNWIND_ALLOC \extra
@@ -32,16 +35,18 @@
     UNWIND_END_PROLOGUE
 .endm
 
-.macro LEAVE locals, extra=0
+.macro LEAVE locals, extra=0, lookup=0
     UNWIND_BEGIN_EPILOGUE
     .if \extra
     add     sp, sp, #\extra
     UNWIND_FREE \extra
     .endif
+    .if \lookup == 0
     ldp     x27, x28, [sp, #80]
     UNWIND_RESTORE_REGP x27, x28, 80
     ldp     x25, x26, [sp, #64]
     UNWIND_RESTORE_REGP x25, x26, 64
+    .endif
     ldp     x23, x24, [sp, #48]
     UNWIND_RESTORE_REGP x23, x24, 48
     ldp     x21, x22, [sp, #32]
