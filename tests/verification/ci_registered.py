@@ -40,6 +40,7 @@ REGISTERED = {
     "Layout": (transport, "node", False),
     "Conn": (nested, "node", False),
     "Stream": (nested, "node", False),
+    "ConnDeadline": (nested, "node", False),
     "OnStreamClose": (nested, "streams", False),
     "StreamLost": (nested, "streams", False),
     "HistoryReserve": (nested, "recovery", False),
@@ -149,8 +150,8 @@ def statements(name, prefix, system):
         prefix = prefix.replace(".OnStreamClose.", ".StreamClose.").replace(".RISCV64", ".RVBody")
     if name == "StreamLost":
         prefix = prefix.replace(".StreamLost.", ".StreamLoss.").replace(".RISCV64", ".RVBody")
-    if name == "HistoryReserve" and prefix.endswith(".RISCV64"):
-        prefix = "Quic.HistoryReserve.RVBody"
+    if name in ("HistoryReserve", "ConnDeadline") and prefix.endswith(".RISCV64"):
+        prefix = f"Quic.{name}.RVBody"
     if name == "TPInt":
         root = prefix + ".RegisteredTarget"
         return f"{root}.{system.capitalize()}Baseline", f"{root}.{system}_baseline_equal"

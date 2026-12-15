@@ -124,6 +124,11 @@ IMAGES = {
         "riscv64": "5b2eca3ed83b20b38b49f2d2334d368df5473671dc6d5df885e4e4181aa91721",
         "x86_64": "5188b69a1bce8b97451562a7a78c66106bc8c4e1480046a87669e158c9f6f3a4"
     },
+    "ConnDeadline": {
+        "arm64": "7c3cbd22a565635d319583fa3a4abede1110a5633dd9e21fd833c311bc7a6b90",
+        "riscv64": "b08309185eaf5709ec6a7e74da912bfbed470054a020a3fa504b140907c7927a",
+        "x86_64": "429151cbca6a4d465b21ed9b1d1261dddcab4d75104d645c2b0057a1cdd12513"
+    },
     "OnStreamClose": {
         "arm64": "f337d93cf207f8f03cfaf1b9f5fe0b54468073efa89f5e505248506937f02820",
         "riscv64": "8215b93fc3654599b3669fead3611ac3ea689293cd18dfecdafd000ef8d6c7d3",
@@ -623,6 +628,8 @@ def image_digest(name, isa, system):
 def module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Equal"
+    if name == "ConnDeadline":
+        return f"QuicConnDeadline{suffix}Equal"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Equal"
     if name in ("DropSpaceRecords", "HistoryReserve"):
@@ -696,6 +703,8 @@ def expected_module(name, suffix):
 def expected_module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Targets"
+    if name == "ConnDeadline":
+        return f"QuicConnDeadline{suffix}Targets"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Targets"
     if name in ("HistoryReserve", "StreamLost"):
@@ -830,6 +839,8 @@ def validate(job, args, manifest, name):
         inputs.append("include/state.inc")
     if name in ("Conn", "Stream"):
         inputs.extend(["tests/runner/slot.c", "tests/verification/check_lookup_linux.sh"])
+    if name == "ConnDeadline":
+        inputs.extend(["tests/runner/conn_deadline.c", "tests/verification/check_conn_deadline_linux.sh"])
     if name == "OnStreamClose":
         inputs.extend(["tests/runner/stream_close.c", "tests/verification/check_stream_close_linux.sh"])
     if name == "StreamLost":

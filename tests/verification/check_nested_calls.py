@@ -8,6 +8,7 @@ from ci_modules import digest, require
 CALLEES = {
     "quic_conn": (("quic_slot", 1),),
     "quic_stream": (("quic_slot", 1),),
+    "quic_conn_deadline": (("quic_wake_at", 8),),
     "quic_on_stream_close": (("quic_stream", 1),),
     "quic_stream_lost": (("quic_ranges_add", 1),),
     "quic_history_reserve": (("quic_heap_alloc", 1), ("quic_heap_free", 1)),
@@ -115,6 +116,7 @@ def tp_registration(prefix, isa, profile):
 MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer", 8),
             "DropSpaceRecords": ("quic_drop_space_records", 2),
             "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
+            "ConnDeadline": ("quic_conn_deadline", 1),
             "OnStreamClose": ("quic_on_stream_close", 1),
             "StreamLost": ("quic_stream_lost", 2),
             "HistoryReserve": ("quic_history_reserve", 1)}
@@ -140,6 +142,42 @@ def lookup_registration(name, isa, profile):
         f"e.op.map UInt8.toNat, e.next.map UInt8.toNat)), "
         f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat), "
         f"(Quic.Slot.Registered.image p).map UInt8.toNat)")
+
+
+def deadline_registration(prefix, isa, profile):
+    ns = prefix.rsplit(".", 1)[1]
+    root = "Quic.ConnDeadline." + ("RVBody" if isa == "riscv64" else ns)
+    if isa == "arm64":
+        image = f"({root}.words.flatMap fun w => [0,8,16,24].map fun n => UInt8.ofNat ((w >>> n).toNat))"
+        sites = f"(List.range {root}.words.length).map (· * 4)"
+    elif isa == "riscv64":
+        image, sites = f"({root}.bytes.map UInt8.ofBitVec)", f"{root}.sites.map (fun s => s.offset)"
+    else:
+        image, sites = f"{root}.body", f"{root}.offsets"
+    link = "Quic.ConnDeadline.Linked"
+    wake = "Quic.WakeAt.Registered"
+    fetch = f"{wake}.rvFetchImage" if isa == "riscv64" else f"{wake}.image p"
+    return image, sites, (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let e := {link}.source p; "
+        f"let entry := ({link}.entry p).toNat; "
+        f"(entry, ({link}.image p).map UInt8.toNat, "
+        f"(e.pc, e.setup.map (fun s => (s.1, s.2.map UInt8.toNat)), "
+        f"e.op.map UInt8.toNat, e.next.map UInt8.toNat), "
+        f"(List.finRange 8).map (fun j => let b := {link}.branch p j; "
+        f"(entry + b.off, b.dest.toNat, b.op.map UInt8.toNat, b.next.map UInt8.toNat)), "
+        f"({wake}.linkedEntry p).toNat, ({wake}.image p).map UInt8.toNat, ({fetch}).map UInt8.toNat)")
+
+
+def deadline_edges(isa, registration):
+    sites, entry, body, window, branches, dest, callee, fetch = registration
+    pc, setup, raw, ret = window
+    require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
+            zip(setup, setup[1:] + [(pc, raw)], strict=True)), "discontinuous deadline setup")
+    calls = [(pc, [b for _, data in setup for b in data], raw, ret)]
+    suffix = [1, 0] if isa == "riscv64" else []
+    require(fetch == callee + suffix, "wrong wake_at fetch suffix")
+    require(all(edge[1] == dest for edge in branches), "wrong deadline callee")
+    return sites, entry, calls, branches, [(dest, callee, suffix)], body, b""
 
 
 def stream_close_registration(prefix, isa, profile):
@@ -280,6 +318,8 @@ def retirement_edges(isa, registration):
 def multiple_placement(args, target, path, model, registration, parent):
     if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
+    elif parent == "ConnDeadline":
+        sites, entry, calls, inner, leaves, body, tail = deadline_edges(args.isa, registration)
     elif parent == "HistoryReserve":
         sites, entry, calls, inner, leaves, body, tail = history_edges(args.isa, registration)
     elif parent == "DropSpaceRecords":
@@ -301,7 +341,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                      setups={pc: bytes(buf) for pc, buf, _, _ in calls}, nested=outgoing,
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
-                                                              "Conn", "Stream", "OnStreamClose")])
+                                                              "Conn", "Stream", "OnStreamClose", "ConnDeadline")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -360,6 +400,8 @@ def check_multiple_callees(entry, records):
 def registration(name, prefix, isa, target, profile):
     if name in ("Conn", "Stream"):
         return lookup_registration(name, isa, profile)
+    if name == "ConnDeadline":
+        return deadline_registration(prefix, isa, profile)
     if name == "OnStreamClose":
         return stream_close_registration(prefix, isa, profile)
     if name == "StreamLost":

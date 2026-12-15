@@ -700,6 +700,11 @@ quic_conn_deadline(conn, node, wake) -> status
 
 - The node wakeup policy uses the timer fields in [the internal layout](../../include/state.inc) and [the handshake timeout](../../include/quic.inc). The loss timer is set separately by [loss recovery](recovery.md#function-quic_set_loss_timer).
 
+### Proofs
+
+The [`equal` proof](../formal/quic-conn-deadline.md) covers the timer selection,
+each call to `quic_wake_at` and the return to `quic_connections`.
+
 ## Function `quic_copy`
 
 Copies the declared span of source bytes to a separate destination.
