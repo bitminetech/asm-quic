@@ -71,7 +71,7 @@ theorem nestedLink {os : OS} {a : Invocation os} {load : Load os.profile}
   let edge := (linkMap os.profile).release
   have members : (⟨(linkMap os.profile).heapEntry, edge.site, edge.call, edge.next⟩ :
       Quic.HeapFree.Registered.Edge) ∈ Quic.HeapFree.Registered.edges os.profile := by
-    cases os <;> simp [OS.profile, edge, linkMap, Quic.HeapFree.Registered.edges]
+    cases os <;> simp [OS.profile, Quic.StreamDropRx.ARM64.OS.profile, edge, linkMap, Quic.HeapFree.Registered.edges]
   have eqCall := (actual_release entry).1
   have callerId : p.entry = load.actualEntry := by change a.caller.actualEntry = _; rw [entry.caller]
   have valid := entry.geometry.codeValid

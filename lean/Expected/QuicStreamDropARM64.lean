@@ -1,3 +1,4 @@
+import Expected.QuicStreamDropRxARM64
 import Expected.QuicStreamDropContract
 import Expected.QuicHeapFreeARM64
 
@@ -57,12 +58,8 @@ inductive Steps (wrapper callee : Address) : List Event → State → State → 
       (tail : Steps wrapper callee events u t) :
       Steps wrapper callee (Quic.HeapFree.ARM64.observe callee i.val s :: events) s t
 
-inductive OS where | linux | windows | macos
-
-def OS.profile : OS → Profile
-  | .linux => .linuxArm
-  | .windows => .windowsArm
-  | .macos => .macosArm
+abbrev OS := Quic.StreamDropRx.ARM64.OS
+abbrev OS.profile : OS → Profile := Quic.StreamDropRx.ARM64.OS.profile
 
 structure Invocation (os : OS) where
   initial : State

@@ -111,6 +111,6 @@ theorem actual_release {os : OS} {load : Load os.profile} {a : Invocation os}
   have call := a.callee.callIdentity
   unfold returnPC
   rw [call, nested, heap, site, slide, same, linked]
-  cases os <;> (simp only [OS.profile, linkMap, Quic.Put24.Contract.Profile.callLength]; bv_omega)
+  cases os <;> (simp only [OS.profile, Quic.StreamDropRx.ARM64.OS.profile, linkMap, Quic.Put24.Contract.Profile.callLength]; bv_omega)
 
 end Quic.StreamDrop.ARM64

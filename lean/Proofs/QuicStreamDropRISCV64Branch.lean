@@ -114,14 +114,14 @@ theorem test_head (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 14)
 def returnTrace (p : Buffers) : List Event :=
   [event p 82,event p 84 [(.read,slot p 24,8)],event p 86,event p 88]
 
-theorem return_zero (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 82) :
+theorem return_zero (e : Loaded l a) (sp : HasWord s 2 (frame (buffers a)))
+    (link : wordAt (bytes a s) (slot (buffers a) 24) = (buffers a).ret) (pc : At (a := a) l s 82) :
     ∃ t, Steps l.actualEntry a.callee.actualEntry (returnTrace (buffers a)) s t ∧
       t.regs.get? .PC = some (continuation l) ∧ bytes a t = bytes a s ∧
       reg t .x10 = 0 ∧ ProtectedFrame a.footprint a.initial t := by
   let p := buffers a
   let m := bytes a s
   have mStart : bytes a s = m := rfl
-  have sp := ctl.sp
   obtain ⟨s48,run48,pc48,m48,w48_2,w48_10⟩ :
       ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 82] s u ∧
         At (a := a) l u 84 ∧ bytes a u = m ∧
@@ -160,7 +160,7 @@ theorem return_zero (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 8
     have fresh := word_set (s := s48) (n := 1) (base := l.actualEntry) (off := 84) (by decide) (mappedBytes (mapping a s48) (slot p 24) 8)
     have eq : mappedBytes (mapping a s48) (slot p 24) 8 = continuation l := by
       rw [mappedWord (stackFit e.geometry (d := 24) (by decide)).2.2 m48]
-      exact ctl.saved.link.trans (buffer_return e)
+      exact link.trans (buffer_return e)
     have result := HasWord.revalue fresh eq
     exact ⟨_,run,pc,mem,regStep_keeps w48_2 (by decide) (by decide) (by decide),
       regStep_keeps w48_10 (by decide) (by decide) (by decide),

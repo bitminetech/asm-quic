@@ -1,3 +1,4 @@
+import Expected.QuicStreamDropRxX86
 import Expected.QuicStreamDropContract
 import Expected.QuicHeapFreeX86
 
@@ -89,12 +90,8 @@ inductive Steps (wrapper callee : Address) : List Event → Cpu → Cpu → Prop
       (tail : Steps wrapper callee events (step i s) t) :
       Steps wrapper callee (Quic.HeapFree.X86_64.observe callee off s :: events) s t
 
-inductive OS where | linux | windows | macos
-
-def OS.profile : OS → Profile
-  | .linux => .linuxX86
-  | .windows => .windowsX86
-  | .macos => .macosX86
+abbrev OS := Quic.StreamDropRx.X86_64.OS
+abbrev OS.profile : OS → Profile := Quic.StreamDropRx.X86_64.OS.profile
 
 structure Invocation (os : OS) where
   initial : Cpu

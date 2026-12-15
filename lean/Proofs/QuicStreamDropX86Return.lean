@@ -13,10 +13,18 @@ def returnTrace (p : Buffers) : List Event :=
 def returnZero (b : Address) (s : Cpu) : Cpu :=
   scalar b (scalar b (scalar b s 113) 115) 119
 
+structure Restored {os : OS} (a : Invocation os) (s : Cpu) : Prop where
+  sp : s.regs.rsp = workingStack (buffers a)
+  live : s.ms = none
+  regs : ∀ j, preserved j → s.regs.get j = a.initial.regs.get j
+  ambient : ambient s = ambient a.initial
+  image : readsImage s.mem.read (buffers a).entry x86Image
+  returning : s.mem.readSize .q (buffers a).sp = (buffers a).ret
+
 set_option maxRecDepth 8000
 set_option maxHeartbeats 2400000 in
 theorem return_zero {os : OS} {l : Load os.profile} {a : Invocation os}
-    {s : Cpu} (entry : Loaded l a) (ctl : Control a s) (pc : s.rip = addr (buffers a).entry 113) :
+    {s : Cpu} (entry : Loaded l a) (ctl : Restored a s) (pc : s.rip = addr (buffers a).entry 113) :
     let p := buffers a
     let t := returnZero p.entry s
     Steps p.entry p.heapEntry (returnTrace p) s t ∧ t.rip = p.ret ∧ t.mem = s.mem ∧
@@ -26,7 +34,7 @@ theorem return_zero {os : OS} {l : Load os.profile} {a : Invocation os}
   let s68 := scalar p.entry s 113
   let s70 := scalar p.entry s68 115
   let s74 := scalar p.entry s70 119
-  have image := ctl.image entry
+  have image := ctl.image
   have code := canonical_code entry
   have stack : s70.regs.rsp = p.sp := by
     change s.regs.rsp + 24 = p.sp
@@ -36,7 +44,7 @@ theorem return_zero {os : OS} {l : Load os.profile} {a : Invocation os}
     bv_omega
   have returning : s70.mem.readSize .q s70.regs.rsp = p.ret := by
     rw [stack]
-    exact ctl.saved.returning
+    exact ctl.returning
   have canonicalRet : canonical (s70.mem.readSize .q s70.regs.rsp) = true := by
     rw [returning, entry.returning]
     exact entry.canonicalReturn

@@ -63,6 +63,6 @@ theorem actual_release {os : OS} {l : Load os.profile} {a : Invocation os} (h : 
   obtain ⟨target, site, slide⟩ := h.link
   unfold Quic.HeapFree.Registered.returnPC
   rw [a.callee.entryIdentity, a.callee.callIdentity, l.entryIdentity, target, site, slide, entry]
-  cases os <;> (simp only [OS.profile, linkMap, Quic.Put24.Contract.Profile.callLength]; bv_omega)
+  cases os <;> (simp only [OS.profile, Quic.StreamDropRx.X86_64.OS.profile, linkMap, Quic.Put24.Contract.Profile.callLength]; bv_omega)
 
 end Quic.StreamDrop.X86_64
