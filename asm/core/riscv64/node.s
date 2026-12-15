@@ -470,6 +470,7 @@ LOCAL_FUNCTION quic_event
     j       9f
 4:  li      t1, QUIC_EVENT_STREAM_CLOSE
     bne     t0, t1, 5f
+    mv      a1, s9
     call    quic_on_stream_close
     j       9f
 5:  li      t1, QUIC_EVENT_STREAM_RESET

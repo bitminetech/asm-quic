@@ -290,19 +290,30 @@ LOCAL_FUNCTION quic_on_stream_write
 9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 2
 END_FUNCTION quic_on_stream_write
 
-/* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
+/* quic_on_stream_close(event, state) -> status. Keep the zero lookup
+ * status and set FIN_WANT only for a live handle. */
 LOCAL_FUNCTION quic_on_stream_close
-    ENTER   0, 0, 1
+    push    %rbx
+    UNWIND_PUSH %rbx
+    sub     $16, %rsp
+    UNWIND_ALLOC 16
+    UNWIND_END_PROLOGUE
+    mov     %rsi, %rbx
     lea     QUIC_EV_STREAM(%rdi), %rsi
-    mov     %r15, %rdi
+    mov     %rbx, %rdi
     mov     %rsp, %rdx
     call    quic_stream
-    mov     (%rsp), %rax
-    test    %rax, %rax
+    mov     (%rsp), %rcx
+    test    %rcx, %rcx
     jz      9f
-    lea     (%r15,%rax), %rax
-    orq     $SF_FIN_WANT, S_FLAGS(%rax)
-9:  LEAVE   0, 0, 1
+    orq     $SF_FIN_WANT, S_FLAGS(%rbx,%rcx)
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $16, %rsp
+    UNWIND_FREE 16
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_stream_close
 
 /* quic_on_stream_reset(event): the application resets the stream both ways with its code. */

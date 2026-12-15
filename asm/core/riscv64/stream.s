@@ -279,21 +279,37 @@ LOCAL_FUNCTION quic_on_stream_write
 9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 1
 END_FUNCTION quic_on_stream_write
 
-/* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
+/* quic_on_stream_close(event, state) -> status. Keep the zero lookup
+ * status and set FIN_WANT only for a live handle. */
 LOCAL_FUNCTION quic_on_stream_close
-    ENTER   0, 0, 1
-    addi    a1, a0, QUIC_EV_STREAM
-    mv      a0, s9
-    addi    a2, sp, 80
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    mv      a2, a0
+    mv      a0, a1
+    sd      a0, 8(sp)
+    addi    a1, a2, QUIC_EV_STREAM
+    mv      a2, sp
     call    quic_stream
-    ld      a0, 80(sp)
-    beqz    a0, 9f
-    add     a0, s9, a0
-    ld      t0, S_FLAGS(a0)
-    ori     t0, t0, SF_FIN_WANT
-    sd      t0, S_FLAGS(a0)
-9:  LEAVE   0, 0, 1
+    ld      a1, 0(sp)
+    beqz    a1, 9f
+    ld      a2, 8(sp)
+    add     a2, a2, a1
+    ld      a1, S_FLAGS(a2)
+    ori     a1, a1, SF_FIN_WANT
+    sd      a1, S_FLAGS(a2)
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_stream_close
+/* Preserve the entry alignment of the following stream handlers. */
+.space 32
 
 /* quic_on_stream_reset(event): the application resets the stream both ways with its code. */
 LOCAL_FUNCTION quic_on_stream_reset

@@ -458,7 +458,7 @@ END_FUNCTION quic_step
 
 /* quic_event(event): hands one event to the function of its kind. */
 LOCAL_FUNCTION quic_event
-    ENTER   0
+    ENTER   0, 0, 1
     ldr     x9, [x0, #QUIC_EV_KIND]
     cmp     x9, #QUIC_EVENT_DATAGRAM
     b.ne    1f
@@ -482,6 +482,7 @@ LOCAL_FUNCTION quic_event
     b       9f
 4:  cmp     x9, #QUIC_EVENT_STREAM_CLOSE
     b.ne    5f
+    mov     x1, x27
     bl      quic_on_stream_close
     b       9f
 5:  cmp     x9, #QUIC_EVENT_STREAM_RESET
@@ -489,7 +490,7 @@ LOCAL_FUNCTION quic_event
     bl      quic_on_stream_reset
     b       9f
 6:  bl      quic_on_close
-9:  LEAVE   0
+9:  LEAVE   0, 0, 1
 END_FUNCTION quic_event
 
 /*

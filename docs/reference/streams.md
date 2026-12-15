@@ -348,39 +348,53 @@ quic_on_stream_write(event)
 
 ## Function `quic_on_stream_close`
 
-Ends the bytes of a stream.
+Requests a FIN after the bytes already queued on a live stream.
 
 ### Signature
 
 ```
-quic_on_stream_close(event)
+quic_on_stream_close(event, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`StreamCloseEvent`](node.md#type-streamcloseevent) |
+| `event` | input | [StreamCloseEvent](node.md#type-streamcloseevent) |
+| `state` | state | Aligned node state with an independently verified extent |
+
+### Returns
+
+- Status zero for each call, including repeated closes and stale handles.
+
+### Caller must
+
+- Pass the checked 24-byte event and the independently bounded, well-formed node state. Keep both buffers aligned to 8 bytes and disjoint from one another, code and the private stack.
+- Keep the event stable and grant exclusive access to the state through return. Establish the stream table layout required by [stream lookup](node.md#function-quic_stream).
+- Treat the addresses, handle and lookup projection as public. The previous flags and queued bytes remain private. Keep caller timing and use of the result independent of private data.
 
 ### Function does
 
-- A FIN follows the queue.
+- Pass the handle at byte 16 and a private output word to `quic_stream`.
+- On a live handle, set bit 4 of the slot's flags word at byte 48. Preserve all other bits and the queued data. Leave state unchanged on a lookup miss.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, retains a loan or sends a packet.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack of 32 bytes per ISA, including the x86-64 return address. Including nested calls the bounds are 56 bytes on x86-64, 64 on ARM64 and 48 on RV64.
+- Including nested calls the instruction bounds are 41 on x86-64, 48 on ARM64 and 51 on RV64.
 
 ### ABI
 
-- Role: L0.
-- Symbol: `quic_on_stream_close`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `event`.
+- Role: L0. Local symbol `quic_on_stream_close`.
+- Pass the event pointer followed by the state pointer. Return the unsigned status in the core ABI integer return register.
+
+### Reference
+
+- [Local FIN request](../../lean/Reference/QuicStreamClose.lean) and [slot layout](../../include/state.inc). The transition follows RFC 9000 section 3.1. The event and flags representation are internal.
 
 ## Function `quic_on_stream_reset`
 

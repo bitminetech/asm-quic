@@ -460,6 +460,7 @@ LOCAL_FUNCTION quic_event
     jmp     9f
 4:  cmp     $QUIC_EVENT_STREAM_CLOSE, %rax
     jne     5f
+    mov     %r15, %rsi
     call    quic_on_stream_close
     jmp     9f
 5:  cmp     $QUIC_EVENT_STREAM_RESET, %rax

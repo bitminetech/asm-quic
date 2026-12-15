@@ -282,21 +282,34 @@ END_FUNCTION quic_on_stream_write
 /* Retain the next linked entry after shortening the save sequence. */
 .space 4
 
-/* quic_on_stream_close(event): no more bytes: a FIN follows the queue. */
+/* quic_on_stream_close(event, state) -> status. Keep the zero lookup
+ * status and set FIN_WANT only for a live handle. */
 LOCAL_FUNCTION quic_on_stream_close
-    ENTER   0, 0, 1
-    add     x1, x0, #QUIC_EV_STREAM
-    mov     x0, x27
-    add     x2, sp, #64
+    stp     x29, x30, [sp, #-32]!
+    UNWIND_SAVE_FPLR_X 32
+    mov     x29, sp
+    UNWIND_SET_FP
+    UNWIND_END_PROLOGUE
+    mov     x9, x0
+    mov     x0, x1
+    str     x0, [sp, #24]
+    add     x1, x9, #QUIC_EV_STREAM
+    add     x2, sp, #16
     bl      quic_stream
-    ldr     x0, [sp, #64]
-    cbz     x0, 9f
-    add     x0, x27, x0
-    ldr     x9, [x0, #S_FLAGS]
+    ldp     x9, x10, [sp, #16]
+    cbz     x9, 9f
+    add     x10, x10, x9
+    ldr     x9, [x10, #S_FLAGS]
     orr     x9, x9, #SF_FIN_WANT
-    str     x9, [x0, #S_FLAGS]
-9:  LEAVE   0, 0, 1
+    str     x9, [x10, #S_FLAGS]
+9:  UNWIND_BEGIN_EPILOGUE
+    ldp     x29, x30, [sp], #32
+    UNWIND_RESTORE_FPLR_X 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_stream_close
+/* Preserve the entry alignment of the following stream handlers. */
+.space 4
 
 /* quic_on_stream_reset(event): the application resets the stream both ways with its code. */
 LOCAL_FUNCTION quic_on_stream_reset

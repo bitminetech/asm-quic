@@ -168,6 +168,8 @@ def single_call_edges(parent, isa, registration):
     require(tail == suffix, f"wrong {parent} fetch suffix")
     calls = []
     widths = [8] * MULTIPLE[parent][1]
+    if parent == "Stream" and isa != "x86_64":
+        widths = [8, 7, 8]
     if isa == "x86_64":
         widths = {"Conn": [7, 8], "Stream": [8, 6, 7]}.get(parent, widths)
     for (pc, setup, raw, ret), width in zip(windows, widths, strict=True):
