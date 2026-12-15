@@ -48,6 +48,7 @@ NAMES = {
     "Layout": ("quic_layout", ["quic_state_size", "quic_init"]),
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
     "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
+    "StreamResetLocal": ("quic_stream_reset_local", ["quic_on_stream_write", "quic_on_stream_reset"]),
     "StreamDrop": ("quic_stream_drop", ["quic_stream_reset_local", "quic_on_stop_sending"]),
     "StreamDropRx": ("quic_stream_drop_rx", ["quic_stream_drop", "quic_on_reset_stream"]),
     "StreamHandle": ("quic_stream_handle", ["quic_stream_tell"] * 5),

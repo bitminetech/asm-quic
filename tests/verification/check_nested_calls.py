@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_stream_reset_local": (("quic_stream_drop", 1),),
     "quic_stream_drop": (("quic_heap_free", 1), ("quic_stream_drop_rx", 1)),
     "quic_check_event": (("quic_check_addr", 2),),
     "quic_conn": (("quic_slot", 1),),
@@ -120,6 +121,7 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "DropSpaceRecords": ("quic_drop_space_records", 2),
             "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
             "ConnDeadline": ("quic_conn_deadline", 1),
+            "StreamResetLocal": ("quic_stream_reset_local", 2),
             "StreamDrop": ("quic_stream_drop", 2),
             "CheckEvent": ("quic_check_event", 1),
             "OnClose": ("quic_on_close", 1),
@@ -150,33 +152,41 @@ def lookup_registration(name, isa, profile):
         f"(Quic.Slot.Registered.image p).map UInt8.toNat)")
 
 
-def stream_drop_registration(prefix, isa, target, profile):
-    root = "Quic.StreamDrop.Registered"
+def stream_cleanup_registration(name, prefix, isa, target, profile):
+    root = f"Quic.{name}.Registered"
     sites = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
     os = "" if isa == "riscv64" else " ." + target.split("-")[0]
     machine = prefix.rsplit(".", 1)[1]
-    image = f"({root}.fetchImage .{profile})"
+    if name == "StreamDrop":
+        image = f"({root}.fetchImage .{profile})"
+        edges = "[(m.release, m.heapEntry), (m.receive, m.rxEntry)]"
+        children = (f"[(Quic.HeapFree.{machine}.registered{os}).image.map UInt8.toNat, "
+                    f"(Quic.StreamDropRx.Registered.fetchImage .{profile}).map UInt8.toNat]")
+    else:
+        image = f"({root}.image .{profile})"
+        edges = "[(m.cleanup, m.dropEntry)]"
+        children = f"[(Quic.StreamDrop.Registered.fetchImage .{profile}).map UInt8.toNat]"
     return image, f"{root}.{sites}", (
         f"let m := {root}.linkMap .{profile}; "
         f"(m.entry.toNat, {image}.map UInt8.toNat, "
         "m.incoming.map (fun (setup, e) => (e.site.toNat, "
         "setup.map (fun (s : BitVec 64 × List UInt8) => (s.1.toNat, s.2.map UInt8.toNat)), "
         "e.call.map UInt8.toNat, e.next.map UInt8.toNat)), "
-        "[(m.release, m.heapEntry), (m.receive, m.rxEntry)].map (fun (e, dest) => "
+        f"{edges}.map (fun (e, dest) => "
         "(e.site.toNat, dest.toNat, e.call.map UInt8.toNat, e.next.map UInt8.toNat)), "
-        f"(Quic.HeapFree.{machine}.registered{os}).image.map UInt8.toNat, "
-        f"(Quic.StreamDropRx.Registered.fetchImage .{profile}).map UInt8.toNat)")
+        f"{children})")
 
 
-def stream_drop_edges(registration):
-    sites, entry, body, incoming, inner, heap, receive = registration
+def stream_cleanup_edges(parent, registration):
+    sites, entry, body, incoming, inner, children = registration
     calls = []
     for pc, setup, raw, ret in incoming:
         require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
                 zip(setup, setup[1:] + [(pc, [])])), "discontinuous stream cleanup setup")
         calls.append((pc, [b for _, data in setup for b in data], raw, ret))
-    require(len(inner) == 2, "wrong stream cleanup call count")
-    leaves = [(inner[0][1], heap, []), (inner[1][1], receive, [])]
+    expected = len(CALLEES[MULTIPLE[parent][0]])
+    require(len(inner) == len(children) == expected, "wrong stream cleanup call count")
+    leaves = [(edge[1], data, []) for edge, data in zip(inner, children, strict=True)]
     return sites, entry, calls, inner, leaves, body, b""
 
 
@@ -419,8 +429,8 @@ def retirement_edges(isa, registration):
 def multiple_placement(args, target, path, model, registration, parent):
     if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
-    elif parent == "StreamDrop":
-        sites, entry, calls, inner, leaves, body, tail = stream_drop_edges(registration)
+    elif parent in ("StreamDrop", "StreamResetLocal"):
+        sites, entry, calls, inner, leaves, body, tail = stream_cleanup_edges(parent, registration)
     elif parent == "CheckEvent":
         sites, entry, calls, inner, leaves, body, tail = event_edges(registration)
     elif parent == "OnClose":
@@ -449,7 +459,8 @@ def multiple_placement(args, target, path, model, registration, parent):
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
-                                                              "ConnDeadline", "CheckEvent", "StreamDrop")])
+                                                              "ConnDeadline", "CheckEvent", "StreamDrop",
+                                                              "StreamResetLocal")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -553,8 +564,8 @@ def registration(name, prefix, isa, target, profile):
                 f"{dispatch}.instruction.map UInt8.toNat, {dispatch}.continuation.map UInt8.toNat)], "
                 f"({layout}.linkedEntry .{profile}).toNat, [{root}.childSite .{profile}], "
                 f"({layout}.fetchImage .{profile}).map UInt8.toNat, {image}.map UInt8.toNat)")
-    if name == "StreamDrop":
-        return stream_drop_registration(prefix, isa, target, profile)
+    if name in ("StreamDrop", "StreamResetLocal"):
+        return stream_cleanup_registration(name, prefix, isa, target, profile)
     if name == "StreamDropRx":
         root = "Quic.StreamDropRx.Registered"
         table = f"({root}.linkMap .{profile})"

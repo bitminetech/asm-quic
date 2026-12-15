@@ -91,6 +91,7 @@ REGISTERED = {
     "Handle": (leaves, "node", False),
     "StreamDropRx": (nested, "streams", False),
     "StreamDrop": (nested, "streams", False),
+    "StreamResetLocal": (nested, "streams", False),
     "StreamHandle": (nested, "node", False),
     "DerSigGet": (nested, "certificates", False),
     "DerSigPut": (nested, "certificates", False),

@@ -239,6 +239,11 @@ IMAGES = {
         "riscv64": "3c126ce170d15390fcd6fa6c8777927fcbe41e027e8c888cd263c1c386a0afb5",
         "x86_64": "89d337750f4a6f5a329f29075ed096124ba5e11baee5382d3dcbe259913f684f"
     },
+    "StreamResetLocal": {
+        "arm64": "dc3d6e3b25b092f06c3e7cfe2d85856ca298b172b70d75f797551b7dae621cf4",
+        "riscv64": "e9e7c96c19b5cefae4d2d5f9bca53412493ec1ee33eed20f6ac6e0f79878bd0d",
+        "x86_64": "3331a3b187d1c98b865ba60b214006333a7ba6419ecdb54b03f83db3942b602c"
+    },
     "StreamDrop": {
         "arm64": "d57df63315c9ff9331ffc64374676d4c4075f25dfe16125399e839f99cc60f38",
         "riscv64": "a67b66451b91fa58c7eacc1439a89d27d90a217628bb76e49f06f8a492c12628",
@@ -682,7 +687,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name == "HeapAlloc" and suffix == "ARM64":
         return "QuicHeapAllocARM64Baseline"
-    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "StreamDrop"):
+    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "StreamDrop", "StreamResetLocal"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"
@@ -721,7 +726,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name == "StreamDrop":
+    if name in ("StreamDrop", "StreamResetLocal"):
         return module_name(name, suffix) + "Complete"
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Targets"
@@ -878,7 +883,7 @@ def validate(job, args, manifest, name):
     if name == "DropSpaceRecords":
         inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
                        "tests/runner/drop_space_records_image_vectors.c"])
-    if name == "StreamDrop":
+    if name in ("StreamDrop", "StreamResetLocal"):
         inputs.extend(["tests/runner/stream_drop.c", "tests/verification/stream_drop_linux.sh"])
     if name == "CheckEvent":
         inputs.extend(["tests/runner/check_event.c", "tests/verification/check_event_linux.sh"])

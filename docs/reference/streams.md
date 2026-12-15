@@ -507,6 +507,10 @@ quic_stream_reset_local(state, stream_offset, code) -> status
 - The symbol `quic_stream_reset_local` is local to its object.
 - Arguments follow signature order and the core ABI of section 6.
 
+### Proofs
+
+The `equal` statements cover first and repeated resets, including the conditional cleanup call. See the [reference](../../lean/Reference/QuicStreamResetLocal.lean) and the expected statements for [ARM64](../../lean/Expected/QuicStreamResetLocalARM64Complete.lean), [x86-64](../../lean/Expected/QuicStreamResetLocalX86Complete.lean) and [RV64](../../lean/Expected/QuicStreamResetLocalRISCV64Complete.lean).
+
 ## Function `quic_stream_drop`
 
 Frees the send queue and, when receive processing has finished, the receive queue. See the [formal contract](../formal/quic-stream-drop.md).
