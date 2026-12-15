@@ -273,8 +273,10 @@ LOCAL_FUNCTION quic_on_stream_write
     add     t0, t0, s6
     sd      t0, S_WRITTEN(s2)
     j       9f
-8:  mv      a0, s2
-    li      a1, 0
+8:  mv      a0, s9
+    addi    a1, sp, 80
+    addi    a2, sp, 88
+    sd      zero, 0(a2)
     call    quic_stream_reset_local
 9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 1
 END_FUNCTION quic_on_stream_write
@@ -311,32 +313,54 @@ END_FUNCTION quic_on_stream_close
 /* Preserve the entry alignment of the following stream handlers. */
 .space 32
 
-/* quic_on_stream_reset(event): the application resets the stream both ways with its code. */
+/* quic_on_stream_reset(event, state) -> status: the application resets the stream both ways with its code. */
 LOCAL_FUNCTION quic_on_stream_reset
-    ENTER   0, 0, 1
-    mv      s2, a0
-    addi    a1, a0, QUIC_EV_STREAM
-    mv      a0, s9
-    addi    a2, sp, 80
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    sd      a0, 16(sp)
+    mv      a2, a0
+    mv      a0, a1
+    sd      a0, 8(sp)
+    addi    a1, a2, QUIC_EV_STREAM
+    mv      a2, sp
     call    quic_stream
-    ld      a0, 80(sp)
-    beqz    a0, 9f
-    add     a0, s9, a0
-    ld      a1, QUIC_EV_CODE(s2)
+    ld      a1, 0(sp)
+    beqz    a1, 9f
+    ld      a0, 8(sp)
+    mv      a1, sp
+    ld      a2, 16(sp)
+    addi    a2, a2, QUIC_EV_CODE
     call    quic_stream_reset_local
-9:  LEAVE   0, 0, 1
+9:  UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_stream_reset
+/* Keep the next linked entry stable after reducing the frame. */
+.space 32
 
 /*
- * quic_stream_reset_local(stream, code): RESET_STREAM and STOP_SENDING with
+ * quic_stream_reset_local(state, stream_offset, code) -> status: RESET_STREAM and STOP_SENDING with
  * the code go out; the queue is dropped; the peer's data is no longer heard.
  * The application is not told.
  */
 LOCAL_FUNCTION quic_stream_reset_local
-    ENTER   0
-    mv      s2, a0
-    sd      a1, S_APP_CODE(s2)
-    ld      t0, S_FLAGS(s2)
+    addi    sp, sp, -16
+    UNWIND_ALLOC 16
+    sd      ra, 8(sp)
+    UNWIND_SAVE ra, 8
+    UNWIND_END_PROLOGUE
+    ld      a3, 0(a1)
+    add     a3, a0, a3
+    ld      a4, 0(a2)
+    sd      a4, S_APP_CODE(a3)
+    ld      t0, S_FLAGS(a3)
     mv      t1, t0
     ANDV    t1, SF_RESET
     bnez    t1, 9f
@@ -345,33 +369,63 @@ LOCAL_FUNCTION quic_stream_reset_local
     bnez    t1, 1f
     ORV     t0, (SF_STOP_SEND | SF_RX_DONE)
 1:  BICV    t0, (SF_TELL_RESET | SF_TELL_FIN)
-    sd      t0, S_FLAGS(s2)
+    sd      t0, S_FLAGS(a3)
     call    quic_stream_drop
-9:  LEAVE   0
+9:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 8(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 16
+    UNWIND_FREE 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_reset_local
+/* Keep the next linked entry stable after reducing the frame. */
+.space 48
 
-/* quic_stream_drop(): the queue of the stream at s2 is freed, and its segments when its receive side is over. */
+/* quic_stream_drop(state, stream_offset) -> status. */
 LOCAL_FUNCTION quic_stream_drop
-    ENTER   HEAP_FREE_LOCALS
-1:  ld      a0, S_Q_HEAD(s2)
-    beqz    a0, 2f
-    add     t0, s9, a0
-    ld      t0, Q_NEXT(t0)
-    sd      t0, S_Q_HEAD(s2)
-    HEAP_FREE 0
+    addi    sp, sp, -32
+    UNWIND_ALLOC 32
+    sd      ra, 24(sp)
+    UNWIND_SAVE ra, 24
+    UNWIND_END_PROLOGUE
+    ld      t0, 0(a1)
+    add     t0, a0, t0
+    sd      a0, 0(sp)
+    sd      t0, 8(sp)
+1:  ld      t0, 8(sp)
+    ld      t1, S_Q_HEAD(t0)
+    beqz    t1, 2f
+    ld      a0, 0(sp)
+    add     t2, a0, t1
+    ld      t2, Q_NEXT(t2)
+    sd      t2, S_Q_HEAD(t0)
+    sd      t1, 16(sp)
+    addi    a1, sp, 16
+    call    quic_heap_free
     j       1b
-2:  sd      zero, S_Q_TAIL(s2)
-    sd      zero, S_NLOST(s2)
-    ld      t0, S_FLAGS(s2)
-    andi    t0, t0, SF_RX_DONE
-    beqz    t0, 9f
-    sub     t0, s2, s9
-    sd      t0, FL(sp)
-    mv      a0, s9
-    addi    a1, sp, FL
+2:  sd      zero, S_Q_TAIL(t0)
+    sd      zero, S_NLOST(t0)
+    ld      t1, S_FLAGS(t0)
+    andi    t1, t1, SF_RX_DONE
+    beqz    t1, 3f
+    ld      a0, 0(sp)
+    sub     t1, t0, a0
+    sd      t1, 16(sp)
+    addi    a1, sp, 16
     call    quic_stream_drop_rx
-9:  LEAVE   HEAP_FREE_LOCALS
+3:  li      a0, 0
+    UNWIND_BEGIN_EPILOGUE
+    ld      ra, 24(sp)
+    UNWIND_RESTORE ra
+    addi    sp, sp, 32
+    UNWIND_FREE 32
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_drop
+/* Keep the next linked entry stable after reducing the frame. */
+.space 32
 
 /* quic_stream_drop_rx(state, stream_offset) -> status. */
 LOCAL_FUNCTION quic_stream_drop_rx
@@ -957,7 +1011,7 @@ END_FUNCTION quic_on_reset_stream
  * hears STREAM_RESET with the code.
  */
 LOCAL_FUNCTION quic_on_stop_sending
-    ENTER   0
+    ENTER   0, 0, 1
     mv      s5, a1
     call    quic_peer_stream
     bnez    a1, 8f
@@ -975,12 +1029,16 @@ LOCAL_FUNCTION quic_on_stop_sending
     bnez    t1, 1f
     ori     t0, t0, SF_TELL_RESET
 1:  sd      t0, S_FLAGS(s2)
+    sub     t0, s2, s9
+    sd      t0, 80(sp)
+    mv      a0, s9
+    addi    a1, sp, 80
     call    quic_stream_drop
     j       9f
 8:  mv      a0, a1
     j       99f
 9:  li      a0, 0
-99: LEAVE   0
+99: LEAVE   0, 0, 1
 END_FUNCTION quic_on_stop_sending
 
 /* quic_on_max_stream_data(id, max) -> 0 or the error code. */

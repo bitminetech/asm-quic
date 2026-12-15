@@ -30,11 +30,11 @@
  * unrelated verified entry points retain their existing addresses. */
 #if defined(__linux__)
 #if defined(__x86_64__)
-#define UNWIND_RESERVE 320
+#define UNWIND_RESERVE 448
 #elif defined(__aarch64__)
-#define UNWIND_RESERVE 312
+#define UNWIND_RESERVE 440
 #elif defined(__riscv)
-#define UNWIND_RESERVE 344
+#define UNWIND_RESERVE 536
 #endif
 static const uint8_t unwind_reserve[UNWIND_RESERVE] __attribute__((used, aligned(8))) = {0};
 #endif

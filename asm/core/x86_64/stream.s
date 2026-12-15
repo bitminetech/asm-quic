@@ -232,7 +232,7 @@ END_FUNCTION quic_on_open_stream
  * one chunk. A stream whose queue would pass stream_queue, or whose chunk the
  * heap cannot hold, is reset with code 0. A stream the application closed or
  * reset ignores it. rbp stream, r12 the chunk offset, r13 the chunk,
- * X23 the event, X24 the count.
+ * X23 the event, X24 the stream offset, rbx the count.
  */
 LOCAL_FUNCTION quic_on_stream_write
     ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 2
@@ -249,7 +249,7 @@ LOCAL_FUNCTION quic_on_stream_write
     jnz     9f
     mov     X23(%rsp), %rcx
     mov     QUIC_EV_WRITE_COUNT(%rcx), %rax
-    mov     %rax, X24(%rsp)
+    mov     %rax, %rbx
     test    %rax, %rax
     jz      9f
     mov     S_WRITTEN(%rbp), %rcx
@@ -265,12 +265,11 @@ LOCAL_FUNCTION quic_on_stream_write
     mov     %rax, %r12
     lea     (%r15,%r12), %r13
     movq    $0, Q_NEXT(%r13)
-    mov     X24(%rsp), %rax
-    mov     %rax, Q_LEN(%r13)
+    mov     %rbx, Q_LEN(%r13)
     lea     Q_DATA(%r13), %rdi
     mov     X23(%rsp), %rsi
     add     $QUIC_EV_WRITE_DATA, %rsi
-    mov     X24(%rsp), %rdx
+    mov     %rbx, %rdx
     COPY_BYTES 0
     mov     S_Q_TAIL(%rbp), %rax
     test    %rax, %rax
@@ -281,11 +280,12 @@ LOCAL_FUNCTION quic_on_stream_write
     mov     S_WRITTEN(%rbp), %rax
     mov     %rax, S_Q_BASE(%rbp)
 2:  mov     %r12, S_Q_TAIL(%rbp)
-    mov     X24(%rsp), %rax
-    add     %rax, S_WRITTEN(%rbp)
+    add     %rbx, S_WRITTEN(%rbp)
     jmp     9f
-8:  mov     %rbp, %rdi
-    xor     %esi, %esi
+8:  movq    $0, X23(%rsp)
+    lea     X24(%rsp), %rsi
+    mov     %rsp, %rdx
+    mov     %r15, %rdi
     call    quic_stream_reset_local
 9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 2
 END_FUNCTION quic_on_stream_write
@@ -316,33 +316,50 @@ LOCAL_FUNCTION quic_on_stream_close
     ret
 END_FUNCTION quic_on_stream_close
 
-/* quic_on_stream_reset(event): the application resets the stream both ways with its code. */
+/* quic_on_stream_reset(event, state) -> status: the application resets the stream both ways with its code. */
 LOCAL_FUNCTION quic_on_stream_reset
-    ENTER   0, 0, 1
-    mov     %rdi, %rbp
-    lea     QUIC_EV_STREAM(%rbp), %rsi
-    mov     %r15, %rdi
-    lea     X24(%rsp), %rdx
+    push    %rbx
+    UNWIND_PUSH %rbx
+    sub     $16, %rsp
+    UNWIND_ALLOC 16
+    UNWIND_END_PROLOGUE
+    mov     %rdi, 8(%rsp)
+    mov     %rsi, %rbx
+    lea     QUIC_EV_STREAM(%rdi), %rsi
+    mov     %rbx, %rdi
+    mov     %rsp, %rdx
     call    quic_stream
-    mov     X24(%rsp), %rax
-    test    %rax, %rax
+    mov     (%rsp), %rcx
+    test    %rcx, %rcx
     jz      9f
-    lea     (%r15,%rax), %rdi
-    mov     QUIC_EV_CODE(%rbp), %rsi
+    mov     %rbx, %rdi
+    mov     %rsp, %rsi
+    mov     8(%rsp), %rdx
+    add     $QUIC_EV_CODE, %rdx
     call    quic_stream_reset_local
-9:  LEAVE   0, 0, 1
+9:  UNWIND_BEGIN_EPILOGUE
+    add     $16, %rsp
+    UNWIND_FREE 16
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_stream_reset
 
 /*
- * quic_stream_reset_local(stream, code): RESET_STREAM and STOP_SENDING with
+ * quic_stream_reset_local(state, stream_offset, code) -> status: RESET_STREAM and STOP_SENDING with
  * the code go out; the queue is dropped; the peer's data is no longer heard.
- * The application is not told. rbp the stream.
+ * The application is not told.
  */
 LOCAL_FUNCTION quic_stream_reset_local
-    ENTER   0
-    mov     %rdi, %rbp
-    mov     %rsi, S_APP_CODE(%rbp)
-    mov     S_FLAGS(%rbp), %rax
+    sub     $8, %rsp
+    UNWIND_ALLOC 8
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rcx
+    add     %rdi, %rcx
+    mov     (%rdx), %rax
+    mov     %rax, S_APP_CODE(%rcx)
+    mov     S_FLAGS(%rcx), %rax
     test    $SF_RESET, %rax
     jnz     9f
     or      $(SF_RESET | SF_RESET_SEND | SF_TOLD_RESET), %rax
@@ -350,32 +367,53 @@ LOCAL_FUNCTION quic_stream_reset_local
     jnz     1f
     or      $(SF_STOP_SEND | SF_RX_DONE), %rax
 1:  and     $~(SF_TELL_RESET | SF_TELL_FIN), %rax
-    mov     %rax, S_FLAGS(%rbp)
+    mov     %rax, S_FLAGS(%rcx)
     call    quic_stream_drop
-9:  LEAVE   0
+9:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $8, %rsp
+    UNWIND_FREE 8
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_reset_local
+/* Keep the next linked entry stable after reducing the frame. */
+.space 16
 
-/* quic_stream_drop(): the queue of the stream at rbp is freed, and its segments when its receive side is over. */
+/* quic_stream_drop(state, stream_offset) -> status. */
 LOCAL_FUNCTION quic_stream_drop
-    ENTER   HEAP_FREE_LOCALS
-1:  mov     S_Q_HEAD(%rbp), %rdi
-    test    %rdi, %rdi
+    sub     $24, %rsp
+    UNWIND_ALLOC 24
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rax
+    add     %rdi, %rax
+    mov     %rdi, 0(%rsp)
+    mov     %rax, 8(%rsp)
+1:  mov     8(%rsp), %rcx
+    mov     S_Q_HEAD(%rcx), %rdx
+    test    %rdx, %rdx
     jz      2f
-    mov     Q_NEXT(%r15,%rdi), %rax
-    mov     %rax, S_Q_HEAD(%rbp)
-    HEAP_FREE 0
+    mov     0(%rsp), %rdi
+    mov     Q_NEXT(%rdi,%rdx), %rax
+    mov     %rax, S_Q_HEAD(%rcx)
+    mov     %rdx, 16(%rsp)
+    lea     16(%rsp), %rsi
+    call    quic_heap_free
     jmp     1b
-2:  movq    $0, S_Q_TAIL(%rbp)
-    movq    $0, S_NLOST(%rbp)
-    testq   $SF_RX_DONE, S_FLAGS(%rbp)
-    jz      9f
-    mov     %rbp, %rax
-    sub     %r15, %rax
-    mov     %rax, 32(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+2:  movq    $0, S_Q_TAIL(%rcx)
+    movq    $0, S_NLOST(%rcx)
+    testq   $SF_RX_DONE, S_FLAGS(%rcx)
+    jz      3f
+    mov     0(%rsp), %rdi
+    sub     %rdi, %rcx
+    mov     %rcx, 16(%rsp)
+    lea     16(%rsp), %rsi
     call    quic_stream_drop_rx
-9:  LEAVE   HEAP_FREE_LOCALS
+3:  xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $24, %rsp
+    UNWIND_FREE 24
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_stream_drop
 
 /* quic_stream_drop_rx(state, stream_offset) -> status. */
@@ -1015,7 +1053,7 @@ END_FUNCTION quic_on_reset_stream
  * hears STREAM_RESET with the code. rbp stream, X23 code.
  */
 LOCAL_FUNCTION quic_on_stop_sending
-    ENTER   0
+    ENTER   0, 0, 1
     mov     %rsi, X23(%rsp)
     call    quic_peer_stream
     test    %rdx, %rdx
@@ -1034,12 +1072,16 @@ LOCAL_FUNCTION quic_on_stop_sending
     jnz     1f
     or      $SF_TELL_RESET, %rax
 1:  mov     %rax, S_FLAGS(%rbp)
+    sub     %r15, %rbp
+    mov     %rbp, X23(%rsp)
+    mov     %r15, %rdi
+    mov     %rsp, %rsi
     call    quic_stream_drop
     jmp     9f
 8:  mov     %rdx, %rax
     jmp     99f
 9:  xor     %eax, %eax
-99: LEAVE   0
+99: LEAVE   0, 0, 1
 END_FUNCTION quic_on_stop_sending
 
 /* quic_on_max_stream_data(id, max) -> 0 or the error code. X23 max. */

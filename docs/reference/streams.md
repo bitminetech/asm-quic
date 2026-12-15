@@ -408,69 +408,104 @@ Resets a stream for the application.
 ### Signature
 
 ```
-quic_on_stream_reset(event)
+quic_on_stream_reset(event, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`StreamResetEvent`](node.md#type-streamresetevent) |
+| `event` | Input | A validated 32-byte [StreamResetEvent](node.md#type-streamresetevent) |
+| `state` | State | Aligned state arena with an independently accessible extent covering `ST_SIZE` bytes |
+
+### Returns
+
+- Every permitted call returns `QUIC_OK`.
+
+### Caller must
+
+- Borrow the state exclusively and provide disjoint inputs with independent accessible extents and section 6 alignment.
+- Provide a valid buddy heap. Each affected stream owns two finite, disjoint, zero-terminated chains of distinct allocated blocks for queued sends and received segments.
+- Provide the stream table required by `quic_stream`. The event handle may be stale or out of range.
+
+### Function does
+
+- Look up the stream handle at event offset 16 and leave the state unchanged when it does not identify a live stream.
+- For a live stream, pass its state-relative offset and the code at event offset 24 to `quic_stream_reset_local`.
 
 ### Function never
 
-- Makes an OS call.
+- Write to the inputs, release unrelated blocks, release a block twice, or issue OS actions.
+
+### Effects
+
+- The allocator may coalesce free buddies. The stream retains every allocation outside the chains being discarded.
+- Public data include buffer addresses, extents, stream identity, queue topology, allocator topology and the control flags used to decide which queues to discard. Payloads and the value of any application error code do not determine the execution trace.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 32 bytes on x86-64 including the entry return slot, 48 bytes on ARM64 and 32 bytes on RV64. Reserve additional space for the larger of the two nested call paths.
+- Each release removes one owned allocation. Both chains together have at most one block per 64 bytes of heap capacity.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `quic_on_stream_reset`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `event`.
+- The symbol `quic_on_stream_reset` is local to its object.
+- Arguments follow signature order and the core ABI of section 6.
 
 ## Function `quic_stream_reset_local`
 
-Resets a stream both ways.
+Records a local stream reset.
 
 ### Signature
 
 ```
-quic_stream_reset_local(stream, code)
+quic_stream_reset_local(state, stream_offset, code) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
-| `code` | input | u64: the application error code |
+| `state` | State | Aligned state arena with an independently accessible extent covering `ST_SIZE` bytes |
+| `stream_offset` | Input | Aligned little-endian 8-byte state-relative offset of a live stream slot |
+| `code` | Input | Aligned little-endian 8-byte application error code |
+
+### Returns
+
+- Every permitted call returns `QUIC_OK`.
+
+### Caller must
+
+- Borrow the state exclusively and provide disjoint inputs with independent accessible extents and section 6 alignment.
+- Provide a valid buddy heap. Each affected stream owns two finite, disjoint, zero-terminated chains of distinct allocated blocks for queued sends and received segments.
+- Provide the live slot in the stream table before the heap.
 
 ### Function does
 
-- Sends RESET_STREAM and STOP_SENDING with the code.
-- Drops the queue.
-- Stops taking the data of the peer.
+- Store the supplied code in `S_APP_CODE`. If the stream is already reset, return immediately.
+- Set `SF_RESET`, `SF_RESET_SEND` and `SF_TOLD_RESET`. If the receive side was open, set `SF_STOP_SEND` and `SF_RX_DONE`.
+- Clear pending reset and FIN notifications, then call `quic_stream_drop` to discard both queues.
 
 ### Function never
 
-- Makes an OS call.
+- Write to the inputs, release unrelated blocks, release a block twice, or issue OS actions.
+
+### Effects
+
+- The allocator may coalesce free buddies. The stream retains every allocation outside the chains being discarded.
+- Public data include buffer addresses, extents, stream identity, queue topology, allocator topology and the control flags used to decide which queues to discard. Payloads and the value of any application error code do not determine the execution trace.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 16 bytes on all three ISAs, including the entry return slot on x86-64. Reserve additional space for `quic_stream_drop` and its callees.
+- Each release removes one owned allocation. Both chains together have at most one block per 64 bytes of heap capacity.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `quic_stream_reset_local`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `stream`, `code`.
+- The symbol `quic_stream_reset_local` is local to its object.
+- Arguments follow signature order and the core ABI of section 6.
 
 ## Function `quic_stream_drop`
 
@@ -479,27 +514,51 @@ Frees the send queue of a stream.
 ### Signature
 
 ```
-quic_stream_drop()
+quic_stream_drop(state, stream_offset) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | State | Aligned state arena with an independently accessible extent covering `ST_SIZE` bytes |
+| `stream_offset` | Input | Aligned little-endian 8-byte state-relative offset of a live stream slot |
+
+### Returns
+
+- Every permitted call returns `QUIC_OK`.
+
+### Caller must
+
+- Borrow the state exclusively and provide disjoint inputs with independent accessible extents and section 6 alignment.
+- Provide a valid buddy heap. Each affected stream owns two finite, disjoint, zero-terminated chains of distinct allocated blocks for queued sends and received segments.
+- Provide the live slot in the stream table before the heap.
 
 ### Function does
 
-- Frees its segments too when its receive side is over.
+- Read each `Q_NEXT`, advance `S_Q_HEAD`, and return the detached allocation to the heap in chain order.
+- Clear `S_Q_TAIL` and `S_NLOST` even for an empty send queue.
+- If `SF_RX_DONE` is set, release the receive queue through `quic_stream_drop_rx`. Otherwise preserve its head, links and contents.
 
 ### Function never
 
-- Makes an OS call.
+- Write to the inputs, release unrelated blocks, release a block twice, or issue OS actions.
+
+### Effects
+
+- The allocator may coalesce free buddies. The stream retains every allocation outside the chains being discarded.
+- Public data include buffer addresses, extents, stream identity, queue topology, allocator topology and the control flags used to decide which queues to discard. Payloads and the value of any application error code do not determine the execution trace.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 32 bytes on x86-64 including the entry return slot, 48 bytes on ARM64 and 32 bytes on RV64. Reserve space for the nested receive cleanup and heap release calls.
+- Each release removes one owned allocation. Both chains together have at most one block per 64 bytes of heap capacity.
 
 ### ABI
 
 - Role: L0.
-- Symbol: `quic_stream_drop`, local to its object.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the stream in x20, rbp, s2.
+- The symbol `quic_stream_drop` is local to its object.
+- Arguments follow signature order and the core ABI of section 6.
 
 ## Function `quic_stream_drop_rx`
 
@@ -1182,7 +1241,7 @@ quic_on_stop_sending(id, code) -> error
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
 
 ### ABI
 
