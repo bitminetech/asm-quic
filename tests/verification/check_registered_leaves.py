@@ -29,6 +29,7 @@ NAMES = {
     "StreamLost": ("quic_stream_lost", ["quic_ref_lost", "quic_stream_acked"]),
     "HistoryReserve": ("quic_history_reserve", ["quic_datagram"]),
     "DropSpaceRecords": ("quic_drop_space_records", ["quic_discard_space", "quic_on_retry"]),
+    "V3": ("quic_v3", ["quic_frames", "quic_frame_ack", "quic_frame_ack"]),
     "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_frame_ack", "quic_frame_new_cid"]),
     "TPInt": ("quic_tp_int", ["quic_tp_write"] * 6),
     "SetLossTimer": ("quic_set_loss_timer", ["quic_discard_space", "quic_record_sent", "quic_on_ack",

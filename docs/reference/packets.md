@@ -703,6 +703,13 @@ quic_v3(packet, bounds, out) -> status
 - [Three ETHLIB decodes](../../lean/Reference/QuicV3.lean) consume the unparsed suffix after each integer.
 - The [Linux vectors](../../tests/runner/v3.c) combine all 64 width triples, eight starting offsets, eight payload patterns and byte counts zero through 25.
 
+### Proofs
+
+The `equal` statements for [ARM64](../../lean/Expected/QuicV3ARM64Targets.lean),
+[x86-64](../../lean/Expected/QuicV3X86_64Targets.lean) and
+[RV64GC](../../lean/Expected/QuicV3RISCV64Targets.lean) cover three consecutive
+ETHLIB decodes through the first return. See the [model and loading assumptions](../formal/quic-v3.md).
+
 ## Function `quic_frame_ack`
 
 Handles an ACK frame.

@@ -47,6 +47,7 @@ REGISTERED = {
     "HistoryReserve": (nested, "recovery", False),
     "DropSpaceRecords": (nested, "recovery", False),
     "V2": (nested, "packets", False),
+    "V3": (packets, "packets", False),
     "TPInt": (nested, "tls", False),
     "SetLossTimer": (nested, "recovery", False),
     "StateSize": (nested, "node", False),
@@ -151,7 +152,7 @@ def statements(name, prefix, system):
         prefix = prefix.replace(".OnStreamClose.", ".StreamClose.").replace(".RISCV64", ".RVBody")
     if name == "StreamLost":
         prefix = prefix.replace(".StreamLost.", ".StreamLoss.").replace(".RISCV64", ".RVBody")
-    if name in ("HistoryReserve", "ConnDeadline", "OnClose") and prefix.endswith(".RISCV64"):
+    if name in ("HistoryReserve", "ConnDeadline", "OnClose", "V3") and prefix.endswith(".RISCV64"):
         prefix = f"Quic.{name}.RVBody"
     if name == "TPInt":
         root = prefix + ".RegisteredTarget"

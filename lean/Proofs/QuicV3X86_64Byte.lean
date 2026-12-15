@@ -23,7 +23,7 @@ private theorem byteMask (byte : BitVec 8) : byte.zeroExtend 64 &&& 0xff#64 = by
   change byte.toNat &&& (2 ^ 8 - 1) = byte.toNat
   rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt byte.isLt]
 
-private theorem dwordMask (byte : BitVec 8) :
+theorem dwordMask (byte : BitVec 8) :
     byte.zeroExtend 64 &&& 0xffffffff#64 = byte.zeroExtend 64 := by
   apply BitVec.eq_of_toNat_eq
   simp only [BitVec.toNat_and, BitVec.toNat_setWidth_of_le (by decide : 8 ≤ 64)]

@@ -48,6 +48,12 @@ WINDOWS = {
 def registration(name, prefix, isa, target, profile):
     system = "" if isa == "riscv64" else " ." + target.split("-")[0]
     sites = f"(List.range {prefix}.words.length).map (· * 4)"
+    if name == "V3":
+        root = "Quic.V3.Linked"
+        reg = (f"(({root}.entry .{profile}).toNat, ({root}.sites .{profile}).map (fun s => "
+               "(s.pc, s.prefixBytes.map UInt8.toNat, s.op.map UInt8.toNat, s.next.map UInt8.toNat)), "
+               f"({root}.tail .{profile}).map UInt8.toNat)")
+        return f"({root}.image .{profile})", f"({root}.offsets .{profile})", reg
     if name in POSITIONS:
         if isa != "arm64":
             sites = f"{prefix}.offsets"

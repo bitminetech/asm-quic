@@ -154,6 +154,11 @@ IMAGES = {
         "riscv64": "14da6c27c2d03564639ea76ff6dff7911611a15c2635091cfb67b91539a9c36a",
         "x86_64": "3126f802e5a404ed50b91570bc8c84687c3a4cef16a89a07d2cab92a854874b5"
     },
+    "V3": {
+        "arm64": "a0c62bb3126d5bfcc40f28703ac1c6a6739ccba3dacf14a5d99ba5d4e0cac28b",
+        "riscv64": "3fac221b41514d70ffea154cf1309765cb0dc485f2e6baa762323f2ca629de18",
+        "x86_64": "d3353185194b7a9a8cfa454d99eafadfb24dcc4d4bebb5308fd43cd73ab95e78"
+    },
     "V2": {
         "arm64": "46bfe8701e7cdf3b1d185a7fe85974e46e71f9754f0ed0a841aeb654c36e6b7f",
         "riscv64": "880b573a8cfbf1118ecc5191ad0c34a666fdc44ce1733777bbd142f90d4d0d91",
@@ -633,7 +638,7 @@ def image_digest(name, isa, system):
 def module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Equal"
-    if name in ("ConnDeadline", "OnClose"):
+    if name in ("ConnDeadline", "OnClose", "V3"):
         return f"Quic{name}{suffix}Equal"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Equal"
@@ -708,7 +713,7 @@ def expected_module(name, suffix):
 def expected_module_name(name, suffix):
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Targets"
-    if name in ("ConnDeadline", "OnClose"):
+    if name in ("ConnDeadline", "OnClose", "V3"):
         return f"Quic{name}{suffix}Targets"
     if name == "OnStreamClose":
         return f"QuicStreamClose{suffix}Targets"
@@ -861,6 +866,8 @@ def validate(job, args, manifest, name):
     if name == "DropSpaceRecords":
         inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
                        "tests/runner/drop_space_records_image_vectors.c"])
+    if name == "V3":
+        inputs.extend(["tests/runner/v3.c", "tests/verification/check_v3_linux.sh"])
     if name == "V2":
         inputs.append("tests/runner/v2_image_vectors.c")
     if name == "CvPut":
