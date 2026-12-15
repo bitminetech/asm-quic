@@ -11,25 +11,32 @@ open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.RangesAdd.Registered
 open Quic.Put24.Contract (Load)
 
-theorem stable_put (c : Invocation) {s : RAMMachine} (live : stable c s)
+theorem stable_put (c : Invocation) {s : RAMMachine} (live : Tracked c s)
     (reg : Register) (value : RegisterType reg) (scratch : ScratchRegister reg) :
-    stable c (put s reg value) :=
-  frame_trans live (frame_put c.footprint s reg value scratch)
+    Tracked c (put s reg value) := by
+  refine ⟨frame_trans live.1 (frame_put c.footprint s reg value scratch),?_⟩
+  intro r h
+  by_cases eq : r = reg
+  · subst r
+    rw [read_put]
+    rfl
+  · rw [read_put_other _ _ _ _ eq]
+    exact live.2 _ h
 
 theorem stable_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
-    (admitted : Admitted load c) (live : stable c s) (i : Nat) (value : Address)
+    (admitted : Admitted load c) (live : Tracked c s) (i : Nat) (value : Address)
     (within : i+8 ≤ listBytes (bytes c c.state) (layout load c)) :
-    stable c (patchWord s (c.listPhysical + BitVec.ofNat 64 i) value) := by
-  apply frame_trans live
+    Tracked c (patchWord s (c.listPhysical + BitVec.ofNat 64 i) value) := by
+  refine ⟨frame_trans live.1 ?_,live.2⟩
   apply frame_patchWord
   intro k hk
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact admitted.listNotProtected _ (by omega)
 
 theorem stable_count {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
-    (admitted : Admitted load c) (live : stable c s) (value : BitVec 8) :
-    stable c (patchRAM s c.listPhysical value) := by
-  apply frame_trans live
+    (admitted : Admitted load c) (live : Tracked c s) (value : BitVec 8) :
+    Tracked c (patchRAM s c.listPhysical value) := by
+  refine ⟨frame_trans live.1 ?_,live.2⟩
   apply frame_patch
   have nonempty : 0 < listBytes (bytes c c.state) (layout load c) := by
     unfold listBytes RangesRemove.listSize
@@ -41,13 +48,13 @@ theorem put_bytes (c : Invocation) (s : RAMMachine) (reg : Register) (v : Regist
     bytes c (put s reg v) = bytes c s := rfl
 
 theorem byte_mapping {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
-    (admitted : Admitted load c) (live : stable c s) (a : Address) :
+    (admitted : Admitted load c) (live : Tracked c s) (a : Address) :
     mappedBytes (c.mapping s) a 1 = (bytes c s a.toNat).toBitVec :=
-  admitted.coherent s live a
+  admitted.coherent s live.1 a
 
 /-- The fetched word projects the live byte memory, including prior writes. -/
 theorem word_mapping {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
-    (admitted : Admitted load c) (live : stable c s) (a : Address)
+    (admitted : Admitted load c) (live : Tracked c s) (a : Address)
     (fits : a.toNat+8 ≤ 2^64) :
     mappedBytes (c.mapping s) a 8 =
       readWord (bytes c s) a.toNat := by
@@ -55,7 +62,7 @@ theorem word_mapping {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
     simp only [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : i < 2^64),
       Nat.mod_eq_of_lt (by omega : a.toNat + i < 2^64)]
   have each (i : Nat) (hi : i < 8) :
-      (c.mapping s).byteAt (a + BitVec.ofNat 64 i) = (bytes c s (a.toNat + i)).toBitVec := (admitted.coherent s live (a + BitVec.ofNat 64 i)).trans
+      (c.mapping s).byteAt (a + BitVec.ofNat 64 i) = (bytes c s (a.toNat + i)).toBitVec := (admitted.coherent s live.1 (a + BitVec.ofNat 64 i)).trans
     (congrArg (fun j => (bytes c s j).toBitVec) (address i hi))
   rw [show mappedBytes (c.mapping s) a 8 =
       (c.mapping s).byteAt (a+7#64) ++ (c.mapping s).byteAt (a+6#64) ++

@@ -45,7 +45,7 @@ def shiftTrace (load : Load .linuxRV) (c : Invocation) (first : Nat) : Nat → L
 
 structure ShiftRegisters (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (first cursor : Nat) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry 118)
   firstReg : ScratchGPR.get s .a4 = some (slotPtr c first)
   cursorReg : ScratchGPR.get s .a6 = some (slotPtr c cursor)
@@ -73,7 +73,7 @@ theorem shift_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (firs
     have h := branch_pc load s 118 4 226 taken
     rw [show (if taken then 226 else 118 + 4) = 122 by rw [flag]; rfl] at h
     exact h
-  have uLive : stable c u := branch_live (load := load) regs.live 118 4 226 taken
+  have uLive : Tracked c u := branch_live (load := load) regs.live 118 4 226 taken
   have uCursor : ScratchGPR.get u .a6 = some (slotPtr c (src+1)) :=
     (branch_reg _ _ _ _ _ _ _).trans regs.cursorReg
   let v := advance load u 122 2 .a6 (slotPtr c src)
@@ -112,7 +112,7 @@ theorem shift_loop (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (fir
     (input : Entered registered load c) (valid : validRequest c) (regs : ShiftRegisters load c s first (first+n))
     (withinCount : first+n ≤ activeCount c) (withinCap : first+n < (requestWord c 16).toNat) :
     ∃ t, Chain (transition load) s (shiftTrace load c first n) t ∧
-      stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 226) ∧
+      Tracked c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 226) ∧
       (∀ r : ScratchGPR, r ≠ .a6 → r ≠ .a7 → r ≠ .t0 → ScratchGPR.get t r = ScratchGPR.get s r) ∧
       bytes c t = shiftBytes (bytes c s) (RangesRemove.slotAddress c.list.toNat first)
         (RangesRemove.slotAddress c.list.toNat (first+n)) := by

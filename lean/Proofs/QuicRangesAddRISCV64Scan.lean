@@ -35,7 +35,7 @@ private theorem shifted_count (c : Invocation) :
   omega
 
 structure ScanRegisters (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i : Nat) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry 42)
   list : ScratchGPR.get s .a0 = some c.list
   start : ScratchGPR.get s .a1 = some (requestWord c 0)
@@ -55,7 +55,7 @@ theorem initialize_scan (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
   have step32 : transition load s (siteObs load 32 4) u :=
     step_addi input.1 input.2 validated.live (by decide +kernel) validated.pc 8 (.Regidx 10) .a4 c.list
       rfl (stage_read _ _ _ _ .a0 _ validated.list)
-  have uLive : stable c u := advance_live validated.live 32 4 .a4 first
+  have uLive : Tracked c u := advance_live validated.live 32 4 .a4 first
   let count := BitVec.ofNat 64 (activeCount c)
   let displacement := BitVec.ofNat 64 (16 * activeCount c)
   let v := advance load u 36 4 .a5 displacement
@@ -69,7 +69,7 @@ theorem initialize_scan (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
       (BitVec.ofNat 64 (activeCount c) <<< (4 : Nat))) at fetched
     rw [shifted_count c] at fetched
     exact fetched
-  have vLive : stable c v := advance_live uLive 36 4 .a5 displacement
+  have vLive : Tracked c v := advance_live uLive 36 4 .a5 displacement
   let t := advance load v 40 2 .a5 (slotPtr c (activeCount c))
   have vFirst : ScratchGPR.get v .a4 = some first :=
     (advance_other _ _ _ _ _ _ _ (by decide)).trans (advance_reg _ _ _ _ _ _)
@@ -118,7 +118,7 @@ theorem capacity_size (load : Load .linuxRV) (c : Invocation) (valid : validRequ
 attribute [local irreducible] bytes listBytes
 
 theorem read_list_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
-    (input : Entered registered load c) (live : stable c s) (member : off ∈ offsets)
+    (input : Entered registered load c) (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 12) (src dst : ScratchGPR) (base : Address) (offset : Nat)
     (listed : expandedAt off = some (width, .LOAD (imm, src.index, dst.index, false, 8)))
@@ -132,7 +132,7 @@ theorem read_list_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} 
   have loc : (c.list + BitVec.ofNat 64 offset).toNat = c.list.toNat + offset := by
     rw [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega : offset < 2^64),
       Nat.mod_eq_of_lt (by omega : c.list.toNat+offset < 2^64)]
-  have grant := input.1.listReads (stage load s off width) offset 8 (stage_live live off width)
+  have grant := input.1.listReads (stage load s off width) offset 8 (stage_live live off width).1
     (.inr rfl) within aligned
   rw [← address] at grant
   have fits : (base + imm.signExtend 64).toNat + 8 ≤ 2^64 := by rw [address, loc]; omega
@@ -141,7 +141,7 @@ theorem read_list_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} 
   exact fetched
 
 theorem read_slot_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
-    (input : Entered registered load c) (live : stable c s) (valid : validRequest c)
+    (input : Entered registered load c) (live : Tracked c s) (valid : validRequest c)
     (member : off ∈ offsets) (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 12) (src dst : ScratchGPR) (base : Address) (i part : Nat)
     (listed : expandedAt off = some (width, .LOAD (imm, src.index, dst.index, false, 8)))
@@ -175,7 +175,7 @@ def scanTestTrace (load : Load .linuxRV) (c : Invocation) (i : Nat) (atEnd : Boo
 
 structure ScanSelected (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i : Nat)
     (next : Nat) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry next)
   regs : ∀ r, r ≠ .t0 → ScratchGPR.get s r = match r with
     | .a0 => some c.list
@@ -247,7 +247,7 @@ theorem scan_test (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i : 
       simpa [branchCond] using different
     rw [flag] at fetched
     exact fetched
-  have uLive : stable c u := branch_live regs.live 42 4 110 false
+  have uLive : Tracked c u := branch_live regs.live 42 4 110 false
   have uCursor : ScratchGPR.get u .a4 = some (slotPtr c i) :=
     (branch_reg _ _ _ _ _ _ _).trans regs.cursor
   have uBytes : bytes c u = bytes c c.state :=
@@ -259,7 +259,7 @@ theorem scan_test (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i : 
       (branch_pc load s 42 4 110 false) 8 .a4 .t0 (slotPtr c i) i 8 rfl uCursor rfl (by omega) (.inr rfl)
     rw [uBytes] at fetched
     exact fetched
-  have vLive : stable c v := advance_live uLive 46 4 .t0 (row c i).stop
+  have vLive : Tracked c v := advance_live uLive 46 4 .t0 (row c i).stop
   have vStart : ScratchGPR.get v .a1 = some (requestWord c 0) := by
     rw [advance_other _ _ _ _ _ _ _ (by decide), branch_reg]
     exact regs.start
@@ -305,7 +305,7 @@ theorem scan_skip (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i : 
     change transition load u (siteObs load 54 2) (advance load u 54 2 .a4 (slotPtr c i + 16#64)) at fetched
     rw [slot_advance] at fetched
     exact fetched
-  have vLive : stable c v := advance_live selected.live 54 2 .a4 (slotPtr c (i+1))
+  have vLive : Tracked c v := advance_live selected.live 54 2 .a4 (slotPtr c (i+1))
   let t := branchState load v 56 2 42 true
   have step56 : transition load v (siteObs load 56 2) t :=
     step_jump (dest := 42) input.1 input.2 vLive (by decide +kernel)
@@ -364,7 +364,7 @@ theorem classify_gap (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i
       0 .a4 .a7 (slotPtr c i) i 0 rfl (selected.regs .a4 (by decide)) rfl (by omega) (.inl rfl)
     rw [selected.memory] at fetched
     simpa only [show BitVec.ofNat 64 0 = 0#64 from rfl, BitVec.add_zero, Nat.add_zero] using fetched
-  have uLive : stable c u := advance_live selected.live 58 4 .a7 (row c i).start
+  have uLive : Tracked c u := advance_live selected.live 58 4 .a7 (row c i).start
   have rhs : ScratchGPR.get u .a2 = some (requestWord c 8) :=
     (advance_other _ _ _ _ _ _ _ (by decide)).trans (selected.regs .a2 (by decide))
   let taken := branchCond (requestWord c 8) (row c i).start .BLTU

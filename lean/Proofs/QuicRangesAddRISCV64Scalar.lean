@@ -89,7 +89,7 @@ theorem ScratchGPR.put_next (s : RAMMachine) (r : ScratchGPR) (value : Address) 
   cases r <;> simp [ScratchGPR.put, read_put_other]
 
 theorem ScratchGPR.stable_put (c : Invocation) {s : RAMMachine}
-    (live : stable c s) (r : ScratchGPR) (v : Address) : stable c (ScratchGPR.put s r v) :=
+    (live : Tracked c s) (r : ScratchGPR) (v : Address) : Tracked c (ScratchGPR.put s r v) :=
   by
     cases r <;> simp only [ScratchGPR.put] <;> apply RISCV64.stable_put c live <;> simp [ScratchRegister]
 

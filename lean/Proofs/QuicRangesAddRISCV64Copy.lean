@@ -75,7 +75,7 @@ theorem copySlot_of_word_stores (m : ByteMemory) (dst src : Nat) :
 
 
 theorem store_slot_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
-    (input : Entered registered load c) (live : stable c s) (valid : validRequest c)
+    (input : Entered registered load c) (live : Tracked c s) (valid : validRequest c)
     (member : off ∈ offsets) (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 12) (src base : ScratchGPR) (pointer value : Address) (i part : Nat)
     (listed : expandedAt off = some (width, .STORE (imm, src.index, base.index, 8)))
@@ -102,13 +102,13 @@ def compactRowTrace (load : Load .linuxRV) (c : Invocation) (src dst : Nat) : Li
 
 set_option maxHeartbeats 4000000 in
 theorem compact_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (src dst : Nat)
-    (input : Entered registered load c) (valid : validRequest c) (live : stable c s)
+    (input : Entered registered load c) (valid : validRequest c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 204))
     (srcReg : ScratchGPR.get s .a6 = some (slotPtr c src))
     (dstReg : ScratchGPR.get s .a7 = some (slotPtr c dst))
     (ordered : dst ≤ src) (srcInside : src < (requestWord c 16).toNat) :
     ∃ t, Chain (transition load) s (compactRowTrace load c src dst) t ∧
-      stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 220) ∧
+      Tracked c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 220) ∧
       (∀ r : ScratchGPR, r ≠ .t0 → ScratchGPR.get t r = ScratchGPR.get s r) ∧
       bytes c t = copySlotBytes (bytes c s)
         (RangesRemove.slotAddress c.list.toNat dst) (RangesRemove.slotAddress c.list.toNat src) := by
@@ -184,12 +184,12 @@ def insertRowTrace (load : Load .linuxRV) (c : Invocation) (src : Nat) : List Ob
 
 set_option maxHeartbeats 4000000 in
 theorem insert_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (src : Nat)
-    (input : Entered registered load c) (valid : validRequest c) (live : stable c s)
+    (input : Entered registered load c) (valid : validRequest c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 124))
     (srcReg : ScratchGPR.get s .a6 = some (slotPtr c src))
     (dstInside : src.succ < (requestWord c 16).toNat) :
     ∃ t, Chain (transition load) s (insertRowTrace load c src) t ∧
-      stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 140) ∧
+      Tracked c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 140) ∧
       (∀ r : ScratchGPR, r ≠ .t0 → r ≠ .a7 → ScratchGPR.get t r = ScratchGPR.get s r) ∧
       bytes c t = copySlotBytes (bytes c s)
         (RangesRemove.slotAddress c.list.toNat src.succ) (RangesRemove.slotAddress c.list.toNat src) := by

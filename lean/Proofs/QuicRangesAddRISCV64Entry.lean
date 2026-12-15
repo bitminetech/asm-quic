@@ -28,16 +28,16 @@ private theorem request_capacity_address {load : Load .linuxRV} {c : Invocation}
   exact ⟨address, by rw [address]; omega⟩
 
 theorem reject_at_238 (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
-    (input : Entered registered load c) (live : stable c s)
+    (input : Entered registered load c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 238)) :
     ∃ t, Chain (transition load) s [siteObs load 238 2, siteObs load 240 2] t ∧
-      registered.complete load c t ∧ stable c t ∧ registered.status t = 2 ∧ bytes c t = bytes c s := by
+      registered.complete load c t ∧ Tracked c t ∧ registered.status t = 2 ∧ bytes c t = bytes c s := by
   let u := advance load s 238 2 .a0 2
   let t := returnState load u 240 2
   have first : transition load s (siteObs load 238 2) u := by
     exact step_addi input.1 input.2 live (by decide +kernel) pc 2 (.Regidx 0) .a0 0 rfl
       (read_zero _)
-  have uLive : stable c u := advance_live live 238 2 .a0 2
+  have uLive : Tracked c u := advance_live live 238 2 .a0 2
   have second := step_ret input.1 input.2 uLive (by decide +kernel : 240 ∈ offsets)
     (advance_pc load s 238 2 .a0 2) rfl
   refine ⟨t, .next first (.next second (.nil _)), return_pc _ _ _ _, return_live uLive _ _, ?_, ?_⟩
@@ -56,20 +56,20 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
     (input : Entered registered load c) :
     let capacity := readWord (bytes c c.state) (c.request.toNat + 16)
     let valid := capacity = 4 ∨ capacity = 6
-    ∃ trace t, Runs registered load c trace t ∧ trace.length ≤ 5 ∧ stable c t ∧
+    ∃ trace t, Runs registered load c trace t ∧ trace.length ≤ 5 ∧ Tracked c t ∧
       t.regs.get? .PC = some (atOffset load.actualEntry (if valid then 16 else 238)) ∧
       ScratchGPR.get t .a6 = some capacity ∧ ScratchGPR.get t .a0 = some c.list ∧
       ScratchGPR.get t .a1 = some c.request ∧ bytes c t = bytes c c.state ∧ trace = capacityTrace load c := by
   let s := c.state
   let capacity := readWord (bytes c s) (c.request.toNat + 16)
-  have initialLive : stable c s := frame_refl _ _
+  have initialLive : Tracked c s := ⟨frame_refl _ _,fun _ h => h⟩
   have initialPC : s.regs.get? .PC = some (atOffset load.actualEntry 0) := by
     simpa [atOffset] using input.1.pc
   let u := advance load s 0 4 .a6 capacity
   have entry : transition load s (siteObs load 0 4 [⟨.read, c.request+16#64, 8⟩]) u := by
     have staged := stage_live (load := load) initialLive 0 4
     have grant : readGrant c (stage load s 0 4) (c.request+16#64) 8 :=
-      input.1.requestReads _ 16 staged (by decide)
+      input.1.requestReads _ 16 staged.1 (by decide)
     have access := request_capacity_address input.2
     have step := step_load_word input.1 input.2 initialLive (by decide +kernel : 0 ∈ offsets)
       initialPC 16 .a1 .a6 c.request rfl input.1.args.2 grant access.2
@@ -78,11 +78,11 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
     rw [access.1] at step
     exact step
   let v := advance load u 4 2 .a7 4
-  have uLive : stable c u := advance_live initialLive 0 4 .a6 capacity
+  have uLive : Tracked c u := advance_live initialLive 0 4 .a6 capacity
   have li4 : transition load u (siteObs load 4 2) v :=
     step_addi input.1 input.2 uLive (by decide +kernel) (advance_pc _ _ _ _ _ _)
       4 (.Regidx 0) .a7 0 rfl (read_zero _)
-  have vLive : stable c v := advance_live uLive 4 2 .a7 4
+  have vLive : Tracked c v := advance_live uLive 4 2 .a7 4
   have vCap : ScratchGPR.get v .a6 = some capacity := by
     rw [advance_other _ _ _ _ _ _ _ (by decide), advance_reg]
   have vList : ScratchGPR.get v .a0 = some c.list := by
@@ -98,7 +98,7 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
     step_branch (dest := 16) input.1 input.2 vLive (by decide +kernel : 6 ∈ offsets)
       (advance_pc load u 4 2 .a7 4) 10 .a6 .a7 capacity 4 .BEQ (by simp) rfl vCap
       (advance_reg load u 4 2 .a7 4) (by decide) (by decide)
-  have wLive : stable c w := branch_live vLive 6 4 16 taken
+  have wLive : Tracked c w := branch_live vLive 6 4 16 taken
   have wPC := branch_pc load v 6 4 16 taken
   have start : Chain (transition load) s
       [siteObs load 0 4 [⟨.read, c.request+16#64, 8⟩], siteObs load 4 2, siteObs load 6 4] w :=
@@ -122,7 +122,7 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
   let x := advance load w 10 2 .a7 6
   have li6 : transition load w (siteObs load 10 2) x :=
     step_addi input.1 input.2 wLive (by decide +kernel) wPC 6 (.Regidx 0) .a7 0 rfl (read_zero _)
-  have xLive : stable c x := advance_live wLive 10 2 .a7 6
+  have xLive : Tracked c x := advance_live wLive 10 2 .a7 6
   have xCap : ScratchGPR.get x .a6 = some capacity := by
     rw [advance_other _ _ _ _ _ _ _ (by decide), branch_reg]
     exact vCap
@@ -132,7 +132,7 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
     step_branch (dest := 238) input.1 input.2 xLive (by decide +kernel : 12 ∈ offsets)
       (advance_pc load w 10 2 .a7 6) 226 .a6 .a7 capacity 6 .BNE (by simp) rfl xCap
       (advance_reg load w 10 2 .a7 6) (by decide) (by decide)
-  have yLive : stable c y := branch_live xLive 12 4 238 reject
+  have yLive : Tracked c y := branch_live xLive 12 4 238 reject
   have yPC := branch_pc load x 12 4 238 reject
   refine ⟨_, y, chain_join start (.next li6 (.next br6 (.nil _))), by change 5 ≤ 5; decide, yLive, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change y.regs.get? .PC = some (atOffset load.actualEntry (if capacity = 4 ∨ capacity = 6 then 16 else 238))
@@ -161,7 +161,7 @@ theorem unsupported_capacity (load : Load .linuxRV) (c : Invocation)
     (unsupported : ¬ RangesRemove.supportedCapacity
       (requestAt (bytes c c.state) c.request.toNat).capacity) :
     ∃ trace t, Runs registered load c trace t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ registered.status t = 2 ∧
+      TrackedABI load c t ∧ registered.status t = 2 ∧
       registered.after c t = registered.before c ∧ trace.length ≤ 7 := by
   obtain ⟨trace, s, prefixRun, len, live, pc, _, _, _, memory, _⟩ := select_capacity load c input
   have invalid : ¬ (readWord (bytes c c.state) (c.request.toNat+16) = 4 ∨
@@ -194,7 +194,7 @@ private theorem request_address {load : Load .linuxRV} {c : Invocation} (off : N
   exact ⟨address, by rw [address]; omega⟩
 
 theorem read_count (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
-    (input : Entered registered load c) (live : stable c s)
+    (input : Entered registered load c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 16))
     (list : ScratchGPR.get s .a0 = some c.list) (sameBytes : bytes c s = bytes c c.state) :
     transition load s (siteObs load 16 4 [⟨.read, c.list, 1⟩])
@@ -205,7 +205,7 @@ theorem read_count (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     split <;> omega
   have staged := stage_live (load := load) live 16 4
   have grant : readGrant c (stage load s 16 4) c.list 1 := by
-    simpa using input.1.listReads _ 0 1 staged (.inl rfl) footprint (by decide)
+    simpa using input.1.listReads _ 0 1 staged.1 (.inl rfl) footprint (by decide)
   have ready : readGrant c (stage load s 16 4) (c.list + (0#12).signExtend 64) 1 := by
     rw [show (0#12).signExtend 64 = 0#64 from rfl, BitVec.add_zero]
     exact grant
@@ -220,14 +220,14 @@ theorem read_count (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
   exact step
 
 theorem read_end (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
-    (input : Entered registered load c) (live : stable c s)
+    (input : Entered registered load c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 24))
     (request : ScratchGPR.get s .a1 = some c.request) (sameBytes : bytes c s = bytes c c.state) :
     transition load s (siteObs load 24 2 [⟨.read, c.request+8#64, 8⟩])
       (advance load s 24 2 .a2 (requestWord c 8)) := by
   have staged := stage_live (load := load) live 24 2
   have grant : readGrant c (stage load s 24 2) (c.request + 8#64) 8 :=
-    input.1.requestReads _ 8 staged (by decide)
+    input.1.requestReads _ 8 staged.1 (by decide)
   have access := request_address 8 input.2 (by decide)
   have step := step_load_word input.1 input.2 live (by decide +kernel : 24 ∈ offsets)
     pc 8 .a1 .a2 c.request rfl request grant access.2
@@ -237,14 +237,14 @@ theorem read_end (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
   exact step
 
 theorem read_start (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
-    (input : Entered registered load c) (live : stable c s)
+    (input : Entered registered load c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 26))
     (request : ScratchGPR.get s .a1 = some c.request) (sameBytes : bytes c s = bytes c c.state) :
     transition load s (siteObs load 26 2 [⟨.read, c.request, 8⟩])
       (advance load s 26 2 .a1 (requestWord c 0)) := by
   have staged := stage_live (load := load) live 26 2
   have grant : readGrant c (stage load s 26 2) (c.request + BitVec.ofNat 64 0) 8 :=
-    input.1.requestReads _ 0 staged (by decide)
+    input.1.requestReads _ 0 staged.1 (by decide)
   have access := request_address 0 input.2 (by decide)
   have step := step_load_word input.1 input.2 live (by decide +kernel : 26 ∈ offsets)
     pc 0 .a1 .a1 c.request rfl request grant access.2
@@ -252,7 +252,7 @@ theorem read_start (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
   exact step
 
 structure Validated (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry 32)
   list : ScratchGPR.get s .a0 = some c.list
   start : ScratchGPR.get s .a1 = some (requestWord c 0)
@@ -288,14 +288,14 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
     (input : Entered registered load c) :
     (validRequest c → ∃ t, Runs registered load c (validateTrace load c) t ∧ (validateTrace load c).length ≤ 10 ∧ Validated load c t) ∧
     (¬ validRequest c → ∃ t, Runs registered load c (invalidTrace load c) t ∧ (invalidTrace load c).length ≤ 12 ∧
-      registered.complete load c t ∧ registered.abi load c t ∧ registered.status t = 2 ∧
+      registered.complete load c t ∧ TrackedABI load c t ∧ registered.status t = 2 ∧
       registered.after c t = registered.before c) := by
   have invalidEnd {trace : List Obs} {s : RAMMachine} (run : Runs registered load c trace s)
-      (len : trace.length ≤ 10) (live : stable c s)
+      (len : trace.length ≤ 10) (live : Tracked c s)
       (pc : s.regs.get? .PC = some (atOffset load.actualEntry 238)) (memory : bytes c s = bytes c c.state) :
       ∃ t, Runs registered load c (trace ++ [siteObs load 238 2, siteObs load 240 2]) t ∧
         (trace ++ [siteObs load 238 2, siteObs load 240 2]).length ≤ 12 ∧
-        registered.complete load c t ∧ registered.abi load c t ∧ registered.status t = 2 ∧
+        registered.complete load c t ∧ TrackedABI load c t ∧ registered.status t = 2 ∧
         registered.after c t = registered.before c := by
     obtain ⟨t, tail, done, tLive, status, unchanged⟩ := reject_at_238 load c s input live pc
     refine ⟨t, chain_join run tail, ?_, done, ⟨done, tLive⟩, status, unchanged.trans memory⟩
@@ -313,7 +313,7 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
     let count := BitVec.ofNat 64 (activeCount c)
     let u := advance load s 16 4 .a3 count
     have loadCount := read_count load c s input live pc list memory
-    have uLive : stable c u := advance_live live 16 4 .a3 count
+    have uLive : Tracked c u := advance_live live 16 4 .a3 count
     have uCap : ScratchGPR.get u .a6 = some (requestWord c 16) :=
       (advance_other _ _ _ _ _ _ _ (by decide)).trans cap
     have countNat : count.toNat = activeCount c := by
@@ -325,7 +325,7 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
     have branch := step_branch (dest := 238) input.1 input.2 uLive (by decide +kernel : 20 ∈ offsets)
       (advance_pc load s 16 4 .a3 count) 218 .a6 .a3 (requestWord c 16) count .BLTU
       (by simp) rfl uCap (advance_reg load s 16 4 .a3 count) (by decide) (by decide)
-    have vLive : stable c v := branch_live uLive 20 4 238 taken
+    have vLive : Tracked c v := branch_live uLive 20 4 238 taken
     have vPC := branch_pc load u 20 4 238 taken
     have vBytes : bytes c v = bytes c c.state := by rw [branch_bytes, advance_data, memory]
     have vRun : Runs registered load c
@@ -346,14 +346,14 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
       exact request
     let w := advance load v 24 2 .a2 (requestWord c 8)
     have fetchedEnd := read_end load c v input vLive vPC vRequest vBytes
-    have wLive : stable c w := advance_live vLive 24 2 .a2 (requestWord c 8)
+    have wLive : Tracked c w := advance_live vLive 24 2 .a2 (requestWord c 8)
     have wRequest : ScratchGPR.get w .a1 = some c.request :=
       (advance_other _ _ _ _ _ _ _ (by decide)).trans vRequest
     have wBytes : bytes c w = bytes c c.state := (advance_data _ _ _ _ _ _ _).trans vBytes
     let x := advance load w 26 2 .a1 (requestWord c 0)
     have fetchedStart := read_start load c w input wLive (advance_pc load v 24 2 .a2 (requestWord c 8))
       wRequest wBytes
-    have xLive : stable c x := advance_live wLive 26 2 .a1 (requestWord c 0)
+    have xLive : Tracked c x := advance_live wLive 26 2 .a1 (requestWord c 0)
     have xEnd : ScratchGPR.get x .a2 = some (requestWord c 8) :=
       (advance_other _ _ _ _ _ _ _ (by decide)).trans (advance_reg _ _ _ _ _ _)
     let reversed := branchCond (requestWord c 8) (requestWord c 0) .BLTU
@@ -361,7 +361,7 @@ theorem validate_request (load : Load .linuxRV) (c : Invocation)
     have orderCheck := step_branch (dest := 238) input.1 input.2 xLive (by decide +kernel : 28 ∈ offsets)
       (advance_pc load w 26 2 .a1 (requestWord c 0)) 210 .a2 .a1 (requestWord c 8) (requestWord c 0)
       .BLTU (by simp) rfl xEnd (advance_reg _ _ _ _ _ _) (by decide) (by decide)
-    have yLive : stable c y := branch_live xLive 28 4 238 reversed
+    have yLive : Tracked c y := branch_live xLive 28 4 238 reversed
     have yPC := branch_pc load x 28 4 238 reversed
     have yMemory : bytes c y = bytes c c.state := by rw [branch_bytes, advance_data, advance_data, vBytes]
     have yRun : Runs registered load c (validateTrace load c) y :=

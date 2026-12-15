@@ -11,6 +11,14 @@ open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.Put24.Contract (Load Event)
 open Quic.CrxTouches.Registered (Obs)
 
+/-- In addition to protected registers and RAM, track presence of every
+    register supplied by the caller. A scratch write can change its value. -/
+def Tracked (c : Invocation) (s : RAMMachine) : Prop :=
+  stable c s ∧ ∀ r, (c.state.regs.get? r).isSome → (s.regs.get? r).isSome
+
+def TrackedABI (load : Load .linuxRV) (c : Invocation) (t : RAMMachine) : Prop :=
+  registered.complete load c t ∧ Tracked c t
+
 theorem retire_of_fetchDecode (m after : RAMMachine) (pc next : Address) (width : Nat)
     (instr : instruction) (atPC : m.regs.get? .PC = some pc)
     (decoded : fetchDecode.run m = .ok (some (width, instr)) m)
@@ -62,11 +70,11 @@ theorem fetched_step {load : Load .linuxRV} {s staged : RAMMachine} {off width :
     retire_of_fetchDecode s staged _ next width ins pc decoded effect nextPC⟩
 
 theorem decoded_at (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (off : Nat)
-    (admitted : Admitted load c) (live : stable c s) (site : off ∈ offsets)
+    (admitted : Admitted load c) (live : Tracked c s) (site : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off)) :
     ∃ width ins, fetchDecode.run s = .ok (some (width, ins)) s ∧
       expandedAt off = some (width, expand ins) := by
-  obtain ⟨compressed, landing, grant⟩ := admitted.fetchGrants s off live site pc
+  obtain ⟨compressed, landing, grant⟩ := admitted.fetchGrants s off live.1 site pc
   have even : offsets.all (fun off => off % 2 = 0) = true := by decide +kernel
   have offsetEven : off % 2 = 0 := of_decide_eq_true (List.all_eq_true.mp even off site)
   have baseEven : load.actualEntry.toNat % 2 = 0 := by have := admitted.alignedEntry; omega

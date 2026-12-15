@@ -12,7 +12,7 @@ attribute [local irreducible] bytes listBytes
 
 structure MergeTest (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (first past : Nat)
     (interval : Interval) (off : Nat) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry off)
   list : ScratchGPR.get s .a0 = some c.list
   start : ScratchGPR.get s .a1 = some interval.start
@@ -39,7 +39,7 @@ theorem merge_test (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (fir
   have step82 : transition load s (siteObs load 82 4) u :=
     step_branch input.1 input.2 regs.live (by decide +kernel) regs.pc 104 .a6 .a5 _ _ .BEQ
       (by simp) rfl regs.source regs.pastReg (by decide) (by decide)
-  have uLive : stable c u := branch_live (load := load) regs.live 82 4 186 taken
+  have uLive : Tracked c u := branch_live (load := load) regs.live 82 4 186 taken
   have uReg (r : ScratchGPR) : ScratchGPR.get u r = ScratchGPR.get s r := branch_reg _ _ _ _ _ _ r
   have uBytes : bytes c u = bytes c c.state := (branch_bytes _ _ _ _ _ _ _).trans regs.memory
   by_cases atEnd : past = activeCount c
@@ -68,7 +68,7 @@ theorem merge_test (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (fir
         .a6 .a7 (slotPtr c past) past 0 rfl ((uReg .a6).trans regs.source) rfl (by omega) (.inl rfl)
       rw [uBytes] at fetched
       simpa only [BitVec.add_zero] using fetched
-    have vLive : stable c v := advance_live uLive 86 4 .a7 _
+    have vLive : Tracked c v := advance_live uLive 86 4 .a7 _
     let leave := branchCond interval.stop (row c past).start .BLTU
     let t := branchState load v 90 4 186 leave
     have vReg (r : ScratchGPR) (nr : r ≠ .a7) : ScratchGPR.get v r = ScratchGPR.get s r :=
@@ -110,7 +110,7 @@ theorem merge_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (firs
       8 .a6 .t0 (slotPtr c past) past 8 rfl regs.source rfl (by omega) (.inr rfl)
     rw [regs.memory] at fetched
     exact fetched
-  have uLive : stable c u := advance_live regs.live 94 4 .t0 _
+  have uLive : Tracked c u := advance_live regs.live 94 4 .t0 _
   have uStop : ScratchGPR.get u .a2 = some interval.stop :=
     (advance_other _ _ _ _ _ _ _ (by decide)).trans regs.stop
   have uRow : ScratchGPR.get u .t0 = some (row c past).stop := advance_reg _ _ _ _ _ _
@@ -128,7 +128,7 @@ theorem merge_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (firs
       at fetched
     rw [slot_advance] at fetched
     exact fetched
-  have wLive : stable c w := advance_live vLive 104 2 .a6 _
+  have wLive : Tracked c w := advance_live vLive 104 2 .a6 _
   let oldCount := BitVec.ofNat 64 (activeCount c + first + 1 - past)
   let newCount := BitVec.ofNat 64 (activeCount c + first + 1 - (past+1))
   let x := advance load w 106 2 .a3 newCount
@@ -149,7 +149,7 @@ theorem merge_row (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (firs
       exact BitVec.add_zero _
     rw [math] at fetched
     exact fetched
-  have xLive : stable c x := advance_live wLive 106 2 .a3 _
+  have xLive : Tracked c x := advance_live wLive 106 2 .a3 _
   let t := branchState load x 108 2 82 true
   have step108 : transition load x (siteObs load 108 2) t :=
     step_jump input.1 input.2 xLive (by decide +kernel) (advance_pc _ _ _ _ _ _)

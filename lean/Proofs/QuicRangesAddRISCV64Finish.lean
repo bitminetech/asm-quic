@@ -14,7 +14,7 @@ attribute [local irreducible] bytes listBytes
 
 structure SuccessRegisters (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (index count : Nat) (interval : Interval) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry 226)
   list : ScratchGPR.get s .a0 = some c.list
   start : ScratchGPR.get s .a1 = some interval.start
@@ -48,7 +48,7 @@ theorem finish_success (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (inside : index < (requestWord c 16).toNat) :
     let first := RangesRemove.slotAddress c.list.toNat index
     ∃ t, Chain (transition load) s (successTrace load c index) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ registered.status t = 0 ∧ (t.regs.get? .x10).isSome ∧
+      TrackedABI load c t ∧ registered.status t = 0 ∧ (t.regs.get? .x10).isSome ∧
       bytes c t = fun q => if q = c.list.toNat then UInt8.ofNat count else
         writeWord (writeWord (bytes c s) first interval.start) (first+8) interval.stop q := by
   let offs := 8 + 16 * index
@@ -62,7 +62,7 @@ theorem finish_success (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
   have step226 : transition load s (siteObs load 226 2 [⟨.write, slotPtr c index, 8⟩]) u :=
     store_word input known.live (by decide +kernel) known.pc 0 .a1 .a4 (slotPtr c index) interval.start
       offs rfl known.cursor known.start (BitVec.add_zero _) (by omega) aligned
-  have uLive : stable c u := word_store_live input.1 known.live 226 2 offs _ (by omega)
+  have uLive : Tracked c u := word_store_live input.1 known.live 226 2 offs _ (by omega)
   let v := wordStoreState load c u 228 2 (offs+8) interval.stop
   have step228 : transition load u (siteObs load 228 2 [⟨.write, slotPtr c index+8#64, 8⟩]) v := by
     have dest : slotPtr c index + (8 : Address) = c.list + BitVec.ofNat 64 (offs+8) := by
@@ -74,18 +74,18 @@ theorem finish_success (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
       dest (by omega) alignedHi
     rw [← dest] at fetched
     exact fetched
-  have vLive : stable c v := word_store_live input.1 uLive 228 2 (offs+8) _ fit
+  have vLive : Tracked c v := word_store_live input.1 uLive 228 2 (offs+8) _ fit
   let w := countStoreState load c v 230 4 ((BitVec.ofNat 64 count).setWidth 8)
   have getV (r : ScratchGPR) : ScratchGPR.get v r = ScratchGPR.get s r := by rw [word_store_reg, word_store_reg]
   have step230 : transition load v (siteObs load 230 4 [⟨.write, c.list, 1⟩]) w :=
     store_count input vLive (by decide +kernel) (word_store_pc load c u 228 2 (offs+8) interval.stop) .a3 .a0
       (BitVec.ofNat 64 count) rfl ((getV _).trans known.list) ((getV _).trans known.countReg)
-  have wLive : stable c w := count_store_live input.1 vLive 230 4 _
+  have wLive : Tracked c w := count_store_live input.1 vLive 230 4 _
   let x := advance load w 234 2 .a0 0
   have step234 : transition load w (siteObs load 234 2) x :=
     step_addi input.1 input.2 wLive (by decide +kernel) (count_store_pc _ _ _ _ _ _) 0 (.Regidx 0) .a0 0 rfl
       (read_zero _)
-  have xLive : stable c x := advance_live wLive 234 2 .a0 0
+  have xLive : Tracked c x := advance_live wLive 234 2 .a0 0
   let t := returnState load x 236 2
   have step236 : transition load x (siteObs load 236 2) t :=
     step_ret input.1 input.2 xLive (by decide +kernel) (advance_pc _ _ _ _ _ _) rfl
@@ -106,16 +106,16 @@ theorem finish_success (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
       word_store_bytes input _ _ _ _ (by omega), count_byte, loc, ← Nat.add_assoc c.list.toNat offs 8, loc]
 
 theorem finish_ack_reject (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
-    (input : Entered registered load c) (live : stable c s)
+    (input : Entered registered load c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry 242)) :
     ∃ t, Chain (transition load) s [siteObs load 242 2, siteObs load 244 2] t ∧
-      registered.complete load c t ∧ registered.abi load c t ∧ registered.status t = 1 ∧
+      registered.complete load c t ∧ TrackedABI load c t ∧ registered.status t = 1 ∧
       bytes c t = bytes c s := by
   let u := advance load s 242 2 .a0 1
   let t := returnState load u 244 2
   have first : transition load s (siteObs load 242 2) u :=
     step_addi input.1 input.2 live (by decide +kernel) pc 1 (.Regidx 0) .a0 0 rfl (read_zero _)
-  have uLive : stable c u := advance_live live 242 2 .a0 1
+  have uLive : Tracked c u := advance_live live 242 2 .a0 1
   have second : transition load u (siteObs load 244 2) t :=
     step_ret input.1 input.2 uLive (by decide +kernel) (advance_pc _ _ _ _ _ _) rfl
   have done : registered.complete load c t := return_pc _ _ _ _

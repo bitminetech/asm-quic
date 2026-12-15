@@ -65,16 +65,16 @@ def advance (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) (dst : Scr
     (value : Address) : RAMMachine :=
   put (ScratchGPR.put (stage load s off width) dst value) .PC (atOffset load.actualEntry (off+width))
 
-theorem stage_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : stable c s)
-    (off width : Nat) : stable c (stage load s off width) :=
+theorem stage_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : Tracked c s)
+    (off width : Nat) : Tracked c (stage load s off width) :=
   stable_put c live _ _ (by simp [ScratchRegister])
 
 theorem stage_pc (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) :
     (stage load s off width).regs.get? .PC = s.regs.get? .PC :=
   read_put_other _ _ _ _ (by decide)
 
-theorem advance_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : stable c s)
-    (off width : Nat) (dst : ScratchGPR) (v : Address) : stable c (advance load s off width dst v) :=
+theorem advance_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : Tracked c s)
+    (off width : Nat) (dst : ScratchGPR) (v : Address) : Tracked c (advance load s off width dst v) :=
   stable_put c (ScratchGPR.stable_put c (stage_live live off width) dst v) _ _ (by simp [ScratchRegister])
 
 theorem advance_pc (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) (dst : ScratchGPR)
@@ -92,7 +92,7 @@ theorem advance_reg (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) (d
 
 theorem decode_site {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     {ast : instruction}
-    (admitted : Admitted load c) (live : stable c s) (member : off ∈ offsets)
+    (admitted : Admitted load c) (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (listed : expandedAt off = some (width, ast)) :
     ∃ raw, fetchDecode.run s = .ok (some (width, raw)) s ∧ expand raw = ast := by
@@ -103,7 +103,7 @@ theorem decode_site {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {of
 
 theorem step_addi {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 12) (src : regidx) (dst : ScratchGPR) (v : Address)
     (listed : expandedAt off = some (width, .ITYPE (imm, src, dst.index, .ADDI)))
@@ -121,7 +121,7 @@ theorem step_addi {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off 
 
 theorem step_add {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (src rhs : regidx) (dst : ScratchGPR) (v w : Address)
     (listed : expandedAt off = some (width, .RTYPE (rhs, src, dst.index, .ADD)))
@@ -140,7 +140,7 @@ theorem step_add {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off w
 
 theorem step_sub {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (src rhs : regidx) (dst : ScratchGPR) (v w : Address)
     (listed : expandedAt off = some (width, .RTYPE (rhs, src, dst.index, .SUB)))
@@ -159,7 +159,7 @@ theorem step_sub {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off w
 
 theorem step_slli {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 6) (src : regidx) (dst : ScratchGPR) (v : Address)
     (listed : expandedAt off = some (width, .SHIFTIOP (imm, src, dst.index, .SLLI)))
@@ -177,7 +177,7 @@ theorem step_slli {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off 
 
 theorem step_srli {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 6) (src : regidx) (dst : ScratchGPR) (v : Address)
     (listed : expandedAt off = some (width, .SHIFTIOP (imm, src, dst.index, .SRLI)))
@@ -195,7 +195,7 @@ theorem step_srli {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off 
 
 theorem step_load_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 12) (src dst : ScratchGPR) (v : Address)
     (listed : expandedAt off = some (width, .LOAD (imm, src.index, dst.index, false, 8)))
@@ -221,7 +221,7 @@ theorem step_load_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} 
 
 theorem step_load_byte {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 12) (src dst : ScratchGPR) (v : Address)
     (listed : expandedAt off = some (width, .LOAD (imm, src.index, dst.index, true, 1)))
@@ -311,8 +311,8 @@ theorem branch_bytes (c : Invocation) (load : Load .linuxRV) (s : RAMMachine)
     (off width dest : Nat) (taken : Bool) : bytes c (branchState load s off width dest taken) = bytes c s := by
   cases taken <;> rfl
 
-theorem branch_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : stable c s)
-    (off width dest : Nat) (taken : Bool) : stable c (branchState load s off width dest taken) := by
+theorem branch_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : Tracked c s)
+    (off width dest : Nat) (taken : Bool) : Tracked c (branchState load s off width dest taken) := by
   cases taken
   · exact stable_put c (stage_live live off width) _ _ (by simp [ScratchRegister])
   · exact stable_put c (stable_put c (stage_live live off width) _ _ (by simp [ScratchRegister]))
@@ -320,7 +320,7 @@ theorem branch_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (li
 
 theorem step_branch {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width dest : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 13) (left right : ScratchGPR) (x y : Address) (op : bop)
     (supported : op = .BGEU ∨ op = .BLTU ∨ op = .BEQ ∨ op = .BNE)
@@ -332,7 +332,7 @@ theorem step_branch {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {of
   obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
   let u := stage load s off width
   have uPc : u.regs.get? .PC = some (atOffset load.actualEntry off) := (stage_pc _ _ _ _).trans pc
-  obtain ⟨compressed, _, _⟩ := admitted.fetchGrants u off (stage_live live off width) member uPc
+  obtain ⟨compressed, _, _⟩ := admitted.fetchGrants u off (stage_live live off width).1 member uPc
   have xRead := left.read u x ((left.get_stage _ _).trans xVal)
   have yRead := right.read u y ((right.get_stage _ _).trans yVal)
   have destAddr : atOffset load.actualEntry off + sign_extend (m := 64) imm = atOffset load.actualEntry dest := by
@@ -372,8 +372,8 @@ theorem advance_other (load : Load .linuxRV) (s : RAMMachine) (off width : Nat)
 def returnState (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) : RAMMachine :=
   put (put (stage load s off width) .nextPC (continuation load)) .PC (continuation load)
 
-theorem return_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : stable c s)
-    (off width : Nat) : stable c (returnState load s off width) := by
+theorem return_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} (live : Tracked c s)
+    (off width : Nat) : Tracked c (returnState load s off width) := by
   exact stable_put c (stable_put c (stage_live live off width) _ _ (by simp [ScratchRegister]))
     _ _ (by simp [ScratchRegister])
 
@@ -389,7 +389,7 @@ theorem return_reg (load : Load .linuxRV) (s : RAMMachine) (off width : Nat) (r 
 
 theorem step_ret {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (listed : expandedAt off = some (width, .JALR (0, .Regidx 1, .Regidx 0))) :
     transition load s (siteObs load off width) (returnState load s off width) := by
@@ -397,8 +397,8 @@ theorem step_ret {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off w
   let u := stage load s off width
   have uPc : u.regs.get? .PC = some (atOffset load.actualEntry off) := (stage_pc _ _ _ _).trans pc
   have uLive := stage_live (load := load) live off width
-  obtain ⟨compressed, landing, _⟩ := admitted.fetchGrants u off uLive member uPc
-  have link := (uLive.1 .x1 (by simp [ScratchRegister])).symm.trans admitted.link
+  obtain ⟨compressed, landing, _⟩ := admitted.fetchGrants u off uLive.1 member uPc
+  have link := (uLive.1.1 .x1 (by simp [ScratchRegister])).symm.trans admitted.link
   apply fetched_step member (site_apart loans off member) pc decoded
   · unfold observe
     rw [expanded]
@@ -414,7 +414,7 @@ theorem stage_read (load : Load .linuxRV) (s : RAMMachine) (off width : Nat)
 
 theorem step_jump {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width dest : Nat}
     (admitted : Admitted load c) (loans : Loans .linuxRV image (bytes c c.state) (layout load c))
-    (live : stable c s) (member : off ∈ offsets)
+    (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 21) (listed : expandedAt off = some (width, .JAL (imm, .Regidx 0)))
     (target : BitVec.ofNat 64 off + imm.signExtend 64 = BitVec.ofNat 64 dest)
@@ -423,7 +423,7 @@ theorem step_jump {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off 
   obtain ⟨raw, decoded, expanded⟩ := decode_site admitted live member pc listed
   let u := stage load s off width
   have uPc : u.regs.get? .PC = some (atOffset load.actualEntry off) := (stage_pc _ _ _ _).trans pc
-  obtain ⟨compressed, _, _⟩ := admitted.fetchGrants u off (stage_live live off width) member uPc
+  obtain ⟨compressed, _, _⟩ := admitted.fetchGrants u off (stage_live live off width).1 member uPc
   have destAddr : atOffset load.actualEntry off + sign_extend (m := 64) imm = atOffset load.actualEntry dest := by
     change (load.actualEntry + BitVec.ofNat 64 off) + imm.signExtend 64 = _
     rw [BitVec.add_assoc, target]

@@ -124,9 +124,9 @@ theorem invalid_reference (c : Invocation) (invalid : ¬ validRequest c) :
 
 
 set_option maxHeartbeats 6000000 in
-theorem registered_with_status (load : Load .linuxRV) (c : Invocation) (input : Entered registered load c) :
+theorem registered_tracked (load : Load .linuxRV) (c : Invocation) (input : Entered registered load c) :
     ∃ t, Runs registered load c (canonicalTrace load c) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
+      TrackedABI load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   have validation := validate_request load c input
   by_cases valid : validRequest c
@@ -217,6 +217,13 @@ theorem registered_with_status (load : Load .linuxRV) (c : Invocation) (input : 
     change bytes c t = bytes c c.state at out
     rw [invalid_reference c valid, status, out]
     rfl
+
+theorem registered_with_status (load : Load .linuxRV) (c : Invocation) (input : Entered registered load c) :
+    ∃ t, Runs registered load c (canonicalTrace load c) t ∧ registered.complete load c t ∧
+      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
+      (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
+  obtain ⟨t,run,done,abi,present,out⟩ := registered_tracked load c input
+  exact ⟨t,run,done,⟨abi.1,abi.2.1⟩,present,out⟩
 
 theorem registered_functional (load : Load .linuxRV) (c : Invocation) (input : Entered registered load c) :
     ∃ t, Runs registered load c (canonicalTrace load c) t ∧ registered.complete load c t ∧

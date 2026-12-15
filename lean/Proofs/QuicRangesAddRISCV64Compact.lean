@@ -12,7 +12,7 @@ attribute [local irreducible] bytes listBytes
 
 structure CompactRegisters (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (source target pcOff : Nat) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry pcOff)
   past : ScratchGPR.get s .a5 = some (slotPtr c (activeCount c))
   src : ScratchGPR.get s .a6 = some (slotPtr c source)
@@ -33,7 +33,7 @@ theorem clamp_source (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (s
   have step198 : transition load s (siteObs load 198 4) u :=
     step_branch input.1 input.2 regs.live (by decide +kernel) regs.pc 6 .a6 .a5 _ _ .BNE
       (by simp) rfl regs.src regs.past (by decide) (by decide)
-  have uLive : stable c u := branch_live (load := load) regs.live 198 4 204 taken
+  have uLive : Tracked c u := branch_live (load := load) regs.live 198 4 204 taken
   by_cases atEnd : src = activeCount c
   · have flag : taken = false := by simp [taken, branchCond, atEnd]
     have uPc : u.regs.get? .PC = some (atOffset load.actualEntry 202) := by
@@ -130,7 +130,7 @@ theorem compact_iteration (load : Load .linuxRV) (c : Invocation) (s : RAMMachin
       at fetched
     rw [slot_advance] at fetched
     exact fetched
-  have xLive : stable c x := advance_live wLive 220 2 .a6 _
+  have xLive : Tracked c x := advance_live wLive 220 2 .a6 _
   let y := advance load x 222 2 .a7 (slotPtr c (dst+1))
   have step222 : transition load x (siteObs load 222 2) y := by
     have target := (advance_other load w 220 2 .a6 .a7 (slotPtr c (actual+1)) (by decide)).trans
@@ -142,7 +142,7 @@ theorem compact_iteration (load : Load .linuxRV) (c : Invocation) (s : RAMMachin
       at fetched
     rw [slot_advance] at fetched
     exact fetched
-  have yLive : stable c y := advance_live xLive 222 2 .a7 _
+  have yLive : Tracked c y := advance_live xLive 222 2 .a7 _
   let t := branchState load y 224 2 194 true
   have step224 : transition load y (siteObs load 224 2) t :=
     step_jump input.1 input.2 yLive (by decide +kernel) (advance_pc _ _ _ _ _ _)
@@ -234,7 +234,7 @@ theorem compact_loop (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (s
     (regs : CompactRegisters load c s src dst 194)
     (lengthEq : dst+n = activeCount c) (forward : 0 < n → dst < src) (srcBound : src ≤ activeCount c) :
     ∃ t, Chain (transition load) s (compactTrace load c src dst n) t ∧
-      stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 226) ∧
+      Tracked c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry 226) ∧
       (∀ r : ScratchGPR, r ≠ .a6 → r ≠ .a7 → r ≠ .t0 → ScratchGPR.get t r = ScratchGPR.get s r) ∧
       bytes c t = compactBytes (bytes c s) (RangesRemove.slotAddress c.list.toNat dst)
         (RangesRemove.slotAddress c.list.toNat src) (RangesRemove.slotAddress c.list.toNat (activeCount c)) := by

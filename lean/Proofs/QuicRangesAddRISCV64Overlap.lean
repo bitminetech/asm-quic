@@ -65,7 +65,7 @@ theorem overlap_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine
     (startReg : ScratchGPR.get s .a7 = some (row c front.length).start)
     (stopReg : ScratchGPR.get s .t0 = some (row c front.length).stop) :
     ∃ t, Chain (transition load) s (overlapTrace load c front.length (front.length + (first :: middle).length)) t ∧
-      registered.complete load c t ∧ registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
+      registered.complete load c t ∧ TrackedABI load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   let i := front.length
   let acc := hull (incoming c) (row c i)

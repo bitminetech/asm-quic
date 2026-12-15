@@ -42,7 +42,7 @@ theorem insert_setup (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i
     have h := branch_pc load s 110 4 142 taken
     rw [show (if taken then 142 else 110+4) = 114 by rw [flag]; rfl] at h
     exact h
-  have uLive : stable c u := branch_live (load := load) sel.live 110 4 142 taken
+  have uLive : Tracked c u := branch_live (load := load) sel.live 110 4 142 taken
   have uCount : ScratchGPR.get u .a3 = some count :=
     (branch_reg _ _ _ _ _ _ _).trans (sel.regs .a3 (by decide))
   let newCount := BitVec.ofNat 64 (activeCount c+1)
@@ -54,7 +54,7 @@ theorem insert_setup (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i
       at fetched
     rw [show count + BitVec.ofNat 64 1 = newCount from (BitVec.ofNat_add _ _).symm] at fetched
     exact fetched
-  have vLive : stable c v := advance_live uLive 114 2 .a3 newCount
+  have vLive : Tracked c v := advance_live uLive 114 2 .a3 newCount
   have vPast : ScratchGPR.get v .a5 = some (slotPtr c (activeCount c)) :=
     (advance_other _ _ _ _ _ _ _ (by decide)).trans
       ((branch_reg _ _ _ _ _ _ _).trans (sel.regs .a5 (by decide)))
@@ -95,7 +95,7 @@ theorem insert_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (earlier : ∀ r ∈ front, r.stop < requestWord c 0)
     (gap : ∀ r, rest.head? = some r → ¬ r.stop < requestWord c 0 ∧ requestWord c 8 < r.start) :
     ∃ t, Chain (transition load) s (insertTrace load c i) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
+      TrackedABI load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   let incoming : Interval := ⟨requestWord c 0, requestWord c 8⟩
   obtain ⟨u, setup, uRegs, uList, uStart, uStop, uCount, uBytes⟩ := insert_setup load c s i input sel room
@@ -162,7 +162,7 @@ theorem reject_ack_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMach
     (earlier : ∀ r ∈ front, r.stop < requestWord c 0)
     (gap : ∀ r, rest.head? = some r → ¬ r.stop < requestWord c 0 ∧ requestWord c 8 < r.start) :
     ∃ t, Chain (transition load) s (rejectAckTrace load) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
+      TrackedABI load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   let count := BitVec.ofNat 64 (activeCount c)
   let capWord := requestWord c 16
@@ -176,11 +176,11 @@ theorem reject_ack_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMach
     have h := branch_pc load s 110 4 142 taken
     rw [show (if taken then 142 else 110+4) = 142 by rw [flag]; rfl] at h
     exact h
-  have uLive : stable c u := branch_live (load := load) sel.live 110 4 142 taken
+  have uLive : Tracked c u := branch_live (load := load) sel.live 110 4 142 taken
   let v := advance load u 142 2 .a7 4
   have step142 : transition load u (siteObs load 142 2) v :=
     step_addi input.1 input.2 uLive (by decide +kernel) uPc 4 (.Regidx 0) .a7 0 rfl (read_zero _)
-  have vLive : stable c v := advance_live uLive 142 2 .a7 4
+  have vLive : Tracked c v := advance_live uLive 142 2 .a7 4
   have vCap : ScratchGPR.get v .a6 = some capWord :=
     (advance_other _ _ _ _ _ _ _ (by decide)).trans
       ((branch_reg _ _ _ _ _ _ _).trans (sel.regs .a6 (by decide)))

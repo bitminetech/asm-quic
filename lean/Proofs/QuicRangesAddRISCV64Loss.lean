@@ -19,7 +19,7 @@ def lossDispatchTrace (load : Load .linuxRV) (i : Nat) : List Obs :=
 
 structure LossRegisters (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (first off : Nat) (interval : Interval) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry off)
   list : ScratchGPR.get s .a0 = some c.list
   start : ScratchGPR.get s .a1 = some interval.start
@@ -46,11 +46,11 @@ theorem loss_dispatch (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
     have h := branch_pc load s 110 4 142 taken
     rw [show (if taken then 142 else 110+4) = 142 by rw [flag]; rfl] at h
     exact h
-  have uLive : stable c u := branch_live (load := load) sel.live 110 4 142 taken
+  have uLive : Tracked c u := branch_live (load := load) sel.live 110 4 142 taken
   let v := advance load u 142 2 .a7 4
   have step142 : transition load u (siteObs load 142 2) v :=
     step_addi input.1 input.2 uLive (by decide +kernel) uPc 4 (.Regidx 0) .a7 0 rfl (read_zero _)
-  have vLive : stable c v := advance_live uLive 142 2 .a7 4
+  have vLive : Tracked c v := advance_live uLive 142 2 .a7 4
   have vReg (r : ScratchGPR) (nr : r ≠ .a7) : ScratchGPR.get v r = ScratchGPR.get s r :=
     (advance_other _ _ _ _ _ _ _ nr).trans (branch_reg _ _ _ _ _ _ _)
   let reject := branchCond capWord 4 .BNE
@@ -64,7 +64,7 @@ theorem loss_dispatch (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
     have h := branch_pc load v 144 4 242 reject
     rw [show (if reject then 242 else 144+4) = 148 by rw [rejectFlag]; rfl] at h
     exact h
-  have wLive : stable c w := branch_live (load := load) vLive 144 4 242 reject
+  have wLive : Tracked c w := branch_live (load := load) vLive 144 4 242 reject
   have wReg (r : ScratchGPR) (nr : r ≠ .a7) : ScratchGPR.get w r = ScratchGPR.get s r :=
     (branch_reg _ _ _ _ _ _ _).trans (vReg r nr)
   have wPast : ScratchGPR.get w .a5 = some (slotPtr c 4) := by
@@ -75,7 +75,7 @@ theorem loss_dispatch (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
   have step148 : transition load w (siteObs load 148 4) x :=
     step_branch input.1 input.2 wLive (by decide +kernel) wPc 6 .a4 .a5 _ _ .BNE (by simp) rfl
       ((wReg .a4 (by decide)).trans (sel.regs .a4 (by decide))) wPast (by decide) (by decide)
-  have xLive : stable c x := branch_live (load := load) wLive 148 4 154 skip
+  have xLive : Tracked c x := branch_live (load := load) wLive 148 4 154 skip
   have xReg (r : ScratchGPR) (nr : r ≠ .a7) : ScratchGPR.get x r = ScratchGPR.get s r :=
     (branch_reg _ _ _ _ _ _ _).trans (wReg r nr)
   have xPast : ScratchGPR.get x .a5 = some (slotPtr c 4) := (branch_reg _ _ _ _ _ _ _).trans wPast
@@ -157,7 +157,7 @@ theorem loss_endpoints (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) 
       (-16) .a5 .a7 (slotPtr c 4) 3 0 rfl regs.past loLoc inside (.inl rfl)
     rw [regs.memory, BitVec.add_zero] at fetched
     exact fetched
-  have uLive : stable c u := advance_live regs.live 154 4 .a7 _
+  have uLive : Tracked c u := advance_live regs.live 154 4 .a7 _
   have uOld : ScratchGPR.get u .a1 = some (incoming c).start :=
     (advance_other _ _ _ _ _ _ _ (by decide)).trans regs.start
   have uRow : ScratchGPR.get u .a7 = some (row c 3).start := advance_reg _ _ _ _ _ _
@@ -179,7 +179,7 @@ theorem loss_endpoints (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) 
       hiLoc inside (.inr rfl)
     rw [vMem] at fetched
     exact fetched
-  have wLive : stable c w := advance_live vLive 164 4 .t0 _
+  have wLive : Tracked c w := advance_live vLive 164 4 .t0 _
   have wOld : ScratchGPR.get w .a2 = some (incoming c).stop :=
     (advance_other _ _ _ _ _ _ _ (by decide)).trans ((vPreserved .a2 (by decide) (by decide)).trans regs.stop)
   have wRow : ScratchGPR.get w .t0 = some (row c 3).stop := advance_reg _ _ _ _ _ _
@@ -225,7 +225,7 @@ theorem loss_count (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i :
       at fetched
     rw [← BitVec.sub_eq_add_neg] at fetched
     exact fetched
-  have uLive : stable c u := advance_live regs.live 174 4 .a3 _
+  have uLive : Tracked c u := advance_live regs.live 174 4 .a3 _
   let displacement := BitVec.ofNat 64 (16*f)
   let v := advance load u 178 2 .a3 displacement
   have step178 : transition load u (siteObs load 178 2) v := by
@@ -242,7 +242,7 @@ theorem loss_count (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i :
       bv_omega
     rw [diff] at fetched
     exact fetched
-  have vLive : stable c v := advance_live uLive 178 2 .a3 _
+  have vLive : Tracked c v := advance_live uLive 178 2 .a3 _
   let w := advance load v 180 2 .a3 (BitVec.ofNat 64 f)
   have step180 : transition load v (siteObs load 180 2) w := by
     have cur : ScratchGPR.get v .a3 = some displacement := advance_reg _ _ _ _ _ _
@@ -259,7 +259,7 @@ theorem loss_count (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i :
       omega
     rw [shr] at fetched
     exact fetched
-  have wLive : stable c w := advance_live vLive 180 2 .a3 _
+  have wLive : Tracked c w := advance_live vLive 180 2 .a3 _
   let x := advance load w 182 2 .a3 (BitVec.ofNat 64 (f+1))
   have step182 : transition load w (siteObs load 182 2) x := by
     have cur : ScratchGPR.get w .a3 = some (BitVec.ofNat 64 f) := advance_reg _ _ _ _ _ _
@@ -270,7 +270,7 @@ theorem loss_count (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (i :
       (advance load w 182 2 .a3 (BitVec.ofNat 64 f + BitVec.ofNat 64 1)) at fetched
     rw [← BitVec.ofNat_add] at fetched
     exact fetched
-  have xLive : stable c x := advance_live wLive 182 2 .a3 _
+  have xLive : Tracked c x := advance_live wLive 182 2 .a3 _
   have xRegs (r : ScratchGPR) (nr : r ≠ .a3) : ScratchGPR.get x r = ScratchGPR.get s r := by
     dsimp only [x, w, v, u]
     rw [advance_other _ _ _ _ _ _ _ nr, advance_other _ _ _ _ _ _ _ nr,
@@ -314,7 +314,7 @@ theorem loss_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
     (earlier : ∀ r ∈ front, r.stop < requestWord c 0)
     (gap : ∀ r, rest.head? = some r → ¬ r.stop < requestWord c 0 ∧ requestWord c 8 < r.start) :
     ∃ t, Chain (transition load) s (lossTrace load c i) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ (t.regs.get? .x10).isSome ∧
+      TrackedABI load c t ∧ (t.regs.get? .x10).isSome ∧
       (UInt64.ofBitVec (registered.status t), bytes c t) = reference (bytes c c.state) c.list.toNat c.request.toNat := by
   obtain ⟨u, dispatch, uRegs⟩ := loss_dispatch load c s i input sel full cap bound
   obtain ⟨v, span, vRegs⟩ := loss_endpoints load c u (min i 3) input valid full uRegs

@@ -51,14 +51,14 @@ theorem count_store_reg (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
   cases r <;> simp [ScratchGPR.get, patchRAM, stage, read_put_other]
 
 theorem word_store_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
-    (admitted : Admitted load c) (live : stable c s) (off width offset : Nat)
+    (admitted : Admitted load c) (live : Tracked c s) (off width offset : Nat)
     (value : Address) (within : offset+8 ≤ listBytes (bytes c c.state) (layout load c)) :
-    stable c (wordStoreState load c s off width offset value) :=
+    Tracked c (wordStoreState load c s off width offset value) :=
   stable_put c (stable_word admitted (stage_live live off width) offset value within) _ _ (by simp [ScratchRegister])
 
 theorem count_store_live {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
-    (admitted : Admitted load c) (live : stable c s) (off width : Nat) (value : BitVec 8) :
-    stable c (countStoreState load c s off width value) :=
+    (admitted : Admitted load c) (live : Tracked c s) (off width : Nat) (value : BitVec 8) :
+    Tracked c (countStoreState load c s off width value) :=
   stable_put c (stable_count admitted (stage_live live off width) value) _ _ (by simp [ScratchRegister])
 
 def writeWord (memory : ByteMemory) (address : Nat) (word : Address) : ByteMemory :=
@@ -80,7 +80,7 @@ theorem count_store_bytes {load : Load .linuxRV} {c : Invocation} {s : RAMMachin
   rw [countStoreState, put_bytes, projected_count_store input.1 input.2, stage, put_bytes]
 
 theorem store_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
-    (input : Entered registered load c) (live : stable c s) (member : off ∈ offsets)
+    (input : Entered registered load c) (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (imm : BitVec 12) (src base : ScratchGPR) (pointer value : Address) (offset : Nat)
     (listed : expandedAt off = some (width, .STORE (imm, src.index, base.index, 8)))
@@ -91,8 +91,8 @@ theorem store_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off
       (wordStoreState load c s off width offset value) := by
   obtain ⟨raw, decoded, expanded⟩ := decode_site input.1 live member pc listed
   let u := stage load s off width
-  have uLive : stable c u := stage_live (load := load) live off width
-  have grant := input.1.listWriteWords u offset uLive within alignOffset
+  have uLive : Tracked c u := stage_live (load := load) live off width
+  have grant := input.1.listWriteWords u offset uLive.1 within alignOffset
   rw [← address] at grant
   have baseAlign : c.list.toNat % 8 = 0 := input.2.listAlignment
   have aligned : (pointer + imm.signExtend 64).toNat % 8 = 0 := by
@@ -114,7 +114,7 @@ theorem store_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off
     exact read_put _ _ _
 
 theorem store_count {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {off width : Nat}
-    (input : Entered registered load c) (live : stable c s) (member : off ∈ offsets)
+    (input : Entered registered load c) (live : Tracked c s) (member : off ∈ offsets)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off)) (src base : ScratchGPR) (value : Address)
     (listed : expandedAt off = some (width, .STORE (0, src.index, base.index, 1)))
     (ptr : ScratchGPR.get s base = some c.list) (data : ScratchGPR.get s src = some value) :
@@ -122,8 +122,8 @@ theorem store_count {load : Load .linuxRV} {c : Invocation} {s : RAMMachine} {of
       (countStoreState load c s off width (value.setWidth 8)) := by
   obtain ⟨raw, decoded, expanded⟩ := decode_site input.1 live member pc listed
   let u := stage load s off width
-  have uLive : stable c u := stage_live (load := load) live off width
-  have grant := input.1.listWriteCount u uLive
+  have uLive : Tracked c u := stage_live (load := load) live off width
+  have grant := input.1.listWriteCount u uLive.1
   have address : c.list + sign_extend (m := 64) (0 : BitVec 12) = c.list := BitVec.add_zero _
   have ptrRead := stage_read load s off width base c.list ptr
   have valueRead := stage_read load s off width src value data

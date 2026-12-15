@@ -13,7 +13,7 @@ attribute [local irreducible] bytes listBytes
 
 structure SpliceRegisters (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (splice : Splice) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry 186)
   list : ScratchGPR.get s .a0 = some c.list
   start : ScratchGPR.get s .a1 = some splice.interval.start
@@ -45,7 +45,7 @@ theorem compact_setup (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
       at fetched
     rw [slot_advance] at fetched
     exact fetched
-  have uLive : stable c u := advance_live regs.live 186 4 .a7 _
+  have uLive : Tracked c u := advance_live regs.live 186 4 .a7 _
   let taken := branchCond (slotPtr c dst) (slotPtr c src) .BEQ
   let v := branchState load u 190 4 226 taken
   have uSrc : ScratchGPR.get u .a6 = some (slotPtr c src) :=
@@ -54,13 +54,13 @@ theorem compact_setup (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (
     step_branch input.1 input.2 uLive (by decide +kernel) (advance_pc _ _ _ _ _ _)
       36 .a7 .a6 (slotPtr c dst) (slotPtr c src) .BEQ (by simp) rfl (advance_reg _ _ _ _ _ _)
       uSrc (by decide) (by decide)
-  have vLive : stable c v := branch_live (load := load) uLive 190 4 226 taken
+  have vLive : Tracked c v := branch_live (load := load) uLive 190 4 226 taken
   have vRegs (r : ScratchGPR) (nr : r ≠ .a7) : ScratchGPR.get v r = ScratchGPR.get s r :=
     (branch_reg _ _ _ _ _ _ _).trans (advance_other _ _ _ _ _ _ _ nr)
   have vBytes : bytes c v = bytes c s := by
     dsimp only [v, u]
     rw [branch_bytes, advance_data]
-  have preserving (t : RAMMachine) (live : stable c t) (pc : t.regs.get? .PC = some (atOffset load.actualEntry 226))
+  have preserving (t : RAMMachine) (live : Tracked c t) (pc : t.regs.get? .PC = some (atOffset load.actualEntry 226))
       (keep : ∀ r : ScratchGPR, r ≠ .a6 → r ≠ .a7 → r ≠ .t0 → ScratchGPR.get t r = ScratchGPR.get v r) :
         SuccessRegisters load c t splice.first (activeCount c+splice.first+1 - splice.past) splice.interval := by
     refine ⟨live, pc, ?_, ?_, ?_, ?_, ?_⟩
@@ -115,7 +115,7 @@ theorem splice_complete (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (input : Entered registered load c) (valid : validRequest c) (regs : SpliceRegisters load c s splice)
     (firstPast : splice.first < splice.past) (pastBound : splice.past ≤ activeCount c) :
     ∃ t, Chain (transition load) s (spliceTrace load c splice) t ∧ registered.complete load c t ∧
-      registered.abi load c t ∧ registered.status t = 0 ∧ (t.regs.get? .x10).isSome ∧
+      TrackedABI load c t ∧ registered.status t = 0 ∧ (t.regs.get? .x10).isSome ∧
       bytes c t = splice.byteAfter (bytes c s) c.list.toNat (activeCount c) := by
   obtain ⟨u, compaction, ready, uBytes⟩ :=
     compact_setup load c s splice input valid regs firstPast pastBound

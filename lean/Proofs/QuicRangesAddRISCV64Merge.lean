@@ -15,7 +15,7 @@ def chooseTrace (load : Load .linuxRV) (off : Nat) (skip : Bool) : List Obs :=
 
 set_option maxHeartbeats 3000000 in
 theorem choose_endpoint (load : Load .linuxRV) (c : Invocation) (s : RAMMachine) (off : Nat)
-    (input : Entered registered load c) (live : stable c s)
+    (input : Entered registered load c) (live : Tracked c s)
     (pc : s.regs.get? .PC = some (atOffset load.actualEntry off))
     (left right src dst : ScratchGPR) (x y old new : Address)
     (branchMember : off ∈ offsets) (moveMember : off+4 ∈ offsets)
@@ -26,7 +26,7 @@ theorem choose_endpoint (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (address : BitVec.ofNat 64 off + (6 : BitVec 13).signExtend 64 = BitVec.ofNat 64 (off+6))
     (aligned : (off+6) % 2 = 0) :
     ∃ t, Chain (transition load) s (chooseTrace load off (decide (y.toNat ≤ x.toNat))) t ∧
-      stable c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry (off+6)) ∧
+      Tracked c t ∧ t.regs.get? .PC = some (atOffset load.actualEntry (off+6)) ∧
       ScratchGPR.get t dst = some (if y.toNat ≤ x.toNat then old else new) ∧
       (∀ r : ScratchGPR, r ≠ dst → ScratchGPR.get t r = ScratchGPR.get s r) ∧
       bytes c t = bytes c s := by
@@ -35,7 +35,7 @@ theorem choose_endpoint (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
   have step : transition load s (siteObs load off 4) u :=
     step_branch input.1 input.2 live branchMember pc 6 left right x y .BGEU (by simp)
       branchListed xReg yReg address aligned
-  have uLive : stable c u := branch_live (load := load) live off 4 (off+6) taken
+  have uLive : Tracked c u := branch_live (load := load) live off 4 (off+6) taken
   by_cases skip : y.toNat ≤ x.toNat
   · have flag : taken = true := by simp [taken, branchCond, skip]
     have uPc : u.regs.get? .PC = some (atOffset load.actualEntry (off+6)) := by
@@ -87,7 +87,7 @@ def incoming (c : Invocation) : Interval := ⟨requestWord c 0, requestWord c 8�
 
 structure MergeRegisters (load : Load .linuxRV) (c : Invocation) (s : RAMMachine)
     (first past : Nat) (interval : Interval) : Prop where
-  live : stable c s
+  live : Tracked c s
   pc : s.regs.get? .PC = some (atOffset load.actualEntry 82)
   list : ScratchGPR.get s .a0 = some c.list
   start : ScratchGPR.get s .a1 = some interval.start
