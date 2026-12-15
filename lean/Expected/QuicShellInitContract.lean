@@ -8,7 +8,7 @@ open Quic.ShellSockaddr (Address TraceEvent OS Span Within Apart)
 
 def linkedEntry : Profile → Address
   | .linuxArm => 0x252440
-  | .linuxRV => 0x53fb0
+  | .linuxRV => 0x53f70
   | .linuxX86 => 0x242530
   | .macosArm => 0x100013e90
   | .macosX86 => 0x1000143d0
@@ -17,7 +17,7 @@ def linkedEntry : Profile → Address
 
 def linkedCalls : Profile → List Address
   | .linuxArm => [0x23f348]
-  | .linuxRV => [0x43c50]
+  | .linuxRV => [0x43c10]
   | .linuxX86 => [0x22f034]
   | .macosArm => [0x100000e40]
   | .macosX86 => [0x100000f4d]

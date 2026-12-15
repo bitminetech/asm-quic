@@ -7,7 +7,7 @@ open Quic.Put24.Contract
 
 def linkedEntry : Profile → Address
   | .linuxArm => 0x252380
-  | .linuxRV => 0x53f00
+  | .linuxRV => 0x53ec0
   | .linuxX86 => 0x242480
   | .macosArm => 0x100013dc0
   | .macosX86 => 0x100014320
@@ -16,7 +16,7 @@ def linkedEntry : Profile → Address
 
 def linkedCalls : Profile → List Address
   | .linuxArm => [0x252588, 0x2526b8]
-  | .linuxRV => [0x540aa, 0x541b6]
+  | .linuxRV => [0x5406a, 0x54176]
   | .linuxX86 => [0x242626, 0x242722]
   | .macosArm => [0x100013fec, 0x100014108]
   | .macosX86 => [0x1000144ee, 0x1000145e2]
