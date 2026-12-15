@@ -58,8 +58,28 @@ theorem allocWrite (c : Call) (v : Address) (w : Nat)
   · exact al.imp And.left And.left
   · rcases al with ⟨rfl,h⟩|⟨rfl,h⟩ <;> exact h
 
+/-- Protect every physical byte outside the caller's writable frame and state,
+including bytes without any virtual preimage. -/
+def outside (g : Guest) (i : Nat) :=
+  ∀ v, (g.d.b.ram.Contains v ∨ (frame g.d.b).Contains v) → i ≠ (g.physical v).toNat
+
+def protectedBytes (g : Guest) (i : Nat) := g.footprint i ∨ outside g i
+
+theorem restrictFrame {g : Guest} (h : ProtectedFrame (protectedBytes g) s t) :
+    ProtectedFrame g.footprint s t :=
+  ⟨h.1,fun i h' => h.2 i (Or.inl h')⟩
+
+theorem protectedStore (c : Call) (v : Address) (w : Nat) (h : canWrite c.g.d.b v w) :
+    ∀ i < w, ¬ protectedBytes c.g (c.g.physical (v + BitVec.ofNat 64 i)).toNat := by
+  intro i hi bad
+  rcases bad with code | apart
+  · exact c.loaded.writesApart _ _ h i hi code
+  · have frameOk : (frame c.g.d.b).Valid := c.g.d.valid.frame
+    exact apart _ (h.2.2.imp (fun fit => HeapAlloc.Registered.offset_in c.g.d.valid.state fit hi)
+      (fun fit => HeapAlloc.Registered.offset_in frameOk fit hi)) rfl
+
 def allocInvocation (c : Call) (s : RAMMachine) : HeapAlloc.RISCV64.Invocation :=
-  ⟨s,c.g.d.b.extent,c.g.physical,c.g.footprint⟩
+  ⟨s,c.g.d.b.extent,c.g.physical,protectedBytes c.g⟩
 
 theorem allocEntry (pc : s.regs.get? .PC = some c.g.d.b.allocator)
     (st : stable c.g s)
@@ -85,8 +105,8 @@ theorem allocEntry (pc : s.regs.get? .PC = some c.g.d.b.allocator)
   refine ⟨pc.trans (congrArg some h.allocatorPC.symm),?_,?_,?_,?_,?_,?_,?_,?_,?_,x1,?_,
     fun v q w z => c.loaded.writeInjective v q w (wr v w z),
     fun v w z => c.loaded.writeLinear v w (wr v w z),
-    fun v w z => c.loaded.writesApart v w (wr v w z),?_,
-    fun t f => c.loaded.translation t (st.extend f),?_,?_,?_⟩
+    fun v w z => protectedStore c v w (wr v w z),?_,
+    fun t f => c.loaded.translation t (st.extend (restrictFrame f)),?_,?_,?_⟩
   · rw [args];exact x10
   · rw [args];exact x11
   · rw [args];exact x12
@@ -99,17 +119,17 @@ theorem allocEntry (pc : s.regs.get? .PC = some c.g.d.b.allocator)
   · unfold HeapAlloc.Registered.returnPC
     rw [c.g.d.allocLoad.callIdentity,h.allocation.1,slide];decide +kernel
   · intro t f
-    obtain ⟨user,zca,lpad,_⟩ := c.loaded.live t (st.extend f)
+    obtain ⟨user,zca,lpad,_⟩ := c.loaded.live t (st.extend (restrictFrame f))
     exact ⟨user,zca,lpad⟩
   · intro t f off ho
     rw [h.allocatorPC]
-    exact c.loaded.allocatorFetch t (st.extend f) off ho
+    exact c.loaded.allocatorFetch t (st.extend (restrictFrame f)) off ho
   · rw [args]
     intro t f v w ok
-    obtain ⟨trans,ram,xform,page⟩ := c.loaded.loads t (st.extend f) v w (allocRead c v w ok)
+    obtain ⟨trans,ram,xform,page⟩ := c.loaded.loads t (st.extend (restrictFrame f)) v w (allocRead c v w ok)
     exact ⟨⟨c.g.physical v,trans,ram⟩,xform,page⟩
   · intro t f v w ok
-    have g := c.loaded.stores t (st.extend f) v w (wr v w ok)
+    have g := c.loaded.stores t (st.extend (restrictFrame f)) v w (wr v w ok)
     exact ⟨g.trans,g.permit,g.data,g.unmasked,g.page⟩
 
 theorem freeRead (c : Call) (v : Address) (w : Nat)
@@ -126,7 +146,7 @@ theorem freeWrite (c : Call) (v : Address) (w : Nat)
 
 def freeInvocation (c : Call) (s : RAMMachine)
     (heap : Heap (fun i => mappedBytesView c.g.physical s ((reg s .x10).toNat + i)) c.g.d.b.extent) :
-    HeapFree.RISCV64.Invocation := ⟨s,c.g.d.b.extent,c.g.physical,c.g.footprint,heap⟩
+    HeapFree.RISCV64.Invocation := ⟨s,c.g.d.b.extent,c.g.physical,protectedBytes c.g,heap⟩
 
 theorem freeEntry (pc : s.regs.get? .PC = some c.g.d.b.release)
     (st : stable c.g s)
@@ -152,8 +172,8 @@ theorem freeEntry (pc : s.regs.get? .PC = some c.g.d.b.release)
   refine ⟨pc.trans (congrArg some h.releasePC.symm),?_,?_,?_,?_,?_,valid,?_,?_,x1,?_,
     fun v q w z => c.loaded.writeInjective v q w (wr v w z),
     fun v w z => c.loaded.writeLinear v w (wr v w z),
-    fun v w z => c.loaded.writesApart v w (wr v w z),?_,
-    fun t f => c.loaded.translation t (st.extend f),?_,?_,?_,?_,?_⟩
+    fun v w z => protectedStore c v w (wr v w z),?_,
+    fun t f => c.loaded.translation t (st.extend (restrictFrame f)),?_,?_,?_,?_,?_⟩
   · rw [args];exact x10
   · rw [args];exact x11
   · rw [args];exact x2
@@ -164,12 +184,13 @@ theorem freeEntry (pc : s.regs.get? .PC = some c.g.d.b.release)
   · unfold HeapFree.Registered.returnPC
     rw [c.g.d.freeLoad.callIdentity,h.release.1,slide];decide +kernel
   · intro t f
-    obtain ⟨user,zca,lpad,_⟩ := c.loaded.live t (st.extend f)
+    obtain ⟨user,zca,lpad,_⟩ := c.loaded.live t (st.extend (restrictFrame f))
     exact ⟨user,zca,lpad⟩
   · intro i hi
     have mem : c.g.d.b.freeText .linuxRV ∈ c.g.d.b.images .linuxRV :=
       List.mem_cons_of_mem _ (List.mem_cons_of_mem _ List.mem_cons_self)
     rw [h.releasePC]
+    apply Or.inl
     exact c.loaded.code _ mem _ (contains (c.g.d.valid.loaded _ (List.mem_cons_of_mem _ mem)).1 hi)
   · intro i hi
     have mem : c.g.d.b.freeText .linuxRV ∈ c.g.d.b.images .linuxRV :=
@@ -179,13 +200,13 @@ theorem freeEntry (pc : s.regs.get? .PC = some c.g.d.b.release)
       (c.loaded.release i hi)
   · intro t f off ho
     rw [h.releasePC]
-    exact c.loaded.releaseFetch t (st.extend f) off ho
+    exact c.loaded.releaseFetch t (st.extend (restrictFrame f)) off ho
   · rw [args]
     intro t f v w ok
-    obtain ⟨trans,ram,xform,page⟩ := c.loaded.loads t (st.extend f) v w (freeRead c v w ok)
+    obtain ⟨trans,ram,xform,page⟩ := c.loaded.loads t (st.extend (restrictFrame f)) v w (freeRead c v w ok)
     exact ⟨trans,ram,xform,page⟩
   · intro t f v w ok
-    have g := c.loaded.stores t (st.extend f) v w (wr v w ok)
+    have g := c.loaded.stores t (st.extend (restrictFrame f)) v w (wr v w ok)
     exact ⟨g.trans,g.permit,g.data,g.unmasked,g.page⟩
 
 end Quic.HistoryReserve.RVBody
