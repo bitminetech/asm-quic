@@ -21,11 +21,12 @@ variable {os : OS} {c : Call os} {s t u : State}
 theorem plusAt {j : Nat} {data : Bytes} {v : Address}
     (d b r : BitVec 5) (n : Nat) (h : At c data j s) (hj : j < words.length)
     (dec : instruction j = .addSubShift .W64 .ADD (.gpr d) (.gpr b) (.gpr r) .LSL n)
-    (eq : reg s b + (reg s r <<< (n%64)) = v) (keep : reg (set s d v) 18 = reg s 18) :
+    (eq : reg s b + (reg s r <<< (n%64)) = v) (keep : reg (set s d v) 18 = reg s 18)
+    (raw : (set s d v).regs.read 31 = s.regs.read 31 := by rfl) :
     Route c s [cpu c.d.key j none] (set s d v).advancePC ∧
     At c data (j+1) (set s d v).advancePC := by
   refine ⟨tick hj h.2 h.1.live h.1.permission.caller dec ?_ trivial ?_,
-    ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,keep.trans h.1.platform⟩,?_⟩
+    ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,⟨keep.trans h.1.platform.1,raw.trans h.1.platform.2⟩⟩,?_⟩
   · change Event.caller s.pc none = _
     rw [h.2];rfl
   · subst v

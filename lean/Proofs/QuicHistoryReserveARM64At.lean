@@ -24,7 +24,8 @@ theorem loadPairAt {j i : Nat} {data : Bytes} (b r r' : BitVec 5) (o : Address)
     (h : At c data j s) (hj : j < words.length)
     (dec : instruction j = .ldp .W64 false (.gpr r) (.gpr r') (.Offset (.gpr b) o))
     (eq : reg s b + o = Offset c.d.b.state i) (fit : Span c.d i 16)
-    (keep : reg (set (set s r (word data i)) r' (word data (i+8))) 18 = reg s 18) :
+    (keep : reg (set (set s r (word data i)) r' (word data (i+8))) 18 = reg s 18)
+    (raw : (set (set s r (word data i)) r' (word data (i+8))).regs.read 31 = s.regs.read 31 := by rfl) :
     Route c s [cpu c.d.key j (some (.read,Offset c.d.b.state i,16))] (set (set s r (word data i)) r' (word data (i+8))).advancePC ∧
     At c data (j+1) (set (set s r (word data i)) r' (word data (i+8))).advancePC := by
   have one : Span c.d i 8 := fit.take (by decide)
@@ -38,7 +39,7 @@ theorem loadPairAt {j i : Nat} {data : Bytes} (b r r' : BitVec 5) (o : Address)
   refine ⟨tick hj h.2 h.1.live h.1.permission.caller dec ?_ (.inl (fit.access (by decide))) step,?_,?_⟩
   · change Event.caller s.pc (some (.read,reg s b + o,16)) = _
     rw [h.2,eq];rfl
-  · exact ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,keep.trans h.1.platform⟩
+  · exact ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,⟨keep.trans h.1.platform.1,raw.trans h.1.platform.2⟩⟩
   · change s.pc+4 = _
     rw [h.2];simp only [address,Nat.mul_add,Nat.mul_one,BitVec.ofNat_add,BitVec.add_assoc];rfl
 
@@ -46,7 +47,8 @@ theorem loadWordAt {j i : Nat} {data : Bytes} (b r : BitVec 5) (o : Address)
     (h : At c data j s) (hj : j < words.length)
     (dec : instruction j = .ldr .W64 .X64 false (.gpr r) (.Offset (.gpr b) o))
     (eq : reg s b + o = Offset c.d.b.state i) (fit : Span c.d i 8)
-    (keep : reg (set s r (word data i)) 18 = reg s 18) :
+    (keep : reg (set s r (word data i)) 18 = reg s 18)
+    (raw : (set s r (word data i)).regs.read 31 = s.regs.read 31 := by rfl) :
     Route c s [cpu c.d.key j (some (.read,Offset c.d.b.state i,8))] (set s r (word data i)).advancePC ∧
     At c data (j+1) (set s r (word data i)).advancePC := by
   have step := loadWord c.d.b.entry s b r o
@@ -55,7 +57,7 @@ theorem loadWordAt {j i : Nat} {data : Bytes} (b r : BitVec 5) (o : Address)
   refine ⟨tick hj h.2 h.1.live h.1.permission.caller dec ?_ (.inl (fit.access (by decide))) step,?_,?_⟩
   · change Event.caller s.pc (some (.read,reg s b + o,8)) = _
     rw [h.2,eq];rfl
-  · exact ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,keep.trans h.1.platform⟩
+  · exact ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,⟨keep.trans h.1.platform.1,raw.trans h.1.platform.2⟩⟩
   · change s.pc+4 = _
     rw [h.2];simp only [address,Nat.mul_add,Nat.mul_one,BitVec.ofNat_add,BitVec.add_assoc];rfl
 

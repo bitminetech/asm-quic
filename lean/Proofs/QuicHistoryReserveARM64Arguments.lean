@@ -26,13 +26,14 @@ theorem nextAddress (b : Address) (j : Nat) :
 
 theorem moveAt (r q : BitVec 5) (h : At c data j s) (hj : j < words.length)
     (dec : instruction j = .logicalShift .W64 .ORR (.gpr r) .xzr (.gpr q) .LSL 0)
-    (v : reg s q = x) (keep : reg (set s r x) 18 = reg s 18) :
+    (v : reg s q = x) (keep : reg (set s r x) 18 = reg s 18)
+    (raw : (set s r x).regs.read 31 = s.regs.read 31 := by rfl) :
     Route c s [cpu c.d.key j none] (set s r x).advancePC ∧
     At c data (j+1) (set s r x).advancePC := by
   have effect := moveReg c.d.b.entry s r q
   rw [v] at effect
   refine ⟨tick hj h.2 h.1.live h.1.permission.caller dec ?_ trivial effect,
-    ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,keep.trans h.1.platform⟩,?_⟩
+    ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,⟨keep.trans h.1.platform.1,raw.trans h.1.platform.2⟩⟩,?_⟩
   · change Event.caller s.pc none = _
     rw [h.2];rfl
   · change s.pc+4 = _
@@ -48,11 +49,12 @@ theorem spOK (h : Ready c data s) : s.spAligned = true := by
 theorem addressAt (r : BitVec 5) (imm : BitVec 12) (h : At c data j s)
     (hj : j < words.length) (dec : instruction j = .addSubImm .W64 .ADD (.gpr r) .sp imm false)
     (off : imm.zeroExtend 64 = BitVec.ofNat 64 i)
-    (keep : reg (set s r (slot c.d.b os.profile i)) 18 = reg s 18) :
+    (keep : reg (set s r (slot c.d.b os.profile i)) 18 = reg s 18)
+    (raw : (set s r (slot c.d.b os.profile i)).regs.read 31 = s.regs.read 31 := by rfl) :
     let t := (set s r (slot c.d.b os.profile i)).advancePC
     Route c s [cpu c.d.key j none] t ∧ At c data (j+1) t := by
   refine ⟨tick hj h.2 h.1.live h.1.permission.caller dec ?_ trivial ?_,
-    ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,keep.trans h.1.platform⟩,?_⟩
+    ⟨h.1.view,h.1.permission,h.1.frame,h.1.live,h.1.sp,h.1.vectors,⟨keep.trans h.1.platform.1,raw.trans h.1.platform.2⟩⟩,?_⟩
   · change Event.caller s.pc none = _
     rw [h.2];rfl
   · change (set s r (AddWithCarry64 s.sp (imm.zeroExtend 64) false).1).advancePC = _

@@ -39,9 +39,9 @@ theorem releaseTail (ok : selection c.d.l.resources = some (want,order,base))
     args ok ready.view.state rq
   have frame : Frame c t := ready.frame.extend out.frame (fun _ hit => .inl hit)
   have keep : reg t 18 = reg c.s 18 :=
-    (out.regs 18 (by decide)).trans ready.platform
+    (out.regs 18 (by decide)).trans ready.platform.1
   exact ⟨t,⟨⟨ready.view.afterRelease out.outside out.result,frame.permits,frame,out.live,
-    out.sp.trans ready.sp,out.vec.trans ready.vectors,keep⟩,out.pc.trans (freeLink c).2,trivial⟩,
+    out.sp.trans ready.sp,out.vec.trans ready.vectors,⟨keep,(out.regs 31 (by decide)).trans ready.platform.2⟩⟩,out.pc.trans (freeLink c).2,trivial⟩,
     first.cons out.run,out.bound⟩
 
 

@@ -52,7 +52,8 @@ theorem allocTail (h : At c c.d.a.readByte 60 s)
   have keep (r : BitVec 5) (hi : 18 ≤ r.toNat) (ne : r ≠ 31#5) : reg t r = reg q r := by
     simp [reg,HeapAlloc.ARM64.reg,State.readReg64,ne,out.regs r hi]
   refine ⟨t,⟨⟨ready.view.afterAlloc out.memory out.result,frame.permits,frame,out.live.trans ready.live,
-    out.sp.trans ready.sp,out.vec.trans ready.vectors,(keep 18 (by decide) (by decide)).trans ready.platform⟩,
+    out.sp.trans ready.sp,out.vec.trans ready.vectors,⟨(keep 18 (by decide) (by decide)).trans ready.platform.1,
+      (out.regs 31 (by decide)).trans ready.platform.2⟩⟩,
     out.pc.trans (allocLink c).2,?_,?_,?_,?_,?_,out.payload⟩,first.cons out.run,out.bound⟩
   · exact (keep 27 (by decide) (by decide)).trans r1
   · exact (keep 21 (by decide) (by decide)).trans r2

@@ -29,7 +29,7 @@ structure Ready (c : Call os) (data : Bytes) (s : State) : Prop where
   live : s.status = .Running
   sp : s.sp = fp c.d.b
   vectors : s.vregs = c.s.vregs
-  platform : reg s 18 = reg c.s 18
+  platform : reg s 18 = reg c.s 18 ∧ s.regs.read 31 = c.s.regs.read 31
 
 def location : Phase → Nat
   | .start | .returned _ => 0
