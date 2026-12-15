@@ -11,13 +11,13 @@ structure Site where
   continuationBytes : List UInt8
 
 def entry : Profile → Word
-  | .linuxX86 => 0x242170
-  | .macosX86 => 0x100013af0
+  | .linuxX86 => 0x2438f0
+  | .macosX86 => 0x100013770
   | .windowsX86 => 0x14001dfc0
-  | .linuxArm => 0x2520c0
-  | .macosArm => 0x100012f70
+  | .linuxArm => 0x251d20
+  | .macosArm => 0x100012c40
   | .windowsArm => 0x14001c220
-  | .linuxRV => 0x56860
+  | .linuxRV => 0x54400
 
 def incoming : Profile → List Site
   | .linuxX86 =>

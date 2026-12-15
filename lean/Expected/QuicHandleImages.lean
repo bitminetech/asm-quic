@@ -14,13 +14,13 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x2385b0
+  | .linuxX86 => 0x239d30
   | .windowsX86 => 0x140014400
-  | .macosX86 => 0x100009f30
-  | .linuxArm => 0x2487c0
+  | .macosX86 => 0x100009bb0
+  | .linuxArm => 0x248420
   | .windowsArm => 0x140012920
-  | .macosArm => 0x100009670
-  | .linuxRV => 0x4e7a0
+  | .macosArm => 0x100009340
+  | .linuxRV => 0x4c340
 
 def incoming : Profile → List Site
   | .linuxX86 =>

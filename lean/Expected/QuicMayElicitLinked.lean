@@ -10,15 +10,15 @@ structure Coordinates where
   ring : Word
   call : Word
 
-/-- Linked virtual addresses from the independently extracted development runners. -/
+/-- Linked virtual addresses from the CI runners. -/
 def coordinates : Profile → Coordinates
-  | .linuxX86 => ⟨0x248220, 0x242460, 0x248241⟩
+  | .linuxX86 => ⟨0x2499a0, 0x243be0, 0x2499c1⟩
   | .windowsX86 => ⟨0x140024070, 0x14001e2b0, 0x140024091⟩
-  | .macosX86 => ⟨0x100019ba0, 0x100013de0, 0x100019bc1⟩
-  | .linuxArm => ⟨0x258050, 0x2523e0, 0x258068⟩
+  | .macosX86 => ⟨0x100019820, 0x100013a60, 0x100019841⟩
+  | .linuxArm => ⟨0x257cb0, 0x252040, 0x257cc8⟩
   | .windowsArm => ⟨0x1400221b0, 0x14001c540, 0x1400221c8⟩
-  | .macosArm => ⟨0x100018f00, 0x100013290, 0x100018f18⟩
-  | .linuxRV => ⟨0x5b970, 0x56b20, 0x5b980⟩
+  | .macosArm => ⟨0x100018bd0, 0x100012f60, 0x100018be8⟩
+  | .linuxRV => ⟨0x59510, 0x546c0, 0x59520⟩
 
 def callOffset : Profile → Word
   | .linuxX86 | .windowsX86 | .macosX86 => 33

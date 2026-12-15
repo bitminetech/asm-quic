@@ -5,13 +5,13 @@ namespace Quic.StreamHandle.Linked
 open Quic.Baseline Quic.Put24.Contract
 
 /-- Linked instruction bytes checked against the seven artifacts for assembly
-    e854886a71aec46ffaa57647002ddd622e8b82cf. Entries vary by profile. -/
+    4867d11d8dc5204e140325bfa05747e41cba87b1. Entries vary by profile. -/
 def entry : Profile → Address
-  | .linuxArm => 0x248880
-  | .linuxRV => 0x4e8e0
-  | .linuxX86 => 0x2386a0
-  | .macosArm => 0x100009730
-  | .macosX86 => 0x10000a020
+  | .linuxArm => 0x2484e0
+  | .linuxRV => 0x4c480
+  | .linuxX86 => 0x239e20
+  | .macosArm => 0x100009400
+  | .macosX86 => 0x100009ca0
   | .windowsArm => 0x1400129e0
   | .windowsX86 => 0x1400144f0
 
@@ -26,11 +26,11 @@ def offsets : Profile → List Nat
   | .linuxX86 | .macosX86 | .windowsX86 => [0, 4, 7, 11, 20, 23, 30, 35, 38, 43, 47]
 
 def calleeEntry : Profile → Address
-  | .linuxArm => 0x2487c0
-  | .linuxRV => 0x4e7a0
-  | .linuxX86 => 0x2385b0
-  | .macosArm => 0x100009670
-  | .macosX86 => 0x100009f30
+  | .linuxArm => 0x248420
+  | .linuxRV => 0x4c340
+  | .linuxX86 => 0x239d30
+  | .macosArm => 0x100009340
+  | .macosX86 => 0x100009bb0
   | .windowsArm => 0x140012920
   | .windowsX86 => 0x140014400
 

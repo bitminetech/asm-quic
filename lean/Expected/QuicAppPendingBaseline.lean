@@ -8,22 +8,22 @@ open Quic.Put24.Contract (Profile Load LoadPreserved)
 open Quic.Reference.AppPending (Word Connection Stream pending noSlot)
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x2588a0
-  | .macosArm => 0x100019750
+  | .linuxArm => 0x258500
+  | .macosArm => 0x100019420
   | .windowsArm => 0x140022a00
-  | .linuxX86 => 0x248a90
-  | .macosX86 => 0x10001a410
+  | .linuxX86 => 0x24a210
+  | .macosX86 => 0x10001a090
   | .windowsX86 => 0x1400248e0
-  | .linuxRV => 0x5c0d0
+  | .linuxRV => 0x59c70
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x2578c8, 0x2581c0]
-  | .macosArm => [0x100018778, 0x100019070]
+  | .linuxArm => [0x257528, 0x257e20]
+  | .macosArm => [0x100018448, 0x100018d40]
   | .windowsArm => [0x140021a28, 0x140022320]
-  | .linuxX86 => [0x247ae8, 0x24838c]
-  | .macosX86 => [0x100019468, 0x100019d0c]
+  | .linuxX86 => [0x249268, 0x249b0c]
+  | .macosX86 => [0x1000190e8, 0x10001998c]
   | .windowsX86 => [0x140023938, 0x1400241dc]
-  | .linuxRV => [0x5b29e, 0x5ba98]
+  | .linuxRV => [0x58e3e, 0x59638]
 
 def imageExtent : Profile → Nat
   | .linuxArm | .macosArm | .windowsArm => 288

@@ -16,13 +16,13 @@ inductive Caller where
   deriving DecidableEq
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x2441b0
+  | .linuxX86 => 0x245930
   | .windowsX86 => 0x140020000
-  | .macosX86 => 0x100015b30
-  | .linuxArm => 0x254210
+  | .macosX86 => 0x1000157b0
+  | .linuxArm => 0x253e70
   | .windowsArm => 0x14001e370
-  | .macosArm => 0x1000150c0
-  | .linuxRV => 0x58520
+  | .macosArm => 0x100014d90
+  | .linuxRV => 0x560c0
 
 def site : Profile → Caller → Site
   | .linuxX86, .advance | .macosX86, .advance | .windowsX86, .advance =>

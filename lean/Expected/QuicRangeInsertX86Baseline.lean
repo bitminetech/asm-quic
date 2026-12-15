@@ -14,9 +14,9 @@ def OS.profile : OS → Profile
   | .macos => .macosX86
 
 def linkedEntry : OS → Val
-  | .linux => 0x2423a0
+  | .linux => 0x243b20
   | .windows => 0x14001e1f0
-  | .macos => 0x100013d20
+  | .macos => 0x1000139a0
 
 def callerSuffix : List UInt8 :=
   [0x48, 0x8b, 0x74, 0x24, 0x10, 0xeb, 0x05, 0x48, 0x8b, 0x74,

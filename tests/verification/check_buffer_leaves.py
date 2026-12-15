@@ -76,11 +76,11 @@ WINDOWS = {
 # The leaf entry condition quantifies over the caller. Its second direct
 # predecessor is the jump-only wrapper, whose six callers provide the return PC.
 TAILS = {
-    "linux-arm64": (0x251420, "88eeff17"),
-    "linux-riscv64": (0x55cb0, "6fc01f80"),
-    "linux-x86_64": (0x2414b0, "e9ebb7ffff"),
-    "macos-arm64": (0x1000122d0, "88eeff17"),
-    "macos-x86_64": (0x100012e30, "e9ebb7ffff"),
+    "linux-arm64": (0x251080, "88eeff17"),
+    "linux-riscv64": (0x53850, "6fc01f80"),
+    "linux-x86_64": (0x242c30, "e9ebb7ffff"),
+    "macos-arm64": (0x100011fa0, "88eeff17"),
+    "macos-x86_64": (0x100012ab0, "e9ebb7ffff"),
     "windows-arm64": (0x14001b580, "88eeff17"),
     "windows-x86_64": (0x14001d300, "e9ebb7ffff"),
 }

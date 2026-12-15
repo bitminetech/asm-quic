@@ -13,9 +13,9 @@ def OS.profile : OS → Profile
   | .macos => .macosArm
 
 def OS.linkedEntries : OS → Word × Word
-  | .linux => (0x24a250, 0x248240)
+  | .linux => (0x249eb0, 0x247ea0)
   | .windows => (0x1400143b0, 0x1400123a0)
-  | .macos => (0x10000b100, 0x1000090f0)
+  | .macos => (0x10000add0, 0x100008dc0)
 
 /-- Exact direct tail-branch word from the three independently measured linked images. -/
 def jumpWord : BitVec 32 := 0x17fff7f4

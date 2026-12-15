@@ -10,11 +10,11 @@ abbrev Word := BitVec 64
 attribute [local instance] Classical.propDecidable
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x257620
-  | .linuxX86 => 0x247840
-  | .linuxRV => 0x5b020
-  | .macosArm => 0x1000184d0
-  | .macosX86 => 0x1000191c0
+  | .linuxArm => 0x257280
+  | .linuxX86 => 0x248fc0
+  | .linuxRV => 0x58bc0
+  | .macosArm => 0x1000181a0
+  | .macosX86 => 0x100018e40
   | .windowsArm => 0x140021780
   | .windowsX86 => 0x140023690
 

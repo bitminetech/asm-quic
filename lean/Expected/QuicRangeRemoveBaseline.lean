@@ -12,13 +12,13 @@ structure Site where
   continuation : List UInt8
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x242410
+  | .linuxX86 => 0x243b90
   | .windowsX86 => 0x14001e260
-  | .macosX86 => 0x100013d90
-  | .linuxArm => 0x252380
+  | .macosX86 => 0x100013a10
+  | .linuxArm => 0x251fe0
   | .windowsArm => 0x14001c4e0
-  | .macosArm => 0x100013230
-  | .linuxRV => 0x56ae0
+  | .macosArm => 0x100012f00
+  | .linuxRV => 0x54680
 
 def site : Profile → Site
   | .linuxX86 | .macosX86 | .windowsX86 =>

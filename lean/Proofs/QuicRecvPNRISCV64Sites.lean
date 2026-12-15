@@ -35,8 +35,8 @@ def Image.region (l : Load .linuxRV) (i : Image) : Region :=
 theorem helperEntryOffsets {l : Load .linuxRV} {g : Guest} (loaded : Loaded l g) :
     Linked.insertEntry l = addr l.actualEntry 224 ∧ Linked.removeEntry l = addr l.actualEntry 320 := by
   rw [l.entryIdentity, loaded.identity.1]
-  change (0x56a80#64 + l.slide = 0x569a0#64 + l.slide + 224#64) ∧
-    (0x56ae0#64 + l.slide = 0x569a0#64 + l.slide + 320#64)
+  change (0x54620#64 + l.slide = 0x54540#64 + l.slide + 224#64) ∧
+    (0x54680#64 + l.slide = 0x54540#64 + l.slide + 320#64)
   constructor <;> bv_omega
 
 theorem Image.regionMem (l : Load .linuxRV) (i : Image) : i.region l ∈ codeRegions l := by

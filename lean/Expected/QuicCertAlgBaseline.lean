@@ -6,22 +6,22 @@ open Quic.Baseline
 open Quic.Put24.Contract (Profile Load LoadPreserved ExternalAction)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a3d0
+  | .linuxX86 => 0x23bb50
   | .windowsX86 => 0x140016220
-  | .macosX86 => 0x10000bd50
-  | .linuxArm => 0x24a990
+  | .macosX86 => 0x10000b9d0
+  | .linuxArm => 0x24a5f0
   | .windowsArm => 0x140014af0
-  | .macosArm => 0x10000b840
-  | .linuxRV => 0x50540
+  | .macosArm => 0x10000b510
+  | .linuxRV => 0x4e0e0
 
 def linkedCall : Profile → Address
-  | .linuxX86 => 0x23b7a6
+  | .linuxX86 => 0x23cf26
   | .windowsX86 => 0x1400175f6
-  | .macosX86 => 0x10000d126
-  | .linuxArm => 0x24bc10
+  | .macosX86 => 0x10000cda6
+  | .linuxArm => 0x24b870
   | .windowsArm => 0x140015d70
-  | .macosArm => 0x10000cac0
-  | .linuxRV => 0x514f2
+  | .macosArm => 0x10000c790
+  | .linuxRV => 0x4f092
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 72

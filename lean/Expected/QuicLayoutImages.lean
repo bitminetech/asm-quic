@@ -5,7 +5,7 @@ namespace Quic.Layout.Registered
 open Quic.Baseline Quic.Put24.Contract
 
 /-! Exact leaf images and incoming direct call edges from the linked builds
-of asm-quic e854886a71aec46ffaa57647002ddd622e8b82cf. -/
+of asm-quic 4867d11d8dc5204e140325bfa05747e41cba87b1. -/
 
 def armImage : List UInt8 :=
   [0x29, 0x04, 0x40, 0xf9, 0x3f, 0x81, 0x00, 0xf1, 0x83, 0x0b, 0x00, 0x54, 0x29, 0x00, 0x40, 0xf9,
@@ -89,13 +89,13 @@ def fetchImage (p : Profile) : List UInt8 :=
   image p ++ (if p = .linuxRV then [0x13, 0x00] else [])
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 2398512
-  | .macosX86 => 4295078576
+  | .linuxX86 => 2404528
+  | .macosX86 => 4295077680
   | .windowsX86 => 5368862592
-  | .linuxArm => 2463328
-  | .macosArm => 4295075088
+  | .linuxArm => 2462400
+  | .macosArm => 4295074272
   | .windowsArm => 5368854464
-  | .linuxRV => 380224
+  | .linuxRV => 370912
 
 structure Incoming where
   offset : Nat

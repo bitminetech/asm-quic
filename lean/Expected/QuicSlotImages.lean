@@ -5,13 +5,13 @@ namespace Quic.Slot.Registered
 
 open Quic.Put24.Contract
 
-/-- Linked code is read from the seven runners at e854886a71aec46ffaa57647002ddd622e8b82cf. -/
+/-- Linked code is read from the seven runners at 4867d11d8dc5204e140325bfa05747e41cba87b1. -/
 def linkedEntry : Profile → Word
-  | .linuxArm => 0x2486f0
-  | .linuxRV => 0x4e700
-  | .linuxX86 => 0x2384e0
-  | .macosArm => 0x1000095a0
-  | .macosX86 => 0x100009e60
+  | .linuxArm => 0x248350
+  | .linuxRV => 0x4c2a0
+  | .linuxX86 => 0x239c60
+  | .macosArm => 0x100009270
+  | .macosX86 => 0x100009ae0
   | .windowsArm => 0x140012850
   | .windowsX86 => 0x140014330
 
