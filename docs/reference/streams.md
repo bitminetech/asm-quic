@@ -684,7 +684,7 @@ for a lost FIN and 0 otherwise. See [the layout](../../include/state.inc).
 
 ### ABI
 
-- Role L0. Local symbol `quic_stream_lost` uses the core ABI in section 6.
+- Role: L0. Local symbol `quic_stream_lost` uses the core ABI in section 6.
 - Pass pointers in the order `stream`, `request`. Return an unsigned
   64-bit status in the ABI integer return register.
 
