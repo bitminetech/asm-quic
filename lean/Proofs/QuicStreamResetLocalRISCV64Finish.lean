@@ -53,6 +53,7 @@ structure Completed (l : Load .linuxRV) (a : Invocation) (es : List Event) (r : 
   calls : allCalls l a es r
   result : Outcome a.input.heap (origin a) (errorCode a) a.input.tx a.input.rx (current a r)
   status : reg r .x10 = 0
+  register : r.regs.get? .x10 = some 0
   abi : registered.abi l a (a,r)
   memory : MemoryFrame (changed .linuxRV (buffers a)) (bytes a a.initial) (bytes a r)
   scope : ∀ event ∈ es, inScope .linuxRV (buffers a) event
@@ -64,15 +65,16 @@ structure EndState (l : Load .linuxRV) (a : Invocation) (s r : RAMMachine) : Pro
   pc : r.regs.get? .PC = some (continuation l)
   arenaEq : current a r = current a s
   status : reg r .x10 = 0
+  register : r.regs.get? .x10 = some 0
   abi : registered.abi l a (a,r)
   memory : MemoryFrame (changed .linuxRV (buffers a)) (bytes a a.initial) (bytes a r)
 
 theorem finish (e : Loaded l a)
     (mem : MemoryFrame (changed .linuxRV (buffers a)) (bytes a a.initial) (bytes a s))
     (rest : Restore l a s) : ∃ r, EndState l a s r := by
-  obtain ⟨r,steps,ret,eq,zero,abi⟩ := return_zero e rest.sp rest.link rest.pc
+  obtain ⟨r,steps,ret,eq,zero,word,abi⟩ := return_zero e rest.sp rest.link rest.pc
   rw [← e.link.parent] at steps
-  refine ⟨r,steps,ret,?_,zero,⟨ret,abi⟩,?_⟩
+  refine ⟨r,steps,ret,?_,zero,word,⟨ret,abi⟩,?_⟩
   · unfold current; rw [eq]
   · rw [eq]; exact mem
 

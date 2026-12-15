@@ -63,7 +63,7 @@ theorem total (ready : Ready l a) : ∃ es r, Completed l a es r := by
     rw [← List.append_assoc] at whole
     refine ⟨first ++ inner ++ returnTrace p,r,⟨rfl,whole,exit.pc⟩,
       ⟨e.caller,Or.inr ⟨first,inner,returnTrace p,c,t,rfl,prefixRun,coords,rfl,
-        rfl,rfl,child,cert.path,cert.calls,exit.steps⟩⟩,?_,exit.status,exit.abi,exit.memory,?_,?_,?_⟩
+        rfl,rfl,child,cert.path,cert.calls,exit.steps⟩⟩,?_,exit.status,exit.register,exit.abi,exit.memory,?_,?_,?_⟩
     · rw [exit.arenaEq]; exact result cert
     · intro event hit
       rcases List.mem_append.mp hit with h|h
@@ -91,7 +91,7 @@ theorem total (ready : Ready l a) : ∃ es r, Completed l a es r := by
     have path := outerPath ran (b := p.dropEntry) (c := (p.receiver .linuxRV).entry)
       (d := p.heapEntry) (.stop r)
     rw [List.append_nil] at path
-    refine ⟨_,r,⟨rfl,path,exit.pc⟩,⟨e.caller,Or.inl ran⟩,?_,exit.status,exit.abi,exit.memory,?_,?_,?_⟩
+    refine ⟨_,r,⟨rfl,path,exit.pc⟩,⟨e.caller,Or.inl ran⟩,?_,exit.status,exit.register,exit.abi,exit.memory,?_,?_,?_⟩
     · rw [exit.arenaEq]; exact repeatReset a.input.queues bit view
     · intro ev hit
       rcases List.mem_append.mp hit with h|h
