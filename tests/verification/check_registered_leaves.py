@@ -50,6 +50,7 @@ NAMES = {
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
     "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
     "StreamResetLocal": ("quic_stream_reset_local", ["quic_on_stream_write", "quic_on_stream_reset"]),
+    "StreamAdvance": ("quic_stream_advance", ["quic_stream_acked", "quic_stream_acked"]),
     "StreamDrop": ("quic_stream_drop", ["quic_stream_reset_local", "quic_on_stop_sending"]),
     "StreamDropRx": ("quic_stream_drop_rx", ["quic_stream_drop", "quic_on_reset_stream"]),
     "StreamHandle": ("quic_stream_handle", ["quic_stream_tell"] * 5),
@@ -180,7 +181,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding

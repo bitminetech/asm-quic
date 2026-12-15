@@ -724,9 +724,15 @@ Every permitted call returns `QUIC_OK`.
 
 - Cross a gap in the acknowledged prefix, release a partially acknowledged chunk, or make an OS call.
 
+### Effects
+
+- Only the stream's ACK list, frontier, send queue, FIN flag and associated allocator state may change in the arena. The borrowed input remains unchanged.
+- The public execution inputs are the buffer and code locations, arena extent, slot offset, queue offsets and sizes, queue base, written and acknowledged positions, active ACK intervals, FIN acknowledgment bit and heap topology including free-list order. Payload, keys and unrelated flags are private.
+
 ### Limits
 
 - The local frame uses 40 bytes on x86-64 and 48 bytes on ARM64 and RV64. On x86-64 the caller's return slot and a nested return slot each use another eight bytes.
+- At most 768 modeled instructions plus 2,448 per input chunk.
 - At most six calls to `quic_ranges_remove` and one call to `quic_heap_free` per owned send allocation.
 
 ### ABI
@@ -734,6 +740,14 @@ Every permitted call returns `QUIC_OK`.
 - Role: L0.
 - The symbol `quic_stream_advance` is local to its object.
 - Arguments follow signature order and the core ABI of section 6.
+
+### Reference
+
+- [Send queue advancement](../../lean/Reference/QuicStreamAdvance.lean) applies the stream layout and contiguous ACK rule.
+
+### Proofs
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-stream-advance.md)
 
 ## Function `quic_stream_lost`
 

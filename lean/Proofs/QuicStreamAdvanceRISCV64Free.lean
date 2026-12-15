@@ -55,7 +55,6 @@ theorem liftScope (geo : Geometry .linuxRV p)
       exact Or.inr (Or.inr ⟨Nat.le_trans atFrame.1 stack.1,
         Nat.le_trans stack.2 (Nat.le_trans (Nat.le_add_right _ 8) atFrame.2)⟩)
 
-open Quic.HeapFree.RISCV64 (releaseTrace)
 variable {d : Load .linuxRV}
 
 theorem releaseChunk (e : Loaded l a) {off : Nat} (k : CallReady a s off)
