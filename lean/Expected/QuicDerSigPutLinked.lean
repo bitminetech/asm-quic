@@ -7,40 +7,40 @@ open Quic.DerIntPut (Access address event readAt writeAt sites)
 open Quic.Put24.Contract (Load Profile)
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a290
+  | .linuxX86 => 0x23ba10
   | .windowsX86 => 0x1400160e0
-  | .macosX86 => 0x10000bc10
-  | .linuxArm => 0x24a820
+  | .macosX86 => 0x10000b890
+  | .linuxArm => 0x24a480
   | .windowsArm => 0x140014980
-  | .macosArm => 0x10000b6d0
-  | .linuxRV => 0x50420
+  | .macosArm => 0x10000b3a0
+  | .linuxRV => 0x4dfc0
 
 def linkedCalls : Profile → List Address
-  | .linuxX86 => [0x23c2d3, 0x23c98b, 0x23d897]
+  | .linuxX86 => [0x23da53, 0x23e10b, 0x23f017]
   | .windowsX86 => [0x140018123, 0x1400187db, 0x1400196e7]
-  | .macosX86 => [0x10000dc53, 0x10000e30b, 0x10000f217]
-  | .linuxArm => [0x24c5fc, 0x24cb34, 0x24db3c]
+  | .macosX86 => [0x10000d8d3, 0x10000df8b, 0x10000ee97]
+  | .linuxArm => [0x24c25c, 0x24c794, 0x24d79c]
   | .windowsArm => [0x14001675c, 0x140016c94, 0x140017c9c]
-  | .macosArm => [0x10000d4ac, 0x10000d9e4, 0x10000e9ec]
-  | .linuxRV => [0x51cf2, 0x521b8, 0x5301a]
+  | .macosArm => [0x10000d17c, 0x10000d6b4, 0x10000e6bc]
+  | .linuxRV => [0x4f892, 0x4fd58, 0x50bba]
 
 def integerEntry : Profile → Address
-  | .linuxX86 => 0x23a230
+  | .linuxX86 => 0x23b9b0
   | .windowsX86 => 0x140016080
-  | .macosX86 => 0x10000bbb0
-  | .linuxArm => 0x24a7a0
+  | .macosX86 => 0x10000b830
+  | .linuxArm => 0x24a400
   | .windowsArm => 0x140014900
-  | .macosArm => 0x10000b650
-  | .linuxRV => 0x503c0
+  | .macosArm => 0x10000b320
+  | .linuxRV => 0x4df60
 
 def integerCalls : Profile → List Address
-  | .linuxX86 => [0x23a2ab, 0x23a2cc]
+  | .linuxX86 => [0x23ba2b, 0x23ba4c]
   | .windowsX86 => [0x1400160fb, 0x14001611c]
-  | .macosX86 => [0x10000bc2b, 0x10000bc4c]
-  | .linuxArm => [0x24a838, 0x24a858]
+  | .macosX86 => [0x10000b8ab, 0x10000b8cc]
+  | .linuxArm => [0x24a498, 0x24a4b8]
   | .windowsArm => [0x140014998, 0x1400149b8]
-  | .macosArm => [0x10000b6e8, 0x10000b708]
-  | .linuxRV => [0x5042e, 0x50442]
+  | .macosArm => [0x10000b3b8, 0x10000b3d8]
+  | .linuxRV => [0x4dfce, 0x4dfe2]
 
 def imageX86_64 : List UInt8 :=
   [

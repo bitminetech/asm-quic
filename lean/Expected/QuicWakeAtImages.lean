@@ -4,7 +4,7 @@ namespace Quic.WakeAt.Registered
 
 open Quic.Baseline Quic.Put24.Contract
 
-/-- Offsets and directly linked instructions from the sealed development runners. -/
+/-- Offsets and directly linked instructions from the CI runners. -/
 structure Site where
   offset : Nat
   call : List UInt8
@@ -14,11 +14,11 @@ private def le (n value : Nat) : List UInt8 :=
   (List.range n).map fun i => UInt8.ofNat (value >>> (8 * i))
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x2486d0
-  | .linuxRV => 0x4e6f0
-  | .linuxX86 => 0x2384d0
-  | .macosArm => 0x100009580
-  | .macosX86 => 0x100009e50
+  | .linuxArm => 0x248330
+  | .linuxRV => 0x4c290
+  | .linuxX86 => 0x239c50
+  | .macosArm => 0x100009250
+  | .macosX86 => 0x100009ad0
   | .windowsArm => 0x140012830
   | .windowsX86 => 0x140014320
 

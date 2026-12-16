@@ -162,7 +162,7 @@ jobs:
     needs: [build, macos]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 360
     strategy:
       fail-fast: false
       matrix:
@@ -203,6 +203,14 @@ jobs:
           echo "bf062d29556d655685fb287563c249ad6a8fde34352c18b5e32568a595c1aec1  lean.tar.zst" | sha256sum -c -
           tar --zstd -xf lean.tar.zst
           bash reviewed/tests/verification/ci_models.sh "$ISA" imports
+      - name: Add swap for the combined kernel replay
+        run: |
+          set -euo pipefail
+          sudo fallocate -l 16G /swapfile2
+          sudo chmod 600 /swapfile2
+          sudo mkswap /swapfile2
+          sudo swapon /swapfile2
+          free -h
       - name: Check exact statements, axioms, fresh kernels and linked code
         run: |
           python3 -B -I reviewed/tests/verification/ci_replay.py \

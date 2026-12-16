@@ -141,7 +141,7 @@ theorem ret (h : Grants g) (f : Frame g m) {i : Nat} (pc : At g m i)
 theorem linked (h : Grants g) : g.leaf = g.base - 48032 := by
   unfold Guest.leaf Linked.leaf Guest.base
   rw [g.l.entryIdentity,h.loaded.1.entry]
-  change 0x4ea70#64 + g.l.slide = 0x5a610#64 + g.l.slide - 48032
+  change 0x4c610#64 + g.l.slide = 0x581b0#64 + g.l.slide - 48032
   bv_omega
 
 end Quic.V2.RISCV64

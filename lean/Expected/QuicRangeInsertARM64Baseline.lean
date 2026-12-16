@@ -14,9 +14,9 @@ def OS.profile : OS → Profile
   | .macos => .macosArm
 
 def linkedEntry : OS → Word
-  | .linux => 0x252300
+  | .linux => 0x251f60
   | .windows => 0x14001c460
-  | .macos => 0x1000131b0
+  | .macos => 0x100012e80
 
 def callerSuffix : List UInt8 :=
   [0xed, 0x03, 0x19, 0xaa, 0x02, 0x00, 0x00, 0x14, 0xed, 0x03,

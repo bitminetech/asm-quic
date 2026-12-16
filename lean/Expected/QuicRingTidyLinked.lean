@@ -10,13 +10,13 @@ structure Site where
   continuation : List UInt8
 
 def entry : Profile → Address
-  | .linuxX86 => 0x242710
-  | .linuxArm => 0x252680
-  | .linuxRV => 0x56db0
+  | .linuxX86 => 0x243e90
+  | .linuxArm => 0x2522e0
+  | .linuxRV => 0x54950
   | .windowsX86 => 0x14001e560
   | .windowsArm => 0x14001c7e0
-  | .macosX86 => 0x100014090
-  | .macosArm => 0x100013530
+  | .macosX86 => 0x100013d10
+  | .macosArm => 0x100013200
 
 /-- Call sites in order for space discard, acknowledgment and loss timeout. -/
 def incoming : Profile → List Site

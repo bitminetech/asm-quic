@@ -8,12 +8,12 @@ open Quic.SetLossTimer.Linked (Site Callee callOffset)
 
 def entry : Profile → Word
   | .windowsArm => 0x14001d350
-  | .macosArm => 0x1000140a0
-  | .linuxArm => 0x2531f0
-  | .linuxX86 => 0x2432d0
+  | .macosArm => 0x100013d70
+  | .linuxArm => 0x252e50
+  | .linuxX86 => 0x244a50
   | .windowsX86 => 0x14001f120
-  | .macosX86 => 0x100014c50
-  | .linuxRV => 0x57780
+  | .macosX86 => 0x1000148d0
+  | .linuxRV => 0x55320
 
 def incoming : Profile → List Site
   | .windowsArm => [

@@ -11,11 +11,11 @@ structure Site where
   continuation : List UInt8
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x248810
-  | .linuxRV => 0x4e880
-  | .linuxX86 => 0x238640
-  | .macosArm => 0x1000096c0
-  | .macosX86 => 0x100009fc0
+  | .linuxArm => 0x248470
+  | .linuxRV => 0x4c420
+  | .linuxX86 => 0x239dc0
+  | .macosArm => 0x100009390
+  | .macosX86 => 0x100009c40
   | .windowsArm => 0x140012970
   | .windowsX86 => 0x140014490
 

@@ -12,13 +12,13 @@ structure Sites where
   pto : Word
 
 def sites : Profile → Sites
-  | .linuxX86   => ⟨0x241f70, 0x241f9b, 0x241fa0, 0x241e40⟩
-  | .macosX86   => ⟨0x1000138f0, 0x10001391b, 0x100013920, 0x1000137c0⟩
+  | .linuxX86   => ⟨0x2436f0, 0x24371b, 0x243720, 0x2435c0⟩
+  | .macosX86   => ⟨0x100013570, 0x10001359b, 0x1000135a0, 0x100013440⟩
   | .windowsX86 => ⟨0x14001ddc0, 0x14001ddeb, 0x14001ddf0, 0x14001dc90⟩
-  | .linuxArm   => ⟨0x251ee0, 0x251f00, 0x251f04, 0x251d60⟩
-  | .macosArm   => ⟨0x100012d90, 0x100012db0, 0x100012db4, 0x100012c10⟩
+  | .linuxArm   => ⟨0x251b40, 0x251b60, 0x251b64, 0x2519c0⟩
+  | .macosArm   => ⟨0x100012a60, 0x100012a80, 0x100012a84, 0x1000128e0⟩
   | .windowsArm => ⟨0x14001c040, 0x14001c060, 0x14001c064, 0x14001bec0⟩
-  | .linuxRV    => ⟨0x566d0, 0x566e8, 0x566ec, 0x56580⟩
+  | .linuxRV    => ⟨0x54270, 0x54288, 0x5428c, 0x54120⟩
 
 /-- Size of the direct call instruction and displacement from its start.
 The linked checker independently decodes the captured instruction bytes. -/

@@ -13,22 +13,22 @@ def callReturn {p : Profile} (l : Load p) : Address :=
   address l.actualCall p.callLength
 
 def linkedEntry : Profile → Address
-  | .linuxX86 => 0x23a070
+  | .linuxX86 => 0x23b7f0
   | .windowsX86 => 0x140015ec0
-  | .macosX86 => 0x10000b9f0
-  | .linuxArm => 0x24a5c0
+  | .macosX86 => 0x10000b670
+  | .linuxArm => 0x24a220
   | .windowsArm => 0x140014720
-  | .macosArm => 0x10000b470
-  | .linuxRV => 0x501e0
+  | .macosArm => 0x10000b140
+  | .linuxRV => 0x4dd80
 
 def linkedCalls : Profile → List Address
-  | .linuxX86 => [0x23a1c9, 0x23a1f3]
+  | .linuxX86 => [0x23b949, 0x23b973]
   | .windowsX86 => [0x140016019, 0x140016043]
-  | .macosX86 => [0x10000bb49, 0x10000bb73]
-  | .linuxArm => [0x24a734, 0x24a758]
+  | .macosX86 => [0x10000b7c9, 0x10000b7f3]
+  | .linuxArm => [0x24a394, 0x24a3b8]
   | .windowsArm => [0x140014894, 0x1400148b8]
-  | .macosArm => [0x10000b5e4, 0x10000b608]
-  | .linuxRV => [0x5035c, 0x50380]
+  | .macosArm => [0x10000b2b4, 0x10000b2d8]
+  | .linuxRV => [0x4defc, 0x4df20]
 
 def returnWidth (p : Profile) : Nat :=
   match p with

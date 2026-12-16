@@ -12,11 +12,11 @@ structure Site where
   continuation : List UInt8
 
 def linkedEntry : Profile → Word
-  | .linuxArm => 0x251bf0
-  | .linuxRV => 0x56410
-  | .linuxX86 => 0x241d20
-  | .macosArm => 0x100012aa0
-  | .macosX86 => 0x1000136a0
+  | .linuxArm => 0x251850
+  | .linuxRV => 0x53fb0
+  | .linuxX86 => 0x2434a0
+  | .macosArm => 0x100012770
+  | .macosX86 => 0x100013320
   | .windowsArm => 0x14001bd50
   | .windowsX86 => 0x14001db70
 

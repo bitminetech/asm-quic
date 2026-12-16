@@ -15,7 +15,7 @@ structure Invocation where
 def stack (a : Invocation) : BitVec 64 := (a.context.initial.regs.get? .x2).getD 0
 def statusWord (t : RAMMachine) : BitVec 64 := (t.regs.get? .x10).getD 0
 
-def linkedEntry : BitVec 64 := 0x56a80
+def linkedEntry : BitVec 64 := 0x54620
 
 def callerSuffix : List UInt8 :=
   [0xde, 0x8e, 0x11, 0xa0, 0xda, 0x8e, 0xf6, 0xf8, 0xd2, 0xfc,

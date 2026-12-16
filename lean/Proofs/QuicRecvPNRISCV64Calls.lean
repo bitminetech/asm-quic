@@ -19,7 +19,7 @@ private theorem insertReady {l : Load .linuxRV} {g : Guest} (loaded : Loaded l g
     CallReady l g.layout g.stack (view model g) (insertCall l g i) := by
   have site : addr l.actualEntry 162 = Linked.insertCall l := by
     rw [l.entryIdentity, loaded.identity.1]
-    change 0x569a0#64 + l.slide + 162 = 0x56a42#64 + l.slide
+    change 0x54540#64 + l.slide + 162 = 0x545e2#64 + l.slide
     bv_omega
   exact ⟨rfl,initialCount loaded,legal,stackAligned loaded,frameSlotAligned loaded 112 (by decide) (by decide),
     frameSlotFits loaded 112 (by decide),rfl,site,
@@ -31,7 +31,7 @@ private theorem removeReady {l : Load .linuxRV} {g : Guest} (loaded : Loaded l g
     CallReady l g.layout g.stack (view model g) (removeCall l g i) := by
   have site : addr l.actualEntry 122 = Linked.removeCall l := by
     rw [l.entryIdentity, loaded.identity.1]
-    change 0x569a0#64 + l.slide + 122 = 0x56a1a#64 + l.slide
+    change 0x54540#64 + l.slide + 122 = 0x545ba#64 + l.slide
     bv_omega
   exact ⟨rfl,initialCount loaded,legal,stackAligned loaded,frameSlotAligned loaded 112 (by decide) (by decide),
     frameSlotFits loaded 112 (by decide),rfl,site,by rw [← site,addrPlus]; rfl,active⟩
