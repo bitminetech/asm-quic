@@ -829,6 +829,10 @@ quic_ref_acked(state, ref_offset) -> status
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `state`, `ref_offset`.
 
+### Proofs
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-ref-acked.md)
+
 ## Function `quic_ref_lost`
 
 Handles a frame of a lost packet.
