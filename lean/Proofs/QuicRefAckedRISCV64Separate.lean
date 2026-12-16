@@ -75,7 +75,7 @@ theorem StreamStart.after (h : StreamStart a s) (e : Loaded l a)
   rw [h.args e d] at pc
   change t.regs.get? .PC = some (continuation (d.load .stream)) at pc
   rw [continuation_eq b] at pc
-  refine ⟨⟨?_,⟨?_,fun j hj => (h.fixed.2 j hj).trans (ev.footprint j hj)⟩,saved,wr⟩,pc⟩
+  refine ⟨⟨?_,⟨?_,(fun j hj => (h.fixed.2 j hj).trans (ev.footprint j hj)),h.fixed.retains.trans ev.retains⟩,saved,wr⟩,pc⟩
   · exact (ev.regs .x2 (by unfold StreamAcked.RISCV64.scratchReg;decide)).symm.trans h.sp
   · intro r away
     refine (h.fixed.1 r away).trans (ev.regs r ?_)

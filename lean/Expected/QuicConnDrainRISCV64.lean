@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicConnDrainContract
 import Expected.QuicCloseTimerRISCV64Baseline
 
@@ -39,14 +40,16 @@ def readLocations (c : EntryCall) : List Word :=
 def clobbered (reg : Register) : Prop :=
   reg = .PC ∨ reg = .nextPC ∨ reg = .x5 ∨ reg = .x6 ∨ reg = .x10
 
-def FrontFrame (p : Placement) (c : EntryCall) (s : RAMMachine) : Prop :=
-  (∀ reg, ¬ clobbered reg → s.regs.get? reg = c.timer.initial.regs.get? reg) ∧
-  ∀ index, (∀ a ∈ writeLocations c, ¬ owns p a 8 index) → s.mem[index]? = c.timer.initial.mem[index]?
+structure FrontFrame (p : Placement) (c : EntryCall) (s : RAMMachine) : Prop where
+  regs : ∀ reg, ¬ clobbered reg → s.regs.get? reg = c.timer.initial.regs.get? reg
+  ram : ∀ index, (∀ a ∈ writeLocations c, ¬ owns p a 8 index) → s.mem[index]? = c.timer.initial.mem[index]?
+  retains : RetainsRAM c.timer.initial s
 
-def stateFrame (p : Placement) (c : EntryCall) (s : RAMMachine) : Prop :=
-  (∀ reg, Quic.CloseTimer.RISCV64.maintained reg → s.regs.get? reg = c.timer.initial.regs.get? reg) ∧
-  ∀ index, (∀ a ∈ writeLocations c, ¬ owns p a 8 index) →
+structure stateFrame (p : Placement) (c : EntryCall) (s : RAMMachine) : Prop where
+  regs : ∀ reg, Quic.CloseTimer.RISCV64.maintained reg → s.regs.get? reg = c.timer.initial.regs.get? reg
+  ram : ∀ index, (∀ a ∈ writeLocations c, ¬ owns p a 8 index) →
     ¬ Quic.CloseTimer.RISCV64.writes p c.timer index → s.mem[index]? = c.timer.initial.mem[index]?
+  retains : RetainsRAM c.timer.initial s
 
 def lifecycle (p : Placement) (c : EntryCall) : Word :=
   mappedBytes (view p c.timer.initial) (c.timer.conn + stateOffset) 8

@@ -35,7 +35,7 @@ theorem preload {a : Invocation} {load : Load .linuxRV} (e : LoadedEntry load a)
     simpa only [p, key, publicKey, c] using readLE_mapped a a.initial p.countPtr 8 countValid
   have wn : p.stride = w.toNat := by
     simpa only [p, key, publicKey, w] using readLE_mapped a a.initial p.stridePtr 8 strideValid
-  have h0 : At (a := a) load a.initial 0 := ⟨by simpa [address] using e.pc, frame_refl _ _⟩
+  have h0 : At (a := a) load a.initial 0 := ⟨by simpa [address] using e.pc, resident_refl _ _⟩
   have readCount : HasWord a.initial 11 p.countPtr := e.countReg
   have r0 := one_load8 e h0 (by decide) (src := 11) (by decide) (by decide)
     p.countPtr readCount rfl (Or.inl ⟨rfl, rfl⟩) (lease.aligned _ (by simp))

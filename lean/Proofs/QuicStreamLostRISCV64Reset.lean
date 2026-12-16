@@ -23,7 +23,7 @@ theorem run50 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
     let pc := if P then 104 else 54
     let q := phase c s 54
     let t := setReg (if P then phase c q 104 else q) .PC (Offset c.g.d.b.entry pc)
-    Route c s [cpu c.g.d.key 50 []] t ∧ At c data pc t := by
+    Tracked c s [cpu c.g.d.key 50 []] t ∧ At c data pc t := by
   let q := phase c s 54
   have f := h.1.phaseAt 54
   have a : q.regs.get? .x6 = some x := (read_put_other _ _ _ _ (by decide)).trans left
@@ -32,7 +32,8 @@ theorem run50 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
   have rd' : (rX_bits (.Regidx 0)).run q = .ok 0 q := rfl
   by_cases ok : P
   · simp only [if_pos ok]
-    refine ⟨tick (c := c) (i := 50) (t := phase c q 104) 21 (by decide) rfl
+    refine ⟨tick (c := c) (i := 50) (t := phase c q 104)
+    ((phase_present c s 54).trans (phase_present c q 104)) 21 (by decide) rfl
       (by decide) h.2 h.1.stable 54 (by decide +kernel) _ rfl ?_ ?_ (read_put _ _ _),
       (f.phaseAt 104).atPC 104⟩
     · intro op hit;cases hit
@@ -49,7 +50,8 @@ theorem run50 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
         run_read q .PC _ staged,delta,permit]
       all_goals rfl
   · simp only [if_neg ok]
-    refine ⟨tick (c := c) (i := 50) (t := q) 21 (by decide) rfl
+    refine ⟨tick (c := c) (i := 50) (t := q)
+    (phase_present c s 54) 21 (by decide) rfl
       (by decide) h.2 h.1.stable 54 (by decide +kernel) _ rfl ?_ ?_ (read_put _ _ _),f.atPC 54⟩
     · intro op hit;cases hit
     · change (execute_BTYPE (54) (.Regidx 0) (.Regidx 6) .BLT).run q = _
@@ -67,10 +69,11 @@ theorem negative (x : Address) : zopz0zI_s x 0 = true ↔ x.getLsbD 63 = true :=
 
 theorem run40 {data : Bytes} (h : At c data 40 s) :
     let t := setReg (setReg (phase c s 42) .x10 0) .PC (Offset c.g.d.b.entry 42)
-    Route c s [cpu c.g.d.key 40 []] t ∧ At c data 42 t := by
+    Tracked c s [cpu c.g.d.key 40 []] t ∧ At c data 42 t := by
   let q := phase c s 42
   have rd : (rX_bits (.Regidx 0)).run q = .ok 0 q := rfl
-  refine ⟨tick (c := c) (i := 40) (t := setReg q .x10 0) 18 (by decide) rfl
+  refine ⟨tick (c := c) (i := 40) (t := setReg q .x10 0)
+    ((phase_present c s 42).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 18 (by decide) rfl
     (by decide) h.2 h.1.stable 42 (by decide +kernel) _ rfl ?_ ?_ ?_,?_⟩
   · intro op hit;cases hit
   · exact add_immediate 0 (.Regidx 0) (.Regidx 10) _ rd rfl
@@ -80,12 +83,13 @@ theorem run40 {data : Bytes} (h : At c data 40 s) :
 theorem run46 {data : Bytes} {x : Address} (h : At c data 46 s)
     (src : s.regs.get? .x5 = some x) :
     let t := setReg (setReg (phase c s 50) .x6 (x <<< 52)) .PC (Offset c.g.d.b.entry 50)
-    Route c s [cpu c.g.d.key 46 []] t ∧ At c data 50 t := by
+    Tracked c s [cpu c.g.d.key 46 []] t ∧ At c data 50 t := by
   let q := phase c s 50
   have get : q.regs.get? .x5 = some x := (read_put_other _ _ _ _ (by decide)).trans src
   have rd : (rX_bits (.Regidx 5)).run q = .ok x q := by
     simp [rX_bits,rX,Sail.BitVec.toNatInt,regval_from_reg,run_read _ .x5 _ get]
-  refine ⟨tick (c := c) (i := 46) (t := setReg q .x6 (x <<< 52)) 20 (by decide) rfl
+  refine ⟨tick (c := c) (i := 46) (t := setReg q .x6 (x <<< 52))
+    ((phase_present c s 50).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 20 (by decide) rfl
     (by decide) h.2 h.1.stable 50 (by decide +kernel) _ rfl ?_ ?_ ?_,?_⟩
   · intro op hit;cases hit
   · change (execute_SHIFTIOP 52 (.Regidx 5) (.Regidx 6) .SLLI).run q = _
@@ -104,7 +108,7 @@ theorem resetBlock (h : At c c.g.d.m 28 s) (slot : s.regs.get? .x10 = some c.g.d
     (req : s.regs.get? .x11 = some c.g.d.b.request) :
     ∃ t, At c c.g.d.m (if c.g.d.key.reset then 104 else 54) t ∧ Inputs c t ∧
       t.regs.get? .x13 = some c.g.d.q.fin ∧ t.regs.get? .x5 = some c.g.d.s.flags ∧
-      Route c s (resetEvents c.g.d.key) t := by
+      Tracked c s (resetEvents c.g.d.key) t := by
   obtain ⟨p1,h1⟩ := run28 h slot
   obtain ⟨p2,h2⟩ := run30 h1 (by simp (config := {decide := true}) [phase,setReg,Quic.RISCV64.LinuxRAM.put,
     Std.ExtDHashMap.get?_insert,req])

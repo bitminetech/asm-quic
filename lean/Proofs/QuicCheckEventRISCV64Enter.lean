@@ -28,7 +28,7 @@ def saved := setReg (patchWord (phase c (start c) 4) (c.g.physical (base c+8))
   c.g.d.a.ret) .PC (atByte c.g.d.a.entry 4)
 
 theorem initial : Kept c c.g.s :=
-  ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ _ => rfl⟩
+  ⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ _ => rfl,.refl _⟩
 
 theorem align : (base c+8).toNat % 8 = 0 := by
   have m : c.g.d.a.sp.toNat % 16 = 0 := c.g.d.aligned.2.2.2

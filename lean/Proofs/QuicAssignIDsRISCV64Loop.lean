@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Image
 
 noncomputable section
@@ -33,12 +34,12 @@ theorem runLoop {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     (unique : (links.map Prod.fst).Nodup)
     (slots : ∀ row ∈ links, row.1 < s.layout.streamCount)
     (domains : Domains (key l s) links)
-    (fr : ProtectedFrame s.footprint s.machine m)
+    (fr : ResidentFrame s.footprint s.machine m)
     (pc : m.regs.get? .PC = some (address l.actualEntry 28))
     (regs : LoopRegs m s.layout s.input.server opened s.input.peerLimit.val)
     (image : LoopMemory s m links) :
     ∃ t, Executes (loopTrace l.actualEntry s.layout credit links) m t ∧
-      ProtectedFrame s.footprint s.machine t ∧
+      ResidentFrame s.footprint s.machine t ∧
       t.regs.get? .PC = some (returnPC l) ∧ t.regs.get? .x10 = some 0 ∧
       t.mem = (assignSlots s ((oldestFirst links).take credit) opened m).mem := by
   induction credit generalizing m opened links with
@@ -54,7 +55,7 @@ theorem runLoop {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     have more : ¬ s.input.peerLimit.val ≤ opened := by omega
     have wa : Executes [plain l.actualEntry 28 4] m a := by
       simpa [more] using guard e fr pc regs (by omega)
-    have fa : ProtectedFrame s.footprint s.machine a := jumpFrame fr 32
+    have fa : ResidentFrame s.footprint s.machine a := jumpFrame fr 32
     have ra : LoopRegs a s.layout s.input.server opened s.input.peerLimit.val := by
       obtain ⟨h₁,h₂,h₃,h₄,h₅,h₆,h₇⟩ := regs
       constructor <;> id_regs
@@ -62,8 +63,8 @@ theorem runLoop {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     let c := update l.actualEntry b 36 2 .x10 0
     have wc : Executes (locateTrace l.actualEntry s.layout) a c :=
       locate e fa (by id_regs) ra links.head? image.head
-    have fb : ProtectedFrame s.footprint s.machine b := updateFrame fa .x16 _ (by simp [ScratchRegister])
-    have fc : ProtectedFrame s.footprint s.machine c := updateFrame fb .x10 _ (by simp [ScratchRegister])
+    have fb : ResidentFrame s.footprint s.machine b := updateFrame fa .x16 _ (by simp [ScratchRegister])
+    have fc : ResidentFrame s.footprint s.machine c := updateFrame fb .x10 _ (by simp [ScratchRegister])
     have rc : LoopRegs c s.layout s.input.server opened s.input.peerLimit.val := by
       obtain ⟨h₁,h₂,h₃,h₄,h₅,h₆,h₇⟩ := regs
       constructor <;> id_regs
@@ -93,7 +94,7 @@ theorem runLoop {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
         · rename_i eq
           exact False.elim (nonzero eq)
         · exact run
-      have fq : ProtectedFrame s.footprint s.machine q := jumpFrame fd 66
+      have fq : ResidentFrame s.footprint s.machine q := jumpFrame fd 66
       have rq : LoopRegs q s.layout s.input.server opened s.input.peerLimit.val := by
         obtain ⟨h₁,h₂,h₃,h₄,h₅,h₆,h₇⟩ := rd
         constructor <;> id_regs

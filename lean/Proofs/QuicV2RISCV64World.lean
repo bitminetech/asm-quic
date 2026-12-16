@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicV2RISCV64World
 import Proofs.QuicV2RISCV64SaveChain
 import Proofs.QuicV2RISCV64Restore
@@ -106,12 +107,12 @@ theorem Grants.contig (h : Grants g) {i j : Nat} (hi : i < 20) (hj : j < 8) :
 
 theorem Frame.set (f : Frame g m) (r : Register) (v : RegisterType r) (ok : changed r) :
     Frame g (put m r v) := by
-  refine ⟨fun a ha => ?_,f.ram⟩
+  refine ⟨fun a ha => ?_,f.ram,f.retains⟩
   rw [read_put_other _ _ _ _ (by intro e; subst a; contradiction),f.regs a ha]
 
 theorem Frame.transfer (f : Frame g m) (regs : ∀ r, ¬ changed r → t.regs.get? r = m.regs.get? r)
-    (mem : ∀ i, Outside g 24 i → t.mem[i]? = m.mem[i]?) : Frame g t :=
-  ⟨fun r h => (regs r h).trans (f.regs r h),fun i h => (mem i h).trans (f.ram i h)⟩
+    (mem : ∀ i, Outside g 24 i → t.mem[i]? = m.mem[i]?) (keep : RetainsRAM m t) : Frame g t :=
+  ⟨fun r h => (regs r h).trans (f.regs r h),(fun i h => (mem i h).trans (f.ram i h)),f.retains.trans keep⟩
 
 theorem Frame.readOnly (f : Frame g m) (h : Grants g) {r : Baseline.Region}
     (hr : r ∈ Registered.inputRegions g.key) {j : Nat} (hj : j < r.size) :
@@ -177,7 +178,7 @@ theorem MemoryFrame.write {n i : Nat} (f : MemoryFrame g m n) (h : Grants g) (hi
 
 theorem Frame.write (f : Frame g m) (h : Grants g) {i : Nat} (hi : i < 20) (v : Address) :
     Frame g (store g m i v) := by
-  refine ⟨fun r hr => ?_,f.ram.write h hi v⟩
+  refine ⟨fun r hr => ?_,f.ram.write h hi v,f.retains.trans (.patchWordRAM m (savePhys g i) v)⟩
   unfold store
   rw [wordRegs,f.regs r hr]
 

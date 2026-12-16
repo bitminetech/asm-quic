@@ -36,7 +36,7 @@ open Quic.StreamLoss.RVBody (Guest stable scratch saved)
 
 theorem Retrying.platformFrame (h : Retrying a s r) (c : StreamLoss.Registered.Data .linuxRV)
     (f : stable ⟨c,s,a.physical,a.footprint⟩ t) : lossFrame a t := by
-  refine ⟨?_,fun i hi => (h.fixed.2 i hi).trans (f.2 i hi)⟩
+  refine ⟨?_,(fun i hi => (h.fixed.2 i hi).trans (f.2 i hi)),h.fixed.retains.trans f.retains⟩
   intro j keep other
   refine Eq.trans (h.fixed.1 j ?_) (f.1 j keep other)
   intro hit

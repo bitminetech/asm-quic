@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicConnDrainRISCV64
 import Proofs.QuicCloseTimerRISCV64Suffix
 
@@ -25,11 +26,11 @@ private theorem codeEven (e : Entry p c) (off : Nat)
   omega
 
 private theorem frameInit (p : Placement) (c : EntryCall) : FrontFrame p c c.timer.initial :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ _ => rfl, fun _ _ => rfl, .refl _⟩
 
 private theorem framePut {s : RAMMachine} (f : FrontFrame p c s)
     {r : Register} (v : RegisterType r) (clobber : clobbered r) : FrontFrame p c (put s r v) := by
-  refine ⟨?_, f.2⟩
+  refine ⟨?_, f.2, f.retains⟩
   intro reg kept
   have ne : reg ≠ r := fun h => kept (h.symm ▸ clobber)
   exact (read_put_other _ _ _ _ ne).trans (f.1 reg kept)
@@ -204,7 +205,7 @@ private theorem staged (f : FrontFrame p c s) (i : Nat) : FrontFrame p c (stage 
 
 private theorem frameWrite (e : Entry p c) (f : FrontFrame p c s)
     (a v : BitVec 64) (h : a ∈ writeLocations c) : FrontFrame p c (patchWord s (p.physical a) v) := by
-  refine ⟨fun reg kept => ?_, ?_⟩
+  refine ⟨fun reg kept => ?_, ?_, f.retains.trans (.patchWordRAM s _ _)⟩
   · exact (congrArg (·.get? reg) (wordRegs s _ _)).trans (f.1 reg kept)
   · intro i outside
     refine (patchWord_outside s _ v i ?_).trans (f.2 i outside)

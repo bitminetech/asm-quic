@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicPut24Contract
 import Expected.QuicRangeInsertRISCV64Call
 
@@ -147,7 +148,7 @@ def requirements : Requirements :=
     footprint := Frame ∧ DataBounds
     abi := Executions fun load a t =>
       t.regs.get? .PC = some (continuation load) ∧ t.regs.get? .x1 = some (continuation load) ∧
-      ProtectedFrame a.context.footprint a.context.initial t
+      ResidentFrame a.context.footprint a.context.initial t
     execution := Bounded
     trace := PublicTrace
     disclosure := Refines ∧ Frame

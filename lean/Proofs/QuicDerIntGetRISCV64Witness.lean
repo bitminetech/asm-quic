@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerIntGetRISCV64Return
 
 set_option maxRecDepth 100000
@@ -48,7 +49,7 @@ theorem witnessFromPrefix {l s} (h : Loaded l s)
     exact contains_of_index _ h.geometry.codeValid (siteBound inside)
   have build {t : RAMMachine} (run : Executes (traceRV p) s.machine t)
       (pc : t.regs.get? .PC = some (callReturn l)) (next : t.regs.get? .nextPC = some (callReturn l))
-      (fr : ProtectedFrame s.footprint s.machine t) (ctrl : {t with regs := s.machine.regs, mem := s.machine.mem} = s.machine)
+      (fr : ResidentFrame s.footprint s.machine t) (ctrl : {t with regs := s.machine.regs, mem := s.machine.mem} = s.machine)
       (stat : (reg t .x10).toNat = (plannedResult p).1) (out : OutputModel h t) :
       ∃ t, Witness h t :=
     ⟨{s with machine := t}, ⟨rfl, run, pc, avoid⟩, ⟨fr, ctrl, rfl⟩, next, stat, out⟩

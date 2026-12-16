@@ -44,7 +44,7 @@ theorem liveReturn (h : Back c t es) (p : Tested c t s) (pre : Kept c (send c s)
     (v : Visit c.resources c.g.physical (resetSeal c.g) (send c s) ys u) :
     Returning c u := by
   have kept : Kept c u := by
-    refine ⟨?_,fun i hi => (pre.footprint i hi).trans (v.stable.2 _ (.inl hi)),?_⟩
+    refine ⟨?_,fun i hi => (pre.footprint i hi).trans (v.stable.2 _ (.inl hi)),?_,pre.retains.trans v.stable.retains⟩
     · intro r no x y
       exact (v.stable.1 r no).symm.trans (pre.regs r no x y)
     · intro i outside

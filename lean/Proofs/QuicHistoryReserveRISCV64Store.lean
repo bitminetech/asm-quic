@@ -35,7 +35,7 @@ theorem Ready.store (h : Ready c data s) (fit : Span c.g.d i 8) (x : Address) :
     exact h.view.store fit.fit
   have keep := patchControl c s (Offset c.g.d.b.state i) x
     ⟨.inr rfl,fit.even (by decide),.inl ok⟩
-  exact ⟨view,⟨h.stable.1,fun j hj => (h.stable.2 j hj).trans (keep.2 j (.inl hj))⟩,
+  exact ⟨view,h.stable.extend (restrictFrame keep),
     h.frame.extend keep,h.sp⟩
 
 

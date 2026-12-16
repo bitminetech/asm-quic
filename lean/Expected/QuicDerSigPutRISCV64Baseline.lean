@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.QuicDerSigPutRISCV64
 import Expected.QuicDerIntPutRISCV64Baseline
 
@@ -20,7 +21,7 @@ def key (l : Load .linuxRV) (g : Guest) : Public :=
 /-- Only the two ABI book-keeping registers may differ from the guest's
 protected non-scratch registers before the final return. -/
 def CallFrame (s : Guest) (m : RAMMachine) : Prop :=
-  ProtectedFrame s.footprint (put (put s.machine .x1 (reg m .x1)) .x2 (reg m .x2)) m
+  ResidentFrame s.footprint (put (put s.machine .x1 (reg m .x1)) .x2 (reg m .x2)) m
 
 def Writable (p : Public) (a : Address) : Prop :=
   p.destination.Contains a ∨ p.writtenWord.Contains a ∨ (p.stackWritable .linuxRV).Contains a
@@ -80,7 +81,7 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   writableNoSynonym : ∀ a, Writable (key l s) a → ∀ b, s.physicalAt a = s.physicalAt b → a = b
 
 def Frame (s t : Guest) : Prop :=
-  ProtectedFrame s.footprint s.machine t.machine ∧
+  ResidentFrame s.footprint s.machine t.machine ∧
   {t.machine with regs := s.machine.regs, mem := s.machine.mem} = s.machine ∧
   {t with machine := s.machine} = s
 

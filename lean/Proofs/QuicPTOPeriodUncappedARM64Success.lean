@@ -1,3 +1,4 @@
+import Proofs.QuicPTOPeriodUncappedARM64Invalid
 import Expected.QuicPTOPeriodUncappedARM64Overflow
 import Proofs.QuicPTOPeriodUncappedReference
 
@@ -229,7 +230,7 @@ private theorem fetchedBeforeFirstAdd (base : Word) (s : State) (e : Entry base 
       q.pc = addr base 11 ∧ q.mem = s.mem ∧ q.status = .Running ∧
       get q 0 = ptr s 0 ∧ get q 1 = (inputs s).space ∧ get q 2 = ptr s 2 ∧
       get q 3 = basePeriod (inputs s).variance ∧ get q 4 = (inputs s).smooth ∧
-      (∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) ∧ ambient q = ambient s := by
+      (∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) ∧ platform q = platform s := by
   let w := inputs s
   let four := w.variance <<< (2 : Nat)
   let q1 := atPC base 1 (put s 1 w.space)
@@ -404,13 +405,13 @@ private theorem fetchedToBackoff (base : Word) (s q : State) (e : Entry base s)
     (pc : q.pc = addr base 11) (mem : q.mem = s.mem) (live : q.status = .Running)
     (conn : get q 0 = ptr s 0) (space : get q 1 = (inputs s).space) (out : get q 2 = ptr s 2)
     (variance : get q 3 = basePeriod (inputs s).variance) (smooth : get q 4 = (inputs s).smooth)
-    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : platform q = platform s)
     (smoothFits : ¬ (smoothSum s).toNat < (basePeriod (inputs s).variance).toNat)
     (delayFits : ¬ (adjustedSum s).toNat < (smoothSum s).toNat) :
     ∃ t, Fetched (program base) q (routeTrace base s) t ∧
       t.pc = addr base 18 ∧ t.mem = s.mem ∧ t.status = .Running ∧
       get t 0 = ptr s 0 ∧ get t 2 = ptr s 2 ∧ get t 3 = adjustedSum s ∧
-      (∀ r : BitVec 5, 7 ≤ r.toNat → ptr t r = ptr s r) ∧ ambient t = ambient s := by
+      (∀ r : BitVec 5, 7 ≤ r.toNat → ptr t r = ptr s r) ∧ platform t = platform s := by
   let w := inputs s
   let sum := smoothSum s
   let q12 := atPC base 12 ((put q 3 sum).setPState (AddWithCarry64 (basePeriod w.variance) w.smooth false).2)
@@ -515,7 +516,7 @@ private theorem fetchedFinish (base : Word) (s q : State) (e : Entry base s)
     (pc : q.pc = addr base 18) (mem : q.mem = s.mem) (live : q.status = .Running)
     (conn : get q 0 = ptr s 0) (out : get q 2 = ptr s 2)
     (sum : get q 3 = adjustedSum s)
-    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : platform q = platform s)
     (cap : backoff (inputs s).count < 64)
     (shiftFits : outputPeriod s >>> backoff (inputs s).count = adjustedSum s)
     (ref : result (inputs s) = (0, some (outputPeriod s))) :
@@ -523,7 +524,7 @@ private theorem fetchedFinish (base : Word) (s q : State) (e : Entry base s)
       ((addr base 18, some (ptr s 0 + countOffset, 8), none) ::
        ([19, 20, 21, 22, 23, 24, 25].map (eventAt base)) ++
        [(addr base 26, none, some (ptr s 2, 8)), eventAt base 27, eventAt base 28]) t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t := by
+      t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let value := (inputs s).count
   let n := backoff value
   let total := adjustedSum s
@@ -637,7 +638,7 @@ private theorem fetchedFinish (base : Word) (s q : State) (e : Entry base s)
     rfl
   · refine ⟨rfl, ?_, live, ?_, ?_, amb⟩
     · change (ambient q).sp = (ambient s).sp
-      exact congrArg State.sp amb
+      exact congrArg State.sp (congrArg Prod.fst amb)
     · rw [ref]
       rfl
     · intro r hr
@@ -671,7 +672,10 @@ private theorem successFits (s : State) (v : Word) (ref : result (inputs s) = (0
       refine ⟨by omega, valid.2, fits.1, fits.2.1, Nat.lt_of_not_ge fits.2.2.1, fits.2.2.2, ?_⟩
       exact (Option.some.inj (congrArg Prod.snd ref)).symm
 
-theorem success_equal : ExpectedSuccess := by
+theorem success_platform :
+  ∀ base s, Entry base s → ∀ v, result (inputs s) = (0, some v) →
+    ∃ t, Fetched (program base) s (successTrace base s) t ∧
+      t.mem = referenceMemory s ∧ PlatformReturn s t ∧ (successTrace base s).length ≤ 29 := by
   intro base s e v ref
   obtain ⟨valid, varFit, smoothFit, delayFit, countFit, shiftFit, hv⟩ := successFits s v ref
   obtain ⟨q, start, pc, mem, live, conn, space, out, var, smooth, regs, amb⟩ :=
@@ -688,14 +692,19 @@ theorem success_equal : ExpectedSuccess := by
     · simp [app]
     · simp [app]
 
+theorem success_equal : ExpectedSuccess := by
+  intro base s e v ref
+  obtain ⟨t,run,mem,done,bound⟩ := success_platform base s e v ref
+  exact ⟨t,run,mem,done.normal,bound⟩
+
 #print axioms success_equal
 
 private theorem finishFailure (base : Word) (s q : State) (e : Entry base s)
     (pc : q.pc = addr base 29) (mem : q.mem = s.mem) (live : q.status = .Running)
-    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : platform q = platform s)
     (ref : result (inputs s) = (2, none)) :
     ∃ t, Fetched (program base) q [eventAt base 29, eventAt base 30] t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t := by
+      t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let q30 := atPC base 30 (put q 0 2)
   let t := q30.setPC (ptr s 30)
   have im : HasImage base q.mem := mem ▸ e.image
@@ -713,7 +722,7 @@ private theorem finishFailure (base : Word) (s q : State) (e : Entry base s)
     exact mem
   · refine ⟨rfl, ?_, live, ?_, ?_, amb⟩
     · change (ambient q).sp = (ambient s).sp
-      exact congrArg State.sp amb
+      exact congrArg State.sp (congrArg Prod.fst amb)
     · rw [ref]
       rfl
     · intro r hr
@@ -723,12 +732,12 @@ private theorem finishFailure (base : Word) (s q : State) (e : Entry base s)
 private theorem rejectsSmooth (base : Word) (s q : State) (e : Entry base s)
     (pc : q.pc = addr base 11) (mem : q.mem = s.mem) (live : q.status = .Running)
     (variance : get q 3 = basePeriod (inputs s).variance) (smooth : get q 4 = (inputs s).smooth)
-    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : platform q = platform s)
     (smoothOverflow : (smoothSum s).toNat < (basePeriod (inputs s).variance).toNat)
     (ref : result (inputs s) = (2, none)) :
     ∃ t, Fetched (program base) q
       [eventAt base 11, eventAt base 12, eventAt base 29, eventAt base 30] t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t := by
+      t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let w := inputs s
   let sum := smoothSum s
   let q12 := atPC base 12 ((put q 3 sum).setPState (AddWithCarry64 (basePeriod w.variance) w.smooth false).2)
@@ -755,7 +764,7 @@ private theorem rejectsVariance (base : Word) (s : State) (e : Entry base s)
     ∃ t, Fetched (program base) s
       [(addr base 0, some (ptr s 1, 8), none), eventAt base 1, eventAt base 2,
        (addr base 3, some (ptr s 0 + varianceOffset, 8), none), eventAt base 4, eventAt base 5,
-       eventAt base 29, eventAt base 30] t ∧ t.mem = referenceMemory s ∧ NormalReturn s t := by
+       eventAt base 29, eventAt base 30] t ∧ t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let w := inputs s
   let q1 := atPC base 1 (put s 1 w.space)
   let q2 := atPC base 2 (q1.setPState (cmp w.space 2))
@@ -810,7 +819,7 @@ private theorem rejectsShift (base : Word) (s q : State) (e : Entry base s)
     (pc : q.pc = addr base 18) (mem : q.mem = s.mem) (live : q.status = .Running)
     (conn : get q 0 = ptr s 0)
     (sum : get q 3 = adjustedSum s)
-    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : platform q = platform s)
     (cap : backoff (inputs s).count < 64)
     (shiftOverflow : outputPeriod s >>> backoff (inputs s).count ≠ adjustedSum s)
     (ref : result (inputs s) = (2, none)) :
@@ -818,7 +827,7 @@ private theorem rejectsShift (base : Word) (s q : State) (e : Entry base s)
       ((addr base 18, some (ptr s 0 + countOffset, 8), none) ::
        ([19, 20, 21, 22, 23, 24, 25].map (eventAt base)) ++
        [eventAt base 29, eventAt base 30]) t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t := by
+      t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let value := (inputs s).count
   let n := backoff value
   let total := adjustedSum s
@@ -907,14 +916,14 @@ private theorem rejectsShift (base : Word) (s q : State) (e : Entry base s)
 private theorem rejectsCount (base : Word) (s q : State) (e : Entry base s)
     (pc : q.pc = addr base 18) (mem : q.mem = s.mem) (live : q.status = .Running)
     (conn : get q 0 = ptr s 0)
-    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : platform q = platform s)
     (countOverflow : 64 ≤ backoff (inputs s).count)
     (ref : result (inputs s) = (2, none)) :
     ∃ t, Fetched (program base) q
       ((addr base 18, some (ptr s 0 + countOffset, 8), none) ::
        ([19, 20, 21].map (eventAt base)) ++
        [eventAt base 29, eventAt base 30]) t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t := by
+      t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let value := (inputs s).count
   let q19 := atPC base 19 (put q 4 value)
   let q20 := atPC base 20 (put q19 5 64)
@@ -954,13 +963,13 @@ private theorem rejectsDelay (base : Word) (s q : State) (e : Entry base s)
     (pc : q.pc = addr base 11) (mem : q.mem = s.mem) (live : q.status = .Running)
     (conn : get q 0 = ptr s 0) (space : get q 1 = (inputs s).space)
     (variance : get q 3 = basePeriod (inputs s).variance) (smooth : get q 4 = (inputs s).smooth)
-    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : ambient q = ambient s)
+    (regs : ∀ r : BitVec 5, 7 ≤ r.toNat → ptr q r = ptr s r) (amb : platform q = platform s)
     (smoothFits : ¬ (smoothSum s).toNat < (basePeriod (inputs s).variance).toNat)
     (delayOverflow : (adjustedSum s).toNat < (smoothSum s).toNat)
     (app : (inputs s).space = 2) (ref : result (inputs s) = (2, none)) :
     ∃ t, Fetched (program base) q
       (routeTrace base s ++ [eventAt base 29, eventAt base 30]) t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t := by
+      t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let w := inputs s
   let sum := smoothSum s
   let q12 := atPC base 12 ((put q 3 sum).setPState (AddWithCarry64 (basePeriod w.variance) w.smooth false).2)
@@ -1041,7 +1050,10 @@ private theorem overflowLength (base : Word) (s : State) : (overflowTrace base s
   · simp
   split <;> unfold routeTrace <;> split <;> simp <;> split <;> decide
 
-theorem overflow_equal : ExpectedOverflow := by
+theorem overflow_platform :
+  ∀ base s, Entry base s → (inputs s).space.toNat ≤ 2 → result (inputs s) = (2, none) →
+    ∃ t, Fetched (program base) s (overflowTrace base s) t ∧
+      t.mem = referenceMemory s ∧ PlatformReturn s t ∧ (overflowTrace base s).length ≤ 29 := by
   intro base s e valid ref
   have bound := overflowLength base s
   by_cases varFail : (inputs s).variance >>> (62 : Nat) ≠ 0
@@ -1106,6 +1118,11 @@ theorem overflow_equal : ExpectedOverflow := by
           unfold adjustedSum smoothSum at hd
           simpa only [overflowTrace, if_neg varFail, if_neg hs, if_neg hd, if_neg countFail, List.append_assoc] using
             joinTrace start (joinTrace middle tail)
+
+theorem overflow_equal : ExpectedOverflow := by
+  intro base s e valid ref
+  obtain ⟨t,run,mem,done,bound⟩ := overflow_platform base s e valid ref
+  exact ⟨t,run,mem,done.normal,bound⟩
 
 #print axioms overflow_equal
 

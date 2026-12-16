@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicOnVNRISCV64
 import Proofs.RISCV64StableRAM
 
@@ -123,13 +124,13 @@ theorem retire_of_fetchDecode (m after : RAMMachine) (pc next : Address) (width 
       cases h
 
 theorem fetchedExpanded {l : Quic.Put24.Contract.Load .linuxRV} {s : State}
-    (entry : Loaded l s) (framed : ProtectedFrame s.footprint s.cpu live)
+    (entry : Loaded l s) (framed : ResidentFrame s.footprint s.cpu live)
     (i : Nat) (hi : i ∈ offsets) (atPC : live.regs.get? .PC = some (atOffset l.actualEntry i))
     (aligned : Sail.BitVec.access (atOffset l.actualEntry i) 0 = 0#1) :
     ∃ raw, fetchDecode.run live = .ok (some ((expandedAt i).get!.1, raw)) live ∧
       expand raw = (expandedAt i).get!.2 := by
-  have compressed := zca_of_frame framed entry.misa
-  have landing := landing_disabled_of_frame framed entry.misa entry.senvcfg entry.menvcfg entry.user
+  have compressed := zca_of_frame framed.protectedFrame entry.misa
+  have landing := landing_disabled_of_frame framed.protectedFrame entry.misa entry.senvcfg entry.menvcfg entry.user
   have grant := entry.fetch live framed i hi
   have fetched := fetch_from_mapping (atOffset l.actualEntry i) (halfword i) (halfword (i+2))
     atPC aligned compressed (initialFetchGranules_to_fetchGranules grant)

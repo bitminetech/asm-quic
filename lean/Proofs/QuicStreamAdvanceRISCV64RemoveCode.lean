@@ -52,8 +52,8 @@ theorem removeLink (e : Loaded l a) (srv : Services a d) (ctl : Control a s) :
   exact e.wrapperCode i hi
 
 theorem removal_frame (ctl : Control a s) {t : RAMMachine}
-    (fr : ProtectedFrame (removalFootprint a) s t) : CallFrame a t :=
-  ctl.call.trans ⟨fr.1,fun i hi => fr.2 i (Or.inl hi)⟩
+    (fr : ResidentFrame (removalFootprint a) s t) : CallFrame a t :=
+  ctl.call.trans ⟨fr.1,(fun i hi => fr.2 i (Or.inl hi)),fr.retains⟩
 
 theorem list_address (a : Invocation) : listAddress a = listPtr (buffers a) (streamOf a) := rfl
 

@@ -40,13 +40,14 @@ theorem returnSpace (h : Config c d s) (pc : s.pc = c.a.b.base-2816)
       rw [y];exact h.mem.permits.stackWrite _ fit
     · change Apart base 28 (reg s 1) 8
       rw [y];exact c.textApart (.inr fit) (spaceText c.a.b) (by simp [Text])
-  obtain ⟨t,run,mem,ret,sp,live,_,regs,amb⟩ := Quic.SetLossTimer.SpaceARM64.core_equal base s entry
+  obtain ⟨t,run,mem,ret,sp,live,_,regs,amb,raw⟩ := Quic.SetLossTimer.SpaceARM64.core_registers base s entry
   have fixed : ambient t = ambient s :=
     congrArg (fun a : State => {a with sp := 0, status := .Running, pstate := PState.zero}) amb
   change t.mem = s.mem.write64 (reg s 1) (result (Quic.Space.ARM64.input s)) at mem
   rw [y,value,spaceValue small] at mem
   refine ⟨t,.space entry x y h.sp lr run ret,⟨⟨?_,sp.trans h.sp,live,fixed.trans h.fixed,
-    (regs 18 (by decide) (by decide)).trans h.x18⟩,(regs 19 (by decide) (by decide)).trans h.x19,
+    ⟨(regs 18 (by decide) (by decide)).trans h.x18.1,
+     raw.trans h.x18.2⟩⟩,(regs 19 (by decide) (by decide)).trans h.x19,
     (regs 20 (by decide) (by decide)).trans h.x20,(regs 27 (by decide) (by decide)).trans h.x27⟩,
     ret.trans lr,?_⟩
   · rw [mem];exact h.mem.push 13 (by decide) (by decide) _

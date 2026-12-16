@@ -90,7 +90,7 @@ theorem implements : Equal (Registered.requirements registered) := by
     intro l a z t e run
     obtain ⟨_,done⟩ := arbitrary e run
     have ret := done.abi
-    exact ⟨ret.pc,ret.regs,ret.footprint⟩
+    exact ⟨ret.pc,ret.regs,ret.footprint,ret.retains⟩
   have calls : m.callees := ⟨insertEqual,advanceEqual,lossEqual⟩
   have distinct : Every m (fun _ a _ _ => (m.input a).offsets.Nodup) :=
     fun _ a _ _ _ _ => (m.input a).queue.chain.distinct

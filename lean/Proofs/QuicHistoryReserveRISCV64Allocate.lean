@@ -40,7 +40,7 @@ structure Allocated (c : Call) (s t : RAMMachine) : Prop where
   run : Route c s (allocEvents c.g.d.key) t
   bound : (allocEvents c.g.d.key).length ≤ 1400
   pc : t.regs.get? .PC = some (HeapAlloc.Registered.returnPC c.g.d.allocLoad)
-  frame : ProtectedFrame (protectedBytes c.g) s t
+  frame : ResidentFrame (protectedBytes c.g) s t
   memory : mappedBytesView c.g.physical t = HeapAlloc.Registered.outputBytes (mappedBytesView c.g.physical s) c.g.d.allocBuffers
   payload : readLE (mappedBytesView c.g.physical t) c.g.d.allocBuffers.payload.toNat 8 = (response c.g.d.a).payload
   result : Matches (mappedBytesView c.g.physical t) c.g.d.b.ram ((response c.g.d.a).after c.g.d.a.readByte)

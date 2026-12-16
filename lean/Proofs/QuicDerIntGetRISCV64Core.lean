@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerIntGetRISCV64Access
 import Proofs.QuicDerIntGetControl
 
@@ -105,21 +106,21 @@ theorem entryResolved {l s} (h : Loaded l s) : Resolved s.machine (entryRegs s) 
 structure Located (l : Quic.Put24.Contract.Load .linuxRV) (s : Guest)
     (m : RAMMachine) (i : Nat) (f : Assignment) : Prop where
   pc : m.regs.get? .PC = some (address l.actualEntry i)
-  frame : ProtectedFrame s.footprint s.machine m
+  frame : ResidentFrame s.footprint s.machine m
   regs : Resolved m f
 
 theorem Located.entry {l s} (h : Loaded l s) : Located l s s.machine 0 (entryRegs s) :=
-  ⟨by simpa [address_zero] using h.atPC, frame_refl _ _, entryResolved h⟩
+  ⟨by simpa [address_zero] using h.atPC, resident_refl _ _, entryResolved h⟩
 
 theorem Located.advance {l s m i f} (a : Located l s m i f)
     (r : GPR) (scratch : r ≠ .x2) (v : Address) (j : Nat) :
     Located l s (r.write m v (address l.actualEntry j)) j (f.set r v) :=
-  ⟨atAdvance _ _ _ _, frame_trans a.frame (frameAdvance _ _ _ _ _ (r.scratch scratch)),
+  ⟨atAdvance _ _ _ _, resident_trans a.frame (frameAdvance _ _ _ _ _ (r.scratch scratch)),
     a.regs.write _ _ _⟩
 
 theorem Located.go {l s m i f} (a : Located l s m i f) (j : Nat) :
     Located l s (setPCs m (address l.actualEntry j)) j f :=
-  ⟨atSetPCs _ _, frame_trans a.frame (frameSetPCs _ _ _), a.regs.setPCs _⟩
+  ⟨atSetPCs _ _, resident_trans a.frame (frameSetPCs _ _ _), a.regs.setPCs _⟩
 
 
 def rvOperand (f : Assignment) (r : Option GPR) : Address :=

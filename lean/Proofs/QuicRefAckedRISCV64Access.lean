@@ -1,3 +1,4 @@
+import Proofs.RISCV64Resident
 import Proofs.QuicRefAckedRISCV64Frame
 
 noncomputable section
@@ -60,14 +61,15 @@ theorem patch_outside (s : RAMMachine) (physical : Address) (w : Nat) (v : BitVe
 theorem patch_frame {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     (s : RAMMachine) (v : Address) (w : Nat) (data : BitVec (8*w))
     (access : canWrite (buffers a) v w) :
-    ProtectedFrame a.footprint s (patch s (a.physical v) w data) := by
+    ResidentFrame a.footprint s (patch s (a.physical v) w data) := by
   have loop (xs : List Nat) (m : RAMMachine) :
       ControlsAgree m (xs.foldl (fun q i => patchRAM q (a.physical v+BitVec.ofNat 64 i)
         ((data >>> (8 * i)).setWidth 8)) m) := by
     induction xs generalizing m with
-    | nil => exact (frame_refl a.footprint _).1
+    | nil => exact (resident_refl a.footprint _).1
     | cons i rest ih => exact controls_trans (controls_patch _ _ _) (ih _)
-  refine ⟨loop _ _, ?_⟩
+  refine ⟨loop _ _, ?_, RetainsRAM.patchList s (a.physical v) (List.range w)
+    (fun i => (data >>> (8 * i)).setWidth 8)⟩
   intro index seen
   symm
   apply patch_outside

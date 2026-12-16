@@ -1,3 +1,4 @@
+import Expected.QuicDetectLossDecisions
 import Requirements.QuicDetectLoss
 
 namespace Quic.DetectLoss
@@ -270,11 +271,6 @@ theorem persistentSpanOfMaximum (firstRTT : Nat) (history : List HistoryEntry)
       have h := (bounds _).1 (Nat.le_refl _) hp hmem lp lmem
       simpa [pairScore, noAck, equal] using h
 
-structure SpanSweep where
-  earliest : Nat
-  last : Nat
-  best : Nat
-
 /-- Sweep the eligible send times in order and keep the earliest endpoint
 following the latest acknowledged timestamp. -/
 def spanStep (history : List HistoryEntry) (state : Option SpanSweep) (current : Nat) :
@@ -398,9 +394,6 @@ theorem spanSweep_correct (firstRTT : Nat) (history : List HistoryEntry)
     have valid : SweepInvariant history points s := inv
     exact (persistentSpanOfMaximum firstRTT history lost s.best points rfl
       valid.upper valid.exactSpan).symm
-
-def scanNewestAck (batch : List HistoryEntry) (seed : Nat) : Nat :=
-  batch.foldl (fun last p => if p.acknowledged then p.timeSent else last) seed
 
 private theorem scanEqualsMax (batch : List HistoryEntry) (cutoff seed : Nat)
     (ordered : batch.Pairwise (fun a b => a.timeSent ≤ b.timeSent))
@@ -526,9 +519,6 @@ theorem crossedAckBarrier (past batch future : List HistoryEntry) (previous curr
   · intro nonzero
     exact Nat.max_eq_right (Nat.le_trans (Nat.le_of_lt oldBound) (crossedBound nonzero))
 
-private def beforeTime (time : Nat) (p : HistoryEntry) : Bool :=
-  decide (p.timeSent < time)
-
 theorem prefixBefore (history : List HistoryEntry) (time : Nat) :
     ∀ p ∈ history.takeWhile (beforeTime time), p.timeSent < time := by
   induction history with
@@ -569,21 +559,6 @@ private theorem prefixMembers (history : List HistoryEntry) (time : Nat) :
   intro p mem
   rw [← List.takeWhile_append_dropWhile (p := beforeTime time) (l := history)]
   exact List.mem_append_left _ mem
-
-/-- The detector carries only the unread suffix, prior span endpoints, and
-maximum span. Each iteration spends the eligible prefix of the unread history. -/
-def cursorStep (state : List HistoryEntry × Option SpanSweep) (current : Nat) :
-    List HistoryEntry × Option SpanSweep :=
-  let batch := state.1.takeWhile (beforeTime current)
-  let pending := state.1.dropWhile (beforeTime current)
-  let crossed := scanNewestAck batch 0
-  let span := match state.2 with
-    | none => ⟨current, current, 0⟩
-    | some prior =>
-        let earliest := if crossed = 0 then prior.earliest
-          else if prior.last = crossed then prior.last else current
-        ⟨earliest, current, max prior.best (current - earliest)⟩
-  (pending, some span)
 
 private def CorrectCursor (history : List HistoryEntry)
     (state : List HistoryEntry × Option SpanSweep) : Prop :=

@@ -92,6 +92,7 @@ LOCAL_FUNCTION quic_shell_wsa_start
     mov     $OS_WINSOCK_VERSION, %ecx
     lea     WS_DATA(%rsp), %rdx
     CALL_GLOBAL WSAStartup
+    mov     %eax, %eax
     UNWIND_BEGIN_EPILOGUE
     add     $WS_FRAME, %rsp
     UNWIND_FREE WS_FRAME
@@ -100,8 +101,8 @@ LOCAL_FUNCTION quic_shell_wsa_start
 END_FUNCTION quic_shell_wsa_start
 
 /*
- * quic_shell_no_connreset(socket): WSAIoctl SIO_UDP_CONNRESET FALSE, so an
- * ICMP port unreachable gives no WSAECONNRESET on reads. A System V argument.
+ * quic_shell_no_connreset(socket, result) -> status: WSAIoctl SIO_UDP_CONNRESET FALSE, so an
+ * ICMP port unreachable gives no WSAECONNRESET on reads. Two System V buffer pointers.
  */
 .set NC_IN, 72
 .set NC_BYTES, 76
@@ -111,7 +112,7 @@ LOCAL_FUNCTION quic_shell_no_connreset
     UNWIND_ALLOC NC_FRAME
     UNWIND_END_PROLOGUE
     movl    $0, NC_IN(%rsp)                 /* FALSE */
-    mov     %rdi, %rcx
+    mov     (%rdi), %rcx
     mov     $OS_SIO_UDP_CONNRESET, %edx
     lea     NC_IN(%rsp), %r8
     mov     $4, %r9d
@@ -122,6 +123,9 @@ LOCAL_FUNCTION quic_shell_no_connreset
     movq    $0, ARG8(%rsp)
     movq    $0, ARG9(%rsp)                  /* no completion routine */
     CALL_GLOBAL WSAIoctl
+    mov     %eax, %eax
+    mov     %rax, (%rsi)
+    xor     %eax, %eax
     UNWIND_BEGIN_EPILOGUE
     add     $NC_FRAME, %rsp
     UNWIND_FREE NC_FRAME
@@ -262,7 +266,9 @@ FUNCTION quic_shell_bind
     CALL_GLOBAL ioctlsocket
     test    %eax, %eax
     jnz     7f
-    mov     %r13, %rdi
+    mov     %r13, SB_SA(%rsp)
+    lea     SB_SA(%rsp), %rdi
+    lea     (SB_SA + 8)(%rsp), %rsi
     call    quic_shell_no_connreset         /* reads still work without it: not an error */
     cmpq    $6, QUIC_ADDR_FAMILY(%rbp)
     jne     1f

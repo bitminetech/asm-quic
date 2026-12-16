@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicStreamLostBaseline
 import Expected.QuicRangesAddRISCV64
 import Models.QuicStreamLostRISCV64
@@ -27,9 +28,10 @@ structure Guest where
 
 def mapping (g : Guest) (s : RAMMachine) : LinuxMapping := ⟨mappedRead g.physical s,fun _ => True,fun _ => True⟩
 def frame (b : Buffers) : Region := ⟨b.sp-144,144⟩
-def stable (g : Guest) (s : RAMMachine) :=
-  (∀ r, ¬ scratch r → r ∉ saved → g.s.regs.get? r = s.regs.get? r) ∧
-  ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+structure stable (g : Guest) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ scratch r → r ∉ saved → g.s.regs.get? r = s.regs.get? r
+  ram : ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+  retains : RetainsRAM g.s s
 
 def canRead (b : Buffers) (v : Address) (n : Nat) : Prop :=
   (n = 1 ∨ n = 8) ∧ v.toNat % n = 0 ∧
@@ -173,8 +175,10 @@ inductive Route (c : Call) : RAMMachine → List Event → RAMMachine → Prop w
   | append {s t u xs ys} (left : Route c s xs t) (right : Route c t ys u) :
       Route c s (xs++ys) u
 
-def ABI (c : Call) (t : RAMMachine) :=
-  t.regs.get? .PC = some c.g.d.b.ret ∧ ∀ r, ¬ scratch r → t.regs.get? r = c.g.s.regs.get? r
+structure ABI (c : Call) (t : RAMMachine) : Prop where
+  pc : t.regs.get? .PC = some c.g.d.b.ret
+  regs : ∀ r, ¬ scratch r → t.regs.get? r = c.g.s.regs.get? r
+  retains : RetainsRAM c.g.s t
 
 def Frame (c : Call) (t : RAMMachine) :=
   ∀ i, (∀ v, (c.g.d.b.ram.Contains v ∨ (frame c.g.d.b).Contains v) →

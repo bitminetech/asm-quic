@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerSigPutRISCV64Integer
 
 set_option maxRecDepth 10000
@@ -56,7 +57,7 @@ private theorem exactStep {s t u : RAMMachine} {e e' : Access}
     exact (EStateM.Result.ok.inj (step.symm.trans now)).2
 
 private theorem exactAccess {l g s t j w ins e e'} (h : IntLoaded l g)
-    (fr : ProtectedFrame g.footprint g.machine s)
+    (fr : ResidentFrame g.footprint g.machine s)
     (site : j ∈ Quic.DerIntPut.RISCV64.sites)
     (pc : s.regs.get? .PC = some (address l.actualEntry j))
     (enc : Quic.DerIntPut.RISCV64.expandedAt j = some (w, ins))

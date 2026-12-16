@@ -453,31 +453,33 @@ LOCAL_FUNCTION quic_close_timer
 END_FUNCTION quic_close_timer
 
 /*
- * quic_discard_space(space): the keys of the space go (RFC 9001 section 4.9):
- * its packets leave bytes in flight, its CRYPTO buffers are freed, and the
- * probe count starts again (RFC 9002 section 6.2.2). s1 the connection.
+ * quic_discard_space(state, request) -> status. The QDS request is also
+ * the input to quic_drop_space_records. The stack word for the space offset
+ * is dead before the two heap releases. Both return paths forward status zero.
  */
 LOCAL_FUNCTION quic_discard_space
-    ENTER   SPACE_PTR_LOCALS + HEAP_FREE_LOCALS
-    mv      s2, a0
-    mv      a1, s2
-    SPACE_PTR 0
-    mv      s3, a0
+    ENTER   HEAP_FREE_LOCALS
+    mv      s9, a0
+    ld      s1, QDS_CONN(a1)
+    add     s1, s9, s1
+    mv      s2, a1
+    addi    a0, s2, QDS_SPACE
+    addi    a1, sp, FL
+    call    quic_space
+    ld      s3, FL(sp)
+    add     s3, s1, s3
     ld      t0, SP_FLAGS(s3)
     andi    t0, t0, SPF_DISCARDED
     bnez    t0, 9f
     li      t0, SPF_DISCARDED
     sd      t0, SP_FLAGS(s3)
-    sub     t0, s1, s9
-    sd      t0, (FL + QDS_CONN)(sp)
-    sd      s2, (FL + QDS_SPACE)(sp)
     mv      a0, s9
-    addi    a1, sp, FL
+    mv      a1, s2
     call    quic_drop_space_records
     ld      a0, SP_CTX(s3)
-    HEAP_FREE SPACE_PTR_LOCALS
+    HEAP_FREE 0
     ld      a0, SP_CRX(s3)
-    HEAP_FREE SPACE_PTR_LOCALS
+    HEAP_FREE 0
     sd      zero, SP_CTX(s3)
     sd      zero, SP_CRX(s3)
     sd      zero, SP_CTX_LEN(s3)
@@ -491,24 +493,34 @@ LOCAL_FUNCTION quic_discard_space
     mv      a0, s1
     addi    a1, s9, ST_NOW
     call    quic_set_loss_timer
-9:  LEAVE   SPACE_PTR_LOCALS + HEAP_FREE_LOCALS
+9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_discard_space
 
 /*
- * quic_confirm(): the handshake is confirmed: the Handshake keys go and the TLS
- * block is freed. s1 the connection.
+ * quic_confirm(state, connection) -> status. Confirm a client handshake,
+ * discard the Handshake space and release the TLS block.
  */
 LOCAL_FUNCTION quic_confirm
-    ENTER   HEAP_FREE_LOCALS
+    ENTER   HEAP_FREE_LOCALS, 0, 2
+    mv      s2, a0
+    ld      s1, 0(a1)
+    sd      s1, FL(sp)
+    add     s1, s1, s2
     ld      t0, C_FLAGS(s1)
     ori     t0, t0, CF_CONFIRMED
     sd      t0, C_FLAGS(s1)
-    li      a0, SPACE_HANDSHAKE
+    li      t1, SPACE_HANDSHAKE
+    sd      t1, (FL+8)(sp)
+    addi    a1, sp, FL
     call    quic_discard_space
     LDX     a0, s1, C_TLS
-    HEAP_FREE 0
+    sd      a0, FL(sp)
+    addi    a1, sp, FL
+    mv      a0, s2
+    call    quic_heap_free
     SDX     zero, s1, C_TLS
-    LEAVE   HEAP_FREE_LOCALS
+    li      a0, QUIC_OK
+    LEAVE   HEAP_FREE_LOCALS, 0, 2
 END_FUNCTION quic_confirm
 
 /*

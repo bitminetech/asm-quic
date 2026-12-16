@@ -1,3 +1,4 @@
+import Proofs.QuicStreamAdvanceRISCV64Prologue
 import Expected.QuicStreamAdvanceRISCV64Checked
 import Proofs.QuicStreamAdvanceRISCV64Permission
 import Expected.QuicStreamAdvanceRISCV64Services
@@ -40,17 +41,19 @@ theorem Checked.full (srv : Services a d) (e : Loaded l a) (check : Checked a d 
   | append _ _ ih jh => exact ih.append jh
 
 structure Segment (a : Invocation) (d : Load .linuxRV) (xs : List Event) (s t : RAMMachine) : Prop where
+  scratch : Scratch s → Scratch t
   checked : Checked a d xs s t
   allowed : ∀ ev ∈ xs, eventAllowed .linuxRV (buffers a) ev
 
 theorem Segment.append (x : Segment a d xs s t) (y : Segment a d ys t u) :
     Segment a d (xs ++ ys) s u :=
-  ⟨x.checked.append y.checked,fun ev h => (List.mem_append.mp h).elim
+  ⟨fun initial => y.scratch (x.scratch initial),x.checked.append y.checked,fun ev h => (List.mem_append.mp h).elim
     (x.allowed ev) (y.allowed ev)⟩
 
-theorem Segment.straight (path : Steps (buffers a).entry (buffers a).heapEntry xs s t)
+theorem Segment.straight (path : Tracked (buffers a).entry (buffers a).heapEntry xs s t)
     (bounds : ∀ ev ∈ xs, ((buffers a).code .linuxRV).Contains ev.pc ∧
       eventAllowed .linuxRV (buffers a) ev) : Segment a d xs s t :=
-  ⟨.straight path (fun ev h => (bounds ev h).1),fun ev h => (bounds ev h).2⟩
+  ⟨fun avail r hr => path.present r (avail r hr),
+    .straight path.steps (fun ev h => (bounds ev h).1),fun ev h => (bounds ev h).2⟩
 
 end Quic.StreamAdvance.RISCV64

@@ -46,9 +46,9 @@ theorem MarkStart.scope (h : MarkStart a s) (f : FlagSlot (buffers a) (answer a)
   rw [h.ptr]
   exact ⟨⟨by decide,f.aligned,.inl f.area⟩,⟨by decide,f.aligned,.inl f.area⟩⟩
 
-theorem CallFrame.extend (h : CallFrame a s) (f : ProtectedFrame a.footprint s t) :
+theorem CallFrame.extend (h : CallFrame a s) (f : ResidentFrame a.footprint s t) :
     CallFrame a t := by
-  refine ⟨?_,fun _ seen => (h.2 _ seen).trans (f.2 _ seen)⟩
+  refine ⟨?_,(fun _ seen => (h.2 _ seen).trans (f.2 _ seen)),h.retains.trans f.retains⟩
   intro r no
   refine (h.1 _ no).trans (f.1 r ?_)
   intro scratch
@@ -57,7 +57,7 @@ theorem CallFrame.extend (h : CallFrame a s) (f : ProtectedFrame a.footprint s t
   rcases scratch with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> unfold volatileReg <;> decide
 
 theorem MarkStart.word (h : MarkStart a s) (e : Loaded l a)
-    (f : FlagSlot (buffers a) (answer a)) {u : RAMMachine} (frame : ProtectedFrame a.footprint s u) :
+    (f : FlagSlot (buffers a) (answer a)) {u : RAMMachine} (frame : ResidentFrame a.footprint s u) :
     Quic.RISCV64.WordRAM.OrdinaryWordWrite u (reg s .x10) (a.physical (reg s .x10)) := by
   have cf := CallFrame.extend h.fixed frame
   have g := e.stores _ cf _ _ (h.scope f).2

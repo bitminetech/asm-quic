@@ -57,7 +57,7 @@ theorem afterReceive (e : Loaded l a) (room : Room .linuxRV (buffers a))
     rintro (st|stk)
     · exact e.geometry.stateApart (p.stackRead .linuxRV) (by simp [p]) _ st hit
     · exact room.frames _ hit stk
-  have abi : ProtectedFrame a.footprint s t := loop.abi
+  have abi : ResidentFrame a.footprint s t := loop.abi
   refine ⟨?_, ?_, ⟨?_,ctl.call.trans abi⟩,outside⟩
   · change t.regs.get? .x2 = some (frame p)
     rw [← abi.1 .x2 (by simp [ScratchRegister])]

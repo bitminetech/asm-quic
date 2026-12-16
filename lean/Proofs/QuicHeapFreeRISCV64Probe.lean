@@ -36,7 +36,7 @@ theorem loop_gate {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     (ord : order ≤ a.heap.top) :
     let p := buffers load.actualEntry a
     let site := if order = a.heap.top then 152 else 72
-    ∃ t, Steps p.entry (stopProbe p) s t ∧ LoopCPU (a := a) load t site offset order ∧ t.mem = s.mem := by
+    ∃ t, Tracked p.entry (stopProbe p) s t ∧ LoopCPU (a := a) load t site offset order ∧ t.mem = s.mem := by
   dsimp only
   let p := buffers load.actualEntry a
   have run := one_branch entry (off := 68) (target := 152) (lhs := 5) (rhs := 6) cpu.atSite
@@ -73,7 +73,7 @@ theorem buddy_flag {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (member : buddy ∈ a.heap.blocks) (atBuddy : buddy.offset = buddyOffset offset order) :
     let p := buffers load.actualEntry a
     let site := if buddy.free then 90 else 152
-    ∃ t, Steps p.entry (basicProbe p a.heap.start buddy.offset) s t ∧
+    ∃ t, Tracked p.entry (basicProbe p a.heap.start buddy.offset) s t ∧
       ProbeCPU (a := a) load t site offset order ∧ t.mem = s.mem := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -91,7 +91,7 @@ theorem buddy_flag {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (by decide) (by decide) (by decide) 1 _ (word_set (by decide) 1)
     (word_set_keep cpu.blockOrder (by decide)) rfl
   have k := Nat.lt_of_le_of_lt h.aligned.orderBound a.heap.maximum
-  have step2 : Steps b [plain p 74] u v ∧ At (a := a) load v 78 := by
+  have step2 : Tracked b [plain p 74] u v ∧ At (a := a) load v 78 := by
     simpa only [shift_one_pow order k] using a2
   have offsetV : HasWord v 10 (BitVec.ofNat 64 offset) :=
     word_set_keep (word_set_keep cpu.blockOffset (by decide)) (by decide)
@@ -100,13 +100,13 @@ theorem buddy_flag {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
   have xorForm : BitVec.ofNat 64 (blockBytes order) ^^^ BitVec.ofNat 64 offset =
       BitVec.ofNat 64 (buddyOffset offset order) := by
     rw [BitVec.xor_comm, xor_word, ← buddy_eq_xor h.aligned.aligned]
-  have step3 : Steps b [plain p 78] v w ∧ At (a := a) load w 80 := by simpa only [xorForm] using a3
+  have step3 : Tracked b [plain p 78] v w ∧ At (a := a) load w 80 := by simpa only [xorForm] using a3
   have heapW : HasWord w 17 (ptr p a.heap.start) :=
     word_set_keep (word_set_keep (word_set_keep cpu.heapBase (by decide)) (by decide)) (by decide)
   have offW : HasWord w 15 (BitVec.ofNat 64 (buddyOffset offset order)) := word_set (by decide) _
   have a4 := one_add entry (off := 80) (lhs := 17) (rhs := 15) (dst := 16) step3.2 (by decide)
     (by decide) (by decide) (by decide) _ _ heapW offW rfl
-  have step4 : Steps b [plain p 80] w x ∧ At (a := a) load x 84 := by
+  have step4 : Tracked b [plain p 80] w x ∧ At (a := a) load x 84 := by
     simpa only [ptr_add, ← atBuddy] using a4
   have buddyX : HasWord x 16 (ptr p d) := word_set (by decide) _
   have obs84 : observe (address b 84) 84 x = readEvent p 84 (ptr p (d+4)) 4 := by
@@ -128,8 +128,8 @@ theorem buddy_flag {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (by decide) .eq 64 (BitVec.ofNat 64 val) 0 (by decide) (by decide)
     (word_set (by decide) _) (by rfl) rfl
     (pc_relative b (off := 88) (dest := 152) _ (by decide)) (by decide)
-  have pre := steps_append a1.1 <| steps_append step2.1 <| steps_append step3.1 <|
-    steps_append step4.1 a5.1
+  have pre := tracked_append a1.1 <| tracked_append step2.1 <| tracked_append step3.1 <|
+    tracked_append step4.1 a5.1
   have keep {r : Nat} {v : Address} (h : HasWord s r v)
       (h15 : xreg r ≠ .x15) (h16 : xreg r ≠ .x16) (h14 : xreg r ≠ .x14) : HasWord y r v :=
     word_set_keep (word_set_keep (word_set_keep (word_set_keep (word_set_keep h h15) h15) h15) h16) h14
@@ -138,12 +138,12 @@ theorem buddy_flag {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     exact word_set_keep buddyX (by decide)
   have buddyOffY : HasWord y 15 (BitVec.ofNat 64 (buddyOffset offset order)) :=
     word_set_keep (word_set_keep offW (by decide)) (by decide)
-  change ∃ t, Steps p.entry (basicProbe p a.heap.start buddy.offset) s t ∧
+  change ∃ t, Tracked p.entry (basicProbe p a.heap.start buddy.offset) s t ∧
     ProbeCPU (a := a) load t (if buddy.free then 90 else 152) offset order ∧ t.mem = s.mem
   cases bf : buddy.free
   · have test : Condition.holds .eq (BitVec.ofNat 64 val) 0 = true := by simp [val, bf, Condition.holds]
     simp only [test, if_true] at a6
-    exact ⟨_, steps_append pre a6.1, ⟨⟨a6.2,
+    exact ⟨_, tracked_append pre a6.1, ⟨⟨a6.2,
       word_jump_keep (keep cpu.heapBase (by decide) (by decide) (by decide)),
       word_jump_keep (keep cpu.headBase (by decide) (by decide) (by decide)),
       word_jump_keep (keep cpu.blockOffset (by decide) (by decide) (by decide)),
@@ -152,7 +152,7 @@ theorem buddy_flag {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       word_jump_keep buddyOffY, word_jump_keep buddyY⟩, rfl⟩
   · have test : Condition.holds .eq (BitVec.ofNat 64 val) 0 = false := by simp [val, bf, Condition.holds]
     simp only [test, Bool.false_eq_true, if_false] at a6
-    exact ⟨_, steps_append pre a6.1, ⟨⟨a6.2,
+    exact ⟨_, tracked_append pre a6.1, ⟨⟨a6.2,
       word_skip_keep (keep cpu.heapBase (by decide) (by decide) (by decide)),
       word_skip_keep (keep cpu.headBase (by decide) (by decide) (by decide)),
       word_skip_keep (keep cpu.blockOffset (by decide) (by decide) (by decide)),
@@ -170,7 +170,7 @@ theorem buddy_order {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
     (member : buddy ∈ a.heap.blocks) (atBuddy : buddy.offset = buddyOffset offset order) :
     let p := buffers load.actualEntry a
     let site := if buddy.order = order then 98 else 152
-    ∃ t, Steps p.entry (orderProbe p a.heap.start buddy.offset) s t ∧
+    ∃ t, Tracked p.entry (orderProbe p a.heap.start buddy.offset) s t ∧
       ProbeCPU (a := a) load t site offset order ∧ t.mem = s.mem := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -205,7 +205,7 @@ theorem buddy_order {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
       decide_eq_false (fun ne => ne (orderEq.mpr equal))
     simp only [br, Bool.false_eq_true, if_false] at next
     rw [if_pos equal]
-    exact ⟨_, steps_append first.1 next.1, ⟨⟨next.2,
+    exact ⟨_, tracked_append first.1 next.1, ⟨⟨next.2,
       word_skip_keep (word_set_keep cpu.heapBase (by decide)),
       word_skip_keep (word_set_keep cpu.headBase (by decide)),
       word_skip_keep (word_set_keep cpu.blockOffset (by decide)),
@@ -217,7 +217,7 @@ theorem buddy_order {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
       decide_eq_true (fun eq => equal (orderEq.mp eq))
     simp only [br, if_true] at next
     rw [if_neg equal]
-    exact ⟨_, steps_append first.1 next.1, ⟨⟨next.2,
+    exact ⟨_, tracked_append first.1 next.1, ⟨⟨next.2,
       word_jump_keep (word_set_keep cpu.heapBase (by decide)),
       word_jump_keep (word_set_keep cpu.headBase (by decide)),
       word_jump_keep (word_set_keep cpu.blockOffset (by decide)),

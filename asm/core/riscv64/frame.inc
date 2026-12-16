@@ -381,3 +381,19 @@
     ld      t0, SC_ACTIONS(s10)
     add     a0, t0, a0
 .endm
+
+/* Marshal the connection offset in a dead local word. */
+.macro CONNECTION_REQUEST
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+.endm
+
+.macro INITIAL_REQUEST extra
+    sub     t0, s1, s9
+    sd      t0, (FL + \extra + QDS_CONN)(sp)
+    sd      zero, (FL + \extra + QDS_SPACE)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL + \extra)
+.endm

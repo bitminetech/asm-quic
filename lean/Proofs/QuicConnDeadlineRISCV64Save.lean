@@ -84,7 +84,7 @@ theorem returned {b : WakeAt.RISCV64.State} (r : Ready c j time prior s) (k : Pr
     · exact k.mem
   obtain ⟨pc,regs⟩ := inv.abi
   have kept : Kept c b.machine := by
-    refine ⟨?_,?_,?_⟩
+    refine ⟨?_,?_,?_,?_⟩
     · intro x no h1 h2 h9 h18 h19
       have h : x ≠ .PC ∧ x ≠ .nextPC ∧ x ≠ .x10 ∧ x ≠ .x12 ∧ x ≠ .x13 := by
         simp [scratch,ScratchRegister] at no
@@ -93,6 +93,7 @@ theorem returned {b : WakeAt.RISCV64.State} (r : Ready c j time prior s) (k : Pr
         (k.mem.regs x no h1 h2 h9 h18 h19)
     · intro i hi;rw [eq];exact a.footprint i hi
     · intro i hi;rw [eq];exact a.outside i hi
+    · intro i hi;rw [eq];exact a.retains i hi
   have full : initialized c b.machine := by
     intro i hi
     rw [eq]

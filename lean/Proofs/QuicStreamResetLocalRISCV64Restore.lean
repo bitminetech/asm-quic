@@ -54,7 +54,7 @@ theorem afterDrop (e : Loaded l a) (atD : AtDrop a s)
     (atD.ctl.memory.weaken (localChange .linuxRV)).trans (same.weaken fun _ bad ok => bad ok.2)
   have g : Geometry .linuxRV p := e.geometry
   have ret := (e.link.targets e.incoming.1).2
-  have abi : ProtectedFrame a.footprint s t := cert.abi.2
+  have abi : ResidentFrame a.footprint s t := cert.abi.2
   refine ⟨mem,⟨?_,?_,⟨?_,atD.frame.trans abi⟩⟩⟩
   · change t.regs.get? .x2 = some (frame p)
     rw [← abi.1 .x2 (by simp [ScratchRegister])]

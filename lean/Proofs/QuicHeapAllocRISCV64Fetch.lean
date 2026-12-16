@@ -143,7 +143,7 @@ theorem execute_agrees (off : Nat) (site : off ∈ sites) :
   rcases site with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 theorem retire_at {load : Load .linuxRV} {a : Invocation} {s after : RAMMachine} {off : Nat}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (site : off ∈ sites) (pc : s.regs.get? .PC = some (load.actualEntry + BitVec.ofNat 64 off))
     (next : Address)
     (effect : (executeLeaf (instructionAt off)).run

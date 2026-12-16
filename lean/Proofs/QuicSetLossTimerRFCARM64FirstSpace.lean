@@ -36,9 +36,11 @@ private theorem stackImage (base : Word) (s : State) (e : FirstSpaceEntry base s
 
 private theorem spacePassive {start ret : State}
     (preserved : ∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → ptr ret i = ptr start i)
+    (raw : ret.regs.read 31 = start.regs.read 31)
     (ambientEq : Quic.Space.ARM64.ambient ret = Quic.Space.ARM64.ambient start) :
     passive ret = passive start := by
   unfold passive
+  rw [raw]
   have rest := congrArg (fun s : State => {s with sp := 0, pstate := PState.zero}) ambientEq
   rw [preserved 18 (by decide) (by decide),
       preserved 23 (by decide) (by decide),
@@ -48,7 +50,7 @@ private theorem spacePassive {start ret : State}
       preserved 27 (by decide) (by decide),
       preserved 28 (by decide) (by decide)]
   exact congrArg (fun s : State => (s, ptr start 18, ptr start 23, ptr start 24, ptr start 25,
-    ptr start 26, ptr start 27, ptr start 28)) rest
+    ptr start 26, ptr start 27, ptr start 28, start.regs.read 31)) rest
 
 theorem first_space_pointers_equal : FirstSpacePointersExpected := by
   intro base s e
@@ -71,9 +73,9 @@ theorem first_space_pointers_equal : FirstSpacePointersExpected := by
       exact e.frameWritable 7
     · rw [slotOut]
       exact subSlot s e.calleeSeparate 56 (by decide)
-  obtain ⟨ret, called, outMem, resume, stackOut, runningOut, ok, preserved, ambientEq⟩ :=
-    SpaceARM64.core_equal (spaceBase base) start core
-  have stable := spacePassive preserved ambientEq
+  obtain ⟨ret, called, outMem, resume, stackOut, runningOut, ok, preserved, ambientEq, raw⟩ :=
+    SpaceARM64.core_registers (spaceBase base) start core
+  have stable := spacePassive preserved raw ambientEq
   refine ⟨start, ret, fetched, ⟨called, stable⟩, resume.trans lr, runningOut, stackOut.trans stack,
     ok, ?_, ?_, ?_, ?_, slotIn, slotOut⟩
   · exact (preserved 19 (by decide) (by decide)).trans conn

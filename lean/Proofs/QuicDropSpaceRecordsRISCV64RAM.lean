@@ -90,7 +90,7 @@ theorem Grants.different (h : Grants g) {i j : Nat} (hi : i < g.extent) (hj : j 
 
 theorem Safe.writeStateOK (f : Safe g m) (h : Grants g) {i : Nat} (hi : i+8 ≤ g.extent)
     (al : i%8 = 0) (v : Address) : Safe g (writeState g m i v) := by
-  refine ⟨⟨?_,?_⟩,?_,?_⟩
+  refine ⟨⟨?_,?_,f.retains.trans (.patchWordRAM m (g.phys (outAt g i)) v)⟩,?_,?_⟩
   · unfold writeState;rw [wordRegs];exact f.regs
   · intro n hn
     unfold writeState

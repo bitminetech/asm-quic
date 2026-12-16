@@ -23,7 +23,7 @@ structure MarkEnv {l : Load .linuxRV} (a : Invocation) (d : Children l) : Prop w
   stack : ((buffers a).stackRead .linuxRV).Disjoint (markCode (d.load .reset))
   separate : ((buffers a).code .linuxRV).Disjoint (markCode (d.load .reset))
   physical : ∀ v, canWrite (buffers a) v 8 → (Region.mk (a.physical v) 8).Valid
-  fetch : ∀ s, CallFrame a s → ∀ t, ProtectedFrame a.footprint s t →
+  fetch : ∀ s, CallFrame a s → ∀ t, ResidentFrame a.footprint s t →
     ∀ i ∈ StreamResetAcked.RISCV64.offsets,
     InitialFetchGranules (mapping a s) t ((d.load .reset).actualEntry + BitVec.ofNat 64 i)
       (StreamResetAcked.RISCV64.imageHalf i)

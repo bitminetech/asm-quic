@@ -30,13 +30,13 @@ theorem lookupKept {k} (a : Lookup.RVBody.Call k)
   have eq : t = Lookup.RVBody.finish a v := First.unique w.first ret
   rw [eq]
   have kept := (Lookup.RVBody.afterCall a h).1
-  exact ⟨fun r no _ _ => abi.2 r no,kept.footprint,kept.outside⟩
+  exact ⟨fun r no _ _ => abi.2 r no,kept.footprint,kept.outside,kept.retains⟩
 
 theorem after (h : Back c t es) : Kept c t := by
   have pre := (setupRun c).2
   have k := lookupKept (child c) h.run
   refine ⟨fun r no x y => (k.regs r (by simp [scratch,Lookup.RVBody.scratch] at no ⊢; grind) x y).trans (pre.regs r no x y),
-    fun i hi => (pre.footprint i hi).trans (k.footprint i (.inl hi)),?_⟩
+    fun i hi => (pre.footprint i hi).trans (k.footprint i (.inl hi)),?_,pre.retains.trans k.retains⟩
   intro i out
   refine (k.outside i ?_).trans (pre.outside i out)
   rintro v (mem|mem)

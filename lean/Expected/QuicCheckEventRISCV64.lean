@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicLookupRISCV64
 import Requirements.QuicCheckAddrRISCV64Equal
 import Expected.QuicCheckEventBaseline
@@ -25,9 +26,10 @@ structure Guest where
 def mapping (g : Guest) (s : RAMMachine) : LinuxMapping :=
   ⟨mappedRead g.physical s,g.d.loan.executable,g.d.loan.readable⟩
 
-def stable (g : Guest) (s : RAMMachine) :=
-  (∀ r, ¬ scratch r → g.s.regs.get? r = s.regs.get? r) ∧
-  ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+structure stable (g : Guest) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ scratch r → g.s.regs.get? r = s.regs.get? r
+  ram : ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+  retains : RetainsRAM g.s s
 
 def canRead (g : Guest) := CanRead .linuxRV g.d.a
 def canWrite (g : Guest) (v : Address) := CanWrite g.d.a v 8
@@ -71,10 +73,10 @@ structure Platform (g : Guest) : Prop where
     g.physical (atByte v i) = atByte (g.physical v) i
   writesApart : ∀ v, canWrite g v → ∀ i, i < 8 →
     ¬ g.footprint (g.physical (atByte v i)).toNat
-  loads : ∀ s, stable g s → ∀ v n, canRead g v n →
-    OrdinaryRead (mapping g s) s v n (.Load .Data) ∧
+  loads : ∀ s, stable g s → ∀ v, canRead g v 8 →
+    OrdinaryRead (mapping g s) s v 8 (.Load .Data) ∧
     (transform_effective_address (.Virtaddr v) (.Load .Data)).run s = .ok (.Virtaddr v) s ∧
-    (split_on_page_boundary v n).run s = .ok (n, 0) s
+    (split_on_page_boundary v 8).run s = .ok (8, 0) s
   stores : ∀ s, stable g s → ∀ v, canWrite g v → OrdinaryWordWrite s v (g.physical v)
 
 structure Call where

@@ -57,7 +57,7 @@ theorem buddy_links {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
       applyWrites (prefixWrites a.heap anchor history) (stateBytes (bytes a a.initial) (buffers load.actualEntry a)))
     (member : ⟨buddyOffset offset order, order, true⟩ ∈ a.heap.blocks) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (linkTrace p (a.heap.start+buddyOffset offset order)) s t ∧
+    ∃ t, Tracked p.entry (linkTrace p (a.heap.start+buddyOffset offset order)) s t ∧
       LinkCPU (a := a) load t 108 offset order ∧ t.mem = s.mem := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -98,7 +98,7 @@ theorem buddy_links {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
       (n11 : xreg n ≠ .x11) (n12 : xreg n ≠ .x12) (n14 : xreg n ≠ .x14) :
       HasWord (regStep p.entry 106 v 14 0xffffffffffffffff#64) n val :=
     word_set_keep (word_set_keep (word_set_keep h n11) n12) n14
-  exact ⟨_, steps_append first.1 (steps_append second.1 third.1), ⟨⟨⟨third.2,
+  exact ⟨_, tracked_append first.1 (tracked_append second.1 third.1), ⟨⟨⟨third.2,
     keep cpu.heapBase (by decide) (by decide) (by decide),
     keep cpu.headBase (by decide) (by decide) (by decide),
     keep cpu.blockOffset (by decide) (by decide) (by decide),
@@ -158,7 +158,7 @@ theorem link_gate {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     let pair := linkPair (a := a) offset order
     let dest := if off = 108 then (if pair.1 = none then 120 else 112)
                 else (if pair.2 = none then 138 else 132)
-    ∃ t, Steps p.entry [plain p off] s t ∧ LinkCPU (a := a) load t dest offset order ∧
+    ∃ t, Tracked p.entry [plain p off] s t ∧ LinkCPU (a := a) load t dest offset order ∧
       t.mem = s.mem := by
   dsimp only
   let pair := linkPair (a := a) offset order
@@ -208,7 +208,7 @@ theorem unlink_previous {a : Invocation} {load : Load .linuxRV} (entry : LoadedE
     (member : ⟨buddyOffset offset order, order, true⟩ ∈ a.heap.blocks) :
     let p := buffers load.actualEntry a
     let pair := linkPair (a := a) offset order
-    ∃ t, Steps p.entry (prevTrace p a.heap.start order pair.1) s t ∧
+    ∃ t, Tracked p.entry (prevTrace p a.heap.start order pair.1) s t ∧
       LinkCPU (a := a) load t 128 offset order ∧
       bytes a t = absoluteWrites p [firstUnlink a.heap.start order pair] (bytes a s) := by
   dsimp only
@@ -233,7 +233,7 @@ theorem unlink_previous {a : Invocation} {load : Load .linuxRV} (entry : LoadedE
     have max := a.heap.maximum
     have shift := one_slli entry (src := 5) (dst := 13) atU.atSite (by decide)
       (by decide) (by decide) _ atU.blockOrder 3 rfl
-    have first : Steps p.entry [plain p 120] u v ∧ At (a := a) load v 124 := by
+    have first : Tracked p.entry [plain p 120] u v ∧ At (a := a) load v 124 := by
       simpa only [show (3 : BitVec 6).toNat = 3 by decide, shift_head_order order (by omega)] using shift
     have heads : HasWord v 7 (ptr p 968) := word_set_keep atU.headBase (by decide)
     have add := one_add entry (off := 124) (lhs := 13) (rhs := 7) (dst := 13) first.2
@@ -241,7 +241,7 @@ theorem unlink_previous {a : Invocation} {load : Load .linuxRV} (entry : LoadedE
     have addr : BitVec.ofNat 64 (order*8) + ptr p 968 = ptr p (headField order) := by
       rw [BitVec.add_comm, ptr_add]
       rfl
-    have second : Steps p.entry [plain p 124] v w ∧ At (a := a) load w 126 := by
+    have second : Tracked p.entry [plain p 124] v w ∧ At (a := a) load w 126 := by
       simpa only [addr] using add
     have head : HasWord w 13 (ptr p (headField order)) := word_set (by decide) _
     have obs : observe (address p.entry 126) 126 w = writeEvent p 126 (ptr p (headField order)) 8 := by
@@ -256,7 +256,7 @@ theorem unlink_previous {a : Invocation} {load : Load .linuxRV} (entry : LoadedE
     refine ⟨_, ?_, atU.keep last.2.1 (fun n _ hn h => word_store_keep
       (word_set_keep (word_set_keep h (other13 hn)) (other13 hn))), ?_⟩
     · simpa only [prevTrace, prev] using
-        steps_append gate (steps_append first.1 (steps_append second.1 last.1))
+        tracked_append gate (tracked_append first.1 (tracked_append second.1 last.1))
     · have m : bytes a w = bytes a u := bytes_mem_congr rfl
       simpa only [firstUnlink, prev, actual, Option.elim_none, Nat.add_zero, m, memU] using last.2.2
   | some n =>
@@ -266,10 +266,10 @@ theorem unlink_previous {a : Invocation} {load : Load .linuxRV} (entry : LoadedE
     let v := regStep p.entry 112 u 13 (ptr p (a.heap.start+n))
     have add := one_add entry (off := 112) (lhs := 17) (rhs := 12) (dst := 13) atU.atSite
       (by decide) (by decide) (by decide) (by decide) _ _ atU.heapBase atU.prev rfl
-    change Steps p.entry [plain p 112] u (regStep p.entry 112 u 13
+    change Tracked p.entry [plain p 112] u (regStep p.entry 112 u 13
       (ptr p a.heap.start + BitVec.ofNat 64 (link pair.1))) ∧ At (a := a) load
       (regStep p.entry 112 u 13 (ptr p a.heap.start + BitVec.ofNat 64 (link pair.1))) 116 at add
-    have first : Steps p.entry [plain p 112] u v ∧ At (a := a) load v 116 := by
+    have first : Tracked p.entry [plain p 112] u v ∧ At (a := a) load v 116 := by
       simpa only [prev, link, ptr_add] using add
     have base : HasWord v 13 (ptr p (a.heap.start+n)) := word_set (by decide) _
     have neighbor : ⟨n, order, true⟩ ∈ a.heap.blocks :=
@@ -290,7 +290,7 @@ theorem unlink_previous {a : Invocation} {load : Load .linuxRV} (entry : LoadedE
     refine ⟨_, ?_, atU.keep last.2 (fun n _ hn h => word_jump_keep
       (word_store_keep (word_set_keep h (other13 hn)))), ?_⟩
     · simpa only [prevTrace, prev] using
-        steps_append gate (steps_append first.1 (steps_append second.1 last.1))
+        tracked_append gate (tracked_append first.1 (tracked_append second.1 last.1))
     · change bytes a (storeStep p.entry 116 v (a.physical (ptr p (a.heap.start+n+8))) 8
         (BitVec.ofNat 64 (link pair.2))) = _
       have m : bytes a v = bytes a u := bytes_mem_congr rfl
@@ -303,7 +303,7 @@ theorem unlink_next {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
     (cpu : LinkCPU (a := a) load s 128 offset order) :
     let p := buffers load.actualEntry a
     let pair := linkPair (a := a) offset order
-    ∃ t, Steps p.entry (nextTrace p a.heap.start pair.2) s t ∧
+    ∃ t, Tracked p.entry (nextTrace p a.heap.start pair.2) s t ∧
       ProbeCPU (a := a) load t 138 offset order ∧
       bytes a t = absoluteWrites p (secondUnlink a.heap.start pair) (bytes a s) := by
   dsimp only
@@ -326,10 +326,10 @@ theorem unlink_next {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
     let v := regStep p.entry 132 u 13 (ptr p (a.heap.start+n))
     have add := one_add entry (off := 132) (lhs := 17) (rhs := 11) (dst := 13) atU.atSite
       (by decide) (by decide) (by decide) (by decide) _ _ atU.heapBase atU.next rfl
-    change Steps p.entry [plain p 132] u (regStep p.entry 132 u 13
+    change Tracked p.entry [plain p 132] u (regStep p.entry 132 u 13
       (ptr p a.heap.start + BitVec.ofNat 64 (link pair.2))) ∧ At (a := a) load
       (regStep p.entry 132 u 13 (ptr p a.heap.start + BitVec.ofNat 64 (link pair.2))) 136 at add
-    have first : Steps p.entry [plain p 132] u v ∧ At (a := a) load v 136 := by
+    have first : Tracked p.entry [plain p 132] u v ∧ At (a := a) load v 136 := by
       simpa only [next, link, ptr_add] using add
     have base : HasWord v 13 (ptr p (a.heap.start+n)) := word_set (by decide) _
     have neighbor : ⟨n, order, true⟩ ∈ a.heap.blocks :=
@@ -345,7 +345,7 @@ theorem unlink_next {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
       (by decide) (by decide) base (word_set_keep atU.prev (by decide))
       16 rfl (add_immediate p _ 16 16 rfl) (by omega) (by omega) (link_bound a.heap previous) obs
     refine ⟨_, ?_, (atU.keep last.2.1 (fun n _ hn h => word_store_keep (word_set_keep h (other13 hn)))).toProbeCPU, ?_⟩
-    · simpa only [nextTrace, actual] using steps_append gate (steps_append first.1 last.1)
+    · simpa only [nextTrace, actual] using tracked_append gate (tracked_append first.1 last.1)
     · have m : bytes a v = bytes a u := bytes_mem_congr rfl
       simpa only [secondUnlink, actual, Option.toList, List.map_cons, List.map_nil, m, memU] using last.2.2
 

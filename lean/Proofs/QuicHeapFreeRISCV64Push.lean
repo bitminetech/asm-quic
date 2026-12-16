@@ -46,7 +46,7 @@ theorem push_headers {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
     (fits : a.heap.start+offset+24 ≤ a.extent) (align : offset % 8 = 0) (bound : order < 64) :
     let p := buffers load.actualEntry a
     let d := a.heap.start+offset
-    ∃ t, Steps p.entry (pushHeaders p d) s t ∧ PushCPU (a := a) load t 170 offset order ∧
+    ∃ t, Tracked p.entry (pushHeaders p d) s t ∧ PushCPU (a := a) load t 170 offset order ∧
       bytes a t = absoluteWrites p (headerWrites d order) (bytes a s) := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -55,7 +55,7 @@ theorem push_headers {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
   have baseAlign := a.heap.startAligned
   have add := one_add entry (off := 152) (lhs := 17) (rhs := 10) (dst := 14) cpu.atSite
     (by decide) (by decide) (by decide) (by decide) _ _ cpu.heapBase cpu.blockOffset rfl
-  have a1 : Steps p.entry [plain p 152] s u ∧ At (a := a) load u 156 := by
+  have a1 : Tracked p.entry [plain p 152] s u ∧ At (a := a) load u 156 := by
     simpa only [ptr_add] using add
   have base : HasWord u 14 (ptr p d) := word_set (by decide) _
   have obs156 : observe (address p.entry 156) 156 u = writeEvent p 156 (ptr p d) 4 := by
@@ -67,7 +67,7 @@ theorem push_headers {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
     0 rfl (add_immediate p d 0 0 rfl) (by dsimp [d]; omega) (by dsimp [d]; omega) (by omega) obs156
   let v := storeStep p.entry 156 u (a.physical (ptr p d)) 4 (BitVec.ofNat 32 order)
   let w := regStep p.entry 160 v 15 1
-  have a3 : Steps p.entry [plain p 160] v w ∧ At (a := a) load w 162 :=
+  have a3 : Tracked p.entry [plain p 160] v w ∧ At (a := a) load w 162 :=
     one_addi entry (off := 160) (src := 0) (dst := 15) a2.2.1
       (by decide) (by decide) (by decide) 0 (by rfl) 1 rfl
   have baseW : HasWord w 14 (ptr p d) := word_set_keep (word_store_keep base) (by decide)
@@ -86,7 +86,7 @@ theorem push_headers {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
     word_store_keep (word_set_keep (word_store_keep (word_set_keep h n14)) n15)
   have shift := one_slli entry (off := 164) (src := 5) (dst := 13) a4.2.1 (by decide)
     (by decide) (by decide) _ (keep cpu.blockOrder (by decide) (by decide)) 3 rfl
-  have a5 : Steps p.entry [plain p 164] x y ∧ At (a := a) load y 168 := by
+  have a5 : Tracked p.entry [plain p 164] x y ∧ At (a := a) load y 168 := by
     simpa only [show (3 : BitVec 6).toNat = 3 by decide, shift_head_order order bound] using shift
   have addHead := one_add entry (off := 168) (lhs := 13) (rhs := 7) (dst := 13) a5.2
     (by decide) (by decide) (by decide) (by decide) _ _ (word_set (by decide) _)
@@ -95,8 +95,8 @@ theorem push_headers {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
     rw [BitVec.add_comm, ptr_add]
     rfl
   rw [sum] at addHead
-  refine ⟨_, steps_append a1.1 (steps_append a2.1 (steps_append a3.1 (steps_append a4.1
-    (steps_append a5.1 addHead.1)))), ⟨addHead.2,
+  refine ⟨_, tracked_append a1.1 (tracked_append a2.1 (tracked_append a3.1 (tracked_append a4.1
+    (tracked_append a5.1 addHead.1)))), ⟨addHead.2,
     word_set_keep (word_set_keep (keep cpu.heapBase (by decide) (by decide)) (by decide)) (by decide),
     word_set_keep (word_set_keep (keep cpu.blockOffset (by decide) (by decide)) (by decide)) (by decide),
     word_set_keep (word_set_keep (word_store_keep baseW) (by decide)) (by decide),
@@ -124,7 +124,7 @@ theorem push_links {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       link (a.heap.freeList order).head?) :
     let p := buffers load.actualEntry a
     let d := a.heap.start+offset
-    ∃ t, Steps p.entry (pushLinks p d order) s t ∧ PushLinkCPU (a := a) load t 178 offset order ∧
+    ∃ t, Tracked p.entry (pushLinks p d order) s t ∧ PushLinkCPU (a := a) load t 178 offset order ∧
       bytes a t = absoluteWrites p (linkWrites d (a.heap.freeList order).head?) (bytes a s) := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -151,7 +151,7 @@ theorem push_links {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (by dsimp [d]; omega) (by dsimp [d]; omega) (link_bound a.heap (fun _ => List.mem_of_head?)) obs172
   let v := storeStep p.entry 172 u (a.physical (ptr p (d+8))) 8 (BitVec.ofNat 64 (link head))
   let w := regStep p.entry 174 v 11 0xffffffffffffffff#64
-  have third : Steps p.entry [plain p 174] v w ∧ At (a := a) load w 176 :=
+  have third : Tracked p.entry [plain p 174] v w ∧ At (a := a) load w 176 :=
     one_addi entry (off := 174) (src := 0) (dst := 11) second.2.1 (by decide)
       (by decide) (by decide) 0 (by rfl) 0xfff#12 rfl
   have blockW : HasWord w 14 (ptr p d) := word_set_keep (word_store_keep blockU) (by decide)
@@ -163,7 +163,7 @@ theorem push_links {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
   have last := store_state8 entry (off := 176) (bas := 14) (src := 11) (value := noBlock)
     third.2 (by decide) (by decide) (by decide) blockW (word_set (by decide) _)
     16 rfl (add_immediate p d 16 16 rfl) (by dsimp [d]; omega) (by dsimp [d]; omega) (by decide) obs176
-  refine ⟨_, steps_append first.1 (steps_append second.1 (steps_append third.1 last.1)),
+  refine ⟨_, tracked_append first.1 (tracked_append second.1 (tracked_append third.1 last.1)),
     ⟨⟨last.2.1,
       word_store_keep (word_set_keep (word_store_keep (word_set_keep cpu.heapBase (by decide))) (by decide)),
       word_store_keep (word_set_keep (word_store_keep (word_set_keep cpu.blockOffset (by decide))) (by decide)),
@@ -183,7 +183,7 @@ theorem publish_head {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
     (offsetWord : HasWord s 10 (BitVec.ofNat 64 offset))
     (fit : headField order+8 ≤ a.extent) (offFit : offset < 2^64) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry [writeEvent p 188 (ptr p (headField order)) 8] s t ∧
+    ∃ t, Tracked p.entry [writeEvent p 188 (ptr p (headField order)) 8] s t ∧
       At (a := a) load t 190 ∧
       bytes a t = absoluteWrites p [⟨headField order,8,offset⟩] (bytes a s) := by
   let p := buffers load.actualEntry a
@@ -202,9 +202,9 @@ theorem push_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     (headFit : headField order+8 ≤ a.extent) (offFit : offset < 2^64) :
     let p := buffers load.actualEntry a
     let head := (a.heap.freeList order).head?
-    ∃ t, Steps p.entry (pushTail p a.heap.start order head) s t ∧
+    ∃ t, Tracked p.entry (pushTail p a.heap.start order head) s t ∧
       t.regs.get? .PC = some (returnPC load) ∧ t.regs.get? .x1 = some (returnPC load) ∧
-      ProtectedFrame a.footprint a.initial t ∧ reg t .x10 = 0 ∧
+      ResidentFrame a.footprint a.initial t ∧ reg t .x10 = 0 ∧
       bytes a t = absoluteWrites p (tailWrites a.heap.start offset order head) (bytes a s) := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -226,7 +226,7 @@ theorem push_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     have actual : (a.heap.freeList order).head? = none := hh
     refine ⟨t, ?_, pc, ra, frame, status, ?_⟩
     · simpa only [pushTail, actual, Option.toList, List.flatMap_nil, List.append_nil, List.append_assoc] using
-        steps_append gate.1 (steps_append pub ret)
+        tracked_append gate.1 (tracked_append pub ret)
     · rw [bytes_mem_congr memT, memV]
       simp only [tailWrites, actual, Option.toList, List.map_nil, List.nil_append]
       rfl
@@ -243,10 +243,10 @@ theorem push_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     have add := one_add entry (off := 182) (lhs := 17) (rhs := 15) (dst := 11) gate.2
       (by decide) (by decide) (by decide) (by decide) _ _
       (word_skip_keep cpu.heapBase) (word_skip_keep cpu.old) rfl
-    change Steps p.entry [plain p 182] u (regStep p.entry 182 u 11
+    change Tracked p.entry [plain p 182] u (regStep p.entry 182 u 11
       (ptr p a.heap.start + BitVec.ofNat 64 (link head))) ∧ At (a := a) load
       (regStep p.entry 182 u 11 (ptr p a.heap.start + BitVec.ofNat 64 (link head))) 186 at add
-    have step : Steps p.entry [plain p 182] u v ∧ At (a := a) load v 186 := by
+    have step : Tracked p.entry [plain p 182] u v ∧ At (a := a) load v 186 := by
       simpa only [hh, link, ptr_add] using add
     have neighbor : ⟨n, order, true⟩ ∈ a.heap.blocks :=
       (a.heap.listed order).2.2 n (List.mem_of_head? hh)
@@ -269,7 +269,7 @@ theorem push_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     refine ⟨t, ?_, pc, ra, frame, status, ?_⟩
     · simpa only [pushTail, actual, Option.toList, List.flatMap_cons, List.flatMap_nil,
         List.append_nil, List.append_assoc] using
-        steps_append gate.1 (steps_append step.1 (steps_append old.1 (steps_append pub ret)))
+        tracked_append gate.1 (tracked_append step.1 (tracked_append old.1 (tracked_append pub ret)))
     · rw [bytes_mem_congr memT, memW, old.2.2, bytes_mem_congr (show v.mem = s.mem from rfl), ← absolute_append]
       simp only [tailWrites, actual, Option.toList, List.map_cons, List.map_nil]
 
@@ -281,9 +281,9 @@ theorem push_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       applyWrites (prefixWrites a.heap anchor history) (stateBytes (bytes a a.initial) (buffers load.actualEntry a)))
     (fit : a.heap.start+offset+24 ≤ a.extent) (offFit : offset < 2^64) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (pushTrace p a.heap.start offset order (a.heap.freeList order).head?) s t ∧
+    ∃ t, Tracked p.entry (pushTrace p a.heap.start offset order (a.heap.freeList order).head?) s t ∧
       t.regs.get? .PC = some (returnPC load) ∧ t.regs.get? .x1 = some (returnPC load) ∧
-      ProtectedFrame a.footprint a.initial t ∧ reg t .x10 = 0 ∧
+      ResidentFrame a.footprint a.initial t ∧ reg t .x10 = 0 ∧
       bytes a t = absoluteWrites p (push a.heap.start (a.heap.freeList order) offset order) (bytes a s) := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -312,7 +312,7 @@ theorem push_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
   obtain ⟨v, sv, cpuV, memV⟩ := push_links entry cpuU fit offAligned headFit headRead
   obtain ⟨t, st, pc, ra, frame, status, memT⟩ := push_tail entry cpuV headFit offFit
   refine ⟨t, ?_, pc, ra, frame, status, ?_⟩
-  · simpa only [pushTrace, List.append_assoc] using steps_append su (steps_append sv st)
+  · simpa only [pushTrace, List.append_assoc] using tracked_append su (tracked_append sv st)
   · rw [memT, memV, memU, ← absolute_append, ← absolute_append]
     rfl
 

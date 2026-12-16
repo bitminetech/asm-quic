@@ -1,4 +1,4 @@
-import Expected.QuicDetectLossArtifact
+import Expected.QuicDetectLossContract
 
 namespace Quic.DetectLoss
 

@@ -44,7 +44,7 @@ theorem ignore_run (e : Loaded l a) (present : Scratch a.initial)
       Result p.extent (input a).toNat (arena a a.initial) a.input.offsets [] (arena a a.initial) := by
   obtain ⟨s,path,h,pc⟩ := dispatch e present
   rw [if_neg skip] at pc
-  obtain ⟨t,tail,abi,mem⟩ := return_run e h.toControl pc
+  obtain ⟨t,tail,abi,mem⟩ := return_run e h.toControl pc h.scratch.temps
   refine ⟨t,path.append tail,abi,?_,?_⟩
   · unfold arena
     rw [mem]

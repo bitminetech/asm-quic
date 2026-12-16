@@ -1,3 +1,4 @@
+import Proofs.RISCV64Resident
 import Proofs.QuicAllocSlotRISCV64Scalar
 
 noncomputable section
@@ -9,7 +10,7 @@ open Quic.Put24.Contract (Load)
 set_option linter.unusedSimpArgs false
 
 theorem load_word {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (imm : BitVec 12) (rs : regidx) (rd : Nat) (pointer : Address)
     (source : (rX_bits rs).run s = .ok pointer s)
     (known : rd = 5 ∨ rd = 6 ∨ rd = 10 ∨ rd = 11 ∨ rd = 12)
@@ -32,7 +33,7 @@ theorem load_word {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
   simp only [run_bind, xregWrite _ rd known, run_pure, RETIRE_SUCCESS]
 
 theorem load_used {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (imm : BitVec 12) (pointer : Address)
     (source : (rX_bits (r 5)).run s = .ok pointer s)
     (scope : siteRead (key load.actualEntry a) (pointer+sign_extend (m := 64) imm) 4)
@@ -68,14 +69,15 @@ theorem patch_outside (s : RAMMachine) (physical : Address) (w : Nat) (v : BitVe
 theorem patch_frame {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     (s : RAMMachine) (v : Address) (w : Nat) (data : BitVec (8*w))
     (access : siteWrite (key load.actualEntry a) v w) :
-    ProtectedFrame a.footprint s (patch s (a.physical v) w data) := by
+    ResidentFrame a.footprint s (patch s (a.physical v) w data) := by
   have loop (xs : List Nat) (m : RAMMachine) :
       ControlsAgree m (xs.foldl (fun q i => patchRAM q (a.physical v+BitVec.ofNat 64 i)
         ((data >>> (8 * i)).setWidth 8)) m) := by
     induction xs generalizing m with
-    | nil => exact (frame_refl a.footprint _).1
+    | nil => exact (resident_refl a.footprint _).1
     | cons i rest ih => exact controls_trans (controls_patch _ _ _) (ih _)
-  refine ⟨loop _ _, ?_⟩
+  refine ⟨loop _ _, ?_, RetainsRAM.patchList s (a.physical v) (List.range w)
+    (fun i => (data >>> (8 * i)).setWidth 8)⟩
   intro index seen
   symm
   apply patch_outside
@@ -86,7 +88,7 @@ theorem patch_frame {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
 
 set_option maxHeartbeats 4000000 in
 theorem virtual_write4 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (address : Address) (scope : siteWrite (key load.actualEntry a) address 4)
     (aligned : address.toNat % 4 = 0) (value : BitVec 32) :
     (vmem_write_addr (.Virtaddr address) 4 value (.Store .Data) false false false).run s =
@@ -116,7 +118,7 @@ theorem virtual_write4 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
 
 set_option maxHeartbeats 4000000 in
 theorem virtual_write8 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (address : Address) (scope : siteWrite (key load.actualEntry a) address 8)
     (aligned : address.toNat % 8 = 0) (value : BitVec 64) :
     (vmem_write_addr (.Virtaddr address) 8 value (.Store .Data) false false false).run s =
@@ -145,7 +147,7 @@ theorem virtual_write8 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
 
 
 theorem store4 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (imm : BitVec 12) (base src : regidx) (pointer value : Address)
     (ptr : (rX_bits base).run s = .ok pointer s) (readSrc : (rX_bits src).run s = .ok value s)
     (scope : siteWrite (key load.actualEntry a) (pointer+sign_extend (m := 64) imm) 4)
@@ -175,7 +177,7 @@ theorem store4 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
   rfl
 
 theorem store8 {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (imm : BitVec 12) (base src : regidx) (pointer value : Address)
     (ptr : (rX_bits base).run s = .ok pointer s) (readSrc : (rX_bits src).run s = .ok value s)
     (scope : siteWrite (key load.actualEntry a) (pointer+sign_extend (m := 64) imm) 8)

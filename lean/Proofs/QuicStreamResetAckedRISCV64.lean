@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Requirements.QuicStreamResetAckedRISCV64Equal
 import Proofs.RISCV64StableRAM
 import Proofs.RISCV64WordRAM
@@ -136,59 +137,59 @@ private theorem store64_mapped (s : RAMMachine) (address physical data : BitVec 
 
 private theorem frame_advance (footprint : Nat → Prop) (s : RAMMachine) (pc : Address)
     (reg : Register) (v : RegisterType reg) (scratch : ScratchRegister reg) :
-    ProtectedFrame footprint s (advance s pc reg v) := by
+    ResidentFrame footprint s (advance s pc reg v) := by
   unfold advance
-  exact frame_trans (frame_put footprint s .nextPC pc (by simp [ScratchRegister]))
-    (frame_trans (frame_put footprint _ reg v scratch)
-      (frame_put footprint _ .PC pc (by simp [ScratchRegister])))
+  exact resident_trans (resident_put footprint s .nextPC pc (by simp [ScratchRegister]))
+    (resident_trans (resident_put footprint _ reg v scratch)
+      (resident_put footprint _ .PC pc (by simp [ScratchRegister])))
 
-private theorem frame1 (c : Context) : ProtectedFrame c.footprint c.p.entry (call1 c.p) :=
+private theorem frame1 (c : Context) : ResidentFrame c.footprint c.p.entry (call1 c.p) :=
   frame_advance _ _ _ _ _ (by simp [ScratchRegister])
 
-private theorem frame2 (c : Context) : ProtectedFrame c.footprint c.p.entry (call2 c.p) :=
-  frame_trans (frame1 c) (frame_advance _ _ _ _ _ (by simp [ScratchRegister]))
+private theorem frame2 (c : Context) : ResidentFrame c.footprint c.p.entry (call2 c.p) :=
+  resident_trans (frame1 c) (frame_advance _ _ _ _ _ (by simp [ScratchRegister]))
 
 private theorem frameStage (c : Context) {s : RAMMachine}
-    (frame : ProtectedFrame c.footprint c.p.entry s) (pc : Address) :
-    ProtectedFrame c.footprint c.p.entry (put s .nextPC pc) :=
-  frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister]))
+    (frame : ResidentFrame c.footprint c.p.entry s) (pc : Address) :
+    ResidentFrame c.footprint c.p.entry (put s .nextPC pc) :=
+  resident_trans frame (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
-private theorem frame3 (c : Context) : ProtectedFrame c.footprint c.p.entry (call3 c.p) := by
+private theorem frame3 (c : Context) : ResidentFrame c.footprint c.p.entry (call3 c.p) := by
   unfold call3
-  exact frame_trans (frameStage c (frame2 c) _)
-    (frame_trans (frame_patchWord _ _ _ _ c.separate)
-      (frame_put _ _ _ _ (by simp [ScratchRegister])))
+  exact resident_trans (frameStage c (frame2 c) _)
+    (resident_trans (resident_patchWord _ _ _ _ c.separate)
+      (resident_put _ _ _ _ (by simp [ScratchRegister])))
 
-private theorem frame4 (c : Context) : ProtectedFrame c.footprint c.p.entry (call4 c.p) :=
-  frame_trans (frame3 c) (frame_advance _ _ _ _ _ (by simp [ScratchRegister]))
+private theorem frame4 (c : Context) : ResidentFrame c.footprint c.p.entry (call4 c.p) :=
+  resident_trans (frame3 c) (frame_advance _ _ _ _ _ (by simp [ScratchRegister]))
 
 /-- A store may change an entry byte in the flags word while preserving the
 invocation's protected frame. -/
 theorem mutable_flags_in_frame (c : Context) (word : Address) (i : Nat) (hi : i < 8)
     (changed : c.p.entry.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? ≠
       some ((word >>> (8 * i)).setWidth 8)) :
-    ProtectedFrame c.footprint c.p.entry (patchWord c.p.entry c.p.physical word) ∧
+    ResidentFrame c.footprint c.p.entry (patchWord c.p.entry c.p.physical word) ∧
     (patchWord c.p.entry c.p.physical word).mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? ≠
       c.p.entry.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? := by
-  refine ⟨frame_patchWord _ _ _ _ c.separate, ?_⟩
+  refine ⟨resident_patchWord _ _ _ _ c.separate, ?_⟩
   rw [patchWord_byte c.p.entry c.p.physical word i hi]
   exact Ne.symm changed
 
 private theorem fetch_at (c : Context) {s : RAMMachine} (i : Nat) (hi : i ∈ offsets)
-    (frame : ProtectedFrame c.footprint c.p.entry s)
+    (frame : ResidentFrame c.footprint c.p.entry s)
     (pc : s.regs.get? .PC = some (c.p.pc + BitVec.ofNat 64 i)) :
     (fetch ()).run s = .ok (if isRVC (imageHalf i) then .F_RVC (imageHalf i)
       else .F_Base (highHalf c.mapping c.p.pc i ++ imageHalf i)) s := by
-  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame c.misa)
+  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame.protectedFrame c.misa)
     (initialFetchGranules_to_fetchGranules (c.fetch s frame i hi))
 
 private theorem landing_disabled (c : Context) {s : RAMMachine}
-    (frame : ProtectedFrame c.footprint c.p.entry s) :
+    (frame : ResidentFrame c.footprint c.p.entry s) :
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s :=
-  landing_disabled_of_frame frame c.misa c.supervisor c.machine c.privilege
+  landing_disabled_of_frame frame.protectedFrame c.misa c.supervisor c.machine c.privilege
 
 private theorem input_word (c : Context) (s : RAMMachine)
-    (frame : ProtectedFrame c.footprint c.p.entry s)
+    (frame : ResidentFrame c.footprint c.p.entry s)
     (inputUnchanged : ∀ i, i < 8 → s.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]? =
       c.p.entry.mem[(c.p.physical + BitVec.ofNat 64 i).toNat]?)
     (pointer : s.regs.get? .x10 = some c.p.flags) :
@@ -222,15 +223,15 @@ private theorem step1 (c : Context) :
       unfold highHalf
       rw [if_pos (by decide)]
       decide +kernel
-    rw [fetch_at c 0 (by decide) (frame_refl _ _) pc,
+    rw [fetch_at c 0 (by decide) (resident_refl _ _) pc,
       show imageHalf 0 = 0x3283 by decide +kernel, high]
     rfl
   let staged := put c.p.entry .nextPC (c.p.pc + 4)
   have pointer : staged.regs.get? .x10 = some c.p.flags := by
     simp [staged, put, Std.ExtDHashMap.get?_insert, c.flagsReg]
-  have read := input_word c staged (frameStage c (frame_refl _ _) _) (fun _ _ => rfl) pointer
+  have read := input_word c staged (frameStage c (resident_refl _ _) _) (fun _ _ => rfl) pointer
   apply retire_base executeSite 0x00053283 (.LOAD (0, r 10, r 5, false, 8))
-    c.p.pc (c.p.pc + 4) c.pc fetched (decode_load _ (landing_disabled c (frame_refl _ _)))
+    c.p.pc (c.p.pc + 4) c.pc fetched (decode_load _ (landing_disabled c (resident_refl _ _)))
     (after := put staged .x5 c.p.prior)
   · exact execute_load _ _ read
   · simp [staged, put, Std.ExtDHashMap.get?_insert]
@@ -294,7 +295,7 @@ private theorem step4 (c : Context) :
   let staged := put (call3 c.p) .nextPC (c.p.pc + 12 + 2)
   have next : c.p.pc + 12 + 2 = c.p.pc + 14 := by bv_omega
   have step := retire_compressed executeSite 0x4501 (.C_LI (0, r 10))
-    (c.p.pc + 12) (c.p.pc + 12 + 2) pc fetched (decode_zero _ (zca_of_frame (frame3 c) c.misa))
+    (c.p.pc + 12) (c.p.pc + 12 + 2) pc fetched (decode_zero _ (zca_of_frame (frame3 c).protectedFrame c.misa))
     (after := put staged .x10 0)
     (by rfl) (by simp [staged, put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call4, advance, next] using step
@@ -307,7 +308,7 @@ private theorem step5 (c : Context) :
     rw [fetch_at c 14 (by decide) (frame4 c) pc]
     rfl
   let staged := put (call4 c.p) .nextPC (c.p.pc + 14 + 2)
-  have frame : ProtectedFrame c.footprint c.p.entry staged :=
+  have frame : ResidentFrame c.footprint c.p.entry staged :=
     frameStage c (frame4 c) (c.p.pc + 14 + 2)
   have link : staged.regs.get? .x1 = some c.p.target :=
     (frame.1 .x1 (by simp [ScratchRegister])).symm.trans c.linkReg
@@ -315,9 +316,9 @@ private theorem step5 (c : Context) :
     simp [staged, put, Std.ExtDHashMap.get?_insert]
   have next : c.p.pc + 14 + 2 = c.p.pc + 16 := by bv_omega
   have step := retire_compressed executeSite 0x8082 (.C_JR (r 1))
-    (c.p.pc + 14) c.p.target pc fetched (decode_return _ (zca_of_frame (frame4 c) c.misa))
+    (c.p.pc + 14) c.p.target pc fetched (decode_return _ (zca_of_frame (frame4 c).protectedFrame c.misa))
     (after := put staged .nextPC c.p.target)
-    (run_link_return staged _ _ link atNext c.targetAligned (zca_of_frame frame c.misa)
+    (run_link_return staged _ _ link atNext c.targetAligned (zca_of_frame frame.protectedFrame c.misa)
       (landing_disabled c frame))
     (by simp [put, Std.ExtDHashMap.get?_insert])
   simpa only [staged, call5, next] using step

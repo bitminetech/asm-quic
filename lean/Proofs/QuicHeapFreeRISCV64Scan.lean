@@ -70,7 +70,7 @@ theorem scan_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (atPoint : At (a := a) load s 24) (power : HasWord s 15 (BitVec.ofNat 64 (blockBytes n)))
     (countWord : HasWord s 6 (BitVec.ofNat 64 count)) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (scanTrace p n) s t ∧ At (a := a) load t 38 ∧
+    ∃ t, Tracked p.entry (scanTrace p n) s t ∧ At (a := a) load t 38 ∧
       HasWord t 6 (BitVec.ofNat 64 (count+n)) ∧ t.mem = s.mem ∧
       ∀ k word, xreg k ≠ .x6 → xreg k ≠ .x15 → xreg k ≠ .x16 → HasWord s k word → HasWord t k word := by
   dsimp only
@@ -80,13 +80,13 @@ theorem scan_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     let u := regStep p.entry 24 s 16 1
     have first := one_andi entry (src := 15) (dst := 16) atPoint (by decide)
       (by decide) (by decide) (BitVec.ofNat 64 (blockBytes 0)) power 1 rfl
-    have p1 : Steps p.entry [plain p 24] s u ∧ At (a := a) load u 28 := first
+    have p1 : Tracked p.entry [plain p 24] s u ∧ At (a := a) load u 28 := first
     have p2 := one_branch entry (off := 28) (target := 38) (lhs := 16) (rhs := 0) p1.2 (by decide)
       .ne 10 1 0 (by decide) (by decide) (word_set (by decide) 1) (by rfl) rfl
       (pc_relative _ _ (by decide)) (by decide)
     have taken : Condition.holds .ne 1 0 = true := by decide
     simp only [taken, if_true] at p2
-    refine ⟨_, steps_append p1.1 p2.1, p2.2,
+    refine ⟨_, tracked_append p1.1 p2.1, p2.2,
       word_jump_keep (word_set_keep countWord (by decide)), rfl, ?_⟩
     intro k word _ _ keep h
     exact word_jump_keep (word_set_keep h keep)
@@ -102,7 +102,7 @@ theorem scan_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       change (BitVec.ofNat 64 (blockBytes (n+1))) &&& 1 = _
       simpa only [Nat.succ_ne_zero, if_false] using low_bit_pow (n+1) (by omega)
     rw [compute] at first
-    have f : Steps p.entry [plain p 24] s u ∧ At (a := a) load u 28 := first
+    have f : Tracked p.entry [plain p 24] s u ∧ At (a := a) load u 28 := first
     have g := one_branch entry (off := 28) (target := 38) (lhs := 16) (rhs := 0) f.2 (by decide)
       .ne 10 0 0 (by decide) (by decide) (word_set (by decide) 0) (by rfl) rfl
       (pc_relative _ _ (by decide)) (by decide)
@@ -125,8 +125,8 @@ theorem scan_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       word_jump_keep (word_set_keep (word_set (by decide) _) (by decide))
     have y6 : HasWord y 6 (BitVec.ofNat 64 (count+1)) := word_jump_keep (word_set (by decide) _)
     obtain ⟨t, tail, atEnd, finalCount, mem, keep⟩ := ih (count+1) (by omega) fifth.2 y15 y6
-    have ts := steps_append f.1 (steps_append g.1 (steps_append third.1
-      (steps_append fourth.1 (steps_append fifth.1 tail))))
+    have ts := tracked_append f.1 (tracked_append g.1 (tracked_append third.1
+      (tracked_append fourth.1 (tracked_append fifth.1 tail))))
     refine ⟨t, ts, atEnd, ?_, mem, ?_⟩
     · simpa only [show (count+1)+n = count+(n+1) by omega] using finalCount
     · intro k word neq6 neq15 neq16 init

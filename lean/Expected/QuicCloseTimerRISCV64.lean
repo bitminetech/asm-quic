@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicCloseTimerLinked
 import Expected.QuicPTOPeriodRISCV64Equal
 import Expected.QuicPTOPeriodUncappedRISCV64Equal
@@ -86,9 +87,10 @@ def writes (p : Placement) (c : Call) (index : Nat) : Prop :=
   (∃ i < 5, owns p (slot c i) 8 index) ∨
   ∃ off ∈ [countOffset, closeOffset, lossOffset, pingOffset], owns p (c.conn + off) 8 index
 
-def Frame (p : Placement) (c : Call) (s : RAMMachine) : Prop :=
-  (∀ reg, maintained reg → s.regs.get? reg = c.initial.regs.get? reg) ∧
-  ∀ index, ¬ writes p c index → s.mem[index]? = c.initial.mem[index]?
+structure Frame (p : Placement) (c : Call) (s : RAMMachine) : Prop where
+  regs : ∀ reg, maintained reg → s.regs.get? reg = c.initial.regs.get? reg
+  ram : ∀ index, ¬ writes p c index → s.mem[index]? = c.initial.mem[index]?
+  retains : RetainsRAM c.initial s
 
 def writeLocations (c : Call) : List Word :=
   (List.range 5).map (slot c) ++ [c.conn + countOffset, c.conn + closeOffset,

@@ -22,7 +22,7 @@ structure Live (c : Call os) (d : Bytes) (s : State) : Prop where
   sp : s.sp = fp c.a.b
   running : s.status = .Running
   fixed : ambient s = ambient c.s
-  x18 : reg s 18 = reg c.s 18
+  x18 : reg s 18 = reg c.s 18 ∧ s.regs.read 31 = c.s.regs.read 31
 
 structure Config (c : Call os) (d : Bytes) (s : State) : Prop extends Live c d s where
   x19 : reg s 19 = conn c.a.b c.a.q

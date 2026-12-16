@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerSigPutRISCV64Prologue
 import Proofs.QuicDerSigPutRISCV64Translation
 import Proofs.QuicDerSigPutRISCV64Lift
@@ -19,10 +20,10 @@ abbrev continuation (second : Bool) : Nat := if second then 38 else 18
 
 theorem subsequentFrame {g : Guest} {s t : RAMMachine} (initial : CallFrame g s)
     (hs1 : (s.regs.get? .x1).isSome) (hs2 : (s.regs.get? .x2).isSome)
-    (fr : ProtectedFrame g.footprint s t) : CallFrame g t := by
+    (fr : ResidentFrame g.footprint s t) : CallFrame g t := by
   have x1 := fr.1 .x1 (by simp [ScratchRegister])
   have x2 := fr.1 .x2 (by simp [ScratchRegister])
-  exact initial.transport (fun q hq _ _ => fr.1 q hq) fr.2 (x1 ▸ hs1) (x2 ▸ hs2)
+  exact initial.transport (fun q hq _ _ => fr.1 q hq) fr.2 fr.retains (x1 ▸ hs1) (x2 ▸ hs2)
 
 theorem innerCoordinates {l a b : Load .linuxRV} (links : Linked l a b) (second : Bool) :
     let c := if second then b else a
@@ -144,7 +145,7 @@ theorem nestedLoad {l a b : Load .linuxRV} {g : Guest} {t : RAMMachine} {second 
     change g.footprint (g.physicalAt (address (address p.src (if second then 32 else 0)) i)).toNat
     rw [address_add]
     exact e.sourceProtected _ (by omega)
-  have sameFrame {u : RAMMachine} (f : ProtectedFrame g.footprint t u) : CallFrame g u :=
+  have sameFrame {u : RAMMachine} (f : ResidentFrame g.footprint t u) : CallFrame g u :=
     subsequentFrame ready.active.frame ready.active.x1 ready.active.x2 f
   have dstFits := (integerDestinationFits e.geometry cap second ret).2
   have cntFits := (integerCountFits e.geometry second ret).2

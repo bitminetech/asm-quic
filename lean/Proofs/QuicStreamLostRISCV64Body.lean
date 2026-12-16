@@ -31,7 +31,7 @@ structure Reached (c : Call) (s : RAMMachine) (es : List Obs) : Prop where
 
 def Body := ∀ (c : Call) s, At c c.g.d.m 28 s →
     s.regs.get? .x10 = some c.g.d.b.state → s.regs.get? .x11 = some c.g.d.b.request →
-    ∃ t es, Reached c t es ∧ Route c s (middle c.g.d.key es) t
+    ∃ t es, Reached c t es ∧ Tracked c s (middle c.g.d.key es) t
 
 theorem traceBound (k : Public) (es : List Obs) (h : es.length ≤ 256) :
     (trace k es).length ≤ 312 := by
@@ -41,20 +41,24 @@ theorem traceBound (k : Public) (es : List Obs) (h : es.length ≤ 256) :
   repeat' split
   all_goals simp only [List.length_append,List.length_cons,List.length_nil,List.length_map] <;> omega
 
-theorem bodyTotal (body : Body) : Total model := by
-  intro c
-  change Call at c
+theorem bodyTracked (body : Body) (c : Call) :
+    ∃ (t : RAMMachine) (es : List Event), HeapFree.RISCV64.PresentAfter c.g.s t ∧ Witness model c t es := by
   obtain ⟨s,ready,slot,arg,entered⟩ := prologue c
   obtain ⟨u,es,done,run⟩ := body c s ready slot arg
   obtain ⟨t,⟨abi,frame,zero,view⟩,returned⟩ := exitBlock (status := 0) done.pc done.zero
-  have path : Route c c.g.s (trace c.g.d.key es) t := by
+  have path : Tracked c c.g.s (trace c.g.d.key es) t := by
     have r := (entered.append run).append returned
     unfold middle at r
     unfold trace
     simp only [List.append_assoc] at r ⊢
     exact r
   have output := c.g.d.realizes view.bytes
-  exact ⟨t,_,⟨path.first,abi.1⟩,path,⟨es,done.nested,rfl⟩,traceBound _ _ done.bound,
+  exact ⟨t,_,path.present,⟨path.route.first,abi.1⟩,path.route,⟨es,done.nested,rfl⟩,traceBound _ _ done.bound,
     abi,frame,⟨zero,view.bytes,output.1,output.2.1⟩⟩
+
+theorem bodyTotal (body : Body) : Total model := by
+  intro c
+  obtain ⟨t,es,_,checked⟩ := bodyTracked body c
+  exact ⟨t,es,checked⟩
 
 end Quic.StreamLoss.RVBody

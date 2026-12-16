@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.QuicDerIntGetRISCV64
 
 noncomputable section
@@ -57,22 +58,22 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   returnExecutable : s.mapping.executable (callReturn l)
   code : ∀ i < fetchBytes.length, liveByte s s.machine (address l.actualEntry i) = fetchBytes[i]! ∧
     s.footprint (s.physicalAt (address l.actualEntry i)).toNat
-  fetch : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ j ∈ sites,
+  fetch : ∀ m, ResidentFrame s.footprint s.machine m → ∀ j ∈ sites,
     InitialFetchGranules (view s m) m (address l.actualEntry j) (halfword j) (halfword (j + 2))
   boundsProtected : ∀ i < 32, s.footprint (s.physicalAt (address (key l s).bounds i)).toNat
-  boundsRead : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ i < 4,
+  boundsRead : ∀ m, ResidentFrame s.footprint s.machine m → ∀ i < 4,
     let a := address (key l s).bounds (8 * i)
     OrdinaryRead (view s m) m a 8 (.Load .Data) ∧
       (transform_effective_address (.Virtaddr a) (.Load .Data)).run m = .ok (.Virtaddr a) m
   inputProtected : ∀ i < s.extents.input, s.footprint (s.physicalAt (address (key l s).input i)).toNat
-  inputRead : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ i < s.extents.input,
+  inputRead : ∀ m, ResidentFrame s.footprint s.machine m → ∀ i < s.extents.input,
     let a := address (key l s).input i
     OrdinaryRead (view s m) m a 1 (.Load .Data) ∧
       (transform_effective_address (.Virtaddr a) (.Load .Data)).run m = .ok (.Virtaddr a) m
-  magnitudeWrite : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ i < s.extents.magnitude,
+  magnitudeWrite : ∀ m, ResidentFrame s.footprint s.machine m → ∀ i < s.extents.magnitude,
     let a := address (key l s).magnitude i
     OrdinaryByteWrite m a (s.physicalAt a)
-  nextWrite : ∀ m, ProtectedFrame s.footprint s.machine m → 8 ≤ s.extents.next →
+  nextWrite : ∀ m, ResidentFrame s.footprint s.machine m → 8 ≤ s.extents.next →
     OrdinaryWordWrite m (key l s).next (s.physicalAt (key l s).next)
   nextPhysical : ∀ i < s.extents.next, i < 8 → s.physicalAt (address (key l s).next i) =
       address (s.physicalAt (key l s).next) i
@@ -81,7 +82,7 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
     s.physicalAt a = s.physicalAt other → a = other
 
 def Frame (s t : Guest) : Prop :=
-  ProtectedFrame s.footprint s.machine t.machine ∧
+  ResidentFrame s.footprint s.machine t.machine ∧
   {t.machine with regs := s.machine.regs, mem := s.machine.mem} = s.machine ∧
   {t with machine := s.machine} = s
 

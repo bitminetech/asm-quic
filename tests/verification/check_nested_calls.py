@@ -6,6 +6,14 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_confirm": (("quic_discard_space", 1), ("quic_heap_free", 1)),
+    "quic_handshake_complete": (("quic_discard_space", 1),),
+    "quic_discard_space": (("quic_space", 1), ("quic_drop_space_records", 1), ("quic_heap_free", 2),
+                           ("quic_set_loss_timer", 1)),
+    "quic_detect_loss": (("quic_space", 1), ("quic_record_at", 1), ("quic_record_gone", 1),
+                         ("quic_cc_lost", 1), ("quic_persistent_congestion", 1)),
+    "quic_record_gone": (("quic_space", 1), ("quic_ref_acked", 1), ("quic_ref_lost", 1)),
+    "quic_ref_lost": (("quic_space", 1), ("quic_ref_stream", 1), ("quic_stream_lost", 1)),
     "quic_ref_acked": (("quic_ref_stream", 1), ("quic_stream_acked", 1), ("quic_stream_reset_acked", 1)),
     "quic_stream_acked": (("quic_ranges_add", 2), ("quic_stream_advance", 2), ("quic_stream_lost", 1)),
     "quic_stream_advance": (("quic_heap_free", 1), ("quic_ranges_remove", 1)),
@@ -126,6 +134,12 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
             "ConnDeadline": ("quic_conn_deadline", 1),
             "StreamResetLocal": ("quic_stream_reset_local", 2),
+            "Confirm": ("quic_confirm", 1),
+            "HandshakeComplete": ("quic_handshake_complete", 2),
+            "DiscardSpace": ("quic_discard_space", 4),
+            "DetectLoss": ("quic_detect_loss", 2),
+            "RecordGone": ("quic_record_gone", 2),
+            "RefLost": ("quic_ref_lost", 1),
             "RefAcked": ("quic_ref_acked", 1),
             "StreamAcked": ("quic_stream_acked", 1),
             "StreamAdvance": ("quic_stream_advance", 2),
@@ -166,7 +180,54 @@ def stream_cleanup_registration(name, prefix, isa, target, profile):
     os = "" if isa == "riscv64" else " ." + target.split("-")[0]
     machine = prefix.rsplit(".", 1)[1]
     incoming = "m.incoming"
-    if name == "RefAcked":
+    if name == "Confirm":
+        image = f"({root}.image .{profile})"
+        edges = "m.children"
+        children = (f"[(Quic.DiscardSpace.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.DiscardSpace.Registered.fetchImage .{profile}).map UInt8.toNat, "
+                    f"(Quic.HeapFree.{machine}.registered{os}).image.map UInt8.toNat, "
+                    f"({root}.fetchImage .{profile}).map UInt8.toNat]")
+    elif name == "HandshakeComplete":
+        image = f"({root}.image .{profile})"
+        edges = "m.children"
+        children = (f"[(Quic.DiscardSpace.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.DiscardSpace.Registered.fetchImage .{profile}).map UInt8.toNat, "
+                    f"({root}.fetchImage .{profile}).map UInt8.toNat]")
+    elif name == "DiscardSpace":
+        image = f"({root}.image .{profile})"
+        edges = "m.children"
+        retirement = f"(Quic.DropSpaceRecords.Linked.retirement .{profile})"
+        children = (f"[(Quic.Space.Registered.image .{profile}).map UInt8.toNat, "
+                    f"{retirement}.bytes.map UInt8.toNat, {retirement}.fetchSuffix.map UInt8.toNat, "
+                    f"(Quic.HeapFree.{machine}.registered{os}).image.map UInt8.toNat, "
+                    f"(Quic.SetLossTimer.RFC9002.Registered.fetchImage .{profile}).map UInt8.toNat, "
+                    f"({root}.fetchImage .{profile}).map UInt8.toNat]")
+    elif name == "DetectLoss":
+        image = f"({root}.image .{profile})"
+        edges = "m.children"
+        pc = {"arm64": f"armClaims .{profile}", "x86_64": f"x86Claims .{profile}", "riscv64": "rvClaims"}[isa]
+        children = (f"[(Quic.Space.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.RecordAt.{machine}.registered{os}).image.map UInt8.toNat, "
+                    f"(Quic.RecordGone.Registered.image .{profile}).map UInt8.toNat, "
+                    f"Quic.CCLost.{machine}.equalRequirements.image.map UInt8.toNat, "
+                    f"(Quic.PersistentCongestion.Baseline.{pc}).image.map UInt8.toNat, "
+                    f"({root}.fetchImage .{profile}).map UInt8.toNat]")
+    elif name == "RecordGone":
+        image = f"({root}.image .{profile})"
+        edges = "m.children"
+        children = (f"[(Quic.Space.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.RefAcked.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.RefLost.Registered.image .{profile}).map UInt8.toNat, "
+                    f"({root}.fetchImage .{profile}).map UInt8.toNat]")
+    elif name == "RefLost":
+        image = f"({root}.image .{profile})"
+        incoming = "[(m.setup, m.caller)]"
+        edges = "m.children"
+        children = (f"[(Quic.Space.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.RefStream.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.StreamLost.Linked.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.StreamLost.Linked.tail .{profile}).map UInt8.toNat]")
+    elif name == "RefAcked":
         image = f"({root}.image .{profile})"
         incoming = "[(m.setup, m.caller)]"
         edges = "m.children"
@@ -213,6 +274,49 @@ def stream_cleanup_edges(parent, isa, registration):
         require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
                 zip(setup, setup[1:] + [(pc, [])])), "discontinuous stream cleanup setup")
         calls.append((pc, [b for _, data in setup for b in data], raw, ret))
+    if parent == "Confirm":
+        require(len(inner) == 2 and len(children) == 4, "wrong confirmation call or image count")
+        discard, child_fetch, free, fetch = children
+        padding = [0x13, 0] if isa == "riscv64" else []
+        require(fetch == body and child_fetch == discard + padding, "wrong confirmation or discard fetch suffix")
+        leaves = [(inner[0][1], discard, padding), (inner[1][1], free, [])]
+        return sites, entry, calls, inner, leaves, body, b""
+    if parent == "HandshakeComplete":
+        require(len(inner) == 1 and len(children) == 3, "wrong handshake call or image count")
+        discard, child_fetch, fetch = children
+        suffix = [1, 0] if isa == "riscv64" else []
+        padding = [0x13, 0] if isa == "riscv64" else []
+        require(fetch == body + suffix and child_fetch == discard + padding, "wrong handshake or discard fetch suffix")
+        leaves = [(inner[0][1], discard, padding)]
+        return sites, entry, calls, inner, leaves, body, bytes(suffix)
+    if parent == "DiscardSpace":
+        require(len(inner) == 5 and len(children) == 6, "wrong discard call or image count")
+        space, records, padding, free, timer, fetch = children
+        suffix = [0x13, 0] if isa == "riscv64" else []
+        require(fetch == body + suffix and padding == suffix, "wrong discard or retirement fetch suffix")
+        lookup, drop, tx, rx, reset = [edge[1] for edge in inner]
+        require(tx == rx, "discard releases use different allocators")
+        leaves = [(lookup, space, suffix), (drop, records, padding), (tx, free, []), (reset, timer, [])]
+        return sites, entry, calls, inner, leaves, body, bytes(suffix)
+    if parent == "DetectLoss":
+        require(len(inner) == 5 and len(children) == 6, "wrong loss detection call or image count")
+        require(children[-1] == body, "wrong loss detection fetch image")
+        padding = [[0x13, 0], [0x13, 0], [1, 0], [1, 0], [1, 0]] if isa == "riscv64" else [[]] * 5
+        leaves = [(edge[1], data, tail) for edge, data, tail in zip(inner, children[:-1], padding, strict=True)]
+        return sites, entry, calls, inner, leaves, body, b""
+    if parent == "RecordGone":
+        require(len(inner) == 3 and len(children) == 4, "wrong record retirement call or image count")
+        space, ack, loss, fetch = children
+        suffix = [1, 0] if isa == "riscv64" else []
+        require(fetch == body + suffix, "wrong record retirement fetch image")
+        leaves = [(inner[0][1], space, []), (inner[1][1], ack, []), (inner[2][1], loss, [])]
+        return sites, entry, calls, inner, leaves, body, bytes(suffix)
+    if parent == "RefLost":
+        require(len(inner) == 3 and len(children) == 4, "wrong lost reference call or image count")
+        space, lookup, lost, suffix = children
+        require(suffix == ([0x13, 0] if isa == "riscv64" else []), "wrong stream loss fetch suffix")
+        leaves = [(inner[0][1], space, []), (inner[1][1], lookup, []), (inner[2][1], lost, suffix)]
+        return sites, entry, calls, inner, leaves, body, b""
     if parent == "StreamAcked":
         require(len(inner) == 5 and len(children) == 4, "wrong stream ACK call or image count")
         add, advance, lost, suffix = children
@@ -481,7 +585,7 @@ def retirement_edges(isa, registration):
 def multiple_placement(args, target, path, model, registration, parent):
     if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
-    elif parent in ("RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    elif parent in ("Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         sites, entry, calls, inner, leaves, body, tail = stream_cleanup_edges(parent, args.isa, registration)
     elif parent == "CheckEvent":
         sites, entry, calls, inner, leaves, body, tail = event_edges(registration)
@@ -513,7 +617,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
                                                               "ConnDeadline", "CheckEvent", "StreamDrop",
                                                               "StreamResetLocal", "OnStreamReset", "StreamAdvance",
-                                                              "RefAcked", "StreamAcked")])
+                                                              "Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -617,7 +721,7 @@ def registration(name, prefix, isa, target, profile):
                 f"{dispatch}.instruction.map UInt8.toNat, {dispatch}.continuation.map UInt8.toNat)], "
                 f"({layout}.linkedEntry .{profile}).toNat, [{root}.childSite .{profile}], "
                 f"({layout}.fetchImage .{profile}).map UInt8.toNat, {image}.map UInt8.toNat)")
-    if name in ("RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    if name in ("Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return stream_cleanup_registration(name, prefix, isa, target, profile)
     if name == "StreamDropRx":
         root = "Quic.StreamDropRx.Registered"

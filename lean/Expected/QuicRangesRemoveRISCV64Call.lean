@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicRangesRemoveRISCV64Iteration
 
 noncomputable section
@@ -36,7 +37,7 @@ structure CallEntry (c : RunContext) (p : ScalarInputs) : Prop where
 structure Returned (c : RunContext) (s : RAMMachine) (target status : Address) : Prop where
   pc : s.regs.get? .PC = some target
   code : s.regs.get? .x10 = some status
-  live : ProtectedFrame c.footprint c.initial s
+  live : ResidentFrame c.footprint c.initial s
   link : s.regs.get? .x1 = some target
   registers : ∃ q, ScalarRegisters q s
 

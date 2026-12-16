@@ -60,7 +60,7 @@ theorem one_less {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     let t := if x.toNat < y.toNat then jumpStep load.actualEntry off s (address load.actualEntry target)
       else skipStep load.actualEntry off s
     let next := if x.toNat < y.toNat then target else off + instructionWidth off
-    Steps load.actualEntry a.callee.actualEntry [observe (address load.actualEntry off) off s] s t ∧ At (a := a) load t next := by
+    Tracked load.actualEntry a.callee.actualEntry [observe (address load.actualEntry off) off s] s t ∧ At (a := a) load t next := by
   let st := stage load.actualEntry off s
   have f := CallFrame.trans h.frame (stage_frame a load.actualEntry off s)
   have compressed := (entry.live st f).2.1

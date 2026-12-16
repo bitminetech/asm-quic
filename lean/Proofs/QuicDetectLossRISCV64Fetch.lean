@@ -1,0 +1,235 @@
+import Expected.QuicDetectLossRISCV64Image
+import Proofs.QuicHeapFreeRISCV64
+
+noncomputable section
+namespace Quic.DetectLoss.Machine.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Quic.RISCV64.LinuxRAM
+open Quic.Baseline (Region Equal)
+open Quic.HeapAlloc (Bytes Heap Block Write readLE)
+open Quic.HeapFree.Registered (Event inside returnPC)
+open Quic.HeapFree.RISCV64 (reg mappedRead mappedBytesView StoreGrant patch)
+open Quic.Put24.Contract (Load)
+open Quic.DetectLoss.Registered
+
+set_option maxRecDepth 25000
+set_option maxHeartbeats 3000000
+set_option linter.unusedSimpArgs false
+
+def imageWord (off : Nat) : BitVec 32 := halfword (off+2) ++ halfword off
+def instructionWidth (off : Nat) : Nat := if isRVC (halfword off) then 2 else 4
+abbrev r : BitVec 5 → regidx := .Regidx
+abbrev cr : BitVec 3 → cregidx := .Cregidx
+
+def instructionAt : Nat → instruction
+  | 0 => .C_ADDI16SP (-12)
+  | 2 => .C_SDSP (0, r 1)
+  | 4 => .C_SDSP (1, r 8)
+  | 6 => .C_SDSP (2, r 9)
+  | 8 => .C_SDSP (3, r 18)
+  | 10 => .C_SDSP (4, r 19)
+  | 12 => .C_SDSP (5, r 20)
+  | 14 => .C_SDSP (6, r 21)
+  | 16 => .C_SDSP (7, r 22)
+  | 18 => .C_SDSP (8, r 23)
+  | 20 => .C_SDSP (9, r 24)
+  | 22 => .C_SDSP (10, r 25)
+  | 24 => .C_SDSP (11, r 26)
+  | 26 => .C_SDSP (12, r 27)
+  | 28 => .C_MV (r 25, r 10)
+  | 30 => .C_LD (0, cr 3, cr 1)
+  | 32 => .C_ADD (r 9, r 25)
+  | 34 => .LOAD (8, r 11, r 18, false, 8)
+  | 38 => .C_LI (2, r 5)
+  | 40 => .BTYPE (444, r 18, r 5, .BLTU)
+  | 44 => .C_MV (r 11, r 18)
+  | 46 => .C_SDSP (16, r 11)
+  | 48 => .C_ADDI4SPN (cr 2, 32)
+  | 50 => .C_ADDI4SPN (cr 3, 34)
+  | 52 => .JAL (-4324, r 1)
+  | 56 => .C_LDSP (17, r 10)
+  | 58 => .C_ADD (r 10, r 9)
+  | 60 => .C_MV (r 19, r 10)
+  | 62 => .C_LI (-1, r 5)
+  | 64 => .STORE (56, r 5, r 19, 8)
+  | 68 => .LOAD (16, r 19, r 23, false, 8)
+  | 72 => .C_LI (-1, r 5)
+  | 74 => .BTYPE (406, r 5, r 23, .BEQ)
+  | 78 => .ITYPE (2047, r 9, r 31, .ADDI)
+  | 82 => .LOAD (209, r 31, r 5, false, 8)
+  | 86 => .ITYPE (2047, r 9, r 31, .ADDI)
+  | 90 => .LOAD (225, r 31, r 6, false, 8)
+  | 94 => .BTYPE (6, r 5, r 6, .BLTU)
+  | 98 => .C_MV (r 5, r 6)
+  | 100 => .SHIFTIOP (3, r 5, r 20, .SRLI)
+  | 104 => .C_ADD (r 20, r 5)
+  | 106 => .BTYPE (8, r 5, r 20, .BGEU)
+  | 110 => .C_LI (-1, r 20)
+  | 112 => .C_J (12)
+  | 114 => .ITYPE (1000, r 0, r 5, .ADDI)
+  | 118 => .BTYPE (6, r 20, r 5, .BLTU)
+  | 122 => .C_MV (r 20, r 5)
+  | 124 => .LOAD (208, r 25, r 5, false, 8)
+  | 128 => .RTYPE (r 20, r 5, r 21, .SUB)
+  | 132 => .BTYPE (6, r 20, r 5, .BGEU)
+  | 136 => .C_LI (-1, r 21)
+  | 138 => .C_LI (0, r 24)
+  | 140 => .C_LI (0, r 22)
+  | 142 => .C_SDSP (20, r 0)
+  | 144 => .C_SDSP (21, r 0)
+  | 146 => .C_SDSP (22, r 0)
+  | 148 => .ITYPE (2047, r 9, r 31, .ADDI)
+  | 152 => .LOAD (169, r 31, r 5, false, 8)
+  | 156 => .BTYPE (292, r 0, r 5, .BEQ)
+  | 160 => .ITYPE (2047, r 9, r 31, .ADDI)
+  | 164 => .LOAD (153, r 31, r 5, false, 8)
+  | 168 => .ITYPE (2047, r 9, r 31, .ADDI)
+  | 172 => .LOAD (145, r 31, r 6, false, 8)
+  | 176 => .C_SLLI (7, r 5)
+  | 178 => .C_ADD (r 5, r 6)
+  | 180 => .C_ADD (r 5, r 25)
+  | 182 => .LOAD (16, r 5, r 6, false, 8)
+  | 186 => .LOAD (0, r 5, r 5, false, 8)
+  | 190 => .C_ADD (r 5, r 25)
+  | 192 => .C_SDSP (18, r 5)
+  | 194 => .C_SDSP (19, r 6)
+  | 196 => .ITYPE (2047, r 9, r 31, .ADDI)
+  | 200 => .LOAD (169, r 31, r 5, false, 8)
+  | 204 => .BTYPE (244, r 5, r 22, .BGEU)
+  | 208 => .C_MV (r 10, r 22)
+  | 210 => .C_SDSP (14, r 10)
+  | 212 => .C_MV (r 10, r 9)
+  | 214 => .C_ADDI4SPN (cr 3, 28)
+  | 216 => .C_ADDI4SPN (cr 4, 30)
+  | 218 => .JAL (-2618, r 1)
+  | 222 => .C_LDSP (15, r 10)
+  | 224 => .C_ADD (r 10, r 25)
+  | 226 => .C_ADDI (1, r 22)
+  | 228 => .LOAD (16, r 10, r 5, false, 8)
+  | 232 => .UTYPE (4096, r 6, .LUI)
+  | 236 => .RTYPE (r 6, r 5, r 6, .AND)
+  | 240 => .BTYPE (-44, r 0, r 6, .BEQ)
+  | 244 => .SHIFTIOP (16, r 5, r 6, .SRLI)
+  | 248 => .ITYPE (255, r 6, r 6, .ANDI)
+  | 252 => .BTYPE (-56, r 18, r 6, .BNE)
+  | 256 => .LOAD (0, r 10, r 6, false, 8)
+  | 260 => .BTYPE (-64, r 6, r 23, .BLTU)
+  | 264 => .LOAD (8, r 10, r 7, false, 8)
+  | 268 => .RTYPE (r 6, r 23, r 28, .SUB)
+  | 272 => .C_LI (3, r 29)
+  | 274 => .BTYPE (36, r 29, r 28, .BGEU)
+  | 278 => .C_LI (-1, r 29)
+  | 280 => .BTYPE (8, r 29, r 21, .BEQ)
+  | 284 => .BTYPE (26, r 7, r 21, .BGEU)
+  | 288 => .RTYPE (r 20, r 7, r 28, .ADD)
+  | 292 => .BTYPE (-96, r 7, r 28, .BLTU)
+  | 296 => .LOAD (56, r 19, r 29, false, 8)
+  | 300 => .BTYPE (-104, r 29, r 28, .BGEU)
+  | 304 => .STORE (56, r 28, r 19, 8)
+  | 308 => .C_J (-56)
+  | 310 => .SHIFTIOP (24, r 5, r 28, .SRLI)
+  | 314 => .ITYPE (4, r 28, r 29, .ANDI)
+  | 318 => .BTYPE (10, r 0, r 29, .BEQ)
+  | 322 => .BTYPE (6, r 7, r 24, .BGEU)
+  | 326 => .C_MV (r 24, r 7)
+  | 328 => .ITYPE (2, r 28, r 29, .ANDI)
+  | 332 => .BTYPE (92, r 0, r 29, .BEQ)
+  | 336 => .ITYPE (2047, r 9, r 31, .ADDI)
+  | 340 => .LOAD (241, r 31, r 5, false, 8)
+  | 344 => .BTYPE (80, r 7, r 5, .BGEU)
+  | 348 => .C_LDSP (18, r 5)
+  | 350 => .C_LDSP (19, r 6)
+  | 352 => .C_LI (0, r 28)
+  | 354 => .BTYPE (32, r 0, r 6, .BEQ)
+  | 358 => .LOAD (8, r 5, r 29, false, 8)
+  | 362 => .BTYPE (24, r 7, r 29, .BGEU)
+  | 366 => .LOAD (16, r 5, r 30, false, 8)
+  | 370 => .ITYPE (4, r 30, r 30, .ANDI)
+  | 374 => .BTYPE (6, r 0, r 30, .BEQ)
+  | 378 => .C_MV (r 28, r 29)
+  | 380 => .C_ADDI (24, r 5)
+  | 382 => .C_ADDI (-1, r 6)
+  | 384 => .C_J (-15)
+  | 386 => .C_SDSP (18, r 5)
+  | 388 => .C_SDSP (19, r 6)
+  | 390 => .C_LDSP (20, r 5)
+  | 392 => .BTYPE (14, r 0, r 5, .BEQ)
+  | 396 => .BTYPE (12, r 0, r 28, .BEQ)
+  | 400 => .C_LDSP (21, r 5)
+  | 402 => .BTYPE (6, r 5, r 28, .BEQ)
+  | 406 => .C_MV (r 5, r 7)
+  | 408 => .C_SDSP (20, r 5)
+  | 410 => .C_SDSP (21, r 7)
+  | 412 => .RTYPE (r 5, r 7, r 7, .SUB)
+  | 416 => .C_LDSP (22, r 6)
+  | 418 => .BTYPE (6, r 7, r 6, .BGEU)
+  | 422 => .C_SDSP (22, r 7)
+  | 424 => .RTYPE (r 25, r 9, r 5, .SUB)
+  | 428 => .RTYPE (r 25, r 10, r 10, .SUB)
+  | 432 => .C_SDSP (14, r 5)
+  | 434 => .C_SDSP (15, r 10)
+  | 436 => .C_SDSP (16, r 0)
+  | 438 => .C_MV (r 10, r 25)
+  | 440 => .C_ADDI4SPN (cr 3, 28)
+  | 442 => .JAL (-2458, r 1)
+  | 446 => .C_J (-125)
+  | 448 => .BTYPE (18, r 0, r 24, .BEQ)
+  | 452 => .C_SDSP (14, r 24)
+  | 454 => .C_MV (r 10, r 9)
+  | 456 => .C_ADDI4SPN (cr 3, 28)
+  | 458 => .ITYPE (208, r 25, r 12, .ADDI)
+  | 462 => .JAL (210, r 1)
+  | 466 => .C_LDSP (22, r 5)
+  | 468 => .BTYPE (12, r 0, r 5, .BEQ)
+  | 472 => .C_MV (r 10, r 9)
+  | 474 => .C_ADDI4SPN (cr 3, 44)
+  | 476 => .JAL (1172, r 1)
+  | 480 => .C_LI (0, r 10)
+  | 482 => .C_J (2)
+  | 484 => .C_LI (2, r 10)
+  | 486 => .C_LDSP (0, r 1)
+  | 488 => .C_LDSP (1, r 8)
+  | 490 => .C_LDSP (2, r 9)
+  | 492 => .C_LDSP (3, r 18)
+  | 494 => .C_LDSP (4, r 19)
+  | 496 => .C_LDSP (5, r 20)
+  | 498 => .C_LDSP (6, r 21)
+  | 500 => .C_LDSP (7, r 22)
+  | 502 => .C_LDSP (8, r 23)
+  | 504 => .C_LDSP (9, r 24)
+  | 506 => .C_LDSP (10, r 25)
+  | 508 => .C_LDSP (11, r 26)
+  | 510 => .C_LDSP (12, r 27)
+  | 512 => .C_ADDI16SP 12
+  | _ => .C_JR (r 1)
+
+private theorem decode_register (bits : BitVec 5) (s : RAMMachine) :
+    (encdec_reg_backwards bits).run s =
+      .ok (.Regidx (Sail.BitVec.extractLsb bits 4 0)) s := rfl
+
+private theorem pause_enabled (s : RAMMachine) :
+    (currentlyEnabled .Ext_Zihintpause).run s = .ok true s := by
+  simp only [currentlyEnabled, hartSupports, run_pure]
+
+set_option maxRecDepth 1000000 in
+set_option maxHeartbeats 28000000 in
+set_option linter.unusedSimpArgs false in
+theorem decode_image (s : RAMMachine) (off : Nat) (inImage : off ∈ rvSites)
+    (compressed : (currentlyEnabled .Ext_Zca).run s = .ok true s)
+    (landing : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (if isRVC (halfword off) then encdec_compressed_backwards (halfword off)
+      else encdec_backwards (imageWord off)).run s = .ok (instructionAt off) s := by
+  simp only [rvSites, List.mem_cons, List.not_mem_nil, or_false] at inImage
+  rcases inImage with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  all_goals
+    simp only [instructionAt]
+    first
+    | (rw [if_pos (by decide)]; unfold encdec_compressed_backwards)
+    | (rw [if_neg (by decide)]; unfold encdec_backwards)
+    simp (config := {decide := true}) only
+      [↓run_bind, ↓run_pure, ↓run_map, decode_register, compressed, landing,
+        pause_enabled, encdec_bop_backwards, ↓reduceIte, Bool.true_or]
+    rfl
+
+
+end Quic.DetectLoss.Machine.RISCV64

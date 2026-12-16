@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicActionRISCV64Trace
 
 noncomputable section
@@ -23,15 +24,15 @@ theorem codeAligned (base : Address) (align : base.toNat % 4 = 0) (off : Nat)
   simp only [address, BitVec.toNat_add, BitVec.toNat_ofNat]
   omega
 
-theorem fetchRetire (e : Entry l x) (frame : ProtectedFrame x.footprint x.machine s)
+theorem fetchRetire (e : Entry l x) (frame : ResidentFrame x.footprint x.machine s)
     (n : Nat) (hn : n ∈ offsets) (pc : s.regs.get? .PC = some (address l.actualEntry n)) :
     fetchDecode.run s = .ok (some (width n, op n)) s ∧
     (retireFetched executeInstruction).run s = (retireDecoded executeInstruction (width n) (op n)).run s := by
   have even : n % 2 = 0 := by
     simp only [offsets, List.mem_cons, List.not_mem_nil, or_false] at hn
     omega
-  have zca := zca_of_frame frame e.misa
-  have landing := landing_disabled_of_frame frame e.misa e.senvcfg e.menvcfg e.user
+  have zca := zca_of_frame frame.protectedFrame e.misa
+  have landing := landing_disabled_of_frame frame.protectedFrame e.misa e.senvcfg e.menvcfg e.user
   have f := fetch_from_mapping _ _ _ pc (codeAligned _ e.align n even) zca
     (initialFetchGranules_to_fetchGranules (e.fetch s frame n hn))
   simp only [offsets, List.mem_cons, List.not_mem_nil, or_false] at hn

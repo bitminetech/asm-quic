@@ -26,9 +26,12 @@ import check_timer_calls as timers
 import check_vget_baseline as vget
 import check_vput_baseline as vput
 import check_zero_linked as zero
+import check_winsock as winsock
 from ci_modules import digest, require
 
 REGISTERED = {
+    "ShellNoConnreset": (transport, "shell", False),
+    "ShellWsaStart": (transport, "shell", False),
     "ShellInit": (transport, "shell", False),
     "ShellAddress": (transport, "shell", False),
     "ShellSockaddr": (transport, "shell", False),
@@ -96,7 +99,9 @@ REGISTERED = {
     "OnStreamReset": (nested, "streams", False),
     "StreamAdvance": (nested, "streams", False),
     "StreamAcked": (nested, "streams", False),
+    "RefLost": (nested, "recovery", False),
     "RefAcked": (nested, "recovery", False),
+    "RecordGone": (nested, "recovery", False),
     "StreamHandle": (nested, "node", False),
     "DerSigGet": (nested, "certificates", False),
     "DerSigPut": (nested, "certificates", False),
@@ -130,6 +135,10 @@ REGISTERED = {
     "CidIs": (wrappers, "tls", False),
     "BytesIs": (wrappers, "certificates", False),
     "Copy": (copy, "node", False),
+    "DiscardSpace": (nested, "connections", False),
+    "Confirm": (nested, "connections", False),
+    "HandshakeComplete": (nested, "tls", False),
+    "DetectLoss": (nested, "recovery", False),
     "Zero": (zero, "node", False),
     "CCAckedRFC": (acked, "recovery", False),
 }
@@ -152,10 +161,17 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name in winsock.SERVICES:
+        require(system == "windows", "unsupported Winsock target")
+        op = winsock.SERVICES[name][0]
+        root = "Quic.Winsock." + prefix.rsplit(".", 1)[1]
+        return f"{root}.{op.title()}Expected", f"{root}.{op}_equal"
     if name in ("Conn", "Stream"):
         arch = prefix.rsplit(".", 1)[1]
         root = "Quic.Lookup." + ("RVBody" if arch == "RISCV64" else arch)
         return f"{root}.{name}{system.capitalize()}Expected", f"{root}.{name.lower()}_{system}_equal"
+    if name in ("Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss"):
+        prefix = prefix.replace(f".{name}.", f".{name}.Machine.")
     if name == "OnStreamClose":
         prefix = prefix.replace(".OnStreamClose.", ".StreamClose.").replace(".RISCV64", ".RVBody")
     if name == "StreamLost":

@@ -61,7 +61,7 @@ theorem one_branch {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       At (a := a) load t (if taken then dest else off+4) := by
   dsimp only
   let staged := stage load.actualEntry off s
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have compressed := (entry.live staged f).2.1
   have pc : staged.regs.get? .PC = some (address load.actualEntry off) :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc

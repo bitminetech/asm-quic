@@ -118,7 +118,7 @@ theorem return_zero (e : Loaded l a) (sp : HasWord s 2 (frame (buffers a)))
     (link : wordAt (bytes a s) (slot (buffers a) 24) = (buffers a).ret) (pc : At (a := a) l s 82) :
     ∃ t, Steps l.actualEntry a.callee.actualEntry (returnTrace (buffers a)) s t ∧
       t.regs.get? .PC = some (continuation l) ∧ bytes a t = bytes a s ∧
-      reg t .x10 = 0 ∧ ProtectedFrame a.footprint a.initial t := by
+      reg t .x10 = 0 ∧ ResidentFrame a.footprint a.initial t := by
   let p := buffers a
   let m := bytes a s
   have mStart : bytes a s = m := rfl

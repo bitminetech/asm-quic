@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicLookupRISCV64
 import Expected.QuicStreamCloseBaseline
 import Models.QuicStreamCloseRISCV64
@@ -34,9 +35,10 @@ def slotArgs (g : Guest) := Lookup.RVBody.args (resident g)
 def adjusted (g : Guest) (s : RAMMachine) : Lookup.RVBody.Guest .stream :=
   ⟨g.d.adjusted (Slot.RISCV64.project (mapping g s) (slotArgs g)),s,g.physical,frozen g⟩
 
-def stable (g : Guest) (s : RAMMachine) :=
-  (∀ r, ¬ ScratchRegister r → r ≠ .x1 → r ≠ .x2 → g.s.regs.get? r = s.regs.get? r) ∧
-  ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+structure stable (g : Guest) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ ScratchRegister r → r ≠ .x1 → r ≠ .x2 → g.s.regs.get? r = s.regs.get? r
+  ram : ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+  retains : RetainsRAM g.s s
 
 def canRead (g : Guest) (v : Address) (n : Nat) :=
   Lookup.RVBody.canRead g.d.d.b v n ∨

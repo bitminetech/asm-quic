@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicStreamAdvanceRISCV64Checked
 import Expected.QuicStreamAdvanceModel
 
@@ -39,7 +40,7 @@ def registered : Model .linuxRV where
   input := fun a => a.input
   status := fun (_, s) => reg s .x10
   abi := fun l a (_, s) => s.regs.get? .PC = some (continuation l) ∧
-    ProtectedFrame a.footprint a.initial s
+    ResidentFrame a.footprint a.initial s
   callsValid := fun l a es r => allCalls l a es r.2
 
 def LinuxExpected : Prop := Equal (requirements registered)

@@ -44,10 +44,11 @@ theorem loadSaved {data : Bytes} (h : Ready c data s) {j : Nat} (hj : j < 13)
 
 theorem run104 {data : Bytes} (h : At c data 104 s) :
     let t := setReg (setReg (phase c s 106) .x1 (savedValue c.g.s 0)) .PC (Offset c.g.d.b.entry 106)
-    Route c s [cpu c.g.d.key 104 [(.read,(frame c.g.d.b).base,8)]] t ∧ At c data 106 t := by
+    Tracked c s [cpu c.g.d.key 104 [(.read,(frame c.g.d.b).base,8)]] t ∧ At c data 106 t := by
   let q := phase c s 106
   have ready := h.1.phaseAt 106
-  refine ⟨tick (c := c) (i := 104) (t := setReg q .x1 (savedValue c.g.s 0)) 38 (by decide) rfl
+  refine ⟨tick (c := c) (i := 104) (t := setReg q .x1 (savedValue c.g.s 0))
+    ((phase_present c s 106).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 38 (by decide) rfl
     (by decide) h.2 h.1.stable 106 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -63,10 +64,11 @@ theorem run104 {data : Bytes} (h : At c data 104 s) :
 
 theorem run106 {data : Bytes} (h : At c data 106 s) :
     let t := setReg (setReg (phase c s 108) .x8 (savedValue c.g.s 1)) .PC (Offset c.g.d.b.entry 108)
-    Route c s [cpu c.g.d.key 106 [(.read,Offset (frame c.g.d.b).base 8,8)]] t ∧ At c data 108 t := by
+    Tracked c s [cpu c.g.d.key 106 [(.read,Offset (frame c.g.d.b).base 8,8)]] t ∧ At c data 108 t := by
   let q := phase c s 108
   have ready := h.1.phaseAt 108
-  refine ⟨tick (c := c) (i := 106) (t := setReg q .x8 (savedValue c.g.s 1)) 39 (by decide) rfl
+  refine ⟨tick (c := c) (i := 106) (t := setReg q .x8 (savedValue c.g.s 1))
+    ((phase_present c s 108).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 39 (by decide) rfl
     (by decide) h.2 h.1.stable 108 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -80,10 +82,11 @@ theorem run106 {data : Bytes} (h : At c data 106 s) :
 
 theorem run108 {data : Bytes} (h : At c data 108 s) :
     let t := setReg (setReg (phase c s 110) .x9 (savedValue c.g.s 2)) .PC (Offset c.g.d.b.entry 110)
-    Route c s [cpu c.g.d.key 108 [(.read,Offset (frame c.g.d.b).base 16,8)]] t ∧ At c data 110 t := by
+    Tracked c s [cpu c.g.d.key 108 [(.read,Offset (frame c.g.d.b).base 16,8)]] t ∧ At c data 110 t := by
   let q := phase c s 110
   have ready := h.1.phaseAt 110
-  refine ⟨tick (c := c) (i := 108) (t := setReg q .x9 (savedValue c.g.s 2)) 40 (by decide) rfl
+  refine ⟨tick (c := c) (i := 108) (t := setReg q .x9 (savedValue c.g.s 2))
+    ((phase_present c s 110).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 40 (by decide) rfl
     (by decide) h.2 h.1.stable 110 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -97,10 +100,11 @@ theorem run108 {data : Bytes} (h : At c data 108 s) :
 
 theorem run110 {data : Bytes} (h : At c data 110 s) :
     let t := setReg (setReg (phase c s 112) .x18 (savedValue c.g.s 3)) .PC (Offset c.g.d.b.entry 112)
-    Route c s [cpu c.g.d.key 110 [(.read,Offset (frame c.g.d.b).base 24,8)]] t ∧ At c data 112 t := by
+    Tracked c s [cpu c.g.d.key 110 [(.read,Offset (frame c.g.d.b).base 24,8)]] t ∧ At c data 112 t := by
   let q := phase c s 112
   have ready := h.1.phaseAt 112
-  refine ⟨tick (c := c) (i := 110) (t := setReg q .x18 (savedValue c.g.s 3)) 41 (by decide) rfl
+  refine ⟨tick (c := c) (i := 110) (t := setReg q .x18 (savedValue c.g.s 3))
+    ((phase_present c s 112).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 41 (by decide) rfl
     (by decide) h.2 h.1.stable 112 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -114,10 +118,11 @@ theorem run110 {data : Bytes} (h : At c data 110 s) :
 
 theorem run112 {data : Bytes} (h : At c data 112 s) :
     let t := setReg (setReg (phase c s 114) .x19 (savedValue c.g.s 4)) .PC (Offset c.g.d.b.entry 114)
-    Route c s [cpu c.g.d.key 112 [(.read,Offset (frame c.g.d.b).base 32,8)]] t ∧ At c data 114 t := by
+    Tracked c s [cpu c.g.d.key 112 [(.read,Offset (frame c.g.d.b).base 32,8)]] t ∧ At c data 114 t := by
   let q := phase c s 114
   have ready := h.1.phaseAt 114
-  refine ⟨tick (c := c) (i := 112) (t := setReg q .x19 (savedValue c.g.s 4)) 42 (by decide) rfl
+  refine ⟨tick (c := c) (i := 112) (t := setReg q .x19 (savedValue c.g.s 4))
+    ((phase_present c s 114).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 42 (by decide) rfl
     (by decide) h.2 h.1.stable 114 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -131,10 +136,11 @@ theorem run112 {data : Bytes} (h : At c data 112 s) :
 
 theorem run114 {data : Bytes} (h : At c data 114 s) :
     let t := setReg (setReg (phase c s 116) .x20 (savedValue c.g.s 5)) .PC (Offset c.g.d.b.entry 116)
-    Route c s [cpu c.g.d.key 114 [(.read,Offset (frame c.g.d.b).base 40,8)]] t ∧ At c data 116 t := by
+    Tracked c s [cpu c.g.d.key 114 [(.read,Offset (frame c.g.d.b).base 40,8)]] t ∧ At c data 116 t := by
   let q := phase c s 116
   have ready := h.1.phaseAt 116
-  refine ⟨tick (c := c) (i := 114) (t := setReg q .x20 (savedValue c.g.s 5)) 43 (by decide) rfl
+  refine ⟨tick (c := c) (i := 114) (t := setReg q .x20 (savedValue c.g.s 5))
+    ((phase_present c s 116).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 43 (by decide) rfl
     (by decide) h.2 h.1.stable 116 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -148,10 +154,11 @@ theorem run114 {data : Bytes} (h : At c data 114 s) :
 
 theorem run116 {data : Bytes} (h : At c data 116 s) :
     let t := setReg (setReg (phase c s 118) .x21 (savedValue c.g.s 6)) .PC (Offset c.g.d.b.entry 118)
-    Route c s [cpu c.g.d.key 116 [(.read,Offset (frame c.g.d.b).base 48,8)]] t ∧ At c data 118 t := by
+    Tracked c s [cpu c.g.d.key 116 [(.read,Offset (frame c.g.d.b).base 48,8)]] t ∧ At c data 118 t := by
   let q := phase c s 118
   have ready := h.1.phaseAt 118
-  refine ⟨tick (c := c) (i := 116) (t := setReg q .x21 (savedValue c.g.s 6)) 44 (by decide) rfl
+  refine ⟨tick (c := c) (i := 116) (t := setReg q .x21 (savedValue c.g.s 6))
+    ((phase_present c s 118).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 44 (by decide) rfl
     (by decide) h.2 h.1.stable 118 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -165,10 +172,11 @@ theorem run116 {data : Bytes} (h : At c data 116 s) :
 
 theorem run118 {data : Bytes} (h : At c data 118 s) :
     let t := setReg (setReg (phase c s 120) .x22 (savedValue c.g.s 7)) .PC (Offset c.g.d.b.entry 120)
-    Route c s [cpu c.g.d.key 118 [(.read,Offset (frame c.g.d.b).base 56,8)]] t ∧ At c data 120 t := by
+    Tracked c s [cpu c.g.d.key 118 [(.read,Offset (frame c.g.d.b).base 56,8)]] t ∧ At c data 120 t := by
   let q := phase c s 120
   have ready := h.1.phaseAt 120
-  refine ⟨tick (c := c) (i := 118) (t := setReg q .x22 (savedValue c.g.s 7)) 45 (by decide) rfl
+  refine ⟨tick (c := c) (i := 118) (t := setReg q .x22 (savedValue c.g.s 7))
+    ((phase_present c s 120).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 45 (by decide) rfl
     (by decide) h.2 h.1.stable 120 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -182,10 +190,11 @@ theorem run118 {data : Bytes} (h : At c data 118 s) :
 
 theorem run120 {data : Bytes} (h : At c data 120 s) :
     let t := setReg (setReg (phase c s 122) .x23 (savedValue c.g.s 8)) .PC (Offset c.g.d.b.entry 122)
-    Route c s [cpu c.g.d.key 120 [(.read,Offset (frame c.g.d.b).base 64,8)]] t ∧ At c data 122 t := by
+    Tracked c s [cpu c.g.d.key 120 [(.read,Offset (frame c.g.d.b).base 64,8)]] t ∧ At c data 122 t := by
   let q := phase c s 122
   have ready := h.1.phaseAt 122
-  refine ⟨tick (c := c) (i := 120) (t := setReg q .x23 (savedValue c.g.s 8)) 46 (by decide) rfl
+  refine ⟨tick (c := c) (i := 120) (t := setReg q .x23 (savedValue c.g.s 8))
+    ((phase_present c s 122).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 46 (by decide) rfl
     (by decide) h.2 h.1.stable 122 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -199,10 +208,11 @@ theorem run120 {data : Bytes} (h : At c data 120 s) :
 
 theorem run122 {data : Bytes} (h : At c data 122 s) :
     let t := setReg (setReg (phase c s 124) .x24 (savedValue c.g.s 9)) .PC (Offset c.g.d.b.entry 124)
-    Route c s [cpu c.g.d.key 122 [(.read,Offset (frame c.g.d.b).base 72,8)]] t ∧ At c data 124 t := by
+    Tracked c s [cpu c.g.d.key 122 [(.read,Offset (frame c.g.d.b).base 72,8)]] t ∧ At c data 124 t := by
   let q := phase c s 124
   have ready := h.1.phaseAt 124
-  refine ⟨tick (c := c) (i := 122) (t := setReg q .x24 (savedValue c.g.s 9)) 47 (by decide) rfl
+  refine ⟨tick (c := c) (i := 122) (t := setReg q .x24 (savedValue c.g.s 9))
+    ((phase_present c s 124).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 47 (by decide) rfl
     (by decide) h.2 h.1.stable 124 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -216,10 +226,11 @@ theorem run122 {data : Bytes} (h : At c data 122 s) :
 
 theorem run124 {data : Bytes} (h : At c data 124 s) :
     let t := setReg (setReg (phase c s 126) .x25 (savedValue c.g.s 10)) .PC (Offset c.g.d.b.entry 126)
-    Route c s [cpu c.g.d.key 124 [(.read,Offset (frame c.g.d.b).base 80,8)]] t ∧ At c data 126 t := by
+    Tracked c s [cpu c.g.d.key 124 [(.read,Offset (frame c.g.d.b).base 80,8)]] t ∧ At c data 126 t := by
   let q := phase c s 126
   have ready := h.1.phaseAt 126
-  refine ⟨tick (c := c) (i := 124) (t := setReg q .x25 (savedValue c.g.s 10)) 48 (by decide) rfl
+  refine ⟨tick (c := c) (i := 124) (t := setReg q .x25 (savedValue c.g.s 10))
+    ((phase_present c s 126).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 48 (by decide) rfl
     (by decide) h.2 h.1.stable 126 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -233,10 +244,11 @@ theorem run124 {data : Bytes} (h : At c data 124 s) :
 
 theorem run126 {data : Bytes} (h : At c data 126 s) :
     let t := setReg (setReg (phase c s 128) .x26 (savedValue c.g.s 11)) .PC (Offset c.g.d.b.entry 128)
-    Route c s [cpu c.g.d.key 126 [(.read,Offset (frame c.g.d.b).base 88,8)]] t ∧ At c data 128 t := by
+    Tracked c s [cpu c.g.d.key 126 [(.read,Offset (frame c.g.d.b).base 88,8)]] t ∧ At c data 128 t := by
   let q := phase c s 128
   have ready := h.1.phaseAt 128
-  refine ⟨tick (c := c) (i := 126) (t := setReg q .x26 (savedValue c.g.s 11)) 49 (by decide) rfl
+  refine ⟨tick (c := c) (i := 126) (t := setReg q .x26 (savedValue c.g.s 11))
+    ((phase_present c s 128).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 49 (by decide) rfl
     (by decide) h.2 h.1.stable 128 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -250,10 +262,11 @@ theorem run126 {data : Bytes} (h : At c data 126 s) :
 
 theorem run128 {data : Bytes} (h : At c data 128 s) :
     let t := setReg (setReg (phase c s 130) .x27 (savedValue c.g.s 12)) .PC (Offset c.g.d.b.entry 130)
-    Route c s [cpu c.g.d.key 128 [(.read,Offset (frame c.g.d.b).base 96,8)]] t ∧ At c data 130 t := by
+    Tracked c s [cpu c.g.d.key 128 [(.read,Offset (frame c.g.d.b).base 96,8)]] t ∧ At c data 130 t := by
   let q := phase c s 130
   have ready := h.1.phaseAt 130
-  refine ⟨tick (c := c) (i := 128) (t := setReg q .x27 (savedValue c.g.s 12)) 50 (by decide) rfl
+  refine ⟨tick (c := c) (i := 128) (t := setReg q .x27 (savedValue c.g.s 12))
+    ((phase_present c s 130).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 50 (by decide) rfl
     (by decide) h.2 h.1.stable 130 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,h.1.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -285,7 +298,7 @@ def Restored (c : Call) (s : RAMMachine) :=
 
 theorem reload {data : Bytes} (h0 : At c data 104 s) :
     ∃ t, At c data 130 t ∧ Restored c t ∧ t.regs.get? .x10 = s.regs.get? .x10 ∧
-      Route c s (reloadEvents c.g.d.key) t := by
+      Tracked c s (reloadEvents c.g.d.key) t := by
   obtain ⟨p1,h1⟩ := run104 h0
   obtain ⟨p2,h2⟩ := run106 h1
   obtain ⟨p3,h3⟩ := run108 h2
@@ -327,7 +340,7 @@ def returnedTo (c : Call) (s : RAMMachine) :=
   setReg (setReg (phase c (unwound c s) 134) .nextPC c.g.d.b.ret) .PC c.g.d.b.ret
 
 theorem deallocate {data : Bytes} (h : At c data 130 s) :
-    Route c s [cpu c.g.d.key 130 []] (unwound c s) ∧ stable c.g (unwound c s) := by
+    Tracked c s [cpu c.g.d.key 130 []] (unwound c s) ∧ stable c.g (unwound c s) := by
   let q := phase c s 132
   have rd : (rX_bits (.Regidx 2)).run q = .ok (frame c.g.d.b).base q := by
     have sp : q.regs.get? .x2 = some (frame c.g.d.b).base := (read_put_other _ _ _ _ (by decide)).trans h.1.sp
@@ -335,7 +348,8 @@ theorem deallocate {data : Bytes} (h : At c data 130 s) :
   have top : (frame c.g.d.b).base + ((144 : BitVec 12)).signExtend 64 = c.g.d.b.sp := by
     change c.g.d.b.sp - 144#64 + 144#64 = _
     bv_omega
-  refine ⟨tick (c := c) (i := 130) (t := setReg q .x2 c.g.d.b.sp) 51 (by decide) rfl
+  refine ⟨tick (c := c) (i := 130) (t := setReg q .x2 c.g.d.b.sp)
+    ((phase_present c s 132).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 51 (by decide) rfl
     (by decide) h.2 h.1.stable 132 (by decide +kernel) _ rfl ?_ ?_ ?_,?_⟩
   · intro op hit;cases hit
   · exact add_immediate 144 (.Regidx 2) (.Regidx 2) _ rd (by change (wX_bits (.Regidx 2) ((frame c.g.d.b).base + ((144 : BitVec 12)).signExtend 64)).run q = _;rw [top];rfl)
@@ -343,7 +357,7 @@ theorem deallocate {data : Bytes} (h : At c data 130 s) :
   · exact ((h.1.phaseAt 132).stable.set .x2 _ (by simp [saved])).set .PC _ (by simp [scratch])
 
 theorem exitTail {data : Bytes} (h : At c data 130 s) (regs : Restored c s) :
-    Route c s [cpu c.g.d.key 130 [],cpu c.g.d.key 132 []] (returnedTo c s) ∧ ABI c (returnedTo c s) := by
+    Tracked c s [cpu c.g.d.key 130 [],cpu c.g.d.key 132 []] (returnedTo c s) ∧ ABI c (returnedTo c s) := by
   obtain ⟨p,f⟩ := deallocate h
   let b := unwound c s
   let q := phase c b 134
@@ -355,8 +369,8 @@ theorem exitTail {data : Bytes} (h : At c data 130 s) (regs : Restored c s) :
       Std.ExtDHashMap.get?_insert,link]
   obtain ⟨_,zca,lpad⟩ := c.loaded.live _ st
   refine ⟨p.cons (tick (c := c) (i := 132) (t := setReg q .nextPC c.g.d.b.ret)
-    52 (by decide) rfl (by decide) (read_put _ _ _) f 134 (by decide +kernel)
-    c.g.d.b.ret rfl ?_ ?_ (read_put _ _ _)),read_put _ _ _,?_⟩
+    ((phase_present c b 134).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 52 (by decide) rfl (by decide) (read_put _ _ _) f 134 (by decide +kernel)
+    c.g.d.b.ret rfl ?_ ?_ (read_put _ _ _)),read_put _ _ _,?_,st.retains⟩
   · intro op hit;cases hit
   · exact run_link_return q _ (Offset c.g.d.b.entry 134) ra (read_put _ _ _) (linkAligned c) zca lpad
   · intro r nr
@@ -376,7 +390,7 @@ theorem exitTail {data : Bytes} (h : At c data 130 s) (regs : Restored c s) :
 theorem exitBlock {data : Bytes} {status : Nat} (h : At c data 104 s)
     (value : s.regs.get? .x10 = some (BitVec.ofNat 64 status)) :
     ∃ t, (ABI c t ∧ Frame c t ∧ t.regs.get? .x10 = some (BitVec.ofNat 64 status) ∧
-      View c data 13 t) ∧ Route c s (exitEvents c.g.d.key) t := by
+      View c data 13 t) ∧ Tracked c s (exitEvents c.g.d.key) t := by
   obtain ⟨a,ha,ra,va,first⟩ := reload h
   obtain ⟨path,abi⟩ := exitTail ha ra
   refine ⟨returnedTo c a,⟨abi,ha.1.frame,?_,ha.1.view⟩,.append first path⟩

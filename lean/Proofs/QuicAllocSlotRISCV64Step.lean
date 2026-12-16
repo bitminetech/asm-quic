@@ -26,7 +26,7 @@ def skipStep (base : Address) (off : Nat) (s : RAMMachine) : RAMMachine :=
 
 structure At {a : Invocation} (load : Load .linuxRV) (s : RAMMachine) (off : Nat) : Prop where
   pc : s.regs.get? .PC = some (address load.actualEntry off)
-  frame : ProtectedFrame a.footprint a.initial s
+  frame : ResidentFrame a.footprint a.initial s
 
 abbrev ReadableReg (n : Nat) : Prop :=
   n = 0 ∨ n = 1 ∨ n = 5 ∨ n = 6 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13
@@ -37,8 +37,8 @@ def HasWord (s : RAMMachine) (n : Nat) (v : Address) : Prop :=
   if n = 0 then v = 0 else s.regs.get? (xreg n) = some (word n v)
 
 theorem stage_frame (a : Invocation) (base : Address) (off : Nat) (s : RAMMachine) :
-    ProtectedFrame a.footprint s (stage base off s) :=
-  frame_put _ _ _ _ (by simp [ScratchRegister])
+    ResidentFrame a.footprint s (stage base off s) :=
+  resident_put _ _ _ _ (by simp [ScratchRegister])
 
 theorem stage_reads {s : RAMMachine} (base : Address) (off n : Nat) (v : Address)
     (known : ReadableReg n) (h : HasWord s n v) :
@@ -70,8 +70,8 @@ theorem one_reg {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
   refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
   · rw [regStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
-  · exact frame_trans (frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (xreg_scratch known))) (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (resident_put _ _ _ _ (xreg_scratch known))) (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
@@ -97,8 +97,8 @@ theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
   refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
   · rw [storeStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
-  · exact frame_trans (frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (patch_frame entry _ _ _ _ scope)) (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (patch_frame entry _ _ _ _ scope)) (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem one_jump {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
@@ -108,11 +108,11 @@ theorem one_jump {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
     Steps load.actualEntry [observe (address load.actualEntry off) off s] s
         (jumpStep load.actualEntry off s dest) ∧
       (jumpStep load.actualEntry off s dest).regs.get? .PC = some dest ∧
-      ProtectedFrame a.footprint a.initial (jumpStep load.actualEntry off s dest) := by
+      ResidentFrame a.footprint a.initial (jumpStep load.actualEntry off s dest) := by
   have advances := retire_at entry h.frame site h.pc dest effect (read_put _ _ _)
   exact ⟨.next site h.pc advances (.nil _), read_put _ _ _,
-    frame_trans (frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (by simp [ScratchRegister]))) (frame_put _ _ _ _ (by simp [ScratchRegister]))⟩
+    resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))) (resident_put _ _ _ _ (by simp [ScratchRegister]))⟩
 
 theorem one_skip {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
@@ -124,8 +124,8 @@ theorem one_skip {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
   refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
   · rw [skipStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
-  · exact frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem word_seen {s : RAMMachine} {n : Nat} {v : Address} (h : HasWord s n v)
     (nonzero : n ≠ 0) : s.regs.get? (xreg n) = some (word n v) := by
@@ -203,7 +203,7 @@ theorem one_load8 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
       At (a := a) load (regStep load.actualEntry off s src (mappedBytes (mapping a s) v 8)) (off+4) := by
   apply one_reg entry h site writes
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have zero : v+sign_extend (m := 64) (0#12) = v := by change v+0#64 = v; simp
   have ex := load_word entry f 0 _ src v (stage_reads _ _ _ _ known has) writes
     (zero.symm ▸ scope) (zero.symm ▸ align)
@@ -222,7 +222,7 @@ theorem one_load4 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
       At (a := a) load (regStep load.actualEntry off s 6 value) (off+4) := by
   apply one_reg entry h site (by decide)
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have ex := load_used entry f imm v (stage_reads _ _ 5 _ (by decide) has)
     (addr.symm ▸ scope) (addr.symm ▸ align)
   rw [addr] at ex
@@ -250,7 +250,7 @@ theorem one_branch {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       At (a := a) load t (if taken then dest else off+4) := by
   dsimp only
   let staged := stage load.actualEntry off s
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have compressed := (entry.live staged f).2.1
   have pc : staged.regs.get? .PC = some (address load.actualEntry off) :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc
@@ -295,7 +295,7 @@ theorem one_jal {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
       (jumpStep load.actualEntry off s (address load.actualEntry dest)) ∧
     At (a := a) load (jumpStep load.actualEntry off s (address load.actualEntry dest)) dest := by
   let staged := stage load.actualEntry off s
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have compressed := (entry.live staged f).2.1
   have pc : staged.regs.get? .PC = some (address load.actualEntry off) :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc
@@ -311,9 +311,9 @@ theorem one_return {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     Steps load.actualEntry [observe (address load.actualEntry off) off s] s
         (jumpStep load.actualEntry off s (returnPC load)) ∧
       (jumpStep load.actualEntry off s (returnPC load)).regs.get? .PC = some (returnPC load) ∧
-      ProtectedFrame a.footprint a.initial (jumpStep load.actualEntry off s (returnPC load)) := by
+      ResidentFrame a.footprint a.initial (jumpStep load.actualEntry off s (returnPC load)) := by
   let staged := stage load.actualEntry off s
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have live := entry.live staged f
   have atLink : staged.regs.get? .x1 = some (returnPC load) := by
     rw [← f.1 .x1 (by simp [ScratchRegister])]
@@ -334,7 +334,7 @@ theorem one_store4 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       At (a := a) load t (off+4) := by
   apply one_store entry h site dest 4 _ scope
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have ex := store4 entry f imm _ _ ptr value
     (stage_reads _ _ _ _ baseKnown hasBase) (stage_reads _ _ _ _ srcKnown hasSrc)
     (addr.symm ▸ scope) (addr.symm ▸ align)
@@ -354,7 +354,7 @@ theorem one_store8 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
       At (a := a) load t (off+4) := by
   apply one_store entry h site dest 8 _ scope
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have ex := store8 entry f imm _ _ ptr value
     (stage_reads _ _ _ _ baseKnown hasBase) (stage_reads _ _ _ _ srcKnown hasSrc)
     (addr.symm ▸ scope) (addr.symm ▸ align)

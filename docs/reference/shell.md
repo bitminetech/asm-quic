@@ -468,60 +468,99 @@ quic_shell_fcntl(socket, command, value) -> result
 
 ## Function `quic_shell_wsa_start`
 
-Starts Winsock 2.2.
+Requests Winsock 2.2 for a pending bind.
 
 ### Signature
 
 ```
-quic_shell_wsa_start() -> result
+quic_shell_wsa_start() -> status
 ```
+
+### Returns
+
+- Zero on success. Otherwise the unsigned low 32 bits of the WSAStartup error code, extended to u64.
+
+### Caller must
+
+- Use the Windows 10 Winsock 2.2 profile with synchronous startup, outside DLL initialization. Serialize the use and cleanup of each acquired reference.
+- Supply the aligned stack and loader bindings in the [Windows requirements](../formal/windows-winsock.md). Treat startup, its result and its timing as public.
 
 ### Function does
 
-- Returns the WSAStartup result: 0 when Winsock started.
+- Calls WSAStartup once with version 0x0202 and a private WSADATA buffer.
+- On success, transfers one startup reference to the caller. Bind must balance it with WSACleanup on failure or transfer it to the socket on success. Closing that socket balances the reference.
+
+### Function never
+
+- Retains the private buffer, opens a socket or calls WSACleanup.
+- Transfers a startup reference on failure.
+
+### Proof
+
+- `equal` covers the synchronous Windows profile through the first return, including its PE import thunk. The `StartupExpected` statements for [ARM64](../../lean/Expected/QuicWinsockARM64.lean) and [x86-64](../../lean/Expected/QuicWinsockX86.lean) use the [Winsock reference](../../lean/Reference/QuicWinsock.lean).
 
 ### Limits
 
-- Stack of its own: 464 bytes on Windows x86-64, 432 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own is 464 bytes on x86-64 including the incoming return slot and 432 bytes on ARM64. Reserve another eight bytes for the x86-64 native call's return slot and the platform's native stack allowance.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_shell_wsa_start`, local to its object.
 - OS: Windows.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The API call uses the native library ABI.
 
 ## Function `quic_shell_no_connreset`
 
-Turns off WSAECONNRESET on a UDP socket.
+Requests suppression of WSAECONNRESET for UDP reads.
 
 ### Signature
 
 ```
-quic_shell_no_connreset(socket)
+quic_shell_no_connreset(socket, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `socket` | input | u64 |
+| `socket` | input | 8 bytes holding the little-endian native SOCKET value |
+| `result` | output | 8 bytes for the zero-extended low 32 bits of the WSAIoctl result |
+
+### Returns
+
+- Zero after the attempt, including when Winsock rejects the option. The result is 0 on success and 0xffffffff on SOCKET_ERROR.
+
+### Caller must
+
+- Own a newly created UDP socket with an active Winsock reference and exclusive access to its configuration. Use the synchronous [Windows profile](../formal/windows-winsock.md).
+- Provide separate aligned buffers outside the private stack and code. Treat the handle, buffer addresses, operation, result and timing as public.
 
 ### Function does
 
-- Calls WSAIoctl SIO_UDP_CONNRESET with FALSE.
+- Calls WSAIoctl once with SIO_UDP_CONNRESET and a four-byte FALSE. It supplies no output payload, overlapped operation or completion routine.
+- Reports the native outcome through `result`. Bind can proceed in either case. If bind subsequently fails it must close the provisional socket.
+
+### Function never
+
+- Changes the input, takes ownership of the socket or retains either pointer.
+- Submits pending work or installs a callback.
+
+### Proof
+
+- `equal` covers the synchronous Windows profile through the first return, including its PE import thunk. The `ResetExpected` statements for [ARM64](../../lean/Expected/QuicWinsockARM64.lean) and [x86-64](../../lean/Expected/QuicWinsockX86.lean) use the [Winsock reference](../../lean/Reference/QuicWinsock.lean).
 
 ### Limits
 
-- Stack of its own: 96 bytes on Windows x86-64, 48 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own is 96 bytes on x86-64 including the incoming return slot and 48 bytes on ARM64. Reserve another eight bytes for the x86-64 native call's return slot and the platform's native stack allowance.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_shell_no_connreset`, local to its object.
 - OS: Windows.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
-- Argument order: `socket`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The API call uses the native library ABI.
+- Argument order: `socket`, then `result`.
 
 ## Function `quic_shell_now`
 

@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicHistoryReserveTraces
 import Expected.QuicHistoryReserveRISCV64
 import Proofs.QuicHistoryReserveBaseline
@@ -18,10 +19,10 @@ open Quic.HeapFree.RISCV64 (mappedRead mappedBytesView reg)
 open Quic.HeapAlloc.Registered (inside)
 open Quic.HeapAlloc (Heap Bytes readLE)
 
-theorem stable.extend {g : Guest} (h : stable g s) (more : ProtectedFrame g.footprint s t) :
+theorem stable.extend {g : Guest} (h : stable g s) (more : ResidentFrame g.footprint s t) :
     stable g t := by
   refine ⟨fun r nr ns => (h.1 r nr ns).trans (more.1 r ?_),
-    fun i hi => (h.2 i hi).trans (more.2 i hi)⟩
+    (fun i hi => (h.2 i hi).trans (more.2 i hi)), h.retains.trans more.retains⟩
   simp only [scratch,List.mem_cons,List.not_mem_nil,or_false] at nr
   unfold ScratchRegister
   simp only [not_or] at nr ⊢
@@ -65,9 +66,9 @@ def outside (g : Guest) (i : Nat) :=
 
 def protectedBytes (g : Guest) (i : Nat) := g.footprint i ∨ outside g i
 
-theorem restrictFrame {g : Guest} (h : ProtectedFrame (protectedBytes g) s t) :
-    ProtectedFrame g.footprint s t :=
-  ⟨h.1,fun i h' => h.2 i (Or.inl h')⟩
+theorem restrictFrame {g : Guest} (h : ResidentFrame (protectedBytes g) s t) :
+    ResidentFrame g.footprint s t :=
+  ⟨h.1,(fun i h' => h.2 i (Or.inl h')),h.retains⟩
 
 theorem protectedStore (c : Call) (v : Address) (w : Nat) (h : canWrite c.g.d.b v w) :
     ∀ i < w, ¬ protectedBytes c.g (c.g.physical (v + BitVec.ofNat 64 i)).toNat := by

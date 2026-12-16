@@ -256,3 +256,18 @@
     ldr     x9, [x28, #SC_ACTIONS]
     add     x0, x9, x0
 .endm
+
+/* Marshal the connection offset in a dead local word. */
+.macro CONNECTION_REQUEST
+    sub     x9, x19, x27
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+.endm
+
+.macro INITIAL_REQUEST extra
+    sub     x9, x19, x27
+    stp     x9, xzr, [sp, #(96 + \extra)]
+    mov     x0, x27
+    add     x1, sp, #(96 + \extra)
+.endm

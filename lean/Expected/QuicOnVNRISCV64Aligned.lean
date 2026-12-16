@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicOnVNRISCV64
 
 noncomputable section
@@ -34,10 +35,10 @@ structure AlignedLoaded (l : Load .linuxRV) (s : State) : Prop where
   mstatus : ∃ bits : Word, s.cpu.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
   mode : ∀ live, ControlsAgree s.cpu live →
     ∃ mode, (translationMode .User).run live = .ok mode live
-  fetch : ∀ live, ProtectedFrame s.footprint s.cpu live → ∀ i ∈ [0,4],
+  fetch : ∀ live, ResidentFrame s.footprint s.cpu live → ∀ i ∈ [0,4],
     InitialFetchGranules (view s live) live (atOffset l.actualEntry i)
       (prefixHalfword i) (prefixHalfword (i+2))
-  descriptor : ∀ live, ProtectedFrame s.footprint s.cpu live → ∀ i ∈ [0,8],
+  descriptor : ∀ live, ResidentFrame s.footprint s.cpu live → ∀ i ∈ [0,8],
     let a := atOffset (reg s.cpu .x12) i
     OrdinaryRead (view s live) live a 8 (.Load .Data) ∧
       (transform_effective_address (.Virtaddr a) (.Load .Data)).run live = .ok (.Virtaddr a) live

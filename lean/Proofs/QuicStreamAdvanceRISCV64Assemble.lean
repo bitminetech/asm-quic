@@ -77,7 +77,7 @@ theorem total (entry : Ready l a) : ∃ es r, Completed l a es r := by
     unfold arena
     rw [mem];exact v4
   have path := h1.append (h2.append (h3.append (h4.append h5)))
-  exact ⟨_,r,⟨rfl,path.checked.full srv e,pc⟩,status,abi,⟨d,srv,path.checked⟩,
+  exact ⟨_,r,path.scratch srv.registers,⟨rfl,path.checked.full srv e,pc⟩,status,abi,⟨d,srv,path.checked⟩,
     path.allowed,outside c4 mem,Plan.result (p := buffers a) plan final,log⟩
 
 theorem arbitrary {r : Invocation × RAMMachine} {es : List Event}

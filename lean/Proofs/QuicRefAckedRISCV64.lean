@@ -88,7 +88,7 @@ theorem implements : Equal (Registered.requirements registered) := by
     intro l a z t e run
     obtain ⟨_,done⟩ := arbitrary e run
     have ret := done.abi
-    exact ⟨ret.pc,ret.regs,ret.footprint⟩
+    exact ⟨ret.pc,ret.regs,ret.footprint,ret.retains⟩
   have calls : m.callees := ⟨RefStream.RISCV64.linux_equal,StreamResetAcked.RISCV64.linux_equal,
     StreamAcked.RISCV64.implements⟩
   have acc := certified

@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicRangesAddRISCV64Step
 import Proofs.QuicRangesAddByteOrder
 import Proofs.RISCV64StableRAM
@@ -14,7 +15,7 @@ open Quic.Put24.Contract (Load)
 theorem stable_put (c : Invocation) {s : RAMMachine} (live : Tracked c s)
     (reg : Register) (value : RegisterType reg) (scratch : ScratchRegister reg) :
     Tracked c (put s reg value) := by
-  refine ⟨frame_trans live.1 (frame_put c.footprint s reg value scratch),?_⟩
+  refine ⟨resident_trans live.1 (resident_put c.footprint s reg value scratch),?_⟩
   intro r h
   by_cases eq : r = reg
   · subst r
@@ -27,8 +28,8 @@ theorem stable_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
     (admitted : Admitted load c) (live : Tracked c s) (i : Nat) (value : Address)
     (within : i+8 ≤ listBytes (bytes c c.state) (layout load c)) :
     Tracked c (patchWord s (c.listPhysical + BitVec.ofNat 64 i) value) := by
-  refine ⟨frame_trans live.1 ?_,live.2⟩
-  apply frame_patchWord
+  refine ⟨resident_trans live.1 ?_,live.2⟩
+  apply resident_patchWord
   intro k hk
   rw [BitVec.add_assoc, ← BitVec.ofNat_add]
   exact admitted.listNotProtected _ (by omega)
@@ -36,8 +37,8 @@ theorem stable_word {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
 theorem stable_count {load : Load .linuxRV} {c : Invocation} {s : RAMMachine}
     (admitted : Admitted load c) (live : Tracked c s) (value : BitVec 8) :
     Tracked c (patchRAM s c.listPhysical value) := by
-  refine ⟨frame_trans live.1 ?_,live.2⟩
-  apply frame_patch
+  refine ⟨resident_trans live.1 ?_,live.2⟩
+  apply resident_patch
   have nonempty : 0 < listBytes (bytes c c.state) (layout load c) := by
     unfold listBytes RangesRemove.listSize
     dsimp only

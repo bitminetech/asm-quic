@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicWakeAtRV
 import Expected.QuicLookupRISCV64
 import Expected.QuicConnDeadlineBaseline
@@ -27,10 +28,11 @@ structure Guest where
 def mapping (g : Guest) (s : RAMMachine) : LinuxMapping :=
   ⟨mappedRead g.physical s,g.d.w.executable,g.d.w.readable⟩
 
-def stable (g : Guest) (s : RAMMachine) :=
-  (∀ r, ¬ scratch r → r ≠ .x1 → r ≠ .x2 → r ≠ .x9 → r ≠ .x18 → r ≠ .x19 →
-    g.s.regs.get? r = s.regs.get? r) ∧
-  ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+structure stable (g : Guest) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ scratch r → r ≠ .x1 → r ≠ .x2 → r ≠ .x9 → r ≠ .x18 → r ≠ .x19 →
+    g.s.regs.get? r = s.regs.get? r
+  ram : ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+  retains : RetainsRAM g.s s
 
 def canRead (g : Guest) (v : Address) (n : Nat) :=
   n = 8 ∧ v.toNat % 8 = 0 ∧ (g.d.readable v 8 ∨ v = g.d.wake)

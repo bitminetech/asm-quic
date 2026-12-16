@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.RISCV64WordRAM
 import Expected.QuicOnVNContract
 
@@ -135,13 +136,13 @@ structure Loaded (l : Load .linuxRV) (s : State) : Prop where
   user : s.cpu.regs.get? .cur_privilege = some .User
   mode : ∀ live, ControlsAgree s.cpu live →
     ∃ mode, (translationMode .User).run live = .ok mode live
-  fetch : ∀ live, ProtectedFrame s.footprint s.cpu live → ∀ i ∈ offsets,
+  fetch : ∀ live, ResidentFrame s.footprint s.cpu live → ∀ i ∈ offsets,
     InitialFetchGranules (view s live) live (atOffset l.actualEntry i) (halfword i) (halfword (i+2))
-  load : ∀ live, ProtectedFrame s.footprint s.cpu live →
+  load : ∀ live, ResidentFrame s.footprint s.cpu live →
     ∀ a width, readScope (key l s) a width →
       OrdinaryRead (view s live) live a width (.Load .Data) ∧
       (transform_effective_address (.Virtaddr a) (.Load .Data)).run live = .ok (.Virtaddr a) live
-  store : ∀ live, ProtectedFrame s.footprint s.cpu live →
+  store : ∀ live, ResidentFrame s.footprint s.cpu live →
     ∀ i ∈ (fields (readConnection (read s) (key l s).conn)).map Prod.fst,
       let a := atOffset (key l s).conn i
       OrdinaryWordWrite live a (s.physical a)

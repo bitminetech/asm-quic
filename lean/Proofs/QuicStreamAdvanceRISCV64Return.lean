@@ -24,14 +24,14 @@ def returnTrace (p : Buffers) : List Event :=
 
 theorem return_zero (e : Loaded l a) (sp : HasWord s 2 (frame (buffers a)))
     (link : wordAt (bytes a s) (slot (buffers a) 40) = (buffers a).ret) (pc : At (a := a) l s 164) :
-    ∃ t, Steps l.actualEntry a.callee.actualEntry (returnTrace (buffers a)) s t ∧
+    ∃ t, Tracked l.actualEntry a.callee.actualEntry (returnTrace (buffers a)) s t ∧
       t.regs.get? .PC = some (continuation l) ∧ bytes a t = bytes a s ∧
-      reg t .x10 = 0 ∧ ProtectedFrame a.footprint a.initial t := by
+      reg t .x10 = 0 ∧ ResidentFrame a.footprint a.initial t := by
   let p := buffers a
   let m := bytes a s
   have mStart : bytes a s = m := rfl
   obtain ⟨s48,run48,pc48,m48,w48_2,w48_10⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 164] s u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 164] s u ∧
         At (a := a) l u 166 ∧ bytes a u = m ∧
         HasWord u 2 (frame p) ∧
         HasWord u 10 (0) := by
@@ -49,7 +49,7 @@ theorem return_zero (e : Loaded l a) (sp : HasWord s 2 (frame (buffers a)))
     exact ⟨_,run,pc,mem,regStep_keeps sp (by decide) (by decide) (by decide),
       result⟩
   obtain ⟨s50,run50,pc50,m50,w50_2,w50_10,w50_1⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 166 [(.read,slot p 40,8)]] s48 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 166 [(.read,slot p 40,8)]] s48 u ∧
         At (a := a) l u 168 ∧ bytes a u = m ∧
         HasWord u 2 (frame p) ∧
         HasWord u 10 (0) ∧
@@ -74,7 +74,7 @@ theorem return_zero (e : Loaded l a) (sp : HasWord s 2 (frame (buffers a)))
       regStep_keeps w48_10 (by decide) (by decide) (by decide),
       result⟩
   obtain ⟨s52,run52,pc52,m52,w52_2,w52_10,w52_1⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 168] s50 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 168] s50 u ∧
         At (a := a) l u 170 ∧ bytes a u = m ∧
         HasWord u 2 (p.sp) ∧
         HasWord u 10 (0) ∧

@@ -79,7 +79,7 @@ theorem readStream (e : Loaded l a) {dst : Nat} (pc : At (a := a) l s i)
     (off : sign_extend (m := 64) (BitVec.ofNat 12 o) = BitVec.ofNat 64 o) :
     let v := readWord m (streamKey a + o)
     let u := regStep l.actualEntry i s dst v
-    Steps l.actualEntry a.callee.actualEntry [observe (address l.actualEntry i) i s] s u ∧
+    Tracked l.actualEntry a.callee.actualEntry [observe (address l.actualEntry i) i s] s u ∧
       At (a := a) l u (i + instructionWidth i) := by
   have step := one_load8 (src := 5) (dst := dst) e pc site (by decide) writes _ base
     _ encoding _ (by rw [off]) (canField e room aligned).1

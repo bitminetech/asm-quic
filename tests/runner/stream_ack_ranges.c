@@ -123,6 +123,8 @@ static unsigned check_widened_loss(void) {
     return 0;
 }
 
+extern word quic_ref_lost(word *, const word *);
+extern word quic_stream_lost(word *, const word *);
 extern word quic_ref_acked(word *, const word *);
 extern word quic_record_gone(word *, const word *);
 
@@ -177,6 +179,44 @@ static int check_dispatch(unsigned tag, unsigned lookup, unsigned fin, unsigned 
     if (quic_record_gone(s,request) || request[0] != conn || request[1] != record ||
         request[2] != 1) return 23;
     for (unsigned j = 0; j < n+2; ++j) if (guard[j] != copy[j]) return 24;
+    /* Repeat as a loss. The second reference schedules MAX_DATA, so the
+     * caller has to preserve the connection and advance the frame offset. */
+    for (unsigned j = 0; j < n+2; ++j) guard[j] = original[j];
+    request[2] = 0;
+    word loss[] = {~0ULL,ref,conn,space,~0ULL};
+    unsigned pn = (conn+344+space*496)/8;
+    s[pn] = lookup == 1 ? 4 : 0;
+    s[pn+384/8] = lookup == 2 ? start - 1 : start + 1;
+    s[ref/8+2] = 3;
+    s[(conn+72)/8] = 0x8000000000000000ULL;
+    s[(conn+224)/8] = ~0ULL;
+    for (unsigned j = 0; j < n+2; ++j) original[j] = copy[j] = guard[j];
+    if (tag == 1 && !(want[pn] & 4) && start < want[pn+384/8])
+        want[pn+384/8] = start;
+    if (tag == 3) want[(conn+72)/8] |= 128;
+    if (tag == 5) want[(conn+72)/8] |= 256;
+    if (tag == 6) want[(conn+72)/8] |= 64;
+    if (tag == 9) want[(conn+224)/8] = index;
+    if (lookup == 0) {
+        word range[] = {start,start+length,fin};
+        if (tag == 2 && quic_stream_lost(want+slot/8,range)) return 25;
+        if (tag == 4) want[slot/8+flags] |= 4096;
+        if (tag == 7) want[slot/8+flags] |= 512;
+        if (tag == 8) want[slot/8+flags] |= 1024;
+    }
+    if (quic_ref_lost(s,loss+1) || loss[0] != ~0ULL || loss[1] != ref ||
+        loss[2] != conn || loss[3] != space || loss[4] != ~0ULL) return 26;
+    for (unsigned j = 0; j < n+2; ++j) {
+        if (guard[j] != copy[j]) return 27;
+        guard[j] = original[j];
+    }
+    want[record/8+2] &= ~(1ULL << 24);
+    want[(conn+2224)/8] = fin ? 40 : 0;
+    want[counter] = 0;
+    want[(conn+72)/8] |= 128;
+    if (quic_record_gone(s,request) || request[0] != conn || request[1] != record ||
+        request[2] != 0) return 28;
+    for (unsigned j = 0; j < n+2; ++j) if (guard[j] != copy[j]) return 29;
     return 0;
 }
 

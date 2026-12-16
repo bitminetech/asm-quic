@@ -1942,11 +1942,11 @@ END_FUNCTION quic_on_fin
  * rbx the connection, rbp the TLS block. r12 the message.
  */
 LOCAL_FUNCTION quic_client_finish
-    ENTER   CM_LOCALS
+    ENTER   CM_LOCALS, 0, 2
     call    quic_app_keys
+    SCR     %r12, SC_TLS
     cmpq    $0, T_CERT_REQ(%rbp)
     je      1f
-    SCR     %r12, SC_TLS
     CERT_MESSAGE_TO_TLS CM_CLIENT_REQUEST
     mov     %r12, %rsi
     mov     $SPACE_HANDSHAKE, %edi
@@ -1963,8 +1963,7 @@ LOCAL_FUNCTION quic_client_finish
     call    quic_crypto_out
     test    %rax, %rax
     jnz     9f
-1:  SCR     %r12, SC_TLS
-    mov     %r12, %rdi
+1:  mov     %r12, %rdi
     lea     T_C_HS(%rbp), %rsi
     call    quic_fin_message
     mov     %rax, %rdx
@@ -1974,9 +1973,9 @@ LOCAL_FUNCTION quic_client_finish
     call    quic_crypto_out
     test    %rax, %rax
     jnz     9f
+    CONNECTION_REQUEST
     call    quic_handshake_complete
-    xor     %eax, %eax
-9:  LEAVE   CM_LOCALS
+9:  LEAVE   CM_LOCALS, 0, 2
 END_FUNCTION quic_client_finish
 
 /* ---------------------------------------------------------------- Server */
@@ -2433,7 +2432,7 @@ END_FUNCTION quic_server_flight
  * r12 space, r13 type, X23 body, X24 end.
  */
 LOCAL_FUNCTION quic_tls_message
-    ENTER   0
+    ENTER   0, 0, 2
     mov     %rdi, %r12
     mov     %rsi, %r13
     mov     %rdx, X23(%rsp)
@@ -2542,8 +2541,8 @@ LOCAL_FUNCTION quic_tls_message
     jne     61f
     call    quic_client_finish
     jmp     99f
-61: call    quic_handshake_complete         /* server: the client is verified */
-    xor     %eax, %eax
+61: CONNECTION_REQUEST
+    call    quic_handshake_complete         /* server: the client is verified */
     jmp     99f
 7:  cmp     $SPACE_INITIAL, %r12            /* server: ClientHello */
     jne     90f
@@ -2592,7 +2591,7 @@ LOCAL_FUNCTION quic_tls_message
 90: mov     $(TLS_ERR + ALERT_UNEXPECTED), %eax
     jmp     99f
 91: mov     $(TLS_ERR + ALERT_INTERNAL), %eax
-99: LEAVE   0
+99: LEAVE   0, 0, 2
 END_FUNCTION quic_tls_message
 
 /* quic_append_in(transcript, source_base, input) -> status.
@@ -2604,25 +2603,29 @@ LOCAL_FUNCTION quic_append_in
 END_FUNCTION quic_append_in
 
 /*
- * quic_handshake_complete(): the TLS handshake is complete (RFC 9001 section
- * 4.1.1). A server confirms it at once and sends HANDSHAKE_DONE; the
- * application hears CONNECTED. rbx the connection, rbp the TLS block.
+ * quic_handshake_complete(state, connection) -> status. The connection
+ * supplies the TLS offset. A server confirms the handshake immediately,
+ * queues HANDSHAKE_DONE and discards the Handshake space.
  */
 LOCAL_FUNCTION quic_handshake_complete
-    ENTER   0
+    ENTER   0, 0, 1
+    mov     (%rsi), %rbx
+    add     %rdi, %rbx
+    mov     C_TLS(%rbx), %rbp
+    add     %rdi, %rbp
     movq    $TS_DONE, T_STAGE(%rbp)
-    mov     C_FLAGS(%rbx), %rax
-    or      $(CF_COMPLETE | CF_TELL), %rax
-    cmpq    $0, C_ROLE(%rbx)
-    je      1f
-    or      $(CF_CONFIRMED | CF_DONE_FRAME), %rax
-1:  mov     %rax, C_FLAGS(%rbx)
+    orq     $(CF_COMPLETE | CF_TELL), C_FLAGS(%rbx)
     movq    $CS_ACTIVE, C_STATE(%rbx)
     cmpq    $0, C_ROLE(%rbx)
     je      2f
-    mov     $SPACE_HANDSHAKE, %edi
+    orq     $(CF_CONFIRMED | CF_DONE_FRAME), C_FLAGS(%rbx)
+    mov     (%rsi), %rax
+    mov     %rax, X23(%rsp)
+    movq    $SPACE_HANDSHAKE, X24(%rsp)
+    mov     %rsp, %rsi
     call    quic_discard_space
-2:  LEAVE   0
+2:  xor     %eax, %eax
+    LEAVE   0, 0, 1
 END_FUNCTION quic_handshake_complete
 
 /*

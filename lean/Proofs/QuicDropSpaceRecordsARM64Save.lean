@@ -79,7 +79,7 @@ theorem saveAll (c : Call os) : ∃ t, Route c.a.b c.s (saves c.a.b) t ∧ Live 
       ((saveState b.base s 4).sp + pairOffset 4) (congrArg (· + pairOffset 4) sp) rfl rfl
   rw [loc] at run
   rw [sp] at pushed
-  refine ⟨_,.scalar (run.append (step.append pushed)) ?_,⟨h5,sp,c.running,rfl,rfl⟩,pc,c.state,c.source⟩
+  refine ⟨_,.scalar (run.append (step.append pushed)) ?_,⟨h5,sp,c.running,rfl,⟨rfl,rfl⟩⟩,pc,c.state,c.source⟩
   simp (disch := decide) [saves,saveEvents,here,writeHere]
 
 end Quic.DropSpaceRecords.ARM64

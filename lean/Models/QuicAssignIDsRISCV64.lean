@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.RISCV64WordRAM
 import Expected.QuicAssignIDsBaseline
 
@@ -155,11 +156,11 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   stackAligned : s.stack.toNat % 16 = 0
   returnAligned : (returnPC l).toNat % 2 = 0
   returnExecutable : s.mapping.executable (returnPC l)
-  fetch : ∀ t, ProtectedFrame s.footprint s.machine t → ∀ j ∈ sites,
+  fetch : ∀ t, ResidentFrame s.footprint s.machine t → ∀ j ∈ sites,
     InitialFetchGranules s.mapping t (address l.actualEntry j) (halfword j) (halfword (j + 2))
-  dataRead : ∀ t, ProtectedFrame s.footprint s.machine t →
+  dataRead : ∀ t, ResidentFrame s.footprint s.machine t →
     ∀ a ∈ readAddresses (key l s), ReadGrant s t a
-  dataWrite : ∀ t, ProtectedFrame s.footprint s.machine t →
+  dataWrite : ∀ t, ResidentFrame s.footprint s.machine t →
     ∀ a ∈ writeAddresses (key l s), OrdinaryWordWrite t a (s.physicalAt a)
   physicalWrite : ∀ a ∈ writeAddresses (key l s), ∀ j < 8,
     s.physicalAt (address a j) = address (s.physicalAt a) j
@@ -182,7 +183,7 @@ def registered : Model .linuxRV where
   word := word
   status := fun s => (s.machine.regs.get? .x10).getD 0
   abi := fun l s t => t.machine.regs.get? .PC = some (returnPC l) ∧ ControlsAgree s.machine t.machine
-  permissions := fun s t => ProtectedFrame s.footprint s.machine t.machine
+  permissions := fun s t => ResidentFrame s.footprint s.machine t.machine
   effects := fun s t => ControlsAgree s.machine t.machine
 
 end Quic.AssignIDs.RISCV64

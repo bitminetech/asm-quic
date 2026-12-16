@@ -33,7 +33,7 @@ theorem abi (h : Grants g) (f : Frame g m) (e : RestoreEntry m g.base g.fp g.res
   have original : (finish g m).regs.get? .x2 = some g.stack := by
     rw [show g.fp + 128 = g.stack by unfold Guest.fp frameStack;bv_omega] at sp
     exact sp
-  refine ⟨pc,original,?_⟩
+  refine ⟨pc,original,?_,(restoreFrame f).retains⟩
   intro r hr
   by_cases same : r = .x2
   · subst r; exact original.trans h.sp.symm

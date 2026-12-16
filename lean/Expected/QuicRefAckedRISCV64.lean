@@ -18,7 +18,8 @@ open Quic.RefAcked.Registered
 def ABI (a : Invocation) (s : RAMMachine) :=
   s.regs.get? .PC = some (buffers a).ret ∧
   (∀ r, ¬ StreamLoss.RVBody.scratch r → a.initial.regs.get? r = s.regs.get? r) ∧
-  ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+  (∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?) ∧
+  RetainsRAM a.initial s
 
 noncomputable def registered : Model .linuxRV where
   Initial := Invocation

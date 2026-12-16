@@ -7,6 +7,7 @@ import Proofs.QuicRangesRemoveRISCV64Baseline
 
 noncomputable section
 namespace Quic.StreamAdvance.RISCV64
+open Quic.HeapFree.RISCV64 (present_put)
 
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM
@@ -47,7 +48,7 @@ theorem one_remove {a : Invocation} {l : Load .linuxRV} (entry : Loaded l a) {s 
     (h : At (a := a) l s 62)
     (target : address l.actualEntry 62 + sign_extend (m := 64) (578 : BitVec 21) = d.actualEntry) :
     let t := removeStep l.actualEntry d.actualEntry s
-    Steps l.actualEntry a.callee.actualEntry [observe (address l.actualEntry 62) 62 s] s t ∧
+    Tracked l.actualEntry a.callee.actualEntry [observe (address l.actualEntry 62) 62 s] s t ∧
       t.regs.get? .PC = some d.actualEntry ∧ CallFrame a t := by
   let st := stage l.actualEntry 62 s
   have f := h.frame.trans (stage_frame a l.actualEntry 62 s)
@@ -63,7 +64,9 @@ theorem one_remove {a : Invocation} {l : Load .linuxRV} (entry : Loaded l a) {s 
   have ran := retire_linked_at entry h (by decide) d.actualEntry effect
     ((read_put_other _ .x1 .nextPC _ (by decide)).trans (read_put _ _ _))
   have g := f.scratch .nextPC d.actualEntry (by simp [ScratchRegister]) f.present.1 f.present.2
-  exact ⟨.wrapper (by decide) h.pc ran (.stop _),read_put _ _ _,
+  exact ⟨⟨Steps.wrapper (by decide) h.pc ran (.stop _),
+    (((present_put _ _ _).trans (present_put _ _ _)).trans (present_put _ _ _)).trans
+      (present_put _ _ _)⟩,read_put _ _ _,
     (g.bookkeeping .x1 (address l.actualEntry 66) (Or.inl rfl) g.present.1 g.present.2).pc _⟩
 
 theorem removal_keeps {base : Address} {n : Nat} {s : RAMMachine} {v dest : Address}

@@ -321,7 +321,7 @@ END_FUNCTION quic_datagram
  * rbp the packet, r12 the space record, r13 the packet size.
  */
 LOCAL_FUNCTION quic_packet_finish
-    ENTER   SPACE_PTR_LOCALS, 32
+    ENTER   SPACE_PTR_LOCALS, 32, 2
     mov     %rdi, %rbp
     mov     PK_LEN_AT(%rbp), %rdi
     test    %rdi, %rdi
@@ -338,7 +338,6 @@ LOCAL_FUNCTION quic_packet_finish
     mov     %cl, 0(%rax)
     mov     41(%rsp), %cl
     mov     %cl, 1(%rax)
-    add     $2, %rax
 1:  mov     PK_SPACE(%rbp), %rsi
     SPACE_PTR 0, 32
     mov     %rax, %r12
@@ -373,9 +372,9 @@ LOCAL_FUNCTION quic_packet_finish
     jne     9f
     cmpq    $0, C_ROLE(%rbx)
     jne     9f
-    mov     $SPACE_INITIAL, %edi
+    INITIAL_REQUEST
     call    quic_discard_space
-9:  LEAVE   SPACE_PTR_LOCALS, 32
+9:  LEAVE   SPACE_PTR_LOCALS, 32, 2
 END_FUNCTION quic_packet_finish
 
 /* ---------------------------------------------------------------- Packets */

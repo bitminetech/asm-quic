@@ -285,3 +285,27 @@
     mov     (\slot + 16)(%rsp), %rax
     add     SC_ACTIONS(%r14), %rax
 .endm
+
+/* The TLS dispatch and finish paths can lend X23. Frame parsing
+ * retains X23 across confirmation and lends X24 instead. */
+.macro CONNECTION_REQUEST off=0
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, \off(%rsp)
+    mov     %r15, %rdi
+    .if \off
+    lea     \off(%rsp), %rsi
+    .else
+    mov     %rsp, %rsi
+    .endif
+.endm
+
+/* Final call before restoring rbx. Both X23 and X24 are dead. */
+.macro INITIAL_REQUEST
+    sub     %r15, %rbx
+    mov     %rbx, X23(%rsp)
+    xor     %eax, %eax
+    mov     %rax, X24(%rsp)
+    mov     %r15, %rdi
+    mov     %rsp, %rsi
+.endm

@@ -378,6 +378,11 @@ private theorem scanFrameTrans {a b c : State} (ab : ScanFrame a b) (bc : ScanFr
     fun r hr => (bc.nonvolatile r hr).trans (ab.nonvolatile r hr), bc.vector.trans ab.vector,
     bc.syscallTrace.trans ab.syscallTrace, bc.platform.trans ab.platform⟩
 
+private theorem probeReserved (base : Word) (s : State) :
+    (probe base s).regs.read 31 = s.regs.read 31 := by
+  unfold probe
+  split <;> rfl
+
 private theorem probeFrame (base : Word) (s : State) :
     ScanFrame s (probe base s) ∧ reg (probe base s) 3 = reg s 3 ∧
       reg (probe base s) 4 = reg s 4 := by
@@ -478,7 +483,21 @@ private theorem retireScratch (base : Word) (s : State) : reg (retire base s) 5 
     State.setPState, RegFile.read, RegFile.write]
 
 set_option maxHeartbeats 2500000 in
-private theorem scan_scratch : TraceScratchLoopExpected := by
+private theorem scan_scratch :
+  ∀ (base : Word) (s : State), s.pc = atSite base 3 → s.status = .Running →
+    HasImage base s.mem →
+    (reg s 2).toNat ≤ maximumCapacity →
+    (reg s 3).toNat < (reg s 2).toNat →
+    (∀ i, i < (reg s 2).toNat → s.mem.canRead (slotInfoAddress s i) 8 = true) →
+    let result := scan (slotLive s) (reg s 2).toNat (reg s 3).toNat (reg s 4).toNat
+    ∃ events t, Fetched (program base) events s t ∧ t.pc = atSite base 14 ∧
+      ScanFrame s t ∧ (reg t 3).toNat = result.1 ∧ (reg t 4).toNat = result.2.1 ∧
+      events.length ≤ 11 * (reg s 4).toNat + 6 ∧
+      events.filterMap (·.2.1) = result.2.2.map (fun i => (slotInfoAddress s i, 8)) ∧
+      events.filterMap (·.2.2) = [] ∧
+      events = scanTrace base (slotInfoAddress s) (slotLive s) (reg s 2).toNat
+        (reg s 3).toNat (reg s 4).toNat ∧
+      PublicScratch (reg s 4) (reg s 5) (reg t 5) ∧ t.regs.read 31 = s.regs.read 31 := by
   intro base s
   generalize countEq : (reg s 4).toNat = count
   induction count generalizing s with
@@ -487,7 +506,7 @@ private theorem scan_scratch : TraceScratchLoopExpected := by
     have empty : reg s 4 = 0 := BitVec.eq_of_toNat_eq countEq
     have pass := probe_record base s pc running loaded (fun nonzero => (nonzero empty).elim)
     obtain ⟨frame, head, count⟩ := probeFrame base s
-    refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, probeReserved base s⟩
     · simp only [probe, if_pos empty, State.setPC]
     · simp only [head, scan]
     · simpa only [count, scan] using countEq
@@ -521,7 +540,7 @@ private theorem scan_scratch : TraceScratchLoopExpected := by
       simp only [probeTrace, if_neg nonempty, List.length_cons, List.length_nil]
     by_cases oldest : live s = true
     · have physical : slotLive s (reg s 3).toNat = true := (liveAtHead s).symm.trans oldest
-      refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, writes, ?_, ?_⟩
+      refine ⟨probeTrace base s, probe base s, pass, ?_, frame, ?_, ?_, ?_, ?_, writes, ?_, ?_, probeReserved base s⟩
       · simp only [probe, if_neg nonempty, oldest, if_true, State.setPC]
       · simp only [head, scan, physical, if_true]
       · simpa only [count, scan, physical, if_true] using countEq
@@ -557,12 +576,13 @@ private theorem scan_scratch : TraceScratchLoopExpected := by
         rw [stable.capacity] at valid
         rw [infoPreserved stable, stable.memory]
         exact read i valid
-      obtain ⟨es, t, path, donePC, doneFrame, finalHead, finalCount, finalLength, reads, noWrites, matchesPublic, scratch⟩ :=
+      obtain ⟨es, t, path, donePC, doneFrame, finalHead, finalCount, finalLength, reads, noWrites, matchesPublic, scratch, raw⟩ :=
         ih step countNext rfl (stable.running.trans running) (stable.memory ▸ loaded)
           (by simpa only [stable.capacity] using upper) insideNext lease
       refine ⟨probeTrace base s ++ (retireTrace base ++ es), t,
         fetchedAppend pass (fetchedAppend retirement path), donePC,
-        scanFrameTrans stable doneFrame, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+        scanFrameTrans stable doneFrame, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
+        raw.trans (show step.regs.read 31 = s.regs.read 31 from probeReserved base s)⟩
       · rw [finalHead]
         simp only [scan, physical, Bool.false_eq_true, if_false, headEq,
           livePreserved stable, stable.capacity]
@@ -626,7 +646,8 @@ theorem trace_platform :
       events.filterMap (·.2.1) = readTrace s ∧
       events.filterMap (·.2.2) = [(metadata s + 8, 8), (metadata s + 16, 8)] ∧
       events = publicTrace base s ∧
-      platformState t = platformState s ∧ PublicScratch (word s 16) (reg s 5) (reg t 5) := by
+      platformState t = platformState s ∧ t.regs.read 31 = s.regs.read 31 ∧
+      PublicScratch (word s 16) (reg s 5) (reg t 5) := by
   intro base s h
   have entryPath := enter_reads base s h.entry h.running h.image h.metadataReads
   have cap : reg (enter s) 2 = word s 0 := rfl
@@ -649,7 +670,7 @@ theorem trace_platform :
     rw [cap] at safe
     rw [memory, address]
     exact h.ringReads i safe
-  obtain ⟨es, tail, loop, exitPC, safeFrame, scanHead, scanCount, bound, reads, writes, matchesPublic, scratch⟩ :=
+  obtain ⟨es, tail, loop, exitPC, safeFrame, scanHead, scanCount, bound, reads, writes, matchesPublic, scratch, raw⟩ :=
     scan_scratch base (enter s) start h.running h.image
       (by rw [cap]; exact h.boundedCapacity)
       (by rw [cap, oldHead]; exact h.headInRange) lease
@@ -673,7 +694,7 @@ theorem trace_platform :
     (base + 4, some (metadata s + 8, 8), none), (base + 8, some (metadata s + 16, 8), none)]
   refine ⟨pre ++ (es ++ finishTrace base tail), finish tail,
     fetchedAppend entryPath (fetchedAppend loop suffix), ?_, safeFrame.running.trans h.running,
-    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_, ?_, safeFrame.platform, ?_⟩
+    rfl, ?_, safeFrame.stack, ?_, safeFrame.vector, safeFrame.syscallTrace, ?_, ?_, ?_, ?_, safeFrame.platform, raw, ?_⟩
   · exact (safeFrame.nonvolatile 30 (by decide)).trans (enteredRegister s 30 (by decide) (by decide) (by decide))
   · change (tail.mem.write64 (metadata tail + 8) (reg tail 3)).write64
         (metadata tail + 16) (reg tail 4) = _
@@ -708,7 +729,7 @@ theorem trace_platform :
 
 theorem trace_scratch : TraceScratchExpected := by
   intro base s entry
-  obtain ⟨es,t,f,pc,running,status,mem,sp,regs,vec,tr,bound,reads,writes,pub,_,scratch⟩ :=
+  obtain ⟨es,t,f,pc,running,status,mem,sp,regs,vec,tr,bound,reads,writes,pub,_,_,scratch⟩ :=
     trace_platform base s entry
   exact ⟨es,t,f,pc,running,status,mem,sp,regs,vec,tr,bound,reads,writes,pub,scratch⟩
 

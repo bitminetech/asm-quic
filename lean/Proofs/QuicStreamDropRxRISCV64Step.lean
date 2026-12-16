@@ -61,8 +61,8 @@ def HasWord (s : RAMMachine) (n : Nat) (v : Address) : Prop :=
   if n = 0 then v = 0 else s.regs.get? (xreg n) = some (word n v)
 
 theorem stage_frame (a : Invocation) (base : Address) (off : Nat) (s : RAMMachine) :
-    ProtectedFrame a.footprint s (stage base off s) :=
-  frame_put _ _ _ _ (by simp [ScratchRegister])
+    ResidentFrame a.footprint s (stage base off s) :=
+  resident_put _ _ _ _ (by simp [ScratchRegister])
 
 theorem stage_reads {s : RAMMachine} (base : Address) (off n : Nat) (v : Address)
     (known : ReadableReg n) (h : HasWord s n v) :
@@ -130,7 +130,7 @@ theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a
   · rw [storeStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
   · exact CallFrame.trans (CallFrame.trans (CallFrame.trans h.frame (stage_frame a _ _ _))
-      (patch_frame entry _ _ _ _ scope)) (frame_put _ _ _ _ (by simp [ScratchRegister]))
+      (patch_frame entry _ _ _ _ scope)) (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem one_jump {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ rvSites)
@@ -144,7 +144,7 @@ theorem one_jump {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
   have advances := retire_linked_at entry h site dest effect (read_put _ _ _)
   exact ⟨.wrapper site h.pc advances (.stop _), read_put _ _ _,
     CallFrame.trans (CallFrame.trans (CallFrame.trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (by simp [ScratchRegister]))) (frame_put _ _ _ _ (by simp [ScratchRegister]))⟩
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))) (resident_put _ _ _ _ (by simp [ScratchRegister]))⟩
 
 theorem one_skip {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ rvSites)
@@ -157,7 +157,7 @@ theorem one_skip {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
   · rw [skipStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
   · exact CallFrame.trans (CallFrame.trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (by simp [ScratchRegister]))
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem word_seen {s : RAMMachine} {n : Nat} {v : Address} (h : HasWord s n v)
     (nonzero : n ≠ 0) : s.regs.get? (xreg n) = some (word n v) := by

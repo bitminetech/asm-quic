@@ -593,6 +593,12 @@ record's packet number space is 0 through 2 and its frame count is 0 through
 and heap data obey the live node invariants and the frame-handler entry
 requirements. A stale stream reference is permitted.
 
+### Caller must
+
+- Supply the independently established state extent and a live occupied record in the connection's sent-ring allocation. Hold the exclusive state borrow through return.
+- Keep the request, state, stack and loaded code separate. Provide the full nested stack allowance and the stream, range, queue and heap invariants for the next handler after each reference transition.
+- Treat addresses, frame count, ACK mode, packet space, flight and eliciting flags, the subtraction comparison and the zero-count test as public. Apply each selected frame handler's disclosure policy in record order. Protect payloads, packet numbers, send times and keys during setup and result use.
+
 ### Function does
 
 - Clears `SRF_LIVE` in the record's `SR_INFO` word, preserving every other
@@ -604,14 +610,20 @@ requirements. A stale stream reference is permitted.
 - Processes the frame refs once each in increasing record order, after
   retirement and both counter updates. An acknowledgment uses
   `quic_ref_acked` with the state and a borrowed frame-offset word. Loss
-  uses `quic_ref_lost` with the frame reference and the record's space.
+  uses `quic_ref_lost` with the state and a request containing the frame
+  offset, connection offset and packet number space.
   Their state changes are visible to the next frame handler.
 - Returns `QUIC_OK` for every permitted call. It has no external effects.
 
+### Function never
+
+- Writes to the request, reorders references, releases the same chunk twice or schedules an OS operation.
+- Returns an error after updating the record. The enclosing operation controls publication of the changes.
+
 ### Limits
 
-- Its own stack use, including the return address, is 112 bytes on x86-64,
-  112 bytes on ARM64 and 128 bytes on RISC-V. It calls `quic_space` at most
+- Its own stack use, including the return address, is 128 bytes on x86-64,
+  128 bytes on ARM64 and 144 bytes on RISC-V. It calls `quic_space` at most
   once directly and processes at most six frame references. The
   acknowledgment handlers may traverse and free queued stream chunks.
 
@@ -622,36 +634,14 @@ requirements. A stale stream reference is permitted.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `state`, `request`.
 - Called by `quic_on_ack` and `quic_detect_loss`. Both use a dead
-  record/space lookup area in their own stack frame for the request. The
-  loss handler still uses the connection and node state registers, which
-  `quic_record_gone` initializes from its explicit arguments and preserves
-  on return.
+  record/space lookup area in their own stack frame for the request. Both
+  frame handlers borrow a stack request whose first word holds the
+  current frame offset. Only the loss handler reads the next two words.
 
-### Verification
+### Proofs
 
-The byte reference uses the little-endian conversion from ETHLIB
-`c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` and models the frame handlers as
-ordered transitions on the current node state. Five reference vectors cover
-ordinary and saturating flight accounting, preservation of `SRF_ACK_BATCH`,
-non-flight packets, six references in record order, and retirement before
-frame processing. [Reference](../../lean/Reference/QuicRecordGone.lean)
-[Vectors](../../tests/verification/QuicRecordGoneVectors.lean)
-
-The checked reference theorems cover frame count, order, record extent,
-preservation outside the three local accounting words, the live-bit mask,
-and saturating subtraction. The linked call-coordinate proof checks both
-incoming calls and all three nested call targets, including loader slides,
-against all seven runners from assembly revision `8cf85f8`. The ARM64
-model decodes every word of the common Linux, macOS, and Windows image and
-checks the fetched live-bit clear and store from the point where the record
-word is in x22. [Reference proofs](../../lean/Proofs/QuicRecordGoneReference.lean)
-[Linked calls](../../lean/Proofs/QuicRecordGoneLinked.lean)
-[ARM64 decode and store](../../lean/Proofs/QuicRecordGoneARM64.lean)
-
-Whole-call equality remains open. It requires whole-body execution and ABI
-proofs on all three ISAs, composition with the exact linked `quic_space`
-image, and checked linked contracts for `quic_ref_acked` and
-`quic_ref_lost` including the stream and heap operations they invoke.
+- [`equal` statements, assumptions and disclosure](../formal/quic-record-gone.md)
+- [Reference](../../lean/Reference/QuicRecordGone.lean) and [ordered frame effects](../../lean/Reference/QuicRecordGoneProgress.lean)
 
 ## Function `quic_ring_tidy`
 
@@ -835,40 +825,77 @@ quic_ref_acked(state, ref_offset) -> status
 
 ## Function `quic_ref_lost`
 
-Handles a frame of a lost packet.
+Schedules retransmission of information from a lost packet under RFC 9000
+§13.3 and RFC 9002 §6. The frame tags and state offsets are defined in
+`include/state.inc`.
 
 ### Signature
 
 ```
-quic_ref_lost(ref, space)
+quic_ref_lost(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `ref` | input | a frame ref of a record: 16 bytes |
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `state` | state | Aligned live node state with independently established accessible extent |
+| `request` | input | Aligned 24-byte `QRL_*` request disjoint from state and callee stack |
+
+### Caller must
+
+- Supply three little-endian u64 words in order. `QRL_REF` names the
+  aligned 16-byte frame reference within state. `QRL_CONN` names its
+  live connection slot within state. `QRL_SPACE` is the packet number
+  space index, from 0 through 2.
+- Supply the node, connection, stream table and frame layout in
+  `include/state.inc`. Out-of-range indices, stale generations, unused
+  stream slots and unrecognized tags are permitted.
+- For live STREAM references, supply the range invariants required by
+  `quic_stream_lost`. Keep state exclusively accessible during the call.
 
 ### Function does
 
-- Asks for the frame to go out again.
+- For CRYPTO, select the packet number space with `quic_space`. Leave
+  discarded spaces unchanged. Otherwise reduce `SP_CTX_SENT` to the
+  smaller of its old value and the 48-bit start in the reference.
+- For MAX_DATA, MAX_STREAMS or HANDSHAKE_DONE, set `CF_MAX_DATA`,
+  `CF_MAX_STREAMS` or `CF_DONE_FRAME` respectively. For RETIRE_CONNECTION_ID,
+  write the zero-extended 32-bit sequence number to `C_RETIRE_SEQ`.
+- For STREAM, MAX_STREAM_DATA, RESET_STREAM or STOP_SENDING, look up
+  the live slot once with `quic_ref_stream`. Ignore unsuccessful lookups.
+  For STREAM, pass the 48-bit start, start plus the 16-bit length, and
+  the low FIN bit to `quic_stream_lost` as three little-endian u64 words.
+  For the other three tags, set `SF_MSD`, `SF_RESET_SEND` or `SF_STOP_SEND`
+  respectively in the selected slot.
+- Ignore other tags. Return `QUIC_OK` for every permitted invocation.
+  Preserve all bytes outside the indicated updates and temporary stack.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, transfers ownership or retains either pointer.
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The wrapper uses 80 bytes on x86-64 including its return address, 96
+  bytes on ARM64 and 112 bytes on RISC-V. The maximum including nested
+  frames is 216, 224 and 256 bytes respectively. It performs at most
+  one space lookup or one stream lookup followed by one loss update.
+- Geometry, request words, frame tag, stream selection path, discarded
+  bit, CRYPTO cursor comparison and the timing inputs of the selected
+  stream operation are public. The caller protects payloads and secrets
+  during preparation, scheduling and subsequent use of the updated state.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_ref_lost`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `ref`, `space`.
+- Argument order: `state`, `request`.
+
+### Proofs
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-ref-lost.md)
 
 ## Function `quic_ref_stream`
 
@@ -1144,22 +1171,19 @@ quic_detect_loss(state, request) -> status
 | `state` | state | Entire portable node-state allocation, including its aligned connection table, stream table and sent-packet ring. The extent is the size in the node-state header. |
 | `request` | input | 16 aligned bytes outside the state and callee frame. Two little-endian u64 fields give a state-relative offset of a live connection and a packet number space (0 Initial, 1 Handshake, 2 Application). |
 
-The connection offset names a full connection record in the state. The ring
-contains at most its capacity in occupied records. Each live record has a valid
-space and at most six frame references. Live records are in nondecreasing
-send-time order. State-relative spans lie within the state allocation and all
-address arithmetic respects its extent.
+### Caller must
 
-A nonempty ring ends with a `QPH_SIZE` trailer at
-`C_SENT + SR_SIZE * C_SENT_CAP`. The trailer names the state-relative history
-buffer and stores its capacity and count. The count is at most capacity. Each
-`QPH_ENTRY_SIZE` entry contains its packet number, send time, space and
-acknowledgement bit. Entries are sorted by nondecreasing send time. The
-buffer contains every previously acknowledged packet that could fall strictly
-between two eligible newly lost endpoints, including late acknowledgements,
-ACK-only packets and packets in other spaces. The producer may retire an
-entry once no eligible live endpoint sent earlier than it remains. History is
-read-only during loss detection.
+- Supply a live connection in the connection table and a finite current time. Keep every state-relative span within the state extent.
+- Keep at most the ring capacity in occupied records. A nonempty ring has capacity at most 131071 and a head below that capacity.
+- Order live records by nondecreasing send time. Each has a valid space and at most six frame references.
+- Allocate the ring and history separately in the node heap after the connection and stream tables.
+- End a nonempty ring with a `QPH_SIZE` trailer at `C_SENT + SR_SIZE * C_SENT_CAP`. Give the history buffer offset, capacity and count there, with count at most capacity.
+- Store packet number, send time, space and acknowledgement bit in each `QPH_ENTRY_SIZE` history entry. Sort by nondecreasing send time.
+- Retain every acknowledgement that could fall strictly between two eligible newly lost endpoints, including late acknowledgements, ACK-only packets and packets in other spaces. An entry may expire when no eligible live endpoint sent earlier than it remains.
+- Supply the core ABI stack reservation for the detector and nested calls. Keep the request live, read-only and separate from the state and stack.
+- Serialize access to the node and maintain each retirement handler's ownership and queue invariants at its position in the scan.
+- Treat buffer geometry, counts, selected space, ACK presence, packet flags, eligibility and loss decisions, timer comparisons, history traversal and span decisions as public. Apply each invoked callee's disclosure policy.
+- Protect raw packet numbers, send times, payloads and keys during preparation, invocation and result use, subject to the permitted disclosures.
 
 ### Returns
 
@@ -1178,6 +1202,11 @@ read-only during loss detection.
 
 - Makes an OS call.
 
+### Effects
+
+- Preserves the request and history buffer. The caller controls publication of the updated state.
+- Leaves memory outside the state and declared stack unchanged, including on failure.
+
 ### Limits
 
 - Stack of its own is 176 bytes on x86-64 including the return address, 176 bytes on ARM64, and 192 bytes on RISC-V.
@@ -1192,14 +1221,7 @@ read-only during loss detection.
 
 ### Proofs
 
-- Checked development artifacts at `319d5211` cover the fetched ARM64
-  nonempty scan and return in `12fe8844`, with named retirement and ownership
-  premises. The ARM64 proof uses the linked `quic_space`, `quic_record_at`,
-  `quic_cc_lost` and persistent-congestion transitions.
-- For the portable retirement ABI in `8cf85f8`, scoped checks cover the x86-64
-  retirement call and selected threshold and deadline instructions on x86-64
-  and RISC-V. Whole-function equality still requires the linked retirement
-  semantics and remaining per-ISA composition.
+- `equal` covers [ARM64](../../lean/Expected/QuicDetectLossARM64.lean) and [x86-64](../../lean/Expected/QuicDetectLossX86.lean) on Linux, macOS and Windows and [RV64](../../lean/Expected/QuicDetectLossRISCV64.lean) on Linux. The [proof scope](../formal/quic-detect-loss.md) includes retirement, both congestion calls, invalid-space rollback, bounded execution and public traces.
 
 ## Function `quic_cc_acked`
 

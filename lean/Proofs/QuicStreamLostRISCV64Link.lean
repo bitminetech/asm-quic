@@ -32,7 +32,7 @@ def invoke (c : Call) (s : RAMMachine) (next : Nat) (dest link : Address) :=
   setReg (setReg (setReg (phase c s next) .nextPC dest) .x1 link) .PC dest
 
 theorem rangeCall (h : At c data 100 s) :
-    Route c s [cpu c.g.d.key 100 []] (invoke c s 104 c.g.d.b.target (c.g.d.b.resume .linuxRV)) ∧
+    Tracked c s [cpu c.g.d.key 100 []] (invoke c s 104 c.g.d.b.target (c.g.d.b.resume .linuxRV)) ∧
     Ready c data (invoke c s 104 c.g.d.b.target (c.g.d.b.resume .linuxRV)) := by
   let q := phase c s 104
   have st := h.1.phaseAt 104
@@ -43,7 +43,8 @@ theorem rangeCall (h : At c data 100 s) :
       c.g.d.childLoad.elfFixed (Or.inr (Or.inr rfl))]
     decide +kernel
   refine ⟨tick (c := c) (i := 100) (t := setReg (setReg q .nextPC c.g.d.b.target) .x1
-    (Offset c.g.d.b.entry 104)) 37 (by decide) rfl (by decide) h.2 h.1.stable 104
+    (Offset c.g.d.b.entry 104))
+    (((phase_present c s 104).trans (Quic.HeapFree.RISCV64.present_put _ _ _)).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 37 (by decide) rfl (by decide) h.2 h.1.stable 104
       (by decide +kernel) _ rfl ?_ ?_ ?_,?_⟩
   · intro op hit;cases hit
   · have pc : q.regs.get? .PC = some (Offset c.g.d.b.entry 100) :=

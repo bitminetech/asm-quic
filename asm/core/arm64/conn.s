@@ -435,31 +435,33 @@ LOCAL_FUNCTION quic_close_timer
 END_FUNCTION quic_close_timer
 
 /*
- * quic_discard_space(space): the keys of the space go (RFC 9001 section 4.9):
- * its packets leave bytes in flight, its CRYPTO buffers are freed, and the
- * probe count starts again (RFC 9002 section 6.2.2). x19 the connection.
+ * quic_discard_space(state, request) -> status. The QDS request is also
+ * the input to quic_drop_space_records. The stack word for the space offset
+ * is dead before the two heap releases. Both return paths forward status zero.
  */
 LOCAL_FUNCTION quic_discard_space
-    ENTER   SPACE_PTR_LOCALS + HEAP_FREE_LOCALS
-    mov     x20, x0
-    mov     x1, x20
-    SPACE_PTR 0
-    mov     x21, x0
+    ENTER   HEAP_FREE_LOCALS
+    mov     x27, x0
+    ldr     x19, [x1, #QDS_CONN]
+    add     x19, x27, x19
+    mov     x20, x1
+    add     x0, x20, #QDS_SPACE
+    add     x1, sp, #96
+    bl      quic_space
+    ldr     x21, [sp, #96]
+    add     x21, x19, x21
     ldr     x9, [x21, #SP_FLAGS]
     tst     x9, #SPF_DISCARDED
     b.ne    9f
     mov     x9, #SPF_DISCARDED
     str     x9, [x21, #SP_FLAGS]
-    sub     x9, x19, x27
-    str     x9, [sp, #(96 + QDS_CONN)]
-    str     x20, [sp, #(96 + QDS_SPACE)]
     mov     x0, x27
-    add     x1, sp, #96
+    mov     x1, x20
     bl      quic_drop_space_records
     ldr     x0, [x21, #SP_CTX]
-    HEAP_FREE SPACE_PTR_LOCALS
+    HEAP_FREE 0
     ldr     x0, [x21, #SP_CRX]
-    HEAP_FREE SPACE_PTR_LOCALS
+    HEAP_FREE 0
     str     xzr, [x21, #SP_CTX]
     str     xzr, [x21, #SP_CRX]
     str     xzr, [x21, #SP_CTX_LEN]
@@ -473,23 +475,30 @@ LOCAL_FUNCTION quic_discard_space
     mov     x0, x19
     add     x1, x27, #ST_NOW
     bl      quic_set_loss_timer
-9:  LEAVE   SPACE_PTR_LOCALS + HEAP_FREE_LOCALS
+9:  LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_discard_space
 
 /*
- * quic_confirm(): the handshake is confirmed: the Handshake keys go and the TLS
- * block is freed. x19 the connection.
+ * quic_confirm(state, connection) -> status. Confirm a client handshake,
+ * discard the Handshake space and release the TLS block.
  */
 LOCAL_FUNCTION quic_confirm
     ENTER   HEAP_FREE_LOCALS
+    mov     x27, x0
+    ldr     x19, [x1]
+    add     x19, x27, x19
     ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, #CF_CONFIRMED
     str     x9, [x19, #C_FLAGS]
-    mov     x0, #SPACE_HANDSHAKE
+    sub     x9, x19, x0
+    mov     x10, #SPACE_HANDSHAKE
+    stp     x9, x10, [sp, #96]
+    add     x1, sp, #96
     bl      quic_discard_space
     ldr     x0, [x19, #C_TLS]
     HEAP_FREE 0
     str     xzr, [x19, #C_TLS]
+    mov     x0, #QUIC_OK
     LEAVE   HEAP_FREE_LOCALS
 END_FUNCTION quic_confirm
 

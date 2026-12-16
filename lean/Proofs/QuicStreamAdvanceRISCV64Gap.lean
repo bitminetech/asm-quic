@@ -75,7 +75,7 @@ theorem testGap (e : Loaded l a) (ctl : Control a s)
   dsimp only at step24
   rw [stored24] at step24
   have pc24 : At (a := a) l s24 28 := step24.2
-  have run24 : Steps l.actualEntry a.callee.actualEntry
+  have run24 : Tracked l.actualEntry a.callee.actualEntry
       [event p 24 [(.read,streamPtr a + 208,8)]] s s24 := by
     have word : s.regs.get? .x5 = some (streamPtr a) := base
     have obs : observe (address l.actualEntry 24) 24 s =
@@ -98,7 +98,7 @@ theorem testGap (e : Loaded l a) (ctl : Control a s)
   dsimp only at step28
   rw [stored28] at step28
   have pc28 : At (a := a) l s28 32 := step28.2
-  have run28 : Steps l.actualEntry a.callee.actualEntry
+  have run28 : Tracked l.actualEntry a.callee.actualEntry
       [event p 28 [(.read,streamPtr a + 216,8)]] s24 s28 := by
     have word : s24.regs.get? .x5 = some (streamPtr a) := w24_5
     have obs : observe (address l.actualEntry 28) 28 s24 =
@@ -123,7 +123,7 @@ theorem testGap (e : Loaded l a) (ctl : Control a s)
   dsimp only at step32
   rw [stored32] at step32
   have pc32 : At (a := a) l s32 36 := step32.2
-  have run32 : Steps l.actualEntry a.callee.actualEntry
+  have run32 : Tracked l.actualEntry a.callee.actualEntry
       [event p 32 [(.read,streamPtr a + 112,8)]] s28 s32 := by
     have word : s28.regs.get? .x5 = some (streamPtr a) := w28_5
     have obs : observe (address l.actualEntry 32) 32 s28 =

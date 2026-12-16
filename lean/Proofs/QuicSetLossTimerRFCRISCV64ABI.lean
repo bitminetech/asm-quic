@@ -109,7 +109,7 @@ private theorem restoreFromLayout (entry : ABIExecutionAccess base stack conn cl
     apply Option.some.inj
     rw [← readback.mapping i j bound, patchWord_outside _ _ _ _
       (fun k hk => readback.separateOutput i j k bound hk)]
-    have kept := scratch (ByteAddress (p.physical i) j) (entry.layout.separateScratch i j bound)
+    have kept := scratch.outside (ByteAddress (p.physical i) j) (entry.layout.separateScratch i j bound)
     rw [kept, enteredMem, patchWord_outside _ _ _ _
       (fun k hk => entry.layout.separateClock i j k bound hk)]
     exact spilledByte base stackFrame s p.values p.physical p.clockPhysical entry.layout i j bound 5 i.isLt (by decide)

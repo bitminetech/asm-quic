@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicRefAckedRISCV64Local
 import Expected.QuicRefAckedContract
 
@@ -36,9 +37,10 @@ def volatileReg (r : Register) : Prop :=
   r ∈ [.PC,.nextPC,.x1,.x2,.x5,.x6,.x7,.x8,.x9,.x10,.x11,.x12,.x13,.x14,.x15,
     .x16,.x17,.x18,.x19,.x20,.x21,.x22,.x23,.x24,.x28,.x29,.x30,.x31]
 
-def CallFrame (a : Invocation) (s : RAMMachine) : Prop :=
-  (∀ r, ¬ volatileReg r → a.initial.regs.get? r = s.regs.get? r) ∧
-  ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+structure CallFrame (a : Invocation) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ volatileReg r → a.initial.regs.get? r = s.regs.get? r
+  ram : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+  retains : RetainsRAM a.initial s
 
 def canRead (p : Buffers) (v : Address) (n : Nat) : Prop :=
   (n = 1 ∨ n = 2 ∨ n = 4 ∨ n = 8) ∧ v.toNat % n = 0 ∧

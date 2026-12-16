@@ -48,7 +48,7 @@ theorem Inserting.returned (h : Inserting a b s r) (e : Loaded l a)
   rw [link] at done
   have w : MemoryFrame (buffers a).ram.Contains (bytes a s) (bytes a t) := result.kept
   obtain ⟨present,regs⟩ := insertKept (t := t) (c := insertCall a s) result.toInsertRun
-  have f : ProtectedFrame a.footprint s t := result.abi.2
+  have f : ResidentFrame a.footprint s t := result.abi.2
   have same (i : Nat) (v : Address) (keep : ¬ ScratchRegister (xreg i)) (old : HasWord s i v) :
       HasWord t i v := by
     unfold HasWord

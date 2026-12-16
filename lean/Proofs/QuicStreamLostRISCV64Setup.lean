@@ -29,7 +29,7 @@ theorem spillRegs (c : Call) (s : RAMMachine) (j : Nat) (x : Address) :
     (spill c s j x).regs = s.regs := by rfl
 
 theorem launch (h : At c c.g.d.marked 86 s) (g : Clipped c s) :
-    ∃ t, Launched c t ∧ Route c s (invokeEvents c.g.d.key) t := by
+    ∃ t, Launched c t ∧ Tracked c s (invokeEvents c.g.d.key) t := by
   obtain ⟨a,ha⟩ := run86 h g.state
   obtain ⟨b,hb⟩ := run90 (x := c.g.d.start) ha (by
     simp (config := {decide := true}) [phase,setReg,Quic.RISCV64.LinuxRAM.put,

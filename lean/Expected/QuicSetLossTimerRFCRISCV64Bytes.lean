@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicSetLossTimerRFCRISCV64Execution
 
 noncomputable section
@@ -10,8 +11,9 @@ open Quic.PTOPeriod (Word)
 def WordIn (lease : Nat → Prop) (address : Word) : Prop :=
   ∀ i, i < 8 → lease (address + BitVec.ofNat 64 i).toNat
 
-def MemoryFrame (lease : Nat → Prop) (s t : RAMMachine) : Prop :=
-  ∀ index, ¬lease index → t.mem[index]? = s.mem[index]?
+structure MemoryFrame (lease : Nat → Prop) (s t : RAMMachine) : Prop where
+  outside : ∀ index, ¬lease index → t.mem[index]? = s.mem[index]?
+  retains : RetainsRAM s t
 
 /-- States reached from this invocation through fetched wrapper segments
 and its two nested calls. Physical store grants are scoped to those states. -/

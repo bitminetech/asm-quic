@@ -1,66 +1,103 @@
 import Expected.QuicRecordGoneARM64
+import Proofs.QuicRefAckedARM64
+import Proofs.QuicRefLostARM64
+import Proofs.QuicRecordGoneARM64Complete
+import Proofs.QuicRecordGoneGeometry
 
 namespace Quic.RecordGone.ARM64
 
-theorem image_decodes : DecodeExpected := by
-  unfold DecodeExpected
-  decide +kernel
-
 open Arm64
+open Quic.Baseline
+open Quic.HeapAlloc (Bytes)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.Put24.Contract (Load Profile)
+open Quic.RecordGone.Registered
 
-private theorem fetch_at (base : BitVec 64) (m : Memory) (loaded : HasImage base m)
-    (i : Fin words.length) :
-    (program base).fetchMem m (base + BitVec.ofNat 64 (4 * i.val)) =
-      some (instructions[i.val]'(by exact i.isLt)) := by
-  obtain ⟨align, execute, contents⟩ := loaded i
-  have decodes : decode words[i.val] = some (instructions[i.val]'(by exact i.isLt)) := by
-    have atSite := congrArg (fun list : List (Option Instr) => list[i.val]?) image_decodes
-    dsimp only at atSite
-    rw [List.getElem?_map, List.getElem?_map, List.getElem?_eq_getElem i.isLt,
-      List.getElem?_eq_getElem (show i.val < instructions.length from i.isLt)] at atSite
-    exact Option.some.inj atSite
-  simp only [program, Program.fetchMem, align, execute, contents, decodes, Bool.not_true]
-  rfl
+open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
+open Quic.StreamAdvance.ARM64 (MemoryFrame spAligned_of_mod address_inside)
+set_option maxRecDepth 30000
+set_option maxHeartbeats 750000
+set_option linter.unusedSimpArgs false
 
-theorem clear_and_store : ClearExpected := by
-  intro base s image running pc
-  dsimp only
-  intro record writable
-  let value := s.readReg64 (.gpr 22) &&& 0xfffffffffeffffff
-  let middle := (s.writeReg64 (.gpr 9) value).advancePC
-  let address := s.readReg64 (.gpr 20) + 16
-  let last := (middle.setMem (s.mem.write64 address value)).advancePC
-  refine ⟨.logicalImm .W64 .AND (.gpr 9) (.gpr 22) 0xfffffffffeffffff,
-    .str .X64 (.gpr 9) (.Offset (.gpr 20) 16), middle, last, ?_, ?_, running, ?_, ?_, running, ?_, rfl⟩
-  · rw [pc]
-    exact fetch_at base s.mem image ⟨13, by decide⟩
-  · simp [Program.evalInst, execInstWithSvc, execLogicalImm,
-      evalLogical, middle, value, State.readReg, State.readReg64, State.writeReg, State.writeReg64]
-  · have next : middle.pc = base + 56 := by
-      simp [middle, State.advancePC, State.writeReg64,
-        pc, BitVec.add_assoc]
-    rw [next]
-    exact fetch_at base s.mem image ⟨14, by decide⟩
-  · have unchanged : middle.readReg64 (.gpr 20) = s.readReg64 (.gpr 20) := by
-      simp [middle, State.advancePC, State.writeReg64,
-        State.readReg64, RegFile.read, RegFile.write]
-    have result : middle.readReg64 (.gpr 9) = value := by
-      simp [middle, State.advancePC, State.writeReg64,
-        State.readReg64, RegFile.read, RegFile.write]
-    have allowed : middle.mem.canWrite (middle.readReg64 (.gpr 20) + 16) 8 = true := by
-      rw [unchanged]
-      exact writable
-    change (program base).evalInst (.str .X64 (.gpr 9) (.Offset (.gpr 20) 16)) middle = last
-    simp [Program.evalInst, execInstWithSvc, execStr, evalAddrMode, checkAddrSPAligned,
-      checkRegSPAligned, AddrMode.baseReg, Memory.writeSized]
-    change (if middle.mem.canWrite (middle.readReg64 (.gpr 20) + 16) 8 = false then _
-      else (middle.setMem (middle.mem.write64 (middle.readReg64 (.gpr 20) + 16)
-        (middle.readReg64 (.gpr 9)))).advancePC) = last
-    rw [allowed]
-    simp only [Bool.true_eq_false, if_false]
-    rw [unchanged, result]
-    rfl
-  · simp [last, middle, State.advancePC, State.writeReg64, State.setMem,
-      pc, BitVec.add_assoc]
+variable {os : OS} {a : Invocation os} {l : Load os.profile} {s t : State} {p : Buffers}
+
+open Quic.StreamAcked.Registered (Path Forced)
+variable {z : Deployment l a} {u : State}
+
+theorem certified (os : OS) : InBounds (registered os) := by
+  intro l a z t e run
+  obtain ⟨log,done⟩ := arbitrary e run
+  have ready : Ready l a z := e
+  exact ⟨ready.loaded.geometry,log,done.path,done.limit⟩
+
+theorem protected_mem (os : OS) : Protected (registered os) := by
+  intro l a z t e run v away
+  obtain ⟨log,done⟩ := arbitrary e run
+  have no : ¬ mutable os.profile (buffers a) v := fun w => w.elim away.1 away.2
+  change bytes t.mem v.toNat = bytes a.initial.mem v.toNat
+  rw [bytes_address,bytes_address,done.abi.writes.outside _ no]
+
+theorem request_preserved (os : OS) : Preserved (registered os) := by
+  intro l a z t e run i fit
+  have h : Ready l a z := e
+  let p := buffers a
+  have g := h.loaded.geometry
+  let v := p.request + BitVec.ofNat 64 i
+  have eq : v.toNat = p.request.toNat + i :=
+    offset_nat g.inputValid (show i+1 ≤ 24 from fit) (by decide : 0 < 1)
+  have atInput : p.input.Contains v := by
+    change p.request.toNat ≤ v.toNat ∧ v.toNat < p.request.toNat + 24
+    omega
+  have no := g.protect_input atInput
+  have same := protected_mem os l a z t e run v
+    ⟨fun hit => no (.inl hit),fun hit => no (.inr hit)⟩
+  rw [eq] at same
+  exact same
+
+theorem observe_same (os : OS) {α : Type} (cost : History → α) :
+    Observation (registered os) cost := by
+  intro l a z t l' b z' u e x e' y same
+  obtain ⟨i,left⟩ := arbitrary e x
+  obtain ⟨j,right⟩ := arbitrary e' y
+  exact ⟨i,j,left.path,right.path,congrArg cost (left.sameTrace right same)⟩
+
+theorem implements (os : OS) : Equal (Registered.requirements (registered os)) := by
+  let m := registered os
+  have ref : Results m := by
+    intro l a z t e run
+    obtain ⟨_,done⟩ := arbitrary e run
+    exact done.result
+  have status : Every m (fun _ _ _ t => m.status t = some RecordGone.status) := by
+    intro l a z t e run
+    obtain ⟨_,done⟩ := arbitrary e run
+    exact congrArg some done.abi.zero
+  have rollback : Rollback m := fun l a z t e run fail => False.elim (fail (status l a z t e run))
+  have progress : Terminates m := by
+    intro l a z e
+    have e : Ready l a z := e
+    obtain ⟨_,t,done⟩ := total e
+    exact ⟨t,done.path.raw e.loaded done.abi,fun _ => done.path.unique e.loaded done.abi⟩
+  have abi : Every m (fun _ a _ t => m.abi a t) := by
+    intro l a z t e run
+    obtain ⟨_,done⟩ := arbitrary e run
+    have ret := done.abi
+    exact ⟨ret.pc,ret.sp,ret.live,ret.vec,ret.regs,ret.writes.perm⟩
+  have calls : m.callees := ⟨space_equal os,
+    RefAcked.ARM64.implements os,RefLost.ARM64.implements os⟩
+  have acc := certified os
+  have protect := protected_mem os
+  have trace := observe_same os id
+  have timing := @observe_same os Nat
+  have footprint := And.intro protect acc
+  have execution := And.intro progress acc
+  have disclosure := And.intro ref (And.intro protect trace)
+  exact ⟨status,ref,ref,⟨request_preserved os,ref⟩,rollback,ref,footprint,⟨ref,protect⟩,
+    ⟨execution,acc⟩,acc,acc,ref,acc,⟨calls,acc⟩,⟨Quic.Put24.Contract.direct_target_after_slide _,abi⟩,
+    ⟨footprint,acc⟩,acc,execution,⟨execution,acc⟩,disclosure,trace,trace,timing,disclosure,timing,
+    acc,⟨rollback,acc⟩,acc,acc⟩
+
+theorem linux_equal : LinuxExpected := implements .linux
+theorem windows_equal : WindowsExpected := implements .windows
+theorem macos_equal : MacosExpected := implements .macos
 
 end Quic.RecordGone.ARM64

@@ -160,9 +160,10 @@ theorem writeSaved {j pc : Nat} (h : Saving c j pc s) (hj : j < 13) (n : Nat)
 
 theorem run2 (h : Saving c 0 2 s) :
     let t := setReg (save c s 0 4) .PC (Offset c.g.d.b.entry 4)
-    Route c s [cpu c.g.d.key 2 [(.write,(frame c.g.d.b).base,8)]] t ∧ Saving c 1 4 t := by
+    Tracked c s [cpu c.g.d.key 2 [(.write,(frame c.g.d.b).base,8)]] t ∧ Saving c 1 4 t := by
   let q := phase c s 4
-  refine ⟨tick (c := c) (i := 2) (t := save c s 0 4) 1 (by decide) rfl
+  refine ⟨tick (c := c) (i := 2) (t := save c s 0 4)
+    (store_present c s 4 rfl) 1 (by decide) rfl
     (by decide) h.pcAt h.stable 4 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -182,9 +183,10 @@ theorem run2 (h : Saving c 0 2 s) :
 
 theorem run4 (h : Saving c 1 4 s) :
     let t := setReg (save c s 1 6) .PC (Offset c.g.d.b.entry 6)
-    Route c s [cpu c.g.d.key 4 [(.write,Offset (frame c.g.d.b).base 8,8)]] t ∧ Saving c 2 6 t := by
+    Tracked c s [cpu c.g.d.key 4 [(.write,Offset (frame c.g.d.b).base 8,8)]] t ∧ Saving c 2 6 t := by
   let q := phase c s 6
-  refine ⟨tick (c := c) (i := 4) (t := save c s 1 6) 2 (by decide) rfl
+  refine ⟨tick (c := c) (i := 4) (t := save c s 1 6)
+    (store_present c s 6 rfl) 2 (by decide) rfl
     (by decide) h.pcAt h.stable 6 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -202,9 +204,10 @@ theorem run4 (h : Saving c 1 4 s) :
 
 theorem run6 (h : Saving c 2 6 s) :
     let t := setReg (save c s 2 8) .PC (Offset c.g.d.b.entry 8)
-    Route c s [cpu c.g.d.key 6 [(.write,Offset (frame c.g.d.b).base 16,8)]] t ∧ Saving c 3 8 t := by
+    Tracked c s [cpu c.g.d.key 6 [(.write,Offset (frame c.g.d.b).base 16,8)]] t ∧ Saving c 3 8 t := by
   let q := phase c s 8
-  refine ⟨tick (c := c) (i := 6) (t := save c s 2 8) 3 (by decide) rfl
+  refine ⟨tick (c := c) (i := 6) (t := save c s 2 8)
+    (store_present c s 8 rfl) 3 (by decide) rfl
     (by decide) h.pcAt h.stable 8 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -222,9 +225,10 @@ theorem run6 (h : Saving c 2 6 s) :
 
 theorem run8 (h : Saving c 3 8 s) :
     let t := setReg (save c s 3 10) .PC (Offset c.g.d.b.entry 10)
-    Route c s [cpu c.g.d.key 8 [(.write,Offset (frame c.g.d.b).base 24,8)]] t ∧ Saving c 4 10 t := by
+    Tracked c s [cpu c.g.d.key 8 [(.write,Offset (frame c.g.d.b).base 24,8)]] t ∧ Saving c 4 10 t := by
   let q := phase c s 10
-  refine ⟨tick (c := c) (i := 8) (t := save c s 3 10) 4 (by decide) rfl
+  refine ⟨tick (c := c) (i := 8) (t := save c s 3 10)
+    (store_present c s 10 rfl) 4 (by decide) rfl
     (by decide) h.pcAt h.stable 10 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -242,9 +246,10 @@ theorem run8 (h : Saving c 3 8 s) :
 
 theorem run10 (h : Saving c 4 10 s) :
     let t := setReg (save c s 4 12) .PC (Offset c.g.d.b.entry 12)
-    Route c s [cpu c.g.d.key 10 [(.write,Offset (frame c.g.d.b).base 32,8)]] t ∧ Saving c 5 12 t := by
+    Tracked c s [cpu c.g.d.key 10 [(.write,Offset (frame c.g.d.b).base 32,8)]] t ∧ Saving c 5 12 t := by
   let q := phase c s 12
-  refine ⟨tick (c := c) (i := 10) (t := save c s 4 12) 5 (by decide) rfl
+  refine ⟨tick (c := c) (i := 10) (t := save c s 4 12)
+    (store_present c s 12 rfl) 5 (by decide) rfl
     (by decide) h.pcAt h.stable 12 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -262,9 +267,10 @@ theorem run10 (h : Saving c 4 10 s) :
 
 theorem run12 (h : Saving c 5 12 s) :
     let t := setReg (save c s 5 14) .PC (Offset c.g.d.b.entry 14)
-    Route c s [cpu c.g.d.key 12 [(.write,Offset (frame c.g.d.b).base 40,8)]] t ∧ Saving c 6 14 t := by
+    Tracked c s [cpu c.g.d.key 12 [(.write,Offset (frame c.g.d.b).base 40,8)]] t ∧ Saving c 6 14 t := by
   let q := phase c s 14
-  refine ⟨tick (c := c) (i := 12) (t := save c s 5 14) 6 (by decide) rfl
+  refine ⟨tick (c := c) (i := 12) (t := save c s 5 14)
+    (store_present c s 14 rfl) 6 (by decide) rfl
     (by decide) h.pcAt h.stable 14 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -282,9 +288,10 @@ theorem run12 (h : Saving c 5 12 s) :
 
 theorem run14 (h : Saving c 6 14 s) :
     let t := setReg (save c s 6 16) .PC (Offset c.g.d.b.entry 16)
-    Route c s [cpu c.g.d.key 14 [(.write,Offset (frame c.g.d.b).base 48,8)]] t ∧ Saving c 7 16 t := by
+    Tracked c s [cpu c.g.d.key 14 [(.write,Offset (frame c.g.d.b).base 48,8)]] t ∧ Saving c 7 16 t := by
   let q := phase c s 16
-  refine ⟨tick (c := c) (i := 14) (t := save c s 6 16) 7 (by decide) rfl
+  refine ⟨tick (c := c) (i := 14) (t := save c s 6 16)
+    (store_present c s 16 rfl) 7 (by decide) rfl
     (by decide) h.pcAt h.stable 16 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -302,9 +309,10 @@ theorem run14 (h : Saving c 6 14 s) :
 
 theorem run16 (h : Saving c 7 16 s) :
     let t := setReg (save c s 7 18) .PC (Offset c.g.d.b.entry 18)
-    Route c s [cpu c.g.d.key 16 [(.write,Offset (frame c.g.d.b).base 56,8)]] t ∧ Saving c 8 18 t := by
+    Tracked c s [cpu c.g.d.key 16 [(.write,Offset (frame c.g.d.b).base 56,8)]] t ∧ Saving c 8 18 t := by
   let q := phase c s 18
-  refine ⟨tick (c := c) (i := 16) (t := save c s 7 18) 8 (by decide) rfl
+  refine ⟨tick (c := c) (i := 16) (t := save c s 7 18)
+    (store_present c s 18 rfl) 8 (by decide) rfl
     (by decide) h.pcAt h.stable 18 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -322,9 +330,10 @@ theorem run16 (h : Saving c 7 16 s) :
 
 theorem run18 (h : Saving c 8 18 s) :
     let t := setReg (save c s 8 20) .PC (Offset c.g.d.b.entry 20)
-    Route c s [cpu c.g.d.key 18 [(.write,Offset (frame c.g.d.b).base 64,8)]] t ∧ Saving c 9 20 t := by
+    Tracked c s [cpu c.g.d.key 18 [(.write,Offset (frame c.g.d.b).base 64,8)]] t ∧ Saving c 9 20 t := by
   let q := phase c s 20
-  refine ⟨tick (c := c) (i := 18) (t := save c s 8 20) 9 (by decide) rfl
+  refine ⟨tick (c := c) (i := 18) (t := save c s 8 20)
+    (store_present c s 20 rfl) 9 (by decide) rfl
     (by decide) h.pcAt h.stable 20 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -342,9 +351,10 @@ theorem run18 (h : Saving c 8 18 s) :
 
 theorem run20 (h : Saving c 9 20 s) :
     let t := setReg (save c s 9 22) .PC (Offset c.g.d.b.entry 22)
-    Route c s [cpu c.g.d.key 20 [(.write,Offset (frame c.g.d.b).base 72,8)]] t ∧ Saving c 10 22 t := by
+    Tracked c s [cpu c.g.d.key 20 [(.write,Offset (frame c.g.d.b).base 72,8)]] t ∧ Saving c 10 22 t := by
   let q := phase c s 22
-  refine ⟨tick (c := c) (i := 20) (t := save c s 9 22) 10 (by decide) rfl
+  refine ⟨tick (c := c) (i := 20) (t := save c s 9 22)
+    (store_present c s 22 rfl) 10 (by decide) rfl
     (by decide) h.pcAt h.stable 22 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -362,9 +372,10 @@ theorem run20 (h : Saving c 9 20 s) :
 
 theorem run22 (h : Saving c 10 22 s) :
     let t := setReg (save c s 10 24) .PC (Offset c.g.d.b.entry 24)
-    Route c s [cpu c.g.d.key 22 [(.write,Offset (frame c.g.d.b).base 80,8)]] t ∧ Saving c 11 24 t := by
+    Tracked c s [cpu c.g.d.key 22 [(.write,Offset (frame c.g.d.b).base 80,8)]] t ∧ Saving c 11 24 t := by
   let q := phase c s 24
-  refine ⟨tick (c := c) (i := 22) (t := save c s 10 24) 11 (by decide) rfl
+  refine ⟨tick (c := c) (i := 22) (t := save c s 10 24)
+    (store_present c s 24 rfl) 11 (by decide) rfl
     (by decide) h.pcAt h.stable 24 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -382,9 +393,10 @@ theorem run22 (h : Saving c 10 22 s) :
 
 theorem run24 (h : Saving c 11 24 s) :
     let t := setReg (save c s 11 26) .PC (Offset c.g.d.b.entry 26)
-    Route c s [cpu c.g.d.key 24 [(.write,Offset (frame c.g.d.b).base 88,8)]] t ∧ Saving c 12 26 t := by
+    Tracked c s [cpu c.g.d.key 24 [(.write,Offset (frame c.g.d.b).base 88,8)]] t ∧ Saving c 12 26 t := by
   let q := phase c s 26
-  refine ⟨tick (c := c) (i := 24) (t := save c s 11 26) 12 (by decide) rfl
+  refine ⟨tick (c := c) (i := 24) (t := save c s 11 26)
+    (store_present c s 26 rfl) 12 (by decide) rfl
     (by decide) h.pcAt h.stable 26 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -402,9 +414,10 @@ theorem run24 (h : Saving c 11 24 s) :
 
 theorem run26 (h : Saving c 12 26 s) :
     let t := setReg (save c s 12 28) .PC (Offset c.g.d.b.entry 28)
-    Route c s [cpu c.g.d.key 26 [(.write,Offset (frame c.g.d.b).base 96,8)]] t ∧ Saving c 13 28 t := by
+    Tracked c s [cpu c.g.d.key 26 [(.write,Offset (frame c.g.d.b).base 96,8)]] t ∧ Saving c 13 28 t := by
   let q := phase c s 28
-  refine ⟨tick (c := c) (i := 26) (t := save c s 12 28) 13 (by decide) rfl
+  refine ⟨tick (c := c) (i := 26) (t := save c s 12 28)
+    (store_present c s 28 rfl) 13 (by decide) rfl
     (by decide) h.pcAt h.stable 28 (by decide +kernel) _ ?_ ?_ ?_ ?_,saveOne h (by decide) _⟩
   · simp [observe,reg,h.sp,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -422,9 +435,9 @@ theorem run26 (h : Saving c 12 26 s) :
 
 theorem reserveFrame (c : Call) :
     let t := setReg (setReg (phase c c.g.s 2) .x2 (frame c.g.d.b).base) .PC (Offset c.g.d.b.entry 2)
-    Route c c.g.s [cpu c.g.d.key 0 []] t ∧ Saving c 0 2 t := by
+    Tracked c c.g.s [cpu c.g.d.key 0 []] t ∧ Saving c 0 2 t := by
   let q := phase c c.g.s 2
-  have st : stable c.g c.g.s := ⟨fun _ _ _ => rfl,fun _ _ => rfl⟩
+  have st : stable c.g c.g.s := ⟨fun _ _ _ => rfl,fun _ _ => rfl,.refl _⟩
   have st' : stable c.g q := st.set .nextPC _ (by simp [scratch])
   have pc : c.g.s.regs.get? .PC = some (Offset c.g.d.b.entry 0) := by simp [Offset,c.loaded.pc]
   have rd : (rX_bits (.Regidx 2)).run q = .ok c.g.d.b.sp q := by
@@ -433,7 +446,8 @@ theorem reserveFrame (c : Call) :
   have base : c.g.d.b.sp + ((-144 : BitVec 12)).signExtend 64 = (frame c.g.d.b).base := by
     change c.g.d.b.sp + (-144#64) = c.g.d.b.sp-144#64
     bv_omega
-  refine ⟨tick (c := c) (i := 0) (t := setReg q .x2 (frame c.g.d.b).base) 0 (by decide) rfl
+  refine ⟨tick (c := c) (i := 0) (t := setReg q .x2 (frame c.g.d.b).base)
+    ((phase_present c c.g.s 2).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 0 (by decide) rfl
     (by decide) pc st 2 (by decide +kernel) _ rfl ?_ ?_ ?_,MemoryView.init c.loaded.entry,
     (st'.set .x2 _ (by simp [saved])).set .PC _ (by simp [scratch]),fun _ _ => rfl,?_,read_put _ _ _,?_⟩
   · intro op hit;cases hit
@@ -447,7 +461,7 @@ theorem reserveFrame (c : Call) :
 
 theorem prologue (c : Call) :
     ∃ s, At c c.g.d.m 28 s ∧ s.regs.get? .x10 = some c.g.d.b.state ∧
-      s.regs.get? .x11 = some c.g.d.b.request ∧ Route c c.g.s (pushedEvents c.g.d.key) s := by
+      s.regs.get? .x11 = some c.g.d.b.request ∧ Tracked c c.g.s (pushedEvents c.g.d.key) s := by
   obtain ⟨p0,h0⟩ := reserveFrame c
   obtain ⟨p1,h1⟩ := run2 h0
   obtain ⟨p2,h2⟩ := run4 h1

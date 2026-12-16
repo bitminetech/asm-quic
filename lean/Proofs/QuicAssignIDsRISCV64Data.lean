@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Steps
 
 noncomputable section
@@ -50,10 +51,10 @@ theorem regsPatch (m : RAMMachine) (p v : Baseline.Address) :
   | cons i is ih => exact (ih _).trans rfl
 
 theorem patchFrame {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (p v : Baseline.Address)
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (p v : Baseline.Address)
     (loc : p ∈ writeAddresses (key l s)) :
-    ProtectedFrame s.footprint s.machine (patchWord m (s.physicalAt p) v) :=
-  frame_trans fr (frame_patchWord s.footprint m (s.physicalAt p) v
+    ResidentFrame s.footprint s.machine (patchWord m (s.physicalAt p) v) :=
+  resident_trans fr (resident_patchWord s.footprint m (s.physicalAt p) v
     (e.writableUnprotected p loc))
 
 theorem connAligned {b : Layout} {input : Input} (wf : WellFormed b input) : b.conn.toNat % 8 = 0 := by
@@ -94,7 +95,7 @@ theorem writeInRead {k : Public} {a : Baseline.Address} (which : a ∈ writeAddr
       exact List.mem_append_right _ (List.mem_flatMap.mpr ⟨(slot, true),mem,by simp⟩)
 
 theorem loadStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
     (even : i % 2 = 0) (pc : m.regs.get? .PC = some (address l.actualEntry i))
     (src dst : regidx) (imm : BitVec 12) (reg : Register) (notNext : Register.nextPC ≠ reg)
     (loc pointer : Baseline.Address)
@@ -110,7 +111,7 @@ theorem loadStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     Executes [readAt l.actualEntry i n loc] m
       (retired (put (staged l.actualEntry m i n) reg val) (address l.actualEntry (i+n))) := by
   let q := staged l.actualEntry m i n
-  have fq : ProtectedFrame s.footprint s.machine q := afterStaging fr
+  have fq : ResidentFrame s.footprint s.machine q := afterStaging fr
   obtain ⟨status, mstatus, mprv⟩ := e.mstatus
   obtain ⟨mode, transMode⟩ := e.translationMode q fq.1
   have atStatus : q.regs.get? .mstatus = some status :=
@@ -148,7 +149,7 @@ theorem loadStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     ((read_put_other _ _ _ _ notNext).trans (read_put _ _ _))
 
 theorem storeStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
     (even : i % 2 = 0) (pc : m.regs.get? .PC = some (address l.actualEntry i))
     (src dest : regidx) (imm : BitVec 12) (loc pointer val : Baseline.Address)
     (addrEq : pointer + sign_extend (m := 64) imm = loc)
@@ -163,7 +164,7 @@ theorem storeStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
       (retired (patchWord (staged l.actualEntry m i n) (s.physicalAt loc) val)
         (address l.actualEntry (i+n))) := by
   let q := staged l.actualEntry m i n
-  have fq : ProtectedFrame s.footprint s.machine q := afterStaging fr
+  have fq : ResidentFrame s.footprint s.machine q := afterStaging fr
   have lease := e.dataWrite q fq loc which
   have align := readAligned e loc (writeInRead which)
   have leaseAt : OrdinaryWordWrite q (pointer + sign_extend (m := 64) imm) (s.physicalAt loc) := by

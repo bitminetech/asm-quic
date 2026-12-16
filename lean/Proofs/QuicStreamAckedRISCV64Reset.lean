@@ -52,7 +52,10 @@ theorem reset_run (e : Loaded l a) (h : Tested a s)
       View p (arena a t) (arena a a.initial) := by
   have pc := h.pc
   rw [skip,if_pos rfl] at pc
-  obtain ⟨t,run,abi,mem⟩ := return_run e h.toControl pc
+  obtain ⟨t,run,abi,mem⟩ := return_run e h.toControl pc (by
+    intro q member
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at member
+    rcases member with rfl|rfl|rfl|rfl|rfl|rfl <;> exact h.scratch _ (by decide))
   refine ⟨t,run,abi,?_⟩
   unfold arena
   rw [mem]

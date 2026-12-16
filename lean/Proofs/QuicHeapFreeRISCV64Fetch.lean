@@ -17,7 +17,7 @@ theorem site_even {off : Nat} (h : off ∈ sites) : off % 2 = 0 := by
   exact checked off h
 
 theorem fetch_at {load : Load .linuxRV} {a : Invocation} {s : RAMMachine} {off : Nat}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (site : off ∈ sites) (pc : s.regs.get? .PC = some (load.actualEntry + BitVec.ofNat 64 off)) :
     (fetch ()).run s = .ok
       (if isRVC (halfword off) then .F_RVC (halfword off) else .F_Base (imageWord off)) s := by
@@ -33,7 +33,7 @@ theorem fetch_at {load : Load .linuxRV} {a : Invocation} {s : RAMMachine} {off :
     pc (halfword_aligned_of_toNat address even) compressed ⟨grant.word, grant.low, grant.upper⟩
 
 theorem retire_at {load : Load .linuxRV} {a : Invocation} {s after : RAMMachine} {off : Nat}
-    (entry : LoadedEntry load a) (frame : ProtectedFrame a.footprint a.initial s)
+    (entry : LoadedEntry load a) (frame : ResidentFrame a.footprint a.initial s)
     (site : off ∈ sites) (pc : s.regs.get? .PC = some (load.actualEntry + BitVec.ofNat 64 off))
     (ins : instruction) (next : Address)
     (decode :
@@ -59,6 +59,46 @@ theorem steps_append {base : Address} {s u t : RAMMachine} {xs ys : List Event}
   induction first with
   | nil => exact rest
   | next site pc executed _ ih => exact .next site pc executed (ih rest)
+
+/-- The partial Sail register map can acquire entries on a write. No
+    successfully executed instruction removes a previously present entry. -/
+def PresentAfter (s t : RAMMachine) : Prop :=
+  ∀ r, (s.regs.get? r).isSome → (t.regs.get? r).isSome
+
+theorem PresentAfter.trans {s u t : RAMMachine} (x : PresentAfter s u) (y : PresentAfter u t) :
+    PresentAfter s t := fun r h => y r (x r h)
+
+theorem present_put (s : RAMMachine) (r : Register) (v : RegisterType r) :
+    PresentAfter s (put s r v) := by
+  intro q h
+  by_cases eq : q = r
+  · subst q;rw [read_put];rfl
+  rw [read_put_other _ _ _ _ eq];exact h
+
+theorem patch_regs (s : RAMMachine) (p : Address) (w : Nat) (v : BitVec (8*w)) :
+    (patch s p w v).regs = s.regs := by
+  have eq (xs : List Nat) (m : RAMMachine) :
+      (xs.foldl (fun q i => patchRAM q (p+BitVec.ofNat 64 i)
+        ((v >>> (8 * i)).setWidth 8)) m).regs = m.regs := by
+    induction xs generalizing m with
+    | nil => rfl
+    | cons j rest ih => exact ih (patchRAM m _ _)
+  exact eq _ _
+
+
+theorem present_patch (s : RAMMachine) (p : Address) (w : Nat) (v : BitVec (8*w)) :
+    PresentAfter s (patch s p w v) := by
+  intro q h
+  rw [patch_regs];exact h
+
+structure Tracked (base : Address) (es : List Event) (s t : RAMMachine) : Prop where
+  steps : Steps base es s t
+  present : PresentAfter s t
+
+theorem tracked_append {base : Address} {s u t : RAMMachine} {xs ys : List Event}
+    (first : Tracked base xs s u) (rest : Tracked base ys u t) :
+    Tracked base (xs ++ ys) s t :=
+  ⟨steps_append first.steps rest.steps,first.present.trans rest.present⟩
 
 theorem site_injective {base : Address} {i j : Nat} (hi : i ∈ sites) (hj : j ∈ sites)
     (pc : base + BitVec.ofNat 64 i = base + BitVec.ofNat 64 j) : i = j := by

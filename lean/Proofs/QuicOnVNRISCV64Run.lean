@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicOnVNRISCV64
 
 noncomputable section
@@ -80,7 +81,7 @@ theorem Cursor.finish {l : Load .linuxRV} {s : State} (entry : Loaded l s) (c : 
        [event l.actualEntry 132 2, event l.actualEntry 134 2] t ∧
        t.cpu.mem = c.cpu.mem ∧ reg t.cpu .x10 = 0 ∧
        t.cpu.regs.get? .PC = some (returnAddress l) ∧
-       ProtectedFrame s.footprint s.cpu t.cpu ∧
+       ResidentFrame s.footprint s.cpu t.cpu ∧
        restored s.cpu t.cpu = restored s.cpu c.cpu ∧ {t with cpu := s.cpu} = s := by
   let next := c.writeStage 2 .a0 0
   have imm : Prefix c next [observe c.cpu (atOffset l.actualEntry 132) 132 2] :=

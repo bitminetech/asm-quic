@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicRangeInsertRISCV64Iteration
 
 noncomputable section
@@ -23,7 +24,7 @@ def cursorStart (c : RunContext) : Nat := min (count c).toNat 11
 structure Returned (c : RunContext) (t : RAMMachine) (link code : Address) : Prop where
   pc : t.regs.get? .PC = some link
   result : t.regs.get? .x10 = some code
-  live : ProtectedFrame c.footprint c.initial t
+  live : ResidentFrame c.footprint c.initial t
 
 def rejectTrace (c : RunContext) : List Event := [event c 84, event c 86]
 def discardTrace (c : RunContext) : List Event := [event c 80, event c 82]

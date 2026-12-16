@@ -536,7 +536,7 @@ theorem step60 (h : Entry l x) (f : Fr x s)
   have act : (executeInstruction (op 60)).run q =
       .ok (.Retire_Success ()) (put q .nextPC (continuation l)) :=
     run_link_return q _ _ link (read_put _ _ _) (halfword_aligned_of_toNat _ h.returnAlign)
-      (zca_of_frame fq h.misa) (landing_disabled_of_frame fq h.misa h.senvcfg h.menvcfg h.user)
+      (zca_of_frame fq.protectedFrame h.misa) (landing_disabled_of_frame fq.protectedFrame h.misa h.senvcfg h.menvcfg h.user)
   have run := one h f 60 62 (by decide) rfl pc obs act (read_put _ _ _)
   simpa only [q, putPut, moved] using run
 
@@ -573,7 +573,7 @@ theorem step64 (h : Entry l x) (f : Fr x s)
   have act : (executeInstruction (op 64)).run q =
       .ok (.Retire_Success ()) (put q .nextPC (continuation l)) :=
     run_link_return q _ _ link (read_put _ _ _) (halfword_aligned_of_toNat _ h.returnAlign)
-      (zca_of_frame fq h.misa) (landing_disabled_of_frame fq h.misa h.senvcfg h.menvcfg h.user)
+      (zca_of_frame fq.protectedFrame h.misa) (landing_disabled_of_frame fq.protectedFrame h.misa h.senvcfg h.menvcfg h.user)
   have run := one h f 64 66 (by decide) rfl pc obs act (read_put _ _ _)
   simpa only [q, putPut, moved] using run
 

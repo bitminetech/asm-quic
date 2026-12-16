@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.QuicCCLostRISCV64
 
 noncomputable section
@@ -63,11 +64,11 @@ structure Context where
   separateSent : Apart p.conn connectionSize p.sentPtr 8
   separateNow : Apart p.conn connectionSize p.nowPtr 8
   codeAligned : ∀ i ∈ offsets, Sail.BitVec.access (relativeAddress p.base i) 0 = 0#1
-  fetch : ∀ s, ProtectedFrame footprint p.entry s → ∀ i ∈ offsets,
+  fetch : ∀ s, ResidentFrame footprint p.entry s → ∀ i ∈ offsets,
     InitialFetchGranules map s (relativeAddress p.base i) (halfword i) (highHalf map p.base i)
-  load : ∀ s, ProtectedFrame footprint p.entry s → ∀ a, ReadAddress p a →
+  load : ∀ s, ResidentFrame footprint p.entry s → ∀ a, ReadAddress p a →
     WordUnchanged p.entry s (physicalRead a) → LoadGrant map s a (physicalRead a)
-  store : ∀ s, ProtectedFrame footprint p.entry s → ∀ off,
+  store : ∀ s, ResidentFrame footprint p.entry s → ∀ off,
     off = recoveryOffset ∨ off = windowOffset ∨ off = thresholdOffset →
     OrdinaryWordWrite s (p.conn + off) (physical off)
   physicalSeparate : ∀ off, off = recoveryOffset ∨ off = windowOffset ∨ off = thresholdOffset →

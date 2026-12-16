@@ -35,7 +35,7 @@ structure LoopResult {a : Invocation} {m : Bytes} (h : Heap m a.extent)
   mem : MemoryFrame (allowed (buffers a)) (bytes a a.initial) (bytes a r)
   ret : r.regs.get? .PC = some (buffers a).ret
   status : reg r .x10 = 0
-  abi : ProtectedFrame a.footprint a.initial r
+  abi : ResidentFrame a.footprint a.initial r
 
 private theorem releaseResult_cons {m final : Bytes} {n stream off : Nat} {h : Heap m n}
     (slot : StreamSlot h stream) {rest : List Nat} {b : Block}

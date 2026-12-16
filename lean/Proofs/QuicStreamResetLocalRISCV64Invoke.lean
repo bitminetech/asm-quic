@@ -90,7 +90,7 @@ theorem establish (e : Loaded l a) (access : Access a d) (atD : AtDrop a s)
   refine ⟨?_,⟨d,?_⟩,?_⟩
   · have carry (u : RAMMachine) (h : StreamDrop.RISCV64.CallFrame c u) : CallFrame a u :=
       atD.frame.transport (fun r keep n1 n2 => h.keep r (fun k => keep (.inl k)) n1 n2)
-        h.2 h.present.1 h.present.2
+        h.2 h.retains h.present.1 h.present.2
     refine ⟨rfl,atD.pc,atD.link,?_,e.link.linked,?_,?_,?_,access.codeAligned,access.returnAligned,
       ?_,?_,?_,fun u h => e.live _ (carry u h),fun u h => e.translation _ (carry u h),
       fun u h => access.wrapperFetch _ (carry u h),fun u h => access.calleeFetch _ (carry u h),
@@ -115,7 +115,7 @@ theorem establish (e : Loaded l a) (access : Access a d) (atD : AtDrop a s)
     · intro u f v n h; rw [coords] at h; exact access.stores _ (carry u f) v n h
   · have carry (u : RAMMachine) (h : StreamDrop.RISCV64.CallFrame c u) : CallFrame a u :=
       atD.frame.transport (fun r keep n1 n2 => h.keep r (fun k => keep (.inl k)) n1 n2)
-        h.2 h.present.1 h.present.2
+        h.2 h.retains h.present.1 h.present.2
     refine ⟨?_,access.rxCodeAligned,access.rxReturnAligned,?_,?_,
       fun u h => access.rxReceiverFetch _ (carry u h),?_,?_,?_,?_,?_⟩
     · rw [coords]; exact dispatch

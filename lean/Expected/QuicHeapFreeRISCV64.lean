@@ -1,5 +1,5 @@
 import Expected.QuicHeapFreeLinked
-import Models.RISCV64StableRAM
+import Models.RISCV64Resident
 
 noncomputable section
 namespace Quic.HeapFree.RISCV64
@@ -181,24 +181,24 @@ structure LoadedEntry (load : Load .linuxRV) (a : Invocation) : Prop where
     ∀ i < w, a.physical (v + BitVec.ofNat 64 i) = a.physical v + BitVec.ofNat 64 i
   writesApart : ∀ v w, siteWrite (buffers load.actualEntry a) v w →
     ∀ i < w, ¬ a.footprint (a.physical (v + BitVec.ofNat 64 i)).toNat
-  live : ∀ s, ProtectedFrame a.footprint a.initial s →
+  live : ∀ s, ResidentFrame a.footprint a.initial s →
     s.regs.get? .cur_privilege = some .User ∧
     (currentlyEnabled .Ext_Zca).run s = .ok true s ∧
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s
   -- Ordinary user RAM uses the active translation mode without MPRV override.
-  translation : ∀ s, ProtectedFrame a.footprint a.initial s →
+  translation : ∀ s, ResidentFrame a.footprint a.initial s →
     ∃ status mode, s.regs.get? .mstatus = some status ∧ _get_Mstatus_MPRV status = 0#1 ∧
       (translationMode .User).run s = .ok mode s
   protectedCode : ∀ i, i < imageBytes.length →
     a.footprint (a.physical (load.actualEntry + BitVec.ofNat 64 i)).toNat
   image : ∀ i, i < imageBytes.length →
     read a a.initial (load.actualEntry + BitVec.ofNat 64 i) = imageBytes[i]!
-  fetch : ∀ s, ProtectedFrame a.footprint a.initial s → ∀ off ∈ sites,
+  fetch : ∀ s, ResidentFrame a.footprint a.initial s → ∀ off ∈ sites,
     let pc := load.actualEntry + BitVec.ofNat 64 off
     InitialFetchGranules (mapping a s) s pc (halfword off) (halfword (off+2))
   /-- Data grants read from the current physical backing at the virtual address.
       The value follows live guest memory across all writes. -/
-  loads : ∀ s, ProtectedFrame a.footprint a.initial s → ∀ v w,
+  loads : ∀ s, ResidentFrame a.footprint a.initial s → ∀ v w,
     siteRead (buffers load.actualEntry a) v w →
     (translateAddr (.Virtaddr v) (.Load .Data)).run s =
       .ok (.Ok (.Physaddr (a.physical v), .PBMT_PMA, ())) s ∧
@@ -206,7 +206,7 @@ structure LoadedEntry (load : Load .linuxRV) (a : Invocation) : Prop where
       .ok (.Ok (mappedBytes (mapping a s) v w)) s ∧
     (transform_effective_address (.Virtaddr v) (.Load .Data)).run s = .ok (.Virtaddr v) s ∧
     (split_on_page_boundary v w).run s = .ok (w, 0) s
-  stores : ∀ s, ProtectedFrame a.footprint a.initial s → ∀ v w,
+  stores : ∀ s, ResidentFrame a.footprint a.initial s → ∀ v w,
     siteWrite (buffers load.actualEntry a) v w → StoreGrant s v (a.physical v) w
 
 def registered : Model .linuxRV where
@@ -223,7 +223,7 @@ def registered : Model .linuxRV where
   heap := fun _ a => a.heap
   statusWord := fun (_, t) => reg t .x10
   returned := fun load a (_, t) => t.regs.get? .PC = some (returnPC load) ∧
-    t.regs.get? .x1 = some (returnPC load) ∧ ProtectedFrame a.footprint a.initial t
+    t.regs.get? .x1 = some (returnPC load) ∧ ResidentFrame a.footprint a.initial t
   externalActions := fun load es => es.filterMap fun e =>
     if e.pc ∈ sites.map (fun off => load.actualEntry + BitVec.ofNat 64 off) then none else some .os
 

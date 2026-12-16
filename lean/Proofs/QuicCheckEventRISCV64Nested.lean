@@ -46,7 +46,7 @@ theorem nestedRun (w : Window c.g.d i j 8) (h : Passed c i j s)
   have f : Kept c q := h.kept.patch _ _ (outWrite c) (fun k hk =>
     .inl (member (r := c.g.d.a.result) (i := k) c.g.d.output hk))
   have kept : Kept c u := by
-    refine ⟨?_,?_,?_⟩
+    refine ⟨?_,?_,?_,?_⟩
     · intro r no
       have ne (k : Register) (ok : scratch k) : r ≠ k := by rintro rfl;exact no ok
       exact (regs r (ne _ (by simp [scratch])) (ne _ (by simp [scratch]))
@@ -54,6 +54,7 @@ theorem nestedRun (w : Window c.g.d i j 8) (h : Passed c i j s)
         (h.kept.regs r no)
     · intro k hk;rw [mem];exact f.footprint k hk
     · intro k out stk;rw [mem];exact f.outside k out stk
+    · intro k hk;rw [mem];exact f.retains k hk
   have same : mapping c.g u = mapping c.g q := by
     have bytes : mappedRead c.g.physical u = mappedRead c.g.physical q := by
       funext x;unfold mappedRead;rw [mem]

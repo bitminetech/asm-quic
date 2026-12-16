@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicStreamAdvanceContract
 import Expected.QuicHeapFreeRISCV64
 
@@ -104,7 +105,7 @@ def mapping (a : Invocation) (s : RAMMachine) : LinuxMapping :=
   ⟨mappedRead a.physical s, fun _ => True, fun _ => True⟩
 
 def CallFrame (a : Invocation) (s : RAMMachine) : Prop :=
-  ProtectedFrame a.footprint (put (put a.initial .x1 (reg s .x1)) .x2 (reg s .x2)) s
+  ResidentFrame a.footprint (put (put a.initial .x1 (reg s .x1)) .x2 (reg s .x2)) s
 
 def canRead (p : Buffers) (v : Address) (n : Nat) : Prop :=
   (n = 1 ∨ n = 4 ∨ n = 8) ∧ v.toNat % n = 0 ∧

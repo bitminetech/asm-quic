@@ -67,7 +67,7 @@ theorem linkAfter (g : Installation c) (yes : c.g.d.active) (f : Closed c s t) :
 theorem maintained (g : Installation c) (yes : c.g.d.active) (r : Passed c s) (f : Closed c s t)
     (frame : Frame c t) (abi : ConnClose.RISCV64.Abi (placement c) (transition c s) t) :
     Kept c t := by
-  refine ⟨?_,?_,frame⟩
+  refine ⟨?_,?_,frame,r.kept.retains.trans abi.1.retains⟩
   · intro x no ra sp
     exact (abi.1.1 x (by simp [scratch,CloseTimer.RISCV64.maintained] at no ⊢;grind)).trans
       (r.kept.regs _ no ra sp)

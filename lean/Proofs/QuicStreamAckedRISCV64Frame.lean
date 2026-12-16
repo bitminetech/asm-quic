@@ -1,3 +1,4 @@
+import Proofs.RISCV64Resident
 import Proofs.QuicStreamAckedRISCV64Memory
 
 noncomputable section
@@ -16,18 +17,18 @@ set_option maxHeartbeats 3000000
 set_option linter.unusedSimpArgs false
 
 theorem CallFrame.start (a : Invocation) : CallFrame a a.initial :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ _ => rfl, fun _ _ => rfl,.refl _⟩
 
 theorem CallFrame.trans {a : Invocation} {s t : RAMMachine} (h : CallFrame a s)
-    (f : ProtectedFrame a.footprint s t) : CallFrame a t := by
-  refine ⟨fun r hr => (h.1 r hr).trans (f.1 r ?_), fun i hi => (h.2 i hi).trans (f.2 i hi)⟩
+    (f : ResidentFrame a.footprint s t) : CallFrame a t := by
+  refine ⟨fun r hr => (h.1 r hr).trans (f.1 r ?_), (fun i hi => (h.2 i hi).trans (f.2 i hi)), h.retains.trans f.retains⟩
   intro scratch
   apply hr
   rcases scratch with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [volatileReg]
 
 theorem CallFrame.pc {a : Invocation} {s : RAMMachine} (h : CallFrame a s)
     (v : Address) : CallFrame a (put s .PC v) :=
-  h.trans (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  h.trans (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 abbrev Known (n : Nat) : Prop :=
   n = 1 ∨ n = 2 ∨ n = 8 ∨ n = 9 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13 ∨ n = 14 ∨ n = 18 ∨ n = 19 ∨ n = 20 ∨ n = 21 ∨ n = 22 ∨ n = 23 ∨ n = 24 ∨ n = 31
@@ -94,7 +95,7 @@ theorem addReg (s : RAMMachine) (lhs rhs : regidx) (rd : Nat) (x y : Address)
 theorem CallFrame.regWrite {a : Invocation} {s : RAMMachine} (h : CallFrame a s)
     (n : Nat) (known : Known n)
     (v : Address) : CallFrame a (put s (xreg n) (word n v)) := by
-  refine ⟨?_, h.2⟩
+  refine ⟨?_, h.2,h.retains⟩
   intro r hr
   have hv : volatileReg (xreg n) := by
     rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> simp [xreg, volatileReg]

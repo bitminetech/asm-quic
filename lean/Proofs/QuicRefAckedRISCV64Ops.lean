@@ -46,7 +46,7 @@ theorem one_call (entry : Loaded l a) {off : Nat} (h : At (a := a) l s off)
   have ran := retire_linked_at entry h site dest
     (by unfold executeLeaf Quic.HeapFree.RISCV64.executeLeaf; rw [encoding]; exact effect)
     ((read_put_other _ .x1 .nextPC _ (by decide)).trans (read_put _ _ _))
-  have g := f.trans (frame_put _ _ .nextPC dest (by simp [ScratchRegister]))
+  have g := f.trans (resident_put _ _ .nextPC dest (by simp [ScratchRegister]))
   exact ⟨.wrapper site h.pc ran (.stop _),read_put _ _ _,
     (g.regWrite 1 (Or.inl rfl) (address l.actualEntry (off+4))).pc _⟩
 

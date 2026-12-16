@@ -24,9 +24,10 @@ def KeptByLeaf (r : Register) :=
 theorem Current.transfer (f : Current g d m) (eq : t.mem = m.mem)
     (keep : ∀ r, KeptByLeaf r → t.regs.get? r = m.regs.get? r) : Current g d t := by
   have read : g.read t = g.read m := by unfold Guest.read;rw [eq]
-  refine ⟨⟨⟨fun r hr => (keep _ (.inl hr)).trans (f.regs _ hr),?_⟩,
+  refine ⟨⟨⟨fun r hr => (keep _ (.inl hr)).trans (f.regs _ hr),?_,?_⟩,
     (keep _ (.inr (by decide))).trans f.sp,?_⟩,?_⟩
   · unfold MemoryFrame;rw [eq];exact f.ram
+  · intro i hi;rw [eq];exact f.retains i hi
   · intro i hi
     refine Eq.trans (wordSame ?_) (f.kept i hi)
     intro j hj

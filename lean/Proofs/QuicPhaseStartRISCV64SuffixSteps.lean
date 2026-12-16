@@ -366,11 +366,14 @@ theorem branchMem (c : Call) (s : RAMMachine) (off width dst : Nat) (take : Bool
 
 theorem branchFrame {p : Placement} {c : Call} {s : RAMMachine} {i width dst : Nat}
     {take : Bool} (frame : Frame p c s) : Frame p c (branchState c s i width dst take) := by
-  refine ⟨?_, ?_⟩
+  refine ⟨?_, ?_, ?_⟩
   · intro q h
     exact (branchOther c s i width dst take q h.1 h.2.1).trans (frame.1 q h)
   · intro j outside
     exact (congrArg (fun m : _ => m[j]?) (branchMem c s i width dst take)).trans (frame.2 j outside)
+  · intro j present
+    rw [branchMem]
+    exact frame.retains j present
 
 theorem branchPC (c : Call) (s : RAMMachine) (i width dst : Nat) (take : Bool) :
     (branchState c s i width dst take).regs.get? .PC = some (relativeAddress c.base (if take then dst else i + width)) :=

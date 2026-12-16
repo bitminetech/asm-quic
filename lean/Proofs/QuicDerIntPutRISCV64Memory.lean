@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerIntPutRISCV64Scan
 
 set_option maxRecDepth 100000
@@ -17,21 +18,21 @@ def wordStore (s : Guest) (t : RAMMachine) (a : Address) (v next : Address) : RA
 theorem MachineFrame.storeByte {l s t} (entry : Loaded l s) (f : MachineFrame s t)
     (a : Address) (writable : Writable (key l s) a) (v : BitVec 8) (next : Address) :
     MachineFrame s (byteStore s t a v next) := by
-  have n := frame_put s.footprint t .nextPC next (by simp [ScratchRegister])
-  have b := frame_patch s.footprint (put t .nextPC next) (s.physicalAt a) v (entry.outputUnprotected a writable)
-  exact ⟨frame_trans f.1 (frame_trans (frame_trans n b)
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))), f.2⟩
+  have n := resident_put s.footprint t .nextPC next (by simp [ScratchRegister])
+  have b := resident_patch s.footprint (put t .nextPC next) (s.physicalAt a) v (entry.outputUnprotected a writable)
+  exact ⟨resident_trans f.1 (resident_trans (resident_trans n b)
+    (resident_put _ _ _ _ (by simp [ScratchRegister]))), f.2⟩
 
 theorem MachineFrame.storeWord {l s t} (entry : Loaded l s) (f : MachineFrame s t)
     (v next : Address) : MachineFrame s (wordStore s t (key l s).written v next) := by
-  have n := frame_put s.footprint t .nextPC next (by simp [ScratchRegister])
+  have n := resident_put s.footprint t .nextPC next (by simp [ScratchRegister])
   have separate (i : Nat) (hi : i < 8) :
       ¬s.footprint (address (s.physicalAt (key l s).written) i).toNat := by
     rw [← entry.lengthPhysical i hi]
     exact entry.outputUnprotected _ (Or.inr (contains_address entry.geometry.writtenValid hi))
-  have b := frame_patchWord s.footprint (put t .nextPC next) (s.physicalAt (key l s).written) v separate
-  exact ⟨frame_trans f.1 (frame_trans (frame_trans n b)
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))), f.2⟩
+  have b := resident_patchWord s.footprint (put t .nextPC next) (s.physicalAt (key l s).written) v separate
+  exact ⟨resident_trans f.1 (resident_trans (resident_trans n b)
+    (resident_put _ _ _ _ (by simp [ScratchRegister]))), f.2⟩
 
 theorem wordStore_regs (s : Guest) (t : RAMMachine) (a v n : Address) :
     (wordStore s t a v n).regs = (setPCs t n).regs := rfl

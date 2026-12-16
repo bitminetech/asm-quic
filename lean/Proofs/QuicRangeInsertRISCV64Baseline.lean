@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicRangeInsertRISCV64Baseline
 import Proofs.QuicRangeInsertRISCV64Call
 import Proofs.QuicRangeInsertRISCV64Bytes
@@ -286,7 +287,7 @@ theorem linux_equal : LinuxExpected := by
   have statusAndReturn : Executions fun load a t =>
       statusWord t = (status (countNat a) (indexNat a)).toBitVec ∧
       t.regs.get? .PC = some (continuation load) ∧ t.regs.get? .x1 = some (continuation load) ∧
-      ProtectedFrame a.context.footprint a.context.initial t := by
+      ResidentFrame a.context.footprint a.context.initial t := by
     intro load a t en run
     obtain ⟨u, actual, _, ret, _⟩ := call a.context a.inputs en.core
     cases trace_det run actual

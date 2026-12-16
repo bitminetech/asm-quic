@@ -45,13 +45,13 @@ theorem LossRun.keep (run : LossRun a recov s call es t) (e : Loaded l a)
 theorem LossRun.fixed (run : LossRun a recov s call es t) (e : Loaded l a)
     (h : Retrying a s r) : Fixed a t := by
   have abi : StreamLoss.RVBody.ABI call t := run.execution.abi
-  unfold StreamLoss.RVBody.ABI at abi
-  rw [run.entry] at abi
+  obtain ⟨_,regs,retains⟩ := abi
+  rw [run.entry] at regs retains
   have frame : StreamLoss.RVBody.Frame call t := run.execution.frame
   unfold StreamLoss.RVBody.Frame at frame
   rw [run.entry,run.physical,run.layout] at frame
-  refine ⟨fun j hj => (h.fixed.1 j hj).trans (abi.2 j ?_).symm,
-    fun i hi => (h.fixed.2 i hi).trans (frame i ?_).symm⟩
+  refine ⟨fun j hj => (h.fixed.1 j hj).trans (regs j ?_).symm,
+    (fun i hi => (h.fixed.2 i hi).trans (frame i ?_).symm),h.fixed.retains.trans retains⟩
   · intro bad
     apply hj
     simp only [StreamLoss.RVBody.scratch,List.mem_cons,List.not_mem_nil,or_false] at bad
@@ -75,13 +75,14 @@ theorem Retrying.back (h : Retrying a s r) (e : Loaded l a)
   have saved := h.saved.borrow e.geometry w
   have writes := h.writes.trans (w.weaken (borrowed_in _ _))
   have ab : StreamLoss.RVBody.ABI call t := run.execution.abi
-  unfold StreamLoss.RVBody.ABI at ab
-  rw [run.entry,run.layout] at ab
+  obtain ⟨pc,regs,_⟩ := ab
+  rw [run.entry] at regs
+  rw [run.layout] at pc
   have ret : (lossBuffers a).ret = linkPC (buffers a) .retry := by rfl
   have sp : HasWord t 2 (frame (buffers a)) := by
     change t.regs.get? .x2 = _
-    rw [ab.2 .x2 (by simp [StreamLoss.RVBody.scratch])]
+    rw [regs .x2 (by simp [StreamLoss.RVBody.scratch])]
     exact h.sp
-  exact ⟨⟨sp,run.fixed e h,saved,writes⟩,ab.1.trans (congrArg some ret)⟩
+  exact ⟨⟨sp,run.fixed e h,saved,writes⟩,pc.trans (congrArg some ret)⟩
 
 end Quic.StreamAcked.RISCV64

@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicV2RISCV64Restore
 import Expected.QuicVgetRISCV64Baseline
 import Expected.QuicV2Baseline
@@ -56,6 +57,7 @@ def MemoryFrame (g : Guest) (m : RAMMachine) (n : Nat) :=
 structure Frame (g : Guest) (m : RAMMachine) : Prop where
   regs : ∀ r, ¬ changed r → m.regs.get? r = g.s.regs.get? r
   ram : MemoryFrame g m 24
+  retains : RetainsRAM g.s m
 
 def readable (g : Guest) (p : Address) (w : Nat) :=
   (p = g.count ∧ w = 8) ∨ (w = 1 ∧ ∃ j < g.n.toNat, p = relativeAddress g.wire j) ∨

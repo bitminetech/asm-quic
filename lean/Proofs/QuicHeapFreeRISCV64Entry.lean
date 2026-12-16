@@ -57,7 +57,7 @@ theorem load_geometry {a : Invocation} {load : Load .linuxRV} (entry : LoadedEnt
     (payload : HasWord s 11 (BitVec.ofNat 64 (a.heap.start+offset+16)))
     (same : s.mem = a.initial.mem) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (geometryTrace p) s t ∧ At (a := a) load t 24 ∧
+    ∃ t, Tracked p.entry (geometryTrace p) s t ∧ At (a := a) load t 24 ∧
       HasWord t 10 (BitVec.ofNat 64 offset) ∧ HasWord t 12 p.state ∧
       HasWord t 17 (ptr p a.heap.start) ∧ HasWord t 15 (BitVec.ofNat 64 (blockBytes a.heap.top)) ∧
       HasWord t 6 0 ∧ t.mem = a.initial.mem := by
@@ -74,7 +74,7 @@ theorem load_geometry {a : Invocation} {load : Load .linuxRV} (entry : LoadedEnt
   have init := one_add entry (lhs := 0) (rhs := 10) (dst := 12) atSite (by decide)
     (by decide) (by decide) (by decide) 0 p.state (by rfl) state rfl
   have initWord : (0 : Address)+p.state = p.state := BitVec.zero_add _
-  have a1 : Steps b [plain p 4] s u ∧ At (a := a) load u 6 := by simpa only [initWord] using init
+  have a1 : Tracked b [plain p 4] s u ∧ At (a := a) load u 6 := by simpa only [initWord] using init
   have stateU : HasWord u 12 p.state := word_set (by decide) _
   have startRead : readLE (stateBytes (bytes a u) p) 944 8 = a.heap.start := by
     have sameBytes : bytes a u = bytes a a.initial := bytes_mem_congr same
@@ -99,7 +99,7 @@ theorem load_geometry {a : Invocation} {load : Load .linuxRV} (entry : LoadedEnt
     (by decide) _ (word_set (by decide) _) (-16) rfl
   have offsetWord : (BitVec.ofNat 64 (a.heap.start+offset+16)-BitVec.ofNat 64 a.heap.start) +
       sign_extend (m := 64) (-16 : BitVec 12) = BitVec.ofNat 64 offset := remove_payload _ _
-  have a4 : Steps b [plain p 14] w x ∧ At (a := a) load x 16 := by simpa only [offsetWord] using a4'
+  have a4 : Tracked b [plain p 14] w x ∧ At (a := a) load x 16 := by simpa only [offsetWord] using a4'
   have stateX : HasWord x 12 p.state :=
     word_set_keep (word_set_keep (word_set_keep stateU (by decide)) (by decide)) (by decide)
   have startX : HasWord x 17 (BitVec.ofNat 64 a.heap.start) :=
@@ -107,7 +107,7 @@ theorem load_geometry {a : Invocation} {load : Load .linuxRV} (entry : LoadedEnt
   have baseAdd : BitVec.ofNat 64 a.heap.start + p.state = ptr p a.heap.start := BitVec.add_comm _ _
   have a5' := one_add entry (off := 16) (lhs := 17) (rhs := 12) (dst := 17) a4.2 (by decide)
     (by decide) (by decide) (by decide) _ _ startX stateX rfl
-  have a5 : Steps b [plain p 16] x y ∧ At (a := a) load y 18 := by simpa only [baseAdd] using a5'
+  have a5 : Tracked b [plain p 16] x y ∧ At (a := a) load y 18 := by simpa only [baseAdd] using a5'
   have stateY : HasWord y 12 p.state := word_set_keep stateX (by decide)
   have sizeRead : readLE (stateBytes (bytes a y) p) 952 8 = blockBytes a.heap.top := by
     have sameBytes : bytes a y = bytes a a.initial := bytes_mem_congr same
@@ -125,8 +125,8 @@ theorem load_geometry {a : Invocation} {load : Load .linuxRV} (entry : LoadedEnt
     (by decide) (by decide) 0 (by rfl) 0 rfl
   have startY : HasWord y 17 (ptr p a.heap.start) := word_set (by decide) _
   have offsetX : HasWord x 10 (BitVec.ofNat 64 offset) := word_set (by decide) _
-  refine ⟨t, steps_append a1.1 <| steps_append a2.1 <| steps_append a3.1 <| steps_append a4.1 <|
-    steps_append a5.1 <| steps_append a6.1 a7.1, a7.2, ?_, ?_, ?_, ?_, ?_, same⟩
+  refine ⟨t, tracked_append a1.1 <| tracked_append a2.1 <| tracked_append a3.1 <| tracked_append a4.1 <|
+    tracked_append a5.1 <| tracked_append a6.1 a7.1, a7.2, ?_, ?_, ?_, ?_, ?_, same⟩
   · exact word_set_keep (word_set_keep (word_set_keep offsetX (by decide)) (by decide)) (by decide)
   · exact word_set_keep (word_set_keep stateY (by decide)) (by decide)
   · exact word_set_keep (word_set_keep startY (by decide)) (by decide)
@@ -145,7 +145,7 @@ theorem debit_used {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (top : HasWord s 6 (BitVec.ofNat 64 a.heap.top))
     (same : s.mem = a.initial.mem) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (usedTrace p (a.heap.start+anchor.offset)) s t ∧
+    ∃ t, Tracked p.entry (usedTrace p (a.heap.start+anchor.offset)) s t ∧
       LoopCPU (a := a) load t 68 anchor.offset anchor.order ∧
       bytes a t = absoluteWrites p [usedWrite (stateBytes (bytes a a.initial) p) anchor] (bytes a a.initial) := by
   dsimp only
@@ -164,12 +164,12 @@ theorem debit_used {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
   let t := storeStep b 64 q (a.physical (ptr p 960)) 8 (BitVec.ofNat 64 debit)
   have a1 := one_addi entry (src := 12) (dst := 7) atSite (by decide) (by decide) (by decide)
     p.state whereState 968 rfl
-  have step1 : Steps b [plain p 38] s u ∧ At (a := a) load u 42 := a1
+  have step1 : Tracked b [plain p 38] s u ∧ At (a := a) load u 42 := a1
   have heapU : HasWord u 17 (ptr p a.heap.start) := word_set_keep whereHeap (by decide)
   have ofsU : HasWord u 10 (BitVec.ofNat 64 anchor.offset) := word_set_keep ofs (by decide)
   have a2 := one_add entry (off := 42) (lhs := 17) (rhs := 10) (dst := 14) step1.2 (by decide)
     (by decide) (by decide) (by decide) _ _ heapU ofsU rfl
-  have step2 : Steps b [plain p 42] u v ∧ At (a := a) load v 46 := by simpa only [ptr_add] using a2
+  have step2 : Tracked b [plain p 42] u v ∧ At (a := a) load v 46 := by simpa only [ptr_add] using a2
   have headerV : HasWord v 14 (ptr p d) := word_set (by decide) _
   have bFit := (block_bounds a.heap member).2
   have bAlign := (block_bounds a.heap member).1
@@ -194,7 +194,7 @@ theorem debit_used {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
   have a5 := one_sll entry (off := 52) (lhs := 15) (rhs := 5) (dst := 15) a4.2 (by decide)
     (by decide) (by decide) (by decide) 1 _ (word_set (by decide) 1) orderX rfl
   have size : anchor.order < 64 := Nat.lt_of_le_of_lt (a.heap.headers anchor member).2.1 a.heap.maximum
-  have step5 : Steps b [plain p 52] x y ∧ At (a := a) load y 56 := by
+  have step5 : Tracked b [plain p 52] x y ∧ At (a := a) load y 56 := by
     simpa only [shift_one_pow _ size] using a5
   have stateY : HasWord y 12 p.state :=
     word_set_keep (word_set_keep (word_set_keep (word_set_keep (word_set_keep whereState
@@ -214,7 +214,7 @@ theorem debit_used {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (by decide) (by decide) (by decide) _ _ (word_set (by decide) _) sizeZ rfl
   have debitWord : BitVec.ofNat 64 used - BitVec.ofNat 64 (blockBytes anchor.order) = BitVec.ofNat 64 debit :=
     subtract_word (release_used_fits a.heap member allocated)
-  have step7 : Steps b [plain p 60] z q ∧ At (a := a) load q 64 := by simpa only [debitWord] using a7
+  have step7 : Tracked b [plain p 60] z q ∧ At (a := a) load q 64 := by simpa only [debitWord] using a7
   have stateQ : HasWord q 12 p.state := word_set_keep (word_set_keep stateY (by decide)) (by decide)
   have usedFit : used < 2^64 := by
     have eq : (mappedBytes (mapping a a.initial) (ptr p 960) 8).toNat = used :=
@@ -229,8 +229,8 @@ theorem debit_used {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
   have a8 := store_state8 entry (off := 64) (bas := 12) (src := 16) (d := 960) (value := debit)
     step7.2 (by decide) (by decide) (by decide) stateQ (word_set (by decide) _) 960 rfl rfl
     (extent_fixed a) (by decide) (by dsimp [debit]; omega) obs64
-  have trace := steps_append step1.1 <| steps_append step2.1 <| steps_append a3.1 <|
-    steps_append a4.1 <| steps_append step5.1 <| steps_append a6.1 (steps_append step7.1 a8.1)
+  have trace := tracked_append step1.1 <| tracked_append step2.1 <| tracked_append a3.1 <|
+    tracked_append a4.1 <| tracked_append step5.1 <| tracked_append a6.1 (tracked_append step7.1 a8.1)
   refine ⟨t, trace, ⟨a8.2.1, ?_, ?_, ?_, ?_, ?_⟩, ?_⟩
   · exact word_store_keep (word_set_keep (word_set_keep (word_set_keep (word_set_keep
       (word_set_keep (word_set_keep heapU (by decide)) (by decide)) (by decide)) (by decide))
@@ -254,7 +254,7 @@ theorem prefix_execution {a : Invocation} {load : Load .linuxRV} (entry : Loaded
     (anchor : Block)
     (pick : allocatedBlock a.heap (offsetWord (bytes a a.initial) (buffers load.actualEntry a)) = some anchor) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (entryTrace p a.heap.start anchor.offset a.heap.top) a.initial t ∧
+    ∃ t, Tracked p.entry (entryTrace p a.heap.start anchor.offset a.heap.top) a.initial t ∧
       LoopCPU (a := a) load t 68 anchor.offset anchor.order ∧
       bytes a t = absoluteWrites p [usedWrite (stateBytes (bytes a a.initial) p) anchor] (bytes a a.initial) := by
   dsimp only
@@ -273,6 +273,6 @@ theorem prefix_execution {a : Invocation} {load : Load .linuxRV} (entry : Loaded
     (keep 17 _ (by decide) (by decide) (by decide) heapU)
     (keep 10 _ (by decide) (by decide) (by decide) offsetU)
     (by simpa only [Nat.zero_add] using topV) (memV.trans memU)
-  exact ⟨t, steps_append (steps_append (steps_append sa su) sv) st, cpu, memT⟩
+  exact ⟨t, tracked_append (tracked_append (tracked_append sa su) sv) st, cpu, memT⟩
 
 end Quic.HeapFree.RISCV64

@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.QuicStreamResetAckedRISCV64
 import Proofs.Baseline
 
@@ -46,12 +47,12 @@ structure Context where
   flagsCode : ∀ i j, i < 8 → j < bytes.length →
     p.flags + BitVec.ofNat 64 i ≠ p.pc + BitVec.ofNat 64 j
   codeAligned : ∀ i, i ∈ offsets → Sail.BitVec.access (p.pc + BitVec.ofNat 64 i) 0 = 0#1
-  fetch : ∀ s, ProtectedFrame footprint p.entry s → ∀ i, i ∈ offsets →
+  fetch : ∀ s, ResidentFrame footprint p.entry s → ∀ i, i ∈ offsets →
     InitialFetchGranules mapping s (p.pc + BitVec.ofNat 64 i)
       (imageHalf i) (highHalf mapping p.pc i)
   /-- The invocation's input snapshot is available only while all eight
   physical input bytes still equal their entry values. -/
-  load : ∀ s, ProtectedFrame footprint p.entry s →
+  load : ∀ s, ResidentFrame footprint p.entry s →
     (∀ i, i < 8 → s.mem[(p.physical + BitVec.ofNat 64 i).toNat]? =
       p.entry.mem[(p.physical + BitVec.ofNat 64 i).toNat]?) →
     (transform_effective_address (.Virtaddr p.flags) (.Load .Data)).run s =
@@ -61,7 +62,7 @@ structure Context where
     (mem_read (.Load .Data) .PBMT_PMA (.Physaddr p.physical) 8 false false false).run s =
       .ok (.Ok (mappedBytes mapping p.flags 8)) s
   prior : p.prior = mappedBytes mapping p.flags 8
-  store : ∀ s, ProtectedFrame footprint p.entry s → OrdinaryWordWrite s p.flags p.physical
+  store : ∀ s, ResidentFrame footprint p.entry s → OrdinaryWordWrite s p.flags p.physical
 
 def referenceWord (c : Context) : Address :=
   Quic.StreamResetAcked.mark (mappedBytes c.mapping c.p.flags 8)

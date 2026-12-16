@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicRangeInsertRISCV64Entry
 import Proofs.QuicRangeInsertRISCV64Iteration
 
@@ -74,7 +75,7 @@ theorem entry : EntryExpected := by
   let s₄ := put (put s₃ .nextPC (c.addr 10)) .PC (c.addr 10)
   let s₅ := put (put s₄ .nextPC (c.addr 14)) .PC (c.addr 14)
   let s₆ := put (put s₅ .nextPC (c.addr 18)) .PC (c.addr 18)
-  have l₀ : Live c s := frame_refl _ _
+  have l₀ : Live c s := resident_refl _ _
   have l₁ : Live c s₁ := advanceLive c l₀ _ _ _ (by simp [ScratchRegister])
   have l₂ : Live c s₂ := advanceLive c l₁ _ _ _ (by simp [ScratchRegister])
   have l₃ : Live c s₃ := advanceLive c l₂ _ _ _ (by simp [ScratchRegister])

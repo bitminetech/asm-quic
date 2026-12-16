@@ -32,7 +32,7 @@ def a7 := write c (a6 c) 14 .x18 c.g.d.node
 def a8 := write c (a7 c) 16 .x19 c.g.d.wake
 
 theorem initial : Kept c c.g.s :=
-  ⟨fun _ _ _ _ _ _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
+  ⟨fun _ _ _ _ _ _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,.refl _⟩
 
 theorem startRun (c : Call) (h : Kept c (c.g.s)) :
     Route c (c.g.s) [ev c.g.d 0] (a1 c) ∧ Kept c (a1 c) := by

@@ -60,7 +60,7 @@ theorem coalesce_steps {a : Invocation} {load : Load .linuxRV} (entry : LoadedEn
         (stateBytes (bytes a a.initial) (buffers load.actualEntry a))) :
     let p := buffers load.actualEntry a
       let r := coalesce a.heap fuel offset order
-    ∃ t, Steps p.entry (loopTrace p a.heap.start a.heap.blocks a.heap.freeList fuel offset order) s t ∧
+    ∃ t, Tracked p.entry (loopTrace p a.heap.start a.heap.blocks a.heap.freeList fuel offset order) s t ∧
       LoopCPU (a := a) load t 152 r.offset r.order ∧
       bytes a t = absoluteWrites p (mergedWrites a.heap r.merges) (bytes a s) ∧
       History a.heap anchor r.offset r.order (history ++ r.merges) := by
@@ -83,9 +83,9 @@ theorem coalesce_steps {a : Invocation} {load : Load .linuxRV} (entry : LoadedEn
     obtain ⟨g, sa, cpuA, memA⟩ := loop_gate entry cpu h.aligned.orderBound
     have ca : LoopCPU (a := a) load g 72 offset order := by simpa [Nat.ne_of_lt below] using cpuA
     obtain ⟨v, sv, cv, memV⟩ := buddy_flag entry ca h (by simpa only [bytes_mem_congr memA] using view) member atBuddy
-    have traceV : Steps p.entry (stopProbe p ++ basicProbe p a.heap.start (buddyOffset offset order)) s v := by
+    have traceV : Tracked p.entry (stopProbe p ++ basicProbe p a.heap.start (buddyOffset offset order)) s v := by
       rw [atBuddy] at sv
-      exact steps_append sa sv
+      exact tracked_append sa sv
     have sameV : bytes a v = bytes a s := bytes_mem_congr (memV.trans memA)
     have good : ⟨(buddyOffset offset order), order, true⟩ ∈ a.heap.blocks ↔ b.free = true ∧ b.order = order := by
       have predicate := buddy_predicate a.heap h.anchorMember h.aligned below h.orderLower h.coversAnchor
@@ -105,7 +105,7 @@ theorem coalesce_steps {a : Invocation} {load : Load .linuxRV} (entry : LoadedEn
     · have cv' : ProbeCPU (a := a) load v 90 offset order := by simpa [hb] using cv
       obtain ⟨u, su, cu, memU⟩ :=
         buddy_order entry cv' h (by simpa [sameV] using view) member atBuddy
-      have basic := steps_append traceV (show Steps p.entry (orderProbe p a.heap.start (buddyOffset offset order)) v u from atBuddy ▸ su)
+      have basic := tracked_append traceV (show Tracked p.entry (orderProbe p a.heap.start (buddyOffset offset order)) v u from atBuddy ▸ su)
       have sameU : bytes a u = bytes a s := (bytes_mem_congr memU).trans sameV
       by_cases sameOrder : b.order = order
       · have found := good.mpr ⟨hb, sameOrder⟩
@@ -132,7 +132,7 @@ theorem coalesce_steps {a : Invocation} {load : Load .linuxRV} (entry : LoadedEn
         have historyW := history_merge h below found
         obtain ⟨t, st, ct, memT, histT⟩ :=
           ih (by omega) cw historyW viewW
-        have trace := steps_append basic (steps_append sw st)
+        have trace := tracked_append basic (tracked_append sw st)
         refine ⟨t, ?_, ?_, ?_, ?_⟩
         · simpa [loopTrace, flags, hb, List.contains_eq_mem, found, List.append_assoc] using trace
         · simpa [coalesce, List.contains_eq_mem, found] using ct

@@ -39,9 +39,10 @@ theorem Back.safe (b : Back g m t p c target n w) {u : RAMMachine}
   have eq : ∀ r, ¬ ScratchRegister r → t.regs.get? r = u.regs.get? r := by
     intro r hr
     rw [regs,b.preserve _ hr]
-  refine ⟨⟨fun r hr => (eq r (fun e => hr (.inl e))).trans (s.regs r hr),?_⟩,
+  refine ⟨⟨fun r hr => (eq r (fun e => hr (.inl e))).trans (s.regs r hr),?_,?_⟩,
     (eq _ (by simp [ScratchRegister])).trans s.sp,?_,?_⟩
   · intro i hi; rw [mem,s.ram i hi]
+  · intro i hi;rw [mem];exact s.retains i hi
   · intro i hi
     rw [← s.kept i hi]
     apply wordSame

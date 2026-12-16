@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Safety
 import Proofs.QuicAssignIDsEqual
 
@@ -84,7 +85,7 @@ theorem canonicalOutside {l : Load .linuxRV} {s : Guest} (h : Loaded l s) {ev : 
 
 theorem replay {l : Load .linuxRV} {s : Guest} (h : Loaded l s) :
     ∃ t, Executes (canonicalTrace (key l s)) s.machine t ∧
-      ProtectedFrame s.footprint s.machine t ∧
+      ResidentFrame s.footprint s.machine t ∧
       t.regs.get? .PC = some (returnPC l) ∧ t.regs.get? .x10 = some 0 ∧
       t.mem = (assignSlots s (requestedSlots s.input) s.input.opened s.machine).mem := by
   obtain ⟨a, wa, pa, fa, ma, regs⟩ := setup h
@@ -120,7 +121,7 @@ theorem execute_deterministic {a b c : RAMMachine} {es fs : List Access}
 theorem allResults : Across registered fun l s es t =>
     es = canonicalTrace (key l s) ∧
     (∃ m, t = {s with machine := m}) ∧
-    ProtectedFrame s.footprint s.machine t.machine ∧
+    ResidentFrame s.footprint s.machine t.machine ∧
     t.machine.regs.get? .PC = some (returnPC l) ∧
     t.machine.regs.get? .x10 = some 0 ∧
     t.machine.mem = (assignSlots s (requestedSlots s.input) s.input.opened s.machine).mem := by

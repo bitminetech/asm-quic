@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Memory
 
 noncomputable section
@@ -89,7 +90,7 @@ theorem linkNotNone {p : Input} {b : Layout} (wf : WellFormed b p) {slot : Nat}
   omega
 
 theorem testLink {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m)
+    (fr : ResidentFrame s.footprint s.machine m)
     (pc : m.regs.get? .PC = some (address l.actualEntry 38))
     (v : Word) (cursor : m.regs.get? .x16 = some v) (sentinel : m.regs.get? .x7 = some noID) :
     Executes [plain l.actualEntry 38 4] m (jump l.actualEntry m (if v = noID then 64 else 42)) := by
@@ -99,7 +100,7 @@ theorem testLink {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l 
   simpa [branchCond] using h
 
 theorem strideAddress {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m) (slot : Nat)
+    (fr : ResidentFrame s.footprint s.machine m) (slot : Nat)
     (pc : m.regs.get? .PC = some (address l.actualEntry 42))
     (cur : m.regs.get? .x16 = some (BitVec.ofNat 64 slot))
     (stride : m.regs.get? .x17 = some 352)
@@ -108,7 +109,7 @@ theorem strideAddress {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Load
     let t := update l.actualEntry a 46 2 .x5 (s.layout.stream slot)
     Executes [plain l.actualEntry 42 4, plain l.actualEntry 46 2] m t := by
   intro a t
-  have fa : ProtectedFrame s.footprint s.machine a := updateFrame fr .x5 _ (by simp [ScratchRegister])
+  have fa : ResidentFrame s.footprint s.machine a := updateFrame fr .x5 _ (by simp [ScratchRegister])
   have wa : Executes [plain l.actualEntry 42 4] m a := by
     apply step_value e fr 42 4 (by decide) (by decide) pc _ rfl .x5 _ (by decide)
     · exact observedPlain pc (fun _ => rfl)
@@ -137,7 +138,7 @@ def selectAt (base : Baseline.Address) (m : RAMMachine) (v : Word) (pending : Bo
   if pending then update base (jump base m 56) 56 2 .x10 v else jump base m 58
 
 theorem selectStep {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m) (row : Flag)
+    (fr : ResidentFrame s.footprint s.machine m) (row : Flag)
     (pc : m.regs.get? .PC = some (address l.actualEntry 48))
     (ptr : m.regs.get? .x5 = some (s.layout.stream row.1))
     (sentinel : m.regs.get? .x7 = some noID)
@@ -153,7 +154,7 @@ theorem selectStep {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded 
     apply loadStep e fr 48 4 (by decide) (by decide) pc (r 5) (r 6) 32
       .x6 (by decide) _ _ rfl domain rfl (read5 ptr) (read5 (read_staged ptr (by decide))) v
     rfl
-  have fa : ProtectedFrame s.footprint s.machine a := updateFrame fr .x6 _ (by simp [ScratchRegister])
+  have fa : ResidentFrame s.footprint s.machine a := updateFrame fr .x6 _ (by simp [ScratchRegister])
   have ap : a.regs.get? .PC = some (address l.actualEntry 52) := by id_regs
   have readV : a.regs.get? .x6 = some v := by id_regs
   have readS : a.regs.get? .x7 = some noID := by id_regs
@@ -167,7 +168,7 @@ theorem selectStep {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded 
     have next' : Executes [plain l.actualEntry 52 4] a (jump l.actualEntry a 56) := by
       simpa [branchCond, eq] using next
     let q := jump l.actualEntry a 56
-    have fq : ProtectedFrame s.footprint s.machine q := jumpFrame fa 56
+    have fq : ResidentFrame s.footprint s.machine q := jumpFrame fa 56
     have qp : q.regs.get? .PC = some (address l.actualEntry 56) := by id_regs
     have readP : q.regs.get? .x5 = some (s.layout.stream row.1) := by id_regs
     have last : Executes [plain l.actualEntry 56 2] q
@@ -189,7 +190,7 @@ theorem jumpTarget (base : Baseline.Address) (i j : Nat) (delta : BitVec 21)
   simp only [address, BitVec.add_assoc, sum]
 
 theorem followLink {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m) (row : Flag) (next : Option Flag)
+    (fr : ResidentFrame s.footprint s.machine m) (row : Flag) (next : Option Flag)
     (pc : m.regs.get? .PC = some (address l.actualEntry 58))
     (ptr : m.regs.get? .x5 = some (s.layout.stream row.1))
     (domain : address (s.layout.stream row.1) nextOffset ∈ readAddresses (key l s))
@@ -204,13 +205,13 @@ theorem followLink {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded 
     change (wX_bits (r 16) (liveWord s m (address (s.layout.stream row.1) nextOffset))).run _ = _
     rw [link]
     rfl
-  have fa : ProtectedFrame s.footprint s.machine a := updateFrame fr .x16 _ (by simp [ScratchRegister])
+  have fa : ResidentFrame s.footprint s.machine a := updateFrame fr .x16 _ (by simp [ScratchRegister])
   have ap : a.regs.get? .PC = some (address l.actualEntry 62) := by id_regs
   exact append first (jumpStep e fa 62 38 2 (by decide) (by decide) (by decide)
     ap (-24) (jumpTarget _ _ _ _ (by decide)) rfl)
 
 theorem scanList {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} {opened : Nat} (fr : ProtectedFrame s.footprint s.machine m)
+    {m : RAMMachine} {opened : Nat} (fr : ResidentFrame s.footprint s.machine m)
     (pc : m.regs.get? .PC = some (address l.actualEntry 38))
     (regs : LoopRegs m s.layout s.input.server opened s.input.peerLimit.val)
     (links : List Flag) (old : Option Nat)
@@ -222,7 +223,7 @@ theorem scanList {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     ∃ t, Executes (scanTrace l.actualEntry s.layout links) m t ∧
       t.regs.get? .PC = some (address l.actualEntry 64) ∧
       t.regs.get? .x10 = some (selectedAddress s.layout (scan old links)) ∧
-      ProtectedFrame s.footprint s.machine t ∧ t.mem = m.mem ∧
+      ResidentFrame s.footprint s.machine t ∧ t.mem = m.mem ∧
       LoopRegs t s.layout s.input.server opened s.input.peerLimit.val := by
   induction links generalizing m old with
   | nil =>
@@ -239,25 +240,25 @@ theorem scanList {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     let a := jump l.actualEntry m 42
     have wa : Executes [plain l.actualEntry 38 4] m a := by
       simpa [ne] using testLink e fr pc _ cur regs.sentinel
-    have fa : ProtectedFrame s.footprint s.machine a := jumpFrame fr 42
+    have fa : ResidentFrame s.footprint s.machine a := jumpFrame fr 42
     let p := update l.actualEntry a 42 4 .x5 (BitVec.ofNat 64 row.1 * 352)
     let q := update l.actualEntry p 46 2 .x5 (s.layout.stream row.1)
     obtain ⟨biased, table, count, peer, role, stride, sentinel⟩ := regs
     have wq : Executes [plain l.actualEntry 42 4, plain l.actualEntry 46 2] a q :=
       strideAddress e fa row.1 (by id_regs) (by id_regs) (by id_regs) (by id_regs)
-    have fp : ProtectedFrame s.footprint s.machine p := updateFrame fa .x5 _ (by simp [ScratchRegister])
-    have fq : ProtectedFrame s.footprint s.machine q := updateFrame fp .x5 _ (by simp [ScratchRegister])
+    have fp : ResidentFrame s.footprint s.machine p := updateFrame fa .x5 _ (by simp [ScratchRegister])
+    have fq : ResidentFrame s.footprint s.machine q := updateFrame fp .x5 _ (by simp [ScratchRegister])
     let r := update l.actualEntry q 48 4 .x6 (liveWord s q (s.layout.idWord row.1))
     let y := selectAt l.actualEntry r (s.layout.stream row.1) row.2
     have wy : Executes ([readAt l.actualEntry 48 4 (s.layout.idWord row.1), plain l.actualEntry 52 4] ++
         (if row.2 then [plain l.actualEntry 56 2] else [])) q y :=
       selectStep e fq row (by id_regs) (by id_regs) (by id_regs) (domains.id row member) pending
-    have fr' : ProtectedFrame s.footprint s.machine r := updateFrame fq .x6 _ (by simp [ScratchRegister])
-    have fy : ProtectedFrame s.footprint s.machine y := by
+    have fr' : ResidentFrame s.footprint s.machine r := updateFrame fq .x6 _ (by simp [ScratchRegister])
+    have fy : ResidentFrame s.footprint s.machine y := by
       cases bit : row.2
-      · exact show ProtectedFrame s.footprint s.machine (selectAt _ _ _ _) by
+      · exact show ResidentFrame s.footprint s.machine (selectAt _ _ _ _) by
           rw [selectAt, bit]; exact jumpFrame fr' 58
-      · exact show ProtectedFrame s.footprint s.machine (selectAt _ _ _ _) by
+      · exact show ResidentFrame s.footprint s.machine (selectAt _ _ _ _) by
           rw [selectAt, bit]
           exact updateFrame (jumpFrame fr' 56) .x10 _ (by simp [ScratchRegister])
     have py : y.regs.get? .PC = some (address l.actualEntry 58) := by
@@ -271,8 +272,8 @@ theorem scanList {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     have ww : Executes [readAt l.actualEntry 58 4 (address (s.layout.stream row.1) nextOffset),
       plain l.actualEntry 62 2] y w :=
       followLink e fy row rest.head? py ptr (domains.next row member) (by rw [liveWord_mem my]; exact nextWord)
-    have fz : ProtectedFrame s.footprint s.machine z := updateFrame fy .x16 _ (by simp [ScratchRegister])
-    have fw : ProtectedFrame s.footprint s.machine w := jumpFrame fz 38
+    have fz : ResidentFrame s.footprint s.machine z := updateFrame fy .x16 _ (by simp [ScratchRegister])
+    have fw : ResidentFrame s.footprint s.machine w := jumpFrame fz 38
     let new := (pendingSlot row).or old
     have chosen : w.regs.get? .x10 = some (selectedAddress s.layout new) := by
       cases bit : row.2 <;>

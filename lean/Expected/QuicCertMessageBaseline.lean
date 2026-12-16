@@ -9,7 +9,7 @@ open Quic.Put24.Contract (Profile Load LoadPreserved AllowsConcurrent)
 abbrev Word := BitVec 64
 abbrev Byte := BitVec 8
 
-/-- Entries in the seven linked builds of 4867d11d8dc5204e140325bfa05747e41cba87b1. -/
+/-- Entries in the seven linked builds of e854886a71aec46ffaa57647002ddd622e8b82cf. -/
 def linkedEntry : Profile → Address
   | .linuxArm => 0x24d650
   | .linuxRV => 0x50a90
@@ -20,13 +20,13 @@ def linkedEntry : Profile → Address
   | .windowsX86 => 0x1400195a0
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x24fdb0, 0x250c64]
-  | .linuxRV => [0x52a6c, 0x53538]
-  | .linuxX86 => [0x241733, 0x24276b]
-  | .macosArm => [0x100010cd0, 0x100011b84]
-  | .macosX86 => [0x1000115b3, 0x1000125eb]
-  | .windowsArm => [0x14001a2b0, 0x14001b164]
-  | .windowsX86 => [0x14001be03, 0x14001ce3b]
+  | .linuxArm => [0x24fda8, 0x250c64]
+  | .linuxRV => [0x52a66, 0x53538]
+  | .linuxX86 => [0x24172f, 0x24276b]
+  | .macosArm => [0x100010cc8, 0x100011b84]
+  | .macosX86 => [0x1000115af, 0x1000125eb]
+  | .windowsArm => [0x14001a2a8, 0x14001b164]
+  | .windowsX86 => [0x14001bdff, 0x14001ce3b]
 
 def atOffset (a : Address) (i : Nat) : Address := a + BitVec.ofNat 64 i
 

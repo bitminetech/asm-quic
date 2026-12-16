@@ -23,7 +23,7 @@ theorem run54 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
     let pc := if P then 72 else 56
     let q := phase c s 56
     let t := setReg (if P then phase c q 72 else q) .PC (Offset c.g.d.b.entry pc)
-    Route c s [cpu c.g.d.key 54 []] t ∧ At c data pc t := by
+    Tracked c s [cpu c.g.d.key 54 []] t ∧ At c data pc t := by
   let q := phase c s 56
   have f := h.1.phaseAt 56
   have a : q.regs.get? .x13 = some x := (read_put_other _ _ _ _ (by decide)).trans left
@@ -32,7 +32,8 @@ theorem run54 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
   have rd' : (rX_bits (.Regidx 0)).run q = .ok 0 q := rfl
   by_cases ok : P
   · simp only [if_pos ok]
-    refine ⟨tick (c := c) (i := 54) (t := phase c q 72) 22 (by decide) rfl
+    refine ⟨tick (c := c) (i := 54) (t := phase c q 72)
+    ((phase_present c s 56).trans (phase_present c q 72)) 22 (by decide) rfl
       (by decide) h.2 h.1.stable 56 (by decide +kernel) _ rfl ?_ ?_ (read_put _ _ _),
       (f.phaseAt 72).atPC 72⟩
     · intro op hit;cases hit
@@ -49,7 +50,8 @@ theorem run54 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
         run_read q .PC _ staged,delta,permit]
       all_goals rfl
   · simp only [if_neg ok]
-    refine ⟨tick (c := c) (i := 54) (t := q) 22 (by decide) rfl
+    refine ⟨tick (c := c) (i := 54) (t := q)
+    (phase_present c s 56) 22 (by decide) rfl
       (by decide) h.2 h.1.stable 56 (by decide +kernel) _ rfl ?_ ?_ (read_put _ _ _),f.atPC 56⟩
     · intro op hit;cases hit
     · change (execute_BTYPE (18) (.Regidx 0) (.Regidx 13) .BEQ).run q = _
@@ -63,7 +65,7 @@ theorem run60 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
     let pc := if P then 72 else 64
     let q := phase c s 64
     let t := setReg (if P then phase c q 72 else q) .PC (Offset c.g.d.b.entry pc)
-    Route c s [cpu c.g.d.key 60 []] t ∧ At c data pc t := by
+    Tracked c s [cpu c.g.d.key 60 []] t ∧ At c data pc t := by
   let q := phase c s 64
   have f := h.1.phaseAt 64
   have a : q.regs.get? .x6 = some x := (read_put_other _ _ _ _ (by decide)).trans left
@@ -72,7 +74,8 @@ theorem run60 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
   have rd' : (rX_bits (.Regidx 0)).run q = .ok 0 q := rfl
   by_cases ok : P
   · simp only [if_pos ok]
-    refine ⟨tick (c := c) (i := 60) (t := phase c q 72) 24 (by decide) rfl
+    refine ⟨tick (c := c) (i := 60) (t := phase c q 72)
+    ((phase_present c s 64).trans (phase_present c q 72)) 24 (by decide) rfl
       (by decide) h.2 h.1.stable 64 (by decide +kernel) _ rfl ?_ ?_ (read_put _ _ _),
       (f.phaseAt 72).atPC 72⟩
     · intro op hit;cases hit
@@ -89,7 +92,8 @@ theorem run60 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
         run_read q .PC _ staged,delta,permit]
       all_goals rfl
   · simp only [if_neg ok]
-    refine ⟨tick (c := c) (i := 60) (t := q) 24 (by decide) rfl
+    refine ⟨tick (c := c) (i := 60) (t := q)
+    (phase_present c s 64) 24 (by decide) rfl
       (by decide) h.2 h.1.stable 64 (by decide +kernel) _ rfl ?_ ?_ (read_put _ _ _),f.atPC 64⟩
     · intro op hit;cases hit
     · change (execute_BTYPE (12) (.Regidx 0) (.Regidx 6) .BLT).run q = _
@@ -100,13 +104,14 @@ theorem run60 {data : Bytes} {x : Address} (P : Prop) [Decidable P] (h : At c da
 
 theorem run64 (h : At c c.g.d.m 64 s) (flags : s.regs.get? .x5 = some c.g.d.s.flags) :
     let t := setReg (setReg (phase c s 68) .x5 (c.g.d.s.flags ||| 128)) .PC (Offset c.g.d.b.entry 68)
-    Route c s [cpu c.g.d.key 64 []] t ∧ At c c.g.d.m 68 t := by
+    Tracked c s [cpu c.g.d.key 64 []] t ∧ At c c.g.d.m 68 t := by
   let q := phase c s 68
   have get : q.regs.get? .x5 = some c.g.d.s.flags :=
     (read_put_other _ _ _ _ (by decide)).trans flags
   have rd : (rX_bits (.Regidx 5)).run q = .ok c.g.d.s.flags q := by
     simp [rX_bits,rX,Sail.BitVec.toNatInt,regval_from_reg,run_read _ .x5 _ get]
-  refine ⟨tick (c := c) (i := 64) (t := setReg q .x5 (c.g.d.s.flags ||| 128)) 25 (by decide) rfl
+  refine ⟨tick (c := c) (i := 64) (t := setReg q .x5 (c.g.d.s.flags ||| 128))
+    ((phase_present c s 68).trans (Quic.HeapFree.RISCV64.present_put _ _ _)) 25 (by decide) rfl
     (by decide) h.2 h.1.stable 68 (by decide +kernel) _ rfl ?_ ?_ ?_,?_⟩
   · intro op hit;cases hit
   · change (execute_ITYPE 128 (.Regidx 5) (.Regidx 5) .ORI).run q = _
@@ -116,7 +121,7 @@ theorem run64 (h : At c c.g.d.m 64 s) (flags : s.regs.get? .x5 = some c.g.d.s.fl
 
 theorem run68 (h : At c c.g.d.m 68 s) (g : Inputs c s)
     (value : s.regs.get? .x5 = some (c.g.d.s.flags ||| 128)) (yes : c.g.d.key.retry = true) :
-    ∃ t, At c c.g.d.marked 72 t ∧ Inputs c t ∧ Route c s
+    ∃ t, At c c.g.d.marked 72 t ∧ Inputs c t ∧ Tracked c s
       [cpu c.g.d.key 68 [(.write,Offset c.g.d.b.state 48,8)]] t := by
   let a := Offset c.g.d.b.state 48
   let q := phase c s 72
@@ -139,7 +144,8 @@ theorem run68 (h : At c c.g.d.m 68 s) (g : Inputs c s)
     exact ready.view.flags yes
   have rv : Ready c c.g.d.marked v :=
     ⟨view,ready.stable.extend (restrictFrame control),ready.frame.extend control,ready.sp⟩
-  refine ⟨_,rv.atPC 72,?_,tick (c := c) (i := 68) (t := v) 26 (by decide) rfl
+  refine ⟨_,rv.atPC 72,?_,tick (c := c) (i := 68) (t := v)
+    (store_present c s 72 rfl) 26 (by decide) rfl
     (by decide) h.2 h.1.stable 72 (by decide +kernel) _ ?_ ?_ ?_ ?_⟩
   · have eq : v.regs = q.regs := rfl
     constructor <;> simp (config := {decide := true}) [setReg,Quic.RISCV64.LinuxRAM.put,
@@ -158,7 +164,7 @@ theorem run68 (h : At c c.g.d.m 68 s) (g : Inputs c s)
 
 theorem markBlock (h : At c c.g.d.m 64 s) (g : Inputs c s)
     (flags : s.regs.get? .x5 = some c.g.d.s.flags) (yes : c.g.d.key.retry = true) :
-    ∃ t, At c c.g.d.marked 72 t ∧ Inputs c t ∧ Route c s (markEvents c.g.d.key) t := by
+    ∃ t, At c c.g.d.marked 72 t ∧ Inputs c t ∧ Tracked c s (markEvents c.g.d.key) t := by
   obtain ⟨p,h'⟩ := run64 h flags
   obtain ⟨_,a,b,path⟩ := run68 h' (by
     constructor <;> simp (config := {decide := true}) [phase,setReg,Quic.RISCV64.LinuxRAM.put,

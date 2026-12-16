@@ -1,3 +1,5 @@
+import Proofs.RISCV64ResidentWord
+import Proofs.QuicHeapFreeRISCV64Fetch
 import Proofs.QuicStreamLostRISCV64First
 import Proofs.QuicHeapAllocRISCV64Bytes
 import Proofs.QuicHeapFreeRISCV64Memory
@@ -20,10 +22,10 @@ open Quic.HeapAlloc (Heap Bytes readLE)
 
 open Quic.HistoryReserve.Registered (putOther)
 open Quic.CrxTouches.Registered (Obs)
-theorem stable.extend {g : Guest} (h : stable g s) (more : ProtectedFrame g.footprint s t) :
+theorem stable.extend {g : Guest} (h : stable g s) (more : ResidentFrame g.footprint s t) :
     stable g t := by
   refine ⟨fun r nr ns => (h.1 r nr ns).trans (more.1 r ?_),
-    fun i hi => (h.2 i hi).trans (more.2 i hi)⟩
+    (fun i hi => (h.2 i hi).trans (more.2 i hi)), h.retains.trans more.retains⟩
   simp only [scratch,List.mem_cons,List.not_mem_nil,or_false] at nr
   unfold ScratchRegister
   simp only [not_or] at nr ⊢
@@ -36,9 +38,9 @@ def outside (g : Guest) (i : Nat) :=
 
 def protectedBytes (g : Guest) (i : Nat) := g.footprint i ∨ outside g i
 
-theorem restrictFrame {g : Guest} (h : ProtectedFrame (protectedBytes g) s t) :
-    ProtectedFrame g.footprint s t :=
-  ⟨h.1,fun i h' => h.2 i (Or.inl h')⟩
+theorem restrictFrame {g : Guest} (h : ResidentFrame (protectedBytes g) s t) :
+    ResidentFrame g.footprint s t :=
+  ⟨h.1,(fun i h' => h.2 i (Or.inl h')),h.retains⟩
 
 theorem protectedStore (c : Call) (v : Address) (w : Nat) (h : canWrite c.g.d.b v w) :
     ∀ i < w, ¬ protectedBytes c.g (c.g.physical (v + BitVec.ofNat 64 i)).toNat := by
@@ -150,8 +152,8 @@ open HeapAlloc.RISCV64 (patch patch_outside)
 
 theorem patchControl (c : Call) (s : RAMMachine) (v x : Address)
     (wr : canWrite c.g.d.b v 8) :
-    ProtectedFrame (protectedBytes c.g) s (patch s (c.g.physical v) 8 x) := by
-  refine ⟨?_,?_⟩
+    ResidentFrame (protectedBytes c.g) s (patch s (c.g.physical v) 8 x) := by
+  refine ⟨?_,?_,RetainsRAM.patchWordRAM s (c.g.physical v) x⟩
   · intro r _
     have same : (patch s (c.g.physical v) 8 x).regs = s.regs := rfl
     rw [same]
@@ -163,7 +165,7 @@ theorem patchControl (c : Call) (s : RAMMachine) (v x : Address)
     rw [c.loaded.writeLinear v 8 wr j hj,← eq] at bad
     exact bad hi
 
-theorem Frame.extend (f : Frame c s) (more : ProtectedFrame (protectedBytes c.g) s t) :
+theorem Frame.extend (f : Frame c s) (more : ResidentFrame (protectedBytes c.g) s t) :
     Frame c t := fun i hi => (more.2 i (Or.inr hi)).symm.trans (f _ hi)
 
 variable {data : Bytes} {n : Nat}
@@ -205,8 +207,27 @@ theorem alignedCode (c : Call) {i : Nat} (hi : i ∈ Quic.StreamLost.Linked.rvOf
 def phase (c : Call) (s : RAMMachine) (i : Nat) :=
   setReg s .nextPC (Offset c.g.d.b.entry i)
 
+open Quic.HeapFree.RISCV64 (PresentAfter present_put)
+
+structure Tracked (c : Call) (s : RAMMachine) (es : List Event) (t : RAMMachine) : Prop where
+  route : Route c s es t
+  present : PresentAfter s t
+
+theorem Tracked.append {xs ys} (h : Tracked c s xs u) (k : Tracked c u ys t) :
+    Tracked c s (xs ++ ys) t :=
+  ⟨h.route.append k.route,h.present.trans k.present⟩
+
+theorem phase_present (c : Call) (s : RAMMachine) (n : Nat) :
+    PresentAfter s (phase c s n) := present_put _ _ _
+
+theorem store_present (c : Call) (s : RAMMachine) (n : Nat)
+    {t : RAMMachine} (eq : t.regs = (phase c s n).regs) : PresentAfter s t := by
+  intro r h
+  rw [eq]
+  exact phase_present c s n r h
+
 theorem tick {i : Nat} {e : HeapFree.Registered.Event}
-    (j : Nat) (hj : j < sites.length) (off : sites[j].offset = i)
+    (present : PresentAfter s t) (j : Nat) (hj : j < sites.length) (off : sites[j].offset = i)
     (site : i ∈ Quic.StreamLost.Linked.rvOffsets)
     (pc : s.regs.get? .PC = some (Offset c.g.d.b.entry i)) (st : stable c.g s)
     (fall : Nat) (inc : i + (if isRVC (halfword i) then 2 else 4) = fall)
@@ -214,11 +235,11 @@ theorem tick {i : Nat} {e : HeapFree.Registered.Event}
     (obs : observe (Offset c.g.d.b.entry i) i s = e) (safe : Safe c.g.d.b e)
     (step : (executeBody sites[j].decoded).run (phase c s fall) = .ok (.Retire_Success ()) t)
     (next : t.regs.get? .nextPC = some dest) :
-    Route c s [.caller e] (setReg t .PC dest) := by
+    Tracked c s [.caller e] (setReg t .PC dest) := by
   subst e
   have grant := c.loaded.wrapperFetch _ st i site
   obtain ⟨_,zca,lpad⟩ := c.loaded.live _ st
-  refine .one site pc ?_ safe
+  refine ⟨.one site pc ?_ safe,present.trans (present_put _ _ _)⟩
   apply retire_mapped executeBody (mapping c.g s) s t _ _ _ (List.getElem_mem hj) pc
     (alignedCode c site) zca lpad _ _ next
   · rw [off];exact grant
@@ -230,12 +251,12 @@ theorem tick {i : Nat} {e : HeapFree.Registered.Event}
       simp only [test,Bool.false_eq_true,if_false,if_true,BitVec.ofNat_add,BitVec.add_assoc] at step ⊢ <;>
       exact step
 
-theorem Route.cons {head : Event} {tail} (step : Route c s [head] u) (after : Route c u tail t) :
-    Route c s (head::tail) t := .append step after
+theorem Tracked.cons {head : Event} {tail} (step : Tracked c s [head] u) (after : Tracked c u tail t) :
+    Tracked c s (head::tail) t := .append step after
 
 theorem stable.set {g : Guest} (h : stable g s) (r : Register) (v : RegisterType r)
     (changed : scratch r ∨ r ∈ saved) : stable g (setReg s r v) := by
-  refine ⟨fun q nq ns => (h.1 q nq ns).trans (read_put_other _ _ _ _ ?_).symm,h.2⟩
+  refine ⟨fun q nq ns => (h.1 q nq ns).trans (read_put_other _ _ _ _ ?_).symm,h.2,h.retains⟩
   exact fun eq => changed.elim (fun bad => nq (eq.symm ▸ bad)) (fun bad => ns (eq.symm ▸ bad))
 
 theorem slotWithin (d : Data .linuxRV) {i : Nat} (h : i+8 ≤ stackLimit .linuxRV) :

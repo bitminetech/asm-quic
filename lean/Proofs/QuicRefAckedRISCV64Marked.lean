@@ -88,7 +88,13 @@ theorem reset_run (e : Loaded l a) (z : FindEnv a d) (r : MarkEnv a d) (scratch 
   obtain ⟨out,log,short,area⟩ := done.evidence e mark flags
   subst ms
   obtain ⟨control,back,view⟩ := out.after e mark flags
-  obtain ⟨t,tail,abi,mem⟩ := return_run e control back
+  have present : StreamAdvance.RISCV64.Scratch y := by
+    intro q member
+    have old := mark.scratch.temps q member
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at member
+    rcases member with rfl|rfl|rfl|rfl|rfl|rfl <;>
+      rw [out.keeps _ (by decide) (by decide) (by decide) (by decide)] <;> exact old
+  obtain ⟨t,tail,abi,mem⟩ := return_run e control back present
   refine ⟨s,u,w,y,t,path,start.toLaunched,run,len,safe,(branch.append test).append call,
     mark.toLaunched,done,short,area,tail,abi,?_,?_⟩
   · unfold arena

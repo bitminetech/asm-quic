@@ -652,7 +652,7 @@ END_FUNCTION quic_on_retry
 .set PK_WIRE, 16
 .set PK_FRAME, 32
 LOCAL_FUNCTION quic_packet_in
-    ENTER   SPACE_PTR_LOCALS, PK_FRAME
+    ENTER   SPACE_PTR_LOCALS, PK_FRAME, 2
     mov     %rdi, %rbx
     mov     %rsi, %rbp
     mov     %rdx, %r12
@@ -817,9 +817,9 @@ LOCAL_FUNCTION quic_packet_in
     cmp     $SPACE_HANDSHAKE, %rbp
     jne     9f
     orq     $CF_VALIDATED, C_FLAGS(%rbx)
-    mov     $SPACE_INITIAL, %edi
+    INITIAL_REQUEST
     call    quic_discard_space
-9:  LEAVE   SPACE_PTR_LOCALS, PK_FRAME
+9:  LEAVE   SPACE_PTR_LOCALS, PK_FRAME, 2
 END_FUNCTION quic_packet_in
 
 /*
@@ -903,7 +903,7 @@ END_FUNCTION quic_try_open
 .set QFA_CALL_FRAME, ((QFA_SIZE + QFA_RESULT_SIZE + 15) & -16)
 
 LOCAL_FUNCTION quic_frames
-    ENTER   V2_CALL_FRAME + QFA_CALL_FRAME
+    ENTER   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
     mov     %rdi, %rbp
     lea     (%rdi,%rsi), %r12
     mov     %rdx, %r13
@@ -1152,6 +1152,7 @@ LOCAL_FUNCTION quic_frames
     jne     80f
     testq   $CF_CONFIRMED, C_FLAGS(%rbx)
     jnz     1b
+    CONNECTION_REQUEST X24
     call    quic_confirm
     jmp     1b
 28: mov     %rbp, %rdi                      /* CONNECTION_CLOSE */
@@ -1179,7 +1180,7 @@ LOCAL_FUNCTION quic_frames
     jmp     99f
 98: mov     %rdx, %rax
 99: mov     X23(%rsp), %rdx
-    LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME
+    LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */

@@ -74,9 +74,11 @@ private theorem instruction4 (scan : Scan) :
 
 private theorem spacePassive {start ret : State}
     (preserved : ∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → ptr ret i = ptr start i)
+    (raw : ret.regs.read 31 = start.regs.read 31)
     (ambientEq : Quic.Space.ARM64.ambient ret = Quic.Space.ARM64.ambient start) :
     passive ret = passive start := by
   unfold passive
+  rw [raw]
   have rest := congrArg (fun s : State => {s with sp := 0, pstate := PState.zero}) ambientEq
   rw [preserved 18 (by decide) (by decide),
       preserved 23 (by decide) (by decide),
@@ -86,7 +88,7 @@ private theorem spacePassive {start ret : State}
       preserved 27 (by decide) (by decide),
       preserved 28 (by decide) (by decide)]
   exact congrArg (fun s : State => (s, ptr start 18, ptr start 23, ptr start 24, ptr start 25,
-    ptr start 26, ptr start 27, ptr start 28)) rest
+    ptr start 26, ptr start 27, ptr start 28, start.regs.read 31)) rest
 
 theorem lookup_pointers_equal : LookupPointersExpected := by
   intro scan base s entry
@@ -116,9 +118,9 @@ theorem lookup_pointers_equal : LookupPointersExpected := by
     · change m.canWrite (s.sp + 56) 8 = true
       rw [write64_canWrite]
       exact entry.outputWritable
-  obtain ⟨ret, level, memory, resume, stack, running, ok, preserved, ambientEq⟩ :=
-    SpaceARM64.core_equal (spaceBase base) start callee
-  have stable := spacePassive preserved ambientEq
+  obtain ⟨ret, level, memory, resume, stack, running, ok, preserved, ambientEq, raw⟩ :=
+    SpaceARM64.core_registers (spaceBase base) start callee
+  have stable := spacePassive preserved raw ambientEq
   refine ⟨start, ret, ?_, ⟨level, stable⟩, resume, running, stack, ?_, ok,
     preserved 19 (by decide) (by decide), preserved 20 (by decide) (by decide),
     preserved 21 (by decide) (by decide), preserved 22 (by decide) (by decide), rfl, rfl⟩

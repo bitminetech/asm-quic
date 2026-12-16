@@ -78,7 +78,7 @@ theorem ExitFrame.emitAt (f : ExitFrame g m) (h : Grants g) (fall i : Nat) (hi :
     ExitFrame g (emit g m fall i v) := by
   have a : ExitFrame g (phase g m fall) := f.set _ _ (by decide) (by decide)
   suffices b : ExitFrame g (publish g (phase g m fall) i v) from b.set _ _ (by decide) (by decide)
-  refine ⟨⟨?_,?_⟩,?_,?_⟩
+  refine ⟨⟨?_,?_,a.retains.trans (.patchWordRAM _ (g.phys (outAt g (8 * i))) v)⟩,?_,?_⟩
   · intro r hr
     unfold publish
     rw [wordRegs,a.regs _ hr]

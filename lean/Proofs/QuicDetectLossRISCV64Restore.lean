@@ -1,0 +1,101 @@
+import Proofs.QuicDetectLossRISCV64Control
+import Proofs.QuicDetectLossGeometry
+
+noncomputable section
+namespace Quic.DetectLoss.Machine.RISCV64
+
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Quic.RISCV64.LinuxRAM
+open Quic.Baseline (Region Equal)
+open Quic.HeapAlloc (Bytes)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.HeapFree.RISCV64 (reg mappedRead mappedBytesView StoreGrant)
+open Quic.Put24.Contract (Load)
+open Quic.DetectLoss.Registered
+
+open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
+open Quic.HeapFree.RISCV64 (patch)
+set_option maxRecDepth 30000
+set_option maxHeartbeats 4200000
+set_option linter.unusedSimpArgs false
+
+variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine} {p : Buffers}
+
+open Quic.RangesAdd (readWord Interval)
+open Quic.HeapAlloc (Write readLE)
+
+def scratchReg (r : Register) : Prop :=
+  r ∈ [.PC,.nextPC,.x5,.x6,.x7,.x10,.x11,.x12,.x13,.x14,.x15,.x16,.x17,.x28,.x29,.x30,.x31]
+
+structure Returned (a : Invocation) (s : RAMMachine) : Prop where
+  pc : s.regs.get? .PC = some (buffers a).ret
+  result : s.regs.get? .x10 = some (status a.input.x)
+  regs : ∀ r, ¬ scratchReg r → a.initial.regs.get? r = s.regs.get? r
+  footprint : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+  retains : RetainsRAM a.initial s
+  writes : MemoryFrame (mutable .linuxRV (buffers a)) (bytes a a.initial) (bytes a s)
+
+
+def Restored (a : Invocation) (s : RAMMachine) (rs : List Nat) : Prop :=
+  ∀ i ∈ rs, a.initial.regs.get? (xreg i) = s.regs.get? (xreg i)
+
+theorem Restored.extend {rs : List Nat} {base : Address} {off dst : Nat} {v : Address}
+    (h : Restored a s rs) (known : WritesReg dst) (init : HasWord a.initial dst v) :
+    Restored a (regStep base off s dst v) (dst :: rs) := by
+  intro i hi
+  rcases List.mem_cons.mp hi with rfl | member
+  · have nz : i ≠ 0 := by rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    exact (word_seen init nz).trans (word_seen (word_set known v) nz).symm
+  by_cases same : xreg i = xreg dst
+  · rw [same]
+    have nz : dst ≠ 0 := by rcases known with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+    exact (word_seen init nz).trans (word_seen (word_set known v) nz).symm
+  have pc : xreg i ≠ .PC := by unfold xreg; split <;> decide
+  have npc : xreg i ≠ .nextPC := by unfold xreg; split <;> decide
+  rw [regStep,stage,read_put_other _ _ _ _ pc,read_put_other _ _ _ _ same,read_put_other _ _ _ _ npc]
+  exact h i member
+
+theorem restore_one (e : Loaded l a) {off dst d : Nat} {rs : List Nat} {m : Bytes}
+    (h : At (a := a) l s off) (sp : HasWord s 2 (frame (buffers a))) (zero : HasWord s 10 (status a.input.x))
+    (rest : Restored a s rs) (mem : bytes a s = m)
+    (site : off ∈ rvSites) (known : WritesReg dst) (notSp : xreg 2 ≠ xreg dst) (notRet : xreg 10 ≠ xreg dst)
+    (v : Address) (init : HasWord a.initial dst v)
+    (value : wordAt m (slot (buffers a) d) = v)
+    (fit : d+8 ≤ 192) (align : d%8 = 0)
+    (imm : BitVec 12) (enc : Quic.HeapFree.RISCV64.expand (expand (instructionAt off)) =
+      .LOAD (imm,r 2,r (BitVec.ofNat 5 dst),false,8))
+    (eq : sign_extend (m := 64) imm = BitVec.ofNat 64 d)
+    (offsets : off = 486 ∧ d = 0 ∨
+        off = 488 ∧ d = 8 ∨
+        off = 490 ∧ d = 16 ∨
+        off = 492 ∧ d = 24 ∨
+        off = 494 ∧ d = 32 ∨
+        off = 496 ∧ d = 40 ∨
+        off = 498 ∧ d = 48 ∨
+        off = 500 ∧ d = 56 ∨
+        off = 502 ∧ d = 64 ∨
+        off = 504 ∧ d = 72 ∨ off = 506 ∧ d = 80 ∨
+        off = 508 ∧ d = 88 ∨ off = 510 ∧ d = 96) :
+    let p := buffers a
+    ∃ t, Steps l.actualEntry [event p off [(.read,slot p d,8)]] s t ∧
+      At (a := a) l t (off + instructionWidth off) ∧ HasWord t 2 (frame p) ∧
+      HasWord t 10 (status a.input.x) ∧ Restored a t (dst :: rs) ∧ bytes a t = m := by
+  let p := buffers a
+  have scope := (stackScope e d fit align).1
+  have step := one_load8 (src := 2) e h site (by decide) known (frame p)
+    sp imm enc (slot p d) (by rw [eq]; rfl) scope
+  have data := (mappedWord (stackFit e.geometry fit).2.2 mem).trans value
+  have obs : observe (address l.actualEntry off) off s = event p off [(.read,slot p d,8)] := by
+    unfold event
+    rw [show p.entry = l.actualEntry from buffer_entry e]
+    have rsp : reg s .x2 = frame p := by
+      have atSP : s.regs.get? .x2 = some (frame p) := sp
+      rw [reg,atSP]; rfl
+    rcases offsets with ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ | ⟨rfl,rfl⟩ <;> simp [observe,rsp,slot]
+  dsimp only at step
+  rw [data,obs] at step
+  exact ⟨_,step.1,step.2,regStep_keeps sp notSp (by decide) (by decide),
+    regStep_keeps zero notRet (by decide) (by decide),rest.extend known init,mem⟩
+
+end Quic.DetectLoss.Machine.RISCV64

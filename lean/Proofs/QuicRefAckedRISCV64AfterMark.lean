@@ -49,6 +49,11 @@ theorem MarkEvidence.fixed (ev : MarkEvidence a s t) (e : Loaded l a) (h : MarkS
     have scope := (h.scope f).2
     rw [h.ptr] at scope
     exact (h.fixed.2 _ hi).trans ((patch_frame e s _ 8 (newFlags a) scope).2 _ hi)
+  · intro i hi
+    rw [ev.physical]
+    have scope := (h.scope f).2
+    rw [h.ptr] at scope
+    exact (patch_frame e s _ 8 (newFlags a) scope).retains i (h.fixed.retains i hi)
 
 theorem MarkEvidence.after (ev : MarkEvidence a s t) (e : Loaded l a) (h : MarkStart a s)
     (f : FlagSlot (buffers a) (answer a)) :

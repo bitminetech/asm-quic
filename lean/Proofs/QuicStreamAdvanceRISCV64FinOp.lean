@@ -63,7 +63,7 @@ theorem one_signed_ge {a : Invocation} {load : Load .linuxRV} (entry : Loaded lo
     let t := if y.toInt ≤ x.toInt then jumpStep load.actualEntry off s (address load.actualEntry target)
       else skipStep load.actualEntry off s
     let next := if y.toInt ≤ x.toInt then target else off + instructionWidth off
-    Steps load.actualEntry a.callee.actualEntry [observe (address load.actualEntry off) off s] s t ∧ At (a := a) load t next := by
+    Tracked load.actualEntry a.callee.actualEntry [observe (address load.actualEntry off) off s] s t ∧ At (a := a) load t next := by
   let st := stage load.actualEntry off s
   have f := CallFrame.trans h.frame (stage_frame a load.actualEntry off s)
   have compressed := (entry.live st f).2.1
@@ -93,7 +93,7 @@ theorem one_ori {a : Invocation} {load : Load .linuxRV} (entry : Loaded load a)
     (known : ReadableReg src) (writes : WritesReg dst) (v : Address) (has : HasWord s src v)
     (imm : BitVec 12)
     (encoding : Quic.HeapFree.RISCV64.expand (expand (instructionAt off)) = .ITYPE (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .ORI)) :
-    Steps load.actualEntry a.callee.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry a.callee.actualEntry [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v ||| sign_extend (m := 64) imm)) ∧
       At (a := a) load (regStep load.actualEntry off s dst (v ||| sign_extend (m := 64) imm)) (off + instructionWidth off) := by
   apply one_reg entry h site writes

@@ -37,7 +37,7 @@ private theorem compute {os} (a : Invocation os) (entry : Admitted a) :
     exact (words i hi).2
   · intro r hr addr within outside
     obtain ⟨privateApart,timerApart⟩ := entry.distinct r hr addr within
-    apply frame
+    apply frame.outside
     rintro (bad | ⟨j,hj,eq⟩)
     · exact privateApart bad
     · exact outside j hj (timerApart j hj eq)

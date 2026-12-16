@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerIntPutRISCV64Steps
 import Proofs.QuicDerIntPutBaseline
 
@@ -12,20 +13,20 @@ open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.Put24.Contract (Load)
 
 def MachineFrame (s : Guest) (t : RAMMachine) : Prop :=
-  ProtectedFrame s.footprint s.machine t ∧
+  ResidentFrame s.footprint s.machine t ∧
     {t with regs := s.machine.regs, mem := s.machine.mem} = s.machine
 
 theorem MachineFrame.refl (s : Guest) : MachineFrame s s.machine :=
-  ⟨frame_refl _ _, rfl⟩
+  ⟨resident_refl _ _, rfl⟩
 
 theorem MachineFrame.advance {s : Guest} {t : RAMMachine} (f : MachineFrame s t)
     (reg : Register) (v : RegisterType reg) (a : Address) (scratch : ScratchRegister reg) :
     MachineFrame s (advance t reg v a) :=
-  ⟨frame_trans f.1 (frameAdvance _ _ _ _ _ scratch), f.2⟩
+  ⟨resident_trans f.1 (frameAdvance _ _ _ _ _ scratch), f.2⟩
 
 theorem MachineFrame.pcs {s : Guest} {t : RAMMachine} (f : MachineFrame s t) (a : Address) :
     MachineFrame s (setPCs t a) :=
-  ⟨frame_trans f.1 (frameSetPCs _ _ _), f.2⟩
+  ⟨resident_trans f.1 (frameSetPCs _ _ _), f.2⟩
 
 theorem sourceBound (l : Load .linuxRV) (s : Guest) : (key l s).skip < 32 :=
   (reference_split (length_slice _ _ 32)).1

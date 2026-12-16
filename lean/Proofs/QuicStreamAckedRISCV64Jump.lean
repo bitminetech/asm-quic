@@ -41,7 +41,7 @@ theorem skipAdvance_safe (g : Geometry .linuxRV p) : allowed .linuxRV p (skipAdv
 theorem jump_end (e : Loaded l a) (h : Control a s)
     (pc : Located a s (resumeOffset .retry)) :
     ∃ t, Steps (buffers a).entry [skipAdvance (buffers a)] s t ∧ Control a t ∧
-      Located a t 178 ∧ bytes a t = bytes a s := by
+      Located a t 178 ∧ bytes a t = bytes a s ∧ HeapFree.RISCV64.PresentAfter s t := by
   let p := buffers a
   have base : p.entry = l.actualEntry := buffer_entry e
   have start : At (a := a) l s 168 := ⟨by rw [← base]; exact pc,h.fixed⟩
@@ -51,19 +51,21 @@ theorem jump_end (e : Loaded l a) (h : Control a s)
     unfold skipAdvance event;rw [base];rfl
   rw [op] at jump
   conv at jump => arg 1; rw [← base]
-  refine ⟨_,jump,⟨jump_keeps h.sp (by decide) (by decide),after.frame,h.saved,h.writes⟩,?_,rfl⟩
+  refine ⟨_,jump,⟨jump_keeps h.sp (by decide) (by decide),after.frame,h.saved,h.writes⟩,?_,rfl,
+    ((HeapFree.RISCV64.present_put _ _ _).trans (HeapFree.RISCV64.present_put _ _ _)).trans
+      (HeapFree.RISCV64.present_put _ _ _)⟩
   unfold Located
   rw [buffer_entry e]
   exact after.pc
 
-theorem retry_exit (e : Loaded l a) (h : Control a s)
+theorem retry_exit (e : Loaded l a) (h : Control a s) (temps : StreamAdvance.RISCV64.Scratch s)
     (pc : Located a s (resumeOffset .retry)) (d : Children l)
     (out : Registered.Outcome a.input (arena a s)) :
     let p := buffers a
     ∃ t, Route a d (localLog [skipAdvance p] ++ localLog (returnTrace p)) s t ∧
       Returned a t ∧ Registered.Outcome a.input (arena a t) := by
-  obtain ⟨u,jump,c,loc,mem⟩ := jump_end e h pc
-  obtain ⟨t,steps,abi,last⟩ := return_run e c loc
+  obtain ⟨u,jump,c,loc,mem,keep⟩ := jump_end e h pc
+  obtain ⟨t,steps,abi,last⟩ := return_run e c loc (fun r hr => keep r (temps r hr))
   refine ⟨t,Route.append (.straight jump ?_) (.straight steps (return_safe e)),abi,?_⟩
   · intro ev hv
     rw [List.mem_singleton] at hv

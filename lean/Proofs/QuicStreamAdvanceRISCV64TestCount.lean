@@ -34,8 +34,8 @@ variable {p : Buffers} {t : RAMMachine} {m : Bytes} {i : Nat}
 
 
 theorem rawPath (e : Loaded l a) {es : List Event}
-    (run : Steps l.actualEntry a.callee.actualEntry es s t) :
-    Steps (buffers a).entry (buffers a).heapEntry es s t := by
+    (run : Tracked l.actualEntry a.callee.actualEntry es s t) :
+    Tracked (buffers a).entry (buffers a).heapEntry es s t := by
   rw [buffer_entry e]
   exact run
 
@@ -57,7 +57,7 @@ theorem testCount (e : Loaded l a) (ctl : Control a s)
   have mStart : bytes a s = mem0 := rfl
   have sp := ctl.sp
   obtain ⟨s14,run14,pc14,m14,av14,w14_2,w14_5⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 14 [(.read,slot p 8,8)]] s u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 14 [(.read,slot p 8,8)]] s u ∧
         At (a := a) l u 16 ∧ bytes a u = mem0 ∧ Scratch u ∧
         HasWord u 2 (frame p) ∧
         HasWord u 5 (ptr p (streamOf a)) := by
@@ -85,7 +85,7 @@ theorem testCount (e : Loaded l a) (ctl : Control a s)
   have pc16 : At (a := a) l s16 20 := step16.2
   have m16 : bytes a s16 = bytes a s :=
     (bytes_mem_congr (a := a) (s := s16) (t := s14) rfl).trans m14
-  have run16 : Steps l.actualEntry a.callee.actualEntry
+  have run16 : Tracked l.actualEntry a.callee.actualEntry
       [event p 16 [(.read,streamAddress p k + 200,1)]] s14 s16 := by
     have word : s14.regs.get? .x5 = some (ptr p (streamOf a)) := w14_5
     have obs : observe (address l.actualEntry 16) 16 s14 =

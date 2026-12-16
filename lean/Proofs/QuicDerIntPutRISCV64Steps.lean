@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentTriple
 import Expected.QuicDerIntPutRISCV64Baseline
 import Proofs.QuicDerIntPutRISCV64Decode
 import Proofs.RISCV64WordRAM
@@ -68,27 +69,27 @@ theorem alignedSite {l s} (h : Loaded l s) (offset : Nat) (inside : offset ∈ s
   omega
 
 theorem decodedSite {l s} (h : Loaded l s) {t : RAMMachine}
-    (frame : ProtectedFrame s.footprint s.machine t) {offset : Nat}
+    (frame : ResidentFrame s.footprint s.machine t) {offset : Nat}
     (inside : offset ∈ sites) (atPC : t.regs.get? .PC = some (address l.actualEntry offset)) :
     fetchDecode.run t = .ok (expandedAt offset) t := by
-  exact fetch_decode _ t _ offset inside atPC (alignedSite h offset inside) (zca_of_frame frame h.misa)
-    (landing_disabled_of_frame frame h.misa h.supervisor h.machineConfig h.mode)
+  exact fetch_decode _ t _ offset inside atPC (alignedSite h offset inside) (zca_of_frame frame.protectedFrame h.misa)
+    (landing_disabled_of_frame frame.protectedFrame h.misa h.supervisor h.machineConfig h.mode)
     ((frame.1 .misa (by simp [ScratchRegister])).symm.trans h.misa)
     (h.fetch t frame offset inside)
 
 theorem frameAdvance (footprint : Nat → Prop) (s : RAMMachine) (reg : Register)
     (value : RegisterType reg) (pc : Address) (scratch : ScratchRegister reg) :
-    ProtectedFrame footprint s (advance s reg value pc) :=
-  frame_three_registers footprint s .nextPC pc (by simp [ScratchRegister]) reg value scratch
+    ResidentFrame footprint s (advance s reg value pc) :=
+  resident_three_registers footprint s .nextPC pc (by simp [ScratchRegister]) reg value scratch
     .PC pc (by simp [ScratchRegister])
 
 theorem frameSetPCs (footprint : Nat → Prop) (s : RAMMachine) (pc : Address) :
-    ProtectedFrame footprint s (setPCs s pc) :=
-  frame_trans (frame_put footprint s .nextPC pc (by simp [ScratchRegister]))
-    (frame_put footprint _ .PC pc (by simp [ScratchRegister]))
+    ResidentFrame footprint s (setPCs s pc) :=
+  resident_trans (resident_put footprint s .nextPC pc (by simp [ScratchRegister]))
+    (resident_put footprint _ .PC pc (by simp [ScratchRegister]))
 
 private theorem stagesRead {l s} (h : Loaded l s) {t : RAMMachine}
-    (frame : ProtectedFrame s.footprint s.machine t) :
+    (frame : ResidentFrame s.footprint s.machine t) :
     (∃ m : Address, t.regs.get? .mstatus = some m ∧ _get_Mstatus_MPRV m = 0#1) ∧
     t.regs.get? .cur_privilege = some .User ∧
     (∃ m, (LeanRV64D.Functions.translationMode .User).run t = .ok m t) := by
@@ -155,7 +156,7 @@ theorem inStage (s : RAMMachine) (pc : Address) (r : Register) (v : RegisterType
 
 private theorem ordinaryStep {l s} (h : Loaded l s) {t after : RAMMachine}
     {i width : Nat} {ins : instruction} {next : Address}
-    (fr : ProtectedFrame s.footprint s.machine t) (site : i ∈ sites)
+    (fr : ResidentFrame s.footprint s.machine t) (site : i ∈ sites)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (encoding : expandedAt i = some (width, ins))
     (observation : (observed ins).run t = .ok (event l.actualEntry i) t)
@@ -185,7 +186,7 @@ inductive AddAt : Nat → Nat → BitVec 12 → BitVec 5 → BitVec 5 → Regist
 theorem stepAdd {l s} (h : Loaded l s) {t : RAMMachine} {i w : Nat} {imm : BitVec 12}
     {src dst : BitVec 5} {reg : Register} (site : AddAt i w imm src dst reg)
     (convert : RegisterType reg = Address)
-    (fr : ProtectedFrame s.footprint s.machine t)
+    (fr : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (value : Address)
     (rx : (rX_bits (r src)).run (put t .nextPC (address l.actualEntry (i+w))) =
@@ -206,14 +207,14 @@ theorem stepAdd {l s} (h : Loaded l s) {t : RAMMachine} {i w : Nat} {imm : BitVe
 
 theorem stepLoad {l s} (h : Loaded l s) {t : RAMMachine} {j i : Nat} (inSpan : j < 32)
     (site : i = 6 ∨ i = 62)
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (ptr : t.regs.get? .x10 = some (address (key l s).src j)) :
     Executes [readAt l.actualEntry i (address (key l s).src j) 1] t
       (advance t .x14 ((liveByte s t (address (key l s).src j)).zeroExtend 64) (address l.actualEntry (i+4))) := by
   let staged := put t .nextPC (address l.actualEntry (i+4))
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   obtain ⟨grant, transform⟩ := h.sourceRead staged f' j inSpan
   obtain ⟨⟨m, hm, mp⟩, user, mode, hmode⟩ := stagesRead h f'
   have src : (rX_bits (r 10)).run staged = .ok (address (key l s).src j) staged := by
@@ -247,15 +248,15 @@ theorem stepLoad {l s} (h : Loaded l s) {t : RAMMachine} {j i : Nat} (inSpan : j
   · exact (read_put_other _ .x14 .nextPC _ (by decide)).trans (read_put _ _ _)
 
 theorem stepStoreWord {l s} (h : Loaded l s) {t : RAMMachine} (v : Address)
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry 60))
     (ptr : t.regs.get? .x12 = some (key l s).written) (data : t.regs.get? .x15 = some v) :
     Executes [writeAt l.actualEntry 60 (key l s).written 8] t
       (put (patchWord (put t .nextPC (address l.actualEntry 62)) (s.physicalAt (key l s).written) v)
         .PC (address l.actualEntry 62)) := by
   let staged := put t .nextPC (address l.actualEntry 62)
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have readPC : (get_arch_pc ()).run t = .ok (address l.actualEntry 60) t := run_read _ _ _ pc
   have pointer : (rX_bits (r 12)).run t = .ok (key l s).written t := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x12 _ ptr]
@@ -294,7 +295,7 @@ inductive StoreAt : Nat → BitVec 12 → BitVec 5 → Prop
 
 theorem stepStoreByte {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
     {imm : BitVec 12} {rs : BitVec 5} (site : StoreAt i imm rs) (within : j < 35)
-    (frame : ProtectedFrame s.footprint s.machine t)
+    (frame : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (base word : Address)
     (pointer : t.regs.get? .x11 = some base)
@@ -304,8 +305,8 @@ theorem stepStoreByte {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
       (put (patchRAM (put t .nextPC (address l.actualEntry (i+4)))
         (s.physicalAt (address (key l s).dst j)) (word.truncate 8)) .PC (address l.actualEntry (i+4))) := by
   let staged := put t .nextPC (address l.actualEntry (i+4))
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans frame (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have ptr : (rX_bits (r 11)).run staged = .ok base staged := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg,
       run_read staged .x11 _ (inStage t _ _ _ (by decide) pointer)]
@@ -330,7 +331,7 @@ theorem stepStoreByte {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
 
 private theorem branchStep {l s} (h : Loaded l s) {t : RAMMachine} {i w : Nat}
     {rel : bop} {a b : BitVec 5} {delta : BitVec 13}
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (inside : i ∈ sites) (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (encoding : expandedAt i = some (w, .BTYPE (delta, r a, r b, rel)))
     (destination : Address) (taken : Bool)
@@ -372,7 +373,7 @@ def branchTest (test : bop) (lhs rhs : Address) : Bool :=
 theorem stepBranch {l s} (h : Loaded l s) {t : RAMMachine} {i w dest : Nat}
     {imm : BitVec 13} {right left : BitVec 5} {test : bop}
     (site : BranchAt i w dest imm right left test)
-    (frame : ProtectedFrame s.footprint s.machine t)
+    (frame : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (lhs rhs : Address)
     (readL : ∀ next, (rX_bits (r left)).run (put t .nextPC next) = .ok lhs (put t .nextPC next))
@@ -388,10 +389,10 @@ theorem stepBranch {l s} (h : Loaded l s) {t : RAMMachine} {i w dest : Nat}
   let next := address l.actualEntry (i+w)
   let staged := put t .nextPC next
   have hpc := inStage t next .PC _ (by decide) pc
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans frame (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have permit := permit_jump staged (address l.actualEntry dest) (alignedSite h dest targetMember)
-    (zca_of_frame f' h.misa)
+    (zca_of_frame f'.protectedFrame h.misa)
   have target : address l.actualEntry i + sign_extend (m := 64) imm = address l.actualEntry dest := by
     cases site
     · change l.actualEntry + 10#64 + 12#64 = l.actualEntry + 22#64; bv_omega
@@ -426,15 +427,15 @@ private theorem jumpEffect (s : RAMMachine) (pc next : Address) (offset : BitVec
     permit_jump s _ aligned compressed, zeroWrite]
 
 theorem stepJump {l s} (h : Loaded l s) {t : RAMMachine}
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry 20)) :
     Executes [event l.actualEntry 20] t (setPCs t (address l.actualEntry 6)) := by
   refine .next pc ?_ (.stop _)
   let staged := put t .nextPC (address l.actualEntry 22)
   let target := address l.actualEntry 6
   have hpc := inStage t (address l.actualEntry 22) .PC _ (by decide) pc
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have targetEq : address l.actualEntry 20 + sign_extend (m := 64) (-14#21) = target := by
     change l.actualEntry + 20 + (-14 : Address) = l.actualEntry + 6
     bv_omega
@@ -442,7 +443,7 @@ theorem stepJump {l s} (h : Loaded l s) {t : RAMMachine}
     rw [targetEq]
     exact alignedSite h 6 (by decide)
   have effect := jumpEffect staged (address l.actualEntry 20) (address l.actualEntry 22) (-14#21)
-    hpc (read_put _ _ _) aligned (zca_of_frame f' h.misa)
+    hpc (read_put _ _ _) aligned (zca_of_frame f'.protectedFrame h.misa)
   rw [targetEq] at effect
   have readPC : (get_arch_pc ()).run t = .ok (address l.actualEntry 20) t := run_read _ _ _ pc
   have seen : (observed (.JAL (-14, r 0))).run t = .ok (event l.actualEntry 20) t := by
@@ -454,15 +455,15 @@ theorem stepJump {l s} (h : Loaded l s) {t : RAMMachine}
   simpa only [staged, target, setPCs, overwriteNext] using exec
 
 theorem stepJumpHeader {l s} (h : Loaded l s) {t : RAMMachine}
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry 50)) :
     Executes [event l.actualEntry 50] t (setPCs t (address l.actualEntry 58)) := by
   refine .next pc ?_ (.stop _)
   let staged := put t .nextPC (address l.actualEntry 52)
   let target := address l.actualEntry 58
   have hpc := inStage t (address l.actualEntry 52) .PC _ (by decide) pc
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have targetEq : address l.actualEntry 50 + sign_extend (m := 64) (8#21) = target := by
     change l.actualEntry + 50 + (8 : Address) = l.actualEntry + 58
     bv_omega
@@ -470,7 +471,7 @@ theorem stepJumpHeader {l s} (h : Loaded l s) {t : RAMMachine}
     rw [targetEq]
     exact alignedSite h 58 (by decide)
   have effect := jumpEffect staged (address l.actualEntry 50) (address l.actualEntry 52) (8#21)
-    hpc (read_put _ _ _) aligned (zca_of_frame f' h.misa)
+    hpc (read_put _ _ _) aligned (zca_of_frame f'.protectedFrame h.misa)
   rw [targetEq] at effect
   have readPC : (get_arch_pc ()).run t = .ok (address l.actualEntry 50) t := run_read _ _ _ pc
   have seen : (observed (.JAL (8, r 0))).run t = .ok (event l.actualEntry 50) t := by
@@ -482,17 +483,17 @@ theorem stepJumpHeader {l s} (h : Loaded l s) {t : RAMMachine}
   simpa only [staged, target, setPCs, overwriteNext] using exec
 
 theorem stepReturn {l s} (h : Loaded l s) {t : RAMMachine}
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry 80)) :
     Executes [event l.actualEntry 80] t (setPCs t (callReturn l)) := by
   refine .next pc ?_ (.stop _)
   let staged := put t .nextPC (address l.actualEntry 82)
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have link := ((f'.1 .x1 (by simp [ScratchRegister])).symm.trans h.atLink)
   have effect := run_link_return staged (callReturn l) (address l.actualEntry 82) link
-    (read_put _ _ _) (halfword_aligned_of_toNat _ h.returnAligned) (zca_of_frame f' h.misa)
-    (landing_disabled_of_frame f' h.misa h.supervisor h.machineConfig h.mode)
+    (read_put _ _ _) (halfword_aligned_of_toNat _ h.returnAligned) (zca_of_frame f'.protectedFrame h.misa)
+    (landing_disabled_of_frame f'.protectedFrame h.misa h.supervisor h.machineConfig h.mode)
   have readPC : (get_arch_pc ()).run t = .ok (address l.actualEntry 80) t := run_read _ _ _ pc
   have seen : (observed (.JALR (0, r 1, r 0))).run t = .ok (event l.actualEntry 80) t := by
     simp only [observed, run_bind, readPC, run_pure]
@@ -503,7 +504,7 @@ theorem stepReturn {l s} (h : Loaded l s) {t : RAMMachine}
   simpa only [staged, setPCs, overwriteNext] using exec
 
 theorem stepMoveCount {l s} (h : Loaded l s) {t : RAMMachine}
-    (fr : ProtectedFrame s.footprint s.machine t)
+    (fr : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry 28))
     (n : Address) (value : t.regs.get? .x13 = some n) :
     Executes [event l.actualEntry 28] t (advance t .x15 n (address l.actualEntry 30)) := by

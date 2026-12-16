@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicHistoryReserveImages
 import Expected.QuicHistoryReserveRISCV64
 import Proofs.QuicHistoryReserveBaseline
@@ -22,8 +23,8 @@ open HeapAlloc.RISCV64 (patch patch_outside)
 
 theorem patchControl (c : Call) (s : RAMMachine) (v x : Address)
     (wr : canWrite c.g.d.b v 8) :
-    ProtectedFrame (protectedBytes c.g) s (patch s (c.g.physical v) 8 x) := by
-  refine ⟨?_,?_⟩
+    ResidentFrame (protectedBytes c.g) s (patch s (c.g.physical v) 8 x) := by
+  refine ⟨?_,?_,RetainsRAM.patchWordRAM s (c.g.physical v) x⟩
   · intro r _
     have same : (patch s (c.g.physical v) 8 x).regs = s.regs := rfl
     rw [same]
@@ -35,7 +36,7 @@ theorem patchControl (c : Call) (s : RAMMachine) (v x : Address)
     rw [c.loaded.writeLinear v 8 wr j hj,← eq] at bad
     exact bad hi
 
-theorem Frame.extend (f : Frame c s) (more : ProtectedFrame (protectedBytes c.g) s t) :
+theorem Frame.extend (f : Frame c s) (more : ResidentFrame (protectedBytes c.g) s t) :
     Frame c t := fun i hi => (more.2 i (Or.inr hi)).symm.trans (f _ hi)
 
 variable {data : Bytes} {n : Nat}

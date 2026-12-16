@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Fetch
 import Proofs.QuicAssignIDsGeometry
 
@@ -52,7 +53,7 @@ def staged (b : Baseline.Address) (m : RAMMachine) (i n : Nat) : RAMMachine :=
 def retired (q : RAMMachine) (pc : Baseline.Address) : RAMMachine := put q .PC pc
 
 theorem step_one {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m q : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
+    {m q : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
     (even : i % 2 = 0) (pc : m.regs.get? .PC = some (address l.actualEntry i))
     (ins : instruction) (dec : decodedAt i = (n,ins))
     (next : Baseline.Address) (event : Access) (eventPC : event.pc = address l.actualEntry i)
@@ -73,7 +74,7 @@ theorem step_one {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
   exact .next (eventPC.symm ▸ pc) step (.stop _)
 
 theorem step_value {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (i n : Nat) (site : i ∈ sites)
     (even : i % 2 = 0) (pc : m.regs.get? .PC = some (address l.actualEntry i))
     (ins : instruction) (dec : decodedAt i = (n,ins))
     (rg : Register) (v : RegisterType rg) (notNext : Register.nextPC ≠ rg)
@@ -102,17 +103,17 @@ theorem codeEven (i : Nat) (site : i ∈ sites) : i % 2 = 0 := by
   exact eq ▸ h ⟨n, bound⟩
 
 theorem afterStaging {s : Guest} {b : Baseline.Address} {m : RAMMachine} {i n : Nat}
-    (fr : ProtectedFrame s.footprint s.machine m) :
-    ProtectedFrame s.footprint s.machine (staged b m i n) :=
-  frame_trans fr (frame_put s.footprint m .nextPC _ (by simp [ScratchRegister]))
+    (fr : ResidentFrame s.footprint s.machine m) :
+    ResidentFrame s.footprint s.machine (staged b m i n) :=
+  resident_trans fr (resident_put s.footprint m .nextPC _ (by simp [ScratchRegister]))
 
 theorem afterValue {s : Guest} {b : Baseline.Address} {m : RAMMachine} {i n : Nat}
-    (fr : ProtectedFrame s.footprint s.machine m) (reg : Register) (val : RegisterType reg)
+    (fr : ResidentFrame s.footprint s.machine m) (reg : Register) (val : RegisterType reg)
     (scratch : ScratchRegister reg) :
-    ProtectedFrame s.footprint s.machine
+    ResidentFrame s.footprint s.machine
       (retired (put (staged b m i n) reg val) (address b (i+n))) :=
-  frame_trans (frame_trans (afterStaging fr) (frame_put _ _ _ _ scratch))
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  resident_trans (resident_trans (afterStaging fr) (resident_put _ _ _ _ scratch))
+    (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem codeOutside {l : Load .linuxRV} {s : Guest} (e : Loaded l s) {i : Nat} (hi : i ∈ sites) :
     address l.actualEntry i ≠ returnPC l := by

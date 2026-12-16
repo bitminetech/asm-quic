@@ -288,7 +288,15 @@
 .set QRG_ACKED, 16                     /* 1 for acknowledgment, 0 for loss */
 .set QRG_SIZE, 24
 
-/* quic_drop_space_records(state, request): docs/reference/recovery.md#function-quic_drop_space_records. */
+/* quic_ref_lost request. The first word can also be lent to quic_ref_stream. */
+.set QRL_REF, 0                         /* state-relative offset of the frame reference */
+.set QRL_CONN, 8                        /* state-relative connection slot offset */
+.set QRL_SPACE, 16                      /* packet number space, 0 through 2 */
+.set QRL_SIZE, 24
+
+/* Shared request for quic_drop_space_records and quic_discard_space.
+ * quic_confirm and quic_handshake_complete construct it with SPACE_HANDSHAKE.
+ * See docs/reference/recovery.md, connections.md and tls.md. */
 .set QDS_CONN, 0                       /* state-relative offset of a live connection */
 .set QDS_SPACE, 8                      /* packet number space */
 .set QDS_SIZE, 16

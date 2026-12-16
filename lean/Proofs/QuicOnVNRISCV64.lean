@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicOnVNRISCV64Decode
 import Proofs.QuicOnVNReference
 import Proofs.RISCV64WordRAM
@@ -50,7 +51,7 @@ private theorem siteAway {l : Load .linuxRV} {s : State} (entry : Loaded l s) (i
   omega
 
 theorem siteRetires {l : Load .linuxRV} {s : State} (entry : Loaded l s)
-    (framed : ProtectedFrame s.footprint s.cpu live) (i : Nat) (hi : i ∈ offsets)
+    (framed : ResidentFrame s.footprint s.cpu live) (i : Nat) (hi : i ∈ offsets)
     (pc : live.regs.get? .PC = some (atOffset l.actualEntry i)) (n : Nat) (ins : instruction)
     (decoded : expandedAt i = some (n, ins))
     (effect : (execute ins).run (put live .nextPC (atOffset (atOffset l.actualEntry i) n)) =
@@ -69,24 +70,24 @@ theorem siteRetires {l : Load .linuxRV} {s : State} (entry : Loaded l s)
   exact effect
 
 theorem returnStep {l : Load .linuxRV} {s : State} (entry : Loaded l s)
-    (framed : ProtectedFrame s.footprint s.cpu live)
+    (framed : ResidentFrame s.footprint s.cpu live)
     (pc : live.regs.get? .PC = some (atOffset l.actualEntry 134)) :
     let ret := returnAddress l
     let stage := put live .nextPC (atOffset l.actualEntry 136)
     let out := put (put stage .nextPC ret) .PC ret
     Steps l.actualEntry ret {s with cpu := live}
       [observe live (atOffset l.actualEntry 134) 134 2] {s with cpu := out} ∧
-      ProtectedFrame s.footprint s.cpu out := by
+      ResidentFrame s.footprint s.cpu out := by
   dsimp only
   let stage := put live .nextPC (atOffset l.actualEntry 136)
   let ret := returnAddress l
-  have ch := frame_trans framed (frame_put s.footprint live .nextPC
+  have ch := resident_trans framed (resident_put s.footprint live .nextPC
     (atOffset l.actualEntry 136) (by simp [ScratchRegister]))
   have register : stage.regs.get? .x1 = some ret := by
     rw [← ch.1 .x1 (by simp [ScratchRegister])]
     exact entry.link
-  have compressed := zca_of_frame ch entry.misa
-  have landing := landing_disabled_of_frame ch entry.misa entry.senvcfg entry.menvcfg entry.user
+  have compressed := zca_of_frame ch.protectedFrame entry.misa
+  have landing := landing_disabled_of_frame ch.protectedFrame entry.misa entry.senvcfg entry.menvcfg entry.user
   have aligned := halfword_aligned_of_toNat ret entry.returnAlign
   have exec := run_link_return stage ret (atOffset l.actualEntry 136) register
     (read_put _ _ _) aligned compressed landing
@@ -100,8 +101,8 @@ theorem returnStep {l : Load .linuxRV} {s : State} (entry : Loaded l s)
     siteRetires entry framed 134 here pc 2 _ rfl effect (read_put _ _ _) rfl
   refine ⟨.step here pc (siteAway entry 134 here) fetched retired
     (.returned _ (read_put _ _ _)), ?_⟩
-  exact frame_trans ch (frame_trans (frame_put s.footprint stage .nextPC ret (by simp [ScratchRegister]))
-    (frame_put s.footprint finish .PC ret (by simp [ScratchRegister])))
+  exact resident_trans ch (resident_trans (resident_put s.footprint stage .nextPC ret (by simp [ScratchRegister]))
+    (resident_put s.footprint finish .PC ret (by simp [ScratchRegister])))
 
 inductive G where
   | t0 | t1 | t2 | a0 | a1 | a2 | a3 | a4
@@ -172,8 +173,8 @@ private theorem completeEntry {l : Load .linuxRV} {s : State} (h : Loaded l s) :
   cases g <;> decide +kernel
 
 private theorem G.setFrame (g : G) (s : RAMMachine) (x : Word) (fp : Nat → Prop) :
-    ProtectedFrame fp s (g.set s x) := by
-  apply frame_put
+    ResidentFrame fp s (g.set s x) := by
+  apply resident_put
   cases g <;> simp [G.reg, ScratchRegister]
 
 def srcIndex : Option G → regidx
@@ -191,15 +192,15 @@ theorem readSource (r : Option G) (s : RAMMachine) (h : Complete s) :
   | some g => exact g.read s h
 
 private theorem nextStageFrame (initial s : RAMMachine) (fp : Nat → Prop) (a : Word)
-    (h : ProtectedFrame fp initial s) : ProtectedFrame fp initial (put s .nextPC a) :=
-  frame_trans h (frame_put fp s .nextPC a (by simp [ScratchRegister]))
+    (h : ResidentFrame fp initial s) : ResidentFrame fp initial (put s .nextPC a) :=
+  resident_trans h (resident_put fp s .nextPC a (by simp [ScratchRegister]))
 
 
 structure Cursor (l : Load .linuxRV) (s : State) (i : Nat) where
   cpu : RAMMachine
   pc : cpu.regs.get? .PC = some (atOffset l.actualEntry i)
   complete : Complete cpu
-  frame : ProtectedFrame s.footprint s.cpu cpu
+  frame : ResidentFrame s.footprint s.cpu cpu
 
 def Cursor.state {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i) : State :=
   {s with cpu := c.cpu}
@@ -221,7 +222,7 @@ def Cursor.stage {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (n : Nat) : RAMMachine := put c.cpu .nextPC (atOffset l.actualEntry (i+n))
 
 theorem Cursor.stageFrame {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
-    (n : Nat) : ProtectedFrame s.footprint s.cpu (c.stage n) :=
+    (n : Nat) : ResidentFrame s.footprint s.cpu (c.stage n) :=
   nextStageFrame _ _ _ _ c.frame
 
 theorem Cursor.stageComplete {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
@@ -229,9 +230,9 @@ theorem Cursor.stageComplete {l : Load .linuxRV} {s : State} {i : Nat} (c : Curs
 
 def Cursor.advance {l : Load .linuxRV} {s : State} {i : Nat} (_ : Cursor l s i)
     (j : Nat) (after : RAMMachine) (h : Complete after)
-    (frame : ProtectedFrame s.footprint s.cpu after) : Cursor l s j :=
+    (frame : ResidentFrame s.footprint s.cpu after) : Cursor l s j :=
   ⟨put after .PC (atOffset l.actualEntry j), read_put _ _ _, h.put _ _ _,
-    frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister]))⟩
+    resident_trans frame (resident_put _ _ _ _ (by simp [ScratchRegister]))⟩
 
 theorem Cursor.step {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (entry : Loaded l s) (hi : i ∈ offsets) (n : Nat) (ins : instruction)
@@ -239,7 +240,7 @@ theorem Cursor.step {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (effect : (execute ins).run (c.stage n) = .ok (.Retire_Success ()) after)
     (next : after.regs.get? .nextPC = some (atOffset l.actualEntry j))
     (expanded : expand ins = ins) (h : Complete after)
-    (framed : ProtectedFrame s.footprint s.cpu after) :
+    (framed : ResidentFrame s.footprint s.cpu after) :
     Prefix c (c.advance j after h framed) [observe c.cpu (atOffset l.actualEntry i) i n] := by
   have execution := effect
   change (execute ins).run (put c.cpu .nextPC (atOffset l.actualEntry (i+n))) = _ at execution
@@ -271,7 +272,7 @@ theorem executeImm (kind : Imm) (a : BitVec 12) (r : Option G) (d : G)
 def Cursor.writeStage {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (n : Nat) (d : G) (v : Word) : Cursor l s (i+n) :=
   c.advance (i+n) (d.set (c.stage n) v)
-    ((c.stageComplete n).put _ _ _) (frame_trans (c.stageFrame n) (d.setFrame _ _ _))
+    ((c.stageComplete n).put _ _ _) (resident_trans (c.stageFrame n) (d.setFrame _ _ _))
 
 theorem Cursor.writeStep {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (entry : Loaded l s) (hi : i ∈ offsets) (n : Nat) (ins : instruction) (d : G) (v : Word)
@@ -324,7 +325,7 @@ theorem Cursor.branch {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s 
     unfold stage Cursor.stage
     rw [read_put_other _ _ _ _ (by decide)]
     exact c.pc
-  have compressed := zca_of_frame (c.stageFrame n) entry.misa
+  have compressed := zca_of_frame (c.stageFrame n).protectedFrame entry.misa
   have aligned : Sail.BitVec.access (atOffset l.actualEntry i + sign_extend a) 0 = 0#1 := by
     rw [displacement]
     exact siteAligned entry dest hd
@@ -449,7 +450,7 @@ def Cursor.storeStage {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s 
     Cursor l s (i+n) :=
   c.advance (i+n) (patchWord (c.stage n) p v)
     (by intro g; rw [patchRegs]; exact c.stageComplete n g)
-    (frame_trans (c.stageFrame n) (frame_patchWord _ _ _ _ safe))
+    (resident_trans (c.stageFrame n) (resident_patchWord _ _ _ _ safe))
 
 theorem Cursor.store {l : Load .linuxRV} {s : State} {i : Nat} (c : Cursor l s i)
     (entry : Loaded l s) (hi : i ∈ offsets) (n : Nat) (a : BitVec 12) (b : G) (r : Option G)

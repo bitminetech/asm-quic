@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.QuicDerSigGetRISCV64
 import Expected.QuicDerSigGetBaseline
 import Expected.QuicDerIntGetRISCV64Baseline
@@ -37,7 +38,7 @@ def key (l : Load .linuxRV) (s : Invocation) : Public :=
     slice (liveByte s s.machine) (r .x10) count⟩
 
 def CallFrame (s : Invocation) (m : RAMMachine) : Prop :=
-  ProtectedFrame s.footprint (put (put s.machine .x1 (reg m .x1)) .x2 (reg m .x2)) m
+  ResidentFrame s.footprint (put (put s.machine .x1 (reg m .x1)) .x2 (reg m .x2)) m
 
 def Writable (p : Public) (e : Extents) (a : Address) : Prop :=
   (region p.found e.found).Contains a ∨ (region p.signature e.signature).Contains a ∨
@@ -103,7 +104,7 @@ structure Loaded (l : Load .linuxRV) (s : Invocation) : Prop where
   writableNoSynonym : ∀ a, Writable (key l s) s.extents a → ∀ b, s.physicalAt a = s.physicalAt b → a = b
 
 def Frame (s t : Invocation) : Prop :=
-  ProtectedFrame s.footprint s.machine t.machine ∧
+  ResidentFrame s.footprint s.machine t.machine ∧
   {t.machine with regs := s.machine.regs, mem := s.machine.mem} = s.machine ∧
   {t with machine := s.machine} = s
 

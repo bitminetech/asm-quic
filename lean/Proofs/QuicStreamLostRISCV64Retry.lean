@@ -19,7 +19,7 @@ set_option linter.unusedSimpArgs false
 theorem retryBlock (h : At c c.g.d.m 54 s) (g : Inputs c s)
     (fin : s.regs.get? .x13 = some c.g.d.q.fin) (flags : s.regs.get? .x5 = some c.g.d.s.flags)
     (live : c.g.d.key.reset = false) :
-    ∃ t, At c c.g.d.marked 72 t ∧ Inputs c t ∧ Route c s (retryEvents c.g.d.key) t := by
+    ∃ t, At c c.g.d.marked 72 t ∧ Inputs c t ∧ Tracked c s (retryEvents c.g.d.key) t := by
   obtain ⟨p,hp⟩ := run54 (c.g.d.q.fin = 0) h fin Iff.rfl
   unfold retryEvents
   by_cases z : c.g.d.q.fin = 0

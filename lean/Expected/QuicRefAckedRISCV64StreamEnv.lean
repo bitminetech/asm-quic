@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicRefAckedRISCV64Child
 import Expected.QuicRefAckedChild
 import Expected.QuicStreamAckedRISCV64Execution
@@ -20,10 +21,11 @@ def stableStack (a : Invocation) (s : RAMMachine) := CallFrame a s ∧
   ∀ v, ¬ ((buffers a).stackWrite .linuxRV).Contains v →
     mappedBytesView a.physical s v.toNat = mappedBytesView a.physical a.initial v.toNat
 
-def wideFrame (a : Invocation) (s : RAMMachine) : Prop :=
-  (∀ r, ¬ StreamLoss.RVBody.scratch r → r ∉ StreamLoss.RVBody.saved →
-    a.initial.regs.get? r = s.regs.get? r) ∧
-  ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+structure wideFrame (a : Invocation) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ StreamLoss.RVBody.scratch r → r ∉ StreamLoss.RVBody.saved →
+    a.initial.regs.get? r = s.regs.get? r
+  ram : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+  retains : RetainsRAM a.initial s
 
 variable {root : Load .linuxRV} {d : StreamAcked.Registered.Children root}
 

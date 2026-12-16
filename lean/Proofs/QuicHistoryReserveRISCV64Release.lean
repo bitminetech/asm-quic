@@ -33,7 +33,7 @@ structure Released (c : Call)
   run : Route c s (freeEvents c.g.d.key base want order) t
   bound : (freeEvents c.g.d.key base want order).length ≤ 2400
   pc : t.regs.get? .PC = some (HeapFree.Registered.returnPC c.g.d.freeLoad)
-  frame : ProtectedFrame (protectedBytes c.g) s t
+  frame : ResidentFrame (protectedBytes c.g) s t
   outside : ∀ i, ¬ (c.g.d.b.state.toNat ≤ i ∧ i < c.g.d.b.state.toNat + c.g.d.b.extent) →
     mappedBytesView c.g.physical t i = mappedBytesView c.g.physical s i
   result : Matches (mappedBytesView c.g.physical t) c.g.d.b.ram (replacement c.g.d.l ok).bytes
@@ -61,7 +61,7 @@ theorem runRelease (pc : s.regs.get? .PC = some c.g.d.b.release) (st : stable c.
       HeapFree.RISCV64.Scoped (releaseBuffers c s) es ∧ es.length ≤ 2400 ∧
       mappedBytesView c.g.physical t = HeapFree.Registered.outputBytes (mappedBytesView c.g.physical s) (releaseBuffers c s) heap ∧
       t.regs.get? .PC = some (HeapFree.Registered.returnPC c.g.d.freeLoad) ∧
-      ProtectedFrame (protectedBytes c.g) s t := by
+      ResidentFrame (protectedBytes c.g) s t := by
     obtain ⟨t,f⟩ := HeapFree.RISCV64.witness e
     exact ⟨t,f.run.2.1,f.scope,f.bound,f.bytes,f.abi.1,f.abi.2.2⟩
   obtain ⟨t,steps,scope,length,mem,ret,frame⟩ := run

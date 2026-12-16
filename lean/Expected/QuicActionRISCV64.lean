@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.RISCV64WordRAM
 import Expected.QuicActionImages
 
@@ -100,14 +101,14 @@ structure Entry (l : Load .linuxRV) (s : Guest) : Prop where
   mstatus : ∃ bits : Address, s.machine.regs.get? .mstatus = some bits ∧ _get_Mstatus_MPRV bits = 0#1
   user : s.machine.regs.get? .cur_privilege = some .User
   mode : ∃ mode, (translationMode .User).run s.machine = .ok mode s.machine
-  fetch : ∀ live, ProtectedFrame s.footprint s.machine live → ∀ j ∈ offsets,
+  fetch : ∀ live, ResidentFrame s.footprint s.machine live → ∀ j ∈ offsets,
     InitialFetchGranules (view s live) live (address l.actualEntry j)
       (halfword j) (halfword (j + 2))
-  read : ∀ live, ProtectedFrame s.footprint s.machine live →
+  read : ∀ live, ResidentFrame s.footprint s.machine live →
     ∀ a w, (a, w) ∈ expectedReads .linuxRV (key l s) →
       OrdinaryRead (view s live) live a w (.Load .Data) ∧
         (transform_effective_address (.Virtaddr a) (.Load .Data)).run live = .ok (.Virtaddr a) live
-  store : ∀ live, ProtectedFrame s.footprint s.machine live →
+  store : ∀ live, ResidentFrame s.footprint s.machine live →
     ∀ a, (a, 8) ∈ expectedWrites (key l s) → OrdinaryWordWrite live a (s.physical a)
   protectedCode : ∀ i < image.length,
     s.footprint (s.physical (address l.actualEntry i)).toNat

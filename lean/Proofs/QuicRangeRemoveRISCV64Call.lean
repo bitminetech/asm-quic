@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicRangeRemoveRISCV64Call
 import Proofs.QuicRangeRemoveRISCV64Iteration
 
@@ -176,7 +177,7 @@ theorem entry_traced : EntryTraceExpected := by
   let s1 := advance c.initial (c.addr 2) .x12 (count c)
   let s2 := advance s1 (c.addr 4) .x11 (index c)
   let s3 := advance s2 (c.addr 6) .x13 12
-  have live0 : Live c c.initial := frame_refl _ _
+  have live0 : Live c c.initial := resident_refl _ _
   have l1 : Live c s1 := advanceLive c live0 _ _ _ (by simp [ScratchRegister])
   have l2 : Live c s2 := advanceLive c l1 _ _ _ (by simp [ScratchRegister])
   have l3 : Live c s3 := advanceLive c l2 _ _ _ (by simp [ScratchRegister])

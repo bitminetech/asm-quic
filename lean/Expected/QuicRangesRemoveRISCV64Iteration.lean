@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicRangesRemoveRISCV64Scalar
 import Expected.QuicRangesRemoveRISCV64Write
 import Expected.QuicRangesRemoveContract
@@ -38,19 +39,19 @@ structure Platform (c : RunContext) : Prop where
   machine : c.initial.regs.get? .menvcfg = some 0#64
   status : ∃ value, c.initial.regs.get? .mstatus = some value ∧ _get_Mstatus_MPRV value = 0#1
   privilege : c.initial.regs.get? .cur_privilege = some .User
-  translation : ∀ s, ProtectedFrame c.footprint c.initial s →
+  translation : ∀ s, ResidentFrame c.footprint c.initial s →
     ∃ mode, (translationMode .User).run s = .ok mode s
-  fetch : ∀ s offset, ProtectedFrame c.footprint c.initial s → offset ∈ sites →
+  fetch : ∀ s offset, ResidentFrame c.footprint c.initial s → offset ∈ sites →
     InitialFetchGranules (c.map s) s (c.addr offset) (halfword offset) (halfword (offset + 2))
-  read : ∀ s addr, ProtectedFrame c.footprint c.initial s → ((addr = c.indexPtr ∨ addr = c.indexPtr+8) ∨ SpaceWord (capacity c).toNat c.space addr) →
+  read : ∀ s addr, ResidentFrame c.footprint c.initial s → ((addr = c.indexPtr ∨ addr = c.indexPtr+8) ∨ SpaceWord (capacity c).toNat c.space addr) →
     ((transform_effective_address (.Virtaddr addr) (.Load .Data)).run s = .ok (.Virtaddr addr) s) ∧
       OrdinaryRead (c.map s) s addr 8 (.Load .Data)
-  readByte : ∀ s, ProtectedFrame c.footprint c.initial s →
+  readByte : ∀ s, ResidentFrame c.footprint c.initial s →
     ((transform_effective_address (.Virtaddr c.space) (.Load .Data)).run s = .ok (.Virtaddr c.space) s) ∧
       OrdinaryRead (c.map s) s c.space 1 (.Load .Data)
-  writeByte : ∀ s, ProtectedFrame c.footprint c.initial s → OrdinaryByteWrite s c.space (c.physical c.space)
+  writeByte : ∀ s, ResidentFrame c.footprint c.initial s → OrdinaryByteWrite s c.space (c.physical c.space)
   separatedByte : ¬ c.footprint (c.physical c.space).toNat
-  write : ∀ s addr, ProtectedFrame c.footprint c.initial s → SpaceWord (capacity c).toNat c.space addr →
+  write : ∀ s addr, ResidentFrame c.footprint c.initial s → SpaceWord (capacity c).toNat c.space addr →
     OrdinaryWordWrite s addr (c.physical addr)
   separated : ∀ addr, SpaceWord (capacity c).toNat c.space addr → ∀ k : Nat, k < 8 →
     ¬ c.footprint ((c.physical addr) + BitVec.ofNat 64 k).toNat
@@ -76,7 +77,7 @@ def copyState (c : RunContext) (s : RAMMachine) (i : Nat) : RAMMachine :=
 
 structure LoopHead (c : RunContext) (p : ScalarInputs) (s : RAMMachine) (i n : Nat) : Prop where
   pc : s.regs.get? .PC = some (c.addr 20)
-  live : ProtectedFrame c.footprint c.initial s
+  live : ResidentFrame c.footprint c.initial s
   regs : ScalarRegisters p s
   linkAligned : Sail.BitVec.access p.link 0 = 0#1
   space : p.space = c.space

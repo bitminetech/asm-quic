@@ -66,7 +66,7 @@ theorem miss_run (e : Loaded l a) (z : FindEnv a d) (scratch : Scratch a.initial
   subst es
   obtain ⟨v,branch,h,pc⟩ := select_run e (ev.found e start)
   rw [if_pos miss] at pc
-  obtain ⟨t,tail,abi,mem⟩ := return_run e h.toControl pc
+  obtain ⟨t,tail,abi,mem⟩ := return_run e h.toControl pc h.scratch.temps
   refine ⟨s,u,t,path,start.toLaunched,run,len,safe,branch.append tail,abi,?_,?_⟩
   · unfold arena
     rw [mem]

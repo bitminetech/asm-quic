@@ -61,9 +61,9 @@ theorem one_branch {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     let t := if cond.holds x y then jumpStep load.actualEntry off s (address load.actualEntry target)
       else skipStep load.actualEntry off s
     let next := if cond.holds x y then target else off + instructionWidth off
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s t ∧ At (a := a) load t next := by
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s t ∧ At (a := a) load t next := by
   let st := stage load.actualEntry off s
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have compressed := (entry.live st f).2.1
   have pc : st.regs.get? .PC = some (address load.actualEntry off) :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc
@@ -126,7 +126,7 @@ theorem one_xor {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
     (encoding : expand (instructionAt off) = .RTYPE (r (BitVec.ofNat 5 rhs), r (BitVec.ofNat 5 lhs),
       r (BitVec.ofNat 5 dst), .XOR)) :
     let t := regStep load.actualEntry off s dst (x ^^^ y)
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   apply one_reg entry h site writes
   unfold executeLeaf
@@ -143,7 +143,7 @@ theorem one_sll {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
     (encoding : expand (instructionAt off) = .RTYPE (r (BitVec.ofNat 5 rhs), r (BitVec.ofNat 5 lhs),
       r (BitVec.ofNat 5 dst), .SLL)) :
     let t := regStep load.actualEntry off s dst (x <<< (Sail.BitVec.extractLsb y 5 0).toNat)
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   apply one_reg entry h site writes
   unfold executeLeaf
@@ -158,7 +158,7 @@ theorem one_andi {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
     (known : ReadableReg src) (writes : WritesReg dst) (v : Address) (has : HasWord s src v)
     (imm : BitVec 12)
     (encoding : expand (instructionAt off) = .ITYPE (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .ANDI)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v &&& sign_extend (m := 64) imm)) ∧
       At (a := a) load (regStep load.actualEntry off s dst (v &&& sign_extend (m := 64) imm)) (off + instructionWidth off) := by
   apply one_reg entry h site writes
@@ -173,7 +173,7 @@ theorem one_srli {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
     (known : ReadableReg src) (writes : WritesReg dst) (v : Address) (has : HasWord s src v)
     (imm : BitVec 6)
     (encoding : expand (instructionAt off) = .SHIFTIOP (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .SRLI)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v >>> imm.toNat)) ∧
       At (a := a) load (regStep load.actualEntry off s dst (v >>> imm.toNat)) (off + instructionWidth off) := by
   apply one_reg entry h site writes
@@ -192,7 +192,7 @@ theorem one_slli {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
     (known : ReadableReg src) (writes : WritesReg dst) (v : Address) (has : HasWord s src v)
     (imm : BitVec 6)
     (encoding : expand (instructionAt off) = .SHIFTIOP (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .SLLI)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v <<< imm.toNat)) ∧
       At (a := a) load (regStep load.actualEntry off s dst (v <<< imm.toNat)) (off + instructionWidth off) := by
   apply one_reg entry h site writes
@@ -222,6 +222,6 @@ theorem reg_value {s : RAMMachine} {n : Nat} {v : Address} (h : HasWord s n v) (
 
 theorem entry_at {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a) :
     At (a := a) load a.initial 0 := by
-  exact ⟨by simpa [address] using entry.pc, frame_refl _ _⟩
+  exact ⟨by simpa [address] using entry.pc, resident_refl _ _⟩
 
 end Quic.HeapFree.RISCV64

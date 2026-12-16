@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicRangeInsertRISCV64Iteration
 import Proofs.QuicRangeInsertRISCV64Scalar
 import Proofs.QuicRangeInsertRISCV64Write
@@ -7,7 +8,7 @@ namespace Quic.RangeInsert.RISCV64
 open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 
-abbrev Live (c : RunContext) (s : RAMMachine) := ProtectedFrame c.footprint c.initial s
+abbrev Live (c : RunContext) (s : RAMMachine) := ResidentFrame c.footprint c.initial s
 
 theorem addr_add (c : RunContext) (off width : Nat) :
     c.addr off + BitVec.ofNat 64 width = c.addr (off+width) := by
@@ -31,12 +32,12 @@ theorem wordAligned (c : RunContext) (plat : Platform c) (a : Address) (h : Spac
 
 theorem putLive (c : RunContext) {s : RAMMachine} (live : Live c s)
     (r : Register) (v : RegisterType r) (scratch : ScratchRegister r) : Live c (put s r v) :=
-  frame_trans live (frame_put _ _ _ _ scratch)
+  resident_trans live (resident_put _ _ _ _ scratch)
 
 theorem wordLive (c : RunContext) (plat : Platform c) {s : RAMMachine} (live : Live c s)
     (a v : Address) (inSpace : SpaceWord c.space a) :
     Live c (patchWord s (c.physical a) v) :=
-  frame_trans live (frame_patchWord _ _ _ _ (plat.separated a inSpace))
+  resident_trans live (resident_patchWord _ _ _ _ (plat.separated a inSpace))
 
 theorem wordAt_put (c : RunContext) (s : RAMMachine) (a : Address)
     (r : Register) (v : RegisterType r) : wordAt c (put s r v) a = wordAt c s a := by
@@ -80,10 +81,10 @@ theorem scalar_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (p : S
       | exact (read_put_other _ _ _ _ (by decide)).trans known.cursor
       | exact (read_put_other _ _ _ _ (by decide)).trans known.address
   exact scalar (c.map s) s p (c.addr off) off site atPC (addr_aligned c plat off even)
-    (zca_of_frame live plat.misa)
-    (landing_disabled_of_frame live plat.misa plat.supervisor plat.machine plat.privilege)
-    (plat.fetch s off live inside) stagedRegs (zca_of_frame staged plat.misa)
-    (landing_disabled_of_frame staged plat.misa plat.supervisor plat.machine plat.privilege) alignNext
+    (zca_of_frame live.protectedFrame plat.misa)
+    (landing_disabled_of_frame live.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege)
+    (plat.fetch s off live inside) stagedRegs (zca_of_frame staged.protectedFrame plat.misa)
+    (landing_disabled_of_frame staged.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege) alignNext
 
 theorem read_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (pointer : Address)
     (off width : Nat) (src dst : Register) (delta : Address)
@@ -111,8 +112,8 @@ theorem read_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (pointer
   have fetched : InitialFetchGranules (c.map staged) s (c.addr off) (halfword off) (halfword (off+2)) :=
     plat.fetch s off live inside
   have effect := read (c.map staged) s (c.addr off) pointer off width src dst delta srcType dstType
-    site atPC (addr_aligned c plat off even) (zca_of_frame live plat.misa)
-    (landing_disabled_of_frame live plat.misa plat.supervisor plat.machine plat.privilege) fetched
+    site atPC (addr_aligned c plat off even) (zca_of_frame live.protectedFrame plat.misa)
+    (landing_disabled_of_frame live.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege) fetched
     ((read_put_other _ _ _ _ notNext).trans reg) access.1 flags access.2 aligned
   simpa only [← addr_add, wordAt_put, staged, wordAt] using effect
 
@@ -130,8 +131,8 @@ theorem write_step (c : RunContext) (plat : Platform c) (s : RAMMachine) (pointe
   have ls : Live c staged := putLive c live _ _ (by simp [ScratchRegister])
   have effect := write (c.map s) s (c.addr off) pointer (c.physical (pointer+delta)) value
     off width base src delta baseType srcType site atPC (addr_aligned c plat off even)
-    (zca_of_frame live plat.misa)
-    (landing_disabled_of_frame live plat.misa plat.supervisor plat.machine plat.privilege)
+    (zca_of_frame live.protectedFrame plat.misa)
+    (landing_disabled_of_frame live.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege)
     (plat.fetch s off live inside) ((read_put_other _ _ _ _ baseNext).trans ptr)
     ((read_put_other _ _ _ _ srcNext).trans data) (plat.write staged (pointer+delta) ls allow)
     (wordAligned c plat _ allow)

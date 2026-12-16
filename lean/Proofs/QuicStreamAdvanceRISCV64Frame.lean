@@ -1,3 +1,4 @@
+import Proofs.RISCV64Resident
 import Proofs.QuicStreamAdvanceRISCV64Fetch
 
 noncomputable section
@@ -36,10 +37,12 @@ theorem CallFrame.start (s : Invocation) (x1 x2 : Address)
         simp [reg, h2]
       · rw [read_put_other _ _ _ _ eq2, read_put_other _ _ _ _ eq1]
   · intro _ _; rfl
+  · intro _ h; exact h
 
 theorem CallFrame.transport {s : Invocation} {t u : RAMMachine} (h : CallFrame s t)
     (ctl : ∀ q, ¬ ScratchRegister q → q ≠ .x1 → q ≠ .x2 → t.regs.get? q = u.regs.get? q)
     (mem : ∀ i, s.footprint i → t.mem[i]? = u.mem[i]?)
+    (retains : RetainsRAM t u)
     (x1 : (u.regs.get? .x1).isSome) (x2 : (u.regs.get? .x2).isSome) : CallFrame s u := by
   constructor
   · intro q hs
@@ -55,12 +58,13 @@ theorem CallFrame.transport {s : Invocation} {t u : RAMMachine} (h : CallFrame s
         cases ht : u.regs.get? .x2 <;> simp_all
       · rw [read_put_other _ _ _ _ e2, read_put_other _ _ _ _ e1, h.keep q hs e1 e2, ctl q hs e1 e2]
   · exact fun i hi => (h.2 i hi).trans (mem i hi)
+  · intro i hi; exact retains i (h.retains i hi)
 
 theorem CallFrame.protected {s : Invocation} {t : RAMMachine} (h : CallFrame s t)
     (x1 : t.regs.get? .x1 = s.initial.regs.get? .x1)
     (x2 : t.regs.get? .x2 = s.initial.regs.get? .x2) :
-    ProtectedFrame s.footprint s.initial t := by
-  refine ⟨?_, h.2⟩
+    ResidentFrame s.footprint s.initial t := by
+  refine ⟨?_, h.2, h.retains⟩
   intro q hs
   by_cases h1 : q = .x1
   · subst q; exact x1.symm
@@ -73,7 +77,7 @@ theorem CallFrame.scratch {s : Invocation} {t : RAMMachine} (h : CallFrame s t)
     (x1 : (t.regs.get? .x1).isSome) (x2 : (t.regs.get? .x2).isSome) :
     CallFrame s (put t q val) := by
   have k := controls_put_scratch t q val hs
-  exact h.transport (fun r hr _ _ => k r hr) (fun _ _ => rfl)
+  exact h.transport (fun r hr _ _ => k r hr) (fun _ _ => rfl) (.refl t)
     (by rwa [← k .x1 (by simp [ScratchRegister])])
     (by rwa [← k .x2 (by simp [ScratchRegister])])
 
@@ -82,7 +86,7 @@ theorem CallFrame.bookkeeping {s : Invocation} {t : RAMMachine} (h : CallFrame s
     (x1 : (t.regs.get? .x1).isSome) (x2 : (t.regs.get? .x2).isSome) :
     CallFrame s (put t q val) := by
   refine h.transport (fun r _ a b => (read_put_other _ _ _ _ (hs.elim
-    (fun h => h ▸ a) (fun h => h ▸ b))).symm) (fun _ _ => rfl) ?_ ?_
+    (fun h => h ▸ a) (fun h => h ▸ b))).symm) (fun _ _ => rfl) (.refl t) ?_ ?_
   · rcases hs with rfl | rfl
     · rw [read_put]; rfl
     · rwa [read_put_other _ _ _ _ (by decide : Register.x1 ≠ .x2)]
@@ -100,14 +104,14 @@ theorem CallFrame.present {a : Invocation} {s : RAMMachine} (h : CallFrame a s) 
   rw [← h1,← h2]; exact ⟨rfl,rfl⟩
 
 theorem CallFrame.trans {a : Invocation} {s t : RAMMachine} (h : CallFrame a s)
-    (f : ProtectedFrame a.footprint s t) : CallFrame a t :=
-  h.transport (fun r hr _ _ => f.1 r hr) f.2
+    (f : ResidentFrame a.footprint s t) : CallFrame a t :=
+  h.transport (fun r hr _ _ => f.1 r hr) f.2 f.retains
     (by rw [← f.1 .x1 (by simp [ScratchRegister])]; exact h.present.1)
     (by rw [← f.1 .x2 (by simp [ScratchRegister])]; exact h.present.2)
 
 theorem CallFrame.pc {a : Invocation} {s : RAMMachine} (h : CallFrame a s)
     (v : Address) : CallFrame a (put s .PC v) :=
-  h.trans (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  h.trans (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 def xreg : Nat → Register
   | 2 => .x2

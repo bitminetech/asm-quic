@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicStreamAckedRISCV64Insert
 import Expected.QuicStreamAckedRecovery
 import Expected.QuicStreamLostRISCV64
@@ -22,10 +23,11 @@ def lossOffset (a : Invocation) := (request (mappedBytesView a.physical a.initia
 
 def lossBuffers (a : Invocation) := lossLayout (buffers a) .linuxRV (lossOffset a)
 
-def lossFrame (a : Invocation) (s : RAMMachine) : Prop :=
-  (∀ r, ¬ StreamLoss.RVBody.scratch r → r ∉ StreamLoss.RVBody.saved →
-    a.initial.regs.get? r = s.regs.get? r) ∧
-  ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+structure lossFrame (a : Invocation) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ StreamLoss.RVBody.scratch r → r ∉ StreamLoss.RVBody.saved →
+    a.initial.regs.get? r = s.regs.get? r
+  ram : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+  retains : RetainsRAM a.initial s
 
 def lostList (a : Invocation) := (lossBuffers a).state + 128
 

@@ -26,7 +26,7 @@ theorem merge_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (offFit : offset < 2^64) (buddyFit : buddyOffset offset order < 2^64) :
     let p := buffers load.actualEntry a
     let buddy := buddyOffset offset order
-    ∃ t, Steps p.entry (mergeTail p (a.heap.start+buddy) offset buddy) s t ∧
+    ∃ t, Tracked p.entry (mergeTail p (a.heap.start+buddy) offset buddy) s t ∧
       LoopCPU (a := a) load t 68 (min offset buddy) (order+1) ∧
       bytes a t = absoluteWrites p [⟨a.heap.start+buddy+4,4,0⟩] (bytes a s) := by
   dsimp only
@@ -55,7 +55,7 @@ theorem merge_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
   have tail {v : RAMMachine} (atV : At (a := a) load v 148)
       (keep : ∀ n val, xreg n ≠ .x10 → HasWord u n val → HasWord v n val)
       (selected : HasWord v 10 (BitVec.ofNat 64 (min offset buddy))) :
-      ∃ t, Steps p.entry [plain p 148, plain p 150] v t ∧
+      ∃ t, Tracked p.entry [plain p 148, plain p 150] v t ∧
         LoopCPU (a := a) load t 68 (min offset buddy) (order+1) ∧ t.mem = v.mem := by
     have inc := one_addi entry (off := 148) (src := 5) (dst := 5) atV (by decide)
       (by decide) (by decide) _ (keep _ _ (by decide) (word_store_keep cpu.blockOrder)) 1 rfl
@@ -64,7 +64,7 @@ theorem merge_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     rw [sum] at inc
     have jump := one_jal entry (off := 150) (dest := 68) inc.2 (by decide) (-82) rfl
       (pc_relative _ _ (by decide)) (by decide)
-    exact ⟨_, steps_append inc.1 jump.1, ⟨jump.2,
+    exact ⟨_, tracked_append inc.1 jump.1, ⟨jump.2,
       word_jump_keep (word_set_keep (keep _ _ (by decide) (word_store_keep cpu.heapBase)) (by decide)),
       word_jump_keep (word_set_keep (keep _ _ (by decide) (word_store_keep cpu.headBase)) (by decide)),
       word_jump_keep (word_set_keep selected (by decide)), word_jump_keep (word_set (by decide) _),
@@ -76,7 +76,7 @@ theorem merge_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     obtain ⟨t, rest, final, mem⟩ := tail gate.2 (fun _ _ _ h => word_jump_keep h)
       (by rw [Nat.min_eq_left le]; exact word_jump_keep offsetU)
     refine ⟨t, ?_, final, ?_⟩
-    · have event := steps_append first.1 (steps_append gate.1 rest)
+    · have event := tracked_append first.1 (tracked_append gate.1 rest)
       simpa only [mergeTail, show offset ≤ buddyOffset offset order from le, if_true, List.nil_append] using event
     · exact (bytes_mem_congr (mem.trans rfl)).trans first.2.2
   · have test : Condition.holds .ge (BitVec.ofNat 64 buddy) (BitVec.ofNat 64 offset) = false :=
@@ -89,7 +89,7 @@ theorem merge_tail {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     obtain ⟨t, rest, final, mem⟩ := tail move.2 (fun _ _ hn h => word_set_keep (word_skip_keep h) hn)
       (by rw [Nat.min_eq_right (by omega)]; exact word_set (by decide) _)
     refine ⟨t, ?_, final, ?_⟩
-    · have event := steps_append first.1 (steps_append gate.1 (steps_append move.1 rest))
+    · have event := tracked_append first.1 (tracked_append gate.1 (tracked_append move.1 rest))
       simpa only [mergeTail, show ¬offset ≤ buddyOffset offset order from le, if_false] using event
     · exact (bytes_mem_congr (mem.trans rfl)).trans first.2.2
 
@@ -102,7 +102,7 @@ theorem merge_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
     (member : ⟨buddyOffset offset order, order, true⟩ ∈ a.heap.blocks)
     (offFit : offset < 2^64) (buddyFit : buddyOffset offset order < 2^64) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (mergeTrace p a.heap.start offset order (linkPair (a := a) offset order)) s t ∧
+    ∃ t, Tracked p.entry (mergeTrace p a.heap.start offset order (linkPair (a := a) offset order)) s t ∧
       LoopCPU (a := a) load t 68 (min offset (buddyOffset offset order)) (order+1) ∧
       bytes a t = absoluteWrites p (unlink a.heap.start order (a.heap.freeList order) (buddyOffset offset order)) (bytes a s) := by
   dsimp only
@@ -111,7 +111,7 @@ theorem merge_round {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
   obtain ⟨w, next, cpuW, memW⟩ := unlink_next entry cpuV
   obtain ⟨t, last, final, memT⟩ := merge_tail entry cpuW member offFit buddyFit
   refine ⟨t, ?_, final, ?_⟩
-  · simpa only [mergeTrace, List.append_assoc] using steps_append first (steps_append prev (steps_append next last))
+  · simpa only [mergeTrace, List.append_assoc] using tracked_append first (tracked_append prev (tracked_append next last))
   · rw [memT, memW, memV, bytes_mem_congr memU, ← absolute_append, ← absolute_append]
     rfl
 

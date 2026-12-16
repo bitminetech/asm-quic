@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicActionRISCV64Loop
 
 noncomputable section
@@ -50,7 +51,7 @@ theorem start (h : Entry l x) :
   have r11 : x.machine.regs.get? .x11 = some k.request := entryReg h _ (by decide)
   have r12 : x.machine.regs.get? .x12 = some k.output := entryReg h _ (by decide)
   have pc : x.machine.regs.get? .PC = some (address base 0) := by rw [address0]; exact h.pc
-  have f : Fr x x.machine := frame_refl _ _
+  have f : Fr x x.machine := resident_refl _ _
   have cnt : word x (address k.actions 16) = count k := by
     change _ = BitVec.ofNat 64 (word x (address k.actions 16)).toNat
     simp

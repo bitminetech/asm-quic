@@ -23,7 +23,7 @@ theorem performSuccess {a : Invocation} {load : Load .linuxRV} {s : RAMMachine} 
     let p := key load.actualEntry a
     ∃ t, Steps p.entry (successTrace p (i * p.stride)) s t ∧
       t.regs.get? .PC = some (returnPC load) ∧ reg t .x10 = 0 ∧
-      t.mem = (successMemory a p (i * p.stride)).mem ∧ ProtectedFrame a.footprint a.initial t := by
+      t.mem = (successMemory a p (i * p.stride)).mem ∧ ResidentFrame a.footprint a.initial t := by
   let p := key load.actualEntry a
   let b := load.actualEntry
   let slot := slotAt p i
@@ -81,7 +81,7 @@ theorem performFailure {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
     let p := key load.actualEntry a
     ∃ t, Steps p.entry [event p 12, event p 92, event p 96] s t ∧
       t.regs.get? .PC = some (returnPC load) ∧ reg t .x10 = 1 ∧
-      t.mem = a.initial.mem ∧ ProtectedFrame a.footprint a.initial t := by
+      t.mem = a.initial.mem ∧ ResidentFrame a.footprint a.initial t := by
   let p := key load.actualEntry a
   let b := load.actualEntry
   have zero : HasWord s 11 0 := by simpa only [Nat.sub_self] using head.count
@@ -107,7 +107,7 @@ theorem callExists {a : Invocation} {load : Load .linuxRV} (e : LoadedEntry load
     let p := key load.actualEntry a
     ∃ t, Steps p.entry (trace p) a.initial t ∧ t.regs.get? .PC = some (returnPC load) ∧
       reg t .x10 = (status p.selected).toBitVec ∧ t.mem = (finalMemory a p).mem ∧
-      ProtectedFrame a.footprint a.initial t := by
+      ResidentFrame a.footprint a.initial t := by
   let p := key load.actualEntry a
   have sel : p.selected = select (tableBytes (bytes a a.initial) p.table.toNat) p.count p.stride := by
     simp only [p, key, publicKey]

@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "runner"))
 from ci_evidence import checked, PROFILES
-from ci_replay import LEAVES, nested, symbol
+from ci_replay import LEAVES, nested, symbol, winsock
 from check_x86_llvm_binding import linked_asm
 from tick_tables import table
 
@@ -42,14 +42,29 @@ class Evidence(unittest.TestCase):
 
     def test_current_run(self):
         valid = self.verify()
-        self.assertEqual(valid, {(symbol(n), isa) for n in LEAVES for isa in PROFILES})
+        expected = {(symbol(n), isa) for n in LEAVES for isa in PROFILES
+                    if n not in winsock.SERVICES or isa != "riscv64"}
+        self.assertEqual(valid, expected)
         for n in LEAVES:
             f = symbol(n)
             self.assertIn((f, "arm64"), valid)
             self.assertIn((f, "x86_64"), valid)
-            self.assertIn((f, "riscv64"), valid)
-            self.assertEqual(table(f, {}, valid).count("✅"), 3)
+            if n in winsock.SERVICES:
+                self.assertNotIn((f, "riscv64"), valid)
+                self.assertEqual(table(f, {}, valid).count("✅"), 2)
+            else:
+                self.assertIn((f, "riscv64"), valid)
+                self.assertEqual(table(f, {}, valid).count("✅"), 3)
         self.assertNotIn("✅", table("quic_frames_out", {}, valid))
+
+    def test_reject_wrong_native_binding(self):
+        for name in winsock.SERVICES:
+            def wrong_import(data):
+                record, = [r for r in data["records"] if r["function"] == symbol(name)]
+                record["placement"]["api"] = "different"
+
+            with self.changed(wrong_import), self.assertRaises(ValueError):
+                self.verify()
 
     def test_reject_stale_or_incomplete(self):
         for change in (

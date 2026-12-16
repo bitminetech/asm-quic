@@ -1936,7 +1936,7 @@ END_FUNCTION quic_on_fin
  * x19 the connection, x20 the TLS block.
  */
 LOCAL_FUNCTION quic_client_finish
-    ENTER   CM_LOCALS
+    ENTER   CM_LOCALS, 0, 2
     bl      quic_app_keys
     ldr     x9, [x20, #T_CERT_REQ]
     cbz     x9, 1f
@@ -1963,9 +1963,10 @@ LOCAL_FUNCTION quic_client_finish
     mov     x0, #SPACE_HANDSHAKE
     bl      quic_crypto_out
     cbnz    x0, 9f
+    CONNECTION_REQUEST
     bl      quic_handshake_complete
     mov     x0, #0
-9:  LEAVE   CM_LOCALS
+9:  LEAVE   CM_LOCALS, 0, 2
 END_FUNCTION quic_client_finish
 
 /* ---------------------------------------------------------------- Server */
@@ -2373,7 +2374,7 @@ END_FUNCTION quic_server_flight
  * x21 space, x22 type, x23 body, x24 end.
  */
 LOCAL_FUNCTION quic_tls_message
-    ENTER   16
+    ENTER   16, 0, 2
     mov     x21, x0
     mov     x22, x1
     mov     x23, x2
@@ -2478,7 +2479,8 @@ LOCAL_FUNCTION quic_tls_message
     cbnz    x9, 61f
     bl      quic_client_finish
     b       99f
-61: bl      quic_handshake_complete         /* server: the client is verified */
+61: CONNECTION_REQUEST
+    bl      quic_handshake_complete         /* server: the client is verified */
     mov     x0, #0
     b       99f
 7:  cmp     x21, #SPACE_INITIAL             /* server: ClientHello */
@@ -2527,7 +2529,7 @@ LOCAL_FUNCTION quic_tls_message
 90: mov     x0, #(TLS_ERR + ALERT_UNEXPECTED)
     b       99f
 91: mov     x0, #(TLS_ERR + ALERT_INTERNAL)
-99: LEAVE   16
+99: LEAVE   16, 0, 2
 END_FUNCTION quic_tls_message
 
 /* quic_append_in(transcript, source_base, input) -> status.
@@ -2539,12 +2541,16 @@ LOCAL_FUNCTION quic_append_in
 END_FUNCTION quic_append_in
 
 /*
- * quic_handshake_complete(): the TLS handshake is complete (RFC 9001 section
- * 4.1.1). A server confirms it at once and sends HANDSHAKE_DONE; the
- * application hears CONNECTED. x19 the connection, x20 the TLS block.
+ * quic_handshake_complete(state, connection) -> status. The connection
+ * supplies the TLS offset. A server confirms the handshake immediately,
+ * queues HANDSHAKE_DONE and discards the Handshake space.
  */
 LOCAL_FUNCTION quic_handshake_complete
-    ENTER   0
+    ENTER   QDS_SIZE, 0, 2
+    ldr     x12, [x1]
+    add     x19, x0, x12
+    ldr     x20, [x19, #C_TLS]
+    add     x20, x0, x20
     mov     x9, #TS_DONE
     str     x9, [x20, #T_STAGE]
     ldr     x9, [x19, #C_FLAGS]
@@ -2557,11 +2563,13 @@ LOCAL_FUNCTION quic_handshake_complete
 1:  str     x9, [x19, #C_FLAGS]
     mov     x9, #CS_ACTIVE
     str     x9, [x19, #C_STATE]
-    ldr     x10, [x19, #C_ROLE]
     cbz     x10, 2f
-    mov     x0, #SPACE_HANDSHAKE
+    mov     x10, #SPACE_HANDSHAKE
+    stp     x12, x10, [sp, #96]
+    add     x1, sp, #96
     bl      quic_discard_space
-2:  LEAVE   0
+2:  mov     x0, #QUIC_OK
+    LEAVE   QDS_SIZE, 0, 2
 END_FUNCTION quic_handshake_complete
 
 /*

@@ -17,7 +17,7 @@ open Quic.HeapAlloc (Heap Bytes readLE)
 
 def InsertBlock := ∀ (c : Call) s, At c c.g.d.marked 86 s →
     Clipped c s → c.g.d.key.needed = true →
-    ∃ t es, Reached c t es ∧ Route c s (invokeEvents c.g.d.key ++ es.map Event.add) t
+    ∃ t es, Reached c t es ∧ Tracked c s (invokeEvents c.g.d.key ++ es.map Event.add) t
 
 theorem compose (insert : InsertBlock) : Body := by
   intro c s h slot req

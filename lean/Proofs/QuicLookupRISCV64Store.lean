@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicLookupRISCV64Tick
 import Proofs.QuicCloseTimerRISCV64Prefix
 
@@ -83,15 +84,16 @@ structure Kept (c : Call k) (s : RAMMachine) : Prop where
   regs : ∀ r, ¬ scratch r → r ≠ .x1 → r ≠ .x2 → s.regs.get? r = c.g.s.regs.get? r
   footprint : ∀ i, c.g.footprint i → c.g.s.mem[i]? = s.mem[i]?
   outside : Frame c s
+  retains : RetainsRAM c.g.s s
 
 theorem Kept.st (h : Kept c s) : stable c.g s := by
-  refine ⟨?_,h.footprint⟩
+  refine ⟨?_,h.footprint,h.retains⟩
   intro r no x y
   exact (h.regs r (by simp [ScratchRegister,scratch] at no ⊢; grind) x y).symm
 
 theorem Kept.set (h : Kept c s) (r : Register) (v : RegisterType r)
     (ok : scratch r ∨ r = .x1 ∨ r = .x2) : Kept c (setReg s r v) := by
-  refine ⟨?_,h.footprint,h.outside⟩
+  refine ⟨?_,h.footprint,h.outside,h.retains⟩
   intro a na x y
   have ne : a ≠ r := by rintro rfl;exact ok.elim na (fun bad => bad.elim x y)
   exact (read_put_other _ _ _ _ ne).trans (h.regs a na x y)
@@ -103,7 +105,7 @@ theorem Kept.patch (h : Kept c s) (loc v : Address) (ok : canWrite c.g.d.b loc)
     (inside : ∀ i < 8, c.g.d.b.result.Contains (atByte loc i) ∨
        (frame c.g.d.b).Contains (atByte loc i)) :
     Kept c (patchWord s (c.g.physical loc) v) := by
-  refine ⟨by rw [wordRegs];exact h.regs,?_,?_⟩
+  refine ⟨by rw [wordRegs];exact h.regs,?_,?_,h.retains.trans (.patchWordRAM s _ _)⟩
   · intro i protectedByte
     rw [h.footprint _ protectedByte,patchWord_outside]
     intro j hj eq

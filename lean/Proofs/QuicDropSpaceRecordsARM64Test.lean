@@ -36,13 +36,14 @@ theorem tested (h : Ready c i d s) (hr : ring d c.a.q = c.a.r) (hi : i ≤ c.a.r
   have p := h.mem.permits
   have ok : s.mem.canRead (reg s 19+2216) 8 = true := by
     rw [h.x19];exact p.stateRead _ (c.fitsConn (j := 2216) (by decide))
-  obtain ⟨t,f,pc,mem,sp,live,amb,regs⟩ := guard c.a.b.base s p.image h.running h.pc ok
+  obtain ⟨t,f,pc,mem,sp,live,amb,raw,regs⟩ := guard c.a.b.base s p.image h.running h.pc ok
   have small := c.valid.small.2.2
   rw [h.x19] at f
   rw [h.x19,(h.mem.geometry hr).count,h.index,wn small,wn (n := i) (by omega)] at pc
   have aux : ambient t = ambient s := congrArg (fun u : State => {u with sp := 0}) amb
   refine ⟨t,.scalar f ?_,⟨⟨mem.symm ▸ h.mem,sp.trans h.sp,live,aux.trans h.fixed,
-    (regs 18 (by decide)).trans h.x18⟩,(regs 19 (by decide)).trans h.x19,
+    ⟨(regs 18 (by decide)).trans h.x18.1,
+     raw.trans h.x18.2⟩⟩,(regs 19 (by decide)).trans h.x19,
     (regs 20 (by decide)).trans h.x20,(regs 27 (by decide)).trans h.x27⟩,
     (regs 21 (by decide)).trans h.index,pc⟩
   simp (disch := decide) [test,here,readHere]

@@ -32,7 +32,7 @@ theorem Last.output (h : Last c s) :
 theorem Last.returned (h : Last c s) :
     ∃ t, Route c.a.b s ((tidyTrace c.a.key).map Event.nested) t ∧
       Live c (tidy (complete c.a.data c.a.q c.a.r) c.a.q c.a.r) t ∧ t.pc = addr c.a.b.base 55 := by
-  obtain ⟨es,t,f,ret,running,_,mem,sp,regs,_,_,_,_,_,pub,env,_⟩ :=
+  obtain ⟨es,t,f,ret,running,_,mem,sp,regs,_,_,_,_,_,pub,env,raw,_⟩ :=
     Quic.RingTidy.ARM64.trace_platform _ s h.entry
   rw [pub] at f
   have route := Route.tidy (b := c.a.b) h.entry h.link f ret
@@ -40,7 +40,8 @@ theorem Last.returned (h : Last c s) :
   have fixed : ambient t = ambient s :=
     congrArg (fun a : State => {a with sp := 0,status := .Running}) env
   refine ⟨t,route,⟨?_,sp.trans h.live.sp,running,fixed.trans h.live.fixed,
-    (regs 18 (by decide)).trans h.live.x18⟩,ret.trans h.link⟩
+    ⟨(regs 18 (by decide)).trans h.live.x18.1,
+     raw.trans h.live.x18.2⟩⟩,ret.trans h.link⟩
   rw [mem];exact h.output
 
 theorem invokeTidy (h : Config c (complete c.a.data c.a.q c.a.r) s) (pos : 0 < c.a.r.count)

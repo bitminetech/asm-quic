@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerSigGetRISCV64Memory
 
 set_option maxRecDepth 1000000
@@ -192,9 +193,9 @@ theorem Stage.store {l g s i f link} (a : Stage l g s i f link) (h : Loaded l g)
   have outside (j : Nat) (hj : j < 8) : ¬ g.footprint (address (g.physicalAt ptr) j).toNat := by
     rw [← contiguous j hj]
     exact h.writableUnprotected _ (writable j hj)
-  have patch := frame_patchWord g.footprint staged (g.physicalAt ptr) value outside
+  have patch := resident_patchWord g.footprint staged (g.physicalAt ptr) value outside
   have live : Active g patched :=
-    ⟨pre.frame.transport (fun q hq _ _ => patch.1 q hq) patch.2 pre.x1 pre.x2, pre.x1, pre.x2, pre.aux⟩
+    ⟨pre.frame.transport (fun q hq _ _ => patch.1 q hq) patch.2 patch.retains pre.x1 pre.x2, pre.x1, pre.x2, pre.aux⟩
   have regs : Resolved (put patched .PC next) f := (a.regs.stage next).pc _ _
     (by intro r; cases r <;> decide)
   have linkSame : (put patched .PC next).regs.get? .x1 = some link :=

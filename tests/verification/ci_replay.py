@@ -29,6 +29,7 @@ import check_space_linked as space
 import check_timer_calls as timers
 import check_buffer_leaves as buffers
 import check_shell_leaves as shell
+import check_winsock as winsock
 import check_nested_calls as nested
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
@@ -39,6 +40,14 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ShellNoConnreset": {
+        "arm64": {"windows": "ff0b9c122a981ceb4ec176cd3dd0b6e48c6bdac76f23ba47841ea7eb9120b148"},
+        "x86_64": {"windows": "9ce13a39457670067a07b046c4f63c5ac0147da86a1a9fd331f696d988b7f966"},
+    },
+    "ShellWsaStart": {
+        "arm64": {"windows": "814bdb12d6ac6c5ab1b936ab9eedd91c21e0cfc3f330a5e106c3e4db4aa43c8d"},
+        "x86_64": {"windows": "6a1fe2fed60e00c83fd9db602c8d8c6ba5d37fe67be378553796a9b6c7001a21"},
+    },
     "ShellInit": {
         "arm64": {
             "linux": "57f354dd4d217100032e0aaf08b846d9bf03a31091ea6e119abeea513fe64bc3",
@@ -248,6 +257,36 @@ IMAGES = {
         "arm64": "dc3d6e3b25b092f06c3e7cfe2d85856ca298b172b70d75f797551b7dae621cf4",
         "riscv64": "e9e7c96c19b5cefae4d2d5f9bca53412493ec1ee33eed20f6ac6e0f79878bd0d",
         "x86_64": "3331a3b187d1c98b865ba60b214006333a7ba6419ecdb54b03f83db3942b602c"
+    },
+    "Confirm": {
+        "arm64": "5c6f50d5a9f1d3b1dc8ba413ee38d7891995513eb58a632e2522b5de85f18c96",
+        "riscv64": "c512040357de8ae3a4ae69ffc10861a3bac4a6434100b5c8f6a27651e73dc69e",
+        "x86_64": "d7f5c149d886fd805e8053a25c1bdc457f3816dd65cb050023f9ec125f942da4"
+    },
+    "HandshakeComplete": {
+        "arm64": "ef20c78f1cf104033350771c9eaec56d7e0f92a1d89c5bd8e15b4ed9399c6f2e",
+        "riscv64": "56d41ebb8c9f1e8912787a55d0c5093e893eae39488a7d67e47c617d7a32eebe",
+        "x86_64": "532cc076a596d82c994f731587223a57b06343b560af8d630e5b240b3dec8786"
+    },
+    "DiscardSpace": {
+        "arm64": "4044afc0570a308dcf36ea0d994184908f939dddd87ac256fec3d97671bcc924",
+        "riscv64": "320f6404528e8dacbfdb58fde2e4b5acc24e0add74e9c768e1b1ab0238510133",
+        "x86_64": "10143615b0bcf51f7fe869b427236ddbce0f98dd326e6c64bd068f32fca1a8be"
+    },
+    "DetectLoss": {
+        "arm64": "f1e8bb15f2584b0a04de47b273841f963b3b1b9288ecd06765396333c7e8c0e5",
+        "x86_64": "41cbff978fa08a0fb008c48e4354b60fb99531404a6a47bfde1d56360493d87f",
+        "riscv64": "cea097c31adaa83097cfdba694c3231c0e16770f96c17a3bf917f702fd974e02"
+    },
+    "RecordGone": {
+        "arm64": "15afb5609ecff9b5afd3cd0db0e468b1ae7bc63568689b5384cde8c80fccf90f",
+        "x86_64": "4be121bc5e6d0ecd4127a6717485ba43ff53a14b019e8e7fe4ea3e425b8284c9",
+        "riscv64": "c30185f6be932f4fd6e37f6f71778fd2e9588e7d220c9b015c0172df00e3930c"
+    },
+    "RefLost": {
+        "arm64": "efd36e77bd103254bd1d627942c6421d38630a45c4357b5fa0059d58e8e04f1d",
+        "x86_64": "45a901570b7725244971a61b696b2a90e74aca4f013aed93e7587d6b38e6818f",
+        "riscv64": "e84e74b97078f4e13f14d3ecfba8a07f7511358ac4a089b0b7f3397997967140"
     },
     "RefAcked": {
         "arm64": "b4d1bb40840392857774f398ce3c272e306c9d786dc35b218a6e394044b66450",
@@ -656,7 +695,15 @@ LEAVES = {
 }
 
 
+def systems_for(name, isa):
+    if name in winsock.SERVICES:
+        return ("windows",) if isa in ("arm64", "x86_64") else ()
+    return ("linux",) if isa == "riscv64" else ("linux", "windows", "macos")
+
+
 def boundary(name):
+    if name in winsock.SERVICES:
+        return "shell"
     return "shell" if name in ("ShellInit", "ShellAddress", "ShellSockaddr") else "core"
 
 
@@ -671,6 +718,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name in winsock.SERVICES:
+        return expected_module_name(name, suffix) + winsock.SERVICES[name][0].title()
     if name in ("Conn", "Stream"):
         return f"QuicLookup{suffix}Equal"
     if name in ("ConnDeadline", "OnClose", "OnStreamReset", "V3", "CheckEvent"):
@@ -707,7 +756,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name == "HeapAlloc" and suffix == "ARM64":
         return "QuicHeapAllocARM64Baseline"
-    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"
@@ -746,7 +795,9 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("RefAcked", "StreamAcked"):
+    if name in winsock.SERVICES:
+        return "QuicWinsock" + {"ARM64": "ARM64", "X86_64": "X86"}[suffix]
+    if name in ("Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked"):
         return module_name(name, suffix)
     if name in ("StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return module_name(name, suffix) + "Complete"
@@ -883,7 +934,11 @@ def validate(job, args, manifest, name):
            "AppPending": "models/quic-app-pending",
            "CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
+    if name in winsock.SERVICES:
+        doc = "formal/windows-winsock"
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
+    if name in winsock.SERVICES:
+        inputs.extend(["tests/runner/winsock-vectors.py", "tests/runner/winsock_vectors.c"])
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
     if name in ("Conn", "Stream"):
@@ -907,7 +962,7 @@ def validate(job, args, manifest, name):
                        "tests/runner/drop_space_records_image_vectors.c"])
     if name in ("StreamAdvance", "StreamDrop", "StreamResetLocal", "OnStreamReset"):
         inputs.extend(["tests/runner/stream_drop.c", "tests/verification/stream_drop_linux.sh"])
-    if name in ("RefAcked", "StreamAcked"):
+    if name in ("RecordGone", "RefLost", "RefAcked", "StreamAcked"):
         inputs.extend(["tests/runner/stream_ack_ranges.c", "tests/verification/check_stream_lost_linux.sh",
                        "tests/verification/quic_stream_lost_vectors.c"])
     if name == "CheckEvent":
@@ -928,6 +983,13 @@ def validate(job, args, manifest, name):
         inputs.extend(["tests/verification/QuicHeapAllocVectors.lean", "tests/runner/heap_alloc_image_vectors.c"])
     if name in slots.CHECKS or name == "ConnFindODCID":
         inputs.append(f"tests/runner/lean/Quic{name}Vectors.lean")
+    if name in ("Confirm", "HandshakeComplete", "DiscardSpace"):
+        inputs.extend(["tests/runner/discard-space-linux.sh", "tests/runner/discard_space_linux.c"])
+    if name == "DetectLoss":
+        inputs.extend(["tests/generator/detect_loss.py", "tests/runner/detect-loss-linux.sh",
+                       "tests/runner/detect_loss_linux.c"])
+    if name == "RecordGone":
+        inputs.append("tests/verification/QuicRecordGoneVectors.lean")
     if vectors:
         inputs.append(f"tests/lean/Quic{name}Vectors.lean")
     if name == "IdleReset":
@@ -935,6 +997,8 @@ def validate(job, args, manifest, name):
     for rel in inputs:
         require(digest(REVIEW / rel) == digest(args.current / rel), f"changed {rel}")
     job.build(expected, expected=True)
+    if name == "RecordGone":
+        job.run("lean", REVIEW / "tests/verification/QuicRecordGoneVectors.lean")
     if name == "IdleReset":
         job.run("lean", "--run", HERE / "QuicIdleResetVectors.lean")
     if name == "ConnFindODCID":
@@ -946,7 +1010,9 @@ def validate(job, args, manifest, name):
     elif vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
     placements = None
-    if driver is space:
+    if name in winsock.SERVICES:
+        model, placements = winsock.extract_check(job, args, manifest, expected, name)
+    elif driver is space:
         model = job.out / "Space.bin"
         extract = job.out / "SpaceImage.lean"
         extract.write_text(f'import {expected}\n#eval IO.FS.writeBinFile "{model.name}" '
@@ -978,9 +1044,10 @@ def validate(job, args, manifest, name):
                     f.write(f'#eval IO.FS.writeFile "{name}-{target}.txt" (reprStr '
                             f'(Quic.Nonce.Registered.fetchSites .{driver.MODELS[isa][3]}))\n')
         job.run("lean", extract)
-    require(digest(model) == image_digest(name, isa, "linux"), "reviewed model image mismatch")
+    systems = systems_for(name, isa)
+    require(digest(model) == image_digest(name, isa, systems[0]), "reviewed model image mismatch")
     records = bind(args, manifest, name, driver, prefix, model, placements)
-    require(len(records) == (1 if isa == "riscv64" else 3), "incomplete target set")
+    require(sorted(r["os"] for r in records) == sorted(systems), "incomplete target set")
     if driver is space:
         witness = job.out / "SpaceCalls.lean"
         witness.write_text(space.lean_binding({r["os"] + "-" + isa: r["placement"] for r in records}))
@@ -1026,7 +1093,21 @@ def main():
         proofs = []
         require(LEAVES.keys() == IMAGES.keys(), "inconsistent registration")
         for name in LEAVES:
-            proof, targets = validate(job, args, manifests[boundary(name)], name)
+            manifest = manifests[boundary(name)]
+            if name in winsock.SERVICES:
+                # Check absence in every non-Windows shell. A newly ported
+                # implementation cannot inherit the Windows proof.
+                for key, info in manifest["artifacts"].items():
+                    if not key.startswith("windows-"):
+                        labels = subprocess.check_output(
+                            [args.objdump, "-d", args.artifact_root / info["path"]], text=True)
+                        require(not re.search(rf"<_?{symbol(name)}(?:>|\+)", labels),
+                                f"unexpected Winsock helper on {key}")
+                if not systems_for(name, args.isa):
+                    continue
+                manifest = dict(manifest, artifacts={key: info for key, info in manifest["artifacts"].items()
+                                                     if key.startswith("windows-")})
+            proof, targets = validate(job, args, manifest, name)
             proofs.append(proof)
             for entry in targets:
                 if entry["function"] in WRAPPERS:

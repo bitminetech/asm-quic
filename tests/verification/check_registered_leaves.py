@@ -21,6 +21,8 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "ShellNoConnreset": ("quic_shell_no_connreset", ["quic_shell_bind"]),
+    "ShellWsaStart": ("quic_shell_wsa_start", ["quic_shell_bind"]),
     "Conn": ("quic_conn", ["quic_on_close", "quic_on_open_stream"]),
     "Stream": ("quic_stream", ["quic_on_stream_write", "quic_on_stream_close", "quic_on_stream_reset"]),
     "ConnDeadline": ("quic_conn_deadline", ["quic_connections"]),
@@ -50,6 +52,13 @@ NAMES = {
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
     "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
     "StreamResetLocal": ("quic_stream_reset_local", ["quic_on_stream_write", "quic_on_stream_reset"]),
+    "Confirm": ("quic_confirm", ["quic_frames"]),
+    "HandshakeComplete": ("quic_handshake_complete", ["quic_client_finish", "quic_tls_message"]),
+    "DiscardSpace": ("quic_discard_space", ["quic_handshake_complete", "quic_confirm", "quic_packet_in",
+                                           "quic_packet_finish"]),
+    "DetectLoss": ("quic_detect_loss", ["quic_on_ack", "quic_on_loss_timer"]),
+    "RecordGone": ("quic_record_gone", ["quic_on_ack", "quic_detect_loss"]),
+    "RefLost": ("quic_ref_lost", ["quic_record_gone"]),
     "RefAcked": ("quic_ref_acked", ["quic_record_gone"]),
     "StreamAcked": ("quic_stream_acked", ["quic_ref_acked"]),
     "StreamAdvance": ("quic_stream_advance", ["quic_stream_acked", "quic_stream_acked"]),
@@ -85,7 +94,7 @@ NAMES = {
     "StreamRef": ("quic_stream_ref", ["quic_stream_out"] * 3),
     "AppPending": ("quic_app_pending", ["quic_conn_output", "quic_frames_out"]),
     "CrxTouches": ("quic_crx_touches", ["quic_on_crypto"]),
-    "RefStream": ("quic_ref_stream", ["quic_ref_acked"] + ["quic_ref_lost"] * 2),
+    "RefStream": ("quic_ref_stream", ["quic_ref_acked", "quic_ref_lost"]),
     "DerSigGet": ("quic_der_sig_get", ["quic_cert_selfsig", "quic_host_verify", "quic_on_cv"]),
     "DerIntGet": ("quic_der_int_get", ["quic_der_sig_get"] * 2),
     "DerIntPut": ("quic_der_int_put", ["quic_der_sig_put"] * 2),

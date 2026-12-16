@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicActionRISCV64Mode
 
 noncomputable section
@@ -15,7 +16,7 @@ set_option linter.unusedSimpArgs false
 
 variable {l : Load .linuxRV} {x : Guest} {s : RAMMachine}
 
-theorem load64 (h : Entry l x) (frame : ProtectedFrame x.footprint x.machine s)
+theorem load64 (h : Entry l x) (frame : ResidentFrame x.footprint x.machine s)
     (same : s.mem = x.machine.mem) (base : regidx) (ptr : Address) (im : BitVec 12)
     (rp : (rX_bits base).run s = .ok ptr s)
     (grant : (ptr + im.signExtend 64, 8) ∈ expectedReads .linuxRV (key l x))
@@ -35,7 +36,7 @@ theorem load64 (h : Entry l x) (frame : ProtectedFrame x.footprint x.machine s)
 theorem signedWord (data : BitVec 64) : extend_value (k_n := 64) false data = data := by
   simp [extend_value, sign_extend, Sail.BitVec.signExtend]
 
-theorem store64 (h : Entry l x) (frame : ProtectedFrame x.footprint x.machine s)
+theorem store64 (h : Entry l x) (frame : ResidentFrame x.footprint x.machine s)
     (base src : regidx) (ptr data : Address) (im : BitVec 12)
     (rp : (rX_bits base).run s = .ok ptr s)
     (rd : (rX_bits src).run s = .ok data s)

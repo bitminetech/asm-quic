@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicAssignIDsRISCV64Baseline
 import Proofs.RISCV64WordRAM
 
@@ -88,16 +89,16 @@ theorem decode_image (m : RAMMachine) (i : Nat) (site : i ∈ sites)
      rfl)
 
 theorem decode_fetched {l : Load .linuxRV} {s : Guest} (entry : Loaded l s)
-    {m : RAMMachine} (frame : ProtectedFrame s.footprint s.machine m) (i : Nat) (site : i ∈ sites)
+    {m : RAMMachine} (frame : ResidentFrame s.footprint s.machine m) (i : Nat) (site : i ∈ sites)
     (pc : m.regs.get? .PC = some (address l.actualEntry i))
     (aligned : Sail.BitVec.access (address l.actualEntry i) 0 = 0#1) :
     fetchDecode.run m = .ok (some (decodedAt i)) m := by
   have fetched := fetch_from_mapping (address l.actualEntry i) (halfword i) (halfword (i+2))
-    pc aligned (zca_of_frame frame entry.misa)
+    pc aligned (zca_of_frame frame.protectedFrame entry.misa)
     (initialFetchGranules_to_fetchGranules (entry.fetch m frame i site))
   have misa := (frame.1 .misa (by simp [ScratchRegister])).symm.trans entry.misa
-  have dec := decode_image m i site (zca_of_frame frame entry.misa)
-    (landing_disabled_of_frame frame entry.misa entry.supervisor entry.machineConfig entry.mode) misa
+  have dec := decode_image m i site (zca_of_frame frame.protectedFrame entry.misa)
+    (landing_disabled_of_frame frame.protectedFrame entry.misa entry.supervisor entry.machineConfig entry.mode) misa
   have mapped : (some <$> decodeAt i).run m = .ok (some (decodedAt i)) m := by
     simp only [run_map, dec]
   rw [← mapped]

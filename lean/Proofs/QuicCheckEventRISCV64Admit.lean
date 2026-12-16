@@ -41,7 +41,7 @@ theorem readable (w : Window c.g.d i j 8) (h : Passed c i j s) (v : Address)
     rcases place with eq | eq
     · exact ⟨i,w.alignment,by omega,eq⟩
     · exact ⟨i+8,by omega,by omega,eq.trans (eventPort c i)⟩
-  obtain ⟨read,identity,_⟩ := c.grants.loads s h.kept.st v 8 (.inl ⟨rfl,.inr (.inr fit)⟩)
+  obtain ⟨read,identity,_⟩ := c.grants.loads s h.kept.st v (.inl ⟨rfl,.inr (.inr fit)⟩)
   refine ⟨.inr ⟨rfl,fit,rfl⟩,?_,identity⟩
   obtain ⟨k,_,ok,rfl⟩ := fit
   obtain ⟨p,tr,mem⟩ := read.mapped

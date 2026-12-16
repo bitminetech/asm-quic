@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicRangesAddImages
 import Models.RISCV64StableRAM
 import Models.RISCV64WordRAM
@@ -123,7 +124,7 @@ def layout (load : Load .linuxRV) (c : Invocation) : Layout :=
   ⟨c.list, c.request, (c.state.regs.get? .x2).getD 0, load.actualEntry, continuation load⟩
 
 def stable (c : Invocation) (s : RAMMachine) : Prop :=
-  ProtectedFrame c.footprint c.state s
+  ResidentFrame c.footprint c.state s
 
 def readGrant (c : Invocation) (s : RAMMachine) (address : Word) (width : Nat) : Prop :=
   OrdinaryRead (c.mapping s) s address width (.Load .Data) ∧

@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicActionRISCV64Memory
 
 noncomputable section
@@ -23,23 +24,23 @@ def advance (s : RAMMachine) (pc : Address) (reg : Register) (v : RegisterType r
 def stored (s : RAMMachine) (pc physical v : Address) :=
   put (patchWord (put s .nextPC pc) physical v) .PC pc
 
-abbrev Fr (x : Guest) (s : RAMMachine) := ProtectedFrame x.footprint x.machine s
+abbrev Fr (x : Guest) (s : RAMMachine) := ResidentFrame x.footprint x.machine s
 
 theorem Fr.stage (f : Fr x s) (pc : Address) : Fr x (put s .nextPC pc) :=
-  frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem Fr.moved (f : Fr x s) (pc : Address) : Fr x (moved s pc) :=
-  frame_trans (Fr.stage f pc) (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  resident_trans (Fr.stage f pc) (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem Fr.advance (f : Fr x s) (pc : Address) (reg : Register)
     (v : RegisterType reg) (hr : ScratchRegister reg) : Fr x (advance s pc reg v) :=
-  frame_trans (Fr.stage f pc) (frame_trans (frame_put _ _ _ _ hr)
-    (frame_put _ _ _ _ (by simp [ScratchRegister])))
+  resident_trans (Fr.stage f pc) (resident_trans (resident_put _ _ _ _ hr)
+    (resident_put _ _ _ _ (by simp [ScratchRegister])))
 
 theorem Fr.stored (f : Fr x s) (h : Entry l x) (pc a v : Address)
     (mem : (a,8) ∈ expectedWrites (key l x)) : Fr x (stored s pc (x.physical a) v) :=
-  frame_trans (Fr.stage f pc) (frame_trans (frame_patchWord _ _ _ _
-    (fun j hj => (h.storeLayout a mem j hj).2)) (frame_put _ _ _ _ (by simp [ScratchRegister])))
+  resident_trans (Fr.stage f pc) (resident_trans (resident_patchWord _ _ _ _
+    (fun j hj => (h.storeLayout a mem j hj).2)) (resident_put _ _ _ _ (by simp [ScratchRegister])))
 
 theorem regsPatch (m : RAMMachine) (p v : Address) : (patchWord m p v).regs = m.regs := by
   unfold patchWord
@@ -177,7 +178,7 @@ theorem branch (h : Entry l x) (f : Fr x s) (i j k : Nat)
   have qpc : q.regs.get? .PC = some (address l.actualEntry i) :=
     (read_put_other _ _ _ _ (by decide)).trans pc
   have act := executeBranch q (address l.actualEntry i) imm lhs rhs a c qpc ra rc
-    align (zca_of_frame (Fr.stage f _) h.misa) b which
+    align (zca_of_frame (Fr.stage f _).protectedFrame h.misa) b which
   rw [target, ← exec] at act
   by_cases taken : branchCond a c b = true
   · simp only [taken, if_true] at act ⊢

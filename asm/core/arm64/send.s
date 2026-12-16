@@ -387,7 +387,7 @@ LOCAL_FUNCTION quic_packet_finish
     b.ne    9f
     ldr     x9, [x19, #C_ROLE]
     cbnz    x9, 9f
-    mov     x0, #SPACE_INITIAL
+    INITIAL_REQUEST 32
     bl      quic_discard_space
 9:  LEAVE   SPACE_PTR_LOCALS, 32
 END_FUNCTION quic_packet_finish

@@ -73,7 +73,13 @@ private theorem noCarryAdd (a b : Address) : (AddWithCarry64 a b false).1 = a + 
   simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
     Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
 
-theorem core_equal : SpaceCoreExpected := by
+theorem core_registers :
+  ∀ base s, Quic.SetLossTimer.ARM64.SpaceCoreEntry base s →
+    ∃ t, Quic.Rd8.ARM64.Fetched (Quic.Space.ARM64.program base) s (Quic.SetLossTimer.ARM64.spaceTrace base s) t ∧
+      t.mem = s.mem.write64 (Quic.PTOPeriod.ARM64.ptr s 1) (Quic.Space.Registered.result (Quic.Space.ARM64.input s)) ∧
+      t.pc = Quic.PTOPeriod.ARM64.ptr s 30 ∧ t.sp = s.sp ∧ t.status = .Running ∧ Quic.PTOPeriod.ARM64.ptr t 0 = 0 ∧
+      (∀ i : BitVec 5, i ≠ 0 → i ≠ 2 → Quic.PTOPeriod.ARM64.ptr t i = Quic.PTOPeriod.ARM64.ptr s i) ∧
+      Quic.Space.ARM64.ambient t = Quic.Space.ARM64.ambient s ∧ t.regs.read 31 = s.regs.read 31 := by
   intro base s e
   let value := Quic.Space.Registered.result (input s)
   let s1 := (s.writeReg64 (.gpr 0) (input s)).advancePC
@@ -104,7 +110,7 @@ theorem core_equal : SpaceCoreExpected := by
   have h5 : (program base).evalInst instructions[5] s5 = s6 := rfl
   have h6 : (program base).evalInst instructions[6] s6 = t := rfl
   have imageOut := stableImage value e.code (fun i j hi hj => e.outputCode i hi j hj)
-  refine ⟨t, ?_, rfl, rfl, rfl, e.running, rfl, ?_, rfl⟩
+  refine ⟨t, ?_, rfl, rfl, rfl, e.running, rfl, ?_, rfl, rfl⟩
   · change Fetched (program base) s
       [(base, some (inputPtr s, 8), none), (base + 4, none, none), (base + 8, none, none),
         (base + 12, none, none), (base + 16, none, some (outputPtr s, 8)),
@@ -136,5 +142,10 @@ theorem core_equal : SpaceCoreExpected := by
     simp [t, s6, s5, s4, s3, s2, s1, State.setMem, State.advancePC, State.setPC,
       State.writeReg64, State.writeReg, State.readReg64, Quic.PTOPeriod.ARM64.ptr,
       RegFile.read, RegFile.write, h0, h2]
+
+theorem core_equal : SpaceCoreExpected := by
+  intro base s e
+  obtain ⟨t,run,mem,pc,sp,active,status,regs,env,_⟩ := core_registers base s e
+  exact ⟨t,run,mem,pc,sp,active,status,regs,env⟩
 
 end Quic.SetLossTimer.SpaceARM64

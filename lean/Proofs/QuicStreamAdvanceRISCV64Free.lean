@@ -77,12 +77,12 @@ theorem releaseChunk (e : Loaded l a) {off : Nat} (k : CallReady a s off)
     change allocatedBlock heap (readLE (bytes a s) (reg s .x11).toNat 8) = _
     rw [k.offset]
     exact pick
-  obtain ⟨t,run,abi,_,result⟩ := Quic.HeapFree.RISCV64.release_execution valid b own
+  obtain ⟨t,presence,run,abi,_,result⟩ := Quic.HeapFree.RISCV64.release_tracked valid b own
   have geo : Geometry .linuxRV p := e.geometry
   have step : Quic.HeapFree.RISCV64.Steps p.heapEntry (releaseTrace arg heap b) s t := run.2.1
   rw [argEq,show releaseTrace q heap b = releaseTrace q h b from releaseTrace_view q h agree b] at step
   have ret : t.regs.get? .PC = some (returnPC a.callee) := abi.1
-  have fr : ProtectedFrame a.footprint s t := abi.2.2
+  have fr : ResidentFrame a.footprint s t := abi.2.2
   have base : arg.state = p.state := k.arguments.1
   have out : bytes a t = Quic.HeapFree.Registered.outputBytes (bytes a s) arg heap := result
   have mem : MemoryFrame p.stateRegion.Contains (bytes a s) (bytes a t) := by
@@ -99,7 +99,8 @@ theorem releaseChunk (e : Loaded l a) {off : Nat} (k : CallReady a s off)
   have req : reg s .x11 = p.sp - 32 := by
     rw [k.arguments.2.1]
     exact (request_addr p).symm
-  refine ⟨t,⟨.release child rfl rfl rfl k.arguments.1 req valid step ret,?_⟩,?_,next,?_⟩
+  refine ⟨t,⟨fun avail r hr => presence r (avail r hr),
+    .release child rfl rfl rfl k.arguments.1 req valid step ret,?_⟩,?_,next,?_⟩
   · intro ev here
     obtain ⟨member,used,_⟩ := Quic.HeapFree.allocatedBlock_spec pick
     exact liftScope geo (Quic.HeapFree.RISCV64.release_scope (heap := h) (nestedLease e)

@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicHistoryReserveBaseline
 import Models.QuicHistoryReserveRISCV64
 import Expected.QuicHeapAllocRISCV64
@@ -25,9 +26,10 @@ structure Guest where
 
 def mapping (g : Guest) (s : RAMMachine) : LinuxMapping := ⟨mappedRead g.physical s,fun _ => True,fun _ => True⟩
 def frame (b : Buffers) : Region := ⟨b.sp-144,144⟩
-def stable (g : Guest) (s : RAMMachine) :=
-  (∀ r, ¬ scratch r → r ∉ saved → g.s.regs.get? r = s.regs.get? r) ∧
-  ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+structure stable (g : Guest) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ scratch r → r ∉ saved → g.s.regs.get? r = s.regs.get? r
+  ram : ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+  retains : RetainsRAM g.s s
 
 def canRead (b : Buffers) (v : Address) (n : Nat) : Prop :=
   (n = 4 ∨ n = 8) ∧ v.toNat % n = 0 ∧

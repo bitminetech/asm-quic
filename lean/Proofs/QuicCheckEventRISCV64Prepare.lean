@@ -32,7 +32,7 @@ theorem loadWord (c : Call) (st : stable c.g s)
     (dest : (wX_bits rd (mappedBytes (mapping c.g s) (pointer+sign_extend (m := 64) imm) 8)).run s =
       .ok () t) :
     (execute_LOAD imm rs rd false 8).run s = .ok (.Retire_Success ()) t := by
-  obtain ⟨ram,unmasked,_⟩ := c.grants.loads s st _ 8 scope
+  obtain ⟨ram,unmasked,_⟩ := c.grants.loads s st _ scope
   obtain ⟨status, mode, atStatus, mp, translation⟩ := c.grants.translation s st
   have user := (c.grants.controls s st).2.2.2.1
   have access := registerWordRead rs source unmasked status mode atStatus mp user translation ram align

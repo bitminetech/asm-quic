@@ -30,7 +30,7 @@ def testTrace (p : Buffers) (stream : Nat) : List Event :=
 theorem test_head (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 68)
     (off : Address) (head : wordAt (bytes a s) (headAddress (buffers a) (streamOf a)) = off) :
     let p := buffers a
-    ∃ t, Steps l.actualEntry a.callee.actualEntry (testTrace p (streamOf a)) s t ∧
+    ∃ t, Tracked l.actualEntry a.callee.actualEntry (testTrace p (streamOf a)) s t ∧
       At (a := a) l t (if off = 0 then 132 else 78) ∧ Control a t ∧ bytes a t = bytes a s ∧
       HasWord t 5 (ptr p (streamOf a)) ∧ HasWord t 6 off := by
   let p := buffers a
@@ -38,7 +38,7 @@ theorem test_head (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 68)
   have mStart : bytes a s = m := rfl
   have sp := ctl.sp
   obtain ⟨s14,run14,pc14,m14,w14_2,w14_5⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 68 [(.read,slot p 8,8)]] s u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 68 [(.read,slot p 8,8)]] s u ∧
         At (a := a) l u 70 ∧ bytes a u = m ∧
         HasWord u 2 (frame p) ∧
         HasWord u 5 (ptr p (streamOf a)) := by
@@ -61,7 +61,7 @@ theorem test_head (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 68)
     exact ⟨_,run,pc,mem,regStep_keeps sp (by decide) (by decide) (by decide),
       result⟩
   obtain ⟨s16,run16,pc16,m16,w16_2,w16_5,w16_6⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 70 [(.read,headAddress p (streamOf a),8)]] s14 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 70 [(.read,headAddress p (streamOf a),8)]] s14 u ∧
         At (a := a) l u 74 ∧ bytes a u = m ∧
         HasWord u 2 (frame p) ∧
         HasWord u 5 (ptr p (streamOf a)) ∧

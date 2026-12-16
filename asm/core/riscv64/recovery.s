@@ -247,7 +247,7 @@ END_FUNCTION quic_record_sent
  * flight accounting and process its frame references in order.
  */
 LOCAL_FUNCTION quic_record_gone
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   32
     mv      s9, a0
     ld      s1, QRG_CONN(a1)
     ld      s2, QRG_RECORD(a1)
@@ -278,26 +278,26 @@ LOCAL_FUNCTION quic_record_gone
     bnez    t0, 12f
     li      t1, 0
 12: sd      t1, SP_ELICIT(a0)
-2:  srli    s6, s4, 32                      # the frame refs
-    andi    s6, s6, 0xFF
+2:  lbu     s6, (SR_INFO + 4)(s2)          # the frame refs
     addi    s7, s2, SR_FRAMES
 3:  beqz    s6, 9f
-    beqz    s3, 4f
     sub     t0, s7, s9
-    sd      t0, FL(sp)
+    sd      t0, (FL + QRL_REF)(sp)
     mv      a0, s9
     addi    a1, sp, FL
+    beqz    s3, 4f
     call    quic_ref_acked
     j       5f
-4:  mv      a0, s7
-    srli    a1, s4, 16
-    andi    a1, a1, 0xFF
+4:  sub     a2, s1, s9
+    sd      a2, QRL_CONN(a1)
+    lbu     a2, (SR_INFO + 2)(s2)
+    sd      a2, QRL_SPACE(a1)
     call    quic_ref_lost
 5:  addi    s7, s7, 16
     addi    s6, s6, -1
     j       3b
 9:  li      a0, QUIC_OK
-    LEAVE   SPACE_PTR_LOCALS
+    LEAVE   32
 END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(metadata, records) -> status. Scan the retired prefix. */
@@ -380,17 +380,6 @@ END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
 
-/* Lend the relative frame ref and result words from this caller's frame. */
-.macro LOOKUP_REF_STREAM locals
-    sub     t0, s2, s9
-    sd      t0, (FL + \locals)(sp)
-    mv      a0, s9
-    addi    a1, sp, (FL + \locals)
-    addi    a2, sp, (FL + \locals + 8)
-    call    quic_ref_stream
-    ld      a0, (FL + \locals + 8)(sp)
-.endm
-
 /* quic_ref_acked(state, ref_offset) -> status. The lookup writes the
  * stream offset directly into the first word of the ACK request. */
 LOCAL_FUNCTION quic_ref_acked
@@ -431,46 +420,37 @@ LOCAL_FUNCTION quic_ref_acked
 END_FUNCTION quic_ref_acked
 .space 16  /* retain the placement of downstream linked functions */
 
-/* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */
+/* quic_ref_lost(state, request) -> status. A zero mask selects STREAM.
+ * All stream references share the same generation check. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   (SPACE_PTR_LOCALS + 16)
-    mv      s2, a0
-    mv      s3, a1
-    lbu     t0, 0(s2)
+    ENTER   0, 0, 2
+    mv      s1, a0
+    ld      s0, QRL_REF(a1)
+    add     s0, s0, s1
+    ld      s2, QRL_CONN(a1)
+    add     s2, s2, s1
+    lbu     t0, 0(s0)
+    li      s3, 0
+    li      t1, FR_STREAM
+    beq     t0, t1, 4f
     li      t1, FR_CRYPTO
     bne     t0, t1, 1f
-    mv      a1, s3
-    SPACE_PTR 0
+    addi    a0, a1, QRL_SPACE
+    addi    a1, sp, 80
+    call    quic_space
+    ld      a0, 80(sp)
+    add     a0, a0, s2
     ld      t0, SP_FLAGS(a0)
     andi    t0, t0, SPF_DISCARDED
     bnez    t0, 9f
-    ld      t0, 8(s2)
+    ld      t0, 8(s0)
     slli    t0, t0, 16
     srli    t0, t0, 16
     ld      t1, SP_CTX_SENT(a0)
-    bgeu    t0, t1, 11f
-    mv      t1, t0
-11: sd      t1, SP_CTX_SENT(a0)
+    bgeu    t0, t1, 9f
+    sd      t0, SP_CTX_SENT(a0)
     j       9f
-1:  li      t1, FR_STREAM
-    bne     t0, t1, 2f
-    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
-    beqz    a0, 9f
-    add     a0, a0, s9
-    ld      a1, 8(s2)
-    slli    a1, a1, 16
-    srli    a1, a1, 16
-    lhu     a2, 14(s2)
-    add     a2, a2, a1
-    lbu     a3, 1(s2)
-    andi    a3, a3, 1
-    sd      a1, (FL + QSL_START)(sp)
-    sd      a2, (FL + QSL_END)(sp)
-    sd      a3, (FL + QSL_FIN)(sp)
-    addi    a1, sp, FL
-    call    quic_stream_lost
-    j       9f
-2:  li      t1, CF_MAX_DATA
+1:  li      t1, CF_MAX_DATA
     li      t2, FR_MAX_DATA
     beq     t0, t2, 7f
     li      t1, CF_MAX_STREAMS
@@ -481,8 +461,8 @@ LOCAL_FUNCTION quic_ref_lost
     beq     t0, t2, 7f
     li      t2, FR_RETIRE
     bne     t0, t2, 3f
-    lwu     t1, 4(s2)
-    sd      t1, C_RETIRE_SEQ(s1)
+    lwu     t1, 4(s0)
+    sd      t1, C_RETIRE_SEQ(s2)
     j       9f
 3:  li      s3, SF_MSD
     li      t3, FR_MAX_STREAM_DATA
@@ -493,18 +473,36 @@ LOCAL_FUNCTION quic_ref_lost
     li      s3, SF_STOP_SEND
     li      t3, FR_STOP
     bne     t0, t3, 9f
-4:  LOOKUP_REF_STREAM SPACE_PTR_LOCALS
+4:  addi    a2, sp, 80
+    call    quic_ref_stream
+    ld      a0, 80(sp)
     beqz    a0, 9f
-    add     a0, a0, s9
-    ld      a4, S_FLAGS(a0)
+    add     a0, a0, s1
+    bnez    s3, 6f
+    ld      a1, 8(s0)
+    slli    a1, a1, 16
+    srli    a1, a1, 16
+    lhu     a2, 14(s0)
+    add     a2, a2, a1
+    lbu     a3, 1(s0)
+    andi    a3, a3, 1
+    sd      a1, (80 + QSL_START)(sp)
+    sd      a2, (80 + QSL_END)(sp)
+    sd      a3, (80 + QSL_FIN)(sp)
+    addi    a1, sp, 80
+    call    quic_stream_lost
+    j       9f
+6:  ld      a4, S_FLAGS(a0)
     or      a4, a4, s3
     sd      a4, S_FLAGS(a0)
     j       9f
-7:  ld      a4, C_FLAGS(s1)
+7:  ld      a4, C_FLAGS(s2)
     or      a4, a4, t1
-    sd      a4, C_FLAGS(s1)
-9:  LEAVE   (SPACE_PTR_LOCALS + 16)
+    sd      a4, C_FLAGS(s2)
+9:  li      a0, QUIC_OK
+    LEAVE   0, 0, 2
 END_FUNCTION quic_ref_lost
+.space 32  /* retain the placement of downstream linked functions */
 
 /* The frame ref and stream result are state-relative. See recovery.md. */
 LOCAL_FUNCTION quic_ref_stream

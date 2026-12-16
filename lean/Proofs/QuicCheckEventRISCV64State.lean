@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicCheckEventRISCV64Blocks
 import Proofs.QuicCheckEventGeometry
 import Proofs.QuicLookupRISCV64Memory
@@ -87,13 +88,14 @@ structure Kept (c : Call) (s : RAMMachine) : Prop where
   regs : ∀ r, ¬ scratch r → s.regs.get? r = c.g.s.regs.get? r
   footprint : ∀ i, c.g.footprint i → c.g.s.mem[i]? = s.mem[i]?
   outside : Frame c s
+  retains : RetainsRAM c.g.s s
 
 theorem Kept.st (h : Kept c s) : stable c.g s := by
-  exact ⟨fun r no => (h.regs r no).symm,h.footprint⟩
+  exact ⟨fun r no => (h.regs r no).symm,h.footprint,h.retains⟩
 
 theorem Kept.set (h : Kept c s) (r : Register) (v : RegisterType r)
     (ok : scratch r) : Kept c (setReg s r v) := by
-  refine ⟨?_,h.footprint,h.outside⟩
+  refine ⟨?_,h.footprint,h.outside,h.retains⟩
   intro a na
   have ne : a ≠ r := by rintro rfl;exact na ok
   exact (read_put_other _ _ _ _ ne).trans (h.regs a na)
@@ -104,7 +106,7 @@ theorem Kept.phaseAt (h : Kept c s) (i : Nat) : Kept c (phase c s i) :=
 theorem Kept.patch (h : Kept c s) (loc v : Address) (ok : canWrite c.g loc)
     (inside : ∀ i < 8, writable c.g.d.a (atByte loc i)) :
     Kept c (patchWord s (c.g.physical loc) v) := by
-  refine ⟨by rw [wordRegs];exact h.regs,?_,?_⟩
+  refine ⟨by rw [wordRegs];exact h.regs,?_,?_,h.retains.trans (.patchWordRAM s _ _)⟩
   · intro i protectedByte
     rw [h.footprint _ protectedByte,patchWord_outside]
     intro j hj eq

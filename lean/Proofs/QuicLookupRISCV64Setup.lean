@@ -73,13 +73,14 @@ theorem afterCall (h : Ran c (launch c) t es) :
   change t.mem = (patchWord (launch c) (c.g.physical c.g.d.b.output) val).mem at mem
   have pre := (setupRun c).2
   have after := pre.patch _ val (dst c) (fun _ hi => .inl (c.g.d.outputByte hi))
-  refine ⟨⟨?_,?_,?_⟩,?_,(protectedRegs _ (by decide) (by decide) (by decide)
+  refine ⟨⟨?_,?_,?_,?_⟩,?_,(protectedRegs _ (by decide) (by decide) (by decide)
     (by decide) (by decide) (by decide) (by decide)).trans (launched c).sp⟩
   · intro r no x y
     refine Eq.trans (protectedRegs r ?_ ?_ ?_ ?_ ?_ ?_ ?_) (pre.regs r no x y)
     all_goals intro eq;subst r;simp [scratch] at no
   · intro i hi;rw [mem];exact after.footprint i hi
   · intro i hi;rw [mem];exact after.outside i hi
+  · intro i hi;rw [mem];exact after.retains i hi
   · have eq : mappedBytes (mapping c.g t) (c.g.d.b.low+8) 8 =
         mappedBytes (mapping c.g (patchWord (launch c) (c.g.physical c.g.d.b.output) val))
           (c.g.d.b.low+8) 8 := by

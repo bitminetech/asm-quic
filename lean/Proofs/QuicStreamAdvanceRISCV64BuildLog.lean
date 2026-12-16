@@ -53,6 +53,7 @@ theorem sizeLimit (a : Invocation) :
   rw [size_pending];exact a.input.ackCount
 
 structure Completed (l : Load .linuxRV) (a : Invocation) (es : List Event) (r : RAMMachine) : Prop where
+  scratch : Scratch r
   path : run l a es (a,r)
   ret : reg r .x10 = 0
   abi : registered.abi l a (a,r)

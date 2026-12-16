@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicOnVNRISCV64Scan
 
 noncomputable section
@@ -109,7 +110,7 @@ def Cursor.entry {l : Load .linuxRV} {s : State} (h : Loaded l s) : Cursor l s 0
   ⟨s.cpu, by simpa [atOffset] using h.pc, by
     intro g
     apply h.registers
-    cases g <;> decide +kernel, frame_refl _ _⟩
+    cases g <;> decide +kernel, resident_refl _ _⟩
 
 structure Setup {l : Load .linuxRV} {s : State} (entry : Loaded l s) (passed : Bool) where
   cursor : Cursor l s (if passed then 44 else 132)

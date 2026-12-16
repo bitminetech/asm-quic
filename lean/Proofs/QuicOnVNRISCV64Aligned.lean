@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicOnVNRISCV64Aligned
 import Proofs.QuicOnVNRISCV64Equal
 import Proofs.QuicOnVNAligned
@@ -65,7 +66,7 @@ private theorem prefixFrame (s : State) : frame s (afterPrefix s) := by
 set_option maxRecDepth 100000
 set_option maxHeartbeats 4000000
 
-private theorem fetchAt (h : AlignedLoaded l s) (f : ProtectedFrame s.footprint s.cpu live)
+private theorem fetchAt (h : AlignedLoaded l s) (f : ResidentFrame s.footprint s.cpu live)
     (i : Nat) (site : i = 0 ∨ i = 4)
     (pc : live.regs.get? .PC = some (atOffset l.actualEntry i)) :
     fetchDecode.run live = .ok (some (4, if i = 0 then loadOffset else applyOffset)) live := by
@@ -74,7 +75,7 @@ private theorem fetchAt (h : AlignedLoaded l s) (f : ProtectedFrame s.footprint 
     have entry := h.aligned
     rcases site with rfl | rfl <;>
       simp [atOffset, BitVec.toNat_add] <;> omega
-  have compressed := zca_of_frame f h.misa
+  have compressed := zca_of_frame f.protectedFrame h.misa
   have grant := initialFetchGranules_to_fetchGranules (h.fetch live f i hi)
   have got := fetch_from_mapping (atOffset l.actualEntry i) (prefixHalfword i)
     (prefixHalfword (i+2)) pc (halfword_aligned_of_toNat _ pmod) compressed grant
@@ -84,7 +85,7 @@ private theorem fetchAt (h : AlignedLoaded l s) (f : ProtectedFrame s.footprint 
   have prior := (prefixFrame s).1
   have se := (prior .senvcfg (by simp [ScratchRegister])).trans loaded.senvcfg
   have me := (prior .menvcfg (by simp [ScratchRegister])).trans loaded.menvcfg
-  have landing := landing_disabled_of_frame f h.misa se me h.user
+  have landing := landing_disabled_of_frame f.protectedFrame h.misa se me h.user
   have pause : (currentlyEnabled .Ext_Zihintpause).run live = .ok true live := by
     simp only [currentlyEnabled, hartSupports, run_pure]
   have base0 : isRVC (prefixHalfword 0) = false := by decide
@@ -103,9 +104,9 @@ private theorem firstStep (h : AlignedLoaded l s) :
   let ptr := reg s.cpu .x12
   have wherePC : s.cpu.regs.get? .PC = some (atOffset l.actualEntry 0) := by
     simpa [atOffset] using h.pc
-  have fetched := fetchAt h (frame_refl s.footprint s.cpu) 0 (Or.inl rfl) wherePC
+  have fetched := fetchAt h (resident_refl s.footprint s.cpu) 0 (Or.inl rfl) wherePC
   change fetchDecode.run s.cpu = .ok (some (4, loadOffset)) s.cpu at fetched
-  have f := frame_put s.footprint s.cpu .nextPC next (by simp [ScratchRegister])
+  have f := resident_put s.footprint s.cpu .nextPC next (by simp [ScratchRegister])
   obtain ⟨status, ms, mp⟩ := h.mstatus
   have liveStatus : stage.regs.get? .mstatus = some status := by
     rw [← f.1 .mstatus (by simp [ScratchRegister])]
@@ -156,8 +157,9 @@ private theorem secondStep (h : AlignedLoaded l s) :
   let next := atOffset l.actualEntry 8
   let stage := put middle .nextPC next
   have pc : middle.regs.get? .PC = some (atOffset l.actualEntry 4) := read_put _ _ _
-  have f : ProtectedFrame s.footprint s.cpu middle := by
-    apply frame_three_registers <;> simp [ScratchRegister]
+  have f : ResidentFrame s.footprint s.cpu middle := by
+    exact resident_trans (resident_trans (resident_put _ _ _ _ (by simp [ScratchRegister]))
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))) (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have fetched := fetchAt h f 4 (Or.inr rfl) pc
   change fetchDecode.run middle = .ok (some (4, applyOffset)) middle at fetched
   have value : reg stage .x10 = reg s.cpu .x10 := by
@@ -220,12 +222,13 @@ private theorem composePrefix (l : Load .linuxRV) (s : State) (h : AlignedLoaded
   have firstPC : s.cpu.regs.get? .PC = some (atOffset l.actualEntry 0) := by
     simpa [atOffset] using h.pc
   have secondPC : (midway l s).regs.get? .PC = some (atOffset l.actualEntry 4) := read_put _ _ _
-  have f : ProtectedFrame s.footprint s.cpu (midway l s) := by
-    apply frame_three_registers <;> simp [ScratchRegister]
+  have f : ResidentFrame s.footprint s.cpu (midway l s) := by
+    exact resident_trans (resident_trans (resident_put _ _ _ _ (by simp [ScratchRegister]))
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))) (resident_put _ _ _ _ (by simp [ScratchRegister]))
   refine ⟨sub, afterPrefix s, body, ?_⟩
   intro tail t run
   refine ⟨4, loadOffset, 4, applyOffset, midway l s, (afterPrefix s).cpu, tail, h.pc, firstAway,
-    fetchAt h (frame_refl _ _) 0 (Or.inl rfl) firstPC, firstStep h, secondPC, away 4 (by decide),
+    fetchAt h (resident_refl _ _) 0 (Or.inl rfl) firstPC, firstStep h, secondPC, away 4 (by decide),
     fetchAt h f 4 (Or.inr rfl) secondPC, secondStep h, ?_, ?_⟩
   · rw [← pc, ← resume]
     exact run

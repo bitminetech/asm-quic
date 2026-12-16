@@ -21,7 +21,7 @@ theorem run90 {data : Bytes} {x : Address}
     (h : At c data 90 s)
     (src : s.regs.get? .x19 = some x) :
     let t := setReg (spill c (phase c s 92) 112 x) .PC (Offset c.g.d.b.entry 92)
-    Route c s [cpu c.g.d.key 90 [(.write,Offset (frame c.g.d.b).base 112,8)]] t ∧ At c data 92 t := by
+    Tracked c s [cpu c.g.d.key 90 [(.write,Offset (frame c.g.d.b).base 112,8)]] t ∧ At c data 92 t := by
   let q := phase c s 92
   have ready := h.1.phaseAt 92
   have access : canWrite c.g.d.b (Offset (frame c.g.d.b).base 112) 8 := spillSafe c packet0
@@ -32,7 +32,8 @@ theorem run90 {data : Bytes} {x : Address}
   have get' : q.regs.get? .x19 = some x := (read_put_other _ _ _ _ (by decide)).trans src
   have value : (rX_bits (.Regidx 19)).run q = .ok x q := by
     simp [rX_bits,rX,Sail.BitVec.toNatInt,regval_from_reg,run_read _ .x19 _ get']
-  refine ⟨tick (c := c) (i := 90) (t := spill c (phase c s 92) 112 x) 32 (by decide) rfl
+  refine ⟨tick (c := c) (i := 90) (t := spill c (phase c s 92) 112 x)
+    (store_present c s 92 rfl) 32 (by decide) rfl
     (by decide) h.2 h.1.stable 92 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,ptr,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -49,7 +50,7 @@ theorem run92 {data : Bytes} {x : Address}
     (h : At c data 92 s)
     (src : s.regs.get? .x20 = some x) :
     let t := setReg (spill c (phase c s 94) 120 x) .PC (Offset c.g.d.b.entry 94)
-    Route c s [cpu c.g.d.key 92 [(.write,Offset (frame c.g.d.b).base 120,8)]] t ∧ At c data 94 t := by
+    Tracked c s [cpu c.g.d.key 92 [(.write,Offset (frame c.g.d.b).base 120,8)]] t ∧ At c data 94 t := by
   let q := phase c s 94
   have ready := h.1.phaseAt 94
   have access : canWrite c.g.d.b (Offset (frame c.g.d.b).base 120) 8 := spillSafe c packet8
@@ -60,7 +61,8 @@ theorem run92 {data : Bytes} {x : Address}
   have get' : q.regs.get? .x20 = some x := (read_put_other _ _ _ _ (by decide)).trans src
   have value : (rX_bits (.Regidx 20)).run q = .ok x q := by
     simp [rX_bits,rX,Sail.BitVec.toNatInt,regval_from_reg,run_read _ .x20 _ get']
-  refine ⟨tick (c := c) (i := 92) (t := spill c (phase c s 94) 120 x) 33 (by decide) rfl
+  refine ⟨tick (c := c) (i := 92) (t := spill c (phase c s 94) 120 x)
+    (store_present c s 94 rfl) 33 (by decide) rfl
     (by decide) h.2 h.1.stable 94 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,ptr,Offset];exact ⟨rfl,rfl⟩
   · intro op hit
@@ -77,7 +79,7 @@ theorem run96 {data : Bytes} {x : Address}
     (h : At c data 96 s)
     (src : s.regs.get? .x5 = some x) :
     let t := setReg (spill c (phase c s 98) 128 x) .PC (Offset c.g.d.b.entry 98)
-    Route c s [cpu c.g.d.key 96 [(.write,Offset (frame c.g.d.b).base 128,8)]] t ∧ At c data 98 t := by
+    Tracked c s [cpu c.g.d.key 96 [(.write,Offset (frame c.g.d.b).base 128,8)]] t ∧ At c data 98 t := by
   let q := phase c s 98
   have ready := h.1.phaseAt 98
   have access : canWrite c.g.d.b (Offset (frame c.g.d.b).base 128) 8 := spillSafe c packet16
@@ -88,7 +90,8 @@ theorem run96 {data : Bytes} {x : Address}
   have get' : q.regs.get? .x5 = some x := (read_put_other _ _ _ _ (by decide)).trans src
   have value : (rX_bits (.Regidx 5)).run q = .ok x q := by
     simp [rX_bits,rX,Sail.BitVec.toNatInt,regval_from_reg,run_read _ .x5 _ get']
-  refine ⟨tick (c := c) (i := 96) (t := spill c (phase c s 98) 128 x) 35 (by decide) rfl
+  refine ⟨tick (c := c) (i := 96) (t := spill c (phase c s 98) 128 x)
+    (store_present c s 98 rfl) 35 (by decide) rfl
     (by decide) h.2 h.1.stable 98 (by decide +kernel) _ ?_ ?_ ?_ ?_,?_⟩
   · simp [observe,reg,ptr,Offset];exact ⟨rfl,rfl⟩
   · intro op hit

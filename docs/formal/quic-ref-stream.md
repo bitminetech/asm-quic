@@ -43,8 +43,9 @@ environment.
 ## Linked and native evidence
 
 The current [image registration](../../lean/Expected/QuicRefStreamImages.lean)
-covers three incoming calls per target. Acknowledged STREAM and RESET_STREAM
-share one lookup. Loss processing has two distinct lookup sites.
+covers two incoming calls per target. Acknowledged STREAM and RESET_STREAM
+share one lookup. The other lookup handles lost STREAM, MAX_STREAM_DATA,
+RESET_STREAM and STOP_SENDING references.
 
 The earlier seven exact runners were linked from assembly revision
 `7d2d98f360a52aa60b4c5eedaca642aa0e9fc3c1`.

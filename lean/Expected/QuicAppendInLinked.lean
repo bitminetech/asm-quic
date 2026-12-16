@@ -5,7 +5,7 @@ namespace Quic.AppendIn
 open Quic.Baseline (Address)
 open Quic.Put24.Contract (Profile)
 
--- Link-time coordinates from the seven 4867d11d8dc5204e140325bfa05747e41cba87b1 linked runners.
+-- Link-time coordinates from the seven e854886 linked runners.
 def linkedWrapper : Profile → Address
   | .linuxArm => 0x251080
   | .macosArm => 0x100011fa0
@@ -16,13 +16,13 @@ def linkedWrapper : Profile → Address
   | .linuxRV => 0x53850
 
 def incomingCalls : Profile → List Address
-  | .linuxArm => [0x250dc0, 0x250dfc, 0x250f10, 0x250f7c, 0x250fac, 0x251038]
-  | .macosArm => [0x100011ce0, 0x100011d1c, 0x100011e30, 0x100011e9c, 0x100011ecc, 0x100011f58]
-  | .windowsArm => [0x14001b2c0, 0x14001b2fc, 0x14001b410, 0x14001b47c, 0x14001b4ac, 0x14001b538]
-  | .linuxX86 => [0x2428dc, 0x242931, 0x242a90, 0x242b1c, 0x242b64, 0x242bff]
-  | .macosX86 => [0x10001275c, 0x1000127b1, 0x100012910, 0x10001299c, 0x1000129e4, 0x100012a7f]
-  | .windowsX86 => [0x14001cfac, 0x14001d001, 0x14001d160, 0x14001d1ec, 0x14001d234, 0x14001d2cf]
-  | .linuxRV => [0x53644, 0x53674, 0x5373a, 0x5378c, 0x537b0, 0x53816]
+  | .linuxArm => [0x250db8, 0x250df4, 0x250f08, 0x250f84, 0x250fb4, 0x251040]
+  | .macosArm => [0x100011cd8, 0x100011d14, 0x100011e28, 0x100011ea4, 0x100011ed4, 0x100011f60]
+  | .windowsArm => [0x14001b2b8, 0x14001b2f4, 0x14001b408, 0x14001b484, 0x14001b4b4, 0x14001b540]
+  | .linuxX86 => [0x2428d8, 0x24292d, 0x242a8c, 0x242b26, 0x242b6e, 0x242c09]
+  | .macosX86 => [0x100012758, 0x1000127ad, 0x10001290c, 0x1000129a6, 0x1000129ee, 0x100012a89]
+  | .windowsX86 => [0x14001cfa8, 0x14001cffd, 0x14001d15c, 0x14001d1f6, 0x14001d23e, 0x14001d2d9]
+  | .linuxRV => [0x5363e, 0x5366e, 0x53734, 0x53790, 0x537b4, 0x5381a]
 
 def otherLeafCall : Profile → Address
   | .linuxArm => 0x24d39c

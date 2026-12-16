@@ -19,12 +19,12 @@ private theorem frontFrame (f : FrontFrame p c s) : stateFrame p c s :=
   ⟨fun r kept => f.1 r (by
       rcases kept with ⟨pc, npc, _, _, r5, r6, r10, _⟩
       simp [clobbered, pc, npc, r5, r6, r10]),
-    fun i a _ => f.2 i a⟩
+    (fun i a _ => f.2 i a), f.retains⟩
 
 private theorem composeFrame (f : FrontFrame p c s)
     (t : Frame p (timerAt c s) u) : stateFrame p c u :=
   ⟨fun r kept => (t.1 r kept).trans ((frontFrame f).1 r kept),
-    fun i front tail => (t.2 i tail).trans (f.2 i front)⟩
+    (fun i front tail => (t.2 i tail).trans (f.2 i front)), f.retains.trans t.retains⟩
 
 private theorem timerEntry (e : Entry p c) (plat : TimerBoundary p c)
     (front : FrontFrame p c s) (pc : s.regs.get? .PC = some c.timer.base)

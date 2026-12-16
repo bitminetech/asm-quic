@@ -35,15 +35,15 @@ def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
     [⟨.onFin, 0x7e76, le 5 0xffff8185e8, le 5 0x6824448b48, le 3 0xc08548⟩,
      ⟨.onRetry, 0xdb0a, le 5 0xffff24f1e8, le 8 0x0000008824848b48, le 3 0xc08548⟩,
-     ⟨.packetIn, 0xdeea, le 5 0xffff2111e8, le 5 0x2824448b48, le 3 0xc08548⟩]
+     ⟨.packetIn, 0xdee6, le 5 0xffff2115e8, le 5 0x2824448b48, le 3 0xc08548⟩]
   | .linuxArm | .windowsArm | .macosArm =>
     [⟨.onFin, 0x7e44, le 4 0x97ffe06f, le 4 0xf94027e0, le 4 0xb4000120⟩,
      ⟨.onRetry, 0xd9ac, le 4 0x97ffc995, le 4 0xf94037e0, le 4 0xb4000c00⟩,
-     ⟨.packetIn, 0xdcb8, le 4 0x97ffc8d2, le 4 0xf94007e0, le 4 0xb4000ce0⟩]
+     ⟨.packetIn, 0xdcb0, le 4 0x97ffc8d4, le 4 0xf94007e0, le 4 0xb4000d40⟩]
   | .linuxRV =>
     [⟨.onFin, 0x6b0e, le 4 0xcf2f90ef, le 2 0x756a, le 2 0xcd11⟩,
      ⟨.onRetry, 0xb7f8, le 4 0x809f40ef, le 2 0x656e, le 4 0x12050c63⟩,
-     ⟨.packetIn, 0xba74, le 4 0xd8cf40ef, le 2 0x7566, le 4 0x14050b63⟩]
+     ⟨.packetIn, 0xba74, le 4 0xd8cf40ef, le 2 0x7566, le 4 0x16050063⟩]
 
 def tailIncoming : Profile → List TailSite
   | .linuxX86 | .windowsX86 | .macosX86 =>

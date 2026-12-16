@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicSetLossTimerRFCRISCV64Bytes
 import Proofs.QuicSetLossTimerRFCRISCV64Execution
 import Proofs.RISCV64WordRAM
@@ -10,15 +11,18 @@ open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 open Quic.PTOPeriod (Word)
 open Quic.Space.Registered
 
-private theorem MemoryFrame.trans (a : MemoryFrame lease s t) (b : MemoryFrame lease t u) :
-    MemoryFrame lease s u := fun i outside => (b i outside).trans (a i outside)
+theorem MemoryFrame.trans (a : MemoryFrame lease s t) (b : MemoryFrame lease t u) :
+    MemoryFrame lease s u :=
+  ⟨(fun i outside => (b.outside i outside).trans (a.outside i outside)),a.retains.trans b.retains⟩
 
 private theorem memoryFrameEq (h : t.mem = s.mem) : MemoryFrame lease s t := by
-  intro i _
-  rw [h]
+  constructor
+  · intro i _;rw [h]
+  · intro i hi;rw [h];exact hi
 
 private theorem wordFrame (s : RAMMachine) (physical value : Word)
     (h : WordIn lease physical) : MemoryFrame lease s (patchWord s physical value) := by
+  refine ⟨?_,.patchWordRAM s physical value⟩
   intro i outside
   exact patchWord_outside s physical value i (fun j bound eq => outside (eq ▸ h j bound))
 
@@ -112,9 +116,9 @@ private theorem spillFrame (base sp : Word) (s : RAMMachine)
   induction n with
   | zero => exact memoryFrameEq rfl
   | succ n ih =>
-    exact (ih (by omega)).trans
-      (wordFrame (entrySaved base sp s values physical n) (physical n) (values n)
-        (leased n (by omega)))
+    have write := wordFrame (entrySaved base sp s values physical n) (physical n) (values n)
+      (leased n (by omega))
+    exact (ih (by omega)).trans ⟨write.outside,write.retains⟩
 
 theorem entryFrame (prologue : EntryAccess base (stack - 64) conn clock s)
     (write : StackWrites prologue lease)
@@ -137,9 +141,13 @@ theorem timer_byte_frame_equal : TimerByteFrameExpected := by
     timer_execution_equal base stack conn clock cfg s pc sp con time admission
   have readyFrame := (entryFrame admission.prologue write pc sp con time entry).trans (dispatchFrame write.scratch (.step .start entry) body)
   refine ⟨entered, ready, t, access, exit, entry, body, tail, readyFrame, ?_, ?_⟩
-  · intro i outside
-    rw [finalMem, patchWord_outside _ _ _ _ (fun j bound eq => outside (.inr ⟨j, bound, eq⟩))]
-    exact readyFrame i (fun inner => outside (.inl inner))
+  · refine ⟨?_,?_⟩
+    · intro i outside
+      rw [finalMem, patchWord_outside _ _ _ _ (fun j bound eq => outside (.inr ⟨j, bound, eq⟩))]
+      exact readyFrame.outside i (fun inner => outside (.inl inner))
+    · intro i hi
+      rw [finalMem]
+      exact (RetainsRAM.patchWordRAM ready _ _) i (readyFrame.retains i hi)
   · intro i bound
     rw [finalMem]
     exact patchWord_byte _ _ _ _ bound

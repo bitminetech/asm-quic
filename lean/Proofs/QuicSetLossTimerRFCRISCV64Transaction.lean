@@ -26,7 +26,7 @@ theorem timer_transaction_equal : TimerTransactionExpected := by
   have startFrame := entryFrame entry.prologue permission.scratch pc sp con time entryRun
   have bodyFrame := dispatchFrame permission.scratch.scratch (.step .start entryRun) middle
   have readyFrame : MemoryFrame stackLease s ready :=
-    fun i outside => (bodyFrame i outside).trans (startFrame i outside)
+    startFrame.trans bodyFrame
   have outPhysical : exit.physical = out := permission.timer entryRun middle exit
   rw [outPhysical] at mem
   refine ⟨_, ready, t, .append (.append (.timer entryRun) run) (.timer finish), scheduled,
@@ -34,11 +34,15 @@ theorem timer_transaction_equal : TimerTransactionExpected := by
   · intro event member
     obtain ⟨bounded, within⟩ := timer_access_equal _ _ _ _ _ _ scheduled event member
     exact ⟨bounded, within lease⟩
-  · intro i outside
-    rw [mem, patchWord_outside _ _ _ _ (fun j bound eq => outside (.inr ⟨j, bound, eq⟩))]
-    exact readyFrame i (fun inside => outside (.inl inside))
+  · refine ⟨?_,?_⟩
+    · intro i outside
+      rw [mem, patchWord_outside _ _ _ _ (fun j bound eq => outside (.inr ⟨j, bound, eq⟩))]
+      exact readyFrame.outside i (fun inside => outside (.inl inside))
+    · intro i hi
+      rw [mem]
+      exact (RetainsRAM.patchWordRAM ready _ _) i (readyFrame.retains i hi)
   · intro i bound
-    refine ⟨readyFrame _ (permission.independent i bound), ?_⟩
+    refine ⟨readyFrame.outside _ (permission.independent i bound), ?_⟩
     rw [mem]
     exact patchWord_byte _ _ _ _ bound
 

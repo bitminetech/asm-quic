@@ -264,8 +264,13 @@ theorem through_call_ready :
     cases (Quic.PTOPeriodUncapped.result (ptoInputs p c)).2 with
     | none => exact mem
     | some period => exact wordMem s (prefixMemory p c) (p.physical (slot c 4)) period mem
+  have effects : Quic.PTOPeriodUncapped.RISCV64.storeReference leaf destination =
+      (match postPeriod p c with | some period => patchWord s (p.physical (slot c 4)) period | none => s).mem := by
+    unfold Quic.PTOPeriodUncapped.RISCV64.storeReference postPeriod
+    rw [words]
+    cases (Quic.PTOPeriodUncapped.result (ptoInputs p c)).2 <;> rfl
   have resumeFrame : Frame p c resumed := by
-    refine ⟨?_, ?_⟩
+    refine ⟨?_, ?_, ?_⟩
     · intro reg holds
       have subset : Quic.PTOPeriodUncapped.RISCV64.Preserved reg := by
         unfold maintained at holds
@@ -274,16 +279,17 @@ theorem through_call_ready :
           holds.2.2.2.2.2.2.2.2.2.2.2.1, holds.2.2.2.2.2.2.2.2.2.2.2.2.1⟩
       exact (keep reg subset).trans (frame.1 reg holds)
     · intro i outside
-      have effects : Quic.PTOPeriodUncapped.RISCV64.storeReference leaf destination =
-          (match postPeriod p c with | some period => patchWord s (p.physical (slot c 4)) period | none => s).mem := by
-        unfold Quic.PTOPeriodUncapped.RISCV64.storeReference postPeriod
-        rw [words]
-        cases (Quic.PTOPeriodUncapped.result (ptoInputs p c)).2 <;> rfl
       rw [reference, effects]
       cases postPeriod p c with
       | none => exact frame.2 i outside
       | some period =>
         exact (frameWord e frame (slot c 4) period (stackLoc c 4 (by decide))).2 i outside
+    · intro i present
+      rw [reference, effects]
+      cases postPeriod p c with
+      | none => exact frame.retains i present
+      | some period =>
+        exact (frameWord e frame (slot c 4) period (stackLoc c 4 (by decide))).retains i present
   refine ⟨leaf, resumed, _, front, retired, rfl, rfl, words, rfl, ?_, next, ?_, ?_, returnedMem, resumeFrame, rfl, rfl, rfl, ⟨destination⟩⟩
   · rw [List.length_append]
     change 11 + (Quic.PTOPeriodUncapped.RISCV64.fullTrace leaf).length ≤ 41

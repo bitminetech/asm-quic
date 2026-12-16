@@ -1,3 +1,5 @@
+import Proofs.QuicStreamAdvanceRISCV64Prologue
+import Proofs.QuicHeapFreeRISCV64Fetch
 import Proofs.QuicStreamAckedRISCV64Test
 import Proofs.QuicStreamAckedGeometry
 
@@ -31,8 +33,10 @@ def scratchReg (r : Register) : Prop :=
 structure Returned (a : Invocation) (s : RAMMachine) : Prop where
   pc : s.regs.get? .PC = some (buffers a).ret
   zero : s.regs.get? .x10 = some 0
+  temps : StreamAdvance.RISCV64.Scratch s
   regs : ∀ r, ¬ scratchReg r → a.initial.regs.get? r = s.regs.get? r
   footprint : ∀ i, a.footprint i → a.initial.mem[i]? = s.mem[i]?
+  retains : RetainsRAM a.initial s
   writes : MemoryFrame (mutable .linuxRV (buffers a)) (bytes a a.initial) (bytes a s)
 
 
@@ -78,7 +82,7 @@ theorem restore_one (e : Loaded l a) {off dst d : Nat} {rs : List Nat} {m : Byte
     let p := buffers a
     ∃ t, Steps l.actualEntry [event p off [(.read,slot p d,8)]] s t ∧
       At (a := a) l t (off + instructionWidth off) ∧ HasWord t 2 (frame p) ∧
-      HasWord t 10 0 ∧ Restored a t (dst :: rs) ∧ bytes a t = m := by
+      HasWord t 10 0 ∧ Restored a t (dst :: rs) ∧ bytes a t = m ∧ HeapFree.RISCV64.PresentAfter s t := by
   let p := buffers a
   have scope := (stackScope e d fit align).1
   have step := one_load8 (src := 2) e h site (by decide) known (frame p)
@@ -94,6 +98,7 @@ theorem restore_one (e : Loaded l a) {off dst d : Nat} {rs : List Nat} {m : Byte
   dsimp only at step
   rw [data,obs] at step
   exact ⟨_,step.1,step.2,regStep_keeps sp notSp (by decide) (by decide),
-    regStep_keeps zero notRet (by decide) (by decide),rest.extend known init,mem⟩
+    regStep_keeps zero notRet (by decide) (by decide),rest.extend known init,mem,
+    ((HeapFree.RISCV64.present_put _ _ _).trans (HeapFree.RISCV64.present_put _ _ _)).trans (HeapFree.RISCV64.present_put _ _ _)⟩
 
 end Quic.StreamAcked.RISCV64

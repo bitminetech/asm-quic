@@ -1,23 +1,7 @@
+import Expected.QuicDetectLossDecisions
 import Proofs.QuicDetectLossReference
 
 namespace Quic.DetectLoss
-
-abbrev Word := BitVec 64
-
-def unset : Word := -1
-
-def wordMaximum (a b : Word) : Word :=
-  if b.toNat < a.toNat then a else b
-
-def wordDelay (latest smooth : Word) : Word :=
-  let rtt := wordMaximum latest smooth
-  let scaled := rtt + (rtt >>> 3)
-  if scaled.toNat < rtt.toNat then unset
-  else wordMaximum scaled 1000
-
-/-- Produces the sentinel whenever no finite send time can satisfy the age test. -/
-def wordCutoff (now delay : Word) : Word :=
-  if delay.toNat ≤ now.toNat then now - delay else unset
 
 def wordLost (now latest smooth largest number sent : Word) : Bool :=
   let cutoff := wordCutoff now (wordDelay latest smooth)

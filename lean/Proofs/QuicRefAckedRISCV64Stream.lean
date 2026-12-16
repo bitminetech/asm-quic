@@ -59,7 +59,7 @@ theorem stream_run (e : Loaded l a) (z : FindEnv a d) (env : StreamEnv a d links
   obtain ⟨w,call,child⟩ := stream_start e packed
   obtain ⟨log,y,i,done,out,result,short,trace⟩ := child.total e env kind live
   obtain ⟨control,back⟩ := child.after e out
-  obtain ⟨t,tail,abi,mem⟩ := back_run e control back
+  obtain ⟨t,tail,abi,mem⟩ := back_run e control back out.temps
   refine ⟨s,u,w,y,t,log,path,start.toLaunched,run,len,safe,
     ((((branch.append test).append rd).append fields).append stores).append call,
     child.toLaunched,done,short,trace,tail,abi,?_⟩

@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerSigPutRISCV64Memory
 import Proofs.QuicDerSigPutGeometry
 
@@ -50,13 +51,13 @@ theorem Active.advance {g : Guest} {t : RAMMachine} (h : Active g t)
     (by simp [ScratchRegister]))
 
 theorem Active.patch {g : Guest} {t u : RAMMachine} (h : Active g t)
-    (f : ProtectedFrame g.footprint t u) (aux : AuxFrame t u) :
+    (f : ResidentFrame g.footprint t u) (aux : AuxFrame t u) :
     Active g u :=
   have x1 : (u.regs.get? .x1).isSome := by
     rw [← f.1 .x1 (by simp [ScratchRegister])]; exact h.x1
   have x2 : (u.regs.get? .x2).isSome := by
     rw [← f.1 .x2 (by simp [ScratchRegister])]; exact h.x2
-  ⟨h.frame.transport (fun q hq _ _ => f.1 q hq) f.2 x1 x2, x1, x2, h.aux.trans aux⟩
+  ⟨h.frame.transport (fun q hq _ _ => f.1 q hq) f.2 f.retains x1 x2, x1, x2, h.aux.trans aux⟩
 
 theorem stackWordAligned {l g} (h : Loaded l g) (i : Nat) (inside : i < 6) :
     (address ((key l g).stackBase .linuxRV) (8 * i)).toNat % 8 = 0 := by
@@ -89,7 +90,7 @@ theorem Active.stackWrite {l g t} (entry : Loaded l g) (h : Active g t)
   have separates (j : Nat) (hj : j < 8) : ¬ g.footprint (address (g.physicalAt a) j).toNat := by
     rw [← entry.physicalWord a (.inr ⟨i, inside, rfl⟩) j hj]
     exact entry.writableUnprotected _ (.inr (.inr (stackWordByte entry i inside j hj)))
-  have pat := pre.patch (frame_patchWord _ _ (g.physicalAt a) v separates) rfl
+  have pat := pre.patch (resident_patchWord _ _ (g.physicalAt a) v separates) rfl
   exact pat.update .PC next (by simp [ScratchRegister])
 
 theorem Active.outputByte {l g t} (entry : Loaded l g) (h : Active g t) (i : Nat) (inside : i < 72)
@@ -98,7 +99,7 @@ theorem Active.outputByte {l g t} (entry : Loaded l g) (h : Active g t) (i : Nat
   let a := address (key l g).dst i
   have pre := h.update .nextPC next (by simp [ScratchRegister])
   have se := entry.writableUnprotected a (.inl (contains_address entry.geometry.valuesValid.2.1 inside))
-  have pat := pre.patch (frame_patch _ _ (g.physicalAt a) v se) rfl
+  have pat := pre.patch (resident_patch _ _ (g.physicalAt a) v se) rfl
   exact pat.update .PC next (by simp [ScratchRegister])
 
 theorem Active.lengthWrite {l g t} (entry : Loaded l g) (h : Active g t) (v next : Address) :
@@ -108,7 +109,7 @@ theorem Active.lengthWrite {l g t} (entry : Loaded l g) (h : Active g t) (v next
   have separates (j : Nat) (hj : j < 8) : ¬ g.footprint (address (g.physicalAt a) j).toNat := by
     rw [← entry.physicalWord a (.inl rfl) j hj]
     exact entry.writableUnprotected _ (.inr (.inl (contains_address entry.geometry.valuesValid.2.2 hj)))
-  have pat := pre.patch (frame_patchWord _ _ (g.physicalAt a) v separates) rfl
+  have pat := pre.patch (resident_patchWord _ _ (g.physicalAt a) v separates) rfl
   exact pat.update .PC next (by simp [ScratchRegister])
 
 theorem liveOfFrame {g : Guest} {s t : RAMMachine}

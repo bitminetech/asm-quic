@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicActionRISCV64Fetch
 
 noncomputable section
@@ -56,7 +57,7 @@ theorem Executes.unique (a : Executes target es s t) (b : Executes target fs s u
       obtain ⟨rfl,rfl⟩ := ih tail
       exact ⟨rfl,rfl⟩
 
-theorem single (h : Entry l x) (frame : ProtectedFrame x.footprint x.machine s)
+theorem single (h : Entry l x) (frame : ResidentFrame x.footprint x.machine s)
     (n : Nat) (hn : n ∈ offsets) (pc : s.regs.get? .PC = some (address l.actualEntry n))
     {e : InstructionEvent}
     (obs : (observe (address l.actualEntry n) (width n) (op n)).run s = .ok e s)

@@ -9,7 +9,7 @@ open Quic.SetLossTimer.ARM64 (Event observe)
 /-- Unused nonvolatile registers and platform state, including the SIMD bank. -/
 def passive (s : State) :=
   ({s with regs := RegFile.empty, pc := 0, sp := 0, mem := Memory.empty, pstate := PState.zero},
-    ptr s 18, ptr s 23, ptr s 24, ptr s 25, ptr s 26, ptr s 27, ptr s 28)
+    ptr s 18, ptr s 23, ptr s 24, ptr s 25, ptr s 26, ptr s 27, ptr s 28, s.regs.read 31)
 
 inductive Retired (p : Program) : State → List Event → State → Prop where
   | done (s : State) : Retired p s [] s

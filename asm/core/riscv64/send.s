@@ -337,7 +337,7 @@ END_FUNCTION quic_datagram
  * s2 the packet, s3 the space record.
  */
 LOCAL_FUNCTION quic_packet_finish
-    ENTER   SPACE_PTR_LOCALS, 32
+    ENTER   SPACE_PTR_LOCALS, 32, 2
     mv      s2, a0
     ld      t0, PK_LEN_AT(s2)
     beqz    t0, 1f
@@ -397,9 +397,9 @@ LOCAL_FUNCTION quic_packet_finish
     bne     t0, t1, 9f
     ld      t0, C_ROLE(s1)
     bnez    t0, 9f
-    li      a0, SPACE_INITIAL
+    INITIAL_REQUEST 32
     call    quic_discard_space
-9:  LEAVE   SPACE_PTR_LOCALS, 32
+9:  LEAVE   SPACE_PTR_LOCALS, 32, 2
 END_FUNCTION quic_packet_finish
 
 /* ---------------------------------------------------------------- Packets */

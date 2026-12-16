@@ -16,14 +16,14 @@ def zeroTrace (p : Buffers) : List Event := offsetTrace p ++ returnTrace p
 theorem zero_return {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
     (entry : LoadedEntry load a) (atSite : At (a := a) load s 190) :
     let p := buffers load.actualEntry a
-    ∃ t, Steps p.entry (returnTrace p) s t ∧ t.regs.get? .PC = some (returnPC load) ∧
-      t.regs.get? .x1 = some (returnPC load) ∧ ProtectedFrame a.footprint a.initial t ∧
+    ∃ t, Tracked p.entry (returnTrace p) s t ∧ t.regs.get? .PC = some (returnPC load) ∧
+      t.regs.get? .x1 = some (returnPC load) ∧ ResidentFrame a.footprint a.initial t ∧
       reg t .x10 = 0 ∧ t.mem = s.mem := by
   let p := buffers load.actualEntry a
   have a1 := one_addi entry (src := 0) (dst := 10) atSite (by decide)
     (by decide) (by decide) 0 (by rfl) 0 rfl
   have b1 := one_return entry (off := 192) a1.2 (by decide) rfl
-  have result := steps_append a1.1 b1.1
+  have result := tracked_append a1.1 b1.1
   have x : HasWord (jumpStep p.entry 192 (regStep p.entry 190 s 10 0) (returnPC load)) 10 0 :=
     jump_keeps (word_set (base := p.entry) (off := 190) (s := s) (n := 10) (by decide) 0)
       (by decide) (by decide)
@@ -48,7 +48,7 @@ private theorem offset_test (n : Nat) (nFit : n < 2^64) :
 theorem entry_offset {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a) :
     let p := buffers load.actualEntry a
     let n := offsetWord (bytes a a.initial) p
-    ∃ t, Steps p.entry (offsetTrace p) a.initial t ∧ At (a := a) load t (if n = 0 then 190 else 4) ∧
+    ∃ t, Tracked p.entry (offsetTrace p) a.initial t ∧ At (a := a) load t (if n = 0 then 190 else 4) ∧
       HasWord t 10 p.state ∧ HasWord t 11 (BitVec.ofNat 64 n) ∧ t.mem = a.initial.mem := by
   dsimp only
   let p := buffers load.actualEntry a
@@ -73,7 +73,7 @@ theorem entry_offset {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
     change mappedBytes (mapping a s) (p.offset+0#64) 8 = _
     rw [BitVec.add_zero]
     exact value
-  let result (v : Address) := Steps p.entry [observe (address p.entry 0) 0 s] s
+  let result (v : Address) := Tracked p.entry [observe (address p.entry 0) 0 s] s
       (regStep p.entry 0 s 11 v) ∧ At (a := a) load (regStep p.entry 0 s 11 v) 2
   have beforeRewrite : result (mappedBytes (mapping a s) (p.offset + sign_extend (m := 64) (0#12)) 8) := a1
   have afterRewrite : result (BitVec.ofNat 64 n) := output ▸ beforeRewrite
@@ -87,21 +87,21 @@ theorem entry_offset {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
   have cond := offset_test n nFit
   have s10 : HasWord u 10 p.state := regStep_keeps state (by decide) (by decide) (by decide)
   have u11 : HasWord u 11 (BitVec.ofNat 64 n) := word_set (by decide) _
-  have first : Steps p.entry [readEvent p 0 p.offset 8] s u := by
+  have first : Tracked p.entry [readEvent p 0 p.offset 8] s u := by
     have observed : observe (address p.entry 0) 0 s = readEvent p 0 p.offset 8 := rfl
     exact observed ▸ afterRewrite.1
-  change ∃ t, Steps p.entry (offsetTrace p) s t ∧ At (a := a) load t (if n = 0 then 190 else 4) ∧
+  change ∃ t, Tracked p.entry (offsetTrace p) s t ∧ At (a := a) load t (if n = 0 then 190 else 4) ∧
     HasWord t 10 p.state ∧ HasWord t 11 (BitVec.ofNat 64 n) ∧ t.mem = s.mem
   by_cases nz : n = 0
   · have test : Condition.holds .eq (BitVec.ofNat 64 n) 0 = true := cond.trans (decide_eq_true nz)
     simp only [test, if_true] at a2
     rw [if_pos nz]
-    exact ⟨_, steps_append first a2.1, a2.2, jump_keeps s10 (by decide) (by decide),
+    exact ⟨_, tracked_append first a2.1, a2.2, jump_keeps s10 (by decide) (by decide),
       jump_keeps u11 (by decide) (by decide), rfl⟩
   · have test : Condition.holds .eq (BitVec.ofNat 64 n) 0 = false := cond.trans (decide_eq_false nz)
     simp only [test, Bool.false_eq_true, if_false] at a2
     rw [if_neg nz]
-    exact ⟨_, steps_append first a2.1, a2.2, skip_keeps s10 (by decide) (by decide),
+    exact ⟨_, tracked_append first a2.1, a2.2, skip_keeps s10 (by decide) (by decide),
       skip_keeps u11 (by decide) (by decide), rfl⟩
 
 theorem zero_execution {a : Invocation} {load : Load .linuxRV}
@@ -111,6 +111,6 @@ theorem zero_execution {a : Invocation} {load : Load .linuxRV}
   obtain ⟨s, ts, atPoint, _, _, same⟩ := entry_offset entry
   have atReturn : At (a := a) load s 190 := by simpa only [zero, if_pos rfl] using atPoint
   obtain ⟨t, tt, pc, link, frame, value, mem⟩ := zero_return entry atReturn
-  exact ⟨t, ⟨rfl, steps_append ts tt, pc⟩, ⟨pc, link, frame⟩, value, mem.trans same⟩
+  exact ⟨t, ⟨rfl, (tracked_append ts tt).steps, pc⟩, ⟨pc, link, frame⟩, value, mem.trans same⟩
 
 end Quic.HeapFree.RISCV64

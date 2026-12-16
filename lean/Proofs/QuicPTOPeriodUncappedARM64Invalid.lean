@@ -133,11 +133,27 @@ private theorem spaceHi (space : Word) (bad : 2 < space.toNat) :
   change (2 ≤ space.toNat) ∧ ¬ space.toNat = 2
   omega
 
+/-- Preserve the raw register file slot as well as the architectural
+    register view, where reading XZR alone cannot distinguish its value. -/
+def platform (s : State) := (ambient s, s.regs.read 31)
+
+def PlatformReturn (s t : State) : Prop :=
+  t.pc = ptr s 30 ∧ t.sp = s.sp ∧ t.status = .Running ∧ ptr t 0 = (result (inputs s)).1 ∧
+    (∀ r : BitVec 5, 7 ≤ r.toNat → ptr t r = ptr s r) ∧ platform t = platform s
+
+theorem PlatformReturn.normal {s t : State} (h : PlatformReturn s t) : NormalReturn s t := by
+  obtain ⟨pc,sp,live,ret,regs,eq⟩ := h
+  exact ⟨pc,sp,live,ret,regs,congrArg Prod.fst eq⟩
+
+theorem PlatformReturn.reserved {s t : State} (h : PlatformReturn s t) :
+    t.regs.read 31 = s.regs.read 31 :=
+  congrArg Prod.snd h.2.2.2.2.2
+
 theorem invalidSpace (base : Word) (s : State) (e : Entry base s) (bad : 2 < (inputs s).space.toNat) :
     ∃ t, Fetched (program base) s
       [(addr base 0, some (ptr s 1, 8), none), (addr base 1, none, none),
        (addr base 2, none, none), (addr base 29, none, none), (addr base 30, none, none)] t ∧
-      t.mem = referenceMemory s ∧ NormalReturn s t := by
+      t.mem = referenceMemory s ∧ PlatformReturn s t := by
   let space := (inputs s).space
   let q1 := atPC base 1 (put s 1 space)
   let q2 := atPC base 2 (q1.setPState (cmp space 2))
@@ -184,7 +200,10 @@ theorem invalidSpace (base : Word) (s : State) (e : Entry base s) (bad : 2 < (in
       simp [t, q30, q29, q2, q1, ptr, atPC, put, State.setPC, State.setPState,
         State.writeReg64, State.readReg64, RegFile.read, RegFile.write, h0, h1]
 
-theorem invalid_space_equal : ExpectedInvalidSpace := invalidSpace
+theorem invalid_space_equal : ExpectedInvalidSpace := by
+  intro base s e bad
+  obtain ⟨t,run,mem,done⟩ := invalidSpace base s e bad
+  exact ⟨t,run,mem,done.normal⟩
 
 #print axioms invalid_space_equal
 

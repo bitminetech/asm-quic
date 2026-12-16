@@ -54,7 +54,8 @@ theorem frozenLaunch (i : Nat) (hi : frozen c.g i) : c.g.s.mem[i]? = (launch c).
 
 theorem childStable (h : Lookup.RVBody.stable (adjusted c.g (launch c)) s) : stable c.g s :=
   ⟨fun r no temp x y => ((setupRun c).2.st.1 r no temp x y).trans (h.1 r no x y),
-    fun i hi => (frozenLaunch c i (.inl hi)).trans (h.2 i (.inl hi))⟩
+    (fun i hi => (frozenLaunch c i (.inl hi)).trans (h.2 i (.inl hi))),
+    (setupRun c).2.retains.trans h.retains⟩
 
 theorem childScope (v : Address) (ok : Lookup.RVBody.canWrite c.g.d.d.b v) :
     canWrite c.g v ∧ inside c.g.d.frame v 8 := by

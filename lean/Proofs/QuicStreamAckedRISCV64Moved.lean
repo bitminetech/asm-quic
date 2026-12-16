@@ -31,10 +31,10 @@ variable {d : Children l} {r : Interval} {m : Bytes} {xs : List Interval}
 
 variable {b : Bool} {eng : Engines d (buffers a)}
 
-def Aux (s : RAMMachine) :=
+def SavedAux (s : RAMMachine) :=
   ∀ r ∈ [.x8,.x9,.x19,.x20,.x18,.x21,.x22,.x23,.x24], (s.regs.get? r).isSome
 
-theorem Moving.aux (h : Moving a b s r) : Aux s := by
+theorem Moving.aux (h : Moving a b s r) : SavedAux s := by
   intro j hj
   simp only [List.mem_cons,List.not_mem_nil,or_false] at hj
   rcases hj with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
@@ -44,12 +44,27 @@ theorem Moving.aux (h : Moving a b s r) : Aux s := by
   · rw [show s.regs.get? .x20 = some r.stop from h.stop];rfl
   all_goals apply h.scratch; simp
 
-theorem Aux.frame (h : Aux s) {F : Nat → Prop} (f : ProtectedFrame F s t) : Aux t := by
+theorem SavedAux.frame (h : SavedAux s) {F : Nat → Prop} (f : ResidentFrame F s t) : SavedAux t := by
   intro r hr
   rw [← f.1 r]
   · exact h r hr
   · simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
     rcases hr with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [ScratchRegister]
+
+def Aux (s : RAMMachine) :=
+  ∀ r ∈ [.x8,.x9,.x19,.x20,.x18,.x21,.x22,.x23,.x24,.x12,.x13,.x14,.x15,.x16,.x17],
+    (s.regs.get? r).isSome
+
+theorem Aux.combine (h : SavedAux s) (v : StreamAdvance.RISCV64.Scratch s) : Aux s := by
+  intro q member
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at member
+  rcases member with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    first | exact h _ (by decide) | exact v _ (by decide)
+
+theorem Aux.temps (h : Aux s) : StreamAdvance.RISCV64.Scratch s := by
+  intro q member
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at member
+  rcases member with rfl|rfl|rfl|rfl|rfl|rfl <;> exact h _ (by decide)
 
 structure Moved (a : Invocation) (b : Bool) (s : RAMMachine) (r : Interval) : Prop
     extends Working a s r where
@@ -64,7 +79,7 @@ theorem Moving.back (h : Moving a b s r) (e : Loaded l a) {es : List Event}
   have link := continuation_eq (bound_calls e d) (moveSite b)
   have saved := h.saved.borrow e.geometry w
   have writes := h.writes.trans (w.weaken (borrowed_in _ _))
-  have f : ProtectedFrame a.footprint s t := done.abi.2
+  have f : ResidentFrame a.footprint s t := done.abi.2
   have same (i : Nat) (v : Address) (keep : ¬ ScratchRegister (xreg i)) (old : HasWord s i v) :
       HasWord t i v := by
     unfold HasWord
@@ -75,6 +90,6 @@ theorem Moving.back (h : Moving a b s r) (e : Loaded l a) {es : List Event}
     same 8 _ (by simp [xreg,ScratchRegister]) h.ptr,
     same 19 _ (by simp [xreg,ScratchRegister]) h.start,
     same 20 _ (by simp [xreg,ScratchRegister]) h.stop⟩,
-    done.abi.1.trans (congrArg some link),h.aux.frame f⟩
+    done.abi.1.trans (congrArg some link),Aux.combine (h.aux.frame f) done.scratch⟩
 
 end Quic.StreamAcked.RISCV64

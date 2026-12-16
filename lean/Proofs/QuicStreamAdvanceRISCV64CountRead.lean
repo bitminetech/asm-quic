@@ -49,7 +49,7 @@ theorem one_count (e : Loaded l a) (h : At (a := a) l s 16)
     let b := listAddress a
     let v := (mappedBytes (mapping a s) b 1).zeroExtend 64
     let t := regStep l.actualEntry 16 s 6 v
-    Steps l.actualEntry a.callee.actualEntry [observe (address l.actualEntry 16) 16 s] s t ∧
+    Tracked l.actualEntry a.callee.actualEntry [observe (address l.actualEntry 16) 16 s] s t ∧
       At (a := a) l t 20 := by
   apply one_reg e h (by decide) (by decide)
   let st := stage l.actualEntry 16 s

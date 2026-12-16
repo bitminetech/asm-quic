@@ -110,13 +110,13 @@ theorem StreamStart.more (h : StreamStart a s)
     {i : StreamAcked.Registered.Input (bytes a s) (streamArgs a d s)}
     (fr : StreamAcked.RISCV64.CallFrame (streamInvoke a d s i) t) : CallFrame a t :=
   ⟨fun r out => (h.fixed.1 r out).trans (fr.1 r out),
-    fun j hit => (h.fixed.2 j hit).trans (fr.2 j hit)⟩
+    (fun j hit => (h.fixed.2 j hit).trans (fr.2 j hit)),h.fixed.retains.trans fr.retains⟩
 
 theorem StreamStart.wide (h : StreamStart a s)
     {i : StreamAcked.Registered.Input (bytes a s) (streamArgs a d s)}
     (fr : StreamAcked.RISCV64.lossFrame (streamInvoke a d s i) t) : wideFrame a t := by
   refine ⟨fun r out keep => (h.fixed.1 r ?_).trans (fr.1 r out keep),
-    fun j hit => (h.fixed.2 j hit).trans (fr.2 j hit)⟩
+    (fun j hit => (h.fixed.2 j hit).trans (fr.2 j hit)),h.fixed.retains.trans fr.retains⟩
   intro member
   simp only [volatileReg,List.mem_cons,List.not_mem_nil,or_false] at member
   rcases member with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>

@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicPhaseStartRISCV64
 import Proofs.RISCV64WordRAM
 
@@ -24,11 +25,11 @@ theorem pauseEnabled (s : RAMMachine) : (currentlyEnabled .Ext_Zihintpause).run 
   simp only [currentlyEnabled, hartSupports, run_pure]
 
 private theorem frameInit (p : Placement) (c : Call) : Frame p c c.initial :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  ⟨fun _ _ => rfl, fun _ _ => rfl, .refl _⟩
 
 theorem frameReg {p : Placement} {c : Call} {s : RAMMachine} (h : Frame p c s)
     (reg : Register) (v : RegisterType reg) (changed : ¬ maintained reg) : Frame p c (put s reg v) := by
-  refine ⟨?_, h.2⟩
+  refine ⟨?_, h.2, h.retains⟩
   intro q kept
   have ne : q ≠ reg := fun eq => changed (eq ▸ kept)
   exact (read_put_other _ _ _ _ ne).trans (h.1 q kept)
@@ -43,7 +44,7 @@ theorem wordRegs (s : RAMMachine) (addr v : Address) : (patchWord s addr v).regs
 theorem frameWord {p : Placement} {c : Call} {s : RAMMachine} (e : Entry p c)
     (h : Frame p c s) (loc value : Word) (allowed : loc ∈ writeLocations c) :
     Frame p c (patchWord s (p.physical loc) value) := by
-  refine ⟨fun reg kept => ?_, ?_⟩
+  refine ⟨fun reg kept => ?_, ?_, h.retains.trans (.patchWordRAM s _ _)⟩
   · exact (congrArg (fun rs => rs.get? reg) (wordRegs s _ _)).trans (h.1 reg kept)
   · intro i outside
     refine (patchWord_outside s _ value i ?_).trans (h.2 i outside)

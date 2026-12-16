@@ -28,7 +28,7 @@ variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine} {p : Buffers}
 def backTrace (p : Buffers) : List Event := [event p 94]
 
 theorem back_run (e : Loaded l a) (h : Control a s)
-    (pc : AtSite a s (resumeOffset .stream)) :
+    (pc : AtSite a s (resumeOffset .stream)) (temps : StreamAdvance.RISCV64.Scratch s) :
     let p := buffers a
     ∃ t, Steps p.entry (backTrace p ++ returnTrace p) s t ∧ Returned a t ∧
       arena a t = arena a s := by
@@ -46,7 +46,9 @@ theorem back_run (e : Loaded l a) (h : Control a s)
     rw [buffer_entry e];exact go.2.pc
   have control : Control a u :=
     ⟨jump_keeps h.sp (by decide) (by decide),go.2.frame,h.saved,h.writes⟩
-  obtain ⟨t,tail,abi,mem⟩ := return_run e control landed
+  have present : StreamAdvance.RISCV64.Scratch u :=
+    ((temps.putReg _ _).putReg _ _).putReg _ _
+  obtain ⟨t,tail,abi,mem⟩ := return_run e control landed present
   refine ⟨t,jump.append tail,abi,?_⟩
   unfold arena
   rw [mem]

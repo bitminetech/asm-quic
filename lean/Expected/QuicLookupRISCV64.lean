@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicHeapAllocContract
 import Expected.QuicLookupBaseline
 import Expected.QuicSlotRVBaseline
@@ -28,9 +29,10 @@ structure Guest (k : TableKind) where
 def mapping (g : Guest k) (s : RAMMachine) : LinuxMapping :=
   ⟨mappedRead g.physical s,fun v => g.d.w.executable v,fun v => g.d.w.readable v⟩
 
-def stable (g : Guest k) (s : RAMMachine) :=
-  (∀ r, ¬ ScratchRegister r → r ≠ .x1 → r ≠ .x2 → g.s.regs.get? r = s.regs.get? r) ∧
-  ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+structure stable (g : Guest k) (s : RAMMachine) : Prop where
+  regs : ∀ r, ¬ ScratchRegister r → r ≠ .x1 → r ≠ .x2 → g.s.regs.get? r = s.regs.get? r
+  ram : ∀ i, g.footprint i → g.s.mem[i]? = s.mem[i]?
+  retains : RetainsRAM g.s s
 
 def frame (b : Buffers) := b.frame .linuxRV
 def canRead (b : Buffers) (v : Address) (n : Nat) :=

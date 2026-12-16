@@ -57,7 +57,7 @@ def startTrace (p : Buffers) : List Event :=
    event p 8,event p 10 [(.write,slot p 0,8)],event p 12 [(.write,slot p 8,8)]]
 
 theorem prologue (e : Loaded l a) (rStart : Scratch a.initial) :
-    ∃ u, Steps l.actualEntry a.callee.actualEntry (startTrace (buffers a)) a.initial u ∧
+    ∃ u, Tracked l.actualEntry a.callee.actualEntry (startTrace (buffers a)) a.initial u ∧
       At (a := a) l u 14 ∧ Control a u ∧ Scratch u ∧
       ∀ i < a.extent, stateBytes (bytes a u) (buffers a) i =
         stateBytes (bytes a a.initial) (buffers a) i := by
@@ -74,7 +74,7 @@ theorem prologue (e : Loaded l a) (rStart : Scratch a.initial) :
     ⟨Or.inr (Or.inr rfl),e.geometry.aligned.2,Or.inr (Or.inl ⟨Nat.le_refl _,Nat.le_refl _⟩)⟩
   have ofit : p.offset.toNat+8 ≤ 2^64 := e.geometry.offsetValid
   obtain ⟨s0,run0,pc0,m0,r0,w0_1,w0_2,w0_10,w0_11⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 0] a.initial u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 0] a.initial u ∧
         At (a := a) l u 2 ∧ bytes a u = m ∧ Scratch u ∧
         HasWord u 1 (p.ret) ∧
         HasWord u 2 (frame p) ∧
@@ -96,7 +96,7 @@ theorem prologue (e : Loaded l a) (rStart : Scratch a.initial) :
       regStep_keeps state (by decide) (by decide) (by decide),
       regStep_keeps arg (by decide) (by decide) (by decide)⟩
   obtain ⟨s2,run2,pc2,m2,r2,w2_2,w2_10,w2_11⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 2 [(.write,slot p 40,8)]] s0 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 2 [(.write,slot p 40,8)]] s0 u ∧
         At (a := a) l u 4 ∧ bytes a u = written (m) (slot p 40) (p.ret) ∧ Scratch u ∧
         HasWord u 2 (frame p) ∧
         HasWord u 10 (p.state) ∧
@@ -116,7 +116,7 @@ theorem prologue (e : Loaded l a) (rStart : Scratch a.initial) :
       store_keeps w0_10 (by decide) (by decide),
       store_keeps w0_11 (by decide) (by decide)⟩
   obtain ⟨s4,run4,pc4,m4,r4,w4_2,w4_10,w4_5⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 4 [(.read,p.offset,8)]] s2 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 4 [(.read,p.offset,8)]] s2 u ∧
         At (a := a) l u 8 ∧ bytes a u = written (m) (slot p 40) (p.ret) ∧ Scratch u ∧
         HasWord u 2 (frame p) ∧
         HasWord u 10 (p.state) ∧
@@ -152,7 +152,7 @@ theorem prologue (e : Loaded l a) (rStart : Scratch a.initial) :
       regStep_keeps w2_10 (by decide) (by decide) (by decide),
       result⟩
   obtain ⟨s8,run8,pc8,m8,r8,w8_2,w8_10,w8_5⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 8] s4 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 8] s4 u ∧
         At (a := a) l u 10 ∧ bytes a u = written (m) (slot p 40) (p.ret) ∧ Scratch u ∧
         HasWord u 2 (frame p) ∧
         HasWord u 10 (p.state) ∧
@@ -172,7 +172,7 @@ theorem prologue (e : Loaded l a) (rStart : Scratch a.initial) :
       regStep_keeps w4_10 (by decide) (by decide) (by decide),
       result⟩
   obtain ⟨s10,run10,pc10,m10,r10,w10_2,w10_5⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 10 [(.write,slot p 0,8)]] s8 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 10 [(.write,slot p 0,8)]] s8 u ∧
         At (a := a) l u 12 ∧ bytes a u = written (written (m) (slot p 40) (p.ret)) (slot p 0) (p.state) ∧ Scratch u ∧
         HasWord u 2 (frame p) ∧
         HasWord u 5 (ptr p (streamOf a)) := by
@@ -190,7 +190,7 @@ theorem prologue (e : Loaded l a) (rStart : Scratch a.initial) :
     exact ⟨_,run,pc,mem,r8.storeStep,store_keeps w8_2 (by decide) (by decide),
       store_keeps w8_5 (by decide) (by decide)⟩
   obtain ⟨s12,run12,pc12,m12,r12,w12_2⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 12 [(.write,slot p 8,8)]] s10 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 12 [(.write,slot p 8,8)]] s10 u ∧
         At (a := a) l u 14 ∧ bytes a u = written (written (written (m) (slot p 40) (p.ret)) (slot p 0) (p.state)) (slot p 8) (ptr p (streamOf a)) ∧ Scratch u ∧
         HasWord u 2 (frame p) := by
     have step := one_store8 (base := 2) (src := 5) e pc10 (by decide) (by decide) (by decide) (frame p) (ptr p (streamOf a)) (slot p 8) w10_2 w10_5

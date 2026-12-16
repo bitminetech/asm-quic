@@ -29,11 +29,11 @@ theorem header_bounds {m : Bytes} {extent : Nat} {heap : Heap m extent}
   omega
 
 set_option maxHeartbeats 900000 in
-theorem release_execution {load : Load .linuxRV} {a : Invocation}
+theorem release_tracked {load : Load .linuxRV} {a : Invocation}
     (e : LoadedEntry load a) (b : Block)
     (pick : allocatedBlock a.heap (offsetWord (bytes a a.initial) (buffers load.actualEntry a)) = some b) :
     let p := buffers load.actualEntry a
-    ∃ t, registered.run load a (releaseTrace p a.heap b) (a,t) ∧
+    ∃ t, PresentAfter a.initial t ∧ registered.run load a (releaseTrace p a.heap b) (a,t) ∧
       registered.returned load a (a,t) ∧ reg t .x10 = 0 ∧
       bytes a t = outputBytes (bytes a a.initial) p a.heap := by
   dsimp only
@@ -57,7 +57,8 @@ theorem release_execution {load : Load .linuxRV} {a : Invocation}
   have hist : History a.heap b r.offset r.order r.merges := by simpa using histV
   obtain ⟨t, stepsT, pc, ra, frame, out, memT⟩ :=
     push_round e cv hist viewV (header_bounds hist).1 (header_bounds hist).2
-  refine ⟨t, ⟨rfl, steps_append (steps_append stepsS stepsV) stepsT, pc⟩, ⟨pc, ra, frame⟩, out, ?_⟩
+  have full := tracked_append (tracked_append stepsS stepsV) stepsT
+  refine ⟨t, full.present, ⟨rfl, full.steps, pc⟩, ⟨pc, ra, frame⟩, out, ?_⟩
   rw [memT, fat, ← absolute_append, ← absolute_result (p := p) (mem := bytes a a.initial) a.heap]
   have nonzero := allocatedBlock_pos pick
   have nz : offsetWord (bytes a a.initial) p ≠ 0 := by
@@ -72,5 +73,15 @@ theorem release_execution {load : Load .linuxRV} {a : Invocation}
     have same : found = b := Option.some.inj (eq.symm.trans pick)
     subst found
     rfl
+
+theorem release_execution {load : Load .linuxRV} {a : Invocation}
+    (e : LoadedEntry load a) (b : Block)
+    (pick : allocatedBlock a.heap (offsetWord (bytes a a.initial) (buffers load.actualEntry a)) = some b) :
+    let p := buffers load.actualEntry a
+    ∃ t, registered.run load a (releaseTrace p a.heap b) (a,t) ∧
+      registered.returned load a (a,t) ∧ reg t .x10 = 0 ∧
+      bytes a t = outputBytes (bytes a a.initial) p a.heap := by
+  obtain ⟨t,_,path,done⟩ := release_tracked e b pick
+  exact ⟨t,path,done⟩
 
 end Quic.HeapFree.RISCV64

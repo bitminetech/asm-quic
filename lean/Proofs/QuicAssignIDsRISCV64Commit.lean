@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Scan
 import Proofs.QuicAssignIDsWords
 
@@ -17,11 +18,11 @@ def afterStore (base : Baseline.Address) (s : Guest) (m : RAMMachine)
   retired (patchWord (staged base m i n) (s.physicalAt p) v) (address base (i+n))
 
 theorem storeFrame {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (i n : Nat) (p v : Word)
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (i n : Nat) (p v : Word)
     (which : p ∈ writeAddresses (key l s)) :
-    ProtectedFrame s.footprint s.machine (afterStore l.actualEntry s m i n p v) :=
-  frame_trans (patchFrame e (afterStaging fr) p v which)
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))
+    ResidentFrame s.footprint s.machine (afterStore l.actualEntry s m i n p v) :=
+  resident_trans (patchFrame e (afterStaging fr) p v which)
+    (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem patch_mem {m t : RAMMachine} (h : m.mem = t.mem) (p v : Word) :
     (patchWord m p v).mem = (patchWord t p v).mem := by
@@ -47,14 +48,14 @@ def commitTrace (base : Baseline.Address) (b : Layout) (slot : Nat) : List Acces
     plain base 78 2, writeAt base 80 2 b.openedWord, plain base 82 2]
 
 theorem committed {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m) (slot opened : Nat)
+    (fr : ResidentFrame s.footprint s.machine m) (slot opened : Nat)
     (pc : m.regs.get? .PC = some (address l.actualEntry 66))
     (ptr : m.regs.get? .x10 = some (s.layout.stream slot))
     (regs : LoopRegs m s.layout s.input.server opened s.input.peerLimit.val)
     (writable : s.layout.idWord slot ∈ writeAddresses (key l s)) :
     ∃ t, Executes (commitTrace l.actualEntry s.layout slot) m t ∧
       t.regs.get? .PC = some (address l.actualEntry 28) ∧
-      ProtectedFrame s.footprint s.machine t ∧
+      ResidentFrame s.footprint s.machine t ∧
       LoopRegs t s.layout s.input.server (opened+1) s.input.peerLimit.val ∧
       t.mem = (applyPair s m slot
         (BitVec.ofNat 64 (4 * opened + if s.input.server then 1 else 0)) (opened+1)).mem := by
@@ -76,7 +77,7 @@ theorem committed {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l
         read13 (read_staged count (by decide))
       simp only [scalar, execute_SHIFTIOP, run_bind, readN, run_pure, RETIRE_SUCCESS]
       rfl
-  have fa : ProtectedFrame s.footprint s.machine a := updateFrame fr .x5 _ (by simp [ScratchRegister])
+  have fa : ResidentFrame s.footprint s.machine a := updateFrame fr .x5 _ (by simp [ScratchRegister])
   have pa : a.regs.get? .PC = some (address base 70) := by id_regs
   have wb : Executes [plain base 70 4] a b := by
     apply step_value e fa 70 4 (by decide) (by decide) pa _ rfl .x5 _ (by decide)
@@ -91,14 +92,14 @@ theorem committed {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l
       rw [show shifted ||| enabled s.input.server = id by
         rw [BitVec.or_comm]; exact idCalc _ _]
       rfl
-  have fb : ProtectedFrame s.footprint s.machine b := updateFrame fa .x5 _ (by simp [ScratchRegister])
+  have fb : ResidentFrame s.footprint s.machine b := updateFrame fa .x5 _ (by simp [ScratchRegister])
   have pb : b.regs.get? .PC = some (address base 74) := by id_regs
   have pbPtr : b.regs.get? .x10 = some (s.layout.stream slot) := by id_regs
   have pbVal : b.regs.get? .x5 = some id := by id_regs
   have wc : Executes [writeAt base 74 4 (s.layout.idWord slot)] b c :=
     storeStep e fb 74 4 (by decide) (by decide) pb (r 5) (r 10) 32 _ _ _ rfl writable rfl
       (read10 pbPtr) (read10 (read_staged pbPtr (by decide))) (read5 (read_staged pbVal (by decide)))
-  have fc : ProtectedFrame s.footprint s.machine c := storeFrame e fb 74 4 _ _ writable
+  have fc : ResidentFrame s.footprint s.machine c := storeFrame e fb 74 4 _ _ writable
   have pc' : c.regs.get? .PC = some (address base 78) := by unfold c afterStore; id_regs
   have wd : Executes [plain base 78 2] c d := by
     apply step_value e fc 78 2 (by decide) (by decide) pc' _ rfl .x13 _ (by decide)
@@ -110,7 +111,7 @@ theorem committed {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l
       rw [show BitVec.ofNat 64 opened + sign_extend (m := 64) (1 : BitVec 12) =
           BitVec.ofNat 64 (opened+1) from (BitVec.ofNat_add opened 1).symm]
       rfl
-  have fd : ProtectedFrame s.footprint s.machine d := updateFrame fc .x13 _ (by simp [ScratchRegister])
+  have fd : ResidentFrame s.footprint s.machine d := updateFrame fc .x13 _ (by simp [ScratchRegister])
   have pd : d.regs.get? .PC = some (address base 80) := by id_regs
   have pdPtr : d.regs.get? .x11 = some (address s.layout.conn 2048) := by unfold d c afterStore; id_regs
   have pdVal : d.regs.get? .x13 = some (BitVec.ofNat 64 (opened+1)) := by id_regs
@@ -119,7 +120,7 @@ theorem committed {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l
     storeStep e fd 80 2 (by decide) (by decide) pd (r 13) (r 11) 104 _ _ _
       (address_add s.layout.conn 2048 104) canWrite rfl
       (read11 pdPtr) (read11 (read_staged pdPtr (by decide))) (read13 (read_staged pdVal (by decide)))
-  have ft : ProtectedFrame s.footprint s.machine t := storeFrame e fd 80 2 _ _ canWrite
+  have ft : ResidentFrame s.footprint s.machine t := storeFrame e fd 80 2 _ _ canWrite
   have pt : t.regs.get? .PC = some (address base 82) := by unfold t afterStore; id_regs
   have wq : Executes [plain base 82 2] t q :=
     jumpStep e ft 82 28 2 (by decide) (by decide) (by decide) pt (-54) (jumpTarget _ _ _ _ (by decide)) rfl

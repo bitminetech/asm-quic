@@ -28,12 +28,13 @@ theorem keptOutside (r : Register) (hr : ¬ changed r) :
 
 theorem reloadFrame (f : ExitFrame g m) (n : Nat) :
     Frame g (restoreState m g.base g.saved n) := by
-  refine ⟨?_,?_⟩
+  refine ⟨?_,?_,?_⟩
   · intro r hr
     obtain ⟨pc,next,_,kept⟩ := keptOutside r hr
     rw [load_kept _ _ _ _ pc next _ (fun i _ => kept i),f.regs r hr]
   · intro j hj
     rw [load_memory,f.ram _ hj]
+  · intro i hi;rw [load_memory];exact f.retains i hi
 
 theorem unwindFrame (f : ExitFrame g m) : Frame g (unwound g m) :=
   (((reloadFrame f 13).set .nextPC _ (by decide)).set .x2 _ (by decide)).set .PC _ (by decide)

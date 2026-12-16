@@ -259,7 +259,7 @@ END_FUNCTION quic_record_sent
  * flight accounting and process its frame references in order.
  */
 LOCAL_FUNCTION quic_record_gone
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   32
     mov     %rdi, %r15
     mov     QRG_CONN(%rsi), %rbx
     mov     QRG_RECORD(%rsi), %rbp
@@ -294,27 +294,26 @@ LOCAL_FUNCTION quic_record_gone
     and     $0xFF, %eax
     mov     %rax, X24(%rsp)
     lea     SR_FRAMES(%rbp), %rax
-    mov     %rax, X25(%rsp)
+    sub     %r15, %rax
+    mov     %rax, (32 + QRL_REF)(%rsp)
+    sub     %r15, %rbx
 3:  cmpq    $0, X24(%rsp)
     je      9f
-    mov     X25(%rsp), %rdi
-    test    %r12, %r12
-    jz      4f
-    sub     %r15, %rdi
-    mov     %rdi, 32(%rsp)
     mov     %r15, %rdi
     lea     32(%rsp), %rsi
+    test    %r12, %r12
+    jz      4f
     call    quic_ref_acked
     jmp     5f
-4:  mov     %r13, %rsi
-    shr     $16, %rsi
-    movzbl  %sil, %esi
+4:  mov     %rbx, QRL_CONN(%rsi)
+    movzbl  (SR_INFO + 2)(%rbp), %eax
+    mov     %rax, QRL_SPACE(%rsi)
     call    quic_ref_lost
-5:  addq    $16, X25(%rsp)
+5:  addq    $16, (32 + QRL_REF)(%rsp)
     decq    X24(%rsp)
     jmp     3b
 9:  xor     %eax, %eax
-    LEAVE   SPACE_PTR_LOCALS
+    LEAVE   32
 END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(metadata, records) -> status. Scan the retired prefix. */
@@ -400,18 +399,6 @@ END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
 
-/* Lend the relative frame ref and result words from this caller's frame. */
-.macro LOOKUP_REF_STREAM locals
-    mov     %rbp, %rax
-    sub     %r15, %rax
-    mov     %rax, (32 + \locals)(%rsp)
-    mov     %r15, %rdi
-    lea     (32 + \locals)(%rsp), %rsi
-    lea     (40 + \locals)(%rsp), %rdx
-    call    quic_ref_stream
-    mov     (40 + \locals)(%rsp), %rax
-.endm
-
 /* quic_ref_acked(state, ref_offset) -> status. The lookup writes the
  * stream offset directly into the first word of the ACK request. */
 LOCAL_FUNCTION quic_ref_acked
@@ -452,16 +439,26 @@ LOCAL_FUNCTION quic_ref_acked
 END_FUNCTION quic_ref_acked
 .space 48  /* retain the placement of downstream linked functions */
 
-/* quic_ref_lost(ref, space): a frame of a lost packet goes out again. rbp the ref, r12 the space, then a flag. */
+/* quic_ref_lost(state, request) -> status. A zero mask selects STREAM.
+ * All stream references share the same generation check. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   (SPACE_PTR_LOCALS + 16)
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
+    ENTER   0, 0, 2
+    mov     %rdi, %rbx
+    mov     QRL_REF(%rsi), %rbp
+    add     %rbx, %rbp
+    mov     QRL_CONN(%rsi), %r12
+    add     %rbx, %r12
     movzbl  (%rbp), %eax
+    xor     %r13d, %r13d
+    cmp     $FR_STREAM, %eax
+    je      4f
     cmp     $FR_CRYPTO, %eax
     jne     1f
-    mov     %r12, %rsi
-    SPACE_PTR 0
+    lea     QRL_SPACE(%rsi), %rdi
+    mov     %rsp, %rsi
+    call    quic_space
+    mov     (%rsp), %rax
+    add     %r12, %rax
     testq   $SPF_DISCARDED, SP_FLAGS(%rax)
     jnz     9f
     mov     8(%rbp), %rcx
@@ -471,12 +468,37 @@ LOCAL_FUNCTION quic_ref_lost
     jae     9f
     mov     %rcx, SP_CTX_SENT(%rax)
     jmp     9f
-1:  cmp     $FR_STREAM, %eax
-    jne     2f
-    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
+1:  mov     $CF_MAX_DATA, %ecx
+    cmp     $FR_MAX_DATA, %al
+    je      7f
+    mov     $CF_MAX_STREAMS, %ecx
+    cmp     $FR_MAX_STREAMS, %al
+    je      7f
+    mov     $CF_DONE_FRAME, %ecx
+    cmp     $FR_DONE, %al
+    je      7f
+    cmp     $FR_RETIRE, %al
+    jne     3f
+    movl    4(%rbp), %ecx
+    mov     %rcx, C_RETIRE_SEQ(%r12)
+    jmp     9f
+3:  mov     $SF_MSD, %r13d
+    cmp     $FR_MAX_STREAM_DATA, %al
+    je      4f
+    mov     $SF_RESET_SEND, %r13d
+    cmp     $FR_RESET, %al
+    je      4f
+    mov     $SF_STOP_SEND, %r13d
+    cmp     $FR_STOP, %al
+    jne     9f
+4:  mov     %rsp, %rdx
+    call    quic_ref_stream
+    mov     (%rsp), %rax
     test    %rax, %rax
     jz      9f
-    lea     (%r15,%rax), %rdi
+    lea     (%rbx,%rax), %rdi
+    test    %r13, %r13
+    jnz     6f
     mov     8(%rbp), %rax
     shl     $16, %rax
     shr     $16, %rax
@@ -490,37 +512,13 @@ LOCAL_FUNCTION quic_ref_lost
     mov     %rcx, QSL_FIN(%rsi)
     call    quic_stream_lost
     jmp     9f
-2:  mov     $CF_MAX_DATA, %ecx
-    cmp     $FR_MAX_DATA, %al
-    je      7f
-    mov     $CF_MAX_STREAMS, %ecx
-    cmp     $FR_MAX_STREAMS, %al
-    je      7f
-    mov     $CF_DONE_FRAME, %ecx
-    cmp     $FR_DONE, %al
-    je      7f
-    cmp     $FR_RETIRE, %al
-    jne     3f
-    movl    4(%rbp), %ecx
-    mov     %rcx, C_RETIRE_SEQ(%rbx)
+6:  or      %r13, S_FLAGS(%rdi)
     jmp     9f
-3:  mov     $SF_MSD, %r12d
-    cmp     $FR_MAX_STREAM_DATA, %al
-    je      4f
-    mov     $SF_RESET_SEND, %r12d
-    cmp     $FR_RESET, %al
-    je      4f
-    mov     $SF_STOP_SEND, %r12d
-    cmp     $FR_STOP, %al
-    jne     9f
-4:  LOOKUP_REF_STREAM SPACE_PTR_LOCALS
-    test    %rax, %rax
-    jz      9f
-    or      %r12, S_FLAGS(%r15,%rax)
-    jmp     9f
-7:  or      %rcx, C_FLAGS(%rbx)
-9:  LEAVE   (SPACE_PTR_LOCALS + 16)
+7:  or      %rcx, C_FLAGS(%r12)
+9:  xor     %eax, %eax
+    LEAVE   0, 0, 2
 END_FUNCTION quic_ref_lost
+.space 48  /* retain the placement of downstream linked functions */
 
 /* The frame ref and stream result are state-relative. See recovery.md. */
 LOCAL_FUNCTION quic_ref_stream

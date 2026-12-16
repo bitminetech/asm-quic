@@ -22,7 +22,7 @@ open Sail.ConcurrencyInterfaceV1.PreSail
 
 theorem stable.set {g : Guest} (h : stable g s) (r : Register) (v : RegisterType r)
     (changed : scratch r ∨ r ∈ saved) : stable g (setReg s r v) := by
-  refine ⟨fun q nq ns => (h.1 q nq ns).trans (read_put_other _ _ _ _ ?_).symm,h.2⟩
+  refine ⟨fun q nq ns => (h.1 q nq ns).trans (read_put_other _ _ _ _ ?_).symm,h.2,h.retains⟩
   exact fun eq => changed.elim (fun bad => nq (eq.symm ▸ bad)) (fun bad => ns (eq.symm ▸ bad))
 
 theorem setupCopy (h : Invariant c (.setup dest cap) data s) :

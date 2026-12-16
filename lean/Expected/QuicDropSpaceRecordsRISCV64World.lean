@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicDropSpaceRecordsRISCV64Restore
 import Expected.QuicDropSpaceRecordsBaseline
 import Expected.QuicVgetRISCV64Baseline
@@ -55,6 +56,7 @@ def MemoryFrame (g : Guest) (m : RAMMachine) (n : Nat) :=
 structure Frame (g : Guest) (m : RAMMachine) : Prop where
   regs : ∀ r, ¬ changed r → m.regs.get? r = g.s.regs.get? r
   ram : MemoryFrame g m g.extent
+  retains : RetainsRAM g.s m
 
 def readable (g : Guest) (p : Address) (n : Nat) :=
   n = 8 ∧ (writer g p ∨ p = g.a.b.request ∨ p = g.a.b.request+8)

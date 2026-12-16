@@ -86,7 +86,7 @@ theorem release_round (e : Loaded l a) {off : Nat} (k : CallReady a s off)
   have step : Quic.HeapFree.RISCV64.Steps p.heapEntry (releaseTrace arg heap b) s t := run.2.1
   rw [argEq,show releaseTrace q heap b = releaseTrace q h b from releaseTrace_view q h agree b] at step
   have ret : t.regs.get? .PC = some (returnPC a.callee) := abi.1
-  have fr : ProtectedFrame a.footprint s t := abi.2.2
+  have fr : ResidentFrame a.footprint s t := abi.2.2
   have base : arg.state = p.state := k.arguments.1
   have out : bytes a t = Quic.HeapFree.Registered.outputBytes (bytes a s) arg heap := result
   have mem : MemoryFrame p.stateRegion.Contains (bytes a s) (bytes a t) := by

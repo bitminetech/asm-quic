@@ -649,71 +649,130 @@ quic_close_timer(conn, now) -> status
 
 ## Function `quic_discard_space`
 
-Discards the keys of a packet number space (RFC 9001 section 4.9).
+Discards the keys of one packet number space.
 
 ### Signature
 
 ```
-quic_discard_space(space)
+quic_discard_space(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `state` | state | Portable node allocation with the extent from the node header. |
+| `request` | input | 16 bytes with the little-endian u64 connection offset and space (0 Initial, 1 Handshake, 2 Application). |
+
+### Returns
+
+- `QUIC_OK` (0).
+
+### Caller must
+
+- Pass a live connection in the node's connection table and keep its state-relative spans inside the supplied allocation.
+- Lend exclusive access to the node. Keep the aligned input separate from the state and callee stack and readable throughout the call.
+- Provide the stack and storage required by the nested calls.
+- Supply a valid sent ring for `quic_drop_space_records` and valid recovery fields for `quic_set_loss_timer`.
+- Provide separately owned CRYPTO send and receive allocations or zero offsets. Preserve the lifetime of all other allocations.
+- Treat layout, role, selection flags and the callees' declared control decisions as public. Protect keys and payloads during preparation, invocation and use of the results.
 
 ### Function does
 
-- Takes its packets out of the bytes in flight.
-- Frees its CRYPTO buffers.
-- Starts the probe count again (RFC 9002 section 6.2.2).
+- Leaves the node unchanged if the space has already been discarded.
+- Sets the discard flag and removes the space's packets from flight accounting without generating ACK or loss callbacks.
+- Releases both CRYPTO buffers and clears their offsets, the send length, the sent count and the pending ACK count.
+- Clears the scheduled ACK, loss deadline and last eliciting send time to `NONE`.
+- Resets the probe count and recomputes the loss timer.
 
 ### Function never
 
 - Makes an OS call.
+- Writes the input or retains the caller's pointer.
+
+### Effects
+
+- The enclosing operation controls publication of changes to the node.
+- Released storage returns to the node heap. The caller must discard all outstanding references to that storage.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 112 bytes on x86-64 and ARM64 and 128 bytes on RISC-V. The x86-64 figure includes the return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_discard_space`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `space`.
+- Argument order is `state`, then `request`.
+
+### Reference
+
+- RFC 9001 §4.9 and RFC 9002 §§6.2.2 and 6.4.
+- [Lean reference](../../lean/Reference/QuicDiscardSpace.lean) and [formal contract](../formal/quic-discard-space.md).
+- `equal` covers the first return and all nested calls on [ARM64](../../lean/Expected/QuicDiscardSpaceARM64.lean) and [x86-64](../../lean/Expected/QuicDiscardSpaceX86.lean) for Linux, Windows and macOS, and on [RV64](../../lean/Expected/QuicDiscardSpaceRISCV64.lean) for Linux.
 
 ## Function `quic_confirm`
 
-Confirms the handshake.
+Confirms a client handshake.
 
 ### Signature
 
 ```
-quic_confirm()
+quic_confirm(state, connection) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | state | Portable node allocation with the extent from the node header. |
+| `connection` | input | 8 bytes containing the little-endian u64 state-relative connection offset. |
+
+### Returns
+
+- `QUIC_OK` (0).
+
+### Caller must
+
+- Pass a live connection in the node's connection table and keep its state-relative spans inside the supplied allocation.
+- Lend exclusive access to the node. Keep the aligned input separate from the state and callee stack and readable throughout the call.
+- Provide the stack and storage required by the nested calls.
+- Supply a client awaiting confirmation and an independently owned TLS block or a zero TLS offset.
+- Meet the requirements of [space discard](connections.md#function-quic_discard_space) for the Handshake space when selected.
+- Treat layout, role, selection flags and the callees' declared control decisions as public. Protect keys and payloads during preparation, invocation and use of the results.
 
 ### Function does
 
-- Discards the Handshake keys.
-- Frees the TLS block.
+- Sets `CF_CONFIRMED` and discards the Handshake space.
+- Releases the TLS block and sets its offset to zero.
 
 ### Function never
 
 - Makes an OS call.
+- Writes the input or retains the caller's pointer.
+
+### Effects
+
+- The enclosing operation controls publication of changes to the node.
+- Released storage returns to the node heap. The caller must discard all outstanding references to that storage.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 80 bytes on x86-64, 112 bytes on ARM64 and 128 bytes on RISC-V. The x86-64 figure includes the return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_confirm`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
+- Argument order is `state`, then `connection`.
+
+### Reference
+
+- RFC 9001 §§4.1 and 4.9.
+- [Lean reference](../../lean/Reference/QuicConfirm.lean) and [formal contract](../formal/quic-confirm.md).
+- `equal` covers the first return and all nested calls on [ARM64](../../lean/Expected/QuicConfirmARM64.lean) and [x86-64](../../lean/Expected/QuicConfirmX86.lean) for Linux, Windows and macOS, and on [RV64](../../lean/Expected/QuicConfirmRISCV64.lean) for Linux.
 
 ## Function `quic_idle_reset`
 

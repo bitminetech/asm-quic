@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Data
 
 noncomputable section
@@ -67,7 +68,7 @@ def jump (b : Baseline.Address) (m : RAMMachine) (i : Nat) : RAMMachine :=
   retired (put m .nextPC (address b i)) (address b i)
 
 theorem branchStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (i j n : Nat)
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (i j n : Nat)
     (site : i ∈ sites) (even : i % 2 = 0) (targetEven : j % 2 = 0)
     (pc : m.regs.get? .PC = some (address l.actualEntry i))
     (imm : BitVec 13) (offset : address l.actualEntry i + sign_extend (m := 64) imm =
@@ -82,12 +83,12 @@ theorem branchStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     Executes [plain l.actualEntry i n] m
       (jump l.actualEntry m (if branchCond a b op then j else i+n)) := by
   let q := staged l.actualEntry m i n
-  have fq : ProtectedFrame s.footprint s.machine q := afterStaging fr
+  have fq : ResidentFrame s.footprint s.machine q := afterStaging fr
   have aligned : Sail.BitVec.access (address l.actualEntry i + sign_extend (m := 64) imm) 0 = 0#1 := by
     rw [offset]
     exact pc_even e j targetEven
   have act := executeBranch q (address l.actualEntry i) imm left right a b
-    (read_staged pc (by decide)) ha hb aligned (zca_of_frame fq e.misa) op which
+    (read_staged pc (by decide)) ha hb aligned (zca_of_frame fq.protectedFrame e.misa) op which
   rw [offset] at act
   have obs : (observed (fetchWidth i n) (.BTYPE (imm,right,left,op))).run m =
       .ok (plain l.actualEntry i n) m := by
@@ -113,7 +114,7 @@ theorem direct_jump (s : RAMMachine) (pc next : Baseline.Address) (displacement 
   rfl
 
 theorem jumpStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (i j n : Nat)
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (i j n : Nat)
     (site : i ∈ sites) (even : i % 2 = 0) (targetEven : j % 2 = 0)
     (pc : m.regs.get? .PC = some (address l.actualEntry i))
     (imm : BitVec 21) (offset : address l.actualEntry i + sign_extend (m := 64) imm =
@@ -121,12 +122,12 @@ theorem jumpStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
     (dec : decodedAt i = (n, .JAL (imm,r 0))) :
     Executes [plain l.actualEntry i n] m (jump l.actualEntry m j) := by
   let q := staged l.actualEntry m i n
-  have fq : ProtectedFrame s.footprint s.machine q := afterStaging fr
+  have fq : ResidentFrame s.footprint s.machine q := afterStaging fr
   have aligned : Sail.BitVec.access (address l.actualEntry i + sign_extend (m := 64) imm) 0 = 0#1 := by
     rw [offset]
     exact pc_even e j targetEven
   have act := direct_jump q (address l.actualEntry i) (address l.actualEntry (i+n)) imm
-    (read_staged pc (by decide)) (read_put _ _ _) aligned (zca_of_frame fq e.misa)
+    (read_staged pc (by decide)) (read_put _ _ _) aligned (zca_of_frame fq.protectedFrame e.misa)
   rw [offset] at act
   have obs : (observed (fetchWidth i n) (.JAL (imm,r 0))).run m =
       .ok (plain l.actualEntry i n) m := by
@@ -136,17 +137,17 @@ theorem jumpStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
   simpa only [jump, q, staged, putPut] using run
 
 theorem retStep {l : Load .linuxRV} {s : Guest} (e : Loaded l s)
-    {m : RAMMachine} (fr : ProtectedFrame s.footprint s.machine m) (pc : m.regs.get? .PC = some (address l.actualEntry 86)) :
+    {m : RAMMachine} (fr : ResidentFrame s.footprint s.machine m) (pc : m.regs.get? .PC = some (address l.actualEntry 86)) :
     let q := staged l.actualEntry m 86 2
     Executes [plain l.actualEntry 86 2] m
       (retired (put q .nextPC (returnPC l)) (returnPC l)) := by
   intro q
-  have fq : ProtectedFrame s.footprint s.machine q := afterStaging fr
+  have fq : ResidentFrame s.footprint s.machine q := afterStaging fr
   have link : q.regs.get? .x1 = some (returnPC l) :=
     (fq.1 _ (by simp [ScratchRegister])).symm.trans e.atLink
   have exec := run_link_return q _ _ link (read_put _ _ _) (lowbit _ e.returnAligned)
-    (zca_of_frame fq e.misa)
-    (landing_disabled_of_frame fq e.misa e.supervisor e.machineConfig e.mode)
+    (zca_of_frame fq.protectedFrame e.misa)
+    (landing_disabled_of_frame fq.protectedFrame e.misa e.supervisor e.machineConfig e.mode)
   apply step_one e fr 86 2 (by decide) (by decide) pc (.JALR (0,r 1,r 0)) rfl _ _ rfl _ exec
     (read_put _ _ _)
   have readPC : (get_arch_pc ()).run m = .ok (address l.actualEntry 86) m := run_read _ _ _ pc
@@ -203,10 +204,10 @@ theorem read17 {m : RAMMachine} {v : Baseline.Address} (h : m.regs.get? .x17 = s
 theorem read0 (m : RAMMachine) : (rX_bits (r 0)).run m = .ok 0 m := rfl
 
 theorem jumpFrame {s : Guest} {m : RAMMachine} {base : Baseline.Address}
-    (fr : ProtectedFrame s.footprint s.machine m) (i : Nat) :
-    ProtectedFrame s.footprint s.machine (jump base m i) :=
-  frame_trans (frame_trans fr (frame_put _ _ _ _ (by simp [ScratchRegister])))
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))
+    (fr : ResidentFrame s.footprint s.machine m) (i : Nat) :
+    ResidentFrame s.footprint s.machine (jump base m i) :=
+  resident_trans (resident_trans fr (resident_put _ _ _ _ (by simp [ScratchRegister])))
+    (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem branchTarget (base : Baseline.Address) (i j : Nat) (delta : BitVec 13)
     (sum : BitVec.ofNat 64 i + sign_extend (m := 64) delta = BitVec.ofNat 64 j) :

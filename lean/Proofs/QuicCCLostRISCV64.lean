@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Requirements.QuicCCLostRISCV64
 import Proofs.QuicCCLostReference
 import Proofs.RISCV64StableRAM
@@ -221,17 +222,17 @@ private theorem execute_store64 (s t : RAMMachine) (reg : BitVec 5) (imm : BitVe
 
 
 private theorem fetchAt (c : Context) {s : RAMMachine} (i : Nat) (hi : i ∈ offsets)
-    (frame : ProtectedFrame c.footprint c.p.entry s)
+    (frame : ResidentFrame c.footprint c.p.entry s)
     (pc : s.regs.get? .PC = some (relativeAddress c.p.base i)) :
     (fetch ()).run s = .ok (if isRVC (halfword i) then .F_RVC (halfword i)
       else .F_Base (highHalf c.map c.p.base i ++ halfword i)) s := by
-  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame c.misa)
+  exact fetch_from_mapping _ _ _ pc (c.codeAligned i hi) (zca_of_frame frame.protectedFrame c.misa)
     (initialFetchGranules_to_fetchGranules (c.fetch s frame i hi))
 
 private theorem landingDisabled (c : Context) {s : RAMMachine}
-    (frame : ProtectedFrame c.footprint c.p.entry s) :
+    (frame : ResidentFrame c.footprint c.p.entry s) :
     (currentlyEnabled .Ext_Zicfilp).run s = .ok false s :=
-  landing_disabled_of_frame frame c.misa c.supervisor c.machine c.privilege
+  landing_disabled_of_frame frame.protectedFrame c.misa c.supervisor c.machine c.privilege
 
 private theorem alignedOffset (pointer : Address) (a : Nat) (p : pointer.toNat % 8 = 0)
     (off : a % 8 = 0) : (pointer + BitVec.ofNat 64 a).toNat % 8 = 0 := by
@@ -241,7 +242,7 @@ private theorem readMapped (c : Context) {s : RAMMachine} (reg : regidx)
     (pointer immediate a : Address) (address : pointer + immediate = a)
     (which : ReadAddress c.p a)
     (aligned : a.toNat % 8 = 0)
-    (frame : ProtectedFrame c.footprint c.p.entry s)
+    (frame : ResidentFrame c.footprint c.p.entry s)
     (memory : WordUnchanged c.p.entry s (c.physicalRead a))
     (source : (rX_bits reg).run s = .ok pointer s) :
     (vmem_read reg immediate 8 (.Load .Data) false false false).run s =
@@ -265,7 +266,7 @@ private theorem writeMapped (c : Context) {s : RAMMachine} (reg : BitVec 5)
     (which : off = recoveryOffset ∨ off = windowOffset ∨ off = thresholdOffset)
     (address : c.p.conn + 2047#64 + sign_extend (m := 64) imm = c.p.conn + off)
     (aligned : (c.p.conn + off).toNat % 8 = 0)
-    (frame : ProtectedFrame c.footprint c.p.entry s)
+    (frame : ResidentFrame c.footprint c.p.entry s)
     (pointer : s.regs.get? .x15 = some (c.p.conn + 2047))
     (source : (rX_bits (r reg)).run s = .ok value s) :
     (execute_STORE imm (r reg) (r 15) 8).run s =
@@ -354,31 +355,31 @@ private theorem relativeAdvance (base : Address) (n m : Nat) :
   simp [relativeAddress, BitVec.add_assoc, BitVec.ofNat_add]
 
 private theorem frameSet (c : Context) {s : RAMMachine}
-    (h : ProtectedFrame c.footprint c.p.entry s)
+    (h : ResidentFrame c.footprint c.p.entry s)
     (reg : Register) (value : RegisterType reg) (scratch : ScratchRegister reg) :
-    ProtectedFrame c.footprint c.p.entry (put s reg value) :=
-  frame_trans h (frame_put _ _ _ _ scratch)
+    ResidentFrame c.footprint c.p.entry (put s reg value) :=
+  resident_trans h (resident_put _ _ _ _ scratch)
 
 private theorem frameStore (c : Context) {s : RAMMachine}
-    (h : ProtectedFrame c.footprint c.p.entry s) (off value : Address)
+    (h : ResidentFrame c.footprint c.p.entry s) (off value : Address)
     (which : off = recoveryOffset ∨ off = windowOffset ∨ off = thresholdOffset) :
-    ProtectedFrame c.footprint c.p.entry (patchWord s (c.physical off) value) :=
-  frame_trans h (frame_patchWord _ _ _ _ (c.physicalSeparate off which))
+    ResidentFrame c.footprint c.p.entry (patchWord s (c.physical off) value) :=
+  resident_trans h (resident_patchWord _ _ _ _ (c.physicalSeparate off which))
 
 private theorem replayNoReaction (c : Context)
     (epoch : ¬ newEpoch (before c) (sentWord c)) :
     ∃ t, Fetched c.p.base c.p.entry (expectedTrace c) t ∧ t.mem = referenceMemory c ∧
       NormalReturn c t ∧ (expectedTrace c).length ≤ 16 := by
   let s0 := c.p.entry
-  have frame0 : ProtectedFrame c.footprint c.p.entry s0 := frame_refl _ _
+  have frame0 : ResidentFrame c.footprint c.p.entry s0 := resident_refl _ _
   let staged0 := put s0 .nextPC ((relativeAddress c.p.base 0) + 4#64)
   let effect0 := put staged0 .x15 ((c.p.conn + 2047))
   let s1 := put effect0 .PC (relativeAddress c.p.base 4)
-  have stagedFrame0 : ProtectedFrame c.footprint c.p.entry staged0 :=
+  have stagedFrame0 : ResidentFrame c.footprint c.p.entry staged0 :=
     frameSet c frame0 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame0 : ProtectedFrame c.footprint c.p.entry effect0 :=
+  have effectFrame0 : ResidentFrame c.footprint c.p.entry effect0 :=
     frameSet c stagedFrame0 .x15 _ (by simp [ScratchRegister])
-  have frame1 : ProtectedFrame c.footprint c.p.entry s1 :=
+  have frame1 : ResidentFrame c.footprint c.p.entry s1 :=
     frameSet c effectFrame0 .PC _ (by simp [ScratchRegister])
   have atPC0 : s0.regs.get? .PC = some (relativeAddress c.p.base 0) := by
     simpa [s0, relativeAddress] using c.pc
@@ -400,11 +401,11 @@ private theorem replayNoReaction (c : Context)
   let staged4 := put s1 .nextPC ((relativeAddress c.p.base 4) + 2#64)
   let effect4 := put staged4 .x11 ((sentWord c))
   let s2 := put effect4 .PC (relativeAddress c.p.base 6)
-  have stagedFrame4 : ProtectedFrame c.footprint c.p.entry staged4 :=
+  have stagedFrame4 : ResidentFrame c.footprint c.p.entry staged4 :=
     frameSet c frame1 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame4 : ProtectedFrame c.footprint c.p.entry effect4 :=
+  have effectFrame4 : ResidentFrame c.footprint c.p.entry effect4 :=
     frameSet c stagedFrame4 .x11 _ (by simp [ScratchRegister])
-  have frame2 : ProtectedFrame c.footprint c.p.entry s2 :=
+  have frame2 : ResidentFrame c.footprint c.p.entry s2 :=
     frameSet c effectFrame4 .PC _ (by simp [ScratchRegister])
   have atPC4 : s1.regs.get? .PC = some (relativeAddress c.p.base 4) := by
     exact read_put _ .PC _
@@ -422,7 +423,7 @@ private theorem replayNoReaction (c : Context)
     simp [effect4, staged4, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step4 : (retireFetched executeSite).run s1 = .ok true s2 :=
     retire_compressed executeSite 0x618c (.C_LD (0, cr 3, cr 3)) (relativeAddress c.p.base 4) (relativeAddress c.p.base 6) atPC4
-      fetch4 (decode4 s1 (zca_of_frame frame1 c.misa)) execute4 next4
+      fetch4 (decode4 s1 (zca_of_frame frame1.protectedFrame c.misa)) execute4 next4
   have trace4 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s2 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 4), some (c.p.sentPtr, 8), none))
       (by simp only [observeAt, atPC4, bind, Option.bind]; rw [relativeDelta]; simp [staged4, s1, s0, effect0, staged0, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -430,11 +431,11 @@ private theorem replayNoReaction (c : Context)
   let staged6 := put s2 .nextPC ((relativeAddress c.p.base 6) + 4#64)
   let effect6 := put staged6 .x13 ((before c).recovery)
   let s3 := put effect6 .PC (relativeAddress c.p.base 10)
-  have stagedFrame6 : ProtectedFrame c.footprint c.p.entry staged6 :=
+  have stagedFrame6 : ResidentFrame c.footprint c.p.entry staged6 :=
     frameSet c frame2 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame6 : ProtectedFrame c.footprint c.p.entry effect6 :=
+  have effectFrame6 : ResidentFrame c.footprint c.p.entry effect6 :=
     frameSet c stagedFrame6 .x13 _ (by simp [ScratchRegister])
-  have frame3 : ProtectedFrame c.footprint c.p.entry s3 :=
+  have frame3 : ResidentFrame c.footprint c.p.entry s3 :=
     frameSet c effectFrame6 .PC _ (by simp [ScratchRegister])
   have atPC6 : s2.regs.get? .PC = some (relativeAddress c.p.base 6) := by
     exact read_put _ .PC _
@@ -460,11 +461,11 @@ private theorem replayNoReaction (c : Context)
   let staged10 := put s3 .nextPC ((relativeAddress c.p.base 10) + 4#64)
   let effect10 := put staged10 .nextPC (relativeAddress c.p.base 46)
   let s4 := put effect10 .PC (relativeAddress c.p.base 46)
-  have stagedFrame10 : ProtectedFrame c.footprint c.p.entry staged10 :=
+  have stagedFrame10 : ResidentFrame c.footprint c.p.entry staged10 :=
     frameSet c frame3 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame10 : ProtectedFrame c.footprint c.p.entry effect10 :=
+  have effectFrame10 : ResidentFrame c.footprint c.p.entry effect10 :=
     frameSet c stagedFrame10 .nextPC _ (by simp [ScratchRegister])
-  have frame4 : ProtectedFrame c.footprint c.p.entry s4 :=
+  have frame4 : ResidentFrame c.footprint c.p.entry s4 :=
     frameSet c effectFrame10 .PC _ (by simp [ScratchRegister])
   have atPC10 : s3.regs.get? .PC = some (relativeAddress c.p.base 10) := by
     exact read_put _ .PC _
@@ -489,7 +490,7 @@ private theorem replayNoReaction (c : Context)
     have known : staged10.regs.get? .PC = some (relativeAddress c.p.base 10) := by
       simpa only [staged10, read_put_other _ .nextPC .PC _ (by decide)] using atPC10
     have h := branchGE staged10 (relativeAddress c.p.base 10) 36 11 ((before c).recovery) (sentWord c) known left10 right10
-      align10 (zca_of_frame stagedFrame10 c.misa)
+      align10 (zca_of_frame stagedFrame10.protectedFrame c.misa)
     simpa only [executeSite, effect10, if_pos condition10, jump10] using h
   have next10 : effect10.regs.get? .nextPC = some (relativeAddress c.p.base 46) := by
     simp [effect10, staged10, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
@@ -503,11 +504,11 @@ private theorem replayNoReaction (c : Context)
   let staged46 := put s4 .nextPC ((relativeAddress c.p.base 46) + 2#64)
   let effect46 := put staged46 .x10 (0)
   let s5 := put effect46 .PC (relativeAddress c.p.base 48)
-  have stagedFrame46 : ProtectedFrame c.footprint c.p.entry staged46 :=
+  have stagedFrame46 : ResidentFrame c.footprint c.p.entry staged46 :=
     frameSet c frame4 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame46 : ProtectedFrame c.footprint c.p.entry effect46 :=
+  have effectFrame46 : ResidentFrame c.footprint c.p.entry effect46 :=
     frameSet c stagedFrame46 .x10 _ (by simp [ScratchRegister])
-  have frame5 : ProtectedFrame c.footprint c.p.entry s5 :=
+  have frame5 : ResidentFrame c.footprint c.p.entry s5 :=
     frameSet c effectFrame46 .PC _ (by simp [ScratchRegister])
   have atPC46 : s4.regs.get? .PC = some (relativeAddress c.p.base 46) := by
     exact read_put _ .PC _
@@ -520,7 +521,7 @@ private theorem replayNoReaction (c : Context)
     simp [effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step46 : (retireFetched executeSite).run s4 = .ok true s5 :=
     retire_compressed executeSite 0x4501 (.C_LI (0, r 10)) (relativeAddress c.p.base 46) (relativeAddress c.p.base 48) atPC46
-      fetch46 (decode46 s4 (zca_of_frame frame4 c.misa)) execute46 next46
+      fetch46 (decode46 s4 (zca_of_frame frame4.protectedFrame c.misa)) execute46 next46
   have trace46 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s5 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 46), none, none))
       (by simp only [observeAt, atPC46, bind, Option.bind]; rw [relativeDelta]; simp [staged46, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -528,11 +529,11 @@ private theorem replayNoReaction (c : Context)
   let staged48 := put s5 .nextPC ((relativeAddress c.p.base 48) + 2#64)
   let effect48 := put staged48 .nextPC c.p.target
   let s6 := put effect48 .PC c.p.target
-  have stagedFrame48 : ProtectedFrame c.footprint c.p.entry staged48 :=
+  have stagedFrame48 : ResidentFrame c.footprint c.p.entry staged48 :=
     frameSet c frame5 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame48 : ProtectedFrame c.footprint c.p.entry effect48 :=
+  have effectFrame48 : ResidentFrame c.footprint c.p.entry effect48 :=
     frameSet c stagedFrame48 .nextPC _ (by simp [ScratchRegister])
-  have frame6 : ProtectedFrame c.footprint c.p.entry s6 :=
+  have frame6 : ResidentFrame c.footprint c.p.entry s6 :=
     frameSet c effectFrame48 .PC _ (by simp [ScratchRegister])
   have atPC48 : s5.regs.get? .PC = some (relativeAddress c.p.base 48) := by
     exact read_put _ .PC _
@@ -541,12 +542,12 @@ private theorem replayNoReaction (c : Context)
     rfl
   have execute48 : (executeSite (.C_JR (r 1))).run staged48 = .ok (.Retire_Success ()) effect48 := by
     apply run_link_return staged48 _ _ (by simp [staged48, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra]) (read_put _ .nextPC _)
-      c.target (zca_of_frame stagedFrame48 c.misa) (landingDisabled c stagedFrame48)
+      c.target (zca_of_frame stagedFrame48.protectedFrame c.misa) (landingDisabled c stagedFrame48)
   have next48 : effect48.regs.get? .nextPC = some c.p.target := by
     simp [effect48, staged48, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step48 : (retireFetched executeSite).run s5 = .ok true s6 :=
     retire_compressed executeSite 0x8082 (.C_JR (r 1)) (relativeAddress c.p.base 48) c.p.target atPC48
-      fetch48 (decode48 s5 (zca_of_frame frame5 c.misa)) execute48 next48
+      fetch48 (decode48 s5 (zca_of_frame frame5.protectedFrame c.misa)) execute48 next48
   have trace48 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s6 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 48), none, none))
       (by simp only [observeAt, atPC48, bind, Option.bind]; rw [relativeDelta]; simp [staged48, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -576,15 +577,15 @@ private theorem replayAboveFloor (c : Context)
     simpa [halfNat, minimumWindow] using small
   have compareFloorNat : ¬ (((before c).window >>> 1).toNat < 2400) := compareFloor
   let s0 := c.p.entry
-  have frame0 : ProtectedFrame c.footprint c.p.entry s0 := frame_refl _ _
+  have frame0 : ResidentFrame c.footprint c.p.entry s0 := resident_refl _ _
   let staged0 := put s0 .nextPC ((relativeAddress c.p.base 0) + 4#64)
   let effect0 := put staged0 .x15 ((c.p.conn + 2047))
   let s1 := put effect0 .PC (relativeAddress c.p.base 4)
-  have stagedFrame0 : ProtectedFrame c.footprint c.p.entry staged0 :=
+  have stagedFrame0 : ResidentFrame c.footprint c.p.entry staged0 :=
     frameSet c frame0 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame0 : ProtectedFrame c.footprint c.p.entry effect0 :=
+  have effectFrame0 : ResidentFrame c.footprint c.p.entry effect0 :=
     frameSet c stagedFrame0 .x15 _ (by simp [ScratchRegister])
-  have frame1 : ProtectedFrame c.footprint c.p.entry s1 :=
+  have frame1 : ResidentFrame c.footprint c.p.entry s1 :=
     frameSet c effectFrame0 .PC _ (by simp [ScratchRegister])
   have atPC0 : s0.regs.get? .PC = some (relativeAddress c.p.base 0) := by
     simpa [s0, relativeAddress] using c.pc
@@ -606,11 +607,11 @@ private theorem replayAboveFloor (c : Context)
   let staged4 := put s1 .nextPC ((relativeAddress c.p.base 4) + 2#64)
   let effect4 := put staged4 .x11 ((sentWord c))
   let s2 := put effect4 .PC (relativeAddress c.p.base 6)
-  have stagedFrame4 : ProtectedFrame c.footprint c.p.entry staged4 :=
+  have stagedFrame4 : ResidentFrame c.footprint c.p.entry staged4 :=
     frameSet c frame1 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame4 : ProtectedFrame c.footprint c.p.entry effect4 :=
+  have effectFrame4 : ResidentFrame c.footprint c.p.entry effect4 :=
     frameSet c stagedFrame4 .x11 _ (by simp [ScratchRegister])
-  have frame2 : ProtectedFrame c.footprint c.p.entry s2 :=
+  have frame2 : ResidentFrame c.footprint c.p.entry s2 :=
     frameSet c effectFrame4 .PC _ (by simp [ScratchRegister])
   have atPC4 : s1.regs.get? .PC = some (relativeAddress c.p.base 4) := by
     exact read_put _ .PC _
@@ -628,7 +629,7 @@ private theorem replayAboveFloor (c : Context)
     simp [effect4, staged4, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step4 : (retireFetched executeSite).run s1 = .ok true s2 :=
     retire_compressed executeSite 0x618c (.C_LD (0, cr 3, cr 3)) (relativeAddress c.p.base 4) (relativeAddress c.p.base 6) atPC4
-      fetch4 (decode4 s1 (zca_of_frame frame1 c.misa)) execute4 next4
+      fetch4 (decode4 s1 (zca_of_frame frame1.protectedFrame c.misa)) execute4 next4
   have trace4 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s2 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 4), some (c.p.sentPtr, 8), none))
       (by simp only [observeAt, atPC4, bind, Option.bind]; rw [relativeDelta]; simp [staged4, s1, s0, effect0, staged0, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -636,11 +637,11 @@ private theorem replayAboveFloor (c : Context)
   let staged6 := put s2 .nextPC ((relativeAddress c.p.base 6) + 4#64)
   let effect6 := put staged6 .x13 ((before c).recovery)
   let s3 := put effect6 .PC (relativeAddress c.p.base 10)
-  have stagedFrame6 : ProtectedFrame c.footprint c.p.entry staged6 :=
+  have stagedFrame6 : ResidentFrame c.footprint c.p.entry staged6 :=
     frameSet c frame2 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame6 : ProtectedFrame c.footprint c.p.entry effect6 :=
+  have effectFrame6 : ResidentFrame c.footprint c.p.entry effect6 :=
     frameSet c stagedFrame6 .x13 _ (by simp [ScratchRegister])
-  have frame3 : ProtectedFrame c.footprint c.p.entry s3 :=
+  have frame3 : ResidentFrame c.footprint c.p.entry s3 :=
     frameSet c effectFrame6 .PC _ (by simp [ScratchRegister])
   have atPC6 : s2.regs.get? .PC = some (relativeAddress c.p.base 6) := by
     exact read_put _ .PC _
@@ -666,11 +667,11 @@ private theorem replayAboveFloor (c : Context)
   let staged10 := put s3 .nextPC ((relativeAddress c.p.base 10) + 4#64)
   let effect10 := staged10
   let s4 := put effect10 .PC (relativeAddress c.p.base 14)
-  have stagedFrame10 : ProtectedFrame c.footprint c.p.entry staged10 :=
+  have stagedFrame10 : ResidentFrame c.footprint c.p.entry staged10 :=
     frameSet c frame3 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame10 : ProtectedFrame c.footprint c.p.entry effect10 :=
+  have effectFrame10 : ResidentFrame c.footprint c.p.entry effect10 :=
     stagedFrame10
-  have frame4 : ProtectedFrame c.footprint c.p.entry s4 :=
+  have frame4 : ResidentFrame c.footprint c.p.entry s4 :=
     frameSet c effectFrame10 .PC _ (by simp [ScratchRegister])
   have atPC10 : s3.regs.get? .PC = some (relativeAddress c.p.base 10) := by
     exact read_put _ .PC _
@@ -695,7 +696,7 @@ private theorem replayAboveFloor (c : Context)
     have known : staged10.regs.get? .PC = some (relativeAddress c.p.base 10) := by
       simpa only [staged10, read_put_other _ .nextPC .PC _ (by decide)] using atPC10
     have h := branchGE staged10 (relativeAddress c.p.base 10) 36 11 ((before c).recovery) (sentWord c) known left10 right10
-      align10 (zca_of_frame stagedFrame10 c.misa)
+      align10 (zca_of_frame stagedFrame10.protectedFrame c.misa)
     simpa only [executeSite, effect10, if_neg condition10, jump10] using h
   have next10 : effect10.regs.get? .nextPC = some (relativeAddress c.p.base 14) := by
     simp [effect10, staged10, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
@@ -709,11 +710,11 @@ private theorem replayAboveFloor (c : Context)
   let staged14 := put s4 .nextPC ((relativeAddress c.p.base 14) + 2#64)
   let effect14 := put staged14 .x12 ((nowWord c))
   let s5 := put effect14 .PC (relativeAddress c.p.base 16)
-  have stagedFrame14 : ProtectedFrame c.footprint c.p.entry staged14 :=
+  have stagedFrame14 : ResidentFrame c.footprint c.p.entry staged14 :=
     frameSet c frame4 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame14 : ProtectedFrame c.footprint c.p.entry effect14 :=
+  have effectFrame14 : ResidentFrame c.footprint c.p.entry effect14 :=
     frameSet c stagedFrame14 .x12 _ (by simp [ScratchRegister])
-  have frame5 : ProtectedFrame c.footprint c.p.entry s5 :=
+  have frame5 : ResidentFrame c.footprint c.p.entry s5 :=
     frameSet c effectFrame14 .PC _ (by simp [ScratchRegister])
   have atPC14 : s4.regs.get? .PC = some (relativeAddress c.p.base 14) := by
     exact read_put _ .PC _
@@ -731,7 +732,7 @@ private theorem replayAboveFloor (c : Context)
     simp [effect14, staged14, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step14 : (retireFetched executeSite).run s4 = .ok true s5 :=
     retire_compressed executeSite 0x6210 (.C_LD (0, cr 4, cr 4)) (relativeAddress c.p.base 14) (relativeAddress c.p.base 16) atPC14
-      fetch14 (decode14 s4 (zca_of_frame frame4 c.misa)) execute14 next14
+      fetch14 (decode14 s4 (zca_of_frame frame4.protectedFrame c.misa)) execute14 next14
   have trace14 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s5 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 14), some (c.p.nowPtr, 8), none))
       (by simp only [observeAt, atPC14, bind, Option.bind]; rw [relativeDelta]; simp [staged14, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -739,11 +740,11 @@ private theorem replayAboveFloor (c : Context)
   let staged16 := put s5 .nextPC ((relativeAddress c.p.base 16) + 4#64)
   let effect16 := patchWord staged16 (c.physical recoveryOffset) ((nowWord c))
   let s6 := put effect16 .PC (relativeAddress c.p.base 20)
-  have stagedFrame16 : ProtectedFrame c.footprint c.p.entry staged16 :=
+  have stagedFrame16 : ResidentFrame c.footprint c.p.entry staged16 :=
     frameSet c frame5 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame16 : ProtectedFrame c.footprint c.p.entry effect16 :=
+  have effectFrame16 : ResidentFrame c.footprint c.p.entry effect16 :=
     frameStore c stagedFrame16 recoveryOffset _ (Or.inl rfl)
-  have frame6 : ProtectedFrame c.footprint c.p.entry s6 :=
+  have frame6 : ResidentFrame c.footprint c.p.entry s6 :=
     frameSet c effectFrame16 .PC _ (by simp [ScratchRegister])
   have atPC16 : s5.regs.get? .PC = some (relativeAddress c.p.base 16) := by
     exact read_put _ .PC _
@@ -772,11 +773,11 @@ private theorem replayAboveFloor (c : Context)
   let staged20 := put s6 .nextPC ((relativeAddress c.p.base 20) + 4#64)
   let effect20 := put staged20 .x13 ((before c).window)
   let s7 := put effect20 .PC (relativeAddress c.p.base 24)
-  have stagedFrame20 : ProtectedFrame c.footprint c.p.entry staged20 :=
+  have stagedFrame20 : ResidentFrame c.footprint c.p.entry staged20 :=
     frameSet c frame6 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame20 : ProtectedFrame c.footprint c.p.entry effect20 :=
+  have effectFrame20 : ResidentFrame c.footprint c.p.entry effect20 :=
     frameSet c stagedFrame20 .x13 _ (by simp [ScratchRegister])
-  have frame7 : ProtectedFrame c.footprint c.p.entry s7 :=
+  have frame7 : ResidentFrame c.footprint c.p.entry s7 :=
     frameSet c effectFrame20 .PC _ (by simp [ScratchRegister])
   have atPC20 : s6.regs.get? .PC = some (relativeAddress c.p.base 20) := by
     exact read_put _ .PC _
@@ -811,11 +812,11 @@ private theorem replayAboveFloor (c : Context)
   let staged24 := put s7 .nextPC ((relativeAddress c.p.base 24) + 2#64)
   let effect24 := put staged24 .x13 (half)
   let s8 := put effect24 .PC (relativeAddress c.p.base 26)
-  have stagedFrame24 : ProtectedFrame c.footprint c.p.entry staged24 :=
+  have stagedFrame24 : ResidentFrame c.footprint c.p.entry staged24 :=
     frameSet c frame7 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame24 : ProtectedFrame c.footprint c.p.entry effect24 :=
+  have effectFrame24 : ResidentFrame c.footprint c.p.entry effect24 :=
     frameSet c stagedFrame24 .x13 _ (by simp [ScratchRegister])
-  have frame8 : ProtectedFrame c.footprint c.p.entry s8 :=
+  have frame8 : ResidentFrame c.footprint c.p.entry s8 :=
     frameSet c effectFrame24 .PC _ (by simp [ScratchRegister])
   have atPC24 : s7.regs.get? .PC = some (relativeAddress c.p.base 24) := by
     exact read_put _ .PC _
@@ -829,7 +830,7 @@ private theorem replayAboveFloor (c : Context)
     simp [effect24, staged24, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step24 : (retireFetched executeSite).run s7 = .ok true s8 :=
     retire_compressed executeSite 0x8285 (.C_SRLI (1, cr 5)) (relativeAddress c.p.base 24) (relativeAddress c.p.base 26) atPC24
-      fetch24 (decode24 s7 (zca_of_frame frame7 c.misa)) execute24 next24
+      fetch24 (decode24 s7 (zca_of_frame frame7.protectedFrame c.misa)) execute24 next24
   have trace24 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s8 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 24), none, none))
       (by simp only [observeAt, atPC24, bind, Option.bind]; rw [relativeDelta]; simp [staged24, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -837,11 +838,11 @@ private theorem replayAboveFloor (c : Context)
   let staged26 := put s8 .nextPC ((relativeAddress c.p.base 26) + 4#64)
   let effect26 := patchWord staged26 (c.physical thresholdOffset) (half)
   let s9 := put effect26 .PC (relativeAddress c.p.base 30)
-  have stagedFrame26 : ProtectedFrame c.footprint c.p.entry staged26 :=
+  have stagedFrame26 : ResidentFrame c.footprint c.p.entry staged26 :=
     frameSet c frame8 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame26 : ProtectedFrame c.footprint c.p.entry effect26 :=
+  have effectFrame26 : ResidentFrame c.footprint c.p.entry effect26 :=
     frameStore c stagedFrame26 thresholdOffset _ (Or.inr (Or.inr rfl))
-  have frame9 : ProtectedFrame c.footprint c.p.entry s9 :=
+  have frame9 : ResidentFrame c.footprint c.p.entry s9 :=
     frameSet c effectFrame26 .PC _ (by simp [ScratchRegister])
   have atPC26 : s8.regs.get? .PC = some (relativeAddress c.p.base 26) := by
     exact read_put _ .PC _
@@ -870,11 +871,11 @@ private theorem replayAboveFloor (c : Context)
   let staged30 := put s9 .nextPC ((relativeAddress c.p.base 30) + 2#64)
   let effect30 := put staged30 .x14 (4096)
   let s10 := put effect30 .PC (relativeAddress c.p.base 32)
-  have stagedFrame30 : ProtectedFrame c.footprint c.p.entry staged30 :=
+  have stagedFrame30 : ResidentFrame c.footprint c.p.entry staged30 :=
     frameSet c frame9 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame30 : ProtectedFrame c.footprint c.p.entry effect30 :=
+  have effectFrame30 : ResidentFrame c.footprint c.p.entry effect30 :=
     frameSet c stagedFrame30 .x14 _ (by simp [ScratchRegister])
-  have frame10 : ProtectedFrame c.footprint c.p.entry s10 :=
+  have frame10 : ResidentFrame c.footprint c.p.entry s10 :=
     frameSet c effectFrame30 .PC _ (by simp [ScratchRegister])
   have atPC30 : s9.regs.get? .PC = some (relativeAddress c.p.base 30) := by
     exact read_put _ .PC _
@@ -887,7 +888,7 @@ private theorem replayAboveFloor (c : Context)
     simp [effect30, staged30, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step30 : (retireFetched executeSite).run s9 = .ok true s10 :=
     retire_compressed executeSite 0x6705 (.C_LUI (1, r 14)) (relativeAddress c.p.base 30) (relativeAddress c.p.base 32) atPC30
-      fetch30 (decode30 s9 (zca_of_frame frame9 c.misa)) execute30 next30
+      fetch30 (decode30 s9 (zca_of_frame frame9.protectedFrame c.misa)) execute30 next30
   have trace30 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s10 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 30), none, none))
       (by simp only [observeAt, atPC30, bind, Option.bind]; rw [relativeDelta]; simp [staged30, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -895,11 +896,11 @@ private theorem replayAboveFloor (c : Context)
   let staged32 := put s10 .nextPC ((relativeAddress c.p.base 32) + 4#64)
   let effect32 := put staged32 .x14 (2400)
   let s11 := put effect32 .PC (relativeAddress c.p.base 36)
-  have stagedFrame32 : ProtectedFrame c.footprint c.p.entry staged32 :=
+  have stagedFrame32 : ResidentFrame c.footprint c.p.entry staged32 :=
     frameSet c frame10 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame32 : ProtectedFrame c.footprint c.p.entry effect32 :=
+  have effectFrame32 : ResidentFrame c.footprint c.p.entry effect32 :=
     frameSet c stagedFrame32 .x14 _ (by simp [ScratchRegister])
-  have frame11 : ProtectedFrame c.footprint c.p.entry s11 :=
+  have frame11 : ResidentFrame c.footprint c.p.entry s11 :=
     frameSet c effectFrame32 .PC _ (by simp [ScratchRegister])
   have atPC32 : s10.regs.get? .PC = some (relativeAddress c.p.base 32) := by
     exact read_put _ .PC _
@@ -921,11 +922,11 @@ private theorem replayAboveFloor (c : Context)
   let staged36 := put s11 .nextPC ((relativeAddress c.p.base 36) + 4#64)
   let effect36 := put staged36 .nextPC (relativeAddress c.p.base 42)
   let s12 := put effect36 .PC (relativeAddress c.p.base 42)
-  have stagedFrame36 : ProtectedFrame c.footprint c.p.entry staged36 :=
+  have stagedFrame36 : ResidentFrame c.footprint c.p.entry staged36 :=
     frameSet c frame11 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame36 : ProtectedFrame c.footprint c.p.entry effect36 :=
+  have effectFrame36 : ResidentFrame c.footprint c.p.entry effect36 :=
     frameSet c stagedFrame36 .nextPC _ (by simp [ScratchRegister])
-  have frame12 : ProtectedFrame c.footprint c.p.entry s12 :=
+  have frame12 : ResidentFrame c.footprint c.p.entry s12 :=
     frameSet c effectFrame36 .PC _ (by simp [ScratchRegister])
   have atPC36 : s11.regs.get? .PC = some (relativeAddress c.p.base 36) := by
     exact read_put _ .PC _
@@ -950,7 +951,7 @@ private theorem replayAboveFloor (c : Context)
     have known : staged36.regs.get? .PC = some (relativeAddress c.p.base 36) := by
       simpa only [staged36, read_put_other _ .nextPC .PC _ (by decide)] using atPC36
     have h := branchGE staged36 (relativeAddress c.p.base 36) 6 14 (half) (2400) known left36 right36
-      align36 (zca_of_frame stagedFrame36 c.misa)
+      align36 (zca_of_frame stagedFrame36.protectedFrame c.misa)
     unfold executeSite
     rw [h]
     split
@@ -969,11 +970,11 @@ private theorem replayAboveFloor (c : Context)
   let staged42 := put s12 .nextPC ((relativeAddress c.p.base 42) + 4#64)
   let effect42 := patchWord staged42 (c.physical windowOffset) (half)
   let s13 := put effect42 .PC (relativeAddress c.p.base 46)
-  have stagedFrame42 : ProtectedFrame c.footprint c.p.entry staged42 :=
+  have stagedFrame42 : ResidentFrame c.footprint c.p.entry staged42 :=
     frameSet c frame12 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame42 : ProtectedFrame c.footprint c.p.entry effect42 :=
+  have effectFrame42 : ResidentFrame c.footprint c.p.entry effect42 :=
     frameStore c stagedFrame42 windowOffset _ (Or.inr (Or.inl rfl))
-  have frame13 : ProtectedFrame c.footprint c.p.entry s13 :=
+  have frame13 : ResidentFrame c.footprint c.p.entry s13 :=
     frameSet c effectFrame42 .PC _ (by simp [ScratchRegister])
   have atPC42 : s12.regs.get? .PC = some (relativeAddress c.p.base 42) := by
     exact read_put _ .PC _
@@ -1002,11 +1003,11 @@ private theorem replayAboveFloor (c : Context)
   let staged46 := put s13 .nextPC ((relativeAddress c.p.base 46) + 2#64)
   let effect46 := put staged46 .x10 (0)
   let s14 := put effect46 .PC (relativeAddress c.p.base 48)
-  have stagedFrame46 : ProtectedFrame c.footprint c.p.entry staged46 :=
+  have stagedFrame46 : ResidentFrame c.footprint c.p.entry staged46 :=
     frameSet c frame13 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame46 : ProtectedFrame c.footprint c.p.entry effect46 :=
+  have effectFrame46 : ResidentFrame c.footprint c.p.entry effect46 :=
     frameSet c stagedFrame46 .x10 _ (by simp [ScratchRegister])
-  have frame14 : ProtectedFrame c.footprint c.p.entry s14 :=
+  have frame14 : ResidentFrame c.footprint c.p.entry s14 :=
     frameSet c effectFrame46 .PC _ (by simp [ScratchRegister])
   have atPC46 : s13.regs.get? .PC = some (relativeAddress c.p.base 46) := by
     exact read_put _ .PC _
@@ -1019,7 +1020,7 @@ private theorem replayAboveFloor (c : Context)
     simp [effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step46 : (retireFetched executeSite).run s13 = .ok true s14 :=
     retire_compressed executeSite 0x4501 (.C_LI (0, r 10)) (relativeAddress c.p.base 46) (relativeAddress c.p.base 48) atPC46
-      fetch46 (decode46 s13 (zca_of_frame frame13 c.misa)) execute46 next46
+      fetch46 (decode46 s13 (zca_of_frame frame13.protectedFrame c.misa)) execute46 next46
   have trace46 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s14 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 46), none, none))
       (by simp only [observeAt, atPC46, bind, Option.bind]; rw [relativeDelta]; simp [staged46, s13, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, effect30, staged30, effect32, staged32, effect36, staged36, effect42, staged42, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1027,11 +1028,11 @@ private theorem replayAboveFloor (c : Context)
   let staged48 := put s14 .nextPC ((relativeAddress c.p.base 48) + 2#64)
   let effect48 := put staged48 .nextPC c.p.target
   let s15 := put effect48 .PC c.p.target
-  have stagedFrame48 : ProtectedFrame c.footprint c.p.entry staged48 :=
+  have stagedFrame48 : ResidentFrame c.footprint c.p.entry staged48 :=
     frameSet c frame14 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame48 : ProtectedFrame c.footprint c.p.entry effect48 :=
+  have effectFrame48 : ResidentFrame c.footprint c.p.entry effect48 :=
     frameSet c stagedFrame48 .nextPC _ (by simp [ScratchRegister])
-  have frame15 : ProtectedFrame c.footprint c.p.entry s15 :=
+  have frame15 : ResidentFrame c.footprint c.p.entry s15 :=
     frameSet c effectFrame48 .PC _ (by simp [ScratchRegister])
   have atPC48 : s14.regs.get? .PC = some (relativeAddress c.p.base 48) := by
     exact read_put _ .PC _
@@ -1040,12 +1041,12 @@ private theorem replayAboveFloor (c : Context)
     rfl
   have execute48 : (executeSite (.C_JR (r 1))).run staged48 = .ok (.Retire_Success ()) effect48 := by
     apply run_link_return staged48 _ _ (by simp [staged48, s14, s13, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, effect30, staged30, effect32, staged32, effect36, staged36, effect42, staged42, effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra]) (read_put _ .nextPC _)
-      c.target (zca_of_frame stagedFrame48 c.misa) (landingDisabled c stagedFrame48)
+      c.target (zca_of_frame stagedFrame48.protectedFrame c.misa) (landingDisabled c stagedFrame48)
   have next48 : effect48.regs.get? .nextPC = some c.p.target := by
     simp [effect48, staged48, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step48 : (retireFetched executeSite).run s14 = .ok true s15 :=
     retire_compressed executeSite 0x8082 (.C_JR (r 1)) (relativeAddress c.p.base 48) c.p.target atPC48
-      fetch48 (decode48 s14 (zca_of_frame frame14 c.misa)) execute48 next48
+      fetch48 (decode48 s14 (zca_of_frame frame14.protectedFrame c.misa)) execute48 next48
   have trace48 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s15 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 48), none, none))
       (by simp only [observeAt, atPC48, bind, Option.bind]; rw [relativeDelta]; simp [staged48, s14, s13, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, effect30, staged30, effect32, staged32, effect36, staged36, effect42, staged42, effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1081,15 +1082,15 @@ private theorem replayBelowFloor (c : Context)
     simpa [halfNat, minimumWindow] using small
   have compareFloorNat : (((before c).window >>> 1).toNat < 2400) := compareFloor
   let s0 := c.p.entry
-  have frame0 : ProtectedFrame c.footprint c.p.entry s0 := frame_refl _ _
+  have frame0 : ResidentFrame c.footprint c.p.entry s0 := resident_refl _ _
   let staged0 := put s0 .nextPC ((relativeAddress c.p.base 0) + 4#64)
   let effect0 := put staged0 .x15 ((c.p.conn + 2047))
   let s1 := put effect0 .PC (relativeAddress c.p.base 4)
-  have stagedFrame0 : ProtectedFrame c.footprint c.p.entry staged0 :=
+  have stagedFrame0 : ResidentFrame c.footprint c.p.entry staged0 :=
     frameSet c frame0 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame0 : ProtectedFrame c.footprint c.p.entry effect0 :=
+  have effectFrame0 : ResidentFrame c.footprint c.p.entry effect0 :=
     frameSet c stagedFrame0 .x15 _ (by simp [ScratchRegister])
-  have frame1 : ProtectedFrame c.footprint c.p.entry s1 :=
+  have frame1 : ResidentFrame c.footprint c.p.entry s1 :=
     frameSet c effectFrame0 .PC _ (by simp [ScratchRegister])
   have atPC0 : s0.regs.get? .PC = some (relativeAddress c.p.base 0) := by
     simpa [s0, relativeAddress] using c.pc
@@ -1111,11 +1112,11 @@ private theorem replayBelowFloor (c : Context)
   let staged4 := put s1 .nextPC ((relativeAddress c.p.base 4) + 2#64)
   let effect4 := put staged4 .x11 ((sentWord c))
   let s2 := put effect4 .PC (relativeAddress c.p.base 6)
-  have stagedFrame4 : ProtectedFrame c.footprint c.p.entry staged4 :=
+  have stagedFrame4 : ResidentFrame c.footprint c.p.entry staged4 :=
     frameSet c frame1 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame4 : ProtectedFrame c.footprint c.p.entry effect4 :=
+  have effectFrame4 : ResidentFrame c.footprint c.p.entry effect4 :=
     frameSet c stagedFrame4 .x11 _ (by simp [ScratchRegister])
-  have frame2 : ProtectedFrame c.footprint c.p.entry s2 :=
+  have frame2 : ResidentFrame c.footprint c.p.entry s2 :=
     frameSet c effectFrame4 .PC _ (by simp [ScratchRegister])
   have atPC4 : s1.regs.get? .PC = some (relativeAddress c.p.base 4) := by
     exact read_put _ .PC _
@@ -1133,7 +1134,7 @@ private theorem replayBelowFloor (c : Context)
     simp [effect4, staged4, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step4 : (retireFetched executeSite).run s1 = .ok true s2 :=
     retire_compressed executeSite 0x618c (.C_LD (0, cr 3, cr 3)) (relativeAddress c.p.base 4) (relativeAddress c.p.base 6) atPC4
-      fetch4 (decode4 s1 (zca_of_frame frame1 c.misa)) execute4 next4
+      fetch4 (decode4 s1 (zca_of_frame frame1.protectedFrame c.misa)) execute4 next4
   have trace4 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s2 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 4), some (c.p.sentPtr, 8), none))
       (by simp only [observeAt, atPC4, bind, Option.bind]; rw [relativeDelta]; simp [staged4, s1, s0, effect0, staged0, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1141,11 +1142,11 @@ private theorem replayBelowFloor (c : Context)
   let staged6 := put s2 .nextPC ((relativeAddress c.p.base 6) + 4#64)
   let effect6 := put staged6 .x13 ((before c).recovery)
   let s3 := put effect6 .PC (relativeAddress c.p.base 10)
-  have stagedFrame6 : ProtectedFrame c.footprint c.p.entry staged6 :=
+  have stagedFrame6 : ResidentFrame c.footprint c.p.entry staged6 :=
     frameSet c frame2 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame6 : ProtectedFrame c.footprint c.p.entry effect6 :=
+  have effectFrame6 : ResidentFrame c.footprint c.p.entry effect6 :=
     frameSet c stagedFrame6 .x13 _ (by simp [ScratchRegister])
-  have frame3 : ProtectedFrame c.footprint c.p.entry s3 :=
+  have frame3 : ResidentFrame c.footprint c.p.entry s3 :=
     frameSet c effectFrame6 .PC _ (by simp [ScratchRegister])
   have atPC6 : s2.regs.get? .PC = some (relativeAddress c.p.base 6) := by
     exact read_put _ .PC _
@@ -1171,11 +1172,11 @@ private theorem replayBelowFloor (c : Context)
   let staged10 := put s3 .nextPC ((relativeAddress c.p.base 10) + 4#64)
   let effect10 := staged10
   let s4 := put effect10 .PC (relativeAddress c.p.base 14)
-  have stagedFrame10 : ProtectedFrame c.footprint c.p.entry staged10 :=
+  have stagedFrame10 : ResidentFrame c.footprint c.p.entry staged10 :=
     frameSet c frame3 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame10 : ProtectedFrame c.footprint c.p.entry effect10 :=
+  have effectFrame10 : ResidentFrame c.footprint c.p.entry effect10 :=
     stagedFrame10
-  have frame4 : ProtectedFrame c.footprint c.p.entry s4 :=
+  have frame4 : ResidentFrame c.footprint c.p.entry s4 :=
     frameSet c effectFrame10 .PC _ (by simp [ScratchRegister])
   have atPC10 : s3.regs.get? .PC = some (relativeAddress c.p.base 10) := by
     exact read_put _ .PC _
@@ -1200,7 +1201,7 @@ private theorem replayBelowFloor (c : Context)
     have known : staged10.regs.get? .PC = some (relativeAddress c.p.base 10) := by
       simpa only [staged10, read_put_other _ .nextPC .PC _ (by decide)] using atPC10
     have h := branchGE staged10 (relativeAddress c.p.base 10) 36 11 ((before c).recovery) (sentWord c) known left10 right10
-      align10 (zca_of_frame stagedFrame10 c.misa)
+      align10 (zca_of_frame stagedFrame10.protectedFrame c.misa)
     simpa only [executeSite, effect10, if_neg condition10, jump10] using h
   have next10 : effect10.regs.get? .nextPC = some (relativeAddress c.p.base 14) := by
     simp [effect10, staged10, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
@@ -1214,11 +1215,11 @@ private theorem replayBelowFloor (c : Context)
   let staged14 := put s4 .nextPC ((relativeAddress c.p.base 14) + 2#64)
   let effect14 := put staged14 .x12 ((nowWord c))
   let s5 := put effect14 .PC (relativeAddress c.p.base 16)
-  have stagedFrame14 : ProtectedFrame c.footprint c.p.entry staged14 :=
+  have stagedFrame14 : ResidentFrame c.footprint c.p.entry staged14 :=
     frameSet c frame4 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame14 : ProtectedFrame c.footprint c.p.entry effect14 :=
+  have effectFrame14 : ResidentFrame c.footprint c.p.entry effect14 :=
     frameSet c stagedFrame14 .x12 _ (by simp [ScratchRegister])
-  have frame5 : ProtectedFrame c.footprint c.p.entry s5 :=
+  have frame5 : ResidentFrame c.footprint c.p.entry s5 :=
     frameSet c effectFrame14 .PC _ (by simp [ScratchRegister])
   have atPC14 : s4.regs.get? .PC = some (relativeAddress c.p.base 14) := by
     exact read_put _ .PC _
@@ -1236,7 +1237,7 @@ private theorem replayBelowFloor (c : Context)
     simp [effect14, staged14, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step14 : (retireFetched executeSite).run s4 = .ok true s5 :=
     retire_compressed executeSite 0x6210 (.C_LD (0, cr 4, cr 4)) (relativeAddress c.p.base 14) (relativeAddress c.p.base 16) atPC14
-      fetch14 (decode14 s4 (zca_of_frame frame4 c.misa)) execute14 next14
+      fetch14 (decode14 s4 (zca_of_frame frame4.protectedFrame c.misa)) execute14 next14
   have trace14 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s5 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 14), some (c.p.nowPtr, 8), none))
       (by simp only [observeAt, atPC14, bind, Option.bind]; rw [relativeDelta]; simp [staged14, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1244,11 +1245,11 @@ private theorem replayBelowFloor (c : Context)
   let staged16 := put s5 .nextPC ((relativeAddress c.p.base 16) + 4#64)
   let effect16 := patchWord staged16 (c.physical recoveryOffset) ((nowWord c))
   let s6 := put effect16 .PC (relativeAddress c.p.base 20)
-  have stagedFrame16 : ProtectedFrame c.footprint c.p.entry staged16 :=
+  have stagedFrame16 : ResidentFrame c.footprint c.p.entry staged16 :=
     frameSet c frame5 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame16 : ProtectedFrame c.footprint c.p.entry effect16 :=
+  have effectFrame16 : ResidentFrame c.footprint c.p.entry effect16 :=
     frameStore c stagedFrame16 recoveryOffset _ (Or.inl rfl)
-  have frame6 : ProtectedFrame c.footprint c.p.entry s6 :=
+  have frame6 : ResidentFrame c.footprint c.p.entry s6 :=
     frameSet c effectFrame16 .PC _ (by simp [ScratchRegister])
   have atPC16 : s5.regs.get? .PC = some (relativeAddress c.p.base 16) := by
     exact read_put _ .PC _
@@ -1277,11 +1278,11 @@ private theorem replayBelowFloor (c : Context)
   let staged20 := put s6 .nextPC ((relativeAddress c.p.base 20) + 4#64)
   let effect20 := put staged20 .x13 ((before c).window)
   let s7 := put effect20 .PC (relativeAddress c.p.base 24)
-  have stagedFrame20 : ProtectedFrame c.footprint c.p.entry staged20 :=
+  have stagedFrame20 : ResidentFrame c.footprint c.p.entry staged20 :=
     frameSet c frame6 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame20 : ProtectedFrame c.footprint c.p.entry effect20 :=
+  have effectFrame20 : ResidentFrame c.footprint c.p.entry effect20 :=
     frameSet c stagedFrame20 .x13 _ (by simp [ScratchRegister])
-  have frame7 : ProtectedFrame c.footprint c.p.entry s7 :=
+  have frame7 : ResidentFrame c.footprint c.p.entry s7 :=
     frameSet c effectFrame20 .PC _ (by simp [ScratchRegister])
   have atPC20 : s6.regs.get? .PC = some (relativeAddress c.p.base 20) := by
     exact read_put _ .PC _
@@ -1316,11 +1317,11 @@ private theorem replayBelowFloor (c : Context)
   let staged24 := put s7 .nextPC ((relativeAddress c.p.base 24) + 2#64)
   let effect24 := put staged24 .x13 (half)
   let s8 := put effect24 .PC (relativeAddress c.p.base 26)
-  have stagedFrame24 : ProtectedFrame c.footprint c.p.entry staged24 :=
+  have stagedFrame24 : ResidentFrame c.footprint c.p.entry staged24 :=
     frameSet c frame7 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame24 : ProtectedFrame c.footprint c.p.entry effect24 :=
+  have effectFrame24 : ResidentFrame c.footprint c.p.entry effect24 :=
     frameSet c stagedFrame24 .x13 _ (by simp [ScratchRegister])
-  have frame8 : ProtectedFrame c.footprint c.p.entry s8 :=
+  have frame8 : ResidentFrame c.footprint c.p.entry s8 :=
     frameSet c effectFrame24 .PC _ (by simp [ScratchRegister])
   have atPC24 : s7.regs.get? .PC = some (relativeAddress c.p.base 24) := by
     exact read_put _ .PC _
@@ -1334,7 +1335,7 @@ private theorem replayBelowFloor (c : Context)
     simp [effect24, staged24, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step24 : (retireFetched executeSite).run s7 = .ok true s8 :=
     retire_compressed executeSite 0x8285 (.C_SRLI (1, cr 5)) (relativeAddress c.p.base 24) (relativeAddress c.p.base 26) atPC24
-      fetch24 (decode24 s7 (zca_of_frame frame7 c.misa)) execute24 next24
+      fetch24 (decode24 s7 (zca_of_frame frame7.protectedFrame c.misa)) execute24 next24
   have trace24 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s8 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 24), none, none))
       (by simp only [observeAt, atPC24, bind, Option.bind]; rw [relativeDelta]; simp [staged24, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1342,11 +1343,11 @@ private theorem replayBelowFloor (c : Context)
   let staged26 := put s8 .nextPC ((relativeAddress c.p.base 26) + 4#64)
   let effect26 := patchWord staged26 (c.physical thresholdOffset) (half)
   let s9 := put effect26 .PC (relativeAddress c.p.base 30)
-  have stagedFrame26 : ProtectedFrame c.footprint c.p.entry staged26 :=
+  have stagedFrame26 : ResidentFrame c.footprint c.p.entry staged26 :=
     frameSet c frame8 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame26 : ProtectedFrame c.footprint c.p.entry effect26 :=
+  have effectFrame26 : ResidentFrame c.footprint c.p.entry effect26 :=
     frameStore c stagedFrame26 thresholdOffset _ (Or.inr (Or.inr rfl))
-  have frame9 : ProtectedFrame c.footprint c.p.entry s9 :=
+  have frame9 : ResidentFrame c.footprint c.p.entry s9 :=
     frameSet c effectFrame26 .PC _ (by simp [ScratchRegister])
   have atPC26 : s8.regs.get? .PC = some (relativeAddress c.p.base 26) := by
     exact read_put _ .PC _
@@ -1375,11 +1376,11 @@ private theorem replayBelowFloor (c : Context)
   let staged30 := put s9 .nextPC ((relativeAddress c.p.base 30) + 2#64)
   let effect30 := put staged30 .x14 (4096)
   let s10 := put effect30 .PC (relativeAddress c.p.base 32)
-  have stagedFrame30 : ProtectedFrame c.footprint c.p.entry staged30 :=
+  have stagedFrame30 : ResidentFrame c.footprint c.p.entry staged30 :=
     frameSet c frame9 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame30 : ProtectedFrame c.footprint c.p.entry effect30 :=
+  have effectFrame30 : ResidentFrame c.footprint c.p.entry effect30 :=
     frameSet c stagedFrame30 .x14 _ (by simp [ScratchRegister])
-  have frame10 : ProtectedFrame c.footprint c.p.entry s10 :=
+  have frame10 : ResidentFrame c.footprint c.p.entry s10 :=
     frameSet c effectFrame30 .PC _ (by simp [ScratchRegister])
   have atPC30 : s9.regs.get? .PC = some (relativeAddress c.p.base 30) := by
     exact read_put _ .PC _
@@ -1392,7 +1393,7 @@ private theorem replayBelowFloor (c : Context)
     simp [effect30, staged30, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step30 : (retireFetched executeSite).run s9 = .ok true s10 :=
     retire_compressed executeSite 0x6705 (.C_LUI (1, r 14)) (relativeAddress c.p.base 30) (relativeAddress c.p.base 32) atPC30
-      fetch30 (decode30 s9 (zca_of_frame frame9 c.misa)) execute30 next30
+      fetch30 (decode30 s9 (zca_of_frame frame9.protectedFrame c.misa)) execute30 next30
   have trace30 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s10 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 30), none, none))
       (by simp only [observeAt, atPC30, bind, Option.bind]; rw [relativeDelta]; simp [staged30, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1400,11 +1401,11 @@ private theorem replayBelowFloor (c : Context)
   let staged32 := put s10 .nextPC ((relativeAddress c.p.base 32) + 4#64)
   let effect32 := put staged32 .x14 (2400)
   let s11 := put effect32 .PC (relativeAddress c.p.base 36)
-  have stagedFrame32 : ProtectedFrame c.footprint c.p.entry staged32 :=
+  have stagedFrame32 : ResidentFrame c.footprint c.p.entry staged32 :=
     frameSet c frame10 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame32 : ProtectedFrame c.footprint c.p.entry effect32 :=
+  have effectFrame32 : ResidentFrame c.footprint c.p.entry effect32 :=
     frameSet c stagedFrame32 .x14 _ (by simp [ScratchRegister])
-  have frame11 : ProtectedFrame c.footprint c.p.entry s11 :=
+  have frame11 : ResidentFrame c.footprint c.p.entry s11 :=
     frameSet c effectFrame32 .PC _ (by simp [ScratchRegister])
   have atPC32 : s10.regs.get? .PC = some (relativeAddress c.p.base 32) := by
     exact read_put _ .PC _
@@ -1426,11 +1427,11 @@ private theorem replayBelowFloor (c : Context)
   let staged36 := put s11 .nextPC ((relativeAddress c.p.base 36) + 4#64)
   let effect36 := staged36
   let s12 := put effect36 .PC (relativeAddress c.p.base 40)
-  have stagedFrame36 : ProtectedFrame c.footprint c.p.entry staged36 :=
+  have stagedFrame36 : ResidentFrame c.footprint c.p.entry staged36 :=
     frameSet c frame11 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame36 : ProtectedFrame c.footprint c.p.entry effect36 :=
+  have effectFrame36 : ResidentFrame c.footprint c.p.entry effect36 :=
     stagedFrame36
-  have frame12 : ProtectedFrame c.footprint c.p.entry s12 :=
+  have frame12 : ResidentFrame c.footprint c.p.entry s12 :=
     frameSet c effectFrame36 .PC _ (by simp [ScratchRegister])
   have atPC36 : s11.regs.get? .PC = some (relativeAddress c.p.base 36) := by
     exact read_put _ .PC _
@@ -1455,7 +1456,7 @@ private theorem replayBelowFloor (c : Context)
     have known : staged36.regs.get? .PC = some (relativeAddress c.p.base 36) := by
       simpa only [staged36, read_put_other _ .nextPC .PC _ (by decide)] using atPC36
     have h := branchGE staged36 (relativeAddress c.p.base 36) 6 14 (half) (2400) known left36 right36
-      align36 (zca_of_frame stagedFrame36 c.misa)
+      align36 (zca_of_frame stagedFrame36.protectedFrame c.misa)
     unfold executeSite
     rw [h]
     split
@@ -1474,11 +1475,11 @@ private theorem replayBelowFloor (c : Context)
   let staged40 := put s12 .nextPC ((relativeAddress c.p.base 40) + 2#64)
   let effect40 := put staged40 .x13 (2400)
   let s13 := put effect40 .PC (relativeAddress c.p.base 42)
-  have stagedFrame40 : ProtectedFrame c.footprint c.p.entry staged40 :=
+  have stagedFrame40 : ResidentFrame c.footprint c.p.entry staged40 :=
     frameSet c frame12 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame40 : ProtectedFrame c.footprint c.p.entry effect40 :=
+  have effectFrame40 : ResidentFrame c.footprint c.p.entry effect40 :=
     frameSet c stagedFrame40 .x13 _ (by simp [ScratchRegister])
-  have frame13 : ProtectedFrame c.footprint c.p.entry s13 :=
+  have frame13 : ResidentFrame c.footprint c.p.entry s13 :=
     frameSet c effectFrame40 .PC _ (by simp [ScratchRegister])
   have atPC40 : s12.regs.get? .PC = some (relativeAddress c.p.base 40) := by
     exact read_put _ .PC _
@@ -1492,7 +1493,7 @@ private theorem replayBelowFloor (c : Context)
     simp [effect40, staged40, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step40 : (retireFetched executeSite).run s12 = .ok true s13 :=
     retire_compressed executeSite 0x86ba (.C_MV (r 13, r 14)) (relativeAddress c.p.base 40) (relativeAddress c.p.base 42) atPC40
-      fetch40 (decode40 s12 (zca_of_frame frame12 c.misa)) execute40 next40
+      fetch40 (decode40 s12 (zca_of_frame frame12.protectedFrame c.misa)) execute40 next40
   have trace40 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s13 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 40), none, none))
       (by simp only [observeAt, atPC40, bind, Option.bind]; rw [relativeDelta]; simp [staged40, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, effect30, staged30, effect32, staged32, effect36, staged36, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1500,11 +1501,11 @@ private theorem replayBelowFloor (c : Context)
   let staged42 := put s13 .nextPC ((relativeAddress c.p.base 42) + 4#64)
   let effect42 := patchWord staged42 (c.physical windowOffset) (2400)
   let s14 := put effect42 .PC (relativeAddress c.p.base 46)
-  have stagedFrame42 : ProtectedFrame c.footprint c.p.entry staged42 :=
+  have stagedFrame42 : ResidentFrame c.footprint c.p.entry staged42 :=
     frameSet c frame13 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame42 : ProtectedFrame c.footprint c.p.entry effect42 :=
+  have effectFrame42 : ResidentFrame c.footprint c.p.entry effect42 :=
     frameStore c stagedFrame42 windowOffset _ (Or.inr (Or.inl rfl))
-  have frame14 : ProtectedFrame c.footprint c.p.entry s14 :=
+  have frame14 : ResidentFrame c.footprint c.p.entry s14 :=
     frameSet c effectFrame42 .PC _ (by simp [ScratchRegister])
   have atPC42 : s13.regs.get? .PC = some (relativeAddress c.p.base 42) := by
     exact read_put _ .PC _
@@ -1533,11 +1534,11 @@ private theorem replayBelowFloor (c : Context)
   let staged46 := put s14 .nextPC ((relativeAddress c.p.base 46) + 2#64)
   let effect46 := put staged46 .x10 (0)
   let s15 := put effect46 .PC (relativeAddress c.p.base 48)
-  have stagedFrame46 : ProtectedFrame c.footprint c.p.entry staged46 :=
+  have stagedFrame46 : ResidentFrame c.footprint c.p.entry staged46 :=
     frameSet c frame14 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame46 : ProtectedFrame c.footprint c.p.entry effect46 :=
+  have effectFrame46 : ResidentFrame c.footprint c.p.entry effect46 :=
     frameSet c stagedFrame46 .x10 _ (by simp [ScratchRegister])
-  have frame15 : ProtectedFrame c.footprint c.p.entry s15 :=
+  have frame15 : ResidentFrame c.footprint c.p.entry s15 :=
     frameSet c effectFrame46 .PC _ (by simp [ScratchRegister])
   have atPC46 : s14.regs.get? .PC = some (relativeAddress c.p.base 46) := by
     exact read_put _ .PC _
@@ -1550,7 +1551,7 @@ private theorem replayBelowFloor (c : Context)
     simp [effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step46 : (retireFetched executeSite).run s14 = .ok true s15 :=
     retire_compressed executeSite 0x4501 (.C_LI (0, r 10)) (relativeAddress c.p.base 46) (relativeAddress c.p.base 48) atPC46
-      fetch46 (decode46 s14 (zca_of_frame frame14 c.misa)) execute46 next46
+      fetch46 (decode46 s14 (zca_of_frame frame14.protectedFrame c.misa)) execute46 next46
   have trace46 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s15 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 46), none, none))
       (by simp only [observeAt, atPC46, bind, Option.bind]; rw [relativeDelta]; simp [staged46, s14, s13, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, effect30, staged30, effect32, staged32, effect36, staged36, effect40, staged40, effect42, staged42, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,
@@ -1558,11 +1559,11 @@ private theorem replayBelowFloor (c : Context)
   let staged48 := put s15 .nextPC ((relativeAddress c.p.base 48) + 2#64)
   let effect48 := put staged48 .nextPC c.p.target
   let s16 := put effect48 .PC c.p.target
-  have stagedFrame48 : ProtectedFrame c.footprint c.p.entry staged48 :=
+  have stagedFrame48 : ResidentFrame c.footprint c.p.entry staged48 :=
     frameSet c frame15 .nextPC _ (by simp [ScratchRegister])
-  have effectFrame48 : ProtectedFrame c.footprint c.p.entry effect48 :=
+  have effectFrame48 : ResidentFrame c.footprint c.p.entry effect48 :=
     frameSet c stagedFrame48 .nextPC _ (by simp [ScratchRegister])
-  have frame16 : ProtectedFrame c.footprint c.p.entry s16 :=
+  have frame16 : ResidentFrame c.footprint c.p.entry s16 :=
     frameSet c effectFrame48 .PC _ (by simp [ScratchRegister])
   have atPC48 : s15.regs.get? .PC = some (relativeAddress c.p.base 48) := by
     exact read_put _ .PC _
@@ -1571,12 +1572,12 @@ private theorem replayBelowFloor (c : Context)
     rfl
   have execute48 : (executeSite (.C_JR (r 1))).run staged48 = .ok (.Retire_Success ()) effect48 := by
     apply run_link_return staged48 _ _ (by simp [staged48, s15, s14, s13, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, effect30, staged30, effect32, staged32, effect36, staged36, effect40, staged40, effect42, staged42, effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra]) (read_put _ .nextPC _)
-      c.target (zca_of_frame stagedFrame48 c.misa) (landingDisabled c stagedFrame48)
+      c.target (zca_of_frame stagedFrame48.protectedFrame c.misa) (landingDisabled c stagedFrame48)
   have next48 : effect48.regs.get? .nextPC = some c.p.target := by
     simp [effect48, staged48, patchRegs, put, Std.ExtDHashMap.get?_insert, relativeAdvance]
   have step48 : (retireFetched executeSite).run s15 = .ok true s16 :=
     retire_compressed executeSite 0x8082 (.C_JR (r 1)) (relativeAddress c.p.base 48) c.p.target atPC48
-      fetch48 (decode48 s15 (zca_of_frame frame15 c.misa)) execute48 next48
+      fetch48 (decode48 s15 (zca_of_frame frame15.protectedFrame c.misa)) execute48 next48
   have trace48 {tail : List TraceEvent} {t : RAMMachine} (k : Fetched c.p.base s16 tail t) :=
     Fetched.next (head := ((relativeAddress c.p.base 48), none, none))
       (by simp only [observeAt, atPC48, bind, Option.bind]; rw [relativeDelta]; simp [staged48, s15, s14, s13, s12, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, effect0, staged0, effect4, staged4, effect6, staged6, effect10, staged10, effect14, staged14, effect16, staged16, effect20, staged20, effect24, staged24, effect26, staged26, effect30, staged30, effect32, staged32, effect36, staged36, effect40, staged40, effect42, staged42, effect46, staged46, patchRegs, put, Std.ExtDHashMap.get?_insert, c.conn, c.sent, c.clock, c.pc, c.ra,

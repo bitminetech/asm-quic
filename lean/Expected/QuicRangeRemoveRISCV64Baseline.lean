@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicRangeRemoveBaseline
 import Expected.QuicRangeRemoveRISCV64Bytes
 import Expected.QuicRangeRemoveRISCV64Trace
@@ -49,7 +50,7 @@ def registered : Model .linuxRV where
   statusWord := fun t => (t.regs.get? .x10).getD 0
   returned := fun load a t =>
     t.regs.get? .PC = some (returnPC load) ∧ t.regs.get? .x1 = some (returnPC load) ∧
-      ProtectedFrame a.context.footprint a.context.initial t
+      ResidentFrame a.context.footprint a.context.initial t
   data := fun e => e.data.map (fun
     | .read addr => Data.read addr
     | .write addr => Data.write addr)

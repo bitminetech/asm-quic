@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerSigPutRISCV64Execution
 
 set_option maxRecDepth 1000000
@@ -16,7 +17,7 @@ theorem CallFrame.scratch {s : Guest} {t : RAMMachine} (h : CallFrame s t)
     (x1 : (t.regs.get? .x1).isSome) (x2 : (t.regs.get? .x2).isSome) :
     CallFrame s (put t q val) := by
   have k := controls_put_scratch t q val hs
-  exact h.transport (fun r hr _ _ => k r hr) (fun _ _ => rfl)
+  exact h.transport (fun r hr _ _ => k r hr) (fun _ _ => rfl) (.refl t)
     (by rwa [← k .x1 (by simp [ScratchRegister])])
     (by rwa [← k .x2 (by simp [ScratchRegister])])
 
@@ -25,7 +26,7 @@ theorem CallFrame.bookkeeping {s : Guest} {t : RAMMachine} (h : CallFrame s t)
     (x1 : (t.regs.get? .x1).isSome) (x2 : (t.regs.get? .x2).isSome) :
     CallFrame s (put t q val) := by
   refine h.transport (fun r _ a b => (read_put_other _ _ _ _ (hs.elim
-    (fun h => h ▸ a) (fun h => h ▸ b))).symm) (fun _ _ => rfl) ?_ ?_
+    (fun h => h ▸ a) (fun h => h ▸ b))).symm) (fun _ _ => rfl) (.refl t) ?_ ?_
   · rcases hs with rfl | rfl
     · rw [read_put]; rfl
     · rwa [read_put_other _ _ _ _ (by decide : Register.x1 ≠ .x2)]

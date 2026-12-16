@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerIntGetRISCV64Core
 
 set_option maxRecDepth 100000
@@ -26,8 +27,8 @@ theorem magnitudeWritable {l s} (h : Loaded l s) (i : Nat) (hi : i < s.extents.m
   .inr (contains_of_index _ h.geometry.magnitudeValid hi)
 
 theorem patchNextFrame {l s} (h : Loaded l s) (m : RAMMachine) (fit : 8 ≤ s.extents.next) (v : Address) :
-    ProtectedFrame s.footprint m (patchNext l s m v) := by
-  apply frame_patchWord
+    ResidentFrame s.footprint m (patchNext l s m v) := by
+  apply resident_patchWord
   intro i hi
   change ¬ s.footprint (address (s.physicalAt (key l s).next) i).toNat
   rw [← h.nextPhysical i (by omega) hi]
@@ -35,8 +36,8 @@ theorem patchNextFrame {l s} (h : Loaded l s) (m : RAMMachine) (fit : 8 ≤ s.ex
 
 theorem patchMagnitudeFrame {l s} (h : Loaded l s) (m : RAMMachine)
     (i : Nat) (hi : i < s.extents.magnitude) (v : BitVec 8) :
-    ProtectedFrame s.footprint m (patchMagnitude l s m i v) :=
-  frame_patch _ m _ v (h.outputUnprotected _ (magnitudeWritable h i hi))
+    ResidentFrame s.footprint m (patchMagnitude l s m i v) :=
+  resident_patch _ m _ v (h.outputUnprotected _ (magnitudeWritable h i hi))
 
 theorem readMagnitudePatch {l s} (h : Loaded l s) (m : RAMMachine) (q : Address) (i : Nat)
     (within : i < s.extents.magnitude) (v : BitVec 8) :
@@ -104,9 +105,9 @@ theorem Located.storeNext {l s m i f} (a : Located l s m i f)
   have run := stepStoreWord h site (rvOperand f src) fit a.frame a.pc
     (by simpa [GPR.register, GPR.type, ptr] using a.regs .x12)
     (fun next => (a.regs.stage next).operand src)
-  have frame := frame_trans a.frame
-    (frame_trans (frame_put _ m .nextPC pc (by simp [ScratchRegister]))
-      (frame_trans (patchNextFrame h staged fit _) (frame_put _ written .PC pc (by simp [ScratchRegister]))))
+  have frame := resident_trans a.frame
+    (resident_trans (resident_put _ m .nextPC pc (by simp [ScratchRegister]))
+      (resident_trans (patchNextFrame h staged fit _) (resident_put _ written .PC pc (by simp [ScratchRegister]))))
   have regs : Resolved written f := (a.regs.stage pc)
   exact ⟨t, run, ⟨read_put _ _ _, frame, regs.pc _ _ (by intro r; cases r <;> decide)⟩,
     rfl, by cases m <;> rfl⟩
@@ -123,9 +124,9 @@ theorem Located.storeMagnitude {l s m i f} (a : Located l s m i f)
   have run := stepStoreByte h site fit a.frame a.pc (rvOperand f src)
     (by simpa [GPR.register, GPR.type, ptr] using a.regs .x13)
     (fun next => (a.regs.stage next).operand src)
-  have frame := frame_trans a.frame
-    (frame_trans (frame_put _ m .nextPC pc (by simp [ScratchRegister]))
-      (frame_trans (patchMagnitudeFrame h staged j fit _) (frame_put _ written .PC pc (by simp [ScratchRegister]))))
+  have frame := resident_trans a.frame
+    (resident_trans (resident_put _ m .nextPC pc (by simp [ScratchRegister]))
+      (resident_trans (patchMagnitudeFrame h staged j fit _) (resident_put _ written .PC pc (by simp [ScratchRegister]))))
   have regs : Resolved written f := (a.regs.stage pc)
   exact ⟨t, run, ⟨read_put _ _ _, frame, regs.pc _ _ (by intro r; cases r <;> decide)⟩,
     rfl, by cases m <;> rfl⟩

@@ -1984,33 +1984,66 @@ quic_append_in(transcript, source_base, input) -> status
 
 ## Function `quic_handshake_complete`
 
-Completes the TLS handshake (RFC 9001 section 4.1.1).
+Marks a TLS handshake complete.
 
 ### Signature
 
 ```
-quic_handshake_complete()
+quic_handshake_complete(state, connection) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `state` | state | Portable node allocation with the extent from the node header. |
+| `connection` | input | 8 bytes containing the little-endian u64 state-relative connection offset. |
+
+### Returns
+
+- `QUIC_OK` (0).
+
+### Caller must
+
+- Pass a live connection in the node's connection table and keep its state-relative spans inside the supplied allocation.
+- Lend exclusive access to the node. Keep the aligned input separate from the state and callee stack and readable throughout the call.
+- Provide the stack and storage required by the nested calls.
+- Supply a live TLS block selected by the connection's `C_TLS` offset after peer verification.
+- Meet the requirements of [space discard](connections.md#function-quic_discard_space) for the Handshake space when selected.
+- Treat layout, role, selection flags and the callees' declared control decisions as public. Protect keys and payloads during preparation, invocation and use of the results.
 
 ### Function does
 
-- A server confirms it at once and sends HANDSHAKE_DONE.
-- The application hears CONNECTED.
+- Sets the TLS stage to `TS_DONE`, marks the connection active and sets `CF_COMPLETE` and `CF_TELL` to schedule CONNECTED.
+- On the server, also sets `CF_CONFIRMED` and `CF_DONE_FRAME` to schedule HANDSHAKE_DONE and discards the Handshake space.
+- On the client, retains the Handshake space pending confirmation.
 
 ### Function never
 
 - Makes an OS call.
+- Writes the input or retains the caller's pointer.
+
+### Effects
+
+- The enclosing operation controls publication of changes to the node.
+- Released storage returns to the node heap. The caller must discard all outstanding references to that storage.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 64 bytes on x86-64, 112 bytes on ARM64 and 128 bytes on RISC-V. The x86-64 figure includes the return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_handshake_complete`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the connection in x19, rbx, s1; the TLS block in x20, rbp, s2.
+- Argument order is `state`, then `connection`.
+
+### Reference
+
+- RFC 9001 §§4.1 and 4.9.
+- [Lean reference](../../lean/Reference/QuicHandshakeComplete.lean) and [formal contract](../formal/quic-handshake-complete.md).
+- `equal` covers the first return and all nested calls on [ARM64](../../lean/Expected/QuicHandshakeCompleteARM64.lean) and [x86-64](../../lean/Expected/QuicHandshakeCompleteX86.lean) for Linux, Windows and macOS, and on [RV64](../../lean/Expected/QuicHandshakeCompleteRISCV64.lean) for Linux.
 
 ## Function `quic_tls_feed`
 

@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Expected.QuicRangesRemoveRISCV64Call
 import Proofs.QuicRangesRemoveRISCV64Iteration
 import Proofs.RISCV64StableRAM
@@ -103,7 +104,7 @@ theorem exit_traced : ExitTraceExpected := by
   have l1 : Live c s1 := advanceLive c before.live _ _ _ (by simp [ScratchRegister])
   have l2 : Live c s2 := pcLive c (stagedLive c (stagedLive c l1 _) _) _
   have l3 : Live c s3 := advanceLive c l2 _ _ _ (by simp [ScratchRegister])
-  have l4 : Live c s4 := pcLive c (frame_trans (stagedLive c l3 _) (frame_patch _ _ _ _ plat.separatedByte)) _
+  have l4 : Live c s4 := pcLive c (resident_trans (stagedLive c l3 _) (resident_patch _ _ _ _ plat.separatedByte)) _
   have l5 : Live c s5 := advanceLive c l4 _ _ _ (by simp [ScratchRegister])
   have lt : Live c t := pcLive c (stagedLive c (stagedLive c l5 _) _) _
   have k1 : ScalarRegisters p1 s1 := by
@@ -142,8 +143,8 @@ theorem exit_traced : ExitTraceExpected := by
     have spaceReg : s3.regs.get? .x10 = some c.space := by rw [k3.space, show p3.space = p.space from rfl, before.space]
     let staged := put s3 .nextPC (c.addr 56+4)
     have h := write_byte (c.map s3) s3 (c.addr 56) c.space (c.physical c.space) (nWord-1)
-      (read_put _ _ _) (addr_aligned c plat 56 (by decide)) (zca_of_frame l3 plat.misa)
-      (landing_disabled_of_frame l3 plat.misa plat.supervisor plat.machine plat.privilege)
+      (read_put _ _ _) (addr_aligned c plat 56 (by decide)) (zca_of_frame l3.protectedFrame plat.misa)
+      (landing_disabled_of_frame l3.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege)
       (plat.fetch s3 56 l3 (by decide))
       ((read_put_other _ _ _ _ (by decide)).trans spaceReg)
       ((read_put_other _ _ _ _ (by decide)).trans k3.count)
@@ -184,7 +185,7 @@ theorem entry_traced : EntryTraceExpected := by
   let s1 := advance c.initial (c.addr 4) .x14 (count c)
   let s2 := advance s1 (c.addr 6) .x12 (index c)
   let s3 := advance s2 (c.addr 8) .x13 (capacity c)
-  have live0 : Live c c.initial := frame_refl _ _
+  have live0 : Live c c.initial := resident_refl _ _
   have l1 : Live c s1 := advanceLive c live0 _ _ _ (by simp [ScratchRegister])
   have l2 : Live c s2 := advanceLive c l1 _ _ _ (by simp [ScratchRegister])
   have l3 : Live c s3 := advanceLive c l2 _ _ _ (by simp [ScratchRegister])
@@ -213,8 +214,8 @@ theorem entry_traced : EntryTraceExpected := by
     have access := plat.readByte staged ls
     have avail : c.initial.regs.get? .x10 = some c.space := by rw [before.regs.space, before.space]
     have h := read_byte (c.map c.initial) c.initial (c.addr 0) c.space before.pc
-      (addr_aligned c plat 0 (by decide)) (zca_of_frame live0 plat.misa)
-      (landing_disabled_of_frame live0 plat.misa plat.supervisor plat.machine plat.privilege)
+      (addr_aligned c plat 0 (by decide)) (zca_of_frame live0.protectedFrame plat.misa)
+      (landing_disabled_of_frame live0.protectedFrame plat.misa plat.supervisor plat.machine plat.privilege)
       (plat.fetch c.initial 0 live0 (by decide))
       ((read_put_other _ _ _ _ (by decide)).trans avail) access.1 flags access.2
     simpa only [show c.addr 0+4 = c.addr 4 from addr_add c 0 4] using h

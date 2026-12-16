@@ -1,3 +1,4 @@
+import Proofs.QuicStreamLostRISCV64Equal
 import Proofs.QuicStreamAckedRISCV64Lead
 import Proofs.QuicStreamAckedGeometry
 
@@ -38,7 +39,7 @@ theorem plain_finish (h : Ready l a z) (live : skipped a = false)
     (view : View (buffers a) (arena a s) (phase (bytes a a.initial) (buffers a)).1) :
     ∃ log t, Completed a z log t := by
   obtain ⟨i,es,u,run,seen,result,back⟩ := args.invoke h.loaded h.insert h.advance view
-  obtain ⟨t,steps,abi,mem⟩ := return_run h.loaded back.toControl back.pc
+  obtain ⟨t,steps,abi,mem⟩ := return_run h.loaded back.toControl back.pc back.aux.temps
   let p := buffers a
   have final : Registered.Outcome a.input (arena a t) := by
     apply result.outcome live choice
@@ -69,7 +70,11 @@ theorem omitted_finish (h : Ready l a z) (live : skipped a = false)
   obtain ⟨call,fs,w,loss,observed,info,out⟩ :=
     prepared.invoke e z.recovery h.loss moved choice
   obtain ⟨control,loc⟩ := prepared.back e loss info
-  obtain ⟨t,steps,abi,final⟩ := retry_exit e control loc z.children (moved.outcome live choice out)
+  have keep := StreamLoss.RVBody.present_after (c := call) (t := w) loss.execution
+  rw [loss.entry] at keep
+  have temps : StreamAdvance.RISCV64.Scratch w :=
+    fun q hq => keep q (prepared.aux.temps q hq)
+  obtain ⟨t,steps,abi,final⟩ := retry_exit e control temps loc z.children (moved.outcome live choice out)
   let p := buffers a
   let k := publicKey a.input
   refine ⟨⟨leadLog k true,es,retryLog p,fs,exitLog p⟩,t,

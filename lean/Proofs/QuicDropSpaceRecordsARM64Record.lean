@@ -92,7 +92,8 @@ theorem lookupReturn (ok : Config c d s) (hr : ring d c.a.q = c.a.r) (hi : i < c
     simp only [reg,State.readReg64]
     rw [show t.regs.read j = s.regs.read j from regs j a b d]
   refine ⟨t,f,⟨⟨?_,sp.trans ok.sp,live,ambientT.trans ok.fixed,
-    (r 18 (by decide) (by decide) (by decide)).trans ok.x18⟩,
+    ⟨(r 18 (by decide) (by decide) (by decide)).trans ok.x18.1,
+     (regs 31 (by decide) (by decide) (by decide)).trans ok.x18.2⟩⟩,
     (r 19 (by decide) (by decide) (by decide)).trans ok.x19,
     (r 20 (by decide) (by decide) (by decide)).trans ok.x20,
     (r 27 (by decide) (by decide) (by decide)).trans ok.x27⟩,ret.trans lr,

@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Models.QuicDerIntPutRISCV64
 
 noncomputable section
@@ -54,17 +55,17 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   returnOutside : ¬ (region l.actualEntry 84).Contains (callReturn l)
   code : ∀ i < fetchBytes.length, liveByte s s.machine (address l.actualEntry i) = fetchBytes[i]! ∧
     s.footprint (s.physicalAt (address l.actualEntry i)).toNat
-  fetch : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ j ∈ sites,
+  fetch : ∀ m, ResidentFrame s.footprint s.machine m → ∀ j ∈ sites,
     InitialFetchGranules (view s m) m (address l.actualEntry j) (halfword j) (halfword (j + 2))
   sourceProtected : ∀ i < 32, s.footprint (s.physicalAt (address (key l s).src i)).toNat
-  sourceRead : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ i < 32,
+  sourceRead : ∀ m, ResidentFrame s.footprint s.machine m → ∀ i < 32,
     let a := address (key l s).src i
     OrdinaryRead (view s m) m a 1 (.Load .Data) ∧
       (transform_effective_address (.Virtaddr a) (.Load .Data)).run m = .ok (.Virtaddr a) m
-  destinationWrite : ∀ m, ProtectedFrame s.footprint s.machine m → ∀ i < 35,
+  destinationWrite : ∀ m, ResidentFrame s.footprint s.machine m → ∀ i < 35,
     let a := address (key l s).dst i
     OrdinaryByteWrite m a (s.physicalAt a)
-  lengthWrite : ∀ m, ProtectedFrame s.footprint s.machine m →
+  lengthWrite : ∀ m, ResidentFrame s.footprint s.machine m →
     OrdinaryWordWrite m (key l s).written (s.physicalAt (key l s).written)
   lengthPhysical : ∀ i < 8, s.physicalAt (address (key l s).written i) =
       address (s.physicalAt (key l s).written) i
@@ -73,7 +74,7 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
     s.physicalAt a = s.physicalAt other → a = other
 
 def Frame (s t : Guest) : Prop :=
-  ProtectedFrame s.footprint s.machine t.machine ∧
+  ResidentFrame s.footprint s.machine t.machine ∧
   {t.machine with regs := s.machine.regs, mem := s.machine.mem} = s.machine ∧
   {t with machine := s.machine} = s
 

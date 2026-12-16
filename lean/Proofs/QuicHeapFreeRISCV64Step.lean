@@ -26,7 +26,7 @@ def skipStep (base : Address) (off : Nat) (s : RAMMachine) : RAMMachine :=
 
 structure At {a : Invocation} (load : Load .linuxRV) (s : RAMMachine) (off : Nat) : Prop where
   pc : s.regs.get? .PC = some (address load.actualEntry off)
-  frame : ProtectedFrame a.footprint a.initial s
+  frame : ResidentFrame a.footprint a.initial s
 
 abbrev ReadableReg (n : Nat) : Prop :=
   n = 0 ∨ n = 1 ∨ n = 5 ∨ n = 6 ∨ n = 7 ∨ n = 10 ∨ n = 11 ∨ n = 12 ∨ n = 13 ∨ n = 14 ∨ n = 15 ∨ n = 16 ∨ n = 17
@@ -37,8 +37,8 @@ def HasWord (s : RAMMachine) (n : Nat) (v : Address) : Prop :=
   if n = 0 then v = 0 else s.regs.get? (xreg n) = some (word n v)
 
 theorem stage_frame (a : Invocation) (base : Address) (off : Nat) (s : RAMMachine) :
-    ProtectedFrame a.footprint s (stage base off s) :=
-  frame_put _ _ _ _ (by simp [ScratchRegister])
+    ResidentFrame a.footprint s (stage base off s) :=
+  resident_put _ _ _ _ (by simp [ScratchRegister])
 
 theorem stage_reads {s : RAMMachine} (base : Address) (off n : Nat) (v : Address)
     (known : ReadableReg n) (h : HasWord s n v) :
@@ -67,7 +67,7 @@ theorem one_reg {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
     (known : WritesReg n) (v : Address)
     (effect : (executeLeaf (instructionAt off)).run (stage load.actualEntry off s) =
       .ok (.Retire_Success ()) (put (stage load.actualEntry off s) (xreg n) (word n v))) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s n v) ∧
       At (a := a) load (regStep load.actualEntry off s n v) (off + instructionWidth off) := by
   have different : Register.nextPC ≠ xreg n := by
@@ -76,11 +76,12 @@ theorem one_reg {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
       some (address load.actualEntry off + BitVec.ofNat 64 (instructionWidth off)) :=
     (read_put_other _ _ _ _ different).trans (read_put _ _ _)
   have advances := retire_linked_at entry h site _ effect next
-  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
+  refine ⟨⟨Steps.next site h.pc advances (.nil _), (
+    (present_put _ _ _).trans (present_put _ _ _)).trans (present_put _ _ _)⟩, ⟨?_, ?_⟩⟩
   · rw [regStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
-  · exact frame_trans (frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (xreg_scratch known))) (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (resident_put _ _ _ _ (xreg_scratch known))) (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
@@ -88,7 +89,7 @@ theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     (scope : siteWrite (buffers load.actualEntry a) pointer width)
     (effect : (executeLeaf (instructionAt off)).run (stage load.actualEntry off s) =
       .ok (.Retire_Success ()) (patch (stage load.actualEntry off s) (a.physical pointer) width v)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (storeStep load.actualEntry off s (a.physical pointer) width v) ∧
       At (a := a) load (storeStep load.actualEntry off s (a.physical pointer) width v) (off + instructionWidth off) := by
   have next : (patch (stage load.actualEntry off s) (a.physical pointer) width v).regs.get? .nextPC =
@@ -103,38 +104,41 @@ theorem one_store {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     rw [eq]
     exact read_put _ _ _
   have advances := retire_linked_at entry h site _ effect next
-  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
+  refine ⟨⟨Steps.next site h.pc advances (.nil _), (
+    (present_put _ _ _).trans (present_patch _ _ _ _)).trans (present_put _ _ _)⟩, ⟨?_, ?_⟩⟩
   · rw [storeStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
-  · exact frame_trans (frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (patch_frame entry _ _ _ _ scope)) (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (patch_frame entry _ _ _ _ scope)) (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem one_jump {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
     (dest : Address)
     (effect : (executeLeaf (instructionAt off)).run (stage load.actualEntry off s) =
       .ok (.Retire_Success ()) (put (stage load.actualEntry off s) .nextPC dest)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (jumpStep load.actualEntry off s dest) ∧
       (jumpStep load.actualEntry off s dest).regs.get? .PC = some dest ∧
-      ProtectedFrame a.footprint a.initial (jumpStep load.actualEntry off s dest) := by
+      ResidentFrame a.footprint a.initial (jumpStep load.actualEntry off s dest) := by
   have advances := retire_linked_at entry h site dest effect (read_put _ _ _)
-  exact ⟨.next site h.pc advances (.nil _), read_put _ _ _,
-    frame_trans (frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (by simp [ScratchRegister]))) (frame_put _ _ _ _ (by simp [ScratchRegister]))⟩
+  exact ⟨⟨Steps.next site h.pc advances (.nil _), (
+    (present_put _ _ _).trans (present_put _ _ _)).trans (present_put _ _ _)⟩, read_put _ _ _,
+    resident_trans (resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))) (resident_put _ _ _ _ (by simp [ScratchRegister]))⟩
 
 theorem one_skip {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
     (effect : (executeLeaf (instructionAt off)).run (stage load.actualEntry off s) =
       .ok (.Retire_Success ()) (stage load.actualEntry off s)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s (skipStep load.actualEntry off s) ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s (skipStep load.actualEntry off s) ∧
       At (a := a) load (skipStep load.actualEntry off s) (off + instructionWidth off) := by
   have advances := retire_linked_at entry h site _ effect (read_put _ _ _)
-  refine ⟨.next site h.pc advances (.nil _), ⟨?_, ?_⟩⟩
+  refine ⟨⟨Steps.next site h.pc advances (.nil _), (
+    (present_put _ _ _)).trans (present_put _ _ _)⟩, ⟨?_, ?_⟩⟩
   · rw [skipStep, read_put]
     simp only [address, BitVec.ofNat_add, BitVec.add_assoc]
-  · exact frame_trans (frame_trans h.frame (stage_frame a _ _ _))
-      (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  · exact resident_trans (resident_trans h.frame (stage_frame a _ _ _))
+      (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 theorem word_seen {s : RAMMachine} {n : Nat} {v : Address} (h : HasWord s n v)
     (nonzero : n ≠ 0) : s.regs.get? (xreg n) = some (word n v) := by
@@ -171,16 +175,6 @@ theorem jump_keeps {base : Address} {off n : Nat} {s : RAMMachine} {v dest : Add
   · simpa only [if_pos test] using h
   simpa only [if_neg test, jumpStep, stage, read_put_other _ _ _ _ notPC, read_put_other _ _ _ _ notNext] using h
 
-theorem patch_regs (s : RAMMachine) (p : Address) (w : Nat) (v : BitVec (8*w)) :
-    (patch s p w v).regs = s.regs := by
-  have eq (xs : List Nat) (m : RAMMachine) :
-      (xs.foldl (fun q i => patchRAM q (p+BitVec.ofNat 64 i)
-        ((v >>> (8 * i)).setWidth 8)) m).regs = m.regs := by
-    induction xs generalizing m with
-    | nil => rfl
-    | cons j rest ih => exact ih (patchRAM m _ _)
-  exact eq _ _
-
 theorem store_keeps {base : Address} {off n w : Nat} {s : RAMMachine} {v p : Address}
     {data : BitVec (8*w)} (h : HasWord s n v) (notPC : xreg n ≠ .PC) (notNext : xreg n ≠ .nextPC) :
     HasWord (storeStep base off s p w data) n v := by
@@ -195,7 +189,7 @@ theorem one_addi {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry lo
     (known : ReadableReg src) (writes : WritesReg dst) (v : Address) (has : HasWord s src v)
     (imm : BitVec 12)
     (encoding : expand (instructionAt off) = .ITYPE (imm, r (BitVec.ofNat 5 src), r (BitVec.ofNat 5 dst), .ADDI)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (regStep load.actualEntry off s dst (v + sign_extend (m := 64) imm)) ∧
       At (a := a) load (regStep load.actualEntry off s dst (v + sign_extend (m := 64) imm)) (off + instructionWidth off) := by
   apply one_reg entry h site writes
@@ -211,12 +205,12 @@ theorem one_load8 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     (scope : siteRead (buffers load.actualEntry a) (v + sign_extend (m := 64) imm) 8) :
     let next := regStep load.actualEntry off s dst
       (mappedBytes (mapping a s) (v + sign_extend (m := 64) imm) 8)
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s next ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s next ∧
       At (a := a) load next (off + instructionWidth off) := by
   apply one_reg entry h site writes
   unfold executeLeaf
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   exact load_word entry f imm _ dst v (stage_reads _ _ _ _ known has) writes scope scope.2.1
 
 theorem one_load4 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
@@ -227,12 +221,12 @@ theorem one_load4 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry l
     (scope : siteRead (buffers load.actualEntry a) (v + sign_extend (m := 64) imm) 4) :
     let next := regStep load.actualEntry off s dst
       ((mappedBytes (mapping a s) (v + sign_extend (m := 64) imm) 4).zeroExtend 64)
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s next ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s next ∧
       At (a := a) load next (off + instructionWidth off) := by
   apply one_reg entry h site writes
   unfold executeLeaf
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   exact load_u32 entry f imm _ dst v (stage_reads _ _ _ _ known has) writes scope scope.2.1
 
 theorem address_aligned {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
@@ -248,11 +242,11 @@ theorem one_jal {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
     (imm : BitVec 21) (encoding : expand (instructionAt off) = .JAL (imm, r 0))
     (target : address load.actualEntry off + sign_extend (m := 64) imm = address load.actualEntry dest)
     (even : dest % 2 = 0) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
       (jumpStep load.actualEntry off s (address load.actualEntry dest)) ∧
     At (a := a) load (jumpStep load.actualEntry off s (address load.actualEntry dest)) dest := by
   let staged := stage load.actualEntry off s
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have compressed := (entry.live staged f).2.1
   have pc : staged.regs.get? .PC = some (address load.actualEntry off) :=
     (read_put_other _ _ _ _ (by decide)).trans h.pc
@@ -265,12 +259,12 @@ theorem one_jal {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
 theorem one_return {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry load a)
     {s : RAMMachine} {off : Nat} (h : At (a := a) load s off) (site : off ∈ sites)
     (encoding : expand (instructionAt off) = .JALR (0, r 1, r 0)) :
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s
         (jumpStep load.actualEntry off s (returnPC load)) ∧
       (jumpStep load.actualEntry off s (returnPC load)).regs.get? .PC = some (returnPC load) ∧
-      ProtectedFrame a.footprint a.initial (jumpStep load.actualEntry off s (returnPC load)) := by
+      ResidentFrame a.footprint a.initial (jumpStep load.actualEntry off s (returnPC load)) := by
   let staged := stage load.actualEntry off s
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have live := entry.live staged f
   have atLink : staged.regs.get? .x1 = some (returnPC load) := by
     rw [← f.1 .x1 (by simp [ScratchRegister])]
@@ -287,12 +281,12 @@ theorem one_store4 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (addr : ptr+sign_extend (m := 64) imm = dest)
     (scope : siteWrite (buffers load.actualEntry a) dest 4) (align : dest.toNat % 4 = 0) :
     let t := storeStep load.actualEntry off s (a.physical dest) 4 (value.setWidth (8*4))
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   apply one_store entry h site dest 4 _ scope
   unfold executeLeaf
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have ex := store4 entry f imm _ _ ptr value
     (stage_reads _ _ _ _ baseKnown hasBase) (stage_reads _ _ _ _ srcKnown hasSrc)
     (addr.symm ▸ scope) (addr.symm ▸ align)
@@ -308,12 +302,12 @@ theorem one_store8 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry 
     (addr : ptr+sign_extend (m := 64) imm = dest)
     (scope : siteWrite (buffers load.actualEntry a) dest 8) (align : dest.toNat % 8 = 0) :
     let t := storeStep load.actualEntry off s (a.physical dest) 8 (value.setWidth (8*8))
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   apply one_store entry h site dest 8 _ scope
   unfold executeLeaf
   rw [encoding]
-  have f := frame_trans h.frame (stage_frame a load.actualEntry off s)
+  have f := resident_trans h.frame (stage_frame a load.actualEntry off s)
   have ex := store8 entry f imm _ _ ptr value
     (stage_reads _ _ _ _ baseKnown hasBase) (stage_reads _ _ _ _ srcKnown hasSrc)
     (addr.symm ▸ scope) (addr.symm ▸ align)
@@ -327,7 +321,7 @@ theorem one_add {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
     (encoding : expand (instructionAt off) = .RTYPE (r (BitVec.ofNat 5 rhs), r (BitVec.ofNat 5 lhs),
       r (BitVec.ofNat 5 dst), .ADD)) :
     let t := regStep load.actualEntry off s dst (x+y)
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   apply one_reg entry h site writes
   unfold executeLeaf
@@ -342,7 +336,7 @@ theorem one_sub {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry loa
     (encoding : expand (instructionAt off) = .RTYPE (r (BitVec.ofNat 5 rhs), r (BitVec.ofNat 5 lhs),
       r (BitVec.ofNat 5 dst), .SUB)) :
     let t := regStep load.actualEntry off s dst (x-y)
-    Steps load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
+    Tracked load.actualEntry [observe (address load.actualEntry off) off s] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   apply one_reg entry h site writes
   unfold executeLeaf

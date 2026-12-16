@@ -66,7 +66,7 @@ theorem heapLoan (e : Loaded l a) (ctl : Control a s) (pc : Located a s 122)
   have w34_10 := held.state
   have m34 : bytes a s34 = m := rfl
   obtain ⟨s38,run38,pc38,m38,w38_2,w38_10⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 122 [(.write,slot p 16,8)]] s34 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 122 [(.write,slot p 16,8)]] s34 u ∧
         At (a := a) l u 124 ∧ bytes a u = written (m) (slot p 16) (BitVec.ofNat 64 off) ∧
         HasWord u 2 (frame p) ∧
         HasWord u 10 (p.state) := by
@@ -84,7 +84,7 @@ theorem heapLoan (e : Loaded l a) (ctl : Control a s) (pc : Located a s 122)
     exact ⟨_,run,pc,mem,store_keeps w34_2 (by decide) (by decide),
       store_keeps w34_10 (by decide) (by decide)⟩
   obtain ⟨s40,run40,pc40,m40,w40_2,w40_10,w40_11⟩ :
-      ∃ u, Steps l.actualEntry a.callee.actualEntry [event p 124] s38 u ∧
+      ∃ u, Tracked l.actualEntry a.callee.actualEntry [event p 124] s38 u ∧
         At (a := a) l u 126 ∧ bytes a u = written (m) (slot p 16) (BitVec.ofNat 64 off) ∧
         HasWord u 2 (frame p) ∧
         HasWord u 10 (p.state) ∧

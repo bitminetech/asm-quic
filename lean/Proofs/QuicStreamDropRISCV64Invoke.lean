@@ -63,7 +63,7 @@ theorem establishChild (e : Loaded l a) (access : Access l a d)
   refine ⟨eq,?_⟩
   have carry (u : RAMMachine) (h : StreamDropRx.RISCV64.CallFrame c u) : CallFrame a u :=
     ctl.call.transport (fun r keep n1 n2 => h.keep r keep n1 n2)
-      h.2 h.present.1 h.present.2
+      h.2 h.retains h.present.1 h.present.2
   have same : ∀ v, (q.code .linuxRV).Contains v →
       mappedRead a.physical s v = mappedRead a.physical a.initial v := by
     intro v hit

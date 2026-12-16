@@ -247,7 +247,7 @@ END_FUNCTION quic_record_sent
  * flight accounting and process its frame references in order.
  */
 LOCAL_FUNCTION quic_record_gone
-    ENTER   SPACE_PTR_LOCALS
+    ENTER   32
     mov     x27, x0
     ldp     x19, x20, [x1, #QRG_CONN]
     ldr     x21, [x1, #QRG_ACKED]
@@ -256,15 +256,14 @@ LOCAL_FUNCTION quic_record_gone
     ldr     x22, [x20, #SR_INFO]
     bic     x9, x22, #(SRF_LIVE << 24)
     str     x9, [x20, #SR_INFO]
-    lsr     x23, x22, #24
-    tst     x23, #SRF_FLIGHT
+    tst     x22, #(SRF_FLIGHT << 24)
     b.eq    1f
     and     x9, x22, #0xFFFF
     ldr     x10, [x19, #C_IN_FLIGHT]
     subs    x10, x10, x9
     csel    x10, xzr, x10, lo
     str     x10, [x19, #C_IN_FLIGHT]
-1:  tst     x23, #SRF_ELICIT
+1:  tst     x22, #(SRF_ELICIT << 24)
     b.eq    2f
     ubfx    x1, x22, #16, #8
     SPACE_PTR 0
@@ -275,21 +274,22 @@ LOCAL_FUNCTION quic_record_gone
 2:  ubfx    x24, x22, #32, #8               /* the frame refs */
     add     x25, x20, #SR_FRAMES
 3:  cbz     x24, 9f
-    cbz     x21, 4f
     sub     x9, x25, x27
-    str     x9, [sp, #96]
+    str     x9, [sp, #(96 + QRL_REF)]
     mov     x0, x27
     add     x1, sp, #96
+    cbz     x21, 4f
     bl      quic_ref_acked
     b       5f
-4:  mov     x0, x25
-    ubfx    x1, x22, #16, #8
+4:  sub     x9, x19, x27
+    ubfx    x10, x22, #16, #8
+    stp     x9, x10, [x1, #QRL_CONN]
     bl      quic_ref_lost
 5:  add     x25, x25, #16
     sub     x24, x24, #1
     b       3b
 9:  mov     x0, #QUIC_OK
-    LEAVE   SPACE_PTR_LOCALS
+    LEAVE   32
 END_FUNCTION quic_record_gone
 
 /* quic_ring_tidy(metadata, records) -> status. Scan the retired prefix. */
@@ -368,17 +368,6 @@ END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
 
-/* Lend the relative frame ref and result words from this caller's frame. */
-.macro LOOKUP_REF_STREAM locals
-    sub     x9, x20, x27
-    str     x9, [sp, #(96 + \locals)]
-    mov     x0, x27
-    add     x1, sp, #(96 + \locals)
-    add     x2, sp, #(104 + \locals)
-    bl      quic_ref_stream
-    ldr     x0, [sp, #(104 + \locals)]
-.endm
-
 /* quic_ref_acked(state, ref_offset) -> status. The lookup writes the
  * stream offset directly into the first word of the ACK request. */
 LOCAL_FUNCTION quic_ref_acked
@@ -417,16 +406,25 @@ LOCAL_FUNCTION quic_ref_acked
 END_FUNCTION quic_ref_acked
 .space 32  /* retain the placement of downstream linked functions */
 
-/* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */
+/* quic_ref_lost(state, request) -> status. A zero mask selects STREAM.
+ * All stream references share the same generation check. */
 LOCAL_FUNCTION quic_ref_lost
-    ENTER   (SPACE_PTR_LOCALS + 16)
-    mov     x20, x0
-    mov     x21, x1
+    ENTER   0, 0, 2
+    mov     x19, x0
+    ldp     x20, x21, [x1, #QRL_REF]
+    add     x20, x19, x20
+    add     x21, x19, x21
     ldrb    w9, [x20]
+    mov     x22, #0
+    cmp     w9, #FR_STREAM
+    b.eq    4f
     cmp     w9, #FR_CRYPTO
     b.ne    1f
-    mov     x1, x21
-    SPACE_PTR 0
+    add     x0, x1, #QRL_SPACE
+    add     x1, sp, #64
+    bl      quic_space
+    ldr     x0, [sp, #64]
+    add     x0, x21, x0
     ldr     x9, [x0, #SP_FLAGS]
     tst     x9, #SPF_DISCARDED
     b.ne    9f
@@ -437,21 +435,7 @@ LOCAL_FUNCTION quic_ref_lost
     csel    x10, x9, x10, lo
     str     x10, [x0, #SP_CTX_SENT]
     b       9f
-1:  cmp     w9, #FR_STREAM
-    b.ne    2f
-    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
-    cbz     x0, 9f
-    add     x0, x27, x0
-    ldp     x9, x10, [x20]
-    and     x11, x10, #0xFFFFFFFFFFFF
-    add     x10, x11, x10, lsr #48
-    ubfx    x9, x9, #8, #1
-    add     x1, sp, #96
-    stp     x11, x10, [x1, #QSL_START]
-    str     x9, [x1, #QSL_FIN]
-    bl      quic_stream_lost
-    b       9f
-2:  mov     x10, #CF_MAX_DATA
+1:  mov     x10, #CF_MAX_DATA
     cmp     w9, #FR_MAX_DATA
     b.eq    7f
     mov     x10, #CF_MAX_STREAMS
@@ -463,30 +447,45 @@ LOCAL_FUNCTION quic_ref_lost
     cmp     w9, #FR_RETIRE
     b.ne    3f
     ldr     w10, [x20, #4]
-    str     x10, [x19, #C_RETIRE_SEQ]
+    str     x10, [x21, #C_RETIRE_SEQ]
     b       9f
-3:  mov     x11, #SF_MSD
+3:  mov     x22, #SF_MSD
     cmp     w9, #FR_MAX_STREAM_DATA
     b.eq    4f
-    mov     x11, #SF_RESET_SEND
+    mov     x22, #SF_RESET_SEND
     cmp     w9, #FR_RESET
     b.eq    4f
-    mov     x11, #SF_STOP_SEND
+    mov     x22, #SF_STOP_SEND
     cmp     w9, #FR_STOP
     b.ne    9f
-4:  mov     x21, x11
-    LOOKUP_REF_STREAM SPACE_PTR_LOCALS
+4:  add     x2, sp, #64
+    bl      quic_ref_stream
+    ldr     x0, [sp, #64]
     cbz     x0, 9f
-    add     x0, x27, x0
-    ldr     x9, [x0, #S_FLAGS]
-    orr     x9, x9, x21
+    add     x0, x19, x0
+    cbnz    x22, 6f
+    ldr     x9, [x20, #8]
+    and     x9, x9, #0xFFFFFFFFFFFF
+    ldrh    w10, [x20, #14]
+    add     x10, x9, x10
+    ldrb    w11, [x20, #1]
+    and     w11, w11, #1
+    add     x1, sp, #64
+    stp     x9, x10, [x1, #QSL_START]
+    str     x11, [x1, #QSL_FIN]
+    bl      quic_stream_lost
+    b       9f
+6:  ldr     x9, [x0, #S_FLAGS]
+    orr     x9, x9, x22
     str     x9, [x0, #S_FLAGS]
     b       9f
-7:  ldr     x9, [x19, #C_FLAGS]
+7:  ldr     x9, [x21, #C_FLAGS]
     orr     x9, x9, x10
-    str     x9, [x19, #C_FLAGS]
-9:  LEAVE   (SPACE_PTR_LOCALS + 16)
+    str     x9, [x21, #C_FLAGS]
+9:  mov     x0, #QUIC_OK
+    LEAVE   0, 0, 2
 END_FUNCTION quic_ref_lost
+.space 48  /* retain the placement of downstream linked functions */
 
 /* The frame ref and stream result are state-relative. See recovery.md. */
 .if S_SIZE != 352

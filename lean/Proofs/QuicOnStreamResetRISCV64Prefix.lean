@@ -55,7 +55,7 @@ def stateArg := write c (eventArg c) 10 .x10 c.g.d.d.b.state
 
 
 theorem initial : Kept c c.g.s :=
-  ⟨fun _ _ _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
+  ⟨fun _ _ _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,.refl _⟩
 
 theorem startRun (c : Call) (h : Kept c (c.g.s)) :
     Route c (c.g.s) [ev c.g.d 0] (start c) ∧ Kept c (start c) := by

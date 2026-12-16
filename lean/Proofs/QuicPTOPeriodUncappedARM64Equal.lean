@@ -15,20 +15,28 @@ private theorem referenceCases (s : State) :
   · dsimp only
     split <;> split <;> first | exact Or.inl rfl | exact Or.inr ⟨_, rfl⟩
 
-theorem equal : CoreExpected := by
+theorem equal_platform :
+    ∀ base s, Entry base s →
+      ∃ t, Fetched (program base) s (fullTrace base s) t ∧ t.mem = referenceMemory s ∧
+        PlatformReturn s t ∧ (fullTrace base s).length ≤ 29 := by
   intro base s e
   by_cases invalid : 2 < (inputs s).space.toNat
-  · obtain ⟨t, fetched, mem, norm⟩ := invalid_space_equal base s e invalid
+  · obtain ⟨t, fetched, mem, norm⟩ := invalidSpace base s e invalid
     refine ⟨t, ?_, mem, norm, ?_⟩
     · simpa only [fullTrace, if_pos invalid, invalidTrace, eventAt] using fetched
     · simp [fullTrace, invalid, invalidTrace]
   · rcases referenceCases s with overflow | ⟨w, success⟩
-    · obtain ⟨t, fetched, mem, norm, bound⟩ := overflow_equal base s e (by omega) overflow
+    · obtain ⟨t, fetched, mem, norm, bound⟩ := overflow_platform base s e (by omega) overflow
       have trace : fullTrace base s = overflowTrace base s := by simp [fullTrace, invalid, overflow]
       exact ⟨t, trace.symm ▸ fetched, mem, norm, trace.symm ▸ bound⟩
-    · obtain ⟨t, fetched, mem, norm, bound⟩ := success_equal base s e w success
+    · obtain ⟨t, fetched, mem, norm, bound⟩ := success_platform base s e w success
       have trace : fullTrace base s = successTrace base s := by simp [fullTrace, invalid, success]
       exact ⟨t, trace.symm ▸ fetched, mem, norm, trace.symm ▸ bound⟩
+
+theorem equal : CoreExpected := by
+  intro base s e
+  obtain ⟨t,run,mem,done,bound⟩ := equal_platform base s e
+  exact ⟨t,run,mem,done.normal,bound⟩
 
 private theorem linked_equal (p : Linked.Profile) : LinkedExpected p := by
   refine ⟨Linked.load_preserved p, ?_⟩

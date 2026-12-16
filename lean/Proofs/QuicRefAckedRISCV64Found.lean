@@ -49,6 +49,9 @@ theorem FindEvidence.fixed (ev : FindEvidence a s t) (e : Loaded l a) (h : FindS
   · intro i hi
     rw [ev.mem]
     exact (h.fixed.2 _ hi).trans ((patch_frame e s _ 8 (answer a) (h.outputScope e)).2 _ hi)
+  · intro i hi
+    rw [ev.mem]
+    exact (patch_frame e s _ 8 (answer a) (h.outputScope e)).retains i (h.fixed.retains i hi)
 
 theorem FindEvidence.scratch (ev : FindEvidence a s t) (h : FindStart a s) : Scratch t := by
   intro r member

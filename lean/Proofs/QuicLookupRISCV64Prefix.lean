@@ -62,7 +62,7 @@ def handleArg := write c (outArg c) 8 .x13 c.g.d.b.handle
 def stateArg := write c (handleArg c) 10 .x14 c.g.d.b.state
 
 theorem initial : Kept c c.g.s :=
-  ⟨fun _ _ _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩
+  ⟨fun _ _ _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,.refl _⟩
 
 theorem startRun (c : Call k) (h : Kept c (c.g.s)) :
     Route c (c.g.s) [ev k c.g.d.b 0] (start c) ∧ Kept c (start c) := by

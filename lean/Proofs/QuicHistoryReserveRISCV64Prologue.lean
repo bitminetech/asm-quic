@@ -41,7 +41,7 @@ theorem reserveFrame (c : Call) :
     let t := setReg (setReg (phase c c.g.s 2) .x2 (frame c.g.d.b).base) .PC (Offset c.g.d.b.entry 2)
     Route c c.g.s [cpu c.g.d.key 0 []] t ∧ Saving c 0 2 t := by
   let q := phase c c.g.s 2
-  have st : stable c.g c.g.s := ⟨fun _ _ _ => rfl,fun _ _ => rfl⟩
+  have st : stable c.g c.g.s := ⟨fun _ _ _ => rfl,fun _ _ => rfl,.refl _⟩
   have st' : stable c.g q := st.set .nextPC _ (by simp [scratch])
   have pc : c.g.s.regs.get? .PC = some (Offset c.g.d.b.entry 0) := by simp [Offset,c.loaded.pc]
   have rd : (rX_bits (.Regidx 2)).run q = .ok c.g.d.b.sp q := by

@@ -15,7 +15,7 @@ set_option linter.unusedSimpArgs false
 
 
 def ABI (g : Guest) (t : RAMMachine) := stop g t ∧ t.regs.get? .x2 = some g.stack ∧
-  ∀ r, ¬ ScratchRegister r → t.regs.get? r = g.s.regs.get? r
+  (∀ r, ¬ ScratchRegister r → t.regs.get? r = g.s.regs.get? r) ∧ RetainsRAM g.s t
 
 def loadedRegs (g : Guest) (m : RAMMachine) := restoreState m g.base g.saved 13
 def unwound (g : Guest) (m : RAMMachine) := restoredStack (loadedRegs g m) g.base g.fp

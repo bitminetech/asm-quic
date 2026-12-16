@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerSigPutRISCV64Decode
 import Proofs.QuicDerIntPutRISCV64
 
@@ -61,10 +62,12 @@ theorem CallFrame.start (s : Guest) (x1 x2 : Address)
         simp [reg, h2]
       · rw [read_put_other _ _ _ _ eq2, read_put_other _ _ _ _ eq1]
   · intro _ _; rfl
+  · intro _ h; exact h
 
 theorem CallFrame.transport {s : Guest} {t u : RAMMachine} (h : CallFrame s t)
     (ctl : ∀ q, ¬ ScratchRegister q → q ≠ .x1 → q ≠ .x2 → t.regs.get? q = u.regs.get? q)
     (mem : ∀ i, s.footprint i → t.mem[i]? = u.mem[i]?)
+    (retains : RetainsRAM t u)
     (x1 : (u.regs.get? .x1).isSome) (x2 : (u.regs.get? .x2).isSome) : CallFrame s u := by
   constructor
   · intro q hs
@@ -80,12 +83,13 @@ theorem CallFrame.transport {s : Guest} {t u : RAMMachine} (h : CallFrame s t)
         cases ht : u.regs.get? .x2 <;> simp_all
       · rw [read_put_other _ _ _ _ e2, read_put_other _ _ _ _ e1, h.keep q hs e1 e2, ctl q hs e1 e2]
   · exact fun i hi => (h.2 i hi).trans (mem i hi)
+  · intro i hi; exact retains i (h.retains i hi)
 
 theorem CallFrame.protected {s : Guest} {t : RAMMachine} (h : CallFrame s t)
     (x1 : t.regs.get? .x1 = s.machine.regs.get? .x1)
     (x2 : t.regs.get? .x2 = s.machine.regs.get? .x2) :
-    ProtectedFrame s.footprint s.machine t := by
-  refine ⟨?_, h.2⟩
+    ResidentFrame s.footprint s.machine t := by
+  refine ⟨?_, h.2, h.retains⟩
   intro q hs
   by_cases h1 : q = .x1
   · subst q; exact x1.symm
@@ -134,8 +138,8 @@ theorem decodedSite {l s} (h : Loaded l s) {t : RAMMachine}
   have su := keep (by simp [ScratchRegister]) (by decide) (by decide) h.supervisor
   have ma := keep (by simp [ScratchRegister]) (by decide) (by decide) h.machineConfig
   have pr := keep (by simp [ScratchRegister]) (by decide) (by decide) h.mode
-  exact fetchImage _ _ _ offset inside atPC (alignedSite h offset inside) (zca_of_frame frame mi)
-    (landing_disabled_of_frame frame mi su ma pr)
+  exact fetchImage _ _ _ offset inside atPC (alignedSite h offset inside) (zca_of_frame frame.protectedFrame mi)
+    (landing_disabled_of_frame frame.protectedFrame mi su ma pr)
     ((frame.1 .misa (by simp [ScratchRegister])).symm.trans mi) (h.wrapperFetch t frame offset inside)
 
 theorem ordinaryStep {l s} (h : Loaded l s) {t after : RAMMachine}

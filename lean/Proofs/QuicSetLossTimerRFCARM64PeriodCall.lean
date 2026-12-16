@@ -72,9 +72,11 @@ private theorem storeIndex (base : Word) (s : State) (alignment : s.spAligned = 
 
 private theorem periodPassive {start ret : State}
     (kept : ∀ i : BitVec 5, 7 ≤ i.toNat → ptr ret i = ptr start i)
+    (raw : ret.regs.read 31 = start.regs.read 31)
     (ambientEq : Quic.PTOPeriodUncapped.ARM64.ambient ret = Quic.PTOPeriodUncapped.ARM64.ambient start) :
     passive ret = passive start := by
   unfold passive
+  rw [raw]
   have rest := congrArg (fun s : State => {s with sp := 0, pstate := PState.zero}) ambientEq
   rw [kept 18 (by decide),
       kept 23 (by decide),
@@ -84,7 +86,7 @@ private theorem periodPassive {start ret : State}
       kept 27 (by decide),
       kept 28 (by decide)]
   exact congrArg (fun s : State => (s, ptr start 18, ptr start 23, ptr start 24, ptr start 25,
-    ptr start 26, ptr start 27, ptr start 28)) rest
+    ptr start 26, ptr start 27, ptr start 28, start.regs.read 31)) rest
 
 theorem period_access_equal : PeriodAccessExpected := by
   intro path base s entry
@@ -137,9 +139,9 @@ theorem period_access_equal : PeriodAccessExpected := by
     change m.canWrite (s.sp + 56) 8 = true
     rw [write64_canWrite]
     exact entry.outputWritable
-  obtain ⟨ret, called, memory, normal, bound⟩ := Quic.PTOPeriodUncapped.ARM64.equal (ptoBase base) start callee
-  obtain ⟨pc, stack, running, result, kept, ambientEq⟩ := normal
-  have stable := periodPassive kept ambientEq
+  obtain ⟨ret, called, memory, normal, bound⟩ := Quic.PTOPeriodUncapped.ARM64.equal_platform (ptoBase base) start callee
+  obtain ⟨pc, stack, running, result, kept, ambientEq⟩ := normal.normal
+  have stable := periodPassive kept normal.reserved ambientEq
   refine ⟨start, ret, ?_, payload, ⟨called, stable⟩, pc, running, stack, ?_, payload ▸ result, ?_, bound, rfl, rfl, rfl⟩
   · change Retired (program base) s
       [(addr base n, [], [(s.sp + 48, 8)]), (addr base (n + 1), [], []),

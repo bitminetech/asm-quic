@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Scalar
 import Proofs.QuicAssignIDsAccess
 
@@ -22,9 +23,9 @@ macro "id_regs" : tactic => `(tactic|
    try (first | assumption | rfl)))
 
 theorem updateFrame {s : Guest} {m : RAMMachine} {base : Baseline.Address} {i n : Nat}
-    (fr : ProtectedFrame s.footprint s.machine m) (rg : Register) (v : RegisterType rg)
+    (fr : ResidentFrame s.footprint s.machine m) (rg : Register) (v : RegisterType rg)
     (scratch : ScratchRegister rg) :
-    ProtectedFrame s.footprint s.machine (update base m i n rg v) :=
+    ResidentFrame s.footprint s.machine (update base m i n rg v) :=
   afterValue fr rg v scratch
 
 theorem observedPlain {m : RAMMachine} {base : Baseline.Address} {i n : Nat} {ins : instruction}
@@ -55,17 +56,17 @@ structure LoopRegs (m : RAMMachine) (b : Layout) (server : Bool) (opened limit :
 theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     ∃ t, Executes (setupTrace l.actualEntry s.layout) s.machine t ∧
       t.regs.get? .PC = some (address l.actualEntry 28) ∧
-      ProtectedFrame s.footprint s.machine t ∧ t.mem = s.machine.mem ∧
+      ResidentFrame s.footprint s.machine t ∧ t.mem = s.machine.mem ∧
       LoopRegs t s.layout s.input.server s.input.opened s.input.peerLimit.val := by
   let base := l.actualEntry
   let b := s.layout
   let m := s.machine
-  have f0 : ProtectedFrame s.footprint s.machine m := frame_refl _ _
+  have f0 : ResidentFrame s.footprint s.machine m := resident_refl _ _
   have pc0 : m.regs.get? .PC = some (address base 0) := by simpa [address, base] using entry.atPC
   have loc : m.regs.get? .x11 = some b.offset := entry.argLocator
   have state : m.regs.get? .x10 = some b.state := entry.argState
   let q1 := update base m 0 2 .x11 (BitVec.ofNat 64 b.connOffset)
-  have f1 : ProtectedFrame s.footprint s.machine q1 := updateFrame f0 .x11 _ (by simp [ScratchRegister])
+  have f1 : ResidentFrame s.footprint s.machine q1 := updateFrame f0 .x11 _ (by simp [ScratchRegister])
   have lr0 : m.regs.get? .x11 = some (b.offset) := by id_regs
   have read0 : mappedBytes (liveMapping s m) (b.offset) 8 = BitVec.ofNat 64 b.connOffset := entry.layout.locatorWord
   have w0 : Executes [readAt base 0 2 (b.offset)] m q1 := by
@@ -76,7 +77,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     rw [read0]
     rfl
   let q2 := update base q1 2 2 .x11 (b.conn)
-  have f2 : ProtectedFrame s.footprint s.machine q2 := updateFrame f1 .x11 _ (by simp [ScratchRegister])
+  have f2 : ResidentFrame s.footprint s.machine q2 := updateFrame f1 .x11 _ (by simp [ScratchRegister])
   have pc1 : q1.regs.get? .PC = some (address base 2) := by id_regs
   have w1 : Executes [plain base 2 2] q1 q2 := by
     apply step_value entry f1 2 2 (by decide) (by decide) pc1 (.RTYPE (r 10,r 11,r 11,.ADD))
@@ -92,7 +93,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
       rw [BitVec.add_comm]
       rfl
   let q3 := update base q2 4 4 .x12 (BitVec.ofNat 64 b.streamOffset)
-  have f3 : ProtectedFrame s.footprint s.machine q3 := updateFrame f2 .x12 _ (by simp [ScratchRegister])
+  have f3 : ResidentFrame s.footprint s.machine q3 := updateFrame f2 .x12 _ (by simp [ScratchRegister])
   have pc2 : q2.regs.get? .PC = some (address base 4) := by id_regs
   have lr2 : q2.regs.get? .x10 = some (b.state) := by id_regs
   have read2 : mappedBytes (liveMapping s q2) (address b.state streamTableOffset) 8 = BitVec.ofNat 64 b.streamOffset := entry.layout.streamTableWord
@@ -104,7 +105,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     rw [read2]
     rfl
   let q4 := update base q3 8 2 .x12 (address b.state b.streamOffset)
-  have f4 : ProtectedFrame s.footprint s.machine q4 := updateFrame f3 .x12 _ (by simp [ScratchRegister])
+  have f4 : ResidentFrame s.footprint s.machine q4 := updateFrame f3 .x12 _ (by simp [ScratchRegister])
   have pc3 : q3.regs.get? .PC = some (address base 8) := by id_regs
   have w3 : Executes [plain base 8 2] q3 q4 := by
     apply step_value entry f3 8 2 (by decide) (by decide) pc3 (.RTYPE (r 10,r 12,r 12,.ADD))
@@ -120,7 +121,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
       rw [BitVec.add_comm]
       rfl
   let q5 := update base q4 10 2 .x15 (enabled s.input.server)
-  have f5 : ProtectedFrame s.footprint s.machine q5 := updateFrame f4 .x15 _ (by simp [ScratchRegister])
+  have f5 : ResidentFrame s.footprint s.machine q5 := updateFrame f4 .x15 _ (by simp [ScratchRegister])
   have pc4 : q4.regs.get? .PC = some (address base 10) := by id_regs
   have lr4 : q4.regs.get? .x11 = some (b.conn) := by id_regs
   have read4 : mappedBytes (liveMapping s q4) (address b.conn roleOffset) 8 = enabled s.input.server := entry.layout.roleWord
@@ -132,7 +133,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     rw [read4]
     rfl
   let q6 := update base q5 12 2 .x5 ((1 : Word))
-  have f6 : ProtectedFrame s.footprint s.machine q6 := updateFrame f5 .x5 _ (by simp [ScratchRegister])
+  have f6 : ResidentFrame s.footprint s.machine q6 := updateFrame f5 .x5 _ (by simp [ScratchRegister])
   have pc5 : q5.regs.get? .PC = some (address base 12) := by id_regs
   have w5 : Executes [plain base 12 2] q5 q6 := by
     apply step_value entry f5 12 2 (by decide) (by decide) pc5 (.ITYPE (1,r 0,r 5,.ADDI))
@@ -141,7 +142,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     · simp only [scalar, execute_ITYPE, run_bind, run_pure, RETIRE_SUCCESS]
       rfl
   let q7 := update base q6 14 2 .x5 ((2048 : Word))
-  have f7 : ProtectedFrame s.footprint s.machine q7 := updateFrame f6 .x5 _ (by simp [ScratchRegister])
+  have f7 : ResidentFrame s.footprint s.machine q7 := updateFrame f6 .x5 _ (by simp [ScratchRegister])
   have pc6 : q6.regs.get? .PC = some (address base 14) := by id_regs
   have w6 : Executes [plain base 14 2] q6 q7 := by
     apply step_value entry f6 14 2 (by decide) (by decide) pc6 (.SHIFTIOP (11,r 5,r 5,.SLLI))
@@ -153,7 +154,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
       simp only [scalar, execute_SHIFTIOP, run_bind, src, run_pure, RETIRE_SUCCESS]
       rfl
   let q8 := update base q7 16 2 .x11 (address b.conn 2048)
-  have f8 : ProtectedFrame s.footprint s.machine q8 := updateFrame f7 .x11 _ (by simp [ScratchRegister])
+  have f8 : ResidentFrame s.footprint s.machine q8 := updateFrame f7 .x11 _ (by simp [ScratchRegister])
   have pc7 : q7.regs.get? .PC = some (address base 16) := by id_regs
   have w7 : Executes [plain base 16 2] q7 q8 := by
     apply step_value entry f7 16 2 (by decide) (by decide) pc7 (.RTYPE (r 5,r 11,r 11,.ADD))
@@ -167,7 +168,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
       simp only [scalar, execute_RTYPE, run_bind, left, right, run_pure, RETIRE_SUCCESS]
       rfl
   let q9 := update base q8 18 2 .x13 (BitVec.ofNat 64 s.input.opened)
-  have f9 : ProtectedFrame s.footprint s.machine q9 := updateFrame f8 .x13 _ (by simp [ScratchRegister])
+  have f9 : ResidentFrame s.footprint s.machine q9 := updateFrame f8 .x13 _ (by simp [ScratchRegister])
   have pc8 : q8.regs.get? .PC = some (address base 18) := by id_regs
   have lr8 : q8.regs.get? .x11 = some (address b.conn 2048) := by id_regs
   have read8 : mappedBytes (liveMapping s q8) (b.openedWord) 8 = BitVec.ofNat 64 s.input.opened := entry.layout.countWord
@@ -179,7 +180,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     rw [read8]
     rfl
   let q10 := update base q9 20 2 .x14 (BitVec.ofNat 64 s.input.peerLimit.val)
-  have f10 : ProtectedFrame s.footprint s.machine q10 := updateFrame f9 .x14 _ (by simp [ScratchRegister])
+  have f10 : ResidentFrame s.footprint s.machine q10 := updateFrame f9 .x14 _ (by simp [ScratchRegister])
   have pc9 : q9.regs.get? .PC = some (address base 20) := by id_regs
   have lr9 : q9.regs.get? .x11 = some (address b.conn 2048) := by id_regs
   have read9 : mappedBytes (liveMapping s q9) (address b.conn peerLimitOffset) 8 = BitVec.ofNat 64 s.input.peerLimit.val := entry.layout.peerLimitWord
@@ -191,7 +192,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     rw [read9]
     rfl
   let q11 := update base q10 22 4 .x17 ((352 : Word))
-  have f11 : ProtectedFrame s.footprint s.machine q11 := updateFrame f10 .x17 _ (by simp [ScratchRegister])
+  have f11 : ResidentFrame s.footprint s.machine q11 := updateFrame f10 .x17 _ (by simp [ScratchRegister])
   have pc10 : q10.regs.get? .PC = some (address base 22) := by id_regs
   have w10 : Executes [plain base 22 4] q10 q11 := by
     apply step_value entry f10 22 4 (by decide) (by decide) pc10 (.ITYPE (352,r 0,r 17,.ADDI))
@@ -200,7 +201,7 @@ theorem setup {l : Load .linuxRV} {s : Guest} (entry : Loaded l s) :
     · simp only [scalar, execute_ITYPE, run_bind, run_pure, RETIRE_SUCCESS]
       rfl
   let q12 := update base q11 26 2 .x7 (noID)
-  have f12 : ProtectedFrame s.footprint s.machine q12 := updateFrame f11 .x7 _ (by simp [ScratchRegister])
+  have f12 : ResidentFrame s.footprint s.machine q12 := updateFrame f11 .x7 _ (by simp [ScratchRegister])
   have pc11 : q11.regs.get? .PC = some (address base 26) := by id_regs
   have w11 : Executes [plain base 26 2] q11 q12 := by
     apply step_value entry f11 26 2 (by decide) (by decide) pc11 (.ITYPE (-1,r 0,r 7,.ADDI))

@@ -6,7 +6,7 @@ import re
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
 from ci_modules import BINARIES, MODELS, digest, require
 from ci_registered import buffers, model_info, nested, statements
-from ci_replay import artifact_name, boundary
+from ci_replay import artifact_name, boundary, systems_for, winsock
 from ci_replay import IMAGES, LEAVES, admission, expected_module, image_digest, module_name, symbol, timers, transitions, receiver
 
 PROFILES = {
@@ -30,9 +30,13 @@ def checked(directory, build, source, review, run, attempt):
                                isa=isa, tools=BINARIES, models=json.loads(json.dumps(MODELS))).items():
             require(report[key] == value, f"wrong {key} in {path}")
         entries = {(r["function"], r["os"]): r for r in report["records"]}
-        require(len(entries) == len(report["records"]) == len(IMAGES) * len(systems),
+        require(len(entries) == len(report["records"]) == sum(
+            len(systems_for(name, isa)) for name in IMAGES),
                 f"incomplete or duplicate proof records in {path}")
         for name in IMAGES:
+            required_systems = systems_for(name, isa)
+            if not required_systems:
+                continue
             function = symbol(name)
             suffix, namespace, _ = model_info(LEAVES[name][0], isa)
             prefix = f"Quic.{name}.{namespace}"
@@ -42,7 +46,7 @@ def checked(directory, build, source, review, run, attempt):
                 require("Models.RISCV64Platform" in report["modules"], "missing RV64 platform")
                 if name in ("CCAckedRFC", "AllocSlot"):
                     require("Models.RISCV64Dispatch" in report["modules"], "missing RV64 dispatcher check")
-            for system in systems:
+            for system in required_systems:
                 key = (function, system)
                 require(key in entries, f"missing {isa} record for {key}")
                 r = entries[key]
@@ -75,6 +79,11 @@ def checked(directory, build, source, review, run, attempt):
                     require((admission.RING, system) in entries, "missing admission callee")
                     admission.check_callee(r, entries[admission.RING, system])
                 placement = r["placement"]
+                if name in winsock.SERVICES:
+                    require(placement["api"] == "WS2_32.dll!" + winsock.SERVICES[name][1]
+                            and all(placement[k] for k in ("native_call", "resume", "thunk",
+                                                          "thunk_bytes", "import_slot")),
+                            f"missing import binding for {key}")
                 require(placement["entry"] == r["linked_entry"] and
                         placement["image_sha256"] == r["image_sha256"] and
                         len(placement["calls"]) == r["call_count"] > 0, f"bad binding for {key}")

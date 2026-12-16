@@ -17,7 +17,7 @@ theorem load_state8 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
     (obs : observe (address load.actualEntry off) off s = readEvent (buffers load.actualEntry a) off
       (ptr (buffers load.actualEntry a) d) 8) :
     let t := regStep load.actualEntry off s dst (BitVec.ofNat 64 value)
-    Steps load.actualEntry [readEvent (buffers load.actualEntry a) off (ptr (buffers load.actualEntry a) d) 8] s t ∧
+    Tracked load.actualEntry [readEvent (buffers load.actualEntry a) off (ptr (buffers load.actualEntry a) d) 8] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   let p := buffers load.actualEntry a
   have l : Leases p imageBytes.length 0 := entry.leases
@@ -40,7 +40,7 @@ theorem load_state4 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntry
     (obs : observe (address load.actualEntry off) off s = readEvent (buffers load.actualEntry a) off
       (ptr (buffers load.actualEntry a) d) 4) :
     let t := regStep load.actualEntry off s dst (BitVec.ofNat 64 value)
-    Steps load.actualEntry [readEvent (buffers load.actualEntry a) off (ptr (buffers load.actualEntry a) d) 4] s t ∧
+    Tracked load.actualEntry [readEvent (buffers load.actualEntry a) off (ptr (buffers load.actualEntry a) d) 4] s t ∧
       At (a := a) load t (off + instructionWidth off) := by
   let p := buffers load.actualEntry a
   have l : Leases p imageBytes.length 0 := entry.leases
@@ -67,7 +67,7 @@ theorem store_state8 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
       (ptr (buffers load.actualEntry a) d) 8) :
     let p := buffers load.actualEntry a
     let t := storeStep p.entry off s (a.physical (ptr p d)) 8 (BitVec.ofNat 64 value)
-    Steps p.entry [writeEvent p off (ptr p d) 8] s t ∧ At (a := a) load t (off + instructionWidth off) ∧
+    Tracked p.entry [writeEvent p off (ptr p d) 8] s t ∧ At (a := a) load t (off + instructionWidth off) ∧
       bytes a t = absoluteWrites p [⟨d,8,value⟩] (bytes a s) := by
   let p := buffers load.actualEntry a
   have l : Leases p imageBytes.length 0 := entry.leases
@@ -90,7 +90,7 @@ theorem store_state4 {a : Invocation} {load : Load .linuxRV} (entry : LoadedEntr
       (ptr (buffers load.actualEntry a) d) 4) :
     let p := buffers load.actualEntry a
     let t := storeStep p.entry off s (a.physical (ptr p d)) 4 (BitVec.ofNat 32 value)
-    Steps p.entry [writeEvent p off (ptr p d) 4] s t ∧ At (a := a) load t (off + instructionWidth off) ∧
+    Tracked p.entry [writeEvent p off (ptr p d) 4] s t ∧ At (a := a) load t (off + instructionWidth off) ∧
       bytes a t = absoluteWrites p [⟨d,4,value⟩] (bytes a s) := by
   let p := buffers load.actualEntry a
   have l : Leases p imageBytes.length 0 := entry.leases

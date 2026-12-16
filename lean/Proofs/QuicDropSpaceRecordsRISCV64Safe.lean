@@ -60,6 +60,15 @@ theorem savedRegs (g : Guest) (r : Register) (pc : r ≠ .PC) (npc : r ≠ .next
   | succ n ih =>
     simp (disch := assumption) only [saveState,afterSave,read_put_other,wordRegs,ih]
 
+theorem savedRetains (g : Guest) : RetainsRAM g.s (saved g) := by
+  unfold saved
+  generalize 13 = n
+  induction n with
+  | zero => exact RetainsRAM.refl g.s
+  | succ n ih =>
+    exact ih.trans (RetainsRAM.patchWordRAM (saveState g.s g.base g.stack (savePhys g) g.saved n)
+      (savePhys g n) (g.saved n))
+
 theorem safeStart (h : Grants g) : Safe g (saved g) ∧ MemoryFrame g (saved g) 0 := by
   obtain ⟨_,_,sp,ram⟩ := save_chain_equal _ _ _ _ _ h.initialSave
   have outside : MemoryFrame g (saved g) 0 := by
@@ -68,7 +77,7 @@ theorem safeStart (h : Grants g) : Safe g (saved g) ∧ MemoryFrame g (saved g) 
     intro i hi j hj
     rw [← show g.phys (slot g (8 * i+j)) = savePhys g i + BitVec.ofNat 64 j from h.contig (by omega) hj]
     exact hk.1 _ (by omega)
-  refine ⟨⟨⟨fun r hr => savedRegs g r ?_ ?_ ?_,fun k hk => outside k ⟨hk.1,by intro j hj; omega⟩⟩,
+  refine ⟨⟨⟨fun r hr => savedRegs g r ?_ ?_ ?_,(fun k hk => outside k ⟨hk.1,by intro j hj; omega⟩),savedRetains g⟩,
     sp,savedKept h 13 (by decide)⟩,outside⟩ <;> intro e <;> subst r <;> exact hr (by decide)
 
 theorem safeLoad (h : Grants g) (f : Frame g m) {p off : Address} (reg : regidx)

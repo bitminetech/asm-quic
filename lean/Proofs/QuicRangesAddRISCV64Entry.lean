@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicRangesAddRISCV64Retire
 
 noncomputable section
@@ -62,7 +63,7 @@ theorem select_capacity (load : Load .linuxRV) (c : Invocation)
       ScratchGPR.get t .a1 = some c.request ∧ bytes c t = bytes c c.state ∧ trace = capacityTrace load c := by
   let s := c.state
   let capacity := readWord (bytes c s) (c.request.toNat + 16)
-  have initialLive : Tracked c s := ⟨frame_refl _ _,fun _ h => h⟩
+  have initialLive : Tracked c s := ⟨resident_refl _ _,fun _ h => h⟩
   have initialPC : s.regs.get? .PC = some (atOffset load.actualEntry 0) := by
     simpa [atOffset] using input.1.pc
   let u := advance load s 0 4 .a6 capacity

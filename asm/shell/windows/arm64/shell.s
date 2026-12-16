@@ -90,6 +90,7 @@ LOCAL_FUNCTION quic_shell_wsa_start
     mov     w0, #OS_WINSOCK_VERSION
     mov     x1, sp
     CALL_GLOBAL WSAStartup
+    mov     w0, w0
     UNWIND_BEGIN_EPILOGUE
     add     sp, sp, #OS_WSADATA_SIZE
     UNWIND_FREE OS_WSADATA_SIZE
@@ -100,7 +101,7 @@ LOCAL_FUNCTION quic_shell_wsa_start
 END_FUNCTION quic_shell_wsa_start
 
 /*
- * quic_shell_no_connreset(socket): WSAIoctl SIO_UDP_CONNRESET FALSE, so an
+ * quic_shell_no_connreset(socket, result) -> status: WSAIoctl SIO_UDP_CONNRESET FALSE, so an
  * ICMP port unreachable gives no WSAECONNRESET on reads. The ninth argument
  * lies at sp, below the frame record; the input at sp + 16, the bytes
  * returned at sp + 20.
@@ -113,6 +114,8 @@ LOCAL_FUNCTION quic_shell_no_connreset
     sub     sp, sp, #32
     UNWIND_ALLOC 32
     UNWIND_END_PROLOGUE
+    ldr     x0, [x0]
+    str     x1, [sp, #8]                    /* result beyond the ninth argument */
     str     xzr, [sp]                       /* no completion routine */
     str     wzr, [sp, #16]                  /* FALSE */
     MOV32   w1, OS_SIO_UDP_CONNRESET
@@ -123,6 +126,10 @@ LOCAL_FUNCTION quic_shell_no_connreset
     add     x6, sp, #20
     mov     x7, #0
     CALL_GLOBAL WSAIoctl
+    ldr     x9, [sp, #8]
+    mov     w0, w0
+    str     x0, [x9]
+    mov     x0, #QUIC_OK
     UNWIND_BEGIN_EPILOGUE
     add     sp, sp, #32
     UNWIND_FREE 32
@@ -272,7 +279,9 @@ FUNCTION quic_shell_bind
     add     x2, sp, #(96 + SB_OPT)
     CALL_GLOBAL ioctlsocket
     cbnz    w0, 7f
-    mov     x0, x22
+    str     x22, [sp, #(96 + SB_SA)]
+    add     x0, sp, #(96 + SB_SA)
+    add     x1, x0, #8
     bl      quic_shell_no_connreset         /* reads still work without it: not an error */
     ldr     x9, [x20, #QUIC_ADDR_FAMILY]
     cmp     x9, #6

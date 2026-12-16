@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerIntGetRISCV64Scalar
 import Proofs.QuicDerIntGetBaseline
 
@@ -65,7 +66,7 @@ theorem registerWidth8Read {mapping : LinuxMapping} {s : RAMMachine}
     bind, EStateM.bind, pure, EStateM.pure, addr, value]
 
 
-theorem frameByte {s : Guest} {t : RAMMachine} (f : ProtectedFrame s.footprint s.machine t)
+theorem frameByte {s : Guest} {t : RAMMachine} (f : ResidentFrame s.footprint s.machine t)
     (a : Address) (ha : s.footprint (s.physicalAt a).toNat) :
     liveByte s t a = liveByte s s.machine a := by
   unfold liveByte
@@ -97,7 +98,7 @@ inductive BoundAt : Nat → Nat → BitVec 12 → BitVec 5 → Register → Prop
 theorem stepBound {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
     {imm : BitVec 12} {dst : BitVec 5} {reg : Register}
     (site : BoundAt i j imm dst reg) (convert : RegisterType reg = Address)
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (ptr : t.regs.get? .x11 = some (key l s).bounds) :
     Executes [readAt l.actualEntry i (address (key l s).bounds (8*j)) 8] t
@@ -106,8 +107,8 @@ theorem stepBound {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
   let p := key l s
   let a := address p.bounds (8*j)
   let staged := put t .nextPC (address l.actualEntry (i+4))
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have idx : j < 4 := by cases site <;> decide
   obtain ⟨grant, transform⟩ := h.boundsRead staged f' j idx
   obtain ⟨⟨m, hm, mp⟩, user, mode, hmode⟩ := stagesRead h f'
@@ -168,7 +169,7 @@ inductive InputAt : Nat → BitVec 12 → BitVec 5 → Register → Prop
 theorem stepInput {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
     {imm : BitVec 12} {dst : BitVec 5} {reg : Register}
     (inSpan : j < s.extents.input) (site : InputAt i imm dst reg) (convert : RegisterType reg = Address)
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (pointer : Address) (ptr : t.regs.get? .x10 = some pointer)
     (addr : pointer + sign_extend (m := 64) imm = address (key l s).input j) :
@@ -176,8 +177,8 @@ theorem stepInput {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
       (advance t reg (convert.symm ▸ ((liveByte s s.machine (address (key l s).input j)).zeroExtend 64))
         (address l.actualEntry (i+4))) := by
   let staged := put t .nextPC (address l.actualEntry (i+4))
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   obtain ⟨grant, transform⟩ := h.inputRead staged f' j inSpan
   obtain ⟨⟨m, hm, mp⟩, user, mode, hmode⟩ := stagesRead h f'
   have src : (rX_bits (r 10)).run staged = .ok pointer staged := by
@@ -244,7 +245,7 @@ inductive WordStoreAt : Nat → BitVec 5 → Prop
 
 theorem stepStoreWord {l s} (h : Loaded l s) {t : RAMMachine} {i : Nat} {src : BitVec 5}
     (site : WordStoreAt i src) (v : Address) (fit : 8 ≤ s.extents.next)
-    (f : ProtectedFrame s.footprint s.machine t)
+    (f : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (ptr : t.regs.get? .x12 = some (key l s).next)
     (data : ∀ next, (rX_bits (r src)).run (put t .nextPC next) = .ok v (put t .nextPC next)) :
@@ -252,8 +253,8 @@ theorem stepStoreWord {l s} (h : Loaded l s) {t : RAMMachine} {i : Nat} {src : B
       (put (patchWord (put t .nextPC (address l.actualEntry (i+4))) (s.physicalAt (key l s).next) v)
         .PC (address l.actualEntry (i+4))) := by
   let staged := put t .nextPC (address l.actualEntry (i+4))
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans f (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans f (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have readPC : (get_arch_pc ()).run t = .ok (address l.actualEntry i) t := run_read _ _ _ pc
   have pointer : (rX_bits (r 12)).run t = .ok (key l s).next t := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read _ .x12 _ ptr]
@@ -290,7 +291,7 @@ inductive ByteStoreAt : Nat → BitVec 5 → Prop
 
 theorem stepStoreByte {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
     {rs : BitVec 5} (site : ByteStoreAt i rs) (within : j < s.extents.magnitude)
-    (frame : ProtectedFrame s.footprint s.machine t)
+    (frame : ResidentFrame s.footprint s.machine t)
     (pc : t.regs.get? .PC = some (address l.actualEntry i))
     (value : Address) (pointer : t.regs.get? .x13 = some (address (key l s).magnitude j))
     (source : ∀ next, (rX_bits (r rs)).run (put t .nextPC next) = .ok value (put t .nextPC next)) :
@@ -299,8 +300,8 @@ theorem stepStoreByte {l s} (h : Loaded l s) {t : RAMMachine} {i j : Nat}
         (s.physicalAt (address (key l s).magnitude j)) (value.truncate 8)) .PC (address l.actualEntry (i+4))) := by
   let staged := put t .nextPC (address l.actualEntry (i+4))
   let a := address (key l s).magnitude j
-  have f' : ProtectedFrame s.footprint s.machine staged :=
-    frame_trans frame (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  have f' : ResidentFrame s.footprint s.machine staged :=
+    resident_trans frame (resident_put _ _ _ _ (by simp [ScratchRegister]))
   have ptr : (rX_bits (r 13)).run staged = .ok a staged := by
     simp [rX_bits, rX, Sail.BitVec.toNatInt, regval_from_reg, run_read staged .x13 _ (inStage t _ _ _ (by decide) pointer)] <;> rfl
   have atPtr : (rX_bits (r 13)).run t = .ok a t := by

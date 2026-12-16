@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicAssignIDsRISCV64Commit
 
 noncomputable section
@@ -23,7 +24,7 @@ theorem guardWords {opened limit : Nat} (ho : opened ≤ limit) (hl : limit ≤ 
   rw [Nat.mod_eq_of_lt (show opened < 2^64 by omega), Nat.mod_eq_of_lt (show limit < 2^64 by omega)]
 
 theorem guard {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m) {opened : Nat}
+    (fr : ResidentFrame s.footprint s.machine m) {opened : Nat}
     (pc : m.regs.get? .PC = some (address l.actualEntry 28))
     (regs : LoopRegs m s.layout s.input.server opened s.input.peerLimit.val)
     (bound : opened ≤ s.input.peerLimit.val) :
@@ -35,7 +36,7 @@ theorem guard {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
   simpa only [branchCond, guardWords bound e.wellFormed.valid.1, decide_eq_true_eq] using run
 
 theorem selectResult {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m)
+    (fr : ResidentFrame s.footprint s.machine m)
     (pc : m.regs.get? .PC = some (address l.actualEntry 64))
     (v : Word) (selected : m.regs.get? .x10 = some v) :
     Executes [plain l.actualEntry 64 2] m (jump l.actualEntry m (if v = 0 then 84 else 66)) := by
@@ -45,7 +46,7 @@ theorem selectResult {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loade
   simpa [branchCond] using run
 
 theorem locate {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m) {opened : Nat}
+    (fr : ResidentFrame s.footprint s.machine m) {opened : Nat}
     (pc : m.regs.get? .PC = some (address l.actualEntry 32))
     (regs : LoopRegs m s.layout s.input.server opened s.input.peerLimit.val)
     (head : Option Flag)
@@ -62,7 +63,7 @@ theorem locate {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
     change (wX_bits (r 16) (liveWord s m (address s.layout.conn headOffset))).run _ = _
     rw [memory]
     rfl
-  have fa : ProtectedFrame s.footprint s.machine a := updateFrame fr .x16 _ (by simp [ScratchRegister])
+  have fa : ResidentFrame s.footprint s.machine a := updateFrame fr .x16 _ (by simp [ScratchRegister])
   have pa : a.regs.get? .PC = some (address l.actualEntry 36) := by id_regs
   have last : Executes [plain l.actualEntry 36 2] a t := by
     apply step_value e fa 36 2 (by decide) (by decide) pa _ rfl .x10 _ (by decide)
@@ -71,9 +72,9 @@ theorem locate {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
   exact append first last
 
 theorem finish {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
-    (fr : ProtectedFrame s.footprint s.machine m)
+    (fr : ResidentFrame s.footprint s.machine m)
     (pc : m.regs.get? .PC = some (address l.actualEntry 84)) :
-    ∃ t, Executes (exitTrace l.actualEntry) m t ∧ ProtectedFrame s.footprint s.machine t ∧
+    ∃ t, Executes (exitTrace l.actualEntry) m t ∧ ResidentFrame s.footprint s.machine t ∧
       t.regs.get? .PC = some (returnPC l) ∧ t.regs.get? .x10 = some 0 ∧ t.mem = m.mem := by
   let a := update l.actualEntry m 84 2 .x10 0
   let q := staged l.actualEntry a 86 2
@@ -82,11 +83,11 @@ theorem finish {l : Load .linuxRV} {s : Guest} {m : RAMMachine} (e : Loaded l s)
     apply step_value e fr 84 2 (by decide) (by decide) pc _ rfl .x10 _ (by decide)
     · exact observedPlain pc (fun _ => rfl)
     · rfl
-  have fa : ProtectedFrame s.footprint s.machine a := updateFrame fr .x10 _ (by simp [ScratchRegister])
-  have fq : ProtectedFrame s.footprint s.machine q := afterStaging fa
+  have fa : ResidentFrame s.footprint s.machine a := updateFrame fr .x10 _ (by simp [ScratchRegister])
+  have fq : ResidentFrame s.footprint s.machine q := afterStaging fa
   have last : Executes [plain l.actualEntry 86 2] a t := retStep e fa (by id_regs)
   refine ⟨t, append first last, ?_, by unfold t q; id_regs, by unfold t q; id_regs, rfl⟩
-  exact frame_trans (frame_trans fq (frame_put _ _ _ _ (by simp [ScratchRegister])))
-    (frame_put _ _ _ _ (by simp [ScratchRegister]))
+  exact resident_trans (resident_trans fq (resident_put _ _ _ _ (by simp [ScratchRegister])))
+    (resident_put _ _ _ _ (by simp [ScratchRegister]))
 
 end Quic.AssignIDs.RISCV64

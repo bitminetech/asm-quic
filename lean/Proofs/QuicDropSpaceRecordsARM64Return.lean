@@ -16,6 +16,7 @@ structure Done (c : Call os) (d : Bytes) (t : State) : Prop where
   abi : ABI c.s t
   pc : t.pc = c.a.b.ret
   status : reg t 0 = 0
+  reserved : t.regs.read 31 = c.s.regs.read 31
 
 theorem ambientBack (s t : State) (stable : ambient t = ambient s) (sp : t.sp = s.sp) :
     Quic.RecordAt.ARM64.ambient t = Quic.RecordAt.ARM64.ambient s := by
@@ -52,11 +53,11 @@ theorem finishReturn (h : Live c d s) (pc : s.pc = addr c.a.b.base 55) :
   have e62 : Route b s62 [.fetch (addr b.base 62)] t :=
     tick (s := s62) (n := 62) (i := .ret (.gpr 30)) (by decide)
       h.mem.permits.image h.running rfl (by decide +kernel) rfl rfl
-  refine ⟨t,e55.append (e56.append (e57.append (e58.append (e59.append (e60.append (e61.append (e62))))))),h.mem,⟨h.running,ambientBack _ _ h.fixed rfl,?_⟩,c.link,rfl⟩
+  refine ⟨t,e55.append (e56.append (e57.append (e58.append (e59.append (e60.append (e61.append (e62))))))),h.mem,⟨h.running,ambientBack _ _ h.fixed rfl,?_⟩,c.link,rfl,h.x18.2⟩
   intro r lo hi
   have vals : r = 18#5 ∨ r = 19#5 ∨ r = 20#5 ∨ r = 21#5 ∨ r = 22#5 ∨ r = 23#5 ∨ r = 24#5 ∨ r = 25#5 ∨ r = 26#5 ∨ r = 27#5 ∨ r = 28#5 ∨ r = 29#5 ∨ r = 30#5 := by bv_omega
   rcases vals with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
-  · exact h.x18
+  · exact h.x18.1
   all_goals rfl
 
 end Quic.DropSpaceRecords.ARM64

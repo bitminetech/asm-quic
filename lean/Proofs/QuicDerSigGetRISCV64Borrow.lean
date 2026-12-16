@@ -1,3 +1,4 @@
+import Proofs.RISCV64ResidentWord
 import Proofs.QuicDerSigGetRISCV64State
 
 set_option maxRecDepth 1000000
@@ -87,10 +88,10 @@ theorem preparedKey {l inner g s start slot} (h : Loaded l g) (link : Nested l i
   rfl
 
 theorem extendedFrame {l g s t} (fr : CallFrame g s)
-    (callee : ProtectedFrame (calleeGuest l g s).footprint s t)
+    (callee : ResidentFrame (calleeGuest l g s).footprint s t)
     (one : (s.regs.get? .x1).isSome) (two : (s.regs.get? .x2).isSome) :
     CallFrame g t :=
-  fr.transport (fun q hs _ _ => callee.1 q hs) (fun i hi => callee.2 i (Or.inl hi))
+  fr.transport (fun q hs _ _ => callee.1 q hs) (fun i hi => callee.2 i (Or.inl hi)) callee.retains
     (by rw [← callee.1 .x1 (by simp [ScratchRegister])]; exact one)
     (by rw [← callee.1 .x2 (by simp [ScratchRegister])]; exact two)
 
@@ -150,7 +151,7 @@ theorem loadPreparedInteger {l inner g s start slot} (h : Loaded l g) (registrat
     have original := h.entryAligned
     rcases resumeOK with eq | eq <;> rw [eq] <;> simp [p, key, address, BitVec.toNat_add] <;> omega
   let q := integerPublic p (callReturn inner) start slot
-  have framed {m : RAMMachine} (prot : ProtectedFrame (calleeGuest l g s).footprint s m) :
+  have framed {m : RAMMachine} (prot : ResidentFrame (calleeGuest l g s).footprint s m) :
       CallFrame g m := extendedFrame state prot active.x1 active.x2
   have signatureExtent := Nat.le_trans enough h.geometry.declared.2.2
   have signatureFits : slot+32 ≤ g.extents.signature := by rcases which with rfl | rfl <;> omega

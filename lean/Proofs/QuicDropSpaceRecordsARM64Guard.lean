@@ -49,6 +49,7 @@ theorem guard (base : Word) (s : State)
       t.pc = addr base (if count.toNat ≤ (reg s 21).toNat then 41 else 15) ∧
       t.mem = s.mem ∧ t.sp = s.sp ∧ t.status = .Running ∧
       Quic.RecordAt.ARM64.ambient t = Quic.RecordAt.ARM64.ambient s ∧
+      t.regs.read 31 = s.regs.read 31 ∧
       ∀ r : BitVec 5, r ≠ 9 → reg t r = reg s r := by
   let count := s.mem.read64 (reg s 19 + 2216)
   let flags := (AddWithCarry64 (reg s 21) (~~~count) true).2
@@ -78,7 +79,7 @@ theorem guard (base : Word) (s : State)
   have a0 := stepAt ⟨12, by decide⟩ pc running image e0
   have a1 := stepAt ⟨13, by decide⟩ (show a.pc = addr base 13 by rfl) running image e1
   have a2 := stepAt ⟨14, by decide⟩ (show b.pc = addr base 14 by rfl) running image e2
-  refine ⟨t, ?_, rfl, rfl, rfl, running, rfl, ?_⟩
+  refine ⟨t, ?_, rfl, rfl, rfl, running, rfl, rfl, ?_⟩
   · simpa only [show code 12 = load by decide +kernel, show code 13 = compare by decide +kernel,
       show code 14 = branch by decide +kernel, observe, load, compare, branch, pc, reg,
       show a.pc = addr base 13 from rfl, show b.pc = addr base 14 from rfl, List.cons_append,

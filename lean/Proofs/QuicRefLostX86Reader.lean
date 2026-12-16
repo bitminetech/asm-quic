@@ -1,0 +1,108 @@
+import Expected.QuicRefStreamX86
+import Proofs.QuicRefLostX86Store
+import Proofs.QuicRefLostGeometry
+
+namespace Quic.RefLost.X86_64
+
+
+open X86
+open Quic.Baseline
+open Quic.HeapAlloc (Bytes)
+open Quic.HeapFree.Registered (Event)
+open Quic.Put24.Contract (Load Profile)
+open Quic.RefLost.Registered
+
+open Quic.HeapFree.Registered (inside)
+open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
+open Quic.StreamAdvance.X86_64 (MemoryFrame)
+set_option maxRecDepth 30000
+set_option maxHeartbeats 4200000
+set_option linter.unusedSimpArgs false
+
+variable {os : OS} {a : Invocation os} {l : Load os.profile} {s t : Cpu} {p : Buffers}
+
+
+open Quic.HeapFree.X86_64 (ambient)
+
+
+open Quic.HeapAlloc (readLE)
+open Quic.RangesAdd (readWord)
+
+theorem frame_field (e : Loaded l a)
+    (view : View (buffers a) (arena a s) (arena a a.initial)) {i w : Nat}
+    (fit : i+w ≤ (buffers a).extent) (positive : 0 < w) :
+    let v := (buffers a).state + BitVec.ofNat 64 i
+    v.toNat + w ≤ 2^64 ∧
+    readLE (bytes s.mem) v.toNat w = readLE (arena a a.initial) i w := by
+  let p := buffers a
+  have pos : (p.state + BitVec.ofNat 64 i).toNat = p.state.toNat + i :=
+    offset_nat e.geometry.stateValid fit positive
+  have bound : p.state.toNat + p.extent ≤ 2^64 := e.geometry.stateValid
+  intro v
+  rw [show v.toNat = _ from pos]
+  refine ⟨by rw [Nat.add_assoc]; exact Nat.le_trans (Nat.add_le_add_left fit _) bound,?_⟩
+  apply StreamDrop.readLE_agree
+  intro j hj
+  rw [Nat.add_assoc]
+  exact view _ (by omega)
+
+theorem state_read16 (h : View (buffers a) (arena a s) (arena a a.initial)) (e : Loaded l a) {i : Nat}
+    (fit : i+2 ≤ (buffers a).extent) :
+    let v := (buffers a).state + BitVec.ofNat 64 i
+    (s.mem.readSize .w v).setWidth 16 = BitVec.ofNat 16 (readLE (arena a a.initial) i 2) := by
+  intro v
+  obtain ⟨room,field⟩ := frame_field e h fit (by decide)
+  rw [← field]
+  have eq : readLE (bytes s.mem) v.toNat 2 = (s.mem.readSize .w v).toNat :=
+    (Quic.HeapFree.X86_64.readN_le s.mem v 2 (by decide) room).1
+  rw [eq]
+  simp
+
+theorem state_read32 (h : View (buffers a) (arena a s) (arena a a.initial)) (e : Loaded l a) {i : Nat}
+    (fit : i+4 ≤ (buffers a).extent) :
+    let v := (buffers a).state + BitVec.ofNat 64 i
+    (s.mem.readSize .d v).setWidth 32 = BitVec.ofNat 32 (readLE (arena a a.initial) i 4) := by
+  intro v
+  obtain ⟨room,field⟩ := frame_field e h fit (by decide)
+  rw [← field]
+  have eq : readLE (bytes s.mem) v.toNat 4 = (s.mem.readSize .d v).toNat :=
+    (Quic.HeapFree.X86_64.readN_le s.mem v 4 (by decide) room).1
+  rw [eq]
+  simp
+
+theorem state_read64 (h : View (buffers a) (arena a s) (arena a a.initial)) (e : Loaded l a) {i : Nat}
+    (fit : i+8 ≤ (buffers a).extent) :
+    let v := (buffers a).state + BitVec.ofNat 64 i
+    s.mem.readSize .q v = BitVec.ofNat 64 (readLE (arena a a.initial) i 8) := by
+  intro v
+  obtain ⟨room,field⟩ := frame_field e h fit (by decide)
+  rw [← field]
+  have eq : readLE (bytes s.mem) v.toNat 8 = (s.mem.readSize .q v).toNat :=
+    (Quic.HeapFree.X86_64.readN_le s.mem v 8 (by decide) room).1
+  rw [eq]
+  simp
+
+def retireIndex (a : Invocation os) :=
+  BitVec.ofNat 64 (readLE (arena a a.initial) ((input a).toNat+4) 4)
+
+theorem retire_read (e : Loaded l a) (h : Gate a s) :
+    s.mem.readSize .d (frameRef a + 4) &&& 0xffffffff = retireIndex a := by
+  have fit := ref_fit a
+  have eq := state_read32 (i := (input a).toNat+4) (h.view e) e (by omega)
+  have pos : (buffers a).state + BitVec.ofNat 64 ((input a).toNat+4) = frameRef a + 4 := by
+    simp [frameRef,BitVec.ofNat_add,BitVec.add_assoc]
+  dsimp only at eq
+  rw [pos] at eq
+  have bound := StreamDropRx.readLE_bound (arena a a.initial) ((input a).toNat+4) 4
+  change _ < 2^32 at bound
+  have low (w : BitVec 64) : w &&& 0xffffffff = (w.setWidth 32).setWidth 64 := by
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_and,BitVec.toNat_setWidth,BitVec.toNat_setWidth]
+    change w.toNat &&& (2^32-1) = _
+    rw [Nat.and_two_pow_sub_one_eq_mod]
+    omega
+  rw [low,eq]
+  apply BitVec.eq_of_toNat_eq
+  simp only [retireIndex,BitVec.toNat_setWidth,BitVec.toNat_ofNat,Nat.mod_eq_of_lt bound]
+
+end Quic.RefLost.X86_64

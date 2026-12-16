@@ -1,3 +1,4 @@
+import Models.RISCV64Resident
 import Expected.QuicStreamResetLocalRISCV64Machine
 import Expected.QuicStreamResetLocalContract
 
@@ -32,9 +33,10 @@ def mapping (a : Invocation) (s : RAMMachine) : LinuxMapping :=
 /-- The RV64 ABI permits t6 (x31), used here for wide masks. -/
 def LocalScratch (r : Register) := ScratchRegister r ∨ r = .x31
 
-def Stable (footprint : Nat → Prop) (s t : RAMMachine) :=
-  (∀ r, ¬ LocalScratch r → s.regs.get? r = t.regs.get? r) ∧
-  ∀ i, footprint i → s.mem[i]? = t.mem[i]?
+structure Stable (footprint : Nat → Prop) (s t : RAMMachine) : Prop where
+  regs : ∀ r, ¬ LocalScratch r → s.regs.get? r = t.regs.get? r
+  ram : ∀ i, footprint i → s.mem[i]? = t.mem[i]?
+  retains : RetainsRAM s t
 
 def CallFrame (a : Invocation) (s : RAMMachine) : Prop :=
   Stable a.footprint (put (put a.initial .x1 (reg s .x1)) .x2 (reg s .x2)) s

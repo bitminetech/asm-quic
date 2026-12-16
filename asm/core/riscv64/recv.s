@@ -863,7 +863,7 @@ LOCAL_FUNCTION quic_packet_in
     ld      t0, C_FLAGS(s1)
     ori     t0, t0, CF_VALIDATED
     sd      t0, C_FLAGS(s1)
-    li      a0, SPACE_INITIAL
+    INITIAL_REQUEST PK_FRAME
     call    quic_discard_space
     j       9f
 8:
@@ -948,7 +948,7 @@ END_FUNCTION quic_try_open
 .set QFA_CALL_FRAME, ((QFA_SIZE + QFA_RESULT_SIZE + 15) & -16)
 
 LOCAL_FUNCTION quic_frames
-    ENTER   V2_CALL_FRAME + COPY_LOCALS + QFA_CALL_FRAME
+    ENTER   V2_CALL_FRAME + COPY_LOCALS + QFA_CALL_FRAME, 0, 2
     mv      s2, a0
     add     s3, a0, a1
     mv      s4, a2
@@ -1176,6 +1176,7 @@ LOCAL_FUNCTION quic_frames
     ld      t0, C_FLAGS(s1)
     andi    t0, t0, CF_CONFIRMED
     bnez    t0, 1b
+    CONNECTION_REQUEST
     call    quic_confirm
     j       1b
 28: mv      a0, s2                          # CONNECTION_CLOSE
@@ -1200,7 +1201,7 @@ LOCAL_FUNCTION quic_frames
 97: j       99f
 98: mv      a0, a1
 99: mv      a1, s5
-    LEAVE   V2_CALL_FRAME + COPY_LOCALS + QFA_CALL_FRAME
+    LEAVE   V2_CALL_FRAME + COPY_LOCALS + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */

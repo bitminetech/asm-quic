@@ -46,7 +46,7 @@ theorem eraseHead (e : Loaded l a) (srv : Services a d) {n : Nat}
   have en := admit e srv k.ctl k.pc k.ret k.arg k.req k.avail k.cap
   obtain ⟨t,run,pc,rest⟩ := resume e srv k.ctl en k.cap k.idx
   let es := (R.callTrace (removeContext a d s)).map (removeEvent d.actualEntry)
-  refine ⟨t,es,⟨?_,?_⟩,?_,pc,rest⟩
+  refine ⟨t,es,⟨fun _ => rest.1,?_,?_⟩,?_,pc,rest⟩
   · exact .remove (inputs a d s) en run rfl pc
   · intro ev mem
     obtain ⟨raw,member,rfl⟩ := List.mem_map.mp mem
