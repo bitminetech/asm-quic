@@ -54,7 +54,7 @@ theorem FindEvidence.scratch (ev : FindEvidence a s t) (h : FindStart a s) : Scr
   intro r member
   have bound : r ≠ .PC ∧ r ≠ .nextPC ∧ r ≠ .x5 ∧ r ≠ .x6 ∧ r ≠ .x7 ∧ r ≠ .x10 ∧ r ≠ .x11 := by
     simp only [List.mem_cons,List.not_mem_nil,or_false] at member
-    rcases member with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+    rcases member with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide
   obtain ⟨a1,a2,a3,a4,a5,a6,a7⟩ := bound
   rw [ev.keeps _ a1 a2 a3 a4 a5 a6 a7]
   exact h.scratch _ member
