@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_stream_acked": (("quic_ranges_add", 2), ("quic_stream_advance", 2), ("quic_stream_lost", 1)),
     "quic_stream_advance": (("quic_heap_free", 1), ("quic_ranges_remove", 1)),
     "quic_stream_reset_local": (("quic_stream_drop", 1),),
     "quic_stream_drop": (("quic_heap_free", 1), ("quic_stream_drop_rx", 1)),
@@ -124,6 +125,7 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
             "ConnDeadline": ("quic_conn_deadline", 1),
             "StreamResetLocal": ("quic_stream_reset_local", 2),
+            "StreamAcked": ("quic_stream_acked", 1),
             "StreamAdvance": ("quic_stream_advance", 2),
             "StreamDrop": ("quic_stream_drop", 2),
             "CheckEvent": ("quic_check_event", 1),
@@ -161,7 +163,16 @@ def stream_cleanup_registration(name, prefix, isa, target, profile):
     sites = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
     os = "" if isa == "riscv64" else " ." + target.split("-")[0]
     machine = prefix.rsplit(".", 1)[1]
-    if name == "StreamAdvance":
+    incoming = "m.incoming"
+    if name == "StreamAcked":
+        image = f"({root}.image .{profile})"
+        incoming = "[(m.setup, m.caller)]"
+        edges = "m.children"
+        children = (f"[(Quic.RangesAdd.{machine}.registered{os}).image.map UInt8.toNat, "
+                    f"(Quic.StreamAdvance.Registered.fetchImage .{profile}).map UInt8.toNat, "
+                    f"(Quic.StreamLost.Linked.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.StreamLost.Linked.tail .{profile}).map UInt8.toNat]")
+    elif name == "StreamAdvance":
         image = f"({root}.fetchImage .{profile})"
         edges = "[(m.release, m.heapEntry), (m.remove, m.rangesEntry)]"
         children = (f"[(Quic.HeapFree.{machine}.registered{os}).image.map UInt8.toNat, "
@@ -178,7 +189,7 @@ def stream_cleanup_registration(name, prefix, isa, target, profile):
     return image, f"{root}.{sites}", (
         f"let m := {root}.linkMap .{profile}; "
         f"(m.entry.toNat, {image}.map UInt8.toNat, "
-        "m.incoming.map (fun (setup, e) => (e.site.toNat, "
+        f"{incoming}.map (fun (setup, e) => (e.site.toNat, "
         "setup.map (fun (s : BitVec 64 × List UInt8) => (s.1.toNat, s.2.map UInt8.toNat)), "
         "e.call.map UInt8.toNat, e.next.map UInt8.toNat)), "
         f"{edges}.map (fun (e, dest) => "
@@ -186,13 +197,22 @@ def stream_cleanup_registration(name, prefix, isa, target, profile):
         f"{children})")
 
 
-def stream_cleanup_edges(parent, registration):
+def stream_cleanup_edges(parent, isa, registration):
     sites, entry, body, incoming, inner, children = registration
     calls = []
     for pc, setup, raw, ret in incoming:
         require(len(setup) == 8 and all(a + len(data) == b for (a, data), (b, _) in
                 zip(setup, setup[1:] + [(pc, [])])), "discontinuous stream cleanup setup")
         calls.append((pc, [b for _, data in setup for b in data], raw, ret))
+    if parent == "StreamAcked":
+        require(len(inner) == 5 and len(children) == 4, "wrong stream ACK call or image count")
+        add, advance, lost, suffix = children
+        require(suffix == ([0x13, 0] if isa == "riscv64" else []), "wrong stream loss fetch suffix")
+        targets = [edge[1] for edge in inner]
+        a, b, c = targets[0], targets[2], targets[3]
+        require(targets == [a, a, b, c, b], "incorrect stream ACK call order")
+        leaves = [(a, add, []), (b, advance, []), (c, lost, suffix)]
+        return sites, entry, calls, inner, leaves, body, b""
     expected = len(CALLEES[MULTIPLE[parent][0]])
     require(len(inner) == len(children) == expected, "wrong stream cleanup call count")
     leaves = [(edge[1], data, []) for edge, data in zip(inner, children, strict=True)]
@@ -452,8 +472,8 @@ def retirement_edges(isa, registration):
 def multiple_placement(args, target, path, model, registration, parent):
     if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
-    elif parent in ("StreamAdvance", "StreamDrop", "StreamResetLocal"):
-        sites, entry, calls, inner, leaves, body, tail = stream_cleanup_edges(parent, registration)
+    elif parent in ("StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+        sites, entry, calls, inner, leaves, body, tail = stream_cleanup_edges(parent, args.isa, registration)
     elif parent == "CheckEvent":
         sites, entry, calls, inner, leaves, body, tail = event_edges(registration)
     elif parent in ("OnClose", "OnStreamReset"):
@@ -483,7 +503,8 @@ def multiple_placement(args, target, path, model, registration, parent):
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
                                                               "ConnDeadline", "CheckEvent", "StreamDrop",
-                                                              "StreamResetLocal", "OnStreamReset", "StreamAdvance")])
+                                                              "StreamResetLocal", "OnStreamReset", "StreamAdvance",
+                                                              "StreamAcked")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -587,7 +608,7 @@ def registration(name, prefix, isa, target, profile):
                 f"{dispatch}.instruction.map UInt8.toNat, {dispatch}.continuation.map UInt8.toNat)], "
                 f"({layout}.linkedEntry .{profile}).toNat, [{root}.childSite .{profile}], "
                 f"({layout}.fetchImage .{profile}).map UInt8.toNat, {image}.map UInt8.toNat)")
-    if name in ("StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    if name in ("StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return stream_cleanup_registration(name, prefix, isa, target, profile)
     if name == "StreamDropRx":
         root = "Quic.StreamDropRx.Registered"

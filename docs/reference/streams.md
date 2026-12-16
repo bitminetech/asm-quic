@@ -694,6 +694,7 @@ Every permitted call returns `QUIC_OK`.
 ### Limits
 
 - The function's own stack frame is 80 bytes on x86-64 including the return address, 96 bytes on ARM64 and 112 bytes on RV64.
+- Including child calls, reserve 216 stack bytes on x86-64, 224 on ARM64 and 256 on RV64. The instruction bound is 2,048 plus 2,448 per input queue chunk.
 - At most two direct calls to `quic_ranges_add`, one call to `quic_stream_advance` and one call to `quic_stream_lost`.
 
 ### ABI
@@ -704,6 +705,10 @@ Every permitted call returns `QUIC_OK`.
 ### Reference
 
 - The [byte-level reference](../../lean/Reference/QuicStreamAcked.lean) implements the [exact interval policy](../../lean/Reference/QuicStreamAcknowledged.lean).
+
+### Proofs
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-stream-acked.md)
 
 ## Function `quic_stream_advance`
 
