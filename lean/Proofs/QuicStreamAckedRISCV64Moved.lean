@@ -1,0 +1,76 @@
+import Proofs.QuicStreamAckedRISCV64MoveProof
+import Proofs.QuicStreamAckedGeometry
+
+noncomputable section
+namespace Quic.StreamAcked.RISCV64
+
+
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Quic.RISCV64.LinuxRAM
+open Quic.Baseline (Region Equal)
+open Quic.HeapAlloc (Bytes)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.HeapFree.RISCV64 (reg mappedRead mappedBytesView StoreGrant)
+open Quic.Put24.Contract (Load)
+open Quic.StreamAcked.Registered
+
+open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
+open Quic.HeapFree.RISCV64 (patch)
+set_option maxRecDepth 30000
+set_option maxHeartbeats 4200000
+set_option linter.unusedSimpArgs false
+
+variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine} {p : Buffers}
+
+open Quic.RangesAdd (readWord Interval)
+open Quic.HeapAlloc (Write readLE)
+
+open Quic.RangesAdd (plan wellFormed)
+open Quic.StreamAdvance (pending frontier)
+variable {d : Children l} {r : Interval} {m : Bytes} {xs : List Interval}
+
+variable {b : Bool} {eng : Engines d (buffers a)}
+
+def Aux (s : RAMMachine) :=
+  ∀ r ∈ [.x18,.x21,.x22,.x23,.x24], (s.regs.get? r).isSome
+
+theorem Scratch.aux (h : Scratch s) : Aux s := by
+  intro r hr
+  apply h
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
+  rcases hr with rfl|rfl|rfl|rfl|rfl <;> simp
+
+theorem Aux.frame (h : Aux s) {F : Nat → Prop} (f : ProtectedFrame F s t) : Aux t := by
+  intro r hr
+  rw [← f.1 r]
+  · exact h r hr
+  · simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
+    rcases hr with rfl|rfl|rfl|rfl|rfl <;> simp [ScratchRegister]
+
+structure Moved (a : Invocation) (b : Bool) (s : RAMMachine) (r : Interval) : Prop
+    extends Working a s r where
+  pc : Located a s (resumeOffset (moveSite b))
+  aux : Aux s
+
+theorem Moving.back (h : Moving a b s r) (e : Loaded l a) {es : List Event}
+    {i : StreamAdvance.Registered.Input (bytes a s) (moveArgs a eng b s)}
+    (done : StreamAdvance.RISCV64.Completed (d.load (moveSite b)) (mover a eng b s i) es t)
+    (w : MemoryFrame (borrowed .linuxRV (buffers a)) (bytes a s) (bytes a t)) :
+    Moved a b t r := by
+  have link := continuation_eq (bound_calls e d) (moveSite b)
+  have saved := h.saved.borrow e.geometry w
+  have writes := h.writes.trans (w.weaken (borrowed_in _ _))
+  have f : ProtectedFrame a.footprint s t := done.abi.2
+  have same (i : Nat) (v : Address) (keep : ¬ ScratchRegister (xreg i)) (old : HasWord s i v) :
+      HasWord t i v := by
+    unfold HasWord
+    rw [← f.1 _ keep]
+    exact old
+  exact ⟨⟨⟨same 2 _ (by simp [xreg,ScratchRegister]) h.sp,CallFrame.trans h.fixed f,saved,writes⟩,
+    same 9 _ (by simp [xreg,ScratchRegister]) h.state,
+    same 8 _ (by simp [xreg,ScratchRegister]) h.ptr,
+    same 19 _ (by simp [xreg,ScratchRegister]) h.start,
+    same 20 _ (by simp [xreg,ScratchRegister]) h.stop⟩,
+    done.abi.1.trans (congrArg some link),h.scratch.aux.frame f⟩
+
+end Quic.StreamAcked.RISCV64
