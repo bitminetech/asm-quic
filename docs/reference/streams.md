@@ -1361,17 +1361,17 @@ quic_stream_credit(config, connection, stream) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_assign_ids`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_on_open_stream`
 
@@ -1393,9 +1393,9 @@ quic_stream_credit(config, connection, stream) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_on_stream_reset`
 
@@ -1425,9 +1425,9 @@ quic_stream_credit(config, connection, stream) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_stream_acked`
 
@@ -1449,33 +1449,33 @@ quic_stream_credit(config, connection, stream) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_stream_reset_acked`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_ranges_add`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_ranges_remove`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_peer_stream`
 
@@ -1489,9 +1489,9 @@ quic_stream_credit(config, connection, stream) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
 
 ### `quic_on_stream_frame`
 
@@ -1545,6 +1545,6 @@ quic_stream_credit(config, connection, stream) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  |  |
-| ARM64 |  |  |  |  |
-| RISC-V |  |  |  |  |
+| x86-64 |  |  |  | ✅ |
+| ARM64 |  |  |  | ✅ |
+| RISC-V |  |  |  | ✅ |
