@@ -32,20 +32,24 @@ variable {d : Children l} {r : Interval} {m : Bytes} {xs : List Interval}
 variable {b : Bool} {eng : Engines d (buffers a)}
 
 def Aux (s : RAMMachine) :=
-  ∀ r ∈ [.x18,.x21,.x22,.x23,.x24], (s.regs.get? r).isSome
+  ∀ r ∈ [.x8,.x9,.x19,.x20,.x18,.x21,.x22,.x23,.x24], (s.regs.get? r).isSome
 
-theorem Scratch.aux (h : Scratch s) : Aux s := by
-  intro r hr
-  apply h
-  simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
-  rcases hr with rfl|rfl|rfl|rfl|rfl <;> simp
+theorem Moving.aux (h : Moving a b s r) : Aux s := by
+  intro j hj
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hj
+  rcases hj with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  · rw [show s.regs.get? .x8 = some (streamPtr a) from h.ptr];rfl
+  · rw [show s.regs.get? .x9 = some (buffers a).state from h.state];rfl
+  · rw [show s.regs.get? .x19 = some r.start from h.start];rfl
+  · rw [show s.regs.get? .x20 = some r.stop from h.stop];rfl
+  all_goals apply h.scratch; simp
 
 theorem Aux.frame (h : Aux s) {F : Nat → Prop} (f : ProtectedFrame F s t) : Aux t := by
   intro r hr
   rw [← f.1 r]
   · exact h r hr
   · simp only [List.mem_cons,List.not_mem_nil,or_false] at hr
-    rcases hr with rfl|rfl|rfl|rfl|rfl <;> simp [ScratchRegister]
+    rcases hr with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> simp [ScratchRegister]
 
 structure Moved (a : Invocation) (b : Bool) (s : RAMMachine) (r : Interval) : Prop
     extends Working a s r where
@@ -71,6 +75,6 @@ theorem Moving.back (h : Moving a b s r) (e : Loaded l a) {es : List Event}
     same 8 _ (by simp [xreg,ScratchRegister]) h.ptr,
     same 19 _ (by simp [xreg,ScratchRegister]) h.start,
     same 20 _ (by simp [xreg,ScratchRegister]) h.stop⟩,
-    done.abi.1.trans (congrArg some link),h.scratch.aux.frame f⟩
+    done.abi.1.trans (congrArg some link),h.aux.frame f⟩
 
 end Quic.StreamAcked.RISCV64
