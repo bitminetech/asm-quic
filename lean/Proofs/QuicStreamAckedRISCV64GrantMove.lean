@@ -78,7 +78,11 @@ theorem Moving.services (h : Moving a b s r) (e : Loaded l a)
     (ci : ChildInput a.input i) :
     StreamAdvance.RISCV64.Services (mover a eng b s i) eng.remove := by
   have list := h.list e ci
-  refine ⟨eng.removal b,h.scratch,?_,?_,?_,h.removeCode e env,?_,?_,?_,?_,?_⟩
+  refine ⟨eng.removal b,?_,?_,?_,?_,h.removeCode e env,?_,?_,?_,?_,?_⟩
+  · intro j mem
+    apply h.scratch
+    simp only [List.mem_cons,List.not_mem_nil,or_false] at mem ⊢
+    rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;> simp
   · exact (h.fixed.1 .misa (by simp [volatileReg])).symm.trans env.misa
   · exact (h.fixed.1 .senvcfg (by simp [volatileReg])).symm.trans env.supervisor
   · exact (h.fixed.1 .menvcfg (by simp [volatileReg])).symm.trans env.machine

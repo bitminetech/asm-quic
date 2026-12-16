@@ -58,7 +58,7 @@ theorem leave (e : Loaded l a) (ctl : Control a s)
     (pc : Located a s 200) :
     ∃ t, Segment a d (returnTrace (buffers a)) s t ∧
       t.pc = continuation l ∧
-      bytes t.mem = bytes s.mem ∧
+      t.mem = s.mem ∧
       reg t 0 = 0 ∧
       (registered os).abi l a t := by
   have safe := returnSafe e.geometry (tableFit a)
@@ -66,7 +66,7 @@ theorem leave (e : Loaded l a) (ctl : Control a s)
     fun i hi => read_at_frame ctl e i hi,ctl.saved.fp,ctl.saved.lr⟩
   obtain ⟨run,back,mem,status,sp,live,vec,regs⟩ := return_zero e restored pc
   have ret := back.trans e.returning
-  refine ⟨_,Segment.straight run safe,ret,congrArg bytes mem,status,ret,sp,live,vec,regs,?_⟩
+  refine ⟨_,Segment.straight run safe,ret,mem,status,ret,sp,live,vec,regs,?_⟩
   intro v
   change (returnZero s).mem.perm v = _
   rw [mem];exact ctl.memory.perm v

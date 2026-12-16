@@ -24,7 +24,7 @@ variable {a : Invocation} {l : Load .linuxRV} {s t : RAMMachine} {p : Buffers}
 
 
 def Scratch (s : RAMMachine) : Prop :=
-  ∀ r ∈ [.x12, .x13, .x14, .x15, .x16, .x17], (s.regs.get? r).isSome
+  ∀ r ∈ [.x12, .x13, .x14, .x15, .x16, .x17, .x18, .x21, .x22, .x23, .x24], (s.regs.get? r).isSome
 
 theorem Scratch.putReg (h : Scratch s) (r : Register) (v : RegisterType r) :
     Scratch (put s r v) := by

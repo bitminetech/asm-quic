@@ -54,7 +54,8 @@ theorem planLog {profile : Quic.Put24.Contract.Profile} {mem u : Bytes} {a : Inp
     (sizes := a.offsets.map (chunkSize (stateBytes mem p)))
     plan.start plan.top plan.blocks plan.lists drain queue
 
-theorem total (entry : Ready l a) : ∃ es r, Completed l a es r := by
+theorem totalWithMemory (entry : Ready l a) :
+    ∃ es r, Completed l a es r ∧ MemoryFrame (allowed os (buffers a)) a.initial.mem r.mem := by
   have e := entry.loaded
   obtain ⟨d,srv⟩ := entry.services
   obtain ⟨h,u,k,plan⟩ := makePlan (p := buffers a) a.input
@@ -72,8 +73,13 @@ theorem total (entry : Ready l a) : ∃ es r, Completed l a es r := by
     unfold arena
     rw [mem];exact v4
   have path := h1.append (h2.append (h3.append (h4.append h5)))
-  exact ⟨_,r,⟨path.checked.full srv e,pc⟩,status,abi,⟨d,srv,path.checked⟩,
-    path.allowed,outside c4 mem,Plan.result (p := buffers a) plan final,log⟩
+  refine ⟨_,r,⟨⟨path.checked.full srv e,pc⟩,status,abi,⟨d,srv,path.checked⟩,
+    path.allowed,outside c4 (congrArg bytes mem),Plan.result (p := buffers a) plan final,log⟩,?_⟩
+  rw [mem]; exact c4.memory
+
+theorem total (entry : Ready l a) : ∃ es r, Completed l a es r := by
+  obtain ⟨es,r,ran,_⟩ := totalWithMemory entry
+  exact ⟨es,r,ran⟩
 
 theorem arbitrary {r : State} {es : List Event}
     (entry : Ready l a) (provided : run l a es r) : Completed l a es r := by
