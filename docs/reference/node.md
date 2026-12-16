@@ -457,7 +457,9 @@ quic_check_event(event, room, valid) -> status
 
 ### ABI
 
-- Role L0, local symbol `quic_check_event`, core ABI on each target.
+- Role: L0.
+- Symbol: `quic_check_event`, local to its object.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Pass pointers in the order `event`, `room`, `valid`.
 
 ### Proofs

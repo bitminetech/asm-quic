@@ -699,7 +699,8 @@ Every permitted call returns `QUIC_OK`.
 
 ### ABI
 
-- Role L0. The symbol `quic_stream_acked` is local to its object.
+- Role: L0.
+- Symbol: `quic_stream_acked`, local to its object.
 - Arguments follow signature order under the core ABI in section 6.
 
 ### Reference
