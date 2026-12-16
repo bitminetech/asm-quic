@@ -249,6 +249,11 @@ IMAGES = {
         "riscv64": "e9e7c96c19b5cefae4d2d5f9bca53412493ec1ee33eed20f6ac6e0f79878bd0d",
         "x86_64": "3331a3b187d1c98b865ba60b214006333a7ba6419ecdb54b03f83db3942b602c"
     },
+    "RefAcked": {
+        "arm64": "b4d1bb40840392857774f398ce3c272e306c9d786dc35b218a6e394044b66450",
+        "x86_64": "243a5d95f34011f9ee11272c780d0c09ec085c8739577e652d339004e9693aad",
+        "riscv64": "b299c5c83230f1dc0737815a589af7cba6bca2cf20077505b54da77632517a95"
+    },
     "StreamAcked": {
         "arm64": "5f403037b4fce404a37a5171b56610dcf4a875bccd62f49358bd38cb43e9b44b",
         "x86_64": "a96f73cccc674f44afea39f46515ab7ce5e4a44164588bbd04b88b3ccb800555",
@@ -702,7 +707,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name == "HeapAlloc" and suffix == "ARM64":
         return "QuicHeapAllocARM64Baseline"
-    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"
@@ -741,7 +746,7 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name == "StreamAcked":
+    if name in ("RefAcked", "StreamAcked"):
         return module_name(name, suffix)
     if name in ("StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return module_name(name, suffix) + "Complete"
@@ -902,7 +907,7 @@ def validate(job, args, manifest, name):
                        "tests/runner/drop_space_records_image_vectors.c"])
     if name in ("StreamAdvance", "StreamDrop", "StreamResetLocal", "OnStreamReset"):
         inputs.extend(["tests/runner/stream_drop.c", "tests/verification/stream_drop_linux.sh"])
-    if name == "StreamAcked":
+    if name in ("RefAcked", "StreamAcked"):
         inputs.extend(["tests/runner/stream_ack_ranges.c", "tests/verification/check_stream_lost_linux.sh",
                        "tests/verification/quic_stream_lost_vectors.c"])
     if name == "CheckEvent":

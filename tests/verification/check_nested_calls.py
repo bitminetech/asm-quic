@@ -6,6 +6,7 @@ from check_registered_leaves import measure
 from ci_modules import digest, require
 
 CALLEES = {
+    "quic_ref_acked": (("quic_ref_stream", 1), ("quic_stream_acked", 1), ("quic_stream_reset_acked", 1)),
     "quic_stream_acked": (("quic_ranges_add", 2), ("quic_stream_advance", 2), ("quic_stream_lost", 1)),
     "quic_stream_advance": (("quic_heap_free", 1), ("quic_ranges_remove", 1)),
     "quic_stream_reset_local": (("quic_stream_drop", 1),),
@@ -125,6 +126,7 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "Conn": ("quic_conn", 2), "Stream": ("quic_stream", 3),
             "ConnDeadline": ("quic_conn_deadline", 1),
             "StreamResetLocal": ("quic_stream_reset_local", 2),
+            "RefAcked": ("quic_ref_acked", 1),
             "StreamAcked": ("quic_stream_acked", 1),
             "StreamAdvance": ("quic_stream_advance", 2),
             "StreamDrop": ("quic_stream_drop", 2),
@@ -164,7 +166,14 @@ def stream_cleanup_registration(name, prefix, isa, target, profile):
     os = "" if isa == "riscv64" else " ." + target.split("-")[0]
     machine = prefix.rsplit(".", 1)[1]
     incoming = "m.incoming"
-    if name == "StreamAcked":
+    if name == "RefAcked":
+        image = f"({root}.image .{profile})"
+        incoming = "[(m.setup, m.caller)]"
+        edges = "m.children"
+        children = (f"[(Quic.RefStream.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.StreamAcked.Registered.image .{profile}).map UInt8.toNat, "
+                    f"(Quic.StreamResetAcked.{machine}.registered{os}).image.map UInt8.toNat]")
+    elif name == "StreamAcked":
         image = f"({root}.image .{profile})"
         incoming = "[(m.setup, m.caller)]"
         edges = "m.children"
@@ -472,7 +481,7 @@ def retirement_edges(isa, registration):
 def multiple_placement(args, target, path, model, registration, parent):
     if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
-    elif parent in ("StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    elif parent in ("RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         sites, entry, calls, inner, leaves, body, tail = stream_cleanup_edges(parent, args.isa, registration)
     elif parent == "CheckEvent":
         sites, entry, calls, inner, leaves, body, tail = event_edges(registration)
@@ -504,7 +513,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
                                                               "ConnDeadline", "CheckEvent", "StreamDrop",
                                                               "StreamResetLocal", "OnStreamReset", "StreamAdvance",
-                                                              "StreamAcked")])
+                                                              "RefAcked", "StreamAcked")])
     children = {}
     for (name, expected), (dest, data, _) in zip(children_spec, leaves, strict=True):
         edges = []
@@ -608,7 +617,7 @@ def registration(name, prefix, isa, target, profile):
                 f"{dispatch}.instruction.map UInt8.toNat, {dispatch}.continuation.map UInt8.toNat)], "
                 f"({layout}.linkedEntry .{profile}).toNat, [{root}.childSite .{profile}], "
                 f"({layout}.fetchImage .{profile}).map UInt8.toNat, {image}.map UInt8.toNat)")
-    if name in ("StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    if name in ("RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return stream_cleanup_registration(name, prefix, isa, target, profile)
     if name == "StreamDropRx":
         root = "Quic.StreamDropRx.Registered"

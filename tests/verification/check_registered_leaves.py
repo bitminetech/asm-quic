@@ -50,6 +50,7 @@ NAMES = {
     "RangesAdd": ("quic_ranges_add", ["quic_stream_acked"] * 2 + ["quic_stream_lost", "quic_on_crypto"]),
     "RingTidy": ("quic_ring_tidy", ["quic_drop_space_records", "quic_on_ack", "quic_on_loss_timer"]),
     "StreamResetLocal": ("quic_stream_reset_local", ["quic_on_stream_write", "quic_on_stream_reset"]),
+    "RefAcked": ("quic_ref_acked", ["quic_record_gone"]),
     "StreamAcked": ("quic_stream_acked", ["quic_ref_acked"]),
     "StreamAdvance": ("quic_stream_advance", ["quic_stream_acked", "quic_stream_acked"]),
     "StreamDrop": ("quic_stream_drop", ["quic_stream_reset_local", "quic_on_stop_sending"]),

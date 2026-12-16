@@ -91,6 +91,7 @@ REGISTERED = {
     "PbKey": (certificates, "certificates", False),
     "Handle": (leaves, "node", False),
     "StreamDropRx": (nested, "streams", False),
+    "RefAcked": (nested, "recovery", False),
     "StreamAcked": (nested, "streams", False),
     "StreamAdvance": (nested, "streams", False),
     "StreamDrop": (nested, "streams", False),
