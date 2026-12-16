@@ -1,5 +1,5 @@
 import Proofs.QuicStreamAckedRelocate
-import Expected.QuicRangesAddImages
+import Expected.QuicStreamAckedInsert
 
 namespace Quic.StreamAcked.Registered
 
@@ -12,11 +12,6 @@ open Quic.Put24.Contract (Profile Load)
 
 variable {m u v : Bytes} {p : Buffers} {s : Nat} {r : Interval} {xs : List Interval}
 variable {pr : Profile} {l : Load pr}
-
-def Buffers.listPtr (p : Buffers) (s : Nat) := p.state + BitVec.ofNat 64 s + 200
-
-def addLayout (p : Buffers) (s : Nat) (l : Load pr) : RangesAdd.Registered.Layout :=
-  ⟨p.listPtr s,p.arg pr,p.childSP pr,l.actualEntry,continuation l⟩
 
 structure Handoff (pr : Profile) (p : Buffers) (s : Nat) (u m : Bytes) (r : Interval)
     (xs : List Interval) : Prop where
