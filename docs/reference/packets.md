@@ -1821,9 +1821,9 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_on_datagram`
 
@@ -1853,9 +1853,9 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_on_retry`
 
@@ -1893,17 +1893,17 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_v2`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_v3`
 
@@ -1957,9 +1957,9 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_conn_output`
 
@@ -1997,25 +1997,25 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_elicit`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_add_ref`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_frames_out`
 
@@ -2037,9 +2037,9 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_app_frames`
 
@@ -2061,9 +2061,9 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_stream_frame`
 
@@ -2077,6 +2077,6 @@ The request and extent fields are little-endian unsigned 64-bit words. Destinati
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |

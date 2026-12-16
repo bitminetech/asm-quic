@@ -2218,33 +2218,33 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_rd16`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_rd24`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_tls_append`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_tls_hash`
 
@@ -2346,9 +2346,9 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_cv_message`
 
@@ -2362,9 +2362,9 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_fin_message`
 
@@ -2378,9 +2378,9 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_tp_write`
 
@@ -2394,9 +2394,9 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_tp_read`
 
@@ -2450,17 +2450,17 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_sigalgs_ok`
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_on_cr`
 
@@ -2546,9 +2546,9 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_handshake_complete`
 
@@ -2570,9 +2570,9 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
 
 ### `quic_maybe_key_update`
 
@@ -2586,6 +2586,6 @@ quic_phase_start(conn, now) -> status
 
 | ISA | Linux | Windows | macOS | `equal` |
 |---|---|---|---|---|
-| x86-64 |  |  |  | ✅ |
-| ARM64 |  |  |  | ✅ |
-| RISC-V |  |  |  | ✅ |
+| x86-64 |  |  |  |  |
+| ARM64 |  |  |  |  |
+| RISC-V |  |  |  |  |
