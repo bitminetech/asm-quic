@@ -270,11 +270,7 @@ LOCAL_FUNCTION quic_record_gone
     mov     %r13, %rax
     and     $~(SRF_LIVE << 24), %rax
     mov     %rax, SR_INFO(%rbp)
-    mov     %r13, %rax
-    shr     $24, %rax
-    and     $0xFF, %eax                     /* flags */
-    mov     %rax, X23(%rsp)
-    test    $SRF_FLIGHT, %al
+    test    $(SRF_FLIGHT << 24), %r13d
     jz      1f
     movzwl  %r13w, %eax
     mov     C_IN_FLIGHT(%rbx), %rcx
@@ -282,11 +278,11 @@ LOCAL_FUNCTION quic_record_gone
     jae     11f
     xor     %ecx, %ecx
 11: mov     %rcx, C_IN_FLIGHT(%rbx)
-1:  testq   $SRF_ELICIT, X23(%rsp)
+1:  test    $(SRF_ELICIT << 24), %r13d
     jz      2f
     mov     %r13, %rsi
     shr     $16, %rsi
-    and     $0xFF, %esi
+    movzbl  %sil, %esi
     SPACE_PTR 0
     mov     SP_ELICIT(%rax), %rcx
     test    %rcx, %rcx
@@ -302,18 +298,22 @@ LOCAL_FUNCTION quic_record_gone
 3:  cmpq    $0, X24(%rsp)
     je      9f
     mov     X25(%rsp), %rdi
-    mov     %r13, %rsi
-    shr     $16, %rsi
-    and     $0xFF, %esi
     test    %r12, %r12
     jz      4f
+    sub     %r15, %rdi
+    mov     %rdi, 32(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     call    quic_ref_acked
     jmp     5f
-4:  call    quic_ref_lost
+4:  mov     %r13, %rsi
+    shr     $16, %rsi
+    movzbl  %sil, %esi
+    call    quic_ref_lost
 5:  addq    $16, X25(%rsp)
     decq    X24(%rsp)
     jmp     3b
-9:  mov     $QUIC_OK, %eax
+9:  xor     %eax, %eax
     LEAVE   SPACE_PTR_LOCALS
 END_FUNCTION quic_record_gone
 
@@ -400,7 +400,6 @@ END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
 
-/* quic_ref_acked(ref, space): a frame of an acknowledged packet. rbp the ref. */
 /* Lend the relative frame ref and result words from this caller's frame. */
 .macro LOOKUP_REF_STREAM locals
     mov     %rbp, %rax
@@ -413,15 +412,21 @@ END_FUNCTION quic_drop_space_records
     mov     (40 + \locals)(%rsp), %rax
 .endm
 
+/* quic_ref_acked(state, ref_offset) -> status. The lookup writes the
+ * stream offset directly into the first word of the ACK request. */
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   48
-    mov     %rdi, %rbp
+    ENTER   0, 0, 1
+    mov     %rdi, %rbx
+    mov     (%rsi), %rbp
+    add     %rbx, %rbp
     movzbl  (%rbp), %eax
     cmp     $FR_STREAM, %eax
     je      1f
     cmp     $FR_RESET, %eax
     jne     9f
-1:  LOOKUP_REF_STREAM 0
+1:  mov     %rsp, %rdx
+    call    quic_ref_stream
+    mov     (%rsp), %rax
     test    %rax, %rax
     jz      9f
     cmpb    $FR_RESET, (%rbp)
@@ -432,19 +437,20 @@ LOCAL_FUNCTION quic_ref_acked
     movzwl  14(%rbp), %edx
     movzbl  1(%rbp), %ecx
     and     $1, %ecx
-    mov     %rsi, (40 + QSA_START)(%rsp)
-    mov     %rdx, (40 + QSA_LENGTH)(%rsp)
-    mov     %rcx, (40 + QSA_FIN)(%rsp)
-    mov     %r15, %rdi
-    lea     40(%rsp), %rsi
+    mov     %rsi, (QSA_START)(%rsp)
+    mov     %rdx, (QSA_LENGTH)(%rsp)
+    mov     %rcx, (QSA_FIN)(%rsp)
+    mov     %rbx, %rdi
+    mov     %rsp, %rsi
     call    quic_stream_acked
     jmp     9f
-2:  add     %r15, %rax
+2:  add     %rbx, %rax
     lea     S_FLAGS(%rax), %rdi
     call    quic_stream_reset_acked
-9:  LEAVE   48
+9:  xor     %eax, %eax
+    LEAVE   0, 0, 1
 END_FUNCTION quic_ref_acked
-.space 16
+.space 48  /* retain the placement of downstream linked functions */
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. rbp the ref, r12 the space, then a flag. */
 LOCAL_FUNCTION quic_ref_lost

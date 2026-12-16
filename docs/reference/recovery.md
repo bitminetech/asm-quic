@@ -603,7 +603,8 @@ requirements. A stale stream reference is permitted.
   `SP_ELICIT` of the recorded space, saturating at zero.
 - Processes the frame refs once each in increasing record order, after
   retirement and both counter updates. An acknowledgment uses
-  `quic_ref_acked` and loss uses `quic_ref_lost`, with the record's space.
+  `quic_ref_acked` with the state and a borrowed frame-offset word. Loss
+  uses `quic_ref_lost` with the frame reference and the record's space.
   Their state changes are visible to the next frame handler.
 - Returns `QUIC_OK` for every permitted call. It has no external effects.
 
@@ -622,7 +623,7 @@ requirements. A stale stream reference is permitted.
 - Argument order: `state`, `request`.
 - Called by `quic_on_ack` and `quic_detect_loss`. Both use a dead
   record/space lookup area in their own stack frame for the request. The
-  frame handlers still use the connection and node state registers, which
+  loss handler still uses the connection and node state registers, which
   `quic_record_gone` initializes from its explicit arguments and preserves
   on return.
 
@@ -778,36 +779,55 @@ Handles a frame of an acknowledged packet.
 ### Signature
 
 ```
-quic_ref_acked(ref, space)
+quic_ref_acked(state, ref_offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `ref` | input | a frame ref of a record: 16 bytes |
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
+| `state` | state | Aligned live node state with independently established accessible extent |
+| `ref_offset` | input | Aligned little-endian u64 offset of a 16-byte frame reference in state |
+
+### Caller must
+
+- Supply an aligned frame reference within the state. The stream table and
+  heap obey the layout in `include/state.inc`. Stale generations, unused
+  slots, unknown frame tags and out-of-range indices are permitted.
+- For a live STREAM reference, supply the send queue, heap ownership and
+  range invariants required by `quic_stream_acked`. Keep the borrowed word
+  disjoint from state and stack throughout the call.
 
 ### Function does
 
-- Resolve the referenced stream once for STREAM or RESET_STREAM. Ignore stale references.
-- Pass the state and a separate 32-byte request to `quic_stream_acked` for STREAM. For RESET_STREAM, pass the live slot's flag word to `quic_stream_reset_acked`.
+- Resolve the referenced stream once for STREAM or RESET_STREAM. Ignore
+  other tags and stale references without changing any state byte.
+- For STREAM, pass the live slot offset, 48-bit start, 16-bit length and
+  the low flag bit as four little-endian u64 words to `quic_stream_acked`.
+  Its queue releases and retransmission decisions apply to this state.
+- For RESET_STREAM, set bit 6 in the live slot's flags with
+  `quic_stream_reset_acked`. Preserve every other bit and byte.
+- Return `QUIC_OK` on every permitted call. Leave the offset word unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or retains an argument pointer.
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- Own frame including the return address uses 64 bytes on x86-64, 96
+  bytes on ARM64 and 112 bytes on RISC-V. The lookup and stream operation
+  run in sequence. Only STREAM may traverse and free queued chunks.
+- The frame offset, tag, lookup path and selected slot are public, as
+  are the timing inputs of the selected stream operation. The other
+  frame flag bits and unrelated state bytes remain private.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_ref_acked`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `ref`, `space`.
+- Argument order: `state`, `ref_offset`.
 
 ## Function `quic_ref_lost`
 

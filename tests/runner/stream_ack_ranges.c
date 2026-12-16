@@ -123,7 +123,77 @@ static unsigned check_widened_loss(void) {
     return 0;
 }
 
+extern word quic_ref_acked(word *, const word *);
+extern word quic_record_gone(word *, const word *);
+
+/* Compare the dispatcher and the sent-ring caller with the stream operation
+ * on a second arena. Check every byte, including both frame references,
+ * the caller's request, packet accounting and the arena guard words. */
+static int check_dispatch(unsigned tag, unsigned lookup, unsigned fin, unsigned space) {
+    enum { conn = 1480, table = 4000, slot = table + 352, heap = slot + 352,
+           extent = heap + 4096, record = heap + 16, ref = record + 24, n = extent / 8 };
+    word guard[n+2] = {0}, copy[n+2], original[n+2];
+    word *s = guard+1, *want = copy+1;
+    word offset[] = {~0ULL,ref,~0ULL};
+    word request[] = {conn,record,1};
+    word index = lookup == 1 ? 2 : lookup == 2 ? 0xffffffffULL : 1;
+    word start = (1ULL << 48) - 19;
+    word length = fin ? 0xffff : 19;
+    word stream_request[] = {slot,start,length,fin};
+    guard[0] = guard[n+1] = 0x341289abULL;
+    s[0] = extent;
+    s[912/8] = conn;
+    s[920/8] = 1;
+    s[928/8] = table;
+    s[936/8] = 2;
+    s[944/8] = heap;
+    s[952/8] = s[960/8] = 4096;
+    for (unsigned j = 0; j < 64; ++j) s[968/8+j] = ~0ULL;
+    s[heap/8] = 12;
+    s[slot/8] = (lookup == 3 ? 0 : 1ULL << 32) | 0x89ab1234ULL;
+    s[slot/8+flags] = tag == 7 ? 2048 : 0;
+    s[slot/8+written] = start + length;
+    s[slot/8+frontier] = start;
+    s[record/8+2] = (2ULL << 32) | (7ULL << 24) | (space << 16) | 1240;
+    s[ref/8] = (index << 32) | ((lookup == 4 ? 0x1235ULL : 0x1234ULL) << 16)
+        | ((0xfeULL | fin) << 8) | tag;
+    s[ref/8+1] = (length << 48) | start;
+    s[ref/8+2] = 1; /* CRYPTO has no ACK action. */
+    s[(conn+2224)/8] = fin ? 1280 : 100;
+    unsigned counter = (conn+344+space*496+488)/8;
+    s[counter] = fin;
+    for (unsigned j = 0; j < n+2; ++j) original[j] = copy[j] = guard[j];
+    if (lookup == 0 && tag == 2 && quic_stream_acked(want,stream_request)) return 20;
+    if (lookup == 0 && tag == 7) want[slot/8+flags] |= 64;
+    if (quic_ref_acked(s,offset+1) || offset[0] != ~0ULL || offset[1] != ref ||
+        offset[2] != ~0ULL) return 21;
+    for (unsigned j = 0; j < n+2; ++j) {
+        if (guard[j] != copy[j]) return 22;
+        guard[j] = original[j];
+    }
+    want[record/8+2] &= ~(1ULL << 24);
+    want[(conn+2224)/8] = fin ? 40 : 0;
+    want[counter] = 0;
+    if (quic_record_gone(s,request) || request[0] != conn || request[1] != record ||
+        request[2] != 1) return 23;
+    for (unsigned j = 0; j < n+2; ++j) if (guard[j] != copy[j]) return 24;
+    return 0;
+}
+
+static int dispatch_vectors(void) {
+    for (unsigned tag = 0; tag < 256; ++tag)
+        for (unsigned lookup = 0; lookup < 5; ++lookup)
+            for (unsigned fin = 0; fin < 2; ++fin)
+                for (unsigned space = 0; space < 3; ++space) {
+                    int result = check_dispatch(tag, lookup, fin, space);
+                    if (result) return result;
+                }
+    return 0;
+}
+
 int run(void) {
+    int dispatch = dispatch_vectors();
+    if (dispatch) return dispatch;
     const word origins[] = {0, (1ULL << 63) - 32, 1ULL << 63, ~0ULL - 128};
     for (unsigned i = 0; i < sizeof origins / sizeof *origins; ++i) {
         for (unsigned position = 0; position <= 6; ++position) {

@@ -257,7 +257,6 @@ LOCAL_FUNCTION quic_record_gone
     bic     x9, x22, #(SRF_LIVE << 24)
     str     x9, [x20, #SR_INFO]
     lsr     x23, x22, #24
-    and     x23, x23, #0xFF                 /* flags */
     tst     x23, #SRF_FLIGHT
     b.eq    1f
     and     x9, x22, #0xFFFF
@@ -276,12 +275,16 @@ LOCAL_FUNCTION quic_record_gone
 2:  ubfx    x24, x22, #32, #8               /* the frame refs */
     add     x25, x20, #SR_FRAMES
 3:  cbz     x24, 9f
-    mov     x0, x25
-    ubfx    x1, x22, #16, #8
     cbz     x21, 4f
+    sub     x9, x25, x27
+    str     x9, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      quic_ref_acked
     b       5f
-4:  bl      quic_ref_lost
+4:  mov     x0, x25
+    ubfx    x1, x22, #16, #8
+    bl      quic_ref_lost
 5:  add     x25, x25, #16
     sub     x24, x24, #1
     b       3b
@@ -365,7 +368,6 @@ END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
 
-/* quic_ref_acked(ref, space): a frame of an acknowledged packet. */
 /* Lend the relative frame ref and result words from this caller's frame. */
 .macro LOOKUP_REF_STREAM locals
     sub     x9, x20, x27
@@ -377,15 +379,21 @@ END_FUNCTION quic_drop_space_records
     ldr     x0, [sp, #(104 + \locals)]
 .endm
 
+/* quic_ref_acked(state, ref_offset) -> status. The lookup writes the
+ * stream offset directly into the first word of the ACK request. */
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   48
-    mov     x20, x0
+    ENTER   0, 0, 2
+    mov     x19, x0
+    ldr     x20, [x1]
+    add     x20, x19, x20
     ldrb    w9, [x20]
     cmp     w9, #FR_STREAM
     b.eq    1f
     cmp     w9, #FR_RESET
     b.ne    9f
-1:  LOOKUP_REF_STREAM 0
+1:  add     x2, sp, #64
+    bl      quic_ref_stream
+    ldr     x0, [sp, #64]
     cbz     x0, 9f
     ldrb    w9, [x20]
     cmp     w9, #FR_RESET
@@ -395,17 +403,19 @@ LOCAL_FUNCTION quic_ref_acked
     ldrh    w2, [x20, #14]
     ldrb    w3, [x20, #1]
     and     w3, w3, #1
-    stp     x1, x2, [sp, #(104 + QSA_START)]
-    str     x3, [sp, #(104 + QSA_FIN)]
-    mov     x0, x27
-    add     x1, sp, #104
+    stp     x1, x2, [sp, #(64 + QSA_START)]
+    str     x3, [sp, #(64 + QSA_FIN)]
+    mov     x0, x19
+    add     x1, sp, #64
     bl      quic_stream_acked
     b       9f
-2:  add     x0, x27, x0
+2:  add     x0, x19, x0
     add     x0, x0, #S_FLAGS
     bl      quic_stream_reset_acked
-9:  LEAVE   48
+9:  mov     x0, #QUIC_OK
+    LEAVE   0, 0, 2
 END_FUNCTION quic_ref_acked
+.space 32  /* retain the placement of downstream linked functions */
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */
 LOCAL_FUNCTION quic_ref_lost

@@ -26,7 +26,8 @@ for name in stream_lost stream_acked; do
         stream_lost) testfile="$root/quic_stream_lost_vectors.c" ;;
         stream_acked) testfile="$root/../runner/stream_ack_ranges.c" ;;
     esac
-    "$objcopy" --globalize-symbol=quic_"$name" "$artifact/quic.o" "$tmp/quic.o"
+    "$objcopy" --globalize-symbol=quic_"$name" --globalize-symbol=quic_ref_acked \
+        --globalize-symbol=quic_record_gone "$artifact/quic.o" "$tmp/quic.o"
     "$llvm/clang" --target="$target" -O2 -Wall -Wextra -Werror -fno-builtin \
         -ffreestanding -nostdlib -static -fuse-ld=lld -Wl,-e,_start \
         "$tmp/start.s" "$testfile" "$tmp/quic.o" "$artifact"/crypto-*.o -o "$tmp/test"

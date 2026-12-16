@@ -9,9 +9,9 @@ abbrev TraceEvent := Address × Option (Address × Nat) × Option (Address × Na
 
 /-- Signed call offsets relative to the leaf and decoded continuation lengths. -/
 def incoming : Profile → List (Int × Nat)
-  | .linuxX86 | .windowsX86 | .macosX86 => [(-0x1788, 4)]
-  | .linuxArm | .windowsArm | .macosArm => [(-0x181c, 4)]
-  | .linuxRV => [(-0x14bc, 2)]
+  | .linuxX86 | .windowsX86 | .macosX86 => [(-0x17a2, 2)]
+  | .linuxArm | .windowsArm | .macosArm => [(-0x182c, 4)]
+  | .linuxRV => [(-0x14ca, 2)]
 
 def LinkedCall (p : Profile) (load : Load p) (width : Nat) : Prop :=
   ∃ off, (off, width) ∈ incoming p ∧ load.linkedCall = load.linkedEntry + BitVec.ofInt 64 off

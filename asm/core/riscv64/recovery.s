@@ -255,22 +255,21 @@ LOCAL_FUNCTION quic_record_gone
     add     s1, s9, s1
     add     s2, s9, s2
     ld      s4, SR_INFO(s2)
-    mv      t0, s4
-    BICV    t0, (SRF_LIVE << 24)
+    li      t0, ~(SRF_LIVE << 24)
+    and     t0, s4, t0
     sd      t0, SR_INFO(s2)
     srli    s5, s4, 24
-    andi    s5, s5, 0xFF                    # flags
-    andi    t0, s5, SRF_FLIGHT
-    beqz    t0, 1f
-    li      t1, 0xFFFF
-    and     t0, s4, t1
+    andi    a0, s5, SRF_FLIGHT
+    beqz    a0, 1f
+    slli    t0, s4, 48
+    srli    t0, t0, 48
     LDX     t2, s1, C_IN_FLIGHT
     sub     t3, t2, t0
     bgeu    t2, t0, 11f
     li      t3, 0
 11: SDX     t3, s1, C_IN_FLIGHT
-1:  andi    t0, s5, SRF_ELICIT
-    beqz    t0, 2f
+1:  andi    a0, s5, SRF_ELICIT
+    beqz    a0, 2f
     srli    a1, s4, 16
     andi    a1, a1, 0xFF
     SPACE_PTR 0
@@ -283,13 +282,17 @@ LOCAL_FUNCTION quic_record_gone
     andi    s6, s6, 0xFF
     addi    s7, s2, SR_FRAMES
 3:  beqz    s6, 9f
-    mv      a0, s7
-    srli    a1, s4, 16
-    andi    a1, a1, 0xFF
     beqz    s3, 4f
+    sub     t0, s7, s9
+    sd      t0, FL(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    quic_ref_acked
     j       5f
-4:  call    quic_ref_lost
+4:  mv      a0, s7
+    srli    a1, s4, 16
+    andi    a1, a1, 0xFF
+    call    quic_ref_lost
 5:  addi    s7, s7, 16
     addi    s6, s6, -1
     j       3b
@@ -377,7 +380,6 @@ END_FUNCTION quic_drop_space_records
 
 /* ---------------------------------------------------------------- Frame refs */
 
-/* quic_ref_acked(ref, space): a frame of an acknowledged packet. */
 /* Lend the relative frame ref and result words from this caller's frame. */
 .macro LOOKUP_REF_STREAM locals
     sub     t0, s2, s9
@@ -389,37 +391,45 @@ END_FUNCTION quic_drop_space_records
     ld      a0, (FL + \locals + 8)(sp)
 .endm
 
+/* quic_ref_acked(state, ref_offset) -> status. The lookup writes the
+ * stream offset directly into the first word of the ACK request. */
 LOCAL_FUNCTION quic_ref_acked
-    ENTER   48
-    mv      s2, a0
-    lbu     t0, 0(s2)
+    ENTER   0, 0, 2
+    mv      s1, a0
+    ld      s0, 0(a1)
+    add     s0, s0, s1
+    lbu     t0, 0(s0)
     li      t1, FR_STREAM
     beq     t0, t1, 1f
     li      t1, FR_RESET
     bne     t0, t1, 9f
-1:  LOOKUP_REF_STREAM 0
+1:  addi    a2, sp, 80
+    call    quic_ref_stream
+    ld      a0, 80(sp)
     beqz    a0, 9f
-    lbu     t0, 0(s2)
+    lbu     t0, 0(s0)
     li      t1, FR_RESET
     beq     t0, t1, 2f
-    ld      a1, 8(s2)
+    ld      a1, 8(s0)
     slli    a1, a1, 16
     srli    a1, a1, 16
-    lhu     a2, 14(s2)
-    lbu     a3, 1(s2)
+    lhu     a2, 14(s0)
+    lbu     a3, 1(s0)
     andi    a3, a3, 1
-    sd      a1, (FL + 8 + QSA_START)(sp)
-    sd      a2, (FL + 8 + QSA_LENGTH)(sp)
-    sd      a3, (FL + 8 + QSA_FIN)(sp)
-    mv      a0, s9
-    addi    a1, sp, (FL + 8)
+    sd      a1, (80 + QSA_START)(sp)
+    sd      a2, (80 + QSA_LENGTH)(sp)
+    sd      a3, (80 + QSA_FIN)(sp)
+    mv      a0, s1
+    addi    a1, sp, (80)
     call    quic_stream_acked
     j       9f
-2:  add     a0, s9, a0
+2:  add     a0, s1, a0
     addi    a0, a0, S_FLAGS
     call    quic_stream_reset_acked
-9:  LEAVE   48
+9:  li      a0, QUIC_OK
+    LEAVE   0, 0, 2
 END_FUNCTION quic_ref_acked
+.space 16  /* retain the placement of downstream linked functions */
 
 /* quic_ref_lost(ref, space): a frame of a lost packet goes out again. */
 LOCAL_FUNCTION quic_ref_lost
