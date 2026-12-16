@@ -51,7 +51,7 @@ theorem miss_run (e : Loaded l a) (z : FindEnv a d)
     (tracked : tag a = 2 ∨ tag a = 7) (miss : answer a = 0) :
     let p := buffers a
     ∃ s u t, Steps p.entry (prefixTrace p (frameRef a) (tag a)) a.initial s ∧
-      FindRun (d.load .find) s (lookupTrace a) u ∧
+      Launched a .find s ∧ FindRun (d.load .find) s (lookupTrace a) u ∧
       (lookupTrace a).length ≤ 21 ∧
       RefStream.Registered.Footprint os.profile (lookupKey a) p.extent ∧
       Steps p.entry (selectTrace p ++ returnTrace p) u t ∧
@@ -64,7 +64,7 @@ theorem miss_run (e : Loaded l a) (z : FindEnv a d)
   obtain ⟨v,branch,h,pc⟩ := select_run e (ev.found e start)
   rw [if_pos miss] at pc
   obtain ⟨t,tail,abi,mem⟩ := return_run e h.toControl pc
-  refine ⟨s,u,t,path,run,len,safe,branch.append tail,abi,?_,?_⟩
+  refine ⟨s,u,t,path,start.toLaunched,run,len,safe,branch.append tail,abi,?_,?_⟩
   · unfold arena
     rw [mem]
     exact keep_state h.stack e.geometry.stateValid fun v st wr => e.geometry.stateApart v st (stack_in wr)

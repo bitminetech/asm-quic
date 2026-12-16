@@ -61,11 +61,11 @@ theorem reset_run (e : Loaded l a) (z : FindEnv a d) (r : MarkEnv a d)
     (reset : tag a = 7) (live : answer a ≠ 0) :
     let p := buffers a
     ∃ s u w y t, Steps p.entry (prefixTrace p (frameRef a) (tag a)) a.initial s ∧
-      FindRun (d.load .find) s (lookupTrace a) u ∧
+      Launched a .find s ∧ FindRun (d.load .find) s (lookupTrace a) u ∧
       (lookupTrace a).length ≤ 21 ∧
       RefStream.Registered.Footprint os.profile (lookupKey a) p.extent ∧
       Steps p.entry (resetTrace p (frameRef a)) u w ∧
-      MarkRun (d.load .reset) w (markTrace a) y ∧
+      Launched a .reset w ∧ MarkRun (d.load .reset) w (markTrace a) y ∧
       (markTrace a).length ≤ 5 ∧ StreamResetAcked.Registered.Footprint os.profile (markKey a) ∧
       Steps p.entry (returnTrace p) y t ∧ Returned a t ∧
       View p (arena a t) (resetSlot (arena a a.initial) (answer a).toNat) ∧
@@ -86,8 +86,8 @@ theorem reset_run (e : Loaded l a) (z : FindEnv a d) (r : MarkEnv a d)
   subst ms
   obtain ⟨control,back,view⟩ := out.after e mark flags
   obtain ⟨t,tail,abi,mem⟩ := return_run e control back
-  refine ⟨s,u,w,y,t,path,run,len,safe,(branch.append test).append call,
-    done,short,area,tail,abi,?_,?_⟩
+  refine ⟨s,u,w,y,t,path,start.toLaunched,run,len,safe,(branch.append test).append call,
+    mark.toLaunched,done,short,area,tail,abi,?_,?_⟩
   · unfold arena
     rw [mem]
     exact view
