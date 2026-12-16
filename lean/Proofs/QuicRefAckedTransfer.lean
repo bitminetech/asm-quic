@@ -70,9 +70,10 @@ theorem sizes :
 set_option maxHeartbeats 1000000 in
 theorem input :
     ∃ i : StreamAcked.Registered.Input m c, i.offsets = a.offsets ∧
+      i.heap.start = a.heap.start ∧ i.heap.top = a.heap.top ∧ i.heap.blocks = a.heap.blocks ∧
       StreamAcked.Registered.publicKey i = streamKey a c q := by
   obtain ⟨i,ps,lo,hi,bs,ls⟩ := x.data
-  refine ⟨i,ps,?_⟩
+  refine ⟨i,ps,lo,hi,bs,?_⟩
   have f := x.fit
   unfold StreamAcked.Registered.publicKey streamKey
   dsimp only
