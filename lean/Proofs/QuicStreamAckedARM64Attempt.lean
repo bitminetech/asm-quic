@@ -33,10 +33,18 @@ def publicLayout (os : OS) (p : Buffers) (q : Request) (b : Bool) :
   ⟨p.listPtr q.stream,p.arg os.profile,p.childSP os.profile,
     childEntry p (addSite b),linkPC p (addSite b)⟩
 
+private def publicInsert (es : List Quic.CrxTouches.Registered.Obs) : List Part :=
+  if es.length ≤ 256 then es.map Part.range else []
+
+theorem publicInsert_bound (es : List Quic.CrxTouches.Registered.Obs) :
+    (publicInsert es).length ≤ 256 := by
+  unfold publicInsert
+  split <;> simp_all
+
 noncomputable def attemptLog (os : OS) (p : Buffers) (q : Request) (b : Bool)
     (xs : List Interval) : List Part :=
   localLog [callEvent p (addSite b)] ++
-    (Classical.epsilon (InsertTrace (insertModel os) (publicLayout os p q b) q.incoming xs)).map Part.range
+    publicInsert (Classical.epsilon (InsertTrace (insertModel os) (publicLayout os p q b) q.incoming xs))
 
 theorem attempt_run (e : Loaded l a) (env : InsertEnv a d)
     (b : Bool) (h : AddArgs a s (callOffset (addSite b)) r)
@@ -59,7 +67,7 @@ theorem attempt_run (e : Loaded l a) (env : InsertEnv a d)
       (publicLayout os (buffers a) (input a) b) (input a).incoming xs) ⟨es,log⟩)
   refine ⟨t,?_,back,out⟩
   unfold attemptLog
-  rw [← same]
+  rw [← same,publicInsert,if_pos (show es.length ≤ 256 from run.bound)]
   refine Route.append (.straight step ?_) (.child b run)
   intro ev mem
   rw [List.mem_singleton] at mem
