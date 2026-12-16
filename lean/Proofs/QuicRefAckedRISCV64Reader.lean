@@ -42,7 +42,8 @@ theorem FindStart.ref (h : FindStart a s) (e : Loaded l a) :
   rw [mapped_readLE a s (buffers a).request 8 e.geometry.inputValid]
   exact (Nat.mod_eq_of_lt (StreamDropRx.readLE_bound _ _ 8)).symm
 
-theorem FindStart.field (h : FindStart a s) (e : Loaded l a) {i w : Nat}
+theorem frame_field (e : Loaded l a)
+    (view : View (buffers a) (arena a s) (arena a a.initial)) {i w : Nat}
     (fit : i+w ≤ (buffers a).extent) (positive : 0 < w) :
     let v := (buffers a).state + BitVec.ofNat 64 i
     v.toNat + w ≤ 2^64 ∧
@@ -57,14 +58,14 @@ theorem FindStart.field (h : FindStart a s) (e : Loaded l a) {i w : Nat}
   apply StreamDrop.readLE_agree
   intro j hj
   rw [Nat.add_assoc]
-  exact h.view e _ (by omega)
+  exact view _ (by omega)
 
 theorem FindStart.read16 (h : FindStart a s) (e : Loaded l a) {i : Nat}
     (fit : i+2 ≤ (buffers a).extent) :
     let v := (buffers a).state + BitVec.ofNat 64 i
     mappedBytes (mapping a s) v 2 = BitVec.ofNat 16 (readLE (arena a a.initial) i 2) := by
   intro v
-  obtain ⟨room,field⟩ := h.field e fit (by decide)
+  obtain ⟨room,field⟩ := frame_field e (h.view e) fit (by decide)
   rw [← field]
   rw [← mapped_readLE a s v 2 room]
   simp
@@ -74,7 +75,7 @@ theorem FindStart.read32 (h : FindStart a s) (e : Loaded l a) {i : Nat}
     let v := (buffers a).state + BitVec.ofNat 64 i
     mappedBytes (mapping a s) v 4 = BitVec.ofNat 32 (readLE (arena a a.initial) i 4) := by
   intro v
-  obtain ⟨room,field⟩ := h.field e fit (by decide)
+  obtain ⟨room,field⟩ := frame_field e (h.view e) fit (by decide)
   rw [← field]
   rw [← mapped_readLE a s v 4 room]
   simp
@@ -84,7 +85,7 @@ theorem FindStart.read64 (h : FindStart a s) (e : Loaded l a) {i : Nat}
     let v := (buffers a).state + BitVec.ofNat 64 i
     mappedBytes (mapping a s) v 8 = BitVec.ofNat 64 (readLE (arena a a.initial) i 8) := by
   intro v
-  obtain ⟨room,field⟩ := h.field e fit (by decide)
+  obtain ⟨room,field⟩ := frame_field e (h.view e) fit (by decide)
   rw [← field]
   rw [← mapped_readLE a s v 8 room]
   simp

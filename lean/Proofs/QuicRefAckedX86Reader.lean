@@ -36,7 +36,8 @@ theorem FindStart.ref (h : FindStart a s) (e : Loaded l a) :
     s.mem.readSize .q (buffers a).request = input a := by
   simpa [input,refOffset] using input_read e.geometry h.stack 0 (by decide)
 
-theorem FindStart.field (h : FindStart a s) (e : Loaded l a) {i w : Nat}
+theorem frame_field (e : Loaded l a)
+    (view : View (buffers a) (arena a s) (arena a a.initial)) {i w : Nat}
     (fit : i+w ≤ (buffers a).extent) (positive : 0 < w) :
     let v := (buffers a).state + BitVec.ofNat 64 i
     v.toNat + w ≤ 2^64 ∧
@@ -51,14 +52,14 @@ theorem FindStart.field (h : FindStart a s) (e : Loaded l a) {i w : Nat}
   apply StreamDrop.readLE_agree
   intro j hj
   rw [Nat.add_assoc]
-  exact h.view e _ (by omega)
+  exact view _ (by omega)
 
 theorem FindStart.read16 (h : FindStart a s) (e : Loaded l a) {i : Nat}
     (fit : i+2 ≤ (buffers a).extent) :
     let v := (buffers a).state + BitVec.ofNat 64 i
     (s.mem.readSize .w v).setWidth 16 = BitVec.ofNat 16 (readLE (arena a a.initial) i 2) := by
   intro v
-  obtain ⟨room,field⟩ := h.field e fit (by decide)
+  obtain ⟨room,field⟩ := frame_field e (h.view e) fit (by decide)
   rw [← field]
   have eq : readLE (bytes s.mem) v.toNat 2 = (s.mem.readSize .w v).toNat :=
     (Quic.HeapFree.X86_64.readN_le s.mem v 2 (by decide) room).1
@@ -70,7 +71,7 @@ theorem FindStart.read32 (h : FindStart a s) (e : Loaded l a) {i : Nat}
     let v := (buffers a).state + BitVec.ofNat 64 i
     (s.mem.readSize .d v).setWidth 32 = BitVec.ofNat 32 (readLE (arena a a.initial) i 4) := by
   intro v
-  obtain ⟨room,field⟩ := h.field e fit (by decide)
+  obtain ⟨room,field⟩ := frame_field e (h.view e) fit (by decide)
   rw [← field]
   have eq : readLE (bytes s.mem) v.toNat 4 = (s.mem.readSize .d v).toNat :=
     (Quic.HeapFree.X86_64.readN_le s.mem v 4 (by decide) room).1
@@ -82,7 +83,7 @@ theorem FindStart.read64 (h : FindStart a s) (e : Loaded l a) {i : Nat}
     let v := (buffers a).state + BitVec.ofNat 64 i
     s.mem.readSize .q v = BitVec.ofNat 64 (readLE (arena a a.initial) i 8) := by
   intro v
-  obtain ⟨room,field⟩ := h.field e fit (by decide)
+  obtain ⟨room,field⟩ := frame_field e (h.view e) fit (by decide)
   rw [← field]
   have eq : readLE (bytes s.mem) v.toNat 8 = (s.mem.readSize .q v).toNat :=
     (Quic.HeapFree.X86_64.readN_le s.mem v 8 (by decide) room).1
