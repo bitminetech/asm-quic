@@ -371,7 +371,7 @@ jobs:
             python3 -I tests/runner/panels.py
           fi
       - name: Commit the tick tables and README panels
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.build.result == 'success' && needs.equal.result == 'success'
         run: |
           git add docs/reference docs/heatmap docs/readme README.md
           if git diff --cached --quiet; then echo "The tick tables and README panels did not change."; exit 0; fi
