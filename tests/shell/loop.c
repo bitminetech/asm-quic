@@ -145,7 +145,7 @@ static void make_node(node *n, const char *name, uint64_t key_type, int accept) 
     n->shell[0] = QUIC_SHELL_SIZE;
     if (quic_shell_init(n->shell)) fail("quic_shell_init");
     quic_addr a = {4, 0, {127, 0, 0, 1}};
-    if (quic_shell_bind(n->shell, &a, &n->bound)) fail("quic_shell_bind");
+    if (quic_shell_bind(n->shell, &a, &n->bound) || n->bound.socket == QUIC_NONE) fail("quic_shell_bind");
     if (n->bound.local.family != 4 || n->bound.local.port == 0 || memcmp(n->bound.local.ip, a.ip, 16))
         fail("quic_shell_bind: the local address");
 }

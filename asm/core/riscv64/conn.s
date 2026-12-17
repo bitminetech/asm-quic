@@ -175,10 +175,13 @@ LOCAL_FUNCTION quic_conn_free
     addi    s2, s2, SP_SIZE
     addi    s3, s3, -1
     bnez    s3, 1b
-2:  LDX     a0, s1, C_STREAM_HEAD           # every stream of the connection
-    li      t0, -1
-    beq     a0, t0, 3f
-    STREAM_PTR
+    LDX     s2, s1, C_STREAM_HEAD           # every stream of the connection
+2:  li      t0, -1
+    beq     s2, t0, 3f
+    STREAM_PTR 0, 0, s2
+    ld      s2, S_NEXT(a0)                 # save the successor before unlink
+    addi    a1, sp, (FL + 8)
+    mv      a0, s9
     call    quic_stream_free
     j       2b
 3:  SDX     zero, s1, C_TLS

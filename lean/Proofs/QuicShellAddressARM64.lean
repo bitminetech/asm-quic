@@ -1,3 +1,4 @@
+import Proofs.QuicHeapAllocARM64Memory
 import Proofs.QuicShellAddressPort
 import Proofs.QuicShellAddressARM64Memory
 
@@ -706,6 +707,18 @@ theorem verified : Expected := by
   change (payloadAddress os base family s).mem.read8 p = _
   unfold Memory.read8
   rw [f]
+
+theorem verifiedWithFrame {os base family s} (e : Entry os base family s) :
+    ∃ t, Fetched (program os base) s (expectedTrace os base family (buffers s)) t ∧
+      NormalReturn s t ∧ Frame (buffers s) s.mem t.mem ∧
+      ∀ a n, s.mem.canRead a n = true → t.mem.canRead a n = true := by
+  refine ⟨returned os base family s,fetchedReturn e,normal e,framePayload os base family s,?_⟩
+  intro a n ok
+  rw [memoryEq]
+  cases family <;> simp only [resultMemory]
+  all_goals
+    repeat first | apply Quic.HeapAlloc.ARM64.readable_write64 | apply Quic.HeapAlloc.ARM64.readable_write32
+    exact ok
 
 #print axioms verified
 end Quic.ShellAddress.ARM64

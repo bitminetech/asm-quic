@@ -12,27 +12,25 @@
 /* ---------------------------------------------------------------- Slots */
 
 /*
- * quic_stream_new(id, local) -> a new stream of the connection with the ID (or
- * NONE), linked first in its list; 0 when no slot is free. rbx the connection.
- * rbp id, r12 local, r13 the stream.
+ * quic_stream_new(state, request) -> status. Link the first free stream
+ * to the connection in QSN_CONN. A pending local ID is NONE.
  */
 LOCAL_FUNCTION quic_stream_new
     ENTER   CONN_PTR_LOCALS
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    mov     ST_STREAM_OFF(%r15), %r13
-    add     %r15, %r13
-    mov     %r13, %rdi
+    mov     %rdi, %r15
+    mov     %rsi, %rbp
+    mov     QSN_CONN(%rsi), %rbx
+    add     ST_STREAM_OFF(%r15), %rdi
+    mov     %rdi, %r13
     lea     ST_STREAM_COUNT(%r15), %rsi
     movq    $S_SIZE, 32(%rsp)
     lea     32(%rsp), %rdx
     lea     40(%rsp), %rcx
     call    quic_alloc_slot
     test    %eax, %eax
-    jz      10f
-    xor     %eax, %eax
-    jmp     9f
-10: add     40(%rsp), %r13
+    jnz     9f
+    add     %r15, %rbx
+    add     40(%rsp), %r13
     mov     %rbx, %rax
     sub     %r15, %rax
     mov     %rax, 32(%rsp)
@@ -44,20 +42,20 @@ LOCAL_FUNCTION quic_stream_new
     mov     %rax, S_CONN(%r13)
     movl    C_GEN(%rbx), %eax
     mov     %rax, S_CONN_GEN(%r13)
-    mov     %rbp, S_ID(%r13)
-    mov     $SF_TELL_OPEN, %eax
-    test    %r12, %r12
-    jz      1f
-    or      $SF_LOCAL, %eax
-1:  mov     %rax, S_FLAGS(%r13)
+    mov     QSN_ID(%rbp), %rdx
+    mov     %rdx, S_ID(%r13)
+    mov     QSN_TAG(%rbp), %rax
+    mov     %rax, S_TAG(%r13)
+    xor     %eax, %eax
+    cmp     $NONE, %rdx
+    sete    %al                            /* local opens wait for assignment */
+    mov     C_P_SD_LOCAL(%rbx,%rax,8), %rcx
+    mov     %rcx, S_TX_MAX(%r13)
+    or      $SF_TELL_OPEN, %eax
+    mov     %rax, S_FLAGS(%r13)
     movq    $NONE, S_RX_FINAL(%r13)
     CFG     %rax, QUIC_CFG_STREAM_DATA
     mov     %rax, S_RX_MAX(%r13)
-    mov     C_P_SD_LOCAL(%rbx), %rax        /* the peer's limit for streams it opened */
-    test    %r12, %r12
-    jz      2f
-    mov     C_P_SD_REMOTE(%rbx), %rax       /* and for streams we opened */
-2:  mov     %rax, S_TX_MAX(%r13)
     mov     C_STREAM_HEAD(%rbx), %rax
     mov     %rax, S_NEXT(%r13)
     mov     %r13, %rax
@@ -69,20 +67,26 @@ LOCAL_FUNCTION quic_stream_new
     call    quic_stream_index
     mov     40(%rsp), %rax
     mov     %rax, C_STREAM_HEAD(%rbx)
-    mov     %r13, %rax
+    xor     %eax, %eax
 9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_stream_new
 
 /*
- * quic_stream_free(stream): its chunks and segments go, it leaves the list of
+ * quic_stream_free(state, offset): its chunks and segments go, it leaves the list of
  * its connection, and the slot is free. rbp stream, r12 its connection, r13 its index.
  */
 LOCAL_FUNCTION quic_stream_free
-    /* The connection and stream lookups reuse the same two frame words. */
     ENTER   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
-    mov     %rdi, %rbp
-    mov     S_CONN(%rbp), %rdi
-    CONN_PTR
+    mov     %rdi, %r15
+    mov     (%rsi), %rax
+    lea     (%r15,%rax), %rbp
+    mov     %rbp, %rsi
+    add     $S_CONN, %rsi                   /* borrow the slot's index word */
+    lea     ST_CONN_OFF(%r15), %rdi
+    lea     40(%rsp), %rdx
+    call    quic_conn_at
+    mov     40(%rsp), %rax
+    lea     (%r15,%rax), %rax
     mov     %rax, %r12
 1:  mov     S_Q_HEAD(%rbp), %rdi
     test    %rdi, %rdi
@@ -125,6 +129,7 @@ LOCAL_FUNCTION quic_stream_free
 5:  mov     S_NEXT(%rbp), %rcx
     mov     %rcx, S_NEXT(%rax)
 6:  movl    $0, S_USED(%rbp)
+    xor     %eax, %eax
     LEAVE   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_free
 
@@ -183,7 +188,7 @@ END_FUNCTION quic_assign_ids
 /* ---------------------------------------------------------------- Events of the application */
 
 /*
- * quic_on_open_stream(event): a new stream of ours on the connection; its ID
+ * quic_on_open_stream(event, state, actions) -> status: a new stream of ours on the connection; its ID
  * comes when MAX_STREAMS allows. STREAM_OPENED tells the application its
  * handle; a handle 0 means no slot was free or the connection is gone.
  * X23 the event.
@@ -191,39 +196,49 @@ END_FUNCTION quic_assign_ids
 LOCAL_FUNCTION quic_on_open_stream
     ENTER   32, 0, 1
     mov     %rdi, X23(%rsp)
+    mov     %rsi, %rbx
+    mov     %rdx, %rbp
     lea     QUIC_EV_CONN(%rdi), %rsi
-    mov     %r15, %rdi
+    mov     %rbx, %rdi
     lea     X24(%rsp), %rdx
     call    quic_conn
     mov     X24(%rsp), %rax
     test    %rax, %rax
     jz      7f
-    lea     (%r15,%rax), %rbx
-    cmpq    $CS_ACTIVE, C_STATE(%rbx)
+    cmpq    $CS_ACTIVE, C_STATE(%rbx,%rax)
     jne     7f
-    mov     $NONE, %rdi
-    mov     $1, %esi
-    call    quic_stream_new
-    test    %rax, %rax
-    jz      7f
+    mov     $NONE, %rax
+    mov     %rax, X25(%rsp)
     mov     X23(%rsp), %rcx
     mov     QUIC_EV_OPEN_TAG(%rcx), %rcx
-    mov     %rcx, S_TAG(%rax)
-    mov     %r15, %rdi
-    mov     %rbx, %rax
-    sub     %rdi, %rax
-    mov     %rax, X24(%rsp)
+    mov     %rcx, X26(%rsp)
+    mov     %rbx, %rdi
+    lea     X24(%rsp), %rsi
+    call    quic_stream_new
+    test    %eax, %eax
+    jnz     7f
+    mov     %rbx, %rdi
     lea     X24(%rsp), %rsi
     call    quic_assign_ids
     jmp     9f
 7:  mov     $QUIC_ACTION_STREAM_OPENED, %edi /* no stream: handle 0 */
     mov     $QUIC_ACT_OPENED_SIZE, %esi
-    APPEND_ACTION (32), 9f
+    mov     %rdi, 32(%rsp)
+    mov     %rsi, 40(%rsp)
+    mov     %rbp, %rdi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    quic_action
+    test    %rax, %rax
+    jnz     9f
+    mov     48(%rsp), %rax
+    add     %rbp, %rax
     mov     X23(%rsp), %rcx
     mov     QUIC_EV_CONN(%rcx), %rdx
     mov     %rdx, QUIC_ACT_S_CONN(%rax)
     mov     QUIC_EV_OPEN_TAG(%rcx), %rdx
     mov     %rdx, QUIC_ACT_S_TAG(%rax)
+    xor     %eax, %eax
 9:  LEAVE   32, 0, 1
 END_FUNCTION quic_on_open_stream
 
@@ -744,7 +759,7 @@ END_FUNCTION quic_ranges_remove
  * 0 when the frame is to be ignored (a stream that is over); rdx 0, or the
  * error code. A stream the peer may open that is new opens, with every lower
  * one of its kind (RFC 9000 section 3.2). rbx the connection.
- * rbp id, r12 the stream number, r13 the error, X23 the streams the peer opened.
+ * rbp id, r12 the stream number, r13 the error.
  */
 LOCAL_FUNCTION quic_peer_stream
     ENTER   0
@@ -752,7 +767,7 @@ LOCAL_FUNCTION quic_peer_stream
     xor     %r13d, %r13d
     test    $2, %rbp                        /* unidirectional: we allow none */
     jz      1f
-    mov     $ERR_STREAM_LIMIT, %r13d
+11: mov     $ERR_STREAM_LIMIT, %r13d
     jmp     8f
 1:  mov     %r15, %rdi
     lea     C_STREAM_HEAD(%rbx), %rsi
@@ -768,37 +783,36 @@ LOCAL_FUNCTION quic_peer_stream
 7:
     mov     %rbp, %rax                      /* who opened it */
     and     $1, %eax
+    mov     %rbp, %r12
+    shr     $2, %r12
     cmp     C_ROLE(%rbx), %rax
     jne     2f
-    mov     %rbp, %r12                      /* ours: a stream we opened and is over, or one we never opened */
-    shr     $2, %r12
     cmp     C_LOCAL_OPEN(%rbx), %r12
     jb      8f
     mov     $ERR_STREAM_STATE, %r13d
     jmp     8f
-2:  mov     %rbp, %r12
-    shr     $2, %r12
-    cmp     C_PEER_MAX(%rbx), %r12
-    jb      3f
-    mov     $ERR_STREAM_LIMIT, %r13d
-    jmp     8f
+2:  cmp     C_PEER_MAX(%rbx), %r12
+    jae     11b
 3:  mov     C_PEER_OPEN(%rbx), %rax
-    mov     %rax, X23(%rsp)
     cmp     %rax, %r12
     jb      8f                              /* opened before and over */
-4:  mov     X23(%rsp), %rax
-    cmp     %r12, %rax
+4:  cmp     %r12, %rax
     ja      6f
-    lea     0(,%rax,4), %rdi
     mov     %rbp, %rcx
-    and     $3, %ecx
-    or      %rcx, %rdi
-    xor     %esi, %esi
+    and     $3, %rcx
+    lea     (%rcx,%rax,4), %rdi
+    mov     %rdi, X25(%rsp)
+    mov     %rbx, %rcx
+    sub     %r15, %rcx
+    mov     %rcx, X24(%rsp)
+    mov     %r13, X26(%rsp)
+    mov     %r15, %rdi
+    lea     X24(%rsp), %rsi
     call    quic_stream_new
     test    %rax, %rax
-    jz      5f
-    incq    X23(%rsp)
-    mov     X23(%rsp), %rax
+    jnz     5f
+    mov     C_PEER_OPEN(%rbx), %rax
+    inc     %rax
     mov     %rax, C_PEER_OPEN(%rbx)
     jmp     4b
 5:  mov     $ERR_INTERNAL, %r13d            /* no slot */
@@ -1312,7 +1326,10 @@ LOCAL_FUNCTION quic_stream_tell
     jbe     7f
     mov     %rcx, C_PEER_MAX(%rbx)
     orq     $CF_MAX_STREAMS, C_FLAGS(%rbx)
-7:  mov     %rbp, %rdi
+7:  sub     %r15, %rbp
+    mov     %rbp, (%rsp)
+    mov     %rsp, %rsi
+    mov     %r15, %rdi
     call    quic_stream_free
     mov     $1, %eax
     jmp     9f

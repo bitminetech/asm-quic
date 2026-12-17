@@ -689,17 +689,17 @@ theorem opf9403a10_eq (pr : Program) (s : State)
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 
-def op97fffee6 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-1128)}
+def op97fffeda (s : State) : State :=
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-1176)}
 
-theorem op97fffee6_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl (-1128)) s = op97fffee6 s := by
+theorem op97fffeda_eq (pr : Program) (s : State) :
+    pr.evalInst (.bl (-1176)) s = op97fffeda s := by
   simp [Program.evalInst,execInstWithSvc,execStp,execCondSelect,execLdp,execLdr,execStr,execMoveWide,
     execAddSubImm,execAddSubShift,execDataProc2,execDataProc3,State.setPState,evalAddSub,AddWithCarry64,evalLogical,shiftVal,shift32,shift64,
     checkAddrSPAligned,checkRegSPAligned,AddrMode.baseReg,evalAddrMode,MemWidth.bytes,
     Memory.readSized,Memory.writeSized,State.readReg,State.readReg64,State.writeReg,
     State.writeReg64,State.setMem,State.advancePC,State.setPC,reg,State.readReg32,
-    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97fffee6]
+    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97fffeda]
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 

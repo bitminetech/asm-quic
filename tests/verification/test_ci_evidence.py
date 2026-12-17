@@ -68,10 +68,23 @@ class Evidence(unittest.TestCase):
 
     def test_reject_wrong_udp_binding(self):
         for system in ("linux", "macos", "windows"):
-            for index, field in ((0, "target"), (0, "resume"), (1, "service")):
+            for function, adapter in (("quic_shell_send", 0), ("quic_shell_receive", 1)):
+                for index, field in ((adapter, "target"), (adapter, "resume"), (1 - adapter, "service")):
+                    def wrong_edge(data):
+                        record, = [r for r in data["records"]
+                                   if r["function"] == function and r["os"] == system]
+                        record["placement"]["services"][index][field] = "0x0"
+
+                    with self.changed(wrong_edge), self.assertRaises(ValueError):
+                        self.verify()
+
+    def test_reject_wrong_bind_edges(self):
+        for system, index in (("linux", 4), ("macos", 1), ("macos", 2), ("windows", 0),
+                              ("windows", 3), ("windows", 10), ("windows", 11)):
+            for field in ("service", "target", "site", "resume"):
                 def wrong_edge(data):
                     record, = [r for r in data["records"]
-                               if r["function"] == "quic_shell_send" and r["os"] == system]
+                               if r["function"] == "quic_shell_bind" and r["os"] == system]
                     record["placement"]["services"][index][field] = "0x0"
 
                 with self.changed(wrong_edge), self.assertRaises(ValueError):

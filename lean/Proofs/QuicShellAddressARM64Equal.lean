@@ -63,6 +63,22 @@ theorem equal (os : OS) : Quic.Baseline.Equal (registered os).Requirements := by
     exact deterministic left.1 right.1 (Option.some.inj left.2.1) (Option.some.inj right.2.1)
       left.2.2 right.2.2
 
+theorem completed {os : OS} {l : Load (profile os)} {v : Invocation} {es} {t : State}
+    (h : Admitted os l v) (run : (registered os).Complete l v es t) :
+    NormalReturn v.cpu t ∧ ByteResult v.family (buffers v.cpu) v.cpu.mem.read8 t.mem.read8 ∧
+    Frame (buffers v.cpu) v.cpu.mem t.mem ∧
+    (∀ a n, v.cpu.mem.canRead a n = true → t.mem.canRead a n = true) := by
+  have out : (registered os).Output := (equal os).referenceOutput
+  obtain ⟨written,frame⟩ := out l v es t h run
+  have abi : NormalReturn v.cpu t := (equal os).callingConvention.2 l v es t h run
+  have trace : (registered os).Footprint := (equal os).memoryBounds
+  have events := (trace l v es t h run).2.2.2.trans (concrete os l v)
+  obtain ⟨u,fetched,ret,mem,reads⟩ := verifiedWithFrame h.entry
+  have early : ∀ e ∈ expectedTrace os l.actualEntry v.family (buffers v.cpu),
+      e.1 ≠ v.cpu.readReg64 .lr := events ▸ run.2.2
+  have eq := (deterministic run.1 fetched abi.1 ret.1 run.2.2 early).2
+  exact ⟨abi,⟨written,frame⟩,eq.symm ▸ mem,eq.symm ▸ reads⟩
+
 theorem linux_equal : LinuxExpected := equal .linux
 theorem windows_equal : WindowsExpected := equal .windows
 theorem macos_equal : MacosExpected := equal .macos

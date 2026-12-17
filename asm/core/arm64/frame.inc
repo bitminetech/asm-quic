@@ -138,8 +138,8 @@
  * using the caller's state base and the returned portable offset.
  */
 .set STREAM_PTR_LOCALS, 16
-.macro STREAM_PTR locals=0, extra=0
-    str     x0, [sp, #(96 + \extra + \locals)]
+.macro STREAM_PTR locals=0, extra=0, index=x0
+    str     \index, [sp, #(96 + \extra + \locals)]
     add     x0, x27, #ST_STREAM_OFF
     add     x1, sp, #(96 + \extra + \locals)
     add     x2, sp, #(104 + \extra + \locals)

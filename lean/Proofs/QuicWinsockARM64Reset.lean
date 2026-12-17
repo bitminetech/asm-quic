@@ -55,10 +55,11 @@ theorem outputRestores (g : Geometry .arm .reset p) {m n : Memory}
       sep _ inOut (offset_in g.stackValid hi h)).trans lr⟩
 
 set_option linter.unusedSimpArgs false in
-theorem resetFinish (e : Loaded .reset l p s) {c : BitVec 32} {v : State}
+theorem resetFinishFullFrame (e : Loaded .reset l p s) {c : BitVec 32} {v : State}
     (reply : Reply .reset p (resetEntry s) c v) :
     ∃ t, Segment (engine .reset p) p v (tailPlan p .arm .reset) t ∧
-      (model .reset).Post p s c t := by
+      (model .reset).Post p s c t ∧
+      (∀ a n, s.mem.canRead a n = true → t.mem.canRead a n = true) := by
   let f := p.frame .arm .reset
   have ready := resetReady e
   have fm := MemoryFrame.trans (resetMemory e) (replyFrame reply)
@@ -101,8 +102,8 @@ theorem resetFinish (e : Loaded .reset l p s) {c : BitVec 32} {v : State}
   obtain ⟨keepfp,keeplr⟩ := outputRestores e.geometry outFr a b
   rw [← top] at keepfp keeplr
   have donePC : t7.pc = p.ret := keeplr
-  refine ⟨t7,?_,donePC,⟨reply.live,donePC.trans e.ret.symm,?_,funext after.perm,
-    resetKeep reply keepfp⟩,rfl,?_,after.outside⟩
+  refine ⟨t7,?_,⟨donePC,⟨reply.live,donePC.trans e.ret.symm,?_,funext after.perm,
+    resetKeep reply keepfp⟩,rfl,?_,after.outside⟩,after.readable⟩
   rotate_left
   · change v.sp+32+16 = s.sp
     rw [top,e.sp];bv_omega
@@ -165,6 +166,13 @@ theorem resetFinish (e : Loaded .reset l p s) {c : BitVec 32} {v : State}
     (.ret (.gpr 30)) (by rfl) pc6 reply.live ?_) ev6
   rw [reset25_eq _ t6]
   exact .stop _ (.inr donePC)
+
+theorem resetFinish (e : Loaded .reset l p s) {c : BitVec 32} {v : State}
+    (reply : Reply .reset p (resetEntry s) c v) :
+    ∃ t, Segment (engine .reset p) p v (tailPlan p .arm .reset) t ∧
+      (model .reset).Post p s c t := by
+  obtain ⟨t,path,out,_⟩ := resetFinishFullFrame e reply
+  exact ⟨t,path,out⟩
 
 theorem reset_verified : (model .reset).Verified := by
   intro l p s load

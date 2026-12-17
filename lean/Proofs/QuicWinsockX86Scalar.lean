@@ -59,12 +59,12 @@ theorem startup2_eq (s : Cpu)
   all_goals try rfl
 
 def startup3 (s : Cpu) : Cpu :=
-  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+4218}
+  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+4282}
 
 theorem startup3_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.rip+5+4218) = true) :
-    step ⟨.call (.rel 4218), 5⟩ s = startup3 s := by
+    (h1 : canonical (s.rip+5+4282) = true) :
+    step ⟨.call (.rel 4282), 5⟩ s = startup3 s := by
   try simp at h1
   simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Operand.isImm,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.undefBit,
@@ -74,12 +74,12 @@ theorem startup3_eq (s : Cpu)
   all_goals try rfl
 
 def startup4 (s : Cpu) : Cpu :=
-  {s with rip := s.mem.readSize .q (s.rip+6+5610)}
+  {s with rip := s.mem.readSize .q (s.rip+6+5546)}
 
 theorem startup4_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.mem.readSize .q (s.rip+6+5610)) = true) :
-    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5610})), 6⟩ s = startup4 s := by
+    (h1 : canonical (s.mem.readSize .q (s.rip+6+5546)) = true) :
+    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5546})), 6⟩ s = startup4 s := by
   try simp at h1
   simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Operand.isImm,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.undefBit,
@@ -289,12 +289,12 @@ theorem reset11_eq (s : Cpu)
   all_goals try rfl
 
 def reset12 (s : Cpu) : Cpu :=
-  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+4142}
+  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+4206}
 
 theorem reset12_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.rip+5+4142) = true) :
-    step ⟨.call (.rel 4142), 5⟩ s = reset12 s := by
+    (h1 : canonical (s.rip+5+4206) = true) :
+    step ⟨.call (.rel 4206), 5⟩ s = reset12 s := by
   try simp at h1
   simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Operand.isImm,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.undefBit,
@@ -304,12 +304,12 @@ theorem reset12_eq (s : Cpu)
   all_goals try rfl
 
 def reset13 (s : Cpu) : Cpu :=
-  {s with rip := s.mem.readSize .q (s.rip+6+5578)}
+  {s with rip := s.mem.readSize .q (s.rip+6+5514)}
 
 theorem reset13_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.mem.readSize .q (s.rip+6+5578)) = true) :
-    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5578})), 6⟩ s = reset13 s := by
+    (h1 : canonical (s.mem.readSize .q (s.rip+6+5514)) = true) :
+    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5514})), 6⟩ s = reset13 s := by
   try simp at h1
   simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Operand.isImm,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.undefBit,

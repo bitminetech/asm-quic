@@ -122,15 +122,33 @@ quic_shell_bind(ctx, addr, result) -> status
 
 ### Returns
 
-- `QUIC_OK`: `result` holds the socket ID and the local address.
-- `QUIC_BUFFER_TOO_SMALL`: The context holds `QUIC_SH_MAX` sockets already.
-- `QUIC_OS_ERROR`: An OS call failed; no socket is left open.
+- `QUIC_BUFFER_TOO_SMALL` if the context already holds four sockets. No native call occurs.
+- `QUIC_OK` for every completed attempt. Check `result.socket` before using the address. A value of `QUIC_NONE` reports an OS failure and selects the cleanup report in [BindResult](#type-bindresult).
+
+### Caller must
+
+- Supply a valid initialized 176-byte context, a valid 32-byte IPv4 or IPv6 address and a writable 40-byte result. Supply separate, independently accessible, eight-byte aligned regions and enough space for the nested calls.
+- Serialize access to the context and keep all three buffers live through return. Exclude callbacks, concurrent closes and conflicting socket or Winsock lifetime changes.
+- Treat socket setup parameters, resource identities and outcomes as public. Retain the failure report until any uncertain ownership is reconciled. The [native requirements](../formal/shell-bind.md) describe these obligations.
 
 ### Function does
 
-- Makes an IPv6 socket IPv6 only.
-- Asks for 4 MiB send and receive buffers; the OS may give less.
-- Windows: starts Winsock 2.2 for the socket, and turns off WSAECONNRESET from ICMP port unreachable.
+- Check capacity before committing to the attempt at the first native operation. After commit, report an OS failure in the result and leave the context intact.
+- Require a nonblocking socket and, for IPv6, successful IPv6-only configuration. Request 4 MiB receive and send buffers. The OS may decline either request.
+- On Windows, acquire a Winsock 2.2 reference and request suppression of WSAECONNRESET. Failure of that optional request does not abort the bind.
+- On success, append the socket and the local address returned by `getsockname`. Publish the same address and the old count as the socket ID.
+
+### Function never
+
+- Replace an earlier entry or publish a socket after a mandatory setup failure.
+- Retry an ambiguous close, retain a caller buffer or leave a native operation pending.
+
+### Proof
+
+The [bind reference](../../lean/Reference/QuicShellBind.lean) specifies the
+socket list, provider calls and cleanup report for each possible reply.
+The [`equal` proof](../formal/shell-bind.md) follows acquisition, configuration,
+publication and error handling through the first return.
 
 ### Limits
 
@@ -240,6 +258,18 @@ quic_shell_receive(ctx, events) -> status
 
 - Moves the list part, changes its existing entries or publishes an event from a failed receive.
 - Retains the event buffer after return.
+
+### Reference
+
+The [receive reference](../../lean/Reference/QuicShellReceive.lean) specifies
+the socket order, each receive attempt and the occupied length after each
+reply.
+
+### Proof
+
+The [`equal` statements and receive proofs](../formal/shell-udp.md#receive-equality)
+cover each allowed reply through return on all seven targets, including
+a successful empty datagram.
 
 ### Limits
 
@@ -746,17 +776,29 @@ The UDP sockets of the shell.
 
 ## Type `BindResult`
 
-The output of `quic_shell_bind`.
+A 40-byte result with two layouts. Read the socket word first.
 
 ### Layout
 
 | Offset | Field | Type | Meaning |
 |---|---|---|---|
-| 0 | `socket` | u64 | The socket ID for events and actions |
-| 8 | `local` | [`Address`](node.md#type-address) | The local address |
+| 0 | `socket` | u64 | Socket ID on success or `QUIC_NONE` on OS failure |
+| 8 | `local` | [`Address`](node.md#type-address) | Local address on success |
 
+When the socket word is `QUIC_NONE`, the next four little-endian words replace `local`.
+
+| Offset | Field | Type | Meaning |
+|---|---|---|---|
+| 8 | `handle` | u64 | Native socket used for close, or `QUIC_NONE` if none was acquired |
+| 16 | `close_result` | u64 | Raw Linux close return word or low 32 bits of the macOS or Windows result with zero high bits |
+| 24 | `cleanup_result` | u64 | Low 32 bits of WSACleanup with zero high bits |
+| 32 | `started` | u64 | One if Winsock startup succeeded and cleanup ran, otherwise zero |
+
+Unattempted releases have a zero result. A failed release can leave ownership uncertain. The handle is diagnostic and may already have been reused.
 
 ## Test vectors
+
+- [Bind vectors](../../tests/runner/shell_bind_vectors.c) check socket setup, both address families, context capacity, mandatory and optional failures and native cleanup reports.
 
 - [Linked close vectors](../../tests/runner/shell-close-vectors.py) check zero through four sockets, exact reports, untouched bytes and a second close. Linux uses real UDP descriptors. The macOS and Windows cases exercise all success and failure combinations with controlled providers.
 

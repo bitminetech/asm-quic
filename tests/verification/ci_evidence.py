@@ -6,7 +6,7 @@ import re
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
 from ci_modules import BINARIES, MODELS, digest, require
 from ci_registered import buffers, model_info, nested, statements
-from ci_replay import close_check, time_check, artifact_name, boundary, systems_for, winsock
+from ci_replay import bind_check, close_check, time_check, artifact_name, boundary, systems_for, winsock
 from ci_replay import IMAGES, LEAVES, admission, expected_module, image_digest, module_name, symbol, timers, transitions, receiver
 
 PROFILES = {
@@ -79,7 +79,9 @@ def checked(directory, build, source, review, run, attempt):
                     require((admission.RING, system) in entries, "missing admission callee")
                     admission.check_callee(r, entries[admission.RING, system])
                 placement = r["placement"]
-                if name in time_check.UDP:
+                if name == "ShellBind":
+                    bind_check.check_placement(r, entries.values())
+                elif name in time_check.UDP:
                     time_check.check_placement(name, r)
                     child = time_check.UDP[name][0]
                     require((child, system) in entries, "missing UDP adapter")

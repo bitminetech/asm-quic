@@ -1,45 +1,62 @@
-# QUIC connection cleanup verification
+# quic_conn_free
 
-[Connection cleanup requirements](../reference/connections.md#function-quic_conn_free)
-define the explicit state and connection-offset inputs, heap ownership, and
-successful slot release. The packet history counter does not determine
-ownership. An allocated history with zero entries still needs to be released.
+The [connection requirements](../reference/connections.md#function-quic_conn_free)
+and [reference](../../lean/Reference/QuicConnFree.lean) specify teardown of
+a live slot, including rollback of a partially initialized connection.
+The caller supplies an aligned arena and a separate aligned little-endian
+offset word. The connection and stream tables precede the heap. The
+connection owns a finite list of distinct live streams. All nonzero
+allocations being released are live, mutually disjoint and exclusively
+owned, including the fragments of each stream.
 
-The assembly commit `f7fb4a56dbcb6a818a0f73e30863ecc870a3c393` built and
-linked in all seven development profiles. The runner manifest has SHA-256
-`d3580400da9ca1d24c29499a0341e571f5cc127dae698e898c225e79c28ca557`.
-Independent linked extraction checks both direct callers (constructor rollback and connection retirement)
-and eight nested call sites per profile in the audit with SHA-256
-`1461f6f9bddf4c6a85ffd7b8ee0ea060e2ca62985ed28708f527c6c7634d79ce`.
-The [ARM64 proof binding](../../tests/verification/check_conn_free_arm64_binding.py) checks the dispatch instruction bytes and branches
-against the audit and confirms that both release calls target the linked
-`quic_heap_free` entry.
+## Execution
 
-The [focused fixture](../../tests/verification/quic_conn_free_vectors.c)
-passed on Linux x86-64, ARM64, and RV64GC, and on native macOS ARM64.
-It exercised teardown with no sent ring, a ring with no history allocation,
-an allocated history with zero entries, and a nonempty history with a stream.
-It also exercised dirty ring reuse and constructor rollback after TLS allocation
-exhaustion, with a live buddy block named by the stale trailer. The test
-checks that the live buddy survives and the temporary sent ring is released.
+The [contract](../../lean/Expected/QuicConnFreeContract.lean) and
+[machine](../../lean/Expected/QuicConnFreeMachine.lean) cover every permitted
+execution from entry through the first return. The expected statements
+are separate from the proof modules.
 
-The [independent expectation](../../lean/Expected/QuicConnFree.lean) was
-sealed before the proof candidate. The seal has SHA-256
-`4f3f2a4233cf65a1d5915428832b09fd3d494384424870dd1f7200ee5ca023be`.
-The [ARM64 proof](../../lean/Proofs/QuicConnFreeARM64.lean) covers fetched
-execution of offsets 48 through 87 in the exact Linux, macOS, and Windows
-ARM64 images. With no ring it reaches the token cleanup without reading a
-trailer. With an empty trailer offset it enters the heap release for the
-ring. With a nonzero trailer offset it enters the heap release for the
-history first and saves the ring offset across the call. If the heap release
-returns to the linked continuation with the saved register and executable
-image intact, execution enters the heap release for the ring. The dispatch
-theorems preserve memory up to the dependency entry and establish the linked
-return address and ABI argument. Lean 4.29.1 rebuilt the proof against the
-sealed expectation. Fresh kernel replay passed with `propext`,
-`Classical.choice`, and `Quot.sound` as the only reported axioms.
+| ISA | Expected statements | Proofs |
+|---|---|---|
+| ARM64 | [Linux, macOS, Windows](../../lean/Expected/QuicConnFreeARM64Complete.lean) | [linux_equal, macos_equal, windows_equal](../../lean/Proofs/QuicConnFreeARM64Complete.lean) |
+| x86-64 | [Linux, macOS, Windows](../../lean/Expected/QuicConnFreeX86Complete.lean) | [linux_equal, macos_equal, windows_equal](../../lean/Proofs/QuicConnFreeX86Complete.lean) |
+| RV64 | [Linux](../../lean/Expected/QuicConnFreeRISCV64Complete.lean) | [linux_equal](../../lean/Proofs/QuicConnFreeRISCV64Complete.lean) |
 
-Full `equal` remains open on every profile. The proof stops at dependency
-boundaries. A complete theorem requires checked effects for the actual linked
-`quic_heap_free` and `quic_stream_free`, as well as proof of the enclosing
-cleanup and its ABI frame. Fetched x86-64 and RV64GC dispatch execution is open.
+The [linked map](../../lean/Expected/QuicConnFreeLinked.lean) covers both
+incoming calls, six sites for `quic_heap_free`, the lookup by
+`quic_stream_at` and the call to [stream release](quic-stream-free.md).
+It includes argument setup and the instructions consuming the results.
+The proof checks the entry grants for the actual children and includes
+their instruction and memory traces. Code and return sites must remain
+mapped and protected. The stack grant below the entry pointer is 256
+bytes on ARM64 and x86-64 and 288 bytes on RV64. The x86-64 entry
+return slot stays protected. RV64 requires stable instruction fetch,
+address translation and ordinary RAM for the nested accesses.
+
+When the sent ring is absent the routine skips its trailer. Otherwise
+the descriptor must fit in the allocation. A nonzero history offset
+requires release before the ring even when the record count is zero.
+The routine clears both heap offsets in all three packet number spaces,
+reads each successor before retiring the current stream, clears the
+connection's owned offsets and used flag, and returns zero. All unrelated
+allocations and the input word are preserved. There are no OS calls.
+
+## Disclosure and limits
+
+The public inputs are buffer, code, stack and return locations, sizes,
+table layout, connection index, resource offsets, ring capacity, ordered
+stream indices and fragment offsets, heap bounds, block membership and
+free-list order. Equal public inputs give identical instruction and
+data-access traces. The instruction bound is 25,000 plus 224 per stream
+and 2,424 per stream fragment. Payload contents are private. The caller
+must protect state and scratch storage and avoid disclosing private data
+through call timing, input preparation or use of the resulting state.
+Release does not erase payloads.
+
+The [direct vectors](../../tests/verification/quic_conn_free_vectors.c)
+exercise all five positions in a nonmonotonic list and all five splits of
+four fragments between send and receive. They cover whole-connection
+release as well as removal of a selected stream followed by teardown.
+The [Linux harness](../../tests/verification/check_conn_free_linux.sh)
+also covers a missing ring, empty and populated history, and constructor
+rollback with a stale trailer naming an unrelated live allocation.

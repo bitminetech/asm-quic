@@ -291,11 +291,11 @@ theorem decode_7507 :
 theorem decode_4883c408 :
     decode [0x48,0x83,0xc4,0x08] = some (.ordinary ⟨.bin .add .q (.reg .rsp) (.imm 8), 4⟩) := rfl
 
-theorem decode_ff250c760000 :
-    decode [0xff,0x25,0x0c,0x76,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30220})), 6⟩) := rfl
+theorem decode_ff25cc750000 :
+    decode [0xff,0x25,0xcc,0x75,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30156})), 6⟩) := rfl
 
-theorem decode_ff250a760000 :
-    decode [0xff,0x25,0x0a,0x76,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30218})), 6⟩) := rfl
+theorem decode_ff25ca750000 :
+    decode [0xff,0x25,0xca,0x75,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30154})), 6⟩) := rfl
 
 theorem decode_4883ec28 :
     decode [0x48,0x83,0xec,0x28] = some (.ordinary ⟨.bin .sub .q (.reg .rsp) (.imm 40), 4⟩) := rfl
@@ -339,14 +339,14 @@ theorem decode_e89da10000 :
 theorem decode_4883c428 :
     decode [0x48,0x83,0xc4,0x28] = some (.ordinary ⟨.bin .add .q (.reg .rsp) (.imm 40), 4⟩) := rfl
 
-theorem decode_ff250e760000 :
-    decode [0xff,0x25,0x0e,0x76,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30222})), 6⟩) := rfl
+theorem decode_ff25ce750000 :
+    decode [0xff,0x25,0xce,0x75,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30158})), 6⟩) := rfl
 
 theorem decode_488d3b :
     decode [0x48,0x8d,0x3b] = some (.ordinary ⟨.lea .q .rdi {base := some .rbx}, 3⟩) := rfl
 
-theorem decode_e8a7fbffff :
-    decode [0xe8,0xa7,0xfb,0xff,0xff] = some (.ordinary ⟨.call (.rel (-1113)), 5⟩) := rfl
+theorem decode_e867fbffff :
+    decode [0xe8,0x67,0xfb,0xff,0xff] = some (.ordinary ⟨.call (.rel (-1177)), 5⟩) := rfl
 
 theorem decode_488d4c2420 :
     decode [0x48,0x8d,0x4c,0x24,0x20] = some (.ordinary ⟨.lea .q .rcx {base := some .rsp, disp := 32}, 5⟩) := rfl
@@ -375,11 +375,11 @@ theorem decode_41b902000000 :
 theorem decode_e8b60b0000 :
     decode [0xe8,0xb6,0x0b,0x00,0x00] = some (.ordinary ⟨.call (.rel 2998), 5⟩) := rfl
 
-theorem decode_ff25b2140000 :
-    decode [0xff,0x25,0xb2,0x14,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5298})), 6⟩) := rfl
+theorem decode_ff2572140000 :
+    decode [0xff,0x25,0x72,0x14,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5234})), 6⟩) := rfl
 
-theorem decode_ff254a150000 :
-    decode [0xff,0x25,0x4a,0x15,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5450})), 6⟩) := rfl
+theorem decode_ff250a150000 :
+    decode [0xff,0x25,0x0a,0x15,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5386})), 6⟩) := rfl
 
 theorem decode_4883ec78 :
     decode [0x48,0x83,0xec,0x78] = some (.ordinary ⟨.bin .sub .q (.reg .rsp) (.imm 120), 4⟩) := rfl
@@ -387,8 +387,8 @@ theorem decode_4883ec78 :
 theorem decode_488d7c2430 :
     decode [0x48,0x8d,0x7c,0x24,0x30] = some (.ordinary ⟨.lea .q .rdi {base := some .rsp, disp := 48}, 5⟩) := rfl
 
-theorem decode_e852fcffff :
-    decode [0xe8,0x52,0xfc,0xff,0xff] = some (.ordinary ⟨.call (.rel (-942)), 5⟩) := rfl
+theorem decode_e812fcffff :
+    decode [0xe8,0x12,0xfc,0xff,0xff] = some (.ordinary ⟨.call (.rel (-1006)), 5⟩) := rfl
 
 theorem decode_482b4c2430 :
     decode [0x48,0x2b,0x4c,0x24,0x30] = some (.ordinary ⟨.bin .sub .q (.reg .rcx) (.mem {base := some .rsp, disp := 48}), 5⟩) := rfl
@@ -444,10 +444,10 @@ theorem decode_e8240b0000 :
 theorem decode_4883c478 :
     decode [0x48,0x83,0xc4,0x78] = some (.ordinary ⟨.bin .add .q (.reg .rsp) (.imm 120), 4⟩) := rfl
 
-theorem decode_ff2512150000 :
-    decode [0xff,0x25,0x12,0x15,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5394})), 6⟩) := rfl
+theorem decode_ff25d2140000 :
+    decode [0xff,0x25,0xd2,0x14,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5330})), 6⟩) := rfl
 
-theorem decode_ff25c2150000 :
-    decode [0xff,0x25,0xc2,0x15,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5570})), 6⟩) := rfl
+theorem decode_ff2582150000 :
+    decode [0xff,0x25,0x82,0x15,0x00,0x00] = some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5506})), 6⟩) := rfl
 
 end Quic.ShellTime.X86_64

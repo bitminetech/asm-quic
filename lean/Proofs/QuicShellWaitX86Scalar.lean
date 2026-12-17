@@ -609,19 +609,19 @@ theorem ope89da10000_eq (s : Cpu)
     Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, ope89da10000,h0,h1]
   all_goals try rfl
 
-def opff250e760000 (s : Cpu) : Cpu :=
-  {s with rip := s.mem.readSize .q (s.rip+6+30222)}
+def opff25ce750000 (s : Cpu) : Cpu :=
+  {s with rip := s.mem.readSize .q (s.rip+6+30158)}
 
-theorem opff250e760000_eq (s : Cpu)
+theorem opff25ce750000_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.mem.readSize .q (s.rip+6+30222)) = true) :
-    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30222})), 6⟩ s = opff250e760000 s := by
+    (h1 : canonical (s.mem.readSize .q (s.rip+6+30158)) = true) :
+    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30158})), 6⟩ s = opff25ce750000 s := by
   try simp at h1
   simp [step,Cpu.stopped,Cpu.mdHi,Cpu.setMdPair,X86.imulrEncodable,show (Size.q != Size.b) = true by decide,Op.lockIllegal,wellFormed2,Operand.isMem,Operand.isImm,
     Cpu.readOperand,Cpu.writeOperand,Cpu.getReg,Cpu.setReg,Cpu.setFlags,Cpu.undefBit,
     Cpu.readMem,Cpu.writeMem,Cpu.setRip,Cpu.setRipChecked,Cpu.push,Cpu.popValue,Regs.get,Regs.set,
     Ea.addr,Ea.offset,Value.trunc,Value.zext,Value.writeView,Size.mask,Flags.addResult,Flags.shiftCount,
-    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, opff250e760000,h0,h1]
+    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, opff25ce750000,h0,h1]
   all_goals try rfl
 
 def op4883ec78 (s : Cpu) : Cpu :=
@@ -650,19 +650,19 @@ theorem op488d7c2430_eq (s : Cpu)
     Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, op488d7c2430,h0]
   all_goals try rfl
 
-def ope852fcffff (s : Cpu) : Cpu :=
-  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+(-942)}
+def ope812fcffff (s : Cpu) : Cpu :=
+  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+(-1006)}
 
-theorem ope852fcffff_eq (s : Cpu)
+theorem ope812fcffff_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.rip+5+(-942)) = true) :
-    step ⟨.call (.rel (-942)), 5⟩ s = ope852fcffff s := by
+    (h1 : canonical (s.rip+5+(-1006)) = true) :
+    step ⟨.call (.rel (-1006)), 5⟩ s = ope812fcffff s := by
   try simp at h1
   simp [step,Cpu.stopped,Cpu.mdHi,Cpu.setMdPair,X86.imulrEncodable,show (Size.q != Size.b) = true by decide,Op.lockIllegal,wellFormed2,Operand.isMem,Operand.isImm,
     Cpu.readOperand,Cpu.writeOperand,Cpu.getReg,Cpu.setReg,Cpu.setFlags,Cpu.undefBit,
     Cpu.readMem,Cpu.writeMem,Cpu.setRip,Cpu.setRipChecked,Cpu.push,Cpu.popValue,Regs.get,Regs.set,
     Ea.addr,Ea.offset,Value.trunc,Value.zext,Value.writeView,Size.mask,Flags.addResult,Flags.shiftCount,
-    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, ope852fcffff,h0,h1]
+    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, ope812fcffff,h0,h1]
   all_goals try rfl
 
 def op482b4c2430 (s : Cpu) : Cpu :=
@@ -905,34 +905,34 @@ theorem op4883c478_eq (s : Cpu)
     Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, op4883c478,h0]
   all_goals try rfl
 
-def opff2512150000 (s : Cpu) : Cpu :=
-  {s with rip := s.mem.readSize .q (s.rip+6+5394)}
+def opff25d2140000 (s : Cpu) : Cpu :=
+  {s with rip := s.mem.readSize .q (s.rip+6+5330)}
 
-theorem opff2512150000_eq (s : Cpu)
+theorem opff25d2140000_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.mem.readSize .q (s.rip+6+5394)) = true) :
-    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5394})), 6⟩ s = opff2512150000 s := by
+    (h1 : canonical (s.mem.readSize .q (s.rip+6+5330)) = true) :
+    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5330})), 6⟩ s = opff25d2140000 s := by
   try simp at h1
   simp [step,Cpu.stopped,Cpu.mdHi,Cpu.setMdPair,X86.imulrEncodable,show (Size.q != Size.b) = true by decide,Op.lockIllegal,wellFormed2,Operand.isMem,Operand.isImm,
     Cpu.readOperand,Cpu.writeOperand,Cpu.getReg,Cpu.setReg,Cpu.setFlags,Cpu.undefBit,
     Cpu.readMem,Cpu.writeMem,Cpu.setRip,Cpu.setRipChecked,Cpu.push,Cpu.popValue,Regs.get,Regs.set,
     Ea.addr,Ea.offset,Value.trunc,Value.zext,Value.writeView,Size.mask,Flags.addResult,Flags.shiftCount,
-    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, opff2512150000,h0,h1]
+    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, opff25d2140000,h0,h1]
   all_goals try rfl
 
-def opff25c2150000 (s : Cpu) : Cpu :=
-  {s with rip := s.mem.readSize .q (s.rip+6+5570)}
+def opff2582150000 (s : Cpu) : Cpu :=
+  {s with rip := s.mem.readSize .q (s.rip+6+5506)}
 
-theorem opff25c2150000_eq (s : Cpu)
+theorem opff2582150000_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.mem.readSize .q (s.rip+6+5570)) = true) :
-    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5570})), 6⟩ s = opff25c2150000 s := by
+    (h1 : canonical (s.mem.readSize .q (s.rip+6+5506)) = true) :
+    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5506})), 6⟩ s = opff2582150000 s := by
   try simp at h1
   simp [step,Cpu.stopped,Cpu.mdHi,Cpu.setMdPair,X86.imulrEncodable,show (Size.q != Size.b) = true by decide,Op.lockIllegal,wellFormed2,Operand.isMem,Operand.isImm,
     Cpu.readOperand,Cpu.writeOperand,Cpu.getReg,Cpu.setReg,Cpu.setFlags,Cpu.undefBit,
     Cpu.readMem,Cpu.writeMem,Cpu.setRip,Cpu.setRipChecked,Cpu.push,Cpu.popValue,Regs.get,Regs.set,
     Ea.addr,Ea.offset,Value.trunc,Value.zext,Value.writeView,Size.mask,Flags.addResult,Flags.shiftCount,
-    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, opff25c2150000,h0,h1]
+    Flags.subResult,allOnes,BitVec.and_assoc,Scale.toVal,BitVec.and_self, opff2582150000,h0,h1]
   all_goals try rfl
 
 end Quic.ShellTime.X86_64.WaitProof

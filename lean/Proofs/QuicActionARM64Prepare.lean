@@ -95,6 +95,7 @@ structure Prepared {os : OS} (l : Load os.profile) (s : Input) (t : State) : Pro
   loopCount : reg t 12 = BitVec.ofNat 64 (8 * payloadWords (key (os := os) l s))
   payloadPtr : reg t 14 = address (reg s.cpu 0) ((key (os := os) l s).actionOffset + 16)
   bytes : t.mem.read8 = withHeader s.cpu.mem.read8 (key (os := os) l s) (currentKind s)
+  stores : WordStores s.cpu.mem t.mem
   permits : ∀ a w, t.mem.canWrite a w = s.cpu.mem.canWrite a w
 
 theorem prepare {os : OS} {l : Load os.profile} {input : Input} (h : Entry os l input)
@@ -233,7 +234,7 @@ theorem prepare {os : OS} {l : Load os.profile} {input : Input} (h : Entry os l 
   have wb1 : (Region.mk (address addr 8) 8).Valid := by
     rw [address_assoc]
     exact (subRegion h.geometry.listValid (by change _ ≤ k.extent; omega) (by decide)).1
-  refine ⟨readyPlace r14, rfl, frameTrans (prefixFrame s) frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨readyPlace r14, rfl, frameTrans (prefixFrame s) frame, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · change reg next 0 = reg s 0
     -- The output status register has not yet been used.
     change reg (((((s7.writeReg64 (g 13) _).writeReg64 (g 14) _).writeReg64 (g 9) _).writeReg64 (g 14) _).writeReg64 (g 12) _) 0 = _
@@ -263,6 +264,7 @@ theorem prepare {os : OS} {l : Load os.profile} {input : Input} (h : Entry os l 
       show m1 = s.mem.write64 addr (requested s) from rfl, byteWrite64 _ _ _ wb0, address_assoc]
     rw [← requestedWord s]
     rfl
+  · exact (WordStores.write s.mem addr (requested s)).trans (.write m1 (address addr 8) (currentKind input))
   · intro a w
     change m2.canWrite a w = s.mem.canWrite a w
     simp [m2, m1]

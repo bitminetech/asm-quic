@@ -443,7 +443,9 @@ END_FUNCTION quic_step
 
 /* quic_event(event): hands one event to the function of its kind. */
 LOCAL_FUNCTION quic_event
-    FRAME
+    push    %rbp
+    UNWIND_PUSH %rbp
+    UNWIND_END_PROLOGUE
     mov     QUIC_EV_KIND(%rdi), %rax
     cmp     $QUIC_EVENT_DATAGRAM, %rax
     jne     1f
@@ -457,16 +459,17 @@ LOCAL_FUNCTION quic_event
     jne     2f
     call    quic_on_dial
     jmp     9f
-2:  cmp     $QUIC_EVENT_OPEN_STREAM, %rax
+2:  mov     %r15, %rsi
+    cmp     $QUIC_EVENT_OPEN_STREAM, %rax
     jne     3f
+    mov     SC_ACTIONS(%r14), %rdx
     call    quic_on_open_stream
     jmp     9f
 3:  cmp     $QUIC_EVENT_STREAM_WRITE, %rax
     jne     4f
     call    quic_on_stream_write
     jmp     9f
-4:  mov     %r15, %rsi
-    cmp     $QUIC_EVENT_STREAM_CLOSE, %rax
+4:  cmp     $QUIC_EVENT_STREAM_CLOSE, %rax
     jne     5f
     call    quic_on_stream_close
     jmp     9f
@@ -475,7 +478,11 @@ LOCAL_FUNCTION quic_event
     call    quic_on_stream_reset
     jmp     9f
 6:  call    quic_on_close
-9:  UNFRAME
+9:  UNWIND_BEGIN_EPILOGUE
+    pop     %rbp
+    UNWIND_POP %rbp
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_event
 
 /*

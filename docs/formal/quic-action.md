@@ -19,6 +19,10 @@ new record and must populate it before submission. The helper never submits
 it or invokes another function. Caller rollback after a successful append
 and external delivery remain enclosing obligations.
 
+The RV64 entry requires the stack pointer and three argument registers to
+be populated. The link register holds the continuation. Scratch registers
+may start unpopulated, since the helper writes them before reading them.
+
 The loader establishes [code and call identity](../../lean/Expected/QuicActionImages.lean)
 and executable mappings throughout the call. The linked check binds all
 thirteen direct calls per build, including their setup and continuation.

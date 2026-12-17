@@ -98,12 +98,12 @@ theorem op5_eq (s : Cpu)
   all_goals try rfl
 
 def op6 (s : Cpu) : Cpu :=
-  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+42588}
+  {s with regs := {s.regs with rsp := s.regs.rsp-8}, mem := s.mem.writeSize .q (s.regs.rsp-8) (s.rip+5), rip := s.rip+5+42636}
 
 theorem op6_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.rip+5+42588) = true) :
-    step ⟨.call (.rel 42588), 5⟩ s = op6 s := by
+    (h1 : canonical (s.rip+5+42636) = true) :
+    step ⟨.call (.rel 42636), 5⟩ s = op6 s := by
   try simp at h1
   simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Operand.isImm,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.undefBit,
@@ -113,12 +113,12 @@ theorem op6_eq (s : Cpu)
   all_goals try rfl
 
 def op7 (s : Cpu) : Cpu :=
-  {s with rip := s.mem.readSize .q (s.rip+6+30236)}
+  {s with rip := s.mem.readSize .q (s.rip+6+30172)}
 
 theorem op7_eq (s : Cpu)
     (h0 : s.ms = none)
-    (h1 : canonical (s.mem.readSize .q (s.rip+6+30236)) = true) :
-    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30236})), 6⟩ s = op7 s := by
+    (h1 : canonical (s.mem.readSize .q (s.rip+6+30172)) = true) :
+    step ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30172})), 6⟩ s = op7 s := by
   try simp at h1
   simp [step, Cpu.stopped, Op.lockIllegal, wellFormed2, Operand.isMem, Operand.isImm,
     Cpu.readOperand, Cpu.writeOperand, Cpu.getReg, Cpu.setReg, Cpu.setFlags, Cpu.undefBit,

@@ -284,8 +284,8 @@ theorem decode_0910 (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zca).run 
     pauseEnabled, enabled, ↓reduceIte]
   all_goals rfl
 
-theorem decode_d4bff0ef (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
-    (encdec_backwards 0xd4bff0ef).run s = .ok (.JAL (-694, r 1)) s := by
+theorem decode_d2bff0ef (s : RAMMachine) (enabled : (currentlyEnabled .Ext_Zicfilp).run s = .ok false s) :
+    (encdec_backwards 0xd2bff0ef).run s = .ok (.JAL (-726, r 1)) s := by
   unfold encdec_backwards
   simp (config := {decide := true}) only [↓run_bind, ↓run_pure, ↓run_map, decodeReg,
     pauseEnabled, enabled, ↓reduceIte]

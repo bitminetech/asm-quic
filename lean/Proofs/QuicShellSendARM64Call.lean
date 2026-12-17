@@ -107,11 +107,11 @@ theorem call_linux {l : Load .linuxArm} (e : Loaded .send .linux l p s)
       (.addSubImm .W64 .ADD (.gpr 2) .sp 128 false) (by rfl) pc5 h.live (by intro h;cases h) ?_) ev5
     rw [op910203e2_eq _ t5]
     exact .nil _
-  have atChild : t6.pc+(-824) = (image .send .linuxArm).adapter+p.slide := by
+  have atChild : t6.pc+(-856) = (image .send .linuxArm).adapter+p.slide := by
     have entry : p.entry = (image .send .linuxArm).entry+p.slide := by
       rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide];rfl
     rw [loc,entry]
-    change ((image .send .linuxArm).entry+p.slide)+BitVec.ofNat 64 120+(-824) = _
+    change ((image .send .linuxArm).entry+p.slide)+BitVec.ofNat 64 120+(-856) = _
     rw [BitVec.add_comm _ p.slide]
     simp only [BitVec.add_assoc]
     rw [BitVec.add_comm _ p.slide]
@@ -120,15 +120,15 @@ theorem call_linux {l : Load .linuxArm} (e : Loaded .send .linux l p s)
     change _ = plus p.entry 124
     rw [loc];simp [plus,BitVec.add_assoc]
   let v : State := {t6 with regs := t6.regs.write 30 (plus p.entry 124), pc := (image .send .linuxArm).adapter+p.slide}
-  have updated : op97ffff32 t6 = v := by
-    unfold op97ffff32 v
+  have updated : op97ffff2a t6 = v := by
+    unfold op97ffff2a v
     rw [atChild,cont];rfl
   have edge : Segment (engine .linux p) p.ret t6 [cpu .send .linuxArm p 120 4 .none] v := by
-    have ev : observe t6 (.bl (-824)) = ⟨plus p.entry 120,4,Operand.data .send .linuxArm p .none⟩ := by
+    have ev : observe t6 (.bl (-856)) = ⟨plus p.entry 120,4,Operand.data .send .linuxArm p .none⟩ := by
       simp [observe,loc,Operand.data]
     refine congrStep (bodyStep (t := t6) e h.broad ⟨30,by decide⟩
-      (.bl (-824)) (by rfl) loc h.live (by intro eq; cases eq) ?_) ev
-    rw [op97ffff32_eq _ t6,updated]
+      (.bl (-856)) (by rfl) loc h.live (by intro eq; cases eq) ?_) ev
+    rw [op97ffff2a_eq _ t6,updated]
     exact .nil _
   refine ⟨v,run.append edge,⟨h.broad,h.stored,h.live,h.sp,rfl,rfl,?_,h.ctx,h.here,h.limit,
     h.row,descriptor,h.aligned,h.startAligned,h.x18,h.vec,h.tp⟩⟩
@@ -212,11 +212,11 @@ theorem call_macos {l : Load .macosArm} (e : Loaded .send .macos l p s)
       (.addSubImm .W64 .ADD (.gpr 2) .sp 128 false) (by rfl) pc5 h.live (by intro h;cases h) ?_) ev5
     rw [op910203e2_eq _ t5]
     exact .nil _
-  have atChild : t6.pc+(-888) = (image .send .macosArm).adapter+p.slide := by
+  have atChild : t6.pc+(-920) = (image .send .macosArm).adapter+p.slide := by
     have entry : p.entry = (image .send .macosArm).entry+p.slide := by
       rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide];rfl
     rw [loc,entry]
-    change ((image .send .macosArm).entry+p.slide)+BitVec.ofNat 64 120+(-888) = _
+    change ((image .send .macosArm).entry+p.slide)+BitVec.ofNat 64 120+(-920) = _
     rw [BitVec.add_comm _ p.slide]
     simp only [BitVec.add_assoc]
     rw [BitVec.add_comm _ p.slide]
@@ -225,15 +225,15 @@ theorem call_macos {l : Load .macosArm} (e : Loaded .send .macos l p s)
     change _ = plus p.entry 124
     rw [loc];simp [plus,BitVec.add_assoc]
   let v : State := {t6 with regs := t6.regs.write 30 (plus p.entry 124), pc := (image .send .macosArm).adapter+p.slide}
-  have updated : op97ffff22 t6 = v := by
-    unfold op97ffff22 v
+  have updated : op97ffff1a t6 = v := by
+    unfold op97ffff1a v
     rw [atChild,cont];rfl
   have edge : Segment (engine .macos p) p.ret t6 [cpu .send .macosArm p 120 4 .none] v := by
-    have ev : observe t6 (.bl (-888)) = ⟨plus p.entry 120,4,Operand.data .send .macosArm p .none⟩ := by
+    have ev : observe t6 (.bl (-920)) = ⟨plus p.entry 120,4,Operand.data .send .macosArm p .none⟩ := by
       simp [observe,loc,Operand.data]
     refine congrStep (bodyStep (t := t6) e h.broad ⟨30,by decide⟩
-      (.bl (-888)) (by rfl) loc h.live (by intro eq; cases eq) ?_) ev
-    rw [op97ffff22_eq _ t6,updated]
+      (.bl (-920)) (by rfl) loc h.live (by intro eq; cases eq) ?_) ev
+    rw [op97ffff1a_eq _ t6,updated]
     exact .nil _
   refine ⟨v,run.append edge,⟨h.broad,h.stored,h.live,h.sp,rfl,rfl,?_,h.ctx,h.here,h.limit,
     h.row,descriptor,h.aligned,h.startAligned,h.x18,h.vec,h.tp⟩⟩
@@ -317,11 +317,11 @@ theorem call_windows {l : Load .windowsArm} (e : Loaded .send .windows l p s)
       (.addSubImm .W64 .ADD (.gpr 2) .sp 128 false) (by rfl) pc5 h.live (by intro h;cases h) ?_) ev5
     rw [op910203e2_eq _ t5]
     exact .nil _
-  have atChild : t6.pc+(-952) = (image .send .windowsArm).adapter+p.slide := by
+  have atChild : t6.pc+(-1000) = (image .send .windowsArm).adapter+p.slide := by
     have entry : p.entry = (image .send .windowsArm).entry+p.slide := by
       rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide];rfl
     rw [loc,entry]
-    change ((image .send .windowsArm).entry+p.slide)+BitVec.ofNat 64 120+(-952) = _
+    change ((image .send .windowsArm).entry+p.slide)+BitVec.ofNat 64 120+(-1000) = _
     rw [BitVec.add_comm _ p.slide]
     simp only [BitVec.add_assoc]
     rw [BitVec.add_comm _ p.slide]
@@ -330,15 +330,15 @@ theorem call_windows {l : Load .windowsArm} (e : Loaded .send .windows l p s)
     change _ = plus p.entry 124
     rw [loc];simp [plus,BitVec.add_assoc]
   let v : State := {t6 with regs := t6.regs.write 30 (plus p.entry 124), pc := (image .send .windowsArm).adapter+p.slide}
-  have updated : op97ffff12 t6 = v := by
-    unfold op97ffff12 v
+  have updated : op97ffff06 t6 = v := by
+    unfold op97ffff06 v
     rw [atChild,cont];rfl
   have edge : Segment (engine .windows p) p.ret t6 [cpu .send .windowsArm p 120 4 .none] v := by
-    have ev : observe t6 (.bl (-952)) = ⟨plus p.entry 120,4,Operand.data .send .windowsArm p .none⟩ := by
+    have ev : observe t6 (.bl (-1000)) = ⟨plus p.entry 120,4,Operand.data .send .windowsArm p .none⟩ := by
       simp [observe,loc,Operand.data]
     refine congrStep (bodyStep (t := t6) e h.broad ⟨30,by decide⟩
-      (.bl (-952)) (by rfl) loc h.live (by intro eq; cases eq) ?_) ev
-    rw [op97ffff12_eq _ t6,updated]
+      (.bl (-1000)) (by rfl) loc h.live (by intro eq; cases eq) ?_) ev
+    rw [op97ffff06_eq _ t6,updated]
     exact .nil _
   refine ⟨v,run.append edge,⟨h.broad,h.stored,h.live,h.sp,rfl,rfl,?_,h.ctx,h.here,h.limit,
     h.row,descriptor,h.aligned,h.startAligned,h.x18,h.vec,h.tp⟩⟩

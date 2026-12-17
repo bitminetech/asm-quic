@@ -38,9 +38,9 @@ theorem resetHead (e : Loaded .reset l p s) :
   let t17 := reset16 t16
   let t18 := reset17 t17
   let t19 := reset18 t18
-  have dest : plus p.entry 60 + 0x1060 = p.stub := by
+  have dest : plus p.entry 60 + 0x1090 = p.stub := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.stub]
-    change (0x14001cbd0#64+l.slide)+60 + 0x1060 = 0x14001dc6c#64+l.slide
+    change (0x14001cbf0#64+l.slide)+60 + 0x1090 = 0x14001dcbc#64+l.slide
     bv_omega
   have fm := resetMemory e
   have fm1 : Frame .reset p s.mem t1.mem := pushed e
@@ -153,10 +153,10 @@ theorem resetHead (e : Loaded .reset l p s) :
   have pc15 : t15.pc = plus p.entry 60 := by
     change t14.pc+4 = _
     rw [pc14];simp [plus, BitVec.add_assoc]
-  have ev15 : observe t15 (.bl 0x1060) = ⟨plus p.entry 60,4,[]⟩ := by
+  have ev15 : observe t15 (.bl 0x1090) = ⟨plus p.entry 60,4,[]⟩ := by
     simp only [observe,pc15]
   have pc16 : t16.pc = p.stub := by
-    change t15.pc + 0x1060 = _
+    change t15.pc + 0x1090 = _
     rw [pc15];exact dest
   have ev16 : observe t16 (.adr true (.gpr 16) 4096) = ⟨plus p.stub 0,4,[]⟩ := by
     simp only [observe,pc16];simp [plus]
@@ -227,7 +227,7 @@ theorem resetHead (e : Loaded .reset l p s) :
     (.moveWide .W64 .MOVZ (.gpr 7) 0 0) (by rfl) pc14 e.live ?_) ev14
   rw [reset14_eq _ t14]
   refine congrStep (bodyStep (t := t15) e fm ⟨15,by decide⟩
-    (.bl 0x1060) (by rfl) pc15 e.live ?_) ev15
+    (.bl 0x1090) (by rfl) pc15 e.live ?_) ev15
   rw [reset15_eq _ t15]
   refine congrStep (bridgeStep (t := t16) e fm ⟨0,by decide⟩
     (.adr true (.gpr 16) 4096) (by rfl) (by simpa [plus] using pc16) e.live ?_) ev16

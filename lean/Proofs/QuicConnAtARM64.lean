@@ -11,7 +11,7 @@ set_option linter.unusedSimpArgs false
 set_option maxRecDepth 2048
 set_option maxHeartbeats 7000000
 
-private def instructions : List Instr :=
+def instructions : List Instr :=
   [.ldr .W64 .X64 false (.gpr 3) (.Offset (.gpr 1) 0),
    .ldr .W64 .X64 false (.gpr 4) (.Offset (.gpr 0) 0),
    .moveWide .W64 .MOVZ (.gpr 5) 2520 0,
@@ -26,15 +26,31 @@ theorem image_decodes : words.map decode = instructions.map some := by decide +k
 theorem image_matches : (words.flatMap Program.wordToBytesLE).map UInt8.ofBitVec = image .linuxArm := by
   decide +kernel
 
+inductive Recorded (base : Address) : State → List Registered.TraceEvent → State → Prop where
+  | done (s : State) : Recorded base s [] s
+  | next {s t : State} {events : List Registered.TraceEvent}
+      (i : Fin words.length)
+      (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val))
+      (running : s.status = .Running)
+      (fetch : (program base).fetchMem s.mem s.pc = some (instructions[i.val]'i.isLt))
+      (tail : Recorded base ((program base).evalInst (instructions[i.val]'i.isLt) s) events t) :
+      Recorded base s (observe s (instructions[i.val]'i.isLt) :: events) t
+
+theorem Recorded.forget {base : Address} {s t : State} {events : List Registered.TraceEvent}
+    (run : Recorded base s events t) : Fetched (program base) s events t := by
+  induction run with
+  | done => exact .done _
+  | next _ _ live fetch _ ih => exact .next live fetch ih
+
 private theorem fetchedAt {base : Address} {s t u : State} {events : List Registered.TraceEvent}
     {event : Registered.TraceEvent} (i : Fin words.length) (loaded : HasImage base s.mem)
     (running : s.status = .Running) (pc : s.pc = base + BitVec.ofNat 64 (4 * i.val))
     (seen : observe s (instructions[i.val]'(by exact i.isLt)) = event)
     (next : (program base).evalInst (instructions[i.val]'(by exact i.isLt)) s = t)
-    (tail : Fetched (program base) t events u) :
-    Fetched (program base) s (event :: events) u := by
+    (tail : Recorded base t events u) :
+    Recorded base s (event :: events) u := by
   rw [← seen]
-  apply Fetched.next running
+  apply Recorded.next i pc running
   · rw [pc]
     obtain ⟨aligned, executable, word⟩ := loaded i
     have decodes : decode words[i.val] = some (instructions[i.val]'(by exact i.isLt)) := by
@@ -94,8 +110,8 @@ private theorem noCarryAdd (a b : Address) : (AddWithCarry64 a b false).1 = a + 
   simp [AddWithCarry64, BitVec.toNat_add, BitVec.toNat_setWidth,
     Nat.mod_mod_of_dvd _ (by decide : 2 ^ 64 ∣ 2 ^ 65), Nat.add_comm]
 
-private theorem replay (os : OS) (load : Load os.profile) (s : State) (e : Entry os load s) :
-    ∃ t, (registered os).fetched load s (trace os.profile ((registered os).publicKey load s)) t ∧
+theorem replayAt (os : OS) (load : Load os.profile) (s : State) (e : Entry os load s) :
+    ∃ t, Recorded load.actualEntry s (trace os.profile ((registered os).publicKey load s)) t ∧
       (registered os).Output s t ∧ (registered os).returned load s t ∧ (registered os).status t = some 0 := by
   let base := load.actualEntry
   let index := (input s).index
@@ -143,7 +159,7 @@ private theorem replay (os : OS) (load : Load os.profile) (s : State) (e : Entry
        (base + 8, none, none), (base + 12, none, none), (base + 16, none, none),
        (base + 20, none, some (outputPtr s,8)), (base + 24, none, none),
        (base + 28, none, none)] := by cases os <;> simp [Registered.trace, registered, OS.profile, base]
-  refine ⟨t, ⟨by rw [traceEq]; rfl, ?_⟩, ?_, ?_, rfl⟩
+  refine ⟨t, ?_, ?_, ?_, rfl⟩
   · rw [traceEq]
     refine fetchedAt ⟨0, by decide⟩ e.code e.running ?_ ?_ h0 ?_
     next => simp [State.setMem, State.advancePC, State.setPC, State.writeReg64, State.writeReg, e.pc, base, BitVec.add_assoc]
@@ -180,6 +196,12 @@ private theorem replay (os : OS) (load : Load os.profile) (s : State) (e : Entry
     refine ⟨e.link, ?_⟩
     intro i h0 h3 h4 h5
     simp [h0, h3, h4, h5]
+
+private theorem replay (os : OS) (load : Load os.profile) (s : State) (e : Entry os load s) :
+    ∃ t, (registered os).fetched load s (trace os.profile ((registered os).publicKey load s)) t ∧
+      (registered os).Output s t ∧ (registered os).returned load s t ∧ (registered os).status t = some 0 := by
+  obtain ⟨t,run,post⟩ := replayAt os load s e
+  exact ⟨t,⟨by cases os <;> rfl,run.forget⟩,post⟩
 
 private theorem baseline (os : OS) : Equal (registered os).Requirements := by
   apply equal_from_fetched

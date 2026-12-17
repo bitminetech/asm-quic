@@ -125,7 +125,12 @@ enum { QUIC_OS_ERROR = 9 };
 /* BindResult */
 typedef struct {
     uint64_t socket;
-    quic_addr local;
+    union {
+        quic_addr local;
+        struct {
+            uint64_t handle, close_result, cleanup_result, started;
+        } failure; /* valid when socket == QUIC_NONE */
+    };
 } quic_bind_result;
 QUIC_ABI uint64_t quic_shell_init(void *ctx);
 QUIC_ABI uint64_t quic_shell_bind(void *ctx, const void *addr, void *result);

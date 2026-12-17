@@ -106,12 +106,14 @@ theorem saved (e : Loaded l p s) {v : State} {c : BitVec 32}
         Quic.StreamCredit.ARM64.read64_write64]
     all_goals intro i hi j hj;bv_omega
 
-theorem finish (e : Loaded l p s) {v : State} {c : BitVec 32}
+theorem finishFullFrame (e : Loaded l p s) {v : State} {c : BitVec 32}
     (reply : Reply p (entryState s) c v) :
-    ∃ t, Segment (engine p) p v (tailPlan p .arm) t ∧ model.Post p s c t := by
+    ∃ t, Segment (engine p) p v (tailPlan p .arm) t ∧ model.Post p s c t ∧
+      (∀ a n, s.mem.canRead a n = true → t.mem.canRead a n = true) ∧
+      (∀ x, p.slotRegion.Contains x → t.mem.read8 x = v.mem.read8 x) := by
   let f := p.frame .arm
   obtain ⟨_,_,ready,_,before⟩ := reach e
-  have fm := MemoryFrame.trans before (replyFrame reply)
+  have fm := MemoryFrame.trans (loosen before) (replyFrame reply)
   let t1 := op12 v
   let t2 := op13 t1
   let t3 := op14 t2
@@ -150,9 +152,11 @@ theorem finish (e : Loaded l p s) {v : State} {c : BitVec 32}
   obtain ⟨_,a,b⟩ := saved e reply
   obtain ⟨keepfp,keeplr⟩ := outputRestores (s := s) e.geometry outFr a b
   rw [← top] at keepfp keeplr
+  have slotFixed (x) (hit : p.slotRegion.Contains x) : t7.mem.read8 x = v.mem.read8 x :=
+    outFr.outside x (e.geometry.protectedSlot x hit).2
   have donePC : t7.pc = p.ret := keeplr
-  refine ⟨t7,?_,donePC,⟨reply.live,donePC.trans e.ret.symm,?_,funext after.perm,
-    keep reply keepfp⟩,rfl,?_,after.outside⟩
+  refine ⟨t7,?_,⟨donePC,⟨reply.live,donePC.trans e.ret.symm,?_,funext after.perm,
+    keep reply keepfp⟩,rfl,?_,after.outside⟩,after.readable,slotFixed⟩
   rotate_left
   · change v.sp+16+16 = s.sp
     rw [top,e.sp];bv_omega
@@ -215,6 +219,12 @@ theorem finish (e : Loaded l p s) {v : State} {c : BitVec 32}
     (.ret (.gpr 30)) (by rfl) pc6 reply.live ?_) ev6
   rw [op18_eq _ t6]
   exact .stop _ (.inr donePC)
+
+theorem finish (e : Loaded l p s) {v : State} {c : BitVec 32}
+    (reply : Reply p (entryState s) c v) :
+    ∃ t, Segment (engine p) p v (tailPlan p .arm) t ∧ model.Post p s c t := by
+  obtain ⟨t,path,out,_⟩ := finishFullFrame e reply
+  exact ⟨t,path,out⟩
 
 theorem verified : model.Verified := by
   intro l p s load

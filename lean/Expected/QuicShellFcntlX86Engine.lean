@@ -14,8 +14,8 @@ def decode : List UInt8 → Option Instr
   | [0x48,0x8b,0x77,0x08] => some ⟨.mov .q (.reg .rsi) (.mem {base := some .rdi, disp := 8}), 4⟩
   | [0x48,0x8b,0x3f] => some ⟨.mov .q (.reg .rdi) (.mem {base := some .rdi}), 3⟩
   | [0x31,0xc0] => some ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩
-  | [0xe8,0x5c,0xa6,0x00,0x00] => some ⟨.call (.rel 42588), 5⟩
-  | [0xff,0x25,0x1c,0x76,0x00,0x00] => some ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30236})), 6⟩
+  | [0xe8,0x8c,0xa6,0x00,0x00] => some ⟨.call (.rel 42636), 5⟩
+  | [0xff,0x25,0xdc,0x75,0x00,0x00] => some ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30172})), 6⟩
   | [0x48,0x8b,0x0c,0x24] => some ⟨.mov .q (.reg .rcx) (.mem {base := some .rsp}), 4⟩
   | [0x89,0xc0] => some ⟨.mov .d (.reg .rax) (.reg .rax), 2⟩
   | [0x48,0x89,0x01] => some ⟨.mov .q (.mem {base := some .rcx}) (.reg .rax), 3⟩

@@ -13,12 +13,13 @@ set_option maxHeartbeats 4500000
 
 variable {l : Load .macosX86} {p : Key} {s t u : Cpu} {es : List Event}
 
-theorem finish (e : Loaded l p s) {v : Cpu} {c : BitVec 32}
+theorem finishFullFrame (e : Loaded l p s) {v : Cpu} {c : BitVec 32}
     (reply : Reply p (entryState s) c v) :
-    ∃ t, Segment (engine p) p v (tailPlan p .x86) t ∧ model.Post p s c t := by
+    ∃ t, Segment (engine p) p v (tailPlan p .x86) t ∧ model.Post p s c t ∧
+      (∀ x, p.slotRegion.Contains x → t.mem.read x = v.mem.read x) := by
   let f := p.frame .x86
   obtain ⟨_,_,ready,_,before⟩ := reach e
-  have fm := MemoryFrame.trans before (replyFrame reply)
+  have fm := MemoryFrame.trans (loosen before) (replyFrame reply)
   let t1 := op8 v
   let t2 := op9 t1
   let t3 := op10 t2
@@ -60,8 +61,15 @@ theorem finish (e : Loaded l p s) {v : Cpu} {c : BitVec 32}
     rw [restoreSp];exact savedReturn (t := t5) e after
   have canon : canonical (t5.mem.readSize .q t5.regs.rsp) = true := by
     rw [ret];exact e.canonicalReturn
+  have slotFixed (x) (hit : p.slotRegion.Contains x) : t6.mem.read x = v.mem.read x := by
+    change t3.mem.read x = v.mem.read x
+    rw [store]
+    have fr : MemoryFrame p.outSlot.Contains v.mem (v.mem.writeSize .q p.output (c.zeroExtend 64)) :=
+      MemoryFrame.word _ _ _ fun _ h => offset_in e.geometry.arguments.2.1
+        (show inside p.outSlot p.output 8 from ⟨Nat.le_refl _,Nat.le_refl _⟩) h
+    exact fr x (e.geometry.protectedSlot x hit).2
   have donePC : t6.rip = p.ret := ret
-  refine ⟨t6,?_,donePC,⟨reply.live,?_,?_,reply.keep⟩,rfl,?_,after⟩
+  refine ⟨t6,?_,⟨donePC,⟨reply.live,?_,?_,reply.keep⟩,rfl,?_,after⟩,slotFixed⟩
   rotate_left
   · rw [e.sp,e.ret];exact donePC
   · change t5.regs.rsp+8 = s.regs.rsp+8
@@ -117,6 +125,12 @@ theorem finish (e : Loaded l p s) {v : Cpu} {c : BitVec 32}
     ⟨.ret, 1⟩ (by rfl) pc5 reply.live ?_) ev5
   rw [op13_eq t5 reply.live canon]
   exact .stop _ (.inr donePC)
+
+theorem finish (e : Loaded l p s) {v : Cpu} {c : BitVec 32}
+    (reply : Reply p (entryState s) c v) :
+    ∃ t, Segment (engine p) p v (tailPlan p .x86) t ∧ model.Post p s c t := by
+  obtain ⟨t,path,out,_⟩ := finishFullFrame e reply
+  exact ⟨t,path,out⟩
 
 theorem verified : model.Verified := by
   intro l p s load

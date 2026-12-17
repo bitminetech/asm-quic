@@ -28,7 +28,7 @@ theorem areaKeeps (g : Geometry .clock (profile os) p) (f : MemoryFrame (area os
 
 theorem request_macos_0 {l : Load .macosX86} (e : Loaded .clock .macos l p s)
     (h : Stable .macos p s u) (initPC : u.rip = plus p.entry 17) (arg : u.regs.rbx = p.arg) :
-    ∃ v t, Segment (engine .macos p) p.ret u [cpu .clock .macosX86 p 17 5 .none,cpu .clock .macosX86 p 22 5 .pushReturn,bridge p ⟨0x10001ea56,[0xff,0x25,0x0c,0x76,0x00,0x00],0x100026068⟩ 0 6 true] t ∧
+    ∃ v t, Segment (engine .macos p) p.ret u [cpu .clock .macosX86 p 17 5 .none,cpu .clock .macosX86 p 22 5 .pushReturn,bridge p ⟨0x10001ea96,[0xff,0x25,0xcc,0x75,0x00,0x00],0x100026068⟩ 0 6 true] t ∧
       TransferOK .macos p s v t .first .monotonic ∧
       destination .macos t .first = Region.mk 0 0 ∧ v.mem = u.mem := by
   have g := e.geometry
@@ -53,7 +53,7 @@ theorem request_macos_0 {l : Load .macosX86} (e : Loaded .clock .macos l p s)
 
 theorem request_macos_1 {l : Load .macosX86} (e : Loaded .clock .macos l p s)
     (h : Active .macos p s u) (initPC : u.rip = plus p.entry 45)  :
-    ∃ v t, Segment (engine .macos p) p.ret u [cpu .clock .macosX86 p 45 5 .none,cpu .clock .macosX86 p 50 5 .pushReturn,bridge p ⟨0x10001ea56,[0xff,0x25,0x0c,0x76,0x00,0x00],0x100026068⟩ 0 6 true] t ∧
+    ∃ v t, Segment (engine .macos p) p.ret u [cpu .clock .macosX86 p 45 5 .none,cpu .clock .macosX86 p 50 5 .pushReturn,bridge p ⟨0x10001ea96,[0xff,0x25,0xcc,0x75,0x00,0x00],0x100026068⟩ 0 6 true] t ∧
       TransferOK .macos p s v t .first .wall ∧
       destination .macos t .first = Region.mk 0 0 ∧ v.mem = u.mem := by
   have g := e.geometry
@@ -78,7 +78,7 @@ theorem request_macos_1 {l : Load .macosX86} (e : Loaded .clock .macos l p s)
 
 theorem request_macos_2 {l : Load .macosX86} (e : Loaded .clock .macos l p s)
     (h : Active .macos p s u) (initPC : u.rip = plus p.entry 74)  :
-    ∃ v t, Segment (engine .macos p) p.ret u [cpu .clock .macosX86 p 74 4 .none,cpu .clock .macosX86 p 78 5 .none,cpu .clock .macosX86 p 83 5 .pushReturn,bridge p ⟨0x10001ea50,[0xff,0x25,0x0a,0x76,0x00,0x00],0x100026060⟩ 0 6 true] t ∧
+    ∃ v t, Segment (engine .macos p) p.ret u [cpu .clock .macosX86 p 74 4 .none,cpu .clock .macosX86 p 78 5 .none,cpu .clock .macosX86 p 83 5 .pushReturn,bridge p ⟨0x10001ea90,[0xff,0x25,0xca,0x75,0x00,0x00],0x100026060⟩ 0 6 true] t ∧
       TransferOK .macos p s v t .second (.entropy 0 32) ∧
       destination .macos t .second = Clock.remaining p 0 32 ∧ v.mem = u.mem := by
   have g := e.geometry
@@ -141,7 +141,7 @@ theorem winRoom (g : Geometry .clock .windowsX86 p) :
 
 theorem request_windows_1 {l : Load .windowsX86} (e : Loaded .clock .windows l p s)
     (h : Active .windows p s u) (initPC : u.rip = plus p.entry 25)  :
-    ∃ v t, Segment (engine .windows p) p.ret u [cpu .clock .windowsX86 p 25 5 .none,cpu .clock .windowsX86 p 30 5 .pushReturn,bridge p ⟨0x140020690,[0xff,0x25,0xb2,0x14,0x00,0x00],0x140021b48⟩ 0 6 true] t ∧
+    ∃ v t, Segment (engine .windows p) p.ret u [cpu .clock .windowsX86 p 25 5 .none,cpu .clock .windowsX86 p 30 5 .pushReturn,bridge p ⟨0x1400206d0,[0xff,0x25,0x72,0x14,0x00,0x00],0x140021b48⟩ 0 6 true] t ∧
       TransferOK .windows p s v t .first .wall ∧
       destination .windows t .first = winSlot p ∧ v.mem = u.mem := by
   have g := e.geometry
@@ -174,7 +174,7 @@ theorem request_windows_1 {l : Load .windowsX86} (e : Loaded .clock .windows l p
 
 theorem request_windows_2 {l : Load .windowsX86} (e : Loaded .clock .windows l p s)
     (h : Active .windows p s u) (initPC : u.rip = plus p.entry 67)  :
-    ∃ v t, Segment (engine .windows p) p.ret u [cpu .clock .windowsX86 p 67 2 .none,cpu .clock .windowsX86 p 69 4 .none,cpu .clock .windowsX86 p 73 6 .none,cpu .clock .windowsX86 p 79 6 .none,cpu .clock .windowsX86 p 85 5 .pushReturn,bridge p ⟨0x1400206a0,[0xff,0x25,0x4a,0x15,0x00,0x00],0x140021bf0⟩ 0 6 true] t ∧
+    ∃ v t, Segment (engine .windows p) p.ret u [cpu .clock .windowsX86 p 67 2 .none,cpu .clock .windowsX86 p 69 4 .none,cpu .clock .windowsX86 p 73 6 .none,cpu .clock .windowsX86 p 79 6 .none,cpu .clock .windowsX86 p 85 5 .pushReturn,bridge p ⟨0x1400206e0,[0xff,0x25,0x0a,0x15,0x00,0x00],0x140021bf0⟩ 0 6 true] t ∧
       TransferOK .windows p s v t .second (.entropy 0 32) ∧
       destination .windows t .second = Clock.remaining p 0 32 ∧ v.mem = u.mem := by
   have g := e.geometry

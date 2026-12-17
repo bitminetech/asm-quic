@@ -70,10 +70,10 @@ theorem startup4_eq (pr : Program) (s : State) :
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 
 def startup5 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+0x10ac}
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+0x10dc}
 
 theorem startup5_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl 0x10ac) s = startup5 s := by
+    pr.evalInst (.bl 0x10dc) s = startup5 s := by
   first | rfl | simp [startup5, Program.evalInst, execInstWithSvc, execMoveWide, execAddSubImm, evalAddSub,
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 
@@ -339,10 +339,10 @@ theorem reset14_eq (pr : Program) (s : State) :
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 
 def reset15 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+0x1060}
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+0x1090}
 
 theorem reset15_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl 0x1060) s = reset15 s := by
+    pr.evalInst (.bl 0x1090) s = reset15 s := by
   first | rfl | simp [reset15, Program.evalInst, execInstWithSvc, execMoveWide, execAddSubImm, evalAddSub,
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 

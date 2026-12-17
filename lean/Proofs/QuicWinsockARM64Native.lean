@@ -66,12 +66,12 @@ theorem thunkAddress (e : Loaded k l p s) :
     omega
   rw [e.linked.stub,e.linked.slot]
   cases k
-  · change ((0x14001dc60#64+l.slide) &&& _) + 4096 + 0xc08 = 0x14001ec08#64+l.slide
-    rw [show 0x14001dc60#64+l.slide = (0x14001d000#64+l.slide)+0xc60 by bv_omega,
+  · change ((0x14001dcb0#64+l.slide) &&& _) + 4096 + 0xc08 = 0x14001ec08#64+l.slide
+    rw [show 0x14001dcb0#64+l.slide = (0x14001d000#64+l.slide)+0xcb0 by bv_omega,
       page _ _ (by decide) al']
     bv_omega
-  · change ((0x14001dc6c#64+l.slide) &&& _) + 4096 + 0xbf8 = 0x14001ebf8#64+l.slide
-    rw [show 0x14001dc6c#64+l.slide = (0x14001d000#64+l.slide)+0xc6c by bv_omega,
+  · change ((0x14001dcbc#64+l.slide) &&& _) + 4096 + 0xbf8 = 0x14001ebf8#64+l.slide
+    rw [show 0x14001dcbc#64+l.slide = (0x14001d000#64+l.slide)+0xcbc by bv_omega,
       page _ _ (by decide) al']
     bv_omega
 

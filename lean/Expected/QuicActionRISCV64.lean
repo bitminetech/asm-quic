@@ -87,7 +87,7 @@ structure Entry (l : Load .linuxRV) (s : Guest) : Prop where
   geometry : Geometry .linuxRV image (key l s)
   pc : s.machine.regs.get? .PC = some l.actualEntry
   link : s.machine.regs.get? .x1 = some (continuation l)
-  registers : ∀ r ∈ [.x2, .x5, .x6, .x7, .x10, .x11, .x12, .x13, .x14, .x15],
+  registers : ∀ r ∈ [.x2, .x10, .x11, .x12],
     (s.machine.regs.get? r).isSome
   align : l.actualEntry.toNat % 4 = 0
   stack : (key l s).stack.toNat % 16 = 0

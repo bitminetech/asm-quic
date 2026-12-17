@@ -17,13 +17,30 @@ private def subtractTable : Instr := ⟨.bin .sub .q (.reg .rax) (.mem {base := 
 private def shrink : Instr := ⟨.shift .shr .q (.reg .rax) (.imm8 28), 4⟩
 private def storeOutput : Instr := ⟨.mov .q (.mem {base := some .rdx}) (.reg .rax), 3⟩
 
+inductive Recorded (base : Val) : Cpu → List TraceEvent → Cpu → Prop where
+  | done (s : Cpu) : Recorded base s [] s
+  | next {s t : Cpu} {events : List TraceEvent} {i : Instr} (n : Nat)
+      (site : n ∈ (fetchSites .linuxX86).map Prod.fst)
+      (pc : s.rip = base + BitVec.ofNat 64 n)
+      (decoded : decode ((image .linuxX86).drop n) = some i)
+      (running : s.ms = none) (fetch : fetch base s = some i)
+      (tail : Recorded base (step i s) events t) :
+      Recorded base s (observe s i :: events) t
+
+theorem Recorded.forget {base : Val} {s t : Cpu} {events : List TraceEvent}
+    (run : Recorded base s events t) : Fetched base s events t := by
+  induction run with
+  | done => exact .done _
+  | next _ _ _ _ live fetch _ ih => exact .next live fetch ih
+
 private theorem fetchedAt {base : Val} {s t u : Cpu} {events : List TraceEvent} {i : Instr}
-    {event : TraceEvent} (n : Nat) (bounded : n < 23) (loaded : memoryImage base s.mem = image .linuxX86)
+    {event : TraceEvent} (n : Nat) (site : n ∈ (fetchSites .linuxX86).map Prod.fst)
+    (bounded : n < 23) (loaded : memoryImage base s.mem = image .linuxX86)
     (running : s.ms = none) (pc : s.rip = base + BitVec.ofNat 64 n)
     (decoded : decode ((image .linuxX86).drop n) = some i) (seen : observe s i = event)
-    (next : step i s = t) (tail : Fetched base t events u) : Fetched base s (event :: events) u := by
+    (next : step i s = t) (tail : Recorded base t events u) : Recorded base s (event :: events) u := by
   rw [← seen]
-  apply Fetched.next running
+  apply Recorded.next n site pc decoded running
   · unfold fetch
     rw [loaded, pc, BitVec.add_comm base, BitVec.add_sub_cancel]
     simpa [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show n < 2^64 by omega)] using decoded
@@ -148,8 +165,8 @@ private theorem shift_effect (s : Cpu) (live : s.ms = none) :
 private theorem shiftDF (a b : Val) (c o af : Bool) (f : Flags) :
     (Flags.shiftFlags .shr .q a b 28 c o af f).df = f.df := rfl
 
-private theorem replay (os : OS) (load : Load os.profile) (s : Cpu) (e : Entry os load s) :
-    ∃ t, (registered os).fetched load s (trace os.profile ((registered os).publicKey load s)) t ∧
+theorem replayAt (os : OS) (load : Load os.profile) (s : Cpu) (e : Entry os load s) :
+    ∃ t, Recorded load.actualEntry s (trace os.profile ((registered os).publicKey load s)) t ∧
       (registered os).Output s t ∧ (registered os).returned load s t ∧ (registered os).status t = some 0 := by
   let base := load.actualEntry
   let index := (input s).index
@@ -194,27 +211,27 @@ private theorem replay (os : OS) (load : Load os.profile) (s : Cpu) (e : Entry o
        (base + 6, none, none), (base + 13, none, none), (base + 17, none, some (s.regs.rdx,8)),
        (base + 20, none, none), (base + 22, some (s.regs.rsp,8), none)] := by
     cases os <;> simp [Registered.trace, registered, OS.profile, base]
-  refine ⟨t, ⟨by rw [traceEq]; rfl, ?_⟩, ?_, ?_, rfl⟩
+  refine ⟨t, ?_, ?_, ?_, rfl⟩
   · rw [traceEq]
-    refine fetchedAt 0 (by decide) loaded e.running ?_ (by decide +kernel) ?_ h0 ?_
+    refine fetchedAt 0 (by decide) (by decide) loaded e.running ?_ (by decide +kernel) ?_ h0 ?_
     · simp [base, e.pc, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc]
     · simp [base, e.pc, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc, observe, loadInput, Ea.addr, Ea.offset, Regs.get]
-    refine fetchedAt 3 (by decide) loaded e.running ?_ (by decide +kernel) ?_ h1 ?_
+    refine fetchedAt 3 (by decide) (by decide) loaded e.running ?_ (by decide +kernel) ?_ h1 ?_
     · simp [base, e.pc, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc]
     · simp [base, e.pc, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc, observe, subtractTable, Ea.addr, Ea.offset, Regs.get]
-    refine fetchedAt 6 (by decide) loaded e.running ?_ (by decide +kernel) ?_ h2 ?_
+    refine fetchedAt 6 (by decide) (by decide) loaded e.running ?_ (by decide +kernel) ?_ h2 ?_
     · simp [base, e.pc, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc]
     · simp [base, e.pc, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc, observe, scale, Ea.addr, Ea.offset, Regs.get]
-    refine fetchedAt 13 (by decide) loaded e.running ?_ (by decide +kernel) ?_ h3 ?_
+    refine fetchedAt 13 (by decide) (by decide) loaded e.running ?_ (by decide +kernel) ?_ h3 ?_
     · simp [base, e.pc, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc]
     · simp [base, e.pc, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc, observe, shrink, Ea.addr, Ea.offset, Regs.get]
-    refine fetchedAt 17 (by decide) loaded e.running ?_ (by decide +kernel) ?_ h4 ?_
+    refine fetchedAt 17 (by decide) (by decide) loaded e.running ?_ (by decide +kernel) ?_ h4 ?_
     · simp [base, e.pc, s4, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc]
     · simp [base, e.pc, s4, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc, observe, storeOutput, Ea.addr, Ea.offset, Regs.get]
-    refine fetchedAt 20 (by decide) imageOut e.running ?_ (by decide +kernel) ?_ h5 ?_
+    refine fetchedAt 20 (by decide) (by decide) imageOut e.running ?_ (by decide +kernel) ?_ h5 ?_
     · simp [base, e.pc, s5, s4, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc]
     · simp [base, e.pc, s5, s4, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc, observe, Quic.Rd8.X86_64.clearStatus, Ea.addr, Ea.offset, Regs.get]
-    refine fetchedAt 22 (by decide) imageOut e.running ?_ (by decide +kernel) ?_ h6 (.done _)
+    refine fetchedAt 22 (by decide) (by decide) imageOut e.running ?_ (by decide +kernel) ?_ h6 (.done _)
     · simp [base, e.pc, s6, s5, s4, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc]
     · simp [base, e.pc, s6, s5, s4, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit, BitVec.add_assoc, observe, Quic.Rd8.X86_64.returnInstruction, Ea.addr, Ea.offset, Regs.get]
   · refine ⟨rfl, ?_, ?_⟩
@@ -225,6 +242,12 @@ private theorem replay (os : OS) (load : Load os.profile) (s : Cpu) (e : Entry o
   · simp [registered, t, s6, s5, s4, s3, s2, s1, scaled, shiftState, cleared, Cpu.undefBit,
       e.running, nonvolatile, ambient, Flags.logic, Flags.sub, shiftDF, Flags.fromResult]
     rfl
+
+private theorem replay (os : OS) (load : Load os.profile) (s : Cpu) (e : Entry os load s) :
+    ∃ t, (registered os).fetched load s (trace os.profile ((registered os).publicKey load s)) t ∧
+      (registered os).Output s t ∧ (registered os).returned load s t ∧ (registered os).status t = some 0 := by
+  obtain ⟨t,run,post⟩ := replayAt os load s e
+  exact ⟨t,⟨by cases os <;> rfl,run.forget⟩,post⟩
 
 private theorem baseline (os : OS) : Equal (registered os).Requirements := by
   apply equal_from_fetched

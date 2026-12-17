@@ -22,6 +22,7 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
 
 NAMES = {
     "ShellClock": ("quic_shell_clock", ["run_round"] * 4 + ["make_node"] * 2 + ["step"]),
+    "ShellBind": ("quic_shell_bind", ["make_node"]),
     "ShellSend": ("quic_shell_send", ["step"]),
     "ShellReceive": ("quic_shell_receive", ["run_round"] * 2),
     "ShellWait": ("quic_shell_wait", ["run_round"] * 2),
@@ -69,6 +70,10 @@ NAMES = {
     "RefAcked": ("quic_ref_acked", ["quic_record_gone"]),
     "StreamAcked": ("quic_stream_acked", ["quic_ref_acked"]),
     "StreamAdvance": ("quic_stream_advance", ["quic_stream_acked", "quic_stream_acked"]),
+    "ConnFree": ("quic_conn_free", ["quic_conn_new", "quic_connections"]),
+    "OnOpenStream": ("quic_on_open_stream", ["quic_event"]),
+    "StreamNew": ("quic_stream_new", ["quic_on_open_stream", "quic_peer_stream"]),
+    "StreamFree": ("quic_stream_free", ["quic_conn_free", "quic_stream_tell"]),
     "StreamDrop": ("quic_stream_drop", ["quic_stream_reset_local", "quic_on_stop_sending"]),
     "StreamDropRx": ("quic_stream_drop_rx", ["quic_stream_drop", "quic_on_reset_stream"]),
     "StreamHandle": ("quic_stream_handle", ["quic_stream_tell"] * 5),
@@ -184,9 +189,9 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None, children=()):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
-    if name in ("Layout", "StateSize", "ShellSockaddr", "ShellAddress", "ShellInit", "ShellClose", "ShellClock", "ShellWait", "ShellSend", "ShellReceive") and target.startswith("macos-"):
+    if name in ("Layout", "StateSize", "ShellSockaddr", "ShellAddress", "ShellInit", "ShellClose", "ShellClock", "ShellWait", "ShellSend", "ShellReceive", "ShellBind") and target.startswith("macos-"):
         callers = ["_" + c for c in callers]
-        if name in ("ShellInit", "StateSize", "ShellClose", "ShellClock", "ShellWait", "ShellSend", "ShellReceive"):
+        if name in ("ShellInit", "StateSize", "ShellClose", "ShellClock", "ShellWait", "ShellSend", "ShellReceive", "ShellBind"):
             symbol = "_" + symbol
     if name in ("Room", "WakeAt", "Action", "CheckEvent") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]
@@ -199,7 +204,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding

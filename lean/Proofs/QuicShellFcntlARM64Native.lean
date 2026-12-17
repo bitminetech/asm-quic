@@ -64,8 +64,8 @@ theorem thunkAddress (e : Loaded l p s) :
     change (4295081984+l.slide.toNat)%4096 = 0
     omega
   rw [e.linked.stub,e.linked.slot]
-  change ((0x10001c5bc#64+l.slide) &&& _) + _ + _ = 0x1000280a8#64+l.slide
-  rw [show 0x10001c5bc#64+l.slide = (0x10001c000#64+l.slide)+1468 by bv_omega,
+  change ((0x10001c5ec#64+l.slide) &&& _) + _ + _ = 0x1000280a8#64+l.slide
+  rw [show 0x10001c5ec#64+l.slide = (0x10001c000#64+l.slide)+1516 by bv_omega,
     Quic.Winsock.ARM64.page _ _ (by decide) al']
   bv_omega
 

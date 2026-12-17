@@ -131,10 +131,10 @@ theorem op7_eq (pr : Program) (s : State)
   all_goals try simp [BitVec.add_comm]
 
 def op8 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+34348}
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+34380}
 
 theorem op8_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl 34348) s = op8 s := by
+    pr.evalInst (.bl 34380) s = op8 s := by
   first | rfl | simp [op8, Program.evalInst, execInstWithSvc, execMoveWide, execAddSubImm, evalAddSub,
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 

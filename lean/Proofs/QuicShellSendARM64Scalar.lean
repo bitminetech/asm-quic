@@ -466,17 +466,17 @@ theorem op910203e2_eq (pr : Program) (s : State) :
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 
-def op97ffff32 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-824)}
+def op97ffff2a (s : State) : State :=
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-856)}
 
-theorem op97ffff32_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl (-824)) s = op97ffff32 s := by
+theorem op97ffff2a_eq (pr : Program) (s : State) :
+    pr.evalInst (.bl (-856)) s = op97ffff2a s := by
   simp [Program.evalInst,execInstWithSvc,execStp,execCondSelect,execLdp,execLdr,execStr,execMoveWide,
     execAddSubImm,execAddSubShift,execDataProc2,execDataProc3,State.setPState,evalAddSub,AddWithCarry64,evalLogical,shiftVal,shift32,shift64,
     checkAddrSPAligned,checkRegSPAligned,AddrMode.baseReg,evalAddrMode,MemWidth.bytes,
     Memory.readSized,Memory.writeSized,State.readReg,State.readReg64,State.writeReg,
     State.writeReg64,State.setMem,State.advancePC,State.setPC,reg,State.readReg32,
-    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97ffff32]
+    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97ffff2a]
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 
@@ -747,17 +747,17 @@ theorem op54000342_eq (pr : Program) (s : State) :
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 
-def op97ffff22 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-888)}
+def op97ffff1a (s : State) : State :=
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-920)}
 
-theorem op97ffff22_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl (-888)) s = op97ffff22 s := by
+theorem op97ffff1a_eq (pr : Program) (s : State) :
+    pr.evalInst (.bl (-920)) s = op97ffff1a s := by
   simp [Program.evalInst,execInstWithSvc,execStp,execCondSelect,execLdp,execLdr,execStr,execMoveWide,
     execAddSubImm,execAddSubShift,execDataProc2,execDataProc3,State.setPState,evalAddSub,AddWithCarry64,evalLogical,shiftVal,shift32,shift64,
     checkAddrSPAligned,checkRegSPAligned,AddrMode.baseReg,evalAddrMode,MemWidth.bytes,
     Memory.readSized,Memory.writeSized,State.readReg,State.readReg64,State.writeReg,
     State.writeReg64,State.setMem,State.advancePC,State.setPC,reg,State.readReg32,
-    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97ffff22]
+    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97ffff1a]
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 
@@ -847,17 +847,17 @@ theorem opd61f0200_eq (pr : Program) (s : State) :
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 
-def op97ffff12 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-952)}
+def op97ffff06 (s : State) : State :=
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+(-1000)}
 
-theorem op97ffff12_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl (-952)) s = op97ffff12 s := by
+theorem op97ffff06_eq (pr : Program) (s : State) :
+    pr.evalInst (.bl (-1000)) s = op97ffff06 s := by
   simp [Program.evalInst,execInstWithSvc,execStp,execCondSelect,execLdp,execLdr,execStr,execMoveWide,
     execAddSubImm,execAddSubShift,execDataProc2,execDataProc3,State.setPState,evalAddSub,AddWithCarry64,evalLogical,shiftVal,shift32,shift64,
     checkAddrSPAligned,checkRegSPAligned,AddrMode.baseReg,evalAddrMode,MemWidth.bytes,
     Memory.readSized,Memory.writeSized,State.readReg,State.readReg64,State.writeReg,
     State.writeReg64,State.setMem,State.advancePC,State.setPC,reg,State.readReg32,
-    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97ffff12]
+    BitVec.sub_eq_add_neg,BitVec.setWidth_add,BitVec.setWidth_setWidth_of_le, op97ffff06]
   all_goals try rfl
   all_goals simp [BitVec.neg_eq_not_add,BitVec.add_comm] <;> congr 1 <;> ac_rfl
 

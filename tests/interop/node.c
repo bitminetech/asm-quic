@@ -427,7 +427,7 @@ int main(void) {
     quic_addr la = {4, 0, {0}};
     if (inet_pton(AF_INET, is_dialer ? "0.0.0.0" : ip, la.ip) != 1) die("bad ip %s", ip);
     uint64_t br[5];
-    if (quic_shell_bind(shell, &la, br)) die("quic_shell_bind");
+    if (quic_shell_bind(shell, &la, br) || br[0] == QUIC_NONE) die("quic_shell_bind");
     sock = br[0];
     if (!is_dialer) {
         int port = (int)br[2];

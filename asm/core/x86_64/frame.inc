@@ -178,8 +178,8 @@
  * using the caller's state base and the returned portable offset.
  */
 .set STREAM_PTR_LOCALS, 16
-.macro STREAM_PTR locals=0, extra=0
-    mov     %rdi, (32 + \extra + \locals)(%rsp)
+.macro STREAM_PTR locals=0, extra=0, index=%rdi
+    mov     \index, (32 + \extra + \locals)(%rsp)
     lea     ST_STREAM_OFF(%r15), %rdi
     lea     (32 + \extra + \locals)(%rsp), %rsi
     lea     (40 + \extra + \locals)(%rsp), %rdx

@@ -33,6 +33,7 @@ import check_winsock as winsock
 import check_fcntl as fcntl_check
 import check_shell_close as close_check
 import check_shell_time as time_check
+import check_shell_bind as bind_check
 import check_nested_calls as nested
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
@@ -43,26 +44,56 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
-    "ShellSend": {
+    "ShellBind": {
         "arm64": {
-            "linux": "2abaff21de17b9cb3fd633512c9b98d926d89a4a4338ffdad0b8faff34e0ae06",
-            "macos": "6bba387b12b6d8973b0d23e115b1a9d020cc95a6eccb7d743d888332b891c1d8",
-            "windows": "760a9cc112c98020ad5b10c290aefdb62aa3a8ed4a8f07253367a032feefea7e",
+            "linux": "58cb14e10b838211711fe656249da792e0db0584d05c65eabc1197f53bc0647d",
+            "macos": "69a690dd4a69f7d0c9910e5f24bf01a742a976a79a9943dc7aac322b35f1f653",
+            "windows": "9660cd2182febd4bf22aa6d5a6eb03f22c40d480aecab56011c682cf9f798f2e",
         },
         "riscv64": {
-            "linux": "1c9706f51bbf5f0fce723e51ddbf2a432eddf4498dbd03a85e990586b9b55847",
+            "linux": "c0b0cb6fa57876cc88cdf6ce272fe75b5c40ec51cf2af5a4f68101ab920ff16f",
         },
         "x86_64": {
-            "linux": "9776a7072b8bf22be32ba59df9e6a5a4fc911f751e8cded07db356c71ee971a8",
-            "macos": "dc5b09f00ddb775237e922062965260d1b5d17487878881ab4cba887c69d3573",
-            "windows": "204fe8aff86c21ab4ccb5161072b9248eb3943f834ceb105dcf64f31b85f8421",
+            "linux": "db8879732fc8bc27c8030f6e801653be8ecdbe1fdf5e6adcde6f5ad3d2fcc3f7",
+            "macos": "dd1e151ec6164e4acd4edcdd8f844f13c93f34fb65a252b14dda8efcf1ed9849",
+            "windows": "fbd5abbbe6b7e3758581fb46da909e3d39326ef922b729c42434994cadce20ba",
+        },
+    },
+    "ShellReceive": {
+        "arm64": {
+            "linux": "1b39eca61674e56030594d52eba466ed03b0c437c78a1e412bd05d24a71fd5b7",
+            "macos": "0c6f5f5154358b019c5490c091cb321324cb4f80f8a3492646bf3360aa0bf8cf",
+            "windows": "760aef6a9125970b086d15a4294c9bfe3084cbfdaaf39f7409d0e51bef8f4cdf",
+        },
+        "riscv64": {
+            "linux": "7b3f856964d029f511623aee5e52ade22a26f732bcfdb16a46fc083c6cd2c94e",
+        },
+        "x86_64": {
+            "linux": "af01e76f10c071790536f278bd0cdb9de1d2da017bf3c1f4cc7507b13ef13a2f",
+            "macos": "51a18b3cf80921f20d2d941c750bee96b0cf69dce1c3092fff954761e767a81b",
+            "windows": "5591d6b02807fdfc48231a22df60a8beccb42ff9994711eadb91b44aa487b5ba",
+        },
+    },
+    "ShellSend": {
+        "arm64": {
+            "linux": "cd079fe75cbaa27d6099b510ae50ec9c1f2674ea7660b8bedcd31913ab6f94ef",
+            "macos": "6bb36f92ce6006cc15b5aceaab854bf88eb054bd6b303dbc18b5594c538ce486",
+            "windows": "286f57e95419332abae6116f15b897880b1fdaa74809cf862a11da1624ed1a30",
+        },
+        "riscv64": {
+            "linux": "0586f6e01e87e6897668462d4ea44b14590915e79295ee06f62fa1821fb8a7f3",
+        },
+        "x86_64": {
+            "linux": "b7a66fb74eea8dd637a3e72d2a414793bee6f95162f356a20c2b06898d981eef",
+            "macos": "4a12edf53ab1d9c5b714982ddf9d2d810e3e2dc9c41097f3411a4202e868e036",
+            "windows": "a9d4be5239d08543d867a72848478f07ccd09b39a90674c57618f22287342b77",
         },
     },
     "ShellWait": {
         "arm64": {
             "linux": "b6fa604603318deac2d8fcd0e8416be2b498d157806c764f20866caafc78b389",
             "macos": "d4b3d3376856eee7a0d3375ed8f6932cab9783cec2359e3d2d84ecb5849f97c1",
-            "windows": "22729484a77b9a5bec10404b9bcf46a50cdcc4fad814e2cb34f66e50a45736e7",
+            "windows": "5ea2434965e6ff8a15d3d9733034c62ff518a0d8ca80ab0dcfb5eb0955f1fa42",
         },
         "riscv64": {
             "linux": "1636440b00a17e47f1f3f02ce7536c9a216ab8aadf57490322f672b1626ea47e",
@@ -70,14 +101,14 @@ IMAGES = {
         "x86_64": {
             "linux": "acff92128d5ecdb40e0fb9a9a4a56af8aed8b02df5fc0470491326f1a9610d93",
             "macos": "e09221505ffdc0329c26eb8cbc56d05a06d43d1eb1844d41e453d39e696638ba",
-            "windows": "b72d6218470b06cc654527421560c58e5a7f4f783d157e681d2000ce9aa5bf0f",
+            "windows": "cf3c8549f4e8f8f5c9b2e7cb85172d2408c3d1c2d737bfb906186c3e8b5cbd52",
         },
     },
     "ShellClock": {
         "arm64": {
             "linux": "023fe441fc49eb44158d69a9a50319f0ba6fd47dabf8e1e5cb2d4e50fe1eed73",
             "macos": "f64a562dd37e0b100135e6b75c34e1aeadab70c981ac93037e38818525c6f8b0",
-            "windows": "5104b22b07663170d4a95c271909872a7cf8923641fa981a5b825fc89556c56a",
+            "windows": "56658320f8e8249db2c00da1d3703a306dfec5dc3ed94dd386bd1daebcdb3d4d",
         },
         "riscv64": {
             "linux": "3354ce49a47ce5ae8f057dfb7773b1fc61f5257ce8a3358c9bde26c1421fbdf5",
@@ -85,7 +116,7 @@ IMAGES = {
         "x86_64": {
             "linux": "2aa6686984bc961378860fbf71b6b395b97b8aa6d183ce9e49813a4e3d7e4f75",
             "macos": "39c4aedb78004e7bb021bef3b878066b873b7d6f2fe9da1832384de93824b1c9",
-            "windows": "3ef4c153cb561c7b84859b8cb4ab6dac8b52260fd8b1451c7beceb73d269dc85",
+            "windows": "4249b317a4a5e1db9b4f8979da0120192e0a23564d83a384e2671a9a8249ea84",
         },
     },
     "ShellClose": {
@@ -104,20 +135,20 @@ IMAGES = {
         },
     },
     "ShellFcntl": {
-        "arm64": {"macos": "1b380a3a94a4444314ea5b9b7090b4eab79ad58393f1d7bc052abafffafd2e9f"},
-        "x86_64": {"macos": "4ed62ef1a435ea0ab2cc74af8c806346540e324f5d209b190f6afafdac2286ff"},
+        "arm64": {"macos": "cd78138b8ed36818a13e710728dcfdfdf5c45b44b4cb2f6529bd8ecaaec88fac"},
+        "x86_64": {"macos": "dd5b9dfa5625a30450218dab9d9c2059a07af024fe0d34c5e59712e37779e99c"},
     },
     "ShellNow": {
-        "arm64": {"windows": "006c3cb8341d56933e19dc6581103c34194e4fb843ee2015416187c05c43562f"},
-        "x86_64": {"windows": "95e944a45c0054a7edf44f35b313bed8ccb0a3c9209f010a53fd250aea9675e8"},
+        "arm64": {"windows": "7de66584d5e78424615c65b83cec1724e79f309c15783bacd145a058211de868"},
+        "x86_64": {"windows": "3603dcd0e6f9fe1f9697dc52bdae6758eef2a3b19e14c81025e4cad1cde089f7"},
     },
     "ShellNoConnreset": {
-        "arm64": {"windows": "ff0b9c122a981ceb4ec176cd3dd0b6e48c6bdac76f23ba47841ea7eb9120b148"},
-        "x86_64": {"windows": "9ce13a39457670067a07b046c4f63c5ac0147da86a1a9fd331f696d988b7f966"},
+        "arm64": {"windows": "4052b9fc4a4ac62666b093f9bcff01d302c9d821cdbff7fc9622e38197452399"},
+        "x86_64": {"windows": "ff0d31c5de0dbf17971a56e2abaad0e433449f6a99ade51f8f39f5e70edeb548"},
     },
     "ShellWsaStart": {
-        "arm64": {"windows": "814bdb12d6ac6c5ab1b936ab9eedd91c21e0cfc3f330a5e106c3e4db4aa43c8d"},
-        "x86_64": {"windows": "6a1fe2fed60e00c83fd9db602c8d8c6ba5d37fe67be378553796a9b6c7001a21"},
+        "arm64": {"windows": "9bd333d4072ca4a4ebf5739926e3feb64ca88a220619c7ef3fda32a9a386fd02"},
+        "x86_64": {"windows": "a8ef8d138417aac8dc693d37eb27ef568d00d6c691152a04c65062bf66fbdc97"},
     },
     "ShellInit": {
         "arm64": {
@@ -373,6 +404,26 @@ IMAGES = {
         "arm64": "97ab47d2e06b048f740f721c61da7877221a91f34a4ba5c1af7ed4f88edb7510",
         "x86_64": "9e8eb493d0a0738eb38d6b87b9d0ab8fec39e9c72871924d92ae67ead00ce46a",
         "riscv64": "3790d19fc4b38203ba0337973442918ca64daa908e26a9d77c2248e40147eed9"
+    },
+    "ConnFree": {
+        "arm64": "facf229bc921e922890c858e01fdd7219640e241b60382d9d83c07ca607a9c89",
+        "riscv64": "77df849cba69caa0cb3a7f7eff1601e1ea726cb69c79bd02d14fc1bc5af8798f",
+        "x86_64": "0d8276e98664e41a13c535a9fe2c2c58fa833fbe97149b0e1f4d2ff1a1dfa00b"
+    },
+    "OnOpenStream": {
+        "arm64": "8937e494020ffa9ae8701588b813639c8bd62edcfa14df1cf63974c0df4d8204",
+        "riscv64": "444bf8367ce6c0a70e4a28ec018a7123e2746d23ad934f908091b169e97cb6a9",
+        "x86_64": "180789445a668193ee6b90518328a183de6c4f2cfe53dc3c94435e4ab2e65c09"
+    },
+    "StreamNew": {
+        "arm64": "efcad31c6f53249c50361a2fca174108d2e901437ba596c909bb9de12c3cbe86",
+        "riscv64": "4ac2460d3d2194ee56c798c833fd15ea5a4f1756e8309dee5866662139254e90",
+        "x86_64": "22c83e32a90f91dc61d715d42cb341bf087d711841517b4af7a1e9966cafa229"
+    },
+    "StreamFree": {
+        "arm64": "bc7c83264fa0e35215fa6f7a1c322e7d22afc8e66117a89b24b7e0faa96a9bb1",
+        "riscv64": "7461b0e0a84523f0744a72f52bc306f31380a9b418ed74c0036041a2ba869613",
+        "x86_64": "704af71469022c082c73e27cb4eea41eacb59bf83cff0a5fceefdaf62d7786a2"
     },
     "StreamDrop": {
         "arm64": "d57df63315c9ff9331ffc64374676d4c4075f25dfe16125399e839f99cc60f38",
@@ -778,7 +829,7 @@ def systems_for(name, isa):
 def boundary(name):
     if name in NATIVE_SYSTEM:
         return "shell"
-    return "shell" if name in ("ShellSend", "ShellWait", "ShellClock", "ShellClose", "ShellInit", "ShellAddress", "ShellSockaddr") else "core"
+    return "shell" if name in ("ShellBind", "ShellReceive", "ShellSend", "ShellWait", "ShellClock", "ShellClose", "ShellInit", "ShellAddress", "ShellSockaddr") else "core"
 
 
 def artifact_name(name, system):
@@ -792,7 +843,11 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("ShellSend", "ShellWait", "ShellClock", "ShellClose", "ShellNow", "ShellFcntl"):
+    if name in ("OnOpenStream", "StreamNew", "ConnFree"):
+        return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
+    if name == "ShellBind" and suffix == "RISCV64":
+        return expected_module_name(name, suffix) + "Linux"
+    if name in ("ShellBind", "ShellReceive", "ShellSend", "ShellWait", "ShellClock", "ShellClose", "ShellNow", "ShellFcntl"):
         return expected_module_name(name, suffix) + "Equal"
     if name in winsock.SERVICES:
         return expected_module_name(name, suffix) + winsock.SERVICES[name][0].title()
@@ -832,7 +887,7 @@ def module_name(name, suffix):
         return f"Quic{name}{suffix}"
     if name == "HeapAlloc" and suffix == "ARM64":
         return "QuicHeapAllocARM64Baseline"
-    if name in ("HeapFree", "HeapAlloc", "StreamDropRx", "Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
+    if name in ("HeapFree", "HeapAlloc", "StreamFree", "StreamDropRx", "Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         return f"Quic{name}" + suffix.replace("X86_64", "X86")
     if name == "TlsAppend":
         return f"QuicTlsAppend{suffix}Aligned"
@@ -871,7 +926,11 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
-    if name in ("ShellSend", "ShellWait", "ShellClock", "ShellClose"):
+    if name == "OnOpenStream":
+        return "QuicOnOpenStream" + suffix.replace("X86_64", "X86") + "Platform"
+    if name in ("StreamNew", "StreamFree", "ConnFree"):
+        return module_name(name, suffix)
+    if name in ("ShellBind", "ShellReceive", "ShellSend", "ShellWait", "ShellClock", "ShellClose"):
         return "Quic" + name + suffix.replace("X86_64", "X86")
     if name in ("ShellNow", "ShellFcntl"):
         return "Quic" + name + {"ARM64": "ARM64", "X86_64": "X86"}[suffix]
@@ -1022,11 +1081,15 @@ def validate(job, args, manifest, name):
         doc = "formal/shell-time"
     if name in time_check.UDP:
         doc = "formal/shell-udp"
+    if name == "ShellBind":
+        doc = "formal/shell-bind"
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
     if name in ("ShellClock", "ShellWait"):
         inputs.extend(["tests/runner/shell-time-vectors.py", "tests/runner/shell_time_vectors.c"])
     if name in time_check.UDP:
         inputs.extend(["tests/runner/shell-time-vectors.py", "tests/runner/shell_udp_vectors.c"])
+    if name == "ShellBind":
+        inputs.extend(["tests/runner/shell-time-vectors.py", "tests/runner/shell_bind_vectors.c"])
     if name == "ShellClose":
         inputs.extend(["tests/runner/shell-close-vectors.py", "tests/runner/shell_close_vectors.c"])
     if name == "ShellFcntl":
@@ -1054,6 +1117,12 @@ def validate(job, args, manifest, name):
     if name == "DropSpaceRecords":
         inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
                        "tests/runner/drop_space_records_image_vectors.c"])
+    if name == "OnOpenStream":
+        inputs.extend(["tests/verification/quic_on_open_stream_vectors.c", "tests/verification/check_on_open_stream_linux.sh"])
+    if name == "StreamNew":
+        inputs.extend(["tests/verification/quic_stream_new_vectors.c", "tests/verification/check_stream_new_linux.sh"])
+    if name in ("StreamFree", "ConnFree"):
+        inputs.extend(["tests/verification/quic_conn_free_vectors.c", "tests/verification/check_conn_free_linux.sh"])
     if name in ("StreamAdvance", "StreamDrop", "StreamResetLocal", "OnStreamReset"):
         inputs.extend(["tests/runner/stream_drop.c", "tests/verification/stream_drop_linux.sh"])
     if name in ("RecordGone", "RefLost", "RefAcked", "StreamAcked"):
@@ -1106,6 +1175,8 @@ def validate(job, args, manifest, name):
     placements = None
     if name in winsock.WINDOWS_ONLY:
         model, placements = winsock.extract_check(job, args, manifest, expected, name)
+    elif name == "ShellBind":
+        model, placements = bind_check.extract_check(job, args, manifest, expected)
     elif name in ("ShellClock", "ShellWait") or name in time_check.UDP:
         model, placements = time_check.extract_check(job, args, manifest, expected, name)
     elif name == "ShellClose":
@@ -1210,7 +1281,9 @@ def main():
             proof, targets = validate(job, args, manifest, name)
             proofs.append(proof)
             for entry in targets:
-                if name in time_check.UDP:
+                if name == "ShellBind":
+                    bind_check.check_placement(entry, records)
+                elif name in time_check.UDP:
                     time_check.check_placement(name, entry)
                     child = time_check.UDP[name][0]
                     callee, = [r for r in records if r["function"] == child and r["os"] == entry["os"]]

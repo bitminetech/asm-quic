@@ -27,11 +27,11 @@ theorem prepare_macos {l : Load .macosX86} (e : Loaded .macos l p s)
       Calling .macos p u t (.close fd) none := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x10001ea4a,[0xff,0x25,0x08,0x76,0x00,0x00],0x100026058⟩
+  let b : Stub := ⟨0x10001ea8a,[0xff,0x25,0xc8,0x75,0x00,0x00],0x100026058⟩
   have mem : b ∈ (image (profile .macos)).imports := .head _
   have destEq : plus p.entry 31+5+41174 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x100014950#64+l.slide)+31+5+41174 = 0x10001ea4a#64+l.slide
+    change (0x100014990#64+l.slide)+31+5+41174 = 0x10001ea8a#64+l.slide
     bv_omega
   let t1 := op488b3b u
   have pc0 : u.rip = plus p.entry 28 := start
@@ -60,18 +60,18 @@ theorem prepare_macos {l : Load .macosX86} (e : Loaded .macos l p s)
   have resume : t2.mem.readSize .q (p.frame (profile .macos)-8) = plus p.entry 36 := by
     change (u.mem.writeSize .q (t1.regs.rsp-8) (t1.rip+5)).readSize .q _ = _
     rw [tos,Quic.DerIntGet.X86_64.readWordWrite,pc1];simp [plus,BitVec.add_assoc]
-  have slotAddr : t2.rip+6+30216 = b.slot+p.slide := by
+  have slotAddr : t2.rip+6+30152 = b.slot+p.slide := by
     rw [destPC]
-    change 0x10001ea4a#64+p.slide+6+30216 = 0x100026058#64+p.slide
+    change 0x10001ea8a#64+p.slide+6+30152 = 0x100026058#64+p.slide
     bv_omega
-  have value : t2.mem.readSize .q (t2.rip+6+30216) = p.closeAPI := by
+  have value : t2.mem.readSize .q (t2.rip+6+30152) = p.closeAPI := by
     rw [slotAddr]
     exact e.slotValue (t := t2) bridgeFrame 0 (by decide)
-  have canJump : canonical (t2.mem.readSize .q (t2.rip+6+30216)) = true := by
+  have canJump : canonical (t2.mem.readSize .q (t2.rip+6+30152)) = true := by
     rw [value];exact (e.slots 0 (by decide)).2
-  let t3 := opff2508760000 t2
+  let t3 := opff25c8750000 t2
   have api : t3.rip = p.closeAPI := value
-  have veneer : observe t2 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30216})), 6⟩ =
+  have veneer : observe t2 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30152})), 6⟩ =
       ⟨plus (b.thunk+p.slide) 0,6,[(.read,b.slot+p.slide,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,plus]
     exact ⟨destPC,slotAddr⟩
@@ -95,8 +95,8 @@ theorem prepare_macos {l : Load .macosX86} (e : Loaded .macos l p s)
     ⟨.call (.rel 41174), 5⟩ (by rfl) pc1 h.live ?_) ev1
   rw [ope8d6a00000_eq t1 h.live canCall]
   refine congrStep (bridgeStep (t := t2) e bridgeFrame b mem rfl
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30216})), 6⟩ decode_ff2508760000 destPC h.live ?_) veneer
-  rw [opff2508760000_eq t2 h.live canJump]
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30152})), 6⟩ decode_ff25c8750000 destPC h.live ?_) veneer
+  rw [opff25c8750000_eq t2 h.live canJump]
   exact .nil _
 
 theorem prepare_windows {l : Load .windowsX86} (e : Loaded .windows l p s)
@@ -111,11 +111,11 @@ theorem prepare_windows {l : Load .windowsX86} (e : Loaded .windows l p s)
       Calling .windows p u t (.close fd) none := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x140020640,[0xff,0x25,0x6a,0x15,0x00,0x00],0x140021bb0⟩
+  let b : Stub := ⟨0x140020680,[0xff,0x25,0x2a,0x15,0x00,0x00],0x140021bb0⟩
   have mem : b ∈ (image (profile .windows)).imports := .head _
   have destEq : plus p.entry 31+5+2828 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x14001fb10#64+l.slide)+31+5+2828 = 0x140020640#64+l.slide
+    change (0x14001fb50#64+l.slide)+31+5+2828 = 0x140020680#64+l.slide
     bv_omega
   let t1 := op488b0b u
   have pc0 : u.rip = plus p.entry 28 := start
@@ -144,18 +144,18 @@ theorem prepare_windows {l : Load .windowsX86} (e : Loaded .windows l p s)
   have resume : t2.mem.readSize .q (p.frame (profile .windows)-8) = plus p.entry 36 := by
     change (u.mem.writeSize .q (t1.regs.rsp-8) (t1.rip+5)).readSize .q _ = _
     rw [tos,Quic.DerIntGet.X86_64.readWordWrite,pc1];simp [plus,BitVec.add_assoc]
-  have slotAddr : t2.rip+6+5482 = b.slot+p.slide := by
+  have slotAddr : t2.rip+6+5418 = b.slot+p.slide := by
     rw [destPC]
-    change 0x140020640#64+p.slide+6+5482 = 0x140021bb0#64+p.slide
+    change 0x140020680#64+p.slide+6+5418 = 0x140021bb0#64+p.slide
     bv_omega
-  have value : t2.mem.readSize .q (t2.rip+6+5482) = p.closeAPI := by
+  have value : t2.mem.readSize .q (t2.rip+6+5418) = p.closeAPI := by
     rw [slotAddr]
     exact e.slotValue (t := t2) bridgeFrame 0 (by decide)
-  have canJump : canonical (t2.mem.readSize .q (t2.rip+6+5482)) = true := by
+  have canJump : canonical (t2.mem.readSize .q (t2.rip+6+5418)) = true := by
     rw [value];exact (e.slots 0 (by decide)).2
-  let t3 := opff256a150000 t2
+  let t3 := opff252a150000 t2
   have api : t3.rip = p.closeAPI := value
-  have veneer : observe t2 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5482})), 6⟩ =
+  have veneer : observe t2 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5418})), 6⟩ =
       ⟨plus (b.thunk+p.slide) 0,6,[(.read,b.slot+p.slide,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,plus]
     exact ⟨destPC,slotAddr⟩
@@ -179,8 +179,8 @@ theorem prepare_windows {l : Load .windowsX86} (e : Loaded .windows l p s)
     ⟨.call (.rel 2828), 5⟩ (by rfl) pc1 h.live ?_) ev1
   rw [ope80c0b0000_eq t1 h.live canCall]
   refine congrStep (bridgeStep (t := t2) e bridgeFrame b mem rfl
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5482})), 6⟩ decode_ff256a150000 destPC h.live ?_) veneer
-  rw [opff256a150000_eq t2 h.live canJump]
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5418})), 6⟩ decode_ff252a150000 destPC h.live ?_) veneer
+  rw [opff252a150000_eq t2 h.live canJump]
   exact .nil _
 
 theorem prepare_windows_cleanup {l : Load .windowsX86} (e : Loaded .windows l p s)
@@ -192,11 +192,11 @@ theorem prepare_windows_cleanup {l : Load .windowsX86} (e : Loaded .windows l p 
       Calling .windows p u t .cleanup none := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x140020650,[0xff,0x25,0x32,0x15,0x00,0x00],0x140021b88⟩
+  let b : Stub := ⟨0x140020690,[0xff,0x25,0xf2,0x14,0x00,0x00],0x140021b88⟩
   have mem : b ∈ (image (profile .windows)).imports := .tail _ (.head _)
   have destEq : plus p.entry 39+5+2836 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x14001fb10#64+l.slide)+39+5+2836 = 0x140020650#64+l.slide
+    change (0x14001fb50#64+l.slide)+39+5+2836 = 0x140020690#64+l.slide
     bv_omega
   let t1 := ope8140b0000 u
   have pc0 : u.rip = plus p.entry 39 := start
@@ -219,18 +219,18 @@ theorem prepare_windows_cleanup {l : Load .windowsX86} (e : Loaded .windows l p 
   have resume : t1.mem.readSize .q (p.frame (profile .windows)-8) = plus p.entry 44 := by
     change (u.mem.writeSize .q (u.regs.rsp-8) (u.rip+5)).readSize .q _ = _
     rw [tos,Quic.DerIntGet.X86_64.readWordWrite,pc0];simp [plus,BitVec.add_assoc]
-  have slotAddr : t1.rip+6+5426 = b.slot+p.slide := by
+  have slotAddr : t1.rip+6+5362 = b.slot+p.slide := by
     rw [destPC]
-    change 0x140020650#64+p.slide+6+5426 = 0x140021b88#64+p.slide
+    change 0x140020690#64+p.slide+6+5362 = 0x140021b88#64+p.slide
     bv_omega
-  have value : t1.mem.readSize .q (t1.rip+6+5426) = p.cleanupAPI := by
+  have value : t1.mem.readSize .q (t1.rip+6+5362) = p.cleanupAPI := by
     rw [slotAddr]
     exact e.slotValue (t := t1) bridgeFrame 1 (by decide)
-  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+5426)) = true := by
+  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+5362)) = true := by
     rw [value];exact (e.slots 1 (by decide)).2
-  let t2 := opff2532150000 t1
+  let t2 := opff25f2140000 t1
   have api : t2.rip = p.cleanupAPI := value
-  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5426})), 6⟩ =
+  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5362})), 6⟩ =
       ⟨plus (b.thunk+p.slide) 0,6,[(.read,b.slot+p.slide,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,plus]
     exact ⟨destPC,slotAddr⟩
@@ -247,8 +247,8 @@ theorem prepare_windows_cleanup {l : Load .windowsX86} (e : Loaded .windows l p 
     ⟨.call (.rel 2836), 5⟩ (by rfl) pc0 h.live ?_) ev0
   rw [ope8140b0000_eq u h.live canCall]
   refine congrStep (bridgeStep (t := t1) e bridgeFrame b mem rfl
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5426})), 6⟩ decode_ff2532150000 destPC h.live ?_) veneer
-  rw [opff2532150000_eq t1 h.live canJump]
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5362})), 6⟩ decode_ff25f2140000 destPC h.live ?_) veneer
+  rw [opff25f2140000_eq t1 h.live canJump]
   exact .nil _
 
 

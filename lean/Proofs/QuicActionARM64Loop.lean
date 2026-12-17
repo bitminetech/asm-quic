@@ -25,23 +25,29 @@ def loopState (base pointer : Address) (n : Nat) (s : State) : State :=
   let p := p.setPState (flags (BitVec.ofNat 64 (8 * (n + 1))) 8)
   place base (if n = 0 then 19 else 15) p
 
+inductive WordStores : Memory → Memory → Prop where
+  | refl (m) : WordStores m m
+  | write (m v w) : WordStores m (m.write64 v w)
+  | trans {m n q} : WordStores m n → WordStores n q → WordStores m q
+
 structure LoopFrame (before after : State) : Prop where
+  stores : WordStores before.mem after.mem
   context : {after with regs := before.regs, pc := before.pc, pstate := before.pstate, mem := before.mem} = before
   registers : ∀ r : BitVec 5, r ≠ 12 → r ≠ 14 → reg after r = reg before r
   raw : ∀ r : BitVec 5, r ≠ 12 → r ≠ 14 → after.regs.read r = before.regs.read r
 
-theorem LoopFrame.refl (s : State) : LoopFrame s s := ⟨rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩
+theorem LoopFrame.refl (s : State) : LoopFrame s s := ⟨.refl _, rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩
 
 theorem LoopFrame.trans {a b c : State} (ab : LoopFrame a b) (bc : LoopFrame b c) :
     LoopFrame a c := by
-  refine ⟨?_, fun r h12 h14 => (bc.registers r h12 h14).trans (ab.registers r h12 h14),
+  refine ⟨ab.stores.trans bc.stores, ?_, fun r h12 h14 => (bc.registers r h12 h14).trans (ab.registers r h12 h14),
     fun r h12 h14 => (bc.raw r h12 h14).trans (ab.raw r h12 h14)⟩
   have eq := congrArg (fun s : State => {s with regs := a.regs, pc := a.pc, pstate := a.pstate, mem := a.mem}) bc.context
   exact eq.trans ab.context
 
 theorem loopUpdateFrame (base pointer : Address) (n : Nat) (s : State) :
     LoopFrame s (loopState base pointer n s) := by
-  refine ⟨rfl, ?_, ?_⟩
+  refine ⟨.write s.mem pointer 0, rfl, ?_, ?_⟩
   · intro r not12 not14
     simp only [loopState, regPlace]
     change reg (((s.setMem (s.mem.write64 pointer 0)).writeReg64 (g 14) _).writeReg64 (g 12) _) r = _

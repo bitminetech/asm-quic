@@ -56,9 +56,9 @@ theorem counterPath (e : Loaded l p s) :
   let t7 := op6 t6
   let t8 := op7 t7
   let t9 := op8 t8
-  have dest : plus p.entry 20 + 3956 = p.stub .counter := by
+  have dest : plus p.entry 20 + 4004 = p.stub .counter := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.stub]
-    change (0x14001ccf0#64+l.slide)+20 + 3956 = 0x14001dc78#64+l.slide
+    change (0x14001cd10#64+l.slide)+20 + 4004 = 0x14001dcc8#64+l.slide
     bv_omega
   have fm1 : Frame p s.mem t1.mem := pushed e
   obtain ⟨lo,hi⟩ := spillRooms g
@@ -106,10 +106,10 @@ theorem counterPath (e : Loaded l p s) :
   have pc5 : t5.pc = plus p.entry 20 := by
     change t4.pc+4 = _
     rw [pc4];simp [plus, BitVec.add_assoc]
-  have ev5 : observe t5 (.bl 3956) = ⟨plus p.entry 20,4,[]⟩ := by
+  have ev5 : observe t5 (.bl 4004) = ⟨plus p.entry 20,4,[]⟩ := by
     simp only [observe,pc5]
   have pc6 : t6.pc = p.stub .counter := by
-    change t5.pc + 3956 = _
+    change t5.pc + 4004 = _
     rw [pc5];exact dest
   have ev6 : observe t6 (.adr true (.gpr 16) 4096) = ⟨plus (p.stub .counter) 0,4,[]⟩ := by
     simp only [observe,pc6];simp [plus]
@@ -160,7 +160,7 @@ theorem counterPath (e : Loaded l p s) :
     (.addSubImm .W64 .ADD (.gpr 0) .sp 0 false) (by rfl) pc4 e.live ?_) ev4
   rw [op4_eq _ t4]
   refine congrStep (bodyStep (t := t5) e fm ⟨5,by decide⟩
-    (.bl 3956) (by rfl) pc5 e.live ?_) ev5
+    (.bl 4004) (by rfl) pc5 e.live ?_) ev5
   rw [op5_eq _ t5]
   refine congrStep (bridgeStep .counter (t := t6) e fm ⟨0,by decide⟩
     (.adr true (.gpr 16) 4096) (by rfl) (by simpa [plus] using pc6) e.live ?_) ev6
@@ -189,9 +189,9 @@ theorem frequencyPath (e : Loaded l p s) {v : State} {ticks : Address}
   let t3 := op11 t2
   let t4 := op12 t3
   let t5 := op13 t4
-  have dest : plus p.entry 28 + 3960 = p.stub .frequency := by
+  have dest : plus p.entry 28 + 4008 = p.stub .frequency := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.stub]
-    change (0x14001ccf0#64+l.slide)+28 + 3960 = 0x14001dc84#64+l.slide
+    change (0x14001cd10#64+l.slide)+28 + 4008 = 0x14001dcd4#64+l.slide
     bv_omega
   have start : v.pc = plus p.entry 24 := reply.pc.trans ready.2.2.2.1
   have vsp : v.sp = f := reply.sp.trans ready.2.1
@@ -203,10 +203,10 @@ theorem frequencyPath (e : Loaded l p s) {v : State} {ticks : Address}
   have pc1 : t1.pc = plus p.entry 28 := by
     change v.pc+4 = _
     rw [pc0];simp [plus, BitVec.add_assoc]
-  have ev1 : observe t1 (.bl 3960) = ⟨plus p.entry 28,4,[]⟩ := by
+  have ev1 : observe t1 (.bl 4008) = ⟨plus p.entry 28,4,[]⟩ := by
     simp only [observe,pc1]
   have pc2 : t2.pc = p.stub .frequency := by
-    change t1.pc + 3960 = _
+    change t1.pc + 4008 = _
     rw [pc1];exact dest
   have ev2 : observe t2 (.adr true (.gpr 16) 4096) = ⟨plus (p.stub .frequency) 0,4,[]⟩ := by
     simp only [observe,pc2];simp [plus]
@@ -245,7 +245,7 @@ theorem frequencyPath (e : Loaded l p s) {v : State} {ticks : Address}
     (.addSubImm .W64 .ADD (.gpr 0) .sp 8 false) (by rfl) pc0 reply.live ?_) ev0
   rw [op9_eq _ v]
   refine congrStep (bodyStep (t := t1) e fm ⟨7,by decide⟩
-    (.bl 3960) (by rfl) pc1 reply.live ?_) ev1
+    (.bl 4008) (by rfl) pc1 reply.live ?_) ev1
   rw [op10_eq _ t1]
   refine congrStep (bridgeStep .frequency (t := t2) e fm ⟨0,by decide⟩
     (.adr true (.gpr 16) 4096) (by rfl) (by simpa [plus] using pc2) reply.live ?_) ev2

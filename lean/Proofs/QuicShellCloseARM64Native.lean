@@ -31,11 +31,11 @@ theorem prepare_macos {l : Load .macosArm} (e : Loaded .macos l p s)
   have broad := h.broad
   have read : u.mem.canRead (reg u 21) 8 = true := by
     rw [h.cursor];exact broad.readable _ _ (e.contextRead _ _ (slotRoom g hi))
-  let b : Stub := ⟨0x10001c544,[0x70,0x00,0x00,0x90,0x10,0x2e,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028058⟩
+  let b : Stub := ⟨0x10001c574,[0x70,0x00,0x00,0x90,0x10,0x2e,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028058⟩
   have mem : b ∈ (image (profile .macos)).imports := .head _
   have destEq : plus p.entry 48+32612 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x1000145b0#64+l.slide)+48+32612 = 0x10001c544#64+l.slide
+    change (0x1000145e0#64+l.slide)+48+32612 = 0x10001c574#64+l.slide
     bv_omega
   let t1 := opf94002a0 u
   have pc0 : u.pc = plus p.entry 44 := start
@@ -61,8 +61,8 @@ theorem prepare_macos {l : Load .macosArm} (e : Loaded .macos l p s)
       change (4295081984+l.slide.toNat)%4096 = 0
       omega
     rw [e.linked.slide]
-    change ((0x10001c544#64+l.slide) &&& _) + _ + _ = 0x100028058#64+l.slide
-    rw [show 0x10001c544#64+l.slide = (0x10001c000#64+l.slide)+1348 by bv_omega,
+    change ((0x10001c574#64+l.slide) &&& _) + _ + _ = 0x100028058#64+l.slide
+    rw [show 0x10001c574#64+l.slide = (0x10001c000#64+l.slide)+1396 by bv_omega,
       Quic.Winsock.ARM64.page _ _ (by decide) low]
     bv_omega
   let t3 := op90000070 t2
@@ -147,11 +147,11 @@ theorem prepare_windows {l : Load .windowsArm} (e : Loaded .windows l p s)
   have broad := h.broad
   have read : u.mem.canRead (reg u 21) 8 = true := by
     rw [h.cursor];exact broad.readable _ _ (e.contextRead _ _ (slotRoom g hi))
-  let b : Stub := ⟨0x14001dccc,[0x10,0x00,0x00,0xb0,0x10,0x0e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec18⟩
+  let b : Stub := ⟨0x14001dd1c,[0x10,0x00,0x00,0xb0,0x10,0x0e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec18⟩
   have mem : b ∈ (image (profile .windows)).imports := .head _
   have destEq : plus p.entry 48+2556 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x14001d2a0#64+l.slide)+48+2556 = 0x14001dccc#64+l.slide
+    change (0x14001d2f0#64+l.slide)+48+2556 = 0x14001dd1c#64+l.slide
     bv_omega
   let t1 := opf94002a0 u
   have pc0 : u.pc = plus p.entry 44 := start
@@ -177,8 +177,8 @@ theorem prepare_windows {l : Load .windowsArm} (e : Loaded .windows l p s)
       change (5368827904+l.slide.toNat)%4096 = 0
       omega
     rw [e.linked.slide]
-    change ((0x14001dccc#64+l.slide) &&& _) + _ + _ = 0x14001ec18#64+l.slide
-    rw [show 0x14001dccc#64+l.slide = (0x14001d000#64+l.slide)+3276 by bv_omega,
+    change ((0x14001dd1c#64+l.slide) &&& _) + _ + _ = 0x14001ec18#64+l.slide
+    rw [show 0x14001dd1c#64+l.slide = (0x14001d000#64+l.slide)+3356 by bv_omega,
       Quic.Winsock.ARM64.page _ _ (by decide) low]
     bv_omega
   let t3 := opb0000010 t2
@@ -258,11 +258,11 @@ theorem prepare_windows_cleanup {l : Load .windowsArm} (e : Loaded .windows l p 
       Calling .windows p u t .cleanup none := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x14001dcd8,[0x10,0x00,0x00,0xb0,0x10,0xfa,0x45,0xf9,0x00,0x02,0x1f,0xd6],0x14001ebf0⟩
+  let b : Stub := ⟨0x14001dd28,[0x10,0x00,0x00,0xb0,0x10,0xfa,0x45,0xf9,0x00,0x02,0x1f,0xd6],0x14001ebf0⟩
   have mem : b ∈ (image (profile .windows)).imports := .tail _ (.head _)
   have destEq : plus p.entry 56+2560 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x14001d2a0#64+l.slide)+56+2560 = 0x14001dcd8#64+l.slide
+    change (0x14001d2f0#64+l.slide)+56+2560 = 0x14001dd28#64+l.slide
     bv_omega
   let t1 := op94000280 u
   have pc0 : u.pc = plus p.entry 56 := start
@@ -282,8 +282,8 @@ theorem prepare_windows_cleanup {l : Load .windowsArm} (e : Loaded .windows l p 
       change (5368827904+l.slide.toNat)%4096 = 0
       omega
     rw [e.linked.slide]
-    change ((0x14001dcd8#64+l.slide) &&& _) + _ + _ = 0x14001ebf0#64+l.slide
-    rw [show 0x14001dcd8#64+l.slide = (0x14001d000#64+l.slide)+3288 by bv_omega,
+    change ((0x14001dd28#64+l.slide) &&& _) + _ + _ = 0x14001ebf0#64+l.slide
+    rw [show 0x14001dd28#64+l.slide = (0x14001d000#64+l.slide)+3368 by bv_omega,
       Quic.Winsock.ARM64.page _ _ (by decide) low]
     bv_omega
   let t2 := opb0000010 t1

@@ -476,6 +476,8 @@ LOCAL_FUNCTION quic_event
     j       9f
 2:  li      t1, QUIC_EVENT_OPEN_STREAM
     bne     t0, t1, 3f
+    mv      a1, s9
+    ld      a2, SC_ACTIONS(s10)
     call    quic_on_open_stream
     j       9f
 3:  li      t1, QUIC_EVENT_STREAM_WRITE

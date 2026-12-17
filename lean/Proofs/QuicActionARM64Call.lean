@@ -95,7 +95,7 @@ theorem commit {os : OS} {l : Load os.profile} {input : Input} {head post : Stat
     (bytes : post.mem.read8 = withPayload input.cpu.mem.read8 (key (os := os) l input) (currentKind input)) :
     ∃ t, Walk l.actualEntry (continuation l) (tailTrace (key (os := os) l input)) post t ∧
       reg t 0 = 0 ∧ Completed (key (os := os) l input) (currentKind input) input.cpu.mem.read8 t.mem.read8 ∧
-      (registered os).abi l input t := by
+      (registered os).abi l input t ∧ WordStores input.cpu.mem t.mem := by
   let k := key (os := os) l input
   let b := l.actualEntry
   let c := BitVec.ofNat 64 (k.count + k.requested)
@@ -145,7 +145,7 @@ theorem commit {os : OS} {l : Load os.profile} {input : Input} {head post : Stat
     rw [read_writeOther (by decide : (30 : BitVec 5) ≠ 0)]
     exact lrPost
   have e22 := stepRet (i := ⟨22, by decide⟩) rfl sc r22 rfl lr22
-  refine ⟨result, e19.append (e20.append (e21.append e22)), ?_, ?_, ⟨rfl, ready.alive, ?_⟩⟩
+  refine ⟨result, e19.append (e20.append (e21.append e22)), ?_, ?_, ⟨rfl, ready.alive, ?_⟩, ?_⟩
   · exact read_writeSame (by decide : (0 : BitVec 5) ≠ 31)
   · have sValid : (Region.mk countAddress 8).Valid := (subRegion h.geometry.listValid cFit (by decide)).1
     have tValid : (Region.mk k.output 8).Valid := h.geometry.resultValid
@@ -163,12 +163,14 @@ theorem commit {os : OS} {l : Load os.profile} {input : Input} {head post : Stat
       rw [readGprOther differs]
       rfl
     exact frameTrans abi late
+  · exact (prep.stores.trans clearFrame.stores).trans
+      ((WordStores.write post.mem countAddress c).trans (.write m1 k.output o))
 
-theorem reached {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
+theorem reachedWithStores {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
     ∃ t, Executes l.actualEntry (continuation l) (traceAt (key (os := os) l s)) s.cpu t ∧
       reg t 0 = status ((key (os := os) l s).commit (currentKind s)) ∧
       Completed (key (os := os) l s) (currentKind s) s.cpu.mem.read8 t.mem.read8 ∧
-      (registered os).abi l s t := by
+      (registered os).abi l s t ∧ WordStores s.cpu.mem t.mem := by
   let k := key (os := os) l s
   by_cases fits : k.fits
   · have first := begin h
@@ -180,12 +182,12 @@ theorem reached {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
     have finalBytes : post.mem.read8 = withPayload s.cpu.mem.read8 k (currentKind s) := by
       rw [clear, prep.bytes, payloadLength h.geometry]
       rfl
-    obtain ⟨t, writes, stat, output, abi⟩ :=
+    obtain ⟨t, writes, stat, output, abi, stores⟩ :=
       commit h prep fits frame ready atEnd permissions finalBytes
     have ok : k.commit (currentKind s) = some ⟨k.count + k.requested, k.actionOffset, k.requestValue (currentKind s)⟩ :=
       append_eq_some fits
     have refStatus : status (k.commit (currentKind s)) = 0 := by rw [ok]; rfl
-    refine ⟨t, ?_, stat.trans refStatus.symm, output, abi⟩
+    refine ⟨t, ?_, stat.trans refStatus.symm, output, abi, stores⟩
     have walk := first.append (header.append (runLoop.append writes))
     have traceEq : traceAt k = beginTrace k ++
         (headTrace k ++ (loopTrace k.entry (address k.actions (k.actionOffset+16)) (payloadWords k) ++ tailTrace k)) := by
@@ -195,8 +197,16 @@ theorem reached {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
   · obtain ⟨t, run, stat, mem, abi⟩ := returnFailure h fits
     have nope : k.commit (currentKind s) = none := append_eq_none (Nat.lt_of_not_ge fits)
     have refStatus : status (k.commit (currentKind s)) = 1 := by rw [nope]; rfl
-    refine ⟨t, run, stat.trans refStatus.symm, ?_, abi⟩
+    refine ⟨t, run, stat.trans refStatus.symm, ?_, abi, by rw [mem];exact .refl _⟩
     rw [mem]
     exact unchangedCompleted fits _
+
+theorem reached {os : OS} {l : Load os.profile} {s : Input} (h : Entry os l s) :
+    ∃ t, Executes l.actualEntry (continuation l) (traceAt (key (os := os) l s)) s.cpu t ∧
+      reg t 0 = status ((key (os := os) l s).commit (currentKind s)) ∧
+      Completed (key (os := os) l s) (currentKind s) s.cpu.mem.read8 t.mem.read8 ∧
+      (registered os).abi l s t := by
+  obtain ⟨t,run,stat,out,abi,_⟩ := reachedWithStores h
+  exact ⟨t,run,stat,out,abi⟩
 
 end Quic.Action.ARM64

@@ -78,8 +78,8 @@ Slot acquisition uses `quic_alloc_slot`. Heap reservation uses
 `quic_heap_alloc` and the ring capacity uses `quic_heap_room`. The connection
 ID uses `quic_conn_index` and `quic_random`, with `crypto_sha256` reached
 through `quic_random`. TLS initialization uses `quic_zero`. Cleanup on the
-connection-limit outcome uses `quic_conn_free`, which reaches the legacy
-`quic_heap_free` implementation.
+connection-limit outcome uses `quic_conn_free` to release owned blocks
+through `quic_heap_free`.
 
 ### Limits
 
@@ -110,6 +110,15 @@ quic_conn_free(state, offset) -> status
 | `state` | state | QUIC state buffer |
 | `offset` | input | pointer to an aligned unsigned little-endian 64-bit state-relative byte offset |
 
+### Returns
+
+- `QUIC_OK` after releasing the connection.
+
+### Caller must
+
+- Supply exclusive access to an aligned state of independently verified size and a separate read-only aligned offset word.
+- Maintain a finite, duplicate-free list of live streams owned by this connection. Each stream must satisfy the [stream cleanup requirements](streams.md#function-quic_stream_free).
+
 The offset identifies an occupied connection slot, including one partially
 initialized by the constructor. The state owns each nonzero heap reference
 released by the connection and its streams. If the sent ring exists, its
@@ -128,13 +137,21 @@ disjoint from state and the callee's stack.
 - Clears the TLS, sent-ring, token, and packet-space heap offsets, then
   clears the slot's used flag. Returns `QUIC_OK`.
 
+The releases preserve the allocation of every unrelated block. Stream
+retirement follows the current head and preserves each slot generation.
+
 ### Function never
 
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Including nested calls, the writable stack below the entry stack pointer spans 256 bytes on x86-64 and ARM64 and 288 bytes on RISC-V.
+
+### Tests
+
+- [Cleanup vectors](../../tests/verification/quic_conn_free_vectors.c) exercise empty and populated connection slots, stream chains and constructor rollback.
 
 ### ABI
 
@@ -143,6 +160,14 @@ disjoint from state and the callee's stack.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
 - Argument order: `state`, `offset`. Both arguments are pointers.
 - Returns status `QUIC_OK` in the ABI integer return register.
+
+### Reference
+
+- [Connection release](../../lean/Reference/QuicConnFree.lean) defines the order of heap operations, stream retirement and slot updates.
+
+### Proofs
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-conn-free.md)
 
 ## Function `quic_space`
 

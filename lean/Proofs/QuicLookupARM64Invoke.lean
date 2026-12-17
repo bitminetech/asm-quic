@@ -22,6 +22,7 @@ structure Ran (c : Call os k) (s t : State) (es : List Obs) : Prop where
   effects : Slot.ARM64.ReturnEffects s t
   bytes : Slot.ARM64.ByteEffects s t
   vectors : t.vregs = s.vregs
+  system : t.tpidrEl0 = s.tpidrEl0 ∧ t.fpsr = s.fpsr
 
 theorem invoke (h : Admitted c s) : ∃ t es, Ran c s t es := by
   have entry : Entered (Slot.ARM64.registered os) c.d.ch k c.d.b.size s :=
@@ -33,15 +34,17 @@ theorem invoke (h : Admitted c s) : ∃ t es, Ran c s t es := by
   have ret : Slot.Registered.PureReturn (Slot.ARM64.registered os) := checked.callingConvention.2.1
   obtain ⟨post,bytes⟩ := ret _ _ _ _ _ _ entry r
   have run : Route c s es t := .slot entry h.ptr h.agrees r fit
-  refine ⟨t,es,run,⟨s,t,entry,h.ptr,h.agrees,r⟩,?_,post,bytes,?_⟩
-  · cases os <;> exact size
-  · obtain ⟨xs,u,fetched,eq,keep,_⟩ :=
-      Slot.ARM64.runPreserving c.d.ch.actualEntry s h.ready.entry
+  have keep : t.vregs = s.vregs ∧ t.tpidrEl0 = s.tpidrEl0 ∧ t.fpsr = s.fpsr := by
+    obtain ⟨xs,u,fetched,eq,vec,tls,fp,_⟩ :=
+      Slot.ARM64.runWithSystem c.d.ch.actualEntry s h.ready.entry
     rw [eq] at fetched
     have r' : Slot.ARM64.Complete c.d.ch.actualEntry s es t := r
     have len : (Slot.ARM64.expectedTrace c.d.ch.actualEntry s).length = es.length :=
       (List.length_map _).trans r'.1.symm
     have same := (Slot.ARM64.fetched_unique fetched r'.2 len).1
     rw [← same]
-    exact keep
+    exact ⟨vec,tls,fp⟩
+  refine ⟨t,es,run,⟨s,t,entry,h.ptr,h.agrees,r⟩,?_,post,bytes,keep.1,keep.2⟩
+  · cases os <;> exact size
+
 end Quic.Lookup.ARM64

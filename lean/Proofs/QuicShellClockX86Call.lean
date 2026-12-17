@@ -35,22 +35,22 @@ theorem counterEntry {l cl : Load .windowsX86} (e : Loaded .clock .windows l p s
   have pc0 : u.rip = plus p.entry 17 := initPC
   have ev0 : observe u ⟨.lea .q .rdi {base := some .rbx}, 3⟩ = ⟨plus p.entry 17,3,Operand.data .clock .windowsX86 p .none⟩ := by
     simp only [observe,pc0,Operand.data]
-  let t2 := ope8a7fbffff t1
+  let t2 := ope867fbffff t1
   have pc1 : t1.rip = plus p.entry 20 := by
     change u.rip+3 = _
     rw [pc0];simp [plus, BitVec.add_assoc]
-  have ev1 : observe t1 ⟨.call (.rel (-1113)), 5⟩ = ⟨plus p.entry 20,5,Operand.data .clock .windowsX86 p .pushReturn⟩ := by
+  have ev1 : observe t1 ⟨.call (.rel (-1177)), 5⟩ = ⟨plus p.entry 20,5,Operand.data .clock .windowsX86 p .pushReturn⟩ := by
     simp only [observe,pc1,Operand.data]
     have tos : t1.regs.rsp = p.frame .clock .windowsX86 := h.sp
     rw [tos]
   have target : t2.rip = (p.child .clock .x86).entry := by
-    change t1.rip+5+(-1113) = 0x14001f650#64 + p.slide
+    change t1.rip+5+(-1177) = 0x14001f650#64 + p.slide
     rw [pc1,e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change 0x14001fa90#64+l.slide+20+5+(-1113) = 0x14001f650#64+l.slide
+    change 0x14001fad0#64+l.slide+20+5+(-1177) = 0x14001f650#64+l.slide
     bv_omega
   have back : (p.child .clock .x86).ret = plus p.entry 25 := childRet e.linked bind
 
-  have canCall : canonical (t1.rip+5+(-1113)) = true := by
+  have canCall : canonical (t1.rip+5+(-1177)) = true := by
     change canonical t2.rip = true
     rw [target]
     apply (e.counter rfl).canonicalCode
@@ -78,8 +78,8 @@ theorem counterEntry {l cl : Load .windowsX86} (e : Loaded .clock .windows l p s
       ⟨.lea .q .rdi {base := some .rbx}, 3⟩ (by rfl) pc0 h.live ?_) ev0
     rw [op488d3b_eq u h.live]
     refine congrStep (bodyStep (t := t1) e h.broad 20 5 (by decide) (by decide) (by decide)
-      ⟨.call (.rel (-1113)), 5⟩ (by rfl) pc1 h.live ?_) ev1
-    rw [ope8a7fbffff_eq t1 h.live canCall]
+      ⟨.call (.rel (-1177)), 5⟩ (by rfl) pc1 h.live ?_) ev1
+    rw [ope867fbffff_eq t1 h.live canCall]
     exact .nil _
   exact init.append trail
 

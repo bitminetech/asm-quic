@@ -369,8 +369,8 @@ theorem decode_a8c87bfd :
 theorem decode_f9403a10 :
     Arm64.decode 0xf9403a10 = some (.ldr .W64 .X64 false (.gpr 16) (.Offset (.gpr 16) 112)) := rfl
 
-theorem decode_97fffeb2 :
-    Arm64.decode 0x97fffeb2 = some (.bl (-1336)) := rfl
+theorem decode_97fffea6 :
+    Arm64.decode 0x97fffea6 = some (.bl (-1384)) := rfl
 
 theorem decode_940002b6 :
     Arm64.decode 0x940002b6 = some (.bl 2776) := rfl
@@ -411,8 +411,8 @@ theorem decode_f945da10 :
 theorem decode_f9462e10 :
     Arm64.decode 0xf9462e10 = some (.ldr .W64 .X64 false (.gpr 16) (.Offset (.gpr 16) 3160)) := rfl
 
-theorem decode_97fffee6 :
-    Arm64.decode 0x97fffee6 = some (.bl (-1128)) := rfl
+theorem decode_97fffeda :
+    Arm64.decode 0x97fffeda = some (.bl (-1176)) := rfl
 
 theorem decode_f94033ed :
     Arm64.decode 0xf94033ed = some (.ldr .W64 .X64 false (.gpr 13) (.Offset .sp 96)) := rfl

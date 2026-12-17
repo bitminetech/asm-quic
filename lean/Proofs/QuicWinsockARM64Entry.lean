@@ -53,9 +53,9 @@ theorem startupHead (e : Loaded .startup l p s) :
   let t7 := startup6 t6
   let t8 := startup7 t7
   let t9 := startup8 t8
-  have dest : plus p.entry 20 + 0x10ac = p.stub := by
+  have dest : plus p.entry 20 + 0x10dc = p.stub := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.stub]
-    change (0x14001cba0#64+l.slide)+20 + 0x10ac = 0x14001dc60#64+l.slide
+    change (0x14001cbc0#64+l.slide)+20 + 0x10dc = 0x14001dcb0#64+l.slide
     bv_omega
   have fm := pushed e
   obtain ⟨lo,hi⟩ := spillRooms e.geometry
@@ -90,10 +90,10 @@ theorem startupHead (e : Loaded .startup l p s) :
   have pc5 : t5.pc = plus p.entry 20 := by
     change t4.pc+4 = _
     rw [pc4];simp [plus, BitVec.add_assoc]
-  have ev5 : observe t5 (.bl 0x10ac) = ⟨plus p.entry 20,4,[]⟩ := by
+  have ev5 : observe t5 (.bl 0x10dc) = ⟨plus p.entry 20,4,[]⟩ := by
     simp only [observe,pc5]
   have pc6 : t6.pc = p.stub := by
-    change t5.pc + 0x10ac = _
+    change t5.pc + 0x10dc = _
     rw [pc5];exact dest
   have ev6 : observe t6 (.adr true (.gpr 16) 4096) = ⟨plus p.stub 0,4,[]⟩ := by
     simp only [observe,pc6];simp [plus]
@@ -134,7 +134,7 @@ theorem startupHead (e : Loaded .startup l p s) :
     (.addSubImm .W64 .ADD (.gpr 1) .sp 0 false) (by rfl) pc4 e.live ?_) ev4
   rw [startup4_eq _ t4]
   refine congrStep (bodyStep (t := t5) e fm ⟨5,by decide⟩
-    (.bl 0x10ac) (by rfl) pc5 e.live ?_) ev5
+    (.bl 0x10dc) (by rfl) pc5 e.live ?_) ev5
   rw [startup5_eq _ t5]
   refine congrStep (bridgeStep (t := t6) e fm ⟨0,by decide⟩
     (.adr true (.gpr 16) 4096) (by rfl) (by simpa [plus] using pc6) e.live ?_) ev6

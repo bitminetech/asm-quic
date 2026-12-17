@@ -13,10 +13,11 @@ set_option maxHeartbeats 4500000
 
 variable {l : Load .windowsArm} {k : Service} {p : Key} {s t u : State} {es : List Event}
 
-theorem startupFinish (e : Loaded .startup l p s) {c : BitVec 32} {v : State}
+theorem startupFinishFullFrame (e : Loaded .startup l p s) {c : BitVec 32} {v : State}
     (reply : Reply .startup p (startupEntry s) c v) :
     ∃ t, Segment (engine .startup p) p v (tailPlan p .arm .startup) t ∧
-      (model .startup).Post p s c t := by
+      (model .startup).Post p s c t ∧
+      (∀ a n, s.mem.canRead a n = true → t.mem.canRead a n = true) := by
   let f := p.frame .arm .startup
   have ready := startupReady e
   have fm := MemoryFrame.trans (startupMemory e) (replyFrame reply)
@@ -34,8 +35,8 @@ theorem startupFinish (e : Loaded .startup l p s) {c : BitVec 32} {v : State}
   obtain ⟨keepfp,keeplr⟩ := savedPair e.geometry (replyArea reply) fp lr
   rw [← top] at keepfp keeplr
   have donePC : t4.pc = p.ret := keeplr
-  refine ⟨t4,?path,donePC,⟨reply.live,donePC.trans e.ret.symm,?_,funext fm.perm,
-    startupKeep reply keepfp⟩,?_,rfl,fm.outside⟩
+  refine ⟨t4,?path,⟨donePC,⟨reply.live,donePC.trans e.ret.symm,?_,funext fm.perm,
+    startupKeep reply keepfp⟩,?_,rfl,fm.outside⟩,fm.readable⟩
   rotate_left
   · change v.sp+416+16 = s.sp
     rw [top,e.sp];bv_omega
@@ -74,6 +75,13 @@ theorem startupFinish (e : Loaded .startup l p s) {c : BitVec 32} {v : State}
     (.ret (.gpr 30)) (by rfl) pc3 reply.live ?_) ev3
   rw [startup12_eq _ t3]
   exact .stop _ (.inr donePC)
+
+theorem startupFinish (e : Loaded .startup l p s) {c : BitVec 32} {v : State}
+    (reply : Reply .startup p (startupEntry s) c v) :
+    ∃ t, Segment (engine .startup p) p v (tailPlan p .arm .startup) t ∧
+      (model .startup).Post p s c t := by
+  obtain ⟨t,path,out,_⟩ := startupFinishFullFrame e reply
+  exact ⟨t,path,out⟩
 
 theorem startup_verified : (model .startup).Verified := by
   intro l p s load

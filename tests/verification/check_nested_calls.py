@@ -18,6 +18,12 @@ CALLEES = {
     "quic_stream_acked": (("quic_ranges_add", 2), ("quic_stream_advance", 2), ("quic_stream_lost", 1)),
     "quic_stream_advance": (("quic_heap_free", 1), ("quic_ranges_remove", 1)),
     "quic_stream_reset_local": (("quic_stream_drop", 1),),
+    "quic_conn_free": (("quic_heap_free", 6), ("quic_stream_at", 1), ("quic_stream_free", 1)),
+    "quic_on_open_stream": (("quic_conn", 1), ("quic_stream_new", 1),
+                            ("quic_assign_ids", 1), ("quic_action", 1)),
+    "quic_stream_new": (("quic_alloc_slot", 1), ("quic_conn_index", 1), ("quic_stream_index", 1)),
+    "quic_stream_free": (("quic_conn_at", 1), ("quic_heap_free", 2),
+                         ("quic_stream_index", 1), ("quic_stream_at", 1)),
     "quic_stream_drop": (("quic_heap_free", 1), ("quic_stream_drop_rx", 1)),
     "quic_check_event": (("quic_check_addr", 2),),
     "quic_conn": (("quic_slot", 1),),
@@ -143,6 +149,10 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "RefAcked": ("quic_ref_acked", 1),
             "StreamAcked": ("quic_stream_acked", 1),
             "StreamAdvance": ("quic_stream_advance", 2),
+            "ConnFree": ("quic_conn_free", 2),
+            "OnOpenStream": ("quic_on_open_stream", 1),
+            "StreamNew": ("quic_stream_new", 2),
+            "StreamFree": ("quic_stream_free", 2),
             "StreamDrop": ("quic_stream_drop", 2),
             "CheckEvent": ("quic_check_event", 1),
             "OnClose": ("quic_on_close", 1),
@@ -501,7 +511,7 @@ def single_call_edges(parent, isa, registration):
     if parent == "Stream" and isa != "x86_64":
         widths = [8, 7, 8]
     if isa == "x86_64":
-        widths = {"Conn": [7, 7], "Stream": [8, 6, 7]}.get(parent, widths)
+        widths = {"Conn": [8, 7], "Stream": [8, 6, 7]}.get(parent, widths)
     for (pc, setup, raw, ret), width in zip(windows, widths, strict=True):
         require(len(setup) == width and all(a + len(data) == b for (a, data), (b, _) in
                 zip(setup, setup[1:] + [(pc, raw)], strict=True)), f"discontinuous {parent} setup")
@@ -582,8 +592,102 @@ def retirement_edges(isa, registration):
     return sites, entry, calls, inner, leaves, body, bytes(tail)
 
 
+def conn_free_registration(prefix, isa, target, profile):
+    root = "Quic.ConnFree.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    heap = f"(Quic.HeapFree.{prefix.split('.')[-1]}.registered{os}).image"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.tls, m.history, m.ring, m.token, m.tx, m.rx, m.slot, m.stream].map edge, "
+        f"[(m.heapEntry.toNat, {heap}.map UInt8.toNat, []), "
+        "((Quic.StreamAt.Registered.linkedEntry p).toNat, (Quic.StreamAt.Registered.image p).map UInt8.toNat, []), "
+        "((Quic.StreamFree.Registered.linkMap p).entry.toNat, "
+        "(Quic.StreamFree.Registered.fetchImage p).map UInt8.toNat, ([] : List Nat))])")
+
+
+def open_stream_registration(prefix, isa, target, profile):
+    root = "Quic.OnOpenStream.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    system = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    arch = prefix.split(".")[-1]
+    assign = f"(Quic.AssignIDs.{arch}.registered{system}).image"
+    action = f"(Quic.Action.{arch}.registered{system}).image"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.conn, m.create, m.assign, m.action].map edge, "
+        "[(m.connEntry.toNat, (Quic.Lookup.Linked.image p .connection).map UInt8.toNat, "
+        "(Quic.Lookup.Linked.tail p .connection).map UInt8.toNat), "
+        "(m.newEntry.toNat, (Quic.StreamNew.Registered.fetchImage p).map UInt8.toNat, []), "
+        f"(m.assignEntry.toNat, {assign}.map UInt8.toNat, []), "
+        f"(m.actionEntry.toNat, {action}.map UInt8.toNat, [])])")
+
+
+def stream_new_registration(prefix, isa, target, profile):
+    root = "Quic.StreamNew.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    alloc = f"(Quic.AllocSlot.{prefix.split('.')[-1]}.registered{os}).image"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.alloc, m.conn, m.index].map edge, "
+        f"[(m.allocEntry.toNat, {alloc}.map UInt8.toNat, []), "
+        "((Quic.ConnIndex.Registered.linkedEntry p).toNat, (Quic.ConnIndex.Registered.image p).map UInt8.toNat, "
+        "(Quic.ConnIndex.Registered.fetchPadding p).map UInt8.toNat), "
+        "((Quic.StreamIndex.Registered.linkedEntry p).toNat, (Quic.StreamIndex.Registered.image p).map UInt8.toNat, "
+        "(Quic.StreamIndex.Registered.fetchPadding p).map UInt8.toNat)])")
+
+
+def stream_free_registration(prefix, isa, target, profile):
+    root = "Quic.StreamFree.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    os = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    heap = f"(Quic.HeapFree.{prefix.split('.')[-1]}.registered{os}).image"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.conn, m.send, m.receive, m.index, m.slot].map edge, "
+        "[((Quic.ConnAt.Registered.linkedEntry p).toNat, (Quic.ConnAt.Registered.image p).map UInt8.toNat, "
+        "(Quic.ConnAt.Registered.fetchPadding p).map UInt8.toNat), "
+        f"(m.heapEntry.toNat, {heap}.map UInt8.toNat, []), "
+        "((Quic.StreamIndex.Registered.linkedEntry p).toNat, (Quic.StreamIndex.Registered.image p).map UInt8.toNat, "
+        "(Quic.StreamIndex.Registered.fetchPadding p).map UInt8.toNat), "
+        "((Quic.StreamAt.Registered.linkedEntry p).toNat, (Quic.StreamAt.Registered.image p).map UInt8.toNat, [])])")
+
+
+def release_edges(parent, isa, registration):
+    sites, entry, body, calls, windows, leaves = registration
+    nested = []
+    targets = {"OnOpenStream": (0, 1, 2, 3), "StreamNew": (0, 1, 2), "ConnFree": (0, 0, 0, 0, 0, 0, 1, 2),
+               "StreamFree": (0, 1, 1, 2, 3)}[parent]
+    for (pc, setup, raw, resume), index in zip(windows, targets, strict=True):
+        start = pc - entry
+        end = start + len(raw)
+        require(setup and start - len(setup) in sites and body[start-len(setup):start] == setup,
+                f"incorrect {parent} call preparation")
+        require(end in sites and end + len(resume) in sites and body[end:end+len(resume)] == resume,
+                f"incorrect {parent} continuation")
+        nested.append((pc, leaves[index][0], raw, resume))
+    padding = {"OnOpenStream": [0, 0], "StreamNew": [19, 0],
+               "ConnFree": [19, 0], "StreamFree": [1, 0]}[parent]
+    return sites, entry, calls, nested, leaves, body + (padding if isa == "riscv64" else []), b""
+
+
 def multiple_placement(args, target, path, model, registration, parent):
-    if parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
+    if parent in ("OnOpenStream", "StreamNew", "StreamFree", "ConnFree"):
+        sites, entry, calls, inner, leaves, body, tail = release_edges(parent, args.isa, registration)
+    elif parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
     elif parent in ("Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked", "StreamAdvance", "StreamDrop", "StreamResetLocal"):
         sites, entry, calls, inner, leaves, body, tail = stream_cleanup_edges(parent, args.isa, registration)
@@ -615,7 +719,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
-                                                              "ConnDeadline", "CheckEvent", "StreamDrop",
+                                                              "ConnDeadline", "CheckEvent", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamDrop",
                                                               "StreamResetLocal", "OnStreamReset", "StreamAdvance",
                                                               "Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked")])
     children = {}
@@ -626,6 +730,13 @@ def multiple_placement(args, target, path, model, registration, parent):
                 continue
             i = sites.index(pc - entry)
             start, resume, end = sites[i:i+3]
+            if parent == "OnOpenStream":
+                # release_edges has checked the entire resume window. Each child
+                # records just the first instruction in its incoming edge.
+                require(resume + len(after) >= end, "incomplete open-stream continuation")
+                after = after[:end - resume]
+            if parent in ("StreamNew", "ConnFree", "StreamFree"):
+                end = resume + len(after)
             require(bytes(raw) == image[start:resume] and bytes(after) == image[resume:end],
                     f"incorrect nested edge or continuation for {name}")
             edges.append(dict(site=hex(pc), bytes=bytes(raw).hex(), continuation=hex(entry+resume),
@@ -674,6 +785,14 @@ def check_multiple_callees(entry, records):
 
 
 def registration(name, prefix, isa, target, profile):
+    if name == "OnOpenStream":
+        return open_stream_registration(prefix, isa, target, profile)
+    if name == "StreamNew":
+        return stream_new_registration(prefix, isa, target, profile)
+    if name == "ConnFree":
+        return conn_free_registration(prefix, isa, target, profile)
+    if name == "StreamFree":
+        return stream_free_registration(prefix, isa, target, profile)
     if name in ("Conn", "Stream"):
         return lookup_registration(name, isa, profile)
     if name == "CheckEvent":

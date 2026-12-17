@@ -135,20 +135,20 @@ theorem step102 (e : Loaded c l p s) (f : At c p s t 13 102) :
   have atPC : u.regs.get? .PC = some (plus p.entry 102) :=
     (read_put_other _ .nextPC .PC _ (by decide)).trans f.pc
   have atNext : u.regs.get? .nextPC = some (plus p.entry 106) := read_put _ _ _
-  have target : plus p.entry 102 + sign_extend (m := 64) ((-694) : BitVec 21) = base := by
+  have target : plus p.entry 102 + sign_extend (m := 64) ((-726) : BitVec 21) = base := by
     have entry : p.entry = (image .send .linuxRV).entry+p.slide := by
       rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change p.entry + BitVec.ofNat 64 102 + (-694 : Address) = _
+    change p.entry + BitVec.ofNat 64 102 + (-726 : Address) = _
     rw [entry,BitVec.add_comm _ p.slide]
     simp only [BitVec.add_assoc]
     rw [BitVec.add_comm p.slide]
     rfl
   have aligned := (e.childFetch _ fu.stable 0 (by decide)).1
-  have effect := callEffect u _ _ (-694) atPC atNext
+  have effect := callEffect u _ _ (-726) atPC atNext
     (by rw [target]; simpa [plus,base] using aligned) (zca e fu.stable)
   rw [target] at effect
-  have dec : DecodedAt c p t 102 4 (.JAL (-694,r 1)) :=
-    full (by decide) (by decide) (decode_d4bff0ef t (noLanding e f.stable))
+  have dec : DecodedAt c p t 102 4 (.JAL (-726,r 1)) :=
+    full (by decide) (by decide) (decode_d2bff0ef t (noLanding e f.stable))
   have obs : observe .send p t = some ⟨plus p.entry 102,4,[]⟩ := by
     simp only [observe,f.pc,Bind.bind,Option.bind,offsetAt _ 102 (by decide)]
     rfl

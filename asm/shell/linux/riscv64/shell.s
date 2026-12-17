@@ -210,7 +210,7 @@ END_FUNCTION quic_shell_init
 /*
  * quic_shell_bind(ctx, addr, result) -> status: a non-blocking UDP socket bound
  * to the address (port 0 picks one), IPv6 only for an IPv6 address, with big
- * buffers; result gets its socket ID and local address.
+ * buffers. On OS failure return QUIC_OK with QUIC_NONE and cleanup results.
  * s1 ctx, s2 addr, s3 result, s4 fd, s5 the entry.
  */
 .set SB_SA, 0                           /* 32 bytes */
@@ -226,6 +226,12 @@ FUNCTION quic_shell_bind
     li      a0, QUIC_BUFFER_TOO_SMALL
     li      t1, QUIC_SH_MAX
     bgeu    t0, t1, 9f
+    li      t0, QUIC_NONE
+    sd      t0, QUIC_BR_SOCKET(s3)
+    sd      t0, QUIC_BR_HANDLE(s3)
+    sd      zero, QUIC_BR_CLOSE(s3)
+    sd      zero, QUIC_BR_CLEANUP(s3)
+    sd      zero, QUIC_BR_STARTED(s3)
     ld      t0, QUIC_ADDR_FAMILY(s2)
     li      a0, OS_AF_INET
     li      t1, 6
@@ -247,6 +253,7 @@ FUNCTION quic_shell_bind
     addi    a3, sp, (FL + SB_OPT)
     li      a4, 4
     SYSCALL SYS_SETSOCKOPT
+    bnez    a0, 7f
 1:  li      t0, SOCKET_BUFFER
     sw      t0, (FL + SB_OPT)(sp)
     mv      a0, s4
@@ -295,9 +302,11 @@ FUNCTION quic_shell_bind
     call    quic_shell_address
     li      a0, QUIC_OK
     j       9f
-7:  mv      a0, s4
+7:  sd      s4, QUIC_BR_HANDLE(s3)
+    mv      a0, s4
     SYSCALL SYS_CLOSE
-8:  li      a0, QUIC_OS_ERROR
+    sd      a0, QUIC_BR_CLOSE(s3)
+8:  li      a0, QUIC_OK
 9:  SLEAVE  SB_FRAME
 END_FUNCTION quic_shell_bind
 

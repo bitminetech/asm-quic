@@ -1,0 +1,89 @@
+import Proofs.QuicConnFreeX86Grant
+import Proofs.QuicConnFreeX86Fetch
+import Proofs.QuicConnFreeX86Bound
+import Proofs.QuicStreamAdvanceX86Memory
+import Proofs.QuicConnFreeFence
+
+namespace Quic.ConnFree.X86_64
+
+open X86
+open Quic.Baseline Quic.ConnFree.Registered
+open Quic.StreamAdvance.X86_64 (MemoryFrame)
+open Quic.HeapAlloc (Bytes readLE Write)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.Put24.Contract (Load Profile)
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 3500000
+
+variable {os : OS} {load : Load os.profile} {a : Invocation os} {s t : Cpu}
+
+theorem slot_entry (e : Loaded load a) {i : Nat} (ok : i < a.input.layout.streams)
+    (r : LookupReady a s a.calls.slot.actualEntry (a.calls.slot.actualCall + 5)
+      (ptr (buffers a) 928) (inputCell (buffers a))
+      (Quic.StreamFree.word a.input.layout.base.table) (Quic.StreamFree.word i)) :
+    slotEntry os a s := by
+  have len := (sizes os (buffers a)).slot
+  have out := outputCell_fit e
+  have t0 : Borrow os.profile (buffers a) (inputCell (buffers a))
+      (outputCell (buffers a)) (ptr (buffers a) 928) := by
+    have fit : 944 ≤ (buffers a).extent := a.input.room.metadata
+    exact e.geometry.borrow out (by omega) (by decide)
+  have t1 : Borrow os.profile (buffers a) (inputCell (buffers a))
+      (outputCell (buffers a)) (inputCell (buffers a)) :=
+    Borrow.stack (inputCell_fit e) (cells_apart e)
+  have linked := (lookup_code e r.frame).slot_link
+  have cv := e.geometry.leaf_valid .slot len
+  have away : ∀ i j, i < 24 → j < 8 → a.calls.slot.actualEntry + BitVec.ofNat 64 i ≠
+      outputCell (buffers a) + BitVec.ofNat 64 j :=
+    fun i j hi hj => e.geometry.output_image out.read .slot (i := i) (by omega) hj
+  have img : Quic.StreamAt.X86_64.memoryImage a.calls.slot.actualEntry s.mem =
+      Quic.StreamAt.Registered.image os.profile := by
+    rw [← e.slotImage]
+    apply List.map_congr_left
+    intro i hi
+    have limit := List.mem_range.mp hi
+    exact congrArg UInt8.ofBitVec (r.frame _ (e.geometry.text .slot (n := i) (by omega)))
+  have can : canonical (s.mem.readSize .q s.regs.rsp) = true := by
+    rw [r.link,e.link.slotPC e.incoming.1,BitVec.add_assoc]
+    have entry : (buffers a).entry = load.actualEntry := congrArg (·.actualEntry) e.caller
+    rw [← entry]
+    cases os <;> exact code_canonical e 284 (by decide)
+  have st := nested_slot e
+  have write : ∀ i < 8, a.writable (outputCell (buffers a) + BitVec.ofNat 64 i) :=
+    fun i hi => (e.writable _ (.inr
+      (Quic.HeapAlloc.Registered.offset_in e.geometry.stackValidWrite out.write hi))).1
+  have read : ∀ i < 8, a.readable ((buffers a).sp - 128 + BitVec.ofNat 64 i) :=
+    fun i hi => (e.readable _ (.inr (.inr
+      (Quic.HeapAlloc.Registered.offset_in e.geometry.stackValid st.read hi)))).1
+  have exec : ∀ i < 24, a.executable (a.calls.slot.actualEntry + BitVec.ofNat 64 i) :=
+    fun i hi => (e.codeExecutable _ (Part.member .slot _ _) _
+      (e.geometry.site .slot (d := i) (by omega))).1
+  have witness : ∃ layout : Quic.StreamAt.Layout (Quic.StreamAt.X86_64.input s).table (Quic.StreamAt.X86_64.input s).index,
+    layout.stateBase = s.regs.r15 ∧ s.regs.rdi = layout.stateBase + BitVec.ofNat 64 Quic.StreamAt.metadataOffset ∧
+    (Region.mk s.regs.rdx 8).Disjoint ⟨layout.stateBase, layout.stateSize⟩ := by
+    unfold Quic.StreamAt.X86_64.input
+    rw [r.arg0,r.arg1,r.arg2]
+    dsimp only
+    rw [r.tableWord,r.indexWord]
+    exact ⟨(a.input.arena e.geometry).lookup ok,r.state.symm,rfl,e.geometry.output_state out.read⟩
+  cases os <;> refine ⟨⟨a.readable,a.writable,a.executable,r.live,img,r.pc,witness,r.link,can,
+    by rw [r.arg0]; exact t0.aligned,
+    by rw [r.arg1]; exact t1.aligned,
+    by rw [r.arg2]; exact out.aligned,
+    by rw [r.sp]; exact lookup_stack e,r.df,
+    by rw [r.arg0]; exact t0.valid,
+    by rw [r.arg1]; exact t1.valid,
+    by rw [r.arg2]; exact out.fit,
+    by rw [r.sp]; exact st.fit,cv,
+    by rw [r.arg0]; exact lookup_read e t0,
+    by rw [r.arg1]; exact lookup_read e t1,
+    by rw [r.arg2]; exact write,
+    by rw [r.sp]; exact read,exec,
+    by rw [r.arg0,r.arg2]; exact t0.apart,
+    by rw [r.arg1,r.arg2]; exact t1.apart,
+    by rw [r.arg2,r.sp]; exact lookup_separate (buffers a),
+    by rw [r.arg2]; exact away,
+    by rw [r.arg2,r.sp,lookup_rsp]; exact linked⟩,rfl,rfl,rfl⟩
+
+end Quic.ConnFree.X86_64

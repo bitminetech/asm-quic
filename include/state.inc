@@ -373,6 +373,12 @@
 
 /* ---------------------------------------------------------------- Streams */
 
+/* quic_stream_new(state, request) -> status. Aligned little-endian u64s. */
+.set QSN_CONN, 0                        /* state-relative connection slot offset */
+.set QSN_ID, 8                          /* NONE for a pending local open */
+.set QSN_TAG, 16
+.set QSN_SIZE, 24
+
 .set S_GEN, 0                           /* u32 */
 .set S_USED, 4                          /* u32 */
 .set S_CONN, 8                          /* the connection slot */

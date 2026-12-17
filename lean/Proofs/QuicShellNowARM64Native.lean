@@ -74,12 +74,12 @@ theorem thunkAddress (q : Query) (e : Loaded l p s) :
     omega
   rw [e.linked.stub,e.linked.slot]
   cases q
-  · change ((0x14001dc78#64+l.slide) &&& _) + 4096 + 3000 = 0x14001ebb8#64+l.slide
-    rw [show 0x14001dc78#64+l.slide = (0x14001d000#64+l.slide)+0xc78 by bv_omega,
+  · change ((0x14001dcc8#64+l.slide) &&& _) + 4096 + 3000 = 0x14001ebb8#64+l.slide
+    rw [show 0x14001dcc8#64+l.slide = (0x14001d000#64+l.slide)+0xcc8 by bv_omega,
       page _ _ (by decide) al']
     bv_omega
-  · change ((0x14001dc84#64+l.slide) &&& _) + 4096 + 3008 = 0x14001ebc0#64+l.slide
-    rw [show 0x14001dc84#64+l.slide = (0x14001d000#64+l.slide)+0xc84 by bv_omega,
+  · change ((0x14001dcd4#64+l.slide) &&& _) + 4096 + 3008 = 0x14001ebc0#64+l.slide
+    rw [show 0x14001dcd4#64+l.slide = (0x14001d000#64+l.slide)+0xcd4 by bv_omega,
       page _ _ (by decide) al']
     bv_omega
 

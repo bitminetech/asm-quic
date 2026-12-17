@@ -36,7 +36,7 @@ structure Begun (l : Load .linuxRV) (x : Guest) (s : RAMMachine) : Prop where
   size : s.regs.get? .x13 = some (amount (key l x))
 
 theorem entryReg (h : Entry l x) (r : Register) [Inhabited (RegisterType r)]
-    (mem : r ∈ [.x2, .x5, .x6, .x7, .x10, .x11, .x12, .x13, .x14, .x15]) :
+    (mem : r ∈ [.x2, .x10, .x11, .x12]) :
     x.machine.regs.get? r = some (reg x.machine r) := by
   have hh := h.registers r mem
   unfold reg

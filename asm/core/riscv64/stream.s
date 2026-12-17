@@ -12,13 +12,13 @@
 /* ---------------------------------------------------------------- Slots */
 
 /*
- * quic_stream_new(id, local) -> a new stream of the connection with the ID (or
- * NONE), linked first in its list; 0 when no slot is free. s1 the connection.
+ * quic_stream_new(state, request) -> status. Link the first free stream
+ * to the connection in QSN_CONN. A pending local ID is NONE.
  */
 LOCAL_FUNCTION quic_stream_new
     ENTER   CONN_PTR_LOCALS
-    mv      s2, a0
-    mv      s3, a1
+    mv      s9, a0
+    mv      s0, a1
     ld      t0, ST_STREAM_OFF(s9)
     add     s4, s9, t0
     mv      a0, s4
@@ -28,10 +28,10 @@ LOCAL_FUNCTION quic_stream_new
     addi    a2, sp, FL
     addi    a3, sp, FL + 8
     call    quic_alloc_slot
-    beqz    a0, 10f
-    li      a0, 0
-    j       9f
-10: ld      t0, FL + 8(sp)
+    bnez    a0, 9f
+    ld      s1, QSN_CONN(s0)
+    add     s1, s1, s9
+    ld      t0, FL + 8(sp)
     add     s4, s4, t0
     sub     t0, s1, s9
     sd      t0, FL(sp)
@@ -43,20 +43,25 @@ LOCAL_FUNCTION quic_stream_new
     sd      a0, S_CONN(s4)
     lwu     t0, C_GEN(s1)
     sd      t0, S_CONN_GEN(s4)
-    sd      s2, S_ID(s4)
+    ld      a1, QSN_ID(s0)
+    ld      t1, QSN_TAG(s0)
+    sd      a1, S_ID(s4)
+    sd      t1, S_TAG(s4)
     li      t0, SF_TELL_OPEN
-    beqz    s3, 1f
+    addi    a1, a1, 1
+    bnez    a1, 1f
     ori     t0, t0, SF_LOCAL
 1:  sd      t0, S_FLAGS(s4)
     li      t0, NONE
     sd      t0, S_RX_FINAL(s4)
     CFG     t0, QUIC_CFG_STREAM_DATA
     sd      t0, S_RX_MAX(s4)
-    LDX     t0, s1, C_P_SD_LOCAL            # the peer's limit for streams it opened
-    beqz    s3, 2f
-    LDX     t0, s1, C_P_SD_REMOTE           # and for streams we opened
+    addi    t6, s1, 2047
+    ld      t0, (C_P_SD_LOCAL - 2047)(t6)
+    bnez    a1, 2f
+    ld      t0, (C_P_SD_REMOTE - 2047)(t6)
 2:  sd      t0, S_TX_MAX(s4)
-    LDX     t0, s1, C_STREAM_HEAD
+    ld      t0, (C_STREAM_HEAD - 2047)(t6)
     sd      t0, S_NEXT(s4)
     sub     t0, s4, s9
     sd      t0, FL(sp)
@@ -66,20 +71,26 @@ LOCAL_FUNCTION quic_stream_new
     call    quic_stream_index
     ld      a0, (FL + 8)(sp)
     SDX     a0, s1, C_STREAM_HEAD
-    mv      a0, s4
+    li      a0, 0
 9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_stream_new
 
 /*
- * quic_stream_free(stream): its chunks and segments go, it leaves the list of
+ * quic_stream_free(state, offset): its chunks and segments go, it leaves the list of
  * its connection, and the slot is free.
  */
 LOCAL_FUNCTION quic_stream_free
-    /* The connection and stream lookups reuse the same two frame words. */
     ENTER   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
-    mv      s2, a0
-    ld      a0, S_CONN(s2)
-    CONN_PTR
+    mv      s9, a0
+    ld      a1, 0(a1)
+    add     a1, a1, s9
+    mv      s2, a1
+    addi    a1, a1, S_CONN                 # borrow the slot's index word
+    addi    a0, s9, ST_CONN_OFF
+    addi    a2, sp, (FL + 8)
+    call    quic_conn_at
+    ld      a0, (FL + 8)(sp)
+    add     a0, a0, s9
     mv      s3, a0
 1:  ld      a0, S_Q_HEAD(s2)
     beqz    a0, 2f
@@ -117,6 +128,7 @@ LOCAL_FUNCTION quic_stream_free
     ld      t1, S_NEXT(s2)
     sd      t1, S_NEXT(a0)
 6:  sw      zero, S_USED(s2)
+    li      a0, QUIC_OK
     LEAVE   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_free
 
@@ -180,42 +192,54 @@ END_FUNCTION quic_assign_ids
 /* ---------------------------------------------------------------- Events of the application */
 
 /*
- * quic_on_open_stream(event): a new stream of ours on the connection; its ID
+ * quic_on_open_stream(event, state, actions) -> status: a new stream of ours on the connection; its ID
  * comes when MAX_STREAMS allows. STREAM_OPENED tells the application its
  * handle; a handle 0 means no slot was free or the connection is gone.
  */
 LOCAL_FUNCTION quic_on_open_stream
     ENTER   16 + 32, 0, 1
     mv      s5, a0
+    mv      s2, a1
+    mv      s3, a2
     addi    a1, a0, QUIC_EV_CONN
-    mv      a0, s9
+    mv      a0, s2
     addi    a2, sp, 80
     call    quic_conn
     ld      a0, 80(sp)
     beqz    a0, 7f
-    add     s1, s9, a0
+    add     s1, s2, a0
     ld      t0, C_STATE(s1)
     li      t1, CS_ACTIVE
     bne     t0, t1, 7f
-    li      a0, NONE
-    li      a1, 1
-    call    quic_stream_new
-    beqz    a0, 7f
+    li      t0, NONE
+    sd      t0, 88(sp)
     ld      t0, QUIC_EV_OPEN_TAG(s5)
-    sd      t0, S_TAG(a0)
-    mv      a0, s9
-    sub     t0, s1, a0
-    sd      t0, FL(sp)
+    sd      t0, 96(sp)
+    mv      a0, s2
+    addi    a1, sp, 80
+    call    quic_stream_new
+    bnez    a0, 7f
+    mv      a0, s2
+    ld      a1, 80(sp)
+    sd      a1, FL(sp)
     addi    a1, sp, FL
     call    quic_assign_ids
     j       9f
 7:  li      a0, QUIC_ACTION_STREAM_OPENED   # no stream: handle 0
     li      a1, QUIC_ACT_OPENED_SIZE
-    APPEND_ACTION (FL + 16), 9f
+    sd      a0, (FL + 16)(sp)
+    sd      a1, (FL + 24)(sp)
+    mv      a0, s3
+    addi    a1, sp, (FL + 16)
+    addi    a2, sp, (FL + 32)
+    call    quic_action
+    bnez    a0, 9f
+    ld      t1, (FL + 32)(sp)
+    add     t1, t1, s3
     ld      t0, QUIC_EV_CONN(s5)
-    sd      t0, QUIC_ACT_S_CONN(a0)
+    sd      t0, QUIC_ACT_S_CONN(t1)
     ld      t0, QUIC_EV_OPEN_TAG(s5)
-    sd      t0, QUIC_ACT_S_TAG(a0)
+    sd      t0, QUIC_ACT_S_TAG(t1)
 9:  LEAVE   16 + 32, 0, 1
 END_FUNCTION quic_on_open_stream
 
@@ -761,12 +785,12 @@ END_FUNCTION quic_ranges_remove
  * s2 id, s3 the stream number, s4 the error.
  */
 LOCAL_FUNCTION quic_peer_stream
-    ENTER   16
+    ENTER   32
     mv      s2, a0
     li      s4, 0
     andi    t0, s2, 2                       # unidirectional: we allow none
     beqz    t0, 1f
-    li      s4, ERR_STREAM_LIMIT
+11: li      s4, ERR_STREAM_LIMIT
     j       8f
 1:  mv      a0, s9
     li      a1, C_STREAM_HEAD
@@ -782,27 +806,29 @@ LOCAL_FUNCTION quic_peer_stream
     j       9f
 7:
     andi    t0, s2, 1                       # who opened it
-    ld      t1, C_ROLE(s1)
-    bne     t0, t1, 2f
-    srli    s3, s2, 2                       # ours: a stream we opened and is over, or one we never opened
+    ld      a2, C_ROLE(s1)
+    srli    s3, s2, 2
+    bne     t0, a2, 2f
     LDX     t0, s1, C_LOCAL_OPEN
     bltu    s3, t0, 8f
     li      s4, ERR_STREAM_STATE
     j       8f
-2:  srli    s3, s2, 2
-    LDX     t0, s1, C_PEER_MAX
-    bltu    s3, t0, 3f
-    li      s4, ERR_STREAM_LIMIT
-    j       8f
+2:  LDX     t0, s1, C_PEER_MAX
+    bgeu    s3, t0, 11b
 3:  LDX     s5, s1, C_PEER_OPEN
     bltu    s3, s5, 8f                      # opened before and over
 4:  bltu    s3, s5, 6f
     slli    a0, s5, 2
-    andi    t0, s2, 3
-    or      a0, a0, t0
-    li      a1, 0
+    andi    a1, s2, 3
+    or      a0, a0, a1
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    sd      a0, (FL + 8)(sp)
+    sd      zero, (FL + 16)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
     call    quic_stream_new
-    beqz    a0, 5f
+    bnez    a0, 5f
     addi    s5, s5, 1
     SDX     s5, s1, C_PEER_OPEN
     j       4b
@@ -822,7 +848,7 @@ LOCAL_FUNCTION quic_peer_stream
     j       9f
 8:  li      a0, 0
 9:  mv      a1, s4
-    LEAVE   16
+    LEAVE   32
 END_FUNCTION quic_peer_stream
 
 /*
@@ -1287,7 +1313,10 @@ LOCAL_FUNCTION quic_stream_tell
     ld      t0, C_FLAGS(s1)
     ori     t0, t0, CF_MAX_STREAMS
     sd      t0, C_FLAGS(s1)
-7:  mv      a0, s2
+7:  sub     t0, s2, s9
+    sd      t0, FL(sp)
+    addi    a1, sp, FL
+    mv      a0, s9
     call    quic_stream_free
     li      a0, 1
     j       9f

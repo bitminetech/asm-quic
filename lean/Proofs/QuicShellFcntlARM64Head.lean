@@ -20,7 +20,7 @@ def entryState (s : State) : State :=
 theorem reach (e : Loaded l p s) :
     Segment (engine p) p s (leadPlan p .arm) (entryState s) ∧
     (entryState s).pc = p.api ∧ Native p (entryState s) ∧
-    args (entryState s) = requestAt p s ∧ Frame p s.mem (entryState s).mem := by
+    args (entryState s) = requestAt p s ∧ Before p s.mem (entryState s).mem := by
   let f := p.frame .arm
   have g := e.geometry
   obtain ⟨r0,r8,r16⟩ := inputRooms g
@@ -36,9 +36,9 @@ theorem reach (e : Loaded l p s) :
   let t10 := op9 t9
   let t11 := op10 t10
   let t12 := op11 t11
-  have dest : plus p.entry 32 + 34348 = p.stub := by
+  have dest : plus p.entry 32 + 34380 = p.stub := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.stub]
-    change (0x100013f70#64+l.slide)+32 + 34348 = 0x10001c5bc#64+l.slide
+    change (0x100013f80#64+l.slide)+32 + 34380 = 0x10001c5ec#64+l.slide
     bv_omega
   have fm1 : Before p s.mem t1.mem := pushed e
   obtain ⟨lo,hi⟩ := spillRooms g
@@ -142,10 +142,10 @@ theorem reach (e : Loaded l p s) :
   have pc8 : t8.pc = plus p.entry 32 := by
     change t7.pc+4 = _
     rw [pc7];simp [plus, BitVec.add_assoc]
-  have ev8 : observe t8 (.bl 34348) = ⟨plus p.entry 32,4,[]⟩ := by
+  have ev8 : observe t8 (.bl 34380) = ⟨plus p.entry 32,4,[]⟩ := by
     simp only [observe,pc8]
   have pc9 : t9.pc = p.stub := by
-    change t8.pc + 34348 = _
+    change t8.pc + 34380 = _
     rw [pc8];exact dest
   have ev9 : observe t9 (.adr true (.gpr 16) 49152) = ⟨plus p.stub 0,4,[]⟩ := by
     simp only [observe,pc9];simp [plus]
@@ -160,7 +160,7 @@ theorem reach (e : Loaded l p s) :
   have api : t12.pc = p.api := by
     change t10.mem.read64 (reg t10 16 + 168) = _
     rw [slot];exact e.slotValue (t := t10) fm
-  refine ⟨?_,api,native,actual,loosen fm⟩
+  refine ⟨?_,api,native,actual,fm⟩
   have ev10 : observe t10 (.ldr .W64 .X64 false (.gpr 16) (.Offset (.gpr 16) 168)) = ⟨plus p.stub 4,4,[(.read,p.slot,8)]⟩ := by
     change (⟨t10.pc,4,[(.read,reg t10 16+168,8)]⟩ : Event) = _
     rw [pc10,slot]
@@ -195,7 +195,7 @@ theorem reach (e : Loaded l p s) :
     (.str .X64 (.gpr 2) (.Offset .sp 0)) (by rfl) pc7 e.live ?_) ev7
   rw [op7_eq _ t7 align w7]
   refine congrStep (bodyStep (t := t8) e (loosen fm) ⟨8,by decide⟩
-    (.bl 34348) (by rfl) pc8 e.live ?_) ev8
+    (.bl 34380) (by rfl) pc8 e.live ?_) ev8
   rw [op8_eq _ t8]
   refine congrStep (bridgeStep (t := t9) e (loosen fm) ⟨0,by decide⟩
     (.adr true (.gpr 16) 49152) (by rfl) (by simpa [plus] using pc9) e.live ?_) ev9

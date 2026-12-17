@@ -33,13 +33,13 @@ theorem resetHead (e : Loaded .reset l p s) :
   let t12 := reset11 t11
   let t13 := reset12 t12
   let t14 := reset13 t13
-  have dest : plus p.entry 77 + 5 + 4142 = p.stub := by
+  have dest : plus p.entry 77 + 5 + 4206 = p.stub := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.stub]
-    change (0x14001f540#64+l.slide)+77 + 5 + 4142 = 0x1400205c0#64+l.slide
+    change (0x14001f540#64+l.slide)+77 + 5 + 4206 = 0x140020600#64+l.slide
     bv_omega
-  have slot : p.stub + 6 + 5578 = p.slot := by
+  have slot : p.stub + 6 + 5514 = p.slot := by
     rw [e.linked.stub,e.linked.slot]
-    change 0x1400205c0#64+l.slide+6+5578 = 0x140021b90#64+l.slide
+    change 0x140020600#64+l.slide+6+5514 = 0x140021b90#64+l.slide
     bv_omega
   have fm := resetMemory e
   have fd : t2.regs.rdi = p.input := (e.inputs rfl).1
@@ -143,20 +143,20 @@ theorem resetHead (e : Loaded .reset l p s) :
     change t11.rip+9 = _
     rw [pc11];simp [plus, BitVec.add_assoc]
   have callSp : t12.regs.rsp = f := sp
-  have valid : canonical (t12.rip + 5 + 4142) = true := by
+  have valid : canonical (t12.rip + 5 + 4206) = true := by
     rw [pc12,dest];exact canonicalStub e
-  have ev12 : observe t12 ⟨.call (.rel 4142), 5⟩ = ⟨plus p.entry 77,5,[(.write,f-8,8)]⟩ := by
+  have ev12 : observe t12 ⟨.call (.rel 4206), 5⟩ = ⟨plus p.entry 77,5,[(.write,f-8,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,pc12,callSp]
   have pc13 : t13.rip = p.stub := by
-    change t12.rip + 5 + 4142 = _
+    change t12.rip + 5 + 4206 = _
     rw [pc12];exact dest
-  have ev13 : observe t13 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5578})), 6⟩ = ⟨plus p.stub 0,6,[(.read,p.slot,8)]⟩ := by
-    change (⟨t13.rip,6,[(.read,t13.rip+6+5578,8)]⟩ : Event) = _
+  have ev13 : observe t13 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5514})), 6⟩ = ⟨plus p.stub 0,6,[(.read,p.slot,8)]⟩ := by
+    change (⟨t13.rip,6,[(.read,t13.rip+6+5514,8)]⟩ : Event) = _
     rw [pc13,slot];simp [plus]
   have api : t14.rip = p.api := by
-    change t13.mem.readSize .q (t13.rip+6+5578) = _
+    change t13.mem.readSize .q (t13.rip+6+5514) = _
     rw [pc13,slot];exact e.slotValue (t := t13) fm
-  have gate : canonical (t13.mem.readSize .q (t13.rip+6+5578)) = true := by
+  have gate : canonical (t13.mem.readSize .q (t13.rip+6+5514)) = true := by
     change canonical t14.rip = true
     rw [api];exact e.canonicalApi
   refine ⟨?_,api⟩
@@ -198,10 +198,10 @@ theorem resetHead (e : Loaded .reset l p s) :
     ⟨.mov .q (.mem {base := some .rsp, disp := 64}) (.imm 0), 9⟩ (by rfl) pc11 e.live ?_) ev11
   rw [reset11_eq t11 e.live]
   refine congrStep (bodyStep (t := t12) e fm12 77 5 (by decide) (by decide) (by decide)
-    ⟨.call (.rel 4142), 5⟩ (by rfl) pc12 e.live ?_) ev12
+    ⟨.call (.rel 4206), 5⟩ (by rfl) pc12 e.live ?_) ev12
   rw [reset12_eq t12 e.live valid]
   refine congrStep (bridgeStep (t := t13) e fm
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5578})), 6⟩ (by rfl) pc13 e.live ?_) ev13
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5514})), 6⟩ (by rfl) pc13 e.live ?_) ev13
   rw [reset13_eq t13 e.live gate]
   exact .stop _ (.inl api)
 

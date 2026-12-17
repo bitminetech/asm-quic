@@ -483,6 +483,8 @@ LOCAL_FUNCTION quic_event
     b       9f
 2:  cmp     x9, #QUIC_EVENT_OPEN_STREAM
     b.ne    3f
+    mov     x1, x27
+    ldr     x2, [x28, #SC_ACTIONS]
     bl      quic_on_open_stream
     b       9f
 3:  cmp     x9, #QUIC_EVENT_STREAM_WRITE

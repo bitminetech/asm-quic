@@ -82,29 +82,38 @@ theorem success (h : Entry l x) (fit : (key l x).fits) :
     change (view x b).byteAt = _
     rw [m2,m1,bytes]; rfl
 
+theorem reachedWithFrame (h : Entry l x) :
+    let k := key l x
+    ∃ t, Executes (continuation l) (traceAt k) x.machine t ∧
+      t.regs.get? .x10 = some (status (k.commit (kind x))) ∧
+      Completed k (kind x) (view x x.machine).byteAt (view x t).byteAt ∧
+      t.regs.get? .PC = some (continuation l) ∧ Fr x t ∧ ContextFrame x.machine t := by
+  let k := key l x
+  by_cases fit : k.fits
+  · obtain ⟨t, run, f, frame, pc, stat, bytes⟩ := success h fit
+    refine ⟨t,run.finish pc,?_,?_,pc,f,frame⟩
+    · have eq : k.commit (kind x) = some ⟨k.count+k.requested,k.actionOffset,k.requestValue (kind x)⟩ :=
+        append_eq_some fit
+      rw [eq]; exact stat
+    · change Completed k (kind x) _ (view x t).byteAt
+      rw [bytes]; exact publishedMatches h.geometry fit _ _
+  · obtain ⟨t, run, f, frame, pc, stat, same⟩ := failure h fit
+    refine ⟨t,run.finish pc,?_,?_,pc,f,frame⟩
+    · have eq : k.commit (kind x) = none := append_eq_none (Nat.lt_of_not_ge fit)
+      rw [eq]; exact stat
+    · change Completed k (kind x) _ (view x t).byteAt
+      have equal : view x t = view x x.machine := by unfold view; rw [same]
+      rw [equal]; exact unchangedCompleted fit _
+
 theorem reached (h : Entry l x) :
     let k := key l x
     ∃ t, registered.execute l x (traceAt k) [] t ∧
       registered.status t = status (k.commit (kind x)) ∧
       Completed k (kind x) (view x x.machine).byteAt (registered.after t) ∧
       registered.abi l x t := by
-  let k := key l x
-  by_cases fit : k.fits
-  · obtain ⟨t, run, f, frame, pc, stat, bytes⟩ := success h fit
-    refine ⟨{x with machine := t}, ⟨run.finish pc,rfl,rfl⟩,?_,?_,pc,f.1,frame⟩
-    · change reg t .x10 = status (k.commit (kind x))
-      have eq : k.commit (kind x) = some ⟨k.count+k.requested,k.actionOffset,k.requestValue (kind x)⟩ :=
-        append_eq_some fit
-      rw [eq, reg, stat]; rfl
-    · change Completed k (kind x) _ (view x t).byteAt
-      rw [bytes]; exact publishedMatches h.geometry fit _ _
-  · obtain ⟨t, run, f, frame, pc, stat, same⟩ := failure h fit
-    refine ⟨{x with machine := t}, ⟨run.finish pc,rfl,rfl⟩,?_,?_,pc,f.1,frame⟩
-    · change reg t .x10 = status (k.commit (kind x))
-      have eq : k.commit (kind x) = none := append_eq_none (Nat.lt_of_not_ge fit)
-      rw [eq, reg, stat]; rfl
-    · change Completed k (kind x) _ (view x t).byteAt
-      have equal : view x t = view x x.machine := by unfold view; rw [same]
-      rw [equal]; exact unchangedCompleted fit _
+  obtain ⟨t,run,stat,out,pc,f,frame⟩ := reachedWithFrame h
+  refine ⟨{x with machine := t}, ⟨run,rfl,rfl⟩,?_,out,pc,f.1,frame⟩
+  change reg t .x10 = _
+  rw [reg,stat];rfl
 
 end Quic.Action.RISCV64

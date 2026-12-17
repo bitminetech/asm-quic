@@ -167,18 +167,20 @@ LOCAL_FUNCTION quic_conn_free
     add     $SP_SIZE, %rbp
     dec     %r12
     jnz     1b
-2:  mov     C_STREAM_HEAD(%rbx), %rdi       /* every stream of the connection */
-    cmp     $-1, %rdi
+    mov     C_STREAM_HEAD(%rbx), %r12       /* every stream of the connection */
+2:  cmp     $-1, %r12
     je      3f
-    STREAM_PTR
-    mov     %rax, %rdi
+    STREAM_PTR 0, 0, %r12
+    mov     S_NEXT(%rax), %r12             /* save the successor before unlink */
+    lea     40(%rsp), %rsi
+    mov     %r15, %rdi
     call    quic_stream_free
     jmp     2b
-3:  movq    $0, C_TLS(%rbx)
-    movq    $0, C_SENT(%rbx)
-    movq    $0, C_TOKEN(%rbx)
-    movl    $0, C_USED(%rbx)
-    xor     %eax, %eax
+3:  xor     %eax, %eax
+    mov     %rax, C_TLS(%rbx)
+    mov     %rax, C_SENT(%rbx)
+    mov     %rax, C_TOKEN(%rbx)
+    mov     %eax, C_USED(%rbx)
     LEAVE   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_conn_free
 

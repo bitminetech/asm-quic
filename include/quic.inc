@@ -187,6 +187,11 @@
 /* BindResult: the output of quic_shell_bind. */
 .set QUIC_BR_SOCKET, 0                  /* the socket ID for events and actions */
 .set QUIC_BR_LOCAL, 8                   /* the local Address */
+/* QUIC_NONE in SOCKET selects this report in place of LOCAL. */
+.set QUIC_BR_HANDLE, 8                  /* native handle or QUIC_NONE */
+.set QUIC_BR_CLOSE, 16                  /* native close return bits */
+.set QUIC_BR_CLEANUP, 24                /* WSACleanup return bits */
+.set QUIC_BR_STARTED, 32                /* acquired Winsock reference */
 .set QUIC_BR_SIZE, 40
 
 .set QUIC_RECEIVE_MAX, 2048             /* the largest datagram the shell reads */

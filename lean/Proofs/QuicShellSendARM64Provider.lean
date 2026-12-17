@@ -49,11 +49,11 @@ theorem provider_macos {l : Load .macosArm} (e : Loaded .send .macos l p s) {q :
   have g := e.geometry
   have broad := h.broad
   have atPC := h.pc
-  let b : Stub := ⟨0x10001c580,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩
+  let b : Stub := ⟨0x10001c5b0,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩
   have mem : b ∈ (image .send (profile .macos)).imports := .head _
   have destEq : plus p.entry 148+33340 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x1000142b0#64+l.slide)+148+33340 = 0x10001c580#64+l.slide
+    change (0x1000142e0#64+l.slide)+148+33340 = 0x10001c5b0#64+l.slide
     bv_omega
   let t1 := op9400208f u
   have pc0 : u.pc = plus p.entry 148 := atPC
@@ -73,8 +73,8 @@ theorem provider_macos {l : Load .macosArm} (e : Loaded .send .macos l p s) {q :
       change (4295081984+l.slide.toNat)%4096 = 0
       omega
     rw [e.linked.slide]
-    change ((0x10001c580#64+l.slide) &&& _) + _ + _ = 0x100028080#64+l.slide
-    rw [show 0x10001c580#64+l.slide = (0x10001c000#64+l.slide)+1408 by bv_omega,
+    change ((0x10001c5b0#64+l.slide) &&& _) + _ + _ = 0x100028080#64+l.slide
+    rw [show 0x10001c5b0#64+l.slide = (0x10001c000#64+l.slide)+1456 by bv_omega,
       page _ _ (by decide) low]
     bv_omega
   let t2 := op90000070 t1
@@ -117,7 +117,7 @@ theorem provider_macos {l : Load .macosArm} (e : Loaded .send .macos l p s) {q :
   have call : Calling .macos p s w next .first q t4 :=
     ⟨ready,h.broad,h.stored,h.ctx,h.here,h.limit,h.aligned,h.x18,h.vec,h.tp⟩
   have path : Segment (engine .macos p) p.ret u
-      [cpu .send .macosArm p 148 4 .none,bridge p ⟨0x10001c580,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩ 0 4 false,bridge p ⟨0x10001c580,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩ 4 4 true,bridge p ⟨0x10001c580,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩ 8 4 false] t4 := by
+      [cpu .send .macosArm p 148 4 .none,bridge p ⟨0x10001c5b0,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩ 0 4 false,bridge p ⟨0x10001c5b0,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩ 4 4 true,bridge p ⟨0x10001c5b0,[0x70,0x00,0x00,0x90,0x10,0x42,0x40,0xf9,0x00,0x02,0x1f,0xd6],0x100028080⟩ 8 4 false] t4 := by
     refine congrStep (bodyStep (t := u) e broad ⟨37,by decide⟩
       (.bl 33340) (by rfl) pc0 h.live (by intro h;cases h) ?_) ev0
     rw [op9400208f_eq _ u]
@@ -142,11 +142,11 @@ theorem provider_windows {l : Load .windowsArm} (e : Loaded .send .windows l p s
   have g := e.geometry
   have broad := h.broad
   have atPC := h.pc
-  let b : Stub := ⟨0x14001dce4,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩
+  let b : Stub := ⟨0x14001dd34,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩
   have mem : b ∈ (image .send (profile .windows)).imports := .head _
   have destEq : plus p.entry 148+3296 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x14001cf70#64+l.slide)+148+3296 = 0x14001dce4#64+l.slide
+    change (0x14001cfc0#64+l.slide)+148+3296 = 0x14001dd34#64+l.slide
     bv_omega
   let t1 := op94000338 u
   have pc0 : u.pc = plus p.entry 148 := atPC
@@ -166,8 +166,8 @@ theorem provider_windows {l : Load .windowsArm} (e : Loaded .send .windows l p s
       change (5368827904+l.slide.toNat)%4096 = 0
       omega
     rw [e.linked.slide]
-    change ((0x14001dce4#64+l.slide) &&& _) + _ + _ = 0x14001ec38#64+l.slide
-    rw [show 0x14001dce4#64+l.slide = (0x14001d000#64+l.slide)+3300 by bv_omega,
+    change ((0x14001dd34#64+l.slide) &&& _) + _ + _ = 0x14001ec38#64+l.slide
+    rw [show 0x14001dd34#64+l.slide = (0x14001d000#64+l.slide)+3380 by bv_omega,
       page _ _ (by decide) low]
     bv_omega
   let t2 := opb0000010 t1
@@ -210,7 +210,7 @@ theorem provider_windows {l : Load .windowsArm} (e : Loaded .send .windows l p s
   have call : Calling .windows p s w next .first q t4 :=
     ⟨ready,h.broad,h.stored,h.ctx,h.here,h.limit,h.aligned,h.x18,h.vec,h.tp⟩
   have path : Segment (engine .windows p) p.ret u
-      [cpu .send .windowsArm p 148 4 .none,bridge p ⟨0x14001dce4,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩ 0 4 false,bridge p ⟨0x14001dce4,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩ 4 4 true,bridge p ⟨0x14001dce4,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩ 8 4 false] t4 := by
+      [cpu .send .windowsArm p 148 4 .none,bridge p ⟨0x14001dd34,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩ 0 4 false,bridge p ⟨0x14001dd34,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩ 4 4 true,bridge p ⟨0x14001dd34,[0x10,0x00,0x00,0xb0,0x10,0x1e,0x46,0xf9,0x00,0x02,0x1f,0xd6],0x14001ec38⟩ 8 4 false] t4 := by
     refine congrStep (bodyStep (t := u) e broad ⟨37,by decide⟩
       (.bl 3296) (by rfl) pc0 h.live (by intro h;cases h) ?_) ev0
     rw [op94000338_eq _ u]

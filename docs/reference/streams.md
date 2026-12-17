@@ -40,77 +40,135 @@ Streams and flow control.
 
 ## Function `quic_stream_new`
 
-Starts a stream slot.
+Starts a bidirectional stream and links it at the head of its connection.
 
 ### Signature
 
 ```
-quic_stream_new(id, local) -> stream
+quic_stream_new(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | u64: the stream ID, or NONE until MAX_STREAMS allows one |
-| `local` | input | u64: 1 when we open it |
+| `state` | state | Aligned QUIC state containing the connection and stream tables |
+| `request` | input | Three aligned little-endian u64 words, 24 bytes in total |
+
+The request holds the state-relative connection slot offset at byte 0,
+the initial stream ID at byte 8 and the application tag at byte 16.
+For a local open, the ID is `NONE` until `quic_assign_ids` assigns it.
+For a peer open, the ID is the peer's bidirectional stream ID and the tag
+is zero. The caller checks the stream count limit advertised to the peer and
+opens any required intervening IDs in order under RFC 9000 section 3.2.
+
+### Returns
+
+- `QUIC_OK` after creating the stream.
+- `QUIC_BUFFER_TOO_SMALL` when the table has no free slot, including a zero-slot table. The entire state stays unchanged.
+
+### Caller must
+
+- Supply exclusive access to a valid state with disjoint connection and stream tables, an occupied connection, and a separate read-only request.
+- Supply a finite, duplicate-free list of live streams belonging to that connection. A peer ID must be new and permitted by the connection's role and current limits.
+- Keep code, input buffers and the stack mapped and protected throughout the call.
+
+The caller treats the addresses, table geometry, used bits, owner index and
+local versus peer choice as public. The only public result is the status.
+The tag, other ID bits, generations, limits and remaining state may be
+secret. The caller protects the state, request and retired stack, and
+controls invocation timing and disclosure of stream data.
 
 ### Function does
 
-- Links the stream first in the list of the connection.
-- Returns 0 when no slot is free.
+- Takes the first free slot with [the slot allocator](node.md#function-quic_alloc_slot). It increments the generation modulo 2³², sets the used word and clears stale fields.
+- Records the connection index and generation, ID, tag, previous head and opening flags. The receive final size starts at `NONE`.
+- Sets receive credit from the configured stream limit. Initial send credit uses the peer's remote-stream limit for local opens and its local-stream limit for peer opens.
+- Installs the new stream index as the connection's head. All other slots remain unchanged.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call or publishes a native address in the state.
+- Uses the application tag or the old slot generation to select a branch or a memory address.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Scans at most the configured number of stream slots.
+- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64 and 128 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_stream_new`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `id`, `local`.
+- Argument order: `state`, `request`. Both arguments are pointers.
+
+### Reference
+
+- [Stream creation](../../lean/Reference/QuicStreamNew.lean) specifies slot selection, initialization, publication and the unchanged state on exhaustion.
+
+### Proofs
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-stream-new.md)
 
 ## Function `quic_stream_free`
 
-Frees a stream.
+Releases a live stream and removes it from its connection's list.
 
 ### Signature
 
 ```
-quic_stream_free(stream)
+quic_stream_free(state, offset) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
+| `state` | state | The complete writable [node state](node.md), with its initialized slot tables and heap |
+| `offset` | input | One aligned little-endian u64 byte offset from the state base to the stream slot |
+
+### Returns
+
+- `QUIC_OK` after releasing the stream.
+
+### Caller must
+
+- Provide an exclusive, eight-byte aligned arena with independently accessible extent covering the state. Keep the input word separate from state and the entire nested stack.
+- Identify a live stream in the initialized stream table. Its connection index selects a live connection. That connection's list contains the stream exactly once, uses valid live indices and ends in `NONE`.
+- Supply two finite, disjoint chains of owned allocations for the send queue and received segments. End each chain with zero and maintain the [heap invariants](node.md#function-quic_heap_free). No other owner may retain the released storage.
+- Treat table layout, slot indices, list order, chain offsets and allocator metadata as public. Protect payload bytes and unrelated fields.
 
 ### Function does
 
-- Frees its chunks and segments, unlinks it from its connection, and frees the slot.
+- Detach each send chunk from the head and release it. Then detach and release each receive segment in order.
+- Replace the connection head or the predecessor's next index with the stream's successor.
+- Clear the stream's 32-bit used field. Preserve its generation. The remaining stale fields in this free slot carry no ownership.
 
 ### Function never
 
-- Makes an OS call.
+- Release storage twice, change the order of surviving streams, or modify a different connection.
+- Modify the input word, make an OS call or retain a pointer.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own including the x86-64 return address is 128 bytes on x86-64 and ARM64 and 144 bytes on RISC-V. Reserve additional stack for the lookup and heap callees.
+- The [direct vectors](../../tests/verification/quic_conn_free_vectors.c) cover head, interior and tail removal, empty chains, mixed send and receive chains, and remaining-list cleanup.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_stream_free`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `stream`.
+- Argument order: `state`, `offset`. Both arguments are pointers.
+
+### Reference
+
+- [Stream release](../../lean/Reference/QuicStreamFree.lean) defines queue ownership, ordered removal and the resulting directory.
+
+### Proofs
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-stream-free.md)
 
 ## Function `quic_stream_find`
 
@@ -273,40 +331,59 @@ The `equal` statements cover Linux, Windows and macOS on
 
 ## Function `quic_on_open_stream`
 
-Opens a stream for the application.
+Requests a locally initiated bidirectional stream for the application.
 
 ### Signature
 
 ```
-quic_on_open_stream(event)
+quic_on_open_stream(event, state, actions) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`OpenStreamEvent`](node.md#type-openstreamevent) |
+| `event` | Input | A checked 32-byte [OpenStreamEvent](node.md#type-openstreamevent) |
+| `state` | State | Initialized state arena containing the connection and stream tables |
+| `actions` | State | Initialized action ByteList |
+
+### Returns
+
+- `QUIC_OK` after creating a stream or appending a failure notification.
+- `QUIC_BUFFER_TOO_SMALL` when a failure notification is required and fewer than 40 action bytes remain. Both state buffers stay unchanged.
+
+### Caller must
+
+- Supply three disjoint, eight-byte aligned buffers with independently established accessible extents. Keep them separate from the code and the complete call stack.
+- Supply valid connection and stream tables. For a matching active connection, preserve the ownership and list invariants of [stream creation](#function-quic_stream_new) and the opening history and credit invariants of [ID assignment](#function-quic_assign_ids).
+- Supply a [valid action list](node.md#function-quic_action) with offset 24 and an eight-byte aligned byte count. The event dispatcher reserves room for the failure notification and later required actions before consuming the event.
+- Protect the tag and all private state. Handle validity, active status, table occupancy, list order, pending-ID positions, role, opening counts, limit and action capacity determine the control path and addresses.
 
 ### Function does
 
-- Opens a stream of ours; its ID comes when MAX_STREAMS allows.
-- Adds STREAM_OPENED with handle 0 when no slot is free or the connection is not up.
+- Resolve the event's connection handle. For an active connection with a free slot, open a pending stream with the event tag. Assign available IDs to pending local streams in opening order up to the peer's limit. The action list is unchanged.
+- For a stale or unknown handle, an inactive connection or a full table, leave the arena unchanged. Append a 40-byte `STREAM_OPENED` action with handle zero, the event connection handle and the original tag if there is room.
+- Leave successful changes provisional until the enclosing step publishes its results.
 
 ### Function never
 
-- Makes an OS call.
+- Modify the event, submit a queued action, perform an OS operation or use the application tag to choose an address or branch.
+
+### Verification
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-on-open-stream.md)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- The handler itself uses 96 bytes on x86-64 including the return address, 144 bytes on ARM64 and 160 bytes on RISC-V. Reserve additional stack for the deepest callee path.
+- The [direct vectors](../../tests/verification/quic_on_open_stream_vectors.c) cover both roles, pending and assigned streams, exhausted tables, stale handles and the action-capacity boundary.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_open_stream`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `event`.
+- Argument order: `event`, `state`, `actions`. All three arguments are pointers.
 
 ## Function `quic_on_stream_write`
 
@@ -1082,7 +1159,7 @@ quic_peer_stream(id) -> (stream, error)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -1390,7 +1467,7 @@ quic_stream_tell(stream) -> freed
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
 
 ### ABI
 

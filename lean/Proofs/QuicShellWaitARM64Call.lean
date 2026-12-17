@@ -41,16 +41,16 @@ theorem counterEntry {l cl : Load .windowsArm} (e : Loaded .wait .windows l p s)
   have pc1 : u.pc = plus p.entry 36 := initPC
   have ev1 : observe u (.addSubImm .W64 .ADD (.gpr 0) .sp 96 false) = ⟨plus p.entry 36,4,Operand.data .wait .windowsArm p .none⟩ := by
     simp only [observe,pc1,Operand.data]
-  let t3 := op97fffee6 t2
+  let t3 := op97fffeda t2
   have pc2 : t2.pc = plus p.entry 40 := by
     change u.pc+4 = _
     rw [pc1];simp [plus, BitVec.add_assoc]
-  have ev2 : observe t2 (.bl (-1128)) = ⟨plus p.entry 40,4,Operand.data .wait .windowsArm p .none⟩ := by
+  have ev2 : observe t2 (.bl (-1176)) = ⟨plus p.entry 40,4,Operand.data .wait .windowsArm p .none⟩ := by
     simp only [observe,pc2,Operand.data]
   have target : t3.pc = (p.child .wait .arm).entry := by
-    change t2.pc+(-1128) = 0x14001ccf0#64 + p.slide
+    change t2.pc+(-1176) = 0x14001cd10#64 + p.slide
     rw [pc2,e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change 0x14001d130#64+l.slide+40+(-1128) = 0x14001ccf0#64+l.slide
+    change 0x14001d180#64+l.slide+40+(-1176) = 0x14001cd10#64+l.slide
     bv_omega
   have back : (p.child .wait .arm).ret = plus p.entry 44 := childRet e.linked bind
 
@@ -65,17 +65,17 @@ theorem counterEntry {l cl : Load .windowsArm} (e : Loaded .wait .windows l p s)
   rotate_left
   · change u.sp = p.frame .wait .windowsArm - 0
     simpa using h.sp
-  · simpa [t3,t2,op97fffee6,op910183e0,reg,RegFile.write,RegFile.read] using h.arg
-  · simpa [t3,t2,op97fffee6,op910183e0,reg,RegFile.write,RegFile.read] using h.deadline
-  · simpa [t3,t2,op97fffee6,op910183e0,reg,RegFile.write,RegFile.read] using h.x18
+  · simpa [t3,t2,op97fffeda,op910183e0,reg,RegFile.write,RegFile.read] using h.arg
+  · simpa [t3,t2,op97fffeda,op910183e0,reg,RegFile.write,RegFile.read] using h.deadline
+  · simpa [t3,t2,op97fffeda,op910183e0,reg,RegFile.write,RegFile.read] using h.x18
   have trail : Segment (engine .windows p) p.ret u
       ((Wait.beginPlan p .windowsArm).drop 9) t3 := by
     refine congrStep (bodyStep (t := u) e h.broad ⟨9,by decide⟩
       (.addSubImm .W64 .ADD (.gpr 0) .sp 96 false) (by rfl) pc1 h.live (by intro h;cases h) ?_) ev1
     rw [op910183e0_eq _ u]
     refine congrStep (bodyStep (t := t2) e h.broad ⟨10,by decide⟩
-      (.bl (-1128)) (by rfl) pc2 h.live (by intro h;cases h) ?_) ev2
-    rw [op97fffee6_eq _ t2]
+      (.bl (-1176)) (by rfl) pc2 h.live (by intro h;cases h) ?_) ev2
+    rw [op97fffeda_eq _ t2]
     exact .nil _
   exact init.append trail
 

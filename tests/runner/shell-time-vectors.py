@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 
-def run(target, image, llvm, *emulator, udp=False):
+def run(target, image, llvm, *emulator, udp=False, bind=False):
     os, isa = target.split("-")
     arm = isa == "arm64"
     rv = isa == "riscv64"
@@ -23,7 +23,7 @@ def run(target, image, llvm, *emulator, udp=False):
 
     def copy(name, pc, last, returns=1):
         data = bytearray()
-        while len(data) < 512:
+        while len(data) < (1024 if bind else 512):
             raw, op = code[pc + len(data)]
             data.extend(raw)
             if op == last:
@@ -34,16 +34,25 @@ def run(target, image, llvm, *emulator, udp=False):
         raise ValueError(f"no {last} in {name}")
 
     routines = ("send", "receive") if udp else ("wait", "clock")
+    if bind:
+        routines = ("bind",)
     for fn in routines:
         name = ("_" if os == "macos" else "") + "quic_shell_" + fn
         copy("quic_shell_" + fn, symbols[name], "retq" if isa == "x86_64" else "ret")
-    if udp:
+    if bind and os == "linux":
+        copy("quic_shell_close", symbols["quic_shell_close"], "retq" if isa == "x86_64" else "ret")
+    if udp or bind:
         for fn in ("quic_shell_sockaddr", "quic_shell_address"):
             copy(fn, symbols[fn], "retq" if isa == "x86_64" else "ret", returns=2)
     if os == "windows":
-        if not udp:
+        if bind:
+            for fn in ("quic_shell_wsa_start", "quic_shell_no_connreset"):
+                copy(fn, symbols[fn], "ret" if arm else "retq")
+        elif not udp:
             copy("quic_shell_now", symbols["quic_shell_now"], "ret" if arm else "retq")
-        for name in (("sendto", "recvfrom") if udp else
+        windows = ("WSAStartup", "socket", "ioctlsocket", "WSAIoctl", "setsockopt", "bind",
+                   "getsockname", "closesocket", "WSACleanup")
+        for name in (windows if bind else ("sendto", "recvfrom") if udp else
                      ("Sleep", "QueryPerformanceCounter", "QueryPerformanceFrequency", "WSAPoll",
                       "GetSystemTimeAsFileTime", "BCryptGenRandom")):
             pc = symbols[name]
@@ -60,16 +69,22 @@ def run(target, image, llvm, *emulator, udp=False):
     if os == "macos":
         indirect = subprocess.check_output([Path(llvm) / "llvm-objdump", "--macho",
                                             "--indirect-symbols", image], text=True)
-        for name in (("sendto", "recvfrom") if udp else ("clock_gettime_nsec_np", "getentropy", "poll")):
+        if bind:
+            copy("quic_shell_fcntl", symbols["quic_shell_fcntl"], "ret" if arm else "retq")
+        darwin = ("socket", "fcntl", "setsockopt", "bind", "getsockname", "close")
+        for name in (darwin if bind else ("sendto", "recvfrom") if udp else
+                     ("clock_gettime_nsec_np", "getentropy", "poll")):
             stub, slot = [int(a, 16) for a in re.findall(
                 rf"^0x([0-9a-f]+)\s+\d+\s+_{name}$", indirect, re.M)]
             copy(name, stub, "br" if arm else "jmpq")
             blocks[slot] = ".quad provider_" + name
-    suite = "udp" if udp else "time"
+    suite = "bind" if bind else "udp" if udp else "time"
     base = min(blocks) & ~4095
     boot = ("bl run\nmov x8, #93\nsvc #0" if arm else
             "call run\nli a7, 93\necall" if rv else
             "call run\nmov %eax, %edi\nmov $60, %eax\nsyscall")
+    if bind and arm and os == "macos":
+        boot += "\nprovider_fcntl:\nldr x2, [sp]\nb check_fcntl"
     with tempfile.TemporaryDirectory() as tmp:
         asm, test = Path(tmp) / "time.s", Path(tmp) / "test"
         asm.write_text('.section .text.time,"ax"\n.p2align 12\n' +
@@ -87,12 +102,12 @@ def run(target, image, llvm, *emulator, udp=False):
             # with a synchronous provider at each kernel boundary.
             root = Path(__file__).resolve().parents[2]
             shell = (root / "asm/shell/linux" / isa / "shell.s").read_text()
-            begin = shell.index(".set SS_SA" if udp else ".set SW_FDS")
+            begin = shell.index(".set SB_SA" if bind else ".set SS_SA" if udp else ".set SW_FDS")
             last = "END_FUNCTION quic_shell_" + routines[-1]
             end = shell.index(last, begin) + len(last)
             body = shell[begin:end] + "\n"
             pre = shell[:shell.index("LOCAL_FUNCTION quic_shell_sockaddr")]
-            if udp:
+            if udp or bind:
                 pre += shell[shell.index("LOCAL_FUNCTION quic_shell_sockaddr"):
                              shell.index("END_FUNCTION quic_shell_address") + len("END_FUNCTION quic_shell_address")] + "\n"
             call = "bl" if arm else "call"
@@ -109,4 +124,5 @@ def run(target, image, llvm, *emulator, udp=False):
 
 if __name__ == "__main__":
     udp = sys.argv[1] == "--udp"
-    run(*sys.argv[2 if udp else 1:], udp=udp)
+    bind = sys.argv[1] == "--bind"
+    run(*sys.argv[2 if udp or bind else 1:], udp=udp, bind=bind)

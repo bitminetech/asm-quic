@@ -4,7 +4,7 @@ typedef unsigned char Byte;
 typedef unsigned long long Word;
 
 enum {
-    CONN = 4096, STREAM = 8192, HEAP = 16384,
+    CONN = ST_FIXED, STREAM = ST_FIXED + C_SIZE, HEAP = 16384,
     HEAP_ORDER = 16, RING_ORDER = 11, SMALL_HEAP_ORDER = 12,
     RING = HEAP + HB_HEADER,
     RING_CAP = ((1U << RING_ORDER) - HB_HEADER) / SR_SIZE,
@@ -12,10 +12,11 @@ enum {
     GUARD = HEAP + (1U << RING_ORDER)
 };
 _Static_assert(ST_FIXED <= CONN && CONN + C_SIZE <= STREAM &&
-               STREAM + S_SIZE <= HEAP, "fixture state parts must be disjoint");
+               STREAM + 5 * S_SIZE <= HEAP, "fixture state parts must be disjoint");
 static _Alignas(16) Byte state[HEAP + (1U << HEAP_ORDER)];
 
 extern Word quic_conn_new(Byte *, const Word *, Word *);
+extern Word quic_stream_free(Byte *, const Word *);
 extern Word quic_conn_free(Byte *, const Word *);
 extern Word quic_history_reserve(Byte *, const Word *);
 
@@ -75,8 +76,79 @@ static int cleaned(void)
            get(CONN + C_STREAM_HEAD) == ~0ULL;
 }
 
+/* The target can be the head, an interior node or the tail. Use a
+   non-monotonic list so a table scan cannot stand in for the links. */
+static int release_stream(unsigned pos, unsigned sends, int whole_connection)
+{
+    const Word order[] = {3, 1, 4, 0, 2};
+    const Word offset = STREAM + order[pos] * S_SIZE;
+    const Word conn = CONN;
+    const Word next = pos == 4 ? ~0ULL : order[pos + 1];
+    const Word link = pos == 0 ? CONN + C_STREAM_HEAD : STREAM + order[pos - 1] * S_SIZE + S_NEXT;
+    initialize(HEAP_ORDER);
+    put(ST_STREAM_COUNT, 5);
+    state[CONN + C_USED] = 1;
+    put(CONN + C_STREAM_HEAD, order[0]);
+    for (unsigned i = 0; i < 5; ++i) {
+        const Word slot = STREAM + order[i] * S_SIZE;
+        put(slot, (1ULL << 32) | (17 + i));
+        put(slot + S_CONN, 0);
+        put(slot + S_NEXT, i == 4 ? ~0ULL : order[i + 1]);
+    }
+    /* Four allocated siblings with mixed transmit/receive ownership.
+       All must coalesce to the original free block. */
+    const Word step = 1ULL << (HEAP_ORDER - 2);
+    put(ST_HEAP_FREE + 8 * HEAP_ORDER, ~0ULL);
+    put(ST_HEAP_USED, 1ULL << HEAP_ORDER);
+    for (unsigned i = 0; i < 4; ++i) {
+        const Word block = HEAP + i * step;
+        put(block + HB_ORDER, HEAP_ORDER - 2);
+        put(block + HB_HEADER, i == 3 || i + 1 == sends ? 0 : block + step + HB_HEADER);
+    }
+    put(offset + S_Q_HEAD, sends ? HEAP + HB_HEADER : 0);
+    put(offset + S_RX_HEAD, sends == 4 ? 0 : HEAP + sends * step + HB_HEADER);
+    if (whole_connection) {
+        /* The parent has to preserve the successor across cleanup even
+           when this stream releases all four allocated siblings. */
+        if (quic_conn_free(state, &conn) != QUIC_OK ||
+            !cleaned() || !whole_heap_free() || get(offset + S_Q_HEAD) ||
+            get(offset + S_RX_HEAD))
+            return 0;
+        for (unsigned i = 0; i < 5; ++i) {
+            const Word slot = STREAM + order[i] * S_SIZE;
+            if (get(slot) != 17 + i ||
+                get(slot + S_NEXT) != (i == 4 ? ~0ULL : order[i + 1]))
+                return 0;
+        }
+        return 1;
+    }
+    if (quic_stream_free(state, &offset) != QUIC_OK || !whole_heap_free() ||
+        get(link) != next || get(offset + S_Q_HEAD) || get(offset + S_RX_HEAD) ||
+        get(offset) != 17 + pos || get(offset + S_NEXT) != next)
+        return 0;
+    for (unsigned i = 0; i < 5; ++i) {
+        const Word slot = STREAM + order[i] * S_SIZE;
+        if (i != pos && get(slot) != ((1ULL << 32) | (17 + i)))
+            return 0;
+        if (slot + S_NEXT != link && get(slot + S_NEXT) != (i == 4 ? ~0ULL : order[i + 1]))
+            return 0;
+    }
+    if (quic_conn_free(state, &conn) != QUIC_OK || !cleaned() || !whole_heap_free())
+        return 0;
+    for (unsigned i = 0; i < 5; ++i)
+        if (get(STREAM + order[i] * S_SIZE) != 17 + i)
+            return 0;
+    return 1;
+}
+
 int run(void)
 {
+    for (unsigned pos = 0; pos < 5; ++pos)
+        for (unsigned sends = 0; sends <= 4; ++sends)
+            for (int whole = 0; whole <= 1; ++whole)
+                if (!release_stream(pos, sends, whole))
+                    return 20 + 25 * whole + 5 * pos + sends;
+
     const Word offset = CONN;
     const Word reserve[] = { CONN, 1 };
     Word result = 0;

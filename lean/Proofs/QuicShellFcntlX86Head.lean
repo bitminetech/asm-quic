@@ -20,7 +20,7 @@ def entryState (s : Cpu) : Cpu :=
 theorem reach (e : Loaded l p s) :
     Segment (engine p) p s (leadPlan p .x86) (entryState s) ∧
     (entryState s).rip = p.api ∧ Native p (entryState s) ∧
-    args (entryState s) = requestAt p s ∧ Frame p s.mem (entryState s).mem := by
+    args (entryState s) = requestAt p s ∧ Before p s.mem (entryState s).mem := by
   let f := p.frame .x86
   have g := e.geometry
   obtain ⟨r0,r8,r16⟩ := inputRooms g
@@ -32,13 +32,13 @@ theorem reach (e : Loaded l p s) :
   let t6 := op5 t5
   let t7 := op6 t6
   let t8 := op7 t7
-  have dest : plus p.entry 21 + 5 + 42588 = p.stub := by
+  have dest : plus p.entry 21 + 5 + 42636 = p.stub := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.stub]
-    change (0x100014410#64+l.slide)+21 + 5 + 42588 = 0x10001ea86#64+l.slide
+    change (0x100014420#64+l.slide)+21 + 5 + 42636 = 0x10001eac6#64+l.slide
     bv_omega
-  have slot : p.stub + 6 + 30236 = p.slot := by
+  have slot : p.stub + 6 + 30172 = p.slot := by
     rw [e.linked.stub,e.linked.slot]
-    change 0x10001ea86#64+l.slide+6+30236 = 0x1000260a8#64+l.slide
+    change 0x10001eac6#64+l.slide+6+30172 = 0x1000260a8#64+l.slide
     bv_omega
   have frameSp1 : t1.regs.rsp = f := by
     change s.regs.rsp-8 = _
@@ -94,27 +94,27 @@ theorem reach (e : Loaded l p s) :
   have pc6 : t6.rip = plus p.entry 21 := by
     change t5.rip+2 = _
     rw [pc5];simp [plus, BitVec.add_assoc]
-  have valid : canonical (t6.rip + 5 + 42588) = true := by
+  have valid : canonical (t6.rip + 5 + 42636) = true := by
     rw [pc6,dest];exact canonicalStub e
   have native : Native p t8 := by
     refine ⟨e.live,e.df,congrArg (· - 8) callSp,alignedFrame g,?_,rfl⟩
     change (t2.mem.writeSize .q (t6.regs.rsp-8) (t6.rip+5)).readSize .q (f-8) = p.entry+26
     rw [callSp,Quic.DerIntGet.X86_64.readWordWrite,pc6];simp [plus,BitVec.add_assoc]
-  have ev6 : observe t6 ⟨.call (.rel 42588), 5⟩ = ⟨plus p.entry 21,5,[(.write,f-8,8)]⟩ := by
+  have ev6 : observe t6 ⟨.call (.rel 42636), 5⟩ = ⟨plus p.entry 21,5,[(.write,f-8,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,pc6,callSp]
   have pc7 : t7.rip = p.stub := by
-    change t6.rip + 5 + 42588 = _
+    change t6.rip + 5 + 42636 = _
     rw [pc6];exact dest
-  have ev7 : observe t7 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30236})), 6⟩ = ⟨plus p.stub 0,6,[(.read,p.slot,8)]⟩ := by
-    change (⟨t7.rip,6,[(.read,t7.rip+6+30236,8)]⟩ : Event) = _
+  have ev7 : observe t7 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30172})), 6⟩ = ⟨plus p.stub 0,6,[(.read,p.slot,8)]⟩ := by
+    change (⟨t7.rip,6,[(.read,t7.rip+6+30172,8)]⟩ : Event) = _
     rw [pc7,slot];simp [plus]
   have api : t8.rip = p.api := by
-    change t7.mem.readSize .q (t7.rip+6+30236) = _
+    change t7.mem.readSize .q (t7.rip+6+30172) = _
     rw [pc7,slot];exact e.slotValue (t := t7) fm
-  have gate : canonical (t7.mem.readSize .q (t7.rip+6+30236)) = true := by
+  have gate : canonical (t7.mem.readSize .q (t7.rip+6+30172)) = true := by
     change canonical t8.rip = true
     rw [api];exact e.canonicalApi
-  refine ⟨?_,api,native,actual,loosen fm⟩
+  refine ⟨?_,api,native,actual,fm⟩
   simp only [leadPlan]
   refine congrStep (bodyStep (t := s) e (MemoryFrame.refl _ _) 0 4 (by decide) (by decide) (by decide)
     ⟨.bin .sub .q (.reg .rsp) (.imm 8), 4⟩ (by rfl) pc0 e.live ?_) ev0
@@ -135,10 +135,10 @@ theorem reach (e : Loaded l p s) :
     ⟨.bin .xor .d (.reg .rax) (.reg .rax), 2⟩ (by rfl) pc5 e.live ?_) ev5
   rw [op5_eq t5 e.live]
   refine congrStep (bodyStep (t := t6) e (loosen fm2) 21 5 (by decide) (by decide) (by decide)
-    ⟨.call (.rel 42588), 5⟩ (by rfl) pc6 e.live ?_) ev6
+    ⟨.call (.rel 42636), 5⟩ (by rfl) pc6 e.live ?_) ev6
   rw [op6_eq t6 e.live valid]
   refine congrStep (bridgeStep (t := t7) e (loosen fm)
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30236})), 6⟩ (by rfl) pc7 e.live ?_) ev7
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30172})), 6⟩ (by rfl) pc7 e.live ?_) ev7
   rw [op7_eq t7 e.live gate]
   exact .stop _ (.inl api)
 

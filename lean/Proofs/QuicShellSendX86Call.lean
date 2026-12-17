@@ -110,11 +110,11 @@ theorem call_linux {l : Load .linuxX86} (e : Loaded .send .linux l p s)
       ⟨.lea .q .rdx {base := some .rsp, disp := 32}, 5⟩ (by rfl) pc4 h.live ?_) ev4
     rw [op488d542420_eq t4 h.live]
     exact .nil _
-  have atChild : t5.rip+5+(-679) = (image .send .linuxX86).adapter+p.slide := by
+  have atChild : t5.rip+5+(-727) = (image .send .linuxX86).adapter+p.slide := by
     have entry : p.entry = (image .send .linuxX86).entry+p.slide := by
       rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide];rfl
     rw [loc,entry]
-    change ((image .send .linuxX86).entry+p.slide)+BitVec.ofNat 64 82+5+(-679) = _
+    change ((image .send .linuxX86).entry+p.slide)+BitVec.ofNat 64 82+5+(-727) = _
     rw [BitVec.add_comm _ p.slide]
     simp only [BitVec.add_assoc]
     rw [BitVec.add_comm _ p.slide]
@@ -127,20 +127,20 @@ theorem call_linux {l : Load .linuxX86} (e : Loaded .send .linux l p s)
     regs := {t5.regs with rsp := p.frame .send .linuxX86-8},
     mem := u.mem.writeSize .q (p.frame .send .linuxX86-8) (plus p.entry (Send.adapterRet .linuxX86)),
     rip := (image .send .linuxX86).adapter+p.slide}
-  have updated : ope859fdffff t5 = v := by
-    unfold ope859fdffff v
+  have updated : ope829fdffff t5 = v := by
+    unfold ope829fdffff v
     rw [atChild,cont,sp];rfl
-  have canon : canonical (t5.rip+5+(-679)) = true := by
+  have canon : canonical (t5.rip+5+(-727)) = true := by
     rw [atChild]
     apply e.adapterCanonical
     exact Send.withinSelf e.child.code ⟨0,by decide,by simp; rfl⟩
   have written := callWrite g u.mem (plus p.entry (Send.adapterRet .linuxX86))
   have edge : Segment (engine .linux p) p.ret t5 [cpu .send .linuxX86 p 82 5 .pushReturn] v := by
-    have ev : observe t5 ⟨.call (.rel (-679)), 5⟩ = ⟨plus p.entry 82,5,Operand.data .send .linuxX86 p .pushReturn⟩ := by
+    have ev : observe t5 ⟨.call (.rel (-727)), 5⟩ = ⟨plus p.entry 82,5,Operand.data .send .linuxX86 p .pushReturn⟩ := by
       simp [observe,loc,Operand.data,sp]
     refine congrStep (bodyStep (t := t5) e h.broad 82 5 (by decide) (by decide) (by decide)
-      ⟨.call (.rel (-679)), 5⟩ (by rfl) loc h.live ?_) ev
-    rw [ope859fdffff_eq t5 h.live canon,updated]
+      ⟨.call (.rel (-727)), 5⟩ (by rfl) loc h.live ?_) ev
+    rw [ope829fdffff_eq t5 h.live canon,updated]
     exact .nil _
   have wide : Frame .linux p s.mem v.mem :=
     MemoryFrame.trans h.broad (fun x away => written x (fun hit => away hit.1))
@@ -215,11 +215,11 @@ theorem call_macos {l : Load .macosX86} (e : Loaded .send .macos l p s)
       ⟨.lea .q .rdx {base := some .rsp, disp := 32}, 5⟩ (by rfl) pc4 h.live ?_) ev4
     rw [op488d542420_eq t4 h.live]
     exact .nil _
-  have atChild : t5.rip+5+(-759) = (image .send .macosX86).adapter+p.slide := by
+  have atChild : t5.rip+5+(-807) = (image .send .macosX86).adapter+p.slide := by
     have entry : p.entry = (image .send .macosX86).entry+p.slide := by
       rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide];rfl
     rw [loc,entry]
-    change ((image .send .macosX86).entry+p.slide)+BitVec.ofNat 64 82+5+(-759) = _
+    change ((image .send .macosX86).entry+p.slide)+BitVec.ofNat 64 82+5+(-807) = _
     rw [BitVec.add_comm _ p.slide]
     simp only [BitVec.add_assoc]
     rw [BitVec.add_comm _ p.slide]
@@ -232,20 +232,20 @@ theorem call_macos {l : Load .macosX86} (e : Loaded .send .macos l p s)
     regs := {t5.regs with rsp := p.frame .send .macosX86-8},
     mem := u.mem.writeSize .q (p.frame .send .macosX86-8) (plus p.entry (Send.adapterRet .macosX86)),
     rip := (image .send .macosX86).adapter+p.slide}
-  have updated : ope809fdffff t5 = v := by
-    unfold ope809fdffff v
+  have updated : ope8d9fcffff t5 = v := by
+    unfold ope8d9fcffff v
     rw [atChild,cont,sp];rfl
-  have canon : canonical (t5.rip+5+(-759)) = true := by
+  have canon : canonical (t5.rip+5+(-807)) = true := by
     rw [atChild]
     apply e.adapterCanonical
     exact Send.withinSelf e.child.code ⟨0,by decide,by simp; rfl⟩
   have written := callWrite g u.mem (plus p.entry (Send.adapterRet .macosX86))
   have edge : Segment (engine .macos p) p.ret t5 [cpu .send .macosX86 p 82 5 .pushReturn] v := by
-    have ev : observe t5 ⟨.call (.rel (-759)), 5⟩ = ⟨plus p.entry 82,5,Operand.data .send .macosX86 p .pushReturn⟩ := by
+    have ev : observe t5 ⟨.call (.rel (-807)), 5⟩ = ⟨plus p.entry 82,5,Operand.data .send .macosX86 p .pushReturn⟩ := by
       simp [observe,loc,Operand.data,sp]
     refine congrStep (bodyStep (t := t5) e h.broad 82 5 (by decide) (by decide) (by decide)
-      ⟨.call (.rel (-759)), 5⟩ (by rfl) loc h.live ?_) ev
-    rw [ope809fdffff_eq t5 h.live canon,updated]
+      ⟨.call (.rel (-807)), 5⟩ (by rfl) loc h.live ?_) ev
+    rw [ope8d9fcffff_eq t5 h.live canon,updated]
     exact .nil _
   have wide : Frame .macos p s.mem v.mem :=
     MemoryFrame.trans h.broad (fun x away => written x (fun hit => away hit.1))
@@ -320,11 +320,11 @@ theorem call_windows {l : Load .windowsX86} (e : Loaded .send .windows l p s)
       ⟨.lea .q .rdx {base := some .rsp, disp := 40}, 5⟩ (by rfl) pc4 h.live ?_) ev4
     rw [op488d542428_eq t4 h.live]
     exact .nil _
-  have atChild : t5.rip+5+(-824) = (image .send .windowsX86).adapter+p.slide := by
+  have atChild : t5.rip+5+(-888) = (image .send .windowsX86).adapter+p.slide := by
     have entry : p.entry = (image .send .windowsX86).entry+p.slide := by
       rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide];rfl
     rw [loc,entry]
-    change ((image .send .windowsX86).entry+p.slide)+BitVec.ofNat 64 83+5+(-824) = _
+    change ((image .send .windowsX86).entry+p.slide)+BitVec.ofNat 64 83+5+(-888) = _
     rw [BitVec.add_comm _ p.slide]
     simp only [BitVec.add_assoc]
     rw [BitVec.add_comm _ p.slide]
@@ -337,20 +337,20 @@ theorem call_windows {l : Load .windowsX86} (e : Loaded .send .windows l p s)
     regs := {t5.regs with rsp := p.frame .send .windowsX86-8},
     mem := u.mem.writeSize .q (p.frame .send .windowsX86-8) (plus p.entry (Send.adapterRet .windowsX86)),
     rip := (image .send .windowsX86).adapter+p.slide}
-  have updated : ope8c8fcffff t5 = v := by
-    unfold ope8c8fcffff v
+  have updated : ope888fcffff t5 = v := by
+    unfold ope888fcffff v
     rw [atChild,cont,sp];rfl
-  have canon : canonical (t5.rip+5+(-824)) = true := by
+  have canon : canonical (t5.rip+5+(-888)) = true := by
     rw [atChild]
     apply e.adapterCanonical
     exact Send.withinSelf e.child.code ⟨0,by decide,by simp; rfl⟩
   have written := callWrite g u.mem (plus p.entry (Send.adapterRet .windowsX86))
   have edge : Segment (engine .windows p) p.ret t5 [cpu .send .windowsX86 p 83 5 .pushReturn] v := by
-    have ev : observe t5 ⟨.call (.rel (-824)), 5⟩ = ⟨plus p.entry 83,5,Operand.data .send .windowsX86 p .pushReturn⟩ := by
+    have ev : observe t5 ⟨.call (.rel (-888)), 5⟩ = ⟨plus p.entry 83,5,Operand.data .send .windowsX86 p .pushReturn⟩ := by
       simp [observe,loc,Operand.data,sp]
     refine congrStep (bodyStep (t := t5) e h.broad 83 5 (by decide) (by decide) (by decide)
-      ⟨.call (.rel (-824)), 5⟩ (by rfl) loc h.live ?_) ev
-    rw [ope8c8fcffff_eq t5 h.live canon,updated]
+      ⟨.call (.rel (-888)), 5⟩ (by rfl) loc h.live ?_) ev
+    rw [ope888fcffff_eq t5 h.live canon,updated]
     exact .nil _
   have wide : Frame .windows p s.mem v.mem :=
     MemoryFrame.trans h.broad (fun x away => written x (fun hit => away hit.1))

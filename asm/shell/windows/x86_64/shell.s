@@ -237,8 +237,8 @@ END_FUNCTION quic_shell_init
 /*
  * quic_shell_bind(ctx, addr, result) -> status: a non-blocking UDP socket bound
  * to the address (port 0 picks one), IPv6 only for an IPv6 address, with big
- * buffers and no WSAECONNRESET from ICMP port unreachable; result gets its
- * socket ID and local address.
+ * buffers and best-effort suppression of WSAECONNRESET. On OS failure
+ * return QUIC_OK with QUIC_NONE and cleanup results.
  * rbx ctx, rbp addr, r12 result, r13 the socket, r14 the entry.
  */
 .set SB_SA, 48                          /* 32 bytes */
@@ -253,9 +253,16 @@ FUNCTION quic_shell_bind
     mov     $QUIC_BUFFER_TOO_SMALL, %eax
     cmpq    $QUIC_SH_MAX, QUIC_SH_COUNT(%rbx)
     jae     9f
+    movq    $QUIC_NONE, QUIC_BR_SOCKET(%r12)
+    movq    $QUIC_NONE, QUIC_BR_HANDLE(%r12)
+    xor     %eax, %eax
+    mov     %rax, QUIC_BR_CLOSE(%r12)
+    mov     %rax, QUIC_BR_CLEANUP(%r12)
+    mov     %rax, QUIC_BR_STARTED(%r12)
     call    quic_shell_wsa_start
     test    %eax, %eax
     jnz     8f
+    movq    $1, QUIC_BR_STARTED(%r12)
     mov     $OS_AF_INET, %ecx
     mov     $OS_AF_INET6, %eax
     cmpq    $6, QUIC_ADDR_FAMILY(%rbp)
@@ -286,6 +293,8 @@ FUNCTION quic_shell_bind
     lea     SB_OPT(%rsp), %r9
     movq    $4, ARG5(%rsp)
     CALL_GLOBAL setsockopt
+    test    %eax, %eax
+    jnz     7f
 1:  movl    $SOCKET_BUFFER, SB_OPT(%rsp)
     mov     %r13, %rcx
     mov     $OS_SOL_SOCKET, %edx
@@ -332,10 +341,13 @@ FUNCTION quic_shell_bind
     call    quic_shell_address
     mov     $QUIC_OK, %eax
     jmp     9f
-7:  mov     %r13, %rcx
+7:  mov     %r13, QUIC_BR_HANDLE(%r12)
+    mov     %r13, %rcx
     CALL_GLOBAL closesocket
+    mov     %eax, QUIC_BR_CLOSE(%r12)
 6:  CALL_GLOBAL WSACleanup
-8:  mov     $QUIC_OS_ERROR, %eax
+    mov     %eax, QUIC_BR_CLEANUP(%r12)
+8:  mov     $QUIC_OK, %eax
 9:  SLEAVE  SB_FRAME
 END_FUNCTION quic_shell_bind
 

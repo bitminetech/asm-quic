@@ -191,7 +191,7 @@ END_FUNCTION quic_shell_init
 /*
  * quic_shell_bind(ctx, addr, result) -> status: a non-blocking UDP socket bound
  * to the address (port 0 picks one), IPv6 only for an IPv6 address, with big
- * buffers; result gets its socket ID and local address.
+ * buffers. On OS failure return QUIC_OK with QUIC_NONE and cleanup results.
  * x19 ctx, x20 addr, x21 result, x22 fd, x23 the entry.
  */
 /* Before constructing the address, reuse the 32 bytes for fcntl. */
@@ -212,6 +212,12 @@ FUNCTION quic_shell_bind
     mov     x0, #QUIC_BUFFER_TOO_SMALL
     cmp     x9, #QUIC_SH_MAX
     b.hs    9f
+    mov     x9, #QUIC_NONE
+    str     x9, [x21, #QUIC_BR_SOCKET]
+    str     x9, [x21, #QUIC_BR_HANDLE]
+    str     xzr, [x21, #QUIC_BR_CLOSE]
+    str     xzr, [x21, #QUIC_BR_CLEANUP]
+    str     xzr, [x21, #QUIC_BR_STARTED]
     ldr     x9, [x20, #QUIC_ADDR_FAMILY]
     mov     w0, #OS_AF_INET
     cmp     x9, #6
@@ -254,6 +260,7 @@ FUNCTION quic_shell_bind
     add     x3, sp, #(96 + SB_OPT)
     mov     w4, #4
     CALL_GLOBAL setsockopt
+    cbnz    w0, 7f
 1:  MOV32   w9, SOCKET_BUFFER
     str     w9, [sp, #(96 + SB_OPT)]
     mov     x0, x22
@@ -301,9 +308,11 @@ FUNCTION quic_shell_bind
     bl      quic_shell_address
     mov     x0, #QUIC_OK
     b       9f
-7:  mov     x0, x22
+7:  str     x22, [x21, #QUIC_BR_HANDLE]
+    mov     x0, x22
     CALL_GLOBAL close
-8:  mov     x0, #QUIC_OS_ERROR
+    str     w0, [x21, #QUIC_BR_CLOSE]
+8:  mov     x0, #QUIC_OK
 9:  SLEAVE  SB_FRAME
 END_FUNCTION quic_shell_bind
 

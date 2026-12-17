@@ -45,7 +45,7 @@ def decode : List UInt8 → Option Decoded
   | [0xe8,0xd6,0xa0,0x00,0x00] => some (.ordinary ⟨.call (.rel 41174), 5⟩)
   | [0x89,0x43,0x08] => some (.ordinary ⟨.mov .d (.mem {base := some .rbx, disp := 8}) (.reg .rax), 3⟩)
   | [0x75,0xed] => some (.ordinary ⟨.jcc .ne (-19), 2⟩)
-  | [0xff,0x25,0x08,0x76,0x00,0x00] => some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30216})), 6⟩)
+  | [0xff,0x25,0xc8,0x75,0x00,0x00] => some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30152})), 6⟩)
   | [0x48,0x83,0xec,0x28] => some (.ordinary ⟨.bin .sub .q (.reg .rsp) (.imm 40), 4⟩)
   | [0x74,0x1b] => some (.ordinary ⟨.jcc .e 27, 2⟩)
   | [0x48,0x8b,0x0b] => some (.ordinary ⟨.mov .q (.reg .rcx) (.mem {base := some .rbx}), 3⟩)
@@ -54,8 +54,8 @@ def decode : List UInt8 → Option Decoded
   | [0x89,0x43,0x0c] => some (.ordinary ⟨.mov .d (.mem {base := some .rbx, disp := 12}) (.reg .rax), 3⟩)
   | [0x75,0xe5] => some (.ordinary ⟨.jcc .ne (-27), 2⟩)
   | [0x48,0x83,0xc4,0x28] => some (.ordinary ⟨.bin .add .q (.reg .rsp) (.imm 40), 4⟩)
-  | [0xff,0x25,0x6a,0x15,0x00,0x00] => some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5482})), 6⟩)
-  | [0xff,0x25,0x32,0x15,0x00,0x00] => some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5426})), 6⟩)
+  | [0xff,0x25,0x2a,0x15,0x00,0x00] => some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5418})), 6⟩)
+  | [0xff,0x25,0xf2,0x14,0x00,0x00] => some (.ordinary ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5362})), 6⟩)
   | _ => none
 
 def width (a : Profile) (off : Nat) : Nat :=

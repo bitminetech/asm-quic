@@ -172,10 +172,13 @@ LOCAL_FUNCTION quic_conn_free
     add     x20, x20, #SP_SIZE
     subs    x21, x21, #1
     b.ne    1b
-2:  ldr     x0, [x19, #C_STREAM_HEAD]       /* every stream of the connection */
-    cmn     x0, #1
+    ldr     x20, [x19, #C_STREAM_HEAD]       /* every stream of the connection */
+2:  cmn     x20, #1
     b.eq    3f
-    STREAM_PTR
+    STREAM_PTR 0, 0, x20
+    ldr     x20, [x0, #S_NEXT]             /* save the successor before unlink */
+    add     x1, sp, #104
+    mov     x0, x27
     bl      quic_stream_free
     b       2b
 3:  str     xzr, [x19, #C_TLS]

@@ -41,6 +41,8 @@ REGISTERED = {
     "ShellAddress": (transport, "shell", False),
     "ShellSockaddr": (transport, "shell", False),
     "ShellSend": (transport, "shell", False),
+    "ShellReceive": (transport, "shell", False),
+    "ShellBind": (transport, "shell", False),
     "Action": (transport, "node", False),
     "PersistentCongestion": (transport, "recovery", False),
     "WakeAt": (transport, "node", False),
@@ -100,6 +102,10 @@ REGISTERED = {
     "Handle": (leaves, "node", False),
     # Replay nested calls after all of their callees have checked records.
     "StreamDropRx": (nested, "streams", False),
+    "StreamNew": (nested, "streams", False),
+    "OnOpenStream": (nested, "streams", False),
+    "StreamFree": (nested, "streams", False),
+    "ConnFree": (nested, "connections", False),
     "StreamDrop": (nested, "streams", False),
     "StreamResetLocal": (nested, "streams", False),
     "OnStreamReset": (nested, "streams", False),
@@ -167,6 +173,12 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "ShellBind":
+        root = "Quic.ShellUDP.Bind." + prefix.rsplit(".", 1)[1] + ".BindProof"
+        return f"{root}.{system.capitalize()}Expected", f"{root}.bind_{system}_equal"
+    if name == "ShellReceive":
+        root = "Quic.ShellUDP.Receive." + prefix.rsplit(".", 1)[1] + ".ReceiveProof"
+        return f"{root}.{system.capitalize()}Expected", f"{root}.receive_{system}_equal"
     if name == "ShellSend":
         root = "Quic.ShellUDP." + prefix.rsplit(".", 1)[1] + ".SendProof"
         return f"{root}.{system.capitalize()}Expected", f"{root}.send_{system}_equal"

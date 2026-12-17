@@ -1,0 +1,92 @@
+import Proofs.QuicOnOpenStreamARM64System
+import Proofs.QuicOnOpenStreamPreserved
+
+namespace Quic.OnOpenStream.ARM64
+
+open Arm64
+open Quic.Baseline Quic.OnOpenStream.Registered
+open Quic.StreamFree.Registered (wordAt written wordWritten wordPreserved Spill submem subvalid)
+open Quic.StreamAdvance.ARM64 (MemoryFrame)
+open Quic.HeapAlloc (Bytes readLE Write)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.Put24.Contract (Load Profile)
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 5000000
+
+variable {os : OS} {load : Load os.profile} {a : Invocation os} {s t : State}
+
+open Quic.HeapAlloc.Registered (offset_nat offset_in)
+
+theorem saved_position (e : Loaded load a) (j : Nat) (hj : j < (saved a).length) :
+    (saveBase a.b + BitVec.ofNat 64 (8*j)).toNat =
+      (a.b.fp os.profile).toNat + (0+8*j) := by
+  change (saveBase (buffers a) + BitVec.ofNat 64 (8*j)).toNat = _
+  rw [save_position a]
+  change j < 8 at hj
+  apply offset_nat e.geometry.frameValid (w := 8) _ (by decide)
+  change _ ≤ Registered.frame os.profile
+  have sz : Registered.frame os.profile = 144 := by cases os <;> rfl
+  omega
+
+theorem spill_after (e : Loaded load a) (k : LookupReady a s)
+    (u : Unchanged os.profile a.b (bytes s.mem) (bytes t.mem)) :
+    Spill (saveBase a.b) (saved a) (bytes t.mem) := by
+  intro j hj
+  have pos := saved_position e j hj
+  have cell := save_cell e j hj
+  have req := e.geometry.request.2.1
+  have q : requestAt os.profile = 64 := by cases os <;> rfl
+  have limit : j < 8 := hj
+  exact (u.word e.geometry cell.fit (by unfold buffers; omega)
+    (by unfold buffers; omega)).trans (k.held.spill j hj)
+
+structure LookupExit (a : Invocation os) (s t : State) : Prop where
+  frame : Framed a t
+  unchanged : Unchanged os.profile a.b (bytes s.mem) (bytes t.mem)
+  offset : wordAt (bytes t.mem) (a.b.request os.profile) = a.x.offset
+  pc : t.pc = (buffers a).entry + BitVec.ofNat 64 48
+  live : t.status = .Running
+  sp : t.sp = s.sp
+  vectors : t.vregs = s.vregs
+  thread : t.tpidrEl0 = s.tpidrEl0
+  fpsr : t.fpsr = s.fpsr
+  regs : ∀ i : BitVec 5, 18 ≤ i.toNat → t.regs.read i = s.regs.read i
+
+theorem lookup_exit (e : Loaded load a) (k : LookupReady a s) {es} (d : Quic.Lookup.ARM64.Call (lookupOS os) .connection)
+    (ds : d.s = s) (db : d.d.b = a.b.connBuffers os.profile)
+    (dv : Slot.Registered.Agrees (lookupValues a.x) d.d.v)
+    (w : Lookup.Witness (Quic.Lookup.ARM64.model (lookupOS os) .connection) d t es) :
+    LookupExit a s t := by
+  have abi : Quic.Lookup.ARM64.ABI d t := w.abi
+  have frame : Quic.Lookup.ARM64.Frame d t := w.frame
+  have result : ∀ i < 8, t.mem.read8 (Lookup.atByte d.d.b.output i) =
+      ((d.d.v.answer >>> (8*i)).setWidth 8) := fun i hi => Option.some.inj (w.result.2 i hi)
+  have prof : (lookupOS os).profile = os.profile := by cases os <;> rfl
+  unfold Quic.Lookup.ARM64.ABI at abi
+  unfold Quic.Lookup.ARM64.Frame at frame
+  rw [ds,db] at abi
+  rw [ds,db,prof] at frame
+  rw [db,← dv.answer] at result
+  have same (v : Address) (hv : ¬ changed os.profile a.b v) :
+      t.mem.read8 v = s.mem.read8 v :=
+    frame.1 v (fun bad => hv (.inl bad)) (fun bad => hv (.inr bad))
+  have untouched : Unchanged os.profile a.b (bytes s.mem) (bytes t.mem) := by
+    intro v hv
+    exact (Quic.StreamAdvance.ARM64.bytes_address _ v).trans
+      ((congrArg UInt8.ofBitVec (same v hv)).trans (Quic.StreamAdvance.ARM64.bytes_address _ v).symm)
+  have word : wordAt (bytes t.mem) (a.b.request os.profile) = a.x.offset := by
+    apply wordBytes (subvalid e.geometry.scratch e.geometry.outputFit)
+    exact fun i hi => (Quic.StreamAdvance.ARM64.bytes_address _ _).trans
+      (congrArg UInt8.ofBitVec (result i hi))
+  have outside (v : Address) (hv : ¬ Writable os.profile a.b v) :
+      t.mem.read8 v = s.mem.read8 v :=
+    same v (fun h => hv (.inr (.inr (e.geometry.changed_scratch h))))
+  have pc := abi.2.1
+
+  obtain ⟨thread,fp,read⟩ := System.kept d w
+  rw [ds] at thread fp read
+  exact ⟨k.held.frame.extend ⟨outside,frame.2,read⟩,untouched,word,
+    by cases os <;> exact pc,abi.1,abi.2.2.1,abi.2.2.2.1,thread,fp,abi.2.2.2.2⟩
+
+end Quic.OnOpenStream.ARM64

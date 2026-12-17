@@ -39,14 +39,14 @@ theorem transfer_macos_0 {l : Load .macosX86} (e : Loaded .wait .macos l p s)
       (m.readSize .q) (fun v => (m.readSize .d v).setWidth 32) q)
     (allowed : Permitted .macos p u .first) :
     ∃ t, Segment (engine .macos p) p.ret u
-      [cpu .wait .macosX86 p 25 5 .pushReturn,bridge p ⟨0x10001ea56,[0xff,0x25,0x0c,0x76,0x00,0x00],0x100026068⟩ 0 6 true] t ∧ TransferOK .macos p w s u t .first q := by
+      [cpu .wait .macosX86 p 25 5 .pushReturn,bridge p ⟨0x10001ea96,[0xff,0x25,0xcc,0x75,0x00,0x00],0x100026068⟩ 0 6 true] t ∧ TransferOK .macos p w s u t .first q := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x10001ea56,[0xff,0x25,0x0c,0x76,0x00,0x00],0x100026068⟩
+  let b : Stub := ⟨0x10001ea96,[0xff,0x25,0xcc,0x75,0x00,0x00],0x100026068⟩
   have mem : b ∈ (image .wait (profile .macos)).imports := .head _
   have destEq : plus p.entry 25+5+41480 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x100014830#64+l.slide)+25+5+41480 = 0x10001ea56#64+l.slide
+    change (0x100014870#64+l.slide)+25+5+41480 = 0x10001ea96#64+l.slide
     bv_omega
   let t1 := ope808a20000 u
   have pc0 : u.rip = plus p.entry 25 := atPC
@@ -68,18 +68,18 @@ theorem transfer_macos_0 {l : Load .macosX86} (e : Loaded .wait .macos l p s)
   have resume : t1.mem.readSize .q (p.frame .wait (profile .macos)-8) = plus p.entry 30 := by
     change (u.mem.writeSize .q (u.regs.rsp-8) (u.rip+5)).readSize .q _ = _
     rw [tos,Quic.DerIntGet.X86_64.readWordWrite,pc0];simp [plus,BitVec.add_assoc]
-  have slotAddr : t1.rip+6+30220 = b.slot+p.slide := by
+  have slotAddr : t1.rip+6+30156 = b.slot+p.slide := by
     rw [destPC]
-    change 0x10001ea56#64+p.slide+6+30220 = 0x100026068#64+p.slide
+    change 0x10001ea96#64+p.slide+6+30156 = 0x100026068#64+p.slide
     bv_omega
-  have value : t1.mem.readSize .q (t1.rip+6+30220) = p.api 0 := by
+  have value : t1.mem.readSize .q (t1.rip+6+30156) = p.api 0 := by
     rw [slotAddr]
     exact Loaded.slotValue e (t := t1) bridgeFrame 0 (by decide)
-  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+30220)) = true := by
+  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+30156)) = true := by
     rw [value];exact (e.slots 0 (by decide)).2
-  let t2 := opff250c760000 t1
+  let t2 := opff25cc750000 t1
   have api : t2.rip = p.api 0 := value
-  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30220})), 6⟩ =
+  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30156})), 6⟩ =
       ⟨plus (b.thunk+p.slide) 0,6,[(.read,b.slot+p.slide,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,plus]
     exact ⟨destPC,slotAddr⟩
@@ -102,8 +102,8 @@ theorem transfer_macos_0 {l : Load .macosX86} (e : Loaded .wait .macos l p s)
     ⟨.call (.rel 41480), 5⟩ (by rfl) pc0 h.live ?_) ev0
   rw [ope808a20000_eq u h.live canCall]
   refine congrStep (bridgeStep (t := t1) e bridgeFrame b mem rfl
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30220})), 6⟩ decode_ff250c760000 destPC h.live ?_) veneer
-  rw [opff250c760000_eq t1 h.live canJump]
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30156})), 6⟩ decode_ff25cc750000 destPC h.live ?_) veneer
+  rw [opff25cc750000_eq t1 h.live canJump]
   exact .nil _
 
 
@@ -114,14 +114,14 @@ theorem transfer_macos_1 {l : Load .macosX86} (e : Loaded .wait .macos l p s)
       (m.readSize .q) (fun v => (m.readSize .d v).setWidth 32) q)
     (allowed : Permitted .macos p u .second) :
     ∃ t, Segment (engine .macos p) p.ret u
-      [cpu .wait .macosX86 p 138 5 .pushReturn,bridge p ⟨0x10001ea5c,[0xff,0x25,0x0e,0x76,0x00,0x00],0x100026070⟩ 0 6 true] t ∧ TransferOK .macos p w s u t .second q := by
+      [cpu .wait .macosX86 p 138 5 .pushReturn,bridge p ⟨0x10001ea9c,[0xff,0x25,0xce,0x75,0x00,0x00],0x100026070⟩ 0 6 true] t ∧ TransferOK .macos p w s u t .second q := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x10001ea5c,[0xff,0x25,0x0e,0x76,0x00,0x00],0x100026070⟩
+  let b : Stub := ⟨0x10001ea9c,[0xff,0x25,0xce,0x75,0x00,0x00],0x100026070⟩
   have mem : b ∈ (image .wait (profile .macos)).imports := .tail _ (.head _)
   have destEq : plus p.entry 138+5+41373 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x100014830#64+l.slide)+138+5+41373 = 0x10001ea5c#64+l.slide
+    change (0x100014870#64+l.slide)+138+5+41373 = 0x10001ea9c#64+l.slide
     bv_omega
   let t1 := ope89da10000 u
   have pc0 : u.rip = plus p.entry 138 := atPC
@@ -143,18 +143,18 @@ theorem transfer_macos_1 {l : Load .macosX86} (e : Loaded .wait .macos l p s)
   have resume : t1.mem.readSize .q (p.frame .wait (profile .macos)-8) = plus p.entry 143 := by
     change (u.mem.writeSize .q (u.regs.rsp-8) (u.rip+5)).readSize .q _ = _
     rw [tos,Quic.DerIntGet.X86_64.readWordWrite,pc0];simp [plus,BitVec.add_assoc]
-  have slotAddr : t1.rip+6+30222 = b.slot+p.slide := by
+  have slotAddr : t1.rip+6+30158 = b.slot+p.slide := by
     rw [destPC]
-    change 0x10001ea5c#64+p.slide+6+30222 = 0x100026070#64+p.slide
+    change 0x10001ea9c#64+p.slide+6+30158 = 0x100026070#64+p.slide
     bv_omega
-  have value : t1.mem.readSize .q (t1.rip+6+30222) = p.api 1 := by
+  have value : t1.mem.readSize .q (t1.rip+6+30158) = p.api 1 := by
     rw [slotAddr]
     exact Loaded.slotValue e (t := t1) bridgeFrame 1 (by decide)
-  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+30222)) = true := by
+  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+30158)) = true := by
     rw [value];exact (e.slots 1 (by decide)).2
-  let t2 := opff250e760000 t1
+  let t2 := opff25ce750000 t1
   have api : t2.rip = p.api 1 := value
-  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30222})), 6⟩ =
+  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30158})), 6⟩ =
       ⟨plus (b.thunk+p.slide) 0,6,[(.read,b.slot+p.slide,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,plus]
     exact ⟨destPC,slotAddr⟩
@@ -178,8 +178,8 @@ theorem transfer_macos_1 {l : Load .macosX86} (e : Loaded .wait .macos l p s)
     ⟨.call (.rel 41373), 5⟩ (by rfl) pc0 h.live ?_) ev0
   rw [ope89da10000_eq u h.live canCall]
   refine congrStep (bridgeStep (t := t1) e bridgeFrame b mem rfl
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30222})), 6⟩ decode_ff250e760000 destPC h.live ?_) veneer
-  rw [opff250e760000_eq t1 h.live canJump]
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 30158})), 6⟩ decode_ff25ce750000 destPC h.live ?_) veneer
+  rw [opff25ce750000_eq t1 h.live canJump]
   exact .nil _
 
 
@@ -190,14 +190,14 @@ theorem transfer_windows_1 {l : Load .windowsX86} (e : Loaded .wait .windows l p
       (m.readSize .q) (fun v => (m.readSize .d v).setWidth 32) q)
     (allowed : Permitted .windows p u .first) :
     ∃ t, Segment (engine .windows p) p.ret u
-      [cpu .wait .windowsX86 p 138 5 .pushReturn,bridge p ⟨0x140020680,[0xff,0x25,0x12,0x15,0x00,0x00],0x140021b98⟩ 0 6 true] t ∧ TransferOK .windows p w s u t .first q := by
+      [cpu .wait .windowsX86 p 138 5 .pushReturn,bridge p ⟨0x1400206c0,[0xff,0x25,0xd2,0x14,0x00,0x00],0x140021b98⟩ 0 6 true] t ∧ TransferOK .windows p w s u t .first q := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x140020680,[0xff,0x25,0x12,0x15,0x00,0x00],0x140021b98⟩
+  let b : Stub := ⟨0x1400206c0,[0xff,0x25,0xd2,0x14,0x00,0x00],0x140021b98⟩
   have mem : b ∈ (image .wait (profile .windows)).imports := .head _
   have destEq : plus p.entry 138+5+3089 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x14001f9e0#64+l.slide)+138+5+3089 = 0x140020680#64+l.slide
+    change (0x14001fa20#64+l.slide)+138+5+3089 = 0x1400206c0#64+l.slide
     bv_omega
   let t1 := ope8110c0000 u
   have pc0 : u.rip = plus p.entry 138 := atPC
@@ -219,18 +219,18 @@ theorem transfer_windows_1 {l : Load .windowsX86} (e : Loaded .wait .windows l p
   have resume : t1.mem.readSize .q (p.frame .wait (profile .windows)-8) = plus p.entry 143 := by
     change (u.mem.writeSize .q (u.regs.rsp-8) (u.rip+5)).readSize .q _ = _
     rw [tos,Quic.DerIntGet.X86_64.readWordWrite,pc0];simp [plus,BitVec.add_assoc]
-  have slotAddr : t1.rip+6+5394 = b.slot+p.slide := by
+  have slotAddr : t1.rip+6+5330 = b.slot+p.slide := by
     rw [destPC]
-    change 0x140020680#64+p.slide+6+5394 = 0x140021b98#64+p.slide
+    change 0x1400206c0#64+p.slide+6+5330 = 0x140021b98#64+p.slide
     bv_omega
-  have value : t1.mem.readSize .q (t1.rip+6+5394) = p.api 0 := by
+  have value : t1.mem.readSize .q (t1.rip+6+5330) = p.api 0 := by
     rw [slotAddr]
     exact Loaded.slotValue e (t := t1) bridgeFrame 0 (by decide)
-  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+5394)) = true := by
+  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+5330)) = true := by
     rw [value];exact (e.slots 0 (by decide)).2
-  let t2 := opff2512150000 t1
+  let t2 := opff25d2140000 t1
   have api : t2.rip = p.api 0 := value
-  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5394})), 6⟩ =
+  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5330})), 6⟩ =
       ⟨plus (b.thunk+p.slide) 0,6,[(.read,b.slot+p.slide,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,plus]
     exact ⟨destPC,slotAddr⟩
@@ -253,8 +253,8 @@ theorem transfer_windows_1 {l : Load .windowsX86} (e : Loaded .wait .windows l p
     ⟨.call (.rel 3089), 5⟩ (by rfl) pc0 h.live ?_) ev0
   rw [ope8110c0000_eq u h.live canCall]
   refine congrStep (bridgeStep (t := t1) e bridgeFrame b mem rfl
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5394})), 6⟩ decode_ff2512150000 destPC h.live ?_) veneer
-  rw [opff2512150000_eq t1 h.live canJump]
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5330})), 6⟩ decode_ff25d2140000 destPC h.live ?_) veneer
+  rw [opff25d2140000_eq t1 h.live canJump]
   exact .nil _
 
 
@@ -265,14 +265,14 @@ theorem transfer_windows_2 {l : Load .windowsX86} (e : Loaded .wait .windows l p
       (m.readSize .q) (fun v => (m.readSize .d v).setWidth 32) q)
     (allowed : Permitted .windows p u .second) :
     ∃ t, Segment (engine .windows p) p.ret u
-      [cpu .wait .windowsX86 p 151 5 .pushReturn,bridge p ⟨0x1400205a0,[0xff,0x25,0xc2,0x15,0x00,0x00],0x140021b68⟩ 0 6 true] t ∧ TransferOK .windows p w s u t .second q := by
+      [cpu .wait .windowsX86 p 151 5 .pushReturn,bridge p ⟨0x1400205e0,[0xff,0x25,0x82,0x15,0x00,0x00],0x140021b68⟩ 0 6 true] t ∧ TransferOK .windows p w s u t .second q := by
   have g := e.geometry
   have broad := h.broad
-  let b : Stub := ⟨0x1400205a0,[0xff,0x25,0xc2,0x15,0x00,0x00],0x140021b68⟩
+  let b : Stub := ⟨0x1400205e0,[0xff,0x25,0x82,0x15,0x00,0x00],0x140021b68⟩
   have mem : b ∈ (image .wait (profile .windows)).imports := .tail _ (.head _)
   have destEq : plus p.entry 151+5+2852 = b.thunk+p.slide := by
     rw [e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x14001f9e0#64+l.slide)+151+5+2852 = 0x1400205a0#64+l.slide
+    change (0x14001fa20#64+l.slide)+151+5+2852 = 0x1400205e0#64+l.slide
     bv_omega
   let t1 := ope8240b0000 u
   have pc0 : u.rip = plus p.entry 151 := atPC
@@ -294,18 +294,18 @@ theorem transfer_windows_2 {l : Load .windowsX86} (e : Loaded .wait .windows l p
   have resume : t1.mem.readSize .q (p.frame .wait (profile .windows)-8) = plus p.entry 156 := by
     change (u.mem.writeSize .q (u.regs.rsp-8) (u.rip+5)).readSize .q _ = _
     rw [tos,Quic.DerIntGet.X86_64.readWordWrite,pc0];simp [plus,BitVec.add_assoc]
-  have slotAddr : t1.rip+6+5570 = b.slot+p.slide := by
+  have slotAddr : t1.rip+6+5506 = b.slot+p.slide := by
     rw [destPC]
-    change 0x1400205a0#64+p.slide+6+5570 = 0x140021b68#64+p.slide
+    change 0x1400205e0#64+p.slide+6+5506 = 0x140021b68#64+p.slide
     bv_omega
-  have value : t1.mem.readSize .q (t1.rip+6+5570) = p.api 1 := by
+  have value : t1.mem.readSize .q (t1.rip+6+5506) = p.api 1 := by
     rw [slotAddr]
     exact Loaded.slotValue e (t := t1) bridgeFrame 1 (by decide)
-  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+5570)) = true := by
+  have canJump : canonical (t1.mem.readSize .q (t1.rip+6+5506)) = true := by
     rw [value];exact (e.slots 1 (by decide)).2
-  let t2 := opff25c2150000 t1
+  let t2 := opff2582150000 t1
   have api : t2.rip = p.api 1 := value
-  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5570})), 6⟩ =
+  have veneer : observe t1 ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5506})), 6⟩ =
       ⟨plus (b.thunk+p.slide) 0,6,[(.read,b.slot+p.slide,8)]⟩ := by
     simp [observe,Ea.addr,Ea.offset,Regs.get,Size.bytes,plus]
     exact ⟨destPC,slotAddr⟩
@@ -329,8 +329,8 @@ theorem transfer_windows_2 {l : Load .windowsX86} (e : Loaded .wait .windows l p
     ⟨.call (.rel 2852), 5⟩ (by rfl) pc0 h.live ?_) ev0
   rw [ope8240b0000_eq u h.live canCall]
   refine congrStep (bridgeStep (t := t1) e bridgeFrame b mem rfl
-    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5570})), 6⟩ decode_ff25c2150000 destPC h.live ?_) veneer
-  rw [opff25c2150000_eq t1 h.live canJump]
+    ⟨.jmp (.indirect (.mem {ripRel := true, disp := 5506})), 6⟩ decode_ff2582150000 destPC h.live ?_) veneer
+  rw [opff2582150000_eq t1 h.live canJump]
   exact .nil _
 
 

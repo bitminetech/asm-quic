@@ -12,12 +12,12 @@
 /* ---------------------------------------------------------------- Slots */
 
 /*
- * quic_stream_new(id, local) -> a new stream of the connection with the ID (or
- * NONE), linked first in its list; 0 when no slot is free. x19 the connection.
+ * quic_stream_new(state, request) -> status. Link the first free stream
+ * to the connection in QSN_CONN. A pending local ID is NONE.
  */
 LOCAL_FUNCTION quic_stream_new
     ENTER   CONN_PTR_LOCALS
-    mov     x20, x0
+    mov     x27, x0
     mov     x21, x1
     ldr     x9, [x27, #ST_STREAM_OFF]
     add     x22, x27, x9
@@ -28,10 +28,10 @@ LOCAL_FUNCTION quic_stream_new
     add     x2, sp, #96
     add     x3, sp, #104
     bl      quic_alloc_slot
-    cbz     x0, 10f
-    mov     x0, #0
-    b       9f
-10: ldr     x9, [sp, #104]
+    cbnz    x0, 9f
+    ldr     x19, [x21, #QSN_CONN]
+    add     x19, x27, x19
+    ldr     x9, [sp, #104]
     add     x22, x22, x9
     sub     x9, x19, x27
     str     x9, [sp, #96]
@@ -43,19 +43,19 @@ LOCAL_FUNCTION quic_stream_new
     str     x0, [x22, #S_CONN]
     ldr     w9, [x19, #C_GEN]
     str     x9, [x22, #S_CONN_GEN]
-    str     x20, [x22, #S_ID]
-    mov     x9, #SF_TELL_OPEN
-    cbz     x21, 1f
-    orr     x9, x9, #SF_LOCAL
-1:  str     x9, [x22, #S_FLAGS]
+    ldp     x20, x10, [x21, #QSN_ID]
+    stp     x20, x10, [x22, #S_ID]
+    cmn     x20, #1
+    cset    x21, eq
+    orr     x9, x21, #SF_TELL_OPEN
+    str     x9, [x22, #S_FLAGS]
     mov     x9, #NONE
     str     x9, [x22, #S_RX_FINAL]
     ldr     x9, [x27, #(ST_CONFIG + QUIC_CFG_STREAM_DATA)]
     str     x9, [x22, #S_RX_MAX]
     ldr     x9, [x19, #C_P_SD_LOCAL]        /* the peer's limit for streams it opened */
     ldr     x10, [x19, #C_P_SD_REMOTE]      /* and for streams we opened */
-    cmp     x21, #0
-    csel    x9, x10, x9, ne
+    csel    x9, x10, x9, eq
     str     x9, [x22, #S_TX_MAX]
     ldr     x9, [x19, #C_STREAM_HEAD]
     str     x9, [x22, #S_NEXT]
@@ -67,20 +67,25 @@ LOCAL_FUNCTION quic_stream_new
     bl      quic_stream_index
     ldr     x0, [sp, #104]
     str     x0, [x19, #C_STREAM_HEAD]
-    mov     x0, x22
+    mov     x0, #0
 9:  LEAVE   CONN_PTR_LOCALS
 END_FUNCTION quic_stream_new
 
 /*
- * quic_stream_free(stream): its chunks and segments go, it leaves the list of
+ * quic_stream_free(state, offset): its chunks and segments go, it leaves the list of
  * its connection, and the slot is free.
  */
 LOCAL_FUNCTION quic_stream_free
-    /* The connection and stream lookups reuse the same two frame words. */
     ENTER   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
-    mov     x20, x0
-    ldr     x0, [x20, #S_CONN]
-    CONN_PTR
+    mov     x27, x0
+    ldr     x20, [x1]
+    add     x20, x27, x20
+    add     x1, x20, #S_CONN                /* borrow the slot's index word */
+    add     x0, x27, #ST_CONN_OFF
+    add     x2, sp, #104
+    bl      quic_conn_at
+    ldr     x0, [sp, #104]
+    add     x0, x27, x0
     mov     x21, x0
 1:  ldr     x0, [x20, #S_Q_HEAD]
     cbz     x0, 2f
@@ -120,6 +125,7 @@ LOCAL_FUNCTION quic_stream_free
     ldr     x10, [x20, #S_NEXT]
     str     x10, [x0, #S_NEXT]
 6:  str     wzr, [x20, #S_USED]
+    mov     x0, #QUIC_OK
     LEAVE   STREAM_PTR_LOCALS + HEAP_FREE_LOCALS
 END_FUNCTION quic_stream_free
 
@@ -181,42 +187,51 @@ END_FUNCTION quic_assign_ids
 /* ---------------------------------------------------------------- Events of the application */
 
 /*
- * quic_on_open_stream(event): a new stream of ours on the connection; its ID
+ * quic_on_open_stream(event, state, actions) -> status: a new stream of ours on the connection; its ID
  * comes when MAX_STREAMS allows. STREAM_OPENED tells the application its
  * handle; a handle 0 means no slot was free or the connection is gone.
  */
 LOCAL_FUNCTION quic_on_open_stream
     ENTER   16 + 32, 0, 1
     mov     x23, x0
+    mov     x20, x1
+    mov     x21, x2
     add     x1, x0, #QUIC_EV_CONN
-    mov     x0, x27
+    mov     x0, x20
     add     x2, sp, #64
     bl      quic_conn
     ldr     x0, [sp, #64]
     cbz     x0, 7f
-    add     x19, x27, x0
+    add     x19, x20, x0
     ldr     x9, [x19, #C_STATE]
     cmp     x9, #CS_ACTIVE
     b.ne    7f
-    mov     x0, #NONE
-    mov     x1, #1
+    mov     x9, #NONE
+    ldr     x10, [x23, #QUIC_EV_OPEN_TAG]
+    str     x9, [sp, #72]
+    str     x10, [sp, #80]
+    mov     x0, x20
+    add     x1, sp, #64
     bl      quic_stream_new
-    cbz     x0, 7f
-    ldr     x9, [x23, #QUIC_EV_OPEN_TAG]
-    str     x9, [x0, #S_TAG]
-    mov     x0, x27
-    sub     x9, x19, x0
-    str     x9, [sp, #96]
-    add     x1, sp, #96
+    cbnz    x0, 7f
+    mov     x0, x20
+    add     x1, sp, #64
     bl      quic_assign_ids
     b       9f
 7:  mov     x0, #QUIC_ACTION_STREAM_OPENED   /* no stream: handle 0 */
-    mov     x1, #QUIC_ACT_OPENED_SIZE
-    APPEND_ACTION (96 + 16), 9f
-    ldr     x9, [x23, #QUIC_EV_CONN]
-    str     x9, [x0, #QUIC_ACT_S_CONN]
-    ldr     x9, [x23, #QUIC_EV_OPEN_TAG]
-    str     x9, [x0, #QUIC_ACT_S_TAG]
+    add     x1, sp, #112
+    mov     x9, #QUIC_ACT_OPENED_SIZE
+    stp     x0, x9, [x1]
+    mov     x0, x21
+    add     x2, sp, #128
+    bl      quic_action
+    cbnz    x0, 9f
+    ldr     x9, [sp, #128]
+    add     x9, x21, x9
+    ldr     x10, [x23, #QUIC_EV_CONN]
+    str     x10, [x9, #QUIC_ACT_S_CONN]
+    ldr     x10, [x23, #QUIC_EV_OPEN_TAG]
+    str     x10, [x9, #QUIC_ACT_S_TAG]
 9:  LEAVE   16 + 32, 0, 1
 END_FUNCTION quic_on_open_stream
 
@@ -753,12 +768,12 @@ END_FUNCTION quic_ranges_remove
  * x20 id, x21 the stream number, x22 the error.
  */
 LOCAL_FUNCTION quic_peer_stream
-    ENTER   16
+    ENTER   32
     mov     x20, x0
     mov     x22, #0
     tst     x20, #2                         /* unidirectional: we allow none */
     b.eq    1f
-    mov     x22, #ERR_STREAM_LIMIT
+11: mov     x22, #ERR_STREAM_LIMIT
     b       8f
 1:  mov     x0, x27
     add     x1, x19, #C_STREAM_HEAD
@@ -774,31 +789,31 @@ LOCAL_FUNCTION quic_peer_stream
 7:
     and     x9, x20, #1                     /* who opened it */
     ldr     x10, [x19, #C_ROLE]
+    lsr     x21, x20, #2
     cmp     x9, x10
     b.ne    2f
-    lsr     x21, x20, #2                    /* ours: a stream we opened and is over, or one we never opened */
     ldr     x9, [x19, #C_LOCAL_OPEN]
     cmp     x21, x9
     b.lo    8f
     mov     x22, #ERR_STREAM_STATE
     b       8f
-2:  lsr     x21, x20, #2
-    ldr     x9, [x19, #C_PEER_MAX]
+2:  ldr     x9, [x19, #C_PEER_MAX]
     cmp     x21, x9
-    b.lo    3f
-    mov     x22, #ERR_STREAM_LIMIT
-    b       8f
+    b.hs    11b
 3:  ldr     x23, [x19, #C_PEER_OPEN]
     cmp     x21, x23
     b.lo    8f                              /* opened before and over */
 4:  cmp     x23, x21
     b.hi    6f
-    lsl     x0, x23, #2
     and     x9, x20, #3
-    orr     x0, x0, x9
-    mov     x1, #0
+    orr     x9, x9, x23, lsl #2
+    sub     x10, x19, x27
+    stp     x10, x9, [sp, #96]
+    str     xzr, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #96
     bl      quic_stream_new
-    cbz     x0, 5f
+    cbnz    x0, 5f
     add     x23, x23, #1
     str     x23, [x19, #C_PEER_OPEN]
     b       4b
@@ -817,7 +832,7 @@ LOCAL_FUNCTION quic_peer_stream
     b       9f
 8:  mov     x0, #0
 9:  mov     x1, x22
-    LEAVE   16
+    LEAVE   32
 END_FUNCTION quic_peer_stream
 
 /*
@@ -1272,17 +1287,14 @@ LOCAL_FUNCTION quic_stream_tell
     mov     x2, x20
     bl      quic_stream_credit
     ldr     x9, [x20, #S_FLAGS]             /* over both ways? */
-    tst     x9, #SF_FIN_ACKED
-    b.eq    8f
-    tst     x9, #SF_RX_DONE
-    b.eq    8f
+    tbz     x9, #6, 8f                      /* SF_FIN_ACKED */
+    tbz     x9, #8, 8f                      /* SF_RX_DONE */
     tst     x9, #(SF_TOLD_FIN | SF_TOLD_RESET)
     b.eq    8f
     mov     x10, #(SF_TELL_RESET | SF_RESET_SEND | SF_STOP_SEND)
     tst     x9, x10
     b.ne    8f
-    tst     x9, #SF_LOCAL
-    b.ne    7f
+    tbnz    x9, #0, 7f                      /* SF_LOCAL */
     ldr     x9, [x19, #C_PEER_DONE]         /* a stream of the peer is over: room for one more */
     add     x9, x9, #1
     str     x9, [x19, #C_PEER_DONE]
@@ -1295,7 +1307,10 @@ LOCAL_FUNCTION quic_stream_tell
     ldr     x9, [x19, #C_FLAGS]
     orr     x9, x9, #CF_MAX_STREAMS
     str     x9, [x19, #C_FLAGS]
-7:  mov     x0, x20
+7:  sub     x9, x20, x27
+    str     x9, [sp, #96]
+    add     x1, sp, #96
+    mov     x0, x27
     bl      quic_stream_free
     mov     x0, #1
     b       9f

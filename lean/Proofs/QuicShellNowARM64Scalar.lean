@@ -80,10 +80,10 @@ theorem op4_eq (pr : Program) (s : State) :
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 
 def op5 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+3956}
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+4004}
 
 theorem op5_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl 3956) s = op5 s := by
+    pr.evalInst (.bl 4004) s = op5 s := by
   first | rfl | simp [op5, Program.evalInst, execInstWithSvc, execMoveWide, execAddSubImm, evalAddSub,
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 
@@ -132,10 +132,10 @@ theorem op9_eq (pr : Program) (s : State) :
   all_goals try simp [BitVec.add_comm]
 
 def op10 (s : State) : State :=
-  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+3960}
+  {s with regs := s.regs.write 30 (s.pc+4), pc := s.pc+4008}
 
 theorem op10_eq (pr : Program) (s : State) :
-    pr.evalInst (.bl 3960) s = op10 s := by
+    pr.evalInst (.bl 4008) s = op10 s := by
   first | rfl | simp [op10, Program.evalInst, execInstWithSvc, execMoveWide, execAddSubImm, evalAddSub,
     State.writeReg64, State.writeReg, State.readReg64, State.readReg, State.advancePC, State.setPC, AddWithCarry64] <;> rfl
 

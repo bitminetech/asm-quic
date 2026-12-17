@@ -168,7 +168,7 @@ END_FUNCTION quic_shell_init
 /*
  * quic_shell_bind(ctx, addr, result) -> status: a non-blocking UDP socket bound
  * to the address (port 0 picks one), IPv6 only for an IPv6 address, with big
- * buffers; result gets its socket ID and local address.
+ * buffers. On OS failure return QUIC_OK with QUIC_NONE and cleanup results.
  * rbx ctx, rbp addr, r12 result, r13 fd, r14 the entry.
  */
 .set SB_SA, 0                           /* 32 bytes */
@@ -183,6 +183,12 @@ FUNCTION quic_shell_bind
     mov     $QUIC_BUFFER_TOO_SMALL, %eax
     cmpq    $QUIC_SH_MAX, QUIC_SH_COUNT(%rbx)
     jae     9f
+    movq    $QUIC_NONE, QUIC_BR_SOCKET(%r12)
+    movq    $QUIC_NONE, QUIC_BR_HANDLE(%r12)
+    xor     %eax, %eax
+    mov     %rax, QUIC_BR_CLOSE(%r12)
+    mov     %rax, QUIC_BR_CLEANUP(%r12)
+    mov     %rax, QUIC_BR_STARTED(%r12)
     mov     $OS_AF_INET, %edi
     mov     $OS_AF_INET6, %eax
     cmpq    $6, QUIC_ADDR_FAMILY(%rbp)
@@ -201,6 +207,8 @@ FUNCTION quic_shell_bind
     lea     SB_OPT(%rsp), %r10
     mov     $4, %r8d
     SYSCALL SYS_SETSOCKOPT
+    test    %eax, %eax
+    jnz     7f
 1:  movl    $SOCKET_BUFFER, SB_OPT(%rsp)
     mov     %r13, %rdi
     mov     $OS_SOL_SOCKET, %esi
@@ -245,9 +253,11 @@ FUNCTION quic_shell_bind
     call    quic_shell_address
     mov     $QUIC_OK, %eax
     jmp     9f
-7:  mov     %r13, %rdi
+7:  mov     %r13, QUIC_BR_HANDLE(%r12)
+    mov     %r13, %rdi
     SYSCALL SYS_CLOSE
-8:  mov     $QUIC_OS_ERROR, %eax
+    mov     %rax, QUIC_BR_CLOSE(%r12)
+8:  mov     $QUIC_OK, %eax
 9:  SLEAVE  SB_FRAME
 END_FUNCTION quic_shell_bind
 

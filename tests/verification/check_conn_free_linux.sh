@@ -22,11 +22,11 @@ case $isa in
   *) echo "Unsupported ISA $isa" >&2; exit 2 ;;
 esac
 "$llvm/llvm-nm" -P "$artifact/quic.o" | awk '
-    $2 == "a" && $1 ~ /^(ST_(FIXED|SIZE|CONFIG|DRBG_COUNT|(CONN|STREAM)_(OFF|COUNT)|HEAP_(OFF|SIZE|USED|FREE))|HB_(ORDER|HEADER|NEXT|PREV)|C_(SIZE|SENT|SENT_CAP|USED|TLS|TOKEN|STREAM_HEAD)|S_(SIZE|USED|CONN|NEXT)|SR_SIZE|QPH_(OFFSET|CAP|COUNT|PN|TIME|INFO)|QUIC_(OK|CFG_SENT))$/ {
+    $2 == "a" && $1 ~ /^(ST_(FIXED|SIZE|CONFIG|DRBG_COUNT|(CONN|STREAM)_(OFF|COUNT)|HEAP_(OFF|SIZE|USED|FREE))|HB_(ORDER|HEADER|NEXT|PREV)|C_(SIZE|SENT|SENT_CAP|USED|TLS|TOKEN|STREAM_HEAD)|S_(SIZE|USED|CONN|NEXT|Q_HEAD|RX_HEAD)|SR_SIZE|QPH_(OFFSET|CAP|COUNT|PN|TIME|INFO)|QUIC_(OK|CFG_SENT))$/ {
         printf "#define %s 0x%s\n", $1, $3
     }
 ' > "$tmp/quic_conn_free_layout.h"
-"$objcopy" --globalize-symbol=quic_conn_free \
+"$objcopy" --globalize-symbol=quic_stream_free --globalize-symbol=quic_conn_free \
     --globalize-symbol=quic_conn_new --globalize-symbol=quic_history_reserve "$artifact/quic.o" "$tmp/quic.o"
 "$llvm/clang" --target="$target" -O2 -Wall -Wextra -Werror -I"$tmp" -fno-builtin \
     -ffreestanding -nostdlib -static -fuse-ld=lld -Wl,-e,_start \

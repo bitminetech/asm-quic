@@ -22,7 +22,7 @@ theorem performSuccess {a : Invocation} {load : Load .linuxRV} {s : RAMMachine} 
       available (tableBytes (bytes a a.initial) p.table.toNat) p.stride i = true) :
     let p := key load.actualEntry a
     ∃ t, Steps p.entry (successTrace p (i * p.stride)) s t ∧
-      t.regs.get? .PC = some (returnPC load) ∧ reg t .x10 = 0 ∧
+      t.regs.get? .PC = some (returnPC load) ∧ t.regs.get? .x10 = some 0 ∧
       t.mem = (successMemory a p (i * p.stride)).mem ∧ ResidentFrame a.footprint a.initial t := by
   let p := key load.actualEntry a
   let b := load.actualEntry
@@ -69,9 +69,7 @@ theorem performSuccess {a : Invocation} {load : Load .linuxRV} {s : RAMMachine} 
   · have word : HasWord t 10 ((0 : Address) + sign_extend (m := 64) (0 : BitVec 12)) :=
       jump_keeps (word_set (by decide) _) (by decide) (by decide)
     have got : t.regs.get? .x10 = some _ := word_seen word (by decide)
-    change reg _ .x10 = 0
-    simp only [reg, got, Option.getD_some]
-    exact rfl
+    exact got
   · change (patch c (a.physical p.output) 8 off).mem = _
     exact patch_mem_congr (cm.trans (zeroWords_congr hm slot n)) _ 8 _
 
@@ -80,7 +78,7 @@ theorem performFailure {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
     (e : LoadedEntry load a) (head : ScanHead a load s (key load.actualEntry a).count) :
     let p := key load.actualEntry a
     ∃ t, Steps p.entry [event p 12, event p 92, event p 96] s t ∧
-      t.regs.get? .PC = some (returnPC load) ∧ reg t .x10 = 1 ∧
+      t.regs.get? .PC = some (returnPC load) ∧ t.regs.get? .x10 = some 1 ∧
       t.mem = a.initial.mem ∧ ResidentFrame a.footprint a.initial t := by
   let p := key load.actualEntry a
   let b := load.actualEntry
@@ -99,14 +97,13 @@ theorem performFailure {a : Invocation} {load : Load .linuxRV} {s : RAMMachine}
   have word : HasWord t 10 ((0 : Address) + sign_extend (m := 64) (1 : BitVec 12)) :=
     jump_keeps (word_set (by decide) _) (by decide) (by decide)
   have got : t.regs.get? .x10 = some _ := word_seen word (by decide)
-  simp only [reg, got, Option.getD_some]
-  exact rfl
+  exact got
 
 set_option maxHeartbeats 3000000 in
-theorem callExists {a : Invocation} {load : Load .linuxRV} (e : LoadedEntry load a) :
+theorem callPresent {a : Invocation} {load : Load .linuxRV} (e : LoadedEntry load a) :
     let p := key load.actualEntry a
     ∃ t, Steps p.entry (trace p) a.initial t ∧ t.regs.get? .PC = some (returnPC load) ∧
-      reg t .x10 = (status p.selected).toBitVec ∧ t.mem = (finalMemory a p).mem ∧
+      t.regs.get? .x10 = some (status p.selected).toBitVec ∧ t.mem = (finalMemory a p).mem ∧
       ResidentFrame a.footprint a.initial t := by
   let p := key load.actualEntry a
   have sel : p.selected = select (tableBytes (bytes a a.initial) p.table.toNat) p.count p.stride := by
@@ -144,5 +141,13 @@ theorem callExists {a : Invocation} {load : Load .linuxRV} (e : LoadedEntry load
     · rw [hsel, result]
       rfl
     · rw [mem, finalMemory, hsel, loc]
+
+theorem callExists {a : Invocation} {load : Load .linuxRV} (e : LoadedEntry load a) :
+    let p := key load.actualEntry a
+    ∃ t, Steps p.entry (trace p) a.initial t ∧ t.regs.get? .PC = some (returnPC load) ∧
+      reg t .x10 = (status p.selected).toBitVec ∧ t.mem = (finalMemory a p).mem ∧
+      ResidentFrame a.footprint a.initial t := by
+  obtain ⟨t,path,pc,written,mem,frame⟩ := callPresent e
+  exact ⟨t,path,pc,by simp only [reg,written,Option.getD_some],mem,frame⟩
 
 end Quic.AllocSlot.RISCV64

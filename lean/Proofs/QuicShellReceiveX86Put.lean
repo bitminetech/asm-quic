@@ -1,0 +1,117 @@
+import Proofs.QuicShellReceiveX86Provider
+import Proofs.QuicShellReceiveHeader
+
+namespace Quic.ShellUDP.Receive.X86_64.ReceiveProof
+open Quic.ShellSockaddr (OS)
+open Quic.Baseline
+open Quic.StreamAdvance.X86_64 (MemoryFrame)
+open Quic.HeapFree.Registered (inside Event)
+open Quic.HeapAlloc.Registered (inside_offset offset_nat offset_in)
+open Quic.Put24.Contract (Load Profile)
+open X86
+
+
+variable {env : ShellReceive.Replies}
+variable {os : OS} {l : Load (profile os)} {p : Key} {s t u : Cpu} {es : List Action}
+  {m z : Mem} {n k i : Nat}
+set_option maxHeartbeats 3000000
+set_option maxRecDepth 24000
+set_option linter.unusedSimpArgs false
+
+open Quic.ShellReceive (Input Datagram)
+variable {w : Input} {past : Prefix} {off : Nat} {fd : Word}
+
+open Quic.ShellSockaddr (Within nativeFamily nativeLength)
+variable {d : Datagram}
+
+theorem exterior (os : OS) {start width : Nat} {allow : Address → Prop}
+    (fr : MemoryFrame allow t.mem u.mem)
+    (safe : ∀ j, j < p.extent → j < start ∨ start+width ≤ j → ¬ allow (plus p.list j)) :
+    Outside p start width ((model os).reader t) ((model os).reader u) := by
+  refine ⟨?_,fun j fit h => fr _ (safe j fit h)⟩
+  intro j _ fit h
+  apply congrArg some
+  apply MemoryFrame.read64 fr
+  intro k hk
+  rw [plus_add]
+  exact safe _ (by omega) (by omega)
+
+theorem writeEvent (g : Geometry .receive (profile os) p) {j : Nat} {value : Word}
+    (fit : j+8 ≤ p.extent) (mem : u.mem = t.mem.writeSize .q (plus p.list j) value) :
+    Put p j value ((model os).reader t) ((model os).reader u) ∧
+    MemoryFrame p.part.Contains t.mem u.mem := by
+  have fr : MemoryFrame (Within (plus p.list j) 8) t.mem u.mem := by
+    rw [mem];exact MemoryFrame.word _ _ _ (fun b hb => ⟨b,hb,rfl⟩)
+  refine ⟨⟨exterior os fr ?_,?_⟩,MemoryFrame.weaken fr
+    (fun _ h => withinRegion g.part (inside_offset g.part (d := j) (w := 8) fit (by decide)) h)⟩
+  · intro k hk sep hit
+    obtain ⟨b,hb,eq⟩ := hit
+    rw [plus_add] at eq
+    have bad := congrArg BitVec.toNat eq
+    rw [cursorNat g (by omega),cursorNat g (by omega)] at bad
+    omega
+  · change some (u.mem.readSize .q (plus p.list j)) = _
+    rw [mem,Quic.DerIntGet.X86_64.readWordWrite]
+
+theorem Stored.event (g : Geometry .receive (profile os) p) (h : Stored os p s m)
+    (fr : MemoryFrame p.part.Contains m z) : Stored os p s z := by
+  intro j hj
+  refine (MemoryFrame.read64 fr _ ?_).trans (h j hj)
+  intro a ha hit
+  exact (g.listApart _ hit).1 (.inl (offset_in g.stackValid (cellRoom g hj) ha))
+
+theorem familySame (os : OS) (v : Address)
+    (same : ∀ i < 32, z.read (plus v i) = m.read (plus v i)) :
+    familyWord os z v = familyWord os m v := by
+  have a : z.read v = m.read v := by simpa [plus] using same 0 (by decide)
+  have b : z.read (v+1#64) = m.read (v+1#64) := same 1 (by decide)
+  cases os <;> simp [familyWord,ShellAddress.familyOffset,Mem.readSize,Mem.readN,Size.bytes,a,b]
+
+structure Source (os : OS) (p : Key) (off : Nat) (d : Datagram) (m : Mem) : Prop where
+  header : familyWord os m (buffers (profile os) p off).input =
+    BitVec.ofNat 64 (nativeFamily (platform (profile os)) d.family)
+  source : ∀ j, 2 ≤ j → j < nativeLength d.family →
+    m.read (plus (buffers (profile os) p off).input j) = d.source j
+
+theorem Source.keep (h : Source os p off d m)
+    (same : ∀ j < 32, z.read (plus (buffers (profile os) p off).input j) =
+      m.read (plus (buffers (profile os) p off).input j)) : Source os p off d z := by
+  refine ⟨(familySame os _ same).trans h.header,?_⟩
+  intro j hj hi
+  exact (same j (Nat.lt_of_lt_of_le hi (shortSource _))).trans (h.source j hj hi)
+
+structure PreparedCall (os : OS) (p : Key) (s : Cpu) (w : Input) (past : Prefix)
+    (i off : Nat) (fd : Word) (d : Datagram) (t : Cpu) : Prop extends Stable os p s t where
+  pc : t.rip = plus p.entry (adapterSite (profile os))
+  ctx : t.regs.rbx = p.arg
+  list : t.regs.rbp = p.list
+  index : t.regs.r12 = BitVec.ofNat 64 i
+  handle : t.regs.r13 = fd
+  hit : w.sockets[i]? = some fd
+  input : t.regs.rdi = (buffers (profile os) p off).input
+  output : t.regs.rsi = (buffers (profile os) p off).output
+  data : Source os p off d t.mem
+  pending : ∃ old, Pending p w past i off d ((model os).reader s) old ((model os).reader t)
+
+theorem prepareCall (g : Geometry .receive (profile os) p) {loc : Nat}
+    (h : Payload os p s w past i off fd d loc u)
+    (fr : MemoryFrame p.part.Contains u.mem t.mem)
+    (same : Stable os p s t)
+    (here : t.rip = plus p.entry (adapterSite (profile os)))
+    (ctx : t.regs.rbx = p.arg) (list : t.regs.rbp = p.list)
+    (idx : t.regs.r12 = BitVec.ofNat 64 i) (handle : t.regs.r13 = fd)
+    (input : t.regs.rdi = (buffers (profile os) p off).input)
+    (output : t.regs.rsi = (buffers (profile os) p off).output)
+    (pending : Pending p w past i off d ((model os).reader s) ((model os).reader u) ((model os).reader t)) :
+    PreparedCall os p s w past i off fd d t := by
+  have data : Delivered (profile os) p off d u.mem.read (familyWord os u.mem) :=
+    (show succeeded _ _ _ ∧ Delivered (profile os) p off d u.mem.read (familyWord os u.mem)
+      from h.result).2
+  refine ⟨same,here,ctx,list,idx,handle,h.hit,input,output,?_,_,pending⟩
+  apply Source.keep (m := u.mem) ⟨data.header,data.source⟩
+  intro j hj
+  apply fr
+  intro hit
+  exact (g.listApart _ hit).1 (.inl (offset_in g.stackValid (sourceRoom g off) hj))
+
+end Quic.ShellUDP.Receive.X86_64.ReceiveProof

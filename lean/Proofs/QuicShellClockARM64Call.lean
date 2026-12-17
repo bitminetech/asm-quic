@@ -43,16 +43,16 @@ theorem counterEntry {l cl : Load .windowsArm} (e : Loaded .clock .windows l p s
     rw [pc0];simp [plus, BitVec.add_assoc]
   have ev1 : observe t1 (.addSubImm .W64 .ADD (.gpr 0) (.gpr 19) 0 false) = ⟨plus p.entry 36,4,Operand.data .clock .windowsArm p .none⟩ := by
     simp only [observe,pc1,Operand.data]
-  let t3 := op97fffeb2 t2
+  let t3 := op97fffea6 t2
   have pc2 : t2.pc = plus p.entry 40 := by
     change t1.pc+4 = _
     rw [pc1];simp [plus, BitVec.add_assoc]
-  have ev2 : observe t2 (.bl (-1336)) = ⟨plus p.entry 40,4,Operand.data .clock .windowsArm p .none⟩ := by
+  have ev2 : observe t2 (.bl (-1384)) = ⟨plus p.entry 40,4,Operand.data .clock .windowsArm p .none⟩ := by
     simp only [observe,pc2,Operand.data]
   have target : t3.pc = (p.child .clock .arm).entry := by
-    change t2.pc+(-1336) = 0x14001ccf0#64 + p.slide
+    change t2.pc+(-1384) = 0x14001cd10#64 + p.slide
     rw [pc2,e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change 0x14001d200#64+l.slide+40+(-1336) = 0x14001ccf0#64+l.slide
+    change 0x14001d250#64+l.slide+40+(-1384) = 0x14001cd10#64+l.slide
     bv_omega
   have back : (p.child .clock .arm).ret = plus p.entry 44 := childRet e.linked bind
 
@@ -60,16 +60,16 @@ theorem counterEntry {l cl : Load .windowsArm} (e : Loaded .clock .windows l p s
     change t2.pc+4 = _
     rw [pc2,back];simp [plus,BitVec.add_assoc]
   have param : reg t3 0 = p.arg := by
-    simp [t3,t2,t1,op97fffeb2,op91000260,opd2800134,reg,RegFile.write,RegFile.read] at arg ⊢
+    simp [t3,t2,t1,op97fffea6,op91000260,opd2800134,reg,RegFile.write,RegFile.read] at arg ⊢
     exact arg
   refine ⟨t3,?_,loadCounter e bind before ?_ h.live target ret param,
     ⟨h.broad,h.stored,?_,?_,?_,h.vec,h.tp⟩⟩
   rotate_left
   · change u.sp = p.frame .clock .windowsArm - 0
     simpa using h.sp
-  · simpa [t3,t2,t1,op97fffeb2,op91000260,opd2800134,reg,RegFile.write,RegFile.read] using arg
-  · simp [t3,t2,t1,op97fffeb2,op91000260,opd2800134,reg,RegFile.write,RegFile.read]
-  · simpa [t3,t2,t1,op97fffeb2,op91000260,opd2800134,reg,RegFile.write,RegFile.read] using h.x18
+  · simpa [t3,t2,t1,op97fffea6,op91000260,opd2800134,reg,RegFile.write,RegFile.read] using arg
+  · simp [t3,t2,t1,op97fffea6,op91000260,opd2800134,reg,RegFile.write,RegFile.read]
+  · simpa [t3,t2,t1,op97fffea6,op91000260,opd2800134,reg,RegFile.write,RegFile.read] using h.x18
   have trail : Segment (engine .windows p) p.ret u
       ((Clock.beginPlan p .windowsArm).drop 8) t3 := by
     refine congrStep (bodyStep (t := u) e h.broad ⟨8,by decide⟩
@@ -79,8 +79,8 @@ theorem counterEntry {l cl : Load .windowsArm} (e : Loaded .clock .windows l p s
       (.addSubImm .W64 .ADD (.gpr 0) (.gpr 19) 0 false) (by rfl) pc1 h.live (by intro h;cases h) ?_) ev1
     rw [op91000260_eq _ t1]
     refine congrStep (bodyStep (t := t2) e h.broad ⟨10,by decide⟩
-      (.bl (-1336)) (by rfl) pc2 h.live (by intro h;cases h) ?_) ev2
-    rw [op97fffeb2_eq _ t2]
+      (.bl (-1384)) (by rfl) pc2 h.live (by intro h;cases h) ?_) ev2
+    rw [op97fffea6_eq _ t2]
     exact .nil _
   exact init.append trail
 
