@@ -38,37 +38,31 @@ theorem compute (v : State) {r : Reading} (ok : Valid r)
     intro eq
     have p := ok.positive
     simp [eq] at p
-  let t1 := op14 v
-  let t2 := op15 t1
-  let t3 := op16 t2
-  let t4 := op17 t3
-  let t5 := op18 t4
-  let t6 := op19 t5
-  let t7 := op20 t6
-  let t8 := op21 t7
-  let t9 := op22 t8
-  let sec := r.ticks / r.frequency
-  let rest := r.ticks - sec * r.frequency
-  have seconds : reg t3 11 = sec := by
-    change (if v.mem.read64 (v.sp+8) == 0 then 0 else v.mem.read64 v.sp / v.mem.read64 (v.sp+8)) = _
-    rw [x,y];simp only [beq_iff_eq,if_neg pos];rfl
-  have remain : reg t4 12 = rest := by
-    change v.mem.read64 v.sp - reg t3 11 * v.mem.read64 (v.sp+8) = _
-    rw [seconds,x,y]
-  have million : reg t6 13 = 1000000 := by
+  -- Reduce one register update at a time, with the input state abstract.
+  have sum (a : State) : reg (op23 a) 11 = reg a 11 + reg a 12 := by rfl
+  have finalDiv (a : State) : reg (op22 a) 12 =
+      (if reg a 10 == 0 then 0 else reg a 12 / reg a 10) := by rfl
+  have keep11 (a : State) : reg (op22 (op21 a)) 11 = reg a 11 := by rfl
+  have scale12 (a : State) : reg (op21 a) 12 = reg a 12 * reg a 13 := by rfl
+  have scale11 (a : State) : reg (op20 a) 11 = reg a 11 * reg a 13 := by rfl
+  have keep12 (a : State) : reg (op20 a) 12 = reg a 12 := by rfl
+  have keep13 (a : State) : reg (op20 a) 13 = reg a 13 := by rfl
+  have million (a : State) : reg (op19 (op18 a)) 13 = 1000000 := by
     change (16960#64 &&& 0xffffffff0000ffff#64) ||| 983040#64 = 1000000#64
     decide
-  have first : reg t7 11 = sec * 1000000 := by
-    change reg t3 11 * reg t6 13 = _
-    rw [seconds,million]
-  have scaled : reg t8 12 = rest * 1000000 := by
-    change reg t4 12 * reg t6 13 = _
-    rw [remain,million]
-  have last : reg t9 12 = (rest * 1000000) / r.frequency := by
-    change (if v.mem.read64 (v.sp+8) == 0 then 0 else reg t8 12 / v.mem.read64 (v.sp+8)) = _
-    rw [scaled,y];simp only [beq_iff_eq,if_neg pos]
-  change reg t7 11 + reg t9 12 = _
-  rw [first,last]
+  have rem (a : State) : reg (op19 (op18 a)) 12 = reg a 12 := by rfl
+  have sec (a : State) : reg (op19 (op18 (op17 a))) 11 = reg a 11 := by rfl
+  have sub (a : State) : reg (op17 a) 12 = reg a 9 - reg a 11 * reg a 10 := by rfl
+  have ticks : reg (op16 (op15 (op14 v))) 9 = r.ticks := x
+  have freq : reg (op15 (op14 v)) 10 = r.frequency := y
+  have freq16 (a : State) : reg (op16 a) 10 = reg a 10 := by rfl
+  have freq21 (a : State) : reg (op21 (op20 (op19 (op18 (op17 a))))) 10 = reg a 10 := by rfl
+  have quotient (a : State) : reg (op16 a) 11 =
+      (if reg a 10 == 0 then 0 else reg a 9 / reg a 10) := by rfl
+  have input : reg (op15 (op14 v)) 9 = r.ticks := x
+  rw [sum, keep11, finalDiv, scale12, scale11, keep12, keep13, million, rem, sec,
+    sub, ticks, freq21, freq16, quotient, input, freq]
+  simp only [beq_iff_eq, if_neg pos]
   exact armDivide ok
 
 end Quic.ShellNow.ARM64
