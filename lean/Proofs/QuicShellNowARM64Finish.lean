@@ -57,11 +57,20 @@ theorem keep {x v : State} {ticks freq : Address}
       n29,n0,n16,n30]
   have step : reg (frequencyEntry x) j = reg x j := by
     simp [frequencyEntry,op9,op10,op11,op12,op13,reg,RegFile.read,RegFile.write,n0,n16,n30]
-  have after : reg (doneState v) j = reg v j := by
-    simp only [doneState,op29,op28,op27,op26,op25,op24,op23,op22,op21,op20,op19,op18,
-      op17,op16,op15,op14,reg,RegFile.read,RegFile.write]
-    simp [n0,n9,n10,n11,n12,n13,n16,n29,n30]
-  exact after.trans (h'.trans (step.trans (h.trans pass)))
+  -- Each equality is checked on an arbitrary input state. Rewriting these
+  -- projections avoids expanding all sixteen nested register files at once.
+  have loads (a : State) : reg (op16 (op15 (op14 a))) j = reg a j := by
+    simp [op16, op15, op14, reg, RegFile.read, RegFile.write, n9, n10, n11]
+  have scale (a : State) : reg (op19 (op18 (op17 a))) j = reg a j := by
+    simp [op19, op18, op17, reg, RegFile.read, RegFile.write, n12, n13]
+  have divide (a : State) : reg (op23 (op22 (op21 (op20 a)))) j = reg a j := by
+    simp [op23, op22, op21, op20, reg, RegFile.read, RegFile.write, n11, n12]
+  have store (a : State) : reg (op26 (op25 (op24 a))) j = reg a j := by
+    simp [op26, op25, op24, reg, RegFile.read, RegFile.write, n0, n9]
+  have restore (a : State) : reg (op29 (op28 (op27 a))) j = reg a j := by
+    simp [op29, op28, op27, reg, RegFile.read, RegFile.write, n29, n30]
+  rw [doneState, restore, store, divide, scale, loads]
+  exact h'.trans (step.trans (h.trans pass))
 
 theorem finishFrame (e : Loaded l p s) {r : Reading} (ok : Valid r) {x v : State}
     (first : Reply .counter p (counterEntry s) r.ticks x)
@@ -78,7 +87,12 @@ theorem finishFrame (e : Loaded l p s) {r : Reading} (ok : Valid r) {x v : State
   let t5 := op18 t4
   let t6 := op19 t5
   let t7 := op20 t6
-  let t8 := op21 t7
+  -- A cut here bounds kernel reduction of the nested state updates.
+  obtain ⟨t8, cut⟩ : ∃ a, op21 t7 = a := ⟨_, rfl⟩
+  have mem8 : t8.mem = v.mem := by rw [← cut]; rfl
+  have sp8 : t8.sp = v.sp := by rw [← cut]; rfl
+  have live8 : t8.status = .Running := by rw [← cut]; exact reply.live
+  have fm8 : Frame p s.mem t8.mem := mem8.symm ▸ fm
   let t9 := op22 t8
   let t10 := op23 t9
   let t11 := op24 t10
@@ -90,27 +104,33 @@ theorem finishFrame (e : Loaded l p s) {r : Reading} (ok : Valid r) {x v : State
   have start : v.pc = plus p.entry 32 := reply.pc.trans ready.2.2.2.1
   have frameSp0 : v.sp = f := reply.sp.trans ready.2.1
   have frameSp1 : t1.sp = f := frameSp0
-  have frameSp10 : t10.sp = f := frameSp0
+  have frameSp10 : t10.sp = f := sp8.trans frameSp0
   have al := Quic.StreamAdvance.ARM64.spAligned_of_mod v
     (by rw [frameSp0];exact alignedFrame e.geometry)
   have rd0 : v.mem.canRead v.sp 8 = true := by
     rw [frameSp0];exact fm.readable _ _ (e.stackRead _ _ (bufferRoom .counter e.geometry))
   have rd1 : v.mem.canRead (v.sp+8) 8 = true := by
     rw [frameSp0];exact fm.readable _ _ (e.stackRead _ _ (bufferRoom .frequency e.geometry))
-  have rd10 : v.mem.canRead (v.sp+16) 8 = true := by
+  have rd10 : t8.mem.canRead (t8.sp+16) 8 = true := by
+    rw [mem8, sp8]
     rw [frameSp0];exact fm.readable _ _ (e.stackRead _ _ (e.geometry.room 16 8 (by decide) (by decide)))
   obtain ⟨ptr,fp,lr⟩ := savedWords e first reply
   have outPtr : t11.regs.read 9#5 = p.output := by
-    change v.mem.read64 (v.sp+16) = _
+    change t8.mem.read64 (t8.sp+16) = _
+    rw [mem8,sp8]
     rw [frameSp0];exact ptr
   have outEq : reg t11 9 = p.output := outPtr
-  have data : reg t11 11 = result r := compute v ok ticks freq
+  have data : reg t11 11 = result r := by
+    have value := compute v ok ticks freq
+    change reg (op23 (op22 (op21 t7))) 11 = _ at value
+    rw [cut] at value
+    exact value
   have writable : t11.mem.canWrite (reg t11 9) 8 = true := by
-    rw [outEq,MemoryFrame.writeable (show Frame p s.mem t11.mem from fm)]
+    rw [outEq,MemoryFrame.writeable (show Frame p s.mem t11.mem from fm8)]
     exact e.writable
   have store : t14.mem = v.mem.write64 p.output (result r) := by
-    change v.mem.write64 (reg t11 9) (reg t11 11) = _
-    rw [outEq,data]
+    change t8.mem.write64 (reg t11 9) (reg t11 11) = _
+    rw [mem8,outEq,data]
   have outFr : MemoryFrame p.outSlot.Contains v.mem t14.mem := by
     rw [store]
     exact MemoryFrame.word _ _ _ fun _ h => offset_in e.geometry.outValid
@@ -118,16 +138,26 @@ theorem finishFrame (e : Loaded l p s) {r : Reading} (ok : Valid r) {x v : State
   have after := fm.trans (outFr.weaken (fun _ h => .inr h))
   have top : v.sp+32 = p.sp-16 := by
     rw [frameSp0];change p.sp-48+32 = p.sp-16;bv_omega
-  have restoreSp : t14.sp = p.sp-16 := top
+  have restoreSp : t14.sp = p.sp-16 := by
+    change t8.sp+32 = _
+    rw [sp8,top]
   obtain ⟨aligned,g1,g2⟩ := reloadGrants (t := t14) e after restoreSp
   obtain ⟨keepfp,keeplr⟩ := outputRestores (s := s) e.geometry outFr fp lr
-  rw [← top] at keepfp keeplr
+  rw [← restoreSp] at keepfp keeplr
+  have preserved : Preserved s t16 := by
+    have done : doneState v = t16 := by
+      unfold doneState
+      rw [cut]
+    rw [← done]
+    apply keep first reply
+    rw [done]
+    exact keepfp
   have donePC : t16.pc = p.ret := keeplr
-  refine ⟨t16,?_,⟨donePC,⟨reply.live,donePC.trans e.ret.symm,?_,funext after.perm,
-    keep first reply keepfp⟩,rfl,?_,after.outside⟩,after⟩
+  refine ⟨t16,?_,⟨donePC,⟨live8,donePC.trans e.ret.symm,?_,funext after.perm,
+    preserved⟩,rfl,?_,after.outside⟩,after⟩
   rotate_left
-  · change v.sp+32+16 = s.sp
-    rw [top,e.sp];bv_omega
+  · change t8.sp+32+16 = s.sp
+    rw [sp8,top,e.sp];bv_omega
   · change t14.mem.read64 p.output = result r
     rw [store,Quic.StreamCredit.ARM64.read64_write64]
   have pc0 : v.pc = plus p.entry 32 := by
@@ -170,6 +200,7 @@ theorem finishFrame (e : Loaded l p s) {r : Reading} (ok : Valid r) {x v : State
   have ev7 : observe t7 (.dataProc3 .W64 .MADD (.gpr 12) (.gpr 12) (.gpr 13) .xzr) = ⟨plus p.entry 60,4,[]⟩ := by
     simp only [observe,pc7]
   have pc8 : t8.pc = plus p.entry 64 := by
+    rw [← cut]
     change t7.pc+4 = _
     rw [pc7];simp [plus, BitVec.add_assoc]
   have ev8 : observe t8 (.dataProc2 .W64 .UDIV (.gpr 12) (.gpr 12) (.gpr 10)) = ⟨plus p.entry 64,4,[]⟩ := by
@@ -233,30 +264,30 @@ theorem finishFrame (e : Loaded l p s) {r : Reading} (ok : Valid r) {x v : State
   rw [op20_eq _ t6]
   refine congrStep (bodyStep (t := t7) e fm ⟨15,by decide⟩
     (.dataProc3 .W64 .MADD (.gpr 12) (.gpr 12) (.gpr 13) .xzr) (by rfl) pc7 reply.live ?_) ev7
-  rw [op21_eq _ t7]
-  refine congrStep (bodyStep (t := t8) e fm ⟨16,by decide⟩
-    (.dataProc2 .W64 .UDIV (.gpr 12) (.gpr 12) (.gpr 10)) (by rfl) pc8 reply.live ?_) ev8
+  rw [op21_eq _ t7, cut]
+  refine congrStep (bodyStep (t := t8) e fm8 ⟨16,by decide⟩
+    (.dataProc2 .W64 .UDIV (.gpr 12) (.gpr 12) (.gpr 10)) (by rfl) pc8 live8 ?_) ev8
   rw [op22_eq _ t8]
-  refine congrStep (bodyStep (t := t9) e fm ⟨17,by decide⟩
-    (.addSubShift .W64 .ADD (.gpr 11) (.gpr 11) (.gpr 12) .LSL 0) (by rfl) pc9 reply.live ?_) ev9
+  refine congrStep (bodyStep (t := t9) e fm8 ⟨17,by decide⟩
+    (.addSubShift .W64 .ADD (.gpr 11) (.gpr 11) (.gpr 12) .LSL 0) (by rfl) pc9 live8 ?_) ev9
   rw [op23_eq _ t9]
-  refine congrStep (bodyStep (t := t10) e fm ⟨18,by decide⟩
-    (.ldr .W64 .X64 false (.gpr 9) (.Offset .sp 16)) (by rfl) pc10 reply.live ?_) ev10
-  rw [op24_eq _ t10 al rd10]
-  refine congrStep (bodyStep (t := t11) e fm ⟨19,by decide⟩
-    (.str .X64 (.gpr 11) (.Offset (.gpr 9) 0)) (by rfl) pc11 reply.live ?_) ev11
+  refine congrStep (bodyStep (t := t10) e fm8 ⟨18,by decide⟩
+    (.ldr .W64 .X64 false (.gpr 9) (.Offset .sp 16)) (by rfl) pc10 live8 ?_) ev10
+  rw [op24_eq _ t10 (show t8.spAligned = true by unfold State.spAligned; rw [sp8]; exact al) rd10]
+  refine congrStep (bodyStep (t := t11) e fm8 ⟨19,by decide⟩
+    (.str .X64 (.gpr 11) (.Offset (.gpr 9) 0)) (by rfl) pc11 live8 ?_) ev11
   rw [op25_eq _ t11 writable]
   refine congrStep (bodyStep (t := t12) e after ⟨20,by decide⟩
-    (.moveWide .W64 .MOVZ (.gpr 0) 0 0) (by rfl) pc12 reply.live ?_) ev12
+    (.moveWide .W64 .MOVZ (.gpr 0) 0 0) (by rfl) pc12 live8 ?_) ev12
   rw [op26_eq _ t12]
   refine congrStep (bodyStep (t := t13) e after ⟨21,by decide⟩
-    (.addSubImm .W64 .ADD .sp .sp 32 false) (by rfl) pc13 reply.live ?_) ev13
+    (.addSubImm .W64 .ADD .sp .sp 32 false) (by rfl) pc13 live8 ?_) ev13
   rw [op27_eq _ t13]
   refine congrStep (bodyStep (t := t14) e after ⟨22,by decide⟩
-    (.ldp .W64 false (.gpr 29) (.gpr 30) (.PostIndex .sp 16)) (by rfl) pc14 reply.live ?_) ev14
+    (.ldp .W64 false (.gpr 29) (.gpr 30) (.PostIndex .sp 16)) (by rfl) pc14 live8 ?_) ev14
   rw [op28_eq _ t14 aligned g1 g2]
   refine congrStep (bodyStep (t := t15) e after ⟨23,by decide⟩
-    (.ret (.gpr 30)) (by rfl) pc15 reply.live ?_) ev15
+    (.ret (.gpr 30)) (by rfl) pc15 live8 ?_) ev15
   rw [op29_eq _ t15]
   exact .stop _ (.inl donePC)
 
