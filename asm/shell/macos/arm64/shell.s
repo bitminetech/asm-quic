@@ -76,9 +76,9 @@
 
 /* ---------------------------------------------------------------- libSystem */
 
-/*
- * quic_shell_fcntl(socket, command, value) -> the int result of fcntl.
- * Darwin passes the variadic third argument of fcntl on the stack.
+/* quic_shell_fcntl(request, result) -> status.
+ * The fd, command and value occupy consecutive u64s. Preserve the result
+ * pointer across libSystem and return the low 32 result bits in a u64.
  */
 LOCAL_FUNCTION quic_shell_fcntl
     stp     x29, x30, [sp, #-16]!
@@ -88,8 +88,16 @@ LOCAL_FUNCTION quic_shell_fcntl
     sub     sp, sp, #16
     UNWIND_ALLOC 16
     UNWIND_END_PROLOGUE
-    str     x2, [sp]
+    str     x1, [sp, #8]
+    ldr     x2, [x0, #16]
+    ldr     x1, [x0, #8]
+    ldr     x0, [x0]
+    str     x2, [sp]                     /* Darwin variadic argument */
     CALL_GLOBAL fcntl
+    ldr     x9, [sp, #8]
+    mov     w0, w0
+    str     x0, [x9]
+    mov     x0, #QUIC_OK
     UNWIND_BEGIN_EPILOGUE
     add     sp, sp, #16
     UNWIND_FREE 16
@@ -186,6 +194,11 @@ END_FUNCTION quic_shell_init
  * buffers; result gets its socket ID and local address.
  * x19 ctx, x20 addr, x21 result, x22 fd, x23 the entry.
  */
+/* Before constructing the address, reuse the 32 bytes for fcntl. */
+.set SB_FD, 0
+.set SB_CMD, 8
+.set SB_ARG, 16
+.set SB_RESULT, 24
 .set SB_SA, 0                           /* 32 bytes */
 .set SB_LEN, 32
 .set SB_OPT, 40
@@ -209,16 +222,27 @@ FUNCTION quic_shell_bind
     CALL_GLOBAL socket
     tbnz    w0, #31, 8f
     mov     w22, w0
-    mov     x0, x22
-    mov     x1, #OS_F_SETFL
-    mov     x2, #OS_O_NONBLOCK
+    str     x22, [sp, #(96 + SB_FD)]
+    mov     x9, #OS_F_SETFL
+    str     x9, [sp, #(96 + SB_CMD)]
+    mov     x9, #OS_O_NONBLOCK
+    str     x9, [sp, #(96 + SB_ARG)]
+    add     x0, sp, #(96 + SB_FD)
+    add     x1, sp, #(96 + SB_RESULT)
     bl      quic_shell_fcntl
-    tbnz    w0, #31, 7f
-    mov     x0, x22
-    mov     x1, #OS_F_SETFD
-    mov     x2, #OS_FD_CLOEXEC
+    cbnz    x0, 7f
+    ldr     x9, [sp, #(96 + SB_RESULT)]
+    cbnz    x9, 7f
+    mov     x9, #OS_F_SETFD
+    str     x9, [sp, #(96 + SB_CMD)]
+    mov     x9, #OS_FD_CLOEXEC
+    str     x9, [sp, #(96 + SB_ARG)]
+    add     x0, sp, #(96 + SB_FD)
+    add     x1, sp, #(96 + SB_RESULT)
     bl      quic_shell_fcntl
-    tbnz    w0, #31, 7f
+    cbnz    x0, 7f
+    ldr     x9, [sp, #(96 + SB_RESULT)]
+    cbnz    x9, 7f
     ldr     x9, [x20, #QUIC_ADDR_FAMILY]
     cmp     x9, #6
     b.ne    1f
@@ -351,12 +375,12 @@ FUNCTION quic_shell_receive
     ldr     x22, [x9, #(QUIC_SH_SOCKETS + QUIC_SH_FD)]
 2:  ldr     x9, [x20, #QUIC_BL_SIZE]        /* room for one more */
     ldr     x10, [x20, #QUIC_BL_COUNT]
-    sub     x9, x9, #QUIC_BL_FIXED
+    ldr     x11, [x20, #QUIC_BL_OFFSET]
+    sub     x9, x9, x11
     sub     x9, x9, x10
-    mov     x11, #(QUIC_EV_DATA + QUIC_RECEIVE_MAX + 8)
-    cmp     x9, x11
+    cmp     x9, #(QUIC_EV_DATA + QUIC_RECEIVE_MAX)
     b.lo    8f
-    add     x23, x20, #QUIC_BL_FIXED
+    add     x23, x20, x11
     add     x23, x23, x10
     mov     w9, #32
     str     w9, [sp, #(96 + SR_LEN)]
@@ -402,6 +426,7 @@ FUNCTION quic_shell_wait
     ldr     x20, [x1]
     mov     w0, #OS_CLOCK_MONOTONIC
     CALL_GLOBAL clock_gettime_nsec_np
+    cbz     x0, 9f
     mov     x12, #1000
     udiv    x9, x0, x12                     /* now in microseconds */
     subs    x13, x20, x9
@@ -430,7 +455,7 @@ FUNCTION quic_shell_wait
     mov     w1, w21
     mov     w2, w23
     CALL_GLOBAL poll
-    mov     x0, #QUIC_OK
+9:  mov     x0, #QUIC_OK
     SLEAVE  SW_FRAME
 END_FUNCTION quic_shell_wait
 
@@ -464,20 +489,21 @@ FUNCTION quic_shell_clock
     SLEAVE  0
 END_FUNCTION quic_shell_clock
 
-/* quic_shell_close(ctx) -> status: every socket is closed. x19 ctx, x20 index. */
+/* quic_shell_close(ctx) -> status. Keep each descriptor and record the
+ * native results in its retired address before publishing count zero.
+ */
 FUNCTION quic_shell_close
     SENTER  0
     mov     x19, x0
-    mov     x20, #0
-1:  ldr     x9, [x19, #QUIC_SH_COUNT]
-    cmp     x20, x9
-    b.hs    2f
-    mov     x10, #QUIC_SH_STRIDE
-    madd    x9, x20, x10, x19
-    ldr     x0, [x9, #(QUIC_SH_SOCKETS + QUIC_SH_FD)]
+    ldr     x20, [x19, #QUIC_SH_COUNT]
+    add     x21, x19, #QUIC_SH_SOCKETS
+    cbz     x20, 2f
+1:  ldr     x0, [x21, #QUIC_SH_FD]
     CALL_GLOBAL close
-    add     x20, x20, #1
-    b       1b
+    str     w0, [x21, #QUIC_SH_CLOSE_RC]
+    add     x21, x21, #QUIC_SH_STRIDE
+    sub     x20, x20, #1
+    cbnz    x20, 1b
 2:  str     xzr, [x19, #QUIC_SH_COUNT]
     mov     x0, #QUIC_OK
     SLEAVE  0

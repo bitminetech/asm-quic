@@ -27,7 +27,37 @@ WIN u64 control(u64 fd, u64 code, const u32 *input, u64 size, void *out,
     return answer;
 }
 
+extern u64 quic_shell_now(u64 *);
+static volatile u64 ticks, rate, first;
+
+WIN u64 counter(u64 *word) {
+    if (calls != 0 || ((u64)word & 7)) ++bad;
+    first = (u64)word;
+    ++calls;
+    *word = ticks;
+    return 0xf00d000000000001ULL;
+}
+
+WIN u64 frequency(u64 *word) {
+    if (calls != 1 || ((u64)word & 7) || first == (u64)word) ++bad;
+    ++calls;
+    *word = rate;
+    return 0xabcd000000000001ULL;
+}
+
 int run(void) {
+    static const u64 samples[][3] = {
+        {0ULL, 10000000ULL, 0ULL},
+        {1ULL, 1ULL, 1000000ULL},
+        {1ULL, 3ULL, 333333ULL},
+        {2ULL, 3ULL, 666666ULL},
+        {4999999ULL, 5000000ULL, 999999ULL},
+        {10000000ULL, 10000000ULL, 1000000ULL},
+        {9223372036854775807ULL, 10000000ULL, 922337203685477580ULL},
+        {18446744073709ULL, 1ULL, 18446744073709000000ULL},
+        {9223372036854775807ULL, 500000ULL, 18446744073709551614ULL},
+        {8983564363896282ULL, 18446744073709ULL, 486999999ULL},
+    };
     const u64 errors[] = {0, 10091, 10092, 10036, 10067, 10014};
     const u64 handles[] = {0, 1, 0x1234567800000000ULL, 0xfffffffffffffffeULL};
     for (unsigned i = 0; i < sizeof(errors)/sizeof(errors[0]); ++i) {
@@ -45,6 +75,14 @@ int run(void) {
             if (args[1] != expected || args[2] != (u32)answer ||
                 args[0] != 0xdeadbeef || args[3] != 0xc001) return 3;
         }
+    }
+    for (unsigned i = 0; i < sizeof(samples)/sizeof(samples[0]); ++i) {
+        u64 output[3] = {1, ~samples[i][2], 3};
+        ticks = samples[i][0];
+        rate = samples[i][1];
+        calls = 0;
+        if (quic_shell_now(output + 1) || calls != 2 || bad) return 4;
+        if (output[0] != 1 || output[1] != samples[i][2] || output[2] != 3) return 5;
     }
     return 0;
 }

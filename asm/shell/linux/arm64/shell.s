@@ -187,7 +187,7 @@ FUNCTION quic_shell_bind
     mov     x2, #0
     SYSCALL SYS_SOCKET
     cmn     x0, #4095
-    b.hi    8f
+    b.hs    8f
     mov     x22, x0
     ldr     x9, [x20, #QUIC_ADDR_FAMILY]
     cmp     x9, #6
@@ -223,7 +223,7 @@ FUNCTION quic_shell_bind
     add     x1, sp, #(96 + SB_SA)
     SYSCALL SYS_BIND
     cmn     x0, #4095
-    b.hi    7f
+    b.hs    7f
     mov     x9, #32
     str     w9, [sp, #(96 + SB_LEN)]
     mov     x0, x22
@@ -231,7 +231,7 @@ FUNCTION quic_shell_bind
     add     x2, sp, #(96 + SB_LEN)
     SYSCALL SYS_GETSOCKNAME
     cmn     x0, #4095
-    b.hi    7f
+    b.hs    7f
     ldr     x9, [x19, #QUIC_SH_COUNT]
     mov     x10, #QUIC_SH_STRIDE
     madd    x23, x9, x10, x19
@@ -323,12 +323,12 @@ FUNCTION quic_shell_receive
     ldr     x22, [x9, #(QUIC_SH_SOCKETS + QUIC_SH_FD)]
 2:  ldr     x9, [x20, #QUIC_BL_SIZE]        /* room for one more */
     ldr     x10, [x20, #QUIC_BL_COUNT]
-    sub     x9, x9, #QUIC_BL_FIXED
+    ldr     x11, [x20, #QUIC_BL_OFFSET]
+    sub     x9, x9, x11
     sub     x9, x9, x10
-    mov     x11, #(QUIC_EV_DATA + QUIC_RECEIVE_MAX + 8)
-    cmp     x9, x11
+    cmp     x9, #(QUIC_EV_DATA + QUIC_RECEIVE_MAX)
     b.lo    8f
-    add     x23, x20, #QUIC_BL_FIXED
+    add     x23, x20, x11
     add     x23, x23, x10
     mov     x9, #32
     str     w9, [sp, #(96 + SR_LEN)]
@@ -340,7 +340,7 @@ FUNCTION quic_shell_receive
     add     x5, sp, #(96 + SR_LEN)
     SYSCALL SYS_RECVFROM
     cmn     x0, #4095
-    b.hi    3f
+    b.hs    3f
     str     x0, [x23, #QUIC_EV_COUNT]
     add     x9, x0, #(QUIC_EV_DATA + 7)
     and     x9, x9, #~7
@@ -377,6 +377,7 @@ FUNCTION quic_shell_wait
     mov     x0, #OS_CLOCK_MONOTONIC
     add     x1, sp, #(96 + SW_NOW)
     SYSCALL SYS_CLOCK_GETTIME
+    cbnz    x0, 9f
     ldp     x9, x10, [sp, #(96 + SW_NOW)]
     movz    x11, #0x4240
     movk    x11, #0xF, lsl #16              /* 1000000 */
@@ -414,7 +415,7 @@ FUNCTION quic_shell_wait
     mov     x3, #0
     mov     x4, #8
     SYSCALL SYS_PPOLL
-    mov     x0, #QUIC_OK
+9:  mov     x0, #QUIC_OK
     SLEAVE  SW_FRAME
 END_FUNCTION quic_shell_wait
 
@@ -431,8 +432,8 @@ FUNCTION quic_shell_clock
     mov     x0, #OS_CLOCK_MONOTONIC
     add     x1, sp, #(96 + SC_TS)
     SYSCALL SYS_CLOCK_GETTIME
-    cmn     x0, #4095
-    b.hi    8f
+    cmp     x0, #0
+    b.ne    8f
     ldp     x9, x10, [sp, #(96 + SC_TS)]
     movz    x11, #0x4240
     movk    x11, #0xF, lsl #16
@@ -444,8 +445,8 @@ FUNCTION quic_shell_clock
     mov     x0, #OS_CLOCK_REALTIME
     add     x1, sp, #(96 + SC_TS)
     SYSCALL SYS_CLOCK_GETTIME
-    cmn     x0, #4095
-    b.hi    8f
+    cmp     x0, #0
+    b.ne    8f
     ldr     x9, [sp, #(96 + SC_TS)]
     str     x9, [x19, #QUIC_TICK_UNIX]
     mov     x20, #0
@@ -457,8 +458,8 @@ FUNCTION quic_shell_clock
     sub     x1, x1, x20
     mov     x2, #0
     SYSCALL SYS_GETRANDOM
-    cmn     x0, #4095
-    b.hi    8f
+    cmp     x0, #0
+    b.le    8f
     add     x20, x20, x0
     b       1b
 2:  mov     x0, #QUIC_OK
@@ -467,20 +468,21 @@ FUNCTION quic_shell_clock
 9:  SLEAVE  SC_FRAME
 END_FUNCTION quic_shell_clock
 
-/* quic_shell_close(ctx) -> status: every socket is closed. x19 ctx, x20 index. */
+/* quic_shell_close(ctx) -> status. Keep each descriptor and record the
+ * native results in its retired address before publishing count zero.
+ */
 FUNCTION quic_shell_close
     SENTER  0
     mov     x19, x0
-    mov     x20, #0
-1:  ldr     x9, [x19, #QUIC_SH_COUNT]
-    cmp     x20, x9
-    b.hs    2f
-    mov     x10, #QUIC_SH_STRIDE
-    madd    x9, x20, x10, x19
-    ldr     x0, [x9, #(QUIC_SH_SOCKETS + QUIC_SH_FD)]
+    ldr     x20, [x19, #QUIC_SH_COUNT]
+    add     x21, x19, #QUIC_SH_SOCKETS
+    cbz     x20, 2f
+1:  ldr     x0, [x21, #QUIC_SH_FD]
     SYSCALL SYS_CLOSE
-    add     x20, x20, #1
-    b       1b
+    str     x0, [x21, #QUIC_SH_CLOSE_RC]
+    add     x21, x21, #QUIC_SH_STRIDE
+    sub     x20, x20, #1
+    cbnz    x20, 1b
 2:  str     xzr, [x19, #QUIC_SH_COUNT]
     mov     x0, #QUIC_OK
     SLEAVE  0

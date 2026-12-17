@@ -12,9 +12,10 @@ def Writable (b : Buffers) (p : Address) : Prop := Within b.output 32 p ∨ With
 structure Frame (b : Buffers) (first last : Memory) : Prop where
   outside : ∀ p, ¬ Writable b p → last.cells p = first.cells p
   perms : ∀ p, last.perm p = first.perm p
+  nonLazy : ∀ p, first.isLazyFree p = false → last.isLazyFree p = false
 
 theorem Frame.refl (b : Buffers) (m : Memory) : Frame b m m :=
-  ⟨fun _ _ => rfl, fun _ => rfl⟩
+  ⟨fun _ _ => rfl, fun _ => rfl, fun _ h => h⟩
 
 theorem Frame.byte {b first last} (f : Frame b first last) (p : Address) (v : BitVec 8)
     (touch : Writable b p) : Frame b first (last.write8 p v) := by
@@ -33,6 +34,17 @@ theorem Frame.byte {b first last} (f : Frame b first last) (p : Address) (v : Bi
         cases perm <;> simp [Memory.write8, Memory.rawPerm, Memory.perm, Perm.rwx, h]
     · rw [← f.perms a]
       simp only [Memory.perm, Memory.write8, eq, if_false]
+  · intro a free
+    by_cases eq : a = p
+    · subst a
+      unfold Memory.isLazyFree Memory.write8 Memory.rawPerm
+      simp only [ite_true]
+      cases h : last.cells p with
+      | none => rfl
+      | some cell =>
+        rcases cell with ⟨perm, byte⟩
+        cases perm <;> rfl
+    · simpa [Memory.isLazyFree, Memory.write8, eq] using f.nonLazy a free
 
 theorem withinOffset (p : Address) {off n i : Nat} (hi : i < n) (fit : off+n ≤ 32) :
     Within p 32 ((p+BitVec.ofNat 64 off) + BitVec.ofNat 64 i) := by
@@ -98,6 +110,18 @@ theorem Frame.canWrite {b first last} (f : Frame b first last) (p : Address) (n 
 theorem Frame.canExec {b first last} (f : Frame b first last) (p : Address) (n : Nat) :
     last.canExec p n = first.canExec p n :=
   allPerm_congr p n _ (fun _ _ => f.perms _)
+
+theorem Frame.readable {b first last} (f : Frame b first last) (p : Address) (n : Nat)
+    (ok : first.canRead p n = true) : last.canRead p n = true := by
+  simp only [Memory.canRead, Bool.and_eq_true] at ok ⊢
+  refine ⟨(allPerm_congr p n _ (fun _ _ => f.perms _)).trans ok.1,?_⟩
+  have free := ok.2
+  clear ok
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Memory.allNoLazyFree, Bool.and_eq_true, Bool.not_eq_true'] at free ⊢
+    exact ⟨f.nonLazy _ free.1, ih _ free.2⟩
 
 theorem Frame.canRead {b first last} (f : Frame b first last) (p : Address) (n : Nat)
     (safe : ∀ a, Within p n a → ¬ Writable b a) :

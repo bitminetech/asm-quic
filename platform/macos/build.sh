@@ -2,7 +2,7 @@
 # Build the asm-quic library and its dependency objects for one macOS ISA.
 # Usage: platform/macos/build.sh ISA OUT_DIR    (ISA: x86_64 or arm64)
 # Runs inside the image from platform/linux/Dockerfile, after platform/deps.sh, so
-# the library uses the pinned LLVM. link-runner.sh links the tests on a Mac.
+# the library and the shell loop use the pinned LLVM. The core runner links on a Mac.
 set -eu
 isa=$1
 out=$2
@@ -26,3 +26,5 @@ for name in sha256 hmac aes x25519 p256 secp256k1 sha512 ed25519; do
     clang --target=$target -I"$crypto/include" -I"$crypto/platform/macos" \
         -c "$crypto/asm/core/$isa/$name.s" -o "$out/crypto-$name.o"
 done
+
+sh "$root/platform/macos/loop.sh" "$isa" "$out"

@@ -358,8 +358,8 @@ static void step(void) {
 static void wait_and_receive(void) {
     uint64_t until = wake_at;
     quic_tick t;
-    quic_shell_clock(&t);
-    if (until > t.now + 100000) until = t.now + 100000;
+    if (quic_shell_clock(&t)) die("quic_shell_clock");
+    if (until > t.now && until - t.now > 100000) until = t.now + 100000;
     if (((uint64_t *)events)[2] == 0) quic_shell_wait(shell, &until);
     if (quic_shell_receive(shell, events)) die("quic_shell_receive");
 }

@@ -10,8 +10,8 @@ def linkedEntry : Profile → Address
   | .linuxArm => 0x251e90
   | .linuxRV => 0x518c0
   | .linuxX86 => 0x2439e0
-  | .macosArm => 0x100013fd0
-  | .macosX86 => 0x100014520
+  | .macosArm => 0x100014030
+  | .macosX86 => 0x1000144a0
   | .windowsArm => 0x14001cca0
   | .windowsX86 => 0x14001f600
 
@@ -19,8 +19,8 @@ def linkedCalls : Profile → List Address
   | .linuxArm => [0x252088, 0x2520a4, 0x252264]
   | .linuxRV => [0x51a5a, 0x51a72, 0x51c08]
   | .linuxX86 => [0x243b81, 0x243b9e, 0x243cff]
-  | .macosArm => [0x1000141cc, 0x1000141e8, 0x10001439c]
-  | .macosX86 => [0x1000146dc, 0x1000146f9, 0x100014859]
+  | .macosArm => [0x100014258, 0x100014274, 0x10001442c]
+  | .macosX86 => [0x100014696, 0x1000146b3, 0x100014809]
   | .windowsArm => [0x14001cf1c, 0x14001cf38, 0x14001d0f4]
   | .windowsX86 => [0x14001f832, 0x14001f850, 0x14001f9b6]
 

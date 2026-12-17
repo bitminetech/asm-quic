@@ -368,12 +368,12 @@ FUNCTION quic_shell_receive
     ld      s4, (QUIC_SH_SOCKETS + QUIC_SH_FD)(t0)
 2:  ld      t0, QUIC_BL_SIZE(s2)            # room for one more
     ld      t1, QUIC_BL_COUNT(s2)
-    addi    t0, t0, -QUIC_BL_FIXED
-    sub     t0, t0, t1
-    li      t2, (QUIC_EV_DATA + QUIC_RECEIVE_MAX + 8)
-    bltu    t0, t2, 8f
-    addi    s5, s2, QUIC_BL_FIXED
+    ld      s5, QUIC_BL_OFFSET(s2)
     add     s5, s5, t1
+    sub     t0, t0, s5
+    li      t2, (QUIC_EV_DATA + QUIC_RECEIVE_MAX)
+    bltu    t0, t2, 8f
+    add     s5, s5, s2
     li      t0, 32
     sw      t0, (FL + SR_LEN)(sp)
     mv      a0, s4
@@ -420,6 +420,7 @@ FUNCTION quic_shell_wait
     li      a0, OS_CLOCK_MONOTONIC
     addi    a1, sp, (FL + SW_NOW)
     SYSCALL SYS_CLOCK_GETTIME
+    bnez    a0, 9f
     ld      t0, (FL + SW_NOW)(sp)
     ld      t1, (FL + SW_NOW + 8)(sp)
     li      t2, 1000000
@@ -459,7 +460,7 @@ FUNCTION quic_shell_wait
     li      a3, 0
     li      a4, 8
     SYSCALL SYS_PPOLL
-    li      a0, QUIC_OK
+9:  li      a0, QUIC_OK
     SLEAVE  SW_FRAME
 END_FUNCTION quic_shell_wait
 
@@ -500,7 +501,7 @@ FUNCTION quic_shell_clock
     sub     a1, a1, s2
     li      a2, 0
     SYSCALL SYS_GETRANDOM
-    IF_ERROR_NEG 8f
+    blez    a0, 8f
     add     s2, s2, a0
     j       1b
 2:  li      a0, QUIC_OK
@@ -509,20 +510,21 @@ FUNCTION quic_shell_clock
 9:  SLEAVE  SC_FRAME
 END_FUNCTION quic_shell_clock
 
-/* quic_shell_close(ctx) -> status: every socket is closed. s1 ctx, s2 index. */
+/* quic_shell_close(ctx) -> status. Keep each descriptor and record the
+ * native results in its retired address before publishing count zero.
+ */
 FUNCTION quic_shell_close
     SENTER  0
     mv      s1, a0
-    li      s2, 0
-1:  ld      t0, QUIC_SH_COUNT(s1)
-    bgeu    s2, t0, 2f
-    li      t1, QUIC_SH_STRIDE
-    mul     t0, s2, t1
-    add     t0, t0, s1
-    ld      a0, (QUIC_SH_SOCKETS + QUIC_SH_FD)(t0)
+    ld      s2, QUIC_SH_COUNT(s1)
+    addi    s3, s1, QUIC_SH_SOCKETS
+    beqz    s2, 2f
+1:  ld      a0, QUIC_SH_FD(s3)
     SYSCALL SYS_CLOSE
-    addi    s2, s2, 1
-    j       1b
+    sd      a0, QUIC_SH_CLOSE_RC(s3)
+    addi    s3, s3, QUIC_SH_STRIDE
+    addi    s2, s2, -1
+    bnez    s2, 1b
 2:  sd      zero, QUIC_SH_COUNT(s1)
     li      a0, QUIC_OK
     SLEAVE  0

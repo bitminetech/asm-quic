@@ -76,13 +76,24 @@
 
 /* ---------------------------------------------------------------- libSystem */
 
-/* quic_shell_fcntl(socket, command, value) -> the int result of fcntl, a variadic call. */
+/* quic_shell_fcntl(request, result) -> status.
+ * The fd, command and value occupy consecutive u64s. Preserve the result
+ * pointer across libSystem and return the low 32 result bits in a u64.
+ */
 LOCAL_FUNCTION quic_shell_fcntl
     sub     $8, %rsp
     UNWIND_ALLOC 8
     UNWIND_END_PROLOGUE
-    xor     %eax, %eax
+    mov     %rsi, (%rsp)
+    mov     16(%rdi), %rdx
+    mov     8(%rdi), %rsi
+    mov     (%rdi), %rdi
+    xor     %eax, %eax                   /* no vector arguments */
     CALL_GLOBAL fcntl
+    mov     (%rsp), %rcx
+    mov     %eax, %eax
+    mov     %rax, (%rcx)
+    xor     %eax, %eax
     UNWIND_BEGIN_EPILOGUE
     add     $8, %rsp
     UNWIND_FREE 8
@@ -170,6 +181,11 @@ END_FUNCTION quic_shell_init
  * buffers; result gets its socket ID and local address.
  * rbx ctx, rbp addr, r12 result, r13 fd, r14 the entry.
  */
+/* Before constructing the address, reuse the 32 bytes for fcntl. */
+.set SB_FD, 0
+.set SB_CMD, 8
+.set SB_ARG, 16
+.set SB_RESULT, 24
 .set SB_SA, 0                           /* 32 bytes */
 .set SB_LEN, 32
 .set SB_OPT, 40
@@ -192,18 +208,25 @@ FUNCTION quic_shell_bind
     test    %eax, %eax
     js      8f
     mov     %eax, %r13d
-    mov     %r13d, %edi
-    mov     $OS_F_SETFL, %esi
-    mov     $OS_O_NONBLOCK, %edx
+    mov     %r13, SB_FD(%rsp)
+    movq    $OS_F_SETFL, SB_CMD(%rsp)
+    movq    $OS_O_NONBLOCK, SB_ARG(%rsp)
+    lea     SB_FD(%rsp), %rdi
+    lea     SB_RESULT(%rsp), %rsi
     call    quic_shell_fcntl
-    test    %eax, %eax
-    js      7f
-    mov     %r13d, %edi
-    mov     $OS_F_SETFD, %esi
-    mov     $OS_FD_CLOEXEC, %edx
+    test    %rax, %rax
+    jne     7f
+    cmpq    $0, SB_RESULT(%rsp)
+    jne     7f
+    movq    $OS_F_SETFD, SB_CMD(%rsp)
+    movq    $OS_FD_CLOEXEC, SB_ARG(%rsp)
+    lea     SB_FD(%rsp), %rdi
+    lea     SB_RESULT(%rsp), %rsi
     call    quic_shell_fcntl
-    test    %eax, %eax
-    js      7f
+    test    %rax, %rax
+    jne     7f
+    cmpq    $0, SB_RESULT(%rsp)
+    jne     7f
     cmpq    $6, QUIC_ADDR_FAMILY(%rbp)
     jne     1f
     movl    $1, SB_OPT(%rsp)
@@ -327,11 +350,11 @@ FUNCTION quic_shell_receive
     mov     (QUIC_SH_SOCKETS + QUIC_SH_FD)(%rbx,%rax), %r13
 2:  mov     QUIC_BL_SIZE(%rbp), %rax        /* room for one more */
     mov     QUIC_BL_COUNT(%rbp), %rcx
-    sub     $QUIC_BL_FIXED, %rax
+    add     QUIC_BL_OFFSET(%rbp), %rcx
     sub     %rcx, %rax
-    cmp     $(QUIC_EV_DATA + QUIC_RECEIVE_MAX + 8), %rax
+    cmp     $(QUIC_EV_DATA + QUIC_RECEIVE_MAX), %rax
     jb      8f
-    lea     QUIC_BL_FIXED(%rbp,%rcx), %r14
+    lea     (%rbp,%rcx), %r14
     movl    $32, SR_LEN(%rsp)
     mov     %r13d, %edi
     lea     QUIC_EV_DATA(%r14), %rsi
@@ -373,6 +396,8 @@ FUNCTION quic_shell_wait
     mov     (%rsi), %rbp
     mov     $OS_CLOCK_MONOTONIC, %edi
     CALL_GLOBAL clock_gettime_nsec_np
+    test    %rax, %rax
+    jz     9f
     xor     %edx, %edx
     mov     $1000, %ecx
     div     %rcx                            /* now in microseconds */
@@ -402,7 +427,7 @@ FUNCTION quic_shell_wait
     mov     %r12d, %esi
     mov     %r14d, %edx
     CALL_GLOBAL poll
-    mov     $QUIC_OK, %eax
+9:  xor     %eax, %eax                      /* QUIC_OK */
     SLEAVE  SW_FRAME
 END_FUNCTION quic_shell_wait
 
@@ -441,19 +466,23 @@ FUNCTION quic_shell_clock
 9:  SLEAVE  8
 END_FUNCTION quic_shell_clock
 
-/* quic_shell_close(ctx) -> status: every socket is closed. rbx ctx, rbp index. */
+/* quic_shell_close(ctx) -> status. Keep each descriptor and record the
+ * native results in its retired address before publishing count zero.
+ */
 FUNCTION quic_shell_close
     SENTER  8
-    mov     %rdi, %rbx
-    xor     %ebp, %ebp
-1:  cmp     QUIC_SH_COUNT(%rbx), %rbp
-    jae     2f
-    imul    $QUIC_SH_STRIDE, %rbp, %rax
-    mov     (QUIC_SH_SOCKETS + QUIC_SH_FD)(%rbx,%rax), %rdi
+    mov     %rdi, %r12
+    mov     QUIC_SH_COUNT(%rdi), %ebp       /* count is at most four */
+    lea     QUIC_SH_SOCKETS(%rdi), %rbx
+    test    %ebp, %ebp
+    jz      2f
+1:  mov     QUIC_SH_FD(%rbx), %rdi
     CALL_GLOBAL close
-    inc     %rbp
-    jmp     1b
-2:  movq    $0, QUIC_SH_COUNT(%rbx)
-    mov     $QUIC_OK, %eax
+    mov     %eax, QUIC_SH_CLOSE_RC(%rbx)
+    add     $QUIC_SH_STRIDE, %rbx
+    dec     %ebp
+    jnz     1b
+2:  xor     %eax, %eax
+    mov     %rax, QUIC_SH_COUNT(%r12)
     SLEAVE  8
 END_FUNCTION quic_shell_close

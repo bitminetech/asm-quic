@@ -16,4 +16,19 @@ Each round:
 
 It prints "FUNCTION <name> PASS" for each shell function when both rounds pass, and FAIL with the step that failed otherwise. `TRACE=1` prints every action.
 
-[platform/linux/build.sh](../../platform/linux/build.sh) and [platform/windows/build.sh](../../platform/windows/build.sh) build it; [platform/macos/link-runner.sh](../../platform/macos/link-runner.sh) links it on a Mac. [tests/runner/docker.sh](../runner/docker.sh), [tests/runner/macos.sh](../runner/macos.sh) and CI run it.
+The [Linux](../../platform/linux/build.sh), [Windows](../../platform/windows/build.sh)
+and [macOS](../../platform/macos/build.sh) builds produce the loop.
+[Docker](../runner/docker.sh), [the Mac runner](../runner/macos.sh) and CI run it.
+
+On macOS, the [loop build](../../platform/macos/loop.sh) uses Clang and
+ld64.lld from the [pinned LLVM 23.1.5 image](../../platform/linux/Dockerfile)
+for both architectures, targeting macOS 11.0. This keeps the call windows
+and import stubs reproducible across host Xcode versions. The cross-build
+uses [C declarations](../../platform/macos/loop-libc.h) and an
+[import list](../../platform/macos/loop-system.tbd) for the system library.
+The signed executable loads /usr/lib/libSystem.B.dylib on the test Mac.
+The Mac runner requests binding at launch. As required by the shell
+proofs, the trusted loader must resolve each modeled slot before use,
+keep it stable and exclude symbol interposition. The linked checker
+checks the static binding and slot mapping. The native rounds exercise
+the real system calls.

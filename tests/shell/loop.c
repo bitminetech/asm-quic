@@ -11,9 +11,13 @@
  * rounds pass, after a "FUNCTION <name> PASS" line for each shell function,
  * for the tick tables. A failure prints FAIL and exits 1 at once.
  */
+#ifdef QUIC_MACOS_CROSS_TEST
+#include "../../platform/macos/loop-libc.h"
+#else
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#endif
 
 #include "../runner/quic.h"
 

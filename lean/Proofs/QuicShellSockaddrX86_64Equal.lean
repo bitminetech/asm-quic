@@ -57,6 +57,14 @@ theorem equal (os : OS) : Quic.Baseline.Equal (registered os).Requirements := by
     exact deterministic left.1 right.1 (Option.some.inj left.2.1) (Option.some.inj right.2.1)
       left.2.2 right.2.2
 
+theorem completed {os : OS} {l : Load (profile os)} {v : Invocation} {es} {t : Cpu}
+    (h : Admitted os l v) (run : (registered os).Complete l v es t) :
+    NormalReturn v.cpu t ∧ ByteResult os v.family (buffers v.cpu) v.cpu.mem.read t.mem.read := by
+  have out : (registered os).Output := (equal os).referenceOutput
+  obtain ⟨written,frame⟩ := out l v es t h run
+  have abi : NormalReturn v.cpu t := (equal os).callingConvention.2 l v es t h run
+  exact ⟨abi,written.1,written.2,frame⟩
+
 theorem linux_equal : LinuxExpected := equal .linux
 theorem windows_equal : WindowsExpected := equal .windows
 theorem macos_equal : MacosExpected := equal .macos

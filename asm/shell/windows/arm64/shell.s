@@ -202,31 +202,46 @@ END_FUNCTION quic_shell_address
 
 /* ---------------------------------------------------------------- Time */
 
-/*
- * quic_shell_now() -> the monotonic time in microseconds:
- * QueryPerformanceCounter scaled by QueryPerformanceFrequency, in whole
- * seconds and the rest, so no product passes 64 bits.
- */
+/* quic_shell_now(output) -> status. Preserve output across both calls.
+ * Split the counter at whole seconds before scaling the remainder. */
 LOCAL_FUNCTION quic_shell_now
-    SENTER  16
-    add     x0, sp, #96
+    stp     x29, x30, [sp, #-16]!
+    UNWIND_SAVE_FPLR_X 16
+    mov     x29, sp
+    UNWIND_SET_FP
+    sub     sp, sp, #32
+    UNWIND_ALLOC 32
+    UNWIND_END_PROLOGUE
+    str     x0, [sp, #16]
+    mov     x0, sp
     CALL_GLOBAL QueryPerformanceCounter
-    add     x0, sp, #104
+    add     x0, sp, #8
     CALL_GLOBAL QueryPerformanceFrequency
-    ldp     x9, x10, [sp, #96]              /* the count, the frequency */
+    ldr     x9, [sp]
+    ldr     x10, [sp, #8]
     udiv    x11, x9, x10
     msub    x12, x11, x10, x9
     MOV32   x13, 1000000
     mul     x11, x11, x13
     mul     x12, x12, x13
     udiv    x12, x12, x10
-    add     x0, x11, x12
-    SLEAVE  16
+    add     x11, x11, x12
+    ldr     x9, [sp, #16]
+    str     x11, [x9]
+    mov     x0, #QUIC_OK
+    UNWIND_BEGIN_EPILOGUE
+    add     sp, sp, #32
+    UNWIND_FREE 32
+    ldp     x29, x30, [sp], #16
+    UNWIND_RESTORE_FPLR_X 16
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_shell_now
 
 /* ---------------------------------------------------------------- Functions */
 
 /* quic_shell_init(ctx) -> status: a context with no socket. */
+.p2align 5                              /* keep the public shell block 32-byte aligned */
 FUNCTION quic_shell_init
     SENTER  0
     ldr     x9, [x0, #QUIC_SH_SIZE]
@@ -416,12 +431,12 @@ FUNCTION quic_shell_receive
     ldr     x22, [x9, #(QUIC_SH_SOCKETS + QUIC_SH_FD)]
 2:  ldr     x9, [x20, #QUIC_BL_SIZE]        /* room for one more */
     ldr     x10, [x20, #QUIC_BL_COUNT]
-    sub     x9, x9, #QUIC_BL_FIXED
+    ldr     x11, [x20, #QUIC_BL_OFFSET]
+    sub     x9, x9, x11
     sub     x9, x9, x10
-    mov     x11, #(QUIC_EV_DATA + QUIC_RECEIVE_MAX + 8)
-    cmp     x9, x11
+    cmp     x9, #(QUIC_EV_DATA + QUIC_RECEIVE_MAX)
     b.lo    8f
-    add     x23, x20, #QUIC_BL_FIXED
+    add     x23, x20, x11
     add     x23, x23, x10
     mov     w9, #32
     str     w9, [sp, #(96 + SR_LEN)]
@@ -468,8 +483,10 @@ FUNCTION quic_shell_wait
     SENTER  SW_FRAME
     mov     x19, x0
     ldr     x20, [x1]
+    add     x0, sp, #(96 + SW_FDS)         /* reuse the first poll slot before initialization */
     bl      quic_shell_now
-    subs    x13, x20, x0
+    ldr     x13, [sp, #(96 + SW_FDS)]
+    subs    x13, x20, x13
     csel    x13, xzr, x13, lo
     movz    x14, #0x8700
     movk    x14, #0x0393, lsl #16           /* 60000000 */
@@ -514,8 +531,8 @@ FUNCTION quic_shell_clock
     SENTER  16
     mov     x19, x0
     mov     x20, #QUIC_OS_ERROR
+    add     x0, x19, #QUIC_TICK_NOW
     bl      quic_shell_now
-    str     x0, [x19, #QUIC_TICK_NOW]
     add     x0, sp, #96
     CALL_GLOBAL GetSystemTimeAsFileTime
     ldr     x9, [sp, #96]
@@ -538,21 +555,23 @@ FUNCTION quic_shell_clock
     SLEAVE  16
 END_FUNCTION quic_shell_clock
 
-/* quic_shell_close(ctx) -> status: every socket is closed, and its WSAStartup ended. x19 ctx, x20 index. */
+/* quic_shell_close(ctx) -> status. Keep each descriptor and record the
+ * native results in its retired address before publishing count zero.
+ */
 FUNCTION quic_shell_close
     SENTER  0
     mov     x19, x0
-    mov     x20, #0
-1:  ldr     x9, [x19, #QUIC_SH_COUNT]
-    cmp     x20, x9
-    b.hs    2f
-    mov     x10, #QUIC_SH_STRIDE
-    madd    x9, x20, x10, x19
-    ldr     x0, [x9, #(QUIC_SH_SOCKETS + QUIC_SH_FD)]
+    ldr     x20, [x19, #QUIC_SH_COUNT]
+    add     x21, x19, #QUIC_SH_SOCKETS
+    cbz     x20, 2f
+1:  ldr     x0, [x21, #QUIC_SH_FD]
     CALL_GLOBAL closesocket
+    str     w0, [x21, #QUIC_SH_CLOSE_RC]
     CALL_GLOBAL WSACleanup
-    add     x20, x20, #1
-    b       1b
+    str     w0, [x21, #QUIC_SH_CLEANUP_RC]
+    add     x21, x21, #QUIC_SH_STRIDE
+    sub     x20, x20, #1
+    cbnz    x20, 1b
 2:  str     xzr, [x19, #QUIC_SH_COUNT]
     mov     x0, #QUIC_OK
     SLEAVE  0

@@ -10,7 +10,8 @@ def run(isa, image, llvm, *emulator):
     arch = {"arm64": "aarch64", "x86_64": "x86_64"}[isa]
     arm = isa == "arm64"
     text = subprocess.check_output([Path(llvm) / "llvm-objdump", "-d", image], text=True)
-    names = ["quic_shell_wsa_start", "quic_shell_no_connreset", "WSAStartup", "WSAIoctl"]
+    names = ["quic_shell_wsa_start", "quic_shell_no_connreset", "WSAStartup", "WSAIoctl",
+             "quic_shell_now", "QueryPerformanceCounter", "QueryPerformanceFrequency"]
     records = {}
     for name in names:
         match = re.search(rf"^([0-9a-f]+) <{name}>:\n", text, re.M)
@@ -33,7 +34,8 @@ def run(isa, image, llvm, *emulator):
     # Keep the PE page offset and relative displacement of every import slot.
     base = min(records) & ~4095
     slots = (0x14001ec08, 0x14001ebf8) if arm else (0x140021ba0, 0x140021b90)
-    for slot, name in zip(slots, ["startup", "control"]):
+    slots += (0x14001ebb8, 0x14001ebc0) if arm else (0x140021b50, 0x140021b58)
+    for slot, name in zip(slots, ["startup", "control", "counter", "frequency"]):
         records[slot] = ".quad " + name
     with tempfile.TemporaryDirectory() as work:
         asm = Path(work) / "vectors.s"
@@ -48,7 +50,7 @@ def run(isa, image, llvm, *emulator):
                         "-fuse-ld=lld", "-Wl,-e,_start", *(["-ffixed-x18"] if arm else []),
                         asm, Path(__file__).with_name("winsock_vectors.c"), "-o", test], check=True)
         subprocess.run([*emulator, test], check=True)
-    print(f"{isa} Windows linked helper vectors passed (6 startup, 8 ioctl)")
+    print(f"{isa} Windows linked helper vectors passed (6 startup, 8 ioctl, 10 clock)")
 
 
 if __name__ == "__main__":

@@ -14,4 +14,4 @@ esac
 "$root/platform/macos/link-runner.sh" $isa "$root/build/macos-$isa"
 echo "== macos $isa"
 "$root/build/macos-$isa/runner" "$vectors" "$@"
-"$root/build/macos-$isa/loop"
+DYLD_BIND_AT_LAUNCH=1 "$root/build/macos-$isa/loop"

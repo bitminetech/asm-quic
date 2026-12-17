@@ -1,4 +1,4 @@
-"""Bind the Windows helper, its incoming site, native call, PE thunk and named import."""
+"""Bind Windows helpers, their callers, native calls, PE thunks and named imports."""
 import ast
 from struct import unpack_from
 
@@ -10,9 +10,11 @@ SERVICES = {
     "ShellWsaStart": ("startup", "WSAStartup"),
     "ShellNoConnreset": ("reset", "WSAIoctl"),
 }
+WINDOWS_ONLY = frozenset(SERVICES) | {"ShellNow"}
+CLOCK_APIS = ("QueryPerformanceCounter", "QueryPerformanceFrequency")
 
 
-def check_import(data, slot, api):
+def check_import(data, slot, api, library_name="ws2_32.dll"):
     """The loader resolves exactly this name at the modeled IAT slot."""
     regions, relocations = pe_ranges(data)
     pe, = unpack_from("<I", data, 0x3c)
@@ -67,10 +69,12 @@ def check_import(data, slot, api):
             raise ValueError("unterminated PE lookup table")
     else:
         raise ValueError("unterminated PE import directory")
-    require(matches == [("ws2_32.dll", api)], "unexpected Winsock import")
+    require(matches == [(library_name, api)], "unexpected Windows import")
 
 
 def extract_check(job, args, manifest, expected, name):
+    if name == "ShellNow":
+        return extract_clock(job, args, manifest, expected, name)
     operation, api = SERVICES[name]
     target = "windows-" + args.isa
     require(set(manifest["artifacts"]) == {target}, "unsupported Winsock profile")
@@ -98,4 +102,48 @@ def programImage := image .{arch} .{operation}
     check_import(path.read_bytes(), slot, api)
     binding.update(native_call=hex(entry + outgoing), resume=hex(entry + resume), thunk=hex(thunk),
                    thunk_bytes=bytes(stub).hex(), import_slot=hex(slot), api="WS2_32.dll!" + api)
+    return model, {target: binding}
+
+
+def extract_clock(job, args, manifest, expected, name):
+    target = "windows-" + args.isa
+    require(set(manifest["artifacts"]) == {target}, "unsupported performance counter profile")
+    arch = {"arm64": "arm", "x86_64": "x86"}[args.isa]
+    model, coords = job.out / f"{name}.bin", job.out / f"{name}.txt"
+    source = job.out / f"Extract{name}.lean"
+    source.write_text(f"""import {expected}
+open Quic.ShellNow
+def clock := image .{arch}
+def incoming (c : Caller) :=
+  let s := clock.site c
+  (s.caller.toNat, s.setup.map UInt8.toNat, s.callBytes.map UInt8.toNat, s.continuation.map UInt8.toNat)
+def nativeSite (q : Query) :=
+  let s := clock.native q
+  (s.nativeCall, s.resume, s.thunk.toNat, s.stub.map UInt8.toNat, s.iat.toNat)
+#eval IO.FS.writeBinFile "{model.name}" ⟨clock.code.toArray⟩
+#eval IO.FS.writeFile "{coords.name}" (reprStr
+  (clock.entry.toNat, clock.offsets, [incoming .wait, incoming .clock],
+   [nativeSite .counter, nativeSite .frequency]))
+""")
+    job.run("lean", source)
+    entry, sites, callers, imports = ast.literal_eval(coords.read_text())
+    path = args.artifact_root / manifest["artifacts"][target]["path"]
+    data = path.read_bytes()
+    require(len(callers) == len(imports) == 2 and imports[0][0] < imports[1][0],
+            "incomplete clock calls or wrong call order")
+    natives = []
+    for api, (outgoing, resume, thunk, stub, slot) in zip(CLOCK_APIS, imports):
+        require(resume == outgoing + (4 if arch == "arm" else 5) and resume in sites,
+                "wrong native clock return")
+        check_import(data, slot, api, "kernel32.dll")
+        natives.append(dict(native_call=hex(entry + outgoing), resume=hex(entry + resume),
+                            thunk=hex(thunk), thunk_bytes=bytes(stub).hex(),
+                            import_slot=hex(slot), api="KERNEL32.dll!" + api))
+    binding = leaves.measure(
+        args.objdump, path, target, model.read_bytes(), digest(model), name, sites,
+        [(entry, pc, call, cont) for pc, _, call, cont in callers],
+        setups={pc: bytes(setup) for pc, setup, _, _ in callers},
+        nested={entry + pc: thunk for pc, _, thunk, _, _ in imports},
+        children=[(thunk, bytes(stub)) for _, _, thunk, stub, _ in imports])
+    binding.update(natives=natives)
     return model, {target: binding}

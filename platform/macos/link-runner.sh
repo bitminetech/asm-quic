@@ -1,8 +1,8 @@
 #!/bin/sh
-# Link the test runner and the shell loop test on a Mac against the library
+# Link the core test runner on a Mac against the library
 # and the dependency objects that build.sh made.
 # Usage: platform/macos/link-runner.sh ISA OUT_DIR    (ISA: x86_64 or arm64)
-# The tests are C. They use the host Xcode clang and macOS SDK.
+# The core runner uses the host Xcode clang and macOS SDK.
 set -eu
 isa=$1
 out=$2
@@ -19,5 +19,7 @@ for name in sha256 hmac aes x25519 p256 secp256k1 sha512 ed25519; do deps="$deps
 clang -arch $arch -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \
     "$root/tests/runner/runner.c" -I"$root/platform/macos" "$root/tests/runner/abi_$isa.s" \
     "$out/libasm-quic.a" $deps -o "$out/runner"
-clang -arch $arch -mmacosx-version-min=11.0 -std=c11 -O2 -Wall -Wextra -Werror \
-    "$root/tests/shell/loop.c" "$out/libasm-quic.a" $deps -o "$out/loop"
+
+# The artifact download loses executable mode. Keep the linked loop intact.
+test -s "$out/loop"
+chmod +x "$out/loop"

@@ -30,11 +30,17 @@ import check_winsock as winsock
 from ci_modules import digest, require
 
 REGISTERED = {
+    "ShellClose": (transport, "shell", False),
+    "ShellFcntl": (transport, "shell", False),
+    "ShellNow": (transport, "shell", False),
+    "ShellClock": (transport, "shell", False),
+    "ShellWait": (transport, "shell", False),
     "ShellNoConnreset": (transport, "shell", False),
     "ShellWsaStart": (transport, "shell", False),
     "ShellInit": (transport, "shell", False),
     "ShellAddress": (transport, "shell", False),
     "ShellSockaddr": (transport, "shell", False),
+    "ShellSend": (transport, "shell", False),
     "Action": (transport, "node", False),
     "PersistentCongestion": (transport, "recovery", False),
     "WakeAt": (transport, "node", False),
@@ -161,6 +167,21 @@ def model_info(driver, isa):
 
 
 def statements(name, prefix, system):
+    if name == "ShellSend":
+        root = "Quic.ShellUDP." + prefix.rsplit(".", 1)[1] + ".SendProof"
+        return f"{root}.{system.capitalize()}Expected", f"{root}.send_{system}_equal"
+    if name == "ShellWait":
+        root = "Quic.ShellTime." + prefix.rsplit(".", 1)[1] + ".WaitProof"
+        return f"{root}.{system.capitalize()}Expected", f"{root}.wait_{system}_equal"
+    if name == "ShellClock":
+        root = "Quic.ShellTime." + prefix.rsplit(".", 1)[1] + ".ClockProof"
+        return f"{root}.{system.capitalize()}Expected", f"{root}.clock_{system}_equal"
+    if name == "ShellFcntl":
+        require(system == "macos", "unsupported descriptor target")
+        return f"{prefix}.Expected", f"{prefix}.macos_equal"
+    if name == "ShellNow":
+        require(system == "windows", "unsupported clock target")
+        return f"{prefix}.Expected", f"{prefix}.windows_equal"
     if name in winsock.SERVICES:
         require(system == "windows", "unsupported Winsock target")
         op = winsock.SERVICES[name][0]

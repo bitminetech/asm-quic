@@ -6,7 +6,7 @@ import re
 from check_comparison_wrappers import CALLERS as WRAPPERS, check_callee
 from ci_modules import BINARIES, MODELS, digest, require
 from ci_registered import buffers, model_info, nested, statements
-from ci_replay import artifact_name, boundary, systems_for, winsock
+from ci_replay import close_check, time_check, artifact_name, boundary, systems_for, winsock
 from ci_replay import IMAGES, LEAVES, admission, expected_module, image_digest, module_name, symbol, timers, transitions, receiver
 
 PROFILES = {
@@ -79,7 +79,33 @@ def checked(directory, build, source, review, run, attempt):
                     require((admission.RING, system) in entries, "missing admission callee")
                     admission.check_callee(r, entries[admission.RING, system])
                 placement = r["placement"]
-                if name in winsock.SERVICES:
+                if name in time_check.UDP:
+                    time_check.check_placement(name, r)
+                    child = time_check.UDP[name][0]
+                    require((child, system) in entries, "missing UDP adapter")
+                    time_check.check_address(name, r, entries[child, system])
+                elif name in ("ShellClock", "ShellWait"):
+                    time_check.check_placement(name, r)
+                    if system == "windows":
+                        require(("quic_shell_now", system) in entries, "missing time adapter")
+                        time_check.check_counter(r, entries["quic_shell_now", system])
+                elif name == "ShellClose":
+                    close_check.check_placement(system, isa, placement)
+                elif name == "ShellFcntl":
+                    require(placement["api"] == "libSystem!_fcntl"
+                            and len(placement["calls"]) == 2
+                            and all(placement[k] for k in ("native_call", "resume", "thunk",
+                                                          "thunk_bytes", "import_slot")),
+                            f"missing fcntl import binding for {key}")
+                elif name == "ShellNow":
+                    natives = placement.get("natives", [])
+                    require([n["api"] for n in natives] ==
+                            ["KERNEL32.dll!" + api for api in winsock.CLOCK_APIS]
+                            and len(placement["calls"]) == 2
+                            and all(all(n[k] for n in natives) and natives[0][k] != natives[1][k]
+                                    for k in ("native_call", "resume", "thunk", "thunk_bytes", "import_slot")),
+                            f"missing or inconsistent clock imports for {key}")
+                elif name in winsock.SERVICES:
                     require(placement["api"] == "WS2_32.dll!" + winsock.SERVICES[name][1]
                             and all(placement[k] for k in ("native_call", "resume", "thunk",
                                                           "thunk_bytes", "import_slot")),

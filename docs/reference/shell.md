@@ -12,7 +12,7 @@ UDP sockets, clock and random bytes.
 - [`quic_shell_receive`](#function-quic_shell_receive): reads waiting datagrams.
 - [`quic_shell_wait`](#function-quic_shell_wait): waits for a datagram or a time.
 - [`quic_shell_clock`](#function-quic_shell_clock): reads the time and random bytes.
-- [`quic_shell_close`](#function-quic_shell_close): closes every socket.
+- [`quic_shell_close`](#function-quic_shell_close): retires sockets and records native results.
 - [`quic_shell_sockaddr`](#function-quic_shell_sockaddr): builds a native socket address.
 - [`quic_shell_address`](#function-quic_shell_address): reads a native socket address.
 - [`quic_shell_fcntl`](#function-quic_shell_fcntl): calls fcntl.
@@ -164,14 +164,34 @@ quic_shell_send(ctx, actions) -> status
 
 - `QUIC_OK`: Every SEND action went to the OS, or was dropped.
 
+### Caller must
+
+- Supply a stable, eight-byte aligned context with up to four distinct live nonblocking UDP sockets. Serialize access to the context and sockets until return.
+- Supply a well-formed, readable action list from a successful step. Establish its extent independently. Keep it stable and separate from the shell stack. Each SEND payload must fit a signed 32-bit length.
+- Treat list layout, kinds, socket IDs, active handles and address families as public. Authorize disclosure of each selected destination and exactly its payload bytes. Protect the rest of the list and control the timing of invocation.
+
 ### Function does
 
 - Sends each SEND action with sendto, without blocking.
 - Skips the other kinds, and a SEND with an unknown socket ID.
 
+### Function never
+
+- Sends padding, capacity bytes or the contents of another action.
+- Changes the action list, closes a socket or retains an argument after return.
+- Retries a failed send or claims that the peer received a datagram.
+
+### Reference
+
+- [Send requests](../../lean/Reference/QuicShellSend.lean) and [native UDP contracts](../formal/shell-udp.md).
+
 ### Effects
 
 - A datagram the OS does not take is lost, as UDP allows.
+
+### Proof
+
+The [`equal` statements and send proofs](../formal/shell-udp.md#send-equality) cover every supported target.
 
 ### Limits
 
@@ -205,10 +225,21 @@ quic_shell_receive(ctx, events) -> status
 
 - `QUIC_OK`: The events hold what was waiting, while they had room.
 
+### Caller must
+
+- Supply a stable, aligned context with up to four distinct live nonblocking sockets. Serialize access until return.
+- Supply an exclusively writable, well-formed event list. Establish the accessible extent independently of the size field. The offset and occupied byte count must be multiples of eight. Keep the buffer separate from the context, stack and code.
+- Treat unused capacity and event padding as private. Read only the fields and payload of each published event.
+
 ### Function does
 
-- Reads while the list has room for a datagram of `QUIC_RECEIVE_MAX` bytes.
+- Appends at the declared list offset plus the occupied byte count. Reads while at least 2112 bytes remain for a 64-byte header and up to `QUIC_RECEIVE_MAX` payload bytes.
 - Moves to the next socket after an error or when nothing waits.
+
+### Function never
+
+- Moves the list part, changes its existing entries or publishes an event from a failed receive.
+- Retains the event buffer after return.
 
 ### Limits
 
@@ -223,7 +254,7 @@ quic_shell_receive(ctx, events) -> status
 
 ## Function `quic_shell_wait`
 
-Waits until a socket can be read or the monotonic time at until, at most 60 s.
+Requests a wait for socket readiness or the monotonic deadline, capped at 60 seconds per request.
 
 ### Signature
 
@@ -242,11 +273,29 @@ quic_shell_wait(ctx, until) -> status
 
 - `QUIC_OK`: The wait ended.
 
+### Caller must
+
+- Provide a stable, aligned context of at least 176 bytes with at most four distinct active sockets and an aligned eight-byte deadline. Keep the sockets open and serialize context access for the duration of the wait.
+
 ### Function does
 
 - Linux: ppoll, in microseconds.
 - macOS: poll, rounded up to a millisecond.
-- Windows: WSAPoll, rounded up to a millisecond; Sleep when no socket is open or WSAPoll fails.
+- Windows: WSAPoll, rounded up to a millisecond. Use Sleep when no socket is open or WSAPoll fails.
+- A failed Linux clock read or a zero macOS time ends the wait without polling. An interrupted wait may return early. The caller checks readiness and the deadline again.
+
+### Function never
+
+- Consumes a datagram, changes the socket list or closes a socket.
+- Requests a timeout longer than 60 seconds for a single poll or sleep.
+
+### Reference
+
+- [Wait requests](../../lean/Reference/QuicShellWait.lean) and [platform contracts](../formal/shell-time.md).
+
+### Proof
+
+[The `equal` statements and proofs](../formal/shell-time.md#wait-equality) cover all seven targets.
 
 ### Limits
 
@@ -280,11 +329,30 @@ quic_shell_clock(tick) -> status
 - `QUIC_OK`: The tick is filled.
 - `QUIC_OS_ERROR`: An OS call failed.
 
+### Caller must
+
+- Provide 48 exclusive bytes aligned to eight, separate from the code, stack and import slots. Supply the stack and platform resources in the [boundary contract](../formal/shell-time.md).
+- Keep the buffer private, including any partial writes. Discard the whole output on error.
+
 ### Function does
 
 - Linux: clock_gettime CLOCK_MONOTONIC and CLOCK_REALTIME, and getrandom.
 - macOS: clock_gettime_nsec_np CLOCK_MONOTONIC and CLOCK_REALTIME, and getentropy.
-- Windows: QueryPerformanceCounter, GetSystemTimeAsFileTime and BCryptGenRandom.
+- Windows: [quic_shell_now](#function-quic_shell_now), GetSystemTimeAsFileTime and BCryptGenRandom.
+- A successful call writes the monotonic microsecond count, Unix seconds and all 32 entropy bytes. Linux continues after a positive short read and returns an error on zero progress. A zero macOS time is treated as an error.
+
+### Function never
+
+- Reports success with an incomplete tick or requests entropy after a failed time read.
+- Retains an output pointer or branches on the values of entropy bytes.
+
+### Reference
+
+- [Tick reference](../../lean/Reference/QuicShellClock.lean) and [platform contracts](../formal/shell-time.md).
+
+### Proof
+
+[The `equal` statements and proofs](../formal/shell-time.md#clock-equality) cover every supported target, including short reads and provider failures.
 
 ### Limits
 
@@ -299,7 +367,7 @@ quic_shell_clock(tick) -> status
 
 ## Function `quic_shell_close`
 
-Closes every socket.
+Requests closure of every active socket and records each outcome.
 
 ### Signature
 
@@ -315,11 +383,35 @@ quic_shell_close(ctx) -> status
 
 ### Returns
 
-- `QUIC_OK`: The context holds no socket.
+- `QUIC_OK` means the context has no active entries and all requests have a recorded result. A native close or cleanup can have failed.
+
+### Caller must
+
+- Provide exclusive access to a live, 8-byte aligned ShellContext. Establish its actual size independently, at least 176 bytes. Its size word matches that extent. Keep it separate from code, loader storage and stack.
+- Supply a count from zero through four with that many distinct, owned UDP sockets. Use zero-extended nonnegative file descriptors on Unix. Hold one Winsock startup reference per Windows socket.
+- Quiesce users of these sockets, including pending operations. Serialize Windows startup and final cleanup as described in the [native boundary](../formal/quic-shell-close.md).
+- Save the count before calling. Inspect the retired entries and reconcile unresolved resources before discarding or reusing their records. Never retry a close on the strength of an error code alone.
+- Treat the count, socket identities, placement, invocation timing and native outcomes as public. Protect the other context bytes and private stack.
 
 ### Function does
 
-- Windows: ends the Winsock start of each socket.
+- Visits the active slots in order. Requests one close per socket. On Windows it also requests one WSACleanup per slot after recording the closesocket result.
+- Keeps the socket identity and writes the [native results](#type-shellcontext) into the retired address. Transfers responsibility for uncertain outcomes to the caller.
+- Sets the count to zero after the last result, including on partial failure. Closing an empty context makes no native requests and preserves all reports.
+
+### Function never
+
+- Retries a request, skips later slots on an error or reads an inactive entry.
+- Changes a descriptor, the size word or bytes outside the count and the specified report fields of active entries in the context.
+- Returns a nonzero status after a native effect, retains a context pointer or submits asynchronous work.
+
+### Reference
+
+- [Shutdown reference](../../lean/Reference/QuicShellClose.lean) and [platform contracts](../formal/quic-shell-close.md).
+
+### Proof
+
+[The `equal` shutdown proof](../formal/quic-shell-close.md) covers all seven shell targets, including the empty context and every permitted native result.
 
 ### Limits
 
@@ -433,38 +525,57 @@ Reads prior output contents, retains pointers, calls the OS or copies flow infor
 
 ## Function `quic_shell_fcntl`
 
-Calls fcntl.
+Applies a descriptor option to the newly opened UDP socket on macOS.
 
 ### Signature
 
 ```
-quic_shell_fcntl(socket, command, value) -> result
+quic_shell_fcntl(request, result) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `socket` | input | u64 |
-| `command` | input | u64 |
-| `value` | input | u64 |
+| `request` | input | Three consecutive u64 fields, descriptor at 0, command at 8 and value at 16 |
+| `result` | output | u64 holding the zero-extended low 32 bits of the native return |
+
+### Returns
+
+- `QUIC_OK` after recording either native outcome.
+
+### Caller must
+
+- Supply a readable 24-byte request and writable eight-byte result, both aligned to eight bytes and disjoint from one another, the private stack, loader data and code.
+- Exclusively own the fresh UDP descriptor and supply it as a nonnegative signed 32-bit number.
+- Use either `F_SETFL` with `O_NONBLOCK` or `F_SETFD` with `FD_CLOEXEC`.
+- Provide the native stack allowance and meet the [macOS boundary requirements](../formal/macos-fcntl.md). All fields, addresses and outcomes are public.
 
 ### Function does
 
-- Passes `value` as the variadic third argument: on the stack on ARM64, with al 0 on x86-64.
+- Call libSystem once with the requested descriptor and option. Pass the variadic value on the stack on ARM64 and in RDX with AL zero on x86-64.
+- Record zero on success or 4294967295 on error. Only success establishes the requested flag. The caller closes the descriptor on a native error.
+
+### Function never
+
+- Changes the request, reads prior output contents, keeps either pointer or transfers descriptor ownership.
+
+### Proof
+
+- `equal` covers both callers, the Mach-O stub and synchronous native operation through the first return. The `Expected` statements for [ARM64](../../lean/Expected/QuicShellFcntlARM64.lean) and [x86-64](../../lean/Expected/QuicShellFcntlX86.lean) use the [descriptor reference](../../lean/Reference/QuicShellFcntl.lean).
 
 ### Limits
 
-- Stack of its own: 16 bytes on macOS x86-64, 32 bytes on macOS ARM64 (x86-64 return address included). OS calls add their own.
+- Stack of its own is 16 bytes on macOS x86-64 including the incoming return address and 32 bytes on macOS ARM64. Add the native stack allowance and another eight bytes on x86-64 for the outgoing return address.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_shell_fcntl`, local to its object.
 - OS: macOS.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
-- It returns the int result of fcntl, not a status.
-- Argument order: `socket`, `command`, `value`.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The libSystem call uses the native convention.
+- Argument order: `request`, then `result`.
+- Outputs: `result`.
 
 ## Function `quic_shell_wsa_start`
 
@@ -564,28 +675,54 @@ quic_shell_no_connreset(socket, result) -> status
 
 ## Function `quic_shell_now`
 
-Reads the monotonic time.
+Reads the monotonic time on Windows.
 
 ### Signature
 
 ```
-quic_shell_now() -> microseconds
+quic_shell_now(output) -> status
 ```
+
+### Arguments
+
+| Name | Role | Type |
+|---|---|---|
+| `output` | output | u64, microseconds |
+
+### Returns
+
+- `QUIC_OK` after storing the time.
+
+### Caller must
+
+- Provide an aligned, writable eight-byte buffer outside the private stack, code and import slots.
+- Meet the [Windows counter and stack requirements](../formal/windows-counter.md). The readings, their timing and all addresses are public.
 
 ### Function does
 
-- Scales QueryPerformanceCounter by QueryPerformanceFrequency.
+- Calls QueryPerformanceCounter and QueryPerformanceFrequency once each, in that order.
+- Writes the counter times 1,000,000 divided by the frequency, rounded down, in little-endian order.
+
+### Function never
+
+- Retains the output pointer or modifies the caller's other storage.
+- Rounds upward or drops whole seconds during conversion.
+
+### Proof
+
+- `equal` covers both incoming call sites, the two synchronous Windows calls and their PE thunks through the first return. The `Expected` statements for [ARM64](../../lean/Expected/QuicShellNowARM64.lean) and [x86-64](../../lean/Expected/QuicShellNowX86.lean) use the [counter reference](../../lean/Reference/QuicShellNow.lean).
 
 ### Limits
 
-- Stack of its own: 112 bytes on Windows x86-64, 112 bytes on Windows ARM64 (x86-64 return address included). OS calls add their own.
+- The x86-64 frame uses 64 bytes including the incoming return slot. Reserve another eight bytes for the native return address. The ARM64 frame uses 48 bytes. Both require additional native stack space.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_shell_now`, local to its object.
 - OS: Windows.
-- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6); OS calls use the native convention.
+- Convention: the core ABI for each ISA (ARCHITECTURE.md section 6). The counter APIs use the native convention.
+- Argument order: `output`.
 
 ## Type `ShellContext`
 
@@ -596,7 +733,7 @@ The UDP sockets of the shell.
 | Offset | Field | Type | Meaning |
 |---|---|---|---|
 | 0 | `size` | u64 | Bytes the caller gives: at least `QUIC_SHELL_SIZE` |
-| 8 | `count` | u64 | Sockets open |
+| 8 | `count` | u64 | Active sockets, at most four |
 | 16 | `sockets` | 4 entries of 40 bytes | Each: the native socket (u64), then its local [`Address`](node.md#type-address) |
 
 ### Rules
@@ -604,6 +741,7 @@ The UDP sockets of the shell.
 - Size: `QUIC_SHELL_SIZE` (176) bytes.
 - The socket ID of an entry is its index.
 - The caller keeps it in place while sockets are open.
+- After close, entries below the old count retain their socket word. The local address is no longer valid. Offset 8 in each such entry holds the Linux raw signed 64-bit close result or the macOS or Windows signed 32-bit close result. Windows also stores the signed 32-bit WSACleanup result at offset 12. All fields are little-endian. Zero indicates success for each operation. Other entry bytes keep their previous values.
 
 
 ## Type `BindResult`
@@ -619,6 +757,8 @@ The output of `quic_shell_bind`.
 
 
 ## Test vectors
+
+- [Linked close vectors](../../tests/runner/shell-close-vectors.py) check zero through four sockets, exact reports, untouched bytes and a second close. Linux uses real UDP descriptors. The macOS and Windows cases exercise all success and failure combinations with controlled providers.
 
 - Shell loop test
   - File: [tests/shell/loop.c](../../tests/shell/loop.c): two nodes in one process over 127.0.0.1, on every target.

@@ -21,6 +21,13 @@ RETRY_POOL = (bytes.fromhex("c3 0f1f4000 38762cf7f55934b34d179ae6a4c80cadccbb7f0
               + bytes.fromhex("0f1f4000 be0c690b9f66575a1d766b54e368c84e 461599d35d632bf2239825bb00000000"))
 
 NAMES = {
+    "ShellClock": ("quic_shell_clock", ["run_round"] * 4 + ["make_node"] * 2 + ["step"]),
+    "ShellSend": ("quic_shell_send", ["step"]),
+    "ShellReceive": ("quic_shell_receive", ["run_round"] * 2),
+    "ShellWait": ("quic_shell_wait", ["run_round"] * 2),
+    "ShellClose": ("quic_shell_close", ["free_node"]),
+    "ShellFcntl": ("quic_shell_fcntl", ["_quic_shell_bind", "_quic_shell_bind"]),
+    "ShellNow": ("quic_shell_now", ["quic_shell_wait", "quic_shell_clock"]),
     "ShellNoConnreset": ("quic_shell_no_connreset", ["quic_shell_bind"]),
     "ShellWsaStart": ("quic_shell_wsa_start", ["quic_shell_bind"]),
     "Conn": ("quic_conn", ["quic_on_close", "quic_on_open_stream"]),
@@ -177,9 +184,9 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             setups=None, fetch_tail=b"", window_hash=None, nested=None, continuations=None, children=()):
     isa = target.split("-")[1]
     symbol, callers = NAMES[name]
-    if name in ("Layout", "StateSize", "ShellSockaddr", "ShellAddress", "ShellInit") and target.startswith("macos-"):
+    if name in ("Layout", "StateSize", "ShellSockaddr", "ShellAddress", "ShellInit", "ShellClose", "ShellClock", "ShellWait", "ShellSend", "ShellReceive") and target.startswith("macos-"):
         callers = ["_" + c for c in callers]
-        if name in ("ShellInit", "StateSize"):
+        if name in ("ShellInit", "StateSize", "ShellClose", "ShellClock", "ShellWait", "ShellSend", "ShellReceive"):
             symbol = "_" + symbol
     if name in ("Room", "WakeAt", "Action", "CheckEvent") and target.startswith("macos-"):
         callers = ["_quic_step" if c == "quic_step" else c for c in callers]

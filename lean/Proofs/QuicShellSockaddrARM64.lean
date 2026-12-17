@@ -893,6 +893,12 @@ private theorem byteResult {os base family s} (e : Entry os base family s) :
   unfold Memory.read8
   rw [fr.outside p (fun writes => writes.elim nonOutput nonLength)]
 
+theorem verifiedWithFrame {os base family s} (entry : Entry os base family s) :
+    ∃ t, Fetched (program os base) s (expectedTrace os base family (buffers s)) t ∧
+      NormalReturn s t ∧ Frame (buffers s) s.mem t.mem :=
+  ⟨returned os base family s, fetchedReturn entry, normal entry,
+    (framePayload os base family s).length ((BitVec.ofNat 16 (nativeLength family)).zeroExtend 64)⟩
+
 /-- Kernel-checked fetched execution and the platform-native output contract. -/
 theorem verified : Expected := by
   intro os base family s entry

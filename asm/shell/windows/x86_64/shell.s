@@ -194,15 +194,15 @@ END_FUNCTION quic_shell_address
 
 /* ---------------------------------------------------------------- Time */
 
-/*
- * quic_shell_now() -> the monotonic time in microseconds:
- * QueryPerformanceCounter scaled by QueryPerformanceFrequency.
- */
+/* quic_shell_now(output) -> status. The native calls preserve rdi.
+ * Keep the full 128-bit product until division by the fixed frequency. */
 .set QN_COUNT, 32
 .set QN_FREQ, 40
 .set QN_FRAME, 56
 LOCAL_FUNCTION quic_shell_now
-    SENTER  QN_FRAME
+    sub     $QN_FRAME, %rsp
+    UNWIND_ALLOC QN_FRAME
+    UNWIND_END_PROLOGUE
     lea     QN_COUNT(%rsp), %rcx
     CALL_GLOBAL QueryPerformanceCounter
     lea     QN_FREQ(%rsp), %rcx
@@ -211,12 +211,19 @@ LOCAL_FUNCTION quic_shell_now
     mov     $1000000, %ecx
     mul     %rcx
     divq    QN_FREQ(%rsp)
-    SLEAVE  QN_FRAME
+    mov     %rax, (%rdi)
+    xor     %eax, %eax
+    UNWIND_BEGIN_EPILOGUE
+    add     $QN_FRAME, %rsp
+    UNWIND_FREE QN_FRAME
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_shell_now
 
 /* ---------------------------------------------------------------- Functions */
 
 /* quic_shell_init(ctx) -> status: a context with no socket. A leaf. */
+.p2align 5                              /* keep the public shell block 32-byte aligned */
 FUNCTION quic_shell_init
     UNWIND_END_PROLOGUE
     mov     $QUIC_BUFFER_TOO_SMALL, %eax
@@ -393,11 +400,11 @@ FUNCTION quic_shell_receive
     mov     (QUIC_SH_SOCKETS + QUIC_SH_FD)(%rbx,%rax), %r13
 2:  mov     QUIC_BL_SIZE(%rbp), %rax        /* room for one more */
     mov     QUIC_BL_COUNT(%rbp), %rcx
-    sub     $QUIC_BL_FIXED, %rax
+    add     QUIC_BL_OFFSET(%rbp), %rcx
     sub     %rcx, %rax
-    cmp     $(QUIC_EV_DATA + QUIC_RECEIVE_MAX + 8), %rax
+    cmp     $(QUIC_EV_DATA + QUIC_RECEIVE_MAX), %rax
     jb      8f
-    lea     QUIC_BL_FIXED(%rbp,%rcx), %r14
+    lea     (%rbp,%rcx), %r14
     movl    $32, SR_LEN(%rsp)
     mov     %r13, %rcx
     lea     QUIC_EV_DATA(%r14), %rdx
@@ -441,9 +448,10 @@ FUNCTION quic_shell_wait
     SENTER  SW_FRAME
     mov     %rdi, %rbx
     mov     (%rsi), %rbp
+    lea     SW_FDS(%rsp), %rdi             /* reuse the first poll slot before initialization */
     call    quic_shell_now
     mov     %rbp, %rcx
-    sub     %rax, %rcx
+    sub     SW_FDS(%rsp), %rcx
     jae     1f
     xor     %ecx, %ecx
 1:  cmp     $60000000, %rcx
@@ -490,8 +498,8 @@ END_FUNCTION quic_shell_wait
 FUNCTION quic_shell_clock
     SENTER  CK_FRAME
     mov     %rdi, %rbx
+    lea     QUIC_TICK_NOW(%rbx), %rdi
     call    quic_shell_now
-    mov     %rax, QUIC_TICK_NOW(%rbx)
     lea     CK_FT(%rsp), %rcx
     CALL_GLOBAL GetSystemTimeAsFileTime
     mov     CK_FT(%rsp), %rax
@@ -514,20 +522,25 @@ FUNCTION quic_shell_clock
 9:  SLEAVE  CK_FRAME
 END_FUNCTION quic_shell_clock
 
-/* quic_shell_close(ctx) -> status: every socket is closed, and its WSAStartup ended. rbx ctx, rbp index. */
+/* quic_shell_close(ctx) -> status. Keep each descriptor and record the
+ * native results in its retired address before publishing count zero.
+ */
 FUNCTION quic_shell_close
     SENTER  40
-    mov     %rdi, %rbx
-    xor     %ebp, %ebp
-1:  cmp     QUIC_SH_COUNT(%rbx), %rbp
-    jae     2f
-    imul    $QUIC_SH_STRIDE, %rbp, %rax
-    mov     (QUIC_SH_SOCKETS + QUIC_SH_FD)(%rbx,%rax), %rcx
+    mov     %rdi, %r12
+    mov     QUIC_SH_COUNT(%rdi), %ebp       /* count is at most four */
+    lea     QUIC_SH_SOCKETS(%rdi), %rbx
+    test    %ebp, %ebp
+    jz      2f
+1:  mov     QUIC_SH_FD(%rbx), %rcx
     CALL_GLOBAL closesocket
+    mov     %eax, QUIC_SH_CLOSE_RC(%rbx)
     CALL_GLOBAL WSACleanup
-    inc     %rbp
-    jmp     1b
-2:  movq    $0, QUIC_SH_COUNT(%rbx)
-    mov     $QUIC_OK, %eax
+    mov     %eax, QUIC_SH_CLEANUP_RC(%rbx)
+    add     $QUIC_SH_STRIDE, %rbx
+    dec     %ebp
+    jnz     1b
+2:  xor     %eax, %eax
+    mov     %rax, QUIC_SH_COUNT(%r12)
     SLEAVE  40
 END_FUNCTION quic_shell_close

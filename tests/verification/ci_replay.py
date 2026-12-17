@@ -30,6 +30,9 @@ import check_timer_calls as timers
 import check_buffer_leaves as buffers
 import check_shell_leaves as shell
 import check_winsock as winsock
+import check_fcntl as fcntl_check
+import check_shell_close as close_check
+import check_shell_time as time_check
 import check_nested_calls as nested
 import check_connection_transitions as transitions
 import check_recv_pn_calls as receiver
@@ -40,6 +43,74 @@ from ci_registered import certificates, slots, REGISTERED, alpn, check_sites, co
 from ci_modules import BINARIES, MODELS, Replay, digest, require
 
 IMAGES = {
+    "ShellSend": {
+        "arm64": {
+            "linux": "2abaff21de17b9cb3fd633512c9b98d926d89a4a4338ffdad0b8faff34e0ae06",
+            "macos": "6bba387b12b6d8973b0d23e115b1a9d020cc95a6eccb7d743d888332b891c1d8",
+            "windows": "760a9cc112c98020ad5b10c290aefdb62aa3a8ed4a8f07253367a032feefea7e",
+        },
+        "riscv64": {
+            "linux": "1c9706f51bbf5f0fce723e51ddbf2a432eddf4498dbd03a85e990586b9b55847",
+        },
+        "x86_64": {
+            "linux": "9776a7072b8bf22be32ba59df9e6a5a4fc911f751e8cded07db356c71ee971a8",
+            "macos": "dc5b09f00ddb775237e922062965260d1b5d17487878881ab4cba887c69d3573",
+            "windows": "204fe8aff86c21ab4ccb5161072b9248eb3943f834ceb105dcf64f31b85f8421",
+        },
+    },
+    "ShellWait": {
+        "arm64": {
+            "linux": "b6fa604603318deac2d8fcd0e8416be2b498d157806c764f20866caafc78b389",
+            "macos": "d4b3d3376856eee7a0d3375ed8f6932cab9783cec2359e3d2d84ecb5849f97c1",
+            "windows": "22729484a77b9a5bec10404b9bcf46a50cdcc4fad814e2cb34f66e50a45736e7",
+        },
+        "riscv64": {
+            "linux": "1636440b00a17e47f1f3f02ce7536c9a216ab8aadf57490322f672b1626ea47e",
+        },
+        "x86_64": {
+            "linux": "acff92128d5ecdb40e0fb9a9a4a56af8aed8b02df5fc0470491326f1a9610d93",
+            "macos": "e09221505ffdc0329c26eb8cbc56d05a06d43d1eb1844d41e453d39e696638ba",
+            "windows": "b72d6218470b06cc654527421560c58e5a7f4f783d157e681d2000ce9aa5bf0f",
+        },
+    },
+    "ShellClock": {
+        "arm64": {
+            "linux": "023fe441fc49eb44158d69a9a50319f0ba6fd47dabf8e1e5cb2d4e50fe1eed73",
+            "macos": "f64a562dd37e0b100135e6b75c34e1aeadab70c981ac93037e38818525c6f8b0",
+            "windows": "5104b22b07663170d4a95c271909872a7cf8923641fa981a5b825fc89556c56a",
+        },
+        "riscv64": {
+            "linux": "3354ce49a47ce5ae8f057dfb7773b1fc61f5257ce8a3358c9bde26c1421fbdf5",
+        },
+        "x86_64": {
+            "linux": "2aa6686984bc961378860fbf71b6b395b97b8aa6d183ce9e49813a4e3d7e4f75",
+            "macos": "39c4aedb78004e7bb021bef3b878066b873b7d6f2fe9da1832384de93824b1c9",
+            "windows": "3ef4c153cb561c7b84859b8cb4ab6dac8b52260fd8b1451c7beceb73d269dc85",
+        },
+    },
+    "ShellClose": {
+        "arm64": {
+            "linux": "aff0aa9f1412bb58247d8613cedc64c8a9ae07362fd261cbb2ef7889e57d5d11",
+            "macos": "1d6aa7123975909369d16bf2c4425bca8b75333c4221dd751d49c76c568cbbd1",
+            "windows": "817b00f631f17ce4185782228b57f92b5adec6e19aafbd584daeb62ea5ac4c79",
+        },
+        "riscv64": {
+            "linux": "e4d2cce4941db99fada929b8f22d19f4221743bf488ffb4f81328f5607f4123a",
+        },
+        "x86_64": {
+            "linux": "f963b5784bb08095d75db8c919522ed0241c5afdf9b54a11cf5e24a496159291",
+            "macos": "1e0e520e8e5121e75737bbb95920aa1ee73cd552979e96cda22cd82cd9ad0d28",
+            "windows": "bff50d045cb59b362bd5d7a520ac152bd976e16b913050f5b00e8d60a1037039",
+        },
+    },
+    "ShellFcntl": {
+        "arm64": {"macos": "1b380a3a94a4444314ea5b9b7090b4eab79ad58393f1d7bc052abafffafd2e9f"},
+        "x86_64": {"macos": "4ed62ef1a435ea0ab2cc74af8c806346540e324f5d209b190f6afafdac2286ff"},
+    },
+    "ShellNow": {
+        "arm64": {"windows": "006c3cb8341d56933e19dc6581103c34194e4fb843ee2015416187c05c43562f"},
+        "x86_64": {"windows": "95e944a45c0054a7edf44f35b313bed8ccb0a3c9209f010a53fd250aea9675e8"},
+    },
     "ShellNoConnreset": {
         "arm64": {"windows": "ff0b9c122a981ceb4ec176cd3dd0b6e48c6bdac76f23ba47841ea7eb9120b148"},
         "x86_64": {"windows": "9ce13a39457670067a07b046c4f63c5ac0147da86a1a9fd331f696d988b7f966"},
@@ -695,16 +766,19 @@ LEAVES = {
 }
 
 
+NATIVE_SYSTEM = {name: "windows" for name in winsock.WINDOWS_ONLY} | {"ShellFcntl": "macos"}
+
+
 def systems_for(name, isa):
-    if name in winsock.SERVICES:
-        return ("windows",) if isa in ("arm64", "x86_64") else ()
+    if name in NATIVE_SYSTEM:
+        return (NATIVE_SYSTEM[name],) if isa in ("arm64", "x86_64") else ()
     return ("linux",) if isa == "riscv64" else ("linux", "windows", "macos")
 
 
 def boundary(name):
-    if name in winsock.SERVICES:
+    if name in NATIVE_SYSTEM:
         return "shell"
-    return "shell" if name in ("ShellInit", "ShellAddress", "ShellSockaddr") else "core"
+    return "shell" if name in ("ShellSend", "ShellWait", "ShellClock", "ShellClose", "ShellInit", "ShellAddress", "ShellSockaddr") else "core"
 
 
 def artifact_name(name, system):
@@ -718,6 +792,8 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
+    if name in ("ShellSend", "ShellWait", "ShellClock", "ShellClose", "ShellNow", "ShellFcntl"):
+        return expected_module_name(name, suffix) + "Equal"
     if name in winsock.SERVICES:
         return expected_module_name(name, suffix) + winsock.SERVICES[name][0].title()
     if name in ("Conn", "Stream"):
@@ -795,6 +871,10 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name in ("ShellSend", "ShellWait", "ShellClock", "ShellClose"):
+        return "Quic" + name + suffix.replace("X86_64", "X86")
+    if name in ("ShellNow", "ShellFcntl"):
+        return "Quic" + name + {"ARM64": "ARM64", "X86_64": "X86"}[suffix]
     if name in winsock.SERVICES:
         return "QuicWinsock" + {"ARM64": "ARM64", "X86_64": "X86"}[suffix]
     if name in ("Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked"):
@@ -934,10 +1014,24 @@ def validate(job, args, manifest, name):
            "AppPending": "models/quic-app-pending",
            "CCLost": "models/quic-cc-lost", "CCAckedRFC": "models/quic-cc-acked-rfc"}.get(
         name, "formal/" + function.replace("_", "-"))
-    if name in winsock.SERVICES:
-        doc = "formal/windows-winsock"
+    if name in winsock.WINDOWS_ONLY:
+        doc = "formal/windows-counter" if name == "ShellNow" else "formal/windows-winsock"
+    if name == "ShellFcntl":
+        doc = "formal/macos-fcntl"
+    if name in ("ShellClock", "ShellWait"):
+        doc = "formal/shell-time"
+    if name in time_check.UDP:
+        doc = "formal/shell-udp"
     inputs = [f"docs/{doc}.md", "include/quic.inc", "lean/Imports/ethlib.lock.json"]
-    if name in winsock.SERVICES:
+    if name in ("ShellClock", "ShellWait"):
+        inputs.extend(["tests/runner/shell-time-vectors.py", "tests/runner/shell_time_vectors.c"])
+    if name in time_check.UDP:
+        inputs.extend(["tests/runner/shell-time-vectors.py", "tests/runner/shell_udp_vectors.c"])
+    if name == "ShellClose":
+        inputs.extend(["tests/runner/shell-close-vectors.py", "tests/runner/shell_close_vectors.c"])
+    if name == "ShellFcntl":
+        inputs.extend(["tests/runner/fcntl-vectors.py", "tests/runner/fcntl_vectors.c"])
+    if name in winsock.WINDOWS_ONLY:
         inputs.extend(["tests/runner/winsock-vectors.py", "tests/runner/winsock_vectors.c"])
     if driver in (ring_free, elicit, reset_acked, admission, space) or name in REGISTERED:
         inputs.append("include/state.inc")
@@ -1010,8 +1104,14 @@ def validate(job, args, manifest, name):
     elif vectors:
         job.run("lean", REVIEW / f"tests/lean/Quic{name}Vectors.lean")
     placements = None
-    if name in winsock.SERVICES:
+    if name in winsock.WINDOWS_ONLY:
         model, placements = winsock.extract_check(job, args, manifest, expected, name)
+    elif name in ("ShellClock", "ShellWait") or name in time_check.UDP:
+        model, placements = time_check.extract_check(job, args, manifest, expected, name)
+    elif name == "ShellClose":
+        model, placements = close_check.extract_check(job, args, manifest, expected, name)
+    elif name == "ShellFcntl":
+        model, placements = fcntl_check.extract_check(job, args, manifest, expected, name)
     elif driver is space:
         model = job.out / "Space.bin"
         extract = job.out / "SpaceImage.lean"
@@ -1094,23 +1194,33 @@ def main():
         require(LEAVES.keys() == IMAGES.keys(), "inconsistent registration")
         for name in LEAVES:
             manifest = manifests[boundary(name)]
-            if name in winsock.SERVICES:
-                # Check absence in every non-Windows shell. A newly ported
-                # implementation cannot inherit the Windows proof.
+            if name in NATIVE_SYSTEM:
+                # A newly ported implementation cannot inherit another OS's proof.
+                target = NATIVE_SYSTEM[name] + "-" + args.isa
                 for key, info in manifest["artifacts"].items():
-                    if not key.startswith("windows-"):
+                    if key != target:
                         labels = subprocess.check_output(
                             [args.objdump, "-d", args.artifact_root / info["path"]], text=True)
                         require(not re.search(rf"<_?{symbol(name)}(?:>|\+)", labels),
-                                f"unexpected Winsock helper on {key}")
+                                f"unexpected native helper on {key}")
                 if not systems_for(name, args.isa):
                     continue
                 manifest = dict(manifest, artifacts={key: info for key, info in manifest["artifacts"].items()
-                                                     if key.startswith("windows-")})
+                                                     if key == target})
             proof, targets = validate(job, args, manifest, name)
             proofs.append(proof)
             for entry in targets:
-                if entry["function"] in WRAPPERS:
+                if name in time_check.UDP:
+                    time_check.check_placement(name, entry)
+                    child = time_check.UDP[name][0]
+                    callee, = [r for r in records if r["function"] == child and r["os"] == entry["os"]]
+                    time_check.check_address(name, entry, callee)
+                elif name in ("ShellClock", "ShellWait"):
+                    time_check.check_placement(name, entry)
+                    if entry["os"] == "windows":
+                        callee, = [r for r in records if r["function"] == "quic_shell_now"]
+                        time_check.check_counter(entry, callee)
+                elif entry["function"] in WRAPPERS:
                     callee, = [r for r in records if r["function"] == "quic_equal" and r["os"] == entry["os"]]
                     check_callee(entry, callee)
                 elif entry["function"] in nested.CALLEES:

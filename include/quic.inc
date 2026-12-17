@@ -177,6 +177,9 @@
 .set QUIC_SH_SOCKETS, 16                /* QUIC_SH_MAX entries of QUIC_SH_STRIDE bytes */
 .set QUIC_SH_FD, 0                      /* the native socket */
 .set QUIC_SH_LOCAL, 8                   /* its local Address */
+/* After shutdown the retired address stores the native outcomes. */
+.set QUIC_SH_CLOSE_RC, 8                /* Linux s64, macOS and Windows s32 */
+.set QUIC_SH_CLEANUP_RC, 12             /* Windows s32 */
 .set QUIC_SH_STRIDE, 40
 .set QUIC_SH_MAX, 4
 .set QUIC_SHELL_SIZE, QUIC_SH_SOCKETS + QUIC_SH_MAX * QUIC_SH_STRIDE

@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "runner"))
 from ci_evidence import checked, PROFILES
-from ci_replay import LEAVES, nested, symbol, winsock
+from ci_replay import LEAVES, NATIVE_SYSTEM, nested, symbol, winsock
 from check_x86_llvm_binding import linked_asm
 from tick_tables import table
 
@@ -43,13 +43,13 @@ class Evidence(unittest.TestCase):
     def test_current_run(self):
         valid = self.verify()
         expected = {(symbol(n), isa) for n in LEAVES for isa in PROFILES
-                    if n not in winsock.SERVICES or isa != "riscv64"}
+                    if n not in NATIVE_SYSTEM or isa != "riscv64"}
         self.assertEqual(valid, expected)
         for n in LEAVES:
             f = symbol(n)
             self.assertIn((f, "arm64"), valid)
             self.assertIn((f, "x86_64"), valid)
-            if n in winsock.SERVICES:
+            if n in NATIVE_SYSTEM:
                 self.assertNotIn((f, "riscv64"), valid)
                 self.assertEqual(table(f, {}, valid).count("✅"), 2)
             else:
@@ -58,12 +58,80 @@ class Evidence(unittest.TestCase):
         self.assertNotIn("✅", table("quic_frames_out", {}, valid))
 
     def test_reject_wrong_native_binding(self):
-        for name in winsock.SERVICES:
+        for name in (*winsock.SERVICES, "ShellFcntl"):
             def wrong_import(data):
                 record, = [r for r in data["records"] if r["function"] == symbol(name)]
                 record["placement"]["api"] = "different"
 
             with self.changed(wrong_import), self.assertRaises(ValueError):
+                self.verify()
+
+    def test_reject_wrong_udp_binding(self):
+        for system in ("linux", "macos", "windows"):
+            for index, field in ((0, "target"), (0, "resume"), (1, "service")):
+                def wrong_edge(data):
+                    record, = [r for r in data["records"]
+                               if r["function"] == "quic_shell_send" and r["os"] == system]
+                    record["placement"]["services"][index][field] = "0x0"
+
+                with self.changed(wrong_edge), self.assertRaises(ValueError):
+                    self.verify()
+
+    def test_reject_wrong_wait_binding(self):
+        for system in ("linux", "macos", "windows"):
+            def wrong_time(data):
+                record, = [r for r in data["records"]
+                           if r["function"] == "quic_shell_wait" and r["os"] == system]
+                record["placement"]["services"][-1]["service"] = "wrong"
+
+            with self.changed(wrong_time), self.assertRaises(ValueError):
+                self.verify()
+
+        def wrong_counter(data):
+            record, = [r for r in data["records"]
+                       if r["function"] == "quic_shell_wait" and r["os"] == "windows"]
+            record["placement"]["services"][0]["target"] = "0x0"
+
+        with self.changed(wrong_counter), self.assertRaises(ValueError):
+            self.verify()
+
+    def test_reject_wrong_time_binding(self):
+        for system in ("linux", "macos", "windows"):
+            def wrong_time(data):
+                record, = [r for r in data["records"]
+                           if r["function"] == "quic_shell_clock" and r["os"] == system]
+                record["placement"]["services"][-1]["service"] = "wrong"
+
+            with self.changed(wrong_time), self.assertRaises(ValueError):
+                self.verify()
+
+        def wrong_counter(data):
+            record, = [r for r in data["records"]
+                       if r["function"] == "quic_shell_clock" and r["os"] == "windows"]
+            record["placement"]["services"][0]["target"] = "0x0"
+
+        with self.changed(wrong_counter), self.assertRaises(ValueError):
+            self.verify()
+
+    def test_reject_wrong_shutdown_binding(self):
+        for system in ("linux", "macos", "windows"):
+            def wrong_close(data):
+                record, = [r for r in data["records"]
+                           if r["function"] == "quic_shell_close" and r["os"] == system]
+                record["placement"]["natives"][0]["api"] = "wrong"
+
+            with self.changed(wrong_close), self.assertRaises(ValueError):
+                self.verify()
+
+    def test_reject_wrong_clock_binding(self):
+        for change in (lambda n: n.reverse(), lambda n: n.pop(),
+                       lambda n: n[1].update(import_slot=n[0]["import_slot"]),
+                       lambda n: n[0].update(api="WS2_32.dll!QueryPerformanceCounter")):
+            def wrong_clock(data):
+                record, = [r for r in data["records"] if r["function"] == symbol("ShellNow")]
+                change(record["placement"]["natives"])
+
+            with self.changed(wrong_clock), self.assertRaises(ValueError):
                 self.verify()
 
     def test_reject_stale_or_incomplete(self):
