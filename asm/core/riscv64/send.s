@@ -369,12 +369,14 @@ LOCAL_FUNCTION quic_packet_finish
     ld      t0, PK_FLAGS(s2)
     andi    t0, t0, SRF_ELICIT
     beqz    t0, 2f
-    ld      a0, PK_SPACE(s2)
-    ld      a1, PK_PN(s2)
-    mv      a2, s4
-    ld      a3, PK_FLAGS(s2)
-    addi    a4, s2, PK_REFS
-    ld      a5, PK_NREFS(s2)
+    /* Reuse PK_PAYLOAD and PK_LEN_AT after sealing. */
+    mv      t0, s1
+    sub     t0, t0, s9
+    li      t1, PK_PAYLOAD
+    add     a1, s2, t1
+    sd      t0, QRS_CONN(a1)
+    sd      s4, QRS_BYTES(a1)
+    mv      a0, s9
     call    quic_record_sent
     ld      t0, C_FLAGS(s1)
     mv      t1, t0

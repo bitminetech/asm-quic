@@ -351,12 +351,14 @@ LOCAL_FUNCTION quic_packet_finish
     mov     %rax, %r13                      /* the packet size */
     testq   $SRF_ELICIT, PK_FLAGS(%rbp)
     jz      2f
-    mov     PK_SPACE(%rbp), %rdi
-    mov     PK_PN(%rbp), %rsi
-    mov     %r13, %rdx
-    mov     PK_FLAGS(%rbp), %rcx
-    lea     PK_REFS(%rbp), %r8
-    mov     PK_NREFS(%rbp), %r9
+    /* Reuse PK_PAYLOAD and PK_LEN_AT after sealing. */
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rbp, %rsi
+    add     $PK_PAYLOAD, %rsi
+    mov     %rax, QRS_CONN(%rsi)
+    mov     %r13, QRS_BYTES(%rsi)
+    mov     %r15, %rdi
     call    quic_record_sent
     testq   $CF_ELICIT_SENT, C_FLAGS(%rbx)
     jnz     2f

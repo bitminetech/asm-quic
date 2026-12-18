@@ -11,24 +11,26 @@ variable {p : Profile} (m : Model p) (make : Args → Blocks)
 
 def log (c : m.Call) := trace make (args m c) (selectors (args m c) (bytesAt m c) 3 (args m c).first)
 
+theorem realize (sims : ∀ c, Simulation m c (make (args m c))) (c : m.Call) : ∃ t, Witness m c t (log m make c) := by
+  let sim := sims c
+  obtain ⟨s,pre,ready⟩ := sim.start
+  obtain ⟨t,path,abi,frame,stop,out,enough,cost⟩ := sim.fields ready (m.data c).ordered
+  have run := sim.append pre path
+  refine ⟨t,⟨sim.progress run,stop⟩,run,?_,abi,frame,?_,enough⟩
+  · change ((make (args m c)).enter ++ script m c (make (args m c)) 3 (args m c).first).length ≤ _
+    rw [List.length_append]
+    have := (make (args m c)).setupBound
+    omega
+  · unfold After at out
+    change (match expected m c with
+      | .ok (vs,next) => vs.length = 3 ∧ next ≤ (args m c).stop ∧ m.status t = some 0 ∧
+          Published (args m c) (m.word c t) ([] ++ vs ++ [BitVec.ofNat 64 next])
+      | .error code => code = 2 ∧ m.status t = some 2) at out
+    simpa only [Gives,List.nil_append] using out
+
 theorem certify (sims : ∀ c, Simulation m c (make (args m c))) :
     Equal (requirements m) := by
-  have runs (c : m.Call) : ∃ t, Witness m c t (log m make c) := by
-    let sim := sims c
-    obtain ⟨s,pre,ready⟩ := sim.start
-    obtain ⟨t,path,abi,frame,stop,out,enough,cost⟩ := sim.fields ready (m.data c).ordered
-    have run := sim.append pre path
-    refine ⟨t,⟨sim.progress run,stop⟩,run,?_,abi,frame,?_,enough⟩
-    · change ((make (args m c)).enter ++ script m c (make (args m c)) 3 (args m c).first).length ≤ _
-      rw [List.length_append]
-      have := (make (args m c)).setupBound
-      omega
-    · unfold After at out
-      change (match expected m c with
-        | .ok (vs,next) => vs.length = 3 ∧ next ≤ (args m c).stop ∧ m.status t = some 0 ∧
-            Published (args m c) (m.word c t) ([] ++ vs ++ [BitVec.ofNat 64 next])
-        | .error code => code = 2 ∧ m.status t = some 2) at out
-      simpa only [Gives,List.nil_append] using out
+  have runs := realize m make sims
   have all (c : m.Call) (t : m.State) (r : Returned m c t) : Witness m c t (log m make c) := by
     obtain ⟨u,w⟩ := runs c
     rw [First.unique r w.first]

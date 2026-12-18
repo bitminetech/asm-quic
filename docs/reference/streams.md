@@ -216,7 +216,7 @@ quic_stream_find(state, head, id, offset) -> status
 
 - Role: L0. The symbol `quic_stream_find` is local to its object.
 - Section 6 core ABI. Pointer registers are `rdi, rsi, rdx, rcx` on x86-64, `x0–x3` on ARM64 and `a0–a3` on RISC-V. Status returns in `rax`, `x0` or `a0`.
-- Both call sites in `quic_peer_stream` borrow the projected head and pass separate stack words for query and output. The caller converts a match offset to a transient pointer and maps the sentinel to a null pointer.
+- The call in `quic_peer_stream` borrows the projected head and the ID word of the request. It places the result in a separate stack word. On a miss the caller checks the opening limits.
 
 ### Reference
 
@@ -236,7 +236,7 @@ The [common statement](../../lean/Expected/QuicStreamFindContract.lean) compares
 
 The reference fixtures passed all 35,904 queries on Lean 4.29.1. The same expected words passed against the Linux x86-64, ARM64 and RISC-V runners and the macOS ARM64 runner. The fixtures exercise empty lists, hits throughout a sparse chain, misses, large slot indices, the all-ones ID, and output and state canaries.
 
-The linked images were built from `c591fbfce4374fafb104c038be41f6720666699b`. The artifact audit identified exactly two incoming direct calls in `quic_peer_stream` and zero callees on each target. The [linked image definitions](../../lean/Expected/QuicStreamFindImages.lean) include the exact leaf bytes, RV64 fetch padding and incoming call encodings.
+The table below records the original validation at `c591fbfce4374fafb104c038be41f6720666699b`. The current caller uses one lookup and takes a newly allocated stream directly from the updated head. The [linked image definitions](../../lean/Expected/QuicStreamFindImages.lean) include the exact leaf bytes, RV64 fetch padding and incoming call encodings.
 
 | Profile | Runner SHA-256 | Leaf bytes |
 |---|---|---:|
@@ -392,36 +392,55 @@ Queues bytes on a stream.
 ### Signature
 
 ```
-quic_on_stream_write(event)
+quic_on_stream_write(event, state) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `event` | input | [`StreamWriteEvent`](node.md#type-streamwriteevent) |
+| `event` | input | [StreamWriteEvent](node.md#type-streamwriteevent) |
+| `state` | state | Aligned node state with an independently verified extent |
+
+### Returns
+
+- Every permitted call returns `QUIC_OK`. The stream state records the outcome.
+
+### Caller must
+
+- Pass a checked event with its full payload. Borrow the state exclusively, keep the event stable and provide independent bounds and 8-byte alignment for both buffers. Keep them disjoint from one another, code and private stack.
+- Establish the table layout required by `quic_stream` and a valid buddy heap. The handle can be stale or out of range.
+- For a live stream, provide disjoint finite send and receive chains of distinct owned allocations as required by `quic_stream_reset_local`. The send tail identifies the last chunk or is zero for an empty queue. The queue base cannot exceed the written offset, which is below 2^62.
 
 ### Function does
 
-- Adds the bytes to the send queue as one chunk.
-- Resets the stream with code 0 when its queue would pass `stream_queue` or the heap cannot hold the chunk.
-- Ignores a stream the application closed or reset.
+- Ignore an unknown stream, a pending FIN, a reset stream or a zero-length write.
+- Reset the stream with code 0 if the new offset would exceed 2^62 − 1 (RFC 9000 section 19.8), the queue would pass `stream_queue` or the heap cannot hold the chunk.
+- Otherwise allocate a chunk with a 16-byte header, copy the bytes and append the chunk. On an empty queue set the head and record the previous written offset as the queue base. Update the tail and advance the written offset by the payload length.
 
 ### Function never
 
-- Makes an OS call.
+- Modify the event, retain a pointer into it or make an OS call.
+
+### Effects
+
+- The buffer addresses and extents, handle lookup, FIN and reset decisions, offsets, lengths, queue limit, queue topology and allocator topology are public. The payload bytes remain private.
+
+### Verification
+
+- [`equal` statements, assumptions and disclosure](../formal/quic-on-stream-write.md)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- Own stack use is 80 bytes on x86-64 including the return address, 96 bytes on ARM64 and 112 bytes on RV64. Allow additional stack for the largest nested call path.
+- A successful write copies exactly `count` bytes. A reset releases at most one block per 64 bytes of heap capacity.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_stream_write`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `event`.
+- Argument order: `event`, `state`. Both arguments are pointers.
 
 ## Function `quic_on_stream_close`
 
@@ -1134,41 +1153,73 @@ The checked runner supplies the linked entry and caller bytes for each profile.
 
 ## Function `quic_peer_stream`
 
-Finds the stream of a frame of the peer.
+Resolves the bidirectional stream ID of a frame received from the peer.
 
 ### Signature
 
 ```
-quic_peer_stream(id) -> (stream, error)
+quic_peer_stream(state, request, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | u64 |
+| `state` | state | Exclusive state arena |
+| `request` | input | Two little-endian u64 words holding the connection offset and stream ID |
+| `outcome` | output | Two little-endian u64 words holding the transport error and stream offset |
+
+### Caller must
+
+- Supply disjoint 8-byte-aligned buffers, stable mappings, an ABI stack and
+  a valid continuation. Keep the buffers, code and stack separate.
+- Supply a live connection, an ID below 2^62 and a well-formed stream
+  table with a finite acyclic list for this connection. The state has a heap
+  after the table even when the table is empty. The connection
+  role is 0 or 1. The bidirectional opening counts respect their limits
+  and the maximum stream count is at most 2^60.
+- Treat addresses, stream IDs, the list and slot occupancy, role,
+  opening counters and limits as public.
 
 ### Function does
 
-- Opens a new stream the peer may open, with every lower one of its kind (RFC 9000 section 3.2).
-- Returns the stream, or 0 when the frame is to be ignored, and 0 or the error code.
+- Returns status 0 and writes both outcome words. A nonzero stream
+  offset identifies a slot relative to the state base. Two zero words
+  mean that the stream is over and the frame is ignored.
+- Reports STREAM_LIMIT_ERROR (4) for unidirectional streams. Otherwise
+  looks for a matching stream before applying opening rules.
+- For an absent local ID, reports STREAM_STATE_ERROR (5) if the stream
+  number has not been opened. For an absent peer ID at or above the
+  advertised count, reports STREAM_LIMIT_ERROR. Ignores an absent
+  stream below its side's opening count.
+- Opens missing peer streams in ascending order through the requested
+  number (RFC 9000 sections 2.1, 3.2 and 4.6). Each successful allocation
+  advances the peer count and prepends a stream with tag zero.
+  If the table fills, reports INTERNAL_ERROR (1) and preserves the
+  successfully opened prefix. Every error outcome has stream offset zero.
 
 ### Function never
 
-- Makes an OS call.
+- Makes an OS call, retains a pointer or returns an address in the outcome.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-peer-stream.md)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own is 96 bytes on x86-64 including the return address,
+  128 bytes on ARM64 and 144 bytes on RISC-V. With callees the limits
+  are 216, 240 and 272 bytes respectively.
+- At most one list lookup, one successful allocation per missing
+  stream and one failed allocation.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_peer_stream`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- It returns two values: x0, rax or a0, then x1, rdx or a1.
-- Argument order: `id`.
+- Argument order: `state`, `request`, `outcome`.
 
 ## Function `quic_rx_limits`
 
@@ -1271,7 +1322,7 @@ quic_on_stream_frame(id, offset, data, len, fin) -> error
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 112 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -1352,7 +1403,7 @@ quic_on_reset_stream(id, code, final) -> error
 
 ### Limits
 
-- Stack of its own: 128 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
 
 ### ABI
 
@@ -1364,80 +1415,136 @@ quic_on_reset_stream(id, code, final) -> error
 
 ## Function `quic_on_stop_sending`
 
-Handles a STOP_SENDING frame.
+Handles a decoded STOP_SENDING frame.
 
 ### Signature
 
 ```
-quic_on_stop_sending(id, code) -> error
+quic_on_stop_sending(state, request, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | u64 |
-| `code` | input | u64 |
+| `state` | State | Exclusively borrowed arena as for [peer stream lookup](#function-quic_peer_stream) |
+| `request` | Input | Three little-endian u64 words holding the connection offset, stream ID and application error code |
+| `outcome` | Output | Two little-endian u64 words holding the transport error and state-relative stream offset |
+
+### Returns
+
+- Return status 0 for every permitted call, including a protocol rejection.
+
+### Caller must
+
+- Supply disjoint, 8-byte-aligned buffers with independently established extents.
+  Supply an ABI stack and a valid continuation. Keep code and stack separate from buffers.
+- Meet the directory, opening history, role and public input conditions of
+  [peer stream lookup](#function-quic_peer_stream). Both frame values must be below 2^62.
+- Supply the queue and heap ownership required by [stream drop](#function-quic_stream_drop).
+  Its public inputs, the reset bit and the reset notification history are public.
+  The application error code and payload are private.
 
 ### Function does
 
-- Sends RESET_STREAM (RFC 9000 section 3.5).
-- The application hears STREAM_RESET with the code.
-- Returns 0, or the error code to close the connection with.
+- Resolve the ID with `quic_peer_stream` and publish both outcome words.
+  A zero offset ends processing. Preserve any prefix opened before exhaustion.
+- On the first reset, store the code for both the peer and application,
+  schedule RESET_STREAM and request STREAM_RESET notification unless already
+  delivered. Release queued sends and, if receive processing is complete,
+  discard the receive queue as specified by [stream drop](#function-quic_stream_drop).
+- Leave an already reset stream unchanged (RFC 9000 section 3.5).
 
 ### Function never
 
-- Makes an OS call.
+- Make an OS call, retain a buffer pointer or write to the request.
+
+### Effects
+
+- Update only the arena, the outcome and temporary stack storage.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-on-stop-sending.md)
 
 ### Limits
 
-- Stack of its own: 64 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 32 bytes on x86-64 including the return address, 96 bytes
+  on ARM64 and 112 bytes on RISC-V.
+- Reserve space for the larger of the two nested calls, including their
+  callees. At most one stream drop follows the peer lookup.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_stop_sending`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `id`, `code`.
+- Argument order: `state`, `request`, `outcome`.
 
 ## Function `quic_on_max_stream_data`
 
-Handles a MAX_STREAM_DATA frame.
+Handles a decoded MAX_STREAM_DATA frame.
 
 ### Signature
 
 ```
-quic_on_max_stream_data(id, max) -> error
+quic_on_max_stream_data(state, request, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | u64 |
-| `max` | input | u64 |
+| `state` | State | Exclusively borrowed arena as for [peer stream lookup](#function-quic_peer_stream) |
+| `request` | Input | Three little-endian u64 words holding the connection offset, stream ID and maximum stream data |
+| `outcome` | Output | Two little-endian u64 words holding the transport error and state-relative stream offset |
+
+### Returns
+
+- Return status 0 for every permitted call, including a protocol rejection.
+
+### Caller must
+
+- Supply disjoint, 8-byte-aligned buffers with independently established extents.
+  Supply an ABI stack and a valid continuation. Keep code and stack separate from buffers.
+- Meet the directory, opening history, role and public input conditions of
+  [peer stream lookup](#function-quic_peer_stream). Both frame values must be below 2^62.
+- The credit value and old send limit may be private. Neither selects a branch
+  or a memory address.
 
 ### Function does
 
-- Raises the send limit of the stream.
-- Returns 0, or the error code to close the connection with.
+- Resolve the ID with `quic_peer_stream` and publish both outcome words.
+  A zero offset ends processing. Preserve any prefix opened before exhaustion.
+- For a nonzero stream offset, set the send limit at slot byte 120 to the larger
+  of its previous value and the advertised maximum. This includes a newly
+  opened stream (RFC 9000 sections 4.1 and 19.10).
 
 ### Function never
 
-- Makes an OS call.
+- Make an OS call, retain a buffer pointer or write to the request.
+
+### Effects
+
+- Update only the arena, the outcome and temporary stack storage.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-on-max-stream-data.md)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Own stack use is 32 bytes on x86-64 including the return address, 96 bytes
+  on ARM64 and 112 bytes on RISC-V.
+- Including peer lookup and its callees the bounds are 248 bytes on x86-64,
+  336 bytes on ARM64 and 384 bytes on RISC-V.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_max_stream_data`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `id`, `max`.
+- Argument order: `state`, `request`, `outcome`.
 
 ## Function `quic_stream_tell`
 

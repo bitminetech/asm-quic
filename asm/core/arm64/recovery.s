@@ -190,57 +190,70 @@ END_FUNCTION quic_record_at
     add     x0, x27, x0
 .endm
 
-/*
- * quic_record_sent(space, pn, size, flags, frames, n): a new live record of a
- * packet sent now, with n frame refs; bytes in flight, the ack-eliciting count
- * and the loss timer follow. The caller checked quic_ring_free.
+/* quic_record_sent(state, request): append to the reserved ring slot.
+ * The request has no pointers. Borrow the connection count as the index.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
-    mov     x20, x0
-    mov     x21, x1
-    mov     x22, x2
-    mov     x23, x3
-    mov     x24, x4
-    mov     x25, x5
-    ldr     x0, [x19, #C_SENT_COUNT]
-    RECORD_PTR
-    mov     x26, x0
-    ldr     x9, [x19, #C_SENT_COUNT]
+    ENTER   0, 0, 1
+    mov     x19, x0
+    mov     x20, x1
+    ldr     x9, [x20, #QRS_CONN]
+    add     x21, x19, x9
+    mov     x0, x21
+    add     x1, x21, #C_SENT_COUNT
+    add     x2, sp, #64
+    bl      quic_record_at
+    ldr     x9, [sp, #64]
+    add     x10, x19, x9
+    ldr     x9, [x21, #C_SENT_COUNT]
     add     x9, x9, #1
-    str     x9, [x19, #C_SENT_COUNT]
-    str     x21, [x26, #SR_PN]
-    ldr     x9, [x27, #ST_NOW]
-    str     x9, [x26, #SR_TIME]
-    orr     x9, x23, #SRF_LIVE
-    and     x10, x22, #0xFFFF
-    orr     x10, x10, x20, lsl #16
-    orr     x10, x10, x9, lsl #24
-    orr     x10, x10, x25, lsl #32
-    str     x10, [x26, #SR_INFO]
-    add     x0, x26, #SR_FRAMES
-    mov     x1, x24
-    lsl     x2, x25, #4
-    COPY_BYTES RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    tst     x23, #SRF_FLIGHT
+    str     x9, [x21, #C_SENT_COUNT]
+    ldr     x9, [x20, #QRS_PN]
+    str     x9, [x10, #SR_PN]
+    ldr     x9, [x19, #ST_NOW]
+    str     x9, [x10, #SR_TIME]
+    ldr     x22, [x20, #QRS_FLAGS]
+    ldr     x11, [x20, #QRS_COUNT]
+    ldr     x12, [x20, #QRS_SPACE]
+    ldr     x13, [x20, #QRS_BYTES]
+    add     x9, x22, #SRF_LIVE
+    add     x9, x9, x11, lsl #8
+    add     x9, x12, x9, lsl #8
+    add     x9, x13, x9, lsl #16
+    str     x9, [x10, #SR_INFO]
+    add     x0, x10, #SR_FRAMES
+    add     x1, x20, #QRS_REFS
+    lsl     x9, x11, #4
+    str     x9, [sp, #72]
+    add     x2, sp, #72
+    bl      quic_copy
+    tst     x22, #SRF_FLIGHT
     b.eq    1f
-    ldr     x9, [x19, #C_IN_FLIGHT]
-    add     x9, x9, x22
-    str     x9, [x19, #C_IN_FLIGHT]
-1:  tst     x23, #SRF_ELICIT
+    ldr     x9, [x21, #C_IN_FLIGHT]
+    ldr     x10, [x20, #QRS_BYTES]
+    add     x9, x9, x10
+    str     x9, [x21, #C_IN_FLIGHT]
+1:  tst     x22, #SRF_ELICIT
     b.eq    2f
-    mov     x1, x20
-    SPACE_PTR RECORD_AT_LOCALS
-    ldr     x9, [x0, #SP_ELICIT]
+    add     x0, x20, #QRS_SPACE
+    add     x1, sp, #64
+    bl      quic_space
+    ldr     x9, [sp, #64]
+    add     x10, x21, x9
+    ldr     x9, [x10, #SP_ELICIT]
     add     x9, x9, #1
-    str     x9, [x0, #SP_ELICIT]
-    ldr     x9, [x27, #ST_NOW]
-    str     x9, [x0, #SP_LAST_ELICIT]
-    mov     x0, x19
-    add     x1, x27, #ST_NOW
+    str     x9, [x10, #SP_ELICIT]
+    ldr     x9, [x19, #ST_NOW]
+    str     x9, [x10, #SP_LAST_ELICIT]
+    mov     x0, x21
+    add     x1, x19, #ST_NOW
     bl      quic_set_loss_timer
-2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
+2:  mov     x0, #QUIC_OK
+    LEAVE   0, 0, 1
 END_FUNCTION quic_record_sent
+
+/* Keep the following linked recovery entries at their registered offsets. */
+.space 96
 
 /*
  * quic_record_gone(state, request): retire a live sent-ring record, update

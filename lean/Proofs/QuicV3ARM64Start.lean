@@ -37,7 +37,10 @@ def set (s : State) (r : BitVec 5) (v : Address) := (s.writeReg64 (.gpr r) v).ad
 
 theorem Live.setReg (h : Live c s vs) {r : BitVec 5} (lo : r.toNat < 18) (v : Address) :
     Live c (set s r v) vs := by
-  refine ⟨h.kept,h.written,h.running,h.sp,h.vec,?_⟩
+  have ambientEq : ambient (set s r v) = ambient s := by
+    have ne : r ≠ 31#5 := by intro eq; subst r; contradiction
+    simp [ambient,set,State.advancePC,State.writeReg64,RegFile.read,RegFile.write,ne,Ne.symm ne]
+  refine ⟨h.kept,h.written,h.running,h.sp,ambientEq.trans h.vec,?_⟩
   intro a ha hb
   have ne : a ≠ r := by intro eq;subst a;omega
   have nz : r ≠ 31#5 := by intro eq;rw [eq] at lo;exact (by decide : ¬ (31#5).toNat < 18) lo

@@ -40,7 +40,7 @@ SOURCE_ROOT = Path(__file__).resolve().parents[2]
 
 
 def source_callers(isa):
-    # COPY_BYTES expands to a guarded direct call. Inline moves have no call.
+    # Count guarded macro calls and direct calls on known aligned spans.
     roster = Counter()
     for path in (SOURCE_ROOT / "asm" / "core" / isa).glob("*.s"):
         if path.name.startswith("."):
@@ -51,7 +51,7 @@ def source_callers(isa):
             source, re.M | re.S,
         ):
             name, body = match.groups()
-            count = len(re.findall(r"^\s*(?:\d+:\s*)?COPY_BYTES\b", body, re.M))
+            count = len(re.findall(r"^\s*(?:\d+:\s*)?(?:COPY_BYTES\b|(?:call|bl)\s+quic_copy\b)", body, re.M))
             if count:
                 roster[name] += count
     return roster

@@ -7,8 +7,8 @@ The [contract](../../lean/Expected/QuicStreamFindContract.lean) binds the
 lookup result, memory frame, return state, termination bound and public trace.
 The caller supplies the layout, acyclic list, ownership and valid extents.
 
-The [linked images](../../lean/Expected/QuicStreamFindImages.lean) bind both
-calls from `quic_peer_stream` and their result loads on every target. The
+The [linked images](../../lean/Expected/QuicStreamFindImages.lean) bind the
+call from `quic_peer_stream` and its result load on every target. The
 [trace model](../../lean/Expected/QuicStreamFindTrace.lean) records instruction
 offsets and lengths. The Linux RV64 fetch image includes the two bytes after
 the final compressed return. The loader must preserve those bytes.

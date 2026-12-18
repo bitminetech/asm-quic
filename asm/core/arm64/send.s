@@ -360,12 +360,13 @@ LOCAL_FUNCTION quic_packet_finish
     ldr     x9, [x20, #PK_FLAGS]
     tst     x9, #SRF_ELICIT
     b.eq    2f
-    ldr     x0, [x20, #PK_SPACE]
-    ldr     x1, [x20, #PK_PN]
-    mov     x2, x22
-    ldr     x3, [x20, #PK_FLAGS]
-    add     x4, x20, #PK_REFS
-    ldr     x5, [x20, #PK_NREFS]
+    /* Reuse PK_PAYLOAD and PK_LEN_AT after sealing. */
+    sub     x9, x19, x27
+    mov     x1, x20
+    add     x1, x1, #PK_PAYLOAD
+    str     x9, [x1, #QRS_CONN]
+    str     x22, [x1, #QRS_BYTES]
+    mov     x0, x27
     bl      quic_record_sent
     ldr     x9, [x19, #C_FLAGS]
     tst     x9, #CF_ELICIT_SENT

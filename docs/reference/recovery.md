@@ -520,49 +520,95 @@ compaction, replacement, ownership and byte rollback. See the
 
 ## Function `quic_record_sent`
 
-Records a sent packet.
+Records a packet after sealing. [RFC 9002 Appendix A.5](https://www.rfc-editor.org/rfc/rfc9002.html#appendix-A.5)
 
 ### Signature
 
 ```
-quic_record_sent(space, pn, size, flags, frames, n)
+quic_record_sent(state, request) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `space` | input | u64: 0 Initial, 1 Handshake, 2 Application |
-| `pn` | input | u64 |
-| `size` | input | u64: bytes |
-| `flags` | input | u64: ack-eliciting, in flight |
-| `frames` | input | `n` frame refs |
-| `n` | input | u64 |
+| `state` | state | Independently bounded node arena, including the connection and reserved sent ring |
+| `request` | input | Fixed 144-byte record in the layout below |
+
+Both buffers begin on eight-byte boundaries. The request uses the following
+little-endian u64 fields, followed by six fixed reference slots.
+
+| Offset | Field | Meaning |
+|---|---|---|
+| 0 | `QRS_CONN` | State-relative connection offset |
+| 8 | `QRS_PN` | Packet number below 2^62 |
+| 16 | `QRS_SPACE` | 0 Initial, 1 Handshake, 2 Application |
+| 24 | `QRS_FLAGS` | Only SRF_ELICIT and SRF_FLIGHT may be set |
+| 32 | `QRS_COUNT` | Number of initialized references, zero to six |
+| 40 | `QRS_BYTES` | Sealed packet size, fitting 16 bits |
+| 48 | `QRS_REFS` | Six 16-byte frame reference slots in packet order |
+
+### Returns
+
+- Returns `QUIC_OK`. There is no capacity failure after reservation.
 
 ### Caller must
 
-- Check `quic_ring_free` first.
+- Check for room with [quic_ring_free](#function-quic_ring_free).
+  Reserve the slot. Supply a live connection and an aligned ring disjoint from the header and
+  connection. Establish the [append bounds](#function-quic_record_at),
+  including a positive capacity at most 131071. The flight and eliciting
+  counters must have room for this packet.
+- Hold exclusive access to the arena. Supply stable input separate from the
+  arena, private stack and code. Unused reference slots may contain any bytes.
+- Observe the [timer preconditions](#function-quic_set_loss_timer). The
+  connection and ring geometry, reference count, flags, space, timing and
+  recovery fields are public. The reference contents do not select branches.
+- In `quic_packet_finish`, finish sealing before replacing the expired
+  payload length and Length pointer with the connection offset and sealed
+  size. The request then starts at the old payload length, and the packet
+  history consumer can still read the packet number, space and flags.
 
 ### Function does
 
-- Adds a live record sent now.
-- Updates the bytes in flight, the ack-eliciting count and the loss timer.
+- Appends one live record with the supplied packet number, current time,
+  packed size, space, flags, count and exactly the initialized references.
+- Adds the packet size to bytes in flight only for SRF_FLIGHT.
+- For SRF_ELICIT, increments the selected space's eliciting count, records
+  the send time and calls [quic_set_loss_timer](#function-quic_set_loss_timer)
+  on the updated connection.
 
 ### Function never
 
-- Makes an OS call.
+- Reads unused reference slots or overwrites unused record bytes.
+- Retains a pointer, transfers ownership, calls the OS or publishes an action.
+
+### Effects
+
+- All state changes remain provisional until the enclosing call succeeds.
+  No concurrent mutation, callbacks or pending accesses are permitted.
+
+### Verification
+
+- [`equal` statements and disclosure for all seven targets](../formal/quic-record-sent.md)
 
 ### Limits
 
-- Stack of its own: 144 bytes on x86-64 (return address included), 144 bytes on ARM64, 160 bytes on RISC-V.
+- The frame including any incoming return slot is 80 bytes on x86-64,
+  96 on ARM64 and 128 on RISC-V. Including nested calls allow 152, 176
+  and 192 bytes respectively. At most 96 bytes of frame data are copied.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_record_sent`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `space`, `pn`, `size`, `flags`, `frames`, `n`.
+- Argument order: `state`, `request`. The result is a u64 status.
+
+### Reference
+
+- [Node state and request layout](../../include/state.inc)
+- [Direct packet and timer vectors](../../tests/verification/quic_record_sent_vectors.c)
 
 ## Function `quic_record_gone`
 

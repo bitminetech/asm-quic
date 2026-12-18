@@ -63,6 +63,6 @@ structure Copying (c : Call) (s : RAMMachine) (vs : List Address) (k i j : Nat) 
 variable {vs : List Address} {i k j : Nat}
 
 theorem initial (c : Call) : Live c c.g.s [] :=
-  ⟨⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl⟩,by intro i h;cases h⟩
+  ⟨⟨fun _ _ => rfl,fun _ _ => rfl,fun _ _ => rfl,.refl _⟩,by intro i h;cases h⟩
 
 end Quic.V3.RVBody

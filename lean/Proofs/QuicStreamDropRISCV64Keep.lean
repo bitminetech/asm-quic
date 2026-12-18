@@ -33,6 +33,7 @@ structure EndState (l : Load .linuxRV) (a : Invocation) (t r : RAMMachine) : Pro
   pc : r.regs.get? .PC = some (continuation l)
   arenaEq : arena a r = arena a t
   status : reg r .x10 = 0
+  exactStatus : r.regs.get? .x10 = some 0
   abi : registered.abi l a (a,r)
   memory : MemoryFrame (fun v => ¬ untouched .linuxRV (buffers a) v) (bytes a a.initial) (bytes a r)
 
@@ -42,9 +43,9 @@ theorem endState (e : Loaded l a) {t : RAMMachine}
     (pc : At (a := a) l t 82)
     (mem : MemoryFrame (fun v => ¬ untouched .linuxRV (buffers a) v) (bytes a a.initial) (bytes a t)) :
     ∃ r, EndState l a t r := by
-  obtain ⟨r,steps,ret,eq,zero,abi⟩ := return_zero e sp link pc
+  obtain ⟨r,steps,ret,eq,zero,present,abi⟩ := return_zero e sp link pc
   rw [← buffer_entry e] at steps
-  refine ⟨r,⟨steps,returnTrace_away e.geometry⟩,ret,?_,zero,⟨ret,abi⟩,?_⟩
+  refine ⟨r,⟨steps,returnTrace_away e.geometry⟩,ret,?_,zero,present,⟨ret,abi⟩,?_⟩
   · unfold arena
     rw [eq]
   · rw [eq]; exact mem
@@ -69,7 +70,7 @@ theorem keepReceive (e : Loaded l a) {first : List Event} {t : RAMMachine}
   have full := combine (combine left h.clear.1) endResult.run.1
   obtain ⟨ws,ref⟩ := h.ref
   obtain ⟨tail,shape,tr⟩ := h.shape
-  refine ⟨first ++ middle ++ last,r,⟨rfl,?_,endResult.pc⟩,?_,?_,endResult.status,endResult.abi,endResult.memory,
+  refine ⟨first ++ middle ++ last,r,⟨rfl,?_,endResult.pc⟩,?_,?_,endResult.status,endResult.exactStatus,endResult.abi,endResult.memory,
     ?_,⟨tail,last,?_,tr,?_⟩,?_⟩
   · simpa only [List.append_nil] using
       (outerPath (p := buffers a) full (.stop r))

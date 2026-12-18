@@ -16,13 +16,13 @@ def linkedEntry : Profile → Address
   | .linuxRV => 0x56210
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x25411c, 0x254368]
-  | .macosArm => [0x10001503c, 0x100015288]
-  | .windowsArm => [0x14001e61c, 0x14001e868]
-  | .linuxX86 => [0x245be3, 0x245e22]
-  | .macosX86 => [0x100015a63, 0x100015ca2]
-  | .windowsX86 => [0x1400202b3, 0x1400204f2]
-  | .linuxRV => [0x562da, 0x564a4]
+  | .linuxArm => [0x254124, 0x25437c]
+  | .macosArm => [0x100015044, 0x10001529c]
+  | .windowsArm => [0x14001e624, 0x14001e87c]
+  | .linuxX86 => [0x245bd2, 0x245e34]
+  | .macosX86 => [0x100015a52, 0x100015cb4]
+  | .windowsX86 => [0x1400202a2, 0x140020504]
+  | .linuxRV => [0x562e8, 0x564b6]
 
 /-- RV64 fetches four bytes at the final compressed instruction. -/
 def imageExtent : Profile → Nat

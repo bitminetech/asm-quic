@@ -12,9 +12,12 @@ open Quic.CloseTimer.ARM64 (Event)
 
 set_option linter.unusedSimpArgs false
 
-private theorem replay (p : Profile) : Registered.Replay (model p) := by
-  intro l s t a ran b u observed
-  obtain ⟨i, x, pre, ha, path⟩ := ran.2.1
+/-- Fetching the same linked prefix and optional timer tail determines the
+    final machine itself, including volatile registers. -/
+theorem historyUnique {p : Quic.PTOPeriod.Linked.Profile} {l : Quic.ConnDrain.Linked.Load p}
+    {s t u : State} {a b : List Registered.Event}
+    (ran : fetched l s a t) (observed : fetched l s b u) : b = a ∧ t = u := by
+  obtain ⟨i, x, pre, ha, path⟩ := ran
   obtain ⟨j, y, pre₂, hb, path₂⟩ := observed
   have start := Quic.CloseTimer.ARM64.localUnique pre pre₂ rfl
   subst j
@@ -29,7 +32,11 @@ private theorem replay (p : Profile) : Registered.Replay (model p) := by
       subst q
       exact ⟨Quic.CloseTimer.ARM64.localUnique tail tail₂ rfl, ty.trans tx.symm⟩
   have same : b = a := by rw [hb, ha, pair.2]
-  have stop := pair.1
+  exact ⟨same,pair.1⟩
+
+private theorem replay (p : Profile) : Registered.Replay (model p) := by
+  intro l s t a ran b u observed
+  obtain ⟨same,stop⟩ := historyUnique ran.2.1 observed
   rw [same]
   subst u
   exact ⟨rfl, ran⟩

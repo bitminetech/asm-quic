@@ -40,7 +40,7 @@ NAMES = {
     "StreamLost": ("quic_stream_lost", ["quic_ref_lost", "quic_stream_acked"]),
     "HistoryReserve": ("quic_history_reserve", ["quic_datagram"]),
     "DropSpaceRecords": ("quic_drop_space_records", ["quic_discard_space", "quic_on_retry"]),
-    "V3": ("quic_v3", ["quic_frames", "quic_frame_ack", "quic_frame_ack"]),
+    "V3": ("quic_v3", ["quic_frames", "quic_frame_ack", "quic_frame_ack", "quic_frame_close"]),
     "V2": ("quic_v2", ["quic_frames"] * 4 + ["quic_frame_ack", "quic_frame_new_cid"]),
     "TPInt": ("quic_tp_int", ["quic_tp_write"] * 6),
     "SetLossTimer": ("quic_set_loss_timer", ["quic_discard_space", "quic_record_sent", "quic_on_ack",
@@ -71,6 +71,12 @@ NAMES = {
     "StreamAcked": ("quic_stream_acked", ["quic_ref_acked"]),
     "StreamAdvance": ("quic_stream_advance", ["quic_stream_acked", "quic_stream_acked"]),
     "ConnFree": ("quic_conn_free", ["quic_conn_new", "quic_connections"]),
+    "OnStreamWrite": ("quic_on_stream_write", ["quic_event"]),
+    "RecordSent": ("quic_record_sent", ["quic_packet_finish"]),
+    "FrameClose": ("quic_frame_close", ["quic_frames"]),
+    "OnMaxStreamData": ("quic_on_max_stream_data", ["quic_frames"]),
+    "OnStopSending": ("quic_on_stop_sending", ["quic_frames"]),
+    "PeerStream": ("quic_peer_stream", ["quic_on_stream_frame", "quic_on_reset_stream", "quic_on_stop_sending", "quic_on_max_stream_data"]),
     "OnOpenStream": ("quic_on_open_stream", ["quic_event"]),
     "StreamNew": ("quic_stream_new", ["quic_on_open_stream", "quic_peer_stream"]),
     "StreamFree": ("quic_stream_free", ["quic_conn_free", "quic_stream_tell"]),
@@ -97,7 +103,7 @@ NAMES = {
              ["quic_conn_tell"] * 3),
     "CidPut": ("quic_cid_put", ["quic_on_datagram"] * 2 + ["quic_accept"] * 3 +
                ["quic_on_retry"] * 2 + ["quic_frame_new_cid"]),
-    "StreamFind": ("quic_stream_find", ["quic_peer_stream"] * 2),
+    "StreamFind": ("quic_stream_find", ["quic_peer_stream"]),
     "RxLimits": ("quic_rx_limits", ["quic_on_stream_frame", "quic_on_reset_stream"]),
     "StreamCredit": ("quic_stream_credit", ["quic_stream_tell"]),
     "AssignIDs": ("quic_assign_ids", ["quic_on_open_stream", "quic_frames"]),
@@ -204,7 +210,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding

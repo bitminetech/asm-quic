@@ -40,7 +40,7 @@ theorem dropReceive (e : Loaded l a) (access : Access l a d) {first : List Event
   have left := h.send.checked.steps
   have before := combine h.clear.1 child.pre.1
   obtain ⟨tail,shape,tr⟩ := h.shape
-  refine ⟨first ++ clear ++ last,r,⟨rfl,?_,child.last.pc⟩,?_,child.result,child.last.status,
+  refine ⟨first ++ clear ++ last,r,⟨rfl,?_,child.last.pc⟩,?_,child.result,child.last.status,child.last.exactStatus,
     child.last.abi,child.last.memory,?_,⟨tail,last,?_,tr,?_⟩,?_⟩
   · have ret := outerPath (p := buffers a) child.last.run.1 (.stop r)
     have rx := innerPath (p := buffers a) child.steps ret

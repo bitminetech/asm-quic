@@ -1,0 +1,131 @@
+import Proofs.QuicOnStreamWriteRISCV64CopyState
+import Proofs.RISCV64ResidentWord
+
+noncomputable section
+namespace Quic.OnStreamWrite.RISCV64
+open LeanRV64D LeanRV64D.Functions Sail.ConcurrencyInterfaceV1
+open Quic.RISCV64.LinuxRAM
+open Quic.Baseline (Region Equal)
+open Quic.HeapAlloc (Bytes Heap Block Write readLE)
+open Quic.HeapFree.Registered (Event inside returnPC)
+open Quic.HeapFree.RISCV64 (reg mappedRead mappedBytesView StoreGrant patch)
+open Quic.Put24.Contract (Load)
+open Quic.OnStreamWrite.Registered
+open Quic.StreamFree.Registered (wordAt written wordWritten wordPreserved Spill submem subvalid)
+
+set_option maxRecDepth 25000
+set_option maxHeartbeats 750000
+set_option linter.unusedSimpArgs false
+
+variable {a : Invocation} {load : Load .linuxRV} {s t : RAMMachine}
+
+
+open Quic.Copy.RISCV64 (EntryInput LoopInput setPCs advanceRegister ReadGrant Reachable needsTransfer nextInput enterTail)
+open Quic.RISCV64.WordRAM (patchWord)
+open Quic.HeapAlloc.Registered (offset_in inside_offset offset_nat)
+
+variable {q : LoopInput} {mode : Bool} {v : Address} {w : Nat}
+
+theorem copy_start (e : Loaded load a) (k : CopyReady a s) (room : Space a.x)
+    (more : 0 < a.x.count) :
+    let p := (copyInput a s).call
+    CopyState a (p.start (mapping a s) a.physical) p.eight := by
+  let p := (copyInput a s).call
+  let m := mapping a s
+  have grant := e.geometry.copyGrant e.input room more
+  have base : CallFrame a p.state := k.held.frame.1
+  have loaded : CallFrame a (p.loaded m) := base.advance _ _ _ (by simp [ScratchRegister])
+  have mask : CallFrame a (p.maskState m) := loaded.advance _ _ _ (by simp [ScratchRegister])
+  have guard : CallFrame a (p.guardState m) := mask.advance _ _ _ (by simp [ScratchRegister])
+  have frame : CallFrame a (p.initialized m) := by
+    unfold EntryInput.initialized
+    split
+    · exact (guard.set _).advance _ _ _ (by simp [ScratchRegister])
+    · exact guard.set _
+  have link : p.state.regs.get? .x1 = some (continuation a.calls.copy) := by
+    rw [← copy_ret e];exact k.link
+  have src : p.state.regs.get? .x11 = some p.src := k.source
+  have dst : p.state.regs.get? .x10 = some p.dst := k.destination
+  have len : (p.remaining m).toNat = a.x.count := by
+    rw [show p.remaining m = _ from copy_amount e k,BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt e.input.smallCount]
+  change CopyState a (p.start m _) p.eight
+  refine ⟨frame,rfl,rfl,?_,?_,?_,?_,?_,?_,?_,?_⟩
+  case refine_7 => left; simp only [EntryInput.start,len]; exact grant.source
+  case refine_8 => left; simp only [EntryInput.start,len]; exact grant.target
+  case refine_6 =>
+    intro yes
+    refine ⟨?_,grant.geometry.srcAligned,grant.geometry.dstAligned⟩
+    simp (disch := decide) only [EntryInput.start,EntryInput.initialized,yes,if_true,
+      advanceRegister,read_put,read_put_other]
+  all_goals
+    cases phase : p.eight <;>
+      simp (disch := decide) only [EntryInput.start,EntryInput.initialized,phase,
+        EntryInput.widthState,EntryInput.guardState,EntryInput.maskState,EntryInput.loaded,
+        Bool.false_eq_true,if_false,if_true,setPCs,advanceRegister,read_put,read_put_other,
+        link,src,dst] <;> rfl
+
+theorem CopyState.destFrame (e : Loaded load a) (h : CopyState a q mode)
+    (need : needsTransfer q mode) (m : LinuxMapping) :
+    CallFrame a (q.dstState m mode) := by
+  have load : CallFrame a (q.loadState mode) := h.frame.set _
+  have store : CallFrame a (q.storeState m mode) := load.advance _ _ _ (by simp [ScratchRegister])
+  have ok := h.write need
+  unfold LoopInput.dstState
+  cases mode
+  · have outside := e.writesApart _ _ ok 0 (by decide)
+    simp only [show q.dst + BitVec.ofNat 64 0 = q.dst by simp] at outside
+    exact ((store.next _).trans (resident_patch _ _ _ _
+      (by rw [h.physical];exact outside))).pc _
+  · have outside (i : Nat) (hi : i < 8) :
+        ¬ a.footprint (q.physical + BitVec.ofNat 64 i).toNat := by
+      rw [h.physical,← e.writeLinear _ _ ok i hi]
+      exact e.writesApart _ _ ok i hi
+    exact ((store.next _).trans (resident_patchWord _ _ _ _ outside)).pc _
+
+theorem CopyState.step (e : Loaded load a) (h : CopyState a q mode)
+    (need : needsTransfer q mode) (m : LinuxMapping) :
+    CopyState a (nextInput m a.physical q mode) mode := by
+  have dst := h.destFrame e need m
+  have src : CallFrame a (q.srcState m mode) := dst.advance _ _ _ (by simp [ScratchRegister])
+  have cnt : CallFrame a (q.countState m mode) := src.advance _ _ _ (by simp [ScratchRegister])
+  have jump : CallFrame a (q.jumpState m mode) := cnt.advance _ _ _ (by simp [ScratchRegister])
+  have width : 0 < (if mode then 8 else 1 : Address).toNat ∧
+      (if mode then 8 else 1 : Address).toNat ≤ q.remaining.toNat := by
+    cases mode <;> simp [needsTransfer] at need ⊢ <;> bv_omega
+  have byte (u : RAMMachine) (v : Address) (w : BitVec 8) :
+      (patchRAM u v w).regs = u.regs := rfl
+  have word (u : RAMMachine) (v w : Address) :
+      (patchWord u v w).regs = u.regs := rfl
+  have keep (r : Register) (ne : r = .x1 ∨ r = .x14) :
+      (q.loopState m mode).regs.get? r = q.state.regs.get? r := by
+    rcases ne with rfl|rfl <;> cases mode <;>
+      simp (disch := decide) only [LoopInput.loopState,LoopInput.jumpState,LoopInput.countState,
+        LoopInput.srcState,LoopInput.dstState,LoopInput.storeState,LoopInput.loadState,
+        setPCs,advanceRegister,Bool.false_eq_true,if_false,if_true,read_put_other,byte,word]
+  refine ⟨jump.set _,h.entry,rfl,read_put _ _ _,(keep _ (.inl rfl)).trans h.link,?_,?_,?_,?_,
+    advance_inside e.geometry.event _ _ h.input _ width,
+    advance_inside e.geometry.state _ _ h.arena _ width⟩
+  · cases mode <;>
+      simp (disch := decide) only [nextInput,LoopInput.loopState,LoopInput.jumpState,
+        setPCs,advanceRegister,Bool.false_eq_true,if_false,if_true,read_put_other,read_put] <;> simp [BitVec.sub_eq_add_neg]
+  · simp (disch := decide) only [nextInput,LoopInput.loopState,LoopInput.jumpState,
+      LoopInput.countState,setPCs,advanceRegister,read_put,read_put_other]
+  · simp (disch := decide) only [nextInput,LoopInput.loopState,LoopInput.jumpState,
+      LoopInput.countState,LoopInput.srcState,setPCs,advanceRegister,read_put,read_put_other]
+  · intro yes
+    obtain ⟨reg,sa,da⟩ := h.wide yes
+    refine ⟨(keep _ (.inr rfl)).trans reg,?_⟩
+    simp [nextInput,yes,BitVec.toNat_add] <;> omega
+
+theorem copy_reached (e : Loaded load a) (k : CopyReady a s) (room : Space a.x)
+    (more : 0 < a.x.count)
+    (reach : Reachable (mapping a s) a.physical
+      ((copyInput a s).call.start (mapping a s) a.physical) (copyInput a s).call.eight q mode) :
+    CopyState a q mode := by
+  induction reach with
+  | initial => exact copy_start e k room more
+  | transfer _ need ih => exact ih.step e need _
+  | enterBytes _ _ ih => exact ih.enter
+
+end Quic.OnStreamWrite.RISCV64

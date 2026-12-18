@@ -1,0 +1,75 @@
+import Proofs.QuicFrameCloseX86Inputs
+
+namespace Quic.FrameClose.X86_64
+
+open X86
+open Quic.Baseline Quic.FrameClose.Registered
+open Quic.StreamFree.Registered (wordAt written wordWritten wordPreserved Spill submem subvalid)
+open Quic.StreamAdvance.X86_64 (MemoryFrame)
+open Quic.HeapAlloc (Bytes readLE Write)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.Put24.Contract (Load Profile)
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 5000000
+
+variable {os : OS} {load : Load os.profile} {a : Invocation os} {s t : Cpu}
+
+
+open Quic.HeapAlloc.Registered (offset_in offset_nat inside_offset)
+open Quic.StreamFree.Registered (subinside)
+open Quic.PTOPeriodUncapped (extent apart connectionSize)
+set_option linter.unusedSimpArgs false
+
+theorem tempBase (h : DrainReady a s) :
+    Quic.CloseTimer.X86_64.stackBase s = a.b.stackBase os.profile :=
+  (congrArg (· - 48) (drainStack h)).trans (childBase _ _)
+
+theorem tempZero (e : Loaded load a) (h : DrainReady a s) :
+    privateWord os.profile a.b (Quic.CloseTimer.X86_64.stackBase s) := by
+  rw [tempBase h]
+  simpa using privateCell e.geometry 0 (by decide) (by decide)
+
+theorem tempStores (e : Loaded load a) (h : DrainReady a s) :
+    allWords (privateWord os.profile a.b) (Quic.ConnDrain.X86_64.scratch s) := by
+  intro x hx
+  simp only [Quic.ConnDrain.X86_64.scratch,List.mem_cons,List.not_mem_nil,or_false] at hx
+  rcases hx with rfl|rfl|rfl
+  · simp only [tempBase h]
+    exact privateCell e.geometry 8 (by decide) (by decide)
+  · simp only [tempBase h]
+    exact privateCell e.geometry 16 (by decide) (by decide)
+  · simp only [tempBase h]
+    exact privateCell e.geometry 24 (by decide) (by decide)
+
+theorem resultStores (e : Loaded load a) (h : DrainReady a s) :
+    allWords (privateWord os.profile a.b) (Quic.ConnDrain.X86_64.scratchResult s.rip s) := by
+  intro x hx
+  simp only [Quic.ConnDrain.X86_64.scratchResult,List.mem_map,List.mem_append,List.mem_cons,List.not_mem_nil,or_false] at hx
+  rcases hx with rfl|⟨_,_,rfl⟩
+  · exact tempZero e h
+  · simp only [tempBase h]
+    exact privateCell e.geometry 32 (by decide) (by decide)
+
+theorem memoryPlan (e : Loaded load a) (h : DrainReady a s) {code : Address} (i : DrainInputs os.profile a.b (original a) code (s.mem.readSize .q)) :
+    ∃ xs, Quic.ConnDrain.X86_64.expectedMemory s.rip s = Quic.ConnDrain.X86_64.applyStores s.mem xs ∧
+      StorePlan os.profile a.b xs (drainWrites a.b (original a) code) := by
+  let k := if Quic.ConnDrain.X86_64.lifecycle s = 3 then 2 else 3
+  have active : allWords (stateWord a.b) (drainWrites a.b (original a) code) :=
+    drainChanges e.geometry _
+  by_cases high : 4 ≤ (Quic.ConnDrain.X86_64.lifecycle s).toNat
+  · rw [inactive (lifeAtEntry h i) high code]
+    refine ⟨[],?_,publicStores _ (by intro _ hx;cases hx)⟩
+    unfold Quic.ConnDrain.X86_64.expectedMemory
+    rw [if_pos high]
+    rfl
+  · refine ⟨_,?_,interleavePlan e.geometry active (tempStores e h) (resultStores e h) k⟩
+    unfold Quic.ConnDrain.X86_64.expectedMemory
+    rw [if_neg high]
+    have state : s.regs.rdi = a.b.state := h.conn
+    have clock : s.regs.rsi = a.b.now := h.time
+    have error : s.regs.rdx = a.b.peer os.profile := h.errorPtr
+    simp only [state,clock,error,i.result]
+    rfl
+
+end Quic.FrameClose.X86_64

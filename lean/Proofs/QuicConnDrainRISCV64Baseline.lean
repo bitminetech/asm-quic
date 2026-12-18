@@ -26,9 +26,12 @@ private theorem frontUnique {base : Word} {s t u : RAMMachine} {a b}
       subst_vars
       exact ih rest (Nat.succ.inj len)
 
-private theorem replay : Registered.Replay model := by
-  intro l s t a ran b u observed
-  obtain ⟨i, x, pre, ha, path⟩ := ran.2.1
+/-- Fetching the same linked prefix and optional timer tail determines the
+    final machine itself, including volatile registers. -/
+theorem historyUnique {l : Quic.ConnDrain.Linked.Load .linuxRV}
+    {s t u : State} {a b : List Registered.Event}
+    (ran : fetched l s a t) (observed : fetched l s b u) : b = a ∧ t.machine = u.machine := by
+  obtain ⟨i, x, pre, ha, path⟩ := ran
   obtain ⟨j, y, pre₂, hb, path₂⟩ := observed
   have start := frontUnique pre pre₂ rfl
   subst j
@@ -47,7 +50,11 @@ private theorem replay : Registered.Replay model := by
       exact ⟨Quic.CloseTimer.RISCV64.localUnique tail tail₂ rfl,
         by rw [ty, tx]; simp only [Quic.CloseTimer.RISCV64.scheduleTrace, events]⟩
   have same : b = a := by rw [hb, ha, pair.2]
-  have stop := pair.1
+  exact ⟨same,pair.1⟩
+
+private theorem replay : Registered.Replay model := by
+  intro l s t a ran b u observed
+  obtain ⟨same,stop⟩ := historyUnique (l := l) ran.2.1 observed
   rw [same]
   cases t
   cases u

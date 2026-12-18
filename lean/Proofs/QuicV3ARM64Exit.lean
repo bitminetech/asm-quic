@@ -34,7 +34,7 @@ theorem success (h : Live c s vs) (pc : s.pc = atByte c.d.a.entry 104) :
     change q.setPC (reg q 30) = t
     rw [link]
   exact ⟨t,one.append two,⟨⟨live.running,rfl,live.sp,live.vec,live.saved⟩,
-    ⟨live.kept.outside,live.kept.perm⟩,rfl,rfl⟩,live.written⟩
+    ⟨live.kept.outside,live.kept.perm,live.kept.readable⟩,rfl,rfl⟩,live.written⟩
 
 theorem reject (h : Live c s vs) (pc : s.pc = atByte c.d.a.entry 112) :
     ∃ t, Route c s [ev c.d.a 112,ev c.d.a 116] t ∧
@@ -53,6 +53,6 @@ theorem reject (h : Live c s vs) (pc : s.pc = atByte c.d.a.entry 112) :
     change q.setPC (reg q 30) = t
     rw [link]
   exact ⟨t,one.append two,⟨⟨live.running,rfl,live.sp,live.vec,live.saved⟩,
-    ⟨live.kept.outside,live.kept.perm⟩,rfl,rfl⟩,live.written⟩
+    ⟨live.kept.outside,live.kept.perm,live.kept.readable⟩,rfl,rfl⟩,live.written⟩
 
 end Quic.V3.ARM64

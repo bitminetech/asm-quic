@@ -983,7 +983,7 @@ LOCAL_FUNCTION quic_frames
     cmp     x24, #0x18
     b.eq    35f
     cmp     x24, #0x19
-    b.eq    36f
+    b.eq    33f
     cmp     x24, #0x1A
     b.eq    37f
     cmp     x24, #0x1B
@@ -1030,8 +1030,13 @@ LOCAL_FUNCTION quic_frames
     QUIC_V2_WIRE
     cbz     x0, 81f
     mov     x20, x0
-    ldp     x0, x1, [sp, #120]
+    sub     x9, x19, x27
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #112
+    add     x2, sp, #96
     bl      quic_on_stop_sending
+    ldr     x0, [sp, #96]
     b       61f
 23: mov     x0, x20                         /* CRYPTO */
     mov     x1, x21
@@ -1083,8 +1088,13 @@ LOCAL_FUNCTION quic_frames
     QUIC_V2_WIRE
     cbz     x0, 81f
     mov     x20, x0
-    ldp     x0, x1, [sp, #120]
+    sub     x9, x19, x27
+    str     x9, [sp, #112]
+    mov     x0, x27
+    add     x1, sp, #112
+    add     x2, sp, #96
     bl      quic_on_max_stream_data
+    ldr     x0, [sp, #96]
     b       61f
 32: mov     x0, x20                         /* MAX_STREAMS (bidirectional) */
     mov     x1, x21
@@ -1105,12 +1115,12 @@ LOCAL_FUNCTION quic_frames
     add     x1, sp, #96
     bl      quic_assign_ids
     b       1b
-33: mov     x0, x20                         /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED: one varint */
+33: mov     x0, x20                         /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED, RETIRE_CONNECTION_ID: one varint */
     mov     x1, x21
     QUIC_VGET_WIRE (96)
     cbz     x0, 81f
     mov     x20, x0
-    b       1b
+    b       36f
 34: mov     x0, x20                         /* STREAM_DATA_BLOCKED: two varints */
     mov     x1, x21
     QUIC_V2_WIRE
@@ -1121,13 +1131,6 @@ LOCAL_FUNCTION quic_frames
     mov     x1, x21
     bl      quic_frame_new_cid
     b       60f
-36: mov     x0, x20                         /* RETIRE_CONNECTION_ID: we gave only sequence 0 */
-    mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 81f
-    mov     x20, x0
-    cbnz    x1, 80f
-    b       1b
 37: sub     x9, x21, x20                    /* PATH_CHALLENGE */
     cmp     x9, #8
     b.lo    81f
@@ -1150,11 +1153,26 @@ LOCAL_FUNCTION quic_frames
     CONNECTION_REQUEST
     bl      quic_confirm
     b       1b
-28: mov     x0, x20                         /* CONNECTION_CLOSE */
-    mov     x1, x21
-    mov     x2, x24
+36: cmp     x24, #0x19                      /* Only RETIRE_CONNECTION_ID checks the sequence. */
+    b.ne    1b
+    cbnz    x1, 80f
+    b       1b
+28: add     x0, x28, #SC_PKT_BUF            /* CONNECTION_CLOSE */
+    add     x1, sp, #96
+    ldr     x9, [sp, #128]                   /* start of the encoded type */
+    add     x10, x9, #1
+    cmp     x20, x10
+    b.ne    80f
+    cmp     x24, #0x1C
+    csel    x9, x20, x9, eq
+    sub     x9, x9, x0
+    sub     x10, x21, x0
+    stp     x9, x10, [x1]
+    str     x24, [x1, #16]
+    mov     x2, x19
+    add     x3, x27, #ST_NOW
     bl      quic_frame_close
-    cbz     x0, 81f
+    cbnz    x0, 81f
     mov     x0, #-1
     b       99f
 60: cbz     x0, 81f                         /* x0 the position, x1 the error */
@@ -1174,6 +1192,7 @@ LOCAL_FUNCTION quic_frames
 99: mov     x1, x23
     LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
+.space 16  /* retain the placement of downstream linked functions */
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
@@ -1393,40 +1412,40 @@ LOCAL_FUNCTION quic_frame_stream
 END_FUNCTION quic_frame_stream
 
 /*
- * quic_frame_close(p, end, type) -> the position after the CONNECTION_CLOSE
- * frame, or 0: the connection drains; the application hears the code.
+ * quic_frame_close(packet, bounds, conn, now) -> status
+ * Decode error, frame type and length for transport close, or the already
+ * identified type, error and length for application close. The reason must
+ * fit before any connection update. The caller stops at this frame.
  */
 LOCAL_FUNCTION quic_frame_close
-    ENTER   VGET_FRAME
-    mov     x20, x1
-    mov     x21, x2
-    QUIC_VGET_WIRE (96)                       /* the error code */
-    cbz     x0, 8f
-    mov     x22, x1
-    cmp     x21, #0x1C
-    b.ne    1f
-    mov     x1, x20                         /* the frame type */
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 8f
-1:  mov     x1, x20                         /* the reason */
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 8f
-    sub     x9, x20, x0
-    cmp     x1, x9
-    b.hi    8f
-    add     x23, x0, x1
+    ENTER   0, 0, 1
+    mov     x19, x2
+    mov     x20, x3
+    mov     x21, x1
+    add     x2, sp, #64
+    bl      quic_v3
+    cbnz    x0, 9f
+    ldr     x9, [x21, #8]
+    ldr     x10, [sp, #88]
+    sub     x9, x9, x10
+    ldr     x10, [sp, #80]
+    cmp     x9, x10
+    b.lo    8f
     mov     x9, #QUIC_ERR_PEER
     str     x9, [x19, #C_REASON]
     mov     x0, x19
-    str     x22, [sp, #96]
-    add     x1, x27, #ST_NOW
-    add     x2, sp, #96
-    bl      quic_conn_drain
-    mov     x0, x23
+    mov     x1, x20
+    add     x2, sp, #64
+    ldr     x9, [x21, #16]
+    cmp     x9, #0x1C
+    b.eq    1f
+    add     x2, sp, #72
+1:  bl      quic_conn_drain
     b       9f
-8:  mov     x0, #0
-9:  LEAVE   VGET_FRAME
+8:  mov     x0, #2
+9:  LEAVE   0, 0, 1
 END_FUNCTION quic_frame_close
+.space 320  /* retain the placement of downstream linked functions */
 
 /*
  * quic_frame_new_cid(p, end) -> x0 the position after the NEW_CONNECTION_ID

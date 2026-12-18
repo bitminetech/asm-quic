@@ -29,7 +29,7 @@ def directCallTarget (p : Profile) (site : CallSite) : Option Int :=
 theorem inbound_targets : CallRosterExpected directCallTarget := by
   intro profile site member
   cases profile <;> simp only [inbound, List.mem_cons, List.mem_nil_iff, or_false] at member <;>
-    rcases member with rfl | rfl <;> decide
+    subst site <;> decide
 
 def branchTarget (p : Profile) (offset : Nat) : Option Int :=
   let bytes := (image p).drop offset

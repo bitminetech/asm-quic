@@ -82,6 +82,7 @@ structure Completed (l : Load .linuxRV) (a : Invocation) (es : List Event) (r : 
   calls : allCalls l a es r
   result : Outcome a.input.heap (origin a) a.input.offsets a.input.receive (arena a r)
   status : reg r .x10 = 0
+  exactStatus : r.regs.get? .x10 = some 0
   abi : registered.abi l a (a,r)
   memory : MemoryFrame (fun v => ¬ untouched .linuxRV (buffers a) v) (bytes a a.initial) (bytes a r)
   scope : ∀ event ∈ es, inScope .linuxRV (buffers a) event

@@ -346,6 +346,17 @@
 .set QDG_LEN, 0
 .set QDG_DATA, 8
 
+/* quic_record_sent(state, request): docs/reference/recovery.md#function-quic_record_sent.
+ * After sealing, the packet builder reuses the expired payload count and
+ * length pointer as the connection offset and sealed size. */
+.set QRS_CONN, 0
+.set QRS_PN, 8
+.set QRS_SPACE, 16
+.set QRS_FLAGS, 24
+.set QRS_COUNT, 32
+.set QRS_BYTES, 40
+.set QRS_REFS, 48
+
 /* A record of the sent packet ring, SR_SIZE bytes. */
 .set SR_PN, 0                           /* the packet number */
 .set SR_TIME, 8                         /* when it was sent */
@@ -417,6 +428,10 @@
 .set S_WRITTEN, 96                      /* bytes the application wrote */
 .set S_SENT, 104                        /* the next new offset to send */
 .set S_ACKED, 112                       /* bytes acknowledged from the start, with no gap */
+/* L0 stream frame handlers take the arena, a 24-byte request (connection
+ * offset, ID, frame value) and a 16-byte outcome (error, slot offset).
+ * See docs/reference/streams.md#function-quic_on_max_stream_data and
+ * docs/reference/streams.md#function-quic_on_stop_sending. */
 .set S_TX_MAX, 120                      /* MAX_STREAM_DATA from the peer */
 .set S_NLOST, 128                       /* lost ranges to send again */
 .set S_LOST, 136                        /* 4 pairs: start, end */

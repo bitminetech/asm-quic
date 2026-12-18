@@ -39,7 +39,7 @@ structure Live (c : Call os) (s : State) (vs : List Address) : Prop where
   written : Published c.d.a (s.mem.read64) vs
   running : s.status = .Running
   sp : s.sp = c.s.sp
-  vec : s.vregs = c.s.vregs
+  vec : ambient s = ambient c.s
   saved : ∀ i : BitVec 5, 18 ≤ i.toNat → i.toNat < 31 → s.regs.read i = c.s.regs.read i
 
 structure Loop (c : Call os) (s : State) (vs : List Address) (k i : Nat) : Prop extends Live c s vs where

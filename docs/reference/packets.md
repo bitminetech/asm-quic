@@ -480,6 +480,7 @@ quic_frames(p, n, space) -> (result, eliciting)
 ### Function does
 
 - Takes PADDING, PING, ACK, CRYPTO and CONNECTION_CLOSE only in Initial and Handshake packets (RFC 9000 section 12.4).
+- Rejects a nonminimal CONNECTION_CLOSE type with a protocol error before passing the frame to `quic_frame_close`.
 - Returns 0, -1 after a CONNECTION_CLOSE, or the error code; and 1 when the packet is ack-eliciting.
 
 ### Function never
@@ -829,41 +830,69 @@ quic_frame_stream(p, end, type) -> (next, error)
 
 ## Function `quic_frame_close`
 
-Handles a CONNECTION_CLOSE frame.
+Processes a CONNECTION_CLOSE frame (RFC 9000 sections 19.19 and 10.2.2).
 
 ### Signature
 
 ```
-quic_frame_close(p, end, type) -> next
+quic_frame_close(packet, bounds, conn, now) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the frame after its type |
-| `end` | input | the end of the packet |
-| `type` | input | u64: 0x1c or 0x1d |
+| `packet` | input | Opened packet bytes through the exclusive end offset |
+| `bounds` | input | Three little-endian u64 words holding the first offset, exclusive end offset and decoded frame type |
+| `conn` | state | 2,520-byte connection slot |
+| `now` | input | Little-endian u64 monotonic clock snapshot in microseconds |
+
+### Caller must
+
+- Supply stable 8-byte-aligned buffers, an ABI stack and a return address.
+  Keep the connection exclusive and disjoint from the inputs. Separate the
+  stack and executable code from the buffers and from one another. Provide
+  ordinary memory with stable mappings and permissions.
+- Decode the type first. For transport close (0x1c), start immediately after
+  the encoded type. For application close (0x1d), start at the type byte.
+  Require the shortest type encoding (one byte). Offsets are relative
+  to `packet`. Establish the accessible end independently of the wire data
+  and ensure the first offset does not exceed it.
+- Treat addresses, offsets, type, integer widths, the reason length, lifecycle
+  state, timing inputs and invocation timing as public. The peer error code,
+  triggering frame type and reason bytes need not be public.
 
 ### Function does
 
-- Drains the connection; the application hears the code.
+- Uses `quic_v3` to read three integers. In a transport close they are the
+  error code, triggering frame type and reason length. In an application
+  close they are the frame type, error code and reason length.
+- Returns 2 and leaves the connection byte-for-byte unchanged if an integer
+  is missing or truncated or the reason extends beyond the supplied end.
+- Otherwise sets the reason to `QUIC_ERR_PEER`, passes the error code and
+  clock snapshot to `quic_conn_drain` and returns 0. A locally closing
+  connection retains its stored error. The caller stops parsing the packet.
 
 ### Function never
 
-- Makes an OS call.
+- Reads the reason text, retains arguments or makes an OS call.
+
+### Verification
+
+- [`equal` statements and disclosure for all seven targets](../formal/quic-frame-close.md)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own including any return address on the stack is 80 bytes
+  on x86-64, 96 bytes on ARM64 and 160 bytes on RISC-V. Including callees,
+  the respective limits are 136, 144 and 208 bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_frame_close`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `p`, `end`, `type`.
+- Argument order: `packet`, `bounds`, `conn`, `now`.
 
 ## Function `quic_frame_new_cid`
 

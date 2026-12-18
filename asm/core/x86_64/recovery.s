@@ -200,59 +200,71 @@ END_FUNCTION quic_record_at
     add     %r15, %rax
 .endm
 
-/*
- * quic_record_sent(space, pn, size, flags, frames, n): a new live record of a
- * packet sent now, with n frame refs; bytes in flight, the ack-eliciting count
- * and the loss timer follow. The caller checked quic_ring_free.
- * rbp space, r12 pn, r13 size, X23 flags, X24 frames, X25 n, X26 the record.
+/* quic_record_sent(state, request): append to the reserved ring slot.
+ * The request has no pointers. Borrow the connection count as the index.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    mov     %rdx, %r13
-    mov     %rcx, X23(%rsp)
-    mov     %r8, X24(%rsp)
-    mov     %r9, X25(%rsp)
-    mov     C_SENT_COUNT(%rbx), %rdi
-    RECORD_PTR
-    mov     %rax, X26(%rsp)
-    incq    C_SENT_COUNT(%rbx)
-    mov     %r12, SR_PN(%rax)
-    mov     ST_NOW(%r15), %rcx
+    ENTER   0, 0, 2
+    mov     %rdi, %rbx
+    mov     %rsi, %rbp
+    mov     QRS_CONN(%rbp), %r12
+    add     %rbx, %r12
+    mov     %r12, %rdi
+    lea     C_SENT_COUNT(%r12), %rsi
+    lea     X24(%rsp), %rdx
+    call    quic_record_at
+    mov     X24(%rsp), %rax
+    add     %rbx, %rax
+    mov     C_SENT_COUNT(%r12), %rcx
+    add     $1, %rcx
+    mov     %rcx, C_SENT_COUNT(%r12)
+    mov     QRS_PN(%rbp), %rcx
+    mov     %rcx, SR_PN(%rax)
+    mov     ST_NOW(%rbx), %rcx
     mov     %rcx, SR_TIME(%rax)
-    mov     X23(%rsp), %rcx
-    or      $SRF_LIVE, %rcx
-    movzwl  %r13w, %edx
-    mov     %rbp, %r8
-    shl     $16, %r8
-    or      %r8, %rdx
-    shl     $24, %rcx
-    or      %rcx, %rdx
-    mov     X25(%rsp), %r8
-    shl     $32, %r8
-    or      %r8, %rdx
-    mov     %rdx, SR_INFO(%rax)
+    mov     QRS_FLAGS(%rbp), %r13
+    mov     QRS_COUNT(%rbp), %rdx
+    mov     %rdx, %rcx
+    shl     $8, %rcx
+    add     %r13, %rcx
+    add     $SRF_LIVE, %rcx
+    shl     $8, %rcx
+    add     QRS_SPACE(%rbp), %rcx
+    shl     $16, %rcx
+    add     QRS_BYTES(%rbp), %rcx
+    mov     %rcx, SR_INFO(%rax)
     lea     SR_FRAMES(%rax), %rdi
-    mov     X24(%rsp), %rsi
-    mov     X25(%rsp), %rdx
+    lea     QRS_REFS(%rbp), %rsi
     shl     $4, %rdx
-    COPY_BYTES RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    testq   $SRF_FLIGHT, X23(%rsp)
+    mov     %rdx, X25(%rsp)
+    lea     X25(%rsp), %rdx
+    call    quic_copy
+    test    $SRF_FLIGHT, %r13
     jz      1f
-    add     %r13, C_IN_FLIGHT(%rbx)
-1:  testq   $SRF_ELICIT, X23(%rsp)
+    mov     C_IN_FLIGHT(%r12), %rcx
+    add     QRS_BYTES(%rbp), %rcx
+    mov     %rcx, C_IN_FLIGHT(%r12)
+1:  test    $SRF_ELICIT, %r13
     jz      2f
-    mov     %rbp, %rsi
-    SPACE_PTR RECORD_AT_LOCALS
-    incq    SP_ELICIT(%rax)
-    mov     ST_NOW(%r15), %rcx
+    lea     QRS_SPACE(%rbp), %rdi
+    lea     X24(%rsp), %rsi
+    call    quic_space
+    mov     X24(%rsp), %rax
+    add     %r12, %rax
+    mov     SP_ELICIT(%rax), %rcx
+    add     $1, %rcx
+    mov     %rcx, SP_ELICIT(%rax)
+    mov     ST_NOW(%rbx), %rcx
     mov     %rcx, SP_LAST_ELICIT(%rax)
-    mov     %rbx, %rdi
-    lea     ST_NOW(%r15), %rsi
+    mov     %r12, %rdi
+    lea     ST_NOW(%rbx), %rsi
     call    quic_set_loss_timer
-2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
+2:  xor     %eax, %eax
+    LEAVE   0, 0, 2
 END_FUNCTION quic_record_sent
+
+/* Keep the following linked recovery entries at their registered offsets. */
+.space 48
 
 /*
  * quic_record_gone(state, request): retire a live sent-ring record, update

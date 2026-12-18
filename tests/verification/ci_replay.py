@@ -410,6 +410,36 @@ IMAGES = {
         "riscv64": "77df849cba69caa0cb3a7f7eff1601e1ea726cb69c79bd02d14fc1bc5af8798f",
         "x86_64": "0d8276e98664e41a13c535a9fe2c2c58fa833fbe97149b0e1f4d2ff1a1dfa00b"
     },
+    "OnStreamWrite": {
+        "arm64": "29da65731adb24b32484b4aa0d11fbd7a84d0f2c4e4e01683dc173d27fea6def",
+        "riscv64": "578a549c518de95b4dd328af7a872dd597c42a2d70a829a149aff55984a324da",
+        "x86_64": "daa2db7bfdce33a33eb0e5f66413f82ed6c1c602bd2c20f69eedcd07071233e4"
+    },
+    "RecordSent": {
+        "arm64": "c5760cd6bf74f1c0508cfd8435c4d1d0f344b154a9702f0fd13c677ca75788a4",
+        "riscv64": "58e79c335681043ddbe1fa9ae2fdd5716eedb2399b4f496da7a58b7ddab30906",
+        "x86_64": "9237f5af10f003000d146a289aa6e8da0070b76a59cc072184df2c34fdea4644"
+    },
+    "FrameClose": {
+        "arm64": "7fc689b4c00589df88f22665cbd941bb8ba925cc806dfb906c6163fdb07219f8",
+        "riscv64": "7b1519bade5ddfef4301b8587723943946da4d48a70325f0daf4879f959ec7e0",
+        "x86_64": "1e29f445a17c0e10c18336c73a56815938c7d3363f548a543e1d65da517c8d1f"
+    },
+    "OnStopSending": {
+        "arm64": "111c32445b054a6267fe193fc364d927a10c9aed6d9d10c4c4bd6d471e6c3c38",
+        "riscv64": "97dc394a07f247abf323d513c709bdaca794473f324b47692403eda82bcf13d0",
+        "x86_64": "72296f4c57ad03c46148ab9f89d621dff84e3b54bd8b642b422cc283829e5de5"
+    },
+    "OnMaxStreamData": {
+        "arm64": "f50481b7f052d77a6fd2b8dbb17a4f995599164414df34ba193554919c22a1d3",
+        "riscv64": "24c60a22ff8c6ec38b7c2efa0472a6b1a0ac5910bce77bef317841b8d66dfe6d",
+        "x86_64": "da3994f82360db2e280067ee0977d0276c88f8ae83d44d1c13b02fa38a4140b5"
+    },
+    "PeerStream": {
+        "arm64": "9fce4c0ba07c976121d050c49e0a514f766e8a899dc0013ef64de6d01cb665ac",
+        "riscv64": "550ce5c7aaf8ee02828d18c094fa6868787dc92df7d93d579a000735926ce8c6",
+        "x86_64": "b157fa8ea12ff0713228b758a251af542aa44eba0e7954ca2255ee71cfcfce81"
+    },
     "OnOpenStream": {
         "arm64": "8937e494020ffa9ae8701588b813639c8bd62edcfa14df1cf63974c0df4d8204",
         "riscv64": "444bf8367ce6c0a70e4a28ec018a7123e2746d23ad934f908091b169e97cb6a9",
@@ -843,7 +873,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("OnOpenStream", "StreamNew", "ConnFree"):
+    if name in ("OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
     if name == "ShellBind" and suffix == "RISCV64":
         return expected_module_name(name, suffix) + "Linux"
@@ -926,6 +956,18 @@ def expected_module(name, suffix):
 
 
 def expected_module_name(name, suffix):
+    if name == "OnStreamWrite":
+        return "QuicOnStreamWrite" + suffix.replace("X86_64", "X86") + "Machine"
+    if name == "RecordSent":
+        return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
+    if name == "FrameClose":
+        return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
+    if name == "OnStopSending":
+        return "QuicOnStopSending" + suffix.replace("X86_64", "X86") + "Machine"
+    if name == "OnMaxStreamData":
+        return "QuicOnMaxStreamData" + suffix.replace("X86_64", "X86") + "Machine"
+    if name == "PeerStream":
+        return "QuicPeerStream" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnOpenStream":
         return "QuicOnOpenStream" + suffix.replace("X86_64", "X86") + "Platform"
     if name in ("StreamNew", "StreamFree", "ConnFree"):
@@ -1117,6 +1159,14 @@ def validate(job, args, manifest, name):
     if name == "DropSpaceRecords":
         inputs.extend(["tests/verification/QuicDropSpaceRecordsVectors.lean",
                        "tests/runner/drop_space_records_image_vectors.c"])
+    if name == "OnStreamWrite":
+        inputs.extend(["tests/verification/quic_on_stream_write_vectors.c", "tests/verification/check_on_stream_write_linux.sh"])
+    if name == "RecordSent":
+        inputs.extend(["tests/verification/quic_record_sent_vectors.c", "tests/verification/check_record_sent_linux.sh"])
+    if name == "FrameClose":
+        inputs.extend(["tests/verification/quic_frame_close_vectors.c", "tests/verification/check_frame_close_linux.sh"])
+    if name in ("OnStopSending", "OnMaxStreamData", "PeerStream"):
+        inputs.extend(["tests/verification/quic_peer_stream_vectors.c", "tests/verification/check_peer_stream_linux.sh"])
     if name == "OnOpenStream":
         inputs.extend(["tests/verification/quic_on_open_stream_vectors.c", "tests/verification/check_on_open_stream_linux.sh"])
     if name == "StreamNew":

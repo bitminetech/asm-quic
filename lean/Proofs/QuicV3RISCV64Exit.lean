@@ -25,7 +25,7 @@ theorem linkAligned (c : Call) : Sail.BitVec.access c.g.d.a.ret 0 = 0#1 := by
   rw [c.g.d.resume,c.g.d.l.callIdentity,c.g.d.call,c.g.d.l.elfFixed (Or.inr (Or.inr rfl))]
   have h := c.g.d.site
   simp only [Linked.sites,List.mem_cons,List.not_mem_nil,or_false] at h
-  rcases h with h|h|h <;> rw [h] <;> decide +kernel
+  rcases h with h|h|h|h <;> rw [h] <;> decide +kernel
 
 theorem Live.phasePC (h : Live c s vs) (off : Nat) :
     Live c (setReg (phase c s off) .PC (atByte c.g.d.a.entry off)) vs :=
@@ -58,7 +58,7 @@ theorem success (h : Live c s vs) (pc : s.regs.get? .PC = some (atByte c.g.d.a.e
     exact run_link_return q _ (atByte c.g.d.a.entry 86) link (read_put _ _ _) (linkAligned c) zca lpad
   have final : Kept c t :=
     (good.set .nextPC _ (by simp [scratch])).set .PC _ (by simp [scratch])
-  refine ⟨t,one.1.append two,⟨⟨read_put _ _ _,final.regs⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
+  refine ⟨t,one.1.append two,⟨⟨read_put _ _ _,final.resident,final.regs⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
   change t.regs.get? .x10 = some 0
   simp (disch := decide) only [t,q,u,write,phase,setReg,read_put_other,read_put]
 
@@ -85,7 +85,7 @@ theorem reject (h : Live c s vs) (pc : s.regs.get? .PC = some (atByte c.g.d.a.en
     exact run_link_return q _ (atByte c.g.d.a.entry 90) link (read_put _ _ _) (linkAligned c) zca lpad
   have final : Kept c t :=
     (good.set .nextPC _ (by simp [scratch])).set .PC _ (by simp [scratch])
-  refine ⟨t,one.1.append two,⟨⟨read_put _ _ _,final.regs⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
+  refine ⟨t,one.1.append two,⟨⟨read_put _ _ _,final.resident,final.regs⟩,final.outside,read_put _ _ _,?_⟩,h.written⟩
   change t.regs.get? .x10 = some 2
   simp (disch := decide) only [t,q,u,write,phase,setReg,read_put_other,read_put]
 

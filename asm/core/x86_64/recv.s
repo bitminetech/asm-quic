@@ -968,7 +968,7 @@ LOCAL_FUNCTION quic_frames
     cmp     $0x18, %rdx
     je      35f
     cmp     $0x19, %rdx
-    je      36f
+    je      33f
     cmp     $0x1A, %rdx
     je      37f
     cmp     $0x1B, %rdx
@@ -1024,9 +1024,14 @@ LOCAL_FUNCTION quic_frames
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
-    mov     56(%rsp), %rdi
-    mov     64(%rsp), %rsi
+    mov     %rbx, %rdi
+    sub     %r15, %rdi
+    mov     %rdi, 48(%rsp)
+    mov     %r15, %rdi
+    lea     48(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_on_stop_sending
+    mov     32(%rsp), %rax
     jmp     61f
 23: mov     %rbp, %rdi                      /* CRYPTO */
     mov     %r12, %rsi
@@ -1083,9 +1088,14 @@ LOCAL_FUNCTION quic_frames
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
-    mov     56(%rsp), %rdi
-    mov     64(%rsp), %rsi
+    mov     %rbx, %rdi
+    sub     %r15, %rdi
+    mov     %rdi, 48(%rsp)
+    mov     %r15, %rdi
+    lea     48(%rsp), %rsi
+    lea     32(%rsp), %rdx
     call    quic_on_max_stream_data
+    mov     32(%rsp), %rax
     jmp     61f
 32: mov     %rbp, %rdi                      /* MAX_STREAMS (bidirectional) */
     mov     %r12, %rsi
@@ -1106,13 +1116,13 @@ LOCAL_FUNCTION quic_frames
     lea     32(%rsp), %rsi
     call    quic_assign_ids
     jmp     1b
-33: mov     %rbp, %rdi                      /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED: one varint */
+33: mov     %rbp, %rdi                      /* MAX_STREAMS (uni), DATA_BLOCKED, STREAMS_BLOCKED, RETIRE_CONNECTION_ID: one varint */
     mov     %r12, %rsi
     QUIC_VGET_WIRE (32)
     test    %rax, %rax
     jz      81f
     mov     %rax, %rbp
-    jmp     1b
+    jmp     36f
 34: mov     %rbp, %rdi                      /* STREAM_DATA_BLOCKED: two varints */
     mov     %r12, %rsi
     QUIC_V2_WIRE
@@ -1124,15 +1134,6 @@ LOCAL_FUNCTION quic_frames
     mov     %r12, %rsi
     call    quic_frame_new_cid
     jmp     60f
-36: mov     %rbp, %rdi                      /* RETIRE_CONNECTION_ID: we gave only sequence 0 */
-    mov     %r12, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      81f
-    mov     %rax, %rbp
-    test    %rdx, %rdx
-    jnz     80f
-    jmp     1b
 37: mov     %r12, %rax                      /* PATH_CHALLENGE */
     sub     %rbp, %rax
     cmp     $8, %rax
@@ -1155,12 +1156,31 @@ LOCAL_FUNCTION quic_frames
     CONNECTION_REQUEST X24
     call    quic_confirm
     jmp     1b
-28: mov     %rbp, %rdi                      /* CONNECTION_CLOSE */
-    mov     %r12, %rsi
+36: cmpq    $0x19, X24(%rsp)                /* Only RETIRE_CONNECTION_ID checks the sequence. */
+    jne     1b
+    test    %rdx, %rdx
+    jnz     80f
+    jmp     1b
+28: lea     SC_PKT_BUF(%r14), %rdi          /* CONNECTION_CLOSE */
+    lea     32(%rsp), %rsi
     mov     X24(%rsp), %rdx
+    mov     64(%rsp), %rax                   /* start of the encoded type */
+    lea     1(%rax), %rcx
+    cmp     %rbp, %rcx
+    jne     80f
+    cmp     $0x1C, %rdx
+    cmove   %rbp, %rax
+    sub     %rdi, %rax
+    mov     %rax, (%rsi)
+    mov     %r12, %rax
+    sub     %rdi, %rax
+    mov     %rax, 8(%rsi)
+    mov     %rdx, 16(%rsi)
+    mov     %rbx, %rdx
+    lea     ST_NOW(%r15), %rcx
     call    quic_frame_close
     test    %rax, %rax
-    jz      81f
+    jnz     81f
     mov     $-1, %rax
     jmp     99f
 60: test    %rax, %rax                      /* rax the position, rdx the error */
@@ -1182,6 +1202,7 @@ LOCAL_FUNCTION quic_frames
 99: mov     X23(%rsp), %rdx
     LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
+.space 16  /* retain the placement of downstream linked functions */
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
@@ -1444,47 +1465,37 @@ LOCAL_FUNCTION quic_frame_stream
 END_FUNCTION quic_frame_stream
 
 /*
- * quic_frame_close(p, end, type) -> the position after the CONNECTION_CLOSE
- * frame, or 0: the connection drains; the application hears the code.
- * rbp end, r12 type, r13 the code, X23 the position after.
+ * quic_frame_close(packet, bounds, conn, now) -> status
+ * Decode error, frame type and length for transport close, or the already
+ * identified type, error and length for application close. The reason must
+ * fit before any connection update. The caller stops at this frame.
  */
 LOCAL_FUNCTION quic_frame_close
-    ENTER   VGET_FRAME
-    mov     %rsi, %rbp
-    mov     %rdx, %r12
-    QUIC_VGET_WIRE (32)                       /* the error code */
+    ENTER   0, 0, 2
+    mov     %rdx, %rbx
+    mov     %rcx, %rbp
+    mov     %rsi, %r12
+    mov     %rsp, %rdx
+    call    quic_v3
     test    %rax, %rax
-    jz      8f
-    mov     %rdx, %r13
-    cmp     $0x1C, %r12
-    jne     1f
-    mov     %rax, %rdi                      /* the frame type */
-    mov     %rbp, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      8f
-1:  mov     %rax, %rdi                      /* the reason */
-    mov     %rbp, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      8f
-    mov     %rbp, %rcx
-    sub     %rax, %rcx
-    cmp     %rcx, %rdx
-    ja      8f
-    add     %rdx, %rax
-    mov     %rax, X23(%rsp)
+    jnz     9f
+    mov     8(%r12), %rax
+    sub     24(%rsp), %rax
+    cmp     16(%rsp), %rax
+    jb      8f
     movq    $QUIC_ERR_PEER, C_REASON(%rbx)
     mov     %rbx, %rdi
-    mov     %r13, 32(%rsp)
-    lea     ST_NOW(%r15), %rsi
-    lea     32(%rsp), %rdx
-    call    quic_conn_drain
-    mov     X23(%rsp), %rax
+    mov     %rbp, %rsi
+    mov     %rsp, %rdx
+    cmpq    $0x1C, 16(%r12)
+    je      1f
+    lea     8(%rsp), %rdx
+1:  call    quic_conn_drain
     jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   VGET_FRAME
+8:  mov     $2, %eax
+9:  LEAVE   0, 0, 2
 END_FUNCTION quic_frame_close
+.space 368  /* retain the placement of downstream linked functions */
 
 /*
  * quic_frame_new_cid(p, end) -> rax the position after the NEW_CONNECTION_ID

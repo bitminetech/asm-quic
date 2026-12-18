@@ -54,13 +54,17 @@ inductive Route (c : Call os) : State → List Obs → State → Prop where
   | append {s t u xs ys} (left : Route c s xs t) (right : Route c t ys u) :
       Route c s (xs++ys) u
 
+/-- Include the thread register and floating-point status for nested callers. -/
+def ambient (s : State) := (s.vregs, s.tpidrEl0, s.fpsr, s.regs.read 31)
+
 def ABI (c : Call os) (t : State) :=
-  t.status = .Running ∧ t.pc = c.d.a.ret ∧ t.sp = c.s.sp ∧ t.vregs = c.s.vregs ∧
+  t.status = .Running ∧ t.pc = c.d.a.ret ∧ t.sp = c.s.sp ∧ ambient t = ambient c.s ∧
   ∀ i : BitVec 5, 18 ≤ i.toNat → i.toNat < 31 → t.regs.read i = c.s.regs.read i
 
 def Frame (c : Call os) (t : State) :=
   (∀ x, ¬ c.d.a.result.Contains x →
-    t.mem.read8 x = c.s.mem.read8 x) ∧ ∀ x, t.mem.perm x = c.s.mem.perm x
+    t.mem.read8 x = c.s.mem.read8 x) ∧ (∀ x, t.mem.perm x = c.s.mem.perm x) ∧
+  ∀ x n, c.s.mem.canRead x n = true → t.mem.canRead x n = true
 
 def model (os : OS) : Model os.profile where
   State := State

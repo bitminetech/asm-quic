@@ -25,7 +25,7 @@ def linkedEntry : Profile → Address
 def incoming : Profile → List Site
   | .linuxX86 | .windowsX86 | .macosX86 =>
     [⟨0x0323, le 5 0xfffffcd8e8, le 5 0x2024648b4c⟩,
-     ⟨0x08b8, le 5 0xfffff743e8, le 5 0x3824448b48⟩,
+     ⟨0x087e, le 5 0xfffff77de8, le 5 0x824448b48⟩,
      ⟨0x0978, le 5 0xfffff683e8, le 5 0x2824448b48⟩,
      ⟨0x0b15, le 5 0xfffff4e6e8, le 5 0x2824448b48⟩,
      ⟨0x0c46, le 5 0xfffff3b5e8, le 4 0x24048b48⟩,
@@ -49,7 +49,7 @@ def incoming : Profile → List Site
      ⟨0x683a, le 5 0xffff97c1e8, le 8 0x8824848b48⟩]
   | .linuxArm | .windowsArm | .macosArm =>
     [⟨0x03c4, le 4 0x97ffff0f, le 4 0xf94033f5⟩,
-     ⟨0x0978, le 4 0x97fffda2, le 4 0xf9403fe0⟩,
+     ⟨0x091c, le 4 0x97fffdb9, le 4 0xf94023e9⟩,
      ⟨0x0a30, le 4 0x97fffd74, le 4 0xf94037e0⟩,
      ⟨0x0bb4, le 4 0x97fffd13, le 4 0xf94037e0⟩,
      ⟨0x0d04, le 4 0x97fffcbf, le 4 0xf94023e0⟩,
@@ -73,7 +73,7 @@ def incoming : Profile → List Site
      ⟨0x678c, le 4 0x97ffe61d, le 4 0xf94067e0⟩]
   | .linuxRV =>
     [⟨0x037a, le 4 0xc87ff0ef, le 2 0x79c6⟩,
-     ⟨0x0882, le 4 0xf7eff0ef, le 2 0x652a⟩,
+     ⟨0x0844, le 4 0xfbcff0ef, le 2 0x72c6⟩,
      ⟨0x094e, le 4 0xeb2ff0ef, le 2 0x7566⟩,
      ⟨0x0a9c, le 4 0xd64ff0ef, le 2 0x7566⟩,
      ⟨0x0bca, le 4 0xc36ff0ef, le 2 0x6546⟩,

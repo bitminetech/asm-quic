@@ -18,8 +18,8 @@ from check_rd24_linked import direct_target, encoded_bytes  # noqa: E402
 SYMBOL = "quic_vget"
 SIZES = {"x86_64": 77, "arm64": 88, "riscv64": 60}
 CALLERS = {
-    "quic_on_datagram": 2, "quic_frames": 6, "quic_v2": 2,
-    "quic_frame_ack": 1, "quic_frame_close": 3, "quic_frame_stream": 3, "quic_tp_read": 3,
+    "quic_on_datagram": 2, "quic_frames": 5, "quic_v2": 2,
+    "quic_frame_ack": 1, "quic_frame_stream": 3, "quic_tp_read": 3,
 }
 CALL_LENGTH = {"x86_64": 5, "arm64": 4, "riscv64": 4}
 CALL = {"x86_64": "callq", "arm64": "bl", "riscv64": "jal"}

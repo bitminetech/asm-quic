@@ -23,8 +23,8 @@ register. No new frame is allocated.
 The loader supplies the recorded slide and the bytes of the selected
 [call site and function](../../lean/Expected/QuicV3Images.lean) through return.
 The checked windows include eight preceding instructions, the call and the
-following instruction at each of the three sites in `quic_frames` and
-`quic_frame_ack`. This isolated proof assumes the caller establishes the ABI.
+following instruction at each of the four sites in `quic_frames`,
+`quic_frame_ack` and `quic_frame_close`. This isolated proof assumes the caller establishes the ABI.
 CI compares linked bytes, retirement boundaries, call destinations, setup and
 continuation bytes and relocation ranges with the pinned registration. The
 x86-64 instruction table relies on reviewed instruction transcriptions and
@@ -44,6 +44,9 @@ and preserves earlier words across later stores. It accounts for at most
 320 retired instructions. Twenty-four available bytes guarantee success.
 The status and all successful output words are independent of old output.
 All bytes outside the output and the ABI-preserved registers survive.
+The ARM64 result also preserves the thread register, floating-point status
+and unused register slot 31. On RV64, a store to the output preserves the
+backing of every previously resident physical byte, including output bytes.
 
 The caller classifies the addresses, bounds and reached width selectors as
 public. These determine every retired PC, read and write address and width,

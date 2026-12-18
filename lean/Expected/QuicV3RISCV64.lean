@@ -1,4 +1,5 @@
 import Expected.QuicLookupRISCV64
+import Models.RISCV64Resident
 import Expected.QuicV3Baseline
 import Models.QuicV3RISCV64
 
@@ -93,7 +94,8 @@ inductive Route (c : Call) : RAMMachine → List Obs → RAMMachine → Prop whe
       Route c s (xs++ys) u
 
 def ABI (c : Call) (t : RAMMachine) :=
-  t.regs.get? .PC = some c.g.d.a.ret ∧ ∀ r, ¬ scratch r → t.regs.get? r = c.g.s.regs.get? r
+  t.regs.get? .PC = some c.g.d.a.ret ∧ RetainsRAM c.g.s t ∧
+  ∀ r, ¬ scratch r → t.regs.get? r = c.g.s.regs.get? r
 
 def Frame (c : Call) (t : RAMMachine) :=
   ∀ i, (∀ v, c.g.d.a.result.Contains v → i ≠ (c.g.physical v).toNat) → t.mem[i]? = c.g.s.mem[i]?

@@ -186,61 +186,74 @@ END_FUNCTION quic_record_at
     add     a0, s9, a0
 .endm
 
-/*
- * quic_record_sent(space, pn, size, flags, frames, n): a new live record of a
- * packet sent now, with n frame refs; bytes in flight, the ack-eliciting count
- * and the loss timer follow. The caller checked quic_ring_free.
+/* quic_record_sent(state, request): append to the reserved ring slot.
+ * The request has no pointers. Borrow the connection count as the index.
  */
 LOCAL_FUNCTION quic_record_sent
-    ENTER   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
-    mv      s2, a0
-    mv      s3, a1
-    mv      s4, a2
-    mv      s5, a3
-    mv      s6, a4
-    mv      s7, a5
-    LDX     a0, s1, C_SENT_COUNT
-    RECORD_PTR
-    mv      s8, a0
-    LDX     t0, s1, C_SENT_COUNT
+    ENTER   16
+    mv      s1, a0
+    mv      s2, a1
+    ld      t0, QRS_CONN(s2)
+    add     s3, s1, t0
+    mv      a0, s3
+    li      a1, C_SENT_COUNT
+    add     a1, s3, a1
+    addi    a2, sp, 112
+    call    quic_record_at
+    ld      t0, 112(sp)
+    add     t1, s1, t0
+    LDX     t0, s3, C_SENT_COUNT
     addi    t0, t0, 1
-    SDX     t0, s1, C_SENT_COUNT
-    sd      s3, SR_PN(s8)
-    ld      t0, ST_NOW(s9)
-    sd      t0, SR_TIME(s8)
-    ori     t0, s5, SRF_LIVE
-    li      t2, 0xFFFF
-    and     t1, s4, t2
-    slli    t2, s2, 16
-    or      t1, t1, t2
-    slli    t2, t0, 24
-    or      t1, t1, t2
-    slli    t2, s7, 32
-    or      t1, t1, t2
-    sd      t1, SR_INFO(s8)
-    addi    a0, s8, SR_FRAMES
-    mv      a1, s6
-    slli    a2, s7, 4
-    COPY_BYTES RECORD_AT_LOCALS + SPACE_PTR_LOCALS
-    andi    t0, s5, SRF_FLIGHT
-    beqz    t0, 1f
-    LDX     t0, s1, C_IN_FLIGHT
+    SDX     t0, s3, C_SENT_COUNT
+    ld      t0, QRS_PN(s2)
+    sd      t0, SR_PN(t1)
+    ld      t0, ST_NOW(s1)
+    sd      t0, SR_TIME(t1)
+    ld      s4, QRS_FLAGS(s2)
+    ld      t2, QRS_COUNT(s2)
+    ld      t3, QRS_SPACE(s2)
+    ld      t4, QRS_BYTES(s2)
+    slli    t0, t2, 8
     add     t0, t0, s4
-    SDX     t0, s1, C_IN_FLIGHT
-1:  andi    t0, s5, SRF_ELICIT
+    addi    t0, t0, SRF_LIVE
+    slli    t0, t0, 8
+    add     t0, t0, t3
+    slli    t0, t0, 16
+    add     t0, t0, t4
+    sd      t0, SR_INFO(t1)
+    addi    a0, t1, SR_FRAMES
+    addi    a1, s2, QRS_REFS
+    slli    t0, t2, 4
+    sd      t0, 120(sp)
+    addi    a2, sp, 120
+    call    quic_copy
+    andi    t0, s4, SRF_FLIGHT
+    beqz    t0, 1f
+    LDX     t0, s3, C_IN_FLIGHT
+    ld      t1, QRS_BYTES(s2)
+    add     t0, t0, t1
+    SDX     t0, s3, C_IN_FLIGHT
+1:  andi    t0, s4, SRF_ELICIT
     beqz    t0, 2f
-    mv      a1, s2
-    SPACE_PTR RECORD_AT_LOCALS
-    ld      t0, SP_ELICIT(a0)
+    addi    a0, s2, QRS_SPACE
+    addi    a1, sp, 112
+    call    quic_space
+    ld      t0, 112(sp)
+    add     t1, s3, t0
+    ld      t0, SP_ELICIT(t1)
     addi    t0, t0, 1
-    sd      t0, SP_ELICIT(a0)
-    ld      t0, ST_NOW(s9)
-    sd      t0, SP_LAST_ELICIT(a0)
-    mv      a0, s1
-    addi    a1, s9, ST_NOW
+    sd      t0, SP_ELICIT(t1)
+    ld      t0, ST_NOW(s1)
+    sd      t0, SP_LAST_ELICIT(t1)
+    mv      a0, s3
+    addi    a1, s1, ST_NOW
     call    quic_set_loss_timer
-2:  LEAVE   RECORD_AT_LOCALS + SPACE_PTR_LOCALS + COPY_LOCALS
+2:  li      a0, QUIC_OK
+    LEAVE   16
 END_FUNCTION quic_record_sent
+
+/* Keep the following linked recovery entries at their registered offsets. */
+.space 64
 
 /*
  * quic_record_gone(state, request): retire a live sent-ring record, update

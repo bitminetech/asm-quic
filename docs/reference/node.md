@@ -2595,7 +2595,7 @@ Kind STREAM_WRITE: bytes for a stream.
 
 ### Rules
 
-- A stream whose queue would pass `stream_queue`, or whose bytes the heap cannot hold, is reset with code 0.
+- Reset with code 0 if a nonempty write would take the stream offset past 2^62 − 1, the send queue past `stream_queue` or the allocation past available heap capacity.
 - A stream the application closed or reset ignores it.
 
 

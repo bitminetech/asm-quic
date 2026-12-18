@@ -243,23 +243,23 @@ LOCAL_FUNCTION quic_on_open_stream
 END_FUNCTION quic_on_open_stream
 
 /*
- * quic_on_stream_write(event): the bytes join the send queue of the stream as
- * one chunk. A stream whose queue would pass stream_queue, or whose chunk the
- * heap cannot hold, is reset with code 0. A stream the application closed or
- * reset ignores it. rbp stream, r12 the chunk offset, r13 the chunk,
- * X23 the event, X24 the stream offset, rbx the count.
+ * quic_on_stream_write(event, state) -> status. The event and state are
+ * disjoint. A successful call ignores an ineligible stream, queues the
+ * data or resets the stream with code zero on exhaustion. Check the QUIC
+ * offset limit before adding the byte count. Both copy spans are aligned.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 2
+    ENTER   0, 0, 2
+    mov     %rsi, %r13
     mov     %rdi, X23(%rsp)
     lea     QUIC_EV_STREAM(%rdi), %rsi
-    mov     %r15, %rdi
+    mov     %r13, %rdi
     lea     X24(%rsp), %rdx
     call    quic_stream
     mov     X24(%rsp), %rax
     test    %rax, %rax
     jz      9f
-    lea     (%r15,%rax), %rbp
+    lea     (%r13,%rax), %rbp
     testq   $(SF_FIN_WANT | SF_RESET), S_FLAGS(%rbp)
     jnz     9f
     mov     X23(%rsp), %rcx
@@ -268,28 +268,38 @@ LOCAL_FUNCTION quic_on_stream_write
     test    %rax, %rax
     jz      9f
     mov     S_WRITTEN(%rbp), %rcx
+    movabs  $0x3fffffffffffffff, %rdx
+    sub     %rcx, %rdx
+    cmp     %rdx, %rax
+    ja      8f
     sub     S_Q_BASE(%rbp), %rcx
     add     %rax, %rcx
-    CFG     %rdx, QUIC_CFG_STREAM_QUEUE
+    mov     (ST_CONFIG + QUIC_CFG_STREAM_QUEUE)(%r13), %rdx
     cmp     %rdx, %rcx
     ja      8f
     lea     Q_DATA(%rax), %rdi
-    HEAP_ALLOC COPY_LOCALS
+    mov     %rdi, X25(%rsp)
+    mov     %r13, %rdi
+    lea     X25(%rsp), %rsi
+    lea     X26(%rsp), %rdx
+    call    quic_heap_alloc
+    mov     X26(%rsp), %rax
     test    %rax, %rax
     jz      8f
     mov     %rax, %r12
-    lea     (%r15,%r12), %r13
-    movq    $0, Q_NEXT(%r13)
-    mov     %rbx, Q_LEN(%r13)
-    lea     Q_DATA(%r13), %rdi
+    lea     (%r13,%r12), %rax
+    movq    $0, Q_NEXT(%rax)
+    mov     %rbx, Q_LEN(%rax)
+    lea     Q_DATA(%rax), %rdi
     mov     X23(%rsp), %rsi
     add     $QUIC_EV_WRITE_DATA, %rsi
-    mov     %rbx, %rdx
-    COPY_BYTES 0
+    mov     %rbx, X25(%rsp)
+    lea     X25(%rsp), %rdx
+    call    quic_copy
     mov     S_Q_TAIL(%rbp), %rax
     test    %rax, %rax
     jz      1f
-    mov     %r12, Q_NEXT(%r15,%rax)
+    mov     %r12, Q_NEXT(%r13,%rax)
     jmp     2f
 1:  mov     %r12, S_Q_HEAD(%rbp)
     mov     S_WRITTEN(%rbp), %rax
@@ -300,10 +310,13 @@ LOCAL_FUNCTION quic_on_stream_write
 8:  movq    $0, X23(%rsp)
     lea     X24(%rsp), %rsi
     mov     %rsp, %rdx
-    mov     %r15, %rdi
+    mov     %r13, %rdi
     call    quic_stream_reset_local
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 2
+9:  xor     %eax, %eax
+    LEAVE   0, 0, 2
 END_FUNCTION quic_on_stream_write
+/* Preserve the next linked entry after removing the unaligned copy path. */
+.space 30
 
 /* quic_on_stream_close(event, state) -> status. Keep the zero lookup
  * status and set FIN_WANT only for a live handle. */
@@ -755,83 +768,71 @@ END_FUNCTION quic_ranges_remove
 /* ---------------------------------------------------------------- Frames of the peer */
 
 /*
- * quic_peer_stream(id) -> rax the stream of the ID for a frame of the peer, or
- * 0 when the frame is to be ignored (a stream that is over); rdx 0, or the
- * error code. A stream the peer may open that is new opens, with every lower
- * one of its kind (RFC 9000 section 3.2). rbx the connection.
- * rbp id, r12 the stream number, r13 the error.
+ * quic_peer_stream(state, request, outcome) -> 0.
+ * Request: connection offset, stream ID. Outcome: transport error, stream
+ * offset (zero when ignored or rejected). Open missing peer streams in
+ * order. Each successful allocation installs the new head, so the final
+ * index directly identifies the requested stream (RFC 9000 section 3.2).
  */
 LOCAL_FUNCTION quic_peer_stream
     ENTER   0
-    mov     %rdi, %rbp
-    xor     %r13d, %r13d
-    test    $2, %rbp                        /* unidirectional: we allow none */
-    jz      1f
-11: mov     $ERR_STREAM_LIMIT, %r13d
-    jmp     8f
-1:  mov     %r15, %rdi
+    mov     %rdi, %r15
+    mov     %rdx, %r13
+    mov     (%rsi), %rbx
+    mov     %rbx, (%rsp)
+    add     %rdi, %rbx
+    mov     8(%rsi), %rbp
+    xor     %ecx, %ecx
+    test    $2, %bpl
+    jnz     1f
+    lea     8(%rsi), %rdx
     lea     C_STREAM_HEAD(%rbx), %rsi
-    mov     %rbp, X23(%rsp)
-    lea     X23(%rsp), %rdx
-    lea     X24(%rsp), %rcx
+    lea     8(%rsp), %rcx
     call    quic_stream_find
-    mov     X24(%rsp), %rax
-    cmp     $NONE, %rax
-    je      7f
-    add     %r15, %rax
-    jmp     9f
-7:
-    mov     %rbp, %rax                      /* who opened it */
-    and     $1, %eax
+    mov     8(%rsp), %rcx
+    cmp     $NONE, %rcx
+    jne     9f
+    xor     %ecx, %ecx
     mov     %rbp, %r12
     shr     $2, %r12
-    cmp     C_ROLE(%rbx), %rax
+    and     $1, %ebp
+    cmp     C_ROLE(%rbx), %rbp
     jne     2f
     cmp     C_LOCAL_OPEN(%rbx), %r12
-    jb      8f
-    mov     $ERR_STREAM_STATE, %r13d
-    jmp     8f
+    jb      9f
+    mov     $ERR_STREAM_STATE, %eax
+    jmp     9f
+1:  mov     $ERR_STREAM_LIMIT, %eax
+    jmp     9f
 2:  cmp     C_PEER_MAX(%rbx), %r12
-    jae     11b
-3:  mov     C_PEER_OPEN(%rbx), %rax
-    cmp     %rax, %r12
-    jb      8f                              /* opened before and over */
-4:  cmp     %r12, %rax
-    ja      6f
-    mov     %rbp, %rcx
-    and     $3, %rcx
-    lea     (%rcx,%rax,4), %rdi
-    mov     %rdi, X25(%rsp)
-    mov     %rbx, %rcx
-    sub     %r15, %rcx
-    mov     %rcx, X24(%rsp)
-    mov     %r13, X26(%rsp)
+    jae     1b
+    mov     C_PEER_OPEN(%rbx), %r14
+    cmp     %r14, %r12
+    jb      9f
+3:  lea     (%rbp,%r14,4), %rax
+    mov     %rax, 8(%rsp)
+    movq    $0, 16(%rsp)
     mov     %r15, %rdi
-    lea     X24(%rsp), %rsi
+    mov     %rsp, %rsi
     call    quic_stream_new
     test    %rax, %rax
-    jnz     5f
-    mov     C_PEER_OPEN(%rbx), %rax
-    inc     %rax
-    mov     %rax, C_PEER_OPEN(%rbx)
-    jmp     4b
-5:  mov     $ERR_INTERNAL, %r13d            /* no slot */
-    jmp     8f
-6:  mov     %r15, %rdi
-    lea     C_STREAM_HEAD(%rbx), %rsi
-    mov     %rbp, X23(%rsp)
-    lea     X23(%rsp), %rdx
-    lea     X24(%rsp), %rcx
-    call    quic_stream_find
-    mov     X24(%rsp), %rax
-    cmp     $NONE, %rax
-    je      8f
-    add     %r15, %rax
+    jnz     8f
+    inc     %r14
+    mov     %r14, C_PEER_OPEN(%rbx)
+    cmp     %r14, %r12
+    jae     3b
+    imul    $S_SIZE, C_STREAM_HEAD(%rbx), %rcx
+    add     ST_STREAM_OFF(%r15), %rcx
     jmp     9f
-8:  xor     %eax, %eax
-9:  mov     %r13, %rdx
+8:  mov     $ERR_INTERNAL, %eax
+    xor     %ecx, %ecx
+9:  mov     %rax, (%r13)
+    mov     %rcx, 8(%r13)
+    xor     %eax, %eax
     LEAVE   0
 END_FUNCTION quic_peer_stream
+/* Keep the linked receive limit checker at its published address. */
+.space 48
 
 /*
  * quic_rx_limits(stream, connection, receive, transport_error) -> 0.
@@ -889,32 +890,32 @@ END_FUNCTION quic_rx_limits
  * rbp stream, r12 offset, r13 data, X23 len, X24 fin, X25 end, X26 id.
  */
 LOCAL_FUNCTION quic_on_stream_frame
-    ENTER   32
-    mov     %rdi, X26(%rsp)
+    ENTER   32, 0, 2
     mov     %rsi, %r12
     mov     %rdx, %r13
     mov     %rcx, X23(%rsp)
-    mov     %r8, X24(%rsp)
+    mov     %r8, 40(%rsp)
     mov     %rsi, %rax
     add     %rcx, %rax
     jc      7f
-    mov     %rax, X25(%rsp)
-    movabs  $(1 << 62), %rcx
-    cmp     %rcx, %rax
-    jae     7f
-    mov     X26(%rsp), %rdi
+    mov     %rax, 32(%rsp)
+    shr     $62, %rax
+    jnz     7f
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 16(%rsp)
+    mov     %rdi, 24(%rsp)
+    mov     %r15, %rdi
+    lea     16(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    quic_peer_stream
-    test    %rdx, %rdx
-    jnz     8f
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbp
+    mov     48(%rsp), %rax
+    mov     56(%rsp), %rbp
+    test    %rbp, %rbp
+    jz      99f
+    add     %r15, %rbp
     testq   $SF_RX_DONE, S_FLAGS(%rbp)
     jnz     9f                              /* reset: late data is not heard */
-    mov     X25(%rsp), %rax
-    mov     %rax, 32(%rsp)
-    mov     X24(%rsp), %rax
-    mov     %rax, 40(%rsp)
     mov     %rbp, %rdi
     mov     %rbx, %rsi
     lea     32(%rsp), %rdx
@@ -941,12 +942,12 @@ LOCAL_FUNCTION quic_on_stream_frame
     mov     X23(%rsp), %rcx
     call    quic_segment_add
     jmp     99f
-7:  mov     $ERR_FLOW_CONTROL, %edx
-8:  mov     %rdx, %rax
+7:  mov     $ERR_FLOW_CONTROL, %eax
     jmp     99f
 9:  xor     %eax, %eax
-99: LEAVE   32
+99: LEAVE   32, 0, 2
 END_FUNCTION quic_on_stream_frame
+.space 16
 
 /*
  * quic_segment_add(stream, offset, data, len) -> 0, or ERR_INTERNAL when the
@@ -1033,15 +1034,22 @@ END_FUNCTION quic_segment_add
  * application hears STREAM_RESET with the code. rbp stream, X23 code, X24 final.
  */
 LOCAL_FUNCTION quic_on_reset_stream
-    ENTER   32
+    ENTER   32, 0, 1
     mov     %rsi, X23(%rsp)
     mov     %rdx, X24(%rsp)
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     %rdi, 40(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
     call    quic_peer_stream
-    test    %rdx, %rdx
-    jnz     8f
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbp
+    mov     48(%rsp), %rax
+    mov     56(%rsp), %rbp
+    test    %rbp, %rbp
+    jz      99f
+    add     %r15, %rbp
     testq   $SF_RX_DONE, S_FLAGS(%rbp)
     jnz     9f
     mov     X24(%rsp), %rax
@@ -1066,75 +1074,88 @@ LOCAL_FUNCTION quic_on_reset_stream
     or      $(SF_RX_DONE | SF_TELL_RESET), %rax
     and     $~SF_TELL_FIN, %rax
     mov     %rax, S_FLAGS(%rbp)
-    mov     %rbp, %rax
-    sub     %r15, %rax
-    mov     %rax, 32(%rsp)
     mov     %r15, %rdi
-    lea     32(%rsp), %rsi
+    lea     56(%rsp), %rsi
     call    quic_stream_drop_rx
-    jmp     9f
-8:  mov     %rdx, %rax
-    jmp     99f
 9:  xor     %eax, %eax
-99: LEAVE   32
+99: LEAVE   32, 0, 1
 END_FUNCTION quic_on_reset_stream
 
-/*
- * quic_on_stop_sending(id, code) -> 0 or the error code: the peer stops our
- * side: RESET_STREAM goes out (RFC 9000 section 3.5) and the application
- * hears STREAM_RESET with the code. rbp stream, X23 code.
- */
+/* quic_on_stop_sending(state, request, outcome) -> status.
+ * Forward the connection offset and ID, saving the application error across the call. */
 LOCAL_FUNCTION quic_on_stop_sending
-    ENTER   0, 0, 1
-    mov     %rsi, X23(%rsp)
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rdx, %rbp
+    mov     16(%rsi), %r12
     call    quic_peer_stream
-    test    %rdx, %rdx
-    jnz     8f
-    test    %rax, %rax
-    jz      9f
-    mov     %rax, %rbp
-    mov     S_FLAGS(%rbp), %rax
-    test    $SF_RESET, %rax
-    jnz     9f
-    mov     X23(%rsp), %rcx
-    mov     %rcx, S_RESET_CODE(%rbp)
-    mov     %rcx, S_APP_CODE(%rbp)
-    or      $(SF_RESET | SF_RESET_SEND), %rax
-    test    $SF_TOLD_RESET, %rax
+    mov     8(%rbp), %rcx
+    test    %rcx, %rcx
+    jz      99f
+    add     %rbx, %rcx
+    mov     S_FLAGS(%rcx), %rdx
+    test    $SF_RESET, %edx
+    jnz     99f
+    mov     %r12, S_RESET_CODE(%rcx)
+    mov     %r12, S_APP_CODE(%rcx)
+    or      $(SF_RESET | SF_RESET_SEND), %rdx
+    test    $SF_TOLD_RESET, %edx
     jnz     1f
-    or      $SF_TELL_RESET, %rax
-1:  mov     %rax, S_FLAGS(%rbp)
-    sub     %r15, %rbp
-    mov     %rbp, X23(%rsp)
-    mov     %r15, %rdi
-    mov     %rsp, %rsi
+    or      $SF_TELL_RESET, %rdx
+1:  mov     %rdx, S_FLAGS(%rcx)
+    mov     %rbx, %rdi
+    lea     8(%rbp), %rsi
     call    quic_stream_drop
-    jmp     9f
-8:  mov     %rdx, %rax
-    jmp     99f
-9:  xor     %eax, %eax
-99: LEAVE   0, 0, 1
+99: UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_stop_sending
 
-/* quic_on_max_stream_data(id, max) -> 0 or the error code. X23 max. */
+/* quic_on_max_stream_data(state, request, outcome) -> status.
+ * Forward the connection offset and ID, saving the send limit across the call. */
 LOCAL_FUNCTION quic_on_max_stream_data
-    ENTER   0
-    mov     %rsi, X23(%rsp)
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rdx, %rbp
+    mov     16(%rsi), %r12
     call    quic_peer_stream
-    test    %rdx, %rdx
-    jnz     8f
-    test    %rax, %rax
-    jz      9f
-    mov     X23(%rsp), %rcx
-    cmp     S_TX_MAX(%rax), %rcx
-    jbe     9f
-    mov     %rcx, S_TX_MAX(%rax)
-    jmp     9f
-8:  mov     %rdx, %rax
-    jmp     99f
-9:  xor     %eax, %eax
-99: LEAVE   0
+    mov     8(%rbp), %rcx
+    test    %rcx, %rcx
+    jz      99f
+    add     %rbx, %rcx
+    mov     S_TX_MAX(%rcx), %rdx
+    cmp     %r12, %rdx
+    cmovb   %r12, %rdx
+    mov     %rdx, S_TX_MAX(%rcx)
+99: UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_max_stream_data
+.space 48  /* retain the placement of downstream linked functions */
 
 /* ---------------------------------------------------------------- What the application hears */
 

@@ -236,21 +236,22 @@ LOCAL_FUNCTION quic_on_open_stream
 END_FUNCTION quic_on_open_stream
 
 /*
- * quic_on_stream_write(event): the bytes join the send queue of the stream as
- * one chunk. A stream whose queue would pass stream_queue, or whose chunk the
- * heap cannot hold, is reset with code 0. A stream the application closed or
- * reset ignores it.
+ * quic_on_stream_write(event, state) -> status. The event and state are
+ * disjoint. A successful call ignores an ineligible stream, queues the
+ * data or resets the stream with code zero on exhaustion. Check the QUIC
+ * offset limit before adding the byte count. Both copy spans are aligned.
  */
 LOCAL_FUNCTION quic_on_stream_write
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 1
+    ENTER   0, 0, 1
+    mov     x19, x1
     mov     x23, x0
     add     x1, x0, #QUIC_EV_STREAM
-    mov     x0, x27
+    mov     x0, x19
     add     x2, sp, #64
     bl      quic_stream
     ldr     x0, [sp, #64]
     cbz     x0, 9f
-    add     x20, x27, x0
+    add     x20, x19, x0
     ldr     x9, [x20, #S_FLAGS]
     mov     x10, #(SF_FIN_WANT | SF_RESET)
     tst     x9, x10
@@ -258,26 +259,36 @@ LOCAL_FUNCTION quic_on_stream_write
     ldr     x24, [x23, #QUIC_EV_WRITE_COUNT]
     cbz     x24, 9f
     ldr     x9, [x20, #S_WRITTEN]
+    mov     x11, #0x3fffffffffffffff
+    sub     x11, x11, x9
+    cmp     x24, x11
+    b.hi    8f
     ldr     x10, [x20, #S_Q_BASE]
     sub     x9, x9, x10
     add     x9, x9, x24
-    ldr     x10, [x27, #(ST_CONFIG + QUIC_CFG_STREAM_QUEUE)]
+    ldr     x10, [x19, #(ST_CONFIG + QUIC_CFG_STREAM_QUEUE)]
     cmp     x9, x10
     b.hi    8f
     add     x0, x24, #Q_DATA
-    HEAP_ALLOC COPY_LOCALS
+    str     x0, [sp, #80]
+    mov     x0, x19
+    add     x1, sp, #80
+    add     x2, sp, #88
+    bl      quic_heap_alloc
+    ldr     x0, [sp, #88]
     cbz     x0, 8f
     mov     x21, x0
-    add     x22, x27, x21
+    add     x22, x19, x21
     str     xzr, [x22, #Q_NEXT]
     str     x24, [x22, #Q_LEN]
     add     x0, x22, #Q_DATA
     add     x1, x23, #QUIC_EV_WRITE_DATA
-    mov     x2, x24
-    COPY_BYTES 0
+    str     x24, [sp, #80]
+    add     x2, sp, #80
+    bl      quic_copy
     ldr     x9, [x20, #S_Q_TAIL]
     cbz     x9, 1f
-    add     x9, x27, x9
+    add     x9, x19, x9
     str     x21, [x9, #Q_NEXT]
     b       2f
 1:  str     x21, [x20, #S_Q_HEAD]
@@ -288,16 +299,16 @@ LOCAL_FUNCTION quic_on_stream_write
     add     x9, x9, x24
     str     x9, [x20, #S_WRITTEN]
     b       9f
-8:  mov     x0, x27
+8:  mov     x0, x19
     add     x1, sp, #64
     add     x2, sp, #72
     str     xzr, [x2]
     bl      quic_stream_reset_local
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS, 0, 1
+9:  mov     x0, #0
+    LEAVE   0, 0, 1
 END_FUNCTION quic_on_stream_write
-
-/* Retain the next linked entry after shortening the save sequence. */
-.space 4
+/* Preserve the next linked entry after removing the unaligned copy path. */
+.space 64
 
 /* quic_on_stream_close(event, state) -> status. Keep the zero lookup
  * status and set FIN_WANT only for a live handle. */
@@ -761,79 +772,71 @@ END_FUNCTION quic_ranges_remove
 /* ---------------------------------------------------------------- Frames of the peer */
 
 /*
- * quic_peer_stream(id) -> x0 the stream of the ID for a frame of the peer, or
- * 0 when the frame is to be ignored (a stream that is over); x1 0, or the
- * error code. A stream the peer may open that is new opens, with every lower
- * one of its kind (RFC 9000 section 3.2). x19 the connection.
- * x20 id, x21 the stream number, x22 the error.
+ * quic_peer_stream(state, request, outcome) -> 0.
+ * Request: connection offset, stream ID. Outcome: transport error, stream
+ * offset (zero when ignored or rejected). Open missing peer streams in
+ * order. Each successful allocation installs the new head, so the final
+ * index directly identifies the requested stream (RFC 9000 section 3.2).
  */
 LOCAL_FUNCTION quic_peer_stream
     ENTER   32
-    mov     x20, x0
-    mov     x22, #0
-    tst     x20, #2                         /* unidirectional: we allow none */
-    b.eq    1f
-11: mov     x22, #ERR_STREAM_LIMIT
-    b       8f
-1:  mov     x0, x27
+    mov     x24, x0
+    mov     x23, x2
+    ldp     x9, x20, [x1]
+    add     x19, x24, x9
+    str     x9, [sp, #96]
+    mov     x10, #0
+    tbnz    x20, #1, 1f
+    add     x2, x1, #8
     add     x1, x19, #C_STREAM_HEAD
-    str     x20, [sp, #96]
-    add     x2, sp, #96
     add     x3, sp, #104
     bl      quic_stream_find
-    ldr     x0, [sp, #104]
-    cmn     x0, #1
-    b.eq    7f
-    add     x0, x27, x0
-    b       9f
-7:
-    and     x9, x20, #1                     /* who opened it */
-    ldr     x10, [x19, #C_ROLE]
+    ldr     x10, [sp, #104]
+    cmn     x10, #1
+    b.ne    9f
+    mov     x10, #0
+    and     x9, x20, #1
+    ldr     x11, [x19, #C_ROLE]
     lsr     x21, x20, #2
-    cmp     x9, x10
+    cmp     x9, x11
     b.ne    2f
     ldr     x9, [x19, #C_LOCAL_OPEN]
     cmp     x21, x9
-    b.lo    8f
-    mov     x22, #ERR_STREAM_STATE
-    b       8f
-2:  ldr     x9, [x19, #C_PEER_MAX]
-    cmp     x21, x9
-    b.hs    11b
-3:  ldr     x23, [x19, #C_PEER_OPEN]
-    cmp     x21, x23
-    b.lo    8f                              /* opened before and over */
-4:  cmp     x23, x21
-    b.hi    6f
-    and     x9, x20, #3
-    orr     x9, x9, x23, lsl #2
-    sub     x10, x19, x27
-    stp     x10, x9, [sp, #96]
-    str     xzr, [sp, #112]
-    mov     x0, x27
+    b.lo    9f
+    mov     x0, #ERR_STREAM_STATE
+    b       9f
+1:  mov     x0, #ERR_STREAM_LIMIT
+    b       9f
+2:  ldr     x11, [x19, #C_PEER_MAX]
+    cmp     x21, x11
+    b.hs    1b
+    ldr     x22, [x19, #C_PEER_OPEN]
+    cmp     x21, x22
+    b.lo    9f
+    and     x20, x20, #1
+3:  orr     x9, x20, x22, lsl #2
+    stp     x9, xzr, [sp, #104]
+    mov     x0, x24
     add     x1, sp, #96
     bl      quic_stream_new
-    cbnz    x0, 5f
-    add     x23, x23, #1
-    str     x23, [x19, #C_PEER_OPEN]
-    b       4b
-5:  mov     x22, #ERR_INTERNAL              /* no slot */
-    b       8f
-6:  mov     x0, x27
-    add     x1, x19, #C_STREAM_HEAD
-    str     x20, [sp, #96]
-    add     x2, sp, #96
-    add     x3, sp, #104
-    bl      quic_stream_find
-    ldr     x0, [sp, #104]
-    cmn     x0, #1
-    b.eq    8f
-    add     x0, x27, x0
+    cbnz    x0, 8f
+    add     x22, x22, #1
+    str     x22, [x19, #C_PEER_OPEN]
+    cmp     x22, x21
+    b.ls    3b
+    ldr     x9, [x19, #C_STREAM_HEAD]
+    mov     x10, #S_SIZE
+    ldr     x11, [x24, #ST_STREAM_OFF]
+    madd    x10, x9, x10, x11
     b       9f
-8:  mov     x0, #0
-9:  mov     x1, x22
+8:  mov     x0, #ERR_INTERNAL
+    mov     x10, #0
+9:  stp     x0, x10, [x23]
+    mov     x0, #0
     LEAVE   32
 END_FUNCTION quic_peer_stream
+/* Keep the linked receive limit checker at its published address. */
+.space 32
 
 /*
  * quic_rx_limits(stream, connection, receive, transport_error) -> 0.
@@ -892,22 +895,24 @@ END_FUNCTION quic_rx_limits
  */
 LOCAL_FUNCTION quic_on_stream_frame
     ENTER   32
-    mov     x26, x0
     mov     x21, x1
     mov     x22, x2
     mov     x23, x3
     mov     x24, x4
     adds    x25, x21, x23
     b.cs    7f
-    mov     x9, #1
-    lsl     x9, x9, #62
+    mov     x9, #(1 << 62)
     cmp     x25, x9
     b.hs    7f
-    mov     x0, x26
+    sub     x9, x19, x27
+    stp     x9, x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #112
     bl      quic_peer_stream
-    cbnz    x1, 8f
-    cbz     x0, 9f
-    mov     x20, x0
+    ldp     x0, x20, [sp, #112]
+    cbz     x20, 99f
+    add     x20, x27, x20
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RX_DONE
     b.ne    9f                              /* reset: late data is not heard */
@@ -935,8 +940,7 @@ LOCAL_FUNCTION quic_on_stream_frame
     mov     x3, x23
     bl      quic_segment_add
     b       99f
-7:  mov     x1, #ERR_FLOW_CONTROL
-8:  mov     x0, x1
+7:  mov     x0, #ERR_FLOW_CONTROL
     b       99f
 9:  mov     x0, #0
 99: LEAVE   32
@@ -1012,10 +1016,15 @@ LOCAL_FUNCTION quic_on_reset_stream
     ENTER   32
     mov     x23, x1
     mov     x24, x2
+    sub     x9, x19, x27
+    stp     x9, x0, [sp, #96]
+    mov     x0, x27
+    add     x1, sp, #96
+    add     x2, sp, #112
     bl      quic_peer_stream
-    cbnz    x1, 8f
-    cbz     x0, 9f
-    mov     x20, x0
+    ldp     x0, x20, [sp, #112]
+    cbz     x20, 99f
+    add     x20, x27, x20
     ldr     x9, [x20, #S_FLAGS]
     tst     x9, #SF_RX_DONE
     b.ne    9f
@@ -1040,70 +1049,59 @@ LOCAL_FUNCTION quic_on_reset_stream
     orr     x9, x9, x10
     bic     x9, x9, #SF_TELL_FIN
     str     x9, [x20, #S_FLAGS]
-    sub     x9, x20, x27
-    str     x9, [sp, #96]
     mov     x0, x27
-    add     x1, sp, #96
+    add     x1, sp, #120
     bl      quic_stream_drop_rx
-    b       9f
-8:  mov     x0, x1
-    b       99f
 9:  mov     x0, #0
 99: LEAVE   32
 END_FUNCTION quic_on_reset_stream
 
-/*
- * quic_on_stop_sending(id, code) -> 0 or the error code: the peer stops our
- * side: RESET_STREAM goes out (RFC 9000 section 3.5) and the application
- * hears STREAM_RESET with the code.
- */
+/* quic_on_stop_sending(state, request, outcome) -> status.
+ * Forward the connection offset and ID, saving the application error across the call. */
 LOCAL_FUNCTION quic_on_stop_sending
     ENTER   0, 0, 1
-    mov     x23, x1
+    mov     x19, x0
+    mov     x20, x2
+    ldr     x21, [x1, #16]
     bl      quic_peer_stream
-    cbnz    x1, 8f
-    cbz     x0, 9f
-    mov     x20, x0
-    ldr     x9, [x20, #S_FLAGS]
+    ldr     x9, [x20, #8]
+    cbz     x9, 99f
+    add     x10, x19, x9
+    ldr     x9, [x10, #S_FLAGS]
     tst     x9, #SF_RESET
-    b.ne    9f
-    str     x23, [x20, #S_RESET_CODE]
-    str     x23, [x20, #S_APP_CODE]
-    mov     x10, #(SF_RESET | SF_RESET_SEND)
-    orr     x9, x9, x10
+    b.ne    99f
+    str     x21, [x10, #S_RESET_CODE]
+    str     x21, [x10, #S_APP_CODE]
+    mov     x11, #(SF_RESET | SF_RESET_SEND)
+    orr     x9, x9, x11
     tst     x9, #SF_TOLD_RESET
     b.ne    1f
     orr     x9, x9, #SF_TELL_RESET
-1:  str     x9, [x20, #S_FLAGS]
-    sub     x9, x20, x27
-    str     x9, [sp, #64]
-    mov     x0, x27
-    add     x1, sp, #64
+1:  str     x9, [x10, #S_FLAGS]
+    mov     x0, x19
+    add     x1, x20, #8
     bl      quic_stream_drop
-    b       9f
-8:  mov     x0, x1
-    b       99f
-9:  mov     x0, #0
 99: LEAVE   0, 0, 1
 END_FUNCTION quic_on_stop_sending
 
-/* quic_on_max_stream_data(id, max) -> 0 or the error code. */
+/* quic_on_max_stream_data(state, request, outcome) -> status.
+ * Forward the connection offset and ID, saving the send limit across the call. */
 LOCAL_FUNCTION quic_on_max_stream_data
     ENTER   0
-    mov     x23, x1
+    mov     x19, x0
+    mov     x20, x2
+    ldr     x21, [x1, #16]
     bl      quic_peer_stream
-    cbnz    x1, 8f
-    cbz     x0, 9f
-    ldr     x9, [x0, #S_TX_MAX]
-    cmp     x23, x9
-    csel    x9, x23, x9, hi
-    str     x9, [x0, #S_TX_MAX]
-    b       9f
-8:  mov     x0, x1
-    b       99f
-9:  mov     x0, #0
+    ldr     x9, [x20, #8]
+    cbz     x9, 99f
+    add     x10, x19, x9
+    ldr     x9, [x10, #S_TX_MAX]
+    cmp     x21, x9
+    csel    x9, x21, x9, hi
+    str     x9, [x10, #S_TX_MAX]
 99: LEAVE   0
 END_FUNCTION quic_on_max_stream_data
+.space 16  /* retain the placement of downstream linked functions */
 
 /* ---------------------------------------------------------------- What the application hears */
 
