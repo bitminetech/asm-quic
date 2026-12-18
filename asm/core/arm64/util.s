@@ -657,9 +657,13 @@ END_FUNCTION quic_vget
  * Copy length depends only on the supplied extent; decoding uses the wire tag.
  */
 .set VGET_FRAME, 48
-.macro QUIC_VGET_WIRE off
+.macro QUIC_VGET_WIRE off, failed=
     cmp     x0, x1
+    .ifnb \failed
+    b.hs    \failed
+    .else
     b.hs    96f
+    .endif
     str     x0, [sp, #(\off + 32)]
     sub     x3, x1, x0
     cmp     x3, #8
@@ -677,14 +681,20 @@ END_FUNCTION quic_vget
     add     x1, x4, #8
     add     x2, x4, #16
     bl      quic_vget
+    .ifnb \failed
+    cbnz    x0, \failed
+    .else
     cbnz    x0, 96f
+    .endif
     ldp     x2, x1, [sp, #(\off + 16)]
     ldr     x0, [sp, #(\off + 32)]
     add     x0, x0, x2
+    .ifb \failed
     b       98f
 96: mov     x0, #0
     mov     x1, #0
 98:
+    .endif
 .endm
 
 /* quic_put16(v, out) -> status: low 16 bits in big endian. A leaf. */

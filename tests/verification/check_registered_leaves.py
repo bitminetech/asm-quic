@@ -76,6 +76,9 @@ NAMES = {
     "FrameClose": ("quic_frame_close", ["quic_frames"]),
     "OnMaxStreamData": ("quic_on_max_stream_data", ["quic_frames"]),
     "OnStopSending": ("quic_on_stop_sending", ["quic_frames"]),
+    "OnStreamFrame": ("quic_on_stream_frame", ["quic_frame_stream"]),
+    "SegmentAdd": ("quic_segment_add", ["quic_on_stream_frame"]),
+    "OnResetStream": ("quic_on_reset_stream", ["quic_frames"]),
     "PeerStream": ("quic_peer_stream", ["quic_on_stream_frame", "quic_on_reset_stream", "quic_on_stop_sending", "quic_on_max_stream_data"]),
     "OnOpenStream": ("quic_on_open_stream", ["quic_event"]),
     "StreamNew": ("quic_stream_new", ["quic_on_open_stream", "quic_peer_stream"]),
@@ -116,12 +119,14 @@ NAMES = {
     "DerSigGet": ("quic_der_sig_get", ["quic_cert_selfsig", "quic_host_verify", "quic_on_cv"]),
     "DerIntGet": ("quic_der_int_get", ["quic_der_sig_get"] * 2),
     "DerIntPut": ("quic_der_int_put", ["quic_der_sig_put"] * 2),
-    "DerNext": ("quic_der_next", ["quic_cert_exts"] * 2 + ["quic_cert_check"] * 4),
-    "DerTake": ("quic_der_take", ["quic_cert_spki"] * 4 + ["quic_cert_exts"] * 3 +
-                ["quic_host_verify"] * 4 + ["quic_cert_check"] * 10),
+    "DerNext": ("quic_der_next", ["quic_cert_exts"] * 5 + ["quic_cert_check"] * 4),
+    "DerTake": ("quic_der_take", ["quic_host_verify"] * 4 + ["quic_cert_check"] * 10),
     "DerWrap": ("quic_der_wrap", ["quic_cert_build"] * 11),
     "PbKey": ("quic_pb_key", ["quic_host_verify"]),
-    "DerDigits": ("quic_der_digits", ["quic_der_time"] * 7),
+    "CertExts": ("quic_cert_exts", ["quic_cert_check"]),
+    "DerTime": ("quic_der_time", ["quic_cert_check"] * 2),
+    "DerDigits": ("quic_der_digits", ["quic_der_time"]),
+    "CertSpki": ("quic_cert_spki", ["quic_host_verify", "quic_cert_check"]),
     "CertAlg": ("quic_cert_alg", ["quic_cert_check"]),
     "ExtUnderstood": ("quic_ext_understood", ["quic_cert_exts"]),
     "LowS": ("quic_low_s", ["quic_host_verify"]),
@@ -210,7 +215,7 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
         entry, edges = reg
         reg = [(entry, entry - d, op, resume) for d, op, resume in edges]
     entry = reg[0] if window_hash else reg[0][0]
-    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
+    padded = ("SetLossTimer", "StateSize", "StreamDropRx", "StreamDrop", "SegmentAdd", "CertExts", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamAdvance", "Action", "Layout", "RangesAdd", "DerSigPut", "HeapFree", "OnVN", "StreamFind", "RxLimits", "StreamCredit", "AssignIDs", "CryptoUnacked",
               "AppPending", "SigalgsOk", "ExtUnderstood", "DerIntPut", "DerWrap", "PbKey")
     padding = 2 if isa == "riscv64" and name in padded else 0
     size = len(image) - padding
@@ -282,6 +287,11 @@ def measure(objdump, path, target, image, sha, name, sites, reg, *,
             windows.append([code[a].hex() for a in span])
         encoded = json.dumps(windows, separators=(",", ":")).encode()
         require(hashlib.sha256(encoded).hexdigest() == window_hash, "caller window differs")
+    elif name in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+        # Bind the entire registered continuation of each incoming call.
+        require([(entry, pc, list(raw)) for _, pc, raw in calls] ==
+                [(base, pc, op) for base, pc, op, _ in reg], f"wrong {symbol} calls")
+        continuations = {pc: bytes(span) for _, pc, _, span in reg}
     else:
         require([(entry, pc, list(raw), list(code[pc + len(raw)])) for _, pc, raw in calls] == reg,
                 f"call site or continuation differs for {target} {symbol}")

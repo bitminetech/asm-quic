@@ -1,0 +1,113 @@
+import Proofs.QuicDerTimeX86Issue
+import Proofs.QuicDerTimeScope
+
+namespace Quic.DerTime.X86_64
+
+open X86
+open Quic.Baseline Quic.DerTime.Registered
+open Quic.StreamFree.Registered (wordAt written wordWritten wordPreserved Spill submem subvalid)
+open Quic.StreamAdvance.X86_64 (MemoryFrame)
+open Quic.HeapAlloc (Bytes readLE Write)
+open Quic.HeapFree.Registered (Event inside)
+open Quic.Put24.Contract (Load Profile)
+
+set_option maxRecDepth 30000
+set_option maxHeartbeats 3500000
+
+variable {os : OS} {load : Load os.profile} {a : Invocation os} {s t : Cpu}
+
+variable {n i : Nat}
+
+theorem copyScope0 (e : Loaded load a) (sh : Shape a.input n) (hi : i < 6) (fit : 0+2 ≤ count n i) :
+    Scoped os.profile a.b (copyLog0 a.b n i os) := by
+  have g := e.geometry
+  have len : (a.b.code os.profile).size = 556 := size os a.b
+  refine Scoped.cons (g.observed (d := 101) (w := 3) (by rw [len];decide) (by decide) (singleAccess (show Allowed os.profile a.b (.read,fromField a.b n i 0,2) from .inr (.inl (e.source.fieldInside g sh hi fit (by decide)))))) ?_
+  refine Scoped.cons (g.observed (d := 104) (w := 5) (by rw [len];decide) (by decide) (singleAccess (show Allowed os.profile a.b (.write,toStage os.profile a.b 0,2) from .inr (g.copyArea (by decide))))) ?_
+  exact Scoped.empty
+
+theorem copyScope2 (e : Loaded load a) (sh : Shape a.input n) (hi : i < 6) (fit : 2+2 ≤ count n i) :
+    Scoped os.profile a.b (copyLog2 a.b n i os) := by
+  have g := e.geometry
+  have len : (a.b.code os.profile).size = 556 := size os a.b
+  refine Scoped.cons (g.observed (d := 115) (w := 4) (by rw [len];decide) (by decide) (singleAccess (show Allowed os.profile a.b (.read,fromField a.b n i 2,2) from .inr (.inl (e.source.fieldInside g sh hi fit (by decide)))))) ?_
+  refine Scoped.cons (g.observed (d := 119) (w := 5) (by rw [len];decide) (by decide) (singleAccess (show Allowed os.profile a.b (.write,toStage os.profile a.b 2,2) from .inr (g.copyArea (by decide))))) ?_
+  exact Scoped.empty
+
+theorem widthScope (e : Loaded load a) :
+    Scoped os.profile a.b (widthLog a.b) := by
+  have g := e.geometry
+  have len : (a.b.code os.profile).size = 556 := size os a.b
+  refine Scoped.cons (g.observed (d := 109) (w := 4) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 113) (w := 2) (by rw [len];decide) (by decide) noAccess) ?_
+  exact Scoped.empty
+
+theorem sizeScope (e : Loaded load a) :
+    Scoped os.profile a.b (sizeLog a.b os) := by
+  have g := e.geometry
+  have len : (a.b.code os.profile).size = 556 := size os a.b
+  refine Scoped.cons (g.observed (d := 124) (w := 4) (by rw [len];decide) (by decide) (singleAccess (show Allowed os.profile a.b (.write,a.b.stage os.profile,8) from .inr g.countCell.write))) ?_
+  exact Scoped.empty
+
+theorem issueScope (e : Loaded load a) :
+    Scoped os.profile a.b (issueLog a.b) := by
+  have g := e.geometry
+  have len : (a.b.code os.profile).size = 556 := size os a.b
+  refine Scoped.cons (g.observed (d := 128) (w := 5) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 133) (w := 3) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 136) (w := 3) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 139) (w := 5) (by rw [len];decide) (by decide) (singleAccess (show Allowed os.profile a.b (.write,frameBase a.b - 8,8) from .inr (returnArea (a := a) g).1))) ?_
+  exact Scoped.empty
+
+theorem advanceScope (e : Loaded load a) :
+    Scoped os.profile a.b (advanceLog a.b) := by
+  have g := e.geometry
+  have len : (a.b.code os.profile).size = 556 := size os a.b
+  refine Scoped.cons (g.observed (d := 144) (w := 3) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 147) (w := 5) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 152) (w := 4) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 156) (w := 5) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 161) (w := 3) (by rw [len];decide) (by decide) noAccess) ?_
+  refine Scoped.cons (g.observed (d := 164) (w := 2) (by rw [len];decide) (by decide) noAccess) ?_
+  exact Scoped.empty
+
+theorem stageScope (e : Loaded load a) (sh : Shape a.input n) (hi : i < 6) :
+    Scoped os.profile a.b (stageLog a.b n i os) := by
+  have size := sh.width i
+  unfold stageLog
+  refine Scoped.append (Scoped.append (copyScope0 e sh hi (by omega))
+    (widthScope e)) ?_
+  split
+  · exact Scoped.empty
+  · exact copyScope2 e sh hi (by omega)
+
+def roundLog (b : Buffers) (x : Input) (n i : Nat) (os : OS) : List Observation :=
+  ((stageLog b n i os ++ sizeLog b os ++ issueLog b).map Observation.step ++
+    [digitLog b x n i os]) ++ (advanceLog b).map Observation.step
+
+theorem roundBound (b : Buffers) (x : Input) (n i : Nat) (os : OS)
+    (sh : Shape x n) (hi : i < 6) : cost (roundLog b x n i os) ≤ 72 := by
+  have bound := traceLength (fieldKey os.profile b i (piece x n i)) (sh.fits hi)
+  rw [roundLog,cost_append,cost_append,cost_steps,cost_steps,cost_one]
+  unfold stageLog digitLog
+  simp only [Observation.cost,List.length_append]
+  split
+  · change 9 + _ + 6 ≤ 72
+    omega
+  · change 11 + _ + 6 ≤ 72
+    omega
+
+theorem round (e : Loaded load a) (sh : Shape a.input n) (hi : i < 6)
+    (it : Iteration a s n i 101) :
+    ∃ t, Route engine os.profile a.b (children os a.callee) (roundLog a.b a.input n i os) s t ∧
+      Iteration a t n (i+1) (if i+1 < 6 then 101 else 166) := by
+  obtain ⟨u,path,c,copied⟩ := copyField e sh hi it
+  obtain ⟨v,save,sized⟩ := writeSize e sh hi c copied
+  obtain ⟨w,jump,issued⟩ := issue e sh hi sized
+  obtain ⟨r,child,ret⟩ := runDigits e sh hi issued.frame issued.bank issued.parsed issued.staged
+  obtain ⟨t,step,next⟩ := advance e hi issued.cursor ret
+  exact ⟨t,.append (.append (.block ((path.append save).append jump)
+    (((stageScope e sh hi).append (sizeScope e)).append (issueScope e))) child)
+      (.block step (advanceScope e)),next⟩
+
+end Quic.DerTime.X86_64

@@ -117,7 +117,7 @@ def returnTrace (p : Buffers) : List Event :=
 theorem return_zero (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 48) :
     ∃ t, Steps l.actualEntry a.callee.actualEntry (returnTrace (buffers a)) s t ∧
       t.regs.get? .PC = some (continuation l) ∧ bytes a t = bytes a s ∧
-      reg t .x10 = 0 ∧ ResidentFrame a.footprint a.initial t := by
+      reg t .x10 = 0 ∧ t.regs.get? .x10 = some 0 ∧ ResidentFrame a.footprint a.initial t := by
   let p := buffers a
   let m := bytes a s
   have mStart : bytes a s = m := rfl
@@ -198,7 +198,7 @@ theorem return_zero (e : Loaded l a) (ctl : Control a s) (pc : At (a := a) l s 4
   have status : u.regs.get? .x10 = some 0 := jump_keeps (dest := continuation l)
     (base := l.actualEntry) (off := 54) w52_10 (by decide) (by decide)
   refine ⟨u,steps_append run48 (steps_append run50 (steps_append run52 run54)),ret,
-    (bytes_mem_congr (s := u) (t := s52) rfl).trans m52,?_,
+    (bytes_mem_congr (s := u) (t := s52) rfl).trans m52,?_,status,
     fr.protected (link.trans e.returning.symm)
       (stack.trans (mapReg a.initial .x2 (e.registers _ (by simp))).symm)⟩
   simp [reg,status]

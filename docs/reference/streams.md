@@ -1293,125 +1293,190 @@ The `equal` statements cover Linux, Windows and macOS on
 
 ## Function `quic_on_stream_frame`
 
-Handles a STREAM frame.
+Applies one received STREAM frame under RFC 9000 sections 4 and 19.8.
 
 ### Signature
 
 ```
-quic_on_stream_frame(id, offset, data, len, fin) -> error
+quic_on_stream_frame(state, request, data, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | u64 |
-| `offset` | input | u64 |
-| `data` | input | `len` bytes |
-| `len` | input | u64 |
-| `fin` | input | u64: 1 with the FIN |
+| `state` | state | live QUIC state arena |
+| `request` | input | six u64 words giving connection offset, stream ID, stream offset, length, data skip and FIN |
+| `data` | input | aligned backing buffer containing the frame payload |
+| `outcome` | output | two u64 words giving the protocol error and selected stream offset |
+
+### Returns
+
+- Status zero. A nonzero protocol error in the first outcome word requests connection closure.
+
+### Caller must
+
+- Supply eight-byte-aligned buffers and little-endian words. Establish a readable span of skip plus length bytes independently of the data. The skip is at most seven. Neither the size nor the exclusive end may wrap.
+- Use a live connection offset, a stream ID below 2^62 and FIN zero or one. Supply the slot, receive chain, flow-control and heap invariants required by [peer selection](#function-quic_peer_stream), [receive limits](#function-quic_rx_limits) and [segment insertion](#function-quic_segment_add).
+- Keep state, output and stack mutually disjoint and separate from inputs and executable code.
 
 ### Function does
 
-- Adds the bytes past those delivered to the segments of the stream, in order, overlaps cut.
-- Returns 0, or the error code to close the connection with.
+- Rejects an overflowing or out-of-range final offset with FLOW_CONTROL_ERROR and stream offset zero.
+- Applies peer selection and publishes the selected state-relative stream offset, or zero when no stream is selected. Ignores late data for a completed receive side.
+- Applies the receive limits before clipping the prefix already delivered. Stores only the missing bytes. Propagates selection, limit and insertion errors in the first outcome word.
 
 ### Function never
 
-- Makes an OS call.
+- Retains an argument pointer, changes input bytes or makes an OS call.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-on-stream-frame.md)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- The frame occupies 96 bytes on x86-64, 128 bytes on ARM64 and 144 bytes on RV64. Including incoming and nested returns and the deepest callee, the respective bounds are 312, 368 and 416 bytes.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_stream_frame`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `id`, `offset`, `data`, `len`, `fin`.
+- Argument order: `state`, `request`, `data`, `outcome`.
 
 ## Function `quic_segment_add`
 
-Stores received bytes.
+Inserts the missing intervals of a received STREAM payload in stream-offset order.
 
 ### Signature
 
 ```
-quic_segment_add(stream, offset, data, len) -> error
+quic_segment_add(state, request, data, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `stream` | input | a stream slot |
-| `offset` | input | u64 |
-| `data` | input | `len` bytes |
-| `len` | input | u64 |
+| `state` | state | live QUIC state arena |
+| `request` | input | four u64 words giving stream slot offset, start, exclusive stop and data skip |
+| `data` | input | backing bytes with the first payload byte at skip |
+| `outcome` | output | one u64 protocol error |
+
+### Returns
+
+- Status zero. The outcome is zero for success and INTERNAL_ERROR (1) for heap exhaustion.
+
+### Caller must
+
+- Supply eight-byte-aligned buffers and little-endian words. Establish the state extent and the readable extent of `data` independently. The latter covers skip plus stop minus start bytes, including any prefix clipped by the caller. All extents and address calculations must fit without wrapping.
+- Supply a live stream slot in the arena, a valid [buddy heap](node.md#function-quic_heap_alloc) and its exclusively owned receive chain. The chain is finite and acyclic with positive-length, ordered, nonoverlapping intervals. Each allocation covers its 24-byte header and all its data. The head and next links are state-relative offsets, with zero marking the end.
+- Supply a range with delivered offset ≤ start ≤ stop < 2^62. Every buffered interval also lies between the delivered offset and the stream limit.
+- Keep the state, output and stack mutually disjoint and separate from the inputs and code.
 
 ### Function does
 
-- Puts the bytes not held yet into new segments in order.
-- Returns 0, or INTERNAL_ERROR when the heap has no room.
+- Preserves every buffered byte on overlap. For each uncovered interval in ascending order, allocates a 24-byte header plus the missing byte count, links it into the chain and copies the corresponding input bytes.
+- Stops at the first failed allocation. Earlier insertions remain valid and the caller receives the protocol error. An empty range or a fully covered range needs no allocation.
 
 ### Function never
 
-- Makes an OS call.
+- Changes either input, retains a pointer or makes an OS call.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-segment-add.md)
 
 ### Limits
 
-- Stack of its own: 112 bytes on x86-64 (return address included), 112 bytes on ARM64, 128 bytes on RISC-V.
+- The frame occupies 112 bytes on x86-64 including the incoming return address, 112 bytes on ARM64 and 128 bytes on RV64. The nested allocator adds eight bytes on x86-64 only.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_segment_add`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10.
-- Argument order: `stream`, `offset`, `data`, `len`.
+- Argument order: `state`, `request`, `data`, `outcome`.
 
 ## Function `quic_on_reset_stream`
 
-Handles a RESET_STREAM frame.
+Handles a decoded RESET_STREAM frame (RFC 9000 sections 4.5 and 19.4).
 
 ### Signature
 
 ```
-quic_on_reset_stream(id, code, final) -> error
+quic_on_reset_stream(state, request, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `id` | input | u64 |
-| `code` | input | u64 |
-| `final` | input | u64: the final size |
+| `state` | State | Exclusively borrowed arena as for [peer stream lookup](#function-quic_peer_stream) |
+| `request` | Input | Five little-endian u64 words holding the connection offset, stream ID, application error code, final size and final-size declaration flag (1) |
+| `outcome` | Output | Two little-endian u64 words holding the transport error and state-relative stream offset |
+
+The first two request words are the lookup input. The last two form the
+[receive-credit request](#function-quic_rx_limits). The flag is an internal
+ABI field. It occupies the decoder's next-offset word after the caller has
+advanced the packet cursor.
+
+### Returns
+
+- Return status 0 for every permitted call. The first outcome word reports
+  zero for acceptance or the transport error for rejection. The second
+  retains the lookup offset even on a subsequent credit rejection.
+
+### Caller must
+
+- Supply disjoint, 8-byte-aligned buffers with independently established
+  extents, a valid continuation and ABI stack, separate from the code.
+- Meet the directory and role conditions of [peer stream lookup](#function-quic_peer_stream).
+  The ID, application error code and final size must be below 2^62.
+- Maintain receive accounting. Delivered bytes cannot exceed received
+  bytes. The connection totals include the resolved stream's contribution.
+  Supply the heap and receive-chain ownership for [receive release](#function-quic_stream_drop_rx).
+- Treat locations, directory inputs, receive completion and credit inputs,
+  receive queue offsets and allocator topology as public. The application
+  error code and payload are private.
 
 ### Function does
 
-- Checks and counts the final size.
-- Frees the segments.
-- The application hears STREAM_RESET with the code.
-- Returns 0, or the error code to close the connection with.
+- Publish the lookup outcome. Stop on a zero offset or a completed receive
+  side, retaining any streams opened during lookup.
+- Check the final size and receive limits. On rejection publish the credit
+  error without changing either slot after lookup.
+- On acceptance, charge the increase in the high-water mark, count the
+  remaining undelivered bytes as delivered on the connection and stream,
+  store the peer code, mark receive completion and schedule STREAM_RESET
+  in place of STREAM_FIN. Release the receive queue in order.
 
 ### Function never
 
-- Makes an OS call.
+- Modify the request, retain a pointer or make an OS call.
+
+### Effects
+
+- Update only the arena, the outcome and temporary stack storage.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-on-reset-stream.md)
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 128 bytes on ARM64, 144 bytes on RISC-V.
+- Own stack use is 32 bytes on x86-64 including the return address, 96 bytes
+  on ARM64 and 112 bytes on RISC-V.
+- Reserve space for the largest of the three nested calls including its
+  callees. Each runs at most once per invocation.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_on_reset_stream`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the state in x27, r15, s9; the scratch in x28, r14, s10; the connection in x19, rbx, s1.
-- Argument order: `id`, `code`, `final`.
+- Argument order: `state`, `request`, `outcome`.
 
 ## Function `quic_on_stop_sending`
 

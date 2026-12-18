@@ -79,7 +79,7 @@ the verification server's evidence root.
 | macOS x86-64 | `0x10000b6e0` | 54 |
 | Linux RV64GC | `0x4ff30` | 42 |
 
-Each runner has seven direct calls from `quic_der_time`. The linked
+The archived runners above have seven direct calls from `quic_der_time`. The linked
 audit checks the caller prologue, exact 2- or 4-byte staging from the
 wire cursor, three distinct aligned stack buffers, call targets,
 continuations, leaf instruction partition, local branches, executable
@@ -91,6 +91,18 @@ four bytes. The independently pinned runner manifest records the linker
 and decoder tool identities. The static checks rely on LLVM objdump and
 the linked-image readers for ELF, PE and Mach-O. Runtime code placement
 and protection remain loader obligations.
+
+## Current caller
+
+The [certificate time reader](../reference/certificates.md#function-quic_der_time)
+uses one direct call site in a six-iteration loop. It stages a two- or
+four-byte year and five two-byte fields. The byte span starts at stack
+offset 8 on x86-64, 104 on ARM64 and 120 on RV64GC. The count precedes
+the span and successive result words follow it. The [active binding](../../tests/verification/check_certificate_leaves.py)
+checks the aligned arguments, call instruction and continuation. The
+[expected addresses](../../lean/Expected/QuicDerDigitsBaseline.lean)
+refer to this loop. The seven-site replay below describes its earlier
+sealed build.
 
 ## Replay and vectors
 

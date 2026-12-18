@@ -5,7 +5,7 @@ A separate descriptor supplies the readable byte count and the DER cursor
 offset. The caller establishes that the complete backing span is readable,
 the cursor calculation cannot wrap, and the output is disjoint from the
 input buffers and execution regions. The function writes a tag, content
-start and content stop to a 24-byte aligned output on success. Both output
+start and content stop to an eight-byte-aligned 24-byte output on success. Both output
 offsets are relative to the DER cursor. Status two leaves the output
 unchanged. [Function contract](../reference/certificates.md#function-quic_der_next)
 
@@ -26,6 +26,13 @@ for every byte array.
 | ARM64 | Linux, Windows, macOS | [ARM64](../../lean/Expected/QuicDerNextARM64Aligned.lean) | [ARM64](../../lean/Proofs/QuicDerNextARM64Aligned.lean) |
 | x86-64 | Linux, Windows, macOS | [x86-64](../../lean/Expected/QuicDerNextX86_64Aligned.lean) | [x86-64](../../lean/Proofs/QuicDerNextX86_64Aligned.lean) |
 | RV64GC | Linux | [RV64GC](../../lean/Expected/QuicDerNextRISCV64Aligned.lean) | [RV64GC](../../lean/Proofs/QuicDerNextRISCV64Aligned.lean) |
+
+On RV64 each of the three aligned stores uses the physical translation of
+its own virtual word. The proof requires a linear mapping within each
+word and excludes aliases of the written bytes. It covers outputs that
+straddle two pages with nonconsecutive physical frames. Byte preservation
+outside the output follows from virtual address separation and the
+no-alias condition.
 
 The fetched cursor setup composes with the fetched header parser. The
 x86-64 bound is 43 retired instructions and the ARM64 and RV64GC bound is
@@ -67,7 +74,7 @@ Paths below are relative to the verification server's evidence root.
 | windows-arm64 | `0x140014240` | 168 |
 | windows-x86_64 | `0x140015a20` | 169 |
 
-Each image contains two direct calls from `quic_cert_exts` and four
+The current runner contains five direct calls from `quic_cert_exts` and four
 from `quic_cert_check`. The certificate verifier supplies an aligned
 byte-list part. The TLS Certificate parser supplies seven preceding bytes
 inside the message extent. Each legacy caller forms an aligned window

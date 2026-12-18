@@ -903,79 +903,77 @@ LOCAL_FUNCTION quic_rx_limits
     ret
 END_FUNCTION quic_rx_limits
 
-/*
- * quic_on_stream_frame(id, offset, data, len, fin) -> 0 or the error code: a
- * STREAM frame. Its bytes past those delivered join the segments of the
- * stream, in order, overlaps cut.
- * s2 stream, s3 offset, s4 data, s5 len, s6 fin, s7 end, s8 id.
- */
+/* quic_on_stream_frame(state, request, data, outcome) -> status.
+ * The request contains connection offset, stream ID, offset, length,
+ * data skip and FIN. The outcome holds protocol error and stream offset. */
 LOCAL_FUNCTION quic_on_stream_frame
     ENTER   32
-    mv      s3, a1
-    mv      s4, a2
-    mv      s5, a3
-    mv      s6, a4
-    add     s7, s3, s5
-    bltu    s7, s3, 7f
-    li      t0, 1
-    slli    t0, t0, 62
-    bgeu    s7, t0, 7f
-    sub     a1, s1, s9
-    sd      a1, 112(sp)
-    sd      a0, 120(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
-    addi    a2, sp, 128
-    call    quic_peer_stream
-    ld      a0, 128(sp)
-    ld      a1, 136(sp)
-    beqz    a1, 99f
-    add     s2, s9, a1
-    ld      t0, S_FLAGS(s2)
-    andi    t0, t0, SF_RX_DONE
-    bnez    t0, 9f                          # reset: late data is not heard
-    sd      s7, 112(sp)
-    sd      s6, (FL + 8)(sp)
-    mv      a0, s2
-    mv      a1, s1
-    addi    a2, sp, 112
-    addi    a3, sp, FL + 16
-    call    quic_rx_limits
-    ld      a0, (FL + 16)(sp)
-    bnez    a0, 99f
-    ld      t0, S_RX_DONE(s2)               # drop what is delivered
-    bgeu    s3, t0, 2f
-    sub     t1, t0, s3
-    bgeu    t1, s5, 9f
-    add     s4, s4, t1
-    sub     s5, s5, t1
-    mv      s3, t0
-2:  beqz    s5, 9f
-    mv      a0, s2
-    mv      a1, s3
+    mv      s1, a0
+    mv      s2, a1
+    mv      s3, a2
+    mv      s4, a3
+    ld      s5, 16(s2)
+    ld      t0, 24(s2)
+    add     s6, s5, t0
+    bltu    s6, s5, 7f
+    srli    t0, s6, 62
+    bnez    t0, 7f
     mv      a2, s4
-    mv      a3, s5
+    call    quic_peer_stream
+    ld      s7, 8(s4)
+    beqz    s7, 99f
+    add     s8, s1, s7
+    ld      t0, S_FLAGS(s8)
+    andi    t0, t0, SF_RX_DONE
+    bnez    t0, 99f
+    ld      t0, 40(s2)
+    sd      s6, FL(sp)
+    sd      t0, (FL + 8)(sp)
+    mv      a0, s8
+    ld      t0, 0(s2)
+    add     a1, s1, t0
+    addi    a2, sp, FL
+    mv      a3, s4
+    call    quic_rx_limits
+    ld      t0, 0(s4)
+    bnez    t0, 99f
+    ld      t0, S_RX_DONE(s8)
+    bltu    s5, t0, 1f                      # branch only if clipping changes the start
+    mv      t0, s5
+1:  bgeu    t0, s6, 99f
+    sub     t1, t0, s5
+    ld      t2, 32(s2)
+    add     t1, t2, t1
+    sd      s7, FL(sp)
+    sd      t0, (FL + 8)(sp)
+    sd      s6, (FL + 16)(sp)
+    sd      t1, (FL + 24)(sp)
+    mv      a0, s1
+    addi    a1, sp, FL
+    mv      a2, s3
+    mv      a3, s4
     call    quic_segment_add
     j       99f
-7:  li      a0, ERR_FLOW_CONTROL
-    j       99f
-9:  li      a0, 0
-99: LEAVE   32
+7:  li      t0, ERR_FLOW_CONTROL
+    sd      t0, 0(s4)
+    sd      zero, 8(s4)
+99: li      a0, 0
+    LEAVE   32
 END_FUNCTION quic_on_stream_frame
 
-/*
- * quic_segment_add(stream, offset, data, len) -> 0, or ERR_INTERNAL when the
- * heap has no room: the bytes not held yet go into new segments in order.
- * s2 stream, s3 offset, s4 data, s5 end, s6 the link to the next segment,
- * s7 the segment there, s8 the end of the new segment.
- */
+/* quic_segment_add(state, request, data, outcome) -> status.
+ * Walk links in stream order and insert only the missing intervals. */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
-    mv      s2, a0
-    mv      s3, a1
-    mv      s4, a2
-    add     s5, a1, a3
-    addi    s6, s2, S_RX_HEAD
+    ENTER   16
+    mv      s9, a0
+    mv      s1, a3
+    ld      t0, 0(a1)
+    ld      s3, 8(a1)
+    ld      s5, 16(a1)
+    ld      t1, 24(a1)
+    add     s4, a2, t1
+    add     s6, s9, t0
+    addi    s6, s6, S_RX_HEAD
 1:  bgeu    s3, s5, 8f
     ld      s7, 0(s6)
     beqz    s7, 3f
@@ -983,23 +981,20 @@ LOCAL_FUNCTION quic_segment_add
     ld      t1, R_OFFSET(t0)
     ld      t2, R_LEN(t0)
     add     t2, t1, t2
-    bltu    s3, t2, 2f
-    addi    s6, t0, R_NEXT                  # this segment ends before: on
-    j       1b
-2:  bgeu    s3, t1, 21f
-    mv      s8, t1                          # a new segment before it, up to its start
-    bgeu    s5, t1, 4f
-    mv      s8, s5
-    j       4f
-21: sub     t3, t2, s3                      # inside it: skip what it holds
-    add     s3, s3, t3
+    bgeu    s3, t2, 2f
+    bltu    s3, t1, 21f
+    bgeu    t2, s5, 8f
+    sub     t3, t2, s3
     add     s4, s4, t3
-    addi    s6, t0, R_NEXT
+    mv      s3, t2
+2:  mv      s6, t0
     j       1b
-3:  mv      s8, s5                          # past every segment
+21: mv      s8, t1
+    bgeu    s5, t1, 4f
+3:  mv      s8, s5
 4:  sub     a0, s8, s3
     addi    a0, a0, R_DATA
-    HEAP_ALLOC COPY_LOCALS
+    HEAP_ALLOC 0
     beqz    a0, 7f
     add     t0, s9, a0
     sd      s7, R_NEXT(t0)
@@ -1007,70 +1002,68 @@ LOCAL_FUNCTION quic_segment_add
     sub     t1, s8, s3
     sd      t1, R_LEN(t0)
     sd      a0, 0(s6)
-    addi    s6, t0, R_NEXT
-    addi    a0, t0, R_DATA
-    mv      a1, s4
-    mv      a2, t1
-    COPY_BYTES 0
-    sub     t1, s8, s3
-    add     s4, s4, t1
+    mv      s6, t0
+    addi    t0, t0, R_DATA
+5:  lbu     t2, 0(s4)
+    sb      t2, 0(t0)
+    addi    s4, s4, 1
+    addi    t0, t0, 1
+    addi    t1, t1, -1
+    bnez    t1, 5b
     mv      s3, s8
     j       1b
-7:  li      a0, ERR_INTERNAL
+7:  li      t0, ERR_INTERNAL
     j       9f
-8:  li      a0, 0
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
+8:  li      t0, 0
+9:  sd      t0, 0(s1)
+    li      a0, 0
+    LEAVE   16
 END_FUNCTION quic_segment_add
+.space 16  /* retain downstream function placement */
 
 /*
- * quic_on_reset_stream(id, code, final) -> 0 or the error code: the peer reset
- * its side: the final size is checked and counted, the segments go, and the
- * application hears STREAM_RESET with the code.
+ * quic_on_reset_stream(state, request, outcome) -> status.
+ * The peer lookup reads the first two words. Receive credit uses the last
+ * two. Keep the slot offset live in the second outcome word through both.
  */
 LOCAL_FUNCTION quic_on_reset_stream
-    ENTER   32
-    mv      s5, a1
-    mv      s6, a2
-    sub     a1, s1, s9
-    sd      a1, 112(sp)
-    sd      a0, 120(sp)
-    mv      a0, s9
-    addi    a1, sp, 112
-    addi    a2, sp, 128
+    ENTER   0
+    mv      s1, a0
+    mv      s2, a2
+    mv      s3, a1
     call    quic_peer_stream
-    ld      a0, 128(sp)
-    ld      a1, 136(sp)
+    ld      a1, 8(s2)
     beqz    a1, 99f
-    add     s2, s9, a1
-    ld      t0, S_FLAGS(s2)
+    add     s4, s1, a1
+    ld      t0, S_FLAGS(s4)
     andi    t0, t0, SF_RX_DONE
-    bnez    t0, 9f
-    sd      s6, 112(sp)
-    li      t0, 1
-    sd      t0, (FL + 8)(sp)
-    mv      a0, s2
-    mv      a1, s1
-    addi    a2, sp, 112
-    addi    a3, sp, FL + 16
+    bnez    t0, 99f
+    ld      t0, 0(s3)
+    add     s5, s1, t0
+    mv      a0, s4
+    mv      a1, s5
+    addi    a2, s3, 24
+    mv      a3, s2
     call    quic_rx_limits
-    ld      a0, (FL + 16)(sp)
-    bnez    a0, 99f
-    sd      s5, S_RESET_CODE(s2)
-    ld      t0, S_RX_DONE(s2)               # the bytes never delivered count as delivered
-    sub     t1, s6, t0
-    LDX     t2, s1, C_RX_DONE
+    ld      t0, 0(s2)
+    bnez    t0, 99f
+    ld      t0, 16(s3)
+    sd      t0, S_RESET_CODE(s4)
+    ld      t3, 24(s3)
+    ld      t0, S_RX_DONE(s4)
+    sub     t1, t3, t0
+    LDX     t2, s5, C_RX_DONE
     add     t2, t2, t1
-    SDX     t2, s1, C_RX_DONE
-    sd      s6, S_RX_DONE(s2)
-    ld      t0, S_FLAGS(s2)
+    SDX     t2, s5, C_RX_DONE
+    sd      t3, S_RX_DONE(s4)
+    ld      t0, S_FLAGS(s4)
     ORV     t0, (SF_RX_DONE | SF_TELL_RESET)
     BICV    t0, SF_TELL_FIN
-    sd      t0, S_FLAGS(s2)
-    mv      a0, s9
-    addi    a1, sp, 136
+    sd      t0, S_FLAGS(s4)
+    mv      a0, s1
+    addi    a1, s2, 8
     call    quic_stream_drop_rx
-9:  li      a0, 0
-99: LEAVE   32
+99: LEAVE   0
 END_FUNCTION quic_on_reset_stream
 
 /* quic_on_stop_sending(state, request, outcome) -> status.

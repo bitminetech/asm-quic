@@ -6,13 +6,13 @@ namespace Quic.RxLimits.X86_64
 open X86 Baseline
 open Quic.Put24.Contract (Load LoadPreserved)
 
-private def trace (p : Public) : List Access :=
+def callTrace (p : Public) : List Access :=
   (route p.state p.request).map (expectedObservation p)
 
-private theorem canonical (os : OS) (l : Load os.profile) (s : Cpu)
+theorem callExecution (os : OS) (l : Load os.profile) (s : Cpu)
     (loaded : Loaded os l s) :
     let p := publicKey (os := os) l s
-    ∃ t, Executes p.entry p.returnPC (trace p) s t ∧
+    ∃ t, Executes p.entry p.returnPC (callTrace p) s t ∧
       preserved s t ∧ t.rip = p.returnPC ∧ t.ms = none ∧
       t.regs.rax = status ∧ t.regs.rsp = s.regs.rsp + 8 ∧ t.mem = modifiedMemory p s.mem := by
   let p := publicKey (os := os) l s
@@ -30,7 +30,7 @@ private theorem canonical (os : OS) (l : Load os.profile) (s : Cpu)
 private theorem checked (os : OS) (l : Load os.profile) (s t : Cpu) (es : List Access)
     (loaded : Loaded os l s) (executed : (registered os).run l s es t) :
     let p := publicKey (os := os) l s
-    es = trace p ∧
+    es = callTrace p ∧
       t.regs.rax = status ∧
       OutcomeAgrees (registered os) p t ∧
       Rejection (registered os) p s t ∧
@@ -40,7 +40,7 @@ private theorem checked (os : OS) (l : Load os.profile) (s t : Cpu) (es : List A
       (registered os).effects s t ∧
       es.length ≤ 40 := by
   let p := publicKey (os := os) l s
-  obtain ⟨u, fetched, preservedRegisters, ret, running, statusEq, stackEq, memory⟩ := canonical os l s loaded
+  obtain ⟨u, fetched, preservedRegisters, ret, running, statusEq, stackEq, memory⟩ := callExecution os l s loaded
   obtain ⟨rfl, rfl⟩ := run_unique executed fetched
   refine ⟨rfl, statusEq, ?_, ?_, ?_, ?_, ⟨ret, running, stackEq, preservedRegisters⟩, ?_, ?_⟩
   · change t.mem.readSize .q p.buffers.output = _ ∧ readState (t.mem.readSize .q) p.buffers = _
@@ -61,7 +61,7 @@ private theorem checked (os : OS) (l : Load os.profile) (s t : Cpu) (es : List A
     apply observed_allowed os p loaded.geometry
     exact of_decide_eq_true (List.all_eq_true.mp (route_valid p.state p.request).1 i hi)
   · exact preservedRegisters.2.2.1.symm
-  · simpa only [trace, List.length_map] using (route_valid p.state p.request).2
+  · simpa only [callTrace, List.length_map] using (route_valid p.state p.request).2
 
 private theorem slide_preserves (os : OS) : LoadPreserved os.profile := by
   intro l
@@ -96,14 +96,14 @@ private theorem complete (os : OS) : Baseline.Equal (requirements (registered os
       Across m (fun _ _ es _ => es.length ≤ 40) := by
     constructor
     · intro l s entry
-      obtain ⟨t, fetched, _⟩ := canonical os l s entry
+      obtain ⟨t, fetched, _⟩ := callExecution os l s entry
       exact ⟨_, t, fetched⟩
     · exact fun l s es t entry ran => (checked os l s t es entry ran).2.2.2.2.2.2.2.2
   have projected : TracePublic m := by
     intro l l' s s' es es' t t' entry entry' ran ran' keys
     calc
-      es = trace (m.key l s) := (checked os l s t es entry ran).1
-      _ = trace (m.key l' s') := congrArg trace keys
+      es = callTrace (m.key l s) := (checked os l s t es entry ran).1
+      _ = callTrace (m.key l' s') := congrArg callTrace keys
       _ = es' := (checked os l' s' t' es' entry' ran').1.symm
   have publicTiming : TimingPublic m := by
     intro cost l l' s s' es es' t t' entry entry' ran ran' keys

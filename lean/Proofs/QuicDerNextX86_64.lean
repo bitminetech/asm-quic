@@ -12,7 +12,7 @@ open X86
 open Quic.Baseline (Address)
 open Quic.Put24.Contract (Load)
 
-private def specMemory (p : Public) (m : Mem) : Mem :=
+def specMemory (p : Public) (m : Mem) : Mem :=
   match (results p).2 with
   | none => m
   | some (tag, start, stop) =>
@@ -393,7 +393,7 @@ private theorem outputOfSpec (p : Public) (m : Mem) (g : (region p.output 24).Va
       rw [stable 0 16 (by decide) q hq, stable 0 8 (by decide) q hq]
       simpa [address] using stable 0 0 (by decide) q hq m tag
 
-private theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
+theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
     ∃ t, (registered os).run l s (trace (key (os := os) l s)) t ∧
       t.regs.rax = (results (key (os := os) l s)).1 ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ Frame s t ∧
       t.mem = specMemory (key (os := os) l s) s.mem := by

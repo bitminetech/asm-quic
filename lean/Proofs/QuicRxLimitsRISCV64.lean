@@ -39,7 +39,7 @@ theorem protected_frame_allows_mutation {l : Load .linuxRV} {s : Guest} (h : Loa
   · simp [value, wasZero] at low
   · exact wasZero (by simpa [value, wasZero] using low.symm)
 
-private theorem canonical (l : Load .linuxRV) (s : Guest) (h : Loaded l s) :
+theorem callExecution (l : Load .linuxRV) (s : Guest) (h : Loaded l s) :
     let p := publicKey l s
     ∃ t, registered.run l s (trace l p) {s with machine := t} ∧
       preserved s {s with machine := t} ∧
@@ -74,7 +74,7 @@ private theorem checked (l : Load .linuxRV) (s t : Guest) (es : List Access)
       es.length ≤ 40 := by
   let p := publicKey l s
   obtain ⟨u, ⟨⟨w, equalGuest, fetched, _⟩, notReturn⟩, saved, ret, statusEq, memory, frame⟩ :=
-    canonical l s loaded
+    callExecution l s loaded
   obtain ⟨⟨v, rfl, actual, actualReturn⟩, actualNotReturn⟩ := executed
   have eqMachine : u = w := congrArg Guest.machine equalGuest
   subst w
@@ -147,7 +147,7 @@ private theorem complete : Baseline.Equal (requirements registered) := by
       Across m (fun _ _ es _ => es.length ≤ 40) := by
     constructor
     · intro l s entry
-      obtain ⟨t, fetched, _⟩ := canonical l s entry
+      obtain ⟨t, fetched, _⟩ := callExecution l s entry
       exact ⟨_, {s with machine := t}, fetched⟩
     · exact fun l s es t entry ran => (checked l s t es entry ran).2.2.2.2.2.2.2.2
   have projected : TracePublic m := by

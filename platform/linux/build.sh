@@ -33,11 +33,8 @@ for name in sha256 hmac aes x25519 p256 secp256k1 sha512 ed25519; do
 done
 
 # Tests (C), linked statically so QEMU user mode needs no target libraries.
-# Only the x86-64 core runner uses the registered text placement below.
-set --
-if [ "$isa" = x86_64 ]; then
-    set -- "-Wl,-T,$root/platform/linux/runner-x86_64.ld"
-fi
+# Keep core addresses stable as unwind information changes.
+set -- "-Wl,-T,$root/platform/linux/runner-$isa.ld"
 clang --target=$target $march -std=c11 -O2 -Wall -Wextra -Werror -static -fuse-ld=lld \
     "$root/tests/runner/runner.c" -I"$root/platform/linux" "$root/tests/runner/abi_$isa.s" \
     "$out/libasm-quic.a" $deps "$@" -o "$out/runner"

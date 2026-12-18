@@ -811,13 +811,21 @@ quic_frame_stream(p, end, type) -> (next, error)
 | `end` | input | the end of the packet |
 | `type` | input | u64: 0x08 to 0x0f |
 
+### Caller must
+
+- Supply a readable packet buffer covering the frame and any preceding bytes back to the eight-byte boundary of its payload.
+
+### Function does
+
+- Decodes the stream ID, optional offset and length. Rejects truncation before passing the aligned payload base and skip, connection offset, stream ID, range and FIN to [the STREAM handler](streams.md#function-quic_on_stream_frame).
+
 ### Function never
 
 - Makes an OS call.
 
 ### Limits
 
-- Stack of its own: 96 bytes on x86-64 (return address included), 96 bytes on ARM64, 112 bytes on RISC-V.
+- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
 
 ### ABI
 

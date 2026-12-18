@@ -887,78 +887,71 @@ LOCAL_FUNCTION quic_rx_limits
     ret
 END_FUNCTION quic_rx_limits
 
-/*
- * quic_on_stream_frame(id, offset, data, len, fin) -> 0 or the error code: a
- * STREAM frame. Its bytes past those delivered join the segments of the
- * stream, in order, overlaps cut.
- * x20 stream, x21 offset, x22 data, x23 len, x24 fin, x25 end, x26 id.
- */
+/* quic_on_stream_frame(state, request, data, outcome) -> status.
+ * The request contains connection offset, stream ID, offset, length,
+ * data skip and FIN. The outcome holds protocol error and stream offset. */
 LOCAL_FUNCTION quic_on_stream_frame
     ENTER   32
-    mov     x21, x1
-    mov     x22, x2
-    mov     x23, x3
-    mov     x24, x4
-    adds    x25, x21, x23
+    mov     x19, x0
+    mov     x20, x1
+    mov     x21, x2
+    mov     x22, x3
+    ldp     x23, x9, [x20, #16]
+    adds    x24, x23, x9
     b.cs    7f
-    mov     x9, #(1 << 62)
-    cmp     x25, x9
-    b.hs    7f
-    sub     x9, x19, x27
-    stp     x9, x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #112
-    bl      quic_peer_stream
-    ldp     x0, x20, [sp, #112]
-    cbz     x20, 99f
-    add     x20, x27, x20
-    ldr     x9, [x20, #S_FLAGS]
-    tst     x9, #SF_RX_DONE
-    b.ne    9f                              /* reset: late data is not heard */
-    stp     x25, x24, [sp, #96]
-    mov     x0, x20
-    mov     x1, x19
-    add     x2, sp, #96
-    add     x3, sp, #112
-    bl      quic_rx_limits
-    ldr     x0, [sp, #112]
-    cbnz    x0, 99f
-    ldr     x9, [x20, #S_RX_DONE]           /* drop what is delivered */
-    cmp     x21, x9
-    b.hs    2f
-    sub     x10, x9, x21
-    cmp     x10, x23
-    b.hs    9f
-    add     x22, x22, x10
-    sub     x23, x23, x10
-    mov     x21, x9
-2:  cbz     x23, 9f
-    mov     x0, x20
-    mov     x1, x21
+    lsr     x9, x24, #62
+    cbnz    x9, 7f
     mov     x2, x22
-    mov     x3, x23
+    bl      quic_peer_stream
+    ldr     x25, [x22, #8]
+    cbz     x25, 99f
+    add     x26, x19, x25
+    ldr     x9, [x26, #S_FLAGS]
+    tst     x9, #SF_RX_DONE
+    b.ne    99f
+    ldr     x9, [x20, #40]
+    stp     x24, x9, [sp, #96]
+    mov     x0, x26
+    ldr     x9, [x20]
+    add     x1, x19, x9
+    add     x2, sp, #96
+    mov     x3, x22
+    bl      quic_rx_limits
+    ldr     x9, [x22]
+    cbnz    x9, 99f
+    ldr     x9, [x26, #S_RX_DONE]
+    cmp     x23, x9
+    csel    x9, x23, x9, hs
+    cmp     x9, x24
+    b.hs    99f
+    sub     x10, x9, x23
+    ldr     x11, [x20, #32]
+    add     x10, x11, x10
+    stp     x25, x9, [sp, #96]
+    stp     x24, x10, [sp, #112]
+    mov     x0, x19
+    add     x1, sp, #96
+    mov     x2, x21
+    mov     x3, x22
     bl      quic_segment_add
     b       99f
-7:  mov     x0, #ERR_FLOW_CONTROL
-    b       99f
-9:  mov     x0, #0
-99: LEAVE   32
+7:  mov     x9, #ERR_FLOW_CONTROL
+    stp     x9, xzr, [x22]
+99: mov     x0, #0
+    LEAVE   32
 END_FUNCTION quic_on_stream_frame
 
-/*
- * quic_segment_add(stream, offset, data, len) -> 0, or ERR_INTERNAL when the
- * heap has no room: the bytes not held yet go into new segments in order.
- * x20 stream, x21 offset, x22 data, x23 end, x24 the link to the next segment,
- * x25 the segment there.
- */
+/* quic_segment_add(state, request, data, outcome) -> status.
+ * Walk links in stream order and insert only the missing intervals. */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
-    mov     x20, x0
-    mov     x21, x1
-    mov     x22, x2
-    add     x23, x1, x3
-    add     x24, x20, #S_RX_HEAD
+    ENTER   16
+    mov     x27, x0
+    mov     x19, x3
+    ldp     x9, x21, [x1]
+    ldp     x23, x10, [x1, #16]
+    add     x22, x2, x10
+    add     x24, x27, x9
+    add     x24, x24, #S_RX_HEAD
 1:  cmp     x21, x23
     b.hs    8f
     ldr     x25, [x24]
@@ -968,23 +961,23 @@ LOCAL_FUNCTION quic_segment_add
     ldr     x11, [x9, #R_LEN]
     add     x11, x10, x11
     cmp     x21, x11
-    b.lo    2f
-    add     x24, x9, #R_NEXT                /* this segment ends before: on */
+    b.hs    2f
+    cmp     x21, x10
+    b.lo    21f
+    cmp     x11, x23
+    b.hs    8f
+    sub     x12, x11, x21
+    add     x22, x22, x12
+    mov     x21, x11
+2:  mov     x24, x9
     b       1b
-2:  cmp     x21, x10
-    b.hs    21f
-    cmp     x23, x10                        /* a new segment before it, up to its start */
+21: cmp     x23, x10
     csel    x26, x23, x10, lo
     b       4f
-21: sub     x12, x11, x21                   /* inside it: skip what it holds */
-    add     x21, x21, x12
-    add     x22, x22, x12
-    add     x24, x9, #R_NEXT
-    b       1b
-3:  mov     x26, x23                        /* past every segment */
+3:  mov     x26, x23
 4:  sub     x0, x26, x21
     add     x0, x0, #R_DATA
-    HEAP_ALLOC COPY_LOCALS
+    HEAP_ALLOC 0
     cbz     x0, 7f
     add     x9, x27, x0
     str     x25, [x9, #R_NEXT]
@@ -992,69 +985,70 @@ LOCAL_FUNCTION quic_segment_add
     sub     x10, x26, x21
     str     x10, [x9, #R_LEN]
     str     x0, [x24]
-    add     x24, x9, #R_NEXT
-    add     x0, x9, #R_DATA
-    mov     x1, x22
-    mov     x2, x10
-    COPY_BYTES 0
-    sub     x10, x26, x21
-    add     x22, x22, x10
+    mov     x24, x9
+    add     x9, x9, #R_DATA
+5:  ldrb    w11, [x22]
+    strb    w11, [x9]
+    add     x22, x22, #1
+    add     x9, x9, #1
+    sub     x10, x10, #1
+    cbnz    x10, 5b
     mov     x21, x26
     b       1b
-7:  mov     x0, #ERR_INTERNAL
+7:  mov     x9, #ERR_INTERNAL
     b       9f
-8:  mov     x0, #0
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
+8:  mov     x9, #0
+9:  str     x9, [x19]
+    mov     x0, #0
+    LEAVE   16
 END_FUNCTION quic_segment_add
+.space 80  /* retain downstream function placement */
 
 /*
- * quic_on_reset_stream(id, code, final) -> 0 or the error code: the peer reset
- * its side: the final size is checked and counted, the segments go, and the
- * application hears STREAM_RESET with the code.
+ * quic_on_reset_stream(state, request, outcome) -> status.
+ * The peer lookup reads the first two words. Receive credit uses the last
+ * two. Keep the slot offset live in the second outcome word through both.
  */
 LOCAL_FUNCTION quic_on_reset_stream
-    ENTER   32
-    mov     x23, x1
-    mov     x24, x2
-    sub     x9, x19, x27
-    stp     x9, x0, [sp, #96]
-    mov     x0, x27
-    add     x1, sp, #96
-    add     x2, sp, #112
+    ENTER   0
+    mov     x19, x0
+    mov     x20, x2
+    mov     x21, x1
     bl      quic_peer_stream
-    ldp     x0, x20, [sp, #112]
-    cbz     x20, 99f
-    add     x20, x27, x20
-    ldr     x9, [x20, #S_FLAGS]
+    ldr     x9, [x20, #8]
+    cbz     x9, 99f
+    add     x22, x19, x9
+    ldr     x9, [x22, #S_FLAGS]
     tst     x9, #SF_RX_DONE
-    b.ne    9f
-    mov     x9, #1
-    stp     x24, x9, [sp, #96]
-    mov     x0, x20
-    mov     x1, x19
-    add     x2, sp, #96
-    add     x3, sp, #112
+    b.ne    99f
+    ldr     x9, [x21]
+    add     x23, x19, x9
+    mov     x0, x22
+    mov     x1, x23
+    add     x2, x21, #24
+    mov     x3, x20
     bl      quic_rx_limits
-    ldr     x0, [sp, #112]
-    cbnz    x0, 99f
-    str     x23, [x20, #S_RESET_CODE]
-    ldr     x9, [x20, #S_RX_DONE]           /* the bytes never delivered count as delivered */
-    sub     x10, x24, x9
-    ldr     x11, [x19, #C_RX_DONE]
-    add     x11, x11, x10
-    str     x11, [x19, #C_RX_DONE]
-    str     x24, [x20, #S_RX_DONE]
-    ldr     x9, [x20, #S_FLAGS]
+    ldr     x9, [x20]
+    cbnz    x9, 99f
+    ldp     x9, x10, [x21, #16]
+    str     x9, [x22, #S_RESET_CODE]
+    ldr     x9, [x22, #S_RX_DONE]
+    sub     x9, x10, x9
+    ldr     x11, [x23, #C_RX_DONE]
+    add     x11, x11, x9
+    str     x11, [x23, #C_RX_DONE]
+    str     x10, [x22, #S_RX_DONE]
+    ldr     x9, [x22, #S_FLAGS]
     mov     x10, #(SF_RX_DONE | SF_TELL_RESET)
     orr     x9, x9, x10
     bic     x9, x9, #SF_TELL_FIN
-    str     x9, [x20, #S_FLAGS]
-    mov     x0, x27
-    add     x1, sp, #120
+    str     x9, [x22, #S_FLAGS]
+    mov     x0, x19
+    add     x1, x20, #8
     bl      quic_stream_drop_rx
-9:  mov     x0, #0
-99: LEAVE   32
+99: LEAVE   0
 END_FUNCTION quic_on_reset_stream
+.space 16  /* retain the placement of downstream linked functions */
 
 /* quic_on_stop_sending(state, request, outcome) -> status.
  * Forward the connection offset and ID, saving the application error across the call. */

@@ -1043,16 +1043,21 @@ LOCAL_FUNCTION quic_frames
     addi    a1, sp, FL
     sd      t0, 0(a1)
     sd      t1, 8(a1)
-    addi    a2, s10, SC_FRAME
+    addi    a2, sp, (FL + 24)
     call    quic_v3
     bnez    a0, 81f
-    ld      s2, (SC_FRAME + 24)(s10)
+    ld      s2, (FL + 48)(sp)
     add     s2, s2, s10
     addi    s2, s2, SC_PKT_BUF
-    ld      a0, SC_FRAME(s10)
-    ld      a1, (SC_FRAME + 8)(s10)
-    ld      a2, (SC_FRAME + 16)(s10)
+    sub     a1, s1, s9
+    sd      a1, (FL + 16)(sp)
+    li      t0, 1
+    sd      t0, (FL + 48)(sp)
+    mv      a0, s9
+    addi    a1, sp, (FL + 16)
+    addi    a2, sp, FL
     call    quic_on_reset_stream
+    ld      a0, FL(sp)
     j       61f
 22: mv      a0, s2                          # STOP_SENDING
     mv      a1, s3
@@ -1406,21 +1411,19 @@ END_FUNCTION quic_frame_ack
  * s2 position, s3 end, s4 type, s5 id, s6 offset, s7 the frame end.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   VGET_FRAME
+    ENTER   VGET_FRAME + 16
     mv      s2, a0
     mv      s3, a1
     mv      s4, a2
     mv      a1, s3
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 8f
+    QUIC_VGET_WIRE (FL), 8f
     mv      s2, a0
     mv      s5, a1
     li      s6, 0
     andi    t0, s4, 4
     beqz    t0, 1f
     mv      a1, s3
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 8f
+    QUIC_VGET_WIRE (FL), 8f
     mv      s2, a0
     mv      s6, a1
 1:  sub     a3, s3, s2                      # no LEN: to the end of the packet
@@ -1428,24 +1431,32 @@ LOCAL_FUNCTION quic_frame_stream
     beqz    t0, 2f
     mv      a0, s2
     mv      a1, s3
-    QUIC_VGET_WIRE (FL)
-    beqz    a0, 8f
+    QUIC_VGET_WIRE (FL), 8f
     mv      s2, a0
     sub     t0, s3, s2
     bltu    t0, a1, 8f
     mv      a3, a1
 2:  add     s7, s2, a3
-    mv      a0, s5
-    mv      a1, s6
-    mv      a2, s2
-    andi    a4, s4, 1
+    sub     t0, s1, s9
+    sd      t0, FL(sp)
+    sd      s5, (FL + 8)(sp)
+    sd      s6, (FL + 16)(sp)
+    sd      a3, (FL + 24)(sp)
+    andi    t0, s2, 7
+    andi    t1, s4, 1
+    sd      t0, (FL + 32)(sp)
+    sd      t1, (FL + 40)(sp)
+    mv      a0, s9
+    addi    a1, sp, FL
+    andi    a2, s2, -8
+    addi    a3, sp, FL + 48
     call    quic_on_stream_frame
-    mv      a1, a0
+    ld      a1, (FL + 48)(sp)
     mv      a0, s7
     j       9f
 8:  li      a0, 0
     li      a1, 0
-9:  LEAVE   VGET_FRAME
+9:  LEAVE   VGET_FRAME + 16
 END_FUNCTION quic_frame_stream
 
 /*

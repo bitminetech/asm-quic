@@ -20,6 +20,11 @@ CALLEES = {
     "quic_stream_reset_local": (("quic_stream_drop", 1),),
     "quic_conn_free": (("quic_heap_free", 6), ("quic_stream_at", 1), ("quic_stream_free", 1)),
     "quic_frame_close": (("quic_v3", 1), ("quic_conn_drain", 1)),
+    "quic_on_stream_frame": (("quic_peer_stream", 1), ("quic_rx_limits", 1), ("quic_segment_add", 1)),
+    "quic_segment_add": (("quic_heap_alloc", 1),),
+    "quic_cert_exts": (("quic_der_next", 5), ("quic_ext_understood", 1)),
+    "quic_der_time": (("quic_der_digits", 1),),
+    "quic_on_reset_stream": (("quic_peer_stream", 1), ("quic_rx_limits", 1), ("quic_stream_drop_rx", 1)),
     "quic_on_stop_sending": (("quic_peer_stream", 1), ("quic_stream_drop", 1)),
     "quic_on_max_stream_data": (("quic_peer_stream", 1),),
     "quic_peer_stream": (("quic_stream_find", 1), ("quic_stream_new", 1)),
@@ -57,27 +62,27 @@ CALLEES = {
 DROP_RX_SETUP = {
     "arm64": [
         "3f4100f92a1940f95f0178f2c0000054e00b40f92a0100cbea1300f9e1830091",
-        "989e00f9891a40f90a2180d229010aaa29f97d92891a00f9e0031baae1e30191"
+        "ca9e00f9c91a40f90a2180d229010aaa29f97d92c91a00f9e00313aa81220091"
     ],
     "riscv64": [
         "23b0020803b30203137303106309030002653383a2401ae80c08",
-        "a3b07f06233c69138332090393e2821093f2b2ff2338590266852c01"
+        "a3b07f06233cca1383320a0393e2821093f2b2ff23385a02268593058900"
     ],
     "x86_64": [
         "48c741500000000048c781800000000000000048f74130000100007416488b3c244829f948894c2410488d742410",
-        "48018b6008000048898538010000488b4530480d080100004883e0fb488945304c89ff488d742438"
+        "48018e6008000048898738010000488b4730480d080100004883e0fb488947304889df488d7508"
     ]
 }
 
 # Eight instructions of setup, the direct call and the first continuation.
 DER_GET_WINDOWS = {
-    "linux-arm64": "1637fc12e1df38e7d4b64ef49a4594be1d2a0e0286654036ac0b25448105c969",
-    "linux-riscv64": "e6cae35cc565295d294387ccf55b516d7258d22cc4a2d493d18068fda48c9979",
-    "linux-x86_64": "51b0240ada8bacd67a31289704306230db51373ea802727ba1c202dbaa3713af",
-    "macos-arm64": "1637fc12e1df38e7d4b64ef49a4594be1d2a0e0286654036ac0b25448105c969",
-    "macos-x86_64": "51b0240ada8bacd67a31289704306230db51373ea802727ba1c202dbaa3713af",
-    "windows-arm64": "1637fc12e1df38e7d4b64ef49a4594be1d2a0e0286654036ac0b25448105c969",
-    "windows-x86_64": "51b0240ada8bacd67a31289704306230db51373ea802727ba1c202dbaa3713af"
+    "linux-arm64": "4ef1acf2c55643fb76f8c91ecc1af85f3685bb38e45bd8773826a7a6cb64ebf9",
+    "linux-riscv64": "7c636100e2747f2d94a82e835f4565a27c172538aeb2a6fd50bd1bd8e6ce97be",
+    "linux-x86_64": "e2f7c56d206ef0a936ec9dbc727f65fb1999165ad20eeb965c5c4973a88bdb68",
+    "macos-arm64": "4ef1acf2c55643fb76f8c91ecc1af85f3685bb38e45bd8773826a7a6cb64ebf9",
+    "macos-x86_64": "e2f7c56d206ef0a936ec9dbc727f65fb1999165ad20eeb965c5c4973a88bdb68",
+    "windows-arm64": "4ef1acf2c55643fb76f8c91ecc1af85f3685bb38e45bd8773826a7a6cb64ebf9",
+    "windows-x86_64": "e2f7c56d206ef0a936ec9dbc727f65fb1999165ad20eeb965c5c4973a88bdb68"
 }
 
 DER_PUT_WINDOWS = {
@@ -161,6 +166,11 @@ MULTIPLE = {"TPInt": ("quic_tp_int", 6), "SetLossTimer": ("quic_set_loss_timer",
             "FrameClose": ("quic_frame_close", 1),
             "OnMaxStreamData": ("quic_on_max_stream_data", 1),
             "OnStopSending": ("quic_on_stop_sending", 1),
+            "OnStreamFrame": ("quic_on_stream_frame", 1),
+            "SegmentAdd": ("quic_segment_add", 1),
+            "CertExts": ("quic_cert_exts", 1),
+            "DerTime": ("quic_der_time", 2),
+            "OnResetStream": ("quic_on_reset_stream", 1),
             "PeerStream": ("quic_peer_stream", 4),
             "RecordSent": ("quic_record_sent", 1),
             "OnStreamWrite": ("quic_on_stream_write", 1),
@@ -639,6 +649,83 @@ def frame_close_registration(prefix, isa, target, profile):
         f"(m.drainEntry.toNat, {drain}.map UInt8.toNat, [])])")
 
 
+def on_stream_frame_registration(prefix, isa, target, profile):
+    root = "Quic.OnStreamFrame.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.peer, m.limits, m.segment].map edge, "
+        "[(m.peerEntry.toNat, (Quic.PeerStream.Registered.fetchImage p).map UInt8.toNat, ([] : List Nat)), "
+        f"((Quic.RxLimits.linkedEntry p).toNat, Quic.RxLimits.{prefix.split('.')[-1]}.image.map UInt8.toNat, ([] : List Nat)), "
+        "((Quic.SegmentAdd.Registered.linkMap p).entry.toNat, "
+        "(Quic.SegmentAdd.Registered.fetchImage p).map UInt8.toNat, ([] : List Nat))])")
+
+
+def segment_add_registration(prefix, isa, target, profile):
+    root = "Quic.SegmentAdd.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    system = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    arch = prefix.split(".")[-1]
+    alloc = f"(Quic.HeapAlloc.{arch}.registered{system}).image"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.alloc].map edge, "
+        f"[(m.allocEntry.toNat, {alloc}.map UInt8.toNat, ([] : List Nat))])")
+
+
+def cert_exts_registration(prefix, isa, target, profile):
+    root = "Quic.CertExts.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    arch = prefix.split(".")[-1]
+    system = "" if isa == "riscv64" else " ." + target.split("-")[0]
+    parser = f"(Quic.DerNext.{arch}.alignedModel{system})"
+    policy = f"(Quic.ExtUnderstood.{arch}.registered{system})"
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.der .wrapper, m.der .item, m.der .oid, m.der .field, m.der .octets, m.policy].map edge, "
+        f"[((Quic.DerNext.linkedEntry p).toNat, {parser}.image.map UInt8.toNat, ([] : List Nat)), "
+        f"((Quic.ExtUnderstood.linkedEntry p).toNat, {policy}.image.map UInt8.toNat, ([] : List Nat))])")
+
+
+def der_time_registration(prefix, isa, target, profile):
+    root = "Quic.DerTime.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    child = f"Quic.DerDigits.{prefix.split('.')[-1]}"
+    model = f"{child}.registered" if isa == "riscv64" else f"({child}.registered .{target.split('-')[0]})"
+    tail = (f"({child}.fetchBytes.drop {model}.image.length).map BitVec.toNat"
+            if isa == "riscv64" else "([] : List Nat)")
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        f"[edge m.digits], [((Quic.DerDigits.linkedEntry p).toNat, {model}.image.map UInt8.toNat, {tail})])")
+
+
+def reset_stream_registration(prefix, isa, target, profile):
+    root = "Quic.OnResetStream.Registered"
+    table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
+    return f"({root}.fetchImage .{profile})", f"{root}.{table}", (
+        f"let p := Quic.Put24.Contract.Profile.{profile}; let m := {root}.linkMap p; "
+        f"let edge := fun (e : {root}.Edge) => (e.site.toNat, e.setup.map UInt8.toNat, "
+        "e.call.map UInt8.toNat, e.resume.map UInt8.toNat); "
+        f"(m.entry.toNat, ({root}.image p).map UInt8.toNat, m.incoming.map edge, "
+        "[m.peer, m.limits, m.drop].map edge, "
+        "[(m.peerEntry.toNat, (Quic.PeerStream.Registered.fetchImage p).map UInt8.toNat, ([] : List Nat)), "
+        f"((Quic.RxLimits.linkedEntry p).toNat, Quic.RxLimits.{prefix.split('.')[-1]}.image.map UInt8.toNat, ([] : List Nat)), "
+        "((Quic.StreamDropRx.Registered.linkMap p).entry.toNat, "
+        "(Quic.StreamDropRx.Registered.fetchImage p).map UInt8.toNat, ([] : List Nat))])")
+
+
 def stop_sending_registration(prefix, isa, target, profile):
     root = "Quic.OnStopSending.Registered"
     table = {"arm64": "armSites", "x86_64": "x86Sites", "riscv64": "rvSites"}[isa]
@@ -780,7 +867,7 @@ def stream_free_registration(prefix, isa, target, profile):
 def release_edges(parent, isa, registration):
     sites, entry, body, calls, windows, leaves = registration
     nested = []
-    targets = {"OnStopSending": (0, 1), "OnMaxStreamData": (0,), "PeerStream": (0, 1), "FrameClose": (0, 1), "RecordSent": (0, 1, 2, 3), "OnStreamWrite": (0, 1, 2, 3), "OnOpenStream": (0, 1, 2, 3), "StreamNew": (0, 1, 2), "ConnFree": (0, 0, 0, 0, 0, 0, 1, 2),
+    targets = {"OnStreamFrame": (0, 1, 2), "SegmentAdd": (0,), "CertExts": (0, 0, 0, 0, 0, 1), "DerTime": (0,), "OnResetStream": (0, 1, 2), "OnStopSending": (0, 1), "OnMaxStreamData": (0,), "PeerStream": (0, 1), "FrameClose": (0, 1), "RecordSent": (0, 1, 2, 3), "OnStreamWrite": (0, 1, 2, 3), "OnOpenStream": (0, 1, 2, 3), "StreamNew": (0, 1, 2), "ConnFree": (0, 0, 0, 0, 0, 0, 1, 2),
                "StreamFree": (0, 1, 1, 2, 3)}[parent]
     for (pc, setup, raw, resume), index in zip(windows, targets, strict=True):
         start = pc - entry
@@ -790,13 +877,13 @@ def release_edges(parent, isa, registration):
         require(end in sites and end + len(resume) in sites and body[end:end+len(resume)] == resume,
                 f"incorrect {parent} continuation")
         nested.append((pc, leaves[index][0], raw, resume))
-    padding = {"OnStopSending": [1, 0], "OnMaxStreamData": [19, 0], "PeerStream": [0, 0], "FrameClose": [0, 0], "RecordSent": [0, 0], "OnStreamWrite": [0, 0], "OnOpenStream": [0, 0], "StreamNew": [19, 0],
+    padding = {"OnStreamFrame": [], "SegmentAdd": [0, 0], "CertExts": [19, 0], "DerTime": [], "OnResetStream": [19, 0], "OnStopSending": [1, 0], "OnMaxStreamData": [19, 0], "PeerStream": [0, 0], "FrameClose": [0, 0], "RecordSent": [0, 0], "OnStreamWrite": [0, 0], "OnOpenStream": [0, 0], "StreamNew": [19, 0],
                "ConnFree": [19, 0], "StreamFree": [1, 0]}[parent]
     return sites, entry, calls, nested, leaves, body + (padding if isa == "riscv64" else []), b""
 
 
 def multiple_placement(args, target, path, model, registration, parent):
-    if parent in ("OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree"):
+    if parent in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree"):
         sites, entry, calls, inner, leaves, body, tail = release_edges(parent, args.isa, registration)
     elif parent in ("StreamLost", "Conn", "Stream", "OnStreamClose"):
         sites, entry, calls, inner, leaves, body, tail = single_call_edges(parent, args.isa, registration)
@@ -830,7 +917,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                      fetch_tail=tail, children=[(dest, bytes(data + suffix)) for dest, data, suffix in leaves
                                                 if parent in ("DropSpaceRecords", "HistoryReserve", "StreamLost",
                                                               "Conn", "Stream", "OnStreamClose", "OnClose",
-                                                              "ConnDeadline", "CheckEvent", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamDrop",
+                                                              "ConnDeadline", "CheckEvent", "OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "StreamFree", "ConnFree", "StreamDrop",
                                                               "StreamResetLocal", "OnStreamReset", "StreamAdvance",
                                                               "Confirm", "HandshakeComplete", "DiscardSpace", "DetectLoss", "RecordGone", "RefLost", "RefAcked", "StreamAcked")])
     children = {}
@@ -841,7 +928,7 @@ def multiple_placement(args, target, path, model, registration, parent):
                 continue
             i = sites.index(pc - entry)
             start, resume, end = sites[i:i+3]
-            if parent in ("OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream"):
+            if parent in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream"):
                 # release_edges has checked the entire resume window. Each child
                 # records just the first instruction in its incoming edge.
                 require(resume + len(after) >= end, f"incomplete {parent} continuation")
@@ -904,6 +991,16 @@ def check_multiple_callees(entry, records):
 def registration(name, prefix, isa, target, profile):
     if name == "FrameClose":
         return frame_close_registration(prefix, isa, target, profile)
+    if name == "OnStreamFrame":
+        return on_stream_frame_registration(prefix, isa, target, profile)
+    if name == "SegmentAdd":
+        return segment_add_registration(prefix, isa, target, profile)
+    if name == "CertExts":
+        return cert_exts_registration(prefix, isa, target, profile)
+    if name == "DerTime":
+        return der_time_registration(prefix, isa, target, profile)
+    if name == "OnResetStream":
+        return reset_stream_registration(prefix, isa, target, profile)
     if name == "OnStopSending":
         return stop_sending_registration(prefix, isa, target, profile)
     if name == "OnMaxStreamData":

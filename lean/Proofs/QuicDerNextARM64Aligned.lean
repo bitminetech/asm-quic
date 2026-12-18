@@ -139,4 +139,60 @@ theorem linux_aligned_equal : LinuxAlignedExpected := baseline .linux
 theorem windows_aligned_equal : WindowsAlignedExpected := baseline .windows
 theorem macos_aligned_equal : MacosAlignedExpected := baseline .macos
 
+/-- The caller needs the concrete state and the exact nested trace at the aligned
+entry, including the descriptor offset load. -/
+theorem alignedExec (os : OS) (l : Load os.profile) (s : State) (h : AlignedLoaded os l s) :
+    let k := alignedKey (os := os) l s
+    ∃ t, AlignedRun (os := os) l s ((alignedModel os).trace k) t ∧
+      t.pc = callReturn l ∧ input t = (results k).1 ∧ t.status = .Running ∧
+      AlignedFrame s t ∧ t.mem = specMemory k s.mem := by
+  dsimp only
+  obtain ⟨sub, pc, call, loaded⟩ := h.body
+  obtain ⟨n, g, _⟩ := h.geometry
+  have away (i : Nat) (fit : i < 168) : address l.actualEntry i ≠ callReturn l :=
+    prefixAway g i (by cases os <;> exact fit)
+  have firstAway : s.pc ≠ callReturn l := by simpa [h.pc, address] using away 0 (by decide)
+  have secondPC : (midway s).pc = address l.actualEntry 4 := by simp [midway, State.setPC, h.pc]
+  have ret : callReturn sub = callReturn l := by simp [callReturn, call]
+  obtain ⟨t,r,status,live,frame,mem⟩ := modelExec os sub (afterPrefix s) loaded
+  have keyEq := projected os l sub s pc call
+  rw [keyEq] at status mem
+  refine ⟨t,?_,r.2.1.trans ret,status,live,frameTransfer s t frame,mem⟩
+  let tail := trace (key (os := os) sub (afterPrefix s))
+  change AlignedRun (os := os) l s
+    (alignedHead os.profile (alignedKey (os := os) l s) ++
+      trace (suffixKey os.profile (alignedKey (os := os) l s))) t
+  rw [← keyEq]
+  refine ⟨loadOffset, applyOffset, midway s, afterPrefix s, tail,
+    h.pc, firstAway, loaded.live, firstFetch h, (firstStep h).symm,
+    secondPC, secondPC ▸ away 4 (by decide), loaded.live, secondFetch h, (secondStep l s).symm,
+    ?_, ?_, ?_, ?_⟩
+  · rw [← pc]
+    exact r.1
+  · rw [← ret]
+    exact r.2.1
+  · rw [← ret]
+    exact r.2.2
+  · rw [prefixTrace h]
+    rfl
+
+theorem alignedUnique {os : OS} {l : Load os.profile} {s t u : State} {es fs}
+    (h : AlignedLoaded os l s) (r : AlignedRun (os := os) l s es t)
+    (other : AlignedRun (os := os) l s fs u) : t = u := by
+  obtain ⟨i, j, middle, mid, tail, _, _, _, f, u, _, _, _, f', u', run, ret, early, traceEq⟩ := r
+  cases Option.some.inj ((firstFetch h).symm.trans f)
+  rw [firstStep h] at u
+  subst middle
+  cases Option.some.inj ((secondFetch h).symm.trans f')
+  rw [secondStep] at u'
+  subst mid
+  obtain ⟨i',j',middle',mid',tail',_,_,_,f1,u1,_,_,_,f2,u2,run',ret',early',_⟩ := other
+  cases Option.some.inj ((firstFetch h).symm.trans f1)
+  rw [firstStep h] at u1
+  subst middle'
+  cases Option.some.inj ((secondFetch h).symm.trans f2)
+  rw [secondStep] at u2
+  subst mid'
+  exact (uniqueReturn run run' ret ret' early early').1
+
 end Quic.DerNext.ARM64

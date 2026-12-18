@@ -458,7 +458,7 @@ private theorem spanStep (p : Address) (i : Nat) :
     address p i + 1 = address p (i+1) := by
   simp [address, BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem loopBound (base p : Address) (bytes : List UInt8) :
+theorem loopBound (base p : Address) (bytes : List UInt8) :
     (loopTrace base p bytes).length ≤ 9 * bytes.length + 1 := by
   induction bytes generalizing p with
   | nil => simp [loopTrace, sites]
@@ -555,7 +555,7 @@ private theorem invariantTrace (os : OS) (p : Public) (g : EntryGeometry os.prof
 private theorem observePC (i : Instr) (s : State) : (observe i s).pc = s.pc := by
   cases i <;> rfl
 
-private theorem uniqueReturn {base ret : Address} {s t u : State} {events other : List Access}
+theorem uniqueReturn {base ret : Address} {s t u : State} {events other : List Access}
     (one : Executes base events s t)
     (two : Executes base other s u)
     (onePC : t.pc = ret) (twoPC : u.pc = ret)
@@ -581,7 +581,7 @@ private theorem uniqueReturn {base ret : Address} {s t u : State} {events other 
         (fun e he => twoEarly e (List.mem_cons_of_mem _ he))
       exact ⟨out, congrArg (List.cons _) traceEq⟩
 
-private theorem modelExec (os : OS) (l : Load os.profile) (s : State) (h : Loaded os l s) :
+theorem modelExec (os : OS) (l : Load os.profile) (s : State) (h : Loaded os l s) :
     ∃ t, (registered os).run l s (trace (key (os := os) l s)) t ∧
       input t = 0 ∧ t.status = .Running ∧ Frame s t ∧
       t.mem = s.mem.write64 (output s) (reference (key (os := os) l s).bytes).2 := by

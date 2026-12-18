@@ -1003,20 +1003,26 @@ LOCAL_FUNCTION quic_frames
 21: lea     SC_PKT_BUF(%r14), %rdi          /* RESET_STREAM */
     lea     32(%rsp), %rsi
     sub     %rdi, %rbp
-    mov     %rbp, 32(%rsp)
+    mov     %rbp, (%rsi)
     mov     %r12, %rax
     sub     %rdi, %rax
     mov     %rax, 8(%rsi)
-    lea     SC_FRAME(%r14), %rdx
+    lea     (SC_FRAME + 8)(%r14), %rdx
     call    quic_v3
     test    %rax, %rax
     jnz     81f
-    mov     (SC_FRAME + 24)(%r14), %rbp
+    lea     SC_FRAME(%r14), %rsi
+    mov     32(%rsi), %rbp
     lea     SC_PKT_BUF(%r14,%rbp), %rbp
-    mov     SC_FRAME(%r14), %rdi
-    mov     (SC_FRAME + 8)(%r14), %rsi
-    mov     (SC_FRAME + 16)(%r14), %rdx
+    inc     %eax                            /* status zero becomes the final-size flag */
+    mov     %rax, 32(%rsi)
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, (%rsi)
+    mov     %r15, %rdi
+    lea     40(%rsi), %rdx
     call    quic_on_reset_stream
+    mov     (SC_FRAME + 40)(%r14), %rax
     jmp     61f
 22: mov     %rbp, %rdi                      /* STOP_SENDING */
     mov     %r12, %rsi
@@ -1202,7 +1208,6 @@ LOCAL_FUNCTION quic_frames
 99: mov     X23(%rsp), %rdx
     LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
-.space 16  /* retain the placement of downstream linked functions */
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
@@ -1412,13 +1417,11 @@ END_FUNCTION quic_frame_ack
  * rbp position, r12 end, r13 type, X23 id, X24 offset, X25 length, X26 the frame end.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   VGET_FRAME
+    ENTER   VGET_FRAME + 16
     mov     %rdi, %rbp
     mov     %rsi, %r12
     mov     %rdx, %r13
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      8f
+    QUIC_VGET_WIRE (32), 8f
     mov     %rax, %rbp
     mov     %rdx, X23(%rsp)
     movq    $0, X24(%rsp)
@@ -1426,9 +1429,7 @@ LOCAL_FUNCTION quic_frame_stream
     jz      1f
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      8f
+    QUIC_VGET_WIRE (32), 8f
     mov     %rax, %rbp
     mov     %rdx, X24(%rsp)
 1:  mov     %r12, %rax                      /* no LEN: to the end of the packet */
@@ -1438,9 +1439,7 @@ LOCAL_FUNCTION quic_frame_stream
     jz      2f
     mov     %rbp, %rdi
     mov     %r12, %rsi
-    QUIC_VGET_WIRE (32)
-    test    %rax, %rax
-    jz      8f
+    QUIC_VGET_WIRE (32), 8f
     mov     %rax, %rbp
     mov     %r12, %rcx
     sub     %rbp, %rcx
@@ -1450,18 +1449,31 @@ LOCAL_FUNCTION quic_frame_stream
 2:  mov     X25(%rsp), %rcx
     lea     (%rbp,%rcx), %rax
     mov     %rax, X26(%rsp)
-    mov     X23(%rsp), %rdi
-    mov     X24(%rsp), %rsi
+    mov     %rbx, %rax
+    sub     %r15, %rax
+    mov     %rax, 32(%rsp)
+    mov     X23(%rsp), %rax
+    mov     %rax, 40(%rsp)
+    mov     X24(%rsp), %rax
+    mov     %rax, 48(%rsp)
+    mov     %rcx, 56(%rsp)
+    mov     %rbp, %rax
+    and     $7, %eax
+    mov     %rax, 64(%rsp)
+    and     $1, %r13d
+    mov     %r13, 72(%rsp)
+    mov     %r15, %rdi
+    lea     32(%rsp), %rsi
     mov     %rbp, %rdx
-    mov     %r13, %r8
-    and     $1, %r8d
+    and     $-8, %rdx
+    lea     80(%rsp), %rcx
     call    quic_on_stream_frame
-    mov     %rax, %rdx
+    mov     80(%rsp), %rdx
     mov     X26(%rsp), %rax
     jmp     9f
 8:  xor     %eax, %eax
     xor     %edx, %edx
-9:  LEAVE   VGET_FRAME
+9:  LEAVE   VGET_FRAME + 16
 END_FUNCTION quic_frame_stream
 
 /*

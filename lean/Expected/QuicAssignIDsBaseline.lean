@@ -16,13 +16,13 @@ def linkedEntry : Profile → Address
   | .linuxRV => 0x55960
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x2536b0, 0x2563c0]
-  | .macosArm => [0x1000145d0, 0x1000172e0]
-  | .windowsArm => [0x14001dbb0, 0x1400208c0]
-  | .linuxX86 => [0x245285, 0x247fee]
-  | .macosX86 => [0x100015105, 0x100017e6e]
-  | .windowsX86 => [0x14001f955, 0x1400226be]
-  | .linuxRV => [0x55a16, 0x57fc4]
+  | .linuxArm => [0x2536b0, 0x2563d8]
+  | .macosArm => [0x1000145d0, 0x1000172f8]
+  | .windowsArm => [0x14001dbb0, 0x1400208d8]
+  | .linuxX86 => [0x245285, 0x247ffe]
+  | .macosX86 => [0x100015105, 0x100017e7e]
+  | .windowsX86 => [0x14001f955, 0x1400226ce]
+  | .linuxRV => [0x55a16, 0x57fc6]
 
 def fetchExtent : Profile → Nat
   | .linuxArm | .macosArm | .windowsArm => 116

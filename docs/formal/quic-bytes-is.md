@@ -32,7 +32,7 @@ stable translation and the platform's physical non-aliasing guarantees.
 
 The [wrapper checker](../../tests/verification/check_comparison_wrappers.py)
 extracts both entry addresses and the wrapper image from the reviewed Lean
-definitions. It compares six calls across the certificate and handshake paths,
+definitions. It compares two calls across the certificate and handshake paths,
 their inherited return addresses and the next two instructions. It also
 checks the wrapper instruction boundaries, the tail transfer and the file
 mappings and fixups under the common slide. Replay requires the matching

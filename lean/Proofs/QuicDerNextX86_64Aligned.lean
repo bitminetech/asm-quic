@@ -100,4 +100,53 @@ theorem linux_aligned_equal : LinuxAlignedExpected := baseline .linux
 theorem windows_aligned_equal : WindowsAlignedExpected := baseline .windows
 theorem macos_aligned_equal : MacosAlignedExpected := baseline .macos
 
+/-- The caller needs the concrete state and the exact nested trace at the aligned
+entry, including the descriptor offset load. -/
+theorem alignedExec (os : OS) (l : Load os.profile) (s : Cpu) (h : AlignedLoaded os l s) :
+    let k := alignedKey (os := os) l s
+    ∃ t, AlignedRun (os := os) l s ((alignedModel os).trace k) t ∧
+      t.rip = callReturn l ∧ t.regs.rax = (results k).1 ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧
+      AlignedFrame s t ∧ t.mem = specMemory k s.mem := by
+  dsimp only
+  obtain ⟨sub, pc, call, loaded⟩ := h.body
+  obtain ⟨n, g, _, _⟩ := h.geometry
+  have away : s.rip ≠ callReturn l := by
+    simpa [alignedKey, key, h.pc, address] using prefixAway g 0
+      (by cases os <;> decide)
+  have ret : callReturn sub = callReturn l := by simp [callReturn, call]
+  obtain ⟨t,r,status,live,sp,frame,mem⟩ := modelExec os sub (afterPrefix s) loaded
+  have keyEq := projected os l sub s pc call
+  rw [keyEq] at status mem
+  refine ⟨t,?_,r.2.1.trans ret,status,live,sp,frameTransfer s t frame,mem⟩
+  let tail := trace (key (os := os) sub (afterPrefix s))
+  change AlignedRun (os := os) l s
+    (alignedHead os.profile (alignedKey (os := os) l s) ++
+      trace (suffixKey os.profile (alignedKey (os := os) l s))) t
+  rw [← keyEq]
+  refine ⟨prefixInstruction, afterPrefix s, tail, h.pc, away, loaded.live, fetched h,
+    (stepped s loaded.live).symm, ?_, ?_, ?_, ?_⟩
+  · rw [← pc]
+    exact r.1
+  · rw [← ret]
+    exact r.2.1
+  · rw [← ret]
+    exact r.2.2
+  · rw [prefixTrace h]
+    rfl
+
+theorem alignedUnique {os : OS} {l : Load os.profile} {s t u : Cpu} {es fs}
+    (h : AlignedLoaded os l s) (r : AlignedRun (os := os) l s es t)
+    (other : AlignedRun (os := os) l s fs u) : t = u := by
+  obtain ⟨i, mid, tail, _, _, live, fetch, update, exec, ret, early, traceEq⟩ := r
+  have code := Option.some.inj ((fetched h).symm.trans fetch)
+  subst i
+  rw [stepped s live] at update
+  subst mid
+  obtain ⟨i',mid',tail',_,_,live',f1,u1,run',ret',early',_⟩ := other
+  have code' := Option.some.inj ((fetched h).symm.trans f1)
+  subst i'
+  rw [stepped s live'] at u1
+  subst mid'
+  exact (uniqueReturn exec run' ret ret' early early').1
+
 end Quic.DerNext.X86_64

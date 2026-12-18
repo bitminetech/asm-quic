@@ -609,7 +609,7 @@ theorem stepStore0 {l s} (h : Loaded l s) {t : RAMMachine} (v : Address)
     (pc : t.regs.get? .PC = some (address l.actualEntry 132))
     (ptr : t.regs.get? .x12 = some s.output) (data : t.regs.get? .x14 = some v) :
     Executes [writeAt l.actualEntry 132 (address s.output 0) 8] t
-      (put (patchWord (put t .nextPC (address l.actualEntry 136)) (address (s.physicalAt s.output) 0) v)
+      (put (patchWord (put t .nextPC (address l.actualEntry 136)) (s.physicalAt (address s.output 0)) v)
         .PC (address l.actualEntry 136)) := by
   let staged := put t .nextPC (address l.actualEntry 136)
   have f' : ProtectedFrame s.footprint s.machine staged :=
@@ -642,7 +642,7 @@ theorem stepStore1 {l s} (h : Loaded l s) {t : RAMMachine} (v : Address)
     (pc : t.regs.get? .PC = some (address l.actualEntry 136))
     (ptr : t.regs.get? .x12 = some s.output) (data : t.regs.get? .x16 = some v) :
     Executes [writeAt l.actualEntry 136 (address s.output 8) 8] t
-      (put (patchWord (put t .nextPC (address l.actualEntry 140)) (address (s.physicalAt s.output) 8) v)
+      (put (patchWord (put t .nextPC (address l.actualEntry 140)) (s.physicalAt (address s.output 8)) v)
         .PC (address l.actualEntry 140)) := by
   let staged := put t .nextPC (address l.actualEntry 140)
   have f' : ProtectedFrame s.footprint s.machine staged :=
@@ -675,7 +675,7 @@ theorem stepStore2 {l s} (h : Loaded l s) {t : RAMMachine} (v : Address)
     (pc : t.regs.get? .PC = some (address l.actualEntry 140))
     (ptr : t.regs.get? .x12 = some s.output) (data : t.regs.get? .x17 = some v) :
     Executes [writeAt l.actualEntry 140 (address s.output 16) 8] t
-      (put (patchWord (put t .nextPC (address l.actualEntry 144)) (address (s.physicalAt s.output) 16) v)
+      (put (patchWord (put t .nextPC (address l.actualEntry 144)) (s.physicalAt (address s.output 16)) v)
         .PC (address l.actualEntry 144)) := by
   let staged := put t .nextPC (address l.actualEntry 144)
   have f' : ProtectedFrame s.footprint s.machine staged :=

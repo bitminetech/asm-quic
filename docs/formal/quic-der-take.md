@@ -44,6 +44,10 @@ leaf call.
 
 ## Linked executables
 
+The current runner has 14 calls from two certificate callers. The SPKI
+classifier now checks its two fixed DER prefixes directly. The following
+counts describe the archived build.
+
 Assembly revision `a1b8ce41adce61eeb737ef0aa7c44b9460d1778a` has one
 leaf per ISA. The four certificate callers contain 21 direct calls per
 linked runner. They use the enclosing certificate backing buffer and

@@ -239,98 +239,101 @@ LOCAL_FUNCTION quic_der_digits
     ret
 END_FUNCTION quic_der_digits
 
-/* Stage exactly one wire field and pass three separate aligned buffers. */
-.macro DER_TIME_DIGITS count
-    lbu     t0, 0(a0)
-    sb      t0, FL + 16(sp)
-    lbu     t0, 1(a0)
-    sb      t0, FL + 17(sp)
-    .if \count == 4
-    lbu     t0, 2(a0)
-    sb      t0, FL + 18(sp)
-    lbu     t0, 3(a0)
-    sb      t0, FL + 19(sp)
-    .endif
-    addi    a0, sp, FL + 16
-    li      a1, \count
-    sd      a1, FL(sp)
-    addi    a1, sp, FL
-    addi    a2, sp, FL + 8
-    call    quic_der_digits
-    ld      a0, FL + 8(sp)
-.endm
-
-/*
- * quic_der_time(tag, p, n) -> the Unix time in seconds of a UTCTime
- * YYMMDDHHMMSSZ (years 1950 to 2049) or a GeneralizedTime YYYYMMDDHHMMSSZ
- * (RFC 5280 section 4.1.2.5), as a signed number; or the NONE value
- * (all ones) when the time is malformed.
- * s1 p, s2 the year, s3 month, s4 day, s5 seconds of the day.
- */
+/* quic_der_time(base, tlv, outcome) -> status. The aligned input
+ * window contains the content at tlv.start through tlv.stop (exclusive).
+ * The two output words are validity and signed Unix seconds. */
 LOCAL_FUNCTION quic_der_time
-    ENTER   32
-    mv      s1, a1
-    li      t0, 0x17
-    beq     a0, t0, 1f
-    li      t0, 0x18
-    bne     a0, t0, 8f
+    ENTER   64
+    mv      s6, a2
+    ld      s5, 0(a1)
+    ld      t0, 8(a1)
+    ld      t1, 16(a1)
+    add     s1, a0, t0
+    sub     t1, t1, t0
+    li      t0, 23
+    beq     s5, t0, 1f
+    li      t0, 24
+    bne     s5, t0, 8f
     li      t0, 15
-    bne     a2, t0, 8f
-    lbu     t1, 14(s1)
-    li      t0, 'Z'
     bne     t1, t0, 8f
-    mv      a0, s1
-    DER_TIME_DIGITS 4
-    li      t0, -1
-    beq     a0, t0, 8f
-    mv      s2, a0
-    addi    s1, s1, 4
+    li      s2, 4
     j       2f
 1:  li      t0, 13
-    bne     a2, t0, 8f
-    lbu     t1, 12(s1)
-    li      t0, 'Z'
     bne     t1, t0, 8f
-    mv      a0, s1
-    DER_TIME_DIGITS 2
+    li      s2, 2
+2:  add     t0, s1, t1
+    lbu     t0, -1(t0)
+    li      t1, 90
+    bne     t0, t1, 8f
+    addi    s3, sp, FL + 16
+    addi    s4, sp, FL + 64
+    /* Stage the year and five two-digit fields in order. */
+3:  lbu     t0, 0(s1)
+    sb      t0, FL + 8(sp)
+    lbu     t0, 1(s1)
+    sb      t0, FL + 9(sp)
+    li      t0, 4
+    bne     s2, t0, 4f
+    lbu     t0, 2(s1)
+    sb      t0, FL + 10(sp)
+    lbu     t0, 3(s1)
+    sb      t0, FL + 11(sp)
+4:  sd      s2, FL(sp)
+    addi    a0, sp, FL + 8
+    addi    a1, sp, FL
+    mv      a2, s3
+    call    quic_der_digits
+    add     s1, s1, s2
+    li      s2, 2
+    addi    s3, s3, 8
+    bne     s3, s4, 3b
+    ld      s2, FL + 16(sp)
     li      t0, -1
-    beq     a0, t0, 8f
-    addi    s2, a0, 1900
-    li      t0, 50
-    bgeu    a0, t0, 3f
-    addi    s2, a0, 2000
-3:  addi    s1, s1, 2
-2:  mv      a0, s1                          # MM
-    DER_TIME_DIGITS 2
-    addi    s3, a0, -1
-    li      t0, 11
-    bltu    t0, s3, 8f
-    addi    s3, s3, 1
-    addi    a0, s1, 2                       # DD
-    DER_TIME_DIGITS 2
-    addi    s4, a0, -1
-    li      t0, 30
-    bltu    t0, s4, 8f
-    addi    s4, s4, 1
-    addi    a0, s1, 4                       # HH
-    DER_TIME_DIGITS 2
+    beq     s2, t0, 8f
     li      t0, 23
-    bltu    t0, a0, 8f
-    li      t1, 3600
-    mul     s5, a0, t1
-    addi    a0, s1, 6                       # MM
-    DER_TIME_DIGITS 2
-    li      t0, 59
-    bltu    t0, a0, 8f
-    li      t1, 60
-    mul     t1, a0, t1
+    bne     s5, t0, 5f
+    li      t0, 50
+    bgeu    s2, t0, 6f
+    addi    s2, s2, 100
+6:  addi    s2, s2, 1900
+5:  beqz    s2, 8f
+    ld      s3, FL + 24(sp)
+    ld      s4, FL + 32(sp)
+    addi    t0, s3, -1
+    li      t1, 11
+    bltu    t1, t0, 8f
+    beqz    s4, 8f
+    li      t0, 2
+    beq     s3, t0, 6f
+    srli    t0, s3, 3
+    xor     t0, t0, s3
+    andi    t0, t0, 1
+    addi    t0, t0, 30
+    j       7f
+6:  li      t0, 100
+    remu    t1, s2, t0
+    mv      t2, s2
+    bnez    t1, 6f
+    divu    t2, s2, t0
+6:  andi    t2, t2, 3
+    seqz    t0, t2
+    addi    t0, t0, 28
+7:  bltu    t0, s4, 8f
+    ld      t0, FL + 40(sp)
+    ld      t1, FL + 48(sp)
+    ld      t2, FL + 56(sp)
+    li      t3, 23
+    bltu    t3, t0, 8f
+    li      t3, 59
+    bltu    t3, t1, 8f
+    bltu    t3, t2, 8f
+    li      t3, 3600
+    mul     s5, t0, t3
+    li      t3, 60
+    mul     t1, t1, t3
     add     s5, s5, t1
-    addi    a0, s1, 8                       # SS
-    DER_TIME_DIGITS 2
-    li      t0, 60
-    bltu    t0, a0, 8f
-    add     s5, s5, a0
-    /* Days from 1970-01-01 (H. Hinnant's days_from_civil), for years 0 and later. */
+    add     s5, s5, t2
+    /* Days from 1970-01-01 (H. Hinnant's days_from_civil), for years 1 and later. */
     li      t0, 2
     bltu    t0, s3, 4f
     addi    s2, s2, -1                      # y
@@ -364,10 +367,48 @@ LOCAL_FUNCTION quic_der_time
     li      t0, 86400
     mul     a0, t5, t0
     add     a0, a0, s5
+    li      t0, 1
     j       9f
-8:  li      a0, -1
-9:  LEAVE   32
+8:  li      t0, 0
+    li      a0, 0
+9:  sd      t0, 0(s6)
+    sd      a0, 8(s6)
+    li      a0, 0
+    LEAVE   64
 END_FUNCTION quic_der_time
+.space 112  /* retain the placement of downstream linked functions */
+
+/* Convert the decoder offsets to the aligned base. Reuse the expired
+ * extent for the time result and keep the following cursor at +24. */
+.macro DER_VALID_TIME slot
+    bltu    a1, a0, 8f
+    sub     a3, a1, a0
+    andi    a4, a0, 7
+    sd      a3, \slot(sp)
+    sd      a4, (\slot + 8)(sp)
+    sub     a0, a0, a4
+    sd      a0, (\slot + 16)(sp)
+    addi    a1, sp, \slot
+    addi    a2, sp, (\slot + 32)
+    call    quic_der_next
+    bnez    a0, 8f
+    ld      a4, (\slot + 8)(sp)
+    ld      a0, (\slot + 16)(sp)
+    ld      a5, (\slot + 40)(sp)
+    ld      a6, (\slot + 48)(sp)
+    add     a5, a5, a4
+    add     a6, a6, a4
+    sd      a5, (\slot + 40)(sp)
+    sd      a6, (\slot + 48)(sp)
+    add     a6, a6, a0
+    sd      a6, (\slot + 24)(sp)
+    addi    a1, sp, (\slot + 32)
+    addi    a2, sp, \slot
+    call    quic_der_time
+    ld      t0, \slot(sp)
+    ld      a0, (\slot + 8)(sp)
+    beqz    t0, 8f
+.endm
 
 /* ---------------------------------------------------------------- ECDSA signatures in DER */
 
@@ -707,8 +748,7 @@ END_FUNCTION quic_low_s
 .set X_PROTO_LEN, 184
 .set X_HSIG, 192                        /* the host key signature */
 .set X_HSIG_LEN, 200
-.set X_SAVE_KIND, 208                   /* X_KIND and X_KEYP while an ECDSA host key is read */
-.set X_SAVE_KEYP, 216
+.set X_HOST_KIND, 208                   /* SPKI result for an ECDSA host key */
 .set X_SIZE, 224
 
 /*
@@ -748,85 +788,75 @@ LOCAL_FUNCTION quic_cert_alg
 END_FUNCTION quic_cert_alg
 
 /*
- * quic_cert_spki(p, end) -> 1 when the SubjectPublicKeyInfo content at p is a
- * P-256 key (id-ecPublicKey, prime256v1, 65 bytes from 0x04) or an Ed25519
- * key (32 bytes); X_KIND and X_KEYP get its kind and bytes. Else 0.
- * s6 the context; s1 the end, s2 the end of the AlgorithmIdentifier.
+ * quic_cert_spki(content, n, kind) recognizes canonical SubjectPublicKeyInfo
+ * contents. The two fixed DER prefixes include the BIT STRING header and
+ * unused-bit count. P-256 also requires the uncompressed marker. The verifier
+ * checks the remaining public key bytes. Write zero for unsupported input.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   (32 + 64)
-    mv      s1, a1
-    addi    a2, s6, X_TLV
-    li      a3, 0x30
-    DER_TAKE_LEGACY (FL + 32)
-    beqz    a0, 8f
-    mv      s3, a0                          # after the AlgorithmIdentifier
-    ld      s4, (X_TLV + 8)(s6)
-    ld      s2, (X_TLV + 16)(s6)
-    mv      a0, s4
-    mv      a1, s2
-    addi    a2, s6, X_TLV
-    li      a3, 0x06
-    DER_TAKE_LEGACY (FL + 32)
-    beqz    a0, 8f
-    mv      s4, a0                          # after the OID
-    ld      a0, (X_TLV + 8)(s6)
-    ld      a1, (X_TLV + 16)(s6)
-    sub     a1, a1, a0
-    lla     a2, 412f
-    li      a3, 7
-    BYTES_IS (FL)
-    bnez    a0, 1f
-    ld      a0, (X_TLV + 8)(s6)
-    ld      a1, (X_TLV + 16)(s6)
-    sub     a1, a1, a0
-    lla     a2, 411f
-    li      a3, 3
-    BYTES_IS (FL)
-    beqz    a0, 8f
-    bne     s4, s2, 8f                      # Ed25519: no parameters
-    li      s5, QUIC_CERT_ED25519
-    li      s7, 33
-    j       2f
-1:  mv      a0, s4                          # id-ecPublicKey: the curve
-    mv      a1, s2
-    addi    a2, s6, X_TLV
-    li      a3, 0x06
-    DER_TAKE_LEGACY (FL + 32)
-    bne     a0, s2, 8f
-    ld      a0, (X_TLV + 8)(s6)
-    sub     a1, s2, a0
-    lla     a2, 413f
-    li      a3, 8
-    BYTES_IS (FL)
-    beqz    a0, 8f
-    li      s5, QUIC_CERT_P256
-    li      s7, 66
-2:  mv      a0, s3                          # the BIT STRING
-    mv      a1, s1
-    addi    a2, s6, X_TLV
-    li      a3, 0x03
-    DER_TAKE_LEGACY (FL + 32)
-    bne     a0, s1, 8f
-    ld      t0, (X_TLV + 8)(s6)
-    ld      t1, (X_TLV + 16)(s6)
-    sub     t1, t1, t0
-    bne     t1, s7, 8f
-    lbu     t2, 0(t0)
-    bnez    t2, 8f                          # no unused bits
-    addi    t0, t0, 1
-    li      t3, QUIC_CERT_P256
-    bne     s5, t3, 3f
-    lbu     t2, 0(t0)
-    li      t3, 4
-    bne     t2, t3, 8f
-3:  sd      s5, X_KIND(s6)
-    sd      t0, X_KEYP(s6)
-    li      a0, 1
+    UNWIND_END_PROLOGUE
+    .option push
+    .option norvc
+    ld      t0, 0(a1)
+    li      a3, 0
+    li      t1, 89
+    bne     t0, t1, 7f
+    ld      t2, 0(a0)
+    li      t1, 0xce48862a07061330
+    bne     t2, t1, 9f
+    ld      t2, 8(a0)
+    li      t1, 0x48862a080601023d
+    bne     t2, t1, 9f
+    ld      t2, 16(a0)
+    li      t1, 0x0042030701033dce
+    bne     t2, t1, 9f
+    lbu     t2, 24(a0)
+    li      t1, 4
+    bne     t2, t1, 9f
+    li      a3, QUIC_CERT_P256
     j       9f
-8:  li      a0, 0
-9:  LEAVE   (32 + 64)
+7:  li      t1, 42
+    bne     t0, t1, 9f
+    ld      t2, 0(a0)
+    li      t1, 0x0370652b03060530
+    bne     t2, t1, 9f
+    lhu     t2, 8(a0)
+    li      t1, 33
+    bne     t2, t1, 9f
+    li      a3, QUIC_CERT_ED25519
+9:  sd      a3, 0(a2)
+    li      a0, 0
+    ret
+    .option pop
 END_FUNCTION quic_cert_spki
+.space 304  /* retain downstream linked placements */
+
+/* X_TLV2 bounds a validated outer SEQUENCE. Stage up to 89 bytes in
+ * CW_TBS, before or after self-signature verification uses that workspace.
+ * Reuse the consumed tag slot for the independent content length. */
+.macro READ_SPKI kind
+    ld      t0, (X_TLV2 + 8)(s6)
+    ld      t1, (X_TLV2 + 16)(s6)
+    sub     t1, t1, t0
+    addi    t2, t1, -1
+    li      t3, 88
+    bgtu    t2, t3, 8f
+    sd      t1, X_TLV2(s6)
+    mv      t2, s5
+9471:
+    lbu     t3, 0(t0)
+    sb      t3, 0(t2)
+    addi    t2, t2, 1
+    addi    t0, t0, 1
+    addi    t1, t1, -1
+    bnez    t1, 9471b
+    mv      a0, s5
+    addi    a1, s6, X_TLV2
+    addi    a2, s6, \kind
+    call    quic_cert_spki
+    bnez    a0, 8f
+    ld      t0, \kind(s6)
+.endm
 
 /*
  * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
@@ -861,102 +891,162 @@ LOCAL_FUNCTION quic_ext_understood
 END_FUNCTION quic_ext_understood
 
 /*
- * quic_cert_exts(p, end) -> 1 when the Extensions content at p is a SEQUENCE
- * of Extension elements with one libp2p extension (X_EXT, X_EXT_END) and no
- * other critical extension outside the six-OID policy; else 0.
- * s6 the context. s1 the end of the list, s2 the position, s3 the end of one
- * Extension, s4 critical.
+ * quic_cert_exts(base, span, outcome) -> status. The span holds count
+ * and offset in an aligned input window. Return found, start and stop,
+ * relative to the DER cursor. Invalid input clears all three words.
+ *
+ * Local storage after saves and spills holds 96 bytes for DER calls,
+ * the result and the critical OID check, then 292 (offset,length) pairs
+ * of u16. Each complete Extension occupies at least seven bytes of
+ * the 2048-byte certificate. The window offset is at most seven.
  */
-LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 80)
-    addi    a2, s6, X_TLV
-    li      a3, 0x30
-    DER_TAKE_LEGACY (FL + 32)
-    beqz    a0, 8f
-    ld      s2, (X_TLV + 8)(s6)
-    ld      s1, (X_TLV + 16)(s6)
-1:  bgeu    s2, s1, 5f
-    mv      a0, s2
-    mv      a1, s1
-    addi    a2, s6, X_TLV
-    li      a3, 0x30
-    DER_TAKE_LEGACY (FL + 32)
-    beqz    a0, 8f
-    mv      s3, a0
-    ld      a0, (X_TLV + 8)(s6)
-    mv      a1, s3
-    addi    a2, s6, X_TLV2
-    li      a3, 0x06
-    DER_TAKE_LEGACY (FL + 32)
-    beqz    a0, 8f
-    mv      s2, a0                          # after the OID
-    li      s4, 0
-    mv      a0, s2
-    mv      a1, s3
-    addi    a2, s6, X_TLV
-    DER_NEXT_LEGACY (FL + 32)
-    beqz    a0, 8f
-    ld      t0, X_TLV(s6)
-    li      t1, 0x01                        # critical BOOLEAN
-    bne     t0, t1, 2f
-    ld      t2, (X_TLV + 8)(s6)
-    ld      t3, (X_TLV + 16)(s6)
-    sub     t4, t3, t2
-    li      t1, 1
-    bne     t4, t1, 8f
-    lbu     s4, 0(t2)
-    mv      s2, t3
-    mv      a0, s2
-    mv      a1, s3
-    addi    a2, s6, X_TLV
-    DER_NEXT_LEGACY (FL + 32)
-    beqz    a0, 8f
-    ld      t0, X_TLV(s6)
-2:  li      t1, 0x04                        # extnValue
-    bne     t0, t1, 8f
-    ld      t0, (X_TLV + 16)(s6)
-    bne     t0, s3, 8f
-    ld      a0, (X_TLV2 + 8)(s6)
-    ld      a1, (X_TLV2 + 16)(s6)
-    sub     a1, a1, a0
-    lla     a2, 414f
-    li      a3, 10
-    BYTES_IS (FL)
-    beqz    a0, 3f
-    ld      t0, X_EXT(s6)
-    bnez    t0, 8f                          # two libp2p extensions
-    ld      t0, (X_TLV + 8)(s6)
-    ld      t1, (X_TLV + 16)(s6)
-    sd      t0, X_EXT(s6)
-    sd      t1, X_EXT_END(s6)
-    j       4f
-3:  beqz    s4, 4f                          # a critical extension: check the six-OID policy
-    ld      a0, (X_TLV2 + 8)(s6)
-    ld      a1, (X_TLV2 + 16)(s6)
-    bltu    a1, a0, 8f
-    sub     a1, a1, a0
-    li      t0, 3
-    bne     a1, t0, 8f
-    # The parsed OID spans three bytes. Stage it at an aligned base.
-    lbu     t0, 0(a0)
-    lbu     t1, 1(a0)
-    lbu     t2, 2(a0)
-    sb      t0, (FL + 16)(sp)
-    sb      t1, (FL + 17)(sp)
-    sb      t2, (FL + 18)(sp)
-    sd      a1, FL(sp)
-    addi    a0, sp, (FL + 16)
+.macro EXT_READ limit
+    sub     t0, \limit, s2
+    sd      t0, FL(sp)
+    sd      s2, (FL + 8)(sp)
+    mv      a0, s1
     addi    a1, sp, FL
-    addi    a2, sp, (FL + 8)
+    addi    a2, sp, FL + 16
+    call    quic_der_next
+    bnez    a0, 80f
+    ld      a3, (FL + 16)(sp)
+    ld      a4, (FL + 24)(sp)
+    ld      a5, (FL + 32)(sp)
+    add     a4, s2, a4
+    add     a5, s2, a5
+.endm
+
+LOCAL_FUNCTION quic_cert_exts
+    ENTER   1264
+    mv      s1, a0
+    mv      s5, a2
+    ld      s3, 0(a1)
+    ld      s2, 8(a1)
+    sd      s2, (FL + 40)(sp)
+    sd      zero, (FL + 48)(sp)
+    sd      zero, (FL + 56)(sp)
+    add     s3, s2, s3
+    addi    s6, sp, FL + 96
+    EXT_READ s3
+    li      t0, 0x30
+    bne     a3, t0, 80f
+    bne     a5, s3, 80f
+    mv      s2, a4
+10: beq     s2, s3, 70f
+    EXT_READ s3
+    li      t0, 0x30
+    bne     a3, t0, 80f
+    mv      s4, a5
+    mv      s2, a4
+    EXT_READ s4
+    li      t0, 6
+    bne     a3, t0, 80f
+    mv      s7, a4
+    sub     s8, a5, a4
+    beqz    s8, 80f
+    mv      s2, a5
+    # Minimal base-128 subidentifiers, ending at an octet boundary.
+    mv      t0, s7
+    li      t1, 0
+    li      s10, 0
+20: add     t2, s1, t0
+    lbu     t2, 0(t2)
+    bnez    t1, 21f
+    li      t3, 128
+    beq     t2, t3, 80f
+21: slli    s10, s10, 8
+    or      s10, s10, t2
+    andi    t1, t2, 128
+    addi    t0, t0, 1
+    bltu    t0, s2, 20b
+    bnez    t1, 80f
+    # Reject any repeated identifier, including noncritical ones.
+    addi    t0, sp, FL + 96
+30: beq     t0, s6, 40f
+    lhu     t1, 0(t0)
+    lhu     t2, 2(t0)
+    addi    t0, t0, 4
+    bne     t2, s8, 30b
+    add     t1, s1, t1
+    add     t2, s1, s7
+    li      t3, 0
+31: add     t4, t1, t3
+    add     t5, t2, t3
+    lbu     t4, 0(t4)
+    lbu     t5, 0(t5)
+    bne     t4, t5, 30b
+    addi    t3, t3, 1
+    bltu    t3, s8, 31b
+    j       80f
+40: li      s9, 0
+    EXT_READ s4
+    li      t0, 1
+    bne     a3, t0, 50f
+    sub     t1, a5, a4
+    bne     t1, t0, 80f
+    add     t1, s1, a4
+    lbu     t1, 0(t1)
+    li      t0, 255
+    bne     t1, t0, 80f
+    li      s9, 1
+    mv      s2, a5
+    EXT_READ s4
+50: li      t0, 4
+    bne     a3, t0, 80f
+    bne     a5, s4, 80f
+    sh      s7, 0(s6)
+    sh      s8, 2(s6)
+    addi    s6, s6, 4
+    li      t0, 10
+    bne     s8, t0, 60f
+    li      t0, 0x01040183a25a0101
+    bne     s10, t0, 60f
+    add     t0, s1, s7
+    lbu     t1, 0(t0)
+    li      t2, 0x2b
+    bne     t1, t2, 60f
+    lbu     t1, 1(t0)
+    li      t2, 6
+    bne     t1, t2, 60f
+    ld      t0, (FL + 40)(sp)
+    sub     a4, a4, t0
+    sub     a5, a5, t0
+    sd      a4, (FL + 48)(sp)
+    sd      a5, (FL + 56)(sp)
+    j       65f
+60: beqz    s9, 65f
+    li      t0, 3
+    bne     s8, t0, 80f
+    add     t0, s1, s7
+    lbu     t1, 0(t0)
+    lbu     t2, 1(t0)
+    lbu     t3, 2(t0)
+    sb      t1, (FL + 64)(sp)
+    sb      t2, (FL + 65)(sp)
+    sb      t3, (FL + 66)(sp)
+    sd      s8, (FL + 72)(sp)
+    addi    a0, sp, FL + 64
+    addi    a1, sp, FL + 72
+    addi    a2, sp, FL + 80
     call    quic_ext_understood
-    ld      t0, (FL + 8)(sp)
-    beqz    t0, 8f
-4:  mv      s2, s3
-    j       1b
-5:  li      a0, 1
-    j       9f
-8:  li      a0, 0
-9:  LEAVE   (32 + 80)
+    bnez    a0, 80f
+    ld      t0, (FL + 80)(sp)
+    beqz    t0, 80f
+65: mv      s2, s4
+    j       10b
+70: ld      a4, (FL + 48)(sp)
+    ld      a5, (FL + 56)(sp)
+    beqz    a4, 80f
+    li      a3, 1
+    j       90f
+80: li      a3, 0
+    li      a4, 0
+    li      a5, 0
+90: sd      a3, 0(s5)
+    sd      a4, 8(s5)
+    sd      a5, 16(s5)
+    li      a0, 0
+    LEAVE   1264
 END_FUNCTION quic_cert_exts
 
 /* quic_pb_key(p, n, out): canonical Type then Data, with one-byte varints.
@@ -1210,10 +1300,6 @@ LOCAL_FUNCTION quic_host_verify
 2:  li      t1, QUIC_KEY_ECDSA
     bne     t0, t1, 8f
     /* An ECDSA host key: a P-256 SubjectPublicKeyInfo, read with the SPKI steps. */
-    ld      t0, X_KIND(s6)
-    ld      t1, X_KEYP(s6)
-    sd      t0, X_SAVE_KIND(s6)
-    sd      t1, X_SAVE_KEYP(s6)
     ld      a0, X_HOST_DATA(s6)
     ld      a1, X_HOST_LEN(s6)
     add     a1, a0, a1
@@ -1223,23 +1309,15 @@ LOCAL_FUNCTION quic_host_verify
     ld      t0, X_HOST_DATA(s6)
     ld      t1, X_HOST_LEN(s6)
     add     t0, t0, t1
-    bne     a0, t0, 7f
-    ld      a0, (X_TLV2 + 8)(s6)
-    ld      a1, (X_TLV2 + 16)(s6)
-    call    quic_cert_spki
-    beqz    a0, 7f
-    ld      t0, X_KIND(s6)
+    bne     a0, t0, 8f
+    READ_SPKI X_HOST_KIND
     li      t1, QUIC_CERT_P256
-    bne     t0, t1, 7f
+    bne     t0, t1, 8f
     li      t2, CW_KEY
     add     a0, s5, t2
-    ld      a1, X_KEYP(s6)
+    addi    a1, s5, 24
     li      a2, 65
     COPY_BYTES 0
-    ld      t0, X_SAVE_KIND(s6)
-    ld      t1, X_SAVE_KEYP(s6)
-    sd      t0, X_KIND(s6)
-    sd      t1, X_KEYP(s6)
     li      t2, CW_KEY
     add     a0, s5, t2
     li      t2, CW_HASH
@@ -1249,12 +1327,6 @@ LOCAL_FUNCTION quic_host_verify
     li      t2, CW_VALID
     add     a3, s5, t2
     CALL_GLOBAL crypto_p256_verify
-    j       5f
-7:  ld      t0, X_SAVE_KIND(s6)
-    ld      t1, X_SAVE_KEYP(s6)
-    sd      t0, X_KIND(s6)
-    sd      t1, X_KEYP(s6)
-    j       8f
 5:  bnez    a0, 8f
     li      t2, CW_VALID
     add     t2, s5, t2
@@ -1386,32 +1458,14 @@ LOCAL_FUNCTION quic_cert_check
     mv      s7, a0
     ld      a0, (X_TLV2 + 8)(s6)
     ld      a1, (X_TLV2 + 16)(s6)
-    addi    a2, s6, X_TLV
-    DER_NEXT_LEGACY (FL + COPY_LOCALS)
-    beqz    a0, 8f
-    ld      a0, X_TLV(s6)
-    ld      a1, (X_TLV + 8)(s6)
-    ld      a2, (X_TLV + 16)(s6)
-    sub     a2, a2, a1
-    call    quic_der_time
-    li      t0, -1
-    beq     a0, t0, 8f
+    DER_VALID_TIME (FL + COPY_LOCALS)
     blt     s3, a0, 8f                      # not before
-    ld      a0, (X_TLV + 16)(s6)
+    ld      a0, ((FL + COPY_LOCALS) + 24)(sp)
     ld      a1, (X_TLV2 + 16)(s6)
-    addi    a2, s6, X_TLV
-    DER_NEXT_LEGACY (FL + COPY_LOCALS)
-    beqz    a0, 8f
-    ld      t0, (X_TLV + 16)(s6)
+    DER_VALID_TIME (FL + COPY_LOCALS)
+    ld      t0, ((FL + COPY_LOCALS) + 24)(sp)
     ld      t1, (X_TLV2 + 16)(s6)
     bne     t0, t1, 8f
-    ld      a0, X_TLV(s6)
-    ld      a1, (X_TLV + 8)(s6)
-    ld      a2, (X_TLV + 16)(s6)
-    sub     a2, a2, a1
-    call    quic_der_time
-    li      t0, -1
-    beq     a0, t0, 8f
     blt     a0, s3, 8f                      # not after
     mv      a0, s7                          # subject
     mv      a1, s8
@@ -1428,31 +1482,45 @@ LOCAL_FUNCTION quic_cert_check
     beqz    a0, 8f
     sd      a0, X_SPKI_END(s6)
     mv      s7, a0
-    ld      a0, (X_TLV2 + 8)(s6)
-    ld      a1, (X_TLV2 + 16)(s6)
-    call    quic_cert_spki
-    beqz    a0, 8f
-2:  bgeu    s7, s8, 3f                      # issuerUniqueID, subjectUniqueID, extensions
+    READ_SPKI X_KIND
+    beqz    t0, 8f
+    ld      t1, (X_TLV2 + 8)(s6)
+    li      t2, QUIC_CERT_P256
+    addi    t1, t1, 10
+    bne     t0, t2, 9472f
+    addi    t1, t1, 14
+9472:
+    sd      t1, X_KEYP(s6)
+    # The extensions wrapper must be the final TBSCertificate field.
+    bgeu    s7, s8, 8f
     mv      a0, s7
     mv      a1, s8
     addi    a2, s6, X_TLV2
     DER_NEXT_LEGACY (FL + COPY_LOCALS)
     beqz    a0, 8f
+    ld      t0, (X_TLV2 + 16)(s6)
+    bne     t0, s8, 8f
     ld      t0, X_TLV2(s6)
-    li      t1, 0xA3
+    li      t1, 0xa3
     bne     t0, t1, 8f
-    ld      t0, X_EXT(s6)
-    bnez    t0, 8f
-    ld      a0, (X_TLV2 + 8)(s6)
-    ld      a1, (X_TLV2 + 16)(s6)
-    mv      s7, a1                          # after the extensions
+    ld      s7, (X_TLV2 + 8)(s6)
+    sub     t0, s8, s7
+    andi    t1, s7, 7
+    sd      t0, FL(sp)
+    sd      t1, (FL + 8)(sp)
+    sub     a0, s7, t1
+    addi    a1, sp, FL
+    addi    a2, s6, X_TLV
     call    quic_cert_exts
-    beqz    a0, 8f
-    ld      t0, X_EXT(s6)
+    bnez    a0, 8f
+    ld      t0, X_TLV(s6)
     beqz    t0, 8f
-    j       2b
-3:  ld      t0, X_EXT(s6)
-    beqz    t0, 8f
+    ld      t1, (X_TLV + 8)(s6)
+    ld      t2, (X_TLV + 16)(s6)
+    add     t1, s7, t1
+    add     t2, s7, t2
+    sd      t1, X_EXT(s6)
+    sd      t2, X_EXT_END(s6)
     ld      t0, X_KIND(s6)
     ld      t1, X_SIGALG(s6)
     bne     t0, t1, 8f

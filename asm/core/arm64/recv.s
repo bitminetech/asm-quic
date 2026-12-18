@@ -1015,15 +1015,21 @@ LOCAL_FUNCTION quic_frames
     sub     x10, x21, x0
     stp     x9, x10, [sp, #96]
     add     x1, sp, #96
-    add     x2, x28, #SC_FRAME
+    add     x2, sp, #120
     bl      quic_v3
     cbnz    x0, 81f
-    ldr     x9, [x28, #(SC_FRAME + 24)]
+    ldr     x9, [sp, #144]
     add     x20, x28, #SC_PKT_BUF
     add     x20, x20, x9
-    ldp     x0, x1, [x28, #SC_FRAME]
-    ldr     x2, [x28, #(SC_FRAME + 16)]
+    sub     x9, x19, x27
+    str     x9, [sp, #112]
+    mov     x9, #1
+    str     x9, [sp, #144]
+    mov     x0, x27
+    add     x1, sp, #112
+    add     x2, sp, #96
     bl      quic_on_reset_stream
+    ldr     x0, [sp, #96]
     b       61f
 22: mov     x0, x20                         /* STOP_SENDING */
     mov     x1, x21
@@ -1192,7 +1198,6 @@ LOCAL_FUNCTION quic_frames
 99: mov     x1, x23
     LEAVE   V2_CALL_FRAME + QFA_CALL_FRAME, 0, 2
 END_FUNCTION quic_frames
-.space 16  /* retain the placement of downstream linked functions */
 
 /* quic_v2(wire, available, out) -> status. Publish only after both reads. */
 LOCAL_FUNCTION quic_v2
@@ -1370,46 +1375,50 @@ END_FUNCTION quic_frame_ack
  * x20 position, x21 end, x22 type, x23 id, x24 offset.
  */
 LOCAL_FUNCTION quic_frame_stream
-    ENTER   VGET_FRAME
+    ENTER   VGET_FRAME + 16
     mov     x20, x0
     mov     x21, x1
     mov     x22, x2
     mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 8f
+    QUIC_VGET_WIRE (96), 8f
     mov     x20, x0
     mov     x23, x1
     mov     x24, #0
     tbz     x22, #2, 1f
     mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 8f
+    QUIC_VGET_WIRE (96), 8f
     mov     x20, x0
     mov     x24, x1
 1:  sub     x3, x21, x20                    /* no LEN: to the end of the packet */
     tbz     x22, #1, 2f
     mov     x0, x20
     mov     x1, x21
-    QUIC_VGET_WIRE (96)
-    cbz     x0, 8f
+    QUIC_VGET_WIRE (96), 8f
     mov     x20, x0
     sub     x9, x21, x20
     cmp     x1, x9
     b.hi    8f
     mov     x3, x1
 2:  add     x25, x20, x3
-    mov     x0, x23
-    mov     x1, x24
-    mov     x2, x20
-    and     x4, x22, #1
+    sub     x9, x19, x27
+    stp     x9, x23, [sp, #96]
+    stp     x24, x3, [sp, #112]
+    and     x9, x20, #7
+    and     x10, x22, #1
+    stp     x9, x10, [sp, #128]
+    mov     x0, x27
+    add     x1, sp, #96
+    and     x2, x20, #-8
+    add     x3, sp, #144
     bl      quic_on_stream_frame
-    mov     x1, x0
+    ldr     x1, [sp, #144]
     mov     x0, x25
     b       9f
 8:  mov     x0, #0
     mov     x1, #0
-9:  LEAVE   VGET_FRAME
+9:  LEAVE   VGET_FRAME + 16
 END_FUNCTION quic_frame_stream
+.space 32  /* retain downstream function placement */
 
 /*
  * quic_frame_close(packet, bounds, conn, now) -> status

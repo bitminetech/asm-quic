@@ -6,14 +6,16 @@ static Word state[WIDTH / 8], expected[WIDTH / 8];
 extern Word quic_peer_stream(Word *, const Word *, Word *);
 extern Word quic_on_max_stream_data(Word *, const Word *, Word *);
 extern Word quic_on_stop_sending(Word *, const Word *, Word *);
+extern Word quic_on_reset_stream(Word *, const Word *, Word *);
 
-enum Operation { Lookup, RaiseLimit, Stop };
+enum Operation { Lookup, RaiseLimit, Stop, Reset };
 
 static int check(unsigned role, unsigned owner, unsigned mask, Word id,
                  enum Operation op, Word value)
 {
     const Word base = ST_FIXED + owner * C_SIZE;
     Word request[] = {base, id}, frame[] = {base, id, value}, result[] = {15, 17, 19, 21};
+    Word reset[] = {base, id, (1ULL << 62) - 1 - id, value, 1};
     Word head = ~0ULL, offset = 0, error = 0, number = id >> 2;
     for (unsigned i = 0; i < WIDTH / 8; ++i)
         state[i] = 0;
@@ -30,6 +32,11 @@ static int check(unsigned role, unsigned owner, unsigned mask, Word id,
     state[(base + C_PEER_MAX) / 8] = 9;
     state[(base + C_P_SD_LOCAL) / 8] = 4097;
     state[(base + C_P_SD_REMOTE) / 8] = 8195;
+    if (op == Reset) {
+        state[(base + C_RX_SEEN) / 8] = 128;
+        state[(base + C_RX_DONE) / 8] = 64;
+        state[(base + C_RX_MAX) / 8] = 128 + (owner ? 8 : 32769);
+    }
     for (unsigned i = 0; i < 5; ++i) {
         unsigned slot = (TABLE + i * S_SIZE) / 8;
         if (mask & (1u << i)) {
@@ -45,6 +52,14 @@ static int check(unsigned role, unsigned owner, unsigned mask, Word id,
                     (owner ? SF_TOLD_RESET : 0) | (i & 1 ? SF_RX_DONE : 0);
                 state[slot + S_RESET_CODE / 8] = 17;
                 state[slot + S_APP_CODE / 8] = 19;
+            }
+            if (op == Reset) {
+                state[slot + S_FLAGS / 8] = i == 4 ? SF_RX_DONE : i == 2 ? SF_TELL_FIN : 0;
+                state[slot + S_RX_DONE / 8] = i == 4 ? 16 : 3;
+                state[slot + S_RX_SEEN / 8] = i == 4 ? 16 : 8;
+                state[slot + S_RX_FINAL / 8] = i == 2 || i == 4 ? 16 : ~0ULL;
+                state[slot + S_RX_MAX / 8] = 32;
+                state[slot + S_RESET_CODE / 8] = 31;
             }
             head = i;
             if (id == live)
@@ -97,6 +112,22 @@ static int check(unsigned role, unsigned owner, unsigned mask, Word id,
     }
     if (offset != 0) {
         Word *s = expected + offset / 8;
+        if (op == Reset && !(s[S_FLAGS / 8] & SF_RX_DONE)) {
+            Word *c = expected + base / 8;
+            Word final = s[S_RX_FINAL / 8], seen = s[S_RX_SEEN / 8];
+            if ((final != ~0ULL && final != value) || value < seen)
+                error = ERR_FINAL_SIZE;
+            else if (value > s[S_RX_MAX / 8] ||
+                     value - seen > c[C_RX_MAX / 8] - c[C_RX_SEEN / 8])
+                error = ERR_FLOW_CONTROL;
+            else {
+                c[C_RX_SEEN / 8] += value - seen;
+                c[C_RX_DONE / 8] += value - s[S_RX_DONE / 8];
+                s[S_RX_FINAL / 8] = s[S_RX_SEEN / 8] = s[S_RX_DONE / 8] = value;
+                s[S_RESET_CODE / 8] = (1ULL << 62) - 1 - id;
+                s[S_FLAGS / 8] = (s[S_FLAGS / 8] & ~SF_TELL_FIN) | SF_TELL_RESET | SF_RX_DONE;
+            }
+        }
         if (op == RaiseLimit && value > s[S_TX_MAX / 8])
             s[S_TX_MAX / 8] = value;
         if (op == Stop && !(s[S_FLAGS / 8] & SF_RESET)) {
@@ -109,6 +140,7 @@ static int check(unsigned role, unsigned owner, unsigned mask, Word id,
     }
     Word status = op == Lookup ? quic_peer_stream(state, request, result + 1)
         : op == RaiseLimit ? quic_on_max_stream_data(state, frame, result + 1)
+        : op == Reset ? quic_on_reset_stream(state, reset, result + 1)
         : quic_on_stop_sending(state, frame, result + 1);
     if (status != 0)
         return 1;
@@ -116,6 +148,9 @@ static int check(unsigned role, unsigned owner, unsigned mask, Word id,
         return 2;
     if (frame[0] != base || frame[1] != id || frame[2] != value)
         return 5;
+    if (reset[0] != base || reset[1] != id || reset[2] != (1ULL << 62) - 1 - id ||
+        reset[3] != value || reset[4] != 1)
+        return 6;
     if (result[1] != error || result[2] != offset)
         return 3;
     for (unsigned i = 0; i < WIDTH / 8; ++i)
@@ -143,6 +178,12 @@ int run(void)
                       Stop, (1ULL << 62) - 1 - id);
             if (r)
                 return 20 + r;
+            static const Word sizes[] = {0, 7, 8, 9, 16, 17, 32, 33, 32769, 32770, (1ULL << 62) - 1};
+            for (unsigned j = 0; j < sizeof sizes / sizeof sizes[0]; ++j) {
+                r = check(options & 1, (options >> 1) & 1, options >> 2, id, Reset, sizes[j]);
+                if (r)
+                    return 30 + r;
+            }
         }
     return 0;
 }

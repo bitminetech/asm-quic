@@ -428,7 +428,10 @@
 .set S_WRITTEN, 96                      /* bytes the application wrote */
 .set S_SENT, 104                        /* the next new offset to send */
 .set S_ACKED, 112                       /* bytes acknowledged from the start, with no gap */
-/* L0 stream frame handlers take the arena, a 24-byte request (connection
+/* RESET_STREAM takes the arena, a 40-byte request (connection offset, ID,
+ * error code, final size, declaration flag 1) and a 16-byte outcome (error,
+ * slot offset). See docs/reference/streams.md#function-quic_on_reset_stream.
+ * MAX_STREAM_DATA and STOP_SENDING take a 24-byte request (connection
  * offset, ID, frame value) and a 16-byte outcome (error, slot offset).
  * See docs/reference/streams.md#function-quic_on_max_stream_data and
  * docs/reference/streams.md#function-quic_on_stop_sending. */

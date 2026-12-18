@@ -13,7 +13,7 @@ open Quic.Put24.Contract (Load Profile)
 open Quic.RISCV64.LinuxRAM Quic.RISCV64.WordRAM
 
 def applyWord (s : Guest) (t : RAMMachine) (j : Nat) (v : Address) (pc : Address) : RAMMachine :=
-  put (patchWord (put t .nextPC pc) (address (s.physicalAt s.output) (8*j)) v) .PC pc
+  put (patchWord (put t .nextPC pc) (s.physicalAt (address s.output (8*j))) v) .PC pc
 
 theorem frameStore (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
     (t : RAMMachine) (f : ProtectedFrame s.footprint s.machine t)
@@ -24,12 +24,7 @@ theorem frameStore (l : Load .linuxRV) (s : Guest) (h : Loaded l s)
   apply frame_trans (frame_patchWord s.footprint _ _ v ?_)
   · exact frame_put _ _ _ _ (by simp [ScratchRegister])
   · intro i hi
-    change ¬ s.footprint (address (address (s.physicalAt s.output) (8*j)) i).toNat
-    have sum : address (address (s.physicalAt s.output) (8*j)) i =
-        address (s.physicalAt s.output) (8*j + i) := by
-      simp [address, BitVec.ofNat_add, BitVec.add_assoc]
-    rw [sum]
-    exact h.outputUnprotected _ (by omega)
+    exact h.outputUnprotected j hj i hi
 
 @[simp] theorem patchRegisters (t : RAMMachine) (p v : Address) :
     (patchWord t p v).regs = t.regs := by
@@ -55,7 +50,7 @@ theorem patchMemory (t u : RAMMachine) (p v : Address) (mem : t.mem = u.mem) :
 
 @[simp] theorem applyWordMemory (s : Guest) (t : RAMMachine) (j : Nat) (v pc : Address) :
     (applyWord s t j v pc).mem =
-      (patchWord t (address (s.physicalAt s.output) (8*j)) v).mem := by
+      (patchWord t (s.physicalAt (address s.output (8*j))) v).mem := by
   unfold applyWord
   apply patchMemory
   rfl
@@ -104,7 +99,7 @@ theorem acceptPath {l s} (h : Loaded l s) {t : RAMMachine}
       u.regs.get? .PC = some (callReturn l) ∧
       u.regs.get? .x10 = some 0 ∧ ProtectedFrame s.footprint s.machine u ∧
       u.mem = (patchWord (patchWord (patchWord t (s.physicalAt s.output) tag)
-        (address (s.physicalAt s.output) 8) start) (address (s.physicalAt s.output) 16) stop).mem := by
+        (s.physicalAt (address s.output 8)) start) (s.physicalAt (address s.output 16)) stop).mem := by
   let a := applyWord s t 0 tag (address l.actualEntry 136)
   let b := applyWord s a 1 start (address l.actualEntry 140)
   let c := applyWord s b 2 stop (address l.actualEntry 144)

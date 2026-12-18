@@ -3,8 +3,6 @@ import ast
 import hashlib
 
 from check_close_timer_baseline import PROFILES
-from check_der_digits_linked import ARGUMENTS as DIGITS
-from check_ext_understood_linked import ARGUMENTS as EXTENSION
 from check_low_s_linked import riscv_table_target
 from check_put16_linked import check_ranges, elf_ranges
 from check_registered_leaves import measure
@@ -13,6 +11,11 @@ from ci_modules import digest, require
 # Hash each ordered list of instruction windows. A window covers up to the
 # preceding eight instructions in the caller, the call and its continuation.
 WINDOWS = {
+    "CertSpki": {
+        "arm64": "b91fecc31e108d8a8ab059d71176cd25b36c77f0c4431a6dc95bcc94fd440eb9",
+        "riscv64": "ac53aba9c66d82065ea2920e2ac43bd3fa91bc53320e85d2c50af866ea680281",
+        "x86_64": "24d552f75dd852de8461eec8a7ef35691216b795396cdc64db12967ba6c3906e"
+    },
     "DerIntGet": {
         "arm64": "0adbd2e9e6fb307fc4ddc2c7a1751daa9ecba39957e43611c8258cca1f472ba7",
         "x86_64": "34c0201e1c2637e8863fe8e1ab051a8f1ef79387ec75e791f66dccaa06ee13c1",
@@ -24,14 +27,14 @@ WINDOWS = {
         "riscv64": "cbf1dda3cb2689ff6b8278347bea1c844976b540f827f97012788b8a9a4960d4"
     },
     "DerNext": {
-        "arm64": "92cde27aa0a536ab2464b62293e893fd22cd58738a48bf8b9db3e505f7e250a5",
-        "x86_64": "9ec9a53fcac9421f23ad329099b5e59d3975ef77efdc483c73d143a5e68e4910",
-        "riscv64": "c69d21f54dc2a2c295aee606ee0fbb6e0b46c3693ac0a40719fa5b2fd3c17c94"
+        "arm64": "7619ed65f3fa198ef96962870da87a5395190007b7d068f339d36b1ecba713ec",
+        "x86_64": "bdaa77a760ff243850dcd7a480066f78ae85071497ecb4717f64906c8fc3fab7",
+        "riscv64": "92c807932586903ae7843d4fb8949d2f2428480d873d033ec00168b843c7d11c"
     },
     "DerTake": {
-        "arm64": "5cef2c23dc44e8d8aaedd096483c623504a7f688d9ea13ab2582640b66aad608",
-        "x86_64": "75bbf398adb9082213e7629fb3ae23d78214d0202d61f78d765724a3fa68e1de",
-        "riscv64": "453353d953886756f97eff115b0b71d0d44ceb7b482c758c096e5ce903db38af"
+        "arm64": "6a02c0d7b860b9ced5dba6e981ab1fdae76379a018905147ba1e44c4e2c16364",
+        "x86_64": "7fa1e3ebd4c3234e02225d1858deb09e77100851602c0fa5b34d2031e28c84e1",
+        "riscv64": "402b63ed05b74d4a95670eca3b3adeadcb085b3f0b21ae895f08f9176f17af8e"
     },
     "DerWrap": {
         "arm64": "ddc231de955d9e863ab0a0336ba7d8f2f96320e6464b0c94590fe42f9fd56528",
@@ -39,9 +42,9 @@ WINDOWS = {
         "riscv64": "70a8744e9f21049d0acd979bbcd67449f5ecec359c2e1906b0ca7b867d58fc2b"
     },
     "PbKey": {
-        "arm64": "b3827096e2fb45328cbb1afdc4759c7b05b7cdb291f09a374fdb268ca94da474",
+        "arm64": "1f667d6654f01e2dc22b890f83d19a5ed3761d7f8fad0b19ea818670a261acba",
         "x86_64": "079eb1c4c774a90aa5066936187b966c47bd51c58d9f00024391abe8bdc6efad",
-        "riscv64": "c896c05d4d2fbde8d95a00be821f2e05fa489c2ddf80cc9fae54596e8c6de116"
+        "riscv64": "a45e5cddb47cbba832c23765de81c05b030643262d32d715d1959f5a269089d0"
     }
 }
 
@@ -49,44 +52,43 @@ ALIGNED = ("DerNext", "DerTake")
 
 CALLS = {
     "DerDigits": {
-        "arm64": "d1ffff97 bbffff97 a8ffff97 98ffff97 88ffff97 78ffff97 68ffff97",
-        "riscv64": "eff09ff6 eff09ff2 eff0ffee eff0ffeb eff0ffe8 eff0bfe5 eff05fe2",
-        "x86_64": "e865ffffff e811ffffff e8c2feffff e883feffff e844feffff e801feffff e8c1fdffff"
+        "arm64": "c5ffff97",
+        "riscv64": "eff0bff3",
+        "x86_64": "e830ffffff"
     },
     "ExtUnderstood": {
-        "arm64": "0f000094",
-        "riscv64": "eff01fd7",
-        "x86_64": "e80bfcffff"
+        "arm64": "20000094",
+        "riscv64": "eff09fd9",
+        "x86_64": "e88bfcffff"
     },
     "CertAlg": {
-        "arm64": "60fbff97",
-        "riscv64": "eff0ef84",
-        "x86_64": "e825ecffff"
+        "arm64": "68fbff97",
+        "riscv64": "eff0ef88",
+        "x86_64": "e875ecffff"
     },
     "LowS": {
-        "arm64": "1cfcff97",
-        "riscv64": "eff00faf",
-        "x86_64": "e8d2efffff"
+        "arm64": "24fcff97",
+        "riscv64": "eff00fb3",
+        "x86_64": "e812f0ffff"
     }
 }
 
 # Argument setup immediately before the call and the instruction consuming status.
 ARGUMENTS = {
-    "CertAlg": {"arm64": ("0140009102e30091", "203400b5"), "riscv64": ("9305050113068b03", "6315054e"),
+    "ExtUnderstood": {"arm64": ("fa2700f9e0030191e1230191e2430191", "200100b5"),
+                       "riscv64": ("62fd08192c199001", "19e9"),
+                       "x86_64": ("4c895c2468488d7c2460488d742468488d542470", "4885c0")},
+    "DerDigits": {"arm64": ("f43300f9e0a30191e1830191e20315aa", "7302148b"),
+                  "riscv64": ("caf8a8188c184e86", "ca94"),
+                  "x86_64": ("48892c24488d7c24084889e64c89e2", "4801eb")},
+    "CertAlg": {"arm64": ("0140009102e30091", "603500b5"), "riscv64": ("9305050113068b03", "631f0550"),
                 "x86_64": ("488d7710498d5538", "4885c0")},
-    "LowS": {"arm64": ("e0c22391", "e00e00b5"), "riscv64": ("85639383038f33857a00", "6316051c"),
+    "LowS": {"arm64": ("e0c22391", "c00e00b5"), "riscv64": ("85639383038f33857a00", "6315051c"),
              "x86_64": ("498dbc24f0080000", "4885c0")},
 }
 
 
 def window(name, isa, i):
-    if name == "DerDigits":
-        span, two, extra, stage, four_count, count, setup, resume = DIGITS[isa]
-        copy = (extra if i == 0 else two) if isa == "x86_64" else two + (extra if i == 0 else ())
-        return "".join((span[i], *copy, *stage, four_count if i == 0 else count, *setup)), resume
-    if name == "ExtUnderstood":
-        setup, resume = EXTENSION[isa]
-        return "".join(setup), resume
     return ARGUMENTS[name][isa]
 
 
@@ -96,7 +98,7 @@ def extract(job, expected, prefix, isa):
     lines = [f"import {expected}", f"open Quic.{name} Quic.Put24.Contract"]
     sites = {"arm64": f"(List.range {prefix}.words.length).map (· * 4)",
              "x86_64": f"{prefix}.offsets", "riscv64": f"{prefix}.sites"}[isa]
-    calls = ("linkedCalls p" if name in ("DerDigits", "DerIntGet", "DerIntPut", "DerNext", "DerTake", "DerWrap")
+    calls = ("linkedCalls p" if name in ("CertSpki", "DerDigits", "DerIntGet", "DerIntPut", "DerNext", "DerTake", "DerWrap")
              else "[linkedCall p]")
     field = "registered"
     extent = "imageExtent p"

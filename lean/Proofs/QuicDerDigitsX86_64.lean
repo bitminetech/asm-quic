@@ -500,7 +500,7 @@ private theorem observePC (i : Instr) (s : Cpu) : (observe i s).pc = s.rip := by
   unfold observe
   split <;> rfl
 
-private theorem uniqueReturn {base ret : Address} {s t u : Cpu} {events other : List Access}
+theorem uniqueReturn {base ret : Address} {s t u : Cpu} {events other : List Access}
     (one : Executes base events s t) (two : Executes base other s u)
     (onePC : t.rip = ret) (twoPC : u.rip = ret)
     (oneEarly : ∀ e ∈ events, e.pc ≠ ret) (twoEarly : ∀ e ∈ other, e.pc ≠ ret) :
@@ -529,7 +529,7 @@ private theorem spanStep (p : Address) (i : Nat) :
     address p i + 1 = address p (i+1) := by
   simp [address, BitVec.ofNat_add, BitVec.add_assoc]
 
-private theorem loopBound (base p : Address) (bytes : List UInt8) :
+theorem loopBound (base p : Address) (bytes : List UInt8) :
     (loopTrace base p bytes).length ≤ 11 * bytes.length + 2 := by
   induction bytes generalizing p with
   | nil => simp [loopTrace, sites]
@@ -623,7 +623,7 @@ private theorem invariantTrace (os : OS) (p : Public) (g : EntryGeometry os.prof
   · apply safeEvent os p g 53 (by decide) _ none ?_ trivial
     cases os <;> exact Or.inr (Or.inr ⟨Nat.le_refl _, Nat.le_refl _⟩)
 
-private theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
+theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
     ∃ t, (registered os).run l s (trace (key (os := os) l s)) t ∧
       t.regs.rax = 0 ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ Frame s t ∧
       t.mem = s.mem.writeSize .q s.regs.rdx (reference (key (os := os) l s).bytes).2 := by

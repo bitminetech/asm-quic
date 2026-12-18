@@ -220,97 +220,99 @@ LOCAL_FUNCTION quic_der_digits
     ret
 END_FUNCTION quic_der_digits
 
-/* Stage exactly one wire field and pass three separate aligned buffers. */
-.macro DER_TIME_DIGITS count
-    ldrb    w9, [x0]
-    strb    w9, [sp, #112]
-    ldrb    w9, [x0, #1]
-    strb    w9, [sp, #113]
-    .if \count == 4
-    ldrb    w9, [x0, #2]
-    strb    w9, [sp, #114]
-    ldrb    w9, [x0, #3]
-    strb    w9, [sp, #115]
-    .endif
-    add     x0, sp, #112
-    mov     x1, #\count
-    str     x1, [sp, #96]
-    add     x1, sp, #96
-    add     x2, sp, #104
-    bl      quic_der_digits
-    ldr     x0, [sp, #104]
-.endm
-
-/*
- * quic_der_time(tag, p, n) -> the Unix time in seconds of a UTCTime
- * YYMMDDHHMMSSZ (years 1950 to 2049) or a GeneralizedTime YYYYMMDDHHMMSSZ
- * (RFC 5280 section 4.1.2.5), as a signed number; or the NONE value
- * (all ones) when the time is malformed.
- * x19 p, x20 the year, x21 month, x22 day, x23 seconds of the day.
- */
+/* quic_der_time(base, tlv, outcome) -> status. The aligned input
+ * window contains the content at tlv.start through tlv.stop (exclusive).
+ * The two output words are validity and signed Unix seconds. */
 LOCAL_FUNCTION quic_der_time
-    ENTER   32
-    mov     x19, x1
-    cmp     x0, #0x17
+    ENTER   64
+    mov     x24, x2
+    ldr     x23, [x1]
+    ldp     x9, x10, [x1, #8]
+    add     x19, x0, x9
+    sub     x10, x10, x9
+    cmp     x23, #23
     b.eq    1f
-    cmp     x0, #0x18
+    cmp     x23, #24
     b.ne    8f
-    cmp     x2, #15
+    cmp     x10, #15
     b.ne    8f
-    ldrb    w9, [x19, #14]
-    cmp     w9, #'Z'
-    b.ne    8f
-    mov     x0, x19
-    DER_TIME_DIGITS 4
-    cmn     x0, #1
-    b.eq    8f
-    mov     x20, x0
-    add     x19, x19, #4
+    mov     x20, #4
     b       2f
-1:  cmp     x2, #13
+1:  cmp     x10, #13
     b.ne    8f
-    ldrb    w9, [x19, #12]
-    cmp     w9, #'Z'
+    mov     x20, #2
+2:  add     x9, x19, x10
+    ldurb   w9, [x9, #-1]
+    cmp     w9, #90
     b.ne    8f
-    mov     x0, x19
-    DER_TIME_DIGITS 2
-    cmn     x0, #1
+    add     x21, sp, #112
+    add     x22, sp, #160
+    /* Stage the year and five two-digit fields in order. */
+3:  ldrb    w9, [x19]
+    strb    w9, [sp, #104]
+    ldrb    w9, [x19, #1]
+    strb    w9, [sp, #105]
+    cmp     x20, #4
+    b.ne    4f
+    ldrb    w9, [x19, #2]
+    strb    w9, [sp, #106]
+    ldrb    w9, [x19, #3]
+    strb    w9, [sp, #107]
+4:  str     x20, [sp, #96]
+    add     x0, sp, #104
+    add     x1, sp, #96
+    mov     x2, x21
+    bl      quic_der_digits
+    add     x19, x19, x20
+    mov     x20, #2
+    add     x21, x21, #8
+    cmp     x21, x22
+    b.ne    3b
+    ldr     x20, [sp, #112]
+    cmn     x20, #1
     b.eq    8f
-    add     x20, x0, #1900
-    cmp     x0, #50
-    b.hs    3f
-    add     x20, x0, #2000
-3:  add     x19, x19, #2
-2:  mov     x0, x19                         /* MM */
-    DER_TIME_DIGITS 2
-    sub     x21, x0, #1
-    cmp     x21, #11
+    cmp     x23, #23
+    b.ne    5f
+    cmp     x20, #50
+    b.hs    6f
+    add     x20, x20, #100
+6:  add     x20, x20, #1900
+5:  cbz     x20, 8f
+    ldp     x21, x22, [sp, #120]
+    sub     x9, x21, #1
+    cmp     x9, #11
     b.hi    8f
-    add     x21, x21, #1
-    add     x0, x19, #2                     /* DD */
-    DER_TIME_DIGITS 2
-    sub     x22, x0, #1
-    cmp     x22, #30
+    cbz     x22, 8f
+    cmp     x21, #2
+    b.eq    6f
+    /* Alternate 31 and 30, reversing parity in August. */
+    eor     x9, x21, x21, lsr #3
+    and     x9, x9, #1
+    add     x9, x9, #30
+    b       7f
+6:  mov     x9, #100
+    udiv    x10, x20, x9
+    msub    x11, x10, x9, x20
+    cmp     x11, #0
+    csel    x10, x10, x20, eq
+    tst     x10, #3
+    cset    x9, eq
+    add     x9, x9, #28
+7:  cmp     x22, x9
     b.hi    8f
-    add     x22, x22, #1
-    add     x0, x19, #4                     /* HH */
-    DER_TIME_DIGITS 2
-    cmp     x0, #23
+    ldp     x9, x10, [sp, #136]
+    ldr     x11, [sp, #152]
+    cmp     x9, #23
     b.hi    8f
-    mov     x9, #3600
-    mul     x23, x0, x9
-    add     x0, x19, #6                     /* MM */
-    DER_TIME_DIGITS 2
-    cmp     x0, #59
+    cmp     x10, #59
     b.hi    8f
-    mov     x9, #60
-    madd    x23, x0, x9, x23
-    add     x0, x19, #8                     /* SS */
-    DER_TIME_DIGITS 2
-    cmp     x0, #60
+    cmp     x11, #59
     b.hi    8f
-    add     x23, x23, x0
-    /* Days from 1970-01-01 (H. Hinnant's days_from_civil), for years 0 and later. */
+    mov     x12, #3600
+    madd    x23, x9, x12, x11
+    mov     x12, #60
+    madd    x23, x10, x12, x23
+    /* Days from 1970-01-01 (H. Hinnant's days_from_civil), for years 1 and later. */
     cmp     x21, #2
     cset    x9, ls
     sub     x20, x20, x9                    /* y */
@@ -342,10 +344,42 @@ LOCAL_FUNCTION quic_der_time
     sub     x15, x15, x13                   /* days, signed */
     MOV64   x13, 86400
     madd    x0, x15, x13, x23
+    mov     x9, #1
     b       9f
-8:  mov     x0, #-1
-9:  LEAVE   32
+8:  mov     x9, #0
+    mov     x0, #0
+9:  stp     x9, x0, [x24]
+    mov     x0, #0
+    LEAVE   64
 END_FUNCTION quic_der_time
+.space 176  /* retain the placement of downstream linked functions */
+
+/* Convert the decoder offsets to the aligned base. Reuse the expired
+ * extent for the time result and keep the following cursor at +24. */
+.macro DER_VALID_TIME slot
+    subs    x3, x1, x0
+    b.lo    8f
+    and     x4, x0, #7
+    stp     x3, x4, [sp, #\slot]
+    sub     x0, x0, x4
+    str     x0, [sp, #(\slot + 16)]
+    add     x1, sp, #\slot
+    add     x2, sp, #(\slot + 32)
+    bl      quic_der_next
+    cbnz    x0, 8f
+    ldp     x4, x0, [sp, #(\slot + 8)]
+    ldp     x5, x6, [sp, #(\slot + 40)]
+    add     x5, x5, x4
+    add     x6, x6, x4
+    stp     x5, x6, [sp, #(\slot + 40)]
+    add     x6, x0, x6
+    str     x6, [sp, #(\slot + 24)]
+    add     x1, sp, #(\slot + 32)
+    add     x2, sp, #\slot
+    bl      quic_der_time
+    ldp     x9, x0, [sp, #\slot]
+    cbz     x9, 8f
+.endm
 
 /* ---------------------------------------------------------------- ECDSA signatures in DER */
 
@@ -674,8 +708,7 @@ END_FUNCTION quic_low_s
 .set X_PROTO_LEN, 184
 .set X_HSIG, 192                        /* the host key signature */
 .set X_HSIG_LEN, 200
-.set X_SAVE_KIND, 208                   /* X_KIND and X_KEYP while an ECDSA host key is read */
-.set X_SAVE_KEYP, 216
+.set X_HOST_KIND, 208                   /* SPKI result for an ECDSA host key */
 .set X_SIZE, 224
 
 /*
@@ -718,191 +751,248 @@ LOCAL_FUNCTION quic_cert_alg
 END_FUNCTION quic_cert_alg
 
 /*
- * quic_cert_spki(p, end) -> 1 when the SubjectPublicKeyInfo content at p is a
- * P-256 key (id-ecPublicKey, prime256v1, 65 bytes from 0x04) or an Ed25519
- * key (32 bytes); X_KIND and X_KEYP get its kind and bytes. Else 0.
- * x24 the context; x19 the end, x20 the end of the AlgorithmIdentifier.
+ * quic_cert_spki(content, n, kind) recognizes canonical SubjectPublicKeyInfo
+ * contents. The two fixed DER prefixes include the BIT STRING header and
+ * unused-bit count. P-256 also requires the uncompressed marker. The verifier
+ * checks the remaining public key bytes. Write zero for unsupported input.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   (32 + 64)
-    mov     x19, x1
-    add     x2, x24, #X_TLV
-    mov     x3, #0x30
-    DER_TAKE_LEGACY (96 + 32)
-    cbz     x0, 8f
-    mov     x21, x0                         /* after the AlgorithmIdentifier */
-    ldr     x22, [x24, #X_TLV + 8]
-    ldr     x20, [x24, #X_TLV + 16]
-    mov     x0, x22
-    mov     x1, x20
-    add     x2, x24, #X_TLV
-    mov     x3, #0x06
-    DER_TAKE_LEGACY (96 + 32)
-    cbz     x0, 8f
-    mov     x22, x0                         /* after the OID */
-    ldr     x0, [x24, #X_TLV + 8]
-    ldr     x1, [x24, #X_TLV + 16]
-    sub     x1, x1, x0
-    adr     x2, 412f
-    mov     x3, #7
-    BYTES_IS (96)
-    cbnz    x0, 1f
-    ldr     x0, [x24, #X_TLV + 8]
-    ldr     x1, [x24, #X_TLV + 16]
-    sub     x1, x1, x0
-    adr     x2, 411f
-    mov     x3, #3
-    BYTES_IS (96)
-    cbz     x0, 8f
-    cmp     x22, x20                        /* Ed25519: no parameters */
-    b.ne    8f
-    mov     x23, #QUIC_CERT_ED25519
-    mov     x25, #33
-    b       2f
-1:  mov     x0, x22                         /* id-ecPublicKey: the curve */
-    mov     x1, x20
-    add     x2, x24, #X_TLV
-    mov     x3, #0x06
-    DER_TAKE_LEGACY (96 + 32)
-    cmp     x0, x20
-    b.ne    8f
-    ldr     x0, [x24, #X_TLV + 8]
-    sub     x1, x20, x0
-    adr     x2, 413f
-    mov     x3, #8
-    BYTES_IS (96)
-    cbz     x0, 8f
-    mov     x23, #QUIC_CERT_P256
-    mov     x25, #66
-2:  mov     x0, x21                         /* the BIT STRING */
-    mov     x1, x19
-    add     x2, x24, #X_TLV
-    mov     x3, #0x03
-    DER_TAKE_LEGACY (96 + 32)
-    cmp     x0, x19
-    b.ne    8f
-    ldr     x9, [x24, #X_TLV + 8]
-    ldr     x10, [x24, #X_TLV + 16]
-    sub     x10, x10, x9
-    cmp     x10, x25
-    b.ne    8f
-    ldrb    w11, [x9]
-    cbnz    w11, 8f                         /* no unused bits */
-    add     x9, x9, #1
-    cmp     x23, #QUIC_CERT_P256
-    b.ne    3f
-    ldrb    w11, [x9]
-    cmp     w11, #4
-    b.ne    8f
-3:  str     x23, [x24, #X_KIND]
-    str     x9, [x24, #X_KEYP]
-    mov     x0, #1
+    UNWIND_END_PROLOGUE
+    ldr     x3, [x1]
+    mov     x4, #0
+    cmp     x3, #89
+    b.ne    7f
+    ldr     x5, [x0]
+    movz    x6, #0x1330
+    movk    x6, #0x0706, lsl #16
+    movk    x6, #0x862a, lsl #32
+    movk    x6, #0xce48, lsl #48
+    cmp     x5, x6
+    b.ne    9f
+    ldr     x5, [x0, #8]
+    movz    x6, #0x023d
+    movk    x6, #0x0601, lsl #16
+    movk    x6, #0x2a08, lsl #32
+    movk    x6, #0x4886, lsl #48
+    cmp     x5, x6
+    b.ne    9f
+    ldr     x5, [x0, #16]
+    movz    x6, #0x3dce
+    movk    x6, #0x0103, lsl #16
+    movk    x6, #0x0307, lsl #32
+    movk    x6, #0x0042, lsl #48
+    cmp     x5, x6
+    b.ne    9f
+    ldrb    w5, [x0, #24]
+    cmp     x5, #4
+    b.ne    9f
+    mov     x4, #QUIC_CERT_P256
     b       9f
-8:  mov     x0, #0
-9:  LEAVE   (32 + 64)
+7:  cmp     x3, #42
+    b.ne    9f
+    ldr     x5, [x0]
+    movz    x6, #0x0530
+    movk    x6, #0x0306, lsl #16
+    movk    x6, #0x652b, lsl #32
+    movk    x6, #0x0370, lsl #48
+    cmp     x5, x6
+    b.ne    9f
+    ldrh    w5, [x0, #8]
+    cmp     x5, #33
+    b.ne    9f
+    mov     x4, #QUIC_CERT_ED25519
+9:  str     x4, [x2]
+    mov     x0, #0
+    ret
 END_FUNCTION quic_cert_spki
+.space 528  /* retain downstream linked placements */
+
+/* X_TLV2 bounds a validated outer SEQUENCE. Stage up to 89 bytes in
+ * CW_TBS, before or after self-signature verification uses that workspace.
+ * Reuse the consumed tag slot for the independent content length. */
+.macro READ_SPKI kind
+    ldp     x8, x9, [x24, #X_TLV2 + 8]
+    sub     x9, x9, x8
+    sub     x10, x9, #1
+    cmp     x10, #88
+    b.hi    8f
+    str     x9, [x24, #X_TLV2]
+    mov     x10, #0
+9471:
+    ldrb    w11, [x8, x10]
+    strb    w11, [x23, x10]
+    add     x10, x10, #1
+    cmp     x10, x9
+    b.lo    9471b
+    mov     x0, x23
+    add     x1, x24, #X_TLV2
+    add     x2, x24, #\kind
+    bl      quic_cert_spki
+    cbnz    x0, 8f
+    ldr     x9, [x24, #\kind]
+.endm
 
 /*
- * quic_cert_exts(p, end) -> 1 when the Extensions content at p is a SEQUENCE
- * of Extension elements with one libp2p extension (X_EXT, X_EXT_END) and no
- * other critical extension outside the six-OID policy; else 0. x24 the context.
- * x19 the end of the list, x20 the position, x21 the end of one Extension,
- * x22 critical.
+ * quic_cert_exts(base, span, outcome) -> status. The span holds count
+ * and offset in an aligned input window. Return found, start and stop,
+ * relative to the DER cursor. Invalid input clears all three words.
+ *
+ * Local storage after saves and spills holds 96 bytes for DER calls,
+ * the result and the critical OID check, then 292 (offset,length) pairs
+ * of u16. Each complete Extension occupies at least seven bytes of
+ * the 2048-byte certificate. The window offset is at most seven.
  */
+.macro EXT_READ limit
+    sub     x9, \limit, x20
+    stp     x9, x20, [sp, #0]
+    mov     x0, x19
+    add     x1, sp, #0
+    add     x2, sp, #16
+    bl      quic_der_next
+    cbnz    x0, 80f
+    ldp     x3, x4, [sp, #16]
+    ldr     x5, [sp, #32]
+    add     x4, x20, x4
+    add     x5, x20, x5
+.endm
+
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 80)
-    mov     x9, x1
-    add     x2, x24, #X_TLV
-    mov     x3, #0x30
-    DER_TAKE_LEGACY (96 + 32)
-    cbz     x0, 8f
-    ldr     x20, [x24, #X_TLV + 8]
-    ldr     x19, [x24, #X_TLV + 16]
-1:  cmp     x20, x19
-    b.hs    5f
-    mov     x0, x20
-    mov     x1, x19
-    add     x2, x24, #X_TLV
-    mov     x3, #0x30
-    DER_TAKE_LEGACY (96 + 32)
-    cbz     x0, 8f
-    mov     x21, x0
-    ldr     x0, [x24, #X_TLV + 8]
-    mov     x1, x21
-    add     x2, x24, #X_TLV2
-    mov     x3, #0x06
-    DER_TAKE_LEGACY (96 + 32)
-    cbz     x0, 8f
-    mov     x20, x0                         /* after the OID */
-    mov     x22, #0
-    mov     x0, x20
-    mov     x1, x21
-    add     x2, x24, #X_TLV
-    DER_NEXT_LEGACY (96 + 32)
-    cbz     x0, 8f
-    ldr     x9, [x24, #X_TLV]
-    cmp     x9, #0x01                       /* critical BOOLEAN */
-    b.ne    2f
-    ldr     x10, [x24, #X_TLV + 8]
-    ldr     x11, [x24, #X_TLV + 16]
-    sub     x12, x11, x10
-    cmp     x12, #1
-    b.ne    8f
-    ldrb    w22, [x10]
-    mov     x20, x11
-    mov     x0, x20
-    mov     x1, x21
-    add     x2, x24, #X_TLV
-    DER_NEXT_LEGACY (96 + 32)
-    cbz     x0, 8f
-    ldr     x9, [x24, #X_TLV]
-2:  cmp     x9, #0x04                       /* extnValue */
-    b.ne    8f
-    ldr     x9, [x24, #X_TLV + 16]
-    cmp     x9, x21
-    b.ne    8f
-    ldr     x0, [x24, #X_TLV2 + 8]
-    ldr     x1, [x24, #X_TLV2 + 16]
-    sub     x1, x1, x0
-    adr     x2, 414f
-    mov     x3, #10
-    BYTES_IS (96)
-    cbz     x0, 3f
-    ldr     x9, [x24, #X_EXT]
-    cbnz    x9, 8f                          /* two libp2p extensions */
-    ldr     x9, [x24, #X_TLV + 8]
-    ldr     x10, [x24, #X_TLV + 16]
-    str     x9, [x24, #X_EXT]
-    str     x10, [x24, #X_EXT_END]
-    b       4f
-3:  cbz     x22, 4f                         /* a critical extension: check the six-OID policy */
-    ldr     x0, [x24, #X_TLV2 + 8]
-    ldr     x1, [x24, #X_TLV2 + 16]
-    subs    x1, x1, x0
-    b.lo    8f
-    cmp     x1, #3
-    b.ne    8f
-    /* The parsed OID spans three bytes. Stage it at an aligned base. */
-    ldrb    w9, [x0]
-    ldrb    w10, [x0, #1]
-    ldrb    w11, [x0, #2]
-    strb    w9, [sp, #112]
-    strb    w10, [sp, #113]
-    strb    w11, [sp, #114]
-    str     x1, [sp, #96]
-    add     x0, sp, #112
-    add     x1, sp, #96
-    add     x2, sp, #104
+    ENTER   0, 1264
+    mov     x19, x0
+    mov     x23, x2
+    ldp     x21, x20, [x1]
+    str     x20, [sp, #40]
+    stp     xzr, xzr, [sp, #48]
+    add     x21, x20, x21
+    add     x24, sp, #96
+    EXT_READ x21
+    cmp     x3, #0x30
+    b.ne    80f
+    cmp     x5, x21
+    b.ne    80f
+    mov     x20, x4
+10: cmp     x20, x21
+    b.eq    70f
+    EXT_READ x21
+    cmp     x3, #0x30
+    b.ne    80f
+    mov     x22, x5
+    mov     x20, x4
+    EXT_READ x22
+    cmp     x3, #6
+    b.ne    80f
+    mov     x25, x4
+    sub     x26, x5, x4
+    cbz     x26, 80f
+    mov     x20, x5
+    /* Minimal base-128 subidentifiers, ending at an octet boundary. */
+    mov     x9, x25
+    mov     x10, #0
+    mov     x28, #0
+20: ldrb    w11, [x19, x9]
+    tbnz    x10, #7, 21f
+    cmp     x11, #128
+    b.eq    80f
+21: lsl     x28, x28, #8
+    orr     x28, x28, x11
+    mov     x10, x11
+    add     x9, x9, #1
+    cmp     x9, x20
+    b.lo    20b
+    tbnz    x10, #7, 80f
+    /* Reject any repeated identifier, including noncritical ones. */
+    add     x9, sp, #96
+30: cmp     x9, x24
+    b.eq    40f
+    ldrh    w10, [x9]
+    ldrh    w11, [x9, #2]
+    add     x9, x9, #4
+    cmp     x11, x26
+    b.ne    30b
+    add     x10, x19, x10
+    add     x11, x19, x25
+    mov     x12, #0
+31: ldrb    w13, [x10, x12]
+    ldrb    w14, [x11, x12]
+    cmp     x13, x14
+    b.ne    30b
+    add     x12, x12, #1
+    cmp     x12, x26
+    b.lo    31b
+    b       80f
+40: mov     x27, #0
+    EXT_READ x22
+    cmp     x3, #1
+    b.ne    50f
+    sub     x9, x5, x4
+    cmp     x9, #1
+    b.ne    80f
+    ldrb    w9, [x19, x4]
+    cmp     x9, #255
+    b.ne    80f
+    mov     x27, #1
+    mov     x20, x5
+    EXT_READ x22
+50: cmp     x3, #4
+    b.ne    80f
+    cmp     x5, x22
+    b.ne    80f
+    strh    w25, [x24]
+    strh    w26, [x24, #2]
+    add     x24, x24, #4
+    cmp     x26, #10
+    b.ne    60f
+    movz    x9, #0x0101
+    movk    x9, #0xa25a, lsl #16
+    movk    x9, #0x0183, lsl #32
+    movk    x9, #0x0104, lsl #48
+    cmp     x28, x9
+    b.ne    60f
+    add     x9, x19, x25
+    ldrb    w10, [x9]
+    cmp     x10, #0x2b
+    b.ne    60f
+    ldrb    w10, [x9, #1]
+    cmp     x10, #6
+    b.ne    60f
+    ldr     x9, [sp, #40]
+    sub     x4, x4, x9
+    sub     x5, x5, x9
+    stp     x4, x5, [sp, #48]
+    b       65f
+60: cbz     x27, 65f
+    cmp     x26, #3
+    b.ne    80f
+    add     x9, x19, x25
+    ldrb    w10, [x9]
+    ldrb    w11, [x9, #1]
+    ldrb    w12, [x9, #2]
+    strb    w10, [sp, #64]
+    strb    w11, [sp, #65]
+    strb    w12, [sp, #66]
+    str     x26, [sp, #72]
+    add     x0, sp, #64
+    add     x1, sp, #72
+    add     x2, sp, #80
     bl      quic_ext_understood
-    ldr     x9, [sp, #104]
-    cbz     x9, 8f
-4:  mov     x20, x21
-    b       1b
-5:  mov     x0, #1
-    b       9f
-8:  mov     x0, #0
-9:  LEAVE   (32 + 80)
+    cbnz    x0, 80f
+    ldr     x9, [sp, #80]
+    cbz     x9, 80f
+65: mov     x20, x22
+    b       10b
+70: ldp     x4, x5, [sp, #48]
+    cbz     x4, 80f
+    mov     x3, #1
+    b       90f
+80: mov     x3, #0
+    mov     x4, #0
+    mov     x5, #0
+90: stp     x3, x4, [x23]
+    str     x5, [x23, #16]
+    mov     x0, #0
+    LEAVE   0, 1264
 END_FUNCTION quic_cert_exts
+.space 32  /* retain downstream linked placements */
 
 /*
  * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
@@ -1155,10 +1245,6 @@ LOCAL_FUNCTION quic_host_verify
 2:  cmp     x9, #QUIC_KEY_ECDSA
     b.ne    8f
     /* An ECDSA host key: a P-256 SubjectPublicKeyInfo, read with the SPKI steps. */
-    ldr     x9, [x24, #X_KIND]
-    ldr     x10, [x24, #X_KEYP]
-    str     x9, [x24, #X_SAVE_KIND]
-    str     x10, [x24, #X_SAVE_KEYP]
     ldr     x0, [x24, #X_HOST_DATA]
     ldr     x1, [x24, #X_HOST_LEN]
     add     x1, x0, x1
@@ -1169,33 +1255,19 @@ LOCAL_FUNCTION quic_host_verify
     ldr     x10, [x24, #X_HOST_LEN]
     add     x9, x9, x10
     cmp     x0, x9
-    b.ne    7f
-    ldr     x0, [x24, #X_TLV2 + 8]
-    ldr     x1, [x24, #X_TLV2 + 16]
-    bl      quic_cert_spki
-    cbz     x0, 7f
-    ldr     x9, [x24, #X_KIND]
+    b.ne    8f
+    READ_SPKI X_HOST_KIND
     cmp     x9, #QUIC_CERT_P256
-    b.ne    7f
+    b.ne    8f
     add     x0, x23, #CW_KEY
-    ldr     x1, [x24, #X_KEYP]
+    add     x1, x23, #24
     mov     x2, #65
     COPY_BYTES 0
-    ldr     x9, [x24, #X_SAVE_KIND]
-    ldr     x10, [x24, #X_SAVE_KEYP]
-    str     x9, [x24, #X_KIND]
-    str     x10, [x24, #X_KEYP]
     add     x0, x23, #CW_KEY
     add     x1, x23, #CW_HASH
     add     x2, x23, #CW_SIG
     add     x3, x23, #CW_VALID
     CALL_GLOBAL crypto_p256_verify
-    b       5f
-7:  ldr     x9, [x24, #X_SAVE_KIND]
-    ldr     x10, [x24, #X_SAVE_KEYP]
-    str     x9, [x24, #X_KIND]
-    str     x10, [x24, #X_KEYP]
-    b       8f
 5:  cbnz    x0, 8f
     ldr     x0, [x23, #CW_VALID]
     b       9f
@@ -1329,34 +1401,16 @@ LOCAL_FUNCTION quic_cert_check
     mov     x25, x0
     ldr     x0, [x24, #X_TLV2 + 8]
     ldr     x1, [x24, #X_TLV2 + 16]
-    add     x2, x24, #X_TLV
-    DER_NEXT_LEGACY (96 + COPY_LOCALS)
-    cbz     x0, 8f
-    ldr     x0, [x24, #X_TLV]
-    ldr     x1, [x24, #X_TLV + 8]
-    ldr     x2, [x24, #X_TLV + 16]
-    sub     x2, x2, x1
-    bl      quic_der_time
-    cmn     x0, #1
-    b.eq    8f
+    DER_VALID_TIME (96 + COPY_LOCALS)
     cmp     x21, x0                         /* not before */
     b.lt    8f
-    ldr     x0, [x24, #X_TLV + 16]
+    ldr     x0, [sp, #((96 + COPY_LOCALS) + 24)]
     ldr     x1, [x24, #X_TLV2 + 16]
-    add     x2, x24, #X_TLV
-    DER_NEXT_LEGACY (96 + COPY_LOCALS)
-    cbz     x0, 8f
-    ldr     x9, [x24, #X_TLV + 16]
+    DER_VALID_TIME (96 + COPY_LOCALS)
+    ldr     x9, [sp, #((96 + COPY_LOCALS) + 24)]
     ldr     x10, [x24, #X_TLV2 + 16]
     cmp     x9, x10
     b.ne    8f
-    ldr     x0, [x24, #X_TLV]
-    ldr     x1, [x24, #X_TLV + 8]
-    ldr     x2, [x24, #X_TLV + 16]
-    sub     x2, x2, x1
-    bl      quic_der_time
-    cmn     x0, #1
-    b.eq    8f
     cmp     x21, x0                         /* not after */
     b.gt    8f
     mov     x0, x25                         /* subject */
@@ -1374,32 +1428,42 @@ LOCAL_FUNCTION quic_cert_check
     cbz     x0, 8f
     str     x0, [x24, #X_SPKI_END]
     mov     x25, x0
-    ldr     x0, [x24, #X_TLV2 + 8]
-    ldr     x1, [x24, #X_TLV2 + 16]
-    bl      quic_cert_spki
-    cbz     x0, 8f
-2:  cmp     x25, x26                        /* issuerUniqueID, subjectUniqueID, extensions */
-    b.hs    3f
+    READ_SPKI X_KIND
+    cbz     x9, 8f
+    ldr     x10, [x24, #X_TLV2 + 8]
+    cmp     x9, #QUIC_CERT_P256
+    add     x11, x10, #24
+    add     x10, x10, #10
+    csel    x10, x11, x10, eq
+    str     x10, [x24, #X_KEYP]
+    /* The extensions wrapper must be the final TBSCertificate field. */
+    cmp     x25, x26
+    b.hs    8f
     mov     x0, x25
     mov     x1, x26
     add     x2, x24, #X_TLV2
     DER_NEXT_LEGACY (96 + COPY_LOCALS)
     cbz     x0, 8f
-    ldr     x9, [x24, #X_TLV2]
-    cmp     x9, #0xA3
+    ldr     x9, [x24, #X_TLV2 + 16]
+    cmp     x9, x26
     b.ne    8f
-    ldr     x9, [x24, #X_EXT]
-    cbnz    x9, 8f
-    ldr     x0, [x24, #X_TLV2 + 8]
-    ldr     x1, [x24, #X_TLV2 + 16]
-    mov     x25, x1                         /* after the extensions */
+    ldp     x9, x25, [x24, #X_TLV2]
+    cmp     x9, #0xa3
+    b.ne    8f
+    sub     x9, x26, x25
+    and     x10, x25, #7
+    stp     x9, x10, [sp, #96]
+    sub     x0, x25, x10
+    add     x1, sp, #96
+    add     x2, x24, #X_TLV
     bl      quic_cert_exts
-    cbz     x0, 8f
-    ldr     x9, [x24, #X_EXT]
+    cbnz    x0, 8f
+    ldp     x9, x10, [x24, #X_TLV]
     cbz     x9, 8f
-    b       2b
-3:  ldr     x9, [x24, #X_EXT]
-    cbz     x9, 8f
+    ldr     x11, [x24, #X_TLV + 16]
+    add     x10, x25, x10
+    add     x11, x25, x11
+    stp     x10, x11, [x24, #X_EXT]
     ldr     x9, [x24, #X_KIND]
     ldr     x10, [x24, #X_SIGALG]
     cmp     x9, x10

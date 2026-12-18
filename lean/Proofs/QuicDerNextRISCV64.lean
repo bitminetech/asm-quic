@@ -48,13 +48,12 @@ private theorem resultEq (p : Public) :
   rfl
 
 
-private def specMemory (p : Public) (s : Guest) :=
+def specMemory (p : Public) (s : Guest) :=
   match (results p).2 with
   | none => s.machine.mem
   | some (tag, start, stop) =>
-    let phys := s.physicalAt s.output
-    (patchWord (patchWord (patchWord s.machine phys tag) (address phys 8) start)
-      (address phys 16) stop).mem
+    (patchWord (patchWord (patchWord s.machine (s.physicalAt s.output) tag)
+      (s.physicalAt (address s.output 8)) start) (s.physicalAt (address s.output 16)) stop).mem
 
 private theorem next (b : Address) (i j : Nat) :
     address b i + BitVec.ofNat 64 j = address b (i + j) := by
@@ -952,7 +951,7 @@ private theorem modelWalk {l s} (h : Loaded l s) :
                 rw [mem]
                 simpa [specMemory, result, outcomeOf] using initial
 
-private theorem modelExec {l s} (h : Loaded l s) :
+theorem modelExec {l s} (h : Loaded l s) :
     ∃ t, registered.run l s (trace (key l s)) t ∧
       t.physicalAt = s.physicalAt ∧
       t.machine.regs.get? .x10 = some (results (key l s)).1 ∧
@@ -1009,57 +1008,64 @@ private theorem outputWords {l s t} (h : Loaded l s)
     exact ⟨all, fun a _ => congrFun all a⟩
   | some v =>
     rcases v with ⟨tag, start, stop⟩
-    let phys := s.physicalAt s.output
-    let a := patchWord s.machine phys tag
-    let b := patchWord a (address phys 8) start
-    let c := patchWord b (address phys 16) stop
-    have memory : t.machine.mem = c.mem := by simpa [specMemory, value, c, b, a, phys] using mem
-    have physical (off j : Nat) (bound : off + j < 24) :
-        s.physicalAt (address (address s.output off) j) = address phys (off + j) := by
-      rw [addressSplit]
-      exact h.physicalOutput _ bound
-    have outsideWord (q : Address) (off j : Nat) (hb : off + j < 24)
-        (block : q = address phys (off + j)) (atOffset : Nat)
-        (good : atOffset + 8 ≤ 24) (apart : ∀ i < 8, off + j ≠ atOffset + i) :
-        ∀ i < 8, q.toNat ≠ (address phys atOffset + BitVec.ofNat 64 i).toNat := by
-      intro i hi
-      rw [block, next]
-      exact separateOffsets phys _ _ hb (by omega) (apart i hi)
+    let phys (k : Nat) := s.physicalAt (address s.output (8*k))
+    let a := patchWord s.machine (phys 0) tag
+    let b := patchWord a (phys 1) start
+    let c := patchWord b (phys 2) stop
+    have memory : t.machine.mem = c.mem := by
+      simpa [specMemory, value, c, b, a, phys, address] using mem
+    have apart (k j w : Nat) (hk : k < 3) (hj : j < 8) (hw : w < 3) (ne : k ≠ w) :
+        ∀ i < 8, (address (phys k) j).toNat ≠ (phys w + BitVec.ofNat 64 i).toNat := by
+      intro i hi eq
+      have alias := h.outputNoSynonym (address (address s.output (8*k)) j) w hw i hi
+        ((h.physicalOutput k hk j hj).trans (BitVec.eq_of_toNat_eq eq))
+      rw [addressSplit,addressSplit] at alias
+      exact separateOffsets s.output _ _ (by omega) (by omega) (by omega) (congrArg BitVec.toNat alias)
     refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
     · apply readWord
       intro j hj
-      have hp : s.physicalAt (address s.output j) = address phys j := h.physicalOutput _ (by omega)
+      have hp : s.physicalAt (address s.output j) = address (phys 0) j := by
+        simpa [phys,address] using h.physicalOutput 0 (by decide) j hj
       unfold before
-      rw [same, hp, memory]
-      have p16 := outsideWord (address phys j) 0 j (by omega) (by simp) 16 (by decide) (by omega)
-      have p8 := outsideWord (address phys j) 0 j (by omega) (by simp) 8 (by decide) (by omega)
-      rw [show c = patchWord b (address phys 16) stop from rfl, patchWord_outside _ _ _ _ p16,
-        show b = patchWord a (address phys 8) start from rfl, patchWord_outside _ _ _ _ p8]
-      exact congrArg (fun o => Option.getD o 0) (patchWord_byte s.machine phys tag j hj)
+      rw [same,hp,memory,show c = patchWord b (phys 2) stop from rfl,
+        patchWord_outside _ _ _ _ (apart 0 j 2 (by decide) hj (by decide) (by decide)),
+        show b = patchWord a (phys 1) start from rfl,
+        patchWord_outside _ _ _ _ (apart 0 j 1 (by decide) hj (by decide) (by decide))]
+      exact congrArg (fun o => Option.getD o 0) (patchWord_byte s.machine (phys 0) tag j hj)
     · apply readWord
       intro j hj
+      have hp : s.physicalAt (address (address s.output 8) j) = address (phys 1) j :=
+        h.physicalOutput 1 (by decide) j hj
       unfold before
-      rw [same, physical 8 j (by omega), memory]
-      have apart := outsideWord (address phys (8 + j)) 8 j (by omega) rfl 16 (by decide) (by omega)
-      rw [show c = patchWord b (address phys 16) stop from rfl, patchWord_outside _ _ _ _ apart, ← next]
-      exact congrArg (fun o => Option.getD o 0) (patchWord_byte a (address phys 8) start j hj)
+      rw [same,hp,memory,show c = patchWord b (phys 2) stop from rfl,
+        patchWord_outside _ _ _ _ (apart 1 j 2 (by decide) hj (by decide) (by decide))]
+      exact congrArg (fun o => Option.getD o 0) (patchWord_byte a (phys 1) start j hj)
     · apply readWord
       intro j hj
+      have hp : s.physicalAt (address (address s.output 16) j) = address (phys 2) j :=
+        h.physicalOutput 2 (by decide) j hj
       unfold before
-      rw [same, physical 16 j (by omega), memory, ← next]
-      exact congrArg (fun o => Option.getD o 0) (patchWord_byte b (address phys 16) stop j hj)
+      rw [same,hp,memory]
+      exact congrArg (fun o => Option.getD o 0) (patchWord_byte b (phys 2) stop j hj)
     · intro q hq
       unfold before
-      rw [same, memory]
-      have outside (k : Nat) (hk : k + 8 ≤ 24) :
-          ∀ i < 8, (s.physicalAt q).toNat ≠ (address phys k + BitVec.ofNat 64 i).toNat := by
+      rw [same,memory]
+      have outside (k : Nat) (hk : k < 3) :
+          ∀ i < 8, (s.physicalAt q).toNat ≠ (phys k + BitVec.ofNat 64 i).toNat := by
         intro i hi eq
-        rw [next] at eq
-        exact h.outputNoSynonym q hq _ (by omega) (BitVec.eq_of_toNat_eq eq)
-      rw [show c = patchWord b (address phys 16) stop from rfl, patchWord_outside _ _ _ _ (outside 16 (by decide)),
-        show b = patchWord a (address phys 8) start from rfl, patchWord_outside _ _ _ _ (outside 8 (by decide))]
-      exact congrArg (fun o => Option.getD o 0) (patchWord_outside s.machine phys tag _
-        (by simpa [address] using outside 0 (by decide)))
+        have alias := h.outputNoSynonym q k hk i hi (BitVec.eq_of_toNat_eq eq)
+        have valid : s.output.toNat + 24 ≤ 2^64 := h.geometry.outputValid
+        apply hq
+        rw [alias,addressSplit]
+        have bound : 8 * k + i < 2^64 := by omega
+        simp only [region,Quic.Baseline.Region.Contains,address,BitVec.toNat_add,
+          BitVec.toNat_ofNat,Nat.mod_eq_of_lt bound,
+          Nat.mod_eq_of_lt (by omega : s.output.toNat + (8 * k + i) < 2^64)]
+        omega
+      rw [show c = patchWord b (phys 2) stop from rfl, patchWord_outside _ _ _ _ (outside 2 (by decide)),
+        show b = patchWord a (phys 1) start from rfl, patchWord_outside _ _ _ _ (outside 1 (by decide))]
+      exact congrArg (fun o => Option.getD o 0) (patchWord_outside s.machine (phys 0) tag _
+        (outside 0 (by decide)))
 
 theorem linux_equal : LinuxExpected := by
   have result {l s t events} (h : Loaded l s) (run : registered.run l s events t) :

@@ -412,43 +412,68 @@ quic_der_digits(p, n, number) -> status
 
 ## Function `quic_der_time`
 
-Reads a UTCTime or a GeneralizedTime as a Unix time in seconds (RFC 5280 section 4.1.2.5).
+Reads a UTCTime or GeneralizedTime as signed Unix seconds (RFC 5280 section 4.1.2.5).
 
 ### Signature
 
 ```
-quic_der_time(tag, p, n) -> time
+quic_der_time(base, tlv, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `tag` | input | u64: 0x17 or 0x18 |
-| `p` | input | `n` bytes |
-| `n` | input | u64 |
+| `base` | Input | Aligned byte window that contains the DER content |
+| `tlv` | Input | Three little-endian u64 words holding the one-byte tag, content start offset and exclusive stop offset relative to `base` |
+| `outcome` | Output | Two little-endian 64-bit words holding validity and signed seconds |
+
+### Returns
+
+- Status 0 for every permitted call. A malformed time produces two zero words.
+  A valid time produces validity 1 and the two's-complement timestamp,
+  including −1 for the last second of 1969.
+
+### Caller must
+
+- Align all three buffers to eight bytes. Establish the accessible window
+  independently, with start ≤ stop ≤ window size and no address wrap.
+  Keep the output separate from the inputs, code and stack.
+- Supply the tag in the range 0 to 255. The certificate checker adjusts
+  the decoded offsets for the cursor displacement within the aligned window.
+- Treat the tag, offsets, certificate time bytes and buffer locations as public.
 
 ### Function does
 
-- Takes UTCTime YYMMDDHHMMSSZ with years 1950 to 2049.
-- Takes GeneralizedTime YYYYMMDDHHMMSSZ.
-- Returns a signed time, or NONE when the time is malformed.
+- Check the tag, length and final Z. Read UTCTime as YYMMDDHHMMSSZ
+  with years 1950 to 2049 and GeneralizedTime as YYYYMMDDHHMMSSZ.
+- Parse six decimal fields with [the digit parser](#function-quic_der_digits).
+  Reject year zero, invalid calendar dates, hours above 23 and minutes or
+  seconds above 59, following the [pinned ETHLIB reference](../../lean/Reference/QuicDerTime.lean).
+- Write the two outcome words on every return.
 
 ### Function never
 
-- Makes an OS call.
+- Retains an argument pointer, changes either input or makes an OS call.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-der-time.md)
 
 ### Limits
 
-- Own stack is 96 bytes on x86-64 (including the return address), 128 bytes on ARM64 and 144 bytes on RV64GC. Including the decimal parser call, the maximum is 104 bytes on x86-64, 128 bytes on ARM64 and 144 bytes on RV64GC.
-- Stages each two- or four-byte field in an aligned local buffer before calling the decimal parser. The wire cursor may have any byte alignment.
+- The handler uses 128 bytes on x86-64 including the return address, 160
+  bytes on ARM64 and 176 bytes on RV64GC. The maximum including the
+  decimal parser is 136, 160 and 176 bytes respectively.
+- The content cursor may have any byte alignment. Each decimal field
+  occupies two or four bytes in a separate aligned staging buffer.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_der_time`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Argument order: `tag`, `p`, `n`.
+- Argument order: `base`, `tlv`, `outcome`.
 
 ## Function `quic_der_int_get`
 
@@ -878,42 +903,59 @@ The [Lean reference](../../lean/Reference/QuicCertAlg.lean) uses the pinned [ETH
 
 ## Function `quic_cert_spki`
 
-Reads the SubjectPublicKeyInfo of a certificate.
+Classifies the contents of a SubjectPublicKeyInfo SEQUENCE.
 
 ### Signature
 
 ```
-quic_cert_spki(p, end) -> found
+quic_cert_spki(content, n, kind) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the SubjectPublicKeyInfo content |
-| `end` | input | its end |
+| `content` | Input | Unvalidated DER content bytes after the outer SEQUENCE header |
+| `n` | Input | One little-endian u64 holding the independent byte count |
+| `kind` | Output | One little-endian u64 holding zero, `QUIC_CERT_P256` or `QUIC_CERT_ED25519` |
+
+### Caller must
+
+- Supply eight-byte-aligned buffers. Establish the readable extent of
+  `content` independently of its embedded lengths and set `n` to that extent.
+  Separate the output from the inputs, stack and code.
+- Treat the certificate bytes, count and locations as public.
+- Consume the outer SEQUENCE before calling. The two callers stage up to
+  89 bytes in the aligned work area and reject empty or longer inputs.
 
 ### Function does
 
-- Takes a P-256 key: id-ecPublicKey, prime256v1, 65 bytes from 0x04.
-- Takes an Ed25519 key of 32 bytes.
-- Returns 1 with the kind and key in the context, else 0.
+- Return status zero. Write zero for a malformed or unsupported encoding.
+- Accept the canonical id-ecPublicKey and prime256v1 identifiers followed
+  by a BIT STRING with zero unused bits and 65 bytes beginning with 0x04.
+  The key begins at offset 24 of the 89-byte content.
+- Accept canonical Ed25519 with absent parameters followed by a BIT STRING
+  with zero unused bits and a 32-byte key at offset 10 of the 42-byte content.
 
 ### Function never
 
-- Makes an OS call.
+- Validates the public key point or a signature. Those checks belong to the verifier.
+- Changes either input, retains pointers, calls another function or makes an OS call.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-cert-spki.md)
 
 ### Limits
 
-- Stack of its own: 160 bytes on x86-64 (return address included), 160 bytes on ARM64, 176 bytes on RISC-V.
+- The leaf uses the eight-byte return slot on x86-64 and no stack on ARM64 or RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_cert_spki`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the context of the check in x24, r13, s6.
-- Argument order: `p`, `end`.
+- Argument order: `content`, `n`, `kind`.
 
 ## Function `quic_cert_exts`
 
@@ -922,39 +964,52 @@ Reads the extensions of a certificate.
 ### Signature
 
 ```
-quic_cert_exts(p, end) -> found
+quic_cert_exts(base, span, outcome) -> status
 ```
 
 ### Arguments
 
 | Name | Role | Type |
 |---|---|---|
-| `p` | input | the Extensions content |
-| `end` | input | its end |
+| `base` | input | aligned backing buffer containing the explicit wrapper's content |
+| `span` | input | two little-endian u64 words giving the byte count and initial skip |
+| `outcome` | output | three little-endian u64 words giving found, start and stop |
+
+### Returns
+
+- `QUIC_OK` for both acceptance and rejection. The output records the parsing decision.
 
 ### Caller must
 
-- Provide `p` and `end` within the readable enclosing buffer established by `quic_cert_check`.
+- Supply eight-byte-aligned buffers. The 16-byte span describes at most 2,048 bytes after a skip of zero to seven bytes. Establish readability independently through the complete input, including the skipped prefix. Neither the cursor nor the exclusive end may wrap.
+- Keep the writable 24-byte outcome disjoint from both inputs, code, continuation and stack. The stack must be disjoint from the inputs.
+- Supply only public certificate data and lengths.
 
 ### Function does
 
-- Returns 1 when the content is a SEQUENCE of Extension elements with one libp2p extension (1.3.6.1.4.1.53594.1.1) and every other critical extension is allowed by [the local extension policy](#function-quic_ext_understood), else 0.
+- Requires exactly one DER SEQUENCE filling the span. Each Extension contains a canonical nonempty OID, an optional explicit TRUE and an OCTET STRING. Rejects trailing bytes and any repeated OID, including a repeated noncritical one.
+- Requires one libp2p extension (1.3.6.1.4.1.53594.1.1). Applies [the local extension policy](#function-quic_ext_understood) to every other critical extension.
+- Writes one and the half-open byte offsets of the libp2p OCTET STRING content relative to `base + skip` on acceptance. An empty value has equal start and stop offsets. Writes three zeros on rejection.
 
 ### Function never
 
-- Makes an OS call.
+- Changes the inputs, retains pointers or makes an OS call.
+
+### Verification
+
+- [Linked `equal` proofs and disclosure for all seven targets](../formal/quic-cert-exts.md)
 
 ### Limits
 
-- Stack of its own: 208 bytes on x86-64 (return address included), 208 bytes on ARM64, 224 bytes on RISC-V.
+- Each Extension consumes at least seven bytes. The 292-entry duplicate table holds two 16-bit offsets or lengths per entry.
+- The x86-64 frame uses 1,360 bytes including its return address and 1,368 bytes at peak including a nested return address. Peak stack use is 1,360 bytes on ARM64 and 1,376 bytes on RV64.
 
 ### ABI
 
 - Role: L0.
 - Symbol: `quic_cert_exts`, local to its object.
 - Convention: the core ABI for each ISA (ARCHITECTURE.md section 6).
-- Registers it reads, on ARM64, x86-64, RISC-V: the context of the check in x24, r13, s6.
-- Argument order: `p`, `end`.
+- Argument order: `base`, `span`, `outcome`.
 
 ## Function `quic_ext_understood`
 

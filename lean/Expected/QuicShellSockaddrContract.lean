@@ -6,18 +6,18 @@ namespace Quic.ShellSockaddr.Registered
 open Quic.Put24.Contract
 
 def linkedEntry : Profile → Address
-  | .linuxArm => 0x251df0
-  | .linuxRV => 0x51860
-  | .linuxX86 => 0x243900
+  | .linuxArm => 0x251db0
+  | .linuxRV => 0x51820
+  | .linuxX86 => 0x2438c0
   | .macosArm => 0x100013fc0
   | .macosX86 => 0x100014450
   | .windowsArm => 0x14001cc50
   | .windowsX86 => 0x14001f5a0
 
 def linkedCalls : Profile → List Address
-  | .linuxArm => [0x252014, 0x252148]
-  | .linuxRV => [0x51a22, 0x51b36]
-  | .linuxX86 => [0x243ad0, 0x243bd2]
+  | .linuxArm => [0x251fd4, 0x252108]
+  | .linuxRV => [0x519e2, 0x51af6]
+  | .linuxX86 => [0x243a90, 0x243b92]
   | .macosArm => [0x100014234, 0x100014358]
   | .macosX86 => [0x100014682, 0x100014772]
   | .windowsArm => [0x14001cf10, 0x14001d038]

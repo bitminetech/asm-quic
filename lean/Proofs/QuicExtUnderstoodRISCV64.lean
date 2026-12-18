@@ -324,7 +324,7 @@ private theorem suffixTrace (p : Public) :
   unfold trace
   cases route p.bytes <;> rfl
 
-private theorem modelExec {l s} (h : Loaded l s) :
+theorem modelExec {l s} (h : Loaded l s) :
     ∃ t, registered.run l s (trace (key l s)) t ∧
       t.machine.regs.get? .x10 = some 0 ∧
       ProtectedFrame s.footprint s.machine t.machine ∧

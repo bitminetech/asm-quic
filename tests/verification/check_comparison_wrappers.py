@@ -10,8 +10,7 @@ from ci_modules import digest, require
 
 CALLERS = {
     "quic_cid_is": {"quic_tp_read": 3},
-    "quic_bytes_is": {"quic_cert_exts": 1, "quic_cert_spki": 3,
-                      "quic_on_server_hello": 1, "quic_peer_id_ok": 1},
+    "quic_bytes_is": {"quic_on_server_hello": 1, "quic_peer_id_ok": 1},
 }
 
 

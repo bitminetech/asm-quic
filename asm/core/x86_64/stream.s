@@ -883,91 +883,80 @@ LOCAL_FUNCTION quic_rx_limits
     ret
 END_FUNCTION quic_rx_limits
 
-/*
- * quic_on_stream_frame(id, offset, data, len, fin) -> 0 or the error code: a
- * STREAM frame. Its bytes past those delivered join the segments of the
- * stream, in order, overlaps cut.
- * rbp stream, r12 offset, r13 data, X23 len, X24 fin, X25 end, X26 id.
- */
+/* quic_on_stream_frame(state, request, data, outcome) -> status.
+ * The request contains connection offset, stream ID, offset, length,
+ * data skip and FIN. The outcome holds protocol error and stream offset. */
 LOCAL_FUNCTION quic_on_stream_frame
-    ENTER   32, 0, 2
+    ENTER   0
+    mov     %rdi, %r15
     mov     %rsi, %r12
     mov     %rdx, %r13
-    mov     %rcx, X23(%rsp)
-    mov     %r8, 40(%rsp)
-    mov     %rsi, %rax
-    add     %rcx, %rax
+    mov     %rcx, %r14
+    mov     16(%r12), %rbx
+    add     24(%r12), %rbx
     jc      7f
-    mov     %rax, 32(%rsp)
+    mov     %rbx, %rax
     shr     $62, %rax
     jnz     7f
-    mov     %rbx, %rax
-    sub     %r15, %rax
-    mov     %rax, 16(%rsp)
-    mov     %rdi, 24(%rsp)
-    mov     %r15, %rdi
-    lea     16(%rsp), %rsi
-    lea     48(%rsp), %rdx
+    mov     %r14, %rdx
     call    quic_peer_stream
-    mov     48(%rsp), %rax
-    mov     56(%rsp), %rbp
+    mov     8(%r14), %rbp
     test    %rbp, %rbp
     jz      99f
     add     %r15, %rbp
     testq   $SF_RX_DONE, S_FLAGS(%rbp)
-    jnz     9f                              /* reset: late data is not heard */
-    mov     %rbp, %rdi
-    mov     %rbx, %rsi
-    lea     32(%rsp), %rdx
-    lea     48(%rsp), %rcx
-    call    quic_rx_limits
-    mov     48(%rsp), %rax
-    test    %rax, %rax
     jnz     99f
-    mov     S_RX_DONE(%rbp), %rax           /* drop what is delivered */
-    cmp     %rax, %r12
-    jae     2f
-    mov     %rax, %rcx
-    sub     %r12, %rcx
-    cmp     X23(%rsp), %rcx
-    jae     9f
-    add     %rcx, %r13
-    sub     %rcx, X23(%rsp)
-    mov     %rax, %r12
-2:  cmpq    $0, X23(%rsp)
-    je      9f
+    mov     40(%r12), %rax
+    mov     %rbx, 16(%rsp)
+    mov     %rax, 24(%rsp)
     mov     %rbp, %rdi
-    mov     %r12, %rsi
+    mov     (%r12), %rsi
+    add     %r15, %rsi
+    lea     16(%rsp), %rdx
+    mov     %r14, %rcx
+    call    quic_rx_limits
+    cmpq    $0, (%r14)
+    jne     99f
+    mov     S_RX_DONE(%rbp), %rax
+    mov     16(%r12), %rdx
+    cmp     %rdx, %rax
+    cmovb   %rdx, %rax
+    cmp     %rbx, %rax
+    jae     99f
+    mov     %rax, 8(%rsp)
+    sub     %rdx, %rax
+    add     32(%r12), %rax
+    mov     %rax, 24(%rsp)
+    mov     8(%r14), %rax
+    mov     %rax, (%rsp)
+    mov     %r15, %rdi
+    mov     %rsp, %rsi
     mov     %r13, %rdx
-    mov     X23(%rsp), %rcx
+    mov     %r14, %rcx
     call    quic_segment_add
     jmp     99f
-7:  mov     $ERR_FLOW_CONTROL, %eax
-    jmp     99f
-9:  xor     %eax, %eax
-99: LEAVE   32, 0, 2
+7:  movq    $ERR_FLOW_CONTROL, (%r14)
+    movq    $0, 8(%r14)
+99: xor     %eax, %eax
+    LEAVE   0
 END_FUNCTION quic_on_stream_frame
-.space 16
 
-/*
- * quic_segment_add(stream, offset, data, len) -> 0, or ERR_INTERNAL when the
- * heap has no room: the bytes not held yet go into new segments in order.
- * rbp stream, r12 offset, r13 data, X23 end, X24 the link to the next segment,
- * X25 the segment there, X26 the end of the new segment.
- */
+/* quic_segment_add(state, request, data, outcome) -> status.
+ * Walk links in stream order and insert only the missing intervals. */
 LOCAL_FUNCTION quic_segment_add
-    ENTER   COPY_LOCALS + HEAP_ALLOC_LOCALS
-    mov     %rdi, %rbp
-    mov     %rsi, %r12
-    mov     %rdx, %r13
-    lea     (%rsi,%rcx), %rax
-    mov     %rax, X23(%rsp)
-    lea     S_RX_HEAD(%rbp), %rax
-    mov     %rax, X24(%rsp)
-1:  cmp     X23(%rsp), %r12
+    ENTER   16
+    mov     %rdi, %r15
+    mov     %rcx, %rbx
+    mov     (%rsi), %rbp
+    mov     8(%rsi), %r12
+    mov     16(%rsi), %r14
+    mov     24(%rsi), %r13
+    add     %rdx, %r13
+    add     %r15, %rbp
+    add     $S_RX_HEAD, %rbp
+1:  cmp     %r14, %r12
     jae     8f
-    mov     X24(%rsp), %rax
-    mov     (%rax), %rcx
+    mov     (%rbp), %rcx
     mov     %rcx, X25(%rsp)
     test    %rcx, %rcx
     jz      3f
@@ -976,31 +965,24 @@ LOCAL_FUNCTION quic_segment_add
     mov     R_LEN(%rax), %r8
     add     %rdx, %r8
     cmp     %r8, %r12
-    jb      2f
-    lea     R_NEXT(%rax), %rcx              /* this segment ends before: on */
-    mov     %rcx, X24(%rsp)
-    jmp     1b
-2:  cmp     %rdx, %r12
-    jae     21f
-    mov     %rdx, X26(%rsp)                 /* a new segment before it, up to its start */
-    cmp     %rdx, X23(%rsp)
-    jae     4f
-    mov     X23(%rsp), %rcx
-    mov     %rcx, X26(%rsp)
-    jmp     4f
-21: mov     %r8, %rcx                       /* inside it: skip what it holds */
+    jae     2f
+    cmp     %rdx, %r12
+    jb      21f
+    cmp     %r14, %r8
+    jae     8f
+    mov     %r8, %rcx
     sub     %r12, %rcx
-    add     %rcx, %r12
     add     %rcx, %r13
-    lea     R_NEXT(%rax), %rcx
-    mov     %rcx, X24(%rsp)
+    mov     %r8, %r12
+2:  mov     %rax, %rbp
     jmp     1b
-3:  mov     X23(%rsp), %rax                 /* past every segment */
-    mov     %rax, X26(%rsp)
-4:  mov     X26(%rsp), %rdi
-    sub     %r12, %rdi
-    add     $R_DATA, %rdi
-    HEAP_ALLOC COPY_LOCALS
+3:  mov     %r14, %rdx
+21: cmp     %r14, %rdx
+    cmova   %r14, %rdx
+    mov     %rdx, X26(%rsp)
+    sub     %r12, %rdx
+    lea     R_DATA(%rdx), %rdi
+    HEAP_ALLOC 0
     test    %rax, %rax
     jz      7f
     lea     (%r15,%rax), %rcx
@@ -1010,76 +992,85 @@ LOCAL_FUNCTION quic_segment_add
     mov     X26(%rsp), %rdx
     sub     %r12, %rdx
     mov     %rdx, R_LEN(%rcx)
-    mov     X24(%rsp), %r8
-    mov     %rax, (%r8)
-    lea     R_NEXT(%rcx), %r8
-    mov     %r8, X24(%rsp)
-    lea     R_DATA(%rcx), %rdi
-    mov     %r13, %rsi
-    COPY_BYTES 0
-    mov     X26(%rsp), %rcx
-    sub     %r12, %rcx
-    add     %rcx, %r13
+    mov     %rax, (%rbp)
+    mov     %rcx, %rbp
+    add     $R_DATA, %rcx
+5:  movzbq  (%r13), %rax
+    movb    %al, (%rcx)
+    add     $1, %r13
+    add     $1, %rcx
+    sub     $1, %rdx
+    jnz     5b
     mov     X26(%rsp), %r12
     jmp     1b
 7:  mov     $ERR_INTERNAL, %eax
     jmp     9f
 8:  xor     %eax, %eax
-9:  LEAVE   COPY_LOCALS + HEAP_ALLOC_LOCALS
+9:  mov     %rax, (%rbx)
+    xor     %eax, %eax
+    LEAVE   16
 END_FUNCTION quic_segment_add
+.space 96  /* retain downstream function placement */
 
 /*
- * quic_on_reset_stream(id, code, final) -> 0 or the error code: the peer reset
- * its side: the final size is checked and counted, the segments go, and the
- * application hears STREAM_RESET with the code. rbp stream, X23 code, X24 final.
+ * quic_on_reset_stream(state, request, outcome) -> status.
+ * The peer lookup reads the first two words. Receive credit uses the last
+ * two. Keep the slot offset live in the second outcome word through both.
  */
 LOCAL_FUNCTION quic_on_reset_stream
-    ENTER   32, 0, 1
-    mov     %rsi, X23(%rsp)
-    mov     %rdx, X24(%rsp)
-    mov     %rbx, %rax
-    sub     %r15, %rax
-    mov     %rax, 32(%rsp)
-    mov     %rdi, 40(%rsp)
-    mov     %r15, %rdi
-    lea     32(%rsp), %rsi
-    lea     48(%rsp), %rdx
+    push    %rbx
+    UNWIND_PUSH %rbx
+    push    %rbp
+    UNWIND_PUSH %rbp
+    push    %r12
+    UNWIND_PUSH %r12
+    UNWIND_END_PROLOGUE
+    mov     %rdi, %rbx
+    mov     %rdx, %rbp
+    mov     %rsi, %r12
     call    quic_peer_stream
-    mov     48(%rsp), %rax
-    mov     56(%rsp), %rbp
-    test    %rbp, %rbp
+    mov     8(%rbp), %rdi
+    test    %rdi, %rdi
     jz      99f
-    add     %r15, %rbp
-    testq   $SF_RX_DONE, S_FLAGS(%rbp)
-    jnz     9f
-    mov     X24(%rsp), %rax
-    mov     %rax, 32(%rsp)
-    movq    $1, 40(%rsp)
-    mov     %rbp, %rdi
-    mov     %rbx, %rsi
-    lea     32(%rsp), %rdx
-    lea     48(%rsp), %rcx
-    call    quic_rx_limits
-    mov     48(%rsp), %rax
-    test    %rax, %rax
+    add     %rbx, %rdi
+    testq   $SF_RX_DONE, S_FLAGS(%rdi)
     jnz     99f
-    mov     X24(%rsp), %rax
-    mov     X23(%rsp), %rcx
-    mov     %rcx, S_RESET_CODE(%rbp)
-    mov     %rax, %rcx                      /* the bytes never delivered count as delivered */
-    sub     S_RX_DONE(%rbp), %rcx
-    add     %rcx, C_RX_DONE(%rbx)
-    mov     %rax, S_RX_DONE(%rbp)
-    mov     S_FLAGS(%rbp), %rax
+    mov     (%r12), %rsi
+    add     %rbx, %rsi
+    lea     24(%r12), %rdx
+    mov     %rbp, %rcx
+    call    quic_rx_limits
+    cmpq    $0, (%rbp)
+    jne     99f
+    mov     8(%rbp), %rdi
+    add     %rbx, %rdi
+    mov     (%r12), %rsi
+    add     %rbx, %rsi
+    mov     16(%r12), %rcx
+    mov     %rcx, S_RESET_CODE(%rdi)
+    mov     24(%r12), %rax
+    mov     %rax, %rcx
+    sub     S_RX_DONE(%rdi), %rcx
+    add     %rcx, C_RX_DONE(%rsi)
+    mov     %rax, S_RX_DONE(%rdi)
+    mov     S_FLAGS(%rdi), %rax
     or      $(SF_RX_DONE | SF_TELL_RESET), %rax
     and     $~SF_TELL_FIN, %rax
-    mov     %rax, S_FLAGS(%rbp)
-    mov     %r15, %rdi
-    lea     56(%rsp), %rsi
+    mov     %rax, S_FLAGS(%rdi)
+    mov     %rbx, %rdi
+    lea     8(%rbp), %rsi
     call    quic_stream_drop_rx
-9:  xor     %eax, %eax
-99: LEAVE   32, 0, 1
+99: UNWIND_BEGIN_EPILOGUE
+    pop     %r12
+    UNWIND_POP %r12
+    pop     %rbp
+    UNWIND_POP %rbp
+    pop     %rbx
+    UNWIND_POP %rbx
+    UNWIND_END_EPILOGUE
+    ret
 END_FUNCTION quic_on_reset_stream
+.space 48  /* retain the placement of downstream linked functions */
 
 /* quic_on_stop_sending(state, request, outcome) -> status.
  * Forward the connection offset and ID, saving the application error across the call. */

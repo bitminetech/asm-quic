@@ -242,91 +242,102 @@ LOCAL_FUNCTION quic_der_digits
     ret
 END_FUNCTION quic_der_digits
 
-/* Stage exactly one wire field and pass three separate aligned buffers. */
-.macro DER_TIME_DIGITS count
-    .if \count == 4
-    movl    (%rdi), %eax
-    movl    %eax, X26(%rsp)
-    .else
-    movw    (%rdi), %ax
-    movw    %ax, X26(%rsp)
-    .endif
-    lea     X26(%rsp), %rdi
-    movq    $\count, X24(%rsp)
-    lea     X24(%rsp), %rsi
-    lea     X25(%rsp), %rdx
-    call    quic_der_digits
-    mov     X25(%rsp), %rax
-.endm
-
-/*
- * quic_der_time(tag, p, n) -> the Unix time in seconds of a UTCTime
- * YYMMDDHHMMSSZ (years 1950 to 2049) or a GeneralizedTime YYYYMMDDHHMMSSZ
- * (RFC 5280 section 4.1.2.5), as a signed number; or the NONE value
- * (all ones) when the time is malformed.
- * rbx p, rbp the year, r12 month, r13 day, X23 seconds of the day.
- */
+/* quic_der_time(base, tlv, outcome) -> status. The aligned input
+ * window contains the content at tlv.start through tlv.stop (exclusive).
+ * The two output words are validity and signed Unix seconds. */
 LOCAL_FUNCTION quic_der_time
-    ENTER   0
-    mov     %rsi, %rbx
-    cmp     $0x17, %rdi
+    ENTER   32
+    mov     %rdx, 64(%rsp)
+    mov     (%rsi), %r13
+    mov     8(%rsi), %rax
+    mov     16(%rsi), %rdx
+    lea     (%rdi,%rax), %rbx
+    sub     %rax, %rdx
+    cmp     $23, %r13
     je      1f
-    cmp     $0x18, %rdi
+    cmp     $24, %r13
     jne     8f
     cmp     $15, %rdx
     jne     8f
-    cmpb    $90, 14(%rbx)                   /* 'Z' */
-    jne     8f
-    mov     %rbx, %rdi
-    DER_TIME_DIGITS 4
-    cmp     $-1, %rax
-    je      8f
-    mov     %rax, %rbp
-    add     $4, %rbx
+    mov     $4, %ebp
     jmp     2f
 1:  cmp     $13, %rdx
     jne     8f
-    cmpb    $90, 12(%rbx)
+    mov     $2, %ebp
+2:  cmpb    $90, -1(%rbx,%rdx)
     jne     8f
-    mov     %rbx, %rdi
-    DER_TIME_DIGITS 2
-    cmp     $-1, %rax
+    lea     16(%rsp), %r12
+    /* Stage the year and five two-digit fields in order. */
+3:  movw    (%rbx), %ax
+    movw    %ax, 8(%rsp)
+    cmp     $4, %rbp
+    jne     4f
+    movw    2(%rbx), %ax
+    movw    %ax, 10(%rsp)
+4:  mov     %rbp, (%rsp)
+    lea     8(%rsp), %rdi
+    mov     %rsp, %rsi
+    mov     %r12, %rdx
+    call    quic_der_digits
+    add     %rbp, %rbx
+    mov     $2, %ebp
+    add     $8, %r12
+    lea     64(%rsp), %rax
+    cmp     %rax, %r12
+    jne     3b
+    mov     16(%rsp), %rbp
+    cmp     $-1, %rbp
     je      8f
-    lea     1900(%rax), %rbp
-    cmp     $50, %rax
-    jae     3f
-    lea     2000(%rax), %rbp
-3:  add     $2, %rbx
-2:  mov     %rbx, %rdi                      /* MM */
-    DER_TIME_DIGITS 2
-    lea     -1(%rax), %r12
-    cmp     $11, %r12
+    cmp     $23, %r13
+    jne     5f
+    cmp     $50, %rbp
+    jae     6f
+    add     $100, %rbp
+6:  add     $1900, %rbp
+5:  test    %rbp, %rbp
+    jz      8f
+    mov     24(%rsp), %r12
+    mov     32(%rsp), %r13
+    lea     -1(%r12), %rax
+    cmp     $11, %rax
     ja      8f
-    inc     %r12
-    lea     2(%rbx), %rdi                   /* DD */
-    DER_TIME_DIGITS 2
-    lea     -1(%rax), %r13
-    cmp     $30, %r13
+    test    %r13, %r13
+    jz      8f
+    cmp     $2, %r12
+    je      6f
+    mov     %r12, %rax
+    shr     $3, %rax
+    xor     %r12, %rax
+    and     $1, %eax
+    add     $30, %eax
+    jmp     7f
+6:  mov     %rbp, %rax
+    xor     %edx, %edx
+    mov     $100, %ecx
+    div     %rcx
+    test    %rdx, %rdx
+    cmovne  %rbp, %rax
+    test    $3, %eax
+    sete    %al
+    movzbl  %al, %eax
+    add     $28, %eax
+7:  cmp     %rax, %r13
     ja      8f
-    inc     %r13
-    lea     4(%rbx), %rdi                   /* HH */
-    DER_TIME_DIGITS 2
+    mov     40(%rsp), %rax
+    mov     48(%rsp), %rdx
+    mov     56(%rsp), %rcx
     cmp     $23, %rax
     ja      8f
+    cmp     $59, %rdx
+    ja      8f
+    cmp     $59, %rcx
+    ja      8f
     imul    $3600, %rax, %rax
+    imul    $60, %rdx, %rdx
+    add     %rdx, %rax
+    add     %rcx, %rax
     mov     %rax, X23(%rsp)
-    lea     6(%rbx), %rdi                   /* MM */
-    DER_TIME_DIGITS 2
-    cmp     $59, %rax
-    ja      8f
-    imul    $60, %rax, %rax
-    add     %rax, X23(%rsp)
-    lea     8(%rbx), %rdi                   /* SS */
-    DER_TIME_DIGITS 2
-    cmp     $60, %rax
-    ja      8f
-    add     %rax, X23(%rsp)
-    /* Days from 1970-01-01 (H. Hinnant's days_from_civil), for years 0 and later. */
+    /* Days from 1970-01-01 (H. Hinnant's days_from_civil), for years 1 and later. */
     cmp     $2, %r12
     ja      4f
     dec     %rbp                            /* y */
@@ -363,10 +374,48 @@ LOCAL_FUNCTION quic_der_time
     sub     $719468, %rax                   /* days, signed */
     imul    $86400, %rax, %rax
     add     X23(%rsp), %rax
+    mov     $1, %ecx
     jmp     9f
-8:  mov     $-1, %rax
-9:  LEAVE   0
+8:  xor     %ecx, %ecx
+    xor     %eax, %eax
+9:  mov     64(%rsp), %rdx
+    mov     %rcx, (%rdx)
+    mov     %rax, 8(%rdx)
+    xor     %eax, %eax
+    LEAVE   32
 END_FUNCTION quic_der_time
+.space 144  /* retain the placement of downstream linked functions */
+
+/* Convert the decoder offsets to the aligned base. Reuse the expired
+ * extent for the time result and keep the following cursor at +24. */
+.macro DER_VALID_TIME slot
+    sub     %rdi, %rsi
+    jb      8f
+    mov     %rsi, \slot(%rsp)
+    mov     %rdi, %rax
+    and     $(7), %eax
+    mov     %rax, (\slot + 8)(%rsp)
+    sub     %rax, %rdi
+    mov     %rdi, (\slot + 16)(%rsp)
+    lea     \slot(%rsp), %rsi
+    lea     (\slot + 32)(%rsp), %rdx
+    call    quic_der_next
+    test    %rax, %rax
+    jnz     8f
+    mov     (\slot + 8)(%rsp), %rax
+    mov     (\slot + 16)(%rsp), %rdi
+    add     %rax, (\slot + 40)(%rsp)
+    add     %rax, (\slot + 48)(%rsp)
+    mov     (\slot + 48)(%rsp), %rax
+    add     %rdi, %rax
+    mov     %rax, (\slot + 24)(%rsp)
+    lea     (\slot + 32)(%rsp), %rsi
+    lea     \slot(%rsp), %rdx
+    call    quic_der_time
+    cmpq    $(0), \slot(%rsp)
+    je      8f
+    mov     (\slot + 8)(%rsp), %rax
+.endm
 
 /* ---------------------------------------------------------------- ECDSA signatures in DER */
 
@@ -685,8 +734,7 @@ END_FUNCTION quic_low_s
 .set X_PROTO_LEN, 184
 .set X_HSIG, 192                        /* the host key signature */
 .set X_HSIG_LEN, 200
-.set X_SAVE_KIND, 208                   /* X_KIND and X_KEYP while an ECDSA host key is read */
-.set X_SAVE_KEYP, 216
+.set X_HOST_KIND, 208                   /* SPKI result for an ECDSA host key */
 .set X_SIZE, 224
 
 /*
@@ -720,95 +768,66 @@ LOCAL_FUNCTION quic_cert_alg
 END_FUNCTION quic_cert_alg
 
 /*
- * quic_cert_spki(p, end) -> 1 when the SubjectPublicKeyInfo content at p is a
- * P-256 key (id-ecPublicKey, prime256v1, 65 bytes from 0x04) or an Ed25519
- * key (32 bytes); X_KIND and X_KEYP get its kind and bytes. Else 0.
- * r13 the context; rbx the end, rbp the end of the AlgorithmIdentifier,
- * X23 after it, X24 after the OID, X25 the kind, X26 the BIT STRING length.
+ * quic_cert_spki(content, n, kind) recognizes canonical SubjectPublicKeyInfo
+ * contents. The two fixed DER prefixes include the BIT STRING header and
+ * unused-bit count. P-256 also requires the uncompressed marker. The verifier
+ * checks the remaining public key bytes. Write zero for unsupported input.
  */
 LOCAL_FUNCTION quic_cert_spki
-    ENTER   (32 + 64)
-    mov     %rsi, %rbx
-    lea     X_TLV(%r13), %rdx
-    mov     $0x30, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, X23(%rsp)                 /* after the AlgorithmIdentifier */
-    mov     (X_TLV + 8)(%r13), %rdi
-    mov     (X_TLV + 16)(%r13), %rbp
-    mov     %rbp, %rsi
-    lea     X_TLV(%r13), %rdx
-    mov     $0x06, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, X24(%rsp)                 /* after the OID */
-    mov     (X_TLV + 8)(%r13), %rdi
-    mov     (X_TLV + 16)(%r13), %rsi
-    sub     %rdi, %rsi
-    lea     412f(%rip), %rdx
-    mov     $7, %ecx
-    BYTES_IS (32)
-    test    %rax, %rax
-    jnz     1f
-    mov     (X_TLV + 8)(%r13), %rdi
-    mov     (X_TLV + 16)(%r13), %rsi
-    sub     %rdi, %rsi
-    lea     411f(%rip), %rdx
-    mov     $3, %ecx
-    BYTES_IS (32)
-    test    %rax, %rax
-    jz      8f
-    cmp     %rbp, X24(%rsp)                 /* Ed25519: no parameters */
-    jne     8f
-    movq    $QUIC_CERT_ED25519, X25(%rsp)
-    movq    $33, X26(%rsp)
-    jmp     2f
-1:  mov     X24(%rsp), %rdi                 /* id-ecPublicKey: the curve */
-    mov     %rbp, %rsi
-    lea     X_TLV(%r13), %rdx
-    mov     $0x06, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    cmp     %rbp, %rax
-    jne     8f
-    mov     (X_TLV + 8)(%r13), %rdi
-    mov     %rbp, %rsi
-    sub     %rdi, %rsi
-    lea     413f(%rip), %rdx
-    mov     $8, %ecx
-    BYTES_IS (32)
-    test    %rax, %rax
-    jz      8f
-    movq    $QUIC_CERT_P256, X25(%rsp)
-    movq    $66, X26(%rsp)
-2:  mov     X23(%rsp), %rdi                 /* the BIT STRING */
-    mov     %rbx, %rsi
-    lea     X_TLV(%r13), %rdx
-    mov     $0x03, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    cmp     %rbx, %rax
-    jne     8f
-    mov     (X_TLV + 8)(%r13), %rax
-    mov     (X_TLV + 16)(%r13), %rcx
-    sub     %rax, %rcx
-    cmp     X26(%rsp), %rcx
-    jne     8f
-    cmpb    $0, (%rax)                      /* no unused bits */
-    jne     8f
-    inc     %rax
-    cmpq    $QUIC_CERT_P256, X25(%rsp)
-    jne     3f
-    cmpb    $4, (%rax)
-    jne     8f
-3:  mov     X25(%rsp), %rcx
-    mov     %rcx, X_KIND(%r13)
-    mov     %rax, X_KEYP(%r13)
-    mov     $1, %eax
+    UNWIND_END_PROLOGUE
+    mov     (%rsi), %rcx
+    xor     %eax, %eax
+    cmp     $89, %rcx
+    jne     7f
+    movabs  $0xce48862a07061330, %r8
+    cmp     %r8, (%rdi)
+    jne     9f
+    movabs  $0x48862a080601023d, %r8
+    cmp     %r8, 8(%rdi)
+    jne     9f
+    movabs  $0x0042030701033dce, %r8
+    cmp     %r8, 16(%rdi)
+    jne     9f
+    cmpb    $4, 24(%rdi)
+    jne     9f
+    mov     $QUIC_CERT_P256, %eax
     jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   (32 + 64)
+7:  cmp     $42, %rcx
+    jne     9f
+    movabs  $0x0370652b03060530, %r8
+    cmp     %r8, (%rdi)
+    jne     9f
+    cmpw    $33, 8(%rdi)
+    jne     9f
+    mov     $QUIC_CERT_ED25519, %eax
+9:  mov     %rax, (%rdx)
+    xor     %eax, %eax
+    ret
 END_FUNCTION quic_cert_spki
+.space 768  /* retain downstream linked placements */
+
+/* X_TLV2 bounds a validated outer SEQUENCE. Stage up to 89 bytes in
+ * CW_TBS, before or after self-signature verification uses that workspace.
+ * Reuse the consumed tag slot for the independent content length. */
+.macro READ_SPKI kind
+    mov     (X_TLV2 + 8)(%r13), %r8
+    mov     (X_TLV2 + 16)(%r13), %rcx
+    sub     %r8, %rcx
+    lea     -1(%rcx), %rax
+    cmp     $88, %rax
+    ja      8f
+    mov     %rcx, X_TLV2(%r13)
+    mov     %r8, %rsi
+    mov     %r12, %rdi
+    rep movsb
+    mov     %r12, %rdi
+    lea     X_TLV2(%r13), %rsi
+    lea     \kind(%r13), %rdx
+    call    quic_cert_spki
+    test    %rax, %rax
+    jnz     8f
+    mov     \kind(%r13), %rax
+.endm
 
 /*
  * quic_ext_understood(oid, n, understood) writes a u64 flag for the six
@@ -841,114 +860,177 @@ LOCAL_FUNCTION quic_ext_understood
 END_FUNCTION quic_ext_understood
 
 /*
- * quic_cert_exts(p, end) -> 1 when the Extensions content at p is a SEQUENCE
- * of Extension elements with one libp2p extension (X_EXT, X_EXT_END) and no
- * other critical extension outside the six-OID policy; else 0.
- * r13 the context. rbx the end of the list, rbp the position, X23 the end of
- * one Extension, X24 critical.
+ * quic_cert_exts(base, span, outcome) -> status. The span holds count
+ * and offset in an aligned input window. Return found, start and stop,
+ * relative to the DER cursor. Invalid input clears all three words.
+ *
+ * Local storage after saves and spills holds 96 bytes for DER calls,
+ * the result and the critical OID check, then 292 (offset,length) pairs
+ * of u16. Each complete Extension occupies at least seven bytes of
+ * the 2048-byte certificate. The window offset is at most seven.
  */
+.macro EXT_READ limit
+    mov     \limit, %rax
+    sub     %rbp, %rax
+    mov     %rax, 32(%rsp)
+    mov     %rbp, 40(%rsp)
+    mov     %rbx, %rdi
+    lea     32(%rsp), %rsi
+    lea     48(%rsp), %rdx
+    call    quic_der_next
+    test    %rax, %rax
+    jnz     80f
+    mov     48(%rsp), %rcx
+    mov     56(%rsp), %r8
+    mov     64(%rsp), %r9
+    add     %rbp, %r8
+    add     %rbp, %r9
+.endm
+
 LOCAL_FUNCTION quic_cert_exts
-    ENTER   (32 + 80)
-    lea     X_TLV(%r13), %rdx
-    mov     $0x30, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    mov     (X_TLV + 8)(%r13), %rbp
-    mov     (X_TLV + 16)(%r13), %rbx
-1:  cmp     %rbx, %rbp
-    jae     5f
-    mov     %rbp, %rdi
-    mov     %rbx, %rsi
-    lea     X_TLV(%r13), %rdx
-    mov     $0x30, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, X23(%rsp)
-    mov     (X_TLV + 8)(%r13), %rdi
-    mov     %rax, %rsi
-    lea     X_TLV2(%r13), %rdx
-    mov     $0x06, %ecx
-    DER_TAKE_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    mov     %rax, %rbp                      /* after the OID */
-    movq    $0, X24(%rsp)
-    mov     %rbp, %rdi
-    mov     X23(%rsp), %rsi
-    lea     X_TLV(%r13), %rdx
-    DER_NEXT_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    mov     X_TLV(%r13), %rax
-    cmp     $0x01, %rax                     /* critical BOOLEAN */
-    jne     2f
-    mov     (X_TLV + 8)(%r13), %rcx
-    mov     (X_TLV + 16)(%r13), %rdx
-    mov     %rdx, %rax
-    sub     %rcx, %rax
+    ENTER   1264
+    mov     %rdi, %rbx
+    mov     %rdx, %r14
+    mov     (%rsi), %r12
+    mov     8(%rsi), %rbp
+    mov     %rbp, 72(%rsp)
+    movq    $0, 80(%rsp)
+    movq    $0, 88(%rsp)
+    add     %rbp, %r12
+    lea     128(%rsp), %r15
+    EXT_READ %r12
+    cmp     $0x30, %rcx
+    jne     80f
+    cmp     %r12, %r9
+    jne     80f
+    mov     %r8, %rbp
+10: cmp     %r12, %rbp
+    je      70f
+    EXT_READ %r12
+    cmp     $0x30, %rcx
+    jne     80f
+    mov     %r9, %r13
+    mov     %r8, %rbp
+    EXT_READ %r13
+    cmp     $6, %rcx
+    jne     80f
+    mov     %r8, (%rsp)
+    mov     %r9, %rbp
+    sub     %r8, %r9
+    jz      80f
+    mov     %r9, 8(%rsp)
+    /* Minimal base-128 subidentifiers, ending at an octet boundary. */
+    mov     %r8, %rax
+    xor     %ecx, %ecx
+    xor     %edx, %edx
+20: movzbq  (%rbx,%rax), %r10
+    test    $128, %ecx
+    jnz     21f
+    cmp     $128, %r10
+    je      80f
+21: shl     $8, %rdx
+    or      %r10, %rdx
+    mov     %r10, %rcx
+    inc     %rax
+    cmp     %rbp, %rax
+    jb      20b
+    test    $128, %ecx
+    jnz     80f
+    mov     %rdx, 24(%rsp)
+    /* Reject any repeated identifier, including noncritical ones. */
+    lea     128(%rsp), %rax
+30: cmp     %r15, %rax
+    je      40f
+    movzwq  (%rax), %rcx
+    movzwq  2(%rax), %rdx
+    add     $4, %rax
+    cmp     %r9, %rdx
+    jne     30b
+    add     %rbx, %rcx
+    lea     (%rbx,%r8), %rdx
+    xor     %esi, %esi
+31: movzbq  (%rcx,%rsi), %r10
+    movzbq  (%rdx,%rsi), %r11
+    cmp     %r10, %r11
+    jne     30b
+    inc     %rsi
+    cmp     %r9, %rsi
+    jb      31b
+    jmp     80f
+40: movq    $0, 16(%rsp)
+    EXT_READ %r13
+    cmp     $1, %rcx
+    jne     50f
+    mov     %r9, %rax
+    sub     %r8, %rax
     cmp     $1, %rax
-    jne     8f
-    movzbl  (%rcx), %eax
-    mov     %rax, X24(%rsp)
-    mov     %rdx, %rbp
-    mov     %rbp, %rdi
-    mov     X23(%rsp), %rsi
-    lea     X_TLV(%r13), %rdx
-    DER_NEXT_LEGACY (32 + 32)
-    test    %rax, %rax
-    jz      8f
-    mov     X_TLV(%r13), %rax
-2:  cmp     $0x04, %rax                     /* extnValue */
-    jne     8f
-    mov     X23(%rsp), %rax
-    cmp     %rax, (X_TLV + 16)(%r13)
-    jne     8f
-    mov     (X_TLV2 + 8)(%r13), %rdi
-    mov     (X_TLV2 + 16)(%r13), %rsi
-    sub     %rdi, %rsi
-    lea     414f(%rip), %rdx
-    mov     $10, %ecx
-    BYTES_IS (32)
-    test    %rax, %rax
-    jz      3f
-    cmpq    $0, X_EXT(%r13)
-    jne     8f                              /* two libp2p extensions */
-    mov     (X_TLV + 8)(%r13), %rax
-    mov     (X_TLV + 16)(%r13), %rcx
-    mov     %rax, X_EXT(%r13)
-    mov     %rcx, X_EXT_END(%r13)
-    jmp     4f
-3:  cmpq    $0, X24(%rsp)                   /* a critical extension: check the six-OID policy */
-    je      4f
-    mov     (X_TLV2 + 8)(%r13), %rdi
-    mov     (X_TLV2 + 16)(%r13), %rsi
-    sub     %rdi, %rsi
-    jb      8f
-    cmp     $3, %rsi
-    jne     8f
-    /* The parsed OID spans three bytes. Stage it at an aligned base. */
-    movb    (%rdi), %al
-    movb    1(%rdi), %cl
-    movb    2(%rdi), %dl
-    movb    %al, 32(%rsp)
-    movb    %cl, 33(%rsp)
-    movb    %dl, 34(%rsp)
-    mov     %rsi, X25(%rsp)
-    lea     32(%rsp), %rdi
-    lea     X25(%rsp), %rsi
-    lea     X26(%rsp), %rdx
+    jne     80f
+    cmpb    $255, (%rbx,%r8)
+    jne     80f
+    movq    $1, 16(%rsp)
+    mov     %r9, %rbp
+    EXT_READ %r13
+50: cmp     $4, %rcx
+    jne     80f
+    cmp     %r13, %r9
+    jne     80f
+    mov     (%rsp), %r10
+    mov     8(%rsp), %r11
+    mov     %r10w, (%r15)
+    mov     %r11w, 2(%r15)
+    add     $4, %r15
+    cmp     $10, %r11
+    jne     60f
+    movabs  $0x01040183a25a0101, %rax
+    cmp     %rax, 24(%rsp)
+    jne     60f
+    cmpb    $0x2b, (%rbx,%r10)
+    jne     60f
+    cmpb    $6, 1(%rbx,%r10)
+    jne     60f
+    sub     72(%rsp), %r8
+    sub     72(%rsp), %r9
+    mov     %r8, 80(%rsp)
+    mov     %r9, 88(%rsp)
+    jmp     65f
+60: cmpq    $0, 16(%rsp)
+    je      65f
+    cmp     $3, %r11
+    jne     80f
+    add     %rbx, %r10
+    movzbq  (%r10), %rax
+    movzbq  1(%r10), %rcx
+    movzbq  2(%r10), %rdx
+    mov     %al, 96(%rsp)
+    mov     %cl, 97(%rsp)
+    mov     %dl, 98(%rsp)
+    mov     %r11, 104(%rsp)
+    lea     96(%rsp), %rdi
+    lea     104(%rsp), %rsi
+    lea     112(%rsp), %rdx
     call    quic_ext_understood
-    cmpq    $0, X26(%rsp)
-    je      8f
-4:  mov     X23(%rsp), %rbp
-    jmp     1b
-5:  mov     $1, %eax
-    jmp     9f
-8:  xor     %eax, %eax
-9:  LEAVE   (32 + 80)
+    test    %rax, %rax
+    jnz     80f
+    cmpq    $0, 112(%rsp)
+    je      80f
+65: mov     %r13, %rbp
+    jmp     10b
+70: mov     80(%rsp), %r8
+    mov     88(%rsp), %r9
+    test    %r8, %r8
+    jz      80f
+    mov     $1, %ecx
+    jmp     90f
+80: xor     %ecx, %ecx
+    xor     %r8d, %r8d
+    xor     %r9d, %r9d
+90: mov     %rcx, (%r14)
+    mov     %r8, 8(%r14)
+    mov     %r9, 16(%r14)
+    xor     %eax, %eax
+    LEAVE   1264
 END_FUNCTION quic_cert_exts
+.space 48  /* retain downstream linked placements */
 
 /* quic_pb_key(p, n, out): canonical Type then Data, with one-byte varints.
  * The caller supplies the readable span extent in *n.
@@ -1165,10 +1247,6 @@ LOCAL_FUNCTION quic_host_verify
 2:  cmpq    $QUIC_KEY_ECDSA, X_HOST_TYPE(%r13)
     jne     8f
     /* An ECDSA host key: a P-256 SubjectPublicKeyInfo, read with the SPKI steps. */
-    mov     X_KIND(%r13), %rax
-    mov     X_KEYP(%r13), %rcx
-    mov     %rax, X_SAVE_KIND(%r13)
-    mov     %rcx, X_SAVE_KEYP(%r13)
     mov     X_HOST_DATA(%r13), %rdi
     mov     X_HOST_LEN(%r13), %rsi
     add     %rdi, %rsi
@@ -1178,33 +1256,19 @@ LOCAL_FUNCTION quic_host_verify
     mov     X_HOST_DATA(%r13), %rcx
     add     X_HOST_LEN(%r13), %rcx
     cmp     %rcx, %rax
-    jne     7f
-    mov     (X_TLV2 + 8)(%r13), %rdi
-    mov     (X_TLV2 + 16)(%r13), %rsi
-    call    quic_cert_spki
-    test    %rax, %rax
-    jz      7f
-    cmpq    $QUIC_CERT_P256, X_KIND(%r13)
-    jne     7f
+    jne     8f
+    READ_SPKI X_HOST_KIND
+    cmp     $QUIC_CERT_P256, %rax
+    jne     8f
     lea     CW_KEY(%r12), %rdi
-    mov     X_KEYP(%r13), %rsi
+    lea     24(%r12), %rsi
     mov     $65, %edx
     COPY_BYTES 0
-    mov     X_SAVE_KIND(%r13), %rax
-    mov     X_SAVE_KEYP(%r13), %rcx
-    mov     %rax, X_KIND(%r13)
-    mov     %rcx, X_KEYP(%r13)
     lea     CW_KEY(%r12), %rdi
     lea     CW_HASH(%r12), %rsi
     lea     CW_SIG(%r12), %rdx
     lea     CW_VALID(%r12), %rcx
     CALL_GLOBAL crypto_p256_verify
-    jmp     5f
-7:  mov     X_SAVE_KIND(%r13), %rax
-    mov     X_SAVE_KEYP(%r13), %rcx
-    mov     %rax, X_KIND(%r13)
-    mov     %rcx, X_KEYP(%r13)
-    jmp     8f
 5:  test    %rax, %rax
     jnz     8f
     mov     CW_VALID(%r12), %rax
@@ -1348,35 +1412,15 @@ LOCAL_FUNCTION quic_cert_check
     mov     %rax, X25(%rsp)
     mov     (X_TLV2 + 8)(%r13), %rdi
     mov     (X_TLV2 + 16)(%r13), %rsi
-    lea     X_TLV(%r13), %rdx
-    DER_NEXT_LEGACY (32 + COPY_LOCALS)
-    test    %rax, %rax
-    jz      8f
-    mov     X_TLV(%r13), %rdi
-    mov     (X_TLV + 8)(%r13), %rsi
-    mov     (X_TLV + 16)(%r13), %rdx
-    sub     %rsi, %rdx
-    call    quic_der_time
-    cmp     $-1, %rax
-    je      8f
+    DER_VALID_TIME (32 + COPY_LOCALS)
     cmp     %rax, X23(%rsp)                 /* not before */
     jl      8f
-    mov     (X_TLV + 16)(%r13), %rdi
+    mov     ((32 + COPY_LOCALS) + 24)(%rsp), %rdi
     mov     (X_TLV2 + 16)(%r13), %rsi
-    lea     X_TLV(%r13), %rdx
-    DER_NEXT_LEGACY (32 + COPY_LOCALS)
-    test    %rax, %rax
-    jz      8f
-    mov     (X_TLV + 16)(%r13), %rax
-    cmp     (X_TLV2 + 16)(%r13), %rax
+    DER_VALID_TIME (32 + COPY_LOCALS)
+    mov     ((32 + COPY_LOCALS) + 24)(%rsp), %rdx
+    cmp     (X_TLV2 + 16)(%r13), %rdx
     jne     8f
-    mov     X_TLV(%r13), %rdi
-    mov     (X_TLV + 8)(%r13), %rsi
-    mov     (X_TLV + 16)(%r13), %rdx
-    sub     %rsi, %rdx
-    call    quic_der_time
-    cmp     $-1, %rax
-    je      8f
     cmp     X23(%rsp), %rax                 /* not after */
     jl      8f
     mov     X25(%rsp), %rdi                 /* subject */
@@ -1397,35 +1441,50 @@ LOCAL_FUNCTION quic_cert_check
     jz      8f
     mov     %rax, X_SPKI_END(%r13)
     mov     %rax, X25(%rsp)
-    mov     (X_TLV2 + 8)(%r13), %rdi
-    mov     (X_TLV2 + 16)(%r13), %rsi
-    call    quic_cert_spki
+    READ_SPKI X_KIND
     test    %rax, %rax
     jz      8f
-2:  mov     X25(%rsp), %rax                 /* issuerUniqueID, subjectUniqueID, extensions */
-    cmp     X26(%rsp), %rax
-    jae     3f
-    mov     %rax, %rdi
+    mov     (X_TLV2 + 8)(%r13), %rcx
+    lea     24(%rcx), %rdx
+    add     $10, %rcx
+    cmp     $QUIC_CERT_P256, %rax
+    cmove   %rdx, %rcx
+    mov     %rcx, X_KEYP(%r13)
+    /* The extensions wrapper must be the final TBSCertificate field. */
+    mov     X25(%rsp), %rdi
     mov     X26(%rsp), %rsi
+    cmp     %rsi, %rdi
+    jae     8f
     lea     X_TLV2(%r13), %rdx
     DER_NEXT_LEGACY (32 + COPY_LOCALS)
     test    %rax, %rax
     jz      8f
-    cmpq    $0xA3, X_TLV2(%r13)
+    mov     (X_TLV2 + 16)(%r13), %rax
+    cmp     X26(%rsp), %rax
     jne     8f
-    cmpq    $0, X_EXT(%r13)
+    cmpq    $0xa3, X_TLV2(%r13)
     jne     8f
     mov     (X_TLV2 + 8)(%r13), %rdi
-    mov     (X_TLV2 + 16)(%r13), %rsi
-    mov     %rsi, X25(%rsp)                 /* after the extensions */
+    mov     %rdi, %rcx
+    sub     %rdi, %rax
+    and     $7, %rcx
+    mov     %rax, 32(%rsp)
+    mov     %rcx, 40(%rsp)
+    sub     %rcx, %rdi
+    lea     32(%rsp), %rsi
+    lea     X_TLV(%r13), %rdx
     call    quic_cert_exts
     test    %rax, %rax
-    jz      8f
-    cmpq    $0, X_EXT(%r13)
+    jnz     8f
+    cmpq    $0, X_TLV(%r13)
     je      8f
-    jmp     2b
-3:  cmpq    $0, X_EXT(%r13)
-    je      8f
+    mov     (X_TLV2 + 8)(%r13), %rax
+    mov     (X_TLV + 8)(%r13), %rcx
+    mov     (X_TLV + 16)(%r13), %rdx
+    add     %rax, %rcx
+    add     %rax, %rdx
+    mov     %rcx, X_EXT(%r13)
+    mov     %rdx, X_EXT_END(%r13)
     mov     X_KIND(%r13), %rax
     cmp     X_SIGALG(%r13), %rax
     jne     8f

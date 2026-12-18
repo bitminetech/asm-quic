@@ -25,13 +25,13 @@ def linkedEntry : Profile → Address
   | .linuxRV => 0x4e010
 
 def linkedCall : Profile → Address
-  | .linuxX86 => 0x23caa9
-  | .macosX86 => 0x10000c929
-  | .windowsX86 => 0x140017179
-  | .linuxArm => 0x24b480
-  | .macosArm => 0x10000c3a0
-  | .windowsArm => 0x140015980
-  | .linuxRV => 0x4ed20
+  | .linuxX86 => 0x23ca69
+  | .macosX86 => 0x10000c8e9
+  | .windowsX86 => 0x140017139
+  | .linuxArm => 0x24b460
+  | .macosArm => 0x10000c380
+  | .windowsArm => 0x140015960
+  | .linuxRV => 0x4ece0
 
 def callReturn {profile : Profile} (load : Load profile) : Address :=
   address load.actualCall profile.callLength

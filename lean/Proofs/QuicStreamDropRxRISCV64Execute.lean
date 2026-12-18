@@ -35,6 +35,7 @@ structure LoopResult {a : Invocation} {m : Bytes} (h : Heap m a.extent)
   mem : MemoryFrame (allowed (buffers a)) (bytes a a.initial) (bytes a r)
   ret : r.regs.get? .PC = some (buffers a).ret
   status : reg r .x10 = 0
+  exactStatus : r.regs.get? .x10 = some 0
   abi : ResidentFrame a.footprint a.initial r
 
 private theorem releaseResult_cons {m final : Bytes} {n stream off : Nat} {h : Heap m n}
@@ -90,7 +91,7 @@ private theorem execute_empty {load : Load .linuxRV} {a : Invocation}
     (stateWord geo _ (streamHeadFits a)).trans (congrArg (BitVec.ofNat 64) zero)
   obtain ⟨mid,step,nextPC,midCtl,sameMem,_,_⟩ := test_head entry ctl pc 0 head
   rw [if_pos rfl] at nextPC
-  obtain ⟨r,done,ret,lastMem,status,abi⟩ := return_zero entry midCtl nextPC
+  obtain ⟨r,done,ret,lastMem,status,exactStatus,abi⟩ := return_zero entry midCtl nextPC
   have eTest : Sites p (testTrace p stream) [14,16,20] := rfl
   have eReturn : Sites p (returnTrace p) [48,50,52,54] := rfl
   rw [← buffer_entry entry] at step done
@@ -103,7 +104,7 @@ private theorem execute_empty {load : Load .linuxRV} {a : Invocation}
   have finalView : ∀ i < a.extent, stateBytes (bytes a r) p i = m i := by
     rw [lastMem,sameMem]; exact view
   refine ⟨r, _, [], m, ⟨checked1.append checked2, ?_, finalView, Canonical.empty (p := p) (stream := stream) h,
-    by change 7 ≤ 7; decide,?_,memory,ret,status,abi⟩⟩
+    by change 7 ≤ 7; decide,?_,memory,ret,status,exactStatus,abi⟩⟩
   · exact ⟨.empty m, by simp, chain.head, ⟨h, rfl, rfl, fun _ => by simp⟩⟩
   · intro ev he
     exact (List.mem_append.mp he).elim (test_scope geo stream (streamHeadFits a) _) (return_scope geo _)
@@ -192,7 +193,7 @@ theorem execute_loop {load : Load .linuxRV} {a : Invocation}
     obtain ⟨r, tail, tailEffects, final, cert⟩ := ih uCtl uPC updated nextSlot next uView
     refine ⟨r, _, _, final,
       ⟨run.append cert.run, releaseResult_cons slot pick cert.reference, cert.view, .cons slot pick cert.trace,
-        ?_, ?_, cert.mem, cert.ret, cert.status, cert.abi⟩⟩
+        ?_, ?_, cert.mem, cert.ret, cert.status, cert.exactStatus, cert.abi⟩⟩
     · simp only [List.length_append, List.length_cons] at size ⊢
       have tailBound := cert.bound
       change 3 + 7 + _ + tail.length ≤ 7 + 2411 * (rest.length + 1)

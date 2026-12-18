@@ -12,7 +12,7 @@ open Arm64
 open Quic.Baseline (Address)
 open Quic.Put24.Contract (Load)
 
-private def specMemory (p : Public) (m : Memory) : Memory :=
+def specMemory (p : Public) (m : Memory) : Memory :=
   match (results p).2 with
   | none => m
   | some (tag, start, stop) =>
@@ -327,7 +327,7 @@ private theorem modelPlan (os : OS) (l : Load os.profile) (s : State) (h : Loade
 private theorem observePC (i : Instr) (s : State) : (observe i s).pc = s.pc := by
   cases i <;> rfl
 
-private theorem uniqueReturn {base ret : Address} {s t u : State} {events other : List Access}
+theorem uniqueReturn {base ret : Address} {s t u : State} {events other : List Access}
     (one : Executes base events s t)
     (two : Executes base other s u)
     (onePC : t.pc = ret) (twoPC : u.pc = ret)
@@ -427,7 +427,7 @@ private theorem outputOfSpec (p : Public) (m : Memory) (g : (region p.output 24)
       rw [stable 0 16 (by decide) q hq, stable 0 8 (by decide) q hq]
       simpa [address] using stable 0 0 (by decide) q hq m tag
 
-private theorem modelExec (os : OS) (l : Load os.profile) (s : State) (h : Loaded os l s) :
+theorem modelExec (os : OS) (l : Load os.profile) (s : State) (h : Loaded os l s) :
     ∃ t, (registered os).run l s (trace (key (os := os) l s)) t ∧
       input t = (results (key (os := os) l s)).1 ∧ t.status = .Running ∧ Frame s t ∧
       t.mem = specMemory (key (os := os) l s) s.mem := by

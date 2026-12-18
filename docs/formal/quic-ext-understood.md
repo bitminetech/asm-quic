@@ -38,7 +38,8 @@ It checks their unsigned order and requires a three-byte difference
 before reading the contents. Only three-byte OIDs can match the six-OID
 policy. For that case the caller reads three individual bytes from the
 wire cursor and copies them into an aligned slot in its existing frame.
-Separate aligned frame slots hold the byte count and outcome.
+Separate aligned frame slots hold the byte count and outcome. The current
+caller branches to rejection on a nonzero status before loading the flag.
 
 ## Linked artifacts and replay
 

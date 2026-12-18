@@ -254,7 +254,7 @@ private theorem inside (p : Address) (extent i : Nat)
   simp [BitVec.toNat_add, BitVec.toNat_ofNat, Nat.mod_eq_of_lt (show i < 2^64 by omega),
     Nat.mod_eq_of_lt (show p.toNat + i < 2^64 by omega), hi]
 
-private theorem loopBound (base p : Address) (bytes : List UInt8) :
+theorem loopBound (base p : Address) (bytes : List UInt8) :
     (loopTrace base p bytes).length ≤ 9 * bytes.length + 1 := by
   induction bytes generalizing p with
   | nil => simp [loopTrace]
@@ -343,7 +343,7 @@ private theorem invariantTrace (p : Public) (g : EntryGeometry .linuxRV p) :
   · exact safeEvent p g 38 (by decide) none none trivial trivial
   · exact safeEvent p g 40 (by decide) none none trivial trivial
 
-private theorem modelExec {l s} (h : Loaded l s) :
+theorem modelExec {l s} (h : Loaded l s) :
     ∃ t, registered.run l s (trace (key l s)) t ∧
       t.machine.regs.get? .x10 = some 0 ∧
       ProtectedFrame s.footprint s.machine t.machine ∧

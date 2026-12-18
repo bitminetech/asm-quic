@@ -15,13 +15,13 @@ def linkedEntry : Profile → Address
   | .linuxRV => 0x4e0e0
 
 def linkedCall : Profile → Address
-  | .linuxX86 => 0x23cf26
-  | .windowsX86 => 0x1400175f6
-  | .macosX86 => 0x10000cda6
-  | .linuxArm => 0x24b870
-  | .windowsArm => 0x140015d70
-  | .macosArm => 0x10000c790
-  | .linuxRV => 0x4f092
+  | .linuxX86 => 0x23ced6
+  | .windowsX86 => 0x1400175a6
+  | .macosX86 => 0x10000cd56
+  | .linuxArm => 0x24b850
+  | .windowsArm => 0x140015d50
+  | .macosArm => 0x10000c770
+  | .linuxRV => 0x4f052
 
 def imageExtent : Profile → Nat
   | .linuxX86 | .windowsX86 | .macosX86 => 72

@@ -7,8 +7,9 @@ request, and transport-error output. The transport-error word is
 `NO_ERROR` (0), `FLOW_CONTROL_ERROR` (3), or `FINAL_SIZE_ERROR` (6).
 The function returns the scalar status 0 and is a leaf on each profile.
 The two callers are `quic_on_stream_frame` and `quic_on_reset_stream`.
-Each caller has a 128-byte stack frame on ARM64 and x86-64 and a
-144-byte frame on RV64. The x86-64 size includes the return address.
+The STREAM handler uses 96 bytes on x86-64, 128 bytes on ARM64 and
+144 bytes on RV64 for its own frame. The RESET_STREAM handler uses
+32, 96 and 112 bytes respectively. The x86-64 sizes include the return address.
 
 The reference uses ETHLIB's QUIC variable-length integer capacity at
 `c8ebfeda63e6603abb6e4db4531f2888bc6b49ec` and

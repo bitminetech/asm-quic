@@ -425,6 +425,31 @@ IMAGES = {
         "riscv64": "7b1519bade5ddfef4301b8587723943946da4d48a70325f0daf4879f959ec7e0",
         "x86_64": "1e29f445a17c0e10c18336c73a56815938c7d3363f548a543e1d65da517c8d1f"
     },
+    "OnStreamFrame": {
+        "arm64": "9f270ecc9b82fcde31fe6e616ca9de417dd31fc34d6577c187dbcd0860e04299",
+        "riscv64": "b071e308ed936c9e80ecfb0ac1542b7a50d23def836dd5224b1e56703931757b",
+        "x86_64": "654019545071bd748f8e5404c1c819a91f617f5a3af067c6aa1e51d8040753fe"
+    },
+    "SegmentAdd": {
+        "arm64": "81eae6f4b528d7d7e8e80c9aefe07c81d42313a821d6caa0602b872a4d3aa0fa",
+        "riscv64": "f0f1cce98c033538851bbfbeb4d0214b77a1b2785ee8386bd2a005940f169c6f",
+        "x86_64": "6491a34053ff3f3bd55c92d764f988a295446c854271ba85d7a0280a77f62cee"
+    },
+    "CertExts": {
+        "arm64": "6de6e6f56d25e98f0447609a82bee4eeb7f892f266b0438fdb21bbafc006ba73",
+        "riscv64": "ae7b83f793f2a29f83ae39d5cd6cc794a4e5f307742c9d2a4ffc62bdcf256d87",
+        "x86_64": "a1c4bd830f3510c34d702193dcbfd93c69caab6cf0877030ce75778c846f13e8"
+    },
+    "DerTime": {
+        "arm64": "f0e5d101734030b2ee8287e54825b602d9962f0f1459dc1148a888890813f938",
+        "riscv64": "9bb341cfbda52fd0ca5178e67ce86cb21f6d15f81c2702ac38331b9043faea5b",
+        "x86_64": "f49aba39eedaeb76be5b681d26b4c965a7488d45f13e3dac17df2ee9f9f91d56"
+    },
+    "OnResetStream": {
+        "arm64": "40ef3b1c23c4d732186bc3923362f3a609a478fe910dc036adc38955c747aae1",
+        "riscv64": "29408e2e4bfb84efabd7f9ec075e8629ff92badd50bcd0079041f009f5d7e42f",
+        "x86_64": "e4224a1732fde225a94ef0060de86a3fe788dc7ca7042a3e7a3c3dba179d76cb"
+    },
     "OnStopSending": {
         "arm64": "111c32445b054a6267fe193fc364d927a10c9aed6d9d10c4c4bd6d471e6c3c38",
         "riscv64": "97dc394a07f247abf323d513c709bdaca794473f324b47692403eda82bcf13d0",
@@ -584,6 +609,11 @@ IMAGES = {
         "arm64": "98d6058ef4455a44b4f0cb039a8e4ab1f9daffa1cb2d6e484d0ffd164984e1be",
         "riscv64": "f3636d50e7bb82b2d47acc4d67a8f973b16c5b0b9bece524006256efb71e6747",
         "x86_64": "8ca815bd40f859875eee82beab641d8640c1e7455a53178e176b48bba75c57d4"
+    },
+    "CertSpki": {
+        "arm64": "6ed3ff2f3abb987bc33497ae0cb994b7ddd7019a94edc295dd8151b5c76bd2dc",
+        "riscv64": "7d8c66d01b7ff2c6d9e02edc092bd74e5bbaff32274bfd015272da2ff157bc9c",
+        "x86_64": "888992b4aed14ebc08058c306fe9237ff08e606cb2f131329b04e8548f6160e6"
     },
     "CertAlg": {
         "arm64": "eb79a37d5e993aebc6747d7b34041dc4fe4625eff85e8b4e89be46a17968042c",
@@ -873,7 +903,7 @@ def image_digest(name, isa, system):
 
 
 def module_name(name, suffix):
-    if name in ("OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
+    if name in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime", "OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream", "FrameClose", "RecordSent", "OnStreamWrite", "OnOpenStream", "StreamNew", "ConnFree"):
         return "Quic" + name + suffix.replace("X86_64", "X86") + "Complete"
     if name == "ShellBind" and suffix == "RISCV64":
         return expected_module_name(name, suffix) + "Linux"
@@ -962,6 +992,10 @@ def expected_module_name(name, suffix):
         return "QuicRecordSent" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "FrameClose":
         return "QuicFrameClose" + suffix.replace("X86_64", "X86") + "Machine"
+    if name in ("OnStreamFrame", "SegmentAdd", "CertExts", "DerTime"):
+        return "Quic" + name + suffix.replace("X86_64", "X86") + "Machine"
+    if name == "OnResetStream":
+        return "QuicOnResetStream" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnStopSending":
         return "QuicOnStopSending" + suffix.replace("X86_64", "X86") + "Machine"
     if name == "OnMaxStreamData":
@@ -1163,9 +1197,19 @@ def validate(job, args, manifest, name):
         inputs.extend(["tests/verification/quic_on_stream_write_vectors.c", "tests/verification/check_on_stream_write_linux.sh"])
     if name == "RecordSent":
         inputs.extend(["tests/verification/quic_record_sent_vectors.c", "tests/verification/check_record_sent_linux.sh"])
+    if name == "CertSpki":
+        inputs.extend(["tests/verification/quic_cert_spki_vectors.c", "tests/verification/check_cert_spki_linux.sh"])
+    if name == "OnStreamFrame":
+        inputs.extend(["tests/verification/quic_on_stream_frame_vectors.c", "tests/verification/check_on_stream_frame_linux.sh"])
+    if name == "SegmentAdd":
+        inputs.extend(["tests/verification/quic_segment_add_vectors.c", "tests/verification/check_segment_add_linux.sh"])
+    if name == "CertExts":
+        inputs.extend(["tests/verification/quic_cert_exts_vectors.c", "tests/verification/check_cert_exts_linux.sh"])
+    if name == "DerTime":
+        inputs.extend(["tests/verification/quic_der_time_vectors.c", "tests/verification/check_der_time_linux.sh"])
     if name == "FrameClose":
         inputs.extend(["tests/verification/quic_frame_close_vectors.c", "tests/verification/check_frame_close_linux.sh"])
-    if name in ("OnStopSending", "OnMaxStreamData", "PeerStream"):
+    if name in ("OnResetStream", "OnStopSending", "OnMaxStreamData", "PeerStream"):
         inputs.extend(["tests/verification/quic_peer_stream_vectors.c", "tests/verification/check_peer_stream_linux.sh"])
     if name == "OnOpenStream":
         inputs.extend(["tests/verification/quic_on_open_stream_vectors.c", "tests/verification/check_on_open_stream_linux.sh"])

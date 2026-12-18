@@ -228,4 +228,62 @@ theorem linux_aligned_equal : LinuxAlignedExpected := by
     · intro abi
       exact ⟨by simpa [shape] using ret, controls_trans (prefixFrame l s).1 abi.2⟩
 
+private theorem patchCongr {x y : RAMMachine} (eq : x.mem = y.mem) (p v : Address) :
+    (patchWord x p v).mem = (patchWord y p v).mem := by
+  unfold patchWord
+  generalize List.range 8 = indices
+  induction indices generalizing x y with
+  | nil => exact eq
+  | cons i rest ih =>
+    rw [List.foldl_cons,List.foldl_cons]
+    apply ih
+    simp only [patchRAM,eq]
+
+private theorem prefixMemory (l : Load .linuxRV) (s : Guest) (k : Public) :
+    specMemory (suffixKey .linuxRV k) (afterPrefix l s) = specMemory k s := by
+  have same : (afterPrefix l s).machine.mem = s.machine.mem := rfl
+  have result : results (suffixKey .linuxRV k) = results k := rfl
+  unfold specMemory
+  rw [result]
+  cases (results k).2 with
+  | none => exact same
+  | some words =>
+    rcases words with ⟨tag,start,stop⟩
+    dsimp only
+    exact patchCongr (patchCongr (patchCongr same _ _) _ _) _ _
+
+/-- The caller needs the concrete state and the exact nested trace at the aligned
+entry, including the descriptor offset load. -/
+theorem alignedExec {l s} (h : AlignedLoaded l s) :
+    let k := alignedKey l s
+    ∃ t, AlignedRun l s (alignedModel.trace k) {(afterPrefix l s) with machine := t} ∧
+      t.regs.get? .PC = some (callReturn l) ∧ t.regs.get? .x10 = some (results k).1 ∧
+      ProtectedFrame s.footprint s.machine t ∧ t.mem = specMemory k s := by
+  dsimp only
+  obtain ⟨sub, pc, call, loaded⟩ := h.body
+  have resume : callReturn sub = callReturn l := by simp [callReturn, call]
+  obtain ⟨t,r,_,status,frame,mem⟩ := modelExec loaded
+  have keyEq := projected l sub s pc call
+  rw [keyEq] at status mem
+  obtain ⟨⟨m, shape, run, ret⟩, early⟩ := r
+  subst t
+  refine ⟨m,?_,ret.trans (congrArg some resume),status,frame_trans (prefixFrame l s) frame,?_⟩
+  case refine_2 => exact mem.trans (prefixMemory l s _)
+  let tail := trace (key sub (afterPrefix l s))
+  change AlignedRun l s
+    (alignedHead .linuxRV (alignedKey l s) ++ trace (suffixKey .linuxRV (alignedKey l s)))
+    {(afterPrefix l s) with machine := m}
+  rw [← keyEq]
+  have pc0 : s.machine.regs.get? .PC = some (address l.actualEntry 0) := by
+    simpa [address] using h.pc
+  have pc4 : (midway l s).regs.get? .PC = some (address l.actualEntry 4) := read_put _ _ _
+  rw [headTrace]
+  refine ⟨⟨m, rfl, .next pc0 (firstStep h) (.next pc4 (secondStep h) run), ret.trans (congrArg some resume)⟩, ?_⟩
+  intro e inTrace
+  simp only [List.cons_append, List.nil_append, List.mem_cons] at inTrace
+  rcases inTrace with rfl | rfl | rest
+  · exact prefixAwayAt h 0 (by decide)
+  · exact prefixAwayAt h 4 (by decide)
+  · simpa [resume] using early e rest
+
 end Quic.DerNext.RISCV64

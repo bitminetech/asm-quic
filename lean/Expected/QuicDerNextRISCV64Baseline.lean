@@ -66,14 +66,18 @@ structure Loaded (l : Load .linuxRV) (s : Guest) : Prop where
   countRead : ReadGrant s.mapping s.machine s.countPointer 8
   spanRead : ∀ j < s.count, ReadGrant s.mapping s.machine (address s.span j) 1
   store : ∀ j < 3, OrdinaryWordWrite s.machine (address s.output (8 * j))
-    (address (s.physicalAt s.output) (8 * j))
+    (s.physicalAt (address s.output (8 * j)))
   stableRead : StableOrdinaryRAM s.mapping s.footprint (Scope l s)
   stableWrite : StableWordRAM s.footprint
-  physicalOutput : ∀ j < 24,
-    s.physicalAt (address s.output j) = address (s.physicalAt s.output) j
-  outputUnprotected : ∀ j < 24, ¬ s.footprint (address (s.physicalAt s.output) j).toNat
-  outputNoSynonym : ∀ a, ¬ (region s.output 24).Contains a →
-    ∀ j < 24, s.physicalAt a ≠ address (s.physicalAt s.output) j
+  -- Each SD needs a linear word. Adjacent virtual words may cross a page boundary.
+  physicalOutput : ∀ j < 3, ∀ i < 8,
+    s.physicalAt (address (address s.output (8*j)) i) =
+      address (s.physicalAt (address s.output (8*j))) i
+  outputUnprotected : ∀ j < 3, ∀ i < 8,
+    ¬ s.footprint (address (s.physicalAt (address s.output (8*j))) i).toNat
+  outputNoSynonym : ∀ a, ∀ j < 3, ∀ i < 8,
+    s.physicalAt a = address (s.physicalAt (address s.output (8*j))) i →
+      a = address (address s.output (8*j)) i
 
 def traceSites : Route → List (Nat × Location)
   | .emptyHeader =>

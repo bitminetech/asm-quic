@@ -215,7 +215,7 @@ private theorem observePC (i : Instr) (s : Cpu) : (observe i s).pc = s.rip := by
   unfold observe
   split <;> rfl
 
-private theorem uniqueReturn {base ret : Address} {s t u : Cpu} {events other : List Access}
+theorem uniqueReturn {base ret : Address} {s t u : Cpu} {events other : List Access}
     (one : Executes base events s t) (two : Executes base other s u)
     (onePC : t.rip = ret) (twoPC : u.rip = ret)
     (oneEarly : ∀ e ∈ events, e.pc ≠ ret) (twoEarly : ∀ e ∈ other, e.pc ≠ ret) :
@@ -672,7 +672,7 @@ private theorem suffixTrace (p : Public) :
   unfold trace
   cases route p.bytes <;> rfl
 
-private theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
+theorem modelExec (os : OS) (l : Load os.profile) (s : Cpu) (h : Loaded os l s) :
     ∃ t, (registered os).run l s (trace (key (os := os) l s)) t ∧
       t.regs.rax = 0 ∧ t.ms = none ∧ t.regs.rsp = s.regs.rsp + 8 ∧ Frame s t ∧
       t.mem = s.mem.writeSize .q s.regs.rdx (reference (key (os := os) l s).bytes).2 := by
