@@ -53,7 +53,7 @@ theorem call_publish_linux {l : Load .linuxArm} (e : Loaded .bind .linux l p s)
     exact .nil _
   have atChild : t2.pc+(-532) = ShellAddress.Registered.linkedEntry .linuxArm+p.slide := by
     rw [loc,e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x251f50#64+l.slide)+356+(-532) = 0x251ea0#64+l.slide
+    change (0x251f10#64+l.slide)+356+(-532) = 0x251e60#64+l.slide
     bv_omega
   have cont : t2.pc+4 = plus p.entry 360 := by
     rw [loc];simp [plus,BitVec.add_assoc]
@@ -105,7 +105,7 @@ theorem call_copy_linux {l : Load .linuxArm} (e : Loaded .bind .linux l p s)
     exact .nil _
   have atChild : t2.pc+(-560) = ShellAddress.Registered.linkedEntry .linuxArm+p.slide := by
     rw [loc,e.linked.actual,l.entryIdentity,e.linked.entry,e.linked.slide]
-    change (0x251f50#64+l.slide)+384+(-560) = 0x251ea0#64+l.slide
+    change (0x251f10#64+l.slide)+384+(-560) = 0x251e60#64+l.slide
     bv_omega
   have cont : t2.pc+4 = plus p.entry 388 := by
     rw [loc];simp [plus,BitVec.add_assoc]
