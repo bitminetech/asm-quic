@@ -214,9 +214,18 @@ the comparison returns to the reader with the reference result in its
 output word. Its trace is identical for equal public layouts and lengths,
 and takes at most 10 instructions per received ID byte plus 21.
 The [x86-64 direction flag](../../lean/Proofs/QuicTPReadX86CIDDirection.lean)
-is preserved across both implementations.
+is preserved on both the direct return and the tail-call path.
 
-Whole-function machine equivalence remains open for paths through fresh
-IDs 0, 2, 15 and 16. The remaining work includes the post-comparison
-branches, token handling, final required ID checks, publication of
-accepted values and the corresponding two-run traces.
+On return the reader clears four staging words and tests the result.
+The paired proofs for [x86-64](../../lean/Proofs/QuicTPReadX86IdentityRuns.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64IdentityRuns.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64IdentityRuns.lean) cover
+sequences of fields without a fresh reset token that reach a rejected
+field, malformed framing or end of input without ID 15. They prove
+rollback, status 8, ABI restoration and identical public traces up to
+the unique first return in at most 240 instructions per input byte plus
+336.
+
+Whole-function machine equivalence remains open for fresh reset tokens
+(ID 2), end-of-input checks after ID 15, publication of accepted values
+and the corresponding two-run traces.
