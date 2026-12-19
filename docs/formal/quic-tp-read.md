@@ -153,7 +153,21 @@ ABI restoration, reference agreement, rollback and equal public traces.
 The [oversize example](../../lean/Proofs/QuicTPReadOversize.lean) uses
 different declared lengths that both exceed the available input.
 
-Whole-function machine equivalence remains open for inputs with a
-complete first field. The remaining work includes field dispatch, live
-CID and token calls, publication of accepted values and the corresponding
-two-run traces.
+For complete fields the reader computes a bounded value span and tests
+whether it recognizes the ID. The [extension proof](../../lean/Proofs/QuicTPReadExtension.lean)
+allows arbitrarily many unknown fields before an arbitrary suffix.
+Skipping each field takes at most 296 instructions. The cursor advances
+even for empty values. The paired machine proofs for
+[x86-64](../../lean/Proofs/QuicTPReadX86Extensions.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Extensions.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Extensions.lean) cover the
+entire run when the suffix is empty or malformed. They give a bound of
+148 instructions per input byte plus 336 and establish the rejection
+guarantees for both runs with the same trace. The
+[example](../../lean/Proofs/QuicTPReadExtensionFailure.lean) repeats an
+unknown ID with different ignored bytes before an oversized field.
+
+Whole-function machine equivalence remains open for inputs reaching a
+complete recognized field. The remaining work includes duplicate checks,
+validation, live CID and token calls, publication of accepted values and
+the corresponding two-run traces.
