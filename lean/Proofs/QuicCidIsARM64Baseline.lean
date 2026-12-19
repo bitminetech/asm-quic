@@ -313,4 +313,25 @@ theorem linux_equal : LinuxEqual := baseline .linux
 theorem windows_equal : WindowsEqual := baseline .windows
 theorem macos_equal : MacosEqual := baseline .macos
 
+/-- A nested caller can use the registered trace and the precise memory
+    update without choosing any particular final machine state. -/
+theorem callerFacts (os : OS) (load : Load os.profile) (s : State) (h : BaselineEntry os load s) :
+    ∃ t, observes (os := os) load s ((publicTrace load.actualEntry (destination load) s).map liftEvent) t ∧
+      t.status = .Running ∧ t.readReg64 .x0 = 0 ∧ visibleMemory s t ∧ Equal.ARM64.Frame s t ∧
+      (publicTrace load.actualEntry (destination load) s).length ≤ 7 * (count s).toNat + 21 ∧
+      transfer (os := os) load s ((publicTrace load.actualEntry (destination load) s).map liftEvent) t := facts os load s h
+
+theorem callerTrace {os : OS} {load load' : Load os.profile} {s s' : State}
+    (h : key (os := os) load s = key (os := os) load' s') :
+    publicTrace load.actualEntry (destination load) s =
+      publicTrace load'.actualEntry (destination load') s' := pairedTrace h
+
+theorem callerUnique {os : OS} {load : Load os.profile} {s t u : State}
+    {xs ys : List Equal.Registered.Event} (first : observes (os := os) load s xs t)
+    (second : observes (os := os) load s ys u) : t = u := by
+  obtain ⟨_, run, rfl, ret, apart⟩ := first
+  obtain ⟨_, run', rfl, ret', apart'⟩ := second
+  exact (Quic.BytesIs.Registered.Chain.completedUnique State.pc stepPC
+    (invocationChain run) (invocationChain run') ret ret' apart apart').2
+
 end Quic.CidIs.ARM64

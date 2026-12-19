@@ -454,4 +454,26 @@ theorem linux_equal : LinuxEqual := baseline .linux
 theorem windows_equal : WindowsEqual := baseline .windows
 theorem macos_equal : MacosEqual := baseline .macos
 
+/-- A nested caller can use the registered trace and the precise memory
+    update without choosing any particular final machine state. -/
+theorem callerFacts (os : OS) (load : Load os.profile) (s : Cpu) (h : BaselineEntry os load s) :
+    ∃ t, observes (os := os) load s (publicTrace load.actualEntry (destination load) s) t ∧
+      t.ms = none ∧ t.regs.rax = 0 ∧ t.regs.rsp = s.regs.rsp + 8 ∧ visibleMemory s t ∧ ambient t = ambient s ∧
+      (publicTrace load.actualEntry (destination load) s).length ≤ 10 * (count s).toNat + 21 ∧
+      transfer (os := os) load s (publicTrace load.actualEntry (destination load) s) t := facts os load s h
+
+theorem callerTrace {os : OS} {load load' : Load os.profile} {s s' : Cpu}
+    (h : key (os := os) load s = key (os := os) load' s') :
+    publicTrace load.actualEntry (destination load) s =
+      publicTrace load'.actualEntry (destination load') s' := pairedTrace h
+
+theorem callerUnique {os : OS} {load : Load os.profile} {s t u : Cpu}
+    {xs ys : List Equal.Registered.Event} (entry : BaselineEntry os load s)
+    (first : observes (os := os) load s xs t)
+    (second : observes (os := os) load s ys u) : t = u := by
+  obtain ⟨_, lease⟩ := entry.loans
+  exact (Quic.BytesIs.Registered.Chain.completedUnique Cpu.rip (stepPC load.actualEntry (destination load))
+    (invocationChain (os := os) lease first.1) (invocationChain (os := os) lease second.1)
+    first.2.1 second.2.1 first.2.2 second.2.2).2
+
 end Quic.CidIs.X86_64

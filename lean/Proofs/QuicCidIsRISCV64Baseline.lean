@@ -417,4 +417,25 @@ theorem linux_equal : LinuxEqual := by
     exact (observedFacts l s t trace h run).2.2.2.2.2.2.2.2
   · exact fun _ _ => rfl
 
+/-- A nested caller can use the registered trace and the precise memory
+    update without choosing any particular final machine state. -/
+theorem callerFacts (l : Load .linuxRV) (s : PlatformState) (h : BaselineEntry l s) :
+    ∃ t, observes l s (publicTrace (nativeKey l s) s.mapping) t ∧
+      t.cpu.regs.get? .x10 = some 0 ∧ ControlsAgree s.cpu t.cpu ∧ Equal.RISCV64.sameAux s.cpu t.cpu ∧
+      visibleMemory l s t ∧ (publicTrace (nativeKey l s) s.mapping).length ≤ 9 * (key l s).count + 19 ∧
+      transfer (nativeKey l s) s.mapping s.physical s.footprint s.cpu (publicTrace (nativeKey l s) s.mapping) t.cpu := facts l s h
+
+theorem callerTrace {l l' : Load .linuxRV} {s s' : PlatformState}
+    (h : key l s = key l' s') :
+    publicTrace (nativeKey l s) s.mapping = publicTrace (nativeKey l' s') s'.mapping := by
+  rw [schedule,schedule,h]
+
+theorem callerUnique {l : Load .linuxRV} {s t u : PlatformState} {xs ys : List Event}
+    (first : observes l s xs t) (second : observes l s ys u) : t.cpu = u.cpu := by
+  let pc := fun m : RAMMachine => (m.regs.get? .PC).getD 0
+  have ret : pc t.cpu = (key l s).resume := by simp [pc, first.2.1]
+  have ret' : pc u.cpu = (key l s).resume := by simp [pc, second.2.1]
+  exact (Quic.BytesIs.Registered.Chain.completedUnique pc stepPC
+    (invocationChain first.1) (invocationChain second.1) ret ret' first.2.2.2 second.2.2.2).2
+
 end Quic.CidIs.RISCV64
