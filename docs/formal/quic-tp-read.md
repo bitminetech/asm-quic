@@ -167,7 +167,26 @@ guarantees for both runs with the same trace. The
 [example](../../lean/Proofs/QuicTPReadExtensionFailure.lean) repeats an
 unknown ID with different ignored bytes before an oversized field.
 
-Whole-function machine equivalence remains open for inputs reaching a
-complete recognized field. The remaining work includes duplicate checks,
-validation, live CID and token calls, publication of accepted values and
-the corresponding two-run traces.
+For recognized IDs the machine proofs test the seen mask, reject
+duplicates and mark the ID before selecting the handler. A fresh field
+reaches its handler in at most 311 instructions. The handlers for
+disable_active_migration (12) and preferred_address (13) check the
+payload length and the connection role, respectively. The proof for
+ID 13 follows the library's role check and skip behavior. It does not
+establish validation of the preferred address structure.
+
+The [iteration relation](../../lean/Proofs/QuicTPReadIteration.lean)
+allows unknown IDs, IDs 12 and 13, and repeated recognized IDs.
+The paired [x86-64](../../lean/Proofs/QuicTPReadX86Stops.lean),
+[ARM64](../../lean/Proofs/QuicTPReadARM64Stops.lean) and
+[RV64GC](../../lean/Proofs/QuicTPReadRISCV64Stops.lean) proofs cover
+these runs through the first return when a field is rejected, framing
+fails or input ends without ID 15. They establish status 8, rollback,
+ABI restoration and identical public traces in at most 158 instructions
+per input byte plus 336. The example accepts ID 12, skips an unknown
+field and rejects a second ID 12.
+
+Whole-function machine equivalence remains open. The remaining cases
+include integer validation, live CID and token calls, final required
+ID checks, publication of accepted values and the corresponding
+two-run traces.
